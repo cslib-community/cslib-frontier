@@ -10,841 +10,471 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.DuplexChannel.Defs
 import CslibFrontier.Crypto.Game.Eval
-import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
-import CslibFrontier.Crypto.Protocols.UC.Functionality.DuplexChannelConcrete
-import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Crypto.Protocols.UC.Impossibility.DuplexChannel.Ideal
+import CslibFrontier.Crypto.Protocols.UC.Impossibility.MultiPartyPlain
+import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 
 /-!
 # Plain-Model Unauthenticated UC Duplex Channel MITM Impossibility
 
 Proves original, non-vacuous man-in-the-middle (MITM) impossibility theorems and concrete
-quantitative trade-offs against `fauthDuplex`
+quantitative trade-offs against `fauthDuplex dom`
 (`CslibFrontier/Crypto/Protocols/UC/Functionality/DuplexChannel.lean`) for plain-model two-party
 protocols over an unauthenticated network (`PlainDuplexProtocol`, defined in
-`CslibFrontier/Crypto/Protocols/UC/Impossibility/DuplexChannel/Defs.lean`) without setup, PKI,
-pre-shared keys, or authenticated channels.
+`CslibFrontier/Crypto/Protocols/UC/Impossibility/DuplexChannel/Defs.lean`), built on the
+polymorphic plain-model engine
+(`CslibFrontier/Crypto/Protocols/UC/Impossibility/MultiPartyPlain.lean`).
 
 Note: `fauthDuplex` provides authenticity and integrity (not confidentiality, as
 `DuplexBackdoor.leak i` exposes the submitted word) in both directions `dir : Fin 2`.
 
-## Model and scope
+## Attacks and quantitative trade-offs
 
-* `OracleComp.IsQueryBounded` and `PlainDuplexParty.IsBounded` count oracle calls and random
-  samples with unbounded local computation (statistical `Realizes` / `RealizesWithin`, not
-  strict-PPT computational UC).
-* `PlainDuplexProtocol` models fixed-schedule unauthenticated two-party protocols without CRS,
-  PKI, pre-shared keys, or authenticated channels.
-* As in `UC.Impossibility.Commitment`, `Realizes` fixes `S kappa C` before the environment.
+1. **Single-session forgery (`forgeEnv`):** for any sender `sender != (sc k).target` and any
+   predicate satisfying `(sc k).pred none = false`, `forgeEnv` keeps only `(sc k).target` active and
+   simulates `sender` locally over unauthenticated `step`/`deliver` queries. Real probability equals
+   `P.acceptProb` (matching `honestEnv`). Ideal probability against `fauthDuplex dom` at
+   `C = empty` is `0` (`PMF.pure false`) for every unbounded simulator `Sim`, giving exact
+   advantage `P.acceptProb`.
+2. **Two-session MITM message substitution (`mitmEnv`):** for any `owner != target` (`Fin 2`),
+   Session A commits `owner` at most to `w0 k` while Session B rejects both `none` and `some (w0 k)`
+   at `target` (without requiring `dom k (w0 k) = true`). Real joint probability is
+   `P.acceptProb (scA k) * P.acceptProb (scB k)`; ideal probability against `fauthDuplex dom` at
+   `C = empty` is `0` (`PMF.pure false`) for every unbounded `Sim`, giving exact advantage
+   `P.acceptProb (scA k) * P.acceptProb (scB k)`.
+
+## Honest scope and model boundaries
+
+* `EmulatesDummyWithin`, `RealizesWithin`, and `Realizes` are statistical, call-bounded notions:
+  local computation is unbounded, `Environment.PolyBounded` counts private samples plus external
+  queries (`isQueryBounded_forgeEnv`, `isQueryBounded_mitmEnv`), and `TypedPush` counts only
+  external queries (`isExtQueryBounded_forgeEnv`, `isExtQueryBounded_mitmEnv`).
+* Asymptotic impossibility theorems require only non-negligible completeness and eventual
+  (`Filter.atTop`) call/scenario bounds, with no constant completeness floor and no bounds on
+  unused parties or empty schedules.
+* Simulators receive the static corruption set `C` (here `C = empty`) and are fixed before the
+  environment is chosen; environment-dependent simulators are not covered.
 * Original library formalization adapting the textbook unauthenticated-network MITM obstruction
   to `fauthDuplex` (no external source theorem is claimed).
 
 ## Main results
 
-* `eval_exec_honestDuplexEnv`: exact honest-relay execution law.
-* `eval_exec_real_mitmForgeEnv`, `eval_exec_fauthDuplex_mitmForgeEnv_eq_pure_false`,
-  `deliverProb_le_advantage_mitmForge`: forgery execution laws and quantitative advantage bound.
-* `eval_exec_real_mitmTamperEnv`, `eval_exec_fauthDuplex_mitmTamperEnv_eq_pure_false`,
-  `deliverProb_le_advantage_mitmTamper`: substitution execution laws and quantitative advantage
-  bound (without needing `dom kappa (w0 kappa) = true`).
-* `isQueryBounded_mitmForgeEnv`, `isExtQueryBounded_mitmForgeEnv`, `mitmForgeEnv_polyBounded`,
-  `isQueryBounded_mitmTamperEnv`, `isExtQueryBounded_mitmTamperEnv`, `mitmTamperEnv_polyBounded`:
-  pointwise, external-query, and polynomial call budgets.
-* `not_emulatesDummyWithin_fauthDuplex_forge`, `not_realizesWithin_fauthDuplex_forge`,
-  `not_realizes_fauthDuplex_forge`: concrete and asymptotic impossibility theorems (all in
-  `Cslib.Crypto.Protocols.UC.DuplexChannel`).
+* `Cslib.Crypto.Protocols.UC.DuplexChannel.advantage_forgeEnv_eq_acceptProb`,
+  `advantage_mitmEnv_eq_mul`: exact quantitative advantage identities.
+* `Cslib.Crypto.Protocols.UC.DuplexChannel.not_emulatesDummyWithin_fauthDuplex_forge`,
+  `not_realizesWithin_fauthDuplex_forge`, `not_realizes_fauthDuplex_forge`,
+  `not_emulatesDummyWithin_fauthDuplex_tamper`, `not_realizesWithin_fauthDuplex_tamper`,
+  `not_realizes_fauthDuplex_tamper`: concrete single-`k` and sharp asymptotic statistical UC
+  impossibility theorems against `fauthDuplex dom`.
 -/
 
 namespace Cslib.Crypto.Protocols.UC.DuplexChannel
 
-open Polynomial
-open scoped NNReal
+open Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.MultiPartyPlain
+open Cslib.Probability
+open scoped NNReal ENNReal
 
-private def duplexRouterState {Msg : Type} (P : PlainDuplexProtocol Msg) (κ : ℕ)
-    (C : Finset (Fin 2)) (s : DuplexPairState P) :
-    (corruptRouter C (P.toProtocol κ C)).State := s
+/-! ### Quantitative advantage identities -/
 
-private theorem init_corruptRouter_duplex {Msg : Type} (P : PlainDuplexProtocol Msg)
-    (κ : ℕ) (C : Finset (Fin 2)) :
-    (corruptRouter C (P.toProtocol κ C)).init =
-      (P.party 0).initState κ >>= fun s0 =>
-        (P.party 1).initState κ >>= fun s1 =>
-          pure (duplexRouterState P κ C ⟨s0, s1⟩) := rfl
+/-- Exact single-session forgery advantage at `C = empty` equals `P.acceptProb` for every simulator
+`Sim` (even computationally unbounded). -/
+public theorem advantage_forgeEnv_eq_acceptProb {S Msg : Type} (dom : ℕ → List Bool → Bool)
+    (P : PlainDuplexProtocol S Msg) (sc : ℕ → DuplexScenario) (sender : Fin 2)
+    (Sim : DuplexAdv Msg) (κ : ℕ) (z : List Bool) (hne : sender ≠ (sc κ).target)
+    (hpred : (sc κ).pred none = false) :
+    advantage P.toProtocol (fauthDuplex dom).toProtocol (dummyAdversary 2 _ _) Sim ∅
+        (forgeEnv P sc) κ z = P.acceptProb κ (sc κ) :=
+  advantage_forgeEnv_eq_acceptProb_of_ideal_false (fauthDuplex dom) P sc Sim κ z
+    (eval_exec_fauthDuplex_forgeEnv_eq_pure_false dom P sc sender Sim κ z hne hpred)
 
-private theorem closeEval_runFrom_queryParty_empty {Msg : Type} (P : PlainDuplexProtocol Msg)
-    (κ : ℕ) (i : Fin 2) (x : AuthInput) (s : DuplexPairState P) :
-    Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom (queryParty i x)
-        (duplexRouterState P κ ∅ s)) =
-      ((P.party i).stepInput κ x (s.get i)).eval.map
-        (fun y => (y.1, duplexRouterState P κ ∅ (s.set i y.2))) := by
-  have h : ((corruptRouter ∅ (P.toProtocol κ ∅)).handle (.inl (i, x))).run
-      (duplexRouterState P κ ∅ s) =
-    (fun y => (y.1, duplexRouterState P κ ∅ (s.set i y.2))) <$>
-      ProbOracleComp.sample ((P.party i).stepInput κ x (s.get i)) := by
-    rw [corruptRouter_handle_inl_of_notMem _ _ (Finset.notMem_empty i)]
-    simp only [PlainDuplexProtocol.toProtocol, duplexRouterState, StateT.run,
-      Finset.notMem_empty, ↓reduceIte, bind_pure_comp]
-    rfl
-  rw [queryParty, Machine.runFrom_query, h, Machine.closeEval_map, Machine.closeEval_sample]
+/-- Exact two-session MITM message-substitution advantage at `C = empty` equals
+`P.acceptProb (scA k) * P.acceptProb (scB k)` for every simulator `Sim` (even unbounded), without
+requiring `dom k (w0 k) = true`. -/
+public theorem advantage_mitmEnv_eq_mul {S Msg : Type} (dom : ℕ → List Bool → Bool)
+    (P : PlainDuplexProtocol S Msg) (owner target : Fin 2)
+    (scA scB : ℕ → DuplexScenario) (w₀ : ℕ → List Bool) (Sim : DuplexAdv Msg)
+    (κ : ℕ) (z : List Bool) (hne : owner ≠ target) (htB : (scB κ).target = target)
+    (hpredB0 : (scB κ).pred none = false) (hpredB1 : (scB κ).pred (some (w₀ κ)) = false)
+    (hA : ∀ q ∈ (scA κ).inputs, q.1 = owner → DuplexCommittedTo (w₀ κ) q.2)
+    (hPollA : (scA κ).target = owner → DuplexCommittedTo (w₀ κ) (scA κ).poll) :
+    advantage P.toProtocol (fauthDuplex dom).toProtocol (dummyAdversary 2 _ _) Sim ∅
+        (mitmEnv P owner target scA scB) κ z =
+      P.acceptProb κ (scA κ) * P.acceptProb κ (scB κ) :=
+  advantage_mitmEnv_eq_mul_of_ideal_false (fauthDuplex dom) P hne scA scB Sim κ z
+    (eval_exec_fauthDuplex_mitmEnv_eq_pure_false dom P owner target scA scB (w₀ κ) Sim κ z
+      hne htB hpredB0 hpredB1 hA hPollA)
 
-private theorem closeEval_runFrom_recv_empty {Msg : Type} (P : PlainDuplexProtocol Msg) (κ : ℕ)
-    (i : Fin 2) (s : DuplexPairState P) :
-    Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom
-        (queryAdv (AdvQ := RoutedNetQ 2 AuthInput (DuplexNetQ Msg))
-          (AdvR := RoutedNetR (List Bool) (DuplexNetR Msg)) (.inr (.recv i)))
-        (duplexRouterState P κ ∅ s)) =
-      PMF.pure (.inr (.msg (s.get i).popPending.1),
-        duplexRouterState P κ ∅ (s.set i (s.get i).popPending.2)) := by
-  have h : ((corruptRouter ∅ (P.toProtocol κ ∅)).handle (.inr (.inr (.recv i)))).run
-      (duplexRouterState P κ ∅ s) =
-    pure (.inr (.msg (s.get i).popPending.1),
-      duplexRouterState P κ ∅ (s.set i (s.get i).popPending.2)) := by
-    rw [corruptRouter_handle_inr_inr]
-    simp only [PlainDuplexProtocol.toProtocol, duplexRouterState, StateT.run, Functor.map,
-      StateT.map, Finset.notMem_empty, ↓reduceIte, pure_bind]
-    rfl
-  rw [queryAdv, Machine.runFrom_query, h, Machine.closeEval_pure]
+/-! ### Concrete single-`k` and sharp asymptotic UC impossibility -/
 
-private theorem closeEval_runFrom_deliver_empty {Msg : Type} (P : PlainDuplexProtocol Msg) (κ : ℕ)
-    (i : Fin 2) (m : Msg) (s : DuplexPairState P) :
-    Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom
-        (queryAdv (AdvQ := RoutedNetQ 2 AuthInput (DuplexNetQ Msg))
-          (AdvR := RoutedNetR (List Bool) (DuplexNetR Msg)) (.inr (.deliver i m)))
-        (duplexRouterState P κ ∅ s)) =
-      ((P.party i).stepDeliver κ m (s.get i)).eval.map
-        (fun si' => (.inr .ack, duplexRouterState P κ ∅ (s.set i si'))) := by
-  have h : ((corruptRouter ∅ (P.toProtocol κ ∅)).handle (.inr (.inr (.deliver i m)))).run
-      (duplexRouterState P κ ∅ s) =
-    (fun si' => (.inr .ack, duplexRouterState P κ ∅ (s.set i si'))) <$>
-      ProbOracleComp.sample ((P.party i).stepDeliver κ m (s.get i)) := by
-    rw [corruptRouter_handle_inr_inr]
-    dsimp only [PlainDuplexProtocol.toProtocol, duplexRouterState, StateT.run, Functor.map,
-      StateT.map]
-    simp only [Finset.notMem_empty, ↓reduceIte, bind_pure_comp, Functor.map_map]
-    rfl
-  rw [queryAdv, Machine.runFrom_query, h, Machine.closeEval_map, Machine.closeEval_sample]
+/-- Concrete single-`k` statistical impossibility against `dummyAdversary` via unauthenticated
+forgery (`forgeEnv`). Requires pointwise call bounds only at `k` and only on locally simulated
+sender steps. -/
+public theorem not_emulatesDummyWithin_fauthDuplex_forge {S Msg : Type}
+    (dom : ℕ → List Bool → Bool) (P : PlainDuplexProtocol S Msg) (sc : DuplexScenario)
+    (sender : Fin 2) (pD q : Polynomial ℕ) (err : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
+    {tInit tStep : ℕ}
+    (hInit : ∀ i, i ≠ sc.target → (P.init κ i).IsQueryBounded tInit)
+    (hStep : SessionStepBounded P κ sc.target sc tStep)
+    (hq : tInit + sc.queryBound * (tStep + 1) ≤ q.eval κ)
+    (hne : sender ≠ sc.target) (hpred : sc.pred none = false)
+    (hgap : err q κ < P.acceptProb κ sc) :
+    ¬ EmulatesDummyWithin P.toProtocol (fauthDuplex dom).toProtocol pD err :=
+  not_emulatesDummyWithin_forgeEnv (fauthDuplex dom) P sc pD q err κ hInit hStep
+    (by simpa only [Nat.reduceSub, Nat.one_mul] using hq)
+    (fun Sim => eval_exec_fauthDuplex_forgeEnv_eq_pure_false dom P (fun _ => sc) sender Sim κ []
+      hne hpred) hgap
 
-/-! ### Honest-relay execution law -/
+/-- Concrete single-`k` statistical UC impossibility (`RealizesWithin`) via unauthenticated
+forgery (`forgeEnv`). -/
+public theorem not_realizesWithin_fauthDuplex_forge {S Msg : Type}
+    (dom : ℕ → List Bool → Bool) (P : PlainDuplexProtocol S Msg) (sc : DuplexScenario)
+    (sender : Fin 2) (g q : Polynomial ℕ) (err : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0)
+    (κ : ℕ) {tInit tStep : ℕ}
+    (hInit : ∀ i, i ≠ sc.target → (P.init κ i).IsQueryBounded tInit)
+    (hStep : SessionStepBounded P κ sc.target sc tStep)
+    (hq : tInit + sc.queryBound * (tStep + 1) ≤ q.eval κ)
+    (hne : sender ≠ sc.target) (hpred : sc.pred none = false)
+    (hgap : err 1 q κ < P.acceptProb κ sc) :
+    ¬ RealizesWithin P.toProtocol (fauthDuplex dom) g err :=
+  not_realizesWithin_forgeEnv (fauthDuplex dom) P sc g q err κ hInit hStep
+    (by simpa only [Nat.reduceSub, Nat.one_mul] using hq)
+    (fun Sim => eval_exec_fauthDuplex_forgeEnv_eq_pure_false dom P (fun _ => sc) sender Sim κ []
+      hne hpred) hgap
 
-private theorem runFrom_honestRelayLoop_empty {Msg : Type} (P : PlainDuplexProtocol Msg) (κ : ℕ)
-    (inp : Fin 2 → AuthInput) (sched : List DuplexRelayStep) (s : DuplexPairState P) :
-    (Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom (honestRelayLoop inp sched)
-        (duplexRouterState P κ ∅ s))).map Prod.snd =
-      (honestDuplexLoop P κ inp sched s).eval.map (duplexRouterState P κ ∅) := by
-  induction sched generalizing s with
-  | nil =>
-    simp only [honestRelayLoop, honestDuplexLoop, Machine.runFrom_pure, Machine.closeEval_pure,
-      ProbComp.eval_pure, PMF.pure_map]
-  | cons step rest ih =>
-    cases step with
-    | input i =>
-      simp only [honestRelayLoop, honestDuplexLoop, honestDuplexStep, Machine.runFrom_bind,
-        Machine.closeEval_bind, closeEval_runFrom_queryParty_empty, ProbComp.eval_bind,
-        ProbComp.eval_map, PMF.bind_map, PMF.map_bind, bind_pure_comp, Function.comp_def, ih]
-    | relay src =>
-      simp only [honestRelayLoop, honestDuplexLoop, honestDuplexStep, Machine.runFrom_bind,
-        Machine.closeEval_bind, closeEval_runFrom_recv_empty, PMF.pure_bind]
-      cases hm : (s.get src).popPending.1 with
-      | none =>
-        simpa only [hm, pure_bind, ProbComp.eval_pure, PMF.pure_bind] using
-          ih (s.set src (s.get src).popPending.2)
-      | some m =>
-        simp only [Machine.runFrom_bind, Machine.closeEval_bind, closeEval_runFrom_deliver_empty,
-          ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map, PMF.map_bind, bind_pure_comp,
-          Function.comp_def, ih]
+/-- Sharp asymptotic statistical UC impossibility (`Realizes`) via unauthenticated forgery
+(`forgeEnv`): requires only non-negligible completeness and eventual call/scenario bounds. -/
+public theorem not_realizes_fauthDuplex_forge {S Msg : Type} (dom : ℕ → List Bool → Bool)
+    (P : PlainDuplexProtocol S Msg) (sc : ℕ → DuplexScenario) (sender : ℕ → Fin 2)
+    (pInit pStep pB : Polynomial ℕ)
+    (hInit : ∀ᶠ κ in Filter.atTop,
+      ∀ i, i ≠ (sc κ).target → (P.init κ i).IsQueryBounded (pInit.eval κ))
+    (hStep : ∀ᶠ κ in Filter.atTop, SessionStepBounded P κ (sc κ).target (sc κ) (pStep.eval κ))
+    (hpB : ∀ᶠ κ in Filter.atTop, (sc κ).queryBound ≤ pB.eval κ)
+    (hne : ∀ᶠ κ in Filter.atTop, sender κ ≠ (sc κ).target)
+    (hpred : ∀ᶠ κ in Filter.atTop, (sc κ).pred none = false)
+    (hacc : ¬ Negligible fun κ => P.acceptProb κ (sc κ)) :
+    ¬ Realizes P.toProtocol (fauthDuplex dom) :=
+  not_realizes_forgeEnv (fauthDuplex dom) P sc pInit pStep pB hInit hStep hpB
+    (fun Sim => by
+      filter_upwards [hne, hpred] with κ h1 h2
+      exact eval_exec_fauthDuplex_forgeEnv_eq_pure_false dom P sc (sender κ) Sim κ [] h1 h2) hacc
 
-/-- With `C = empty` and `dummyAdversary`, `honestDuplexEnv` evaluates to `deliverGame`. -/
-public theorem eval_exec_honestDuplexEnv {Msg : Type} (P : PlainDuplexProtocol Msg) (dir : Fin 2)
-    (inp : ℕ → Fin 2 → AuthInput) (w : ℕ → List Bool) (κ : ℕ) (z : List Bool) :
-    (exec P.toProtocol (dummyAdversary 2 _ _) ∅ (honestDuplexEnv dir inp w P.sched) κ z).eval =
-      deliverGame P dir (inp κ) (w κ) κ := by
-  have hstep (s : DuplexPairState P) :
-      (Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom
-        (honestDuplexEnv dir inp w P.sched κ z) (duplexRouterState P κ ∅ s))).map Prod.fst =
-      (honestDuplexLoop P κ (inp κ) P.sched s >>= fun sEnd =>
-        (fun x => decide (x = some (w κ))) <$>
-          Prod.fst <$> (P.party (1 - dir)).stepInput κ .recv (sEnd.get (1 - dir))).eval := by
-    have hloop := congrArg (fun μ => μ.bind fun sEnd =>
-        ((P.party (1 - dir)).stepInput κ .recv (sEnd.get (1 - dir))).eval.map
-          (fun y => decide (y.1 = some (w κ))))
-      (runFrom_honestRelayLoop_empty P κ (inp κ) P.sched s)
-    simp only [PMF.bind_map, Function.comp_def] at hloop
-    have hlhs :
-        (Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom
-          (honestDuplexEnv dir inp w P.sched κ z) (duplexRouterState P κ ∅ s))).map Prod.fst =
-        (Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom
-          (honestRelayLoop (inp κ) P.sched) (duplexRouterState P κ ∅ s))).bind fun x =>
-          ((P.party (1 - dir)).stepInput κ .recv (x.2.get (1 - dir))).eval.map
-            (fun y => decide (y.1 = some (w κ))) := by
-      simp only [honestDuplexEnv, Machine.runFrom_bind, Machine.runFrom_pure,
-        Machine.closeEval_bind, Machine.closeEval_pure, PMF.map_bind, PMF.pure_map]
-      refine congrArg (PMF.bind _) (funext fun x => ?_)
-      have hq := closeEval_runFrom_queryParty_empty P κ (1 - dir) AuthInput.recv x.2
-      change (Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom
-          (queryParty (1 - dir) AuthInput.recv) (duplexRouterState P κ ∅ x.2))).bind
-          (fun a => PMF.pure (decide (a.1 = some (w κ)))) = _
-      rw [hq, PMF.bind_map]
-      rfl
-    rw [hlhs, hloop]
-    simp only [ProbComp.eval_bind, ProbComp.eval_map, PMF.map_comp, Function.comp_def]
-    rfl
-  uc_norm [exec_dummyAdversary, Machine.run, Machine.link, deliverGame, honestDuplexRun,
-    init_corruptRouter_duplex]
-  refine congrArg (PMF.bind _) (funext fun s0 => congrArg (PMF.bind _) (funext fun s1 => ?_))
-  refine (hstep ⟨s0, s1⟩).trans ?_
-  simp only [ProbComp.eval_bind, ProbComp.eval_map]
-  exact congrArg (PMF.bind _) (funext fun _ => by
-    simp only [PMF.map_comp, Function.comp_def]
-    exact bind_pure_comp (m := PMF) _ _)
+/-- Concrete single-`k` statistical impossibility against `dummyAdversary` via two-session MITM
+message substitution (`mitmEnv`). -/
+public theorem not_emulatesDummyWithin_fauthDuplex_tamper {S Msg : Type}
+    (dom : ℕ → List Bool → Bool) (P : PlainDuplexProtocol S Msg) (owner target : Fin 2)
+    (scA scB : DuplexScenario) (w₀ : List Bool) (pD q : Polynomial ℕ)
+    (err : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ) {tInit tStep : ℕ}
+    (hne : owner ≠ target) (htB : scB.target = target)
+    (hpredB0 : scB.pred none = false) (hpredB1 : scB.pred (some w₀) = false)
+    (hA : ∀ x ∈ scA.inputs, x.1 = owner → DuplexCommittedTo w₀ x.2)
+    (hPollA : scA.target = owner → DuplexCommittedTo w₀ scA.poll)
+    (hInitA : ∀ i, i ≠ owner → (P.init κ i).IsQueryBounded tInit)
+    (hInitB : ∀ i, i ≠ target → (P.init κ i).IsQueryBounded tInit)
+    (hStepA : SessionStepBounded P κ owner scA tStep)
+    (hStepB : SessionStepBounded P κ target scB tStep)
+    (hq : 2 * tInit + (scA.queryBound + scB.queryBound) * (tStep + 1) ≤ q.eval κ)
+    (hgap : err q κ < P.acceptProb κ scA * P.acceptProb κ scB) :
+    ¬ EmulatesDummyWithin P.toProtocol (fauthDuplex dom).toProtocol pD err :=
+  not_emulatesDummyWithin_mitmEnv (fauthDuplex dom) P hne scA scB pD q err κ
+    hInitA hInitB hStepA hStepB (by simpa only [Nat.reduceSub, Nat.one_mul] using hq)
+    (fun Sim => eval_exec_fauthDuplex_mitmEnv_eq_pure_false dom P owner target
+      (fun _ => scA) (fun _ => scB) w₀ Sim κ [] hne htB hpredB0 hpredB1 hA hPollA) hgap
 
-/-! ### Shared MITM real-world execution laws -/
+/-- Concrete single-`k` statistical UC impossibility (`RealizesWithin`) via two-session MITM
+message substitution (`mitmEnv`). -/
+public theorem not_realizesWithin_fauthDuplex_tamper {S Msg : Type}
+    (dom : ℕ → List Bool → Bool) (P : PlainDuplexProtocol S Msg) (owner target : Fin 2)
+    (scA scB : DuplexScenario) (w₀ : List Bool) (g q : Polynomial ℕ)
+    (err : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ) {tInit tStep : ℕ}
+    (hne : owner ≠ target) (htB : scB.target = target)
+    (hpredB0 : scB.pred none = false) (hpredB1 : scB.pred (some w₀) = false)
+    (hA : ∀ x ∈ scA.inputs, x.1 = owner → DuplexCommittedTo w₀ x.2)
+    (hPollA : scA.target = owner → DuplexCommittedTo w₀ scA.poll)
+    (hInitA : ∀ i, i ≠ owner → (P.init κ i).IsQueryBounded tInit)
+    (hInitB : ∀ i, i ≠ target → (P.init κ i).IsQueryBounded tInit)
+    (hStepA : SessionStepBounded P κ owner scA tStep)
+    (hStepB : SessionStepBounded P κ target scB tStep)
+    (hq : 2 * tInit + (scA.queryBound + scB.queryBound) * (tStep + 1) ≤ q.eval κ)
+    (hgap : err 1 q κ < P.acceptProb κ scA * P.acceptProb κ scB) :
+    ¬ RealizesWithin P.toProtocol (fauthDuplex dom) g err :=
+  not_realizesWithin_mitmEnv (fauthDuplex dom) P hne scA scB g q err κ
+    hInitA hInitB hStepA hStepB (by simpa only [Nat.reduceSub, Nat.one_mul] using hq)
+    (fun Sim => eval_exec_fauthDuplex_mitmEnv_eq_pure_false dom P owner target
+      (fun _ => scA) (fun _ => scB) w₀ Sim κ [] hne htB hpredB0 hpredB1 hA hPollA) hgap
 
-private theorem peer_ne_self (dir : Fin 2) : (1 - dir : Fin 2) ≠ dir := by
-  fin_cases dir <;> decide
+/-- Sharp asymptotic statistical UC impossibility (`Realizes`) via two-session MITM message
+substitution (`mitmEnv`): requires only non-negligible product completeness and eventual
+call/scenario bounds. -/
+public theorem not_realizes_fauthDuplex_tamper {S Msg : Type} (dom : ℕ → List Bool → Bool)
+    (P : PlainDuplexProtocol S Msg) (owner target : Fin 2)
+    (scA scB : ℕ → DuplexScenario) (w₀ : ℕ → List Bool)
+    (pInit pStep pB : Polynomial ℕ) (hne : owner ≠ target)
+    (hInitA : ∀ᶠ κ in Filter.atTop, ∀ i, i ≠ owner → (P.init κ i).IsQueryBounded (pInit.eval κ))
+    (hInitB : ∀ᶠ κ in Filter.atTop, ∀ i, i ≠ target → (P.init κ i).IsQueryBounded (pInit.eval κ))
+    (hStepA : ∀ᶠ κ in Filter.atTop, SessionStepBounded P κ owner (scA κ) (pStep.eval κ))
+    (hStepB : ∀ᶠ κ in Filter.atTop, SessionStepBounded P κ target (scB κ) (pStep.eval κ))
+    (hpB : ∀ᶠ κ in Filter.atTop, (scA κ).queryBound + (scB κ).queryBound ≤ pB.eval κ)
+    (htB : ∀ᶠ κ in Filter.atTop, (scB κ).target = target)
+    (hpredB0 : ∀ᶠ κ in Filter.atTop, (scB κ).pred none = false)
+    (hpredB1 : ∀ᶠ κ in Filter.atTop, (scB κ).pred (some (w₀ κ)) = false)
+    (hA : ∀ᶠ κ in Filter.atTop,
+      ∀ q ∈ (scA κ).inputs, q.1 = owner → DuplexCommittedTo (w₀ κ) q.2)
+    (hPollA : ∀ᶠ κ in Filter.atTop,
+      (scA κ).target = owner → DuplexCommittedTo (w₀ κ) (scA κ).poll)
+    (hacc : ¬ Negligible fun κ => P.acceptProb κ (scA κ) * P.acceptProb κ (scB κ)) :
+    ¬ Realizes P.toProtocol (fauthDuplex dom) :=
+  not_realizes_mitmEnv (fauthDuplex dom) P hne scA scB pInit pStep pB
+    hInitA hInitB hStepA hStepB hpB
+    (fun Sim => by
+      filter_upwards [htB, hpredB0, hpredB1, hA, hPollA] with κ h1 h2 h3 h4 h5
+      exact eval_exec_fauthDuplex_mitmEnv_eq_pure_false dom P owner target scA scB (w₀ κ)
+        Sim κ [] hne h1 h2 h3 h4 h5) hacc
 
-private theorem peer_peer_eq (dir : Fin 2) : (1 - (1 - dir) : Fin 2) = dir :=
-  sub_sub_cancel (1 : Fin 2) dir
+/-! ### Concrete witness protocols and closed non-vacuous examples -/
 
-private theorem eq_peer_of_ne (dir i : Fin 2) (h : i ≠ dir) : i = 1 - dir := by
-  fin_cases dir <;> fin_cases i <;> simp_all
+private structure ForwardDuplexState : Type where
+  pending : Option (List Bool) := none
+  received : Option (List Bool) := none
 
-private def spliceDir {Msg : Type} (P : PlainDuplexProtocol Msg) (dir : Fin 2)
-    (sReal : DuplexPairState P) (stS : PlainDuplexPartyState (P.party dir)) :
-    DuplexPairState P :=
-  sReal.set dir stS
+private def plainForwardDuplex : PlainDuplexProtocol ForwardDuplexState (List Bool) where
+  init _ _ := pure {}
+  onInput _ _ x s :=
+    match x with
+    | .send w => pure (none, { s with pending := some w })
+    | .recv => pure (s.received, s)
+  send _ _ _ s := pure (s.pending, { s with pending := none })
+  recv _ _ _ m d := pure { d with received := d.received.orElse (fun _ => some m) }
 
-private theorem spliceDir_self {Msg : Type} (P : PlainDuplexProtocol Msg) (dir : Fin 2)
-    (sReal : DuplexPairState P) (stS : PlainDuplexPartyState (P.party dir)) :
-    (spliceDir P dir sReal stS).get dir = stS :=
-  DuplexPairState.get_set_self sReal dir stS
+private noncomputable def halfDuplex : PlainDuplexProtocol ForwardDuplexState (List Bool) where
+  init _ _ := pure {}
+  onInput := plainForwardDuplex.onInput
+  send _ _ _ s := do
+    let coin ← ProbComp.uniform Bool
+    pure (if coin then s.pending else none, { s with pending := none })
+  recv := plainForwardDuplex.recv
 
-private theorem spliceDir_peer {Msg : Type} (P : PlainDuplexProtocol Msg) (dir : Fin 2)
-    (sReal : DuplexPairState P) (stS : PlainDuplexPartyState (P.party dir)) :
-    (spliceDir P dir sReal stS).get (1 - dir) = sReal.get (1 - dir) :=
-  DuplexPairState.get_set_of_ne sReal (peer_ne_self dir) stS
+private def duplexSc (dir : Fin 2) (w : List Bool) : DuplexScenario :=
+  { preSched := []
+    inputs := [(dir, .send w)]
+    postSched := [(dir, 1 - dir)]
+    target := 1 - dir
+    poll := .recv
+    pred := hasDeliveredWord w }
 
-private theorem spliceDir_update_peer {Msg : Type} (P : PlainDuplexProtocol Msg) (dir : Fin 2)
-    (sReal : DuplexPairState P) (stS : PlainDuplexPartyState (P.party dir))
-    (stP' : PlainDuplexPartyState (P.party (1 - dir))) :
-    spliceDir P dir (sReal.set (1 - dir) stP') stS =
-      (spliceDir P dir sReal stS).set (1 - dir) stP' := by
-  fin_cases dir <;> rfl
+private theorem plainForwardDuplex_acceptProb (dir : Fin 2) (κ : ℕ) (w : List Bool) :
+    plainForwardDuplex.acceptProb κ (duplexSc dir w) = 1 := by
+  rw [PlainNetProtocol.acceptProb, PlainNetProtocol.acceptGame]
+  simp only [duplexSc, runDirectSched, directSchedStep, directDeliverStep, runDirectInputs,
+    pure_bind]
+  rw [initMap_pure_eq _ κ {} (fun _ => rfl)]
+  fin_cases dir <;> simp [plainForwardDuplex, hasDeliveredWord, Game.succProbability_pure_true]
 
-private theorem spliceDir_update_dir {Msg : Type} (P : PlainDuplexProtocol Msg) (dir : Fin 2)
-    (sReal : DuplexPairState P) (stS stS' : PlainDuplexPartyState (P.party dir)) :
-    spliceDir P dir sReal stS' = (spliceDir P dir sReal stS).set dir stS' :=
-  (DuplexPairState.set_set_self sReal dir stS stS').symm
+private theorem halfDuplex_acceptProb (dir : Fin 2) (κ : ℕ) (w : List Bool) :
+    halfDuplex.acceptProb κ (duplexSc dir w) = (1 / 2 : ℝ≥0) := by
+  rw [PlainNetProtocol.acceptProb, PlainNetProtocol.acceptGame]
+  refine (congrArg Game.succProbability (?_ : _ = (ProbComp.uniform Bool).eval)).trans ?_
+  · simp only [duplexSc, runDirectSched, directSchedStep, directDeliverStep, runDirectInputs,
+      pure_bind]
+    rw [initMap_pure_eq _ κ {} (fun _ => rfl)]
+    fin_cases dir
+    · simp only [halfDuplex, plainForwardDuplex, List.mem_finRange, ↓reduceIte,
+        Function.update_self, pure_bind, bind_assoc, ProbComp.eval_bind]
+      refine (congrArg (PMF.bind _) (funext fun coin => ?_)).trans (PMF.bind_pure _)
+      cases coin <;> simp [hasDeliveredWord, Option.orElse]
+    · simp only [halfDuplex, plainForwardDuplex, List.mem_finRange, ↓reduceIte,
+        Function.update_self, pure_bind, bind_assoc, ProbComp.eval_bind]
+      refine (congrArg (PMF.bind _) (funext fun coin => ?_)).trans (PMF.bind_pure _)
+      cases coin <;> simp [hasDeliveredWord, Option.orElse]
+  · simp only [Game.succProbability, ProbComp.eval_uniform, PMF.uniformOfFintype_apply,
+      Fintype.card_bool, Nat.cast_ofNat, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat, one_div]
 
-private theorem closeEval_runFrom_sample {Msg α : Type} (P : PlainDuplexProtocol Msg) (κ : ℕ)
-    (p : ProbComp α) (s : DuplexPairState P) :
-    Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom (ProbOracleComp.sample p)
-        (duplexRouterState P κ ∅ s)) =
-      p.eval.map (fun a => (a, duplexRouterState P κ ∅ s)) := by
-  rw [Machine.runFrom_sample, Machine.closeEval_map, Machine.closeEval_sample]
+private def rejectDuplex : PlainDuplexProtocol Unit Unit where
+  init _ _ := pure ()
+  onInput _ _ _ s := pure (none, s)
+  send _ _ _ s := pure (none, s)
+  recv _ _ _ _ s := pure s
 
-private theorem eval_mitmRelay_bind_eq {Msg : Type} (P : PlainDuplexProtocol Msg) (dir : Fin 2)
-    (κ : ℕ) (inp : Fin 2 → AuthInput) (rest : List DuplexRelayStep)
-    (sReal : DuplexPairState P) (stS : PlainDuplexPartyState (P.party dir))
-    (sHon : DuplexPairState P) (hEq : spliceDir P dir sReal stS = sHon)
-    (ih : ∀ (sReal : DuplexPairState P) (stS : PlainDuplexPartyState (P.party dir)),
-      (Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom
-          (mitmRelayLoop P dir κ inp rest stS >>= fun _ => queryParty (1 - dir) .recv)
-          (duplexRouterState P κ ∅ sReal))).map Prod.fst =
-        (honestDuplexLoop P κ inp rest (spliceDir P dir sReal stS) >>= fun sEnd =>
-          Prod.fst <$> (P.party (1 - dir)).stepInput κ .recv (sEnd.get (1 - dir))).eval) :
-    (Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom
-        (mitmRelayLoop P dir κ inp rest stS) (duplexRouterState P κ ∅ sReal))).bind
-      (fun a => (Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom
-        (queryParty (1 - dir) .recv) a.2)).map Prod.fst) =
-      (honestDuplexLoop P κ inp rest sHon).eval.bind fun sEnd =>
-        (Prod.fst <$> (P.party (1 - dir)).stepInput κ .recv (sEnd.get (1 - dir))).eval := by
-  have h := ih sReal stS
-  simp only [Machine.runFrom_bind, Machine.closeEval_bind, PMF.map_bind, ProbComp.eval_bind] at h
-  rwa [hEq] at h
+private noncomputable def handshakeDuplex :
+    PlainDuplexProtocol (Option Bool × Option (List Bool)) (Option (List Bool)) where
+  init _ _ := pure (none, none)
+  onInput _ _ x s :=
+    match x with
+    | .send w => pure (none, (s.1, some w))
+    | .recv => pure (s.2, s)
+  send _ src _ s :=
+    if src = 0 then
+      match s.1, s.2 with
+      | none, _ => do
+        let k ← ProbComp.uniform Bool
+        pure (some (if k then some [true] else some [false]), (some k, s.2))
+      | some k, some w => pure (some (some (k :: w)), (some k, none))
+      | some _, none => pure (none, s)
+    else
+      match s.1 with
+      | some k => pure (some (if k then some [true] else some [false]), s)
+      | none => pure (none, s)
+  recv _ _ _ m s :=
+    match m with
+    | some [b] => pure (some b, s.2)
+    | some (_ :: w) => pure (s.1, some w)
+    | _ => pure s
 
-private theorem eval_runFrom_mitmRelayLoop_empty {Msg : Type} (P : PlainDuplexProtocol Msg)
-    (dir : Fin 2) (κ : ℕ) (inp : Fin 2 → AuthInput) (sched : List DuplexRelayStep)
-    (sReal : DuplexPairState P) (stS : PlainDuplexPartyState (P.party dir)) :
-    (Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom
-        (mitmRelayLoop P dir κ inp sched stS >>= fun _ => queryParty (1 - dir) .recv)
-        (duplexRouterState P κ ∅ sReal))).map Prod.fst =
-      (honestDuplexLoop P κ inp sched (spliceDir P dir sReal stS) >>= fun sEnd =>
-        Prod.fst <$> (P.party (1 - dir)).stepInput κ .recv (sEnd.get (1 - dir))).eval := by
-  induction sched generalizing sReal stS with
-  | nil =>
-    simp only [mitmRelayLoop, honestDuplexLoop, pure_bind, closeEval_runFrom_queryParty_empty,
-      PMF.map_comp, spliceDir_peer, ProbComp.eval_map]
-    rfl
-  | cons step rest ih =>
-    cases step with
-    | input i =>
-      by_cases hi : i = dir
-      · subst hi
-        simp only [mitmRelayLoop, honestDuplexLoop, honestDuplexStep, ↓reduceIte, bind_assoc,
-          Machine.runFrom_bind, Machine.closeEval_bind, closeEval_runFrom_sample,
-          ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_map, PMF.map_bind, PMF.pure_bind,
-          spliceDir_self, Function.comp_def]
-        exact congrArg (PMF.bind _) (funext fun y => eval_mitmRelay_bind_eq P i κ inp rest
-          sReal y.2 _ (spliceDir_update_dir P i sReal stS y.2) ih)
-      · obtain rfl := eq_peer_of_ne dir i hi
-        simp only [mitmRelayLoop, honestDuplexLoop, honestDuplexStep, hi, ↓reduceIte, bind_assoc,
-          Machine.runFrom_bind, Machine.closeEval_bind, closeEval_runFrom_queryParty_empty,
-          ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_map, PMF.map_bind, PMF.pure_bind,
-          spliceDir_peer, Function.comp_def]
-        exact congrArg (PMF.bind _) (funext fun y => eval_mitmRelay_bind_eq P dir κ inp rest
-          (sReal.set (1 - dir) y.2) stS _
-          (spliceDir_update_peer P dir sReal stS y.2) ih)
-    | relay src =>
-      by_cases hs : src = dir
-      · subst hs
-        simp only [mitmRelayLoop, honestDuplexLoop, honestDuplexStep, ↓reduceIte, spliceDir_self]
-        cases hm : stS.popPending.1 with
-        | none =>
-          simpa only [pure_bind, ← spliceDir_update_dir P src sReal stS stS.popPending.2] using
-            ih sReal stS.popPending.2
-        | some m =>
-          simp only [bind_assoc, Machine.runFrom_bind, Machine.closeEval_bind,
-            closeEval_runFrom_deliver_empty, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_map,
-            PMF.map_bind, PMF.pure_bind, Function.comp_def]
-          rw [← spliceDir_update_dir P src sReal stS stS.popPending.2, spliceDir_peer]
-          exact congrArg (PMF.bind _) (funext fun stP' => eval_mitmRelay_bind_eq P src κ inp rest
-            (sReal.set (1 - src) stP') stS.popPending.2 _
-            (spliceDir_update_peer P src sReal stS.popPending.2 stP') ih)
-      · obtain rfl := eq_peer_of_ne dir src hs
-        simp only [mitmRelayLoop, honestDuplexLoop, honestDuplexStep, hs, ↓reduceIte, bind_assoc,
-          Machine.runFrom_bind, Machine.closeEval_bind, closeEval_runFrom_recv_empty, PMF.pure_bind,
-          spliceDir_peer]
-        cases hm : (sReal.get (1 - dir)).popPending.1 with
-        | none =>
-          simp only [pure_bind, PMF.map_bind, ProbComp.eval_bind]
-          exact eval_mitmRelay_bind_eq P dir κ inp rest _ stS _
-            (spliceDir_update_peer P dir sReal stS _) ih
-        | some m =>
-          simp only [bind_assoc, Machine.runFrom_bind, Machine.closeEval_bind,
-            closeEval_runFrom_sample, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_map,
-            PMF.map_bind, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-          rw [← spliceDir_update_peer P dir sReal stS (sReal.get (1 - dir)).popPending.2]
-          rcases (show dir = 0 ∨ dir = 1 by fin_cases dir <;> simp) with rfl | rfl <;>
-            exact congrArg (PMF.bind _) (funext fun stS' => eval_mitmRelay_bind_eq P _ κ inp rest
-              _ stS' _ (spliceDir_update_dir P _ _ stS stS') ih)
+private theorem plainForwardDuplex_stepBounded (κ : ℕ) (active : Fin 2) (sc : DuplexScenario) :
+    SessionStepBounded plainForwardDuplex κ active sc 0 :=
+  SessionStepBounded.of_forall
+    (fun _ x _ => by cases x <;> exact OracleComp.IsCostBounded.pure _ 0)
+    (fun _ _ _ => OracleComp.IsCostBounded.pure _ 0)
+    (fun _ _ _ _ => OracleComp.IsCostBounded.pure _ 0)
 
-private theorem eval_mitmBody_real_eq {Msg : Type} (P : PlainDuplexProtocol Msg) (dir : Fin 2)
-    (κ : ℕ) (inp : Fin 2 → AuthInput) (w : List Bool) (sReal : DuplexPairState P) :
-    (Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom
-        (mitmBody P dir κ inp w) (duplexRouterState P κ ∅ sReal))).map Prod.fst =
-      ((P.party dir).initState κ >>= fun stS =>
-        honestDuplexLoop P κ inp P.sched (spliceDir P dir sReal stS) >>= fun sEnd =>
-        (fun out => decide (out = some w)) <$>
-          Prod.fst <$> (P.party (1 - dir)).stepInput κ .recv (sEnd.get (1 - dir))).eval := by
-  simp only [mitmBody, Machine.runFrom_bind, Machine.closeEval_bind, closeEval_runFrom_sample,
-    ProbComp.eval_bind, PMF.bind_map, PMF.map_bind, Function.comp_def]
-  refine congrArg (PMF.bind _) (funext fun stS => ?_)
-  have h := congrArg (PMF.map (fun x => decide (x = some w)))
-    (eval_runFrom_mitmRelayLoop_empty P dir κ inp P.sched sReal stS)
-  simp only [Machine.runFrom_bind, Machine.runFrom_pure, Machine.closeEval_bind,
-    Machine.closeEval_pure, PMF.map_bind, PMF.map_comp, PMF.pure_map, Function.comp_def,
-    ProbComp.eval_bind, ProbComp.eval_map] at h ⊢
-  exact h
+-- Closed bidirectional (`dir = 0`, `dir = 1`) and two-session tamper witnesses against
+-- `fauthDuplex (fun _ _ => true)`.
+private example :
+    ¬ Realizes plainForwardDuplex.toProtocol (fauthDuplex (fun _ _ => true)) ∧
+      ¬ Realizes plainForwardDuplex.toProtocol (fauthDuplex (fun _ _ => true)) := by
+  have hStep0 : ∀ κ active b, SessionStepBounded plainForwardDuplex κ active (duplexSc 0 b) 0 :=
+    fun κ active b => plainForwardDuplex_stepBounded κ active _
+  refine ⟨not_realizes_fauthDuplex_tamper (fun _ _ => true) plainForwardDuplex 0 1
+      (fun _ => duplexSc 0 [false]) (fun _ => duplexSc 0 [true]) (fun _ => [false]) 0 0 8
+      (by decide)
+      (Filter.Eventually.of_forall fun _ _ _ => by
+        rw [Polynomial.eval_zero]
+        exact OracleComp.IsCostBounded.pure _ 0)
+      (Filter.Eventually.of_forall fun _ _ _ => by
+        rw [Polynomial.eval_zero]
+        exact OracleComp.IsCostBounded.pure _ 0)
+      (Filter.Eventually.of_forall fun κ => by
+        rw [Polynomial.eval_zero]
+        exact hStep0 κ 0 [false])
+      (Filter.Eventually.of_forall fun κ => by
+        rw [Polynomial.eval_zero]
+        exact hStep0 κ 1 [true])
+      (Filter.Eventually.of_forall fun _ => by simp [duplexSc, PlainNetScenario.queryBound])
+      (Filter.Eventually.of_forall fun _ => rfl)
+      (Filter.Eventually.of_forall fun _ => rfl)
+      (Filter.Eventually.of_forall fun _ => by decide)
+      (Filter.Eventually.of_forall fun _ q hq _ => by
+        simp only [duplexSc, List.mem_cons, List.not_mem_nil, or_false] at hq
+        rcases hq with rfl
+        rfl)
+      (Filter.Eventually.of_forall fun _ h => absurd h (by decide))
+      (by
+        simp_rw [plainForwardDuplex_acceptProb, mul_one]
+        exact not_negligible_const one_ne_zero),
+    not_realizes_fauthDuplex_forge (fun _ _ => true) plainForwardDuplex
+      (fun _ => duplexSc 1 [true]) (fun _ => 1) 0 0 4
+      (Filter.Eventually.of_forall fun _ _ _ => by
+        rw [Polynomial.eval_zero]
+        exact OracleComp.IsCostBounded.pure _ 0)
+      (Filter.Eventually.of_forall fun κ => by
+        rw [Polynomial.eval_zero]
+        exact plainForwardDuplex_stepBounded κ _ _)
+      (Filter.Eventually.of_forall fun _ => by simp [duplexSc, PlainNetScenario.queryBound])
+      (Filter.Eventually.of_forall fun _ => by decide)
+      (Filter.Eventually.of_forall fun _ => rfl)
+      (by
+        simp_rw [plainForwardDuplex_acceptProb]
+        exact not_negligible_const one_ne_zero)⟩
 
-private theorem spliceDir_mkPair_comm {Msg : Type} (P : PlainDuplexProtocol Msg) (dir : Fin 2)
-    (f : DuplexPairState P → ProbComp Bool) (κ : ℕ) :
-    ((P.party 0).initState κ >>= fun s0 =>
-      (P.party 1).initState κ >>= fun s1 =>
-      (P.party dir).initState κ >>= fun stS =>
-      f (spliceDir P dir ⟨s0, s1⟩ stS)).eval =
-    ((P.party 0).initState κ >>= fun s0 =>
-      (P.party 1).initState κ >>= fun s1 =>
-      f ⟨s0, s1⟩).eval := by
-  match dir with
-  | 0 =>
-    have hEq (s0 stS : PlainDuplexPartyState (P.party 0))
-        (s1 : PlainDuplexPartyState (P.party 1)) :
-        spliceDir P 0 ⟨s0, s1⟩ stS = ⟨stS, s1⟩ := rfl
-    simp only [hEq, ProbComp.eval_bind]
-    rw [PMF.bind_comm]
-    refine (congrArg (PMF.bind _) (funext fun _ => PMF.bind_const _ _)).trans ?_
-    exact PMF.bind_comm _ _ _
-  | 1 =>
-    have hEq (s0 : PlainDuplexPartyState (P.party 0))
-        (s1 stS : PlainDuplexPartyState (P.party 1)) :
-        spliceDir P 1 ⟨s0, s1⟩ stS = ⟨s0, stS⟩ := rfl
-    simp only [hEq, ProbComp.eval_bind]
-    exact congrArg (PMF.bind _) (funext fun _ => PMF.bind_const _ _)
+-- Closed fractional witness (`0 < 1/2 < 1`, refuting `EmulatesDummyWithin` via `forgeEnv` at
+-- `1/4` and via two-session MITM substitution `mitmEnv` at `1/8`).
+private example (dom : ℕ → List Bool → Bool) :
+    0 < halfDuplex.acceptProb 0 (duplexSc 0 [true]) ∧
+      halfDuplex.acceptProb 0 (duplexSc 0 [true]) < 1 ∧
+      ¬ EmulatesDummyWithin halfDuplex.toProtocol (fauthDuplex dom).toProtocol
+          0 (fun _ _ => (1 / 4 : ℝ≥0)) ∧
+      ¬ EmulatesDummyWithin halfDuplex.toProtocol (fauthDuplex dom).toProtocol
+          0 (fun _ _ => (1 / 8 : ℝ≥0)) := by
+  have hhalf : ∀ w, halfDuplex.acceptProb 0 (duplexSc 0 w) = (1 / 2 : ℝ≥0) :=
+    fun w => halfDuplex_acceptProb 0 0 w
+  have hStep (active : Fin 2) (w : List Bool) :
+      SessionStepBounded halfDuplex 0 active (duplexSc 0 w) 1 :=
+    SessionStepBounded.of_forall
+      (fun _ x _ => by cases x <;> exact OracleComp.IsCostBounded.pure _ 1)
+      (fun _ _ _ => (ProbComp.isQueryBounded_uniform Bool).bind fun _ =>
+        OracleComp.IsCostBounded.pure _ 0)
+      (fun _ _ _ _ => OracleComp.IsCostBounded.pure _ 1)
+  refine ⟨by norm_num [hhalf], by norm_num [hhalf],
+    not_emulatesDummyWithin_fauthDuplex_forge dom halfDuplex (duplexSc 0 [true]) 0
+      0 8 (fun _ _ => (1 / 4 : ℝ≥0)) 0
+      (fun _ _ => OracleComp.IsCostBounded.pure _ 0) (hStep 1 [true])
+      (by simp [duplexSc, PlainNetScenario.queryBound]) (by decide) rfl
+      (by norm_num [hhalf]),
+    not_emulatesDummyWithin_fauthDuplex_tamper dom halfDuplex 0 1
+      (duplexSc 0 [false]) (duplexSc 0 [true]) [false] 0 16 (fun _ _ => (1 / 8 : ℝ≥0)) 0
+      (by decide) rfl rfl (by decide)
+      (fun x hx _ => by
+        simp only [duplexSc, List.mem_cons, List.not_mem_nil, or_false] at hx
+        rcases hx with rfl
+        rfl)
+      (fun h => absurd h (by decide))
+      (fun _ _ => OracleComp.IsCostBounded.pure _ 0)
+      (fun _ _ => OracleComp.IsCostBounded.pure _ 0)
+      (hStep 0 [false]) (hStep 1 [true])
+      (by simp [duplexSc, PlainNetScenario.queryBound])
+      (by norm_num [hhalf])⟩
 
-/-- **Real-World Forgery Identity:** running `mitmForgeEnv` with `dummyAdversary` at `C = empty`
-has the exact output distribution `deliverGame P dir (inp kappa) (w kappa) kappa`. -/
-public theorem eval_exec_real_mitmForgeEnv {Msg : Type} (P : PlainDuplexProtocol Msg) (dir : Fin 2)
-    (inp : ℕ → Fin 2 → AuthInput) (w : ℕ → List Bool) (κ : ℕ) (z : List Bool) :
-    (exec P.toProtocol (dummyAdversary 2 _ _) ∅ (mitmForgeEnv P dir inp w) κ z).eval =
-      deliverGame P dir (inp κ) (w κ) κ := by
-  uc_norm [exec_dummyAdversary, Machine.run, Machine.link, mitmForgeEnv,
-    init_corruptRouter_duplex]
-  have h := fun s0 s1 => eval_mitmBody_real_eq P dir κ (inp κ) (w κ) ⟨s0, s1⟩
-  refine (congrArg (PMF.bind _) (funext fun s0 =>
-    congrArg (PMF.bind _) (funext fun s1 => h s0 s1))).trans ?_
-  have hsw := spliceDir_mkPair_comm P dir (fun s =>
-    honestDuplexLoop P κ (inp κ) P.sched s >>= fun sEnd =>
-      (fun out => decide (out = some (w κ))) <$>
-        Prod.fst <$> (P.party (1 - dir)).stepInput κ .recv (sEnd.get (1 - dir))) κ
-  simp only [deliverGame, honestDuplexRun, ProbComp.eval_bind, ProbComp.eval_map,
-    ProbComp.eval_pure, PMF.map_bind, PMF.map_comp, PMF.pure_map, Function.comp_def] at hsw ⊢
-  exact hsw
+-- Closed zero-baseline witness (`acceptProb = 0`, matching `fauthDuplex`'s exact `0` baseline).
+private example :
+    rejectDuplex.acceptProb 0 (duplexSc 0 [true]) = 0 := by
+  rw [PlainNetProtocol.acceptProb, PlainNetProtocol.acceptGame]
+  simp only [duplexSc, runDirectSched, directSchedStep, runDirectInputs, pure_bind]
+  rw [initMap_pure_eq _ 0 () (fun _ => rfl)]
+  simp [rejectDuplex, hasDeliveredWord, List.mem_finRange, Game.succProbability_pure_false]
 
-/-- **Real-World Substitution Identity:** running `mitmTamperEnv` with `dummyAdversary` at
-`C = empty` has the exact output distribution `deliverGame P dir (inp kappa) (w1 kappa) kappa`. -/
-public theorem eval_exec_real_mitmTamperEnv {Msg : Type} (P : PlainDuplexProtocol Msg) (dir : Fin 2)
-    (w₀ : ℕ → List Bool) (inp : ℕ → Fin 2 → AuthInput) (w₁ : ℕ → List Bool)
-    (κ : ℕ) (z : List Bool) :
-    (exec P.toProtocol (dummyAdversary 2 _ _) ∅ (mitmTamperEnv P dir w₀ inp w₁) κ z).eval =
-      deliverGame P dir (inp κ) (w₁ κ) κ := by
-  have hstep (s0 : PlainDuplexPartyState (P.party 0)) (s1 : PlainDuplexPartyState (P.party 1))
-      (y : Option (List Bool) × PlainDuplexPartyState (P.party dir)) :
-      (Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom
-          (mitmBody P dir κ (inp κ) (w₁ κ))
-          (duplexRouterState P κ ∅ ((⟨s0, s1⟩ : DuplexPairState P).set dir y.2)))).map
-          Prod.fst =
-        ((P.party dir).initState κ >>= fun stS =>
-          honestDuplexLoop P κ (inp κ) P.sched (spliceDir P dir ⟨s0, s1⟩ stS) >>=
-          fun sEnd => (fun out => decide (out = some (w₁ κ))) <$>
-            Prod.fst <$> (P.party (1 - dir)).stepInput κ .recv (sEnd.get (1 - dir))).eval := by
-    simpa only [spliceDir, DuplexPairState.set_set_self] using
-      eval_mitmBody_real_eq P dir κ (inp κ) (w₁ κ) ((⟨s0, s1⟩ : DuplexPairState P).set dir y.2)
-  rw [exec_dummyAdversary]
-  change Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).link
-    (mitmTamperEnv P dir w₀ inp w₁ κ z)) = deliverGame P dir (inp κ) (w₁ κ) κ
-  simp only [Machine.link, init_corruptRouter_duplex, mitmTamperEnv, Machine.runFrom_bind,
-    Machine.closeEval_bind, Machine.closeEval_sample, Machine.closeEval_map,
-    ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind,
-    closeEval_runFrom_queryParty_empty, PMF.bind_map, PMF.map_bind]
-  have hmid (s0 : PlainDuplexPartyState (P.party 0)) (s1 : PlainDuplexPartyState (P.party 1)) :
-      (((P.party dir).stepInput κ (AuthInput.send (w₀ κ))
-        ((⟨s0, s1⟩ : DuplexPairState P).get dir)).eval.bind
-        fun y => (Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom
-          (mitmBody P dir κ (inp κ) (w₁ κ))
-          (duplexRouterState P κ ∅ ((⟨s0, s1⟩ : DuplexPairState P).set dir y.2)))).map
-          Prod.fst) =
-      ((P.party dir).initState κ >>= fun stS =>
-        honestDuplexLoop P κ (inp κ) P.sched (spliceDir P dir ⟨s0, s1⟩ stS) >>=
-        fun sEnd => (fun out => decide (out = some (w₁ κ))) <$>
-          Prod.fst <$> (P.party (1 - dir)).stepInput κ .recv (sEnd.get (1 - dir))).eval :=
-    (congrArg (PMF.bind _) (funext fun y => hstep s0 s1 y)).trans (PMF.bind_const _ _)
-  have hsw := spliceDir_mkPair_comm P dir (fun s =>
-    honestDuplexLoop P κ (inp κ) P.sched s >>= fun sEnd =>
-      (fun out => decide (out = some (w₁ κ))) <$>
-        Prod.fst <$> (P.party (1 - dir)).stepInput κ .recv (sEnd.get (1 - dir))) κ
-  refine (congrArg (PMF.bind _) (funext fun s0 =>
-    congrArg (PMF.bind _) (funext fun s1 => hmid s0 s1))).trans ?_
-  simp only [deliverGame, honestDuplexRun, ProbComp.eval_bind, ProbComp.eval_map,
-    ProbComp.eval_pure, PMF.map_bind, PMF.map_comp, PMF.pure_map, Function.comp_def] at hsw ⊢
-  exact hsw
-
-/-! ### Ideal-world impossibility laws against `fauthDuplex` -/
-
-private theorem noSend_sample {Msg α : Type} (dir : Fin 2) (p : ProbComp α) :
-    DuplexProgNoSend (AdvQ := RoutedNetQ 2 AuthInput (DuplexNetQ Msg))
-      (AdvR := RoutedNetR (List Bool) (DuplexNetR Msg)) dir (ProbOracleComp.sample p) := by
-  induction p using OracleComp.induction with
-  | pure _ => exact OracleComp.QueriesSatisfy.pure _
-  | query_bind _ _ ih =>
-    change OracleComp.QueriesSatisfy _ (PFunctor.FreeM.bind (OracleComp.query _) _)
-    exact (OracleComp.QueriesSatisfy.query (by trivial)).bind ih
-
-private theorem noSend_mitmRelayLoop {Msg : Type} (P : PlainDuplexProtocol Msg) (dir : Fin 2)
-    (κ : ℕ) (inp : Fin 2 → AuthInput) (sched : List DuplexRelayStep)
-    (stS : PlainDuplexPartyState (P.party dir)) :
-    DuplexProgNoSend dir (mitmRelayLoop P dir κ inp sched stS) := by
-  induction sched generalizing stS with
-  | nil => exact OracleComp.QueriesSatisfy.pure _
-  | cons step rest ih =>
-    cases step with
-    | input i =>
-      dsimp only [mitmRelayLoop]
-      split_ifs
-      · exact (noSend_sample dir _).bind fun _ => ih _
-      · exact (OracleComp.QueriesSatisfy.query (q := .inr (.inl (1 - dir, inp (1 - dir))))
-          (by cases inp (1 - dir) with | send _ => exact peer_ne_self dir | recv => trivial)).bind
-          fun _ => ih stS
-    | relay src =>
-      dsimp only [mitmRelayLoop]
-      split_ifs
-      · cases stS.popPending.1 with
-        | none => exact ih _
-        | some m => exact (OracleComp.QueriesSatisfy.query
-            (q := .inr (.inr (.inr (.deliver (1 - dir) m)))) trivial).bind fun _ => ih _
-      · refine (OracleComp.QueriesSatisfy.query
-            (q := Sum.inr (Sum.inr (Sum.inr (DuplexNetQ.recv (1 - dir))))) trivial).bind
-            fun r => ?_
-        rcases r with _ | ((_ | _) | _) <;> try exact ih stS
-        exact (noSend_sample dir _).bind fun _ => ih _
-
-private theorem fauthDuplex_mitmBody_eq_pure_false {Msg : Type} (dom : ℕ → List Bool → Bool)
-    (P : PlainDuplexProtocol Msg) (dir : Fin 2) (inp : Fin 2 → AuthInput) (w : List Bool)
-    (S : DuplexAdv Msg) (κ : ℕ) (w? : Option (List Bool)) (hne : w? ≠ some w)
-    (μ : PMF (execMachine (fauthDuplex dom).toProtocol S κ ∅).State)
-    (hμ : ∀ s ∈ μ.support, (s.2.get dir).msg = w?) :
-    (μ.bind fun s =>
-      (Machine.closeEval ((execMachine (fauthDuplex dom).toProtocol S κ ∅).runFrom
-        (mitmBody P dir κ inp w) s)).map Prod.fst) = PMF.pure false := by
-  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun s hs =>
-    Probability.PMF.map_eq_pure_iff.mpr ?_
-  rintro ⟨b, sEnd⟩ hb
-  rw [mitmBody, Machine.runFrom_bind, Machine.closeEval_bind, PMF.mem_support_bind_iff] at hb
-  obtain ⟨⟨stS, s1⟩, h1, hb⟩ := hb
-  rw [Machine.runFrom_bind, Machine.closeEval_bind, PMF.mem_support_bind_iff] at hb
-  obtain ⟨⟨_, s2⟩, h2, hb⟩ := hb
-  rw [Machine.runFrom_bind, Machine.closeEval_bind, PMF.mem_support_bind_iff] at hb
-  obtain ⟨⟨out, s3⟩, h3, hb⟩ := hb
-  rw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.mem_support_pure_iff] at hb
-  have hb_eq : b = decide (out = some w) := congrArg Prod.fst hb
-  have hslot1 : (s1.2.get dir).msg = w? :=
-    execMachine_fauthDuplex_mem_support_slot_msg S κ w? _ s (hμ s hs)
-      (fun _ => ⟨Finset.notMem_empty dir, noSend_sample dir _⟩) stS s1.1 s1.2 h1
-  have hslot2 : (s2.2.get dir).msg = w? :=
-    execMachine_fauthDuplex_mem_support_slot_msg S κ w? _ s1 hslot1
-      (fun _ => ⟨Finset.notMem_empty dir, noSend_mitmRelayLoop P dir κ inp P.sched stS⟩)
-      () s2.1 s2.2 h2
-  obtain ⟨hout, _⟩ := mem_support_execMachine_ideal_queryParty_of_pure
-    (Finset.notMem_empty (1 - dir)) rfl h3
-  have hout_eq : out = (s2.2.get dir).read := by
-    simpa only [DuplexState.input, peer_peer_eq] using hout
-  rw [hb_eq, hout_eq, AuthSlot.read, hslot2]
-  cases (s2.2.get dir).released <;> simp [hne]
-
-/-- **Ideal-World Forgery Law:** against `fauthDuplex dom`, `mitmForgeEnv` unconditionally
-evaluates to `PMF.pure false` for every domain `dom`, simulator `S`, `kappa`, and `z`. -/
-public theorem eval_exec_fauthDuplex_mitmForgeEnv_eq_pure_false {Msg : Type}
-    (dom : ℕ → List Bool → Bool) (P : PlainDuplexProtocol Msg) (dir : Fin 2)
-    (inp : ℕ → Fin 2 → AuthInput) (w : ℕ → List Bool)
-    (S : DuplexAdv Msg) (κ : ℕ) (z : List Bool) :
-    (exec (fauthDuplex dom).toProtocol S ∅ (mitmForgeEnv P dir inp w) κ z).eval =
-      PMF.pure false := by
-  change Machine.closeEval ((execMachine (fauthDuplex dom).toProtocol S κ ∅).link
-    (mitmBody P dir κ (inp κ) (w κ))) = PMF.pure false
-  simp only [Machine.link, Machine.closeEval_bind, Machine.closeEval_sample, Machine.closeEval_map]
-  exact fauthDuplex_mitmBody_eq_pure_false dom P dir (inp κ) (w κ) S κ none
-    (by simp) _ fun s0 hs0 => by
-      have hinit : s0.2 = { secParam := κ } := mem_support_execMachine_ideal_init_of_pure rfl hs0
-      rw [hinit]
-      fin_cases dir <;> rfl
-
-/-- **Ideal-World Substitution Law:** against `fauthDuplex dom`, when `w1 kappa != w0 kappa`,
-`mitmTamperEnv` unconditionally evaluates to `PMF.pure false` for every domain `dom`,
-simulator `S`, and auxiliary input `z` (without needing `dom kappa (w0 kappa) = true`). -/
-public theorem eval_exec_fauthDuplex_mitmTamperEnv_eq_pure_false {Msg : Type}
-    (dom : ℕ → List Bool → Bool) (P : PlainDuplexProtocol Msg) (dir : Fin 2)
-    (w₀ : ℕ → List Bool) (inp : ℕ → Fin 2 → AuthInput) (w₁ : ℕ → List Bool)
-    (S : DuplexAdv Msg) (κ : ℕ) (z : List Bool) (hne : w₁ κ ≠ w₀ κ) :
-    (exec (fauthDuplex dom).toProtocol S ∅ (mitmTamperEnv P dir w₀ inp w₁) κ z).eval =
-      PMF.pure false := by
-  change Machine.closeEval ((execMachine (fauthDuplex dom).toProtocol S κ ∅).link
-    (mitmTamperEnv P dir w₀ inp w₁ κ z)) = PMF.pure false
-  simp only [mitmTamperEnv, Machine.link, Machine.runFrom_bind, Machine.closeEval_bind,
-    Machine.closeEval_sample, Machine.closeEval_map]
-  let μ := (execMachine (fauthDuplex dom).toProtocol S κ ∅).init.eval.bind fun s0 =>
-    (Machine.closeEval ((execMachine (fauthDuplex dom).toProtocol S κ ∅).runFrom
-      (queryParty dir (.send (w₀ κ))) s0)).map Prod.snd
-  have heq :
-      ((execMachine (fauthDuplex dom).toProtocol S κ ∅).init.eval.bind fun s0 =>
-        ((Machine.closeEval ((execMachine (fauthDuplex dom).toProtocol S κ ∅).runFrom
-          (queryParty dir (.send (w₀ κ))) s0)).bind fun x =>
-          Machine.closeEval ((execMachine (fauthDuplex dom).toProtocol S κ ∅).runFrom
-            (mitmBody P dir κ (inp κ) (w₁ κ)) x.2)).map Prod.fst) =
-      μ.bind fun s1 =>
-        (Machine.closeEval ((execMachine (fauthDuplex dom).toProtocol S κ ∅).runFrom
-          (mitmBody P dir κ (inp κ) (w₁ κ)) s1)).map Prod.fst := by
-    simp only [μ, PMF.bind_bind, PMF.bind_map, PMF.map_bind, Function.comp_def]
-  refine Eq.trans (by
-      simpa only [Machine.closeEval_bind, PMF.map_bind, Function.comp_def] using heq)
-    (fauthDuplex_mitmBody_eq_pure_false dom P dir (inp κ) (w₁ κ) S κ
-      (if dom κ (w₀ κ) then some (w₀ κ) else none)
-      (fun h => by cases hd : dom κ (w₀ κ) <;> simp [hd] at h; exact hne h.symm)
-      μ fun s1 hs1 => ?_)
-  rw [PMF.mem_support_bind_iff] at hs1
-  obtain ⟨s0, hs0, hs1⟩ := hs1
-  rw [PMF.mem_support_map_iff] at hs1
-  obtain ⟨⟨_, st'⟩, hx, rfl⟩ := hs1
-  obtain ⟨_, _, hst'⟩ := mem_support_execMachine_ideal_queryParty_of_pure
-    (Finset.notMem_empty dir) rfl hx
-  have hinit : s0.2 = { secParam := κ } := mem_support_execMachine_ideal_init_of_pure rfl hs0
-  have hem : ({ secParam := κ } : DuplexState).get dir = {} := by fin_cases dir <;> rfl
-  cases hdom : dom κ (w₀ κ) <;> simp [hst', AuthSlot.submit, hinit, hem, hdom]
-
-/-! ### Quantitative trade-offs -/
-
-private theorem succProb_le_adv_of_pure_false {g₀ g₁ : Game} (h : g₁ = PMF.pure false) :
-    Game.succProbability g₀ ≤ Game.advantage g₀ g₁ := by
-  have hb := Game.succProbability_le_add_of_advantage_le (g₀ := g₀) (g₁ := g₁) le_rfl
-  have h0 : Game.succProbability g₁ = 0 := by rw [h, Game.succProbability_pure_false]
-  rw [h0, zero_add] at hb
-  exact hb
-
-/-- **Forged-Delivery Quantitative Trade-Off:** `deliverProb` is bounded directly by the
-dummy-adversary distinguishing advantage on `mitmForgeEnv`. -/
-public theorem deliverProb_le_advantage_mitmForge {Msg : Type} (dom : ℕ → List Bool → Bool)
-    (P : PlainDuplexProtocol Msg) (dir : Fin 2)
-    (inp : ℕ → Fin 2 → AuthInput) (w : ℕ → List Bool)
-    (S : DuplexAdv Msg) (κ : ℕ) (z : List Bool) :
-    deliverProb P dir (inp κ) (w κ) κ ≤
-      advantage P.toProtocol (fauthDuplex dom).toProtocol (dummyAdversary 2 _ _) S ∅
-        (mitmForgeEnv P dir inp w) κ z := by
-  simp only [deliverProb, ← eval_exec_real_mitmForgeEnv P dir inp w κ z, advantage]
-  exact succProb_le_adv_of_pure_false
-    (eval_exec_fauthDuplex_mitmForgeEnv_eq_pure_false dom P dir inp w S κ z)
-
-/-- **Substitution Quantitative Trade-Off:** when `w1 kappa != w0 kappa`, `deliverProb` on
-`w1 kappa` is bounded by the dummy-adversary distinguishing advantage on `mitmTamperEnv`. -/
-public theorem deliverProb_le_advantage_mitmTamper {Msg : Type} (dom : ℕ → List Bool → Bool)
-    (P : PlainDuplexProtocol Msg) (dir : Fin 2)
-    (w₀ : ℕ → List Bool) (inp : ℕ → Fin 2 → AuthInput) (w₁ : ℕ → List Bool)
-    (S : DuplexAdv Msg) (κ : ℕ) (z : List Bool) (hne : w₁ κ ≠ w₀ κ) :
-    deliverProb P dir (inp κ) (w₁ κ) κ ≤
-      advantage P.toProtocol (fauthDuplex dom).toProtocol (dummyAdversary 2 _ _) S ∅
-        (mitmTamperEnv P dir w₀ inp w₁) κ z := by
-  simp only [deliverProb, ← eval_exec_real_mitmTamperEnv P dir w₀ inp w₁ κ z, advantage]
-  exact succProb_le_adv_of_pure_false
-    (eval_exec_fauthDuplex_mitmTamperEnv_eq_pure_false dom P dir w₀ inp w₁ S κ z hne)
-
-/-! ### Query budgets -/
-
-private theorem isQueryBounded_mitmRelayLoop {Msg : Type} {P : PlainDuplexProtocol Msg}
-    {dir : Fin 2} {κ t : ℕ} (hP : (P.party dir).IsBounded κ t) (inp : Fin 2 → AuthInput)
-    (sched : List DuplexRelayStep) (stS : PlainDuplexPartyState (P.party dir)) :
-    OracleComp.IsQueryBounded (mitmRelayLoop P dir κ inp sched stS)
-      (sched.length * (t + 1)) := by
-  induction sched generalizing stS with
-  | nil =>
-    simp only [mitmRelayLoop, List.length_nil, Nat.zero_mul]
-    exact OracleComp.IsCostBounded.pure _ 0
-  | cons step rest ih =>
-    have hmul : (step :: rest).length * (t + 1) = (t + 1) + rest.length * (t + 1) := by
-      simp [List.length_cons, Nat.succ_mul, Nat.add_comm]
-    rw [hmul]
-    cases step with
-    | input i =>
-      dsimp only [mitmRelayLoop]
-      split_ifs
-      · exact ((Machine.isQueryBounded_sample (isQueryBounded_stepInput hP _ _)).mono
-          (Nat.le_succ t)).bind fun y => ih y.2
-      · exact ((OracleComp.IsCostBounded.query _).mono (by omega)).bind fun _ => ih stS
-    | relay src =>
-      dsimp only [mitmRelayLoop]
-      split_ifs
-      · cases stS.popPending.1 with
-        | none => exact (ih _).mono (Nat.le_add_left _ _)
-        | some _ => exact ((OracleComp.IsCostBounded.query _).mono (by omega)).bind fun _ => ih _
-      · rw [show (t + 1) + rest.length * (t + 1) = 1 + (t + rest.length * (t + 1)) by omega]
-        refine OracleComp.IsCostBounded.bind (n := 1) (m := t + rest.length * (t + 1))
-          (OracleComp.IsCostBounded.query _) fun r => ?_
-        rcases r with _ | ((_ | m) | _) <;> try exact (ih stS).mono (Nat.le_add_left _ _)
-        exact (Machine.isQueryBounded_sample
-          (isQueryBounded_stepDeliver hP m stS)).bind fun stS' => ih stS'
-
-private theorem isExtQueryBounded_mitmRelayLoop {Msg : Type} (P : PlainDuplexProtocol Msg)
-    (dir : Fin 2) (κ : ℕ) (inp : Fin 2 → AuthInput) (sched : List DuplexRelayStep)
-    (stS : PlainDuplexPartyState (P.party dir)) :
-    ProbOracleComp.IsQueryBounded (mitmRelayLoop P dir κ inp sched stS) sched.length := by
-  induction sched generalizing stS with
-  | nil =>
-    simp only [mitmRelayLoop, List.length_nil]
-    exact OracleComp.IsCostBounded.pure _ 0
-  | cons step rest ih =>
-    have hlen : (step :: rest).length = 1 + rest.length := by simp [List.length_cons, Nat.add_comm]
-    rw [hlen]
-    cases step with
-    | input i =>
-      dsimp only [mitmRelayLoop]
-      split_ifs
-      · have h := (ProbOracleComp.IsQueryBounded.sample
-            ((P.party dir).stepInput κ (inp dir) stS)).bind fun y => ih y.2
-        simpa only [Nat.zero_add] using h.mono (Nat.le_add_left _ 1)
-      · exact (ProbOracleComp.IsQueryBounded.query _).bind fun _ => ih stS
-    | relay src =>
-      dsimp only [mitmRelayLoop]
-      split_ifs
-      · cases stS.popPending.1 with
-        | none => exact (ih _).mono (Nat.le_add_left _ _)
-        | some _ => exact (ProbOracleComp.IsQueryBounded.query _).bind fun _ => ih _
-      · refine (ProbOracleComp.IsQueryBounded.query _).bind fun r => ?_
-        rcases r with _ | ((_ | m) | _) <;> try exact ih stS
-        have h := (ProbOracleComp.IsQueryBounded.sample
-            ((P.party dir).stepDeliver κ m stS)).bind fun stS' => ih stS'
-        simpa only [Nat.zero_add] using h
-
-private theorem isQueryBounded_mitmBody {Msg : Type} {P : PlainDuplexProtocol Msg} {dir : Fin 2}
-    {κ t : ℕ} (hP : (P.party dir).IsBounded κ t) (inp : Fin 2 → AuthInput) (w : List Bool) :
-    OracleComp.IsQueryBounded (mitmBody P dir κ inp w) (t + P.sched.length * (t + 1) + 1) := by
-  have hbud : t + P.sched.length * (t + 1) + 1 = t + (P.sched.length * (t + 1) + 1) := by omega
-  rw [hbud]
-  exact (Machine.isQueryBounded_sample (isQueryBounded_initState hP)).bind fun stS =>
-    (isQueryBounded_mitmRelayLoop hP inp P.sched stS).bind fun _ =>
-      (OracleComp.IsCostBounded.query _).bind_pure
-
-private theorem isExtQueryBounded_mitmBody {Msg : Type} (P : PlainDuplexProtocol Msg)
-    (dir : Fin 2) (κ : ℕ) (inp : Fin 2 → AuthInput) (w : List Bool) :
-    ProbOracleComp.IsQueryBounded (mitmBody P dir κ inp w) (P.sched.length + 1) := by
-  have hq : ProbOracleComp.IsQueryBounded
-      ((queryParty (AdvQ := RoutedNetQ 2 AuthInput (DuplexNetQ Msg))
-        (AdvR := RoutedNetR (List Bool) (DuplexNetR Msg)) (1 - dir) AuthInput.recv) >>=
-        fun out => pure (decide (out = some w))) 1 :=
-    (ProbOracleComp.IsQueryBounded.query _).bind_pure
-  have h := (ProbOracleComp.IsQueryBounded.sample ((P.party dir).initState κ)).bind fun stS =>
-    (isExtQueryBounded_mitmRelayLoop P dir κ inp P.sched stS).bind fun _ => hq
-  simpa only [mitmBody, Nat.zero_add] using h
-
-/-- Pointwise total-call budget for `mitmForgeEnv`. -/
-public theorem isQueryBounded_mitmForgeEnv {Msg : Type} {P : PlainDuplexProtocol Msg} {dir : Fin 2}
-    {κ t : ℕ} (hP : (P.party dir).IsBounded κ t) (inp : ℕ → Fin 2 → AuthInput)
-    (w : ℕ → List Bool) (z : List Bool) :
-    OracleComp.IsQueryBounded (mitmForgeEnv P dir inp w κ z)
-      (t + P.sched.length * (t + 1) + 1) :=
-  isQueryBounded_mitmBody hP (inp κ) (w κ)
-
-/-- Pointwise external-query budget for `mitmForgeEnv` (independent of party sampling budget). -/
-public theorem isExtQueryBounded_mitmForgeEnv {Msg : Type} (P : PlainDuplexProtocol Msg)
-    (dir : Fin 2) (inp : ℕ → Fin 2 → AuthInput) (w : ℕ → List Bool) (κ : ℕ) (z : List Bool) :
-    ProbOracleComp.IsQueryBounded (mitmForgeEnv P dir inp w κ z) (P.sched.length + 1) :=
-  isExtQueryBounded_mitmBody P dir κ (inp κ) (w κ)
-
-/-- Polynomial call budget for `mitmForgeEnv`. -/
-public theorem mitmForgeEnv_polyBounded {Msg : Type} {P : PlainDuplexProtocol Msg} {dir : Fin 2}
-    {pP : Polynomial ℕ} (hP : ∀ κ, (P.party dir).IsBounded κ (pP.eval κ))
-    (inp : ℕ → Fin 2 → AuthInput) (w : ℕ → List Bool) :
-    (mitmForgeEnv P dir inp w).PolyBounded (pP + Polynomial.C P.sched.length * (pP + 1) + 1) :=
-  fun κ z => by
-    simpa only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_one]
-      using isQueryBounded_mitmForgeEnv (dir := dir) (hP κ) inp w z
-
-/-- Pointwise total-call budget for `mitmTamperEnv`. -/
-public theorem isQueryBounded_mitmTamperEnv {Msg : Type} {P : PlainDuplexProtocol Msg} {dir : Fin 2}
-    {κ t : ℕ} (hP : (P.party dir).IsBounded κ t) (w₀ : ℕ → List Bool)
-    (inp : ℕ → Fin 2 → AuthInput) (w₁ : ℕ → List Bool) (z : List Bool) :
-    OracleComp.IsQueryBounded (mitmTamperEnv P dir w₀ inp w₁ κ z)
-      (t + P.sched.length * (t + 1) + 2) := by
-  have hbud : t + P.sched.length * (t + 1) + 2 = 1 + (t + P.sched.length * (t + 1) + 1) := by omega
-  rw [hbud]
-  exact (OracleComp.IsCostBounded.query _).bind fun _ => isQueryBounded_mitmBody hP (inp κ) (w₁ κ)
-
-/-- Pointwise external-query budget for `mitmTamperEnv` (independent of party sampling budget). -/
-public theorem isExtQueryBounded_mitmTamperEnv {Msg : Type} (P : PlainDuplexProtocol Msg)
-    (dir : Fin 2) (w₀ : ℕ → List Bool) (inp : ℕ → Fin 2 → AuthInput) (w₁ : ℕ → List Bool)
-    (κ : ℕ) (z : List Bool) :
-    ProbOracleComp.IsQueryBounded (mitmTamperEnv P dir w₀ inp w₁ κ z) (P.sched.length + 2) := by
-  have hbud : P.sched.length + 2 = 1 + (P.sched.length + 1) := by omega
-  rw [hbud]
-  exact (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
-    isExtQueryBounded_mitmBody P dir κ (inp κ) (w₁ κ)
-
-/-- Polynomial call budget for `mitmTamperEnv`. -/
-public theorem mitmTamperEnv_polyBounded {Msg : Type} {P : PlainDuplexProtocol Msg} {dir : Fin 2}
-    {pP : Polynomial ℕ} (hP : ∀ κ, (P.party dir).IsBounded κ (pP.eval κ))
-    (w₀ : ℕ → List Bool) (inp : ℕ → Fin 2 → AuthInput) (w₁ : ℕ → List Bool) :
-    (mitmTamperEnv P dir w₀ inp w₁).PolyBounded
-      (pP + Polynomial.C P.sched.length * (pP + 1) + 2) := fun κ z => by
-  simpa only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_one,
-    Polynomial.eval_ofNat] using isQueryBounded_mitmTamperEnv (dir := dir) (hP κ) w₀ inp w₁ z
-
-/-! ### Concrete and asymptotic UC impossibility theorems -/
-
-/-- **Concrete Forgery Impossibility against Dummy Adversary.** -/
-public theorem not_emulatesDummyWithin_fauthDuplex_forge {Msg : Type} (dom : ℕ → List Bool → Bool)
-    {P : PlainDuplexProtocol Msg} (dir : Fin 2) {pP : Polynomial ℕ}
-    (hP : ∀ κ, (P.party dir).IsBounded κ (pP.eval κ))
-    (inp : ℕ → Fin 2 → AuthInput) (w : ℕ → List Bool)
-    (pD : Polynomial ℕ) (ε : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
-    (hgap : ε (pP + Polynomial.C P.sched.length * (pP + 1) + 1) κ <
-      deliverProb P dir (inp κ) (w κ) κ) :
-    ¬ EmulatesDummyWithin P.toProtocol (fauthDuplex dom).toProtocol pD ε := by
-  rintro ⟨S, _, hadv⟩
-  exact not_lt_of_ge
-    ((deliverProb_le_advantage_mitmForge dom P dir inp w S κ []).trans
-      (hadv ∅ _ _ (mitmForgeEnv_polyBounded hP inp w) κ [])) hgap
-
-/-- **Concrete Forgery Impossibility (`RealizesWithin`).** -/
-public theorem not_realizesWithin_fauthDuplex_forge {Msg : Type} (dom : ℕ → List Bool → Bool)
-    {P : PlainDuplexProtocol Msg} (dir : Fin 2) {pP : Polynomial ℕ}
-    (hP : ∀ κ, (P.party dir).IsBounded κ (pP.eval κ))
-    (inp : ℕ → Fin 2 → AuthInput) (w : ℕ → List Bool)
-    (g : Polynomial ℕ) (ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
-    (hgap : ε 1 (pP + Polynomial.C P.sched.length * (pP + 1) + 1) κ <
-      deliverProb P dir (inp κ) (w κ) κ) :
-    ¬ RealizesWithin P.toProtocol (fauthDuplex dom) g ε :=
-  fun h => h.emulatesDummyWithin.elim fun pD ⟨_, hd⟩ =>
-    not_emulatesDummyWithin_fauthDuplex_forge dom dir hP inp w pD (ε 1) κ hgap hd
-
-/-- **Asymptotic Forgery Impossibility (`Realizes`):** no plain-model unauthenticated duplex
-protocol whose simulated sender `dir` is polynomial-call-bounded and whose honest delivery
-probability on direction `dir` is non-negligible UC-realizes `fauthDuplex dom`. -/
-public theorem not_realizes_fauthDuplex_forge {Msg : Type} (dom : ℕ → List Bool → Bool)
-    {P : PlainDuplexProtocol Msg} (dir : Fin 2) {pP : Polynomial ℕ}
-    (hP : ∀ κ, (P.party dir).IsBounded κ (pP.eval κ))
-    (inp : ℕ → Fin 2 → AuthInput) (w : ℕ → List Bool)
-    (hcomplete : ¬ Negligible (fun κ => deliverProb P dir (inp κ) (w κ) κ)) :
-    ¬ Realizes P.toProtocol (fauthDuplex dom) := by
-  intro hreal
-  obtain ⟨S, _, _, hsim⟩ := (emulates_iff_emulatesDummy _ _).mp hreal
-  obtain ⟨ε, hε_neg, hε⟩ := hsim (pP + Polynomial.C P.sched.length * (pP + 1) + 1)
-  exact hcomplete (negligible_of_eventually_le hε_neg (Filter.Eventually.of_forall fun κ =>
-    (deliverProb_le_advantage_mitmForge dom P dir inp w S κ []).trans
-      (hε ∅ _ (mitmForgeEnv_polyBounded hP inp w) κ [])))
-
-/-! ### Non-vacuous concrete witnesses -/
-
-private def trivialDuplexParty : PlainDuplexParty (List Bool) where
-  State := Unit
-  init _ := pure ()
-  onInput _ x _ := match x with
-    | .send w => pure (none, some w, ())
-    | .recv => pure (none, none, ())
-  onDeliver _ m _ := pure (some m, none, ())
-
-private def trivialDuplexProtocol (dir : Fin 2) : PlainDuplexProtocol (List Bool) where
-  party0 := trivialDuplexParty
-  party1 := trivialDuplexParty
-  sched := [.input dir, .relay dir]
-
-private theorem trivialDuplexProtocol_party_isBounded (dir : Fin 2) (κ : ℕ) :
-    ((trivialDuplexProtocol dir).party dir).IsBounded κ 0 := by
-  have hp : trivialDuplexParty.IsBounded κ 0 :=
-    ⟨OracleComp.IsCostBounded.pure _ 0,
-      fun x _ => by cases x <;> exact OracleComp.IsCostBounded.pure _ 0,
-      fun _ _ => OracleComp.IsCostBounded.pure _ 0⟩
-  fin_cases dir <;> exact hp
-
-private theorem deliverProb_trivialDuplexProtocol (dir : Fin 2) (w : List Bool) (κ : ℕ) :
-    deliverProb (trivialDuplexProtocol dir) dir (duplexInputs dir w) w κ = 1 := by
-  rw [deliverProb, Game.succProbability_eq_one_iff]
-  have hstep : honestDuplexRun (trivialDuplexProtocol dir) dir (duplexInputs dir w) κ =
-      pure (some w) := by
-    fin_cases dir <;> rfl
-  simp [deliverGame, hstep, ProbComp.eval_pure]
-
-private example : ¬ Realizes (trivialDuplexProtocol 0).toProtocol
-    (fauthDuplex (fun _ _ => true)) :=
-  not_realizes_fauthDuplex_forge (fun _ _ => true) 0 (pP := 0)
-    (fun κ => by simpa using trivialDuplexProtocol_party_isBounded 0 κ)
-    (fun _ => duplexInputs 0 [true]) (fun _ => [true])
-    (by simpa only [deliverProb_trivialDuplexProtocol] using
-      not_negligible_const (c := (1 : ℝ≥0)) one_ne_zero)
-
-private example : ¬ Realizes (trivialDuplexProtocol 1).toProtocol
-    (fauthDuplex (fun _ _ => true)) :=
-  not_realizes_fauthDuplex_forge (fun _ _ => true) 1 (pP := 0)
-    (fun κ => by simpa using trivialDuplexProtocol_party_isBounded 1 κ)
-    (fun _ => duplexInputs 1 [true]) (fun _ => [true])
-    (by simpa only [deliverProb_trivialDuplexProtocol] using
-      not_negligible_const (c := (1 : ℝ≥0)) one_ne_zero)
-
-private example (dom : ℕ → List Bool → Bool) (S : DuplexAdv (List Bool)) (κ : ℕ) :
-    1 ≤ advantage (trivialDuplexProtocol 1).toProtocol (fauthDuplex dom).toProtocol
-      (dummyAdversary 2 _ _) S ∅
-      (mitmTamperEnv (trivialDuplexProtocol 1) 1 (fun _ => [false])
-        (fun _ => duplexInputs 1 [true]) (fun _ => [true])) κ [] := by
-  simpa only [deliverProb_trivialDuplexProtocol] using
-    deliverProb_le_advantage_mitmTamper dom (trivialDuplexProtocol 1) 1
-      (fun _ => [false]) (fun _ => duplexInputs 1 [true]) (fun _ => [true])
-      S κ [] (by decide)
+-- Closed multi-phase random-mask handshake witness (`preSched = [(0, 1), (1, 0)]`,
+-- `postSched = [(0, 1)]`, `acceptProb = 1`, refuting `Realizes`).
+private example :
+    ¬ Realizes handshakeDuplex.toProtocol (fauthDuplex (fun _ _ => true)) := by
+  let sc : DuplexScenario :=
+    { preSched := [(0, 1), (1, 0)]
+      inputs := [(0, .send [true])]
+      postSched := [(0, 1)]
+      target := 1
+      poll := .recv
+      pred := hasDeliveredWord [true] }
+  refine not_realizes_fauthDuplex_forge (fun _ _ => true) handshakeDuplex (fun _ => sc)
+    (fun _ => 0) 0 1 8
+    (Filter.Eventually.of_forall fun _ _ _ => by
+      rw [Polynomial.eval_zero]
+      exact OracleComp.IsCostBounded.pure _ 0)
+    (Filter.Eventually.of_forall fun κ =>
+      ⟨fun p _ _ _ => by
+          simp only [Polynomial.eval_one]
+          cases p.2 <;> exact OracleComp.IsCostBounded.pure _ 1,
+       fun h => absurd rfl h,
+       fun p _ _ s => by
+          simp only [Polynomial.eval_one]
+          by_cases hs : p.1 = 0
+          · simp only [handshakeDuplex, hs, ↓reduceIte]
+            rcases s with ⟨_ | k, _ | w⟩
+            · exact (ProbComp.isQueryBounded_uniform Bool).bind fun _ =>
+                OracleComp.IsCostBounded.pure _ 0
+            · exact (ProbComp.isQueryBounded_uniform Bool).bind fun _ =>
+                OracleComp.IsCostBounded.pure _ 0
+            · exact OracleComp.IsCostBounded.pure _ 1
+            · exact OracleComp.IsCostBounded.pure _ 1
+          · simp only [handshakeDuplex, hs, ↓reduceIte]
+            rcases s with ⟨_ | k, _⟩ <;> exact OracleComp.IsCostBounded.pure _ 1,
+       fun _ _ _ m _ => by
+          simp only [Polynomial.eval_one, handshakeDuplex]
+          rcases m with _ | (_ | ⟨b, _ | ⟨_, _⟩⟩) <;> exact OracleComp.IsCostBounded.pure _ 1⟩)
+    (Filter.Eventually.of_forall fun _ => by simp [sc, PlainNetScenario.queryBound])
+    (Filter.Eventually.of_forall fun _ => by decide)
+    (Filter.Eventually.of_forall fun _ => rfl) ?_
+  have h1 : ∀ κ, handshakeDuplex.acceptProb κ sc = 1 := fun κ => by
+    rw [PlainNetProtocol.acceptProb, PlainNetProtocol.acceptGame]
+    refine (congrArg Game.succProbability ?_).trans Game.succProbability_pure_true
+    simp only [sc, runDirectSched, directSchedStep, directDeliverStep, runDirectInputs]
+    rw [initMap_pure_eq _ κ (none, none) (fun _ => rfl)]
+    simp only [handshakeDuplex, List.mem_finRange, ↓reduceIte,
+      Function.update_self, Function.update_of_ne (by decide : (1 : Fin 2) ≠ 0),
+      Function.update_of_ne (by decide : (0 : Fin 2) ≠ 1), pure_bind, bind_assoc,
+      ProbComp.eval_bind]
+    refine (congrArg (PMF.bind _) (funext fun k => ?_)).trans (PMF.bind_const _ _)
+    cases k <;> simp [hasDeliveredWord]
+  simp_rw [h1]
+  exact not_negligible_const one_ne_zero
 
 end Cslib.Crypto.Protocols.UC.DuplexChannel

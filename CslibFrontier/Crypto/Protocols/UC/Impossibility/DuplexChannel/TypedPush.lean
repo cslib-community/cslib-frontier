@@ -7,318 +7,248 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Impossibility.DuplexChannel
+public import CslibFrontier.Crypto.Protocols.UC.Impossibility.DuplexChannel.Defs
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
-import CslibFrontier.Crypto.Game.Eval
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
+import CslibFrontier.Crypto.Protocols.UC.Impossibility.DuplexChannel.Ideal
+import CslibFrontier.Crypto.Protocols.UC.Impossibility.MultiPartyPlain.TypedPush
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
-# `UC.TypedPush` Pull-Bridge Lift for Duplex Channel MITM Impossibility
+# Typed-Push (`UC.TypedPush`) Lift of Plain-Model UC `fauthDuplex` Impossibility
 
-Lifts the plain-model unauthenticated MITM forgery and substitution bounds of
-`CslibFrontier/Crypto/Protocols/UC/Impossibility/DuplexChannel.lean` into `UC.TypedPush` via
-`ucTypedPushGame` (`CslibFrontier/Crypto/Protocols/UC/TypedPush/Concrete.lean` and
-`CslibFrontier/Crypto/Protocols/UC/TypedPush/PullBridge.lean`).
-
-The real-side equalities use external-query bounds (`Machine.isExtQueryBounded_id` and
-`isExtQueryBounded_mitmForgeEnv` / `isExtQueryBounded_mitmTamperEnv`) together with
-`ucPullBridgeFuel`. On the ideal side (`fauthDuplex dom`), both `mitmForgeEnv` and `mitmTamperEnv`
-evaluate to `PMF.pure false` unconditionally via
-`eval_exec_ucTypedPushSystem_eq_pure_false_of_pull_false` for every simulator `S` and every
-scheduler fuel `fuelI`, with no simulator query bound or fuel hypothesis needed.
-
-Scope: this lifts strictly through the embedded pull-bridge wrappers (`ucAdvComp`, `ucEnvComp`);
-arbitrary native `PushComponent` adversaries and environments outside the pull-bridge embedding
-are not covered.
+This module lifts the plain-model unauthenticated-network UC impossibility and concrete
+quantitative trade-offs for `fauthDuplex dom` from
+`CslibFrontier.Crypto.Protocols.UC.Impossibility.DuplexChannel` into the statically typed
+three-role single-token push runtime `ucTypedPushSystem` / `ucTypedPushGame`, specializing
+`CslibFrontier/Crypto/Protocols/UC/Impossibility/MultiPartyPlain/TypedPush.lean` (which also
+provides the polymorphic real completion laws `eval_run_honestEnv_real_typedPush`,
+`eval_run_forgeEnv_real_typedPush`, and `eval_run_mitmEnv_real_typedPush`).
 
 ## Main results
 
-* `ucTypedPushGame_real_mitmForge_eq`, `ucTypedPushGame_fauthDuplex_mitmForge_eq_pure_false`,
-  `deliverProb_le_typedPush_advantage_mitmForge`,
-  `deliverProb_le_of_typedPush_indistinguishableWithin_mitmForge`,
-  `not_typedPush_indistinguishableWithin_fauthDuplex_forge`,
-  `not_typedPush_realizes_fauthDuplex_forge`:
-  `UC.TypedPush` forgery bounds and concrete/asymptotic impossibility (all in
-  `Cslib.Crypto.Protocols.UC.DuplexChannel.TypedPush`).
-* `ucTypedPushGame_real_mitmTamper_eq`, `ucTypedPushGame_fauthDuplex_mitmTamper_eq_pure_false`,
-  `deliverProb_le_typedPush_advantage_mitmTamper`,
-  `deliverProb_le_of_typedPush_indistinguishableWithin_mitmTamper`,
-  `not_typedPush_indistinguishableWithin_fauthDuplex_tamper`:
-  `UC.TypedPush` substitution bounds and concrete impossibility over arbitrary `{Within}`.
+* Unconditional concrete refutations in `ucTypedPushGame` for arbitrary unbounded simulators and
+  arbitrary ideal fuel schedules (via `eval_exec_ucTypedPushSystem_eq_pure_false_of_pull_false`):
+  `Cslib.Crypto.Protocols.UC.DuplexChannel.TypedPush`:
+  `not_plainDuplex_forge_typedPush_indistinguishableWithin_of_lt`,
+  `not_plainDuplex_tamper_typedPush_indistinguishableWithin_of_lt`.
+* Unconditional sharp asymptotic per-`(C, Z)` impossibilities with non-negligible completeness
+  and eventual bounds for arbitrary unbounded simulators and arbitrary ideal fuel schedules:
+  `not_plainDuplex_forge_typedPush_negligible`,
+  `not_plainDuplex_tamper_typedPush_negligible`.
+
+## Scope and model boundary
+
+Original formalization (no cited quantitative theorem) in the embedded pull-to-push wrapper
+`ucTypedPushSystem` (`ucProtoComp`, `ucAdvComp`, `ucEnvComp`), not arbitrary native `PushComponent`
+or `EnvComponent` participants and not polynomial-time ITM UC [Canetti2020]. Inherits the
+unauthenticated-network, no-setup, static-corruption `C = empty`, call-bounded statistical model of
+`Impossibility.DuplexChannel`. The `ucPullBridgeFuel` bounds are sufficient rather than per-instance
+minimal.
+
+## References
+
+* [R. Canetti, *Universally Composable Security*][Canetti2020], Sections 3.1.2 and 4.
 -/
 
 namespace Cslib.Crypto.Protocols.UC.DuplexChannel.TypedPush
 
-open Polynomial
-open Cslib.Crypto.Protocols.UC.TypedPush
-open scoped NNReal
+open Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.MultiPartyPlain
+open Cslib.Crypto.Protocols.UC.DuplexChannel Cslib.Crypto.Protocols.UC.TypedPush
+open scoped NNReal ENNReal
 
-/-! ### Forgery `UC.TypedPush` bounds and impossibility -/
+section Lift
 
-/-- Exact pull-to-push equality for the real execution of `mitmForgeEnv` using `IsExtQueryBounded`
-and `ucPullBridgeFuel`. -/
-public theorem ucTypedPushGame_real_mitmForge_eq {Msg : Type} (P : PlainDuplexProtocol Msg)
-    (dir : Fin 2) (inp : ℕ → Fin 2 → AuthInput) (w : ℕ → List Bool)
-    (fuel : ℕ → List Bool → ℕ) (κ : ℕ) (z : List Bool)
-    (hfuel : ucPullBridgeFuel (P.sched.length + 1) 1 ≤ fuel κ z) :
-    ucTypedPushGame P.toProtocol (dummyAdversary 2 _ _) fuel
-        ⟨∅, mitmForgeEnv P dir inp w, z⟩ κ =
-      deliverGame P dir (inp κ) (w κ) κ := by
-  rw [ucTypedPushGame_eq_ucGame P.toProtocol (dummyAdversary 2 _ _) fuel
-    (isExtQueryBounded_mitmForgeEnv P dir inp w κ z)
-    (Machine.isExtQueryBounded_id _) hfuel]
-  exact eval_exec_real_mitmForgeEnv P dir inp w κ z
+variable {S Msg : Type}
 
-/-- Unconditional ideal-world `PMF.pure false` law for `mitmForgeEnv` in `UC.TypedPush`, holding
-for every domain `dom`, simulator `S`, scheduler fuel `fuelI`, `kappa`, and `z`. -/
-public theorem ucTypedPushGame_fauthDuplex_mitmForge_eq_pure_false {Msg : Type}
-    (dom : ℕ → List Bool → Bool) (P : PlainDuplexProtocol Msg) (dir : Fin 2)
-    (inp : ℕ → Fin 2 → AuthInput) (w : ℕ → List Bool) (S : DuplexAdv Msg)
-    (fuelI : ℕ → List Bool → ℕ) (κ : ℕ) (z : List Bool) :
-    ucTypedPushGame (fauthDuplex dom).toProtocol S fuelI
-        ⟨∅, mitmForgeEnv P dir inp w, z⟩ κ = PMF.pure false :=
-  eval_exec_ucTypedPushSystem_eq_pure_false_of_pull_false
-    (fauthDuplex dom).toProtocol S ∅ (mitmForgeEnv P dir inp w) κ z
-    (eval_exec_fauthDuplex_mitmForgeEnv_eq_pure_false dom P dir inp w S κ z) (fuelI κ z)
+/-! ### 1. Concrete and sharp asymptotic `ucTypedPushGame` refutations -/
 
-/-- Quantitative `UC.TypedPush` advantage bound from `mitmForgeEnv` (no simulator query bound or
-ideal-side fuel hypothesis). -/
-public theorem deliverProb_le_typedPush_advantage_mitmForge {Msg : Type}
-    (dom : ℕ → List Bool → Bool) (P : PlainDuplexProtocol Msg) (dir : Fin 2)
-    (inp : ℕ → Fin 2 → AuthInput) (w : ℕ → List Bool) (S : DuplexAdv Msg)
-    (fuelR fuelI : ℕ → List Bool → ℕ) (κ : ℕ) (z : List Bool)
-    (hfuelR : ucPullBridgeFuel (P.sched.length + 1) 1 ≤ fuelR κ z) :
-    deliverProb P dir (inp κ) (w κ) κ ≤
-      Game.advantage
-        (ucTypedPushGame P.toProtocol (dummyAdversary 2 _ _) fuelR
-          ⟨∅, mitmForgeEnv P dir inp w, z⟩ κ)
-        (ucTypedPushGame (fauthDuplex dom).toProtocol S fuelI
-          ⟨∅, mitmForgeEnv P dir inp w, z⟩ κ) := by
-  have h := Game.succProbability_le_add_of_advantage_le
-    (g₀ := ucTypedPushGame P.toProtocol (dummyAdversary 2 _ _) fuelR
-      ⟨∅, mitmForgeEnv P dir inp w, z⟩ κ)
-    (g₁ := ucTypedPushGame (fauthDuplex dom).toProtocol S fuelI
-      ⟨∅, mitmForgeEnv P dir inp w, z⟩ κ) le_rfl
-  rw [show Game.succProbability (ucTypedPushGame (fauthDuplex dom).toProtocol S fuelI
-        ⟨∅, mitmForgeEnv P dir inp w, z⟩ κ) = 0 by
-      rw [ucTypedPushGame_fauthDuplex_mitmForge_eq_pure_false dom P dir inp w S fuelI κ z,
-        Game.succProbability_pure_false], zero_add] at h
-  rw [deliverProb, ← ucTypedPushGame_real_mitmForge_eq P dir inp w fuelR κ z hfuelR]
-  exact h
-
-/-- Concrete `Game.IndistinguishableWithin` bound for `ucTypedPushGame` from `mitmForgeEnv`. -/
-public theorem deliverProb_le_of_typedPush_indistinguishableWithin_mitmForge {Msg : Type}
-    {Resource : Type*} (dom : ℕ → List Bool → Bool) (P : PlainDuplexProtocol Msg) (dir : Fin 2)
-    (inp : ℕ → Fin 2 → AuthInput) (w : ℕ → List Bool) (S : DuplexAdv Msg)
-    (fuelR fuelI : ℕ → List Bool → ℕ)
+/-- Unconditional concrete `ucTypedPushGame` forgery refutation for arbitrary unbounded simulators
+`Sim` and arbitrary ideal fuel schedules `fuelI`. -/
+public theorem not_plainDuplex_forge_typedPush_indistinguishableWithin_of_lt {Resource : Type*}
+    (dom : ℕ → List Bool → Bool) (P : PlainDuplexProtocol S Msg) (sc : ℕ → DuplexScenario)
+    (sender : Fin 2) (Sim : DuplexAdv Msg)
     {Within : ℕ → Resource → UCTest 2 AuthInput (List Bool)
-      (RoutedNetQ 2 AuthInput (DuplexNetQ Msg))
-      (RoutedNetR (List Bool) (DuplexNetR Msg)) → Prop}
-    {ε : ℕ → Resource → ℝ≥0} {κ : ℕ} {r : Resource} (z : List Bool)
-    (hfuelR : ucPullBridgeFuel (P.sched.length + 1) 1 ≤ fuelR κ z)
-    (hW : Within κ r ⟨∅, mitmForgeEnv P dir inp w, z⟩)
-    (hInd : Game.IndistinguishableWithin
-      (ucTypedPushGame P.toProtocol (dummyAdversary 2 _ _) fuelR)
-      (ucTypedPushGame (fauthDuplex dom).toProtocol S fuelI) Within ε) :
-    deliverProb P dir (inp κ) (w κ) κ ≤ ε κ r :=
-  (deliverProb_le_typedPush_advantage_mitmForge dom P dir inp w S fuelR fuelI κ z hfuelR).trans
-    (hInd κ r _ hW)
-
-/-- Concrete `UC.TypedPush` forgery impossibility against `fauthDuplex dom`. -/
-public theorem not_typedPush_indistinguishableWithin_fauthDuplex_forge {Msg : Type}
-    {Resource : Type*} (dom : ℕ → List Bool → Bool) (P : PlainDuplexProtocol Msg) (dir : Fin 2)
-    (inp : ℕ → Fin 2 → AuthInput) (w : ℕ → List Bool) (S : DuplexAdv Msg)
-    (fuelR fuelI : ℕ → List Bool → ℕ)
-    {Within : ℕ → Resource → UCTest 2 AuthInput (List Bool)
-      (RoutedNetQ 2 AuthInput (DuplexNetQ Msg))
-      (RoutedNetR (List Bool) (DuplexNetR Msg)) → Prop}
-    {ε : ℕ → Resource → ℝ≥0} {κ : ℕ} {r : Resource} (z : List Bool)
-    (hfuelR : ucPullBridgeFuel (P.sched.length + 1) 1 ≤ fuelR κ z)
-    (hW : Within κ r ⟨∅, mitmForgeEnv P dir inp w, z⟩)
-    (hgap : ε κ r < deliverProb P dir (inp κ) (w κ) κ) :
+      (RoutedNetQ 2 AuthInput (PlainDuplexNetQ Msg))
+      (RoutedNetR (List Bool) (Option Msg)) → Prop}
+    {fuelR fuelI : ℕ → List Bool → ℕ} {ε : ℕ → Resource → ℝ≥0}
+    {κ : ℕ} {r : Resource} {z : List Bool}
+    (hne : sender ≠ (sc κ).target) (hpred : (sc κ).pred none = false)
+    (hW : Within κ r ⟨∅, forgeEnv P sc, z⟩)
+    (hfR : ucPullBridgeFuel (sc κ).queryBound 1 ≤ fuelR κ z)
+    (hlt : ε κ r < P.acceptProb κ (sc κ)) :
     ¬ Game.IndistinguishableWithin
-      (ucTypedPushGame P.toProtocol (dummyAdversary 2 _ _) fuelR)
-      (ucTypedPushGame (fauthDuplex dom).toProtocol S fuelI) Within ε :=
-  fun hInd => not_lt_of_ge
-    (deliverProb_le_of_typedPush_indistinguishableWithin_mitmForge
-      dom P dir inp w S fuelR fuelI z hfuelR hW hInd)
-    hgap
+        (ucTypedPushGame P.toProtocol (dummyAdversary 2 _ _) fuelR)
+        (ucTypedPushGame (fauthDuplex dom).toProtocol Sim fuelI) Within ε :=
+  MultiPartyPlain.TypedPush.not_forgeEnv_typedPush_indistinguishableWithin_of_lt
+    (fauthDuplex dom) P sc Sim
+    (eval_exec_fauthDuplex_forgeEnv_eq_pure_false dom P sc sender Sim κ z hne hpred) hW hfR hlt
 
-/-- Asymptotic `UC.TypedPush` forgery impossibility using the per-`(C, Z)` quantifier order
-(`forall C Z, Z.PolyBounded pZ -> exists eps, Negligible eps /\ ...`) for a protocol whose
-simulated sender `dir` is polynomial-call-bounded and whose honest delivery probability is
-non-negligible, requiring no simulator query bound or ideal-side fuel hypothesis. -/
-public theorem not_typedPush_realizes_fauthDuplex_forge {Msg : Type}
-    (dom : ℕ → List Bool → Bool) {P : PlainDuplexProtocol Msg} (dir : Fin 2)
-    {pP : Polynomial ℕ} (hP : ∀ κ, (P.party dir).IsBounded κ (pP.eval κ))
-    (inp : ℕ → Fin 2 → AuthInput) (w : ℕ → List Bool)
+/-- Unconditional concrete `ucTypedPushGame` two-session MITM message-substitution refutation for
+arbitrary unbounded simulators `Sim` and arbitrary ideal fuel schedules `fuelI`. -/
+public theorem not_plainDuplex_tamper_typedPush_indistinguishableWithin_of_lt {Resource : Type*}
+    (dom : ℕ → List Bool → Bool) (P : PlainDuplexProtocol S Msg) (owner target : Fin 2)
+    (scA scB : ℕ → DuplexScenario) (w₀ : List Bool) (Sim : DuplexAdv Msg)
+    {Within : ℕ → Resource → UCTest 2 AuthInput (List Bool)
+      (RoutedNetQ 2 AuthInput (PlainDuplexNetQ Msg))
+      (RoutedNetR (List Bool) (Option Msg)) → Prop}
+    {fuelR fuelI : ℕ → List Bool → ℕ} {ε : ℕ → Resource → ℝ≥0}
+    {κ : ℕ} {r : Resource} {z : List Bool}
+    (hne : owner ≠ target) (htB : (scB κ).target = target)
+    (hpredB0 : (scB κ).pred none = false) (hpredB1 : (scB κ).pred (some w₀) = false)
+    (hA : ∀ q ∈ (scA κ).inputs, q.1 = owner → DuplexCommittedTo w₀ q.2)
+    (hPollA : (scA κ).target = owner → DuplexCommittedTo w₀ (scA κ).poll)
+    (hW : Within κ r ⟨∅, mitmEnv P owner target scA scB, z⟩)
+    (hfR : ucPullBridgeFuel ((scA κ).queryBound + (scB κ).queryBound) 1 ≤ fuelR κ z)
+    (hlt : ε κ r < P.acceptProb κ (scA κ) * P.acceptProb κ (scB κ)) :
+    ¬ Game.IndistinguishableWithin
+        (ucTypedPushGame P.toProtocol (dummyAdversary 2 _ _) fuelR)
+        (ucTypedPushGame (fauthDuplex dom).toProtocol Sim fuelI) Within ε :=
+  MultiPartyPlain.TypedPush.not_mitmEnv_typedPush_indistinguishableWithin_of_lt
+    (fauthDuplex dom) P hne scA scB Sim
+    (eval_exec_fauthDuplex_mitmEnv_eq_pure_false dom P owner target scA scB w₀ Sim κ z
+      hne htB hpredB0 hpredB1 hA hPollA) hW hfR hlt
+
+/-- Unconditional sharp asymptotic per-`(C, Z)` statistical impossibility against `fauthDuplex dom`
+in `ucTypedPushGame` via single-session forgery (`forgeEnv`), for arbitrary unbounded `Sim` and
+arbitrary `fuelI`. -/
+public theorem not_plainDuplex_forge_typedPush_negligible (dom : ℕ → List Bool → Bool)
+    (P : PlainDuplexProtocol S Msg) (sc : ℕ → DuplexScenario) (sender : ℕ → Fin 2)
+    (pInit pStep pB : Polynomial ℕ)
+    (hInit : ∀ᶠ κ in Filter.atTop,
+      ∀ i, i ≠ (sc κ).target → (P.init κ i).IsQueryBounded (pInit.eval κ))
+    (hStep : ∀ᶠ κ in Filter.atTop, SessionStepBounded P κ (sc κ).target (sc κ) (pStep.eval κ))
+    (hpB : ∀ᶠ κ in Filter.atTop, (sc κ).queryBound ≤ pB.eval κ)
+    (hne : ∀ᶠ κ in Filter.atTop, sender κ ≠ (sc κ).target)
+    (hpred : ∀ᶠ κ in Filter.atTop, (sc κ).pred none = false)
     (fuelR fuelI : ℕ → List Bool → ℕ)
-    (hfuelR : ∀ᶠ κ in Filter.atTop, ucPullBridgeFuel (P.sched.length + 1) 1 ≤ fuelR κ [])
-    (hcomplete : ¬ Negligible (fun κ => deliverProb P dir (inp κ) (w κ) κ)) :
-    ¬ ∃ (S : DuplexAdv Msg), ∀ (pZ : Polynomial ℕ) (C : Finset (Fin 2)) (Z : DuplexEnv Msg),
-      Z.PolyBounded pZ → ∃ ε : ℕ → ℝ≥0, Negligible ε ∧ ∀ κ z,
-        Game.advantage
-          (ucTypedPushGame P.toProtocol (dummyAdversary 2 _ _) fuelR ⟨C, Z, z⟩ κ)
-          (ucTypedPushGame (fauthDuplex dom).toProtocol S fuelI ⟨C, Z, z⟩ κ) ≤ ε κ := by
-  rintro ⟨S, hsim⟩
-  obtain ⟨ε, hε_neg, hε⟩ := hsim (pP + Polynomial.C P.sched.length * (pP + 1) + 1)
-    ∅ (mitmForgeEnv P dir inp w) (mitmForgeEnv_polyBounded hP inp w)
-  exact hcomplete (negligible_of_eventually_le hε_neg (hfuelR.mono fun κ hκ_fuel =>
-    (deliverProb_le_typedPush_advantage_mitmForge dom P dir inp w S fuelR fuelI κ [] hκ_fuel).trans
-      (hε κ [])))
-
-/-! ### Substitution `UC.TypedPush` bounds and impossibility -/
-
-/-- Exact pull-to-push equality for the real execution of `mitmTamperEnv` using
-`IsExtQueryBounded` and `ucPullBridgeFuel`. -/
-public theorem ucTypedPushGame_real_mitmTamper_eq {Msg : Type} (P : PlainDuplexProtocol Msg)
-    (dir : Fin 2) (w₀ : ℕ → List Bool) (inp : ℕ → Fin 2 → AuthInput) (w₁ : ℕ → List Bool)
-    (fuel : ℕ → List Bool → ℕ) (κ : ℕ) (z : List Bool)
-    (hfuel : ucPullBridgeFuel (P.sched.length + 2) 1 ≤ fuel κ z) :
-    ucTypedPushGame P.toProtocol (dummyAdversary 2 _ _) fuel
-        ⟨∅, mitmTamperEnv P dir w₀ inp w₁, z⟩ κ =
-      deliverGame P dir (inp κ) (w₁ κ) κ := by
-  rw [ucTypedPushGame_eq_ucGame P.toProtocol (dummyAdversary 2 _ _) fuel
-    (isExtQueryBounded_mitmTamperEnv P dir w₀ inp w₁ κ z)
-    (Machine.isExtQueryBounded_id _) hfuel]
-  exact eval_exec_real_mitmTamperEnv P dir w₀ inp w₁ κ z
-
-/-- Unconditional ideal-world `PMF.pure false` law for `mitmTamperEnv` in `UC.TypedPush`, holding
-for every domain `dom`, simulator `S`, and scheduler fuel `fuelI` when `w1 kappa != w0 kappa`. -/
-public theorem ucTypedPushGame_fauthDuplex_mitmTamper_eq_pure_false {Msg : Type}
-    (dom : ℕ → List Bool → Bool) (P : PlainDuplexProtocol Msg) (dir : Fin 2)
-    (w₀ : ℕ → List Bool) (inp : ℕ → Fin 2 → AuthInput) (w₁ : ℕ → List Bool)
-    (S : DuplexAdv Msg) (fuelI : ℕ → List Bool → ℕ) (κ : ℕ) (z : List Bool)
-    (hne : w₁ κ ≠ w₀ κ) :
-    ucTypedPushGame (fauthDuplex dom).toProtocol S fuelI
-        ⟨∅, mitmTamperEnv P dir w₀ inp w₁, z⟩ κ = PMF.pure false :=
-  eval_exec_ucTypedPushSystem_eq_pure_false_of_pull_false
-    (fauthDuplex dom).toProtocol S ∅ (mitmTamperEnv P dir w₀ inp w₁) κ z
-    (eval_exec_fauthDuplex_mitmTamperEnv_eq_pure_false dom P dir w₀ inp w₁ S κ z hne)
-    (fuelI κ z)
-
-/-- Quantitative `UC.TypedPush` advantage bound from `mitmTamperEnv`. -/
-public theorem deliverProb_le_typedPush_advantage_mitmTamper {Msg : Type}
-    (dom : ℕ → List Bool → Bool) (P : PlainDuplexProtocol Msg) (dir : Fin 2)
-    (w₀ : ℕ → List Bool) (inp : ℕ → Fin 2 → AuthInput) (w₁ : ℕ → List Bool)
-    (S : DuplexAdv Msg) (fuelR fuelI : ℕ → List Bool → ℕ) (κ : ℕ) (z : List Bool)
-    (hne : w₁ κ ≠ w₀ κ)
-    (hfuelR : ucPullBridgeFuel (P.sched.length + 2) 1 ≤ fuelR κ z) :
-    deliverProb P dir (inp κ) (w₁ κ) κ ≤
-      Game.advantage
-        (ucTypedPushGame P.toProtocol (dummyAdversary 2 _ _) fuelR
-          ⟨∅, mitmTamperEnv P dir w₀ inp w₁, z⟩ κ)
-        (ucTypedPushGame (fauthDuplex dom).toProtocol S fuelI
-          ⟨∅, mitmTamperEnv P dir w₀ inp w₁, z⟩ κ) := by
-  have h := Game.succProbability_le_add_of_advantage_le
-    (g₀ := ucTypedPushGame P.toProtocol (dummyAdversary 2 _ _) fuelR
-      ⟨∅, mitmTamperEnv P dir w₀ inp w₁, z⟩ κ)
-    (g₁ := ucTypedPushGame (fauthDuplex dom).toProtocol S fuelI
-      ⟨∅, mitmTamperEnv P dir w₀ inp w₁, z⟩ κ) le_rfl
-  rw [show Game.succProbability (ucTypedPushGame (fauthDuplex dom).toProtocol S fuelI
-        ⟨∅, mitmTamperEnv P dir w₀ inp w₁, z⟩ κ) = 0 by
-      rw [ucTypedPushGame_fauthDuplex_mitmTamper_eq_pure_false
-          dom P dir w₀ inp w₁ S fuelI κ z hne,
-        Game.succProbability_pure_false], zero_add] at h
-  rw [deliverProb, ← ucTypedPushGame_real_mitmTamper_eq P dir w₀ inp w₁ fuelR κ z hfuelR]
-  exact h
-
-/-- Concrete `Game.IndistinguishableWithin` bound for `ucTypedPushGame` from `mitmTamperEnv`. -/
-public theorem deliverProb_le_of_typedPush_indistinguishableWithin_mitmTamper {Msg : Type}
-    {Resource : Type*} (dom : ℕ → List Bool → Bool) (P : PlainDuplexProtocol Msg) (dir : Fin 2)
-    (w₀ : ℕ → List Bool) (inp : ℕ → Fin 2 → AuthInput) (w₁ : ℕ → List Bool)
-    (S : DuplexAdv Msg) (fuelR fuelI : ℕ → List Bool → ℕ)
-    {Within : ℕ → Resource → UCTest 2 AuthInput (List Bool)
-      (RoutedNetQ 2 AuthInput (DuplexNetQ Msg))
-      (RoutedNetR (List Bool) (DuplexNetR Msg)) → Prop}
-    {ε : ℕ → Resource → ℝ≥0} {κ : ℕ} {r : Resource} (z : List Bool)
-    (hne : w₁ κ ≠ w₀ κ)
-    (hfuelR : ucPullBridgeFuel (P.sched.length + 2) 1 ≤ fuelR κ z)
-    (hW : Within κ r ⟨∅, mitmTamperEnv P dir w₀ inp w₁, z⟩)
-    (hInd : Game.IndistinguishableWithin
-      (ucTypedPushGame P.toProtocol (dummyAdversary 2 _ _) fuelR)
-      (ucTypedPushGame (fauthDuplex dom).toProtocol S fuelI) Within ε) :
-    deliverProb P dir (inp κ) (w₁ κ) κ ≤ ε κ r :=
-  (deliverProb_le_typedPush_advantage_mitmTamper
-      dom P dir w₀ inp w₁ S fuelR fuelI κ z hne hfuelR).trans
-    (hInd κ r _ hW)
-
-/-- Concrete `UC.TypedPush` substitution impossibility against `fauthDuplex dom`. -/
-public theorem not_typedPush_indistinguishableWithin_fauthDuplex_tamper {Msg : Type}
-    {Resource : Type*} (dom : ℕ → List Bool → Bool) (P : PlainDuplexProtocol Msg) (dir : Fin 2)
-    (w₀ : ℕ → List Bool) (inp : ℕ → Fin 2 → AuthInput) (w₁ : ℕ → List Bool)
-    (S : DuplexAdv Msg) (fuelR fuelI : ℕ → List Bool → ℕ)
-    {Within : ℕ → Resource → UCTest 2 AuthInput (List Bool)
-      (RoutedNetQ 2 AuthInput (DuplexNetQ Msg))
-      (RoutedNetR (List Bool) (DuplexNetR Msg)) → Prop}
-    {ε : ℕ → Resource → ℝ≥0} {κ : ℕ} {r : Resource} (z : List Bool)
-    (hne : w₁ κ ≠ w₀ κ)
-    (hfuelR : ucPullBridgeFuel (P.sched.length + 2) 1 ≤ fuelR κ z)
-    (hW : Within κ r ⟨∅, mitmTamperEnv P dir w₀ inp w₁, z⟩)
-    (hgap : ε κ r < deliverProb P dir (inp κ) (w₁ κ) κ) :
-    ¬ Game.IndistinguishableWithin
-      (ucTypedPushGame P.toProtocol (dummyAdversary 2 _ _) fuelR)
-      (ucTypedPushGame (fauthDuplex dom).toProtocol S fuelI) Within ε :=
-  fun hInd => not_lt_of_ge
-    (deliverProb_le_of_typedPush_indistinguishableWithin_mitmTamper
-      dom P dir w₀ inp w₁ S fuelR fuelI z hne hfuelR hW hInd)
-    hgap
-
-/-! ### Non-vacuous concrete `UC.TypedPush` witnesses -/
-
-private def tpTrivialParty : PlainDuplexParty (List Bool) :=
-  ⟨Unit, fun _ => pure (),
-    fun _ x _ => match x with | .send w => pure (none, some w, ()) | .recv => pure (none, none, ()),
-    fun _ m _ => pure (some m, none, ())⟩
-private def tpTrivialProtocol (dir : Fin 2) : PlainDuplexProtocol (List Bool) :=
-  ⟨tpTrivialParty, tpTrivialParty, [.input dir, .relay dir]⟩
-private theorem tpTrivialProtocol_party_isBounded (dir : Fin 2) (κ : ℕ) :
-    ((tpTrivialProtocol dir).party dir).IsBounded κ 0 := by
-  have hp : tpTrivialParty.IsBounded κ 0 := ⟨OracleComp.IsCostBounded.pure _ 0,
-    fun x _ => by cases x <;> exact OracleComp.IsCostBounded.pure _ 0,
-    fun _ _ => OracleComp.IsCostBounded.pure _ 0⟩
-  fin_cases dir <;> exact hp
-private theorem deliverProb_tpTrivialProtocol (dir : Fin 2) (w : List Bool) (κ : ℕ) :
-    deliverProb (tpTrivialProtocol dir) dir (duplexInputs dir w) w κ = 1 := by
-  rw [deliverProb, Game.succProbability_eq_one_iff]
-  have h : honestDuplexRun (tpTrivialProtocol dir) dir (duplexInputs dir w) κ = pure (some w) := by
-    fin_cases dir <;> rfl
-  simp [deliverGame, h, ProbComp.eval_pure]
-private example :
-    ∀ (fuelI : ℕ → List Bool → ℕ),
-      ¬ ∃ (S : DuplexAdv (List Bool)),
-        ∀ (pZ : Polynomial ℕ) (C : Finset (Fin 2)) (Z : DuplexEnv (List Bool)),
-          Z.PolyBounded pZ → ∃ ε : ℕ → ℝ≥0, Negligible ε ∧ ∀ κ z,
-            Game.advantage
-              (ucTypedPushGame (tpTrivialProtocol 0).toProtocol (dummyAdversary 2 _ _)
-                (fun _ _ => ucPullBridgeFuel ((tpTrivialProtocol 0).sched.length + 1) 1)
-                ⟨C, Z, z⟩ κ)
-              (ucTypedPushGame (fauthDuplex (fun _ _ => true)).toProtocol S
-                fuelI ⟨C, Z, z⟩ κ) ≤ ε κ :=
-  fun fuelI => not_typedPush_realizes_fauthDuplex_forge (fun _ _ => true) 0 (pP := 0)
-    (fun κ => by simpa using tpTrivialProtocol_party_isBounded 0 κ)
-    (fun _ => duplexInputs 0 [true]) (fun _ => [true])
-    (fun _ _ => ucPullBridgeFuel ((tpTrivialProtocol 0).sched.length + 1) 1)
-    fuelI (Filter.Eventually.of_forall fun _ => le_rfl)
-    (by simpa only [deliverProb_tpTrivialProtocol] using
-      not_negligible_const (c := (1 : ℝ≥0)) one_ne_zero)
-private example (dom : ℕ → List Bool → Bool) (S : DuplexAdv (List Bool))
-    (fuelI : ℕ → List Bool → ℕ) (κ : ℕ) :
-    ¬ Game.IndistinguishableWithin
-      (ucTypedPushGame (tpTrivialProtocol 1).toProtocol (dummyAdversary 2 _ _)
-        (fun _ _ => ucPullBridgeFuel ((tpTrivialProtocol 1).sched.length + 2) 1))
-      (ucTypedPushGame (fauthDuplex dom).toProtocol S fuelI)
-      (fun (_ : ℕ) (_ : Unit) T =>
-        T = ⟨∅, mitmTamperEnv (tpTrivialProtocol 1) 1 (fun _ => [false])
-          (fun _ => duplexInputs 1 [true]) (fun _ => [true]), []⟩)
-      (fun _ _ => (1 / 2 : ℝ≥0)) :=
-  not_typedPush_indistinguishableWithin_fauthDuplex_tamper dom (tpTrivialProtocol 1) 1
-    (fun _ => [false]) (fun _ => duplexInputs 1 [true]) (fun _ => [true]) S
-    (fun _ _ => ucPullBridgeFuel ((tpTrivialProtocol 1).sched.length + 2) 1) fuelI
-    (κ := κ) (r := ()) [] (by decide) le_rfl rfl
+    (hfR : ∀ᶠ κ in Filter.atTop, ucPullBridgeFuel (sc κ).queryBound 1 ≤ fuelR κ [])
+    (hacc : ¬ Negligible fun κ => P.acceptProb κ (sc κ)) (Sim : DuplexAdv Msg) :
+    ¬ ∀ (C : Finset (Fin 2)) (Z : DuplexEnv Msg) (pZ : Polynomial ℕ), Z.PolyBounded pZ →
+        ∃ ν : ℕ → ℝ≥0, Negligible ν ∧
+          ∀ κ z, Game.advantage
+            (ucTypedPushGame P.toProtocol (dummyAdversary 2 _ _) fuelR ⟨C, Z, z⟩ κ)
+            (ucTypedPushGame (fauthDuplex dom).toProtocol Sim fuelI ⟨C, Z, z⟩ κ) ≤ ν κ :=
+  MultiPartyPlain.TypedPush.not_forgeEnv_typedPush_negligible
+    (fauthDuplex dom) P sc pInit pStep pB hInit hStep hpB fuelR fuelI hfR hacc Sim
     (by
-      rw [deliverProb_tpTrivialProtocol]
-      norm_num)
+      filter_upwards [hne, hpred] with κ h1 h2
+      exact eval_exec_fauthDuplex_forgeEnv_eq_pure_false dom P sc (sender κ) Sim κ [] h1 h2)
+
+/-- Unconditional sharp asymptotic per-`(C, Z)` statistical impossibility against `fauthDuplex dom`
+in `ucTypedPushGame` via two-session MITM message substitution (`mitmEnv`), for arbitrary
+unbounded `Sim` and arbitrary `fuelI`. -/
+public theorem not_plainDuplex_tamper_typedPush_negligible (dom : ℕ → List Bool → Bool)
+    (P : PlainDuplexProtocol S Msg) (owner target : Fin 2)
+    (scA scB : ℕ → DuplexScenario) (w₀ : ℕ → List Bool)
+    (pInit pStep pB : Polynomial ℕ) (hne : owner ≠ target)
+    (hInitA : ∀ᶠ κ in Filter.atTop, ∀ i, i ≠ owner → (P.init κ i).IsQueryBounded (pInit.eval κ))
+    (hInitB : ∀ᶠ κ in Filter.atTop, ∀ i, i ≠ target → (P.init κ i).IsQueryBounded (pInit.eval κ))
+    (hStepA : ∀ᶠ κ in Filter.atTop, SessionStepBounded P κ owner (scA κ) (pStep.eval κ))
+    (hStepB : ∀ᶠ κ in Filter.atTop, SessionStepBounded P κ target (scB κ) (pStep.eval κ))
+    (hpB : ∀ᶠ κ in Filter.atTop, (scA κ).queryBound + (scB κ).queryBound ≤ pB.eval κ)
+    (htB : ∀ᶠ κ in Filter.atTop, (scB κ).target = target)
+    (hpredB0 : ∀ᶠ κ in Filter.atTop, (scB κ).pred none = false)
+    (hpredB1 : ∀ᶠ κ in Filter.atTop, (scB κ).pred (some (w₀ κ)) = false)
+    (hA : ∀ᶠ κ in Filter.atTop,
+      ∀ q ∈ (scA κ).inputs, q.1 = owner → DuplexCommittedTo (w₀ κ) q.2)
+    (hPollA : ∀ᶠ κ in Filter.atTop,
+      (scA κ).target = owner → DuplexCommittedTo (w₀ κ) (scA κ).poll)
+    (fuelR fuelI : ℕ → List Bool → ℕ)
+    (hfR : ∀ᶠ κ in Filter.atTop,
+      ucPullBridgeFuel ((scA κ).queryBound + (scB κ).queryBound) 1 ≤ fuelR κ [])
+    (hacc : ¬ Negligible fun κ => P.acceptProb κ (scA κ) * P.acceptProb κ (scB κ))
+    (Sim : DuplexAdv Msg) :
+    ¬ ∀ (C : Finset (Fin 2)) (Z : DuplexEnv Msg) (pZ : Polynomial ℕ), Z.PolyBounded pZ →
+        ∃ ν : ℕ → ℝ≥0, Negligible ν ∧
+          ∀ κ z, Game.advantage
+            (ucTypedPushGame P.toProtocol (dummyAdversary 2 _ _) fuelR ⟨C, Z, z⟩ κ)
+            (ucTypedPushGame (fauthDuplex dom).toProtocol Sim fuelI ⟨C, Z, z⟩ κ) ≤ ν κ :=
+  MultiPartyPlain.TypedPush.not_mitmEnv_typedPush_negligible
+    (fauthDuplex dom) P hne scA scB pInit pStep pB hInitA hInitB hStepA hStepB hpB
+    fuelR fuelI hfR hacc Sim
+    (by
+      filter_upwards [htB, hpredB0, hpredB1, hA, hPollA] with κ h1 h2 h3 h4 h5
+      exact eval_exec_fauthDuplex_mitmEnv_eq_pure_false dom P owner target scA scB (w₀ κ)
+        Sim κ [] hne h1 h2 h3 h4 h5)
+
+end Lift
+
+/-! ### 2. Closed non-vacuous fractional witness -/
+
+private noncomputable def coinDuplexProtocol :
+    PlainDuplexProtocol (Option (List Bool) × Option (List Bool)) (List Bool) where
+  init _ _ := pure (none, none)
+  onInput _ _ x s :=
+    match x with
+    | .send w => pure (none, (some w, s.2))
+    | .recv => pure (s.2, s)
+  send _ _ _ s := do
+    let c ← ProbComp.uniform Bool
+    pure (if c then s.1 else none, (none, s.2))
+  recv _ _ _ m d := pure (d.1, d.2.orElse (fun _ => some m))
+
+private def coinDuplexSc (dir : Fin 2) (w : List Bool) : DuplexScenario :=
+  { preSched := []
+    inputs := [(dir, .send w)]
+    postSched := [(dir, 1 - dir)]
+    target := 1 - dir
+    poll := .recv
+    pred := hasDeliveredWord w }
+
+private theorem coinDuplexProtocol_acceptProb (dir : Fin 2) (w : List Bool) :
+    coinDuplexProtocol.acceptProb 0 (coinDuplexSc dir w) = (1 / 2 : ℝ≥0) := by
+  rw [PlainNetProtocol.acceptProb, PlainNetProtocol.acceptGame]
+  refine (congrArg Game.succProbability (?_ : _ = (ProbComp.uniform Bool).eval)).trans ?_
+  · simp only [coinDuplexSc, runDirectSched, directSchedStep, directDeliverStep, runDirectInputs,
+      pure_bind]
+    rw [initMap_pure_eq _ 0 (none, none) (fun _ => rfl)]
+    fin_cases dir
+    · simp only [coinDuplexProtocol, List.mem_finRange, ↓reduceIte,
+        Function.update_self, pure_bind, bind_assoc]
+      update_simp
+      simp only [ProbComp.eval_bind]
+      refine (congrArg (PMF.bind _) (funext fun c => ?_)).trans (PMF.bind_pure _)
+      cases c <;> simp [hasDeliveredWord]
+    · simp only [coinDuplexProtocol, List.mem_finRange, ↓reduceIte,
+        Function.update_self, pure_bind, bind_assoc]
+      update_simp
+      simp only [ProbComp.eval_bind]
+      refine (congrArg (PMF.bind _) (funext fun c => ?_)).trans (PMF.bind_pure _)
+      cases c <;> simp [hasDeliveredWord]
+  · simp only [Game.succProbability, ProbComp.eval_uniform,
+      Cslib.Probability.PMF.uniformOfFintype_apply,
+      Fintype.card_bool, Nat.cast_ofNat, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat, one_div]
+
+-- Closed concrete `ucTypedPushGame` refutation on fractional `coinDuplexProtocol` (`0 < 1/2 < 1`,
+-- `eps = 1/4 < 1/2` via `forgeEnv`, `eps = 1/8 < 1/4` via `mitmEnv` tamper, arbitrary `Sim` and
+-- `fuelI`).
+private example (dom : ℕ → List Bool → Bool) :
+    0 < coinDuplexProtocol.acceptProb 0 (coinDuplexSc 1 [true]) ∧
+      coinDuplexProtocol.acceptProb 0 (coinDuplexSc 1 [true]) < 1 ∧
+      (∀ (Sim : DuplexAdv (List Bool)) (fuelI : ℕ → List Bool → ℕ),
+        ¬ Game.IndistinguishableWithin
+            (ucTypedPushGame coinDuplexProtocol.toProtocol (dummyAdversary 2 _ _) (fun _ _ => 17))
+            (ucTypedPushGame (fauthDuplex dom).toProtocol Sim fuelI)
+            (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 4 : ℝ≥0))) ∧
+      (∀ (Sim : DuplexAdv (List Bool)) (fuelI : ℕ → List Bool → ℕ),
+        ¬ Game.IndistinguishableWithin
+            (ucTypedPushGame coinDuplexProtocol.toProtocol (dummyAdversary 2 _ _) (fun _ _ => 33))
+            (ucTypedPushGame (fauthDuplex dom).toProtocol Sim fuelI)
+            (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 8 : ℝ≥0))) := by
+  have hhalf : ∀ dir w, coinDuplexProtocol.acceptProb 0 (coinDuplexSc dir w) = (1 / 2 : ℝ≥0) :=
+    coinDuplexProtocol_acceptProb
+  refine ⟨by norm_num [hhalf], by norm_num [hhalf], fun Sim fuelI =>
+    not_plainDuplex_forge_typedPush_indistinguishableWithin_of_lt dom coinDuplexProtocol
+      (fun _ => coinDuplexSc 1 [true]) 1 Sim (κ := 0) (r := ()) (z := []) (by decide) rfl
+      trivial (by decide) (by norm_num [hhalf]),
+    fun Sim fuelI =>
+    not_plainDuplex_tamper_typedPush_indistinguishableWithin_of_lt dom coinDuplexProtocol 1 0
+      (fun _ => coinDuplexSc 1 [false]) (fun _ => coinDuplexSc 1 [true]) [false] Sim
+      (κ := 0) (r := ()) (z := []) (by decide) rfl rfl (by decide)
+      (fun q hq _ => by
+        simp only [coinDuplexSc, List.mem_cons, List.not_mem_nil, or_false] at hq
+        rcases hq with rfl
+        rfl)
+      (fun h => absurd h (by decide)) trivial (by decide) (by norm_num [hhalf])⟩
+
 end Cslib.Crypto.Protocols.UC.DuplexChannel.TypedPush
