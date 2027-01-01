@@ -66,10 +66,8 @@ private def extractNodeAux [DecidableEq X] {d : ℕ} (H : K × TreeInput X → X
       X × X × Option (TreeInput X × TreeInput X)
   | 0, pos, _, hpos => (m₁ ⟨pos, by simpa using hpos⟩, m₂ ⟨pos, by simpa using hpos⟩, none)
   | l + 1, pos, hle, hpos =>
-    let hL : 2 * pos < 2 ^ (d - l) := by
-      have := two_mul_lt_pow_sub hle hpos
-      omega
     let hR : 2 * pos + 1 < 2 ^ (d - l) := two_mul_lt_pow_sub hle hpos
+    let hL : 2 * pos < 2 ^ (d - l) := Nat.lt_of_succ_lt hR
     let (l₁, l₂, fL) := extractNodeAux H a m₁ m₂ l (2 * pos) (by omega) hL
     let (r₁, r₂, fR) := extractNodeAux H a m₁ m₂ l (2 * pos + 1) (by omega) hR
     let y₁ := H (a, .node l₁ r₁)
@@ -87,10 +85,8 @@ private noncomputable def extractNodeAuxM [DecidableEq X] {d : ℕ} (a : K)
       ProbOracleComp (fun _ : K × TreeInput X => X) (X × X × Option (TreeInput X × TreeInput X))
   | 0, pos, _, hpos => pure (m₁ ⟨pos, by simpa using hpos⟩, m₂ ⟨pos, by simpa using hpos⟩, none)
   | l + 1, pos, hle, hpos => do
-    let hL : 2 * pos < 2 ^ (d - l) := by
-      have := two_mul_lt_pow_sub hle hpos
-      omega
     let hR : 2 * pos + 1 < 2 ^ (d - l) := two_mul_lt_pow_sub hle hpos
+    let hL : 2 * pos < 2 ^ (d - l) := Nat.lt_of_succ_lt hR
     let (l₁, l₂, fL) ← extractNodeAuxM a m₁ m₂ l (2 * pos) (by omega) hL
     let (r₁, r₂, fR) ← extractNodeAuxM a m₁ m₂ l (2 * pos + 1) (by omega) hR
     let y₁ ← ProbOracleComp.query (a, .node l₁ r₁)
@@ -109,10 +105,8 @@ private theorem isQueryBounded_extractNodeAuxM [DecidableEq X] {d : ℕ} (a : K)
   | zero => exact .pure _ 0
   | succ l ih =>
     unfold extractNodeAuxM
-    have hL : 2 * pos < 2 ^ (d - l) := by
-      have := two_mul_lt_pow_sub hle hpos
-      omega
     have hR : 2 * pos + 1 < 2 ^ (d - l) := two_mul_lt_pow_sub hle hpos
+    have hL : 2 * pos < 2 ^ (d - l) := Nat.lt_of_succ_lt hR
     have hpow : 1 ≤ 2 ^ l := Nat.two_pow_pos l
     refine ((ih (2 * pos) (by omega) hL).bind fun pL =>
       (ih (2 * pos + 1) (by omega) hR).bind fun pR =>
@@ -128,114 +122,65 @@ private theorem run_extractNodeAuxM [DecidableEq X] {d : ℕ} (H : K × TreeInpu
   induction level generalizing pos with
   | zero => simp [extractNodeAuxM, extractNodeAux]
   | succ l ih =>
-    have hL : 2 * pos < 2 ^ (d - l) := by
-      have := two_mul_lt_pow_sub hle hpos
-      omega
     have hR : 2 * pos + 1 < 2 ^ (d - l) := two_mul_lt_pow_sub hle hpos
+    have hL : 2 * pos < 2 ^ (d - l) := Nat.lt_of_succ_lt hR
     simp [extractNodeAuxM, extractNodeAux, ih (2 * pos) (by omega) hL,
       ih (2 * pos + 1) (by omega) hR]
 
-private theorem extractNodeAux_nodes [DecidableEq X] {d : ℕ} (H : K × TreeInput X → X) (a : K)
+private theorem extractNodeAux_spec [DecidableEq X] {d : ℕ} (H : K × TreeInput X → X) (a : K)
     (m₁ m₂ : Fin (2 ^ d) → X) (level pos : ℕ) (hle : level ≤ d) (hpos : pos < 2 ^ (d - level)) :
     let st := extractNodeAux H a m₁ m₂ level pos hle hpos
-    st.1 = merkleNode d (nodeCombine H a) m₁ level pos hle hpos ∧
-      st.2.1 = merkleNode d (nodeCombine H a) m₂ level pos hle hpos := by
-  induction level generalizing pos with
-  | zero => simp [extractNodeAux, merkleNode]
-  | succ l ih =>
-    have hL : 2 * pos < 2 ^ (d - l) := by
-      have := two_mul_lt_pow_sub hle hpos
-      omega
-    have hR : 2 * pos + 1 < 2 ^ (d - l) := two_mul_lt_pow_sub hle hpos
-    obtain ⟨hl1, hl2⟩ := ih (2 * pos) (by omega) hL
-    obtain ⟨hr1, hr2⟩ := ih (2 * pos + 1) (by omega) hR
-    simp [extractNodeAux, merkleNode, nodeCombine, hl1, hl2, hr1, hr2]
-
-private theorem extractNodeAux_found_valid [DecidableEq X] {d : ℕ} (H : K × TreeInput X → X)
-    (a : K) (m₁ m₂ : Fin (2 ^ d) → X) (level pos : ℕ) (hle : level ≤ d)
-    (hpos : pos < 2 ^ (d - level)) {u v : TreeInput X}
-    (h : (extractNodeAux H a m₁ m₂ level pos hle hpos).2.2 = some (u, v)) :
-    u ≠ v ∧ H (a, u) = H (a, v) := by
-  induction level generalizing pos with
-  | zero => simp [extractNodeAux] at h
-  | succ l ih =>
-    have hL : 2 * pos < 2 ^ (d - l) := Nat.lt_of_succ_lt (two_mul_lt_pow_sub hle hpos)
-    have hR : 2 * pos + 1 < 2 ^ (d - l) := two_mul_lt_pow_sub hle hpos
-    simp only [extractNodeAux] at h
-    cases hfL : (extractNodeAux H a m₁ m₂ l (2 * pos) (by omega) hL).2.2 with
-    | some p =>
-      rw [hfL] at h
-      cases h
-      exact ih (2 * pos) (by omega) hL hfL
-    | none =>
-      rw [hfL] at h
-      cases hfR : (extractNodeAux H a m₁ m₂ l (2 * pos + 1) (by omega) hR).2.2 with
-      | some p =>
-        rw [hfR] at h
-        cases h
-        exact ih (2 * pos + 1) (by omega) hR hfR
-      | none =>
-        rw [hfR] at h
-        split_ifs at h with hcond
-        cases h
-        exact ⟨fun heq => hcond.1 (Prod.ext (TreeInput.node.inj heq).1 (TreeInput.node.inj heq).2),
-          hcond.2⟩
-
-private theorem leaf_index_lt {d level pos i : ℕ} (hle : level ≤ d)
-    (hpos : pos < 2 ^ (d - level)) (hi : i < 2 ^ level) :
-    pos * 2 ^ level + i < 2 ^ d := by
-  have h1 : (pos + 1) * 2 ^ level ≤ 2 ^ (d - level) * 2 ^ level :=
-    Nat.mul_le_mul_right _ hpos
-  rw [← Nat.pow_add, Nat.sub_add_cancel hle] at h1
-  rw [Nat.add_mul, Nat.one_mul] at h1
-  omega
-
-private theorem extractNodeAux_isSome_of_diff [DecidableEq X] {d : ℕ} (H : K × TreeInput X → X)
-    (a : K) (m₁ m₂ : Fin (2 ^ d) → X) (level pos : ℕ) (hle : level ≤ d)
-    (hpos : pos < 2 ^ (d - level))
-    (hdiff : ∃ i : ℕ, ∃ hi : i < 2 ^ level,
-      m₁ ⟨pos * 2 ^ level + i, leaf_index_lt hle hpos hi⟩ ≠
-        m₂ ⟨pos * 2 ^ level + i, leaf_index_lt hle hpos hi⟩)
-    (hsame : (extractNodeAux H a m₁ m₂ level pos hle hpos).1 =
-      (extractNodeAux H a m₁ m₂ level pos hle hpos).2.1) :
-    (extractNodeAux H a m₁ m₂ level pos hle hpos).2.2.isSome := by
+    (st.1 = merkleNode d (nodeCombine H a) m₁ level pos hle hpos ∧
+        st.2.1 = merkleNode d (nodeCombine H a) m₂ level pos hle hpos) ∧
+      (∀ u v, st.2.2 = some (u, v) → u ≠ v ∧ H (a, u) = H (a, v)) ∧
+      ((∃ i : Fin (2 ^ d),
+          pos * 2 ^ level ≤ i.val ∧ i.val < (pos + 1) * 2 ^ level ∧ m₁ i ≠ m₂ i) →
+        st.1 = st.2.1 → st.2.2.isSome) := by
   induction level generalizing pos with
   | zero =>
-    obtain ⟨i, hi, hne⟩ := hdiff
-    cases show i = 0 by simpa using hi
-    exact absurd (by simpa [extractNodeAux] using hsame) hne
+    refine ⟨by simp [extractNodeAux, merkleNode], fun _ _ h => by simp [extractNodeAux] at h,
+      fun ⟨i, hlo, hhi, hne⟩ hsame => ?_⟩
+    have hi : i = ⟨pos, by simpa using hpos⟩ := by
+      ext
+      dsimp only
+      simp at hlo hhi
+      omega
+    exact absurd (by simpa [extractNodeAux, hi] using hsame) hne
   | succ l ih =>
-    have hL : 2 * pos < 2 ^ (d - l) := Nat.lt_of_succ_lt (two_mul_lt_pow_sub hle hpos)
     have hR : 2 * pos + 1 < 2 ^ (d - l) := two_mul_lt_pow_sub hle hpos
-    simp only [extractNodeAux] at hsame ⊢
+    have hL : 2 * pos < 2 ^ (d - l) := Nat.lt_of_succ_lt hR
+    obtain ⟨⟨hl1, hl2⟩, hvl, hdl⟩ := ih (2 * pos) (by omega) hL
+    obtain ⟨⟨hr1, hr2⟩, hvr, hdr⟩ := ih (2 * pos + 1) (by omega) hR
+    dsimp only [extractNodeAux]
     set stL := extractNodeAux H a m₁ m₂ l (2 * pos) (by omega) hL
     set stR := extractNodeAux H a m₁ m₂ l (2 * pos + 1) (by omega) hR
-    cases hfL : stL.2.2 with
-    | some _ => rfl
-    | none =>
-      cases hfR : stR.2.2 with
+    refine ⟨by simp [merkleNode, nodeCombine, hl1, hl2, hr1, hr2], ?_, ?_⟩
+    · intro u v h
+      rcases hfL : stL.2.2 with _ | p
+      · rcases hfR : stR.2.2 with _ | p
+        · simp only [hfL, hfR] at h
+          split_ifs at h with hcond
+          cases h
+          exact ⟨fun he => hcond.1 (Prod.ext (TreeInput.node.inj he).1 (TreeInput.node.inj he).2),
+            hcond.2⟩
+        · simp only [hfL, hfR, Option.some.injEq] at h
+          exact hvr u v (h ▸ hfR)
+      · simp only [hfL, Option.some.injEq] at h
+        exact hvl u v (h ▸ hfL)
+    · intro ⟨i, hlo, hhi, hne⟩ hsame
+      cases hfL : stL.2.2 with
       | some _ => rfl
       | none =>
-        by_cases hpair : (stL.1, stR.1) = (stL.2.1, stR.2.1)
-        · obtain ⟨hl, hr⟩ := Prod.mk.inj hpair
-          obtain ⟨i, hi, hne⟩ := hdiff
-          by_cases hil : i < 2 ^ l
-          · have hidx : 2 * pos * 2 ^ l + i = pos * 2 ^ (l + 1) + i := by
-              rw [Nat.pow_succ]
-              ring
-            have hs := ih (2 * pos) (by omega) hL ⟨i, hil, by simpa only [hidx] using hne⟩ hl
-            simp [stL, hfL] at hs
-          · have hidx : (2 * pos + 1) * 2 ^ l + (i - 2 ^ l) = pos * 2 ^ (l + 1) + i := by
-              rw [Nat.pow_succ, Nat.add_mul, Nat.one_mul, Nat.add_assoc,
-                Nat.add_sub_cancel' (Nat.le_of_not_lt hil)]
-              ring
-            have hj : i - 2 ^ l < 2 ^ l := by
-              rw [Nat.pow_succ] at hi
-              omega
-            have hs := ih (2 * pos + 1) (by omega) hR
-              ⟨i - 2 ^ l, hj, by simpa only [hidx] using hne⟩ hr
-            simp [stR, hfR] at hs
-        · simp [hpair, hsame]
+        cases hfR : stR.2.2 with
+        | some _ => rfl
+        | none =>
+          by_cases hpair : (stL.1, stR.1) = (stL.2.1, stR.2.1)
+          · obtain ⟨hl, hr⟩ := Prod.mk.inj hpair
+            have hstep : 2 ^ (l + 1) = 2 * 2 ^ l := Nat.pow_succ'
+            by_cases hil : i.val < (2 * pos + 1) * 2 ^ l
+            · exact absurd (hfL ▸ hdl ⟨i, by nlinarith, hil, hne⟩ hl) (by simp)
+            · exact absurd (hfR ▸ hdr ⟨i, by omega, by nlinarith, hne⟩ hr) (by simp)
+          · simp [hpair, hsame]
 
 /-- Deterministic bottom-up collision extractor for two depth-`d` salted binary tree-hash
 inputs `m₁, m₂ : Fin (2 ^ d) -> X`. -/
@@ -280,29 +225,21 @@ public theorem extractTreeCollision_spec [DecidableEq X] {d : ℕ} (H : K × Tre
     (hhash : treeHash H a m₁ = treeHash H a m₂) :
     ∃ u v : TreeInput X,
       extractTreeCollision H a m₁ m₂ = some (u, v) ∧ u ≠ v ∧ H (a, u) = H (a, v) := by
-  obtain ⟨hr1, hr2⟩ := extractNodeAux_nodes H a m₁ m₂ d 0 (Nat.le_refl d) (by simp)
+  obtain ⟨⟨hr1, hr2⟩, hval, hdiff⟩ := extractNodeAux_spec H a m₁ m₂ d 0 (Nat.le_refl d) (by simp)
   set st := extractNodeAux H a m₁ m₂ d 0 (Nat.le_refl d) (by simp)
   unfold extractTreeCollision
   dsimp only
   cases hf : st.2.2 with
-  | some p =>
-    obtain ⟨u, v⟩ := p
-    exact ⟨u, v, by simp,
-      extractNodeAux_found_valid H a m₁ m₂ d 0 (Nat.le_refl d) (by simp) hf⟩
+  | some p => exact ⟨p.1, p.2, by simp, hval p.1 p.2 hf⟩
   | none =>
     by_cases hreq : st.1 = st.2.1
-    · have hdiff : ∃ i : ℕ, ∃ hi : i < 2 ^ d,
-          m₁ ⟨0 * 2 ^ d + i, leaf_index_lt (Nat.le_refl d) (by simp) hi⟩ ≠
-            m₂ ⟨0 * 2 ^ d + i, leaf_index_lt (Nat.le_refl d) (by simp) hi⟩ := by
-        by_contra hnot
-        push Not at hnot
-        exact hne (funext fun i => by simpa using hnot i.val i.isLt)
-      have hs := extractNodeAux_isSome_of_diff H a m₁ m₂ d 0 (Nat.le_refl d) (by simp) hdiff hreq
+    · obtain ⟨i, hi⟩ := Function.ne_iff.mp hne
+      have hs := hdiff ⟨i, by simp, by simp, hi⟩ hreq
       simp [st, hf] at hs
-    · refine ⟨.root st.1, .root st.2.1, ?_, fun heq => hreq (TreeInput.root.inj heq), ?_⟩
-      · simp [st, hreq]
-      · dsimp only [treeHash, merkleTreeRoot] at hhash
-        rwa [← hr1, ← hr2] at hhash
+    · refine ⟨.root st.1, .root st.2.1, by simp [st, hreq],
+        fun heq => hreq (TreeInput.root.inj heq), ?_⟩
+      dsimp only [treeHash, merkleTreeRoot] at hhash
+      rwa [← hr1, ← hr2] at hhash
 
 /-! ### `BF-ROM`, `AI-ROM`, and Asymptotic Collision-Resistance Bounds -/
 
