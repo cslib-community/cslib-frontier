@@ -33,8 +33,8 @@ and [CookNguyen2010] (Sept. 3, 2008 draft).
   `natLS2Structure`.
 * `isUniversal_basicRelTheory`, `nat_models_basicTheory`, `nat_models_s2Theory`,
   `nat_models_t2Theory`, `s2Rel_models_lind`, `lindRel_models_pind`, `pind_iff_lind`,
-  `t2Rel_models_s2Rel`, `t2_models_s2`, `s2Rel_succ_models_t2Rel`, `s2_succ_models_t2`,
-  `t2Rel_models_piB_ind`, `t2_models_piB_ind`, `s2Rel_models_lmax`.
+  `t2Rel_models_s2Rel`, `s2Rel_succ_models_t2Rel`, `t2Rel_models_piB_ind`,
+  `s2Rel_models_lmax`.
 
 ## References
 
@@ -70,10 +70,6 @@ inductive LS2Rel (R : ℕ → Type) : ℕ → Type
 @[expose] def ls2RelLang (R : ℕ → Type) : Language.{0, 0} := ⟨LS2Func, LS2Rel R⟩
 /-- Unrelativized single-sorted language `L_{S_2}` (Buss 1986, §2.1). -/
 abbrev ls2Lang : Language.{0, 0} := ls2RelLang (fun _ => PEmpty)
-/-- Canonical inclusion of `L_{S_2}` into any relativized expansion `L_{S_2}(R)`. -/
-@[expose] def ls2ToRelLHom (R : ℕ → Type) : ls2Lang →ᴸ ls2RelLang R where
-  onFunction {_} f := f
-  onRelation | _, .le => .le | _, .oracle e => PEmpty.elim e
 
 section TermCombinators
 variable {R : ℕ → Type} {α : Type}
@@ -373,47 +369,45 @@ local notation:max "v₀" => Term.var 0
 local notation:max "v₁" => Term.var 1
 local notation:max "v₂" => Term.var 2
 local notation:max "v₃" => Term.var 3
-/-- Auxiliary `ℕ`-indexed presentation of Buss's 32 `BASIC` axioms (Buss 1986, §2.2). -/
-@[expose] noncomputable def basicAxiomAux (R : ℕ → Type) : ℕ → (ls2RelLang R).Sentence
-  | 0 => closeAll (Fin 2) (v₁ ≤ₜ v₀ ⟹ v₁ ≤ₜ Sₜ v₀)
-  | 1 => closeAll (Fin 1) (∼(v₀ =ₜ Sₜ v₀))
-  | 2 => closeAll (Fin 1) (zₜ ≤ₜ v₀)
-  | 3 => closeAll (Fin 2) ((v₀ ≤ₜ v₁ ⊓ ∼(v₀ =ₜ v₁)).iff (Sₜ v₀ ≤ₜ v₁))
-  | 4 => closeAll (Fin 1) (∼(v₀ =ₜ zₜ) ⟹ ∼(tₜ *ₜ v₀ =ₜ zₜ))
-  | 5 => closeAll (Fin 2) (v₁ ≤ₜ v₀ ⊔ v₀ ≤ₜ v₁)
-  | 6 => closeAll (Fin 2) ((v₀ ≤ₜ v₁ ⊓ v₁ ≤ₜ v₀) ⟹ v₀ =ₜ v₁)
-  | 7 => closeAll (Fin 3) ((v₀ ≤ₜ v₁ ⊓ v₁ ≤ₜ v₂) ⟹ v₀ ≤ₜ v₂)
-  | 8 => closeAll Empty (Lₜ zₜ =ₜ zₜ)
-  | 9 => closeAll (Fin 1)
+/-- The 32 open axioms of Buss's `BASIC` indexed by `Fin 32` (Buss 1986, §2.2). -/
+@[expose] noncomputable def basicAxiom (R : ℕ → Type) : Fin 32 → (ls2RelLang R).Sentence
+  | ⟨0, _⟩ => closeAll (Fin 2) (v₁ ≤ₜ v₀ ⟹ v₁ ≤ₜ Sₜ v₀)
+  | ⟨1, _⟩ => closeAll (Fin 1) (∼(v₀ =ₜ Sₜ v₀))
+  | ⟨2, _⟩ => closeAll (Fin 1) (zₜ ≤ₜ v₀)
+  | ⟨3, _⟩ => closeAll (Fin 2) ((v₀ ≤ₜ v₁ ⊓ ∼(v₀ =ₜ v₁)).iff (Sₜ v₀ ≤ₜ v₁))
+  | ⟨4, _⟩ => closeAll (Fin 1) (∼(v₀ =ₜ zₜ) ⟹ ∼(tₜ *ₜ v₀ =ₜ zₜ))
+  | ⟨5, _⟩ => closeAll (Fin 2) (v₁ ≤ₜ v₀ ⊔ v₀ ≤ₜ v₁)
+  | ⟨6, _⟩ => closeAll (Fin 2) ((v₀ ≤ₜ v₁ ⊓ v₁ ≤ₜ v₀) ⟹ v₀ =ₜ v₁)
+  | ⟨7, _⟩ => closeAll (Fin 3) ((v₀ ≤ₜ v₁ ⊓ v₁ ≤ₜ v₂) ⟹ v₀ ≤ₜ v₂)
+  | ⟨8, _⟩ => closeAll Empty (Lₜ zₜ =ₜ zₜ)
+  | ⟨9, _⟩ => closeAll (Fin 1)
       (∼(v₀ =ₜ zₜ) ⟹ (Lₜ (tₜ *ₜ v₀) =ₜ Sₜ (Lₜ v₀) ⊓ Lₜ (Sₜ (tₜ *ₜ v₀)) =ₜ Sₜ (Lₜ v₀)))
-  | 10 => closeAll Empty (Lₜ oₜ =ₜ oₜ)
-  | 11 => closeAll (Fin 2) (v₀ ≤ₜ v₁ ⟹ Lₜ v₀ ≤ₜ Lₜ v₁)
-  | 12 => closeAll (Fin 2) (Lₜ (v₀ #ₜ v₁) =ₜ Sₜ (Lₜ v₀ *ₜ Lₜ v₁))
-  | 13 => closeAll (Fin 1) (zₜ #ₜ v₀ =ₜ oₜ)
-  | 14 => closeAll (Fin 1) (∼(v₀ =ₜ zₜ) ⟹
+  | ⟨10, _⟩ => closeAll Empty (Lₜ oₜ =ₜ oₜ)
+  | ⟨11, _⟩ => closeAll (Fin 2) (v₀ ≤ₜ v₁ ⟹ Lₜ v₀ ≤ₜ Lₜ v₁)
+  | ⟨12, _⟩ => closeAll (Fin 2) (Lₜ (v₀ #ₜ v₁) =ₜ Sₜ (Lₜ v₀ *ₜ Lₜ v₁))
+  | ⟨13, _⟩ => closeAll (Fin 1) (zₜ #ₜ v₀ =ₜ oₜ)
+  | ⟨14, _⟩ => closeAll (Fin 1) (∼(v₀ =ₜ zₜ) ⟹
       (oₜ #ₜ (tₜ *ₜ v₀) =ₜ tₜ *ₜ (oₜ #ₜ v₀) ⊓ oₜ #ₜ Sₜ (tₜ *ₜ v₀) =ₜ tₜ *ₜ (oₜ #ₜ v₀)))
-  | 15 => closeAll (Fin 3) (Lₜ v₀ =ₜ Lₜ v₁ ⟹ v₀ #ₜ v₂ =ₜ v₁ #ₜ v₂)
-  | 16 => closeAll (Fin 4) (Lₜ v₀ =ₜ Lₜ v₁ +ₜ Lₜ v₂ ⟹ v₀ #ₜ v₃ =ₜ (v₁ #ₜ v₃) *ₜ (v₂ #ₜ v₃))
-  | 17 => closeAll (Fin 2) (v₀ #ₜ v₁ =ₜ v₁ #ₜ v₀)
-  | 18 => closeAll Empty (Hₜ zₜ =ₜ zₜ)
-  | 19 => closeAll (Fin 2) ((Hₜ v₀ =ₜ v₁).iff (tₜ *ₜ v₁ =ₜ v₀ ⊔ Sₜ (tₜ *ₜ v₁) =ₜ v₀))
-  | 20 => closeAll (Fin 2) (v₀ ≤ₜ v₁ ⟹ Hₜ v₀ ≤ₜ Hₜ v₁)
-  | 21 => closeAll (Fin 1) (v₀ +ₜ zₜ =ₜ v₀)
-  | 22 => closeAll (Fin 2) (v₀ +ₜ Sₜ v₁ =ₜ Sₜ (v₀ +ₜ v₁))
-  | 23 => closeAll (Fin 2) (v₀ +ₜ v₁ =ₜ v₁ +ₜ v₀)
-  | 24 => closeAll (Fin 3) (v₀ +ₜ (v₁ +ₜ v₂) =ₜ (v₀ +ₜ v₁) +ₜ v₂)
-  | 25 => closeAll (Fin 3) ((v₀ ≤ₜ v₁).iff (v₀ +ₜ v₂ ≤ₜ v₁ +ₜ v₂))
-  | 26 => closeAll (Fin 1) (v₀ *ₜ zₜ =ₜ zₜ)
-  | 27 => closeAll (Fin 2) (v₀ *ₜ Sₜ v₁ =ₜ v₀ *ₜ v₁ +ₜ v₀)
-  | 28 => closeAll (Fin 2) (v₀ *ₜ v₁ =ₜ v₁ *ₜ v₀)
-  | 29 => closeAll (Fin 3) (v₀ *ₜ (v₁ +ₜ v₂) =ₜ v₀ *ₜ v₁ +ₜ v₀ *ₜ v₂)
-  | 30 => closeAll (Fin 3) (oₜ ≤ₜ v₀ ⟹ (v₀ *ₜ v₁ ≤ₜ v₀ *ₜ v₂).iff (v₁ ≤ₜ v₂))
-  | _ => closeAll (Fin 3) (v₀ *ₜ (v₁ *ₜ v₂) =ₜ (v₀ *ₜ v₁) *ₜ v₂)
+  | ⟨15, _⟩ => closeAll (Fin 3) (Lₜ v₀ =ₜ Lₜ v₁ ⟹ v₀ #ₜ v₂ =ₜ v₁ #ₜ v₂)
+  | ⟨16, _⟩ => closeAll (Fin 4) (Lₜ v₀ =ₜ Lₜ v₁ +ₜ Lₜ v₂ ⟹ v₀ #ₜ v₃ =ₜ (v₁ #ₜ v₃) *ₜ (v₂ #ₜ v₃))
+  | ⟨17, _⟩ => closeAll (Fin 2) (v₀ #ₜ v₁ =ₜ v₁ #ₜ v₀)
+  | ⟨18, _⟩ => closeAll Empty (Hₜ zₜ =ₜ zₜ)
+  | ⟨19, _⟩ => closeAll (Fin 2) ((Hₜ v₀ =ₜ v₁).iff (tₜ *ₜ v₁ =ₜ v₀ ⊔ Sₜ (tₜ *ₜ v₁) =ₜ v₀))
+  | ⟨20, _⟩ => closeAll (Fin 2) (v₀ ≤ₜ v₁ ⟹ Hₜ v₀ ≤ₜ Hₜ v₁)
+  | ⟨21, _⟩ => closeAll (Fin 1) (v₀ +ₜ zₜ =ₜ v₀)
+  | ⟨22, _⟩ => closeAll (Fin 2) (v₀ +ₜ Sₜ v₁ =ₜ Sₜ (v₀ +ₜ v₁))
+  | ⟨23, _⟩ => closeAll (Fin 2) (v₀ +ₜ v₁ =ₜ v₁ +ₜ v₀)
+  | ⟨24, _⟩ => closeAll (Fin 3) (v₀ +ₜ (v₁ +ₜ v₂) =ₜ (v₀ +ₜ v₁) +ₜ v₂)
+  | ⟨25, _⟩ => closeAll (Fin 3) ((v₀ ≤ₜ v₁).iff (v₀ +ₜ v₂ ≤ₜ v₁ +ₜ v₂))
+  | ⟨26, _⟩ => closeAll (Fin 1) (v₀ *ₜ zₜ =ₜ zₜ)
+  | ⟨27, _⟩ => closeAll (Fin 2) (v₀ *ₜ Sₜ v₁ =ₜ v₀ *ₜ v₁ +ₜ v₀)
+  | ⟨28, _⟩ => closeAll (Fin 2) (v₀ *ₜ v₁ =ₜ v₁ *ₜ v₀)
+  | ⟨29, _⟩ => closeAll (Fin 3) (v₀ *ₜ (v₁ +ₜ v₂) =ₜ v₀ *ₜ v₁ +ₜ v₀ *ₜ v₂)
+  | ⟨30, _⟩ => closeAll (Fin 3) (oₜ ≤ₜ v₀ ⟹ (v₀ *ₜ v₁ ≤ₜ v₀ *ₜ v₂).iff (v₁ ≤ₜ v₂))
+  | ⟨31, _⟩ => closeAll (Fin 3) (v₀ *ₜ (v₁ *ₜ v₂) =ₜ (v₀ *ₜ v₁) *ₜ v₂)
+  | ⟨n + 32, h⟩ => absurd h (Nat.not_lt.mpr (Nat.le_add_left 32 n))
 end BasicAxioms
 
-/-- The 32 open axioms of Buss's `BASIC` indexed by `Fin 32` (Buss 1986, §2.2). -/
-@[expose] noncomputable def basicAxiom (R : ℕ → Type) (k : Fin 32) : (ls2RelLang R).Sentence :=
-  basicAxiomAux R k.val
 /-- Buss's finite 32-axiom open theory `BASIC` in `L_{S_2}(R)` (Buss 1986, §2.2). -/
 @[expose] noncomputable def basicRelTheory (R : ℕ → Type) : (ls2RelLang R).Theory :=
   Set.range (basicAxiom R)
@@ -579,7 +573,7 @@ theorem nat_models_basicRelTheory :
   rw [Theory.model_iff]
   rintro _ ⟨k, rfl⟩
   fin_cases k <;>
-    fo_simp [basicAxiom, basicAxiomAux, zVal, sVal, addVal, mulVal, halfVal, lenVal, smashVal,
+    fo_simp [basicAxiom, zVal, sVal, addVal, mulVal, halfVal, lenVal, smashVal,
       leRel, Structure.funMap, Structure.RelMap, natLS2RelStructure]
   all_goals
     try decide
@@ -858,16 +852,14 @@ theorem basic_smash_le_smash {a₁ a₂ b₁ b₂ : M} (ha : a₁ ≤ₘ a₂) (
           ← basic_add_one (R := R) (lenₘ x *ₘ lenₘ c)] at hlen
         have hmul := (basic_add_le_add_iff_right _ _ _).mpr hlen
         rwa [basic_mul_comm (lenₘ y), basic_mul_comm (lenₘ x)] at hmul) ha hb
-/-- If `S(m) ≤ |a|` and `|z| + m = |a|`, then `|⌊z/2⌋| + S(m) = |a|` and `1 # z = 2·(1 # ⌊z/2⌋)`. -/
-theorem basic_half_len_step {a m z : M} (hsm : Sₘ m ≤ₘ lenₘ a) (hlen : lenₘ z +ₘ m = lenₘ a) :
+private lemma basic_half_len_step {a m z : M} (hsm : Sₘ m ≤ₘ lenₘ a) (hlen : lenₘ z +ₘ m = lenₘ a) :
     lenₘ (halfₘ z) +ₘ Sₘ m = lenₘ a ∧ o₀ #ₘ z = t₀ *ₘ (o₀ #ₘ halfₘ z) := by
   have hz0 : z ≠ z₀ := fun hz => by
     rw [hz, basic_len_zero, basic_zero_add] at hlen
     exact ((basic_lt_iff_succ_le _ _).mpr (hlen ▸ hsm)).2 rfl
   exact ⟨by rw [basic_add_succ, ← basic_succ_add, ← basic_len_eq_succ_len_half hz0, hlen],
     basic_one_smash_eq_two_mul_half hz0⟩
-/-- If `|z| + |a| = |a|`, then `1 # z = 1`. -/
-theorem basic_one_smash_eq_one_of_add_len {a z : M} (hlen : lenₘ z +ₘ lenₘ a = lenₘ a) :
+private lemma basic_one_smash_eq_one_of_add_len {a z : M} (hlen : lenₘ z +ₘ lenₘ a = lenₘ a) :
     o₀ #ₘ z = o₀ := by
   have hlenz : lenₘ z = z₀ := basic_add_right_cancel (hlen.trans (basic_zero_add _).symm)
   rw [basic_smash_comm, basic_smash_congr_len (hlenz.trans basic_len_zero.symm), basic_zero_smash]
@@ -1059,32 +1051,37 @@ private lemma t2Rel_exists_pred {i} {M : Type*} [(ls2RelLang R).Structure M]
   exact ((hreal y).mp (hind Fin.elim0 ((hreal _).mpr (Or.inl rfl))
     (fun k _ => (hreal _).mpr (Or.inr ⟨k, basic_le_succ_of_le (basic_le_refl k), rfl⟩))
       y)).resolve_left hy
-/-- **Buss (1986) §2.3 Theorem 5**: `T^i_2(R) ⊨ Π^b_i(R)-IND` for every `i ≥ 1`. -/
+/-- **Buss (1986) §2.3 Theorem 5**: `T^i_2(R) ⊨ Π^b_i(R)-IND` for every `i ≥ 0`. -/
 theorem t2Rel_models_piB_ind {i k} {M : Type*} [(ls2RelLang R).Structure M]
-    [hM : M ⊨ t2RelTheory R (i + 1)] (φ : (ls2RelLang R).Formula (Unit ⊕ Fin k))
-    (hφ : IsPiB (i + 1) φ) : M ⊨ indAxiom φ := by
-  have : M ⊨ basicRelTheory R := Theory.Model.mono hM Set.subset_union_left
-  rw [realize_indAxiom]
-  intro p h0 hstep a
-  by_contra hna
-  let ψ : (ls2RelLang R).Formula (Unit ⊕ Fin (k + 1)) :=
-    ls2BEx aVar ((ls2Add kVar (bVar 0)).bdEqual aVar ⊓ ∼(relabelIndAt (0 : Fin 1) φ))
-  have hreal (m : M) : ψ.Realize (Sum.elim (fun _ => m) (Fin.cons a p)) ↔
-      ∃ u : M, u ≤ₘ a ∧ m +ₘ u = a ∧ ¬ φ.Realize (Sum.elim (fun _ => u) p) := by
-    rw [Formula.Realize]
-    fo_simp [ψ, Fin.cons_zero, Fin.snoc_last, realize_relabelIndAt]
-  have hind := (realize_indAxiom ψ).mp ((Theory.model_iff (t2RelTheory R (i + 1))).mp hM
-    (indAxiom ψ) (Set.mem_union_right _
-      ⟨k + 1, ψ, .bEx _ (.inf (.equal _ _) (.not (hφ.relabel _))), rfl⟩))
-  obtain ⟨u, _, hau, hnu⟩ := (hreal a).mp (hind (Fin.cons a p)
-    ((hreal _).mpr ⟨a, basic_le_refl a, basic_zero_add a, hna⟩)
-    (fun m hm => (hreal _).mpr (by
-      obtain ⟨u, hua, hmu, hnu⟩ := (hreal m).mp hm
-      obtain ⟨v, hvu, hsv⟩ := t2Rel_exists_pred (i := i) (y := u) (fun h => hnu (h ▸ h0))
-      exact ⟨v, basic_le_trans hvu hua, by rw [basic_succ_add, ← basic_add_succ, hsv, hmu],
-        fun hv => hnu (hsv ▸ hstep v hv)⟩)) a)
-  exact hnu (basic_add_right_cancel (R := R) (a := u) (b := z₀) (c := a)
-    (by rw [basic_add_comm u a, hau, basic_zero_add]) ▸ h0)
+    [hM : M ⊨ t2RelTheory R i] (φ : (ls2RelLang R).Formula (Unit ⊕ Fin k))
+    (hφ : IsPiB i φ) : M ⊨ indAxiom φ := by
+  cases i with
+  | zero =>
+    exact (Theory.model_iff (t2RelTheory R 0)).mp hM _
+      (Set.mem_union_right _ ⟨k, φ, hφ.flip_zero, rfl⟩)
+  | succ i =>
+    have : M ⊨ basicRelTheory R := Theory.Model.mono hM Set.subset_union_left
+    rw [realize_indAxiom]
+    intro p h0 hstep a
+    by_contra hna
+    let ψ : (ls2RelLang R).Formula (Unit ⊕ Fin (k + 1)) :=
+      ls2BEx aVar ((ls2Add kVar (bVar 0)).bdEqual aVar ⊓ ∼(relabelIndAt (0 : Fin 1) φ))
+    have hreal (m : M) : ψ.Realize (Sum.elim (fun _ => m) (Fin.cons a p)) ↔
+        ∃ u : M, u ≤ₘ a ∧ m +ₘ u = a ∧ ¬ φ.Realize (Sum.elim (fun _ => u) p) := by
+      rw [Formula.Realize]
+      fo_simp [ψ, Fin.cons_zero, Fin.snoc_last, realize_relabelIndAt]
+    have hind := (realize_indAxiom ψ).mp ((Theory.model_iff (t2RelTheory R (i + 1))).mp hM
+      (indAxiom ψ) (Set.mem_union_right _
+        ⟨k + 1, ψ, .bEx _ (.inf (.equal _ _) (.not (hφ.relabel _))), rfl⟩))
+    obtain ⟨u, _, hau, hnu⟩ := (hreal a).mp (hind (Fin.cons a p)
+      ((hreal _).mpr ⟨a, basic_le_refl a, basic_zero_add a, hna⟩)
+      (fun m hm => (hreal _).mpr (by
+        obtain ⟨u, hua, hmu, hnu⟩ := (hreal m).mp hm
+        obtain ⟨v, hvu, hsv⟩ := t2Rel_exists_pred (i := i) (y := u) (fun h => hnu (h ▸ h0))
+        exact ⟨v, basic_le_trans hvu hua, by rw [basic_succ_add, ← basic_add_succ, hsv, hmu],
+          fun hv => hnu (hsv ▸ hstep v hv)⟩)) a)
+    exact hnu (basic_add_right_cancel (R := R) (a := u) (b := z₀) (c := a)
+      (by rw [basic_add_comm u a, hau, basic_zero_add]) ▸ h0)
 /-- `S^i_2(R) ⊨ Σ^b_i(R)-LMAX` for every `i ≥ 0`. -/
 theorem s2Rel_models_lmax {i} {M : Type*} [(ls2RelLang R).Structure M] [hM : M ⊨ s2RelTheory R i] :
     M ⊨ lmaxRelTheory R i := by
@@ -1113,20 +1110,6 @@ theorem s2Rel_models_lmax {i} {M : Type*} [(ls2RelLang R).Structure M] [hM : M �
       · exact ⟨u, hulen, (basic_lt_iff_succ_le m u).mp ⟨hmu, heq⟩, hφu⟩)
   exact hno ⟨u, hulen, hφu, fun y hylen hlt _ =>
     hlt.2 (basic_le_antisymm hlt.1 (basic_le_antisymm hulen hlau ▸ hylen))⟩
-
-/-- `S^i_2 ⊨ Σ^b_i-LIND` for every `i ≥ 0` (Buss 1986, §2.4 Theorem 6). -/
-theorem s2_models_lind {i} {M : Type*} [ls2Lang.Structure M] [M ⊨ s2Theory i] :
-    M ⊨ lindRelTheory (fun _ => PEmpty) i := s2Rel_models_lind
-/-- `S^i_2 ≤ T^i_2` for every `i ≥ 1`. -/
-theorem t2_models_s2 {i} {M : Type*} [ls2Lang.Structure M] [M ⊨ t2Theory (i + 1)] :
-    M ⊨ s2Theory (i + 1) := t2Rel_models_s2Rel
-/-- `T^i_2 ≤ S^{i+1}_2` for every `i ≥ 0`. -/
-theorem s2_succ_models_t2 {i} {M : Type*} [ls2Lang.Structure M] [M ⊨ s2Theory (i + 1)] :
-    M ⊨ t2Theory i := s2Rel_succ_models_t2Rel
-/-- **Buss (1986) §2.3 Theorem 5**: `T^i_2 ⊨ Π^b_i-IND` for every `i ≥ 1`. -/
-theorem t2_models_piB_ind {i k} {M : Type*} [ls2Lang.Structure M] [M ⊨ t2Theory (i + 1)]
-    (φ : ls2Lang.Formula (Unit ⊕ Fin k)) (hφ : IsPiB (i + 1) φ) : M ⊨ indAxiom φ :=
-  t2Rel_models_piB_ind φ hφ
 end ModelBootstrapping
 
 end
