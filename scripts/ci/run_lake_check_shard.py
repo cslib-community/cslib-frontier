@@ -744,7 +744,7 @@ def build_shard_modules(
 
 
 class _SplitBatchRequired(Exception):
-    """Internal signal requesting adaptive halving of an oversized or OOM-killed batch."""
+    """Internal signal requesting deterministic halving of a batch exceeding `--max-export-mib`."""
 
 
 class _ShutdownSignal(BaseException):
@@ -755,9 +755,6 @@ class _ShutdownSignal(BaseException):
         self.signum = signum
 
 
-_RESOURCE_TERMINATION_EXITS: frozenset[int] = frozenset(
-    (-signal.SIGKILL, 128 + signal.SIGKILL, -signal.SIGTERM, 128 + signal.SIGTERM)
-)
 _PANIC_OR_CRASH_RE = re.compile(
     r"\b(?:PANIC|panic(?:ked)?|segmentation fault|segfault|sigsegv|sigabrt|sigbus|sigill|sigfpe|"
     r"aborted|assertion(?:\s+\S+){0,4}\s+failed|internal error|core dumped|stack overflow)\b",
@@ -765,9 +762,9 @@ _PANIC_OR_CRASH_RE = re.compile(
 )
 
 
-def _is_resource_termination_exit(returncode: int) -> bool:
-    """Return whether `returncode` indicates identifiable resource termination (SIGKILL/SIGTERM)."""
-    return returncode in _RESOURCE_TERMINATION_EXITS
+def _is_signal_exit(returncode: int) -> bool:
+    """Return whether `returncode` reflects POSIX signal termination (for diagnostic context only)."""
+    return returncode < 0 or returncode >= 128
 
 
 def _has_panic_or_crash_output(text: str) -> bool:
@@ -892,19 +889,14 @@ def _run_single_batch(
         export_seconds = time.monotonic() - t0
         export_stderr = export_proc.stderr.decode("utf-8", errors="replace")
         if export_proc.returncode != 0:
-            if (
-                not _has_panic_or_crash_output(export_stderr)
-                and _is_resource_termination_exit(export_proc.returncode)
-                and len(modules) > 1
-                and not (run_state and run_state.get("shutdown_requested"))
-            ):
-                raise _SplitBatchRequired(
-                    f"leanexport terminated by resource signal (exit {export_proc.returncode}; "
-                    f"mem: {_read_meminfo_summary()})"
-                )
+            mem_note = (
+                f" [mem: {_read_meminfo_summary()}]"
+                if _is_signal_exit(export_proc.returncode)
+                else ""
+            )
             raise RuntimeError(
                 f"leanexport failed for {batch_label!r} "
-                f"(exit {export_proc.returncode}): {export_stderr.strip()}"
+                f"(exit {export_proc.returncode}){mem_note}: {export_stderr.strip()}"
             )
         if "PANIC" in export_stderr:
             raise RuntimeError(
@@ -960,19 +952,6 @@ def _run_single_batch(
                 parse_error = f"failed to parse lake check JSON output: {exc}"
 
         if check_proc.returncode != 0:
-            if (
-                not raw_stdout
-                and parsed_report is None
-                and parse_error is None
-                and not _has_panic_or_crash_output(check_proc.stderr)
-                and _is_resource_termination_exit(check_proc.returncode)
-                and len(modules) > 1
-                and not (run_state and run_state.get("shutdown_requested"))
-            ):
-                raise _SplitBatchRequired(
-                    f"lake check terminated by resource signal (exit {check_proc.returncode}, "
-                    f"export {export_mib:.2f} MiB; mem: {_read_meminfo_summary()})"
-                )
             if parsed_report is not None:
                 detail = json.dumps(parsed_report)
             elif parse_error is not None:
@@ -983,7 +962,7 @@ def _run_single_batch(
                 detail = check_proc.stderr.strip() or raw_stdout
             mem_note = (
                 f" [export={export_mib:.2f} MiB, mem: {_read_meminfo_summary()}]"
-                if _is_resource_termination_exit(check_proc.returncode)
+                if _is_signal_exit(check_proc.returncode)
                 else ""
             )
             raise RuntimeError(
@@ -1050,7 +1029,7 @@ def _run_batch_adaptive(
     progress_stream: TextIO | None = None,
     run_state: dict[str, object] | None = None,
 ) -> list[dict]:
-    """Run one batch, recursively halving it if export size or OOM/signal termination demands it."""
+    """Run one batch, deterministically halving it before `lake check` if its export exceeds `--max-export-mib`."""
     try:
         res = _run_single_batch(
             batch_label,
@@ -1288,7 +1267,6 @@ def run_shard_check(
     all_axioms: list[str] = []
     merged_kernels: dict[str, str] = {}
     run_state: dict[str, object] = {
-        "shutdown_requested": False,
         "active_batch": None,
         "active_modules": 0,
         "active_export_mib": None,
@@ -1300,7 +1278,6 @@ def run_shard_check(
     installed_sigterm = False
     if hasattr(signal, "SIGTERM") and threading.current_thread() is threading.main_thread():
         def _handle_sigterm(signum: int, _frame: object) -> None:
-            run_state["shutdown_requested"] = True
             raise _ShutdownSignal(signum)
 
         prev_sigterm = signal.signal(signal.SIGTERM, _handle_sigterm)
