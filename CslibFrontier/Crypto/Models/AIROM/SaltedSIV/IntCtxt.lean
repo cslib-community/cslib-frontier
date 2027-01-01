@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSIV.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedSIV.Planting
-import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
@@ -82,8 +81,8 @@ private noncomputable def hitIntCtxtLoop {Salt K AD State : Type} {ivLen msgLen 
           let iv := (f (Sum.inl (ad, m))).1
           hitIntCtxtLoop H f a k B r' (some (st', (iv, m + (f (Sum.inr iv)).2)))
 
-private theorem saltedSivIntCtxtLoop_plant_le {Salt K AD State : Type} {ivLen msgLen : ℕ}
-    [DecidableEq Salt] [DecidableEq K] [DecidableEq AD]
+private theorem abs_saltedSivIntCtxtLoop_plant_sub_blind_le {Salt K AD State : Type}
+    {ivLen msgLen : ℕ} [DecidableEq Salt] [DecidableEq K] [DecidableEq AD]
     (H : SivDomain Salt K AD ivLen msgLen → SivCiphertext ivLen msgLen)
     (f : ((AD × BitString msgLen) ⊕ BitString ivLen) → SivCiphertext ivLen msgLen)
     (a : Salt) (k : K)
@@ -92,9 +91,9 @@ private theorem saltedSivIntCtxtLoop_plant_le {Salt K AD State : Type} {ivLen ms
         (SivIntCtxtAction AD ivLen msgLen State)) :
     ∀ (r : ℕ) (log : List (AD × SivCiphertext ivLen msgLen))
       (st : Option (State × SivCiphertext ivLen msgLen)),
-      Pr[(saltedSivIntCtxtLoop a k B r log st).run fun x => pure (plantOracle a k H f x)] ≤
-        Pr[blindIntCtxtLoop H (fun x => (f (.inl x)).1) (fun iv => (f (.inr iv)).2) a B r log st] +
-          Pr[hitIntCtxtLoop H f a k B r st]
+      |Pr[(saltedSivIntCtxtLoop a k B r log st).run fun x => pure (plantOracle a k H f x)] -
+        Pr[blindIntCtxtLoop H (fun x => (f (.inl x)).1) (fun iv => (f (.inr iv)).2) a B r log st]| ≤
+        Pr[hitIntCtxtLoop H f a k B r st]
   | r, log, st => by
     let f0 : AD × BitString msgLen → BitString ivLen := fun x => (f (.inl x)).1
     let f1 : BitString ivLen → BitString msgLen := fun iv => (f (.inr iv)).2
@@ -123,7 +122,7 @@ private theorem saltedSivIntCtxtLoop_plant_le {Salt K AD State : Type} {ivLen ms
       refine congrArg (Pr[·]) (congrArg (_ >>= ·) (funext fun resp => ?_))
       cases resp <;> cases r <;> simp [c2, run_sample, run_pure]
     rw [saltedSivIntCtxtLoop, hblind, hitIntCtxtLoop]
-    refine plant_step_le_blind_add_hit H f a k c1 c2 _ fun resp => ?_
+    refine abs_plant_step_le H f a k c1 c2 _ fun resp => ?_
     cases resp with
     | forge ad ct => simp [c1, c2, run_sivDecM, sivDec, sivDecPair,
         sivH0_plantOracle, sivH1_plantOracle, f0, f1]
@@ -131,7 +130,7 @@ private theorem saltedSivIntCtxtLoop_plant_le {Salt K AD State : Type} {ivLen ms
       cases r with
       | zero => simp [c1, c2, run_pure]
       | succ r' =>
-        have hih := saltedSivIntCtxtLoop_plant_le H f a k B r'
+        have hih := abs_saltedSivIntCtxtLoop_plant_sub_blind_le H f a k B r'
           ((ad, sivEncPair f0 f1 ad m) :: log) (some (st', sivEncPair f0 f1 ad m))
         simpa [c1, c2, run_bind, run_sivEncM, run_sample, sivEnc, sivEncPair, f0, f1] using hih
 
@@ -191,52 +190,8 @@ private theorem prob_blind_enc_step_le {AD : Type} {ivLen msgLen P0 P1 : ℕ}
       (fun f0 hs0 => (O0.mem_support_toPMF_iff f0).mp hs0 (ad, m) hm)
       (fun f1 hs1 => (O1.mem_support_toPMF_iff f1).mp hs1 _ (hinv0 (ad, m) hm))]
     exact hg_mem0 hm (hinv0 (ad, m) hm)
-  · rw [toPMF_sum_fresh O0 hm]
-    refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun iv _ => ?_) (by positivity)).trans_eq
-      (by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
-        inv_mul_cancel₀ (by exact_mod_cast Fintype.card_ne_zero (α := BitString ivLen)), one_mul])
-    have hfix0 (f0 : AD × BitString msgLen → BitString ivLen)
-        (hs0 : f0 ∈ (fixPoint O0 (ad, m) iv).toPMF.support) : f0 (ad, m) = iv := by
-      simpa [fixPoint] using ((fixPoint O0 (ad, m) iv).mem_support_toPMF_iff f0).mp hs0
-        (ad, m) (Finset.mem_insert_self _ _)
-    by_cases hiv : iv ∈ O1.fixed
-    · rw [sum_sivEnc_swap (fixPoint O0 (ad, m) iv) O1 ad m iv (O1.vals iv) hfix0
-        (fun f1 hs1 => (O1.mem_support_toPMF_iff f1).mp hs1 iv hiv)]
-      exact hg_mem1 iv hm hiv
-    · have hswap :
-          ∑ f0, ((fixPoint O0 (ad, m) iv).toPMF f0).toReal *
-            ∑ f1, (O1.toPMF f1).toReal * g f0 f1 (sivEncPair f0 f1 ad m) =
-          ∑ f1, (O1.toPMF f1).toReal *
-            ∑ f0, ((fixPoint O0 (ad, m) iv).toPMF f0).toReal * g f0 f1 (sivEncPair f0 f1 ad m) := by
-        simp_rw [Finset.mul_sum]
-        refine Finset.sum_comm.trans (Finset.sum_congr rfl fun _ _ =>
-          Finset.sum_congr rfl fun _ _ => mul_left_comm _ _ _)
-      rw [hswap, toPMF_sum_fresh O1 hiv]
-      refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun pad _ => ?_)
-        (by positivity)).trans_eq (by
-          rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
-            inv_mul_cancel₀ (by exact_mod_cast Fintype.card_ne_zero (α := BitString msgLen)),
-            one_mul])
-      have hback :
-          ∑ f1, ((fixPoint O1 iv pad).toPMF f1).toReal *
-            ∑ f0, ((fixPoint O0 (ad, m) iv).toPMF f0).toReal * g f0 f1 (sivEncPair f0 f1 ad m) =
-          ∑ f0, ((fixPoint O0 (ad, m) iv).toPMF f0).toReal *
-            ∑ f1, ((fixPoint O1 iv pad).toPMF f1).toReal * g f0 f1 (iv, m + pad) := by
-        have hs :
-            ∑ f1, ((fixPoint O1 iv pad).toPMF f1).toReal *
-              ∑ f0, ((fixPoint O0 (ad, m) iv).toPMF f0).toReal * g f0 f1 (sivEncPair f0 f1 ad m) =
-            ∑ f0, ((fixPoint O0 (ad, m) iv).toPMF f0).toReal *
-              ∑ f1, ((fixPoint O1 iv pad).toPMF f1).toReal * g f0 f1 (sivEncPair f0 f1 ad m) := by
-          simp_rw [Finset.mul_sum]
-          exact Finset.sum_comm.trans (Finset.sum_congr rfl fun _ _ =>
-            Finset.sum_congr rfl fun _ _ => mul_left_comm _ _ _)
-        rw [hs]
-        exact sum_sivEnc_swap (fixPoint O0 (ad, m) iv) (fixPoint O1 iv pad) ad m iv pad hfix0
-          (fun f1 hs1 => by simpa [fixPoint] using
-            ((fixPoint O1 iv pad).mem_support_toPMF_iff f1).mp hs1 iv (Finset.mem_insert_self _ _))
-          g
-      rw [hback]
-      exact hg_fresh iv pad hm hiv
+  · exact sum_sivEnc_expect_le O0 O1 ad m hm g
+      (fun iv hiv => hg_mem1 iv hm hiv) (fun iv pad hiv => hg_fresh iv pad hm hiv)
 
 private theorem prob_blindIntCtxtLoop_forge_le {AD : Type} {ivLen msgLen P0 P1 : ℕ}
     [Fintype AD] [DecidableEq AD]
@@ -321,22 +276,20 @@ private theorem prob_blindIntCtxtLoop_le {Salt K AD State : Type} {ivLen msgLen 
 
 /-! ### Main `BF-ROM` and `AI-ROM` Authenticity Bounds -/
 
-private theorem intCtxt_good_key_inner_le {Salt K AD State : Type} {ivLen msgLen q : ℕ}
-    [Fintype AD] [DecidableEq Salt] [DecidableEq K] [DecidableEq AD]
-    (H : SivDomain Salt K AD ivLen msgLen → SivCiphertext ivLen msgLen) (a : Salt) (k : K)
+private theorem intCtxt_blind_le {Salt K AD State : Type} {ivLen msgLen q : ℕ}
+    [Fintype AD] [DecidableEq AD]
+    (H : SivDomain Salt K AD ivLen msgLen → SivCiphertext ivLen msgLen) (a : Salt)
     (B : Salt × Option (State × SivCiphertext ivLen msgLen) →
       ProbOracleComp (fun _ : SivDomain Salt K AD ivLen msgLen => SivCiphertext ivLen msgLen)
         (SivIntCtxtAction AD ivLen msgLen State)) :
-    ∑ f, (uniformOracle _ _ f).toReal *
-        Pr[(saltedSivIntCtxtLoop a k B q [] none).run fun x => pure (plantOracle a k H f x)] ≤
-      1 / (2 : ℝ) ^ ivLen +
-        ∑ f, (uniformOracle _ _ f).toReal * Pr[hitIntCtxtLoop H f a k B q none] := by
-  refine (Finset.sum_le_sum fun f _ => mul_le_mul_of_nonneg_left
-    (saltedSivIntCtxtLoop_plant_le H f a k B q [] none) ENNReal.toReal_nonneg).trans ?_
-  simp_rw [mul_add, Finset.sum_add_distrib]
-  refine add_le_add ?_ le_rfl
-  rw [sum_uniformOracle_sivSplit
-    (g := fun f0 f1 => Pr[blindIntCtxtLoop H f0 f1 a B q [] none])]
+    |(∑ f : ((AD × BitString msgLen) ⊕ BitString ivLen) → SivCiphertext ivLen msgLen,
+        (uniformOracle _ _ f).toReal *
+          Pr[blindIntCtxtLoop H (fun x => (f (.inl x)).1) (fun iv => (f (.inr iv)).2)
+            a B q [] none]) - 0| ≤ 1 / (2 : ℝ) ^ ivLen := by
+  rw [sub_zero, abs_of_nonneg (Finset.sum_nonneg fun _ _ =>
+    mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg),
+    sum_uniformOracle_sivSplit
+      (g := fun f0 f1 => Pr[blindIntCtxtLoop H f0 f1 a B q [] none])]
   let O0 : BitFixingOracle (AD × BitString msgLen) (BitString ivLen) 0 :=
     ⟨∅, le_rfl, fun _ => fun _ => false⟩
   let O1 : BitFixingOracle (BitString ivLen) (BitString msgLen) 0 :=
@@ -362,32 +315,39 @@ public theorem bfrom_saltedSivIntCtxt_le {Salt K AD State : Type} {ivLen msgLen 
         1 / (2 : ℝ) ^ ivLen := by
   classical
   have hsplit : (Game.succProbability (bfromGame O (saltedSivIntCtxtExp q) B) : ℝ) =
-      (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ k : K,
+      |(Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ k : K,
         ∑ H, (O.toPMF H).toReal *
-          Pr[(saltedSivIntCtxtLoop a k B q [] none).run fun x => pure (H x)] := by
-    rw [Game.coe_succProbability, bfromGame_eq, evalAgainstOracle,
-      Probability.PMF.bind_apply_toReal]
-    simp_rw [saltedSivIntCtxtExp, run_bind, run_sample, ProbComp.probability_bind,
-      ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal, Finset.mul_sum]
+          (Pr[(saltedSivIntCtxtLoop a k B q [] none).run fun x => pure (H x)] - 0)| := by
+    rw [abs_of_nonneg (mul_nonneg (by positivity) (Finset.sum_nonneg fun _ _ =>
+      mul_nonneg (by positivity) (Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ =>
+        mul_nonneg ENNReal.toReal_nonneg (by simp [ENNReal.toReal_nonneg]))))]
+    simp only [sub_zero, Game.coe_succProbability, bfromGame_eq, evalAgainstOracle,
+      Probability.PMF.bind_apply_toReal, saltedSivIntCtxtExp, run_bind, run_sample,
+      ProbComp.probability_bind, ProbComp.eval_uniform,
+      Probability.PMF.uniformOfFintype_apply_toReal, Finset.mul_sum]
     rw [Finset.sum_comm]
     exact Finset.sum_congr rfl fun a _ => Finset.sum_comm.trans
       (Finset.sum_congr rfl fun k _ => Finset.sum_congr rfl fun H _ => by ring)
   rw [hsplit]
-  refine bfrom_key_avg_le O
-    (fun a k => ∑ H, (O.toPMF H).toReal *
-      Pr[(saltedSivIntCtxtLoop a k B q [] none).run fun x => pure (H x)])
-    (fun H f a k => Pr[hitIntCtxtLoop H f a k B q none])
-    (by positivity)
-    (fun a k => (Finset.sum_le_sum fun H _ => mul_le_of_le_one_right ENNReal.toReal_nonneg
-      (Probability.PMF.toReal_apply_le_one _ _)).trans_eq (Probability.PMF.sum_toReal _))
-    (fun _ _ _ _ => ENNReal.toReal_nonneg)
-    (fun a k hfree => ?_)
+  have hO := bfrom_slice_avg_le
+    (Salt := Salt) (K := K) (X := (AD × BitString msgLen) ⊕ BitString ivLen)
+    (R := SivCiphertext ivLen msgLen) O
+    (realRun := fun a k H => Pr[(saltedSivIntCtxtLoop a k B q [] none).run fun x => pure (H x)])
+    (blindRun := fun a H f =>
+      Pr[blindIntCtxtLoop H (fun x => (f (.inl x)).1) (fun iv => (f (.inr iv)).2) a B q [] none])
+    (hitRun := fun a k H f => Pr[hitIntCtxtLoop H f a k B q none])
+    (idealRun := fun _ _ => 0)
+    (fun _ _ _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)
+    (fun _ _ => ⟨le_rfl, zero_le_one⟩)
+    (fun a k H f => abs_saltedSivIntCtxtLoop_plant_sub_blind_le H f a k B q [] none)
     (fun a H f => sum_hitIntCtxtLoop_le H f a hB q none)
-  rw [sum_toPMF_plant_eq O a k hfree]
-  refine (Finset.sum_le_sum fun H _ =>
-    mul_le_mul_of_nonneg_left (intCtxt_good_key_inner_le H a k B) ENNReal.toReal_nonneg).trans_eq ?_
-  simp_rw [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
-  convert rfl
+    (fun a H => intCtxt_blind_le H a B)
+  refine le_trans (le_of_eq ?_) hO
+  refine congrArg abs (congrArg _ (Finset.sum_congr rfl fun a _ =>
+    congrArg _ (Finset.sum_congr rfl fun k _ =>
+      Finset.sum_bij (fun H _ => H) (fun _ _ => by simp)
+        (fun _ _ _ _ h => h) (fun H _ => ⟨H, by simp, rfl⟩) fun H _ => ?_)))
+  exact congrArg (fun μ => (μ H).toReal * _) (toPMF_decEq_eq _ _ O)
 
 /-- **AI-ROM Salted SIV INT-CTXT Bound.** Valid for all `1 <= P` and arbitrary `slack : Real`
 (when `slack <= 0`, `1 <= 2 ^ (-slack)` closes the bound trivially). -/
@@ -499,27 +459,25 @@ public theorem negligible_airom_saltedSivIntCtxt
     have ht1 : (P : ℝ) / ((Fintype.card (Salt n) : ℝ) * (Fintype.card (K n) : ℝ)) ≤
         (((q n + 1) * (T n + 2) : ℕ) : ℝ) / (2 : ℝ) ^ n := by
       rw [div_le_div_iff₀ (by positivity) (by positivity)]
-      calc (P : ℝ) * (2 : ℝ) ^ n
-          = (((q n + 1) * (T n + 2) : ℕ) : ℝ) * (((S n + (n + 1) : ℕ) : ℝ) * (2 : ℝ) ^ n) := by
-            dsimp only [P]
-            push_cast
-            ring
-        _ ≤ _ := by gcongr
+      have hmul : (P : ℝ) * (2 : ℝ) ^ n =
+          (((q n + 1) * (T n + 2) : ℕ) : ℝ) * (((S n + (n + 1) : ℕ) : ℝ) * (2 : ℝ) ^ n) := by
+        dsimp only [P]
+        push_cast
+        ring
+      exact hmul.trans_le (by gcongr)
     have ht2 : (((q n + 1) * T n : ℕ) : ℝ) / (Fintype.card (K n) : ℝ) ≤
-        (((q n + 1) * (T n + 2) : ℕ) : ℝ) / (2 : ℝ) ^ n := by
-      have h1 : (((q n + 1) * T n : ℕ) : ℝ) / (Fintype.card (K n) : ℝ) ≤
-          (((q n + 1) * (T n + 2) : ℕ) : ℝ) / (Fintype.card (K n) : ℝ) := by
-        gcongr
-        omega
-      exact h1.trans (by gcongr)
+        (((q n + 1) * (T n + 2) : ℕ) : ℝ) / (2 : ℝ) ^ n :=
+      have hle_num : (((q n + 1) * T n : ℕ) : ℝ) ≤ (((q n + 1) * (T n + 2) : ℕ) : ℝ) := by
+        exact_mod_cast Nat.mul_le_mul_left (q n + 1) (Nat.le_add_right (T n) 2)
+      (div_le_div_of_nonneg_right hle_num (by positivity)).trans (by gcongr)
     have ht3 : 1 / (2 : ℝ) ^ ivLen n ≤ 1 / (2 : ℝ) ^ n := by gcongr
-    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
     have hrhs : 2 * ((((q n + 1) * (T n + 2) : ℕ) : ℝ) / (2 : ℝ) ^ n +
-          (((q n + 1) * (T n + 2) : ℕ) : ℝ) / (2 : ℝ) ^ n + 1 / (2 : ℝ) ^ n) =
-          (poly n : ℝ) / (2 : ℝ) ^ n := by
+        (((q n + 1) * (T n + 2) : ℕ) : ℝ) / (2 : ℝ) ^ n + 1 / (2 : ℝ) ^ n) =
+        (poly n : ℝ) / (2 : ℝ) ^ n := by
       dsimp only [poly]
       push_cast
       ring
+    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
     linarith
   negligible eventually hle
 

@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSIV.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedSIV.MRAECoupling
-import CslibFrontier.Crypto.Models.AIROM.SaltedSIV.Planting
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
-import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.FieldSimp
@@ -47,19 +45,19 @@ open scoped NNReal ENNReal Probability
 
 /-! ### Main `BF-ROM` and `AI-ROM` MRAE / DAE Bounds -/
 
-private theorem mrae_good_key_pointwise_le {Salt K AD State : Type} {ivLen msgLen : ℕ}
-    [Fintype AD] [DecidableEq Salt] [DecidableEq K] [DecidableEq AD]
+private theorem mrae_blind_sub_ideal_le {Salt K AD State : Type} {ivLen msgLen : ℕ}
+    [Fintype AD] [DecidableEq AD]
     (H : SivDomain Salt K AD ivLen msgLen → SivCiphertext ivLen msgLen)
-    (a : Salt) (k : K) (qe qd : ℕ)
+    (a : Salt) (qe qd : ℕ)
     (B : Salt × Option (State × SivMraeReply ivLen msgLen) →
       ProbOracleComp (fun _ : SivDomain Salt K AD ivLen msgLen => SivCiphertext ivLen msgLen)
         (SivMraeAction AD ivLen msgLen State)) :
-    |(∑ f, (uniformOracle _ _ f).toReal *
-        Pr[(saltedSivMraeRealLoop a k B qe qd [] [] none).run
-          fun x => pure (plantOracle a k H f x)]) -
+    |(∑ f : ((AD × BitString msgLen) ⊕ BitString ivLen) → SivCiphertext ivLen msgLen,
+        (uniformOracle _ _ f).toReal *
+          Pr[blindMraeLoop H (fun x => (f (.inl x)).1) (fun iv => (f (.inr iv)).2)
+            a true B qe qd [] [] none]) -
       Pr[blindIdealLoop H a B qe qd [] [] none]| ≤
-      (((qe : ℝ) * ((qe : ℝ) - 1)) / (2 * (2 : ℝ) ^ ivLen) + (qd : ℝ) / (2 : ℝ) ^ ivLen) +
-        ∑ f, (uniformOracle _ _ f).toReal * Pr[hitMraeLoop H f a k B qe qd [] [] none] := by
+      ((qe : ℝ) * ((qe : ℝ) - 1)) / (2 * (2 : ℝ) ^ ivLen) + (qd : ℝ) / (2 : ℝ) ^ ivLen := by
   let f0 (f : ((AD × BitString msgLen) ⊕ BitString ivLen) → SivCiphertext ivLen msgLen) :=
     fun x => (f (.inl x)).1
   let f1 (f : ((AD × BitString msgLen) ⊕ BitString ivLen) → SivCiphertext ivLen msgLen) :=
@@ -68,17 +66,6 @@ private theorem mrae_good_key_pointwise_le {Salt K AD State : Type} {ivLen msgLe
     ⟨∅, le_rfl, fun _ _ => false⟩
   let O1 : BitFixingOracle (BitString ivLen) (BitString msgLen) 0 :=
     ⟨∅, le_rfl, fun _ _ => false⟩
-  have h1 : |(∑ f, (uniformOracle _ _ f).toReal *
-        Pr[(saltedSivMraeRealLoop a k B qe qd [] [] none).run
-          fun x => pure (plantOracle a k H f x)]) -
-      ∑ f, (uniformOracle _ _ f).toReal *
-        Pr[blindMraeLoop H (f0 f) (f1 f) a true B qe qd [] [] none]| ≤
-      ∑ f, (uniformOracle _ _ f).toReal * Pr[hitMraeLoop H f a k B qe qd [] [] none] := by
-    rw [← Finset.sum_sub_distrib]
-    refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun f _ => ?_)
-    rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-    exact mul_le_mul_of_nonneg_left
-      (abs_mraeReal_plant_sub_blind_le H f a k B qe qd [] [] none) ENNReal.toReal_nonneg
   have h2 : |(∑ f, (uniformOracle _ _ f).toReal *
         Pr[blindMraeLoop H (f0 f) (f1 f) a true B qe qd [] [] none]) -
       ∑ f, (uniformOracle _ _ f).toReal *
@@ -107,10 +94,9 @@ private theorem mrae_good_key_pointwise_le {Salt K AD State : Type} {ivLen msgLe
     have hb := abs_decNone_sub_ideal_le H a B qe qd O0 O1 [] [] none (by simp [O0])
     simpa only [O0, O1, toPMF_emptyOracle, Finset.card_empty, Nat.cast_zero, mul_zero,
       zero_add] using hb
-  exact (abs_sub_le _ _ _).trans
-    ((add_le_add h1 ((abs_sub_le _ _ _).trans (add_le_add h2 h3))).trans_eq (by ring))
+  exact (abs_sub_le _ _ _).trans ((add_le_add h2 h3).trans_eq (by ring))
 
-private theorem bfrom_mrae_avg_abs_le {Salt K AD State : Type} {ivLen msgLen P qe qd : ℕ}
+private theorem bfrom_mrae_adv_eq {Salt K AD State : Type} {ivLen msgLen P qe qd : ℕ}
     [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K] [Fintype AD] [DecidableEq AD]
     (O : BitFixingOracle (SivDomain Salt K AD ivLen msgLen) (SivCiphertext ivLen msgLen) P)
     (B : Salt × Option (State × SivMraeReply ivLen msgLen) →
@@ -118,11 +104,11 @@ private theorem bfrom_mrae_avg_abs_le {Salt K AD State : Type} {ivLen msgLen P q
         (SivMraeAction AD ivLen msgLen State)) :
     open scoped Classical in
     (Game.advantage (bfromGame O (saltedSivMraeRealExp qe qd) B)
-      (bfromGame O (saltedSivMraeIdealExp qe qd) B) : ℝ) ≤
-      (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ k : K,
-        |(∑ H, (O.toPMF H).toReal *
-            Pr[(saltedSivMraeRealLoop a k B qe qd [] [] none).run fun x => pure (H x)]) -
-          ∑ H, (O.toPMF H).toReal * Pr[blindIdealLoop H a B qe qd [] [] none]| := by
+      (bfromGame O (saltedSivMraeIdealExp qe qd) B) : ℝ) =
+      |(Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ k : K,
+        ∑ H, (O.toPMF H).toReal *
+          (Pr[(saltedSivMraeRealLoop a k B qe qd [] [] none).run fun x => pure (H x)] -
+            Pr[blindIdealLoop H a B qe qd [] [] none])| := by
   classical
   have hreal :
       (Game.succProbability (bfromGame O (saltedSivMraeRealExp qe qd) B) : ℝ) =
@@ -150,63 +136,12 @@ private theorem bfrom_mrae_avg_abs_le {Salt K AD State : Type} {ivLen msgLen P q
     rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, Finset.mul_sum]
     have hK : (Fintype.card K : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
     exact Finset.sum_congr rfl fun H _ => by field_simp [hK]
-  rw [Game.coe_advantage, hreal, hideal, ← mul_sub, abs_mul,
-    abs_of_nonneg (by positivity), ← Finset.sum_sub_distrib]
-  refine mul_le_mul_of_nonneg_left ((Finset.abs_sum_le_sum_abs _ _).trans
-    (Finset.sum_le_sum fun a _ => ?_)) (by positivity)
-  rw [← mul_sub, abs_mul, abs_of_nonneg (by positivity), ← Finset.sum_sub_distrib]
-  exact mul_le_mul_of_nonneg_left (Finset.abs_sum_le_sum_abs _ _) (by positivity)
-
-private theorem mrae_good_key_score_le {Salt K AD State : Type} {ivLen msgLen P qe qd : ℕ}
-    [Fintype Salt] [Fintype K] [Fintype AD] [DecidableEq AD]
-    (O : BitFixingOracle (SivDomain Salt K AD ivLen msgLen) (SivCiphertext ivLen msgLen) P)
-    (B : Salt × Option (State × SivMraeReply ivLen msgLen) →
-      ProbOracleComp (fun _ : SivDomain Salt K AD ivLen msgLen => SivCiphertext ivLen msgLen)
-        (SivMraeAction AD ivLen msgLen State))
-    (a : Salt) (k : K) (hfree : ∀ x, (a, k, x) ∉ O.fixed) :
-    open scoped Classical in
-    |(∑ H, (O.toPMF H).toReal *
-        Pr[(saltedSivMraeRealLoop a k B qe qd [] [] none).run fun x => pure (H x)]) -
-      ∑ H, (O.toPMF H).toReal * Pr[blindIdealLoop H a B qe qd [] [] none]| ≤
-      (((qe : ℝ) * ((qe : ℝ) - 1)) / (2 * (2 : ℝ) ^ ivLen) + (qd : ℝ) / (2 : ℝ) ^ ivLen) +
-        ∑ H, (O.toPMF H).toReal * ∑ f, (uniformOracle _ _ f).toReal *
-          Pr[hitMraeLoop H f a k B qe qd [] [] none] := by
-  classical
-  set err : ℝ := ((qe : ℝ) * ((qe : ℝ) - 1)) / (2 * (2 : ℝ) ^ ivLen) + (qd : ℝ) / (2 : ℝ) ^ ivLen
-  rw [sum_toPMF_plant_eq O a k hfree, ← Finset.sum_sub_distrib]
-  refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
-  refine (Finset.sum_le_sum (g := fun H => (O.toPMF H).toReal * (err +
-    ∑ f, (uniformOracle _ _ f).toReal * Pr[hitMraeLoop H f a k B qe qd [] [] none]))
-    fun H _ => ?_).trans_eq ?_
-  · rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-    exact mul_le_mul_of_nonneg_left (mrae_good_key_pointwise_le H a k qe qd B)
-      ENNReal.toReal_nonneg
-  · simp_rw [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, Probability.PMF.sum_toReal,
-      one_mul]
-
-private theorem mrae_score_le_one {Salt K AD State : Type} {ivLen msgLen P qe qd : ℕ}
-    [Fintype Salt] [Fintype K] [Fintype AD] [DecidableEq AD]
-    (O : BitFixingOracle (SivDomain Salt K AD ivLen msgLen) (SivCiphertext ivLen msgLen) P)
-    (B : Salt × Option (State × SivMraeReply ivLen msgLen) →
-      ProbOracleComp (fun _ : SivDomain Salt K AD ivLen msgLen => SivCiphertext ivLen msgLen)
-        (SivMraeAction AD ivLen msgLen State)) (a : Salt) (k : K) :
-    open scoped Classical in
-    |(∑ H, (O.toPMF H).toReal *
-        Pr[(saltedSivMraeRealLoop a k B qe qd [] [] none).run fun x => pure (H x)]) -
-      ∑ H, (O.toPMF H).toReal * Pr[blindIdealLoop H a B qe qd [] [] none]| ≤ 1 := by
-  open scoped Classical in
-  have hbound {p : (SivDomain Salt K AD ivLen msgLen → SivCiphertext ivLen msgLen) → ℝ}
-      (h0 : ∀ H, 0 ≤ p H) (h1 : ∀ H, p H ≤ 1) :
-      0 ≤ ∑ H, (O.toPMF H).toReal * p H ∧ ∑ H, (O.toPMF H).toReal * p H ≤ 1 :=
-    ⟨Finset.sum_nonneg fun H _ => mul_nonneg ENNReal.toReal_nonneg (h0 H),
-      (Finset.sum_le_sum fun H _ => mul_le_of_le_one_right ENNReal.toReal_nonneg (h1 H)).trans_eq
-        (Probability.PMF.sum_toReal _)⟩
-  have hb1 := hbound (p := fun H => Pr[(saltedSivMraeRealLoop a k B qe qd [] [] none).run
-    fun x => pure (H x)]) (fun _ => ENNReal.toReal_nonneg)
-    (fun _ => Probability.PMF.toReal_apply_le_one _ _)
-  have hb2 := hbound (p := fun H => Pr[blindIdealLoop H a B qe qd [] [] none])
-    (fun _ => ENNReal.toReal_nonneg) (fun _ => Probability.PMF.toReal_apply_le_one _ _)
-  exact abs_sub_le_iff.mpr ⟨by linarith, by linarith⟩
+  rw [Game.coe_advantage, hreal, hideal, ← mul_sub, ← Finset.sum_sub_distrib]
+  refine congrArg abs (congrArg _ (Finset.sum_congr rfl fun a _ => ?_))
+  rw [← mul_sub, ← Finset.sum_sub_distrib]
+  refine congrArg _ (Finset.sum_congr rfl fun k _ => ?_)
+  rw [← Finset.sum_sub_distrib]
+  exact Finset.sum_congr rfl fun H _ => (mul_sub _ _ _).symm
 
 /-- **BF-ROM Salted SIV MRAE Bound.** Against any `P`-bit-fixing oracle `O`, every adaptive
 adversary issuing at most `qe` encryption queries, `qd` decryption queries, and `T` random-oracle
@@ -227,39 +162,29 @@ public theorem bfrom_saltedSivMrae_le {Salt K AD State : Type} {ivLen msgLen P q
         (((qe + qd + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
         ((qe : ℝ) * ((qe : ℝ) - 1)) / (2 * (2 : ℝ) ^ ivLen) +
         (qd : ℝ) / (2 : ℝ) ^ ivLen := by
-  open scoped Classical in
-  have herr : 0 ≤ ((qe : ℝ) * ((qe : ℝ) - 1)) / (2 * (2 : ℝ) ^ ivLen) +
-      (qd : ℝ) / (2 : ℝ) ^ ivLen := by
-    have hq : 0 ≤ (qe : ℝ) * ((qe : ℝ) - 1) := by
-      cases qe with
-      | zero => simp
-      | succ n =>
-        push_cast
-        nlinarith
-    positivity
-  have havg := bfrom_mrae_avg_abs_le (qe := qe) (qd := qd) O B
-  have hkey := bfrom_key_avg_le O
-    (fun a k => |(∑ H, (O.toPMF H).toReal *
-        Pr[(saltedSivMraeRealLoop a k B qe qd [] [] none).run fun x => pure (H x)]) -
-      ∑ H, (O.toPMF H).toReal * Pr[blindIdealLoop H a B qe qd [] [] none]|)
-    (fun H f a k => Pr[hitMraeLoop H f a k B qe qd [] [] none]) herr
-    (fun a k => mrae_score_le_one O B a k)
-    (fun _ _ _ _ => ENNReal.toReal_nonneg)
-    (fun a k hfree => by
-      have h := mrae_good_key_score_le (qe := qe) (qd := qd) O B a k hfree
-      convert h using 2
-      refine Finset.sum_bij (fun H _ => H) (fun _ _ => by simp)
-        (fun _ _ _ _ heq => heq) (fun H _ => ⟨H, by simp, rfl⟩)
-        fun H _ => ?_
-      have h1 : ∀ (d1 d2 : DecidableEq (SivDomain Salt K AD ivLen msgLen)),
-          @BitFixingOracle.toPMF _ _ _ d1 _ _ _ O H =
-            @BitFixingOracle.toPMF _ _ _ d2 _ _ _ O H := by
-        intro d1 d2
-        cases Subsingleton.elim d1 d2
-        rfl
-      simp only [h1 _ (Classical.decEq _)])
+  classical
+  rw [bfrom_mrae_adv_eq (qe := qe) (qd := qd) O B]
+  have hkey := bfrom_slice_avg_le
+    (Salt := Salt) (K := K) (X := (AD × BitString msgLen) ⊕ BitString ivLen)
+    (R := SivCiphertext ivLen msgLen) O
+    (realRun := fun a k H =>
+      Pr[(saltedSivMraeRealLoop a k B qe qd [] [] none).run fun x => pure (H x)])
+    (blindRun := fun a H f =>
+      Pr[blindMraeLoop H (fun x => (f (.inl x)).1) (fun iv => (f (.inr iv)).2)
+        a true B qe qd [] [] none])
+    (hitRun := fun a k H f => Pr[hitMraeLoop H f a k B qe qd [] [] none])
+    (idealRun := fun a H => Pr[blindIdealLoop H a B qe qd [] [] none])
+    (fun _ _ _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)
+    (fun _ _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)
+    (fun a k H f => abs_mraeReal_plant_sub_blind_le H f a k B qe qd [] [] none)
     (fun a H f => sum_hitMraeLoop_le H f a hB qe qd [] [] none)
-  exact havg.trans (hkey.trans_eq (by ring))
+    (fun a H => mrae_blind_sub_ideal_le H a qe qd B)
+  refine le_trans (le_of_eq ?_) (hkey.trans_eq (by ring))
+  refine congrArg abs (congrArg _ (Finset.sum_congr rfl fun a _ =>
+    congrArg _ (Finset.sum_congr rfl fun k _ =>
+      Finset.sum_bij (fun H _ => H) (fun _ _ => by simp)
+        (fun _ _ _ _ h => h) (fun H _ => ⟨H, by simp, rfl⟩) fun H _ => ?_)))
+  exact congrArg (fun μ => (μ H).toReal * _) (toPMF_decEq_eq _ _ O)
 
 /-- **BF-ROM Salted SIV DAE Confidentiality Bound (`qd = 0`).** Pseudorandom ciphertexts on up to
 `qe` distinct `(ad, m)` pairs with no external nonce. -/

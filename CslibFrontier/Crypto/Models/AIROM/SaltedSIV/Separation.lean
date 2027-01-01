@@ -198,23 +198,9 @@ private theorem image_card_le_sum_table_hits {K AD : Type} {ivLen msgLen : ℕ}
       ∑ k : K, if unsaltedSivTable ad0 m0 m1 H (sivH0 H () k ad0 m0) = sivEnc H () k ad0 m1
         then (1 : ℝ) else 0 := by
   classical
-  let img := Finset.univ.image fun k : K => sivH0 H () k ad0 m0
-  rw [← Finset.sum_fiberwise_of_maps_to (s := Finset.univ) (t := img)
-    (g := fun k : K => sivH0 H () k ad0 m0)
-    (fun k _ => Finset.mem_image_of_mem _ (Finset.mem_univ k)),
-    ← nsmul_one img.card, ← Finset.sum_const]
-  refine Finset.sum_le_sum fun iv hiv => ?_
-  obtain ⟨k0, _, hk0⟩ := Finset.mem_image.mp hiv
-  have hex : ∃ k : K, sivH0 H () k ad0 m0 = iv := ⟨k0, hk0⟩
-  have hmem :
-      Classical.choose hex ∈ Finset.univ.filter (fun k : K => sivH0 H () k ad0 m0 = iv) :=
-    Finset.mem_filter.mpr ⟨Finset.mem_univ _, Classical.choose_spec hex⟩
-  simpa only [Classical.choose_spec hex, unsaltedSivTable, Function.extend_def,
-    dite_eq_left hex, ↓reduceIte] using Finset.single_le_sum
-    (f := fun k : K =>
-      if unsaltedSivTable ad0 m0 m1 H (sivH0 H () k ad0 m0) = sivEnc H () k ad0 m1
-        then (1 : ℝ) else 0)
-    (fun _ _ => by positivity) hmem
+  simpa only [unsaltedSivTable, eq_comm] using
+    image_card_le_sum_extend (fun k : K => sivH0 H () k ad0 m0)
+      (fun k' _ => sivEnc H () k' ad0 m1) (fun _ => (fun _ => false, fun _ => false))
 
 /-! ### Unsalted INT-CTXT and DAE Lower Bounds -/
 
@@ -231,13 +217,13 @@ public theorem succProbability_unsaltedSivForgeryAdversary_ge {K AD : Type} {ivL
       (Game.succProbability (saltedSivIntCtxtGame (Salt := Unit) 1
         (unsaltedSivForgeryAdversary (K := K) ad0 m0 m1 hS)) : ℝ) := by
   classical
-  have hwin_ge : ∀ H : SivDomain Unit K AD ivLen msgLen → SivCiphertext ivLen msgLen,
+  have hwin_ge (H : SivDomain Unit K AD ivLen msgLen → SivCiphertext ivLen msgLen) :
       (Fintype.card K : ℝ)⁻¹ * ∑ k : K,
         (if unsaltedSivTable ad0 m0 m1 H (sivH0 H () k ad0 m0) = sivEnc H () k ad0 m1
           then (1 : ℝ) else 0) ≤
       Pr[(saltedSivIntCtxtExp 1 ((unsaltedSivForgeryAdversary (K := K) ad0 m0 m1 hS).online
         ((unsaltedSivForgeryAdversary (K := K) ad0 m0 m1 hS).preprocess H))).run
-        fun x => pure (H x)] := fun H => by
+        fun x => pure (H x)] := by
     have hrun_unit (k : K) :
         (if unsaltedSivTable ad0 m0 m1 H (sivH0 H () k ad0 m0) = sivEnc H () k ad0 m1
           then (1 : ℝ) else 0) ≤
@@ -245,19 +231,17 @@ public theorem succProbability_unsaltedSivForgeryAdversary_ge {K AD : Type} {ivL
           ((unsaltedSivForgeryAdversary (K := K) ad0 m0 m1 hS).preprocess H)) 1 [] none).run
           fun x => pure (H x)] := by
       unfold saltedSivIntCtxtLoop unsaltedSivForgeryAdversary
-      dsimp only
       simp only [run_bind, run_sivEncM, pure_bind]
       unfold saltedSivIntCtxtLoop
       simp only [run_bind, run_sivDecM, run_pure, pure_bind]
-      rw [Function.leftInverse_invFun (unsaltedSivEmb hS).injective
-        (unsaltedSivTable ad0 m0 m1 H)]
-      change _ ≤ Pr[(pure (decide ((ad0, unsaltedSivTable ad0 m0 m1 H (sivH0 H () k ad0 m0)) ∉
-          [(ad0, sivEnc H () k ad0 m0)] ∧
-        (sivDec H () k ad0 (unsaltedSivTable ad0 m0 m1 H (sivH0 H () k ad0 m0))).isSome)) :
-          ProbComp Bool)]
+      rw [Function.leftInverse_invFun (unsaltedSivEmb hS).injective _]
       by_cases h : unsaltedSivTable ad0 m0 m1 H (sivH0 H () k ad0 m0) = sivEnc H () k ad0 m1
       · have hne_ct : sivEnc H () k ad0 m1 ≠ sivEnc H () k ad0 m0 :=
           fun heq => hne (sivEnc_injective_msg H () k ad0 heq).symm
+        change _ ≤ Pr[(pure (decide ((ad0, unsaltedSivTable ad0 m0 m1 H (sivH0 H () k ad0 m0)) ∉
+          [(ad0, sivEnc H () k ad0 m0)] ∧
+          (sivDec H () k ad0 (unsaltedSivTable ad0 m0 m1 H (sivH0 H () k ad0 m0))).isSome)) :
+          ProbComp Bool)]
         simp [h, hne_ct, sivDec_sivEnc]
       · simp only [h, ↓reduceIte]
         exact ENNReal.toReal_nonneg
@@ -265,26 +249,19 @@ public theorem succProbability_unsaltedSivForgeryAdversary_ge {K AD : Type} {ivL
     simp only [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
       Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_unique, Nat.cast_one, inv_one,
       one_mul, Finset.univ_unique, PUnit.default_eq_unit, Finset.sum_singleton, ← Finset.mul_sum]
-    exact mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun k _ => hrun_unit k)
-      (inv_nonneg.mpr (Nat.cast_nonneg _))
+    exact mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun k _ => hrun_unit k) (by positivity)
   rw [Game.coe_succProbability, saltedSivIntCtxtGame, airomGame, Probability.PMF.bind_apply_toReal]
-  have hlhs : ((2 : ℝ) ^ ivLen / (Fintype.card K : ℝ)) *
+  have hcard := (expected_iv_image_card_eq (K := K) (AD := AD) (ivLen := ivLen) ad0 m0).symm
+  rw [show ((2 : ℝ) ^ ivLen / (Fintype.card K : ℝ)) *
       (1 - (1 - 1 / (2 : ℝ) ^ ivLen) ^ Fintype.card K) =
-      (Fintype.card K : ℝ)⁻¹ *
-        ∑ H : SivDomain Unit K AD ivLen msgLen → SivCiphertext ivLen msgLen,
-          (uniformOracle _ _ H).toReal *
-            ((Finset.univ.image fun k : K => sivH0 H () k ad0 m0).card : ℝ) := by
-    have hcard := (expected_iv_image_card_eq (K := K) (AD := AD) (ivLen := ivLen) ad0 m0).symm
-    rw [div_mul_eq_mul_div, div_eq_inv_mul, hcard]
-  rw [hlhs, Finset.mul_sum]
-  refine Finset.sum_le_sum fun H _ => ?_
-  have h1 := mul_le_mul_of_nonneg_left (hwin_ge H)
-    (ENNReal.toReal_nonneg (a := uniformOracle _ _ H))
-  refine le_trans ?_ h1
+      (Fintype.card K : ℝ)⁻¹ * ∑ H, (uniformOracle _ _ H).toReal *
+        ((Finset.univ.image fun k : K => sivH0 H () k ad0 m0).card : ℝ) by
+      rw [div_mul_eq_mul_div, div_eq_inv_mul, hcard], Finset.mul_sum]
+  refine Finset.sum_le_sum fun H _ => le_trans ?_
+    (mul_le_mul_of_nonneg_left (hwin_ge H) ENNReal.toReal_nonneg)
   rw [mul_left_comm]
   exact mul_le_mul_of_nonneg_left
-    (mul_le_mul_of_nonneg_left (image_card_le_sum_table_hits ad0 m0 m1 H)
-      (inv_nonneg.mpr (Nat.cast_nonneg _)))
+    (mul_le_mul_of_nonneg_left (image_card_le_sum_table_hits ad0 m0 m1 H) (by positivity))
     ENNReal.toReal_nonneg
 
 private theorem succProbability_unsaltedSivDae_real_ge {K AD : Type} {ivLen msgLen S : ℕ}
@@ -428,38 +405,26 @@ DAE distinguishing advantage (`qe = 2, qd = 0`), whereas with `Salt = BitString 
 `(48, 0)`-`AI-ROM` adversary achieves strictly less than `1/2` in both games. -/
 public theorem salted_vs_unsalted_siv_separation :
     (∃ (hS : Fintype.card (BitString 3 → SivCiphertext 3 3) ≤ 2 ^ 48),
-      (unsaltedSivForgeryAdversary (K := BitString 3) (AD := Unit) ()
-        (fun _ => false) (fun _ => true) hS).IsQueryBounded 0 ∧
-      (unsaltedSivDaeAdversary (K := BitString 3) (AD := Unit) ()
-        (fun _ => false) (fun _ => true) hS).IsQueryBounded 0 ∧
-      (1 / 2 : ℝ) ≤ (Game.succProbability (saltedSivIntCtxtGame (Salt := Unit) 1
-        (unsaltedSivForgeryAdversary (K := BitString 3) (AD := Unit) ()
-          (fun _ => false) (fun _ => true) hS)) : ℝ) ∧
-      (1 / 2 : ℝ) ≤ (Game.advantage (saltedSivMraeRealGame (Salt := Unit) 2 0
-        (unsaltedSivDaeAdversary (K := BitString 3) (AD := Unit) ()
-          (fun _ => false) (fun _ => true) hS))
-        (saltedSivMraeIdealGame (Salt := Unit) 2 0
-          (unsaltedSivDaeAdversary (K := BitString 3) (AD := Unit) ()
-            (fun _ => false) (fun _ => true) hS)) : ℝ)) ∧
-    (∀ {State : Type}
-      (A : AIROMAdversary (SivDomain (BitString 52) (BitString 3) Unit 3 3)
-        (SivCiphertext 3 3) 48
-        (BitString 52 × Option (State × SivCiphertext 3 3))
-        (SivIntCtxtAction Unit 3 3 State)),
-      A.IsQueryBounded 0 →
+      let A1 := unsaltedSivForgeryAdversary (K := BitString 3) (AD := Unit) ()
+        (fun _ => false) (fun _ => true) hS
+      let A2 := unsaltedSivDaeAdversary (K := BitString 3) (AD := Unit) ()
+        (fun _ => false) (fun _ => true) hS
+      A1.IsQueryBounded 0 ∧ A2.IsQueryBounded 0 ∧
+      (1 / 2 : ℝ) ≤ (Game.succProbability (saltedSivIntCtxtGame (Salt := Unit) 1 A1) : ℝ) ∧
+      (1 / 2 : ℝ) ≤ (Game.advantage (saltedSivMraeRealGame (Salt := Unit) 2 0 A2)
+        (saltedSivMraeIdealGame (Salt := Unit) 2 0 A2) : ℝ)) ∧
+    (∀ {State : Type} (A : AIROMAdversary (SivDomain (BitString 52) (BitString 3) Unit 3 3)
+        (SivCiphertext 3 3) 48 (BitString 52 × Option (State × SivCiphertext 3 3))
+        (SivIntCtxtAction Unit 3 3 State)), A.IsQueryBounded 0 →
       (Game.succProbability (saltedSivIntCtxtGame 1 A) : ℝ) < 1 / 2) ∧
-    (∀ {State : Type}
-      (A : AIROMAdversary (SivDomain (BitString 52) (BitString 3) Unit 3 3)
-        (SivCiphertext 3 3) 48
-        (BitString 52 × Option (State × SivMraeReply 3 3))
-        (SivMraeAction Unit 3 3 State)),
-      A.IsQueryBounded 0 →
+    (∀ {State : Type} (A : AIROMAdversary (SivDomain (BitString 52) (BitString 3) Unit 3 3)
+        (SivCiphertext 3 3) 48 (BitString 52 × Option (State × SivMraeReply 3 3))
+        (SivMraeAction Unit 3 3 State)), A.IsQueryBounded 0 →
       (Game.advantage (saltedSivMraeRealGame 2 0 A) (saltedSivMraeIdealGame 2 0 A) : ℝ) <
         1 / 2) := by
   have hne : (fun _ : Fin 3 => false) ≠ (fun _ : Fin 3 => true) := fun h =>
     Bool.false_ne_true (congrFun h 0)
-  have hS : Fintype.card (BitString 3 → SivCiphertext 3 3) ≤ 2 ^ 48 := by
-    simp [BitString]
+  have hS : Fintype.card (BitString 3 → SivCiphertext 3 3) ≤ 2 ^ 48 := by simp [BitString]
   have hK3 : Fintype.card (BitString 3) = 8 := by simp [BitString]
   have hSalt52 : Fintype.card (BitString 52) = 2 ^ 52 := by simp [BitString]
   have h2neg4 : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by
@@ -481,25 +446,17 @@ public theorem salted_vs_unsalted_siv_separation :
     have h := airom_saltedSivDae_le (qe := 2) (T := 0) (P := 2 ^ 52) A hA
       (Nat.two_pow_pos 52) (slack := 4) (by norm_num)
     have hlog := Real.log_two_lt_one.le
-    have hfrac : 2 * Real.log 2 * ((48 : ℝ) + 4) * (((2 + 1) * (0 + 2) : ℕ) : ℝ) / (2 : ℝ) ^ 52 ≤
-        624 / (2 : ℝ) ^ 52 := by
-      have hnum : 2 * Real.log 2 * ((48 : ℝ) + 4) * (((2 + 1) * (0 + 2) : ℕ) : ℝ) ≤ 624 := by
-        norm_num
-        linarith
-      exact div_le_div_of_nonneg_right hnum (by positivity)
-    have hsmall : (624 : ℝ) / (2 : ℝ) ^ 52 < 3 / 16 := by
-      rw [div_lt_div_iff₀ (by positivity) (by norm_num)]
+    have hnum : 2 * Real.log 2 * ((48 : ℝ) + 4) * (((2 + 1) * (0 + 2) : ℕ) : ℝ) ≤ 624 := by
       norm_num
-    rw [hSalt52, hK3, h2neg4] at h
-    have hsum_le : (2 : ℝ) ^ 52 / ((2 : ℝ) ^ 52 * 8) + (((2 + 1) * 0 : ℕ) : ℝ) / 8 +
-        (2 : ℝ) * ((2 : ℝ) - 1) / (2 * (2 : ℝ) ^ 3) +
-        2 * Real.log 2 * ((48 : ℝ) + 4) * (((2 + 1) * (0 + 2) : ℕ) : ℝ) / (2 : ℝ) ^ 52 +
-        1 / 16 < 1 / 2 := by
-      have hconst : (2 : ℝ) ^ 52 / ((2 : ℝ) ^ 52 * 8) + (((2 + 1) * 0 : ℕ) : ℝ) / 8 +
-          (2 : ℝ) * ((2 : ℝ) - 1) / (2 * (2 : ℝ) ^ 3) + 1 / 16 = 5 / 16 := by norm_num
       linarith
-    simp only [Nat.cast_pow, Nat.cast_ofNat, Nat.cast_mul, Nat.cast_add, Nat.cast_zero] at h hsum_le
-    exact lt_of_le_of_lt h hsum_le
+    have hfrac : 2 * Real.log 2 * ((48 : ℝ) + 4) * (((2 + 1) * (0 + 2) : ℕ) : ℝ) / (2 : ℝ) ^ 52 ≤
+        624 / (2 : ℝ) ^ 52 := div_le_div_of_nonneg_right hnum (by positivity)
+    rw [hSalt52, hK3, h2neg4] at h
+    have hlt : (2 : ℝ) ^ 52 / ((2 : ℝ) ^ 52 * 8) + (((2 + 1) * 0 : ℕ) : ℝ) / 8 +
+        (2 : ℝ) * ((2 : ℝ) - 1) / (2 * (2 : ℝ) ^ 3) + 1 / 16 + 624 / (2 : ℝ) ^ 52 < 1 / 2 := by
+      norm_num
+    simp only [Nat.cast_pow, Nat.cast_ofNat, Nat.cast_mul, Nat.cast_add, Nat.cast_zero] at h hfrac
+    linarith
 
 /-! ### Exact Zero-Query Sharpness Witness -/
 
@@ -525,10 +482,8 @@ private theorem blindSiv_dec_prob_eq {Salt K AD : Type} {ivLen msgLen : ℕ}
     ⟨∅, le_rfl, fun _ _ => false⟩
   let O1 : BitFixingOracle (BitString ivLen) (BitString msgLen) 0 :=
     ⟨∅, le_rfl, fun _ _ => false⟩
-  have hsplit :
-      ∑ H : SivDomain Salt K AD ivLen msgLen → SivCiphertext ivLen msgLen,
-        (uniformOracle _ _ H).toReal *
-          (if (sivDec H a k ad0 ct0).isSome then (1 : ℝ) else 0) =
+  have hsplit : ∑ H : SivDomain Salt K AD ivLen msgLen → SivCiphertext ivLen msgLen,
+        (uniformOracle _ _ H).toReal * (if (sivDec H a k ad0 ct0).isSome then (1 : ℝ) else 0) =
       ∑ f0 : AD × BitString msgLen → BitString ivLen, (O0.toPMF f0).toReal *
         ∑ f1 : BitString ivLen → BitString msgLen, (O1.toPMF f1).toReal *
           (if (sivDecPair f0 f1 ad0 ct0).isSome then (1 : ℝ) else 0) := by
@@ -537,18 +492,14 @@ private theorem blindSiv_dec_prob_eq {Salt K AD : Type} {ivLen msgLen : ℕ}
       if (sivDecPair f0 f1 ad0 ct0).isSome then (1 : ℝ) else 0)]
     let emb : ((AD × BitString msgLen) ⊕ BitString ivLen) ↪ SivDomain Salt K AD ivLen msgLen :=
       ⟨fun y => (a, k, y), fun _ _ h => by simpa using h⟩
-    have hmap : (uniformOracle (SivDomain Salt K AD ivLen msgLen)
-          (SivCiphertext ivLen msgLen)).map (fun H y => H (a, k, y)) =
-        uniformOracle ((AD × BitString msgLen) ⊕ BitString ivLen) (SivCiphertext ivLen msgLen) :=
-      Probability.PMF.uniformOfFintype_pi_map_comp_embedding emb
     have hlhs := (Probability.PMF.sum_map_mul
       (uniformOracle (SivDomain Salt K AD ivLen msgLen) (SivCiphertext ivLen msgLen))
-      (fun H y => H (a, k, y))
+      (fun H y => H (emb y))
       (fun f => if (sivDecPair (fun x => (f (.inl x)).1) (fun iv => (f (.inr iv)).2)
         ad0 ct0).isSome then (1 : ℝ) else 0)).symm
-    rw [hmap] at hlhs
-    refine (Finset.sum_bij (fun H _ => H) (fun _ _ => Finset.mem_univ _) (fun _ _ _ _ h => h)
-      (fun H _ => ⟨H, Finset.mem_univ _, rfl⟩) fun H _ => ?_).trans hlhs
+    unfold uniformOracle at hlhs
+    rw [Probability.PMF.uniformOfFintype_pi_map_comp_embedding emb] at hlhs
+    refine (Finset.sum_congr rfl fun H _ => ?_).trans hlhs
     simp only [sivDec, sivDecPair, sivH0, sivH1]
     congr 2
   have hval (f1 : BitString ivLen → BitString msgLen) :

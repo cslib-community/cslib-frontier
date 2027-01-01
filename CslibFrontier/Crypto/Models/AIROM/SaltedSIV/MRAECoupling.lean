@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSIV.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSIV.Planting
 import CslibFrontier.Probability.PMF.UniformEval
-import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -224,7 +223,7 @@ public theorem abs_mraeReal_plant_sub_blind_le {Salt K AD State : Type} {ivLen m
     let f0 := fun x => (f (.inl x)).1
     let f1 := fun iv => (f (.inr iv)).2
     rw [saltedSivMraeRealLoop, blindMraeLoop_eq_bind_sample, hitMraeLoop]
-    refine abs_plant_step_sub_blind_le_hit H f a k _ _ _ fun resp => ?_
+    refine abs_plant_step_le H f a k _ _ _ fun resp => ?_
     cases resp with
     | done b => simp [run_pure]
     | query q st' =>
@@ -356,67 +355,6 @@ public theorem abs_blindMrae_sub_decNone_le {Salt K AD State : Type} {ivLen msgL
               exact abs_blindMrae_sub_decNone_le H f0 f1 a B qe qd' seen log (some (st', .dec none))
 termination_by qe qd => qe + qd
 
-private theorem sum_sivEnc_expect_le {AD : Type} {ivLen msgLen P0 P1 : ℕ}
-    [Fintype AD] [DecidableEq AD]
-    (O0 : BitFixingOracle (AD × BitString msgLen) (BitString ivLen) P0)
-    (O1 : BitFixingOracle (BitString ivLen) (BitString msgLen) P1)
-    (ad : AD) (m : BitString msgLen) (hfresh : (ad, m) ∉ O0.fixed)
-    (g : (AD × BitString msgLen → BitString ivLen) → (BitString ivLen → BitString msgLen) →
-      SivCiphertext ivLen msgLen → ℝ) {B : ℝ}
-    (hmem1 : ∀ iv : BitString ivLen, iv ∈ O1.fixed →
-      ∑ f0, ((fixPoint O0 (ad, m) iv).toPMF f0).toReal *
-        ∑ f1, (O1.toPMF f1).toReal * g f0 f1 (iv, m + O1.vals iv) ≤ B)
-    (hfresh1 : ∀ (iv : BitString ivLen) (pad : BitString msgLen), iv ∉ O1.fixed →
-      ∑ f0, ((fixPoint O0 (ad, m) iv).toPMF f0).toReal *
-        ∑ f1, ((fixPoint O1 iv pad).toPMF f1).toReal * g f0 f1 (iv, m + pad) ≤ B) :
-    ∑ f0, (O0.toPMF f0).toReal * ∑ f1, (O1.toPMF f1).toReal * g f0 f1 (sivEncPair f0 f1 ad m) ≤
-      B := by
-  rw [toPMF_sum_fresh O0 hfresh]
-  refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun iv _ => ?_) (by positivity)).trans_eq
-    (by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
-      inv_mul_cancel₀ (by exact_mod_cast Fintype.card_ne_zero (α := BitString ivLen)), one_mul])
-  have hfix0 (f0 : AD × BitString msgLen → BitString ivLen)
-      (hs0 : f0 ∈ (fixPoint O0 (ad, m) iv).toPMF.support) : f0 (ad, m) = iv := by
-    simpa [fixPoint] using ((fixPoint O0 (ad, m) iv).mem_support_toPMF_iff f0).mp hs0
-      (ad, m) (Finset.mem_insert_self _ _)
-  by_cases hiv : iv ∈ O1.fixed
-  · rw [sum_sivEnc_swap (fixPoint O0 (ad, m) iv) O1 ad m iv (O1.vals iv) hfix0
-      (fun f1 hs1 => (O1.mem_support_toPMF_iff f1).mp hs1 iv hiv)]
-    exact hmem1 iv hiv
-  · have hswap :
-        ∑ f0, ((fixPoint O0 (ad, m) iv).toPMF f0).toReal *
-          ∑ f1, (O1.toPMF f1).toReal * g f0 f1 (sivEncPair f0 f1 ad m) =
-        ∑ f1, (O1.toPMF f1).toReal *
-          ∑ f0, ((fixPoint O0 (ad, m) iv).toPMF f0).toReal * g f0 f1 (sivEncPair f0 f1 ad m) := by
-      simp_rw [Finset.mul_sum]
-      exact Finset.sum_comm.trans (Finset.sum_congr rfl fun _ _ =>
-        Finset.sum_congr rfl fun _ _ => mul_left_comm _ _ _)
-    rw [hswap, toPMF_sum_fresh O1 hiv]
-    refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun pad _ => ?_)
-      (by positivity)).trans_eq (by
-        rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
-          inv_mul_cancel₀ (by exact_mod_cast Fintype.card_ne_zero (α := BitString msgLen)),
-          one_mul])
-    have hback :
-        ∑ f1, ((fixPoint O1 iv pad).toPMF f1).toReal *
-          ∑ f0, ((fixPoint O0 (ad, m) iv).toPMF f0).toReal * g f0 f1 (sivEncPair f0 f1 ad m) =
-        ∑ f0, ((fixPoint O0 (ad, m) iv).toPMF f0).toReal *
-          ∑ f1, ((fixPoint O1 iv pad).toPMF f1).toReal * g f0 f1 (iv, m + pad) := by
-      have hs :
-          ∑ f1, ((fixPoint O1 iv pad).toPMF f1).toReal *
-            ∑ f0, ((fixPoint O0 (ad, m) iv).toPMF f0).toReal * g f0 f1 (sivEncPair f0 f1 ad m) =
-          ∑ f0, ((fixPoint O0 (ad, m) iv).toPMF f0).toReal *
-            ∑ f1, ((fixPoint O1 iv pad).toPMF f1).toReal * g f0 f1 (sivEncPair f0 f1 ad m) := by
-        simp_rw [Finset.mul_sum]
-        exact Finset.sum_comm.trans (Finset.sum_congr rfl fun _ _ =>
-          Finset.sum_congr rfl fun _ _ => mul_left_comm _ _ _)
-      rw [hs]
-      exact sum_sivEnc_swap (fixPoint O0 (ad, m) iv) (fixPoint O1 iv pad) ad m iv pad hfix0
-        (fun f1 hs1 => by simpa [fixPoint] using
-          ((fixPoint O1 iv pad).mem_support_toPMF_iff f1).mp hs1 iv (Finset.mem_insert_self _ _)) g
-    rw [hback]
-    exact hfresh1 iv pad hiv
-
 private theorem prob_blindBadDec_step_le {AD : Type} {ivLen msgLen P0 P1 : ℕ}
     [Fintype AD] [DecidableEq AD]
     (O0 : BitFixingOracle (AD × BitString msgLen) (BitString ivLen) P0)
@@ -500,8 +438,7 @@ public theorem prob_blindBadDecLoop_le {Salt K AD State : Type} {ivLen msgLen P0
     (B : Salt × Option (State × SivMraeReply ivLen msgLen) →
       ProbOracleComp (fun _ : SivDomain Salt K AD ivLen msgLen => SivCiphertext ivLen msgLen)
         (SivMraeAction AD ivLen msgLen State)) :
-    ∀ (qe qd : ℕ)
-      (O0 : BitFixingOracle (AD × BitString msgLen) (BitString ivLen) P0)
+    ∀ (qe qd : ℕ) (O0 : BitFixingOracle (AD × BitString msgLen) (BitString ivLen) P0)
       (O1 : BitFixingOracle (BitString ivLen) (BitString msgLen) P1)
       (seen : List (AD × BitString msgLen)) (log : List (AD × SivCiphertext ivLen msgLen))
       (st : Option (State × SivMraeReply ivLen msgLen)),
@@ -512,47 +449,41 @@ public theorem prob_blindBadDecLoop_le {Salt K AD State : Type} {ivLen msgLen P0
     rw [sum_blindBadDecLoop_eq]
     refine sum_run_pure_bind_le H (B (a, st)) (blindBadDecNext H a B qe qd seen log) _
       fun resp => ?_
-    rw [Fintype.sum_prod_type]
-    simp_rw [mul_assoc]
+    simp_rw [Fintype.sum_prod_type, mul_assoc]
     have h0 : ∑ f0, ∑ f1, (O0.toPMF f0).toReal * ((O1.toPMF f1).toReal *
         Pr[(pure false : ProbComp Bool)]) ≤ (qd : ℝ) / (2 : ℝ) ^ ivLen := by
-      simp only [ProbComp.eval_pure, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
-        ENNReal.toReal_zero, mul_zero, Finset.sum_const_zero]
+      simp only [ProbComp.probability_pure, Bool.false_eq_true, ↓reduceIte,
+        mul_zero, Finset.sum_const_zero]
       positivity
     cases resp with
     | done _ => exact h0
-    | query q st' =>
-      cases q with
-      | enc ad m =>
-        cases qe with
+    | query q st' => cases q with
+      | enc ad m => cases qe with
         | zero => exact h0
         | succ qe' =>
           by_cases hmem : (ad, m) ∈ seen
           · simpa only [blindBadDecNext, hmem, ↓reduceIte] using h0
-          · have hfresh : (ad, m) ∉ O0.fixed := by rwa [hseen, List.mem_toFinset]
-            have hseen' (iv : BitString ivLen) :
+          · have hfr : (ad, m) ∉ O0.fixed := by rwa [hseen, List.mem_toFinset]
+            have hs (iv : BitString ivLen) :
                 (fixPoint O0 (ad, m) iv).fixed = ((ad, m) :: seen).toFinset := by
               simp [fixPoint, hseen]
             simpa only [blindBadDecNext, hmem, ↓reduceIte, Finset.mul_sum, mul_assoc] using
-              sum_sivEnc_expect_le O0 O1 ad m hfresh
+              sum_sivEnc_expect_le O0 O1 ad m hfr
                 (fun f0 f1 ct => Pr[blindBadDecLoop H f0 f1 a B qe' qd ((ad, m) :: seen)
                   ((ad, ct) :: log) (some (st', .enc ct))])
                 (fun iv hiv => prob_blindBadDecLoop_le H a B qe' qd _ _ _ _ _
-                  (hseen' iv) (hinv.insert_enc_mem hfresh hiv))
+                  (hs iv) (hinv.insert_enc_mem hfr hiv))
                 (fun iv pad hiv => prob_blindBadDecLoop_le H a B qe' qd _ _ _ _ _
-                  (hseen' iv) (hinv.insert_enc_fresh hfresh hiv))
-      | dec ad ct =>
-        cases qd with
+                  (hs iv) (hinv.insert_enc_fresh hfr hiv))
+      | dec ad ct => cases qd with
         | zero => exact h0
         | succ qd' =>
           by_cases hmem : (ad, ct) ∈ log
           · simpa only [blindBadDecNext, hmem, ↓reduceIte] using h0
           · simpa only [blindBadDecNext, hmem, ↓reduceIte, Finset.mul_sum, mul_assoc] using
               prob_blindBadDec_step_le O0 O1 log hinv ad ct hmem qd'
-                (fun f0 f1 => blindBadDecLoop H f0 f1 a B qe qd' seen log
-                  (some (st', .dec none)))
-                (prob_blindBadDecLoop_le H a B qe qd' O0 O1 seen log
-                  (some (st', .dec none)) hseen hinv)
+                (fun f0 f1 => blindBadDecLoop H f0 f1 a B qe qd' seen log (some (st', .dec none)))
+                (prob_blindBadDecLoop_le H a B qe qd' O0 O1 seen log _ hseen hinv)
 termination_by qe qd => qe + qd
 
 /-! ### Lazy IV-Collision Distance Between Dec-None Real and Ideal MRAE -/
@@ -571,51 +502,27 @@ private theorem abs_sivEnc_ideal_iv_fresh {AD : Type} {ivLen msgLen P0 P1 : ℕ}
     |(∑ f0, ((fixPoint O0 (ad, m) iv).toPMF f0).toReal *
         ∑ f1, (O1.toPMF f1).toReal * g1 f0 f1 (sivEncPair f0 f1 ad m)) -
       ((2 : ℝ) ^ msgLen)⁻¹ * ∑ c : BitString msgLen, g2 (iv, c)| ≤ M := by
-  have hM_pos : (0 : ℝ) < (2 : ℝ) ^ msgLen := by positivity
-  have hfix0 (f0 : AD × BitString msgLen → BitString ivLen)
-      (hs0 : f0 ∈ (fixPoint O0 (ad, m) iv).toPMF.support) : f0 (ad, m) = iv := by
-    simpa [fixPoint] using ((fixPoint O0 (ad, m) iv).mem_support_toPMF_iff f0).mp hs0
-      (ad, m) (Finset.mem_insert_self _ _)
-  have hswap :
+  rw [sum_sivEnc_fresh_eq O0 O1 ad m iv hiv g1,
+    ← (Equiv.sum_comp (Equiv.addLeft m) fun pad =>
       ∑ f0, ((fixPoint O0 (ad, m) iv).toPMF f0).toReal *
-        ∑ f1, (O1.toPMF f1).toReal * g1 f0 f1 (sivEncPair f0 f1 ad m) =
-      ∑ f1, (O1.toPMF f1).toReal *
-        ∑ f0, ((fixPoint O0 (ad, m) iv).toPMF f0).toReal * g1 f0 f1 (sivEncPair f0 f1 ad m) := by
-    simp_rw [Finset.mul_sum]
-    exact Finset.sum_comm.trans (Finset.sum_congr rfl fun _ _ =>
-      Finset.sum_congr rfl fun _ _ => mul_left_comm _ _ _)
-  have hre :
-      ∑ f0, ((fixPoint O0 (ad, m) iv).toPMF f0).toReal *
-        ∑ f1, (O1.toPMF f1).toReal * g1 f0 f1 (sivEncPair f0 f1 ad m) =
-      ((2 : ℝ) ^ msgLen)⁻¹ * ∑ c : BitString msgLen,
-        ∑ f0, ((fixPoint O0 (ad, m) iv).toPMF f0).toReal *
-          ∑ f1, ((fixPoint O1 iv (m + c)).toPMF f1).toReal * g1 f0 f1 (iv, c) := by
-    rw [hswap, toPMF_sum_fresh O1 hiv, show (Fintype.card (BitString msgLen) : ℝ) =
-      (2 : ℝ) ^ msgLen by simp [BitString]]
-    refine congrArg (((2 : ℝ) ^ msgLen)⁻¹ * ·) ?_
-    refine (Equiv.sum_comp (Equiv.addLeft m) _).symm.trans (Finset.sum_congr rfl fun c _ => ?_)
-    have hs :
-        ∑ f1, ((fixPoint O1 iv (m + c)).toPMF f1).toReal *
-          ∑ f0, ((fixPoint O0 (ad, m) iv).toPMF f0).toReal * g1 f0 f1 (sivEncPair f0 f1 ad m) =
-        ∑ f0, ((fixPoint O0 (ad, m) iv).toPMF f0).toReal *
-          ∑ f1, ((fixPoint O1 iv (m + c)).toPMF f1).toReal * g1 f0 f1 (sivEncPair f0 f1 ad m) := by
-      simp_rw [Finset.mul_sum]
-      exact Finset.sum_comm.trans (Finset.sum_congr rfl fun _ _ =>
-        Finset.sum_congr rfl fun _ _ => mul_left_comm _ _ _)
-    have hfix1 (f1 : BitString ivLen → BitString msgLen)
-        (hs1 : f1 ∈ (fixPoint O1 iv (m + c)).toPMF.support) : f1 iv = m + c := by
-      simpa [fixPoint] using ((fixPoint O1 iv (m + c)).mem_support_toPMF_iff f1).mp hs1
-        iv (Finset.mem_insert_self _ _)
-    rw [Equiv.coe_addLeft, hs]
-    simpa only [BitString.add_cancel_left] using
-      sum_sivEnc_swap (fixPoint O0 (ad, m) iv) (fixPoint O1 iv (m + c)) ad m iv (m + c)
-        hfix0 hfix1 g1
-  rw [hre, ← mul_sub, abs_mul, abs_of_nonneg (by positivity), ← Finset.sum_sub_distrib]
+        ∑ f1, ((fixPoint O1 iv pad).toPMF f1).toReal * g1 f0 f1 (iv, m + pad))]
+  simp only [Equiv.coe_addLeft, BitString.add_cancel_left]
+  rw [← mul_sub, abs_mul, abs_of_nonneg (by positivity), ← Finset.sum_sub_distrib]
   exact (mul_le_mul_of_nonneg_left ((Finset.abs_sum_le_sum_abs _ _).trans
     (Finset.sum_le_sum fun c _ => hstep c)) (by positivity)).trans_eq (by
-      simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-        BitString.card, Nat.cast_pow, Nat.cast_ofNat]
-      exact inv_mul_cancel_left₀ hM_pos.ne' M)
+      simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, BitString.card,
+        Nat.cast_pow, Nat.cast_ofNat]
+      exact inv_mul_cancel_left₀ (by positivity) M)
+
+private theorem iv_coll_bound_nonneg (ivLen p qe : ℕ) :
+    0 ≤ ((qe : ℝ) * (2 * (p : ℝ) + (qe : ℝ) - 1)) / (2 * (2 : ℝ) ^ ivLen) := by
+  have : 0 ≤ (qe : ℝ) * (2 * (p : ℝ) + (qe : ℝ) - 1) := by
+    cases qe with
+    | zero => simp
+    | succ n =>
+      push_cast
+      nlinarith
+  positivity
 
 private theorem abs_sivEnc_ideal_step_le {AD : Type} {ivLen msgLen P0 P1 : ℕ}
     [Fintype AD] [DecidableEq AD]
@@ -625,8 +532,8 @@ private theorem abs_sivEnc_ideal_step_le {AD : Type} {ivLen msgLen P0 P1 : ℕ}
     (g1 : (AD × BitString msgLen → BitString ivLen) → (BitString ivLen → BitString msgLen) →
       SivCiphertext ivLen msgLen → ℝ)
     (g2 : SivCiphertext ivLen msgLen → ℝ)
-    (hg1_01 : ∀ f0 f1 ct, 0 ≤ g1 f0 f1 ct ∧ g1 f0 f1 ct ≤ 1)
-    (hg2_01 : ∀ ct, 0 ≤ g2 ct ∧ g2 ct ≤ 1) (qe' : ℕ)
+    (hg1 : ∀ f0 f1 ct, 0 ≤ g1 f0 f1 ct ∧ g1 f0 f1 ct ≤ 1)
+    (hg2 : ∀ ct, 0 ≤ g2 ct ∧ g2 ct ≤ 1) (qe' : ℕ)
     (hstep : ∀ (iv : BitString ivLen) (c : BitString msgLen), iv ∉ O1.fixed →
       |(∑ f0, ((fixPoint O0 (ad, m) iv).toPMF f0).toReal *
           ∑ f1, ((fixPoint O1 iv (m + c)).toPMF f1).toReal * g1 f0 f1 (iv, c)) - g2 (iv, c)| ≤
@@ -637,16 +544,8 @@ private theorem abs_sivEnc_ideal_step_le {AD : Type} {ivLen msgLen P0 P1 : ℕ}
         ((2 : ℝ) ^ msgLen)⁻¹ * ∑ c : BitString msgLen, g2 (iv, c)| ≤
       (((qe' + 1 : ℕ) : ℝ) * (2 * (O1.fixed.card : ℝ) + ((qe' + 1 : ℕ) : ℝ) - 1)) /
         (2 * (2 : ℝ) ^ ivLen) := by
-  have hIV_pos : (0 : ℝ) < (2 : ℝ) ^ ivLen := by positivity
-  have hM_pos : (0 : ℝ) < (2 : ℝ) ^ msgLen := by positivity
-  set M : ℝ := ((qe' : ℝ) * (2 * ((O1.fixed.card + 1 : ℕ) : ℝ) + (qe' : ℝ) - 1)) /
-    (2 * (2 : ℝ) ^ ivLen)
-  have hM_nn : 0 ≤ M := by
-    have : 0 ≤ (qe' : ℝ) * (2 * ((O1.fixed.card + 1 : ℕ) : ℝ) + (qe' : ℝ) - 1) := by
-      cases qe' with
-      | zero => simp
-      | succ n => cast_nlinarith
-    positivity
+  set M := ((qe' : ℝ) * (2 * ((O1.fixed.card + 1 : ℕ) : ℝ) + (qe' : ℝ) - 1)) / (2 * (2 : ℝ) ^ ivLen)
+  have hM_nn : 0 ≤ M := iv_coll_bound_nonneg ivLen (O1.fixed.card + 1) qe'
   rw [toPMF_sum_fresh O0 hfresh, show (Fintype.card (BitString ivLen) : ℝ) = (2 : ℝ) ^ ivLen by
     simp [BitString], ← mul_sub, abs_mul, abs_of_nonneg (by positivity), ← Finset.sum_sub_distrib]
   have hiv_le (iv : BitString ivLen) :
@@ -659,23 +558,20 @@ private theorem abs_sivEnc_ideal_step_le {AD : Type} {ivLen msgLen P0 P1 : ℕ}
       have h1_nn : 0 ≤ ∑ f0, ((fixPoint O0 (ad, m) iv).toPMF f0).toReal *
           ∑ f1, (O1.toPMF f1).toReal * g1 f0 f1 (sivEncPair f0 f1 ad m) :=
         Finset.sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg
-          (Finset.sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (hg1_01 _ _ _).1)
+          (Finset.sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (hg1 _ _ _).1)
       have h1_le : ∑ f0, ((fixPoint O0 (ad, m) iv).toPMF f0).toReal *
           ∑ f1, (O1.toPMF f1).toReal * g1 f0 f1 (sivEncPair f0 f1 ad m) ≤ 1 :=
         (Finset.sum_le_sum fun f0 _ => mul_le_of_le_one_right ENNReal.toReal_nonneg
           ((Finset.sum_le_sum fun f1 _ => mul_le_of_le_one_right ENNReal.toReal_nonneg
-            (hg1_01 f0 f1 _).2).trans_eq (Probability.PMF.sum_toReal _))).trans_eq
+            (hg1 f0 f1 _).2).trans_eq (Probability.PMF.sum_toReal _))).trans_eq
           (Probability.PMF.sum_toReal _)
       have h2_nn : 0 ≤ ((2 : ℝ) ^ msgLen)⁻¹ * ∑ c : BitString msgLen, g2 (iv, c) :=
-        mul_nonneg (by positivity) (Finset.sum_nonneg fun _ _ => (hg2_01 _).1)
+        mul_nonneg (by positivity) (Finset.sum_nonneg fun _ _ => (hg2 _).1)
       have h2_le : ((2 : ℝ) ^ msgLen)⁻¹ * ∑ c : BitString msgLen, g2 (iv, c) ≤ 1 :=
-        (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun c _ => (hg2_01 (iv, c)).2)
-          (by positivity)).trans_eq (by
-            simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one,
-              BitString.card, Nat.cast_pow, Nat.cast_ofNat]
-            exact inv_mul_cancel₀ hM_pos.ne')
-      exact (abs_sub_le_iff.mpr ⟨by linarith, by linarith⟩ : _ ≤ (1 : ℝ)).trans
-        (le_add_of_nonneg_right hM_nn)
+        (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun c _ => (hg2 (iv, c)).2)
+          (by positivity)).trans_eq (by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+            mul_one, BitString.card, Nat.cast_pow, Nat.cast_ofNat, inv_mul_cancel₀ (by positivity)])
+      exact (abs_sub_le_iff.mpr ⟨by linarith, by linarith⟩ : _ ≤ (1 : ℝ)).trans (by linarith)
     · rw [ite_eq_right hiv, zero_add]
       exact abs_sivEnc_ideal_iv_fresh O0 O1 ad m iv hiv g1 g2 fun c => hstep iv c hiv
   refine (mul_le_mul_of_nonneg_left ((Finset.abs_sum_le_sum_abs _ _).trans
@@ -684,7 +580,7 @@ private theorem abs_sivEnc_ideal_step_le {AD : Type} {ivLen msgLen P0 P1 : ℕ}
     Finset.sum_const, Finset.card_univ, nsmul_eq_mul, nsmul_eq_mul, mul_one, BitString.card,
     Nat.cast_pow, Nat.cast_ofNat]
   dsimp only [M]
-  field_simp [hIV_pos.ne']
+  field_simp [show (2 : ℝ) ^ ivLen ≠ 0 by positivity]
   push_cast
   ring
 
@@ -698,16 +594,6 @@ private theorem prob_uniform_sivCt_bind {ivLen msgLen : ℕ}
     Fintype.card_prod, Nat.cast_mul, mul_inv, BitString.card, Nat.cast_pow,
     Nat.cast_ofNat, ← Finset.mul_sum]
   rw [Fintype.sum_prod_type, mul_assoc]
-
-private theorem iv_coll_bound_nonneg (ivLen p qe : ℕ) :
-    0 ≤ ((qe : ℝ) * (2 * (p : ℝ) + (qe : ℝ) - 1)) / (2 * (2 : ℝ) ^ ivLen) := by
-  have : 0 ≤ (qe : ℝ) * (2 * (p : ℝ) + (qe : ℝ) - 1) := by
-    cases qe with
-    | zero => simp
-    | succ n =>
-      push_cast
-      nlinarith
-  positivity
 
 private noncomputable def decNoneNext {Salt K AD State : Type} {ivLen msgLen : ℕ}
     [DecidableEq AD] (H : SivDomain Salt K AD ivLen msgLen → SivCiphertext ivLen msgLen) (a : Salt)
@@ -783,12 +669,10 @@ public theorem abs_decNone_sub_ideal_le {Salt K AD State : Type} {ivLen msgLen P
     (B : Salt × Option (State × SivMraeReply ivLen msgLen) →
       ProbOracleComp (fun _ : SivDomain Salt K AD ivLen msgLen => SivCiphertext ivLen msgLen)
         (SivMraeAction AD ivLen msgLen State)) :
-    ∀ (qe qd : ℕ)
-      (O0 : BitFixingOracle (AD × BitString msgLen) (BitString ivLen) P0)
+    ∀ (qe qd : ℕ) (O0 : BitFixingOracle (AD × BitString msgLen) (BitString ivLen) P0)
       (O1 : BitFixingOracle (BitString ivLen) (BitString msgLen) P1)
       (seen : List (AD × BitString msgLen)) (log : List (AD × SivCiphertext ivLen msgLen))
-      (st : Option (State × SivMraeReply ivLen msgLen)),
-      O0.fixed = seen.toFinset →
+      (st : Option (State × SivMraeReply ivLen msgLen)), O0.fixed = seen.toFinset →
       |(∑ f0, (O0.toPMF f0).toReal * ∑ f1, (O1.toPMF f1).toReal *
           Pr[blindMraeLoop H f0 f1 a false B qe qd seen log st]) -
         Pr[blindIdealLoop H a B qe qd seen log st]| ≤
@@ -797,46 +681,35 @@ public theorem abs_decNone_sub_ideal_le {Salt K AD State : Type} {ivLen msgLen P
     rw [sum_decNone_eq, show Pr[blindIdealLoop H a B qe qd seen log st] =
       Pr[(B (a, st)).run (fun x => pure (H x)) >>= idealNext H a B qe qd seen log] by
       rw [blindIdealLoop]
-      refine congrArg (Pr[·]) (congrArg (_ >>= ·) (funext fun resp => ?_))
-      cases resp with
-      | done _ => rfl
-      | query q _ => cases q <;> rfl]
+      exact congrArg (Pr[·]) (congrArg (_ >>= ·) (funext fun r => by
+        cases r with | done _ => rfl | query q _ => cases q <;> rfl))]
     refine abs_sum_run_pure_bind_sub_le H (B (a, st))
       (decNoneNext H a B qe qd seen log) (idealNext H a B qe qd seen log) _ fun resp => ?_
-    rw [Fintype.sum_prod_type]
-    simp_rw [mul_assoc]
-    have hsame (b : Bool) :
-        |(∑ f0, ∑ f1, (O0.toPMF f0).toReal *
-            ((O1.toPMF f1).toReal * Pr[(pure b : ProbComp Bool)])) -
-          Pr[(pure b : ProbComp Bool)]| ≤
-          ((qe : ℝ) * (2 * (O1.fixed.card : ℝ) + (qe : ℝ) - 1)) / (2 * (2 : ℝ) ^ ivLen) := by
+    simp_rw [Fintype.sum_prod_type, mul_assoc]
+    have hsame (b : Bool) : |(∑ f0, ∑ f1, (O0.toPMF f0).toReal *
+          ((O1.toPMF f1).toReal * Pr[(pure b : ProbComp Bool)])) - Pr[(pure b : ProbComp Bool)]| ≤
+        ((qe : ℝ) * (2 * (O1.fixed.card : ℝ) + (qe : ℝ) - 1)) / (2 * (2 : ℝ) ^ ivLen) := by
       simp_rw [← Finset.mul_sum, ← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul,
         sub_self, abs_zero]
       exact iv_coll_bound_nonneg ivLen O1.fixed.card qe
     cases resp with
     | done b => exact hsame b
-    | query q st' =>
-      cases q with
-      | dec ad ct =>
-        cases qd with
+    | query q st' => cases q with
+      | dec ad ct => cases qd with
         | zero => exact hsame false
         | succ qd' =>
           by_cases hmem : (ad, ct) ∈ log
           · simpa only [decNoneNext, idealNext, hmem, ↓reduceIte] using hsame false
           · simpa only [decNoneNext, idealNext, hmem, ↓reduceIte, Finset.mul_sum, mul_assoc] using
-              abs_decNone_sub_ideal_le H a B qe qd' O0 O1 seen log (some (st', .dec none)) hseen
-      | enc ad m =>
-        cases qe with
+              abs_decNone_sub_ideal_le H a B qe qd' O0 O1 seen log _ hseen
+      | enc ad m => cases qe with
         | zero => exact hsame false
         | succ qe' =>
           by_cases hmem : (ad, m) ∈ seen
           · simpa only [decNoneNext, idealNext, hmem, ↓reduceIte] using hsame false
-          · have hfresh : (ad, m) ∉ O0.fixed := by rwa [hseen, List.mem_toFinset]
-            have hseen' (iv : BitString ivLen) :
-                (fixPoint O0 (ad, m) iv).fixed = ((ad, m) :: seen).toFinset := by
-              simp [fixPoint, hseen]
-            simpa only [decNoneNext, idealNext, hmem, ↓reduceIte, Finset.mul_sum, mul_assoc,
-              prob_uniform_sivCt_bind] using abs_sivEnc_ideal_step_le O0 O1 ad m hfresh
+          · simpa only [decNoneNext, idealNext, hmem, ↓reduceIte, Finset.mul_sum, mul_assoc,
+              prob_uniform_sivCt_bind] using abs_sivEnc_ideal_step_le O0 O1 ad m
+                (by rwa [hseen, List.mem_toFinset])
                 (fun f0 f1 ct => Pr[blindMraeLoop H f0 f1 a false B qe' qd ((ad, m) :: seen)
                   ((ad, ct) :: log) (some (st', .enc ct))])
                 (fun ct => Pr[blindIdealLoop H a B qe' qd ((ad, m) :: seen) ((ad, ct) :: log)
@@ -844,11 +717,11 @@ public theorem abs_decNone_sub_ideal_le {Salt K AD State : Type} {ivLen msgLen P
                 (fun _ _ _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)
                 (fun _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)
                 qe' fun iv c hiv => by
-                  have hih := abs_decNone_sub_ideal_le H a B qe' qd (fixPoint O0 (ad, m) iv)
-                    (fixPoint O1 iv (m + c)) ((ad, m) :: seen) ((ad, (iv, c)) :: log)
-                    (some (st', .enc (iv, c))) (hseen' iv)
-                  rwa [show (fixPoint O1 iv (m + c)).fixed.card = O1.fixed.card + 1 from
-                    Finset.card_insert_of_notMem hiv] at hih
+                  simpa only [show (fixPoint O1 iv (m + c)).fixed.card = O1.fixed.card + 1 from
+                    Finset.card_insert_of_notMem hiv] using
+                    abs_decNone_sub_ideal_le H a B qe' qd (fixPoint O0 (ad, m) iv)
+                      (fixPoint O1 iv (m + c)) ((ad, m) :: seen) ((ad, (iv, c)) :: log)
+                      (some (st', .enc (iv, c))) (by simp [fixPoint, hseen])
 termination_by qe qd => qe + qd
 
 /-- Pure execution of `saltedSivMraeIdealLoop` agrees with `blindIdealLoop`. -/
