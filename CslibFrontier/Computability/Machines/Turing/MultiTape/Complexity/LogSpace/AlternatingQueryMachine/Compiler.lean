@@ -149,7 +149,9 @@ private theorem acceptsInWindow_of_restrict (M : AlternatingQueryMachine σ)
     refine ⟨hs, hround s hs hh' ?_⟩
     simp only [hu, ↓reduceIte]
     intro b
-    simpa only [M.step_restrict_of_allowed x (p := fun s => (encS s).length ≤ B) hs] using ih b
+    have hb := ih b
+    rw [M.step_restrict_of_allowed (enc a) (p := fun s => (encS s).length ≤ B) hs b] at hb
+    exact hb
 
 /-- The guessing machine accepts, through the alternating native machine, exactly the states from
 which `M` accepts. -/
