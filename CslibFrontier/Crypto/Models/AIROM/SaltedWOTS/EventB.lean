@@ -29,10 +29,10 @@ where the `plantCut` chain misses `k (i, r)` while `H0` maps into `k (i, r + 1)`
 public theorem exists_preimg_hit_of_win {Salt X Msg : Type} {L w : ℕ}
     [DecidableEq Salt] [DecidableEq X]
     (H₀ : WotsDom Salt X L w → X) (a : Salt) (k : Fin L × Fin w → X) (cut : Fin L → ℕ)
-    (hcut : ∀ i : Fin L, cut i ≤ w - 1) (enc : Msg → Fin L → Fin w) (m : Msg) (sig : Fin L → X)
+    (enc : Msg → Fin L → Fin w) (m : Msg) (sig : Fin L → X)
     (i : Fin L) (hlt : (enc m i).val < cut i)
     (hver : wotsChain (plantAll H₀ a k) a i (enc m i).val (w - 1 - (enc m i).val) (sig i) =
-      k (i, ⟨w - 1, by have hci := hcut i; omega⟩))
+      k (i, ⟨w - 1, Nat.sub_lt (Nat.zero_lt_of_lt (enc m i).isLt) Nat.one_pos⟩))
     (hnoA : hitBelowCut enc H₀ a k cut m sig = false) :
     ∃ r : Fin w, (enc m i).val ≤ r.val ∧
       ∃ hr : r.val + 1 < w,
@@ -41,9 +41,7 @@ public theorem exists_preimg_hit_of_win {Salt X Msg : Type} {L w : ℕ}
         H₀ (a, i, r, wotsChain (plantCut H₀ a k cut) a i (enc m i).val
           (r.val - (enc m i).val) (sig i)) = k (i, ⟨r.val + 1, hr⟩) := by
   let z (t : ℕ) : X := wotsChain (plantAll H₀ a k) a i (enc m i).val (t - (enc m i).val) (sig i)
-  have hw_lt : w - 1 < w := by
-    have hci := hcut i
-    omega
+  have hw_lt : w - 1 < w := Nat.sub_lt (Nat.zero_lt_of_lt (enc m i).isLt) Nat.one_pos
   have hex : ∃ t : ℕ, (enc m i).val ≤ t ∧ ∃ ht : t < w, z t = k (i, ⟨t, ht⟩) :=
     ⟨w - 1, by omega, hw_lt, by simpa [z] using hver⟩
   let s : ℕ := Nat.find hex
@@ -324,7 +322,7 @@ private theorem hybrid_ver_hit_eq_one {Salt X Msg : Type} {L w : ℕ}
     (enc : Msg → Fin L → Fin w) (H₀ : WotsDom Salt X L w → X) (a : Salt)
     (k : Fin L × Fin w → X) (pk : Fin L → X)
     (hpk : ∀ i : Fin L, ∀ hw : 0 < w, pk i = k (i, ⟨w - 1, by omega⟩))
-    (cut : Fin L → ℕ) (hcut : ∀ i, cut i ≤ w - 1) (m : Msg) (sig : Fin L → X)
+    (cut : Fin L → ℕ) (m : Msg) (sig : Fin L → X)
     (hex_i : ∃ i : Fin L, (enc m i).val < cut i)
     (hwv : wotsVerify enc (plantAll H₀ a k) a pk m sig = true)
     (hnoA : hitBelowCut enc H₀ a k cut m sig = false) :
@@ -335,11 +333,10 @@ private theorem hybrid_ver_hit_eq_one {Salt X Msg : Type} {L w : ℕ}
             (fun j => w - 1 - (enc m j).val) sig L))
         (fun _ => pure false)) fun q => pure (H₀ q)] = 1 := by
   obtain ⟨i, hi⟩ := hex_i
-  have hci := hcut i
-  have hw0 : 0 < w := by omega
+  have hw0 : 0 < w := Nat.zero_lt_of_lt (enc m i).isLt
   have hver_i := (of_decide_eq_true hwv) i
   rw [hpk i hw0] at hver_i
-  obtain ⟨r, hr1, hr3, hne, hhit⟩ := exists_preimg_hit_of_win H₀ a k cut hcut enc m sig i hi
+  obtain ⟨r, hr1, hr3, hne, hhit⟩ := exists_preimg_hit_of_win H₀ a k cut enc m sig i hi
     hver_i hnoA
   exact prob_watchTarget_wotsEvalVecM_eq_one H₀ a k cut enc m sig i r hr1 hr3 hne hhit
 
@@ -384,7 +381,7 @@ public theorem hybrid_win_sub_hitA_le_watch {Salt X Msg State : Type} {L w : ℕ
             !hitBelowCut enc H₀ a k (fun _ => w - 1) m sig) = true by simp [hboth]]
         obtain ⟨i, hi⟩ := hdom hreq m
         simpa [ENNReal.toReal_one] using (hybrid_ver_hit_eq_one enc H₀ a k pk hpk (fun _ => w - 1)
-          (fun _ => le_rfl) m sig ⟨i, by omega⟩ hboth.1 hboth.2).ge
+          m sig ⟨i, by omega⟩ hboth.1 hboth.2).ge
       · have hf : (wotsVerify enc (plantAll H₀ a k) a pk m sig &&
             !hitBelowCut enc H₀ a k (fun _ => w - 1) m sig) = false := by
           cases h1 : wotsVerify enc (plantAll H₀ a k) a pk m sig with
@@ -411,11 +408,8 @@ public theorem hybrid_win_sub_hitA_le_watch {Salt X Msg State : Type} {L w : ℕ
             !hitBelowCut enc H₀ a k (fun i => (enc m₀ i).val) m sig) = true by
           simp [hne, hwv, hnoA]]
         obtain ⟨i, hi⟩ := hinc m m₀ hne
-        have hcut : ∀ j, (enc m₀ j).val ≤ w - 1 := fun j => by
-          have hlt := (enc m₀ j).isLt
-          omega
         simpa [ENNReal.toReal_one] using (hybrid_ver_hit_eq_one enc H₀ a k pk hpk
-          (fun j => (enc m₀ j).val) hcut m sig ⟨i, hi⟩ hwv hnoA).ge
+          (fun j => (enc m₀ j).val) m sig ⟨i, hi⟩ hwv hnoA).ge
       · have hfalse : ¬ (true = ((decide (m ≠ m₀) &&
               wotsVerify enc (plantAll H₀ a k) a pk m sig) &&
               !hitBelowCut enc H₀ a k (fun i => (enc m₀ i).val) m sig)) := by

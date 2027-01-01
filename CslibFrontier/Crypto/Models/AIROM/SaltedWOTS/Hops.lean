@@ -264,7 +264,7 @@ public theorem avg_patch_evalBad_le {Salt X α : Type} {L w T : ℕ}
 /-! ### Subset-Splitting and Bind Averaging Helpers -/
 
 /-- Condition a uniform expectation over `S0` on the coordinates in `S0 \ S` when `S <= S0`. -/
-public theorem avg_split_subset {α R : Type} [Finite α] [DecidableEq α]
+public theorem avg_split_subset {α R : Type} [DecidableEq α]
     [Fintype R] [Nonempty R] {S S0 : Finset α} (hsub : S ⊆ S0)
     (k_hi0 : {u : α // u ∉ S0} → R)
     (g : (α → R) → ({u : α // u ∉ S} → R) → ℝ) {B : ℝ}
@@ -273,7 +273,6 @@ public theorem avg_split_subset {α R : Type} [Finite α] [DecidableEq α]
         g (patchTable S k_hi k_lo) k_hi ≤ B) :
     ∑ k_lo0 : {u : α // u ∈ S0} → R, (uniformOracle {u : α // u ∈ S0} R k_lo0).toReal *
       g (patchTable S0 k_hi0 k_lo0) (fun u => patchTable S0 k_hi0 k_lo0 u.val) ≤ B := by
-  have : Fintype α := Fintype.ofFinite α
   let Sdiff : Finset {u : α // u ∈ S0} := Finset.univ.filter fun u => u.val ∈ S
   rw [sum_uniform_split Sdiff]
   refine (Finset.sum_le_sum fun k_mid _ => mul_le_mul_of_nonneg_left ?_

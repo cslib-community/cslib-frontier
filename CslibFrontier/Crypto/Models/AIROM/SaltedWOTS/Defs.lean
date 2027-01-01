@@ -149,7 +149,7 @@ coordinate `i : Fin L`. -/
   (v / w ^ k) % w
 
 /-- Base-`w` reconstruction for any `v < w ^ l2`. -/
-public theorem sum_baseDigit_eq (w : ℕ) (hw : 0 < w) :
+public theorem sum_baseDigit_eq (w : ℕ) :
     ∀ (l₂ v : ℕ), v < w ^ l₂ → ∑ k : Fin l₂, baseDigit w k.val v * w ^ k.val = v
   | 0, v, hv => by
     simp only [Finset.univ_eq_empty, Finset.sum_empty]
@@ -167,7 +167,7 @@ public theorem sum_baseDigit_eq (w : ℕ) (hw : 0 < w) :
       simp only [baseDigit, pow_succ']
       rw [Nat.div_div_eq_div_mul]
       ring
-    simp only [Fin.val_zero, Fin.val_succ, h0, htail, sum_baseDigit_eq w hw l₂ (v / w) hdiv_lt]
+    simp only [Fin.val_zero, Fin.val_succ, h0, htail, sum_baseDigit_eq w l₂ (v / w) hdiv_lt]
     rw [mul_comm, Nat.mod_add_div]
 
 /-- Winternitz checksum of an `l1`-digit base-`w` message: `sum j, (w - 1 - m j)`. -/
@@ -213,7 +213,6 @@ public theorem wotsEnc_incomparable {l₁ l₂ w : ℕ} (hl : l₁ * (w - 1) < w
     push Not at h
     exact hne (funext fun j => (h j).symm)
   obtain ⟨j₀, hj₀⟩ := hne_val
-  have hw : 0 < w := Nat.lt_of_le_of_lt (Nat.zero_le _) (m₁ j₀).isLt
   have hj₀_lt : (m₂ j₀).val < (m₁ j₀).val :=
     lt_of_le_of_ne (hmsg_le j₀) (fun heq => hj₀ (Fin.ext heq))
   have hck_lt : wotsChecksum m₁ < wotsChecksum m₂ :=
@@ -230,11 +229,11 @@ public theorem wotsEnc_incomparable {l₁ l₂ w : ℕ} (hl : l₁ * (w - 1) < w
   have hsum_le : wotsChecksum m₂ ≤ wotsChecksum m₁ := by
     calc wotsChecksum m₂
         = ∑ k : Fin l₂, baseDigit w k.val (wotsChecksum m₂) * w ^ k.val :=
-          (sum_baseDigit_eq w hw l₂ _ (lt_of_le_of_lt (wotsChecksum_le m₂) hl)).symm
+          (sum_baseDigit_eq w l₂ _ (lt_of_le_of_lt (wotsChecksum_le m₂) hl)).symm
       _ ≤ ∑ k : Fin l₂, baseDigit w k.val (wotsChecksum m₁) * w ^ k.val :=
           Finset.sum_le_sum fun k _ => Nat.mul_le_mul_right _ (hdig_le k)
       _ = wotsChecksum m₁ :=
-          sum_baseDigit_eq w hw l₂ _ (lt_of_le_of_lt (wotsChecksum_le m₁) hl)
+          sum_baseDigit_eq w l₂ _ (lt_of_le_of_lt (wotsChecksum_le m₁) hl)
   omega
 
 /-- Every incomparable encoding is injective. -/
@@ -353,8 +352,8 @@ public theorem isQueryBounded_wotsEvalVecM {Salt X : Type} {L : ℕ} (w : ℕ) (
     (wotsEvalVecM (w := w) a startFn stepsFn inputFn n).IsQueryBounded (n * (w - 1)) := by
   induction n with
   | zero =>
-    simpa [wotsEvalVecM] using
-      (OracleComp.IsCostBounded.pure (cost := Sum.elim (fun _ => 0) (fun _ => 1)) inputFn 0)
+    rw [Nat.zero_mul]
+    exact .pure _ 0
   | succ n ih =>
     unfold wotsEvalVecM
     have hmul : n * (w - 1) + (w - 1) = (n + 1) * (w - 1) := by ring

@@ -41,7 +41,7 @@ open scoped NNReal ENNReal Probability
 
 /-- Subset of table indices strictly below a cutoff `cut : Fin L -> Nat`. -/
 @[expose] public def belowSet {L w : ℕ} (cut : Fin L → ℕ) : Finset (Fin L × Fin w) :=
-  Finset.univ.filter fun p => p.2.val < cut p.1
+  Finset.univ.filter fun (i, r) => r.val < cut i
 
 /-- Exact expectation of `f` under a uniform table `alpha -> R`, split along a finset `S`
 (thin adapter over `Cslib.Crypto.AIROM.sum_uniformOracle_sumElim`). -/
@@ -152,6 +152,40 @@ public theorem not_badVal_ne {Salt X : Type} {L w P : ℕ}
     (ha : a' = a) (hr : r'.val + 1 < w) :
     O.vals (a', i', r', x') ≠ k (i', ⟨r'.val + 1, hr⟩) := fun heq =>
   hnb ⟨(a', i', r', x'), hu, ⟨ha, hr⟩, heq⟩
+
+/-- Two oracles agreeing on `O.fixed` have equal probability under `O.toPMF`. -/
+public theorem toPMF_eq_of_eqOn {D R : Type} {P : ℕ}
+    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R]
+    (O : BitFixingOracle D R P) {H₁ H₂ : D → R}
+    (h : ∀ d ∈ O.fixed, H₁ d = H₂ d) :
+    O.toPMF H₁ = O.toPMF H₂ := by
+  have hsingle (H : D → R) (hmem : ∀ d ∈ O.fixed, H d = O.vals d) :
+      (O.toPMF H).toReal = 1 / (Fintype.card R : ℝ) ^ (O.fixedᶜ : Finset D).card := by
+    have hpmf : O.toPMF H = O.toPMF.toOuterMeasure {G | ∀ x ∈ O.fixedᶜ, G x = H x} := by
+      rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_apply,
+        PMF.toOuterMeasure_apply, tsum_fintype, tsum_fintype]
+      refine Finset.sum_congr rfl fun G _ => ?_
+      by_cases hs : G ∈ O.toPMF.support
+      · have hf := (O.mem_support_toPMF_iff G).mp hs
+        have hiff : G = H ↔ ∀ x ∈ O.fixedᶜ, G x = H x :=
+          ⟨fun heq => heq ▸ fun _ _ => rfl, fun hc => funext fun x =>
+            if hx : x ∈ O.fixed then (hf x hx).trans (hmem x hx).symm
+            else hc x (Finset.mem_compl.mpr hx)⟩
+        by_cases hG : G = H
+        · rw [Set.indicator_of_mem hG, Set.indicator_of_mem (hiff.mp hG)]
+        · rw [Set.indicator_of_notMem hG, Set.indicator_of_notMem (mt hiff.mpr hG)]
+      · have h0 : O.toPMF G = 0 := (O.toPMF.apply_eq_zero_iff G).mpr hs
+        have hne : G ≠ H := fun heq => hs (heq ▸ (O.mem_support_toPMF_iff H).mpr hmem)
+        simp [Set.indicator, h0, hne]
+    exact (congrArg ENNReal.toReal hpmf).trans (O.toPMF_cylinder_toReal disjoint_compl_left H)
+  by_cases h1 : ∀ d ∈ O.fixed, H₁ d = O.vals d
+  · have h2 : ∀ d ∈ O.fixed, H₂ d = O.vals d := fun d hd => (h d hd).symm.trans (h1 d hd)
+    exact (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
+      ((hsingle H₁ h1).trans (hsingle H₂ h2).symm)
+  · have h2 : ¬ ∀ d ∈ O.fixed, H₂ d = O.vals d :=
+      fun hm => h1 fun d hd => (h d hd).trans (hm d hd)
+    rw [(O.toPMF.apply_eq_zero_iff H₁).mpr (mt (O.mem_support_toPMF_iff H₁).mp h1),
+        (O.toPMF.apply_eq_zero_iff H₂).mpr (mt (O.mem_support_toPMF_iff H₂).mp h2)]
 
 private theorem avg_salt_union_bad_le {Salt X : Type} {L w P : ℕ}
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
@@ -269,7 +303,9 @@ section ChainCoupling
 variable {Salt X : Type} {L w P : ℕ}
   [DecidableEq Salt] [DecidableEq X]
 
-private def realValNat (O : BitFixingOracle (WotsDom Salt X L w) X P) (a : Salt)
+/-- Recursive helper computing the real chain value at step `r` when splicing a fixed oracle
+`O` with a base oracle `H0` and table `k`. -/
+@[expose] public def realValNat (O : BitFixingOracle (WotsDom Salt X L w) X P) (a : Salt)
     (H₀ : WotsDom Salt X L w → X) (k : Fin L × Fin w → X) (i : Fin L) : (r : ℕ) → r < w → X
   | 0, h => k (i, ⟨0, h⟩)
   | r + 1, h =>
@@ -277,16 +313,19 @@ private def realValNat (O : BitFixingOracle (WotsDom Salt X L w) X P) (a : Salt)
     if (a, i, ⟨r, by omega⟩, prev) ∈ O.fixed then H₀ (a, i, ⟨r, by omega⟩, prev)
     else k (i, ⟨r + 1, h⟩)
 
-private def realVal (O : BitFixingOracle (WotsDom Salt X L w) X P) (a : Salt)
+/-- Real chain table obtained by walking `O.fixed` with `H0` and filling unfixed steps from `k`. -/
+@[expose] public def realVal (O : BitFixingOracle (WotsDom Salt X L w) X P) (a : Salt)
     (H₀ : WotsDom Salt X L w → X) (k : Fin L × Fin w → X) : Fin L × Fin w → X :=
   fun (i, r) => realValNat O a H₀ k i r.val r.isLt
 
-private def chainOrTable (H : WotsDom Salt X L w → X) (a : Salt) (k : Fin L × Fin w → X) :
-    Fin L × Fin w → X :=
+/-- Chain table produced by running `wotsChain H a` from the secret-key layer `k (i, 0)`. -/
+@[expose] public def chainOrTable (H : WotsDom Salt X L w → X) (a : Salt)
+    (k : Fin L × Fin w → X) : Fin L × Fin w → X :=
   fun (i, r) =>
     if h0 : 0 < w then wotsChain H a i 0 r.val (k (i, ⟨0, h0⟩)) else k (i, r)
 
-private def swapAux (O : BitFixingOracle (WotsDom Salt X L w) X P) (a : Salt)
+/-- Dual chain table partner for the chain-planting involution `chainSwapEquiv`. -/
+@[expose] public def swapAux (O : BitFixingOracle (WotsDom Salt X L w) X P) (a : Salt)
     (H : WotsDom Salt X L w → X) (y k : Fin L × Fin w → X) : Fin L × Fin w → X :=
   fun (i, r) => match r.val, r.isLt with
     | 0, _ => k (i, r)
@@ -294,7 +333,8 @@ private def swapAux (O : BitFixingOracle (WotsDom Salt X L w) X P) (a : Salt)
       let q : WotsDom Salt X L w := (a, i, ⟨r', by omega⟩, y (i, ⟨r', by omega⟩))
       if q ∈ O.fixed then k (i, r) else H q
 
-private def swapOracle (O : BitFixingOracle (WotsDom Salt X L w) X P) (a : Salt)
+/-- Oracle partner for the chain-planting involution `chainSwapEquiv`, leaving `O.fixed` intact. -/
+@[expose] public def swapOracle (O : BitFixingOracle (WotsDom Salt X L w) X P) (a : Salt)
     (H : WotsDom Salt X L w → X) (y k : Fin L × Fin w → X) : WotsDom Salt X L w → X :=
   fun (a', i', r', x') =>
     if h : a' = a ∧ r'.val + 1 < w ∧ (a', i', r', x') ∉ O.fixed ∧ x' = y (i', r') then
@@ -369,18 +409,29 @@ private theorem swapPair_inv (O : BitFixingOracle (WotsDom Salt X L w) X P) (a :
       · simp [swapAux, hmem]
       · simp [swapAux, swapOracle, hmem, hrv]
 
-private def chainSwapEquiv (O : BitFixingOracle (WotsDom Salt X L w) X P) (a : Salt) :
+/-- Exact coupling bijection between `(H0, k)` and `(H, k')` swapping unfixed chain transitions
+with table entries while keeping `O.fixed` pointwise unchanged. -/
+public def chainSwapEquiv (O : BitFixingOracle (WotsDom Salt X L w) X P) (a : Salt) :
     (WotsDom Salt X L w → X) × (Fin L × Fin w → X) ≃
       (WotsDom Salt X L w → X) × (Fin L × Fin w → X) where
-  toFun p := (swapOracle O a p.1 (realVal O a p.1 p.2) p.2,
-    swapAux O a p.1 (realVal O a p.1 p.2) p.2)
-  invFun p := (swapOracle O a p.1 (chainOrTable p.1 a p.2) p.2,
-    swapAux O a p.1 (chainOrTable p.1 a p.2) p.2)
+  toFun := fun (H₀, k) => (swapOracle O a H₀ (realVal O a H₀ k) k,
+    swapAux O a H₀ (realVal O a H₀ k) k)
+  invFun := fun (H, k) => (swapOracle O a H (chainOrTable H a k) k,
+    swapAux O a H (chainOrTable H a k) k)
   left_inv := fun ⟨H₀, k⟩ => swapPair_inv O a H₀ _ _ k (chainOrTable_swapOracle O a H₀ k)
   right_inv := fun ⟨H, k⟩ => swapPair_inv O a H _ _ k (realVal_swapOracle O a H k)
 
+/-- Explicit action of `chainSwapEquiv`. -/
+@[simp] public theorem chainSwapEquiv_apply (O : BitFixingOracle (WotsDom Salt X L w) X P)
+    (a : Salt) (H₀ : WotsDom Salt X L w → X) (k : Fin L × Fin w → X) :
+    chainSwapEquiv O a (H₀, k) =
+      (swapOracle O a H₀ (realVal O a H₀ k) k, swapAux O a H₀ (realVal O a H₀ k) k) := by
+  simp [chainSwapEquiv]
+
 omit [DecidableEq Salt] [DecidableEq X] in
-private theorem avg_sk_eq_chainOrTable [Fintype X] [Nonempty X]
+/-- Re-parameterizes a uniform secret key `sk : Fin L -> X` as a uniform table
+`k : Fin L x Fin w -> X` evaluated through `chainOrTable`. -/
+public theorem avg_sk_eq_chainOrTable [Fintype X] [Nonempty X]
     (H : WotsDom Salt X L w → X) (a : Salt) (f : (Fin L × Fin w → X) → ℝ) :
     ∑ sk : Fin L → X, (uniformOracle (Fin L) X sk).toReal *
       f (fun (i, r) => wotsChain H a i 0 r.val (sk i)) =
@@ -435,35 +486,9 @@ public theorem plantAll_coupling_le [Fintype Salt] [Fintype X] [Nonempty X]
     simp_rw [Finset.mul_sum]
     rw [← Fintype.sum_prod_type', ← Fintype.sum_prod_type']
     refine (Fintype.sum_equiv (chainSwapEquiv O a) _ _ fun ⟨H₀, k⟩ => ?_).symm
-    have hfst : O.toPMF (swapOracle O a H₀ (realVal O a H₀ k) k) = O.toPMF H₀ := by
-      have hag : ∀ d ∈ O.fixed, swapOracle O a H₀ (realVal O a H₀ k) k d = H₀ d := fun d hd => by
-        simp [swapOracle, hd]
-      have hsingle (H : WotsDom Salt X L w → X) (hmem : ∀ d ∈ O.fixed, H d = O.vals d) :
-          (O.toPMF H).toReal = 1 / (Fintype.card X : ℝ) ^ (O.fixedᶜ : Finset _).card := by
-        have hpmf : O.toPMF H = O.toPMF.toOuterMeasure {G | ∀ x ∈ O.fixedᶜ, G x = H x} := by
-          rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_apply,
-            PMF.toOuterMeasure_apply, tsum_fintype, tsum_fintype]
-          refine Finset.sum_congr rfl fun G _ => ?_
-          by_cases hs : G ∈ O.toPMF.support
-          · have hf := (O.mem_support_toPMF_iff G).mp hs
-            have hiff : G = H ↔ ∀ x ∈ O.fixedᶜ, G x = H x :=
-              ⟨fun h => h ▸ fun _ _ => rfl, fun hc => funext fun x =>
-                if hx : x ∈ O.fixed then (hf x hx).trans (hmem x hx).symm
-                else hc x (Finset.mem_compl.mpr hx)⟩
-            simp [Set.indicator, hiff]
-          · have h0 : O.toPMF G = 0 := (O.toPMF.apply_eq_zero_iff G).mpr hs
-            have hne : G ≠ H := fun heq => hs (heq ▸ (O.mem_support_toPMF_iff H).mpr hmem)
-            simp [Set.indicator, h0, hne]
-        exact (congrArg ENNReal.toReal hpmf).trans (O.toPMF_cylinder_toReal disjoint_compl_left H)
-      by_cases h1 : ∀ d ∈ O.fixed, swapOracle O a H₀ (realVal O a H₀ k) k d = O.vals d
-      · have h2 : ∀ d ∈ O.fixed, H₀ d = O.vals d := fun d hd => (hag d hd).symm.trans (h1 d hd)
-        exact (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
-          ((hsingle _ h1).trans (hsingle _ h2).symm)
-      · have h2 : ¬ ∀ d ∈ O.fixed, H₀ d = O.vals d :=
-          fun h => h1 fun d hd => (hag d hd).trans (h d hd)
-        rw [(O.toPMF.apply_eq_zero_iff _).mpr (mt (O.mem_support_toPMF_iff _).mp h1),
-            (O.toPMF.apply_eq_zero_iff _).mpr (mt (O.mem_support_toPMF_iff _).mp h2)]
-    simp only [chainSwapEquiv, Equiv.coe_fn_mk, hfst, chainOrTable_swapOracle, uniformOracle,
+    have hfst : O.toPMF (swapOracle O a H₀ (realVal O a H₀ k) k) = O.toPMF H₀ :=
+      toPMF_eq_of_eqOn O fun d hd => by simp [swapOracle, hd]
+    simp only [chainSwapEquiv_apply, hfst, chainOrTable_swapOracle, uniformOracle,
       Probability.PMF.uniformOfFintype_apply_toReal]
   rw [hbij]
   refine Finset.sum_le_sum fun H₀ _ => mul_le_mul_of_nonneg_left
