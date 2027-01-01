@@ -215,7 +215,7 @@ private theorem switchCount_certificateBlocks (widths : List ℕ) (u : Bool)
     | cons s ss =>
       intro done previous coins
       exact (ih (!u) hLast done previous coins).trans (by
-        change (if !u = previous then 0 else 1) + ss.length ≤
+        change (if (!u) = previous then 0 else 1) + ss.length ≤
           (if u = previous then 0 else 1) + (ss.length + 1)
         split <;> omega)
 
