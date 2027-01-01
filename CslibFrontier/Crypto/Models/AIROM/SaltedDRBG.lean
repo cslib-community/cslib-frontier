@@ -88,8 +88,8 @@ public theorem bfrom_saltedDrbg_le {K S Out : Type}
   have hbad_sum : ∑ a : K, ((O.fixed.filter fun x => x.1 = a).image Prod.snd).card ≤ P :=
     (Finset.sum_le_sum fun _ _ => Finset.card_image_le).trans_eq
       (Finset.card_eq_sum_card_fiberwise fun _ _ => Finset.mem_univ _).symm |>.trans O.card_le
-  rw [Game.coe_advantage, bfrom_real_eq_avg, bfrom_ideal_eq_avg, ← mul_sub, abs_mul,
-    abs_of_nonneg (by positivity), ← Finset.sum_sub_distrib]
+  rw [Game.coe_advantage, bfrom_saltedDrbg_real_eq_avg, bfrom_saltedDrbg_ideal_eq_avg, ← mul_sub,
+    abs_mul, abs_of_nonneg (by positivity), ← Finset.sum_sub_distrib]
   refine (mul_le_mul_of_nonneg_left ((Finset.abs_sum_le_sum_abs _ _).trans
     (Finset.sum_le_sum fun a _ => bfrom_saltedDrbg_salt_le O B hB a)) (by positivity)).trans ?_
   simp_rw [add_div, Finset.sum_add_distrib, ← Finset.sum_div, ← Finset.mul_sum,
