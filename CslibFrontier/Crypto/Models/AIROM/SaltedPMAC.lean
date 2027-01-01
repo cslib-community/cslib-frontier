@@ -30,6 +30,7 @@ Umbrella module re-exporting:
   on unsalted (`Salt = Unit`) PMAC for both PRF and EUF-CMA, concrete numerical separation witness,
   and closed non-vacuity examples.
 
-Internal composition and lazy-coupling helpers live in
-`CslibFrontier.Crypto.Models.AIROM.SaltedPMAC.Composition` (not re-exported).
+Shared adaptive-loop, PRF-to-MAC, and composition lemmas live in
+`CslibFrontier.Crypto.Models.AIROM.AdaptivePRF` and
+`CslibFrontier.Crypto.Models.AIROM.Composition`.
 -/

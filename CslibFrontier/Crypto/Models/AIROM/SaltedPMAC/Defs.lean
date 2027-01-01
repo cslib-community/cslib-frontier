@@ -7,9 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.Core
+public import CslibFrontier.Crypto.Models.AIROM.AdaptivePRF
 public import CslibFrontier.Crypto.Primitives.UHF.XorHash
-public import CslibFrontier.Foundations.Data.BitString.Basic
 public import Mathlib.Data.Set.Finite.List
 
 /-!
@@ -35,8 +34,8 @@ Empty messages (`msg = []`) and `L = 0` are handled directly with digest `0`.
 * `Cslib.Crypto.AIROM.SaltedPMAC.pmacDigest`, `Cslib.Crypto.AIROM.SaltedPMAC.saltedPmacEval`:
   pure XOR-sum digest and salted RO PMAC tag evaluation.
 * `Cslib.Crypto.AIROM.SaltedPMAC.saltedPmacEvalM`: `(L + 1)`-query oracle evaluator for PMAC.
-* `Cslib.Crypto.AIROM.SaltedPMAC.pmacLoop`: shared adaptive `r`-query PRF loop parameterized by
-  the keyed function program `f`.
+* `Cslib.Crypto.AIROM.SaltedPMAC.pmacLoop`: adaptive `r`-query PRF loop (reusing
+  `Cslib.Crypto.AIROM.saltedPrfLoop`).
 * `Cslib.Crypto.AIROM.SaltedPMAC.saltedPmacRealLoop`,
   `Cslib.Crypto.AIROM.SaltedPMAC.saltedPmacRealExp`,
   `Cslib.Crypto.AIROM.SaltedPMAC.saltedPmacRealGame`: real PRF loop, experiment, and `AI-ROM` game.
@@ -158,18 +157,10 @@ function implemented by the oracle program `f`. -/
     (f : PMACMsg m L → ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m) (BitString m))
     (B : Salt × Option (State × BitString m) →
       ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m)
-        ((PMACMsg m L × State) ⊕ Bool)) :
-    ℕ → Option (State × BitString m) →
-      ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m) Bool
-  | r, st => do
-    match ← B (a, st) with
-    | Sum.inr b => return b
-    | Sum.inl (msg, st') =>
-      match r with
-      | 0 => return false
-      | r' + 1 =>
-        let t ← f msg
-        pmacLoop a f B r' (some (st', t))
+        ((PMACMsg m L × State) ⊕ Bool))
+    (r : ℕ) (st : Option (State × BitString m)) :
+    ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m) Bool :=
+  saltedPrfLoop a f B r st
 
 /-- Real PRF loop evaluating salted RO PMAC with at most `L + 1` oracle queries per call. -/
 @[expose] noncomputable def saltedPmacRealLoop (a : Salt) (k : K)
@@ -193,20 +184,10 @@ function implemented by the oracle program `f`. -/
 @[expose] noncomputable def saltedPmacMacLoop (a : Salt) (k : K)
     (B : Salt × Option (State × BitString m) →
       ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m)
-        ((PMACMsg m L × State) ⊕ (PMACMsg m L × BitString m))) :
-    ℕ → List (PMACMsg m L) → Option (State × BitString m) →
-      ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m) Bool
-  | r, log, st => do
-    match ← B (a, st) with
-    | Sum.inr (msg, t) =>
-      let t' ← saltedPmacEvalM a k msg
-      return decide (msg ∉ log ∧ t' = t)
-    | Sum.inl (msg, st') =>
-      match r with
-      | 0 => return false
-      | r' + 1 =>
-        let t ← saltedPmacEvalM a k msg
-        saltedPmacMacLoop a k B r' (msg :: log) (some (st', t))
+        ((PMACMsg m L × State) ⊕ (PMACMsg m L × BitString m)))
+    (r : ℕ) (log : List (PMACMsg m L)) (st : Option (State × BitString m)) :
+    ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m) Bool :=
+  saltedMacLoop a (saltedPmacEvalM a k) B r log st
 
 section Experiments
 
@@ -217,10 +198,8 @@ variable [Fintype Salt] [Nonempty Salt]
     (B : Salt × Option (State × BitString m) →
       ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m)
         ((PMACMsg m L × State) ⊕ Bool)) :
-    ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m) Bool := do
-  let a ← ProbOracleComp.sample ($ᵗ Salt)
-  let k ← ProbOracleComp.sample ($ᵗ K)
-  saltedPmacRealLoop a k B q none
+    ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m) Bool :=
+  saltedPrfRealExperiment saltedPmacEvalM q B
 
 /-- Ideal `q`-query PRF experiment sampling a uniform random function
 `rf : PMACMsg m L -> BitString m`. -/
@@ -228,20 +207,16 @@ variable [Fintype Salt] [Nonempty Salt]
     (B : Salt × Option (State × BitString m) →
       ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m)
         ((PMACMsg m L × State) ⊕ Bool)) :
-    ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m) Bool := do
-  let a ← ProbOracleComp.sample ($ᵗ Salt)
-  let rf ← ProbOracleComp.sample ($ᵗ (PMACMsg m L → BitString m))
-  saltedPmacRandLoop a rf B q none
+    ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m) Bool :=
+  saltedPrfRandExperiment q B
 
 /-- Adaptive `q`-signing-query EUF-CMA experiment for salted random-oracle PMAC. -/
 @[expose] noncomputable def saltedPmacMacExp [Fintype K] [Nonempty K] (q : ℕ)
     (B : Salt × Option (State × BitString m) →
       ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m)
         ((PMACMsg m L × State) ⊕ (PMACMsg m L × BitString m))) :
-    ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m) Bool := do
-  let a ← ProbOracleComp.sample ($ᵗ Salt)
-  let k ← ProbOracleComp.sample ($ᵗ K)
-  saltedPmacMacLoop a k B q [] none
+    ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m) Bool :=
+  saltedMacExperiment saltedPmacEvalM q B
 
 section Games
 
@@ -283,20 +258,9 @@ theorem isQueryBounded_pmacLoop {T cf : ℕ} (a : Salt)
     {B : Salt × Option (State × BitString m) →
       ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m)
         ((PMACMsg m L × State) ⊕ Bool)}
-    (hB : ∀ c, (B c).IsQueryBounded T) :
-    ∀ (r : ℕ) (st : Option (State × BitString m)),
-      (pmacLoop a f B r st).IsQueryBounded ((r + 1) * T + r * cf)
-  | 0, st => by
-    unfold pmacLoop
-    exact ((hB (a, st)).bind (m := 0) fun resp => by cases resp <;> exact .pure _ 0).mono (by simp)
-  | r' + 1, st => by
-    unfold pmacLoop
-    refine ((hB (a, st)).bind (m := cf + ((r' + 1) * T + r' * cf)) fun resp => ?_).mono
-      (le_of_eq (by ring))
-    cases resp with
-    | inr b => exact .pure b _
-    | inl p =>
-      exact (hf p.1).bind fun t => isQueryBounded_pmacLoop a hf hB r' (some (p.2, t))
+    (hB : ∀ c, (B c).IsQueryBounded T) (r : ℕ) (st : Option (State × BitString m)) :
+    (pmacLoop a f B r st).IsQueryBounded ((r + 1) * T + r * cf) :=
+  isQueryBounded_saltedPrfLoop a hf hB r st
 
 /-- `saltedPmacRealExp q` makes at most `(q + 1) * T + q * (L + 1)` oracle queries. -/
 theorem isQueryBounded_saltedPmacRealExp [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K]
@@ -308,8 +272,8 @@ theorem isQueryBounded_saltedPmacRealExp [Fintype Salt] [Nonempty Salt] [Fintype
     (saltedPmacRealExp q B).IsQueryBounded ((q + 1) * T + q * (L + 1)) := by
   refine ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
     (IsQueryBounded.sample ($ᵗ K)).bind fun k =>
-      isQueryBounded_pmacLoop (cf := L + 1) a (isQueryBounded_saltedPmacEvalM a k) hB q none).mono
-    ?_
+      isQueryBounded_saltedPrfLoop (cf := L + 1) a (isQueryBounded_saltedPmacEvalM a k) hB q
+        none).mono ?_
   omega
 
 /-- `saltedPmacRandExp q` makes at most `(q + 1) * T` oracle queries. -/
@@ -321,33 +285,8 @@ theorem isQueryBounded_saltedPmacRandExp [Fintype Salt] [Nonempty Salt] {q T : �
     (saltedPmacRandExp q B).IsQueryBounded ((q + 1) * T) := by
   refine ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
     (IsQueryBounded.sample ($ᵗ (PMACMsg m L → BitString m))).bind fun rf =>
-      isQueryBounded_pmacLoop (cf := 0) a (fun msg => .pure (rf msg) 0) hB q none).mono ?_
+      isQueryBounded_saltedPrfLoop (cf := 0) a (fun msg => .pure (rf msg) 0) hB q none).mono ?_
   simp
-
-private theorem isQueryBounded_macLoop {T : ℕ} (a : Salt) (k : K)
-    {B : Salt × Option (State × BitString m) →
-      ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m)
-        ((PMACMsg m L × State) ⊕ (PMACMsg m L × BitString m))}
-    (hB : ∀ c, (B c).IsQueryBounded T) :
-    ∀ (r : ℕ) (log : List (PMACMsg m L)) (st : Option (State × BitString m)),
-      (saltedPmacMacLoop a k B r log st).IsQueryBounded ((r + 1) * (T + L + 1))
-  | 0, log, st => by
-    unfold saltedPmacMacLoop
-    refine ((hB (a, st)).bind (m := L + 1) fun resp => ?_).mono
-      (by rw [zero_add, one_mul, add_assoc])
-    cases resp with
-    | inl _ => exact .pure false (L + 1)
-    | inr p => exact (isQueryBounded_saltedPmacEvalM a k p.1).bind fun _ => .pure _ 0
-  | r' + 1, log, st => by
-    unfold saltedPmacMacLoop
-    refine ((hB (a, st)).bind (m := L + 1 + (r' + 1) * (T + L + 1)) fun resp => ?_).mono
-      (le_of_eq (by ring))
-    cases resp with
-    | inr p =>
-      exact ((isQueryBounded_saltedPmacEvalM a k p.1).bind fun _ => .pure _ 0).mono (by omega)
-    | inl p =>
-      exact (isQueryBounded_saltedPmacEvalM a k p.1).bind fun t =>
-        isQueryBounded_macLoop a k hB r' (p.1 :: log) (some (p.2, t))
 
 /-- `saltedPmacMacExp q` makes at most `(q + 1) * (T + L + 1)` oracle queries. -/
 theorem isQueryBounded_saltedPmacMacExp [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K]
@@ -357,7 +296,10 @@ theorem isQueryBounded_saltedPmacMacExp [Fintype Salt] [Nonempty Salt] [Fintype 
         ((PMACMsg m L × State) ⊕ (PMACMsg m L × BitString m))}
     (hB : ∀ c, (B c).IsQueryBounded T) :
     (saltedPmacMacExp q B).IsQueryBounded ((q + 1) * (T + L + 1)) := by
-  simpa [saltedPmacMacExp] using (IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
-    (IsQueryBounded.sample ($ᵗ K)).bind fun k => isQueryBounded_macLoop a k hB q [] none
+  refine ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
+    (IsQueryBounded.sample ($ᵗ K)).bind fun k =>
+      isQueryBounded_saltedMacLoop (cf := L + 1) a (isQueryBounded_saltedPmacEvalM a k) hB q []
+        none).mono ?_
+  rw [zero_add, zero_add, add_assoc]
 
 end Cslib.Crypto.AIROM.SaltedPMAC

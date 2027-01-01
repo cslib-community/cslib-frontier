@@ -29,10 +29,11 @@ register_result "airom-salted-pmac-prf" where
     random-oracle PMAC PMAC_H(a, k, msg) = H(a, Sum.inr (k, xor_i H(a, Sum.inl (k, i, msg_i)))) \
     over BitString m blocks of length at most L and a salted random oracle \
     H : Salt x ((K x Fin L x BitString m) + (K x BitString m)) -> BitString m in BF-ROM and \
-    AI-ROM, built on CslibFrontier.Crypto.Models.AIROM.Core, SaltedSlice, and \
-    Cslib.Crypto.UHF.isDeltaUniversalHash_xorHash. Reusing BitFixingOracle.toPMF_bind_bind_extend, \
-    identicalUntilBad_latchHandler, identicalUntilBad_withLatch, runWith_withLatch_map_fst, \
-    bind_uniformOfFintype_map_true_le, and toOuterMeasure_uniformOfFintype_mem_list_le yields the \
+    AI-ROM, built on CslibFrontier.Crypto.Models.AIROM.{Core,SaltedSlice,AdaptivePRF,Composition} \
+    and Cslib.Crypto.UHF.isDeltaUniversalHash_xorHash. Reusing SaltedSlice.{plantOracle, \
+    abs_plant_step_le, sum_evalFlag_le, bfrom_slice_avg_le, airom_sqrt_of_exp_le}, \
+    AdaptivePRF.{bfrom_saltedPrf_adv_eq_reindex, compilePrfLoop_spec, uniformOracle_sum_split}, \
+    and Composition.advantage_compose_twoUniversal_le yields the \
     unconditional (P, T)-BF-ROM PRF bound \
     P / (|Salt| * |K|) + ((q + 1) * T) / |K| + q.choose 2 / 2 ^ m for all P, q, T, m, L : Nat \
     (including P = 0, q = 0, T = 0, m = 0, and L = 0). Lifting through Core yields concrete \
