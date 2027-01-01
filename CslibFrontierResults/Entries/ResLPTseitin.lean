@@ -26,7 +26,8 @@ register_result "res-lp-and-tseitin-symbols" where
   ]
   scope := "For arbitrarily large graph orders N, a connected bounded-degree expander gives \
     linear-size CNFs of bounded width by AND substitution. For each single charged vertex, \
-    every syntactic Res(LP) refutation costs Ω(N^(3/2) / log³ N) in lines plus nonzero \
-    coefficient occurrences, hence also in unary symbols. Uses the rules of HirschSluch2026 \
+    every integer-line Res(LP*) refutation costs Ω(N^(3/2) / log³ N) in lines plus nonzero \
+    coefficient occurrences, hence also in unary symbols. The empty-line convention costs \
+    at most one extra step from a singleton contradiction. Uses the rules of HirschSluch2026 \
     §2.3 and ideas from KaneWilliams2016 §3. No lower bound of this order on line count \
     alone or superpolynomial size claim."

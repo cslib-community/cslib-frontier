@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Uladzislau Artsemyeu
 -/
 
 module
@@ -341,6 +341,39 @@ theorem sum_card_not_forcedToConst_ltfEval_le {Ω ι : Type*} [Fintype Ω] [Fint
   simpa only [ite_true] using sum_card_not_forcedToConst_on_event_le a (fun _ => θ) B
     (fun _ => True) (p := p) (by simpa only [true_and] using hp)
 
+/-- Bound the number of restrictions satisfying an event at one live coordinate.
+On that event every live support coordinate must have a witness from the same
+support whose joint occurrence has probability at most `p²`. This includes the
+usual pairwise survival assumption and permits correlations along a single path. -/
+theorem card_filter_le_of_live_witness {Ω ι : Type*} [Fintype Ω] [DecidableEq ι]
+    (B : Ω → Finset ι) (S : Finset ι) (bad : Ω → Prop)
+    [DecidablePred bad] (W : ι → ι → Ω → Prop) [∀ i j, DecidablePred (W i j)]
+    {p : ℝ} (hp : 0 ≤ p)
+    (one : ∀ i ∈ S, (#{ω : Ω | i ∈ B ω} : ℝ) ≤ p * Fintype.card Ω)
+    (rare : ∀ i ∈ S, ∀ j ∈ S, (#{ω : Ω | W i j ω} : ℝ) ≤ p ^ 2 * Fintype.card Ω)
+    (cover : ∀ ω, bad ω → ∀ i ∈ S, i ∈ B ω → ∃ j ∈ S, W i j ω)
+    (i : ι) (hi : i ∈ S) :
+    (#{ω : Ω | bad ω ∧ i ∈ B ω} : ℝ) ≤ Real.sqrt (#S : ℝ) * p * Real.sqrt p * Fintype.card Ω := by
+  classical
+  let T := univ.filter fun ω => bad ω ∧ i ∈ B ω
+  have h₁ : (#T : ℝ) ≤ p * Fintype.card Ω :=
+    (Nat.cast_le.mpr (card_le_card fun _ h => mem_filter.mpr
+      ⟨mem_univ _, (mem_filter.mp h).2.2⟩)).trans (one i hi)
+  have sub : T ⊆ S.biUnion fun j => univ.filter (W i j) := by
+    intro ω h
+    obtain ⟨j, hj, e⟩ := cover ω (mem_filter.mp h).2.1 i hi (mem_filter.mp h).2.2
+    exact mem_biUnion.mpr ⟨j, hj, mem_filter.mpr ⟨mem_univ _, e⟩⟩
+  have h₂ : (#T : ℝ) ≤ (#S : ℝ) * (p ^ 2 * Fintype.card Ω) := by
+    refine (Nat.cast_le.mpr ((card_le_card sub).trans card_biUnion_le)).trans ?_
+    rw [Nat.cast_sum]
+    exact (sum_le_sum (fun j hj => rare i hi j hj)).trans_eq (by simp)
+  apply le_of_sq_le_sq _ (by positivity)
+  calc (#T : ℝ) ^ 2 = (#T : ℝ) * #T := sq _
+    _ ≤ _ := mul_le_mul h₁ h₂ (by positivity) (by positivity)
+    _ = _ := by
+      rw [mul_pow, mul_pow, mul_pow, Real.sq_sqrt (by positivity), Real.sq_sqrt hp]
+      ring
+
 /-- **Wire Random Restriction Lemma** (Kane–Williams `arXiv:1511.07860v1`, Lemma 3.1):
 for any family of live sets `B : Ω → Finset ι` with `0 ≤ p` such that every active coordinate
 `i ∈ ltfSupport a` is live for at most `p * |Ω|` choices of `ω : Ω` and every distinct pair
@@ -357,31 +390,24 @@ theorem sum_card_not_forcedToAtMostOne_ltfEval_le {Ω ι : Type*} [Fintype Ω] [
         (4 * (#(ltfSupport a) : ℝ) * p * Real.sqrt p) := by
   classical
   have hpair_bound (i : ι) (hi : i ∈ ltfSupport a) :
-      (#{ω : Ω | i ∈ B ω ∧ 2 ≤ #(B ω ∩ ltfSupport a)} : ℝ) ≤
+      (#{ω : Ω | 2 ≤ #(B ω ∩ ltfSupport a) ∧ i ∈ B ω} : ℝ) ≤
         Real.sqrt #(ltfSupport a) * p * Real.sqrt p * (Fintype.card Ω : ℝ) := by
-    set S := ltfSupport a
-    have hb1 : (#{ω : Ω | i ∈ B ω ∧ 2 ≤ #(B ω ∩ S)} : ℝ) ≤ p * (Fintype.card Ω : ℝ) :=
-      (Nat.cast_le.mpr (card_le_card fun _ h =>
-        mem_filter.mpr ⟨mem_univ _, (mem_filter.mp h).2.1⟩)).trans (hp1 i hi)
-    have hb2 : (#{ω : Ω | i ∈ B ω ∧ 2 ≤ #(B ω ∩ S)} : ℝ) ≤
-        (#S : ℝ) * p ^ 2 * (Fintype.card Ω : ℝ) := by
-      refine (((Nat.cast_le.mpr ((card_le_card fun ω hω => by
-          obtain ⟨hiB, h2⟩ := (mem_filter.mp hω).2
-          obtain ⟨j, hj, hji⟩ := exists_mem_ne h2 i
-          exact mem_biUnion.mpr ⟨j, mem_erase.mpr ⟨hji, (mem_inter.mp hj).2⟩,
-            mem_filter.mpr ⟨mem_univ _, hiB, (mem_inter.mp hj).1⟩⟩).trans card_biUnion_le)).trans_eq
-        (Nat.cast_sum _ _)).trans (sum_le_sum fun j hj => hp2 i hi j hj)).trans ?_
-      simp only [sum_const, nsmul_eq_mul, mul_assoc]
-      exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr card_erase_le) (by positivity)
-    refine le_of_sq_le_sq ?_ (by positivity)
-    rw [sq]
-    exact (mul_le_mul hb1 hb2 (by positivity) (by positivity)).trans_eq
-      (by simp only [mul_pow, Real.sq_sqrt (Nat.cast_nonneg _), Real.sq_sqrt hp0]; ring)
-  refine (sum_le_of_card_filter_le a _ (fun ω i => i ∈ B ω ∧ 2 ≤ #(B ω ∩ ltfSupport a))
+    refine card_filter_le_of_live_witness B (ltfSupport a) (fun ω => 2 ≤ #(B ω ∩ ltfSupport a))
+      (fun x y ω => y ≠ x ∧ x ∈ B ω ∧ y ∈ B ω) hp0 hp1 ?_ ?_ i hi
+    · intro x hx y hy
+      by_cases ne : y = x
+      · subst y
+        simpa using (show (0 : ℝ) ≤ p ^ 2 * Fintype.card Ω by positivity)
+      refine le_trans (Nat.cast_le.mpr (card_le_card ?_)) (hp2 x hx y (mem_erase.mpr ⟨ne, hy⟩))
+      exact fun _ h => mem_filter.mpr ⟨mem_univ _, (mem_filter.mp h).2.2⟩
+    · intro ω h x _ hx
+      obtain ⟨y, hy, ne⟩ := exists_mem_ne h x
+      exact ⟨y, (mem_inter.mp hy).2, ne, hx, (mem_inter.mp hy).1⟩
+  refine (sum_le_of_card_filter_le a _ (fun ω i => 2 ≤ #(B ω ∩ ltfSupport a) ∧ i ∈ B ω)
     (fun ω => (card_not_forcedToAtMostOne_ltfEval_le a θ (B ω)).trans_eq ?_)
     hpair_bound).trans_eq ?_
   · by_cases h2 : 2 ≤ #(B ω ∩ ltfSupport a)
-    · simp only [h2, and_true, ite_true, mul_assoc, ← sum_filter, filter_mem_eq_inter, inter_comm]
+    · simp only [h2, true_and, ite_true, mul_assoc, ← sum_filter, filter_mem_eq_inter, inter_comm]
     · simp [h2]
   · linear_combination (4 * (2 : ℝ) ^ Fintype.card ι * p * Real.sqrt p * (Fintype.card Ω : ℝ)) *
       Real.mul_self_sqrt (Nat.cast_nonneg (α := ℝ) #(ltfSupport a))

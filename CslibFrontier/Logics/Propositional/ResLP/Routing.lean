@@ -40,41 +40,6 @@ open Real Cslib.Multigraph Cslib.Circuits.Boolean.WeightedThreshold
 
 namespace Cslib.Logic.PL.ResLP.Tseitin
 
-variable {Ω ι : Type*} [Fintype Ω] [Fintype ι] [DecidableEq ι]
-
-omit [Fintype ι] in
-theorem witness_frequency (B : Ω → Finset ι) (S : Finset ι) (bad : Ω → Prop)
-    [DecidablePred bad] (W : ι → ι → Ω → Prop) [∀ i j, DecidablePred (W i j)]
-    {p : ℝ} (hp : 0 ≤ p)
-    (one : ∀ i ∈ S, (#{ω : Ω | i ∈ B ω} : ℝ) ≤ p * Fintype.card Ω)
-    (rare : ∀ i ∈ S, ∀ j ∈ S, (#{ω : Ω | W i j ω} : ℝ) ≤ p ^ 2 * Fintype.card Ω)
-    (cover : ∀ ω, bad ω → ∀ i ∈ S, i ∈ B ω → ∃ j ∈ S, W i j ω)
-    (i : ι) (hi : i ∈ S) :
-    (#{ω : Ω | bad ω ∧ i ∈ B ω} : ℝ) ≤ √(#S : ℝ) * p * √p * Fintype.card Ω := by
-  classical
-  let T := univ.filter fun ω => bad ω ∧ i ∈ B ω
-  have h₁ : (#T : ℝ) ≤ p * Fintype.card Ω :=
-    (Nat.cast_le.mpr (card_le_card fun _ h => mem_filter.mpr
-      ⟨mem_univ _, (mem_filter.mp h).2.2⟩)).trans (one i hi)
-  have sub : T ⊆ S.biUnion fun j => univ.filter (W i j) := by
-    intro ω h
-    obtain ⟨j, hj, e⟩ := cover ω (mem_filter.mp h).2.1 i hi (mem_filter.mp h).2.2
-    exact mem_biUnion.mpr ⟨j, hj, mem_filter.mpr ⟨mem_univ _, e⟩⟩
-  have h₂ : (#T : ℝ) ≤ (#S : ℝ) * (p ^ 2 * Fintype.card Ω) := by
-    refine (Nat.cast_le.mpr ((card_le_card sub).trans card_biUnion_le)).trans ?_
-    rw [Nat.cast_sum]
-    exact (sum_le_sum (fun j hj => rare i hi j hj)).trans_eq (by simp)
-  apply le_of_sq_le_sq _ (by positivity)
-  calc (#T : ℝ) ^ 2 = (#T : ℝ) * #T := sq _
-    _ ≤ _ := mul_le_mul h₁ h₂ (by positivity) (by positivity)
-    _ = _ := by
-      rw [mul_pow, mul_pow, mul_pow, Real.sq_sqrt (by positivity), Real.sq_sqrt hp]
-      ring
-
-end Cslib.Logic.PL.ResLP.Tseitin
-
-namespace Cslib.Logic.PL.ResLP.Tseitin
-
 variable {Ω ι J : Type*} [Fintype Ω] [Nonempty Ω] [Fintype ι] [DecidableEq ι] [Fintype J]
 
 /-- Every successful routing needs a surviving nonlocal atom. At least
@@ -153,30 +118,16 @@ instance portFintype {E : Type} {h : ℕ} [Fintype E] : Fintype (Port E h) :=
 
 variable {V : Type}
 
-def orient (e : Sym2 V) : V × V :=
-  Classical.choose (show ∃ p : V × V, e = s(p.1, p.2) by
-    obtain ⟨x, y, h⟩ : ∃ x y, e = s(x, y) := Sym2.ind (fun x y => ⟨x, y, rfl⟩) e
-    exact ⟨(x, y), h⟩)
-
-theorem oriented (e : Sym2 V) : e = s((orient e).1, (orient e).2) := by
-  exact Classical.choose_spec (show ∃ p : V × V, e = s(p.1, p.2) by
-    obtain ⟨x, y, h⟩ : ∃ x y, e = s(x, y) := Sym2.ind (fun x y => ⟨x, y, rfl⟩) e
-    exact ⟨(x, y), h⟩)
-
 variable {E : Type} {h : ℕ} (g : E → Sym2 V)
 
 def pick (e : E) (i : Fin (h + 1)) (j : Fin h) : V :=
-  if j.val < i.val then (orient (g e)).2 else (orient (g e)).1
-
-theorem endpoint (e : Sym2 V) (v : V) :
-    v ∈ e ↔ v = (orient e).1 ∨ v = (orient e).2 := by
-  nth_rw 1 [oriented e]
-  exact Sym2.mem_iff
+  if j.val < i.val then (g e).out.2 else (g e).out.1
 
 theorem pick_mem (e : E) (i : Fin (h + 1)) (j : Fin h) : pick g e i j ∈ g e := by
-  rw [endpoint (g e)]
   unfold pick
-  split <;> simp
+  split
+  · exact Sym2.out_snd_mem _
+  · exact Sym2.out_fst_mem _
 
 def label (ω : V → Word h) (e : E) (i : Fin (h + 1)) : Word h :=
   fun j => ω (pick g e i j) j
@@ -185,11 +136,11 @@ def live (ω : V → Word h) (p : Port E h) : Prop :=
   label g ω p.lane.1 p.stage = p.address
 
 def left (e : E × Bool) (x : Word h) (i : Fin (h + 1)) : Site V E h :=
-  Fin.cases (.inl (orient (g e.1)).1, x)
+  Fin.cases (.inl (g e.1).out.1, x)
     (fun j => (.inr (e, j), Function.update x j false)) i
 
 def right (e : E × Bool) (x : Word h) (i : Fin (h + 1)) : Site V E h :=
-  Fin.lastCases (.inl (orient (g e.1)).2, x)
+  Fin.lastCases (.inl (g e.1).out.2, x)
     (fun j => (.inr (e, j), Function.update x j false)) i
 
 def route (p : Port E h) : Sym2 (Site V E h) :=
@@ -198,14 +149,14 @@ def route (p : Port E h) : Sym2 (Site V E h) :=
 def anchor (ω : V → Word h) (v : V) : Site V E h := (.inl v, ω v)
 
 theorem start (ω : V → Word h) (e : E × Bool) :
-    left g e (label g ω e.1 0) 0 = anchor (E := E) ω (orient (g e.1)).1 := by
+    left g e (label g ω e.1 0) 0 = anchor (E := E) ω (g e.1).out.1 := by
   simp only [left, Fin.cases_zero, anchor, Prod.mk.injEq, true_and]
   funext j
   simp [label, pick]
 
 theorem finish (ω : V → Word h) (e : E × Bool) :
     right g e (label g ω e.1 (Fin.last h)) (Fin.last h) =
-      anchor (E := E) ω (orient (g e.1)).2 := by
+      anchor (E := E) ω (g e.1).out.2 := by
   simp only [right, Fin.lastCases_last, anchor, Prod.mk.injEq, true_and]
   funext j
   simp [label, pick]
@@ -312,7 +263,7 @@ namespace Cslib.Logic.PL.ResLP.Tseitin
 variable {V E F : Type} {h : ℕ} [DecidableEq V]
 
 /-- The Boolean equality indicator used for a single vertex charge. -/
-@[expose] public def delta (a : V) (b : V) := decide (a = b)
+def delta (a : V) (b : V) := decide (a = b)
 
 def edgeVal (v : V) (e : Sym2 V) (b : Bool) : Bool :=
   if v ∈ e ∧ ¬ e.IsDiag then b else 0
@@ -337,8 +288,8 @@ variable [DecidableEq E]
 
 theorem telescope (ω : V → Word h) (e : E × Bool) (y : Site V E h) (b : Bool) :
     (∑ i : Fin (h + 1), edgeVal y (route g ⟨e, i, label g ω e.1 i⟩) b) =
-    delta y (anchor ω (orient (g e.1)).1) * b +
-    delta y (anchor ω (orient (g e.1)).2) * b := by
+    delta y (anchor ω (g e.1).out.1) * b +
+    delta y (anchor ω (g e.1).out.2) * b := by
   simp only [route, edgeVal_mk, sum_add_distrib]
   rw [Fin.sum_univ_succ, Fin.sum_univ_castSucc (fun i =>
     delta y (right g e (label g ω e.1 i) i) * b), start, finish]
@@ -379,8 +330,8 @@ omit [Fintype V] in
 theorem host_load (bg : F → Sym2 (Site V E h)) (ω : V → Word h)
     (u : F → Bool) (w : Port E h → Bool) (z : Bits E) (y : Site V E h) :
     parityOn (incidence (host g bg) y) (andBits (place g ω u w z)) =
-    (∑ e : E × Bool, (delta y (anchor ω (orient (g e.1)).1) * z e +
-                     delta y (anchor ω (orient (g e.1)).2) * z e)) +
+    (∑ e : E × Bool, (delta y (anchor ω (g e.1).out.1) * z e +
+                     delta y (anchor ω (g e.1).out.2) * z e)) +
       parityOn (incidence bg y) u := by
   classical
   rw [load_eq, load_eq, Fintype.sum_sum_type]
@@ -406,7 +357,7 @@ theorem host_load (bg : F → Sym2 (Site V E h)) (ω : V → Word h)
 /-- A two-atom relaxation of the input rules, local to one vertex. -/
 @[expose] public def input {A : Type} (G : E → Sym2 V) (r : V)
     (value : A → Bits E → ℝ) (L : Finset A) :=
-  L.card ≤ 2 ∧ ∃ v, ∀ x, parityOn (incidence G v) (andBits x) = delta v r →
+  L.card ≤ 2 ∧ ∃ v, ∀ x, parityOn (incidence G v) (andBits x) = decide (v = r) →
     ∃ a ∈ L, 0 ≤ value a x
 
 omit [Fintype V] in
@@ -427,14 +378,14 @@ theorem transfer_input {A : Type} (bg : F → Sym2 (Site V E h))
     have hl := hz v
     rw [load_eq] at hl
     have e : ∀ i : E × Bool, edgeVal v (twins g i) (z i) =
-        delta v (orient (g i.1)).1 * z i + delta v (orient (g i.1)).2 * z i := by
+        delta v (g i.1).out.1 * z i + delta v (g i.1).out.2 * z i := by
       intro i
       unfold twins
-      nth_rw 1 [oriented (g i.1)]
+      nth_rw 1 [← Sym2.mk_fst_out_snd_out (g i.1)]
       exact edgeVal_mk ..
     simp_rw [e] at hl
     rw [hl, decide_eq_false ne.symm, Bool.false_xor, Bool.add_eq_xor]
-    simp [Bool.xor_comm]
+    simp [delta, Bool.xor_comm]
   · refine ⟨v₀, fun z _ _ _ => good _ ?_⟩
     push Not at q
     rw [host_load, hu]
@@ -521,7 +472,7 @@ theorem frequency (a : A) (i : Port E h) (hi : i ∈ ltfSupport (P.wire a)) :
     (#{ω : V → Word h | P.far g a ω ∧ i ∈ living g ω} : ℝ) ≤
       Real.sqrt (#(ltfSupport (P.wire a)) : ℝ) * (2 ^ h : ℝ)⁻¹ *
         Real.sqrt ((2 ^ h : ℝ)⁻¹) * Fintype.card (V → Word h) := by
-  refine witness_frequency (living g) (ltfSupport (P.wire a)) (P.far g a)
+  refine card_filter_le_of_live_witness (living g) (ltfSupport (P.wire a)) (P.far g a)
     (witness g) (by positivity) ?_ (fun p _ q _ => joint g p q) ?_ i hi
   · intro p _
     simpa [living] using single g p
@@ -590,12 +541,12 @@ theorem Tests.Valid.project {X Y : Type} {T : Tests A X} {U : Tests A Y}
     · exact .inr ⟨a, ma, fun y => by rw [eq]; exact neg _⟩
   · exact .inr (.inr ⟨b, hb, s, u, a, w, side, fun y => by simp only [eq, he]⟩)
 
-theorem need [Nonempty V] [Nonempty E]
+theorem need [Nonempty E]
     {bg : F → Sym2 (Site V E h)} (r : Site V E h) (s : V)
     (P : Scores (Port E h ⊕ F) A)
     {k d b K t n : ℕ} (room : Model.Room g k) (hg : (toSimpleGraph g).Connected)
     (deg : ∀ v, (univ.filter fun e => v ∈ g e).card ≤ d)
-    (hb : 0 < b) (hK : 0 < K) (budget : Fintype.card E * 2 ^ (4 * d) ≤ K * b)
+    (budget : Fintype.card E * 2 ^ (4 * d) ≤ K * b)
     (bound : K * t + 2 * b + 2 ≤ k)
     {D : ℕ → Finset A} (valid : Refutes (host g bg) r P D n)
     (short : n < 2 ^ t)
@@ -609,13 +560,9 @@ theorem need [Nonempty V] [Nonempty E]
   let M : Model g (fun v => delta v s) A :=
     ⟨loc, fun a z => P.val a (place g ω u w z), fun a => P.affine g u a ω w, hl⟩
   have odd : parityOn univ (fun v => delta v s) = true := by
-    rw [parityOn_eq_sum, sum_eq_single s]
-    · simp [delta]
-    · intro v _ hvs
-      simp [delta, hvs]; rfl
-    · simp
+    simp [delta, parityOn, filter_eq']
   apply short.not_ge
-  refine M.local_lower room hg odd deg hb hK budget bound
+  refine M.local_lower room hg odd deg budget bound
     (input := input (host g bg) r P.val)
     (fun L hL => transfer_input g bg ω u w r s hu P.val L hL) ?_ valid.2
   intro T eq
@@ -627,7 +574,7 @@ theorem host_bound [Fintype A] [Nonempty V] [Nonempty E]
     {k d b K t n : ℕ} (room : Model.Room g k) (hg : (toSimpleGraph g).Connected)
     (conn : (toSimpleGraph bg).Connected)
     (deg : ∀ v, (univ.filter fun e => v ∈ g e).card ≤ d)
-    (hb : 0 < b) (hK : 0 < K) (budget : Fintype.card E * 2 ^ (4 * d) ≤ K * b)
+    (budget : Fintype.card E * 2 ^ (4 * d) ≤ K * b)
     (bound : K * t + 2 * b + 2 ≤ k)
     {D : ℕ → Finset A} (valid : Refutes (host g bg) r P D n)
     (short : n < 2 ^ t) :
@@ -639,7 +586,7 @@ theorem host_bound [Fintype A] [Nonempty V] [Nonempty E]
   have pay := wire_budget P.wire (fun a ω => P.offset g (u ω) a ω) (living g)
     univ (by rw [card_univ]; omega) (P.far g) (p := (2 ^ h : ℝ)⁻¹)
     (P.frequency g) (fun ω _ w =>
-      need r s P room hg deg hb hK budget bound valid short ω (u ω) (hu ω) w)
+      need r s P room hg deg budget bound valid short ω (u ω) (hu ω) w)
   exact pay.trans (mul_le_mul_of_nonneg_left (by exact_mod_cast P.wires_le) (by positivity))
 
 end Cslib.Logic.PL.ResLP.Tseitin
@@ -674,8 +621,7 @@ theorem route_degree (g : E → Sym2 V)
         obtain ⟨rfl, rfl⟩ := hl
         refine mem_image.mpr ⟨(e, true), ?_, rfl⟩
         simp only [T, S, mem_product, mem_univ, and_true, mem_filter, true_and]
-        rw [endpoint (g e.1)]
-        simp
+        exact Sym2.out_fst_mem _
       | succ i => simp [left] at hl
     · change (Sum.inl v, x) = right g e w i at hr
       cases i using Fin.lastCases with
@@ -684,8 +630,7 @@ theorem route_degree (g : E → Sym2 V)
         obtain ⟨rfl, rfl⟩ := hr
         refine mem_image.mpr ⟨(e, false), ?_, rfl⟩
         simp only [T, S, mem_product, mem_univ, and_true, mem_filter, true_and]
-        rw [endpoint (g e.1)]
-        simp
+        exact Sym2.out_snd_mem _
       | cast j => simp [right] at hr
   | inr v =>
     obtain ⟨e, j⟩ := v
@@ -788,8 +733,7 @@ lemma target_room {r : ℕ} (size : Fintype.card V = base r) (g : E → Sym2 V)
     (ex : (Fintype.card V : ℕ∞) ≤ 18000 * minBalancedCut g) :
     Model.Room g (3 * slots r) := by
   have b : 0 < slots r := by unfold slots; omega
-  have big : 3 ≤ Fintype.card V := by rw [size, base, scale]; omega
-  have : Nonempty V := Fintype.card_pos_iff.mp (by omega)
+  have big : 2 ≤ Fintype.card V := by rw [size, base, scale]; omega
   apply room_of_cut big deg
   by_contra! h
   have cmp := ex.trans (mul_le_mul_right h 18000)
@@ -814,7 +758,7 @@ theorem stage {r : ℕ} [Nonempty V] [Nonempty E]
       ac_rfl
     have cap : rate * (3 * r) + 2 * slots r + 2 ≤ 3 * slots r := by unfold slots; omega
     have bound := host_bound u P (target_room size g deg ex) hg conn deg
-      (by unfold slots; omega) (by unfold rate scale; positivity) budget cap valid short
+      budget cap valid short
     exact (convert_cost _ _ bound).trans (by omega)
   · omega
 

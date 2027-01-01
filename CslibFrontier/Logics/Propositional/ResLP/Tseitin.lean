@@ -110,17 +110,13 @@ variable [Fintype V] [DecidableEq V] [Fintype F] [DecidableEq F]
 /-- Tseitin with one charged vertex and a direct substitution of two fresh bits
 per edge. Parallel edges keep distinct pairs. A loop has no incidence. -/
 @[expose] public def formula (G : F → Sym2 V) (r : V) : CNF (F × Bool) :=
-  (CNF.tseitinFormula G (fun v => delta v r)).flatMap expandClause
+  (CNF.tseitinFormula G (fun v => decide (v = r))).flatMap expandClause
 
 /-- The two-bit substitution preserves the single-charge contradiction. -/
 public theorem unsat (G : F → Sym2 V) (r : V) : ¬ (formula G r).Satisfiable := by
   rintro ⟨x, h⟩
-  have one : parityOn univ (fun v => delta v r) = true := by
-    rw [parityOn_eq_sum, sum_eq_single r]
-    · simp [delta]
-    · intro v _ hvr
-      simp [delta, hvr]; rfl
-    · simp
+  have one : parityOn univ (fun v => decide (v = r)) = true := by
+    simp [parityOn, filter_eq']
   apply CNF.not_satisfiable_tseitinFormula (ends := G) one
   exact ⟨andBits x, (CNF.eval_eq_true_iff ..).mpr fun c hc => by
     rw [← eval_expand]; exact (CNF.eval_flatMap_eq_true_iff ..).mp h c hc⟩
@@ -142,7 +138,7 @@ public theorem formula_size {G : F → Sym2 V} (r : V) {d : ℕ}
 
 theorem input_holds {G : F → Sym2 V} {r : V} {c : Clause (F × Bool)}
     (hc : c ∈ formula G r) :
-    ∃ v, ∀ x, parityOn (incidence G v) (andBits x) = delta v r → c.toIneq.Holds x := by
+    ∃ v, ∀ x, parityOn (incidence G v) (andBits x) = decide (v = r) → c.toIneq.Holds x := by
   obtain ⟨a, ma, e⟩ := List.mem_flatMap.mp hc
   obtain ⟨v, hv⟩ := CNF.mem_tseitinFormula.mp ma
   refine ⟨v, fun x h => (Clause.holds_toIneq_iff ..).mpr ?_⟩

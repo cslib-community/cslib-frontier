@@ -330,13 +330,7 @@ private theorem choose_many {U V : Type*} (L : Finset U) (C : Finset V) (r : U �
   let count := fun c => (L.filter fun l => r l c).card
   obtain ⟨c, hc, mx⟩ := C.exists_max_image count nc
   refine ⟨c, hc, Nat.le_of_mul_le_mul_right ?_ pos⟩
-  calc L.card * b = ∑ _l ∈ L, b := by simp
-    _ ≤ _ := sum_le_sum hits
-    _ = ∑ v ∈ C, count v := by
-      simpa [bipartiteAbove, bipartiteBelow, count] using
-        (sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow (s := L) (t := C) r)
-    _ ≤ ∑ _v ∈ C, count c := sum_le_sum mx
-    _ = C.card * count c := by simp
+  calc L.card * b ≤ C.card * count c := card_mul_le_card_mul r hits mx
     _ ≤ K * b * count c := Nat.mul_le_mul_right _ small
     _ = K * count c * b := by ring
 
@@ -701,10 +695,11 @@ variable {V E A : Type} [Fintype V] [DecidableEq V] [Fintype E] [DecidableEq E]
   {g : E → Sym2 V} {χ : V → Bool}
 
 /-- A balanced cut lower bound supplies room to move single defects. -/
-public theorem room_of_cut [Nonempty V] {k d : ℕ} (nv : 3 ≤ Fintype.card V)
+public theorem room_of_cut {k d : ℕ} (nv : 2 ≤ Fintype.card V)
     (deg : ∀ v, (univ.filter fun e => v ∈ g e).card ≤ d)
     (cut : ((k * (2 * d) : ℕ) : ℕ∞) < minBalancedCut g) : Model.Room g k := by
   intro T ht v
+  have : Nonempty V := ⟨v⟩
   obtain ⟨r, hr⟩ := enough (S := T) deg
     ((ENat.natCast_le_natCast.mpr (Nat.mul_le_mul_right _ ht)).trans_lt cut)
   have size : 1 < (compOf g (pins g T) r).card := by unfold big at hr; omega
@@ -725,11 +720,11 @@ theorem twin_conn (hg : (toSimpleGraph g).Connected) : (toSimpleGraph (twins g))
   exact toSimpleGraph_adj.mpr ⟨ne, (e, false), eq⟩
 
 /-- Short DAGs cannot refute a doubled Tseitin system with only local truth tests. -/
-public theorem Model.local_lower [Nonempty V] [DecidableEq A] (M : Model g χ A)
+public theorem Model.local_lower [DecidableEq A] (M : Model g χ A)
     {k d b K t n : ℕ} (room : Model.Room g k) (hg : (toSimpleGraph g).Connected)
     (odd : parityOn univ χ = true)
     (deg : ∀ v, (univ.filter fun e => v ∈ g e).card ≤ d)
-    (hb : 0 < b) (hK : 0 < K) (budget : Fintype.card E * 2 ^ (4 * d) ≤ K * b)
+    (budget : Fintype.card E * 2 ^ (4 * d) ≤ K * b)
     (bound : K * t + 2 * b + 2 ≤ k)
     {D : ℕ → Finset A} {input : Finset A → Prop} (start : ∀ L, input L → M.Initial L)
     (valid : ∀ (T : Tests A (Bits E)), T.score = M.score → T.Valid input D n)
@@ -738,7 +733,15 @@ public theorem Model.local_lower [Nonempty V] [DecidableEq A] (M : Model g χ A)
   let bank := (range n).image D
   have size : bank.card < 2 ^ t := by
     exact (card_image_le.trans (card_range _).le).trans_lt h
-  obtain ⟨r, hr, _⟩ := room ∅ (by simp) (Classical.arbitrary V)
+  have : Nonempty V := hg.nonempty
+  let v := Classical.arbitrary V
+  obtain ⟨r, hr, ne⟩ := room ∅ (by simp) v
+  obtain ⟨e, _⟩ := (connected_toSimpleGraph_iff g).mp hg |>.2 {v}
+    (singleton_nonempty _) (fun h => ne (mem_singleton.mp (h.symm ▸ mem_univ r)))
+  have live : 0 < Fintype.card E := Fintype.card_pos_iff.mpr ⟨e⟩
+  have pos : 0 < K * b := lt_of_lt_of_le (by positivity) budget
+  have hb : 0 < b := Nat.pos_of_mul_pos_left pos
+  have hK : 0 < K := Nat.pos_of_mul_pos_right pos
   obtain ⟨x, hx⟩ := Tseitin.exists_forall_parityOn_incidence_eq (twin_conn hg) χ r
   have vx : M.board.valid ∅ x := ⟨r, hr, fun v => by simpa [odd] using hx v⟩
   obtain ⟨S, w, hw, sz, nr⟩ := Board.finish vx hb hK (card_read deg) budget bank size
