@@ -62,12 +62,12 @@ public theorem avg_eq_coord_eq {ι : Type} [Fintype ι] [DecidableEq ι]
   · simp [hf]
 
 /-- Stage-1 key-hit predicate matching `(a, ib, sk ib)`. -/
-@[expose] public def badKeyPred1 [DecidableEq Salt] [DecidableEq K]
+private def badKeyPred1 [DecidableEq Salt] [DecidableEq K]
     (a : Salt) (sk : LamportSK L K) : LamportOracleDom Salt L K → Bool :=
   fun (a', ib, k) => decide (a' = a ∧ k = sk ib)
 
 /-- Stage-2 unrevealed key-hit predicate matching `(a, (i, b), sk (i, b))` with `b != m0 i`. -/
-@[expose] public def badKeyPred2 [DecidableEq Salt] [DecidableEq K]
+private def badKeyPred2 [DecidableEq Salt] [DecidableEq K]
     (a : Salt) (m0 : BitString L) (sk : LamportSK L K) : LamportOracleDom Salt L K → Bool :=
   fun (a', (i, b), k) => decide (a' = a ∧ b ≠ m0 i ∧ k = sk (i, b))
 
@@ -100,13 +100,13 @@ private noncomputable def badKeyCont2Half [DecidableEq K] (hL : 0 < L) (m0 : Bit
     else pure false
 
 /-- Single blind preimage check against target `y ib` at query `(a, ib, k)`. -/
-@[expose] public def blindForge [DecidableEq R] (a : Salt) (y : LamportPK L R)
+private def blindForge [DecidableEq R] (a : Salt) (y : LamportPK L R)
     (ib : Fin L × Bool) (k : K) :
     ProbOracleComp (fun _ : LamportOracleDom Salt L K => R) Bool :=
   ProbOracleComp.query (a, ib, k) >>= fun r => pure (decide (r = y ib))
 
 /-- Stage-2 blind forgery continuation after the adversary outputs its second-stage action. -/
-@[expose] public noncomputable def blindCont2 [DecidableEq R] (hL : 0 < L) (a : Salt)
+public noncomputable def blindCont2 [DecidableEq R] (hL : 0 < L) (a : Salt)
     (y : LamportPK L R) (m0 : BitString L) :
     SaltedLamportQuery L K State → ProbOracleComp (fun _ : LamportOracleDom Salt L K => R) Bool
   | .sign _ _ => pure false
@@ -117,7 +117,7 @@ private noncomputable def badKeyCont2Half [DecidableEq K] (hL : 0 < L) (m0 : Bit
     else pure false
 
 /-- Key-hit and unrevealed-key-guess bad event across both stages of the `EUF-1-CMA` game. -/
-@[expose] public noncomputable def badKeyProg [DecidableEq Salt] [DecidableEq K] (hL : 0 < L)
+public noncomputable def badKeyProg [DecidableEq Salt] [DecidableEq K] (hL : 0 < L)
     (a : Salt) (sk : LamportSK L K) (y : LamportPK L R) (H : LamportOracleDom Salt L K → R)
     (B : SaltedLamportChallenge Salt L K R State →
       ProbOracleComp (fun _ : LamportOracleDom Salt L K => R) (SaltedLamportQuery L K State)) :
@@ -132,7 +132,7 @@ private noncomputable def badKeyCont2Half [DecidableEq K] (hL : 0 < L) (m0 : Bit
         (B ⟨a, y, some (st, skRev)⟩) (badKeyCont2 hL m0 sk)
 
 /-- Blind target-preimage experiment produced after separating key-recovery hits. -/
-@[expose] public noncomputable def blindWin [DecidableEq Salt] [DecidableEq K] [DecidableEq R]
+public noncomputable def blindWin [DecidableEq Salt] [DecidableEq K] [DecidableEq R]
     (hL : 0 < L) (a : Salt) (sk : LamportSK L K) (y : LamportPK L R)
     (B : SaltedLamportChallenge Salt L K R State →
       ProbOracleComp (fun _ : LamportOracleDom Salt L K => R) (SaltedLamportQuery L K State)) :
@@ -375,7 +375,7 @@ private theorem avg_badKeyStage2_le [Fintype K] [Nonempty K] [DecidableEq K]
 
 /-- Average of `badKeyProg` over a uniform Lamport secret key `sk` is at most
 `(2 * T + 1) / |K|`. -/
-public theorem avg_badKeyProg_le [Fintype K] [Nonempty K] [DecidableEq K]
+private theorem avg_badKeyProg_le [Fintype K] [Nonempty K] [DecidableEq K]
     [DecidableEq Salt] {T : ℕ} (hL : 0 < L) (a : Salt) (y : LamportPK L R)
     (H : LamportOracleDom Salt L K → R)
     (B : SaltedLamportChallenge Salt L K R State →
