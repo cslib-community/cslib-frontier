@@ -5,7 +5,6 @@ Authors: Samuel Schlesinger
 -/
 import VersoManual
 import CslibFrontier.GameTheory.Bimatrix.ApproxNashSupportSearch.Tightness
-import CslibFrontier.GameTheory.Bimatrix.ApproxNashSupportSearch.Tightness
 import CslibFrontier.GameTheory.Bimatrix.BestResponsePolytope
 import CslibFrontier.GameTheory.Bimatrix.Existence
 import CslibFrontier.GameTheory.Congestion.Affine
@@ -35,6 +34,7 @@ over general Mathlib real analysis, convexity and measure theory, while making c
 games and hypothesis classes easy to construct and verify.
 
 ```
+import CslibFrontier.GameTheory.Bimatrix.ApproxNashSupportSearch.Tightness
 import CslibFrontier.GameTheory.Bimatrix.BestResponsePolytope
 import CslibFrontier.GameTheory.Bimatrix.Existence
 import CslibFrontier.GameTheory.Congestion.Affine
