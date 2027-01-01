@@ -104,7 +104,7 @@ theorem hmacMDTouchedBool_eq_true_iff {H B : Type} [DecidableEq H] (iv : H)
   simp [hmacMDTouchedBool, hmacMDTouched]
 
 /-- Collision bound against `iv` and the three per-entry projections `(src, out, embedInv blk)`. -/
-theorem toOuterMeasure_uniformOfFintype_hmacMDTouched_le {H B β : Type}
+private theorem toOuterMeasure_uniformOfFintype_hmacMDTouched_le {H B β : Type}
     [Fintype H] [Nonempty H] (iv : H) (embedInv : B → Option H)
     (T : List ((H × B) × H)) (G : H → β × Bool)
     (hbad : ∀ v, (G v).2 = true → hmacMDTouched iv embedInv T v) :
@@ -342,7 +342,8 @@ theorem hmacMDPhase1_P_support_cases {H B : Type}
             simp only [he] at hmem
             supp_cases hmem
             refine Or.inr (Or.inr (Or.inr (Or.inl ⟨rfl, hi, ho, hop, ?_, rfl⟩)))
-            intro h ms hh; cases hh
+            intro h ms hh
+            cases hh
           | some h =>
             simp only [he] at hmem
             cases ht : st.tree h with
@@ -352,7 +353,7 @@ theorem hmacMDPhase1_P_support_cases {H B : Type}
               refine Or.inr (Or.inr (Or.inr (Or.inl ⟨rfl, hi, ho, hop, ?_, rfl⟩)))
               intro h' ms hh hth
               cases hh
-              rw [ht] at hth; cases hth
+              cases ht.symm.trans hth
             | some ms =>
               simp only [ht] at hmem
               cases hc : st.cacheF.lookup ms with
@@ -370,7 +371,7 @@ theorem hmacMDPhase1_P_support_cases {H B : Type}
           supp_cases hmem
           exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨rfl, hi, ho, hop, rfl⟩)))))
 
-theorem hmacMDPhase1_map_state_P {H B : Type}
+private theorem hmacMDPhase1_map_state_P {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     (iv : H) (ipad opad : B) (embedInv : B → Option H) (p : H × B)
     (st : HMACMDCoupledState H B) :
@@ -423,7 +424,7 @@ theorem hmacMDPhase1_map_state_P {H B : Type}
         · simp only [hop, ↓reduceIte, hmacMDStepInner, interp_norm, ProbComp.eval_uniform, pmf_norm]
           rfl
 
-theorem hmacMDPhase1_map_state {H B : Type}
+private theorem hmacMDPhase1_map_state {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     (iv : H) (ipad opad : B) (embedInv : B → Option H)
     (D : IndiffDistinguisher (List B) H (H × B) H) :
@@ -504,7 +505,9 @@ private theorem hmacMDPhase1_P_bad {H B : Type}
     have heq : ((PMF.uniformOfFintype H).map fun y => (y, F y)).toOuterMeasure
         {x | x.2.bad = true} =
         ((PMF.uniformOfFintype H).map fun y => (y, (F y).bad)).toOuterMeasure {x | x.2 = true} :=
-      by rw [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_map_apply]; rfl
+      by
+      rw [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_map_apply]
+      rfl
     rw [heq]
     exact hmap.trans (touched_mul_le_scaled st.table.length (Fintype.card H))
   dsimp only [hmacMDPhase1Handler]
@@ -523,8 +526,9 @@ private theorem hmacMDPhase1_P_bad {H B : Type}
             rw [PMF.toOuterMeasure_map_apply]
             have hpre : (fun y : H => (y, hmacMDStepLeafMiss st p ms y)) ⁻¹'
                 {x | x.2.bad = true} = ∅ := by
-              ext y; simp [hmacMDStepLeafMiss, hs]
-            rw [hpre]; simp
+              ext y
+              simp [hmacMDStepLeafMiss, hs]
+            simp [hpre]
         · exact hstep_le _ fun y hy => (hmacMDTouchedBool_eq_true_iff ..).mp (by
             simpa [hmacMDStepNonLeaf, hs] using hy)
       · exact hstep_le _ fun y hy => (hmacMDTouchedBool_eq_true_iff ..).mp (by
@@ -617,7 +621,9 @@ theorem hmacMDPhase2Blocks_grow {H B : Type}
     obtain ⟨hb1, ht1, hc1⟩ :=
       hmacMDPhase1_step_mono iv ipad opad embedInv (.inr (.inr (h, b))) st y.1 y.2 hy
     obtain ⟨hl2, hb2, ht2, hc2, hq2⟩ := ih y.1 y.2 hrest
-    exact ⟨by simp only [List.length_cons]; omega, fun hb => hb2 (hb1 hb),
+    exact ⟨Nat.le_trans hl2 (by
+        simp only [List.length_cons]
+        omega), fun hb => hb2 (hb1 hb),
       fun e he => ht2 e (ht1 e he), fun e he => hc2 e (hc1 e he), hq2.trans hq1⟩
 
 theorem hmacMDPhase2One_grow {H B : Type}
@@ -664,7 +670,7 @@ theorem hmacMDPhase2All_mono {H B : Type}
     exact ⟨fun h => hb2 (hb1 h), fun e he => ht2 e (ht1 e he),
       fun e he => hc2 e (hc1 e he), hq2.trans hq1⟩
 
-theorem hmacMDPhase2One_bad_le {H B : Type}
+private theorem hmacMDPhase2One_bad_le {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     (iv : H) (ipad opad : B) (embed : H → B) (embedInv : B → Option H)
     (ms : List B) (st : HMACMDCoupledState H B) (hs : st.bad = false) :
@@ -685,15 +691,15 @@ theorem hmacMDPhase2One_bad_le {H B : Type}
       (hk : ∀ y ∈ p.support, y.2.bad = false →
         (k y).toOuterMeasure {x | x.2.bad = true} ≤ (b * (2 * y.2.table.length + b) : ℕ) * δ) :
       (p.bind k).toOuterMeasure {x | x.2.bad = true} ≤ ((a + b) * (2 * t + (a + b)) : ℕ) * δ := by
-    refine (Probability.PMF.toOuterMeasure_bind_le_add p k {x | x.2.bad = true} _
-      ((b * (2 * (t + a) + b) : ℕ) * δ) fun y hy hnb => ?_).trans ?_
-    · have hl := hgrow y hy
-      exact (hk y hy (Bool.eq_false_iff.mpr hnb)).trans (by gcongr)
-    · refine (add_le_add hp le_rfl).trans ?_
-      rw [← add_mul, ← Nat.cast_add]
-      exact le_of_eq (by
-        congr 2
-        ring)
+    have htail : ∀ y ∈ p.support, y ∉ {x | x.2.bad = true} →
+        (k y).toOuterMeasure {x | x.2.bad = true} ≤ (b * (2 * (t + a) + b) : ℕ) * δ :=
+      fun y hy hnb => (hk y hy (Bool.eq_false_iff.mpr hnb)).trans (by
+        have := hgrow y hy
+        gcongr)
+    refine (Probability.PMF.toOuterMeasure_bind_le_add p k _ _ _ htail).trans
+      ((add_le_add hp le_rfl).trans_eq ?_)
+    rw [← add_mul, ← Nat.cast_add]
+    exact congrArg (fun n : ℕ => (n : ℝ≥0∞) * δ) (by ring)
   have hstep_blocks (ivIn : H) (t : HMACMDCoupledState H B) (ht : t.bad = false) :
       (hmacMDPhase2Blocks iv ipad opad embedInv ivIn ms t).toOuterMeasure
         {x | x.2.bad = true} ≤ (ms.length * (2 * t.table.length + ms.length) : ℕ) * δ := by
@@ -703,9 +709,7 @@ theorem hmacMDPhase2One_bad_le {H B : Type}
       foldlM_toOuterMeasure_bad_quad_le
         (step := fun acc b => hmacMDPhase1Handler iv ipad opad embedInv (.inr (.inr (acc, b))))
         (bad := fun s => s.bad = true) (fun _ => 1) (fun s => s.table.length) δ
-        (fun acc b s hsb => by
-          simpa only [one_mul] using
-            hmacMDPhase1_P_bad iv ipad opad embedInv (acc, b) s (Bool.eq_false_iff.mpr hsb))
+        (fun acc b s hsb => hP (acc, b) s (Bool.eq_false_iff.mpr hsb))
         (fun acc b s _ x hx _ => (hmacMDPhase1_P_grow iv ipad opad embedInv (acc, b) s hx).1)
         ms ivIn t (by simp [ht])
   simpa only [show 1 + (1 + (ms.length + 1)) = ms.length + 3 by omega] using
@@ -717,7 +721,7 @@ theorem hmacMDPhase2One_bad_le {H B : Type}
           (fun y3 hy3 => (hmacMDPhase2Blocks_grow iv ipad opad embedInv y1.1 ms y2.2 y3 hy3).1)
           fun y3 _ hnb3 => hP (y2.1, embed y3.1) y3.2 hnb3
 
-theorem hmacMDPhase2All_bad_le {H B : Type}
+private theorem hmacMDPhase2All_bad_le {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     (iv : H) (ipad opad : B) (embed : H → B) (embedInv : B → Option H)
     (mss : List (List B)) (st : HMACMDCoupledState H B) (hs : st.bad = false) :
@@ -748,44 +752,38 @@ theorem hmacMDCoupledRun_bad_le {H B : Type}
     (hQ : D.CostBounded hmacMDCost Q) :
     (hmacMDCoupledRun iv ipad opad embed embedInv D).toOuterMeasure {x | x.2.bad = true} ≤
       ((3 * Q ^ 2 : ℕ) : ℝ≥0∞) * (2 * Fintype.card H : ℝ≥0∞)⁻¹ := by
-  have h : (hmacMDCoupledRun iv ipad opad embed embedInv D).toOuterMeasure {x | x.2.bad = true} ≤
-      ((Q + ((hmacMDCoupledInit (H := H) (B := B)).hQueries.map
-          fun ms => ms.length + 3).sum) *
-        (2 * (hmacMDCoupledInit (H := H) (B := B)).table.length + Q +
-          ((hmacMDCoupledInit (H := H) (B := B)).hQueries.map
-            fun ms => ms.length + 3).sum) : ℕ) *
-        ((3 : ℝ≥0∞) * (2 * Fintype.card H : ℝ≥0∞)⁻¹) := by
-    unfold hmacMDCoupledRun hmacMDCoupledFrom
-    refine indiffCoupled_bad_le (fun ms => ms.length + 3)
-      (hmacMDPhase1Handler iv ipad opad embedInv)
-      (hmacMDPhase2All iv ipad opad embed embedInv)
-      (fun s => s.bad) (fun s => s.table.length) (fun s => s.hQueries)
-      ((3 : ℝ≥0∞) * (2 * Fintype.card H : ℝ≥0∞)⁻¹) (fun _ => rfl) ?_ ?_
-      (fun p st hs => hmacMDPhase1_P_bad iv ipad opad embedInv p st hs)
-      (fun p st _ _ hy => hmacMDPhase1_P_grow iv ipad opad embedInv p st hy)
-      (fun mss st hs => hmacMDPhase2All_bad_le iv ipad opad embed embedInv mss st hs)
-      (D := D) (Q := Q) ?_ hmacMDCoupledInit rfl
-    · intro ms st hs
-      dsimp only [hmacMDPhase1Handler]
-      cases st.cacheF.lookup ms with
-      | some _ => simp [hs, PMF.toOuterMeasure_pure_apply]
-      | none =>
-        rw [PMF.toOuterMeasure_map_apply]
-        have hpre : (fun z : H => (z, hmacMDStepHMiss st ms z)) ⁻¹'
-            {x | x.2.bad = true} = ∅ := by
-          ext z; simp [hmacMDStepHMiss, hs]
-        rw [hpre]; simp
-    · intro ms st _ y hy
-      unfold hmacMDPhase1Handler at hy
-      cases hc : st.cacheF.lookup ms with
-      | some _ => simp only [hc] at hy; supp_cases hy; exact ⟨le_rfl, rfl⟩
-      | none => simp only [hc] at hy; supp_cases hy; exact ⟨le_rfl, rfl⟩
-    · convert hQ using 1
+  have h := indiffCoupled_bad_le (fun ms => ms.length + 3)
+    (hmacMDPhase1Handler iv ipad opad embedInv)
+    (hmacMDPhase2All iv ipad opad embed embedInv)
+    (fun s => s.bad) (fun s => s.table.length) (fun s => s.hQueries)
+    ((3 : ℝ≥0∞) * (2 * Fintype.card H : ℝ≥0∞)⁻¹) (fun _ => rfl) ?_ ?_
+    (fun p st hs => hmacMDPhase1_P_bad iv ipad opad embedInv p st hs)
+    (fun p st _ _ hy => hmacMDPhase1_P_grow iv ipad opad embedInv p st hy)
+    (fun mss st hs => hmacMDPhase2All_bad_le iv ipad opad embed embedInv mss st hs)
+    (D := D) (Q := Q) (by
+      convert hQ using 1
       funext q
-      cases q <;> rfl
-  refine (by simpa [hmacMDCoupledInit, sq] using h : _ ≤
-    ((Q * Q : ℕ) : ℝ≥0∞) * ((3 : ℝ≥0∞) * (2 * Fintype.card H : ℝ≥0∞)⁻¹)).trans_eq ?_
-  push_cast
-  ring
+      cases q <;> rfl) hmacMDCoupledInit rfl
+  · refine (by simpa [hmacMDCoupledRun, hmacMDCoupledFrom, hmacMDCoupledInit, sq] using h :
+      _ ≤ ((Q * Q : ℕ) : ℝ≥0∞) * ((3 : ℝ≥0∞) * (2 * Fintype.card H : ℝ≥0∞)⁻¹)).trans_eq ?_
+    push_cast
+    ring
+  · intro ms st hs
+    dsimp only [hmacMDPhase1Handler]
+    cases st.cacheF.lookup ms with
+    | some _ => simp [hs, PMF.toOuterMeasure_pure_apply]
+    | none =>
+      rw [PMF.toOuterMeasure_map_apply]
+      have hpre : (fun z : H => (z, hmacMDStepHMiss st ms z)) ⁻¹'
+          {x | x.2.bad = true} = ∅ := by
+        ext z
+        simp [hmacMDStepHMiss, hs]
+      simp [hpre]
+  · intro ms st _ y hy
+    unfold hmacMDPhase1Handler at hy
+    cases hc : st.cacheF.lookup ms <;> simp only [hc] at hy
+    all_goals
+      supp_cases hy
+      exact ⟨le_rfl, rfl⟩
 
 end Cslib.Crypto.Internal

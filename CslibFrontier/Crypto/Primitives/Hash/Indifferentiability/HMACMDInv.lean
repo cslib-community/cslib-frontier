@@ -170,7 +170,7 @@ private theorem hmacMDChainWalk_cons_preserve {H B : Type} [DecidableEq H] [Deci
   | cons b bs ih =>
     simp only [hmacMDChainWalk, Option.bind_eq_some_iff] at hw ⊢
     obtain ⟨h', hl, hrest⟩ := hw
-    have hne : (h, b) ≠ p := fun heq => by rw [heq, hp] at hl; cases hl
+    have hne : (h, b) ≠ p := fun heq => by simp [heq, hp] at hl
     exact ⟨h', by rw [List.lookup_cons_of_ne hne, hl], ih hrest⟩
 
 theorem hmacMDGoodInv_walk_tree {H B : Type} [DecidableEq H] [DecidableEq B]
@@ -203,7 +203,7 @@ private theorem hmacMDChainWalk_cons_not_in_tree {H B : Type} [DecidableEq H] [D
       have htu := hmacMDGoodInv_walk_tree hinv hivIn hw
       have hne : (u, b) ≠ p := fun heq => by
         rw [← (Prod.mk.inj heq).1] at hp_tree
-        rw [hp_tree] at htu; cases htu
+        simp [hp_tree] at htu
       simp only [Option.bind_some, List.lookup_cons_of_ne hne]
 
 private theorem hmacMDFresh_facts {H B : Type} [DecidableEq H] [DecidableEq B]
@@ -258,7 +258,8 @@ theorem hmacMDWalk_cons_ipad_none {H B : Type} [DecidableEq H] [DecidableEq B]
       rw [List.lookup_cons_of_ne (fun h => hne_ivOut (congrArg Prod.fst h)), hy_blk ivOut]
     | cons b bs =>
       simp only [hmacMDChainWalk, Option.bind_some]
-      rw [List.lookup_cons_of_ne (fun h => hne_iv (congrArg Prod.fst h)), hy_src b]; rfl
+      rw [List.lookup_cons_of_ne (fun h => hne_iv (congrArg Prod.fst h)), hy_src b]
+      rfl
 
 theorem hmacMDWalk_cons_opad_none {H B : Type} [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embed : H → B} {embedInv : B → Option H}
@@ -361,7 +362,7 @@ theorem hmacMDGoodInv_cons_ipad {H B : Type} [DecidableEq H] [DecidableEq B]
       · rw [hvy, List.lookup_cons_of_ne (fun h => hne_iv (congrArg Prod.fst h)), hy_src b] at h2
         cases h2
       · simp [Function.update_of_ne hvy] at h1
-    completed_eq_cache := fun ms v h => by rw [hwalk_none ms] at h; cases h
+    completed_eq_cache := fun ms v h => by simp [hwalk_none ms] at h
     pending_in_hQueries := fun ms hc _ => hinv.pending_in_hQueries ms hc (by simp [hmacMDWalk, hp])
     hQueries_in_cache := hinv.hQueries_in_cache
   }
@@ -386,7 +387,8 @@ theorem hmacMDGoodInv_cons_opad {H B : Type} [DecidableEq H] [DecidableEq B]
     tree_ne_iv := hinv.tree_ne_iv
     opad_sep := fun ivOut h => by
       simp only [List.lookup_cons_self, Option.some.injEq] at h
-      subst h; exact ⟨hne_iv, hy_tree⟩
+      subst h
+      exact ⟨hne_iv, hy_tree⟩
     tree_dom := fun v hv =>
       let ⟨q, hq, h⟩ := hinv.tree_dom v hv
       ⟨q, List.mem_cons_of_mem _ hq, h⟩
@@ -396,9 +398,9 @@ theorem hmacMDGoodInv_cons_opad {H B : Type} [DecidableEq H] [DecidableEq B]
     tree_step := fun v blks b w h1 h2 => by
       have hne : (v, b) ≠ (iv, opad) := fun heq => by
         obtain ⟨rfl, _⟩ := Prod.mk.inj heq
-        dsimp only at h1; rw [hinv.tree_ne_iv] at h1; cases h1
+        simp [hinv.tree_ne_iv] at h1
       exact hinv.tree_step v blks b w h1 (by rwa [List.lookup_cons_of_ne hne] at h2)
-    completed_eq_cache := fun ms v h => by rw [hwalk_none ms] at h; cases h
+    completed_eq_cache := fun ms v h => by simp [hwalk_none ms] at h
     pending_in_hQueries := fun ms hc _ =>
       hinv.pending_in_hQueries ms hc (by simp [hmacMDWalk, hp])
     hQueries_in_cache := hinv.hQueries_in_cache
@@ -432,7 +434,7 @@ theorem hmacMDGoodInv_cons_nonleaf_no_tree {H B : Type} [DecidableEq H] [Decidab
     tree_step := fun v blks b w h1 h2 => by
       have hne : (v, b) ≠ p := fun heq => by
         have hv : v = p.1 := congrArg Prod.fst heq
-        dsimp only at h1; rw [hv, hp_tree] at h1; cases h1
+        simp [hv, hp_tree] at h1
       exact hinv.tree_step v blks b w h1 (by rwa [List.lookup_cons_of_ne hne] at h2)
     completed_eq_cache := fun ms v h => hinv.completed_eq_cache ms v (by rwa [hwalk_eq ms] at h)
     pending_in_hQueries := fun ms hc h =>
@@ -473,10 +475,12 @@ private theorem hmacMDChainWalk_cons_inner_prefix {H B : Type} [DecidableEq H] [
         simp only [List.lookup_cons_self, Option.some.injEq] at hl
         exact Or.inr ⟨a, hmacMDGoodInv_walk_tree hinv hivIn huold, rfl, hl.symm⟩
       · rw [List.lookup_cons_of_ne heq] at hl
-        exact Or.inl (by rw [hmacMDChainWalk_concat, huold]; exact hl)
+        exact Or.inl (by
+          rw [hmacMDChainWalk_concat, huold]
+          exact hl)
     · by_cases heq : (u, b) = p
-      · rw [← (Prod.mk.inj heq).1, hy_tree] at htp; cases htp
-      · rw [List.lookup_cons_of_ne heq, hy_src b] at hl; cases hl
+      · simp [← (Prod.mk.inj heq).1, hy_tree] at htp
+      · simp [List.lookup_cons_of_ne heq, hy_src b] at hl
 
 theorem hmacMDWalk_cons_inner_eq {H B : Type} [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embed : H → B} {embedInv : B → Option H}
@@ -501,7 +505,7 @@ theorem hmacMDWalk_cons_inner_eq {H B : Type} [DecidableEq H] [DecidableEq B]
       | none =>
         cases hw' : hmacMDChainWalk st.table ivIn ms with
         | none => simp only [Option.bind_some, hw, hw', Option.bind_none]
-        | some h => rw [hmacMDChainWalk_cons_preserve hp hw'] at hw; cases hw
+        | some h => simp [hmacMDChainWalk_cons_preserve hp hw'] at hw
       | some h =>
         rcases hmacMDChainWalk_cons_inner_prefix hembedInv hinv hivIn hfresh hw with
           hold | ⟨pref, htp, rfl, rfl⟩
@@ -535,7 +539,7 @@ theorem hmacMDGoodInv_cons_inner {H B : Type} [DecidableEq H] [DecidableEq B]
       hupd.mpr (Or.inl (hinv.tree_ivIn ivIn (by rwa [List.lookup_cons_of_ne hne_ip.symm] at h)))
     tree_none_of_no_ipad := fun h v => by
       have hno := hinv.tree_none_of_no_ipad (by rwa [List.lookup_cons_of_ne hne_ip.symm] at h)
-      unfold hmacMDUpdateTree; rw [hno p.1]; exact hno v
+      simp [hmacMDUpdateTree, hno]
     tree_ne_iv := Option.eq_none_iff_forall_ne_some.mpr fun _ h =>
       (hupd.mp h).elim (by simp [hinv.tree_ne_iv]) fun ⟨heq, _⟩ => hne_iv heq.symm
     opad_sep := fun ivOut h => by
@@ -578,7 +582,7 @@ theorem hmacMDGoodInv_cons_inner {H B : Type} [DecidableEq H] [DecidableEq B]
     hQueries_in_cache := hinv.hQueries_in_cache
   }
 
-theorem hmacMDWalk_cons_leaf_other {H B : Type} [DecidableEq H] [DecidableEq B]
+private theorem hmacMDWalk_cons_leaf_other {H B : Type} [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embed : H → B} {embedInv : B → Option H}
     (hembedInv : ∀ b h, embedInv b = some h ↔ embed h = b)
     {st : HMACMDCoupledState H B} (hinv : HMACMDGoodInv iv ipad opad embed st)
@@ -597,10 +601,9 @@ theorem hmacMDWalk_cons_leaf_other {H B : Type} [DecidableEq H] [DecidableEq B]
   | none => rfl
   | some h' =>
     have hnep : (p.1, embed h') ≠ p := fun heq => by
-      have h1 := (hembedInv p.2 h').mpr (congrArg Prod.snd heq)
-      rw [he] at h1; cases h1
-      have htr := hmacMDGoodInv_walk_tree hinv hivIn hcw'
-      rw [ht] at htr; cases htr; exact hne rfl
+      have h1 := Option.some.inj (he.symm.trans ((hembedInv p.2 h').mpr (congrArg Prod.snd heq)))
+      subst h1
+      exact hne (Option.some.inj ((hmacMDGoodInv_walk_tree hinv hivIn hcw').symm.trans ht))
     simp only [Option.bind_some, List.lookup_cons_of_ne hnep]
 
 theorem hmacMDGoodInv_cons_leaf {H B : Type} [DecidableEq H] [DecidableEq B]
@@ -709,7 +712,7 @@ theorem hmacMDPending_leaf_hit {H B : Type} [DecidableEq H] [DecidableEq B]
 
 /-! ### Phase 1 and Phase 2 invariant preservation -/
 
-theorem hmacMDPhase1_preserves_goodInv_H {H B : Type}
+private theorem hmacMDPhase1_preserves_goodInv_H {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embed : H → B} {embedInv : B → Option H} (ms : List B)
     (st : HMACMDCoupledState H B) (hinv : HMACMDGoodInv iv ipad opad embed st)
@@ -719,22 +722,26 @@ theorem hmacMDPhase1_preserves_goodInv_H {H B : Type}
   unfold hmacMDPhase1Handler at hmem
   cases hc : st.cacheF.lookup ms with
   | some z =>
-    simp only [hc] at hmem; supp_cases hmem
+    simp only [hc] at hmem
+    supp_cases hmem
     exact { hinv with
       pending_in_hQueries := fun ms' hlu hn =>
         List.mem_cons_of_mem _ (hinv.pending_in_hQueries ms' hlu hn)
       hQueries_in_cache := fun ms' hm' =>
         (List.mem_cons.mp hm').elim (fun h => by simp [h, hc]) (hinv.hQueries_in_cache ms') }
   | none =>
-    simp only [hc] at hmem; supp_cases hmem
+    simp only [hc] at hmem
+    supp_cases hmem
     exact { hinv with
       cacheF_nodup := List.pairwise_cons.mpr
         ⟨fun q hq => bne_iff_ne.mp (List.lookup_eq_none_iff.mp hc q hq), hinv.cacheF_nodup⟩
       completed_eq_cache := fun ms' v hw => by
         dsimp only [hmacMDStepHMiss] at hw ⊢
         have hne : ms' ≠ ms := fun h => by
-          have := hinv.completed_eq_cache ms v (h ▸ hw); simp [hc] at this
-        rw [List.lookup_cons_of_ne hne]; exact hinv.completed_eq_cache ms' v hw
+          have hcw := hinv.completed_eq_cache ms v (h ▸ hw)
+          simp [hc] at hcw
+        rw [List.lookup_cons_of_ne hne]
+        exact hinv.completed_eq_cache ms' v hw
       pending_in_hQueries := fun ms' hlu hn => by
         dsimp only [hmacMDStepHMiss] at hlu hn ⊢
         by_cases hm : ms' = ms
@@ -761,9 +768,11 @@ theorem hmacMDPhase1_preserves_goodInv {H B : Type}
   have hfr_of {y : H} (hb : (st.bad || hmacMDTouchedBool iv embedInv st.table y) = false) :
       ¬hmacMDTouched iv embedInv st.table y := by
     rw [← hmacMDTouchedBool_eq_true_iff]
-    simp only [Bool.or_eq_false_iff] at hb; simp [hb.2]
+    simp only [Bool.or_eq_false_iff] at hb
+    simp [hb.2]
   rcases q with n | (ms | p)
-  · supp_cases hmem [hmacMDPhase1Handler, StateT.lift]; exact hinv
+  · supp_cases hmem [hmacMDPhase1Handler, StateT.lift]
+    exact hinv
   · exact hmacMDPhase1_preserves_goodInv_H ms st hinv a st' hmem
   · rcases hmacMDPhase1_P_support_cases hmem with
       ⟨_, rfl⟩ | ⟨hl, rfl, rfl⟩ | ⟨hl, rfl, rfl⟩ |
@@ -799,12 +808,17 @@ theorem hmacMDPhase2P_cacheF_eq {H B : Type}
     ⟨_, _, _, _, _, _, _, _, _, heq⟩ | ⟨_, _, _, hop, h, ms, he, ht, hc, _⟩ |
     ⟨_, _, _, _, heq⟩
   · rw [heq]
-  · rw [heq]; rfl
-  · rw [heq]; rfl
-  · rw [heq]; rfl
   · rw [heq]
-  · have := hno_leaf h ms hop he ht; simp [hc] at this
-  · rw [heq]; rfl
+    rfl
+  · rw [heq]
+    rfl
+  · rw [heq]
+    rfl
+  · rw [heq]
+  · have hsome := hno_leaf h ms hop he ht
+    simp [hc] at hsome
+  · rw [heq]
+    rfl
 
 theorem hmacMDPhase2Blocks_preserves_goodInv {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
@@ -830,7 +844,8 @@ theorem hmacMDPhase2Blocks_preserves_goodInv {H B : Type}
     have hyinv := hmacMDPhase1_preserves_goodInv hpad hembedInv (.inr (.inr (h, b))) st hinv
       y.1 y.2 hy1 hybad
     have hcf1 := hmacMDPhase2P_cacheF_eq (fun _ _ hop _ _ => by
-      have := (hinv.opad_sep h hop).2; simp [this] at htr) hy1
+      have hnone := (hinv.opad_sep h hop).2
+      simp [hnone] at htr) hy1
     have hsub1 := (hmacMDPhase1_step_mono iv ipad opad embedInv (.inr (.inr (h, b))) st y.1 y.2
       hy1).2.1
     have hmem1 := hmacMDPhase1_P_mem_table iv ipad opad embedInv (h, b) st hy1

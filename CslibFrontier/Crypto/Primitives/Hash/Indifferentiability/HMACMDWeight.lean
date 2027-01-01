@@ -26,8 +26,6 @@ privately by `CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.HMACMD`.
   two-phase coupled execution `Internal.hmacMDCoupledRun`.
 -/
 
-public section
-
 namespace Cslib.Crypto.Internal
 
 open Cslib Cslib.OracleComp Cslib.Probability Cslib.Probability.PMF
@@ -66,9 +64,10 @@ theorem hmacMDWeighted_P_step_nonleaf_eq {H B : Type} [DecidableEq H] [Decidable
     unfold hmacMDPending
     rw [hcf]
     exact congrArg List.length (List.filter_congr fun q _ => by rw [hwalk q.1])
-  rw [hp, hlen]; omega
+  rw [hp, hlen]
+  omega
 
-theorem hmacMDWeighted_P_step_outer {H B : Type}
+private theorem hmacMDWeighted_P_step_outer {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embed : H → B} {embedInv : B → Option H}
     (hembedInv : ∀ b h, embedInv b = some h ↔ embed h = b)
@@ -86,23 +85,19 @@ theorem hmacMDWeighted_P_step_outer {H B : Type}
       R * (Fintype.card H : ℝ≥0∞) ^ (st.table.length + hmacMDPending iv ipad opad embed st) := by
   have hnl (hnone : ∀ h ms, embedInv p.2 = some h → st.tree h = some ms → False)
       (heq : hmacMDPhase1Handler iv ipad opad embedInv (.inr (.inr p)) st =
-        (PMF.uniformOfFintype H).map fun v => (v, hmacMDStepNonLeaf iv embedInv st p v)) :
-      weightedSupportSum (hmacMDPhase1Handler iv ipad opad embedInv (.inr (.inr p)) st)
-          (fun y => hmacMDConsistent iv ipad opad embed f y.2 ∧ y.1 = f p) g ≤
-        R * (Fintype.card H : ℝ≥0∞) ^ (st.table.length + hmacMDPending iv ipad opad embed st) :=
+        (PMF.uniformOfFintype H).map fun v => (v, hmacMDStepNonLeaf iv embedInv st p v)) :=
     hmacMDWeighted_P_step_uniform f p st R g heq hg fun _ =>
       hmacMDWeighted_P_step_nonleaf_eq rfl (by simp [hmacMDStepNonLeaf])
         (hmacMDWalk_cons_outer_nonleaf_eq hembedInv hc.2.1 hnip hnop hop hnone)
   cases he : embedInv p.2 with
   | none =>
-    exact hnl (fun _ _ hh => by rw [he] at hh; cases hh)
+    exact hnl (fun _ _ hh => by simp [he] at hh)
       (by simp [hmacMDPhase1Handler, hlu, hnip, hnop, hop, he])
   | some h₀ =>
     cases htr : st.tree h₀ with
     | none =>
-      refine hnl (fun h' _ hh hth => ?_)
+      exact hnl (fun _ _ hh hth => by simp_all)
         (by simp [hmacMDPhase1Handler, hlu, hnip, hnop, hop, he, htr])
-      rw [he] at hh; cases hh; rw [htr] at hth; cases hth
     | some ms₀ =>
       cases hcm : st.cacheF.lookup ms₀ with
       | some y =>
@@ -118,17 +113,22 @@ theorem hmacMDWeighted_P_step_outer {H B : Type}
             rfl hc.2.1.cacheF_nodup (by simp [hcm]) hleaf.2.1 hleaf.2.2.1 hleaf.2.2.2
           have hlen : ({ st with table := (p, y) :: st.table }).table.length +
               hmacMDPending iv ipad opad embed { st with table := (p, y) :: st.table } =
-              st.table.length + hmacMDPending iv ipad opad embed st := by simp; omega
-          rw [← hlen]; exact hg _ (heq ▸ by simp) h.1 h.2
+              st.table.length + hmacMDPending iv ipad opad embed st := by
+            dsimp only
+            rw [List.length_cons, hpend, Nat.add_assoc, Nat.add_comm 1]
+          rw [← hlen]
+          exact hg _ (heq ▸ by simp) h.1 h.2
         · exact zero_le
       | none =>
         refine hmacMDWeighted_P_step_uniform (F := fun v => hmacMDStepLeafMiss st p ms₀ v)
           f p st R g (by simp [hmacMDPhase1Handler, hlu, hnip, hnop, hop, he, htr, hcm]) hg
           fun _ => ?_
+        have hnd : ((ms₀, f p) :: st.cacheF).Pairwise (fun a b => a.1 ≠ b.1) :=
+          List.pairwise_cons.mpr
+            ⟨fun q hq => bne_iff_ne.mp (List.lookup_eq_none_iff.mp hcm q hq), hc.2.1.cacheF_nodup⟩
         have hleaf := hmacMDGoodInv_cons_leaf hembedInv hc.2.1 hlu hnip hnop hop he htr
-          (y := f p) (cf' := (ms₀, f p) :: st.cacheF)
-          (List.pairwise_cons.mpr ⟨fun q hq => bne_iff_ne.mp (List.lookup_eq_none_iff.mp hcm q hq),
-            hc.2.1.cacheF_nodup⟩) (by simp) (fun _ hne => List.lookup_cons_of_ne hne)
+          (y := f p) (cf' := (ms₀, f p) :: st.cacheF) hnd (by simp)
+          (fun _ hne => List.lookup_cons_of_ne hne)
         have hp : hmacMDPending iv ipad opad embed (hmacMDStepLeafMiss st p ms₀ (f p)) =
             hmacMDPending iv ipad opad embed st := by
           unfold hmacMDPending hmacMDStepLeafMiss
@@ -136,7 +136,8 @@ theorem hmacMDWeighted_P_step_outer {H B : Type}
             Bool.false_eq_true, ↓reduceIte]
           exact congrArg List.length (List.filter_congr fun q hq => by
             rw [hleaf.2.2.2 q.1 (Ne.symm (bne_iff_ne.mp (List.lookup_eq_none_iff.mp hcm q hq)))])
-        rw [hp]; simp [hmacMDStepLeafMiss]; omega
+        rw [hp, show (hmacMDStepLeafMiss st p ms₀ (f p)).table.length = st.table.length + 1
+          from rfl, Nat.add_right_comm]
 
 theorem hmacMDWeighted_P_step {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
@@ -225,7 +226,9 @@ theorem hmacMDWeighted_H_step {H B : Type}
     have hnone_m : hmacMDWalk st.table iv ipad opad embed ms = none := by
       cases hw : hmacMDWalk st.table iv ipad opad embed ms with
       | none => rfl
-      | some v => have := hc.2.1.completed_eq_cache ms v hw; simp [hcm] at this
+      | some v =>
+        have hc' := hc.2.1.completed_eq_cache ms v hw
+        simp [hcm] at hc'
     have hs1 := hg _ (heq ▸ by simp) hq.1 hq.2
     have hp : hmacMDPending iv ipad opad embed
         (hmacMDStepHMiss st ms (hmacMDEval f iv ipad opad embed ms)) =
@@ -296,7 +299,7 @@ theorem hmacMDPhase2Blocks_weighted {H B : Type}
           (y.2.table.length + hmacMDPending iv ipad opad embed y.2))
         (fun _ _ _ _ => by rw [one_mul])
 
-theorem hmacMDPhase2One_weighted_step {H B σ : Type}
+private theorem hmacMDPhase2One_weighted_step {H B σ : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embed : H → B} {embedInv : B → Option H}
     (hpad : ipad ≠ opad) (hembedInv : ∀ b h, embedInv b = some h ↔ embed h = b)
@@ -335,7 +338,7 @@ theorem hmacMDPhase2One_weighted_step {H B σ : Type}
       (fun y => (Fintype.card H : ℝ≥0∞) ^ (y.2.table.length + hmacMDPending iv ipad opad embed y.2))
       (fun _ _ _ _ => by rw [one_mul])
 
-theorem hmacMDPhase2One_run_eq {H B : Type}
+private theorem hmacMDPhase2One_run_eq {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     (iv : H) (ipad opad : B) (embed : H → B) (embedInv : B → Option H)
     (ms : List B) (st : HMACMDCoupledState H B) :
@@ -468,6 +471,8 @@ theorem hmacMDPhase2All_weighted {H B : Type}
         exact (List.mem_cons.mp (hpend ms' (hycf ▸ hm') hold)).resolve_left hne)).trans ?_
     exact hmacMDPhase2One_weighted hpad hembedInv f ms st hc
 
+public section
+
 open scoped Classical in
 theorem hmacMDCoupled_weighted_init {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
@@ -508,8 +513,10 @@ theorem hmacMDCoupled_weighted_init {H B : Type}
       rcases q' with ms | p
       · unfold hmacMDPhase1Handler at hy
         cases hcm : st.cacheF.lookup ms <;> simp only [hcm] at hy
-        · supp_cases hy; exact (hxcons.2.2.2 _ (hmon.2.2 _ List.mem_cons_self)).symm
-        · supp_cases hy; exact (hc.2.2.2 _ (List.mem_of_lookup_eq_some hcm)).symm
+        · supp_cases hy
+          exact (hxcons.2.2.2 _ (hmon.2.2 _ List.mem_cons_self)).symm
+        · supp_cases hy
+          exact (hc.2.2.2 _ (List.mem_of_lookup_eq_some hcm)).symm
       · exact (hxcons.2.2.1 _ (hmon.2.1 _
           (hmacMDPhase1_P_mem_table iv ipad opad embedInv p st hy))).symm)
     (fun q' st hc _ c g hg => by
@@ -520,5 +527,7 @@ theorem hmacMDCoupled_weighted_init {H B : Type}
     b hmacMDCoupledInit hc0
   simpa only [hmacMDCoupledRun, hmacMDCoupledFrom, hmacMDCoupledInit, hmacMDPending,
     List.length_nil, List.filter_nil, add_zero, pow_zero, mul_one] using hw
+
+end
 
 end Cslib.Crypto.Internal
