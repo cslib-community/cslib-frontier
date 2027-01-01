@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Probability.FinDist
-public import Mathlib.MeasureTheory.Constructions.Pi
-public import Mathlib.MeasureTheory.Integral.Bochner.Basic
+public import Mathlib.Analysis.Complex.Exponential
 import Mathlib.Analysis.InnerProductSpace.GramSchmidtOrtho
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -20,26 +19,27 @@ import Mathlib.Tactic.Ring
 /-!
 # Finite-Domain Product-Space Fourier Analysis and Efron-Stein Decomposition
 
-Finite-domain product-space Fourier analysis, Gram-Schmidt orthonormal basis ensembles, Efron-Stein
-orthogonal decomposition, the Bonami-Beckner noise operator, and scalar/vector coordinate
-influences, following [EfronStein1981], [MosselODonnellOleszkiewicz2010] (Section 3),
+Finite-domain product-space Fourier analysis, Gram-Schmidt orthonormal basis ensembles, basis-free
+Efron-Stein orthogonal decomposition, the Bonami-Beckner noise operator, and scalar/vector
+coordinate influences, following [EfronStein1981], [MosselODonnellOleszkiewicz2010] (Section 3),
 [ODonnell2014] (Chapter 8), Mossel (2010, arXiv:math/0703683v6, Sections 2-3), and Raghavendra
 (2009 PhD Thesis, Chapter 3).
 
 ## Main definitions
 
-* `Cslib.Probability.ProductSpace.FiniteProbSpace`: finite probability space with strictly
-  positive atom lower bound `minAtom`, plus `uniform`, `bernoulli`, and `toMeasure`.
+* `Cslib.Probability.ProductSpace.FiniteProbSpace`: full-support finite probability space with
+  exact minimum atom mass `FiniteProbSpace.minAtom`, plus `uniform` and `bernoulli`.
 * `Cslib.Probability.ProductSpace.OrthonormalBasisEnsemble`: orthonormal basis `{χ_0 = 1, ...}`
   of `L²(Ω, P)` and canonical Gram-Schmidt construction `OrthonormalBasisEnsemble.ofGramSchmidt`.
 * `Cslib.Probability.ProductSpace.prodDist`, `prodBasis`, `fourierCoeff`, `evalPoly`,
-  `evalVecPoly`: product distribution, tensor basis, Fourier coefficients, and multilinear
-  polynomial evaluation.
-* `Cslib.Probability.ProductSpace.variance`, `condExpect`, `efronStein`, `noiseOp`: variance,
-  conditional expectation, Efron-Stein decomposition, and Bonami-Beckner noise operator.
+  `evalVecPoly`: full-support product distribution, tensor basis, Fourier coefficients, and
+  multilinear polynomial evaluation.
+* `Cslib.Probability.ProductSpace.condExpect`, `efronStein`, `noiseOp`: basis-free conditional
+  expectation, Efron-Stein decomposition, and Bonami-Beckner noise operator over arbitrary
+  coordinate distributions `D : ∀ i, FinDist ℝ (Ω i)` via `FinDist.pi D`.
 * `Cslib.Probability.ProductSpace.influence`, `lowDegInfluence`, `vecVariance`, `vecInfluence`,
   `vecLowDegInfluence`, `vecNoiseOp`: scalar and vector coordinate/low-degree influences and noise
-  smoothing.
+  smoothing over arbitrary `D : ∀ i, FinDist ℝ (Ω i)`.
 
 ## Main results
 
@@ -48,16 +48,17 @@ influences, following [EfronStein1981], [MosselODonnellOleszkiewicz2010] (Sectio
 * `Cslib.Probability.ProductSpace.expect_prodBasis_mul`, `sum_fourierCoeff_mul_prodBasis`,
   `plancherel`, `parseval`, `variance_eq_sum_fourierCoeff_sq`: orthonormality, Fourier inversion,
   Plancherel, Parseval, and variance decomposition.
-* `Cslib.Probability.ProductSpace.sum_efronStein`, `condExpect_eq_sum_efronStein`,
-  `condExpect_efronStein_of_not_subset`, `efronStein_unique`, `efronStein_eq_sum_fourierCoeff`,
-  `expect_efronStein_mul_of_ne`, `variance_eq_sum_efronStein`: Efron-Stein decomposition.
+* `Cslib.Probability.ProductSpace.condExpect_condExpect`, `condExpect_eq_sum_efronStein`,
+  `sum_efronStein`, `condExpect_efronStein_of_not_subset`, `efronStein_unique`,
+  `efronStein_eq_sum_fourierCoeff`, `expect_efronStein_mul_of_ne`, `variance_eq_sum_efronStein`:
+  basis-free Efron-Stein decomposition and its Fourier-basis bridge.
 * `Cslib.Probability.ProductSpace.noiseOp_eq_resampling`, `noiseOp_noiseOp`,
   `expect_mul_noiseOp_comm`: resampling Markov equivalence, semigroup law, and self-adjointness.
 * `Cslib.Probability.ProductSpace.influence_eq_sum_efronStein`, `influence_eq_sum_fourierCoeff`,
-  `sum_lowDegInfluence_le`, `sum_influence_noiseOp_le_exp`, `sum_influence_noiseOp_le`,
-  `influence_expect_le`, `sum_vecInfluence_vecNoiseOp_le`, `vecInfluence_expect_le`,
-  `vecVariance_le_one_of_mem_simplex`: influence formulas, smoothed influence bounds, convexity,
-  and probability-simplex variance bound.
+  `sum_lowDegInfluence_le`, `sum_influence_noiseOp_le_exp`, `influence_expect_le`,
+  `sum_vecInfluence_vecNoiseOp_le_exp`, `vecInfluence_expect_le`,
+  `vecVariance_le_one_of_mem_simplex`: influence formulas, sharp smoothed influence bounds,
+  convexity, and sub-probability-simplex variance bound.
 
 ## References
 
@@ -73,43 +74,46 @@ influences, following [EfronStein1981], [MosselODonnellOleszkiewicz2010] (Sectio
 
 public section
 
-open Finset MeasureTheory InnerProductSpace
+open Finset InnerProductSpace
 open scoped BigOperators RealInnerProductSpace
 
 namespace Cslib.Probability.ProductSpace
 
-/-! ### 1. Finite probability spaces and variance -/
+/-! ### 1. Full-support finite probability spaces -/
 
-/-- A finite probability space `(Ω, dist)` whose every atom carries strictly positive mass at
-least `minAtom > 0` [MosselODonnellOleszkiewicz2010, Section 3.3]; [ODonnell2014, Chapter 8].
-Note that `minAtom` is a chosen positive lower bound rather than necessarily `inf_ω dist.pmf ω`,
-so two `FiniteProbSpace` values sharing `dist` may differ in `minAtom`. -/
+/-- A full-support finite probability space `(Ω, dist)` whose every atom carries strictly positive
+probability mass [MosselODonnellOleszkiewicz2010, Section 3.3]; [ODonnell2014, Chapter 8]. -/
+@[ext]
 structure FiniteProbSpace (Ω : Type*) [Fintype Ω] where
   /-- Underlying finite probability distribution on `Ω`. -/
   dist : FinDist ℝ Ω
-  /-- Strictly positive lower bound on every atom's probability mass. -/
-  minAtom : ℝ
-  /-- The minimum atom parameter is strictly positive. -/
-  minAtom_pos : 0 < minAtom
-  /-- Every atom has probability mass at least `minAtom`. -/
-  minAtom_le : ∀ ω, minAtom ≤ dist.pmf ω
+  /-- Every atom has strictly positive probability mass. -/
+  pmf_pos : ∀ ω, 0 < dist.pmf ω
 
 namespace FiniteProbSpace
 
 variable {Ω : Type*} [Fintype Ω]
 
-/-- Every atom of a `FiniteProbSpace` has strictly positive probability mass. -/
-theorem pmf_pos (P : FiniteProbSpace Ω) (ω : Ω) : 0 < P.dist.pmf ω :=
-  P.minAtom_pos.trans_le (P.minAtom_le ω)
-
-scoped grind_pattern pmf_pos => P.dist.pmf ω
-scoped grind_pattern minAtom_pos => self.minAtom
-scoped grind_pattern minAtom_le => self.dist.pmf ω
-
 /-- The underlying finite type of a `FiniteProbSpace` is nonempty. -/
 theorem nonempty (P : FiniteProbSpace Ω) : Nonempty Ω := P.dist.nonempty
 
-/-- The minimum atom parameter is at most `1`. -/
+/-- Exact minimum atom mass `min_ω P.dist.pmf ω` of a full-support finite probability space. -/
+@[expose] noncomputable def minAtom (P : FiniteProbSpace Ω) : ℝ :=
+  Finset.univ.inf' (Finset.univ_nonempty_iff.mpr P.nonempty) P.dist.pmf
+
+/-- The minimum atom mass is strictly positive. -/
+theorem minAtom_pos (P : FiniteProbSpace Ω) : 0 < P.minAtom :=
+  (Finset.lt_inf'_iff _).mpr fun ω _ => P.pmf_pos ω
+
+/-- Every atom has probability mass at least `P.minAtom`. -/
+theorem minAtom_le (P : FiniteProbSpace Ω) (ω : Ω) : P.minAtom ≤ P.dist.pmf ω :=
+  Finset.inf'_le P.dist.pmf (Finset.mem_univ ω)
+
+scoped grind_pattern pmf_pos => self.dist.pmf ω
+scoped grind_pattern minAtom_pos => P.minAtom
+scoped grind_pattern minAtom_le => P.dist.pmf ω
+
+/-- The minimum atom mass is at most `1`. -/
 theorem minAtom_le_one (P : FiniteProbSpace Ω) : P.minAtom ≤ 1 := by
   obtain ⟨ω⟩ := P.nonempty
   exact (P.minAtom_le ω).trans (P.dist.pmf_le_one ω)
@@ -129,9 +133,9 @@ theorem minAtom_le_half (P : FiniteProbSpace Ω) (h : 2 ≤ Fintype.card Ω) :
 /-- The uniform `FiniteProbSpace` on any nonempty finite type `Ω`. -/
 noncomputable def uniform (Ω : Type*) [Fintype Ω] [Nonempty Ω] : FiniteProbSpace Ω where
   dist := FinDist.uniform ℝ Ω
-  minAtom := (Fintype.card Ω : ℝ)⁻¹
-  minAtom_pos := inv_pos.mpr (Nat.cast_pos.mpr Fintype.card_pos)
-  minAtom_le ω := by rw [FinDist.uniform_pmf]
+  pmf_pos _ := by
+    rw [FinDist.uniform_pmf]
+    exact inv_pos.mpr (Nat.cast_pos.mpr Fintype.card_pos)
 
 @[simp, scoped grind =]
 theorem uniform_dist (Ω : Type*) [Fintype Ω] [Nonempty Ω] :
@@ -139,7 +143,10 @@ theorem uniform_dist (Ω : Type*) [Fintype Ω] [Nonempty Ω] :
 
 @[simp, scoped grind =]
 theorem uniform_minAtom (Ω : Type*) [Fintype Ω] [Nonempty Ω] :
-    (uniform Ω).minAtom = (Fintype.card Ω : ℝ)⁻¹ := by rw [uniform]
+    (uniform Ω).minAtom = (Fintype.card Ω : ℝ)⁻¹ := by
+  refine le_antisymm ?_ (Finset.le_inf' _ _ fun _ _ => by simp [uniform])
+  obtain ⟨ω⟩ := ‹Nonempty Ω›
+  simpa only [uniform_dist, FinDist.uniform_pmf] using minAtom_le (uniform Ω) ω
 
 /-- The `p`-biased two-point `FiniteProbSpace` on `Bool` (`true` has mass `p`) for `0 < p < 1`. -/
 noncomputable def bernoulli (p : ℝ) (hp0 : 0 < p) (hp1 : p < 1) : FiniteProbSpace Bool where
@@ -147,12 +154,7 @@ noncomputable def bernoulli (p : ℝ) (hp0 : 0 < p) (hp1 : p < 1) : FiniteProbSp
     { pmf := fun b => if b then p else 1 - p
       nonneg := fun b => by cases b <;> simp <;> linarith
       sum_eq_one := by simp }
-  minAtom := min p (1 - p)
-  minAtom_pos := lt_min hp0 (by linarith)
-  minAtom_le := fun b => by
-    cases b
-    · exact min_le_right p (1 - p)
-    · exact min_le_left p (1 - p)
+  pmf_pos b := by cases b <;> simp <;> linarith
 
 @[simp, scoped grind =]
 theorem bernoulli_pmf_true {p : ℝ} (hp0 : 0 < p) (hp1 : p < 1) :
@@ -164,57 +166,15 @@ theorem bernoulli_pmf_false {p : ℝ} (hp0 : 0 < p) (hp1 : p < 1) :
 
 @[simp, scoped grind =]
 theorem bernoulli_minAtom {p : ℝ} (hp0 : 0 < p) (hp1 : p < 1) :
-    (bernoulli p hp0 hp1).minAtom = min p (1 - p) := by rw [bernoulli]
-
-/-- The discrete Mathlib probability measure associated to a `FiniteProbSpace`. -/
-@[expose] noncomputable def toMeasure [MeasurableSpace Ω] (P : FiniteProbSpace Ω) : Measure Ω :=
-  P.dist.toPMF.toMeasure
-
-instance isProbabilityMeasure_toMeasure [MeasurableSpace Ω] (P : FiniteProbSpace Ω) :
-    IsProbabilityMeasure P.toMeasure :=
-  PMF.toMeasure.isProbabilityMeasure P.dist.toPMF
-
-/-- Integration against `P.toMeasure` coincides with `P.dist.expect`. -/
-theorem integral_toMeasure [MeasurableSpace Ω] [DiscreteMeasurableSpace Ω]
-    (P : FiniteProbSpace Ω) (f : Ω → ℝ) :
-    ∫ ω, f ω ∂P.toMeasure = P.dist.expect f := by
-  rw [integral_fintype .of_finite, FinDist.expect]
-  refine sum_congr rfl fun ω _ => ?_
-  rw [toMeasure, measureReal_def, PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton ω),
-    P.dist.toPMF_apply_toReal, smul_eq_mul]
+    (bernoulli p hp0 hp1).minAtom = min p (1 - p) := by
+  refine le_antisymm (le_min ?_ ?_) (Finset.le_inf' _ _ fun b _ => ?_)
+  · simpa only [bernoulli_pmf_true] using minAtom_le (bernoulli p hp0 hp1) true
+  · simpa only [bernoulli_pmf_false] using minAtom_le (bernoulli p hp0 hp1) false
+  · cases b
+    · simpa only [bernoulli_pmf_false] using min_le_right p (1 - p)
+    · simpa only [bernoulli_pmf_true] using min_le_left p (1 - p)
 
 end FiniteProbSpace
-
-/-- Variance `E_D[(f - E_D[f])²]` of a real-valued function under a finite distribution `D`. -/
-@[expose] noncomputable def variance {Ω : Type*} [Fintype Ω] (D : FinDist ℝ Ω) (f : Ω → ℝ) : ℝ :=
-  D.expect fun ω => (f ω - D.expect f) ^ 2
-
-/-- Variance is nonnegative. -/
-theorem variance_nonneg {Ω : Type*} [Fintype Ω] (D : FinDist ℝ Ω) (f : Ω → ℝ) :
-    0 ≤ variance D f :=
-  D.expect_nonneg fun _ => sq_nonneg _
-
-scoped grind_pattern variance_nonneg => variance D f
-
-@[simp]
-theorem variance_const {Ω : Type*} [Fintype Ω] (D : FinDist ℝ Ω) (c : ℝ) :
-    variance D (fun _ => c) = 0 := by
-  simp [variance, D.expect_const]
-
-/-- Variance equals `E[f²] - E[f]²`. -/
-@[scoped grind =]
-theorem variance_eq_expect_sq_sub_sq {Ω : Type*} [Fintype Ω] (D : FinDist ℝ Ω) (f : Ω → ℝ) :
-    variance D f = D.expect (fun ω => f ω ^ 2) - D.expect f ^ 2 := by
-  have h : (fun ω => (f ω - D.expect f) ^ 2) =
-      fun ω => f ω ^ 2 - 2 * D.expect f * f ω + D.expect f ^ 2 :=
-    funext fun _ => by ring
-  rw [variance, h, D.expect_add, D.expect_sub, D.expect_const_mul, D.expect_const]
-  ring
-
-/-- Cauchy-Schwarz / Jensen inequality for a finite distribution: `E_D[f]² ≤ E_D[f²]`. -/
-theorem sq_expect_le_expect_sq {Ω : Type*} [Fintype Ω] (D : FinDist ℝ Ω) (f : Ω → ℝ) :
-    D.expect f ^ 2 ≤ D.expect (fun ω => f ω ^ 2) := by
-  linarith [variance_nonneg D f, variance_eq_expect_sq_sub_sq D f]
 
 /-! ### 2. Orthonormal basis ensembles and Gram-Schmidt existence -/
 
@@ -416,6 +376,32 @@ private theorem sum_powerset_ite_subset_neg_one {α : Type*} [DecidableEq α]
       exact heq (subset_antisymm hAS (sdiff_eq_empty_iff_subset.mp hemp))
     simp [heq, zero_pow hne]
 
+private theorem sum_powerset_ite_subset_neg_one_left {α : Type*} [DecidableEq α]
+    {A U : Finset α} (hAU : A ⊆ U) :
+    (∑ S ∈ U.powerset, if A ⊆ S then (-1 : ℝ) ^ (S \ A).card else 0) =
+      if A = U then 1 else 0 := by
+  have hmul : (∑ S ∈ U.powerset, if A ⊆ S then (-1 : ℝ) ^ (S \ A).card else 0) =
+      (-1 : ℝ) ^ (U \ A).card *
+        ∑ S ∈ U.powerset, if A ⊆ S then (-1 : ℝ) ^ (U \ S).card else 0 := by
+    rw [mul_sum]
+    refine sum_congr rfl fun S hS => ?_
+    split_ifs with hAS
+    · have hSU : S ⊆ U := mem_powerset.mp hS
+      have hdisj : Disjoint (S \ A) (U \ S) := disjoint_sdiff_self_right.mono_left sdiff_subset
+      have hunion : (S \ A) ∪ (U \ S) = U \ A := by
+        ext x
+        simp only [mem_union, mem_sdiff]
+        exact ⟨fun h => h.elim (fun ⟨hxS, hxA⟩ => ⟨hSU hxS, hxA⟩)
+            (fun ⟨hxU, hxS⟩ => ⟨hxU, fun hxA => hxS (hAS hxA)⟩),
+          fun ⟨hxU, hxA⟩ => by by_cases hxS : x ∈ S <;> simp [hxS, hxU, hxA]⟩
+      have hcard : (S \ A).card + (U \ S).card = (U \ A).card := by
+        rw [← card_union_of_disjoint hdisj, hunion]
+      rw [← hcard, pow_add, mul_assoc, ← mul_pow]
+      norm_num
+    · rw [mul_zero]
+  rw [hmul, sum_powerset_ite_subset_neg_one hAU]
+  split_ifs with heq <;> simp [heq]
+
 end PowersetHelpers
 
 /-! ### 4. Product spaces, multi-indices, and multilinear polynomials -/
@@ -439,28 +425,6 @@ theorem prodDist_pmf_pos (P : ∀ i, FiniteProbSpace (Ω i)) (x : ∀ i, Ω i) :
     0 < (prodDist P).pmf x := by
   rw [prodDist_pmf]
   exact prod_pos fun i _ => (P i).pmf_pos (x i)
-
-/-- The product measure associated to `prodDist P` equals `Measure.pi` of coordinate measures. -/
-theorem prodDist_toPMF_toMeasure [∀ i, MeasurableSpace (Ω i)] [∀ i, DiscreteMeasurableSpace (Ω i)]
-    (P : ∀ i, FiniteProbSpace (Ω i)) :
-    (prodDist P).toPMF.toMeasure = Measure.pi fun i => (P i).toMeasure := by
-  symm
-  refine Measure.pi_eq fun s _ => ?_
-  rw [PMF.toMeasure_apply_fintype]
-  have h1 : (∑ x : ∀ i, Ω i, (Set.univ.pi s).indicator (fun y => (prodDist P).toPMF y) x) =
-      ∑ x : ∀ i, Ω i, ∏ i, (s i).indicator (fun a => (P i).dist.toPMF a) (x i) := by
-    refine sum_congr rfl fun x _ => ?_
-    by_cases hx : x ∈ Set.univ.pi s
-    · rw [Set.indicator_of_mem hx, FinDist.toPMF_apply, prodDist_pmf,
-        ENNReal.ofReal_prod_of_nonneg fun i _ => (P i).dist.nonneg (x i)]
-      exact prod_congr rfl fun i _ => by
-        rw [Set.indicator_of_mem (hx i (Set.mem_univ i)), FinDist.toPMF_apply]
-    · rw [Set.indicator_of_notMem hx]
-      simp only [Set.mem_univ_pi, not_forall] at hx
-      obtain ⟨i₀, hi₀⟩ := hx
-      exact (prod_eq_zero (mem_univ i₀) (Set.indicator_of_notMem hi₀ _)).symm
-  rw [h1, ← Fintype.prod_sum]
-  exact prod_congr rfl fun i _ => by rw [FiniteProbSpace.toMeasure, PMF.toMeasure_apply_fintype]
 
 omit [DecidableEq ι] in
 /-- The support `{i | σ i ≠ 0}` of a multi-index `σ : ∀ i, Fin (m i + 1)`. -/
@@ -628,8 +592,8 @@ theorem parseval {P : ∀ i, FiniteProbSpace (Ω i)}
 /-- Variance decomposition in a product orthonormal basis: `Var[f] = ∑_{σ ≠ 0} f̂(σ)²`. -/
 theorem variance_eq_sum_fourierCoeff_sq {P : ∀ i, FiniteProbSpace (Ω i)}
     (E : ∀ i, OrthonormalBasisEnsemble (P i)) (f : (∀ i, Ω i) → ℝ) :
-    variance (prodDist P) f = ∑ σ with σ ≠ 0, fourierCoeff E f σ ^ 2 := by
-  rw [variance_eq_expect_sq_sub_sq, parseval E f, ← fourierCoeff_zero E f]
+    (prodDist P).variance f = ∑ σ with σ ≠ 0, fourierCoeff E f σ ^ 2 := by
+  rw [FinDist.variance_eq_expect_sq_sub_sq, parseval E f, ← fourierCoeff_zero E f]
   have hsplit := Finset.add_sum_erase (univ : Finset (∀ i, Fin ((E i).dim + 1)))
     (fun σ => fourierCoeff E f σ ^ 2) (mem_univ 0)
   have hfilt : (univ.filter fun σ : ∀ i, Fin ((E i).dim + 1) => σ ≠ 0) = univ.erase 0 :=
@@ -666,44 +630,44 @@ theorem evalVecPoly_fourierCoeff {P : ∀ i, FiniteProbSpace (Ω i)}
 /-! ### 5. Conditional expectation and the Efron-Stein decomposition -/
 
 /-- Conditional expectation `E[f(X) | X_S = x_S]` on a finite product space, obtained by
-resampling all coordinates outside `S` independently from `P`. -/
-@[expose] noncomputable def condExpect (P : ∀ i, FiniteProbSpace (Ω i)) (S : Finset ι)
+resampling all coordinates outside `S` independently from `D`. -/
+@[expose] noncomputable def condExpect (D : ∀ i, FinDist ℝ (Ω i)) (S : Finset ι)
     (f : (∀ i, Ω i) → ℝ) (x : ∀ i, Ω i) : ℝ :=
-  (prodDist P).expect fun y => f fun i => if i ∈ S then x i else y i
+  (FinDist.pi D).expect fun y => f fun i => if i ∈ S then x i else y i
 
 @[simp, scoped grind =]
-theorem condExpect_univ (P : ∀ i, FiniteProbSpace (Ω i)) (f : (∀ i, Ω i) → ℝ) (x : ∀ i, Ω i) :
-    condExpect P univ f x = f x := by simp [condExpect, FinDist.expect_const]
+theorem condExpect_univ (D : ∀ i, FinDist ℝ (Ω i)) (f : (∀ i, Ω i) → ℝ) (x : ∀ i, Ω i) :
+    condExpect D univ f x = f x := by simp [condExpect, FinDist.expect_const]
 
 @[simp, scoped grind =]
-theorem condExpect_empty (P : ∀ i, FiniteProbSpace (Ω i)) (f : (∀ i, Ω i) → ℝ) (x : ∀ i, Ω i) :
-    condExpect P ∅ f x = (prodDist P).expect f := by simp [condExpect]
+theorem condExpect_empty (D : ∀ i, FinDist ℝ (Ω i)) (f : (∀ i, Ω i) → ℝ) (x : ∀ i, Ω i) :
+    condExpect D ∅ f x = (FinDist.pi D).expect f := by simp [condExpect]
 
-/-- `condExpect P S f` depends only on the coordinates in `S`. -/
-theorem condExpect_eq_of_eq_on (P : ∀ i, FiniteProbSpace (Ω i)) (S : Finset ι)
+/-- `condExpect D S f` depends only on the coordinates in `S`. -/
+theorem condExpect_eq_of_eq_on (D : ∀ i, FinDist ℝ (Ω i)) (S : Finset ι)
     (f : (∀ i, Ω i) → ℝ) {x x' : ∀ i, Ω i} (h : ∀ i ∈ S, x i = x' i) :
-    condExpect P S f x = condExpect P S f x' :=
-  (prodDist P).expect_congr fun _ => congrArg f (funext fun i => by
+    condExpect D S f x = condExpect D S f x' :=
+  (FinDist.pi D).expect_congr fun _ => congrArg f (funext fun i => by
     by_cases hi : i ∈ S
     · simp [hi, h i hi]
     · simp [hi])
 
 @[simp]
-theorem condExpect_add (P : ∀ i, FiniteProbSpace (Ω i)) (S : Finset ι)
+theorem condExpect_add (D : ∀ i, FinDist ℝ (Ω i)) (S : Finset ι)
     (f g : (∀ i, Ω i) → ℝ) (x : ∀ i, Ω i) :
-    condExpect P S (fun y => f y + g y) x = condExpect P S f x + condExpect P S g x :=
-  (prodDist P).expect_add _ _
+    condExpect D S (fun y => f y + g y) x = condExpect D S f x + condExpect D S g x :=
+  (FinDist.pi D).expect_add _ _
 
 @[simp]
-theorem condExpect_const_mul (P : ∀ i, FiniteProbSpace (Ω i)) (S : Finset ι)
+theorem condExpect_const_mul (D : ∀ i, FinDist ℝ (Ω i)) (S : Finset ι)
     (c : ℝ) (f : (∀ i, Ω i) → ℝ) (x : ∀ i, Ω i) :
-    condExpect P S (fun y => c * f y) x = c * condExpect P S f x :=
-  (prodDist P).expect_const_mul c _
+    condExpect D S (fun y => c * f y) x = c * condExpect D S f x :=
+  (FinDist.pi D).expect_const_mul c _
 
-theorem condExpect_sum {κ : Type*} (P : ∀ i, FiniteProbSpace (Ω i)) (S : Finset ι)
+theorem condExpect_sum {κ : Type*} (D : ∀ i, FinDist ℝ (Ω i)) (S : Finset ι)
     (s : Finset κ) (f : κ → (∀ i, Ω i) → ℝ) (x : ∀ i, Ω i) :
-    condExpect P S (fun y => ∑ k ∈ s, f k y) x = ∑ k ∈ s, condExpect P S (f k) x :=
-  (prodDist P).expect_sum s _
+    condExpect D S (fun y => ∑ k ∈ s, f k y) x = ∑ k ∈ s, condExpect D S (f k) x :=
+  (FinDist.pi D).expect_sum s _
 
 /-- Conditional expectation of a product basis character projects onto characters
 supported on `S`. -/
@@ -711,12 +675,12 @@ supported on `S`. -/
 theorem condExpect_prodBasis {P : ∀ i, FiniteProbSpace (Ω i)}
     (E : ∀ i, OrthonormalBasisEnsemble (P i)) (S : Finset ι)
     (σ : ∀ i, Fin ((E i).dim + 1)) (x : ∀ i, Ω i) :
-    condExpect P S (prodBasis E σ) x =
+    condExpect (fun i => (P i).dist) S (prodBasis E σ) x =
       if multiSupport σ ⊆ S then prodBasis E σ x else 0 := by
   have hpi : (fun y : ∀ i, Ω i => prodBasis E σ fun i => if i ∈ S then x i else y i) =
       fun y => ∏ i, (if i ∈ S then (E i).basis (σ i) (x i) else (E i).basis (σ i) (y i)) :=
     funext fun _ => prod_congr rfl fun i _ => by by_cases hi : i ∈ S <;> simp [hi]
-  rw [condExpect, hpi, prodDist, FinDist.expect_pi_prod (fun i => (P i).dist)
+  rw [condExpect, hpi, FinDist.expect_pi_prod (fun i => (P i).dist)
     (fun i a => if i ∈ S then (E i).basis (σ i) (x i) else (E i).basis (σ i) a)]
   have hfac (i : ι) :
       (P i).dist.expect (fun a => if i ∈ S then (E i).basis (σ i) (x i) else (E i).basis (σ i) a) =
@@ -745,38 +709,54 @@ theorem condExpect_prodBasis {P : ∀ i, FiniteProbSpace (Ω i)}
 /-- Tower property for conditional expectations on product spaces:
 `E[E[f | X_T] | X_S] = E[f | X_{S ∩ T}]`. -/
 @[simp, scoped grind =]
-theorem condExpect_condExpect (P : ∀ i, FiniteProbSpace (Ω i)) (S T : Finset ι)
+theorem condExpect_condExpect (D : ∀ i, FinDist ℝ (Ω i)) (S T : Finset ι)
     (f : (∀ i, Ω i) → ℝ) (x : ∀ i, Ω i) :
-    condExpect P S (condExpect P T f) x = condExpect P (S ∩ T) f x := by
-  let E := fun i => OrthonormalBasisEnsemble.ofGramSchmidt (P i)
-  have hf : f = fun y => ∑ σ, fourierCoeff E f σ * prodBasis E σ y :=
-    funext fun y => (sum_fourierCoeff_mul_prodBasis E f y).symm
-  conv_lhs => rw [hf]
-  conv_rhs => rw [hf]
-  have hinner : condExpect P T (fun y => ∑ σ, fourierCoeff E f σ * prodBasis E σ y) =
-      fun y => ∑ σ, fourierCoeff E f σ * condExpect P T (prodBasis E σ) y :=
-    funext fun y => by
-      rw [condExpect_sum]
-      exact sum_congr rfl fun σ _ => condExpect_const_mul P T _ _ y
-  rw [hinner, condExpect_sum, condExpect_sum]
-  refine sum_congr rfl fun σ _ => ?_
-  rw [condExpect_const_mul, condExpect_const_mul, condExpect_prodBasis]
-  by_cases hT : multiSupport σ ⊆ T
-  · have hfn : condExpect P T (prodBasis E σ) = prodBasis E σ :=
-      funext fun y => by rw [condExpect_prodBasis, ite_eq_left hT]
-    rw [hfn, condExpect_prodBasis]
-    simp [subset_inter_iff, hT]
-  · have hST : ¬ multiSupport σ ⊆ S ∩ T := fun h => hT (h.trans inter_subset_right)
-    have hfn : condExpect P T (prodBasis E σ) = fun _ => 0 :=
-      funext fun y => by rw [condExpect_prodBasis, ite_eq_right hT]
-    rw [hfn, ite_eq_right hST]
-    simp [condExpect, FinDist.expect_const]
+    condExpect D S (condExpect D T f) x = condExpect D (S ∩ T) f x := by
+  let swap : ((∀ i, Ω i) × (∀ i, Ω i)) ≃ ((∀ i, Ω i) × (∀ i, Ω i)) :=
+    { toFun := fun p => (fun i => if i ∈ T then p.1 i else p.2 i,
+        fun i => if i ∈ T then p.2 i else p.1 i)
+      invFun := fun p => (fun i => if i ∈ T then p.1 i else p.2 i,
+        fun i => if i ∈ T then p.2 i else p.1 i)
+      left_inv := fun ⟨y, z⟩ => Prod.ext (funext fun i => by by_cases hi : i ∈ T <;> simp [hi])
+        (funext fun i => by by_cases hi : i ∈ T <;> simp [hi])
+      right_inv := fun ⟨y, z⟩ => Prod.ext (funext fun i => by by_cases hi : i ∈ T <;> simp [hi])
+        (funext fun i => by by_cases hi : i ∈ T <;> simp [hi]) }
+  have hprod : condExpect D S (condExpect D T f) x =
+      ((FinDist.pi D).prod (FinDist.pi D)).expect fun p =>
+        f fun i => if i ∈ T then (if i ∈ S then x i else p.1 i) else p.2 i := by
+    rw [FinDist.expect_prod]
+    rfl
+  have hswap : ((FinDist.pi D).prod (FinDist.pi D)).expect (fun p =>
+        f fun i => if i ∈ T then (if i ∈ S then x i else p.1 i) else p.2 i) =
+      ((FinDist.pi D).prod (FinDist.pi D)).expect (fun p =>
+        f fun i => if i ∈ S ∩ T then x i else p.1 i) := by
+    unfold FinDist.expect
+    refine (Fintype.sum_equiv swap _ _ fun ⟨w, u⟩ => ?_).symm
+    have hpmf : ((FinDist.pi D).prod (FinDist.pi D)).pmf (swap (w, u)) =
+        ((FinDist.pi D).prod (FinDist.pi D)).pmf (w, u) := by
+      simp only [FinDist.prod_pmf, FinDist.pi_pmf, ← prod_mul_distrib, swap, Equiv.coe_fn_mk]
+      exact prod_congr rfl fun i _ => by by_cases hi : i ∈ T <;> simp [hi, mul_comm]
+    have harg : (fun i => if i ∈ T then (if i ∈ S then x i else (swap (w, u)).1 i)
+        else (swap (w, u)).2 i) = fun i => if i ∈ S ∩ T then x i else w i :=
+      funext fun i => by by_cases hT : i ∈ T <;> by_cases hS : i ∈ S <;> simp [swap, hT, hS]
+    dsimp only
+    rw [hpmf, harg]
+  rw [hprod, hswap]
+  exact FinDist.expect_prod_fst (FinDist.pi D) (FinDist.pi D)
+    (fun w => f fun i => if i ∈ S ∩ T then x i else w i)
+
+/-- Law of total expectation for conditional expectations on product spaces. -/
+@[simp, scoped grind =]
+theorem expect_condExpect (D : ∀ i, FinDist ℝ (Ω i)) (S : Finset ι) (f : (∀ i, Ω i) → ℝ) :
+    (FinDist.pi D).expect (condExpect D S f) = (FinDist.pi D).expect f := by
+  obtain ⟨x₀⟩ := (FinDist.pi D).nonempty
+  simpa only [condExpect_empty, empty_inter] using condExpect_condExpect D ∅ S f x₀
 
 /-- Conditioning on all coordinates except `i` averages over coordinate `i` alone. -/
-theorem condExpect_erase (P : ∀ i, FiniteProbSpace (Ω i)) (i : ι)
+theorem condExpect_erase (D : ∀ i, FinDist ℝ (Ω i)) (i : ι)
     (f : (∀ j, Ω j) → ℝ) (x : ∀ j, Ω j) :
-    condExpect P (univ.erase i) f x =
-      (P i).dist.expect fun a => f (Function.update x i a) := by
+    condExpect D (univ.erase i) f x =
+      (D i).expect fun a => f (Function.update x i a) := by
   have hfun : (fun y : ∀ j, Ω j => f fun j => if j ∈ univ.erase i then x j else y j) =
       fun y => (fun a => f (Function.update x i a)) (y i) :=
     funext fun y => congrArg f (funext fun j => by
@@ -784,35 +764,34 @@ theorem condExpect_erase (P : ∀ i, FiniteProbSpace (Ω i)) (i : ι)
       · subst hj
         simp
       · simp [hj])
-  rw [condExpect, hfun, prodDist, FinDist.expect_pi_eval (fun j => (P j).dist) i
-    (fun a => f (Function.update x i a))]
+  rw [condExpect, hfun, FinDist.expect_pi_eval D i (fun a => f (Function.update x i a))]
 
 /-- The **Efron-Stein component** `f^{=S}` of `f` on a finite product space
 [EfronStein1981]; [ODonnell2014, Section 8.3]; Mossel (2010, Definition 2.10). -/
-@[expose] noncomputable def efronStein (P : ∀ i, FiniteProbSpace (Ω i)) (S : Finset ι)
+@[expose] noncomputable def efronStein (D : ∀ i, FinDist ℝ (Ω i)) (S : Finset ι)
     (f : (∀ i, Ω i) → ℝ) (x : ∀ i, Ω i) : ℝ :=
-  ∑ T ∈ S.powerset, (-1 : ℝ) ^ (S \ T).card * condExpect P T f x
+  ∑ T ∈ S.powerset, (-1 : ℝ) ^ (S \ T).card * condExpect D T f x
 
 @[simp, scoped grind =]
-theorem efronStein_empty (P : ∀ i, FiniteProbSpace (Ω i)) (f : (∀ i, Ω i) → ℝ) (x : ∀ i, Ω i) :
-    efronStein P ∅ f x = (prodDist P).expect f := by simp [efronStein]
+theorem efronStein_empty (D : ∀ i, FinDist ℝ (Ω i)) (f : (∀ i, Ω i) → ℝ) (x : ∀ i, Ω i) :
+    efronStein D ∅ f x = (FinDist.pi D).expect f := by simp [efronStein]
 
 @[simp]
-theorem efronStein_add (P : ∀ i, FiniteProbSpace (Ω i)) (S : Finset ι)
+theorem efronStein_add (D : ∀ i, FinDist ℝ (Ω i)) (S : Finset ι)
     (f g : (∀ i, Ω i) → ℝ) (x : ∀ i, Ω i) :
-    efronStein P S (fun y => f y + g y) x = efronStein P S f x + efronStein P S g x := by
+    efronStein D S (fun y => f y + g y) x = efronStein D S f x + efronStein D S g x := by
   simp only [efronStein, condExpect_add, mul_add, sum_add_distrib]
 
 @[simp]
-theorem efronStein_const_mul (P : ∀ i, FiniteProbSpace (Ω i)) (S : Finset ι)
+theorem efronStein_const_mul (D : ∀ i, FinDist ℝ (Ω i)) (S : Finset ι)
     (c : ℝ) (f : (∀ i, Ω i) → ℝ) (x : ∀ i, Ω i) :
-    efronStein P S (fun y => c * f y) x = c * efronStein P S f x := by
+    efronStein D S (fun y => c * f y) x = c * efronStein D S f x := by
   simp only [efronStein, condExpect_const_mul, mul_sum]
   exact sum_congr rfl fun _ _ => by ring
 
-theorem efronStein_sum {κ : Type*} (P : ∀ i, FiniteProbSpace (Ω i)) (S : Finset ι)
+theorem efronStein_sum {κ : Type*} (D : ∀ i, FinDist ℝ (Ω i)) (S : Finset ι)
     (s : Finset κ) (f : κ → (∀ i, Ω i) → ℝ) (x : ∀ i, Ω i) :
-    efronStein P S (fun y => ∑ k ∈ s, f k y) x = ∑ k ∈ s, efronStein P S (f k) x := by
+    efronStein D S (fun y => ∑ k ∈ s, f k y) x = ∑ k ∈ s, efronStein D S (f k) x := by
   simp only [efronStein, condExpect_sum, mul_sum]
   exact sum_comm
 
@@ -821,7 +800,7 @@ theorem efronStein_sum {κ : Type*} (P : ∀ i, FiniteProbSpace (Ω i)) (S : Fin
 theorem efronStein_prodBasis {P : ∀ i, FiniteProbSpace (Ω i)}
     (E : ∀ i, OrthonormalBasisEnsemble (P i)) (S : Finset ι)
     (σ : ∀ i, Fin ((E i).dim + 1)) (x : ∀ i, Ω i) :
-    efronStein P S (prodBasis E σ) x =
+    efronStein (fun i => (P i).dist) S (prodBasis E σ) x =
       if multiSupport σ = S then prodBasis E σ x else 0 := by
   rw [efronStein]
   simp_rw [condExpect_prodBasis E]
@@ -844,7 +823,7 @@ multi-index support equals `S`. -/
 theorem efronStein_eq_sum_fourierCoeff {P : ∀ i, FiniteProbSpace (Ω i)}
     (E : ∀ i, OrthonormalBasisEnsemble (P i)) (S : Finset ι) (f : (∀ i, Ω i) → ℝ)
     (x : ∀ i, Ω i) :
-    efronStein P S f x =
+    efronStein (fun i => (P i).dist) S f x =
       ∑ σ with multiSupport σ = S, fourierCoeff E f σ * prodBasis E σ x := by
   have hf : f = fun y => ∑ σ, fourierCoeff E f σ * prodBasis E σ y :=
     funext fun y => (sum_fourierCoeff_mul_prodBasis E f y).symm
@@ -852,41 +831,93 @@ theorem efronStein_eq_sum_fourierCoeff {P : ∀ i, FiniteProbSpace (Ω i)}
   simp_rw [efronStein_sum, efronStein_const_mul, efronStein_prodBasis, mul_ite, mul_zero,
     sum_filter]
 
-/-- The Efron-Stein components sum back to `f` (Mossel 2010, Definition 2.10). -/
-theorem sum_efronStein (P : ∀ i, FiniteProbSpace (Ω i)) (f : (∀ i, Ω i) → ℝ) (x : ∀ i, Ω i) :
-    ∑ S : Finset ι, efronStein P S f x = f x := by
-  let E := fun i => OrthonormalBasisEnsemble.ofGramSchmidt (P i)
-  simp_rw [efronStein_eq_sum_fourierCoeff E]
-  rw [sum_fiberwise_of_maps_to (fun _ _ => mem_univ _)]
-  exact sum_fourierCoeff_mul_prodBasis E f x
+/-- Conditional expectation `E[f | X_U]` sums the Efron-Stein components supported inside `U`. -/
+theorem condExpect_eq_sum_efronStein (D : ∀ i, FinDist ℝ (Ω i)) (U : Finset ι)
+    (f : (∀ i, Ω i) → ℝ) (x : ∀ i, Ω i) :
+    condExpect D U f x = ∑ S ∈ U.powerset, efronStein D S f x := by
+  symm
+  simp only [efronStein]
+  have h1 (S : Finset ι) (hS : S ∈ U.powerset) :
+      ∑ T ∈ S.powerset, (-1 : ℝ) ^ (S \ T).card * condExpect D T f x =
+        ∑ T ∈ U.powerset, if T ⊆ S then (-1 : ℝ) ^ (S \ T).card * condExpect D T f x else 0 := by
+    rw [← sum_filter]
+    refine sum_congr (Finset.ext fun T => ?_) fun _ _ => rfl
+    simp only [mem_powerset, mem_filter]
+    exact ⟨fun hTS => ⟨hTS.trans (mem_powerset.mp hS), hTS⟩, fun h => h.2⟩
+  rw [sum_congr rfl h1, sum_comm]
+  have h2 (T : Finset ι) (hT : T ∈ U.powerset) :
+      (∑ S ∈ U.powerset, if T ⊆ S then (-1 : ℝ) ^ (S \ T).card * condExpect D T f x else 0) =
+        if T = U then condExpect D U f x else 0 := by
+    have hpull : (∑ S ∈ U.powerset,
+          if T ⊆ S then (-1 : ℝ) ^ (S \ T).card * condExpect D T f x else 0) =
+        condExpect D T f x * ∑ S ∈ U.powerset, if T ⊆ S then (-1 : ℝ) ^ (S \ T).card else 0 := by
+      rw [mul_sum]
+      exact sum_congr rfl fun _ _ => by split_ifs <;> ring
+    rw [hpull, sum_powerset_ite_subset_neg_one_left (mem_powerset.mp hT)]
+    split_ifs with hTU <;> simp [hTU]
+  rw [sum_congr rfl h2, sum_eq_single U (fun _ _ hTU => by simp [hTU])
+    (fun h => absurd (mem_powerset.mpr Subset.rfl) h)]
+  simp
 
-/-- The Efron-Stein component `efronStein P S f` depends only on coordinates in `S`. -/
-theorem efronStein_eq_of_eq_on (P : ∀ i, FiniteProbSpace (Ω i)) (S : Finset ι)
+/-- The Efron-Stein components sum back to `f` (Mossel 2010, Definition 2.10). -/
+theorem sum_efronStein (D : ∀ i, FinDist ℝ (Ω i)) (f : (∀ i, Ω i) → ℝ) (x : ∀ i, Ω i) :
+    ∑ S : Finset ι, efronStein D S f x = f x := by
+  simpa only [powerset_univ, condExpect_univ] using (condExpect_eq_sum_efronStein D univ f x).symm
+
+/-- The Efron-Stein component `efronStein D S f` depends only on coordinates in `S`. -/
+theorem efronStein_eq_of_eq_on (D : ∀ i, FinDist ℝ (Ω i)) (S : Finset ι)
     (f : (∀ i, Ω i) → ℝ) {x x' : ∀ i, Ω i} (h : ∀ i ∈ S, x i = x' i) :
-    efronStein P S f x = efronStein P S f x' :=
+    efronStein D S f x = efronStein D S f x' :=
   sum_congr rfl fun T hT => by
-    rw [condExpect_eq_of_eq_on P T f fun i hi => h i (mem_powerset.mp hT hi)]
+    rw [condExpect_eq_of_eq_on D T f fun i hi => h i (mem_powerset.mp hT hi)]
 
 /-- Zero conditional expectation property of Efron-Stein components:
 `E[f^{=S} | X_T] = 0` whenever `¬ S ⊆ T` (Mossel 2010, Definition 2.10). -/
-theorem condExpect_efronStein_of_not_subset (P : ∀ i, FiniteProbSpace (Ω i))
+theorem condExpect_efronStein_of_not_subset (D : ∀ i, FinDist ℝ (Ω i))
     {S T : Finset ι} (hST : ¬ S ⊆ T) (f : (∀ i, Ω i) → ℝ) (x : ∀ i, Ω i) :
-    condExpect P T (efronStein P S f) x = 0 := by
-  let E := fun i => OrthonormalBasisEnsemble.ofGramSchmidt (P i)
-  have h1 : efronStein P S f = fun y =>
-      ∑ σ with multiSupport σ = S, fourierCoeff E f σ * prodBasis E σ y :=
-    funext fun y => efronStein_eq_sum_fourierCoeff E S f y
-  rw [h1, condExpect_sum]
-  refine sum_eq_zero fun σ hσ => ?_
-  rw [condExpect_const_mul, condExpect_prodBasis, (mem_filter.mp hσ).2, ite_eq_right hST, mul_zero]
+    condExpect D T (efronStein D S f) x = 0 := by
+  obtain ⟨i₀, hi₀S, hi₀T⟩ := Finset.not_subset.mp hST
+  have hce : condExpect D T (efronStein D S f) x =
+      ∑ A ∈ S.powerset, (-1 : ℝ) ^ (S \ A).card * condExpect D (T ∩ A) f x := by
+    have hfun : efronStein D S f =
+        fun y => ∑ A ∈ S.powerset, (-1 : ℝ) ^ (S \ A).card * condExpect D A f y := rfl
+    rw [hfun, condExpect_sum]
+    exact sum_congr rfl fun A _ => by rw [condExpect_const_mul, condExpect_condExpect]
+  rw [hce, ← insert_erase hi₀S, powerset_insert]
+  have hdisj : Disjoint (S.erase i₀).powerset ((S.erase i₀).powerset.image (insert i₀)) :=
+    disjoint_left.mpr fun A hA hAim => by
+      obtain ⟨B, _, rfl⟩ := mem_image.mp hAim
+      exact (mem_erase.mp (mem_powerset.mp hA (mem_insert_self i₀ B))).1 rfl
+  have hinj : Set.InjOn (insert i₀) ((S.erase i₀).powerset : Set (Finset ι)) := by
+    intro A hA B hB hAB
+    have hA' : i₀ ∉ A := fun h => (mem_erase.mp (mem_powerset.mp (mem_coe.mp hA) h)).1 rfl
+    have hB' : i₀ ∉ B := fun h => (mem_erase.mp (mem_powerset.mp (mem_coe.mp hB) h)).1 rfl
+    simpa only [erase_insert hA', erase_insert hB'] using congrArg (fun U => U.erase i₀) hAB
+  rw [sum_union hdisj, sum_image hinj, ← sum_add_distrib, insert_erase hi₀S]
+  refine sum_eq_zero fun A hA => ?_
+  have hi₀A : i₀ ∉ A := fun h => (mem_erase.mp (mem_powerset.mp hA h)).1 rfl
+  have hinter : T ∩ insert i₀ A = T ∩ A := by
+    ext j
+    simp only [mem_inter, mem_insert]
+    exact ⟨fun ⟨hjT, hj⟩ => ⟨hjT, hj.resolve_left fun heq => hi₀T (heq ▸ hjT)⟩,
+      fun ⟨hjT, hjA⟩ => ⟨hjT, Or.inr hjA⟩⟩
+  have hsdiff : S \ A = insert i₀ (S \ insert i₀ A) := by
+    ext j
+    by_cases hj : j = i₀
+    · subst hj
+      simp [hi₀S, hi₀A]
+    · simp [hj]
+  have hi₀sdiff : i₀ ∉ S \ insert i₀ A := by simp
+  rw [hinter, hsdiff, card_insert_of_notMem hi₀sdiff, pow_succ]
+  ring
 
-private theorem condExpect_eq_sum_of_dep_cond (P : ∀ i, FiniteProbSpace (Ω i))
+private theorem condExpect_eq_sum_of_dep_cond (D : ∀ i, FinDist ℝ (Ω i))
     {f : (∀ i, Ω i) → ℝ} {g : Finset ι → (∀ i, Ω i) → ℝ}
     (hsum : ∀ x, ∑ S : Finset ι, g S x = f x)
     (hdep : ∀ S x x', (∀ i ∈ S, x i = x' i) → g S x = g S x')
-    (hcond : ∀ S, ∀ i ∈ S, ∀ x, condExpect P (univ.erase i) (g S) x = 0)
+    (hcond : ∀ S, ∀ i ∈ S, ∀ x, condExpect D (univ.erase i) (g S) x = 0)
     (T : Finset ι) (x : ∀ i, Ω i) :
-    condExpect P T f x = ∑ A ∈ T.powerset, g A x := by
+    condExpect D T f x = ∑ A ∈ T.powerset, g A x := by
   have hf : f = fun y => ∑ A, g A y := funext fun y => (hsum y).symm
   rw [hf, condExpect_sum]
   have hfilt : T.powerset = univ.filter (fun A : Finset ι => A ⊆ T) := Finset.ext fun _ => by simp
@@ -902,28 +933,19 @@ private theorem condExpect_eq_sum_of_dep_cond (P : ∀ i, FiniteProbSpace (Ω i)
     have hinter : T ∩ univ.erase i = T :=
       Finset.inter_eq_left.mpr (Finset.subset_erase.mpr ⟨subset_univ T, hiT⟩)
     rw [← hinter, ← condExpect_condExpect,
-      show condExpect P (univ.erase i) (g A) = fun _ => 0 from funext (hcond A i hiA),
+      show condExpect D (univ.erase i) (g A) = fun _ => 0 from funext (hcond A i hiA),
       condExpect, FinDist.expect_const]
-
-/-- Conditional expectation `E[f | X_T]` sums the Efron-Stein components supported inside `T`. -/
-theorem condExpect_eq_sum_efronStein (P : ∀ i, FiniteProbSpace (Ω i)) (T : Finset ι)
-    (f : (∀ i, Ω i) → ℝ) (x : ∀ i, Ω i) :
-    condExpect P T f x = ∑ S ∈ T.powerset, efronStein P S f x :=
-  condExpect_eq_sum_of_dep_cond P (sum_efronStein P f)
-    (fun S _ _ h => efronStein_eq_of_eq_on P S f h)
-    (fun _ _ hi => condExpect_efronStein_of_not_subset P (fun h => (mem_erase.mp (h hi)).1 rfl) f)
-    T x
 
 /-- Uniqueness of the Efron-Stein decomposition (Mossel 2010, Definition 2.10;
 [ODonnell2014, Theorem 8.35]). -/
-theorem efronStein_unique (P : ∀ i, FiniteProbSpace (Ω i))
+theorem efronStein_unique (D : ∀ i, FinDist ℝ (Ω i))
     {f : (∀ i, Ω i) → ℝ} {g : Finset ι → (∀ i, Ω i) → ℝ}
     (hsum : ∀ x, ∑ S : Finset ι, g S x = f x)
     (hdep : ∀ S x x', (∀ i ∈ S, x i = x' i) → g S x = g S x')
-    (hcond : ∀ S, ∀ i ∈ S, ∀ x, condExpect P (univ.erase i) (g S) x = 0) :
-    ∀ S x, g S x = efronStein P S f x := fun S x => by
+    (hcond : ∀ S, ∀ i ∈ S, ∀ x, condExpect D (univ.erase i) (g S) x = 0) :
+    ∀ S x, g S x = efronStein D S f x := fun S x => by
   rw [efronStein]
-  simp_rw [condExpect_eq_sum_of_dep_cond P hsum hdep hcond, mul_sum]
+  simp_rw [condExpect_eq_sum_of_dep_cond D hsum hdep hcond, mul_sum]
   have h1 (T : Finset ι) (hT : T ∈ S.powerset) :
       ∑ A ∈ T.powerset, (-1 : ℝ) ^ (S \ T).card * g A x =
         ∑ A ∈ S.powerset, if A ⊆ T then (-1 : ℝ) ^ (S \ T).card * g A x else 0 := by
@@ -945,31 +967,44 @@ theorem efronStein_unique (P : ∀ i, FiniteProbSpace (Ω i))
     (fun h => absurd (mem_powerset.mpr Subset.rfl) h)]
   simp
 
+private theorem expect_efronStein_mul_of_not_subset (D : ∀ i, FinDist ℝ (Ω i))
+    {S T : Finset ι} (hST : ¬ S ⊆ T) (f g : (∀ i, Ω i) → ℝ) :
+    (FinDist.pi D).expect (fun x => efronStein D S f x * efronStein D T g x) = 0 := by
+  obtain ⟨i₀, hi₀S, hi₀T⟩ := Finset.not_subset.mp hST
+  rw [← expect_condExpect D (univ.erase i₀)]
+  have hzero (x : ∀ i, Ω i) :
+      condExpect D (univ.erase i₀) (fun y => efronStein D S f y * efronStein D T g y) x = 0 := by
+    have hpull : condExpect D (univ.erase i₀) (fun y => efronStein D S f y * efronStein D T g y) x =
+        condExpect D (univ.erase i₀) (efronStein D S f) x * efronStein D T g x := by
+      simp only [condExpect]
+      rw [← FinDist.expect_mul_const]
+      refine (FinDist.pi D).expect_congr fun y => congrArg (efronStein D S f _ * ·) ?_
+      exact efronStein_eq_of_eq_on D T g fun i hi => by
+        have hne : i ≠ i₀ := fun heq => hi₀T (heq ▸ hi)
+        simp [hne]
+    rw [hpull,
+      condExpect_efronStein_of_not_subset D (fun hsub => (mem_erase.mp (hsub hi₀S)).1 rfl) f x,
+      zero_mul]
+  rw [(FinDist.pi D).expect_congr hzero, FinDist.expect_const]
+
 /-- Orthogonality of distinct Efron-Stein components. -/
-theorem expect_efronStein_mul_of_ne (P : ∀ i, FiniteProbSpace (Ω i))
+theorem expect_efronStein_mul_of_ne (D : ∀ i, FinDist ℝ (Ω i))
     {S T : Finset ι} (hST : S ≠ T) (f g : (∀ i, Ω i) → ℝ) :
-    (prodDist P).expect (fun x => efronStein P S f x * efronStein P T g x) = 0 := by
-  let E := fun i => OrthonormalBasisEnsemble.ofGramSchmidt (P i)
-  simp_rw [efronStein_eq_sum_fourierCoeff E, sum_mul, mul_sum, FinDist.expect_sum]
-  refine sum_eq_zero fun σ hσ => sum_eq_zero fun τ hτ => ?_
-  have hne : σ ≠ τ := fun heq =>
-    hST ((mem_filter.mp hσ).2.symm.trans (heq ▸ (mem_filter.mp hτ).2))
-  have hrew : (fun x => fourierCoeff E f σ * prodBasis E σ x *
-      (fourierCoeff E g τ * prodBasis E τ x)) =
-      fun x => (fourierCoeff E f σ * fourierCoeff E g τ) *
-        (prodBasis E σ x * prodBasis E τ x) :=
-    funext fun _ => by ring
-  rw [hrew, FinDist.expect_const_mul, expect_prodBasis_mul E σ τ, ite_eq_right hne, mul_zero]
+    (FinDist.pi D).expect (fun x => efronStein D S f x * efronStein D T g x) = 0 := by
+  by_cases hsub : S ⊆ T
+  · have hnot : ¬ T ⊆ S := fun hTS => hST (subset_antisymm hsub hTS)
+    simpa only [mul_comm] using expect_efronStein_mul_of_not_subset D hnot g f
+  · exact expect_efronStein_mul_of_not_subset D hsub f g
 
 /-- Squared `L²` norm of an Efron-Stein component in any orthonormal basis ensemble. -/
 theorem expect_efronStein_sq_eq_sum_fourierCoeff {P : ∀ i, FiniteProbSpace (Ω i)}
     (E : ∀ i, OrthonormalBasisEnsemble (P i)) (S : Finset ι) (f : (∀ i, Ω i) → ℝ) :
-    (prodDist P).expect (fun x => efronStein P S f x ^ 2) =
+    (FinDist.pi fun i => (P i).dist).expect (fun x => efronStein (fun i => (P i).dist) S f x ^ 2) =
       ∑ σ with multiSupport σ = S, fourierCoeff E f σ ^ 2 := by
   have hcoeff (τ : ∀ i, Fin ((E i).dim + 1)) :
-      fourierCoeff E (efronStein P S f) τ =
+      fourierCoeff E (efronStein (fun i => (P i).dist) S f) τ =
         if multiSupport τ = S then fourierCoeff E f τ else 0 := by
-    have h1 : efronStein P S f = fun y =>
+    have h1 : efronStein (fun i => (P i).dist) S f = fun y =>
         ∑ σ with multiSupport σ = S, fourierCoeff E f σ * prodBasis E σ y :=
       funext fun y => efronStein_eq_sum_fourierCoeff E S f y
     rw [h1, fourierCoeff_sum]
@@ -983,41 +1018,42 @@ theorem expect_efronStein_sq_eq_sum_fourierCoeff {P : ∀ i, FiniteProbSpace (Ω
       refine sum_eq_zero fun σ hσ => ?_
       have hne : σ ≠ τ := fun heq => hτ (heq ▸ (mem_filter.mp hσ).2)
       simp [hne]
-  rw [parseval E (efronStein P S f), sum_filter]
+  rw [← prodDist, parseval E (efronStein (fun i => (P i).dist) S f), sum_filter]
   refine sum_congr rfl fun σ _ => ?_
   rw [hcoeff]
   split_ifs <;> simp
 
 /-- Plancherel identity in Efron-Stein form: `E[f * g] = ∑ S, E[f^{=S} * g^{=S}]`. -/
-theorem expect_mul_eq_sum_efronStein (P : ∀ i, FiniteProbSpace (Ω i)) (f g : (∀ i, Ω i) → ℝ) :
-    (prodDist P).expect (fun x => f x * g x) =
-      ∑ S : Finset ι, (prodDist P).expect (fun x => efronStein P S f x * efronStein P S g x) := by
-  have hfg : (prodDist P).expect (fun x => f x * g x) =
-      (prodDist P).expect (fun x => ∑ S, ∑ T, efronStein P S f x * efronStein P T g x) :=
-    (prodDist P).expect_congr fun x => by
-      rw [← sum_efronStein P f x, ← sum_efronStein P g x, sum_mul]
+theorem expect_mul_eq_sum_efronStein (D : ∀ i, FinDist ℝ (Ω i)) (f g : (∀ i, Ω i) → ℝ) :
+    (FinDist.pi D).expect (fun x => f x * g x) =
+      ∑ S : Finset ι, (FinDist.pi D).expect (fun x => efronStein D S f x * efronStein D S g x) := by
+  have hfg : (FinDist.pi D).expect (fun x => f x * g x) =
+      (FinDist.pi D).expect (fun x => ∑ S, ∑ T, efronStein D S f x * efronStein D T g x) :=
+    (FinDist.pi D).expect_congr fun x => by
+      rw [← sum_efronStein D f x, ← sum_efronStein D g x, sum_mul]
       exact sum_congr rfl fun _ _ => mul_sum _ _ _
   rw [hfg, FinDist.expect_sum]
   refine sum_congr rfl fun S _ => ?_
   rw [FinDist.expect_sum, sum_eq_single S]
-  · exact fun T _ hTS => expect_efronStein_mul_of_ne P hTS.symm f g
+  · exact fun T _ hTS => expect_efronStein_mul_of_ne D hTS.symm f g
   · exact fun h => absurd (mem_univ S) h
 
 /-- Parseval identity in Efron-Stein form: `E[f²] = ∑ S, E[(f^{=S})²]`. -/
-theorem expect_sq_eq_sum_efronStein (P : ∀ i, FiniteProbSpace (Ω i)) (f : (∀ i, Ω i) → ℝ) :
-    (prodDist P).expect (fun x => f x ^ 2) =
-      ∑ S : Finset ι, (prodDist P).expect (fun x => efronStein P S f x ^ 2) := by
-  simpa [sq] using expect_mul_eq_sum_efronStein P f f
+theorem expect_sq_eq_sum_efronStein (D : ∀ i, FinDist ℝ (Ω i)) (f : (∀ i, Ω i) → ℝ) :
+    (FinDist.pi D).expect (fun x => f x ^ 2) =
+      ∑ S : Finset ι, (FinDist.pi D).expect (fun x => efronStein D S f x ^ 2) := by
+  simpa [sq] using expect_mul_eq_sum_efronStein D f f
 
 /-- Variance decomposition in Efron-Stein form: `Var[f] = ∑_{S ≠ ∅} E[(f^{=S})²]`. -/
-theorem variance_eq_sum_efronStein (P : ∀ i, FiniteProbSpace (Ω i)) (f : (∀ i, Ω i) → ℝ) :
-    variance (prodDist P) f =
-      ∑ S with S ≠ ∅, (prodDist P).expect (fun x => efronStein P S f x ^ 2) := by
-  rw [variance_eq_expect_sq_sub_sq, expect_sq_eq_sum_efronStein]
-  have h0 : (prodDist P).expect (fun x => efronStein P ∅ f x ^ 2) = (prodDist P).expect f ^ 2 := by
+theorem variance_eq_sum_efronStein (D : ∀ i, FinDist ℝ (Ω i)) (f : (∀ i, Ω i) → ℝ) :
+    (FinDist.pi D).variance f =
+      ∑ S with S ≠ ∅, (FinDist.pi D).expect (fun x => efronStein D S f x ^ 2) := by
+  rw [FinDist.variance_eq_expect_sq_sub_sq, expect_sq_eq_sum_efronStein]
+  have h0 : (FinDist.pi D).expect (fun x => efronStein D ∅ f x ^ 2) =
+      (FinDist.pi D).expect f ^ 2 := by
     simp [FinDist.expect_const]
   have hsplit := Finset.add_sum_erase (univ : Finset (Finset ι))
-    (fun S => (prodDist P).expect (fun x => efronStein P S f x ^ 2)) (mem_univ ∅)
+    (fun S => (FinDist.pi D).expect (fun x => efronStein D S f x ^ 2)) (mem_univ ∅)
   rw [show (univ.filter fun S : Finset ι => S ≠ ∅) = univ.erase ∅ from Finset.ext fun _ => by simp]
   linarith
 
@@ -1026,46 +1062,46 @@ theorem variance_eq_sum_efronStein (P : ∀ i, FiniteProbSpace (Ω i)) (f : (∀
 /-- The **Bonami-Beckner noise operator** `T_ρ f = ∑ S, ρ ^ |S| * f^{=S}` on a finite product
 space [MosselODonnellOleszkiewicz2010, Section 3.1]; [ODonnell2014, Definition 8.27];
 Mossel (2010, Example 2.5). -/
-@[expose] noncomputable def noiseOp (P : ∀ i, FiniteProbSpace (Ω i)) (ρ : ℝ)
+@[expose] noncomputable def noiseOp (D : ∀ i, FinDist ℝ (Ω i)) (ρ : ℝ)
     (f : (∀ i, Ω i) → ℝ) (x : ∀ i, Ω i) : ℝ :=
-  ∑ S : Finset ι, ρ ^ S.card * efronStein P S f x
+  ∑ S : Finset ι, ρ ^ S.card * efronStein D S f x
 
 @[simp, scoped grind =]
-theorem noiseOp_one (P : ∀ i, FiniteProbSpace (Ω i)) (f : (∀ i, Ω i) → ℝ) (x : ∀ i, Ω i) :
-    noiseOp P 1 f x = f x := by simp [noiseOp, sum_efronStein]
+theorem noiseOp_one (D : ∀ i, FinDist ℝ (Ω i)) (f : (∀ i, Ω i) → ℝ) (x : ∀ i, Ω i) :
+    noiseOp D 1 f x = f x := by simp [noiseOp, sum_efronStein]
 
 @[simp, scoped grind =]
-theorem noiseOp_zero (P : ∀ i, FiniteProbSpace (Ω i)) (f : (∀ i, Ω i) → ℝ) (x : ∀ i, Ω i) :
-    noiseOp P 0 f x = (prodDist P).expect f := by
+theorem noiseOp_zero (D : ∀ i, FinDist ℝ (Ω i)) (f : (∀ i, Ω i) → ℝ) (x : ∀ i, Ω i) :
+    noiseOp D 0 f x = (FinDist.pi D).expect f := by
   rw [noiseOp, sum_eq_single ∅
     (fun _ _ hS => by simp [zero_pow (card_ne_zero.mpr (ne_empty_iff_nonempty.mp hS))])
     (fun h => absurd (mem_univ ∅) h)]
   simp
 
 @[simp]
-theorem noiseOp_add (P : ∀ i, FiniteProbSpace (Ω i)) (ρ : ℝ)
+theorem noiseOp_add (D : ∀ i, FinDist ℝ (Ω i)) (ρ : ℝ)
     (f g : (∀ i, Ω i) → ℝ) (x : ∀ i, Ω i) :
-    noiseOp P ρ (fun y => f y + g y) x = noiseOp P ρ f x + noiseOp P ρ g x := by
+    noiseOp D ρ (fun y => f y + g y) x = noiseOp D ρ f x + noiseOp D ρ g x := by
   simp only [noiseOp, efronStein_add, mul_add, sum_add_distrib]
 
 @[simp]
-theorem noiseOp_const_mul (P : ∀ i, FiniteProbSpace (Ω i)) (ρ c : ℝ)
+theorem noiseOp_const_mul (D : ∀ i, FinDist ℝ (Ω i)) (ρ c : ℝ)
     (f : (∀ i, Ω i) → ℝ) (x : ∀ i, Ω i) :
-    noiseOp P ρ (fun y => c * f y) x = c * noiseOp P ρ f x := by
+    noiseOp D ρ (fun y => c * f y) x = c * noiseOp D ρ f x := by
   simp only [noiseOp, efronStein_const_mul, mul_sum]
   exact sum_congr rfl fun _ _ => by ring
 
 /-- `T_ρ` scales each Efron-Stein component `f^{=S}` by `ρ ^ |S|`. -/
 @[simp, scoped grind =]
-theorem efronStein_noiseOp (P : ∀ i, FiniteProbSpace (Ω i)) (ρ : ℝ) (S : Finset ι)
+theorem efronStein_noiseOp (D : ∀ i, FinDist ℝ (Ω i)) (ρ : ℝ) (S : Finset ι)
     (f : (∀ i, Ω i) → ℝ) (x : ∀ i, Ω i) :
-    efronStein P S (noiseOp P ρ f) x = ρ ^ S.card * efronStein P S f x :=
-  (efronStein_unique P (g := fun T y => ρ ^ T.card * efronStein P T f y)
+    efronStein D S (noiseOp D ρ f) x = ρ ^ S.card * efronStein D S f x :=
+  (efronStein_unique D (g := fun T y => ρ ^ T.card * efronStein D T f y)
     (fun _ => rfl)
-    (fun T _ _ h => by rw [efronStein_eq_of_eq_on P T f h])
+    (fun T _ _ h => by rw [efronStein_eq_of_eq_on D T f h])
     (fun _ _ hi _ => by
       rw [condExpect_const_mul,
-        condExpect_efronStein_of_not_subset P (fun h => (mem_erase.mp (h hi)).1 rfl), mul_zero])
+        condExpect_efronStein_of_not_subset D (fun h => (mem_erase.mp (h hi)).1 rfl), mul_zero])
     S x).symm
 
 /-- `T_ρ` scales each Fourier coefficient `f̂(σ)` by `ρ ^ |σ|`. -/
@@ -1073,8 +1109,9 @@ theorem efronStein_noiseOp (P : ∀ i, FiniteProbSpace (Ω i)) (ρ : ℝ) (S : F
 theorem fourierCoeff_noiseOp {P : ∀ i, FiniteProbSpace (Ω i)}
     (E : ∀ i, OrthonormalBasisEnsemble (P i)) (ρ : ℝ) (f : (∀ i, Ω i) → ℝ)
     (σ : ∀ i, Fin ((E i).dim + 1)) :
-    fourierCoeff E (noiseOp P ρ f) σ = ρ ^ multiDeg σ * fourierCoeff E f σ := by
-  have hexp : noiseOp P ρ f = fun x =>
+    fourierCoeff E (noiseOp (fun i => (P i).dist) ρ f) σ =
+      ρ ^ multiDeg σ * fourierCoeff E f σ := by
+  have hexp : noiseOp (fun i => (P i).dist) ρ f = fun x =>
       ∑ τ, (ρ ^ multiDeg τ * fourierCoeff E f τ) * prodBasis E τ x := funext fun x => by
     simp_rw [noiseOp, efronStein_eq_sum_fourierCoeff E, mul_sum]
     rw [← sum_fiberwise_of_maps_to (g := multiSupport) (fun _ _ => mem_univ _)]
@@ -1088,42 +1125,43 @@ theorem fourierCoeff_noiseOp {P : ∀ i, FiniteProbSpace (Ω i)}
 
 /-- Semigroup property of `noiseOp`: `T_ρ (T_σ f) = T_{ρ * σ} f`. -/
 @[simp, scoped grind =]
-theorem noiseOp_noiseOp (P : ∀ i, FiniteProbSpace (Ω i)) (ρ σ : ℝ)
+theorem noiseOp_noiseOp (D : ∀ i, FinDist ℝ (Ω i)) (ρ σ : ℝ)
     (f : (∀ i, Ω i) → ℝ) (x : ∀ i, Ω i) :
-    noiseOp P ρ (noiseOp P σ f) x = noiseOp P (ρ * σ) f x := by
+    noiseOp D ρ (noiseOp D σ f) x = noiseOp D (ρ * σ) f x := by
   simp only [noiseOp, efronStein_noiseOp, mul_pow]
   exact sum_congr rfl fun _ _ => by ring
 
 @[simp]
-theorem noiseOp_const (P : ∀ i, FiniteProbSpace (Ω i)) (ρ c : ℝ) (x : ∀ i, Ω i) :
-    noiseOp P ρ (fun _ => c) x = c := by
-  rw [show (fun _ : ∀ i, Ω i => c) = noiseOp P 0 (fun _ => c) from
+theorem noiseOp_const (D : ∀ i, FinDist ℝ (Ω i)) (ρ c : ℝ) (x : ∀ i, Ω i) :
+    noiseOp D ρ (fun _ => c) x = c := by
+  rw [show (fun _ : ∀ i, Ω i => c) = noiseOp D 0 (fun _ => c) from
     funext fun _ => by simp [FinDist.expect_const],
     noiseOp_noiseOp, mul_zero, noiseOp_zero, FinDist.expect_const]
 
 @[simp, scoped grind =]
-theorem expect_noiseOp (P : ∀ i, FiniteProbSpace (Ω i)) (ρ : ℝ) (f : (∀ i, Ω i) → ℝ) :
-    (prodDist P).expect (noiseOp P ρ f) = (prodDist P).expect f := by
-  have h := efronStein_noiseOp P ρ ∅ f (fun i => Classical.choice (P i).nonempty)
+theorem expect_noiseOp (D : ∀ i, FinDist ℝ (Ω i)) (ρ : ℝ) (f : (∀ i, Ω i) → ℝ) :
+    (FinDist.pi D).expect (noiseOp D ρ f) = (FinDist.pi D).expect f := by
+  obtain ⟨x₀⟩ := (FinDist.pi D).nonempty
+  have h := efronStein_noiseOp D ρ ∅ f x₀
   simpa only [efronStein_empty, card_empty, pow_zero, one_mul] using h
 
 /-- Self-adjointness of `noiseOp`: `E[f * T_ρ g] = E[T_ρ f * g]`. -/
-theorem expect_mul_noiseOp_comm (P : ∀ i, FiniteProbSpace (Ω i)) (ρ : ℝ)
+theorem expect_mul_noiseOp_comm (D : ∀ i, FinDist ℝ (Ω i)) (ρ : ℝ)
     (f g : (∀ i, Ω i) → ℝ) :
-    (prodDist P).expect (fun x => f x * noiseOp P ρ g x) =
-      (prodDist P).expect (fun x => noiseOp P ρ f x * g x) := by
+    (FinDist.pi D).expect (fun x => f x * noiseOp D ρ g x) =
+      (FinDist.pi D).expect (fun x => noiseOp D ρ f x * g x) := by
   rw [expect_mul_eq_sum_efronStein, expect_mul_eq_sum_efronStein]
   refine sum_congr rfl fun S _ => ?_
   simp_rw [efronStein_noiseOp]
-  exact (prodDist P).expect_congr fun _ => by ring
+  exact (FinDist.pi D).expect_congr fun _ => by ring
 
 /-- Equivalence between the spectral noise operator and the coordinate-resampling Markov operator
 (Mossel 2010, Examples 2.2 and 2.5; Raghavendra 2009 Thesis, Definition 3.4.3):
 `T_ρ f(x) = ∑_T ρ^|T| (1 - ρ)^|Tᶜ| E[f | X_T = x_T]`. -/
-theorem noiseOp_eq_resampling (P : ∀ i, FiniteProbSpace (Ω i)) (ρ : ℝ)
+theorem noiseOp_eq_resampling (D : ∀ i, FinDist ℝ (Ω i)) (ρ : ℝ)
     (f : (∀ i, Ω i) → ℝ) (x : ∀ i, Ω i) :
-    noiseOp P ρ f x =
-      ∑ T : Finset ι, ρ ^ T.card * (1 - ρ) ^ (univ \ T).card * condExpect P T f x := by
+    noiseOp D ρ f x =
+      ∑ T : Finset ι, ρ ^ T.card * (1 - ρ) ^ (univ \ T).card * condExpect D T f x := by
   simp only [noiseOp, efronStein, mul_sum]
   rw [sum_congr rfl fun S _ => by
     rw [show S.powerset = univ.filter (· ⊆ S) from Finset.ext fun _ => by simp, sum_filter],
@@ -1131,8 +1169,8 @@ theorem noiseOp_eq_resampling (P : ∀ i, FiniteProbSpace (Ω i)) (ρ : ℝ)
   refine sum_congr rfl fun T _ => ?_
   have hinner :
       (∑ S : Finset ι, if T ⊆ S then
-          ρ ^ S.card * ((-1 : ℝ) ^ (S \ T).card * condExpect P T f x) else 0) =
-        ρ ^ T.card * (∑ U ∈ (univ \ T).powerset, (-ρ) ^ U.card) * condExpect P T f x := by
+          ρ ^ S.card * ((-1 : ℝ) ^ (S \ T).card * condExpect D T f x) else 0) =
+        ρ ^ T.card * (∑ U ∈ (univ \ T).powerset, (-ρ) ^ U.card) * condExpect D T f x := by
     rw [mul_sum, sum_mul, ← sum_filter]
     refine sum_nbij' (fun S => S \ T) (fun U => T ∪ U)
       (fun S _ => mem_powerset.mpr (sdiff_subset_sdiff (subset_univ S) Subset.rfl))
@@ -1149,21 +1187,21 @@ theorem noiseOp_eq_resampling (P : ∀ i, FiniteProbSpace (Ω i)) (ρ : ℝ)
   rw [hinner, sum_powerset_pow_card, show (1 : ℝ) + -ρ = 1 - ρ by ring]
 
 /-- Positivity of `noiseOp` for `0 ≤ ρ ≤ 1`. -/
-theorem noiseOp_nonneg (P : ∀ i, FiniteProbSpace (Ω i)) {ρ : ℝ} (hρ0 : 0 ≤ ρ) (hρ1 : ρ ≤ 1)
+theorem noiseOp_nonneg (D : ∀ i, FinDist ℝ (Ω i)) {ρ : ℝ} (hρ0 : 0 ≤ ρ) (hρ1 : ρ ≤ 1)
     {f : (∀ i, Ω i) → ℝ} (hf : ∀ x, 0 ≤ f x) (x : ∀ i, Ω i) :
-    0 ≤ noiseOp P ρ f x := by
+    0 ≤ noiseOp D ρ f x := by
   rw [noiseOp_eq_resampling]
   exact sum_nonneg fun _ _ => mul_nonneg (mul_nonneg (pow_nonneg hρ0 _)
-    (pow_nonneg (by linarith) _)) ((prodDist P).expect_nonneg fun _ => hf _)
+    (pow_nonneg (by linarith) _)) ((FinDist.pi D).expect_nonneg fun _ => hf _)
 
 /-- Pointwise triangle inequality `|T_ρ f(x)| ≤ T_ρ |f|(x)` for `0 ≤ ρ ≤ 1`. -/
-theorem abs_noiseOp_le (P : ∀ i, FiniteProbSpace (Ω i)) {ρ : ℝ} (hρ0 : 0 ≤ ρ) (hρ1 : ρ ≤ 1)
+theorem abs_noiseOp_le (D : ∀ i, FinDist ℝ (Ω i)) {ρ : ℝ} (hρ0 : 0 ≤ ρ) (hρ1 : ρ ≤ 1)
     (f : (∀ i, Ω i) → ℝ) (x : ∀ i, Ω i) :
-    |noiseOp P ρ f x| ≤ noiseOp P ρ (fun y => |f y|) x := by
-  have hpos : 0 ≤ noiseOp P ρ (fun y => |f y| + (-1) * f y) x :=
-    noiseOp_nonneg P hρ0 hρ1 (fun y => by linarith [le_abs_self (f y)]) x
-  have hneg : 0 ≤ noiseOp P ρ (fun y => |f y| + f y) x :=
-    noiseOp_nonneg P hρ0 hρ1 (fun y => by linarith [neg_le_abs (f y)]) x
+    |noiseOp D ρ f x| ≤ noiseOp D ρ (fun y => |f y|) x := by
+  have hpos : 0 ≤ noiseOp D ρ (fun y => |f y| + (-1) * f y) x :=
+    noiseOp_nonneg D hρ0 hρ1 (fun y => by linarith [le_abs_self (f y)]) x
+  have hneg : 0 ≤ noiseOp D ρ (fun y => |f y| + f y) x :=
+    noiseOp_nonneg D hρ0 hρ1 (fun y => by linarith [neg_le_abs (f y)]) x
   rw [noiseOp_add, noiseOp_const_mul] at hpos
   rw [noiseOp_add] at hneg
   exact abs_le.mpr ⟨by linarith, by linarith⟩
@@ -1173,38 +1211,34 @@ theorem abs_noiseOp_le (P : ∀ i, FiniteProbSpace (Ω i)) {ρ : ℝ} (hρ0 : 0 
 /-- The **influence** `Inf_i(f) = E_{x_{-i}}[Var_{x_i}[f(x)]]` of coordinate `i` on `f`
 [MosselODonnellOleszkiewicz2010, Section 3.1]; [ODonnell2014, Definition 8.22, Proposition 8.24];
 Mossel (2010, Eq. (1)); Raghavendra (2009 Thesis, Definition 3.4.4). -/
-@[expose] noncomputable def influence (P : ∀ i, FiniteProbSpace (Ω i)) (i : ι)
+@[expose] noncomputable def influence (D : ∀ i, FinDist ℝ (Ω i)) (i : ι)
     (f : (∀ j, Ω j) → ℝ) : ℝ :=
-  (prodDist P).expect fun x => variance (P i).dist fun a => f (Function.update x i a)
+  (FinDist.pi D).expect fun x => (D i).variance fun a => f (Function.update x i a)
 
-theorem influence_nonneg (P : ∀ i, FiniteProbSpace (Ω i)) (i : ι) (f : (∀ j, Ω j) → ℝ) :
-    0 ≤ influence P i f :=
-  (prodDist P).expect_nonneg fun _ => variance_nonneg _ _
+theorem influence_nonneg (D : ∀ i, FinDist ℝ (Ω i)) (i : ι) (f : (∀ j, Ω j) → ℝ) :
+    0 ≤ influence D i f :=
+  (FinDist.pi D).expect_nonneg fun _ => FinDist.variance_nonneg _ _
 
-scoped grind_pattern influence_nonneg => influence P i f
+scoped grind_pattern influence_nonneg => influence D i f
 
 /-- Efron-Stein formula for coordinate influence: `Inf_i(f) = ∑_{S ∋ i} E[(f^{=S})²]`
 [ODonnell2014, Proposition 8.23, Proposition 8.36]. -/
-theorem influence_eq_sum_efronStein (P : ∀ i, FiniteProbSpace (Ω i)) (i : ι)
+theorem influence_eq_sum_efronStein (D : ∀ i, FinDist ℝ (Ω i)) (i : ι)
     (f : (∀ j, Ω j) → ℝ) :
-    influence P i f =
-      ∑ S with i ∈ S, (prodDist P).expect fun x => efronStein P S f x ^ 2 := by
-  have hexpect_erase (g : (∀ j, Ω j) → ℝ) :
-      (prodDist P).expect (condExpect P (univ.erase i) g) = (prodDist P).expect g := by
-    simpa only [condExpect_empty, empty_inter] using
-      condExpect_condExpect P ∅ (univ.erase i) g (fun j => Classical.choice (P j).nonempty)
-  have hvar : influence P i f = (prodDist P).expect (fun x => f x ^ 2) -
-      (prodDist P).expect (fun x => condExpect P (univ.erase i) f x ^ 2) := by
-    rw [← hexpect_erase (fun y => f y ^ 2), ← FinDist.expect_sub, influence]
-    exact (prodDist P).expect_congr fun _ => by
-      rw [variance_eq_expect_sq_sub_sq, condExpect_erase, condExpect_erase]
+    influence D i f =
+      ∑ S with i ∈ S, (FinDist.pi D).expect fun x => efronStein D S f x ^ 2 := by
+  have hvar : influence D i f = (FinDist.pi D).expect (fun x => f x ^ 2) -
+      (FinDist.pi D).expect (fun x => condExpect D (univ.erase i) f x ^ 2) := by
+    rw [← expect_condExpect D (univ.erase i) (fun y => f y ^ 2), ← FinDist.expect_sub, influence]
+    exact (FinDist.pi D).expect_congr fun _ => by
+      rw [FinDist.variance_eq_expect_sq_sub_sq, condExpect_erase, condExpect_erase]
   have hpow : (univ.erase i).powerset = univ.filter (fun S : Finset ι => i ∉ S) :=
     Finset.ext fun _ => by simp [subset_iff]
-  have hsq_ce : (prodDist P).expect (fun x => condExpect P (univ.erase i) f x ^ 2) =
-      ∑ S with i ∉ S, (prodDist P).expect fun x => efronStein P S f x ^ 2 := by
+  have hsq_ce : (FinDist.pi D).expect (fun x => condExpect D (univ.erase i) f x ^ 2) =
+      ∑ S with i ∉ S, (FinDist.pi D).expect fun x => efronStein D S f x ^ 2 := by
     simp_rw [condExpect_eq_sum_efronStein, hpow, sq, sum_mul, mul_sum, FinDist.expect_sum]
     exact sum_congr rfl fun S hS =>
-      sum_eq_single S (fun _ _ hTS => expect_efronStein_mul_of_ne P hTS.symm f f) (absurd hS)
+      sum_eq_single S (fun _ _ hTS => expect_efronStein_mul_of_ne D hTS.symm f f) (absurd hS)
   rw [hvar, expect_sq_eq_sum_efronStein, hsq_ce,
     ← sum_filter_add_sum_filter_not univ (fun S : Finset ι => i ∈ S)]
   ring
@@ -1213,7 +1247,7 @@ theorem influence_eq_sum_efronStein (P : ∀ i, FiniteProbSpace (Ω i)) (i : ι)
 [MosselODonnellOleszkiewicz2010, Proposition 3.5]. -/
 theorem influence_eq_sum_fourierCoeff {P : ∀ i, FiniteProbSpace (Ω i)}
     (E : ∀ i, OrthonormalBasisEnsemble (P i)) (i : ι) (f : (∀ j, Ω j) → ℝ) :
-    influence P i f = ∑ σ with σ i ≠ 0, fourierCoeff E f σ ^ 2 := by
+    influence (fun j => (P j).dist) i f = ∑ σ with σ i ≠ 0, fourierCoeff E f σ ^ 2 := by
   rw [influence_eq_sum_efronStein]
   simp_rw [expect_efronStein_sq_eq_sum_fourierCoeff E]
   rw [← sum_fiberwise_of_maps_to (s := univ.filter fun σ : ∀ j, Fin ((E j).dim + 1) => σ i ≠ 0)
@@ -1225,31 +1259,31 @@ theorem influence_eq_sum_fourierCoeff {P : ∀ i, FiniteProbSpace (Ω i)}
   exact ⟨fun h => ⟨mem_multiSupport.mp (h ▸ (mem_filter.mp hS).2), h⟩, fun h => h.2⟩
 
 /-- Coordinate influence is bounded above by total variance. -/
-theorem influence_le_variance (P : ∀ i, FiniteProbSpace (Ω i)) (i : ι) (f : (∀ j, Ω j) → ℝ) :
-    influence P i f ≤ variance (prodDist P) f := by
+theorem influence_le_variance (D : ∀ i, FinDist ℝ (Ω i)) (i : ι) (f : (∀ j, Ω j) → ℝ) :
+    influence D i f ≤ (FinDist.pi D).variance f := by
   rw [influence_eq_sum_efronStein, variance_eq_sum_efronStein]
   exact sum_le_sum_of_subset_of_nonneg
     (fun _ hS => mem_filter.mpr ⟨mem_univ _, ne_empty_iff_nonempty.mpr ⟨i, (mem_filter.mp hS).2⟩⟩)
-    fun _ _ _ => (prodDist P).expect_nonneg fun _ => sq_nonneg _
+    fun _ _ _ => (FinDist.pi D).expect_nonneg fun _ => sq_nonneg _
 
-scoped grind_pattern influence_le_variance => influence P i f
+scoped grind_pattern influence_le_variance => influence D i f
 
 /-- The **degree-`k` low-degree influence** `Inf_i^{≤ k}(f) = ∑_{i ∈ S, |S| ≤ k} E[(f^{=S})²]`
 [MosselODonnellOleszkiewicz2010, Definition 3.7]. -/
-@[expose] noncomputable def lowDegInfluence (P : ∀ i, FiniteProbSpace (Ω i)) (k : ℕ) (i : ι)
+@[expose] noncomputable def lowDegInfluence (D : ∀ i, FinDist ℝ (Ω i)) (k : ℕ) (i : ι)
     (f : (∀ j, Ω j) → ℝ) : ℝ :=
-  ∑ S with i ∈ S ∧ S.card ≤ k, (prodDist P).expect fun x => efronStein P S f x ^ 2
+  ∑ S with i ∈ S ∧ S.card ≤ k, (FinDist.pi D).expect fun x => efronStein D S f x ^ 2
 
-theorem lowDegInfluence_nonneg (P : ∀ i, FiniteProbSpace (Ω i)) (k : ℕ) (i : ι)
-    (f : (∀ j, Ω j) → ℝ) : 0 ≤ lowDegInfluence P k i f :=
-  sum_nonneg fun _ _ => (prodDist P).expect_nonneg fun _ => sq_nonneg _
+theorem lowDegInfluence_nonneg (D : ∀ i, FinDist ℝ (Ω i)) (k : ℕ) (i : ι)
+    (f : (∀ j, Ω j) → ℝ) : 0 ≤ lowDegInfluence D k i f :=
+  sum_nonneg fun _ _ => (FinDist.pi D).expect_nonneg fun _ => sq_nonneg _
 
-scoped grind_pattern lowDegInfluence_nonneg => lowDegInfluence P k i f
+scoped grind_pattern lowDegInfluence_nonneg => lowDegInfluence D k i f
 
 /-- Fourier formula for low-degree influence: `Inf_i^{≤ k}(f) = ∑_{σ_i ≠ 0, |σ| ≤ k} f̂(σ)²`. -/
 theorem lowDegInfluence_eq_sum_fourierCoeff {P : ∀ i, FiniteProbSpace (Ω i)}
     (E : ∀ i, OrthonormalBasisEnsemble (P i)) (k : ℕ) (i : ι) (f : (∀ j, Ω j) → ℝ) :
-    lowDegInfluence P k i f =
+    lowDegInfluence (fun j => (P j).dist) k i f =
       ∑ σ with σ i ≠ 0 ∧ multiDeg σ ≤ k, fourierCoeff E f σ ^ 2 := by
   rw [lowDegInfluence]
   simp_rw [expect_efronStein_sq_eq_sum_fourierCoeff E]
@@ -1266,28 +1300,28 @@ theorem lowDegInfluence_eq_sum_fourierCoeff {P : ∀ i, FiniteProbSpace (Ω i)}
     show (multiSupport σ).card ≤ k from h ▸ hS'.2⟩, h⟩, fun h => h.2⟩
 
 /-- Monotonicity of low-degree influence in the degree cutoff `k`. -/
-theorem lowDegInfluence_mono (P : ∀ i, FiniteProbSpace (Ω i)) {k₁ k₂ : ℕ} (hk : k₁ ≤ k₂)
+theorem lowDegInfluence_mono (D : ∀ i, FinDist ℝ (Ω i)) {k₁ k₂ : ℕ} (hk : k₁ ≤ k₂)
     (i : ι) (f : (∀ j, Ω j) → ℝ) :
-    lowDegInfluence P k₁ i f ≤ lowDegInfluence P k₂ i f :=
+    lowDegInfluence D k₁ i f ≤ lowDegInfluence D k₂ i f :=
   sum_le_sum_of_subset_of_nonneg
     (fun _ hS => mem_filter.mpr ⟨mem_univ _, (mem_filter.mp hS).2.1,
       (mem_filter.mp hS).2.2.trans hk⟩)
-    fun _ _ _ => (prodDist P).expect_nonneg fun _ => sq_nonneg _
+    fun _ _ _ => (FinDist.pi D).expect_nonneg fun _ => sq_nonneg _
 
 /-- Low-degree influence is at most full coordinate influence. -/
-theorem lowDegInfluence_le_influence (P : ∀ i, FiniteProbSpace (Ω i)) (k : ℕ) (i : ι)
-    (f : (∀ j, Ω j) → ℝ) : lowDegInfluence P k i f ≤ influence P i f := by
+theorem lowDegInfluence_le_influence (D : ∀ i, FinDist ℝ (Ω i)) (k : ℕ) (i : ι)
+    (f : (∀ j, Ω j) → ℝ) : lowDegInfluence D k i f ≤ influence D i f := by
   rw [lowDegInfluence, influence_eq_sum_efronStein]
   exact sum_le_sum_of_subset_of_nonneg
     (fun _ hS => mem_filter.mpr ⟨mem_univ _, (mem_filter.mp hS).2.1⟩)
-    fun _ _ _ => (prodDist P).expect_nonneg fun _ => sq_nonneg _
+    fun _ _ _ => (FinDist.pi D).expect_nonneg fun _ => sq_nonneg _
 
-scoped grind_pattern lowDegInfluence_le_influence => lowDegInfluence P k i f
+scoped grind_pattern lowDegInfluence_le_influence => lowDegInfluence D k i f
 
 /-- Noise smoothing shrinks coordinate influences whenever `|ρ| ≤ 1`. -/
-theorem influence_noiseOp_le (P : ∀ i, FiniteProbSpace (Ω i)) {ρ : ℝ} (hρ : |ρ| ≤ 1)
+theorem influence_noiseOp_le (D : ∀ i, FinDist ℝ (Ω i)) {ρ : ℝ} (hρ : |ρ| ≤ 1)
     (i : ι) (f : (∀ j, Ω j) → ℝ) :
-    influence P i (noiseOp P ρ f) ≤ influence P i f := by
+    influence D i (noiseOp D ρ f) ≤ influence D i f := by
   rw [influence_eq_sum_efronStein, influence_eq_sum_efronStein]
   refine sum_le_sum fun S _ => ?_
   simp_rw [efronStein_noiseOp, mul_pow, FinDist.expect_const_mul]
@@ -1295,16 +1329,16 @@ theorem influence_noiseOp_le (P : ∀ i, FiniteProbSpace (Ω i)) {ρ : ℝ} (hρ
   have hpow : (ρ ^ S.card) ^ 2 ≤ 1 := by
     rw [← pow_mul, mul_comm, pow_mul]
     exact pow_le_one₀ (sq_nonneg ρ) hsq
-  exact mul_le_of_le_one_left ((prodDist P).expect_nonneg fun _ => sq_nonneg _) hpow
+  exact mul_le_of_le_one_left ((FinDist.pi D).expect_nonneg fun _ => sq_nonneg _) hpow
 
 /-- Sum of low-degree influences is at most `k * Var[f]`
 [MosselODonnellOleszkiewicz2010, Proposition 3.8]. -/
-theorem sum_lowDegInfluence_le (P : ∀ i, FiniteProbSpace (Ω i)) (k : ℕ) (f : (∀ j, Ω j) → ℝ) :
-    ∑ i, lowDegInfluence P k i f ≤ (k : ℝ) * variance (prodDist P) f := by
+theorem sum_lowDegInfluence_le (D : ∀ i, FinDist ℝ (Ω i)) (k : ℕ) (f : (∀ j, Ω j) → ℝ) :
+    ∑ i, lowDegInfluence D k i f ≤ (k : ℝ) * (FinDist.pi D).variance f := by
   simp only [lowDegInfluence, sum_filter]
   rw [sum_comm, variance_eq_sum_efronStein, mul_sum, sum_filter]
   refine sum_le_sum fun S _ => ?_
-  have hnn := (prodDist P).expect_nonneg fun x => sq_nonneg (efronStein P S f x)
+  have hnn := (FinDist.pi D).expect_nonneg fun x => sq_nonneg (efronStein D S f x)
   by_cases hSk : S.card ≤ k
   · simp only [hSk, and_true, ← sum_filter, filter_mem_eq_inter, univ_inter, sum_const,
       nsmul_eq_mul]
@@ -1339,10 +1373,10 @@ private theorem nat_mul_one_sub_pow_two_mul_le {ε : ℝ} (hε0 : 0 < ε) (hε1 
 
 /-- Sum of smoothed influences with the `1 / (2 * e * ε)` bound
 (Raghavendra 2009 Thesis, Lemma 3.0.2). -/
-theorem sum_influence_noiseOp_le_exp (P : ∀ i, FiniteProbSpace (Ω i)) {ε : ℝ}
+theorem sum_influence_noiseOp_le_exp (D : ∀ i, FinDist ℝ (Ω i)) {ε : ℝ}
     (hε0 : 0 < ε) (hε1 : ε ≤ 1) (f : (∀ j, Ω j) → ℝ) :
-    ∑ i, influence P i (noiseOp P (1 - ε) f) ≤
-      variance (prodDist P) f / (2 * Real.exp 1 * ε) := by
+    ∑ i, influence D i (noiseOp D (1 - ε) f) ≤
+      (FinDist.pi D).variance f / (2 * Real.exp 1 * ε) := by
   simp only [influence_eq_sum_efronStein, efronStein_noiseOp, mul_pow, FinDist.expect_const_mul,
     sum_filter]
   rw [sum_comm, variance_eq_sum_efronStein, sum_div, sum_filter]
@@ -1352,121 +1386,117 @@ theorem sum_influence_noiseOp_le_exp (P : ∀ i, FiniteProbSpace (Ω i)) {ε : �
   by_cases hS : S = ∅
   · simp [hS]
   · rw [ite_eq_left hS, div_eq_mul_inv]
-    have hnn := (prodDist P).expect_nonneg fun x => sq_nonneg (efronStein P S f x)
+    have hnn := (FinDist.pi D).expect_nonneg fun x => sq_nonneg (efronStein D S f x)
     have hc := nat_mul_one_sub_pow_two_mul_le hε0 hε1 S.card
     rw [one_div] at hc
     exact (mul_le_mul_of_nonneg_right hc hnn).trans_eq (mul_comm _ _)
 
-/-- Sum-of-smoothed-influences bound: `∑ i, Inf_i(T_{1-ε} f) ≤ Var[f] / (2 * ε)`
-for `0 < ε ≤ 1` (Raghavendra 2009 Thesis, Lemma 3.0.2). -/
-theorem sum_influence_noiseOp_le (P : ∀ i, FiniteProbSpace (Ω i)) {ε : ℝ}
-    (hε0 : 0 < ε) (hε1 : ε ≤ 1) (f : (∀ j, Ω j) → ℝ) :
-    ∑ i, influence P i (noiseOp P (1 - ε) f) ≤ variance (prodDist P) f / (2 * ε) := by
-  refine (sum_influence_noiseOp_le_exp P hε0 hε1 f).trans ?_
-  exact div_le_div_of_nonneg_left (variance_nonneg (prodDist P) f) (by positivity)
-    (by nlinarith [Real.one_le_exp zero_le_one])
-
 /-- **Convexity of influences** (Raghavendra 2009 Thesis, Proposition 3.0.13): for any finite
-distribution `D` over functions `F : κ → (∀ j, Ω j) → ℝ`, the influence of the expectation is
+distribution `μ` over functions `F : κ → (∀ j, Ω j) → ℝ`, the influence of the expectation is
 at most the expected influence. -/
-theorem influence_expect_le {κ : Type*} [Fintype κ] (P : ∀ i, FiniteProbSpace (Ω i))
-    (D : FinDist ℝ κ) (i : ι) (F : κ → (∀ j, Ω j) → ℝ) :
-    influence P i (fun x => D.expect fun t => F t x) ≤
-      D.expect fun t => influence P i (F t) := by
+theorem influence_expect_le {κ : Type*} [Fintype κ] (D : ∀ i, FinDist ℝ (Ω i))
+    (μ : FinDist ℝ κ) (i : ι) (F : κ → (∀ j, Ω j) → ℝ) :
+    influence D i (fun x => μ.expect fun t => F t x) ≤
+      μ.expect fun t => influence D i (F t) := by
   simp only [influence_eq_sum_efronStein]
   rw [FinDist.expect_sum]
   refine sum_le_sum fun S _ => ?_
   have hefron (x : ∀ j, Ω j) :
-      efronStein P S (fun y => D.expect fun t => F t y) x =
-        D.expect fun t => efronStein P S (F t) x := by
+      efronStein D S (fun y => μ.expect fun t => F t y) x =
+        μ.expect fun t => efronStein D S (F t) x := by
     simp only [FinDist.expect, efronStein_sum, efronStein_const_mul]
-  have hcomm : D.expect (fun t => (prodDist P).expect fun x => efronStein P S (F t) x ^ 2) =
-      (prodDist P).expect fun x => D.expect fun t => efronStein P S (F t) x ^ 2 := by
+  have hcomm : μ.expect (fun t => (FinDist.pi D).expect fun x => efronStein D S (F t) x ^ 2) =
+      (FinDist.pi D).expect fun x => μ.expect fun t => efronStein D S (F t) x ^ 2 := by
     simp only [FinDist.expect, Finset.mul_sum]
     rw [sum_comm]
     exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by ring
   simp_rw [hefron, hcomm]
-  exact (prodDist P).expect_mono fun x => sq_expect_le_expect_sq D (fun t => efronStein P S (F t) x)
+  exact (FinDist.pi D).expect_mono fun x =>
+    μ.sq_expect_le_expect_sq (fun t => efronStein D S (F t) x)
 
 /-! ### 8. Vector-valued variance, influences, and noise smoothing -/
 
 /-- Total variance `∑ r, Var[F_r]` of a vector-valued function `F : (∀ i, Ω i) → Fin d → ℝ`
 (Mossel 2010, Definition 3.10; Raghavendra 2009 Thesis, Section 3.4.5). -/
-@[expose] noncomputable def vecVariance (P : ∀ i, FiniteProbSpace (Ω i)) {d : ℕ}
+@[expose] noncomputable def vecVariance (D : ∀ i, FinDist ℝ (Ω i)) {d : ℕ}
     (F : (∀ i, Ω i) → Fin d → ℝ) : ℝ :=
-  ∑ r : Fin d, variance (prodDist P) fun x => F x r
+  ∑ r : Fin d, (FinDist.pi D).variance fun x => F x r
 
 /-- Coordinate influence `Inf_i(F) = ∑ r, Inf_i(F_r)` of a vector-valued function
 (Mossel 2010, Definition 3.1; Raghavendra 2009 Thesis, Section 3.4.5). -/
-@[expose] noncomputable def vecInfluence (P : ∀ i, FiniteProbSpace (Ω i)) (i : ι) {d : ℕ}
+@[expose] noncomputable def vecInfluence (D : ∀ i, FinDist ℝ (Ω i)) (i : ι) {d : ℕ}
     (F : (∀ j, Ω j) → Fin d → ℝ) : ℝ :=
-  ∑ r : Fin d, influence P i fun x => F x r
+  ∑ r : Fin d, influence D i fun x => F x r
 
 /-- Low-degree coordinate influence `Inf_i^{≤ k}(F) = ∑ r, Inf_i^{≤ k}(F_r)`. -/
-@[expose] noncomputable def vecLowDegInfluence (P : ∀ i, FiniteProbSpace (Ω i)) (k : ℕ) (i : ι)
+@[expose] noncomputable def vecLowDegInfluence (D : ∀ i, FinDist ℝ (Ω i)) (k : ℕ) (i : ι)
     {d : ℕ} (F : (∀ j, Ω j) → Fin d → ℝ) : ℝ :=
-  ∑ r : Fin d, lowDegInfluence P k i fun x => F x r
+  ∑ r : Fin d, lowDegInfluence D k i fun x => F x r
 
 /-- Coordinatewise Bonami-Beckner noise operator on vector-valued functions. -/
-@[expose] noncomputable def vecNoiseOp (P : ∀ i, FiniteProbSpace (Ω i)) (ρ : ℝ) {d : ℕ}
+@[expose] noncomputable def vecNoiseOp (D : ∀ i, FinDist ℝ (Ω i)) (ρ : ℝ) {d : ℕ}
     (F : (∀ j, Ω j) → Fin d → ℝ) (x : ∀ j, Ω j) (r : Fin d) : ℝ :=
-  noiseOp P ρ (fun y => F y r) x
+  noiseOp D ρ (fun y => F y r) x
 
-theorem vecVariance_nonneg (P : ∀ i, FiniteProbSpace (Ω i)) {d : ℕ}
-    (F : (∀ i, Ω i) → Fin d → ℝ) : 0 ≤ vecVariance P F :=
-  sum_nonneg fun _ _ => variance_nonneg _ _
+theorem vecVariance_nonneg (D : ∀ i, FinDist ℝ (Ω i)) {d : ℕ}
+    (F : (∀ i, Ω i) → Fin d → ℝ) : 0 ≤ vecVariance D F :=
+  sum_nonneg fun _ _ => FinDist.variance_nonneg _ _
 
-scoped grind_pattern vecVariance_nonneg => vecVariance P F
+scoped grind_pattern vecVariance_nonneg => vecVariance D F
 
-theorem vecInfluence_nonneg (P : ∀ i, FiniteProbSpace (Ω i)) (i : ι) {d : ℕ}
-    (F : (∀ j, Ω j) → Fin d → ℝ) : 0 ≤ vecInfluence P i F :=
+theorem vecInfluence_nonneg (D : ∀ i, FinDist ℝ (Ω i)) (i : ι) {d : ℕ}
+    (F : (∀ j, Ω j) → Fin d → ℝ) : 0 ≤ vecInfluence D i F :=
   sum_nonneg fun _ _ => influence_nonneg _ _ _
 
-scoped grind_pattern vecInfluence_nonneg => vecInfluence P i F
+scoped grind_pattern vecInfluence_nonneg => vecInfluence D i F
 
-/-- Sum of low-degree vector influences is at most `k * vecVariance P F`. -/
-theorem sum_vecLowDegInfluence_le (P : ∀ i, FiniteProbSpace (Ω i)) (k : ℕ) {d : ℕ}
+/-- Sum of low-degree vector influences is at most `k * vecVariance D F`. -/
+theorem sum_vecLowDegInfluence_le (D : ∀ i, FinDist ℝ (Ω i)) (k : ℕ) {d : ℕ}
     (F : (∀ j, Ω j) → Fin d → ℝ) :
-    ∑ i, vecLowDegInfluence P k i F ≤ (k : ℝ) * vecVariance P F := by
+    ∑ i, vecLowDegInfluence D k i F ≤ (k : ℝ) * vecVariance D F := by
   simp only [vecLowDegInfluence, vecVariance, mul_sum]
   rw [sum_comm]
-  exact sum_le_sum fun r _ => sum_lowDegInfluence_le P k fun x => F x r
+  exact sum_le_sum fun r _ => sum_lowDegInfluence_le D k fun x => F x r
 
-/-- Sum of smoothed vector influences is at most `vecVariance P F / (2 * ε)` for `0 < ε ≤ 1`. -/
-theorem sum_vecInfluence_vecNoiseOp_le (P : ∀ i, FiniteProbSpace (Ω i)) {ε : ℝ}
+/-- Sum of smoothed vector influences with the `1 / (2 * e * ε)` bound
+(Raghavendra 2009 Thesis, Lemma 3.0.2). -/
+theorem sum_vecInfluence_vecNoiseOp_le_exp (D : ∀ i, FinDist ℝ (Ω i)) {ε : ℝ}
     (hε0 : 0 < ε) (hε1 : ε ≤ 1) {d : ℕ} (F : (∀ j, Ω j) → Fin d → ℝ) :
-    ∑ i, vecInfluence P i (vecNoiseOp P (1 - ε) F) ≤ vecVariance P F / (2 * ε) := by
+    ∑ i, vecInfluence D i (vecNoiseOp D (1 - ε) F) ≤
+      vecVariance D F / (2 * Real.exp 1 * ε) := by
   simp only [vecInfluence, vecNoiseOp, vecVariance, sum_div]
   rw [sum_comm]
-  exact sum_le_sum fun r _ => sum_influence_noiseOp_le P hε0 hε1 fun x => F x r
+  exact sum_le_sum fun r _ => sum_influence_noiseOp_le_exp D hε0 hε1 fun x => F x r
 
 /-- Convexity of vector-valued influences (Raghavendra 2009 Thesis, Proposition 3.0.13). -/
-theorem vecInfluence_expect_le {κ : Type*} [Fintype κ] (P : ∀ i, FiniteProbSpace (Ω i))
-    (D : FinDist ℝ κ) (i : ι) {d : ℕ} (F : κ → (∀ j, Ω j) → Fin d → ℝ) :
-    vecInfluence P i (fun x r => D.expect fun t => F t x r) ≤
-      D.expect fun t => vecInfluence P i (F t) := by
+theorem vecInfluence_expect_le {κ : Type*} [Fintype κ] (D : ∀ i, FinDist ℝ (Ω i))
+    (μ : FinDist ℝ κ) (i : ι) {d : ℕ} (F : κ → (∀ j, Ω j) → Fin d → ℝ) :
+    vecInfluence D i (fun x r => μ.expect fun t => F t x r) ≤
+      μ.expect fun t => vecInfluence D i (F t) := by
   simp only [vecInfluence]
   rw [FinDist.expect_sum]
-  exact sum_le_sum fun r _ => influence_expect_le P D i fun t x => F t x r
+  exact sum_le_sum fun r _ => influence_expect_le D μ i fun t x => F t x r
 
-/-- A function taking values in the probability simplex `Δ_d` has total vector variance at most `1`
+/-- A nonnegative vector-valued function with coordinate sum at most `1` (in particular, taking
+values in the probability simplex `Δ_d`) has total vector variance at most `1`
 (sharpening Raghavendra 2009 Thesis, Proposition 3.0.14). -/
-theorem vecVariance_le_one_of_mem_simplex (P : ∀ i, FiniteProbSpace (Ω i)) {d : ℕ}
+theorem vecVariance_le_one_of_mem_simplex (D : ∀ i, FinDist ℝ (Ω i)) {d : ℕ}
     {F : (∀ j, Ω j) → Fin d → ℝ}
-    (hnn : ∀ x r, 0 ≤ F x r) (hsum : ∀ x, ∑ r : Fin d, F x r = 1) :
-    vecVariance P F ≤ 1 := by
+    (hnn : ∀ x r, 0 ≤ F x r) (hsum : ∀ x, ∑ r : Fin d, F x r ≤ 1) :
+    vecVariance D F ≤ 1 := by
   have hle (x : ∀ j, Ω j) (r : Fin d) : F x r ≤ 1 :=
-    (single_le_sum (fun s _ => hnn x s) (mem_univ r)).trans_eq (hsum x)
-  calc vecVariance P F
-      ≤ ∑ r : Fin d, (prodDist P).expect fun x => F x r ^ 2 :=
+    (single_le_sum (fun s _ => hnn x s) (mem_univ r)).trans (hsum x)
+  calc vecVariance D F
+      ≤ ∑ r : Fin d, (FinDist.pi D).expect fun x => F x r ^ 2 :=
         sum_le_sum fun r _ => by
-          rw [variance_eq_expect_sq_sub_sq]
-          linarith [sq_nonneg ((prodDist P).expect fun x => F x r)]
-    _ ≤ ∑ r : Fin d, (prodDist P).expect fun x => F x r :=
-        sum_le_sum fun r _ => (prodDist P).expect_mono fun x => by
+          rw [FinDist.variance_eq_expect_sq_sub_sq]
+          linarith [sq_nonneg ((FinDist.pi D).expect fun x => F x r)]
+    _ ≤ ∑ r : Fin d, (FinDist.pi D).expect fun x => F x r :=
+        sum_le_sum fun r _ => (FinDist.pi D).expect_mono fun x => by
           nlinarith [hnn x r, hle x r]
-    _ = (prodDist P).expect (fun x => ∑ r : Fin d, F x r) := (FinDist.expect_sum _ _ _).symm
-    _ = 1 := by simp [hsum, FinDist.expect_const]
+    _ = (FinDist.pi D).expect (fun x => ∑ r : Fin d, F x r) := (FinDist.expect_sum _ _ _).symm
+    _ ≤ (FinDist.pi D).expect (fun _ => (1 : ℝ)) := (FinDist.pi D).expect_mono hsum
+    _ = 1 := (FinDist.pi D).expect_const 1
 
 end ProductBasis
 
