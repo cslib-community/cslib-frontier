@@ -133,15 +133,6 @@ theorem algebraicIndependent_option_uniformizer_of_residue {u : R} (hu : Irreduc
 
 end CharFreeAlgIndep
 
-private theorem ker_tmul_residueField {R' M : Type*} [CommRing R'] [IsLocalRing R']
-    [AddCommGroup M] [Module R' M] (m : M) (hm : (1 : ResidueField R') ⊗ₜ[R'] m = 0) :
-    m ∈ maximalIdeal R' • (⊤ : Submodule R' M) := by
-  have hq : TensorProduct.quotTensorEquivQuotSMul (R := R') (M := M) (maximalIdeal R')
-      ((1 : R' ⧸ maximalIdeal R') ⊗ₜ[R'] m) = 0 := by
-    rw [show (1 : R' ⧸ maximalIdeal R') ⊗ₜ[R'] m = 0 from hm, map_zero]
-  rw [TensorProduct.quotTensorEquivQuotSMul_mk_one_tmul] at hq
-  exact (Submodule.Quotient.mk_eq_zero _).mp hq
-
 private theorem ker_mapBaseChange_residueField {F' R' : Type*} [CommRing F'] [CommRing R']
     [IsDomain R'] [IsDiscreteValuationRing R'] [Algebra F' R'] {u : R'} (hu : Irreducible u) :
     LinearMap.ker (KaehlerDifferential.mapBaseChange F' R' (ResidueField R')) =
@@ -166,7 +157,7 @@ private theorem ker_mapBaseChange_residueField {F' R' : Type*} [CommRing F'] [Co
         ResidueField.algebraMap_eq, hru, TensorProduct.zero_tmul, add_zero,
         TensorProduct.smul_tmul', smul_eq_mul, mul_one]
     rw [← hq, KaehlerDifferential.kerCotangentToTensor_toCotangent, htmul]
-    exact Submodule.smul_mem _ (residue R' a) (Submodule.subset_span (Set.mem_singleton _))
+    exact Submodule.smul_mem _ (residue R' a) (Submodule.subset_span (Set.mem_singleton_self _))
   · rw [Submodule.span_le]
     rintro _ rfl
     change KaehlerDifferential.mapBaseChange F' R' (ResidueField R') _ = 0
@@ -239,8 +230,9 @@ private theorem span_D_option_uniformizer_sup_max {u : R} (hu : Irreducible u) {
       smul_eq_mul, mul_one, Algebra.smul_def, mul_one]
     rfl
   have hω₂ : (ω - s) - a • KaehlerDifferential.D F R u ∈
-      maximalIdeal R • (⊤ : Submodule R Ω[R⁄F]) :=
-    ker_tmul_residueField _ (by rw [TensorProduct.tmul_sub, hcot, sub_self])
+      maximalIdeal R • (⊤ : Submodule R Ω[R⁄F]) := by
+    rw [← LinearMap.ker_tensorProductMk]
+    exact show (1 : ResidueField R) ⊗ₜ[R] _ = 0 by rw [TensorProduct.tmul_sub, hcot, sub_self]
   have ha_mem : a • KaehlerDifferential.D F R u ∈ N :=
     Submodule.smul_mem _ _ (Submodule.subset_span ⟨none, rfl⟩)
   rw [show ω = (s + a • KaehlerDifferential.D F R u) +
@@ -466,18 +458,8 @@ private theorem powerSeries_decomp_sq {F : Type*} [CommRing F] (f : F⟦X⟧) :
     f = PowerSeries.C (PowerSeries.coeff 0 f) +
       PowerSeries.C (PowerSeries.coeff 1 f) * PowerSeries.X +
       PowerSeries.X ^ 2 * powerSeriesShift2 f := by
-  ext n
-  rcases n with _ | _ | k
-  · simp
-  · simp [PowerSeries.coeff_X_pow_mul']
-  · simp [powerSeriesShift2, PowerSeries.coeff_X_pow_mul']
-
-private theorem powerSeries_coeff_one_mul {F : Type*} [CommRing F] (f g : F⟦X⟧) :
-    PowerSeries.coeff 1 (f * g) =
-      PowerSeries.coeff 0 f * PowerSeries.coeff 1 g +
-        PowerSeries.coeff 1 f * PowerSeries.coeff 0 g := by
-  rw [PowerSeries.coeff_mul, Finset.Nat.sum_antidiagonal_succ]
-  simp
+  simpa [powerSeriesShift2, PowerSeries.trunc_succ, PowerSeries.monomial_eq_C_mul_X_pow,
+    add_comm] using PowerSeries.eq_X_pow_mul_shift_add_trunc 2 f
 
 private theorem powerSeriesShift2_mul {F : Type*} [CommRing F] (f g : F⟦X⟧) :
     powerSeriesShift2 (f * g) =
@@ -496,8 +478,8 @@ private theorem powerSeriesShift2_mul {F : Type*} [CommRing F] (f g : F⟦X⟧) 
         PowerSeries.X ^ 2 * powerSeriesShift2 f * powerSeriesShift2 g) := by
     have hfg := powerSeries_decomp_sq (f * g)
     have hmul_fg := congrArg₂ (· * ·) (powerSeries_decomp_sq f) (powerSeries_decomp_sq g)
-    rw [PowerSeries.coeff_zero_eq_constantCoeff, map_mul, ← PowerSeries.coeff_zero_eq_constantCoeff,
-      powerSeries_coeff_one_mul, map_mul, map_add, map_mul, map_mul] at hfg
+    rw [PowerSeries.coeff_zero_eq_constantCoeff, map_mul, PowerSeries.coeff_one_mul,
+      ← PowerSeries.coeff_zero_eq_constantCoeff, map_mul, map_add, map_mul, map_mul] at hfg
     rw [map_mul (PowerSeries.C (R := F)) (PowerSeries.coeff 1 f)]
     linear_combination hmul_fg - hfg
   ext k
@@ -523,7 +505,10 @@ private theorem derivationLiftXSmulPowerSeries_leibniz {F E : Type*} [CommRing F
   let h₂ := powerSeriesShift2 g
   have hD_C (c : F) : D (PowerSeries.C c) = 0 := D.map_algebraMap c
   have hc1 : PowerSeries.C (PowerSeries.coeff 1 (f * g)) = a₀ * b₁ + a₁ * b₀ := by
-    rw [powerSeries_coeff_one_mul, map_add, map_mul, map_mul]
+    rw [PowerSeries.coeff_one_mul, ← PowerSeries.coeff_zero_eq_constantCoeff,
+      map_add, map_mul, map_mul]
+    change a₁ * b₀ + b₁ * a₀ = a₀ * b₁ + a₁ * b₀
+    ring
   have hf : f = a₀ + a₁ * PowerSeries.X + PowerSeries.X ^ 2 * h₁ := powerSeries_decomp_sq f
   have hg : g = b₀ + b₁ * PowerSeries.X + PowerSeries.X ^ 2 * h₂ := powerSeries_decomp_sq g
   have hDX2 : D ((PowerSeries.X : F⟦X⟧) ^ 2) = ((2 : F⟦X⟧) * PowerSeries.X) • D PowerSeries.X := by
@@ -1075,14 +1060,6 @@ private theorem smul_dlog_wedge {u : R} (hu : Irreducible u) (d : ℕ) (θ : Dif
   rw [DiffForm.mapLinear_wedgeLeft, KaehlerDifferential.map_D, ← algebraMap_smul K u,
     ← LinearMap.smul_apply, ← map_smul, dlogField_eq, smul_smul, mul_inv_cancel₀ huK, one_smul]
 
-private theorem mem_span_singleton_smul_top {R' M : Type*} [CommRing R'] [AddCommGroup M]
-    [Module R' M] (u : R') {m : M} (hm : m ∈ Ideal.span {u} • (⊤ : Submodule R' M)) :
-    ∃ y : M, m = u • y :=
-  Submodule.smul_induction_on hm
-    (fun _ hr x _ => let ⟨a, ha⟩ := Ideal.mem_span_singleton'.mp hr
-      ⟨a • x, by rw [← ha, mul_comm, mul_smul]⟩)
-    (fun _ _ ⟨y₁, h₁⟩ ⟨y₂, h₂⟩ => ⟨y₁ + y₂, by rw [h₁, h₂, smul_add]⟩)
-
 private theorem baseChangeEquiv_tmul_wedgeLeft {R' B : Type*} [CommRing R'] [CommRing B]
     [Algebra F R'] [Algebra R' B]
     (d : ℕ) (ω : Ω[R'⁄F]) (θ : DiffForm F R' d) :
@@ -1124,18 +1101,6 @@ private theorem map_baseChangeEquiv_tmul_eq_reduceModMax (d : ℕ) (θ : DiffFor
       (funext fun i => by simp [KaehlerDifferential.mapBaseChange_tmul])
   exact LinearMap.congr_fun hL θ
 
-private theorem exists_one_tmul_of_surjective {R' B M : Type*} [CommRing R'] [CommRing B]
-    [Algebra R' B] [AddCommGroup M] [Module R' M] (hsurj : Function.Surjective (algebraMap R' B))
-    (t : B ⊗[R'] M) : ∃ m : M, (1 : B) ⊗ₜ[R'] m = t := by
-  induction t using TensorProduct.inductionOn with
-  | tmul c x =>
-    obtain ⟨a, rfl⟩ := hsurj c
-    exact ⟨a • x, by
-      rw [TensorProduct.tmul_smul, TensorProduct.smul_tmul', Algebra.smul_def, mul_one]⟩
-  | add _ _ hx hy =>
-    obtain ⟨⟨m₁, rfl⟩, ⟨m₂, rfl⟩⟩ := And.intro hx hy
-    exact ⟨m₁ + m₂, TensorProduct.tmul_add _ _ _⟩
-
 private theorem ker_exteriorPower_baseChange_one_tmul {R' κ : Type*} [CommRing R']
     [Field κ] [Algebra F R'] [Algebra F κ] [Algebra R' κ] [IsScalarTower F R' κ]
     (hsurj : Function.Surjective (algebraMap R' κ)) {u : R'}
@@ -1149,10 +1114,11 @@ private theorem ker_exteriorPower_baseChange_one_tmul {R' κ : Type*} [CommRing 
   obtain ⟨y, hy⟩ := mem_range_wedgeLeft_of_exteriorPower_map_eq_zero
     (KaehlerDifferential.mapBaseChange F R' κ) hker k
     (exteriorPower.baseChangeEquiv R' Ω[R'⁄F] κ (k + 1) (1 ⊗ₜ[R'] θ)) hx0
-  obtain ⟨α, hα⟩ := exists_one_tmul_of_surjective hsurj
+  obtain ⟨α, hα⟩ := TensorProduct.mk_surjective _ _ _ hsurj
     ((exteriorPower.baseChangeEquiv R' Ω[R'⁄F] κ k).symm y)
   refine ⟨α, (exteriorPower.baseChangeEquiv R' Ω[R'⁄F] κ (k + 1)).injective ?_⟩
-  rw [TensorProduct.tmul_sub, map_sub, baseChangeEquiv_tmul_wedgeLeft, hα,
+  rw [TensorProduct.tmul_sub, map_sub, baseChangeEquiv_tmul_wedgeLeft,
+    show (1 : κ) ⊗ₜ[R'] α = (exteriorPower.baseChangeEquiv R' Ω[R'⁄F] κ k).symm y from hα,
     LinearEquiv.apply_symm_apply, hy, map_zero, sub_self]
 
 /-- Unconditional direction of the regularity criterion: for any DVR `R`, uniformizer `u`, and
@@ -1175,8 +1141,12 @@ theorem dlog_wedge_mem_regDiffForms_of_reduceModMax_eq_zero {u : R} (hu : Irredu
       simp only [LinearMap.coe_comp, LinearEquiv.coe_toLinearMap, Function.comp_apply, hx0,
         map_zero] at hnat
       exact hnat.symm.trans (map_zero _).symm
-    obtain ⟨β, rfl⟩ := mem_span_singleton_smul_top u (hu.maximalIdeal_eq ▸ ker_tmul_residueField θ
-      ((exteriorPower.baseChangeEquiv R Ω[R⁄F] (ResidueField R) 0).injective (by simpa using hz)))
+    have hθ_mem : θ ∈ Ideal.span {u} • (⊤ : Submodule R (DiffForm F R 0)) := by
+      rw [← hu.maximalIdeal_eq, ← LinearMap.ker_tensorProductMk]
+      exact (exteriorPower.baseChangeEquiv R Ω[R⁄F] (ResidueField R) 0).injective
+        (hz.trans (map_zero _).symm)
+    rw [Submodule.ideal_span_singleton_smul, Submodule.mem_smul_pointwise_iff_exists] at hθ_mem
+    obtain ⟨β, -, rfl⟩ := hθ_mem
     exact ⟨wedgeLeft R Ω[R⁄F] 0 (KaehlerDifferential.D F R u) β, by
       rw [map_smul, ← algebraMap_smul K u, map_smul, algebraMap_smul K u,
         smul_dlog_wedge F R K hu 0 β]⟩
@@ -1184,10 +1154,14 @@ theorem dlog_wedge_mem_regDiffForms_of_reduceModMax_eq_zero {u : R} (hu : Irredu
     obtain ⟨α, h1⟩ := ker_exteriorPower_baseChange_one_tmul (F := F) (R' := R)
       (κ := ResidueField R) residue_surjective
       (ker_mapBaseChange_residueField (F' := F) hu) k θ hx0
-    obtain ⟨β, hβ⟩ := mem_span_singleton_smul_top u
-      (hu.maximalIdeal_eq ▸ ker_tmul_residueField _ h1)
+    have hθ_mem : θ - wedgeLeft R Ω[R⁄F] k (KaehlerDifferential.D F R u) α ∈
+        Ideal.span {u} • (⊤ : Submodule R (DiffForm F R (k + 1))) := by
+      rw [← hu.maximalIdeal_eq, ← LinearMap.ker_tensorProductMk]
+      exact h1
+    rw [Submodule.ideal_span_singleton_smul, Submodule.mem_smul_pointwise_iff_exists] at hθ_mem
+    obtain ⟨β, -, hβ⟩ := hθ_mem
     have hθ_eq : θ = wedgeLeft R Ω[R⁄F] k (KaehlerDifferential.D F R u) α + u • β :=
-      eq_add_of_sub_eq' hβ
+      eq_add_of_sub_eq' hβ.symm
     refine ⟨wedgeLeft R Ω[R⁄F] (k + 1) (KaehlerDifferential.D F R u) β, ?_⟩
     rw [hθ_eq, map_add, map_smul, map_add, ← algebraMap_smul K u, map_smul, algebraMap_smul K u,
       smul_dlog_wedge F R K hu (k + 1) β, dlogField_eq, map_smul, LinearMap.smul_apply,

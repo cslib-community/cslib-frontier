@@ -438,7 +438,8 @@ theorem mem_range_wedgeLeft_of_exteriorPower_map_eq_zero {K V W : Type*} [Field 
     let p : V →ₗ[K] V := LinearMap.id - φ.smulRight v₀
     have hπp : π.comp p = π := LinearMap.ext fun v => by
       have h0 : π (v - p v) = 0 := LinearMap.mem_ker.mp <| hker.symm ▸ by
-        simpa [p] using Submodule.smul_mem _ (φ v) (Submodule.subset_span (Set.mem_singleton v₀))
+        simpa [p] using
+          Submodule.smul_mem _ (φ v) (Submodule.subset_span (Set.mem_singleton_self v₀))
       exact (sub_eq_zero.mp (map_sub π v (p v) ▸ h0)).symm
     have hπ_inj : LinearMap.ker (π.domRestrict (LinearMap.range p)) = ⊥ := by
       rw [Submodule.eq_bot_iff]
