@@ -205,6 +205,56 @@ theorem path4_optima :
   omega
 ```
 
+## Which graph restrictions change the answer?
+
+The [Information System on Graph Classes and their Inclusions][isgci-bipartite] is built for
+varying the graph class and inspecting the associated problem records. Its bipartite entry
+starts from exactly the restriction used below and gives routes to narrower classes.
+
+This chapter follows one representation route. For `G : Graph`, the hypothesis
+`G.induced.IsBipartite` does not supply a chosen bipartition. The derivation below shows
+that `G.maximumMatching.length` is nevertheless `G.vertexCoverNum`; it does not construct
+a cover for that `Graph` value.
+
+Elsewhere, Frontier's [explicitly bipartitioned solver][hopcroft-karp] takes a Boolean
+matrix `Fin m × Fin r → Bool` and returns both a maximum matching and a minimum cover,
+with checked correctness. Frontier also has other theorems about bipartite graphs. Beyond
+the concrete bridge below, the missing pieces are a reusable adapter between these
+representations and a general graph-class restriction index. Those are coverage and
+navigation gaps, not open-problem claims.
+
+Here is the bridge on our four-vertex path. Put even names on the left and odd
+names on the right. Row 0 meets column 0; row 1 meets both columns. The checked
+equivalence says this three-entry Boolean matrix has exactly the path's
+left-to-right edges.
+
+```lean
+def path4Matrix (e : Fin 2 × Fin 2) : Bool :=
+  decide (e.1.val = 1 ∨ (e.1.val = 0 ∧ e.2.val = 0))
+
+def path4Left (u : Fin 2) : ℕ := 2 * u.val
+
+def path4Right (v : Fin 2) : ℕ := 2 * v.val + 1
+
+example : ∀ u v,
+    path4Matrix (u, v) = true ↔
+      path4.toSimpleGraph.Adj (path4Left u) (path4Right v) := by
+  have bridge : ∀ u v,
+      path4Matrix (u, v) =
+        path4.adjBool (path4Left u) (path4Right v) := by
+    decide +kernel
+  intro u v
+  rw [← Graph.adjBool_eq_true_iff, bridge]
+```
+
+The matrix is now ready for the explicitly bipartitioned solver linked above.
+That solver returns vertices in the two finite index types, not the original
+natural-number names: translate its left output with `path4Left` and its right
+output with `path4Right`.
+
+This is a checked example bridge, not yet a reusable adapter from an arbitrary
+`G : Graph` plus a proved bipartition. The generic adapter is still missing.
+
 *What does bipartiteness buy?* Split the path into `0, 2` on the left and `1, 3` on the
 right. Every edge crosses. On any such graph, Kőnig–Egerváry duality says the maximum
 matching size equals the minimum cover size. See [Kőnig's 1931 proof](https://arxiv.org/pdf/2009.03780)
@@ -367,3 +417,5 @@ It takes one deletion to break that cycle.
 [fvs-entry]: https://www.csc.kth.se/tcs/compendium/node19.html
 [karp-map]: https://www.cs.umd.edu/~gasarch/BLOGPAPERS/Karp.pdf#page=18
 [karp-credit]: https://www.cs.umd.edu/~gasarch/BLOGPAPERS/Karp.pdf#page=20
+[isgci-bipartite]: https://www.graphclasses.org/classes/gc_69.html
+[hopcroft-karp]: https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontier/Algorithms/Lean/MaxFlow/HopcroftKarp.lean
