@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Geometry.Orthogonal.SegmentRasterization
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Trim
 import CslibFrontier.Foundations.Geometry.Orthogonal.Clearance
 import CslibFrontier.Foundations.Geometry.Orthogonal.SegmentClearance
-import Mathlib.Analysis.Normed.Module.Convex
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -397,23 +396,6 @@ theorem bendSubdivisionRasterCore_translate (D : PeriodicDrawing G) (hG : G.IsWe
       ((⟨e, true⟩ : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy).translate z)) = _
   rw [D.bendSubdivisionLiftedAnchor_translate, D.bendSubdivisionLiftedAnchor_translate,
     nsmul_add, nsmul_add, ← mul_smul, rasterSegment_translate]
-
-private theorem segment_near_of_endpoints_near {a b a' b' p : ℝ × ℝ} {r : ℝ}
-    (ha : dist a' a ≤ r) (hb : dist b' b ≤ r) (hp : p ∈ _root_.segment ℝ a' b') :
-    ∃ q ∈ _root_.segment ℝ a b, dist p q ≤ r := by
-  rw [segment_eq_image_lineMap] at hp
-  obtain ⟨t, ht, rfl⟩ := hp
-  refine ⟨AffineMap.lineMap a b t, lineMap_mem_segment ℝ _ _ ht, ?_⟩
-  have ha' : a' - a ∈ Metric.closedBall (0 : ℝ × ℝ) r := by
-    rwa [Metric.mem_closedBall, dist_zero_right, ← dist_eq_norm]
-  have hb' : b' - b ∈ Metric.closedBall (0 : ℝ × ℝ) r := by
-    rwa [Metric.mem_closedBall, dist_zero_right, ← dist_eq_norm]
-  have h := (convex_closedBall (0 : ℝ × ℝ) r).segment_subset ha' hb'
-    (lineMap_mem_segment ℝ _ _ ht)
-  have he : AffineMap.lineMap (a' - a) (b' - b) t =
-      AffineMap.lineMap a' b' t - AffineMap.lineMap a b t :=
-    (AffineMap.lineMap_vsub_lineMap a' b' a b t).symm
-  rwa [he, Metric.mem_closedBall, dist_zero_right, ← dist_eq_norm] at h
 
 private theorem bendSubdivisionLiftedAnchor_dist (D : PeriodicDrawing G) (hG : G.IsWellFormed)
     (hd : D.bendSubdivisionGraph.DegreeAtMost 4) (k m : ℕ)
