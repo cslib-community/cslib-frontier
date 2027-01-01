@@ -34,7 +34,7 @@ preprocessing attack lower bound, and exhibits a concrete salted-vs-unsalted sep
 * `Cslib.Crypto.AIROM.SaltedBloom.airom_saltedBloom_le_two`: standard-regime bound under
   `(S + slack) * (T + (D.card + 1) * k) <= P`, valid for arbitrary real `slack`.
 * `Cslib.Crypto.AIROM.SaltedBloom.negligible_airom_saltedBloom`: asymptotic `Negligible` corollary
-  with eventual hypotheses (`Filter.Eventually`) on `D`, `k`, `m`, `Salt`, and `A`.
+  with eventual hypotheses (`Filter.Eventually`) on `D`, `k`, `m`, and `A`.
 * `Cslib.Crypto.AIROM.SaltedBloom.succProbability_unsaltedBloomAdversary_ge`: zero-query unsalted
   attack lower bound `1 - (1 - 1 / m ^ k) ^ (|X| - D.card)`.
 * `Cslib.Crypto.AIROM.SaltedBloom.salted_vs_unsalted_bloom_separation`: concrete separation on
@@ -125,9 +125,9 @@ end AIROM
 /-! ### Asymptotic `AI-ROM` Security -/
 
 /-- **Asymptotic `AI-ROM` Salted Bloom Filter Security.** For polynomially bounded `n, k, T`,
-eventual bounds `D.card <= n`, `lam <= k`, `2 * n * k <= m`, `2 ^ lam <= |Salt|`, negligible
-advice-to-salt ratio `S / |Salt|`, and eventually `T`-query adversaries `A`, the false-positive
-probability is negligible. -/
+eventual bounds `D.card <= n`, `lam <= k`, `2 * n * k <= m`, negligible advice-to-salt ratio
+`S / |Salt|`, and eventually `T`-query adversaries `A`, the false-positive probability is
+negligible. -/
 theorem negligible_airom_saltedBloom {Salt X : ℕ → Type}
     [∀ lam, Fintype (Salt lam)] [∀ lam, Nonempty (Salt lam)] [∀ lam, DecidableEq (Salt lam)]
     [∀ lam, Fintype (X lam)] [∀ lam, DecidableEq (X lam)]
@@ -137,7 +137,6 @@ theorem negligible_airom_saltedBloom {Salt X : ℕ → Type}
     (hD : ∀ᶠ lam in Filter.atTop, (D lam).card ≤ n lam)
     (hk_lb : ∀ᶠ lam in Filter.atTop, lam ≤ k lam)
     (hm_lb : ∀ᶠ lam in Filter.atTop, 2 * n lam * k lam ≤ m lam)
-    (hSalt : ∀ᶠ lam in Filter.atTop, 2 ^ lam ≤ Fintype.card (Salt lam))
     (hS : Negligible (fun lam => (S lam : ℝ≥0) / (Fintype.card (Salt lam) : ℝ≥0)))
     (A : ∀ lam, AIROMAdversary (Salt lam × Fin (k lam) × X lam) (Fin (m lam)) (S lam)
       (Salt lam) (X lam))
@@ -145,55 +144,50 @@ theorem negligible_airom_saltedBloom {Salt X : ℕ → Type}
     Negligible (fun lam => Game.succProbability
       (saltedBloomGame (k lam) (m lam) (D lam) (A lam))) := by
   let poly : ℕ → ℕ := fun lam => T lam + (n lam + 1) * k lam
-  have hpoly : PolynomiallyBounded poly := hT.add ((hn.add (.const 1)).mul hk)
   have hle : ∀ᶠ lam in Filter.atTop,
       (Game.succProbability (saltedBloomGame (k lam) (m lam) (D lam) (A lam)) : ℝ) ≤
-        2 * ((poly lam : ℝ) * ((S lam : ℝ) / (Fintype.card (Salt lam) : ℝ)) +
-            (poly lam : ℝ) * (((lam + 1 : ℕ) : ℝ) / (2 : ℝ) ^ lam) +
-            ((T lam + 1 : ℕ) : ℝ) / (2 : ℝ) ^ lam) +
-          ((2 : ℝ) ^ (lam + 1))⁻¹ := by
-    filter_upwards [hD, hk_lb, hm_lb, hSalt, hA] with lam hDn hkL hmL hSaltL hAL
-    set P : ℕ := (S lam + (lam + 1)) * (T lam + ((D lam).card + 1) * k lam)
-    have hb := airom_saltedBloom_le_two (P := P) (D lam) (A lam) hAL ((lam + 1 : ℕ) : ℝ)
-      (by
-        dsimp only [P]
-        push_cast
-        exact le_rfl)
-    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
-    have htexp : ((T lam + ((D lam).card + 1) * k lam : ℕ) : ℝ) ≤ (poly lam : ℝ) := by
-      dsimp only [poly]
-      exact_mod_cast (by gcongr : T lam + ((D lam).card + 1) * k lam ≤ T lam + (n lam + 1) * k lam)
-    have hSalt' : (2 : ℝ) ^ lam ≤ (Fintype.card (Salt lam) : ℝ) := by exact_mod_cast hSaltL
-    have ht1 : (P : ℝ) / (Fintype.card (Salt lam) : ℝ) ≤
-        (poly lam : ℝ) * ((S lam : ℝ) / (Fintype.card (Salt lam) : ℝ)) +
-          (poly lam : ℝ) * (((lam + 1 : ℕ) : ℝ) / (2 : ℝ) ^ lam) := by
-      calc _ = ((T lam + ((D lam).card + 1) * k lam : ℕ) : ℝ) *
-              ((S lam : ℝ) / (Fintype.card (Salt lam) : ℝ) +
-                ((lam + 1 : ℕ) : ℝ) / (Fintype.card (Salt lam) : ℝ)) := by
-            dsimp only [P]
-            push_cast
-            ring
-        _ ≤ (poly lam : ℝ) * ((S lam : ℝ) / (Fintype.card (Salt lam) : ℝ) +
-              ((lam + 1 : ℕ) : ℝ) / (2 : ℝ) ^ lam) := by gcongr
-        _ = _ := by ring
-    have hm_pos : (0 : ℝ) < (m lam : ℝ) := by
-      exact_mod_cast (by simpa using Fintype.card_pos (α := Fin (m lam)) : 0 < m lam)
-    have hfrac : min 1 ((((D lam).card * k lam : ℕ) : ℝ) / (m lam : ℝ)) ≤ (1 / 2 : ℝ) :=
-      (min_le_right _ _).trans <| (div_le_iff₀ hm_pos).mpr <| by
-        have hnat : 2 * ((D lam).card * k lam) ≤ m lam :=
-          (by ring : _ = 2 * (D lam).card * k lam).trans_le
-            ((by gcongr : _ ≤ 2 * n lam * k lam).trans hmL)
-        linarith [show (2 : ℝ) * (((D lam).card * k lam : ℕ) : ℝ) ≤ (m lam : ℝ) by
-          exact_mod_cast hnat]
-    have hpow : (min 1 ((((D lam).card * k lam : ℕ) : ℝ) / (m lam : ℝ))) ^ k lam ≤
-        ((2 : ℝ) ^ lam)⁻¹ :=
-      (pow_le_pow_left₀ (by positivity) hfrac _).trans <|
-        (pow_le_pow_of_le_one (by norm_num) (by norm_num) hkL).trans_eq (by rw [one_div, inv_pow])
+        2 * ((poly lam : ℝ) * ((lam + 2 : ℕ) : ℝ) *
+            ((S lam : ℝ) / (Fintype.card (Salt lam) : ℝ)) +
+            ((T lam + 1 : ℕ) : ℝ) / (2 : ℝ) ^ lam) + ((2 : ℝ) ^ (lam + 1))⁻¹ := by
+    filter_upwards [hD, hk_lb, hm_lb, hA] with lam hDn hkL hmL hAL
     have ht2 : (T lam + 1 : ℝ) * (min 1 ((((D lam).card * k lam : ℕ) : ℝ) / (m lam : ℝ))) ^ k lam ≤
         ((T lam + 1 : ℕ) : ℝ) / (2 : ℝ) ^ lam := by
+      have hfrac : min 1 ((((D lam).card * k lam : ℕ) : ℝ) / (m lam : ℝ)) ≤ 1 / 2 :=
+        (min_le_right _ _).trans <|
+          (div_le_iff₀ (Nat.cast_pos.mpr (by simpa using Fintype.card_pos (α := Fin (m lam))))).mpr
+            <| by
+              linarith [show (2 : ℝ) * (((D lam).card * k lam : ℕ) : ℝ) ≤ m lam by
+                exact_mod_cast (by nlinarith : 2 * ((D lam).card * k lam) ≤ m lam)]
       rw [div_eq_mul_inv, Nat.cast_add, Nat.cast_one]
-      exact mul_le_mul_of_nonneg_left hpow (by positivity)
-    linarith
+      refine mul_le_mul_of_nonneg_left ((pow_le_pow_left₀ (by positivity) hfrac _).trans <|
+        (pow_le_pow_of_le_one (by norm_num) (by norm_num) hkL).trans_eq (by rw [one_div, inv_pow]))
+        (by positivity)
+    by_cases hS0 : S lam = 0
+    · let O₀ : BitFixingOracle (Salt lam × Fin (k lam) × X lam) (Fin (m lam)) 0 :=
+        ⟨∅, le_rfl, fun _ => Fin.mk 0 (by simpa using Fintype.card_pos (α := Fin (m lam)))⟩
+      have hprep H : (A lam).preprocess H = fun _ => false := funext fun i => Fin.elim0 (hS0 ▸ i)
+      have hb := bfrom_saltedBloom_le (P := 0) (D lam) O₀ ((A lam).online fun _ => false)
+        (hAL.online_bounded _)
+      simp only [Nat.cast_zero, zero_div, zero_add] at hb
+      rw [show saltedBloomGame (k lam) (m lam) (D lam) (A lam) =
+          bfromGame O₀ (saltedBloomExp (k lam) (m lam) (D lam)) ((A lam).online fun _ => false) by
+        simp only [saltedBloomGame, airomGame, bfromGame, evalAgainstOracle,
+          O₀.toPMF_of_fixed_eq_empty rfl, hprep]]
+      linarith [show 0 ≤ 2 * ((poly lam : ℝ) * ((lam + 2 : ℕ) : ℝ) *
+          ((S lam : ℝ) / (Fintype.card (Salt lam) : ℝ))) +
+          ((T lam + 1 : ℕ) : ℝ) / (2 : ℝ) ^ lam + ((2 : ℝ) ^ (lam + 1))⁻¹ by positivity]
+    · set P : ℕ := (S lam + (lam + 1)) * (T lam + ((D lam).card + 1) * k lam)
+      have hb := airom_saltedBloom_le_two (P := P) (D lam) (A lam) hAL ((lam + 1 : ℕ) : ℝ)
+        (by simp [P])
+      rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
+      have hP_le : (P : ℝ) ≤ (poly lam : ℝ) * ((lam + 2 : ℕ) : ℝ) * (S lam : ℝ) := by
+        exact_mod_cast (Nat.mul_le_mul
+          (show S lam + (lam + 1) ≤ (lam + 2) * S lam by nlinarith [Nat.pos_of_ne_zero hS0])
+          (show T lam + ((D lam).card + 1) * k lam ≤ poly lam from
+            Nat.add_le_add_left (Nat.mul_le_mul_right _ (Nat.succ_le_succ hDn)) _)).trans_eq
+          (by ring)
+      linarith [(div_le_div_of_nonneg_right hP_le
+        (Nat.cast_nonneg (Fintype.card (Salt lam)))).trans_eq (mul_div_assoc' _ _ _).symm]
   negligible eventually hle
 
 /-! ### Unsalted Zero-Query Preprocessing Attack and Separation -/
@@ -429,7 +423,6 @@ private example :
     (Filter.Eventually.of_forall fun lam => by
       have : 2 * lam * lam = 2 * lam ^ 2 := by ring
       omega)
-    (Filter.Eventually.of_forall fun _ => by simp)
     hS A hA⟩
 
 private example :

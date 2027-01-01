@@ -49,7 +49,7 @@ register_result "airom-salted-bloom-filter" where
     airom_saltedBloom_le (1 <= P, arbitrary real slack) and airom_saltedBloom_le_two (standard \
     regime (S + slack) * (T + (D.card + 1) * k) <= P, arbitrary real slack including \
     T = k = P = 0), asymptotic Negligible security (negligible_airom_saltedBloom) under eventual \
-    hypotheses on D, k, m, Salt, and A with negligible advice-to-salt ratio S / |Salt|, a \
+    hypotheses on D, k, m, and A with negligible advice-to-salt ratio S / |Salt|, a \
     zero-query unsalted (Salt = Unit) preprocessing attack (deterministic win when a false \
     positive exists, and overall probability >= 1 - (1 - 1 / m ^ k) ^ (|X| - D.card) when \
     |X| <= 2 ^ S and k = 0 or D is nonempty), and a concrete separation on X = BitString 10, \

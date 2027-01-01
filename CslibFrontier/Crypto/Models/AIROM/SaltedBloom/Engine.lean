@@ -8,11 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedBloom.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Probability.Product.Event
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
@@ -105,15 +107,12 @@ private theorem isQueryBounded_simulate_nonMember {Salt X α : Type} {k m : ℕ}
     (a : Salt) (D : Finset X) (H : Salt × Fin k × X → Fin m)
     {p : ProbOracleComp (fun _ : Salt × Fin k × X => Fin m) α} {t : ℕ}
     (hp : p.IsQueryBounded t) :
-    (ProbOracleComp.simulate (nonMemberHandler a D H) p).IsQueryBounded t := by
-  rw [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-  refine hp.interpret fun
-    | .inl n => IsQueryBounded.sample (ProbComp.unifFin n)
-    | .inr (a', i, x) => by
-      simp only [OracleComp.sumHandler, nonMemberHandler, Sum.elim_inr]
-      split_ifs
-      · exact IsQueryBounded.query (i, x)
-      · exact .pure _ 1
+    (ProbOracleComp.simulate (nonMemberHandler a D H) p).IsQueryBounded t :=
+  hp.simulate fun ⟨a', i, x⟩ => by
+    dsimp only [nonMemberHandler]
+    split_ifs
+    · exact IsQueryBounded.query (i, x)
+    · exact .pure _ 1
 
 private theorem run_simulate_nonMember {Salt X α : Type} {k m : ℕ}
     [DecidableEq Salt] [DecidableEq X]
@@ -327,46 +326,42 @@ private theorem uniform_inter_all_mem_le {X : Type} {k m : ℕ}
   have hdisj : Disjoint J U := Finset.disjoint_left.mpr fun _ hu hm =>
     let ⟨_, hi, he⟩ := Finset.mem_image.mp hm
     (Finset.mem_filter.mp hi).2 (he ▸ hu)
-  let f (u : Fin k × X) (r : Fin m) : ℝ≥0∞ :=
-    if u ∈ J then (if r = z u then (m : ℝ≥0∞)⁻¹ else 0)
-    else if u ∈ U then (if r ∈ S then (m : ℝ≥0∞)⁻¹ else 0) else (m : ℝ≥0∞)⁻¹
-  have hprod : (∑ g : Fin k × X → Fin m,
-      Set.indicator {g | (∀ u ∈ J, g u = z u) ∧ ∀ i : Fin k, g (i, x) ∈ S}
-        (fun g => uniformOracle (Fin k × X) (Fin m) g) g) =
-      ∏ u : Fin k × X, ∑ r : Fin m, f u r := by
-    rw [Fintype.prod_sum]
-    refine Finset.sum_congr rfl fun g _ => ?_
-    by_cases hg : (∀ u ∈ J, g u = z u) ∧ ∀ i : Fin k, g (i, x) ∈ S
-    · rw [Set.indicator_of_mem hg, uniformOracle, PMF.uniformOfFintype_apply, Fintype.card_fun,
-        Fintype.card_fin, Nat.cast_pow, ENNReal.inv_pow, ← Finset.card_univ, ← Finset.prod_const]
-      exact Finset.prod_congr rfl fun u _ => by
-        by_cases huJ : u ∈ J
-        · simp [f, huJ, hg.1 u huJ]
-        · by_cases huU : u ∈ U
-          · obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp huU
-            simp [f, huJ, huU, hg.2 i]
-          · simp [f, huJ, huU]
-    · rw [Set.indicator_of_notMem hg]
-      by_cases hJ : ∀ u ∈ J, g u = z u
-      · obtain ⟨i, hi⟩ := not_forall.mp fun hall => hg ⟨hJ, hall⟩
-        have hix : (i, x) ∉ J := fun hm => hi (hJ (i, x) hm ▸ ha i hm)
-        have hU : (i, x) ∈ U := Finset.mem_image.mpr
+  let E : Fin k × X → Set (Fin m) := fun u =>
+    if u ∈ J then {z u} else if u ∈ U then (S : Set (Fin m)) else Set.univ
+  have hevent : {g : Fin k × X → Fin m | (∀ u ∈ J, g u = z u) ∧ ∀ i : Fin k, g (i, x) ∈ S} =
+      {g : Fin k × X → Fin m | ∀ u, g u ∈ E u} := by
+    ext g
+    refine ⟨fun ⟨hJ, hS⟩ u => ?_, fun h => ⟨fun u hu => ?_, fun i => ?_⟩⟩
+    · by_cases huJ : u ∈ J
+      · simp [E, huJ, hJ u huJ]
+      · by_cases huU : u ∈ U
+        · obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp huU
+          simp [E, huJ, huU, hS i]
+        · simp [E, huJ, huU]
+    · simpa [E, hu] using h u
+    · by_cases hix : (i, x) ∈ J
+      · have hgz : g (i, x) = z (i, x) := by simpa [E, hix] using h (i, x)
+        exact hgz ▸ ha i hix
+      · have hU : (i, x) ∈ U := Finset.mem_image.mpr
           ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ i, hix⟩, rfl⟩
-        exact (Finset.prod_eq_zero (Finset.mem_univ (i, x)) (by simp [f, hix, hU, hi])).symm
-      · obtain ⟨u, hu, hne⟩ := by simpa only [not_forall] using hJ
-        exact (Finset.prod_eq_zero (Finset.mem_univ u) (by simp [f, hu, hne])).symm
+        simpa [E, hix, hU] using h (i, x)
   have heq : (uniformOracle (Fin k × X) (Fin m)).toOuterMeasure
       {g | (∀ u ∈ J, g u = z u) ∧ ∀ i : Fin k, g (i, x) ∈ S} =
       ((S.card : ℝ≥0∞) / (m : ℝ≥0∞)) ^ bloomRem J x / (m : ℝ≥0∞) ^ J.card := by
-    rw [PMF.toOuterMeasure_apply, tsum_fintype, hprod]
+    rw [hevent, uniformOracle, ← Probability.PMF.pi_uniformOfFintype,
+      Probability.PMF.toOuterMeasure_pi_forall]
     trans ∏ u : Fin k × X, if u ∈ J then (m : ℝ≥0∞)⁻¹
         else if u ∈ U then (S.card : ℝ≥0∞) / (m : ℝ≥0∞) else 1
-    · exact Finset.prod_congr rfl fun u _ => by
-        by_cases huJ : u ∈ J
-        · simp [f, huJ]
-        · by_cases huU : u ∈ U
-          · simp [f, huJ, huU, div_eq_mul_inv]
-          · simp [f, huJ, huU, ENNReal.mul_inv_cancel hm_ne (ENNReal.natCast_ne_top m)]
+    · refine Finset.prod_congr rfl fun u _ => ?_
+      by_cases huJ : u ∈ J
+      · simp [E, huJ]
+      · by_cases huU : u ∈ U
+        · simp only [E, huJ, huU, ↓reduceIte, Probability.PMF.toOuterMeasure_uniformOfFintype,
+            Fintype.card_fin, SetLike.mem_coe, Finset.filter_mem_eq_inter, Finset.univ_inter,
+            div_eq_mul_inv]
+        · simp only [E, huJ, huU, ↓reduceIte, Probability.PMF.toOuterMeasure_uniformOfFintype,
+            Fintype.card_fin, Set.mem_univ, Finset.filter_true, Finset.card_univ,
+            ENNReal.mul_inv_cancel hm_ne (ENNReal.natCast_ne_top m)]
     · rw [Finset.prod_ite, Finset.prod_ite, Finset.prod_const_one, mul_one,
         Finset.filter_mem_eq_inter, Finset.univ_inter, Finset.prod_const, Finset.prod_const,
         show (Finset.univ.filter (· ∉ J)).filter (· ∈ U) = U from
@@ -538,18 +533,9 @@ public theorem bfrom_saltedBloom_le {Salt X : Type}
   have havg : (Game.succProbability (bfromGame O (saltedBloomExp k m D) B) : ℝ) =
       (Fintype.card Salt : ℝ)⁻¹ *
         ∑ a : Salt, Pr[evalAgainstOracle O.toPMF (bloomCheck a D (B a))] := by
-    rw [Game.coe_succProbability, bfromGame, evalAgainstOracle, Probability.PMF.bind_apply_toReal]
-    have hrun (H : Salt × Fin k × X → Fin m) :
-        Pr[(saltedBloomExp k m D B).run fun x => pure (H x)] =
-          (Fintype.card Salt : ℝ)⁻¹ *
-            ∑ a : Salt, Pr[(bloomCheck a D (B a)).run fun x => pure (H x)] := by
-      unfold saltedBloomExp
-      simp only [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
-        Probability.PMF.uniformOfFintype_apply_toReal]
-      rw [← Finset.mul_sum]
-    simp_rw [hrun, evalAgainstOracle, Probability.PMF.bind_apply_toReal, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun H _ => by ring
+    rw [Game.coe_succProbability, bfromGame, ← cylinderAcc_empty O.toPMF O.vals,
+      saltedBloomExp, cylinderAcc_sample_unif_eq]
+    simp_rw [cylinderAcc_empty]
   let bad : Finset Salt := O.fixed.image Prod.fst
   rw [havg]
   calc (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, Pr[evalAgainstOracle O.toPMF (bloomCheck a D (B a))]
