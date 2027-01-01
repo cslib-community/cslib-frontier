@@ -12,11 +12,9 @@ public import CslibFrontier.Computability.Circuit.Boolean.Layered
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Circuit.Boolean.Layered.PolyTime
-import CslibFrontier.Computability.Circuit.Depth
 import CslibFrontier.Computability.Complexity.Problems.MonotoneCircuitValue.Completeness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Equality
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -79,9 +77,10 @@ enc_structure encNANDPrediction : NANDPredictionInstance where
   output : encNat
 
 /-- Every cell must have one NAND node with both arguments in range, even at time zero.
-Repeated arguments, self-loops and cycles are allowed. All nodes read the previous row. -/
+Repeated arguments, self-loops and cycles are allowed. All nodes read the previous row.
+An out-of-range output reads `false`, so it cannot be accepted. -/
 @[expose] def NANDPrediction : Set NANDPredictionInstance :=
-  {x | x.wiring.length = x.initial.length ∧ x.output < x.initial.length ∧
+  {x | x.wiring.length = x.initial.length ∧
     (∀ v ∈ x.wiring, v.Valid x.initial.length ∧ ∃ i j, v = .nand i j) ∧
     ((fun row => evalLayer row x.wiring)^[x.ticks] x.initial).getD x.output false = true}
 
@@ -118,7 +117,8 @@ private example :
     ⟨[true], [.copy 0], 0, 0⟩ ∉ NANDPrediction ∧
     ⟨[true], [.const true], 0, 0⟩ ∉ NANDPrediction ∧
     ⟨[true], [], 0, 0⟩ ∉ NANDPrediction ∧
-    ⟨[true], [.nand 0 0], 0, 1⟩ ∉ NANDPrediction := by
+    ⟨[true], [.nand 0 0], 0, 1⟩ ∉ NANDPrediction ∧
+    ⟨[false], [.nand 0 0], 1, 1⟩ ∉ NANDPrediction := by
   simp only [NANDPrediction, Set.mem_ofPred_eq, ← checkNode_iff]
   decide
 
@@ -152,8 +152,8 @@ private theorem mem_P : NANDPrediction ∈ P encNANDPrediction := by
     cases t <;> simp [Function.iterate_succ_apply']
   have n := unary_to_binary.comp' width
   have checked := allWith checkNode_polyTime n wiring
-  refine ⟨_, (decide_eq' count width).bool_and' ((binary_lt' output n).bool_and'
-    (checked.bool_and' (listGetD_binary (encA := encBool) false run output))), fun x => ?_⟩
+  refine ⟨_, (decide_eq' count width).bool_and'
+    (checked.bool_and' (listGetD_binary (encA := encBool) false run output)), fun x => ?_⟩
   simp [NANDPrediction, List.all_eq_true, checkNode_iff]
 
 end
@@ -201,33 +201,23 @@ private theorem gate_code (j : Fin x.circuit.size) :
 
 private theorem wiring_valid :
     ∀ v ∈ wiring x, v.Valid (seed x).length ∧ ∃ i j, v = .nand i j := by
-  have len : (seed x).length = x.arity + 3 * x.circuit.size := by
-    simp [seed, bank]
-    omega
-  have aux (k j : ℕ) (hj : j < x.circuit.size) :
-      checkNode (x.arity + 3 * x.circuit.size)
-        (prepare k (x.gateList[j]?.getD (.const false, []))) = true := by
-    have bound (a : ℕ) : (x.gateList[j]?.getD (.const false, [])).2[a]?.getD 0 <
-        x.arity + 3 * x.circuit.size := by
-      rw [gate_code x ⟨j, hj⟩]
-      simp only [List.getElem?_ofFn]
-      split
-      · exact (Wire.toNat_lt _).trans_le (by omega)
-      · change 0 < x.arity + 3 * x.circuit.size
-        omega
-    simp only [prepare]
-    split <;> simp only [checkNode, Bool.and_eq_true, decide_eq_true_eq] <;>
-      exact ⟨bound _, bound _⟩
   intro v hv
-  rw [← checkNode_iff, len]
+  simp only [← checkNode_iff, seed, bank, List.length_append, List.length_ofFn,
+    List.length_map, List.length_range, List.length_replicate]
   simp only [wiring, bank, List.mem_append, List.mem_map, List.mem_range] at hv
   rcases hv with ((⟨i, hi, rfl⟩ | ⟨j, hj, rfl⟩) | ⟨j, hj, rfl⟩) | ⟨j, hj, rfl⟩
   · simp [checkNode]
     omega
   · unfold mainCell
     split <;> simp [checkNode] <;> omega
-  · exact aux 0 j hj
-  · exact aux 1 j hj
+  all_goals
+    have bound (a : ℕ) : (x.gateList[j]?.getD (.const false, [])).2[a]?.getD 0 <
+        x.arity + x.circuit.size + 2 * x.circuit.size := by
+      rw [gate_code x ⟨j, hj⟩, ← List.getD_eq_getElem?_getD]
+      exact (List.getD_le_of_forall_le
+        (List.forall_mem_ofFn_iff.mpr fun _ => (Wire.toNat_lt _).le) a).trans_lt (by omega)
+    unfold prepare
+    split <;> simp [checkNode, bound]
 
 /-! ### Two ticks per round -/
 
@@ -288,21 +278,12 @@ private theorem row_gate (j : Fin x.circuit.size) (r : ℕ) :
   rcases line with ⟨op, args⟩
   cases op with
   | const b =>
-    have self : ∀ bits, (evalLayer bits (wiring x)).getD (x.arity + j.val) false =
-        (Node.nand (x.arity + j.val) (x.arity + j.val)).eval bits := main
-    rw [restored x _ self, start]
+    rw [restored x (x.arity + j.val) main, start]
     cases b <;> rfl
   | and | or =>
     rw [row_succ, main]
-    change (!((evalLayer (row x r) (wiring x)).getD (x.arity + x.circuit.size + j.val) false &&
-      (evalLayer (row x r) (wiring x)).getD
-        (x.arity + x.circuit.size + x.circuit.size + j.val) false)) = _
-    rw [left, right]
-    first
-    | erw [Monotone.toDeMorgan_and]
-      simp [prepare, Node.eval, Monotone.interpretation]
-    | erw [Monotone.toDeMorgan_or]
-      simp [prepare, Node.eval, Monotone.interpretation, Bool.not_and]
+    simp +decide [mainCell, Node.eval, -List.getD_eq_getElem?_getD, left, right, prepare,
+      Monotone.interpretation, Bool.not_and]
 
 /-- After `r` rounds every wire of depth at most `r` carries its circuit value. -/
 private theorem row_correct (w : Wire x.arity x.circuit.size) (r : ℕ)
@@ -328,15 +309,9 @@ private theorem row_correct (w : Wire x.arity x.circuit.size) (r : ℕ)
 
 private theorem translate_correct : x ∈ MonotoneCircuitValue ↔ translate x ∈ NANDPrediction := by
   have len : (wiring x).length = (seed x).length := by
-    simp [wiring, seed, bank]
-    omega
-  have output : (x.circuit.outputs 0).toNat < (seed x).length := by
-    have := (x.circuit.outputs 0).toNat_lt
-    simp only [seed, bank, List.length_append, List.length_map, List.length_range,
-      List.length_ofFn, List.length_replicate]
-    omega
+    simp [wiring, seed, bank, two_mul]
   simp only [NANDPrediction, Set.mem_ofPred_eq, translate, mem_MonotoneCircuitValue]
-  rw [and_iff_right len, and_iff_right output, and_iff_right (wiring_valid x)]
+  rw [and_iff_right len, and_iff_right (wiring_valid x)]
   have value := row_correct x (x.circuit.outputs 0) x.circuit.size
     ((x.circuit.outputDepths_le_depth 0).trans x.circuit.depth_le_size)
   exact iff_of_eq (congrArg (· = true) value.symm)
