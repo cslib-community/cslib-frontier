@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Combinatorics.PeriodicGraph.Incidence
+public import CslibFrontier.Foundations.Geometry.Orthogonal.BendFan
 public import CslibFrontier.Foundations.Geometry.Orthogonal.PeriodicCellIndex
 public import CslibFrontier.Foundations.Geometry.Orthogonal.RectangleFan
 import CslibFrontier.Foundations.Data.List.ConsecutivePairs
@@ -1002,6 +1003,54 @@ theorem bendSubdivisionEndsClockwise_ordered [DecidableEq V] {D : PeriodicDrawin
   exact hn i j hi hj hij
     (congrArg (fun k : PeriodicGraph.Incidence H.EdgeCopy =>
       (⟨k.edge.index, k.atTarget⟩ : PeriodicGraph.Incidence (Fin H.edges.length))) hs)
+
+private theorem Bend.clockwise_length [DecidableEq V] {D : PeriodicDrawing G} (b : Bend D) :
+    (D.bendSubdivisionEndsClockwise (Sum.inr b)).length = 2 := by
+  rw [bendSubdivisionEndsClockwise_length, b.subdivision_degree_eq_two]
+
+/-- One of the two actual outgoing rays at a bend, indexed in clockwise order. -/
+@[expose] def Bend.clockwiseRay [DecidableEq V] {D : PeriodicDrawing G} (b : Bend D)
+    (second : Bool) : StraightRay :=
+  D.bendSubdivisionProtoRay ((D.bendSubdivisionEndsClockwise (Sum.inr b))[second.toNat]'(by
+    rw [b.clockwise_length]
+    cases second <;> decide))
+
+/-- The sign-preserving profile assigned to the two actual rays at an inserted bend. -/
+@[expose] def Bend.fanProfile [DecidableEq V] {D : PeriodicDrawing G}
+    (b : Bend D) : BendFan.Profile :=
+  BendFan.Profile.ofRays (b.clockwiseRay false) (b.clockwiseRay true)
+
+/-- Planarity makes the fan profile valid at every inserted bend. -/
+theorem Bend.fanProfile_valid [DecidableEq V] {D : PeriodicDrawing G} (b : Bend D)
+    (hD : D.IsPlanar) : b.fanProfile.Valid := by
+  have hi : 1 < (D.bendSubdivisionEndsClockwise (Sum.inr b)).length := by
+    rw [b.clockwise_length]
+    decide
+  have ho := List.pairwise_iff_getElem.mp
+    (bendSubdivisionEndsClockwise_ordered hD (Sum.inr b)) 0 1
+      ((Nat.zero_lt_succ _).trans hi) hi (by decide)
+  exact BendFan.Profile.ofRays_valid (fun he => ho.ne (congrArg StraightRay.clockwiseCode he))
+
+/-- The local orthogonal connector for one of the clockwise ends at an inserted bend. -/
+@[expose] def Bend.fanRoute [DecidableEq V] {D : PeriodicDrawing G} (b : Bend D)
+    (second : Bool) : Route :=
+  b.fanProfile.route (BendFan.Profile.slot (b.clockwiseRay false) (b.clockwiseRay true) second)
+
+/-- The two connectors of an inserted bend meet only at that bend's local center. -/
+theorem Bend.fanRoutes_contact [DecidableEq V] {D : PeriodicDrawing G} (b : Bend D)
+    (hD : D.IsPlanar) {p : ℝ × ℝ}
+    (h₀ : p ∈ support (b.fanRoute false)) (h₁ : p ∈ support (b.fanRoute true)) :
+    p = realPoint 0 := by
+  let a := b.clockwiseRay false
+  let c := b.clockwiseRay true
+  change p ∈ support (b.fanProfile.route (BendFan.Profile.slot a c false)) at h₀
+  change p ∈ support (b.fanProfile.route (BendFan.Profile.slot a c true)) at h₁
+  rw [BendFan.Profile.slot_true] at h₁
+  cases h : BendFan.Profile.slot a c false
+  · exact BendFan.Profile.routes_contact (b.fanProfile_valid hD)
+      (by simpa only [h] using h₀) (by simpa only [h, Bool.not_false] using h₁)
+  · exact BendFan.Profile.routes_contact (b.fanProfile_valid hD)
+      (by simpa only [h, Bool.not_true] using h₁) (by simpa only [h] using h₀)
 
 /-- The rectangle anchor profile determined by the outgoing rays at a subdivision vertex. -/
 @[expose] def bendSubdivisionAnchors [DecidableEq V] (D : PeriodicDrawing G) (v : V ⊕ Bend D) :
