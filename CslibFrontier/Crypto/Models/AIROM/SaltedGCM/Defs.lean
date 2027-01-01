@@ -129,7 +129,7 @@ public inductive SaltedGCMQuery (N AD : Type) (mLen : ℕ) (State : Type) : Type
   | dec (ct : SaltedGCMCiphertext N AD mLen) (st : State)
 
 /-- Oracle reply: an optional ciphertext for `enc` (`none` on reused nonce), or an optional
-plaintext for `dec`. -/
+plaintext for `dec` (`saltedGCMIntCtxtLoop` always returns `Sum.inr none` on `dec`). -/
 public abbrev SaltedGCMReply (N AD : Type) (mLen : ℕ) : Type :=
   Option (SaltedGCMCiphertext N AD mLen) ⊕ Option (BitString mLen)
 
@@ -391,30 +391,5 @@ public theorem isQueryBounded_saltedGCMCpaIdealExp [Fintype Salt] [Nonempty Salt
     isQueryBounded_saltedGCMCpaIdealLoop a hB q [] none
 
 end QueryBounds
-
-/-- A `0`-bit-fixing oracle with empty fixed set equals the uniform random oracle. -/
-public theorem bfromGame_empty_eq_uniform {D R γ α : Type} [Fintype D] [DecidableEq D]
-    [Fintype R] [Nonempty R]
-    (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
-    (B : γ → ProbOracleComp (fun _ : D => R) α) (vals : D → R) :
-    bfromGame ({ fixed := ∅, card_le := le_rfl, vals := vals } : BitFixingOracle D R 0) exp B =
-      evalAgainstOracle (uniformOracle D R) (exp B) := by
-  let O0 : BitFixingOracle D R 0 := { fixed := ∅, card_le := le_rfl, vals := vals }
-  have hO0 : O0.toPMF = uniformOracle D R := by
-    ext H
-    have h1 := O0.toPMF_cylinder_toReal (J := Finset.univ) (by simp [O0]) H
-    have heq : {f : D → R | ∀ x ∈ Finset.univ, f x = H x} = {H} := by
-      ext f
-      exact ⟨fun h => funext fun x => h x (Finset.mem_univ _), fun h _ _ => congrFun h _⟩
-    have htoR : (O0.toPMF H).toReal = (uniformOracle D R H).toReal := by
-      rw [heq] at h1
-      have h1' : (O0.toPMF H).toReal = 1 / (Fintype.card R : ℝ) ^ Fintype.card D := by
-        simpa [PMF.toOuterMeasure_apply, tsum_fintype, Finset.sum_eq_single H] using h1
-      have hu : (uniformOracle D R H).toReal = 1 / (Fintype.card R : ℝ) ^ Fintype.card D := by
-        simp [uniformOracle, PMF.uniformOfFintype_apply]
-      exact h1'.trans hu.symm
-    exact (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp htoR
-  change evalAgainstOracle O0.toPMF (exp B) = evalAgainstOracle (uniformOracle D R) (exp B)
-  rw [hO0]
 
 end Cslib.Crypto.AIROM

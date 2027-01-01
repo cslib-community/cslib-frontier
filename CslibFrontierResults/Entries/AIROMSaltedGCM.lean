@@ -24,6 +24,7 @@ register_result "airom-salted-gcm-int-ctxt" where
     Cslib.Crypto.AIROM.negligible_airom_saltedGCM_intCtxt
   ]
   corollaries := [
+    Cslib.Crypto.AIROM.rom_saltedGCM_intCtxt_le,
     Cslib.Crypto.AIROM.saltedGCM_dec_enc,
     Cslib.Crypto.AIROM.isBitStringAXU_twoBlockGHash
   ]
@@ -36,8 +37,9 @@ register_result "airom-salted-gcm-int-ctxt" where
     H(a, k, inr (true, iv)) (saltedGCM_dec_enc). Averaging cylinderAcc over uniform kh while \
     re-indexing enc replies by ciphertext tags yields the concrete BF-ROM bound \
     P / (|Salt| * |K|) + q * T / |K| + q * max eps (1 / 2 ^ mLen) for all P, q, T : Nat \
-    (bfrom_saltedGCM_intCtxt_le), the AI-ROM bound for S = 0 or 1 <= P and all real slack \
-    (airom_saltedGCM_intCtxt_le), and the asymptotic corollary negligible_airom_saltedGCM_intCtxt \
+    (bfrom_saltedGCM_intCtxt_le), the AI-ROM bound for 1 <= P and all real slack \
+    (airom_saltedGCM_intCtxt_le), the pure-ROM S = 0 corollary without P or slack parameters \
+    (rom_saltedGCM_intCtxt_le), and the asymptotic corollary negligible_airom_saltedGCM_intCtxt \
     (without redundant salt- or nonce-size assumptions). GHash.lean instantiates this with \
     twoBlockGHash over GaloisField 2 n (isBitStringAXU_twoBlockGHash)."
 
@@ -51,13 +53,17 @@ register_result "airom-salted-gcm-ind-cpa" where
     Cslib.Crypto.AIROM.airom_saltedGCM_indCpa_le,
     Cslib.Crypto.AIROM.negligible_airom_saltedGCM_indCpa
   ]
+  corollaries := [
+    Cslib.Crypto.AIROM.rom_saltedGCM_indCpa_le
+  ]
   review := .recorded
   scope := "Library-original nonce-respecting IND$-CPA proofs for salted random-oracle GCM-style \
     AEAD in CslibFrontier.Crypto.Models.AIROM.SaltedGCM.IndCpa. Fresh nonces produce independent \
     uniform CTR pads and tag masks, so the blind IND$-CPA advantage is identically zero, yielding \
     the concrete BF-ROM bound P / (|Salt| * |K|) + (q + 1) * T / |K| for all P, q, T : Nat \
-    (bfrom_saltedGCM_indCpa_le), the AI-ROM lift for S = 0 or 1 <= P and 0 <= slack \
-    (airom_saltedGCM_indCpa_le), and the asymptotic corollary negligible_airom_saltedGCM_indCpa \
+    (bfrom_saltedGCM_indCpa_le), the AI-ROM lift for 1 <= P and 0 <= slack \
+    (airom_saltedGCM_indCpa_le), the pure-ROM S = 0 corollary without P or slack parameters \
+    (rom_saltedGCM_indCpa_le), and the asymptotic corollary negligible_airom_saltedGCM_indCpa \
     requiring neither salt-size, nonce-size, length, nor AXU assumptions."
 
 register_result "airom-salted-gcm-separation" where
@@ -72,8 +78,8 @@ register_result "airom-salted-gcm-separation" where
   ]
   review := .recorded
   scope := "Library-original separation in CslibFrontier.Crypto.Models.AIROM.SaltedGCM. The \
-    zero-RO-query preprocessing adversaries unsaltedGCMIntCtxtAdversary (q = 2) and \
-    unsaltedGCMCpaAdversary (q = 1) break the unsalted Salt = Unit scheme whenever \
+    preprocessing adversaries unsaltedGCMIntCtxtAdversary (q = 2) and unsaltedGCMCpaAdversary \
+    (q = 1), which make zero online RO queries, break the unsalted Salt = Unit scheme whenever \
     mLen * 2 ^ mLen <= S (succProbability_unsaltedGCM_intCtxt_ge, \
     advantage_unsaltedGCM_indCpa_ge), yielding salted_vs_unsalted_gcm_separation on \
     twoBlockGHash 6 with K = BitString 6, N = BitString 3, AD = BitString 6, mLen = 6, S = 384, \

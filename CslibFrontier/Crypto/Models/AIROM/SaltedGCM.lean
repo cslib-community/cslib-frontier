@@ -429,7 +429,7 @@ public theorem salted_vs_unsalted_gcm_separation :
     have h2_30 : (2 : ℝ) ^ 30 = 1024 ^ 3 := by norm_num
     constructor
     · have hb := airom_saltedGCM_intCtxt_le (isBitStringAXU_twoBlockGHash 6)
-        (q := 2) (T := 1) (P := 3136) (slack := 8) A₁ hA₁ (Or.inr (by norm_num))
+        (q := 2) (T := 1) (P := 3136) (slack := 8) A₁ hA₁ (by norm_num)
       have hexp : Real.exp (Real.log 2 * ((384 : ℝ) + 8) * ((2 * (1 + 3) : ℕ) : ℝ) / 3136) ≤ 2 :=
         (Real.exp_le_exp.mpr (le_of_eq (by ring_nf))).trans_eq (Real.exp_log two_pos)
       rw [hSalt, hK, h2pow,
@@ -440,7 +440,7 @@ public theorem salted_vs_unsalted_gcm_separation :
       norm_num [Nat.cast_pow, h2_30] at hb hmul ⊢
       linarith
     · have hb := airom_saltedGCM_indCpa_le (twoBlockGHash 6)
-        (q := 1) (T := 1) (P := 2 ^ 20) (slack := 8) A₂ hA₂ (Or.inr (by norm_num)) (by norm_num)
+        (q := 1) (T := 1) (P := 2 ^ 20) (slack := 8) A₂ hA₂ (by norm_num) (by norm_num)
       rw [hSalt, hK, h2pow] at hb
       have hmul := mul_le_mul_of_nonneg_left
         (by linarith [Real.log_le_sub_one_of_pos two_pos] : Real.log 2 ≤ 1)
@@ -489,11 +489,10 @@ private example :
     let A0 : SaltedGCMAdversary (BitString 4) (BitString 4) (BitString 4) (BitString 6) Unit 6 0 :=
       { preprocess := fun _ => fun _ => false, online := fun _ _ => pure (.inr false) }
     (Game.succProbability (saltedGCMIntCtxtGame (twoBlockGHash 6) 0 A0) : ℝ) < 1 := by
-  let A0 : SaltedGCMAdversary (BitString 4) (BitString 4) (BitString 4) (BitString 6) Unit 6 0 :=
-    { preprocess := fun _ => fun _ => false, online := fun _ _ => pure (.inr false) }
-  have hb := airom_saltedGCM_intCtxt_le (isBitStringAXU_twoBlockGHash 6) (P := 0) (q := 0) (T := 0)
-    (slack := 4) A0 (AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0) (Or.inl rfl)
-  exact hb.trans_lt (by norm_num [Real.rpow_neg zero_le_two])
+  intro A0
+  have hb := rom_saltedGCM_intCtxt_le (isBitStringAXU_twoBlockGHash 6) (q := 0) (T := 0)
+    A0 (AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0)
+  exact hb.trans_lt (by norm_num)
 
 private example :
     let A0 : SaltedGCMCpaAdversary (BitString 4) (BitString 4) (BitString 4) (BitString 6)
@@ -501,13 +500,10 @@ private example :
       { preprocess := fun _ => fun _ => false, online := fun _ _ => pure (.inr true) }
     (Game.advantage (saltedGCMCpaRealGame (twoBlockGHash 6) 0 A0)
       (saltedGCMCpaIdealGame 0 A0) : ℝ) < 1 := by
-  let A0 : SaltedGCMCpaAdversary (BitString 4) (BitString 4) (BitString 4) (BitString 6)
-      Unit 6 0 :=
-    { preprocess := fun _ => fun _ => false, online := fun _ _ => pure (.inr true) }
-  have hb := airom_saltedGCM_indCpa_le (twoBlockGHash 6) (P := 0) (q := 0) (T := 0)
-    (slack := 4) A0 (AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0)
-    (Or.inl rfl) (by norm_num)
-  exact hb.trans_lt (by norm_num [Real.rpow_neg zero_le_two])
+  intro A0
+  have hb := rom_saltedGCM_indCpa_le (twoBlockGHash 6) (q := 0) (T := 0)
+    A0 (AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0)
+  exact hb.trans_lt (by norm_num)
 
 private example :
     let O : BitFixingOracle
@@ -516,13 +512,9 @@ private example :
     let B : SaltedGCMOnline (BitString 10) (BitString 4) (BitString 4) (BitString 6) Unit 6 :=
       fun c => ProbOracleComp.query (c.1, 0, Sum.inl ()) >>= fun _ => pure (.inr false)
     (Game.succProbability (bfromGame O (saltedGCMIntCtxtExp (twoBlockGHash 6) 1) B) : ℝ) < 1 := by
+  intro O B
   have h10 : Fintype.card (BitString 10) = 1024 := by norm_num [BitString.card]
   have h4 : Fintype.card (BitString 4) = 16 := by norm_num [BitString.card]
-  let O : BitFixingOracle
-      (SaltedGCMDomain (BitString 10) (BitString 4) (BitString 4)) (BitString 6) 2 :=
-    { fixed := ∅, card_le := Nat.zero_le 2, vals := fun _ => 0 }
-  let B : SaltedGCMOnline (BitString 10) (BitString 4) (BitString 4) (BitString 6) Unit 6 :=
-    fun c => ProbOracleComp.query (c.1, 0, Sum.inl ()) >>= fun _ => pure (.inr false)
   have hB : ∀ c, (B c).IsQueryBounded 1 := fun c =>
     (IsQueryBounded.query (c.1, 0, Sum.inl ())).bind fun _ => .pure _ 0
   have hb := bfrom_saltedGCM_intCtxt_le (isBitStringAXU_twoBlockGHash 6) O B hB (q := 1)
@@ -537,18 +529,14 @@ private example :
           ProbOracleComp.query (c.1, 0, Sum.inl ()) >>= fun _ => pure (.inr true) }
     (Game.advantage (saltedGCMCpaRealGame (twoBlockGHash 6) 1 A)
       (saltedGCMCpaIdealGame 1 A) : ℝ) < 1 := by
+  intro A
   have h10 : Fintype.card (BitString 10) = 1024 := by norm_num [BitString.card]
   have h4 : Fintype.card (BitString 4) = 16 := by norm_num [BitString.card]
   have hlog2 : Real.log 2 ≤ 1 := (Real.log_le_sub_one_of_pos two_pos).trans_eq (by norm_num)
-  let A : SaltedGCMCpaAdversary (BitString 10) (BitString 4) (BitString 4) (BitString 6)
-      Unit 6 1 :=
-    { preprocess := fun _ => 0
-      online := fun _ c =>
-        ProbOracleComp.query (c.1, 0, Sum.inl ()) >>= fun _ => pure (.inr true) }
   have hA : A.IsQueryBounded 1 := AIROMAdversary.isQueryBounded_of_forall fun _ c =>
     (IsQueryBounded.query (c.1, 0, Sum.inl ())).bind fun _ => .pure _ 0
   have hb := airom_saltedGCM_indCpa_le (twoBlockGHash 6) (P := 1000) (q := 1) (T := 1)
-    (slack := 4) A hA (Or.inr (by norm_num)) (by norm_num)
+    (slack := 4) A hA (by norm_num) (by norm_num)
   rw [h10, h4] at hb
   have hterm : 2 * Real.log 2 * ((1 : ℝ) + 4) * (((1 + 1) * (1 + 3) : ℕ) : ℝ) / 1000 ≤
       2 * 1 * 5 * 8 / 1000 := by

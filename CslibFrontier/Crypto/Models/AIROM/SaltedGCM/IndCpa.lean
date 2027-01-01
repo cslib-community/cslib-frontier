@@ -32,7 +32,9 @@ identically zero (no nonce-collision or AXU error term appears).
 * `Cslib.Crypto.AIROM.bfrom_saltedGCM_indCpa_le`: concrete `BF-ROM` `IND$-CPA` bound
   `P / (|Salt| * |K|) + ((q + 1) * T) / |K|`.
 * `Cslib.Crypto.AIROM.airom_saltedGCM_indCpa_le`: concrete `AI-ROM` `IND$-CPA` bound valid for
-  `S = 0 ∨ 1 ≤ P`, all `q, T : ℕ`, and all `0 ≤ slack`.
+  `1 ≤ P`, all `q, T : ℕ`, and all `0 ≤ slack`.
+* `Cslib.Crypto.AIROM.rom_saltedGCM_indCpa_le`: pure-`ROM` (`S = 0`) `IND$-CPA` corollary without
+  `P` or `slack` parameters.
 * `Cslib.Crypto.AIROM.negligible_airom_saltedGCM_indCpa`: asymptotic `AI-ROM` `IND$-CPA` security.
 -/
 
@@ -457,71 +459,81 @@ public theorem bfrom_saltedGCM_indCpa_le {Salt K N AD State : Type} {mLen P q T 
     (fun a H => by rw [blindCpa_avg_eq_ideal hash H a B q, sub_self, abs_zero])).trans_eq
       (add_zero _)
 
-/-- **AI-ROM Salted GCM-Style `IND$-CPA` Bound.** Valid for `S = 0 ∨ 1 ≤ P`, all `q, T : ℕ`, and
-all `0 ≤ slack`. -/
+/-- **AI-ROM Salted GCM-Style `IND$-CPA` Bound.** Valid for `1 ≤ P`, all `q, T : ℕ`, and all
+`0 ≤ slack`. -/
 public theorem airom_saltedGCM_indCpa_le {Salt K N AD State : Type} {mLen S q T P : ℕ}
     [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K] [Fintype N]
     (hash : BitString mLen → AD × BitString mLen → BitString mLen)
     (A : SaltedGCMCpaAdversary Salt K N AD State mLen S)
-    (hA : A.IsQueryBounded T) (hP : S = 0 ∨ 1 ≤ P) {slack : ℝ} (hslack : 0 ≤ slack) :
+    (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack : ℝ} (hslack : 0 ≤ slack) :
     (Game.advantage (saltedGCMCpaRealGame hash q A) (saltedGCMCpaIdealGame q A) : ℝ) ≤
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) +
         (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
         2 * Real.log 2 * ((S : ℝ) + slack) * (((q + 1) * (T + 3) : ℕ) : ℝ) / (P : ℝ) +
         (2 : ℝ) ^ (-slack) := by
   classical
-  rcases hP with hS0 | hP1
-  · subst hS0
-    have hconst : ∀ H, A.preprocess H = (fun _ => false) := fun H => funext fun i => i.elim0
-    let O0 : BitFixingOracle (SaltedGCMDomain Salt K N) (BitString mLen) 0 :=
-      { fixed := ∅, card_le := le_rfl, vals := fun _ => fun _ => false }
-    have hbf := bfrom_saltedGCM_indCpa_le (q := q) hash O0 (A.online fun _ => false)
-      (hA.online_bounded fun _ => false)
-    have hr : saltedGCMCpaRealGame hash q A =
-        bfromGame O0 (saltedGCMCpaRealExp hash q) (A.online fun _ => false) := by
-      rw [bfromGame_empty_eq_uniform]
-      unfold saltedGCMCpaRealGame airomGame
-      simp_rw [hconst]
-      rfl
-    have hi : saltedGCMCpaIdealGame q A =
-        bfromGame O0 (saltedGCMCpaIdealExp q) (A.online fun _ => false) := by
-      rw [bfromGame_empty_eq_uniform]
-      unfold saltedGCMCpaIdealGame airomGame
-      simp_rw [hconst]
-      rfl
-    rw [hr, hi]
-    have h0 : ((0 : ℕ) : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) ≤
-        (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) := by
-      gcongr
-      exact Nat.cast_nonneg P
-    have hterm : 0 ≤ 2 * Real.log 2 * ((0 : ℝ) + slack) * (((q + 1) * (T + 3) : ℕ) : ℝ) /
-        (P : ℝ) := by
-      have := Real.log_nonneg (by norm_num : (1 : ℝ) ≤ 2)
+  by_cases hpos : 0 < slack
+  · have h := airom_to_bfrom_distinguish_of_le (saltedGCMCpaRealExp hash q)
+      (saltedGCMCpaIdealExp q)
+      (fun _ hB => isQueryBounded_saltedGCMCpaRealExp hash hB)
+      (fun _ hB => isQueryBounded_saltedGCMCpaIdealExp hB)
+      A hA hP hpos (fun O σ => bfrom_saltedGCM_indCpa_le hash O (A.online σ)
+        (hA.online_bounded σ))
+    unfold saltedGCMCpaRealGame saltedGCMCpaIdealGame
+    refine (le_of_eq (congrArg NNReal.toReal (congrArg₂ Game.advantage ?_ ?_))).trans h
+    · exact airomGame_congr_decEq _ _ _ _
+    · exact airomGame_congr_decEq _ _ _ _
+  · have hs0 : slack = 0 := le_antisymm (not_lt.mp hpos) hslack
+    subst hs0
+    have h1 : (Game.advantage (saltedGCMCpaRealGame hash q A) (saltedGCMCpaIdealGame q A) : ℝ) ≤
+        1 := NNReal.coe_le_one.mpr (Game.advantage_le_one _ _)
+    have hlog : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
+    have hnn : 0 ≤ (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) +
+        (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
+        2 * Real.log 2 * ((S : ℝ) + 0) * (((q + 1) * (T + 3) : ℕ) : ℝ) / (P : ℝ) := by
       positivity
-    have h2 : 0 ≤ (2 : ℝ) ^ (-slack) := by positivity
+    simp only [neg_zero, Real.rpow_zero]
     linarith
-  · by_cases hpos : 0 < slack
-    · have h := airom_to_bfrom_distinguish_of_le (saltedGCMCpaRealExp hash q)
-        (saltedGCMCpaIdealExp q)
-        (fun _ hB => isQueryBounded_saltedGCMCpaRealExp hash hB)
-        (fun _ hB => isQueryBounded_saltedGCMCpaIdealExp hB)
-        A hA hP1 hpos (fun O σ => bfrom_saltedGCM_indCpa_le hash O (A.online σ)
-          (hA.online_bounded σ))
-      unfold saltedGCMCpaRealGame saltedGCMCpaIdealGame
-      refine (le_of_eq (congrArg NNReal.toReal (congrArg₂ Game.advantage ?_ ?_))).trans h
-      · exact airomGame_congr_decEq _ _ _ _
-      · exact airomGame_congr_decEq _ _ _ _
-    · have hs0 : slack = 0 := le_antisymm (not_lt.mp hpos) hslack
-      subst hs0
-      have h1 : (Game.advantage (saltedGCMCpaRealGame hash q A) (saltedGCMCpaIdealGame q A) : ℝ) ≤
-          1 := NNReal.coe_le_one.mpr (Game.advantage_le_one _ _)
-      have hlog : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-      have hnn : 0 ≤ (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) +
-          (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
-          2 * Real.log 2 * ((S : ℝ) + 0) * (((q + 1) * (T + 3) : ℕ) : ℝ) / (P : ℝ) := by
-        positivity
-      simp only [neg_zero, Real.rpow_zero]
-      linarith
+
+/-- **Pure-ROM Salted GCM-Style `IND$-CPA` Bound.** Specialized to `S = 0` with no `P` or `slack`
+parameters. -/
+public theorem rom_saltedGCM_indCpa_le {Salt K N AD State : Type} {mLen q T : ℕ}
+    [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K] [Fintype N]
+    (hash : BitString mLen → AD × BitString mLen → BitString mLen)
+    (A : SaltedGCMCpaAdversary Salt K N AD State mLen 0)
+    (hA : A.IsQueryBounded T) :
+    (Game.advantage (saltedGCMCpaRealGame hash q A) (saltedGCMCpaIdealGame q A) : ℝ) ≤
+      (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) := by
+  classical
+  let O0 : BitFixingOracle (SaltedGCMDomain Salt K N) (BitString mLen) 0 :=
+    { fixed := ∅, card_le := le_rfl, vals := fun _ => 0 }
+  have hO0 : O0.toPMF = uniformOracle (SaltedGCMDomain Salt K N) (BitString mLen) := by
+    ext H
+    have h1 := O0.toPMF_cylinder_toReal (J := Finset.univ) (by simp [O0]) H
+    have hset : {f : SaltedGCMDomain Salt K N → BitString mLen |
+        ∀ x ∈ Finset.univ, f x = H x} = {H} :=
+      Set.ext fun f => ⟨fun h => funext fun x => h x (Finset.mem_univ _),
+        fun h _ _ => congrFun h _⟩
+    rw [hset] at h1
+    have htoR : (O0.toPMF H).toReal =
+        (uniformOracle (SaltedGCMDomain Salt K N) (BitString mLen) H).toReal := by
+      simpa [PMF.toOuterMeasure_apply, tsum_fintype, Finset.sum_eq_single H,
+        uniformOracle, PMF.uniformOfFintype_apply] using h1
+    exact (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp htoR
+  have hconst : ∀ H, A.preprocess H = fun _ => false := fun _ => funext fun i => i.elim0
+  have hr : saltedGCMCpaRealGame hash q A =
+      bfromGame O0 (saltedGCMCpaRealExp hash q) (A.online fun _ => false) := by
+    unfold saltedGCMCpaRealGame airomGame bfromGame
+    simp_rw [hconst]
+    exact congrArg (evalAgainstOracle · _) hO0.symm
+  have hi : saltedGCMCpaIdealGame q A =
+      bfromGame O0 (saltedGCMCpaIdealExp q) (A.online fun _ => false) := by
+    unfold saltedGCMCpaIdealGame airomGame bfromGame
+    simp_rw [hconst]
+    exact congrArg (evalAgainstOracle · _) hO0.symm
+  rw [hr, hi]
+  simpa using bfrom_saltedGCM_indCpa_le (q := q) hash O0 (A.online fun _ => false)
+    (hA.online_bounded fun _ => false)
 
 /-- **Asymptotic `AI-ROM` Salted GCM-Style `IND$-CPA` Security.** Sharp `Filter.Eventually` lift
 requiring neither `hSalt`, `hN`, `hLen`, nor `hAXU`. -/
@@ -556,7 +568,7 @@ public theorem negligible_airom_saltedGCM_indCpa
     have hP_pos : 1 ≤ P :=
       Nat.mul_pos (Nat.mul_pos (Nat.add_pos_right _ (Nat.succ_pos _)) hQ) (Nat.pow_pos two_pos)
     have hb := airom_saltedGCM_indCpa_le (q := q lam) (P := P) (slack := ((lam + 1 : ℕ) : ℝ))
-      (hash lam) (A lam) hAn (Or.inr hP_pos) (by positivity)
+      (hash lam) (A lam) hAn hP_pos (by positivity)
     have hdiv (a : ℝ) (c : ℕ) (ha : 0 ≤ a) (hc : 2 ^ lam ≤ c) : a / c ≤ a / (2 : ℝ) ^ (lam / 2) :=
       (div_le_div_of_nonneg_left ha (by positivity) (by exact_mod_cast hc)).trans
         (div_le_div_of_nonneg_left ha (by positivity)
