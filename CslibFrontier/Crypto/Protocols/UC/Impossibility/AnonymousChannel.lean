@@ -35,8 +35,8 @@ from external literature and no computational hardness assumption).
   initializes an isolated local state independently (`initParty`), the network starts with empty
   inboxes and empty sender-tagged outboxes (`PlainAnonNetState.empty`), and party `i` appends its
   outgoing packets to its sender-tagged `outbox i`.
-* **Single-active-client multi-round schedules (`AnonSchedStep`):** For two distinct honest clients
-  `c1, c2 != 0` (`c1 != c2`, `0, c1, c2 not in C`), a schedule `sched` may run arbitrarily many
+* **Single-active-client multi-round schedules (`AnonSchedStep`):** For two distinct clients
+  `c1, c2 != 0` (`c1 != c2`, `c2 not in C`), a schedule `sched` may run arbitrarily many
   interactive rounds between client `c1`, issuer `0`, and any other parties `j != c2`
   (including intermediate honest relays/mixes), without activating the idle peer `c2`.
 * **Quantitative trade-off:** Every `k` pairwise-distinct payloads `m : Fin k -> List Bool`
@@ -66,6 +66,7 @@ from external literature and no computational hardness assumption).
 
 * `Cslib.Crypto.Protocols.UC.eval_exec_real_permute_senderEmitEnv_eq_false`: swapped-client
   traffic-analysis environment succeeds with exact probability `0` in the real world.
+* `Cslib.Crypto.Protocols.UC.emitProb_eq_zero_of_mem`: corrupted client emission probability is `0`.
 * `Cslib.Crypto.Protocols.UC.emitProb_le_advantage_add`: passive sender-linking lower bound
   against every ideal `fanon` simulator.
 * `Cslib.Crypto.Protocols.UC.deliverProb_sum_le_one_add_advantage`: pointwise quantitative
@@ -139,7 +140,8 @@ private theorem plainAnon_outbox_empty_after_permuted_sched (P : PlainAnonProtoc
       uc_norm at h
       supp_cases h with ⟨⟨out, s₁⟩, hs₁, hs₂⟩
       exact ih hrest s₁ ((plainAnon_outbox_preserve_party P C κ
-        ((Equiv.swap_apply_left c₁ c₂).symm ▸ hne.symm) x s out s₁ hs₁).trans hempty) u s' hs₂
+        (Or.inl ((Equiv.swap_apply_left c₁ c₂).symm ▸ hne.symm)) x s out s₁ hs₁).trans hempty)
+        u s' hs₂
     | otherInput j x =>
       have hst : j ≠ c₂ := hsched (.otherInput j x) (List.mem_cons_self ..)
       have hne1 : Equiv.swap c₁ c₂ j ≠ c₁ := fun heq =>
@@ -148,8 +150,8 @@ private theorem plainAnon_outbox_empty_after_permuted_sched (P : PlainAnonProtoc
         OracleComp.interpret_query] at h
       uc_norm at h
       supp_cases h with ⟨⟨out, s₁⟩, hs₁, hs₂⟩
-      exact ih hrest s₁ ((plainAnon_outbox_preserve_party P C κ hne1 x s out s₁ hs₁).trans hempty)
-        u s' hs₂
+      exact ih hrest s₁ ((plainAnon_outbox_preserve_party P C κ (Or.inl hne1) x s out s₁ hs₁).trans
+        hempty) u s' hs₂
     | deliverClient idx | deliverOther src idx =>
       simp only [runAnonSched, queryAdv, ProbOracleComp.query, OracleComp.interpret_bind,
         OracleComp.interpret_query] at h
@@ -181,8 +183,9 @@ private theorem permute_senderEmitEnv_support_false (P : PlainAnonProtocol n Msg
   uc_norm [Machine.run, Machine.link, queryParty, queryAdv] at hb
   supp_cases hb with ⟨s₀, hs₀, ⟨out₁, s₁⟩, hs₁, ⟨u, s₂⟩, hs₂, ⟨r, s₃⟩, hr, ⟨b', s₄⟩, hb', rfl⟩
   have hem₂ := plainAnon_outbox_empty_after_permuted_sched P C κ hne sched hsched s₁
-    ((plainAnon_outbox_preserve_party P C κ ((Equiv.swap_apply_left c₁ c₂).symm ▸ hne.symm)
-      (.sendReq m) s₀ out₁ s₁ hs₁).trans (by
+    ((plainAnon_outbox_preserve_party P C κ
+      (Or.inl ((Equiv.swap_apply_left c₁ c₂).symm ▸ hne.symm)) (.sendReq m) s₀ out₁ s₁ hs₁).trans
+      (by
         simp [(PMF.mem_support_pure_iff _ _).mp ((P.toDistributed.mem_support_init_iff κ s₀).mp
           hs₀).2, PlainAnonNetState.empty])) u s₂ hs₂
   rw [plainAnon_handle_net P C κ (.readOutbox c₁) s₂] at hr
@@ -204,15 +207,77 @@ public theorem eval_exec_real_permute_senderEmitEnv_eq_false (P : PlainAnonProto
   (PMF.map_id _).symm.trans <| Probability.PMF.map_eq_pure_iff.mpr fun b hb =>
     permute_senderEmitEnv_support_false P C hne sched hsched m κ z b hb
 
+private theorem plainAnon_outbox_empty_after_sched_of_mem (P : PlainAnonProtocol n Msg)
+    (C : Finset (Fin (n + 1))) (κ : ℕ) {c₁ : Fin (n + 1)} (hc₁C : c₁ ∈ C)
+    (sched : List (AnonSchedStep n))
+    (s : DistributedState (n + 1) P.PartyState (PlainAnonNetState n Msg))
+    (hempty : s.net.outbox c₁ = []) :
+    ∀ u s', (u, s') ∈ (Machine.closeEval ((corruptRouter C (P.toProtocol κ C)).runFrom
+      (runAnonSched (Msg := Msg) c₁ sched) s)).support →
+      s'.net.outbox c₁ = [] := by
+  induction sched generalizing s with
+  | nil =>
+    intro u s' h
+    uc_norm [runAnonSched] at h
+    cases (PMF.mem_support_pure_iff _ _).mp h
+    exact hempty
+  | cons st rest ih =>
+    intro u s' h
+    cases st with
+    | clientInput x =>
+      uc_norm [runAnonSched, queryParty] at h
+      supp_cases h with ⟨⟨out, s₁⟩, hs₁, hs₂⟩
+      exact ih s₁ ((plainAnon_outbox_preserve_party P C κ (Or.inr hc₁C) x s out s₁ hs₁).trans
+        hempty) u s' hs₂
+    | otherInput j x =>
+      uc_norm [runAnonSched, queryParty] at h
+      supp_cases h with ⟨⟨out, s₁⟩, hs₁, hs₂⟩
+      have hj : j ≠ c₁ ∨ j ∈ C := by
+        by_cases hjc : j = c₁
+        · exact Or.inr (hjc ▸ hc₁C)
+        · exact Or.inl hjc
+      exact ih s₁ ((plainAnon_outbox_preserve_party P C κ hj x s out s₁ hs₁).trans hempty)
+        u s' hs₂
+    | deliverClient idx | deliverOther src idx =>
+      uc_norm [runAnonSched, queryAdv] at h
+      rw [plainAnon_handle_net] at h
+      uc_norm at h
+      exact ih _ ((plainAnon_outbox_preserve_net c₁ _ s.net).trans hempty) u s' h
+
+/-- Corrupted client emission probability is `0` because `corruptRouter` suppresses every
+activation of `c1 in C` while other party and network steps preserve `outbox c1 = []`. -/
+public theorem emitProb_eq_zero_of_mem (P : PlainAnonProtocol n Msg)
+    (C : Finset (Fin (n + 1))) (κ : ℕ) {c₁ : Fin (n + 1)} (hc₁C : c₁ ∈ C)
+    (sched : List (AnonSchedStep n)) (m : List Bool) :
+    P.emitProb sched C κ c₁ m = 0 := by
+  have heval : (exec P.toProtocol (dummyAdversary (n + 1) _ _) C
+      (senderEmitEnv sched c₁ m) κ []).eval = PMF.pure false := by
+    refine (PMF.map_id _).symm.trans <| Probability.PMF.map_eq_pure_iff.mpr fun b hb => ?_
+    rw [exec_dummyAdversary] at hb
+    uc_norm [Machine.run, Machine.link, senderEmitEnv, queryParty, queryAdv] at hb
+    supp_cases hb with ⟨s₀, hs₀, ⟨out₁, s₁⟩, hs₁, ⟨u, s₂⟩, hs₂, ⟨r, s₃⟩, hr, ⟨b', s₄⟩, hb', rfl⟩
+    have hem₁ : s₁.net.outbox c₁ = [] :=
+      (plainAnon_outbox_preserve_party P C κ (Or.inr hc₁C) (.sendReq m) s₀ out₁ s₁ hs₁).trans
+        (by simp [(PMF.mem_support_pure_iff _ _).mp
+          ((P.toDistributed.mem_support_init_iff κ s₀).mp hs₀).2, PlainAnonNetState.empty])
+    have hem₂ := plainAnon_outbox_empty_after_sched_of_mem P C κ hc₁C sched s₁ hem₁ u s₂ hs₂
+    rw [plainAnon_handle_net P C κ (.readOutbox c₁) s₂] at hr
+    uc_norm [plainAnonNetStep, hem₂] at hr
+    cases (PMF.mem_support_pure_iff _ _).mp hr
+    uc_norm at hb'
+    exact (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hb')).1
+  simp only [PlainAnonProtocol.emitProb, heval, Game.succProbability, PMF.pure_apply,
+    Bool.true_eq_false, ↓reduceIte, ENNReal.toNNReal_zero]
+
 /-- **Passive traffic-analysis linking bound:** for any ideal `fanon` simulator `S`, any static
-corruption set `C` leaving honest clients `c1, c2` uncorrupted, and any schedule valid for `c2`,
-the packet-emission probability `P.emitProb sched C kappa c1 m` is bounded by the sum of
-dummy-adversary distinguishing advantages on `senderEmitEnv` and its `c1 <-> c2` swap. -/
+corruption set `C` leaving idle peer `c2` uncorrupted, and any schedule valid for `c2`, the
+packet-emission probability `P.emitProb sched C kappa c1 m` is bounded by the sum of dummy-adversary
+distinguishing advantages on `senderEmitEnv` and its `c1 <-> c2` swap. -/
 public theorem emitProb_le_advantage_add (P : PlainAnonProtocol n Msg)
     (reqDom repDom : ℕ → List Bool → Bool) (S : PlainAnonSim n Msg)
     (C : Finset (Fin (n + 1))) {c₁ c₂ : Fin (n + 1)}
     (hc₁0 : c₁ ≠ 0) (hc₂0 : c₂ ≠ 0) (hne : c₁ ≠ c₂)
-    (hc₁C : c₁ ∉ C) (hc₂C : c₂ ∉ C)
+    (hc₂C : c₂ ∉ C)
     (sched : List (AnonSchedStep n)) (hsched : ∀ st ∈ sched, st.Valid c₂)
     (m : List Bool) (κ : ℕ) (z : List Bool) :
     P.emitProb sched C κ c₁ m ≤
@@ -220,51 +285,54 @@ public theorem emitProb_le_advantage_add (P : PlainAnonProtocol n Msg)
         (senderEmitEnv sched c₁ m) κ z +
       advantage P.toProtocol (fanon n reqDom repDom).toProtocol (dummyAdversary (n + 1) _ _) S C
         (permuteEnv (Equiv.swap c₁ c₂) (senderEmitEnv sched c₁ m)) κ z := by
-  let σ : Equiv.Perm (Fin (n + 1)) := Equiv.swap c₁ c₂
-  have h0 : σ 0 = 0 := Equiv.swap_apply_of_ne_of_ne hc₁0.symm hc₂0.symm
-  have hfix : ∀ i ∈ C, σ i = i := fun i hi =>
-    Equiv.swap_apply_of_ne_of_ne (fun h => hc₁C (h ▸ hi)) (fun h => hc₂C (h ▸ hi))
-  have hideal :
-      exec (fanon n reqDom repDom).toProtocol S C (permuteEnv σ (senderEmitEnv sched c₁ m)) κ z =
-        exec (fanon n reqDom repDom).toProtocol S C (senderEmitEnv sched c₁ m) κ z :=
-    exec_fanon_anonPermuteEnv_eq reqDom repDom S C σ h0 hfix (senderEmitEnv sched c₁ m) κ z
-  have hswap :
+  by_cases hc₁C : c₁ ∈ C
+  · rw [emitProb_eq_zero_of_mem P C κ hc₁C sched m]
+    exact zero_le
+  · let σ : Equiv.Perm (Fin (n + 1)) := Equiv.swap c₁ c₂
+    have h0 : σ 0 = 0 := Equiv.swap_apply_of_ne_of_ne hc₁0.symm hc₂0.symm
+    have hfix : ∀ i ∈ C, σ i = i := fun i hi =>
+      Equiv.swap_apply_of_ne_of_ne (fun h => hc₁C (h ▸ hi)) (fun h => hc₂C (h ▸ hi))
+    have hideal :
+        exec (fanon n reqDom repDom).toProtocol S C (permuteEnv σ (senderEmitEnv sched c₁ m)) κ z =
+          exec (fanon n reqDom repDom).toProtocol S C (senderEmitEnv sched c₁ m) κ z :=
+      exec_fanon_anonPermuteEnv_eq reqDom repDom S C σ h0 hfix (senderEmitEnv sched c₁ m) κ z
+    have hswap :
+        (exec P.toProtocol (dummyAdversary (n + 1) _ _) C
+          (permuteEnv σ (senderEmitEnv sched c₁ m)) κ z).eval = PMF.pure false :=
+      eval_exec_real_permute_senderEmitEnv_eq_false P C hne sched hsched m κ z
+    have h1 := Game.advantage_triangle
+      (exec P.toProtocol (dummyAdversary (n + 1) _ _) C (senderEmitEnv sched c₁ m) κ z).eval
+      (exec (fanon n reqDom repDom).toProtocol S C (senderEmitEnv sched c₁ m) κ z).eval
       (exec P.toProtocol (dummyAdversary (n + 1) _ _) C
-        (permuteEnv σ (senderEmitEnv sched c₁ m)) κ z).eval = PMF.pure false :=
-    eval_exec_real_permute_senderEmitEnv_eq_false P C hne sched hsched m κ z
-  have h1 := Game.advantage_triangle
-    (exec P.toProtocol (dummyAdversary (n + 1) _ _) C (senderEmitEnv sched c₁ m) κ z).eval
-    (exec (fanon n reqDom repDom).toProtocol S C (senderEmitEnv sched c₁ m) κ z).eval
-    (exec P.toProtocol (dummyAdversary (n + 1) _ _) C
-      (permuteEnv (Equiv.swap c₁ c₂) (senderEmitEnv sched c₁ m)) κ z).eval
-  rw [hswap, Game.advantage_pure_false,
-    show (exec P.toProtocol (dummyAdversary (n + 1) _ _) C
-        (senderEmitEnv sched c₁ m) κ z).eval =
-      (exec P.toProtocol (dummyAdversary (n + 1) _ _) C
-        (senderEmitEnv sched c₁ m) κ []).eval from rfl] at h1
-  rw [PlainAnonProtocol.emitProb, advantage, advantage,
-    show (exec P.toProtocol (dummyAdversary (n + 1) _ _) C
-        (senderEmitEnv sched c₁ m) κ z).eval =
-      (exec P.toProtocol (dummyAdversary (n + 1) _ _) C
-        (senderEmitEnv sched c₁ m) κ []).eval from rfl,
-    Game.advantage_comm
-      (exec P.toProtocol (dummyAdversary (n + 1) _ _) C
-        (permuteEnv (Equiv.swap c₁ c₂) (senderEmitEnv sched c₁ m)) κ z).eval,
-    hideal, hswap]
-  exact h1
+        (permuteEnv (Equiv.swap c₁ c₂) (senderEmitEnv sched c₁ m)) κ z).eval
+    rw [hswap, Game.advantage_pure_false,
+      show (exec P.toProtocol (dummyAdversary (n + 1) _ _) C
+          (senderEmitEnv sched c₁ m) κ z).eval =
+        (exec P.toProtocol (dummyAdversary (n + 1) _ _) C
+          (senderEmitEnv sched c₁ m) κ []).eval from rfl] at h1
+    rw [PlainAnonProtocol.emitProb, advantage, advantage,
+      show (exec P.toProtocol (dummyAdversary (n + 1) _ _) C
+          (senderEmitEnv sched c₁ m) κ z).eval =
+        (exec P.toProtocol (dummyAdversary (n + 1) _ _) C
+          (senderEmitEnv sched c₁ m) κ []).eval from rfl,
+      Game.advantage_comm
+        (exec P.toProtocol (dummyAdversary (n + 1) _ _) C
+          (permuteEnv (Equiv.swap c₁ c₂) (senderEmitEnv sched c₁ m)) κ z).eval,
+      hideal, hswap]
+    exact h1
 
 /-! ### Quantitative trade-offs and UC impossibility theorems -/
 
 /-- **Quantitative completeness-vs-unlinkability trade-off (`k` payloads):** for any plain-model
-protocol `P`, any simulator `S` for `fanon`, any `C` leaving honest clients `c1, c2` uncorrupted,
-any schedule valid for `c2`, and any `k` distinct payloads `m : Fin k -> List Bool`, the sum of
-delivery probabilities is bounded by `1` plus the `2 * k` dummy-adversary distinguishing advantages
-on `senderEmitEnv` and its `c1 <-> c2` swap. -/
+protocol `P`, any simulator `S` for `fanon`, any `C` leaving idle peer `c2` uncorrupted, any
+schedule valid for `c2`, and any `k` distinct payloads `m : Fin k -> List Bool`, the sum of delivery
+probabilities is bounded by `1` plus the `2 * k` dummy-adversary distinguishing advantages on
+`senderEmitEnv` and its `c1 <-> c2` swap. -/
 public theorem deliverProb_sum_le_one_add_advantage (P : PlainAnonProtocol n Msg)
     (reqDom repDom : ℕ → List Bool → Bool) (S : PlainAnonSim n Msg)
     (C : Finset (Fin (n + 1))) {c₁ c₂ : Fin (n + 1)}
     (hc₁0 : c₁ ≠ 0) (hc₂0 : c₂ ≠ 0) (hne : c₁ ≠ c₂)
-    (hc₁C : c₁ ∉ C) (hc₂C : c₂ ∉ C)
+    (hc₂C : c₂ ∉ C)
     (sched : List (AnonSchedStep n)) (hsched : ∀ st ∈ sched, st.Valid c₂)
     {k : ℕ} {m : Fin k → List Bool} (hinj : Function.Injective m) (κ : ℕ) (z : List Bool) :
     ∑ j : Fin k, P.deliverProb sched C κ c₁ (m j) ≤
@@ -275,14 +343,14 @@ public theorem deliverProb_sum_le_one_add_advantage (P : PlainAnonProtocol n Msg
           (permuteEnv (Equiv.swap c₁ c₂) (senderEmitEnv sched c₁ (m j))) κ z) :=
   (deliverProb_sum_le_one_add_emitProb P C κ hc₁0 sched hinj).trans <|
     add_le_add le_rfl (Finset.sum_le_sum fun j _ =>
-      emitProb_le_advantage_add P reqDom repDom S C hc₁0 hc₂0 hne hc₁C hc₂C sched hsched
+      emitProb_le_advantage_add P reqDom repDom S C hc₁0 hc₂0 hne hc₂C sched hsched
         (m j) κ z)
 
 private theorem deliverProb_sum_le_of_adv_le (P : PlainAnonProtocol n Msg)
     (reqDom repDom : ℕ → List Bool → Bool) (S : PlainAnonSim n Msg)
     (C : Finset (Fin (n + 1))) {c₁ c₂ : Fin (n + 1)}
     (hc₁0 : c₁ ≠ 0) (hc₂0 : c₂ ≠ 0) (hne : c₁ ≠ c₂)
-    (hc₁C : c₁ ∉ C) (hc₂C : c₂ ∉ C)
+    (hc₂C : c₂ ∉ C)
     (sched : List (AnonSchedStep n)) (hsched : ∀ st ∈ sched, st.Valid c₂)
     {k : ℕ} {m : Fin k → List Bool} (hinj : Function.Injective m) (κ : ℕ) (z : List Bool)
     (b : ℝ≥0)
@@ -293,7 +361,7 @@ private theorem deliverProb_sum_le_of_adv_le (P : PlainAnonProtocol n Msg)
       advantage P.toProtocol (fanon n reqDom repDom).toProtocol (dummyAdversary (n + 1) _ _) S C
         (permuteEnv (Equiv.swap c₁ c₂) (senderEmitEnv sched c₁ (m j))) κ z ≤ b) :
     ∑ j : Fin k, P.deliverProb sched C κ c₁ (m j) ≤ 1 + 2 * (k : ℝ≥0) * b := by
-  have htr := deliverProb_sum_le_one_add_advantage P reqDom repDom S C hc₁0 hc₂0 hne hc₁C hc₂C
+  have htr := deliverProb_sum_le_one_add_advantage P reqDom repDom S C hc₁0 hc₂0 hne hc₂C
     sched hsched hinj κ z
   calc
     ∑ j : Fin k, P.deliverProb sched C κ c₁ (m j)
@@ -311,7 +379,7 @@ public theorem deliverProb_sum_le_of_indistinguishableWithin (P : PlainAnonProto
     (reqDom repDom : ℕ → List Bool → Bool) (S : PlainAnonSim n Msg)
     (C : Finset (Fin (n + 1))) {c₁ c₂ : Fin (n + 1)}
     (hc₁0 : c₁ ≠ 0) (hc₂0 : c₂ ≠ 0) (hne : c₁ ≠ c₂)
-    (hc₁C : c₁ ∉ C) (hc₂C : c₂ ∉ C)
+    (hc₂C : c₂ ∉ C)
     (sched : List (AnonSchedStep n)) (hsched : ∀ st ∈ sched, st.Valid c₂)
     {k : ℕ} {m : Fin k → List Bool} (hinj : Function.Injective m)
     {κ : ℕ} (z : List Bool) {ε : ℕ → ℕ → ℝ≥0}
@@ -324,7 +392,7 @@ public theorem deliverProb_sum_le_of_indistinguishableWithin (P : PlainAnonProto
       (fun κ' q Z => OracleComp.IsQueryBounded (Z κ' z) q) ε) :
     ∑ j : Fin k, P.deliverProb sched C κ c₁ (m j) ≤
       1 + 2 * (k : ℝ≥0) * ε κ (sched.length + 2) :=
-  deliverProb_sum_le_of_adv_le P reqDom repDom S C hc₁0 hc₂0 hne hc₁C hc₂C sched hsched hinj κ z
+  deliverProb_sum_le_of_adv_le P reqDom repDom S C hc₁0 hc₂0 hne hc₂C sched hsched hinj κ z
     (ε κ (sched.length + 2))
     (fun j => hind κ (sched.length + 2) _ (isQueryBounded_senderEmitEnv sched c₁ (m j) κ z))
     (fun j => hind κ (sched.length + 2) _
@@ -337,7 +405,7 @@ does not emulate `fanon` against `dummyAdversary` within `(pD, eps)`. -/
 public theorem not_emulatesDummyWithin_fanon (P : PlainAnonProtocol n Msg)
     (reqDom repDom : ℕ → List Bool → Bool) (C : Finset (Fin (n + 1))) {c₁ c₂ : Fin (n + 1)}
     (hc₁0 : c₁ ≠ 0) (hc₂0 : c₂ ≠ 0) (hne : c₁ ≠ c₂)
-    (hc₁C : c₁ ∉ C) (hc₂C : c₂ ∉ C)
+    (hc₂C : c₂ ∉ C)
     (sched : List (AnonSchedStep n)) (hsched : ∀ st ∈ sched, st.Valid c₂)
     {k : ℕ} {m : Fin k → List Bool} (hinj : Function.Injective m)
     (pD : Polynomial ℕ) (ε : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
@@ -346,7 +414,7 @@ public theorem not_emulatesDummyWithin_fanon (P : PlainAnonProtocol n Msg)
     ¬ EmulatesDummyWithin P.toProtocol (fanon n reqDom repDom).toProtocol pD ε := by
   rintro ⟨S, _, hadv⟩
   refine not_lt_of_ge ?_ hgap
-  exact deliverProb_sum_le_of_adv_le P reqDom repDom S C hc₁0 hc₂0 hne hc₁C hc₂C sched hsched hinj
+  exact deliverProb_sum_le_of_adv_le P reqDom repDom S C hc₁0 hc₂0 hne hc₂C sched hsched hinj
     κ [] (ε (Polynomial.C (sched.length + 2)) κ)
     (fun j => hadv C _ _ (senderEmitEnv_polyBounded sched c₁ (m j)) κ [])
     (fun j => hadv C _ _
@@ -358,7 +426,7 @@ UC-realize `fanon` within `(g, eps)`. -/
 public theorem not_realizesWithin_fanon (P : PlainAnonProtocol n Msg)
     (reqDom repDom : ℕ → List Bool → Bool) (C : Finset (Fin (n + 1))) {c₁ c₂ : Fin (n + 1)}
     (hc₁0 : c₁ ≠ 0) (hc₂0 : c₂ ≠ 0) (hne : c₁ ≠ c₂)
-    (hc₁C : c₁ ∉ C) (hc₂C : c₂ ∉ C)
+    (hc₂C : c₂ ∉ C)
     (sched : List (AnonSchedStep n)) (hsched : ∀ st ∈ sched, st.Valid c₂)
     {k : ℕ} {m : Fin k → List Bool} (hinj : Function.Injective m)
     (g : Polynomial ℕ) (ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
@@ -366,7 +434,7 @@ public theorem not_realizesWithin_fanon (P : PlainAnonProtocol n Msg)
       ∑ j : Fin k, P.deliverProb sched C κ c₁ (m j)) :
     ¬ RealizesWithin P.toProtocol (fanon n reqDom repDom) g ε :=
   fun h => h.emulatesDummyWithin.elim fun pD ⟨_, hd⟩ =>
-    not_emulatesDummyWithin_fanon P reqDom repDom C hc₁0 hc₂0 hne hc₁C hc₂C sched hsched hinj
+    not_emulatesDummyWithin_fanon P reqDom repDom C hc₁0 hc₂0 hne hc₂C sched hsched hinj
       pD (ε 1) κ hgap hd
 
 /-- **Asymptotic plain-model UC impossibility of `fanon` (`Realizes`):** no plain-model protocol
@@ -376,7 +444,7 @@ over a sender-tagged point-to-point network whose single-active-client delivery 
 public theorem not_realizes_fanon (P : PlainAnonProtocol n Msg)
     (reqDom repDom : ℕ → List Bool → Bool) (C : Finset (Fin (n + 1))) {c₁ c₂ : Fin (n + 1)}
     (hc₁0 : c₁ ≠ 0) (hc₂0 : c₂ ≠ 0) (hne : c₁ ≠ c₂)
-    (hc₁C : c₁ ∉ C) (hc₂C : c₂ ∉ C)
+    (hc₂C : c₂ ∉ C)
     (sched : List (AnonSchedStep n)) (hsched : ∀ st ∈ sched, st.Valid c₂)
     {k : ℕ} {m : Fin k → List Bool} (hinj : Function.Injective m)
     {c : ℝ≥0} (hc : 0 < c)
@@ -389,7 +457,7 @@ public theorem not_realizes_fanon (P : PlainAnonProtocol n Msg)
     simpa only [pow_zero, one_mul] using (hε_neg.const_mul (2 * (k : ℝ≥0))) 0
   obtain ⟨κ, hκ_comp, hκ_lt⟩ := (hcomplete.and (ht.eventually_lt_const hc)).exists
   refine not_lt_of_ge ?_ (add_lt_add_of_le_of_lt (le_refl (1 : ℝ≥0)) hκ_lt)
-  exact hκ_comp.trans (deliverProb_sum_le_of_adv_le P reqDom repDom S C hc₁0 hc₂0 hne hc₁C hc₂C
+  exact hκ_comp.trans (deliverProb_sum_le_of_adv_le P reqDom repDom S C hc₁0 hc₂0 hne hc₂C
     sched hsched hinj κ [] (ε κ)
     (fun j => hε C _ (senderEmitEnv_polyBounded sched c₁ (m j)) κ [])
     (fun j => hε C _ ((senderEmitEnv_polyBounded sched c₁ (m j)).permuteEnv (Equiv.swap c₁ c₂))
@@ -400,7 +468,7 @@ payloads `m0 != m1`. -/
 public theorem not_realizes_fanon_of_complete (P : PlainAnonProtocol n Msg)
     (reqDom repDom : ℕ → List Bool → Bool) (C : Finset (Fin (n + 1))) {c₁ c₂ : Fin (n + 1)}
     (hc₁0 : c₁ ≠ 0) (hc₂0 : c₂ ≠ 0) (hne : c₁ ≠ c₂)
-    (hc₁C : c₁ ∉ C) (hc₂C : c₂ ∉ C)
+    (hc₂C : c₂ ∉ C)
     (sched : List (AnonSchedStep n)) (hsched : ∀ st ∈ sched, st.Valid c₂)
     {m₀ m₁ : List Bool} (hm : m₀ ≠ m₁)
     (hm₀ : ∀ κ, P.deliverProb sched C κ c₁ m₀ = 1)
@@ -410,7 +478,7 @@ public theorem not_realizes_fanon_of_complete (P : PlainAnonProtocol n Msg)
   have hinj : Function.Injective m := by
     intro i j hij
     fin_cases i <;> fin_cases j <;> simp_all [m, hm.symm]
-  refine not_realizes_fanon P reqDom repDom C hc₁0 hc₂0 hne hc₁C hc₂C sched hsched hinj
+  refine not_realizes_fanon P reqDom repDom C hc₁0 hc₂0 hne hc₂C sched hsched hinj
     (c := 1) zero_lt_one (Filter.Eventually.of_forall fun κ => ?_)
   simp only [Fin.sum_univ_two, m, Matrix.cons_val_zero, Matrix.cons_val_one, hm₀, hm₁, le_rfl]
 
@@ -439,7 +507,7 @@ public theorem deliverProb_sum_le_of_concreteWitness {Res₁ Res₂ : Type*}
       (dummyAdversary (n + 1) _ _) S Φ ε)
     (C : Finset (Fin (n + 1))) {c₁ c₂ : Fin (n + 1)}
     (hc₁0 : c₁ ≠ 0) (hc₂0 : c₂ ≠ 0) (hne : c₁ ≠ c₂)
-    (hc₁C : c₁ ∉ C) (hc₂C : c₂ ∉ C)
+    (hc₂C : c₂ ∉ C)
     (sched : List (AnonSchedStep n)) (hsched : ∀ st ∈ sched, st.Valid c₂)
     {k : ℕ} {m : Fin k → List Bool} (hinj : Function.Injective m) (κ : ℕ) (r : Res₁)
     (hAdmit : ∀ j : Fin k,
@@ -449,7 +517,7 @@ public theorem deliverProb_sum_le_of_concreteWitness {Res₁ Res₂ : Type*}
       p.tester κ r (dummyAdversary (n + 1) _ _) C
         (permuteEnv (Equiv.swap c₁ c₂) (senderEmitEnv sched c₁ (m j))) (fun _ => pure [])) :
     ∑ j : Fin k, P.deliverProb sched C κ c₁ (m j) ≤ 1 + 2 * (k : ℝ≥0) * ε κ r :=
-  deliverProb_sum_le_of_adv_le P reqDom repDom S C hc₁0 hc₂0 hne hc₁C hc₂C sched hsched hinj κ []
+  deliverProb_sum_le_of_adv_le P reqDom repDom S C hc₁0 hc₂0 hne hc₂C sched hsched hinj κ []
     (ε κ r)
     (fun j => by
       have h1 := hw.bound κ r C _ _ (hAdmit j)
@@ -465,7 +533,7 @@ public theorem not_close_fanon (P : PlainAnonProtocol n Msg)
     (reqDom repDom : ℕ → List Bool → Bool) (S : PlainAnonSim n Msg)
     (C : Finset (Fin (n + 1))) {c₁ c₂ : Fin (n + 1)}
     (hc₁0 : c₁ ≠ 0) (hc₂0 : c₂ ≠ 0) (hne : c₁ ≠ c₂)
-    (hc₁C : c₁ ∉ C) (hc₂C : c₂ ∉ C)
+    (hc₂C : c₂ ∉ C)
     (sched : List (AnonSchedStep n)) (hsched : ∀ st ∈ sched, st.Valid c₂)
     {k : ℕ} {m : Fin k → List Bool} (hinj : Function.Injective m)
     {c : ℝ≥0} (hc : 0 < c)
@@ -508,7 +576,7 @@ public theorem not_close_fanon (P : PlainAnonProtocol n Msg)
   obtain ⟨κ, hκ_comp, hκ_lt⟩ := (hcomplete.and (ht.eventually_lt_const hc)).exists
   refine not_lt_of_ge ?_ (add_lt_add_of_le_of_lt (le_refl (1 : ℝ≥0)) hκ_lt)
   exact hκ_comp.trans (deliverProb_sum_le_one_add_advantage P reqDom repDom S C hc₁0 hc₂0 hne
-    hc₁C hc₂C sched hsched hinj κ [])
+    hc₂C sched hsched hinj κ [])
 
 end Impossibility
 
@@ -542,7 +610,7 @@ private example :
     directPlainAnonProtocol_deliverProb_eq_one 2 ∅ 0 (by decide) (by decide) (by decide) _,
     directPlainAnonProtocol_emitProb_eq_one 2 ∅ 0 (by decide) (by decide) _,
     not_realizes_fanon_of_complete P dom dom ∅ (c₁ := 1) (by decide) (by decide) (by decide)
-      (by decide) (by decide) [.deliverClient 0] hsched (by decide)
+      (by decide) [.deliverClient 0] hsched (by decide)
       (fun κ => directPlainAnonProtocol_deliverProb_eq_one 2 ∅ κ (by decide) (by decide)
         (by decide) [false])
       (fun κ => directPlainAnonProtocol_deliverProb_eq_one 2 ∅ κ (by decide) (by decide)
@@ -553,7 +621,7 @@ private example :
     intro i j hij
     fin_cases i <;> fin_cases j <;> simp_all [m]
   have hle := deliverProb_sum_le_of_indistinguishableWithin P dom dom S ∅ (c₁ := 1) (by decide)
-    (by decide) (by decide) (by decide) (by decide) [.deliverClient 0] hsched hinj (κ := 0) [] hind
+    (by decide) (by decide) (by decide) [.deliverClient 0] hsched hinj (κ := 0) [] hind
   simp only [Fin.sum_univ_two, m, Matrix.cons_val_zero, Matrix.cons_val_one] at hle
   rw [directPlainAnonProtocol_deliverProb_eq_one 2 ∅ 0 (by decide) (by decide) (by decide) [false],
     directPlainAnonProtocol_deliverProb_eq_one 2 ∅ 0 (by decide) (by decide) (by decide) [true]]

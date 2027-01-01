@@ -13,7 +13,6 @@ import CslibFrontier.Crypto.Game.ZeroError
 import CslibFrontier.Crypto.Protocols.UC.Impossibility.AnonymousChannel
 import CslibFrontier.Crypto.Protocols.UC.Impossibility.AnonymousChannel.Silence
 import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
-import CslibFrontier.Crypto.Protocols.UC.Norm
 
 /-!
 # Typed-Push (`UC.TypedPush`) Plain-Model Impossibility for `fanon`
@@ -547,7 +546,7 @@ public theorem emitProb_le_typedPush_advantage_add (P : PlainAnonProtocol n Msg)
       (RoutedNetR AnonOutput (PlainAnonNetR n Msg)))
     (C : Finset (Fin (n + 1))) {c₁ c₂ : Fin (n + 1)}
     (hc₁0 : c₁ ≠ 0) (hc₂0 : c₂ ≠ 0) (hne : c₁ ≠ c₂)
-    (hc₁C : c₁ ∉ C) (hc₂C : c₂ ∉ C)
+    (hc₂C : c₂ ∉ C)
     (sched : List (AnonSchedStep n)) (hsched : ∀ st ∈ sched, st.Valid c₂)
     (m : List Bool) (κ : ℕ) (aux : List Bool) {fuelR : ℕ} (fuelS : ℕ)
     (hfuelR : ucPullBridgeFuel (sched.length + 2) 1 ≤ fuelR) :
@@ -567,38 +566,41 @@ public theorem emitProb_le_typedPush_advantage_add (P : PlainAnonProtocol n Msg)
           (fanonPushSystem n reqDom repDom κ C S
             (ucEnvComp (permuteEnv (Equiv.swap c₁ c₂) (senderEmitEnv sched c₁ m)) κ))
           aux fuelS) := by
-  let σ : Equiv.Perm (Fin (n + 1)) := Equiv.swap c₁ c₂
-  have h0 : σ 0 = 0 := Equiv.swap_apply_of_ne_of_ne hc₁0.symm hc₂0.symm
-  have hfix : ∀ i ∈ C, σ i = i := fun i hi =>
-    Equiv.swap_apply_of_ne_of_ne (fun h => hc₁C (h ▸ hi)) (fun h => hc₂C (h ▸ hi))
-  have hideal := eval_exec_fanonPushSystem_permuteEnv reqDom repDom κ C S σ h0 hfix
-    (senderEmitEnv sched c₁ m) aux fuelS
-  have hreal := eval_exec_plainAnonPush_senderEmitEnv P C sched c₁ m κ aux hfuelR
-  have hswap := eval_exec_plainAnonPush_permute_senderEmitEnv_eq_false P C hne sched hsched m κ
-    aux fuelR
-  have htri := Game.advantage_triangle
-    (typedPushGame
-      (ucTypedPushSystem P.toProtocol (dummyAdversary (n + 1) _ _) C
-        (senderEmitEnv sched c₁ m) κ) aux fuelR)
-    (typedPushGame
-      (fanonPushSystem n reqDom repDom κ C S (ucEnvComp (senderEmitEnv sched c₁ m) κ))
-      aux fuelS)
-    (typedPushGame
-      (ucTypedPushSystem P.toProtocol (dummyAdversary (n + 1) _ _) C
-        (permuteEnv (Equiv.swap c₁ c₂) (senderEmitEnv sched c₁ m)) κ) aux fuelR)
-  rw [hswap, Game.advantage_pure_false, hreal,
-    show (UC.exec P.toProtocol (dummyAdversary (n + 1) _ _) C
-        (senderEmitEnv sched c₁ m) κ aux).eval =
-      (UC.exec P.toProtocol (dummyAdversary (n + 1) _ _) C
-        (senderEmitEnv sched c₁ m) κ []).eval from rfl] at htri
-  rw [PlainAnonProtocol.emitProb, hreal,
-    show (UC.exec P.toProtocol (dummyAdversary (n + 1) _ _) C
-        (senderEmitEnv sched c₁ m) κ aux).eval =
-      (UC.exec P.toProtocol (dummyAdversary (n + 1) _ _) C
-        (senderEmitEnv sched c₁ m) κ []).eval from rfl,
-    Game.advantage_comm (typedPushGame (ucTypedPushSystem P.toProtocol _ C _ κ) aux fuelR),
-    hideal, hswap]
-  exact htri
+  by_cases hc₁C : c₁ ∈ C
+  · rw [emitProb_eq_zero_of_mem P C κ hc₁C sched m]
+    exact zero_le
+  · let σ : Equiv.Perm (Fin (n + 1)) := Equiv.swap c₁ c₂
+    have h0 : σ 0 = 0 := Equiv.swap_apply_of_ne_of_ne hc₁0.symm hc₂0.symm
+    have hfix : ∀ i ∈ C, σ i = i := fun i hi =>
+      Equiv.swap_apply_of_ne_of_ne (fun h => hc₁C (h ▸ hi)) (fun h => hc₂C (h ▸ hi))
+    have hideal := eval_exec_fanonPushSystem_permuteEnv reqDom repDom κ C S σ h0 hfix
+      (senderEmitEnv sched c₁ m) aux fuelS
+    have hreal := eval_exec_plainAnonPush_senderEmitEnv P C sched c₁ m κ aux hfuelR
+    have hswap := eval_exec_plainAnonPush_permute_senderEmitEnv_eq_false P C hne sched hsched m κ
+      aux fuelR
+    have htri := Game.advantage_triangle
+      (typedPushGame
+        (ucTypedPushSystem P.toProtocol (dummyAdversary (n + 1) _ _) C
+          (senderEmitEnv sched c₁ m) κ) aux fuelR)
+      (typedPushGame
+        (fanonPushSystem n reqDom repDom κ C S (ucEnvComp (senderEmitEnv sched c₁ m) κ))
+        aux fuelS)
+      (typedPushGame
+        (ucTypedPushSystem P.toProtocol (dummyAdversary (n + 1) _ _) C
+          (permuteEnv (Equiv.swap c₁ c₂) (senderEmitEnv sched c₁ m)) κ) aux fuelR)
+    rw [hswap, Game.advantage_pure_false, hreal,
+      show (UC.exec P.toProtocol (dummyAdversary (n + 1) _ _) C
+          (senderEmitEnv sched c₁ m) κ aux).eval =
+        (UC.exec P.toProtocol (dummyAdversary (n + 1) _ _) C
+          (senderEmitEnv sched c₁ m) κ []).eval from rfl] at htri
+    rw [PlainAnonProtocol.emitProb, hreal,
+      show (UC.exec P.toProtocol (dummyAdversary (n + 1) _ _) C
+          (senderEmitEnv sched c₁ m) κ aux).eval =
+        (UC.exec P.toProtocol (dummyAdversary (n + 1) _ _) C
+          (senderEmitEnv sched c₁ m) κ []).eval from rfl,
+      Game.advantage_comm (typedPushGame (ucTypedPushSystem P.toProtocol _ C _ κ) aux fuelR),
+      hideal, hswap]
+    exact htri
 
 /-- **Push-native quantitative completeness-vs-unlinkability trade-off (`k` payloads):** against
 every native `PushComponent` simulator `S`, every ideal fuel `fuelS`, and every real fuel
@@ -610,7 +612,7 @@ public theorem deliverProb_sum_le_one_add_typedPush_advantage (P : PlainAnonProt
       (RoutedNetR AnonOutput (PlainAnonNetR n Msg)))
     (C : Finset (Fin (n + 1))) {c₁ c₂ : Fin (n + 1)}
     (hc₁0 : c₁ ≠ 0) (hc₂0 : c₂ ≠ 0) (hne : c₁ ≠ c₂)
-    (hc₁C : c₁ ∉ C) (hc₂C : c₂ ∉ C)
+    (hc₂C : c₂ ∉ C)
     (sched : List (AnonSchedStep n)) (hsched : ∀ st ∈ sched, st.Valid c₂)
     {k : ℕ} {m : Fin k → List Bool} (hinj : Function.Injective m) (κ : ℕ) (aux : List Bool)
     {fuelR : ℕ} (fuelS : ℕ) (hfuelR : ucPullBridgeFuel (sched.length + 2) 1 ≤ fuelR) :
@@ -633,7 +635,7 @@ public theorem deliverProb_sum_le_one_add_typedPush_advantage (P : PlainAnonProt
             aux fuelS)) :=
   (deliverProb_sum_le_one_add_emitProb P C κ hc₁0 sched hinj).trans <|
     add_le_add le_rfl (Finset.sum_le_sum fun j _ =>
-      emitProb_le_typedPush_advantage_add P reqDom repDom S C hc₁0 hc₂0 hne hc₁C hc₂C sched hsched
+      emitProb_le_typedPush_advantage_add P reqDom repDom S C hc₁0 hc₂0 hne hc₂C sched hsched
         (m j) κ aux fuelS hfuelR)
 
 /-- **Concrete push-native `Game.IndistinguishableWithin` refutation:** against every native push
@@ -646,7 +648,7 @@ public theorem not_plainAnon_fanon_typedPush_indistinguishableWithin_lt
       (RoutedNetR AnonOutput (PlainAnonNetR n Msg)))
     (C : Finset (Fin (n + 1))) {c₁ c₂ : Fin (n + 1)}
     (hc₁0 : c₁ ≠ 0) (hc₂0 : c₂ ≠ 0) (hne : c₁ ≠ c₂)
-    (hc₁C : c₁ ∉ C) (hc₂C : c₂ ∉ C)
+    (hc₂C : c₂ ∉ C)
     (sched : List (AnonSchedStep n)) (hsched : ∀ st ∈ sched, st.Valid c₂)
     {k : ℕ} {m : Fin k → List Bool} (hinj : Function.Injective m)
     {κ : ℕ} (aux : List Bool) (fuelR fuelS : ℕ → ℕ)
@@ -669,7 +671,7 @@ public theorem not_plainAnon_fanon_typedPush_indistinguishableWithin_lt
   intro hind
   refine not_lt_of_ge ?_ hgap
   have htr := deliverProb_sum_le_one_add_typedPush_advantage P reqDom repDom (S κ) C hc₁0 hc₂0 hne
-    hc₁C hc₂C sched hsched hinj κ aux (fuelS κ) hfuelR
+    hc₂C sched hsched hinj κ aux (fuelS κ) hfuelR
   calc
     ∑ j : Fin k, P.deliverProb sched C κ c₁ (m j)
       ≤ 1 + ∑ _j : Fin k, (2 * ε κ r) :=
@@ -688,7 +690,7 @@ simulate `dummyAdversary` against `P` in `UC.TypedPush` with per-environment neg
 public theorem not_typedPush_realizes_fanon (P : PlainAnonProtocol n Msg)
     (reqDom repDom : ℕ → List Bool → Bool) (C : Finset (Fin (n + 1))) {c₁ c₂ : Fin (n + 1)}
     (hc₁0 : c₁ ≠ 0) (hc₂0 : c₂ ≠ 0) (hne : c₁ ≠ c₂)
-    (hc₁C : c₁ ∉ C) (hc₂C : c₂ ∉ C)
+    (hc₂C : c₂ ∉ C)
     (sched : List (AnonSchedStep n)) (hsched : ∀ st ∈ sched, st.Valid c₂)
     {k : ℕ} {m : Fin k → List Bool} (hinj : Function.Injective m)
     {c : ℝ≥0} (hc : 0 < c)
@@ -749,7 +751,7 @@ public theorem not_typedPush_realizes_fanon (P : PlainAnonProtocol n Msg)
   refine not_lt_of_ge ?_ (add_lt_add_of_le_of_lt (le_refl (1 : ℝ≥0)) hκ_lt)
   exact hκ_comp.trans
     ((deliverProb_sum_le_one_add_typedPush_advantage P reqDom repDom (S κ C) C hc₁0 hc₂0 hne
-      hc₁C hc₂C sched hsched hinj κ [] (fS κ) le_rfl).trans
+      hc₂C sched hsched hinj κ [] (fS κ) le_rfl).trans
       (add_le_add le_rfl (Finset.sum_le_sum fun j _ => hν_le j κ)))
 
 end PushImpossibility
@@ -806,7 +808,7 @@ private example :
       directPlainAnonProtocol_deliverProb_eq_one 2 ∅ κ (c := 1) (by decide) (by decide) (by decide)]
     norm_num
   refine ⟨fun S fuelS => not_plainAnon_fanon_typedPush_indistinguishableWithin_lt P dom dom S ∅
-      (by decide) (by decide) (by decide) (by decide) (by decide) [.deliverClient 0] hsched hinj
+      (by decide) (by decide) (by decide) (by decide) [.deliverClient 0] hsched hinj
       (κ := 0) [] (fun _ => 13) fuelS (by decide)
       (fun κ' q Z => OracleComp.IsQueryBounded (Z κ' []) q) (fun _ _ => (1 : ℝ≥0) / 5) 3
       (fun j => isQueryBounded_senderEmitEnv [.deliverClient 0] 1 (m j) 0 [])
@@ -814,7 +816,7 @@ private example :
         (senderEmitEnv_polyBounded [.deliverClient 0] 1 (m j)).permuteEnv _ 0 [])
       (by rw [hcomp 0]; norm_num),
     not_typedPush_realizes_fanon P dom dom ∅ (c₁ := 1) (by decide) (by decide) (by decide)
-      (by decide) (by decide) [.deliverClient 0] hsched hinj (c := 1) zero_lt_one
+      (by decide) [.deliverClient 0] hsched hinj (c := 1) zero_lt_one
       (Filter.Eventually.of_forall fun κ => by rw [hcomp κ]; norm_num)⟩
 
 end Cslib.Crypto.Protocols.UC.TypedPush

@@ -340,9 +340,11 @@ public theorem plainAnon_handle_net (P : PlainAnonProtocol n Msg) (C : Finset (F
     StateT.run, ProbOracleComp.sample_pure, pure_bind]
   rfl
 
-/-- Activating any party `i != c` preserves `outbox c` on every support transition. -/
+/-- Activating any party `i != c` or corrupted party `i in C` preserves `outbox c` on every
+support transition. -/
 public theorem plainAnon_outbox_preserve_party (P : PlainAnonProtocol n Msg)
-    (C : Finset (Fin (n + 1))) (κ : ℕ) {c i : Fin (n + 1)} (hic : i ≠ c) (x : AnonInput)
+    (C : Finset (Fin (n + 1))) (κ : ℕ) {c i : Fin (n + 1)} (hic : i ≠ c ∨ i ∈ C)
+    (x : AnonInput)
     (s : DistributedState (n + 1) P.PartyState (PlainAnonNetState n Msg))
     (out : Option AnonOutput)
     (s' : DistributedState (n + 1) P.PartyState (PlainAnonNetState n Msg))
@@ -359,7 +361,7 @@ public theorem plainAnon_outbox_preserve_party (P : PlainAnonProtocol n Msg)
     uc_norm at h
     supp_cases h with ⟨res, _, hEq⟩
     cases (PMF.mem_support_pure_iff _ _).mp hEq
-    exact Function.update_of_ne hic.symm _ _
+    exact Function.update_of_ne (hic.resolve_right hi).symm _ _
 
 /-- No network query modifies any party's sender-tagged outbox. -/
 public theorem plainAnon_outbox_preserve_net (c : Fin (n + 1)) (q : PlainAnonNetQ n Msg)
