@@ -785,12 +785,6 @@ private theorem eval_spendStage_swap (mc cb : ℕ → ℕ)
         ()
       let sP0 : (corruptRouter ∅ ((fact n mc cb).toProtocol κ ∅)).State := (factOnInput mc cb
         (if right then c₂ else c₁) (.spendReq (if right then u₂ else u₁) ctx d) s₂).2
-      have hsplit : (execMachine (fact n mc cb).toProtocol A' κ ∅).runFrom (guess κ []
-          s₂.spendReqs.length) (sA0, sP0) = (corruptRouter ∅ ((fact n mc cb).toProtocol κ
-          ∅)).runFrom (liftNet (((A' κ ∅).handle (.inr .headers)).run sA0)) sP0 >>=
-          fun ((r, sA'), sP') => (execMachine (fact n mc cb).toProtocol A' κ ∅).runFrom
-            (pure (decide (senderCount c₁ h₀ < senderCount c₁ r))) (sA', sP') :=
-        execMachine_runFrom_adv_split (fact n mc cb).toProtocol A' κ ∅ (.inr .headers) _ sA0 sP0
       have hpur (x : Bool) (s : (execMachine (fact n mc cb).toProtocol A' κ ∅).State) :
           (Machine.closeEval ((execMachine (fact n mc cb).toProtocol A' κ ∅).runFrom (pure x)
             s)).map Prod.fst = PMF.pure x := by
@@ -800,9 +794,12 @@ private theorem eval_spendStage_swap (mc cb : ℕ → ℕ)
             ((corruptRouter ∅ ((fact n mc cb).toProtocol κ ∅)).runFrom (liftNet (truncSub
             (((S κ ∅).handle (.inr .headers)).run sA) rem)) sP0)).map fun y =>
             decide (senderCount c₁ h₀ < senderCount c₁ y.1.1) := by
-        rw [hsplit, Machine.closeEval_bind, PMF.map_bind]
-        exact (congrArg _ (funext fun ⟨⟨r, sA'⟩, sP'⟩ => hpur _ (sA', sP'))).trans
-          ((PMF.bind_pure_comp _ _).trans rfl)
+        refine (congrArg (fun p => PMF.map Prod.fst (Machine.closeEval p))
+          (execMachine_runFrom_adv_split (fact n mc cb).toProtocol A' κ ∅ (.inr .headers) _ sA0
+            sP0)).trans ?_
+        exact (congrArg (PMF.map Prod.fst) (Machine.closeEval_bind _ _)).trans
+          ((PMF.map_bind _ _ _).trans ((congrArg _ (funext fun ⟨⟨r, sA'⟩, sP'⟩ =>
+            hpur _ (sA', sP'))).trans ((PMF.bind_pure_comp _ _).trans rfl)))
       cases right <;> exact hLHS
     exact (hgame false).symm.trans (h0.trans (hgame true))
 
@@ -1080,7 +1077,8 @@ private theorem evalEnvProg_bind {α : Type} (mc cb : ℕ → ℕ)
           evalEnvProg_party_succ (ho := ho) (hh := hh),
           show actState mc cb κ (factOnInput mc cb i x (actRun mc cb κ tr sP₀)).2 =
             actRun mc cb κ (tr ++ [.inl (i, x)]) sP₀ by
-              simp only [actRun, actState, factRun, List.foldl_concat]; rfl]
+              simp only [actRun, actState, factRun, List.foldl_concat]
+              rfl]
         exact ih _ (hcont' _) f _ sA _ (by simp [typed_push_simps, ho])
           (by simp [hh]) fun j y hm => (List.mem_append.mp hm).elim (htr j y) fun hm' => by
             cases List.mem_singleton.mp hm'
@@ -1097,13 +1095,13 @@ private theorem evalEnvProg_bind {α : Type} (mc cb : ℕ → ℕ)
           (fun r => ih r (hcont' r)) _ f _ (.idle sA) tr
           (by simp [typed_push_simps, ho]) (by simp [hh]) htr
 
-private theorem evalEnvProg_pollNote (mc cb : ℕ → ℕ)
-    (S : ExecAdversary (n + 1) ACTInput (ACTOutput n) ACTBackQ (ACTBackR n)
-      (RoutedNetQ (n + 1) ACTInput (PlainACTNetQ n)) (RoutedNetR (ACTOutput n) (PlainACTNetR n)))
-    (Z₀ : Environment (n + 1) ACTInput (ACTOutput n)
-      (RoutedNetQ (n + 1) ACTInput (PlainACTNetQ n)) (RoutedNetR (ACTOutput n) (PlainACTNetR n)))
-    (κ f : ℕ) (ts : ActSched n) (ho : ts.output = none) (hh : ts.halted = ∅) (sA : (S κ ∅).State)
-    (sP : ACTState n) (c : Fin (n + 1)) (r : ℕ)
+private theorem evalEnvProg_pollNote {mc cb : ℕ → ℕ}
+    {S : ExecAdversary (n + 1) ACTInput (ACTOutput n) ACTBackQ (ACTBackR n)
+      (RoutedNetQ (n + 1) ACTInput (PlainACTNetQ n)) (RoutedNetR (ACTOutput n) (PlainACTNetR n))}
+    {Z₀ : Environment (n + 1) ACTInput (ACTOutput n)
+      (RoutedNetQ (n + 1) ACTInput (PlainACTNetQ n)) (RoutedNetR (ACTOutput n) (PlainACTNetR n))}
+    {κ : ℕ} (f : ℕ) {ts : ActSched n} (ho : ts.output = none) (hh : ts.halted = ∅)
+    (sA : (S κ ∅).State) (sP : ACTState n) (c : Fin (n + 1)) (r : ℕ)
     (k : Option (ACTOutput n) → ProbOracleComp (PlainACTEnvSpec n) Bool) :
     evalEnvProg mc cb S Z₀ κ f ts sA (actState mc cb κ sP) (queryParty c (.pollIssue r) >>= k) =
       match f with
@@ -1123,8 +1121,8 @@ private theorem evalEnvProg_pollNote (mc cb : ℕ → ℕ)
   rcases f with _ | _ | f'
   · exact evalEnvProg_query_zero mc cb S Z₀ κ ts ho sA _ (.inl (c, .pollIssue r)) pure k
   · exact evalEnvProg_party_one mc cb S Z₀ κ ts ho hh sA sP c (.pollIssue r) pure k
-  · rw [show queryParty c (.pollIssue r) >>= k =
-        PFunctor.FreeM.bind (OracleComp.query (.inr (.inl (c, .pollIssue r)))) pure >>= k from rfl,
+  · rw [show queryParty c (.pollIssue r) >>= k = PFunctor.FreeM.bind (OracleComp.query
+        (.inr (.inl (c, .pollIssue r)))) pure >>= k from rfl,
       evalEnvProg_party_succ (ho := ho) (hh := hh), pure_bind, hpoll]
 
 private theorem evalEnvProg_pollNotes (mc cb : ℕ → ℕ)
@@ -1155,15 +1153,13 @@ private theorem evalEnvProg_pollNotes (mc cb : ℕ → ℕ)
       evalEnvProg mc cb S Z₀ κ f ts sA (actState mc cb κ sP)
         (pollNotes c₁ c₂ r₁ r₂ >>= onIssued k₂) := by
   simp only [pollNotes, bind_assoc, pure_bind]
-  rw [evalEnvProg_pollNote mc cb S Z₀ κ f ts ho hh sA sP c₁ r₁ _,
-    evalEnvProg_pollNote mc cb S Z₀ κ f ts ho hh sA sP c₁ r₁ _]
+  rw [evalEnvProg_pollNote f (ho := ho) (hh := hh), evalEnvProg_pollNote f (ho := ho) (hh := hh)]
   match f with
   | 0 | 1 => rfl
   | f₂ + 2 =>
     dsimp only
-    rw [evalEnvProg_pollNote mc cb S Z₀ κ f₂ _ (by simp [typed_push_simps, ho]) (by simp [hh]) sA
-      sP c₂ r₂ _, evalEnvProg_pollNote mc cb S Z₀ κ f₂ _ (by simp [typed_push_simps, ho])
-      (by simp [hh]) sA sP c₂ r₂ _]
+    rw [evalEnvProg_pollNote f₂ (ho := by simp [typed_push_simps, ho]) (hh := by simp [hh]),
+      evalEnvProg_pollNote f₂ (ho := by simp [typed_push_simps, ho]) (hh := by simp [hh])]
     match f₂ with
     | 0 | 1 => rfl
     | _ + 2 =>
