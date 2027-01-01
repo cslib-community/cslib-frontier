@@ -22,8 +22,8 @@ parity of a single number of witnesses.
 The Valiant–Vazirani test (`Cslib.BitString.LinearHash.hashZero`) reads `k` random parity
 equations `A x = b` from a seed and tests whether `x` satisfies them. Equivalently, the affine
 hash given by the seed's coefficients and offsets sends `x` to `0`. For a nonempty set `S` of
-strings of length `M`, with `k = log₂ #S + 2` equations, exactly one element of `S` passes for at least
-`3 / 16` of the seeds of length `B ≥ (M + 2) (M + 1)`
+strings of length `M`, with `k = log₂ #S + 2` equations, exactly one element of `S` passes
+for at least `3 / 16` of the seeds of length `B ≥ (M + 2) (M + 1)`
 (`Cslib.Complexity.Toda.three_mul_two_pow_le_card_filter_card_eq_one`), by the Valiant–Vazirani
 lemma `Cslib.BitString.LinearHash.three_mul_two_pow_le_card_isolatingSeed`.
 
