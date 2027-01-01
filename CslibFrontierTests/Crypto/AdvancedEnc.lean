@@ -12,8 +12,9 @@ public import CslibFrontier.Crypto.Computational.AdvancedEnc.IPFE
 public import CslibFrontier.Crypto.Computational.AdvancedEnc.ABE
 public import CslibFrontier.Crypto.Computational.AdvancedEnc.BroadcastAndWitness
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
-import CslibFrontier.Crypto.Computational.AdvancedEnc.ABE.BGG14.SampleRight
+import CslibFrontier.Crypto.Computational.AdvancedEnc.ABE.BGG14.Security
 import CslibFrontier.Languages.Probabilistic.CenteredBinomial.Split
+import CslibFrontier.Probability.PMF.BlockFold
 import Mathlib.NumberTheory.LucasPrimality
 
 /-! # Tests for Functional Encryption, IPFE, KP/CP-ABE, Broadcast & Witness Encryption
@@ -22,13 +23,22 @@ Provides the `assumptions.md`-linked non-vacuity tests (`test_not_feSelectiveSim
 `test_feSelectiveSimSecure_constWordFE`, `test_not_extractable_cleartextWE`), concrete parameter
 instantiations (`ipfeConcreteSlack_lt_one` at `n = 3`, `ZMod 7` CP-ABE 2-key collusion attack,
 BGW punctured-key clamping, `witnessHolder_advantage_eq_one` at `x = 4, w = 2`), positive and
-negative `ipfeDecryptWord` subgroup-membership and vector-length regressions on
-`schnorrDecodableGroups` and arbitrary `DecodablePrimeOrderGroupFamily`, and a closed concrete
+negative `ipfeDecryptWord` subgroup-membership and vector-length regressions plus `ipfeSetup`,
+`ipfeEncrypt`, `ipfeEncryptWith`, `ipfeKeyGen`, `decodeIPFEVec`, `ipfeValidPair`, and
+`ipfeSelectiveKeyOracle` nonzero-exponent, length, and canonical range regressions on
+`schnorrDecodableGroups` and arbitrary `PrimeOrderGroupFamily`, and a closed concrete
 `ZMod 3` witness exercising BGG+14 homomorphic matrix, ciphertext, error, and simulation-trapdoor
 evaluation (`evalPk`, `evalCt`, `evalErr`, `evalSim`, `evalPkExec`, `evalCtExec`,
-`evalSimExec`), a kernel-verified 53-bit prime BGG+14 KP-ABE correctness and compactness witness,
-a tight positive/negative `decodeBit` boundary, and closed concrete witnesses for `pptSampleRight`,
-`CenteredBinomial.Split`, and general-modulus `Trapdoor.Regularity`. -/
+`evalSimExec`), a kernel-verified 53-bit prime BGG+14 KP-ABE correctness, compactness, and 5-hop
+static selective security witness (`bgg14StatErr < 1`, `BGG14GaussianRegime`,
+`staticSelectiveINDCPA_concrete_stat_closeTo`, `hybrid6_false_eq_true`), tight positive/negative
+`decodeBit` and `bgg14StatErr` boundaries, closed concrete witnesses for `pptSampleRight`,
+`CenteredBinomial.Split`, general-modulus `Trapdoor.Regularity`, `PMF.piFin_succ_last`, and
+`LWE.publicMatrixLaw_succ_split`, plus an explicit-exponent `WithExp` usability witness for
+`BGG14/Reduction.lean` and `BGG14/Security.lean`, and positive/negative `WordBroadcastEnc.Correct`
+and `BroadcastINDCPA` regressions (including distinct-key parameter binding, unauthorized-recipient
+rejection, `constWordBroadcastEnc` separation, singleton-message `Correct ∧ BroadcastINDCPA`
+consistency, and authorized-corruption voiding). -/
 
 public section
 
@@ -99,7 +109,7 @@ end
 namespace CslibFrontierTests.Crypto.AdvancedEnc
 
 open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.AdvancedEnc Turing.MultiTapeTM
-open scoped PrimeOrderGroupFamily
+open scoped PrimeOrderGroupFamily Cslib.Crypto.AdvancedEnc
 
 /-! ### IPFE `ipfeDecryptWord` subgroup-membership and length-validation regressions -/
 
@@ -117,13 +127,13 @@ private noncomputable def schnorrDesc31 : schnorrGroups.Desc where
 -- `2^4 = 16` and identity `⟨[2, 1], [2, 1]⟩ = 0` giving `1`), `FE.Correct`, and polytime
 -- decryption on `schnorrDecodableGroups`.
 example :
-    ipfeDecryptWord schnorrDecodableGroups schnorrDesc31
-        (ipfeKeyGen schnorrGroups schnorrDesc31 ⟨2, [3, 4]⟩ [2, 1])
-        (ipfeEncryptWith schnorrGroups (ipfeMpkOf schnorrGroups schnorrDesc31 2 [3, 4]) [1, 2] 2) =
+    (ipfeKeyGen schnorrGroups schnorrDesc31 ⟨2, [3, 4]⟩ [2, 1]).bind (fun sk =>
+      (ipfeEncryptWith schnorrGroups (ipfeMpkOf schnorrGroups schnorrDesc31 2 [3, 4]) [1, 2] 2).bind
+        (fun ct => ipfeDecryptWord schnorrDecodableGroups schnorrDesc31 sk ct)) =
       some (16 : ℕ).bits ∧
-    ipfeDecryptWord schnorrDecodableGroups schnorrDesc31
-        (ipfeKeyGen schnorrGroups schnorrDesc31 ⟨2, [3, 4]⟩ [2, 1])
-        (ipfeEncryptWith schnorrGroups (ipfeMpkOf schnorrGroups schnorrDesc31 2 [3, 4]) [2, 1] 2) =
+    (ipfeKeyGen schnorrGroups schnorrDesc31 ⟨2, [3, 4]⟩ [2, 1]).bind (fun sk =>
+      (ipfeEncryptWith schnorrGroups (ipfeMpkOf schnorrGroups schnorrDesc31 2 [3, 4]) [2, 1] 2).bind
+        (fun ct => ipfeDecryptWord schnorrDecodableGroups schnorrDesc31 sk ct)) =
       some (schnorrGroups.encode schnorrDesc31 0) ∧
     (ipfeFE schnorrDecodableGroups schnorrDesc31 2 3).Correct
       (ipfeFunctionality schnorrGroups schnorrDesc31 2) ∧
@@ -150,13 +160,34 @@ example :
     have hdot : (PrimeOrderGroupFamily.dotProductNat (schnorrGroups.order schnorrDesc31)
         [2, 1] [2, 1] : ZMod (schnorrGroups.order schnorrDesc31)) = 0 := by decide
     rw [hdot, zero_smul]
+  have hs_nz : ∀ si ∈ ([3, 4] : List ℕ),
+      (si : ZMod (schnorrDecodableGroups.order schnorrDesc31)) ≠ 0 := by
+    intro si hsi
+    rcases List.mem_cons.mp hsi with rfl | hsi
+    · decide
+    · rcases List.mem_singleton.mp hsi with rfl
+      decide
+  have hx1_lt : ∀ xi ∈ ([1, 2] : List ℕ), xi < schnorrDecodableGroups.order schnorrDesc31 := by
+    intro xi hxi
+    rcases List.mem_cons.mp hxi with rfl | hxi
+    · decide
+    · rcases List.mem_singleton.mp hxi with rfl
+      decide
+  have hx2_lt : ∀ xi ∈ ([2, 1] : List ℕ), xi < schnorrDecodableGroups.order schnorrDesc31 := by
+    intro xi hxi
+    rcases List.mem_cons.mp hxi with rfl | hxi
+    · decide
+    · rcases List.mem_singleton.mp hxi with rfl
+      decide
   refine ⟨?_, ?_, ipfeFE_correct schnorrDecodableGroups schnorrDesc31 2 3,
     computableInPolyTime_ipfeDecryptWord schnorrDecodableGroups (by fun_prop) (by fun_prop)
       (by fun_prop)⟩
   · exact (ipfeDecryptWord_ipfeEncryptWith schnorrDecodableGroups schnorrDesc31
-      (ℓ := 2) (s := [3, 4]) (x := [1, 2]) (y := [2, 1]) rfl rfl rfl 2).trans (congrArg some h16)
+      (ℓ := 2) (s := [3, 4]) (x := [1, 2]) (y := [2, 1]) rfl rfl rfl hs_nz hx1_lt hx2_lt
+      (by decide) (by decide)).trans (congrArg some h16)
   · exact (ipfeDecryptWord_ipfeEncryptWith schnorrDecodableGroups schnorrDesc31
-      (ℓ := 2) (s := [3, 4]) (x := [2, 1]) (y := [2, 1]) rfl rfl rfl 2).trans (congrArg some h0)
+      (ℓ := 2) (s := [3, 4]) (x := [2, 1]) (y := [2, 1]) rfl rfl rfl hs_nz hx2_lt hx2_lt
+      (by decide) (by decide)).trans (congrArg some h0)
 
 -- Negative IPFE regression (Schnorr `d31` order-3 `c0Word` twist, order-2 `cWords` twist at first
 -- or second coordinate, and universal Schnorr zero-residue `c0Word = []` bypass): every malformed
@@ -229,6 +260,194 @@ example (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (sk : IPFESk) (ct : IP
     rw [hcs, List.mem_map] at hw
     rcases hw with ⟨c, _, rfl⟩
     exact F.isElem_encode d c
+
+-- Universal positive and negative IPFE regression on `ipfeSetup`: every honest `ipfeSetup` secret
+-- coordinate lies in `{1, ..., F.order d - 1}`, excluding the length-`ℓ` single-zero-coordinate
+-- vector `0 :: List.replicate (ℓ - 1) 1` and identity public-key slots, while `allOnes` lies in
+-- support.
+example (F : PrimeOrderGroupFamily) (d : F.Desc) (ℓ n : ℕ) (hℓ : 1 ≤ ℓ) :
+    let zeroFirst := 0 :: List.replicate (ℓ - 1) 1
+    let allOnes := List.replicate ℓ 1
+    zeroFirst.length = ℓ ∧
+    (ipfeMpkOf F d ℓ allOnes, ⟨ℓ, allOnes⟩) ∈ (ProbComp.eval (ipfeSetup F d ℓ n)).support ∧
+    (ipfeMpkOf F d ℓ zeroFirst, ⟨ℓ, zeroFirst⟩) ∉ (ProbComp.eval (ipfeSetup F d ℓ n)).support ∧
+    (∀ mp ms, (mp, ms) ∈ (ProbComp.eval (ipfeSetup F d ℓ n)).support →
+      (∀ s ∈ ms.skExps, 1 ≤ s ∧ s < F.order d) ∧ F.encode d 0 ∉ mp.pkWords) := by
+  intro zeroFirst allOnes
+  have h1lt : 1 < F.order d := (F.prime_order d).one_lt
+  have hlen : zeroFirst.length = ℓ := by
+    simp only [zeroFirst, List.length_cons, List.length_replicate]
+    omega
+  refine ⟨hlen, ?_, ?_, ?_⟩
+  · simp only [ipfeSetup, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+      PMF.mem_support_pure_iff]
+    refine ⟨allOnes, (ProbComp.mem_support_replicate_iff _ _ _).mpr ⟨List.length_replicate, ?_⟩,
+      rfl⟩
+    intro s hs
+    rw [(List.mem_replicate.mp hs).2]
+    exact (F.mem_support_sampleNonzeroExp_iff (n + ℓ) d).mpr ⟨le_rfl, h1lt⟩
+  · intro hmem
+    simp only [ipfeSetup, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+      PMF.mem_support_pure_iff] at hmem
+    rcases hmem with ⟨sk, hrep, heq⟩
+    have hsk : sk = zeroFirst := congrArg (fun p => p.2.skExps) heq.symm
+    subst hsk
+    have h0 := F.mem_support_sampleNonzeroExp (n + ℓ) d
+      (((ProbComp.mem_support_replicate_iff _ _ _).mp hrep).2 0 List.mem_cons_self)
+    omega
+  · intro mp ms hmem
+    simp only [ipfeSetup, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+      PMF.mem_support_pure_iff] at hmem
+    rcases hmem with ⟨sk, hrep, heq⟩
+    rcases Prod.mk.inj heq with ⟨rfl, rfl⟩
+    have hrep' := (ProbComp.mem_support_replicate_iff _ _ _).mp hrep
+    refine ⟨fun s hs => F.mem_support_sampleNonzeroExp (n + ℓ) d (hrep'.2 s hs), ?_⟩
+    intro h0
+    rcases List.mem_map.mp h0 with ⟨s, hs, hsmul⟩
+    have hne := F.natCast_ne_zero_of_mem_sampleNonzeroExp (n + ℓ) d (hrep'.2 s hs)
+    rw [F.smul_encode] at hsmul
+    exact hne (F.smul_generator_injective d (by simpa using (F.encode_injective d hsmul)))
+
+-- Universal negative IPFE regression on `ipfeEncryptWith` and `ipfeEncrypt`: identity public-key
+-- slots, `r = 0`, and `r = F.order mpk.desc` fail closed to `none`, and every supported `some ct`
+-- from `ipfeEncrypt` has nonzero `c0Word ≠ F.encode mpk.desc 0`.
+example (F : PrimeOrderGroupFamily) (d : F.Desc) (ℓ n : ℕ)
+    (mpk : IPFEMpk F) (x : List ℕ) (r : ℕ) :
+    let zeroFirst := 0 :: List.replicate (ℓ - 1) 1
+    ipfeEncryptWith F (ipfeMpkOf F d ℓ zeroFirst) x r = none ∧
+    ipfeEncryptWith F mpk x 0 = none ∧
+    ipfeEncryptWith F mpk x (F.order mpk.desc) = none ∧
+    (∀ ct, some ct ∈ (ProbComp.eval (ipfeEncrypt F n mpk x)).support →
+      ct.c0Word ≠ F.encode mpk.desc 0) := by
+  intro zeroFirst
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · cases h : ipfeEncryptWith F (ipfeMpkOf F d ℓ zeroFirst) x r with
+    | none => rfl
+    | some ct =>
+      have hnz := ((ipfeEncryptWith_eq_some_iff _ _ _ _ _).mp h).2.2.2.1
+      have h0mem : F.encode d 0 ∈ (ipfeMpkOf F d ℓ zeroFirst).pkWords := by
+        refine List.mem_map.mpr ⟨0, List.mem_cons_self, ?_⟩
+        simp [F.smul_encode]
+      exact (hnz _ h0mem rfl).elim
+  · cases h : ipfeEncryptWith F mpk x 0 <;> grind
+  · cases h : ipfeEncryptWith F mpk x (F.order mpk.desc) <;> grind
+  · intro ct hct
+    simp only [ipfeEncrypt, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+      PMF.mem_support_pure_iff] at hct
+    rcases hct with ⟨r', hr', heq⟩
+    have hct_eq := ((ipfeEncryptWith_eq_some_iff _ _ _ _ _).mp heq.symm).2.2.2.2.2.2
+    rw [hct_eq, F.smul_encode, (F.encode_injective mpk.desc).ne_iff]
+    intro h0
+    exact F.natCast_ne_zero_of_mem_sampleNonzeroExp n mpk.desc hr'
+      (F.smul_generator_injective mpk.desc (by simpa using h0))
+
+-- Universal negative IPFE regression on length validation (no silent `List.zip` truncation) and
+-- canonical `< F.order d` range validation across `ipfeEncryptWith`, `ipfeKeyGen`,
+-- `decodeIPFEVec`, `ipfeValidPair`, `ipfeSelectiveKeyOracle`, and `ipfeFunctionality`.
+example (F : PrimeOrderGroupFamily) (d : F.Desc) (mpk : IPFEMpk F) (msk : IPFEMsk)
+    (hdesc : mpk.desc = d) (x y tail xShort yShort : List ℕ)
+    (hx : x.length = mpk.dim) (hy : y.length = msk.dim) (htail : tail ≠ [])
+    (hxShort : xShort.length < mpk.dim) (hyShort : yShort.length < msk.dim)
+    (skExps : List ℕ) (r : ℕ) :
+    ipfeEncryptWith F mpk (x ++ tail) r = none ∧
+    ipfeEncryptWith F mpk xShort r = none ∧
+    ipfeKeyGen F d msk (y ++ tail) = none ∧
+    ipfeKeyGen F d msk yShort = none ∧
+    ipfeValidPair (F.order d) 1 ⟨[0], [F.order d]⟩ = false ∧
+    decodeIPFEVec (F.order d) 1 (encList encNat [F.order d]) = none ∧
+    ipfeKeyGen F d ⟨1, skExps⟩ [F.order d] = none ∧
+    ipfeEncryptWith F mpk [F.order d] r = none ∧
+    ipfeSelectiveKeyOracle F d 1 skExps ⟨[0], [1]⟩ ((), encList encNat [F.order d]) = pure [] ∧
+    (ipfeFunctionality F d 1).eval [F.order d] [0] = none ∧
+    (ipfeFunctionality F d 1).eval [0] [F.order d] = none := by
+  have hpos : 0 < tail.length := List.length_pos_iff.mpr htail
+  have hdecNone : decodeIPFEVec (F.order d) 1 (encList encNat [F.order d]) = none := by
+    cases h : decodeIPFEVec (F.order d) 1 (encList encNat [F.order d]) with
+    | none => rfl
+    | some v =>
+      obtain ⟨hv, _, hlt⟩ := decodeIPFEVec_eq_some_iff.mp h
+      have hv_eq : v = [F.order d] := (encList encNat).injective hv
+      subst hv_eq
+      exact (lt_irrefl _ (hlt _ List.mem_cons_self)).elim
+  refine ⟨?_, ?_, ?_, ?_, ?_, hdecNone, ?_, ?_, ?_, ?_, ?_⟩
+  · cases h : ipfeEncryptWith F mpk (x ++ tail) r <;> grind
+  · cases h : ipfeEncryptWith F mpk xShort r <;> grind
+  · cases h : ipfeKeyGen F d msk (y ++ tail) <;> grind
+  · cases h : ipfeKeyGen F d msk yShort <;> grind
+  · simp [ipfeValidPair]
+  · cases h : ipfeKeyGen F d ⟨1, skExps⟩ [F.order d] <;> grind
+  · cases h : ipfeEncryptWith F mpk [F.order d] r <;> grind
+  · simp only [ipfeSelectiveKeyOracle, hdecNone, Option.elim_none]
+  · simp [ipfeFunctionality]
+  · simp [ipfeFunctionality]
+
+-- Concrete positive vs negative discrimination on `schnorrDesc31` (`q = 5`): canonical inputs
+-- succeed across `ipfeValidPair`, `decodeIPFEVec`, `ipfeKeyGen`, `ipfeEncryptWith`, and
+-- `ipfeSelectiveKeyOracle`, while unreduced (`5`), overlong (`[1, 2, 0]`), and zero-randomness
+-- (`r = 0`) inputs fail closed.
+example :
+    ipfeValidPair (schnorrGroups.order schnorrDesc31) 2 ⟨[0, 1], [1, 0]⟩ = true ∧
+    ipfeValidPair (schnorrGroups.order schnorrDesc31) 2 ⟨[0, 1], [5, 0]⟩ = false ∧
+    decodeIPFEVec (schnorrGroups.order schnorrDesc31) 2 (encList encNat [2, 1]) = some [2, 1] ∧
+    decodeIPFEVec (schnorrGroups.order schnorrDesc31) 2 (encList encNat [5, 1]) = none ∧
+    (ipfeKeyGen schnorrGroups schnorrDesc31 ⟨2, [3, 4]⟩ [2, 1]).isSome = true ∧
+    ipfeKeyGen schnorrGroups schnorrDesc31 ⟨2, [3, 4]⟩ [2, 1, 0] = none ∧
+    (ipfeEncryptWith schnorrGroups
+      (ipfeMpkOf schnorrGroups schnorrDesc31 2 [3, 4]) [1, 2] 2).isSome = true ∧
+    ipfeEncryptWith schnorrGroups
+      (ipfeMpkOf schnorrGroups schnorrDesc31 2 [3, 4]) [1, 2, 0] 2 = none ∧
+    ipfeEncryptWith schnorrGroups
+      (ipfeMpkOf schnorrGroups schnorrDesc31 2 [3, 4]) [1, 2] 0 = none ∧
+    ipfeSelectiveKeyOracle schnorrGroups schnorrDesc31 2 [3, 4] ⟨[0, 1], [1, 0]⟩
+      ((), encList encNat [1, 1]) = pure (encIPFESk ⟨[1, 1], 2⟩) ∧
+    ipfeSelectiveKeyOracle schnorrGroups schnorrDesc31 2 [3, 4] ⟨[0, 1], [1, 0]⟩
+      ((), encList encNat [5, 1]) = pure [] := by
+  have hlt21 : ∀ vi ∈ ([2, 1] : List ℕ), vi < schnorrGroups.order schnorrDesc31 := by decide
+  have hlt12 : ∀ xi ∈ ([1, 2] : List ℕ), xi < schnorrGroups.order schnorrDesc31 := by decide
+  have hlt11 : ∀ vi ∈ ([1, 1] : List ℕ), vi < schnorrGroups.order schnorrDesc31 := by decide
+  have hnz34 : ∀ w ∈ (ipfeMpkOf schnorrGroups schnorrDesc31 2 [3, 4]).pkWords,
+      w ≠ schnorrGroups.encode schnorrDesc31 0 := by
+    intro w hw
+    rcases List.mem_map.mp hw with ⟨si, hsi, rfl⟩
+    rw [schnorrGroups.smul_encode, (schnorrGroups.encode_injective schnorrDesc31).ne_iff]
+    intro h0
+    have hsi0 : (si : ZMod (schnorrGroups.order schnorrDesc31)) = 0 :=
+      schnorrGroups.smul_generator_injective schnorrDesc31 (by simpa using h0)
+    rcases List.mem_cons.mp hsi with rfl | hsi
+    · exact absurd hsi0 (by decide)
+    · rcases List.mem_singleton.mp hsi with rfl
+      exact absurd hsi0 (by decide)
+  have hsk := (ipfeKeyGen_eq_some_iff schnorrGroups schnorrDesc31 ⟨2, [3, 4]⟩ [2, 1] _).mpr
+    ⟨rfl, rfl, hlt21, rfl⟩
+  have hsk11 : ipfeKeyGen schnorrGroups schnorrDesc31 ⟨2, [3, 4]⟩ [1, 1] = some ⟨[1, 1], 2⟩ :=
+    (ipfeKeyGen_eq_some_iff schnorrGroups schnorrDesc31 ⟨2, [3, 4]⟩ [1, 1] ⟨[1, 1], 2⟩).mpr
+      ⟨rfl, rfl, hlt11, congrArg (IPFESk.mk [1, 1]) (by decide)⟩
+  have hct := (ipfeEncryptWith_eq_some_iff schnorrGroups
+    (ipfeMpkOf schnorrGroups schnorrDesc31 2 [3, 4]) [1, 2] 2 _).mpr
+    ⟨rfl, rfl, hlt12, hnz34, by decide, by decide, rfl⟩
+  have hdec51 : decodeIPFEVec (schnorrGroups.order schnorrDesc31) 2 (encList encNat [5, 1]) =
+      none := by
+    cases h : decodeIPFEVec (schnorrGroups.order schnorrDesc31) 2 (encList encNat [5, 1]) with
+    | none => rfl
+    | some v =>
+      obtain ⟨hv, _, hlt⟩ := decodeIPFEVec_eq_some_iff.mp h
+      have hv_eq : v = [5, 1] := (encList encNat).injective hv
+      subst hv_eq
+      exact absurd (hlt 5 List.mem_cons_self) (by decide)
+  have hdec11 : decodeIPFEVec (schnorrGroups.order schnorrDesc31) 2 (encList encNat [1, 1]) =
+      some [1, 1] := decodeIPFEVec_encList rfl hlt11
+  have hadm11 : PrimeOrderGroupFamily.dotProductNat (schnorrGroups.order schnorrDesc31) [1, 1]
+      [0, 1] = PrimeOrderGroupFamily.dotProductNat (schnorrGroups.order schnorrDesc31) [1, 1]
+      [1, 0] := by decide
+  refine ⟨by decide, by decide, decodeIPFEVec_encList rfl hlt21, hdec51, ?_, by decide,
+    ?_, by decide, by decide, ?_, ?_⟩
+  · rw [hsk]
+    rfl
+  · rw [hct]
+    rfl
+  · simp only [ipfeSelectiveKeyOracle, hdec11, Option.elim_some, hadm11, decide_true, ↓reduceIte,
+      hsk11]
+  · simp only [ipfeSelectiveKeyOracle, hdec51, Option.elim_none]
 
 section BGG14
 
@@ -633,6 +852,366 @@ example :
   exact ⟨k, hk, mem_support_pptSampleRight_syndrome (by omega) (by norm_num) bggA bggTrapR
     ![1] 100 10 2 8 4 hk⟩
 
+/-! ### Concrete BGG+14 static selective security (`Hybrids`) and negative boundary witnesses -/
+
+open Cslib.ForMathlib.ZLattice
+
+private theorem concreteParams_statErr_lt_one :
+    (bgg14StatErr concreteParams 1 1 0 ((1 / 2 : ℝ) ^ 20) : ℝ) < 1 := by
+  have hmp12 : mp12SamplePreError concreteParams.n concreteParams.mA concreteParams.width
+      concreteParams.tail concreteParams.prec concreteParams.maxTrials
+      ((1 / 2 : ℝ) ^ 20) ((1 / 2 : ℝ) ^ 20) ((1 / 2 : ℝ) ^ 20) ≤ 1 / 8 := by
+    have hlin := mp12SamplePreError_le_linear (n := concreteParams.n) (mbar := concreteParams.mA)
+      (w := concreteParams.width) (tail := concreteParams.tail) (prec := concreteParams.prec)
+      (maxTrials := concreteParams.maxTrials) (κ := 20)
+      (by decide) (by norm_num [concreteParams]) (by decide)
+      (by norm_num [concreteParams])
+    exact hlin.trans (by simp only [concreteParams, BGG14Params.mA]; norm_num)
+  have hmp12_nn : (Real.toNNReal (mp12SamplePreError concreteParams.n concreteParams.mA
+      concreteParams.width concreteParams.tail concreteParams.prec concreteParams.maxTrials
+      ((1 / 2 : ℝ) ^ 20) ((1 / 2 : ℝ) ^ 20) ((1 / 2 : ℝ) ^ 20)) : ℝ) ≤ 1 / 8 := by
+    rw [Real.coe_toNNReal']; exact max_le hmp12 (by norm_num)
+  have hlhl : (primeLhlBound concreteParams.n concreteParams.mbar concreteParams.mG
+      concreteParams.modulus : ℝ) ≤ 1 / 64 := by
+    have hnn : primeLhlBound concreteParams.n concreteParams.mbar concreteParams.mG
+        concreteParams.modulus ≤ 1 / 64 := by
+      have hsq : NNReal.sqrt ((concretePrime : ℝ≥0) ^ 1 / (2 : ℝ≥0) ^ 76) ≤ 1 / 2048 := by
+        rw [← NNReal.sqrt_sq (1 / 2048 : ℝ≥0), NNReal.sqrt_le_sqrt, ← NNReal.coe_le_coe]
+        push_cast; norm_num [concretePrime]
+      simp only [primeLhlBound, concreteParams, BGG14Params.mG]
+      calc ((1 * 53 : ℕ) : ℝ≥0) * NNReal.sqrt ((concretePrime : ℝ≥0) ^ 1 / (2 : ℝ≥0) ^ 76) / 2
+          ≤ ((1 * 53 : ℕ) : ℝ≥0) * (1 / 2048) / 2 := by gcongr
+        _ ≤ 1 / 64 := by rw [← NNReal.coe_le_coe]; push_cast; norm_num
+    exact_mod_cast hnn
+  have hlhl1 : (primeLhlBound concreteParams.n concreteParams.mbar
+      (concreteParams.attrLen * concreteParams.mG) concreteParams.modulus : ℝ) ≤ 1 / 64 := by
+    simpa only [concreteParams, one_mul] using hlhl
+  simp only [bgg14StatErr, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_natCast,
+    NNReal.coe_pow, NNReal.coe_ofNat, mul_zero, add_zero]
+  have hrest :
+      ((concreteParams.n * concreteParams.mbar +
+          concreteParams.attrLen * (concreteParams.n * concreteParams.mG) +
+          concreteParams.n + concreteParams.n : ℕ) : ℝ) *
+        ((concreteParams.modulus : ℝ) /
+          (2 : ℝ) ^ (concreteParams.width + concreteParams.uniformPrec)) +
+      ((concreteParams.attrLen * concreteParams.mG : ℕ) : ℝ) *
+        (((2 * concreteParams.smudgeBound + 1 : ℕ) : ℝ) / (2 : ℝ) ^ concreteParams.smudgeWidth) +
+      ((concreteParams.attrLen * concreteParams.mG : ℕ) : ℝ) *
+        (((concreteParams.mbar * 1 : ℕ) : ℝ) / ((2 * concreteParams.smudgeBound + 1 : ℕ) : ℝ)) <
+      1 / 2 := by
+    simp only [concreteParams, BGG14Params.mG, concretePrime]; norm_num
+  linarith
+
+-- Non-vacuous simultaneous witness on the 53-bit prime `concreteParams` with centered-binomial
+-- noise `B_1`: zero-error `toKPABE_correct` holds, `staticSelectiveINDCPA_concrete_stat_closeTo`
+-- bounds the 5-hop distance `H0 -> H5` by `bgg14StatErr < 1`, `bgg14StatErr_le_mul_one` holds at
+-- `Q = 0` and `Q = 5`, and `hybrid6` hides the challenge bit.
+example (msg : Bool) :
+    (toKPABE concreteParams concreteNoise).Correct
+        (fun C x => C.val.eval Boolean.interpretation x 0) ∧
+      CloseTo
+        (ProbComp.eval (selectiveViewReal concreteParams concreteNoise ![true] [notCircuit] msg))
+        (hybrid5 concreteParams (ProbComp.eval concreteNoise) ![true] [notCircuit] msg)
+        (bgg14StatErr concreteParams 1 1 0 ((1 / 2 : ℝ) ^ 20)) ∧
+      (bgg14StatErr concreteParams 1 1 0 ((1 / 2 : ℝ) ^ 20) : ℝ) < 1 ∧
+      bgg14StatErr concreteParams 0 1 0 ((1 / 2 : ℝ) ^ 20) ≤
+        ((0 + 1 : ℕ) : ℝ≥0) * bgg14StatErr concreteParams 1 1 0 ((1 / 2 : ℝ) ^ 20) ∧
+      bgg14StatErr concreteParams 5 1 0 ((1 / 2 : ℝ) ^ 20) ≤
+        ((5 + 1 : ℕ) : ℝ≥0) * bgg14StatErr concreteParams 1 1 0 ((1 / 2 : ℝ) ^ 20) ∧
+      hybrid6 concreteParams ![true] [notCircuit] false =
+        hybrid6 concreteParams ![true] [notCircuit] true := by
+  have hcorr : (toKPABE concreteParams concreteNoise).Correct
+      (fun C x => C.val.eval Boolean.interpretation x 0) :=
+    toKPABE_correct (P := concreteParams) (sampleNoise := concreteNoise) (noiseBound := 1)
+      (keyBound := 6000000) (s := 80000) (sG := 12) (by decide) concreteNoise_support_bounded
+      (by norm_num) (by norm_num) (by norm_num [concreteParams]) (by norm_num [concreteParams])
+      concreteParams_keyGap (by decide)
+  have hηG : Real.sqrt 5 * ZLattice.smoothingParameter ZLattice.intLatticeReal ((1 / 2 : ℝ) ^ 20) ≤
+      Real.sqrt (concreteParams.sGSq : ℝ) := by
+    have hsm : ZLattice.smoothingParameter ZLattice.intLatticeReal ((1 / 2 : ℝ) ^ 20) ≤ 24 / 5 :=
+      (smoothingParameter_intLatticeReal_halfPow_le 20).trans
+        ((Real.sqrt_le_left (by norm_num)).mpr (by norm_num))
+    have hs5 : Real.sqrt 5 ≤ 5 / 2 := (Real.sqrt_le_left (by norm_num)).mpr (by norm_num)
+    have h12 : Real.sqrt (concreteParams.sGSq : ℝ) = 12 := by
+      simp only [concreteParams]; rw [show ((144 : ℚ) : ℝ) = 12 ^ 2 by norm_num,
+        Real.sqrt_sq (by norm_num)]
+    rw [h12]
+    exact (mul_le_mul hs5 hsm (ZLattice.smoothingParameter_nonneg _ _) (by norm_num)).trans
+      (by norm_num)
+  have hreg : BGG14GaussianRegime concreteParams ((1 / 2 : ℝ) ^ 20) :=
+    { hqw := by decide
+      hη := by decide
+      htb := by decide
+      hprec := by norm_num [concreteParams]
+      hε0 := by positivity
+      hε_half := by norm_num
+      hδG := by simp only [concreteParams]; norm_num
+      hsG5 := by norm_num [concreteParams]
+      hηG := hηG
+      hdouble := by simp only [concreteParams, BGG14Params.mA, BGG14Params.mG]; norm_num }
+  have hstat := staticSelectiveINDCPA_concrete_stat_closeTo (P := concreteParams)
+    (εG := (1 / 2 : ℝ) ^ 20) (noiseBound := 1) (noiseTvErr := 0) hreg (CloseTo.refl _)
+    concreteNoise_support_bounded ![true] [notCircuit]
+    (fun C hC => by rcases List.mem_singleton.mp hC with rfl; exact ⟨by decide, by decide⟩) msg
+  exact ⟨hcorr, hstat, concreteParams_statErr_lt_one,
+    bgg14StatErr_le_mul_one concreteParams 0 1 0 ((1 / 2 : ℝ) ^ 20),
+    bgg14StatErr_le_mul_one concreteParams 5 1 0 ((1 / 2 : ℝ) ^ 20),
+    hybrid6_false_eq_true concreteParams ![true] [notCircuit]⟩
+
+-- Negative boundary witness for `bgg14StatErr`: shrinking `smudgeBound` to `10` makes the
+-- smudging term exceed `1`, so `1 <= (bgg14StatErr badParams 1 1 0 (2 ^ -20) : ℝ)`.
+example :
+    let badParams : BGG14Params := { concreteParams with smudgeBound := 10 }
+    (1 : ℝ) ≤ (bgg14StatErr badParams 1 1 0 ((1 / 2 : ℝ) ^ 20) : ℝ) := by
+  intro badParams
+  have hsm : (1 : ℝ) ≤ ((badParams.attrLen * badParams.mG : ℕ) : ℝ) *
+      (((badParams.mbar * 1 : ℕ) : ℝ) / ((2 * badParams.smudgeBound + 1 : ℕ) : ℝ)) := by
+    simp only [badParams, concreteParams, BGG14Params.mG]; norm_num
+  have hle : (((badParams.attrLen * badParams.mG : ℕ) : ℝ≥0) *
+      (((badParams.mbar * 1 : ℕ) : ℝ≥0) / ((2 * badParams.smudgeBound + 1 : ℕ) : ℝ≥0))) ≤
+      bgg14StatErr badParams 1 1 0 ((1 / 2 : ℝ) ^ 20) := le_add_of_nonneg_left zero_le
+  exact hsm.trans (by exact_mod_cast hle)
+
+/-! ### `PMF.piFin_succ_last`, `LWE.publicMatrixLaw_succ_split`, and `WithExp` usability -/
+
+-- Smoke test for `PMF.piFin_succ_last` (non-constant family on an infinite type) and
+-- `LWE.publicMatrixLaw_succ_split`.
+example (f : Fin 3 → PMF ℕ) (ν : PMF (ZMod 5)) :
+    (PMF.piFin f =
+      (PMF.piFin fun i : Fin 2 => f i.castSucc).bind fun v =>
+        (f (Fin.last 2)).map (Fin.snoc v)) ∧
+    LWE.publicMatrixLaw 1 3 ν =
+      (PMF.uniformOfFintype (_root_.Matrix (Fin 1) (Fin 2) (ZMod 5))).bind fun A =>
+        (PMF.uniformOfFintype (Fin 1 → ZMod 5)).bind fun u =>
+          (PMF.uniformOfFintype (Fin 1 → ZMod 5)).bind fun s =>
+            (PMF.piFin fun _ : Fin 2 => ν).bind fun e0 =>
+              ν.map fun eu =>
+                LWE.publicMatrix ((LWE.splitPubRowEquiv 1 2 (ZMod 5)).symm (A, u)) s
+                  (Fin.lastCases eu e0) :=
+  ⟨PMF.piFin_succ_last 2 f, LWE.publicMatrixLaw_succ_split 1 2 ν⟩
+
+-- Visibility and usability check for the explicit-exponent `WithExp` BGG+14 bridge: exercises
+-- `polynomiallyBounded_mA_succ`, `subExpWithExp_hybrid5_hybrid6_of_subExpPrimeDecisionLWE`,
+-- `staticSelectiveINDCPA_subExpWithExp_of_subExpPrimeDecisionLWE`, and
+-- `staticSelectiveINDCPA_uniform_subExpWithExp_of_subExpPrimeDecisionLWE`.
+example (P : ℕ → BGG14Params) [∀ κ, Fact (Nat.Prime (P κ).modulus)]
+    (noise : PrimeLWE.BoundedPrimeNoise fun κ => (P κ).modulus)
+    (hP_poly : PolynomiallyBounded fun κ => (BGG14Params.enc (P κ)).length)
+    {εG : ℕ → ℝ} (hreg : ∀ κ, BGG14GaussianRegime (P κ) (εG κ))
+    {dLWE : ℕ} {wIn : ℕ → ℕ} (hwIn : PolynomiallyBounded wIn)
+    (hLWE : SubExpCircuitIndistinguishableWithExp dLWE wIn
+      (PrimeLWE.realEnsemble (fun κ => (P κ).n) (fun κ => (P κ).mA + 1)
+        (fun κ => (P κ).modulus) noise.law)
+      (PrimeLWE.uniformEnsemble (fun κ => (P κ).n) (fun κ => (P κ).mA + 1)
+        (fun κ => (P κ).modulus)))
+    {εLWE : ℝ}
+    (hLWEFull : PrimeLWE.SubExpPrimeDecisionLWE (fun κ => (P κ).modulus) (fun κ => (P κ).n)
+      noise εLWE)
+    {dStat : ℕ}
+    (hstat : ∀ᶠ κ in Filter.atTop, ∀ m : ℕ, m ^ dStat ≤ κ →
+      bgg14StatErr (P κ) 1 (noise.bound κ) (noise.tvErr κ) (εG κ) ≤ ((2 : ℝ≥0) ^ m)⁻¹) :
+    PolynomiallyBounded (fun κ => (P κ).mA + 1) ∧
+      (∀ (xStar : (κ : ℕ) → Fin (P κ).attrLen → Bool)
+        (circuits : (κ : ℕ) → List (Circuit Boolean.signature (P κ).attrLen 1)),
+        PolynomiallyBounded (fun κ =>
+          (encList boolCircuit1Enc ((circuits κ).map fun C => ⟨(P κ).attrLen, C⟩)).length) →
+        (∀ κ, ∀ C ∈ circuits κ,
+          C.depth ≤ (P κ).maxDepth ∧ C.eval Boolean.interpretation (xStar κ) 0 = false) →
+        SubExpCircuitIndistinguishableWithExp (dLWE + 1)
+          (fun κ => viewMaxLen (P κ)
+            (encList boolCircuit1Enc ((circuits κ).map fun C => ⟨(P κ).attrLen, C⟩)).length)
+          (fun κ => (hybrid5 (P κ) (noise.law κ) (xStar κ) (circuits κ) false).map
+            SelectiveView.enc)
+          (fun κ => (hybrid6 (P κ) (xStar κ) (circuits κ) false).map SelectiveView.enc)) ∧
+      (∀ (xStar : (κ : ℕ) → Fin (P κ).attrLen → Bool)
+        (circuits : (κ : ℕ) → List (Circuit Boolean.signature (P κ).attrLen 1)),
+        PolynomiallyBounded (fun κ =>
+          (encList boolCircuit1Enc ((circuits κ).map fun C => ⟨(P κ).attrLen, C⟩)).length) →
+        (∀ κ, ∀ C ∈ circuits κ,
+          C.depth ≤ (P κ).maxDepth ∧ C.eval Boolean.interpretation (xStar κ) 0 = false) →
+        SubExpCircuitIndistinguishableWithExp (max (dStat + 1) (dLWE + 1) + 2)
+          (fun κ => viewMaxLen (P κ)
+            (encList boolCircuit1Enc ((circuits κ).map fun C => ⟨(P κ).attrLen, C⟩)).length)
+          (selectiveEnsemble P noise.sample xStar circuits false)
+          (selectiveEnsemble P noise.sample xStar circuits true)) ∧
+      (∃ dBGG : ℕ, 0 < dBGG ∧
+        ∀ (xStar : (κ : ℕ) → Fin (P κ).attrLen → Bool)
+          (circuits : (κ : ℕ) → List (Circuit Boolean.signature (P κ).attrLen 1)),
+          PolynomiallyBounded (fun κ =>
+            (encList boolCircuit1Enc ((circuits κ).map fun C => ⟨(P κ).attrLen, C⟩)).length) →
+          (∀ κ, ∀ C ∈ circuits κ,
+            C.depth ≤ (P κ).maxDepth ∧ C.eval Boolean.interpretation (xStar κ) 0 = false) →
+          SubExpCircuitIndistinguishableWithExp dBGG
+            (fun κ => viewMaxLen (P κ)
+              (encList boolCircuit1Enc ((circuits κ).map fun C => ⟨(P κ).attrLen, C⟩)).length)
+            (selectiveEnsemble P noise.sample xStar circuits false)
+            (selectiveEnsemble P noise.sample xStar circuits true)) :=
+  ⟨polynomiallyBounded_mA_succ hP_poly,
+   fun xStar circuits hC_poly hC_valid =>
+     subExpWithExp_hybrid5_hybrid6_of_subExpPrimeDecisionLWE hwIn hLWE xStar circuits hP_poly
+       hC_poly hC_valid (fun κ => (hreg κ).hqw) (fun κ => (hreg κ).hsG5) (fun κ => (hreg κ).hdouble)
+       false,
+   fun xStar circuits hC_poly hC_valid =>
+     staticSelectiveINDCPA_subExpWithExp_of_subExpPrimeDecisionLWE P noise xStar circuits hP_poly
+       hC_poly hC_valid hreg hwIn hLWE hstat,
+   staticSelectiveINDCPA_uniform_subExpWithExp_of_subExpPrimeDecisionLWE P noise hP_poly hreg
+     hLWEFull hstat⟩
+
+-- Smoke test for `staticSelectiveINDCPA_subExp_of_subExpPrimeDecisionLWE` without `0 < dStat`
+-- (exercising `dStat = 0`) and `subExp_hybrid5_hybrid6_of_subExpPrimeDecisionLWE`.
+example (P : ℕ → BGG14Params) [∀ κ, Fact (Nat.Prime (P κ).modulus)]
+    (noise : PrimeLWE.BoundedPrimeNoise fun κ => (P κ).modulus)
+    (xStar : (κ : ℕ) → Fin (P κ).attrLen → Bool)
+    (circuits : (κ : ℕ) → List (Circuit Boolean.signature (P κ).attrLen 1))
+    (hP_poly : PolynomiallyBounded fun κ => (BGG14Params.enc (P κ)).length)
+    (hC_poly : PolynomiallyBounded fun κ =>
+      (encList boolCircuit1Enc ((circuits κ).map fun C => ⟨(P κ).attrLen, C⟩)).length)
+    (hC_valid : ∀ κ, ∀ C ∈ circuits κ,
+      C.depth ≤ (P κ).maxDepth ∧ C.eval Boolean.interpretation (xStar κ) 0 = false)
+    {εG : ℕ → ℝ} (hreg : ∀ κ, BGG14GaussianRegime (P κ) (εG κ))
+    {εLWE : ℝ}
+    (hLWE : PrimeLWE.SubExpPrimeDecisionLWE (fun κ => (P κ).modulus) (fun κ => (P κ).n)
+      noise εLWE)
+    (hstat0 : ∀ᶠ κ in Filter.atTop, ∀ m : ℕ, m ^ 0 ≤ κ →
+      bgg14StatErr (P κ) (circuits κ).length (noise.bound κ) (noise.tvErr κ) (εG κ) ≤
+        ((2 : ℝ≥0) ^ m)⁻¹) :
+    SubExpCircuitIndistinguishable
+      (fun κ => viewMaxLen (P κ)
+        (encList boolCircuit1Enc ((circuits κ).map fun C => ⟨(P κ).attrLen, C⟩)).length)
+      (selectiveEnsemble P noise.sample xStar circuits false)
+      (selectiveEnsemble P noise.sample xStar circuits true) ∧
+    SubExpCircuitIndistinguishable
+      (fun κ => viewMaxLen (P κ)
+        (encList boolCircuit1Enc ((circuits κ).map fun C => ⟨(P κ).attrLen, C⟩)).length)
+      (fun κ => (hybrid5 (P κ) (noise.law κ) (xStar κ) (circuits κ) false).map SelectiveView.enc)
+      (fun κ => (hybrid6 (P κ) (xStar κ) (circuits κ) false).map SelectiveView.enc) :=
+  ⟨staticSelectiveINDCPA_subExp_of_subExpPrimeDecisionLWE P noise xStar circuits hP_poly hC_poly
+      hC_valid hreg hLWE hstat0,
+   subExp_hybrid5_hybrid6_of_subExpPrimeDecisionLWE hLWE xStar circuits hP_poly hC_poly hC_valid
+      (fun κ => (hreg κ).hqw) (fun κ => (hreg κ).hsG5) (fun κ => (hreg κ).hdouble) false⟩
+
 end BGG14
+
+/-! ### `WordBroadcastEnc.Correct` and `BroadcastINDCPA` positive and negative regressions -/
+
+private def checkedWordBroadcastEnc (inTarget : ℕ → List Bool → List Bool → Bool) :
+    WordBroadcastEnc Bool where
+  setup n := pure (encUnary n ++ [false], encUnary n ++ [true])
+  keyGen n msk u := pure (encUnary n ++ msk ++ u)
+  encrypt n pk targetWord m := pure (m :: (encUnary n ++ pk ++ targetWord))
+  decrypt n pk targetWord u sk ct :=
+    if inTarget n targetWord u &&
+        (pk == encUnary n ++ [false]) &&
+        (sk == encUnary n ++ (encUnary n ++ [true]) ++ u) then
+      match ct with
+      | b :: rest => if rest == encUnary n ++ pk ++ targetWord then some b else none
+      | [] => none
+    else
+      none
+
+private def unitWordBroadcastEnc (inTarget : ℕ → List Bool → List Bool → Bool) :
+    WordBroadcastEnc Unit where
+  setup _ := pure ([], [])
+  keyGen _ _ _ := pure []
+  encrypt _ _ _ _ := pure []
+  decrypt n _ targetWord u _ _ := if inTarget n targetWord u then some () else none
+
+private def authorizedCorruptBroadcastAdv : WordBroadcastAdversaryOf Bool where
+  State := Unit
+  encState := encUnit
+  choose _ _ := do
+    let _ ← ProbOracleComp.query ((), [true])
+    return (⟨[true], ⟨false, true⟩⟩, ())
+  guess _ _ ct := pure (ct == [true])
+
+-- Positive/negative separation between `cleartextWordBroadcastEnc` (`Correct ∧ ¬ BroadcastINDCPA`)
+-- and `constWordBroadcastEnc` (`¬ Correct ∧ BroadcastINDCPA` whenever `Msg` is nonempty and
+-- `inTarget` authorizes a recipient), plus vacuous correctness when `inTarget` always returns
+-- `false` or `Msg` is empty.
+example (inTarget : ℕ → List Bool → List Bool → Bool) :
+    cleartextWordBroadcastEnc.Correct inTarget ∧
+      ¬ BroadcastINDCPA (fun _ t u => t == u) (fun _ _ _ _ => true) encBool
+        cleartextWordBroadcastEnc ∧
+      (∀ (Msg : Type) [Nonempty Msg] (n : ℕ) (targetWord u : List Bool),
+        inTarget n targetWord u = true →
+          ¬ (constWordBroadcastEnc (Msg := Msg)).Correct inTarget) ∧
+      ¬ (constWordBroadcastEnc (Msg := Bool)).Correct (fun _ t u => t == u) ∧
+      BroadcastINDCPA (fun _ t u => t == u) (fun _ _ _ _ => true) encBool
+        (constWordBroadcastEnc (Msg := Bool)) ∧
+      (constWordBroadcastEnc (Msg := Bool)).Correct (fun _ _ _ => false) ∧
+      (constWordBroadcastEnc (Msg := Empty)).Correct inTarget := by
+  have hnot : ∀ (Msg : Type) [Nonempty Msg] (p : ℕ → List Bool → List Bool → Bool)
+      (n : ℕ) (targetWord u : List Bool),
+      p n targetWord u = true → ¬ (constWordBroadcastEnc (Msg := Msg)).Correct p := by
+    intro Msg _ p n targetWord u hu hcorr
+    obtain ⟨m⟩ := ‹Nonempty Msg›
+    have h := hcorr n ([], []) (by simp [constWordBroadcastEnc]) targetWord u m hu []
+      (by simp [constWordBroadcastEnc]) [] (by simp [constWordBroadcastEnc])
+    simp [constWordBroadcastEnc] at h
+  refine ⟨?_, not_broadcastINDCPA_cleartext, fun Msg _ => hnot Msg inTarget,
+    hnot Bool (fun _ t u => t == u) 0 [true] [true] rfl, broadcastINDCPA_const _ _ _, ?_, ?_⟩
+  · intro _ _ _ _ _ _ _ _ _ _ hct
+    simp only [cleartextWordBroadcastEnc, ProbComp.eval_pure, PMF.support_pure,
+      Set.mem_singleton_iff] at hct
+    subst hct
+    rfl
+  · intro _ _ _ _ _ _ hu
+    simp at hu
+  · intro _ _ _ _ _ m
+    exact m.elim
+
+-- Distinct-key, `inTarget`-enforcing `WordBroadcastEnc.Correct` regression: verifies all six
+-- parameters `(n, pk, targetWord, u, sk, ct)` are bound in order, accepts authorized recipients,
+-- and rejects unauthorized users, swapped `(pk, msk)`, wrong user keys, wrong targets, and
+-- malformed ciphertexts with `none`.
+example (inTarget : ℕ → List Bool → List Bool → Bool) :
+    let eqTarget : ℕ → List Bool → List Bool → Bool := fun _ t u => t == u
+    let E := checkedWordBroadcastEnc eqTarget
+    let pk := encUnary 2 ++ [false]
+    let msk := encUnary 2 ++ [true]
+    let skTrue := encUnary 2 ++ msk ++ [true]
+    let skFalse := encUnary 2 ++ msk ++ [false]
+    let ctFalse := false :: (encUnary 2 ++ pk ++ [true])
+    let ctTrue := true :: (encUnary 2 ++ pk ++ [true])
+    (checkedWordBroadcastEnc inTarget).Correct inTarget ∧
+      E.decrypt 2 pk [true] [true] skTrue ctFalse = some false ∧
+      E.decrypt 2 pk [true] [true] skTrue ctTrue = some true ∧
+      E.decrypt 2 pk [true] [false] skFalse ctTrue = none ∧
+      E.decrypt 2 msk [true] [true] skTrue ctTrue = none ∧
+      E.decrypt 2 pk [true] [true] skFalse ctTrue = none ∧
+      E.decrypt 2 pk [false] [true] skTrue ctTrue = none ∧
+      E.decrypt 2 pk [true] [true] skTrue [] = none := by
+  refine ⟨?_, by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩
+  intro n keys hkeys targetWord u m hu sk hsk ct hct
+  simp only [checkedWordBroadcastEnc, ProbComp.eval_pure, PMF.support_pure,
+    Set.mem_singleton_iff] at hkeys hsk hct
+  subst hkeys
+  subst hsk
+  subst hct
+  simp [checkedWordBroadcastEnc, hu]
+
+-- Consistency of `WordBroadcastEnc.Correct ∧ BroadcastINDCPA` on a one-message space (`Unit`),
+-- together with negative unauthorized-user rejection and authorized-corruption voiding in
+-- `wordBroadcastIndCpaExperiment`.
+example (inTarget : ℕ → List Bool → List Bool → Bool)
+    (valid : ℕ → List Bool → Unit → Unit → Bool) (bit : Bool) (n : ℕ) :
+    (unitWordBroadcastEnc inTarget).Correct inTarget ∧
+      BroadcastINDCPA inTarget valid encUnit (unitWordBroadcastEnc inTarget) ∧
+      (unitWordBroadcastEnc (fun _ t u => t == u)).decrypt 0 [] [true] [false] [] [] = none ∧
+      ProbComp.eval (wordBroadcastIndCpaExperiment (fun _ t u => t == u) (fun _ _ _ _ => true)
+        cleartextWordBroadcastEnc authorizedCorruptBroadcastAdv bit n) = PMF.pure false := by
+  refine ⟨?_, ?_, rfl, ?_⟩
+  · intro k keys _ targetWord u m hu sk _ ct _
+    cases m
+    simp [unitWordBroadcastEnc, hu]
+  · intro A _
+    exact negligible_zero.congr fun k => by
+      simp [wordBroadcastIndCpaExperiment, unitWordBroadcastEnc]
+  · simp only [wordBroadcastIndCpaExperiment, cleartextWordBroadcastEnc,
+      authorizedCorruptBroadcastAdv, ProbOracleComp.runState_bind,
+      ProbOracleComp.runState_query, ProbOracleComp.runState_pure, StateT.run_bind,
+      StateT.run_pure]
+    dsimp only [StateT.run]
+    simp [loggingWordOracle]
 
 end CslibFrontierTests.Crypto.AdvancedEnc
