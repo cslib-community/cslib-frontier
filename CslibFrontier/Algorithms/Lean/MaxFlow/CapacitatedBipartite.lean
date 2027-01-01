@@ -111,7 +111,7 @@ theorem sum_bipartiteVertex {M : Type*} [AddCommMonoid M] [Fintype L] [Fintype R
 `.source → .left u`, `.left u → .right v`, and `.right v → .sink`. Unlike
 `capacitatedBipartiteNetwork`, this construction retains the coefficient type and all three
 capacity functions, so it also covers fractional transport and market-flow networks. -/
-@[expose, simp] def bipartiteCapacity {K : Type*} [Zero K] (capL : L → K) (capM : L → R → K)
+@[expose] def bipartiteCapacity {K : Type*} [Zero K] (capL : L → K) (capM : L → R → K)
     (capR : R → K) : BipartiteVertex L R → BipartiteVertex L R → K
   | .source, .left u => capL u
   | .left u, .right v => capM u v
@@ -227,7 +227,7 @@ theorem capacitatedBipartiteNetwork_cutCapacity_eq [DecidableEq L] [DecidableEq 
       by_cases hu : BipartiteVertex.left u ∈ S
       · by_cases hv : BipartiteVertex.right v ∈ S
         · simp [hu, hv]
-        · cases hG : G (u, v) <;> simp [hu, hv, hG]
+        · cases G (u, v) <;> simp [hu, hv]
       · simp [hu]
   · rfl
 
