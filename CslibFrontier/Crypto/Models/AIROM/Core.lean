@@ -305,6 +305,72 @@ theorem toPMF_bind_update_uniform {P : ℕ} (O : BitFixingOracle D R P) {x : D}
   congr 1
   exact Function.update_eq_self_iff.mpr (by simp [p, hx, PMF.bind_const])
 
+/-- Resampling all coordinates in the range of an injective map `e : X -> D` disjoint from
+`O.fixed` with an independent uniform table `f : X -> R` preserves `O.toPMF`. -/
+theorem toPMF_bind_extend {X : Type} [Fintype X] [DecidableEq X]
+    {P : ℕ} (O : BitFixingOracle D R P) {e : X → D}
+    (he : Function.Injective e) (hdisj : ∀ x : X, e x ∉ O.fixed) :
+    (O.toPMF.bind fun H => (PMF.uniformOfFintype (X → R)).map fun f =>
+      Function.extend e f H) = O.toPMF := by
+  classical
+  let p : D → PMF R := fun d => if d ∈ O.fixed then PMF.pure (O.vals d) else PMF.uniformOfFintype R
+  ext H'
+  let g : D → R → ℝ≥0∞ := fun d r =>
+    if ∃ x : X, e x = d then p d r else if r = H' d then p d r else 0
+  have hinner (H : D → R) :
+      (∑ f : X → R, if H' = Function.extend e f H then (Fintype.card (X → R) : ℝ≥0∞)⁻¹ else 0) =
+        if ∀ d, (¬ ∃ x : X, e x = d) → H d = H' d then (Fintype.card (X → R) : ℝ≥0∞)⁻¹ else 0 := by
+    rw [Finset.sum_eq_single (H' ∘ e)]
+    · refine if_congr ⟨fun h d hd => ?_, fun h => funext fun d => ?_⟩ rfl rfl
+      · rw [h, Function.extend_apply' _ _ _ hd]
+      · by_cases hd : ∃ x : X, e x = d
+        · obtain ⟨x, rfl⟩ := hd
+          exact (he.extend_apply (H' ∘ e) H x).symm
+        · rw [Function.extend_apply' _ _ _ hd, h d hd]
+    · intro f _ hne
+      exact ite_eq_right fun h => hne (by rw [h, Function.extend_comp he f H])
+    · intro h
+      exact absurd (Finset.mem_univ _) h
+  have hcard : (Fintype.card (X → R) : ℝ≥0∞)⁻¹ =
+      ∏ d : D, if ∃ x : X, e x = d then (Fintype.card R : ℝ≥0∞)⁻¹ else 1 := by
+    rw [Finset.prod_ite, Finset.prod_const_one, mul_one, Finset.prod_const, ← ENNReal.inv_pow,
+      Fintype.card_fun, Nat.cast_pow,
+      show (Finset.univ.filter fun d : D => ∃ x : X, e x = d) = Finset.univ.image e by
+        ext
+        simp,
+      Finset.card_image_of_injective _ he, Finset.card_univ]
+  simp only [PMF.bind_apply, PMF.map_apply, tsum_fintype, Probability.PMF.uniformOfFintype_apply,
+    hinner, mul_ite, mul_zero]
+  calc (∑ H : D → R, if ∀ d, (¬ ∃ x : X, e x = d) → H d = H' d then
+          O.toPMF H * (Fintype.card (X → R) : ℝ≥0∞)⁻¹ else 0)
+      = (∑ H : D → R, ∏ d : D, g d (H d)) * (Fintype.card (X → R) : ℝ≥0∞)⁻¹ := by
+        rw [Finset.sum_mul]
+        refine Finset.sum_congr rfl fun H _ => ?_
+        by_cases hH : ∀ d, (¬ ∃ x : X, e x = d) → H d = H' d
+        · rw [ite_eq_left hH, toPMF, Probability.PMF.pi_apply]
+          exact congrArg (· * _) (Finset.prod_congr rfl fun d _ => by
+            by_cases hd : ∃ x : X, e x = d <;> simp [g, p, hd, hH])
+        · rw [ite_eq_right hH]
+          push Not at hH
+          obtain ⟨d, hd, hne⟩ := hH
+          rw [Finset.prod_eq_zero (Finset.mem_univ d) (by simp [g, hd, hne]), zero_mul]
+    _ = (∏ d : D, ∑ r : R, g d r) * (Fintype.card (X → R) : ℝ≥0∞)⁻¹ := by
+        rw [← Fintype.prod_sum]
+    _ = ∏ d : D, (if ∃ x : X, e x = d then (1 : ℝ≥0∞) else p d (H' d)) *
+          (if ∃ x : X, e x = d then (Fintype.card R : ℝ≥0∞)⁻¹ else 1) := by
+        rw [hcard, ← Finset.prod_mul_distrib]
+        refine Finset.prod_congr rfl fun d _ => congrArg (· * _) ?_
+        by_cases hd : ∃ x : X, e x = d
+        · simpa [g, hd, tsum_fintype] using (p d).tsum_coe
+        · simp [g, hd]
+    _ = O.toPMF H' := by
+        rw [toPMF, Probability.PMF.pi_apply]
+        refine Finset.prod_congr rfl fun d _ => ?_
+        by_cases hd : ∃ x : X, e x = d
+        · obtain ⟨x, rfl⟩ := hd
+          simp [hdisj x, PMF.uniformOfFintype_apply]
+        · simp [p, hd]
+
 end ToPMF
 
 end BitFixingOracle

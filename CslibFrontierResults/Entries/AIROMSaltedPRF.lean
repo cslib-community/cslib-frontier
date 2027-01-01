@@ -34,7 +34,7 @@ register_result "airom-salted-prf-bounds" where
   scope := "Original formalization (original := true, sources := []) over finite types \
     Salt, Key, X, R using the bit-fixing presampling engine in \
     CslibFrontier.Crypto.Models.AIROM.Core. Models a salted keyed random-oracle PRF \
-    saltedPRFEval H a k x = H (a, k, x) against an adaptive (Q + 1)-round distinguisher B \
+    H (a, k, x) against an adaptive (Q + 1)-round distinguisher B \
     receiving the public salt a and query-reply transcript hist : List (X x R) and returning \
     X + Bool (up to Q PRF queries plus a final decision round), with deterministic offline \
     preprocessing A.preprocess : ((Salt x Key x X) -> R) -> BitString S and per-round online \
