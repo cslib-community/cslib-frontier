@@ -10,11 +10,9 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.PAKE.Coupling
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.PAKE.IdealBounds
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.PAKE.RealExec
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
 
 /-!

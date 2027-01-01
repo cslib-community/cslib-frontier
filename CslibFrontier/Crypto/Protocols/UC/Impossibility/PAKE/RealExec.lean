@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.PAKE.Defs
-import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -226,13 +224,9 @@ private theorem eval_honestLoop_runFrom [DecidableEq Key]
       uc_norm [hrem, Bool.false_eq_true, ↓reduceIte, hr1, handle_prot_deliverTo0 prot κ ∅,
         PlainPAKEProtocol.startRound0, honestPAKEEnvLoop, handle_prot_poll0 prot κ ∅ (by decide),
         handle_prot_poll1 prot κ ∅ (by decide)]
-      rw [PMF.bind_comm]
-      refine congrArg (PMF.bind (prot.recv0 κ t st₀' m₁).eval) (funext fun st₀'' => ?_)
       simp only [PlainPAKEProtocol.honestLoop, ProbComp.eval_pure, PMF.pure_bind]
-      rw [PMF.bind_comm]
-      exact congrArg (PMF.bind (prot.finish0 κ st₀'').eval) (funext fun k₀ =>
-        congrArg (PMF.bind (prot.finish1 κ st₁').eval) (funext fun k₁ => by
-          cases k₀ <;> cases k₁ <;> rfl))
+      pmf_swap
+      cases ‹Option Key› <;> cases ‹Option Key› <;> rfl
 
 /-- Honest execution (`C = empty`, `dummyAdversary`) of `honestPAKEEnv` equals
 `prot.acceptGame`. -/

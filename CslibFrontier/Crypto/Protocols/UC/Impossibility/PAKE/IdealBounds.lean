@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.PAKE.IdealStep
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.Impossibility.PAKE.DummyZero
 import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Single-Guess Secrecy of `fpake` at `C = {0}`
