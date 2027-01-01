@@ -193,21 +193,13 @@ private example :
       (Game.succProbability (saltedHorsGame S 1 A) : ℝ) < 1 := by
   intro S
   have hres1 : IsSubsetResilient S 1 := by
+    have hpair : ∀ m m' : Fin 3, m ≠ m' → ∃ j : Fin 2, ∀ j' : Fin 2, S m' j' ≠ S m j := by decide
     intro log hlen m hm
     match log with
     | [] => exact ⟨0, fun _ h => nomatch h⟩
     | [m'] =>
-      have hne : m ≠ m' := fun h => hm (by simp [h])
-      fin_cases m <;> fin_cases m'
-      · exact absurd rfl hne
-      · exact ⟨0, by decide⟩
-      · exact ⟨1, by decide⟩
-      · exact ⟨0, by decide⟩
-      · exact absurd rfl hne
-      · exact ⟨1, by decide⟩
-      · exact ⟨1, by decide⟩
-      · exact ⟨0, by decide⟩
-      · exact absurd rfl hne
+      obtain ⟨j, hj⟩ := hpair m m' fun heq => hm (heq ▸ List.mem_singleton.mpr rfl)
+      exact ⟨j, fun m'' hm'' j' => (List.mem_singleton.mp hm'').symm ▸ hj j'⟩
     | _ :: _ :: _ => simp at hlen
   have hnot2 : ¬ IsSubsetResilient S 2 := fun h2 => by
     obtain ⟨j, hj⟩ := h2 [0, 1] (by decide) 2 (by decide)
@@ -232,8 +224,10 @@ private example
       (HorsQuery Bool 1 (BitString 8) Unit))
     (hA : A.IsQueryBounded 1) :
     (Game.succProbability (saltedHorsGame (fun b _ => if b then 1 else 0) 1 A) : ℝ) < 1 := by
+  have hinj : ∀ m m' : Bool,
+      (if m' then (1 : Fin 2) else 0) = (if m then 1 else 0) → m' = m := by decide
   have hres : IsSubsetResilient (fun (b : Bool) (_ : Fin 1) => if b then (1 : Fin 2) else 0) 1 :=
-    fun log _ m hm => ⟨0, fun m' hm' _ heq => hm (by cases m <;> cases m' <;> simp_all)⟩
+    fun log _ m hm => ⟨0, fun m' hm' _ heq => hm (hinj m m' heq ▸ hm')⟩
   have h := airom_saltedHors_zero_advice_le hres A hA
   have hKR : Fintype.card (BitString 8) = 2 ^ 8 := by simp [BitString]
   rw [hKR] at h
@@ -246,8 +240,10 @@ private example
       (HorsQuery Bool 1 (BitString 10) Unit))
     (hA : A.IsQueryBounded 1) :
     (Game.succProbability (saltedHorsGame (fun b _ => if b then 1 else 0) 1 A) : ℝ) < 1 := by
+  have hinj : ∀ m m' : Bool,
+      (if m' then (1 : Fin 2) else 0) = (if m then 1 else 0) → m' = m := by decide
   have hres : IsSubsetResilient (fun (b : Bool) (_ : Fin 1) => if b then (1 : Fin 2) else 0) 1 :=
-    fun log _ m hm => ⟨0, fun m' hm' _ heq => hm (by cases m <;> cases m' <;> simp_all)⟩
+    fun log _ m hm => ⟨0, fun m' hm' _ heq => hm (hinj m m' heq ▸ hm')⟩
   have h := airom_saltedHors_sqrt_exp_le (slack := 4) hres A hA (by norm_num)
   dsimp only at h
   have hSalt : Fintype.card (BitString 20) = 2 ^ 20 := by simp [BitString]

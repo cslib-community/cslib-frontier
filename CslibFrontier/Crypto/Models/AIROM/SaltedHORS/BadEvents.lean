@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedHORS.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedHORS.Planting
-import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -40,7 +39,7 @@ private theorem ite_exists_le_sum {ι : Type} (s : Finset ι) (p : ι → Prop) 
 /-- Probability over uniform `(a, sk)` that some `(a, i, sk i)` lies in `O.fixed` is at most
 `P / (|Salt| * |K|)`. -/
 public theorem prob_badKey_le {Salt K R : Type} {t P : ℕ}
-    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    [Fintype Salt] [DecidableEq Salt]
     [Fintype K] [Nonempty K] [DecidableEq K]
     (O : BitFixingOracle (Salt × Fin t × K) R P) :
     (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt,
@@ -59,24 +58,22 @@ public theorem prob_badKey_le {Salt K R : Type} {t P : ℕ}
     rw [← skDist_none]
     calc ∑ sk, (skDist (fun _ => none) sk).toReal *
             (if (a, i, sk i) ∈ O.fixed then (1 : ℝ) else 0)
-        = ∑ sk, ∑ x : K, (skDist (fun _ => none) sk).toReal *
-            ((if sk i = x then (1 : ℝ) else 0) * (if (a, i, x) ∈ O.fixed then (1 : ℝ) else 0)) :=
+        = ∑ sk, ∑ x : K,
+            (if sk i = x then (skDist (fun _ => none) sk).toReal *
+              (if (a, i, x) ∈ O.fixed then (1 : ℝ) else 0) else 0) :=
           Finset.sum_congr rfl fun sk _ => by
-            simp only [mul_ite, mul_one, mul_zero]
-            rw [Finset.sum_congr rfl fun x _ => show
-              (if (a, i, x) ∈ O.fixed then
-                if sk i = x then (skDist (fun _ => none) sk).toReal else 0 else 0) =
-              if sk i = x then
-                (if (a, i, x) ∈ O.fixed then (skDist (fun _ => none) sk).toReal else 0) else 0 by
-                split_ifs <;> rfl]
             simp only [Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
       _ = ∑ x : K, (∑ sk, (skDist (fun _ => none) sk).toReal *
             (if sk i = x then (1 : ℝ) else 0)) *
             (if (a, i, x) ∈ O.fixed then (1 : ℝ) else 0) := by
           rw [Finset.sum_comm]
-          exact Finset.sum_congr rfl fun x _ => by
-            rw [Finset.sum_mul]
-            exact Finset.sum_congr rfl fun sk _ => by ring
+          refine Finset.sum_congr rfl fun x _ => ?_
+          rw [Finset.sum_mul]
+          refine Finset.sum_congr rfl fun sk _ => ?_
+          simp only [mul_ite, mul_one, mul_zero]
+          by_cases h : sk i = x
+          · simp [h]
+          · simp [h]
       _ = _ := by simp_rw [skDist_marginal_eq (fun _ => none) rfl, ← Finset.mul_sum]
   have hcard :
       ∑ a : Salt, ∑ i : Fin t, ∑ x : K, (if (a, i, x) ∈ O.fixed then (1 : ℝ) else 0) =
@@ -107,7 +104,7 @@ public theorem prob_badKey_le {Salt K R : Type} {t P : ℕ}
 /-- Probability over uniform `(a, y)` that some `(ua, ui, ux)` in `O.fixed` with `ua = a` satisfies
 `O.vals (ua, ui, ux) = y ui` is at most `P / (|Salt| * |R|)`. -/
 public theorem prob_badY_le {Salt K R : Type} {t P : ℕ}
-    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    [Fintype Salt] [DecidableEq Salt]
     [Fintype R] [Nonempty R] [DecidableEq R]
     (O : BitFixingOracle (Salt × Fin t × K) R P) :
     (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt,

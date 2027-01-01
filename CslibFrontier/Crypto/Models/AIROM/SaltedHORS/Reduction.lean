@@ -48,7 +48,8 @@ variable {Salt K R Msg State : Type} {t k : ℕ}
 
 /-! ### Image-Hitting Oracle Program `winYProg` -/
 
-private noncomputable def interceptRev [DecidableEq Salt] [DecidableEq K]
+/-- Intercept revealed secret-key queries `(a, i, x)` (`rev i = some x`) with `y i`. -/
+noncomputable def interceptRev [DecidableEq Salt] [DecidableEq K]
     (a : Salt) (y : Fin t → R) (rev : Fin t → Option K) {α : Type} :
     ProbOracleComp (fun _ : Salt × Fin t × K => R) α →
       ProbOracleComp (fun _ : Salt × Fin t × K => R) α :=
@@ -56,7 +57,9 @@ private noncomputable def interceptRev [DecidableEq Salt] [DecidableEq K]
     if qa = a ∧ rev qi = some qx then pure (y qi)
     else ProbOracleComp.query (qa, qi, qx)
 
-private theorem run_interceptRev [DecidableEq Salt] [DecidableEq K]
+/-- Running `interceptRev a y rev p` against `H` equals running `p` against
+`blindOracle a y H rev`. -/
+theorem run_interceptRev [DecidableEq Salt] [DecidableEq K]
     (a : Salt) (y : Fin t → R) (H : Salt × Fin t × K → R) (rev : Fin t → Option K) {α : Type}
     (p : ProbOracleComp (fun _ : Salt × Fin t × K => R) α) :
     (interceptRev a y rev p).run (fun q => pure (H q)) =
@@ -64,9 +67,12 @@ private theorem run_interceptRev [DecidableEq Salt] [DecidableEq K]
   rw [interceptRev, run_simulate]
   congr 1
   funext ⟨qa, qi, qx⟩
-  by_cases h : qa = a ∧ rev qi = some qx <;> simp [h, blindOracle]
+  by_cases h : qa = a ∧ rev qi = some qx
+  · simp [h, blindOracle]
+  · simp [h, blindOracle]
 
-private theorem isQueryBounded_interceptRev [DecidableEq Salt] [DecidableEq K]
+/-- `interceptRev` preserves query bounds. -/
+theorem isQueryBounded_interceptRev [DecidableEq Salt] [DecidableEq K]
     (a : Salt) (y : Fin t → R) (rev : Fin t → Option K) {α : Type}
     {p : ProbOracleComp (fun _ : Salt × Fin t × K => R) α} {n : ℕ} (hp : p.IsQueryBounded n) :
     (interceptRev a y rev p).IsQueryBounded n := by
@@ -77,7 +83,8 @@ private theorem isQueryBounded_interceptRev [DecidableEq Salt] [DecidableEq K]
   · simp only [h, ↓reduceIte]
     exact .query (qa, qi, qx)
 
-private noncomputable def winYProg [DecidableEq Salt] [DecidableEq K]
+/-- Residual `y`-image-hitting oracle program after latching unrevealed secret-key hits. -/
+noncomputable def winYProg [DecidableEq Salt] [DecidableEq K]
     [DecidableEq Msg] [DecidableEq R]
     (S : Msg → Fin k → Fin t) (a : Salt) (sk : Fin t → K) (y : Fin t → R)
     (B : HorsChallenge Salt t k K R State →
@@ -107,14 +114,13 @@ private theorem prob_forge_le_hit_add_y
     ProbComp.eval ((horsVerifyM S a y m sig >>= fun ok =>
       pure (decide (m ∉ log ∧ (!true || (firstUncovered S log m).isSome) = true ∧ ok = true))).run
         fun q => pure (plantKey a sk H y q)) true ≤
-      (match firstUncovered S log m with
-        | some j => if m ∉ log ∧ sig j = sk (S m j) then (1 : ℝ≥0∞) else 0
-        | none => 0) +
+      hitKeyForgeTerm S log sk m sig +
       (match firstUncovered S log m with
         | some j =>
           if m ∉ log then if H (a, S m j, sig j) = y (S m j) then (1 : ℝ≥0∞) else 0 else 0
         | none => 0) := by
-  simp only [run_bind, run_horsVerifyM, run_pure, pure_bind, ProbComp.eval_pure, PMF.pure_apply]
+  simp only [run_bind, run_horsVerifyM, run_pure, pure_bind, ProbComp.eval_pure, PMF.pure_apply,
+    hitKeyForgeTerm]
   cases hj : firstUncovered S log m with
   | none => simp
   | some j =>
@@ -148,17 +154,24 @@ private theorem prob_winYProg_eq
   rw [winYProg, run_bind, run_interceptRev, ProbComp.eval_bind, PMF.bind_apply]
   refine tsum_congr fun resp => ?_
   cases resp with
-  | sign _ _ => cases rem <;> simp [run_pure, ProbComp.eval_pure, PMF.pure_apply]
+  | sign _ _ =>
+    cases rem with
+    | zero => simp [run_pure, ProbComp.eval_pure, PMF.pure_apply]
+    | succ _ => simp
   | forge m sig =>
     dsimp only
     cases hj : firstUncovered S log m with
     | none => simp [run_pure, ProbComp.eval_pure, PMF.pure_apply]
     | some j =>
-      by_cases hm : m ∉ log <;> by_cases hH : H (a, S m j, sig j) = y (S m j) <;>
-        simp [hm, hH, run_query, run_pure, ProbComp.eval_pure, PMF.pure_apply]
+      by_cases hm : m ∉ log
+      · by_cases hH : H (a, S m j, sig j) = y (S m j)
+        · simp [hm, hH, run_query, ProbComp.eval_pure, PMF.pure_apply]
+        · simp [hm, hH, run_query, ProbComp.eval_pure, PMF.pure_apply]
+      · simp [hm, run_pure, ProbComp.eval_pure, PMF.pure_apply]
 
-private theorem prob_real_le_hitKey_add_winY
-    [DecidableEq Salt] [DecidableEq K] [DecidableEq Msg] [DecidableEq R] [Nonempty R]
+/-- Decomposes the planted real-experiment forgery probability into `hitKeyMass` plus `winYProg`. -/
+theorem prob_real_le_hitKey_add_winY
+    [DecidableEq Salt] [DecidableEq K] [DecidableEq Msg] [DecidableEq R]
     (S : Msg → Fin k → Fin t) (a : Salt) (sk : Fin t → K) (y : Fin t → R)
     (H : Salt × Fin t × K → R)
     (B : HorsChallenge Salt t k K R State →
@@ -179,9 +192,7 @@ private theorem prob_real_le_hitKey_add_winY
         | rem' + 1 => ProbComp.eval ((saltedHorsLoopWith true S a y sk B rem' (m :: log)
             (some (st', horsSign S sk m))).run fun q => pure (plantKey a sk H y q)) true
     let cHit : HorsQuery Msg k K State → ℝ≥0∞
-      | .forge m sig => match firstUncovered S log m with
-        | some j => if m ∉ log ∧ sig j = sk (S m j) then 1 else 0
-        | none => 0
+      | .forge m sig => hitKeyForgeTerm S log sk m sig
       | .sign m st' => match rem with
         | 0 => 0
         | rem' + 1 => hitKeyMass S a y H B rem' (m :: log) (revealRev S rev m sk)
@@ -199,13 +210,23 @@ private theorem prob_real_le_hitKey_add_winY
           ProbComp.eval ((B ⟨a, y, st⟩).run fun q => pure (plantKey a sk H y q)) resp *
             c₁ resp := by
       rw [saltedHorsLoopWith, run_bind, ProbComp.eval_bind, PMF.bind_apply]
-      exact tsum_congr fun resp => by
-        cases resp <;> cases rem <;> simp [c₁, run_pure, ProbComp.eval_pure, PMF.pure_apply]
+      refine tsum_congr fun resp => ?_
+      cases resp with
+      | forge m sig => simp [c₁, ProbComp.eval_pure, PMF.pure_apply]
+      | sign m st' =>
+        cases rem with
+        | zero => simp [c₁, run_pure, ProbComp.eval_pure, PMF.pure_apply]
+        | succ _ => simp [c₁]
     rw [hlhs, prob_winYProg_eq S a sk y H B rem log rev st]
     unfold hitKeyMass
     refine prob_run_le_latch_add (plantKey a sk H y) (blindOracle a y H rev) (unrevHit a sk rev)
       (B ⟨a, y, st⟩) c₁ c₂ cHit (fun resp => by
-        cases resp <;> cases rem <;> first | exact PMF.coe_le_one _ _ | exact zero_le)
+        cases resp with
+        | forge _ _ => exact PMF.coe_le_one _ _
+        | sign _ _ =>
+          cases rem with
+          | zero => exact zero_le
+          | succ _ => exact PMF.coe_le_one _ _)
       (fun _ hno => plantKey_eq_blindOracle a sk y H hag hno) fun resp => by
         cases resp with
         | forge m sig => exact prob_forge_le_hit_add_y S a sk y H log m sig
@@ -218,11 +239,13 @@ private theorem prob_real_le_hitKey_add_winY
 
 /-! ### `cylinderAcc` Bound on `winYProg` -/
 
-private def avoidsY (a : Salt) (y : Fin t → R) (J : Finset (Salt × Fin t × K))
+/-- Invariant asserting that all `a`-salt entries of `z` on `J` avoid the planted image `y`. -/
+def avoidsY (a : Salt) (y : Fin t → R) (J : Finset (Salt × Fin t × K))
     (z : Salt × Fin t × K → R) : Prop :=
   ∀ i x, (a, i, x) ∈ J → z (a, i, x) ≠ y i
 
-private theorem cylinderAcc_query_hitY_le
+/-- Single-query `cylinderAcc` step bound preserving `avoidsY` across `O.fixed` and `J`. -/
+theorem cylinderAcc_query_hitY_le
     [Fintype Salt] [DecidableEq Salt] [Fintype K] [DecidableEq K]
     [Fintype R] [Nonempty R] [DecidableEq R]
     {P : ℕ} (O : BitFixingOracle (Salt × Fin t × K) R P) {a : Salt} {y : Fin t → R}
@@ -277,7 +300,8 @@ private theorem cylinderAcc_query_hitY_le
       rw [Finset.card_insert_of_notMem hqJ, mul_one_div, div_div, ← pow_succ']
   exact (hhit.trans hcore).trans_eq (by rw [mul_one_div, div_div, ← pow_succ'])
 
-private theorem cylinderAcc_bind_hitY_le
+/-- Bind `cylinderAcc` bound preserving `avoidsY` over an `n`-query-bounded prefix. -/
+theorem cylinderAcc_bind_hitY_le
     [Fintype Salt] [DecidableEq Salt] [Fintype K] [DecidableEq K]
     [Fintype R] [Nonempty R] [DecidableEq R]
     {P n m : ℕ} {α : Type} (O : BitFixingOracle (Salt × Fin t × K) R P) {a : Salt}
@@ -313,7 +337,8 @@ private theorem cylinderAcc_bind_hitY_le
           congr 2
           omega)
 
-private theorem cylinderAcc_winYProg_le
+/-- `cylinderAcc` upper bound `((rem + 1) * T + 1) / |R| ^ (|J| + 1)` on `winYProg`. -/
+theorem cylinderAcc_winYProg_le
     [Fintype Salt] [DecidableEq Salt] [Fintype K] [DecidableEq K]
     [Fintype R] [Nonempty R] [DecidableEq R] [DecidableEq Msg]
     {P T : ℕ} (O : BitFixingOracle (Salt × Fin t × K) R P)
