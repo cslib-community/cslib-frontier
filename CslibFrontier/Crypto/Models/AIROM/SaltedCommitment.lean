@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
 public import CslibFrontier.Crypto.Models.AIROM.SaltedCollision
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.FieldSimp
@@ -822,10 +823,6 @@ public theorem airom_saltedCommitHiding_le {S T P : ℕ}
 
 end HidingBounds
 
-private theorem log_two_lt_one : Real.log 2 < 1 :=
-  (Real.log_lt_iff_lt_exp two_pos).mpr
-    (by linarith [Real.add_one_lt_exp (one_ne_zero : (1 : ℝ) ≠ 0)])
-
 /-- **Asymptotic `AI-ROM` Salted Commitment Hiding.** Any family of `(S n, T n)`-`AI-ROM`
 adversaries with polynomially bounded advice and per-stage queries has negligible hiding advantage
 whenever `2 ^ n <= |Salt n|` and `2 ^ n <= |Rnd n|` eventually (for any output type `Out n`). -/
@@ -881,7 +878,7 @@ public theorem negligible_airom_saltedCommitHiding {Salt M Rnd Out State : ℕ �
         field_simp [hQpos'.ne']
       rw [mul_assoc (2 * Real.log 2), hQeq, hPeq]
       gcongr
-      linarith [log_two_lt_one]
+      linarith [Real.log_two_lt_one]
     have ht4 : ((2 : ℝ) ^ (n + 1))⁻¹ ≤ 1 / (2 : ℝ) ^ n := by
       rw [one_div]
       exact inv_anti₀ (by positivity) (pow_le_pow_right₀ (by norm_num) (Nat.le_succ n))
@@ -1214,7 +1211,7 @@ public theorem salted_vs_unsalted_hiding_separation :
       rw [Real.rpow_neg zero_le_two]
       norm_num
     rw [hSa, hR, h2pow] at h
-    linarith [log_two_lt_one]
+    linarith [Real.log_two_lt_one]
 
 /-! ### Non-Vacuity Witnesses -/
 
@@ -1258,7 +1255,7 @@ private example
     rw [Real.rpow_neg zero_le_two]
     norm_num
   rw [hSa, hR, h2pow] at h
-  linarith [log_two_lt_one]
+  linarith [Real.log_two_lt_one]
 
 private example :
     ∃ A : ∀ n, AIROMAdversary (BitString n × (Bool × BitString n)) Bool n
