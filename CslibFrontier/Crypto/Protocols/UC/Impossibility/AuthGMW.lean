@@ -508,12 +508,12 @@ private example :
      fun _ _ _ _ => (ProbComp.isQueryBounded_uniform Bool).bind fun _ =>
         OracleComp.IsCostBounded.pure _ 0,
      fun _ _ _ _ _ => OracleComp.IsCostBounded.pure _ 1⟩
-  refine ⟨by rw [hhalf]; norm_num, by rw [hhalf]; norm_num,
+  refine ⟨by norm_num [hhalf], by norm_num [hhalf],
     not_emulatesDummyWithin_fAuthGMW_forge (fun _ => 1) (halfAuthGMW 2) (openSc 0 1 true) 0
       0 10 (fun _ _ => (1 / 4 : ℝ≥0)) 0
       (fun _ _ => OracleComp.IsCostBounded.pure _ 0) (hStep 1 true)
       (by simp [openSc, AuthGMWScenario.queryBound]) (by decide) rfl
-      (by rw [hhalf]; norm_num),
+      (by norm_num [hhalf]),
     not_emulatesDummyWithin_fAuthGMW_equiv (fun _ => 1) (halfAuthGMW 2) 0 1
       (openSc 0 1 false) (openSc 0 1 true) 0 false true 0 20 (fun _ _ => (1 / 8 : ℝ≥0)) 0
       (by decide) (by decide) rfl rfl rfl
@@ -524,7 +524,7 @@ private example :
       (fun _ _ => OracleComp.IsCostBounded.pure _ 0)
       (hStep 0 false) (hStep 1 true)
       (by simp [openSc, AuthGMWScenario.queryBound])
-      (by rw [hhalf, hhalf]; norm_num)⟩
+      (by norm_num [hhalf])⟩
 
 -- Closed zero-baseline witness (`acceptProb = 0`, matching `fAuthGMW`'s exact `0` baseline).
 private example :

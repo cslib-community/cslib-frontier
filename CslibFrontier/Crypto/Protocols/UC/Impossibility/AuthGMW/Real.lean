@@ -32,7 +32,7 @@ two-session `mitmEnv` (`CslibFrontier.Crypto.Protocols.UC.Impossibility.AuthGMW.
 * `Cslib.Crypto.Protocols.UC.AuthGMWImpossibility.eval_exec_real_mitmEnv`: exact real-world
   independent-product law of `mitmEnv` when `owner != target`.
 * `Cslib.Crypto.Protocols.UC.AuthGMWImpossibility.succProbability_exec_real_mitmEnv`: exact
-  real-world acceptance probability `P.acceptProb (scA k) * P.acceptProb (scB k)` for `mitmEnv`.
+  real-world acceptance probability `P.acceptProb k (scA k) * P.acceptProb k (scB k)` for `mitmEnv`.
 -/
 
 namespace Cslib.Crypto.Protocols.UC.AuthGMWImpossibility
@@ -133,23 +133,15 @@ private theorem mergeSt_update_loc {n : ℕ} {S : Type} {active i : Fin n} (hi :
       Function.update (mergeSt active stReal loc) i v := by
   simp [mergeSt, Function.update_comm (Ne.symm hi)]
 
-private abbrev updDelReal {n : ℕ} {S : Type} (active dst : Fin n)
-    (sR : Fin n → Option S) (d' : S) : Fin n → Option S :=
-  if dst = active then Function.update sR active (some d') else sR
+private theorem uLoc {n : ℕ} {S : Type} (active : Fin n)
+    (stReal loc : Fin n → Option S) :
+    Function.update (mergeSt active stReal loc) active (loc active) = loc := by
+  simp [mergeSt]
 
-private abbrev updDelLoc {n : ℕ} {S : Type} (active dst : Fin n)
-    (l : Fin n → Option S) (d' : S) : Fin n → Option S :=
-  if dst = active then l else Function.update l dst (some d')
-
-private theorem mergeSt_deliver {n : ℕ} {S : Type} (active dst : Fin n)
-    (sR l : Fin n → Option S) (v : Option S) :
-    mergeSt active (if dst = active then Function.update sR active v else sR)
-      (if dst = active then l else Function.update l dst v) =
-    Function.update (mergeSt active sR l) dst v := by
-  by_cases hd : dst = active
-  · subst hd
-    simp [mergeSt_update_real]
-  · simp [hd, mergeSt_update_loc]
+private theorem uReal {n : ℕ} {S : Type} (active : Fin n)
+    (stReal loc : Fin n → Option S) :
+    Function.update stReal active (mergeSt active stReal loc active) = stReal := by
+  simp [mergeSt]
 
 private def directFromComp {n : ℕ} {S Msg : Type}
     (P : PlainAuthGMWProtocol n S Msg) (κ : ℕ) (sc : AuthGMWScenario n)
@@ -192,13 +184,15 @@ private theorem acceptGame_eq_resample {n : ℕ} {S Msg : Type}
 
 /-! ### Single-step and runner execution laws -/
 
+private abbrev PlainComp (n : ℕ) (Msg α : Type) :=
+  ProbOracleComp
+    (execSpec n (AuthGMWInput n) AuthGMWOutput
+      (RoutedNetQ n (AuthGMWInput n) (PlainAuthGMWNetQ n Msg))
+      (RoutedNetR AuthGMWOutput (Option Msg))) α
+
 private theorem runFrom_plain_inl {n : ℕ} {S Msg α : Type} (P : PlainAuthGMWProtocol n S Msg)
     (κ : ℕ) (i : Fin n) (x : AuthGMWInput n)
-    (k : Option AuthGMWOutput → ProbOracleComp
-      (execSpec n (AuthGMWInput n) AuthGMWOutput
-        (RoutedNetQ n (AuthGMWInput n) (PlainAuthGMWNetQ n Msg))
-        (RoutedNetR AuthGMWOutput (Option Msg))) α)
-    (st : Fin n → Option S) :
+    (k : Option AuthGMWOutput → PlainComp n Msg α) (st : Fin n → Option S) :
     Machine.closeEval ((corruptRouter (∅ : Finset (Fin n)) (P.toProtocol κ ∅)).runFrom
         (queryParty i x >>= k) (plainSt P κ st)) =
       match st i with
@@ -228,11 +222,7 @@ private theorem runFrom_plain_inl {n : ℕ} {S Msg α : Type} (P : PlainAuthGMWP
 
 private theorem runFrom_plain_step {n : ℕ} {S Msg α : Type} (P : PlainAuthGMWProtocol n S Msg)
     (κ : ℕ) (src dst : Fin n)
-    (k : RoutedNetR AuthGMWOutput (Option Msg) → ProbOracleComp
-      (execSpec n (AuthGMWInput n) AuthGMWOutput
-        (RoutedNetQ n (AuthGMWInput n) (PlainAuthGMWNetQ n Msg))
-        (RoutedNetR AuthGMWOutput (Option Msg))) α)
-    (st : Fin n → Option S) :
+    (k : RoutedNetR AuthGMWOutput (Option Msg) → PlainComp n Msg α) (st : Fin n → Option S) :
     Machine.closeEval ((corruptRouter (∅ : Finset (Fin n)) (P.toProtocol κ ∅)).runFrom
         (queryAdv (.inr (.step src dst)) >>= k) (plainSt P κ st)) =
       match st src with
@@ -270,11 +260,7 @@ private theorem runFrom_plain_step {n : ℕ} {S Msg α : Type} (P : PlainAuthGMW
 
 private theorem runFrom_plain_deliver {n : ℕ} {S Msg α : Type}
     (P : PlainAuthGMWProtocol n S Msg) (κ : ℕ) (src dst : Fin n) (m : Msg)
-    (k : RoutedNetR AuthGMWOutput (Option Msg) → ProbOracleComp
-      (execSpec n (AuthGMWInput n) AuthGMWOutput
-        (RoutedNetQ n (AuthGMWInput n) (PlainAuthGMWNetQ n Msg))
-        (RoutedNetR AuthGMWOutput (Option Msg))) α)
-    (st : Fin n → Option S) :
+    (k : RoutedNetR AuthGMWOutput (Option Msg) → PlainComp n Msg α) (st : Fin n → Option S) :
     Machine.closeEval ((corruptRouter (∅ : Finset (Fin n)) (P.toProtocol κ ∅)).runFrom
         (queryAdv (.inr (.deliver src dst m)) >>= k) (plainSt P κ st)) =
       match st dst with
@@ -312,11 +298,7 @@ private theorem runFrom_plain_deliver {n : ℕ} {S Msg α : Type}
 
 private theorem runFrom_runHonestSched {n : ℕ} {S Msg α : Type}
     (P : PlainAuthGMWProtocol n S Msg) (κ : ℕ) (sched : List (Fin n × Fin n))
-    (k : Unit → ProbOracleComp
-      (execSpec n (AuthGMWInput n) AuthGMWOutput
-        (RoutedNetQ n (AuthGMWInput n) (PlainAuthGMWNetQ n Msg))
-        (RoutedNetR AuthGMWOutput (Option Msg))) α)
-    (st : Fin n → Option S) :
+    (k : Unit → PlainComp n Msg α) (st : Fin n → Option S) :
     Machine.closeEval ((corruptRouter (∅ : Finset (Fin n)) (P.toProtocol κ ∅)).runFrom
         (runHonestSched Msg sched >>= k) (plainSt P κ st)) =
       (runDirectSched P κ sched st).eval.bind fun st' =>
@@ -347,11 +329,7 @@ private theorem runFrom_runHonestSched {n : ℕ} {S Msg α : Type}
 
 private theorem runFrom_runHonestInputs {n : ℕ} {S Msg α : Type}
     (P : PlainAuthGMWProtocol n S Msg) (κ : ℕ) (ops : List (Fin n × AuthGMWInput n))
-    (k : Unit → ProbOracleComp
-      (execSpec n (AuthGMWInput n) AuthGMWOutput
-        (RoutedNetQ n (AuthGMWInput n) (PlainAuthGMWNetQ n Msg))
-        (RoutedNetR AuthGMWOutput (Option Msg))) α)
-    (st : Fin n → Option S) :
+    (k : Unit → PlainComp n Msg α) (st : Fin n → Option S) :
     Machine.closeEval ((corruptRouter (∅ : Finset (Fin n)) (P.toProtocol κ ∅)).runFrom
         (runHonestInputs Msg ops >>= k) (plainSt P κ st)) =
       (runDirectInputs P κ ops st).eval.bind fun st' =>
@@ -369,79 +347,39 @@ private theorem runFrom_runHonestInputs {n : ℕ} {S Msg α : Type}
       simp only [ProbComp.eval_bind, PMF.bind_bind]
       exact congrArg (PMF.bind _) (funext fun _ => ih _)
 
-private theorem runFrom_deliverForgeStep {n : ℕ} {S Msg α : Type}
-    (P : PlainAuthGMWProtocol n S Msg) (κ : ℕ) (active src dst : Fin n) (m : Msg)
-    (k : (Fin n → Option S) → ProbOracleComp
-      (execSpec n (AuthGMWInput n) AuthGMWOutput
-        (RoutedNetQ n (AuthGMWInput n) (PlainAuthGMWNetQ n Msg))
-        (RoutedNetR AuthGMWOutput (Option Msg))) α)
-    (stReal loc1 : Fin n → Option S) :
-    Machine.closeEval ((corruptRouter (∅ : Finset (Fin n)) (P.toProtocol κ ∅)).runFrom
-        (forgeDeliverStep P κ active src dst m loc1 >>= k) (plainSt P κ stReal)) =
-      match mergeSt active stReal loc1 dst with
-      | none =>
-        Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom
-          (k loc1) (plainSt P κ stReal))
-      | some d =>
-        (P.recv κ dst src m d).eval.bind fun d' =>
-          Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom
-            (k (updDelLoc active dst loc1 d'))
-            (plainSt P κ (updDelReal active dst stReal d'))) := by
-  dsimp only [forgeDeliverStep]
-  by_cases hd : dst = active
-  · subst hd
-    simp only [↓reduceIte, mergeSt_self, bind_assoc, pure_bind, updDelLoc, updDelReal]
-    rw [runFrom_plain_deliver]
-  · simp only [hd, ↓reduceIte, mergeSt_ne hd, updDelLoc, updDelReal]
-    cases loc1 dst with
-    | none => simp only [pure_bind]
-    | some d => rw [bind_assoc, Machine.closeEval_runFrom_sample_bind]; simp only [pure_bind]
-
 private theorem runFrom_forgeSchedStep_deliver {n : ℕ} {S Msg α : Type}
     (P : PlainAuthGMWProtocol n S Msg) (κ : ℕ) (active src dst : Fin n) (m : Msg)
-    (k : (Fin n → Option S) → ProbOracleComp
-      (execSpec n (AuthGMWInput n) AuthGMWOutput
-        (RoutedNetQ n (AuthGMWInput n) (PlainAuthGMWNetQ n Msg))
-        (RoutedNetR AuthGMWOutput (Option Msg))) α)
-    (stReal loc1 : Fin n → Option S) (locActive : Option S) (hloc : loc1 active = locActive) :
+    (k : (Fin n → Option S) → PlainComp n Msg α) (stReal loc1 : Fin n → Option S)
+    (locActive : Option S) (hloc : loc1 active = locActive) :
     Machine.closeEval ((corruptRouter (∅ : Finset (Fin n)) (P.toProtocol κ ∅)).runFrom
         (forgeDeliverStep P κ active src dst m loc1 >>= k) (plainSt P κ stReal)) =
       (directDeliverStep P κ src dst m (mergeSt active stReal loc1)).eval.bind fun st' =>
         Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom
           (k (Function.update st' active locActive))
           (plainSt P κ (Function.update stReal active (st' active)))) := by
-  refine (runFrom_deliverForgeStep P κ active src dst m k stReal loc1).trans ?_
-  dsimp only [directDeliverStep]
-  cases mergeSt active stReal loc1 dst with
-  | none =>
-    rw [← hloc]
-    simp only [ProbComp.eval_pure, PMF.pure_bind, mergeSt, Function.update_idem,
-      Function.update_self, Function.update_eq_self]
-  | some d =>
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-    refine congrArg (PMF.bind _) (funext fun d' => ?_)
-    have h1 : Function.update (Function.update (mergeSt active stReal loc1) dst (some d')) active
-        locActive = updDelLoc active dst loc1 d' := by
-      rw [← mergeSt_deliver, mergeSt, Function.update_idem]
-      by_cases hd : dst = active
-      · simp [hd, updDelLoc, hloc]
-      · simp [hd, updDelLoc, Function.update_of_ne (Ne.symm hd), hloc]
-    have h2 : Function.update stReal active
-        (Function.update (mergeSt active stReal loc1) dst (some d') active) =
-        updDelReal active dst stReal d' := by
-      by_cases hd : dst = active
-      · subst hd
-        simp [updDelReal]
-      · simp [hd, updDelReal, Function.update_of_ne (Ne.symm hd), mergeSt_self]
-    rw [h1, h2]
+  subst hloc
+  dsimp only [forgeDeliverStep, directDeliverStep]
+  by_cases hd : dst = active
+  · subst hd
+    simp only [↓reduceIte, mergeSt_self, bind_assoc, pure_bind]
+    rw [runFrom_plain_deliver]
+    cases stReal dst with
+    | none => simp only [ProbComp.eval_pure, PMF.pure_bind, uLoc, uReal]
+    | some d =>
+      simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind,
+        mergeSt, Function.update_idem, Function.update_self, Function.update_eq_self]
+  · simp only [hd, ↓reduceIte, mergeSt_ne hd]
+    cases loc1 dst with
+    | none => simp only [pure_bind, ProbComp.eval_pure, PMF.pure_bind, uLoc, uReal]
+    | some d =>
+      rw [bind_assoc, Machine.closeEval_runFrom_sample_bind]
+      simp only [pure_bind, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+      refine congrArg (PMF.bind _) (funext fun d' => ?_)
+      rw [← mergeSt_update_loc hd, uReal, ← Function.update_of_ne (Ne.symm hd) (some d') loc1, uLoc]
 
 private theorem runFrom_forgeSchedStep {n : ℕ} {S Msg α : Type}
     (P : PlainAuthGMWProtocol n S Msg) (κ : ℕ) (active src dst : Fin n)
-    (k : (Fin n → Option S) → ProbOracleComp
-      (execSpec n (AuthGMWInput n) AuthGMWOutput
-        (RoutedNetQ n (AuthGMWInput n) (PlainAuthGMWNetQ n Msg))
-        (RoutedNetR AuthGMWOutput (Option Msg))) α)
-    (stReal loc : Fin n → Option S) :
+    (k : (Fin n → Option S) → PlainComp n Msg α) (stReal loc : Fin n → Option S) :
     Machine.closeEval ((corruptRouter (∅ : Finset (Fin n)) (P.toProtocol κ ∅)).runFrom
         (forgeSchedStep P κ active src dst loc >>= k) (plainSt P κ stReal)) =
       (directSchedStep P κ src dst (mergeSt active stReal loc)).eval.bind fun st' =>
@@ -453,39 +391,29 @@ private theorem runFrom_forgeSchedStep {n : ℕ} {S Msg α : Type}
     simp only [forgeSchedStep, directSchedStep, ↓reduceIte, mergeSt_self, bind_assoc]
     rw [runFrom_plain_step]
     cases stReal src with
-    | none =>
-      simp only [pure_bind, ProbComp.eval_pure, PMF.pure_bind, mergeSt, Function.update_idem,
-        Function.update_self, Function.update_eq_self]
+    | none => simp only [pure_bind, ProbComp.eval_pure, PMF.pure_bind, uLoc, uReal]
     | some s =>
       simp only [ProbComp.eval_bind, PMF.bind_bind]
       refine congrArg (PMF.bind _) (funext fun ⟨m?, s'⟩ => ?_)
       cases m? with
       | none =>
-        simp only [pure_bind, ProbComp.eval_pure, PMF.pure_bind, mergeSt, Function.update_idem,
-          Function.update_self, Function.update_eq_self]
+        simp only [pure_bind, ProbComp.eval_pure, PMF.pure_bind, mergeSt,
+          Function.update_idem, Function.update_self, Function.update_eq_self]
       | some m =>
         simpa only [mergeSt_update_real, Function.update_idem] using
           runFrom_forgeSchedStep_deliver P κ src src dst m k
             (Function.update stReal src (some s')) loc (loc src) rfl
   · simp only [forgeSchedStep, directSchedStep, hs, ↓reduceIte, mergeSt_ne hs]
     cases loc src with
-    | none =>
-      simp only [pure_bind, ProbComp.eval_pure, PMF.pure_bind, mergeSt, Function.update_idem,
-        Function.update_self, Function.update_eq_self]
+    | none => simp only [pure_bind, ProbComp.eval_pure, PMF.pure_bind, uLoc, uReal]
     | some s =>
       rw [bind_assoc, Machine.closeEval_runFrom_sample_bind]
       simp only [ProbComp.eval_bind, PMF.bind_bind]
       refine congrArg (PMF.bind _) (funext fun ⟨m?, s'⟩ => ?_)
       cases m? with
       | none =>
-        have h1 : Function.update (Function.update (mergeSt active stReal loc) src (some s')) active
-            (loc active) = Function.update loc src (some s') := by
-          rw [← mergeSt_update_loc hs, mergeSt, Function.update_idem,
-            Function.update_eq_self_iff.mpr (Function.update_of_ne (Ne.symm hs) (some s') loc).symm]
-        have h2 : Function.update stReal active
-            (Function.update (mergeSt active stReal loc) src (some s') active) = stReal := by
-          rw [Function.update_of_ne (Ne.symm hs), mergeSt_self, Function.update_eq_self]
-        simp only [pure_bind, ProbComp.eval_pure, PMF.pure_bind, h1, h2]
+        simp only [pure_bind, ProbComp.eval_pure, PMF.pure_bind]
+        rw [← mergeSt_update_loc hs, uReal, ← Function.update_of_ne (Ne.symm hs) _ loc, uLoc]
       | some m =>
         simpa only [mergeSt_update_loc hs] using
           runFrom_forgeSchedStep_deliver P κ active src dst m k stReal
@@ -495,11 +423,7 @@ private theorem runFrom_forgeSchedStep {n : ℕ} {S Msg α : Type}
 private theorem runFrom_runForgeSched {n : ℕ} {S Msg α : Type}
     (P : PlainAuthGMWProtocol n S Msg) (κ : ℕ) (active : Fin n)
     (sched : List (Fin n × Fin n))
-    (k : (Fin n → Option S) → ProbOracleComp
-      (execSpec n (AuthGMWInput n) AuthGMWOutput
-        (RoutedNetQ n (AuthGMWInput n) (PlainAuthGMWNetQ n Msg))
-        (RoutedNetR AuthGMWOutput (Option Msg))) α)
-    (stReal loc : Fin n → Option S) :
+    (k : (Fin n → Option S) → PlainComp n Msg α) (stReal loc : Fin n → Option S) :
     Machine.closeEval ((corruptRouter (∅ : Finset (Fin n)) (P.toProtocol κ ∅)).runFrom
         (runForgeSched P κ active sched loc >>= k) (plainSt P κ stReal)) =
       (runDirectSched P κ sched (mergeSt active stReal loc)).eval.bind fun st' =>
@@ -509,25 +433,19 @@ private theorem runFrom_runForgeSched {n : ℕ} {S Msg α : Type}
   induction sched generalizing stReal loc with
   | nil =>
     simp only [runForgeSched, runDirectSched, pure_bind, ProbComp.eval_pure, PMF.pure_bind,
-      mergeSt, Function.update_idem, Function.update_self, Function.update_eq_self]
+      uLoc, uReal]
   | cons p rest ih =>
     rcases p with ⟨src, dst⟩
     simp only [runForgeSched, runDirectSched, bind_assoc, ProbComp.eval_bind, PMF.bind_bind]
     rw [runFrom_forgeSchedStep]
     refine congrArg (PMF.bind _) (funext fun st1 => ?_)
-    have h := ih (Function.update stReal active (st1 active))
-      (Function.update st1 active (loc active))
-    simpa only [mergeSt, Function.update_idem, Function.update_self,
-      Function.update_eq_self] using h
+    simpa [mergeSt] using
+      ih (Function.update stReal active (st1 active)) (Function.update st1 active (loc active))
 
 private theorem runFrom_runForgeInputs {n : ℕ} {S Msg α : Type}
     (P : PlainAuthGMWProtocol n S Msg) (κ : ℕ) (active : Fin n)
     (ops : List (Fin n × AuthGMWInput n))
-    (k : (Fin n → Option S) → ProbOracleComp
-      (execSpec n (AuthGMWInput n) AuthGMWOutput
-        (RoutedNetQ n (AuthGMWInput n) (PlainAuthGMWNetQ n Msg))
-        (RoutedNetR AuthGMWOutput (Option Msg))) α)
-    (stReal loc : Fin n → Option S) :
+    (k : (Fin n → Option S) → PlainComp n Msg α) (stReal loc : Fin n → Option S) :
     Machine.closeEval ((corruptRouter (∅ : Finset (Fin n)) (P.toProtocol κ ∅)).runFrom
         (runForgeInputs P κ active ops loc >>= k) (plainSt P κ stReal)) =
       (runDirectInputs P κ ops (mergeSt active stReal loc)).eval.bind fun st' =>
@@ -537,7 +455,7 @@ private theorem runFrom_runForgeInputs {n : ℕ} {S Msg α : Type}
   induction ops generalizing stReal loc with
   | nil =>
     simp only [runForgeInputs, runDirectInputs, pure_bind, ProbComp.eval_pure, PMF.pure_bind,
-      mergeSt, Function.update_idem, Function.update_self, Function.update_eq_self]
+      uLoc, uReal]
   | cons p rest ih =>
     rcases p with ⟨i, x⟩
     dsimp only [runForgeInputs, runDirectInputs]
@@ -564,11 +482,7 @@ private theorem runFrom_runForgeInputs {n : ℕ} {S Msg α : Type}
 
 private theorem runFrom_runForgeSession_map {n : ℕ} {S Msg α : Type}
     (P : PlainAuthGMWProtocol n S Msg) (κ : ℕ) (active : Fin n) (sc : AuthGMWScenario n)
-    (k : Bool → ProbOracleComp
-      (execSpec n (AuthGMWInput n) AuthGMWOutput
-        (RoutedNetQ n (AuthGMWInput n) (PlainAuthGMWNetQ n Msg))
-        (RoutedNetR AuthGMWOutput (Option Msg))) α)
-    (stReal : Fin n → Option S)
+    (k : Bool → PlainComp n Msg α) (stReal : Fin n → Option S)
     (hk : ∀ b v,
       (Machine.closeEval ((corruptRouter (∅ : Finset (Fin n)) (P.toProtocol κ ∅)).runFrom
         (k b) (plainSt P κ (Function.update stReal active v)))).map Prod.fst =
@@ -781,7 +695,7 @@ public theorem eval_exec_real_mitmEnv {n : ℕ} {S Msg : Type}
   pmf_swap
 
 /-- Exact real-world success probability of `mitmEnv` at `C = empty` when `owner != target`:
-`P.acceptProb (scA k) * P.acceptProb (scB k)`. -/
+`P.acceptProb k (scA k) * P.acceptProb k (scB k)`. -/
 public theorem succProbability_exec_real_mitmEnv {n : ℕ} {S Msg : Type}
     (P : PlainAuthGMWProtocol n S Msg) {owner target : Fin n} (hne : owner ≠ target)
     (scA scB : ℕ → AuthGMWScenario n) (κ : ℕ) (z : List Bool) :

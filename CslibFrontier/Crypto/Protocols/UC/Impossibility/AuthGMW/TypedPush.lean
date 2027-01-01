@@ -413,12 +413,12 @@ private example :
       ¬ Game.IndistinguishableWithin
           (ucTypedPushGame coinWireProtocol.toProtocol (dummyAdversary 2 _ _) (fun _ _ => 17))
           (ucTypedPushGame (fAuthGMW 2 fun _ => 1).toProtocol Sim fuelI)
-          (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 4 : ℝ≥0)) :=
-  ⟨by rw [coinWireProtocol_acceptProb]; norm_num,
-   by rw [coinWireProtocol_acceptProb]; norm_num,
-   fun Sim fuelI =>
-     not_plainAuthGMW_forge_typedPush_indistinguishableWithin_of_lt (fun _ => 1) coinWireProtocol
-       (fun _ => wireSc) 0 Sim (κ := 0) (r := ()) (z := []) (by decide) rfl trivial (by decide)
-       (by rw [coinWireProtocol_acceptProb]; norm_num)⟩
+          (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 4 : ℝ≥0)) := by
+  refine ⟨?_, ?_, fun Sim fuelI =>
+    not_plainAuthGMW_forge_typedPush_indistinguishableWithin_of_lt (fun _ => 1) coinWireProtocol
+      (fun _ => wireSc) 0 Sim (κ := 0) (r := ()) (z := []) (by decide) rfl trivial (by decide) ?_⟩
+  all_goals
+    rw [coinWireProtocol_acceptProb]
+    norm_num
 
 end Cslib.Crypto.Protocols.UC.AuthGMWImpossibility.TypedPush
