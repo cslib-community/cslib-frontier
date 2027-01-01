@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Algorithms.Lean.MaxFlow.RealFlow
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fintype.Sum
-import CslibFrontier.Algorithms.Lean.MaxFlow.CapacitatedBipartite
+import CslibFrontier.Algorithms.Lean.MaxFlow.Basic
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -50,24 +50,6 @@ inductive FlowVertex (I G : Type*) where
   | sink
   deriving DecidableEq
 
-/-- The market-flow vertex representation is the shared source-left-right-sink bipartite
-representation, with goods on the left and buyers on the right. -/
-private def flowVertexEquiv (I G : Type*) : FlowVertex I G ≃ BipartiteVertex G I where
-  toFun
-    | .source => .source
-    | .good g => .left g
-    | .buyer i => .right i
-    | .sink => .sink
-  invFun
-    | .source => .source
-    | .left g => .good g
-    | .right i => .buyer i
-    | .sink => .sink
-  left_inv v := by cases v <;> rfl
-  right_inv v := by cases v <;> rfl
-
-attribute [local simp] flowVertexEquiv reindexBipartiteCapacity
-
 instance instFintypeFlowVertex {I G : Type*} [Fintype I] [Fintype G] :
     Fintype (FlowVertex I G) :=
   Fintype.ofEquiv ((Unit ⊕ G) ⊕ (I ⊕ Unit))
@@ -88,9 +70,9 @@ private theorem sum_flowVertex {I G M : Type*} [Fintype I] [Fintype G] [AddCommM
     (h : FlowVertex I G → M) :
     ∑ v : FlowVertex I G, h v =
       h .source + (∑ g : G, h (.good g)) + ((∑ i : I, h (.buyer i)) + h .sink) := by
-  rw [← (flowVertexEquiv I G).symm.sum_comp, sum_bipartiteVertex]
-  simp only [flowVertexEquiv, Equiv.coe_fn_symm_mk]
-  ac_rfl
+  change ∑ v ∈ Finset.univ.map _, h v = _
+  simp only [Finset.sum_map, Equiv.toEmbedding_apply, Fintype.sum_sum_type, Fintype.sum_unique]
+  rfl
 
 section BipartiteNetwork
 
@@ -113,20 +95,19 @@ buyers `B ⊆ I`, capacities `a`, `b`, and bipartite edge relation `E : G → I 
 noncomputable def bipCap (A : Finset G) (B : Finset I)
     (a : G → ℝ) (b : I → ℝ) (E : G → I → Prop) :
     FlowVertex I G → FlowVertex I G → ℝ :=
-  open scoped Classical in
-    reindexBipartiteCapacity (flowVertexEquiv I G)
-      (fun g => if g ∈ A then a g else 0)
-      (fun g i => if g ∈ A ∧ i ∈ B ∧ E g i then bigM A B a b else 0)
-      (fun i => if i ∈ B then b i else 0)
+  open scoped Classical in fun u v =>
+    match u, v with
+    | .source, .good g => if g ∈ A then a g else 0
+    | .good g, .buyer i => if g ∈ A ∧ i ∈ B ∧ E g i then bigM A B a b else 0
+    | .buyer i, .sink => if i ∈ B then b i else 0
+    | _, _ => 0
 
 /-- Entries of `bipCap A B a b E` are nonnegative when `a` on `A` and `b` on `B` are nonnegative. -/
 theorem bipCap_nonneg {A : Finset G} {B : Finset I} {a : G → ℝ} {b : I → ℝ}
     {E : G → I → Prop} (ha : ∀ g ∈ A, 0 ≤ a g) (hb : ∀ i ∈ B, 0 ≤ b i)
     (u v : FlowVertex I G) : 0 ≤ bipCap A B a b E u v := by
   have hM := bigM_nonneg ha hb
-  cases u <;> cases v <;>
-    simp only [bipCap, reindexBipartiteCapacity, flowVertexEquiv, Equiv.coe_fn_mk,
-      bipartiteCapacity] <;> try exact le_rfl
+  cases u <;> cases v <;> simp only [bipCap] <;> try exact le_rfl
   all_goals split_ifs with h <;> try exact le_rfl
   · exact ha _ h
   · exact hM
@@ -317,8 +298,10 @@ private theorem cutWeight_bipCap {A : Finset G} {B : Finset I} {a : G → ℝ} {
         open scoped Classical in if E g i then bigM A B a b else 0) +
       (∑ i ∈ cutBuyers B X, b i) := by
   classical
-  rw [bipCap, reindexBipartiteCapacity_cutWeight_eq (flowVertexEquiv I G) _ _ _ hs ht]
-  simp only [flowVertexEquiv, Equiv.coe_fn_symm_mk]
+  rw [cutWeight_eq_sum_ite, sum_flowVertex]
+  simp_rw [sum_flowVertex]
+  simp only [bipCap, hs, ht, not_false_eq_true, true_and, and_true, false_and, ite_self,
+    Finset.sum_const_zero, zero_add, add_zero]
   congr 1
   · congr 1
     · rw [← Finset.univ_inter (A \ cutGoods A X), ← Finset.sum_ite_mem]
@@ -535,9 +518,7 @@ theorem isFeasibleRealFlow_toRealFlow {A : Finset G} {B : Finset I}
     · exact Finset.sum_nonneg fun i _ => hf.1 _ i
     · exact hf.1 _ _
     · exact Finset.sum_nonneg fun g _ => hf.1 g _
-  · cases u <;> cases v <;>
-    simp only [toRealFlow, bipCap, reindexBipartiteCapacity, flowVertexEquiv,
-      Equiv.coe_fn_mk, bipartiteCapacity] <;> try exact le_rfl
+  · cases u <;> cases v <;> simp only [toRealFlow, bipCap] <;> try exact le_rfl
     · split_ifs with hgA
       · exact (hf.sum_buyers_of_subset (Finset.subset_univ B) _).trans_le (hf.2.2.1 _ hgA)
       · exact (Finset.sum_eq_zero fun i _ => hf.eq_zero_of_notMem_goods hgA i).le
@@ -587,8 +568,7 @@ theorem isBipFlow_ofRealFlow {A : Finset G} {B : Finset I}
     simpa [ofRealFlow, h0] using hcons.symm
   have hbip : IsBipFlow A B a b E (ofRealFlow F) :=
     ⟨fun _ _ => hF.1 _ _,
-      fun g i hpos => by_contra fun h => hpos.ne' (hzero (by
-        simp [bipCap, h])),
+      fun g i hpos => by_contra fun h => hpos.ne' (hzero (by simp [bipCap, h])),
       fun g hgA => ((Finset.sum_le_univ_sum_of_nonneg fun _ => hF.1 _ _).trans_eq
         (hsrc_eq g).symm).trans (by simpa [bipCap, hgA] using hF.2.1 .source (.good g)),
       fun i hiB => ((Finset.sum_le_univ_sum_of_nonneg fun _ => hF.1 _ _).trans_eq
@@ -614,7 +594,8 @@ theorem exists_nat_bipFlow [Finite I] [Finite G] {A : Finset G} {B : Finset I}
     | .buyer i, .sink => if i ∈ B then b i else 0
     | _, _ => 0
   have hW (u v : FlowVertex I G) : (W u v : ℝ) = bipCap A B (a ·) (b ·) E u v := by
-    cases u <;> cases v <;> simp [W, bipCap, bigM]
+    cases u <;> cases v <;> simp only [W, bipCap, bigM, Nat.cast_zero] <;>
+      split_ifs <;> simp only [Nat.cast_zero, Nat.cast_add, Nat.cast_sum, Nat.cast_one]
   obtain ⟨f, X, -, hX, hval⟩ := (Network.mk W .source .sink).exists_maxFlow_eq_minCut (by simp)
   obtain ⟨hbip, -, -, hnet⟩ := isBipFlow_ofRealFlow (A := A) (B := B) (a := (a ·)) (b := (b ·))
     (E := E) (F := fun e => (f e.1 e.2 : ℝ))
@@ -692,14 +673,12 @@ theorem residual_bipCap_good_iff (ha : ∀ g ∈ A, 0 ≤ a g) (hb : ∀ i ∈ B
   classical
   refine ⟨fun hres => ?_, fun ⟨i, hw, hg, hi, hE⟩ => Or.inl <| by
     subst hw
-    simp only [bipCap, reindexBipartiteCapacity, flowVertexEquiv, Equiv.coe_fn_mk,
-      bipartiteCapacity, hg, hi, hE, and_self, ↓reduceIte]
+    simp only [bipCap, hg, hi, hE, and_self, ↓reduceIte]
     exact (isBipFlow_ofRealFlow hF).1.lt_bigM ha hb hg hi⟩
   cases w with
   | source => exact absurd rfl hw
   | sink | good _ => exact (not_residual_of_cap_zero hF rfl rfl hres).elim
-  | buyer i => exact ⟨i, rfl, by_contra fun h => not_residual_of_cap_zero hF (by
-        simp [bipCap, h])
+  | buyer i => exact ⟨i, rfl, by_contra fun h => not_residual_of_cap_zero hF (by simp [bipCap, h])
       rfl hres⟩
 
 /-- Outgoing residual arcs of a feasible flow `F` on `bipCap A B a b E` from `.buyer i` are
@@ -718,13 +697,9 @@ theorem residual_bipCap_buyer_iff {F : FlowVertex I G × FlowVertex I G → ℝ}
   | source | buyer _ => exact (not_residual_of_cap_zero hF rfl rfl hres).elim
   | sink =>
     by_cases hiB : i ∈ B
-    · exact Or.inl ⟨rfl, hiB, hres.elim (by
-        simp only [bipCap, reindexBipartiteCapacity, flowVertexEquiv, Equiv.coe_fn_mk,
-          bipartiteCapacity, hiB, ↓reduceIte]
-        exact id) fun h =>
+    · exact Or.inl ⟨rfl, hiB, hres.elim (by simp [bipCap, hiB]) fun h =>
         absurd h ((hF.2.1 .sink (.buyer i)).trans_eq rfl).not_gt⟩
-    · exact (not_residual_of_cap_zero hF (by
-        simp [bipCap, hiB]) rfl hres).elim
+    · exact (not_residual_of_cap_zero hF (by simp [bipCap, hiB]) rfl hres).elim
   | good g =>
     exact Or.inr ⟨g, rfl, hres.elim (fun h => absurd h (hF.1 (.buyer i) (.good g)).not_gt) id⟩
 
