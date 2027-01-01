@@ -649,7 +649,7 @@ private theorem shoup_root_pow_basis_repr {K L : Type*} [Field K] [Field L] [Alg
     ← pb.basis_eq_pow j, map_smul, smul_apply, Basis.repr_self, Finsupp.single_apply]
   by_cases h : j = i
   · simp [h, show n % pb.dim = i.val from congrArg Fin.val h]
-  · simp [h, Ne.symm h, show n % pb.dim ≠ i.val from fun he => h (Fin.ext he)]
+  · simp [Ne.symm h, show n % pb.dim ≠ i.val from fun he => h (Fin.ext he)]
 
 private theorem shoupBeta_minpoly_natDegree {K L : Type*} [Field K] [Field L]
     [Algebra K L] [Algebra (ZMod 2) L] [Module.Finite (ZMod 2) L] [CharP L 2]
@@ -688,11 +688,11 @@ private theorem shoupBeta_minpoly_natDegree {K L : Type*} [Field K] [Field L]
     · simp only [zero_mul, pow_zero, pow_one]
     · intro s hs hs0
       rw [← pow_mul, ← pow_add, shoup_root_pow_basis_repr pbL ζ hy_pow]
-      apply if_neg
+      apply ite_eq_right
       intro hi
       have hmod : 2 ^ (s * pbL.dim + t) % q = 2 ^ s % q :=
         (ZMod.natCast_eq_natCast_iff' _ _ q).mp (by
-          simp only [Nat.cast_pow, Nat.cast_ofNat, pow_add, ht, mul_one]
+          simp only [pow_add, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, ht, mul_one]
           rw [mul_comm s pbL.dim, pow_mul, hdimL, ZMod.pow_card_pow])
       apply hm_min s (Nat.pos_of_ne_zero hs0) (Finset.mem_range.mp hs)
       rw [← hmod, ← Nat.mod_mod_of_dvd _ hqd, hi]
@@ -782,12 +782,13 @@ theorem shoupPrimePowerIrreducibleBits_spec {q e : ℕ} (hq : q.Prime) (hq3 : 3 
   have hdimK : pbK.dim = m := by simpa [pbK, AdjoinRoot.powerBasis_dim] using hf_deg
   have : Module.Finite (ZMod 2) K := pbK.finite
   have : Finite K := Module.finite_of_finite (ZMod 2)
-  let : Fintype K := Fintype.ofFinite K
-  have hcardK : Fintype.card K = 2 ^ m := by
-    rw [Module.card_eq_pow_finrank (K := ZMod 2), ZMod.card, pbK.finrank, hdimK]
+  letI : Fintype K := Fintype.ofFinite K
+  have hcardK : Nat.card (AdjoinRoot (polyOfBits f)) = 2 ^ m := by
+    change Nat.card K = 2 ^ m
+    rw [Nat.card_eq_fintype_card, Module.card_eq_pow_finrank (K := ZMod 2), ZMod.card,
+      pbK.finrank, hdimK]
   have hG_irr : Irreducible (X ^ d - C (AdjoinRoot.root (polyOfBits f))) :=
-    irreducible_X_pow_sub_C_of_orderOf hq hq3 hk1 (e + 1)
-      (Nat.card_eq_fintype_card.trans hcardK) hf_cyc hk1_ndvd
+    irreducible_X_pow_sub_C_of_orderOf hq hq3 hk1 (e + 1) hcardK hf_cyc hk1_ndvd
   have : Fact (Irreducible (X ^ d - C (AdjoinRoot.root (polyOfBits f)))) := ⟨hG_irr⟩
   let L := AdjoinRoot (X ^ d - C (AdjoinRoot.root (polyOfBits f)))
   let pbL := AdjoinRoot.powerBasis hG_irr.ne_zero
@@ -799,7 +800,7 @@ theorem shoupPrimePowerIrreducibleBits_spec {q e : ℕ} (hq : q.Prime) (hq3 : 3 
   have hy_root : (X ^ d - C (AdjoinRoot.root (polyOfBits f))).aeval pbL.gen = 0 := by
     rw [AdjoinRoot.powerBasis_gen, AdjoinRoot.aeval_eq, AdjoinRoot.mk_self]
   have hy_period (t : ℕ) : pbL.gen ^ (2 ^ (m * t)) = pbL.gen ↔ pbL.dim ∣ t := by
-    simpa only [hcardK, ← pow_mul, natDegree_X_pow_sub_C, hdimL] using
+    simpa only [← Nat.card_eq_fintype_card, hcardK, ← pow_mul, natDegree_X_pow_sub_C, hdimL] using
       Cslib.pow_card_pow_eq_self_iff hG_irr hy_root (s := t)
   have hy_pow : pbL.gen ^ d = algebraMap K L pbK.gen := by
     have hy0 := AdjoinRoot.eval₂_root (X ^ d - C (AdjoinRoot.root (polyOfBits f)))
