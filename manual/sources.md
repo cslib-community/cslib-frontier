@@ -1188,6 +1188,16 @@ In *Computer Science: Research and Applications*, 351–377, Springer US, 1992. 
 Bibliographic metadata only (`references.bib`, verified via DOI); the full text was not inspected locally and no internal theorem numbers are attributed here.
 Cited as background in [SuccinctGraph.lean](../CslibFrontier/Computability/Complexity/Problems/SuccinctGraph.lean) on the complexity of succinct graph problems.
 
+<a id="balcer-vadhan-2018"></a>
+## balcer-vadhan-2018
+
+Victor Balcer and Salil Vadhan.
+"Differential Privacy on Finite Computers."
+*9th Innovations in Theoretical Computer Science Conference (ITCS 2018)*, LIPIcs vol. 94, Schloss Dagstuhl–Leibniz-Zentrum für Informatik, 2018 (bibliography key `BalcerVadhan2018`).
+Full version preprint arXiv:1709.05396v3 (https://arxiv.org/abs/1709.05396v3, dated December 24, 2018, posted January 17, 2019, 51 pp., SHA-256 `f650d58505d8f15803831afec0eb0b491ab4363f107af0073d1d16f00b7559a8`); published ITCS 2018 LIPIcs pagination was not inspected locally.
+Checked firsthand against arXiv:1709.05396v3 on 2026-12-30 UTC: §1 Theorem 1.5 (p. 5), §2.1 Lemma 2.3 (group privacy, p. 7), §3 Algorithm 3.1 and Lemma 3.2 Part (i) eq. (1) (pure DP via background mixture, p. 12), §4 Definition 4.1, Lemma 4.4, Algorithm 4.5, and Theorem 4.6 (counting-query privacy and Bounded Geometric Mechanism, pp. 13–15), §5.1 Algorithm 5.1, Theorem 5.2 Parts (i)–(iii), and Figure 3 row 1 (`BasicHistogram` and Bounded Geometric Histogram, pp. 21–23), and §7 Theorems 7.1 and 7.2 (per-query, simultaneous, and sparse-histogram lower bounds, pp. 39–40).
+Cited in [FiniteHistograms.lean](../CslibFrontier/Privacy/DifferentialPrivacy/FiniteHistograms.lean) at the `PMF` distributional level without Word-RAM running-time bounds (omitting Lemma 3.2 Part (ii), Theorem 5.2 Part (iv), rational-CDF samplers `GeoSample`/`FastSample` in Theorems 4.7/4.10/5.3/5.6, polynomial-time sparse histograms in §6 Theorem 6.11, and compact `(n + 1)`-wise independent histograms in §8 Theorem 8.6; making `[Nontrivial X]`, `0 < n'`, and `0 < δ` explicit in §7 lower bounds; and using `m = ⌊2 a⌋₊ + 1` in Theorem 7.2 to repair the printed `m = ⌈2 a⌉` / `h_x ≥ a` slip at `a = 0` on p. 40).
+
 <a id="ballewang18"></a>
 ## ballewang18
 
@@ -11383,6 +11393,8 @@ Source correction for Exercise 7.15(a) (p. 197): the hinted 3-query test with ac
 [HammingBallLTF](../CslibFrontier/Foundations/BooleanAnalysis/HammingBallLTF.lean) proves Exercises 2.3 and 2.4 (including equivalence of the `false`/`+1` and `true` Hamming-ball indicator conventions), using the explicit linear-weight characterization `isPTF_one_iff_exists_linear` added to [PolynomialThreshold](../CslibFrontier/Foundations/BooleanAnalysis/PolynomialThreshold.lean); [Majority](../CslibFrontier/Foundations/BooleanAnalysis/Majority.lean) proves Exercise 2.5(b) by translating coordinates with negative degree-one Fourier coefficient; [CondorcetElection](../CslibFrontier/Foundations/BooleanAnalysis/CondorcetElection.lean) proves Exercise 2.51(b) by placing each candidate triple at the top of every voter's ranking and gluing the resulting 3-candidate dictators across all ordered pairs.
 Read in the arXiv edition on 2026-12-31 UTC: §7.5, pp. 196–197, Exercises 7.11 (splitting a size-`s`, width-`w` CNF with `w ≥ 3` into a pointwise equivalent width-3 CNF of size at most `(w - 2) s` with at most `(w - 3) s` auxiliary variables, and extending to exact width 3 with `O(s)` size increase) and 7.13 (polynomial-time Tseitin reduction from Circuit-SAT to width-3 CNF, direct NP-hardness of `(1, 1)`-distinguishing and `(1, 1)`-approximating Max-3-Sat, and deducing Theorem 7.33 via Exercise 7.11(b)).
 [CNF/ExactThreeSplit](../CslibFrontier/Logics/Propositional/CNF/ExactThreeSplit.lean) proves Exercise 7.11(a)–(b) (`length_to3CNF_le_of_width`, `card_auxVars_to3CNF_le`, `exists_widthThree_equiv`, `toExactThreeDistinct`, `isExactThreeDistinct_toExactThreeDistinct`, `length_toExactThreeDistinct_le`, `exists_exactThreeDistinct_equiv`, `isPolyTime_toExactThreeDistinct`), and [Problems/TseitinThreeSAT](../CslibFrontier/Computability/Complexity/Problems/TseitinThreeSAT.lean) proves binary-encoded `toExactThreeDistinctNat` (`computableInPolyTime_toExactThreeDistinctNat`, `polyTimeReducible_SAT_EUThreeSAT_of_exactThreeSplit`) and Exercise 7.13(a)–(c) (`circuitToThreeSAT`, `computableInPolyTime_circuitToThreeSAT`, `polyTimeReducible_CircuitSAT_ThreeSAT`, `CircuitSAT_mem_P_of_threeSAT_mem_P`, `CircuitSAT_mem_P_of_threeSAT_search`, `polyTimeReducible_CircuitSAT_EUThreeSAT`, `CircuitSAT_mem_P_of_EUThreeSAT_search`, `polyTimeReducible_CircuitSAT_ThreeColoring`).
+Read in the arXiv edition on 2026-12-31 UTC: §7.3, p. 189, Theorem 7.34 (`(β, β)`-approximating Max-E3-Lin and Max-Cut is NP-hard for any fixed `β ∈ (1/2, 1)`) and §7.5, p. 197, Exercise 7.14 (an efficient `(1, 1)`-approximation algorithm for Max-Cut).
+[MaxCut/ExactAndThreshold](../CslibFrontier/Computability/PCP/Approximation/MaxCut/ExactAndThreshold.lean) proves Exercise 7.14 via polynomial-time vertex compression to Unique-Games(2) flip constraints and label propagation (`bipartiteCut`, `computableInPolyTime_bipartiteCut`, `card_interedges_bipartiteCut_eq_of_bipartite`, `GapSimpleMaxCut_one_mem_PromiseP`, `bipartite_simpleMaxCut_mem_P`, using `computableInPolyTime_labellingList` in [UniqueGames/Complexity](../CslibFrontier/Computability/PCP/Approximation/UniqueGames/Complexity.lean)), and proves Theorem 7.34 for all real `β ∈ (1 / 2, 1)` for both Max-E3-Lin (`GapExactThreeLin_npHard_of_mem_Ioo`, `ExactThreeLinThreshold_npHard`, `P_eq_NP_of_maxExactThreeLin_beta_approx`) and Max-Cut via constant-ratio disjoint `K_{2r}` padding (`padWithEvenCliques`, `GapSimpleMaxCut_npHard_of_mem_Ioo`, `SimpleMaxCutThreshold_npHard`, `P_eq_NP_of_simpleMaxCut_beta_approx`).
 
 <a id="odonnellwimmer2013"></a>
 ## odonnellwimmer2013
@@ -12816,7 +12828,15 @@ Richard Barnes, Benjamin Beurdouche, Raphael Robert, Jon Millican, Emad Omara an
 `TreeKEM/Unmerged.lean` proves preservation of the stored-list invariants.
 `MLS.lean` uses the filtered updates for epoch processing.
 The computational bridges still assume populated copath nodes with no unmerged leaves.
-Same-commit proposal batches, Welcome processing, dynamic growth and MLS wire serialization are outside this model.
+For the path-bearing Add transition, the [RFC Editor text](https://www.rfc-editor.org/rfc/rfc9420.html#section-12.4) was also checked for §§7.4–7.7 (path-secret numbering, exclusion and growth), 12.1.1 and 12.3 (placement and order), 12.4.1 (Commit creation), and 12.4.3.1 (decrypted GroupSecrets and GroupInfo).
+`TreeKEM/Add.lean` applies validated Add keys in order at the first vacant leaf and doubles capacity when full.
+`TreeKEM/AddPath.lean` uses independent inputs for the fresh leaf and the first retained parent.
+The full post-Add tree determines which parents survive, even when a parent has no ciphertext recipients after excluding new leaves.
+`MLS/Add.lean` proves agreement in a single epoch for existing members and recipients of decrypted Welcomes, assuming correct component decryption.
+The sender and existing members use one further path step to derive the commit secret.
+A newcomer uses the joiner secret and the lowest shared parent's path secret from §12.4.3.1.
+This functional model abstracts hashing, the no-PSK key schedule and confirmation, and omits wire encoding, KeyPackage and signature validation, parent hashes, Welcome encryption and transport, pathless commits and dynamic removal.
+The fixed-height computational results do not cover the new transition.
 
 <a id="richardsonrosulekxu2024"></a>
 ## richardsonrosulekxu2024
