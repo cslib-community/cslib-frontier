@@ -27,8 +27,9 @@ import Mathlib.Tactic.Lemma
 # Planar Simple-Cycle Interiors, Interior Euler Identity, and Odd Dual Orientations
 
 Zero-topology simple-cycle interior decomposition, combinatorial Jordan separation, interior-vertex
-Euler identity, and Little (1973) bottom-up dual-BFS-tree clockwise-odd orientations for
-`GraphRotationSystem G`, re-exporting `PlanarDualSpanningTree`.
+Euler identity, and bottom-up dual-spanning-tree clockwise-odd face orientations (the planar-dual
+face-orbit form of Little (1973) Section 2, Lemma 1 / Theorem 1) for `GraphRotationSystem G`,
+re-exporting `PlanarDualSpanningTree`.
 
 ## Main definitions
 
@@ -37,7 +38,8 @@ Euler identity, and Little (1973) bottom-up dual-BFS-tree clockwise-odd orientat
   `SimpleCycleInterior.complement`: simple-cycle interior decomposition and complement.
 * `Cslib.Combinatorics.PlanarAndRotationSystems.DartOrientation`, `DartOrientation.flipEdge`,
   `faceForwardCount`, `canonicalDartOrientation`, `boundaryForwardCount`, `orientFromDualTree`,
-  `dualTreeOddDartOrient`: Little (1973) bottom-up dual-BFS-tree clockwise-odd dart orientation.
+  `dualTreeOddDartOrient`: bottom-up dual-spanning-tree clockwise-odd dart orientation (dual
+  face-orbit form of Little (1973) Section 2, Lemma 1 / Theorem 1).
 
 ## Main results
 
@@ -47,7 +49,7 @@ Euler identity, and Little (1973) bottom-up dual-BFS-tree clockwise-odd orientat
   separation and exact interior-vertex Euler identity `|V_strict_in| + |X| = |E_int| + 1`.
 * `sum_faceForwardCount_eq`, `odd_faceForwardCount_orientFromDualTree`,
   `odd_faceForwardCount_dualTreeOddDartOrient`, `exists_oddDartOrient`: face-sum identity and
-  Little (1973) clockwise-odd orientation existence and construction.
+  dual face-orbit clockwise-odd orientation existence and construction.
 
 ## Attribution
 
@@ -63,9 +65,14 @@ Builds read-only atop in-repo `cslib-community/cslib-frontier` modules at commit
 ## References
 
 * Charles H. C. Little, *Kasteleyn's Theorem and Arbitrary Graphs*, *Canad. J. Math.*
-  25(4):758-764 (1973), Section 2, Lemma 1 and Theorem 1 (pp. 759-760).
+  25(4):758-764 (1973), DOI `10.4153/CJM-1973-077-1`, Section 2, Lemma 1 and Theorem 1
+  (pp. 759-760; Cambridge Core open-access PDF, 7 pp.). Little states the primal vertex-outvalency
+  form (every non-root vertex of a connected graph has odd outvalency) and deduces odd orientations
+  relative to a root vertex before applying planar duality; this module proves the dual face-orbit
+  form directly via a rooted dual spanning tree.
 * Robin Thomas, *A survey of Pfaffian orientations of graphs*, ICM 2006 Vol. III, pp. 963-984,
-  European Mathematical Society (2006).
+  European Mathematical Society (2006), DOI `10.4171/022-3/47` (Section 1, Theorem 1.1, p. 2 /
+  ICM p. 964; background survey on planar Pfaffian orientations).
 -/
 
 public section
@@ -847,7 +854,7 @@ end SimpleCycleInteriorLemmas
 
 end CycleInterior
 
-/-! ### Little (1973) bottom-up dual-BFS-tree clockwise-odd dart orientations -/
+/-! ### Bottom-up dual-tree clockwise-odd dart orientations (dual form of Little 1973) -/
 
 section LittleOddOrientation
 
@@ -996,7 +1003,10 @@ private def orientDualStep {R : GraphRotationSystem G} {f₀ : Finset G.Dart}
   | none => orient
   | some d => if faceForwardCount orient f % 2 = 0 then orient.flipEdge d.edge else orient
 
-/-- Little (1973) Lemma 1 / Theorem 1 bottom-up orientation from a dual BFS spanning tree `T`. -/
+/-- Bottom-up clockwise-odd dart orientation from a rooted dual spanning tree `T`
+(`DualBFSTree` accepts any rooted-tree depth; `DualBFSTree.build` supplies exact BFS `dualDepth`).
+Dual face-orbit counterpart of Little (1973) Section 2, Lemma 1 / Theorem 1 (pp. 759-760), which
+states the primal vertex-outvalency form (every non-root vertex has odd outvalency). -/
 def orientFromDualTree {R : GraphRotationSystem G} {f₀ : Finset G.Dart}
     (T : DualBFSTree R f₀) (base : DartOrientation G) : DartOrientation G :=
   T.order.foldl (orientDualStep T) base
@@ -1009,8 +1019,11 @@ lemma orientFromDualTree_def {R : GraphRotationSystem G} {f₀ : Finset G.Dart}
       | none => o
       | some d => if faceForwardCount o f % 2 = 0 then o.flipEdge d.edge else o) base := by rfl
 
-/-- Little (1973) Lemma 1 / Theorem 1: `orientFromDualTree T base` makes every non-root face
-`f ∈ (dartFaceSet R).erase f₀` clockwise-odd. -/
+/-- Dual face-orbit counterpart of Little (1973) Section 2, Lemma 1 / Theorem 1 (pp. 759-760):
+`orientFromDualTree T base` makes every non-root face `f ∈ (dartFaceSet R).erase f₀` have odd
+`faceForwardCount`. Whereas Little states the primal vertex-outvalency form (orienting a connected
+graph so every non-root vertex has odd outvalency, then passing to planar duality), this theorem
+proves the dual face-orbit form directly along `T` without a planarity assumption. -/
 theorem odd_faceForwardCount_orientFromDualTree {R : GraphRotationSystem G} {f₀ : Finset G.Dart}
     (T : DualBFSTree R f₀) (base : DartOrientation G) :
     ∀ f ∈ (dartFaceSet R).erase f₀, Odd (faceForwardCount (orientFromDualTree T base) f) := by
@@ -1067,7 +1080,8 @@ theorem odd_faceForwardCount_orientFromDualTree {R : GraphRotationSystem G} {f�
   exact hfold T.order (fun y hy => T.order_toFinset ▸ List.mem_toFinset.mpr hy)
     T.order_nodup T.order_pairwise base f (List.mem_toFinset.mp (T.order_toFinset.symm ▸ hfm)) hf0
 
-/-- Computable Little (1973) bottom-up dual-BFS-tree clockwise-odd dart orientation. -/
+/-- Computable bottom-up dual-BFS-tree clockwise-odd dart orientation instantiating
+`orientFromDualTree` with `DualBFSTree.build` and `canonicalDartOrientation G`. -/
 def dualTreeOddDartOrient [LinearOrder V] (R : GraphRotationSystem G)
     (hconn : (dualGraph R).Connected) (f₀ : Finset G.Dart) (hf₀ : f₀ ∈ dartFaceSet R) :
     DartOrientation G :=
@@ -1080,7 +1094,9 @@ lemma dualTreeOddDartOrient_def [LinearOrder V] (R : GraphRotationSystem G)
     dualTreeOddDartOrient R hconn f₀ hf₀ =
       orientFromDualTree (DualBFSTree.build R hconn f₀ hf₀) (canonicalDartOrientation G) := by rfl
 
-/-- Every non-root face of `R` is clockwise-odd under `dualTreeOddDartOrient R hconn f₀ hf₀`. -/
+/-- Every non-root face of `R` has odd `faceForwardCount` under
+`dualTreeOddDartOrient R hconn f₀ hf₀` (computable specialization of
+`odd_faceForwardCount_orientFromDualTree` via `DualBFSTree.build`). -/
 theorem odd_faceForwardCount_dualTreeOddDartOrient [LinearOrder V] (R : GraphRotationSystem G)
     (hconn : (dualGraph R).Connected) (f₀ : Finset G.Dart) (hf₀ : f₀ ∈ dartFaceSet R) :
     ∀ f ∈ (dartFaceSet R).erase f₀,
@@ -1088,8 +1104,8 @@ theorem odd_faceForwardCount_dualTreeOddDartOrient [LinearOrder V] (R : GraphRot
   odd_faceForwardCount_orientFromDualTree (DualBFSTree.build R hconn f₀ hf₀)
     (canonicalDartOrientation G)
 
-/-- Order-free existence of a clockwise-odd dart orientation on any dual-connected rotation
-system. -/
+/-- Order-free existence of a dart orientation making every non-root face of a dual-connected
+rotation system `R` have odd `faceForwardCount` (dual face-orbit form of Little (1973) Lemma 1). -/
 theorem exists_oddDartOrient (R : GraphRotationSystem G) (hconn : (dualGraph R).Connected)
     {f₀ : Finset G.Dart} (hf₀ : f₀ ∈ dartFaceSet R) :
     ∃ orient : DartOrientation G, ∀ f ∈ (dartFaceSet R).erase f₀,
