@@ -28,7 +28,8 @@ tag-indexed homomorphic trapdoor permutation families `f : PK -> Info -> (G ~+ G
   `saltedPbsPureRomZeroSignInvGame`), soundness of `saltedPbsOmInvCheck`, and the genuine
   1-RO-query witness `oneQueryConstOnline`.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedPartBlindSig.PartialBlindness`: unconditional
-  two-session partial blindness across equal-`info` messages (fixed-oracle and `AI-ROM`) and
+  two-session partial blindness across equal-`info` messages (fixed-oracle and `AI-ROM`; for this
+  2-move protocol, concurrent joint signers subsume adaptive sequential malicious signers) and
   exact advantage-`1` distinct-`info` refutation.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedPartBlindSig.Reduction`: tight `(P, T)`-`BF-ROM`
   tag-isolated OMUF and KOA reductions (`P / |Salt| + 1 / |G| + Pr[OM-INV]`, zero guessing loss).

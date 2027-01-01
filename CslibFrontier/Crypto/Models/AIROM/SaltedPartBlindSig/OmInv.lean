@@ -68,13 +68,12 @@ inverting `fwd pk info` on `y idx`. -/
     (info : Info) (items : List (SaltedPBSForgeItem M Salt Info G)) : Bool :=
   decide (items.length = signedTags.count info + 1 ∧
       (items.map SaltedPBSForgeItem.msg).Nodup) &&
-    items.all fun item =>
-      let key := (info, item.msg)
+    items.all fun ⟨msg, sig⟩ =>
+      let key := (info, msg)
       if key ∈ roList then
         let idx := roList.idxOf key
         if hN : idx < N then
-          decide (item.sig.salt = a ∧ item.sig.info = info ∧
-            fwd pk info item.sig.elem = y ⟨idx, hN⟩)
+          saltedPbsSigMatches fwd pk a info (y ⟨idx, hN⟩) sig
         else false
       else false
 
@@ -88,21 +87,21 @@ public theorem saltedPbsOmInvCheck_sound {PK Salt Info M G : Type}
     (hwin : saltedPbsOmInvCheck fwd pk a y signedTags roList info items = true) :
     items.length = signedTags.count info + 1 ∧
       (items.map fun item => roList.idxOf (info, item.msg)).Nodup ∧
-      ∀ item ∈ items, ∃ hN : roList.idxOf (info, item.msg) < N,
-        item.sig.salt = a ∧ item.sig.info = info ∧
-          fwd pk info item.sig.elem = y ⟨roList.idxOf (info, item.msg), hN⟩ := by
+      ∀ msg sig, ⟨msg, sig⟩ ∈ items → ∃ hN : roList.idxOf (info, msg) < N,
+        sig.salt = a ∧ sig.info = info ∧
+          fwd pk info sig.elem = y ⟨roList.idxOf (info, msg), hN⟩ := by
   simp only [saltedPbsOmInvCheck, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at hwin
   obtain ⟨⟨hlen, hndMsg⟩, hall⟩ := hwin
-  have hitem : ∀ item ∈ items, (info, item.msg) ∈ roList ∧
-      ∃ hN : roList.idxOf (info, item.msg) < N,
-        item.sig.salt = a ∧ item.sig.info = info ∧
-          fwd pk info item.sig.elem = y ⟨roList.idxOf (info, item.msg), hN⟩ := by
-    intro item hmem
-    have h := hall item hmem
+  have hitem : ∀ msg sig, ⟨msg, sig⟩ ∈ items → (info, msg) ∈ roList ∧
+      ∃ hN : roList.idxOf (info, msg) < N,
+        sig.salt = a ∧ sig.info = info ∧
+          fwd pk info sig.elem = y ⟨roList.idxOf (info, msg), hN⟩ := by
+    intro msg sig hmem
+    have h := hall ⟨msg, sig⟩ hmem
     split_ifs at h with hk hN
-    · simp only [decide_eq_true_eq] at h
+    · simp only [saltedPbsSigMatches, decide_eq_true_eq] at h
       exact ⟨hk, hN, h⟩
-  refine ⟨hlen, ?_, fun item hmem => (hitem item hmem).2⟩
+  refine ⟨hlen, ?_, fun msg sig hmem => (hitem msg sig hmem).2⟩
   have hpair : (items.map fun item => (info, item.msg)).Nodup := by
     have heq : (items.map fun item => (info, item.msg)) =
         (items.map SaltedPBSForgeItem.msg).map (info, ·) := by simp [List.map_map]
@@ -112,10 +111,10 @@ public theorem saltedPbsOmInvCheck_sound {PK Salt Info M G : Type}
       (items.map fun item => (info, item.msg)).map roList.idxOf := by simp [List.map_map]
   rw [hmap, List.nodup_map_iff_inj_on hpair]
   intro p₁ hp₁ p₂ hp₂ hidx
-  obtain ⟨it₁, hmem₁, rfl⟩ := List.mem_map.mp hp₁
-  obtain ⟨it₂, hmem₂, rfl⟩ := List.mem_map.mp hp₂
-  have hl₁ := List.idxOf_lt_length_iff.mpr (hitem it₁ hmem₁).1
-  have hl₂ := List.idxOf_lt_length_iff.mpr (hitem it₂ hmem₂).1
+  obtain ⟨⟨msg₁, sig₁⟩, hmem₁, rfl⟩ := List.mem_map.mp hp₁
+  obtain ⟨⟨msg₂, sig₂⟩, hmem₂, rfl⟩ := List.mem_map.mp hp₂
+  have hl₁ := List.idxOf_lt_length_iff.mpr (hitem msg₁ sig₁ hmem₁).1
+  have hl₂ := List.idxOf_lt_length_iff.mpr (hitem msg₂ sig₂ hmem₂).1
   have he₁ := List.getElem_idxOf hl₁
   have he₂ := List.getElem_idxOf hl₂
   rw [← he₁, ← he₂]
@@ -330,8 +329,8 @@ public theorem succProbability_saltedPbsOmInvGame_oneQueryConst {PK Salt Info M 
       simp [saltedPbsOmInvOracle, StateT.run, hN]
     rw [saltedPbsOmInvLoop]
     simp only [oneQueryConstOnline, runState_bind, runState_query, runState_pure, StateT.run_bind,
-      StateT.run_pure, hor, pure_bind, saltedPbsOmInvCheck, List.length_cons, List.length_nil,
-      List.count_nil, List.map_cons, List.map_nil, List.nodup_cons, List.nodup_nil,
+      StateT.run_pure, hor, pure_bind, saltedPbsOmInvCheck, saltedPbsSigMatches, List.length_cons,
+      List.length_nil, List.count_nil, List.map_cons, List.map_nil, List.nodup_cons, List.nodup_nil,
       List.not_mem_nil, not_false_eq_true, and_self, decide_true, Bool.true_and, List.all_cons,
       List.all_nil, Bool.and_true, List.mem_cons, true_or, ↓reduceIte, List.idxOf_cons_self, hN,
       ↓reduceDIte, true_and, ProbComp.eval_pure]

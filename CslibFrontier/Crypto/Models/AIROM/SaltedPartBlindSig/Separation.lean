@@ -113,7 +113,7 @@ public theorem succProbability_unsaltedPbsForgeAdversary_eq_one {PK Info M G Sta
       List.map_cons, List.map_nil, List.nodup_cons, List.nodup_nil, List.not_mem_nil,
       not_false_eq_true, and_self, ↓reduceIte, run_saltedPbsVerifyItems, ProbComp.eval_pure]
     rw [Function.leftInverse_invFun (BitString.fintypeEncodingOfCardLe (PK → G) hS).injective]
-    simp
+    simp [saltedPbsSigMatches]
   rw [hgame]
   simp [Game.succProbability]
 
@@ -139,7 +139,7 @@ public theorem succProbability_unsaltedPbsKoaForgeAdversary_eq_one {PK Info M G 
     refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun _ _ => ?_).trans
       (PMF.bind_const _ _)
     rw [Function.leftInverse_invFun (BitString.fintypeEncodingOfCardLe (PK → G) hS).injective]
-    simp
+    simp [saltedPbsSigMatches]
   rw [hgame]
   simp [Game.succProbability]
 
@@ -240,7 +240,7 @@ public theorem succProbability_crossTagForgeAdversary_eq_one {PK Salt Info M G :
     rw [saltedPbsOmufLoop]
     simp only [crossTagForgeOnline, run_bind, run_query, run_pure, pure_bind]
     rw [saltedPbsOmufLoop]
-    simp [crossTagForgeOnline, hne, hshare pk, run_saltedPbsVerifyItems]
+    simp [crossTagForgeOnline, hne, hshare pk, run_saltedPbsVerifyItems, saltedPbsSigMatches]
   rw [hgame]
   simp [Game.succProbability]
 

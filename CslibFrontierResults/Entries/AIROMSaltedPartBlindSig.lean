@@ -48,7 +48,9 @@ register_result "airom-salted-part-blind-sig-partial-blindness" where
   ]
   review := .recorded
   scope := "Exact information-theoretic two-session partial blindness for salted partially blind \
-    signatures in both fixed-oracle and (S, T)-AI-ROM settings. For any adversarial signer S* and \
+    signatures in both fixed-oracle and (S, T)-AI-ROM settings. For any adversarial signer S* \
+    (concurrent joint formulation subsuming adaptive sequential malicious signers for this 2-move \
+    protocol, since user blinded elements do not depend on signer replies) and \
     distinguisher D*, when both challenge messages share common info0 = info1, the blinded \
     queries are independent uniform elements of G and the two-session views are identical as PMFs \
     (saltedPbsTwoSessionView_eq_of_eq_info), yielding exact advantage 0 \

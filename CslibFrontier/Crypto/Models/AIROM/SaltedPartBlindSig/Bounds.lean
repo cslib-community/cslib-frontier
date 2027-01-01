@@ -66,18 +66,6 @@ variable {PK Salt Info M G State : Type}
   [Fintype Info] [DecidableEq Info] [Fintype M] [DecidableEq M]
   [AddCommGroup G] [Fintype G] [DecidableEq G]
 
-private theorem exp_log_two_le_two {S T_exp P : ℕ} {slack : ℝ} (hslack : 0 < slack)
-    (hT : 0 < T_exp) (hregime : ((S : ℝ) + slack) * (T_exp : ℝ) ≤ (P : ℝ)) :
-    1 ≤ P ∧ Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ)) ≤ 2 := by
-  have hT_pos : (0 : ℝ) < (T_exp : ℝ) := by exact_mod_cast hT
-  have hP_pos : (0 : ℝ) < (P : ℝ) := lt_of_lt_of_le (mul_pos (by positivity) hT_pos) hregime
-  have hP : 1 ≤ P := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hP_pos
-  have hlog : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-  refine ⟨hP, ?_⟩
-  calc Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ))
-      ≤ Real.exp (Real.log 2) := Real.exp_le_exp.mpr ((div_le_iff₀ hP_pos).mpr (by nlinarith))
-    _ = 2 := Real.exp_log two_pos
-
 /-- Reduction step (not a standalone computational security theorem): lifts the tight
 `(P, T)`-`BF-ROM` tag-isolated OMUF reduction `bfrom_saltedPbsOmuf_le` through bit-fixing
 presampling assuming `hInv` directly on the proof-built lazy one-more-inversion game
@@ -114,13 +102,12 @@ public theorem airom_saltedPbsOmuf_le_two_of_omInv_le {S q T P : ℕ}
         (fun p i x => (f p i).symm x) q T O (A.online σ)) : ℝ) ≤ eps_inv) :
     (Game.succProbability (saltedPbsOmufGame f q A) : ℝ) ≤
       2 * ((P : ℝ) / (Fintype.card Salt : ℝ) + 1 / (Fintype.card G : ℝ) + eps_inv) +
-        (2 : ℝ) ^ (-slack) := by
-  have ⟨hP, hexp⟩ := exp_log_two_le_two hslack (Nat.mul_pos (Nat.succ_pos q) (Nat.succ_pos T))
-    hregime
-  have hε : 0 ≤ eps_inv := le_trans (NNReal.coe_nonneg _)
-    (hInv ⟨∅, Nat.zero_le P, fun _ => 0⟩ (fun _ => false))
-  exact (airom_saltedPbsOmuf_le_of_omInv_le f A hA hP hslack hInv).trans
-    (add_le_add (mul_le_mul_of_nonneg_right hexp (by positivity)) le_rfl)
+        (2 : ℝ) ^ (-slack) :=
+  airom_to_bfrom_search_two_of_le (saltedPbsOmufExperiment f q)
+    (fun _ hB => isQueryBounded_saltedPbsOmufExperiment f hB) A hA hslack hregime fun O σ => by
+      rw [← Game.coe_succProbability]
+      exact (bfrom_saltedPbsOmuf_le f O (A.online σ) (hA.online_bounded σ)).trans
+        (add_le_add_right (hInv O σ) _)
 
 /-- **Unconditional Zero-Query `AI-ROM` Square-Root OMUF Bound.** For every `(S, 0)`-`AI-ROM`
 adversary making zero online random-oracle queries (and arbitrarily many `q` adaptive blind
@@ -176,12 +163,12 @@ public theorem airom_saltedPbsKoa_le_two_of_inv_le {S T P : ℕ}
         (A.online σ)) : ℝ) ≤ eps_inv) :
     (Game.succProbability (saltedPbsKoaGame f A) : ℝ) ≤
       2 * ((P : ℝ) / (Fintype.card Salt : ℝ) + 1 / (Fintype.card G : ℝ) + eps_inv) +
-        (2 : ℝ) ^ (-slack) := by
-  have ⟨hP, hexp⟩ := exp_log_two_le_two hslack (Nat.succ_pos T) hregime
-  have hε : 0 ≤ eps_inv := le_trans (NNReal.coe_nonneg _)
-    (hInv ⟨∅, Nat.zero_le P, fun _ => 0⟩ (fun _ => false))
-  exact (airom_saltedPbsKoa_le_of_inv_le f A hA hP hslack hInv).trans
-    (add_le_add (mul_le_mul_of_nonneg_right hexp (by positivity)) le_rfl)
+        (2 : ℝ) ^ (-slack) :=
+  airom_to_bfrom_search_two_of_le (saltedPbsKoaExperiment f)
+    (fun _ hB => isQueryBounded_saltedPbsKoaExperiment f hB) A hA hslack hregime fun O σ => by
+      rw [← Game.coe_succProbability]
+      exact (bfrom_saltedPbsKoa_le f O (A.online σ) (hA.online_bounded σ)).trans
+        (add_le_add_right (hInv O σ) _)
 
 /-- **Pure-ROM (`S = 0`) Tight Tag-Isolated OMUF Reduction.** With zero offline advice (`S = 0`),
 there is no presampling loss (`P = 0`, no `slack`, no `BitFixingOracle`):

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedPartBlindSig.OmInv
 import CslibFrontier.Crypto.Models.AIROM.SaltedPartBlindSig.Coupling
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.Linarith
@@ -57,233 +56,92 @@ private theorem extend_eq_plantSalt [DecidableEq Salt] (a : Salt)
       cases hq
       rfl
     simpa [plantSalt] using hinj.extend_apply h H0 (info', m')
-  · have hnot : ¬ ∃ p : Info × M, (⟨a, p.1, p.2⟩ : SaltedPBSDomain Salt Info M) =
-        ⟨a', info', m'⟩ := by
-      rintro ⟨_, hq⟩
+  · exact (Function.extend_apply' _ _ _ fun ⟨_, hq⟩ => by
       cases hq
-      exact ha rfl
-    simp [plantSalt, ha, Function.extend_apply' _ _ _ hnot]
+      exact ha rfl).trans (by simp [plantSalt, ha])
 
-private theorem trackLoop_map_isSome [AddCommGroup G] [DecidableEq Salt] [DecidableEq Info]
+private theorem eval_trackOracle_fst {α : Type} [DecidableEq Salt] [DecidableEq Info]
+    [DecidableEq M] (a : Salt) (H0 : SaltedPBSDomain Salt Info M → G) (h : Info × M → G)
+    (p : ProbOracleComp (fun _ : SaltedPBSDomain Salt Info M => G) α) (roList : List (Info × M)) :
+    (ProbComp.eval ((ProbOracleComp.runState p (saltedPbsTrackOracle a H0 h)).run roList)).map
+      Prod.fst = ProbComp.eval (p.run fun q => pure (plantSalt a H0 h q)) := by
+  have hmap := runWith_map_state
+    (fun q s => ProbComp.eval (saltedPbsTrackOracle a H0 h q s))
+    (fun q (_ : Unit) => ProbComp.eval (StateT.lift (pure (plantSalt a H0 h q)) ()))
+    (fun _ => ()) (fun q s => by
+      dsimp only [saltedPbsTrackOracle, plantSalt, StateT.lift, pure, StateT.pure]
+      by_cases ha : q.salt = a
+      · by_cases hm : (q.info, q.msg) ∈ s
+        · simp [ha, hm, ProbComp.eval_pure, PMF.pure_map]
+        · simp [ha, hm, ProbComp.eval_pure, PMF.pure_map]
+      · simp [ha, ProbComp.eval_pure, PMF.pure_map]) p roList
+  rw [eval_runState, ← show Prod.fst ∘ (fun z : α × List (Info × M) => (z.1, ())) = Prod.fst
+    from rfl, ← PMF.map_comp, hmap, ← eval_runState, runState_lift, ProbComp.eval_map,
+    PMF.map_comp]
+  exact PMF.map_id _
+
+private theorem omufLoop_plantSalt_le [AddCommGroup G] [DecidableEq Salt] [DecidableEq Info]
     [DecidableEq M] [DecidableEq G]
     (f : PK → Info → (G ≃+ G)) (pk : PK) (a : Salt)
     (H0 : SaltedPBSDomain Salt Info M → G) (h : Info × M → G)
     (B : SaltedPBSOnline PK Salt Info M G State) :
     ∀ (rem : ℕ) (signedTags : List Info) (roList : List (Info × M)) (st : Option (State × G)),
-      ProbComp.eval (Option.isSome <$>
-          saltedPbsTrackLoop (fun p i x => f p i x) (fun p i x => (f p i).symm x)
-            pk a H0 h B rem signedTags roList st) =
-        ProbComp.eval ((saltedPbsOmufLoop f pk a B rem signedTags st).run fun q =>
-          pure (plantSalt a H0 h q))
+      ProbComp.eval ((saltedPbsOmufLoop f pk a B rem signedTags st).run
+          fun x => pure (plantSalt a H0 h x)) true ≤
+        ProbComp.eval (saltedPbsUnqueriedLoop (fun p i x => f p i x) (fun p i x => (f p i).symm x)
+            pk a H0 h B rem roList st) true +
+          ProbComp.eval (saltedPbsAllQueriedLoop (fun p i x => f p i x)
+            (fun p i x => (f p i).symm x) pk a H0 h B rem signedTags roList st) true
   | rem, signedTags, roList, st => by
-    rw [saltedPbsTrackLoop, saltedPbsOmufLoop, ProbComp.eval_map, ProbComp.eval_bind, run_bind,
-      ProbComp.eval_bind]
-    have hmap := runWith_map_state
-      (fun q s => ProbComp.eval (saltedPbsTrackOracle a H0 h q s))
-      (fun q (_ : Unit) => ProbComp.eval
-        (StateT.lift (pure (plantSalt a H0 h q)) ()))
-      (fun _ => ()) (fun q s => by
-        dsimp only [saltedPbsTrackOracle, plantSalt, StateT.lift, pure, StateT.pure]
-        by_cases ha : q.salt = a
-        · by_cases hm : (q.info, q.msg) ∈ s
-          · simp [ha, hm, ProbComp.eval_pure, PMF.pure_map]
-          · simp [ha, hm, ProbComp.eval_pure, PMF.pure_map]
-        · simp [ha, ProbComp.eval_pure, PMF.pure_map]) (B ⟨pk, a, st⟩) roList
-    have hfst : (ProbComp.eval ((ProbOracleComp.runState (B ⟨pk, a, st⟩)
-          (saltedPbsTrackOracle a H0 h)).run roList)).map Prod.fst =
-        ProbComp.eval ((B ⟨pk, a, st⟩).run fun q => pure (plantSalt a H0 h q)) := by
-      rw [eval_runState, ← show Prod.fst ∘ (fun z : _ × List (Info × M) => (z.1, ())) = Prod.fst
-        from rfl, ← PMF.map_comp, hmap, ← eval_runState, runState_lift, ProbComp.eval_map,
-        PMF.map_comp]
-      exact PMF.map_id _
-    rw [← hfst, PMF.bind_map, PMF.map_bind]
-    refine congrArg (PMF.bind _) (funext fun ⟨resp, roList'⟩ => ?_)
-    dsimp only [Function.comp_def]
+    rw [saltedPbsOmufLoop, run_bind, ProbComp.eval_bind, ← eval_trackOracle_fst a H0 h _ roList,
+      PMF.bind_map, saltedPbsUnqueriedLoop, saltedPbsAllQueriedLoop,
+      ProbComp.eval_bind, ProbComp.eval_bind, PMF.bind_apply, PMF.bind_apply, PMF.bind_apply,
+      ← tsum_add]
+    refine tsum_le_tsum fun ⟨resp, roList'⟩ => ?_
+    rw [← mul_add]
+    refine mul_le_mul_of_nonneg_left ?_ zero_le
     cases resp with
     | forge info items =>
-      dsimp only
+      dsimp only [Function.comp_def]
       by_cases hpre : items.length = signedTags.count info + 1 ∧
           (items.map SaltedPBSForgeItem.msg).Nodup
-      · rw [ite_eq_left hpre, run_saltedPbsVerifyItems]
-        simp only [plantSalt, ↓reduceIte, ProbComp.eval_pure]
-        by_cases hall : items.all (fun item => decide (item.sig.salt = a ∧ item.sig.info = info ∧
-            f pk info item.sig.elem = h (info, item.msg))) = true
-        · rw [ite_eq_left ⟨hpre.1, hpre.2, hall⟩, hall, ProbComp.eval_pure, PMF.pure_map]
-          rfl
-        · have hnot : ¬ (items.length = signedTags.count info + 1 ∧
-              (items.map SaltedPBSForgeItem.msg).Nodup ∧
-              items.all (fun item => decide (item.sig.salt = a ∧ item.sig.info = info ∧
-                f pk info item.sig.elem = h (info, item.msg))) = true) :=
-            fun h' => hall h'.2.2
-          rw [ite_eq_right hnot, Bool.eq_false_iff.mpr hall, ProbComp.eval_pure, PMF.pure_map]
-          rfl
-      · have hnot : ¬ (items.length = signedTags.count info + 1 ∧
-            (items.map SaltedPBSForgeItem.msg).Nodup ∧
-            items.all (fun item => decide (item.sig.salt = a ∧ item.sig.info = info ∧
-              f pk info item.sig.elem = h (info, item.msg))) = true) :=
-          fun h' => hpre ⟨h'.1, h'.2.1⟩
-        rw [ite_eq_right hpre, ite_eq_right hnot, run_pure, ProbComp.eval_pure, ProbComp.eval_pure,
-          PMF.pure_map]
-        rfl
+      · rw [ite_eq_left hpre, run_saltedPbsVerifyItems, ProbComp.eval_pure]
+        simp only [plantSalt, ↓reduceIte]
+        by_cases hall : items.all (fun ⟨m, sig⟩ =>
+            saltedPbsSigMatches (fun p i x => f p i x) pk a info (h (info, m)) sig) = true
+        · rw [hall]
+          cases hfind : items.find? (fun item => decide ((info, item.msg) ∉ roList')) with
+          | none =>
+            have hchk : saltedPbsAllQueriedCheck (fun p i x => f p i x) pk a h signedTags roList'
+                info items = true := by
+              simp only [saltedPbsAllQueriedCheck, Bool.and_eq_true, decide_eq_true_eq,
+                List.all_eq_true]
+              exact ⟨hpre, fun ⟨m, sig⟩ hi =>
+                ⟨by simpa using List.find?_eq_none.mp hfind ⟨m, sig⟩ hi,
+                  List.all_eq_true.mp hall ⟨m, sig⟩ hi⟩⟩
+            simp [hchk, ProbComp.eval_pure]
+          | some item =>
+            rcases item with ⟨m, sig⟩
+            have hok : sig.salt = a ∧ sig.info = info ∧ f pk info sig.elem = h (info, m) := by
+              simpa [saltedPbsSigMatches] using
+                List.all_eq_true.mp hall ⟨m, sig⟩ (List.mem_of_find?_eq_some hfind)
+            obtain ⟨_, _, helem⟩ := hok
+            simp [helem, ProbComp.eval_pure]
+        · simp [Bool.eq_false_iff.mpr hall, ProbComp.eval_pure]
+      · simp [hpre, run_pure, ProbComp.eval_pure]
     | sign info blinded st' =>
       cases rem with
       | zero => simp [run_pure, ProbComp.eval_pure]
       | succ rem' =>
-        rw [← ProbComp.eval_map]
-        exact trackLoop_map_isSome f pk a H0 h B rem' (info :: signedTags) roList'
+        exact omufLoop_plantSalt_le f pk a H0 h B rem' (info :: signedTags) roList'
           (some (st', (f pk info).symm blinded))
-
-private theorem trackLoop_unqueried_le [AddCommGroup G] [DecidableEq Salt] [DecidableEq Info]
-    [DecidableEq M] [DecidableEq G]
-    (fwd inv : PK → Info → G → G) (pk : PK) (a : Salt)
-    (H0 : SaltedPBSDomain Salt Info M → G) (h : Info × M → G)
-    (B : SaltedPBSOnline PK Salt Info M G State) :
-    ∀ (rem : ℕ) (signedTags : List Info) (roList : List (Info × M)) (st : Option (State × G)),
-      Pr[(fun o => match o with
-          | none => false
-          | some w => w.items.any fun item => decide ((w.info, item.msg) ∉ w.roList)) <$>
-          saltedPbsTrackLoop fwd inv pk a H0 h B rem signedTags roList st] ≤
-        Pr[saltedPbsUnqueriedLoop fwd inv pk a H0 h B rem roList st]
-  | rem, signedTags, roList, st => by
-    rw [saltedPbsTrackLoop, saltedPbsUnqueriedLoop, ProbComp.eval_map, ProbComp.eval_bind,
-      ProbComp.eval_bind, PMF.map_bind]
-    refine ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_
-    rw [PMF.bind_apply, PMF.bind_apply]
-    refine tsum_le_tsum fun ⟨resp, roList'⟩ => mul_le_mul_of_nonneg_left ?_ zero_le
-    dsimp only [Function.comp_def]
-    cases resp with
-    | forge info items =>
-      dsimp only
-      by_cases hwin : items.length = signedTags.count info + 1 ∧
-          (items.map SaltedPBSForgeItem.msg).Nodup ∧
-          items.all (fun item => decide (item.sig.salt = a ∧ item.sig.info = info ∧
-            fwd pk info item.sig.elem = h (info, item.msg))) = true
-      · rw [ite_eq_left hwin, ProbComp.eval_pure, PMF.pure_map]
-        dsimp only
-        by_cases hany : items.any (fun item => decide ((info, item.msg) ∉ roList')) = true
-        · rw [hany]
-          cases hfind : items.find? (fun item => decide ((info, item.msg) ∉ roList')) with
-          | none =>
-            have hnone := List.find?_eq_none.mp hfind
-            obtain ⟨item, hmem, hpred⟩ := List.any_eq_true.mp hany
-            exact absurd hpred (hnone item hmem)
-          | some item =>
-            have hmem := List.mem_of_find?_eq_some hfind
-            have hok := List.all_eq_true.mp hwin.2.2 item hmem
-            simp only [decide_eq_true_eq] at hok
-            simp [hok.2.2, ProbComp.eval_pure]
-        · rw [Bool.eq_false_iff.mpr hany]
-          simp
-      · rw [ite_eq_right hwin, ProbComp.eval_pure, PMF.pure_map]
-        simp
-    | sign info blinded st' =>
-      cases rem with
-      | zero => simp [ProbComp.eval_pure]
-      | succ rem' =>
-        have hrec := trackLoop_unqueried_le fwd inv pk a H0 h B rem' (info :: signedTags) roList'
-          (some (st', inv pk info blinded))
-        rw [ProbComp.eval_map] at hrec
-        exact (ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp hrec
-
-private theorem trackLoop_allQueried_eq [AddCommGroup G] [DecidableEq Salt] [DecidableEq Info]
-    [DecidableEq M] [DecidableEq G]
-    (fwd inv : PK → Info → G → G) (pk : PK) (a : Salt)
-    (H0 : SaltedPBSDomain Salt Info M → G) (h : Info × M → G)
-    (B : SaltedPBSOnline PK Salt Info M G State) :
-    ∀ (rem : ℕ) (signedTags : List Info) (roList : List (Info × M)) (st : Option (State × G)),
-      ProbComp.eval ((fun o => match o with
-          | none => false
-          | some w => w.items.all fun item => decide ((w.info, item.msg) ∈ w.roList)) <$>
-          saltedPbsTrackLoop fwd inv pk a H0 h B rem signedTags roList st) =
-        ProbComp.eval (saltedPbsAllQueriedLoop fwd inv pk a H0 h B rem signedTags roList st)
-  | rem, signedTags, roList, st => by
-    rw [saltedPbsTrackLoop, saltedPbsAllQueriedLoop, ProbComp.eval_map, ProbComp.eval_bind,
-      ProbComp.eval_bind, PMF.map_bind]
-    refine congrArg (PMF.bind _) (funext fun ⟨resp, roList'⟩ => ?_)
-    dsimp only [Function.comp_def]
-    cases resp with
-    | forge info items =>
-      dsimp only
-      have hiff : ((items.length = signedTags.count info + 1 ∧
-            (items.map SaltedPBSForgeItem.msg).Nodup ∧
-            items.all (fun item => decide (item.sig.salt = a ∧ item.sig.info = info ∧
-              fwd pk info item.sig.elem = h (info, item.msg))) = true) ∧
-            items.all (fun item => decide ((info, item.msg) ∈ roList')) = true) ↔
-          saltedPbsAllQueriedCheck fwd pk a h signedTags roList' info items = true := by
-        simp only [saltedPbsAllQueriedCheck, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true]
-        constructor
-        · rintro ⟨⟨hlen, hnd, hall⟩, hmem⟩
-          exact ⟨⟨hlen, hnd⟩, fun item hi => ⟨hmem item hi, hall item hi⟩⟩
-        · rintro ⟨⟨hlen, hnd⟩, hall⟩
-          exact ⟨⟨hlen, hnd, fun item hi => (hall item hi).2⟩, fun item hi => (hall item hi).1⟩
-      by_cases hwin : items.length = signedTags.count info + 1 ∧
-          (items.map SaltedPBSForgeItem.msg).Nodup ∧
-          items.all (fun item => decide (item.sig.salt = a ∧ item.sig.info = info ∧
-            fwd pk info item.sig.elem = h (info, item.msg))) = true
-      · rw [ite_eq_left hwin, ProbComp.eval_pure, ProbComp.eval_pure, PMF.pure_map]
-        dsimp only
-        congr 1
-        exact Bool.eq_iff_iff.mpr ⟨fun hm => hiff.mp ⟨hwin, hm⟩, fun hc => (hiff.mpr hc).2⟩
-      · rw [ite_eq_right hwin, ProbComp.eval_pure, ProbComp.eval_pure, PMF.pure_map]
-        congr 1
-        exact (Bool.eq_false_iff.mpr fun hchk => hwin (hiff.mpr hchk).1).symm
-    | sign info blinded st' =>
-      cases rem with
-      | zero => simp [ProbComp.eval_pure]
-      | succ rem' =>
-        rw [← ProbComp.eval_map]
-        exact trackLoop_allQueried_eq fwd inv pk a H0 h B rem' (info :: signedTags) roList'
-          (some (st', inv pk info blinded))
-
-private theorem prob_plantSalt_le_unqueried_add_allQueried [AddCommGroup G] [DecidableEq Salt]
-    [DecidableEq Info] [DecidableEq M] [DecidableEq G] {q : ℕ}
-    (f : PK → Info → (G ≃+ G)) (pk : PK) (a : Salt)
-    (H0 : SaltedPBSDomain Salt Info M → G) (h : Info × M → G)
-    (B : SaltedPBSOnline PK Salt Info M G State) :
-    Pr[(saltedPbsOmufLoop f pk a B q [] none).run fun x => pure (plantSalt a H0 h x)] ≤
-      Pr[saltedPbsUnqueriedLoop (fun p i x => f p i x) (fun p i x => (f p i).symm x)
-          pk a H0 h B q [] none] +
-        Pr[saltedPbsAllQueriedLoop (fun p i x => f p i x) (fun p i x => (f p i).symm x)
-          pk a H0 h B q [] [] none] := by
-  let μ := ProbComp.eval (saltedPbsTrackLoop (fun p i x => f p i x)
-    (fun p i x => (f p i).symm x) pk a H0 h B q [] [] none)
-  let pUnq : Option (SaltedPBSTrackWin Salt Info M G) → Bool
-    | none => false
-    | some w => w.items.any fun item => decide ((w.info, item.msg) ∉ w.roList)
-  let pAll : Option (SaltedPBSTrackWin Salt Info M G) → Bool
-    | none => false
-    | some w => w.items.all fun item => decide ((w.info, item.msg) ∈ w.roList)
-  have hadd : (μ.map Option.isSome) true ≤ (μ.map pUnq) true + (μ.map pAll) true :=
-    Probability.PMF.map_true_le_add μ fun o _ ho => by
-      cases o with
-      | none => simp at ho
-      | some w =>
-        by_cases hall : ∀ item ∈ w.items, (w.info, item.msg) ∈ w.roList
-        · exact Or.inr (List.all_eq_true.mpr fun item hi => decide_eq_true (hall item hi))
-        · push Not at hall
-          obtain ⟨item, hmem, hnot⟩ := hall
-          exact Or.inl (List.any_eq_true.mpr ⟨item, hmem, decide_eq_true hnot⟩)
-  have hreal : ((μ.map Option.isSome) true).toReal ≤
-      ((μ.map pUnq) true).toReal + ((μ.map pAll) true).toReal := by ennreal_to_real using hadd
-  have h1 := congrArg (fun ν : PMF Bool => (ν true).toReal)
-    ((ProbComp.eval_map Option.isSome _).symm.trans
-      (trackLoop_map_isSome f pk a H0 h B q [] [] none))
-  have h2 := (congrArg (fun ν : PMF Bool => (ν true).toReal)
-    (ProbComp.eval_map pUnq _).symm).trans_le
-    (trackLoop_unqueried_le (fun p i x => f p i x) (fun p i x => (f p i).symm x)
-      pk a H0 h B q [] [] none)
-  have h3 := congrArg (fun ν : PMF Bool => (ν true).toReal)
-    ((ProbComp.eval_map pAll _).symm.trans
-      (trackLoop_allQueried_eq (fun p i x => f p i x) (fun p i x => (f p i).symm x)
-        pk a H0 h B q [] [] none))
-  linarith
 
 private theorem goodSalt_omuf_le [Fintype Salt] [DecidableEq Salt]
     [Fintype Info] [DecidableEq Info] [Fintype M] [DecidableEq M]
     [AddCommGroup G] [Fintype G] [DecidableEq G] {P q T : ℕ}
     (f : PK → Info → (G ≃+ G)) (O : BitFixingOracle (SaltedPBSDomain Salt Info M) G P)
     {B : SaltedPBSOnline PK Salt Info M G State} (hB : ∀ c, (B c).IsQueryBounded T)
-    (pk : PK) (a : Salt) (ha : a ∉ O.fixed.image SaltedPBSDomain.salt) :
+    (pk : PK) (a : Salt) (ha : a ∉ Finset.image SaltedPBSDomain.salt O.fixed) :
     ∑ H : SaltedPBSDomain Salt Info M → G, (O.toPMF H).toReal *
         Pr[(saltedPbsOmufLoop f pk a B q [] none).run fun x => pure (H x)] ≤
       1 / (Fintype.card G : ℝ) +
@@ -294,8 +152,8 @@ private theorem goodSalt_omuf_le [Fintype Salt] [DecidableEq Salt]
   have hreparam := congrArg (fun ν : PMF Bool => (ν true).toReal)
     (O.toPMF_bind_bind_extend
       (e := fun p : Info × M => (⟨a, p.1, p.2⟩ : SaltedPBSDomain Salt Info M))
-      (by
-        rintro ⟨_, _⟩ ⟨_, _⟩ ⟨⟩
+      (fun ⟨_, _⟩ ⟨_, _⟩ hq => by
+        cases hq
         rfl)
       (fun p hp => ha (Finset.mem_image.mpr ⟨⟨a, p.1, p.2⟩, hp, rfl⟩))
       fun H => ProbComp.eval ((saltedPbsOmufLoop f pk a B q [] none).run fun x => pure (H x))).symm
@@ -305,8 +163,8 @@ private theorem goodSalt_omuf_le [Fintype Salt] [DecidableEq Salt]
     Finset.sum_mul, ← Finset.sum_add_distrib]
   refine Finset.sum_le_sum fun H0 _ => (mul_le_mul_of_nonneg_left
     ((Finset.sum_le_sum fun h _ => mul_le_mul_of_nonneg_left
-      (prob_plantSalt_le_unqueried_add_allQueried f pk a H0 h B) ENNReal.toReal_nonneg).trans
-      (by
+      (by have hle := omufLoop_plantSalt_le f pk a H0 h B q [] [] none
+          ennreal_to_real using hle) ENNReal.toReal_nonneg).trans (by
         simp_rw [mul_add, Finset.sum_add_distrib]
         exact add_le_add (expected_saltedPbsUnqueriedLoop_le _ _ pk a H0 q B)
           (expected_saltedPbsAllQueried_eq_omInvLoop _ _ pk a H0 hB).le))
@@ -326,8 +184,8 @@ private theorem bfrom_saltedPbsOmuf_split [Fintype PK] [Nonempty PK]
   simp_rw [saltedPbsOmufExperiment, run_bind, run_sample, ProbComp.probability_bind,
     ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal, Finset.mul_sum]
   rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun pk _ => Finset.sum_comm.trans
-    (Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun H _ => by ring)
+  exact Finset.sum_congr rfl fun _ _ => Finset.sum_comm.trans
+    (Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring)
 
 end Partition
 
@@ -352,7 +210,7 @@ public theorem bfrom_saltedPbsOmuf_le {PK Salt Info M G State : Type}
         1 / (Fintype.card G : ℝ) +
         (Game.succProbability (saltedPbsOmInvGame (fun p i x => f p i x)
           (fun p i x => (f p i).symm x) q T O B) : ℝ) := by
-  let badSalts : Finset Salt := O.fixed.image SaltedPBSDomain.salt
+  let badSalts : Finset Salt := Finset.image SaltedPBSDomain.salt O.fixed
   let simTerm (pk : PK) (a : Salt) : ℝ :=
     ∑ H0, (O.toPMF H0).toReal * ∑ y : Fin ((q + 1) * T) → G,
       (uniformOracle (Fin ((q + 1) * T)) G y).toReal * Pr[saltedPbsOmInvLoop
@@ -365,7 +223,7 @@ public theorem bfrom_saltedPbsOmuf_le {PK Salt Info M G State : Type}
     · rw [ite_eq_left ha]
       have hle1 : (∑ H, (O.toPMF H).toReal *
           Pr[(saltedPbsOmufLoop f pk a B q [] none).run fun x => pure (H x)]) ≤ 1 :=
-        (Finset.sum_le_sum fun H _ => mul_le_of_le_one_right ENNReal.toReal_nonneg
+        (Finset.sum_le_sum fun _ _ => mul_le_of_le_one_right ENNReal.toReal_nonneg
           (Probability.PMF.toReal_apply_le_one _ _)).trans_eq (Probability.PMF.sum_toReal _)
       have hnn : 0 ≤ 1 / (Fintype.card G : ℝ) + simTerm pk a := add_nonneg (by positivity)
         (Finset.sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg

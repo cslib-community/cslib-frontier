@@ -28,7 +28,11 @@ blind signature scheme defined in `CslibFrontier.Crypto.Models.AIROM.SaltedPartB
    arbitrary `(st, s0', s1')` (with the standard both-must-verify `Option` guard returning
    canonical-order `(sig_m0, sig_m1)`), whenever `info0 = info1`, swapping `(m0, m1)` induces the
    exact same view distribution (`0` distinguishing advantage) pointwise for every oracle `H` and
-   in the `AI-ROM` for arbitrary `S`-bit preprocessing advice.
+   in the `AI-ROM` for arbitrary `S`-bit preprocessing advice. Because this is a 2-move
+   (non-interactive blind request -> blind signature) protocol where the user's messages `(u0, u1)`
+   do not depend on `(s0', s1')`, any adaptive sequential malicious signer (in either session
+   order) is strictly subsumed by the concurrent joint function
+   `signer : (Info x G) -> (Info x G) -> PMF (St x G x G)`.
 3. **Distinct-info boundary refutation (`advantage_saltedPbsTwoSessionGame_diffInfo_eq_one`,
    `advantage_saltedPbsPartialBlindnessGame_diffInfo_eq_one`):** whenever `info0 != info1`, an
    honest signer and a deterministic 0-query distinguisher checking `sig0.info = info0` achieve
@@ -124,7 +128,10 @@ blinding factors `(r0, r1)`, signer output `(st, s0', s1')`, and challenge bit `
   ⟨info₀, u₀, info₁, u₁, st, sigs⟩
 
 /-- Concurrent two-session partial-blindness view distribution against an arbitrary stateful
-malicious signer `signer : (Info x G) -> (Info x G) -> PMF (St x G x G)`. -/
+malicious signer `signer : (Info x G) -> (Info x G) -> PMF (St x G x G)`. Since the blinding
+protocol is 2-move (user blinded messages `(u0, u1)` do not depend on signer replies `(s0', s1')`),
+this concurrent formulation strictly subsumes adaptive sequential malicious signers in either
+session order. -/
 @[expose] public noncomputable def saltedPbsTwoSessionView {PK Salt Info M G St : Type}
     [AddCommGroup G] [Fintype G] [DecidableEq Salt] [DecidableEq Info] [DecidableEq G]
     (f : PK → Info → (G ≃+ G)) (H : SaltedPBSDomain Salt Info M → G)
@@ -172,8 +179,8 @@ private theorem verify_unblind_iff_fwd_eq {PK Salt Info M G : Type}
     (pk : PK) (a : Salt) (info : Info) (m : M) (s' r : G) :
     saltedPbsVerify (fun p i x => f p i x) H pk a info m (saltedPbsUnblind a info s' r) = true ↔
       f pk info s' = saltedPbsBlind (fun p i x => f p i x) H pk a info m r := by
-  simp only [saltedPbsVerify, saltedPbsUnblind, saltedPbsBlind, decide_eq_true_eq, true_and,
-    map_sub, sub_eq_iff_eq_add]
+  simp only [saltedPbsVerify, saltedPbsSigMatches, saltedPbsUnblind, saltedPbsBlind,
+    decide_eq_true_eq, true_and, map_sub, sub_eq_iff_eq_add]
 
 private theorem assembleView_eq_of_eq_info {PK Salt Info M G St : Type}
     [AddCommGroup G] [DecidableEq Salt] [DecidableEq Info] [DecidableEq G]
@@ -303,7 +310,7 @@ public theorem advantage_saltedPbsPartialBlindnessGame_eq_zero {PK Salt Info M G
     (info₀ : Info) (v : SaltedPBSBlindnessView Salt Info G St) : PMF Bool :=
   PMF.pure <|
     match v.sigs with
-    | some p => decide (p.1.info = info₀)
+    | some (sig₀, _) => decide (sig₀.info = info₀)
     | none => false
 
 private theorem twoSessionGame_honest_diffInfo {PK Salt Info M G : Type}

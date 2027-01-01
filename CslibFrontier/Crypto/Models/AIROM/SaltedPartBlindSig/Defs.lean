@@ -180,13 +180,20 @@ blinded element without seeing `m`. -/
     (pk : PK) (a : Salt) (info : Info) (m : M) : SaltedPBSSig Salt Info G :=
   ⟨a, info, (f pk info).symm (H ⟨a, info, m⟩)⟩
 
+/-- Check a single signature `(salt, info, elem)` against `(a, info)` and target hash `y`. -/
+@[expose] public def saltedPbsSigMatches {PK Salt Info G : Type}
+    [DecidableEq Salt] [DecidableEq Info] [DecidableEq G]
+    (fwd : PK → Info → G → G) (pk : PK) (a : Salt) (info : Info) (y : G)
+    (sig : SaltedPBSSig Salt Info G) : Bool :=
+  decide (sig.salt = a ∧ sig.info = info ∧ fwd pk info sig.elem = y)
+
 /-- Forward-only public verification: accepts `sig` on `(a, info, m)` under `pk` iff
 `sig.salt = a`, `sig.info = info`, and `fwd pk info sig.elem = H <a, info, m>`. -/
 @[expose] public def saltedPbsVerify {PK Salt Info M G : Type}
     [DecidableEq Salt] [DecidableEq Info] [DecidableEq G]
     (fwd : PK → Info → G → G) (H : SaltedPBSDomain Salt Info M → G)
     (pk : PK) (a : Salt) (info : Info) (m : M) (sig : SaltedPBSSig Salt Info G) : Bool :=
-  decide (sig.salt = a ∧ sig.info = info ∧ fwd pk info sig.elem = H ⟨a, info, m⟩)
+  saltedPbsSigMatches fwd pk a info (H ⟨a, info, m⟩) sig
 
 /-- Honest blinding, blind signing, and unblinding deterministically recover `saltedPbsSign`,
 independent of the blinding factor `r`. -/
@@ -206,7 +213,7 @@ independent of the blinding factor `r`. -/
     (f : PK → Info → (G ≃+ G)) (H : SaltedPBSDomain Salt Info M → G)
     (pk : PK) (a : Salt) (info : Info) (m : M) :
     saltedPbsVerify (fun p i x => f p i x) H pk a info m (saltedPbsSign f H pk a info m) = true :=
-  by simp [saltedPbsVerify, saltedPbsSign]
+  by simp [saltedPbsVerify, saltedPbsSigMatches, saltedPbsSign]
 
 /-- **Exact End-to-End Verification Correctness.** Every honest blind-signing session produces a
 signature accepted by public verification `saltedPbsVerify`. -/
@@ -229,7 +236,7 @@ public theorem saltedPbsVerify_unique {PK Salt Info M G : Type}
     (pk : PK) (a : Salt) (info : Info) (m : M) {sig : SaltedPBSSig Salt Info G}
     (hver : saltedPbsVerify (fun p i x => f p i x) H pk a info m sig = true) :
     sig = saltedPbsSign f H pk a info m := by
-  simp only [saltedPbsVerify, decide_eq_true_eq] at hver
+  simp only [saltedPbsVerify, saltedPbsSigMatches, decide_eq_true_eq] at hver
   obtain ⟨hsalt, hinfo, helem⟩ := hver
   ext
   · exact hsalt
@@ -246,11 +253,10 @@ Makes exactly `items.length` oracle queries. -/
     List (SaltedPBSForgeItem M Salt Info G) →
       ProbOracleComp (fun _ : SaltedPBSDomain Salt Info M => G) Bool
   | [] => pure true
-  | item :: rest => do
-    let y ← ProbOracleComp.query ⟨a, info, item.msg⟩
+  | ⟨m, sig⟩ :: rest => do
+    let y ← ProbOracleComp.query ⟨a, info, m⟩
     let okRest ← saltedPbsVerifyItems fwd pk a info rest
-    return decide (item.sig.salt = a ∧ item.sig.info = info ∧ fwd pk info item.sig.elem = y) &&
-      okRest
+    return saltedPbsSigMatches fwd pk a info y sig && okRest
 
 /-- Running `saltedPbsVerifyItems` against a deterministic oracle `H` evaluates to `items.all` of
 the verification predicate. -/
@@ -260,11 +266,10 @@ public theorem run_saltedPbsVerifyItems {PK Salt Info M G : Type}
     (H : SaltedPBSDomain Salt Info M → G) :
     ∀ items : List (SaltedPBSForgeItem M Salt Info G),
       (saltedPbsVerifyItems fwd pk a info items).run (fun q => pure (H q)) =
-        pure (items.all fun item =>
-          decide (item.sig.salt = a ∧ item.sig.info = info ∧
-            fwd pk info item.sig.elem = H ⟨a, info, item.msg⟩))
+        pure (items.all fun ⟨m, sig⟩ =>
+          saltedPbsSigMatches fwd pk a info (H ⟨a, info, m⟩) sig)
   | [] => by simp [saltedPbsVerifyItems]
-  | item :: rest => by
+  | ⟨m, sig⟩ :: rest => by
     simp only [saltedPbsVerifyItems, run_bind, run_query, run_pure, pure_bind,
       run_saltedPbsVerifyItems fwd pk a info H rest, List.all_cons]
 
@@ -339,7 +344,7 @@ signatures. -/
   let a ← ProbOracleComp.sample ($ᵗ Salt)
   let out ← B (pk, a)
   let y ← ProbOracleComp.query ⟨a, out.info, out.msg⟩
-  return decide (out.sig.salt = a ∧ out.sig.info = out.info ∧ f pk out.info out.sig.elem = y)
+  return saltedPbsSigMatches (fun p i x => f p i x) pk a out.info y out.sig
 
 /-- The `AI-ROM` key-only attack (`KOA`) game for salted partially blind signatures. -/
 @[expose] public noncomputable def saltedPbsKoaGame {PK Salt Info M G : Type}
