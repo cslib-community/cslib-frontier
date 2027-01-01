@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.HMACMDInv
 
 import CslibFrontier.Foundations.Data.List.SortedAssoc
-import CslibFrontier.Probability.PMF.WeightedCoupling
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -153,6 +152,11 @@ theorem hmacMDWeighted_P_step {H B : Type}
     weightedSupportSum (hmacMDPhase1Handler iv ipad opad embedInv (.inr (.inr p)) st)
         (fun y => hmacMDConsistent iv ipad opad embed f y.2 ∧ y.1 = f p) g ≤
       R * (Fintype.card H : ℝ≥0∞) ^ (st.table.length + hmacMDPending iv ipad opad embed st) := by
+  have hfr_of {y : H} (hb : (st.bad || hmacMDTouchedBool iv embedInv st.table y) = false) :
+      ¬hmacMDTouched iv embedInv st.table y := by
+    rw [← hmacMDTouchedBool_eq_true_iff]
+    simp only [hc.1, Bool.false_or] at hb
+    simp [hb]
   cases hlu : st.table.lookup p with
   | some y =>
     have heq : hmacMDPhase1Handler iv ipad opad embedInv (.inr (.inr p)) st = PMF.pure (y, st) := by
@@ -167,33 +171,26 @@ theorem hmacMDWeighted_P_step {H B : Type}
       refine hmacMDWeighted_P_step_uniform
         (F := fun v => hmacMDStepIpad iv embedInv st (iv, ipad) v) f (iv, ipad) st R g
         (by simp [hmacMDPhase1Handler, hlu]) hg fun hc' => ?_
-      have hfr : ¬hmacMDTouched iv embedInv st.table (f (iv, ipad)) := by
-        rw [← hmacMDTouchedBool_eq_true_iff]
-        have hb := hc'.1; simp only [hmacMDStepIpad, hc.1, Bool.false_or] at hb; simp [hb]
       exact hmacMDWeighted_P_step_nonleaf_eq rfl (by simp [hmacMDStepIpad]) fun ms => by
         dsimp only [hmacMDStepIpad]
-        rw [hmacMDWalk_cons_ipad_none hpad hembedInv hc.2.1 hfr ms]; simp [hmacMDWalk, hlu]
+        rw [hmacMDWalk_cons_ipad_none hpad hembedInv hc.2.1 (hfr_of hc'.1) ms]
+        simp [hmacMDWalk, hlu]
     · by_cases hnop : p = (iv, opad)
       · subst hnop
         refine hmacMDWeighted_P_step_uniform
           (F := fun v => hmacMDStepNonLeaf iv embedInv st (iv, opad) v) f (iv, opad) st R g
           (by simp [hmacMDPhase1Handler, hlu, hnip]) hg fun hc' => ?_
-        have hfr : ¬hmacMDTouched iv embedInv st.table (f (iv, opad)) := by
-          rw [← hmacMDTouchedBool_eq_true_iff]
-          have hb := hc'.1; simp only [hmacMDStepNonLeaf, hc.1, Bool.false_or] at hb; simp [hb]
         exact hmacMDWeighted_P_step_nonleaf_eq rfl (by simp [hmacMDStepNonLeaf]) fun ms => by
           dsimp only [hmacMDStepNonLeaf]
-          rw [hmacMDWalk_cons_opad_none hembedInv hc.2.1 hfr ms]; simp [hmacMDWalk, hlu]
+          rw [hmacMDWalk_cons_opad_none hembedInv hc.2.1 (hfr_of hc'.1) ms]
+          simp [hmacMDWalk, hlu]
       · by_cases hop : st.table.lookup (iv, opad) = some p.1
         · exact hmacMDWeighted_P_step_outer hembedInv f p st hc hlu hnip hnop hop R g hg
         · refine hmacMDWeighted_P_step_uniform
             (F := fun v => hmacMDStepInner iv embedInv st p v) f p st R g
             (by simp [hmacMDPhase1Handler, hlu, hnip, hnop, hop]) hg fun hc' => ?_
-          have hfr : ¬hmacMDTouched iv embedInv st.table (f p) := by
-            rw [← hmacMDTouchedBool_eq_true_iff]
-            have hb := hc'.1; simp only [hmacMDStepInner, hc.1, Bool.false_or] at hb; simp [hb]
           exact hmacMDWeighted_P_step_nonleaf_eq rfl (by simp [hmacMDStepInner])
-            (hmacMDWalk_cons_inner_eq hembedInv hc.2.1 hlu hnip hnop hop hfr)
+            (hmacMDWalk_cons_inner_eq hembedInv hc.2.1 hlu hnip hnop hop (hfr_of hc'.1))
 
 theorem hmacMDWeighted_H_step {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
@@ -280,13 +277,11 @@ theorem hmacMDPhase2Blocks_weighted {H B : Type}
         have hsub1 := (hmacMDPhase1_step_mono iv ipad opad embedInv (.inr (.inr (h, b))) st
           y.1 y.2 hy1).2.1
         have hlu_ip : y.2.table.lookup (iv, ipad) = some ivIn :=
-          (List.lookup_eq_some_iff_mem
-            (List.nodup_iff_pairwise_ne.mpr (List.pairwise_map.mpr hycons.2.1.table_nodup))).mpr
-              (hsub1 _ (List.mem_of_lookup_eq_some hivIn))
+          hmacMDLookup_eq_some_of_mem hycons.2.1.table_nodup
+            (hsub1 _ (List.mem_of_lookup_eq_some hivIn))
         obtain ⟨blks, hblks⟩ := Option.isSome_iff_exists.mp htr
-        have hlu1 := (List.lookup_eq_some_iff_mem
-          (List.nodup_iff_pairwise_ne.mpr (List.pairwise_map.mpr hycons.2.1.table_nodup))).mpr
-            (hmacMDPhase1_P_mem_table iv ipad opad embedInv (h, b) st hy1)
+        have hlu1 := hmacMDLookup_eq_some_of_mem hycons.2.1.table_nodup
+          (hmacMDPhase1_P_mem_table iv ipad opad embedInv (h, b) st hy1)
         have htr_y := hycons.2.1.tree_step h blks b y.1
           (hmacMDGoodInv_walk_tree hycons.2.1 hlu_ip
             (hmacMDChainWalk_mono_of_sub hsub1 hycons.2.1.table_nodup
@@ -385,10 +380,9 @@ theorem hmacMDPhase2One_weighted {H B : Type}
       exact ⟨fun h => h4.1 (h3.2.1 h), fun e he => h4.2.1 e (h3.2.2.1 e he),
         fun e he => h4.2.2 e (h3.2.2.2.1 e he)⟩) W fun y2 hy2 hc2 _ => ?_
   have hlu_ip2 : y2.2.table.lookup (iv, ipad) = some y1.1 :=
-    (List.lookup_eq_some_iff_mem
-      (List.nodup_iff_pairwise_ne.mpr (List.pairwise_map.mpr hc2.2.1.table_nodup))).mpr
-        ((hmacMDPhase1_step_mono iv ipad opad embedInv (.inr (.inr (iv, opad))) y1.2 y2.1 y2.2
-          hy2).2.1 _ (hmacMDPhase1_P_mem_table iv ipad opad embedInv (iv, ipad) st hy1))
+    hmacMDLookup_eq_some_of_mem hc2.2.1.table_nodup
+      ((hmacMDPhase1_step_mono iv ipad opad embedInv (.inr (.inr (iv, opad))) y1.2 y2.1 y2.2
+        hy2).2.1 _ (hmacMDPhase1_P_mem_table iv ipad opad embedInv (iv, ipad) st hy1))
   refine (weightedSupportSum_bind_le _ _
     (fun y3 : H × HMACMDCoupledState H B =>
       hmacMDConsistent iv ipad opad embed f y3.2 ∧ y3.1 = mdEval f y1.1 ms)
@@ -440,8 +434,7 @@ theorem hmacMDPhase2All_weighted {H B : Type}
       unfold hmacMDPending
       rw [List.length_eq_zero_iff, List.filter_eq_nil_iff]
       intro p hp hnone
-      have hlu := (List.lookup_eq_some_iff_mem
-        (List.nodup_iff_pairwise_ne.mpr (List.pairwise_map.mpr hc.2.1.cacheF_nodup))).mpr hp
+      have hlu := hmacMDLookup_eq_some_of_mem hc.2.1.cacheF_nodup hp
       exact List.not_mem_nil (hpend p.1 (by simp [hlu]) hnone)
     simp [hmacMDPhase2All, StateT.run_pure, hc, hp0]
   | cons ms mss ih =>

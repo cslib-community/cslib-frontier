@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.HMACMDBasic
 import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.HMACMDWeight
 
-import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Probability.PMF.UniformExtend
-import CslibFrontier.Probability.PMF.WeightedCoupling
 import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
