@@ -21,35 +21,57 @@ public import Mathlib.RingTheory.PowerSeries.Inverse
 import Mathlib.Tactic.FinCases
 
 /-!
-# Poincaré Residue Map, Exact Residue Sequence, and Logarithmic Wedge Residue Formula
+# Degreewise DVR Poincaré Residue Map, Exact Sequence, and Logarithmic Wedge Formula
 
-This module constructs the canonical Poincaré residue map
-`poincareResidue F R K d : logDiffForms F R K (d + 1) →ₗ[R] DiffForm F (ResidueField R) d`
-for a discrete valuation ring `R` satisfying `HasLogPoleBasis F R` with fraction field `K` and
-residue field `κ = ResidueField R` [Deligne1970, Chapter II, Section 3.7;
-StacksProject, Tag 0FMW (Lemma 50.15.2)].
+This module develops an **independent algebraic degreewise DVR formulation** of the Poincaré
+residue map and residue sequence over a discrete valuation ring `R` over a base ring `F` equipped
+with `HasLogPoleBasis F R`, with fraction field `K` and residue field `κ = ResidueField R`.
 
-We prove well-definedness, uniformizer-independence, the exact Poincaré residue sequence
-`0 → Ω^{d+1}_{R/F} → Ω^{d+1}_{R/F}(log) → Ω^d_{κ/F} → 0`, the multivariate logarithmic wedge
-residue formula with its three corollaries (degree-1 valuation, single-pole reduction, and unit
-vanishing), and a one-variable Laurent-series bridge over `F⟦X⟧ ⊂ F⸨X⸩` identifying
-`poincareResidue` with the classical `X⁻¹`-coefficient residue (J. Tate, *Residues of
-differentials on curves*, 1968; compatible with
-`CslibFrontier/Foundations/RingTheory/LaurentSeries/Cartier.lean`).
+For each degree `d : ℕ`, we construct the degreewise `R`-linear maps
+`regToLogDiffForms F R K (d + 1) : DiffForm F R (d + 1) →ₗ[R] logDiffForms F R K (d + 1)` and
+`poincareResidue F R K d : logDiffForms F R K (d + 1) →ₗ[R] DiffForm F (ResidueField R) d`,
+prove well-definedness and uniformizer-independence of `poincareResidue`, and establish degreewise
+short exactness of
+`0 → DiffForm F R (d + 1) → logDiffForms F R K (d + 1) → DiffForm F (ResidueField R) d → 0`
+(`regToLogDiffForms_injective`, `ker_poincareResidue`, `exact_regToLogDiffForms_poincareResidue`,
+and `poincareResidue_surjective`).
+
+## Scope and relation to the literature
+
+This module formalizes only the local algebraic DVR setting degree by degree under
+`HasLogPoleBasis F R`: every map and exactness theorem proved here operates on single-degree
+`R`-modules of Kähler differential forms (`DiffForm` and `logDiffForms`). No de Rham exterior
+differential, cochain complex of logarithmic differential forms, or scheme-level short exact
+sequence of complexes is constructed or claimed here. Classical scheme- and complexes-level
+treatments of logarithmic de Rham complexes and the Poincaré residue exact sequence in
+[Deligne1970, Chapter II, Section 3.7] and
+[StacksProject, Section 50.15, Tag 0FMW (Lemma 50.15.2)] are cited strictly as background
+mathematical credit and inspiration, not as claimed formal source endpoints registered by this
+module.
+
+We also prove the multivariate logarithmic wedge residue formula with its three corollaries
+(degree-1 valuation, single-pole reduction, and unit vanishing), and a one-variable Laurent-series
+compatibility bridge over `F⟦X⟧ ⊂ F⸨X⸩` identifying `poincareResidue` with the classical
+`X⁻¹`-coefficient residue (background credit: J. Tate, *Residues of differentials on curves*, 1968;
+compatible with `CslibFrontier/Foundations/RingTheory/LaurentSeries/Cartier.lean`).
 
 ## Main definitions
 
 * `Cslib.ForMathlib.KaehlerForms.dvrOrder`, `dvrUnitPartWith`: `ℤ`-valued order and unit factor.
-* `Cslib.ForMathlib.KaehlerForms.poincareResidueWith`, `poincareResidue`: Poincaré residue map.
-* `Cslib.ForMathlib.KaehlerForms.regToLogDiffForms`: inclusion of regular into log-pole forms.
+* `Cslib.ForMathlib.KaehlerForms.poincareResidueWith`, `poincareResidue`: degreewise DVR Poincaré
+  residue `R`-linear maps.
+* `Cslib.ForMathlib.KaehlerForms.regToLogDiffForms`: degreewise `R`-linear inclusion of regular
+  forms into log-pole forms.
 * `Cslib.ForMathlib.KaehlerForms.powerSeriesResidueFieldEquiv`, `laurentDiffOne`: residue-field
   equivalence `ResidueField F⟦X⟧ ≃ₐ[F] F` and the Laurent `1`-form `g dX`.
 
 ## Main results
 
-* `poincareResidueWith_eq_of_irreducible`: uniformizer-independence.
+* `poincareResidueWith_eq_of_irreducible`: uniformizer-independence of `poincareResidueWith`.
 * `regToLogDiffForms_injective`, `exact_regToLogDiffForms_poincareResidue`,
-  `ker_poincareResidue`, `poincareResidue_surjective`: exact residue sequence [Tag 0FMW].
+  `ker_poincareResidue`, `poincareResidue_surjective`: degreewise short exactness of the DVR
+  residue sequence under `HasLogPoleBasis F R` (degreewise `R`-linear maps only; distinct from the
+  complexes-level scheme statement in Stacks Project Tag 0FMW).
 * `dlogWedge_mul_zpow`, `dlogWedge_mem_logDiffForms`, `poincareResidue_dlogWedge_mul_zpow`,
   `poincareResidue_dlogWedge`, `poincareResidue_dlogWedge_one`,
   `poincareResidue_dlogWedge_single_pole`, `poincareResidue_dlogWedge_units`:
@@ -61,14 +83,22 @@ differentials on curves*, 1968; compatible with
 
 ## References
 
+Background mathematical credit and inspiration (not claimed formal source endpoints):
+
 * [P. Deligne, *Equations Différentielles à Points Singuliers Réguliers*, LNM 163,
-  Chapter II, Section 3.7][Deligne1970]
+  Chapter II, Section 3.7][Deligne1970] (background credit for the complexes-level logarithmic de
+  Rham residue sequence; this module gives an independent degreewise algebraic DVR formulation).
 * [The Stacks project authors, *The Stacks project*, Section 50.15
-  (Tags 0FMU, 0FMV, 0FMW)][StacksProject]
+  (Tags 0FMU, 0FMV, 0FMW)][StacksProject] (background credit; Lemma 50.15.2 / Tag 0FMW states a
+  short exact sequence of complexes on schemes, whereas this module proves degreewise `R`-linear
+  short exactness over a DVR with `HasLogPoleBasis F R`).
 * [Z. Guo, *Deterministic Depth-4 Polynomial Identity Testing I: Logarithmic Differentials and
   Residues*, ECCC TR26-377 (unrefereed motivating preprint)][Guo2026DepthFourPIT]
 * J. Tate, *Residues of differentials on curves*, Ann. Sci. Éc. Norm. Supér. (4) 1 (1968),
-  149-159 (classical one-variable Laurent-series residue bridge).
+  149-159 (background credit for the classical one-variable Laurent-series residue bridge).
+
+In-repo compatibility and imports:
+
 * Classical `coeff (-1)` Laurent-series residue compatibility noted alongside
   `CslibFrontier/Foundations/RingTheory/LaurentSeries/Cartier.lean` (by Vincent Liew),
   without modifying or importing `LaurentSeries/*`.
@@ -266,7 +296,7 @@ theorem dvrOrder_pow (x : K) (n : ℕ) : dvrOrder R K (x ^ n) = n * dvrOrder R K
 
 end DVRValuation
 
-/-! ### Canonical Poincaré residue map (Tag 0FMW) -/
+/-! ### Degreewise canonical Poincaré residue map -/
 
 section PoincareResidueMap
 
@@ -303,9 +333,11 @@ private theorem poincareResidueWith_fun_eq {u : R} (hu : Irreducible u) (d : ℕ
   reduceModMax_eq_of_add_dlog_wedge_eq F R K hu d _ β _ θ
     (((mem_logDiffForms_succ_iff F R K hu d ω).mp hω).choose_spec.choose_spec.symm.trans heq)
 
-/-- The Poincaré residue `R`-linear map `Ω^{d+1}_{R/F}(log) →ₗ[R] Ω^d_{κ/F}` relative to a chosen
-uniformizer `u`, sending `β + dlog u ∧ θ ↦ reduceModMax F R d θ`
-[Deligne1970, Chapter II, Section 3.7; StacksProject, Tag 0FMW]. -/
+/-- Independent degreewise DVR Poincaré residue `R`-linear map
+`logDiffForms F R K (d + 1) →ₗ[R] DiffForm F (ResidueField R) d` relative to a chosen uniformizer
+`u` under `HasLogPoleBasis F R`, sending `β + dlog u ∧ θ ↦ reduceModMax F R d θ`. This is a
+single-degree `R`-linear map over a DVR (no exterior differential or complex structure);
+background credit: [Deligne1970, Chapter II, Section 3.7; StacksProject, Tag 0FMW]. -/
 def poincareResidueWith {u : R} (hu : Irreducible u) (d : ℕ) :
     logDiffForms F R K (d + 1) →ₗ[R] DiffForm F (ResidueField R) d where
   toFun ω := reduceModMax F R d
@@ -356,9 +388,12 @@ theorem poincareResidueWith_eq_of_irreducible {u v : R} (hu : Irreducible u) (hv
   exact (poincareResidueWith_fun_eq F R K hu d ω.property β θ hω).trans
     (poincareResidueWith_fun_eq F R K hv d ω.property _ θ hωv).symm
 
-/-- The canonical, uniformizer-independent Poincaré residue `R`-linear map
-`Ω^{d+1}_{R/F}(log) →ₗ[R] Ω^d_{κ/F}` [Deligne1970, Chapter II, Section 3.7;
-StacksProject, Tag 0FMW]. -/
+/-- The canonical, uniformizer-independent degreewise DVR Poincaré residue `R`-linear map
+`logDiffForms F R K (d + 1) →ₗ[R] DiffForm F (ResidueField R) d` under `HasLogPoleBasis F R`.
+Unlike the scheme- and complexes-level residue morphism in [Deligne1970, Chapter II, Section 3.7]
+and [StacksProject, Tag 0FMW (Lemma 50.15.2)] (cited here strictly as background credit), this
+declaration constructs an independent degreewise `R`-linear map over a DVR with no de Rham
+differential or complex structure. -/
 def poincareResidue (d : ℕ) :
     logDiffForms F R K (d + 1) →ₗ[R] DiffForm F (ResidueField R) d :=
   poincareResidueWith F R K (IsDiscreteValuationRing.exists_irreducible R).choose_spec d
@@ -408,7 +443,7 @@ theorem poincareResidue_dlog_wedge {u : R} (hu : Irreducible u) (d : ℕ) (θ : 
 
 end PoincareResidueMap
 
-/-! ### Exact Poincaré residue sequence (Tag 0FMW) -/
+/-! ### Degreewise short exact DVR Poincaré residue sequence -/
 
 section ExactSequence
 
@@ -418,8 +453,9 @@ variable (F R K : Type*) [CommRing F] [CommRing R] [IsDomain R] [IsDiscreteValua
   [Algebra F R] [Field K] [Algebra F K] [Algebra R K] [IsScalarTower F R K] [IsFractionRing R K]
 
 omit [IsFractionRing R K] in
-/-- Canonical `R`-linear inclusion `DiffForm F R d →ₗ[R] logDiffForms F R K d` sending a regular
-form `β` to its image in `DiffForm F K d`. -/
+/-- Degreewise `R`-linear inclusion `DiffForm F R d →ₗ[R] logDiffForms F R K d` over a DVR `R`,
+sending a regular form `β` to its pushforward in `DiffForm F K d` (a single-degree `R`-linear map,
+not a morphism of complexes). -/
 def regToLogDiffForms (d : ℕ) : DiffForm F R d →ₗ[R] logDiffForms F R K d :=
   (DiffForm.mapLinear F R K d).codRestrict (logDiffForms F R K d)
     (mapLinear_mem_logDiffForms F R K d)
@@ -434,7 +470,8 @@ theorem regToLogDiffForms_coe (d : ℕ) (β : DiffForm F R d) :
 
 variable [HasLogPoleBasis F R]
 
-/-- Left exactness: `regToLogDiffForms F R K d` is injective under `HasLogPoleBasis F R`. -/
+/-- Degreewise left exactness: for each `d`, the DVR inclusion `regToLogDiffForms F R K d` is
+injective under `HasLogPoleBasis F R`. -/
 theorem regToLogDiffForms_injective (d : ℕ) : Function.Injective (regToLogDiffForms F R K d) :=
   fun _ _ h => HasLogPoleBasis.mapLinear_injective_of_isFractionRing (F := F) (R := R) K d
     (congrArg Subtype.val h)
@@ -451,8 +488,8 @@ theorem poincareResidue_comp_regToLogDiffForms (d : ℕ) :
     (poincareResidue F R K d).comp (regToLogDiffForms F R K (d + 1)) = 0 :=
   LinearMap.ext fun β => poincareResidue_regToLogDiffForms F R K d β
 
-/-- Right exactness: `poincareResidue F R K d` is surjective onto
-`DiffForm F (ResidueField R) d`. -/
+/-- Degreewise right exactness: for each `d`, the DVR residue map `poincareResidue F R K d` is
+surjective onto `DiffForm F (ResidueField R) d` under `HasLogPoleBasis F R`. -/
 theorem poincareResidue_surjective (d : ℕ) : Function.Surjective (poincareResidue F R K d) := by
   intro η
   obtain ⟨θ, rfl⟩ := reduceModMax_surjective F R d η
@@ -460,8 +497,8 @@ theorem poincareResidue_surjective (d : ℕ) : Function.Surjective (poincareResi
   exact ⟨⟨_, dlog_wedge_mem_logDiffForms F R K hu d θ⟩,
     poincareResidue_dlog_wedge F R K hu d θ _⟩
 
-/-- Exactness criterion: a logarithmic-pole form `ω` has zero Poincaré residue if and only if
-it is regular (`ω ∈ regDiffForms F R K (d + 1)`). -/
+/-- Degreewise exactness criterion: a logarithmic-pole form `ω` has zero Poincaré residue if and
+only if it is regular (`ω ∈ regDiffForms F R K (d + 1)`). -/
 theorem poincareResidue_eq_zero_iff_mem_regDiffForms (d : ℕ) (ω : logDiffForms F R K (d + 1)) :
     poincareResidue F R K d ω = 0 ↔ (ω : DiffForm F K (d + 1)) ∈ regDiffForms F R K (d + 1) := by
   obtain ⟨u, hu⟩ := IsDiscreteValuationRing.exists_irreducible R
@@ -476,7 +513,8 @@ theorem poincareResidue_eq_zero_iff_mem_regDiffForms (d : ℕ) (ω : logDiffForm
     rw [show ω = regToLogDiffForms F R K (d + 1) β from Subtype.ext hβ.symm,
       poincareResidue_regToLogDiffForms]
 
-/-- Kernel of `poincareResidue F R K d` equals the range of `regToLogDiffForms F R K (d + 1)`. -/
+/-- Degreewise kernel identity: the kernel of `poincareResidue F R K d` equals the range of
+`regToLogDiffForms F R K (d + 1)` under `HasLogPoleBasis F R`. -/
 theorem ker_poincareResidue (d : ℕ) :
     LinearMap.ker (poincareResidue F R K d) =
       LinearMap.range (regToLogDiffForms F R K (d + 1)) := by
@@ -485,9 +523,15 @@ theorem ker_poincareResidue (d : ℕ) :
     LinearMap.mem_range]
   simp only [Subtype.ext_iff, regToLogDiffForms_coe]
 
-/-- **Exact Poincaré residue sequence** [Deligne1970, Chapter II, Section 3.7;
-StacksProject, Tag 0FMW (Lemma 50.15.2)]: exactness of
-`DiffForm F R (d + 1) → logDiffForms F R K (d + 1) → DiffForm F (ResidueField R) d`. -/
+/-- **Degreewise exactness of the DVR Poincaré residue sequence:** for each `d`,
+`regToLogDiffForms F R K (d + 1)` and `poincareResidue F R K d` form an exact pair
+`DiffForm F R (d + 1) → logDiffForms F R K (d + 1) → DiffForm F (ResidueField R) d` over a DVR `R`
+with `HasLogPoleBasis F R` (together with `regToLogDiffForms_injective` and
+`poincareResidue_surjective`, giving degreewise short exactness). This is an independent algebraic
+degreewise DVR formulation without a de Rham differential or complex structure; the scheme- and
+complexes-level short exact sequence in [Deligne1970, Chapter II, Section 3.7] and
+[StacksProject, Tag 0FMW (Lemma 50.15.2)] is cited strictly as background credit, not as a claimed
+formal source endpoint. -/
 theorem exact_regToLogDiffForms_poincareResidue (d : ℕ) :
     Function.Exact (regToLogDiffForms F R K (d + 1)) (poincareResidue F R K d) :=
   LinearMap.exact_iff.mpr (ker_poincareResidue F R K d)
@@ -930,8 +974,9 @@ theorem laurentDiffOne_mem_logDiffForms_iff_le_orderTop (g : F⸨X⸩) :
     exact HahnSeries.coeff_eq_zero_of_lt_orderTop (lt_of_lt_of_le (WithTop.coe_lt_coe.mpr hn) hg)
 
 /-- **One-variable Laurent-series compatibility bridge:** on `F⟦X⟧ ⊂ F⸨X⸩`, the Poincaré residue
-of any logarithmic Laurent `1`-form `g dX` equals the classical residue `g.coeff (-1)` (compatible
-with Tate 1968 and `CslibFrontier/Foundations/RingTheory/LaurentSeries/Cartier.lean`). -/
+of any logarithmic Laurent `1`-form `g dX` equals the classical residue `g.coeff (-1)` (background
+credit: Tate 1968; compatible with
+`CslibFrontier/Foundations/RingTheory/LaurentSeries/Cartier.lean`). -/
 theorem poincareResidue_laurentDiffOne_eq_coeff_neg_one (g : F⸨X⸩)
     (hmem : laurentDiffOne F g ∈ logDiffForms F F⟦X⟧ F⸨X⸩ 1) :
     powerSeriesResidueFieldEquiv F
