@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Brouwer.SnakeEmbedding
+public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Brouwer.Basic
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Sperner
+import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Brouwer.SnakeEmbedding
 import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.SpernerHardness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.LsbValue
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
@@ -18,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.List.OfFnPositions
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.FinCases
@@ -27,31 +29,26 @@ import Mathlib.Tactic.FinCases
 
 This module proves that `BrouwerF1` (the `d`-dimensional discrete Brouwer problem on `[0, 7]^d`,
 `f₁ = 3`) is `PPAD`-hard (`BrouwerF1_searchHard`) by reducing `Sperner2D` to `BrouwerF1`
-(`Sperner2D_searchReducible_BrouwerF1`) following Section 7.2 and Theorem 4.6 of [ChenDengTeng2009]:
+(`Sperner2D_searchReducible_BrouwerF1`) following Section 4.1 (Theorem 4.6) and Section 7.2 of
+[ChenDengTeng2009]:
 
-1. **2D refinement (`refineCoord`, `refinedTriple`):** Refines `[0, 2^m]^2` to `[0, 2^(m+1)]^2`,
-   enforcing `3 ≤ dims i` at `m = 0`, preserving `hypergridBoundaryColor`, making odd-row squares
-   2-colored, and mapping even-row squares to `GridTriangle`s.
-2. **Closed-form `b = 1` schedule (`scheduleDim`, `foldedTriple`):** Pads both sides to
-   `3^(m+1) + 5`, runs `m + 1` snake rounds (`a = 3^(m - j)`) on each side (padding `7 → 8`), pads
-   shrunk sides `6 → 8`, and appends `4` length-`8` sides to reach `[0, 7]^(2 * m + 8)`.
-3. **Single-pass evaluation and pullback (`foldEval`, `extractSperner2D`):** `foldEval` traces a
-   query backward in one polynomial-time `List.foldl` (calling `inst.circuit` at most once) for
-   `exists_uniformCircuitCodes`, and `extractSperner2D` pulls back a witness to `Sperner2D`.
-
-## Main definitions
-
-* `Cslib.Complexity.Brouwer.refineCoord`, `refinedColor`, `refinedTriple`, `extractTriangle2D`,
-  `scheduleDim`, `foldedTriple`, `foldEval`, `pullbackSimplex`, `extractSperner2D`.
+1. **2D refinement bridge:** Refines `[0, 2^m]^2` to `[0, 2^(m+1)]^2`, enforcing `3 ≤ dims i` even
+   at `m = 0`, matching `hypergridBoundaryColor` with `Cslib.Sperner.boundaryColor`, making odd-row
+   unit squares 2-colored, and mapping even-row panchromatic squares to `GridTriangle`s.
+2. **Closed-form `b = 1` snake-folding schedule:** Pads both sides to `3^(m+1) + 5`, runs `m + 1`
+   snake-embedding rounds (`a = 3^(m - j)`) on each side (padding newly created length-`7` sides to
+   `8`), and pads both shrunk sides `6 → 8` to reach `[0, 7]^(2 * m + 4)`.
+3. **Single-pass evaluation and simplex pullback:** Traces each query backward in one
+   polynomial-time `List.foldl` (calling the `Sperner2D` circuit at most once) to compile the
+   `BrouwerF1` circuit via `exists_uniformCircuitCodes`, and pulls back any `BrouwerF1` simplex
+   witness in polynomial time to a trichromatic `GridTriangle` of `Sperner2D`.
 
 ## Main results
 
-* `Cslib.Complexity.Brouwer.hypergridBoundaryColor_fin2`, `refinedTriple_isValid`,
-  `refinedTriple_extractTriangle2D`, `foldedTriple_spec`, `foldedTriple_d`, `foldedTriple_dims`,
-  `foldEval_eq_encodeColorBits`, `foldEval_polytime`, `pullbackSimplex_spec`,
-  `extractSperner2D_spec`, `extractSperner2D_polytime`.
-* `Cslib.Complexity.Sperner2D_searchReducible_BrouwerF1`, `BrouwerF1_searchHard`
-  ([ChenDengTeng2009], Theorem 4.6 for `f₁ = 3`, `PPAD`-hardness direction).
+* `Cslib.Complexity.Sperner2D_searchReducible_BrouwerF1`: polynomial-time search reduction from
+  `Sperner2D` to `BrouwerF1` ([ChenDengTeng2009], Section 7.2).
+* `Cslib.Complexity.BrouwerF1_searchHard`: `BrouwerF1` is `PPAD`-hard ([ChenDengTeng2009],
+  Theorem 4.6 for `f₁ = 3`, `PPAD`-hardness direction).
 
 ## References
 
@@ -59,10 +56,12 @@ This module proves that `BrouwerF1` (the `d`-dimensional discrete Brouwer proble
   Equilibria*][ChenDengTeng2009], Section 4.1 (Theorem 4.6) and Section 7.2 (Figures 8-9).
 * [X. Chen and X. Deng, *On the complexity of 2D discrete fixed point problem*][ChenDeng2006]
   (via `Sperner2D_searchHard`).
-* Reuses in-repo list-lookup (`Foundations.Data.List.Lookup`), `enc_len` (`Tactic.EncLen`), and
-  multi-tape polynomial-time (`PolyTime.Nat.BinaryOrder` and related) infrastructure authored by
-  Christian Reitwiessner, Erik Demaine, Karn Seth, and Samuel Schlesinger, and Mathlib's
-  `fin_cases` tactic (`Mathlib.Tactic.FinCases`) authored by Kim Morrison and Hanting Zhang.
+* Reuses in-repo `Brouwer` (`Brouwer.Basic`, `Brouwer.SnakeEmbedding`), list-lookup and positional
+  `List.ofFn` (`Foundations.Data.List.Lookup`, `Foundations.Data.List.OfFnPositions`), `enc_len`
+  (`Tactic.EncLen`), and multi-tape polynomial-time (`PolyTime.Nat.BinaryOrder` and related)
+  infrastructure authored by Christian Reitwiessner, Erik Demaine, Karn Seth, OpenAI, and Samuel
+  Schlesinger, and Mathlib's `fin_cases` tactic (`Mathlib.Tactic.FinCases`) authored by Kim Morrison
+  and Hanting Zhang.
 -/
 
 public section
@@ -70,58 +69,44 @@ public section
 namespace Cslib.Complexity
 
 open Cslib.BitString Cslib.Circuits.Boolean Cslib.Sperner Cslib.Sperner.GridTriangle
-open Turing.MultiTapeTM ComputableInPolyTime
-
-namespace Brouwer
+open Turing.MultiTapeTM ComputableInPolyTime Brouwer
 
 /-! ### 2D triangulation refinement bridge (`Sperner2D` to 2D `ColoringTriple`) -/
 
-/-- On two-dimensional grid points, `hypergridBoundaryColor` coincides with
-`Cslib.Sperner.boundaryColor`. -/
-theorem hypergridBoundaryColor_fin2 (p : Fin 2 → ℕ) :
+private theorem hypergridBoundaryColor_fin2 (p : Fin 2 → ℕ) :
     hypergridBoundaryColor p = boundaryColor (p 0, p 1) := by
   by_cases h1 : p 1 = 0 <;> by_cases h0 : p 0 = 0 <;>
     simp [hypergridBoundaryColor, boundaryColor, Fin.last, Fin.init, h1, h0]
 
-/-- `2 × 2` refinement map from `[0, 2^(m+1)]^2` to `[0, 2^m]^2` aligning even-row unit squares with
-the upper and lower `GridTriangle`s of the main-diagonal triangulation. -/
-@[expose] def refineCoord (u v : ℕ) : ℕ × ℕ := (u / 2 + (u % 2) * (v % 2), (v + 1) / 2)
+private def refineCoord (u v : ℕ) : ℕ × ℕ := (u / 2 + (u % 2) * (v % 2), (v + 1) / 2)
 
-/-- Refined 2D coloring on `[0, 2^(m+1)]^2`: `boundaryColor` on the outer boundary and
-`Sperner2D.color inst ∘ refineCoord` in the interior. -/
-@[expose] def refinedColor (inst : Sperner2DInstance) (u v : ℕ) : Fin 3 :=
+private def refinedColor (inst : Sperner2DInstance) (u v : ℕ) : Fin 3 :=
   let M := 2 ^ (inst.gridExp + 1)
   if u = 0 ∨ v = 0 ∨ u = M ∨ v = M then boundaryColor (u, v)
   else Sperner2D.color inst (refineCoord u v)
 
-/-- The valid 2D `ColoringTriple` on `[0, 2^(m+1)]^2` induced by a `Sperner2DInstance`. -/
-@[expose] def refinedTriple (inst : Sperner2DInstance) : ColoringTriple where
+private def refinedTriple (inst : Sperner2DInstance) : ColoringTriple where
   d := 2
   dims := fun _ => 2 ^ (inst.gridExp + 1) + 1
   color := fun p => refinedColor inst (p 0) (p 1)
 
-@[simp, scoped grind =] theorem refinedTriple_d (inst : Sperner2DInstance) :
-    (refinedTriple inst).d = 2 := rfl
-
-@[simp, scoped grind =] theorem refinedTriple_dims (inst : Sperner2DInstance) (i : Fin 2) :
-    (refinedTriple inst).dims i = 2 ^ (inst.gridExp + 1) + 1 := rfl
-
-/-- Every side length of `refinedTriple inst` is at least `3` (even when `inst.gridExp = 0`). -/
-theorem refinedTriple_dims_ge_three (inst : Sperner2DInstance) (i : Fin 2) :
+private theorem refinedTriple_dims_ge_three (inst : Sperner2DInstance) (i : Fin 2) :
     3 ≤ (refinedTriple inst).dims i := by
   have h1 : 1 ≤ 2 ^ inst.gridExp := Nat.one_le_two_pow
-  simp only [refinedTriple_dims, Nat.pow_succ]
+  dsimp only [refinedTriple]
+  rw [Nat.pow_succ]
   omega
 
-/-- `refinedTriple inst` is a valid 2D `ColoringTriple`. -/
-theorem refinedTriple_isValid (inst : Sperner2DInstance) : (refinedTriple inst).IsValid := by
+private theorem refinedTriple_isValid (inst : Sperner2DInstance) :
+    (refinedTriple inst).IsValid := by
   rw [ColoringTriple.isValid_iff]
   refine ⟨fun i => (by omega : 2 ≤ 3).trans (refinedTriple_dims_ge_three inst i), ?_⟩
   change ∀ p : Fin 2 → ℕ, (refinedTriple inst).OnBoundary p →
     refinedColor inst (p 0) (p 1) = hypergridBoundaryColor p
   intro p hp
   obtain ⟨-, i, hi⟩ := (ColoringTriple.onBoundary_iff (refinedTriple inst) p).mp hp
-  have hb : p 0 = 0 ∨ p 1 = 0 ∨ p 0 = 2 ^ (inst.gridExp + 1) ∨ p 1 = 2 ^ (inst.gridExp + 1) := by
+  have hb : p 0 = 0 ∨ p 1 = 0 ∨ p 0 = 2 ^ (inst.gridExp + 1) ∨
+      p 1 = 2 ^ (inst.gridExp + 1) := by
     fin_cases i <;> rcases hi with h | h <;> dsimp [refinedTriple] at h
     · exact Or.inl h
     · exact Or.inr (Or.inr (Or.inl (by omega)))
@@ -129,9 +114,7 @@ theorem refinedTriple_isValid (inst : Sperner2DInstance) : (refinedTriple inst).
     · exact Or.inr (Or.inr (Or.inr (by omega)))
   rw [refinedColor, ite_eq_left hb, hypergridBoundaryColor_fin2]
 
-/-- `refinedColor` equals `Sperner2D.color ∘ refineCoord` everywhere except at `(1, 2^(m+1))`,
-where it equals `0`. -/
-theorem refinedColor_eq (inst : Sperner2DInstance) (u v : ℕ) :
+private theorem refinedColor_eq (inst : Sperner2DInstance) (u v : ℕ) :
     refinedColor inst u v =
       if u = 1 ∧ v = 2 ^ (inst.gridExp + 1) then 0
       else Sperner2D.color inst (refineCoord u v) := by
@@ -156,9 +139,7 @@ theorem refinedColor_eq (inst : Sperner2DInstance) (u v : ℕ) :
           show 2 ^ (inst.gridExp + 1) % 2 = 0 by omega, show u ≠ 0 → u / 2 ≠ 0 by omega]
   · rw [ite_eq_right hbd, ite_eq_right (fun hex => hbd (Or.inr (Or.inr (Or.inr hex.2))))]
 
-/-- On any odd-row unit square `[u, u + 1] × [v, v + 1]`, every corner receives one of at most
-two colors. -/
-theorem refinedColor_odd_row_two_colors (inst : Sperner2DInstance) {u v a b : ℕ}
+private theorem refinedColor_odd_row_two_colors (inst : Sperner2DInstance) {u v a b : ℕ}
     (hvodd : v % 2 = 1) (ha : a = u ∨ a = u + 1) (hb : b = v ∨ b = v + 1) :
     refinedColor inst a b = Sperner2D.color inst (u / 2, (v + 1) / 2) ∨
       refinedColor inst a b = Sperner2D.color inst (u / 2 + 1, (v + 1) / 2) := by
@@ -172,27 +153,19 @@ theorem refinedColor_odd_row_two_colors (inst : Sperner2DInstance) {u v a b : �
       Sperner2D.color, ite_eq_left (Or.inr (Or.inr (Or.inr rfl)))]
     simp [boundaryColor]
   · rw [ite_eq_right hex]
-    rcases Nat.mod_two_eq_zero_or_one u with hu0 | hu1
-    · rcases ha with ha | ha <;> rcases hb with hb | hb <;> rw [ha, hb] <;>
-        simp only [refineCoord, hu0, hvodd, show (u + 1) % 2 = 1 by omega,
-          show (v + 1) % 2 = 0 by omega, Nat.zero_mul, Nat.one_mul, Nat.mul_zero, Nat.add_zero,
-          show (u + 1) / 2 = u / 2 by omega, show (v + 1 + 1) / 2 = (v + 1) / 2 by omega] <;>
-        simp
-    · rcases ha with ha | ha <;> rcases hb with hb | hb <;> rw [ha, hb] <;>
-        simp only [refineCoord, hu1, hvodd, show (u + 1) % 2 = 0 by omega,
-          show (v + 1) % 2 = 0 by omega, Nat.zero_mul, Nat.one_mul, Nat.mul_zero, Nat.add_zero,
-          show (u + 1) / 2 = u / 2 + 1 by omega, show (v + 1 + 1) / 2 = (v + 1) / 2 by omega] <;>
-        simp
+    rcases Nat.mod_two_eq_zero_or_one u with hu | hu <;>
+      rcases ha with ha | ha <;> rcases hb with hb | hb <;> rw [ha, hb] <;>
+      simp [refineCoord, show (u + 1) % 2 = 1 - u % 2 by omega, show (v + 1) % 2 = 0 by omega,
+        show (v + 1 + 1) / 2 = (v + 1) / 2 by omega, hu, hvodd,
+        show u % 2 = 0 → (u + 1) / 2 = u / 2 by omega,
+        show u % 2 = 1 → (u + 1) / 2 = u / 2 + 1 by omega]
 
-/-- Extract a `GridTriangle` of `[0, 2^m]^2` from a 2D indexed simplex of `refinedTriple`. -/
-@[expose] def extractTriangle2D (q : Fin 3 → Fin 2 → ℕ) : GridTriangle :=
+private def extractTriangle2D (q : Fin 3 → Fin 2 → ℕ) : GridTriangle :=
   let u := min (q 0 0) (min (q 1 0) (q 2 0))
   let v := min (q 0 1) (min (q 1 1) (q 2 1))
   ⟨decide (u % 2 = 1), u / 2, v / 2⟩
 
-/-- Every corner of an even-row unit square `[u, u + 1] × [v, v + 1]` maps under `refineCoord` to a
-corner of the corresponding `GridTriangle`. -/
-theorem refineCoord_mem_corners {u v a b : ℕ} (hv : v % 2 = 0)
+private theorem refineCoord_mem_corners {u v a b : ℕ} (hv : v % 2 = 0)
     (ha : a = u ∨ a = u + 1) (hb : b = v ∨ b = v + 1) :
     ∃ k : Fin 3, (⟨decide (u % 2 = 1), u / 2, v / 2⟩ : GridTriangle).corner k =
       refineCoord a b := by
@@ -217,9 +190,7 @@ theorem refineCoord_mem_corners {u v a b : ℕ} (hv : v % 2 = 0)
     · exact ⟨1, by simp [corner]⟩
     · exact ⟨2, by simp [corner]⟩
 
-/-- Every 2D color-indexed panchromatic simplex of `refinedTriple inst` yields an in-grid
-trichromatic `GridTriangle` of `Sperner2D.color inst`. -/
-theorem refinedTriple_extractTriangle2D {inst : Sperner2DInstance} {q : Fin 3 → Fin 2 → ℕ}
+private theorem refinedTriple_extractTriangle2D {inst : Sperner2DInstance} {q : Fin 3 → Fin 2 → ℕ}
     (hq : (refinedTriple inst).IsIndexedSimplex q) :
     InGrid (2 ^ inst.gridExp) (2 ^ inst.gridExp) (extractTriangle2D q) ∧
       Trichromatic (Sperner2D.color inst) (extractTriangle2D q) := by
@@ -231,33 +202,28 @@ theorem refinedTriple_extractTriangle2D {inst : Sperner2DInstance} {q : Fin 3 �
   set v := min (q 0 1) (min (q 1 1) (q 2 1))
   have hN : 1 ≤ 2 ^ inst.gridExp := Nat.one_le_two_pow
   have hM : M = 2 * 2 ^ inst.gridExp := by simp [M, Nat.pow_succ, Nat.mul_comm]
-  have hqM (c : Fin 3) : q c 0 ≤ M ∧ q c 1 ≤ M := by
-    have hg : ∀ i : Fin 2, q c i < M + 1 := (ColoringTriple.inGrid_iff _ _).mp (hqgrid c)
-    exact ⟨Nat.le_of_lt_succ (hg 0), Nat.le_of_lt_succ (hg 1)⟩
-  have hbox (c : Fin 3) : (q c 0 = u ∨ q c 0 = u + 1) ∧ (q c 1 = v ∨ q c 1 = v + 1) := by
-    have h00 := hqadj c 0 0
-    have h10 := hqadj c 1 0
-    have h20 := hqadj c 2 0
-    have h01 := hqadj c 0 1
-    have h11 := hqadj c 1 1
-    have h21 := hqadj c 2 1
+  have hbox (c : Fin 3) (i : Fin 2) :
+      q c i = min (q 0 i) (min (q 1 i) (q 2 i)) ∨
+        q c i = min (q 0 i) (min (q 1 i) (q 2 i)) + 1 := by
+    have h0 := hqadj c 0 i
+    have h1 := hqadj c 1 i
+    have h2 := hqadj c 2 i
     fin_cases c <;>
-      dsimp only [Fin.zero_eta, Fin.mk_one, Fin.reduceFinMk] at h00 h10 h20 h01 h11 h21 ⊢ <;>
-      exact ⟨by omega, by omega⟩
+      dsimp only [Fin.zero_eta, Fin.mk_one, Fin.reduceFinMk] at h0 h1 h2 ⊢ <;> omega
   have hu_lt : u < M := by
     by_contra hge
-    obtain ⟨hq1le, -⟩ := hqM 1
-    obtain ⟨hq1b, -⟩ := hbox 1
-    have hq1 : q 1 0 = M := by omega
+    have hq1 : q 1 0 = M := le_antisymm
+      (Nat.le_of_lt_succ ((ColoringTriple.inGrid_iff _ _).mp (hqgrid 1) 0))
+      ((hbox 1 0).elim (fun h => by omega) (fun h => by omega))
     have hc1 := hqcol 1
     rw [refinedColor, ite_eq_left (Or.inr (Or.inr (Or.inl hq1))), boundaryColor, hq1,
       ite_eq_right (show M ≠ 0 by omega)] at hc1
     split_ifs at hc1 <;> exact absurd hc1 (by decide)
   have hv_lt : v < M := by
     by_contra hge
-    obtain ⟨-, hq2le⟩ := hqM 2
-    obtain ⟨-, hq2b⟩ := hbox 2
-    have hq2 : q 2 1 = M := by omega
+    have hq2 : q 2 1 = M := le_antisymm
+      (Nat.le_of_lt_succ ((ColoringTriple.inGrid_iff _ _).mp (hqgrid 2) 1))
+      ((hbox 2 1).elim (fun h => by omega) (fun h => by omega))
     have hc2 := hqcol 2
     rw [refinedColor, ite_eq_left (Or.inr (Or.inr (Or.inr hq2))), boundaryColor, hq2,
       ite_eq_right (show M ≠ 0 by omega)] at hc2
@@ -265,7 +231,7 @@ theorem refinedTriple_extractTriangle2D {inst : Sperner2DInstance} {q : Fin 3 �
   have hv_even : v % 2 = 0 := by
     by_contra hodd
     have htwo (c : Fin 3) :=
-      hqcol c ▸ refinedColor_odd_row_two_colors inst (by omega) (hbox c).1 (hbox c).2
+      hqcol c ▸ refinedColor_odd_row_two_colors inst (by omega) (hbox c 0) (hbox c 1)
     rcases htwo 0 with h0 | h0 <;> rcases htwo 1 with h1 | h1 <;> rcases htwo 2 with h2 | h2 <;>
       first
       | exact absurd (h0.trans h1.symm) (by decide)
@@ -274,23 +240,21 @@ theorem refinedTriple_extractTriangle2D {inst : Sperner2DInstance} {q : Fin 3 �
   refine ⟨⟨show u / 2 < 2 ^ inst.gridExp by omega, show v / 2 < 2 ^ inst.gridExp by omega⟩,
     Finite.injective_iff_surjective.mpr fun c => ?_⟩
   have hc := hqcol c
-  have hcb := (hbox c).2
-  have hlt1 : q c 1 < M := by omega
+  have hlt1 : q c 1 < M := (hbox c 1).elim (fun h => by omega) (fun h => by omega)
   rw [refinedColor_eq, ite_eq_right (fun h => Nat.ne_of_lt hlt1 h.2)] at hc
-  obtain ⟨k, hk⟩ := refineCoord_mem_corners hv_even (hbox c).1 (hbox c).2
+  obtain ⟨k, hk⟩ := refineCoord_mem_corners hv_even (hbox c 0) (hbox c 1)
   refine ⟨k, ?_⟩
   change Sperner2D.color inst ((⟨decide (u % 2 = 1), u / 2, v / 2⟩ : GridTriangle).corner k) = c
   rwa [hk]
 
 /-! ### Closed-form `b = 1` snake-embedding reduction schedule -/
 
-/-- Target dimension `2 * m + 8` of the `BrouwerF1` instance for `Sperner2D` grid exponent `m`. -/
-@[expose] def scheduleDim (m : ℕ) : ℕ := 2 * m + 8
+private def scheduleDim (m : ℕ) : ℕ := 2 * m + 4
 
-private inductive FoldKind | padDim | addDim | snakeEmbed deriving DecidableEq, Repr
+private inductive FoldKind | padDim | snakeEmbed deriving DecidableEq, Repr
 
 private instance : FinEnum FoldKind :=
-  FinEnum.ofList [.padDim, .addDim, .snakeEmbed] fun k => by cases k <;> simp
+  FinEnum.ofList [.padDim, .snakeEmbed] fun k => by cases k <;> simp
 
 private structure FoldStep where
   kind : FoldKind
@@ -312,7 +276,6 @@ private enc_structure encFoldStep : FoldStep where
 private def applyStep (T : ColoringTriple) (s : FoldStep) : ColoringTriple :=
   match s.kind with
   | .padDim => if h : s.coord < T.d then padDim T ⟨s.coord, h⟩ s.target else T
-  | .addDim => addDim T s.target
   | .snakeEmbed => if h : s.coord < T.d then snakeEmbed T ⟨s.coord, h⟩ s.param 1 else T
 
 private def foldTriple : ColoringTriple → List FoldStep → ColoringTriple
@@ -324,7 +287,6 @@ private def StepValidDims (dims : List ℕ) (s : FoldStep) : Prop :=
   match s.kind with
   | .padDim => s.coord < dims.length ∧ dims.getD s.coord 0 = s.param ∧ s.param ≤ s.target ∧
       s.outDims = dims.set s.coord s.target
-  | .addDim => 3 ≤ s.target ∧ s.outDims = dims ++ [s.target]
   | .snakeEmbed => s.coord < dims.length ∧
       dims.getD s.coord 0 = 3 * s.param + 5 ∧
       s.outDims = (dims.set s.coord (s.param + 5)) ++ [7]
@@ -339,17 +301,6 @@ private theorem stepsValidDims_append {d1 d2 d3 : List ℕ} {l1 l2 : List FoldSt
   induction l1 generalizing d1 with
   | nil => exact h1 ▸ h2
   | cons s rest ih => exact ⟨h1.1, ih h1.2⟩
-
-private theorem list_ofFn_snoc {d : ℕ} (f : Fin d → ℕ) (v : ℕ) :
-    List.ofFn (Fin.snoc (α := fun _ => ℕ) f v) = List.ofFn f ++ [v] := by
-  rw [List.ofFn_succ']
-  simp only [Fin.snoc_castSucc, Fin.snoc_last, List.concat_eq_append]
-
-private theorem take_ofFn_init {d : ℕ} (p : Fin (d + 1) → ℕ) :
-    (List.ofFn p).take d = List.ofFn (Fin.init p) :=
-  List.ext_getElem (by simp) fun _ _ _ => by
-    simp only [List.getElem_take, List.getElem_ofFn, Fin.init]
-    rfl
 
 private theorem applyStep_spec {T : ColoringTriple} {dims : List ℕ} {s : FoldStep}
     (hT : T.IsValid) (h3 : ∀ i, 3 ≤ T.dims i) (hdims : List.ofFn T.dims = dims)
@@ -383,14 +334,6 @@ private theorem applyStep_spec {T : ColoringTriple} {dims : List ℕ} {s : FoldS
         exact h3 i
     · change List.ofFn (Function.update T.dims ⟨coord, hlt'⟩ target) = outDims
       rw [← List.set_ofFn, hdims, hout]
-  | addDim =>
-    obtain ⟨_, h3t, hout⟩ := hs
-    dsimp only [applyStep]
-    refine ⟨addDim_isValid hT (by omega), ?_, ?_⟩
-    · change ∀ i : Fin (T.d + 1), 3 ≤ Fin.snoc (α := fun _ => ℕ) T.dims target i
-      exact Fin.lastCases (by simpa using h3t) (fun j => by simpa using h3 j)
-    · change List.ofFn (Fin.snoc (α := fun _ => ℕ) T.dims target) = outDims
-      rw [list_ofFn_snoc, hdims, hout]
   | snakeEmbed =>
     obtain ⟨_, hlt, hget, hout⟩ := hs
     have hlt' : coord < T.d := by omega
@@ -410,7 +353,7 @@ private theorem applyStep_spec {T : ColoringTriple} {dims : List ℕ} {s : FoldS
       · rw [snakeDims_castSucc_of_ne _ hjt]
         exact h3 j
     · change List.ofFn (snakeDims T.dims ⟨coord, hlt'⟩ param 1) = outDims
-      rw [snakeDims, list_ofFn_snoc, ← List.set_ofFn, hdims, hout]
+      rw [snakeDims, Cslib.ForMathlib.List.ofFn_snoc, ← List.set_ofFn, hdims, hout]
 
 private theorem foldTriple_spec {T : ColoringTriple} {dims outDims : List ℕ} {steps : List FoldStep}
     (hT : T.IsValid) (h3 : ∀ i, 3 ≤ T.dims i) (hdims : List.ofFn T.dims = dims)
@@ -436,8 +379,7 @@ private def buildSchedule (m : ℕ) : List FoldStep :=
     let a := 3 ^ (m - j)
     [⟨.snakeEmbed, 1, a, 0, m + 3 + j, [8, a + 5] ++ List.replicate (m + 1 + j) 8 ++ [7]⟩,
      ⟨.padDim, m + 3 + j, 7, 8, m + 4 + j, [8, a + 5] ++ List.replicate (m + 2 + j) 8⟩]) ++
-  [⟨.padDim, 1, 6, 8, 2 * m + 4, List.replicate (2 * m + 4) 8⟩] ++
-  ((List.range 4).map fun j => ⟨.addDim, 0, 0, 8, 2 * m + 4 + j, List.replicate (2 * m + 5 + j) 8⟩)
+  [⟨.padDim, 1, 6, 8, 2 * m + 4, List.replicate (2 * m + 4) 8⟩]
 
 private theorem length_pair_rep (a b n : ℕ) : ([a, b] ++ List.replicate n 8).length = n + 2 := by
   simp
@@ -511,24 +453,13 @@ private theorem buildSchedule_stepsValidDims (m : ℕ) :
     StepsValidDims [2 ^ (m + 1) + 1, 2 ^ (m + 1) + 1] (buildSchedule m)
       (List.replicate (scheduleDim m) 8) := by
   have hpow23 : 2 ^ (m + 1) ≤ 3 ^ (m + 1) := Nat.pow_le_pow_left (by omega) _
-  unfold buildSchedule
+  unfold buildSchedule scheduleDim
   have hs0 := shrink0_valid m (m + 1) le_rfl
   rw [Nat.sub_self, Nat.pow_zero] at hs0
   have hs1 := shrink1_valid m (m + 1) le_rfl
   rw [Nat.sub_self, Nat.pow_zero, show m + 1 + (m + 1) = 2 * m + 2 by omega] at hs1
-  have hadd (k : ℕ) : StepsValidDims (List.replicate (2 * m + 4) 8)
-      ((List.range k).map fun j => ⟨.addDim, 0, 0, 8, 2 * m + 4 + j,
-        List.replicate (2 * m + 5 + j) 8⟩) (List.replicate (2 * m + 4 + k) 8) := by
-    induction k with
-    | zero => simp [StepsValidDims]
-    | succ k ih =>
-      simp only [List.range_succ, List.map_append, List.map_cons, List.map_nil]
-      refine stepsValidDims_append ih ?_
-      dsimp only [StepsValidDims, StepValidDims]
-      refine ⟨⟨by simp, by omega, ?_⟩, congrArg (List.replicate · 8) (by omega)⟩
-      rw [show 2 * m + 5 + k = (2 * m + 4 + k) + 1 by omega, List.replicate_succ']
   refine stepsValidDims_append (stepsValidDims_append (stepsValidDims_append
-    (stepsValidDims_append (stepsValidDims_append ?_ hs0) ?_) hs1) ?_) (hadd 4)
+    (stepsValidDims_append ?_ hs0) ?_) hs1) ?_
   · dsimp only [StepsValidDims, StepValidDims]
     exact ⟨⟨rfl, by simp, rfl, by omega, rfl⟩, ⟨rfl, by simp, rfl, by omega, rfl⟩, rfl⟩
   · dsimp only [StepsValidDims, StepValidDims]
@@ -553,21 +484,18 @@ private theorem buildSchedule_mem_bounds (m : ℕ) :
     omega
   intro s hs
   simp only [buildSchedule, List.mem_append, List.mem_cons, List.not_mem_nil, or_false,
-    List.mem_flatMap, List.mem_range, List.mem_map] at hs
-  rcases hs with (((((rfl | rfl) | ⟨j, hj, rfl | rfl⟩) | rfl) | ⟨j, hj, rfl | rfl⟩) | rfl) |
-    ⟨j, hj, rfl⟩ <;> dsimp only [scheduleDim] <;>
-    try exact ⟨by omega, by omega⟩
+    List.mem_flatMap, List.mem_range] at hs
+  rcases hs with ((((rfl | rfl) | ⟨j, hj, rfl | rfl⟩) | rfl) | ⟨j, hj, rfl | rfl⟩) | rfl <;>
+    dsimp only [scheduleDim] <;> try exact ⟨by omega, by omega⟩
   · have := Nat.pow_le_pow_right (by omega : 1 ≤ 3) (show m - j ≤ m + 1 by omega)
     exact ⟨by omega, by omega⟩
   · have := Nat.pow_le_pow_right (by omega : 1 ≤ 3) (show m - j ≤ m + 1 by omega)
     exact ⟨by omega, by omega⟩
 
-/-- The `[0, 7]^(scheduleDim inst.gridExp)` coloring triple obtained from `refinedTriple inst`. -/
-def foldedTriple (inst : Sperner2DInstance) : ColoringTriple :=
+private def foldedTriple (inst : Sperner2DInstance) : ColoringTriple :=
   foldTriple (refinedTriple inst) (buildSchedule inst.gridExp)
 
-/-- Dimension, validity, and side-length `8` specification of `foldedTriple inst`. -/
-theorem foldedTriple_spec (inst : Sperner2DInstance) :
+private theorem foldedTriple_spec (inst : Sperner2DInstance) :
     (foldedTriple inst).d = scheduleDim inst.gridExp ∧ (foldedTriple inst).IsValid ∧
       ∀ i, (foldedTriple inst).dims i = 8 := by
   obtain ⟨hTv, _, hTd⟩ := foldTriple_spec (refinedTriple_isValid inst)
@@ -582,51 +510,10 @@ theorem foldedTriple_spec (inst : Sperner2DInstance) :
   simpa [List.getD_eq_getElem?_getD, List.getElem?_replicate,
     show i.val < scheduleDim inst.gridExp by omega] using hget
 
-/-- The dimension of `foldedTriple inst` equals `scheduleDim inst.gridExp`. -/
-@[simp, scoped grind =]
-theorem foldedTriple_d (inst : Sperner2DInstance) :
+private theorem foldedTriple_d (inst : Sperner2DInstance) :
     (foldedTriple inst).d = scheduleDim inst.gridExp := (foldedTriple_spec inst).1
 
-/-- Every side length of `foldedTriple inst` equals `8`. -/
-@[simp, scoped grind =]
-theorem foldedTriple_dims (inst : Sperner2DInstance) (i : Fin (foldedTriple inst).d) :
-    (foldedTriple inst).dims i = 8 := (foldedTriple_spec inst).2.2 i
-
-/-! ### Backward point tracing and single-pass circuit evaluator (`foldEval`) -/
-
-private def listBoundaryColor (coords : List ℕ) : ℕ :=
-  Option.elim ((coords.zipIdx.reverse).find? fun x => decide (x.1 = 0)) 0 (fun x => x.2 + 1)
-
-private theorem listBoundaryColor_ofFn {d : ℕ} (p : Fin d → ℕ) :
-    listBoundaryColor (List.ofFn p) = (hypergridBoundaryColor p).val := by
-  induction d with
-  | zero => rfl
-  | succ n ih =>
-    unfold listBoundaryColor
-    have hzip : (List.ofFn p).zipIdx =
-        (List.ofFn (Fin.init p)).zipIdx ++ [(p (Fin.last n), n)] := by
-      rw [List.ofFn_succ', List.concat_eq_append, List.zipIdx_append]
-      simp only [List.length_ofFn, List.zipIdx_cons, List.zipIdx_nil, Nat.zero_add]
-      rfl
-    rw [hzip, List.reverse_append]
-    simp only [List.reverse_cons, List.reverse_nil, List.nil_append, List.cons_append,
-      List.find?_cons, hypergridBoundaryColor]
-    by_cases hl : p (Fin.last n) = 0
-    · simp [hl]
-    · simp only [hl, decide_false, ↓reduceIte, Fin.val_castSucc]
-      exact ih (Fin.init p)
-
-private theorem listBoundaryColor_le_length (coords : List ℕ) :
-    listBoundaryColor coords ≤ coords.length := by
-  unfold listBoundaryColor
-  cases hf : (coords.zipIdx.reverse).find? fun x => decide (x.1 = 0) with
-  | none => simp
-  | some x =>
-    obtain ⟨i, hi, heq⟩ :=
-      List.mem_iff_getElem.mp (List.mem_reverse.mp (List.mem_of_find?_eq_some hf))
-    simp only [List.length_zipIdx, List.getElem_zipIdx, Nat.zero_add] at hi heq
-    cases heq
-    simpa only [Option.elim_some] using Nat.succ_le_of_lt hi
+/-! ### Backward point tracing and single-pass circuit evaluator -/
 
 private def onBdyList (coords dims : List ℕ) : Bool :=
   (coords.zip dims).any fun x => decide (x.1 = 0 ∨ x.1 + 1 = x.2)
@@ -645,19 +532,15 @@ private theorem onBdyList_ofFn {d : ℕ} (p dims : Fin d → ℕ) :
 private def traceStep (acc : List ℕ ⊕ ℕ) (s : FoldStep) : List ℕ ⊕ ℕ :=
   acc.elim (fun coords =>
     if s.kind = .padDim then
-      if onBdyList coords s.outDims then Sum.inr (listBoundaryColor coords)
+      if onBdyList coords s.outDims then Sum.inr (boundaryColorList coords)
       else if coords.getD s.coord 0 < s.param then Sum.inl coords
-      else Sum.inr 0
-    else if s.kind = .addDim then
-      if onBdyList coords s.outDims then Sum.inr (listBoundaryColor coords)
-      else if coords.getD s.inDim 0 = 1 then Sum.inl (coords.take s.inDim)
       else Sum.inr 0
     else
       let x := coords.getD s.coord 0
       let y := coords.getD s.inDim 0
       if inSnake2D s.param 1 x y then
         Sum.inl ((coords.take s.inDim).set s.coord (snakeCoord s.param 1 x y))
-      else if onBdyList coords s.outDims then Sum.inr (listBoundaryColor coords)
+      else if onBdyList coords s.outDims then Sum.inr (boundaryColorList coords)
       else if (y = 4 ∧ 1 ≤ x ∧ x ≤ s.param + 1) ∨ (1 ≤ y ∧ y ≤ 3 ∧ x = 1) then
         Sum.inr (s.inDim + 1)
       else Sum.inr 0)
@@ -672,29 +555,11 @@ private theorem traceStep_padDim {T : ColoringTriple} {outDims : List ℕ} {t : 
   simp only [traceStep, Sum.elim_inl, ↓reduceIte, ← hout, padDim, List.getD_ofFn p' t 0]
   by_cases hb : onBdyList (List.ofFn p') (List.ofFn (Function.update T.dims t target)) = true
   · exact Or.inl (by simp only [hb, ↓reduceIte, ite_eq_left ((onBdyList_ofFn p' _).mp hb),
-      listBoundaryColor_ofFn])
+      boundaryColorList_eq_hypergridBoundaryColor])
   · simp only [hb, Bool.false_eq_true, ↓reduceIte, ite_eq_right (mt (onBdyList_ofFn p' _).mpr hb)]
     by_cases hltp : p' t < T.dims t
     · exact Or.inr ⟨p', ite_eq_left hltp, by rw [ite_eq_left hltp]⟩
     · exact Or.inl (by simp only [hltp, ↓reduceIte, Fin.val_zero])
-
-private theorem traceStep_addDim {T : ColoringTriple} {outDims : List ℕ} {coord param target : ℕ}
-    (hout : List.ofFn (addDim T target).dims = outDims) (p' : Fin (T.d + 1) → ℕ) :
-    let s : FoldStep := ⟨.addDim, coord, param, target, T.d, outDims⟩
-    (traceStep (Sum.inl (List.ofFn p')) s = Sum.inr ((addDim T target).color p').val) ∨
-      ∃ p : Fin T.d → ℕ, traceStep (Sum.inl (List.ofFn p')) s = Sum.inl (List.ofFn p) ∧
-        ((addDim T target).color p').val = (T.color p).val := by
-  simp only [traceStep, Sum.elim_inl, reduceCtorEq, ↓reduceIte, ← hout, addDim]
-  rw [show (List.ofFn p').getD T.d 0 = p' (Fin.last T.d) from List.getD_ofFn p' (Fin.last T.d) 0]
-  by_cases hb : onBdyList (List.ofFn p') (List.ofFn (Fin.snoc (α := fun _ => ℕ) T.dims target)) =
-      true
-  · exact Or.inl (by simp only [hb, ↓reduceIte, ite_eq_left ((onBdyList_ofFn p' _).mp hb),
-      listBoundaryColor_ofFn])
-  · simp only [hb, Bool.false_eq_true, ↓reduceIte, ite_eq_right (mt (onBdyList_ofFn p' _).mpr hb)]
-    by_cases hy1 : p' (Fin.last T.d) = 1
-    · exact Or.inr ⟨Fin.init p', by rw [ite_eq_left hy1, take_ofFn_init],
-        by simp only [hy1, ↓reduceIte, Fin.val_castSucc]⟩
-    · exact Or.inl (by simp only [hy1, ↓reduceIte, Fin.val_zero])
 
 private theorem traceStep_snakeEmbed {T : ColoringTriple} {outDims : List ℕ} {t : Fin T.d}
     {param target : ℕ} (hout : List.ofFn (snakeEmbed T t param 1).dims = outDims)
@@ -710,12 +575,13 @@ private theorem traceStep_snakeEmbed {T : ColoringTriple} {outDims : List ℕ} {
   set y := p' (Fin.last T.d)
   by_cases hW : inSnake2D param 1 x y = true
   · exact Or.inr ⟨snakeMap t param 1 p',
-      by simp only [hW, ↓reduceIte, take_ofFn_init, snakeMap, List.set_ofFn, x, y],
+      by simp only [hW, ↓reduceIte, Cslib.ForMathlib.List.take_ofFn_init, snakeMap, List.set_ofFn,
+        x, y],
       by simp only [hW, ↓reduceIte, Fin.val_castSucc]⟩
   · simp only [hW, Bool.false_eq_true, ↓reduceIte]
     by_cases hb : onBdyList (List.ofFn p') (List.ofFn (snakeDims T.dims t param 1)) = true
     · exact Or.inl (by simp only [hb, ↓reduceIte, ite_eq_left ((onBdyList_ofFn p' _).mp hb),
-        listBoundaryColor_ofFn])
+        boundaryColorList_eq_hypergridBoundaryColor])
     · left
       simp only [hb, Bool.false_eq_true, ↓reduceIte, ite_eq_right (mt (onBdyList_ofFn p' _).mpr hb),
         show (y % 4 = 0 ∧ 4 ≤ y ∧ y ≤ 4 * 1 ∧ 1 ≤ x ∧ x ≤ param + 1) ↔
@@ -745,12 +611,6 @@ private theorem traceStep_spec {T : ColoringTriple} {dims : List ℕ} {s : FoldS
     rw [show applyStep T ⟨.padDim, coord, T.dims ⟨coord, hlt'⟩, target, inDim, outDims⟩ =
       padDim T ⟨coord, hlt'⟩ target by simp only [applyStep, dite_eq_left hlt']]
     exact fun hout p' => traceStep_padDim hout p'
-  | addDim =>
-    obtain ⟨hin, _, _⟩ := hs
-    have hi : inDim = T.d := by omega
-    subst hi
-    dsimp only [applyStep]
-    exact fun hout p' => traceStep_addDim hout p'
   | snakeEmbed =>
     obtain ⟨hin, hlt, _, _⟩ := hs
     have hi : inDim = T.d := by omega
@@ -780,18 +640,12 @@ private theorem traceSteps_spec {T : ColoringTriple} {dims outDims : List ℕ} {
       · exact Or.inl (by rw [hr', hcol])
       · exact Or.inr ⟨q, hq, hcol.trans hcq⟩
 
-/-- Single-pass backward evaluator computing the `2 * scheduleDim inst.gridExp`-bit color code. -/
-def foldEval (p : Sperner2DInstance × List Bool) : List Bool :=
+private def foldEval (p : Sperner2DInstance × List Bool) : List Bool :=
   let (inst, u) := p
   let d := scheduleDim inst.gridExp
   let coords := (List.range d).map fun i => lsbValue ((u.drop (3 * i)).take 3)
   encodeColorBitsRaw d (((buildSchedule inst.gridExp).reverse.foldl traceStep (Sum.inl coords)).elim
     (fun q => (refinedColor inst (q.getD 0 0) (q.getD 1 0)).val) id)
-
-/-- `foldEval (inst, u)` always has length `2 * scheduleDim inst.gridExp`. -/
-@[simp, scoped grind =]
-theorem length_foldEval (inst : Sperner2DInstance) (u : List Bool) :
-    (foldEval (inst, u)).length = 2 * scheduleDim inst.gridExp := length_encodeColorBitsRaw _ _
 
 private theorem decodeCoords_encodeGridPoint {d : ℕ} {p : Fin d → ℕ} (hp : ∀ i, p i < 8) :
     ((List.range d).map fun i => lsbValue (((encodeGridPoint p).drop (3 * i)).take 3)) =
@@ -800,8 +654,7 @@ private theorem decodeCoords_encodeGridPoint {d : ℕ} {p : Fin d → ℕ} (hp :
     simpa only [List.getElem_map, List.getElem_range, List.getElem_ofFn, decodeGridPoint,
       Nat.mul_comm 3] using congrFun (decodeGridPoint_encodeGridPoint hp) ⟨i, by simpa using h1⟩
 
-/-- On every `[0, 7]^d` grid point, `foldEval` computes the exact color bits of `foldedTriple`. -/
-theorem foldEval_eq_encodeColorBits (inst : Sperner2DInstance)
+private theorem foldEval_eq_encodeColorBits (inst : Sperner2DInstance)
     (p : Fin (foldedTriple inst).d → ℕ) (hp : ∀ i, p i < 8) :
     foldEval (inst, encodeGridPoint p) =
       encodeColorBits (foldedTriple inst).d ((foldedTriple inst).color p) := by
@@ -817,11 +670,10 @@ theorem foldEval_eq_encodeColorBits (inst : Sperner2DInstance)
       List.getD_ofFn_of_lt q (by decide : 1 < 2) 0]
     exact congrArg (encodeColorBitsRaw _) hcol.symm
 
-/-! ### Backward simplex pullback (`extractSperner2D`) -/
+/-! ### Backward simplex pullback -/
 
 private def pullbackSimplexStep (pts : List (List ℕ)) (s : FoldStep) : List (List ℕ) :=
   if s.kind = .padDim then pts
-  else if s.kind = .addDim then (pts.take (s.inDim + 1)).map fun q => q.take s.inDim
   else
     let yStar := pts.foldl (fun acc q => min acc (q.getD s.inDim 0)) ((pts.headD []).getD s.inDim 0)
     (pts.take (s.inDim + 1)).map fun q =>
@@ -852,8 +704,6 @@ private theorem foldl_min_spec {n : ℕ} (f : Fin (n + 1) → ℕ) :
       match List.mem_ofFn.mp hx with
       | ⟨c, hc⟩ => ⟨c, hc.symm ▸ h.symm⟩⟩
 
-/-- For `b = 1` and `yStar ≤ 4`, `snakePullbackPoint` matches the simplified coordinate formula
-with a `3 * a + 5` upper clamp whenever its `t`-coordinate lies below `3 * a + 5`. -/
 private theorem snakePullbackPoint_b1_eq {d : ℕ} (t : Fin d) (a yStar : ℕ) (hy : yStar ≤ 4)
     (q : Fin (d + 1) → ℕ) (hlt : snakePullbackPoint t a 1 yStar q t < 3 * a + 5) :
     snakePullbackPoint t a 1 yStar q =
@@ -898,7 +748,7 @@ private theorem pullbackSimplexStep_snake {T : ColoringTriple} {t : Fin T.d} {a 
   set c : Fin (T.d + 1) := ⟨i, Nat.lt_succ_of_le (by simpa using h1)⟩
   simp only [List.getElem_map, List.getElem_take, List.getElem_ofFn,
     show (⟨i, Nat.lt_succ_of_lt c.isLt⟩ : Fin (T.d + 2)) = c.castSucc from rfl]
-  rw [take_ofFn_init, List.getD_ofFn_of_lt _ (Nat.lt_succ_of_lt t.isLt) 0,
+  rw [Cslib.ForMathlib.List.take_ofFn_init, List.getD_ofFn_of_lt _ (Nat.lt_succ_of_lt t.isLt) 0,
     List.getD_ofFn_of_lt _ (Nat.lt_succ_self T.d) 0,
     snakePullbackPoint_b1_eq t a yStar hyStar_le (q c.castSucc)
       (ht ▸ ((ColoringTriple.inGrid_iff T _).mp
@@ -927,15 +777,6 @@ private theorem pullbackSimplexStep_spec {T : ColoringTriple} {dims : List ℕ} 
       padDim T ⟨coord, hlt'⟩ target by simp only [applyStep, dite_eq_left hlt']]
     exact fun q hq => ⟨q, padDim_pullback_indexed hT ⟨coord, hlt'⟩ (by omega) hq,
       by simp [pullbackSimplexStep]⟩
-  | addDim =>
-    obtain ⟨hin, h3t, _⟩ := hs
-    dsimp only [applyStep]
-    intro q hq
-    refine ⟨fun c => Fin.init (q c.castSucc), addDim_pullback_indexed hT h3t hq, ?_⟩
-    simp only [pullbackSimplexStep, reduceCtorEq, ↓reduceIte, show inDim = T.d by omega]
-    refine List.ext_getElem (by simp) fun i h1 _ => ?_
-    simp only [List.getElem_map, List.getElem_take, List.getElem_ofFn]
-    exact take_ofFn_init (q (⟨i, Nat.lt_succ_of_le (by simpa using h1)⟩ : Fin (T.d + 1)).castSucc)
   | snakeEmbed =>
     obtain ⟨hin, hlt, hget, _⟩ := hs
     have hlt' : coord < T.d := by omega
@@ -964,22 +805,10 @@ private theorem pullbackSimplexSteps_spec {T : ColoringTriple} {dims outDims : L
     rw [List.reverse_cons, List.foldl_append, List.foldl_cons, List.foldl_nil, hfold1, hstep2]
     exact ⟨q2, hq2, rfl⟩
 
-/-- Backward simplex pullback through the entire schedule for grid exponent `m`. -/
-def pullbackSimplex (m : ℕ) (pts : List (List ℕ)) : List (List ℕ) :=
+private def pullbackSimplex (m : ℕ) (pts : List (List ℕ)) : List (List ℕ) :=
   (buildSchedule m).reverse.foldl pullbackSimplexStep pts
 
-/-- Pulling back an indexed simplex of `foldedTriple inst` yields one of `refinedTriple inst`. -/
-theorem pullbackSimplex_spec {inst : Sperner2DInstance}
-    {q : Fin ((foldedTriple inst).d + 1) → Fin (foldedTriple inst).d → ℕ}
-    (hq : (foldedTriple inst).IsIndexedSimplex q) :
-    ∃ q2 : Fin 3 → Fin 2 → ℕ, (refinedTriple inst).IsIndexedSimplex q2 ∧
-      pullbackSimplex inst.gridExp (List.ofFn fun c => List.ofFn (q c)) =
-        List.ofFn fun c => List.ofFn (q2 c) :=
-  pullbackSimplexSteps_spec (refinedTriple_isValid inst) (refinedTriple_dims_ge_three inst) rfl
-    (buildSchedule_stepsValidDims inst.gridExp) hq
-
-/-- Backward witness extractor mapping a `BrouwerF1` simplex witness to a `Sperner2D` witness. -/
-def extractSperner2D (p : Sperner2DInstance × List Bool) : List Bool :=
+private def extractSperner2D (p : Sperner2DInstance × List Bool) : List Bool :=
   let (inst, w) := p
   let d := scheduleDim inst.gridExp
   let body := w.tail
@@ -993,9 +822,7 @@ def extractSperner2D (p : Sperner2DInstance × List Bool) : List Bool :=
     (min ((pts2.getD 1 []).getD 1 0) ((pts2.getD 2 []).getD 1 0))
   Sperner2D.encodeTriangle inst.gridExp ⟨decide (u &&& 1 = 1), u >>> 1, v >>> 1⟩
 
-/-- If `body` decodes to an indexed panchromatic simplex of `foldedTriple inst`, then
-`extractSperner2D (inst, true :: body)` is a valid `Sperner2D` witness for `inst`. -/
-theorem extractSperner2D_spec {inst : Sperner2DInstance} {body : List Bool}
+private theorem extractSperner2D_spec {inst : Sperner2DInstance} {body : List Bool}
     {q : Fin ((foldedTriple inst).d + 1) → Fin (foldedTriple inst).d → ℕ}
     (hq : (foldedTriple inst).IsIndexedSimplex q)
     (hdec : ∀ (c : Fin ((foldedTriple inst).d + 1)) (i : Fin (foldedTriple inst).d),
@@ -1003,19 +830,23 @@ theorem extractSperner2D_spec {inst : Sperner2DInstance} {body : List Bool}
         (c.cast (congrArg (· + 1) (foldedTriple_d inst)))
         (i.cast (foldedTriple_d inst)) = q c i) :
     Sperner2D inst (extractSperner2D (inst, true :: body)) := by
-  obtain ⟨q2, hq2, hfold⟩ := pullbackSimplex_spec hq
+  obtain ⟨(q2 : Fin 3 → Fin 2 → ℕ), hq2, hfold⟩ := pullbackSimplexSteps_spec
+    (refinedTriple_isValid inst) (refinedTriple_dims_ge_three inst) rfl
+    (buildSchedule_stepsValidDims inst.gridExp) hq
+  change pullbackSimplex inst.gridExp (List.ofFn fun c => List.ofFn (q c)) =
+    List.ofFn fun c => List.ofFn (q2 c) at hfold
   obtain ⟨hIn, hTri⟩ := refinedTriple_extractTriangle2D hq2
   have hpts0 : ((List.range (scheduleDim inst.gridExp + 1)).map fun c =>
       let slice := (body.drop (c * (3 * scheduleDim inst.gridExp))).take
         (3 * scheduleDim inst.gridExp)
       (List.range (scheduleDim inst.gridExp)).map fun i =>
         lsbValue ((slice.drop (3 * i)).take 3)) = List.ofFn fun c => List.ofFn (q c) :=
-    List.ext_getElem (by simp) fun c hc1 _ => by
+    List.ext_getElem (by simp [foldedTriple_d]) fun c hc1 _ => by
       simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn]
-      refine List.ext_getElem (by simp) fun i hi1 _ => ?_
+      refine List.ext_getElem (by simp [foldedTriple_d]) fun i hi1 _ => ?_
       simpa only [List.getElem_map, List.getElem_range, List.getElem_ofFn, decodeSimplex,
         decodeGridPoint, Fin.val_cast, Nat.mul_comm 3] using
-        hdec ⟨c, by simpa using hc1⟩ ⟨i, by simpa using hi1⟩
+        hdec ⟨c, by simpa [foldedTriple_d] using hc1⟩ ⟨i, by simpa [foldedTriple_d] using hi1⟩
   have htri_eq : extractSperner2D (inst, true :: body) =
       Sperner2D.encodeTriangle inst.gridExp (extractTriangle2D q2) := by
     simp only [extractSperner2D, List.tail_cons, hpts0, hfold, extractTriangle2D]
@@ -1045,7 +876,6 @@ private theorem scheduleDim_polytime {α : Type} {enc : α ↪ List Bool} {f : �
 
 attribute [local fun_prop] binary_min' binary_max'
 
-/-- Closed-form Boolean characterization of `inSnake2D a 1 x y`. -/
 private theorem inSnake2D_one_eq (a x y : ℕ) :
     inSnake2D a 1 x y =
       ((decide (y = 1) && decide (2 ≤ x) && decide (x ≤ a + 4)) ||
@@ -1061,7 +891,6 @@ private theorem inSnake2D_one_eq (a x y : ℕ) :
   · rcases (by omega : y = 0 ∨ y = 1 ∨ y = 2 ∨ y = 3 ∨ y = 4 ∨ y = 5) with
       rfl | rfl | rfl | rfl | rfl | rfl <;> simp
 
-/-- Bit-operation characterization of `snakeCoord a 1 x y` avoiding general division/modulo. -/
 private theorem snakeCoord_one_eq (a x y : ℕ) :
     snakeCoord a 1 x y =
       if y = 1 then 2 * a + x
@@ -1097,13 +926,6 @@ private theorem snakeCoord_one_polytime {α : Type} {enc : α ↪ List Bool} {a 
     (hy : ComputableInPolyTime y enc encNat) :
     ComputableInPolyTime (fun p => snakeCoord (a p) 1 (x p) (y p)) enc encNat := by
   simp_rw [snakeCoord_one_eq]
-  polytime
-
-@[local fun_prop]
-private theorem listBoundaryColor_polytime {α : Type} {enc : α ↪ List Bool}
-    {coords : α → List ℕ} (hc : ComputableInPolyTime coords enc (encList encNat)) :
-    ComputableInPolyTime (fun x => listBoundaryColor (coords x)) enc encUnary := by
-  unfold listBoundaryColor
   polytime
 
 @[local fun_prop]
@@ -1190,17 +1012,15 @@ private theorem traceStep_inv {m : ℕ} {acc : List ℕ ⊕ ℕ} {s : FoldStep}
   | inl coords =>
     obtain ⟨hlen, hv⟩ := hinv
     have h64 := pow_two_add_six m s.param hp
-    have hbc := listBoundaryColor_le_length coords
+    have hbc := boundaryColorList_le_length coords
     simp only [traceStep, Sum.elim_inl]
-    split_ifs with h1 _ _ h4 _ _ hW _ _ <;> try omega
+    split_ifs with h1 _ _ hW _ _ <;> try omega
     · exact ⟨hlen, hv⟩
-    · exact ⟨(List.length_take_le _ _).trans hin, fun v h => hv v (List.mem_of_mem_take h)⟩
     · have := (snakeCoord_spec hW).2.2.2.1
       exact ⟨(List.length_set .. ▸ List.length_take_le _ _).trans hin,
         List.forall_mem_set_of_forall_mem (fun v h => hv v (List.mem_of_mem_take h)) (by omega)⟩
 
-/-- `foldEval` is computable in polynomial time. -/
-theorem foldEval_polytime :
+private theorem foldEval_polytime :
     ComputableInPolyTime foldEval (encProd encSperner2D encBits) encBits := by
   let coordsFun : Sperner2DInstance × List Bool → List ℕ := fun p =>
     (List.range (scheduleDim p.1.gridExp)).map fun i => lsbValue ((p.2.drop (3 * i)).take 3)
@@ -1222,8 +1042,8 @@ theorem foldEval_polytime :
         obtain ⟨i, -, rfl⟩ := List.mem_map.mp hv
         exact lsbValue_take3_lt _ p.1.gridExp⟩)
       (fun _ _ _ hs hinv => traceStep_inv (List.mem_reverse.mp hs) hinv)
-      (size := fun p => 1 + (2 * p.1.gridExp + 8) * (2 * (2 * p.1.gridExp + 6) + 1) +
-        (2 * p.1.gridExp + 9))
+      (size := fun p => 1 + (2 * p.1.gridExp + 4) * (2 * (2 * p.1.gridExp + 6) + 1) +
+        (2 * p.1.gridExp + 5))
       (ComputableInPolyTime.polyBounded (by polytime))
       fun p acc hinv => by
         cases acc with
@@ -1237,9 +1057,8 @@ theorem foldEval_polytime :
       ((buildSchedule p.1.gridExp).reverse.foldl traceStep (Sum.inl (coordsFun p))).elim
         (fun q => (refinedColor p.1 (q.getD 0 0) (q.getD 1 0)).val) id)
       (encProd encSperner2D encBits) encUnary := sumElimWithInput hfold (by polytime) (snd _ _)
-  unfold foldEval encodeColorBitsRaw colorBitPair
+  unfold foldEval
   dsimp only [coordsFun] at *
-  refine flatMapToBitsWithInput (range.comp (by polytime)) ?_
   polytime
 
 private theorem pullbackSimplexStep_polytime :
@@ -1258,8 +1077,7 @@ private theorem pullbackSimplexStep_polytime :
       (fun _ _ _ _ hle => (Nat.min_le_left _ _).trans hle)
   polytime
 
-/-- `extractSperner2D` is computable in polynomial time. -/
-theorem extractSperner2D_polytime :
+private theorem extractSperner2D_polytime :
     ComputableInPolyTime extractSperner2D (encProd encSperner2D encBits) encBits := by
   let pts0Fun : Sperner2DInstance × List Bool → List (List ℕ) := fun p =>
     let d := scheduleDim p.1.gridExp
@@ -1292,20 +1110,13 @@ theorem extractSperner2D_polytime :
         by_cases h1 : s.kind = .padDim
         · exact ite_eq_left h1 ▸ ⟨hlen, hqall⟩
         · rw [ite_eq_right h1]
-          by_cases h2 : s.kind = .addDim
-          · rw [ite_eq_left h2]
-            refine ⟨by simpa using htake, fun q hq => ?_⟩
-            obtain ⟨q0, hq0, rfl⟩ := List.mem_map.mp hq
-            exact ⟨(List.length_take_le _ _).trans hin,
-              fun v hv => (hqall q0 (List.mem_of_mem_take hq0)).2 v (List.mem_of_mem_take hv)⟩
-          · rw [ite_eq_right h2]
-            refine ⟨by simpa using htake, fun q hq => ?_⟩
-            obtain ⟨q0, hq0, rfl⟩ := List.mem_map.mp hq
-            exact ⟨(List.length_set .. ▸ List.length_take_le _ _).trans hin,
-              List.forall_mem_set_of_forall_mem (fun v hv => (hqall q0 (List.mem_of_mem_take hq0)).2
-                v (List.mem_of_mem_take hv)) (by omega)⟩)
-      (size := fun p => (2 * p.1.gridExp + 9) *
-        (2 * ((2 * p.1.gridExp + 8) * (2 * (2 * p.1.gridExp + 6) + 1)) + 1))
+          refine ⟨by simpa using htake, fun q hq => ?_⟩
+          obtain ⟨q0, hq0, rfl⟩ := List.mem_map.mp hq
+          exact ⟨(List.length_set .. ▸ List.length_take_le _ _).trans hin,
+            List.forall_mem_set_of_forall_mem (fun v hv => (hqall q0 (List.mem_of_mem_take hq0)).2
+              v (List.mem_of_mem_take hv)) (by omega)⟩)
+      (size := fun p => (2 * p.1.gridExp + 5) *
+        (2 * ((2 * p.1.gridExp + 4) * (2 * (2 * p.1.gridExp + 6) + 1)) + 1))
       (ComputableInPolyTime.polyBounded (by polytime))
       fun p pts hinv => length_encList_le_mul (encList encNat) hinv.1 fun q hq =>
         length_encList_le_mul encNat (hinv.2 q hq).1 fun v hv =>
@@ -1315,10 +1126,6 @@ theorem extractSperner2D_polytime :
   polytime
 
 /-! ### `PPAD`-hardness of `BrouwerF1` -/
-
-end Brouwer
-
-open Brouwer
 
 private theorem encodeGridPoint_cast {d₁ d₂ : ℕ} (h : d₁ = d₂) (p : Fin d₂ → ℕ) :
     encodeGridPoint p = encodeGridPoint (fun i : Fin d₁ => p (i.cast h)) := by
@@ -1359,8 +1166,9 @@ private theorem compiled_isValidCircuit {inst : Sperner2DInstance} {circ : Circu
     rw [BrouwerF1Instance.color_eq, val_decodeColorBits, hbits, encodeColorBits]
     dsimp only
     rw [decodeColorBitsRaw_cast hd (finalT.color _).isLt, hcol,
-      ← listBoundaryColor_ofFn (fun j : Fin finalT.d => p (j.cast hd)), ← listBoundaryColor_ofFn p]
-    exact congrArg listBoundaryColor (List.ext_getElem (by simp [hd]) fun _ _ _ => by simp)
+      ← boundaryColorList_eq_hypergridBoundaryColor (fun j : Fin finalT.d => p (j.cast hd)),
+      ← boundaryColorList_eq_hypergridBoundaryColor p]
+    exact congrArg boundaryColorList (List.ext_getElem (by simp [hd]) fun _ _ _ => by simp)
 
 /-- `Sperner2D` reduces in polynomial time to `BrouwerF1` ([ChenDengTeng2009], Section 7.2). -/
 theorem Sperner2D_searchReducible_BrouwerF1 :
@@ -1372,7 +1180,7 @@ theorem Sperner2D_searchReducible_BrouwerF1 :
   obtain ⟨circ, hcircPoly, hcircSem⟩ := exists_uniformCircuitCodes
     (n := fun inst : Sperner2DInstance => 3 * scheduleDim inst.gridExp)
     (m := fun inst : Sperner2DInstance => 2 * scheduleDim inst.gridExp)
-    (by polytime) (by polytime) foldEval_polytime (fun inst u _ => length_foldEval inst u)
+    (by polytime) (by polytime) foldEval_polytime (fun _ _ _ => length_encodeColorBitsRaw _ _)
   refine SearchReducible.of_isTotalSearch BrouwerF1_isTotalSearch
     (f := fun inst => ⟨scheduleDim inst.gridExp, circ inst⟩)
     (encBrouwerF1_mk_polyTime hsd hcircPoly) extractSperner2D_polytime ?_
@@ -1388,7 +1196,7 @@ theorem Sperner2D_searchReducible_BrouwerF1 :
   have hqIdx : finalT.IsIndexedSimplex q := by
     rw [ColoringTriple.isIndexedSimplex_iff]
     refine ⟨fun c => (ColoringTriple.inGrid_iff _ _).mpr fun i => by
-      rw [foldedTriple_dims inst i]
+      rw [(foldedTriple_spec inst).2.2 i]
       exact decodeSimplex_lt _ _ _ _, fun c => ?_, fun c₁ c₂ i => hbody_adj _ _ _⟩
     have hcb := hbody_col (c.cast (congrArg (· + 1) hd))
     dsimp only [BrouwerF1Instance.evalColorBits] at hcb
@@ -1409,7 +1217,7 @@ theorem BrouwerF1_searchHard : SearchHard @PPAD encBrouwerF1 BrouwerF1 :=
 
 /-! ### Inline boundary and schedule witnesses -/
 
-private example : scheduleDim 0 = 8 ∧ scheduleDim 1 = 10 ∧ (buildSchedule 0).length = 12 ∧
+private example : scheduleDim 0 = 4 ∧ scheduleDim 1 = 6 ∧ (buildSchedule 0).length = 8 ∧
     refineCoord 0 0 = (0, 0) ∧ refineCoord 1 0 = (0, 0) ∧
     refineCoord 0 1 = (0, 1) ∧ refineCoord 1 1 = (1, 1) := by decide
 
