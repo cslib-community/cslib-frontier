@@ -10,12 +10,13 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.Core
 public import CslibFrontier.Crypto.Primitives.MerkleIndex
 import CslibFrontier.Crypto.Models.AIROM.SaltedCollision
+import CslibFrontier.Foundations.Data.Finset.Sampling
+import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.Negligible
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -55,7 +56,6 @@ in `CslibFrontier.Crypto.Models.AIROM.Core`, and prove an unsalted (`K = Unit`) 
 
 ## Main results
 
-* `Cslib.Crypto.AIROM.SaltedMerkle.merkleTreeRoot_open_verify`: honest opening completeness.
 * `Cslib.Crypto.AIROM.SaltedMerkle.isQueryBounded_extractMerkleCollisionM`,
   `Cslib.Crypto.AIROM.SaltedMerkle.run_extractMerkleCollisionM`,
   `Cslib.Crypto.AIROM.SaltedMerkle.extractMerkleCollision_spec`: the deterministic extractor uses
@@ -104,7 +104,7 @@ open scoped NNReal Probability
 
 variable {K X : Type}
 
-/-! ### Salted Merkle Evaluation and Completeness -/
+/-! ### Salted Merkle Evaluation -/
 
 /-- The level- and position-independent combine function induced by a salted compression oracle
 `H : K x (X x X) -> X` at salt `a`. -/
@@ -117,14 +117,6 @@ salt `a`. -/
 @[expose] public def merkleEval {d : ℕ} (H : K × (X × X) → X) (a : K)
     (idx : Fin (2 ^ d)) (leaf : X) (path : Fin d → X) : X :=
   merkleClimb d (saltedCombine H a) idx leaf path d (Nat.le_refl d)
-
-/-- **Honest opening completeness.** Climbing from any leaf `leaves idx` along its authentication
-path in a depth-`d` salted Merkle tree recovers `merkleTreeRoot`. -/
-public theorem merkleTreeRoot_open_verify {d : ℕ} (H : K × (X × X) → X) (a : K)
-    (leaves : Fin (2 ^ d) → X) (idx : Fin (2 ^ d)) :
-    merkleEval H a idx (leaves idx) (merkleAuthPath d (saltedCombine H a) leaves idx) =
-      merkleTreeRoot d (saltedCombine H a) leaves :=
-  merkleClimb_authPath_root d (saltedCombine H a) leaves idx
 
 /-- Oracle-program evaluation of the first `k` levels of a depth-`d` salted Merkle opening. -/
 @[expose] public noncomputable def merkleEvalM {d : ℕ} (a : K) (idx : Fin (2 ^ d)) (leaf : X)
@@ -384,17 +376,6 @@ public structure MerkleBindOutput (d : ℕ) (X : Type) where
   /-- Second authentication path. -/
   path₂ : Fin d → X
 
-/-- Monotonicity of `Pr[s >>= _]` without requiring `Fintype`. -/
-private theorem prob_bind_le {α : Type} (s : ProbComp α) (f g : α → ProbComp Bool)
-    (h : ∀ a, Pr[f a] ≤ Pr[g a]) : Pr[s >>= f] ≤ Pr[s >>= g] := by
-  have he : ProbComp.eval (s >>= f) true ≤ ProbComp.eval (s >>= g) true := by
-    simp only [ProbComp.eval_bind, PMF.bind_apply]
-    refine tsum_le_tsum fun a => ?_
-    have hle : ProbComp.eval (f a) true ≤ ProbComp.eval (g a) true :=
-      (ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp (h a)
-    exact mul_le_mul_right hle _
-  exact ENNReal.toReal_mono (PMF.apply_ne_top _ _) he
-
 /-- Salted Merkle opening-binding experiment: sample a uniform salt `a <- K`, run `B a`, evaluate
 both openings (`2 * d` oracle queries), and accept iff the two openings differ and yield the same
 root. -/
@@ -455,7 +436,9 @@ public theorem succProbability_saltedMerkleLeafBind_le_bind [Fintype K] [Nonempt
     ProbComp.probability_bind]
   refine Finset.sum_le_sum fun a _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
   simp only [run_merkleEvalM, run_pure, pure_bind]
-  refine prob_bind_le _ _ _ fun o => ?_
+  refine ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_
+  simp only [ProbComp.eval_bind]
+  refine Probability.PMF.bind_apply_mono_on_support _ true fun o _ => ?_
   simp only [ProbComp.eval_pure, PMF.pure_apply]
   by_cases h : o.leaf₁ ≠ o.leaf₂ ∧
       merkleClimb d (saltedCombine H a) o.idx o.leaf₁ o.path₁ d (Nat.le_refl d) =
@@ -507,7 +490,9 @@ private theorem prob_merkleBind_le_collCheck {d : ℕ} (H : K × (X × X) → X)
         return found.getD ((x₀, x₀), (x₀, x₀)))).run fun x => pure (H x)] := by
   simp only [SaltedCollision.collCheck, run_bind, run_merkleEvalM, run_extractMerkleCollisionM,
     run_query, run_pure, pure_bind, bind_assoc]
-  refine prob_bind_le _ _ _ fun o => ?_
+  refine ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_
+  simp only [ProbComp.eval_bind]
+  refine Probability.PMF.bind_apply_mono_on_support _ true fun o _ => ?_
   simp only [ProbComp.eval_pure, PMF.pure_apply]
   by_cases h : (o.leaf₁, o.path₁) ≠ (o.leaf₂, o.path₂) ∧
       merkleClimb d (saltedCombine H a) o.idx o.leaf₁ o.path₁ d (Nat.le_refl d) =
@@ -732,6 +717,7 @@ public theorem succProbability_unsaltedMerkleBind_eq_one [Fintype X] [Nonempty X
   rw [hgame]
   simp [Game.succProbability]
 
+open scoped ENNReal in
 private theorem prob_avoid_leaf_coll_eq [Fintype X] [DecidableEq X] [Nonempty X]
     {l₁ l₂ : X} (hne : l₁ ≠ l₂) (s₀ : X) :
     Pr[uniformOracle (Unit × (X × X)) X,
@@ -741,42 +727,42 @@ private theorem prob_avoid_leaf_coll_eq [Fintype X] [DecidableEq X] [Nonempty X]
   let g : Fin (n + 1) → Unit × (X × X) :=
     Fin.cons ((), (l₁, s₀)) fun i => ((), (l₂, (Fintype.equivFin X).symm i))
   have hg : Function.Injective g := fun i j hij => by
-    cases i using Fin.cases with
-    | zero =>
-      cases j using Fin.cases with
-      | zero => rfl
-      | succ _ => exact absurd (congrArg (fun q => q.2.1) hij) hne
-    | succ _ =>
-      cases j using Fin.cases with
-      | zero => exact absurd (congrArg (fun q => q.2.1) hij).symm hne
-      | succ _ =>
-        exact congrArg Fin.succ ((Fintype.equivFin X).symm.injective (by simpa [g] using hij))
+    cases i using Fin.cases <;> cases j using Fin.cases
+    · rfl
+    · exact absurd (congrArg (·.2.1) hij) hne
+    · exact absurd (congrArg (·.2.1) hij).symm hne
+    · exact congrArg Fin.succ ((Fintype.equivFin X).symm.injective (by simpa [g] using hij))
   let e : Fin (n + 1) ↪ Unit × (X × X) := ⟨g, hg⟩
-  let S : Set (Fin (n + 1) → X) := {w | ∀ i : Fin n, w i.succ ≠ w 0}
   have hpre : {H : Unit × (X × X) → X | ∀ s : X, H ((), (l₁, s₀)) ≠ H ((), (l₂, s))} =
-      (fun H i => H (e i)) ⁻¹' S := Set.ext fun H =>
-    ⟨fun h i => (h _).symm, fun h s => by simpa [S, e, g] using (h (Fintype.equivFin X s)).symm⟩
-  let eqv : {w : Fin (n + 1) → X // w ∈ S} ≃ Σ y : X, (Fin n → {x : X // x ≠ y}) :=
-    { toFun := fun ⟨w, hw⟩ => ⟨w 0, fun i => ⟨w i.succ, hw i⟩⟩
-      invFun := fun ⟨y, f⟩ => ⟨Fin.cons y fun i => (f i).val, fun i => (f i).property⟩
-      left_inv := fun ⟨w, _⟩ => Subtype.ext (funext fun i => by cases i using Fin.cases <;> rfl)
-      right_inv := fun ⟨_, _⟩ => rfl }
-  have hcard : (Finset.univ.filter fun w : Fin (n + 1) → X => w ∈ S).card = n * (n - 1) ^ n := by
-    rw [← Fintype.card_subtype, Fintype.card_congr eqv, Fintype.card_sigma]
-    simp_rw [Fintype.card_fun, Fintype.card_subtype_compl, Fintype.card_unique, Fintype.card_fin]
-    simp [n]
-  have hN : (0 : ℝ) < (n : ℝ) := by exact_mod_cast Fintype.card_pos (α := X)
-  rw [hpre, ← PMF.toOuterMeasure_map_apply, uniformOracle,
-    Probability.PMF.uniformOfFintype_pi_map_comp_embedding e,
-    Probability.PMF.toOuterMeasure_apply_toReal]
-  trans ∑ a : Fin (n + 1) → X, if a ∈ S then ((n : ℝ) ^ (n + 1))⁻¹ else 0
-  · refine Finset.sum_congr rfl fun a _ => ?_
-    by_cases ha : a ∈ S <;> simp [ha, n]
-  · rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, hcard, Nat.cast_mul, Nat.cast_pow,
-      Nat.cast_sub (Fintype.card_pos (α := X)), Nat.cast_one, pow_succ']
-    change (n : ℝ) * ((n : ℝ) - 1) ^ n * ((n : ℝ) * (n : ℝ) ^ n)⁻¹ = (1 - 1 / (n : ℝ)) ^ n
-    rw [← div_eq_mul_inv, show 1 - 1 / (n : ℝ) = ((n : ℝ) - 1) / (n : ℝ) by field_simp, div_pow]
-    field_simp
+      (fun H i => H (e i)) ⁻¹' {w : Fin (n + 1) → X | ∀ i : Fin n, w i.succ ≠ w 0} :=
+    Set.ext fun H => ⟨fun h i => (h _).symm,
+      fun h s => by simpa [e, g] using (h (Fintype.equivFin X s)).symm⟩
+  have hpt (y : X) :
+      ((Probability.PMF.iid (PMF.uniformOfFintype X) n).map (Fin.cons y)).toOuterMeasure
+          {w : Fin (n + 1) → X | ∀ i : Fin n, w i.succ ≠ w 0} =
+        ((PMF.uniformOfFintype X).toOuterMeasure {x | x ≠ y}) ^ n := by
+    rw [PMF.toOuterMeasure_map_apply]
+    simpa [Fin.cons_zero, Fin.cons_succ] using
+      Probability.PMF.toOuterMeasure_iid_forall (PMF.uniformOfFintype X) {x | x ≠ y} n
+  have hcompl (y : X) :
+      (PMF.uniformOfFintype X).toOuterMeasure {x | x ≠ y} = 1 - (n : ℝ≥0∞)⁻¹ := by
+    have h := Probability.PMF.toOuterMeasure_add_compl_ennreal
+      (PMF.uniformOfFintype X) ({y} : Set X)
+    rw [PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply] at h
+    rw [← Set.compl_singleton_eq y]
+    exact ENNReal.eq_sub_of_add_eq (ENNReal.inv_ne_top.mpr (by exact_mod_cast Fintype.card_ne_zero))
+      (by rwa [add_comm] at h)
+  have he : (uniformOracle (Unit × (X × X)) X).toOuterMeasure
+      {H | ∀ s : X, H ((), (l₁, s₀)) ≠ H ((), (l₂, s))} = (1 - (n : ℝ≥0∞)⁻¹) ^ n := by
+    rw [hpre, ← PMF.toOuterMeasure_map_apply, uniformOracle,
+      Probability.PMF.uniformOfFintype_pi_map_comp_embedding e,
+      ← Probability.PMF.iid_uniformOfFintype, ← Probability.PMF.piFin_const, Probability.PMF.piFin,
+      Probability.PMF.piFin_const, PMF.toOuterMeasure_bind_apply]
+    simp_rw [hpt, hcompl, ENNReal.tsum_mul_right, _root_.PMF.tsum_coe, one_mul]
+  have hle : (n : ℝ≥0∞)⁻¹ ≤ 1 :=
+    ENNReal.inv_le_one.mpr (by exact_mod_cast Fintype.card_pos (α := X))
+  rw [one_div]
+  ennreal_to_real using he
 
 /-- **Unsalted leaf-binding break.** Even under the stronger winning condition `leaf1 != leaf2`
 (leaf-binding), when `1 < |X|`, `1 <= d`, and `|(X x X) x (X x X)| <= 2 ^ S`, the zero-query
@@ -828,29 +814,6 @@ public theorem succProbability_unsaltedMerkleLeafBind_ge [Fintype X] [Nonempty X
     simpa [mul_ite, mul_one, mul_zero] using
       mul_le_mul_of_nonneg_left (hwin H) ENNReal.toReal_nonneg
 
-private theorem one_half_le_one_sub_pow {n : ℕ} (hn : 1 ≤ n) :
-    (1 / 2 : ℝ) ≤ 1 - (1 - 1 / (n : ℝ)) ^ n := by
-  have hn_pos : (0 : ℝ) < n := by exact_mod_cast hn
-  have hbase : 0 ≤ 1 - 1 / (n : ℝ) := by
-    have : 1 / (n : ℝ) ≤ 1 := by
-      rw [div_le_one hn_pos]
-      exact_mod_cast hn
-    linarith
-  have hpow : (1 - 1 / (n : ℝ)) ^ n ≤ Real.exp (-1) := by
-    calc (1 - 1 / (n : ℝ)) ^ n
-        ≤ (Real.exp (-(1 / (n : ℝ)))) ^ n := by
-          gcongr
-          linarith [Real.add_one_le_exp (-(1 / (n : ℝ)))]
-      _ = Real.exp ((n : ℝ) * (-(1 / (n : ℝ)))) := by
-            rw [← Real.exp_natCast_mul]
-      _ = Real.exp (-1) := by
-            congr 1
-            field_simp
-  have hexp : Real.exp (-1) ≤ 1 / 2 := by
-    rw [Real.exp_neg, one_div]
-    exact inv_anti₀ two_pos (by linarith [Real.add_one_le_exp (1 : ℝ)])
-  linarith
-
 /-- **Salted vs. Unsalted Merkle Separation Witness.** At depth `d = 1`, `X = BitString 8`,
 `S = 32`, and `T = 0` online random-oracle queries: the unsalted (`K = Unit`) zero-query adversary
 breaks opening-binding with probability `1` and leaf-binding with probability at least `1 / 2`,
@@ -874,7 +837,12 @@ public theorem salted_vs_unsalted_merkle_separation :
     refine ⟨hS, isQueryBounded_unsaltedMerkleBindAdversary hS,
       succProbability_unsaltedMerkleBind_eq_one (le_refl 1) hS hX, ?_⟩
     have hleaf := succProbability_unsaltedMerkleLeafBind_ge (d := 1) (le_refl 1) hS hX
-    exact (one_half_le_one_sub_pow (by omega)).trans hleaf
+    have hpow :
+        (1 - 1 / (Fintype.card (BitString 8) : ℝ)) ^ Fintype.card (BitString 8) ≤ 1 / 2 := by
+      refine one_sub_pow_le_half ?_ (by simp [BitString])
+      rw [show Fintype.card (BitString 8) = 2 ^ 8 by simp [BitString]]
+      norm_num
+    linarith
   · intro A hA
     have h := airom_saltedMerkleBind_le_two (T := 0) (d := 1) (P := 72) (slack := 4)
       A hA (by norm_num) (by norm_num)

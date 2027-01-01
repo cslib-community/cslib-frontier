@@ -20,7 +20,6 @@ register_result "airom-salted-merkle-binding" where
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.AIROM.SaltedMerkle.merkleTreeRoot_open_verify,
     Cslib.Crypto.AIROM.SaltedMerkle.isQueryBounded_extractMerkleCollisionM,
     Cslib.Crypto.AIROM.SaltedMerkle.extractMerkleCollision_spec,
     Cslib.Crypto.AIROM.SaltedMerkle.bfrom_saltedMerkleBind_le,
@@ -40,8 +39,8 @@ register_result "airom-salted-merkle-binding" where
   review := .recorded
   scope := "Original formalization (original := true, sources := []) of depth-d salted \
     binary Merkle-tree position binding for a compression oracle H : K x (X x X) -> X in this \
-    library's BF-ROM / AI-ROM presampling framework, reusing MerkleIndex. Proves honest opening \
-    completeness (merkleTreeRoot_open_verify), a deterministic 2 * d-query collision extractor \
+    library's BF-ROM / AI-ROM presampling framework, reusing MerkleIndex. Proves a deterministic \
+    2 * d-query collision extractor \
     (isQueryBounded_extractMerkleCollisionM, extractMerkleCollision_spec), the concrete \
     (P, T)-BF-ROM opening-binding bound P / |K| + (T + 2 * d + 1)^2 / |X| via a private reduction \
     to SaltedCollision.bfrom_saltedRoCollision_le, concrete (S, T)-AI-ROM presampling lifts \
