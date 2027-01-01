@@ -951,22 +951,22 @@ private theorem intervalTables_getD {Op : Type*} (n : ℕ)
     · obtain rfl : len = count + 1 := by omega
       rw [← length_intervalTables n op unit leaves count, List.getD_append_cons_length]
       by_cases hs : leaves.length < start
-      · rw [List.getD_eq_default _ _ (by simpa [intervalRow] using hs), if_neg (by omega)]
+      · rw [List.getD_eq_default _ _ (by simpa [intervalRow] using hs), ite_eq_right (by omega)]
       rw [intervalRow, List.getD_map_range _ _ (Nat.lt_succ_of_le (not_lt.mp hs)),
         length_intervalTables]
       by_cases hc : count = 0
       · subst count
-        rw [if_pos rfl]
+        rw [ite_eq_left rfl]
         split
         · rw [List.take_one_drop_eq_of_lt_length (by omega), List.getD_eq_getElem _ _ (by omega)]
           simp [referenceCode]
         · exact List.getD_eq_default _ _ (by omega)
-      rw [if_neg (by omega)]
+      rw [ite_eq_right (by omega)]
       by_cases hfit : start + (count + 1) ≤ leaves.length
-      · simp only [if_pos hfit]
+      · simp only [ite_eq_left hfit]
         have hh : (count + 1) / 2 ≤ count := by omega
         have hr : count + 1 - (count + 1) / 2 ≤ count := by omega
-        rw [ih _ _ hh, if_pos (by omega), ih _ _ hr, if_pos (by omega)]
+        rw [ih _ _ hh, ite_eq_left (by omega), ih _ _ hr, ite_eq_left (by omega)]
         have hlength : ((leaves.drop start).take (count + 1)).length = count + 1 := by
           simp only [List.length_take, List.length_drop]
           omega
@@ -975,7 +975,7 @@ private theorem intervalTables_getD {Op : Type*} (n : ℕ)
           rw [List.balancedFold_of_two_le (by rw [hlength]; omega), hlength]
         simp only [List.take_take, List.drop_take, List.drop_drop, referenceCode,
           Nat.min_eq_left (by omega : (count + 1) / 2 ≤ count + 1)]
-      · simp only [if_neg hfit]
+      · simp only [ite_eq_right hfit]
 
 private theorem intervalTables_row_length {Op : Type*} (n : ℕ)
     (op unit : List (Op × List ℕ) × List ℕ)
@@ -1099,8 +1099,8 @@ theorem balancedCode_eq_balancedFold {Op : Type*} (n : ℕ)
     balancedCode n op unit leaves =
       leaves.balancedFold (fun c d => compCode n op (appendCode n c d)) unit _root_.id := by
   change ((intervalTables n op unit leaves leaves.length).getD leaves.length []).getD 0 unit = _
-  rw [intervalTables_getD _ _ _ _ _ _ _ le_rfl, if_pos (by omega), List.drop_zero, List.take_length]
-  rfl
+  rw [intervalTables_getD _ _ _ _ _ _ _ le_rfl]
+  simp [referenceCode]
 
 /-- A nonempty balanced code has the gates of its leaves and one operator per join. -/
 theorem length_balancedCode {Op : Type*} (n : ℕ) (op unit : List (Op × List ℕ) × List ℕ)
