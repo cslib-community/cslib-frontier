@@ -9,25 +9,21 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.FieldTheory.OreStickelbergerRabin.NormalBasis
-public import Mathlib.Algebra.Polynomial.Basic
 public import Mathlib.FieldTheory.IntermediateField.Basic
 public import Mathlib.GroupTheory.OrderOfElement
 public import Mathlib.LinearAlgebra.Basis.Defs
 public import Mathlib.LinearAlgebra.Dimension.Finrank
-public import Mathlib.LinearAlgebra.Lagrange
 
-import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import CslibFrontier.Foundations.FieldTheory.Finite.ElementOrder
 import CslibFrontier.Foundations.FieldTheory.Finite.Extension
 import CslibFrontier.Foundations.FieldTheory.Finite.FrobeniusFixedField
 import CslibFrontier.Foundations.FieldTheory.Finite.FrobeniusPolynomial
+import CslibFrontier.Foundations.FieldTheory.Finite.FrobeniusRoots
+import CslibFrontier.Foundations.FieldTheory.Finite.RootOrderDegree
 import CslibFrontier.Foundations.FieldTheory.Finite.Subfield
-import Mathlib.Algebra.CharP.Two
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.FieldTheory.Finite.GaloisField
-import Mathlib.FieldTheory.IntermediateField.Adjoin.Basic
 import Mathlib.FieldTheory.Minpoly.Field
-import Mathlib.RingTheory.AdjoinRoot
 
 /-!
 # Finite-field subfield towers, simultaneous bases, and Frobenius intertwining
@@ -35,26 +31,24 @@ import Mathlib.RingTheory.AdjoinRoot
 This module develops the finite-field algebra underlying Umans's optimal-seed pseudorandom
 generator [Umans2003, Sections 3-4, pp. 8-12].
 
-1. **Irreducibility preservation under coprime extensions** ([Umans2003, Lemma 7, p. 8]):
-   an irreducible polynomial `p ∈ F[X]` of degree `d` remains irreducible after base change to
-   any finite-dimensional extension `K / F` with `Nat.Coprime (Module.finrank F K) d`
-   (`Cslib.FieldTheory.Finite.irreducible_map_of_coprime_finrank`).
-2. **Simultaneous subfield basis and `K_{h^d} = K_h^d` grid theorem**
-   ([Umans2003, Section 3, pp. 8-9]): inside a finite field `E` of order `(h ^ c) ^ d` with
-   `Nat.Coprime c d`, packaged as `Cslib.FieldTheory.Finite.SubfieldTower E h c d`, the subfields
-   `Kh` (order `h`), `Kq` (order `q = h ^ c`), and `Khd` (order `h ^ d`) share the power basis
-   `{1, ω, ..., ω ^ (d - 1)}` for `ω = α ^ ((q ^ d - 1) / (h ^ d - 1))`, where `α` is a primitive
-   element of `Eˣ`. Consequently, coordinates `coord : E ≃ₗ[Kq] (Fin d → Kq)` identify `Khd` with
-   the `d`-dimensional grid `Kh ^ d`, and `i ↦ α ^ (r * i)` embeds `Fin (h ^ d - 1)` injectively
-   into `Khd`.
-3. **Finite-field Lagrange denominator identity**: for every finite field `F` and `a : F`,
+1. **Finite-field Lagrange denominator identity**: for every finite field `F` and `a : F`,
    `∏ u ∈ univ.erase a, (a - u) = -1` (hence `1` in characteristic `2`), eliminating field
    inversions from Lagrange interpolation over finite subfields.
-4. **Frobenius normal-basis intertwining**: reusing Hensel-Ore normal-basis existence from
+2. **Simultaneous subfield basis and `K_{h^d} = K_h^d` grid theorem**
+   ([Umans2003, Section 3, Lemma 7, pp. 8-9]): inside a finite field `E` of order `(h ^ c) ^ d`
+   with `Nat.Coprime c d`, packaged as `Cslib.FieldTheory.Finite.SubfieldTower E h c d`, the
+   subfields `Kh` (order `h`), `Kq` (order `q = h ^ c`), and `Khd` (order `h ^ d`) share the power
+   basis `{1, ω, ..., ω ^ (d - 1)}` for `ω = α ^ ((q ^ d - 1) / (h ^ d - 1))`, where `α` is a
+   primitive element of `Eˣ` (reusing `Cslib.irreducible_map_of_coprime_finrank` from
+   `FrobeniusRoots.lean` and `Cslib.natDegree_minpoly_dvd_iff_orderOf_dvd` from
+   `RootOrderDegree.lean`). Consequently, coordinates `coord : E ≃ₗ[Kq] (Fin d → Kq)` identify
+   `Khd` with the `d`-dimensional grid `Kh ^ d`, and `i ↦ α ^ (r * i)` embeds `Fin (h ^ d - 1)`
+   injectively into `Khd`.
+3. **Frobenius normal-basis intertwining**: reusing Hensel-Ore normal-basis existence from
    `CslibFrontier.Foundations.FieldTheory.OreStickelbergerRabin.NormalBasis`, coordinates in a
    `Kq`-normal basis of `E` intertwine the `q`-Frobenius automorphism `σ(y) = y ^ q` with the
    cyclic coordinate shift `cyclicShift`.
-5. **Existence and binary specialization**: `exists_subfieldTower` constructs a tower over any
+4. **Existence and binary specialization**: `exists_subfieldTower` constructs a tower over any
    finite base field (reusing `Extension.lean`, `FrobeniusFixedField.lean`, and
    `ElementOrder.lean`), and `exists_binarySubfieldTower` instantiates the binary Umans
    parameters `h = 2 ^ b`, `c = 32`, and any odd `d` (in particular every odd prime `d ≥ 3`).
@@ -81,11 +75,8 @@ generator [Umans2003, Sections 3-4, pp. 8-12].
 
 ## Main results
 
-* `Cslib.FieldTheory.Finite.irreducible_map_of_coprime_finrank`: Umans Lemma 7 [Umans2003, p. 8].
-* `Cslib.FieldTheory.Finite.prod_sub_erase_eq_neg_one`,
-  `Cslib.FieldTheory.Finite.prod_sub_erase_eq_one_of_charP_two`,
-  `Cslib.FieldTheory.Finite.eval_lagrange_basis_univ`: finite-field Lagrange denominator and
-  division-free basis evaluation identities.
+* `Cslib.FieldTheory.Finite.prod_sub_erase_eq_neg_one`: finite-field Lagrange denominator identity
+  `∏ u ≠ a, (a - u) = -1`.
 * `Cslib.FieldTheory.Finite.SubfieldTower.mem_Khd_iff_coord_mem_Kh`: `K_{h^d} = K_h^d` grid
   characterization under `coord`.
 * `Cslib.FieldTheory.Finite.SubfieldTower.embedIndex_injective`: injectivity of
@@ -101,10 +92,12 @@ generator [Umans2003, Sections 3-4, pp. 8-12].
 * [C. Umans, *Pseudo-random generators for all hardnesses*][Umans2003], Section 3 Lemma 7 (p. 8)
   and Sections 3-4 (pp. 8-12) in author preprint `U02-final.ps`.
 * [R. Lidl, H. Niederreiter, *Finite Fields*][LidlNiederreiter1997], Chapter 2.
-* Reuses in-repo finite-field foundations by Brandon Weeks (`ElementOrder.lean`,
-  `FrobeniusFixedField.lean`), Samuel Schlesinger and Nick L. Leppelmeier (`Extension.lean`),
-  Karn Seth, Jiahao Zhang, Edward Lockhart, and Samuel Schlesinger (`FrobeniusPolynomial.lean`),
-  and Samuel Schlesinger (`LagrangeEval.lean`, `NormalBasis.lean`, `Subfield.lean`).
+* Reuses in-repo finite-field foundations by The Tau Ceti contributors, Brandon Weeks, and Samuel
+  Schlesinger (`FrobeniusRoots.lean`), The Tau Ceti contributors and Brandon Weeks
+  (`RootOrderDegree.lean`), Brandon Weeks (`ElementOrder.lean`, `FrobeniusFixedField.lean`),
+  Samuel Schlesinger and Nick L. Leppelmeier (`Extension.lean`), Karn Seth, Jiahao Zhang,
+  Edward Lockhart, and Samuel Schlesinger (`FrobeniusPolynomial.lean`), and Samuel Schlesinger
+  (`NormalBasis.lean`, `Subfield.lean`).
 -/
 
 public section
@@ -118,73 +111,7 @@ open Polynomial Module
 open Cslib.FieldTheory.OreStickelberger
 open scoped BigOperators
 
-/-! ### 1. Irreducibility preservation under coprime extensions (Umans Lemma 7) -/
-
-/-- **Umans Lemma 7** [Umans2003, p. 8]: an irreducible polynomial `p ∈ F[X]` of degree `d`
-remains irreducible after base change to any finite-dimensional field extension `K / F` whose
-degree `[K : F]` is coprime to `d`. -/
-theorem irreducible_map_of_coprime_finrank {F K : Type*} [Field F] [Field K] [Algebra F K]
-    [FiniteDimensional F K] {p : F[X]} (hp : Irreducible p)
-    (hcop : Nat.Coprime (finrank F K) p.natDegree) :
-    Irreducible (p.map (algebraMap F K)) := by
-  set q : K[X] := p.map (algebraMap F K)
-  have hq_deg : q.natDegree = p.natDegree :=
-    natDegree_map_eq_of_injective (algebraMap F K).injective p
-  have hp_pos : 0 < p.natDegree := hp.natDegree_pos
-  have hq0 : q ≠ 0 := Polynomial.map_ne_zero hp.ne_zero
-  have hq_nu : ¬ IsUnit q := fun hu => by
-    have h0 : q.natDegree = 0 := natDegree_eq_zero_of_isUnit hu
-    omega
-  obtain ⟨r, hr_monic, hr_irred, hr_dvd⟩ := exists_monic_irreducible_factor q hq_nu
-  have : Fact (Irreducible r) := ⟨hr_irred⟩
-  let β : AdjoinRoot r := AdjoinRoot.root r
-  have hr_root : aeval β r = 0 := by simp [β, AdjoinRoot.aeval_eq]
-  have hq_root : aeval β q = 0 := by
-    obtain ⟨s, hs⟩ := hr_dvd
-    rw [hs, map_mul, hr_root, zero_mul]
-  have hp_root : aeval β p = 0 := by
-    rwa [← aeval_map_algebraMap K β p]
-  have hβ_int : IsIntegral F β := ⟨p * C p.leadingCoeff⁻¹,
-    monic_mul_leadingCoeff_inv hp.ne_zero, by rw [← aeval_def, map_mul, hp_root, zero_mul]⟩
-  have hmin_eq : minpoly F β = p * C p.leadingCoeff⁻¹ := by
-    refine (minpoly.eq_of_irreducible_of_monic ?_ (by rw [map_mul, hp_root, zero_mul])
-      (monic_mul_leadingCoeff_inv hp.ne_zero)).symm
-    have hu : IsUnit (C p.leadingCoeff⁻¹ : F[X]) :=
-      isUnit_C.mpr (inv_ne_zero (leadingCoeff_ne_zero.mpr hp.ne_zero)).isUnit
-    exact (associated_mul_unit_right p _ hu).irreducible hp
-  have hmin_deg : (minpoly F β).natDegree = p.natDegree := by
-    rw [hmin_eq, natDegree_mul_leadingCoeff_inv p hp.ne_zero]
-  have hKL_fin : finrank K (AdjoinRoot r) = r.natDegree := by
-    rw [(AdjoinRoot.powerBasis hr_irred.ne_zero).finrank, AdjoinRoot.powerBasis_dim]
-  have : FiniteDimensional K (AdjoinRoot r) := (AdjoinRoot.powerBasis hr_irred.ne_zero).finite
-  have : FiniteDimensional F (AdjoinRoot r) := FiniteDimensional.trans F K (AdjoinRoot r)
-  have hFL : finrank F (AdjoinRoot r) = finrank F K * r.natDegree := by
-    rw [← hKL_fin, finrank_mul_finrank F K (AdjoinRoot r)]
-  have hd_dvd_FL : p.natDegree ∣ finrank F (AdjoinRoot r) := by
-    refine ⟨finrank (IntermediateField.adjoin F ({β} : Set (AdjoinRoot r))) (AdjoinRoot r), ?_⟩
-    rw [← hmin_deg, ← IntermediateField.adjoin.finrank hβ_int,
-      finrank_mul_finrank F (IntermediateField.adjoin F ({β} : Set (AdjoinRoot r))) (AdjoinRoot r)]
-  have hd_dvd_r : p.natDegree ∣ r.natDegree :=
-    hcop.symm.dvd_of_dvd_mul_left (hFL ▸ hd_dvd_FL)
-  have hr_le : r.natDegree ≤ p.natDegree := by
-    rw [← hq_deg]
-    exact natDegree_le_of_dvd hr_dvd hq0
-  have hr_eq : r.natDegree = p.natDegree :=
-    le_antisymm hr_le (Nat.le_of_dvd hr_irred.natDegree_pos hd_dvd_r)
-  obtain ⟨s, hs⟩ := hr_dvd
-  have hs0 : s ≠ 0 := fun h0 => hq0 (by rw [hs, h0, mul_zero])
-  have hs_deg : s.natDegree = 0 := by
-    have hmul := natDegree_mul hr_monic.ne_zero hs0
-    rw [← hs, hq_deg, hr_eq] at hmul
-    omega
-  have hs_unit : IsUnit s := by
-    rw [eq_C_of_natDegree_eq_zero hs_deg]
-    refine isUnit_C.mpr (Ne.isUnit fun h0 => hs0 ?_)
-    rw [eq_C_of_natDegree_eq_zero hs_deg, h0, map_zero]
-  rw [hs]
-  exact (associated_mul_unit_right r s hs_unit).irreducible hr_irred
-
-/-! ### 2. Finite-field Lagrange denominator and division-free evaluation identities -/
+/-! ### 1. Finite-field Lagrange denominator identity -/
 
 /-- Over any finite field `F`, the product of `(a - u)` over all `u ≠ a` equals `-1` (Wilson's
 theorem shifted by `a`). -/
@@ -213,37 +140,7 @@ theorem prod_sub_erase_eq_neg_one {F : Type*} [Field F] [Fintype F] [DecidableEq
   rw [← map_prod (Units.coeHom F), FiniteField.prod_univ_units_id_eq_neg_one]
   simp
 
-/-- Over a finite field of characteristic `2`, `∏ u ≠ a, (a - u) = 1`, eliminating all field
-inversions from Lagrange interpolation over the field. -/
-theorem prod_sub_erase_eq_one_of_charP_two {F : Type*} [Field F] [Fintype F] [DecidableEq F]
-    [CharP F 2] (a : F) : (∏ u ∈ Finset.univ.erase a, (a - u)) = 1 := by
-  rw [prod_sub_erase_eq_neg_one, CharTwo.neg_eq]
-
-/-- Evaluation of the Lagrange basis polynomial over a full finite subfield `F` embedded in `K`
-simplifies to a negated monic product with no divisions. -/
-theorem eval_lagrange_basis_univ {F K : Type*} [Field F] [Fintype F] [DecidableEq F] [Field K]
-    [Algebra F K] (a : F) (x : K) :
-    (Lagrange.basis Finset.univ (algebraMap F K) a).eval x =
-      -(∏ u ∈ Finset.univ.erase a, (x - algebraMap F K u)) := by
-  rw [Lagrange.eval_basis, Finset.prod_div_distrib]
-  have hden : (∏ u ∈ Finset.univ.erase a, (algebraMap F K a - algebraMap F K u)) = -1 := by
-    have hmap : (∏ u ∈ Finset.univ.erase a, (algebraMap F K a - algebraMap F K u)) =
-        algebraMap F K (∏ u ∈ Finset.univ.erase a, (a - u)) := by
-      rw [map_prod]
-      exact Finset.prod_congr rfl fun _ _ => (map_sub _ _ _).symm
-    rw [hmap, prod_sub_erase_eq_neg_one, map_neg, map_one]
-  rw [hden, div_neg, div_one]
-
-/-- In characteristic `2`, the Lagrange basis polynomial over a full finite subfield `F`
-evaluates to the sign-free, division-free product `∏ u ≠ a, (x + algebraMap F K u)`. -/
-theorem eval_lagrange_basis_univ_of_charP_two {F K : Type*} [Field F] [Fintype F] [DecidableEq F]
-    [Field K] [Algebra F K] [CharP K 2] (a : F) (x : K) :
-    (Lagrange.basis Finset.univ (algebraMap F K) a).eval x =
-      ∏ u ∈ Finset.univ.erase a, (x + algebraMap F K u) := by
-  rw [eval_lagrange_basis_univ, CharTwo.neg_eq]
-  exact Finset.prod_congr rfl fun _ _ => CharTwo.sub_eq_add _ _
-
-/-! ### 3. Cyclic coordinate shift linear equivalence -/
+/-! ### 2. Cyclic coordinate shift linear equivalence -/
 
 /-- Cyclic right-shift `R`-linear equivalence on `Fin d → R`, sending entry `j` to entry
 `(j + d - 1) % d`. -/
@@ -324,7 +221,7 @@ theorem cyclicShift_pow_apply {R : Type*} [Semiring R] {d : ℕ} (k : ℕ) (v : 
           by_cases hd1 : d = 1 <;> simp [hd1], hk', Nat.mod_self]
       rw [hks, Nat.sub_zero, show j.val + (d - 1) + (d - k % d) = j.val + d by omega]
 
-/-! ### 4. Finite-field subfield tower and simultaneous basis -/
+/-! ### 3. Finite-field subfield tower and simultaneous basis -/
 
 /-- Any subfield `K` of a finite field `E` consists of the fixed points of `x ↦ x ^ |K|`. -/
 theorem mem_subfield_iff_pow_card_eq {E : Type*} [Field E] [Finite E] (K : Subfield E) (x : E) :
@@ -593,41 +490,31 @@ theorem embedIndex_injective (T : SubfieldTower E h c d) : Function.Injective T.
 
 private theorem natDegree_minpoly_omegaKhd (T : SubfieldTower E h c d) :
     (minpoly T.Kh T.omegaKhd).natDegree = d := by
-  have hint : IsIntegral T.Kh T.omegaKhd := .of_finite T.Kh T.omegaKhd
-  set m := (minpoly T.Kh T.omegaKhd).natDegree
-  have hm_pos : 0 < m := minpoly.natDegree_pos hint
-  let L := IntermediateField.adjoin T.Kh ({T.omegaKhd} : Set T.Khd)
-  have hrankL : finrank T.Kh L = m := IntermediateField.adjoin.finrank hint
-  have hcardL : Nat.card L = h ^ m := by
-    rw [Module.natCard_eq_pow_finrank (K := T.Kh) (V := L), T.card_Kh, hrankL]
-  have hmem : T.omegaKhd ∈ L := IntermediateField.subset_adjoin T.Kh _ rfl
-  have hpow : T.omegaKhd ^ (h ^ m) = T.omegaKhd := by
-    let : Fintype L := Fintype.ofFinite L
-    have hL := FiniteField.pow_card (⟨T.omegaKhd, hmem⟩ : L)
-    rw [← Nat.card_eq_fintype_card, hcardL] at hL
-    exact congrArg Subtype.val hL
-  have hpow1 : T.omegaKhd ^ (h ^ m - 1) = 1 := by
-    have hω0 : T.omegaKhd ≠ 0 := fun h0 => T.omega_ne_zero (congrArg Subtype.val h0)
-    have h1 : 1 ≤ h ^ m := (Nat.one_lt_pow hm_pos.ne' T.one_lt_h).le
-    have hmul : T.omegaKhd ^ (h ^ m - 1) * T.omegaKhd = 1 * T.omegaKhd := by
-      rw [← pow_succ, Nat.sub_add_cancel h1, hpow, one_mul]
-    exact mul_right_cancel₀ hω0 hmul
+  let : Fintype T.Kh := Fintype.ofFinite T.Kh
   have hord : orderOf T.omegaKhd = h ^ d - 1 := by
     rw [← T.orderOf_omega]
     exact (orderOf_injective T.Khd.toSubfield.subtype.toMonoidHom
       Subtype.val_injective T.omegaKhd).symm
-  have hdvd : h ^ d - 1 ∣ h ^ m - 1 := hord ▸ orderOf_dvd_of_pow_eq_one hpow1
-  have hle_m : d ≤ m := by
-    have hpos : 0 < h ^ m - 1 := Nat.sub_pos_of_lt (Nat.one_lt_pow hm_pos.ne' T.one_lt_h)
-    have hpow_le : h ^ d ≤ h ^ m := by
-      have := Nat.le_of_dvd hpos hdvd
-      have := T.one_lt_h_pow_d
-      omega
-    exact (Nat.pow_le_pow_iff_right T.one_lt_h).mp hpow_le
-  have hm_le : m ≤ d := by
-    rw [← T.finrank_Kh_Khd, ← hrankL]
-    exact Submodule.finrank_le L.toSubmodule
-  omega
+  have hfin : IsOfFinOrder T.omegaKhd := by
+    rw [← orderOf_pos_iff, hord]
+    have := T.one_lt_h_pow_d
+    omega
+  have hcard : Fintype.card T.Kh = h := by
+    rw [← Nat.card_eq_fintype_card, T.card_Kh]
+  set m := (minpoly T.Kh T.omegaKhd).natDegree
+  have hm_pos : 0 < m := minpoly.natDegree_pos (.of_finite T.Kh T.omegaKhd)
+  have hdvd_d : m ∣ d :=
+    (Cslib.natDegree_minpoly_dvd_iff_orderOf_dvd hfin).mpr (by rw [hord, hcard])
+  have hdvd_m : h ^ d - 1 ∣ h ^ m - 1 := by
+    simpa only [hord, hcard] using
+      (Cslib.natDegree_minpoly_dvd_iff_orderOf_dvd (m := m) hfin).mp dvd_rfl
+  have hpos : 0 < h ^ m - 1 := Nat.sub_pos_of_lt (Nat.one_lt_pow hm_pos.ne' T.one_lt_h)
+  have hpow_le : h ^ d ≤ h ^ m := by
+    have := Nat.le_of_dvd hpos hdvd_m
+    have := T.one_lt_h_pow_d
+    omega
+  exact le_antisymm (Nat.le_of_dvd T.d_pos hdvd_d)
+    ((Nat.pow_le_pow_iff_right T.one_lt_h).mp hpow_le)
 
 private theorem natDegree_minpoly_omega_Kq (T : SubfieldTower E h c d) :
     (minpoly T.Kq T.omega).natDegree = d := by
@@ -635,11 +522,11 @@ private theorem natDegree_minpoly_omega_Kq (T : SubfieldTower E h c d) :
   have hp_irred : Irreducible p := minpoly.irreducible (.of_finite T.Kh T.omegaKhd)
   have hp_monic : p.Monic := minpoly.monic (.of_finite T.Kh T.omegaKhd)
   have hp_deg : p.natDegree = d := T.natDegree_minpoly_omegaKhd
-  have hcop : Nat.Coprime (finrank T.Kh T.Kq) p.natDegree := by
-    rw [T.finrank_Kh_Kq, hp_deg]
-    exact T.coprime_c_d
+  have hcop : Nat.Coprime p.natDegree (finrank T.Kh T.Kq) := by
+    rw [hp_deg, T.finrank_Kh_Kq]
+    exact T.coprime_c_d.symm
   have hq_irred : Irreducible (p.map (algebraMap T.Kh T.Kq)) :=
-    irreducible_map_of_coprime_finrank hp_irred hcop
+    Cslib.irreducible_map_of_coprime_finrank hp_irred hcop
   have hq_monic : (p.map (algebraMap T.Kh T.Kq)).Monic := hp_monic.map _
   have hq_root : aeval T.omega (p.map (algebraMap T.Kh T.Kq)) = 0 := by
     rw [aeval_map_algebraMap]
@@ -754,7 +641,7 @@ theorem mem_Khd_iff_coord_mem_Kh (T : SubfieldTower E h c d) (x : E) :
     refine sum_mem fun j _ => mul_mem ?_ (pow_mem T.omega_mem_Khd j.val)
     exact T.Khd.algebraMap_mem ⟨(T.coord x j : E), hmem j⟩
 
-/-! ### 5. `q`-Frobenius automorphism and normal-basis intertwining -/
+/-! ### 4. `q`-Frobenius automorphism and normal-basis intertwining -/
 
 /-- The `q`-Frobenius `Kq`-algebra automorphism `σ(y) = y ^ (h ^ c)` of `E / Kq`. -/
 noncomputable def sigma (T : SubfieldTower E h c d) : E ≃ₐ[T.Kq] E :=
@@ -932,7 +819,7 @@ theorem sigma_normalCoord_symm (T : SubfieldTower E h c d) [Fintype T.Kq] {η : 
 
 end SubfieldTower
 
-/-! ### 6. Existence of subfield towers and binary Umans specialization -/
+/-! ### 5. Existence of subfield towers and binary Umans specialization -/
 
 private theorem splits_X_pow_card_pow_sub_X {F E : Type*} [Field F] [Fintype F] [Field E]
     [Fintype E] [Algebra F E] {n m : ℕ} (hE : Fintype.card E = Fintype.card F ^ m)
@@ -1042,7 +929,7 @@ theorem exists_binarySubfieldTower {b d : ℕ} (hb : 0 < b) (hd : Odd d) :
   have hCharE : CharP E 2 := charP_of_injective_algebraMap (algebraMap F E).injective 2
   exact ⟨E, hFieldE, hFinE, hCharE, ⟨hcardF ▸ T⟩⟩
 
-/-! ### 7. Concrete non-vacuity and boundary witnesses -/
+/-! ### 6. Concrete non-vacuity and boundary witnesses -/
 
 section Witnesses
 
@@ -1050,7 +937,9 @@ section Witnesses
 private example :
     (∏ u ∈ (Finset.univ : Finset (ZMod 3)).erase 1, ((1 : ZMod 3) - u)) = -1 ∧
     (∏ u ∈ (Finset.univ : Finset (ZMod 2)).erase 0, ((0 : ZMod 2) - u)) = 1 :=
-  ⟨prod_sub_erase_eq_neg_one (1 : ZMod 3), prod_sub_erase_eq_one_of_charP_two (0 : ZMod 2)⟩
+  ⟨prod_sub_erase_eq_neg_one (1 : ZMod 3), by
+    rw [prod_sub_erase_eq_neg_one]
+    decide⟩
 
 -- Non-vacuity witness for the small binary tower `(h = 2, c = 2, d = 3)` and Umans binary tower
 -- `(b = 1, c = 32, d = 3)`.

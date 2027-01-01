@@ -14,13 +14,17 @@ public import Cslib.Computability.Circuit.Boolean.Basic
 public import Cslib.Computability.Circuit.Boolean.Complexity
 public import Cslib.Computability.Circuit.Complexity
 public import Mathlib.Algebra.MvPolynomial.Basic
+public import Mathlib.Algebra.MvPolynomial.Degrees
+public import Mathlib.Algebra.MvPolynomial.Eval
 public import Mathlib.Basic.Real.Basic
 
+import CslibFrontier.Computability.Circuit.Complexity.Composition
+import CslibFrontier.Foundations.Data.MvPolynomial.LinearSubstitution
 import CslibFrontier.Tactic.TotalDegree
+import CslibFrontier.Tactic.UniformRelabel
 import Cslib.Computability.Circuit.Boolean.Synthesis
 import Mathlib.Algebra.CharP.Two -- shake: keep
 import Mathlib.Algebra.Field.ZMod -- shake: keep
-import Mathlib.Tactic.Positivity
 
 /-!
 # Umans low-degree extension, augmented LDE, and `q ^ d`-ary PRG interface
@@ -84,12 +88,15 @@ This module formalizes Sections 3-5 of Umans's optimal-seed pseudorandom generat
 * [C. Umans, *Pseudo-random generators for all hardnesses*][Umans2003], Theorem 8 (p. 10),
   Definition 9 and Theorem 10 (pp. 11-12), Definition 11 (pp. 12-13), and Theorem 14 / Section 6
   (pp. 14-15) in author preprint `U02-final.ps`.
-* Reuses `SubfieldBasis.lean` (and transitively finite-field foundations by Brandon Weeks,
-  Nick L. Leppelmeier, Karn Seth, Jiahao Zhang, Edward Lockhart, and Samuel Schlesinger),
+* Reuses `SubfieldBasis.lean` (and transitively finite-field foundations by The Tau Ceti
+  contributors, Brandon Weeks, Nick L. Leppelmeier, Karn Seth, Jiahao Zhang, Edward Lockhart, and
+  Samuel Schlesinger), `CslibFrontier/Foundations/Data/MvPolynomial/LinearSubstitution.lean`
+  (Aviv Bar Natan and Samuel Schlesinger, transitively `Substitution.lean` and `Degrees.lean` by
+  Samuel Schlesinger, lean-canny contributors, and Erik Demaine),
   `CslibFrontier/Foundations/Data/BitString/Block.lean` (Samuel Schlesinger),
-  `CslibFrontier/Tactic/TotalDegree.lean` (Samuel Schlesinger, transitively
-  `CslibFrontier/Foundations/Data/MvPolynomial/Degrees.lean` by Samuel Schlesinger, lean-canny
-  contributors, and Erik Demaine), and upstream `Cslib.Computability.Circuit`.
+  `CslibFrontier/Computability/Circuit/Complexity/Composition.lean` (Samuel Schlesinger),
+  `CslibFrontier/Tactic/TotalDegree.lean` and `CslibFrontier/Tactic/UniformRelabel.lean`
+  (Samuel Schlesinger), and upstream `Cslib.Computability.Circuit`.
 -/
 
 public section
@@ -278,70 +285,17 @@ theorem eval_umansLDE_embed (T : SubfieldTower E h c d) {n : ℕ} (hn : n < h ^ 
 
 /-! ### 2. Linear substitution and Umans augmented LDE (Definition 9 & Theorem 10) -/
 
-/-- Substitute a `K`-linear endomorphism `L` on `Fin d → K` into a multivariate polynomial. -/
-private noncomputable def linSubst {K : Type*} [CommSemiring K] {d : ℕ}
-    (L : (Fin d → K) →ₗ[K] (Fin d → K)) (P : MvPolynomial (Fin d) K) : MvPolynomial (Fin d) K :=
-  MvPolynomial.aeval (fun k : Fin d =>
-    ∑ l : Fin d, MvPolynomial.C (L (Pi.single l 1) k) * MvPolynomial.X l) P
-
-private theorem eval_linSubst {K : Type*} [CommSemiring K] {d : ℕ}
-    (L : (Fin d → K) →ₗ[K] (Fin d → K)) (P : MvPolynomial (Fin d) K) (v : Fin d → K) :
-    MvPolynomial.eval v (linSubst L P) = MvPolynomial.eval (L v) P := by
-  classical
-  unfold linSubst
-  have hcomp : ∀ k : Fin d,
-      MvPolynomial.eval v (∑ l : Fin d, MvPolynomial.C (L (Pi.single l 1) k) * MvPolynomial.X l) =
-        L v k := fun k => by
-    have hv : v = ∑ l : Fin d, v l • Pi.single l (1 : K) := by
-      funext j
-      simp [Finset.sum_apply, Pi.single_apply]
-    conv_rhs => rw [hv, map_sum]
-    simp [Finset.sum_apply, mul_comm]
-  induction P using MvPolynomial.induction_on with
-  | C a => simp
-  | add p q hp hq => simp [hp, hq]
-  | mul_X p k hp => simp [hp, hcomp k]
-
-private theorem linSubst_id {K : Type*} [CommSemiring K] {d : ℕ} (P : MvPolynomial (Fin d) K) :
-    linSubst LinearMap.id P = P := by
-  classical
-  unfold linSubst
-  have hX : (fun k : Fin d =>
-      ∑ l : Fin d, MvPolynomial.C ((LinearMap.id : (Fin d → K) →ₗ[K] (Fin d → K))
-        (Pi.single l 1) k) * MvPolynomial.X l) = MvPolynomial.X := by
-    funext k
-    simp only [LinearMap.id_apply, Pi.single_apply]
-    rw [Finset.sum_eq_single k]
-    · simp
-    · intro l _ hlk
-      simp [Ne.symm hlk]
-    · intro hk
-      exact absurd (Finset.mem_univ k) hk
-  rw [hX]
-  exact AlgHom.congr_fun MvPolynomial.aeval_X_left P
-
-private theorem totalDegree_linSubst_le {K : Type*} [CommSemiring K] {d : ℕ}
-    (L : (Fin d → K) →ₗ[K] (Fin d → K)) (P : MvPolynomial (Fin d) K) :
-    (linSubst L P).totalDegree ≤ P.totalDegree := by
-  classical
-  unfold linSubst
-  have hf_deg : ∀ k : Fin d,
-      (∑ l : Fin d, MvPolynomial.C (L (Pi.single l 1) k) * MvPolynomial.X l).totalDegree ≤ 1 :=
-    fun k => by total_degree
-  simpa only [mul_one] using
-    Cslib.Tactic.TotalDegree.totalDegree_aeval_le_mul (R := K) (S := K) hf_deg P
-
-/-- Coordinate-space `T.Kq`-linear endomorphism representing `T.sigmaInvPow j`. -/
-private noncomputable def coordSigmaInvPow (T : SubfieldTower E h c d) (j : Fin d) :
-    (Fin d → T.Kq) →ₗ[T.Kq] (Fin d → T.Kq) :=
-  T.coord.toLinearMap.comp ((T.sigmaInvPow j).toLinearMap.comp T.coord.symm.toLinearMap)
+/-- Coordinate-space matrix representing the `T.Kq`-linear automorphism `T.sigmaInvPow j`. -/
+private noncomputable def coordSigmaInvPowMat (T : SubfieldTower E h c d) (j : Fin d) :
+    Matrix (Fin d) (Fin d) T.Kq :=
+  fun k l => T.coord (T.sigmaInvPow j (T.coord.symm (Pi.single l 1))) k
 
 /-- **Coordinate-tuple augmented low-degree extension** [Umans2003, Definition 9 & Theorem 10,
 pp. 11-12]: coordinate `j : Fin d` is the `d`-variate polynomial over `T.Kq` obtained by
 precomposing `umansLDE T x` with the `T.Kq`-linear automorphism `σ ^ (-j)`. -/
 noncomputable def umansAugLDETuple (T : SubfieldTower E h c d) {n : ℕ} (x : Fin n → Bool)
     (j : Fin d) : MvPolynomial (Fin d) T.Kq :=
-  linSubst (coordSigmaInvPow T j) (umansLDE T x)
+  Cslib.ForMathlib.MvPolynomial.linearSubst (coordSigmaInvPowMat T j) (umansLDE T x)
 
 /-- Defining polynomial equation of `umansAugLDETuple`. -/
 theorem umansAugLDETuple_eq (T : SubfieldTower E h c d) {n : ℕ} (x : Fin n → Bool)
@@ -360,26 +314,32 @@ theorem eval_umansAugLDETuple (T : SubfieldTower E h c d) {n : ℕ} (x : Fin n �
     MvPolynomial.eval (T.coord y) (umansAugLDETuple T x j) =
       MvPolynomial.eval (T.coord (T.sigmaInvPow j y)) (umansLDE T x) := by
   unfold umansAugLDETuple
-  rw [eval_linSubst]
-  simp [coordSigmaInvPow]
+  rw [Cslib.ForMathlib.MvPolynomial.eval_linearSubst]
+  refine congrArg (fun v => MvPolynomial.eval v (umansLDE T x)) ?_
+  have hy : T.coord y = ∑ l : Fin d, T.coord y l • Pi.single l (1 : T.Kq) := by
+    funext k
+    simp [Finset.sum_apply, Pi.single_apply]
+  funext k
+  conv_rhs => rw [← T.coord.symm_apply_apply y, hy, map_sum, map_sum, map_sum]
+  simp only [Matrix.mulVec, dotProduct, coordSigmaInvPowMat, Finset.sum_apply, map_smul,
+    Pi.smul_apply, smul_eq_mul, mul_comm]
 
 /-- Coordinate `0` of `umansAugLDETuple T x` is `umansLDE T x` itself. -/
 @[simp, scoped grind =]
 theorem umansAugLDETuple_zero (T : SubfieldTower E h c d) {n : ℕ} (x : Fin n → Bool) :
     umansAugLDETuple T x ⟨0, T.d_pos⟩ = umansLDE T x := by
   unfold umansAugLDETuple
-  have hid : coordSigmaInvPow T ⟨0, T.d_pos⟩ = LinearMap.id := by
-    apply LinearMap.ext
-    intro v
-    change T.coord (T.sigmaInvPow ⟨0, T.d_pos⟩ (T.coord.symm v)) = v
-    rw [T.sigmaInvPow_zero, LinearEquiv.apply_symm_apply]
-  rw [hid, linSubst_id]
+  have hone : coordSigmaInvPowMat T ⟨0, T.d_pos⟩ = 1 := by
+    ext k l
+    simp only [coordSigmaInvPowMat, T.sigmaInvPow_zero, LinearEquiv.apply_symm_apply,
+      Matrix.one_apply, Pi.single_apply]
+  rw [hone, Cslib.ForMathlib.MvPolynomial.linearSubst_one]
 
 /-- **Umans Theorem 10 `(Ptilde1)`** [Umans2003, p. 12]: every coordinate polynomial of
 `umansAugLDETuple T x` has total degree at most `d * (h - 1)` (hence at most `d * h`). -/
 theorem totalDegree_umansAugLDETuple_le (T : SubfieldTower E h c d) {n : ℕ} (x : Fin n → Bool)
     (j : Fin d) : (umansAugLDETuple T x j).totalDegree ≤ d * (h - 1) :=
-  (totalDegree_linSubst_le _ _).trans (totalDegree_umansLDE_le T x)
+  (Cslib.ForMathlib.MvPolynomial.totalDegree_linearSubst_le _ _).trans (totalDegree_umansLDE_le T x)
 
 /-- Coordinate-tuple value `E → (Fin d → T.Kq)` of the augmented low-degree extension. -/
 noncomputable def umansAugLDEVal (T : SubfieldTower E h c d) {n : ℕ} (x : Fin n → Bool)
@@ -475,39 +435,42 @@ theorem block_qaryPrefix {Seed : Type*} {m kbar : ℕ} (G : Seed → Fin m → B
 /-- Fraction of seeds `y : Seed` on which a multi-output list-predictor
 `g : BitString (i * kbar) → BitString (L * kbar)` includes `G y i` among its `L` predicted
 blocks. -/
-noncomputable def qaryPredictProb {Seed : Type*} [Fintype Seed] {m kbar L : ℕ}
+noncomputable def qaryPredictProb {Seed : Type*} [Fintype Seed] [Nonempty Seed] {m kbar L : ℕ}
     (G : Seed → Fin m → BitString kbar) (i : Fin m)
     (g : BitString (i.val * kbar) → BitString (L * kbar)) : ℝ :=
-  (#(Finset.univ.filter fun y : Seed => ∃ ℓ : Fin L, block (g (qaryPrefix G i y)) ℓ = G y i) :
-    ℝ) / Fintype.card Seed
+  (((Cslib.Probability.PMF.uniformOfFintype Seed).map fun y =>
+    decide (∃ ℓ : Fin L, block (g (qaryPrefix G i y)) ℓ = G y i)) true).toReal
 
 /-- Defining equation of `qaryPredictProb`. -/
-theorem qaryPredictProb_eq {Seed : Type*} [Fintype Seed] {m kbar L : ℕ}
+theorem qaryPredictProb_eq {Seed : Type*} [Fintype Seed] [Nonempty Seed] {m kbar L : ℕ}
     (G : Seed → Fin m → BitString kbar) (i : Fin m)
     (g : BitString (i.val * kbar) → BitString (L * kbar)) :
     qaryPredictProb G i g =
       (#(Finset.univ.filter fun y : Seed => ∃ ℓ : Fin L, block (g (qaryPrefix G i y)) ℓ = G y i) :
         ℝ) / Fintype.card Seed := by
-  rfl
+  unfold qaryPredictProb
+  rw [PMF.map_apply, tsum_fintype]
+  have hconst : ∀ y : Seed, Cslib.Probability.PMF.uniformOfFintype Seed y =
+      (Fintype.card Seed : ENNReal)⁻¹ := fun y => by
+    simp
+  simp_rw [hconst, eq_comm (a := true), decide_eq_true_eq]
+  rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, ← div_eq_mul_inv,
+    ENNReal.toReal_div, ENNReal.toReal_natCast, ENNReal.toReal_natCast]
 
 /-- `qaryPredictProb` is always nonnegative. -/
-theorem qaryPredictProb_nonneg {Seed : Type*} [Fintype Seed] {m kbar L : ℕ}
+theorem qaryPredictProb_nonneg {Seed : Type*} [Fintype Seed] [Nonempty Seed] {m kbar L : ℕ}
     (G : Seed → Fin m → BitString kbar) (i : Fin m)
     (g : BitString (i.val * kbar) → BitString (L * kbar)) :
-    0 ≤ qaryPredictProb G i g := by
-  unfold qaryPredictProb
-  positivity
+    0 ≤ qaryPredictProb G i g :=
+  ENNReal.toReal_nonneg
 
 /-- `qaryPredictProb` is at most `1`. -/
-theorem qaryPredictProb_le_one {Seed : Type*} [Fintype Seed] {m kbar L : ℕ}
+theorem qaryPredictProb_le_one {Seed : Type*} [Fintype Seed] [Nonempty Seed] {m kbar L : ℕ}
     (G : Seed → Fin m → BitString kbar) (i : Fin m)
     (g : BitString (i.val * kbar) → BitString (L * kbar)) :
     qaryPredictProb G i g ≤ 1 := by
-  unfold qaryPredictProb
-  rcases Nat.eq_zero_or_pos (Fintype.card Seed) with h0 | hpos
-  · simp [h0]
-  · rw [div_le_one (by positivity)]
-    exact_mod_cast (Finset.card_filter_le _ _).trans_eq Finset.card_univ
+  rw [qaryPredictProb_eq, div_le_one (Nat.cast_pos.mpr Fintype.card_pos)]
+  exact_mod_cast (Finset.card_filter_le _ _).trans_eq Finset.card_univ
 
 /-- **Umans Definition 11 (`ρ`-`q`-ary PRG with explicit list size `L`)** [Umans2003, pp. 12-13]:
 `G : Seed → Fin m → BitString kbar` is a `ρ`-`q`-ary PRG for list size `L` and De Morgan circuit
@@ -517,13 +480,13 @@ size `w` if no De Morgan circuit `g` of size at most `w` predicts block `i` from
 Formal-setting notes relative to [Umans2003, Def 11]: the list size `L : ℕ` is explicit rather
 than fixed to `ρ ^ (-2)` (accommodating concatenated RS o Hadamard codes with list size
 `4 * M ^ 3`), and the bound is non-strict (`≤ ρ`) to match `Cslib.Crypto.PRG.Generator.Secure`. -/
-def IsQaryPRG {Seed : Type*} [Fintype Seed] {m kbar : ℕ}
+def IsQaryPRG {Seed : Type*} [Fintype Seed] [Nonempty Seed] {m kbar : ℕ}
     (G : Seed → Fin m → BitString kbar) (ρ : ℝ) (L w : ℕ) : Prop :=
   ∀ (i : Fin m) (g : BitString (i.val * kbar) → BitString (L * kbar)),
     complexity interpretation g ≤ w → qaryPredictProb G i g ≤ ρ
 
 /-- Defining equivalence of `IsQaryPRG`. -/
-theorem isQaryPRG_iff {Seed : Type*} [Fintype Seed] {m kbar : ℕ}
+theorem isQaryPRG_iff {Seed : Type*} [Fintype Seed] [Nonempty Seed] {m kbar : ℕ}
     (G : Seed → Fin m → BitString kbar) (ρ : ℝ) (L w : ℕ) :
     IsQaryPRG G ρ L w ↔
       ∀ (i : Fin m) (g : BitString (i.val * kbar) → BitString (L * kbar)),
@@ -531,37 +494,26 @@ theorem isQaryPRG_iff {Seed : Type*} [Fintype Seed] {m kbar : ℕ}
   rfl
 
 /-- `IsQaryPRG` is monotone in the error bound `ρ` and antitone in the circuit size bound `w`. -/
-theorem IsQaryPRG.mono {Seed : Type*} [Fintype Seed] {m kbar L : ℕ}
+theorem IsQaryPRG.mono {Seed : Type*} [Fintype Seed] [Nonempty Seed] {m kbar L : ℕ}
     {G : Seed → Fin m → BitString kbar} {ρ₁ ρ₂ : ℝ} {w₁ w₂ : ℕ}
     (hG : IsQaryPRG G ρ₁ L w₁) (hρ : ρ₁ ≤ ρ₂) (hw : w₂ ≤ w₁) :
     IsQaryPRG G ρ₂ L w₂ :=
   fun i g hg => (hG i g (hg.trans hw)).trans hρ
 
 /-- Bijective seed reparameterization preserves `qaryPredictProb` exactly. -/
-theorem qaryPredictProb_comp_equiv {Seed₁ Seed₂ : Type*} [Fintype Seed₁] [Fintype Seed₂]
-    {m kbar L : ℕ} (G : Seed₂ → Fin m → BitString kbar) (e : Seed₁ ≃ Seed₂) (i : Fin m)
+theorem qaryPredictProb_comp_equiv {Seed₁ Seed₂ : Type*} [Fintype Seed₁] [Nonempty Seed₁]
+    [Fintype Seed₂] [Nonempty Seed₂] {m kbar L : ℕ} (G : Seed₂ → Fin m → BitString kbar)
+    (e : Seed₁ ≃ Seed₂) (i : Fin m)
     (g : BitString (i.val * kbar) → BitString (L * kbar)) :
     qaryPredictProb (fun y => G (e y)) i g = qaryPredictProb G i g := by
   unfold qaryPredictProb
-  have hcard_eq : Fintype.card Seed₁ = Fintype.card Seed₂ := Fintype.card_congr e
-  have hfilt :
-      #(Finset.univ.filter fun y : Seed₁ =>
-          ∃ ℓ : Fin L, block (g (qaryPrefix (fun z => G (e z)) i y)) ℓ = G (e y) i) =
-      #(Finset.univ.filter fun z : Seed₂ =>
-          ∃ ℓ : Fin L, block (g (qaryPrefix G i z)) ℓ = G z i) := by
-    refine Finset.card_bij (fun y _ => e y) ?_ (fun _ _ _ _ h => e.injective h) ?_
-    · intro y hy
-      rw [Finset.mem_filter] at hy ⊢
-      exact ⟨Finset.mem_univ _, hy.2⟩
-    · intro z hz
-      rw [Finset.mem_filter] at hz
-      refine ⟨e.symm z, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩, e.apply_symm_apply z⟩
-      simpa [qaryPrefix, e.apply_symm_apply] using hz.2
-  rw [hfilt, hcard_eq]
+  congr 2
+  relabel_uniform e
 
 /-- Bijective seed reparameterization preserves `IsQaryPRG` losslessly. -/
-theorem isQaryPRG_comp_equiv {Seed₁ Seed₂ : Type*} [Fintype Seed₁] [Fintype Seed₂]
-    {m kbar L w : ℕ} {G : Seed₂ → Fin m → BitString kbar} {ρ : ℝ} (e : Seed₁ ≃ Seed₂) :
+theorem isQaryPRG_comp_equiv {Seed₁ Seed₂ : Type*} [Fintype Seed₁] [Nonempty Seed₁]
+    [Fintype Seed₂] [Nonempty Seed₂] {m kbar L w : ℕ} {G : Seed₂ → Fin m → BitString kbar}
+    {ρ : ℝ} (e : Seed₁ ≃ Seed₂) :
     IsQaryPRG (fun y => G (e y)) ρ L w ↔ IsQaryPRG G ρ L w := by
   simp only [isQaryPRG_iff, qaryPredictProb_comp_equiv]
 
@@ -617,8 +569,7 @@ theorem exists_last_predictor_of_predictor {E : Type*} [Field E] [Fintype E] {h 
     finProdFinEquiv (⟨s + jb.1.val, hlt⟩, jb.2)
   let g' : BitString ((m - 1) * kbar) → BitString (L * kbar) := fun u => g (u ∘ select)
   refine ⟨g', ?_, ?_⟩
-  · exact (complexity_comp_le (I := interpretation) (fun u => u ∘ select) g).trans
-      (by rw [complexity_wiring, zero_add])
+  · exact complexity_comp_wiring_le select g
   · have hpref : ∀ z : E,
         qaryPrefix (umansQaryPRGBits T enc x m) lastIdx z ∘ select =
           qaryPrefix (umansQaryPRGBits T enc x m) i (T.alpha ^ s * z) := by
@@ -656,7 +607,7 @@ theorem exists_last_predictor_of_predictor {E : Type*} [Field E] [Fintype E] {h 
       rw [hexp, pow_add, mul_assoc]
     have heq : qaryPredictProb (umansQaryPRGBits T enc x m) lastIdx g' =
         qaryPredictProb (fun z => umansQaryPRGBits T enc x m (T.alpha ^ s * z)) i g := by
-      unfold qaryPredictProb
+      rw [qaryPredictProb_eq, qaryPredictProb_eq]
       congr 2
       apply congrArg Finset.card
       ext z
@@ -689,41 +640,127 @@ end QaryPRG
 
 section Witnesses
 
--- Passing and failing non-vacuity witnesses for `IsQaryPRG`: the `1`-bit identity generator
--- resists `1`-gate predictors at `ρ = 1 / 2` and fails at `ρ = 1 / 4`.
+-- Passing non-vacuity witness for `IsQaryPRG` with `m = 2` blocks, `kbar = 2` bits per block,
+-- and list size `L = 2`: two independent 2-bit blocks resist list-size-2 predictors at `ρ = 1 / 2`.
 private example :
-    IsQaryPRG (fun y : BitString 1 => fun _ : Fin 1 => y) (1 / 2) 1 1 ∧
-    ¬ IsQaryPRG (fun y : BitString 1 => fun _ : Fin 1 => y) (1 / 4) 1 1 := by
-  let G : BitString 1 → Fin 1 → BitString 1 := fun y _ => y
-  have hprob : ∀ g : BitString (0 * 1) → BitString (1 * 1),
-      qaryPredictProb G ⟨0, by decide⟩ g = 1 / 2 := by
-    intro g
-    set c : BitString 1 := block (g (qaryPrefix G ⟨0, by decide⟩ (fun _ => false))) ⟨0, by decide⟩
-    have hconst : ∀ y : BitString 1,
-        qaryPrefix G ⟨0, by decide⟩ y = qaryPrefix G ⟨0, by decide⟩ (fun _ => false) := fun y =>
-      funext fun p => p.elim0
-    have hfilt : (Finset.univ.filter fun y : BitString 1 =>
-        ∃ ℓ : Fin 1, block (g (qaryPrefix G ⟨0, by decide⟩ y)) ℓ = G y ⟨0, by decide⟩) = {c} := by
-      ext y
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton, hconst y, G]
+    IsQaryPRG (fun (y : BitString 2 × BitString 2) (i : Fin 2) => if i.val = 0 then y.1 else y.2)
+      (1 / 2) 2 1 := by
+  let G : BitString 2 × BitString 2 → Fin 2 → BitString 2 :=
+    fun y i => if i.val = 0 then y.1 else y.2
+  have hcard : Fintype.card (BitString 2 × BitString 2) = 16 := by
+    simp [Fintype.card_prod]
+  have hpref1 : ∀ a b : BitString 2,
+      qaryPrefix G ⟨1, by decide⟩ (a, b) = blocksEquiv.symm (fun _ : Fin 1 => a) := fun a b => by
+    rw [qaryPrefix_eq]
+    congr 1
+    funext j
+    fin_cases j
+    rfl
+  intro i g _
+  rw [qaryPredictProb_eq, hcard]
+  have hle8 : #(Finset.univ.filter fun y : BitString 2 × BitString 2 =>
+      ∃ ℓ : Fin 2, block (g (qaryPrefix G i y)) ℓ = G y i) ≤ 8 := by
+    fin_cases i
+    · set u0 := qaryPrefix G ⟨0, by decide⟩ (fun _ => false, fun _ => false)
+      have hsub : (Finset.univ.filter fun y : BitString 2 × BitString 2 =>
+          ∃ ℓ : Fin 2, block (g (qaryPrefix G ⟨0, by decide⟩ y)) ℓ = G y ⟨0, by decide⟩) ⊆
+          (Finset.univ.image fun ℓ : Fin 2 => block (g u0) ℓ) ×ˢ
+            (Finset.univ : Finset (BitString 2)) := by
+        intro y hy
+        obtain ⟨ℓ, hℓ⟩ := (Finset.mem_filter.mp hy).2
+        have hu : qaryPrefix G ⟨0, by decide⟩ y = u0 := funext fun p => p.elim0
+        rw [hu] at hℓ
+        exact Finset.mem_product.mpr ⟨Finset.mem_image.mpr ⟨ℓ, Finset.mem_univ _, by
+          simpa [G] using hℓ⟩, Finset.mem_univ _⟩
+      calc _ ≤ #((Finset.univ.image fun ℓ : Fin 2 => block (g u0) ℓ) ×ˢ
+              (Finset.univ : Finset (BitString 2))) := Finset.card_le_card hsub
+        _ ≤ 2 * 4 := by
+          rw [Finset.card_product]
+          exact Nat.mul_le_mul Finset.card_image_le (by simp)
+        _ = 8 := rfl
+    · have hsub : (Finset.univ.filter fun y : BitString 2 × BitString 2 =>
+          ∃ ℓ : Fin 2, block (g (qaryPrefix G ⟨1, by decide⟩ y)) ℓ = G y ⟨1, by decide⟩) ⊆
+          Finset.univ.biUnion fun a : BitString 2 =>
+            Finset.univ.image fun ℓ : Fin 2 =>
+              (a, block (g (blocksEquiv.symm (fun _ : Fin 1 => a))) ℓ) := by
+        intro ⟨a, b⟩ hy
+        obtain ⟨ℓ, hℓ⟩ := (Finset.mem_filter.mp hy).2
+        rw [hpref1 a b] at hℓ
+        exact Finset.mem_biUnion.mpr ⟨a, Finset.mem_univ _,
+          Finset.mem_image.mpr ⟨ℓ, Finset.mem_univ _, Prod.ext rfl hℓ⟩⟩
+      calc _ ≤ ∑ _a : BitString 2, 2 :=
+          (Finset.card_le_card hsub).trans (Finset.card_biUnion_le.trans
+            (Finset.sum_le_sum fun _ _ => Finset.card_image_le))
+        _ = 8 := by simp
+  have hle8' : ((#(Finset.univ.filter fun y : BitString 2 × BitString 2 =>
+      ∃ ℓ : Fin 2, block (g (qaryPrefix G i y)) ℓ = G y i) : ℕ) : ℝ) ≤ 8 := by
+    exact_mod_cast hle8
+  linarith
+
+-- Failing non-vacuity witness for `IsQaryPRG` with `m = 2`, `kbar = 2`, `L = 2`: a 1-gate
+-- prefix-reading predictor at `i = 1` reads `qaryPrefix` and outputs `[y.1, flip0 y.1]`,
+-- achieving success probability `1 / 2 > 1 / 4`.
+private example :
+    ¬ IsQaryPRG (fun (y : BitString 2 × BitString 2) (i : Fin 2) => if i.val = 0 then y.1 else y.2)
+      (1 / 4) 2 1 := by
+  let G : BitString 2 × BitString 2 → Fin 2 → BitString 2 :=
+    fun y i => if i.val = 0 then y.1 else y.2
+  have hcard : Fintype.card (BitString 2 × BitString 2) = 16 := by
+    simp [Fintype.card_prod]
+  have hpref1 : ∀ a b : BitString 2,
+      qaryPrefix G ⟨1, by decide⟩ (a, b) = blocksEquiv.symm (fun _ : Fin 1 => a) := fun a b => by
+    rw [qaryPrefix_eq]
+    congr 1
+    funext j
+    fin_cases j
+    rfl
+  intro hbad
+  let g : BitString (1 * 2) → BitString (2 * 2) := fun u p =>
+    if p.val = 2 then !(u ⟨0, by decide⟩) else u ⟨p.val % 2, Nat.mod_lt _ (by decide)⟩
+  have hsyn : Synthesis interpretation (inputs (1 * 2))
+      (inputs (1 * 2) ∪ {fun u => !(u ⟨0, by decide⟩)}) 1 := by
+    have h0 : Synthesis interpretation (inputs (1 * 2)) {fun u => u ⟨0, by decide⟩} 0 :=
+      Synthesis.of_mem ⟨⟨0, by decide⟩, rfl⟩
+    simpa only [zero_add] using (Synthesis.of_subset Set.Subset.rfl).union h0.not
+  have hcomp : complexity interpretation g ≤ 1 := by
+    have hrange : Set.range (fun p u => g u p) ⊆
+        inputs (1 * 2) ∪ {fun u => !(u ⟨0, by decide⟩)} := by
+      rintro _ ⟨p, rfl⟩
+      fin_cases p
+      · exact Or.inl ⟨⟨0, by decide⟩, rfl⟩
+      · exact Or.inl ⟨⟨1, by decide⟩, rfl⟩
+      · exact Or.inr rfl
+      · exact Or.inl ⟨⟨1, by decide⟩, rfl⟩
+    obtain ⟨c, hc, hsize⟩ := (hsyn.mono Set.Subset.rfl hrange le_rfl).exists_circuit_outputs
+    exact (complexity_le_of_computes c hc).trans hsize
+  have hle := hbad ⟨1, by decide⟩ g hcomp
+  have hcnt : #(Finset.univ.filter fun y : BitString 2 × BitString 2 =>
+      ∃ ℓ : Fin 2, block (g (qaryPrefix G ⟨1, by decide⟩ y)) ℓ = G y ⟨1, by decide⟩) = 8 := by
+    have hcond : ∀ y : BitString 2 × BitString 2,
+        (∃ ℓ : Fin 2, block (g (qaryPrefix G ⟨1, by decide⟩ y)) ℓ = G y ⟨1, by decide⟩) ↔
+        (y.2 = y.1 ∨ y.2 = fun t : Fin 2 =>
+          if t.val = 0 then !(y.1 ⟨0, by decide⟩) else y.1 t) := by
+      intro ⟨a, b⟩
+      rw [hpref1 a b]
+      have hb0 : block (g (blocksEquiv.symm (fun _ : Fin 1 => a))) ⟨0, by decide⟩ = a := by
+        funext t
+        fin_cases t <;> rfl
+      have hb1 : block (g (blocksEquiv.symm (fun _ : Fin 1 => a))) ⟨1, by decide⟩ =
+          fun t : Fin 2 => if t.val = 0 then !(a ⟨0, by decide⟩) else a t := by
+        funext t
+        fin_cases t <;> rfl
       constructor
       · rintro ⟨ℓ, hℓ⟩
-        obtain rfl : ℓ = ⟨0, by decide⟩ := Subsingleton.elim _ _
-        exact hℓ.symm
-      · rintro rfl
-        exact ⟨⟨0, by decide⟩, rfl⟩
-    unfold qaryPredictProb
-    rw [hfilt, Finset.card_singleton, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool]
-    norm_num
-  refine ⟨fun i g _ => ?_, fun hbad => ?_⟩
-  · obtain rfl : i = ⟨0, by decide⟩ := Subsingleton.elim _ _
-    rw [hprob g]
-  · let g0 : BitString (0 * 1) → BitString (1 * 1) := fun _ _ => false
-    have hcomp : complexity interpretation g0 ≤ 1 :=
-      (Cslib.Circuits.Synthesis.const (s := inputs 0) false).complexity_le
-    have hle := hbad ⟨0, by decide⟩ g0 hcomp
-    rw [hprob g0] at hle
-    norm_num at hle
+        fin_cases ℓ
+        · exact Or.inl (hb0.symm.trans hℓ).symm
+        · exact Or.inr (hb1.symm.trans hℓ).symm
+      · rintro (h | h)
+        · exact ⟨⟨0, by decide⟩, hb0.trans h.symm⟩
+        · exact ⟨⟨1, by decide⟩, hb1.trans h.symm⟩
+    simp_rw [hcond]
+    decide
+  rw [qaryPredictProb_eq, hcnt, hcard] at hle
+  norm_num at hle
 
 -- Non-vacuity witness instantiating `umansLDE` and `umansAugLDEVal` on a concrete tower
 -- `(h = 2, c = 2, d = 3)` with `n = 2 < 2 ^ 3`.
