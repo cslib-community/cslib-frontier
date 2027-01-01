@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.GlobalSetup.Compose
 import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Activation
 import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
@@ -44,6 +45,9 @@ ITM GUC/EUC model of [CanettiDPW2007] (ePrint 2006/432) or UC of [Canetti2020] i
 
 ## Main definitions
 
+* `Cslib.Crypto.Protocols.UC.TypedPush.ucGNoAdvCost`: weighted scheduler-step cost for
+  adversary-free `ucGTypedPushSystem` environments (`0` per private sample, `2 * (tP + 1)` per party
+  query, `2` per direct setup query).
 * `Cslib.Crypto.Protocols.UC.TypedPush.ActiveCoinState`, `activeCoinDistinguisherEnv`: deterministic
   zero-sampling, `3`-emission-bounded environment activating `A`/`S` first, then comparing party
   `0`'s output against a direct `UC.coinSetup` query.
@@ -52,8 +56,10 @@ ITM GUC/EUC model of [CanettiDPW2007] (ePrint 2006/432) or UC of [Canetti2020] i
 
 * `Cslib.Crypto.Protocols.UC.TypedPush.eval_init_ucGTypedPushSystem`,
   `eval_run_ucGTypedPushSystem`, `eval_exec_ucGTypedPushSystem`,
-  `eval_run_ucGTypedPushSystem_none_eq_zero`: exact equivalence with `UC.GlobalExec` and zero
-  timeout at `ucGPullBridgeFuel`.
+  `eval_run_ucGTypedPushSystem_none_eq_zero`, `eval_run_ucGTypedPushSystem_of_noAdv`,
+  `eval_exec_ucGTypedPushSystem_of_noAdv`: exact equivalence with `UC.GlobalExec` and zero
+  timeout at `ucGPullBridgeFuel`, plus exact weighted-cost equivalence for adversary-free
+  environments with no query bound on `A`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.typedPush_of_gEmulatesWithin`: concrete `UC.GEmulatesWithin`
   lift into embedded `ucGTypedPushSystem` (single-session `UC.gCompose` follows via
   `UC.GEmulatesWithin.compose` and `UC.gCompose_polyBounded`; asymptotic `UC.GEmulates` and
@@ -64,7 +70,7 @@ ITM GUC/EUC model of [CanettiDPW2007] (ePrint 2006/432) or UC of [Canetti2020] i
 
 ## Interface lemmas
 
-`isBounded_activeCoinDistinguisherEnv`, `emitBounded_activeCoinDistinguisherEnv`.
+`ext_of_total`, `isBounded_activeCoinDistinguisherEnv`, `emitBounded_activeCoinDistinguisherEnv`.
 
 ## References
 
@@ -83,10 +89,24 @@ open scoped ENNReal NNReal
 
 /-! ### Pull-to-push bridge for `UC.GlobalExec` -/
 
-private theorem ext_of_total {ι : Type} {spec : ι → Type} {α : Type}
+/-- A total-call bound (`OracleComp.IsQueryBounded`, counting both private samples and external
+queries) implies the same external-query bound (`ProbOracleComp.IsQueryBounded`). -/
+theorem ext_of_total {ι : Type} {spec : ι → Type} {α : Type}
     {p : ProbOracleComp spec α} {t : ℕ} (h : OracleComp.IsQueryBounded p t) :
     ProbOracleComp.IsQueryBounded p t :=
   h.of_le fun q => by cases q <;> simp
+
+/-- Scheduler-step cost for adversary-free `ucGTypedPushSystem` environments: `0` per private sample
+(and unused adversary query), `2 * (tP + 1)` per party query, and `2` per direct global-setup
+query. -/
+@[expose] def ucGNoAdvCost {n : ℕ} {In AdvQ ιG : Type} (tP : ℕ) :
+    ℕ ⊕ (((Fin n × In) ⊕ AdvQ) ⊕ ιG) → ℕ :=
+  Sum.elim (fun _ => 0) (Sum.elim (Sum.elim (fun _ => 2 * (tP + 1)) (fun _ => 0)) (fun _ => 2))
+
+private abbrev ucGStepCost {n : ℕ} {In AdvQ ιG : Type} (tA tP : ℕ) :
+    ℕ ⊕ (((Fin n × In) ⊕ AdvQ) ⊕ ιG) → ℕ :=
+  Sum.elim (fun _ => 0)
+    (Sum.elim (Sum.elim (fun _ => 2 * (tP + 1)) (fun _ => 2 * tA * (tP + 1) + 2)) (fun _ => 2))
 
 private theorem ext_query_bind_succ {ι : Type} {spec : ι → Type} {α : Type}
     {q : ι} {k : spec q → ProbOracleComp spec α} {b : ℕ}
@@ -431,14 +451,14 @@ private theorem gExecMachine_close_setup (g : ιG) (sA : (A κ C).State) (sP : (
 
 private theorem runGEnvStep_eq
     (prog : ProbOracleComp (UC.execSpec n In Out AdvQ AdvR ⊕ₒ GSpec) Bool)
-    {bZ tA tP : ℕ} (hprog : ProbOracleComp.IsQueryBounded prog bZ)
-    (hA : ∀ q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) tA)
+    {b tA tP : ℕ} (hprog : OracleComp.IsCostBounded (ucGStepCost tA tP) prog b)
+    (hA : 2 * tA * (tP + 1) + 2 ≤ b →
+      ∀ q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) tA)
     (hP : ∀ q s, ProbOracleComp.IsQueryBounded (((π κ C).handle q).run s) tP)
-    {f : ℕ} {ts sE sG sP sA} (ho : ts.output = none) (hh : ts.halted = ∅)
-    (hf : 2 * bZ * (max tP (tA * (tP + 1)) + 1) ≤ f) :
+    {f : ℕ} {ts sE sG sP sA} (ho : ts.output = none) (hh : ts.halted = ∅) (hf : b ≤ f) :
     runGEnv (Z := Z) f ts (ucGSysState sE sG (.idle sP) (.idle sA)) prog =
       gExecOut G π A C κ prog sA sP sG := by
-  induction prog using OracleComp.induction generalizing bZ f ts sE sG sP sA with
+  induction prog using OracleComp.induction generalizing b f ts sE sG sP sA with
   | pure b =>
     simp only [runGEnv, UC.advance_pure, map_pure, pure_bind, ucGEnvAction]
     rw [runFrom_of_output_isSome _ f (by simp)]
@@ -447,33 +467,31 @@ private theorem runGEnvStep_eq
     rcases u with k | q
     · rw [runGEnv_sample, gExecOut, UC.machine_runFrom_sample (UC.gExecMachine G π A κ C) k cont
         ((sA, sP), sG), Machine.closeProgram_bind, Machine.closeProgram_sample, map_bind]
-      exact bind_congr fun a => ih a ((OracleComp.IsCostBounded.liftBind_iff.mp hprog).2 a) ho hh hf
-    · obtain ⟨b', rfl, hk⟩ := ext_query_bind_succ hprog
-      have hM := And.intro (le_max_left tP (tA * (tP + 1))) (le_max_right tP (tA * (tP + 1)))
-      have hf2 : 2 ≤ f := by nlinarith
+      exact bind_congr fun a =>
+        ih a ((OracleComp.IsCostBounded.liftBind_iff.mp hprog).2 a) hA ho hh hf
+    · obtain ⟨hle, hk⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hprog
+      have hA' {c : ℕ} (h : 2 * tA * (tP + 1) + 2 ≤ b - c) := hA (h.trans (Nat.sub_le b c))
       rw [gExecOut, machine_runFrom_query_bind (UC.gExecMachine G π A κ C) q cont ((sA, sP), sG),
         Machine.closeProgram_bind, map_bind]
-      rcases q with (p | qA) | g
+      rcases q with (p | qA) | g <;> simp only [ucGStepCost, Sum.elim_inr, Sum.elim_inl] at hle hk
       · rw [gExecMachine_handle_party p sA sP sG, Machine.closeProgram_map, bind_map_left]
         refine runGEnv_query (.emit .partyQuery p) (.waiting (.inl (.inl p)) cont) rfl <|
           runG_enter_node (by omega) ho hh rfl rfl ?_
         refine runGProtoStep_eq .partyReply ucGProtoPartyAction .waitingParty (fun _ _ => rfl)
           (fun _ _ => rfl) (fun _ _ _ => dite_eq_left rfl) (f := f - 1)
           (ts := ts.stepEnv (ucGWiring n In Out NetQ NetR AdvQ AdvR GSpec) (.emit .partyQuery p))
-          (rem := 1 + 2 * b' * (max tP (tA * (tP + 1)) + 1))
-          (UC.isCostBounded_routeCorrupt C hP (.inl p) sP)
-          (fun o _ _ _ _ ho' hh' hf' => ?_) ho hh (Nat.le_sub_of_add_le (by nlinarith))
-        exact runG_enter_env (by omega) ho' rfl rfl (ih o (hk o) ho' hh' (by omega))
+          (rem := 1 + (b - 2 * (tP + 1))) (UC.isCostBounded_routeCorrupt C hP (.inl p) sP)
+          (fun o _ _ _ _ ho' hh' hf' => ?_) ho hh (by omega)
+        exact runG_enter_env (by omega) ho' rfl rfl (ih o (hk o) hA' ho' hh' (by omega))
       · rw [gExecMachine_handle_adv qA sA sP sG, Machine.closeProgram_map, bind_map_left]
         exact runGEnv_query (.emit .advQuery qA) (.waiting (.inl (.inr qA)) cont) rfl <|
-          runG_enter_node (by omega) ho hh rfl rfl <| runGAdvStep_eq cont (hA qA sA) hP
-            (fun r _ _ _ _ _ _ ho' hh' hf' => ih r (hk r) ho' hh' hf') ho hh
-            (Nat.le_sub_of_add_le (by nlinarith))
+          runG_enter_node (by omega) ho hh rfl rfl <| runGAdvStep_eq cont (hA hle qA sA) hP
+            (fun r _ _ _ _ _ _ ho' hh' hf' => ih r (hk r) hA' ho' hh' hf') ho hh (by omega)
       · rw [gExecMachine_close_setup g sA sP sG]
         exact runGEnv_query (.emit .globalQuery g) (.waiting (.inr g) cont) rfl <|
           runGSetupHop .env g (by omega) ho hh rfl fun y =>
             runG_enter_env (by omega) ho rfl (dite_eq_left rfl) <|
-              ih y.1 (hk y.1) ho hh (Nat.le_sub_of_add_le (Nat.le_sub_of_add_le (by nlinarith)))
+              ih y.1 (hk y.1) hA' ho hh (by omega)
 
 end BridgeProof
 
@@ -507,6 +525,51 @@ theorem eval_init_ucGTypedPushSystem :
   simp only [ucGTypedPushSystem, ucGEnvComp, ucGSetupComp, ucGProtoComp, ucGAdvComp, pmf_norm,
     Function.comp_def]
 
+private theorem eval_run_ucGTypedPushSystem_of_stepCost (z : List Bool) {b tA tP fuel : ℕ}
+    (hZ : OracleComp.IsCostBounded (ucGStepCost tA tP) (Z κ z) b)
+    (hA : 2 * tA * (tP + 1) + 2 ≤ b →
+      ∀ q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) tA)
+    (hP : ∀ q s, ProbOracleComp.IsQueryBounded (((π κ C).handle q).run s) tP)
+    (hfuel : b + 1 ≤ fuel) :
+    (run (ucGTypedPushSystem G π A C Z κ) z fuel).eval =
+      (UC.GlobalExec G π A C Z κ z).eval.map some := by
+  rw [eval_run, eval_init_ucGTypedPushSystem, eval_gExec_eq_bind]
+  simp only [pmf_norm, Function.comp_def]
+  refine congrArg _ (funext fun sG => congrArg _ (funext fun sP =>
+    congrArg _ (funext fun sA => ?_)))
+  have hstep : runGOut (Z := Z) fuel (SchedulerState.initial z)
+      (ucGSysState .fresh sG (.idle sP) (.idle sA)) = gExecOut G π A C κ (Z κ z) sA sP sG :=
+    runG_enter_env (by omega) rfl rfl rfl (runGEnvStep_eq (Z κ z) hZ hA hP rfl rfl (by omega))
+  simpa only [runGOut, gExecOut, ProbComp.eval_map, PMF.map_comp, Function.comp_def] using
+    congrArg ProbComp.eval hstep
+
+/-- **Adversary-free weighted-cost pull-to-push equivalence for `TypedPush.run` vs.
+`UC.GlobalExec`**: when `Z κ z` never queries the adversary port and has `ucGNoAdvCost tP` at most
+`b`, `b + 1 ≤ fuel` suffices with no query bound required on `A` or `G`. -/
+theorem eval_run_ucGTypedPushSystem_of_noAdv (z : List Bool) {b tP fuel : ℕ}
+    (hnoAdv : ProbOracleComp.QueriesSatisfy (Sum.elim (fun q => q.isLeft) (fun _ => True)) (Z κ z))
+    (hZ : OracleComp.IsCostBounded (ucGNoAdvCost tP) (Z κ z) b)
+    (hP : ∀ q s, ProbOracleComp.IsQueryBounded (((π κ C).handle q).run s) tP)
+    (hfuel : b + 1 ≤ fuel) :
+    (run (ucGTypedPushSystem G π A C Z κ) z fuel).eval =
+      (UC.GlobalExec G π A C Z κ z).eval.map some := by
+  have hZ' : OracleComp.IsCostBounded (ucGStepCost b tP) (Z κ z) b := by
+    simpa only [Nat.mul_one] using hZ.mul_of_le_of_queriesSatisfy (c := 1) hnoAdv fun q hq => by
+      rcases q with _ | (_ | _) | _ <;> simp [ucGStepCost, ucGNoAdvCost] at hq ⊢
+  exact eval_run_ucGTypedPushSystem_of_stepCost G π A C Z κ z hZ'
+    (fun h => absurd h (by nlinarith)) hP hfuel
+
+/-- `exec` corollary of `eval_run_ucGTypedPushSystem_of_noAdv`. -/
+theorem eval_exec_ucGTypedPushSystem_of_noAdv (z : List Bool) {b tP fuel : ℕ}
+    (hnoAdv : ProbOracleComp.QueriesSatisfy (Sum.elim (fun q => q.isLeft) (fun _ => True)) (Z κ z))
+    (hZ : OracleComp.IsCostBounded (ucGNoAdvCost tP) (Z κ z) b)
+    (hP : ∀ q s, ProbOracleComp.IsQueryBounded (((π κ C).handle q).run s) tP)
+    (hfuel : b + 1 ≤ fuel) :
+    (exec (ucGTypedPushSystem G π A C Z κ) z fuel).eval = (UC.GlobalExec G π A C Z κ z).eval := by
+  rw [eval_exec, eval_run_ucGTypedPushSystem_of_noAdv G π A C Z κ z hnoAdv hZ hP hfuel,
+    PMF.map_comp]
+  exact PMF.map_id _
+
 /-- **Pull-to-push output equivalence for `TypedPush.run` vs. `UC.GlobalExec`**: once
 `ucGPullBridgeFuel bZ tA tP ≤ fuel` (with no query bound required on `G`),
 `run (ucGTypedPushSystem G π A C Z κ) z fuel` matches `(UC.GlobalExec G π A C Z κ z).eval.map some`.
@@ -518,16 +581,14 @@ theorem eval_run_ucGTypedPushSystem (z : List Bool) {bZ tA tP fuel : ℕ}
     (hfuel : ucGPullBridgeFuel bZ tA tP ≤ fuel) :
     (run (ucGTypedPushSystem G π A C Z κ) z fuel).eval =
       (UC.GlobalExec G π A C Z κ z).eval.map some := by
-  simp only [ucGPullBridgeFuel] at hfuel
-  rw [eval_run, eval_init_ucGTypedPushSystem, eval_gExec_eq_bind]
-  simp only [pmf_norm, Function.comp_def]
-  refine congrArg _ (funext fun sG => congrArg _ (funext fun sP =>
-    congrArg _ (funext fun sA => ?_)))
-  have hstep : runGOut (Z := Z) fuel (SchedulerState.initial z)
-      (ucGSysState .fresh sG (.idle sP) (.idle sA)) = gExecOut G π A C κ (Z κ z) sA sP sG :=
-    runG_enter_env (by omega) rfl rfl rfl (runGEnvStep_eq (Z κ z) hZ hA hP rfl rfl (by omega))
-  simpa only [runGOut, gExecOut, ProbComp.eval_map, PMF.map_comp, Function.comp_def] using
-    congrArg ProbComp.eval hstep
+  have hM₁ := le_max_left tP (tA * (tP + 1))
+  have hM₂ := le_max_right tP (tA * (tP + 1))
+  refine eval_run_ucGTypedPushSystem_of_stepCost G π A C Z κ z
+    (hZ.mul_of_le (c := 2 * (max tP (tA * (tP + 1)) + 1)) fun q => ?_) (fun _ => hA) hP ?_
+  · rcases q with _ | (_ | _) | _ <;>
+      simp only [ucGStepCost, Sum.elim_inl, Sum.elim_inr, zero_mul, one_mul] <;> nlinarith
+  · simp only [ucGPullBridgeFuel] at hfuel
+    nlinarith
 
 /-- **Pull-to-push output equivalence for `TypedPush.exec` vs. `UC.GlobalExec`**. -/
 theorem eval_exec_ucGTypedPushSystem (z : List Bool) {bZ tA tP fuel : ℕ}

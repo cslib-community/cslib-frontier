@@ -424,7 +424,9 @@ private theorem eval_exec_replay [DecidableEq Val] (logged : Fin n → Bool) (p�
   rw [corruptRouter_handle_inl_of_notMem _ _ (Finset.notMem_empty p₀)]
   exact (Machine.closeEval_sample _).trans (eval_obsROTranscriptFunc_onInput_empty logged p₀ x₀)
 
-private theorem eval_exec_replay_logged [DecidableEq Val] {logged : Fin n → Bool} {p₀ : Fin n}
+/-- When party `p₀` is logged, the dummy adversary and `obsROReplayEnv p₀ x₀` accept with
+probability `1` against `obsROTranscriptFunc`. -/
+theorem eval_exec_replay_logged [DecidableEq Val] {logged : Fin n → Bool} {p₀ : Fin n}
     (hlog : logged p₀ = true) (x₀ : X) (κ : ℕ) (z : List Bool) :
     (exec (obsROTranscriptFunc n X Val logged).toProtocol (dummyAdversary n _ _) ∅
       (obsROReplayEnv p₀ x₀) κ z).eval = PMF.pure true := by

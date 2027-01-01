@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.Concre
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.GlobalSetup.Defs
 import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Activation
 import CslibFrontier.Crypto.Protocols.UC.TypedPush.GlobalSetup
+import CslibFrontier.Crypto.Protocols.UC.TypedPush.GlobalSetupBridge
 
 /-!
 # Typed-Push (`UC.TypedPush`) Global-RO Impossibility for `PAKE-to-aPAKE`
@@ -82,11 +83,6 @@ private abbrev GlobalRQ : Type := RoutedNetQ 2 APAKEInput PAKEtoAPAKEGlobalNetQ
 private abbrev GlobalRR : Type := RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKEGlobalNetR
 
 /-! ### 1. Tightened external setup-query budgets -/
-
-private theorem toGlobalProtocol_isExtQueryBounded_zero {n : ℕ} {In Out BQ BR ιG : Type}
-    {GSpec : ιG → Type} (F : IdealFunctionality n In Out BQ BR) (κ : ℕ) (C : Finset (Fin n)) :
-    (F.toGlobalProtocol (GSpec := GSpec) κ C).IsExtQueryBounded 0 := by
-  rintro (⟨_, _⟩ | _) _ <;> exact ProbOracleComp.IsQueryBounded.sample _
 
 private theorem pakeToApakeGlobal_isExtQueryBounded_one {ιG : Type} {GSpec : ιG → Type}
     (allow : Bool) (saltLen keyLen kcLen : ℕ → ℕ)
@@ -202,12 +198,6 @@ theorem goroOfflineCheckEnv_isExtQueryBounded (outBits κ : ℕ) (z : List Bool)
   rw [goroOfflineCheckEnv_eq]
   exact globalOfflineCheckEnv_isExtQueryBounded _ _ κ z
 
-private theorem gDummy_isExtQueryBounded_one {ιG : Type} (GSpec : ιG → Type) (κ : ℕ)
-    (C : Finset (Fin 2)) :
-    (gDummyAdversary 2 GlobalRQ GlobalRR GSpec κ C).IsExtQueryBounded 1 :=
-  ((gDummyAdversary_polyBounded 2 GlobalRQ GlobalRR GSpec κ C).mono
-    (by simp only [Polynomial.eval_one, le_rfl])).isExtQueryBounded
-
 /-! ### 2. Shared offline-check lift and `gRO` / `goroSetup` theorems -/
 
 private theorem global_offline_typedPush_sep {ιG : Type} {GSpec : ιG → Type}
@@ -283,7 +273,8 @@ theorem eval_run_pakeToApakeGRO_typedPush_offlineCheck (κ : ℕ) (z : List Bool
       (gDummyAdversary 2 _ _ _) {0} groOfflineCheckEnv κ) z fuel₁).eval = PMF.pure (some true) := by
   rw [eval_run_ucGTypedPushSystem (gRO outLen) (pakeToApakeGROProtocol saltLen keyLen kcLen)
       (gDummyAdversary 2 GlobalRQ GlobalRR _) {0} groOfflineCheckEnv κ z
-      (globalOfflineCheckEnv_isExtQueryBounded _ _ κ z) (gDummy_isExtQueryBounded_one _ κ {0})
+      (globalOfflineCheckEnv_isExtQueryBounded _ _ κ z)
+      (gDummyAdversary_isExtQueryBounded 2 GlobalRQ GlobalRR _ κ {0})
       (pakeToApakeGROProtocol_isExtQueryBounded_one saltLen keyLen kcLen κ {0}) hfuel₁,
     eval_globalExec_pakeToApakeGRO_offlineCheck, PMF.pure_map]
 
@@ -366,7 +357,8 @@ theorem eval_run_pakeToApakeGORO_typedPush_offlineCheck (κ : ℕ) (z : List Boo
       (bindTarget (B := GOROSpec outBits) (inside Set.univ)
         (pakeToApakeGOROProtocol outBits allowEnvCompromise saltLen keyLen kcLen))
       (gDummyAdversary 2 GlobalRQ GlobalRR _) {0} (goroOfflineCheckEnv outBits) κ z
-      (goroOfflineCheckEnv_isExtQueryBounded outBits κ z) (gDummy_isExtQueryBounded_one _ κ {0})
+      (goroOfflineCheckEnv_isExtQueryBounded outBits κ z)
+      (gDummyAdversary_isExtQueryBounded 2 GlobalRQ GlobalRR _ κ {0})
       (pakeToApakeGOROProtocol_isExtQueryBounded_one outBits allowEnvCompromise
         saltLen keyLen kcLen κ {0}) hfuel₁,
     eval_globalExec_pakeToApakeGORO_offlineCheck, PMF.pure_map]

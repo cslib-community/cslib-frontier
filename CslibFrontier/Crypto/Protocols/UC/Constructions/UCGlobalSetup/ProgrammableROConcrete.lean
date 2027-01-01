@@ -800,6 +800,30 @@ def progRODerangeProgProto (X Val : Type) (t : Sid) (D : Set (Position Sid 1))
     GlobalProtocol 1 X Val Unit Unit (Inside D (Reply Sid (fun _ : X => Val))) :=
   progROOverwriteProto X Val t D ht_ctrl ht_party (fun v => pure (f v))
 
+/-- `progROFreshProgProto` makes at most `2` external setup queries per activation (its fresh
+uniform sample is a private coin draw). -/
+theorem progROFreshProgProto_isExtQueryBounded (X Val : Type) [Fintype Val] [Nonempty Val]
+    (t : Sid) (D : Set (Position Sid 1))
+    (ht_ctrl : (⟨t, none⟩ : Position Sid 1) ∈ D) (ht_party : (⟨t, some 0⟩ : Position Sid 1) ∈ D)
+    (κ : ℕ) (C : Finset (Fin 1)) :
+    ∀ q s, ProbOracleComp.IsQueryBounded
+      (((progROFreshProgProto X Val t D ht_ctrl ht_party κ C).handle q).run s) 2 := fun
+  | .inl _, _ => ((ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+      (ProbOracleComp.IsQueryBounded.sample _).bind fun _ =>
+        (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0).mono (by decide)
+  | .inr _, _ => .pure _ 2
+
+/-- `progRODerangeProgProto` makes at most `2` total calls per activation. -/
+theorem progRODerangeProgProto_isBounded (X Val : Type) (t : Sid) (D : Set (Position Sid 1))
+    (ht_ctrl : (⟨t, none⟩ : Position Sid 1) ∈ D) (ht_party : (⟨t, some 0⟩ : Position Sid 1) ∈ D)
+    (f : Val → Val) (κ : ℕ) (C : Finset (Fin 1)) :
+    (progRODerangeProgProto X Val t D ht_ctrl ht_party f κ C).IsBounded 2 :=
+  ⟨.pure _ 2, fun
+    | .inl _, _ => ((OracleComp.IsCostBounded.query _).bind fun _ =>
+        (Machine.isQueryBounded_sample (.pure _ 0)).bind fun _ =>
+          (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0).mono (by decide)
+    | .inr _, _ => .pure _ 2⟩
+
 private theorem reader_handle_fst {X Val : Type} [DecidableEq Sid] [DecidableEq X]
     [Fintype Val] [Nonempty Val] (t : Sid) (D : Set (Position Sid 1))
     (ht_party : ∀ i : Fin 1, (⟨t, some i⟩ : Position Sid 1) ∈ D)
@@ -962,7 +986,9 @@ private theorem progROMismatchTest_withinCalls {X Val : Type} [DecidableEq Val]
   rw [Polynomial.eval_C] at h
   exact bindEnv_isQueryBounded (Prod.mk (.environment : Caller (Position Sid 1))) h
 
-private theorem progROMismatchEnv_eq {X Val : Type} [DecidableEq Val] (t : Sid) (x₀ : X)
+/-- Unfolding `progROMismatchEnv` into its two stamped queries (party `(0, x₀)` then
+`(.environment, .read t x₀)`). -/
+theorem progROMismatchEnv_eq {X Val : Type} [DecidableEq Val] (t : Sid) (x₀ : X)
     {AdvQ AdvR : Type} (κ : ℕ) (z : List Bool) :
     progROMismatchEnv X Val t x₀ (AdvQ := AdvQ) (AdvR := AdvR) κ z = do
       let r₁ ← ProbOracleComp.query

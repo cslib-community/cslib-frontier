@@ -71,7 +71,8 @@ register_result "uc-typedpush-global-setup-bridge" where
   sources := []
   theorems := [
     eval_run_ucGTypedPushSystem, eval_exec_ucGTypedPushSystem,
-    eval_run_ucGTypedPushSystem_none_eq_zero, typedPush_of_gEmulatesWithin,
+    eval_run_ucGTypedPushSystem_none_eq_zero, eval_run_ucGTypedPushSystem_of_noAdv,
+    eval_exec_ucGTypedPushSystem_of_noAdv, typedPush_of_gEmulatesWithin,
     half_le_advantage_gExecSystem_coinSetup_active
   ]
   review := .recorded
@@ -80,8 +81,9 @@ register_result "uc-typedpush-global-setup-bridge" where
     PPT ITM GUC/EUC model of CanettiDPW2007 or UC of Canetti2020. Equates ucGTypedPushSystem with \
     UC.GlobalExec for arbitrary dependent GSpec (no query bound on G) at ucGPullBridgeFuel bZ tA \
     tP = 2 * bZ * (max tP (tA * (tP + 1)) + 1) + 1 (external queries only; equals \
-    ucPullBridgeFuel at tP = 0), and lifts UC.GEmulatesWithin over embedded pull-model wrappers \
-    only (not arbitrary native push components; reachable-state sampling \
+    ucPullBridgeFuel at tP = 0), adds weighted-cost equivalence (ucGNoAdvCost) for adversary-free \
+    environments with no query bound on A, and lifts UC.GEmulatesWithin over embedded pull-model \
+    wrappers only (not arbitrary native push components; reachable-state sampling \
     bounds for continuation wrappers are left to a separate layer, as in PullBridge.lean). The \
     separation holds against every native PushComponent simulator S (unbounded) for UC.coinSetup: \
     advantage >= 1 / 2 for activeCoinDistinguisherEnv (fuel1 >= 11, all fuel2) even when S is \

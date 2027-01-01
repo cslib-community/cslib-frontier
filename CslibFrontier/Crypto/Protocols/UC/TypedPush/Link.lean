@@ -96,7 +96,8 @@ helpers: `step_of_output_isSome`, `step_env`, `step_node_of_mem_halted`,
 `runFrom_succ_node_of_pure`, `runFrom_succ_node_of_mem_halted`, `runFrom_out_env`,
 `runFrom_out_node`, `runFrom_out_done`, `eval_initSystem`,
 `eval_runFull`, `eval_run`, `eval_exec`, `eval_initSystem_of_pure`, `eval_runFull_of_pure_init`,
-`eval_runFrom_some_mono`, `eval_run_zero`, `eval_run_eq_pure_none_of_some_eq_zero`,
+`eval_runFrom_some_mono`, `eval_runFrom_node_one_none`, `eval_runFrom_node_support_pure`,
+`eval_run_zero`, `eval_run_eq_pure_none_of_some_eq_zero`,
 `isQueryBounded_initSystem`, `isQueryBounded_step`,
 `isQueryBounded_runFrom`, `StateSim.mapState_env`, `StateSim.mapState_node`,
 `StateSim.replaceNode_mapEnv`, `StateSim.replaceNode_mapNode_self`,
@@ -566,6 +567,33 @@ theorem eval_run_eq_pure_none_of_le (S : TypedSystem envSig nodeSig) (aux : List
     exact le_antisymm (PMF.coe_le_one _ _) (by simpa [hnone] using eval_run_none_antitone S aux h)
   · rw [PMF.pure_apply, ite_eq_right (by simp)]
     exact le_antisymm ((eval_run_some_mono S aux h b).trans (by simp [hnone])) zero_le
+
+omit [FinEnum Node] in
+/-- One scheduler step on a node (live or halted) with `ts.output = none` still outputs `none`. -/
+theorem eval_runFrom_node_one_none (S : TypedSystem envSig nodeSig)
+    {ts : SchedulerState envSig nodeSig} {i : Node} {inp : PortInput (nodeSig i)}
+    (st : SystemState S) (ho : ts.output = none) (ht : ts.token = .node i inp) :
+    (runFrom S 1 ts st).eval.map (·.1.output) = PMF.pure none := by
+  by_cases hh : i ∈ ts.halted
+  · rw [runFrom_succ_node_of_mem_halted S 0 ho ht hh st, runFrom_zero]
+    simp only [ProbComp.eval_pure, PMF.pure_map, ho]
+  · rw [runFrom_succ_node S 0 ho ht hh]
+    simp only [runFrom_zero, pmf_norm]
+    exact PMF.bind_eq_pure_of_forall_mem_support fun o _ => by
+      cases o.1 <;> exact congrArg PMF.pure ho
+
+omit [FinEnum Node] in
+/-- Step a non-halted node when every supported outcome leads to `PMF.pure out`. -/
+theorem eval_runFrom_node_support_pure (S : TypedSystem envSig nodeSig) (f : ℕ)
+    {ts : SchedulerState envSig nodeSig} {i : Node} {inp : PortInput (nodeSig i)}
+    {st : SystemState S} {out : Option Bool}
+    (ho : ts.output = none) (ht : ts.token = .node i inp) (hh : i ∉ ts.halted)
+    (hk : ∀ x ∈ ((S.comp i).handle inp (st.node i)).eval.support,
+      (runFrom S f (ts.stepNode S.wiring i x.1) (st.updateNode i x.2)).eval.map (·.1.output) =
+        PMF.pure out) :
+    (runFrom S (f + 1) ts st).eval.map (·.1.output) = PMF.pure out := by
+  rw [runFrom_succ_node S f ho ht hh, ProbComp.eval_bind, PMF.map_bind]
+  exact PMF.bind_eq_pure_of_forall_mem_support hk
 
 /-- Extra fuel shifts at most the earlier timeout mass `(run ... fuel₁).eval none` into `some b`. -/
 theorem eval_run_some_le_add_none (S : TypedSystem envSig nodeSig) (aux : List Bool)
