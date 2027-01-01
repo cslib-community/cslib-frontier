@@ -62,13 +62,6 @@ private theorem hmacEmb_injective (a : Salt) (k : K) :
     Function.Injective (hmacEmb (M := M) (Tag := Tag) a k) := by
   rintro (m₁ | t₁) (m₂ | t₂) h <;> cases h <;> rfl
 
-private theorem hmacEmb_extend_ne
-    (a : Salt) (k : K) (f : M ⊕ Tag → Tag) (H₀ : Salt × Bool × K × (Tag ⊕ M) → Tag)
-    (x : Salt × Bool × K × (Tag ⊕ M)) (hne : ¬ (x.1 = a ∧ x.2.2.1 = k)) :
-    Function.extend (hmacEmb a k) f H₀ x = H₀ x :=
-  Function.extend_apply' _ _ _ fun ⟨y, hy⟩ => by
-    cases y <;> simp only [hmacEmb] at hy <;> subst hy <;> exact hne ⟨rfl, rfl⟩
-
 private theorem eval_realLoop_extend_eq_pure (a : Salt) (k : K)
     (H₀ : Salt × Bool × K × (Tag ⊕ M) → Tag) (f : M ⊕ Tag → Tag)
     (B : Salt × Option (State × Tag) →
@@ -78,27 +71,19 @@ private theorem eval_realLoop_extend_eq_pure (a : Salt) (k : K)
       ProbComp.eval ((saltedHmacRealLoop a k B r st).run fun x => pure (H x)) =
         ProbComp.eval ((hmacLoop a (fun m => pure (f (Sum.inr (f (Sum.inl m))))) B r st).run
           fun x => pure (H x))
-  | 0, st => by
-    dsimp only
-    unfold saltedHmacRealLoop hmacLoop
-    rfl
+  | 0, _ => by rw [saltedHmacRealLoop, hmacLoop, hmacLoop]
   | r' + 1, st => by
+    have hf := (hmacEmb_injective (M := M) (Tag := Tag) a k).extend_apply f H₀
+    simp only [Sum.forall, hmacEmb] at hf
     dsimp only
-    have hinj := hmacEmb_injective (M := M) (Tag := Tag) a k
-    unfold saltedHmacRealLoop hmacLoop
+    rw [saltedHmacRealLoop, hmacLoop, hmacLoop]
     simp only [run_bind, ProbComp.eval_bind]
     refine congrArg (PMF.bind _) (funext fun resp => ?_)
     cases resp with
-    | inr b => rfl
+    | inr _ => rfl
     | inl p =>
-      simp only [run_bind, run_query, run_pure, ProbComp.eval_bind, ProbComp.eval_pure,
-        PMF.pure_bind]
-      change ProbComp.eval ((saltedHmacRealLoop a k B r'
-        (some (p.2, Function.extend (hmacEmb a k) f H₀
-          (hmacEmb a k (Sum.inr (Function.extend (hmacEmb a k) f H₀
-            (hmacEmb a k (Sum.inl p.1)))))))).run _) = _
-      rw [hinj.extend_apply, hinj.extend_apply]
-      exact eval_realLoop_extend_eq_pure a k H₀ f B r' (some (p.2, f (Sum.inr (f (Sum.inl p.1)))))
+      simpa [saltedHmacRealLoop, run_bind, run_query, run_pure, hf.1, hf.2] using
+        eval_realLoop_extend_eq_pure a k H₀ f B r' (some (p.2, f (Sum.inr (f (Sum.inl p.1)))))
 
 private noncomputable def compileLoop (H₀ : Salt × Bool × K × (Tag ⊕ M) → Tag) (a : Salt)
     (B : Salt × Option (State × Tag) →
@@ -114,45 +99,29 @@ private noncomputable def compileLoop (H₀ : Salt × Bool × K × (Tag ⊕ M) �
         let t ← ProbOracleComp.query m
         compileLoop H₀ a B r' (some (st', t))
 
-private theorem isQueryBounded_compileLoop (H₀ : Salt × Bool × K × (Tag ⊕ M) → Tag) (a : Salt)
-    (B : Salt × Option (State × Tag) →
-      ProbOracleComp (fun _ : Salt × Bool × K × (Tag ⊕ M) => Tag) ((M × State) ⊕ Bool)) :
-    ∀ (r : ℕ) (st : Option (State × Tag)), (compileLoop H₀ a B r st).IsQueryBounded r
-  | 0, st => by
-    unfold compileLoop
-    exact ((IsQueryBounded.sample (spec := fun _ : M => Tag) _).bind (m := 0) fun resp => by
-      cases resp <;> exact .pure _ 0).mono (by simp)
-  | r' + 1, st => by
-    unfold compileLoop
-    refine ((IsQueryBounded.sample (spec := fun _ : M => Tag) _).bind (m := r' + 1) fun resp =>
-      ?_).mono (by omega)
-    cases resp with
-    | inr b => exact .pure b _
-    | inl p =>
-      exact ((IsQueryBounded.query (spec := fun _ : M => Tag) p.1).bind fun t =>
-        isQueryBounded_compileLoop H₀ a B r' (some (p.2, t))).mono (by omega)
-
-private theorem eval_hmacLoop_eq_compileLoop (H₀ : Salt × Bool × K × (Tag ⊕ M) → Tag)
-    (a : Salt) (g : M → Tag)
+private theorem compileLoop_spec (H₀ : Salt × Bool × K × (Tag ⊕ M) → Tag) (a : Salt)
     (B : Salt × Option (State × Tag) →
       ProbOracleComp (fun _ : Salt × Bool × K × (Tag ⊕ M) => Tag) ((M × State) ⊕ Bool)) :
     ∀ (r : ℕ) (st : Option (State × Tag)),
-      ProbComp.eval ((hmacLoop a (fun m => pure (g m)) B r st).run fun x => pure (H₀ x)) =
-        ProbComp.eval ((compileLoop H₀ a B r st).run fun m => pure (g m))
-  | 0, st => by
+      (compileLoop H₀ a B r st).IsQueryBounded r ∧
+      ∀ g : M → Tag,
+        ProbComp.eval ((hmacLoop a (fun m => pure (g m)) B r st).run fun x => pure (H₀ x)) =
+          ProbComp.eval ((compileLoop H₀ a B r st).run fun m => pure (g m))
+  | r, st => by
     unfold hmacLoop compileLoop
-    simp only [run_bind, run_sample, ProbComp.eval_bind]
-    refine congrArg (PMF.bind _) (funext fun resp => ?_)
-    cases resp <;> rfl
-  | r' + 1, st => by
-    unfold hmacLoop compileLoop
-    simp only [run_bind, run_sample, ProbComp.eval_bind]
-    refine congrArg (PMF.bind _) (funext fun resp => ?_)
-    cases resp with
-    | inr b => rfl
-    | inl p =>
-      simp only [pure_bind]
-      exact eval_hmacLoop_eq_compileLoop H₀ a g B r' (some (p.2, g p.1))
+    refine ⟨((IsQueryBounded.sample _).bind (m := r) fun resp => ?_).mono (by simp), fun g => ?_⟩
+    · match resp, r with
+      | .inr b, _ => exact .pure b _
+      | .inl _, 0 => exact .pure false 0
+      | .inl p, r' + 1 =>
+        exact ((IsQueryBounded.query p.1).bind (m := r') fun t =>
+          (compileLoop_spec H₀ a B r' (some (p.2, t))).1).mono (Nat.add_comm 1 r').le
+    · simp only [run_bind, run_sample, ProbComp.eval_bind]
+      refine congrArg (PMF.bind _) (funext fun resp => ?_)
+      match resp, r with
+      | .inr _, _ => rfl
+      | .inl _, 0 => rfl
+      | .inl p, r' + 1 => simpa using (compileLoop_spec H₀ a B r' (some (p.2, g p.1))).2 g
 
 private theorem adv_hmac_extend_pw_le [DecidableEq Salt] [DecidableEq K]
     (a : Salt) (k : K) (H₀ : Salt × Bool × K × (Tag ⊕ M) → Tag) (f : M ⊕ Tag → Tag)
@@ -166,17 +135,15 @@ private theorem adv_hmac_extend_pw_le [DecidableEq Salt] [DecidableEq K]
   intro bad
   have hclose := ((ProbOracleComp.identicalUntilBad_latchHandler (fun x => PMF.pure (H₀ x))
     (fun x => PMF.pure (Function.extend (hmacEmb a k) f H₀ x)) bad fun x _ hx => by
-      rw [hmacEmb_extend_ne a k f H₀ x fun h =>
-        Bool.false_ne_true (hx.symm.trans (by simp [h, bad]))]).closeTo_run prog false).map
-    Prod.fst
+      rw [Function.extend_apply' _ _ _ fun ⟨y, hy⟩ => by
+        cases y <;> subst hy <;> simp [hmacEmb, bad] at hx]).closeTo_run prog false).map Prod.fst
   rw [ProbOracleComp.runWith_latchHandler_map_fst, ProbOracleComp.runWith_latchHandler_map_fst,
     interpret_pure_eq_eval_run, interpret_pure_eq_eval_run,
     show (fun x => PMF.pure (H₀ x)) = fun x => ProbComp.eval (pure (H₀ x)) from rfl,
     Game.closeTo_iff_coe_advantage_le, Game.advantage_comm,
     ProbOracleComp.runWith_latchHandler_eq_eval_runLog (fun x => pure (H₀ x)) bad prog,
     PMF.toOuterMeasure_map_apply] at hclose
-  rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-  exact hclose
+  rwa [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
 
 private theorem avg_adv_hmac_extend_le [Fintype K] [Nonempty K] {q T : ℕ}
     (a : Salt) (H₀ : Salt × Bool × K × (Tag ⊕ M) → Tag) (f : M ⊕ Tag → Tag)
@@ -193,22 +160,20 @@ private theorem avg_adv_hmac_extend_le [Fintype K] [Nonempty K] {q T : ℕ}
   classical
   let prog := hmacLoop a (fun m => pure (f (Sum.inr (f (Sum.inl m))))) B q none
   have hq : prog.IsQueryBounded ((q + 1) * T) := by
-    simpa only [mul_zero, add_zero] using isQueryBounded_hmacLoop (cf := 0) a
-      (fun _ => .pure _ 0) hB q none
+    simpa using isQueryBounded_hmacLoop (cf := 0) a (fun _ => .pure _ 0) hB q none
   refine (Finset.sum_le_sum fun k _ => mul_le_mul_of_nonneg_left
     (eval_realLoop_extend_eq_pure a k H₀ f B q none ▸
       adv_hmac_extend_pw_le a k H₀ f prog) zero_le).trans ?_
   rw [← (tsum_fintype _ : (∑' k : K, _) = _), ← PMF.bind_apply]
-  exact (Probability.PMF.bind_uniformOfFintype_map_true_le
-    (ProbComp.eval (prog.runLog fun x => pure (H₀ x)))
-    (fun k z => z.2.any fun p => decide (p.1.1 = a ∧ p.1.2.2.1 = k)) _ fun z hz =>
-      (MeasureTheory.measure_mono fun k hk => by
-        obtain ⟨p, hp, ha, hk'⟩ : ∃ p ∈ z.2, p.1.1 = a ∧ p.1.2.2.1 = k := by simpa using hk
-        exact List.mem_filterMap.mpr ⟨p, hp, by simp [ha, hk']⟩).trans
-      ((Probability.PMF.toOuterMeasure_uniformOfFintype_mem_list_le (z.2.filterMap fun p =>
-        if p.1.1 = a then some p.1.2.2.1 else none)).trans
-        (mul_le_mul_left (Nat.cast_le.mpr
-          ((List.length_filterMap_le ..).trans (hq.length_runLog_le _ z hz))) _))).trans_eq
+  refine (Probability.PMF.bind_uniformOfFintype_map_true_le
+    (ProbComp.eval (prog.runLog fun x => pure (H₀ x))) _ _ fun z hz =>
+    (MeasureTheory.measure_mono fun k hk => by
+      obtain ⟨p, hp, ha, hk'⟩ : ∃ p ∈ z.2, p.1.1 = a ∧ p.1.2.2.1 = k := by simpa using hk
+      exact List.mem_filterMap.mpr ⟨p, hp, by simp [ha, hk']⟩).trans
+    ((Probability.PMF.toOuterMeasure_uniformOfFintype_mem_list_le
+      (z.2.filterMap fun p => if p.1.1 = a then some p.1.2.2.1 else none)).trans
+      (mul_le_mul_left (Nat.cast_le.mpr
+        ((List.length_filterMap_le ..).trans (hq.length_runLog_le _ z hz))) _))).trans_eq
     (by simp [div_eq_mul_inv])
 
 private theorem avg_decouple_salt_le {P q T : ℕ}
@@ -233,10 +198,9 @@ private theorem avg_decouple_salt_le {P q T : ℕ}
   let g1p (p : (Salt × Bool × K × (Tag ⊕ M) → Tag) × (M ⊕ Tag → Tag)) : Game :=
     ProbComp.eval ((hmacLoop a (fun m => pure (p.2 (Sum.inr (p.2 (Sum.inl m))))) B q none).run
       fun x => pure (p.1 x))
-  rw [← ENNReal.coe_le_coe, ENNReal.coe_add, ENNReal.coe_div (by exact_mod_cast
-    Fintype.card_ne_zero), ENNReal.coe_div (by exact_mod_cast Fintype.card_ne_zero),
-    ← PMF.bind_const (PMF.uniformOfFintype K) (O.toPMF.bind _)]
-  simp only [ENNReal.coe_natCast]
+  simp only [← ENNReal.coe_le_coe, ENNReal.coe_add, ENNReal.coe_natCast,
+    ENNReal.coe_div (by exact_mod_cast Fintype.card_ne_zero : (Fintype.card K : ℝ≥0) ≠ 0)]
+  rw [← PMF.bind_const (PMF.uniformOfFintype K) (O.toPMF.bind _)]
   refine ((Game.coe_advantage_bind_le_tsum _ _ _).trans_eq (tsum_fintype _)).trans ?_
   rw [← Finset.sum_sdiff (Finset.subset_univ
     ((O.fixed.filter fun x => x.1 = a).image fun x => x.2.2.1)), add_comm]
@@ -246,13 +210,13 @@ private theorem avg_decouple_salt_le {P q T : ℕ}
   refine (Finset.sum_le_sum (g := fun k => (PMF.uniformOfFintype K) k *
       ∑ p, μ p * (Game.advantage (g0 p k) (g1p p) : ℝ≥0∞)) fun k hk =>
     mul_le_mul_of_nonneg_left (by
-      have hr : O.toPMF.bind (fun H => ProbComp.eval ((saltedHmacRealLoop a k B q none).run
-            fun x => pure (H x))) = μ.bind fun p => g0 p k := by
-        rw [← O.toPMF_bind_bind_extend (e := hmacEmb a k) (hmacEmb_injective a k) fun r hr =>
-          (Finset.mem_sdiff.mp hk).2 <| by
-            cases r <;> exact Finset.mem_image.mpr ⟨_, Finset.mem_filter.mpr ⟨hr, rfl⟩, rfl⟩]
-        simp [μ, g0, pmf_norm]
-      rw [hr, show O.toPMF.bind _ = μ.bind g1p by simp [μ, g1p, pmf_norm]]
+      rw [← O.toPMF_bind_bind_extend (e := hmacEmb a k) (hmacEmb_injective a k) fun r hr =>
+        (Finset.mem_sdiff.mp hk).2 <| by
+          cases r <;> exact Finset.mem_image.mpr ⟨_, Finset.mem_filter.mpr ⟨hr, rfl⟩, rfl⟩,
+        show O.toPMF.bind (fun H₀ => (uniformOracle (M ⊕ Tag) Tag).bind fun f => g0 (H₀, f) k) =
+          μ.bind fun p => g0 p k by simp [μ, pmf_norm],
+        show O.toPMF.bind (fun H₀ => (uniformOracle (M ⊕ Tag) Tag).bind fun f => g1p (H₀, f)) =
+          μ.bind g1p by simp [μ, pmf_norm]]
       exact (Game.coe_advantage_bind_le_tsum μ _ _).trans_eq (tsum_fintype _)) zero_le).trans
     ((Finset.sum_le_univ_sum_of_nonneg fun _ => zero_le).trans ?_)
   simp_rw [Finset.mul_sum]
@@ -268,11 +232,9 @@ private theorem uniformOracle_sum_split [Fintype M] [DecidableEq M]
     (uniformOracle (M ⊕ Tag) Tag).bind g =
       (uniformOracle M Tag).bind fun fIn =>
         (uniformOracle Tag Tag).bind fun fOut => g (Sum.elim fIn fOut) := by
-  have heq : (PMF.uniformOfFintype ((M → Tag) × (Tag → Tag))).map
-      (Equiv.sumArrowEquivProdArrow M Tag Tag).symm = PMF.uniformOfFintype (M ⊕ Tag → Tag) :=
-    Probability.PMF.uniformOfFintype_map_equiv _
-  rw [uniformOracle, ← heq, PMF.bind_map, ← Probability.PMF.uniformOfFintype_prod,
-    PMF.bind_bind]
+  rw [uniformOracle, ← Probability.PMF.uniformOfFintype_map_equiv
+    (Equiv.sumArrowEquivProdArrow M Tag Tag).symm, PMF.bind_map,
+    ← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
   simp only [PMF.bind_map, Function.comp_def]
   rfl
 
@@ -295,10 +257,10 @@ public theorem bfrom_saltedHmacPRF_le
     (uniformOracle (M ⊕ Tag) Tag).bind fun f =>
       ProbComp.eval ((hmacLoop a (fun m => pure (f (Sum.inr (f (Sum.inl m))))) B q none).run
         fun x => pure (H₀ x))
-  have h1 : (Game.advantage (bfromGame O (saltedHmacRealExp q) B) gHyb : ℝ) ≤
-      (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) +
-        (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) := by
-    rw [show bfromGame O (saltedHmacRealExp q) B = (PMF.uniformOfFintype Salt).bind fun a =>
+  refine (NNReal.coe_le_coe.mpr (Game.advantage_triangle _ gHyb _)).trans ?_
+  rw [NNReal.coe_add]
+  refine add_le_add ?_ ?_
+  · rw [show bfromGame O (saltedHmacRealExp q) B = (PMF.uniformOfFintype Salt).bind fun a =>
         (PMF.uniformOfFintype K).bind fun k => O.toPMF.bind fun H =>
           ProbComp.eval ((saltedHmacRealLoop a k B q none).run fun x => pure (H x)) by
       simp only [saltedHmacRealExp, bfromGame, evalAgainstOracle, run_bind, run_sample,
@@ -314,9 +276,7 @@ public theorem bfrom_saltedHmacPRF_le
     gcongr
     exact_mod_cast ((Finset.sum_le_sum fun _ _ => Finset.card_image_le).trans_eq
       (Finset.card_eq_sum_card_fiberwise fun _ _ => Finset.mem_univ _).symm).trans O.card_le
-  have h2 : (Game.advantage gHyb (bfromGame O (saltedHmacRandExp q) B) : ℝ) ≤
-      (q.choose 2 : ℝ) / (Fintype.card Tag : ℝ) := by
-    rw [show bfromGame O (saltedHmacRandExp q) B = (PMF.uniformOfFintype Salt).bind fun a =>
+  · rw [show bfromGame O (saltedHmacRandExp q) B = (PMF.uniformOfFintype Salt).bind fun a =>
         O.toPMF.bind fun H₀ => (uniformOracle M Tag).bind fun rf =>
           ProbComp.eval ((saltedHmacRandLoop a rf B q none).run fun x => pure (H₀ x)) by
       simp only [saltedHmacRandExp, bfromGame, evalAgainstOracle, uniformOracle, run_bind,
@@ -325,13 +285,9 @@ public theorem bfrom_saltedHmacPRF_le
     refine Game.advantage_bind_le (PMF.uniformOfFintype Salt) _ _ fun a =>
       Game.advantage_bind_le O.toPMF _ _ fun H₀ => ?_
     rw [uniformOracle_sum_split]
-    simp_rw [Sum.elim_inl, Sum.elim_inr, saltedHmacRandLoop,
-      eval_hmacLoop_eq_compileLoop H₀ a _ B q none]
-    exact advantage_compose_uniform_le _ (isQueryBounded_compileLoop H₀ a B q none)
-  have ht := NNReal.coe_le_coe.mpr (Game.advantage_triangle
-    (bfromGame O (saltedHmacRealExp q) B) gHyb (bfromGame O (saltedHmacRandExp q) B))
-  linarith [NNReal.coe_add (Game.advantage (bfromGame O (saltedHmacRealExp q) B) gHyb)
-    (Game.advantage gHyb (bfromGame O (saltedHmacRandExp q) B))]
+    have hspec := compileLoop_spec H₀ a B q none
+    simp_rw [Sum.elim_inl, Sum.elim_inr, saltedHmacRandLoop, hspec.2]
+    exact advantage_compose_uniform_le _ hspec.1
 
 end BFROM
 
