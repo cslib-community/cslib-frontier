@@ -62,7 +62,7 @@ omit [Fintype R] in
 private theorem network_nonneg (ha : ∀ i, 0 ≤ a i) (hb : ∀ j, 0 ≤ b j)
     (u v : BipartiteVertex L R) : 0 ≤ network N a b u v := by
   have hM : 0 ≤ ∑ i, a i := sum_nonneg fun i _ => ha i
-  rcases u with _ | _ | i | j <;> rcases v with _ | _ | i' | j' <;> simp only [network, le_refl] <;>
+  rcases u with _ | _ | i | j <;> rcases v with _ | _ | i' | j' <;> simp only [network, bipartiteCapacity, le_refl] <;>
     first | exact ha _ | exact hb _ | (split_ifs <;> simp [hM])
 
 /-- Every cut of the network weighs at least `∑ a - d`. It cuts an arc of `N`, which can carry the
@@ -83,7 +83,7 @@ private theorem le_cutWeight_network [DecidableEq (BipartiteVertex L R)] (ha : �
   by_cases cross : ∃ i j, .left i ∈ X ∧ j ∈ N i ∧ .right j ∉ X
   · obtain ⟨i, j, hi, hj, hj'⟩ := cross
     refine le_trans ?_ (sub (P := {(.left i, .right j)}) (by simp [hi, hj']))
-    simp only [sum_singleton, network, hj, ↓reduceIte]
+    simp only [sum_singleton, network, bipartiteCapacity, hj, ↓reduceIte]
     linarith
   · simp only [not_exists, not_and, not_not] at cross
     let S : Finset L := {i | .left i ∈ X}
@@ -99,7 +99,7 @@ private theorem le_cutWeight_network [DecidableEq (BipartiteVertex L R)] (ha : �
           obtain ⟨_, -, rfl⟩ := mem_image.1 hp
           obtain ⟨_, -, e⟩ := mem_image.1 hp'
           simp at e), sum_image (by simp), sum_image (by simp)]
-      simp only [network]
+      simp only [network, bipartiteCapacity]
       linarith [sum_compl_add_sum S a, h S, sum_le_sum_of_subset_of_nonneg hST
         fun j _ _ => hb j]
     · simp only [P, mem_union, mem_image, mem_compl, S, T, mem_filter, mem_univ, true_and] at hp
