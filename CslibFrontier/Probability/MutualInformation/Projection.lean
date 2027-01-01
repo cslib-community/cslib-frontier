@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.MutualInformation.Measure
 public import Mathlib.Probability.Kernel.Disintegration.StandardBorel
+import CslibFrontier.Foundations.Analysis.ENNRealAdd
 import CslibFrontier.Probability.Divergence.Chain
 import CslibFrontier.Probability.Divergence.Mixture
 import CslibFrontier.Probability.Divergence.Product
@@ -64,17 +65,12 @@ theorem isLeast_klDiv_prod :
   rw [klDiv_prod_eq_measureMutualInfo_add]
   exact le_self_add
 
-private lemma add_eq_self_iff (a b : ℝ≥0∞) : a + b = a ↔ a = ⊤ ∨ b = 0 := by
-  by_cases h : a = ⊤
-  · simp [h]
-  simpa only [add_zero, h, false_or] using (ENNReal.add_right_inj h (b := b) (c := 0))
-
 /-- Corrected uniqueness in Theorem 4.3. If information is infinite,
 every pair minimizes. Otherwise only the two marginals do. -/
 theorem klDiv_prod_eq_measureMutualInfo_iff :
     klDiv P (μ.prod ν) = measureMutualInfo P ↔
       measureMutualInfo P = ⊤ ∨ P.fst = μ ∧ P.snd = ν := by
-  rw [klDiv_prod_eq_measureMutualInfo_add, add_eq_self_iff, add_eq_zero,
+  rw [klDiv_prod_eq_measureMutualInfo_add, ForMathlib.ENNReal.add_eq_self_iff, add_eq_zero,
     klDiv_eq_zero_iff, klDiv_eq_zero_iff]
 
 variable [MeasurableSpace.CountableOrCountablyGenerated X Y]
@@ -126,7 +122,8 @@ theorem isLeast_lintegral_klDiv :
 theorem lintegral_klDiv_eq_measureMutualInfo_iff :
     (∫⁻ x, klDiv (κ x) ν ∂μ) = measureMutualInfo (μ ⊗ₘ κ) ↔
       measureMutualInfo (μ ⊗ₘ κ) = ⊤ ∨ κ ∘ₘ μ = ν := by
-  rw [lintegral_klDiv_eq_measureMutualInfo_add, add_eq_self_iff, klDiv_eq_zero_iff]
+  rw [lintegral_klDiv_eq_measureMutualInfo_add, ForMathlib.ENNReal.add_eq_self_iff,
+    klDiv_eq_zero_iff]
 
 -- Example 3.1 refutes unconditional uniqueness in Theorem 4.3.
 -- Every product law minimizes for the noiseless standard Gaussian, even a point mass.
@@ -135,7 +132,8 @@ private example (ν₁ ν₂ : Measure ℝ) [IsProbabilityMeasure ν₁] [IsProb
     measureMutualInfo R = ⊤ ∧ klDiv R (ν₁.prod ν₂) = measureMutualInfo R := by
   intro R
   have := nullSingletonClass_gaussianReal (μ := 0) (v := 1) one_ne_zero
-  have h := (measureMutualInfo_diagonal (gaussianReal 0 1)).2
+  have h := (measureMutualInfo_diagonal (gaussianReal 0 1) fun s hs => by
+    simp [prob_compl_eq_one_sub hs.measurableSet, hs.measure_zero]).2
   exact ⟨h, (klDiv_prod_eq_measureMutualInfo_iff R ν₁ ν₂).mpr (.inl h)⟩
 
 end Cslib.Probability
