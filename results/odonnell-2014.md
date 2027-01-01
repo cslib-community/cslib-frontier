@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 103 | 0 | 17 | 0 | 16 | **75.7%** | 68.7% |
 | Theorem | 309 | 9 | 2.9% | 300 | 195 | 7 | 43 | 0 | 55 | **67.3%** | 65.4% |
 | Lemma | 142 | 76 | 53.5% | 66 | 48 | 1 | 4 | 0 | 13 | **74.2%** | 34.5% |
-| Exercise | 440 | 115 | 26.1% | 325 | 190 | 8 | 20 | 1 | 106 | **60.9%** | 45.0% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **536** | **16** | **84** | **1** | **190** | **66.7%** | **53.0%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 191 | 8 | 20 | 1 | 105 | **61.2%** | 45.2% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **537** | **16** | **84** | **1** | **189** | **66.9%** | **53.1%** |
 
 ### Rationale for non-reusable items
 
@@ -37,7 +37,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 44 | 2 | 0 | 0 | 0 | **100.0%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 62 | 3 | 1 | 0 | 1 | **97.0%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 67 | 5 | 1 | 1 | 3 | **93.5%** |
-| Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 39 | 2 | 10 | 0 | 13 | **64.1%** |
+| Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 40 | 2 | 10 | 0 | 12 | **65.6%** |
 | Chapter 8 | Generalized domains | 121 | 31 (25.6%) | 90 | 12 | 0 | 30 | 0 | 48 | **13.3%** |
 | Chapter 9 | Basics of hypercontractivity | 85 | 10 (11.8%) | 75 | 33 | 0 | 10 | 0 | 32 | **44.0%** |
 | Chapter 10 | Advanced hypercontractivity | 102 | 34 (33.3%) | 68 | 3 | 1 | 15 | 0 | 49 | **5.9%** |
@@ -595,7 +595,7 @@ Audited 87 items (77 formalizable, 10 not reusable): **72 covered** (93.5% of fo
 
 ## Chapter 7: Property testing, PCPPs, and CSPs
 
-Audited 84 items (64 formalizable, 20 not reusable): **41 covered** (64.1% of formalizable; 39 direct, 2 source corrected), 10 partial, 13 not located.
+Audited 84 items (64 formalizable, 20 not reusable): **42 covered** (65.6% of formalizable; 40 direct, 2 source corrected), 10 partial, 12 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -668,7 +668,7 @@ Audited 84 items (64 formalizable, 20 not reusable): **41 covered** (64.1% of fo
 | Ex. 7.14, Efficient (1, 1)-approximation (2-coloring) algorithm for Max-Cut | Exercise | 197 | **Not located.** Polynomial-time bipartite-graph 2-coloring algorithm for exact Max-Cut is not located. |
 | Ex. 7.15, 3-query local tester for linear/affine subspace character classes | Exercise | 197 | **Covered (source corrected).** `Cslib.BitString.affineSubspaceBlrTest`, `Cslib.BitString.acceptProb_affineSubspaceBlrTest`, `Cslib.BitString.isLocalTester_affineSubspaceBlrTest`, `Cslib.BitString.exists_hammingDist_affineSubspaceCharacters_le_of_nonneg_max`, and `Cslib.BitString.not_isLocalTester_affineSubspaceBlrTest_of_gt_three_fourths` in [PropertyTesting/PCPP.lean](../CslibFrontier/Computability/PropertyTesting/PCPP.lean) (registered `odonnell-affine-subspace-blr-tester`). Source correction: the hinted test with acceptance `1/2 + (1/2) ⟨φ_H * f, f * f⟩` has sharp unconditional rejection rate `3/4` rather than `1` (counterexample: `H = 𝔽₂^2`, `f = OR_2`, rejection `9/16 = (3/4) * dist`, ruling out every `λ > 3/4`); rate `1` holds whenever `max_{γ ∈ a + H^⊥} f̂(γ) ≥ 0`. |
 | Ex. 7.16, 3-query length-2^n PCPP for any affine subspace | Exercise | 197 | **Covered.** `Cslib.BitString.affineCoset`, `Cslib.BitString.affineSubspacePcppTest`, and `Cslib.BitString.isPCPP_affineSubspacePcppTest` in [PropertyTesting/PCPP.lean](../CslibFrontier/Computability/PropertyTesting/PCPP.lean) (registered `odonnell-affine-subspace-pcpp`), proving a 3-query, length-`2^n` PCPP system with rejection rate `1 / 16` for every affine subspace. |
-| Ex. 7.17, 3-query length-O(n) PCPP for IP_n and complete quadratic | Exercise | 197 | **Not located.** Linear-length PCPPs for `IP_n` and `CQ_n` are not located. |
+| Ex. 7.17, 3-query length-O(n) PCPP for IP_n and complete quadratic | Exercise | 197 | **Covered.** `Cslib.BitString.ipPcppTest`, `Cslib.BitString.isPCPP_ipPcppTest` (3-query, proof length `2m + 1`, rate `1 / 4` for `m ≥ 1`), `Cslib.BitString.cqPcppTest`, and `Cslib.BitString.isPCPP_cqPcppTest` (3-query, proof length `3n + 2`, rate `1 / 9` for `n ≥ 2`) in [PropertyTesting/LinearPCPP.lean](../CslibFrontier/Computability/PropertyTesting/LinearPCPP.lean) (registered `odonnell-linear-pcpp-ip-cq`). |
 | Ex. 7.18, Prove Theorem 7.19 via Freivalds and Hadamard quadratic test | Exercise | 197 | **Partial.** `Cslib.BitString.one_div_four_le_expect_hadamardCode_tensor`, `Cslib.BitString.eq_tensor_of_lt_tensorTestAcceptance`, and `Cslib.BitString.exists_forall_hadamardCode_tensor_eq_of_le_blrAcceptance` in [HadamardTester.lean](../CslibFrontier/Foundations/BooleanAnalysis/HadamardTester.lean) prove the core matrix/tensor/equation tests; full circuit PCPP wrapper is not packaged. |
 | Ex. 7.19, Verify Opt(P) vs circuit satisfiability in Theorem 7.35 sketch | Exercise | 198 | **Not reusable.** Proof-completion exercise duplicating the proof sketch of Theorem 7.35 with no separate reusable statement. |
 | Ex. 7.20, Randomized CSP assignments and multilinear constraint evaluation | Exercise | 198 | **Partial.** Part (c) is `Cslib.Logic.PL.Constraint.satProb_eq_sum_fourierCoeff` in [CSP/RandomizedAssignment.lean](../CslibFrontier/Logics/Propositional/CSP/RandomizedAssignment.lean) (`odonnell-randomized-assignment-multilinear`); mathematical expectation, value, and optimum bounds for parts (a), (b), and (d) on distinct-variable instances (`CSP.WellFormed` alone allows repeated variables) are `CSP.sum_pi_mul_satFraction`, `CSP.expectedSatFractionPMF_le_optVal`, `CSP.sum_meanWeight_mul_satFraction`, `CSP.expectedSatFraction_le_optVal`, `CSP.seven_eighths_le_expectedSatFraction_clauseSem_zero`, `CSP.seven_eighths_le_optVal_clauseSem`, `CSP.half_le_expectedSatFraction_paritySem_zero`, `CSP.half_le_optVal_paritySem`, `CSP.minEmptyFourierCoeff_le_expectedSatFraction_zero`, and `CSP.minEmptyFourierCoeff_le_optVal` in [CSP/Derandomize.lean](../CslibFrontier/Logics/Propositional/CSP/Derandomize.lean) (`odonnell-randomized-csp-assignment-bounds`). The general efficient randomized approximation algorithm of part (d) for arbitrary `Max-CSP(Ψ)` remains open. |
