@@ -50,23 +50,34 @@ variable {V : Type*} {d : ℕ} {G : PeriodicGraph V d} [DecidableEq V]
     (hd : D.bendSubdivisionGraph.DegreeAtMost 4) (k m : ℕ) : PeriodicDrawing G :=
   { D.dilate (m * k) with protoRoute := fun i => D.bendContractionRoute hG hd k m ⟨i, 0⟩ }
 
-/-- The refined pieces retain the scaled endpoints of their original segment occurrences. -/
-theorem bendSubdivisionPiece_endpoints {D : PeriodicDrawing G} (hD : D.HasEndpoints)
+private theorem bendSubdivisionPiece_lift_endpoints {D : PeriodicDrawing G}
+    (hG : G.IsWellFormed) (hd : D.bendSubdivisionGraph.DegreeAtMost 4) (k m : ℕ)
+    (e : G.EdgeCopy) (i : Fin ((D.protoRoute e.index).length - 1)) :
+    let s : BendSegmentCopy D := ⟨⟨e.index, i⟩, e.cell⟩
+    let N := D.bendSubdivisionDrawing
+    (D.bendSubdivisionPiece hG hd k m e i).head? =
+        some ((m * k) • N.liftPoint s.subdivisionEdge.source) ∧
+      (D.bendSubdivisionPiece hG hd k m e i).getLast? =
+        some ((m * k) • N.liftPoint s.subdivisionEdge.target) := by
+  rw [bendSubdivisionPiece, liftRoute_bendSubdivisionRefinement]
+  exact D.bendSubdivisionRefinementRoute_endpoints hG hd k m _
+
+private theorem bendSubdivisionPiece_endpoints {D : PeriodicDrawing G} (hD : D.HasEndpoints)
     (hG : G.IsWellFormed) (hd : D.bendSubdivisionGraph.DegreeAtMost 4) (k m : ℕ)
     (e : G.EdgeCopy) (i : Fin ((D.protoRoute e.index).length - 1)) :
     let s : BendSegmentCopy D := ⟨⟨e.index, i⟩, e.cell⟩
     (D.bendSubdivisionPiece hG hd k m e i).head? = some ((m * k) • s.start) ∧
       (D.bendSubdivisionPiece hG hd k m e i).getLast? = some ((m * k) • s.finish) := by
   let s : BendSegmentCopy D := ⟨⟨e.index, i⟩, e.cell⟩
-  have h := D.bendSubdivisionRefinementRoute_endpoints hG hd k m s.subdivisionEdge
+  have h := bendSubdivisionPiece_lift_endpoints hG hd k m e i
+  dsimp only at h
   have ⟨hs, ht⟩ := bendSubdivisionDrawing_segmentEnds hD s.subdivisionEdge
   rw [bendSegmentCopy_subdivisionEdge] at hs ht
   rw [← hs, ← ht] at h
-  rw [bendSubdivisionPiece, liftRoute_bendSubdivisionRefinement]
   exact h
 
 /-- Two refined pieces from consecutive segments have the same point at their joint. -/
-theorem bendSubdivisionPieces_chain {D : PeriodicDrawing G} (hD : D.HasEndpoints)
+theorem bendSubdivisionPieces_chain {D : PeriodicDrawing G}
     (hG : G.IsWellFormed) (hd : D.bendSubdivisionGraph.DegreeAtMost 4) (k m : ℕ)
     (e : G.EdgeCopy) : (D.bendSubdivisionPieces hG hd k m e).IsChain
       (fun a b => a.getLast? = b.head?) := by
@@ -75,27 +86,16 @@ theorem bendSubdivisionPieces_chain {D : PeriodicDrawing G} (hD : D.HasEndpoints
   have hi' : i + 1 < (D.protoRoute e.index).length - 1 := by
     simpa only [bendSubdivisionPieces, List.length_ofFn] using hi
   simp only [bendSubdivisionPieces, List.getElem_ofFn]
-  rw [(bendSubdivisionPiece_endpoints hD hG hd k m e ⟨i, by omega⟩).2,
-    (bendSubdivisionPiece_endpoints hD hG hd k m e ⟨i + 1, hi'⟩).1]
-  rfl
-
-/-- Each refined piece has at least its listed initial point. -/
-theorem bendSubdivisionPieces_nonempty {D : PeriodicDrawing G} (hD : D.HasEndpoints)
-    (hG : G.IsWellFormed) (hd : D.bendSubdivisionGraph.DegreeAtMost 4) (k m : ℕ)
-    (e : G.EdgeCopy) {r : Route} (hr : r ∈ D.bendSubdivisionPieces hG hd k m e) : r ≠ [] := by
-  obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hr
-  intro h
-  have hh := (bendSubdivisionPiece_endpoints hD hG hd k m e i).1
-  rw [h] at hh
-  contradiction
+  rw [(bendSubdivisionPiece_lift_endpoints hG hd k m e ⟨i, by omega⟩).2,
+    (bendSubdivisionPiece_lift_endpoints hG hd k m e ⟨i + 1, hi'⟩).1,
+    BendSegmentCopy.subdivisionEdge_target_eq_source e ⟨i, by omega⟩ ⟨i + 1, hi'⟩ rfl]
 
 /-- The joined route contains exactly the supports of the original edge's refined pieces. -/
-theorem mem_support_bendContractionRoute {D : PeriodicDrawing G} (hD : D.HasEndpoints)
+theorem mem_support_bendContractionRoute {D : PeriodicDrawing G}
     (hG : G.IsWellFormed) (hd : D.bendSubdivisionGraph.DegreeAtMost 4) (k m : ℕ)
     (e : G.EdgeCopy) {p : ℝ × ℝ} : p ∈ support (D.bendContractionRoute hG hd k m e) ↔
       ∃ i, p ∈ support (D.bendSubdivisionPiece hG hd k m e i) := by
-  rw [bendContractionRoute, mem_support_joinRouteChain (bendSubdivisionPieces_chain hD hG hd k m e)
-    (fun _ hr => bendSubdivisionPieces_nonempty hD hG hd k m e hr)]
+  rw [bendContractionRoute, mem_support_joinRouteChain (bendSubdivisionPieces_chain hG hd k m e)]
   constructor
   · rintro ⟨r, hr, hp⟩
     obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hr
@@ -113,9 +113,9 @@ private theorem bendSubdivisionPiece_translate (D : PeriodicDrawing G) (hG : G.I
     (⟨s.segment, s.cell + z⟩ : BendSegmentCopy D).subdivisionEdge =
       translate ((m * k) • D.cellOffset z)
         ((D.bendSubdivisionRefinement hG hd k m).liftRoute s.subdivisionEdge)
-  rw [BendSegmentCopy.subdivisionEdge_translate, liftRoute_translate,
-    cellOffset_bendSubdivisionRefinement,
-    cellOffset_eq_of_gridSize_eq D.bendSubdivisionDrawing_gridSize]
+  have h := cellOffset_eq_of_gridSize_eq (D := D.bendSubdivisionRefinement hG hd k m)
+    (D' := D.dilate (m * k)) (D.bendSubdivisionRefinement_gridSize hG hd k m) z
+  rw [BendSegmentCopy.subdivisionEdge_translate, liftRoute_translate, h, cellOffset_dilate]
 
 /-- Contraction commutes with translation by a period. -/
 theorem bendContractionRoute_translate (D : PeriodicDrawing G) (hG : G.IsWellFormed)
@@ -143,14 +143,13 @@ theorem liftRoute_bendContractionDrawing (D : PeriodicDrawing G) (hG : G.IsWellF
   simp [PeriodicGraph.EdgeCopy.translate]
 
 /-- Contraction preserves the orthogonality of the refined pieces. -/
-theorem bendContractionDrawing_isOrthogonal {D : PeriodicDrawing G} (hD : D.HasEndpoints)
+theorem bendContractionDrawing_isOrthogonal {D : PeriodicDrawing G}
     (hG : G.IsWellFormed) (hd : D.bendSubdivisionGraph.DegreeAtMost 4) (k : ℕ)
     {m : ℕ} (hm : m ≠ 0) : (D.bendContractionDrawing hG hd k m).IsOrthogonal := by
   intro i
   let e : G.EdgeCopy := ⟨i, 0⟩
   change Orthogonal.IsOrthogonal (joinRouteChain (D.bendSubdivisionPieces hG hd k m e))
-  refine isOrthogonal_joinRouteChain (bendSubdivisionPieces_chain hD hG hd k m e)
-    (fun _ hr => bendSubdivisionPieces_nonempty hD hG hd k m e hr) fun r hr => ?_
+  refine isOrthogonal_joinRouteChain (bendSubdivisionPieces_chain hG hd k m e) fun r hr => ?_
   obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hr
   rw [bendSubdivisionPiece, liftRoute_bendSubdivisionRefinement]
   exact D.bendSubdivisionRefinementRoute_orthogonal hG hd k hm _
@@ -177,11 +176,11 @@ theorem liftPoint_bendContractionDrawing (D : PeriodicDrawing G) (hG : G.IsWellF
   rfl
 
 /-- The joined pieces begin and end at the scaled vertices of the original lifted edge. -/
-theorem bendContractionRoute_endpoints {D : PeriodicDrawing G} (hD : D.IsDrawing)
-    (hG : G.IsWellFormed) (hd : D.bendSubdivisionGraph.DegreeAtMost 4) (k m : ℕ) (e : G.EdgeCopy) :
+theorem bendContractionRoute_endpoints {D : PeriodicDrawing G}
+    (hG : G.IsWellFormed) (hd : D.bendSubdivisionGraph.DegreeAtMost 4) (k m : ℕ) (e : G.EdgeCopy)
+    (hlen : 2 ≤ (D.protoRoute e.index).length) :
     (D.bendContractionRoute hG hd k m e).head? = some ((m * k) • D.liftPoint e.source) ∧
       (D.bendContractionRoute hG hd k m e).getLast? = some ((m * k) • D.liftPoint e.target) := by
-  obtain ⟨hlen, _⟩ := hD.simple e.index
   let r := D.protoRoute e.index
   let n := r.length - 1
   let p := D.bendSubdivisionPieces hG hd k m e
@@ -199,26 +198,15 @@ theorem bendContractionRoute_endpoints {D : PeriodicDrawing G} (hD : D.IsDrawing
     rw [List.getLast?_eq_getElem?, List.getElem?_eq_getElem hp₁]
     simp only [p, bendSubdivisionPieces, List.getElem_ofFn, List.length_ofFn]
     rfl
-  have hn : ∀ q ∈ p, q ≠ [] := fun _ h =>
-    bendSubdivisionPieces_nonempty hD.endpoints hG hd k m e h
-  obtain ⟨hs, ht⟩ := hD.endpoints e.index
-  rw [List.head?_eq_getElem?] at hs
-  rw [List.getLast?_eq_getElem?] at ht
-  have hstart := (List.getElem_eq_iff (by omega : 0 < r.length)).mpr hs
-  have hfinish := (List.getElem_eq_iff (by omega : r.length - 1 < r.length)).mpr ht
-  let s : BendSegmentCopy D := ⟨⟨e.index, i⟩, e.cell⟩
-  let t : BendSegmentCopy D := ⟨⟨e.index, j⟩, e.cell⟩
-  have hs' : s.start = D.liftPoint e.source := by
-    change r[0]'(by omega) + D.cellOffset e.cell =
-      D.vertexPosition G.edges[e.index].source + D.cellOffset e.cell
-    rw [hstart]
-  have hj : j.val + 1 = r.length - 1 := by dsimp only [j, n]; omega
-  have ht' : t.finish = D.liftPoint e.target := by
-    change r[j.val + 1]'(by omega) + D.cellOffset e.cell =
-      D.vertexPosition G.edges[e.index].target + D.cellOffset (e.cell + G.edges[e.index].offset)
-    rw [getElem_congr (c := r) rfl hj (by omega : j.val + 1 < r.length),
-      hfinish, cellOffset_add]
-    abel
+  have hs := (bendSubdivisionPiece_lift_endpoints hG hd k m e i).1
+  have ht := (bendSubdivisionPiece_lift_endpoints hG hd k m e j).2
+  rw [BendSegmentCopy.subdivisionEdge_source_first e i rfl,
+    D.liftPoint_bendSubdivision_original e.source] at hs
+  have hj : j.val + 2 = (D.protoRoute e.index).length := by
+    dsimp only [j, n, r]
+    omega
+  rw [BendSegmentCopy.subdivisionEdge_target_last e j hj,
+    D.liftPoint_bendSubdivision_original e.target] at ht
   change (joinRouteChain p).head? = _ ∧ (joinRouteChain p).getLast? = _
   constructor
   · cases hpdef : p with
@@ -226,20 +214,20 @@ theorem bendContractionRoute_endpoints {D : PeriodicDrawing G} (hD : D.IsDrawing
     | cons q qs =>
       rw [hpdef] at hf
       have hq : q = D.bendSubdivisionPiece hG hd k m e i := Option.some.inj hf
-      rw [joinRouteChain_head_cons (hn q (by simp [hpdef])), hq,
-        (bendSubdivisionPiece_endpoints hD.endpoints hG hd k m e i).1]
-      exact congrArg (fun x : Point => some ((m * k) • x)) hs'
-  · rw [joinRouteChain_last (bendSubdivisionPieces_chain hD.endpoints hG hd k m e) hn,
-      hl, Option.bind_some, (bendSubdivisionPiece_endpoints hD.endpoints hG hd k m e j).2]
-    exact congrArg (fun x : Point => some ((m * k) • x)) ht'
+      have hn : q ≠ [] := fun he => by simp [← hq, he] at hs
+      rw [joinRouteChain_head_cons hn, hq]
+      exact hs
+  · rw [joinRouteChain_last (bendSubdivisionPieces_chain hG hd k m e), hl, Option.bind_some]
+    exact ht
 
 /-- The stored contracted routes reach their prescribed source and target positions. -/
-theorem bendContractionDrawing_endpoints {D : PeriodicDrawing G} (hD : D.IsDrawing)
+theorem bendContractionDrawing_endpoints {D : PeriodicDrawing G}
+    (hlen : ∀ i, 2 ≤ (D.protoRoute i).length)
     (hG : G.IsWellFormed) (hd : D.bendSubdivisionGraph.DegreeAtMost 4) (k m : ℕ) :
     (D.bendContractionDrawing hG hd k m).HasEndpoints := by
   intro i
   let e : G.EdgeCopy := ⟨i, 0⟩
-  have h := bendContractionRoute_endpoints hD hG hd k m e
+  have h := bendContractionRoute_endpoints hG hd k m e (hlen i)
   rw [← D.liftPoint_bendContractionDrawing hG hd k m e.source,
     ← D.liftPoint_bendContractionDrawing hG hd k m e.target] at h
   change (D.bendContractionRoute hG hd k m e).head? = _ ∧
@@ -256,7 +244,7 @@ theorem isSharedEndpoint_bendContractionDrawing {D : PeriodicDrawing G} (hD : D.
     (he : p ∈ support ((D.bendContractionDrawing hG hd k m).liftRoute e))
     (hf : p ∈ support ((D.bendContractionDrawing hG hd k m).liftRoute f)) :
     (D.bendContractionDrawing hG hd k m).IsSharedEndpoint e f p := by
-  rw [liftRoute_bendContractionDrawing, mem_support_bendContractionRoute hD.1.endpoints] at he hf
+  rw [liftRoute_bendContractionDrawing, mem_support_bendContractionRoute] at he hf
   obtain ⟨i, hi⟩ := he
   obtain ⟨j, hj⟩ := hf
   let s : BendSegmentCopy D := ⟨⟨e.index, i⟩, e.cell⟩
@@ -288,7 +276,7 @@ theorem bendContractionDrawing_avoidsVertices {D : PeriodicDrawing G} (hD : D.Is
     (hp : realPoint ((D.bendContractionDrawing hG hd k m).liftPoint v) ∈
       support ((D.bendContractionDrawing hG hd k m).liftRoute e)) :
     v = e.source ∨ v = e.target := by
-  rw [liftRoute_bendContractionDrawing, mem_support_bendContractionRoute hD.1.endpoints] at hp
+  rw [liftRoute_bendContractionDrawing, mem_support_bendContractionRoute] at hp
   obtain ⟨i, hi⟩ := hp
   let s : BendSegmentCopy D := ⟨⟨e.index, i⟩, e.cell⟩
   let w : PeriodicGraph.VertexCopy (V ⊕ Bend D) d := ⟨Sum.inl v.vertex, v.cell⟩
@@ -412,7 +400,7 @@ theorem bendContractionDrawing_isPlanar {D : PeriodicDrawing G} (hD : D.IsPlanar
   have h₀ : m * k ≠ 0 := Nat.mul_ne_zero (by omega) (by omega)
   have h := hD.1.dilate h₀
   refine ⟨⟨h.dimension, h.gridSize_pos, h.injective, h.interior,
-    bendContractionDrawing_endpoints hD.1 hG hd k m, ?_, ?_⟩, ?_⟩
+    bendContractionDrawing_endpoints (fun i => (hD.1.simple i).choose) hG hd k m, ?_, ?_⟩, ?_⟩
   · intro i
     exact bendContractionRoute_simple hD hG hL hd hk hm ⟨i, 0⟩
   · have hk' : 160 * (D.gridSize : ℝ) + 800 < k := by exact_mod_cast hk

@@ -145,10 +145,6 @@ theorem isSimple_toPolygonalRoute_join {a b : Route} (ha : 2 ≤ a.length) (hb :
   · exact .inr ⟨hA.atEnd_of_eval_eq_endpoint hopenA i hs false ((point hl).trans hxa.symm),
       hB.atEnd_of_eval_eq_endpoint hopenB j ht true (he.symm.trans ((point hr).trans hzb.symm))⟩
 
-end Cslib.Orthogonal
-
-namespace Cslib.Orthogonal
-
 /-- Join a list of routes by keeping just one copy of each consecutive shared endpoint. -/
 @[expose] def joinRouteChain : List Route → Route
   | [] => []
@@ -170,15 +166,28 @@ theorem joinRouteChain_translate (v : Point) (rs : List Route) :
     simp only [List.map_cons, joinRouteChain, ih, translate, List.map_append, List.map_tail]
 
 private theorem joinRouteChain_joint {r s : Route} {rs : List Route}
-    (hr : r ≠ []) (hs : s ≠ []) (hj : r.getLast? = s.head?) :
+    (hr : r ≠ []) (hj : r.getLast? = s.head?) :
     r.getLast? = some (r.getLast hr) ∧
       (joinRouteChain (s :: rs)).head? = some (r.getLast hr) := by
   have hlast := List.getLast?_eq_some_getLast hr
+  have hs : s ≠ [] := fun h => by simp [h, hlast] at hj
   exact ⟨hlast, (joinRouteChain_head_cons hs rs).trans (hj.symm.trans hlast)⟩
 
-/-- A chain of nonempty pieces ends at the last point of its last piece. -/
+private theorem joinRouteChain_nil_cons {rs : List Route}
+    (hc : ([] :: rs).IsChain fun r s => r.getLast? = s.head?) :
+    joinRouteChain ([] :: rs) = [] := by
+  induction rs with
+  | nil => rfl
+  | cons s rs ih =>
+    obtain ⟨hj, hc⟩ := List.isChain_cons_cons.mp hc
+    have hs : s = [] := List.head?_eq_none_iff.mp hj.symm
+    subst s
+    rw [joinRouteChain, ih hc]
+    rfl
+
+/-- A chain with matching endpoints ends at the last point of its last piece. -/
 theorem joinRouteChain_last {rs : List Route}
-    (hc : rs.IsChain fun r s => r.getLast? = s.head?) (hn : ∀ r ∈ rs, r ≠ []) :
+    (hc : rs.IsChain fun r s => r.getLast? = s.head?) :
     (joinRouteChain rs).getLast? = rs.getLast?.bind List.getLast? := by
   induction rs with
   | nil => rfl
@@ -186,14 +195,19 @@ theorem joinRouteChain_last {rs : List Route}
     cases rs with
     | nil => simp [joinRouteChain]
     | cons s rs =>
-      obtain ⟨hj, hc⟩ := List.isChain_cons_cons.mp hc
-      have hn' : ∀ q ∈ s :: rs, q ≠ [] := fun q hq => hn q (List.mem_cons_of_mem _ hq)
-      obtain ⟨hr, hs⟩ := joinRouteChain_joint (hn r (by simp)) (hn' s (by simp)) hj
-      rw [joinRouteChain, last_join hr hs, ih hc hn', List.getLast?_cons_cons]
+      obtain ⟨hj, htail⟩ := List.isChain_cons_cons.mp hc
+      by_cases he : r = []
+      · subst r
+        have hs : s = [] := List.head?_eq_none_iff.mp hj.symm
+        subst s
+        rw [joinRouteChain, List.getLast?_cons_cons, ← ih htail, joinRouteChain_nil_cons htail]
+        rfl
+      · obtain ⟨hr, hs⟩ := joinRouteChain_joint he hj
+        rw [joinRouteChain, last_join hr hs, ih htail, List.getLast?_cons_cons]
 
 /-- A chain with matching endpoints has exactly the continuous support of its pieces. -/
 theorem mem_support_joinRouteChain {rs : List Route}
-    (hc : rs.IsChain fun r s => r.getLast? = s.head?) (hn : ∀ r ∈ rs, r ≠ []) {p : ℝ × ℝ} :
+    (hc : rs.IsChain fun r s => r.getLast? = s.head?) {p : ℝ × ℝ} :
     p ∈ support (joinRouteChain rs) ↔ ∃ r ∈ rs, p ∈ support r := by
   induction rs with
   | nil => simp [joinRouteChain, support]
@@ -201,15 +215,22 @@ theorem mem_support_joinRouteChain {rs : List Route}
     cases rs with
     | nil => simp [joinRouteChain]
     | cons s rs =>
-      obtain ⟨hj, hc⟩ := List.isChain_cons_cons.mp hc
-      have hn' : ∀ q ∈ s :: rs, q ≠ [] := fun q hq => hn q (List.mem_cons_of_mem _ hq)
-      obtain ⟨hr, hs⟩ := joinRouteChain_joint (hn r (by simp)) (hn' s (by simp)) hj
-      rw [joinRouteChain, support_join hr hs, Set.mem_union, ih hc hn']
-      simp only [List.mem_cons, or_and_right, exists_or, exists_eq_left]
+      obtain ⟨hj, htail⟩ := List.isChain_cons_cons.mp hc
+      by_cases he : r = []
+      · subst r
+        have hs : s = [] := List.head?_eq_none_iff.mp hj.symm
+        subst s
+        rw [joinRouteChain, joinRouteChain_nil_cons htail]
+        have h := ih htail
+        rw [joinRouteChain_nil_cons htail] at h
+        simpa [support] using h
+      · obtain ⟨hr, hs⟩ := joinRouteChain_joint he hj
+        rw [joinRouteChain, support_join hr hs, Set.mem_union, ih htail]
+        simp only [List.mem_cons, or_and_right, exists_or, exists_eq_left]
 
-/-- A chain of nonempty orthogonal pieces with matching endpoints is orthogonal. -/
+/-- A chain of orthogonal pieces with matching endpoints is orthogonal. -/
 theorem isOrthogonal_joinRouteChain {rs : List Route}
-    (hc : rs.IsChain fun r s => r.getLast? = s.head?) (hn : ∀ r ∈ rs, r ≠ [])
+    (hc : rs.IsChain fun r s => r.getLast? = s.head?)
     (ho : ∀ r ∈ rs, IsOrthogonal r) : IsOrthogonal (joinRouteChain rs) := by
   induction rs with
   | nil => simp [joinRouteChain, IsOrthogonal]
@@ -217,11 +238,14 @@ theorem isOrthogonal_joinRouteChain {rs : List Route}
     cases rs with
     | nil => simpa only [joinRouteChain, List.tail_nil, List.append_nil] using ho r (by simp)
     | cons s rs =>
-      obtain ⟨hj, hc⟩ := List.isChain_cons_cons.mp hc
-      have hn' : ∀ q ∈ s :: rs, q ≠ [] := fun q hq => hn q (List.mem_cons_of_mem _ hq)
-      obtain ⟨hr, hs⟩ := joinRouteChain_joint (hn r (by simp)) (hn' s (by simp)) hj
-      exact isOrthogonal_join hr hs (ho r (by simp))
-        (ih hc hn' (fun q hq => ho q (List.mem_cons_of_mem _ hq)))
+      obtain ⟨hj, htail⟩ := List.isChain_cons_cons.mp hc
+      by_cases he : r = []
+      · subst r
+        rw [joinRouteChain_nil_cons hc]
+        exact ho [] (by simp)
+      · obtain ⟨hr, hs⟩ := joinRouteChain_joint he hj
+        exact isOrthogonal_join hr hs (ho r (by simp))
+          (ih htail (fun q hq => ho q (List.mem_cons_of_mem _ hq)))
 
 /-- A chain of open simple pieces is polygonally simple if pieces meet only at their
 listed endpoints and the junctions are distinct except for a possible closing loop. -/
@@ -278,7 +302,7 @@ theorem isSimple_toPolygonalRoute_joinRouteChain {rs : List Route} (h₀ : rs �
         exact (ht' k (by omega)).trans (hh' (k + 1) hk).symm
       have hlast : tail.length - 1 < tail.length := by simp [tail]
       have hz : (joinRouteChain tail).getLast? = some (v (tail.length + 1)) := by
-        rw [joinRouteChain_last hchain hn', List.getLast?_eq_getElem?,
+        rw [joinRouteChain_last hchain, List.getLast?_eq_getElem?,
           List.getElem?_eq_getElem hlast, Option.bind_some, ht' _ hlast]
         have he : tail.length - 1 + 1 = tail.length := by omega
         simp only [w, he]
@@ -291,7 +315,7 @@ theorem isSimple_toPolygonalRoute_joinRouteChain {rs : List Route} (h₀ : rs �
         exact (by decide : (1 : ℕ) ≠ 0) he.1
       refine ⟨_, isSimple_toPolygonalRoute_join hlA hlB hA hB hx hay hby hz hxy hyz ?_⟩
       intro p hp hq
-      obtain ⟨q, hq', hpq⟩ := (mem_support_joinRouteChain hchain hn').mp hq
+      obtain ⟨q, hq', hpq⟩ := (mem_support_joinRouteChain hchain).mp hq
       obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hq'
       have hj' : j + 1 < (r :: tail).length := by change j + 1 < tail.length + 1; omega
       rcases hc 0 (j + 1) (by simp) hj' (by omega) p hp hpq with ⟨hp₀ | hp₁, hpq⟩
