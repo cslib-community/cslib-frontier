@@ -330,6 +330,26 @@ theorem bendSubdivisionLiftedFan_near (D : PeriodicDrawing G) (hG : G.IsWellForm
   rw [ht, mul_comm 10]
   exact mul_le_mul_of_nonneg_left hb (Nat.cast_nonneg m)
 
+/-- A lifted fan stays within five times the second dilation of its center column. -/
+theorem bendSubdivisionLiftedFan_x_bounds (D : PeriodicDrawing G) (hG : G.IsWellFormed)
+    (hd : D.bendSubdivisionGraph.DegreeAtMost 4) (k m : ℕ)
+    {i : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy} {p : ℝ × ℝ}
+    (hp : p ∈ support (D.bendSubdivisionLiftedFan hG hd k m i)) :
+    |p.1 - (realPoint ((m * k) • D.bendSubdivisionDrawing.liftPoint i.vertexCopy)).1| ≤
+      5 * (m : ℝ) := by
+  unfold bendSubdivisionLiftedFan at hp
+  dsimp only at hp
+  rw [support_dilateRoute] at hp
+  obtain ⟨q, hq, rfl⟩ := hp
+  rw [support_translate] at hq
+  obtain ⟨p, hp, rfl⟩ := hq
+  obtain ⟨hx, hx', _, _⟩ := bendSubdivisionFanRoute_bounds hp
+  rw [mul_smul, realPoint_nsmul m]
+  let c := realPoint (k • D.bendSubdivisionDrawing.liftPoint i.vertexCopy)
+  change |(m : ℝ) * (p.1 + c.1) - (m : ℝ) * c.1| ≤ _
+  rw [mul_add, add_sub_cancel_right, abs_mul, abs_of_nonneg (Nat.cast_nonneg m), mul_comm 5]
+  exact mul_le_mul_of_nonneg_left (abs_le.mpr ⟨hx, hx'⟩) (Nat.cast_nonneg m)
+
 /-- A lifted anchor perturbs the scaled straight-edge endpoint by at most five horizontally
 and ten vertically. -/
 theorem bendSubdivisionLiftedAnchor_offset (D : PeriodicDrawing G) (hG : G.IsWellFormed)
@@ -341,11 +361,12 @@ theorem bendSubdivisionLiftedAnchor_offset (D : PeriodicDrawing G) (hG : G.IsWel
   simp only [bendSubdivisionLiftedAnchor, add_sub_cancel_right]
   exact D.bendSubdivisionFanAnchor_bounds _ _
 
-/-- Rasterize between a lifted edge's two anchors after a second dilation by `m`. -/
+/-- Rasterize between a lifted edge's anchors after a second dilation by `m`, reserving
+horizontal endpoint steps when there are at least two columns between the anchors. -/
 @[expose] def bendSubdivisionRasterCore (D : PeriodicDrawing G) (hG : G.IsWellFormed)
     (hd : D.bendSubdivisionGraph.DegreeAtMost 4) (k m : ℕ)
     (e : D.bendSubdivisionGraph.EdgeCopy) : Route :=
-  rasterSegment (m • D.bendSubdivisionLiftedAnchor hG hd k ⟨e, false⟩)
+  rasterSegmentWithHorizontalEnds (m • D.bendSubdivisionLiftedAnchor hG hd k ⟨e, false⟩)
     (m • D.bendSubdivisionLiftedAnchor hG hd k ⟨e, true⟩)
 
 /-- The raster core lies between the horizontal coordinates of the two incident anchors.
@@ -359,11 +380,59 @@ theorem bendSubdivisionRasterCore_x_bounds {D : PeriodicDrawing G} (hD : D.IsPla
     let b := D.bendSubdivisionDrawing.liftPoint e.target
     p.1 ∈ Set.uIcc (↑(m • ((k • a).1 + 5 * (b.1 - a.1).sign)) : ℝ)
       (↑(m • ((k • b).1 + 5 * (a.1 - b.1).sign)) : ℝ) := by
-  have hx := (rasterSegment_box hp).1
+  have hx := rasterSegmentWithHorizontalEnds_x_bounds hp
   change p.1 ∈ Set.uIcc (↑(m • (D.bendSubdivisionLiftedAnchor hG hd k ⟨e, false⟩).1) : ℝ)
     (↑(m • (D.bendSubdivisionLiftedAnchor hG hd k ⟨e, true⟩).1) : ℝ) at hx
   rw [bendSubdivisionLiftedAnchor_x hD hG hd k, bendSubdivisionLiftedAnchor_x hD hG hd k] at hx
   exact hx
+
+/-- A nonvertical subdivision edge has a raster core strictly between its anchor columns,
+apart from the endpoints, once there is room for both horizontal endpoint steps. -/
+theorem bendSubdivisionRasterCore_horizontal_interior {D : PeriodicDrawing G}
+    (hD : D.IsPlanar) (hG : G.IsWellFormed) (hd : D.bendSubdivisionGraph.DegreeAtMost 4)
+    {k m : ℕ} (hk : 12 ≤ k) (hm : 0 < m) {e : D.bendSubdivisionGraph.EdgeCopy}
+    (hx : (D.bendSubdivisionDrawing.liftPoint e.source).1 ≠
+      (D.bendSubdivisionDrawing.liftPoint e.target).1) {p : ℝ × ℝ}
+    (hp : p ∈ support (D.bendSubdivisionRasterCore hG hd k m e)) :
+    let A := m • D.bendSubdivisionLiftedAnchor hG hd k ⟨e, false⟩
+    let B := m • D.bendSubdivisionLiftedAnchor hG hd k ⟨e, true⟩
+    p.1 ∈ Set.uIoo (A.1 : ℝ) (B.1 : ℝ) ∨ p = realPoint A ∨ p = realPoint B := by
+  let a := D.bendSubdivisionDrawing.liftPoint e.source
+  let b := D.bendSubdivisionDrawing.liftPoint e.target
+  let A := m • D.bendSubdivisionLiftedAnchor hG hd k ⟨e, false⟩
+  let B := m • D.bendSubdivisionLiftedAnchor hG hd k ⟨e, true⟩
+  have ha : A.1 = (m : ℤ) * ((k : ℤ) * a.1 + 5 * (b.1 - a.1).sign) := by
+    change (m : ℤ) * (D.bendSubdivisionLiftedAnchor hG hd k ⟨e, false⟩).1 = _
+    rw [bendSubdivisionLiftedAnchor_x hD hG hd k]
+    rfl
+  have hb : B.1 = (m : ℤ) * ((k : ℤ) * b.1 + 5 * (a.1 - b.1).sign) := by
+    change (m : ℤ) * (D.bendSubdivisionLiftedAnchor hG hd k ⟨e, true⟩).1 = _
+    rw [bendSubdivisionLiftedAnchor_x hD hG hd k]
+    rfl
+  have hwidth {x y : ℤ} (hxy : x < y) :
+      2 ≤ (m : ℤ) * ((k : ℤ) * y - 5) - (m : ℤ) * ((k : ℤ) * x + 5) := by
+    have hk' : (12 : ℤ) ≤ k := by exact_mod_cast hk
+    have hm' : (1 : ℤ) ≤ m := by exact_mod_cast hm
+    have hd : 12 ≤ (k : ℤ) * (y - x) := hk'.trans
+      (le_mul_of_one_le_right (Int.natCast_nonneg k) (by omega))
+    have hg : (k : ℤ) * (y - x) - 10 ≤ (m : ℤ) * ((k : ℤ) * (y - x) - 10) :=
+      le_mul_of_one_le_left (by omega) hm'
+    rw [show (m : ℤ) * ((k : ℤ) * y - 5) - (m : ℤ) * ((k : ℤ) * x + 5) =
+      (m : ℤ) * ((k : ℤ) * (y - x) - 10) by ring]
+    omega
+  apply rasterSegmentWithHorizontalEnds_interior (a := A) (b := B) _ hp
+  change a.1 ≠ b.1 at hx
+  rcases lt_or_gt_of_ne hx with hab | hba
+  · have h₁ := Int.sign_eq_one_of_pos (sub_pos.mpr hab)
+    have h₂ := Int.sign_eq_neg_one_of_neg (sub_neg.mpr hab)
+    have hgap : 2 ≤ B.1 - A.1 := by
+      simpa only [ha, hb, h₁, h₂, mul_one, mul_neg, ← sub_eq_add_neg] using hwidth hab
+    exact hgap.trans (le_abs_self _)
+  · have h₁ := Int.sign_eq_one_of_pos (sub_pos.mpr hba)
+    have h₂ := Int.sign_eq_neg_one_of_neg (sub_neg.mpr hba)
+    have hgap : 2 ≤ A.1 - B.1 := by
+      simpa only [ha, hb, h₁, h₂, mul_one, mul_neg, ← sub_eq_add_neg] using hwidth hba
+    simpa only [abs_sub_comm] using hgap.trans (le_abs_self (A.1 - B.1))
 
 /-- An anchor shifts by the same scaled period as its lifted incidence. -/
 theorem bendSubdivisionLiftedAnchor_translate (D : PeriodicDrawing G) (hG : G.IsWellFormed)
@@ -389,13 +458,13 @@ theorem bendSubdivisionRasterCore_translate (D : PeriodicDrawing G) (hG : G.IsWe
       translate ((m * k) • D.bendSubdivisionDrawing.cellOffset z)
         (D.bendSubdivisionRasterCore hG hd k m e) := by
   unfold bendSubdivisionRasterCore
-  change rasterSegment
+  change rasterSegmentWithHorizontalEnds
     (m • D.bendSubdivisionLiftedAnchor hG hd k
       ((⟨e, false⟩ : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy).translate z))
     (m • D.bendSubdivisionLiftedAnchor hG hd k
       ((⟨e, true⟩ : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy).translate z)) = _
   rw [D.bendSubdivisionLiftedAnchor_translate, D.bendSubdivisionLiftedAnchor_translate,
-    nsmul_add, nsmul_add, ← mul_smul, rasterSegment_translate]
+    nsmul_add, nsmul_add, ← mul_smul, rasterSegmentWithHorizontalEnds_translate]
 
 private theorem bendSubdivisionLiftedAnchor_dist (D : PeriodicDrawing G) (hG : G.IsWellFormed)
     (hd : D.bendSubdivisionGraph.DegreeAtMost 4) (k m : ℕ)
@@ -409,7 +478,7 @@ private theorem bendSubdivisionLiftedAnchor_dist (D : PeriodicDrawing G) (hG : G
   exact D.bendSubdivisionLiftedFan_near hG hd k m
     (.inl ⟨_, Option.some.inj hlast ▸ List.getLast_mem hn, rfl⟩)
 
-/-- Every point of a rasterized core lies within `10 * m + 2` of the original straight segment
+/-- Every point of a rasterized core lies within `10 * m + 3` of the original straight segment
 scaled by both dilation factors. -/
 theorem bendSubdivisionRasterCore_near (D : PeriodicDrawing G) (hG : G.IsWellFormed)
     (hd : D.bendSubdivisionGraph.DegreeAtMost 4) (k m : ℕ)
@@ -417,8 +486,8 @@ theorem bendSubdivisionRasterCore_near (D : PeriodicDrawing G) (hG : G.IsWellFor
     (hp : p ∈ support (D.bendSubdivisionRasterCore hG hd k m e)) :
     ∃ q ∈ segment ((m * k) • D.bendSubdivisionDrawing.liftPoint e.source)
         ((m * k) • D.bendSubdivisionDrawing.liftPoint e.target),
-      dist p q ≤ 10 * (m : ℝ) + 2 := by
-  obtain ⟨q, hq, hpq⟩ := rasterSegment_near _ _ hp
+      dist p q ≤ 10 * (m : ℝ) + 3 := by
+  obtain ⟨q, hq, hpq⟩ := rasterSegmentWithHorizontalEnds_near hp
   obtain ⟨x, hx, hqx⟩ := segment_near_of_endpoints_near
     (D.bendSubdivisionLiftedAnchor_dist hG hd k m ⟨e, false⟩)
     (D.bendSubdivisionLiftedAnchor_dist hG hd k m ⟨e, true⟩) hq
@@ -441,7 +510,7 @@ private theorem bendSubdivision_span_le {D : PeriodicDrawing G} (hD : D.HasEndpo
 for every positive second dilation. -/
 theorem bendSubdivisionRasterCore_disjoint {D : PeriodicDrawing G} (hD : D.HasEndpoints)
     (hG : G.IsWellFormed) (hL : D.IsLocal) (hd : D.bendSubdivisionGraph.DegreeAtMost 4)
-    {k m : ℕ} (hk : 48 * (2 * (D.gridSize : ℝ) + 1) < k) (hm : 0 < m)
+    {k m : ℕ} (hk : 52 * (2 * (D.gridSize : ℝ) + 1) < k) (hm : 0 < m)
     {e f : D.bendSubdivisionGraph.EdgeCopy}
     (he : Disjoint (support (D.bendSubdivisionDrawing.liftRoute e))
       (support (D.bendSubdivisionDrawing.liftRoute f))) :
@@ -460,7 +529,7 @@ theorem bendSubdivisionRasterCore_disjoint {D : PeriodicDrawing G} (hD : D.HasEn
   refine Set.disjoint_left.mpr fun p hpe hpf => ?_
   obtain ⟨x, hx, hpx⟩ := D.bendSubdivisionRasterCore_near hG hd k m hpe
   obtain ⟨y, hy, hpy⟩ := D.bendSubdivisionRasterCore_near hG hd k m hpf
-  have hdist : dist x y ≤ 24 * (m : ℝ) := by
+  have hdist : dist x y ≤ 26 * (m : ℝ) := by
     have hm' : (1 : ℝ) ≤ m := by exact_mod_cast hm
     have htri := dist_triangle x p y
     rw [dist_comm x p] at htri
@@ -468,7 +537,7 @@ theorem bendSubdivisionRasterCore_disjoint {D : PeriodicDrawing G} (hD : D.HasEn
   have hsep := dist_dilated_grid_segments_ge hB (hex.trans hM) (hey.trans hM)
     (hfx.trans hM) (hfy.trans hM) he hx hy
   have hupper := mul_le_mul_of_nonneg_left hdist (show 0 ≤ 2 * (B : ℝ) by positivity)
-  have hscale : 48 * (B : ℝ) < k := by simpa only [B, Int.cast_add, Int.cast_mul,
+  have hscale : 52 * (B : ℝ) < k := by simpa only [B, Int.cast_add, Int.cast_mul,
     Int.cast_ofNat, Int.cast_natCast, Int.cast_one] using hk
   have hlt := mul_lt_mul_of_pos_left hscale (Nat.cast_pos.mpr hm : 0 < (m : ℝ))
   push_cast at hsep
@@ -509,7 +578,7 @@ theorem bendSubdivisionLiftedFan_disjoint {D : PeriodicDrawing G} (hD : D.IsPlan
 /-- A raster core avoids the fan at any lifted vertex other than its incident endpoints. -/
 theorem bendSubdivisionRasterCore_disjointFan {D : PeriodicDrawing G} (hD : D.IsPlanar)
     (hG : G.IsWellFormed) (hL : D.IsLocal) (hd : D.bendSubdivisionGraph.DegreeAtMost 4)
-    {k m : ℕ} (hk : 44 * (2 * (D.gridSize : ℝ) + 1) < k) (hm : 0 < m)
+    {k m : ℕ} (hk : 46 * (2 * (D.gridSize : ℝ) + 1) < k) (hm : 0 < m)
     {e : D.bendSubdivisionGraph.EdgeCopy}
     {i : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy}
     (hs : i.vertexCopy ≠ e.source) (ht : i.vertexCopy ≠ e.target) :
@@ -536,13 +605,13 @@ theorem bendSubdivisionRasterCore_disjointFan {D : PeriodicDrawing G} (hD : D.Is
   obtain ⟨q, hq, hpq⟩ := D.bendSubdivisionRasterCore_near hG hd k m hcore
   have hpv := D.bendSubdivisionLiftedFan_near hG hd k m hfan
   have hm' : (1 : ℝ) ≤ m := by exact_mod_cast hm
-  have hdist : dist q (realPoint ((m * k) • v)) ≤ 22 * (m : ℝ) := by
+  have hdist : dist q (realPoint ((m * k) • v)) ≤ 23 * (m : ℝ) := by
     have htri := dist_triangle q p (realPoint ((m * k) • v))
     rw [dist_comm q p] at htri
     linarith only [htri, hpq, hpv, hm']
   have hsep := dist_dilated_vertex_segment_ge hB (hex.trans hM) (hey.trans hM) hoff hq
   have hupper := mul_le_mul_of_nonneg_left hdist (show 0 ≤ 2 * (B : ℝ) by positivity)
-  have hscale : 44 * (B : ℝ) < k := by
+  have hscale : 46 * (B : ℝ) < k := by
     simpa only [B, Int.cast_add, Int.cast_mul, Int.cast_ofNat, Int.cast_natCast, Int.cast_one]
       using hk
   have hlt := mul_lt_mul_of_pos_left hscale (Nat.cast_pos.mpr hm : 0 < (m : ℝ))
@@ -603,7 +672,8 @@ private example :
   obtain ⟨f, hf⟩ := D.bendSegmentCopy_surjective ⟨s, fun _ => 1⟩
   have nonempty (a : D.bendSubdivisionGraph.EdgeCopy) :
       (support (D.bendSubdivisionRasterCore hG hd 500 2 a)).Nonempty := by
-    have ha := (rasterSegment_endpoints (2 • D.bendSubdivisionLiftedAnchor hG hd 500 ⟨a, false⟩)
+    have ha := (rasterSegmentWithHorizontalEnds_endpoints
+      (2 • D.bendSubdivisionLiftedAnchor hG hd 500 ⟨a, false⟩)
       (2 • D.bendSubdivisionLiftedAnchor hG hd 500 ⟨a, true⟩)).1
     rw [List.head?_eq_getElem?] at ha
     exact ⟨_, .inl ⟨_, List.mem_of_getElem? ha, rfl⟩⟩
