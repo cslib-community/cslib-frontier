@@ -8,12 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
-import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.UniformEval
-import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -39,8 +37,8 @@ This low-fan-in module factors domain-agnostic building blocks shared across ada
 * `AdaptivePRF.airom_search_le_two_of_le`, `AdaptivePRF.airom_prf_asymp_step`,
   `AdaptivePRF.airom_mac_negl_step`: concrete and asymptotic algebraic steps shared by PRF and
   EUF-CMA lifts.
-* `AdaptivePRF.expected_image_card_of_equiv_prod`, `AdaptivePRF.one_sub_inv_pow_le_two_fifths`, and
-  `AdaptivePRF.negligible_two_pow_div_bitString_mul`: shared separation and non-vacuity helpers.
+* `AdaptivePRF.expected_image_card_of_equiv_prod`: shared expected-image helper for separation
+  proofs.
 -/
 
 namespace Cslib.Crypto.AIROM
@@ -651,39 +649,6 @@ public theorem expected_image_card_of_equiv_prod {D Rest K Mid Tag : Type}
         simp_rw [hinner]
         rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
           mul_inv_cancel₀ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), one_mul]
-
-/-- Elementary exponential bound `(1 - 1 / n) ^ n ≤ 2 / 5` for every `n ≥ 1`. -/
-public theorem one_sub_inv_pow_le_two_fifths {n : ℕ} (hn : 1 ≤ n) :
-    ((1 - 1 / (n : ℝ)) ^ n : ℝ) ≤ 2 / 5 := by
-  have hn_pos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast hn
-  have h1 : 1 - 1 / (n : ℝ) ≤ Real.exp (-(1 / (n : ℝ))) := by
-    linarith [Real.add_one_le_exp (-(1 / (n : ℝ)))]
-  have h0 : 0 ≤ 1 - 1 / (n : ℝ) :=
-    sub_nonneg.mpr (div_le_one_of_le₀ (by exact_mod_cast hn) hn_pos.le)
-  have h2 : ((1 - 1 / (n : ℝ)) ^ n : ℝ) ≤ (Real.exp (-(1 / (n : ℝ)))) ^ n :=
-    pow_le_pow_left₀ h0 h1 n
-  have h3 : (Real.exp (-(1 / (n : ℝ)))) ^ n = (Real.exp 1)⁻¹ := by
-    rw [← Real.exp_natCast_mul, ← Real.exp_neg, mul_neg, mul_one_div_cancel hn_pos.ne']
-  have h4 : (5 / 2 : ℝ) ≤ Real.exp 1 := by
-    have hs := Real.sum_le_exp_of_nonneg (zero_le_one : (0 : ℝ) ≤ 1) 4
-    norm_num [Finset.sum_range_succ, Nat.factorial] at hs
-    linarith
-  exact (h2.trans_eq h3).trans ((inv_le_comm₀ (Real.exp_pos 1) (by norm_num)).mpr (by linarith))
-
-/-- Canonical `n`-bit advice-to-salt-key ratio `2 ^ n / (|BitString n| * |BitString n|)` is
-negligible. -/
-public theorem negligible_two_pow_div_bitString_mul :
-    Negligible (fun n => ((2 ^ n : ℕ) : ℝ≥0) /
-      ((Fintype.card (BitString n) : ℝ≥0) * (Fintype.card (BitString n) : ℝ≥0))) := by
-  have hle : ∀ᶠ n in Filter.atTop,
-      (((2 ^ n : ℕ) : ℝ≥0) /
-        ((Fintype.card (BitString n) : ℝ≥0) * (Fintype.card (BitString n) : ℝ≥0)) : ℝ) ≤
-      ((1 : ℕ) : ℝ) / (2 : ℝ) ^ n := .of_forall fun n => by
-    simp only [BitString.card, Nat.cast_pow, Nat.cast_ofNat, NNReal.coe_pow, NNReal.coe_ofNat,
-      Nat.cast_one]
-    exact le_of_eq (by field_simp)
-  have hp : PolynomiallyBounded (fun _ : ℕ => 1) := .const 1
-  negligible eventually hle
 
 end BoundsAndSeparation
 

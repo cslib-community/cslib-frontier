@@ -312,7 +312,7 @@ public theorem salted_vs_unsalted_pmac_separation :
     norm_num
   have hpow32 : ((1 - 1 / (32 : ℝ)) ^ 32 : ℝ) ≤ 2 / 5 := by
     simpa only [Nat.cast_ofNat] using
-      AdaptivePRF.one_sub_inv_pow_le_two_fifths (n := 32) (by norm_num)
+      one_sub_inv_pow_le_two_fifths (n := 32) (by norm_num)
   refine ⟨⟨hS, isQueryBounded_unsaltedPmacPrfAdversary _ _ hS, ?_,
       isQueryBounded_unsaltedPmacMacAdversary _ _ hS, ?_⟩, ?_, ?_⟩
   · have h := advantage_unsaltedPmacPrfAdversary_ge (K := BitString 5) (fun _ => false) hne hS
@@ -399,7 +399,7 @@ private example {State : ℕ → Type}
     (hA : ∀ n, (A n).IsQueryBounded n) :
     Negligible (fun n => Game.advantage (saltedPmacRealGame n (A n))
       (saltedPmacRandGame n (A n))) :=
-  negligible_airom_saltedPmacPRF .id .id .id AdaptivePRF.negligible_two_pow_div_bitString_mul
+  negligible_airom_saltedPmacPRF .id .id .id negligible_bitString_two_pow
     (.of_forall fun n => by simp [BitString]) (.of_forall fun _ => le_rfl) A (.of_forall hA)
 
 private example {State : ℕ → Type}
@@ -424,7 +424,7 @@ private example {State : ℕ → Type}
       ((PMACMsg n n × State n) ⊕ (PMACMsg n n × BitString n)))
     (hA : ∀ n, (A n).IsQueryBounded n) :
     Negligible (fun n => Game.succProbability (saltedPmacMacGame n (A n))) :=
-  negligible_airom_saltedPmacMac .id .id .id AdaptivePRF.negligible_two_pow_div_bitString_mul
+  negligible_airom_saltedPmacMac .id .id .id negligible_bitString_two_pow
     (.of_forall fun n => by simp [BitString]) (.of_forall fun _ => le_rfl) A (.of_forall hA)
 
 end Cslib.Crypto.AIROM.SaltedPMAC
