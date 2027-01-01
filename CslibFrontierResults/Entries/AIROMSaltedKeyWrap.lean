@@ -21,20 +21,22 @@ register_result "airom-salted-keywrap-int-ctxt" where
   theorems := [
     Cslib.Crypto.AIROM.bfrom_saltedKeyWrap_intCtxt_le,
     Cslib.Crypto.AIROM.airom_saltedKeyWrap_intCtxt_le,
+    Cslib.Crypto.AIROM.airom_saltedKeyWrap_intCtxt_le_two,
     Cslib.Crypto.AIROM.negligible_airom_saltedKeyWrap_intCtxt
   ]
   corollaries := [
     Cslib.Crypto.AIROM.saltedKeyUnwrap_wrap,
+    Cslib.Crypto.AIROM.saltedKeyWrap_eq_of_unwrap_eq_some,
     Cslib.Crypto.AIROM.saltedKeyWrap_injective
   ]
   review := .recorded
-  scope := "Library-original INT-CTXT proof for domain-separated salted SIV key wrapping \
-    (H : Salt x K x (BitString kLen + BitString kLen) -> BitString kLen, siv = H(a, wk, inl sk), \
-    body = sk + H(a, wk, inr siv)). Reusing SaltedSlice, bfrom_saltedKeyWrap_intCtxt_le proves \
-    P / (|Salt| * |K|) + q * T / |K| + q / 2 ^ kLen for all P, q, T; \
-    airom_saltedKeyWrap_intCtxt_le is unconditional in slack; \
-    negligible_airom_saltedKeyWrap_intCtxt needs only S lam * 2 ^ lam <= |Salt lam| * |K lam|, \
-    2 ^ lam <= |K lam|, and lam <= kLen lam."
+  scope := "Library-original specialization of SaltedSIV to single-BitString-kLen random-oracle \
+    deterministic SIV key wrapping (AD = Unit, ivLen = msgLen = kLen; classical SIV deterministic \
+    authenticated encryption background: Rogaway-Shrimpton 2006 / RFC 5297). Proves correctness, \
+    tidiness, injectivity, the unconditional BF-ROM INT-CTXT bound \
+    P / (|Salt| * |K|) + (qw + 1) * T / |K| + 1 / 2 ^ kLen, AI-ROM lifts (unconditional in \
+    slack), and asymptotic Negligible authenticity needing only S lam * 2 ^ lam <= \
+    |Salt lam| * |K lam|, 2 ^ lam <= |K lam|, and lam <= kLen lam."
 
 register_result "airom-salted-keywrap-ind-cpa" where
   title := "BF-ROM and AI-ROM IND$-CPA security of salted deterministic SIV key wrapping"
@@ -47,10 +49,12 @@ register_result "airom-salted-keywrap-ind-cpa" where
     Cslib.Crypto.AIROM.negligible_airom_saltedKeyWrap_indCpa
   ]
   review := .recorded
-  scope := "Library-original real-vs-random wrapped-key indistinguishability (IND$-CPA on \
-    distinct inputs) in SaltedKeyWrap.IndCpa. Concrete BF-ROM bound \
-    P / (|Salt| * |K|) + (q + 1) * T / |K| + q.choose 2 / 2 ^ kLen for all P, q, T, AI-ROM lift, \
-    and asymptotic Negligible corollary without a separate |Salt| floor or polynomial bound on S."
+  scope := "Library-original wrap-only real-vs-random indistinguishability (IND$-CPA on distinct \
+    inputs, qu = 0) for single-BitString-kLen salted SIV key wrapping (classical SIV background: \
+    Rogaway-Shrimpton 2006 / RFC 5297), derived from SaltedSIV.MRAE via a private oracle \
+    projection bridge. Proves P / (|Salt| * |K|) + (qw + 1) * T / |K| + \
+    qw * (qw - 1) / (2 * 2 ^ kLen) for all P, qw, T, AI-ROM lift, and asymptotic Negligible \
+    security under S lam * 2 ^ lam <= |Salt lam| * |K lam| without a polynomial bound on S."
 
 register_result "airom-salted-keywrap-ind-cca" where
   title := "BF-ROM and AI-ROM IND-CCA security of salted deterministic SIV key wrapping"
@@ -63,11 +67,12 @@ register_result "airom-salted-keywrap-ind-cca" where
     Cslib.Crypto.AIROM.negligible_airom_saltedKeyWrap_indCca
   ]
   review := .recorded
-  scope := "Library-original IND-CCA security in SaltedKeyWrap.IndCca, bridging blind IND-CCA \
-    to blind IND$-CPA via saltedKeyWrap_blindIntCtxt_avg_le. Concrete BF-ROM bound \
-    P / (|Salt| * |K|) + (q + 1) * T / |K| + q / 2 ^ kLen + q.choose 2 / 2 ^ kLen for all P, q, T, \
-    AI-ROM lift, and asymptotic Negligible corollary without a separate |Salt| floor or polynomial \
-    bound on S."
+  scope := "Library-original adaptive IND-CCA (nonce-free DAE) security for single-BitString-kLen \
+    salted SIV key wrapping (classical SIV background: Rogaway-Shrimpton 2006 / RFC 5297), \
+    derived from SaltedSIV.MRAE via a private oracle projection bridge. Proves \
+    P / (|Salt| * |K|) + (qw + qu + 1) * T / |K| + qw * (qw - 1) / (2 * 2 ^ kLen) + \
+    qu / 2 ^ kLen for all P, qw, qu, T, AI-ROM lift, and asymptotic Negligible security under \
+    S lam * 2 ^ lam <= |Salt lam| * |K lam| without a polynomial bound on S."
 
 register_result "airom-salted-keywrap-separation" where
   title := "Salted vs. unsalted AI-ROM separation for deterministic SIV key wrapping"
@@ -80,8 +85,15 @@ register_result "airom-salted-keywrap-separation" where
     Cslib.Crypto.AIROM.advantage_unsaltedKeyWrap_indCca_ge,
     Cslib.Crypto.AIROM.salted_vs_unsalted_keyWrap_separation
   ]
+  corollaries := [
+    Cslib.Crypto.AIROM.unsaltedKeyWrapIntCtxtAdversary_isQueryBounded,
+    Cslib.Crypto.AIROM.unsaltedKeyWrapCcaAdversary_isQueryBounded,
+    Cslib.Crypto.AIROM.unsaltedKeyWrapCpaAdversary_isQueryBounded
+  ]
   review := .recorded
-  scope := "Zero-RO-query preprocessing adversaries break unsalted Salt = Unit SIV key wrapping \
-    in INT-CTXT, IND-CCA (q = 2, 2 * kLen * 2 ^ kLen <= S), and IND$-CPA (q = 1, \
-    kLen * 2 ^ kLen <= S). At K = BitString 3, kLen = 5, S = 320, q = 2, T = 0, unsalted reaches \
-    >= 1/2 while salted (Salt = BitString 30) stays < 1/4 across all three notions."
+  scope := "Zero-RO-query preprocessing adversaries break unsalted (Salt = Unit) SIV key wrapping \
+    in INT-CTXT (qw = 1, 2 * kLen * 2 ^ kLen <= S), IND-CCA (qw = 1, qu = 1, zero ideal false \
+    positives, 2 * kLen * 2 ^ kLen <= S), and wrap-only IND$-CPA (qw = 1, kLen * 2 ^ kLen <= S, \
+    half the advice and wrap queries of the two-encryption SIV table attack). At K = BitString 3, \
+    kLen = 5, S = 320, T = 0, unsalted reaches >= 1/2 while salted (Salt = BitString 30) stays \
+    < 1/4 across all three notions."

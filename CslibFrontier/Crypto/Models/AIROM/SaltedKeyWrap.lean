@@ -8,33 +8,26 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedKeyWrap.Defs
-public import CslibFrontier.Crypto.Models.AIROM.SaltedKeyWrap.IntCtxt
-public import CslibFrontier.Crypto.Models.AIROM.SaltedKeyWrap.IndCpa
-public import CslibFrontier.Crypto.Models.AIROM.SaltedKeyWrap.IndCca
+public import CslibFrontier.Crypto.Models.AIROM.SaltedKeyWrap.Security
 public import CslibFrontier.Crypto.Models.AIROM.SaltedKeyWrap.Separation
 
 /-!
 # Salted Random-Oracle Deterministic Authenticated Key Wrapping in `BF-ROM` and `AI-ROM`
 
-Umbrella module re-exporting:
+Umbrella module re-exporting the salted deterministic SIV key-wrapping specialization of
+`CslibFrontier.Crypto.Models.AIROM.SaltedSIV`:
 
-* `CslibFrontier.Crypto.Models.AIROM.SaltedKeyWrap.Defs`: domain-separated synthetic-IV (SIV)
-  salted deterministic key-wrapping scheme (`saltedKeyWrap`, `saltedKeyUnwrap`), exactness and
-  injectivity (`saltedKeyUnwrap_wrap`, `saltedKeyWrap_injective`), adaptive `INT-CTXT`, `IND$-CPA`,
-  and `IND-CCA` experiments and `AI-ROM` games, and query bounds.
-* `CslibFrontier.Crypto.Models.AIROM.SaltedKeyWrap.IntCtxt`: `(P, T)`-`BF-ROM` and
-  `(S, T)`-`AI-ROM` `INT-CTXT` bounds (`bfrom_saltedKeyWrap_intCtxt_le`,
-  `airom_saltedKeyWrap_intCtxt_le`) and asymptotic `Negligible` lift
-  (`negligible_airom_saltedKeyWrap_intCtxt`).
-* `CslibFrontier.Crypto.Models.AIROM.SaltedKeyWrap.IndCpa`: `(P, T)`-`BF-ROM` and
-  `(S, T)`-`AI-ROM` `IND$-CPA` bounds (`bfrom_saltedKeyWrap_indCpa_le`,
-  `airom_saltedKeyWrap_indCpa_le`), asymptotic lift (`negligible_airom_saltedKeyWrap_indCpa`), and
-  shared blind-simulation helpers.
-* `CslibFrontier.Crypto.Models.AIROM.SaltedKeyWrap.IndCca`: `(P, T)`-`BF-ROM` and
-  `(S, T)`-`AI-ROM` `IND-CCA` bounds (`bfrom_saltedKeyWrap_indCca_le`,
-  `airom_saltedKeyWrap_indCca_le`) and asymptotic lift (`negligible_airom_saltedKeyWrap_indCca`).
+* `CslibFrontier.Crypto.Models.AIROM.SaltedKeyWrap.Defs`: single-`BitString kLen` random-oracle
+  key-wrapping primitives (`WrappedKey`, `saltedKeyWrap`, `saltedKeyUnwrap`), correctness,
+  tidiness, injectivity, two-query oracle programs, adaptive `INT-CTXT`, `IND-CCA` (nonce-free
+  DAE), and wrap-only `IND$-CPA` games, and query bounds (including tight `(qw + qu + 1) * T` for
+  the ideal experiment).
+* `CslibFrontier.Crypto.Models.AIROM.SaltedKeyWrap.Security`: `(P, T)`-`BF-ROM`,
+  `(S, T)`-`AI-ROM`, and asymptotic `Negligible` security bounds for `INT-CTXT`, `IND-CCA`, and
+  wrap-only `IND$-CPA`, derived via a private oracle-projection bridge from `SaltedSIV`.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedKeyWrap.Separation`: zero-RO-query preprocessing
-  attacks on the unsalted (`Salt = Unit`) scheme, the concrete separation witness
-  `salted_vs_unsalted_keyWrap_separation` (`>= 1/2` unsalted vs `< 1/4` salted across `INT-CTXT`,
-  `IND$-CPA`, and `IND-CCA`), and non-vacuity and boundary witnesses.
+  attacks on the unsalted (`Salt = Unit`) scheme (including the `qw = 1`, `kLen * 2 ^ kLen`-advice
+  wrap-only `IND$-CPA` break), the concrete separation witness
+  `salted_vs_unsalted_keyWrap_separation` (`>= 1/2` unsalted vs `< 1/4` salted across all three
+  notions), and closed `T = 1`, boundary, and `S = 2 ^ n` witnesses.
 -/
