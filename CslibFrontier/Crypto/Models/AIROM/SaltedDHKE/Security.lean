@@ -10,11 +10,12 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedDHKE.Defs
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Mixture
-import CslibFrontier.Crypto.Models.AIROM.PolyNegligible
+import CslibFrontier.Crypto.Models.AIROM.PolyLift
 import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -483,8 +484,9 @@ public theorem negligible_airom_saltedDhke_of_hit_le
     Negligible fun n =>
       Game.advantage (saltedDhkeRealGame (q n) (g n) (A n))
         (saltedDhkeIdealGame (q n) (g n) (A n)) := by
-  refine negligible_of_airom_poly (tExp := T) (rCard := fun n => q n ^ 2) (c := 1) hT
-    (by simpa only [Nat.cast_pow] using hSQ) hε (fun d => ?_) (fun d => ?_)
+  refine negligible_of_airom_poly (T_exp := fun n => T n + 1) (c := 1)
+    (by fun_prop) (fun _ => Nat.succ_pos _) hSQ hε
+    (fun d => ?_) (fun d => ?_)
   · filter_upwards [hg, hHit d] with n hgn hHitn hS0
     have hstep {s : ℕ} (hs : s = 0)
         (An : AIROMAdversary (SaltedDhkeDomain (Salt n) (G n)) (R n) s
@@ -510,7 +512,8 @@ public theorem negligible_airom_saltedDhke_of_hit_le
   · filter_upwards [hg, hA, hHit d] with n hgn hAn hHitn _
     have hP : 1 ≤ (n + 1) ^ (d + 1) * (S n + n + 1) * (T n + 1) :=
       Nat.succ_le_of_lt (by positivity)
-    simpa only [Nat.cast_pow, NNReal.coe_one, one_mul] using
+    simpa only [Nat.cast_pow, NNReal.coe_one, one_mul, NNReal.coe_mul, NNReal.coe_pow,
+        NNReal.coe_natCast] using
       airom_saltedDhke_le_hit_of_le (g n) hgn (A n) hAn hP
         (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) fun O σ => NNReal.coe_le_coe.mpr (hHitn O σ)
 
