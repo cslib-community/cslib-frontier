@@ -15,7 +15,6 @@ import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Latch
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.PMF.UniformPi
@@ -446,19 +445,11 @@ private theorem avg_adv_fixedPad_extend_le {q T : ℕ} [Fintype K] [Nonempty K]
   refine (Finset.sum_le_sum (g := fun k => (PMF.uniformOfFintype K) k * (logμ.map fun z =>
       z.2.any fun p => bad k p.1 p.2) true) fun k _ =>
     mul_le_mul_of_nonneg_left ?_ zero_le).trans ?_
-  · have hclose := ((ProbOracleComp.identicalUntilBad_latchHandler (fun x => PMF.pure (H₀ x))
-      (fun x => PMF.pure (Function.extend (fun r => (a, k, r)) f H₀ x)) (bad k) fun x _ hx => by
+  · rw [Game.advantage_comm, ← Game.closeTo_iff_coe_advantage_le]
+    exact ProbOracleComp.closeTo_eval_run_of_agree_latch (fun x => pure (H₀ x))
+      (fun x => pure (Function.extend (fun r => (a, k, r)) f H₀ x)) (bad k) prog fun x _ hx => by
         rw [Function.extend_apply' _ _ _ fun ⟨r, hr⟩ =>
-          Bool.false_ne_true (hx.symm.trans (by simp [← hr, bad]))]).closeTo_run prog false).map
-      Prod.fst
-    rw [ProbOracleComp.runWith_latchHandler_map_fst, ProbOracleComp.runWith_latchHandler_map_fst,
-      interpret_pure_eq_eval_run, interpret_pure_eq_eval_run,
-      show (fun x => PMF.pure (H₀ x)) = fun x => ProbComp.eval (pure (H₀ x)) from rfl,
-      Game.closeTo_iff_coe_advantage_le, Game.advantage_comm,
-      ProbOracleComp.runWith_latchHandler_eq_eval_runLog (fun x => pure (H₀ x)) (bad k) prog,
-      PMF.toOuterMeasure_map_apply] at hclose
-    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-    exact hclose
+          Bool.false_ne_true (hx.symm.trans (by simp [← hr, bad]))]
   · rw [show (∑ k : K, (PMF.uniformOfFintype K) k * (logμ.map fun z => z.2.any fun p =>
         bad k p.1 p.2) true) = ((PMF.uniformOfFintype K).bind fun k => logμ.map fun z =>
           z.2.any fun p => bad k p.1 p.2) true by rw [PMF.bind_apply, tsum_fintype]]
@@ -901,62 +892,13 @@ end MainBounds
 
 /-! ### Asymptotic `AI-ROM` Security -/
 
-private theorem airom_asymp_step {S q T Scard Kcard Ncard n : ℕ} {c adv : ℝ}
-    (hc : 0 ≤ c) (hS_pos : 0 < Scard) (hK : 2 ^ n ≤ Kcard) (hN : 2 ^ n ≤ Ncard)
-    (hbd : ∀ P : ℕ, 1 ≤ P →
-      adv ≤ (P : ℝ) / ((Scard : ℝ) * (Kcard : ℝ)) +
-        c * (((q + 1) * T : ℕ) : ℝ) / (Kcard : ℝ) + (q.choose 2 : ℝ) / (Ncard : ℝ) +
-        2 * (1 - Real.exp
-          (-(Real.log 2 * ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (((q + 1) * T + q : ℕ) : ℝ) /
-            (P : ℝ)))) +
-        (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ))) :
-    adv ≤ 3 * Real.sqrt (((S : ℝ) / ((Scard : ℝ) * (Kcard : ℝ)) +
-        ((n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n) * (((q + 1) * T + q : ℕ) : ℝ)) +
-      (1 + c * ((q + 1) * T : ℕ) + (q * q : ℕ)) / (2 : ℝ) ^ n +
-      ((2 : ℝ) ^ (n + 1))⁻¹ := by
-  have hK_pos : 0 < Kcard := Nat.lt_of_lt_of_le (by positivity) hK
-  have hsqrt := airom_sqrt_of_exp_le
-    (adv := adv)
-    (SK := (Scard : ℝ) * (Kcard : ℝ))
-    (num := ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (((q + 1) * T + q : ℕ) : ℝ))
-    (rest := c * (((q + 1) * T : ℕ) : ℝ) / (Kcard : ℝ) + (q.choose 2 : ℝ) / (Ncard : ℝ))
-    (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) (by positivity) fun P hP => by
-      have hp := hbd P hP
-      have harg : Real.log 2 * ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (((q + 1) * T + q : ℕ) : ℝ) /
-          (P : ℝ) = Real.log 2 * (((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (((q + 1) * T + q : ℕ) : ℝ)) /
-          (P : ℝ) := by ring
-      rw [harg] at hp
-      linarith
-  have hSK_ge : (2 : ℝ) ^ n ≤ (Scard : ℝ) * (Kcard : ℝ) := by
-    exact_mod_cast hK.trans (Nat.le_mul_of_pos_left Kcard hS_pos)
-  have hlog : 1 + 2 * Real.log 2 ≤ 3 := by
-    linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)]
-  have hrad : ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (((q + 1) * T + q : ℕ) : ℝ) /
-      ((Scard : ℝ) * (Kcard : ℝ)) ≤
-      ((S : ℝ) / ((Scard : ℝ) * (Kcard : ℝ)) + ((n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n) *
-        (((q + 1) * T + q : ℕ) : ℝ) := by
-    rw [add_mul, add_div, mul_div_right_comm, mul_div_right_comm, ← add_mul]
-    gcongr
-  have ht_sqrt : (1 + 2 * Real.log 2) * Real.sqrt (((S : ℝ) + ((n + 1 : ℕ) : ℝ)) *
-      (((q + 1) * T + q : ℕ) : ℝ) / ((Scard : ℝ) * (Kcard : ℝ))) ≤
-      3 * Real.sqrt (((S : ℝ) / ((Scard : ℝ) * (Kcard : ℝ)) +
-        ((n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n) * (((q + 1) * T + q : ℕ) : ℝ)) :=
-    mul_le_mul hlog (Real.sqrt_le_sqrt hrad) (Real.sqrt_nonneg _) (by norm_num)
-  have h1_le : 1 / ((Scard : ℝ) * (Kcard : ℝ)) ≤ 1 / (2 : ℝ) ^ n := by gcongr
-  have hK_le : c * (((q + 1) * T : ℕ) : ℝ) / (Kcard : ℝ) ≤
-      c * (((q + 1) * T : ℕ) : ℝ) / (2 : ℝ) ^ n := by
-    gcongr
-    exact_mod_cast hK
-  have hN_le : (q.choose 2 : ℝ) / (Ncard : ℝ) ≤ ((q * q : ℕ) : ℝ) / (2 : ℝ) ^ n := by
-    have hch : q.choose 2 ≤ q * q := by
-      rw [Nat.choose_two_right]
-      exact (Nat.div_le_self _ _).trans (Nat.mul_le_mul_left q (Nat.sub_le q 1))
-    exact (div_le_div_of_nonneg_right (by exact_mod_cast hch) (by positivity)).trans
-      (div_le_div_of_nonneg_left (by positivity) (by positivity) (by exact_mod_cast hN))
-  rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hsqrt
-  linarith [show 1 / (2 : ℝ) ^ n + c * (((q + 1) * T : ℕ) : ℝ) / (2 : ℝ) ^ n +
-      ((q * q : ℕ) : ℝ) / (2 : ℝ) ^ n =
-      (1 + c * ((q + 1) * T : ℕ) + (q * q : ℕ)) / (2 : ℝ) ^ n by ring]
+private theorem choose_two_div_le_sq_div {q Ncard n : ℕ} (hN : 2 ^ n ≤ Ncard) :
+    (q.choose 2 : ℝ) / (Ncard : ℝ) ≤ ((q * q : ℕ) : ℝ) / (2 : ℝ) ^ n := by
+  have hch : q.choose 2 ≤ q * q := by
+    rw [Nat.choose_two_right]
+    exact (Nat.div_le_self _ _).trans (Nat.mul_le_mul_left q (Nat.sub_le q 1))
+  exact (div_le_div_of_nonneg_right (by exact_mod_cast hch) (by positivity)).trans
+    (div_le_div_of_nonneg_left (by positivity) (by positivity) (by exact_mod_cast hN))
 
 section Asymptotic
 
@@ -990,8 +932,8 @@ public theorem negligible_airom_saltedSymEncRealRand
           ((n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n) * (poly1 n : ℝ)) +
         (poly2 n : ℝ) / (2 : ℝ) ^ n + ((2 : ℝ) ^ (n + 1))⁻¹ := by
     filter_upwards [hK, hN] with n hKn hRn
-    exact (airom_asymp_step (c := 1) zero_le_one Fintype.card_pos
-      hKn hRn fun P hP => by
+    exact (airom_asymp_step (c := 1) zero_le_one Fintype.card_pos hKn
+      (choose_two_div_le_sq_div hRn) fun P hP => by
         simpa only [Nat.cast_mul, one_mul] using
           airom_saltedSymEncRealRand_le (q := q n) (P := P) (A n) (hA n) hP
             (slack := ((n + 1 : ℕ) : ℝ)) (by positivity)).trans_eq
@@ -1030,8 +972,8 @@ public theorem negligible_airom_saltedSymEncLR
           ((n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n) * (poly1 n : ℝ)) +
         (poly2 n : ℝ) / (2 : ℝ) ^ n + ((2 : ℝ) ^ (n + 1))⁻¹ := by
     filter_upwards [hK, hN] with n hKn hRn
-    exact (airom_asymp_step (c := 2) zero_le_two Fintype.card_pos
-      hKn hRn fun P hP => by
+    exact (airom_asymp_step (c := 2) zero_le_two Fintype.card_pos hKn
+      (choose_two_div_le_sq_div hRn) fun P hP => by
         simpa only [Nat.cast_mul, mul_div_assoc] using
           airom_saltedSymEncLR_le (q := q n) (P := P) (A n) (hA n) hP
             (slack := ((n + 1 : ℕ) : ℝ)) (by positivity)).trans_eq
@@ -1154,15 +1096,6 @@ private theorem succProb_maj_real_eq {N Req : Type} [Fintype N] [Nonempty N] [De
         (sel req 0)]
   rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
     inv_mul_cancel₀ (by exact_mod_cast Fintype.card_ne_zero (α := N)), one_mul]
-
-private theorem pmf_uniform_first_bit_beq {mLen : ℕ} (b : Bool) :
-    ((PMF.uniformOfFintype (BitString (mLen + 1))).bind
-      fun ct => PMF.pure (ct 0 == b)) true = 2⁻¹ := by
-  have hm := Probability.PMF.uniformOfFintype_pi_map_eval (π := fun _ : Fin (mLen + 1) => Bool) 0
-  have hcomp : (fun ct : BitString (mLen + 1) => PMF.pure (ct 0 == b)) =
-      (fun x : Bool => PMF.pure (x == b)) ∘ (fun ct => ct 0) := rfl
-  rw [hcomp, ← PMF.bind_map, hm, PMF.bind_apply, tsum_bool]
-  cases b <;> simp [PMF.uniformOfFintype_apply]
 
 /-- **Unsalted IND$-CPA Constant-Advantage Break.** Exact advantage `1 / 4` with `S >= |N|` bits.
 -/
