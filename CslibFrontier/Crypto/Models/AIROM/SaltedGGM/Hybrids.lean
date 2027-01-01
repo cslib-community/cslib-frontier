@@ -16,8 +16,8 @@ import Mathlib.Tactic.Linarith
 /-!
 # Hybrid Infrastructure for Salted GGM Tree PRF Bounds
 
-Internal helper module supplying bit-string prefix/suffix splitting, product completion laws, and
-lazy prefix-table hybrid loops for `CslibFrontier.Crypto.Models.AIROM.SaltedGGM.Engine`.
+Internal helper module supplying bit-string prefix/suffix splitting and lazy prefix-table
+hybrid loops for `CslibFrontier.Crypto.Models.AIROM.SaltedGGM.Engine`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedGGM
@@ -370,7 +370,9 @@ public theorem eval_ggmLevelLoop_zero
         (saltedGgmLoop a (ggmEvalM a (f default)) B r st).run (fun x => pure (H x)) := by
     intro r st
     induction r generalizing st with
-    | zero => unfold saltedGgmLoop; rfl
+    | zero =>
+      unfold saltedGgmLoop
+      rfl
     | succ r' ih =>
       unfold saltedGgmLoop
       simp only [run_bind]
@@ -408,7 +410,9 @@ public theorem eval_ggmLevelLoop_depth
         (saltedGgmLoop a (fun x => pure (f x)) B r st).run (fun x => pure (H x)) := by
     intro r st
     induction r generalizing st with
-    | zero => unfold saltedGgmLoop; rfl
+    | zero =>
+      unfold saltedGgmLoop
+      rfl
     | succ r' ih =>
       unfold saltedGgmLoop
       simp only [run_bind]
@@ -724,6 +728,28 @@ public theorem eval_ggmHybrid_eq_bind_u
             (mode' := some (H (a, false, u), H (a, true, u))) B r' (k + 1)
             (Or.inl (Nat.lt_succ_self k)) (Nat.lt_succ_self k)]
 
+private theorem uniform_bind_swap2 {α : Type} (F : Seed → Seed → Seed → Seed → PMF α) :
+    (PMF.uniformOfFintype Seed).bind (fun v0 =>
+      (PMF.uniformOfFintype Seed).bind (fun v1 =>
+        (PMF.uniformOfFintype Seed).bind (fun w0 =>
+          (PMF.uniformOfFintype Seed).bind (fun w1 => F w0 w1 v0 v1)))) =
+    (PMF.uniformOfFintype Seed).bind (fun w0 =>
+      (PMF.uniformOfFintype Seed).bind (fun w1 =>
+        (PMF.uniformOfFintype Seed).bind (fun v0 =>
+          (PMF.uniformOfFintype Seed).bind (fun v1 => F w0 w1 v0 v1)))) := by
+  conv_lhs =>
+    arg 2
+    ext v0
+    rw [PMF.bind_comm]
+  rw [PMF.bind_comm]
+  congr 1
+  funext w0
+  conv_lhs =>
+    arg 2
+    ext v0
+    rw [PMF.bind_comm]
+  rw [PMF.bind_comm]
+
 /-- Pull the fresh pair `(v0, v1)` for the `j`-th newly queried `i`-bit prefix outside
 `ggmStepLoop` at index `j + 1`. -/
 public theorem eval_ggmHybrid_succ_eq_bind_v
@@ -764,22 +790,7 @@ public theorem eval_ggmHybrid_succ_eq_bind_v
           simp only [ggmStepPair, hlt, hlt', ↓reduceIte, run_bind, run_sample, run_pure,
             run_ggmEvalM, pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform,
             ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-          have hswap (F : Seed → Seed → Seed → Seed → PMF Bool) :
-              (PMF.uniformOfFintype Seed).bind (fun v0 =>
-                (PMF.uniformOfFintype Seed).bind (fun v1 =>
-                  (PMF.uniformOfFintype Seed).bind (fun w0 =>
-                    (PMF.uniformOfFintype Seed).bind (fun w1 => F w0 w1 v0 v1)))) =
-              (PMF.uniformOfFintype Seed).bind (fun w0 =>
-                (PMF.uniformOfFintype Seed).bind (fun w1 =>
-                  (PMF.uniformOfFintype Seed).bind (fun v0 =>
-                    (PMF.uniformOfFintype Seed).bind (fun v1 => F w0 w1 v0 v1)))) := by
-            conv_lhs => arg 2; ext v0; rw [PMF.bind_comm]
-            rw [PMF.bind_comm]
-            congr 1
-            funext w0
-            conv_lhs => arg 2; ext v0; rw [PMF.bind_comm]
-            rw [PMF.bind_comm]
-          rw [hswap]
+          rw [uniform_bind_swap2]
           congr 1
           funext w0
           congr 1

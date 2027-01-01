@@ -42,7 +42,7 @@ private noncomputable def sampleMissing : Option Seed → PMF Seed
   | none => PMF.uniformOfFintype Seed
 
 /-- Complete a partial map `alpha -> Option Seed` by sampling missing entries uniformly. -/
-public noncomputable def completeMap {α : Type} [Fintype α] [DecidableEq α]
+public noncomputable def completeMap {α : Type} [Fintype α]
     (m : α → Option Seed) : PMF (α → Seed) :=
   Probability.PMF.pi fun p => sampleMissing (m p)
 
@@ -90,7 +90,7 @@ public theorem completeMap_bind_update_none {α : Type} [Fintype α] [DecidableE
   exact congrArg Probability.PMF.pi (Function.update_eq_self_iff.mpr (by simp [hp, sampleMissing]))
 
 /-- Support functions of `completeMap m` agree with every defined entry of `m`. -/
-public theorem completeMap_support_of_some {α : Type} [Fintype α] [DecidableEq α]
+public theorem completeMap_support_of_some {α : Type} [Fintype α]
     (m : α → Option Seed) (p : α) (u : Seed) (hm : m p = some u)
     {f : α → Seed} (hf : f ∈ (completeMap m).support) :
     f p = u := by

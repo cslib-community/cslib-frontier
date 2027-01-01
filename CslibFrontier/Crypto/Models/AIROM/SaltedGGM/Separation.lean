@@ -49,10 +49,10 @@ open scoped NNReal Probability
 
 /-! ### Unsalted Two-Query Table Distinguisher -/
 
-private noncomputable def unsaltedPairEmb {Seed : Type} [Fintype Seed] [DecidableEq Seed]
+private noncomputable def unsaltedPairEmb {Seed : Type} [Fintype Seed]
     {S : ℕ} (hS : Fintype.card Seed * Fintype.card Seed ≤ S) :
     (Seed × Seed → Bool) ↪ BitString S :=
-  open scoped Classical in
+  letI := Classical.decEq Seed
   Classical.choice (Function.Embedding.nonempty_of_card_le (by
     rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_prod]
     simpa [BitString] using Nat.pow_le_pow_right two_pos hS))
@@ -67,8 +67,7 @@ private noncomputable def unsaltedGgmTable {Seed : Type} (d : ℕ)
 /-- Zero-RO-query, two-PRF-query preprocessing distinguisher against the unsalted (`Salt = Unit`)
 depth-`d` GGM tree PRF: stores the Boolean image predicate of
 `k |-> (ggmEval H () k 0^d, ggmEval H () k 1^d)` in `S >= |Seed| * |Seed|` advice bits. -/
-public noncomputable def unsaltedGgmTableAdversary {Seed : Type}
-    [Fintype Seed] [DecidableEq Seed] {d S : ℕ}
+public noncomputable def unsaltedGgmTableAdversary {Seed : Type} [Fintype Seed] {d S : ℕ}
     (hS : Fintype.card Seed * Fintype.card Seed ≤ S) :
     AIROMAdversary (Unit × Bool × Seed) Seed S
       (Unit × Option (Option Seed × Seed)) ((BitString d × Option Seed) ⊕ Bool) where
@@ -81,7 +80,7 @@ public noncomputable def unsaltedGgmTableAdversary {Seed : Type}
 
 /-- `unsaltedGgmTableAdversary` makes zero online random-oracle queries. -/
 @[simp] public theorem isQueryBounded_unsaltedGgmTableAdversary {Seed : Type}
-    [Fintype Seed] [DecidableEq Seed] {d S : ℕ}
+    [Fintype Seed] {d S : ℕ}
     (hS : Fintype.card Seed * Fintype.card Seed ≤ S) :
     (unsaltedGgmTableAdversary (d := d) hS).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ c => by
@@ -119,8 +118,7 @@ private theorem prob_unsaltedReal_eq_one {Seed : Type}
     simp only [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
       Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_unique, Nat.cast_one, inv_one,
       one_mul, Finset.univ_unique, PUnit.default_eq_unit, hrun H, mul_one,
-      Finset.sum_const, Finset.card_univ, nsmul_eq_mul, Finset.card_singleton, Nat.cast_one,
-      one_mul]
+      Finset.sum_const, Finset.card_univ, nsmul_eq_mul, Finset.card_singleton]
     exact mul_inv_cancel₀ (Nat.cast_ne_zero (R := ℝ).mpr (Fintype.card_ne_zero (α := Seed)))
   rw [saltedGgmRealGame, airomGame, Probability.PMF.bind_apply_toReal]
   simp_rw [hinner, mul_one]
@@ -142,13 +140,16 @@ private theorem uniform_pair_law {Seed : Type} [Fintype Seed] [Nonempty Seed]
     { toFun := fun f => ((f x0, f x1), fun r => f r.val)
       invFun := fun p x =>
         if h0 : x = x0 then p.1.1 else if h1 : x = x1 then p.1.2 else p.2 ⟨x, h0, h1⟩
-      left_inv := fun f => funext fun x => by dsimp only; split_ifs <;> simp_all
+      left_inv := fun f => funext fun x => by
+        dsimp only
+        split_ifs <;> simp_all
       right_inv := fun p => by
         refine Prod.ext (Prod.ext (by simp) (by simp [hne.symm])) (funext fun r => ?_)
         simp [r.property.1, r.property.2] }
   have h1 : (PMF.uniformOfFintype (BitString d → Seed)).map (fun f => (f x0, f x1)) =
       ((PMF.uniformOfFintype (BitString d → Seed)).map e).map Prod.fst := by
-    rw [PMF.map_comp]; rfl
+    rw [PMF.map_comp]
+    rfl
   change (PMF.uniformOfFintype (BitString d → Seed)).map (fun f => (f x0, f x1)) = _
   rw [h1, Probability.PMF.uniformOfFintype_map_equiv e]
   ext p
@@ -165,8 +166,7 @@ private theorem uniform_pair_law {Seed : Type} [Fintype Seed] [Nonempty Seed]
     mul_comm ((Fintype.card Seed : ENNReal)⁻¹ * _), ← mul_assoc,
     ENNReal.mul_inv_cancel hR_ne (ENNReal.natCast_ne_top _), one_mul]
 
-private theorem eval_unsaltedIdeal_run {Seed : Type}
-    [Fintype Seed] [Nonempty Seed] [DecidableEq Seed] {d S : ℕ}
+private theorem eval_unsaltedIdeal_run {Seed : Type} [Fintype Seed] {d S : ℕ}
     (hS : Fintype.card Seed * Fintype.card Seed ≤ S)
     (H : Unit × Bool × Seed → Seed) (f : BitString d → Seed) :
     ProbComp.eval ((saltedGgmLoop () (fun x => pure (f x))
@@ -285,7 +285,9 @@ public theorem salted_vs_unsalted_ggm_separation :
     have hrad : 2 * Real.log 2 * ((4096 : ℝ) + 6) * (((2 + 1) * 0 + 2 * 1 : ℕ) : ℝ) *
         ((2 * 1 : ℕ) : ℝ) / ((2 ^ 32 : ℝ) * 64) ≤ (1 / 64 : ℝ) ^ 2 := by
       have : 2 * Real.log 2 * ((4096 : ℝ) + 6) * 2 * 2 / ((2 ^ 32 : ℝ) * 64) ≤
-          2 * 1 * 4102 * 2 * 2 / ((2 ^ 32 : ℝ) * 64) := by gcongr; norm_num
+          2 * 1 * 4102 * 2 * 2 / ((2 ^ 32 : ℝ) * 64) := by
+        gcongr
+        norm_num
       norm_num at this ⊢
       exact this.trans (by norm_num)
     have hsq : 2 * Real.sqrt (2 * Real.log 2 * ((4096 : ℝ) + 6) *
@@ -314,8 +316,9 @@ private example :
       (bfromGame ({ fixed := ∅, card_le := by simp, vals := fun _ => 0 } :
         BitFixingOracle (Fin 4 × Bool × Fin 16) (Fin 16) 0)
         (saltedGgmIdealExp (State := Unit) 1 1) fun _ => pure (Sum.inr false)) : ℝ) ≤ 1 / 8 :=
-  (bfrom_saltedGgm_le _ _ fun _ => OracleComp.IsCostBounded.pure _ 0).trans_eq
-    (by simp; norm_num)
+  (bfrom_saltedGgm_le _ _ fun _ => OracleComp.IsCostBounded.pure _ 0).trans_eq (by
+    simp
+    norm_num)
 
 private example :
     (Game.advantage
@@ -362,6 +365,8 @@ private example :
       (saltedGgmIdealGame (Salt := Unit) 1 2
         (unsaltedGgmTableAdversary (Seed := Fin 4) (d := 1) (S := 16) (by decide))) : ℝ) :=
   (advantage_unsaltedGgmTableAdversary_ge (Seed := Fin 4) (d := 1) (le_refl 1)
-    (by decide)).trans_eq' (by simp; norm_num)
+    (by decide)).trans_eq' (by
+      simp
+      norm_num)
 
 end Cslib.Crypto.AIROM.SaltedGGM
