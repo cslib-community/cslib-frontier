@@ -45,12 +45,12 @@ register_result "airom-salted-target-collision-resistance" where
     x <- X and accepts x' != x with H (a, x) = H (a, x'); bfrom_saltedSpr_le proves the \
     (P, T)-BF-ROM bound P / (|K| * |X|) + P / (|K| * |R|) + (T + 1) / |R|, replacing the \
     quadratic birthday term (T + 1)^2 / |R| of SaltedCollision with the linear term (T + 1) / |R| \
-    and shrinking P / |K| by min(|X|, |R|). For two-stage TCR / UOWHF (saltedTcrExp, \
-    saltedTcrGame), stage 1 commits to target x and state st before a uniform salt a <- K is \
-    revealed and stage 2 outputs x'; bfrom_saltedTcr_le proves the asymmetric (P, T_1, T_2)-BF-ROM \
-    bound (P + T_1) / |K| + (T_2 + 1) / |R| (charging T_1 / |K| for stage-1 queries hitting the \
-    uniform salt a, matching O(S * T / |K| + T / |R|) in AI-ROM). Lifting via \
-    airom_to_bfrom_search_of_le yields concrete and asymptotic AI-ROM bounds \
+    and shrinking P / |K| by min(|X|, |R|) up to a factor of 2. For two-stage TCR / UOWHF \
+    (saltedTcrExp, saltedTcrGame), stage 1 commits to target x and state st before a uniform \
+    salt a <- K is revealed and stage 2 outputs x'; bfrom_saltedTcr_le proves the asymmetric \
+    (P, T_1, T_2)-BF-ROM bound (P + T_1) / |K| + (T_2 + 1) / |R| (charging T_1 / |K| for \
+    stage-1 queries hitting the uniform salt a, matching O(S * T / |K| + T / |R|) in AI-ROM). \
+    Lifting via airom_to_bfrom_search_of_le yields concrete and asymptotic AI-ROM bounds \
     (negligible_airom_saltedSpr requires only \
     (S n + n + 1) * 2 ^ n <= |K n| * min(|X n|, |R n|) and 2 ^ n <= |R n| for polynomial T; \
     negligible_airom_saltedTcr covers polynomial (S, T) with 2 ^ n <= |K n| and 2 ^ n <= |R n|). \

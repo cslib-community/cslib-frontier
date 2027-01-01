@@ -295,7 +295,6 @@ private theorem cylinderAcc_optTcr_fresh_le {P : ℕ} (O : BitFixingOracle (K ×
       (a, x) ∈ J → FreshTarget O a x J z →
       cylinderAcc O.toPMF J z (optTcrCheck a x p) ≤
         (((k + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ)) * (1 / (Fintype.card R : ℝ) ^ J.card) := by
-  have hR : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos (α := R)
   induction hp with
   | pure o n =>
     intro J hJI z hax hf
@@ -304,45 +303,37 @@ private theorem cylinderAcc_optTcr_fresh_le {P : ℕ} (O : BitFixingOracle (K ×
   | liftBind q cont n _ ih =>
     intro J hJI z hax hf
     rw [optTcrCheck_bind]
+    have hle : n + 1 ≤ n + 1 + 1 := Nat.le_succ _
     cases q with
-    | inl m =>
-      simp only [Sum.elim_inl, add_zero]
-      exact cylinderAcc_query_inl_le _ _ _ m _ fun i => ih i J hJI z hax hf
+    | inl m => simpa only [Sum.elim_inl, add_zero] using
+        cylinderAcc_query_inl_le _ _ _ m _ fun i => ih i J hJI z hax hf
     | inr q =>
       simp only [Sum.elim_inr]
       by_cases hqI : q ∈ O.fixed
-      · rw [cylinderAcc_query_inr_fixed O.toPMF J z (fun H hH => (O.mem_support_toPMF_iff H).mp hH)
-          hqI]
-        exact (ih (O.vals q) J hJI z hax hf).trans (mul_le_mul_of_nonneg_right
-          (div_le_div_of_nonneg_right (Nat.cast_le.mpr (Nat.succ_le_succ (Nat.le_succ n))) hR.le)
-          (by positivity))
+      · rw [cylinderAcc_query_inr_fixed O.toPMF J z
+          (fun H hH => (O.mem_support_toPMF_iff H).mp hH) hqI]
+        exact (ih (O.vals q) J hJI z hax hf).trans (by gcongr)
       by_cases hqJ : q ∈ J
       · rw [cylinderAcc_query_inr_mem O.toPMF z hqJ]
-        exact (ih (z q) J hJI z hax hf).trans (mul_le_mul_of_nonneg_right
-          (div_le_div_of_nonneg_right (Nat.cast_le.mpr (Nat.succ_le_succ (Nat.le_succ n))) hR.le)
-          (by positivity))
+        exact (ih (z q) J hJI z hax hf).trans (by gcongr)
       rw [cylinderAcc_split_coord O.toPMF z hqJ]
       have hJI' : Disjoint (insert q J) O.fixed := Finset.disjoint_insert_left.mpr ⟨hqI, hJI⟩
       have hcard' : (insert q J).card = J.card + 1 := Finset.card_insert_of_notMem hqJ
       refine (Finset.sum_le_sum (g := fun r : R =>
           (if r = z (a, x) then 1 / (Fintype.card R : ℝ) ^ (J.card + 1) else 0) +
             (((n + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ)) *
-              (1 / (Fintype.card R : ℝ) ^ (J.card + 1))) fun r _ => ?_).trans ?_
+              (1 / (Fintype.card R : ℝ) ^ (J.card + 1))) fun r _ => ?_).trans_eq ?_
       · by_cases hry : r = z (a, x)
-        · rw [ite_eq_left hry]
-          have h := cylinderAcc_le_cylinder O.toPMF (insert q J) (Function.update z q r)
-            (optTcrCheck a x (cont r))
-          rw [O.toPMF_cylinder_toReal hJI', hcard'] at h
-          exact le_add_of_le_of_nonneg h (by positivity)
+        · rw [ite_eq_left hry, ← hcard', ← O.toPMF_cylinder_toReal hJI']
+          exact le_add_of_le_of_nonneg (cylinderAcc_le_cylinder _ _ _ _) (by positivity)
         · rw [ite_eq_right hry, zero_add]
           simpa only [hcard'] using ih r (insert q J) hJI' (Function.update z q r)
             (Finset.mem_insert_of_mem hax) (freshTarget_insert_ne hax hf hqJ hry)
       · rw [Finset.sum_add_distrib, Finset.sum_ite_eq', ite_eq_left (Finset.mem_univ _),
           Finset.sum_const, Finset.card_univ, nsmul_eq_mul, pow_succ]
-        exact le_of_eq (by
-          push_cast
-          field_simp [hR.ne']
-          ring)
+        push_cast
+        field_simp [Nat.cast_ne_zero.mpr (Fintype.card_ne_zero (α := R))]
+        ring
 
 private theorem cylinderAcc_target_step {P : ℕ} (O : BitFixingOracle (K × X) R P)
     {a : K} {x : X} {J : Finset (K × X)} (hJI : Disjoint J O.fixed) {z : K × X → R}
@@ -395,16 +386,13 @@ private theorem cylinderAcc_optTcr_unq_pure {P : ℕ} (O : BitFixingOracle (K ×
     simp only [optTcrCheck, pure_bind, cylinderAcc_pure_false]
     positivity
   | some x' =>
-    change cylinderAcc O.toPMF J z (tcrCheck a x (pure x')) ≤ _
-    rw [tcrCheck_pure_eq]
+    simp only [optTcrCheck, pure_bind, tcrCheck_pure_eq]
     refine cylinderAcc_target_step O hJI htO htJ (n := 0) _ fun y hf => ?_
-    have h := cylinderAcc_optTcr_fresh_pure O
-      (Finset.disjoint_insert_left.mpr ⟨htO, hJI⟩) (Finset.mem_insert_self _ _) hf (some x')
-    change cylinderAcc O.toPMF (insert (a, x) J) (Function.update z (a, x) y)
-      (tcrCheck a x (pure x')) ≤ _ at h
-    rw [tcrCheck_pure_eq, cylinderAcc_query_inr_mem O.toPMF _ (Finset.mem_insert_self _ _),
-      Function.update_self, Finset.card_insert_of_notMem htJ] at h
-    simpa using h
+    simpa only [optTcrCheck, pure_bind, tcrCheck_pure_eq, Nat.zero_add, Nat.cast_one,
+      cylinderAcc_query_inr_mem O.toPMF _ (Finset.mem_insert_self _ _),
+      Function.update_self, Finset.card_insert_of_notMem htJ] using
+      cylinderAcc_optTcr_fresh_pure O (Finset.disjoint_insert_left.mpr ⟨htO, hJI⟩)
+        (Finset.mem_insert_self _ _) hf (some x')
 
 private theorem cylinderAcc_optTcr_unq_le {P : ℕ} (O : BitFixingOracle (K × X) R P)
     {a : K} {x : X} (htO : (a, x) ∉ O.fixed)
@@ -413,7 +401,6 @@ private theorem cylinderAcc_optTcr_unq_le {P : ℕ} (O : BitFixingOracle (K × X
       cylinderAcc O.toPMF J z (optTcrCheck a x p) ≤
         ((((saltPts a O.fixed).card + (saltPts a J).card + k + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ)) *
           (1 / (Fintype.card R : ℝ) ^ J.card) := by
-  have hR : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos (α := R)
   induction hp with
   | pure o n =>
     intro J hJI z htJ
@@ -426,8 +413,7 @@ private theorem cylinderAcc_optTcr_unq_le {P : ℕ} (O : BitFixingOracle (K × X
     have hle1 : (saltPts a O.fixed).card + (saltPts a J).card + n + 1 ≤
         (saltPts a O.fixed).card + (saltPts a J).card + (n + 1) + 1 := by omega
     cases q with
-    | inl m =>
-      simpa only [Sum.elim_inl, add_zero] using
+    | inl m => simpa only [Sum.elim_inl, add_zero] using
         cylinderAcc_query_inl_le _ _ _ m _ fun i => ih i J hJI z htJ
     | inr q =>
       simp only [Sum.elim_inr]
@@ -440,31 +426,25 @@ private theorem cylinderAcc_optTcr_unq_le {P : ℕ} (O : BitFixingOracle (K × X
         exact (ih (z q) J hJI z htJ).trans (by gcongr)
       by_cases hqt : q = (a, x)
       · subst hqt
-        refine (cylinderAcc_target_step O hJI htO htJ (fun y => optTcrCheck a x (cont y))
-          fun y hf => by
-            simpa only [Finset.card_insert_of_notMem htJ] using
-              cylinderAcc_optTcr_fresh_le O (hcont y) (insert (a, x) J)
-                (Finset.disjoint_insert_left.mpr ⟨htO, hJI⟩)
-                (Function.update z (a, x) y) (Finset.mem_insert_self _ _) hf).trans (by gcongr)
+        refine (cylinderAcc_target_step O hJI htO htJ (n := n) (fun y => optTcrCheck a x (cont y))
+          fun y hf => ?_).trans (by gcongr)
+        simpa only [Finset.card_insert_of_notMem htJ] using cylinderAcc_optTcr_fresh_le O
+          (hcont y) (insert (a, x) J) (Finset.disjoint_insert_left.mpr ⟨htO, hJI⟩)
+          (Function.update z (a, x) y) (Finset.mem_insert_self _ _) hf
       rw [cylinderAcc_split_coord O.toPMF z hqJ]
-      have hJI' : Disjoint (insert q J) O.fixed := Finset.disjoint_insert_left.mpr ⟨hqI, hJI⟩
-      have htJ' : (a, x) ∉ insert q J := by simp [Ne.symm hqt, htJ]
-      have hs_le : (saltPts a (insert q J)).card ≤ (saltPts a J).card + 1 := by
-        unfold saltPts
-        rw [Finset.filter_insert]
-        split_ifs
-        · exact Finset.card_insert_le _ _
-        · exact Nat.le_succ _
+      have hs_le : (saltPts a (insert q J)).card ≤ (saltPts a J).card + 1 :=
+        (Finset.card_le_card fun u hu => by simp_all [saltPts]).trans (Finset.card_insert_le q _)
       have hle : (saltPts a O.fixed).card + (saltPts a (insert q J)).card + n + 1 ≤
           (saltPts a O.fixed).card + (saltPts a J).card + (n + 1) + 1 := by omega
       refine (Finset.sum_le_sum (g := fun _ : R =>
         ((((saltPts a O.fixed).card + (saltPts a J).card + (n + 1) + 1 : ℕ) : ℝ) /
           (Fintype.card R : ℝ)) * (1 / (Fintype.card R : ℝ) ^ (J.card + 1))) fun r _ =>
-        (ih r (insert q J) hJI' (Function.update z q r) htJ').trans (by
+        (ih r _ (Finset.disjoint_insert_left.mpr ⟨hqI, hJI⟩) (Function.update z q r)
+          (by simp [Ne.symm hqt, htJ])).trans (by
           rw [Finset.card_insert_of_notMem hqJ]
           gcongr)).trans_eq ?_
       rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, pow_succ]
-      field_simp [hR.ne']
+      field_simp [Nat.cast_ne_zero.mpr (Fintype.card_ne_zero (α := R))]
 
 private noncomputable def tcrStage1Prog [Nonempty K]
     (B₁ : ProbOracleComp (fun _ : K × X => R) ((X × State) ⊕ X))
