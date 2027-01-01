@@ -92,13 +92,17 @@ section SliceBridge
 
 variable {Salt G M State : Type} {p : ℕ}
 
-private def sliceSimHandler [DecidableEq Salt] [DecidableEq G]
+/-- Routes queries on the `(a, pk)`-slice to the lazy random oracle and answers all other
+domain points using the fixed ambient oracle `H0`. -/
+public def sliceSimHandler [DecidableEq Salt] [DecidableEq G]
     (a : Salt) (pk : G) (H₀ : SchnorrDomain Salt G M → ZMod p) :
     SchnorrDomain Salt G M → ProbOracleComp (fun _ : G × M => ZMod p) (ZMod p)
   | (a', pk', x) =>
     if a' = a ∧ pk' = pk then ProbOracleComp.query x else pure (H₀ (a', pk', x))
 
-private theorem uniform_plant_eq_lazy {α : Type}
+/-- Replacing the `(a, pk)`-slice of `H0` with a uniform oracle via `plantOracle` yields the
+same output distribution as simulating queries against the lazy `ROMSignature.oracle`. -/
+public theorem uniform_plant_eq_lazy {α : Type}
     [DecidableEq Salt] [Fintype G] [DecidableEq G] [Fintype M] [DecidableEq M] [NeZero p]
     (a : Salt) (pk : G) (H₀ : SchnorrDomain Salt G M → ZMod p)
     (prog : ProbOracleComp (fun _ : SchnorrDomain Salt G M => ZMod p) α) :
@@ -123,12 +127,15 @@ private theorem uniform_plant_eq_lazy {α : Type}
 variable [AddCommGroup G] [Module (ZMod p) G] [NeZero p]
   [DecidableEq Salt] [DecidableEq G] [DecidableEq M]
 
-private noncomputable abbrev schnorrFixedScheme (g : G) (sk : ZMod p) :
+/-- Fiat-Shamir Schnorr signature scheme with fixed key pair `(sk, sk * g)`. -/
+public noncomputable abbrev schnorrFixedScheme (g : G) (sk : ZMod p) :
     ROMSignature.Scheme G (ZMod p × G) M (G × ZMod p) (G × M) (ZMod p) :=
   SigmaProtocol.fiatShamir (sliceHashPoint M G)
     (SigmaProtocol.schnorr (Function.Embedding.refl (ZMod p)) g) (PMF.pure (sk, sk • g))
 
-private noncomputable def routedHandler (g : G) (a : Salt) (sk : ZMod p)
+/-- Stateful `ROMSignature.handler` adapter routing signing and slice-oracle queries through
+`routeSlice` for a fixed ambient oracle `H0`. -/
+public noncomputable def routedHandler (g : G) (a : Salt) (sk : ZMod p)
     (H₀ : SchnorrDomain Salt G M → ZMod p) :
     (r : M ⊕ SchnorrDomain Salt G M) →
       StateT (List ((G × M) × ZMod p) × List M) PMF
@@ -137,7 +144,9 @@ private noncomputable def routedHandler (g : G) (a : Salt) (sk : ZMod p)
     (ROMSignature.handler (schnorrFixedScheme (M := M) g sk) (sk, sk • g))
     (routeSlice a (sk • g) H₀ r)
 
-private noncomputable abbrev schnorrFinishGame (g : G) (pk : G) :
+/-- Final verification predicate checking a candidate Schnorr forgery against the lazy hash cache
+and signing log. -/
+public noncomputable abbrev schnorrFinishGame (g : G) (pk : G) :
     (M × (G × ZMod p)) × (List ((G × M) × ZMod p) × List M) → PMF Bool :=
   ForkingReduction.finishGame
     (FiatShamir.check (sliceHashPoint M G)
@@ -196,18 +205,21 @@ private theorem schnorr_verify_eq_decide (g pk R : G) (c z : ZMod p) (m : M) (lo
   simp only [decide_eq_true_eq, Bool.and_eq_true, Bool.not_eq_true', List.contains_eq_mem,
     decide_eq_false_iff_not, hv, and_comm]
 
-private theorem runWith_saltedSchnorrLoop_le
+/-- Step 2 loop simulation bound: running `saltedSchnorrLoop` against the lazy slice oracle
+succeeds with probability at most running `toForgerLoop` under `routedHandler` followed by
+`schnorrFinishGame`. -/
+public theorem runWith_saltedSchnorrLoop_le
     (g : G) (a : Salt) (sk : ZMod p) (H₀ : SchnorrDomain Salt G M → ZMod p)
     (B : SchnorrOnline Salt G M State p) :
     ∀ (rem : ℕ) (log : List M) (st : Option (State × SchnorrSig G p))
       (cache : List ((G × M) × ZMod p)),
-      ((ProbOracleComp.runWith (ROMSignature.oracle (ZMod p))
+      Pr[(ProbOracleComp.runWith (ROMSignature.oracle (ZMod p))
         (ProbOracleComp.simulate (sliceSimHandler a (sk • g) H₀)
-          (saltedSchnorrLoop g a sk B rem log st)) cache).map Prod.fst) true ≤
-      ((ProbOracleComp.runWith (routedHandler g a sk H₀)
+          (saltedSchnorrLoop g a sk B rem log st)) cache).map Prod.fst] ≤
+      Pr[(ProbOracleComp.runWith (routedHandler g a sk H₀)
         (toForgerLoop a (sk • g) B rem st) (cache, log)).bind
-        (schnorrFinishGame g (sk • g))) true
-  | rem, log, st, cache => by
+        (schnorrFinishGame g (sk • g))]
+  | rem, log, st, cache => ENNReal.toReal_mono (PMF.apply_ne_top _ _) <| by
     rw [saltedSchnorrLoop, toForgerLoop]
     simp only [simulate_bind, runWith_bind, PMF.map_bind, PMF.bind_bind,
       runWith_simulate_inr_eq, PMF.bind_map]
@@ -234,8 +246,9 @@ private theorem runWith_saltedSchnorrLoop_le
           pmf_norm]
         refine Probability.PMF.bind_apply_mono_on_support _ _ fun r _ =>
           Probability.PMF.bind_apply_mono_on_support _ _ fun (c, cache'') _ => ?_
-        exact runWith_saltedSchnorrLoop_le g a sk H₀ B rem' (m :: log)
-          (some (st', ⟨r • g, r + c * sk⟩)) cache''
+        exact (ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
+          (runWith_saltedSchnorrLoop_le g a sk H₀ B rem' (m :: log)
+            (some (st', ⟨r • g, r + c * sk⟩)) cache'')
 
 end SliceBridge
 
@@ -256,18 +269,20 @@ public noncomputable def extractAccept {p : ℕ} [Fact p.Prime] [Module (ZMod p)
   | some sk' => return decide (sk' • g = sk • g)
 
 omit [Fintype Salt] [Nonempty Salt] [Fintype M] in
-private theorem fork_isSome_le_extractAccept {p q T : ℕ} [Fact p.Prime] [Module (ZMod p) G]
+/-- Step 2 forking-to-extractor bound: whenever `Forking.fork` succeeds on the Fiat-Shamir
+forking program for `sliceForger`, `extractAccept` accepts under the ambient oracle `H0`. -/
+public theorem fork_isSome_le_extractAccept {p q T : ℕ} [Fact p.Prime] [Module (ZMod p) G]
     (g : G) {B : SchnorrOnline Salt G M State p} (hB : ∀ c, (B c).IsQueryBounded T)
     (H₀ : SchnorrDomain Salt G M → ZMod p) (a : Salt) (sk : ZMod p) :
-    (Forking.fork
+    Pr[(Forking.fork
       ((PMF.pure (sk, sk • g)).bind fun key =>
         FiatShamir.coins (schnorrSimulate (p := p) g) (sliceForger a (sk • g) H₀ q B)
           (q + (q + 1) * T) key.2)
       (OracleComp.forkingAlgorithm (Classical.arbitrary (ZMod p)) ((q + 1) * T + 1)
         (FiatShamir.forkingProgram (sliceHashPoint M G)
           (SigmaProtocol.schnorr (Function.Embedding.refl (ZMod p)) g)
-          (sliceForger a (sk • g) H₀ q B)))).map Option.isSome true ≤
-      ProbComp.eval ((extractAccept g q T B a sk).run fun d => pure (H₀ d)) true := by
+          (sliceForger a (sk • g) H₀ q B)))).map Option.isSome] ≤
+      Pr[(extractAccept g q T B a sk).run fun d => pure (H₀ d)] := by
   have halg : OracleComp.forkingAlgorithm (Classical.arbitrary (ZMod p)) ((q + 1) * T + 1)
         (FiatShamir.forkingProgram (sliceHashPoint M G)
           (SigmaProtocol.schnorr (Function.Embedding.refl (ZMod p)) g)
@@ -285,6 +300,7 @@ private theorem fork_isSome_le_extractAccept {p q T : ℕ} [Fact p.Prime] [Modul
     funext fun
       | none => rfl
       | some _ => rfl
+  refine ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_
   rw [PMF.pure_bind, halg, his, ← PMF.map_comp, ← eval_run_schnorrForkExtractor_eq_fork,
     ← PMF.bind_pure_comp, extractAccept, run_bind, ProbComp.eval_bind]
   refine Probability.PMF.bind_apply_mono_on_support _ _ fun res hres => ?_
@@ -313,8 +329,7 @@ public theorem fixed_oracle_slice_le {p q T : ℕ} [Fact p.Prime] [Module (ZMod 
       (Game.succProbability (ROMSignature.eufCmaGame (schnorrFixedScheme (M := M) g sk)
         (sliceForger a (sk • g) H₀ q B)) : ℝ) := by
     rw [Game.coe_succProbability, uniform_plant_eq_lazy, eufCmaGame_sliceForger_eq]
-    exact ENNReal.toReal_mono (PMF.apply_ne_top _ _)
-      (runWith_saltedSchnorrLoop_le g a sk H₀ B q [] none [])
+    exact runWith_saltedSchnorrLoop_le g a sk H₀ B q [] none []
   have hfs := SigmaProtocol.succProbability_eufCmaGame_le_fork_of_closeTo
     (sliceHashPoint M G) (P := SigmaProtocol.schnorr (Function.Embedding.refl (ZMod p)) g)
     (keyGen := PMF.pure (sk, sk • g)) (R := fun x y => x • g = y)
@@ -326,7 +341,9 @@ public theorem fixed_oracle_slice_le {p q T : ℕ} [Fact p.Prime] [Module (ZMod 
     (fun key _ t => (SigmaProtocol.schnorr_commit_map_fst_le hg key.1 key.2 t).trans_eq
       (by rw [ENNReal.coe_inv (Nat.cast_ne_zero.mpr (NeZero.ne p)), ENNReal.coe_natCast]))
     (sliceForger a (sk • g) H₀ q B) (callBounded_sliceForger a (sk • g) H₀ hB)
-    (PMF.apply_ne_top _ _) (fork_isSome_le_extractAccept g hB H₀ a sk)
+    (PMF.apply_ne_top _ _)
+    ((ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
+      (fork_isSome_le_extractAccept g hB H₀ a sk))
   refine (hreal.trans hfs).trans_eq ?_
   simp only [ZMod.card, NNReal.coe_inv, NNReal.coe_natCast, NNReal.coe_zero, mul_zero, add_zero,
     div_eq_mul_inv, Nat.cast_add, Nat.cast_mul, Nat.cast_one]
