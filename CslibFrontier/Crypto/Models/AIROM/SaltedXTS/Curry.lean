@@ -376,8 +376,10 @@ public theorem bfrom_curriedLR_le [Fintype Salt] [Nonempty Salt] [DecidableEq Sa
 @[expose] public def curryOracleEquiv :
     (XTSDomain Salt K Tweak L → BitString m) ≃
       (XTSCurriedDomain Salt K Tweak → XTSSector L m) where
-  toFun H x i := H (x.1, x.2.1, x.2.2, i)
-  invFun H' x := H' (x.1, x.2.1, x.2.2.1) x.2.2.2
+  toFun H x i := match x with
+    | (a, k, tw) => H (a, k, tw, i)
+  invFun H' x := match x with
+    | (a, k, tw, i) => H' (a, k, tw) i
   left_inv _ := rfl
   right_inv _ := rfl
 

@@ -83,6 +83,6 @@ register_result "airom-salted-xts-separation" where
     one-sector-query indicator-table preprocessing adversary unsaltedTableAdversary against the \
     unsalted (Salt = Unit) sector-tweakable XTS scheme with S >= 2 ^ m advice bits. Proves \
     advantage at least 1 - |K| / 2 ^ m (IND$-CPA) and 1 - (|K| - 1) / 2 ^ m (LR IND-CPA, 0 < m), \
-    and instantiates salted_vs_unsalted_xts_separation at K = BitString 3, Tweak = BitString 2, \
-    L = 2, m = 5, S = 32, q = 1, T = 0 (>= 1 / 2 unsalted vs < 1 / 4 with Salt = BitString 20 \
+    and instantiates salted_vs_unsalted_xts_separation at K = BitString 6, Tweak = BitString 2, \
+    L = 2, m = 7, S = 128, q = 1, T = 1 (>= 1 / 2 unsalted vs < 1 / 4 with Salt = BitString 20 \
     in both games)."
