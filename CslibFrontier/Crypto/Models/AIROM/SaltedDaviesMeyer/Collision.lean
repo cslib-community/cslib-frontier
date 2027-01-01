@@ -63,8 +63,8 @@ random oracle rather than an inverse-query defense.
   `Cslib.Crypto.AIROM.SaltedDaviesMeyer.airom_saltedDMMDCollision_le_two`: iterated
   Merkle-Damgard collision bounds `P / |Salt| + (T + 2 * (L + 1) + 1) ^ 2 / 2 ^ n`.
 * `Cslib.Crypto.AIROM.SaltedDaviesMeyer.negligible_airom_saltedDMCollision`: asymptotic
-  `Negligible` corollary for polynomially bounded `T` and `Negligible (S / |Salt|)` with
-  `forall^f n, 2 ^ n <= |Salt n|` and `n <= m n`.
+  `Negligible` corollary for polynomially bounded `T`, `Negligible (S / |Salt|)`, and
+  eventually `n <= m n`.
 -/
 
 public section
@@ -600,60 +600,60 @@ theorem airom_saltedDMMDCollision_le_two [Fintype Salt] [Nonempty Salt] [Decidab
 /-! ### Asymptotic `AI-ROM` Collision Security -/
 
 /-- **Asymptotic Salted Davies-Meyer Collision Resistance.** For polynomially bounded online
-queries `T`, negligible ratio `S n / |Salt n|`, and eventually `2 ^ n <= |Salt n|` and `n <= m n`,
-every `(S n, T n)`-`AI-ROM` adversary family has negligible collision probability. -/
+queries `T`, negligible ratio `S n / |Salt n|`, and eventually `n <= m n`, every
+`(S n, T n)`-`AI-ROM` adversary family has negligible collision probability. -/
 theorem negligible_airom_saltedDMCollision
     {Salt Msg : ℕ → Type} [∀ n, Fintype (Salt n)] [∀ n, Nonempty (Salt n)]
     [∀ n, DecidableEq (Salt n)] [∀ n, Fintype (Msg n)] [∀ n, DecidableEq (Msg n)]
     {m S T : ℕ → ℕ} (hT : PolynomiallyBounded T)
     (hS : Negligible (fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)))
-    (hSalt : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (Salt n))
     (hm : ∀ᶠ n in Filter.atTop, n ≤ m n)
     (A : ∀ n, AIROMAdversary (Salt n × Msg n × BitString (m n)) (BitString (m n)) (S n)
       (Salt n) ((BitString (m n) × Msg n) × (BitString (m n) × Msg n)))
     (hA : ∀ n, (A n).IsQueryBounded (T n)) :
     Negligible (fun n => Game.succProbability (saltedDMCollisionGame (A n))) := by
-  let polyS : ℕ → ℕ := fun n => 2 * (T n + 2)
-  let polyD : ℕ → ℕ := fun n => 2 * ((n + 1) * (T n + 2) + (T n + 1) * (T n + 1))
+  let polyS : ℕ → ℕ := fun n => 2 * (n + 2) * (T n + 2)
+  let polyD : ℕ → ℕ := fun n => 2 * (T n + 1) * (T n + 1)
   have hpolyS : PolynomiallyBounded polyS :=
-    (PolynomiallyBounded.const 2).mul (hT.add (.const 2))
+    ((PolynomiallyBounded.const 2).mul (PolynomiallyBounded.id.add (.const 2))).mul
+      (hT.add (.const 2))
   have hpolyD : PolynomiallyBounded polyD :=
-    (PolynomiallyBounded.const 2).mul
-      (((PolynomiallyBounded.id.add (.const 1)).mul (hT.add (.const 2))).add
-        ((hT.add (.const 1)).mul (hT.add (.const 1))))
+    ((PolynomiallyBounded.const 2).mul (hT.add (.const 1))).mul (hT.add (.const 1))
   have hle : ∀ᶠ n in Filter.atTop,
       (Game.succProbability (saltedDMCollisionGame (A n)) : ℝ) ≤
         (polyS n : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) +
           (polyD n : ℝ) / (2 : ℝ) ^ n + ((2 : ℝ) ^ (n + 1))⁻¹ := by
-    filter_upwards [hSalt, hm] with n hKn hmn
-    set P : ℕ := (S n + (n + 1)) * (T n + 2)
-    have hb := airom_saltedDMCollision_le_two (A n) (hA n) (P := P)
-      (slack := ((n + 1 : ℕ) : ℝ)) (by positivity)
-      (le_of_eq (by dsimp only [P]; push_cast; ring))
-    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
-    have hK' : (2 : ℝ) ^ n ≤ (Fintype.card (Salt n) : ℝ) := by exact_mod_cast hKn
+    filter_upwards [hm] with n hmn
     have hpow : (2 : ℝ) ^ n ≤ (2 : ℝ) ^ m n := by
       exact_mod_cast Nat.pow_le_pow_right (by decide : 1 ≤ 2) hmn
-    have hPsplit : (P : ℝ) / (Fintype.card (Salt n) : ℝ) =
-        ((T n + 2 : ℕ) : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) +
-          ((n + 1 : ℕ) : ℝ) * ((T n + 2 : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) := by
-      dsimp only [P]
-      push_cast
-      ring
-    have ht1 : ((n + 1 : ℕ) : ℝ) * ((T n + 2 : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) ≤
-        ((n + 1 : ℕ) : ℝ) * ((T n + 2 : ℕ) : ℝ) / (2 : ℝ) ^ n := by gcongr
-    have ht2 : ((T n + 1 : ℝ) ^ 2) / (2 : ℝ) ^ m n ≤ ((T n + 1 : ℝ) ^ 2) / (2 : ℝ) ^ n := by
+    have hD : 2 * (((T n + 1 : ℝ) ^ 2) / (2 : ℝ) ^ m n) ≤ (polyD n : ℝ) / (2 : ℝ) ^ n := by
+      rw [show (polyD n : ℝ) / (2 : ℝ) ^ n = 2 * (((T n + 1 : ℝ) ^ 2) / (2 : ℝ) ^ n) by
+        dsimp only [polyD]; push_cast; ring]
       gcongr
-    have hrhs : 2 * (((T n + 2 : ℕ) : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) +
-        ((n + 1 : ℕ) : ℝ) * ((T n + 2 : ℕ) : ℝ) / (2 : ℝ) ^ n +
-        ((T n + 1 : ℝ) ^ 2) / (2 : ℝ) ^ n) =
-        (polyS n : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) +
-          (polyD n : ℝ) / (2 : ℝ) ^ n := by
-      dsimp only [polyS, polyD]
-      push_cast
-      ring
-    rw [hPsplit] at hb
-    linarith
+    by_cases hS0 : S n = 0
+    · have hb := bfrom_saltedDMCollision_le (⟨∅, le_rfl, fun _ => 0⟩ : BitFixingOracle _ _ 0)
+        ((A n).online (fun _ => false)) ((hA n).online_bounded (fun _ => false))
+      rw [← airomGame_zero_eq_bfromGame hS0 saltedDMCollisionExp (A n) 0,
+        Nat.cast_zero, zero_div, zero_add] at hb
+      have hnn : 0 ≤ (polyS n : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) +
+          ((2 : ℝ) ^ (n + 1))⁻¹ := by positivity
+      unfold saltedDMCollisionGame
+      linarith [show (0 : ℝ) ≤ ((T n + 1 : ℝ) ^ 2) / (2 : ℝ) ^ m n by positivity]
+    · set P : ℕ := (S n + (n + 1)) * (T n + 2)
+      have hb := airom_saltedDMCollision_le_two (A n) (hA n) (P := P)
+        (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) (le_of_eq (by dsimp only [P]; push_cast; ring))
+      rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
+      have hS1 : 1 ≤ S n := Nat.pos_of_ne_zero hS0
+      have hP : (P : ℝ) ≤ ((n + 2 : ℕ) : ℝ) * ((T n + 2 : ℕ) : ℝ) * (S n : ℝ) := by
+        exact_mod_cast (Nat.mul_le_mul_right (T n + 2)
+          (show S n + (n + 1) ≤ (n + 2) * S n by nlinarith)).trans_eq (by ring)
+      have htermS : 2 * ((P : ℝ) / (Fintype.card (Salt n) : ℝ)) ≤
+          (polyS n : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) := by
+        rw [show (polyS n : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) =
+          2 * ((((n + 2 : ℕ) : ℝ) * ((T n + 2 : ℕ) : ℝ) * (S n : ℝ)) /
+            (Fintype.card (Salt n) : ℝ)) by dsimp only [polyS]; push_cast; ring]
+        gcongr
+      linarith
   negligible eventually hle
 
 end Cslib.Crypto.AIROM.SaltedDaviesMeyer

@@ -50,8 +50,8 @@ register_result "airom-salted-davies-meyer-preimage" where
     P / (|Salt| * 2^n) + (T + 1) / 2^n (including P = 0 and T = 0), concrete (S, T)-AI-ROM \
     lifts (general slack with 1 <= P and factor-2 regime (S + slack) * (T + 1) <= P), fixed-IV \
     specializations, bounded-length iterated Merkle-Damgard preimage bounds \
-    P / (|Salt| * 2^n) + (T + L) / 2^n, and an asymptotic Negligible corollary under \
-    Filter.Eventually hypotheses S n * 2^n <= |Salt n| * 2^(m n) and n <= m n."
+    P / (|Salt| * 2^n) + (T + L) / 2^n, and an asymptotic Negligible corollary for polynomially \
+    bounded T, Negligible (S / (|Salt| * 2^m)), and eventually n <= m n."
 
 register_result "airom-salted-davies-meyer-collision" where
   title := "Salted Davies-Meyer collision resistance in the BF-ROM and AI-ROM"
@@ -90,7 +90,7 @@ register_result "airom-salted-davies-meyer-collision" where
     specializations, length-strengthened iterated Merkle-Damgard collision bounds \
     P / |Salt| + (T + 2 * (L + 1) + 1)^2 / 2^n for a length encoding pad injective on lengths \
     <= L, and an asymptotic Negligible corollary for polynomially bounded T, \
-    Negligible (S / |Salt|), and eventually 2^n <= |Salt n| and n <= m n."
+    Negligible (S / |Salt|), and eventually n <= m n."
 
 register_result "airom-salted-davies-meyer-separation" where
   title := "Salted vs. unsalted Davies-Meyer preprocessing separation in the AI-ROM"

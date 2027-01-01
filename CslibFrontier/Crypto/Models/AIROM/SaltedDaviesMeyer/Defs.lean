@@ -60,6 +60,8 @@ random oracle rather than an inverse-query defense.
 * `Cslib.Crypto.AIROM.SaltedDaviesMeyer.isQueryBounded_dmIterM`,
   `Cslib.Crypto.AIROM.SaltedDaviesMeyer.run_dmIterM`: query bound and evaluation law for
   `dmIterM`.
+* `Cslib.Crypto.AIROM.SaltedDaviesMeyer.airomGame_zero_eq_bfromGame`: reduces zero-advice
+  `airomGame` to `bfromGame` on the empty `0`-bit-fixing oracle.
 -/
 
 public section
@@ -249,5 +251,26 @@ theorem isQueryBounded_dmIterM (a : Salt) (iv : BitString n) (ms : List Msg) :
   induction ms generalizing iv with
   | nil => simp [dmIterM]
   | cons m ms ih => simp [dmIterM, dmCompress, ih]
+
+/-- When `S = 0`, `airomGame exp A` equals `bfromGame` against the empty `0`-bit-fixing oracle at
+the unique advice string `fun _ => false`. -/
+theorem airomGame_zero_eq_bfromGame {D R γ α : Type} [Fintype D] [DecidableEq D]
+    [Fintype R] [Nonempty R] {S : ℕ} (hS : S = 0)
+    (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
+    (A : AIROMAdversary D R S γ α) (r₀ : R) :
+    airomGame exp A =
+      bfromGame (⟨∅, le_rfl, fun _ => r₀⟩ : BitFixingOracle D R 0) exp
+        (A.online (fun _ => false)) := by
+  let O₀ : BitFixingOracle D R 0 := ⟨∅, le_rfl, fun _ => r₀⟩
+  have hO₀ : O₀.toPMF = uniformOracle D R := by
+    ext H
+    refine (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp ?_
+    have h := toPMF_apply_toReal_of_mem O₀ H (by simp [O₀])
+    simpa [O₀, uniformOracle, PMF.uniformOfFintype_apply, Fintype.card_fun] using h
+  have hsub : Subsingleton (BitString S) :=
+    Fintype.card_le_one_iff_subsingleton.mp (by simp [hS])
+  rw [bfromGame_eq, airomGame, evalAgainstOracle, hO₀]
+  refine congrArg ((uniformOracle D R).bind ·) (funext fun H => ?_)
+  rw [hsub.elim (A.preprocess H) (fun _ => false)]
 
 end Cslib.Crypto.AIROM.SaltedDaviesMeyer

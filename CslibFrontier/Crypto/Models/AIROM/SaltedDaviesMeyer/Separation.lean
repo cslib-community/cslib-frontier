@@ -309,6 +309,26 @@ private example :
   (bfrom_saltedDMCollision_le _ _ fun _ => .pure _ 0).trans_eq (by simp; norm_num)
 
 private example :
+    (Game.succProbability (bfromGame
+      ({ fixed := ∅, card_le := by simp, vals := fun _ => 0 } :
+        BitFixingOracle (Fin 4 × Bool × BitString 3) (BitString 3) 0)
+      (saltedDMMDPreimageExp (0 : BitString 3) 2) fun _ => pure [false, true]) : ℝ) ≤ 1 / 4 :=
+  (bfrom_saltedDMMDPreimage_le (L := 2) 0 _ _ fun _ => .pure _ 0).trans_eq (by simp; norm_num)
+
+private example :
+    (Game.succProbability (bfromGame
+      ({ fixed := ∅, card_le := by simp, vals := fun _ => 0 } :
+        BitFixingOracle (Fin 4 × Bool × BitString 6) (BitString 6) 0)
+      (saltedDMMDCollisionExp (0 : BitString 6) 1 (fun k => decide (k = 1)))
+      fun _ => pure ([false], [true])) : ℝ) ≤ 25 / 64 := by
+  have hpad : Set.InjOn (fun k => decide (k = 1)) (Set.Iic 1) := fun a ha b hb hab => by
+    simp only [Set.mem_Iic] at ha hb
+    by_cases ha1 : a = 1 <;> by_cases hb1 : b = 1 <;> simp_all
+    omega
+  exact (bfrom_saltedDMMDCollision_le (L := 1) 0 hpad _ _ fun _ => .pure _ 0).trans_eq
+    (by simp; norm_num)
+
+private example :
     let H : Unit × Bool × BitString 2 → BitString 2 := fun q => q.2.2
     ((0 : BitString 2), false) ≠ (0, true) ∧
       dmCompress H () (0, false) = 0 ∧
@@ -369,17 +389,21 @@ private example :
     AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ n
   have hB : ∀ n, (B n).IsQueryBounded n := fun n =>
     AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ n
+  have hpreRatio : Negligible (fun n : ℕ =>
+      ((2 ^ n : ℕ) : ℝ≥0) / ((Fintype.card (BitString n) : ℝ≥0) * (2 : ℝ≥0) ^ n)) := by
+    have hle : ∀ n : ℕ, ((2 ^ n : ℕ) : ℝ≥0) / ((Fintype.card (BitString n) : ℝ≥0) * (2 : ℝ≥0) ^ n) ≤
+        ((1 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ n := fun n => by
+      simp
+    negligible using hle
   have hratio : Negligible (fun n : ℕ => (n : ℝ≥0) / (Fintype.card (BitString n) : ℝ≥0)) := by
     have hle : ∀ n : ℕ, (n : ℝ≥0) / (Fintype.card (BitString n) : ℝ≥0) ≤
         ((n : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ n := fun n => by
       simp
     negligible using hle
   refine ⟨A, B, hA, hB,
-    negligible_airom_saltedDMPreimage (m := id) PolynomiallyBounded.id
-      (Filter.Eventually.of_forall fun n => by simp)
+    negligible_airom_saltedDMPreimage (m := id) PolynomiallyBounded.id hpreRatio
       (Filter.Eventually.of_forall fun _ => le_rfl) A hA,
     negligible_airom_saltedDMCollision (m := id) PolynomiallyBounded.id hratio
-      (Filter.Eventually.of_forall fun n => by simp)
       (Filter.Eventually.of_forall fun _ => le_rfl) B hB⟩
 
 end Cslib.Crypto.AIROM.SaltedDaviesMeyer

@@ -65,8 +65,8 @@ random oracle rather than an inverse-query defense.
   `Cslib.Crypto.AIROM.SaltedDaviesMeyer.airom_saltedDMMDPreimage_le_two`: iterated
   Merkle-Damgard preimage bounds `P / (|Salt| * 2 ^ n) + (T + L) / 2 ^ n`.
 * `Cslib.Crypto.AIROM.SaltedDaviesMeyer.negligible_airom_saltedDMPreimage`: asymptotic
-  `Negligible` corollary for polynomially bounded `T` and `forall^f n, S n * 2 ^ n <= |Salt n| *
-  2 ^ m n` and `n <= m n`.
+  `Negligible` corollary for polynomially bounded `T`, `Negligible (S / (|Salt| * 2 ^ m))`, and
+  eventually `n <= m n`.
 -/
 
 public section
@@ -570,67 +570,60 @@ theorem airom_saltedDMMDPreimage_le_two [Fintype Salt] [Nonempty Salt] [Decidabl
 /-! ### Asymptotic `AI-ROM` Preimage Security -/
 
 /-- **Asymptotic Salted Davies-Meyer Preimage Resistance.** For polynomially bounded online
-queries `T` and any advice schedule `S` eventually satisfying
-`S n * 2 ^ n <= |Salt n| * 2 ^ (m n)` together with `n <= m n`, every `(S n, T n)`-`AI-ROM`
-adversary family has negligible random-target preimage probability. -/
+queries `T`, negligible ratio `S n / (|Salt n| * 2 ^ (m n))`, and eventually `n <= m n`, every
+`(S n, T n)`-`AI-ROM` adversary family has negligible random-target preimage probability. -/
 theorem negligible_airom_saltedDMPreimage
     {Salt Msg : ℕ → Type} [∀ n, Fintype (Salt n)] [∀ n, Nonempty (Salt n)]
     [∀ n, DecidableEq (Salt n)] [∀ n, Fintype (Msg n)] [∀ n, DecidableEq (Msg n)]
     {m S T : ℕ → ℕ} (hT : PolynomiallyBounded T)
-    (hS : ∀ᶠ n in Filter.atTop, S n * 2 ^ n ≤ Fintype.card (Salt n) * 2 ^ m n)
+    (hS : Negligible (fun n => (S n : ℝ≥0) / ((Fintype.card (Salt n) : ℝ≥0) * (2 : ℝ≥0) ^ m n)))
     (hm : ∀ᶠ n in Filter.atTop, n ≤ m n)
     (A : ∀ n, AIROMAdversary (Salt n × Msg n × BitString (m n)) (BitString (m n)) (S n)
       (Salt n × BitString (m n)) (BitString (m n) × Msg n))
     (hA : ∀ n, (A n).IsQueryBounded (T n)) :
     Negligible (fun n => Game.succProbability (saltedDMPreimageGame (A n))) := by
-  let poly : ℕ → ℕ := fun n => 2 * ((n + 3) * (T n + 1))
-  have hpoly : PolynomiallyBounded poly :=
-    (PolynomiallyBounded.const 2).mul
-      ((PolynomiallyBounded.id.add (.const 3)).mul (hT.add (.const 1)))
+  let polyS : ℕ → ℕ := fun n => 2 * (n + 2) * (T n + 1)
+  let polyD : ℕ → ℕ := fun n => 2 * (T n + 1)
+  have hpolyS : PolynomiallyBounded polyS :=
+    ((PolynomiallyBounded.const 2).mul (PolynomiallyBounded.id.add (.const 2))).mul
+      (hT.add (.const 1))
+  have hpolyD : PolynomiallyBounded polyD := (PolynomiallyBounded.const 2).mul (hT.add (.const 1))
   have hle : ∀ᶠ n in Filter.atTop,
       (Game.succProbability (saltedDMPreimageGame (A n)) : ℝ) ≤
-        (poly n : ℝ) / (2 : ℝ) ^ n + ((2 : ℝ) ^ (n + 1))⁻¹ := by
-    filter_upwards [hS, hm] with n hSn hmn
-    set P : ℕ := (S n + (n + 1)) * (T n + 1)
-    have hb := airom_saltedDMPreimage_le_two (A n) (hA n) (P := P)
-      (slack := ((n + 1 : ℕ) : ℝ)) (by positivity)
-      (le_of_eq (by dsimp only [P]; push_cast; ring))
-    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
-    have hK1 : (1 : ℝ) ≤ (Fintype.card (Salt n) : ℝ) := by exact_mod_cast Fintype.card_pos
+        (polyS n : ℝ) * ((S n : ℝ) / ((Fintype.card (Salt n) : ℝ) * (2 : ℝ) ^ m n)) +
+          (polyD n : ℝ) / (2 : ℝ) ^ n + ((2 : ℝ) ^ (n + 1))⁻¹ := by
+    filter_upwards [hm] with n hmn
     have hpow : (2 : ℝ) ^ n ≤ (2 : ℝ) ^ m n := by
       exact_mod_cast Nat.pow_le_pow_right (by decide : 1 ≤ 2) hmn
-    have hS' : (S n : ℝ) * (2 : ℝ) ^ n ≤ (Fintype.card (Salt n) : ℝ) * (2 : ℝ) ^ m n := by
-      exact_mod_cast hSn
-    have ht1 : (S n : ℝ) / ((Fintype.card (Salt n) : ℝ) * (2 : ℝ) ^ m n) ≤ 1 / (2 : ℝ) ^ n := by
-      rw [div_le_div_iff₀ (by positivity) (by positivity)]
-      linarith
-    have ht2 : ((n + 1 : ℕ) : ℝ) / ((Fintype.card (Salt n) : ℝ) * (2 : ℝ) ^ m n) ≤
-        ((n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n := by
+    have hD : 2 * (((T n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ m n) ≤ (polyD n : ℝ) / (2 : ℝ) ^ n := by
+      rw [show (polyD n : ℝ) / (2 : ℝ) ^ n = 2 * (((T n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n) by
+        dsimp only [polyD]; push_cast; ring]
       gcongr
-      calc (2 : ℝ) ^ n = 1 * (2 : ℝ) ^ n := (one_mul _).symm
-        _ ≤ (Fintype.card (Salt n) : ℝ) * (2 : ℝ) ^ m n := by gcongr
-    have hterm : (P : ℝ) / ((Fintype.card (Salt n) : ℝ) * (2 : ℝ) ^ m n) +
-        ((T n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ m n ≤
-        (((n + 3) * (T n + 1) : ℕ) : ℝ) / (2 : ℝ) ^ n := by
-      have hsplit : (P : ℝ) / ((Fintype.card (Salt n) : ℝ) * (2 : ℝ) ^ m n) =
-          ((T n + 1 : ℕ) : ℝ) * ((S n : ℝ) / ((Fintype.card (Salt n) : ℝ) * (2 : ℝ) ^ m n) +
-            ((n + 1 : ℕ) : ℝ) / ((Fintype.card (Salt n) : ℝ) * (2 : ℝ) ^ m n)) := by
-        dsimp only [P]
-        push_cast
-        ring
-      have h1 : (P : ℝ) / ((Fintype.card (Salt n) : ℝ) * (2 : ℝ) ^ m n) ≤
-          ((T n + 1 : ℕ) : ℝ) * (1 / (2 : ℝ) ^ n + ((n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n) := by
-        rw [hsplit]
-        exact mul_le_mul_of_nonneg_left (add_le_add ht1 ht2) (by positivity)
-      have h2 : ((T n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ m n ≤ ((T n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n := by
+    by_cases hS0 : S n = 0
+    · have hb := bfrom_saltedDMPreimage_le (⟨∅, le_rfl, fun _ => 0⟩ : BitFixingOracle _ _ 0)
+        ((A n).online (fun _ => false)) ((hA n).online_bounded (fun _ => false))
+      rw [← airomGame_zero_eq_bfromGame hS0 saltedDMPreimageExp (A n) 0,
+        Nat.cast_zero, zero_div, zero_add] at hb
+      have hnn : 0 ≤ (polyS n : ℝ) *
+          ((S n : ℝ) / ((Fintype.card (Salt n) : ℝ) * (2 : ℝ) ^ m n)) +
+          ((2 : ℝ) ^ (n + 1))⁻¹ := by positivity
+      unfold saltedDMPreimageGame
+      linarith [show (0 : ℝ) ≤ ((T n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ m n by positivity]
+    · set P : ℕ := (S n + (n + 1)) * (T n + 1)
+      have hb := airom_saltedDMPreimage_le_two (A n) (hA n) (P := P)
+        (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) (le_of_eq (by dsimp only [P]; push_cast; ring))
+      rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
+      have hS1 : 1 ≤ S n := Nat.pos_of_ne_zero hS0
+      have hP : (P : ℝ) ≤ ((n + 2 : ℕ) : ℝ) * ((T n + 1 : ℕ) : ℝ) * (S n : ℝ) := by
+        exact_mod_cast (Nat.mul_le_mul_right (T n + 1)
+          (show S n + (n + 1) ≤ (n + 2) * S n by nlinarith)).trans_eq (by ring)
+      have htermS : 2 * ((P : ℝ) / ((Fintype.card (Salt n) : ℝ) * (2 : ℝ) ^ m n)) ≤
+          (polyS n : ℝ) * ((S n : ℝ) / ((Fintype.card (Salt n) : ℝ) * (2 : ℝ) ^ m n)) := by
+        rw [show (polyS n : ℝ) * ((S n : ℝ) / ((Fintype.card (Salt n) : ℝ) * (2 : ℝ) ^ m n)) =
+          2 * ((((n + 2 : ℕ) : ℝ) * ((T n + 1 : ℕ) : ℝ) * (S n : ℝ)) /
+            ((Fintype.card (Salt n) : ℝ) * (2 : ℝ) ^ m n)) by dsimp only [polyS]; push_cast; ring]
         gcongr
-      refine (add_le_add h1 h2).trans_eq ?_
-      push_cast
-      ring
-    refine hb.trans ((add_le_add (mul_le_mul_of_nonneg_left hterm zero_le_two) le_rfl).trans_eq ?_)
-    dsimp only [poly]
-    push_cast
-    ring
+      linarith
   negligible eventually hle
 
 end Cslib.Crypto.AIROM.SaltedDaviesMeyer
