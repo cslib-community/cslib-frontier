@@ -364,7 +364,8 @@ private theorem badTrace_indicator_le [DecidableEq K] [DecidableEq S]
   rw [ite_eq_left hpeq] at hs
   exact le_add_of_nonneg_of_le hnn1 hs
 
-private theorem avg_bad_trace_le [Fintype S] [Nonempty S] [DecidableEq K] [DecidableEq S]
+/-- Upper bound on the fraction of bad (colliding or fixed-input) state traces of length `L`. -/
+public theorem avg_bad_trace_le [Fintype S] [Nonempty S] [DecidableEq K] [DecidableEq S]
     (a : K) (fixed : Finset (K × S)) (L : ℕ) :
     ((Fintype.card S : ℝ) ^ (L + 1))⁻¹ *
       ∑ xs : Fin (L + 1) → S, (if GoodTrace a fixed xs then (0 : ℝ) else 1) ≤
