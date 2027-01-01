@@ -865,17 +865,18 @@ public theorem airom_saltedSymEncRealRand_le_sqrt {S q T : ℕ}
       (1 + 2 * Real.log 2) * Real.sqrt (((S : ℝ) + slack) * T_exp / SK) +
         1 / SK + (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
         (q.choose 2 : ℝ) / (Fintype.card N : ℝ) + (2 : ℝ) ^ (-slack) := by
-  have hSK_pos : (0 : ℝ) < (Fintype.card Salt : ℝ) * (Fintype.card K : ℝ) := by
-    have : (0 : ℝ) < Fintype.card Salt := by exact_mod_cast Fintype.card_pos (α := Salt)
-    have : (0 : ℝ) < Fintype.card K := by exact_mod_cast Fintype.card_pos (α := K)
-    positivity
-  have h := airom_balance_sqrt_le (S := S) (T_exp := (((q + 1) * T + q : ℕ) : ℝ))
-    (SK := (Fintype.card Salt : ℝ) * (Fintype.card K : ℝ))
-    (extra := (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
-      (q.choose 2 : ℝ) / (Fintype.card N : ℝ))
+  have h := airom_sqrt_of_exp_le
     (adv := (Game.advantage (saltedSymEncRealGame q A) (saltedSymEncRandGame q A) : ℝ))
-    (by positivity) hSK_pos hslack fun P hP => by
-      linarith [airom_saltedSymEncRealRand_le (q := q) (P := P) A hA hP hslack]
+    (SK := (Fintype.card Salt : ℝ) * (Fintype.card K : ℝ))
+    (num := ((S : ℝ) + slack) * (((q + 1) * T + q : ℕ) : ℝ))
+    (rest := (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
+      (q.choose 2 : ℝ) / (Fintype.card N : ℝ))
+    (slack := slack) (by positivity) (by positivity) fun P hP => by
+      have hp := airom_saltedSymEncRealRand_le (q := q) (P := P) A hA hP hslack
+      have harg : Real.log 2 * ((S : ℝ) + slack) * (((q + 1) * T + q : ℕ) : ℝ) / (P : ℝ) =
+          Real.log 2 * (((S : ℝ) + slack) * (((q + 1) * T + q : ℕ) : ℝ)) / (P : ℝ) := by ring
+      rw [harg] at hp
+      linarith
   linarith
 
 /-- **AI-ROM Salted Encryption Left-vs-Right IND-CPA Bound.** -/
@@ -914,12 +915,18 @@ private theorem airom_asymp_step {S q T Scard Kcard Ncard n : ℕ} {c adv : ℝ}
       (1 + c * ((q + 1) * T : ℕ) + (q * q : ℕ)) / (2 : ℝ) ^ n +
       ((2 : ℝ) ^ (n + 1))⁻¹ := by
   have hK_pos : 0 < Kcard := Nat.lt_of_lt_of_le (by positivity) hK
-  have hsqrt := airom_balance_sqrt_le (S := S) (T_exp := (((q + 1) * T + q : ℕ) : ℝ))
-    (SK := (Scard : ℝ) * (Kcard : ℝ))
-    (extra := c * (((q + 1) * T : ℕ) : ℝ) / (Kcard : ℝ) + (q.choose 2 : ℝ) / (Ncard : ℝ))
+  have hsqrt := airom_sqrt_of_exp_le
     (adv := adv)
-    (by positivity) (by positivity) (by positivity : (0 : ℝ) < ((n + 1 : ℕ) : ℝ))
-    fun P hP => by linarith [hbd P hP]
+    (SK := (Scard : ℝ) * (Kcard : ℝ))
+    (num := ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (((q + 1) * T + q : ℕ) : ℝ))
+    (rest := c * (((q + 1) * T : ℕ) : ℝ) / (Kcard : ℝ) + (q.choose 2 : ℝ) / (Ncard : ℝ))
+    (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) (by positivity) fun P hP => by
+      have hp := hbd P hP
+      have harg : Real.log 2 * ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (((q + 1) * T + q : ℕ) : ℝ) /
+          (P : ℝ) = Real.log 2 * (((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (((q + 1) * T + q : ℕ) : ℝ)) /
+          (P : ℝ) := by ring
+      rw [harg] at hp
+      linarith
   have hSK_ge : (2 : ℝ) ^ n ≤ (Scard : ℝ) * (Kcard : ℝ) := by
     exact_mod_cast hK.trans (Nat.le_mul_of_pos_left Kcard hS_pos)
   have hlog : 1 + 2 * Real.log 2 ≤ 3 := by

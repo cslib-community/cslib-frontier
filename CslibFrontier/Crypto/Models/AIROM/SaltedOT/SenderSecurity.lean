@@ -26,7 +26,7 @@ The multi-instance parallel hybrid bound lives in
 
 The proof reuses the slice-planting, two-sided `k`-indexed averaging, and balanced square-root
 helpers from `CslibFrontier.Crypto.Models.AIROM.SaltedSlice` (`plantOracle`, `abs_plant_step_le`,
-`sum_evalFlag_le`, `bfrom_slice_avg_diff_le`, `airom_balance_sqrt_le`), the presampling theorems
+`sum_evalFlag_le`, `bfrom_slice_avg_diff_le`, `airom_sqrt_of_exp_le`), the presampling theorems
 from `CslibFrontier.Crypto.Models.AIROM.Core` (`airom_to_bfrom_distinguish_exp_of_le`,
 `airom_to_bfrom_distinguish_of_le`), `PMF.uniformOfFintype_update`, and
 `PMF.uniformOfFintype_map_add_left`.
@@ -375,7 +375,7 @@ public theorem airom_saltedOTHiddenPreimage_le_linear {S T P : ℕ}
       bfrom_saltedOTHiddenPreimage_le_linear O (A.online σ) (hA.online_bounded σ)
 
 /-- Idealized hidden-preimage RO-masking game (not `saltedOTSenderRespond` in `AI-ROM`): balanced
-square-root `(S, T)`-`AI-ROM` bound obtained via `airom_balance_sqrt_le`. -/
+square-root `(S, T)`-`AI-ROM` bound obtained via `airom_sqrt_of_exp_le`. -/
 public theorem airom_saltedOTHiddenPreimage_le_sqrt {S T : ℕ}
     (A : SaltedOTAdversary Salt K State mLen S) (hA : A.IsQueryBounded T)
     {slack : ℝ} (hslack : 0 < slack) :
@@ -385,15 +385,18 @@ public theorem airom_saltedOTHiddenPreimage_le_sqrt {S T : ℕ}
       (saltedOTHiddenPreimageGame true A) : ℝ) ≤
       (1 + 2 * Real.log 2) * Real.sqrt (((S : ℝ) + slack) * T_exp / SK) +
         1 / SK + (6 * T : ℝ) / (Fintype.card K : ℝ) + (2 : ℝ) ^ (-slack) := by
-  have hSK_pos : (0 : ℝ) < (Fintype.card Salt : ℝ) * (Fintype.card K : ℝ) := by
-    have : (0 : ℝ) < Fintype.card Salt := by exact_mod_cast Fintype.card_pos (α := Salt)
-    have : (0 : ℝ) < Fintype.card K := by exact_mod_cast Fintype.card_pos (α := K)
-    positivity
-  exact airom_balance_sqrt_le (S := S) (T_exp := ((2 * T + 2 : ℕ) : ℝ))
+  exact airom_sqrt_of_exp_le
+    (adv := (Game.advantage (saltedOTHiddenPreimageGame false A)
+      (saltedOTHiddenPreimageGame true A) : ℝ))
     (SK := (Fintype.card Salt : ℝ) * (Fintype.card K : ℝ))
-    (extra := (6 * T : ℝ) / (Fintype.card K : ℝ))
-    (by positivity) hSK_pos hslack fun P hP => by
-      linarith [airom_saltedOTHiddenPreimage_le (P := P) A hA hP hslack]
+    (num := ((S : ℝ) + slack) * ((2 * T + 2 : ℕ) : ℝ))
+    (rest := (6 * T : ℝ) / (Fintype.card K : ℝ))
+    (slack := slack) (by positivity) (by positivity) fun P hP => by
+      have hp := airom_saltedOTHiddenPreimage_le (P := P) A hA hP hslack
+      have harg : Real.log 2 * ((S : ℝ) + slack) * ((2 * T + 2 : ℕ) : ℝ) / (P : ℝ) =
+          Real.log 2 * (((S : ℝ) + slack) * ((2 * T + 2 : ℕ) : ℝ)) / (P : ℝ) := by ring
+      rw [harg] at hp
+      linarith
 
 end MainBounds
 
