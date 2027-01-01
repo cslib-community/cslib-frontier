@@ -976,9 +976,15 @@ theorem edgesWithin_eq_listEdges_path {G : SimpleGraph V} [DecidableRel G.Adj]
 theorem edgesWithin_eq_listEdges_cycle {G : SimpleGraph V} [DecidableRel G.Adj]
     {I F : Finset (Sym2 V)} (hI : IsEdgeMatching G I) (hF : IsEdgeMatching G F)
     {Q : Finset V} (hQ : Q ∈ symmDiffCompsOf (symmDiff I F))
-    (hE : symmDiffCompEndpoints I F Q = ∅) (hcard : 2 ≤ Q.card)
+    (hE : symmDiffCompEndpoints I F Q = ∅)
     {v₀ v₁ : V} {rest : List V} (hcv : symmDiffCompVertices I F Q = v₀ :: v₁ :: rest) :
     edgesWithin (symmDiff I F) Q = insert s(v₀, v₁) (listEdges (v₁ :: rest ++ [v₀])) := by
+  have hQne := symmDiffCompsOf_nonempty hQ
+  have htr : traceAlt I F (some (Q.min' hQne)) (Fintype.card V) true (Q.min' hQne) =
+      v₀ :: v₁ :: rest := by simpa [symmDiffCompVertices, hE, hQne] using hcv
+  have hsub := htr ▸ traceAlt_mem_comp hI hF hQ _ _ _ _ (Finset.min'_mem Q hQne)
+  have hcard : 2 ≤ Q.card := Finset.one_lt_card.mpr ⟨v₀, hsub v₀ (.head _), v₁,
+    hsub v₁ (.tail _ (.head _)), altNext_ne hI hF (htr ▸ isAltNextList_traceAlt _ _ _ _ _ _).1⟩
   obtain ⟨_, h4, hev, halt, htoFin, hne, hhd, hret⟩ := cycle_spec_internal hI hF hQ hE hcard
   set vs := symmDiffCompVertices I F Q
   have hv0_eq : Q.min' (Finset.card_pos.mp (by omega)) = v₀ := by simpa [vs, hcv] using hhd.symm
