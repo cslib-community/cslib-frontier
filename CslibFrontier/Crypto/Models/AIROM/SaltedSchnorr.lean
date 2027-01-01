@@ -29,7 +29,7 @@ Umbrella module re-exporting:
 * `CslibFrontier.Crypto.Models.AIROM.SaltedSchnorr.Forking`: explicit, secret-key-free
   `2 * ((q + 1) * T)`-query forking extractor `schnorrForkExtractor`, its equivalence with
   `Forking.fork` on `FiatShamir.forkingProgram`, soundness, the forking discrete-logarithm
-  experiment `saltedSchnorrForkDLogExperiment`, and the `T = 0` bound `≤ 1 / p`.
+  experiment `saltedSchnorrForkDLogExperiment`, and the `T = 0` bound `<= 1 / p`.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedSchnorr.Reduction`: concrete `(P, T)`-`BF-ROM` adaptive
   `q`-signing-query `EUF-CMA` reduction bound `bfrom_saltedSchnorr_le`, valid at all boundaries
   (`P = 0`, `q = 0`, `T = 0`, `|Salt| = 1`, empty `M`).

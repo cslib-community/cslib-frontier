@@ -22,8 +22,8 @@ import Mathlib.Tactic.Positivity
 # Unsalted vs. Salted Separation and Non-Vacuity Witnesses for Salted Schnorr
 
 Without a public salt (`Salt = Unit`), an offline preprocessing adversary with `S` bits of advice
-satisfying `|G → ZMod p| ≤ 2 ^ S` can precompute, for every `pk : G` in the span of `g`, a valid
-forged response `H ((), pk, 0, m₀) * sk` (with `sk • g = pk`) on a fixed message `m₀`. Online,
+satisfying `|G -> ZMod p| <= 2 ^ S` can precompute, for every `pk : G` in the span of `g`, a valid
+forged response `H ((), pk, 0, m0) * sk` (with `sk * g = pk`) on a fixed message `m0`. Online,
 `unsaltedSchnorrForgeAdversary` performs only a table lookup and forges with exact probability `1`
 using zero random-oracle queries (`T = 0`) and zero signing queries.
 
@@ -33,7 +33,7 @@ probability strictly below `1 / 4` (`salted_vs_unsalted_schnorr_separation`), ev
 computation is unbounded.
 
 This module also defines the genuine 1-query online adversary `echoSchnorrOnline` (which queries
-`ch := H (a, pk, 0, m₀)` and outputs `.forge m₀ ⟨0, ch⟩`), proves its exact forking-experiment
+`ch := H (a, pk, 0, m0)` and outputs `.forge m0 (0, ch)`), proves its exact forking-experiment
 success probability `(p - 1) / p ^ 2` (strictly positive and at most `1 / p`), and records closed
 non-vacuity examples covering `T = 1` (`BF-ROM` with nonempty `O.fixed`, `AI-ROM` with
 `P = 32 < 257`, `S = 0` pure-ROM, and asymptotic), the boundary `P = 0, q = 0, T = 0, Salt = Unit`,
@@ -44,7 +44,7 @@ and the large-advice `S n = 2 ^ n, T n = 0` asymptotic regime.
 * `Cslib.Crypto.AIROM.SaltedSchnorr.unsaltedSchnorrForgeAdversary`: zero-RO-query preprocessing
   forger against unsalted (`Salt = Unit`) Schnorr signatures.
 * `Cslib.Crypto.AIROM.SaltedSchnorr.echoSchnorrOnline`: genuine 1-query online adversary returning
-  `⟨0, H (a, pk, 0, m₀)⟩` on `m₀`.
+  `(0, H (a, pk, 0, m0))` on `m0`.
 
 ## Main results
 
@@ -52,10 +52,10 @@ and the large-advice `S n = 2 ^ n, T n = 0` asymptotic regime.
   `Cslib.Crypto.AIROM.SaltedSchnorr.succProbability_unsaltedSchnorrForgeAdversary_eq_one`: exact
   probability-`1` unsalted forgery with `0` online oracle queries.
 * `Cslib.Crypto.AIROM.SaltedSchnorr.salted_vs_unsalted_schnorr_separation`: concrete separation
-  witness (`= 1`, hence `≥ 1 / 2`, unsalted vs. `< 1 / 4` with `Salt = BitString 12`).
+  witness (`= 1`, hence `>= 1 / 2`, unsalted vs. `< 1 / 4` with `Salt = BitString 12`).
 * `Cslib.Crypto.AIROM.SaltedSchnorr.isQueryBounded_echoSchnorrOnline`,
   `Cslib.Crypto.AIROM.SaltedSchnorr.succProbability_saltedSchnorrForkDLogExperiment_echo_eq`: exact
-  `((p - 1 : ℕ) : ℝ) / (p : ℝ) ^ 2` forking probability for the 1-query witness.
+  `((p - 1 : Nat) : Real) / (p : Real) ^ 2` forking probability for the 1-query witness.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedSchnorr
@@ -73,9 +73,9 @@ private noncomputable def unsaltedSchnorrEmb {G : Type} {p S : ℕ}
   Classical.choice (Function.Embedding.nonempty_of_card_le (by simpa [Fintype.card_fun] using hS))
 
 /-- Zero-RO-query preprocessing adversary against unsalted (`Salt = Unit`) Schnorr signatures.
-Whenever `|G → ZMod p| ≤ 2 ^ S`, `preprocess` (computationally unbounded) stores for each `pk : G`
-in the span of `g` the response `H ((), pk, 0, m₀) * sk` for a chosen `sk` with `sk • g = pk`;
-`online` looks up `c.pk` and outputs `.forge m₀ ⟨0, z⟩` with zero oracle or signing queries. -/
+Whenever `|G -> ZMod p| <= 2 ^ S`, `preprocess` (computationally unbounded) stores for each `pk : G`
+in the span of `g` the response `H ((), pk, 0, m0) * sk` for a chosen `sk` with `sk * g = pk`;
+`online` looks up `c.pk` and outputs `.forge m0 (0, z)` with zero oracle or signing queries. -/
 public noncomputable def unsaltedSchnorrForgeAdversary {G M State : Type} {p S : ℕ}
     [AddCommGroup G] [Module (ZMod p) G] [Fintype G] [DecidableEq G] [NeZero p]
     (g : G) (m₀ : M) (hS : Fintype.card (G → ZMod p) ≤ 2 ^ S) :
@@ -94,7 +94,7 @@ public noncomputable def unsaltedSchnorrForgeAdversary {G M State : Type} {p S :
   AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0
 
 /-- **Unsalted `EUF-CMA` forgery break.** Without salt (`Salt = Unit`), whenever
-`|G → ZMod p| ≤ 2 ^ S`, `unsaltedSchnorrForgeAdversary` wins `saltedSchnorrGame` with exact
+`|G -> ZMod p| <= 2 ^ S`, `unsaltedSchnorrForgeAdversary` wins `saltedSchnorrGame` with exact
 probability `1` using zero online random-oracle queries and zero signing queries. -/
 public theorem succProbability_unsaltedSchnorrForgeAdversary_eq_one {G M State : Type} {p S : ℕ}
     [AddCommGroup G] [Module (ZMod p) G] [Fintype G] [DecidableEq G]
@@ -124,7 +124,7 @@ private theorem prime_257 : Nat.Prime 257 := by norm_num
 
 /-- **Unsalted vs. salted Schnorr separation witness.** At `p = 257`, `G = ZMod 257`, `g = 1`,
 `M = Bool`, `S = 2313`, `q = 1`, and `T = 0` online random-oracle queries: unsalted (`Salt = Unit`)
-Schnorr is forged with exact probability `1` (in particular `≥ 1 / 2`) by
+Schnorr is forged with exact probability `1` (in particular `>= 1 / 2`) by
 `unsaltedSchnorrForgeAdversary`, whereas every `(2313, 0)`-`AI-ROM` adversary against salted Schnorr
 with `Salt = BitString 12` has forgery probability strictly below `1 / 4`. -/
 public theorem salted_vs_unsalted_schnorr_separation :
@@ -166,15 +166,15 @@ public theorem salted_vs_unsalted_schnorr_separation :
 
 /-! ### Genuine 1-Query Witness (`echoSchnorrOnline`) -/
 
-/-- Genuine 1-query online adversary that queries `ch := H (c.salt, c.pk, 0, m₀)` and outputs the
-candidate forgery `(m₀, ⟨0, ch⟩)`. -/
+/-- Genuine 1-query online adversary that queries `ch := H (c.salt, c.pk, 0, m0)` and outputs the
+candidate forgery `(m0, (0, ch))`. -/
 @[expose] public def echoSchnorrOnline {Salt G M State : Type} {p : ℕ} [Zero G] (m₀ : M) :
     SchnorrOnline Salt G M State p :=
   fun c => do
     let ch ← ProbOracleComp.query (c.salt, c.pk, 0, m₀)
     return .forge m₀ ⟨0, ch⟩
 
-/-- `echoSchnorrOnline m₀` makes at most `1` random-oracle query per round. -/
+/-- `echoSchnorrOnline m0` makes at most `1` random-oracle query per round. -/
 @[simp] public theorem isQueryBounded_echoSchnorrOnline {Salt G M State : Type} {p : ℕ} [Zero G]
     (m₀ : M) (c : SchnorrChallenge Salt G State p) :
     (echoSchnorrOnline m₀ c).IsQueryBounded 1 :=
@@ -190,7 +190,9 @@ private theorem echo_fork_iff {G : Type} {p : ℕ} [AddCommGroup G] [Fact p.Prim
     · intro h
       have h0 : c * (sk - 1) = 0 := by rw [mul_sub, mul_one, ← h, sub_self]
       exact (mul_eq_zero.mp h0).imp_right sub_eq_zero.mp
-    · rintro (rfl | rfl) <;> simp
+    · rintro (rfl | rfl)
+      · simp
+      · simp
   rw [heq c₁, heq c₂]
   constructor
   · rintro ⟨rfl | hsk, rfl | hsk, hne⟩
@@ -201,7 +203,8 @@ private theorem echo_fork_iff {G : Type} {p : ℕ} [AddCommGroup G] [Fact p.Prim
   · rintro ⟨hsk, hne⟩
     exact ⟨Or.inr hsk, Or.inr hsk, hne⟩
 
-private theorem echo_forkingAlgorithm_eq {Salt G M State : Type} {p : ℕ}
+/-- Closed-form characterization of `OracleComp.forkingAlgorithm` on `echoSchnorrOnline`. -/
+public theorem echo_forkingAlgorithm_eq {Salt G M State : Type} {p : ℕ}
     [AddCommGroup G] [Module (ZMod p) G] [NeZero p]
     [DecidableEq Salt] [Fintype G] [DecidableEq G] [DecidableEq M]
     (g : G) (q T : ℕ) (m₀ : M) (H₀ : SchnorrDomain Salt G M → ZMod p)
@@ -216,35 +219,30 @@ private theorem echo_forkingAlgorithm_eq {Salt G M State : Type} {p : ℕ}
       (if h 0 • g = h 0 • pk then some 0 else none,
         ((if h 0 • g = h 0 • pk then some 0 else none,
           ⟨decide (h 0 • g = h 0 • pk), m₀, 0, h 0, h 0⟩), [(0, m₀)])) := by
+  let Q := ROMSignature.ForgerSpec M (SchnorrDomain Salt G M) (G × ZMod p) (ZMod p)
   have hdet : (sliceForger a pk H₀ q (echoSchnorrOnline (State := State) m₀)).forge pk ω =
-      ((fun ch => (m₀, ((0 : G), ch))) <$> OracleComp.query
-        (spec := ROMSignature.ForgerSpec M (G × M) (G × ZMod p) (ZMod p))
-        (Sum.inr ((0 : G), m₀))) := by
-    have hgen : ∀ (prog : ProbOracleComp
-          (ROMSignature.ForgerSpec M (SchnorrDomain Salt G M) (G × ZMod p) (ZMod p))
-          (M × (G × ZMod p))),
-        prog = (ProbOracleComp.query
-            (spec := ROMSignature.ForgerSpec M (SchnorrDomain Salt G M) (G × ZMod p) (ZMod p))
-            (Sum.inr (a, pk, (0 : G), m₀)) >>= fun ch => pure (m₀, ((0 : G), ch))) →
-        ∀ (u : prog.Coins),
-          OracleComp.substitute (routeSlice a pk H₀) (prog.fixCoins u) =
-            ((fun ch => (m₀, ((0 : G), ch))) <$> OracleComp.query
-              (spec := ROMSignature.ForgerSpec M (G × M) (G × ZMod p) (ZMod p))
-              (Sum.inr ((0 : G), m₀))) := by
-      rintro _ rfl _
+      ((fun ch => (m₀, ((0 : G), ch))) <$> OracleComp.query (Sum.inr ((0 : G), m₀))) := by
+    have hprog : toForgerLoop a pk (echoSchnorrOnline (State := State) m₀) q none =
+        (ProbOracleComp.query (spec := Q) (Sum.inr (a, pk, (0 : G), m₀)) >>= fun ch =>
+          pure (m₀, ((0 : G), ch))) := by
+      rw [toForgerLoop, echoSchnorrOnline]
+      simp only [simulate_bind, simulate_query, simulate_pure, bind_assoc, pure_bind]
+      rfl
+    have hgen : ∀ (p₀ : ProbOracleComp Q (M × (G × ZMod p))) (u : p₀.Coins),
+        p₀ = (ProbOracleComp.query (spec := Q) (Sum.inr (a, pk, (0 : G), m₀)) >>= fun ch =>
+          pure (m₀, ((0 : G), ch))) →
+        OracleComp.substitute (routeSlice a pk H₀) (p₀.fixCoins u) =
+          ((fun ch => (m₀, ((0 : G), ch))) <$> OracleComp.query (Sum.inr ((0 : G), m₀))) := by
+      rintro _ _ rfl
       have h0 := OracleComp.substitute_bind (routeSlice a pk H₀)
-        (OracleComp.query
-          (spec := ROMSignature.ForgerSpec M (SchnorrDomain Salt G M) (G × ZMod p) (ZMod p))
-          (Sum.inr (a, pk, (0 : G), m₀)))
+        (OracleComp.query (spec := Q) (Sum.inr (a, pk, (0 : G), m₀)))
         (fun ch => pure (m₀, ((0 : G), ch)))
       rw [OracleComp.substitute_query] at h0
       refine h0.trans ?_
       change (routeSlice a pk H₀ (Sum.inr (a, pk, (0 : G), m₀)) >>= fun ch =>
         OracleComp.substitute (routeSlice a pk H₀) (pure (m₀, ((0 : G), ch)))) = _
       simp only [routeSlice, and_self, ↓reduceIte, OracleComp.substitute_pure, bind_pure_comp]
-    exact hgen _ (by
-      rw [toForgerLoop, echoSchnorrOnline]
-      simp only [simulate_bind, simulate_query, simulate_pure, bind_assoc, pure_bind]) ω
+    exact hgen _ ω hprog
   have hv : (SigmaProtocol.schnorr (Function.Embedding.refl (ZMod p)) g).verify pk 0 (h 0) (h 0) =
       decide (h 0 • g = h 0 • pk) := by
     apply Bool.eq_iff_iff.mpr
@@ -272,7 +270,9 @@ private theorem echo_forkingAlgorithm_eq {Salt G M State : Type} {p : ℕ}
       OracleComp.runWithAnswers_pure, List.append_nil, decide_eq_true_eq]
   simp only [OracleComp.forkingAlgorithm, OracleComp.forkNamedPosition,
     OracleComp.runWithAnswersOutput, hrun, List.length_singleton]
-  by_cases hc : h 0 • g = h 0 • pk <;> simp [hc, OracleComp.validIndex]
+  by_cases hc : h 0 • g = h 0 • pk
+  · simp [hc, OracleComp.validIndex]
+  · simp [hc, OracleComp.validIndex]
 
 private theorem prob_uniform_ne {p k : ℕ} [NeZero p] (c : ZMod p) :
     ((PMF.uniformOfFintype (Fin (k + 1) → ZMod p)).bind fun h' =>
@@ -314,13 +314,21 @@ private theorem echo_onTapes_check {Salt G M State : Type} {p : ℕ}
       (sk • g, ω, trs) h h')) = decide (sk = 1 ∧ h 0 ≠ h' 0) := by
   simp only [Forking.onTapes, echo_forkingAlgorithm_eq, Forking.splice]
   apply Bool.eq_iff_iff.mpr
-  rw [decide_eq_true_eq, ← echo_fork_iff hg sk (h 0) (h' 0)]
-  by_cases h1 : h 0 • g = h 0 • (sk • g) <;>
-    by_cases h2 : h' 0 • g = h' 0 • (sk • g) <;>
+  rw [decide_eq_true_eq]
+  by_cases hsk : sk = 1
+  · subst hsk
     by_cases hne : h 0 ≠ h' 0
-  · have hsk : sk = 1 := ((echo_fork_iff hg sk (h 0) (h' 0)).mp ⟨h1, h2, hne⟩).1
-    simp [h1, h2, hne, hsk, extractForkResult, checkExtracted, div_self (sub_ne_zero.mpr hne)]
-  all_goals simp [h1, h2, hne, extractForkResult, checkExtracted]
+    · simp [hne, extractForkResult, checkExtracted, div_self (sub_ne_zero.mpr hne)]
+    · simp [hne, extractForkResult, checkExtracted]
+  · have hnot : ¬ (h 0 • g = h 0 • (sk • g) ∧ h' 0 • g = h' 0 • (sk • g) ∧ h 0 ≠ h' 0) := by
+      rw [echo_fork_iff hg]
+      exact fun ⟨h1, _⟩ => hsk h1
+    by_cases h1 : h 0 • g = h 0 • (sk • g)
+    · by_cases h2 : h' 0 • g = h' 0 • (sk • g)
+      · have hne : h 0 = h' 0 := by_contradiction fun hc => hnot ⟨h1, h2, hc⟩
+        simp [hsk, h2, hne, extractForkResult, checkExtracted]
+      · simp [hsk, h1, h2, extractForkResult, checkExtracted]
+    · simp [hsk, h1, extractForkResult, checkExtracted]
 
 private theorem echo_extractor_accept_eq {Salt G M State : Type} {p : ℕ}
     [AddCommGroup G] [Fact p.Prime] [Module (ZMod p) G]
@@ -343,7 +351,7 @@ private theorem echo_extractor_accept_eq {Salt G M State : Type} {p : ℕ}
 
 /-- **Exact forking probability of `echoSchnorrOnline`.** For every prime `p`, nonzero generator
 `g : G`, `P`-bit-fixing oracle `O`, signing budget `q`, and query parameter `T`,
-`saltedSchnorrForkDLogExperiment` on `echoSchnorrOnline m₀` succeeds with exact probability
+`saltedSchnorrForkDLogExperiment` on `echoSchnorrOnline m0` succeeds with exact probability
 `(p - 1) / p ^ 2` (strictly positive and at most `1 / p`). -/
 public theorem succProbability_saltedSchnorrForkDLogExperiment_echo_eq
     {Salt G M State : Type} [AddCommGroup G]
@@ -377,7 +385,9 @@ public theorem succProbability_saltedSchnorrForkDLogExperiment_echo_eq
       (by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul])
     refine (congrArg (fun μ : PMF Bool => μ true) (congrArg (PMF.bind _) (funext fun sk =>
       congrArg (PMF.bind _) (funext fun res => ?_)))).trans (hsk_avg H₀ a)
-    cases res <;> simp [checkExtracted]
+    cases res with
+    | none => simp [checkExtracted]
+    | some _ => simp [checkExtracted]
   rw [Game.coe_succProbability, henn, ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_div,
     ENNReal.toReal_natCast, ENNReal.toReal_natCast]
   ring
@@ -407,7 +417,6 @@ private example :
     (Game.succProbability (bfromGame O (saltedSchnorrExperiment 257 (1 : ZMod 257) 1)
       (echoSchnorrOnline (State := Unit) true)) : ℝ) < 1 / 4 := by
   intro O
-  have : Fact (Nat.Prime 257) := ⟨prime_257⟩
   have hg : (1 : ZMod 257) ≠ 0 := one_ne_zero
   have h := bfrom_saltedSchnorr_le (q := 1) (T := 1) hg O
     (echoSchnorrOnline (State := Unit) true) (isQueryBounded_echoSchnorrOnline true)
@@ -433,7 +442,6 @@ private example :
       (saltedSchnorrForkDLogExperiment 257 (1 : ZMod 257) 1 1) (A.online fun _ => false)) : ℝ) ∧
     (Game.succProbability (saltedSchnorrGame 257 (1 : ZMod 257) 1 A) : ℝ) < 1 / 2 := by
   intro A
-  have : Fact (Nat.Prime 257) := ⟨prime_257⟩
   have hg : (1 : ZMod 257) ≠ 0 := one_ne_zero
   have hA : A.IsQueryBounded 1 :=
     AIROMAdversary.isQueryBounded_of_forall fun _ => isQueryBounded_echoSchnorrOnline true
@@ -463,7 +471,6 @@ private example :
       { preprocess := fun _ _ => false, online := fun _ => echoSchnorrOnline true }
     (Game.succProbability (saltedSchnorrGame 257 (1 : ZMod 257) 1 A) : ℝ) < 1 / 4 := by
   intro A
-  have : Fact (Nat.Prime 257) := ⟨prime_257⟩
   have hg : (1 : ZMod 257) ≠ 0 := one_ne_zero
   have h := airom_saltedSchnorr_zero_advice_le (q := 1) (T := 1) hg A
     (AIROMAdversary.isQueryBounded_of_forall fun _ => isQueryBounded_echoSchnorrOnline true)
@@ -489,7 +496,6 @@ private example :
     (Game.succProbability (bfromGame O (saltedSchnorrExperiment 257 (1 : ZMod 257) 0) B) : ℝ) <
       1 / 8 := by
   intro O B
-  have : Fact (Nat.Prime 257) := ⟨prime_257⟩
   have hg : (1 : ZMod 257) ≠ 0 := one_ne_zero
   have hB : ∀ c, (B c).IsQueryBounded 0 := fun _ => .pure _ 0
   have h := bfrom_saltedSchnorr_le (q := 0) (T := 0) hg O B hB
@@ -519,7 +525,7 @@ private theorem negligible_inv_witnessPrime :
 private local instance instFactWitnessPrime (n : ℕ) : Fact (witnessPrime n).Prime :=
   ⟨witnessPrime_prime n⟩
 
-/-- Closed `T = 1` asymptotic non-vacuity witness (`p n ≥ 2 ^ n` prime, `Salt n = BitString n`,
+/-- Closed `T = 1` asymptotic non-vacuity witness (`p n >= 2 ^ n` prime, `Salt n = BitString n`,
 `S n = n`, `q n = n`, `T n = 1`, `eps_fork n = 1 / p n`, `echoSchnorrOnline true`). -/
 private example :
     let A (n : ℕ) : SchnorrAdversary (BitString n) (ZMod (witnessPrime n)) Bool Unit

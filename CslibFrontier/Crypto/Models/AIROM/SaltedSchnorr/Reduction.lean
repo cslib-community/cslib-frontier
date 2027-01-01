@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSchnorr.Forking
+public import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 public import Mathlib.Analysis.Real.Sqrt
-import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.SchnorrSignature
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
@@ -26,26 +26,26 @@ Proves the concrete `(P, T)`-`BF-ROM` adaptive `q`-signing-query `EUF-CMA` reduc
 `bfrom_saltedSchnorr_le` for salted random-oracle Schnorr signatures over a prime-order
 `ZMod p`-module `G` with nonzero generator `g`:
 
-`Pr[bfromGame O (saltedSchnorrExperiment p g q) B] ≤`
+`Pr[bfromGame O (saltedSchnorrExperiment p g q) B] <=`
 `  P / (|Salt| * p) + q * (q + Qro) / p + (Qro + 1) / p +`
-`  √((Qro + 1) * Pr[bfromGame O (saltedSchnorrForkDLogExperiment p g q T) B])`,
+`  sqrt ((Qro + 1) * Pr[bfromGame O (saltedSchnorrForkDLogExperiment p g q T) B])`,
 
 where `Qro = (q + 1) * T`.
 
 ## Proof outline
 
-1. Because `(a, sk) ↦ (a, sk • g)` is injective for prime `p` and `g ≠ 0`, at most `P` pairs
-   `(a, sk) : Salt × ZMod p` have any point of their `(a, sk • g)`-slice inside `O.fixed`.
-2. On every free `(a, sk • g)`-slice, `Cslib.Crypto.AIROM.toPMF_bind_plantOracle` resamples the
-   slice independently and uniformly. For each fixed ambient oracle `H₀`, `ProbOracleComp.simulate`
+1. Because `(a, sk) |-> (a, sk * g)` is injective for prime `p` and `g != 0`, at most `P` pairs
+   `(a, sk) : Salt x ZMod p` have any point of their `(a, sk * g)`-slice inside `O.fixed`.
+2. On every free `(a, sk * g)`-slice, `Cslib.Crypto.AIROM.toPMF_bind_plantOracle` resamples the
+   slice independently and uniformly. For each fixed ambient oracle `H0`, `ProbOracleComp.simulate`
    and `RandomOracle.interpret_prob_eq_memoize` pass to the lazy random oracle of
-   `ROMSignature.eufCmaGame` on `SigmaProtocol.fiatShamir` with `sliceForger a (sk • g) H₀ q B`.
+   `ROMSignature.eufCmaGame` on `SigmaProtocol.fiatShamir` with `sliceForger a (sk * g) H0 q B`.
 3. `SigmaProtocol.succProbability_eufCmaGame_le_fork_of_closeTo` (combined with
    `schnorr_specialHVZK`, `schnorr_commit_map_fst_le`, `eval_run_schnorrForkExtractor_eq_fork`, and
-   `schnorrForkExtractor_sound`) bounds the fixed-`H₀` slice probability directly at the
+   `schnorrForkExtractor_sound`) bounds the fixed-`H0` slice probability directly at the
    forking-event level.
-4. Averaging over `H₀ ← O.toPMF` (`PMF.bind_apply_toReal_le_add_sqrt`) and then over uniform
-   `(a, sk) ← Salt × ZMod p` (`PMF.tsum_mul_sqrt_le_sqrt_tsum`) yields `bfrom_saltedSchnorr_le`,
+4. Averaging over `H0 <- O.toPMF` (`PMF.bind_apply_toReal_le_add_sqrt`) and then over uniform
+   `(a, sk) <- Salt x ZMod p` (`PMF.tsum_mul_sqrt_le_sqrt_tsum`) yields `bfrom_saltedSchnorr_le`,
    valid at all boundaries (`P = 0`, `q = 0`, `T = 0`, `|Salt| = 1`, empty `M`, arbitrary `State`).
 
 This is a concrete query-bounded reduction step to `saltedSchnorrForkDLogExperiment` (which embeds
@@ -66,7 +66,9 @@ open scoped ENNReal NNReal Probability
 
 /-! ### Default-Answer Congruence and Slice-to-Lazy-Oracle Bridge -/
 
-private theorem runWithAnswers_congr_default {Query H α : Type} (d₁ d₂ : H)
+/-- `OracleComp.runWithAnswers` is independent of the default fallback answer `d` whenever
+`prog.IsQueryBounded n` and `n <= answers.length`. -/
+public theorem runWithAnswers_congr_default {Query H α : Type} (d₁ d₂ : H)
     {prog : OracleComp (fun _ : Query => H) α} {n : ℕ} (h : prog.IsQueryBounded n) :
     ∀ {answers : List H}, n ≤ answers.length →
       OracleComp.runWithAnswers d₁ prog answers = OracleComp.runWithAnswers d₂ prog answers := by
@@ -111,7 +113,9 @@ private theorem uniform_plant_eq_lazy {α : Type}
     rw [ProbOracleComp.interpret_pure_eq_eval_run, ProbOracleComp.run_simulate]
     congr 2
     funext ⟨a', pk', x⟩
-    by_cases h : a' = a ∧ pk' = pk <;> simp [sliceSimHandler, plantOracle, h]
+    by_cases h : a' = a ∧ pk' = pk
+    · simp [sliceSimHandler, plantOracle, h]
+    · simp [sliceSimHandler, plantOracle, h]
   simp_rw [hrun]
   rw [uniformOracle, ← Probability.PMF.pi_uniformOfFintype]
   exact RandomOracle.interpret_prob_eq_memoize (fun _ => PMF.uniformOfFintype (ZMod p)) _
@@ -172,9 +176,11 @@ private theorem runWith_simulate_inr_eq {α : Type}
   rw [ProbOracleComp.runWith_simulate, ProbOracleComp.runWith_simulate]
   refine (ProbOracleComp.runWith_map_state _ _ (fun c => (c, log))
     (fun ⟨a', pk', x⟩ c => ?_) prog cache).symm
-  by_cases h : a' = a ∧ pk' = sk • g <;>
-    simp [sliceSimHandler, routedHandler, routeSlice, ROMSignature.handler, h,
-      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, OracleComp.runWith_query,
+  by_cases h : a' = a ∧ pk' = sk • g
+  · simp [sliceSimHandler, routedHandler, routeSlice, ROMSignature.handler, h,
+      ProbOracleComp.runWith_query, OracleComp.runWith_query, PMF.map, Function.comp_def]
+  · simp [sliceSimHandler, routedHandler, routeSlice, h,
+      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
       OracleComp.runWith_pure, PMF.map, Function.comp_def]
 
 private theorem schnorr_verify_eq_decide (g pk R : G) (c z : ZMod p) (m : M) (log : List M) :
@@ -241,7 +247,8 @@ variable {Salt G M State : Type} [AddCommGroup G]
   [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [Fintype G] [DecidableEq G] [Fintype M] [DecidableEq M]
 
-private noncomputable def extractAccept {p : ℕ} [Fact p.Prime] [Module (ZMod p) G]
+/-- Per-key acceptance event of `schnorrForkExtractor g q T B a (sk * g)` for fixed `(a, sk)`. -/
+public noncomputable def extractAccept {p : ℕ} [Fact p.Prime] [Module (ZMod p) G]
     (g : G) (q T : ℕ) (B : SchnorrOnline Salt G M State p) (a : Salt) (sk : ZMod p) :
     ProbOracleComp (fun _ : SchnorrDomain Salt G M => ZMod p) Bool := do
   match ← schnorrForkExtractor g q T B a (sk • g) with
@@ -275,7 +282,9 @@ private theorem fork_isSome_le_extractAccept {p q T : ℕ} [Fact p.Prime] [Modul
       (callBounded_sliceForger a (sk • g) H₀ hB y ω).2 trs) (by simp)]
   have his : (Option.isSome : Option _ → Bool) =
       Option.isSome ∘ extractForkResult (M := M) (G := G) (p := p) (n := (q + 1) * T + 1) :=
-    funext fun r => by cases r <;> rfl
+    funext fun
+      | none => rfl
+      | some _ => rfl
   rw [PMF.pure_bind, halg, his, ← PMF.map_comp, ← eval_run_schnorrForkExtractor_eq_fork,
     ← PMF.bind_pure_comp, extractAccept, run_bind, ProbComp.eval_bind]
   refine Probability.PMF.bind_apply_mono_on_support _ _ fun res hres => ?_
@@ -284,7 +293,10 @@ private theorem fork_isSome_le_extractAccept {p q T : ℕ} [Fact p.Prime] [Modul
   | some sk' => simp [schnorrForkExtractor_sound g q T B H₀ a (sk • g) hres]
 
 omit [Fintype Salt] [Nonempty Salt] in
-private theorem fixed_oracle_slice_le {p q T : ℕ} [Fact p.Prime] [Module (ZMod p) G]
+/-- Fixed ambient oracle `H0` slice bound: when the `(a, sk * g)`-slice is resampled uniformly via
+`plantOracle`, the adaptive `q`-signing-query forgery probability is bounded via
+`extractAccept`. -/
+public theorem fixed_oracle_slice_le {p q T : ℕ} [Fact p.Prime] [Module (ZMod p) G]
     {g : G} (hg : g ≠ 0) {B : SchnorrOnline Salt G M State p}
     (hB : ∀ c, (B c).IsQueryBounded T)
     (H₀ : SchnorrDomain Salt G M → ZMod p) (a : Salt) (sk : ZMod p) :
@@ -294,7 +306,7 @@ private theorem fixed_oracle_slice_le {p q T : ℕ} [Fact p.Prime] [Module (ZMod
       (((q * (q + (q + 1) * T) : ℕ) : ℝ) / (p : ℝ) +
         (((q + 1) * T + 1 : ℕ) : ℝ) / (p : ℝ)) +
         Real.sqrt ((((q + 1) * T + 1 : ℕ) : ℝ) *
-          (ProbComp.eval ((extractAccept g q T B a sk).run fun d => pure (H₀ d)) true).toReal) := by
+          Pr[(extractAccept g q T B a sk).run fun d => pure (H₀ d)]) := by
   have hreal : (((uniformOracle (G × M) (ZMod p)).bind fun f =>
       ProbComp.eval ((saltedSchnorrLoop g a sk B q [] none).run
         fun d => pure (plantOracle a (sk • g) H₀ f d))) true).toReal ≤
@@ -320,7 +332,9 @@ private theorem fixed_oracle_slice_le {p q T : ℕ} [Fact p.Prime] [Module (ZMod
     div_eq_mul_inv, Nat.cast_add, Nat.cast_mul, Nat.cast_one]
 
 omit [Nonempty Salt] in
-private theorem free_slice_bfrom_le {p P q T : ℕ} [Fact p.Prime] [Module (ZMod p) G]
+/-- Free-slice `BF-ROM` bound: whenever the `(a, sk * g)`-slice is disjoint from `O.fixed`,
+`saltedSchnorrLoop` under `O` is bounded via Jensen averaging of `fixed_oracle_slice_le`. -/
+public theorem free_slice_bfrom_le {p P q T : ℕ} [Fact p.Prime] [Module (ZMod p) G]
     {g : G} (hg : g ≠ 0) (O : BitFixingOracle (SchnorrDomain Salt G M) (ZMod p) P)
     {B : SchnorrOnline Salt G M State p} (hB : ∀ c, (B c).IsQueryBounded T)
     (a : Salt) (sk : ZMod p) (hfree : ∀ x : G × M, (a, sk • g, x) ∉ O.fixed) :
@@ -337,7 +351,9 @@ private theorem free_slice_bfrom_le {p P q T : ℕ} [Fact p.Prime] [Module (ZMod
     fun H₀ _ => fixed_oracle_slice_le hg hB H₀ a sk
 
 omit [Nonempty Salt] in
-private theorem card_badPairs_le {p P : ℕ} [Fact p.Prime] [Module (ZMod p) G]
+/-- At most `P` pairs `(a, sk) : Salt x ZMod p` touch the fixed set `O.fixed` of a
+`P`-bit-fixing oracle when `p` is prime and `g != 0`. -/
+public theorem card_badPairs_le {p P : ℕ} [Fact p.Prime] [Module (ZMod p) G]
     {g : G} (hg : g ≠ 0) (O : BitFixingOracle (SchnorrDomain Salt G M) (ZMod p) P) :
     (Finset.univ.filter fun pair : Salt × ZMod p =>
       ∃ x : G × M, (pair.1, pair.2 • g, x) ∈ O.fixed).card ≤ P := by
@@ -377,7 +393,7 @@ private theorem evalAgainstOracle_sample_pair_eq {p P : ℕ} [NeZero p]
 For every prime `p`, nonzero generator `g : G`, `P`-bit-fixing oracle `O`, signing budget `q`, and
 per-round `T`-query online adversary `B`, setting `Qro := (q + 1) * T`, the `EUF-CMA` forgery
 probability is at most
-`P / (|Salt| * p) + q * (q + Qro) / p + (Qro + 1) / p + √((Qro + 1) * Pr[forkDLog])`,
+`P / (|Salt| * p) + q * (q + Qro) / p + (Qro + 1) / p + sqrt ((Qro + 1) * Pr[forkDLog])`,
 where `forkDLog` is `bfromGame O (saltedSchnorrForkDLogExperiment p g q T) B` (embedding the
 `2 * Qro`-query `schnorrForkExtractor`, with no PPT/TM runtime certificate). Valid at all
 boundaries (`P = 0`, `q = 0`, `T = 0`, `|Salt| = 1`, empty `M`). -/
@@ -410,40 +426,35 @@ public theorem bfrom_saltedSchnorr_le {p P q T : ℕ} [Fact p.Prime] [Module (ZM
   have hR : (Game.succProbability (bfromGame O (saltedSchnorrForkDLogExperiment p g q T) B) : ℝ) =
       ∑ pair, (μ pair).toReal * forkP pair := by
     rw [Game.coe_succProbability, bfromGame, saltedSchnorrForkDLogExperiment]
-    change (evalAgainstOracle O.toPMF (do
-      let a ← ProbOracleComp.sample ($ᵗ Salt)
-      let sk ← ProbOracleComp.sample ($ᵗ ZMod p)
-      extractAccept g q T B a sk) true).toReal = _
-    rw [evalAgainstOracle_sample_pair_eq, Probability.PMF.bind_apply_toReal]
-  have hpt : ∀ pair : Salt × ZMod p, (μ pair).toReal * realP pair ≤
+    exact (congrArg (fun ν : PMF Bool => (ν true).toReal)
+      (evalAgainstOracle_sample_pair_eq O (extractAccept g q T B))).trans
+      (Probability.PMF.bind_apply_toReal _ _ true)
+  have hpt (pair : Salt × ZMod p) : (μ pair).toReal * realP pair ≤
       (μ pair).toReal * (if pair ∈ bad then 1 else 0) +
-        (μ pair).toReal * c + (μ pair).toReal * Real.sqrt (k * forkP pair) := fun ⟨a, sk⟩ => by
+        (μ pair).toReal * c + (μ pair).toReal * Real.sqrt (k * forkP pair) := by
     rw [← mul_add, ← mul_add]
     refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-    by_cases hbad : (a, sk) ∈ bad
-    · simp only [hbad, ↓reduceIte]
-      have h1 : realP (a, sk) ≤ 1 := Probability.PMF.toReal_apply_le_one _ _
-      have hc : 0 ≤ c := by positivity
-      linarith [Real.sqrt_nonneg (k * forkP (a, sk))]
+    by_cases hbad : pair ∈ bad
+    · have h1 : realP pair ≤ 1 := Probability.PMF.toReal_apply_le_one _ _
+      have hc0 : 0 ≤ c := by positivity
+      simp only [hbad, ↓reduceIte]
+      linarith [Real.sqrt_nonneg (k * forkP pair)]
     · simp only [hbad, ↓reduceIte, zero_add]
-      have hfree : ∀ x : G × M, (a, sk • g, x) ∉ O.fixed := fun x hx =>
+      exact free_slice_bfrom_le hg O hB pair.1 pair.2 fun x hx =>
         hbad (Finset.mem_filter.mpr ⟨Finset.mem_univ _, x, hx⟩)
-      exact free_slice_bfrom_le hg O hB a sk hfree
   have hbadSum : ∑ pair, (μ pair).toReal * (if pair ∈ bad then 1 else 0) ≤
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (p : ℝ)) := by
-    simp only [μ, PMF.uniformOfFintype_apply, ENNReal.toReal_inv, mul_ite,
-      mul_one, mul_zero, Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul,
-      Fintype.card_prod, ZMod.card, Nat.cast_mul, ← div_eq_mul_inv]
+    simp only [μ, PMF.uniformOfFintype_apply, ENNReal.toReal_inv, mul_ite, mul_one, mul_zero,
+      Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul, Fintype.card_prod,
+      ZMod.card, Nat.cast_mul, ← div_eq_mul_inv]
     exact div_le_div_of_nonneg_right (Nat.cast_le.mpr (card_badPairs_le hg O)) (by positivity)
   have hsqrt : ∑ pair, (μ pair).toReal * Real.sqrt (k * forkP pair) ≤
       Real.sqrt (k * ∑ pair, (μ pair).toReal * forkP pair) := by
     have hj := Probability.PMF.tsum_mul_sqrt_le_sqrt_tsum μ (f := fun pair => k * forkP pair) k
       (fun _ => mul_nonneg (by positivity) ENNReal.toReal_nonneg)
       (fun _ => mul_le_of_le_one_right (by positivity) (Probability.PMF.toReal_apply_le_one _ _))
-    simp only [tsum_fintype] at hj
-    refine hj.trans_eq (congrArg Real.sqrt ?_)
-    rw [Finset.mul_sum]
-    exact Finset.sum_congr rfl fun _ _ => by ring
+    simp only [tsum_fintype, Finset.mul_sum] at hj ⊢
+    exact hj.trans_eq (congrArg Real.sqrt (Finset.sum_congr rfl fun _ _ => by ring))
   have hcSum : ∑ pair, (μ pair).toReal * c = c := by
     rw [← Finset.sum_mul, Probability.PMF.sum_toReal μ, one_mul]
   have hsum := Finset.sum_le_sum (s := Finset.univ) fun pair _ => hpt pair

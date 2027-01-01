@@ -23,20 +23,20 @@ Lifts the `(P, T)`-`BF-ROM` forking reduction `bfrom_saltedSchnorr_le` to:
 * a junk-free zero-advice (`S = 0`) pure-ROM corollary `airom_saltedSchnorr_zero_advice_le` (with no
   `P` or `slack` parameters, via `airomGame_zero_advice_eq_bfromGame`);
 * concrete `(S, T)`-`AI-ROM` reduction steps `airom_saltedSchnorr_le_of_forkDLog_le` (requiring
-  `1 ≤ P` and `0 < slack`) and `airom_saltedSchnorr_le_two_of_forkDLog_le` (via
+  `1 <= P` and `0 < slack`) and `airom_saltedSchnorr_le_two_of_forkDLog_le` (via
   `airom_to_bfrom_search_of_le`);
 * an asymptotic `Filter.Eventually` `Negligible` reduction step
   `negligible_airom_saltedSchnorr_of_forkDLog_le`.
 
 These theorems are conditional reduction steps, not standalone computational `EUF-CMA` security
-theorems: each `AI-ROM` theorem assumes a uniform `(O, σ)` upper bound `hFork` directly on the
+theorems: each `AI-ROM` theorem assumes a uniform `(O, sigma)` upper bound `hFork` directly on the
 proof-built `saltedSchnorrForkDLogExperiment`, which embeds `schnorrForkExtractor` (bounded to
 `2 * ((q + 1) * T)` external oracle queries, with no adversary efficiency class or PPT/TM runtime
 certificate). Computational discrete-logarithm `EUF-CMA` security for salted Schnorr in the
-`AI-ROM` remains open. Moreover, for `T ≥ 2` (and unrestricted `T ≥ 1` adversaries in general), when
-`P ≥ p`, `|Salt| ≥ 2`, and `M` is nonempty, a `P`-bit-fixing oracle `O` can fix
-`H (a₀, sk • g, 0, m₀) = sk` on an auxiliary salt `a₀ ≠ a` for every `sk : ZMod p`, so `hFork`
-against unrestricted `T ≥ 2` adversaries requires `P < p`.
+`AI-ROM` remains open. Moreover, for `T >= 2` (and unrestricted `T >= 1` adversaries in general),
+when `P >= p`, `|Salt| >= 2`, and `M` is nonempty, a `P`-bit-fixing oracle `O` can fix
+`H (a0, sk * g, 0, m0) = sk` on an auxiliary salt `a0 != a` for every `sk : ZMod p`, so `hFork`
+against unrestricted `T >= 2` adversaries requires `P < p`.
 
 Because `EUF-CMA` is a search game, `airom_to_bfrom_search_of_le` incurs a multiplicative factor
 `exp (log 2 * (S + slack) * T_exp / P)` rather than an additive distinguishing loss. Setting
@@ -93,11 +93,12 @@ public theorem airom_saltedSchnorr_zero_advice_le {p q T : ℕ} [Fact p.Prime] [
 
 /-- Reduction step (not a standalone security theorem): after `bfrom_saltedSchnorr_le`, lifts the
 `(P, T)`-`BF-ROM` forking reduction through `airom_to_bfrom_search_of_le` assuming a per-adversary
-uniform `(O, σ)` bound `hFork` directly on the proof-built `saltedSchnorrForkDLogExperiment` (which
-embeds `schnorrForkExtractor`, with no adversary efficiency class or PPT/TM runtime certificate).
-Requires `1 ≤ P` and `0 < slack`. Computational discrete-logarithm `EUF-CMA` security remains open;
-against unrestricted `T ≥ 2` adversaries with `|Salt| ≥ 2` and nonempty `M`, `hFork` requires
-`P < p` (otherwise `O` can fix `H (a₀, sk • g, 0, m₀) = sk` on an auxiliary salt `a₀ ≠ a`). -/
+uniform `(O, sigma)` bound `hFork` directly on the proof-built `saltedSchnorrForkDLogExperiment`
+(which embeds `schnorrForkExtractor`, with no adversary efficiency class or PPT/TM runtime
+certificate). Requires `1 <= P` and `0 < slack`. Computational discrete-logarithm `EUF-CMA`
+security remains open; against unrestricted `T >= 2` adversaries with `|Salt| >= 2` and nonempty
+`M`, `hFork` requires `P < p` (otherwise `O` can fix `H (a0, sk * g, 0, m0) = sk` on an auxiliary
+salt `a0 != a`). -/
 public theorem airom_saltedSchnorr_le_of_forkDLog_le {p S q T P : ℕ}
     [Fact p.Prime] [Module (ZMod p) G] {g : G} (hg : g ≠ 0)
     (A : SchnorrAdversary Salt G M State p S) (hA : A.IsQueryBounded T)
@@ -120,11 +121,11 @@ public theorem airom_saltedSchnorr_le_of_forkDLog_le {p S q T P : ℕ}
           (mul_le_mul_of_nonneg_left (hFork O σ) (by positivity))))
 
 /-- Reduction step (not a standalone security theorem): specializes
-`airom_saltedSchnorr_le_of_forkDLog_le` to `(S + slack) * ((q + 1) * (T + 1)) ≤ P` (with
-`0 < slack`, which implies `1 ≤ P`), replacing the exponential presampling factor by `2`. Assumes
+`airom_saltedSchnorr_le_of_forkDLog_le` to `(S + slack) * ((q + 1) * (T + 1)) <= P` (with
+`0 < slack`, which implies `1 <= P`), replacing the exponential presampling factor by `2`. Assumes
 `hFork` directly on the proof-built `saltedSchnorrForkDLogExperiment` (no PPT/TM runtime
 certificate); computational discrete-logarithm `EUF-CMA` security remains open, and against
-unrestricted `T ≥ 2` adversaries with `|Salt| ≥ 2` and nonempty `M`, `hFork` requires `P < p`. -/
+unrestricted `T >= 2` adversaries with `|Salt| >= 2` and nonempty `M`, `hFork` requires `P < p`. -/
 public theorem airom_saltedSchnorr_le_two_of_forkDLog_le {p S q T P : ℕ}
     [Fact p.Prime] [Module (ZMod p) G] {g : G} (hg : g ≠ 0)
     (A : SchnorrAdversary Salt G M State p S) (hA : A.IsQueryBounded T)
@@ -159,10 +160,10 @@ section Asymptotic
 /-- Reduction step (not a standalone security theorem): after
 `airom_saltedSchnorr_le_two_of_forkDLog_le`, deduces negligible `EUF-CMA` forgery probability under
 the following positive sufficient hypotheses: `p n` is prime for all `n`, `Salt n` is finite and
-nonempty for all `n`, `g n ≠ 0` eventually, `q` and `T` are `PolynomiallyBounded`,
+nonempty for all `n`, `g n != 0` eventually, `q` and `T` are `PolynomiallyBounded`,
 `S n / (|Salt n| * p n)` is `Negligible`, `1 / p n` is `Negligible`, `eps_fork` is `Negligible`,
 `(A n).IsQueryBounded (T n)` eventually, and eventually for all `P n`-bit-fixing oracles `O` and
-advice strings `σ : BitString (S n)` at the single polynomial-factor budget
+advice strings `sigma : BitString (S n)` at the single polynomial-factor budget
 `P n = (S n + (n + 1)) * ((q n + 1) * (T n + 1))`, the proof-built
 `saltedSchnorrForkDLogExperiment` succeeds with probability at most `eps_fork n`.
 
@@ -170,7 +171,7 @@ Because search-game presampling is multiplicative, this single `P n` (with `slac
 gives factor `2` and is strictly weaker than assuming a bound for every degree-indexed
 `P_d n = (n + 1) ^ (d + 1) * P n`. No adversary efficiency class or PPT/TM runtime certificate for
 `schnorrForkExtractor` is provided; computational discrete-logarithm `EUF-CMA` security remains
-open. Against unrestricted `T n ≥ 2` adversaries with `|Salt n| ≥ 2` and nonempty `M n`, `hFork`
+open. Against unrestricted `T n >= 2` adversaries with `|Salt n| >= 2` and nonempty `M n`, `hFork`
 requires `P n < p n`. -/
 public theorem negligible_airom_saltedSchnorr_of_forkDLog_le
     {Salt G M State : ℕ → Type}

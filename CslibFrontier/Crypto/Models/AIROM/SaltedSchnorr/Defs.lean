@@ -16,25 +16,25 @@ import CslibFrontier.Languages.Probabilistic.Norm
 # Salted Random-Oracle Schnorr Signatures: Definitions, HVZK, and Special Soundness
 
 This module defines salted random-oracle Schnorr signatures over an abstract `ZMod p`-module `G`
-with base point `g : G` and random oracle `H : Salt × G × G × M → ZMod p`:
+with base point `g : G` and random oracle `H : Salt x G x G x M -> ZMod p`:
 
-* Key generation: sample `sk ← ZMod p` uniformly and set `pk := sk • g`, with public salt
-  `a ← Salt`.
-* Signing (`schnorrSign`): given nonce `r : ZMod p` and message `m : M`, set `R := r • g`,
-  `c := H (a, pk, R, m)`, and `z := r + c * sk`, returning `⟨R, z⟩`.
-* Verification (`schnorrVerify`): accept `⟨R, z⟩` on `m` under `(a, pk)` iff
-  `z • g = R + H (a, pk, R, m) • pk`.
+* Key generation: sample `sk <- ZMod p` uniformly and set `pk := sk * g`, with public salt
+  `a <- Salt`.
+* Signing (`schnorrSign`): given nonce `r : ZMod p` and message `m : M`, set `R := r * g`,
+  `c := H (a, pk, R, m)`, and `z := r + c * sk`, returning `(R, z)`.
+* Verification (`schnorrVerify`): accept `(R, z)` on `m` under `(a, pk)` iff
+  `z * g = R + H (a, pk, R, m) * pk`.
 
 It reuses `Cslib.Crypto.Protocols.SigmaProtocol.schnorr`, `linearSimulate`, `schnorr_specialHVZK`,
 and `schnorr_specialSoundness` to establish the `ProbComp` honest-verifier zero-knowledge transcript
-simulator `(c • (-pk) + z • g, c, z)` and 2-special-soundness discrete-logarithm extraction
-`(z₁ - z₂) / (c₁ - c₂) = sk` (for prime `p` and `g ≠ 0`), and defines the adaptive
+simulator `(c * (-pk) + z * g, c, z)` and 2-special-soundness discrete-logarithm extraction
+`(z1 - z2) / (c1 - c2) = sk` (for prime `p` and `g != 0`), and defines the adaptive
 `q`-signing-query `EUF-CMA` experiment and `AI-ROM` game together with its exact query bound.
 
 ## Main definitions
 
-* `Cslib.Crypto.AIROM.SaltedSchnorr.SchnorrDomain`: oracle domain `Salt × G × G × M` (right-nested
-  as `Salt × G × (G × M)` to match `Cslib.Crypto.AIROM.plantOracle` on the `(a, pk)`-slice).
+* `Cslib.Crypto.AIROM.SaltedSchnorr.SchnorrDomain`: oracle domain `Salt x G x G x M` (right-nested
+  as `Salt x G x (G x M)` to match `Cslib.Crypto.AIROM.plantOracle` on the `(a, pk)`-slice).
 * `Cslib.Crypto.AIROM.SaltedSchnorr.SchnorrSig`,
   `Cslib.Crypto.AIROM.SaltedSchnorr.SchnorrChallenge`,
   `Cslib.Crypto.AIROM.SaltedSchnorr.SchnorrQuery`,
@@ -72,15 +72,15 @@ open scoped NNReal Probability
 
 /-! ### Domain, Records, and Scheme Correctness -/
 
-/-- Random-oracle domain `Salt × G × G × M` for salted Schnorr signatures, encoding
-`(salt, pk, commit, msg)`. Right-association `Salt × G × (G × M)` aligns directly with
+/-- Random-oracle domain `Salt x G x G x M` for salted Schnorr signatures, encoding
+`(salt, pk, commit, msg)`. Right-association `Salt x G x (G x M)` aligns directly with
 `Cslib.Crypto.AIROM.plantOracle` on each `(salt, pk)`-slice. -/
 public abbrev SchnorrDomain (Salt G M : Type) : Type := Salt × G × G × M
 
-/-- A Schnorr signature consisting of the commitment `commit = r • g` and scalar response
+/-- A Schnorr signature consisting of the commitment `commit = r * g` and scalar response
 `response = r + c * sk`. -/
 public structure SchnorrSig (G : Type) (p : ℕ) where
-  /-- Nonce commitment `R = r • g`. -/
+  /-- Nonce commitment `R = r * g`. -/
   commit : G
   /-- Scalar response `z = r + c * sk`. -/
   response : ZMod p
@@ -91,7 +91,7 @@ public key, and optional `(state, signature)` reply from the previous signing qu
 public structure SchnorrChallenge (Salt G State : Type) (p : ℕ) where
   /-- Public per-key salt. -/
   salt : Salt
-  /-- Public verification key `pk = sk • g`. -/
+  /-- Public verification key `pk = sk * g`. -/
   pk : G
   /-- Saved adversary state and signature returned by the previous signing query, if any. -/
   reply : Option (State × SchnorrSig G p)
@@ -114,8 +114,8 @@ public abbrev SchnorrAdversary (Salt G M State : Type) (p S : ℕ) : Type :=
   AIROMAdversary (SchnorrDomain Salt G M) (ZMod p) S
     (SchnorrChallenge Salt G State p) (SchnorrQuery G M State p)
 
-/-- Salted Schnorr signing with explicit nonce `r`: sets `pk := sk • g`, `R := r • g`,
-`c := H (a, pk, R, m)`, and returns `⟨R, r + c * sk⟩`. -/
+/-- Salted Schnorr signing with explicit nonce `r`: sets `pk := sk * g`, `R := r * g`,
+`c := H (a, pk, R, m)`, and returns `(R, r + c * sk)`. -/
 @[expose] public def schnorrSign {Salt G M : Type} {p : ℕ} [AddCommGroup G] [Module (ZMod p) G]
     (g : G) (H : SchnorrDomain Salt G M → ZMod p) (a : Salt) (sk r : ZMod p) (m : M) :
     SchnorrSig G p :=
@@ -125,7 +125,7 @@ public abbrev SchnorrAdversary (Salt G M State : Type) (p S : ℕ) : Type :=
   ⟨R, r + c * sk⟩
 
 /-- Salted Schnorr verification: accepts `sig` on `m` under `(a, pk)` iff
-`sig.response • g = sig.commit + H (a, pk, sig.commit, m) • pk`. -/
+`sig.response * g = sig.commit + H (a, pk, sig.commit, m) * pk`. -/
 @[expose] public def schnorrVerify {Salt G M : Type} {p : ℕ}
     [AddCommGroup G] [Module (ZMod p) G] [DecidableEq G]
     (g : G) (H : SchnorrDomain Salt G M → ZMod p) (a : Salt) (pk : G) (m : M)
@@ -153,7 +153,7 @@ public noncomputable abbrev schnorrSimulate [NeZero p] (g : G) :
     (Function.Embedding.refl (ZMod p))
 
 /-- Honest-verifier zero-knowledge transcript simulator as a closed `ProbComp`: samples uniform
-`(c, z)` in `ZMod p` and outputs `(c • (-pk) + z • g, c, z)` without using the secret key. -/
+`(c, z)` in `ZMod p` and outputs `(c * (-pk) + z * g, c, z)` without using the secret key. -/
 @[expose] public noncomputable def schnorrSimTranscript [NeZero p] (g pk : G) :
     ProbComp (G × ZMod p × ZMod p) := do
   let c ← $ᵗ ZMod p
@@ -169,8 +169,8 @@ public theorem eval_schnorrSimTranscript_eq_simulateConversation [NeZero p] (g p
     Function.Embedding.refl_apply, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
     pmf_norm, smul_neg, neg_add_eq_sub]
 
-/-- **Perfect HVZK.** For every secret key `sk : ZMod p`, `schnorrSimTranscript g (sk • g)` has the
-exact distribution of an honest Schnorr transcript `(r • g, c, r + c * sk)` for independent uniform
+/-- **Perfect HVZK.** For every secret key `sk : ZMod p`, `schnorrSimTranscript g (sk * g)` has the
+exact distribution of an honest Schnorr transcript `(r * g, c, r + c * sk)` for independent uniform
 `r, c : ZMod p`, reusing `SigmaProtocol.schnorr_specialHVZK`. -/
 public theorem eval_schnorrSimTranscript_eq_honest [NeZero p] (g : G) (sk : ZMod p) :
     ProbComp.eval (schnorrSimTranscript g (sk • g)) =
@@ -186,7 +186,7 @@ public theorem eval_schnorrSimTranscript_eq_honest [NeZero p] (g : G) (sk : ZMod
   rfl
 
 /-- Every transcript `(R, c, z)` in the support of `schnorrSimTranscript g pk` satisfies the
-Schnorr verification equation `z • g = R + c • pk`. -/
+Schnorr verification equation `z * g = R + c * pk`. -/
 public theorem schnorrSimTranscript_accepts [NeZero p] (g pk : G) {R : G} {c z : ZMod p}
     (h : (R, c, z) ∈ (ProbComp.eval (schnorrSimTranscript g pk)).support) :
     z • g = R + c • pk := by
@@ -196,8 +196,8 @@ public theorem schnorrSimTranscript_accepts [NeZero p] (g pk : G) {R : G} {c z :
   rw [smul_neg, neg_add_eq_sub, sub_add_cancel]
 
 /-- **2-special soundness (relation form).** Over prime `p`, two accepting Schnorr transcripts
-`(R, c₁, z₁)` and `(R, c₂, z₂)` sharing commitment `R` with `c₁ ≠ c₂` yield a discrete logarithm
-`(z₁ - z₂) / (c₁ - c₂)` of `pk` base `g`, reusing `SigmaProtocol.schnorr_specialSoundness`. -/
+`(R, c1, z1)` and `(R, c2, z2)` sharing commitment `R` with `c1 != c2` yield a discrete logarithm
+`(z1 - z2) / (c1 - c2)` of `pk` base `g`, reusing `SigmaProtocol.schnorr_specialSoundness`. -/
 public theorem schnorr_extract_smul [Fact p.Prime] (g pk R : G) {c₁ c₂ : ZMod p}
     (z₁ z₂ : ZMod p) (hc : c₁ ≠ c₂)
     (h₁ : z₁ • g = R + c₁ • pk) (h₂ : z₂ • g = R + c₂ • pk) :
@@ -211,8 +211,8 @@ public theorem schnorr_extract_smul [Fact p.Prime] (g pk R : G) {c₁ c₂ : ZMo
     div_eq_mul_inv, mul_comm (c₁ - c₂)⁻¹] using h
 
 /-- **2-special soundness (exact secret-key recovery).** Over prime `p` with nonzero generator
-`g ≠ 0`, two accepting Schnorr transcripts for `pk = sk • g` sharing commitment `R` with `c₁ ≠ c₂`
-recover `sk = (z₁ - z₂) / (c₁ - c₂)` uniquely. -/
+`g != 0`, two accepting Schnorr transcripts for `pk = sk * g` sharing commitment `R` with `c1 != c2`
+recover `sk = (z1 - z2) / (c1 - c2)` uniquely. -/
 public theorem schnorr_extract_eq_sk [Fact p.Prime] {g : G} (hg : g ≠ 0) (sk : ZMod p) (R : G)
     {c₁ c₂ : ZMod p} (z₁ z₂ : ZMod p) (hc : c₁ ≠ c₂)
     (h₁ : z₁ • g = R + c₁ • (sk • g)) (h₂ : z₂ • g = R + c₂ • (sk • g)) :
@@ -228,10 +228,10 @@ section Experiment
 variable {Salt G M State : Type} [AddCommGroup G]
 
 /-- Adaptive `rem`-signing-query `EUF-CMA` loop for salted Schnorr signatures under public salt `a`
-and secret key `sk` (`pk = sk • g`). Each `.sign m st'` draws a fresh uniform nonce `r ← ZMod p`,
-queries `c := H (a, pk, r • g, m)`, records `m` in `log`, and replies with `⟨r • g, r + c * sk⟩`
+and secret key `sk` (`pk = sk * g`). Each `.sign m st'` draws a fresh uniform nonce `r <- ZMod p`,
+queries `c := H (a, pk, r * g, m)`, records `m` in `log`, and replies with `(r * g, r + c * sk)`
 (returning `false` once `rem = 0`). A `.forge m sig` queries `c := H (a, pk, sig.commit, m)` and
-accepts iff `m ∉ log` and `sig.response • g = sig.commit + c • pk`. -/
+accepts iff `m not in log` and `sig.response * g = sig.commit + c * pk`. -/
 @[expose] public noncomputable def saltedSchnorrLoop {p : ℕ} [NeZero p] [Module (ZMod p) G]
     [DecidableEq G] [DecidableEq M]
     (g : G) (a : Salt) (sk : ZMod p) (B : SchnorrOnline Salt G M State p) :
@@ -253,7 +253,7 @@ accepts iff `m ∉ log` and `sig.response • g = sig.commit + c • pk`. -/
         saltedSchnorrLoop g a sk B rem' (m :: log) (some (st', ⟨R, r + c * sk⟩))
 
 /-- Salted Schnorr `EUF-CMA` experiment with `q` adaptive signing queries: samples a uniform public
-salt `a ← Salt` and uniform secret key `sk ← ZMod p`, then runs
+salt `a <- Salt` and uniform secret key `sk <- ZMod p`, then runs
 `saltedSchnorrLoop g a sk B q [] none`. -/
 @[expose] public noncomputable def saltedSchnorrExperiment
     [Fintype Salt] [Nonempty Salt] [DecidableEq G] [DecidableEq M]

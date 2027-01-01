@@ -25,8 +25,8 @@ HVZK transcripts from `schnorrSimTranscript`, runs the coin-fixed forger through
 `SigmaProtocol.ForkingReduction.handler` and `ForkingReduction.finish` on a fresh uniform answer
 tape `h` for the `(a, pk)`-slice while forwarding out-of-slice queries directly to the external
 random oracle (`runForkBody`, `runForkPass`), and on a valid named query index `j` rewinds with
-`Forking.splice j h h'`, returning `some ((z₁ - z₂) / (c₁ - c₂))` when both runs name `j` and
-`h j ≠ h' j`.
+`Forking.splice j h h'`, returning `some ((z1 - z2) / (c1 - c2))` when both runs name `j` and
+`h j != h' j`.
 
 The extractor is query-bounded (`2 * ((q + 1) * T)` external oracle queries) and type-level
 secret-key-free, with no Turing-machine or PPT runtime certificate (`sampleCoins` samples the full
@@ -51,7 +51,7 @@ finite coin tree of `ProbOracleComp.Coins`).
 * `Cslib.Crypto.AIROM.SaltedSchnorr.eval_run_schnorrForkExtractor_eq_fork`: exact equivalence with
   `Forking.fork` on `FiatShamir.forkingProgram`.
 * `Cslib.Crypto.AIROM.SaltedSchnorr.schnorrForkExtractor_sound`: every `some sk'` in the support
-  satisfies `sk' • g = pk`.
+  satisfies `sk' * g = pk`.
 * `succProbability_saltedSchnorrForkDLogExperiment_zero_queries_le`: every zero-query online
   adversary succeeds in `saltedSchnorrForkDLogExperiment` with probability at most `1 / p`.
 -/
@@ -195,8 +195,8 @@ private theorem run_runForkBody_eq {α : Type}
           OracleComp.runWithAnswers_bind]
       · simp only [runForkBody, routeSlice, h, ↓reduceIte, run_bind, run_query, pure_bind, ih]
 
-/-- Against any deterministic oracle `H₀`, `runForkPass` returns the exact deterministic
-`OracleComp.runWithAnswers 0` result of `ForkingReduction.program` on the `H₀`-routed forger. -/
+/-- Against any deterministic oracle `H0`, `runForkPass` returns the exact deterministic
+`OracleComp.runWithAnswers 0` result of `ForkingReduction.program` on the `H0`-routed forger. -/
 public theorem run_runForkPass_eq
     [AddCommGroup G] [Module (ZMod p) G] [NeZero p]
     [DecidableEq Salt] [DecidableEq G] [DecidableEq M]
@@ -217,7 +217,7 @@ end ForkPass
 
 /-! ### Forking Extractor and Discrete-Logarithm Experiment -/
 
-/-- Extract `(z₁ - z₂) / (c₁ - c₂)` from a successful `Forking.fork` outcome pair. -/
+/-- Extract `(z1 - z2) / (c1 - c2)` from a successful `Forking.fork` outcome pair. -/
 @[expose] public def extractForkResult {M G : Type} {p n : ℕ} [Fact p.Prime] :
     Option (Fin n ×
       ((Option ℕ × ForkingReduction.Outcome M G (ZMod p) (ZMod p)) × List (G × M)) ×
@@ -235,7 +235,7 @@ variable {Salt G M State : Type} [AddCommGroup G]
 Samples the private coin tree of `toForgerLoop a pk B q none`, `q + (q + 1) * T` simulated HVZK
 transcripts, and two uniform `(a, pk)`-slice answer tapes of length `(q + 1) * T + 1`, then runs
 `runForkPass` at most twice (forwarding only out-of-slice queries to the external oracle) and
-returns `some ((z₁ - z₂) / (c₁ - c₂))` on a successful fork. -/
+returns `some ((z1 - z2) / (c1 - c2))` on a successful fork. -/
 @[expose] public noncomputable def schnorrForkExtractor {p : ℕ}
     [Fact p.Prime] [Module (ZMod p) G]
     [DecidableEq Salt] [Fintype G] [DecidableEq G] [DecidableEq M]
@@ -298,8 +298,8 @@ private theorem eval_replicateFin_simTranscript {p : ℕ} [NeZero p] [Module (ZM
   rw [OracleComp.replicateFin_eq_pi, ProbComp.eval_pi_eq_piFin]
   simp only [eval_schnorrSimTranscript_eq_simulateConversation, Probability.PMF.piFin_const]
 
-/-- Against any deterministic oracle `H₀`, `schnorrForkExtractor` has the exact output law of
-`Forking.fork` applied to `FiatShamir.forkingProgram` on `sliceForger a pk H₀ q B`, postprocessed
+/-- Against any deterministic oracle `H0`, `schnorrForkExtractor` has the exact output law of
+`Forking.fork` applied to `FiatShamir.forkingProgram` on `sliceForger a pk H0 q B`, postprocessed
 by `extractForkResult`. -/
 public theorem eval_run_schnorrForkExtractor_eq_fork {p : ℕ}
     [Fact p.Prime] [Module (ZMod p) G]
@@ -351,8 +351,8 @@ public theorem eval_run_schnorrForkExtractor_eq_fork {p : ℕ}
     exact hstep _ _ _ _ _ _
 
 /-- **Extractor soundness.** Over prime `p`, every witness `some sk'` in the support of
-`schnorrForkExtractor g q T B a pk` against any deterministic oracle `H₀` satisfies
-`sk' • g = pk`. -/
+`schnorrForkExtractor g q T B a pk` against any deterministic oracle `H0` satisfies
+`sk' * g = pk`. -/
 public theorem schnorrForkExtractor_sound {p : ℕ}
     [Fact p.Prime] [Module (ZMod p) G]
     [DecidableEq Salt] [Fintype G] [DecidableEq G] [DecidableEq M]
@@ -390,9 +390,9 @@ public theorem schnorrForkExtractor_sound {p : ℕ}
     exact heq ▸ schnorr_extract_smul g pk out₁.commitment out₁.response out₂.response hne ha₁ ha₂
 
 /-- Forking discrete-logarithm experiment for salted Schnorr signatures: samples a uniform public
-salt `a ← Salt` and uniform secret key `sk ← ZMod p`, runs the secret-key-free extractor
-`schnorrForkExtractor g q T B a (sk • g)`, and accepts iff it returns `some sk'` with
-`sk' • g = sk • g`.
+salt `a <- Salt` and uniform secret key `sk <- ZMod p`, runs the secret-key-free extractor
+`schnorrForkExtractor g q T B a (sk * g)`, and accepts iff it returns `some sk'` with
+`sk' * g = sk * g`.
 
 This experiment directly embeds the proof-built `schnorrForkExtractor` (bounded to
 `2 * ((q + 1) * T)` external oracle queries, with no PPT/TM runtime certificate); bounds assuming
@@ -456,14 +456,20 @@ private theorem response_eq_of_zero_hashCost {p : ℕ} [NeZero p] [Module (ZMod 
         (ROMSignature.hashCost r)
     | .inl _, _ => .pure _ _
     | .inr x, st => by
-      cases hl : st.table.lookup x <;> simp only [ForkingReduction.handler, StateT.run, hl]
-      exacts [.liftBind _ _ 0 fun _ => .pure _ 0, .pure _ _]
+      cases hl : List.lookup x st.table with
+      | none =>
+        simp only [ForkingReduction.handler, StateT.run, hl]
+        exact .liftBind _ _ 0 fun _ => .pure _ 0
+      | some _ =>
+        simp only [ForkingReduction.handler, StateT.run, hl]
+        exact .pure _ _
   have hbody := hA.run_interpret hhandler ⟨[], [], 0, trs⟩
   obtain ⟨⟨⟨m, R, z⟩, st⟩, hpure⟩ := exists_eq_pure_of_isQueryBounded_zero hbody
   refine ⟨z, fun answers => ?_⟩
   simp only [ForkingReduction.program, hpure, pure_bind, ForkingReduction.finish]
-  cases hl : st.table.lookup (sliceHashPoint M G (m, R)) <;>
-    simp [FiatShamir.check, hl, ForkingReduction.verdict]
+  cases hl : List.lookup (sliceHashPoint M G (m, R)) st.table with
+  | none => simp [FiatShamir.check, hl, ForkingReduction.verdict]
+  | some _ => simp [FiatShamir.check, hl, ForkingReduction.verdict]
 
 private theorem eq_zero_of_mem_support_zero_queries {p q : ℕ} [Fact p.Prime] [Module (ZMod p) G]
     [DecidableEq Salt] [Fintype G] [DecidableEq G] [DecidableEq M]

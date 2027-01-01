@@ -20,11 +20,11 @@ import CslibFrontier.Probability.Product.Reindex
 Provides the `(a, pk)`-slice embedding `sliceHashPoint`, a closed `ProbComp` sampler `sampleCoins`
 for `ProbOracleComp.Coins` (matching `ProbOracleComp.coinLaw`), and the adapter turning an adaptive
 `q`-signing-query `SchnorrOnline` adversary into an explicit-coin `ROMSignature.Forger` on the
-`(a, pk)`-slice against a fixed ambient oracle `H₀`.
+`(a, pk)`-slice against a fixed ambient oracle `H0`.
 
 ## Main definitions
 
-* `Cslib.Crypto.AIROM.SaltedSchnorr.sliceHashPoint`: embedding `(m, R) ↦ (R, m)` aligning
+* `Cslib.Crypto.AIROM.SaltedSchnorr.sliceHashPoint`: embedding `(m, R) |-> (R, m)` aligning
   `SigmaProtocol.fiatShamir` with the `(a, pk)`-slice of `SchnorrDomain`.
 * `Cslib.Crypto.AIROM.SaltedSchnorr.forgerSpecFintype`,
   `Cslib.Crypto.AIROM.SaltedSchnorr.sampleCoins`: pointwise `Fintype` witness for `ForgerSpec` and
@@ -32,7 +32,7 @@ for `ProbOracleComp.Coins` (matching `ProbOracleComp.coinLaw`), and the adapter 
 * `Cslib.Crypto.AIROM.SaltedSchnorr.toForgerLoop`,
   `Cslib.Crypto.AIROM.SaltedSchnorr.routeSlice`,
   `Cslib.Crypto.AIROM.SaltedSchnorr.sliceForger`: adapter into `ROMSignature.Forger` on the
-  `(a, pk)`-slice against a fixed ambient oracle `H₀`.
+  `(a, pk)`-slice against a fixed ambient oracle `H0`.
 
 ## Main results
 
@@ -49,8 +49,8 @@ open Cslib.Probability Cslib.ProbOracleComp Cslib.Crypto.Protocols
 
 /-! ### Slice Embedding and Coin-Tree Sampling -/
 
-/-- Embedding `(m, R) ↦ (R, m)` matching `SigmaProtocol.fiatShamir` to the `(a, pk)`-slice
-`G × M` of `SchnorrDomain Salt G M = Salt × G × (G × M)`. -/
+/-- Embedding `(m, R) |-> (R, m)` matching `SigmaProtocol.fiatShamir` to the `(a, pk)`-slice
+`G x M` of `SchnorrDomain Salt G M = Salt x G x (G x M)`. -/
 @[expose] public def sliceHashPoint (M G : Type) : (M × G) ↪ (G × M) :=
   (Equiv.prodComm M G).toEmbedding
 
@@ -156,7 +156,7 @@ private theorem isCostBounded_toForgerLoop_signing [Zero G] (a : Salt) (pk : G)
       (fun d => OracleComp.IsCostBounded.query
         (cost := Sum.elim (fun _ => 0) ROMSignature.signingCost) (.inr (.inr d)))
       (OracleComp.IsCostBounded.of_forall_cost_eq_zero
-        (fun r => by cases r <;> rfl) (B ⟨a, pk, st⟩))
+        (fun | .inl _ => rfl | .inr _ => rfl) (B ⟨a, pk, st⟩))
     refine (hsim.bind (m := rem) fun resp => ?_).mono (by omega)
     cases resp with
     | forge _ _ => exact .pure _ rem
@@ -207,7 +207,7 @@ public theorem isCostBounded_toForgerLoop_hash [Zero G] {T : ℕ} (a : Salt) (pk
             simp [ROMSignature.hashCost])
 
 /-- Route full-domain `ForgerSpec` calls onto the `(a, pk)`-slice: signing calls pass through,
-in-slice hash calls query the slice oracle `G × M`, and out-of-slice hash calls return `H₀`. -/
+in-slice hash calls query the slice oracle `G x M`, and out-of-slice hash calls return `H0`. -/
 @[expose] public def routeSlice [DecidableEq Salt] [DecidableEq G]
     (a : Salt) (pk : G) (H₀ : SchnorrDomain Salt G M → ZMod p) :
     (r : M ⊕ SchnorrDomain Salt G M) →
@@ -221,7 +221,7 @@ in-slice hash calls query the slice oracle `G × M`, and out-of-slice hash calls
     else pure (H₀ (a', pk', x))
 
 /-- Explicit-coin `ROMSignature.Forger` on the `(a, pk)`-slice obtained by fixing the private coins
-of `toForgerLoop a pk B q none` and answering out-of-slice queries with `H₀`. -/
+of `toForgerLoop a pk B q none` and answering out-of-slice queries with `H0`. -/
 @[expose] public noncomputable def sliceForger
     [Zero G] [Fintype G] [DecidableEq Salt] [DecidableEq G] [NeZero p]
     (a : Salt) (pk : G) (H₀ : SchnorrDomain Salt G M → ZMod p) (q : ℕ)
