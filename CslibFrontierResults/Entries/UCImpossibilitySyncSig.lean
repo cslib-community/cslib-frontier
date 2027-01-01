@@ -83,7 +83,7 @@ register_result "uc-impossibility-syncsig" where
   review := .recorded
   scope := "Original formalization (original := true, sources := []; background context: \
     DolevStrong1983 Section 4, Canetti2020) proving exact ideal PMF.pure false against fsyncSig \
-    for every unbounded simulator Sim whenever sender notin C and recv notin C (both under peer \
+    for every unbounded simulator Sim whenever sender notin C (both under peer \
     impersonation forgeSyncSigEnv and under active MITM substitution mitmSyncSigEnv with m0 != m1 \
     where honest peers submit round 0 so fsyncSig can legitimately advance rounds), reusing \
     fsyncSigMonitor, exec_fsyncSigMonitor_eq, and syncSigEventGame_eq_pure_false from \

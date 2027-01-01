@@ -67,50 +67,23 @@ private theorem eval_bind_pi_shadow {m : ℕ} {S : Type} (f : Fin m → ProbComp
       (ProbComp.eval (OracleComp.pi fun i => if i = j then pure none else some <$> f i)).map
         fun shadow i => (shadow i).getD (real i)) =
       ProbComp.eval (OracleComp.pi f) := by
-  induction m with
-  | zero => exact j.elim0
-  | succ m ih =>
-    refine Fin.cases ?_ (fun j' => ?_) j
-    · simp only [OracleComp.pi_succ, ↓reduceIte, Fin.succ_ne_zero,
-        ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
-        PMF.bind_bind, PMF.pure_bind, PMF.bind_map]
-      have htail : ProbComp.eval (OracleComp.pi fun i : Fin m => some <$> f i.succ) =
-          (ProbComp.eval (OracleComp.pi fun i : Fin m => f i.succ)).map fun s i => some (s i) :=
-        ProbComp.eval_pi_map (fun i => f i.succ) (fun _ => some)
-      refine congrArg (PMF.bind _) (funext fun a => ?_)
-      simp only [htail, PMF.map_comp, Function.comp_def]
-      have heq (r : Fin m → S) :
-          (fun s : Fin m → S => fun i : Fin (m + 1) =>
-            (Fin.cons (α := fun _ => Option S) none (fun k => some (s k)) i).getD
-              (Fin.cons (α := fun _ => S) a r i)) = Fin.cons (α := fun _ => S) a :=
-        funext fun s => funext (Fin.cases rfl fun _ => rfl)
-      simp_rw [heq]
-      exact PMF.bind_const _ _
-    · have hne0 : (0 : Fin (m + 1)) ≠ j'.succ := (Fin.succ_ne_zero j').symm
-      have hsucc : (fun i : Fin m =>
-          if i.succ = j'.succ then (pure none : ProbComp (Option S)) else some <$> f i.succ) =
-          fun i : Fin m => if i = j' then pure none else some <$> f i.succ :=
-        funext fun i => by simp only [Fin.succ_inj]
-      simp only [OracleComp.pi_succ, hne0, ↓reduceIte, hsucc,
-        ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_bind, PMF.bind_map, PMF.map_bind,
-        PMF.map_comp, Function.comp_def]
-      have hcons (a b : S) (r : Fin m → S) (sh : Fin m → Option S) :
-          (fun i : Fin (m + 1) =>
-            (Fin.cons (α := fun _ => Option S) (some b) sh i).getD
-              (Fin.cons (α := fun _ => S) a r i)) =
-          Fin.cons (α := fun _ => S) b fun i => (sh i).getD (r i) :=
-        funext (Fin.cases rfl fun _ => rfl)
-      refine (congrArg (PMF.bind _) (funext fun a =>
-        congrArg (PMF.bind _) (funext fun r =>
-          congrArg (PMF.bind _) (funext fun b =>
-            congrArg (fun g => PMF.map g _) (funext fun sh => hcons a b r sh))))).trans ?_
-      rw [PMF.bind_const, PMF.bind_comm]
-      refine congrArg (PMF.bind _) (funext fun b => ?_)
-      conv_rhs => rw [← ih (fun i => f i.succ) j']
-      rw [PMF.map_bind]
-      refine congrArg (PMF.bind _) (funext fun r => ?_)
-      rw [PMF.map_comp]
-      rfl
+  let q : Fin m → ProbComp (Option S) := fun i => if i = j then pure none else some <$> f i
+  have hmap :
+      (ProbComp.eval (OracleComp.pi f)).bind (fun real =>
+        (ProbComp.eval (OracleComp.pi q)).map fun shadow i => (shadow i).getD (real i)) =
+      ((ProbComp.eval (OracleComp.pi f)).bind fun a =>
+        (ProbComp.eval (OracleComp.pi q)).map fun b i => (a i, b i)).map
+        (fun pair i => (pair i).2.getD (pair i).1) := by
+    simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
+  have hpi := ProbComp.eval_pi_map (α := fun _ => S × Option S) (β := fun _ => S)
+    (fun i => do let a ← f i; let b ← q i; return (a, b)) (fun _ p => p.2.getD p.1)
+  rw [hmap, ← ProbComp.eval_pi_pair]
+  refine hpi.symm.trans (ProbComp.eval_pi_congr fun i => ?_)
+  by_cases hi : i = j
+  · simp [q, hi]
+  · simp only [q, hi, ↓reduceIte, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.map_bind, PMF.bind_map, Function.comp_def, PMF.pure_map, Option.getD_some,
+      PMF.bind_pure, PMF.bind_const]
 
 /-! ### Step-level `corruptRouter` laws -/
 

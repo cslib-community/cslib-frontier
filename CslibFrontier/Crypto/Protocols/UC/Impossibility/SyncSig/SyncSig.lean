@@ -36,11 +36,11 @@ Given an honest sender `sender : Fin n`, a distinct honest recipient `recv : Fin
    can legitimately advance rounds) achieve exact real-world output distribution `P.acceptGame`
    for any corruption set `C` with `recv notin C` (in particular `C = empty`).
 2. **Zero ideal forgery via `fsyncSigMonitor` (`SyncSigConcrete.lean`).** Against `fsyncSig` with
-   any simulator `Sim` (even computationally unbounded) at any `C` with `sender notin C` and
-   `recv notin C`, `m notin s.sig.signed sender` is preserved across all adversary and non-sender
-   steps (and across round-`0` signing of `m0 != m1` for `mitmSyncSigEnv`). Reusing
-   `fsyncSigMonitor`, `exec_fsyncSigMonitor_eq`, and `syncSigEventGame_eq_pure_false` from
-   `SyncSigConcrete.lean`, any `hasInboxMsg` hit at `recv` triggers `.senderForgery` (round `0`
+   any simulator `Sim` (even computationally unbounded) at any `C` with `sender notin C`,
+   `m notin s.sig.signed sender` is preserved across all adversary and non-sender steps (and across
+   round-`0` signing of `m0 != m1` for `mitmSyncSigEnv`). Reusing `fsyncSigMonitor`,
+   `exec_fsyncSigMonitor_eq`, and `syncSigEventGame_eq_pure_false` from `SyncSigConcrete.lean`,
+   any `hasInboxMsg` hit at `recv` forces `recv notin C` and triggers `.senderForgery` (round `0`
    inboxes are empty by definition), forcing `PMF.pure false`.
 
 ## Contrast with PKI/authenticated-network realization
@@ -71,8 +71,7 @@ impersonation or MITM substitution against an honest recipient.
 
 * `Cslib.Crypto.Protocols.UC.SyncSig.eval_exec_fsyncSig_forgeSyncSigEnv_eq_pure_false`,
   `eval_exec_fsyncSig_mitmSyncSigEnv_eq_pure_false`: exact ideal `PMF.pure false` laws against
-  `fsyncSig` for every simulator `Sim` (even unbounded) whenever `sender notin C` and
-  `recv notin C`.
+  `fsyncSig` for every simulator `Sim` (even unbounded) whenever `sender notin C`.
 * `Cslib.Crypto.Protocols.UC.SyncSig.advantage_forgeSyncSigEnv_eq_acceptProb`,
   `advantage_mitmSyncSigEnv_eq_acceptProb`, `not_emulatesDummyWithin_fsyncSig`,
   `not_realizesWithin_fsyncSig`, `not_realizes_fsyncSig`: exact quantitative advantage identities
@@ -295,7 +294,7 @@ private theorem fsyncSigMonitor_readInbox_forgery_of_hasInboxMsg {n : ℕ} {M Ad
     [DecidableEq M] (sender : Fin n) (rounds : ℕ)
     (Sim : ExecAdversary n (SyncSigIn n M) (SyncSigOut n M)
       (SyncSigBackQ n M) (SyncSigBackR n M) AdvQ AdvR)
-    (κ : ℕ) {C : Finset (Fin n)} {recv : Fin n} (hR : recv ∉ C) (m : M)
+    (κ : ℕ) {C : Finset (Fin n)} {recv : Fin n} (m : M)
     (st st' : (execMachine (fsyncSigMonitor n sender rounds M).toProtocol Sim κ C).State)
     (hnot : m ∉ st.2.sig.signed sender) {b : Bool}
     (hmem : (b, st') ∈ (Machine.closeEval
@@ -307,18 +306,23 @@ private theorem fsyncSigMonitor_readInbox_forgery_of_hasInboxMsg {n : ℕ} {M Ad
   supp_cases hmem with ⟨⟨out, st1⟩, hstep, hmem⟩
   rw [Machine.runFrom_pure, Machine.closeEval_pure] at hmem
   obtain ⟨hbeq, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff ..).mp hmem)
-  obtain ⟨sF', hF, -, hst1⟩ := mem_support_execMachine_ideal_handle_inl_of_notMem hR hstep
-  have hFeq := Prod.mk.inj ((PMF.mem_support_pure_iff ..).mp (ProbComp.eval_pure _ ▸ hF))
-  rw [hst1, hFeq.2]
-  have hout : hasInboxMsg m out = true := hbeq.symm.trans hb
-  rw [hFeq.1] at hout
-  dsimp only [SyncSigMonitorState.input, SyncSigState.onInput, hasInboxMsg] at hout ⊢
-  rw [decide_eq_true_eq] at hout
-  obtain ⟨ch, hch, hmsg⟩ := hout
-  by_cases hr0 : st.2.sig.currentRound = 0
-  · simp [hr0] at hch
-  · simp only [Bool.or_eq_true, decide_eq_true_eq]
-    exact Or.inr ⟨Nat.pos_of_ne_zero hr0, ch, hch, hmsg ▸ hnot⟩
+  by_cases hR : recv ∈ C
+  · simp only [execMachine_handle_inl_of_mem _ _ _ _ hR, StateT.run_pure,
+      Machine.closeEval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
+    have hout : hasInboxMsg m none = true := hstep.1 ▸ hbeq.symm.trans hb
+    simp [hasInboxMsg] at hout
+  · obtain ⟨sF', hF, -, hst1⟩ := mem_support_execMachine_ideal_handle_inl_of_notMem hR hstep
+    have hFeq := Prod.mk.inj ((PMF.mem_support_pure_iff ..).mp (ProbComp.eval_pure _ ▸ hF))
+    rw [hst1, hFeq.2]
+    have hout : hasInboxMsg m out = true := hbeq.symm.trans hb
+    rw [hFeq.1] at hout
+    dsimp only [SyncSigMonitorState.input, SyncSigState.onInput, hasInboxMsg] at hout ⊢
+    rw [decide_eq_true_eq] at hout
+    obtain ⟨ch, hch, hmsg⟩ := hout
+    by_cases hr0 : st.2.sig.currentRound = 0
+    · simp [hr0] at hch
+    · simp only [Bool.or_eq_true, decide_eq_true_eq]
+      exact Or.inr ⟨Nat.pos_of_ne_zero hr0, ch, hch, hmsg ▸ hnot⟩
 
 private theorem eval_exec_fsyncSig_eq_pure_false_of_monitor_forgery {n : ℕ} {M AdvQ AdvR : Type}
     [DecidableEq M] (sender : Fin n) (rounds : ℕ)
@@ -349,10 +353,9 @@ private theorem eval_exec_fsyncSig_eq_pure_false_of_monitor_forgery {n : ℕ} {M
     simp [hzero] at hmem
 
 /-- Exact ideal-world distribution: against `fsyncSig n sender rounds M` at any corruption set `C`
-with `sender notin C` and `recv notin C` (in particular `C = empty`), every simulator `Sim` (even
-computationally unbounded) makes `forgeSyncSigEnv` output `false` with probability `1`. Reuses
-`fsyncSigMonitor`, `exec_fsyncSigMonitor_eq`, and `syncSigEventGame_eq_pure_false` from
-`SyncSigConcrete.lean`. -/
+with `sender notin C` (in particular `C = empty`), every simulator `Sim` (even computationally
+unbounded) makes `forgeSyncSigEnv` output `false` with probability `1`. Reuses `fsyncSigMonitor`,
+`exec_fsyncSigMonitor_eq`, and `syncSigEventGame_eq_pure_false` from `SyncSigConcrete.lean`. -/
 public theorem eval_exec_fsyncSig_forgeSyncSigEnv_eq_pure_false {n : ℕ} {M S Msg : Type}
     [DecidableEq M] (sender : Fin n) (rounds : ℕ) (P : PlainSyncSigProtocol n M S Msg)
     {recv : Fin n} (hneq : recv ≠ sender) (sched : ℕ → List (SyncSigSchedStep n M)) (m : ℕ → M)
@@ -360,7 +363,7 @@ public theorem eval_exec_fsyncSig_forgeSyncSigEnv_eq_pure_false {n : ℕ} {M S M
       (SyncSigBackQ n M) (SyncSigBackR n M)
       (RoutedNetQ n (SyncSigIn n M) (PlainSyncSigNetQ n Msg))
       (RoutedNetR (SyncSigOut n M) (Option Msg)))
-    {C : Finset (Fin n)} (hS : sender ∉ C) (hR : recv ∉ C) (κ : ℕ) (z : List Bool) :
+    {C : Finset (Fin n)} (hS : sender ∉ C) (κ : ℕ) (z : List Bool) :
     (exec (fsyncSig n sender rounds M).toProtocol Sim C
         (forgeSyncSigEnv P recv sched m) κ z).eval =
       PMF.pure false := by
@@ -376,13 +379,13 @@ public theorem eval_exec_fsyncSig_forgeSyncSigEnv_eq_pure_false {n : ℕ} {M S M
   supp_cases hy with ⟨⟨_, st1⟩, hsched, hy⟩
   have hnot1 := fsyncSigMonitor_runForgeSched_preserves_notSigned sender rounds P Sim κ hS hneq
     (m κ) (sched κ) localSt st₀ st1 hsched hnot₀
-  exact fsyncSigMonitor_readInbox_forgery_of_hasInboxMsg sender rounds Sim κ hR (m κ) st1 y.2
+  exact fsyncSigMonitor_readInbox_forgery_of_hasInboxMsg sender rounds Sim κ (m κ) st1 y.2
     hnot1 hy hb
 
 /-- Exact ideal-world MITM distribution: even when honest `sender` signs `m0 kappa != m1 kappa` in
 round `0` and all other peers `i notin {sender, recv}` submit round `0`, every simulator `Sim`
 (even unbounded) makes `mitmSyncSigEnv` output `false` with probability `1` against `fsyncSig`
-whenever `sender notin C` and `recv notin C`. -/
+whenever `sender notin C`. -/
 public theorem eval_exec_fsyncSig_mitmSyncSigEnv_eq_pure_false {n : ℕ} {M S Msg : Type}
     [DecidableEq M] (sender : Fin n) (rounds : ℕ) (P : PlainSyncSigProtocol n M S Msg)
     {recv : Fin n} (hneq : recv ≠ sender) (sched : ℕ → List (SyncSigSchedStep n M))
@@ -391,7 +394,7 @@ public theorem eval_exec_fsyncSig_mitmSyncSigEnv_eq_pure_false {n : ℕ} {M S Ms
       (SyncSigBackQ n M) (SyncSigBackR n M)
       (RoutedNetQ n (SyncSigIn n M) (PlainSyncSigNetQ n Msg))
       (RoutedNetR (SyncSigOut n M) (Option Msg)))
-    {C : Finset (Fin n)} (hS : sender ∉ C) (hR : recv ∉ C) (κ : ℕ) (z : List Bool)
+    {C : Finset (Fin n)} (hS : sender ∉ C) (κ : ℕ) (z : List Bool)
     (hm : m₀ κ ≠ m₁ κ) :
     (exec (fsyncSig n sender rounds M).toProtocol Sim C
         (mitmSyncSigEnv P sender recv sched m₀ m₁) κ z).eval =
@@ -413,7 +416,7 @@ public theorem eval_exec_fsyncSig_mitmSyncSigEnv_eq_pure_false {n : ℕ} {M S Ms
   supp_cases hy with ⟨⟨_, st2⟩, hsched, hy⟩
   have hnot2 := fsyncSigMonitor_runForgeSched_preserves_notSigned sender rounds P Sim κ hS hneq
     (m₁ κ) (sched κ) localSt st1 st2 hsched hnot1
-  exact fsyncSigMonitor_readInbox_forgery_of_hasInboxMsg sender rounds Sim κ hR (m₁ κ) st2 y.2
+  exact fsyncSigMonitor_readInbox_forgery_of_hasInboxMsg sender rounds Sim κ (m₁ κ) st2 y.2
     hnot2 hy hb
 
 /-! ### Quantitative advantage identities and UC impossibility -/
@@ -433,7 +436,7 @@ public theorem advantage_forgeSyncSigEnv_eq_acceptProb {n : ℕ} {M S Msg : Type
         (forgeSyncSigEnv P recv sched m) κ z =
       P.acceptProb κ recv (sched κ) (m κ) := by
   rw [advantage, eval_exec_real_forgeSyncSigEnv P C hR,
-    eval_exec_fsyncSig_forgeSyncSigEnv_eq_pure_false sender rounds P hneq sched m Sim hS hR,
+    eval_exec_fsyncSig_forgeSyncSigEnv_eq_pure_false sender rounds P hneq sched m Sim hS,
     Game.advantage_pure_false, PlainSyncSigProtocol.acceptProb]
 
 /-- Exact distinguishing advantage of active MITM substitution `mitmSyncSigEnv` against `fsyncSig`
@@ -453,7 +456,7 @@ public theorem advantage_mitmSyncSigEnv_eq_acceptProb {n : ℕ} {M S Msg : Type}
         (mitmSyncSigEnv P sender recv sched m₀ m₁) κ z =
       P.acceptProb κ recv (sched κ) (m₁ κ) := by
   rw [advantage, eval_exec_real_mitmSyncSigEnv P C sender hR,
-    eval_exec_fsyncSig_mitmSyncSigEnv_eq_pure_false sender rounds P hneq sched m₀ m₁ Sim hS hR
+    eval_exec_fsyncSig_mitmSyncSigEnv_eq_pure_false sender rounds P hneq sched m₀ m₁ Sim hS
       κ z hm,
     Game.advantage_pure_false, PlainSyncSigProtocol.acceptProb]
 

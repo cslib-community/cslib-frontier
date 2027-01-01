@@ -115,9 +115,9 @@ public theorem eval_run_mitmSyncSigEnv_real_typedPush (P : PlainSyncSigProtocol 
       (Machine.isExtQueryBounded_id _) hfuelR,
     eval_exec_real_mitmSyncSigEnv P C sender hR]
 
-/-- Exact ideal completion law for `forgeSyncSigEnv` against `fsyncSig` with a
-`tS`-external-query-bounded simulator `Sim` (required here because `run` distinguishes timeout
-`none` from `some false`). -/
+/-- Exact ideal completion law for `forgeSyncSigEnv` against `fsyncSig` whenever `sender notin C`
+with a `tS`-external-query-bounded simulator `Sim` (required here because `run` distinguishes
+timeout `none` from `some false`). -/
 public theorem eval_run_forgeSyncSigEnv_ideal_typedPush_eq (sender : Fin n) (rounds : ℕ)
     (P : PlainSyncSigProtocol n M S Msg) {recv : Fin n} (hneq : recv ≠ sender)
     (sched : ℕ → List (SyncSigSchedStep n M)) (m : ℕ → M)
@@ -125,7 +125,7 @@ public theorem eval_run_forgeSyncSigEnv_ideal_typedPush_eq (sender : Fin n) (rou
       (SyncSigBackQ n M) (SyncSigBackR n M)
       (RoutedNetQ n (SyncSigIn n M) (PlainSyncSigNetQ n Msg))
       (RoutedNetR (SyncSigOut n M) (Option Msg)))
-    {C : Finset (Fin n)} (hS : sender ∉ C) (hR : recv ∉ C)
+    {C : Finset (Fin n)} (hS : sender ∉ C)
     (κ : ℕ) (z : List Bool) {tS fuelI : ℕ}
     (hSim : (Sim κ C).IsExtQueryBounded tS)
     (hfuelI : ucPullBridgeFuel (2 * (sched κ).length + 1) tS ≤ fuelI) :
@@ -134,11 +134,11 @@ public theorem eval_run_forgeSyncSigEnv_ideal_typedPush_eq (sender : Fin n) (rou
       PMF.pure (some false) := by
   rw [eval_run_ucTypedPushSystem (fsyncSig n sender rounds M).toProtocol Sim C _ κ z
       (isExtQueryBounded_forgeSyncSigEnv P recv sched m κ z) hSim hfuelI,
-    eval_exec_fsyncSig_forgeSyncSigEnv_eq_pure_false sender rounds P hneq sched m Sim hS hR,
+    eval_exec_fsyncSig_forgeSyncSigEnv_eq_pure_false sender rounds P hneq sched m Sim hS,
     PMF.pure_map]
 
-/-- Exact ideal completion law for `mitmSyncSigEnv` against `fsyncSig` with a
-`tS`-external-query-bounded simulator `Sim` whenever `m0 kappa != m1 kappa`. -/
+/-- Exact ideal completion law for `mitmSyncSigEnv` against `fsyncSig` whenever `sender notin C`
+with a `tS`-external-query-bounded simulator `Sim` whenever `m0 kappa != m1 kappa`. -/
 public theorem eval_run_mitmSyncSigEnv_ideal_typedPush_eq (sender : Fin n) (rounds : ℕ)
     (P : PlainSyncSigProtocol n M S Msg) {recv : Fin n} (hneq : recv ≠ sender)
     (sched : ℕ → List (SyncSigSchedStep n M)) (m₀ m₁ : ℕ → M)
@@ -146,7 +146,7 @@ public theorem eval_run_mitmSyncSigEnv_ideal_typedPush_eq (sender : Fin n) (roun
       (SyncSigBackQ n M) (SyncSigBackR n M)
       (RoutedNetQ n (SyncSigIn n M) (PlainSyncSigNetQ n Msg))
       (RoutedNetR (SyncSigOut n M) (Option Msg)))
-    {C : Finset (Fin n)} (hS : sender ∉ C) (hR : recv ∉ C)
+    {C : Finset (Fin n)} (hS : sender ∉ C)
     (κ : ℕ) (z : List Bool) (hm : m₀ κ ≠ m₁ κ) {tS fuelI : ℕ}
     (hSim : (Sim κ C).IsExtQueryBounded tS)
     (hfuelI : ucPullBridgeFuel (n + 2 * (sched κ).length) tS ≤ fuelI) :
@@ -155,7 +155,7 @@ public theorem eval_run_mitmSyncSigEnv_ideal_typedPush_eq (sender : Fin n) (roun
       PMF.pure (some false) := by
   rw [eval_run_ucTypedPushSystem (fsyncSig n sender rounds M).toProtocol Sim C _ κ z
       (isExtQueryBounded_mitmSyncSigEnv P sender recv sched m₀ m₁ κ z) hSim hfuelI,
-    eval_exec_fsyncSig_mitmSyncSigEnv_eq_pure_false sender rounds P hneq sched m₀ m₁ Sim hS hR
+    eval_exec_fsyncSig_mitmSyncSigEnv_eq_pure_false sender rounds P hneq sched m₀ m₁ Sim hS
       κ z hm,
     PMF.pure_map]
 
@@ -218,7 +218,7 @@ public theorem not_plainSyncSig_typedPush_indistinguishableWithin_of_lt {Resourc
   have hbd := hInd κ r _ hW
   rw [advantage_ucTypedPushGame_eq_of_real_ideal P sender rounds Sim C _ fuelR fuelI κ z
       (isExtQueryBounded_forgeSyncSigEnv P recv sched m κ z) hfR
-      (eval_exec_fsyncSig_forgeSyncSigEnv_eq_pure_false sender rounds P hneq sched m Sim hS hR
+      (eval_exec_fsyncSig_forgeSyncSigEnv_eq_pure_false sender rounds P hneq sched m Sim hS
         κ z)
       (eval_exec_real_forgeSyncSigEnv P C hR sched m κ z)] at hbd
   exact not_lt_of_ge hbd hlt
@@ -251,7 +251,7 @@ public theorem not_plainSyncSig_mitm_typedPush_indistinguishableWithin_of_lt {Re
   have hbd := hInd κ r _ hW
   rw [advantage_ucTypedPushGame_eq_of_real_ideal P sender rounds Sim C _ fuelR fuelI κ z
       (isExtQueryBounded_mitmSyncSigEnv P sender recv sched m₀ m₁ κ z) hfR
-      (eval_exec_fsyncSig_mitmSyncSigEnv_eq_pure_false sender rounds P hneq sched m₀ m₁ Sim hS hR
+      (eval_exec_fsyncSig_mitmSyncSigEnv_eq_pure_false sender rounds P hneq sched m₀ m₁ Sim hS
         κ z hm)
       (eval_exec_real_mitmSyncSigEnv P C sender hR sched m₀ m₁ κ z)] at hbd
   exact not_lt_of_ge hbd hlt
@@ -304,7 +304,7 @@ public theorem not_plainSyncSig_typedPush_negligible
       (forgeSyncSigEnv P recv sched m) fuelR fuelI κ z
       (isExtQueryBounded_forgeSyncSigEnv P recv sched m κ z) hfuel
       (eval_exec_fsyncSig_forgeSyncSigEnv_eq_pure_false sender rounds P hneq sched m Sim
-        (Finset.notMem_empty sender) (Finset.notMem_empty recv) κ z)
+        (Finset.notMem_empty sender) κ z)
       (eval_exec_real_forgeSyncSigEnv P ∅ (Finset.notMem_empty recv) sched m κ z)] at hle
 
 end Lift
