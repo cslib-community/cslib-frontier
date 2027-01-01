@@ -248,6 +248,12 @@ noncomputable def toPMF {P : ℕ} (O : BitFixingOracle D R P) : PMF (D → R) :=
   Probability.PMF.pi fun d =>
     if d ∈ O.fixed then PMF.pure (O.vals d) else PMF.uniformOfFintype R
 
+/-- A `BitFixingOracle` with no fixed coordinates induces `uniformOracle D R`. -/
+theorem toPMF_of_fixed_eq_empty {P : ℕ} (O : BitFixingOracle D R P) (he : O.fixed = ∅) :
+    O.toPMF = uniformOracle D R := by
+  simpa only [toPMF, he, Finset.notMem_empty, ↓reduceIte, uniformOracle] using
+    (Probability.PMF.pi_uniformOfFintype (ι := D) (α := fun _ => R))
+
 /-- Support characterization for `O.toPMF`. -/
 @[scoped grind =]
 theorem mem_support_toPMF_iff {P : ℕ} (O : BitFixingOracle D R P) (H : D → R) :

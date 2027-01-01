@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedBloom.Defs
 import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
-import CslibFrontier.Probability.Product -- shake: keep (uniformOfFintype_update)
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
@@ -53,65 +54,6 @@ open scoped ENNReal NNReal Probability
     Salt × Fin k × X → Fin m :=
   fun (a', i, x) => if a' = a ∧ x ∉ D then g (i, x) else H (a', i, x)
 
-private def plantSlice {Salt X : Type} {k m : ℕ} [DecidableEq Salt] [DecidableEq X]
-    (a : Salt) (s : Finset (Fin k × X))
-    (H : Salt × Fin k × X → Fin m) (g : Fin k × X → Fin m) : Salt × Fin k × X → Fin m :=
-  fun (a', i, x) => if a' = a ∧ (i, x) ∈ s then g (i, x) else H (a', i, x)
-
-private theorem toPMF_bind_plantSlice {Salt X : Type} {k m P : ℕ}
-    [Fintype Salt] [DecidableEq Salt] [Fintype X] [DecidableEq X] [Nonempty (Fin m)]
-    (O : BitFixingOracle (Salt × Fin k × X) (Fin m) P) (a : Salt) :
-    ∀ (s : Finset (Fin k × X)), (∀ q ∈ s, (a, q) ∉ O.fixed) →
-      (O.toPMF.bind fun H =>
-        (uniformOracle (Fin k × X) (Fin m)).map fun g => plantSlice a s H g) = O.toPMF := by
-  intro s
-  induction s using Finset.induction with
-  | empty =>
-    intro _
-    have h0 (H : Salt × Fin k × X → Fin m) :
-        ((uniformOracle (Fin k × X) (Fin m)).map fun g => plantSlice a ∅ H g) = PMF.pure H := by
-      have heq : (fun g => plantSlice a ∅ H g) = Function.const _ H :=
-        funext fun _ => funext fun ⟨_, _, _⟩ => by simp [plantSlice]
-      rw [heq, PMF.map_const]
-    exact (congrArg (O.toPMF.bind ·) (funext h0)).trans (PMF.bind_pure _)
-  | @insert q s hqs ih =>
-    intro hdisj
-    have hq : (a, q) ∉ O.fixed := hdisj q (Finset.mem_insert_self q s)
-    have hcomm (H : Salt × Fin k × X → Fin m) (g : Fin k × X → Fin m) (y : Fin m) :
-        plantSlice a (insert q s) H (Function.update g q y) =
-          plantSlice a s (Function.update H (a, q) y) g := by
-      funext ⟨a', i, x⟩
-      by_cases h0 : (a', i, x) = (a, q)
-      · rcases h0 with ⟨rfl, rfl⟩
-        simp [plantSlice, hqs]
-      · simp only [plantSlice, Finset.mem_insert, Function.update_of_ne h0]
-        by_cases h2 : a' = a ∧ (i, x) ∈ s
-        · have hne : (i, x) ≠ q := fun h => hqs (h ▸ h2.2)
-          simp [h2, Function.update_of_ne hne]
-        · have h1 : ¬ (a' = a ∧ ((i, x) = q ∨ (i, x) ∈ s)) := by
-            rintro ⟨rfl, heq | hs⟩
-            · exact h0 (by simp [heq])
-            · exact h2 ⟨rfl, hs⟩
-          simp [h2, h1]
-    have hstep (H : Salt × Fin k × X → Fin m) :
-        ((uniformOracle (Fin k × X) (Fin m)).map fun g => plantSlice a (insert q s) H g) =
-          (PMF.uniformOfFintype (Fin m)).bind fun y =>
-            (uniformOracle (Fin k × X) (Fin m)).map fun g =>
-              plantSlice a s (Function.update H (a, q) y) g := by
-      conv_lhs => rw [uniformOracle, ← Probability.PMF.uniformOfFintype_update q]
-      simp only [uniformOracle, PMF.map, PMF.bind_bind, Function.comp_def, PMF.pure_bind, hcomm]
-    calc _ = (O.toPMF.bind fun H => (PMF.uniformOfFintype (Fin m)).bind fun y =>
-            (uniformOracle (Fin k × X) (Fin m)).map fun g =>
-              plantSlice a s (Function.update H (a, q) y) g) :=
-          congrArg (O.toPMF.bind ·) (funext hstep)
-      _ = ((O.toPMF.bind fun H => (PMF.uniformOfFintype (Fin m)).map fun y =>
-            Function.update H (a, q) y).bind fun H =>
-              (uniformOracle (Fin k × X) (Fin m)).map fun g => plantSlice a s H g) := by
-          simp only [pmf_norm, Function.comp_def]
-      _ = O.toPMF := by
-          rw [O.toPMF_bind_update_uniform hq,
-            ih fun q' hq' => hdisj q' (Finset.mem_insert_of_mem hq')]
-
 /-- For any salt `a` with no fixed coordinates in `O.fixed`, resampling all non-member coordinates
 `(a, i, x)` (`x not in D`) independently and uniformly preserves `O.toPMF`. -/
 public theorem toPMF_bind_plantNonMembers {Salt X : Type} {k m P : ℕ}
@@ -120,83 +62,76 @@ public theorem toPMF_bind_plantNonMembers {Salt X : Type} {k m P : ℕ}
     (hfa : ∀ u ∈ O.fixed, match u with | (a', _, _) => a' ≠ a) :
     (O.toPMF.bind fun H =>
       (uniformOracle (Fin k × X) (Fin m)).map fun g => plantNonMembers a D H g) = O.toPMF := by
-  let s : Finset (Fin k × X) := Finset.univ.filter fun q => q.2 ∉ D
-  have heq : (fun (H : Salt × Fin k × X → Fin m) (g : Fin k × X → Fin m) =>
-      plantSlice a s H g) = plantNonMembers a D := by
-    funext H g ⟨a', i, x⟩
-    simp [plantSlice, plantNonMembers, s]
-  simpa only [heq] using toPMF_bind_plantSlice O a s fun ⟨i, x⟩ _ hm => hfa (a, i, x) hm rfl
+  let e : Fin k × {x : X // x ∉ D} → Salt × Fin k × X := fun (i, x) => (a, i, x.val)
+  let e' : Fin k × {x : X // x ∉ D} ↪ Fin k × X :=
+    ⟨fun (i, x) => (i, x.val), fun _ _ h =>
+      Prod.ext (Prod.mk.inj h).1 (Subtype.ext (Prod.mk.inj h).2)⟩
+  have he : Function.Injective e := fun _ _ h =>
+    Prod.ext (Prod.mk.inj (Prod.mk.inj h).2).1 (Subtype.ext (Prod.mk.inj (Prod.mk.inj h).2).2)
+  have hxt (H : Salt × Fin k × X → Fin m) (g : Fin k × X → Fin m) :
+      Function.extend e (fun p => g (e' p)) H = plantNonMembers a D H g := by
+    funext ⟨a', i, x⟩
+    by_cases h : a' = a ∧ x ∉ D
+    · rcases h with ⟨rfl, hx⟩
+      rw [plantNonMembers, ite_eq_left ⟨rfl, hx⟩]
+      exact he.extend_apply (fun p => g (e' p)) H (i, ⟨x, hx⟩)
+    · have hnot : ¬ ∃ p : Fin k × {x : X // x ∉ D}, e p = (a', i, x) := by
+        rintro ⟨⟨_, ⟨_, hy⟩⟩, hp⟩
+        simp only [e, Prod.mk.injEq] at hp
+        exact h ⟨hp.1.symm, hp.2.2 ▸ hy⟩
+      simp [plantNonMembers, h, Function.extend_apply' _ _ _ hnot]
+  have hstep (H : Salt × Fin k × X → Fin m) :
+      ((uniformOracle (Fin k × X) (Fin m)).map fun g => plantNonMembers a D H g) =
+        (uniformOracle (Fin k × {x : X // x ∉ D}) (Fin m)).bind fun f =>
+          PMF.pure (Function.extend e f H) := by
+    rw [uniformOracle, uniformOracle,
+      ← Probability.PMF.uniformOfFintype_pi_map_comp_embedding (α := Fin m) e']
+    simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def, hxt]
+  rw [show (O.toPMF.bind fun H =>
+      (uniformOracle (Fin k × X) (Fin m)).map fun g => plantNonMembers a D H g) =
+      O.toPMF.bind fun H => (uniformOracle (Fin k × {x : X // x ∉ D}) (Fin m)).bind fun f =>
+        PMF.pure (Function.extend e f H) from congrArg (O.toPMF.bind ·) (funext hstep)]
+  exact (O.toPMF_bind_bind_extend he (fun ⟨i, ⟨x, _⟩⟩ hm => hfa (a, i, x) hm rfl) PMF.pure).trans
+    (PMF.bind_pure _)
 
-private def simAdv {Salt X α : Type} {k m : ℕ} [DecidableEq Salt] [DecidableEq X]
+private def nonMemberHandler {Salt X : Type} {k m : ℕ} [DecidableEq Salt] [DecidableEq X]
     (a : Salt) (D : Finset X) (H : Salt × Fin k × X → Fin m) :
-    ProbOracleComp (fun _ : Salt × Fin k × X => Fin m) α →
-      ProbOracleComp (fun _ : Fin k × X => Fin m) α
-  | .pure v => .pure v
-  | .liftBind (.inl d) cont => OracleComp.query (.inl d) >>= fun c => simAdv a D H (cont c)
-  | .liftBind (.inr (a', i, x)) cont =>
-    if a' = a ∧ x ∉ D then ProbOracleComp.query (i, x) >>= fun r => simAdv a D H (cont r)
-    else simAdv a D H (cont (H (a', i, x)))
+    Salt × Fin k × X → ProbOracleComp (fun _ : Fin k × X => Fin m) (Fin m) :=
+  fun (a', i, x) =>
+    if a' = a ∧ x ∉ D then ProbOracleComp.query (i, x) else pure (H (a', i, x))
 
-private theorem isQueryBounded_simAdv {Salt X α : Type} {k m : ℕ} [DecidableEq Salt] [DecidableEq X]
+private theorem isQueryBounded_simulate_nonMember {Salt X α : Type} {k m : ℕ}
+    [DecidableEq Salt] [DecidableEq X]
     (a : Salt) (D : Finset X) (H : Salt × Fin k × X → Fin m)
-    {p : ProbOracleComp (fun _ : Salt × Fin k × X => Fin m) α} {t : ℕ} (hp : p.IsQueryBounded t) :
-    (simAdv a D H p).IsQueryBounded t := by
-  induction hp with
-  | pure v n => exact .pure v n
-  | liftBind q cont n _ ih =>
-    cases q with
-    | inl d =>
-      simp only [Sum.elim_inl, add_zero]
-      exact .liftBind (Sum.inl d) (fun c => simAdv a D H (cont c)) n ih
-    | inr u =>
-      rcases u with ⟨a', i, x⟩
-      simp only [Sum.elim_inr]
-      change (if a' = a ∧ x ∉ D then
-          ProbOracleComp.query (i, x) >>= fun r => simAdv a D H (cont r)
-        else simAdv a D H (cont (H (a', i, x)))).IsQueryBounded (n + 1)
+    {p : ProbOracleComp (fun _ : Salt × Fin k × X => Fin m) α} {t : ℕ}
+    (hp : p.IsQueryBounded t) :
+    (ProbOracleComp.simulate (nonMemberHandler a D H) p).IsQueryBounded t := by
+  rw [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
+  refine hp.interpret fun
+    | .inl n => IsQueryBounded.sample (ProbComp.unifFin n)
+    | .inr (a', i, x) => by
+      simp only [OracleComp.sumHandler, nonMemberHandler, Sum.elim_inr]
       split_ifs
-      · exact ((IsQueryBounded.query (i, x)).bind fun r => ih r).mono (Nat.add_comm 1 n).le
-      · exact (ih (H (a', i, x))).mono (Nat.le_succ n)
+      · exact IsQueryBounded.query (i, x)
+      · exact .pure _ 1
 
-private theorem run_simAdv {Salt X α : Type} {k m : ℕ} [DecidableEq Salt] [DecidableEq X]
-    (a : Salt) (D : Finset X) (H : Salt × Fin k × X → Fin m) (g : Fin k × X → Fin m) :
-    ∀ p : ProbOracleComp (fun _ : Salt × Fin k × X => Fin m) α,
-      (simAdv a D H p).run (fun q => pure (g q)) =
-        p.run (fun u => pure (plantNonMembers a D H g u))
-  | .pure _ => rfl
-  | .liftBind (.inl d) cont => by
-    change ProbOracleComp.run
-        (OracleComp.query (Sum.inl d) >>= fun c => simAdv a D H (cont c)) _ =
-      ProbOracleComp.run (OracleComp.query (Sum.inl d) >>= cont) _
-    simp only [run_bind, run_simAdv a D H g]
-    rfl
-  | .liftBind (.inr (a', i, x)) cont => by
-    have hstep : ProbOracleComp.run
-        (PFunctor.FreeM.liftBind (Sum.inr (a', i, x)) cont)
-        (fun u => pure (plantNonMembers a D H g u)) =
-      ProbOracleComp.run (cont (plantNonMembers a D H g (a', i, x)))
-        (fun u => pure (plantNonMembers a D H g u)) := by
-      change ProbOracleComp.run
-          (OracleComp.query (spec := probOracleSpec (fun _ : Salt × Fin k × X => Fin m))
-            (Sum.inr (a', i, x)) >>= cont) _ = _
-      rw [run_bind]
-      rfl
-    change ProbOracleComp.run (if a' = a ∧ x ∉ D then
-        ProbOracleComp.query (i, x) >>= fun r => simAdv a D H (cont r)
-      else simAdv a D H (cont (H (a', i, x)))) _ =
-      ProbOracleComp.run (PFunctor.FreeM.liftBind (Sum.inr (a', i, x)) cont) _
-    rw [hstep]
-    by_cases hE : a' = a ∧ x ∉ D
-    · simp [hE, plantNonMembers, run_bind, run_query, run_simAdv a D H g]
-    · simp [hE, plantNonMembers, run_simAdv a D H g]
+private theorem run_simulate_nonMember {Salt X α : Type} {k m : ℕ}
+    [DecidableEq Salt] [DecidableEq X]
+    (a : Salt) (D : Finset X) (H : Salt × Fin k × X → Fin m) (g : Fin k × X → Fin m)
+    (p : ProbOracleComp (fun _ : Salt × Fin k × X => Fin m) α) :
+    (ProbOracleComp.simulate (nonMemberHandler a D H) p).run (fun q => pure (g q)) =
+      p.run (fun u => pure (plantNonMembers a D H g u)) := by
+  rw [ProbOracleComp.run_simulate]
+  congr 1
+  funext ⟨a', i, x⟩
+  simp only [nonMemberHandler, plantNonMembers]
+  split_ifs <;> simp
 
-/-- Fixed-bit-set Bloom filter check over the reduced oracle `Fin k x X -> Fin m`: run `p` to
-obtain `x`, query its `k` hash probes, and accept iff `x not in D` and all probes lie in `S`. -/
-@[expose] public noncomputable def fixedBloomCheck {X : Type} {k m : ℕ} [DecidableEq X]
+private noncomputable def fixedBloomCheck {X : Type} {k m : ℕ} [DecidableEq X]
     (S : Finset (Fin m)) (D : Finset X) (p : ProbOracleComp (fun _ : Fin k × X => Fin m) X) :
     ProbOracleComp (fun _ : Fin k × X => Fin m) Bool := do
   let x ← p
-  let probes ← queryList ((List.finRange k).map fun i => (i, x))
+  let probes ← ((List.finRange k).map fun i => (i, x)).mapM ProbOracleComp.query
   return decide (x ∉ D ∧ ∀ b ∈ probes, b ∈ S)
 
 private theorem fixedBloomCheck_bind {X α : Type} {k m : ℕ} [DecidableEq X]
@@ -223,9 +158,10 @@ private theorem run_bloomCheck_plantNonMembers {Salt X : Type} {k m : ℕ}
     (H : Salt × Fin k × X → Fin m) (g : Fin k × X → Fin m)
     (p : ProbOracleComp (fun _ : Salt × Fin k × X => Fin m) X) :
     (bloomCheck a D p).run (fun u => pure (plantNonMembers a D H g u)) =
-      (fixedBloomCheck (bloomBits H a D) D (simAdv a D H p)).run (fun q => pure (g q)) := by
+      (fixedBloomCheck (bloomBits H a D) D
+        (ProbOracleComp.simulate (nonMemberHandler a D H) p)).run (fun q => pure (g q)) := by
   rw [run_bloomCheck, fixedBloomCheck]
-  simp only [run_bind, run_queryList, run_pure, pure_bind, run_simAdv a D H g]
+  simp only [run_bind, run_mapM_query, run_pure, pure_bind, run_simulate_nonMember]
   refine congrArg (_ >>= ·) (funext fun x => ?_)
   congr 1
   rw [decide_eq_decide]
@@ -234,26 +170,21 @@ private theorem run_bloomCheck_plantNonMembers {Salt X : Type} {k m : ℕ}
     and_self, ↓reduceIte, List.map_map, Function.comp_def, List.mem_map, List.mem_finRange,
     true_and, forall_exists_index, forall_apply_eq_imp_iff]
 
-/-- Whether every already-queried probe of `x` in `(J, z)` lands in the Bloom bit set `S`. -/
-@[expose] public def bloomAlive {X : Type} {k m : ℕ} (S : Finset (Fin m))
+private def bloomAlive {X : Type} {k m : ℕ} (S : Finset (Fin m))
     (J : Finset (Fin k × X)) (z : Fin k × X → Fin m) (x : X) : Prop :=
   ∀ i : Fin k, (i, x) ∈ J → z (i, x) ∈ S
 
-/-- Decidability of `bloomAlive`. -/
-public instance {X : Type} {k m : ℕ} [DecidableEq X] (S : Finset (Fin m))
+private instance {X : Type} {k m : ℕ} [DecidableEq X] (S : Finset (Fin m))
     (J : Finset (Fin k × X)) (z : Fin k × X → Fin m) (x : X) :
     Decidable (bloomAlive S J z x) := by
   unfold bloomAlive
   infer_instance
 
-/-- Number of hash probes of `x` not yet queried in `J`. -/
-@[expose] public def bloomRem {X : Type} {k : ℕ} [DecidableEq X]
+private def bloomRem {X : Type} {k : ℕ} [DecidableEq X]
     (J : Finset (Fin k × X)) (x : X) : ℕ :=
   (Finset.univ.filter fun i : Fin k => (i, x) ∉ J).card
 
-/-- Supermartingale potential scoring every touched alive element `x` by
-`(|S| / m) ^ bloomRem J x`. -/
-@[expose] public noncomputable def bloomScore {X : Type} {k m : ℕ} [DecidableEq X]
+private noncomputable def bloomScore {X : Type} {k m : ℕ} [DecidableEq X]
     (S : Finset (Fin m)) (J : Finset (Fin k × X)) (z : Fin k × X → Fin m) : ℝ :=
   ∑ x ∈ J.image Prod.snd,
     if bloomAlive S J z x then ((S.card : ℝ) / (m : ℝ)) ^ bloomRem J x else 0
@@ -332,9 +263,7 @@ private theorem bloomRem_eq_k_of_notMem {X : Type} {k : ℕ} [DecidableEq X]
     exact fun hj => hx (Finset.mem_image.mpr ⟨(j, x), hj, rfl⟩)
   rw [bloomRem, h, Finset.card_univ, Fintype.card_fin]
 
-/-- One-query supermartingale drift bound for `bloomScore` when querying a fresh coordinate
-`(i, x) not in J`. -/
-public theorem sum_bloomScore_insert_le {X : Type} {k m : ℕ}
+private theorem sum_bloomScore_insert_le {X : Type} {k m : ℕ}
     [DecidableEq X] [Nonempty (Fin m)]
     (S : Finset (Fin m)) {J : Finset (Fin k × X)} (z : Fin k × X → Fin m)
     {i : Fin k} {x : X} (hqJ : (i, x) ∉ J) :
@@ -383,9 +312,7 @@ public theorem sum_bloomScore_insert_le {X : Type} {k m : ℕ}
       show bloomScore S J z = ∑ y ∈ J.image Prod.snd, term J z y from rfl]
     linarith
 
-/-- Exact uniform probability bound for agreeing with `(J, z)` and landing all `k` probes of `x`
-in `S`, when `x` is alive on `(J, z)`. -/
-public theorem uniform_inter_all_mem_le {X : Type} {k m : ℕ}
+private theorem uniform_inter_all_mem_le {X : Type} {k m : ℕ}
     [Fintype X] [DecidableEq X] [Nonempty (Fin m)]
     (S : Finset (Fin m)) (J : Finset (Fin k × X)) (z : Fin k × X → Fin m) (x : X)
     (ha : bloomAlive S J z x) :
@@ -461,7 +388,7 @@ private theorem cylinderAcc_fixedBloom_pure_le {X : Type} {k m : ℕ}
   by_cases hxD : x ∈ D
   · refine (le_of_eq ?_).trans hzero_rhs
     exact Finset.sum_eq_zero fun g _ => by
-      simp [fixedBloomCheck, run_queryList, hxD]
+      simp [fixedBloomCheck, hxD]
   · have hle_ev : cylinderAcc (uniformOracle (Fin k × X) (Fin m)) J z
         (fixedBloomCheck S D (pure x)) ≤
         Pr[uniformOracle (Fin k × X) (Fin m),
@@ -474,7 +401,12 @@ private theorem cylinderAcc_fixedBloom_pure_le {X : Type} {k m : ℕ}
           exact mul_le_of_le_one_right ENNReal.toReal_nonneg
             (Probability.PMF.toReal_apply_le_one _ _)
         · rw [ite_eq_left hg, ite_eq_right fun h => hS h.2]
-          simp [fixedBloomCheck, run_queryList, hxD, hS]
+          rw [fixedBloomCheck]
+          simp only [run_bind, run_mapM_query, run_pure, pure_bind, hxD, not_false_eq_true,
+            true_and, ProbComp.eval_pure, PMF.pure_apply,
+            List.map_map, Function.comp_def, List.mem_map, List.mem_finRange, true_and,
+            forall_exists_index, forall_apply_eq_imp_iff, hS, decide_false,
+            Bool.true_eq_false, ↓reduceIte, ENNReal.toReal_zero, mul_zero, le_rfl]
       · rw [ite_eq_right hg, ite_eq_right fun h => hg h.1]
     by_cases ha : bloomAlive S J z x
     · refine hle_ev.trans ((uniform_inter_all_mem_le S J z x ha).trans ?_)
@@ -503,9 +435,7 @@ private theorem cylinderAcc_fixedBloom_pure_le {X : Type} {k m : ℕ}
           exact hS i
       exact (hle_ev.trans_eq hzero).trans hzero_rhs
 
-/-- Cylinder-level false-positive bound for a `t`-query program against a fixed Bloom bit set
-`S`, tracked by `bloomScore`. -/
-public theorem cylinderAcc_fixedBloomCheck_le {X : Type} {k m : ℕ}
+private theorem cylinderAcc_fixedBloomCheck_le {X : Type} {k m : ℕ}
     [Fintype X] [DecidableEq X] [Nonempty (Fin m)]
     (S : Finset (Fin m)) (D : Finset X)
     {p : ProbOracleComp (fun _ : Fin k × X => Fin m) X} {t : ℕ} (hp : p.IsQueryBounded t) :
@@ -560,9 +490,7 @@ public theorem cylinderAcc_fixedBloomCheck_le {X : Type} {k m : ℕ}
           _ = _ := by
               field_simp [hm_pos.ne']
 
-/-- Per-good-salt `BF-ROM` bound: when no fixed coordinate in `O.fixed` uses salt `a`, every
-`T`-query program succeeds with probability at most `(T + 1) * (min 1 (D.card * k / m)) ^ k`. -/
-public theorem bfrom_saltedBloom_good_salt_le {Salt X : Type} {k m P T : ℕ}
+private theorem bfrom_saltedBloom_good_salt_le {Salt X : Type} {k m P T : ℕ}
     [Fintype Salt] [DecidableEq Salt] [Fintype X] [DecidableEq X] [Nonempty (Fin m)]
     (D : Finset X) (O : BitFixingOracle (Salt × Fin k × X) (Fin m) P) {a : Salt}
     (hfa : ∀ u ∈ O.fixed, match u with | (a', _, _) => a' ≠ a)
@@ -579,11 +507,13 @@ public theorem bfrom_saltedBloom_good_salt_le {Salt X : Type} {k m P T : ℕ}
       Pr[(bloomCheck a D p).run fun u => pure (plantNonMembers a D H g u)] =
       cylinderAcc (uniformOracle (Fin k × X) (Fin m)) ∅ (fun _ => ⟨0, by
         exact_mod_cast (by simpa using Fintype.card_pos (α := Fin m) : 0 < m)⟩)
-        (fixedBloomCheck (bloomBits H a D) D (simAdv a D H p)) := by
+        (fixedBloomCheck (bloomBits H a D) D
+          (ProbOracleComp.simulate (nonMemberHandler a D H) p)) := by
     rw [cylinderAcc_empty, evalAgainstOracle, Probability.PMF.bind_apply_toReal]
     exact Finset.sum_congr rfl fun g _ => by rw [run_bloomCheck_plantNonMembers]
   refine (le_of_eq hinner).trans ?_
-  have hb := cylinderAcc_fixedBloomCheck_le (bloomBits H a D) D (isQueryBounded_simAdv a D H hp)
+  have hb := cylinderAcc_fixedBloomCheck_le (bloomBits H a D) D
+    (isQueryBounded_simulate_nonMember a D H hp)
     ∅ (fun _ => ⟨0, by exact_mod_cast (by simpa using Fintype.card_pos (α := Fin m) : 0 < m)⟩)
   rw [bloomScore_empty, zero_add, Finset.card_empty, pow_zero, div_one] at hb
   refine hb.trans (mul_le_mul_of_nonneg_left ?_ (by positivity))

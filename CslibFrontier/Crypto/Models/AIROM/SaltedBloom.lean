@@ -14,7 +14,6 @@ import CslibFrontier.Foundations.Data.Finset.Sampling
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
@@ -199,15 +198,11 @@ theorem negligible_airom_saltedBloom {Salt X : ℕ → Type}
 
 /-! ### Unsalted Zero-Query Preprocessing Attack and Separation -/
 
-/-- Under a uniform oracle `g : Fin k x X -> Fin m` and a target bit set `S` (with `k = 0` or
-`1 <= S.card`), some non-member `x not in D` has all `k` probes in `S` with probability at least
-`1 - (1 - 1 / m ^ k) ^ (|X| - D.card)`. -/
-theorem prob_exists_accepted_ge {X : Type} [Fintype X] [DecidableEq X]
-    {k m : ℕ} [Nonempty (Fin m)] (D : Finset X) (S : Finset (Fin m))
-    (hS : k = 0 ∨ 1 ≤ S.card) :
-    1 - (1 - 1 / (m : ℝ) ^ k) ^ (Fintype.card X - D.card) ≤
-      Pr[uniformOracle (Fin k × X) (Fin m),
-        {g | ∃ x ∈ Dᶜ, ∀ i : Fin k, g (i, x) ∈ S}] := by
+private theorem prob_exists_accepted_eq {X : Type} [Fintype X] [DecidableEq X]
+    {k m : ℕ} [Nonempty (Fin m)] (D : Finset X) (S : Finset (Fin m)) :
+    Pr[uniformOracle (Fin k × X) (Fin m),
+        {g | ∃ x ∈ Dᶜ, ∀ i : Fin k, g (i, x) ∈ S}] =
+      1 - (1 - ((S.card : ℝ) / (m : ℝ)) ^ k) ^ (Fintype.card X - D.card) := by
   let e : ↥(Dᶜ) × Fin k ↪ Fin k × X :=
     ⟨fun p => (p.2, p.1.val), fun _ _ h =>
       Prod.ext (Subtype.ext (Prod.mk.inj h).2) (Prod.mk.inj h).1⟩
@@ -219,9 +214,9 @@ theorem prob_exists_accepted_ge {X : Type} [Fintype X] [DecidableEq X]
       (fun g => eqv fun p => g (e p)) ⁻¹' {w | ∃ j : Fin Dᶜ.card, w j ∈ E} := by
     ext g
     refine ⟨fun ⟨x, hx, hg⟩ => ⟨Fintype.equivFinOfCardEq (Fintype.card_coe Dᶜ) ⟨x, hx⟩,
-      fun i => ?_⟩, fun ⟨j, hj⟩ =>
-        ⟨((Fintype.equivFinOfCardEq (Fintype.card_coe Dᶜ)).symm j).val,
-          ((Fintype.equivFinOfCardEq (Fintype.card_coe Dᶜ)).symm j).property, fun i => hj i⟩⟩
+      fun i => ?_⟩,
+      fun ⟨j, hj⟩ => ⟨((Fintype.equivFinOfCardEq (Fintype.card_coe Dᶜ)).symm j).val,
+        ((Fintype.equivFinOfCardEq (Fintype.card_coe Dᶜ)).symm j).property, hj⟩⟩
     change g (e (((Fintype.equivFinOfCardEq (Fintype.card_coe Dᶜ)).symm
       (Fintype.equivFinOfCardEq (Fintype.card_coe Dᶜ) ⟨x, hx⟩)), i)) ∈ S
     rw [Equiv.symm_apply_apply]
@@ -245,22 +240,8 @@ theorem prob_exists_accepted_ge {X : Type} [Fintype X] [DecidableEq X]
     (ENNReal.div_le_of_le_mul (by
       rw [one_mul]
       exact_mod_cast (by simpa using Finset.card_le_univ S : S.card ≤ m)))
-  have hsub : 1 - (1 - ((S.card : ℝ) / (m : ℝ)) ^ k) ^ Dᶜ.card =
-      Pr[uniformOracle (Fin k × X) (Fin m), {g | ∃ x ∈ Dᶜ, ∀ i : Fin k, g (i, x) ∈ S}] := by
-    ennreal_to_real using hex.symm
-  have hm_pos : (0 : ℝ) < (m : ℝ) := by
-    exact_mod_cast (by simpa using Fintype.card_pos (α := Fin m) : 0 < m)
-  have hp_lb : 1 / (m : ℝ) ^ k ≤ ((S.card : ℝ) / (m : ℝ)) ^ k :=
-    hS.elim (fun hk => by simp [hk]) fun hS1 =>
-      (by rw [one_div, ← inv_pow, ← one_div] : _ = (1 / (m : ℝ)) ^ k).trans_le
-        (pow_le_pow_left₀ (by positivity) (div_le_div_of_nonneg_right (by exact_mod_cast hS1)
-          hm_pos.le) k)
-  have hp_ub : ((S.card : ℝ) / (m : ℝ)) ^ k ≤ 1 := pow_le_one₀ (by positivity)
-    ((div_le_one hm_pos).mpr
-      (by exact_mod_cast (by simpa using Finset.card_le_univ S : S.card ≤ m)))
-  rw [← hsub, ← Finset.card_compl]
-  linarith [pow_le_pow_left₀ (sub_nonneg.mpr hp_ub) (by linarith :
-    1 - ((S.card : ℝ) / (m : ℝ)) ^ k ≤ 1 - 1 / (m : ℝ) ^ k) Dᶜ.card]
+  rw [← Finset.card_compl]
+  ennreal_to_real using hex
 
 /-- Whenever an unsalted oracle `H` admits a false positive outside `D`, the zero-query
 `unsaltedBloomAdversary` outputs an accepted non-member with probability `1`. -/
@@ -285,19 +266,6 @@ theorem unsaltedBloomAdversary_wins_of_exists {X : Type}
   rw [Function.leftInverse_invFun emb.injective, dite_eq_left hx]
   simp [hnot, hacc']
 
-private theorem empty_bfrom_eq_uniform {D R : Type} [Fintype D] [DecidableEq D]
-    [Fintype R] [Nonempty R] (O : BitFixingOracle D R 0) (he : O.fixed = ∅) :
-    O.toPMF = uniformOracle D R := by
-  ext H
-  have hcyl := O.toPMF_cylinder_toReal (J := Finset.univ) (by simp [he]) H
-  have hset : {H' : D → R | ∀ x ∈ Finset.univ, H' x = H x} = {H} :=
-    Set.ext fun H' => by simp [funext_iff]
-  rw [hset, PMF.toOuterMeasure_apply_singleton] at hcyl
-  have hreal : (O.toPMF H).toReal = (uniformOracle D R H).toReal := by
-    rw [hcyl, uniformOracle, Probability.PMF.uniformOfFintype_apply_toReal,
-      Fintype.card_fun, Nat.cast_pow, one_div, Finset.card_univ]
-  exact (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp hreal
-
 /-- **Unsalted Bloom Filter Fixed-Advice Break.** Without salt (`Salt = Unit`), whenever
 `|X| <= 2 ^ S` and either `k = 0` or `D` is nonempty, the zero-query `unsaltedBloomAdversary`
 finds an accepted non-member `x not in D` with probability at least
@@ -313,7 +281,7 @@ theorem succProbability_unsaltedBloomAdversary_ge {X : Type}
     ⟨∅, le_rfl, fun _ =>
       ⟨0, by exact_mod_cast (by simpa using Fintype.card_pos (α := Fin m) : 0 < m)⟩⟩
   have hO₀ : O₀.toPMF = uniformOracle (Unit × Fin k × X) (Fin m) :=
-    empty_bfrom_eq_uniform O₀ rfl
+    O₀.toPMF_of_fixed_eq_empty rfl
   have hgame_ge : Pr[uniformOracle (Unit × Fin k × X) (Fin m),
       {H | ∃ x ∈ Dᶜ, bloomAccepts H () D x}] ≤
       (Game.succProbability (saltedBloomGame (Salt := Unit) k m D
@@ -321,22 +289,14 @@ theorem succProbability_unsaltedBloomAdversary_ge {X : Type}
     have henn : (uniformOracle (Unit × Fin k × X) (Fin m)).toOuterMeasure
         {H | ∃ x ∈ Dᶜ, bloomAccepts H () D x} ≤
         saltedBloomGame (Salt := Unit) k m D (unsaltedBloomAdversary D hS) true := by
-      rw [PMF.toOuterMeasure_apply, saltedBloomGame, airomGame]
-      refine (Probability.PMF.bind_apply_mono_on_support
-        (f := fun H => if ∃ x ∈ Dᶜ, bloomAccepts H () D x then PMF.pure true else PMF.pure false)
-        _ true fun H _ => ?_).trans_eq' ?_
-      · by_cases hx : ∃ x ∈ Dᶜ, bloomAccepts H () D x
-        · rw [unsaltedBloomAdversary_wins_of_exists D hS H hx, ite_eq_left hx]
-        · rw [ite_eq_right hx]
-          simp
-      · rw [PMF.bind_apply]
-        refine tsum_congr fun H => ?_
-        by_cases hx : ∃ x ∈ Dᶜ, bloomAccepts H () D x
-        · have hx' : H ∈ {H | ∃ x ∈ Dᶜ, bloomAccepts H () D x} := hx
-          rw [Set.indicator_of_mem hx', ite_eq_left hx, PMF.pure_apply_self, mul_one]
-        · have hx' : H ∉ {H | ∃ x ∈ Dᶜ, bloomAccepts H () D x} := hx
-          rw [Set.indicator_of_notMem hx', ite_eq_right hx,
-            PMF.pure_apply_of_ne _ _ (by decide), mul_zero]
+      rw [PMF.toOuterMeasure_apply, tsum_fintype, saltedBloomGame, airomGame,
+        PMF.bind_apply, tsum_fintype]
+      refine Finset.sum_le_sum fun H _ => ?_
+      by_cases hx : ∃ x ∈ Dᶜ, bloomAccepts H () D x
+      · rw [Set.indicator_of_mem hx, unsaltedBloomAdversary_wins_of_exists D hS H hx,
+          PMF.pure_apply_self, mul_one]
+      · rw [Set.indicator_of_notMem hx]
+        exact zero_le
     ennreal_to_real using henn
   have hplant := congrArg (fun ν : PMF (Unit × Fin k × X → Fin m) =>
     Pr[ν, {H | ∃ x ∈ Dᶜ, bloomAccepts H () D x}])
@@ -347,20 +307,31 @@ theorem succProbability_unsaltedBloomAdversary_ge {X : Type}
     ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (Probability.PMF.toOuterMeasure_ne_top _ _),
     tsum_fintype]
   refine (Finset.sum_le_sum fun H _ => ?_).trans_eq'
-    (by
-      rw [← Finset.sum_mul,
-        Probability.PMF.sum_toReal (uniformOracle (Unit × Fin k × X) (Fin m)), one_mul])
+    (by rw [← Finset.sum_mul,
+      Probability.PMF.sum_toReal (uniformOracle (Unit × Fin k × X) (Fin m)), one_mul])
   rw [ENNReal.toReal_mul, PMF.toOuterMeasure_map_apply,
     show (plantNonMembers () D H) ⁻¹' {H' | ∃ x ∈ Dᶜ, bloomAccepts H' () D x} =
-      {g | ∃ x ∈ Dᶜ, ∀ i : Fin k, g (i, x) ∈ bloomBits H () D} by
-      ext g
-      exact exists_congr fun x => and_congr_right fun hx => forall_congr' fun i => by
-        simp [bloomBits_plantNonMembers, plantNonMembers, Finset.mem_compl.mp hx]]
-  exact mul_le_mul_of_nonneg_left (prob_exists_accepted_ge D (bloomBits H () D) <|
-    hnonempty.elim Or.inl fun ⟨y, hy⟩ =>
-      if hk0 : k = 0 then Or.inl hk0
-      else Or.inr (Finset.card_pos.mpr ⟨H ((), ⟨0, Nat.pos_of_ne_zero hk0⟩, y),
-        bloomAccepts_of_mem H () hy ⟨0, Nat.pos_of_ne_zero hk0⟩⟩)) ENNReal.toReal_nonneg
+      {g | ∃ x ∈ Dᶜ, ∀ i : Fin k, g (i, x) ∈ bloomBits H () D} from
+      Set.ext fun g => exists_congr fun x => and_congr_right fun hx => forall_congr' fun i => by
+        simp [bloomBits_plantNonMembers, plantNonMembers, Finset.mem_compl.mp hx],
+    prob_exists_accepted_eq D (bloomBits H () D)]
+  have hm_pos : (0 : ℝ) < (m : ℝ) := by
+    exact_mod_cast (by simpa using Fintype.card_pos (α := Fin m) : 0 < m)
+  have hp_lb : 1 / (m : ℝ) ^ k ≤ (((bloomBits H () D).card : ℝ) / (m : ℝ)) ^ k := by
+    by_cases hk0 : k = 0
+    · simp [hk0]
+    · obtain ⟨y, hy⟩ := hnonempty.resolve_left hk0
+      have h1 : 1 ≤ (bloomBits H () D).card := Finset.card_pos.mpr
+        ⟨H ((), ⟨0, Nat.pos_of_ne_zero hk0⟩, y),
+          bloomAccepts_of_mem H () hy ⟨0, Nat.pos_of_ne_zero hk0⟩⟩
+      rw [one_div, ← inv_pow, ← one_div]
+      exact pow_le_pow_left₀ (by positivity)
+        (div_le_div_of_nonneg_right (by exact_mod_cast h1) hm_pos.le) k
+  have hp_ub : (((bloomBits H () D).card : ℝ) / (m : ℝ)) ^ k ≤ 1 := pow_le_one₀ (by positivity)
+    ((div_le_one hm_pos).mpr
+      (by exact_mod_cast (by simpa using Finset.card_le_univ (bloomBits H () D) : _ ≤ m)))
+  exact mul_le_mul_of_nonneg_left (sub_le_sub_left
+    (pow_le_pow_left₀ (sub_nonneg.mpr hp_ub) (sub_le_sub_left hp_lb 1) _) 1) ENNReal.toReal_nonneg
 
 /-! ### Concrete Separation Witness -/
 

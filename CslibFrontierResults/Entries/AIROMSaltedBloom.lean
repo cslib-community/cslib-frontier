@@ -27,7 +27,7 @@ register_result "airom-salted-bloom-bfrom" where
     / m)) ^ k for a salted k-hash, m-bit Bloom filter over H : Salt x Fin k x X -> Fin m storing \
     D : Finset X (definitions and query bound T + (D.card + 1) * k in \
     CslibFrontier.Crypto.Models.AIROM.SaltedBloom.Defs). Proved by resampling non-member \
-    coordinates under good salts via BitFixingOracle.toPMF_bind_update_uniform and tracking a \
+    coordinates under good salts via BitFixingOracle.toPMF_bind_bind_extend and tracking a \
     query-score supermartingale on the reduced uniform oracle."
 
 register_result "airom-salted-bloom-filter" where

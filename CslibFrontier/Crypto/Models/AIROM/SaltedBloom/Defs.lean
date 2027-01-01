@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
 import CslibFrontier.Foundations.Data.BitString.Basic -- shake: keep (BitString.card)
+import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 
 /-!
 # Salted Random-Oracle Bloom Filter Definitions
@@ -21,7 +22,6 @@ zero-query preprocessing adversary (`unsaltedBloomAdversary`) for the unsalted c
 
 ## Main definitions
 
-* `Cslib.Crypto.AIROM.SaltedBloom.queryList`: sequentially query a list of oracle inputs.
 * `Cslib.Crypto.AIROM.SaltedBloom.bloomBits`: bit positions in `Fin m` set by inserting `D` under
   salt `a`.
 * `Cslib.Crypto.AIROM.SaltedBloom.bloomAccepts`: whether all `k` probes of `x` hit `bloomBits`.
@@ -50,34 +50,6 @@ namespace Cslib.Crypto.AIROM.SaltedBloom
 
 open Cslib.ProbOracleComp
 open scoped Probability
-
-/-- Sequentially query every input in `qs` and collect the oracle responses in order. -/
-@[expose] noncomputable def queryList {D R : Type} :
-    List D → ProbOracleComp (fun _ : D => R) (List R)
-  | [] => pure []
-  | q :: qs => do
-    let r ← ProbOracleComp.query q
-    let rs ← queryList qs
-    return r :: rs
-
-/-- `queryList qs` makes at most `qs.length` oracle queries. -/
-theorem isQueryBounded_queryList {D R : Type} :
-    ∀ qs : List D, (queryList (R := R) qs).IsQueryBounded qs.length
-  | [] => .pure [] 0
-  | q :: qs => by
-    unfold queryList
-    have heq : 1 + (qs.length + 0) = (q :: qs).length := by
-      simp [Nat.add_comm]
-    exact ((IsQueryBounded.query q).bind fun r =>
-      (isQueryBounded_queryList qs).bind fun rs => .pure (r :: rs) 0).mono heq.le
-
-/-- Running `queryList qs` against a static oracle `H` deterministically returns `qs.map H`. -/
-@[simp]
-theorem run_queryList {D R : Type} (H : D → R) :
-    ∀ qs : List D, (queryList qs).run (fun x => pure (H x)) = pure (qs.map H)
-  | [] => by simp [queryList]
-  | q :: qs => by
-    simp [queryList, run_queryList H qs]
 
 /-- The set of bit positions in `Fin m` set to `1` when inserting `D` under salt `a`. -/
 @[expose] def bloomBits {Salt X : Type} {k m : ℕ}
@@ -158,12 +130,6 @@ theorem length_probeQueries {Salt X : Type} (k : ℕ) (a : Salt) (x : X) :
     (probeQueries k a x).length = k := by
   simp [probeQueries]
 
-/-- Checking every response of `probeQueries k a x` against `S` tests all `k` probes. -/
-theorem forall_mem_probeQueries_iff {Salt X : Type} {k m : ℕ}
-    (H : Salt × Fin k × X → Fin m) (a : Salt) (x : X) (S : Finset (Fin m)) :
-    (∀ b ∈ (probeQueries k a x).map H, b ∈ S) ↔ ∀ i : Fin k, H (a, i, x) ∈ S := by
-  simp [probeQueries]
-
 /-- False-positive check under salt `a` for inserted set `D`: run `p` to obtain `x`, query all
 insertion probes of `D` and all `k` probes of `x`, and accept iff `x not in D` and every probe hits
 the resulting Bloom filter bits. -/
@@ -172,8 +138,8 @@ the resulting Bloom filter bits. -/
     (p : ProbOracleComp (fun _ : Salt × Fin k × X => Fin m) X) :
     ProbOracleComp (fun _ : Salt × Fin k × X => Fin m) Bool := do
   let x ← p
-  let bits ← queryList (bloomQueries k a D)
-  let probes ← queryList (probeQueries k a x)
+  let bits ← (bloomQueries k a D).mapM ProbOracleComp.query
+  let probes ← (probeQueries k a x).mapM ProbOracleComp.query
   return decide (x ∉ D ∧ ∀ b ∈ probes, b ∈ bits)
 
 /-- Running `bloomCheck` against a static oracle `H` checks `x not in D` and
@@ -184,7 +150,7 @@ theorem run_bloomCheck {Salt X : Type} {k m : ℕ} [DecidableEq X]
     (bloomCheck a D p).run (fun q => pure (H q)) =
       (p.run fun q => pure (H q)) >>= fun x => pure (decide (x ∉ D ∧ bloomAccepts H a D x)) := by
   unfold bloomCheck
-  simp only [run_bind, run_queryList, run_pure, pure_bind]
+  simp only [run_bind, run_mapM_query, run_pure, pure_bind]
   refine congrArg (_ >>= ·) (funext fun x => ?_)
   congr 1
   exact decide_eq_decide.mpr (by simp [bloomAccepts, probeQueries])
@@ -217,8 +183,10 @@ theorem isQueryBounded_saltedBloomExp {Salt X : Type} [Fintype Salt] [Nonempty S
     omega
   refine ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
     (hB a).bind fun x =>
-      ((isQueryBounded_queryList (bloomQueries k a D)).mono (by simp)).bind fun _ =>
-        ((isQueryBounded_queryList (probeQueries k a x)).mono (by simp)).bind fun _ =>
+      ((OracleComp.IsCostBounded.mapM (n := 1) fun q _ => IsQueryBounded.query q).mono
+        (by simp)).bind fun _ =>
+        ((OracleComp.IsCostBounded.mapM (n := 1) fun q _ => IsQueryBounded.query q).mono
+          (by simp)).bind fun _ =>
           .pure _ 0).mono heq.le
 
 /-- Zero-query unsalted Bloom filter adversary (`Salt = Unit`): when `|X| <= 2 ^ S`, offline
