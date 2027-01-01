@@ -24,7 +24,6 @@ register_result "uc-impossibility-attestation" where
   theorems := [
     eval_exec_fplatQuoteWith_forgeAttestEnv_eq_pure_false,
     advantage_forgeAttestEnv_eq_forgeProb,
-    acceptProb_le_advantage_optForgeAttestEnv,
     not_emulatesDummyWithin_fplatQuoteWith,
     not_realizesWithin_fplatQuoteWith,
     not_realizes_fplatQuoteWith
@@ -37,8 +36,8 @@ register_result "uc-impossibility-attestation" where
     transcript factorization with zero-loss Bayes-optimal deterministic host-state reconstruction \
     optimalHostState (P.acceptProb <= P.forgeProb), exact ideal PMF.pure false against \
     fplatQuoteWith checkEpoch (both fplatQuote and fplatQuoteNoCounter) for every unbounded \
-    simulator S via AttestState.verdict_of_unquoted, exact advantage identity and completeness \
-    lower bound, concrete single-kappa refutations (EmulatesDummyWithin, RealizesWithin), and \
+    simulator S via AttestState.verdict_of_unquoted, exact advantage identity, concrete \
+    single-kappa refutations (EmulatesDummyWithin, RealizesWithin), and \
     sharp asymptotic impossibility not_realizes_fplatQuoteWith under non-negligible completeness \
     (not Negligible) and eventual query/schedule bounds (dropping unused send0/recv0 bounds on \
     empty schedules). Contrasts with computational EUF-CMA realization platQuote_close in \

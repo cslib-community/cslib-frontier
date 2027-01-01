@@ -80,9 +80,10 @@ zero extra calls).
 * `Cslib.Crypto.Protocols.UC.Attestation.eval_exec_fplatQuoteWith_forgeAttestEnv_eq_pure_false`:
   exact ideal `PMF.pure false` law against `fplatQuoteWith checkEpoch` for every unbounded
   simulator `S`.
-* `Cslib.Crypto.Protocols.UC.Attestation.advantage_forgeAttestEnv_eq_forgeProb`,
-  `acceptProb_le_advantage_optForgeAttestEnv`: exact quantitative advantage identity and
-  completeness lower bound.
+* `Cslib.Crypto.Protocols.UC.Attestation.advantage_forgeAttestEnv_eq_forgeProb`: exact
+  quantitative advantage identity (`advantage = P.forgeProb`, complemented by
+  `acceptProb_le_forgeProb_optimalHostState` in
+  `CslibFrontier/Crypto/Protocols/UC/Impossibility/Attestation/RealExec.lean`).
 * `Cslib.Crypto.Protocols.UC.Attestation.not_emulatesDummyWithin_fplatQuoteWith`,
   `not_realizesWithin_fplatQuoteWith`, `not_realizes_fplatQuoteWith`: concrete single-`kappa` and
   sharp asymptotic (`not Negligible`) statistical UC impossibility against `fplatQuoteWith`
@@ -366,9 +367,9 @@ public theorem advantage_forgeAttestEnv_eq_forgeProb {S0 S1 Msg : Type}
     eval_exec_fplatQuoteWith_forgeAttestEnv_eq_pure_false, Game.advantage_pure_false,
     PlainAttestProtocol.forgeProb]
 
-/-- Quantitative completeness lower bound: for every unbounded simulator `S`, `optForgeAttestEnv`
-achieves distinguishing advantage at least `P.acceptProb`. -/
-public theorem acceptProb_le_advantage_optForgeAttestEnv {S0 S1 Msg : Type}
+-- Quantitative completeness lower bound: for every unbounded simulator `S`, `optForgeAttestEnv`
+-- achieves distinguishing advantage at least `P.acceptProb`.
+private theorem acceptProb_le_advantage_optForgeAttestEnv {S0 S1 Msg : Type}
     (checkEpoch : Bool) (P : PlainAttestProtocol S0 S1 Msg)
     (keyGenSched attestSched verifySched : ℕ → List AttestRelayDir)
     (eid prog inp out : ℕ → List Bool)
