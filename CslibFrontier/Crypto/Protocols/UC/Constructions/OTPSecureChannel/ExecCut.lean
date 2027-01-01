@@ -125,13 +125,6 @@ open Cslib.Probability Turing.MultiTapeTM
 
 /-! ### 2. Uniform strict-PPT certificates for `fsmt` and `padHybridProtocol` -/
 
-private dec_structure encPadState padStateDecoder : PadState where
-  pending : (Decoder.option Decoder.bits), sent : Decoder.bool
-
-private theorem length_encPadState (s : PadState) :
-    (encPadState s).length = 2 * (encSilentOption encBits s.pending).length + 2 := by
-  enc_len [encPadState_apply, encPadStateFields]
-
 section SmtPPT
 
 @[local fun_prop]
@@ -441,13 +434,6 @@ private theorem padHybridProtocol_handle_eq_padRealStep (P : PadScheme) (κ : �
     rcases (by fin_cases j <;> simp : j = 0 ∨ j = 1) with rfl | rfl <;>
       simp [padRealStep, padRealNetStep, PadHetNetQ.equivSum, PadHetNetR.equivSum, padRealNet] <;>
       rfl
-
-private theorem computable_padState_clean (P : PadScheme)
-    (hmsg : ComputableInPolyTime (fun x : ℕ × List Bool => P.msgDom x.1 x.2)
-      (encProd encUnary encBits) encBool) :
-    PTime (fun x : ℕ × PadState => x.2.clean P x.1)
-      (encProd encUnary encPadState) encPadState := by
-  realize_ppt [PadState.clean, Option.filter]
 
 private theorem computable_padRealPartyStep (P : PadScheme) {sim : ℕ → ProbComp (List Bool)}
     (h : P.Efficient sim)
