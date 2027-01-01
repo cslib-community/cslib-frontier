@@ -13,7 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 
 register_result "binary-power-of-two-irreducible" where
   title := "Binary irreducible polynomials of exact power-of-two degree"
-  topic := "finite fields"
+  topic := "algorithms"
   sources := [
     { paper := Ugolini2012,
       theorem := "Theorem 1.2 and the following type-A iteration",
