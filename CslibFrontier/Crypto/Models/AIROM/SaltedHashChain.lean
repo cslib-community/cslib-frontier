@@ -32,7 +32,9 @@ and `k = 1` gives single-step preimage inversion of `y`.
 ## Main definitions
 
 * `Cslib.Crypto.AIROM.SaltedHashChain.saltedHashChain`,
-  `Cslib.Crypto.AIROM.SaltedHashChain.saltedHashChainM`: pure and monadic `L`-fold chain iteration.
+  `Cslib.Crypto.AIROM.SaltedHashChain.saltedHashChainM`,
+  `Cslib.Crypto.AIROM.SaltedHashChain.saltedRollbackProg`: pure and monadic `L`-fold chain
+  iteration and `k`-step rollback check.
 * `Cslib.Crypto.AIROM.SaltedHashChain.saltedHashChainRollbackExp`,
   `Cslib.Crypto.AIROM.SaltedHashChain.saltedHashChainRollbackGame`: `k`-step rollback experiment
   and `AI-ROM` game on a length-`L` salted hash chain.
@@ -48,6 +50,8 @@ and `k = 1` gives single-step preimage inversion of `y`.
 * `Cslib.Crypto.AIROM.SaltedHashChain.isQueryBounded_saltedHashChainRollbackExp`,
   `Cslib.Crypto.AIROM.SaltedHashChain.isQueryBounded_saltedHashChainInvExp`: experiment query
   bounds (`T + L + k` and `T + 2 * L`).
+* `Cslib.Crypto.AIROM.SaltedHashChain.unsalted_chain_rollback_le`: plain-ROM (`uniformOracle`)
+  `k`-step rollback bound `(L * (L - 1) / 2 + (L + 1) * (T + k)) / |X|`.
 * `Cslib.Crypto.AIROM.SaltedHashChain.bfrom_saltedHashChainRollback_le`,
   `Cslib.Crypto.AIROM.SaltedHashChain.bfrom_saltedHashChainInv_le`: concrete `(P, T)`-`BF-ROM`
   bounds `P / |K| + (L * (L - 1) / 2 + (L + 1) * (T + k)) / |X|` (and `k = L`).
@@ -120,18 +124,24 @@ public theorem isQueryBounded_saltedHashChainM {K X : Type} (a : K) :
   | L + 1, x => by
     simp [saltedHashChainM, saltedHashChain, run_bind, run_query, run_saltedHashChainM]
 
-/-- The `k`-step salted hash-chain rollback experiment on a length-`L` chain. -/
-@[expose] public noncomputable def saltedHashChainRollbackExp {K X : Type}
-    [Fintype K] [Nonempty K] [Fintype X] [Nonempty X] (L k : ℕ)
-    (B : K × X → ProbOracleComp (fun _ : K × X => X) X) :
+/-- Single-salt `k`-step rollback check against a length-`L` chain starting at `x0`. -/
+@[expose] public noncomputable def saltedRollbackProg {K X : Type} (a : K) (L k : ℕ)
+    (B : K × X → ProbOracleComp (fun _ : K × X => X) X) (x0 : X) :
     ProbOracleComp (fun _ : K × X => X) Bool :=
   open scoped Classical in do
-  let a ← ProbOracleComp.sample ($ᵗ K)
-  let x0 ← ProbOracleComp.sample ($ᵗ X)
   let y ← saltedHashChainM a L x0
   let x' ← B (a, y)
   let y' ← saltedHashChainM a k x'
   return decide (y' = y)
+
+/-- The `k`-step salted hash-chain rollback experiment on a length-`L` chain. -/
+@[expose] public noncomputable def saltedHashChainRollbackExp {K X : Type}
+    [Fintype K] [Nonempty K] [Fintype X] [Nonempty X] (L k : ℕ)
+    (B : K × X → ProbOracleComp (fun _ : K × X => X) X) :
+    ProbOracleComp (fun _ : K × X => X) Bool := do
+  let a ← ProbOracleComp.sample ($ᵗ K)
+  let x0 ← ProbOracleComp.sample ($ᵗ X)
+  saltedRollbackProg a L k B x0
 
 /-- The end-to-end length-`L` salted hash-chain inversion experiment (`k = L`). -/
 @[expose] public noncomputable def saltedHashChainInvExp {K X : Type}
@@ -159,7 +169,7 @@ public theorem isQueryBounded_saltedHashChainRollbackExp {K X : Type}
     [Fintype K] [Nonempty K] [Fintype X] [Nonempty X] {L k T : ℕ}
     {B : K × X → ProbOracleComp (fun _ : K × X => X) X} (hB : ∀ c, (B c).IsQueryBounded T) :
     (saltedHashChainRollbackExp L k B).IsQueryBounded (T + L + k) := by
-  unfold saltedHashChainRollbackExp
+  unfold saltedHashChainRollbackExp saltedRollbackProg
   refine ((IsQueryBounded.sample ($ᵗ K)).bind fun a =>
     (IsQueryBounded.sample ($ᵗ X)).bind fun x0 =>
       (isQueryBounded_saltedHashChainM a L x0).bind fun y =>
@@ -194,16 +204,9 @@ private theorem toPMF_bind_plantSaltSet [Fintype K] [DecidableEq K] [Fintype X] 
   induction s using Finset.induction with
   | empty =>
     intro _
-    have h0 (H : K × X → X) :
-        ((uniformOracle X X).map fun f => plantSaltSet a ∅ H f) = PMF.pure H := by
-      ext y
-      have heq (f : X → X) : plantSaltSet a ∅ H f = H := funext fun _ => by simp [plantSaltSet]
-      simp only [PMF.map_apply, heq, PMF.pure_apply, tsum_fintype]
-      by_cases hy : y = H
-      · simp only [hy, ↓reduceIte]
-        exact (tsum_fintype (uniformOracle X X)).symm.trans (PMF.tsum_coe _)
-      · simp [hy]
-    exact (congrArg (O.toPMF.bind ·) (funext h0)).trans (PMF.bind_pure _)
+    have heq (H : K × X → X) : (fun f : X → X => plantSaltSet a ∅ H f) = fun _ => H :=
+      funext fun _ => funext fun _ => by simp [plantSaltSet]
+    simp only [heq, PMF.map, Function.comp_def, PMF.bind_const, PMF.bind_pure]
   | @insert x s hxs ih =>
     intro hdisj
     have hcomm (H : K × X → X) (f : X → X) (y : X) :
@@ -261,19 +264,16 @@ private theorem isQueryBounded_restrictSalt {α : Type} [DecidableEq K]
   | pure v m => exact .pure v m
   | liftBind q cont m _ ih =>
     cases q with
-    | inl d =>
-      exact .liftBind (.inl d) (fun c => restrictSalt H a (cont c)) m ih
+    | inl d => exact .liftBind (.inl d) (fun c => restrictSalt H a (cont c)) m ih
     | inr q =>
       rcases q with ⟨a', x⟩
       simp only [Sum.elim_inr]
+      change (restrictSalt H a (PFunctor.FreeM.liftBind (Sum.inr (a', x)) cont)).IsQueryBounded
+        (m + 1)
       by_cases hqa : a' = a
-      · change (restrictSalt H a (PFunctor.FreeM.liftBind (Sum.inr (a', x)) cont)).IsQueryBounded
-          (m + 1)
-        simp only [restrictSalt, hqa, ↓reduceIte]
+      · simp only [restrictSalt, hqa, ↓reduceIte]
         exact .liftBind (.inr x) (fun r => restrictSalt H a (cont r)) m ih
-      · change (restrictSalt H a (PFunctor.FreeM.liftBind (Sum.inr (a', x)) cont)).IsQueryBounded
-          (m + 1)
-        simp only [restrictSalt, hqa, ↓reduceIte]
+      · simp only [restrictSalt, hqa, ↓reduceIte]
         exact (ih (H (a', x))).mono (by omega)
 
 private theorem run_restrictSalt {α : Type} [DecidableEq K]
@@ -319,7 +319,8 @@ section UnsaltedChain
 
 variable {X : Type}
 
-private noncomputable def unsaltedChainM : ℕ → X → ProbOracleComp (fun _ : X => X) X
+/-- Monadic `m`-fold iteration of an unsalted random oracle `X -> X`. -/
+@[expose] public noncomputable def unsaltedChainM : ℕ → X → ProbOracleComp (fun _ : X => X) X
   | 0, x => pure x
   | m + 1, x => do
     let u ← unsaltedChainM m x
@@ -338,14 +339,16 @@ private theorem isQueryBounded_unsaltedChainM :
   | m + 1, x =>
     ((isQueryBounded_unsaltedChainM m x).bind fun u => IsQueryBounded.query u).mono (by omega)
 
-private noncomputable def unsaltedStepProg [DecidableEq X] (k : ℕ)
+/-- Plain-ROM `k`-step rollback check at target `y`: run `B y` and verify `f^[k] x' = y`. -/
+@[expose] public noncomputable def unsaltedStepProg (k : ℕ)
     (B : X → ProbOracleComp (fun _ : X => X) X) (y : X) :
-    ProbOracleComp (fun _ : X => X) Bool := do
+    ProbOracleComp (fun _ : X => X) Bool :=
+  open scoped Classical in do
   let x' ← B y
   let y' ← unsaltedChainM k x'
   return decide (y' = y)
 
-private theorem isQueryBounded_unsaltedStepProg [DecidableEq X] {k T : ℕ}
+private theorem isQueryBounded_unsaltedStepProg {k T : ℕ}
     {B : X → ProbOracleComp (fun _ : X => X) X} (hB : ∀ y, (B y).IsQueryBounded T) (y : X) :
     (unsaltedStepProg k B y).IsQueryBounded (T + k) := by
   unfold unsaltedStepProg
@@ -416,65 +419,22 @@ private theorem card_fiber_plantTail [Fintype X] [DecidableEq X]
   let e : {f' : X → X // plantTail L f' z = f} ≃ (Fin L → X) :=
     { toFun := fun f' i => f'.val (z i.castSucc)
       invFun := fun g =>
-        ⟨fun x => if h : ∃ i : Fin L, x = z i.castSucc then g h.choose else f x,
-          funext fun x => by
-            by_cases hx : ∃ i : Fin L, x = z i.castSucc
-            · obtain ⟨i, rfl⟩ := hx
-              rw [plantTail_mem_agree L _ z hdist i, hf i]
-            · rw [plantTail_apply_of_notMem L _ z x (fun i hi => hx ⟨i, hi⟩), dite_eq_right hx]⟩
+        ⟨Function.extend (fun i : Fin L => z i.castSucc) g f, funext fun x => by
+          by_cases hx : ∃ i : Fin L, z i.castSucc = x
+          · obtain ⟨i, rfl⟩ := hx
+            rw [plantTail_mem_agree L _ z hdist i, hf i]
+          · rw [plantTail_apply_of_notMem L _ z x (fun i hi => hx ⟨i, hi.symm⟩),
+              Function.extend_apply' _ _ _ hx]⟩
       left_inv := fun ⟨f', hf'⟩ => Subtype.ext <| funext fun x => by
-        by_cases hx : ∃ i : Fin L, x = z i.castSucc
+        by_cases hx : ∃ i : Fin L, z i.castSucc = x
         · obtain ⟨i, rfl⟩ := hx
-          have hc : ∃ j : Fin L, z i.castSucc = z j.castSucc := ⟨i, rfl⟩
-          exact (dite_eq_left hc).trans
-            (congrArg (fun j => f' (z j.castSucc)) (hdist hc.choose_spec.symm))
-        · have hnot : ∀ i : Fin L, x ≠ z i.castSucc := fun i hi => hx ⟨i, hi⟩
-          exact (dite_eq_right hx).trans ((congrFun hf' x).symm.trans
-            (plantTail_apply_of_notMem L f' z x hnot))
-      right_inv := fun g => funext fun i => by
-        have hc : ∃ j : Fin L, z i.castSucc = z j.castSucc := ⟨i, rfl⟩
-        exact (dite_eq_left hc).trans (congrArg g (hdist hc.choose_spec.symm)) }
+          exact hdist.extend_apply (fun i => f' (z i.castSucc)) f i
+        · exact (@Function.extend_apply' _ _ _ (fun i : Fin L => z i.castSucc)
+            (fun i => f' (z i.castSucc)) f _ hx).trans ((congrFun hf' x).symm.trans
+            (plantTail_apply_of_notMem L f' z x fun i hi => hx ⟨i, hi.symm⟩))
+      right_inv := fun g => funext fun i => hdist.extend_apply g f i }
   rw [← Fintype.card_coe]
   exact (Fintype.card_congr ((Equiv.subtypeEquivRight fun _ => by simp).trans e)).trans (by simp)
-
-private theorem sum_eval_mem_le [Fintype X] [Nonempty X] [DecidableEq X]
-    (w : X) (S : Finset X) :
-    ∑ f : X → X, (if f w ∈ S then (1 : ℝ) else 0) ≤
-      (S.card : ℝ) * (Fintype.card X : ℝ) ^ Fintype.card X / (Fintype.card X : ℝ) := by
-  let O0 : BitFixingOracle X X 0 :=
-    { fixed := ∅, card_le := Nat.zero_le 0, vals := fun _ => Classical.choice ‹Nonempty X› }
-  have hsingle (y : X) : ∑ f : X → X, (if f w = y then (1 : ℝ) else 0) =
-      (Fintype.card X : ℝ) ^ Fintype.card X / (Fintype.card X : ℝ) := by
-    have hcyl := O0.toPMF_cylinder_toReal (J := {w}) (Finset.disjoint_empty_right _) (fun _ => y)
-    have hprob : Pr[O0.toPMF, {f : X → X | ∀ x ∈ ({w} : Finset X), f x = y}] =
-        ((Fintype.card X : ℝ) ^ Fintype.card X)⁻¹ *
-          ∑ f : X → X, (if f w = y then (1 : ℝ) else 0) := by
-      rw [PMF.toOuterMeasure_apply, tsum_fintype,
-        ENNReal.toReal_sum fun f _ => by
-          unfold Set.indicator
-          split_ifs
-          · exact PMF.apply_ne_top _ _
-          · exact ENNReal.zero_ne_top,
-        empty_bfrom_toPMF_eq_uniform, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun f _ => ?_
-      unfold Set.indicator
-      by_cases hf : f w = y
-      · simp [hf, uniformOracle]
-      · simp [hf]
-    rw [hprob, Finset.card_singleton, pow_one] at hcyl
-    have hpos : (0 : ℝ) < (Fintype.card X : ℝ) ^ Fintype.card X := by
-      exact_mod_cast pow_pos Fintype.card_pos (Fintype.card X)
-    have hmul := congrArg ((Fintype.card X : ℝ) ^ Fintype.card X * ·) hcyl
-    rw [← mul_assoc, mul_inv_cancel₀ hpos.ne', one_mul] at hmul
-    exact hmul.trans (by ring)
-  refine le_of_eq ?_
-  calc ∑ f : X → X, (if f w ∈ S then (1 : ℝ) else 0)
-      = ∑ f : X → X, ∑ y ∈ S, (if f w = y then (1 : ℝ) else 0) :=
-        Finset.sum_congr rfl fun f _ => by simp
-    _ = ∑ y ∈ S, ∑ f : X → X, (if f w = y then (1 : ℝ) else 0) := Finset.sum_comm
-    _ = (S.card : ℝ) * (Fintype.card X : ℝ) ^ Fintype.card X / (Fintype.card X : ℝ) := by
-        simp_rw [hsingle, Finset.sum_const, nsmul_eq_mul]
-        ring
 
 private noncomputable def badInitSet [Fintype X] [DecidableEq X] (L : ℕ) :
     Finset ((X → X) × X) :=
@@ -547,63 +507,55 @@ private theorem card_badNew_le [Fintype X] [DecidableEq X] [Nonempty X] (m : ℕ
       ((m + 1 : ℕ) : ℝ) * (Fintype.card X : ℝ) ^ Fintype.card X := by
   classical
   have hX_pos : (0 : ℝ) < Fintype.card X := by exact_mod_cast Fintype.card_pos (α := X)
-  let Z := distinctInitSet (X := X) m
-  let Ψ (z : Fin (m + 1) → X) (f : X → X) : ℝ :=
-    if (∀ i : Fin m, z (Fin.last m) ≠ z i.castSucc) ∧ f (z (Fin.last m)) ∈ Finset.univ.image z
-    then 1 else 0
+  let Ψ (z : Fin (m + 2) → X) (_ : X → X) : ℝ :=
+    if ∃ i : Fin (m + 1), z (Fin.last (m + 1)) = z i.castSucc then 1 else 0
+  have hsub : badNewSet (X := X) m ⊆ (badInitSet (X := X) (m + 1))ᶜ := fun ⟨f, x0⟩ hp => by
+    simp only [badNewSet, badInitSet, Finset.mem_compl, Finset.mem_filter, Finset.mem_univ,
+      true_and, not_not] at hp ⊢
+    exact hp.1
   have hle_sum : ((badNewSet (X := X) m).card : ℝ) ≤
-      ∑ p ∈ (badInitSet (X := X) m)ᶜ, Ψ (fun i => p.1^[i.val] p.2) p.1 := by
-    have hsub : badNewSet (X := X) m ⊆ (badInitSet (X := X) m)ᶜ := fun ⟨f, x0⟩ hp => by
-      simp only [badNewSet, badInitSet, Finset.mem_compl, Finset.mem_filter, Finset.mem_univ,
-        true_and, not_not] at hp ⊢
-      exact fun a b hab => Fin.castSucc_injective m (hp.1 (a₁ := a.castSucc) (a₂ := b.castSucc) hab)
+      ∑ p ∈ (badInitSet (X := X) (m + 1))ᶜ, Ψ (fun i => p.1^[i.val] p.2) p.1 := by
     rw [Finset.card_eq_sum_ones, Nat.cast_sum]
     refine (Finset.sum_le_sum fun ⟨f, x0⟩ hp => ?_).trans
-      (Finset.sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => by
-        dsimp only [Ψ]
-        split_ifs <;> norm_num)
-    simp only [badNewSet, Finset.mem_filter, Finset.mem_univ, true_and] at hp
-    obtain ⟨hdist, i, hi⟩ := hp
-    have hcond : (∀ j : Fin m, f^[Fin.last m] x0 ≠ f^[j.castSucc] x0) ∧
-        f (f^[Fin.last m] x0) ∈ Finset.univ.image fun j : Fin (m + 1) => f^[j.val] x0 :=
-      ⟨fun j hj => (Fin.castSucc_lt_last j).ne' (hdist (a₁ := Fin.last m) (a₂ := j.castSucc) hj),
-       Finset.mem_image.mpr ⟨i, Finset.mem_univ _, by
-         rw [Fin.val_last, ← Function.iterate_succ_apply' f m]
-         exact hi.symm⟩⟩
-    dsimp only [Ψ]
+      (Finset.sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => by dsimp [Ψ]; split_ifs <;> norm_num)
+    obtain ⟨_, i, hi⟩ := (Finset.mem_filter.mp hp).2
+    have hcond : ∃ j : Fin (m + 1), f^[m + 1] x0 = f^[j.val] x0 := ⟨i, hi⟩
+    dsimp [Ψ]
     rw [ite_eq_left hcond]
     norm_num
-  have hfib (z : Fin (m + 1) → X) (hz : z ∈ Z) :
-      ((Fintype.card X : ℝ)⁻¹) ^ m * ∑ f' : X → X, Ψ z (plantTail m f' z) ≤
-        ((Fintype.card X : ℝ)⁻¹) ^ m *
-          (((m + 1 : ℕ) : ℝ) * (Fintype.card X : ℝ) ^ Fintype.card X / (Fintype.card X : ℝ)) := by
-    refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-    by_cases hfresh : ∀ i : Fin m, z (Fin.last m) ≠ z i.castSucc
-    · have heq : ∑ f' : X → X, Ψ z (plantTail m f' z) =
-          ∑ f' : X → X, (if f' (z (Fin.last m)) ∈ Finset.univ.image z then (1 : ℝ) else 0) :=
-        Finset.sum_congr rfl fun f' _ => by
-          dsimp only [Ψ]
-          rw [plantTail_apply_of_notMem m f' z (z (Fin.last m)) hfresh]
-          simp [hfresh]
-      rw [heq]
-      refine (sum_eval_mem_le (z (Fin.last m)) _).trans ?_
-      gcongr
-      exact_mod_cast (Finset.card_image_le (f := z)).trans_eq (Finset.card_fin (m + 1))
-    · simp only [Ψ, hfresh, false_and, ↓reduceIte, Finset.sum_const_zero]
-      positivity
+  have hfib_sum : ∑ z : Fin (m + 2) → X, Ψ z id ≤
+      ((m + 1 : ℕ) : ℝ) * (Fintype.card X : ℝ) ^ (m + 1) := by
+    let S := Finset.univ.filter fun z : Fin (m + 2) → X =>
+      ∃ i : Fin (m + 1), z (Fin.last (m + 1)) = z i.castSucc
+    have hS : S ⊆ Finset.univ.image fun p : Fin (m + 1) × (Fin (m + 1) → X) =>
+        Fin.snoc p.2 (p.2 p.1) := fun z hz => by
+      obtain ⟨i, hi⟩ := (Finset.mem_filter.mp hz).2
+      refine Finset.mem_image.mpr ⟨(i, Fin.init z), Finset.mem_univ _, ?_⟩
+      simpa [Fin.init, hi] using Fin.snoc_init_self z
+    have hcard : S.card ≤ (m + 1) * Fintype.card X ^ (m + 1) :=
+      (Finset.card_le_card hS).trans ((Finset.card_image_le).trans (by simp))
+    have hsum_eq : ∑ z : Fin (m + 2) → X, Ψ z id = (S.card : ℝ) := by
+      simp only [Ψ, Finset.sum_boole]
+      rfl
+    exact hsum_eq.trans_le (by exact_mod_cast hcard)
   calc ((badNewSet (X := X) m).card : ℝ)
-      ≤ ∑ z ∈ Z, ((Fintype.card X : ℝ)⁻¹) ^ m * ∑ f' : X → X, Ψ z (plantTail m f' z) :=
-        hle_sum.trans_eq ((sum_distinctInit_eq_sum_ag m Ψ).trans
+      ≤ ∑ z ∈ distinctInitSet (X := X) (m + 1),
+          ((Fintype.card X : ℝ)⁻¹) ^ (m + 1) * ∑ _f' : X → X, Ψ z id :=
+        hle_sum.trans_eq ((sum_distinctInit_eq_sum_ag (m + 1) Ψ).trans
           (Finset.sum_congr rfl fun z hz =>
-            sum_ag_eq_sum_plantTail m z (Finset.mem_filter.mp hz).2 (Ψ z)))
-    _ ≤ ∑ _z : Fin (m + 1) → X, ((Fintype.card X : ℝ)⁻¹) ^ m *
-          (((m + 1 : ℕ) : ℝ) * (Fintype.card X : ℝ) ^ Fintype.card X / (Fintype.card X : ℝ)) :=
-        (Finset.sum_le_sum hfib).trans (Finset.sum_le_univ_sum_of_nonneg fun _ => by positivity)
-    _ = ((m + 1 : ℕ) : ℝ) * (Fintype.card X : ℝ) ^ Fintype.card X := by
-        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_fin, nsmul_eq_mul]
-        push_cast
+            sum_ag_eq_sum_plantTail (m + 1) z (Finset.mem_filter.mp hz).2 (Ψ z)))
+    _ ≤ ((Fintype.card X : ℝ)⁻¹) ^ (m + 1) * (Fintype.card X : ℝ) ^ Fintype.card X *
+          ∑ z : Fin (m + 2) → X, Ψ z id := by
+        simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Nat.cast_pow,
+          nsmul_eq_mul, ← Finset.mul_sum]
+        rw [mul_assoc]
+        exact mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left
+          (Finset.sum_le_univ_sum_of_nonneg fun _ => by dsimp [Ψ]; split_ifs <;> positivity)
+          (by positivity)) (by positivity)
+    _ ≤ ((m + 1 : ℕ) : ℝ) * (Fintype.card X : ℝ) ^ Fintype.card X := by
+        refine (mul_le_mul_of_nonneg_left hfib_sum (by positivity)).trans_eq ?_
+        simp only [inv_pow]
         field_simp [hX_pos.ne']
-        rw [pow_succ', mul_assoc, one_div, ← mul_pow, mul_inv_cancel₀ hX_pos.ne', one_pow, mul_one]
 
 private theorem card_not_distinctInit_le [Fintype X] [DecidableEq X] [Nonempty X] :
     ∀ L : ℕ, ((badInitSet (X := X) L).card : ℝ) ≤
@@ -635,20 +587,15 @@ private theorem card_not_distinctInit_le [Fintype X] [DecidableEq X] [Nonempty X
         · exact ⟨⟨j.val, by omega⟩, hi ▸ hij⟩
         · by_cases hj : j.val = L
           · exact ⟨⟨i.val, by omega⟩, hj ▸ hij.symm⟩
-          · have hfin : (⟨i.val, by omega⟩ : Fin L) = ⟨j.val, by omega⟩ := hprev hij
-            have hval : i.val = j.val := congrArg (fun x : Fin L => x.val) hfin
-            exact absurd (Fin.ext hval : i = j) hne
+          · exact absurd (Fin.ext (congrArg (fun x : Fin L => x.val)
+              (hprev (a₁ := ⟨i.val, by omega⟩) (a₂ := ⟨j.val, by omega⟩) hij)) : i = j) hne
       · exact Or.inl hprev
     have hunion : ((badInitSet (X := X) (L + 1)).card : ℝ) ≤
         ((badInitSet (X := X) L).card : ℝ) + ((badNewSet (X := X) m).card : ℝ) := by
       exact_mod_cast (Finset.card_le_card hsub).trans (Finset.card_union_le _ _)
     have htri : (L * (L - 1) / 2 : ℕ) + L = (L + 1) * L / 2 := by
-      have : L * (L - 1) + 2 * L = (L + 1) * L := by
-        cases L with
-        | zero => simp
-        | succ k =>
-          simp only [Nat.add_sub_cancel]
-          ring
+      have : (m + 1) * m + 2 * (m + 1) = (m + 2) * (m + 1) := by ring
+      change (m + 1) * m / 2 + (m + 1) = (m + 2) * (m + 1) / 2
       omega
     calc _ ≤ ((badInitSet (X := X) L).card : ℝ) + ((badNewSet (X := X) m).card : ℝ) := hunion
       _ ≤ ((L * (L - 1) / 2 : ℕ) : ℝ) * (Fintype.card X : ℝ) ^ Fintype.card X +
@@ -687,33 +634,22 @@ private theorem sum_plantTail_step [Fintype X] [Nonempty X] [DecidableEq X]
           Pr[(prog (t (Fin.last m))).run fun q => pure (plantTail m f t q)] +
         (T_prog : ℝ) * (Fintype.card X : ℝ) ^ Fintype.card X / (Fintype.card X : ℝ) := by
   have hX_pos : (0 : ℝ) < Fintype.card X := by exact_mod_cast Fintype.card_pos (α := X)
-  let e : X × (Fin (m + 1) → X) ≃ (Fin (m + 2) → X) := Fin.consEquiv fun _ => X
+  let p (t : Fin (m + 1) → X) (f : X → X) (x : X) : ℝ :=
+    Pr[(prog (t (Fin.last m))).run fun q => pure (Function.update (plantTail m f t) x (t 0) q)]
+  let p0 (t : Fin (m + 1) → X) (f : X → X) : ℝ :=
+    Pr[(prog (t (Fin.last m))).run fun q => pure (plantTail m f t q)]
   have hsplit : ∑ z : Fin (m + 2) → X, ∑ f : X → X,
       Pr[(prog (z (Fin.last (m + 1)))).run fun x => pure (plantTail (m + 1) f z x)] =
-      ∑ t : Fin (m + 1) → X, ∑ f : X → X, ∑ x : X,
-        Pr[(prog (t (Fin.last m))).run fun q =>
-          pure (Function.update (plantTail m f t) x (t 0) q)] := by
-    rw [← Equiv.sum_comp e, Fintype.sum_prod_type, Finset.sum_comm]
+      ∑ t : Fin (m + 1) → X, ∑ f : X → X, ∑ x : X, p t f x := by
+    rw [← Equiv.sum_comp (Fin.consEquiv fun _ => X), Fintype.sum_prod_type, Finset.sum_comm]
     refine Finset.sum_congr rfl fun t _ => Finset.sum_comm.trans
       (Finset.sum_congr rfl fun f _ => Finset.sum_congr rfl fun x _ => ?_)
-    simp [e, plantTail]
+    simp [p, plantTail]
   have hstep (t : Fin (m + 1) → X) (f : X → X) :
-      ∑ x : X, Pr[(prog (t (Fin.last m))).run fun q =>
-          pure (Function.update (plantTail m f t) x (t 0) q)] ≤
-        (Fintype.card X : ℝ) *
-          Pr[(prog (t (Fin.last m))).run fun q => pure (plantTail m f t q)] + (T_prog : ℝ) := by
+      ∑ x : X, p t f x ≤ (Fintype.card X : ℝ) * p0 t f + (T_prog : ℝ) := by
     have hsens := pointUpdate_sensitivity_le (hprog (t (Fin.last m))) (plantTail m f t) (t 0)
-    have hpt (x : X) :
-        Pr[(prog (t (Fin.last m))).run fun q =>
-            pure (Function.update (plantTail m f t) x (t 0) q)] ≤
-          Pr[(prog (t (Fin.last m))).run fun q => pure (plantTail m f t q)] +
-            |Pr[(prog (t (Fin.last m))).run fun q =>
-                pure (Function.update (plantTail m f t) x (t 0) q)] -
-              Pr[(prog (t (Fin.last m))).run fun q => pure (plantTail m f t q)]| := by
-      linarith [le_abs_self
-        (Pr[(prog (t (Fin.last m))).run fun q =>
-            pure (Function.update (plantTail m f t) x (t 0) q)] -
-          Pr[(prog (t (Fin.last m))).run fun q => pure (plantTail m f t q)])]
+    have hpt (x : X) : p t f x ≤ p0 t f + |p t f x - p0 t f| := by
+      linarith [le_abs_self (p t f x - p0 t f)]
     have hsum := Finset.sum_le_sum fun x (_ : x ∈ Finset.univ) => hpt x
     rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at hsum
     linarith
@@ -721,28 +657,11 @@ private theorem sum_plantTail_step [Fintype X] [Nonempty X] [DecidableEq X]
   refine (mul_le_mul_of_nonneg_left
     (Finset.sum_le_sum fun t _ => Finset.sum_le_sum fun f _ => hstep t f)
     (by positivity)).trans_eq ?_
-  simp only [Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_const, Finset.card_univ,
-    nsmul_eq_mul, Fintype.card_fun, Fintype.card_fin]
+  simp only [p0, Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_const, Finset.card_univ,
+    nsmul_eq_mul, Fintype.card_fun, Fintype.card_fin, inv_pow]
   push_cast
-  have hinv_pow : (Fintype.card X : ℝ) ^ (m + 1) * (Fintype.card X : ℝ)⁻¹ ^ (m + 1) = 1 := by
-    rw [← mul_pow, mul_inv_cancel₀ hX_pos.ne', one_pow]
-  have h1 : (Fintype.card X : ℝ)⁻¹ ^ (m + 2) * (Fintype.card X : ℝ) =
-      (Fintype.card X : ℝ)⁻¹ ^ (m + 1) := by
-    rw [pow_succ, mul_assoc, inv_mul_cancel₀ hX_pos.ne', mul_one]
-  have h2 : (Fintype.card X : ℝ)⁻¹ ^ (m + 2) *
-      ((Fintype.card X : ℝ) ^ Fintype.card X *
-        ((Fintype.card X : ℝ) ^ (m + 1) * (T_prog : ℝ))) =
-      (T_prog : ℝ) * (Fintype.card X : ℝ) ^ Fintype.card X / (Fintype.card X : ℝ) := by
-    rw [pow_succ' (Fintype.card X : ℝ)⁻¹ (m + 1), mul_assoc]
-    have hperm : (Fintype.card X : ℝ)⁻¹ *
-        ((Fintype.card X : ℝ)⁻¹ ^ (m + 1) *
-          ((Fintype.card X : ℝ) ^ Fintype.card X *
-            ((Fintype.card X : ℝ) ^ (m + 1) * (T_prog : ℝ)))) =
-        ((Fintype.card X : ℝ) ^ (m + 1) * (Fintype.card X : ℝ)⁻¹ ^ (m + 1)) *
-          ((T_prog : ℝ) * (Fintype.card X : ℝ) ^ Fintype.card X *
-            (Fintype.card X : ℝ)⁻¹) := by ring
-    rw [hperm, hinv_pow, one_mul, div_eq_mul_inv]
-  rw [mul_add, ← mul_assoc, h1, h2]
+  field_simp [hX_pos.ne']
+  ring
 
 private theorem sum_plantTail_le [Fintype X] [Nonempty X] [DecidableEq X]
     {prog : X → ProbOracleComp (fun _ : X => X) Bool} {T_prog : ℕ}
@@ -754,13 +673,11 @@ private theorem sum_plantTail_le [Fintype X] [Nonempty X] [DecidableEq X]
         (Fintype.card X : ℝ)⁻¹ * ∑ y : X, ∑ f : X → X, Pr[(prog y).run fun x => pure (f x)] +
           (m : ℝ) * (T_prog : ℝ) * (Fintype.card X : ℝ) ^ Fintype.card X / (Fintype.card X : ℝ)
   | 0 => by
-    let e : (Fin 1 → X) ≃ X :=
-      ⟨fun z => z 0, fun y _ => y, fun z => funext fun i => by rw [Subsingleton.elim i 0],
-        fun _ => rfl⟩
     simp only [zero_add, pow_one, plantTail, Fin.last_zero, Nat.cast_zero, zero_mul, zero_div,
       add_zero]
     exact le_of_eq <| congrArg ((Fintype.card X : ℝ)⁻¹ * ·) <|
-      Equiv.sum_comp e fun y => ∑ f : X → X, Pr[(prog y).run fun x => pure (f x)]
+      Equiv.sum_comp (Equiv.funUnique (Fin 1) X) fun y =>
+        ∑ f : X → X, Pr[(prog y).run fun x => pure (f x)]
   | m + 1 => by
     have hstep := sum_plantTail_step hprog m
     have hih := sum_plantTail_le hprog m
@@ -777,21 +694,18 @@ private theorem sum_unsaltedStepProg_le [Fintype X] [Nonempty X] [DecidableEq X]
     (Fintype.card X : ℝ)⁻¹ *
       ∑ y : X, ∑ f : X → X, Pr[(unsaltedStepProg k B y).run fun x => pure (f x)] ≤
       ((T + k : ℕ) : ℝ) * (Fintype.card X : ℝ) ^ Fintype.card X / (Fintype.card X : ℝ) := by
-  have hcard : (Fintype.card (X → X) : ℝ) = (Fintype.card X : ℝ) ^ Fintype.card X := by simp
   let O0 : BitFixingOracle X X 0 :=
     { fixed := ∅, card_le := Nat.zero_le 0, vals := fun _ => Classical.choice ‹Nonempty X› }
   let B1 : X → ProbOracleComp (fun _ : X => X) X := fun y => B y >>= unsaltedChainM (k - 1)
-  have hB1 : ∀ y, (B1 y).IsQueryBounded (T + (k - 1)) := fun y =>
+  have hbf := bfrom_roPreimage_le O0 B1 fun y =>
     (hB y).bind fun x' => isQueryBounded_unsaltedChainM (k - 1) x'
-  have hbf := bfrom_roPreimage_le O0 B1 hB1
   rw [Game.coe_succProbability, bfromGame, empty_bfrom_toPMF_eq_uniform, evalAgainstOracle,
     Probability.PMF.bind_apply_toReal] at hbf
   have hprog_eq (f : X → X) (y : X) :
       Pr[(unsaltedStepProg k B y).run fun x => pure (f x)] =
         Pr[(B1 y >>= fun u => ProbOracleComp.query u >>= fun y' =>
           pure (decide (y' = y))).run fun x => pure (f x)] := by
-    have hk_eq : k = (k - 1) + 1 := by omega
-    conv_lhs => rw [hk_eq]
+    conv_lhs => rw [show k = (k - 1) + 1 by omega]
     simp [unsaltedStepProg, unsaltedChainM, B1, bind_assoc]
   have hrun_eq (f : X → X) :
       Pr[(roPreimageExp B1).run fun x => pure (f x)] =
@@ -799,20 +713,19 @@ private theorem sum_unsaltedStepProg_le [Fintype X] [Nonempty X] [DecidableEq X]
     unfold roPreimageExp
     simp only [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
       Probability.PMF.uniformOfFintype_apply_toReal, hprog_eq, ← Finset.mul_sum]
-  simp_rw [hrun_eq, uniformOracle, Probability.PMF.uniformOfFintype_apply_toReal, hcard] at hbf
-  have hlhs : ∑ f : X → X, ((Fintype.card X : ℝ) ^ Fintype.card X)⁻¹ *
-      ((Fintype.card X : ℝ)⁻¹ * ∑ y : X, Pr[(unsaltedStepProg k B y).run fun x => pure (f x)]) =
-      ((Fintype.card X : ℝ) ^ Fintype.card X)⁻¹ * ((Fintype.card X : ℝ)⁻¹ *
-        ∑ y : X, ∑ f : X → X, Pr[(unsaltedStepProg k B y).run fun x => pure (f x)]) := by
-    rw [← Finset.mul_sum, ← Finset.mul_sum, Finset.sum_comm]
-  rw [hlhs, show 0 + (T + (k - 1)) + 1 = T + k by omega] at hbf
+  simp_rw [hrun_eq, uniformOracle, Probability.PMF.uniformOfFintype_apply_toReal,
+    Fintype.card_fun, Nat.cast_pow, ← Finset.mul_sum] at hbf
+  rw [Finset.sum_comm, show 0 + (T + (k - 1)) + 1 = T + k by omega] at hbf
   have hmul := mul_le_mul_of_nonneg_left hbf (show 0 ≤ (Fintype.card X : ℝ) ^ Fintype.card X by
     positivity)
   rw [← mul_assoc, mul_inv_cancel₀ (by positivity), one_mul] at hmul
-  linarith [show (Fintype.card X : ℝ) ^ Fintype.card X * (((T + k : ℕ) : ℝ) / (Fintype.card X : ℝ))
-      = ((T + k : ℕ) : ℝ) * (Fintype.card X : ℝ) ^ Fintype.card X / (Fintype.card X : ℝ) by ring]
+  exact hmul.trans_eq (by push_cast; ring)
 
-private theorem unsalted_chain_rollback_le [Fintype X] [Nonempty X] [DecidableEq X]
+/-- **Plain-ROM Hash-Chain Rollback Bound.** Against a uniform random oracle `f : X -> X`,
+every `T`-query algorithm given `y = f^[L] x0` (for uniform `x0 <- X`) finds `x'` with
+`f^[k] x' = y` (`1 <= k`) with probability at most `(L * (L - 1) / 2 + (L + 1) * (T + k)) / |X|`.
+-/
+public theorem unsalted_chain_rollback_le [Fintype X] [Nonempty X] [DecidableEq X]
     {L k T : ℕ} (hk : 1 ≤ k) (B : X → ProbOracleComp (fun _ : X => X) X)
     (hB : ∀ y, (B y).IsQueryBounded T) :
     ∑ f : X → X, (uniformOracle X X f).toReal *
@@ -820,7 +733,6 @@ private theorem unsalted_chain_rollback_le [Fintype X] [Nonempty X] [DecidableEq
         Pr[(unsaltedStepProg k B (f^[L] x0)).run fun x => pure (f x)]) ≤
       ((L * (L - 1) / 2 + (L + 1) * (T + k) : ℕ) : ℝ) / (Fintype.card X : ℝ) := by
   have hX_pos : (0 : ℝ) < Fintype.card X := by exact_mod_cast Fintype.card_pos (α := X)
-  have hcard : (Fintype.card (X → X) : ℝ) = (Fintype.card X : ℝ) ^ Fintype.card X := by simp
   let denom : ℝ := (Fintype.card X : ℝ) ^ Fintype.card X * (Fintype.card X : ℝ)
   have hrew : ∑ f : X → X, (uniformOracle X X f).toReal *
       ((Fintype.card X : ℝ)⁻¹ * ∑ x0 : X,
@@ -828,9 +740,10 @@ private theorem unsalted_chain_rollback_le [Fintype X] [Nonempty X] [DecidableEq
       denom⁻¹ * ∑ p : (X → X) × X,
         Pr[(unsaltedStepProg k B (p.1^[L] p.2)).run fun x => pure (p.1 x)] := by
     rw [Fintype.sum_prod_type]
-    simp_rw [uniformOracle, Probability.PMF.uniformOfFintype_apply_toReal, hcard, Finset.mul_sum]
+    simp_rw [uniformOracle, Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_fun,
+      Finset.mul_sum]
     refine Finset.sum_congr rfl fun f _ => Finset.sum_congr rfl fun x0 _ => ?_
-    simp only [denom, mul_inv]
+    simp only [denom, Nat.cast_pow, mul_inv]
     ring
   have hsplit : ∑ p : (X → X) × X,
       Pr[(unsaltedStepProg k B (p.1^[L] p.2)).run fun x => pure (p.1 x)] ≤
@@ -873,40 +786,40 @@ private theorem unsalted_chain_rollback_le [Fintype X] [Nonempty X] [DecidableEq
         field_simp [hX_pos.ne']
         ring
 
-private theorem saltedCheck_run_eq {K X : Type} [DecidableEq K] [DecidableEq X]
+private theorem saltedCheck_run_eq {K X : Type} [DecidableEq K]
     (a : K) (L k : ℕ) (B : K × X → ProbOracleComp (fun _ : K × X => X) X)
     (H : K × X → X) (f : X → X) (x0 : X) :
-    Pr[(do
-        let y ← saltedHashChainM a L x0
-        let x' ← B (a, y)
-        let y' ← saltedHashChainM a k x'
-        return decide (y' = y)).run fun q => pure (plantSalt a H f q)] =
+    Pr[(saltedRollbackProg a L k B x0).run fun q => pure (plantSalt a H f q)] =
       Pr[(unsaltedStepProg k (fun y => restrictSalt H a (B (a, y))) (f^[L] x0)).run
         fun x => pure (f x)] := by
   have hchain (m : ℕ) (x : X) : saltedHashChain (plantSalt a H f) a m x = f^[m] x := by
     rw [saltedHashChain_eq_iterate]
     exact congrFun (congrArg (fun g => g^[m]) (funext fun y => by simp [plantSalt])) x
-  simp only [unsaltedStepProg, run_bind, run_saltedHashChainM, run_unsaltedChainM,
-    run_restrictSalt, hchain, run_pure, pure_bind]
+  simp only [saltedRollbackProg, unsaltedStepProg, run_bind, run_saltedHashChainM,
+    run_unsaltedChainM, run_restrictSalt, hchain, run_pure, pure_bind]
 
 end UnsaltedChain
 
 /-! ### Main `BF-ROM` and `AI-ROM` Security Bounds -/
 
+private theorem prob_eval_sample_uniform {D X : Type} [Fintype X] [Nonempty X]
+    (p : X → ProbOracleComp (fun _ : D => X) Bool) (H : D → X) :
+    Pr[(ProbOracleComp.sample ($ᵗ X) >>= p).run fun q => pure (H q)] =
+      (Fintype.card X : ℝ)⁻¹ * ∑ x0 : X, Pr[(p x0).run fun q => pure (H q)] := by
+  simp only [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
+    Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum]
+
 private theorem bfrom_saltedHashChainRollback_good_salt {K X : Type}
-    [Fintype K] [DecidableEq K] [Fintype X] [Nonempty X] [DecidableEq X]
+    [Fintype K] [Fintype X] [Nonempty X] [DecidableEq (K × X)]
     {P L k T : ℕ} (hk : 1 ≤ k) (O : BitFixingOracle (K × X) X P)
     (B : K × X → ProbOracleComp (fun _ : K × X => X) X) (hB : ∀ c, (B c).IsQueryBounded T)
     {a : K} (hfree : ∀ x : X, (a, x) ∉ O.fixed) :
-    let prog (x0 : X) : ProbOracleComp (fun _ : K × X => X) Bool := do
-      let y ← saltedHashChainM a L x0
-      let x' ← B (a, y)
-      let y' ← saltedHashChainM a k x'
-      return decide (y' = y)
     ∑ H : K × X → X, (O.toPMF H).toReal *
-      ((Fintype.card X : ℝ)⁻¹ * ∑ x0 : X, Pr[(prog x0).run fun q => pure (H q)]) ≤
+      ((Fintype.card X : ℝ)⁻¹ * ∑ x0 : X,
+        Pr[(saltedRollbackProg a L k B x0).run fun q => pure (H q)]) ≤
       ((L * (L - 1) / 2 + (L + 1) * (T + k) : ℕ) : ℝ) / (Fintype.card X : ℝ) := by
-  intro prog
+  classical
+  let prog := saltedRollbackProg a L k B
   have hpmf_eq :
       ((O.toPMF.bind fun H0 => (uniformOracle X X).map fun f => plantSalt a H0 f).bind
         fun H => ProbComp.eval ((ProbOracleComp.sample ($ᵗ X) >>= prog).run fun q => pure (H q))) =
@@ -915,83 +828,53 @@ private theorem bfrom_saltedHashChainRollback_good_salt {K X : Type}
           fun q => pure (plantSalt a H0 f q))) := by
     simp only [PMF.bind_bind, PMF.map, Function.comp_def, PMF.pure_bind]
   have hrew := congrArg (fun μ : PMF Bool => Pr[μ]) hpmf_eq
-  rw [toPMF_bind_plantSalt O a hfree] at hrew
-  have hlhs : Pr[(O.toPMF.bind fun H =>
-      ProbComp.eval ((ProbOracleComp.sample ($ᵗ X) >>= prog).run fun q => pure (H q)))] =
-      ∑ H : K × X → X, (O.toPMF H).toReal *
-        ((Fintype.card X : ℝ)⁻¹ * ∑ x0 : X, Pr[(prog x0).run fun q => pure (H q)]) := by
-    rw [Probability.PMF.bind_apply_toReal]
-    refine Finset.sum_congr rfl fun H _ => congrArg ((O.toPMF H).toReal * ·) ?_
-    simp only [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
-      Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum]
-  have hrhs : Pr[(O.toPMF.bind fun H0 => (uniformOracle X X).bind fun f =>
-      ProbComp.eval ((ProbOracleComp.sample ($ᵗ X) >>= prog).run
-        fun q => pure (plantSalt a H0 f q)))] =
-      ∑ H0 : K × X → X, (O.toPMF H0).toReal *
-        ∑ f : X → X, (uniformOracle X X f).toReal *
-          ((Fintype.card X : ℝ)⁻¹ * ∑ x0 : X,
-            Pr[(prog x0).run fun q => pure (plantSalt a H0 f q)]) := by
-    rw [Probability.PMF.bind_apply_toReal]
-    refine Finset.sum_congr rfl fun H0 _ => congrArg ((O.toPMF H0).toReal * ·) ?_
-    rw [Probability.PMF.bind_apply_toReal]
-    refine Finset.sum_congr rfl fun f _ => congrArg ((uniformOracle X X f).toReal * ·) ?_
-    simp only [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
-      Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum]
-  rw [← hlhs, hrew, hrhs]
+  have hplant : (O.toPMF.bind fun H0 => (uniformOracle X X).map fun f => plantSalt a H0 f) =
+      O.toPMF := by
+    convert toPMF_bind_plantSalt O a hfree
+  rw [hplant] at hrew
+  simp_rw [Probability.PMF.bind_apply_toReal, prob_eval_sample_uniform] at hrew
+  change ∑ H : K × X → X, (O.toPMF H).toReal *
+      ((Fintype.card X : ℝ)⁻¹ * ∑ x0 : X, Pr[(prog x0).run fun q => pure (H q)]) ≤ _
+  rw [hrew]
   refine (Finset.sum_le_sum fun H0 _ => mul_le_mul_of_nonneg_left ?_
     ENNReal.toReal_nonneg).trans_eq
     (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul])
-  dsimp only [prog]
-  simp_rw [saltedCheck_run_eq a L k B H0]
+  simp_rw [prog, saltedCheck_run_eq a L k B H0]
   exact unsalted_chain_rollback_le hk (fun y => restrictSalt H0 a (B (a, y)))
     fun y => isQueryBounded_restrictSalt H0 a (hB (a, y))
 
 private theorem bfrom_saltedHashChainRollback_eq_avg {K X : Type}
-    [Fintype K] [Nonempty K] [DecidableEq K] [Fintype X] [Nonempty X] [DecidableEq X]
+    [Fintype K] [Nonempty K] [Fintype X] [Nonempty X] [DecidableEq (K × X)]
     {P L k : ℕ} (O : BitFixingOracle (K × X) X P)
     (B : K × X → ProbOracleComp (fun _ : K × X => X) X) :
     (Game.succProbability (bfromGame O (saltedHashChainRollbackExp L k) B) : ℝ) =
       (Fintype.card K : ℝ)⁻¹ * ∑ a : K,
         ∑ H : K × X → X, (O.toPMF H).toReal *
-          ((Fintype.card X : ℝ)⁻¹ * ∑ x0 : X, Pr[(do
-            let y ← saltedHashChainM a L x0
-            let x' ← B (a, y)
-            let y' ← saltedHashChainM a k x'
-            return decide (y' = y)).run fun q => pure (H q)]) := by
+          ((Fintype.card X : ℝ)⁻¹ * ∑ x0 : X,
+            Pr[(saltedRollbackProg a L k B x0).run fun q => pure (H q)]) := by
   rw [Game.coe_succProbability, bfromGame, evalAgainstOracle, Probability.PMF.bind_apply_toReal]
   have hrun (H : K × X → X) :
       Pr[(saltedHashChainRollbackExp L k B).run fun q => pure (H q)] =
-        (Fintype.card K : ℝ)⁻¹ * ∑ a : K,
-          (Fintype.card X : ℝ)⁻¹ * ∑ x0 : X, Pr[(do
-            let y ← saltedHashChainM a L x0
-            let x' ← B (a, y)
-            let y' ← saltedHashChainM a k x'
-            return decide (y' = y)).run fun q => pure (H q)] := by
-    unfold saltedHashChainRollbackExp
-    simp only [run_bind, run_sample, run_saltedHashChainM, run_pure, pure_bind,
-      ProbComp.probability_bind, ProbComp.eval_uniform,
-      Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum]
-    refine congrArg _ (congrArg _ (Finset.sum_congr rfl fun a _ =>
-      Finset.sum_congr rfl fun x0 _ => Finset.sum_congr rfl fun x' _ => congrArg (_ * ·) ?_))
-    by_cases heq : saltedHashChain H a k x' = saltedHashChain H a L x0
-    · simp [heq]
-    · simp [heq]
-  simp_rw [hrun, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun H _ => ?_
-  ring_nf
+        (Fintype.card K : ℝ)⁻¹ * ∑ a : K, (Fintype.card X : ℝ)⁻¹ * ∑ x0 : X,
+          Pr[(saltedRollbackProg a L k B x0).run fun q => pure (H q)] := by
+    simp only [saltedHashChainRollbackExp, run_bind, run_sample, ProbComp.probability_bind,
+      ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum]
+  simp_rw [hrun]
+  rw [Finset.sum_congr rfl fun H _ => by rw [mul_left_comm, Finset.mul_sum], Finset.sum_comm]
+  simp only [← Finset.mul_sum]
 
 /-- **BF-ROM Salted Hash-Chain Rollback Bound.** Against any `P`-bit-fixing oracle `O` on
 `K x X -> X`, every `T`-query algorithm given a uniform salt `a <- K` and endpoint
 `y = H^L(a, x0)` (for uniform `x0 <- X`) finds `x'` with `H^k(a, x') = y` (`1 <= k`) with
 probability at most `P / |K| + (L * (L - 1) / 2 + (L + 1) * (T + k)) / |X|`. -/
 public theorem bfrom_saltedHashChainRollback_le {K X : Type}
-    [Fintype K] [Nonempty K] [DecidableEq K] [Fintype X] [Nonempty X] [DecidableEq X]
+    [Fintype K] [Nonempty K] [Fintype X] [Nonempty X] [DecidableEq (K × X)]
     {P L k T : ℕ} (hk : 1 ≤ k) (O : BitFixingOracle (K × X) X P)
     (B : K × X → ProbOracleComp (fun _ : K × X => X) X) (hB : ∀ c, (B c).IsQueryBounded T) :
     (Game.succProbability (bfromGame O (saltedHashChainRollbackExp L k) B) : ℝ) ≤
       (P : ℝ) / (Fintype.card K : ℝ) +
         ((L * (L - 1) / 2 + (L + 1) * (T + k) : ℕ) : ℝ) / (Fintype.card X : ℝ) := by
+  classical
   have hK_pos : (0 : ℝ) < Fintype.card K := by exact_mod_cast Fintype.card_pos (α := K)
   let badSalts : Finset K := O.fixed.image Prod.fst
   rw [bfrom_saltedHashChainRollback_eq_avg O B]
@@ -1002,11 +885,8 @@ public theorem bfrom_saltedHashChainRollback_le {K X : Type}
         by_cases ha : a ∈ badSalts
         · rw [ite_eq_left ha]
           have h1 : ∑ H : K × X → X, (O.toPMF H).toReal *
-              ((Fintype.card X : ℝ)⁻¹ * ∑ x0 : X, Pr[(do
-                let y ← saltedHashChainM a L x0
-                let x' ← B (a, y)
-                let y' ← saltedHashChainM a k x'
-                return decide (y' = y)).run fun q => pure (H q)]) ≤ 1 := by
+              ((Fintype.card X : ℝ)⁻¹ * ∑ x0 : X,
+                Pr[(saltedRollbackProg a L k B x0).run fun q => pure (H q)]) ≤ 1 := by
             refine (Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left (by
               calc _ ≤ (Fintype.card X : ℝ)⁻¹ * ∑ _x0 : X, (1 : ℝ) := by
                     gcongr with x0
@@ -1030,7 +910,7 @@ public theorem bfrom_saltedHashChainRollback_le {K X : Type}
 
 /-- **BF-ROM Salted Hash-Chain Inversion Bound.** Specialization to `k = L` (`1 <= L`). -/
 public theorem bfrom_saltedHashChainInv_le {K X : Type}
-    [Fintype K] [Nonempty K] [DecidableEq K] [Fintype X] [Nonempty X] [DecidableEq X]
+    [Fintype K] [Nonempty K] [Fintype X] [Nonempty X] [DecidableEq (K × X)]
     {P L T : ℕ} (hL : 1 ≤ L) (O : BitFixingOracle (K × X) X P)
     (B : K × X → ProbOracleComp (fun _ : K × X => X) X) (hB : ∀ c, (B c).IsQueryBounded T) :
     (Game.succProbability (bfromGame O (saltedHashChainInvExp L) B) : ℝ) ≤
@@ -1078,22 +958,18 @@ public theorem airom_saltedHashChainRollback_le_two {K X : Type}
       2 * ((P : ℝ) / (Fintype.card K : ℝ) +
             ((L * (L - 1) / 2 + (L + 1) * (T + k) : ℕ) : ℝ) / (Fintype.card X : ℝ)) +
         (2 : ℝ) ^ (-slack) := by
-  classical
   by_cases hslack : 0 < slack
-  · have hbf : (bfromMaxSucc (K × X) X P T (saltedHashChainRollbackExp L k) : ℝ) ≤
-        (P : ℝ) / (Fintype.card K : ℝ) +
-          ((L * (L - 1) / 2 + (L + 1) * (T + k) : ℕ) : ℝ) / (Fintype.card X : ℝ) := by
-      let bound : ℝ≥0 := (P : ℝ≥0) / (Fintype.card K : ℝ≥0) +
-        ((L * (L - 1) / 2 + (L + 1) * (T + k) : ℕ) : ℝ≥0) / (Fintype.card X : ℝ≥0)
-      have hle : bfromMaxSucc (K × X) X P T (saltedHashChainRollbackExp L k) ≤ bound :=
-        bfromMaxSucc_le fun O B hB => by
-          rw [← NNReal.coe_le_coe]
-          simpa [bound] using bfrom_saltedHashChainRollback_le hk O B hB
-      simpa [bound] using NNReal.coe_le_coe.mpr hle
-    unfold saltedHashChainRollbackGame
-    exact (airom_to_bfrom_search_two (saltedHashChainRollbackExp L k)
-      (fun _ hB => isQueryBounded_saltedHashChainRollbackExp hB) A hA hslack hregime).trans
-      (add_le_add (mul_le_mul_of_nonneg_left hbf zero_le_two) le_rfl)
+  · have hT_pos : (0 : ℝ) < ((T + L + k : ℕ) : ℝ) := by exact_mod_cast (by omega : 0 < T + L + k)
+    have hP_pos : (0 : ℝ) < (P : ℝ) := lt_of_lt_of_le (mul_pos (by positivity) hT_pos) hregime
+    have hP : 1 ≤ P := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hP_pos
+    have hexp_le :
+        Real.exp (Real.log 2 * ((S : ℝ) + slack) * ((T + L + k : ℕ) : ℝ) / (P : ℝ)) ≤ 2 := by
+      have hlog : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
+      calc Real.exp (Real.log 2 * ((S : ℝ) + slack) * ((T + L + k : ℕ) : ℝ) / (P : ℝ))
+          ≤ Real.exp (Real.log 2) := Real.exp_le_exp.mpr ((div_le_iff₀ hP_pos).mpr (by nlinarith))
+        _ = 2 := Real.exp_log two_pos
+    exact (airom_saltedHashChainRollback_le hk A hA hP slack).trans
+      (add_le_add (mul_le_mul_of_nonneg_right hexp_le (by positivity)) le_rfl)
   · have h1 : (Game.succProbability (saltedHashChainRollbackGame L k A) : ℝ) ≤ 1 :=
       NNReal.coe_le_one.mpr (Game.succProbability_le_one _)
     have h2 : (1 : ℝ) ≤ (2 : ℝ) ^ (-slack) := by
@@ -1139,7 +1015,7 @@ public theorem negligible_airom_saltedHashChainRollback {K X : ℕ → Type}
     (hcardK : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (K n))
     (hcardX : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (X n))
     (A : ∀ n, AIROMAdversary (K n × X n) (X n) (S n) (K n × X n) (X n))
-    (hA : ∀ n, (A n).IsQueryBounded (T n)) :
+    (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n)) :
     Negligible (fun n => Game.succProbability (saltedHashChainRollbackGame (L n) (k n) (A n))) := by
   let P : ℕ → ℕ := fun n => (S n + (n + 1)) * (T n + L n + k n)
   let Q : ℕ → ℕ := fun n => P n + (L n * L n + (L n + 1) * (T n + k n))
@@ -1149,13 +1025,13 @@ public theorem negligible_airom_saltedHashChainRollback {K X : ℕ → Type}
   have hle : ∀ᶠ n in Filter.atTop,
       (Game.succProbability (saltedHashChainRollbackGame (L n) (k n) (A n)) : ℝ) ≤
         2 * ((Q n : ℝ) / (2 : ℝ) ^ n) + ((2 : ℝ) ^ (n + 1))⁻¹ := by
-    filter_upwards [hk_pos, hcardK, hcardX] with n hkn hKn hXn
+    filter_upwards [hk_pos, hcardK, hcardX, hA] with n hkn hKn hXn hAn
     have hreg : ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((T n + L n + k n : ℕ) : ℝ) ≤ (P n : ℝ) :=
       le_of_eq (by
         dsimp only [P]
         push_cast
         ring)
-    have hb := airom_saltedHashChainRollback_le_two (L := L n) (P := P n) hkn (A n) (hA n)
+    have hb := airom_saltedHashChainRollback_le_two (L := L n) (P := P n) hkn (A n) hAn
       ((n + 1 : ℕ) : ℝ) hreg
     rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
     have hK' : (2 : ℝ) ^ n ≤ (Fintype.card (K n) : ℝ) := by exact_mod_cast hKn
@@ -1183,7 +1059,7 @@ public theorem negligible_airom_saltedHashChainInv {K X : ℕ → Type}
     (hcardK : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (K n))
     (hcardX : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (X n))
     (A : ∀ n, AIROMAdversary (K n × X n) (X n) (S n) (K n × X n) (X n))
-    (hA : ∀ n, (A n).IsQueryBounded (T n)) :
+    (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n)) :
     Negligible (fun n => Game.succProbability (saltedHashChainInvGame (L n) (A n))) :=
   negligible_airom_saltedHashChainRollback hS hT hL hL hL_pos hcardK hcardX A hA
 
@@ -1225,6 +1101,7 @@ public theorem succProbability_unsaltedHashChainRollback_eq_one {X : Type} [Fint
       PMF.pure true := by
     unfold saltedHashChainRollbackGame airomGame saltedHashChainRollbackExp
       unsaltedHashChainAdversary
+    unfold saltedRollbackProg
     simp only [run_bind, run_sample, run_saltedHashChainM, run_pure, pure_bind,
       ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
     refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun H _ => ?_).trans
