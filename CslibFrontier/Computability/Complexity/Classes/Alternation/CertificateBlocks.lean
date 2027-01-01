@@ -260,6 +260,21 @@ private theorem stepCoins_markerPrefix (markers rest done : List Bool) (previous
     next_lift_halt (B := B) (prep := prep) (verify := verify) (input := input)
       (done ++ filled) (markers.getLastD previous) b (.markers first last)
 
+private theorem stepCoins_markers (markers coins : List Bool)
+    (hlen : 3 * markers.length < coins.length) :
+    let atm := guessVerify B prep verify (.markers first last)
+    ∃ filled : List Bool, filled.length = markers.length ∧
+      atm.toPTM.stepCoins (coins.take (3 * markers.length + 1))
+        (atFrame B verify input [] markers (.tag first) 0) =
+        lift S₁ B verify (cfg B none (delimit filled ++ input) (2 * filled.length)) := by
+  dsimp only
+  obtain ⟨filled, hfilled, _, henter⟩ := stepCoins_markerPrefix
+    (B := B) (prep := prep) (verify := verify) (input := input) (first := first) (last := last)
+    markers [] [] first (coins.take (3 * markers.length)) (List.length_take_of_le hlen.le)
+  refine ⟨filled, hfilled, ?_⟩
+  rw [List.take_succ_eq_append_getElem hlen]
+  simpa only [List.append_nil, List.nil_append] using henter rfl coins[3 * markers.length]
+
 private theorem markerScan_owner (markers coins : List Bool)
     (hlen : coins.length ≤ 3 * markers.length)
     {q : S₁ ⊕ GuessState ⊕ RewindWorkState ⊕ S₂}
@@ -317,13 +332,9 @@ private theorem markerRewind_owner (markers coins : List Bool)
     (guessVerify B prep verify (.markers first last)).universal q = last := by
   let atm := guessVerify B prep verify (.markers first last)
   let n := 3 * markers.length
-  have hn : n < coins.length := hlen
-  obtain ⟨filled, _, _, henter⟩ := stepCoins_markerPrefix
+  obtain ⟨filled, _, hstart⟩ := stepCoins_markers
     (B := B) (prep := prep) (verify := verify) (input := input) (first := first) (last := last)
-    markers [] [] first (coins.take n) (List.length_take_of_le hn.le)
-  have hstart := henter rfl coins[n]
-  simp only [List.append_nil, List.nil_append] at hstart
-  rw [← List.take_succ_eq_append_getElem hn] at hstart
+    markers coins hlen
   rw [← List.take_append_drop (n + 1) coins, MultiTapePTM.stepCoins_append, hstart] at hs
   let c : Cfg k Bool (RewindWorkState ⊕ S₂) input :=
     cfg B (some (rewindVerify B verify).q₀) (delimit filled ++ input) (2 * filled.length)
@@ -586,35 +597,6 @@ private theorem acceptsWithin_certificateBlocks (widths : List ℕ) (n : ℕ) :
     · simp only [↓reduceIte, Bool.not_true, alternation_false_cons]
       exact ⟨fun h z hz => (hrest z hz).mp (h z hz), fun h z hz => (hrest z hz).mpr (h z hz)⟩
 
-private theorem haltsWithin_markers (markers : List Bool) (n : ℕ) :
-    ∀ (done : List Bool) (previous : Bool),
-    (guessVerify B prep verify (.markers first last)).HaltsWithin (3 * markers.length + 1 + n)
-      (atFrame B verify input done markers (.tag previous) 0) ↔
-    ∀ z : List Bool, z.length = markers.length →
-      (guessVerify B prep verify (.markers first last)).HaltsWithin n
-        (lift S₁ B verify (cfg (input := input) B none (delimit (done ++ z) ++ input)
-          (2 * (done.length + markers.length)))) := by
-  induction markers with
-  | nil =>
-    intro done previous
-    rw [show 3 * ([] : List Bool).length + 1 + n = n + 1 from Nat.add_comm 1 n,
-      haltsWithin_succ]
-    simp only [atFrame, List.append_nil, add_zero, next_lift_halt, forall_const,
-      List.length_nil, List.length_eq_zero_iff, forall_eq]
-  | cons u todo ih =>
-    intro done previous
-    rw [List.length_cons, show 3 * (todo.length + 1) + 1 + n =
-      (3 * todo.length + 1 + n) + 1 + 1 + 1 by omega]
-    simp only [haltsWithin_succ, next_marker_tag, next_marker_read, forall_const,
-      next_marker_write, ih]
-    simp only [List.append_assoc, List.singleton_append, List.length_append, List.length_singleton,
-      show done.length + 1 + todo.length = done.length + (todo.length + 1) by omega]
-    constructor
-    · intro h z hz
-      obtain ⟨b, z, rfl⟩ := List.exists_cons_of_length_eq_add_one hz
-      exact h b z (by simpa using hz)
-    · exact fun h b z hz => h (b :: z) (by simp [hz])
-
 /-- The prepared marker schedule has exactly as many cells as the eventual certificate. -/
 theorem length_certificateBlockMarkers (first : Bool) (widths : List ℕ) :
     (certificateBlockMarkers first widths).length = widths.sum := by
@@ -655,15 +637,19 @@ theorem certificateBlocks_spec (first : Bool) (widths : List ℕ) {tprep tverify
     at hstart
   refine ⟨u + (3 * widths.sum + 1 + (2 * widths.sum + 2 + tverify)), by omega, ?_, ?_⟩
   · rw [haltsWithin_add_iff_of_next_eq hdet, hstart]
-    have hguess := haltsWithin_markers (B := B) (prep := prep) (verify := verify) (input := input)
-      (first := first)
-      (last := certificateBlockOwner first (widths.length - 1))
-      (certificateBlockMarkers first widths) (2 * widths.sum + 2 + tverify) [] first
-    rw [length_certificateBlockMarkers] at hguess
-    refine hguess.mpr fun z hz => ?_
-    simpa only [List.nil_append, List.length_nil, zero_add, hz] using
-      haltsWithin_lift_none (S₁ := S₁) (prep := prep)
-        (two_mul_length_le_length_delimit_append z input) (hverify z hz).1 mode
+    intro coins hlen
+    have hpre : 3 * (certificateBlockMarkers first widths).length < coins.length := by
+      rw [length_certificateBlockMarkers]
+      omega
+    obtain ⟨z, hz, hrun⟩ := stepCoins_markers (B := B) (prep := prep)
+      (verify := verify) (input := input) (first := first)
+      (last := certificateBlockOwner first (widths.length - 1)) (certificateBlockMarkers first widths)
+      coins hpre
+    rw [length_certificateBlockMarkers] at hz hrun
+    rw [← List.take_append_drop (3 * widths.sum + 1) coins, MultiTapePTM.stepCoins_append, hrun]
+    exact haltsWithin_lift_none (S₁ := S₁) (prep := prep)
+      (two_mul_length_le_length_delimit_append z input) (hverify z hz).1 mode
+      (coins.drop (3 * widths.sum + 1)) (by rw [List.length_drop, hz]; omega)
   · rw [acceptsWithin_add_iff_of_next_eq hdet, hstart]
     refine (acceptsWithin_certificateBlocks (B := B) (prep := prep) (verify := verify)
       (input := input) (first := first) (last := certificateBlockOwner first (widths.length - 1))
