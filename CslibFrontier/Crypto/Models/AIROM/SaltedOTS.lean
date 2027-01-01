@@ -31,8 +31,9 @@ separation witness.
 
 * `Cslib.Crypto.AIROM.lamportPk`, `Cslib.Crypto.AIROM.lamportSign`,
   `Cslib.Crypto.AIROM.lamportVerify`: key generation, signing, and verification predicates.
-* `Cslib.Crypto.AIROM.saltedLamportExp`, `Cslib.Crypto.AIROM.saltedLamportGame`: adaptive
-  EUF-1-CMA experiment and its `AI-ROM` game.
+* `Cslib.Crypto.AIROM.saltedLamportExp`, `Cslib.Crypto.AIROM.saltedLamportSlotExp`,
+  `Cslib.Crypto.AIROM.saltedLamportGame`: adaptive EUF-1-CMA experiment, single-slot
+  forging experiment, and `AI-ROM` game.
 * `Cslib.Crypto.AIROM.unsaltedLamportTableAdversary`: zero-RO-query preprocessing adversary storing
   a preimage table `iota x R -> X` for `K = Unit`.
 
@@ -40,6 +41,11 @@ separation witness.
 
 * `Cslib.Crypto.AIROM.saltedLamport_verify_sign`: honest Lamport signatures always verify.
 * `Cslib.Crypto.AIROM.isQueryBounded_saltedLamportExp`: query-complexity lift.
+* `Cslib.Crypto.AIROM.evalAgainstOracle_saltedLamportSlot_le`,
+  `Cslib.Crypto.AIROM.sum_saltedLamportSlotExp_update_le`,
+  `Cslib.Crypto.AIROM.bfrom_saltedLamport_slot_le`,
+  `Cslib.Crypto.AIROM.saltedLamportExp_run_le_sum_slots`: single-slot cylinder avoidance,
+  preimage planting, `BF-ROM` unforgeability, and full-game slot-union decomposition.
 * `Cslib.Crypto.AIROM.bfrom_saltedLamport_le`: `(P, T1, T2)`-`BF-ROM` EUF-1-CMA bound.
 * `Cslib.Crypto.AIROM.airom_saltedLamport_le`, `Cslib.Crypto.AIROM.airom_saltedLamport_le_two`:
   concrete `(S, T)`-`AI-ROM` presampling bounds.
@@ -101,6 +107,31 @@ public theorem saltedLamport_verify_sign {K ι X R : Type} (H : K × (ι × Bool
           if y = pk (i, m' i) then acc else pure false)
         (pure true)
       return decide (m' ≠ m) && ok
+
+/-- Single-slot EUF-1-CMA experiment for salted Lamport OTS: fixes slot `s`'s public key entry to
+`yStar`, generates all remaining public key entries from `sk`, and accepts iff the adversary omits
+`s` in its signing query and outputs a forgery targeting `s` whose query hashes to `yStar`. -/
+@[expose] public noncomputable def saltedLamportSlotExp {K ι X R State : Type}
+    [Fintype ι] [DecidableEq ι] [DecidableEq R]
+    (a : K) (s : ι × Bool) (sk : ι × Bool → X) (yStar : R)
+    (B : (K × (ι × Bool → R)) ⊕ (State × (ι → X)) →
+      ProbOracleComp (fun _ : K × (ι × Bool) × X => R)
+        (((ι → Bool) × State) ⊕ ((ι → Bool) × (ι → X)))) :
+    ProbOracleComp (fun _ : K × (ι × Bool) × X => R) Bool := do
+  let pk0 ← (Finset.univ.erase s).toList.foldr
+    (fun t acc => ProbOracleComp.query (a, t, sk t) >>= fun y =>
+      acc >>= fun f => pure (Function.update f t y))
+    (pure fun _ => yStar)
+  let pk := Function.update pk0 s yStar
+  match ← B (Sum.inl (a, pk)) with
+  | Sum.inr _ => return false
+  | Sum.inl (m, st) =>
+    if m s.1 = s.2 then return false
+    else match ← B (Sum.inr (st, lamportSign sk m)) with
+      | Sum.inl _ => return false
+      | Sum.inr (m', σ') =>
+        let y' ← ProbOracleComp.query (a, s, σ' s.1)
+        return decide (m' s.1 = s.2 ∧ y' = yStar)
 
 /-- The `AI-ROM` EUF-1-CMA game for salted domain-separated Lamport OTS. -/
 @[expose] public noncomputable def saltedLamportGame {K ι X R State : Type}
@@ -184,6 +215,22 @@ private theorem run_verifyList [DecidableEq R] (H : K × (ι × Bool) × X → R
     by_cases h : H (a, (i, m i), σ i) = pk (i, m i)
     · simp [h, run_verifyList H a pk m σ is]
     · simp [h]
+
+private theorem evalList_congr [DecidableEq β] (q₁ q₂ : β → D) (d : R) :
+    ∀ {l : List β}, (∀ b ∈ l, q₁ b = q₂ b) → evalList q₁ d l = evalList q₂ d l
+  | [], _ => rfl
+  | b :: bs, h => by
+    simp [evalList, h b List.mem_cons_self,
+      evalList_congr q₁ q₂ d fun c hc => h c (List.mem_cons_of_mem b hc)]
+
+private theorem run_evalList_update [DecidableEq β] [DecidableEq D] (H : D → R) (q : β → D)
+    (d : R) (p : D) (y' : R) {l : List β} (hp : ∀ b ∈ l, q b ≠ p) :
+    (evalList q d l).run (fun x => pure (Function.update H p y' x)) =
+      (evalList q d l).run (fun x => pure (H x)) := by
+  rw [run_evalList, run_evalList]
+  congr 1
+  funext b
+  by_cases hb : b ∈ l <;> simp [hb, Function.update_of_ne, hp]
 
 end ListHelpers
 
@@ -384,6 +431,22 @@ private theorem sum_evalFlagPt_slot_le {α : Type}
         exact (Finset.sum_congr rfl fun x _ => ite_eq_right (hne x)).trans_le
           ((ih (H q)).trans (by cast_linarith))
 
+private theorem sum_toPMF_eval_eq_avg_update {D : Type} [Fintype D] [DecidableEq D] [Fintype R]
+    [Nonempty R] {P : ℕ} (O : BitFixingOracle D R P) {q : D} (hq : q ∉ O.fixed)
+    (f : R → ProbOracleComp (fun _ : D => R) Bool) :
+    ∑ H, (O.toPMF H).toReal * Pr[(f (H q)).run fun z => pure (H z)] =
+      (Fintype.card R : ℝ)⁻¹ * ∑ y : R, ∑ H, (O.toPMF H).toReal *
+        Pr[(f y).run fun z => pure (Function.update H q y z)] := by
+  have hupd := congrArg (fun ν : PMF (D → R) =>
+    Pr[ν.bind fun H => ProbComp.eval ((f (H q)).run fun z => pure (H z))])
+    (O.toPMF_bind_update_uniform hq).symm
+  simp only [pmf_norm, Function.update_self, Probability.PMF.bind_apply_toReal,
+    Probability.PMF.uniformOfFintype_apply_toReal, Finset.mul_sum] at hupd
+  rw [hupd, Finset.sum_comm, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun y _ => ?_
+  rw [Finset.mul_sum]
+  exact Finset.sum_congr rfl fun H _ => mul_left_comm _ _ _
+
 end Helpers
 
 section SlotHelpers
@@ -394,60 +457,41 @@ local notation "LAdv" =>
     ProbOracleComp (fun _ : K × (ι × Bool) × X => R)
       (((ι → Bool) × State) ⊕ ((ι → Bool) × (ι → X)))
 
-private noncomputable def winSlotProg (a : K) (s : ι × Bool) (sk : ι × Bool → X) (yStar : R)
-    (B : LAdv) : ProbOracleComp (fun _ : K × (ι × Bool) × X => R) Bool := do
-  let pk0 ← evalList (fun t => (a, t, sk t)) yStar (Finset.univ.erase s).toList
-  let pk := Function.update pk0 s yStar
-  match ← B (Sum.inl (a, pk)) with
-  | Sum.inr _ => return false
-  | Sum.inl (m, st) =>
-    if m s.1 = s.2 then return false
-    else match ← B (Sum.inr (st, lamportSign sk m)) with
-      | Sum.inl _ => return false
-      | Sum.inr (m', σ') =>
-        let y' ← ProbOracleComp.query (a, s, σ' s.1)
-        return decide (m' s.1 = s.2 ∧ y' = yStar)
+private noncomputable def winSlotCont (a : K) (s : ι × Bool) (sk : ι × Bool → X) (yStar : R)
+    (B : LAdv) : (((ι → Bool) × State) ⊕ ((ι → Bool) × (ι → X))) →
+    ProbOracleComp (fun _ : K × (ι × Bool) × X => R) Bool := fun r₁ =>
+  match r₁ with
+  | .inr _ => pure false
+  | .inl (m, st) => if m s.1 = s.2 then pure false
+    else B (Sum.inr (st, lamportSign sk m)) >>= fun r₂ => match r₂ with
+      | .inl _ => pure false
+      | .inr (m', σ') => ProbOracleComp.query (a, s, σ' s.1) >>= fun y' =>
+          pure (decide (m' s.1 = s.2 ∧ y' = yStar))
 
-private noncomputable def hitSlotTwo [DecidableEq K] [DecidableEq X]
-    (H : K × (ι × Bool) × X → R) (a : K) (s : ι × Bool) (sk : ι × Bool → X) (yStar : R)
-    (xStar : X) (B : LAdv) : ProbComp Bool :=
-  let pk : ι × Bool → R := Function.update
-    (fun t => if t ∈ (Finset.univ.erase s).toList then H (a, t, sk t) else yStar) s yStar
-  evalFlagPt H (a, s, xStar) false (B (Sum.inl (a, pk))) fun r₁ =>
-    match r₁ with
-    | .inr _ => pure false
-    | .inl (m, st) => if m s.1 = s.2 then pure false
-      else evalFlagPt H (a, s, xStar) false (B (Sum.inr (st, lamportSign sk m))) fun r₂ =>
-        match r₂ with
-        | .inl _ => pure false
-        | .inr (m', σ') => pure (decide (m' s.1 = s.2 ∧ σ' s.1 = xStar))
+private theorem saltedLamportSlotExp_eq (a : K) (s : ι × Bool) (sk : ι × Bool → X) (yStar : R)
+    (B : LAdv) :
+    saltedLamportSlotExp a s sk yStar B =
+      evalList (fun t => (a, t, sk t)) yStar (Finset.univ.erase s).toList >>= fun pk0 =>
+        B (Sum.inl (a, Function.update pk0 s yStar)) >>= winSlotCont a s sk yStar B := by
+  simp only [saltedLamportSlotExp, evalList_eq_foldr]
+  rfl
 
-private theorem winSlotProg_update_sk (a : K) (s : ι × Bool) (sk : ι × Bool → X)
+private theorem saltedLamportSlotExp_update_sk (a : K) (s : ι × Bool) (sk : ι × Bool → X)
     (xStar : X) (yStar : R) (B : LAdv) :
-    winSlotProg a s (Function.update sk s xStar) yStar B = winSlotProg a s sk yStar B := by
-  have hev : ∀ l : List (ι × Bool), s ∉ l →
-      evalList (fun t => (a, t, Function.update sk s xStar t)) yStar l =
-        evalList (fun t => (a, t, sk t)) yStar l := fun l => by
-    induction l with
-    | nil => exact fun _ => rfl
-    | cons t ts ih =>
-      intro hs
-      unfold evalList
-      rw [Function.update_of_ne (show t ≠ s from fun h => hs (h ▸ List.mem_cons_self)),
-        ih fun h => hs (List.mem_cons_of_mem t h)]
-  unfold winSlotProg
-  rw [hev _ (by simp)]
-  refine congrArg (_ >>= ·) (funext fun _ => congrArg (_ >>= ·) (funext fun r₁ => ?_))
-  cases r₁ with
-  | inr _ => rfl
-  | inl p₁ =>
-    by_cases hm : p₁.1 s.1 = s.2
-    · simp [hm]
-    · have hsgn : lamportSign (Function.update sk s xStar) p₁.1 = lamportSign sk p₁.1 :=
-        funext fun i => Function.update_of_ne
-          (show (i, p₁.1 i) ≠ s from fun h => hm (congrArg Prod.snd h ▸ congrArg Prod.fst h ▸ rfl))
-          _ _
-      simp [hm, hsgn]
+    saltedLamportSlotExp a s (Function.update sk s xStar) yStar B =
+      saltedLamportSlotExp a s sk yStar B := by
+  rw [saltedLamportSlotExp_eq, saltedLamportSlotExp_eq, evalList_congr
+    (fun t => (a, t, Function.update sk s xStar t)) (fun t => (a, t, sk t)) yStar fun t ht => by
+      simp [Function.update_of_ne (Finset.mem_erase.mp (Finset.mem_toList.mp ht)).1]]
+  refine congrArg (_ >>= ·) (funext fun _ => congrArg (_ >>= ·) (funext fun
+    | .inr _ => rfl
+    | .inl (m, st) => by
+      by_cases hm : m s.1 = s.2
+      · simp [winSlotCont, hm]
+      · have hsgn : lamportSign (Function.update sk s xStar) m = lamportSign sk m :=
+          funext fun i => Function.update_of_ne
+            (fun h => hm (congrArg Prod.snd h ▸ congrArg Prod.fst h ▸ rfl)) _ _
+        simp only [winSlotCont, hm, ↓reduceIte, hsgn]))
 
 private theorem prob_run_saltedLamport_le_sum_slots [Nonempty R]
     (H : K × (ι × Bool) × X → R) (a : K) (sk : ι × Bool → X) (B : LAdv) :
@@ -459,162 +503,209 @@ private theorem prob_run_saltedLamport_le_sum_slots [Nonempty R]
             | .inl _ => pure false
             | .inr (m', σ') => verifyList a pk m' σ' (Finset.univ : Finset ι).toList >>=
                 fun ok => pure (decide (m' ≠ m) && ok)).run fun x => pure (H x)] ≤
-      ∑ s : ι × Bool, Pr[(winSlotProg a s sk (H (a, s, sk s)) B).run fun x => pure (H x)] := by
-  have hslot (s : ι × Bool) : Pr[(winSlotProg a s sk (H (a, s, sk s)) B).run fun x => pure (H x)] =
-      Pr[(B (Sum.inl (a, lamportPk H a sk)) >>= fun r₁ => match r₁ with
-        | .inr _ => pure false
-        | .inl (m, st) => B (Sum.inr (st, lamportSign sk m)) >>= fun r₂ => match r₂ with
-            | .inl _ => pure false
-            | .inr (m', σ') => if m s.1 = s.2 then pure false
-              else ProbOracleComp.query (a, s, σ' s.1) >>= fun y' =>
-                pure (decide (m' s.1 = s.2 ∧ y' = lamportPk H a sk s))).run
-        fun x => pure (H x)] := by
-    have hpk : Function.update (fun t => if t ∈ (Finset.univ.erase s).toList
-        then H (a, t, sk t) else H (a, s, sk s)) s (H (a, s, sk s)) = lamportPk H a sk :=
-      funext fun t => by by_cases ht : t = s <;> simp [ht, lamportPk]
-    unfold winSlotProg
-    rw [run_bind, run_evalList, pure_bind, hpk, run_bind, run_bind]
-    refine congrArg (fun ν : PMF Bool => (ν true).toReal) ?_
-    simp only [ProbComp.eval_bind]
-    refine congrArg (PMF.bind _) (funext fun r₁ => ?_)
-    cases r₁ with
-    | inr _ => rfl
-    | inl p₁ =>
-      by_cases hm : p₁.1 s.1 = s.2
-      · simp only [hm, ↓reduceIte, run_bind, run_pure, ProbComp.eval_bind, ProbComp.eval_pure]
-        refine ((congrArg (PMF.bind _) (funext fun r₂ => by
-          cases r₂ <;> simp only [run_pure, ProbComp.eval_pure])).trans (PMF.bind_const _ _)).symm
-      · simp only [hm, ↓reduceIte, lamportPk]
-        rfl
+      ∑ s : ι × Bool,
+        Pr[(saltedLamportSlotExp a s sk (H (a, s, sk s)) B).run fun x => pure (H x)] := by
+  have hslot (s : ι × Bool) :
+      Pr[(saltedLamportSlotExp a s sk (H (a, s, sk s)) B).run fun x => pure (H x)] =
+        Pr[(B (Sum.inl (a, lamportPk H a sk)) >>= fun
+          | .inr _ => pure false
+          | .inl (m, st) => B (Sum.inr (st, lamportSign sk m)) >>= fun
+              | .inl _ => pure false
+              | .inr (m', σ') => if m s.1 = s.2 then pure false
+                else ProbOracleComp.query (a, s, σ' s.1) >>= fun y' =>
+                  pure (decide (m' s.1 = s.2 ∧ y' = lamportPk H a sk s))).run
+          fun x => pure (H x)] := by
+    rw [saltedLamportSlotExp_eq, run_bind, run_evalList, pure_bind,
+      show Function.update (fun t => if t ∈ (Finset.univ.erase s).toList
+        then H (a, t, sk t) else H (a, s, sk s)) s (H (a, s, sk s)) = lamportPk H a sk from
+        funext fun t => by by_cases ht : t = s <;> simp [ht, lamportPk]]
+    simp only [winSlotCont, run_bind, ProbComp.eval_bind]
+    refine congrArg (fun ν : PMF Bool => (ν true).toReal) (congrArg (PMF.bind _) (funext fun
+      | .inr _ => rfl
+      | .inl (m, st) => by
+        by_cases hm : m s.1 = s.2
+        · simp only [hm, ↓reduceIte, run_bind, ProbComp.eval_bind, run_pure, ProbComp.eval_pure]
+          exact (PMF.bind_const _ _).symm.trans (congrArg (PMF.bind _) (funext fun
+            | .inl _ => by simp | .inr (_, _) => by simp))
+        · simp only [hm, ↓reduceIte, lamportPk]
+          rfl))
   simp_rw [hslot]
   rw [run_bind, run_evalList, pure_bind, show (fun b =>
     if b ∈ (Finset.univ : Finset (ι × Bool)).toList
       then H (a, b, sk b) else Classical.choice ‹Nonempty R›) = lamportPk H a sk from
     funext fun b => by simp [lamportPk]]
-  refine prob_run_bind_le_sum H (B (Sum.inl (a, lamportPk H a sk))) _ _ fun r₁ => ?_
-  cases r₁ with
-  | inr _ => simp
-  | inl p₁ =>
-    refine prob_run_bind_le_sum H (B (Sum.inr (p₁.2, lamportSign sk p₁.1))) _ _ fun r₂ => ?_
-    cases r₂ with
-    | inl _ => simp
-    | inr p₂ =>
-      simp only [run_bind, run_verifyList, pure_bind, run_pure]
-      by_cases h : p₂.1 ≠ p₁.1 ∧ ∀ i : ι, H (a, (i, p₂.1 i), p₂.2 i) = lamportPk H a sk (i, p₂.1 i)
-      · obtain ⟨i, hi⟩ := Function.ne_iff.mp h.1
-        have hwin : Pr[(if p₁.1 i = p₂.1 i then pure false
-            else ProbOracleComp.query (a, (i, p₂.1 i), p₂.2 i) >>= fun y' =>
-              pure (decide (p₂.1 i = p₂.1 i ∧ y' = lamportPk H a sk (i, p₂.1 i))) :
-              ProbOracleComp (fun _ : K × (ι × Bool) × X => R) Bool).run fun x => pure (H x)] =
-            1 := by simp [hi.symm, h.2 i, run_query]
-        exact (by simp [h.1, h.2] : _ = (1 : ℝ)).le.trans (hwin.symm.trans_le
-          (Finset.single_le_sum (fun _ _ => ENNReal.toReal_nonneg) (Finset.mem_univ (i, p₂.1 i))
-            (f := fun s : ι × Bool => Pr[(if p₁.1 s.1 = s.2 then pure false
-              else ProbOracleComp.query (a, s, p₂.2 s.1) >>= fun y' =>
-                pure (decide (p₂.1 s.1 = s.2 ∧ y' = lamportPk H a sk s)) :
-                ProbOracleComp (fun _ : K × (ι × Bool) × X => R) Bool).run fun x => pure (H x)])))
-      · exact (by simp [h] : _ = (0 : ℝ)).le.trans (Finset.sum_nonneg fun _ _ =>
-          ENNReal.toReal_nonneg)
+  refine prob_run_bind_le_sum H (B (Sum.inl (a, lamportPk H a sk))) _ _ fun
+    | .inr _ => by simp
+    | .inl (m, st) => prob_run_bind_le_sum H (B (Sum.inr (st, lamportSign sk m))) _ _ fun
+      | .inl _ => by simp
+      | .inr (m', σ') => by
+        simp only [run_bind, run_verifyList, pure_bind, run_pure]
+        by_cases h : m' ≠ m ∧ ∀ i : ι, H (a, (i, m' i), σ' i) = lamportPk H a sk (i, m' i)
+        · obtain ⟨i, hi⟩ := Function.ne_iff.mp h.1
+          have hwin : (1 : ℝ) ≤ Pr[(if m i = m' i then pure false else ProbOracleComp.query
+              (a, (i, m' i), σ' i) >>= fun y' =>
+              pure (decide (m' i = m' i ∧ y' = lamportPk H a sk (i, m' i))) :
+              ProbOracleComp (fun _ : K × (ι × Bool) × X => R) Bool).run fun x => pure (H x)] :=
+            by simp [hi.symm, h.2 i, run_query]
+          exact (by simp [h.1, h.2] : _ = (1 : ℝ)).le.trans (hwin.trans (Finset.single_le_sum
+            (f := fun s : ι × Bool => Pr[(if m s.1 = s.2 then pure false else ProbOracleComp.query
+              (a, s, σ' s.1) >>= fun y' =>
+              pure (decide (m' s.1 = s.2 ∧ y' = lamportPk H a sk s))).run fun x => pure (H x)])
+            (fun _ _ => ENNReal.toReal_nonneg) (Finset.mem_univ (i, m' i))))
+        · exact (by simp [h] : _ = (0 : ℝ)).le.trans (Finset.sum_nonneg fun _ _ =>
+            ENNReal.toReal_nonneg)
 
-private theorem winSlotProg_update_le_blind_add_hit [DecidableEq K] [DecidableEq X]
+/-- Full-experiment slot union bound: for any fixed oracle `H`, the acceptance probability of
+`saltedLamportExp` is at most the average over `(a, sk)` of the sum over slots `s` of
+`saltedLamportSlotExp a s sk (H (a, s, sk s))`. -/
+public theorem saltedLamportExp_run_le_sum_slots [Fintype K] [Nonempty K] [Fintype X] [Nonempty X]
+    [Nonempty R] (H : K × (ι × Bool) × X → R) (B : LAdv) :
+    Pr[(saltedLamportExp B).run fun x => pure (H x)] ≤
+      (Fintype.card K : ℝ)⁻¹ * ∑ a : K, (Fintype.card (ι × Bool → X) : ℝ)⁻¹ *
+        ∑ sk : ι × Bool → X, ∑ s : ι × Bool,
+          Pr[(saltedLamportSlotExp a s sk (H (a, s, sk s)) B).run fun x => pure (H x)] := by
+  unfold saltedLamportExp
+  rw [run_bind, run_sample, ProbComp.probability_bind]
+  simp only [ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal]
+  rw [← Finset.mul_sum]
+  refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun a _ => ?_) (by positivity)
+  rw [run_bind, run_sample, ProbComp.probability_bind]
+  simp only [ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal]
+  rw [← Finset.mul_sum]
+  refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun sk _ => ?_) (by positivity)
+  rw [← evalList_eq_foldr (fun s => (a, s, sk s)) (Classical.choice ‹Nonempty R›)]
+  simpa only [← verifyList_eq_foldr] using prob_run_saltedLamport_le_sum_slots H a sk B
+
+private noncomputable def hitSlotTwo [DecidableEq K] [DecidableEq X]
     (H : K × (ι × Bool) × X → R) (a : K) (s : ι × Bool) (sk : ι × Bool → X) (yStar : R)
-    (xStar : X) (B : LAdv) :
-    Pr[(winSlotProg a s sk yStar B).run fun x => pure (Function.update H (a, s, xStar) yStar x)] ≤
-      Pr[(winSlotProg a s sk yStar B).run fun x => pure (H x)] +
-        Pr[hitSlotTwo H a s sk yStar xStar B] := by
-  have heq_eval :
-      (evalList (fun t => (a, t, sk t)) yStar (Finset.univ.erase s).toList).run
-        (fun x => pure (Function.update H (a, s, xStar) yStar x)) =
-      (evalList (fun t => (a, t, sk t)) yStar (Finset.univ.erase s).toList).run
-        (fun x => pure (H x)) := by
-    rw [run_evalList, run_evalList]
-    congr 1
-    funext t
-    by_cases ht : t ∈ (Finset.univ.erase s).toList
-    · have hne : t ≠ s := (Finset.mem_erase.mp (Finset.mem_toList.mp ht)).1
-      have hne' : (a, t, sk t) ≠ (a, s, xStar) :=
-        fun h => hne (congrArg (fun u => u.2.1) h)
-      simp [ht, Function.update_of_ne hne']
-    · simp [ht]
+    (xStar : X) (B : LAdv) : ProbComp Bool :=
   let pk : ι × Bool → R := Function.update
     (fun t => if t ∈ (Finset.univ.erase s).toList then H (a, t, sk t) else yStar) s yStar
-  let c₁ : (((ι → Bool) × State) ⊕ ((ι → Bool) × (ι → X))) →
-      ProbOracleComp (fun _ : K × (ι × Bool) × X => R) Bool := fun r₁ =>
-    match r₁ with
+  evalFlagPt H (a, s, xStar) false (B (Sum.inl (a, pk))) fun
     | .inr _ => pure false
     | .inl (m, st) => if m s.1 = s.2 then pure false
-      else B (Sum.inr (st, lamportSign sk m)) >>= fun r₂ => match r₂ with
+      else evalFlagPt H (a, s, xStar) false (B (Sum.inr (st, lamportSign sk m))) fun
         | .inl _ => pure false
-        | .inr (m', σ') => ProbOracleComp.query (a, s, σ' s.1) >>= fun y' =>
-            pure (decide (m' s.1 = s.2 ∧ y' = yStar))
-  have hlhs : Pr[(winSlotProg a s sk yStar B).run
-      fun x => pure (Function.update H (a, s, xStar) yStar x)] =
-      Pr[(B (Sum.inl (a, pk)) >>= c₁).run
-        fun x => pure (Function.update H (a, s, xStar) yStar x)] := by
-    unfold winSlotProg
-    rw [run_bind, heq_eval, run_evalList, pure_bind]
-  have hrhs : Pr[(winSlotProg a s sk yStar B).run fun x => pure (H x)] =
-      Pr[(B (Sum.inl (a, pk)) >>= c₁).run fun x => pure (H x)] := by
-    unfold winSlotProg
-    rw [run_bind, run_evalList, pure_bind]
-  rw [hlhs, hrhs]
-  unfold hitSlotTwo
-  refine update_step_le_blind_add_hit H (a, s, xStar) yStar c₁ c₁ _ fun r₁ => ?_
-  cases r₁ with
-  | inr _ => simp [c₁]
-  | inl p₁ =>
-    by_cases hm : p₁.1 s.1 = s.2
-    · simp [c₁, hm]
-    · simp only [c₁, hm, ↓reduceIte]
-      refine update_step_le_blind_add_hit H (a, s, xStar) yStar _ _ _ fun r₂ => ?_
-      cases r₂ with
-      | inl _ => simp
-      | inr p₂ =>
-        simp only [run_bind, run_query, pure_bind, run_pure]
-        by_cases hσ : p₂.2 s.1 = xStar
-        · by_cases hm' : p₂.1 s.1 = s.2 <;> simp [hσ, hm']
-        · have hne' : (a, s, p₂.2 s.1) ≠ (a, s, xStar) :=
-            fun h => hσ (congrArg (fun u => u.2.2) h)
-          simp [hσ]
+        | .inr (m', σ') => pure (decide (m' s.1 = s.2 ∧ σ' s.1 = xStar))
 
-omit [DecidableEq R] in
-private theorem sum_hitSlotTwo_le [Fintype X] [DecidableEq K] [DecidableEq X]
+/-- Single-slot preimage planting bound: updating `H (a, s, x) := yStar` over all `x : X`
+increases the acceptance probability of `saltedLamportSlotExp` by at most `T1 + T2 + 1`. -/
+public theorem sum_saltedLamportSlotExp_update_le [DecidableEq K] [Fintype X] [DecidableEq X]
     {T₁ T₂ : ℕ} (H : K × (ι × Bool) × X → R) (a : K) (s : ι × Bool) (sk : ι × Bool → X)
     (yStar : R) {B : LAdv} (hB₁ : ∀ c, (B (Sum.inl c)).IsQueryBounded T₁)
     (hB₂ : ∀ c, (B (Sum.inr c)).IsQueryBounded T₂) :
-    ∑ x : X, Pr[hitSlotTwo H a s sk yStar x B] ≤ ((T₁ + T₂ + 1 : ℕ) : ℝ) := by
-  unfold hitSlotTwo
-  refine (sum_evalFlagPt_slot_le H a s (hB₁ _) _ (C := ((T₂ + 1 : ℕ) : ℝ)) fun r₁ => ?_).trans_eq
-    (by
-      push_cast
-      ring)
-  cases r₁ with
-  | inr _ =>
-    simp only [ProbComp.eval_pure, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
-      ENNReal.toReal_zero, Finset.sum_const_zero]
-    positivity
-  | inl p₁ =>
-    by_cases hm : p₁.1 s.1 = s.2
-    · simp only [hm, ↓reduceIte, ProbComp.eval_pure, PMF.pure_apply, Bool.true_eq_false,
-        ENNReal.toReal_zero, Finset.sum_const_zero]
-      positivity
-    · simp only [hm, ↓reduceIte]
-      refine (sum_evalFlagPt_slot_le H a s (hB₂ _) _ (C := 1) fun r₂ => ?_).trans_eq
-        (by
-          push_cast
-          ring)
-      cases r₂ with
-      | inl _ => simp
-      | inr p₂ =>
-        by_cases hm' : p₂.1 s.1 = s.2
-        · simp_rw [show ∀ x : X, Pr[(pure (decide (p₂.1 s.1 = s.2 ∧ p₂.2 s.1 = x)) :
-              ProbComp Bool)] = if p₂.2 s.1 = x then (1 : ℝ) else 0 from fun x => by
-            by_cases h : p₂.2 s.1 = x <;> simp [hm', h]]
-          simp
-        · simp [hm']
+    ∑ x : X, Pr[(saltedLamportSlotExp a s sk yStar B).run
+        fun z => pure (Function.update H (a, s, x) yStar z)] ≤
+      (Fintype.card X : ℝ) * Pr[(saltedLamportSlotExp a s sk yStar B).run fun z => pure (H z)] +
+        ((T₁ + T₂ + 1 : ℕ) : ℝ) := by
+  have hpt (x : X) :
+      Pr[(saltedLamportSlotExp a s sk yStar B).run
+          fun z => pure (Function.update H (a, s, x) yStar z)] ≤
+        Pr[(saltedLamportSlotExp a s sk yStar B).run fun z => pure (H z)] +
+          Pr[hitSlotTwo H a s sk yStar x B] := by
+    rw [saltedLamportSlotExp_eq, run_bind, run_bind,
+      run_evalList_update H _ yStar (a, s, x) yStar fun t ht h =>
+        (Finset.mem_erase.mp (Finset.mem_toList.mp ht)).1 (congrArg (fun u => u.2.1) h),
+      run_evalList]
+    simp only [pure_bind, hitSlotTwo]
+    refine update_step_le_blind_add_hit H (a, s, x) yStar
+      (winSlotCont a s sk yStar B) (winSlotCont a s sk yStar B) _ fun
+      | .inr _ => by simp [winSlotCont]
+      | .inl p₁ => by
+        by_cases hm : p₁.1 s.1 = s.2
+        · simp [winSlotCont, hm]
+        · simp only [winSlotCont, hm, ↓reduceIte]
+          refine update_step_le_blind_add_hit H (a, s, x) yStar _ _ _ fun
+            | .inl _ => by simp
+            | .inr p₂ => by
+              simp only [run_bind, run_query, pure_bind, run_pure]
+              by_cases hσ : p₂.2 s.1 = x
+              · by_cases hm' : p₂.1 s.1 = s.2 <;> simp [hσ, hm']
+              · simp [hσ]
+  have hzero : ∑ _ : X, Pr[(pure false : ProbComp Bool)] = 0 := by simp
+  have hhit : ∑ x : X, Pr[hitSlotTwo H a s sk yStar x B] ≤ ((T₁ + T₂ + 1 : ℕ) : ℝ) := by
+    unfold hitSlotTwo
+    refine (sum_evalFlagPt_slot_le H a s (hB₁ _) _ (C := ((T₂ + 1 : ℕ) : ℝ)) fun
+      | .inr _ => by linarith [hzero, Nat.cast_nonneg (α := ℝ) T₂]
+      | .inl p₁ => by
+        by_cases hm : p₁.1 s.1 = s.2
+        · simp only [hm, ↓reduceIte]
+          linarith [hzero, Nat.cast_nonneg (α := ℝ) T₂]
+        · simp only [hm, ↓reduceIte]
+          have h2 := sum_evalFlagPt_slot_le H a s (hB₂ (p₁.2, lamportSign sk p₁.1))
+            (fun x r₂ => match r₂ with
+              | .inl _ => pure false
+              | .inr (m', σ') => pure (decide (m' s.1 = s.2 ∧ σ' s.1 = x))) (C := 1) fun
+            | .inl _ => by linarith [hzero]
+            | .inr (m', σ') => by
+              by_cases hm' : m' s.1 = s.2
+              · simp [hm', apply_ite ENNReal.toReal]
+              · simp only [hm', false_and, decide_false]
+                linarith [hzero]
+          cast_linarith).trans_eq ?_
+    exact_mod_cast (by ring : (T₂ + 1 + T₁ : ℕ) = T₁ + T₂ + 1)
+  refine (Finset.sum_le_sum fun x _ => hpt x).trans ?_
+  rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+  exact add_le_add le_rfl hhit
 
 section CylinderSlot
 variable [Fintype K] [DecidableEq K] [Fintype X] [DecidableEq X] [Fintype R] [Nonempty R]
+
+private theorem cylinderAcc_query_avoid_le {P : ℕ}
+    (O : BitFixingOracle (K × (ι × Bool) × X) R P) (a : K) (s : ι × Bool) (yStar : R)
+    (q : K × (ι × Bool) × X)
+    (cont : R → ProbOracleComp (fun _ : K × (ι × Bool) × X => R) Bool)
+    {J : Finset (K × (ι × Bool) × X)} (hJI : Disjoint J O.fixed)
+    (z : K × (ι × Bool) × X → R) (hz : ∀ u ∈ J, u.1 = a → u.2.1 = s → z u ≠ yStar)
+    {B₀ B : ℝ} (hB : B₀ ≤ B)
+    (hstep : (q.1 = a ∧ q.2.1 = s) →
+      1 + ((Fintype.card R : ℝ) - 1) * B₀ ≤ (Fintype.card R : ℝ) * B)
+    (hfix : q ∈ O.fixed →
+      cylinderAcc O.toPMF J z (cont (O.vals q)) ≤ B / (Fintype.card R : ℝ) ^ J.card)
+    (hmem : q ∈ J →
+      cylinderAcc O.toPMF J z (cont (z q)) ≤ B / (Fintype.card R : ℝ) ^ J.card)
+    (hgood : ∀ r : R, (q.1 = a ∧ q.2.1 = s → r ≠ yStar) →
+      ∀ J' z', Disjoint J' O.fixed → J'.card = J.card + 1 →
+        (∀ u ∈ J', u.1 = a → u.2.1 = s → z' u ≠ yStar) →
+        cylinderAcc O.toPMF J' z' (cont r) ≤ B₀ / (Fintype.card R : ℝ) ^ (J.card + 1)) :
+    cylinderAcc O.toPMF J z (OracleComp.query (Sum.inr q) >>= cont) ≤
+      B / (Fintype.card R : ℝ) ^ J.card := by
+  have hR_pos : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos (α := R)
+  by_cases hqI : q ∈ O.fixed
+  · rw [cylinderAcc_query_inr_fixed O.toPMF J z
+      (fun H hH => (O.mem_support_toPMF_iff H).mp hH) hqI]
+    exact hfix hqI
+  · by_cases hqJ : q ∈ J
+    · rw [cylinderAcc_query_inr_mem O.toPMF z hqJ]
+      exact hmem hqJ
+    · rw [cylinderAcc_split_coord O.toPMF z hqJ]
+      have hJI' := Finset.disjoint_insert_left.mpr ⟨hqI, hJI⟩
+      have hcard' := Finset.card_insert_of_notMem hqJ
+      have hgood' (r : R) (hr : q.1 = a ∧ q.2.1 = s → r ≠ yStar) :
+          cylinderAcc O.toPMF (insert q J) (Function.update z q r) (cont r) ≤
+            B₀ / (Fintype.card R : ℝ) ^ (J.card + 1) :=
+        hgood r hr (insert q J) (Function.update z q r) hJI' hcard' fun u hu hua hus => by
+          rcases Finset.mem_insert.mp hu with rfl | huJ
+          · simpa using hr ⟨hua, hus⟩
+          · simp [show u ≠ q from fun h => hqJ (h ▸ huJ), hz u huJ hua hus]
+      by_cases hqs : q.1 = a ∧ q.2.1 = s
+      · rw [← Finset.add_sum_erase _ _ (Finset.mem_univ yStar)]
+        have hy := (cylinderAcc_le_cylinder O.toPMF (insert q J) (Function.update z q yStar)
+          (cont yStar)).trans_eq (by rw [O.toPMF_cylinder_toReal hJI', hcard'])
+        have her := (Finset.sum_le_sum fun r (hr : r ∈ Finset.univ.erase yStar) =>
+          hgood' r fun _ => Finset.ne_of_mem_erase hr).trans_eq (by
+          rw [Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ yStar),
+            Finset.card_univ, nsmul_eq_mul, Nat.cast_sub (Fintype.card_pos (α := R)),
+            Nat.cast_one])
+        refine (add_le_add hy her).trans ?_
+        rw [pow_succ]
+        field_simp [hR_pos.ne']
+        exact hstep hqs
+      · refine ((Finset.sum_le_sum fun r _ => hgood' r fun h => absurd h hqs).trans_eq
+          (by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul])).trans ?_
+        rw [pow_succ]
+        field_simp [hR_pos.ne']
+        exact hB
 
 private theorem cylinderAcc_avoid_bind_le {α : Type} {P k : ℕ}
     (O : BitFixingOracle (K × (ι × Bool) × X) R P) (a : K) (s : ι × Bool) (yStar : R)
@@ -631,9 +722,9 @@ private theorem cylinderAcc_avoid_bind_le {α : Type} {P k : ℕ}
   | pure v n =>
     intro J hJI z hz
     rw [pure_bind]
-    refine (hcont v J hJI z hz).trans ?_
-    gcongr
-    cast_linarith
+    exact (hcont v J hJI z hz).trans (by
+      gcongr
+      cast_linarith)
   | liftBind q next n _ ih =>
     intro J hJI z hz
     rw [bind_assoc]
@@ -647,50 +738,28 @@ private theorem cylinderAcc_avoid_bind_le {α : Type} {P k : ℕ}
         inv_mul_cancel₀ (by positivity), one_mul]
     | inr q =>
       simp only [Sum.elim_inr]
-      by_cases hqI : q ∈ O.fixed
-      · rw [cylinderAcc_query_inr_fixed O.toPMF J z
-          (fun H hH => (O.mem_support_toPMF_iff H).mp hH) hqI]
-        refine (ih (O.vals q) J hJI z hz).trans ?_
-        gcongr
-        cast_linarith
-      · by_cases hqJ : q ∈ J
-        · rw [cylinderAcc_query_inr_mem O.toPMF z hqJ]
-          refine (ih (z q) J hJI z hz).trans ?_
+      refine cylinderAcc_query_avoid_le O a s yStar q (fun r => next r >>= cont) hJI z hz
+        (B₀ := ((n : ℝ) + C) / (Fintype.card R : ℝ))
+        (B := (((n + 1 : ℕ) : ℝ) + C) / (Fintype.card R : ℝ))
+        (by
           gcongr
-          cast_linarith
-        · rw [cylinderAcc_split_coord O.toPMF z hqJ]
-          have hJI' := Finset.disjoint_insert_left.mpr ⟨hqI, hJI⟩
-          have hcard' := Finset.card_insert_of_notMem hqJ
-          have hgood (r : R) (hr : q.1 = a ∧ q.2.1 = s → r ≠ yStar) :
-              cylinderAcc O.toPMF (insert q J) (Function.update z q r) (next r >>= cont) ≤
-                (((n : ℝ) + C) / (Fintype.card R : ℝ)) / (Fintype.card R : ℝ) ^ (J.card + 1) := by
-            simpa only [hcard'] using ih r (insert q J) hJI' _ fun u hu hua hus => by
-              rcases Finset.mem_insert.mp hu with rfl | huJ
-              · simpa using hr ⟨hua, hus⟩
-              · simp [show u ≠ q from fun h => hqJ (h ▸ huJ), hz u huJ hua hus]
-          by_cases hqs : q.1 = a ∧ q.2.1 = s
-          · rw [← Finset.add_sum_erase _ _ (Finset.mem_univ yStar)]
-            have hy := (cylinderAcc_le_cylinder O.toPMF (insert q J) (Function.update z q yStar)
-              (next yStar >>= cont)).trans_eq (by rw [O.toPMF_cylinder_toReal hJI', hcard'])
-            refine (add_le_add hy ((Finset.sum_le_sum fun r (hr : r ∈ Finset.univ.erase yStar) =>
-              hgood r fun _ => Finset.ne_of_mem_erase hr).trans
-              ((Finset.sum_le_univ_sum_of_nonneg fun _ => by positivity).trans_eq
-                (by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul])))).trans_eq ?_
-            rw [pow_succ]
-            push_cast
-            field_simp [hR_pos.ne']
-            ring
-          · refine ((Finset.sum_le_sum fun r _ => hgood r fun h => absurd h hqs).trans_eq
-              (by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul])).trans ?_
-            rw [pow_succ]
-            field_simp [hR_pos.ne']
-            gcongr
-            cast_linarith
+          cast_linarith) ?_
+        (fun _ => (ih (O.vals q) J hJI z hz).trans (by
+          gcongr
+          cast_linarith))
+        (fun _ => (ih (z q) J hJI z hz).trans (by
+          gcongr
+          cast_linarith))
+        (fun r _ J' z' hJI' hcard' hz' => by simpa only [hcard'] using ih r J' hJI' z' hz')
+      intro _
+      rw [Nat.cast_add, Nat.cast_one]
+      field_simp [hR_pos.ne']
+      linarith [hR_pos]
 
 private theorem cylinderAcc_evalList_avoid_le {P : ℕ}
     (O : BitFixingOracle (K × (ι × Bool) × X) R P) (a : K) (s : ι × Bool) (yStar : R)
     (q : ι × Bool → K × (ι × Bool) × X) (cont : (ι × Bool → R) →
-      ProbOracleComp (fun _ : K × (ι × Bool) × X => R) Bool) {B : ℝ} (hB : 0 ≤ B) :
+      ProbOracleComp (fun _ : K × (ι × Bool) × X => R) Bool) {B : ℝ} :
     ∀ (l : List (ι × Bool)), (∀ t ∈ l, (q t).2.1 ≠ s) →
       (∀ f J, Disjoint J O.fixed → ∀ z, (∀ u ∈ J, u.1 = a → u.2.1 = s → z u ≠ yStar) →
         cylinderAcc O.toPMF J z (cont f) ≤ B / (Fintype.card R : ℝ) ^ J.card) →
@@ -698,75 +767,50 @@ private theorem cylinderAcc_evalList_avoid_le {P : ℕ}
       cylinderAcc O.toPMF J z (evalList q yStar l >>= cont) ≤ B / (Fintype.card R : ℝ) ^ J.card
   | [], _, hcont, J, hJI, z, hz => by simpa [evalList] using hcont _ J hJI z hz
   | t :: ts, hts, hcont, J, hJI, z, hz => by
-    have hR_pos : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos (α := R)
     have hqt : (q t).2.1 ≠ s := hts t List.mem_cons_self
     have ih := fun y : R => cylinderAcc_evalList_avoid_le O a s yStar q
-      (fun f => cont (Function.update f t y)) hB ts
+      (fun f => cont (Function.update f t y)) ts
       (fun u hu => hts u (List.mem_cons_of_mem t hu)) (fun f => hcont (Function.update f t y))
     rw [show evalList q yStar (t :: ts) >>= cont = OracleComp.query (Sum.inr (q t)) >>= fun y =>
         evalList q yStar ts >>= fun f => cont (Function.update f t y) by
       simp [evalList, ProbOracleComp.query, bind_assoc]]
-    by_cases hqI : q t ∈ O.fixed
-    · rw [cylinderAcc_query_inr_fixed O.toPMF J z
-        (fun H hH => (O.mem_support_toPMF_iff H).mp hH) hqI]
-      exact ih (O.vals (q t)) J hJI z hz
-    · by_cases hqJ : q t ∈ J
-      · rw [cylinderAcc_query_inr_mem O.toPMF z hqJ]
-        exact ih (z (q t)) J hJI z hz
-      · rw [cylinderAcc_split_coord O.toPMF z hqJ]
-        have hJI' : Disjoint (insert (q t) J) O.fixed := Finset.disjoint_insert_left.mpr ⟨hqI, hJI⟩
-        refine (Finset.sum_le_sum fun r _ => by
-          simpa only [Finset.card_insert_of_notMem hqJ] using
-            ih r (insert (q t) J) hJI' _ fun u hu hua hus => by
-              rcases Finset.mem_insert.mp hu with rfl | huJ
-              · exact absurd hus hqt
-              · simp [show u ≠ q t from fun h => hqJ (h ▸ huJ), hz u huJ hua hus]).trans_eq ?_
-        rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, pow_succ]
-        field_simp [hR_pos.ne']
+    exact cylinderAcc_query_avoid_le O a s yStar (q t) _ hJI z hz le_rfl
+      (fun h => absurd h.2 hqt)
+      (fun _ => ih (O.vals (q t)) J hJI z hz)
+      (fun _ => ih (z (q t)) J hJI z hz)
+      (fun r _ J' z' hJI' hcard' hz' => by simpa only [hcard'] using ih r J' hJI' z' hz')
 
-private theorem cylinderAcc_winSlot_le {P T₁ T₂ : ℕ}
+/-- Single-slot cylinder avoidance bound: if a `P`-bit-fixing oracle `O` never fixes `(a, s, _)` to
+`yStar`, then `saltedLamportSlotExp a s sk yStar B` succeeds with probability at most
+`(T1 + T2 + 1) / |R|`. -/
+public theorem evalAgainstOracle_saltedLamportSlot_le {P T₁ T₂ : ℕ}
     (O : BitFixingOracle (K × (ι × Bool) × X) R P) (a : K) (s : ι × Bool) (sk : ι × Bool → X)
-    (yStar : R) (hyI : ∀ u ∈ O.fixed, u.1 = a → u.2.1 = s → O.vals u ≠ yStar) {B : LAdv}
+    (yStar : R) (hyI : ∀ x, (a, s, x) ∈ O.fixed → O.vals (a, s, x) ≠ yStar) {B : LAdv}
     (hB₁ : ∀ c, (B (Sum.inl c)).IsQueryBounded T₁)
     (hB₂ : ∀ c, (B (Sum.inr c)).IsQueryBounded T₂) :
-    Pr[evalAgainstOracle O.toPMF (winSlotProg a s sk yStar B)] ≤
+    Pr[evalAgainstOracle O.toPMF (saltedLamportSlotExp a s sk yStar B)] ≤
       ((T₁ + T₂ + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ) := by
   have hleaf (m' : ι → Bool) (σ' : ι → X) J (hJI : Disjoint J O.fixed) z
       (hz : ∀ u ∈ J, u.1 = a → u.2.1 = s → z u ≠ yStar) :
       cylinderAcc O.toPMF J z (ProbOracleComp.query (a, s, σ' s.1) >>= fun y' =>
         pure (decide (m' s.1 = s.2 ∧ y' = yStar))) ≤
         ((1 : ℝ) / (Fintype.card R : ℝ)) / (Fintype.card R : ℝ) ^ J.card := by
-    have hR_pos : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos (α := R)
     by_cases hm' : m' s.1 = s.2
-    · change cylinderAcc O.toPMF J z (OracleComp.query (Sum.inr (a, s, σ' s.1)) >>= _) ≤ _
-      by_cases hqI : (a, s, σ' s.1) ∈ O.fixed
-      · rw [cylinderAcc_query_inr_fixed O.toPMF J z
-          (fun H hH => (O.mem_support_toPMF_iff H).mp hH) hqI,
-          decide_eq_false fun h => hyI _ hqI rfl rfl h.2, cylinderAcc_pure_false]
-        positivity
-      · by_cases hqJ : (a, s, σ' s.1) ∈ J
-        · rw [cylinderAcc_query_inr_mem O.toPMF z hqJ,
-            decide_eq_false fun h => hz _ hqJ rfl rfl h.2, cylinderAcc_pure_false]
-          positivity
-        · rw [cylinderAcc_split_coord O.toPMF z hqJ, Finset.sum_eq_single yStar
-            (fun _ _ hne => by simp [hne]) (fun h => absurd (Finset.mem_univ _) h),
-            decide_eq_true ⟨hm', rfl⟩, cylinderAcc_pure_true,
-            O.toPMF_cylinder_toReal (Finset.disjoint_insert_left.mpr ⟨hqI, hJI⟩),
-            Finset.card_insert_of_notMem hqJ, pow_succ]
-          field_simp [hR_pos.ne']
-          exact le_rfl
+    · exact cylinderAcc_query_avoid_le O a s yStar (a, s, σ' s.1) _ hJI z hz (B₀ := 0)
+        (by positivity) (fun _ => by simp)
+        (fun hqI => by
+          rw [decide_eq_false fun h => hyI _ hqI h.2, cylinderAcc_pure_false]
+          positivity)
+        (fun hqJ => by
+          rw [decide_eq_false fun h => hz _ hqJ rfl rfl h.2, cylinderAcc_pure_false]
+          positivity)
+        (fun r hr _ _ _ _ _ => by simp [hr ⟨rfl, rfl⟩])
     · unfold cylinderAcc
       rw [Finset.sum_eq_zero fun H _ => by simp [hm', run_query]]
       positivity
   have hst := cylinderAcc_evalList_avoid_le O a s yStar (fun t => (a, t, sk t))
-    (fun pk0 => B (Sum.inl (a, Function.update pk0 s yStar)) >>= fun r₁ => match r₁ with
-      | .inr _ => pure false
-      | .inl (m, st) => if m s.1 = s.2 then pure false
-        else B (Sum.inr (st, lamportSign sk m)) >>= fun r₂ => match r₂ with
-          | .inl _ => pure false
-          | .inr (m', σ') => ProbOracleComp.query (a, s, σ' s.1) >>= fun y' =>
-              pure (decide (m' s.1 = s.2 ∧ y' = yStar)))
-    (B := ((T₁ + T₂ + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ)) (by positivity)
+    (fun pk0 => B (Sum.inl (a, Function.update pk0 s yStar)) >>= winSlotCont a s sk yStar B)
+    (B := ((T₁ + T₂ + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ))
     (Finset.univ.erase s).toList (fun t ht => (Finset.mem_erase.mp (Finset.mem_toList.mp ht)).1)
     (fun pk0 J hJI z hz => (cylinderAcc_avoid_bind_le O a s yStar
       (hB₁ (a, Function.update pk0 s yStar)) _ (C := (T₂ : ℝ) + 1) (by positivity)
@@ -775,9 +819,9 @@ private theorem cylinderAcc_winSlot_le {P T₁ T₂ : ℕ}
         | inr _ => exact (cylinderAcc_pure_false _ _ _).le.trans (by positivity)
         | inl p₁ =>
           by_cases hm : p₁.1 s.1 = s.2
-          · simp only [hm, ↓reduceIte, cylinderAcc_pure_false]
+          · simp only [winSlotCont, hm, ↓reduceIte, cylinderAcc_pure_false]
             positivity
-          · simp only [hm, ↓reduceIte]
+          · simp only [winSlotCont, hm, ↓reduceIte]
             exact cylinderAcc_avoid_bind_le O a s yStar (hB₂ _) _ (C := 1) zero_le_one
               (fun r₂ J₂ hJ₂ z₂ hz₂ => by
                 cases r₂ with
@@ -787,174 +831,131 @@ private theorem cylinderAcc_winSlot_le {P T₁ T₂ : ℕ}
         push_cast
         ring))
     ∅ (Finset.disjoint_empty_left _) O.vals (fun _ h => absurd h (Finset.notMem_empty _))
-  simpa only [winSlotProg, cylinderAcc_empty, Finset.card_empty, pow_zero, div_one] using hst
+  simpa only [saltedLamportSlotExp_eq, cylinderAcc_empty, Finset.card_empty, pow_zero,
+    div_one] using hst
 
-private theorem bfrom_winSlot_term_le {P : ℕ}
+/-- Single-slot summed output bound: summing `evalAgainstOracle O.toPMF (saltedLamportSlotExp ...)`
+over all target outputs `y : R` yields at most `|bad(a, s)| + T1 + T2 + 1`. -/
+public theorem evalAgainstOracle_saltedLamportSlot_sum_le {P T₁ T₂ : ℕ}
     (O : BitFixingOracle (K × (ι × Bool) × X) R P) (a : K) (s : ι × Bool) (sk : ι × Bool → X)
-    (B : LAdv) (x : X) :
-    let bad := O.fixed.filter fun u => u.1 = a ∧ u.2.1 = s
-    (∑ H, (O.toPMF H).toReal *
-      Pr[(winSlotProg a s sk (H (a, s, x)) B).run fun z => pure (H z)]) ≤
-      (if x ∈ bad.image (fun u => u.2.2) then (1 : ℝ) else 0) +
-        (Fintype.card R : ℝ)⁻¹ * ∑ y : R,
-          (Pr[evalAgainstOracle O.toPMF (winSlotProg a s sk y B)] +
-            ∑ H, (O.toPMF H).toReal * Pr[hitSlotTwo H a s sk y x B]) := by
+    (B : LAdv) (hB₁ : ∀ c, (B (Sum.inl c)).IsQueryBounded T₁)
+    (hB₂ : ∀ c, (B (Sum.inr c)).IsQueryBounded T₂) :
+    let bad := O.fixed.filter fun ⟨a', s', _⟩ => a' = a ∧ s' = s
+    ∑ y : R, Pr[evalAgainstOracle O.toPMF (saltedLamportSlotExp a s sk y B)] ≤
+      (bad.card : ℝ) + ((T₁ + T₂ + 1 : ℕ) : ℝ) := by
   intro bad
-  by_cases hx : x ∈ bad.image fun u => u.2.2
-  · rw [ite_eq_left hx]
-    exact ((Finset.sum_le_sum fun H _ => mul_le_of_le_one_right ENNReal.toReal_nonneg
-      (Probability.PMF.toReal_apply_le_one _ _)).trans_eq (Probability.PMF.sum_toReal _)).trans
-      (le_add_of_nonneg_right (by positivity))
-  · rw [ite_eq_right hx, zero_add]
-    have hnotfix : (a, s, x) ∉ O.fixed := fun h =>
-      hx (Finset.mem_image.mpr ⟨(a, s, x), Finset.mem_filter.mpr ⟨h, rfl, rfl⟩, rfl⟩)
-    have hupd := congrArg (fun ν : PMF (K × (ι × Bool) × X → R) =>
-      Pr[ν.bind fun H => ProbComp.eval
-        ((winSlotProg a s sk (H (a, s, x)) B).run fun z => pure (H z))])
-      (O.toPMF_bind_update_uniform hnotfix).symm
-    simp only [pmf_norm, Function.update_self, Probability.PMF.bind_apply_toReal,
-      Probability.PMF.uniformOfFintype_apply_toReal] at hupd
-    rw [hupd]
-    have hswap : (∑ H, (O.toPMF H).toReal * ∑ y : R, (Fintype.card R : ℝ)⁻¹ *
-          Pr[(winSlotProg a s sk y B).run fun z => pure (Function.update H (a, s, x) y z)]) =
-        (Fintype.card R : ℝ)⁻¹ * ∑ y : R, ∑ H, (O.toPMF H).toReal *
-          Pr[(winSlotProg a s sk y B).run fun z => pure (Function.update H (a, s, x) y z)] := by
-      simp_rw [Finset.mul_sum]
-      rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun y _ => Finset.sum_congr rfl fun H _ => mul_left_comm _ _ _
-    rw [hswap]
-    refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun y _ => ?_) (by positivity)
-    rw [evalAgainstOracle, Probability.PMF.bind_apply_toReal, ← Finset.sum_add_distrib]
-    exact Finset.sum_le_sum fun H _ => (mul_le_mul_of_nonneg_left
-      (winSlotProg_update_le_blind_add_hit H a s sk y x B) ENNReal.toReal_nonneg).trans_eq
-      (mul_add _ _ _)
+  have hR_pos : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos (α := R)
+  rw [← Finset.sum_sdiff (Finset.subset_univ (bad.image O.vals))]
+  have hcv : ((bad.image O.vals).card : ℝ) ≤ (bad.card : ℝ) :=
+    Nat.cast_le.mpr Finset.card_image_le
+  have h1 : ∑ y ∈ bad.image O.vals,
+      Pr[evalAgainstOracle O.toPMF (saltedLamportSlotExp a s sk y B)] ≤ (bad.card : ℝ) :=
+    (Finset.sum_le_sum fun _ _ => Probability.PMF.toReal_apply_le_one _ _).trans
+      (by simpa using hcv)
+  have h2 : ∑ y ∈ Finset.univ \ bad.image O.vals,
+      Pr[evalAgainstOracle O.toPMF (saltedLamportSlotExp a s sk y B)] ≤
+      ((T₁ + T₂ + 1 : ℕ) : ℝ) :=
+    (Finset.sum_le_sum fun y hy => evalAgainstOracle_saltedLamportSlot_le O a s sk y
+      (fun x hx hEq => (Finset.mem_sdiff.mp hy).2
+        (Finset.mem_image.mpr ⟨(a, s, x), Finset.mem_filter.mpr ⟨hx, rfl, rfl⟩, hEq⟩))
+      hB₁ hB₂).trans
+      ((Finset.sum_le_univ_sum_of_nonneg fun _ => by positivity).trans_eq (by
+        rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_div_cancel₀ _ hR_pos.ne']))
+  linarith
 
 private theorem bfrom_winSlot_fixed_sk_le [Nonempty X] {P T₁ T₂ : ℕ}
     (O : BitFixingOracle (K × (ι × Bool) × X) R P) (a : K) (s : ι × Bool) (sk : ι × Bool → X)
     (B : LAdv) (hB₁ : ∀ c, (B (Sum.inl c)).IsQueryBounded T₁)
     (hB₂ : ∀ c, (B (Sum.inr c)).IsQueryBounded T₂) :
-    let bad := O.fixed.filter fun u => u.1 = a ∧ u.2.1 = s
+    let bad := O.fixed.filter fun ⟨a', s', _⟩ => a' = a ∧ s' = s
     (Fintype.card X : ℝ)⁻¹ * ∑ x : X, ∑ H, (O.toPMF H).toReal *
-      Pr[(winSlotProg a s sk (H (a, s, x)) B).run fun z => pure (H z)] ≤
+      Pr[(saltedLamportSlotExp a s sk (H (a, s, x)) B).run fun z => pure (H z)] ≤
       ((bad.card : ℝ) + ((T₁ + T₂ + 1 : ℕ) : ℝ)) *
         (1 / (Fintype.card X : ℝ) + 1 / (Fintype.card R : ℝ)) := by
   intro bad
   have hX_pos : (0 : ℝ) < Fintype.card X := by exact_mod_cast Fintype.card_pos (α := X)
   have hR_pos : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos (α := R)
-  have hpre : (Fintype.card R : ℝ)⁻¹ * ∑ y : R,
-      Pr[evalAgainstOracle O.toPMF (winSlotProg a s sk y B)] ≤
-      ((bad.card : ℝ) + ((T₁ + T₂ + 1 : ℕ) : ℝ)) / (Fintype.card R : ℝ) := by
-    refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum (g := fun y =>
-      (if y ∈ bad.image O.vals then (1 : ℝ) else 0) +
-        ((T₁ + T₂ + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ)) fun y _ => by
-      by_cases hy : y ∈ bad.image O.vals
-      · rw [ite_eq_left hy]
-        exact (Probability.PMF.toReal_apply_le_one _ _).trans
-          (le_add_of_nonneg_right (by positivity))
-      · rw [ite_eq_right hy, zero_add]
-        exact cylinderAcc_winSlot_le O a s sk y (fun u hu hua hus hEq =>
-          hy (Finset.mem_image.mpr ⟨u, Finset.mem_filter.mpr ⟨hu, hua, hus⟩, hEq⟩)) hB₁ hB₂)
-      (by positivity)).trans ?_
-    rw [Finset.sum_add_distrib, Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const,
-      Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one, nsmul_eq_mul,
-      mul_div_cancel₀ _ hR_pos.ne', inv_mul_eq_div]
-    exact div_le_div_of_nonneg_right
-      (add_le_add_left (Nat.cast_le.mpr Finset.card_image_le) _) hR_pos.le
-  have hhit : ∑ x : X, (Fintype.card R : ℝ)⁻¹ * ∑ y : R,
-      ∑ H, (O.toPMF H).toReal * Pr[hitSlotTwo H a s sk y x B] ≤ ((T₁ + T₂ + 1 : ℕ) : ℝ) := by
-    rw [← Finset.mul_sum, Finset.sum_comm]
-    refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum (g := fun _ => ((T₁ + T₂ + 1 : ℕ) : ℝ))
-      fun y _ => by
-        rw [Finset.sum_comm]
-        refine (Finset.sum_le_sum (g := fun H => (O.toPMF H).toReal * ((T₁ + T₂ + 1 : ℕ) : ℝ))
-          fun H _ => ?_).trans_eq
-          (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal O.toPMF, one_mul])
+  let badX := bad.image fun ⟨_, _, x⟩ => x
+  have hgood : ∑ x ∈ Finset.univ \ badX, ∑ H, (O.toPMF H).toReal *
+        Pr[(saltedLamportSlotExp a s sk (H (a, s, x)) B).run fun z => pure (H z)] ≤
+      (Fintype.card X : ℝ) * ((Fintype.card R : ℝ)⁻¹ * ∑ y : R,
+        Pr[evalAgainstOracle O.toPMF (saltedLamportSlotExp a s sk y B)]) +
+        ((T₁ + T₂ + 1 : ℕ) : ℝ) := by
+    have h1 := ((Finset.sum_congr rfl fun x (hx : x ∈ Finset.univ \ badX) =>
+      sum_toPMF_eval_eq_avg_update O (fun h => (Finset.mem_sdiff.mp hx).2
+        (Finset.mem_image.mpr ⟨(a, s, x), Finset.mem_filter.mpr ⟨h, rfl, rfl⟩, rfl⟩))
+        (fun y => saltedLamportSlotExp a s sk y B)).trans_le
+      (Finset.sum_le_univ_sum_of_nonneg fun _ => by positivity)).trans_eq
+      (by rw [← Finset.mul_sum, Finset.sum_comm])
+    refine h1.trans ((mul_le_mul_of_nonneg_left (Finset.sum_le_sum (g := fun y =>
+      (Fintype.card X : ℝ) * Pr[evalAgainstOracle O.toPMF (saltedLamportSlotExp a s sk y B)] +
+        ((T₁ + T₂ + 1 : ℕ) : ℝ)) fun y _ => by
+      rw [Finset.sum_comm]
+      refine (Finset.sum_le_sum (g := fun H => (O.toPMF H).toReal * ((Fintype.card X : ℝ) *
+        Pr[(saltedLamportSlotExp a s sk y B).run fun z => pure (H z)] +
+          ((T₁ + T₂ + 1 : ℕ) : ℝ))) fun H _ => by
         rw [← Finset.mul_sum]
-        exact mul_le_mul_of_nonneg_left (sum_hitSlotTwo_le H a s sk y hB₁ hB₂)
-          ENNReal.toReal_nonneg)
-      (by positivity)).trans (le_of_eq (by
-        rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
-          inv_mul_cancel₀ hR_pos.ne', one_mul]))
-  refine (mul_le_mul_of_nonneg_left
-    (Finset.sum_le_sum fun x _ => bfrom_winSlot_term_le O a s sk B x) (by positivity)).trans ?_
-  rw [Finset.sum_add_distrib, Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const,
-    nsmul_eq_mul, mul_one]
-  simp_rw [Finset.sum_add_distrib, mul_add]
-  rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_add,
-    show (Fintype.card X : ℝ)⁻¹ * ((Fintype.card X : ℝ) *
-      ((Fintype.card R : ℝ)⁻¹ * ∑ y : R, Pr[evalAgainstOracle O.toPMF (winSlotProg a s sk y B)])) =
-      (Fintype.card R : ℝ)⁻¹ * ∑ y : R, Pr[evalAgainstOracle O.toPMF (winSlotProg a s sk y B)] by
-      rw [← mul_assoc, inv_mul_cancel₀ hX_pos.ne', one_mul], add_assoc]
-  have h1 : (Fintype.card X : ℝ)⁻¹ * ((bad.image fun u => u.2.2).card : ℝ) ≤
-      (bad.card : ℝ) / (Fintype.card X : ℝ) := by
-    rw [← div_eq_inv_mul]
-    exact div_le_div_of_nonneg_right (Nat.cast_le.mpr Finset.card_image_le) hX_pos.le
-  have h2 := (mul_le_mul_of_nonneg_left hhit (inv_nonneg.mpr hX_pos.le)).trans_eq
-    (inv_mul_eq_div _ _)
-  change (Fintype.card X : ℝ)⁻¹ * ((bad.image fun u => u.2.2).card : ℝ) + _ ≤ _
-  have hcomb : (bad.card : ℝ) / (Fintype.card X : ℝ) +
-      ((bad.card : ℝ) + ((T₁ + T₂ + 1 : ℕ) : ℝ)) / (Fintype.card R : ℝ) +
-      ((T₁ + T₂ + 1 : ℕ) : ℝ) / (Fintype.card X : ℝ) =
-      ((bad.card : ℝ) + ((T₁ + T₂ + 1 : ℕ) : ℝ)) *
-        (1 / (Fintype.card X : ℝ) + 1 / (Fintype.card R : ℝ)) := by ring
-  cast_linarith
+        exact mul_le_mul_of_nonneg_left
+          (sum_saltedLamportSlotExp_update_le H a s sk y hB₁ hB₂) ENNReal.toReal_nonneg).trans_eq ?_
+      simp only [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, ← Finset.mul_sum,
+        Probability.PMF.sum_toReal O.toPMF, one_mul, mul_left_comm, evalAgainstOracle,
+        Probability.PMF.bind_apply_toReal]) (by positivity)).trans_eq ?_)
+    rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← Finset.mul_sum]
+    field_simp [hR_pos.ne']
+  have hbad : ∑ x ∈ badX, ∑ H, (O.toPMF H).toReal *
+        Pr[(saltedLamportSlotExp a s sk (H (a, s, x)) B).run fun z => pure (H z)] ≤
+      (bad.card : ℝ) :=
+    (Finset.sum_le_sum fun _ _ => (Finset.sum_le_sum fun _ _ => mul_le_of_le_one_right
+      ENNReal.toReal_nonneg (Probability.PMF.toReal_apply_le_one _ _)).trans_eq
+      (Probability.PMF.sum_toReal _)).trans (by
+      simpa using (show (badX.card : ℝ) ≤ bad.card from by exact_mod_cast Finset.card_image_le))
+  have hsplit := (Finset.sum_sdiff (f := fun x => ∑ H, (O.toPMF H).toReal *
+    Pr[(saltedLamportSlotExp a s sk (H (a, s, x)) B).run fun z => pure (H z)])
+    (Finset.subset_univ badX)).symm.le.trans (add_le_add hgood hbad)
+  refine (mul_le_mul_of_nonneg_left hsplit (by positivity)).trans ?_
+  rw [mul_add, mul_add, ← mul_assoc, inv_mul_cancel₀ hX_pos.ne', one_mul,
+    ← div_eq_inv_mul, ← div_eq_inv_mul, ← div_eq_inv_mul]
+  have hdiv := div_le_div_of_nonneg_right
+    (evalAgainstOracle_saltedLamportSlot_sum_le O a s sk B hB₁ hB₂) hR_pos.le
+  linarith [show (bad.card : ℝ) / (Fintype.card X : ℝ) + ((bad.card : ℝ) +
+      ((T₁ + T₂ + 1 : ℕ) : ℝ)) / (Fintype.card R : ℝ) + ((T₁ + T₂ + 1 : ℕ) : ℝ) /
+      (Fintype.card X : ℝ) = ((bad.card : ℝ) + ((T₁ + T₂ + 1 : ℕ) : ℝ)) *
+      (1 / (Fintype.card X : ℝ) + 1 / (Fintype.card R : ℝ)) by ring]
 
-private theorem bfrom_winSlot_avg_le [Nonempty X] {P T₁ T₂ : ℕ}
+/-- Single-slot `BF-ROM` unforgeability bound: for any `P`-bit-fixing oracle `O`, salt `a`, and
+target slot `s`, averaging `saltedLamportSlotExp` over uniform secret keys `sk` and `O.toPMF`
+yields probability at most `(|bad(a, s)| + T1 + T2 + 1) * (1 / |X| + 1 / |R|)`. -/
+public theorem bfrom_saltedLamport_slot_le [Nonempty X] {P T₁ T₂ : ℕ}
     (O : BitFixingOracle (K × (ι × Bool) × X) R P) (a : K) (s : ι × Bool) (B : LAdv)
     (hB₁ : ∀ c, (B (Sum.inl c)).IsQueryBounded T₁)
     (hB₂ : ∀ c, (B (Sum.inr c)).IsQueryBounded T₂) :
-    let bad := O.fixed.filter fun u => u.1 = a ∧ u.2.1 = s
+    let bad := O.fixed.filter fun ⟨a', s', _⟩ => a' = a ∧ s' = s
     (Fintype.card (ι × Bool → X) : ℝ)⁻¹ * ∑ sk : ι × Bool → X,
       ∑ H, (O.toPMF H).toReal *
-        Pr[(winSlotProg a s sk (H (a, s, sk s)) B).run fun x => pure (H x)] ≤
+        Pr[(saltedLamportSlotExp a s sk (H (a, s, sk s)) B).run fun x => pure (H x)] ≤
       ((bad.card : ℝ) + ((T₁ + T₂ + 1 : ℕ) : ℝ)) *
         (1 / (Fintype.card X : ℝ) + 1 / (Fintype.card R : ℝ)) := by
   intro bad
   have h := congrArg (fun ν : PMF Bool => (ν true).toReal)
     (Probability.PMF.bind_uniformOfFintype_update s fun sk =>
       O.toPMF.bind fun H => ProbComp.eval
-        ((winSlotProg a s sk (H (a, s, sk s)) B).run fun z => pure (H z)))
-  simp only [Function.update_self, winSlotProg_update_sk, Probability.PMF.bind_apply_toReal,
-    Probability.PMF.uniformOfFintype_apply_toReal] at h
-  have hresamp :
-      (Fintype.card (ι × Bool → X) : ℝ)⁻¹ * ∑ sk : ι × Bool → X, ∑ H, (O.toPMF H).toReal *
-          Pr[(winSlotProg a s sk (H (a, s, sk s)) B).run fun z => pure (H z)] =
-      (Fintype.card (ι × Bool → X) : ℝ)⁻¹ * ∑ sk : ι × Bool → X,
-        (Fintype.card X : ℝ)⁻¹ * ∑ x : X, ∑ H, (O.toPMF H).toReal *
-          Pr[(winSlotProg a s sk (H (a, s, x)) B).run fun z => pure (H z)] := by
-    rw [Finset.mul_sum, h]
-    simp_rw [Finset.mul_sum]
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun sk _ => Finset.sum_congr rfl fun x _ =>
-      Finset.sum_congr rfl fun H _ => mul_left_comm _ _ _
-  rw [hresamp]
-  refine (mul_le_mul_of_nonneg_left
-    (Finset.sum_le_sum fun sk _ => bfrom_winSlot_fixed_sk_le O a s sk B hB₁ hB₂)
-    (by positivity)).trans_eq ?_
+        ((saltedLamportSlotExp a s sk (H (a, s, sk s)) B).run fun z => pure (H z)))
+  simp only [Function.update_self, saltedLamportSlotExp_update_sk,
+    Probability.PMF.bind_apply_toReal, Probability.PMF.uniformOfFintype_apply_toReal] at h
+  rw [Finset.mul_sum, h]
+  simp_rw [Finset.mul_sum]
+  rw [Finset.sum_comm]
+  refine (Finset.sum_le_sum (g := fun sk => (Fintype.card (ι × Bool → X) : ℝ)⁻¹ *
+      (((bad.card : ℝ) + ((T₁ + T₂ + 1 : ℕ) : ℝ)) *
+        (1 / (Fintype.card X : ℝ) + 1 / (Fintype.card R : ℝ)))) fun sk _ => by
+    simp_rw [mul_left_comm (Fintype.card X : ℝ)⁻¹ (Fintype.card (ι × Bool → X) : ℝ)⁻¹]
+    simp_rw [← Finset.mul_sum]
+    exact mul_le_mul_of_nonneg_left (bfrom_winSlot_fixed_sk_le O a s sk B hB₁ hB₂)
+      (by positivity)).trans_eq ?_
   rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
-    inv_mul_cancel₀ (by exact_mod_cast Fintype.card_ne_zero (α := ι × Bool → X)), one_mul]
+    mul_inv_cancel₀ (by exact_mod_cast Fintype.card_ne_zero (α := ι × Bool → X)), one_mul]
 
 end CylinderSlot
-
-private theorem run_saltedLamportExp_le [Fintype K] [Nonempty K] [Fintype X] [Nonempty X]
-    [Nonempty R] (H : K × (ι × Bool) × X → R) (B : LAdv) :
-    Pr[(saltedLamportExp B).run fun x => pure (H x)] ≤
-      (Fintype.card K : ℝ)⁻¹ * ∑ a : K, (Fintype.card (ι × Bool → X) : ℝ)⁻¹ *
-        ∑ sk : ι × Bool → X, ∑ s : ι × Bool,
-          Pr[(winSlotProg a s sk (H (a, s, sk s)) B).run fun x => pure (H x)] := by
-  unfold saltedLamportExp
-  rw [run_bind, run_sample, ProbComp.probability_bind]
-  simp only [ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal]
-  rw [← Finset.mul_sum]
-  refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun a _ => ?_)
-    (inv_nonneg.mpr (Nat.cast_nonneg (α := ℝ) _))
-  rw [run_bind, run_sample, ProbComp.probability_bind]
-  simp only [ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal]
-  rw [← Finset.mul_sum]
-  refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun sk _ => ?_)
-    (inv_nonneg.mpr (Nat.cast_nonneg (α := ℝ) _))
-  rw [← evalList_eq_foldr (fun s => (a, s, sk s)) (Classical.choice ‹Nonempty R›)]
-  simpa only [← verifyList_eq_foldr] using prob_run_saltedLamport_le_sum_slots H a sk B
 
 end SlotHelpers
 
@@ -979,8 +980,8 @@ public theorem bfrom_saltedLamport_le {K ι X R State : Type}
         (1 / (Fintype.card X : ℝ) + 1 / (Fintype.card R : ℝ)) := by
   have hK_pos : (0 : ℝ) < Fintype.card K := by exact_mod_cast Fintype.card_pos (α := K)
   have hpart : ∑ a : K, ∑ s : ι × Bool,
-      (O.fixed.filter fun u => u.1 = a ∧ u.2.1 = s).card = O.fixed.card := by
-    trans ∑ p : K × (ι × Bool), (O.fixed.filter fun u => (u.1, u.2.1) = p).card
+      (O.fixed.filter fun ⟨a', s', _⟩ => a' = a ∧ s' = s).card = O.fixed.card := by
+    trans ∑ p : K × (ι × Bool), (O.fixed.filter fun ⟨a', s', _⟩ => (a', s') = p).card
     · rw [Fintype.sum_prod_type]
       refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun s _ => ?_
       congr 1
@@ -989,10 +990,10 @@ public theorem bfrom_saltedLamport_le {K ι X R State : Type}
       (Fintype.card K : ℝ)⁻¹ * ∑ a : K, ∑ s : ι × Bool,
         (Fintype.card (ι × Bool → X) : ℝ)⁻¹ * ∑ sk : ι × Bool → X,
           ∑ H, (O.toPMF H).toReal *
-            Pr[(winSlotProg a s sk (H (a, s, sk s)) B).run fun x => pure (H x)] := by
+            Pr[(saltedLamportSlotExp a s sk (H (a, s, sk s)) B).run fun x => pure (H x)] := by
     rw [Game.coe_succProbability, bfromGame, evalAgainstOracle, Probability.PMF.bind_apply_toReal]
-    refine (Finset.sum_le_sum fun H _ =>
-      mul_le_mul_of_nonneg_left (run_saltedLamportExp_le H B) ENNReal.toReal_nonneg).trans_eq ?_
+    refine (Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left
+      (saltedLamportExp_run_le_sum_slots H B) ENNReal.toReal_nonneg).trans_eq ?_
     simp_rw [Finset.mul_sum]
     rw [Finset.sum_comm]
     refine Finset.sum_congr rfl fun a _ => ?_
@@ -1002,23 +1003,23 @@ public theorem bfrom_saltedLamport_le {K ι X R State : Type}
     exact Finset.sum_congr rfl fun s _ => Finset.sum_congr rfl fun sk _ =>
       Finset.sum_congr rfl fun H _ => by ring
   refine hsplit.trans ((mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun a _ =>
-    Finset.sum_le_sum fun s _ => bfrom_winSlot_avg_le O a s B hB₁ hB₂) (by positivity)).trans ?_)
+    Finset.sum_le_sum fun s _ => bfrom_saltedLamport_slot_le O a s B hB₁ hB₂) (by positivity)).trans
+    ?_)
   have hsum_cast : (∑ a : K, ∑ s : ι × Bool,
-      ((O.fixed.filter fun u => u.1 = a ∧ u.2.1 = s).card : ℝ)) ≤ (P : ℝ) := by
+      ((O.fixed.filter fun ⟨a', s', _⟩ => a' = a ∧ s' = s).card : ℝ)) ≤ (P : ℝ) := by
     exact_mod_cast hpart.trans_le O.card_le
-  have hlhs : (Fintype.card K : ℝ)⁻¹ * ∑ a : K, ∑ s : ι × Bool,
-      (((O.fixed.filter fun u => u.1 = a ∧ u.2.1 = s).card : ℝ) + ((T₁ + T₂ + 1 : ℕ) : ℝ)) *
+  rw [show (Fintype.card K : ℝ)⁻¹ * ∑ a : K, ∑ s : ι × Bool,
+      (((O.fixed.filter fun ⟨a', s', _⟩ => a' = a ∧ s' = s).card : ℝ) + ((T₁ + T₂ + 1 : ℕ) : ℝ)) *
         (1 / (Fintype.card X : ℝ) + 1 / (Fintype.card R : ℝ)) =
       ((∑ a : K, ∑ s : ι × Bool,
-          ((O.fixed.filter fun u => u.1 = a ∧ u.2.1 = s).card : ℝ)) / (Fintype.card K : ℝ) +
+          ((O.fixed.filter fun ⟨a', s', _⟩ => a' = a ∧ s' = s).card : ℝ)) / (Fintype.card K : ℝ) +
         2 * (Fintype.card ι : ℝ) * ((T₁ + T₂ + 1 : ℕ) : ℝ)) *
-        (1 / (Fintype.card X : ℝ) + 1 / (Fintype.card R : ℝ)) := by
+        (1 / (Fintype.card X : ℝ) + 1 / (Fintype.card R : ℝ)) from by
     simp only [← Finset.sum_mul, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ,
       Fintype.card_prod, Fintype.card_bool, nsmul_eq_mul]
     field_simp [hK_pos.ne']
     push_cast
-    ring
-  rw [hlhs]
+    ring]
   gcongr
 
 /-- **AI-ROM Salted Lamport OTS Unforgeability Bound.** -/
@@ -1029,22 +1030,33 @@ public theorem airom_saltedLamport_le {K ι X R State : Type}
     (A : AIROMAdversary (K × (ι × Bool) × X) R S
       ((K × (ι × Bool → R)) ⊕ (State × (ι → X)))
       (((ι → Bool) × State) ⊕ ((ι → Bool) × (ι → X))))
-    (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack : ℝ} (hslack : 0 < slack) :
+    (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack : ℝ} :
     (Game.succProbability (saltedLamportGame A) : ℝ) ≤
       Real.exp (Real.log 2 * ((S : ℝ) + slack) *
           ((2 * T + 3 * Fintype.card ι : ℕ) : ℝ) / (P : ℝ)) *
           (((P : ℝ) / (Fintype.card K : ℝ) +
             2 * (Fintype.card ι : ℝ) * ((2 * T + 1 : ℕ) : ℝ)) *
             (1 / (Fintype.card X : ℝ) + 1 / (Fintype.card R : ℝ))) +
-        (2 : ℝ) ^ (-slack) :=
-  airom_to_bfrom_search_of_le saltedLamportExp
-    (fun _ hB =>
-      (isQueryBounded_saltedLamportExp (fun c => hB (.inl c)) (fun c => hB (.inr c))).mono
-        (by omega))
-    A hA hP hslack fun O σ => by
-      simpa only [Game.coe_succProbability, show T + T + 1 = 2 * T + 1 by omega] using
-        bfrom_saltedLamport_le O (A.online σ)
-          (fun c => hA.online_bounded σ (.inl c)) (fun c => hA.online_bounded σ (.inr c))
+        (2 : ℝ) ^ (-slack) := by
+  by_cases hslack : 0 < slack
+  · exact airom_to_bfrom_search_of_le saltedLamportExp
+      (fun _ hB =>
+        (isQueryBounded_saltedLamportExp (fun c => hB (.inl c)) (fun c => hB (.inr c))).mono
+          (by omega))
+      A hA hP hslack fun O σ => by
+        simpa only [Game.coe_succProbability, show T + T + 1 = 2 * T + 1 by omega] using
+          bfrom_saltedLamport_le O (A.online σ)
+            (fun c => hA.online_bounded σ (.inl c)) (fun c => hA.online_bounded σ (.inr c))
+  · have h1 : (Game.succProbability (saltedLamportGame A) : ℝ) ≤ 1 :=
+      NNReal.coe_le_one.mpr (Game.succProbability_le_one _)
+    have h2 : (1 : ℝ) ≤ (2 : ℝ) ^ (-slack) :=
+      Real.one_le_rpow (by norm_num) (neg_nonneg.mpr (not_lt.mp hslack))
+    have hpos : 0 ≤ Real.exp (Real.log 2 * ((S : ℝ) + slack) *
+        ((2 * T + 3 * Fintype.card ι : ℕ) : ℝ) / (P : ℝ)) *
+        (((P : ℝ) / (Fintype.card K : ℝ) +
+          2 * (Fintype.card ι : ℝ) * ((2 * T + 1 : ℕ) : ℝ)) *
+          (1 / (Fintype.card X : ℝ) + 1 / (Fintype.card R : ℝ))) := by positivity
+    linarith
 
 /-- **AI-ROM Salted Lamport OTS Unforgeability Bound in the Standard Regime
 `(S + slack) * (2 * T + 3 * |iota|) <= P`.** -/
@@ -1055,37 +1067,44 @@ public theorem airom_saltedLamport_le_two {K ι X R State : Type}
     (A : AIROMAdversary (K × (ι × Bool) × X) R S
       ((K × (ι × Bool → R)) ⊕ (State × (ι → X)))
       (((ι → Bool) × State) ⊕ ((ι → Bool) × (ι → X))))
-    (hA : A.IsQueryBounded T) {slack : ℝ} (hslack : 0 < slack)
+    (hA : A.IsQueryBounded T) {slack : ℝ}
     (hregime : ((S : ℝ) + slack) * ((2 * T + 3 * Fintype.card ι : ℕ) : ℝ) ≤ (P : ℝ)) :
     (Game.succProbability (saltedLamportGame A) : ℝ) ≤
       2 * (((P : ℝ) / (Fintype.card K : ℝ) +
             2 * (Fintype.card ι : ℝ) * ((2 * T + 1 : ℕ) : ℝ)) *
             (1 / (Fintype.card X : ℝ) + 1 / (Fintype.card R : ℝ))) +
         (2 : ℝ) ^ (-slack) := by
-  by_cases hT0 : 2 * T + 3 * Fintype.card ι = 0
-  · have : IsEmpty ι := Fintype.card_eq_zero_iff.mp (by omega)
-    have hzero : (Game.succProbability (saltedLamportGame A) : ℝ) = 0 := by
-      refine le_antisymm ?_ (NNReal.coe_nonneg _)
-      rw [Game.coe_succProbability, saltedLamportGame, airomGame, Probability.PMF.bind_apply_toReal]
-      refine (Finset.sum_le_sum (g := fun _ => (0 : ℝ)) fun H _ => ?_).trans_eq
-        Finset.sum_const_zero
-      refine (mul_le_mul_of_nonneg_left
-        ((run_saltedLamportExp_le H (A.online (A.preprocess H))).trans_eq ?_)
-        ENNReal.toReal_nonneg).trans_eq (mul_zero _)
-      simp only [Finset.univ_eq_empty, Finset.sum_empty, Finset.sum_const_zero, mul_zero]
-    rw [hzero]
-    positivity
-  · have hT_pos : (0 : ℝ) < ((2 * T + 3 * Fintype.card ι : ℕ) : ℝ) := by
-      exact_mod_cast Nat.pos_of_ne_zero hT0
-    have hP_pos : (0 : ℝ) < (P : ℝ) := lt_of_lt_of_le (mul_pos (by positivity) hT_pos) hregime
-    have hP : 1 ≤ P := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hP_pos
-    have hexp_le : Real.exp (Real.log 2 * ((S : ℝ) + slack) *
-        ((2 * T + 3 * Fintype.card ι : ℕ) : ℝ) / (P : ℝ)) ≤ 2 :=
-      (Real.exp_le_exp.mpr ((div_le_iff₀ hP_pos).mpr
-        (by nlinarith [Real.log_nonneg (by norm_num : (1 : ℝ) ≤ 2)]))).trans_eq
-        (Real.exp_log two_pos)
-    exact (airom_saltedLamport_le A hA hP hslack).trans
-      (add_le_add (mul_le_mul_of_nonneg_right hexp_le (by positivity)) le_rfl)
+  by_cases hslack : 0 < slack
+  · have hbf : (bfromMaxSucc (K × (ι × Bool) × X) R P T
+        (saltedLamportExp (State := State)) : ℝ) ≤
+        ((P : ℝ) / (Fintype.card K : ℝ) +
+          2 * (Fintype.card ι : ℝ) * ((2 * T + 1 : ℕ) : ℝ)) *
+          (1 / (Fintype.card X : ℝ) + 1 / (Fintype.card R : ℝ)) := by
+      let bound : ℝ≥0 := ((P : ℝ≥0) / (Fintype.card K : ℝ≥0) +
+        2 * (Fintype.card ι : ℝ≥0) * ((2 * T + 1 : ℕ) : ℝ≥0)) *
+        (1 / (Fintype.card X : ℝ≥0) + 1 / (Fintype.card R : ℝ≥0))
+      have hle : bfromMaxSucc (K × (ι × Bool) × X) R P T
+          (saltedLamportExp (State := State)) ≤ bound :=
+        bfromMaxSucc_le fun O B hB => by
+          rw [← NNReal.coe_le_coe]
+          simpa [bound, show T + T + 1 = 2 * T + 1 by omega] using
+            bfrom_saltedLamport_le O B (fun c => hB (.inl c)) (fun c => hB (.inr c))
+      simpa [bound] using NNReal.coe_le_coe.mpr hle
+    unfold saltedLamportGame
+    exact (airom_to_bfrom_search_two (saltedLamportExp (State := State))
+      (fun _ hB =>
+        (isQueryBounded_saltedLamportExp (fun c => hB (.inl c)) (fun c => hB (.inr c))).mono
+          (by omega))
+      A hA hslack hregime).trans
+      (add_le_add (mul_le_mul_of_nonneg_left hbf zero_le_two) le_rfl)
+  · have h1 : (Game.succProbability (saltedLamportGame A) : ℝ) ≤ 1 :=
+      NNReal.coe_le_one.mpr (Game.succProbability_le_one _)
+    have h2 : (1 : ℝ) ≤ (2 : ℝ) ^ (-slack) :=
+      Real.one_le_rpow (by norm_num) (neg_nonneg.mpr (not_lt.mp hslack))
+    have hpos : 0 ≤ 2 * (((P : ℝ) / (Fintype.card K : ℝ) +
+        2 * (Fintype.card ι : ℝ) * ((2 * T + 1 : ℕ) : ℝ)) *
+        (1 / (Fintype.card X : ℝ) + 1 / (Fintype.card R : ℝ))) := by positivity
+    linarith
 
 /-- **Asymptotic `AI-ROM` Salted Lamport OTS Unforgeability.** -/
 public theorem negligible_airom_saltedLamport
@@ -1119,61 +1138,35 @@ public theorem negligible_airom_saltedLamport
         (poly n : ℝ) / (2 : ℝ) ^ n + ((2 : ℝ) ^ (n + 1))⁻¹ := by
     filter_upwards [hKX, hKR, hX, hR] with n hKXn hKRn hXn hRn
     set P : ℕ := (S n + (n + 1)) * q n
-    have hb := airom_saltedLamport_le_two (A n) (hA n) (P := P)
-      (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) (le_of_eq (by
-        dsimp only [P, q]
-        push_cast
-        ring))
+    have hb := airom_saltedLamport_le_two (A n) (hA n) (P := P) (slack := ((n + 1 : ℕ) : ℝ))
+      (le_of_eq (by rw [← Nat.cast_add, ← Nat.cast_mul]))
     rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
     have hdiv (D : ℕ) (hKD : (S n + n + 1) * 2 ^ n ≤ Fintype.card (K n) * D) (hD : 2 ^ n ≤ D) :
         ((P : ℝ) / (Fintype.card (K n) : ℝ) +
           2 * (Fintype.card (ι n) : ℝ) * ((2 * T n + 1 : ℕ) : ℝ)) * (1 / (D : ℝ)) ≤
           ((q n + 2 * Fintype.card (ι n) * (2 * T n + 1) : ℕ) : ℝ) / (2 : ℝ) ^ n := by
-      have hKD' : ((S n + (n + 1) : ℕ) : ℝ) * (2 : ℝ) ^ n ≤
-          (Fintype.card (K n) : ℝ) * (D : ℝ) := by exact_mod_cast (add_assoc (S n) n 1 ▸ hKD)
       have hD' : (2 : ℝ) ^ n ≤ (D : ℝ) := by exact_mod_cast hD
       have hD_pos : (0 : ℝ) < (D : ℝ) := lt_of_lt_of_le (by positivity) hD'
       have hK_pos : (0 : ℝ) < Fintype.card (K n) := by exact_mod_cast Fintype.card_pos (α := K n)
-      have h1 : (P : ℝ) / ((Fintype.card (K n) : ℝ) * (D : ℝ)) ≤ (q n : ℝ) / (2 : ℝ) ^ n := by
+      have h1 : (P : ℝ) / ((Fintype.card (K n) : ℝ) * D) ≤ (q n : ℝ) / (2 : ℝ) ^ n := by
         rw [div_le_div_iff₀ (mul_pos hK_pos hD_pos) (by positivity)]
-        calc (P : ℝ) * (2 : ℝ) ^ n
-            = (((S n + (n + 1) : ℕ) : ℝ) * (2 : ℝ) ^ n) * (q n : ℝ) := by
-              dsimp only [P]
-              push_cast
-              ring
-          _ ≤ ((Fintype.card (K n) : ℝ) * (D : ℝ)) * (q n : ℝ) :=
-              mul_le_mul_of_nonneg_right hKD' (Nat.cast_nonneg _)
-          _ = (q n : ℝ) * ((Fintype.card (K n) : ℝ) * (D : ℝ)) := by ring
-      have h2 : 2 * (Fintype.card (ι n) : ℝ) * ((2 * T n + 1 : ℕ) : ℝ) / (D : ℝ) ≤
+        have hKD' : ((S n + (n + 1) : ℕ) : ℝ) * (2 : ℝ) ^ n ≤ (Fintype.card (K n) : ℝ) * D := by
+          exact_mod_cast add_assoc (S n) n 1 ▸ hKD
+        nlinarith [Nat.cast_mul (α := ℝ) (S n + (n + 1)) (q n)]
+      have h2 : 2 * (Fintype.card (ι n) : ℝ) * ((2 * T n + 1 : ℕ) : ℝ) / D ≤
           2 * (Fintype.card (ι n) : ℝ) * ((2 * T n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n := by gcongr
-      have hadd := add_le_add h1 h2
-      rw [show (P : ℝ) / ((Fintype.card (K n) : ℝ) * (D : ℝ)) +
-          2 * (Fintype.card (ι n) : ℝ) * ((2 * T n + 1 : ℕ) : ℝ) / (D : ℝ) =
-          ((P : ℝ) / (Fintype.card (K n) : ℝ) +
-            2 * (Fintype.card (ι n) : ℝ) * ((2 * T n + 1 : ℕ) : ℝ)) * (1 / (D : ℝ)) by ring,
-        show (q n : ℝ) / (2 : ℝ) ^ n +
-          2 * (Fintype.card (ι n) : ℝ) * ((2 * T n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n =
-          ((q n + 2 * Fintype.card (ι n) * (2 * T n + 1) : ℕ) : ℝ) / (2 : ℝ) ^ n by
-          push_cast
-          ring] at hadd
-      exact hadd
+      refine (le_of_eq (by ring)).trans ((add_le_add h1 h2).trans_eq (by
+        push_cast
+        ring))
     have htX := hdiv (Fintype.card (X n)) hKXn hXn
     have htR := hdiv (Fintype.card (R n)) hKRn hRn
     have hrhs : 4 * (((q n + 2 * Fintype.card (ι n) * (2 * T n + 1) : ℕ) : ℝ) / (2 : ℝ) ^ n) =
         (poly n : ℝ) / (2 : ℝ) ^ n := by
-      dsimp only [poly]
-      push_cast
-      ring
+      rw [← mul_div_assoc, ← Nat.cast_ofNat, ← Nat.cast_mul]
     linarith
   negligible eventually hle
 
 /-! ### Unsalted Fixed-Advice Separation Witness -/
-
-private noncomputable def unsaltedLamportEmb {ι X R : Type}
-    [Fintype ι] [DecidableEq ι] [Fintype X] [Fintype R] [DecidableEq R]
-    {S : ℕ} (hS : Fintype.card (ι × R → X) ≤ 2 ^ S) : (ι × R → X) ↪ BitString S :=
-  open scoped Classical in
-  Classical.choice (Function.Embedding.nonempty_of_card_le (by simpa [Fintype.card_fun] using hS))
 
 private noncomputable def unsaltedLamportTable {ι X R : Type} [Nonempty X]
     (H : Unit × (ι × Bool) × X → R) : ι × R → X :=
@@ -1188,13 +1181,16 @@ public noncomputable def unsaltedLamportTableAdversary {ι X R : Type}
     (hS : Fintype.card (ι × R → X) ≤ 2 ^ S) :
     AIROMAdversary (Unit × (ι × Bool) × X) R S
       ((Unit × (ι × Bool → R)) ⊕ ((ι × Bool → R) × (ι → X)))
-      (((ι → Bool) × (ι × Bool → R)) ⊕ ((ι → Bool) × (ι → X))) where
-  preprocess H := unsaltedLamportEmb hS (unsaltedLamportTable H)
-  online σ c :=
-    match c with
-    | .inl (_, pk) => pure (Sum.inl (fun _ => false, pk))
-    | .inr (pk, _) => pure (Sum.inr (fun _ => true,
-        fun i => Function.invFun (unsaltedLamportEmb hS) σ (i, pk (i, true))))
+      (((ι → Bool) × (ι × Bool → R)) ⊕ ((ι → Bool) × (ι → X))) :=
+  open scoped Classical in
+  let emb : (ι × R → X) ↪ BitString S :=
+    Classical.choice (Function.Embedding.nonempty_of_card_le (by simpa [Fintype.card_fun] using hS))
+  { preprocess := fun H => emb (unsaltedLamportTable H)
+    online := fun σ c =>
+      match c with
+      | .inl (_, pk) => pure (Sum.inl (fun _ => false, pk))
+      | .inr (pk, _) => pure (Sum.inr (fun _ => true,
+          fun i => Function.invFun emb σ (i, pk (i, true)))) }
 
 /-- `unsaltedLamportTableAdversary` makes zero online random-oracle queries. -/
 @[simp] public theorem unsaltedLamportTableAdversary_isQueryBounded {ι X R : Type}
@@ -1214,6 +1210,8 @@ public theorem succProbability_unsaltedLamportTableAdversary_eq_one {ι X R : Ty
     (hS : Fintype.card (ι × R → X) ≤ 2 ^ S) :
     Game.succProbability (saltedLamportGame (unsaltedLamportTableAdversary hS)) = 1 := by
   classical
+  let emb : (ι × R → X) ↪ BitString S :=
+    Classical.choice (Function.Embedding.nonempty_of_card_le (by simpa [Fintype.card_fun] using hS))
   have hgame : saltedLamportGame (unsaltedLamportTableAdversary hS) = PMF.pure true := by
     unfold saltedLamportGame airomGame saltedLamportExp unsaltedLamportTableAdversary
     simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
@@ -1227,8 +1225,7 @@ public theorem succProbability_unsaltedLamportTableAdversary_eq_one {ι X R : Ty
     rw [← evalList_eq_foldr, run_evalList, ProbComp.eval_pure, PMF.pure_bind]
     simp only [run_pure, ProbComp.eval_pure, PMF.pure_bind, Finset.mem_toList, Finset.mem_univ,
       ↓reduceIte]
-    have hinv := Function.leftInverse_invFun (unsaltedLamportEmb hS).injective
-      (unsaltedLamportTable H)
+    have hinv := Function.leftInverse_invFun emb.injective (unsaltedLamportTable H)
     have hne : (fun _ : ι => true) ≠ (fun _ : ι => false) := fun h => by
       have := congrFun h (Classical.choice ‹Nonempty ι›)
       simp at this
@@ -1275,7 +1272,9 @@ public theorem salted_vs_unsalted_ots_separation :
       succProbability_unsaltedLamportTableAdversary_eq_one hS⟩
   · intro State A hA
     have h := airom_saltedLamport_le_two (T := 0) (P := 1164) (slack := 4)
-      A hA (by norm_num) (by simp; norm_num)
+      A hA (by
+        simp
+        norm_num)
     have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by
       rw [Real.rpow_neg zero_le_two]
       norm_num
@@ -1289,8 +1288,9 @@ private example :
       ({ fixed := ∅, card_le := by simp, vals := fun _ => 0 } :
         BitFixingOracle (Fin 16 × (Unit × Bool) × Fin 8) (Fin 8) 2)
       saltedLamportExp (fun _ => pure (Sum.inl (fun _ => false, ())))) : ℝ) ≤ 17 / 32 :=
-  (bfrom_saltedLamport_le _ _ (fun _ => .pure _ 0) (fun _ => .pure _ 0)).trans_eq
-    (by simp; norm_num)
+  (bfrom_saltedLamport_le _ _ (fun _ => .pure _ 0) (fun _ => .pure _ 0)).trans_eq (by
+    simp
+    norm_num)
 
 private example :
     Game.succProbability (saltedLamportGame
