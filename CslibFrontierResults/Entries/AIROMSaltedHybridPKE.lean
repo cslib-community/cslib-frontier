@@ -36,7 +36,7 @@ register_result "airom-salted-hybrid-pke-defs" where
     definitions (neither SK nor inv appears in any security game)."
 
 register_result "airom-salted-hybrid-pke-security" where
-  title := "Concrete BF-ROM and AI-ROM IND-CPA bounds for salted hybrid KEM-DEM PKE"
+  title := "Concrete BF-ROM reductions and AI-ROM presampling steps for salted hybrid KEM-DEM PKE"
   topic := "cryptography"
   original := true
   sources := []
@@ -44,30 +44,41 @@ register_result "airom-salted-hybrid-pke-security" where
     Cslib.Crypto.AIROM.bfrom_saltedHybridPKERealRand_le,
     Cslib.Crypto.AIROM.bfrom_saltedHybridPKERealRand_uniformPK_le,
     Cslib.Crypto.AIROM.bfrom_saltedHybridPKELR_le,
-    Cslib.Crypto.AIROM.airom_saltedHybridPKERealRand_le,
-    Cslib.Crypto.AIROM.airom_saltedHybridPKERealRand_uniformPK_le,
-    Cslib.Crypto.AIROM.airom_saltedHybridPKELR_le
+    Cslib.Crypto.AIROM.airom_saltedHybridPKERealRand_le_of_hybridInv_le,
+    Cslib.Crypto.AIROM.airom_saltedHybridPKERealRand_uniformPK_le_of_hybridInv_le,
+    Cslib.Crypto.AIROM.airom_saltedHybridPKELR_le_of_hybridInv_le
   ]
   review := .recorded
   scope := "Concrete (P, T)-BF-ROM reductions for IND$-CPA (arbitrary and uniform pkGen) and \
-    left-vs-right IND-CPA of salted random-oracle hybrid KEM-DEM PKE to the forward-only \
-    one-wayness inversion experiment saltedOWFInvExperiment, each yielding a single uniform \
-    2 * T-query inverter independent of O, advice, message selector, and trapdoor sk, lifted to \
-    concrete (S, T)-AI-ROM bounds via Coretti-Dodis-Guo-Steinberger bit-fixing presampling."
+    left-vs-right IND-CPA of salted random-oracle hybrid KEM-DEM PKE to saltedOWFInvExperiment \
+    against the explicit 2 * T-query reduction hybridInvRed (isQueryBounded_hybridInvRed, \
+    independent of P, O, advice, message selector, and trapdoor sk, with no computational \
+    efficiency certificate), plus intermediate rule-2 (S, T)-AI-ROM presampling steps \
+    (airom_*_of_hybridInv_le, not standalone security theorems). Because AIROMAdversary is \
+    computationally unbounded, each AI-ROM theorem assumes a bound directly on the proof-built \
+    reduction hybridInvRed T (A.online sigma) without an adversary efficiency class or inverter \
+    efficiency witness; computational one-wayness security remains open. Moreover, \
+    saltedHybridPKERandExp retains honest fwd pk x in ct.kem, so full ciphertext pseudorandomness \
+    requires bijective fwd pk."
 
 register_result "airom-salted-hybrid-pke-asymptotic" where
-  title := "Asymptotic AI-ROM IND-CPA security of salted hybrid KEM-DEM PKE"
+  title := "Asymptotic AI-ROM presampling reduction steps for salted hybrid KEM-DEM PKE"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.AIROM.negligible_airom_saltedHybridPKERealRand,
-    Cslib.Crypto.AIROM.negligible_airom_saltedHybridPKELR
+    Cslib.Crypto.AIROM.negligible_airom_saltedHybridPKERealRand_of_hybridInv_le,
+    Cslib.Crypto.AIROM.negligible_airom_saltedHybridPKELR_of_hybridInv_le
   ]
   review := .recorded
-  scope := "Asymptotic Negligible IND$-CPA and left-vs-right IND-CPA security lifts using \
-    polynomial-factor presampling budgets P_d(n) = (n + 1)^(d + 1) * (S n + n + 1) * (2 * T n + 2) \
-    via negligible_iff_eventually_le_inv_pow."
+  scope := "Intermediate rule-2 asymptotic Negligible reduction steps (not standalone \
+    computational IND$-CPA or IND-CPA security theorems) using polynomial-factor presampling \
+    budgets Q_d(n) = if S n = 0 then 0 else (n + 1)^(d + 1) * (S n + n + 1) * (2 * T n + 2) via \
+    negligible_iff_eventually_le_inv_pow and salt hypothesis Negligible (S n / |Salt n|). \
+    AIROMAdversary is computationally unbounded, both theorems assume a Negligible bound directly \
+    on the proof-built reduction hybridInvRed (T n) ((A n).online (sigma n)) without an \
+    adversary efficiency class or inverter efficiency witness, and computational one-wayness \
+    security remains open. Includes a closed T = 1, S = 1 non-vacuity witness."
 
 register_result "airom-salted-hybrid-pke-separation" where
   title := "Salted vs. unsalted AI-ROM separation for hybrid KEM-DEM PKE"

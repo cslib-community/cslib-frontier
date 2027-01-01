@@ -40,6 +40,7 @@ over `(Salt x K x X -> R)` random oracles:
 * Unsalted-table hitting, embedding, expected-image-size, and 3-way majority-bit helpers
   (`tableEmb`, `prob_uniformOracle_exists_eq`, `expected_image_card_uniformOracle`,
   `image_card_le_sum_extend`, `prob_uniformOracle_majBit_agree`).
+* Shared uniform-average and first-bit helpers (`avg_mem_unit`, `pmf_uniform_first_bit_beq`).
 -/
 
 namespace Cslib.Crypto.AIROM
@@ -897,5 +898,26 @@ public theorem prob_uniformOracle_majBit_agree {D : Type} [Fintype D] [Decidable
     cases b0 <;> exact_mod_cast majBit_agree_avg _
   rw [hm]
   cases b0 <;> norm_num
+
+/-! ### Uniform-Average and First-Bit Helpers -/
+
+/-- A uniform average of `[0, 1]`-valued scores over a nonempty finite type lies in `[0, 1]`. -/
+public theorem avg_mem_unit {K : Type*} [Fintype K] [Nonempty K]
+    (x : K → ℝ) (hx : ∀ k, 0 ≤ x k ∧ x k ≤ 1) :
+    0 ≤ (Fintype.card K : ℝ)⁻¹ * ∑ k : K, x k ∧ (Fintype.card K : ℝ)⁻¹ * ∑ k : K, x k ≤ 1 := by
+  have hK_pos : (0 : ℝ) < Fintype.card K := by exact_mod_cast Fintype.card_pos (α := K)
+  refine ⟨mul_nonneg (by positivity) (Finset.sum_nonneg fun k _ => (hx k).1),
+    (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun k _ => (hx k).2)
+      (by positivity)).trans_eq (by simp [hK_pos.ne'])⟩
+
+/-- Under a uniform `BitString (mLen + 1)`, the first bit equals `b` with probability `1 / 2`. -/
+public theorem pmf_uniform_first_bit_beq {mLen : ℕ} (b : Bool) :
+    ((PMF.uniformOfFintype (BitString (mLen + 1))).bind
+      fun ct => PMF.pure (ct 0 == b)) true = 2⁻¹ := by
+  have hm := Probability.PMF.uniformOfFintype_pi_map_eval (π := fun _ : Fin (mLen + 1) => Bool) 0
+  have hcomp : (fun ct : BitString (mLen + 1) => PMF.pure (ct 0 == b)) =
+      (fun x : Bool => PMF.pure (x == b)) ∘ (fun ct => ct 0) := rfl
+  rw [hcomp, ← PMF.bind_map, hm, PMF.bind_apply, tsum_bool]
+  cases b <;> simp [PMF.uniformOfFintype_apply]
 
 end Cslib.Crypto.AIROM

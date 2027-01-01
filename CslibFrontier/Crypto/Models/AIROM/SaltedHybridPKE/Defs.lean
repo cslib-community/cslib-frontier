@@ -181,7 +181,8 @@ public abbrev SaltedHybridAdversary (Salt PK X State Req β : Type) (n S : ℕ) 
   saltedHybridPKERealSelExp pkGen fwd id B
 
 /-- Ideal two-stage `IND$-CPA` experiment: keep the honest KEM component `fwd pk x` and replace
-both body and tag with independent uniform bit strings. -/
+both body and tag with independent uniform bit strings. Because `ct.kem = fwd pk x` is retained
+verbatim, full ciphertext pseudorandomness (including `ct.kem`) requires bijective `fwd pk`. -/
 @[expose] public noncomputable def saltedHybridPKERandExp
     {Salt PK X State Req : Type} {n : ℕ}
     [Fintype Salt] [Nonempty Salt] [Fintype X] [Nonempty X]

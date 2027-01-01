@@ -8,34 +8,43 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedHybridPKE.Defs
-import CslibFrontier.Crypto.Models.AIROM.SaltedHybridPKE.Slice
+public import CslibFrontier.Crypto.Models.AIROM.SaltedHybridPKE.Slice
 import CslibFrontier.Languages.Probabilistic.Oracle.RunLogAgree
+import CslibFrontier.Probability.PMF.PowerExpect
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
-# Concrete `BF-ROM` and `AI-ROM` `IND-CPA` Security of Salted Hybrid KEM-DEM PKE
+# Concrete `BF-ROM` Reductions and `AI-ROM` Presampling Steps for Salted Hybrid KEM-DEM PKE
 
-This module proves concrete `(P, T)`-`BF-ROM` and `(S, T)`-`AI-ROM` reductions for `IND$-CPA` and
-left-vs-right `IND-CPA` of the salted random-oracle hybrid KEM-DEM scheme defined in
+This module proves concrete `(P, T)`-`BF-ROM` reductions for `IND$-CPA` and left-vs-right
+`IND-CPA` of the salted random-oracle hybrid KEM-DEM scheme defined in
 `CslibFrontier.Crypto.Models.AIROM.SaltedHybridPKE.Defs`, reducing uniformly to the forward-only
-one-wayness inversion experiment `saltedOWFInvExperiment`.
+one-wayness inversion experiment `saltedOWFInvExperiment` against the explicit `2 * T`-query
+reduction `hybridInvRed` (`isQueryBounded_hybridInvRed`, independent of `P`, `O`, advice, message
+selector, and trapdoor `sk`).
 
-Each reduction yields a single uniform `2 * T`-query inverter (independent of `P`, `O`, advice,
-message selector, and trapdoor `sk`). A closed non-vacuity example exercises `T = 1` with a bound
-strictly `< 1`.
+The three `AI-ROM` theorems (`airom_*_of_hybridInv_le`) are rule-2 intermediate reduction steps
+rather than standalone computational security theorems: `AIROMAdversary` is computationally
+unbounded (bounded only by advice size `S` and online query count `T`), each theorem assumes a
+bound `hε` directly on the proof-built reduction `hybridInvRed T (A.online σ)` without an
+adversary efficiency class (`IsOraclePPT`/circuit bound) or inverter efficiency witness, and
+computational one-wayness security remains open. Note also that `saltedHybridPKERandExp` retains
+the honest KEM component `fwd pk x` in `ct.kem`, so full ciphertext pseudorandomness requires
+bijective `fwd pk`. A closed non-vacuity example exercises `T = 1` with a bound strictly `< 1`.
 
 ## Main results
 
 * `Cslib.Crypto.AIROM.bfrom_saltedHybridPKERealRand_le`,
   `Cslib.Crypto.AIROM.bfrom_saltedHybridPKERealRand_uniformPK_le`: concrete `(P, T)`-`BF-ROM`
-  `IND$-CPA` reductions (arbitrary and uniform `pkGen`).
+  `IND$-CPA` reductions naming `hybridInvRed` explicitly (arbitrary and uniform `pkGen`).
 * `Cslib.Crypto.AIROM.bfrom_saltedHybridPKELR_le`: concrete `(P, T)`-`BF-ROM` left-vs-right
-  `IND-CPA` reduction.
-* `Cslib.Crypto.AIROM.airom_saltedHybridPKERealRand_le`,
-  `Cslib.Crypto.AIROM.airom_saltedHybridPKERealRand_uniformPK_le`,
-  `Cslib.Crypto.AIROM.airom_saltedHybridPKELR_le`: concrete `(S, T)`-`AI-ROM` lifts.
+  `IND-CPA` reduction naming `hybridInvRed` explicitly.
+* `Cslib.Crypto.AIROM.airom_saltedHybridPKERealRand_le_of_hybridInv_le`,
+  `Cslib.Crypto.AIROM.airom_saltedHybridPKERealRand_uniformPK_le_of_hybridInv_le`,
+  `Cslib.Crypto.AIROM.airom_saltedHybridPKELR_le_of_hybridInv_le`: concrete `(S, T)`-`AI-ROM`
+  rule-2 presampling steps conditioned on `hybridInvRed`.
 -/
 
 namespace Cslib.Crypto.AIROM
@@ -46,14 +55,6 @@ open scoped NNReal ENNReal Probability
 section Helpers
 
 variable {Salt PK X State Req : Type} {n : ℕ}
-
-private theorem avg_unif_mem_Icc {ι : Type} [Fintype ι] [Nonempty ι] (q : ι → ℝ)
-    (hq : ∀ i, 0 ≤ q i ∧ q i ≤ 1) :
-    0 ≤ (Fintype.card ι : ℝ)⁻¹ * ∑ i, q i ∧ (Fintype.card ι : ℝ)⁻¹ * ∑ i, q i ≤ 1 :=
-  ⟨mul_nonneg (by positivity) (Finset.sum_nonneg fun i _ => (hq i).1),
-    (mul_le_mul_of_nonneg_left (Finset.sum_le_sum (s := Finset.univ) fun i _ => (hq i).2)
-      (by positivity)).trans_eq (by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-        mul_one, inv_mul_cancel₀ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)])⟩
 
 private theorem abs_avg_unif_two_le {ι₁ ι₂ ι₃ : Type} [Fintype ι₁] [Fintype ι₂] [Fintype ι₃]
     (u w : ι₃ → ℝ) (hu : ∀ f, 0 ≤ u f) (hw : ∀ f, 0 ≤ w f)
@@ -163,7 +164,8 @@ private theorem sum_exp_runLog_eq_tsum {ι α : Type} [Fintype ι] (u : ι → �
       ∑' z, ∑ f, u f * ((ProbComp.eval (p f) z).toReal * w f z) :=
   (Finset.sum_congr rfl fun _ _ => tsum_mul_left.symm).trans
     (Summable.tsum_finsetSum fun f _ =>
-      (summable_prob_mul_le_one (p f) (w f) (hw f)).mul_left (u f)).symm
+      (Probability.PMF.summable_toReal_mul_unit (ProbComp.eval (p f))
+        (fun z _ => (hw f z).1) (fun z _ => (hw f z).2)).mul_left (u f)).symm
 
 private theorem fixedX_exp_eq_tsum [Fintype X] [DecidableEq Salt] [DecidableEq PK] [DecidableEq X]
     (H₀ : SaltedHybridDomain Salt PK X n → BitString n) (a : Salt) (pk : PK)
@@ -198,7 +200,8 @@ private theorem abs_tsum_sub_le_tsum_bound {α β : Type} [Fintype α]
       ∑' z, ∑ f, u f * ((ProbComp.eval (p f) z).toReal * wB f z) := by
   have hs (w : α → β → ℝ) (hw : ∀ f z, 0 ≤ w f z ∧ w f z ≤ 1) :=
     summable_sum (s := Finset.univ) fun f _ =>
-      (summable_prob_mul_le_one (p f) (w f) (hw f)).mul_left (u f)
+      (Probability.PMF.summable_toReal_mul_unit (ProbComp.eval (p f))
+        (fun z _ => (hw f z).1) (fun z _ => (hw f z).2)).mul_left (u f)
   rw [← (hs wR hwR).tsum_sub (hs wI hwI)]
   have hnorm := norm_tsum_le_tsum_norm (f := fun z =>
     (∑ f, u f * ((ProbComp.eval (p f) z).toReal * wR f z)) -
@@ -242,7 +245,7 @@ private theorem abs_real_sub_rand_plant_le [Fintype X] [DecidableEq Salt] [Decid
   have hwB f z : 0 ≤ wB f z ∧ wB f z ≤ 1 := by
     cases hz : hybridBadLog a pk x z.2 <;> simp only [wB, hz, Bool.false_eq_true, ↓reduceIte]
     · cases z.1 with
-      | inl _ => exact avg_unif_mem_Icc _ fun _ => avg_unif_mem_Icc _ fun _ => hpr _ _
+      | inl _ => exact avg_mem_unit _ fun _ => avg_mem_unit _ fun _ => hpr _ _
       | inr _ => exact ⟨le_rfl, zero_le_one⟩
     · exact ⟨zero_le_one, le_rfl⟩
   unfold realFixedX randFixedX
@@ -355,8 +358,10 @@ private theorem bfrom_stage1_eq_avg [Fintype Salt] [Nonempty Salt] [DecidableEq 
       exact Probability.PMF.bind_apply_toReal_tsum _ _ true
     rw [hts]
     simp_rw [run_bind, hts]
-    rw [← Summable.tsum_finsetSum (fun x _ => summable_prob_mul_le_one _ _ fun _ =>
-      ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩), ← tsum_mul_left]
+    rw [← Summable.tsum_finsetSum (fun x _ =>
+      Probability.PMF.summable_toReal_mul_unit (ProbComp.eval _)
+        (fun _ _ => ENNReal.toReal_nonneg) (fun _ _ => Probability.PMF.toReal_apply_le_one _ _)),
+      ← tsum_mul_left]
     refine tsum_congr fun resp => ?_
     cases resp with
     | inr _ =>
@@ -606,54 +611,50 @@ variable {Salt PK X State : Type} {n : ℕ}
   [Fintype PK] [DecidableEq PK]
   [Fintype X] [Nonempty X] [DecidableEq X]
 
-/-- **BF-ROM Salted Hybrid KEM-DEM `IND$-CPA` Reduction.** Exists a single uniform `2 * T`-query
-inversion adversary `inv` (independent of `P`, `O`, and `sk`) bounding advantage by
-`P / |Salt| + 2 * T * Pr[inv wins saltedOWFInvExperiment]`. -/
+/-- **BF-ROM Salted Hybrid KEM-DEM `IND$-CPA` Reduction.** Bounds advantage against any
+`P`-bit-fixing oracle `O` by
+`P / |Salt| + 2 * T * Pr[hybridInvRed T B wins saltedOWFInvExperiment]`.
+The explicit `2 * T`-query reduction `hybridInvRed T B` (`isQueryBounded_hybridInvRed`) is
+independent of `P`, `O`, advice, message selector, and `sk`, with no computational efficiency
+certificate. -/
 public theorem bfrom_saltedHybridPKERealRand_le {T : ℕ}
     (pkGen : ProbComp PK) (fwd : PK → X → X)
     (B : SaltedHybridOnline Salt PK X State (BitString n) Bool n)
-    (hB : ∀ c, (B c).IsQueryBounded T) :
-    ∃ inv : Salt × PK × X →
-        ProbOracleComp (fun _ : SaltedHybridDomain Salt PK X n => BitString n) X,
-      (∀ c, (inv c).IsQueryBounded (2 * T)) ∧
-      ∀ (P : ℕ) (O : BitFixingOracle (SaltedHybridDomain Salt PK X n) (BitString n) P),
-        (Game.advantage (bfromGame O (saltedHybridPKERealExp pkGen fwd) B)
-          (bfromGame O (saltedHybridPKERandExp pkGen fwd) B) : ℝ) ≤
-          (P : ℝ) / (Fintype.card Salt : ℝ) + (2 * T : ℝ) *
-            (Game.succProbability (bfromGame O (saltedOWFInvExperiment pkGen fwd) inv) : ℝ) :=
-  ⟨hybridInvRed T B, isQueryBounded_hybridInvRed hB,
-    fun _ O => bfrom_realRand_avg_le O pkGen fwd B hB (avg_salt_pk_bound O pkGen)⟩
+    (hB : ∀ c, (B c).IsQueryBounded T)
+    {P : ℕ} (O : BitFixingOracle (SaltedHybridDomain Salt PK X n) (BitString n) P) :
+    (Game.advantage (bfromGame O (saltedHybridPKERealExp pkGen fwd) B)
+      (bfromGame O (saltedHybridPKERandExp pkGen fwd) B) : ℝ) ≤
+      (P : ℝ) / (Fintype.card Salt : ℝ) + (2 * T : ℝ) *
+        (Game.succProbability
+          (bfromGame O (saltedOWFInvExperiment pkGen fwd) (hybridInvRed T B)) : ℝ) :=
+  bfrom_realRand_avg_le O pkGen fwd B hB (avg_salt_pk_bound O pkGen)
 
-/-- **BF-ROM Salted Hybrid KEM-DEM `IND$-CPA` Reduction (Uniform `pkGen`).** -/
+/-- **BF-ROM Salted Hybrid KEM-DEM `IND$-CPA` Reduction (Uniform `pkGen`).** Explicit bound in
+terms of `hybridInvRed T B` (`isQueryBounded_hybridInvRed`). -/
 public theorem bfrom_saltedHybridPKERealRand_uniformPK_le [Nonempty PK] {T : ℕ}
     (pkGen : ProbComp PK) (hunif : ProbComp.eval pkGen = PMF.uniformOfFintype PK)
     (fwd : PK → X → X) (B : SaltedHybridOnline Salt PK X State (BitString n) Bool n)
-    (hB : ∀ c, (B c).IsQueryBounded T) :
-    ∃ inv : Salt × PK × X →
-        ProbOracleComp (fun _ : SaltedHybridDomain Salt PK X n => BitString n) X,
-      (∀ c, (inv c).IsQueryBounded (2 * T)) ∧
-      ∀ (P : ℕ) (O : BitFixingOracle (SaltedHybridDomain Salt PK X n) (BitString n) P),
-        (Game.advantage (bfromGame O (saltedHybridPKERealExp pkGen fwd) B)
-          (bfromGame O (saltedHybridPKERandExp pkGen fwd) B) : ℝ) ≤
-          (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card PK : ℝ)) + (2 * T : ℝ) *
-            (Game.succProbability (bfromGame O (saltedOWFInvExperiment pkGen fwd) inv) : ℝ) :=
-  ⟨hybridInvRed T B, isQueryBounded_hybridInvRed hB,
-    fun _ O => bfrom_realRand_avg_le O pkGen fwd B hB (avg_salt_pk_uniform_bound O pkGen hunif)⟩
+    (hB : ∀ c, (B c).IsQueryBounded T)
+    {P : ℕ} (O : BitFixingOracle (SaltedHybridDomain Salt PK X n) (BitString n) P) :
+    (Game.advantage (bfromGame O (saltedHybridPKERealExp pkGen fwd) B)
+      (bfromGame O (saltedHybridPKERandExp pkGen fwd) B) : ℝ) ≤
+      (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card PK : ℝ)) + (2 * T : ℝ) *
+        (Game.succProbability
+          (bfromGame O (saltedOWFInvExperiment pkGen fwd) (hybridInvRed T B)) : ℝ) :=
+  bfrom_realRand_avg_le O pkGen fwd B hB (avg_salt_pk_uniform_bound O pkGen hunif)
 
-/-- **BF-ROM Salted Hybrid KEM-DEM Left-vs-Right `IND-CPA` Reduction.** -/
+/-- **BF-ROM Salted Hybrid KEM-DEM Left-vs-Right `IND-CPA` Reduction.** Explicit bound in terms
+of `hybridInvRed T B` (`isQueryBounded_hybridInvRed`). -/
 public theorem bfrom_saltedHybridPKELR_le {T : ℕ} (pkGen : ProbComp PK) (fwd : PK → X → X)
     (B : SaltedHybridOnline Salt PK X State (BitString n × BitString n) Bool n)
-    (hB : ∀ c, (B c).IsQueryBounded T) :
-    ∃ inv : Salt × PK × X →
-        ProbOracleComp (fun _ : SaltedHybridDomain Salt PK X n => BitString n) X,
-      (∀ c, (inv c).IsQueryBounded (2 * T)) ∧
-      ∀ (P : ℕ) (O : BitFixingOracle (SaltedHybridDomain Salt PK X n) (BitString n) P),
-        (Game.advantage (bfromGame O (saltedHybridPKELRExp pkGen fwd false) B)
-          (bfromGame O (saltedHybridPKELRExp pkGen fwd true) B) : ℝ) ≤
-          (P : ℝ) / (Fintype.card Salt : ℝ) + (4 * T : ℝ) *
-            (Game.succProbability (bfromGame O (saltedOWFInvExperiment pkGen fwd) inv) : ℝ) :=
-  ⟨hybridInvRed T B, isQueryBounded_hybridInvRed hB,
-    fun _ O => bfrom_lr_invRed O pkGen fwd B hB⟩
+    (hB : ∀ c, (B c).IsQueryBounded T)
+    {P : ℕ} (O : BitFixingOracle (SaltedHybridDomain Salt PK X n) (BitString n) P) :
+    (Game.advantage (bfromGame O (saltedHybridPKELRExp pkGen fwd false) B)
+      (bfromGame O (saltedHybridPKELRExp pkGen fwd true) B) : ℝ) ≤
+      (P : ℝ) / (Fintype.card Salt : ℝ) + (4 * T : ℝ) *
+        (Game.succProbability
+          (bfromGame O (saltedOWFInvExperiment pkGen fwd) (hybridInvRed T B)) : ℝ) :=
+  bfrom_lr_invRed O pkGen fwd B hB
 
 private theorem airom_lift_aux {Req : Type} {S T : ℕ}
     (pkGen : ProbComp PK) (fwd : PK → X → X)
@@ -683,97 +684,96 @@ private theorem airom_lift_aux {Req : Type} {S T : ℕ}
     (ε := saltTerm + c * ε) fun O σ =>
       (hbf O σ).trans (add_le_add le_rfl (mul_le_mul_of_nonneg_left (hε O σ) hc))
 
-/-- **AI-ROM Salted Hybrid KEM-DEM `IND$-CPA` Lift.** -/
-public theorem airom_saltedHybridPKERealRand_le {S T : ℕ}
+/-- **AI-ROM `IND$-CPA` Reduction Step (Conditioned on `hybridInvRed`).** Intermediate rule-2
+reduction step, not a standalone security theorem: `AIROMAdversary` is computationally unbounded,
+`hε` assumes a bound directly on the proof-built reduction `hybridInvRed T (A.online σ)` without
+an adversary efficiency class or inverter efficiency witness, and computational one-wayness security
+remains open. Note also that `saltedHybridPKERandExp` keeps honest `fwd pk x` in `ct.kem`. -/
+public theorem airom_saltedHybridPKERealRand_le_of_hybridInv_le {S T : ℕ}
     (pkGen : ProbComp PK) (fwd : PK → X → X)
     (A : SaltedHybridAdversary Salt PK X State (BitString n) Bool n S)
-    (hA : A.IsQueryBounded T) :
-    ∃ inv : BitString S → Salt × PK × X →
-        ProbOracleComp (fun _ : SaltedHybridDomain Salt PK X n => BitString n) X,
-      (∀ σ c, (inv σ c).IsQueryBounded (2 * T)) ∧
-      ∀ (P : ℕ), 1 ≤ P → ∀ (slack : ℝ), 0 < slack → ∀ (ε : ℝ),
-        (∀ (O : BitFixingOracle (SaltedHybridDomain Salt PK X n) (BitString n) P)
-          (σ : BitString S),
-          (Game.succProbability (bfromGame O (saltedOWFInvExperiment pkGen fwd) (inv σ)) : ℝ) ≤ ε) →
-        (Game.advantage (saltedHybridPKERealGame pkGen fwd A)
-          (saltedHybridPKERandGame pkGen fwd A) : ℝ) ≤
-          (P : ℝ) / (Fintype.card Salt : ℝ) + (2 * T : ℝ) * ε +
-            2 * Real.log 2 * ((S : ℝ) + slack) * ((2 * T + 2 : ℕ) : ℝ) / (P : ℝ) +
-            (2 : ℝ) ^ (-slack) :=
-  ⟨fun σ => hybridInvRed T (A.online σ),
-    fun σ => isQueryBounded_hybridInvRed (hA.online_bounded σ), fun P hP slack hslack ε hε =>
-      (le_of_eq (congrArg NNReal.toReal (congrArg₂ Game.advantage
-        (airomGame_congr_decEq _ _ _ _) (airomGame_congr_decEq _ _ _ _)))).trans
-      (airom_lift_aux pkGen fwd
-        (saltedHybridPKERealExp pkGen fwd) (saltedHybridPKERandExp pkGen fwd)
-        (fun _ hB => isQueryBounded_saltedHybridPKERealExp pkGen fwd hB)
-        (fun _ hB => (isQueryBounded_saltedHybridPKERandExp pkGen fwd hB).mono
-          (Nat.le_add_right _ _))
-        A hA P hP slack hslack _ _ ε
-        (fun O σ => bfrom_realRand_avg_le O pkGen fwd (A.online σ) (hA.online_bounded σ)
-          (avg_salt_pk_bound O pkGen))
-        (by positivity) hε)⟩
+    (hA : A.IsQueryBounded T) (P : ℕ) (hP : 1 ≤ P) (slack : ℝ) (hslack : 0 < slack) (ε : ℝ)
+    (hε : ∀ (O : BitFixingOracle (SaltedHybridDomain Salt PK X n) (BitString n) P)
+      (σ : BitString S),
+      (Game.succProbability
+        (bfromGame O (saltedOWFInvExperiment pkGen fwd) (hybridInvRed T (A.online σ))) : ℝ) ≤
+        ε) :
+    (Game.advantage (saltedHybridPKERealGame pkGen fwd A)
+      (saltedHybridPKERandGame pkGen fwd A) : ℝ) ≤
+      (P : ℝ) / (Fintype.card Salt : ℝ) + (2 * T : ℝ) * ε +
+        2 * Real.log 2 * ((S : ℝ) + slack) * ((2 * T + 2 : ℕ) : ℝ) / (P : ℝ) +
+        (2 : ℝ) ^ (-slack) :=
+  (le_of_eq (congrArg NNReal.toReal (congrArg₂ Game.advantage
+    (airomGame_congr_decEq _ _ _ _) (airomGame_congr_decEq _ _ _ _)))).trans
+  (airom_lift_aux pkGen fwd
+    (saltedHybridPKERealExp pkGen fwd) (saltedHybridPKERandExp pkGen fwd)
+    (fun _ hB => isQueryBounded_saltedHybridPKERealExp pkGen fwd hB)
+    (fun _ hB => (isQueryBounded_saltedHybridPKERandExp pkGen fwd hB).mono
+      (Nat.le_add_right _ _))
+    A hA P hP slack hslack _ _ ε
+    (fun O σ => bfrom_saltedHybridPKERealRand_le pkGen fwd (A.online σ) (hA.online_bounded σ) O)
+    (by positivity) hε)
 
-/-- **AI-ROM Salted Hybrid KEM-DEM `IND$-CPA` Lift (Uniform `pkGen`).** -/
-public theorem airom_saltedHybridPKERealRand_uniformPK_le [Nonempty PK] {S T : ℕ}
+/-- **AI-ROM `IND$-CPA` Reduction Step, Uniform `pkGen` (Conditioned on `hybridInvRed`).**
+Intermediate rule-2 reduction step, not a standalone security theorem: `AIROMAdversary` is
+computationally unbounded, `hε` assumes a bound directly on `hybridInvRed T (A.online σ)` without
+an adversary efficiency class or inverter efficiency witness, and computational one-wayness security
+remains open. -/
+public theorem airom_saltedHybridPKERealRand_uniformPK_le_of_hybridInv_le [Nonempty PK] {S T : ℕ}
     (pkGen : ProbComp PK) (hunif : ProbComp.eval pkGen = PMF.uniformOfFintype PK)
     (fwd : PK → X → X)
     (A : SaltedHybridAdversary Salt PK X State (BitString n) Bool n S)
-    (hA : A.IsQueryBounded T) :
-    ∃ inv : BitString S → Salt × PK × X →
-        ProbOracleComp (fun _ : SaltedHybridDomain Salt PK X n => BitString n) X,
-      (∀ σ c, (inv σ c).IsQueryBounded (2 * T)) ∧
-      ∀ (P : ℕ), 1 ≤ P → ∀ (slack : ℝ), 0 < slack → ∀ (ε : ℝ),
-        (∀ (O : BitFixingOracle (SaltedHybridDomain Salt PK X n) (BitString n) P)
-          (σ : BitString S),
-          (Game.succProbability (bfromGame O (saltedOWFInvExperiment pkGen fwd) (inv σ)) : ℝ) ≤ ε) →
-        (Game.advantage (saltedHybridPKERealGame pkGen fwd A)
-          (saltedHybridPKERandGame pkGen fwd A) : ℝ) ≤
-          (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card PK : ℝ)) + (2 * T : ℝ) * ε +
-            2 * Real.log 2 * ((S : ℝ) + slack) * ((2 * T + 2 : ℕ) : ℝ) / (P : ℝ) +
-            (2 : ℝ) ^ (-slack) :=
-  ⟨fun σ => hybridInvRed T (A.online σ),
-    fun σ => isQueryBounded_hybridInvRed (hA.online_bounded σ), fun P hP slack hslack ε hε =>
-      (le_of_eq (congrArg NNReal.toReal (congrArg₂ Game.advantage
-        (airomGame_congr_decEq _ _ _ _) (airomGame_congr_decEq _ _ _ _)))).trans
-      (airom_lift_aux pkGen fwd
-        (saltedHybridPKERealExp pkGen fwd) (saltedHybridPKERandExp pkGen fwd)
-        (fun _ hB => isQueryBounded_saltedHybridPKERealExp pkGen fwd hB)
-        (fun _ hB => (isQueryBounded_saltedHybridPKERandExp pkGen fwd hB).mono
-          (Nat.le_add_right _ _))
-        A hA P hP slack hslack _ _ ε
-        (fun O σ => bfrom_realRand_avg_le O pkGen fwd (A.online σ) (hA.online_bounded σ)
-          (avg_salt_pk_uniform_bound O pkGen hunif))
-        (by positivity) hε)⟩
+    (hA : A.IsQueryBounded T) (P : ℕ) (hP : 1 ≤ P) (slack : ℝ) (hslack : 0 < slack) (ε : ℝ)
+    (hε : ∀ (O : BitFixingOracle (SaltedHybridDomain Salt PK X n) (BitString n) P)
+      (σ : BitString S),
+      (Game.succProbability
+        (bfromGame O (saltedOWFInvExperiment pkGen fwd) (hybridInvRed T (A.online σ))) : ℝ) ≤
+        ε) :
+    (Game.advantage (saltedHybridPKERealGame pkGen fwd A)
+      (saltedHybridPKERandGame pkGen fwd A) : ℝ) ≤
+      (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card PK : ℝ)) + (2 * T : ℝ) * ε +
+        2 * Real.log 2 * ((S : ℝ) + slack) * ((2 * T + 2 : ℕ) : ℝ) / (P : ℝ) +
+        (2 : ℝ) ^ (-slack) :=
+  (le_of_eq (congrArg NNReal.toReal (congrArg₂ Game.advantage
+    (airomGame_congr_decEq _ _ _ _) (airomGame_congr_decEq _ _ _ _)))).trans
+  (airom_lift_aux pkGen fwd
+    (saltedHybridPKERealExp pkGen fwd) (saltedHybridPKERandExp pkGen fwd)
+    (fun _ hB => isQueryBounded_saltedHybridPKERealExp pkGen fwd hB)
+    (fun _ hB => (isQueryBounded_saltedHybridPKERandExp pkGen fwd hB).mono
+      (Nat.le_add_right _ _))
+    A hA P hP slack hslack _ _ ε
+    (fun O σ => bfrom_saltedHybridPKERealRand_uniformPK_le pkGen hunif fwd (A.online σ)
+      (hA.online_bounded σ) O)
+    (by positivity) hε)
 
-/-- **AI-ROM Salted Hybrid KEM-DEM Left-vs-Right `IND-CPA` Lift.** -/
-public theorem airom_saltedHybridPKELR_le {S T : ℕ}
+/-- **AI-ROM Left-vs-Right `IND-CPA` Reduction Step (Conditioned on `hybridInvRed`).**
+Intermediate rule-2 reduction step, not a standalone security theorem: `AIROMAdversary` is
+computationally unbounded, `hε` assumes a bound directly on `hybridInvRed T (A.online σ)` without
+an adversary efficiency class or inverter efficiency witness, and computational one-wayness security
+remains open. -/
+public theorem airom_saltedHybridPKELR_le_of_hybridInv_le {S T : ℕ}
     (pkGen : ProbComp PK) (fwd : PK → X → X)
     (A : SaltedHybridAdversary Salt PK X State (BitString n × BitString n) Bool n S)
-    (hA : A.IsQueryBounded T) :
-    ∃ inv : BitString S → Salt × PK × X →
-        ProbOracleComp (fun _ : SaltedHybridDomain Salt PK X n => BitString n) X,
-      (∀ σ c, (inv σ c).IsQueryBounded (2 * T)) ∧
-      ∀ (P : ℕ), 1 ≤ P → ∀ (slack : ℝ), 0 < slack → ∀ (ε : ℝ),
-        (∀ (O : BitFixingOracle (SaltedHybridDomain Salt PK X n) (BitString n) P)
-          (σ : BitString S),
-          (Game.succProbability (bfromGame O (saltedOWFInvExperiment pkGen fwd) (inv σ)) : ℝ) ≤ ε) →
-        (Game.advantage (saltedHybridPKELRGame pkGen fwd false A)
-          (saltedHybridPKELRGame pkGen fwd true A) : ℝ) ≤
-          (P : ℝ) / (Fintype.card Salt : ℝ) + (4 * T : ℝ) * ε +
-            2 * Real.log 2 * ((S : ℝ) + slack) * ((2 * T + 2 : ℕ) : ℝ) / (P : ℝ) +
-            (2 : ℝ) ^ (-slack) :=
-  ⟨fun σ => hybridInvRed T (A.online σ),
-    fun σ => isQueryBounded_hybridInvRed (hA.online_bounded σ), fun P hP slack hslack ε hε =>
-      (le_of_eq (congrArg NNReal.toReal (congrArg₂ Game.advantage
-        (airomGame_congr_decEq _ _ _ _) (airomGame_congr_decEq _ _ _ _)))).trans
-      (airom_lift_aux pkGen fwd
-        (saltedHybridPKELRExp pkGen fwd false) (saltedHybridPKELRExp pkGen fwd true)
-        (fun _ hB => isQueryBounded_saltedHybridPKELRExp pkGen fwd false hB)
-        (fun _ hB => isQueryBounded_saltedHybridPKELRExp pkGen fwd true hB)
-        A hA P hP slack hslack _ _ ε
-        (fun O σ => bfrom_lr_invRed O pkGen fwd (A.online σ) (hA.online_bounded σ))
-        (by positivity) hε)⟩
+    (hA : A.IsQueryBounded T) (P : ℕ) (hP : 1 ≤ P) (slack : ℝ) (hslack : 0 < slack) (ε : ℝ)
+    (hε : ∀ (O : BitFixingOracle (SaltedHybridDomain Salt PK X n) (BitString n) P)
+      (σ : BitString S),
+      (Game.succProbability
+        (bfromGame O (saltedOWFInvExperiment pkGen fwd) (hybridInvRed T (A.online σ))) : ℝ) ≤
+        ε) :
+    (Game.advantage (saltedHybridPKELRGame pkGen fwd false A)
+      (saltedHybridPKELRGame pkGen fwd true A) : ℝ) ≤
+      (P : ℝ) / (Fintype.card Salt : ℝ) + (4 * T : ℝ) * ε +
+        2 * Real.log 2 * ((S : ℝ) + slack) * ((2 * T + 2 : ℕ) : ℝ) / (P : ℝ) +
+        (2 : ℝ) ^ (-slack) :=
+  (le_of_eq (congrArg NNReal.toReal (congrArg₂ Game.advantage
+    (airomGame_congr_decEq _ _ _ _) (airomGame_congr_decEq _ _ _ _)))).trans
+  (airom_lift_aux pkGen fwd
+    (saltedHybridPKELRExp pkGen fwd false) (saltedHybridPKELRExp pkGen fwd true)
+    (fun _ hB => isQueryBounded_saltedHybridPKELRExp pkGen fwd false hB)
+    (fun _ hB => isQueryBounded_saltedHybridPKELRExp pkGen fwd true hB)
+    A hA P hP slack hslack _ _ ε
+    (fun O σ => bfrom_saltedHybridPKELR_le pkGen fwd (A.online σ) (hA.online_bounded σ) O)
+    (by positivity) hε)
 
 end ConcreteBounds
 
@@ -839,8 +839,7 @@ private example :
     rintro ⟨a, ⟨⟩, _ | _⟩
     · exact (IsQueryBounded.query _).bind fun _ => .pure _ 0
     · exact .pure _ 1
-  have hb := bfrom_realRand_avg_le O (pure ()) (fun _ x => x) nonVacAdv hqb
-    (avg_salt_pk_bound O (pure ()))
+  have hb := bfrom_saltedHybridPKERealRand_le (pure ()) (fun _ x => x) nonVacAdv hqb O
   have hinv : (Game.succProbability
       (bfromGame O (saltedOWFInvExperiment (pure ()) (fun _ x => x))
         (hybridInvRed 1 nonVacAdv)) : ℝ) =

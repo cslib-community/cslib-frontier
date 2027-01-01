@@ -11,7 +11,10 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedHybridPKE.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 import CslibFrontier.Languages.Probabilistic.Oracle.RunLogAgree
+import CslibFrontier.Languages.Probabilistic.Oracle.SimulateState
+import CslibFrontier.Probability.PMF.PowerExpect
 import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Probability.Product.Resample
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -21,14 +24,14 @@ import Mathlib.Tactic.Positivity
 This internal module collects the shared helpers used by
 `CslibFrontier.Crypto.Models.AIROM.SaltedHybridPKE.Security`:
 
-* `summable_prob_mul_le_one`: summability helper avoiding `Fintype` on query logs.
 * `hybridInvRed`: the uniform `2 * T`-query inversion reduction (independent of `P`, `O`, advice,
-  message selector, and trapdoor `sk`).
+  message selector, and trapdoor `sk`), built via `ProbOracleComp.simulateState`.
 * `bad_prob_le_mul_inv`: upper-bounds the bad-query probability of a two-stage random run by
   `2 * T` times the inversion probability of `hybridInvRed`.
-* `sum_uniform_update_eq`, `patchSlice`, `eval_uniform_patchSlice`, `eval_runLog_eq_of_good`,
-  `abs_run_agree_le_bad`: uniform coordinate resampling and good-log / identical-until-bad lemmas
-  built on `ProbOracleComp.eval_runLog_apply_eq_of_agree` and `OracleComp.latchHandler`.
+* `patchSlice`, `eval_uniform_patchSlice`, `eval_runLog_eq_of_good`, `abs_run_agree_le_bad`:
+  uniform coordinate resampling (via `PMF.sum_pi_mul_update` and `PMF.pi_uniformOfFintype`) and
+  good-log / identical-until-bad lemmas built on `ProbOracleComp.eval_runLog_apply_eq_of_agree` and
+  `OracleComp.latchHandler`.
 * `avg_salt_pk_bound`, `avg_salt_pk_uniform_bound`, `bfrom_owfInv_eq_avg`: `(a, pk)` averaging
   helpers for arbitrary and uniform `pkGen`.
 -/
@@ -42,71 +45,24 @@ section InternalHelpers
 
 variable {Salt PK X State Req β : Type} {n : ℕ}
 
-/-- Any `[0, 1]`-valued weighting of a `ProbComp` distribution is summable. -/
-public theorem summable_prob_mul_le_one {α : Type} (p : ProbComp α) (g : α → ℝ)
-    (hg : ∀ a, 0 ≤ g a ∧ g a ≤ 1) :
-    Summable (fun a => (ProbComp.eval p a).toReal * g a) :=
-  Summable.of_nonneg_of_le (fun a => mul_nonneg ENNReal.toReal_nonneg (hg a).1)
-    (fun a => mul_le_of_le_one_right ENNReal.toReal_nonneg (hg a).2)
-    (Probability.PMF.summable_toReal (ProbComp.eval p))
+private abbrev logHandler {Q R : Type} :
+    Q → StateT (List (Q × R)) (ProbOracleComp (fun _ : Q => R)) R :=
+  fun q s => ProbOracleComp.query q >>= fun r => pure (r, s ++ [(q, r)])
 
-private noncomputable def runLogMAux {Q R α : Type}
-    (p : ProbOracleComp (fun _ : Q => R) α) (log : List (Q × R)) :
-    ProbOracleComp (fun _ : Q => R) (α × List (Q × R)) :=
-  (OracleComp.interpret
-    (OracleComp.sumHandler
-      (fun m => StateT.lift (OracleComp.query (Sum.inl m)))
-      (fun q s => ProbOracleComp.query q >>= fun r => pure (r, s ++ [(q, r)])))
-    p).run log
+private theorem isQueryBounded_logHandler {Q R : Type} (q : Q) (s : List (Q × R)) :
+    (logHandler q s).IsQueryBounded 1 :=
+  (IsQueryBounded.query q).bind fun r => .pure (r, s ++ [(q, r)]) 0
 
-private theorem run_runLogMAux {Q R α : Type} (H : Q → R)
+private theorem run_simulateState_logHandler {Q R α : Type} (H : Q → R)
     (p : ProbOracleComp (fun _ : Q => R) α) (log : List (Q × R)) :
-    (runLogMAux p log).run (fun x => pure (H x)) =
+    ((ProbOracleComp.simulateState logHandler p).run log).run (fun x => pure (H x)) =
       (p.runState fun q s => (fun r => (r, s ++ [(q, r)])) <$> (pure (H q) : ProbComp R)).run
         log := by
-  induction p using OracleComp.induction generalizing log with
-  | pure a => rfl
-  | query_bind q cont ih =>
-    cases q with
-    | inl m =>
-      change ProbOracleComp.run
-          ((OracleComp.query (Sum.inl m) : ProbOracleComp (fun _ : Q => R) _) >>=
-            fun a => runLogMAux (cont a) log) (fun x => pure (H x)) =
-        ProbComp.unifFin m >>= fun a =>
-          (ProbOracleComp.runState (cont a)
-            (fun q s => (fun r => (r, s ++ [(q, r)])) <$> (pure (H q) : ProbComp R))).run log
-      rw [run_bind]
-      exact congrArg (ProbComp.unifFin m >>= ·) (funext fun a => ih a log)
-    | inr q =>
-      let cont' : R → ProbOracleComp (fun _ : Q => R) α := cont
-      let O : (q' : Q) → StateT (List (Q × R)) ProbComp R :=
-        fun q' s => (fun r => (r, s ++ [(q', r)])) <$> (pure (H q') : ProbComp R)
-      change ProbOracleComp.run
-          (ProbOracleComp.query q >>= fun r => runLogMAux (cont' r) (log ++ [(q, r)]))
-            (fun x => pure (H x)) =
-        (ProbOracleComp.runState (ProbOracleComp.query q >>= cont') O).run log
-      rw [run_bind, run_query, pure_bind, ih (H q) (log ++ [(q, H q)]),
-        runState_bind, runState_query, StateT.run_bind]
-      simp only [O, map_pure, StateT.run, pure_bind]
-      rfl
-
-private theorem isQueryBounded_runLogMAux {Q R α : Type} {k : ℕ}
-    {p : ProbOracleComp (fun _ : Q => R) α} (hp : p.IsQueryBounded k) (log : List (Q × R)) :
-    (runLogMAux p log).IsQueryBounded k := by
-  induction hp generalizing log with
-  | pure a m => exact .pure (a, log) m
-  | liftBind q cont m _ ih =>
-    cases q with
-    | inl d =>
-      have hsub : ∀ a, (runLogMAux (cont a) log).IsQueryBounded m := fun a => ih a log
-      exact ((IsQueryBounded.sample (ProbComp.unifFin d)).bind (m := m) fun a =>
-        hsub a).mono (by simp)
-    | inr q =>
-      have hsub : ∀ r, (runLogMAux (cont r) (log ++ [(q, r)])).IsQueryBounded m :=
-        fun r => ih r (log ++ [(q, r)])
-      rw [show m + Sum.elim (fun _ => 0) (fun _ => 1) (Sum.inr q) = 1 + m by
-        simp [Nat.add_comm]]
-      exact (IsQueryBounded.query q).bind (m := m) fun r => hsub r
+  rw [ProbOracleComp.run_simulateState]
+  refine congrArg (fun h => (p.runState h).run log) (funext fun q => funext fun s => ?_)
+  change (ProbOracleComp.query q >>= fun r => pure (r, s ++ [(q, r)])).run
+      (fun x => pure (H x)) = _
+  rw [run_bind, run_query, pure_bind, run_pure, map_pure]
 
 /-- Predicate marking oracle queries on slice `(a, pk)` with encapsulated seed `x`. -/
 @[expose] public def hybridBad (a : Salt) (pk : PK) (x : X) :
@@ -140,13 +96,14 @@ public noncomputable def hybridInvRed [Nonempty X] [DecidableEq Salt] [Decidable
     (T : ℕ) (B : SaltedHybridOnline Salt PK X State Req β n) :
     Salt × PK × X → ProbOracleComp (fun _ : SaltedHybridDomain Salt PK X n => BitString n) X :=
   fun (a, pk, y) =>
-    runLogMAux (B (a, pk, none)) [] >>= fun (resp, log₁) =>
+    (ProbOracleComp.simulateState logHandler (B (a, pk, none))).run [] >>= fun (resp, log₁) =>
       (match resp with
         | .inr _ => pure log₁
         | .inl (_, st) =>
           ProbOracleComp.sample ($ᵗ BitString n) >>= fun c₁ =>
             ProbOracleComp.sample ($ᵗ BitString n) >>= fun tag =>
-              runLogMAux (B (a, pk, some (st, ⟨y, c₁, tag⟩))) [] >>= fun (_, log₂) =>
+              (ProbOracleComp.simulateState logHandler
+                (B (a, pk, some (st, ⟨y, c₁, tag⟩)))).run [] >>= fun (_, log₂) =>
                 pure (log₁ ++ log₂)) >>= fun log =>
         match T with
         | 0 => pure (Classical.choice ‹Nonempty X›)
@@ -159,14 +116,18 @@ public theorem isQueryBounded_hybridInvRed [Nonempty X] [DecidableEq Salt] [Deci
     {T : ℕ} {B : SaltedHybridOnline Salt PK X State Req β n} (hB : ∀ c, (B c).IsQueryBounded T) :
     ∀ c, (hybridInvRed T B c).IsQueryBounded (2 * T) := fun (a, pk, y) => by
   unfold hybridInvRed
-  refine ((isQueryBounded_runLogMAux (hB (a, pk, none)) []).bind (m := T)
-    fun (resp, log₁) => ?_).mono (by omega)
+  have hlog : ∀ c, ((ProbOracleComp.simulateState logHandler (B c)).run []).IsQueryBounded T :=
+    fun c => by
+      simpa only [one_mul] using
+        ProbOracleComp.simulateState_isQueryBounded logHandler isQueryBounded_logHandler (hB c) []
+  refine ((hlog (a, pk, none)).bind (m := T) fun (resp, log₁) => ?_).mono (by omega)
   have hmid : (match resp with
       | .inr _ => pure log₁
       | .inl (_, st) =>
         ProbOracleComp.sample ($ᵗ BitString n) >>= fun c₁ =>
           ProbOracleComp.sample ($ᵗ BitString n) >>= fun tag =>
-            runLogMAux (B (a, pk, some (st, ⟨y, c₁, tag⟩))) [] >>= fun (_, log₂) =>
+            (ProbOracleComp.simulateState logHandler
+              (B (a, pk, some (st, ⟨y, c₁, tag⟩)))).run [] >>= fun (_, log₂) =>
               pure (log₁ ++ log₂) :
       ProbOracleComp (fun _ : SaltedHybridDomain Salt PK X n => BitString n) _).IsQueryBounded T :=
     match resp with
@@ -174,7 +135,7 @@ public theorem isQueryBounded_hybridInvRed [Nonempty X] [DecidableEq Salt] [Deci
     | .inl (_, st) =>
       ((IsQueryBounded.sample ($ᵗ BitString n)).bind (m := T) fun c₁ =>
         ((IsQueryBounded.sample ($ᵗ BitString n)).bind (m := T) fun tag =>
-          ((isQueryBounded_runLogMAux (hB (a, pk, some (st, ⟨y, c₁, tag⟩))) []).bind (m := 0)
+          ((hlog (a, pk, some (st, ⟨y, c₁, tag⟩))).bind (m := 0)
             fun (_, log₂) => .pure (log₁ ++ log₂) 0).mono (Nat.add_zero T).le).mono
           (Nat.zero_add T).le).mono (Nat.zero_add T).le
   refine (hmid.bind (m := 0) fun log => ?_).mono (Nat.add_zero T).le
@@ -206,13 +167,15 @@ public theorem run_hybridInvRed_eq [Nonempty X] [DecidableEq Salt] [DecidableEq 
         | 0 => pure (Classical.choice ‹Nonempty X›)
         | T' + 1 => ($ᵗ Fin (2 * (T' + 1))) >>= fun idx => pure (extractCand a pk log idx.val) := by
   unfold hybridInvRed randLogProb
-  simp only [run_bind, run_runLogMAux, bind_assoc]
+  simp only [run_bind, run_simulateState_logHandler, bind_assoc]
   refine congrArg (_ >>= ·) (funext fun (resp, log₁) => ?_)
   cases resp with
   | inr _ =>
     cases T <;> simp [run_sample, run_pure]
   | inl _ =>
-    cases T <;> simp [runLog, run_sample, run_bind, run_runLogMAux, run_pure, map_pure, bind_assoc]
+    cases T <;>
+      simp [runLog, run_sample, run_bind, run_simulateState_logHandler, run_pure, map_pure,
+        bind_assoc]
 
 private theorem bad_log_le_mul_extract [Nonempty X] [DecidableEq Salt] [DecidableEq PK]
     [DecidableEq X] {T : ℕ} (a : Salt) (pk : PK) (x : X)
@@ -291,10 +254,11 @@ public theorem bad_prob_le_mul_inv [Nonempty X] [DecidableEq Salt] [DecidableEq 
       true
   rw [run_hybridInvRed_eq, bind_assoc, hbind, hbind, ← tsum_mul_left]
   refine Summable.tsum_le_tsum (fun log => ?_)
-    (summable_prob_mul_le_one _ _ fun _ => ⟨ENNReal.toReal_nonneg,
-      Probability.PMF.toReal_apply_le_one _ _⟩)
-    ((summable_prob_mul_le_one _ _ fun _ => ⟨ENNReal.toReal_nonneg,
-      Probability.PMF.toReal_apply_le_one _ _⟩).mul_left _)
+    (Probability.PMF.summable_toReal_mul_unit (ProbComp.eval _)
+      (fun _ _ => ENNReal.toReal_nonneg) (fun _ _ => Probability.PMF.toReal_apply_le_one _ _))
+    ((Probability.PMF.summable_toReal_mul_unit (ProbComp.eval _)
+      (fun _ _ => ENNReal.toReal_nonneg)
+      (fun _ _ => Probability.PMF.toReal_apply_le_one _ _)).mul_left _)
   by_cases hmem : log ∈ (ProbComp.eval (randLogProb a pk (fwd pk x) B H)).support
   · rw [mul_left_comm]
     refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
@@ -307,50 +271,6 @@ public theorem bad_prob_le_mul_inv [Nonempty X] [DecidableEq Salt] [DecidableEq 
     cases T <;> simp
   · rw [(ProbComp.eval _).apply_eq_zero_iff log |>.mpr hmem, ENNReal.toReal_zero,
       zero_mul, zero_mul, mul_zero]
-
-/-- Re-sample a single coordinate `i` of a uniform oracle `iota -> BitString n`. -/
-public theorem sum_uniform_update_eq {ι : Type} [Fintype ι] [DecidableEq ι]
-    (i : ι) (g : (ι → BitString n) → ℝ) :
-    ∑ f : ι → BitString n, (uniformOracle ι (BitString n) f).toReal * g f =
-      (Fintype.card (BitString n) : ℝ)⁻¹ * ∑ v : BitString n,
-        ∑ f : ι → BitString n,
-          (uniformOracle ι (BitString n) f).toReal * g (Function.update f i v) := by
-  have hpt (y : ι → BitString n) :
-      (uniformOracle ι (BitString n) y).toReal =
-        (Fintype.card (BitString n) : ℝ)⁻¹ * ∑ v : BitString n, ∑ f : ι → BitString n,
-          if y = Function.update f i v then (uniformOracle ι (BitString n) f).toReal else 0 := by
-    have heq : uniformOracle ι (BitString n) y =
-        ((PMF.uniformOfFintype (BitString n)).bind fun v =>
-          (PMF.uniformOfFintype (ι → BitString n)).map fun f => Function.update f i v) y :=
-      congrFun (congrArg DFunLike.coe (Probability.PMF.uniformOfFintype_update i).symm) y
-    rw [heq, PMF.bind_apply, tsum_fintype, ENNReal.toReal_sum (fun _ _ =>
-        ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)), Finset.mul_sum]
-    refine Finset.sum_congr rfl fun v _ => ?_
-    rw [ENNReal.toReal_mul, Probability.PMF.uniformOfFintype_apply_toReal, PMF.map_apply,
-      tsum_fintype, ENNReal.toReal_sum (fun f _ => by
-        by_cases hy : y = Function.update f i v
-        · simp only [hy, ↓reduceIte]
-          exact PMF.apply_ne_top _ _
-        · simp only [hy, ↓reduceIte]
-          exact ENNReal.zero_ne_top)]
-    congr 1
-    refine Finset.sum_congr rfl fun f _ => ?_
-    by_cases hy : y = Function.update f i v
-    · simp only [hy, ↓reduceIte, uniformOracle]
-    · simp only [hy, ↓reduceIte, ENNReal.toReal_zero]
-  conv_lhs =>
-    arg 2
-    ext y
-    rw [hpt y]
-  simp_rw [Finset.mul_sum, Finset.sum_mul]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun v _ => ?_
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun f _ => ?_
-  rw [Finset.sum_eq_single (Function.update f i v)]
-  · simp [mul_assoc]
-  · exact fun y _ hy => by simp [hy]
-  · exact fun h0 => absurd (Finset.mem_univ _) h0
 
 /-- Override the mask and challenge-tag coordinates of slice `f` at seed `x`. -/
 @[expose] public def patchSlice [DecidableEq X]
@@ -382,10 +302,22 @@ public theorem eval_uniform_patchSlice [Fintype X] [DecidableEq X]
         ∑ f : SaltedHybridInput X n → BitString n,
           (uniformOracle (SaltedHybridInput X n) (BitString n) f).toReal *
             g (patchSlice f x m c₁ tag) := by
-  rw [sum_uniform_update_eq (Sum.inl x), ← Equiv.sum_comp (Equiv.addLeft m)]
+  have hupd (i : SaltedHybridInput X n) (h : (SaltedHybridInput X n → BitString n) → ℝ) :
+      ∑ f, (uniformOracle (SaltedHybridInput X n) (BitString n) f).toReal * h f =
+        (Fintype.card (BitString n) : ℝ)⁻¹ * ∑ v : BitString n,
+          ∑ f, (uniformOracle (SaltedHybridInput X n) (BitString n) f).toReal *
+            h (Function.update f i v) := by
+    rw [show uniformOracle (SaltedHybridInput X n) (BitString n) =
+        Probability.PMF.pi (fun _ => PMF.uniformOfFintype (BitString n)) from
+          Probability.PMF.pi_uniformOfFintype.symm,
+      Probability.PMF.sum_pi_mul_update _ i h]
+    simp_rw [Probability.PMF.uniformOfFintype_apply_toReal, Finset.mul_sum]
+    rw [Finset.sum_comm]
+    exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
+  rw [hupd (Sum.inl x), ← Equiv.sum_comp (Equiv.addLeft m)]
   congr 1
   refine Finset.sum_congr rfl fun c₁ _ => ?_
-  rw [sum_uniform_update_eq (Sum.inr (x, c₁))]
+  rw [hupd (Sum.inr (x, c₁))]
   congr 1
   refine Finset.sum_congr rfl fun tag _ => Finset.sum_congr rfl fun f _ => ?_
   have hcomm : Function.update (Function.update f (Sum.inr (x, c₁)) tag) (Sum.inl x) (m + c₁) =

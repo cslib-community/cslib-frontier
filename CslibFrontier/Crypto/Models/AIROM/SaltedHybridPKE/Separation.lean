@@ -121,47 +121,6 @@ private theorem succProb_unsalted_realSel_eq {X Req : Type} [Fintype X] [Nonempt
     Finset.sum_congr rfl fun H _ => congrArg _ (hwin H)
   rw [hsum_eq, ← Finset.sum_mul, Probability.PMF.sum_toReal (uniformOracle _ _), one_mul]
 
-private theorem pmf_unif_head_beq {mLen : ℕ} (b : Bool) :
-    ((PMF.uniformOfFintype (BitString (mLen + 1))).bind
-      fun c => PMF.pure (c 0 == b)) true = 2⁻¹ := by
-  let flip (c : BitString (mLen + 1)) : BitString (mLen + 1) := Function.update c 0 (!c 0)
-  have hinv : Function.Involutive flip := fun c => by
-    funext i
-    by_cases hi : i = 0
-    · subst hi
-      simp [flip]
-    · simp [flip, hi]
-  let S₁ : Finset (BitString (mLen + 1)) := Finset.univ.filter fun c => c 0 == b
-  let S₂ : Finset (BitString (mLen + 1)) := Finset.univ.filter fun c => !(c 0 == b)
-  have hcard_eq : S₁.card = S₂.card :=
-    Finset.card_bij (fun c _ => flip c)
-      (fun c hc => by
-        simp only [S₁, S₂, Finset.mem_filter, Finset.mem_univ, true_and, flip,
-          Function.update_self] at hc ⊢
-        cases h0 : c 0 <;> cases hb : b <;> simp_all)
-      (fun _ _ _ _ h => hinv.injective h)
-      (fun c hc => ⟨flip c, by
-        simp only [S₁, S₂, Finset.mem_filter, Finset.mem_univ, true_and, flip,
-          Function.update_self] at hc ⊢
-        cases h0 : c 0 <;> cases hb : b <;> simp_all, hinv c⟩)
-  have hsum : S₁.card + S₂.card = Fintype.card (BitString (mLen + 1)) := by
-    rw [← Finset.card_univ]
-    simpa [S₁, S₂] using Finset.card_filter_add_card_filter_not
-      (s := (Finset.univ : Finset (BitString (mLen + 1)))) (p := fun c => c 0 == b)
-  rw [PMF.bind_apply, tsum_fintype]
-  simp only [PMF.uniformOfFintype_apply, PMF.pure_apply, mul_ite, mul_one, mul_zero,
-    ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul]
-  have hfilt : (Finset.univ.filter fun a : BitString (mLen + 1) => true = (a 0 == b)) = S₁ :=
-    Finset.filter_congr fun _ _ => eq_comm
-  have h2 : (Fintype.card (BitString (mLen + 1)) : ENNReal) = 2 * (S₁.card : ENNReal) := by
-    exact_mod_cast (by omega : Fintype.card (BitString (mLen + 1)) = 2 * S₁.card)
-  have hc0 : (S₁.card : ENNReal) ≠ 0 := by
-    exact_mod_cast (by
-      have hpos : 0 < Fintype.card (BitString (mLen + 1)) := Fintype.card_pos
-      omega : S₁.card ≠ 0)
-  rw [hfilt, h2, mul_comm, ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl ENNReal.ofNat_ne_top),
-    mul_assoc, ENNReal.inv_mul_cancel hc0 (ENNReal.natCast_ne_top _), mul_one]
-
 private theorem prob_unif_head_beq_drop {mLen : ℕ} (b : Bool) :
     Pr[($ᵗ BitString (mLen + 1)) >>= fun c₁ => ($ᵗ BitString (mLen + 1)) >>= fun _ =>
       pure (c₁ 0 == b)] = 1 / 2 := by
@@ -175,7 +134,7 @@ private theorem prob_unif_head_beq_drop {mLen : ℕ} (b : Bool) :
       (($ᵗ BitString (mLen + 1)) >>= fun c₁ => pure (c₁ 0 == b)) =
       (PMF.uniformOfFintype (BitString (mLen + 1))).bind fun c₁ => PMF.pure (c₁ 0 == b) by
     simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure],
-    pmf_unif_head_beq]
+    pmf_uniform_first_bit_beq]
   norm_num
 
 /-- **Unsalted `IND$-CPA` Constant-Advantage Break.** Exact advantage `1 / 2` with `S >= |X|`
@@ -321,14 +280,14 @@ public theorem salted_vs_unsalted_hybridPKE_separation
     isQueryBounded_unsaltedHybridPKETableAdversary fwd _ hS,
     advantage_unsaltedHybridPKETableAdversary_lr_eq (mLen := 0) fwd hbij hS⟩, ?_, ?_⟩
   · intro State A hA
-    obtain ⟨_, _, hbd⟩ := airom_saltedHybridPKERealRand_le (T := 0) (pure ()) fwd A hA
-    exact (hbd 4096 (by norm_num) 4 (by norm_num) 1
-      fun _ _ => NNReal.coe_le_one.mpr (Game.succProbability_le_one _)).trans_lt
-      (hnum 2 (Or.inl rfl))
+    have hbd := airom_saltedHybridPKERealRand_le_of_hybridInv_le (T := 0) (pure ()) fwd A hA
+      4096 (by norm_num) 4 (by norm_num) 1
+      fun _ _ => NNReal.coe_le_one.mpr (Game.succProbability_le_one _)
+    exact hbd.trans_lt (hnum 2 (Or.inl rfl))
   · intro State A hA
-    obtain ⟨_, _, hbd⟩ := airom_saltedHybridPKELR_le (T := 0) (pure ()) fwd A hA
-    exact (hbd 4096 (by norm_num) 4 (by norm_num) 1
-      fun _ _ => NNReal.coe_le_one.mpr (Game.succProbability_le_one _)).trans_lt
-      (hnum 4 (Or.inr rfl))
+    have hbd := airom_saltedHybridPKELR_le_of_hybridInv_le (T := 0) (pure ()) fwd A hA
+      4096 (by norm_num) 4 (by norm_num) 1
+      fun _ _ => NNReal.coe_le_one.mpr (Game.succProbability_le_one _)
+    exact hbd.trans_lt (hnum 4 (Or.inr rfl))
 
 end Cslib.Crypto.AIROM
