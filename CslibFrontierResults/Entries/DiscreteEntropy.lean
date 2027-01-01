@@ -26,6 +26,7 @@ import CslibFrontier.Probability.Entropy.Kernel
 import CslibFrontier.Probability.Entropy.Submodularity
 import CslibFrontier.Probability.Entropy.SubsetCoupling
 import CslibFrontier.Probability.LoomisWhitney
+import CslibFrontier.Probability.MutualInformation.Conditional
 import CslibFrontier.Probability.MutualInformation.Projection
 import CslibFrontier.Probability.Shearer
 
@@ -68,6 +69,25 @@ register_result "binary-divergence-coins" where
     47784004fd27fb2bfe2df742c1e067b6b590e398 \
     (https://github.com/cslib-community/cslib-frontier/pull/25285#independent-source-check)."
   scope := "All Bernoulli parameters including deterministic laws. Divergence in nats."
+
+register_result "expected-log-density-ratio" where
+  title := "Expected log density ratios and differences of divergences"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Lemma 2.5",
+      locator := "CUP prepublication 2024-08-16, pp. 25–26 (PDF pp. 50–51)" }
+  ]
+  theorems := [
+    Cslib.Probability.lintegral_logRatioPos_reverse_le_exp_neg_one,
+    Cslib.Probability.lintegral_logRatioPos_eq,
+    Cslib.Probability.lintegral_logRatioPos_difference
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    3e8713aec68b37a4f6c989d76052cd572ec1ea15 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25546#independent-source-check)."
+  scope := "Lebesgue decompositions with dominated data law. Comparison laws may have singular \
+    parts. The 1/e bound in nats concerns the negative part of log(fP/fQ) under P."
 
 register_result "binary-divergence-event" where
   title := "Divergence of event probabilities"
@@ -313,9 +333,10 @@ register_result "density-divergence-integral" where
   ]
   review := .agentReviewed
   reviewNote := "Independent AI agent codex-pw-source2 checked commit \
-    eac9321ce5971f87c159b0d1ff7749d552a9d009 \
-    (https://github.com/cslib-community/cslib-frontier/pull/25502#independent-source-check)."
-  scope := "Common reference admitting both densities. Units are nats."
+    3e8713aec68b37a4f6c989d76052cd572ec1ea15 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25546#independent-source-check)."
+  scope := "Lebesgue decompositions with dominated data law. The reference law may have a \
+    singular part. Units are nats."
 
 register_result "extended-log-ratio" where
   title := "Extended log ratios at zero and under rescaling"
@@ -334,6 +355,52 @@ register_result "extended-log-ratio" where
     eac9321ce5971f87c159b0d1ff7749d552a9d009 \
     (https://github.com/cslib-community/cslib-frontier/pull/25511#independent-source-check)."
   scope := "Swap excludes two infinite inputs. Splitting and scaling exclude a common zero."
+
+register_result "conditional-information-chain" where
+  title := "Conditional mutual information, chain rules and data processing"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Definition 3.6 and Theorem 3.7 (corrected equality)",
+      locator := "CUP prepublication 2024-08-16, pp. 50–52 (PDF pp. 75–77), (3.9)–(3.12)" }
+  ]
+  theorems := [
+    Cslib.Probability.measureCondMutualInfo_eq_klDiv,
+    Cslib.Probability.measureCondMutualInfo_eq_zero_iff,
+    Cslib.Probability.measureMutualInfo_chain,
+    Cslib.Probability.measureCondMutualInfo_eq_zero_iff_condIndepFun,
+    Cslib.Probability.measureMutualInfo_chain_map,
+    Cslib.Probability.measureMutualInfo_dataProcessing,
+    Cslib.Probability.measureMutualInfo_le_middle,
+    Cslib.Probability.measureMutualInfo_eq_sum_conditional
+  ]
+  corollaries := [Cslib.Probability.measureMutualInfo_map]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    775aa5454be3e2207e852b09d7e10a79e7a1d437 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25529#independent-source-check)."
+  scope := "Kernels use countable input or countably generated outputs. Conditional \
+    distributions use standard Borel targets. The conditional independence criterion and \
+    both data-processing bounds also use a standard Borel sample space. Part (f) uses \
+    measurable embeddings. \
+    Infinite retained information also gives equality in (3.12)."
+
+register_result "conditional-information-projection" where
+  title := "Projection onto conditionally independent laws"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Equation (4.6) following Theorem 4.3",
+      locator := "CUP prepublication 2024-08-16, p. 69 (PDF p. 94)" }
+  ]
+  theorems := [
+    Cslib.Probability.klDiv_compProd_prod_eq_measureCondMutualInfo_add,
+    Cslib.Probability.isLeast_klDiv_compProd_prod
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    775aa5454be3e2207e852b09d7e10a79e7a1d437 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25529#independent-source-check)."
+  scope := "Optimization over the middle law and both endpoint kernels, in nats. \
+    Countable middle space or countably generated endpoint spaces."
 
 register_result "geometric-entropy" where
   title := "Entropy of the number of failures before a success"
