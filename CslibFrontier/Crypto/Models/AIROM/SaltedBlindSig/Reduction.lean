@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedBlindSig.Defs
-import CslibFrontier.Probability.PMF.UniformEval
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 
 /-!
 # `BF-ROM` One-More Unforgeability Reduction for Salted FDH Blind Signatures
@@ -51,7 +49,6 @@ private theorem run_simulate_blindSigRoHandler (f : PK → G ≃* G) (pk : PK) (
     ((A.simulate (blindSigRoHandler a H0)).runState
         (ctiOracle (fun pk => (f pk).toEquiv) pk t)).run s =
       (·, s) <$> A.run fun x => pure (Function.extend (fun m : M => (a, m)) t H0 x) := by
-  have hinj : Function.Injective (fun m : M => (a, m)) := fun _ _ h => by simpa using h
   have hh : (fun x => OracleComp.interpret (OracleComp.sumHandler
       (fun n => StateT.lift (ProbComp.unifFin n)) (ctiOracle (fun pk => (f pk).toEquiv) pk t))
       (blindSigRoHandler a H0 x)) =
@@ -59,7 +56,7 @@ private theorem run_simulate_blindSigRoHandler (f : PK → G ≃* G) (pk : PK) (
     funext ⟨a', m⟩
     by_cases ha : a' = a
     · subst ha
-      rw [hinj.extend_apply]
+      rw [(Prod.mk_right_injective a').extend_apply]
       simp only [blindSigRoHandler, ↓reduceIte, interpret_query]
       rfl
     · have hnot : ¬ ∃ m' : M, (a, m') = (a', m) := fun ⟨_, hm⟩ => ha (congrArg Prod.fst hm).symm
@@ -89,14 +86,13 @@ private theorem blindSigInvLoop_sim (f : PK → G ≃* G) (pk : PK) (a : Salt)
         (blindSigLoop f pk a B r used st).run fun x =>
           pure (Function.extend (fun m : M => (a, m)) t H0 x)
   | r, used, st => by
-    have hinj : Function.Injective (fun m : M => (a, m)) := fun _ _ h => by simpa using h
     rw [blindSigInvLoop, blindSigLoop, runState_bind, StateT.run_bind,
       run_simulate_blindSigRoHandler, bind_map_left, bind_assoc, run_bind]
     refine congrArg (_ >>= ·) (funext fun resp => ?_)
     cases resp with
     | forge out =>
       by_cases hw : out.length = used + 1 ∧ (out.map Prod.fst).Nodup
-      · simp [hw, ctiWin, run_blindSigVerifyAll, hinj.extend_apply]
+      · simp [hw, ctiWin, run_blindSigVerifyAll, (Prod.mk_right_injective a).extend_apply]
       · simp [hw, ctiWin]
     | sign y st' =>
       cases r with
@@ -118,60 +114,35 @@ variable {PK Salt M G State : Type} [Mul G]
   [Fintype PK] [Nonempty PK] [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [Fintype M] [DecidableEq M] [Fintype G] [Nonempty G] [DecidableEq G]
 
-omit [DecidableEq Salt] [Fintype M] [DecidableEq M] [Fintype G] [Nonempty G] [DecidableEq G] in
-private theorem bind_uniform_le_of_eq_off {μ ν : PK → Salt → PMF Bool} (bad : Finset Salt)
-    (hgood : ∀ pk a, a ∉ bad → μ pk a = ν pk a) :
-    (((PMF.uniformOfFintype PK).bind fun pk => (PMF.uniformOfFintype Salt).bind (μ pk))
-        true).toReal ≤
-      (bad.card : ℝ) / (Fintype.card Salt : ℝ) +
-        (((PMF.uniformOfFintype PK).bind fun pk => (PMF.uniformOfFintype Salt).bind (ν pk))
-          true).toReal := by
-  classical
-  have hterm (pk : PK) (a : Salt) : ((μ pk a) true).toReal ≤
-      (if a ∈ bad then (1 : ℝ) else 0) + ((ν pk a) true).toReal := by
-    by_cases ha : a ∈ bad
-    · simp only [ha, ↓reduceIte]
-      linarith [Probability.PMF.toReal_apply_le_one (μ pk a) true,
-        (ENNReal.toReal_nonneg : 0 ≤ ((ν pk a) true).toReal)]
-    · simp [ha, hgood pk a ha]
-  simp only [Probability.PMF.bind_apply_toReal, Probability.PMF.uniformOfFintype_apply_toReal]
-  have hinner (pk : PK) : ∑ a : Salt, (Fintype.card Salt : ℝ)⁻¹ * ((μ pk a) true).toReal ≤
-      (bad.card : ℝ) / (Fintype.card Salt : ℝ) +
-        ∑ a : Salt, (Fintype.card Salt : ℝ)⁻¹ * ((ν pk a) true).toReal := by
-    refine (Finset.sum_le_sum fun a _ => mul_le_mul_of_nonneg_left (hterm pk a)
-      (by positivity)).trans_eq ?_
-    rw [← Finset.mul_sum, ← Finset.mul_sum, Finset.sum_add_distrib, Finset.sum_ite_mem,
-      Finset.univ_inter, Finset.sum_const, nsmul_eq_mul, mul_one, mul_add, inv_mul_eq_div]
-  refine (Finset.sum_le_sum fun pk _ => mul_le_mul_of_nonneg_left (hinner pk)
-    (by positivity)).trans_eq ?_
-  simp_rw [mul_add]
-  rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
-    mul_inv_cancel₀ (by exact_mod_cast Fintype.card_ne_zero), one_mul]
+private noncomputable def blindSigSaltBody (q : ℕ) (f : PK → G ≃* G)
+    (B : BlindSigChallenge PK Salt G State →
+      ProbOracleComp (fun _ : Salt × M => G) (BlindSigQuery M G State))
+    (a : Salt) (H : Salt × M → G) : PMF Bool :=
+  (PMF.uniformOfFintype PK).bind fun pk =>
+    ProbComp.eval ((blindSigLoop f pk a B q 0 none).run fun x => pure (H x))
 
 private theorem bfromGame_blindSig_eq {P q : ℕ} (f : PK → G ≃* G)
     (O : BitFixingOracle (Salt × M) G P)
     (B : BlindSigChallenge PK Salt G State →
       ProbOracleComp (fun _ : Salt × M => G) (BlindSigQuery M G State)) :
-    bfromGame O (blindSigExp f q) B = (PMF.uniformOfFintype PK).bind fun pk =>
-      (PMF.uniformOfFintype Salt).bind fun a => O.toPMF.bind fun H =>
-        ProbComp.eval ((blindSigLoop f pk a B q 0 none).run fun x => pure (H x)) := by
-  simp only [bfromGame, evalAgainstOracle, blindSigExp, run_bind, run_sample,
+    bfromGame O (blindSigExp f q) B = (PMF.uniformOfFintype Salt).bind fun a =>
+      O.toPMF.bind fun H => blindSigSaltBody q f B a H := by
+  simp only [bfromGame, evalAgainstOracle, blindSigExp, blindSigSaltBody, run_bind, run_sample,
     ProbComp.eval_bind, ProbComp.eval_uniform]
-  rw [PMF.bind_comm]
-  exact congrArg _ (funext fun pk => PMF.bind_comm _ _ _)
+  rw [congrArg (PMF.bind _) (funext fun H => PMF.bind_comm _ _ _)]
+  exact PMF.bind_comm _ _ _
 
 private theorem ctiExp_blindSig_eq {P q : ℕ} (f : PK → G ≃* G)
     (O : BitFixingOracle (Salt × M) G P)
     (B : BlindSigChallenge PK Salt G State →
       ProbOracleComp (fun _ : Salt × M => G) (BlindSigQuery M G State)) :
     ctiExp (fun pk => (f pk).toEquiv) (blindSigCoins O) (blindSigInverter q B) =
-      (PMF.uniformOfFintype PK).bind fun pk => (PMF.uniformOfFintype Salt).bind fun a =>
-        O.toPMF.bind fun H0 => (uniformOracle M G).bind fun t =>
-          ProbComp.eval ((blindSigLoop f pk a B q 0 none).run fun x =>
-            pure (Function.extend (fun m : M => (a, m)) t H0 x)) := by
-  simp only [ctiExp, blindSigCoins, PMF.bind_bind, PMF.bind_map, Function.comp_def,
-    blindSigInverter, blindSigInvLoop_sim]
-  exact (congrArg _ (funext fun a => PMF.bind_comm _ _ _)).trans (PMF.bind_comm _ _ _)
+      (PMF.uniformOfFintype Salt).bind fun a => O.toPMF.bind fun H0 =>
+        (uniformOracle M G).bind fun t =>
+          blindSigSaltBody q f B a (Function.extend (fun m : M => (a, m)) t H0) := by
+  simp only [ctiExp, blindSigCoins, blindSigSaltBody, PMF.bind_bind, PMF.bind_map,
+    Function.comp_def, blindSigInverter, blindSigInvLoop_sim]
+  exact congrArg _ (funext fun a => congrArg _ (funext fun H0 => PMF.bind_comm _ _ _))
 
 private theorem succProbability_bfromGame_blindSig_le {P q : ℕ} (f : PK → G ≃* G)
     (O : BitFixingOracle (Salt × M) G P)
@@ -181,20 +152,56 @@ private theorem succProbability_bfromGame_blindSig_le {P q : ℕ} (f : PK → G 
       (P : ℝ) / (Fintype.card Salt : ℝ) +
         (Game.succProbability
           (ctiExp (fun pk => (f pk).toEquiv) (blindSigCoins O) (blindSigInverter q B)) : ℝ) := by
-  let bad : Finset Salt := O.fixed.image Prod.fst
-  have hbad : (bad.card : ℝ) ≤ (P : ℝ) := by
-    exact_mod_cast (Finset.card_image_le (f := Prod.fst)).trans O.card_le
-  rw [Game.coe_succProbability, Game.coe_succProbability, bfromGame_blindSig_eq,
-    ctiExp_blindSig_eq]
-  refine (bind_uniform_le_of_eq_off bad fun pk a ha => ?_).trans
-    (add_le_add (div_le_div_of_nonneg_right hbad (Nat.cast_nonneg _)) le_rfl)
-  exact (O.toPMF_bind_bind_extend (e := fun m : M => (a, m)) (fun _ _ h => by simpa using h)
-    (fun m hm => ha (Finset.mem_image.mpr ⟨(a, m), hm, rfl⟩)) _).symm
+  let bad : Salt → Finset Unit := fun a => if a ∈ O.fixed.image Prod.fst then Finset.univ else ∅
+  have hbad_sum : ∑ a : Salt, (bad a).card ≤ P := by
+    have hcard : ∀ a : Salt, (bad a).card = if a ∈ O.fixed.image Prod.fst then 1 else 0 := by
+      intro a
+      by_cases ha : a ∈ O.fixed.image Prod.fst
+      · simp only [bad, ite_eq_left ha, Finset.card_univ, Fintype.card_unique]
+      · simp only [bad, ite_eq_right ha, Finset.card_empty]
+    simp_rw [hcard, Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul, mul_one]
+    exact Finset.card_image_le.trans O.card_le
+  have hres := bfrom_weighted_resample_le O (PMF.pure ()) (wmax := 1) (fun _ => by simp)
+    (fun a _ m => (a, m)) (fun a _ => Prod.mk_right_injective a) bad
+    (fun a _ ha m hm => by
+      apply ha
+      simp only [bad, ite_eq_left (Finset.mem_image.mpr ⟨(a, m), hm, rfl⟩)]
+      exact Finset.mem_univ ())
+    hbad_sum
+    (fun a _ H => (blindSigSaltBody q f B a H true).toReal)
+    (fun a H0 t =>
+      (blindSigSaltBody q f B a (Function.extend (fun m : M => (a, m)) t H0) true).toReal)
+    (fun _ _ _ _ => 0)
+    (fun a H0 => (((uniformOracle M G).bind fun t =>
+      blindSigSaltBody q f B a (Function.extend (fun m : M => (a, m)) t H0)) true).toReal)
+    (fun _ _ _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)
+    (fun _ _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)
+    (budget := 0) (err := 0)
+    (fun _ _ _ _ => by simp only [sub_self, abs_zero, le_refl])
+    (fun a H0 => by
+      rw [Probability.PMF.bind_apply_toReal]
+      simp only [sub_self, abs_zero, le_refl])
+    (fun _ _ _ => by simp only [Finset.sum_const_zero, le_refl])
+  have hdiff : (Game.succProbability (bfromGame O (blindSigExp f q) B) : ℝ) -
+      (Game.succProbability (ctiExp (fun pk => (f pk).toEquiv) (blindSigCoins O)
+        (blindSigInverter q B)) : ℝ) ≤ (P : ℝ) / (Fintype.card Salt : ℝ) := by
+    refine (le_abs_self _).trans (le_of_eq_of_le ?_ (hres.trans_eq (by simp)))
+    rw [Game.coe_succProbability, Game.coe_succProbability, bfromGame_blindSig_eq,
+      ctiExp_blindSig_eq]
+    simp only [Probability.PMF.bind_apply_toReal, PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
+      ENNReal.toReal_natCast, Fintype.sum_unique, PMF.pure_apply, ↓reduceIte, ENNReal.toReal_one,
+      one_mul]
+    rw [← Finset.mul_sum, ← Finset.mul_sum, ← mul_sub, ← Finset.sum_sub_distrib]
+    refine congrArg (abs ·) (congrArg ((Fintype.card Salt : ℝ)⁻¹ * ·)
+      (Finset.sum_congr rfl fun a _ => ?_))
+    rw [← Finset.sum_sub_distrib]
+    exact Finset.sum_congr rfl fun H _ => (mul_sub _ _ _).symm
+  exact sub_le_iff_le_add.mp hdiff
 
 /-- **BF-ROM One-More Unforgeability Reduction for Salted FDH Blind Signatures.** For every
-`P`-bit-fixing oracle `O` on `Salt × M -> G`, every keyed homomorphic trapdoor bijection family
-`f : PK -> G ≃* G`, and every adaptive one-more forger `B` making at most `T` random-oracle queries
-per round and at most `q` blinded signer queries, the explicit trapdoor-free inverter
+`P`-bit-fixing oracle `O` on `Salt x M -> G`, every keyed homomorphic trapdoor bijection family
+`f : PK -> MulEquiv G G`, and every adaptive one-more forger `B` making at most `T` random-oracle
+queries per round and at most `q` blinded signer queries, the explicit trapdoor-free inverter
 `blindSigInverter q B` makes at most `(q + 1) * T + q` chosen-target oracle queries, and `B` wins
 with probability at most `P / |Salt| + Pr[ctiExp f (blindSigCoins O) (blindSigInverter q B)]`.
 Valid for all `P`, `q`, `T`, and `|Salt|`. -/

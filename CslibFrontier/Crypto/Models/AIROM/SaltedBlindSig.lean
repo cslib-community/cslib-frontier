@@ -17,9 +17,9 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedBlindSig.Separation
 # Salted Full-Domain-Hash Blind Signatures in `BF-ROM` and `AI-ROM`
 
 Umbrella module re-exporting the salted full-domain-hash blind signature formalization over an
-abstract keyed homomorphic trapdoor bijection family `f : PK -> G ≃* G` on a finite commutative
-group `G` (blinded query `y = f pk r * H (a, m)`, signer response `(f pk).symm y`, unblinding
-`σ = s' * r⁻¹`):
+abstract keyed homomorphic trapdoor bijection family `f : PK -> MulEquiv G G` on a finite
+commutative group `G` (blinded query `y = f pk r * H (a, m)`, signer response `(f pk).symm y`,
+unblinding `sigma = s' * r^(-1)`):
 
 * `CslibFrontier.Crypto.Models.AIROM.SaltedBlindSig.Defs`: scheme, exact correctness
   (`blindSigVerify_unblind_sign`), the one-more unforgeability experiment and `AI-ROM` game, the

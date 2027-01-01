@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedBlindSig.Defs
 public import CslibFrontier.Crypto.Negligible
 import CslibFrontier.Crypto.Models.AIROM.SaltedBlindSig.Reduction
-import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -21,14 +20,13 @@ import Mathlib.Tactic.Positivity
 Lifts the `(P, T)`-`BF-ROM` reduction `bfrom_blindSig_le` through the bit-fixing presampling engine
 (`Cslib.Crypto.AIROM.airom_to_bfrom_search_of_le`) to concrete `(S, T)`-`AI-ROM` and asymptotic
 `Negligible` reduction steps for one-more unforgeability of salted FDH blind signatures, and proves
-a junk-free pure-ROM (`S = 0`) corollary through the exact dense-to-bit-fixing comparison at
-`δ = 0`.
+a junk-free pure-ROM (`S = 0`) corollary via `airomGame_zero_advice_eq_bfromGame`.
 
 These are conditional reduction steps, not standalone computational security theorems: every bound
 assumes a bound on the chosen-target one-more inversion experiment `ctiExp` against the explicit
-trapdoor-free inverter `blindSigInverter`, for every `P`-bit-fixing oracle `O` (through the inverter
-coins `blindSigCoins O`) and every advice string `σ`. Computational one-more inversion hardness of
-any concrete trapdoor bijection family is not formalized.
+trapdoor-free inverter `blindSigInverter`, for every `P`-bit-fixing oracle `O` (through the
+inverter coins `blindSigCoins O`) and every advice string `sigma`. Computational one-more inversion
+hardness of any concrete trapdoor bijection family is not formalized.
 
 ## Main results
 
@@ -57,7 +55,7 @@ variable {PK Salt M G State : Type} [Mul G]
 
 /-- Reduction step (not a standalone security theorem): lifts `bfrom_blindSig_le` through
 bit-fixing presampling for every `1 <= P` and `0 < slack`, assuming `hInv` on the chosen-target
-one-more inversion experiment against the explicit inverter `blindSigInverter q (A.online σ)`,
+one-more inversion experiment against the explicit inverter `blindSigInverter q (A.online sigma)`,
 which makes at most `(q + 1) * T + q` oracle queries. -/
 public theorem airom_blindSig_le_of_cti_le {S q T P : ℕ} (f : PK → G ≃* G)
     (A : AIROMAdversary (Salt × M) G S (BlindSigChallenge PK Salt G State)
@@ -108,31 +106,19 @@ public theorem airom_blindSig_le_two_of_cti_le {S q T P : ℕ} (f : PK → G ≃
 wins with probability at most the chosen-target one-more inversion bound `eps` of the explicit
 inverter, with no `P / |Salt|`, presampling factor, or `slack` term. The hypothesis ranges over
 `0`-bit-fixing oracles, all of which induce the uniform random oracle. -/
-public theorem rom_blindSig_le_of_cti_le {q T : ℕ} (f : PK → G ≃* G)
+public theorem rom_blindSig_le_of_cti_le {q : ℕ} (f : PK → G ≃* G)
     (A : AIROMAdversary (Salt × M) G 0 (BlindSigChallenge PK Salt G State)
       (BlindSigQuery M G State))
-    (hA : A.IsQueryBounded T) {eps : ℝ}
+    {eps : ℝ}
     (hInv : ∀ (O : BitFixingOracle (Salt × M) G 0) (σ : BitString 0),
       (Game.succProbability (ctiExp (fun pk => (f pk).toEquiv) (blindSigCoins O)
         (blindSigInverter q (A.online σ))) : ℝ) ≤ eps) :
     (Game.succProbability (blindSigGame f q A) : ℝ) ≤ eps := by
   let σ0 : BitString 0 := fun _ => false
   let O0 : BitFixingOracle (Salt × M) G 0 := ⟨∅, le_rfl, fun _ => Classical.choice ‹Nonempty G›⟩
-  have hgame : blindSigGame f q A =
-      evalAgainstOracle (uniformOracle (Salt × M) G) (blindSigExp f q (A.online σ0)) := by
-    unfold blindSigGame airomGame evalAgainstOracle
-    exact congrArg _ (funext fun H => by rw [Subsingleton.elim (A.preprocess H) σ0])
-  have hdense : IsDenseOn O0.fixed O0.vals 0 (uniformOracle (Salt × M) G) :=
-    ⟨fun _ _ x hx => absurd hx (Finset.notMem_empty x), fun J _ z => by
-      rw [uniformOracle_cylinder_toReal]
-      simp⟩
-  have h1 := dense_to_bitFixing_search O0 le_rfl hdense
-    (isQueryBounded_blindSigExp (q := q) f (hA.online_bounded σ0))
+  rw [blindSigGame, airomGame_zero_advice_eq_bfromGame (P := 0) (blindSigExp f q) A O0.vals σ0]
   have h2 := bfrom_blindSig_le_of_cti_le f O0 (A.online σ0) (hInv O0 σ0)
-  rw [mul_zero, Real.exp_zero, one_mul] at h1
-  rw [bfromGame, Game.coe_succProbability, Nat.cast_zero, zero_div, zero_add] at h2
-  rw [Game.coe_succProbability, hgame]
-  exact h1.trans h2
+  simpa only [Nat.cast_zero, zero_div, zero_add] using h2
 
 end ConcreteAIROM
 

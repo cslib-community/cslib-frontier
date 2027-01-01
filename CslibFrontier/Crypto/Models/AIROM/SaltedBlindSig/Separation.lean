@@ -66,7 +66,8 @@ private theorem uniformOracle_ctiWin_le {PK L X : Type} [Fintype L] [DecidableEq
       intro t ht
       simp only [Set.mem_preimage, Set.mem_singleton_iff, ctiWin, List.all_cons, Bool.and_eq_true,
         decide_eq_true_eq] at ht
-      simp [ht.2.1.symm]
+      obtain ⟨_, h0, _⟩ := ht
+      simp [h0.symm]
     have hcyl := uniformOracle_cylinder_toReal (D := L) (R := X) {l0} (fun _ => fwd pk x0)
     rw [Finset.card_singleton, pow_one, one_div] at hcyl
     rw [show ((uniformOracle L X).bind fun t => PMF.pure (ctiWin fwd pk t n ((l0, x0) :: rest))) =
@@ -166,10 +167,10 @@ private theorem card_G8 : Fintype.card G8 = 2 ^ 8 := by
   simp [ZMod.card]
 
 /-- **Salted vs. Unsalted Blind Signature Separation Witness.** For every keyed bijection
-`f : Unit -> G8 ≃* G8` on `G8 = Multiplicative (Fin 8 -> ZMod 2)`, with messages in `BitString 8`,
-`S = 8` advice bits, `q = 0` signer queries, and `T = 0` online random-oracle queries: unsalted
-(`Salt = Unit`) blind signatures are one-more forged with probability `>= 1 / 2` by
-`unsaltedBlindSigForgeAdversary`, whereas every `(8, 0)`-`AI-ROM` adversary against salted blind
+`f : Unit -> MulEquiv G8 G8` on `G8 = Multiplicative (Fin 8 -> ZMod 2)`, with messages in
+`BitString 8`, `S = 8` advice bits, `q = 0` signer queries, and `T = 0` online random-oracle
+queries: unsalted (`Salt = Unit`) blind signatures are one-more forged with probability `>= 1 / 2`
+by `unsaltedBlindSigForgeAdversary`, whereas every `(8, 0)`-`AI-ROM` adversary against salted blind
 signatures with `Salt = BitString 16` wins with probability strictly below `1 / 4`. -/
 public theorem salted_vs_unsalted_blindSig_separation (f : Unit → G8 ≃* G8) :
     (∃ hS : Fintype.card (Unit → G8) ≤ 2 ^ 8,
@@ -231,7 +232,7 @@ private example :
     (eps := 1 / 256) f A (AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 1)
     (by norm_num) (by norm_num) fun O σ =>
       (ctiExp_le_of_isQueryBounded_zero _ _ (isQueryBounded_blindSigInverter_const 1 _)).trans_eq
-        (by rw [card_G8]; norm_num)).2
+        (by norm_num [card_G8])).2
   have hSalt : Fintype.card (BitString 16) = 2 ^ 16 := by simp [BitString]
   have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by
     rw [Real.rpow_neg zero_le_two]
@@ -249,10 +250,9 @@ private example :
         online := fun _ _ => pure (.forge [(fun _ => false, 1)]) }
     (Game.succProbability (blindSigGame f 3 A) : ℝ) ≤ 1 / 256 := by
   intro f A
-  exact rom_blindSig_le_of_cti_le (T := 0) f A
-    (AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0) fun O σ =>
+  exact rom_blindSig_le_of_cti_le f A fun O σ =>
       (ctiExp_le_of_isQueryBounded_zero _ _ (isQueryBounded_blindSigInverter_const 3 _)).trans_eq
-        (by rw [card_G8]; norm_num)
+        (by norm_num [card_G8])
 
 /-- Closed `T = 1` asymptotic non-vacuity witness for `negligible_airom_blindSig_of_cti_le` with
 `Salt n = BitString n`, `G n = Multiplicative (Fin n -> ZMod 2)`, `S n = n`, `q n = n`, `T n = 1`,

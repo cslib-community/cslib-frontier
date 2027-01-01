@@ -14,8 +14,8 @@ import CslibFrontier.Probability.PMF.Uniform
 # Perfect Blindness of Salted FDH Blind Signatures
 
 Information-theoretic blindness of salted full-domain-hash blind signatures over a keyed
-homomorphic bijection `f : PK -> G ≃* G` on a finite commutative group `G`, for every key, salt,
-random-oracle table, and message pair, against a malicious stateful signer.
+homomorphic bijection `f : PK -> MulEquiv G G` on a finite commutative group `G`, for every key,
+salt, random-oracle table, and message pair, against a malicious stateful signer.
 
 A single session reveals the blinded value `f pk r * H (a, m)`, which is exactly uniform on `G` for
 uniform `r`. In the two-session experiment `blindnessExp`, the signer sees both blinded values,
@@ -86,7 +86,7 @@ public theorem blindSigView_eq_uniform [Fintype G] (f : PK → G ≃* G) (H : Sa
 on `(m0, m1)` (`b = false`) or `(m1, m0)` (`b = true`) with independent uniform blinding factors;
 the signer sees both blinded values and returns responses `(s0, s1)` with a state `st`; the user
 unblinds and verifies both sessions and returns both signatures in canonical message order
-`(σ m0, σ m1)` if both verify and `none` otherwise; finally `D st out` guesses `b`. -/
+`(sigma m0, sigma m1)` if both verify and `none` otherwise; finally `D st out` guesses `b`. -/
 @[expose] public noncomputable def blindnessExp {St : Type} [Fintype G] [DecidableEq G]
     (f : PK → G ≃* G) (H : Salt × M → G) (pk : PK) (a : Salt) (m0 m1 : M)
     (signer : G × G → PMF (St × G × G)) (D : St → Option (G × G) → PMF Bool) (b : Bool) : Game :=
@@ -119,7 +119,9 @@ private theorem blindnessExp_eq_canon {St : Type} [Fintype G] [DecidableEq G]
   · by_cases h1 : f pk s1 = blindSigBlind f H pk a (if b then m0 else m1) r1
     · have e0 := blindSigUnblind_eq_of_eq f H pk a _ h0
       have e1 := blindSigUnblind_eq_of_eq f H pk a _ h1
-      cases b <;> simp [h0, h1, e0, e1]
+      cases b
+      · simp [h0, h1, e0, e1]
+      · simp [h0, h1, e0, e1]
     · simp [h1]
   · simp [h0]
 

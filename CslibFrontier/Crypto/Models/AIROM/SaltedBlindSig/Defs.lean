@@ -18,12 +18,12 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 
 Scheme, one-more unforgeability experiment, and chosen-target one-more inversion experiment for
 salted full-domain-hash (`FDH`) blind signatures over an abstract keyed homomorphic trapdoor
-bijection `f : PK -> G ≃* G` on a finite commutative group `G`, in the spirit of Chaum's RSA
+bijection `f : PK -> MulEquiv G G` on a finite commutative group `G`, in the spirit of Chaum's RSA
 blind signatures with the Bellare-Namprempre-Pointcheval-Semanko one-more inversion analysis.
 
 A user holding message `m` under public key `pk` and per-key public salt `a` picks a uniform
 blinding factor `r`, sends `y = f pk r * H (a, m)`, receives `s' = (f pk).symm y`, and unblinds
-`σ = s' * r⁻¹ = (f pk).symm (H (a, m))`.
+`sigma = s' * r^(-1) = (f pk).symm (H (a, m))`.
 
 ## Main definitions
 
@@ -32,7 +32,7 @@ blinding factor `r`, sends `y = f pk r * H (a, m)`, receives `s' = (f pk).symm y
 * `Cslib.Crypto.AIROM.SaltedBlindSig.blindSigLoop`, `.blindSigExp`, `.blindSigGame`: the adaptive
   `q`-signing-query one-more unforgeability experiment and its `AI-ROM` game.
 * `Cslib.Crypto.AIROM.SaltedBlindSig.ctiOracle`, `.ctiWin`, `.ctiExp`: the chosen-target one-more
-  inversion experiment over a keyed permutation family `f : PK -> X ≃ X` with labelled uniform
+  inversion experiment over a keyed permutation family `f : PK -> Equiv X X` with labelled uniform
   targets `t : L -> X`; the winning check uses only the forward map.
 * `Cslib.Crypto.AIROM.SaltedBlindSig.blindSigRoHandler`, `.blindSigInvLoop`, `.blindSigInverter`,
   `.blindSigCoins`: the explicit trapdoor-free reduction inverter and its coin distribution.
@@ -60,11 +60,11 @@ open scoped NNReal Probability
 @[expose] public def blindSigSign {PK G : Type} [Mul G] (f : PK → G ≃* G) (pk : PK) (y : G) : G :=
   (f pk).symm y
 
-/-- User unblinding: `σ = s' * r⁻¹`. -/
+/-- User unblinding: `sigma = s' * r^(-1)`. -/
 @[expose] public def blindSigUnblind {G : Type} [Group G] (r s' : G) : G :=
   s' * r⁻¹
 
-/-- Verification of `σ` on `m` under `(pk, a)`: `f pk σ = H (a, m)` (forward map only). -/
+/-- Verification of `sigma` on `m` under `(pk, a)`: `f pk sigma = H (a, m)` (forward map only). -/
 @[expose] public def blindSigVerify {PK Salt M G : Type} [Mul G] [DecidableEq G]
     (f : PK → G ≃* G) (H : Salt × M → G) (pk : PK) (a : Salt) (m : M) (σ : G) : Bool :=
   decide (f pk σ = H (a, m))
@@ -103,7 +103,8 @@ public inductive BlindSigQuery (M G State : Type) where
   /-- Output the claimed message-signature forgeries. -/
   | forge (out : List (M × G))
 
-/-- Verify every pair `(m, σ)` of `out` by querying `H (a, m)` and checking `f pk σ = H (a, m)`. -/
+/-- Verify every pair `(m, sigma)` of `out` by querying `H (a, m)` and checking
+`f pk sigma = H (a, m)`. -/
 @[expose] public def blindSigVerifyAll {PK Salt M G : Type} [Mul G] [DecidableEq G]
     (f : PK → G ≃* G) (pk : PK) (a : Salt) :
     List (M × G) → ProbOracleComp (fun _ : Salt × M => G) Bool
@@ -171,8 +172,9 @@ private theorem isQueryBounded_blindSigLoop {PK Salt M G State : Type} [Mul G]
       (blindSigLoop f pk a B r used st).IsQueryBounded ((r + 1) * T + used + r + 1)
   | r, used, st => by
     unfold blindSigLoop
-    refine ((hB ⟨pk, a, st⟩).bind (m := r * T + used + r + 1) fun resp => ?_).mono
-      (by ring_nf; omega)
+    refine ((hB ⟨pk, a, st⟩).bind (m := r * T + used + r + 1) fun resp => ?_).mono (by
+      ring_nf
+      omega)
     cases resp with
     | forge out =>
       dsimp only
@@ -186,7 +188,9 @@ private theorem isQueryBounded_blindSigLoop {PK Salt M G State : Type} [Mul G]
       | zero => exact .pure _ _
       | succ r' =>
         exact (isQueryBounded_blindSigLoop f pk a hB r' (used + 1)
-          (some (st', (f pk).symm y))).mono (by ring_nf; omega)
+          (some (st', (f pk).symm y))).mono (by
+            ring_nf
+            omega)
 
 /-- `blindSigExp f q` lifts a per-round `T`-query forger to a `((q + 1) * (T + 1))`-query
 experiment (at most `(q + 1) * T` forger queries plus `q + 1` verification queries). -/
@@ -221,7 +225,7 @@ count. -/
   decide (out.length = n + 1 ∧ (out.map Prod.fst).Nodup) &&
     out.all fun p => decide (fwd pk p.2 = t p.1)
 
-/-- Chosen-target one-more inversion experiment for an inverter `R` with explicit coins `k <- ρ`:
+/-- Chosen-target one-more inversion experiment for an inverter `R` with explicit coins `k <- rho`:
 samples a uniform key `pk <- PK` and uniform labelled targets `t <- L -> X`, runs `R k pk` against
 `ctiOracle f pk t`, and checks `ctiWin`. -/
 @[expose] public noncomputable def ctiExp {PK L X κ : Type} [Fintype PK] [Nonempty PK]
@@ -287,7 +291,9 @@ private theorem isQueryBounded_blindSigInvLoop {PK Salt M G State : Type} [Decid
         · simpa [blindSigRoHandler, ha] using
             (OracleComp.IsCostBounded.pure (H0 (a', m)) 1 :
               (pure (H0 (a', m)) : ProbOracleComp (fun _ : M ⊕ G => G) G).IsQueryBounded 1)
-    refine (hsim.bind (m := r * T + r) fun resp => ?_).mono (by ring_nf; omega)
+    refine (hsim.bind (m := r * T + r) fun resp => ?_).mono (by
+      ring_nf
+      omega)
     cases resp with
     | forge out => exact .pure _ _
     | sign y st' =>
@@ -300,7 +306,8 @@ private theorem isQueryBounded_blindSigInvLoop {PK Salt M G State : Type} [Decid
         ring_nf
         omega
 
-/-- The reduction inverter makes at most `(q + 1) * T` target queries plus `q` inversion queries. -/
+/-- The reduction inverter makes at most `(q + 1) * T + q` oracle queries in total (at most
+`(q + 1) * T` target queries plus `q` inversion queries). -/
 public theorem isQueryBounded_blindSigInverter {PK Salt M G State : Type} [DecidableEq Salt]
     {q T : ℕ}
     {B : BlindSigChallenge PK Salt G State →

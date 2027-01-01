@@ -99,15 +99,15 @@ register_result "airom-salted-blind-sig-airom-bounds" where
     bfrom_blindSig_le through airom_to_bfrom_search_of_le: for every 1 <= P and 0 < slack, \
     exp(log 2 * (S + slack) * (q + 1) * (T + 1) / P) * (P / |Salt| + eps) + 2 ^ (-slack) \
     (airom_blindSig_le_of_cti_le), its factor-2 regime form (airom_blindSig_le_two_of_cti_le), \
-    a junk-free S = 0 pure-ROM bound eps without P or slack via the exact dense-to-bit-fixing \
-    comparison at delta = 0 (rom_blindSig_le_of_cti_le), and an asymptotic Negligible step at \
-    the budget P_d n = (n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 1) * (T n + 1)) assuming \
-    polynomially bounded q and T, |Salt n| >= 2 ^ n eventually, negligible S n / |Salt n|, and \
-    an eventual negligible bound eps on ctiExp against blindSigInverter for every P_d-bit-fixing \
-    oracle and advice string (negligible_airom_blindSig_of_cti_le). Every theorem assumes the \
-    bound eps on the chosen-target one-more inversion experiment against the explicit inverter; \
-    computational one-more inversion hardness of any concrete trapdoor bijection is not \
-    formalized."
+    a junk-free S = 0 pure-ROM bound eps without P or slack via airomGame_zero_advice_eq_bfromGame \
+    and bfrom_blindSig_le_of_cti_le (rom_blindSig_le_of_cti_le), and an asymptotic Negligible \
+    step at the budget P_d n = (n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 1) * (T n + 1)) \
+    assuming polynomially bounded q and T, |Salt n| >= 2 ^ n eventually, negligible \
+    S n / |Salt n|, and an eventual negligible bound eps on ctiExp against blindSigInverter for \
+    every P_d-bit-fixing oracle and advice string (negligible_airom_blindSig_of_cti_le). Every \
+    theorem assumes the bound eps on the chosen-target one-more inversion experiment against the \
+    explicit inverter; computational one-more inversion hardness of any concrete trapdoor \
+    bijection is not formalized."
 
 register_result "airom-salted-blind-sig-unsalted-separation" where
   title := "Unsalted preprocessing attack and salted separation for FDH blind signatures"
