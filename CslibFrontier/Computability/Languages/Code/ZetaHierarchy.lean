@@ -236,17 +236,6 @@ theorem not_hasDecipheringDelay_zetaCodeExample (d : ℕ) :
   have := congrArg List.length this
   simp at this
 
-omit [Inhabited α] in
-/-- If the factorization `t` of `t.flatten` consists of nonempty words, every position `p` of
-`t.flatten` lies in a word `t n`, at offset `r`. -/
-private theorem exists_cumLen_add_eq {t : ωSequence (List α)} (ht : ∀ k, 0 < (t k).length)
-    (p : ℕ) : ∃ n r, r < (t n).length ∧ t.cumLen n + r = p := by
-  have hm := cumLen_strictMono ht
-  have hl := Nat.segment_lower_bound hm cumLen_zero p
-  have hu := Nat.segment_upper_bound hm cumLen_zero p
-  rw [cumLen_succ] at hu
-  exact ⟨Nat.segment t.cumLen p, p - t.cumLen (Nat.segment t.cumLen p), by omega, by omega⟩
-
 /-- A language of nonempty words is an ω-code if it is a code and any two factorizations of the
 same right-infinite word have common cut points arbitrarily far to the right: the
 factorizations agree up to each common cut point by unique decodability. -/

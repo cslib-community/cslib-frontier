@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Languages.Code.RegularOmegaDecision
 import Mathlib.Data.Fintype.Pigeonhole
+import CslibFrontier.Foundations.Data.OmegaSequence.TakeExtract
 
 /-!
 # A decidable sufficient condition for regular ζ-codes
@@ -34,6 +35,13 @@ track gives a *disjoint cycle* (`HasDisjointCycle`): a state at a factor end of 
 with the second track alive, and a loop back to it that marks both tracks but no letter on both.
 This is a reachability question in a finite automaton, hence decidable.
 
+The ω-code and `(−ω)`-code properties need not be assumed: for a code they follow from the
+absence of a disjoint cycle. Two distinct ω-factorizations over a code, after dropping their common
+first words, share no factor end, and the same pigeonhole gives a disjoint cycle. For two distinct
+ω-factorizations over the reversal, read backwards, every factor end of the first lies strictly
+inside a word of the second, and pigeonhole on the state of `M` on the reversed rest of that word
+gives a disjoint cycle.
+
 ## Main definitions
 
 * `Cslib.Language.zetaDFA`: `pairDFA M` with a record of the marks seen.
@@ -41,13 +49,10 @@ This is a reachability question in a finite automaton, hence decidable.
 
 ## Main results
 
-* `Cslib.Language.hasDisjointCycle_of_offset`: two marked ω-factorizations over `M.accepts` of
-  the same ω-word, one read from an offset, that never mark the same letter give a disjoint
-  cycle.
-* `Cslib.Language.isZetaCode_accepts_of_not_hasDisjointCycle`: an ω-code and `(−ω)`-code accepted
-  by `M` without a disjoint cycle is a ζ-code.
-* `Cslib.Language.exists_isZetaCode_of_not_hasDisjointCycle`: the condition applies to the
-  automaton of `{a}` over a one-letter alphabet (checked by `decide +kernel`).
+* `Cslib.Language.isZetaCode_accepts_of_not_hasDisjointCycle`: a code accepted by `M` without a
+  disjoint cycle is a ζ-code.
+* `Cslib.Language.exists_isUniquelyDecodable_not_hasDisjointCycle`: the condition applies to the
+  automaton of the code `{101, 01}` over `Bool` (checked by `decide +kernel`).
 * `Cslib.Language.exists_isZetaCode_hasDisjointCycle`: the condition is not necessary; `{00}` is
   a ζ-code whose automaton has a disjoint cycle.
 
@@ -110,17 +115,6 @@ private theorem exists_cumLen_of_snd_flatten [Inhabited α] {ls : ωSequence (Li
   rw [ωSequence.cumLen_succ]
   simp only [decide_eq_true_eq] at h
   omega
-
-private theorem exists_eq_of_mem_extract {β : Type*} {s : ωSequence β} {m n : ℕ} {x : β}
-    (h : x ∈ s.extract m n) : ∃ i, s i = x := by
-  obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp h
-  exact ⟨m + k, (ωSequence.get_extract (by simpa [ωSequence.length_extract] using hk)).symm⟩
-
-private theorem mem_extract {β : Type*} (s : ωSequence β) {m n p : ℕ} (h₁ : m ≤ p) (h₂ : p < n) :
-    s p ∈ s.extract m n := by
-  have := ωSequence.get_extract (xs := s) (m := m) (n := n) (k := p - m) (by omega)
-  rw [Nat.add_sub_cancel' h₁] at this
-  exact this ▸ List.getElem_mem _
 
 variable (M : DFA α σ) [DecidablePred (· ∈ M.accept)]
 
@@ -187,21 +181,21 @@ private theorem hasDisjointCycle_of_take {W : ωSequence (α × Bool × Bool)}
     rw [← ωSequence.extract_eq_take, ← ωSequence.extract_eq_take,
       ωSequence.append_extract_extract (Nat.zero_le _) (by omega)]
   have ha₁ : (W.extract T₁ T₂).any (·.2.1) = true :=
-    List.any_eq_true.mpr ⟨_, mem_extract W hp₁.1 hp₁.2, hw₁⟩
+    List.any_eq_true.mpr ⟨_, ωSequence.mem_extract_iff.mpr ⟨_, hp₁.1, hp₁.2, rfl⟩, hw₁⟩
   have ha₂ : (W.extract T₁ T₂).any (·.2.2) = true :=
-    List.any_eq_true.mpr ⟨_, mem_extract W hp₂.1 hp₂.2, hw₂⟩
+    List.any_eq_true.mpr ⟨_, ωSequence.mem_extract_iff.mpr ⟨_, hp₂.1, hp₂.2, rfl⟩, hw₂⟩
   have ha₃ : ((W.extract T₁ T₂).any fun x => x.2.1 && x.2.2) = false := by
     refine List.any_eq_false.mpr fun x hx => ?_
-    obtain ⟨i, rfl⟩ := exists_eq_of_mem_extract hx
+    obtain ⟨i, -, -, rfl⟩ := ωSequence.mem_extract_iff.mp hx
     simp [hno i]
   rw [zetaDFA_evalFrom, ← DFA.evalFrom_of_append, ← hT, heq, ha₁, ha₂, ha₃]
   rfl
 
-/-- **Disjoint cycles from disjoint cuts** (original). Let `ls` and `ls'` be factorizations into
+/-- Disjoint cycles from disjoint cuts. Let `ls` and `ls'` be factorizations into
 nonempty words of `M.accepts` such that the concatenation of `ls'` from position `r` on is the
 concatenation of `ls`, and such that no factor end of `ls` is a factor end of `ls'` in this
 alignment. Then `pairDFA M` has a disjoint cycle. -/
-theorem hasDisjointCycle_of_offset [Inhabited α] [Finite σ] {ls ls' : ωSequence (List α)}
+private theorem hasDisjointCycle_of_offset [Inhabited α] [Finite σ] {ls ls' : ωSequence (List α)}
     (h : ∀ k, ls k ∈ M.accepts ∧ ls k ≠ []) (h' : ∀ k, ls' k ∈ M.accepts ∧ ls' k ≠ []) {r : ℕ}
     (hf : ∀ n, ls'.flatten (r + n) = ls.flatten n)
     (hno : ∀ n, ((ls.map markLast).flatten n).2 = true →
@@ -257,24 +251,392 @@ theorem hasDisjointCycle_of_offset [Inhabited α] [Finite σ] {ls ls' : ωSequen
     · simp [hno i he]
   · rw [hrun, take_cumLen_flatten_map_markLast (fun k => (h k).2)]
     refine cutDFA_evalFrom_encodeCuts M fun u hu => ?_
-    obtain ⟨i, hi⟩ := List.mem_iff_getElem?.mp hu
-    have hin : i < k₁ + 1 := by
-      simpa [ωSequence.length_take] using (List.getElem?_eq_some_iff.mp hi).1
-    rw [← Option.some_injective _ ((ωSequence.getElem?_take hin).symm.trans hi)]
+    obtain ⟨i, -, rfl⟩ := ωSequence.mem_take_iff.mp hu
     exact h i
   · rw [hrun]
     exact cutDFA_evalFrom_take_ne_none M h' _
 
+/-! ### The ω- and `(−ω)`-code properties follow from unique decodability -/
+
+private theorem extract_eq_drop_take' {β : Type*} (xs : ωSequence β) {m n : ℕ} (h : m ≤ n) :
+    xs.extract m n = (xs.take n).drop m := by
+  refine List.ext_getElem (by simp [ωSequence.length_take]) fun t h₁ h₂ => ?_
+  simp only [ωSequence.length_extract] at h₁
+  rw [ωSequence.get_extract h₁, List.getElem_drop]
+  have := ωSequence.getElem?_take (s := xs) (k := m + t) (n := n) (by omega)
+  rw [List.getElem?_eq_getElem (by rw [ωSequence.length_take]; omega)] at this
+  exact (Option.some_injective _ this).symm
+
+/-- A segment between two word ends of a concatenation is the concatenation of the words in
+between. -/
+private theorem extract_cumLen_flatten {β : Type*} [Inhabited β] {s : ωSequence (List β)}
+    (hs : ∀ k, 0 < (s k).length) (a n : ℕ) :
+    s.flatten.extract (s.cumLen a) (s.cumLen (a + n)) = ((s.drop a).take n).flatten := by
+  have h₁ := ωSequence.flatten_take hs (a + n)
+  rw [ωSequence.take_add, List.flatten_append, ωSequence.flatten_take hs a] at h₁
+  rw [extract_eq_drop_take' _ ((ωSequence.cumLen_strictMono hs).monotone (Nat.le_add_right _ _)),
+    ← h₁, List.drop_left' (by simp [ωSequence.length_take])]
+
+/-- A segment inside one word of a concatenation is a segment of that word. -/
+private theorem extract_flatten_cumLen_add {β : Type*} [Inhabited β] {s : ωSequence (List β)}
+    (hs : ∀ k, 0 < (s k).length) (k : ℕ) {x y : ℕ} (hxy : x ≤ y) (hy : y ≤ (s k).length) :
+    s.flatten.extract (s.cumLen k + x) (s.cumLen k + y) = ((s k).take y).drop x := by
+  refine List.ext_getElem (by simp; omega) fun t h₁ h₂ => ?_
+  simp only [ωSequence.length_extract] at h₁
+  rw [ωSequence.get_extract h₁, List.getElem_drop, List.getElem_take, add_assoc,
+    ωSequence.flatten_get_add s (by omega) hs]
+
+/-- Mark the first letter of a word. -/
+private def markHead : List α → List (α × Bool)
+  | [] => []
+  | a :: t => (a, true) :: t.map (·, false)
+
+private theorem length_markHead (u : List α) : (markHead u).length = u.length := by
+  cases u <;> simp [markHead]
+
+private theorem getElem_markHead (u : List α) (i : ℕ) (hi : i < (markHead u).length) :
+    (markHead u)[i] = (u[i]'(by simpa [length_markHead] using hi), decide (i = 0)) := by
+  cases u with
+  | nil => simp [markHead] at hi
+  | cons a t => cases i <;> simp [markHead]
+
+private theorem markLast_append_singleton (l : List α) (a : α) :
+    markLast (l ++ [a]) = l.map (·, false) ++ [(a, true)] := by
+  induction l with
+  | nil => simp [markLast_cons]
+  | cons b l ih => simp [markLast_cons, ih]
+
+/-- Reading a word backwards turns its first letter into its last. -/
+private theorem reverse_markHead (u : List α) : (markHead u).reverse = markLast u.reverse := by
+  cases u with
+  | nil => simp [markHead]
+  | cons a t => simp [markHead, markLast_append_singleton, List.map_reverse]
+
+private theorem take_markHead (u : List α) {t : ℕ} (ht : 0 < t) :
+    (markHead u).take t = markHead (u.take t) := by
+  cases u with
+  | nil => simp [markHead]
+  | cons a l =>
+    cases t with
+    | zero => omega
+    | succ t => simp [markHead, List.map_take]
+
+private theorem drop_markHead (u : List α) {d : ℕ} (hd : 0 < d) :
+    (markHead u).drop d = (u.drop d).map (·, false) := by
+  cases u with
+  | nil => simp [markHead]
+  | cons a l =>
+    cases d with
+    | zero => omega
+    | succ d => simp [markHead, List.map_drop]
+
+private theorem cumLen_map_markHead (ls : ωSequence (List α)) :
+    (ls.map markHead).cumLen = ls.cumLen := by
+  funext k
+  induction k with
+  | zero => rfl
+  | succ k ih =>
+    rw [ωSequence.cumLen_succ, ωSequence.cumLen_succ, ih, ωSequence.get_map, length_markHead]
+
+/-- Read backwards, a concatenation of head-marked words is the cut-marked encoding of the
+reversed words in reverse order. -/
+private theorem reverse_flatten_map_markHead (L : List (List α)) :
+    ((L.map markHead).flatten).reverse = encodeCuts (L.map List.reverse).reverse := by
+  rw [List.reverse_flatten, encodeCuts_def, List.map_map, List.map_reverse, List.map_map]
+  congr 2
+  exact List.map_congr_left fun u _ => reverse_markHead u
+
+/-- Two factorizations over a uniquely decodable language of the same ω-word with different
+first words have no common factor end. -/
+private theorem false_of_cumLen_eq [Inhabited α] {S : Set (List α)} (hud : IsUniquelyDecodable S)
+    {ls ls' : ωSequence (List α)} (h : ∀ k, ls k ∈ S) (h' : ∀ k, ls' k ∈ S)
+    (hf : ls.flatten = ls'.flatten) (h0 : ls 0 ≠ ls' 0) {a b : ℕ} (ha : 0 < a)
+    (hab : ls.cumLen a = ls'.cumLen b) : False := by
+  have hpos : ∀ k, 0 < (ls k).length := fun k =>
+    List.length_pos_iff.mpr fun h₀ => hud.epsilon_notMem (h₀ ▸ h k)
+  have hpos' : ∀ k, 0 < (ls' k).length := fun k =>
+    List.length_pos_iff.mpr fun h₀ => hud.epsilon_notMem (h₀ ▸ h' k)
+  have heq := hud (ls.take a) (ls'.take b)
+    (fun w hw => by obtain ⟨i, -, rfl⟩ := ωSequence.mem_take_iff.mp hw; exact h i)
+    (fun w hw => by obtain ⟨i, -, rfl⟩ := ωSequence.mem_take_iff.mp hw; exact h' i)
+    (by rw [ωSequence.flatten_take hpos, ωSequence.flatten_take hpos', hf, hab])
+  have hb : a = b := by simpa [ωSequence.length_take] using congrArg List.length heq
+  subst hb
+  have := congrArg (·[0]?) heq
+  simp only [ωSequence.getElem?_take ha] at this
+  exact h0 (Option.some_injective _ this)
+
+/-- Two distinct factorizations of the same ω-word have a first differing word; dropping the
+common words before it leaves factorizations of the same ω-word. -/
+private theorem exists_drop_ne [Inhabited α] {S : Set (List α)} (hS : [] ∉ S)
+    {ls ls' : ωSequence (List α)} (h : ∀ k, ls k ∈ S) (h' : ∀ k, ls' k ∈ S)
+    (hf : ls.flatten = ls'.flatten) (hne : ls ≠ ls') :
+    ∃ j, (ls.drop j).flatten = (ls'.drop j).flatten ∧ ls j ≠ ls' j := by
+  classical
+  have hex : ∃ j, ls j ≠ ls' j := by
+    by_contra hc
+    push Not at hc
+    exact hne (ωSequence.ext hc)
+  have hpos : ∀ k, 0 < (ls k).length := fun k => List.length_pos_iff.mpr fun h₀ => hS (h₀ ▸ h k)
+  have hpos' : ∀ k, 0 < (ls' k).length := fun k =>
+    List.length_pos_iff.mpr fun h₀ => hS (h₀ ▸ h' k)
+  refine ⟨Nat.find hex, ?_, Nat.find_spec hex⟩
+  have htake : ls.take (Nat.find hex) = ls'.take (Nat.find hex) := by
+    refine List.ext_getElem? fun i => ?_
+    rcases lt_or_ge i (Nat.find hex) with hi | hi
+    · rw [ωSequence.getElem?_take hi, ωSequence.getElem?_take hi]
+      exact congrArg some (not_not.mp (Nat.find_min hex hi))
+    · rw [List.getElem?_eq_none (by rw [ωSequence.length_take]; exact hi),
+        List.getElem?_eq_none (by rw [ωSequence.length_take]; exact hi)]
+  rw [ωSequence.flatten_drop hpos, ωSequence.flatten_drop hpos', hf,
+    ← ωSequence.map_length_take_sum, ← ωSequence.map_length_take_sum, htake]
+
+/-- Unique decodability and no disjoint cycle give the ω-code property. -/
+private theorem isOmegaCode_of_not_hasDisjointCycle [Inhabited α] [Finite σ]
+    (hud : IsUniquelyDecodable (M.accepts : Set (List α))) (hc : ¬HasDisjointCycle M) :
+    IsOmegaCode (M.accepts : Set (List α)) := by
+  refine ⟨hud.epsilon_notMem, fun ls₀ ls₀' h₀ h₀' hf₀ => ?_⟩
+  by_contra hne
+  obtain ⟨j, hf, h0⟩ := exists_drop_ne hud.epsilon_notMem h₀ h₀' hf₀ hne
+  have h : ∀ k, (ls₀.drop j) k ∈ (M.accepts : Set (List α)) := fun k => h₀ _
+  have h' : ∀ k, (ls₀'.drop j) k ∈ (M.accepts : Set (List α)) := fun k => h₀' _
+  have hn : ∀ k, (ls₀.drop j) k ≠ [] := fun k h₁ => hud.epsilon_notMem (h₁ ▸ h k)
+  have hn' : ∀ k, (ls₀'.drop j) k ≠ [] := fun k h₁ => hud.epsilon_notMem (h₁ ▸ h' k)
+  have h0' : (ls₀.drop j) 0 ≠ (ls₀'.drop j) 0 := by simpa [ωSequence.get_drop] using h0
+  refine hc (hasDisjointCycle_of_offset M (r := 0) (fun k => ⟨h k, hn k⟩)
+    (fun k => ⟨h' k, hn' k⟩) (fun n => by rw [zero_add, hf]) fun n hn₁ => ?_)
+  by_contra hn₂
+  rw [Bool.not_eq_false, zero_add] at hn₂
+  obtain ⟨a, ha⟩ := exists_cumLen_of_snd_flatten hn hn₁
+  obtain ⟨b, hb⟩ := exists_cumLen_of_snd_flatten hn' hn₂
+  exact false_of_cumLen_eq hud h h' hf h0' (a := a + 1) (b := b + 1) (by omega) (by omega)
+
+/-- In a concatenation of head-marked words, the letter at offset `i` of word `k` is the `i`-th
+letter of that word, marked exactly when `i = 0`. -/
+private theorem flatten_map_markHead_cumLen_add [Inhabited α] {s : ωSequence (List α)}
+    (hs : ∀ k, 0 < (s k).length) (k : ℕ) {i : ℕ} (hi : i < (s k).length) :
+    (s.map markHead).flatten (s.cumLen k + i) = ((s k)[i], decide (i = 0)) := by
+  have hs' : ∀ k, 0 < ((s.map markHead) k).length := fun k => by
+    rw [ωSequence.get_map, length_markHead]; exact hs k
+  have := ωSequence.flatten_get_add (s.map markHead) (n := k) (k := i)
+    (by rw [ωSequence.get_map, length_markHead]; exact hi) hs'
+  rw [cumLen_map_markHead] at this
+  rw [this]
+  simp only [ωSequence.get_map, getElem_markHead]
+
+private theorem fst_flatten_map_markHead [Inhabited α] {s : ωSequence (List α)}
+    (hs : ∀ k, 0 < (s k).length) (n : ℕ) : ((s.map markHead).flatten n).1 = s.flatten n := by
+  obtain ⟨k, i, hi, rfl⟩ := exists_cumLen_add_eq hs n
+  rw [flatten_map_markHead_cumLen_add hs k hi, ωSequence.flatten_get_add s hi hs]
+
+/-- In a concatenation of head-marked words, a marked letter starts a word. -/
+private theorem exists_cumLen_of_snd_flatten_markHead [Inhabited α] {s : ωSequence (List α)}
+    (hs : ∀ k, 0 < (s k).length) {n : ℕ} (hn : ((s.map markHead).flatten n).2 = true) :
+    ∃ k, n = s.cumLen k := by
+  obtain ⟨k, i, hi, rfl⟩ := exists_cumLen_add_eq hs n
+  rw [flatten_map_markHead_cumLen_add hs k hi] at hn
+  simp only [decide_eq_true_eq] at hn
+  exact ⟨k, by omega⟩
+
+omit [DecidablePred (· ∈ M.accept)] in
+/-- Reversed, the words of a segment of a factorization over the reversal of `M.accepts`, in
+reverse order, are nonempty words of `M.accepts`. -/
+private theorem mem_reverse_map_reverse_take {s : ωSequence (List α)}
+    (h : ∀ k, s k ∈ Language.reverse (M.accepts : Set (List α)) ∧ s k ≠ []) (a n : ℕ) :
+    ∀ u ∈ (((s.drop a).take n).map List.reverse).reverse, u ∈ M.accepts ∧ u ≠ [] := by
+  intro u hu
+  simp only [List.mem_reverse, List.mem_map] at hu
+  obtain ⟨v, hv, rfl⟩ := hu
+  obtain ⟨i, -, rfl⟩ := ωSequence.mem_take_iff.mp hv
+  refine ⟨Language.mem_reverse.mp (h _).1, ?_⟩
+  rw [ne_eq, List.reverse_eq_nil_iff]
+  exact (h _).2
+
+/-- Read backwards, the head-marked segment of a factorization over the reversal of `M.accepts`
+from inside word `j₁` to inside a later word `j₂`, taken at offsets where `M` reaches the same
+state `q` on the reversed remainders of these words, runs the cut automaton from `q` to `q`. -/
+private theorem cutDFA_evalFrom_reverse_extract [Inhabited α] {s : ωSequence (List α)}
+    (h : ∀ k, s k ∈ Language.reverse (M.accepts : Set (List α)) ∧ s k ≠ [])
+    {j₁ j₂ d₁ d₂ : ℕ} (hj : j₁ < j₂) (hd₁ : 0 < d₁) (hd₁' : d₁ < (s j₁).length) (hd₂ : 0 < d₂)
+    (hd₂' : d₂ < (s j₂).length) {q : σ}
+    (hq₁ : M.evalFrom M.start ((s j₁).drop d₁).reverse = q)
+    (hq₂ : M.evalFrom M.start ((s j₂).drop d₂).reverse = q) :
+    (pairDFA.cutDFA M).evalFrom (some (some q))
+      ((s.map markHead).flatten.extract (s.cumLen j₁ + d₁) (s.cumLen j₂ + d₂)).reverse =
+        some (some q) := by
+  have hs : ∀ k, 0 < (s k).length := fun k => List.length_pos_iff.mpr (h k).2
+  have hs' : ∀ k, 0 < ((s.map markHead) k).length := fun k => by
+    rw [ωSequence.get_map, length_markHead]; exact hs k
+  have hm := (ωSequence.cumLen_strictMono hs).monotone (show j₁ + 1 ≤ j₂ from hj)
+  have hA := extract_flatten_cumLen_add hs' j₁ (x := d₁) (y := (s j₁).length) hd₁'.le
+    (by rw [ωSequence.get_map, length_markHead])
+  rw [cumLen_map_markHead, ← ωSequence.cumLen_succ, ωSequence.get_map,
+    List.take_of_length_le (by rw [length_markHead]), drop_markHead _ hd₁] at hA
+  have hB := extract_cumLen_flatten hs' (j₁ + 1) (j₂ - (j₁ + 1))
+  rw [cumLen_map_markHead, show j₁ + 1 + (j₂ - (j₁ + 1)) = j₂ by omega, ωSequence.drop_map,
+    ← ωSequence.map_take] at hB
+  have hC := extract_flatten_cumLen_add hs' j₂ (Nat.zero_le d₂)
+    (by rw [ωSequence.get_map, length_markHead]; exact hd₂'.le)
+  rw [cumLen_map_markHead, add_zero, ωSequence.get_map, List.drop_zero,
+    take_markHead _ hd₂] at hC
+  have h₁ : s.cumLen j₁ + d₁ ≤ s.cumLen (j₁ + 1) := by rw [ωSequence.cumLen_succ]; omega
+  have hrev : (((s j₁).drop d₁).map (·, false)).reverse = ((s j₁).drop d₁).reverse.map (·, false) :=
+    List.map_reverse.symm
+  have hne₁ : ((s j₁).drop d₁).reverse ≠ [] := by
+    rw [ne_eq, List.reverse_eq_nil_iff, ← ne_eq, ← List.length_pos_iff, List.length_drop]
+    omega
+  have hne₂ : ((s j₂).take d₂).reverse ≠ [] := by
+    rw [ne_eq, List.reverse_eq_nil_iff, ← ne_eq, ← List.length_pos_iff, List.length_take]
+    omega
+  rw [← ωSequence.append_extract_extract h₁ (hm.trans (Nat.le_add_right _ _)),
+    ← ωSequence.append_extract_extract hm (Nat.le_add_right _ d₂), hA, hB, hC,
+    List.reverse_append, List.reverse_append, reverse_markHead, reverse_flatten_map_markHead,
+    DFA.evalFrom_of_append, cutDFA_evalFrom_markLast_append_encodeCuts M (some q) hne₂ ?_
+      (mem_reverse_map_reverse_take M h _ _), hrev, cutDFA_evalFrom_map_false M none hne₁,
+    Option.getD_none, hq₁]
+  rw [Option.getD_some, ← hq₂, ← DFA.evalFrom_of_append, ← List.reverse_append,
+    List.take_append_drop]
+  exact Language.mem_reverse.mp (h _).1
+
+/-- Read backwards, the head-marked words `a, …, b - 1` of a factorization over the reversal of
+`M.accepts` run the cut automaton from a factor end to a factor end. -/
+private theorem cutDFA_evalFrom_reverse_extract_cumLen [Inhabited α] {s : ωSequence (List α)}
+    (h : ∀ k, s k ∈ Language.reverse (M.accepts : Set (List α)) ∧ s k ≠ []) {a b : ℕ}
+    (hab : a ≤ b) : (pairDFA.cutDFA M).evalFrom (some none)
+      ((s.map markHead).flatten.extract (s.cumLen a) (s.cumLen b)).reverse = some none := by
+  have hs' : ∀ k, 0 < ((s.map markHead) k).length := fun k => by
+    rw [ωSequence.get_map, length_markHead]; exact List.length_pos_iff.mpr (h k).2
+  have hE := extract_cumLen_flatten hs' a (b - a)
+  rw [cumLen_map_markHead, Nat.add_sub_cancel' hab, ωSequence.drop_map,
+    ← ωSequence.map_take] at hE
+  rw [hE, reverse_flatten_map_markHead]
+  exact cutDFA_evalFrom_encodeCuts M (mem_reverse_map_reverse_take M h _ _)
+
+/-- Segments commute with letterwise maps. -/
+private theorem map_extract {β γ : Type*} (f : β → γ) (xs : ωSequence β) (m n : ℕ) :
+    (xs.extract m n).map f = (xs.map f).extract m n := by
+  refine List.ext_getElem (by simp) fun t h₁ _ => ?_
+  simp only [List.getElem_map, List.length_map, ωSequence.length_extract] at h₁ ⊢
+  rw [ωSequence.get_extract h₁, ωSequence.get_extract h₁, ωSequence.get_map]
+
+/-- A disjoint cycle from a word that marks both tracks, marks no letter on both tracks, runs the
+cut automaton on the first track from a factor end to a factor end, and runs it on the second
+track from some state `q` back to `q`. -/
+private theorem hasDisjointCycle_of_run {z : List (α × Bool × Bool)} (q : σ)
+    (h₁ : z.any trackMark₁ = true) (h₂ : z.any trackMark₂ = true)
+    (h₃ : (z.any fun x => trackMark₁ x && trackMark₂ x) = false)
+    (hr₁ : (pairDFA.cutDFA M).evalFrom (some none) (z.map track₁) = some none)
+    (hr₂ : (pairDFA.cutDFA M).evalFrom (some (some q)) (z.map track₂) = some (some q)) :
+    HasDisjointCycle M := by
+  refine ⟨((some none, some (some q)), ⟨true⟩), rfl, by simp [pairCut₂], z, ?_⟩
+  rw [zetaDFA_evalFrom, pairDFA_evalFrom, h₁, h₂, h₃]
+  simp only [pairCut₁, pairCut₂]
+  rw [hr₁, hr₂, show pairDFA.divergeDFA.evalFrom (⟨true⟩ : ULift.{v} Bool) z = ⟨true⟩ from
+      ULift.ext ((divergeDFA_evalFrom _ _).mpr (Or.inl rfl))]
+  rfl
+
+/-- Two factorizations of the same ω-word over a uniquely decodable language with different
+first words: every factor end of the first lies strictly inside a word of the second. -/
+private theorem exists_cumLen_add_pos [Inhabited α] {S : Set (List α)}
+    (hud : IsUniquelyDecodable S) {ls ls' : ωSequence (List α)} (h : ∀ k, ls k ∈ S)
+    (h' : ∀ k, ls' k ∈ S) (hf : ls.flatten = ls'.flatten) (h0 : ls 0 ≠ ls' 0) (k : ℕ) :
+    ∃ j d, 0 < d ∧ d < (ls' j).length ∧ ls.cumLen (k + 1) = ls'.cumLen j + d := by
+  have hpos' : ∀ k, 0 < (ls' k).length := fun k =>
+    List.length_pos_iff.mpr fun h₀ => hud.epsilon_notMem (h₀ ▸ h' k)
+  obtain ⟨j, d, hd, hjd⟩ := exists_cumLen_add_eq hpos' (ls.cumLen (k + 1))
+  refine ⟨j, d, Nat.pos_of_ne_zero fun hd0 => ?_, hd, hjd.symm⟩
+  subst hd0
+  exact false_of_cumLen_eq hud h h' hf h0 (Nat.succ_pos k) hjd.symm
+
+/-- Two factorizations over the reversal of `M.accepts` of the same ω-word with different first
+words give a disjoint cycle. Read backwards, they are two factorizations over `M.accepts` of a
+left-infinite word without a common factor end. Each factor end of the first lies inside a word
+of the second; pigeonhole on the state of `M` on the reversed remainder of that word gives two
+such factor ends with the same state, far enough apart, and the segment between them, read
+backwards, is the cycle. -/
+private theorem hasDisjointCycle_of_reverse [Inhabited α] [Finite σ]
+    (hud : IsUniquelyDecodable (Language.reverse (M.accepts : Set (List α))))
+    {ls ls' : ωSequence (List α)} (h : ∀ k, ls k ∈ Language.reverse (M.accepts : Set (List α)))
+    (h' : ∀ k, ls' k ∈ Language.reverse (M.accepts : Set (List α)))
+    (hf : ls.flatten = ls'.flatten) (h0 : ls 0 ≠ ls' 0) : HasDisjointCycle M := by
+  have hh : ∀ k, ls k ∈ Language.reverse (M.accepts : Set (List α)) ∧ ls k ≠ [] := fun k =>
+    ⟨h k, fun h₀ => hud.epsilon_notMem (h₀ ▸ h k)⟩
+  have hh' : ∀ k, ls' k ∈ Language.reverse (M.accepts : Set (List α)) ∧ ls' k ≠ [] := fun k =>
+    ⟨h' k, fun h₀ => hud.epsilon_notMem (h₀ ▸ h' k)⟩
+  have hpos : ∀ k, 0 < (ls k).length := fun k => List.length_pos_iff.mpr (hh k).2
+  have hpos' : ∀ k, 0 < (ls' k).length := fun k => List.length_pos_iff.mpr (hh' k).2
+  choose J D hD0 hDl hJD using exists_cumLen_add_pos hud h h' hf h0
+  obtain ⟨q, hq⟩ := Finite.exists_infinite_fiber fun k =>
+    M.evalFrom M.start ((ls' (J k)).drop (D k)).reverse
+  have hs := Set.infinite_coe_iff.mp hq
+  obtain ⟨k₁, hk₁⟩ := hs.nonempty
+  obtain ⟨k₂, hk₂, hgt⟩ := hs.exists_gt (k₁ + ls'.cumLen (J k₁ + 1))
+  simp only [Set.mem_preimage, Set.mem_singleton_iff] at hk₁ hk₂
+  have hm := ωSequence.cumLen_strictMono hpos
+  have hid₁ : k₁ + 1 ≤ ls.cumLen (k₁ + 1) := hm.id_le _
+  have hid₂ : k₂ + 1 ≤ ls.cumLen (k₂ + 1) := hm.id_le _
+  have hlt : ∀ k, ls.cumLen (k + 1) < ls'.cumLen (J k + 1) := fun k => by
+    rw [hJD k, ωSequence.cumLen_succ]; have := hDl k; omega
+  have hJ₁₂ : J k₁ < J k₂ := by
+    by_contra hle
+    have := (ωSequence.cumLen_strictMono hpos').monotone (show J k₂ + 1 ≤ J k₁ + 1 by omega)
+    have := hlt k₂
+    omega
+  have hC₁₂ : ls.cumLen (k₁ + 1) < ls.cumLen (k₂ + 1) := hm (by omega)
+  let X : ωSequence (α × Bool × Bool) := ⟨fun n => (((ls.map markHead).flatten n).1,
+    ((ls.map markHead).flatten n).2, ((ls'.map markHead).flatten n).2)⟩
+  have hmem : ∀ x, x ∈ (X.extract (ls.cumLen (k₁ + 1)) (ls.cumLen (k₂ + 1))).reverse ↔
+      ∃ n, ls.cumLen (k₁ + 1) ≤ n ∧ n < ls.cumLen (k₂ + 1) ∧ X n = x := fun x => by
+    rw [List.mem_reverse, ωSequence.mem_extract_iff]
+  have hmark : ∀ (s : ωSequence (List α)) (hs : ∀ k, 0 < (s k).length) k,
+      ((s.map markHead).flatten (s.cumLen k)).2 = true := fun s hs k => by
+    have := flatten_map_markHead_cumLen_add hs k (hs k)
+    rw [add_zero] at this
+    rw [this]
+    rfl
+  refine hasDisjointCycle_of_run M q (List.any_eq_true.mpr ⟨_, (hmem _).mpr
+    ⟨_, le_rfl, hC₁₂, rfl⟩, hmark ls hpos _⟩) (List.any_eq_true.mpr ⟨_, (hmem _).mpr
+    ⟨_, (hlt k₁).le, by omega, rfl⟩, hmark ls' hpos' (J k₁ + 1)⟩)
+    (List.any_eq_false.mpr fun x hx hx' => ?_) ?_ ?_
+  · obtain ⟨n, hn₁, hn₂, rfl⟩ := (hmem x).mp hx
+    simp only [Bool.and_eq_true] at hx'
+    obtain ⟨a, rfl⟩ := exists_cumLen_of_snd_flatten_markHead hpos hx'.1
+    obtain ⟨b, hb⟩ := exists_cumLen_of_snd_flatten_markHead hpos' hx'.2
+    exact false_of_cumLen_eq hud h h' hf h0 (Nat.pos_of_ne_zero fun ha => by
+      subst ha; rw [ωSequence.cumLen_zero] at hn₁; omega) hb
+  · rw [List.map_reverse, map_extract, show X.map track₁ = (ls.map markHead).flatten from
+      ωSequence.ext fun n => rfl]
+    exact cutDFA_evalFrom_reverse_extract_cumLen M hh (by omega)
+  · rw [List.map_reverse, map_extract, show X.map track₂ = (ls'.map markHead).flatten from
+      ωSequence.ext fun n => Prod.ext (by
+        change ((ls.map markHead).flatten _).1 = ((ls'.map markHead).flatten _).1
+        rw [fst_flatten_map_markHead hpos, fst_flatten_map_markHead hpos', hf]) rfl, hJD k₁, hJD k₂]
+    exact cutDFA_evalFrom_reverse_extract M hh' hJ₁₂ (hD0 k₁) (hDl k₁) (hD0 k₂) (hDl k₂) hk₁ hk₂
+
+/-- Unique decodability and no disjoint cycle give the `(−ω)`-code property. -/
+private theorem isNegOmegaCode_of_not_hasDisjointCycle [Inhabited α] [Finite σ]
+    (hud : IsUniquelyDecodable (M.accepts : Set (List α))) (hc : ¬HasDisjointCycle M) :
+    IsNegOmegaCode (M.accepts : Set (List α)) := by
+  have hudR : IsUniquelyDecodable (Language.reverse (M.accepts : Set (List α))) :=
+    (isUniquelyDecodable_reverse_iff _).mpr hud
+  unfold IsNegOmegaCode
+  refine ⟨hudR.epsilon_notMem, fun ls₀ ls₀' h₀ h₀' hf₀ => ?_⟩
+  by_contra hne
+  obtain ⟨j, hf, h0⟩ := exists_drop_ne hudR.epsilon_notMem h₀ h₀' hf₀ hne
+  exact hc (hasDisjointCycle_of_reverse M hudR (ls := ls₀.drop j) (ls' := ls₀'.drop j)
+    (fun k => h₀ _) (fun k => h₀' _) hf
+    (by simpa [ωSequence.get_drop] using h0))
+
 /-! ### A sufficient condition for ζ-codes -/
 
-/-- **ζ-codes recognized by automata, a sufficient condition** (original). If `M.accepts` is an
-ω-code and a `(−ω)`-code, and `pairDFA M` has no disjoint cycle, then `M.accepts` is a ζ-code.
-All three hypotheses are decidable (`instDecidableIsOmegaCodeAccepts`,
-`instDecidableIsNegOmegaCodeAccepts`, `instDecidableHasDisjointCycle`). -/
+/-- **ζ-codes recognized by automata, a sufficient condition** (original). If `M.accepts` is a
+code and `pairDFA M` has no disjoint cycle, then `M.accepts` is a ζ-code. Both hypotheses are
+decidable (`instDecidableIsUniquelyDecodableAccepts`, `instDecidableHasDisjointCycle`). -/
 theorem isZetaCode_accepts_of_not_hasDisjointCycle [Inhabited α] [Finite σ]
-    (hω : IsOmegaCode (M.accepts : Set (List α)))
-    (hnω : IsNegOmegaCode (M.accepts : Set (List α))) (hc : ¬HasDisjointCycle M) :
+    (hud : IsUniquelyDecodable (M.accepts : Set (List α))) (hc : ¬HasDisjointCycle M) :
     IsZetaCode (M.accepts : Set (List α)) := by
+  have hω := isOmegaCode_of_not_hasDisjointCycle M hud hc
+  have hnω := isNegOmegaCode_of_not_hasDisjointCycle M hud hc
   refine ⟨hω.1, fun y φ hφ φ' hφ' => ?_⟩
   by_contra hne
   have hK : ∀ u ∈ (M.accepts : Set (List α)), u ≠ [] := fun u hu h0 => hω.1 (h0 ▸ hu)
@@ -317,44 +679,48 @@ private def singleDFA : DFA Unit (Fin 3) where
 private instance : DecidablePred (· ∈ singleDFA.accept) :=
   fun p => inferInstanceAs (Decidable (p = 1))
 
-private theorem mem_accepts_singleDFA (w : List Unit) : w ∈ singleDFA.accepts ↔ w = [()] := by
-  have h2 : ∀ w, singleDFA.evalFrom 2 w = 2 := fun w => by
+example : ¬HasDisjointCycle singleDFA := by decide +kernel
+
+/-- An automaton for `{101, 01}` over `Bool`. -/
+private def oneZeroOneDFA : DFA Bool (Fin 5) where
+  step p a := if p = 0 then (if a then 1 else 2) else if p = 1 ∧ a = false then 2
+    else if p = 2 ∧ a = true then 3 else 4
+  start := 0
+  accept := {p | p = 3}
+
+private instance : DecidablePred (· ∈ oneZeroOneDFA.accept) :=
+  fun p => inferInstanceAs (Decidable (p = 3))
+
+private theorem mem_accepts_oneZeroOneDFA (w : List Bool) :
+    w ∈ oneZeroOneDFA.accepts ↔ w = [true, false, true] ∨ w = [false, true] := by
+  have h4 : ∀ w, oneZeroOneDFA.evalFrom 4 w = 4 := fun w => by
     induction w with
     | nil => rfl
-    | cons a w ih => rw [DFA.evalFrom_cons]; exact ih
-  change singleDFA.evalFrom 0 w = 1 ↔ _
-  rcases w with _ | ⟨a, _ | ⟨b, w⟩⟩
+    | cons a w ih =>
+      rw [DFA.evalFrom_cons, show oneZeroOneDFA.step 4 a = 4 by cases a <;> rfl, ih]
+  change oneZeroOneDFA.evalFrom 0 w = 3 ↔ _
+  rcases w with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, w⟩⟩⟩⟩
   · decide
-  · cases a
-    decide
-  · rw [DFA.evalFrom_cons, DFA.evalFrom_cons, show singleDFA.step (singleDFA.step 0 a) b = 2 from
-      rfl, h2]
+  · cases a <;> decide
+  · cases a <;> cases b <;> decide
+  · cases a <;> cases b <;> cases c <;> decide
+  · have hs : oneZeroOneDFA.evalFrom 0 [a, b, c, d] = 4 := by
+      cases a <;> cases b <;> cases c <;> cases d <;> rfl
+    rw [show a :: b :: c :: d :: w = [a, b, c, d] ++ w from rfl, DFA.evalFrom_of_append, hs, h4]
     simp
 
-/-- **The condition applies** (original). The automaton of `{a}` over a one-letter alphabet
-accepts an ω-code and a `(−ω)`-code and has no disjoint cycle (checked by `decide +kernel`), so
-`isZetaCode_accepts_of_not_hasDisjointCycle` shows that its language is a ζ-code. -/
-theorem exists_isZetaCode_of_not_hasDisjointCycle :
-    ∃ (M : DFA Unit (Fin 3)) (_ : DecidablePred (· ∈ M.accept)),
-      IsOmegaCode (M.accepts : Set (List Unit)) ∧ IsNegOmegaCode (M.accepts : Set (List Unit)) ∧
-        ¬HasDisjointCycle M ∧ IsZetaCode (M.accepts : Set (List Unit)) := by
-  have hω : IsOmegaCode (singleDFA.accepts : Set (List Unit)) :=
-    ⟨fun h => by simpa using (mem_accepts_singleDFA []).mp h, fun ls ls' h h' _ =>
-      ωSequence.ext fun k => by
-        rw [(mem_accepts_singleDFA _).mp (h k), (mem_accepts_singleDFA _).mp (h' k)]⟩
-  have hnω : IsNegOmegaCode (singleDFA.accepts : Set (List Unit)) := by
-    have : Language.reverse singleDFA.accepts = singleDFA.accepts := by
-      ext w
-      rw [Language.mem_reverse, mem_accepts_singleDFA, mem_accepts_singleDFA]
-      constructor <;> intro h
-      · simpa using congrArg List.reverse h
-      · simp [h]
-    unfold IsNegOmegaCode
-    rw [this]
-    exact hω
-  have hc : ¬HasDisjointCycle singleDFA := by decide +kernel
-  exact ⟨singleDFA, inferInstance, hω, hnω, hc,
-    isZetaCode_accepts_of_not_hasDisjointCycle singleDFA hω hnω hc⟩
+/-- **The condition applies** (original). The automaton of the code `{101, 01}` over `Bool`
+(Example 3.1(3), p. 525) has no disjoint cycle (checked by `decide +kernel`), so
+`isZetaCode_accepts_of_not_hasDisjointCycle` applies to it. -/
+theorem exists_isUniquelyDecodable_not_hasDisjointCycle :
+    ∃ (M : DFA Bool (Fin 5)) (_ : DecidablePred (· ∈ M.accept)),
+      (M.accepts : Set (List Bool)) = {[true, false, true], [false, true]} ∧
+        IsUniquelyDecodable (M.accepts : Set (List Bool)) ∧ ¬HasDisjointCycle M := by
+  have hK : (oneZeroOneDFA.accepts : Set (List Bool)) = {[true, false, true], [false, true]} :=
+    Set.ext fun w => (mem_accepts_oneZeroOneDFA w).trans Iff.rfl
+  refine ⟨oneZeroOneDFA, inferInstance, hK, ?_, by decide +kernel⟩
+  rw [hK]
+  exact isOmegaCode_oneZeroOne_zeroOne.isUniquelyDecodable
 
 /-! ### The condition is not necessary -/
 
