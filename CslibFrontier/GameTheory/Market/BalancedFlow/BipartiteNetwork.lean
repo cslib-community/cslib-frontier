@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.Lean.MaxFlow.RealFlow
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fintype.Sum
 import CslibFrontier.Algorithms.Lean.MaxFlow.Basic
+import CslibFrontier.Algorithms.Lean.MaxFlow.CapacitatedBipartite
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -49,6 +50,22 @@ inductive FlowVertex (I G : Type*) where
   | buyer (i : I)
   | sink
   deriving DecidableEq
+
+/-- The market-flow vertex representation is the shared source-left-right-sink bipartite
+representation, with goods on the left and buyers on the right. -/
+@[expose] def flowVertexEquiv (I G : Type*) : FlowVertex I G ≃ BipartiteVertex G I where
+  toFun
+    | .source => .source
+    | .good g => .left g
+    | .buyer i => .right i
+    | .sink => .sink
+  invFun
+    | .source => .source
+    | .left g => .good g
+    | .right i => .buyer i
+    | .sink => .sink
+  left_inv v := by cases v <;> rfl
+  right_inv v := by cases v <;> rfl
 
 instance instFintypeFlowVertex {I G : Type*} [Fintype I] [Fintype G] :
     Fintype (FlowVertex I G) :=
@@ -95,12 +112,11 @@ buyers `B ⊆ I`, capacities `a`, `b`, and bipartite edge relation `E : G → I 
 noncomputable def bipCap (A : Finset G) (B : Finset I)
     (a : G → ℝ) (b : I → ℝ) (E : G → I → Prop) :
     FlowVertex I G → FlowVertex I G → ℝ :=
-  open scoped Classical in fun u v =>
-    match u, v with
-    | .source, .good g => if g ∈ A then a g else 0
-    | .good g, .buyer i => if g ∈ A ∧ i ∈ B ∧ E g i then bigM A B a b else 0
-    | .buyer i, .sink => if i ∈ B then b i else 0
-    | _, _ => 0
+  open scoped Classical in
+    reindexBipartiteCapacity (flowVertexEquiv I G)
+      (fun g => if g ∈ A then a g else 0)
+      (fun g i => if g ∈ A ∧ i ∈ B ∧ E g i then bigM A B a b else 0)
+      (fun i => if i ∈ B then b i else 0)
 
 /-- Entries of `bipCap A B a b E` are nonnegative when `a` on `A` and `b` on `B` are nonnegative. -/
 theorem bipCap_nonneg {A : Finset G} {B : Finset I} {a : G → ℝ} {b : I → ℝ}
@@ -298,10 +314,8 @@ private theorem cutWeight_bipCap {A : Finset G} {B : Finset I} {a : G → ℝ} {
         open scoped Classical in if E g i then bigM A B a b else 0) +
       (∑ i ∈ cutBuyers B X, b i) := by
   classical
-  rw [cutWeight_eq_sum_ite, sum_flowVertex]
-  simp_rw [sum_flowVertex]
-  simp only [bipCap, hs, ht, not_false_eq_true, true_and, and_true, false_and, ite_self,
-    Finset.sum_const_zero, zero_add, add_zero]
+  rw [reindexBipartiteCapacity_cutWeight_eq (flowVertexEquiv I G) _ _ _ hs ht]
+  simp only [bipCap, flowVertexEquiv, Equiv.coe_fn_symm_mk]
   congr 1
   · congr 1
     · rw [← Finset.univ_inter (A \ cutGoods A X), ← Finset.sum_ite_mem]

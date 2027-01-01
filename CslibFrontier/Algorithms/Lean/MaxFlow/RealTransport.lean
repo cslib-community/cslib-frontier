@@ -54,11 +54,7 @@ variable {L R : Type*} [Fintype L] [Fintype R] [DecidableEq R] (N : L → Finset
 sends to each receiver in `N i` up to the whole supply, and receiver `j` feeds the sink up to
 `b j`. -/
 private def network (a : L → K) (b : R → K) (u v : BipartiteVertex L R) : K :=
-  match u, v with
-  | .source, .left i => a i
-  | .left i, .right j => if j ∈ N i then ∑ i, a i else 0
-  | .right j, .sink => b j
-  | _, _ => 0
+  bipartiteCapacity a (fun i j => if j ∈ N i then ∑ i, a i else 0) b u v
 
 variable [LinearOrder K] [IsStrictOrderedRing K] {a : L → K} {b : R → K} {d : K}
 
