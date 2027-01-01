@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.InformationTheory.Coding.PrefixFree
 public import Mathlib.Probability.ProbabilityMassFunction.Constructions
 
@@ -41,6 +42,20 @@ inductive PrivateMessageTree (X Y Z : Type*) where
 namespace PrivateMessageTree
 
 variable {X Y Z : Type*}
+
+/-- Every branch has `k` message turns, alternating speakers from the designated first speaker
+(`true` for Alice). An empty message counts as a turn, but sends no bits. -/
+@[expose] def HasAlternatingTurns : PrivateMessageTree X Y Z → Bool → ℕ → Prop
+  | .output _, _, k => k = 0
+  | .alice _ _ _ next, true, k + 1 => ∀ i, (next i).HasAlternatingTurns false k
+  | .bob _ _ _ next, false, k + 1 => ∀ i, (next i).HasAlternatingTurns true k
+  | _, _, _ => False
+
+/-- Maximum bit count of a path in the tree, including paths of probability zero. -/
+@[expose] def comm : PrivateMessageTree X Y Z → ℕ
+  | .output _ => 0
+  | .alice code _ _ next | .bob code _ _ next =>
+    Finset.univ.sup fun i => (code i).length + (next i).comm
 
 /-- The joint law of all sent bits and the leaf answer on fixed inputs. -/
 @[expose] noncomputable def runLaw : PrivateMessageTree X Y Z → X → Y → PMF (List Bool × Z)

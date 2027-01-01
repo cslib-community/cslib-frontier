@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Communication.Protocol.RunCost
+public import CslibFrontier.Computability.Communication.Rectangle
 
 /-!
 # Binary transcripts of two-party protocols
@@ -28,8 +28,6 @@ the bit-by-bit version of the transcript convention in
 
 * `Cslib.Communication.Protocol.leafWord_prefix_iff`: a transcript is a prefix of another
   exactly when the leaves coincide.
-* `Cslib.Communication.Protocol.length_sentBits`: on an input pair, the transcript
-  length is the number of bits actually sent.
 
 ## References
 
@@ -103,18 +101,6 @@ theorem sentBits_swap (p : Protocol X Y Z) (x : X) (y : Y) :
     simp only [Protocol.swap, sentBits_bob, sentBits_alice, ih₀, ih₁]
   | bob _ _ _ ih₀ ih₁ =>
     simp only [Protocol.swap, sentBits_alice, sentBits_bob, ih₀, ih₁]
-
-/-- The length of a run's transcript counts its bits, not the structural depth of the tree. -/
-theorem length_sentBits (p : Protocol X Y Z) (x : X) (y : Y) :
-    (p.sentBits x y).length = p.runBitCount x y := by
-  induction p with
-  | output => rfl
-  | alice send _ _ ih₀ ih₁ =>
-    cases h : send x <;> simp only [sentBits_alice, runBitCount, h, Bool.cond_false, Bool.cond_true,
-      List.length_cons, ih₀, ih₁]
-  | bob send _ _ ih₀ ih₁ =>
-    cases h : send y <;> simp only [sentBits_bob, runBitCount, h, Bool.cond_false, Bool.cond_true,
-      List.length_cons, ih₀, ih₁]
 
 private example (x y : Bool) :
     let tail : Protocol Bool Bool Unit := .alice id (.output ()) (.output ())

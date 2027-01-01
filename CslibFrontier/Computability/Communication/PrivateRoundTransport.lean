@@ -31,21 +31,6 @@ namespace Cslib.Communication
 
 universe u v w
 
-/-- Every branch has `k` message turns, alternating speakers from the designated first speaker
-(`true` for Alice). An empty message counts as a turn, but sends no bits. -/
-@[expose] def PrivateMessageTree.HasAlternatingTurns {X Y Z : Type*} :
-    PrivateMessageTree X Y Z → Bool → ℕ → Prop
-  | .output _, _, k => k = 0
-  | .alice _ _ _ next, true, k + 1 => ∀ i, (next i).HasAlternatingTurns false k
-  | .bob _ _ _ next, false, k + 1 => ∀ i, (next i).HasAlternatingTurns true k
-  | _, _, _ => False
-
-/-- Maximum bit count of a path in the tree, including paths of probability zero. -/
-@[expose] def PrivateMessageTree.comm {X Y Z : Type*} : PrivateMessageTree X Y Z → ℕ
-  | .output _ => 0
-  | .alice code _ _ next | .bob code _ _ next =>
-    Finset.univ.sup fun i => (code i).length + (next i).comm
-
 private def PrivateMessageTree.swap {X Y Z : Type*} :
     PrivateMessageTree X Y Z → PrivateMessageTree Y X Z
   | .output z => .output z

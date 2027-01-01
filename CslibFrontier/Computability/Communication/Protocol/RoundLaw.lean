@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Protocol.AlternatingRounds
-public import CslibFrontier.Probability.Conditioning.Observation
+public import CslibFrontier.Probability.Conditioning
+import CslibFrontier.Probability.Conditioning.Observation
 import CslibFrontier.Probability.PMF.Bind
 
 /-!

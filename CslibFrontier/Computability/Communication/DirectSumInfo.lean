@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Information
+public import CslibFrontier.Computability.Communication.Protocol.RunCost
 public import CslibFrontier.Computability.Communication.Protocol.Transcript
 public import CslibFrontier.Computability.Communication.Randomized
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep

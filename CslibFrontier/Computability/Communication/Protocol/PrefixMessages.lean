@@ -78,21 +78,23 @@ private theorem aliceSendPrefix_spec (code : I ↪ List Bool) (send : X → I)
 open Classical in
 /-- For a prefix-free codebook, Alice sends the chosen codeword bit by bit, then follows its
 continuation. Paths outside the codebook may end at an arbitrary continuation label. -/
-noncomputable def aliceSendCode [Fintype I] [Nonempty I] (code : I ↪ List Bool) (send : X → I)
+noncomputable def aliceSendCode [Finite I] [Nonempty I] (code : I ↪ List Bool) (send : X → I)
     (next : I → Protocol X Y Z) : Protocol X Y Z :=
+  let _ := Fintype.ofFinite I
   let q := next (Classical.choice ‹Nonempty I›)
   let unused := q.leafOutput ⟨0, q.leafCount_pos⟩
   aliceSendPrefix code send next unused (Finset.univ.sup fun i => (code i).length) []
 
 /-- A prefix-free message needs no delimiter: compilation preserves both its exact word and
 the answer of its continuation. -/
-theorem aliceSendCode_spec [Fintype I] [Nonempty I] (code : I ↪ List Bool) (send : X → I)
+theorem aliceSendCode_spec [Finite I] [Nonempty I] (code : I ↪ List Bool) (send : X → I)
     (next : I → Protocol X Y Z)
     (hf : InformationTheory.IsPrefixFree (Set.range code)) (x : X) (y : Y) :
     let p := aliceSendCode code send next
     (p.sentBits x y, p.run x y) =
-      (code (send x) ++ (next (send x)).sentBits x y, (next (send x)).run x y) :=
-  aliceSendPrefix_spec code send next _ hf x y (code (send x)) [] _ rfl
+      (code (send x) ++ (next (send x)).sentBits x y, (next (send x)).run x y) := by
+  let _ := Fintype.ofFinite I
+  exact aliceSendPrefix_spec code send next _ hf x y (code (send x)) [] _ rfl
     (Finset.le_sup (f := fun i => (code i).length) (Finset.mem_univ _))
 
 private example :
