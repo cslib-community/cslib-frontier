@@ -62,8 +62,8 @@ formalized.
 
 ## Main definitions
 
-* `Cslib.Complexity.CSP.encAssign`, `Cslib.Complexity.CSP.encSemInput`,
-  `Cslib.Complexity.CSP.lookupAssign`: assignment and relation-input encodings and lookup.
+* `Cslib.Complexity.CSP.encSemInput`, `Cslib.Complexity.CSP.lookupAssign`: relation-input
+  encoding and assignment lookup (reusing `Cslib.Complexity.CSP.encAssign`).
 * `Cslib.Complexity.CSP.expectedVal`, `Cslib.Complexity.CSP.assignPMF`: expected value of a
   distribution over assignments and independent sampling over `F.vars.toFinset`.
 * `Cslib.Complexity.CSP.IsApproxAlg`, `Cslib.Complexity.CSP.IsExpectedApprox`,
@@ -104,10 +104,6 @@ open scoped BigOperators
 section Definitions
 
 variable {Rel D : Type}
-
-/-- Framed association-list encoding of a domain-`D` variable assignment `List (ℕ × D)`. -/
-abbrev encAssign (encD : D ↪ List Bool) : List (ℕ × D) ↪ List Bool :=
-  encList (encProd encNat encD)
 
 /-- Framed pair encoding of a relation tag paired with an argument tuple `(r, vs)` for
 evaluating constraint semantics `sem : Rel → List D → Bool`. -/
@@ -1430,18 +1426,10 @@ theorem isApproxAlg_derandomizeUniformCSP [Fintype Rel] [Nonempty Rel]
     computableInPolyTime_ite_mem encRel sem _
   have hpt := computableInPolyTime_derandomizeCSP k encRel (capSem k sem) hcapSem
   rw [derandomizeCSP_capSem] at hpt
-  refine ⟨hpt.comp (id'.prod (const [])), fun F hF _ => ?_⟩
-  have hk : ∀ c ∈ F, c.scope.length ≤ k := fun c hc =>
-    (hF.1 c hc).le.trans (Finset.le_sup (f := arity) (Finset.mem_univ c.rel))
-  have hnu := CSP.minEmptyFourierCoeff_le_expectedSatFraction_zero arity sem hF.1
-  have hder : F.expectedSatFraction sem (fun v => (lookupMean [] v : ℝ)) ≤
-      F.satFraction sem (lookupAssign false (derandomizeUniformCSP k sem F)) := by
-    rw [derandomizeUniformCSP, derandomizeCSP_eq_derandomizeState sem hk []]
-    exact CSP.expectedSatFraction_le_satFraction_derandomize sem
-      (fun _ => by simp [lookupMean]) hF.2
-  have h0 : (fun v : ℕ => (lookupMean [] v : ℝ)) = 0 := funext fun _ => by simp [lookupMean]
-  rw [h0] at hder
-  exact hnu.trans hder
+  refine ⟨hpt.comp (id'.prod (const [])), fun F hF _ =>
+    (CSP.minEmptyFourierCoeff_le_expectedSatFraction_zero arity sem hF.1).trans
+      (expectedSatFraction_zero_le_satFraction_derandomizeCSP sem fun c hc =>
+        ⟨(hF.1 c hc).le.trans (Finset.le_sup (f := arity) (Finset.mem_univ c.rel)), hF.2 c hc⟩)⟩
 
 /-- **Exercise 7.20(b) deterministic polynomial-time `(7 / 8, β)`-approximation for Max-E3-Sat**
 packaged as an `IsApproxAlg` [O'Donnell, Definition 7.31 and Exercise 7.20(b)][ODonnell2014]. -/
