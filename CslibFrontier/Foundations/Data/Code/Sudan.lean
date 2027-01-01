@@ -119,11 +119,7 @@ theorem mem_sudan_iff (hα : Function.Injective α) (hk : 1 ≤ k)
     (hn : Fintype.card ι < #(Sudan.monomials (k - 1) D)) :
     P ∈ sudan α w k D ↔ P.degree < k ∧ D < #{i | P.eval (α i) = w i} := by
   refine ⟨degree_lt_and_lt_card_of_mem_sudan, fun ⟨hP1, hP2⟩ => ?_⟩
-  obtain ⟨h0, hwd, hev⟩ := Sudan.minDegPoly_spec_of_card_lt
-    (fun i ab => α i ^ ab.1 * w i ^ ab.2) (fun i Q => Q.evalEval (α i) (w i))
-    (fun M c i => by simp only [Sudan.evalEval_bivariateOf, mul_assoc]) hn
-  have hQ : Sudan.IsInterpolant α w (k - 1) D (Sudan.interpolant α w (k - 1) D) :=
-    ⟨h0, hwd, hev⟩
+  have hQ := Sudan.isInterpolant_interpolant α w hn
   have hPdeg : P.natDegree ≤ k - 1 := by
     rcases eq_or_ne P 0 with rfl | hP0
     · rw [natDegree_zero]

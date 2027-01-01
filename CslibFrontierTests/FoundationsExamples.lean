@@ -96,7 +96,7 @@ private def word5 : Fin 5 → ZMod 5 := ![1, 2, 3, 0, 1]
 example :
     Sudan.IsInterpolant pts5 word5 1 2 (Sudan.interpolant pts5 word5 1 2) ∧
     #{τ : ZMod 5 | hintDecode pts5 word5 1 2 τ (τ + 1) ≠ 1} ≤ 1 := by
-  refine ⟨Sudan.isInterpolant_interpolant pts5 word5 le_rfl (by decide), ?_⟩
+  refine ⟨Sudan.isInterpolant_interpolant pts5 word5 (by decide), ?_⟩
   have h := card_hintDecode_ne_le (α := pts5) (w := word5) (d := 1) (D := 2) (by decide) le_rfl
     (by decide) (by simp [ZMod.card]) (P := X + C 1) (natDegree_X_add_C 1).le (by
       simp only [eval_add, eval_X, eval_C]

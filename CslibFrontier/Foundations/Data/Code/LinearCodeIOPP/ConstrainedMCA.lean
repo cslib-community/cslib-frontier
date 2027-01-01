@@ -257,8 +257,6 @@ section Witnesses
 
 open Finset Polynomial
 
-private local instance : Fact (Nat.Prime 11) := ⟨by decide⟩
-
 private def pts9 : Fin 9 → ZMod 11 := fun i => (i.val : ZMod 11)
 
 private theorem pts9_inj : Function.Injective pts9 := by decide
@@ -271,17 +269,21 @@ private def uMca : Fin 2 → Fin 9 → ZMod 11 :=
 
 private def c1Mca : Fin 9 → ZMod 11 := fun i => pts9 i
 
-private theorem c1Mca_mem_rs : c1Mca ∈ reedSolomon pts9 2 := by
+private theorem c1Mca_mem_rs :
+    have : Fact (Nat.Prime 11) := ⟨by decide⟩
+    c1Mca ∈ reedSolomon pts9 2 := by
+  intro _
   have h := eval_mem_reedSolomon pts9 (p := (X : (ZMod 11)[X])) (k := 2)
     (degree_X.trans_lt (by decide))
   change (fun i => pts9 i) ∈ reedSolomon pts9 2
   simpa only [eval_X] using h
 
 private theorem c1Mca_unexplained :
+    have : Fact (Nat.Prime 11) := ⟨by decide⟩
     ∀ v : Fin 2 → Fin 9 → ZMod 11,
       IsCorrAgree (reedSolomon pts9 2) 4 uMca v → (∀ j, phi0 (v j) = 0) →
         c1Mca ≠ curveEval v 0 := by
-  intro v hv _ hce
+  intro _ v hv _ hce
   have hv0 : v 0 = c1Mca := funext fun i => by
     simpa [curveEval, Fin.sum_univ_two] using congrFun hce.symm i
   have hdis_sub : ({5, 6, 7, 8} : Finset (Fin 9)) ⊆
@@ -325,22 +327,24 @@ private theorem c1Mca_unexplained :
   have hc0 : P.coeff 0 = 0 := by simpa using hP0
   have hc1 : P.coeff 1 = 1 := by simpa [hc0] using hP1
   have h2eq : (2 : ZMod 11) = 1 := by simpa [hc0, hc1] using hP2
-  exact absurd h2eq (by decide)
+  exact absurd (congrArg ZMod.val h2eq) (by decide)
 
 -- True MCA positive witness: `v = ![0, 0]` is a valid constrained correlated tuple, yet `c1Mca` is
 -- a second close constrained codeword unexplained at `β = 0`, and `constrained_mca_curve_linear`
 -- bounds `{0}` directly.
 private example :
+    have : Fact (Nat.Prime 11) := ⟨by decide⟩
     (∃ v : Fin 2 → Fin 9 → ZMod 11,
       IsCorrAgree (reedSolomon pts9 2) 4 uMca v ∧ ∀ j, phi0 (v j) = 0) ∧
     ((({0} : Finset (ZMod 11)).card : ℝ) ≤
       curveMcaBound (Fintype.card (Fin 9)) 8 1 1 (Fintype.card (Fin 9) - 4) +
         (1 : ℝ) * johnsonListBound (Fintype.card (Fin 9)) 8 4) := by
+  have hcard : (univ.filter fun i : Fin 9 =>
+      ∃ j : Fin 2, uMca j i ≠ (![0, 0] : Fin 2 → Fin 9 → ZMod 11) j i).card ≤ 4 := by
+    decide
+  intro _
   have hcorr0 : IsCorrAgree (reedSolomon pts9 2) 4 uMca ![0, 0] := by
     refine ⟨fun j => by fin_cases j <;> exact Submodule.zero_mem _, ?_⟩
-    have hcard : (univ.filter fun i : Fin 9 =>
-        ∃ j : Fin 2, uMca j i ≠ (![0, 0] : Fin 2 → Fin 9 → ZMod 11) j i).card ≤ 4 := by
-      decide
     convert hcard
   refine ⟨⟨![0, 0], hcorr0, fun j => by fin_cases j <;> rfl⟩, ?_⟩
   have hmin : ((8 : ℕ) : ℕ∞) ≤ minDist (reedSolomon pts9 2 : Set (Fin 9 → ZMod 11)) := by
@@ -369,11 +373,12 @@ private example :
 -- violating `phi0 cBad = 0`, and no codeword satisfying `phi0 c = 0` lies within distance `4` of
 -- `1`.
 private example :
+    have : Fact (Nat.Prime 11) := ⟨by decide⟩
     let cBad : Fin 9 → ZMod 11 := fun _ => 1
     cBad ∈ reedSolomon pts9 2 ∧
     phi0 cBad ≠ 0 ∧
     ∀ c ∈ reedSolomon pts9 2, phi0 c = 0 → 4 < hammingDist cBad c := by
-  intro cBad
+  intro _ cBad
   have hmem : cBad ∈ reedSolomon pts9 2 := by
     have h := eval_mem_reedSolomon pts9 (p := (1 : (ZMod 11)[X])) (k := 2)
       (degree_one.trans_lt (by decide))

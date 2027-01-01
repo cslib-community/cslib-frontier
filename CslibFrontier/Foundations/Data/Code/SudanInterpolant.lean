@@ -603,22 +603,19 @@ theorem weightedDegreeLE_interpolant (α w : ι → F) (d D : ℕ) :
     WeightedDegreeLE d D (interpolant α w d D) :=
   weightedDegreeLE_minDegPoly _ _ _
 
-/-- **The `noncomputable` interpolant specification is an interpolant.** With `d ≥ 1` and more
-monomials of `(1, d)`-weighted degree at most `D` than points, `interpolant α w d D` is a Sudan
-interpolant of weight `d` and weighted degree `D`. -/
-theorem isInterpolant_interpolant (α w : ι → F) {d D : ℕ} (hd : 1 ≤ d)
+/-- **The `noncomputable` interpolant specification is an interpolant.** For all `d` (including
+`d = 0`) and more monomials of `(1, d)`-weighted degree at most `D` than points,
+`interpolant α w d D` is a Sudan interpolant of weight `d` and weighted degree `D`. -/
+theorem isInterpolant_interpolant (α w : ι → F) {d D : ℕ}
     (hn : Fintype.card ι < #(monomials d D)) :
     IsInterpolant α w d D (interpolant α w d D) :=
-  let ⟨Q₀, hQ₀⟩ := exists_isInterpolant (d := d) (D := D) α w hn
-  let ⟨h0, hwd, hev⟩ := minDegPoly_spec (fun i ab => α i ^ ab.1 * w i ^ ab.2)
-    (fun i Q => Q.evalEval (α i) (w i)) (evalEval_bivariateOf_eq_sum α w) hd
-    ⟨Q₀, hQ₀.ne_zero, hQ₀.weightedDegree_le, hQ₀.evalEval_eq_zero⟩
+  let ⟨h0, hwd, hev⟩ := minDegPoly_spec_of_card_lt (fun i ab => α i ^ ab.1 * w i ^ ab.2)
+    (fun i Q => Q.evalEval (α i) (w i)) (evalEval_bivariateOf_eq_sum α w) hn
   ⟨h0, hwd, hev⟩
 
 /-- **The `noncomputable` interpolant specification has least `Y`-degree** among all Sudan
-interpolants. -/
-theorem natDegree_interpolant_le (α w : ι → F) {d D : ℕ} (_ : 1 ≤ d)
-    (_hn : Fintype.card ι < #(monomials d D)) {Q : F[X][Y]}
+interpolants (for all `d`, including `d = 0`). -/
+theorem natDegree_interpolant_le (α w : ι → F) {d D : ℕ} {Q : F[X][Y]}
     (hQ : IsInterpolant α w d D Q) :
     (interpolant α w d D).natDegree ≤ Q.natDegree :=
   natDegree_minDegPoly_le (fun i ab => α i ^ ab.1 * w i ^ ab.2)
