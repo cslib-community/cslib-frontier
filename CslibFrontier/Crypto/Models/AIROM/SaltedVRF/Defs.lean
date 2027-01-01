@@ -8,42 +8,45 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
-import CslibFrontier.Probability.PMF.UniformEval
+public import CslibFrontier.Languages.Probabilistic.Oracle.SimulateState
 
 /-!
-# Salted Random-Oracle Unique-Output VRF: Definitions, Uniqueness, and Query Bounds
+# Salted Random-Oracle Public-Key VRF: Definitions, Uniqueness, and Query Bounds
 
 This module defines a salted random-oracle Verifiable Random Function (VRF) built over an abstract
-deterministic unique-proof structure `(pk, prove, verify)` with keyed, salted random-oracle output
-`H (a, k, (x, prove k x))`, together with its adaptive `q`-query evaluation plus fresh-challenge
-pseudorandomness experiments and `AI-ROM` games (`saltedVrfRealGame`, `saltedVrfIdealGame`),
-unfolding (`run_*`) lemmas, and query-bound lemmas.
+public-key unique-proof structure `(pkOf, prove, verifyProof)` with publicly verifiable output
+`y = H (a, pk, x, π)`, together with its adaptive `q`-evaluation-query (pre- and post-challenge)
+pseudorandomness experiments, proof-hitting and publicly verifiable proof-extraction experiments,
+`AI-ROM` games, and query-bound lemmas.
 
 ## Main definitions
 
-* `Cslib.Crypto.AIROM.SaltedVRFDomain`: random-oracle domain `Salt x K x (X x Proof)`.
-* `Cslib.Crypto.AIROM.SaltedVRFSpec`: deterministic unique-proof structure `(pk, prove, verify)`
-  satisfying completeness and proof uniqueness.
+* `Cslib.Crypto.AIROM.SaltedVRFDomain`: random-oracle domain `Salt × PK × X × Proof`.
+* `Cslib.Crypto.AIROM.SaltedVRFSpec`: public-key unique-proof structure `(pkOf, prove, verifyProof)`
+  satisfying completeness and per-`(pk, x)` proof uniqueness without identifying proofs across
+  distinct keys.
 * `Cslib.Crypto.AIROM.saltedVrfEval`, `Cslib.Crypto.AIROM.saltedVrfVerify`: salted VRF evaluation
-  and deterministic verification.
+  (using `sk`) and public verification (using only `pk`, no secret key).
 * `Cslib.Crypto.AIROM.SaltedVRFAction`, `Cslib.Crypto.AIROM.SaltedVRFInput`,
   `Cslib.Crypto.AIROM.SaltedVRFOnline`, `Cslib.Crypto.AIROM.SaltedVRFAdversary`: adaptive
-  evaluation and challenge-distinguishing adversary interface.
-* `Cslib.Crypto.AIROM.saltedVrfDistinguish`, `Cslib.Crypto.AIROM.saltedVrfLoop`,
-  `Cslib.Crypto.AIROM.saltedVrfExp`, `Cslib.Crypto.AIROM.saltedVrfRealExp`,
-  `Cslib.Crypto.AIROM.saltedVrfIdealExp`, `Cslib.Crypto.AIROM.saltedVrfRealGame`,
-  `Cslib.Crypto.AIROM.saltedVrfIdealGame`: adaptive `q`-query VRF pseudorandomness experiments and
-  `AI-ROM` games.
+  pre- and post-challenge evaluation and challenge-distinguishing adversary interface.
+* `Cslib.Crypto.AIROM.saltedVrfPostLoop`, `Cslib.Crypto.AIROM.saltedVrfTrackLoop`,
+  `Cslib.Crypto.AIROM.saltedVrfLogHandler`: adaptive experiment loops and query-logging handler.
+* `Cslib.Crypto.AIROM.saltedVrfRealExperiment`, `Cslib.Crypto.AIROM.saltedVrfIdealExperiment`,
+  `Cslib.Crypto.AIROM.saltedVrfHitExperiment`, `Cslib.Crypto.AIROM.saltedVrfForgeExperiment`:
+  real, ideal, proof-hitting, and publicly verifiable proof-extraction experiments.
+* `Cslib.Crypto.AIROM.saltedVrfRealGame`, `Cslib.Crypto.AIROM.saltedVrfIdealGame`: real and ideal
+  `AI-ROM` adaptive pseudorandomness games.
 
 ## Main results
 
-* `Cslib.Crypto.AIROM.SaltedVRFSpec.prove_eq`: uniqueness forces `prove k x` to depend only on `x`.
 * `Cslib.Crypto.AIROM.saltedVrfVerify_eval`: completeness of `saltedVrfEval` / `saltedVrfVerify`.
 * `Cslib.Crypto.AIROM.saltedVrfVerify_unique`: strong (output and proof) uniqueness of
-  `saltedVrfVerify`.
-* `Cslib.Crypto.AIROM.isQueryBounded_saltedVrfRealExp`,
-  `Cslib.Crypto.AIROM.isQueryBounded_saltedVrfIdealExp`: query bounds for the real and ideal VRF
-  experiments.
+  `saltedVrfVerify` for arbitrary public keys `pk`.
+* `Cslib.Crypto.AIROM.isQueryBounded_saltedVrfRealExperiment`,
+  `Cslib.Crypto.AIROM.isQueryBounded_saltedVrfIdealExperiment`,
+  `Cslib.Crypto.AIROM.isQueryBounded_saltedVrfHitExperiment`,
+  `Cslib.Crypto.AIROM.isQueryBounded_saltedVrfForgeExperiment`: query-bound preservation lemmas.
 -/
 
 namespace Cslib.Crypto.AIROM
@@ -51,330 +54,382 @@ namespace Cslib.Crypto.AIROM
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal Probability
 
-/-! ### Abstract Unique-Proof Structure and Salted VRF Construction -/
+/-! ### Public-Key Unique-Proof Structure and Salted VRF Construction -/
 
-/-- Domain of the salted VRF random oracle `H (a, k, (x, pi))`. -/
-public abbrev SaltedVRFDomain (Salt K X Proof : Type) : Type :=
-  Salt × K × (X × Proof)
+/-- Domain `Salt × PK × X × Proof` of the salted VRF random oracle `H (a, pk, x, π)`. -/
+public abbrev SaltedVRFDomain (Salt PK X Proof : Type) : Type :=
+  Salt × PK × X × Proof
 
-/-- Abstract deterministic unique-proof structure parameterized by a public key `pk`, secret key
-space `K`, input domain `X`, and proof space `Proof`. Completeness and uniqueness ensure that every
-`(pk, x)` determines a unique valid proof `prove k x`. -/
-public structure SaltedVRFSpec (PK K X Proof : Type) where
-  /-- Public verification key. -/
-  pk : PK
-  /-- Deterministic proof generation from secret key `k` and input `x`. -/
-  prove : K → X → Proof
-  /-- Deterministic proof verification against `pk`. -/
-  verify : PK → X → Proof → Bool
-  /-- Honest proofs always verify under `pk`. -/
-  complete : ∀ (k : K) (x : X), verify pk x (prove k x) = true
-  /-- At most one proof verifies for any input `x` under `pk`. -/
-  unique : ∀ (x : X) (π₁ π₂ : Proof),
-    verify pk x π₁ = true → verify pk x π₂ = true → π₁ = π₂
+/-- Abstract public-key unique-proof structure `(pkOf, prove, verifyProof)` over key spaces
+`(PK, SK)`, input domain `X`, and proof space `Proof`. Honest proofs verify under `pkOf sk`, and
+for every public key `pk` and input `x` at most one proof verifies (without collapsing distinct
+secret keys to the same proof). -/
+public structure SaltedVRFSpec (PK SK X Proof : Type) where
+  /-- Public verification key derived from a secret key `sk`. -/
+  pkOf : SK → PK
+  /-- Deterministic proof generation from secret key `sk` and input `x`. -/
+  prove : SK → X → Proof
+  /-- Deterministic public proof verification against `pk` (takes no secret key). -/
+  verifyProof : PK → X → Proof → Bool
+  /-- Honest proofs always verify under `pkOf sk`. -/
+  complete : ∀ (sk : SK) (x : X), verifyProof (pkOf sk) x (prove sk x) = true
+  /-- At most one proof verifies for any public key `pk` and input `x`. -/
+  unique : ∀ (pk : PK) (x : X) (π₁ π₂ : Proof),
+    verifyProof pk x π₁ = true → verifyProof pk x π₂ = true → π₁ = π₂
 
-/-- Uniqueness and completeness imply that `spec.prove k x` is independent of `k`. -/
-public theorem SaltedVRFSpec.prove_eq {PK K X Proof : Type}
-    (spec : SaltedVRFSpec PK K X Proof) (k₁ k₂ : K) (x : X) :
-    spec.prove k₁ x = spec.prove k₂ x :=
-  spec.unique x _ _ (spec.complete k₁ x) (spec.complete k₂ x)
+/-- Evaluate the salted VRF on `x` under salt `a`, secret key `sk`, and random oracle `H`,
+returning `(H (a, pkOf sk, x, prove sk x), prove sk x)`. -/
+@[expose] public def saltedVrfEval {Salt PK SK X Out Proof : Type}
+    (spec : SaltedVRFSpec PK SK X Proof) (a : Salt) (sk : SK)
+    (H : SaltedVRFDomain Salt PK X Proof → Out) (x : X) : Out × Proof :=
+  let π := spec.prove sk x
+  (H (a, spec.pkOf sk, x, π), π)
 
-/-- Trivial unique-proof structure with `PK = Proof = Unit`, used for concrete instantiations. -/
-@[expose] public def SaltedVRFSpec.trivial (K X : Type) : SaltedVRFSpec Unit K X Unit where
-  pk := ()
-  prove _ _ := ()
-  verify _ _ _ := true
-  complete _ _ := rfl
-  unique _ _ _ _ _ := rfl
+/-- Publicly verify a candidate salted VRF output `y` and proof `π` on input `x` using only the
+public key `pk`, salt `a`, and random oracle `H` (no secret key). -/
+@[expose] public def saltedVrfVerify {Salt PK SK X Out Proof : Type} [DecidableEq Out]
+    (spec : SaltedVRFSpec PK SK X Proof) (pk : PK) (a : Salt)
+    (H : SaltedVRFDomain Salt PK X Proof → Out) (x : X) (y : Out) (π : Proof) : Bool :=
+  spec.verifyProof pk x π && decide (y = H (a, pk, x, π))
 
-/-- Evaluate the salted VRF on `x` under salt `a`, secret key `k`, and random oracle `H`, returning
-`(H (a, k, (x, prove k x)), prove k x)`. -/
-@[expose] public def saltedVrfEval {Salt PK K X Out Proof : Type}
-    (spec : SaltedVRFSpec PK K X Proof) (a : Salt) (k : K)
-    (H : SaltedVRFDomain Salt K X Proof → Out) (x : X) : Out × Proof :=
-  let π := spec.prove k x
-  (H (a, k, (x, π)), π)
-
-/-- Verify a candidate salted VRF output `y` and proof `pi` on input `x`. -/
-@[expose] public def saltedVrfVerify {Salt PK K X Out Proof : Type} [DecidableEq Out]
-    (spec : SaltedVRFSpec PK K X Proof) (a : Salt) (k : K)
-    (H : SaltedVRFDomain Salt K X Proof → Out) (x : X) (y : Out) (π : Proof) : Bool :=
-  spec.verify spec.pk x π && decide (y = H (a, k, (x, π)))
-
-/-- **Completeness.** Honest evaluation always passes `saltedVrfVerify`. -/
-@[simp] public theorem saltedVrfVerify_eval {Salt PK K X Out Proof : Type} [DecidableEq Out]
-    (spec : SaltedVRFSpec PK K X Proof) (a : Salt) (k : K)
-    (H : SaltedVRFDomain Salt K X Proof → Out) (x : X) :
-    saltedVrfVerify spec a k H x
-      (saltedVrfEval spec a k H x).1 (saltedVrfEval spec a k H x).2 = true := by
+/-- **Completeness.** Honest evaluation under `sk` always passes public verification under
+`spec.pkOf sk`. -/
+@[simp] public theorem saltedVrfVerify_eval {Salt PK SK X Out Proof : Type} [DecidableEq Out]
+    (spec : SaltedVRFSpec PK SK X Proof) (a : Salt) (sk : SK)
+    (H : SaltedVRFDomain Salt PK X Proof → Out) (x : X) :
+    saltedVrfVerify spec (spec.pkOf sk) a H x
+      (saltedVrfEval spec a sk H x).1 (saltedVrfEval spec a sk H x).2 = true := by
   simp [saltedVrfVerify, saltedVrfEval, spec.complete]
 
-/-- **Strong uniqueness.** Any two verifying `(y, pi)` pairs on the same input `x` coincide in both
-output and proof. -/
-public theorem saltedVrfVerify_unique {Salt PK K X Out Proof : Type} [DecidableEq Out]
-    (spec : SaltedVRFSpec PK K X Proof) (a : Salt) (k : K)
-    (H : SaltedVRFDomain Salt K X Proof → Out) (x : X) {y₁ y₂ : Out} {π₁ π₂ : Proof}
-    (h₁ : saltedVrfVerify spec a k H x y₁ π₁ = true)
-    (h₂ : saltedVrfVerify spec a k H x y₂ π₂ = true) :
+/-- **Strong uniqueness.** For any public key `pk` (even maliciously chosen), any two verifying
+`(y, π)` pairs on the same input `x` coincide in both output and proof. -/
+public theorem saltedVrfVerify_unique {Salt PK SK X Out Proof : Type} [DecidableEq Out]
+    (spec : SaltedVRFSpec PK SK X Proof) (pk : PK) (a : Salt)
+    (H : SaltedVRFDomain Salt PK X Proof → Out) (x : X) {y₁ y₂ : Out} {π₁ π₂ : Proof}
+    (h₁ : saltedVrfVerify spec pk a H x y₁ π₁ = true)
+    (h₂ : saltedVrfVerify spec pk a H x y₂ π₂ = true) :
     y₁ = y₂ ∧ π₁ = π₂ := by
   simp only [saltedVrfVerify, Bool.and_eq_true, decide_eq_true_eq] at h₁ h₂
-  have hπ : π₁ = π₂ := spec.unique x π₁ π₂ h₁.1 h₂.1
+  have hπ : π₁ = π₂ := spec.unique pk x π₁ π₂ h₁.1 h₂.1
   exact ⟨by rw [h₁.2, h₂.2, hπ], hπ⟩
 
-/-! ### Adaptive `q`-Query Pseudorandomness Interface and Games -/
+/-! ### Adaptive Pre- and Post-Challenge Pseudorandomness Interface and Experiments -/
 
 /-- One action returned by an adaptive VRF adversary with private state `State`. -/
 public inductive SaltedVRFAction (X State : Type) : Type
-  /-- Request VRF evaluation on `x`, continuing with state `st`. -/
+  /-- Request VRF evaluation on `x` (pre- or post-challenge), continuing with state `st`. -/
   | eval (x : X) (st : State)
-  /-- Submit a fresh challenge input `xStar` with distinguisher state `st`. -/
+  /-- Submit a fresh challenge input `xStar` with state `st` (valid once, pre-challenge). -/
   | challenge (xStar : X) (st : State)
   /-- Output a final distinguishing bit `b`. -/
   | guess (b : Bool)
 
-/-- Input passed to the online VRF adversary: public salt `a` together with either an evaluation
-oracle reply (`Sum.inl`) or the challenge output (`Sum.inr`). -/
-public abbrev SaltedVRFInput (Salt Out Proof State : Type) : Type :=
-  Salt × (Option (State × (Out × Proof)) ⊕ (State × Out))
+/-- Input delivered to the online VRF adversary: public salt `a`, public verification key `pk`, and
+either `none` (initial round), `some (st, Sum.inl (y, π))` (evaluation reply), or
+`some (st, Sum.inr yStar)` (challenge output). -/
+public abbrev SaltedVRFInput (Salt PK Out Proof State : Type) : Type :=
+  Salt × PK × Option (State × ((Out × Proof) ⊕ Out))
 
 /-- Online adversary callback type for the adaptive salted VRF experiment. -/
-public abbrev SaltedVRFOnline (Salt K X Out Proof State : Type) : Type :=
-  SaltedVRFInput Salt Out Proof State →
-    ProbOracleComp (fun _ : SaltedVRFDomain Salt K X Proof => Out) (SaltedVRFAction X State)
+public abbrev SaltedVRFOnline (Salt PK X Out Proof State : Type) : Type :=
+  SaltedVRFInput Salt PK Out Proof State →
+    ProbOracleComp (fun _ : SaltedVRFDomain Salt PK X Proof => Out) (SaltedVRFAction X State)
 
 /-- `(S, T)`-`AI-ROM` adversary type for adaptive salted VRF pseudorandomness. -/
-public abbrev SaltedVRFAdversary (Salt K X Out Proof State : Type) (S : ℕ) : Type :=
-  AIROMAdversary (SaltedVRFDomain Salt K X Proof) Out S
-    (SaltedVRFInput Salt Out Proof State) (SaltedVRFAction X State)
+public abbrev SaltedVRFAdversary (Salt PK X Out Proof State : Type) (S : ℕ) : Type :=
+  AIROMAdversary (SaltedVRFDomain Salt PK X Proof) Out S
+    (SaltedVRFInput Salt PK Out Proof State) (SaltedVRFAction X State)
 
-/-- Final distinguisher call given challenge state `st` and challenge value `y`. -/
-@[expose] public noncomputable def saltedVrfDistinguish {Salt K X Out Proof State : Type}
-    (a : Salt) (B : SaltedVRFOnline Salt K X Out Proof State) (st : State) (y : Out) :
-    ProbOracleComp (fun _ : SaltedVRFDomain Salt K X Proof => Out) Bool := do
-  match ← B (a, .inr (st, y)) with
-  | .guess b => pure b
-  | _ => pure false
+/-- Stateful handler forwarding every oracle query while logging `(query, reply)` pairs. -/
+@[expose] public def saltedVrfLogHandler {Q M : Type} :
+    Q → StateT (List (Q × M)) (ProbOracleComp (fun _ : Q => M)) M :=
+  fun q log => ProbOracleComp.query q >>= fun r => pure (r, log ++ [(q, r)])
 
-/-- Answer a challenge `(xStar, stStar)` if `xStar not in log`, otherwise return `false`. -/
-@[expose] public noncomputable def saltedVrfChallenge {Salt PK K X Out Proof State : Type}
-    [Fintype Out] [Nonempty Out] [DecidableEq X]
-    (spec : SaltedVRFSpec PK K X Proof) (isReal : Bool) (a : Salt) (k : K)
-    (B : SaltedVRFOnline Salt K X Out Proof State) (log : List X) (xStar : X) (stStar : State) :
-    ProbOracleComp (fun _ : SaltedVRFDomain Salt K X Proof => Out) Bool :=
-  if xStar ∈ log then pure false
-  else do
-    let yStar ←
-      if isReal then ProbOracleComp.query (a, k, (xStar, spec.prove k xStar))
-      else ProbOracleComp.sample ($ᵗ Out)
-    saltedVrfDistinguish a B stStar yStar
-
-/-- Adaptive `r`-evaluation-query VRF pseudorandomness loop. When `isReal = true`, a fresh
-challenge `xStar not in log` receives `H (a, k, (xStar, prove k xStar))`; when `isReal = false`,
-it receives an independent uniform draw from `Out`. -/
-@[expose] public noncomputable def saltedVrfLoop {Salt PK K X Out Proof State : Type}
-    [Fintype Out] [Nonempty Out] [DecidableEq X]
-    (spec : SaltedVRFSpec PK K X Proof) (isReal : Bool) (a : Salt) (k : K)
-    (B : SaltedVRFOnline Salt K X Out Proof State) :
-    ℕ → List X → Option (State × (Out × Proof)) →
-      ProbOracleComp (fun _ : SaltedVRFDomain Salt K X Proof => Out) Bool
-  | 0, log, st => do
-    match ← B (a, .inl st) with
+/-- Post-challenge adaptive evaluation loop with remaining evaluation budget `r`, answering every
+`eval x` with `x ≠ xStar` and returning `false` on forbidden `eval xStar`, duplicate `challenge`,
+or budget exhaustion. -/
+@[expose] public noncomputable def saltedVrfPostLoop {Salt PK SK X Out Proof State : Type}
+    [DecidableEq X] (spec : SaltedVRFSpec PK SK X Proof) (a : Salt) (sk : SK)
+    (B : SaltedVRFOnline Salt PK X Out Proof State) (xStar : X) :
+    ℕ → Option (State × ((Out × Proof) ⊕ Out)) →
+      ProbOracleComp (fun _ : SaltedVRFDomain Salt PK X Proof => Out) Bool
+  | 0, st => do
+    match ← B (a, spec.pkOf sk, st) with
     | .guess b => pure b
-    | .challenge xStar stStar => saltedVrfChallenge spec isReal a k B log xStar stStar
-    | .eval _ _ => pure false
-  | r' + 1, log, st => do
-    match ← B (a, .inl st) with
+    | _ => pure false
+  | r' + 1, st => do
+    match ← B (a, spec.pkOf sk, st) with
     | .guess b => pure b
-    | .challenge xStar stStar => saltedVrfChallenge spec isReal a k B log xStar stStar
+    | .challenge _ _ => pure false
     | .eval x st' =>
-      let π := spec.prove k x
-      let out ← ProbOracleComp.query (a, k, (x, π))
-      saltedVrfLoop spec isReal a k B r' (x :: log) (some (st', (out, π)))
+      if x = xStar then pure false
+      else
+        let π := spec.prove sk x
+        let y ← ProbOracleComp.query (a, spec.pkOf sk, x, π)
+        saltedVrfPostLoop spec a sk B xStar r' (some (st', .inl (y, π)))
 
-/-- Unified salted VRF experiment (`isReal = true` for real, `false` for ideal). -/
-@[expose] public noncomputable def saltedVrfExp {Salt PK K X Out Proof State : Type}
-    [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K]
+/-- Unified adaptive `r`-evaluation-query VRF loop returning `(bit, chal)` where `chal = some xStar`
+records a valid fresh challenge `xStar ∉ log` (and `none` otherwise). Evaluation queries are
+permitted both before and after the challenge (for `x ≠ xStar`) within the shared total budget `r`.
+When `isReal = true`, a fresh challenge receives `H (a, pkOf sk, xStar, prove sk xStar)`; when
+`isReal = false`, it receives an independent uniform draw from `Out`. -/
+@[expose] public noncomputable def saltedVrfTrackLoop {Salt PK SK X Out Proof State : Type}
     [Fintype Out] [Nonempty Out] [DecidableEq X]
-    (spec : SaltedVRFSpec PK K X Proof) (isReal : Bool) (q : ℕ)
-    (B : SaltedVRFOnline Salt K X Out Proof State) :
-    ProbOracleComp (fun _ : SaltedVRFDomain Salt K X Proof => Out) Bool := do
+    (spec : SaltedVRFSpec PK SK X Proof) (isReal : Bool) (a : Salt) (sk : SK)
+    (B : SaltedVRFOnline Salt PK X Out Proof State) :
+    ℕ → List X → Option (State × ((Out × Proof) ⊕ Out)) →
+      ProbOracleComp (fun _ : SaltedVRFDomain Salt PK X Proof => Out) (Bool × Option X)
+  | 0, log, st => do
+    match ← B (a, spec.pkOf sk, st) with
+    | .guess b => pure (b, none)
+    | .eval _ _ => pure (false, none)
+    | .challenge xStar stStar =>
+      if xStar ∈ log then pure (false, none)
+      else do
+        let yStar ←
+          if isReal then ProbOracleComp.query (a, spec.pkOf sk, xStar, spec.prove sk xStar)
+          else ProbOracleComp.sample ($ᵗ Out)
+        let b ← saltedVrfPostLoop spec a sk B xStar 0 (some (stStar, .inr yStar))
+        pure (b, some xStar)
+  | r' + 1, log, st => do
+    match ← B (a, spec.pkOf sk, st) with
+    | .guess b => pure (b, none)
+    | .challenge xStar stStar =>
+      if xStar ∈ log then pure (false, none)
+      else do
+        let yStar ←
+          if isReal then ProbOracleComp.query (a, spec.pkOf sk, xStar, spec.prove sk xStar)
+          else ProbOracleComp.sample ($ᵗ Out)
+        let b ← saltedVrfPostLoop spec a sk B xStar (r' + 1) (some (stStar, .inr yStar))
+        pure (b, some xStar)
+    | .eval x st' =>
+      let π := spec.prove sk x
+      let y ← ProbOracleComp.query (a, spec.pkOf sk, x, π)
+      saltedVrfTrackLoop spec isReal a sk B r' (x :: log) (some (st', .inl (y, π)))
+
+section Experiments
+
+variable {Salt PK SK X Out Proof State : Type}
+  [Fintype Salt] [Nonempty Salt] [Fintype Out] [Nonempty Out] [DecidableEq X]
+
+/-- Real adaptive `q`-evaluation-query salted VRF pseudorandomness experiment. -/
+@[expose] public noncomputable def saltedVrfRealExperiment
+    (spec : SaltedVRFSpec PK SK X Proof) (keyGen : ProbComp SK) (q : ℕ)
+    (B : SaltedVRFOnline Salt PK X Out Proof State) :
+    ProbOracleComp (fun _ : SaltedVRFDomain Salt PK X Proof => Out) Bool := do
   let a ← ProbOracleComp.sample ($ᵗ Salt)
-  let k ← ProbOracleComp.sample ($ᵗ K)
-  saltedVrfLoop spec isReal a k B q [] none
+  let sk ← ProbOracleComp.sample keyGen
+  Prod.fst <$> saltedVrfTrackLoop spec true a sk B q [] none
 
-/-- Real adaptive `q`-query salted VRF pseudorandomness experiment. -/
-@[expose] public noncomputable def saltedVrfRealExp {Salt PK K X Out Proof State : Type}
-    [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K]
-    [Fintype Out] [Nonempty Out] [DecidableEq X]
-    (spec : SaltedVRFSpec PK K X Proof) (q : ℕ)
-    (B : SaltedVRFOnline Salt K X Out Proof State) :
-    ProbOracleComp (fun _ : SaltedVRFDomain Salt K X Proof => Out) Bool :=
-  saltedVrfExp spec true q B
+/-- Ideal adaptive `q`-evaluation-query salted VRF pseudorandomness experiment. -/
+@[expose] public noncomputable def saltedVrfIdealExperiment
+    (spec : SaltedVRFSpec PK SK X Proof) (keyGen : ProbComp SK) (q : ℕ)
+    (B : SaltedVRFOnline Salt PK X Out Proof State) :
+    ProbOracleComp (fun _ : SaltedVRFDomain Salt PK X Proof => Out) Bool := do
+  let a ← ProbOracleComp.sample ($ᵗ Salt)
+  let sk ← ProbOracleComp.sample keyGen
+  Prod.fst <$> saltedVrfTrackLoop spec false a sk B q [] none
 
-/-- Ideal adaptive `q`-query salted VRF pseudorandomness experiment. -/
-@[expose] public noncomputable def saltedVrfIdealExp {Salt PK K X Out Proof State : Type}
-    [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K]
-    [Fintype Out] [Nonempty Out] [DecidableEq X]
-    (spec : SaltedVRFSpec PK K X Proof) (q : ℕ)
-    (B : SaltedVRFOnline Salt K X Out Proof State) :
-    ProbOracleComp (fun _ : SaltedVRFDomain Salt K X Proof => Out) Bool :=
-  saltedVrfExp spec false q B
+/-- Adaptive proof-hitting experiment: runs the ideal adaptive `q`-query VRF game while logging
+random-oracle queries and accepts iff `B` submits a fresh challenge `xStar` and queries
+`(a, pkOf sk, xStar, prove sk xStar)` at any point (pre- or post-challenge). -/
+@[expose] public noncomputable def saltedVrfHitExperiment
+    [DecidableEq Salt] [DecidableEq PK] [DecidableEq Proof]
+    (spec : SaltedVRFSpec PK SK X Proof) (keyGen : ProbComp SK) (q : ℕ)
+    (B : SaltedVRFOnline Salt PK X Out Proof State) :
+    ProbOracleComp (fun _ : SaltedVRFDomain Salt PK X Proof => Out) Bool := do
+  let a ← ProbOracleComp.sample ($ᵗ Salt)
+  let sk ← ProbOracleComp.sample keyGen
+  let ((_, chal), log) ←
+    (simulateState saltedVrfLogHandler (saltedVrfTrackLoop spec false a sk B q [] none)).run []
+  match chal with
+  | none => pure false
+  | some xStar =>
+    pure (log.any fun p => decide (p.1 = (a, spec.pkOf sk, xStar, spec.prove sk xStar)))
 
-/-- Real `AI-ROM` adaptive `q`-query pseudorandomness game for the salted VRF. -/
-@[expose] public noncomputable def saltedVrfRealGame {Salt PK K X Out Proof State : Type}
-    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
-    [Fintype K] [Nonempty K] [DecidableEq K]
-    [Fintype X] [DecidableEq X]
-    [Fintype Out] [Nonempty Out]
-    [Fintype Proof] [DecidableEq Proof]
-    {S : ℕ} (spec : SaltedVRFSpec PK K X Proof) (q : ℕ)
-    (A : SaltedVRFAdversary Salt K X Out Proof State S) : Game :=
-  airomGame (saltedVrfRealExp spec q) A
+/-- Publicly verifiable proof-extraction experiment: runs the ideal adaptive `q`-query VRF game
+while logging random-oracle queries and accepts iff `B` submits a fresh challenge `xStar` and its
+query log contains `(a, pkOf sk, xStar, π)` with `spec.verifyProof (spec.pkOf sk) xStar π = true`.
+-/
+@[expose] public noncomputable def saltedVrfForgeExperiment
+    [DecidableEq Salt] [DecidableEq PK]
+    (spec : SaltedVRFSpec PK SK X Proof) (keyGen : ProbComp SK) (q : ℕ)
+    (B : SaltedVRFOnline Salt PK X Out Proof State) :
+    ProbOracleComp (fun _ : SaltedVRFDomain Salt PK X Proof => Out) Bool := do
+  let a ← ProbOracleComp.sample ($ᵗ Salt)
+  let sk ← ProbOracleComp.sample keyGen
+  let pk := spec.pkOf sk
+  let ((_, chal), log) ←
+    (simulateState saltedVrfLogHandler (saltedVrfTrackLoop spec false a sk B q [] none)).run []
+  match chal with
+  | none => pure false
+  | some xStar =>
+    pure (log.any fun ((a', pk', x', π'), _) =>
+      decide (a' = a ∧ pk' = pk ∧ x' = xStar ∧ spec.verifyProof pk xStar π' = true))
 
-/-- Ideal `AI-ROM` adaptive `q`-query pseudorandomness game for the salted VRF. -/
-@[expose] public noncomputable def saltedVrfIdealGame {Salt PK K X Out Proof State : Type}
-    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
-    [Fintype K] [Nonempty K] [DecidableEq K]
-    [Fintype X] [DecidableEq X]
-    [Fintype Out] [Nonempty Out]
-    [Fintype Proof] [DecidableEq Proof]
-    {S : ℕ} (spec : SaltedVRFSpec PK K X Proof) (q : ℕ)
-    (A : SaltedVRFAdversary Salt K X Out Proof State S) : Game :=
-  airomGame (saltedVrfIdealExp spec q) A
+section Games
 
-/-! ### Unfolding (`run_*`) and Query-Bound Lemmas -/
+variable [DecidableEq Salt] [Fintype PK] [DecidableEq PK]
+  [Fintype X] [Fintype Proof] [DecidableEq Proof]
 
-section RunAndQueryBounds
+/-- Real `AI-ROM` adaptive `q`-evaluation-query pseudorandomness game for the salted VRF. -/
+@[expose] public noncomputable def saltedVrfRealGame {S : ℕ}
+    (spec : SaltedVRFSpec PK SK X Proof) (keyGen : ProbComp SK) (q : ℕ)
+    (A : SaltedVRFAdversary Salt PK X Out Proof State S) : Game :=
+  airomGame (saltedVrfRealExperiment spec keyGen q) A
 
-variable {Salt PK K X Out Proof State : Type}
+/-- Ideal `AI-ROM` adaptive `q`-evaluation-query pseudorandomness game for the salted VRF. -/
+@[expose] public noncomputable def saltedVrfIdealGame {S : ℕ}
+    (spec : SaltedVRFSpec PK SK X Proof) (keyGen : ProbComp SK) (q : ℕ)
+    (A : SaltedVRFAdversary Salt PK X Out Proof State S) : Game :=
+  airomGame (saltedVrfIdealExperiment spec keyGen q) A
 
-/-- Unfold running `saltedVrfDistinguish` against a fixed oracle `H`. -/
-public theorem run_saltedVrfDistinguish (a : Salt)
-    (B : SaltedVRFOnline Salt K X Out Proof State) (st : State) (y : Out)
-    (H : SaltedVRFDomain Salt K X Proof → Out) :
-    (saltedVrfDistinguish a B st y).run (fun d => pure (H d)) =
-      (B (a, .inr (st, y))).run (fun d => pure (H d)) >>= fun resp =>
-        match resp with | .guess b => pure b | _ => pure false := by
-  unfold saltedVrfDistinguish
-  rw [run_bind]
-  refine congrArg (_ >>= ·) (funext fun resp => ?_)
-  cases resp <;> rfl
+end Games
 
-/-- Acceptance probability of `saltedVrfExp` against a fixed oracle `H`, averaged over `(a, k)`. -/
-public theorem run_saltedVrfExp [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K]
-    [Fintype Out] [Nonempty Out] [DecidableEq X]
-    (spec : SaltedVRFSpec PK K X Proof) (isReal : Bool) (q : ℕ)
-    (B : SaltedVRFOnline Salt K X Out Proof State)
-    (H : SaltedVRFDomain Salt K X Proof → Out) :
-    Pr[(saltedVrfExp spec isReal q B).run fun d => pure (H d)] =
-      (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ k : K,
-        Pr[(saltedVrfLoop spec isReal a k B q [] none).run fun d => pure (H d)] := by
-  unfold saltedVrfExp
-  simp_rw [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
-    Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul]
+/-! ### Query Bounds -/
 
-/-- Acceptance probability of `saltedVrfRealExp` against a fixed oracle `H`. -/
-public theorem run_saltedVrfRealExp [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K]
-    [Fintype Out] [Nonempty Out] [DecidableEq X]
-    (spec : SaltedVRFSpec PK K X Proof) (q : ℕ)
-    (B : SaltedVRFOnline Salt K X Out Proof State)
-    (H : SaltedVRFDomain Salt K X Proof → Out) :
-    Pr[(saltedVrfRealExp spec q B).run fun d => pure (H d)] =
-      (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ k : K,
-        Pr[(saltedVrfLoop spec true a k B q [] none).run fun d => pure (H d)] :=
-  run_saltedVrfExp spec true q B H
-
-/-- Acceptance probability of `saltedVrfIdealExp` against a fixed oracle `H`. -/
-public theorem run_saltedVrfIdealExp [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K]
-    [Fintype Out] [Nonempty Out] [DecidableEq X]
-    (spec : SaltedVRFSpec PK K X Proof) (q : ℕ)
-    (B : SaltedVRFOnline Salt K X Out Proof State)
-    (H : SaltedVRFDomain Salt K X Proof → Out) :
-    Pr[(saltedVrfIdealExp spec q B).run fun d => pure (H d)] =
-      (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ k : K,
-        Pr[(saltedVrfLoop spec false a k B q [] none).run fun d => pure (H d)] :=
-  run_saltedVrfExp spec false q B H
-
-/-- `saltedVrfDistinguish` makes at most `T` oracle queries when `B` is per-round `T`-bounded. -/
-public theorem isQueryBounded_saltedVrfDistinguish {T : ℕ} (a : Salt)
-    {B : SaltedVRFOnline Salt K X Out Proof State} (hB : ∀ c, (B c).IsQueryBounded T)
-    (st : State) (y : Out) :
-    (saltedVrfDistinguish a B st y).IsQueryBounded T := by
-  unfold saltedVrfDistinguish
-  refine ((hB (a, .inr (st, y))).bind (m := 0) fun resp => ?_).mono (by omega)
-  cases resp <;> exact .pure _ 0
-
-/-- `saltedVrfChallenge` makes at most `T + 1` oracle queries. -/
-private theorem isQueryBounded_saltedVrfChallenge [Fintype Out] [Nonempty Out] [DecidableEq X]
-    {T : ℕ} (spec : SaltedVRFSpec PK K X Proof) (isReal : Bool) (a : Salt) (k : K)
-    {B : SaltedVRFOnline Salt K X Out Proof State} (hB : ∀ c, (B c).IsQueryBounded T)
-    (log : List X) (xStar : X) (stStar : State) :
-    (saltedVrfChallenge spec isReal a k B log xStar stStar).IsQueryBounded (T + 1) := by
-  unfold saltedVrfChallenge
-  by_cases hmem : xStar ∈ log
-  · simpa [hmem] using OracleComp.IsCostBounded.pure false (T + 1)
-  · simp only [hmem, ↓reduceIte]
-    cases isReal
-    · simp only [Bool.false_eq_true, ↓reduceIte]
-      exact ((IsQueryBounded.sample ($ᵗ Out)).bind fun y =>
-        isQueryBounded_saltedVrfDistinguish a hB stStar y).mono (by omega)
-    · simp only [↓reduceIte]
-      exact ((IsQueryBounded.query (a, k, (xStar, spec.prove k xStar))).bind fun y =>
-        isQueryBounded_saltedVrfDistinguish a hB stStar y).mono (Nat.add_comm 1 T).le
-
-/-- Query bound for the adaptive `r`-query VRF loop (`(r + 2) * T + (r + 1)` total queries). -/
-public theorem isQueryBounded_saltedVrfLoop [Fintype Out] [Nonempty Out] [DecidableEq X]
-    {T : ℕ} (spec : SaltedVRFSpec PK K X Proof) (isReal : Bool) (a : Salt) (k : K)
-    {B : SaltedVRFOnline Salt K X Out Proof State} (hB : ∀ c, (B c).IsQueryBounded T) :
-    ∀ (r : ℕ) (log : List X) (st : Option (State × (Out × Proof))),
-      (saltedVrfLoop spec isReal a k B r log st).IsQueryBounded ((r + 2) * T + (r + 1))
-  | 0, log, st => by
-    unfold saltedVrfLoop
-    refine ((hB (a, .inl st)).bind (m := T + 1) fun resp => ?_).mono (by omega)
+omit [Fintype Salt] [Nonempty Salt] [Fintype Out] [Nonempty Out] in
+private theorem isQueryBounded_saltedVrfPostLoop {T : ℕ}
+    (spec : SaltedVRFSpec PK SK X Proof) (a : Salt) (sk : SK)
+    {B : SaltedVRFOnline Salt PK X Out Proof State} (hB : ∀ c, (B c).IsQueryBounded T)
+    (xStar : X) :
+    ∀ (r : ℕ) (st : Option (State × ((Out × Proof) ⊕ Out))),
+      (saltedVrfPostLoop spec a sk B xStar r st).IsQueryBounded ((r + 1) * T + r)
+  | 0, st => by
+    unfold saltedVrfPostLoop
+    refine ((hB _).bind (m := 0) fun resp => ?_).mono (by omega)
+    cases resp <;> exact .pure _ 0
+  | r' + 1, st => by
+    unfold saltedVrfPostLoop
+    have hsum : T + (1 + ((r' + 1) * T + r')) = (r' + 2) * T + (r' + 1) := by ring
+    refine ((hB _).bind (m := 1 + ((r' + 1) * T + r')) fun resp => ?_).mono hsum.le
     cases resp with
     | guess b => exact .pure b _
-    | eval _ _ => exact .pure false _
-    | challenge xStar stStar =>
-      exact isQueryBounded_saltedVrfChallenge spec isReal a k hB log xStar stStar
-  | r' + 1, log, st => by
-    unfold saltedVrfLoop
-    have hsum : T + (1 + ((r' + 2) * T + (r' + 1))) = (r' + 3) * T + (r' + 2) := by ring
-    refine ((hB (a, .inl st)).bind (m := 1 + ((r' + 2) * T + (r' + 1))) fun resp => ?_).mono
-      hsum.le
-    cases resp with
-    | guess b => exact .pure b _
+    | challenge _ _ => exact .pure false _
     | eval x st' =>
-      exact (IsQueryBounded.query (a, k, (x, spec.prove k x))).bind fun out =>
-        isQueryBounded_saltedVrfLoop spec isReal a k hB r' (x :: log)
-          (some (st', (out, spec.prove k x)))
-    | challenge xStar stStar =>
-      have hTle : T ≤ (r' + 2) * T := Nat.le_mul_of_pos_left T (Nat.succ_pos _)
-      exact (isQueryBounded_saltedVrfChallenge spec isReal a k hB log xStar stStar).mono (by omega)
+      by_cases hx : x = xStar
+      · simpa [hx] using OracleComp.IsCostBounded.pure false (1 + ((r' + 1) * T + r'))
+      · simp only [hx, ↓reduceIte]
+        exact (IsQueryBounded.query (a, spec.pkOf sk, x, spec.prove sk x)).bind fun y =>
+          isQueryBounded_saltedVrfPostLoop spec a sk hB xStar r'
+            (some (st', .inl (y, spec.prove sk x)))
 
-/-- Query bound for `saltedVrfRealExp`. -/
-public theorem isQueryBounded_saltedVrfRealExp
-    [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K]
-    [Fintype Out] [Nonempty Out] [DecidableEq X]
-    {q T : ℕ} (spec : SaltedVRFSpec PK K X Proof)
-    {B : SaltedVRFOnline Salt K X Out Proof State} (hB : ∀ c, (B c).IsQueryBounded T) :
-    (saltedVrfRealExp spec q B).IsQueryBounded ((q + 2) * T + (q + 1)) := by
-  unfold saltedVrfRealExp saltedVrfExp
-  simpa using (IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
-    (IsQueryBounded.sample ($ᵗ K)).bind fun k =>
-      isQueryBounded_saltedVrfLoop spec true a k hB q [] none
+omit [Fintype Salt] [Nonempty Salt] in
+private theorem isQueryBounded_saltedVrfTrackLoop {T : ℕ}
+    (spec : SaltedVRFSpec PK SK X Proof) (isReal : Bool) (a : Salt) (sk : SK)
+    {B : SaltedVRFOnline Salt PK X Out Proof State} (hB : ∀ c, (B c).IsQueryBounded T) :
+    ∀ (r : ℕ) (log : List X) (st : Option (State × ((Out × Proof) ⊕ Out))),
+      (saltedVrfTrackLoop spec isReal a sk B r log st).IsQueryBounded
+        ((r + 2) * T + r + if isReal then 1 else 0)
+  | r, log, st => by
+    let c : ℕ := if isReal then 1 else 0
+    have hchal (xStar : X) (stStar : State) :
+        (if xStar ∈ log then pure (false, none)
+         else do
+           let yStar ←
+             if isReal then ProbOracleComp.query (a, spec.pkOf sk, xStar, spec.prove sk xStar)
+             else ProbOracleComp.sample ($ᵗ Out)
+           let b ← saltedVrfPostLoop spec a sk B xStar r (some (stStar, .inr yStar))
+           pure (b, some xStar)).IsQueryBounded (c + ((r + 1) * T + r)) := by
+      by_cases hm : xStar ∈ log
+      · simpa [hm] using OracleComp.IsCostBounded.pure (false, (none : Option X)) _
+      · simp only [hm, ↓reduceIte]
+        cases isReal with
+        | false =>
+          simpa [c] using (IsQueryBounded.sample ($ᵗ Out)).bind fun yStar =>
+            (isQueryBounded_saltedVrfPostLoop spec a sk hB xStar r (some (stStar, .inr yStar))).bind
+              (m := 0) (fun b => .pure (b, some xStar) 0) |>.mono (by omega)
+        | true =>
+          simpa [c] using (IsQueryBounded.query (a, spec.pkOf sk, xStar, spec.prove sk xStar)).bind
+            fun yStar =>
+              (isQueryBounded_saltedVrfPostLoop spec a sk hB xStar r
+                (some (stStar, .inr yStar))).bind (m := 0) (fun b => .pure (b, some xStar) 0)
+                |>.mono (by omega)
+    cases r with
+    | zero =>
+      unfold saltedVrfTrackLoop
+      have hsum : T + (c + (T + 0)) = 2 * T + 0 + c := by ring
+      refine ((hB _).bind (m := c + (T + 0)) fun resp => ?_).mono hsum.le
+      cases resp with
+      | guess b => exact .pure (b, none) _
+      | eval _ _ => exact .pure (false, none) _
+      | challenge xStar stStar => simpa using hchal xStar stStar
+    | succ r' =>
+      unfold saltedVrfTrackLoop
+      have hsum : T + (1 + ((r' + 2) * T + r' + c)) = (r' + 3) * T + (r' + 1) + c := by ring
+      refine ((hB _).bind (m := 1 + ((r' + 2) * T + r' + c)) fun resp => ?_).mono hsum.le
+      cases resp with
+      | guess b => exact .pure (b, none) _
+      | challenge xStar stStar =>
+        exact (hchal xStar stStar).mono (by
+          rw [show r' + 1 + 1 = r' + 2 by omega]
+          dsimp [c]
+          omega)
+      | eval x st' =>
+        exact (IsQueryBounded.query (a, spec.pkOf sk, x, spec.prove sk x)).bind fun y =>
+          isQueryBounded_saltedVrfTrackLoop spec isReal a sk hB r' (x :: log)
+            (some (st', .inl (y, spec.prove sk x)))
 
-/-- Query bound for `saltedVrfIdealExp`. -/
-public theorem isQueryBounded_saltedVrfIdealExp
-    [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K]
-    [Fintype Out] [Nonempty Out] [DecidableEq X]
-    {q T : ℕ} (spec : SaltedVRFSpec PK K X Proof)
-    {B : SaltedVRFOnline Salt K X Out Proof State} (hB : ∀ c, (B c).IsQueryBounded T) :
-    (saltedVrfIdealExp spec q B).IsQueryBounded ((q + 2) * T + (q + 1)) := by
-  unfold saltedVrfIdealExp saltedVrfExp
-  simpa using (IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
-    (IsQueryBounded.sample ($ᵗ K)).bind fun k =>
-      isQueryBounded_saltedVrfLoop spec false a k hB q [] none
+/-- Query bound for `saltedVrfRealExperiment`: `(q + 2) * T + (q + 1)` total queries. -/
+public theorem isQueryBounded_saltedVrfRealExperiment {q T : ℕ}
+    (spec : SaltedVRFSpec PK SK X Proof) (keyGen : ProbComp SK)
+    {B : SaltedVRFOnline Salt PK X Out Proof State} (hB : ∀ c, (B c).IsQueryBounded T) :
+    (saltedVrfRealExperiment spec keyGen q B).IsQueryBounded ((q + 2) * T + (q + 1)) := by
+  unfold saltedVrfRealExperiment
+  refine ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
+    (IsQueryBounded.sample keyGen).bind (m := (q + 2) * T + (q + 1)) fun sk => ?_).mono (by omega)
+  rw [map_eq_pure_bind]
+  exact ((isQueryBounded_saltedVrfTrackLoop spec true a sk hB q [] none).bind (m := 0)
+    fun r => .pure r.1 0).mono (by simp)
 
-end RunAndQueryBounds
+/-- Query bound for `saltedVrfIdealExperiment`: `(q + 2) * T + q` total queries. -/
+public theorem isQueryBounded_saltedVrfIdealExperiment {q T : ℕ}
+    (spec : SaltedVRFSpec PK SK X Proof) (keyGen : ProbComp SK)
+    {B : SaltedVRFOnline Salt PK X Out Proof State} (hB : ∀ c, (B c).IsQueryBounded T) :
+    (saltedVrfIdealExperiment spec keyGen q B).IsQueryBounded ((q + 2) * T + q) := by
+  unfold saltedVrfIdealExperiment
+  refine ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
+    (IsQueryBounded.sample keyGen).bind (m := (q + 2) * T + q) fun sk => ?_).mono (by omega)
+  rw [map_eq_pure_bind]
+  exact ((isQueryBounded_saltedVrfTrackLoop spec false a sk hB q [] none).bind (m := 0)
+    fun r => .pure r.1 0).mono (by simp)
+
+private theorem isQueryBounded_logHandler {Q M : Type} (q : Q) (log : List (Q × M)) :
+    (saltedVrfLogHandler q log).IsQueryBounded 1 := by
+  unfold saltedVrfLogHandler
+  exact ((IsQueryBounded.query (spec := fun _ : Q => M) q).bind (m := 0) fun _ => .pure _ 0).mono
+    (by omega)
+
+/-- Query bound for `saltedVrfHitExperiment`: `(q + 2) * T + q` total queries. -/
+public theorem isQueryBounded_saltedVrfHitExperiment
+    [DecidableEq Salt] [DecidableEq PK] [DecidableEq Proof] {q T : ℕ}
+    (spec : SaltedVRFSpec PK SK X Proof) (keyGen : ProbComp SK)
+    {B : SaltedVRFOnline Salt PK X Out Proof State} (hB : ∀ c, (B c).IsQueryBounded T) :
+    (saltedVrfHitExperiment spec keyGen q B).IsQueryBounded ((q + 2) * T + q) := by
+  unfold saltedVrfHitExperiment
+  refine ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
+    (IsQueryBounded.sample keyGen).bind fun sk =>
+      (simulateState_isQueryBounded saltedVrfLogHandler isQueryBounded_logHandler
+        (isQueryBounded_saltedVrfTrackLoop spec false a sk hB q [] none) []).bind (m := 0)
+        fun z => by
+          dsimp only
+          cases z.1.2 <;> exact .pure _ 0).mono (by simp)
+
+/-- Query bound for `saltedVrfForgeExperiment`: `(q + 2) * T + q` total queries. -/
+public theorem isQueryBounded_saltedVrfForgeExperiment
+    [DecidableEq Salt] [DecidableEq PK] {q T : ℕ}
+    (spec : SaltedVRFSpec PK SK X Proof) (keyGen : ProbComp SK)
+    {B : SaltedVRFOnline Salt PK X Out Proof State} (hB : ∀ c, (B c).IsQueryBounded T) :
+    (saltedVrfForgeExperiment spec keyGen q B).IsQueryBounded ((q + 2) * T + q) := by
+  unfold saltedVrfForgeExperiment
+  refine ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
+    (IsQueryBounded.sample keyGen).bind fun sk =>
+      (simulateState_isQueryBounded saltedVrfLogHandler isQueryBounded_logHandler
+        (isQueryBounded_saltedVrfTrackLoop spec false a sk hB q [] none) []).bind (m := 0)
+        fun z => by
+          dsimp only
+          cases z.1.2 <;> exact .pure _ 0).mono (by simp)
+
+end Experiments
 
 end Cslib.Crypto.AIROM

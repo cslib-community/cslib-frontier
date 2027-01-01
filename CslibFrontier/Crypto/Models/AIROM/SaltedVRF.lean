@@ -8,43 +8,55 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedVRF.Defs
-public import CslibFrontier.Crypto.Models.AIROM.SaltedVRF.Security
+public import CslibFrontier.Crypto.Models.AIROM.SaltedVRF.BFROM
+public import CslibFrontier.Crypto.Models.AIROM.SaltedVRF.AIROM
 public import CslibFrontier.Crypto.Models.AIROM.SaltedVRF.Separation
 
 /-!
-# Salted Random-Oracle Unique-Output VRF in `BF-ROM` and `AI-ROM`
+# Salted Random-Oracle Public-Key VRF in `BF-ROM` and `AI-ROM`
 
-This umbrella module re-exports the salted random-oracle unique-output Verifiable Random Function
-(VRF) definitions, completeness and strong uniqueness theorems, adaptive `q`-query `BF-ROM` and
-`AI-ROM` pseudorandomness bounds (linear, balanced square-root, and asymptotic `Negligible`), and
-the zero-RO-query unsalted lookup-table attack and concrete separation witness from
-`CslibFrontier.Crypto.Models.AIROM.SaltedVRF.{Defs,Security,Separation}`.
+This umbrella module re-exports the salted random-oracle public-key Verifiable Random Function
+(VRF) definitions, completeness and strong public-key uniqueness theorems, adaptive pre- and
+post-challenge `q`-evaluation-query `BF-ROM` and `AI-ROM` pseudorandomness reductions (concrete and
+asymptotic `Negligible` via the polynomial-factor bit-fixing budget family), and the unsalted
+preprocessing table-lookup attack and concrete separation witness from
+`CslibFrontier.Crypto.Models.AIROM.SaltedVRF.{Defs,BFROM,AIROM,Separation}`.
 
 ## Main definitions
 
 * `Cslib.Crypto.AIROM.SaltedVRFDomain`, `Cslib.Crypto.AIROM.SaltedVRFSpec`,
-  `Cslib.Crypto.AIROM.saltedVrfEval`, `Cslib.Crypto.AIROM.saltedVrfVerify`: abstract unique-proof
-  salted VRF construction.
+  `Cslib.Crypto.AIROM.saltedVrfEval`, `Cslib.Crypto.AIROM.saltedVrfVerify`: public-key unique-proof
+  salted VRF construction with secret-key evaluation and public-key-only verification.
 * `Cslib.Crypto.AIROM.SaltedVRFAction`, `Cslib.Crypto.AIROM.SaltedVRFInput`,
-  `Cslib.Crypto.AIROM.SaltedVRFOnline`, `Cslib.Crypto.AIROM.SaltedVRFAdversary`: adaptive
-  evaluation and challenge-distinguishing adversary interface.
-* `Cslib.Crypto.AIROM.saltedVrfRealExp`, `Cslib.Crypto.AIROM.saltedVrfIdealExp`,
+  `Cslib.Crypto.AIROM.SaltedVRFOnline`, `Cslib.Crypto.AIROM.SaltedVRFAdversary`: adaptive pre- and
+  post-challenge evaluation and challenge-distinguishing adversary interface.
+* `Cslib.Crypto.AIROM.saltedVrfRealExperiment`, `Cslib.Crypto.AIROM.saltedVrfIdealExperiment`,
+  `Cslib.Crypto.AIROM.saltedVrfHitExperiment`, `Cslib.Crypto.AIROM.saltedVrfForgeExperiment`,
   `Cslib.Crypto.AIROM.saltedVrfRealGame`, `Cslib.Crypto.AIROM.saltedVrfIdealGame`: adaptive
-  `q`-query evaluation plus fresh-challenge pseudorandomness experiments and `AI-ROM` games.
-* `Cslib.Crypto.AIROM.unsaltedVrfTableAdversary`: zero-RO-query preprocessing table-lookup
-  adversary against the unsalted (`Salt = Unit`) VRF.
+  `q`-query pseudorandomness, proof-hitting, and proof-extraction experiments and `AI-ROM` games.
+* `Cslib.Crypto.AIROM.keyedBitStringVRFSpec`, `Cslib.Crypto.AIROM.unsaltedVrfTableAdversary`:
+  concrete keyed unique-proof VRF specification and unsalted preprocessing attack.
 
 ## Main results
 
 * `Cslib.Crypto.AIROM.saltedVrfVerify_eval`, `Cslib.Crypto.AIROM.saltedVrfVerify_unique`:
-  completeness and strong (output and proof) uniqueness of the salted VRF.
-* `Cslib.Crypto.AIROM.bfrom_saltedVrf_le`: concrete `(P, T)`-`BF-ROM` adaptive pseudorandomness
-  bound `2 * P / (|Salt| * |K|) + 2 * (q + 2) * T / |K|`.
-* `Cslib.Crypto.AIROM.airom_saltedVrf_le`, `Cslib.Crypto.AIROM.airom_saltedVrf_le_sqrt`: concrete
-  `(S, T)`-`AI-ROM` linear and balanced square-root pseudorandomness bounds.
-* `Cslib.Crypto.AIROM.negligible_airom_saltedVrf`: asymptotic `AI-ROM` adaptive pseudorandomness
-  without redundant lower bounds on `|Salt n|`.
-* `Cslib.Crypto.AIROM.advantage_unsaltedVrfTableAdversary_ge`,
+  completeness and strong (output and proof) public-key uniqueness.
+* `Cslib.Crypto.AIROM.bfrom_saltedVrf_le_of_pkProb`, `Cslib.Crypto.AIROM.bfrom_saltedVrf_le`,
+  `Cslib.Crypto.AIROM.bfrom_saltedVrf_le_of_injective`,
+  `Cslib.Crypto.AIROM.bfrom_saltedVrfHit_eq_forge`,
+  `Cslib.Crypto.AIROM.bfrom_saltedVrf_le_forge`,
+  `Cslib.Crypto.AIROM.bfrom_saltedVrf_le_forge_of_injective`: concrete `(P, T)`-`BF-ROM` adaptive
+  pseudorandomness reductions to proof-hitting and publicly verifiable proof extraction.
+* `Cslib.Crypto.AIROM.airom_saltedVrf_le_of_pkProb`, `Cslib.Crypto.AIROM.airom_saltedVrf_le`,
+  `Cslib.Crypto.AIROM.airom_saltedVrf_le_of_injective`,
+  `Cslib.Crypto.AIROM.airom_saltedVrf_le_forge`,
+  `Cslib.Crypto.AIROM.airom_saltedVrf_le_forge_of_injective`: concrete `(S, T)`-`AI-ROM` bounds.
+* `Cslib.Crypto.AIROM.negligible_airom_saltedVrf`,
+  `Cslib.Crypto.AIROM.negligible_airom_saltedVrf_of_injective`,
+  `Cslib.Crypto.AIROM.negligible_airom_saltedVrf_of_forge`,
+  `Cslib.Crypto.AIROM.negligible_airom_saltedVrf_of_forge_injective`: asymptotic `AI-ROM`
+  adaptive pseudorandomness theorems.
+* `Cslib.Crypto.AIROM.advantage_unsaltedVrfTableAdversary_eq`,
   `Cslib.Crypto.AIROM.salted_vs_unsalted_vrf_separation`: unsalted preprocessing attack and
-  concrete salted-vs-unsalted separation (`>= 1/2` vs `< 1/4`).
+  concrete salted-vs-unsalted separation (`3 / 4` vs `< 1 / 4`).
 -/

@@ -10,54 +10,87 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Crypto.Models.AIROM.SaltedVRF
 
 /-!
-# Collected results: Salted random-oracle unique-output VRF in AI-ROM and BF-ROM
+# Collected results: Salted random-oracle public-key VRF in AI-ROM and BF-ROM
 -/
 
-register_result "airom-salted-vrf-pseudorandomness" where
-  title := "BF-ROM and AI-ROM adaptive pseudorandomness of a salted random-oracle unique-output VRF"
+register_result "airom-salted-vrf-bfrom" where
+  title := "BF-ROM adaptive pseudorandomness bounds for salted random-oracle public-key VRFs"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
+    Cslib.Crypto.AIROM.bfrom_saltedVrf_le_of_pkProb,
     Cslib.Crypto.AIROM.bfrom_saltedVrf_le,
-    Cslib.Crypto.AIROM.airom_saltedVrf_le,
-    Cslib.Crypto.AIROM.airom_saltedVrf_le_sqrt,
-    Cslib.Crypto.AIROM.negligible_airom_saltedVrf
+    Cslib.Crypto.AIROM.bfrom_saltedVrf_le_of_injective,
+    Cslib.Crypto.AIROM.bfrom_saltedVrfHit_eq_forge,
+    Cslib.Crypto.AIROM.bfrom_saltedVrf_le_forge,
+    Cslib.Crypto.AIROM.bfrom_saltedVrf_le_forge_of_injective
   ]
   corollaries := [
     Cslib.Crypto.AIROM.saltedVrfVerify_eval,
-    Cslib.Crypto.AIROM.saltedVrfVerify_unique
+    Cslib.Crypto.AIROM.saltedVrfVerify_unique,
+    Cslib.Crypto.AIROM.succProbability_saltedVrfHit_eq_zero_of_zero_queries
   ]
   review := .recorded
-  scope := "Library-original formalization of adaptive q-query pseudorandomness for a salted \
-    random-oracle unique-output VRF H(a, k, (x, prove k x)) over an abstract deterministic \
-    unique-proof structure (pk, prove, verify) in \
-    CslibFrontier.Crypto.Models.AIROM.SaltedVRF.{Defs,Security}. Completeness \
-    (saltedVrfVerify_eval) and strong uniqueness (saltedVrfVerify_unique) follow from the \
-    underlying proof uniqueness. Using slice-planting and key-hit flagging from \
-    CslibFrontier.Crypto.Models.AIROM.SaltedSlice together with an exact blind cylinder-acceptance \
-    coupling between real and ideal fresh challenges, bfrom_saltedVrf_le proves the (P, T)-BF-ROM \
-    advantage bound 2 * P / (|Salt| * |K|) + 2 * (q + 2) * T / |K| valid at all boundaries \
-    P = 0, q = 0, T = 0. Lifting via airom_to_bfrom_distinguish_of_le yields the linear AI-ROM \
-    bound airom_saltedVrf_le, the balanced square-root bound airom_saltedVrf_le_sqrt, and the \
-    asymptotic corollary negligible_airom_saltedVrf requiring only PolynomiallyBounded q, \
-    PolynomiallyBounded T, eventually 2 ^ n <= |K n|, and Negligible (S n / (|Salt n| * |K n|))."
+  scope := "Library-original formalization of adaptive q-evaluation-query (pre- and \
+    post-challenge) pseudorandomness for a salted random-oracle public-key VRF \
+    (H(a, pk, x, prove sk x), prove sk x) over an abstract public-key unique-proof structure \
+    (pkOf, prove, verifyProof) in CslibFrontier.Crypto.Models.AIROM.SaltedVRF.{Defs,BFROM}. \
+    Public verification saltedVrfVerify takes only pk (no secret key), and completeness \
+    (saltedVrfVerify_eval) and strong uniqueness (saltedVrfVerify_unique) hold for arbitrary \
+    public keys without identifying proofs across distinct secret keys. Using cylinder-acceptance \
+    coupling on unfixed (a, pk)-slices via SaltedSlice.toPMF_bind_plantOracle, \
+    bfrom_saltedVrf_le_of_pkProb proves the (P, T)-BF-ROM bound P * pMax / |Salt| + Pr[Hit] \
+    (specializing to P / |Salt| + Pr[Hit] for arbitrary keyGen and P / (|Salt| * |SK|) + Pr[Hit] \
+    for uniform sk with injective pkOf), valid at all boundaries P = 0, q = 0, T = 0, with \
+    exact equivalence to publicly verifiable proof extraction (saltedVrfForgeExperiment)."
 
-register_result "airom-salted-vrf-separation" where
-  title := "Salted vs. unsalted AI-ROM separation for random-oracle unique-output VRFs"
+register_result "airom-salted-vrf-airom" where
+  title := "Concrete and asymptotic AI-ROM adaptive pseudorandomness for salted public-key VRFs"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.AIROM.advantage_unsaltedVrfTableAdversary_ge,
+    Cslib.Crypto.AIROM.airom_saltedVrf_le_of_pkProb,
+    Cslib.Crypto.AIROM.airom_saltedVrf_le,
+    Cslib.Crypto.AIROM.airom_saltedVrf_le_of_injective,
+    Cslib.Crypto.AIROM.negligible_airom_saltedVrf,
+    Cslib.Crypto.AIROM.negligible_airom_saltedVrf_of_injective
+  ]
+  corollaries := [
+    Cslib.Crypto.AIROM.airom_saltedVrf_le_forge,
+    Cslib.Crypto.AIROM.airom_saltedVrf_le_forge_of_injective,
+    Cslib.Crypto.AIROM.negligible_airom_saltedVrf_of_forge,
+    Cslib.Crypto.AIROM.negligible_airom_saltedVrf_of_forge_injective
+  ]
+  review := .recorded
+  scope := "Library-original AI-ROM lift in CslibFrontier.Crypto.Models.AIROM.SaltedVRF.AIROM \
+    combining the BF-ROM adaptive pseudorandomness bounds with airom_to_bfrom_distinguish_of_le \
+    for every 1 <= P and 0 < slack (with total experiment query count (q + 2) * T + (q + 1)), \
+    yielding concrete (S, T)-AI-ROM bounds and asymptotic Negligible theorems via \
+    negligible_iff_eventually_le_inv_pow over the polynomial-factor bit-fixing budget family \
+    P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 2) * T n + (q n + 1)) in both \
+    proof-hitting and publicly verifiable proof-extraction forms."
+
+register_result "airom-salted-vrf-separation" where
+  title := "Salted vs. unsalted AI-ROM separation for random-oracle public-key VRFs"
+  topic := "cryptography"
+  original := true
+  sources := []
+  theorems := [
+    Cslib.Crypto.AIROM.advantage_unsaltedVrfTableAdversary_eq,
     Cslib.Crypto.AIROM.salted_vs_unsalted_vrf_separation
+  ]
+  corollaries := [
+    Cslib.Crypto.AIROM.isQueryBounded_unsaltedVrfTableAdversary
   ]
   review := .recorded
   scope := "Library-original separation in CslibFrontier.Crypto.Models.AIROM.SaltedVRF.Separation. \
-    The zero-RO-query, one-evaluation-query preprocessing adversary unsaltedVrfTableAdversary \
-    stores a lookup table mapping H((), k, (x0, prove k x0)) to H((), k, (x1, prove k x1)) and \
-    breaks the unsalted Salt = Unit VRF whenever x0 != x1 and |Out -> Out| <= 2 ^ S with \
-    advantage at least (|Out| / |K|) * (1 - (1 - 1 / |Out|) ^ |K|) - 1 / |Out| \
-    (advantage_unsaltedVrfTableAdversary_ge). Instantiating at K = Out = BitString 3, X = Bool, \
-    PK = Proof = Unit, S = 24, q = 1, T = 0 yields salted_vs_unsalted_vrf_separation (>= 1/2 \
-    unsalted vs < 1/4 salted with Salt = BitString 30)."
+    The zero-RO-query preprocessing adversary unsaltedVrfTableAdversary (reusing \
+    SaltedSlice.tableEmb) stores a lookup table mapping pk to H((), pk, x0, pi(pk, x0)) and \
+    breaks the unsalted Salt = Unit public-key VRF whenever PK = Out and |Out -> Out| <= 2 ^ S \
+    with exact advantage 1 - 1 / |Out| for every keyGen and q. Instantiating with the concrete \
+    keyed unique-proof specification keyedBitStringVRFSpec 2 (PK = SK = Proof = Out = BitString 2, \
+    X = Bool, distinct proofs per key), S = 8, q = 1 yields salted_vs_unsalted_vrf_separation \
+    (exact 3 / 4 unsalted vs < 1 / 4 salted with Salt = BitString 20 at both T = 0 \
+    unconditionally and T = 1 for adversaries with P = 16384 proof-hitting probability <= 1/16)."
