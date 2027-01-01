@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedAE.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedAE.IntCtxt
 public import CslibFrontier.Crypto.Models.AIROM.SaltedAE.IndCpa
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
@@ -144,7 +145,7 @@ private theorem unsaltedAE_avg_table_hit_ge {K N : Type} {n : ℕ}
       (2 ^ n : ℝ) * (1 - (1 - 1 / (2 ^ n : ℝ)) ^ Fintype.card K) := by
     let e : K ↪ SaltedAEDomain Unit K N n :=
       ⟨fun k => ((), k, .inl r), fun _ _ h => by simpa using h⟩
-    have h := uniformOracle_expected_image_card_eq (R := BitString n) e
+    have h := expected_image_card_uniformOracle (R := BitString n) e
     simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
       Nat.cast_ofNat] at h
     convert h
@@ -172,24 +173,14 @@ private theorem unsaltedAE_avg_table_hit_ge {K N : Type} {n : ℕ}
     field_simp [(by exact_mod_cast Fintype.card_pos (α := N) : (0 : ℝ) < Fintype.card N).ne',
       (by exact_mod_cast Fintype.card_pos (α := K) : (0 : ℝ) < Fintype.card K).ne']
   rw [hlhs, hswap]
-  refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun r _ =>
+  exact mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun r _ =>
     mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun H _ =>
-      mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg) (by positivity))
+      mul_le_mul_of_nonneg_left
+        (image_card_le_sum_extend (fun k : K => H ((), k, .inl r))
+          (fun k c => H ((), k, .inr (r, c + (fun _ : Fin n => true))))
+          (fun _ _ => false))
+        ENNReal.toReal_nonneg) (by positivity))
     (by positivity)
-  let key : K → BitString n := fun k => H ((), k, .inl r)
-  let val : K → BitString n := fun k => H ((), k, .inr (r, key k + (fun _ : Fin n => true)))
-  refine (card_image_le_sum_extend key val (fun _ => fun _ : Fin n => false)).trans_eq ?_
-  refine Finset.sum_congr rfl fun k _ => ?_
-  have hex : ∃ k' : K, key k' = key k := ⟨k, rfl⟩
-  have hspec : key (Classical.choose hex) = key k := Classical.choose_spec hex
-  have hext : Function.extend key val (fun _ => fun _ : Fin n => false) (key k) =
-      unsaltedAETable H (r, key k) := by
-    simp only [unsaltedAETable]
-    rw [Function.extend_def, Function.extend_def, dite_eq_left hex, dite_eq_left hex]
-    dsimp only [val]
-    rw [hspec]
-  rw [hext]
-  exact ite_congr (propext eq_comm) (fun _ => rfl) (fun _ => rfl)
 
 private theorem body_add_ones_ne {n : ℕ} (hn : 0 < n) (c : BitString n) :
     c + (fun _ : Fin n => true) ≠ c := fun h => by simpa using congrFun h ⟨0, hn⟩

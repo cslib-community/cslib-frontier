@@ -322,13 +322,22 @@ misses were in the first seven hours), and no job saw a file written by a merge-
 
 ## Cold-cache gate
 
-After a change of `lean-toolchain` or `lake-manifest.json`, the `cold-cache-gate` job holds
-pull-request and merge-group Lean builds until `main` has saved the `.lake/packages` entry for
-the new pins, which it does after its first successful build on them, so that they do not compile
-from scratch. The `cold-cache` step inside `select-checks` first runs `cold_cache_gate.py
---should-wait` and skips `cold-cache-gate` (`needed=false`) whenever the snapshot already exists,
-this commit itself changes the pins, or no `main` build is running (failing safe to `cold-cache-gate`
-on probe failure or timeout). The limits and release conditions are in
+After a pin change the first successful Lean build on `main` saves `.lake/packages`.
+This supplies dependencies. Separate jobs publish the Frontier modules. During
+[#25296](https://github.com/cslib-community/cslib-frontier/pull/25296) the
+[packages entry](https://github.com/cslib-community/cslib-frontier/actions/runs/53118562556/job/164488429499)
+appeared nearly five minutes before the
+[MIT publication](https://github.com/cslib-community/cslib-frontier/actions/runs/53118562556/job/164492865171).
+Merge groups that started between the two had to compile Frontier when they missed the cache volume.
+
+The `cold-cache` step in `select-checks` and the `cold-cache-gate` job use the same test.
+Pull requests and merge groups wait for the packages entry while a push to `main` is active.
+For up to five minutes from the save, they also allow a push already running at save time
+to finish, checking once a minute. A later push cannot prolong this wait. This gives
+publishers time to finish without requiring a successful upload. The original build deadline
+still applies. A commit changing the pins skips the wait, as does a build with an older entry.
+
+Probe errors enable the wait job. Repeated errors in that job let the build start. See
 `scripts/ci/cold_cache_gate.py`. Set the repository variable `DISABLE_COLD_CACHE_GATE` to `1` or
 `true` (`gh variable set DISABLE_COLD_CACHE_GATE --body 1`) to skip the job without a commit.
 
@@ -378,8 +387,8 @@ requests and merge groups) makes those jobs try the handoff first and restore th
 when the handoff installed no build. Jobs without a usable handoff, pushes to `main`, manual runs
 and pull requests from forks keep the default order.
 
-The Guide and daily-lint workflows restore both entries and save neither. The cold-cache gate
-waits for the packages entry. `DISABLE_CACHE_RESTORE` disables all of these steps, and
+The Guide and daily-lint workflows restore both entries and save neither. The [cold-cache gate](#cold-cache-gate)
+uses the packages entry to time the wait for publication. `DISABLE_CACHE_RESTORE` disables all of these steps, and
 `CACHE_RECOVERY_GENERATION` is part of both keys.
 
 During the transition, a job that finds no build snapshot restores the newest whole-`.lake`
@@ -722,6 +731,31 @@ one only where a module's input hash matches: modules whose source or imports di
 before, so the bump bucket is read only while a pin bump is landing (until `main` has saved its
 new `.lake/packages` cache and published to the main origins).
 
+**If the bump bucket misses.** A cold job can still use the same archives that the successful
+`bump/next` dispatch uploaded to Actions. A closed bucket (HTTP 403) needs no access change.
+After a confirmed miss, `scripts/cache_handoff.py restore --bump-publication` looks for
+up to five revisions along one first-parent chain.
+
+- A daily or manual dispatch on `bump/next` starts with its parent. A same-repository
+  repair PR into `bump/next` starts with the base parent of its test merge. Both use the
+  history already fetched by the ordinary remote reader after it exhausted the bump
+  bucket and configured origins. A single-URL override skips this route.
+- An upgrade PR into `main`, its merge group or the first `main` build starts at the
+  live or recorded branch head fetched by the dedicated bump reader above.
+
+The reader intersects these revisions with recent successful
+`workflow_dispatch` runs on `bump/next`. The toolchain, manifest and lakefile must match.
+It checks the authoritative workflow, repository, branch, revision, success of the latest
+attempt and its `bump-publication-<sha>-<attempt>` artifact, then rechecks them before
+import. The same 4 GiB limit, digest checks and private Lake import as the main publication
+apply. Actions retains the artifact for two days. The build and all checks still run.
+
+A volume, package, remote cache or main publication hit skips recovery. A skipped lookup,
+incompatible pins or an unconfirmed shutdown cannot enable it. The fallback honors the
+same switches as the corresponding bucket reader, plus `DISABLE_BUILD_HANDOFF` and, on
+PRs, `DISABLE_PR_BUILD_HANDOFF`. It runs only at recovery generation zero. No GitHub
+token goes to the HTTP reader or to Lake.
+
 Set the repository variable `DISABLE_BUMP_CACHE_ON_MAIN` to `1` or `true` to skip the step
 without a commit (for `main` pushes, merge groups, and bump PRs into `main`). The switch stops
 later builds from asking the bump bucket, and that
@@ -741,12 +775,34 @@ handoff, so that no build starts beside a cache writer that may still be running
 that the incident of November 17, 2026 taught, applied more strictly: outputs built on other
 pins match nothing, so they are never downloaded.
 
-Tests and results files are not `module` files, and their input hashes cover more of each
-dependency's outputs. A run that compiles its dependencies itself, as every run on `bump/next`
-and the first build of `main` do (neither has a packages entry in the Actions cache), may
-therefore find the published test outputs stale and compile those; the library's modules are
-unaffected ([#9983](https://github.com/cslib-community/cslib-frontier/issues/9983)). How much
-of a published set the first build of `main` reuses has not been measured.
+**Measure reuse in the Lean job.** A successful download says what was available.
+Lake checks each module's inputs before unpacking it. Use the completed `lean-checks` job ID
+from the job URL to count the last operation logged for each Frontier submodule. This skips
+native build targets such as `:c.o` and avoids counting the preliminary Lake tests twice.
+
+```bash
+job=164488429499
+gh api "repos/cslib-community/cslib-frontier/actions/jobs/$job/logs" |
+  LC_ALL=C awk '
+    $4 ~ /^(Unpacked|Built|Replayed)$/ {
+      sub(/\r$/, "", $5)
+      if ($5 ~ /^CslibFrontier(Tests|Results)?\.[^:]+$/) last[$5] = $4
+    }
+    END { for (m in last) n[last[m]]++; for (op in n) print op, n[op] }'
+```
+
+Compare jobs on the same tree. Count only `Unpacked` as archive reuse. A local snapshot
+can leave up-to-date modules silent, so these counts describe the logged operations only.
+For [#25296](https://github.com/cslib-community/cslib-frontier/pull/25296), the
+[upgrade PR](https://github.com/cslib-community/cslib-frontier/actions/runs/53110245236/job/164462445500)
+unpacked 29,494 of 30,251 modules. The
+[merge group](https://github.com/cslib-community/cslib-frontier/actions/runs/53117103909/job/164483832524)
+and [first main build](https://github.com/cslib-community/cslib-frontier/actions/runs/53118562556/job/164488429499)
+each unpacked 29,829 and built 422. The PR's 335 extra builds were 327 tests and eight results.
+
+Files without a `module` header depend on more outputs from their imports.
+When a runner compiles its own dependencies, compare the affected modules and their dependency
+traces across jobs before blaming the download ([#9983](https://github.com/cslib-community/cslib-frontier/issues/9983)).
 
 **Writer.** `bump-cache-writer` can create and read objects in the bump bucket and nothing else.
 Its Workload Identity pool, `github-bump`, is separate from the main writer's pool `github`: the

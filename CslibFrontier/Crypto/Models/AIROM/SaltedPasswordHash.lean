@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedPasswordHash.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedPasswordHash.Engine
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
@@ -723,7 +724,7 @@ public theorem succProbability_unsaltedRainbowTable_exact_uniform_ge {U PW Out :
     have hexp : ∑ H : Unit × PW → Out, (uniformOracle (Unit × PW) Out H).toReal *
         ((Finset.univ.image fun pw : PW => H ((), pw)).card : ℝ) =
         (Fintype.card Out : ℝ) * (1 - (1 - 1 / (Fintype.card Out : ℝ)) ^ Fintype.card PW) := by
-      convert uniformOracle_expected_image_card_eq (R := Out)
+      convert expected_image_card_uniformOracle (R := Out)
         ⟨fun pw : PW => ((), pw), fun _ _ h => by simpa using h⟩ using 6
     rw [hexp]
     ring
@@ -732,9 +733,9 @@ public theorem succProbability_unsaltedRainbowTable_exact_uniform_ge {U PW Out :
   rw [prob_unsalted_exact_fixed_oracle hS H, mul_left_comm]
   exact mul_le_mul_of_nonneg_left
     (mul_le_mul_of_nonneg_left
-      ((card_image_le_sum_extend (fun pw : PW => H ((), pw)) id
+      ((image_card_le_sum_extend (fun pw : PW => H ((), pw)) (fun pw _ => pw)
         fun _ => Classical.choice ‹Nonempty PW›).trans_eq
-        (Finset.sum_congr rfl fun _ _ => ite_congr rfl (fun _ => rfl) (fun _ => rfl)))
+        (Finset.sum_congr rfl fun _ _ => ite_congr (propext eq_comm) (fun _ => rfl) (fun _ => rfl)))
       (inv_nonneg.mpr (Nat.cast_nonneg _)))
     ENNReal.toReal_nonneg
 

@@ -16,10 +16,8 @@ public import CslibFrontier.Probability.MinEntropy
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Crypto.Game.MultiplicativeConcrete
-import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Filter
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.Product.Resample
 import CslibFrontier.Tactic.ENNRealToReal
@@ -116,73 +114,6 @@ open scoped NNReal ENNReal Probability
 @[expose] noncomputable def uniformOracle (D R : Type) [Fintype D] [DecidableEq D]
     [Fintype R] [Nonempty R] : PMF (D → R) :=
   PMF.uniformOfFintype (D → R)
-
-/-- For any injection `e : ι ↪ D`, a uniformly random oracle `H : D → R` hits a target `r : R`
-at some point of `e`'s image with probability `1 - (1 - 1 / |R|) ^ |ι|`. -/
-theorem uniformOracle_prob_exists_eq {D R ι : Type} [Fintype D] [DecidableEq D]
-    [Fintype R] [Nonempty R] [DecidableEq R] [Fintype ι] (e : ι ↪ D) (r : R) :
-    ∑ H : D → R, (uniformOracle D R H).toReal *
-        (if ∃ i : ι, H (e i) = r then (1 : ℝ) else 0) =
-      1 - (1 - 1 / (Fintype.card R : ℝ)) ^ Fintype.card ι := by
-  let e' : Fin (Fintype.card ι) ↪ D := (Fintype.equivFin ι).symm.toEmbedding.trans e
-  have hset : {H : D → R | ∃ i : ι, H (e i) = r} =
-      (fun H i => H (e' i)) ⁻¹' {v | ∃ i, v i ∈ ({r} : Set R)} := by
-    ext H
-    simp only [Set.mem_ofPred_eq, Set.mem_preimage, Set.mem_singleton_iff, e',
-      Function.Embedding.trans_apply, Equiv.coe_toEmbedding]
-    exact ⟨fun ⟨i, hi⟩ => ⟨Fintype.equivFin ι i, by simpa using hi⟩,
-      fun ⟨j, hj⟩ => ⟨(Fintype.equivFin ι).symm j, hj⟩⟩
-  have hsum : ∑ H : D → R, (uniformOracle D R H).toReal *
-        (if ∃ i : ι, H (e i) = r then (1 : ℝ) else 0) =
-      Pr[uniformOracle D R, {H | ∃ i : ι, H (e i) = r}] := by
-    rw [Probability.PMF.toOuterMeasure_apply_toReal]
-    exact Finset.sum_congr rfl fun H _ => by by_cases h : ∃ i : ι, H (e i) = r <;> simp [h]
-  have hprob := Probability.PMF.toOuterMeasure_iid_exists
-    (PMF.uniformOfFintype R) ({r} : Set R) (Fintype.card ι)
-  rw [Probability.PMF.iid_uniformOfFintype,
-    ← Probability.PMF.uniformOfFintype_pi_map_comp_embedding e', PMF.toOuterMeasure_map_apply,
-    ← hset, PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply] at hprob
-  have hle : (Fintype.card R : ℝ≥0∞)⁻¹ ≤ 1 :=
-    ENNReal.inv_le_one.mpr (by exact_mod_cast Fintype.card_pos (α := R))
-  rw [hsum, one_div]
-  unfold uniformOracle
-  ennreal_to_real using hprob
-
-/-- For any injection `e : ι ↪ D`, the expected cardinality of `e`'s image under a uniformly random
-oracle `H : D → R` is `|R| * (1 - (1 - 1 / |R|) ^ |ι|)`. -/
-theorem uniformOracle_expected_image_card_eq {D R ι : Type} [Fintype D] [DecidableEq D]
-    [Fintype R] [Nonempty R] [DecidableEq R] [Fintype ι] (e : ι ↪ D) :
-    ∑ H : D → R, (uniformOracle D R H).toReal *
-        ((Finset.univ.image fun i : ι => H (e i)).card : ℝ) =
-      (Fintype.card R : ℝ) * (1 - (1 - 1 / (Fintype.card R : ℝ)) ^ Fintype.card ι) := by
-  have hind (H : D → R) :
-      ((Finset.univ.image fun i : ι => H (e i)).card : ℝ) =
-        ∑ r : R, if ∃ i : ι, H (e i) = r then (1 : ℝ) else 0 := by
-    simp
-  simp_rw [hind, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  simp_rw [uniformOracle_prob_exists_eq e, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-
-/-- For any `f : α → β`, `g : α → γ`, and fallback `d : β → γ`, the cardinality of `f`'s image
-is at most the number of inputs `a : α` where `Function.extend f g d (f a) = g a`. -/
-theorem card_image_le_sum_extend {α β γ : Type*} [Fintype α] [DecidableEq β] [DecidableEq γ]
-    (f : α → β) (g : α → γ) (d : β → γ) :
-    ((Finset.univ.image f).card : ℝ) ≤
-      ∑ a : α, if Function.extend f g d (f a) = g a then (1 : ℝ) else 0 := by
-  classical
-  let img := Finset.univ.image f
-  rw [← Finset.sum_fiberwise_of_maps_to (s := Finset.univ) (t := img) (g := f)
-    (fun a _ => Finset.mem_image_of_mem _ (Finset.mem_univ a)),
-    ← nsmul_one img.card, ← Finset.sum_const]
-  refine Finset.sum_le_sum fun y hy => ?_
-  obtain ⟨a0, _, ha0⟩ := Finset.mem_image.mp hy
-  have hex : ∃ a : α, f a = y := ⟨a0, ha0⟩
-  have hmem : Classical.choose hex ∈ Finset.univ.filter (fun a : α => f a = y) :=
-    Finset.mem_filter.mpr ⟨Finset.mem_univ _, Classical.choose_spec hex⟩
-  simpa only [Classical.choose_spec hex, Function.extend_def, dite_eq_left hex,
-    ↓reduceIte] using Finset.single_le_sum
-    (f := fun a : α => if Function.extend f g d (f a) = g a then (1 : ℝ) else 0)
-    (fun _ _ => by positivity) hmem
 
 /-- An `(S, T)`-AI-ROM adversary against oracles `D → R`: an arbitrary offline preprocessing
 function producing `S` advice bits in `Cslib.BitString S`, paired with an online randomized oracle
