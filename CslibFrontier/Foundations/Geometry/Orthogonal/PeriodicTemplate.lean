@@ -11,7 +11,6 @@ public import CslibFrontier.Foundations.Geometry.Orthogonal.CellTemplate
 public import CslibFrontier.Foundations.Geometry.Orthogonal.PairedPorts
 public import CslibFrontier.Foundations.Geometry.Orthogonal.PeriodicDrawing
 import CslibFrontier.Foundations.Data.List.ConsecutivePairs
-import Mathlib.Data.Finset.Filter
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Ring
 
