@@ -69,12 +69,13 @@ recursive. -/
 theorem list_countP {α β : Type*} [Primcodable α] [Primcodable β] {f : α → List β}
     {p : α → β → Bool} (hf : _root_.Primrec f) (hp : Primrec₂ p) :
     _root_.Primrec fun a => (f a).countP (p a) :=
-  (list_sum (list_map hf (cond hp (.const 1) (.const 0)).to₂)).of_eq fun a => by
-    induction f a with
-    | nil => rfl
-    | cons x xs ih =>
-      simp only [List.map_cons, List.sum_cons, List.countP_cons, Bool.cond_eq_ite] at ih ⊢
-      rw [ih, add_comm]
+  (list_length.comp (listFilterMap hf (cond hp (option_some.comp snd) (.const none)).to₂)).of_eq
+    fun a => by
+      rw [List.countP_eq_length_filter, ← List.filterMap_eq_filter]
+      congr 2
+      funext b
+      rw [Option.guard_apply]
+      cases p a b <;> rfl
 
 end Cslib.ForMathlib.Primrec
 

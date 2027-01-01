@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.SetCircuit.Basic
 public import CslibFrontier.Computability.Reduction.Computable
 public import CslibFrontier.Foundations.Computability.KleenePostJump
 import CslibFrontier.Computability.SetCircuit.Builder
-import Mathlib.Data.List.Sections
+import CslibFrontier.Foundations.Data.BitString.Primrec
 
 /-!
 # Membership for circuits over sets of natural numbers is truth-table reducible to halting
@@ -87,10 +87,15 @@ private def row (σ : List Bool) (m : ℕ) (rows : List (List Bool)) (g : Gate) 
 private def table (gs : List Gate) (σ : List Bool) (m : ℕ) : List (List Bool) :=
   gs.foldl (fun rows g => rows ++ [row σ m rows g]) []
 
-/-! ### Correctness of the finite evaluation -/
+/- Boundary of the zero-product branch: at cutoff `0`, the circuit for `{0} * {7}` gets `0` in the
+row of the product from the guessed nonemptiness bit of `{7}`, although the row `[false]` of `{7}`
+has no true bit; with that bit guessed `false`, the product row reads `false`. -/
+private example :
+    table [.const 0, .const 7, .mul 0 1] [true, true] 0 = [[true], [false], [true]] ∧
+      table [.const 0, .const 7, .mul 0 1] [true, false] 0 = [[true], [false], [false]] := by
+  decide
 
-/-- The value of gate `k` of the circuit with gates `gs`. -/
-private abbrev val (gs : List Gate) (k : ℕ) : Set ℕ := (Circuit.mk gs).values.getD k ∅
+/-! ### Correctness of the finite evaluation -/
 
 private theorem entry_iff {σ : List Bool} {rows : List (List Bool)} {vals : List (Set ℕ)}
     {m x : ℕ} (hx : x ≤ m) (H : ∀ i y, y ≤ m → (memAt rows i y = true ↔ y ∈ vals.getD i ∅))
@@ -149,24 +154,26 @@ private theorem memAt_of_le {rows : List (List Bool)} {i : ℕ} (hi : rows.lengt
     memAt rows i x = false := by
   simp [memAt, List.getD_eq_getElem?_getD, List.getElem?_eq_none hi]
 
-private theorem val_of_le {gs : List Gate} {i : ℕ} (hi : gs.length ≤ i) : val gs i = ∅ := by
-  change (Circuit.mk gs).values.getD i ∅ = ∅
+private theorem getD_values_of_le {gs : List Gate} {i : ℕ} (hi : gs.length ≤ i) :
+    (Circuit.mk gs).values.getD i ∅ = ∅ := by
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by simpa using hi)]
   rfl
 
 /-- **Correctness of the finite evaluation**: the row of gate `k` lists the members up to `m` of
 its value, when the guess is correct at all earlier gates. -/
 private theorem table_spec (σ : List Bool) (m : ℕ) (gs : List Gate) {k : ℕ} (hk : k < gs.length)
-    (hσ : ∀ j < k, (σ.getD j false = true ↔ (val gs j).Nonempty)) {x : ℕ} (hx : x ≤ m) :
-    memAt (table gs σ m) k x = true ↔ x ∈ val gs k := by
+    (hσ : ∀ j < k, (σ.getD j false = true ↔ ((Circuit.mk gs).values.getD j ∅).Nonempty))
+    {x : ℕ} (hx : x ≤ m) :
+    memAt (table gs σ m) k x = true ↔ x ∈ (Circuit.mk gs).values.getD k ∅ := by
   induction gs using List.reverseRecOn generalizing k x with
   | nil => simp at hk
   | append_singleton gs g ih =>
-    have hval : ∀ j < gs.length, val (gs ++ [g]) j = val gs j := fun j hj =>
-      Circuit.getD_values_append gs [g] hj
+    have hval : ∀ j < gs.length,
+        (Circuit.mk (gs ++ [g])).values.getD j ∅ = (Circuit.mk gs).values.getD j ∅ :=
+      fun j hj => Circuit.getD_values_append gs [g] hj
     have hlen : (table gs σ m).length = gs.length := length_table ..
     have hσ' : ∀ k' ≤ k, k' ≤ gs.length →
-        ∀ j < k', (σ.getD j false = true ↔ (val gs j).Nonempty) :=
+        ∀ j < k', (σ.getD j false = true ↔ ((Circuit.mk gs).values.getD j ∅).Nonempty) :=
       fun _ h₁ h₂ j hj => (hσ j (by omega)).trans (by rw [hval j (by omega)])
     rw [table_append]
     rcases Nat.lt_or_ge k gs.length with hk' | hk'
@@ -182,23 +189,21 @@ private theorem table_spec (σ : List Bool) (m : ℕ) (gs : List Gate) {k : ℕ}
       have hrow : memAt (table gs σ m ++ [row σ m (table gs σ m) g]) gs.length x =
           entry σ (table gs σ m) x g := by
         simp [memAt, List.getD_eq_getElem?_getD, hlen, row, Nat.lt_succ_of_le hx]
-      have hv : val (gs ++ [g]) gs.length = g.eval (Circuit.mk gs).values :=
+      have hv : (Circuit.mk (gs ++ [g])).values.getD gs.length ∅ = g.eval (Circuit.mk gs).values :=
         Circuit.getD_values_snoc_length ⟨gs⟩ g
       rw [hrow, hv]
       refine entry_iff hx (fun i y hy => ?_) (fun j => ?_) g
       · rcases Nat.lt_or_ge i gs.length with hi | hi
         · exact ih hi (hσ' i (by omega) hi.le) hy
         · rw [memAt_of_le (hlen.symm ▸ hi)]
-          change false = true ↔ y ∈ val gs i
-          rw [val_of_le hi]
+          rw [getD_values_of_le hi]
           simp
       · rcases Nat.lt_or_ge j gs.length with hj | hj
         · simp only [nonemptyAt, hlen, hj, decide_true, Bool.and_true]
           exact hσ' _ le_rfl le_rfl j hj
         · simp only [nonemptyAt, hlen, not_lt.2 hj, decide_false, Bool.and_false,
             Bool.false_eq_true, false_iff]
-          change ¬(val gs j).Nonempty
-          rw [val_of_le hj]
+          rw [getD_values_of_le hj]
           simp
 
 /-! ### The queries and the recovery of the nonempty gates -/
@@ -210,8 +215,8 @@ private def probe (gs : List Gate) (k : ℕ) (σ : List Bool) (m : ℕ) : Bool :
 /-- Under a guess that is correct below gate `k`, some `m` is in the computed row of gate `k`
 exactly when gate `k` computes a nonempty set. -/
 private theorem exists_probe_iff {gs : List Gate} {k : ℕ} {σ : List Bool} (hk : k < gs.length)
-    (hσ : ∀ j < k, (σ.getD j false = true ↔ (val gs j).Nonempty)) :
-    (∃ m, probe gs k σ m = true) ↔ (val gs k).Nonempty :=
+    (hσ : ∀ j < k, (σ.getD j false = true ↔ ((Circuit.mk gs).values.getD j ∅).Nonempty)) :
+    (∃ m, probe gs k σ m = true) ↔ ((Circuit.mk gs).values.getD k ∅).Nonempty :=
   ⟨fun ⟨m, h⟩ => ⟨m, (table_spec σ m gs hk hσ le_rfl).1 h⟩,
     fun ⟨m, h⟩ => ⟨m, (table_spec σ m gs hk hσ le_rfl).2 h⟩⟩
 
@@ -226,15 +231,12 @@ private theorem search_dom (p : List Gate × ℕ × List Bool) :
 
 /-- The pairs of a gate `k < n` and a guess of length `k`, the questions of the reduction. -/
 private def pairs (n : ℕ) : List (ℕ × List Bool) :=
-  (List.range n).flatMap fun k => (List.replicate k [false, true]).sections.map fun v => (k, v)
+  (List.range n).flatMap fun k => (BitString.enumList k).map fun v => (k, v)
 
 private theorem mem_pairs {n : ℕ} {v : List Bool} (hv : v.length < n) :
-    (v.length, v) ∈ pairs n := by
-  refine List.mem_flatMap.2 ⟨v.length, List.mem_range.2 hv, List.mem_map.2 ⟨v, ?_, rfl⟩⟩
-  rw [List.mem_sections]
-  induction v with
-  | nil => exact .nil
-  | cons b v ih => exact .cons (by cases b <;> simp) (ih (Nat.lt_of_succ_lt hv))
+    (v.length, v) ∈ pairs n :=
+  List.mem_flatMap.2 ⟨v.length, List.mem_range.2 hv,
+    List.mem_map.2 ⟨v, BitString.mem_enumList.2 rfl, rfl⟩⟩
 
 /-- The first `k` nonemptiness bits recovered from the answers `w` to the questions `pairs n`. -/
 private def recoverUpTo (n : ℕ) (w : List Bool) (k : ℕ) : List Bool :=
@@ -247,7 +249,8 @@ private theorem recoverUpTo_spec {gs : List Gate} {w : List Bool}
       ∃ m, probe gs ((pairs gs.length).getD i (0, [])).1 ((pairs gs.length).getD i (0, [])).2 m
         = true))
     {k : ℕ} (hk : k ≤ gs.length) : (recoverUpTo gs.length w k).length = k ∧
-      ∀ j < k, ((recoverUpTo gs.length w k).getD j false = true ↔ (val gs j).Nonempty) := by
+      ∀ j < k, ((recoverUpTo gs.length w k).getD j false = true ↔
+        ((Circuit.mk gs).values.getD j ∅).Nonempty) := by
   induction k with
   | zero => simp [recoverUpTo]
   | succ k ih =>
@@ -262,7 +265,8 @@ private theorem recoverUpTo_spec {gs : List Gate} {w : List Bool}
     have hget : (pairs gs.length).getD ((pairs gs.length).idxOf (k, σ)) (0, []) = (k, σ) := by
       rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hidx, Option.getD_some,
         List.getElem_idxOf hidx]
-    have hbit : w.getD ((pairs gs.length).idxOf (k, σ)) false = true ↔ (val gs k).Nonempty :=
+    have hbit : w.getD ((pairs gs.length).idxOf (k, σ)) false = true ↔
+        ((Circuit.mk gs).values.getD k ∅).Nonempty :=
       (hw _ hidx).trans (by
         rw [hget]
         exact exists_probe_iff (by omega) hσ)
@@ -392,9 +396,7 @@ private theorem partrec_search : Partrec search := by
   exact Partrec.rfind h.partrec₂
 
 private theorem primrec_pairs : Primrec pairs :=
-  list_flatMap (list_range.comp Primrec.id) (list_map
-    (Cslib.ForMathlib.Primrec.list_sections.comp
-      (Cslib.ForMathlib.Primrec.list_replicate.comp snd (const [false, true])))
+  list_flatMap (list_range.comp Primrec.id) (list_map (BitString.primrec_enumList.comp snd)
     (pair (snd.comp fst) snd).to₂).to₂
 
 private theorem primrec_recover :
