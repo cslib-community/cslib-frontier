@@ -20,7 +20,7 @@ Umbrella module re-exporting:
   definitions, puncturing correctness (`evalPunctured_eq_of_ne`), selective punctured
   pseudorandomness experiments/games, and query bounds.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedPPRF.Hybrid`: two-sided path hybrid and adjacent-hop
-  `BF-ROM` bound (`bfrom_pprfHybridExp_step_le`).
+  `BF-ROM` bound (`eval_pprfHybridExp_step_le`).
 * `CslibFrontier.Crypto.Models.AIROM.SaltedPPRF.Security`: concrete `BF-ROM` bound
   (`bfrom_saltedPprf_le`), linear and balanced square-root `AI-ROM` bounds (`airom_saltedPprf_le`,
   `airom_saltedPprf_le_sqrt`), and asymptotic `Negligible` corollary
