@@ -1,5 +1,17 @@
 name = "cslib-frontier"
 version = "0.2.0"
+description = "A frontier formalization of theoretical computer science built atop CSLib."
+keywords = [
+  "computer-science",
+  "computational-complexity",
+  "cryptography",
+  "algorithms",
+  "logic",
+  "formal-verification",
+]
+homepage = "https://www.cslib.io/cslib-frontier/"
+license = "Apache-2.0"
+licenseFiles = ["LICENSE", "NOTICE"]
 defaultTargets = ["CslibFrontier"]
 testDriver = "CslibFrontierTests"
 lintDriver = "batteries/runLinter"
