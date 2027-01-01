@@ -78,6 +78,10 @@ formalized here.
 
 ## Main results
 
+* `Cslib.Crypto.AIROM.BitFixingOracle.toPMF_apply_of_mem`: exact point mass of any oracle agreeing
+  with `O.vals` on `O.fixed` under `O.toPMF`.
+* `Cslib.Crypto.AIROM.airomGame_zero_eq_bfromGame`: reduces zero-advice `airomGame` to
+  `bfromGame` against any `0`-bit-fixing oracle.
 * `Cslib.Crypto.AIROM.dense_to_bitFixing_search`,
   `Cslib.Crypto.AIROM.dense_to_bitFixing_distinguish`: every `T`-query experiment on a
   `(P, δ)`-dense oracle satisfies `Pr[A^Y] ≤ exp(log 2 * T * δ) * Pr[A^U]` and
@@ -249,6 +253,24 @@ and independent uniform draws from `R` on all remaining coordinates. -/
 noncomputable def toPMF {P : ℕ} (O : BitFixingOracle D R P) : PMF (D → R) :=
   Probability.PMF.pi fun d =>
     if d ∈ O.fixed then PMF.pure (O.vals d) else PMF.uniformOfFintype R
+
+/-- Exact probability mass of an oracle `G` agreeing with `O.vals` on `O.fixed` under `O.toPMF`:
+equals `1 / |R| ^ |D \ O.fixed|` (as an `NNReal` coerced into `PMF`). -/
+theorem toPMF_apply_of_mem {P : ℕ} (O : BitFixingOracle D R P) (G : D → R)
+    (hG : ∀ x ∈ O.fixed, G x = O.vals x) :
+    O.toPMF G = (((Fintype.card R : ℝ≥0) ^ O.fixedᶜ.card)⁻¹ : ℝ≥0) := by
+  have hne : ((Fintype.card R : ℝ≥0) ^ O.fixedᶜ.card) ≠ 0 :=
+    pow_ne_zero _ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
+  rw [ENNReal.coe_inv hne, ENNReal.coe_pow, ENNReal.coe_natCast, toPMF, Probability.PMF.pi_apply]
+  calc ∏ d : D, (if d ∈ O.fixed then PMF.pure (O.vals d) else PMF.uniformOfFintype R) (G d)
+      = ∏ d : D, if d ∈ O.fixed then 1 else (Fintype.card R : ℝ≥0∞)⁻¹ :=
+        Finset.prod_congr rfl fun d _ => by
+          by_cases hd : d ∈ O.fixed <;> simp [hd, hG, PMF.uniformOfFintype_apply]
+    _ = ((Fintype.card R : ℝ≥0∞) ^ O.fixedᶜ.card)⁻¹ := by
+        rw [Finset.prod_ite, Finset.prod_const_one, one_mul, Finset.prod_const, ← ENNReal.inv_pow,
+          show Finset.univ.filter (fun d => d ∉ O.fixed) = O.fixedᶜ by
+            ext d
+            simp]
 
 /-- Support characterization for `O.toPMF`. -/
 @[scoped grind =]
@@ -440,6 +462,26 @@ theorem bfromGame_eq {P : ℕ} (O : BitFixingOracle D R P)
     (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
     (B : γ → ProbOracleComp (fun _ : D => R) α) :
     bfromGame O exp B = evalAgainstOracle O.toPMF (exp B) := rfl
+
+/-- When `S = 0`, `airomGame exp A` equals `bfromGame` against any `0`-bit-fixing oracle `O`
+(whose fixed set is necessarily empty) at the unique advice string `fun _ => false`. -/
+theorem airomGame_zero_eq_bfromGame {S : ℕ} (hS : S = 0)
+    (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
+    (A : AIROMAdversary D R S γ α) (O : BitFixingOracle D R 0) :
+    airomGame exp A = bfromGame O exp (A.online (fun _ => false)) := by
+  have hempty : O.fixed = ∅ := Finset.card_eq_zero.mp (Nat.eq_zero_of_le_zero O.card_le)
+  have hO : O.toPMF = uniformOracle D R := by
+    have hne : ((Fintype.card R : ℝ≥0) ^ Fintype.card D) ≠ 0 :=
+      pow_ne_zero _ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
+    ext H
+    rw [O.toPMF_apply_of_mem H (by simp [hempty]), hempty, Finset.compl_empty,
+      Finset.card_univ, ENNReal.coe_inv hne, ENNReal.coe_pow, ENNReal.coe_natCast,
+      uniformOracle, PMF.uniformOfFintype_apply, Fintype.card_fun, Nat.cast_pow]
+  have hsub : Subsingleton (BitString S) :=
+    Fintype.card_le_one_iff_subsingleton.mp (by simp [hS])
+  rw [bfromGame_eq, airomGame, evalAgainstOracle, hO]
+  exact congrArg ((uniformOracle D R).bind ·) (funext fun H => by
+    rw [hsub.elim (A.preprocess H) (fun _ => false)])
 
 /-- Maximum success probability of any `T`-query online adversary against any `P`-bit-fixing
 oracle for experiment `exp`. -/

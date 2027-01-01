@@ -60,8 +60,6 @@ random oracle rather than an inverse-query defense.
 * `Cslib.Crypto.AIROM.SaltedDaviesMeyer.isQueryBounded_dmIterM`,
   `Cslib.Crypto.AIROM.SaltedDaviesMeyer.run_dmIterM`: query bound and evaluation law for
   `dmIterM`.
-* `Cslib.Crypto.AIROM.SaltedDaviesMeyer.airomGame_zero_eq_bfromGame`: reduces zero-advice
-  `airomGame` to `bfromGame` on the empty `0`-bit-fixing oracle.
 -/
 
 public section
@@ -69,7 +67,6 @@ public section
 namespace Cslib.Crypto.AIROM.SaltedDaviesMeyer
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped ENNReal
 
 variable {Salt Msg : Type} {n : ℕ}
 
@@ -119,26 +116,6 @@ theorem dmShift_dmCompress (H : Salt × Msg × BitString n → BitString n) (a :
   card_le := O.card_le
   vals := dmShift O.vals
 
-private theorem toPMF_apply_toReal_of_mem {D R : Type} [Fintype D] [DecidableEq D]
-    [Fintype R] [Nonempty R] {P : ℕ} (O : BitFixingOracle D R P) (G : D → R)
-    (hG : ∀ x ∈ O.fixed, G x = O.vals x) :
-    (O.toPMF G).toReal = 1 / (Fintype.card R : ℝ) ^ O.fixedᶜ.card := by
-  have hle : O.toPMF.toOuterMeasure {G} =
-      O.toPMF.toOuterMeasure {H | ∀ x ∈ O.fixedᶜ, H x = G x} := by
-    rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply]
-    refine tsum_congr fun H => ?_
-    by_cases hHs : H ∈ O.toPMF.support
-    · have hfix := (O.mem_support_toPMF_iff H).mp hHs
-      have heq : H ∈ ({G} : Set (D → R)) ↔ H ∈ {H | ∀ x ∈ O.fixedᶜ, H x = G x} :=
-        ⟨fun h x _ => h ▸ rfl, fun h => funext fun x =>
-          if hx : x ∈ O.fixed then (hfix x hx).trans (hG x hx).symm else h x (by simpa using hx)⟩
-      by_cases hm : H ∈ ({G} : Set (D → R))
-      · rw [Set.indicator_of_mem hm, Set.indicator_of_mem (heq.mp hm)]
-      · rw [Set.indicator_of_notMem hm, Set.indicator_of_notMem (mt heq.mpr hm)]
-    · simp [Set.indicator, (O.toPMF.apply_eq_zero_iff H).mpr hHs]
-  have hcyl := O.toPMF_cylinder_toReal disjoint_compl_left G
-  rwa [← hle, PMF.toOuterMeasure_apply_singleton] at hcyl
-
 /-- Mapping `O.toPMF` through `dmShift` yields `(dmShiftOracle O).toPMF` identically. -/
 theorem toPMF_map_dmShift [Fintype Salt] [DecidableEq Salt] [Fintype Msg] [DecidableEq Msg]
     {P : ℕ} (O : BitFixingOracle (Salt × Msg × BitString n) (BitString n) P) :
@@ -151,7 +128,6 @@ theorem toPMF_map_dmShift [Fintype Salt] [DecidableEq Salt] [Fintype Msg] [Decid
       have : G ≠ dmShift H := fun h => hne (by rw [h, dmShift_involutive H])
       simp [this]
   rw [hmap]
-  refine (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp ?_
   have hiff : (∀ x ∈ O.fixed, dmShift G x = O.vals x) ↔
       ∀ x ∈ (dmShiftOracle O).fixed, G x = (dmShiftOracle O).vals x := by
     refine forall₂_congr fun (a, m, h) _ => ?_
@@ -159,15 +135,15 @@ theorem toPMF_map_dmShift [Fintype Salt] [DecidableEq Salt] [Fintype Msg] [Decid
     exact ⟨fun heq => by simpa only [BitString.add_cancel_right] using congrArg (· + h) heq,
       fun heq => by simp [heq]⟩
   by_cases hG : ∀ x ∈ O.fixed, dmShift G x = O.vals x
-  · rw [toPMF_apply_toReal_of_mem O (dmShift G) hG,
-      toPMF_apply_toReal_of_mem (dmShiftOracle O) G (hiff.mp hG)]
+  · rw [O.toPMF_apply_of_mem (dmShift G) hG,
+      (dmShiftOracle O).toPMF_apply_of_mem G (hiff.mp hG)]
     rfl
   · have h1 : O.toPMF (dmShift G) = 0 :=
       (O.toPMF.apply_eq_zero_iff _).mpr (mt (O.mem_support_toPMF_iff _).mp hG)
     have h2 : (dmShiftOracle O).toPMF G = 0 :=
       ((dmShiftOracle O).toPMF.apply_eq_zero_iff _).mpr
         (mt ((dmShiftOracle O).mem_support_toPMF_iff _).mp (mt hiff.mpr hG))
-    simp [h1, h2]
+    rw [h1, h2]
 
 /-- Oracle substitution that answers each query `q = (a, m, h)` by querying `q` and XORing `h`
 back in, built directly on `ProbOracleComp.simulate`. -/
@@ -251,26 +227,5 @@ theorem isQueryBounded_dmIterM (a : Salt) (iv : BitString n) (ms : List Msg) :
   induction ms generalizing iv with
   | nil => simp [dmIterM]
   | cons m ms ih => simp [dmIterM, dmCompress, ih]
-
-/-- When `S = 0`, `airomGame exp A` equals `bfromGame` against the empty `0`-bit-fixing oracle at
-the unique advice string `fun _ => false`. -/
-theorem airomGame_zero_eq_bfromGame {D R γ α : Type} [Fintype D] [DecidableEq D]
-    [Fintype R] [Nonempty R] {S : ℕ} (hS : S = 0)
-    (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
-    (A : AIROMAdversary D R S γ α) (r₀ : R) :
-    airomGame exp A =
-      bfromGame (⟨∅, le_rfl, fun _ => r₀⟩ : BitFixingOracle D R 0) exp
-        (A.online (fun _ => false)) := by
-  let O₀ : BitFixingOracle D R 0 := ⟨∅, le_rfl, fun _ => r₀⟩
-  have hO₀ : O₀.toPMF = uniformOracle D R := by
-    ext H
-    refine (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp ?_
-    have h := toPMF_apply_toReal_of_mem O₀ H (by simp [O₀])
-    simpa [O₀, uniformOracle, PMF.uniformOfFintype_apply, Fintype.card_fun] using h
-  have hsub : Subsingleton (BitString S) :=
-    Fintype.card_le_one_iff_subsingleton.mp (by simp [hS])
-  rw [bfromGame_eq, airomGame, evalAgainstOracle, hO₀]
-  refine congrArg ((uniformOracle D R).bind ·) (funext fun H => ?_)
-  rw [hsub.elim (A.preprocess H) (fun _ => false)]
 
 end Cslib.Crypto.AIROM.SaltedDaviesMeyer

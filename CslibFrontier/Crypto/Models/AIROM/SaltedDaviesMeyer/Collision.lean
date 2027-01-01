@@ -633,7 +633,7 @@ theorem negligible_airom_saltedDMCollision
     by_cases hS0 : S n = 0
     · have hb := bfrom_saltedDMCollision_le (⟨∅, le_rfl, fun _ => 0⟩ : BitFixingOracle _ _ 0)
         ((A n).online (fun _ => false)) ((hA n).online_bounded (fun _ => false))
-      rw [← airomGame_zero_eq_bfromGame hS0 saltedDMCollisionExp (A n) 0,
+      rw [← airomGame_zero_eq_bfromGame hS0 saltedDMCollisionExp (A n) _,
         Nat.cast_zero, zero_div, zero_add] at hb
       have hnn : 0 ≤ (polyS n : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) +
           ((2 : ℝ) ^ (n + 1))⁻¹ := by positivity
