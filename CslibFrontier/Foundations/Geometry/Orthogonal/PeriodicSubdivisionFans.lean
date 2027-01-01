@@ -75,6 +75,76 @@ theorem bendSubdivisionFanRoute_endpoints (D : PeriodicDrawing G) {v : V ⊕ Ben
   exact ⟨hh, by
     simp only [bendSubdivisionFanAnchor, List.getLast?_eq_getLast_of_ne_nil hn, Option.getD_some]⟩
 
+/-- The ray of a subdivision incidence selects the side of its fan anchor.
+A vertical ray selects the midpoint of the corresponding horizontal side. -/
+theorem bendSubdivisionFanAnchor_side {D : PeriodicDrawing G} (hD : D.IsPlanar)
+    {v : V ⊕ Bend D} (h : D.bendSubdivisionGraph.degree v ≤ 4)
+    (i : D.bendSubdivisionGraph.ProtoEnds v) :
+    let p := D.bendSubdivisionFanAnchor h i
+    match D.bendSubdivisionProtoRay i.val with
+    | .right _ => p.1 = 5
+    | .left _ => p.1 = -5
+    | .up => p = (0, 10)
+    | .down => p = (0, -10) := by
+  let p := D.bendSubdivisionFanAnchor h i
+  have hl := (D.bendSubdivisionFanRoute_endpoints h i).2
+  cases v with
+  | inl v =>
+    let ends := D.bendSubdivisionEndsClockwise (Sum.inl v)
+    let n := ends.idxOf i.val
+    let A := D.bendSubdivisionAnchors (Sum.inl v)
+    have hp : A.points[n]? = some p :=
+      (bendSubdivisionRectangleRoute_endpoints hD h i).2.symm.trans hl
+    have hn := List.idxOf_lt_length_iff.mpr (mem_bendSubdivisionEndsClockwise.mpr i.property)
+    have hs := congrArg (fun sides : List (Fin 4) => sides[n]?) (bendSubdivisionAnchors_sides hD h)
+    change (A.points.map RectangleAnchors.sideOfPoint)[n]? =
+      (ends.map (fun j => (D.bendSubdivisionProtoRay j).boundarySide))[n]? at hs
+    simp only [List.getElem?_map, hp, List.getElem?_eq_getElem hn, List.getElem_idxOf hn,
+      Option.map_some] at hs
+    have hside := Option.some.inj hs
+    have ⟨hx, hy₀, hy₁⟩ := A.points_side_coordinates p (List.mem_of_getElem? hp)
+    rw [hside] at hx hy₀ hy₁
+    cases hr : D.bendSubdivisionProtoRay i.val
+    · simpa [hr, StraightRay.boundarySide, StraightRay.clockwiseCode] using hx
+    · simpa [hr, StraightRay.boundarySide, StraightRay.clockwiseCode] using hx
+    · refine Prod.ext ?_ (hy₁ ?_)
+      · simpa [hr, StraightRay.boundarySide, StraightRay.clockwiseCode] using hx
+      · simp [hr, StraightRay.boundarySide, StraightRay.clockwiseCode]
+    · refine Prod.ext ?_ (hy₀ ?_)
+      · simpa [hr, StraightRay.boundarySide, StraightRay.clockwiseCode] using hx
+      · simp [hr, StraightRay.boundarySide, StraightRay.clockwiseCode]
+  | inr b =>
+    let slot := b.clockwiseSlot i
+    let a := b.clockwiseRay false
+    let c := b.clockwiseRay true
+    let s := BendFan.Profile.slot a c slot
+    have hp : p = b.fanProfile.port s :=
+      Option.some.inj (hl.symm.trans (BendFan.Profile.endpoints b.fanProfile s).2)
+    have hr : (if slot then c else a) = D.bendSubdivisionProtoRay i.val := by
+      rw [← b.clockwiseRay_slot i]
+      change (if slot then b.clockwiseRay true else b.clockwiseRay false) = b.clockwiseRay slot
+      cases slot <;> rfl
+    have hslot : (if s then b.fanProfile.second else b.fanProfile.first) =
+        BendFan.RayClass.ofRay (D.bendSubdivisionProtoRay i.val) :=
+      (BendFan.Profile.ofRays_slot a c slot).trans (congrArg BendFan.RayClass.ofRay hr)
+    have hport := BendFan.Profile.port_boundary b.fanProfile s
+    dsimp only at hport
+    rw [hslot, ← hp] at hport
+    obtain ⟨hx, hy⟩ := hport
+    cases hr : D.bendSubdivisionProtoRay i.val
+    · simp only [hr, BendFan.RayClass.ofRay] at hx
+      split_ifs at hx <;> simpa [BendFan.RayClass.horizontalSign] using hx
+    · simp only [hr, BendFan.RayClass.ofRay] at hx
+      split_ifs at hx <;> simpa [BendFan.RayClass.horizontalSign] using hx
+    · apply Prod.ext
+      · simpa [hr, BendFan.RayClass.ofRay, BendFan.RayClass.horizontalSign] using hx
+      · have h' := hy (by simp [hr, BendFan.RayClass.ofRay, BendFan.RayClass.horizontalSign])
+        simpa [hr, BendFan.RayClass.ofRay, BendFan.RayClass.verticalSign] using h'
+    · apply Prod.ext
+      · simpa [hr, BendFan.RayClass.ofRay, BendFan.RayClass.horizontalSign] using hx
+      · have h' := hy (by simp [hr, BendFan.RayClass.ofRay, BendFan.RayClass.horizontalSign])
+        simpa [hr, BendFan.RayClass.ofRay, BendFan.RayClass.verticalSign] using h'
+
 /-- Each local fan route consists of proper orthogonal segments. -/
 theorem bendSubdivisionFanRoute_orthogonal {D : PeriodicDrawing G}
     {v : V ⊕ Bend D} (h : D.bendSubdivisionGraph.degree v ≤ 4)
