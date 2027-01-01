@@ -11,13 +11,12 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedKMAC.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedKMAC.MAC
 import CslibFrontier.Crypto.Models.AIROM.SaltedKMAC.PRF
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
-import CslibFrontier.Probability.IID.Event
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.ENNRealToReal
-import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -137,75 +136,6 @@ private local instance {K Ch Block Tag : Type}
     Fintype (Unit × K × KmacInput Ch Block → Ch × Tag) :=
   Pi.instFintype
 
-private theorem prob_hit_kmac_tag_eq
-    [Fintype K] [DecidableEq K] [Fintype Ch] [Nonempty Ch] [DecidableEq Ch]
-    [Fintype Block] [DecidableEq Block] [Fintype Tag] [Nonempty Tag] [DecidableEq Tag]
-    (t : Tag) :
-    ∑ H : Unit × K × KmacInput Ch Block → Ch × Tag,
-      (uniformOracle (Unit × K × KmacInput Ch Block) (Ch × Tag) H).toReal *
-        (if ∃ k : K, kmacEval H () k [] = t then (1 : ℝ) else 0) =
-      1 - (1 - 1 / (Fintype.card Tag : ℝ)) ^ Fintype.card K := by
-  let eAll : (((K → Ch) × (K × Ch → Tag)) ×
-      ((K → Tag) × (K × Ch → Ch) × (K × (Ch × Block) → Ch × Tag))) ≃
-      (Unit × K × KmacInput Ch Block → Ch × Tag) :=
-    { toFun := fun ⟨⟨fInit, fSq⟩, ⟨g1, g2, g3⟩⟩ => fun
-        | (_, k, .inl (.inl ())) => (fInit k, g1 k)
-        | (_, k, .inr s) => (g2 (k, s), fSq (k, s))
-        | (_, k, .inl (.inr (s, b))) => g3 (k, s, b)
-      invFun := fun H =>
-        ((fun k => (H ((), k, .inl (.inl ()))).1, fun p => (H ((), p.1, .inr p.2)).2),
-         (fun k => (H ((), k, .inl (.inl ()))).2, fun p => (H ((), p.1, .inr p.2)).1,
-          fun p => H ((), p.1, .inl (.inr p.2))))
-      left_inv := fun ⟨⟨_, _⟩, ⟨_, _, _⟩⟩ => rfl
-      right_inv := fun H => funext fun ⟨⟨⟩, _, q⟩ => by rcases q with (⟨⟩ | ⟨_, _⟩) | _ <;> rfl }
-  have hbind : (uniformOracle (Unit × K × KmacInput Ch Block) (Ch × Tag)).bind
-      (fun H => PMF.pure (decide (∃ k : K, kmacEval H () k [] = t))) =
-      (PMF.uniformOfFintype (K → Ch)).bind fun fInit =>
-        (PMF.uniformOfFintype (K × Ch → Tag)).bind fun fSq =>
-          PMF.pure (decide (∃ k : K, fSq (k, fInit k) = t)) := by
-    rw [uniformOracle, ← Probability.PMF.uniformOfFintype_map_equiv eAll, PMF.bind_map,
-      ← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind,
-      ← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
-    simp only [PMF.bind_map, Function.comp_def]
-    refine congrArg _ (funext fun fInit => congrArg _ (funext fun fSq => ?_))
-    simp_rw [show ∀ rest k, kmacEval (eAll ((fInit, fSq), rest)) () k [] = fSq (k, fInit k) from
-      fun _ _ => by simp [eAll, kmacEval, absorbList]]
-    exact PMF.bind_const _ _
-  have hinner (fInit : K → Ch) :
-      ((PMF.uniformOfFintype (K × Ch → Tag)).bind fun fSq =>
-          PMF.pure (decide (∃ k : K, fSq (k, fInit k) = t))) true =
-        1 - (1 - (Fintype.card Tag : ℝ≥0∞)⁻¹) ^ Fintype.card K := by
-    let inEmb : Fin (Fintype.card K) ↪ (K × Ch) :=
-      ⟨fun i => ((Fintype.equivFin K).symm i, fInit ((Fintype.equivFin K).symm i)),
-        fun _ _ h => by simpa using (Prod.mk.inj h).1⟩
-    have hset : {fSq : K × Ch → Tag | ∃ k : K, fSq (k, fInit k) = t} =
-        (fun fSq i => fSq (inEmb i)) ⁻¹' {v | ∃ i, v i ∈ ({t} : Set Tag)} :=
-      Set.ext fun fSq => ⟨fun ⟨k, hk⟩ => ⟨Fintype.equivFin K k, Set.mem_singleton_iff.mpr <|
-        (congrArg fSq (Prod.ext (Equiv.symm_apply_apply _ k)
-          (congrArg fInit (Equiv.symm_apply_apply _ k)))).trans hk⟩,
-        fun ⟨i, hi⟩ => ⟨(Fintype.equivFin K).symm i, hi⟩⟩
-    have hp := Probability.PMF.toOuterMeasure_iid_exists
-      (PMF.uniformOfFintype Tag) ({t} : Set Tag) (Fintype.card K)
-    rw [Probability.PMF.iid_uniformOfFintype,
-      ← Probability.PMF.uniformOfFintype_pi_map_comp_embedding inEmb,
-      PMF.toOuterMeasure_map_apply, ← hset, PMF.toOuterMeasure_apply_singleton,
-      PMF.uniformOfFintype_apply] at hp
-    rw [PMF.bind_apply, ← hp, PMF.toOuterMeasure_apply]
-    exact tsum_congr fun f => by by_cases h : ∃ k : K, f (k, fInit k) = t <;> simp [h]
-  rw [show ∑ H, (uniformOracle (Unit × K × KmacInput Ch Block) (Ch × Tag) H).toReal *
-        (if ∃ k : K, kmacEval H () k [] = t then (1 : ℝ) else 0) =
-      (((uniformOracle (Unit × K × KmacInput Ch Block) (Ch × Tag)).bind
-        fun H => PMF.pure (decide (∃ k : K, kmacEval H () k [] = t))) true).toReal by
-      rw [Probability.PMF.bind_apply_toReal]
-      exact Finset.sum_congr rfl fun H _ => by
-        by_cases h : ∃ k : K, kmacEval H () k [] = t <;> simp [h, PMF.pure_apply],
-    hbind, PMF.bind_apply]
-  simp_rw [hinner]
-  rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul, one_div]
-  have hle : (Fintype.card Tag : ℝ≥0∞)⁻¹ ≤ 1 :=
-    ENNReal.inv_le_one.mpr (by exact_mod_cast Fintype.card_pos (α := Tag))
-  ennreal_to_real
-
 private theorem expected_kmac_table_hits_ge
     [Fintype K] [Nonempty K] [DecidableEq K]
     [Fintype Ch] [Nonempty Ch] [DecidableEq Ch]
@@ -220,20 +150,58 @@ private theorem expected_kmac_table_hits_ge
             if kmacEval H () k m1.blocks = kmacTable m1 H (kmacEval H () k [])
             then (1 : ℝ) else 0) := by
   classical
-  have hexp : (Fintype.card Tag : ℝ) * (1 - (1 - 1 / (Fintype.card Tag : ℝ)) ^ Fintype.card K) =
-      ∑ H : Unit × K × KmacInput Ch Block → Ch × Tag,
+  let eAll : (Unit × K × KmacInput Ch Block → Ch × Tag) ≃
+      ((K → Ch) × (K × Ch → Tag)) ×
+        ((K → Tag) × (K × Ch → Ch) × (K × (Ch × Block) → Ch × Tag)) :=
+    { toFun := fun H =>
+        ((fun k => (H ((), k, .inl (.inl ()))).1, fun p => (H ((), p.1, .inr p.2)).2),
+         (fun k => (H ((), k, .inl (.inl ()))).2, fun p => (H ((), p.1, .inr p.2)).1,
+          fun p => H ((), p.1, .inl (.inr p.2))))
+      invFun := fun ⟨⟨fInit, fSq⟩, ⟨g1, g2, g3⟩⟩ => fun
+        | (_, k, .inl (.inl ())) => (fInit k, g1 k)
+        | (_, k, .inr s) => (g2 (k, s), fSq (k, s))
+        | (_, k, .inl (.inr (s, b))) => g3 (k, s, b)
+      left_inv := fun H => funext fun ⟨⟨⟩, _, q⟩ => by rcases q with (⟨⟩ | ⟨_, _⟩) | _ <;> rfl
+      right_inv := fun ⟨⟨_, _⟩, ⟨_, _, _⟩⟩ => rfl }
+  have hmap : (uniformOracle (Unit × K × KmacInput Ch Block) (Ch × Tag)).map
+      (fun H => (fun k => (H ((), k, .inl (.inl ()))).1, fun p => (H ((), p.1, .inr p.2)).2)) =
+      (uniformOracle K Ch).bind fun fInit =>
+        (uniformOracle (K × Ch) Tag).map fun fSq => (fInit, fSq) := by
+    change (uniformOracle (Unit × K × KmacInput Ch Block) (Ch × Tag)).map (Prod.fst ∘ eAll) = _
+    rw [← PMF.map_comp, uniformOracle, Probability.PMF.uniformOfFintype_map_equiv,
+      Probability.PMF.uniformOfFintype_prod_map_fst, ← Probability.PMF.uniformOfFintype_prod]
+    rfl
+  let imgCard : (K → Ch) × (K × Ch → Tag) → ℝ := fun ⟨fInit, fSq⟩ =>
+    ((Finset.univ.image fun k : K => fSq (k, fInit k)).card : ℝ)
+  have hexp : ∑ H : Unit × K × KmacInput Ch Block → Ch × Tag,
         (uniformOracle (Unit × K × KmacInput Ch Block) (Ch × Tag) H).toReal *
-          ((Finset.univ.image fun k : K => kmacEval H () k []).card : ℝ) := by
-    simp_rw [show ∀ H : Unit × K × KmacInput Ch Block → Ch × Tag,
-      ((Finset.univ.image fun k : K => kmacEval H () k []).card : ℝ) =
-        ∑ t : Tag, if ∃ k : K, kmacEval H () k [] = t then (1 : ℝ) else 0
-      from fun _ => by simp, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    simp_rw [prob_hit_kmac_tag_eq, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+          ((Finset.univ.image fun k : K => kmacEval H () k []).card : ℝ) =
+      (Fintype.card Tag : ℝ) * (1 - (1 - 1 / (Fintype.card Tag : ℝ)) ^ Fintype.card K) := by
+    calc _ = ∑ p : (K → Ch) × (K × Ch → Tag),
+              (((uniformOracle (Unit × K × KmacInput Ch Block) (Ch × Tag)).map
+                (fun H => (fun k => (H ((), k, .inl (.inl ()))).1,
+                  fun p => (H ((), p.1, .inr p.2)).2))) p).toReal * imgCard p := by
+            simpa only [kmacEval, absorbList, List.foldl_nil, imgCard] using
+              (Probability.PMF.sum_map_mul
+                (uniformOracle (Unit × K × KmacInput Ch Block) (Ch × Tag))
+                (fun H => (fun k => (H ((), k, .inl (.inl ()))).1,
+                  fun p => (H ((), p.1, .inr p.2)).2)) imgCard).symm
+      _ = ∑ fInit : K → Ch, (uniformOracle K Ch fInit).toReal *
+            ∑ fSq : K × Ch → Tag, (uniformOracle (K × Ch) Tag fSq).toReal *
+              ((Finset.univ.image fun k : K => fSq (k, fInit k)).card : ℝ) := by
+            rw [hmap, Probability.PMF.sum_bind_mul]
+            exact Finset.sum_congr rfl fun fInit _ => congrArg (_ * ·)
+              (Probability.PMF.sum_map_mul (uniformOracle (K × Ch) Tag) (fInit, ·) imgCard)
+      _ = ∑ fInit : K → Ch, (uniformOracle K Ch fInit).toReal *
+            ((Fintype.card Tag : ℝ) * (1 - (1 - 1 / (Fintype.card Tag : ℝ)) ^ Fintype.card K)) :=
+            Finset.sum_congr rfl fun fInit _ => congrArg (_ * ·) <|
+              expected_image_card_uniformOracle
+                ⟨fun k : K => (k, fInit k), fun _ _ h => (Prod.mk.inj h).1⟩
+      _ = _ := by rw [← Finset.sum_mul, Probability.PMF.sum_toReal (uniformOracle K Ch), one_mul]
   rw [show ((Fintype.card Tag : ℝ) / (Fintype.card K : ℝ)) *
       (1 - (1 - 1 / (Fintype.card Tag : ℝ)) ^ Fintype.card K) =
       (Fintype.card K : ℝ)⁻¹ * ((Fintype.card Tag : ℝ) *
-        (1 - (1 - 1 / (Fintype.card Tag : ℝ)) ^ Fintype.card K)) by ring, hexp, Finset.mul_sum]
+        (1 - (1 - 1 / (Fintype.card Tag : ℝ)) ^ Fintype.card K)) by ring, ← hexp, Finset.mul_sum]
   exact Finset.sum_le_sum fun H _ => by
     rw [mul_left_comm]
     exact mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left
@@ -359,21 +327,6 @@ end Attacks
 
 /-! ### Concrete Separation Witness and Non-Vacuity Examples -/
 
-private theorem one_sub_pow_le_two_fifths :
-    ((1 - 1 / (64 : ℝ)) ^ 64 : ℝ) ≤ 2 / 5 := by
-  have h1 : (1 - 1 / (64 : ℝ)) ≤ Real.exp (-(1 / 64 : ℝ)) := by
-    linarith [Real.add_one_le_exp (-(1 / 64 : ℝ))]
-  have h2 : ((1 - 1 / (64 : ℝ)) ^ 64 : ℝ) ≤ (Real.exp (-(1 / 64 : ℝ))) ^ 64 :=
-    pow_le_pow_left₀ (by norm_num) h1 64
-  have h3 : (Real.exp (-(1 / 64 : ℝ))) ^ 64 = (Real.exp 1)⁻¹ := by
-    rw [← Real.exp_natCast_mul, ← Real.exp_neg]
-    norm_num
-  have h4 : (5 / 2 : ℝ) ≤ Real.exp 1 := by
-    have hs := Real.sum_le_exp_of_nonneg (zero_le_one : (0 : ℝ) ≤ 1) 4
-    norm_num [Finset.sum_range_succ, Nat.factorial] at hs
-    linarith
-  exact (h2.trans_eq h3).trans ((inv_le_comm₀ (Real.exp_pos 1) (by norm_num)).mpr (by linarith))
-
 /-- **Salted vs. Unsalted KMAC Separation Witness.** On `K = Ch = Tag = BitString 6`,
 `Block = Unit`, `L = 1`, `S = 384`, and `T = 0`: unsalted (`Salt = Unit`) KMAC is broken with
 PRF advantage `≥ 1 / 2` (`q = 2`) and EUF-CMA forgery probability `≥ 1 / 2` (`q = 1`), whereas
@@ -417,11 +370,15 @@ public theorem salted_vs_unsalted_kmac_separation :
       isQueryBounded_unsaltedKmacMacAdversary m1 hS, ?_⟩, ?_, ?_⟩
   · have h := advantage_unsaltedKmacPrfAdversary_ge (K := BitString 6) (Ch := BitString 6) hne hS
     rw [hcard] at h
-    linarith [one_sub_pow_le_two_fifths]
+    have h64 : (1 - 1 / (64 : ℝ)) ^ 64 ≤ 2 / 5 := by
+      simpa only [Nat.cast_ofNat] using one_sub_inv_pow_le_two_fifths (n := 64) (by norm_num)
+    linarith
   · have h := succProbability_unsaltedKmacMacAdversary_ge (K := BitString 6) (Ch := BitString 6)
       hne hS
     rw [hcard] at h
-    linarith [one_sub_pow_le_two_fifths]
+    have h64 : (1 - 1 / (64 : ℝ)) ^ 64 ≤ 2 / 5 := by
+      simpa only [Nat.cast_ofNat] using one_sub_inv_pow_le_two_fifths (n := 64) (by norm_num)
+    linarith
   · intro State A hA
     have h := airom_saltedKmacPRF_le (L := 1) (q := 2) (P := 65536) A hA (by norm_num)
       (slack := 5) (by norm_num)
@@ -494,19 +451,6 @@ private example :
   exact lt_of_le_of_lt h (by norm_num)
 
 end NonVacuityExamples
-
-private theorem negligible_bitString_two_pow :
-    Negligible (fun n => ((2 ^ n : ℕ) : ℝ≥0) /
-      ((Fintype.card (BitString n) : ℝ≥0) * (Fintype.card (BitString n) : ℝ≥0))) := by
-  have hle : ∀ᶠ n in Filter.atTop,
-      (((2 ^ n : ℕ) : ℝ≥0) /
-        ((Fintype.card (BitString n) : ℝ≥0) * (Fintype.card (BitString n) : ℝ≥0)) : ℝ) ≤
-      ((1 : ℕ) : ℝ) / (2 : ℝ) ^ n := .of_forall fun n => by
-    simp only [BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
-      Nat.cast_ofNat, NNReal.coe_pow, NNReal.coe_ofNat, Nat.cast_one]
-    exact le_of_eq (by field_simp)
-  have hp : PolynomiallyBounded (fun _ : ℕ => 1) := .const 1
-  negligible eventually hle
 
 private example {State : ℕ → Type}
     (A : ∀ n, AIROMAdversary (BitString n × BitString n × KmacInput (BitString n) Bool)

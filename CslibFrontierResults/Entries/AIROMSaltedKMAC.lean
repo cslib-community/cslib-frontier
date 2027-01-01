@@ -36,8 +36,9 @@ register_result "airom-salted-kmac-prf" where
     block absorption (inl (inr (s, b))), and tag squeezing (inr s). Every phase passes (a, k), \
     modeling the keyed-slice random-oracle sponge (not the unkeyed-permutation capacity-secrecy \
     variant). Messages range over KmacMsg Block L (all lengths 0..L, including L = 0). Delegating \
-    keyed-slice decoupling to SaltedSlice.bfrom_slice_avg_le and proving a lazy sponge-state \
-    collision bound via Oracle.Latch.withLatch and Nat.choose_two_succ yields the unconditional \
+    keyed-slice decoupling to SaltedSlice.bfrom_slice_avg_le and proving the lazy composition and \
+    sponge-state collision bounds via RandomOracle.closeTo_runWith_memoize_simulate_query and \
+    RandomOracle.toOuterMeasure_collision_memoize_uniform_le yields the unconditional \
     (P, T)-BF-ROM PRF bound P / (|Salt| * |K|) + ((q + 1) * T) / |K| + (q * L + 1).choose 2 / |Ch| \
     for all P, L, q, T : Nat. Lifting through Core and SaltedSlice.airom_sqrt_of_exp_le yields \
     concrete (S, T)-AI-ROM bounds (1 <= P, 0 < slack), a balanced square-root bound, a junk-free \

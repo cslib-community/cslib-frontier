@@ -271,18 +271,6 @@ public theorem airom_saltedKmacPRF_le_sqrt {S L q T : ℕ}
       linarith
   linarith
 
-private theorem toPMF_empty_eq_uniformOracle {D R : Type}
-    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] (v : D → R) :
-    (⟨∅, le_rfl, v⟩ : BitFixingOracle D R 0).toPMF = uniformOracle D R := by
-  ext H
-  have h1 := (⟨∅, le_rfl, v⟩ : BitFixingOracle D R 0).toPMF_cylinder_toReal
-    (Finset.disjoint_empty_right Finset.univ) H
-  have hset : {f : D → R | ∀ x ∈ Finset.univ, f x = H x} = {H} :=
-    Set.ext fun f => by simp [funext_iff]
-  rw [hset, PMF.toOuterMeasure_apply_singleton] at h1
-  refine (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp ?_
-  simpa [uniformOracle, PMF.uniformOfFintype_apply, one_div] using h1
-
 /-- **Pure-ROM (`S = 0`) Salted Keyed-Sponge / KMAC PRF Bound.** Junk-free specialization with
 no presampling budget `P` or failure `slack`. -/
 public theorem airom_saltedKmacPRF_zero_le {L q T : ℕ}
@@ -292,20 +280,14 @@ public theorem airom_saltedKmacPRF_zero_le {L q T : ℕ}
     (Game.advantage (saltedKmacRealGame L q A) (saltedKmacRandGame L q A) : ℝ) ≤
       (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
         (((q * L + 1).choose 2 : ℕ) : ℝ) / (Fintype.card Ch : ℝ) := by
-  let σ₀ : BitString 0 := Fin.elim0
-  let O₀ : BitFixingOracle (Salt × K × KmacInput Ch Block) (Ch × Tag) 0 :=
-    ⟨∅, le_rfl, fun _ => (Classical.choice ‹Nonempty Ch›, Classical.choice ‹Nonempty Tag›)⟩
-  have hO₀ : O₀.toPMF = uniformOracle (Salt × K × KmacInput Ch Block) (Ch × Tag) :=
-    toPMF_empty_eq_uniformOracle _
-  have hgame (exp : _ → ProbOracleComp (fun _ : Salt × K × KmacInput Ch Block => Ch × Tag) Bool) :
-      airomGame exp A = bfromGame O₀ exp (A.online σ₀) := by
-    simp only [airomGame, bfromGame, evalAgainstOracle, hO₀]
-    refine congrArg (PMF.bind _) (funext fun H => ?_)
-    have : A.preprocess H = σ₀ := Subsingleton.elim _ _
-    rw [this]
-  rw [saltedKmacRealGame, saltedKmacRandGame, hgame, hgame]
+  let v₀ : Salt × K × KmacInput Ch Block → Ch × Tag :=
+    fun _ => (Classical.choice ‹Nonempty Ch›, Classical.choice ‹Nonempty Tag›)
+  rw [saltedKmacRealGame, saltedKmacRandGame,
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ Fin.elim0,
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ Fin.elim0]
   simpa only [Nat.cast_zero, zero_div, zero_add] using
-    bfrom_saltedKmacPRF_le O₀ (A.online σ₀) (hA.online_bounded σ₀)
+    bfrom_saltedKmacPRF_le (P := 0) ⟨∅, le_rfl, v₀⟩ (A.online Fin.elim0)
+      (hA.online_bounded Fin.elim0)
 
 end Bounds
 

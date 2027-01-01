@@ -296,25 +296,12 @@ public theorem airom_saltedKmacMac_zero_le {L q T : ℕ}
       (((q + 2) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
         ((((q + 1) * L + 1).choose 2 : ℕ) : ℝ) / (Fintype.card Ch : ℝ) +
         1 / (Fintype.card Tag : ℝ) := by
-  let σ₀ : BitString 0 := Fin.elim0
-  let O₀ : BitFixingOracle (Salt × K × KmacInput Ch Block) (Ch × Tag) 0 :=
-    ⟨∅, le_rfl, fun _ => (Classical.choice ‹Nonempty Ch›, Classical.choice ‹Nonempty Tag›)⟩
-  have hO₀ : O₀.toPMF = uniformOracle (Salt × K × KmacInput Ch Block) (Ch × Tag) := by
-    ext H
-    have h1 := O₀.toPMF_cylinder_toReal (Finset.disjoint_empty_right Finset.univ) H
-    have hset : {f : _ → _ | ∀ x ∈ (Finset.univ : Finset _), f x = H x} = {H} :=
-      Set.ext fun _ => by simp [funext_iff]
-    rw [hset, PMF.toOuterMeasure_apply_singleton] at h1
-    refine (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp ?_
-    simpa [uniformOracle, PMF.uniformOfFintype_apply, one_div] using h1
-  have hgame : saltedKmacMacGame L q A = bfromGame O₀ (saltedKmacMacExp L q) (A.online σ₀) := by
-    simp only [saltedKmacMacGame, airomGame, bfromGame, evalAgainstOracle, hO₀]
-    refine congrArg (PMF.bind _) (funext fun H => ?_)
-    have : A.preprocess H = σ₀ := Subsingleton.elim _ _
-    rw [this]
-  rw [hgame]
+  let v₀ : Salt × K × KmacInput Ch Block → Ch × Tag :=
+    fun _ => (Classical.choice ‹Nonempty Ch›, Classical.choice ‹Nonempty Tag›)
+  rw [saltedKmacMacGame, airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ Fin.elim0]
   simpa only [Nat.cast_zero, zero_div, zero_add] using
-    bfrom_saltedKmacMac_le O₀ (A.online σ₀) (hA.online_bounded σ₀)
+    bfrom_saltedKmacMac_le (P := 0) ⟨∅, le_rfl, v₀⟩ (A.online Fin.elim0)
+      (hA.online_bounded Fin.elim0)
 
 end MainBounds
 

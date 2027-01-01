@@ -31,8 +31,7 @@ Umbrella module re-exporting:
   on unsalted (`Salt = Unit`) KMAC for both PRF and EUF-CMA, concrete numerical separation witness,
   and closed non-vacuity and boundary examples.
 
-The internal lazy-composition, sponge-table, sponge-collision, and blind keyed-sponge PRF helpers
-live in `CslibFrontier.Crypto.Models.AIROM.SaltedKMAC.LazyCompose`,
+The internal sponge-table, sponge-collision, and blind keyed-sponge PRF helpers live in
 `CslibFrontier.Crypto.Models.AIROM.SaltedKMAC.SpongeTable`,
 `CslibFrontier.Crypto.Models.AIROM.SaltedKMAC.SpongeCollision`, and
 `CslibFrontier.Crypto.Models.AIROM.SaltedKMAC.SpongePRF` (not re-exported).
