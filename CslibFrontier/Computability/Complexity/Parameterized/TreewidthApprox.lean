@@ -7,12 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.TreeDecomposition.Approx
 public import CslibFrontier.Algorithms.Lean.TreeDecomposition.BoundedSeparator
 public import CslibFrontier.Computability.Complexity.Parameterized
-public import CslibFrontier.Computability.Complexity.Problems.Graph
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+public import CslibFrontier.Computability.Complexity.Problems.Graph.FinGraph
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OptionBind
@@ -36,13 +34,15 @@ tree decomposition or treewidth bound on the input.
 
 1. **Encodings (`encTreeBagNode`, `encRootedTreeList`):** framed structure encodings for flat
    rooted tree decompositions with documented wire layouts and inline encoded-word witnesses;
-   internal polytime subroutine input wrappers live under `Cslib.Complexity.TreewidthApprox`.
-2. **Graph bridge (`Graph.finGraph`, `Graph.finGraphIso`, `Graph.adjBits`,
-   `findApproxTreeDecomp`):** connects `Cslib.Complexity.Graph` to
-   `SimpleGraph (Fin G.distinctVertices.length)` via `G.vertexEquiv` (preserving treewidth) and
-   runs `twApproxWithBudget` for `k = 0, 1, ...` with budget `16 * 8 ^ k = 2 ^ (3 * k + 4)`.
-3. **Polynomial-time subroutines (`TreewidthApprox`):** certifies `boundedMinSeparator` and
-   `twApproxWithBudget` in `Turing.MultiTapeTM.ComputableInPolyTime` for unary `k` and `maskLimit`.
+   internal polytime subroutine input wrappers are kept `private` under
+   `Cslib.Complexity.TreewidthApprox`.
+2. **Graph bridge (`Graph.treewidth_finGraph`, `Graph.adjEncodes_adjBits`,
+   `findApproxTreeDecomp`):** builds on `Cslib.Complexity.Graph.finGraph` and `Graph.adjBits`
+   (`CslibFrontier.Computability.Complexity.Problems.Graph.FinGraph`) to preserve treewidth and
+   run `twApproxWithBudget` for `k = 0, 1, ...` with budget `16 * 8 ^ k = 2 ^ (3 * k + 4)`.
+3. **Internal polynomial-time subroutines (`TreewidthApprox`):** privately certifies
+   `boundedMinSeparator` and `twApproxWithBudget` in `Turing.MultiTapeTM.ComputableInPolyTime`
+   for unary `k` and `maskLimit`.
 4. **Native FPT certification (`computableInFPTTime_findApproxTreeDecomp`):** wraps the outer
    loop `k = 0, 1, ..., r₀ ≤ G.induced.treewidth` in `exists_computableInTimeAndSpace_iterateWhile`.
 
@@ -50,18 +50,15 @@ tree decomposition or treewidth bound on the input.
 
 * `Cslib.Complexity.encTreeBagNode`, `Cslib.Complexity.encRootedTreeList`: framed binary encodings
   of `TreeBagNode` and `RootedTreeList`.
-* `Cslib.Complexity.Graph.finGraph`, `Cslib.Complexity.Graph.finGraphIso`,
-  `Cslib.Complexity.Graph.adjBits`, `Cslib.Complexity.findApproxTreeDecomp`: finite-index graph
-  bridge and computable treewidth 4-approximation on encoded graphs.
+* `Cslib.Complexity.Graph.treewidth_finGraph`, `Cslib.Complexity.Graph.adjEncodes_adjBits`,
+  `Cslib.Complexity.findApproxTreeDecomp`: treewidth preservation, adjacency-bitvector encoding
+  soundness, and computable treewidth 4-approximation on encoded graphs.
 * `Cslib.Complexity.findApproxTreeDecomp_spec`, `Cslib.Complexity.findApproxTreeDecompRooted`,
   `Cslib.Complexity.findApproxTreeDecompRooted_bag`,
   `Cslib.Complexity.findApproxTreeDecompRooted_parent`,
   `Cslib.Complexity.width_findApproxTreeDecompRooted_eq`,
   `Cslib.Complexity.width_findApproxTreeDecompRooted_le`: validity, sealed-body `.bag`/`.parent`
   equations, width `≤ 4 * tw(G) + 4`, and node bound `≤ 2 * |V| + 1`.
-* `Cslib.Complexity.TreewidthApprox.computableInPolyTime_boundedMinSeparator`,
-  `Cslib.Complexity.TreewidthApprox.computableInPolyTime_twApproxWithBudget`: unary
-  polynomial-time certificates.
 * `Cslib.Complexity.computableInFPTTime_findApproxTreeDecomp`: `findApproxTreeDecomp` is in
   `ComputableInFPTTime` on multi-tape Turing machines parameterized by `G.induced.treewidth`.
 
@@ -77,11 +74,16 @@ tree decomposition or treewidth bound on the input.
   (*An FPT approximation algorithm for treewidth*; full Chapter 7 is publisher-paywalled, with TOC
   and preview inspected only, so internal theorem and lemma numbers are omitted)
 * Direct in-repo imports with collaborator authorship:
-  Christian Reitwiessner (`Encodings.Structure`, `CslibFrontier.Foundations.Data.List.Lookup`,
-  `CslibFrontier.Foundations.Data.List.RowMajor`, `CslibFrontier.Tactic.EncLen`), Erik Demaine
-  (`CslibFrontier.Foundations.Data.List.RowMajor`, `ResourceBounds.Polynomial.Automation`), and
-  Chris Wood (`PolyTime.OptionBind`), alongside Samuel Schlesinger across these and all remaining
-  direct imports (and transitive `PolyTime` foundations with Karn Seth).
+  Christian Reitwiessner (`CslibFrontier.Computability.Complexity.Parameterized`,
+  `PolyTime.Captured`, `PolyTime.FoldBounds`, `Internal.PolyTimeTermination`,
+  `ResourceBounds.Polynomial.Automation`, `CslibFrontier.Foundations.Data.List.Lookup`,
+  `CslibFrontier.Foundations.Data.List.RowMajor`, `CslibFrontier.Tactic.EncLen`,
+  `CslibFrontier.Tactic.PolyTime`), Erik Demaine (`CslibFrontier.Foundations.Data.List.RowMajor`,
+  `ResourceBounds.Polynomial.Automation`), Chris Wood (`PolyTime.OptionBind`), Karn Seth
+  (`CslibFrontier.Tactic.PolyTime`), Vincent Liew (`PolyTime.FoldBounds`,
+  `CslibFrontier.Foundations.Data.List.RowMajor`), Matthew Doty and ryananderson60
+  (`CslibFrontier.Foundations.Data.List.Lookup`), alongside Samuel Schlesinger across these and
+  all remaining direct imports.
 -/
 
 public section
@@ -116,166 +118,13 @@ private example : encTreeBagNode { parent := 0, bag := [] } = [false] := rfl
 private example :
     encRootedTreeList { nodes := [{ parent := 0, bag := [] }] } = [true, false, false] := rfl
 
-namespace TreewidthApprox
-
-/-- Framed list of unary naturals, used for flow tables and vertex-index paths. -/
-abbrev encUnaryList : List ℕ ↪ List Bool := encList encUnary
-
-/-- Framed list of optional unary parent pointers, used for BFS parent tables. -/
-abbrev encParentTable : List (Option ℕ) ↪ List Bool := encList (encSilentOption encUnary)
-
-/-- Encoding of `BoundedSepResult` as framed raw bitstrings `(sep, side)`. -/
-enc_structure encBoundedSepResult : BoundedSepResult where
-  sep : encBits,
-  side : encBits
-
-/-- Encoding of `SepLoopState` with unary flow entries and optional cut result. -/
-enc_structure encSepLoopState : SepLoopState where
-  flow : encUnaryList,
-  found : (encSilentOption encBoundedSepResult)
-
-/-- Bundled arguments to `boundedMinSeparator`, with `n` and `bound` encoded in unary. -/
-structure SepInput where
-  /-- Number of graph vertices. -/
-  n : ℕ
-  /-- Flat `n * n` row-major adjacency bitvector. -/
-  adj : List Bool
-  /-- Bitmask of forbidden vertices `Z`. -/
-  Z : List Bool
-  /-- Bitmask of source side `A`. -/
-  A : List Bool
-  /-- Bitmask of target side `B`. -/
-  B : List Bool
-  /-- Maximum separator cardinality sought. -/
-  bound : ℕ
-
-/-- Encoding of `SepInput` with unary dimensions `n`, `bound` and raw bitmasks `adj`, `Z`, `A`,
-`B`. -/
-enc_structure encSepInput : SepInput where
-  n : encUnary,
-  adj : encBits,
-  Z : encBits,
-  A : encBits,
-  B : encBits,
-  bound : encUnary
-
-/-- Bundled arguments to `augmentMat` (`m`, flat flow matrix, and augmenting vertex path). -/
-structure AugmentInput where
-  /-- Network vertex count `m`. -/
-  m : ℕ
-  /-- Flat `m * m` flow table. -/
-  flow : List ℕ
-  /-- Augmenting path as a list of vertex indices. -/
-  path : List ℕ
-
-/-- Encoding of `AugmentInput` with unary dimension `m`, flow entries, and path vertices. -/
-enc_structure encAugmentInput : AugmentInput where
-  m : encUnary,
-  flow : encUnaryList,
-  path : encUnaryList
-
-/-- Encoding of `WorkItem` with unary `parentIdx` and raw bitmasks `comp`, `boundary`. -/
-enc_structure encWorkItem : WorkItem where
-  parentIdx : encUnary,
-  comp : encBits,
-  boundary : encBits
-
-/-- Encoding of `BalancedSepChoice` as framed bitmasks `(left, right)` and `BoundedSepResult`. -/
-enc_structure encBalancedSepChoice : BalancedSepChoice where
-  left : encBits,
-  right : encBits,
-  result : encBoundedSepResult
-
-/-- Encoding of `ApproxState` as emitted `TreeBagNode`s, pending `WorkItem`s, and `ok` flag. -/
-enc_structure encApproxState : ApproxState where
-  nodes : (encList encTreeBagNode),
-  worklist : (encList encWorkItem),
-  ok : encBool
-
-/-- Bundled arguments to `twApproxWithBudget`, with unary `n`, `k`, and `maskLimit`. -/
-structure ApproxInput where
-  /-- Number of graph vertices. -/
-  n : ℕ
-  /-- Flat `n * n` row-major adjacency bitvector. -/
-  adj : List Bool
-  /-- Target width parameter `k`. -/
-  k : ℕ
-  /-- Bipartition search limit `maskLimit`. -/
-  maskLimit : ℕ
-
-/-- Encoding of `ApproxInput` with unary `n`, `k`, `maskLimit` and raw bitvector `adj`. -/
-enc_structure encApproxInput : ApproxInput where
-  n : encUnary,
-  adj : encBits,
-  k : encUnary,
-  maskLimit : encUnary
-
-/-- Bundled arguments to `findBalancedSep`. -/
-structure BalancedSepInput where
-  /-- Outer approximation parameters `(n, adj, k, maskLimit)`. -/
-  args : ApproxInput
-  /-- Current worklist subproblem `(parentIdx, comp, boundary)`. -/
-  item : WorkItem
-  /-- Active boundary vertex indices `indicesOfBits n item.boundary`. -/
-  wVerts : List ℕ
-
-/-- Encoding of `BalancedSepInput` from `encApproxInput`, `encWorkItem`, and `encUnaryList`. -/
-enc_structure encBalancedSepInput : BalancedSepInput where
-  args : encApproxInput,
-  item : encWorkItem,
-  wVerts : encUnaryList
-
-/-- Bundled arguments to `tryMaskSep`, extending `BalancedSepInput` with unary mask `m`. -/
-structure TryMaskInput where
-  /-- Balanced-separator subproblem inputs. -/
-  sub : BalancedSepInput
-  /-- Bipartition bitmask `m`. -/
-  m : ℕ
-
-/-- Encoding of `TryMaskInput` from `encBalancedSepInput` and unary mask `m`. -/
-enc_structure encTryMaskInput : TryMaskInput where
-  sub : encBalancedSepInput,
-  m : encUnary
-
-end TreewidthApprox
-
 /-! ### Section 2: Graph bridge and computable treewidth 4-approximation -/
 
 namespace Graph
 
-/-- The simple graph induced by `G` reindexed onto `Fin G.distinctVertices.length` via
-`G.vertexEquiv`. -/
-@[expose] def finGraph (G : Graph) : SimpleGraph (Fin G.distinctVertices.length) :=
-  G.induced.comap G.vertexEquiv
-
-@[simp, scoped grind =]
-theorem finGraph_adj (G : Graph) (i j : Fin G.distinctVertices.length) :
-    G.finGraph.Adj i j ↔ G.induced.Adj (G.vertexEquiv i) (G.vertexEquiv j) :=
-  Iff.rfl
-
-/-- Decidable adjacency on `G.finGraph` via executable `G.adjBool`. -/
-instance instDecidableRelFinGraphAdj (G : Graph) : DecidableRel G.finGraph.Adj := fun i j =>
-  decidable_of_iff (G.adjBool (G.distinctVertices.getD i 0) (G.distinctVertices.getD j 0) = true)
-    (by rw [adjBool_eq_true_iff, finGraph_adj, induced_adj, vertexEquiv_apply, vertexEquiv_apply])
-
-/-- Graph isomorphism between `G.finGraph` and `G.induced`. -/
-@[expose] def finGraphIso (G : Graph) : G.finGraph ≃g G.induced where
-  toEquiv := G.vertexEquiv
-  map_rel_iff' := Iff.rfl
-
 @[simp, scoped grind =]
 theorem treewidth_finGraph (G : Graph) : G.finGraph.treewidth = G.induced.treewidth :=
   G.finGraphIso.treewidth_eq
-
-/-- Flat row-major `n * n` Boolean adjacency list of `G` indexed by positions in
-`G.distinctVertices`. -/
-@[expose] def adjBits (G : Graph) : List Bool :=
-  G.distinctVertices.flatMap fun u => G.distinctVertices.map fun v => G.adjBool u v
-
-@[simp, scoped grind =]
-theorem length_adjBits (G : Graph) :
-    G.adjBits.length = G.distinctVertices.length * G.distinctVertices.length := by
-  simp [adjBits, List.length_flatMap, List.sum_replicate]
 
 /-- `G.adjBits` faithfully encodes the adjacency relation of `G.finGraph`. -/
 theorem adjEncodes_adjBits (G : Graph) : AdjEncodes G.finGraph G.adjBits := by
@@ -286,15 +135,6 @@ theorem adjEncodes_adjBits (G : Graph) : AdjEncodes G.finGraph G.adjBits := by
   simp only [adjAt, adjBits, List.getD_eq_getElem?_getD, hpos, List.getElem?_map,
     List.getElem?_eq_getElem i.isLt, List.getElem?_eq_getElem j.isLt, Option.map_some,
     Option.getD_some, adjBool_eq_true_iff, finGraph_adj, induced_adj, vertexEquiv_apply]
-
-/-- Computing the flat adjacency bitvector `G.adjBits` from `encGraph G` is polynomial-time. -/
-@[fun_prop]
-theorem computableInPolyTime_adjBits :
-    ComputableInPolyTime Graph.adjBits encGraph encBits := by
-  unfold Graph.adjBits
-  exact flatMapToBitsWithInput computableInPolyTime_distinctVertices
-    (mapToBitsWithInput (computableInPolyTime_distinctVertices.comp (fst _ _))
-      (Graph.computableInPolyTime_adjBool_comp (by polytime) (by polytime) (snd _ _)))
 
 end Graph
 
@@ -474,6 +314,89 @@ namespace TreewidthApprox
 
 section PolyTimeSubroutines
 
+private abbrev encUnaryList : List ℕ ↪ List Bool := encList encUnary
+
+private abbrev encParentTable : List (Option ℕ) ↪ List Bool := encList (encSilentOption encUnary)
+
+private enc_structure encBoundedSepResult : BoundedSepResult where
+  sep : encBits,
+  side : encBits
+
+private enc_structure encSepLoopState : SepLoopState where
+  flow : encUnaryList,
+  found : (encSilentOption encBoundedSepResult)
+
+private structure SepInput where
+  n : ℕ
+  adj : List Bool
+  Z : List Bool
+  A : List Bool
+  B : List Bool
+  bound : ℕ
+
+private enc_structure encSepInput : SepInput where
+  n : encUnary,
+  adj : encBits,
+  Z : encBits,
+  A : encBits,
+  B : encBits,
+  bound : encUnary
+
+private structure AugmentInput where
+  m : ℕ
+  flow : List ℕ
+  path : List ℕ
+
+private enc_structure encAugmentInput : AugmentInput where
+  m : encUnary,
+  flow : encUnaryList,
+  path : encUnaryList
+
+private enc_structure encWorkItem : WorkItem where
+  parentIdx : encUnary,
+  comp : encBits,
+  boundary : encBits
+
+private enc_structure encBalancedSepChoice : BalancedSepChoice where
+  left : encBits,
+  right : encBits,
+  result : encBoundedSepResult
+
+private enc_structure encApproxState : ApproxState where
+  nodes : (encList encTreeBagNode),
+  worklist : (encList encWorkItem),
+  ok : encBool
+
+private structure ApproxInput where
+  n : ℕ
+  adj : List Bool
+  k : ℕ
+  maskLimit : ℕ
+
+private enc_structure encApproxInput : ApproxInput where
+  n : encUnary,
+  adj : encBits,
+  k : encUnary,
+  maskLimit : encUnary
+
+private structure BalancedSepInput where
+  args : ApproxInput
+  item : WorkItem
+  wVerts : List ℕ
+
+private enc_structure encBalancedSepInput : BalancedSepInput where
+  args : encApproxInput,
+  item : encWorkItem,
+  wVerts : encUnaryList
+
+private structure TryMaskInput where
+  sub : BalancedSepInput
+  m : ℕ
+
+private enc_structure encTryMaskInput : TryMaskInput where
+  sub : encBalancedSepInput,
+  m : encUnary
+
 private theorem length_encTreeBagNode_le (nd : TreeBagNode) {p b : ℕ}
     (hp : nd.parent ≤ p) (hlen : nd.bag.length ≤ b) (hmem : ∀ v ∈ nd.bag, v ≤ b) :
     (encTreeBagNode nd).length ≤ 2 * p + b * (2 * b + 1) + 1 := by
@@ -492,25 +415,15 @@ private theorem length_encRootedTreeList_le (R : RootedTreeList) {m p b : ℕ}
       length_encTreeBagNode_le nd (hnd nd h).1 (hnd nd h).2.1 (hnd nd h).2.2
   enc_len [encRootedTreeList_apply]
 
-private theorem computableInPolyTime_boolNot {γ : Type} {encIn : γ ↪ List Bool} {f : γ → Bool}
-    (hf : ComputableInPolyTime f encIn encBool) :
-    ComputableInPolyTime (fun x => !(f x)) encIn encBool :=
-  bool_not.comp hf
-
-private theorem computableInPolyTime_optionSome {γ α : Type} {encIn : γ ↪ List Bool}
-    (enc : α ↪ List Bool) {f : γ → α} (hf : ComputableInPolyTime f encIn enc) :
-    ComputableInPolyTime (fun x => some (f x)) encIn (encSilentOption enc) :=
-  (optionSome enc).comp hf
-
+@[local fun_prop]
 private theorem computableInPolyTime_indicesOfBits_unary {γ : Type} {encIn : γ ↪ List Bool}
     {n : γ → ℕ} {bs : γ → List Bool}
     (hn : ComputableInPolyTime n encIn encUnary)
     (hbs : ComputableInPolyTime bs encIn encBits) :
     ComputableInPolyTime (fun x => indicesOfBits (n x) (bs x)) encIn encUnaryList := by
-  unfold indicesOfBits
-  exact filterWithInput (range.comp hn)
-    (bitsGetDWithInput (hbs.comp (fst encIn encUnary)) (snd encIn encUnary) false)
+  polytime [indicesOfBits]
 
+@[local fun_prop]
 private theorem computableInPolyTime_indicesOfBits_nat {γ : Type} {encIn : γ ↪ List Bool}
     {n : γ → ℕ} {bs : γ → List Bool}
     (hn : ComputableInPolyTime n encIn encUnary)
@@ -518,100 +431,44 @@ private theorem computableInPolyTime_indicesOfBits_nat {γ : Type} {encIn : γ �
     ComputableInPolyTime (fun x => indicesOfBits (n x) (bs x)) encIn (encList encNat) :=
   reencodeList (computableInPolyTime_indicesOfBits_unary hn hbs) unary_to_binary
 
+@[local fun_prop]
 private theorem computableInPolyTime_splitCap :
     ComputableInPolyTime
       (fun p : (SepInput × ℕ) × ℕ =>
         splitCap p.1.1.n p.1.1.adj p.1.1.Z p.1.1.A p.1.1.B p.1.2 p.2)
       (encProd (encProd encSepInput encUnary) encUnary) encUnary := by
-  let encIn := encProd (encProd encSepInput encUnary) encUnary
-  have ha : ComputableInPolyTime (fun p : (SepInput × ℕ) × ℕ => p.1.1) encIn encSepInput :=
-    (fst encSepInput encUnary).comp (fst _ _)
-  have hn := encSepInput_n_polyTime ha
-  have hadj := encSepInput_adj_polyTime ha
-  have hZ := encSepInput_Z_polyTime ha
-  have hA := encSepInput_A_polyTime ha
-  have hB := encSepInput_B_polyTime ha
-  have hx : ComputableInPolyTime (fun p : (SepInput × ℕ) × ℕ => p.1.2) encIn encUnary :=
-    (snd encSepInput encUnary).comp (fst _ _)
-  have hy : ComputableInPolyTime (fun p : (SepInput × ℕ) × ℕ => p.2) encIn encUnary := snd _ _
-  have hn1 := unary_add' hn (const 1)
-  have hn2 := unary_add' hn (const 2)
-  have h2n2 := unary_add' (unary_add' hn hn) (const 2)
-  have hxm2 := unary_sub' hx (const 2)
-  have hym2 := unary_sub' hy (const 2)
-  have hxmn := unary_sub' (unary_sub' hx hn) (const 2)
-  unfold splitCap adjAt
-  exact ite' (bool_and' (bool_and' (unary_beq hx (const 0)) (unary_le' (const 2) hy))
-        (unary_lt' hy hn2))
-      (ite' (bitsGetDWithInput hA hym2 false) hn1 (const 0))
-    (ite' (bool_and' (bool_and' (unary_le' hn2 hx) (unary_lt' hx h2n2)) (unary_beq hy (const 1)))
-      (ite' (bitsGetDWithInput hB hxmn false) hn1 (const 0))
-    (ite' (bool_and' (bool_and' (unary_le' (const 2) hx) (unary_lt' hx hn2))
-        (unary_beq hy (unary_add' hx hn)))
-      (ite' (bool_not.comp (bitsGetDWithInput hZ hxm2 false)) (const 1) (const 0))
-    (ite' (bool_and' (bool_and' (bool_and' (unary_le' hn2 hx) (unary_lt' hx h2n2))
-        (unary_le' (const 2) hy)) (unary_lt' hy hn2))
-      (ite' (bitsGetDWithInput hadj (unary_add' (unary_mul' hxmn hn) hym2) false) hn1 (const 0))
-      (const 0))))
+  polytime [splitCap, adjAt]
 
+@[local fun_prop]
 private theorem computableInPolyTime_splitResPos :
     ComputableInPolyTime
       (fun p : ((SepInput × List ℕ) × ℕ) × ℕ =>
         splitResPos p.1.1.1.n p.1.1.1.adj p.1.1.1.Z p.1.1.1.A p.1.1.1.B p.1.1.2 p.1.2 p.2)
       (encProd (encProd (encProd encSepInput encUnaryList) encUnary) encUnary) encBool := by
-  let encP := encProd encSepInput encUnaryList
-  let encIn := encProd (encProd encP encUnary) encUnary
-  have ha : ComputableInPolyTime (fun p : ((SepInput × List ℕ) × ℕ) × ℕ => p.1.1.1)
-      encIn encSepInput := (fst encSepInput encUnaryList).comp ((fst encP encUnary).comp (fst _ _))
-  have hfl : ComputableInPolyTime (fun p : ((SepInput × List ℕ) × ℕ) × ℕ => p.1.1.2)
-      encIn encUnaryList := (snd encSepInput encUnaryList).comp ((fst encP encUnary).comp (fst _ _))
-  have hx : ComputableInPolyTime (fun p : ((SepInput × List ℕ) × ℕ) × ℕ => p.1.2)
-      encIn encUnary := (snd encP encUnary).comp (fst _ _)
-  have hy : ComputableInPolyTime (fun p : ((SepInput × List ℕ) × ℕ) × ℕ => p.2)
-      encIn encUnary := snd _ _
-  have hm := unary_add' (unary_add' (encSepInput_n_polyTime ha) (encSepInput_n_polyTime ha))
-    (const 2)
-  have hcap := computableInPolyTime_splitCap.comp ((ha.prod hx).prod hy)
-  have hfxy := listGetDWithInput hfl (unary_add' (unary_mul' hx hm) hy) 0
-  have hfyx := listGetDWithInput hfl (unary_add' (unary_mul' hy hm) hx) 0
-  unfold splitResPos
-  exact unary_lt' (const 0) (unary_add' (unary_sub' hcap hfxy) hfyx)
+  polytime [splitResPos]
 
 /-- One residual-BFS relaxation round `bfsRound` on the vertex-split network is polynomial-time. -/
-theorem computableInPolyTime_bfsRound :
+@[local fun_prop]
+private theorem computableInPolyTime_bfsRound :
     ComputableInPolyTime
       (fun p : (SepInput × List ℕ) × List (Option ℕ) =>
         bfsRound (p.1.1.n + p.1.1.n + 2)
           (splitResPos p.1.1.n p.1.1.adj p.1.1.Z p.1.1.A p.1.1.B p.1.2) p.2)
       (encProd (encProd encSepInput encUnaryList) encParentTable) encParentTable := by
-  let encS := encProd encSepInput encUnaryList
-  let encP := encProd encS encParentTable
-  let encQ := encProd encP encUnary
-  have hm : ComputableInPolyTime
-      (fun p : (SepInput × List ℕ) × List (Option ℕ) => p.1.1.n + p.1.1.n + 2) encP encUnary :=
-    unary_add' (unary_add' (encSepInput_n_polyTime ((fst _ _).comp (fst _ _)))
-      (encSepInput_n_polyTime ((fst _ _).comp (fst _ _)))) (const 2)
+  let encP := encProd (encProd encSepInput encUnaryList) encParentTable
+  unfold bfsRound
+  refine mapWithInput (by polytime) ?_
   have hget : ComputableInPolyTime
       (fun q : ((SepInput × List ℕ) × List (Option ℕ)) × ℕ => q.1.2.getD q.2 none)
-      encQ (encSilentOption encUnary) :=
-    listGetDWithInput ((snd encS encParentTable).comp (fst _ _)) (snd _ _) none
+      (encProd encP encUnary) (encSilentOption encUnary) := by polytime
   have hfind : ComputableInPolyTime
       (fun q : ((SepInput × List ℕ) × List (Option ℕ)) × ℕ =>
         (List.range (q.1.1.1.n + q.1.1.1.n + 2)).find? fun u =>
           (q.1.2.getD u none).isSome &&
             splitResPos q.1.1.1.n q.1.1.1.adj q.1.1.1.Z q.1.1.1.A q.1.1.1.B q.1.1.2 u q.2)
-      encQ (encSilentOption encUnary) :=
-    findWithInput (range.comp (hm.comp (fst _ _)))
-      (bool_and'
-        (optionIsSome (listGetDWithInput
-          ((snd encS encParentTable).comp ((fst encP encUnary).comp (fst _ _))) (snd _ _) none))
-        (computableInPolyTime_splitResPos.comp
-          ((((fst encS encParentTable).comp ((fst encP encUnary).comp (fst _ _))).prod
-            (snd encQ encUnary)).prod ((snd encP encUnary).comp (fst _ _)))))
-  unfold bfsRound
-  refine mapWithInput (range.comp hm) ?_
-  refine (hget.optionElimWithInput (body := fun _ p => some p) hfind
-    ((optionSome encUnary).comp (snd _ _))).of_enc_eq fun q => congrArg _ ?_
+      (encProd encP encUnary) (encSilentOption encUnary) := by polytime
+  refine (hget.optionElimWithInput (body := fun _ p => some p)
+    hfind (by polytime)).of_enc_eq fun q => congrArg _ ?_
   cases q.1.2.getD q.2 none <;> rfl
 
 private theorem mem_bfsRound_le (m : ℕ) (resPos : ℕ → ℕ → Bool) {par : List (Option ℕ)}
@@ -630,15 +487,13 @@ private theorem mem_bfsRound_le (m : ℕ) (resPos : ℕ → ℕ → Bool) {par :
     exact Nat.le_of_lt (List.mem_range.mp (List.mem_of_find?_eq_some hu))
 
 /-- Full residual-BFS reachability on the vertex-split network is computable in polynomial time. -/
-theorem computableInPolyTime_bfsReach :
+@[local fun_prop]
+private theorem computableInPolyTime_bfsReach :
     ComputableInPolyTime
       (fun p : SepInput × List ℕ =>
         bfsReach (p.1.n + p.1.n + 2) (splitResPos p.1.n p.1.adj p.1.Z p.1.A p.1.B p.2))
       (encProd encSepInput encUnaryList) encParentTable := by
   let encIn := encProd encSepInput encUnaryList
-  have hm : ComputableInPolyTime (fun p : SepInput × List ℕ => p.1.n + p.1.n + 2) encIn encUnary :=
-    unary_add' (unary_add' (encSepInput_n_polyTime (fst _ _)) (encSepInput_n_polyTime (fst _ _)))
-      (const 2)
   have hn : ∀ p : SepInput × List ℕ, p.1.n ≤ (encIn p).length := fun p => by
     have h1 := encSepInput_n_length_le p.1
     have h2 : (encSepInput p.1).length ≤ (encIn p).length := by
@@ -652,9 +507,8 @@ theorem computableInPolyTime_bfsReach :
     (init := fun p => bfsInit (p.1.n + p.1.n + 2))
     (step := fun p par _ => bfsRound (p.1.n + p.1.n + 2)
       (splitResPos p.1.n p.1.adj p.1.Z p.1.A p.1.B p.2) par)
-    id' (range.comp hm)
-    (listSetWithInput (encSilentOption encUnary) (replicate hm (const none)) (const 0)
-      (const (some 0)))
+    id' (by polytime)
+    (listSetWithInput (encSilentOption encUnary) (by polytime) (const 0) (const (some 0)))
     (computableInPolyTime_bfsRound.comp (fst _ _))
     (fun p par => par.length = p.1.n + p.1.n + 2 ∧
       ∀ x ∈ par, ∀ u, x = some u → u ≤ p.1.n + p.1.n + 2)
@@ -685,22 +539,20 @@ private theorem computableInPolyTime_traceStep :
       (encProd encParentTable (encProd encUnary encUnaryList)) (encProd encUnary encUnaryList) := by
   let encSt := encProd encUnary encUnaryList
   let encIn := encProd encParentTable encSt
-  have hget := listGetDWithInput (fst encParentTable encSt)
-    ((fst encUnary encUnaryList).comp (snd encParentTable encSt)) none
+  have hget : ComputableInPolyTime (fun p : List (Option ℕ) × (ℕ × List ℕ) => p.1.getD p.2.1 none)
+      encIn (encSilentOption encUnary) := by polytime
   have hcont := hget.optionElimWithInput (body := fun p prev => (prev, prev :: p.2.2))
-    (snd encParentTable encSt)
-    ((snd encIn encUnary).prod (cons' (snd encIn encUnary)
-      ((snd encUnary encUnaryList).comp ((snd encParentTable encSt).comp (fst encIn encUnary)))))
-  have hres := ite' (unary_beq ((fst encUnary encUnaryList).comp (snd encParentTable encSt))
-    (const 0)) (snd encParentTable encSt) hcont
-  refine hres.of_enc_eq fun p => congrArg _ ?_
+    (snd encParentTable encSt) (by polytime)
+  refine (ite' (c := fun p : List (Option ℕ) × (ℕ × List ℕ) => p.2.1 == 0)
+    (by polytime) (snd encParentTable encSt) hcont).of_enc_eq fun p => congrArg _ ?_
   dsimp only [Function.comp_apply, traceStep]
   split_ifs
   · rfl
   · cases p.1.getD p.2.1 none <;> rfl
 
 /-- Backward path reconstruction `tracePath` from a BFS parent table is polynomial-time. -/
-theorem computableInPolyTime_tracePath :
+@[local fun_prop]
+private theorem computableInPolyTime_tracePath :
     ComputableInPolyTime (fun p : ℕ × List (Option ℕ) => tracePath p.1 p.2)
       (encProd encUnary encParentTable) encUnaryList := by
   let encIn := encProd encUnary encParentTable
@@ -710,7 +562,7 @@ theorem computableInPolyTime_tracePath :
     (encP := encParentTable) (encA := encUnary) (encB := encSt) (encL := encUnaryList)
     (par := Prod.snd) (list := fun p => List.range p.1) (init := fun _ => (1, [1]))
     (step := fun par st _ => traceStep par st)
-    (snd _ _) (range.comp (fst _ _)) (const (1, [1]))
+    (by polytime) (by polytime) (const (1, [1]))
     (computableInPolyTime_traceStep.comp (fst _ _))
     (fun p pre st =>
       let B := (encParentTable p.2).length + 1
@@ -746,20 +598,10 @@ private theorem computableInPolyTime_augmentMatStep :
     ComputableInPolyTime
       (fun p : (ℕ × List ℕ) × (ℕ × ℕ) => augmentMatStep p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary encUnaryList) (encProd encUnary encUnary)) encUnaryList := by
-  let encL := encProd encUnary encUnaryList
-  let encE := encProd encUnary encUnary
-  have hm := (fst encUnary encUnaryList).comp (fst encL encE)
-  have hfl := (snd encUnary encUnaryList).comp (fst encL encE)
-  have ha := (fst encUnary encUnary).comp (snd encL encE)
-  have hb := (snd encUnary encUnary).comp (snd encL encE)
-  have hba := unary_add' (unary_mul' hb hm) ha
-  have hab := unary_add' (unary_mul' ha hm) hb
-  have hfba := listGetDWithInput hfl hba 0
-  have hfab := listGetDWithInput hfl hab 0
   unfold augmentMatStep
-  exact ite_decide (unary_lt' (const 0) hfba)
-    (listSetWithInput encUnary hfl hba (unary_sub' hfba (const 1)))
-    (listSetWithInput encUnary hfl hab (unary_add' hfab (const 1)))
+  exact ite_decide (by polytime)
+    (listSetWithInput encUnary (by polytime) (by polytime) (by polytime))
+    (listSetWithInput encUnary (by polytime) (by polytime) (by polytime))
 
 private theorem computableInPolyTime_consecutivePairs :
     ComputableInPolyTime (fun p : List ℕ => p.consecutivePairs)
@@ -767,7 +609,8 @@ private theorem computableInPolyTime_consecutivePairs :
   (zip encUnary encUnary).comp (id'.prod (listTail encUnary))
 
 /-- Unit-flow augmentation `augmentMat` along a vertex path is computable in polynomial time. -/
-theorem computableInPolyTime_augmentMat :
+@[local fun_prop]
+private theorem computableInPolyTime_augmentMat :
     ComputableInPolyTime (fun a : AugmentInput => augmentMat a.m a.flow a.path)
       encAugmentInput encUnaryList := by
   have hfl_len : ∀ a : AugmentInput, a.flow.length ≤ (encAugmentInput a).length := fun a =>
@@ -811,56 +654,56 @@ theorem computableInPolyTime_augmentMat :
       exact length_encList_unary_le h.1.le fun x hx =>
         (h.2 x hx).trans (Nat.add_le_add_left hplen _))).1
 
+@[local fun_prop]
 private theorem computableInPolyTime_extractSepResult :
     ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List (Option ℕ) => extractSepResult p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary encBits) encParentTable) encBoundedSepResult := by
-  let encL := encProd encUnary encBits
-  let encIn := encProd encL encParentTable
-  have hn := (fst encUnary encBits).comp (fst encL encParentTable)
-  have hZ := (snd encUnary encBits).comp (fst encL encParentTable)
-  have hpar := snd encL encParentTable
-  have hv := snd encIn encUnary
-  have hsep : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × List (Option ℕ) => (extractSepResult p.1.1 p.1.2 p.2).sep)
-      encIn encBits := by
-    unfold extractSepResult
-    exact mapToBitsWithInput (range.comp hn)
-      (bool_and' (bool_and' (bool_not.comp (bitsGetDWithInput (hZ.comp (fst _ _)) hv false))
-          (optionIsSome (listGetDWithInput (hpar.comp (fst _ _)) (unary_add' hv (const 2)) none)))
-        (bool_not.comp (optionIsSome (listGetDWithInput (hpar.comp (fst _ _))
-          (unary_add' (unary_add' hv (hn.comp (fst _ _))) (const 2)) none))))
-  have hside : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × List (Option ℕ) => (extractSepResult p.1.1 p.1.2 p.2).side)
-      encIn encBits := by
-    unfold extractSepResult
-    exact mapToBitsWithInput (range.comp hn)
-      (optionIsSome (listGetDWithInput (hpar.comp (fst _ _))
-        (unary_add' (unary_add' hv (hn.comp (fst _ _))) (const 2)) none))
-  exact encBoundedSepResult_mk_polyTime hsep hside
+  polytime [extractSepResult]
 
 /-- One augmenting-path / cut-extraction round `sepLoopStep` is computable in polynomial time. -/
-theorem computableInPolyTime_sepLoopStep :
+@[local fun_prop]
+private theorem computableInPolyTime_sepLoopStep :
     ComputableInPolyTime
       (fun p : SepInput × SepLoopState => sepLoopStep p.1.n p.1.adj p.1.Z p.1.A p.1.B p.2)
       (encProd encSepInput encSepLoopState) encSepLoopState := by
-  have ha := fst encSepInput encSepLoopState
-  have hst := snd encSepInput encSepLoopState
-  have hn := encSepInput_n_polyTime ha
-  have hm := unary_add' (unary_add' hn hn) (const 2)
-  have hfl := encSepLoopState_flow_polyTime hst
-  have hpar := computableInPolyTime_bfsReach.comp (ha.prod hfl)
-  have hcut := encSepLoopState_mk_polyTime hfl
-    (computableInPolyTime_optionSome encBoundedSepResult (computableInPolyTime_extractSepResult.comp
-      ((hn.prod (encSepInput_Z_polyTime ha)).prod hpar)))
-  have haug := encSepLoopState_mk_polyTime
-    (computableInPolyTime_augmentMat.comp (encAugmentInput_mk_polyTime hm hfl
-      (computableInPolyTime_tracePath.comp (hm.prod hpar))))
-    (encSepLoopState_found_polyTime hst)
-  have hcond := optionIsNone (listGetDWithInput hpar (const 1) none)
-  have hnone := ite' hcond hcut haug
-  have hfull := (encSepLoopState_found_polyTime hst).optionElimWithInput
-    (body := fun p _ => p.2) hnone (hst.comp (fst _ _))
+  let encIn := encProd encSepInput encSepLoopState
+  have hpar : ComputableInPolyTime
+      (fun p : SepInput × SepLoopState =>
+        bfsReach (p.1.n + p.1.n + 2) (splitResPos p.1.n p.1.adj p.1.Z p.1.A p.1.B p.2.flow))
+      encIn encParentTable := by
+    simpa only [Function.comp_def] using computableInPolyTime_bfsReach.comp
+      ((fst encSepInput encSepLoopState).prod (encSepLoopState_flow_polyTime (snd _ _)))
+  have hcut : ComputableInPolyTime
+      (fun p : SepInput × SepLoopState =>
+        SepLoopState.mk p.2.flow (some (extractSepResult p.1.n p.1.Z
+          (bfsReach (p.1.n + p.1.n + 2)
+            (splitResPos p.1.n p.1.adj p.1.Z p.1.A p.1.B p.2.flow)))))
+      encIn encSepLoopState := by polytime
+  have haug : ComputableInPolyTime
+      (fun p : SepInput × SepLoopState =>
+        SepLoopState.mk (augmentMat (p.1.n + p.1.n + 2) p.2.flow
+          (tracePath (p.1.n + p.1.n + 2) (bfsReach (p.1.n + p.1.n + 2)
+            (splitResPos p.1.n p.1.adj p.1.Z p.1.A p.1.B p.2.flow)))) p.2.found)
+      encIn encSepLoopState := by
+    have _ : ComputableInPolyTime
+        (fun p : SepInput × SepLoopState =>
+          augmentMat (p.1.n + p.1.n + 2) p.2.flow
+            (tracePath (p.1.n + p.1.n + 2) (bfsReach (p.1.n + p.1.n + 2)
+              (splitResPos p.1.n p.1.adj p.1.Z p.1.A p.1.B p.2.flow))))
+        encIn encUnaryList :=
+      computableInPolyTime_augmentMat.comp (by polytime : ComputableInPolyTime
+        (fun p : SepInput × SepLoopState => AugmentInput.mk (p.1.n + p.1.n + 2) p.2.flow
+          (tracePath (p.1.n + p.1.n + 2) (bfsReach (p.1.n + p.1.n + 2)
+            (splitResPos p.1.n p.1.adj p.1.Z p.1.A p.1.B p.2.flow)))) encIn encAugmentInput)
+    polytime
+  have hcond : ComputableInPolyTime
+      (fun p : SepInput × SepLoopState =>
+        ((bfsReach (p.1.n + p.1.n + 2)
+          (splitResPos p.1.n p.1.adj p.1.Z p.1.A p.1.B p.2.flow)).getD 1 none).isNone)
+      encIn encBool := by polytime
+  have hfull := (encSepLoopState_found_polyTime (snd _ _)).optionElimWithInput
+    (body := fun p _ => p.2) (ite' hcond hcut haug) (by polytime)
   refine hfull.of_enc_eq fun p => congrArg _ ?_
   dsimp only [Function.comp_apply, sepLoopStep]
   cases p.2.found with
@@ -871,7 +714,8 @@ theorem computableInPolyTime_sepLoopStep :
 
 /-- **Polynomial-time bounded minimum vertex separator:** `boundedMinSeparator` is computable in
 polynomial time when `n` and `bound` are encoded in unary. -/
-theorem computableInPolyTime_boundedMinSeparator :
+@[local fun_prop]
+private theorem computableInPolyTime_boundedMinSeparator :
     ComputableInPolyTime
       (fun a : SepInput => boundedMinSeparator a.n a.adj a.Z a.A a.B a.bound)
       encSepInput (encSilentOption encBoundedSepResult) := by
@@ -879,15 +723,12 @@ theorem computableInPolyTime_boundedMinSeparator :
     simpa only [encUnary_apply, List.length_replicate] using encSepInput_n_length_le a
   have hb : ∀ a : SepInput, a.bound ≤ (encSepInput a).length := fun a => by
     simpa only [encUnary_apply, List.length_replicate] using encSepInput_bound_length_le a
-  have hm := unary_add' (unary_add' (encSepInput_n_polyTime id') (encSepInput_n_polyTime id'))
-    (const 2)
   unfold boundedMinSeparator
   refine encSepLoopState_found_polyTime (foldlWith_spec (encIn := encSepInput) (encP := encSepInput)
     (encA := encUnary) (encB := encSepLoopState) (encL := encUnaryList)
     (par := id) (list := fun a => List.range (a.bound + 1)) (init := fun a => sepLoopInit a.n)
     (step := fun a st _ => sepLoopStep a.n a.adj a.Z a.A a.B st)
-    id' (range.comp (unary_add' (encSepInput_bound_polyTime id') (const 1)))
-    (encSepLoopState_mk_polyTime (replicate (unary_mul' hm hm) (const 0)) (const none))
+    id' (by polytime) (by polytime [sepLoopInit])
     (computableInPolyTime_sepLoopStep.comp (fst _ _))
     (fun a pre st =>
       st.flow.length = (a.n + a.n + 2) * (a.n + a.n + 2) ∧
@@ -923,61 +764,56 @@ theorem computableInPolyTime_boundedMinSeparator :
 /-! ### Section 4: Polynomial-time certificates for `Approx` subroutines -/
 
 /-- Testing one bipartition mask `tryMaskSep` is computable in polynomial time. -/
-theorem computableInPolyTime_tryMaskSep :
+@[local fun_prop]
+private theorem computableInPolyTime_tryMaskSep :
     ComputableInPolyTime
       (fun a : TryMaskInput => tryMaskSep a.sub.args.n a.sub.args.adj a.sub.item.comp
         a.sub.item.boundary a.sub.wVerts a.sub.args.k a.m)
       encTryMaskInput (encSilentOption encBalancedSepChoice) := by
-  have hsub := encTryMaskInput_sub_polyTime (id' (encIn := encTryMaskInput))
-  have hargs := encBalancedSepInput_args_polyTime hsub
-  have hitem := encBalancedSepInput_item_polyTime hsub
-  have hn := encApproxInput_n_polyTime hargs
-  have hC := encWorkItem_comp_polyTime hitem
-  have hW := encWorkItem_boundary_polyTime hitem
-  have hk := encApproxInput_k_polyTime hargs
-  have hbit := binary_testBit
-    (unary_to_binary.comp ((encTryMaskInput_m_polyTime id').comp (fst _ _)))
-    (idxOfWithInput ((encBalancedSepInput_wVerts_polyTime hsub).comp (fst _ _)) (snd _ _))
-  have hWv := bitsGetDWithInput (hW.comp (fst encTryMaskInput encUnary)) (snd _ _) false
-  have hCv := bitsGetDWithInput (hC.comp (fst encTryMaskInput encUnary)) (snd _ _) false
-  have hW₁ := mapToBitsWithInput
-    (f := fun a v => a.sub.item.boundary.getD v false && a.m.testBit (a.sub.wVerts.idxOf v))
-    (range.comp hn) (bool_and' hWv hbit)
-  have hW₂ := mapToBitsWithInput
-    (f := fun a v => a.sub.item.boundary.getD v false && !(a.m.testBit (a.sub.wVerts.idxOf v)))
-    (range.comp hn) (bool_and' hWv (computableInPolyTime_boolNot hbit))
-  have hZ := mapToBitsWithInput
-    (f := fun a v => !(a.sub.item.comp.getD v false || a.sub.item.boundary.getD v false))
-    (range.comp hn) (computableInPolyTime_boolNot (bool_or' hCv hWv))
-  have hcap := unary_add' (unary_mul' (const 2) hk) (const 2)
-  have hcond := bool_and'
-    (unary_le' (bitsCountWithInput hW₁ (const true)) hcap)
-    (unary_le' (bitsCountWithInput hW₂ (const true)) hcap)
+  have hbit : ComputableInPolyTime
+      (fun p : TryMaskInput × ℕ => p.1.m.testBit (p.1.sub.wVerts.idxOf p.2))
+      (encProd encTryMaskInput encUnary) encBool :=
+    binary_testBit (unary_to_binary.comp (by polytime)) (idxOfWithInput (by polytime) (by polytime))
+  have hW₁ : ComputableInPolyTime
+      (fun a : TryMaskInput => (List.range a.sub.args.n).map fun v =>
+        a.sub.item.boundary.getD v false && a.m.testBit (a.sub.wVerts.idxOf v))
+      encTryMaskInput encBits := by polytime
+  have hW₂ : ComputableInPolyTime
+      (fun a : TryMaskInput => (List.range a.sub.args.n).map fun v =>
+        a.sub.item.boundary.getD v false && !(a.m.testBit (a.sub.wVerts.idxOf v)))
+      encTryMaskInput encBits := by polytime
+  have hZ : ComputableInPolyTime
+      (fun a : TryMaskInput => (List.range a.sub.args.n).map fun v =>
+        !(a.sub.item.comp.getD v false || a.sub.item.boundary.getD v false))
+      encTryMaskInput encBits := by polytime
   have hsep := computableInPolyTime_boundedMinSeparator.comp
-    (encSepInput_mk_polyTime hn (encApproxInput_adj_polyTime hargs) hZ hW₁ hW₂
-      (unary_add' hk (const 1)))
+    (encSepInput_mk_polyTime
+      (by polytime : ComputableInPolyTime (fun a : TryMaskInput => a.sub.args.n) _ encUnary)
+      (by polytime : ComputableInPolyTime (fun a : TryMaskInput => a.sub.args.adj) _ encBits)
+      hZ hW₁ hW₂
+      (by polytime : ComputableInPolyTime (fun a : TryMaskInput => a.sub.args.k + 1) _ encUnary))
   have hmap := hsep.optionMapWithInput
     (f := fun a res => BalancedSepChoice.mk
       ((List.range a.sub.args.n).map fun v =>
         a.sub.item.boundary.getD v false && a.m.testBit (a.sub.wVerts.idxOf v))
       ((List.range a.sub.args.n).map fun v =>
         a.sub.item.boundary.getD v false && !(a.m.testBit (a.sub.wVerts.idxOf v))) res)
-    (encBalancedSepChoice_mk_polyTime (hW₁.comp (fst _ _)) (hW₂.comp (fst _ _)) (snd _ _))
+    (by polytime)
   unfold tryMaskSep
-  exact ite' hcond hmap (const none)
+  exact ite' (by polytime) hmap (const none)
 
 /-- Searching bipartitions up to unary `maskLimit` (`findBalancedSep`) is polynomial-time. -/
-theorem computableInPolyTime_findBalancedSep :
+@[local fun_prop]
+private theorem computableInPolyTime_findBalancedSep :
     ComputableInPolyTime
       (fun a : BalancedSepInput => findBalancedSep a.args.n a.args.adj a.item.comp a.item.boundary
         a.wVerts a.args.k a.args.maskLimit)
       encBalancedSepInput (encSilentOption encBalancedSepChoice) := by
-  have hml := encApproxInput_maskLimit_polyTime
-    (encBalancedSepInput_args_polyTime (id' (encIn := encBalancedSepInput)))
   have htry := computableInPolyTime_tryMaskSep.comp
-    (encTryMaskInput_mk_polyTime (fst encBalancedSepInput encUnary) (snd _ _))
+    (by polytime : ComputableInPolyTime (fun p : BalancedSepInput × ℕ => TryMaskInput.mk p.1 p.2)
+      (encProd encBalancedSepInput encUnary) encTryMaskInput)
   unfold findBalancedSep
-  exact optionBindWithInput (findWithInput (range.comp hml) (optionIsSome htry)) htry
+  exact optionBindWithInput (findWithInput (by polytime) (optionIsSome htry)) htry
 
 private def approxBranch1Some (a : ApproxInput) (st : ApproxState) (item : WorkItem)
     (rest : List WorkItem) (v : ℕ) : ApproxState :=
@@ -1013,82 +849,25 @@ private def approxBranch2 (a : ApproxInput) (st : ApproxState) (item : WorkItem)
   | none => { st with ok := false }
   | some ch => approxBranch2Some a st item rest ch
 
-private theorem computableInPolyTime_bitsOrMask {γ : Type} {encIn : γ ↪ List Bool}
-    {n : γ → ℕ} {a b : γ → List Bool}
-    (hn : ComputableInPolyTime n encIn encUnary)
-    (ha : ComputableInPolyTime a encIn encBits)
-    (hb : ComputableInPolyTime b encIn encBits) :
-    ComputableInPolyTime
-      (fun x => (List.range (n x)).map fun i => (a x).getD i false || (b x).getD i false)
-      encIn encBits :=
-  mapToBitsWithInput (range.comp hn)
-    (bool_or' (bitsGetDWithInput (ha.comp (fst _ _)) (snd _ _) false)
-      (bitsGetDWithInput (hb.comp (fst _ _)) (snd _ _) false))
-
-private theorem computableInPolyTime_bitsAnyId {γ : Type} {encIn : γ ↪ List Bool}
-    {bs : γ → List Bool} (hbs : ComputableInPolyTime bs encIn encBits) :
-    ComputableInPolyTime (fun x => (bs x).any id) encIn encBool :=
-  bitsAnyWithInput (test := fun _ b => b) hbs (snd encIn encBool)
-
-private theorem computableInPolyTime_appendBagNode {γ : Type} {encIn : γ ↪ List Bool}
-    {n parentIdx : γ → ℕ} {nodes : γ → List TreeBagNode} {bagBits : γ → List Bool}
-    (hn : ComputableInPolyTime n encIn encUnary)
-    (hnds : ComputableInPolyTime nodes encIn (encList encTreeBagNode))
-    (hp : ComputableInPolyTime parentIdx encIn encUnary)
-    (hb : ComputableInPolyTime bagBits encIn encBits) :
-    ComputableInPolyTime
-      (fun x => nodes x ++ [TreeBagNode.mk (parentIdx x) (indicesOfBits (n x) (bagBits x))])
-      encIn (encList encTreeBagNode) :=
-  listAppend' hnds (cons' (encTreeBagNode_mk_polyTime (unary_to_binary.comp hp)
-    (computableInPolyTime_indicesOfBits_nat hn hb)) (const []))
-
-private theorem computableInPolyTime_pushWorkItem {γ : Type} {encIn : γ ↪ List Bool}
-    {nodes : γ → List TreeBagNode} {comp boundary : γ → List Bool} {rest : γ → List WorkItem}
-    (hnds : ComputableInPolyTime nodes encIn (encList encTreeBagNode))
-    (hc : ComputableInPolyTime comp encIn encBits)
-    (hb : ComputableInPolyTime boundary encIn encBits)
-    (hr : ComputableInPolyTime rest encIn (encList encWorkItem)) :
-    ComputableInPolyTime
-      (fun x => if (comp x).any id then
-        WorkItem.mk (nodes x).length (comp x) (boundary x) :: rest x else rest x)
-      encIn (encList encWorkItem) :=
-  ite' (computableInPolyTime_bitsAnyId hc)
-    (cons' (encWorkItem_mk_polyTime ((length_list encTreeBagNode).comp hnds) hc hb) hr) hr
-
 private theorem computableInPolyTime_approxBranch1 :
     ComputableInPolyTime
       (fun p : (ApproxInput × ApproxState) × (WorkItem × List WorkItem) =>
         approxBranch1 p.1.1 p.1.2 p.2.1 p.2.2)
       (encProd (encProd encApproxInput encApproxState) (encProd encWorkItem (encList encWorkItem)))
       encApproxState := by
-  let encL := encProd encApproxInput encApproxState
-  let encR := encProd encWorkItem (encList encWorkItem)
-  let encIn := encProd encL encR
-  have hn := encApproxInput_n_polyTime ((fst encApproxInput encApproxState).comp (fst encL encR))
-  have hnds := encApproxState_nodes_polyTime
-    ((snd encApproxInput encApproxState).comp (fst encL encR))
-  have hit := (fst encWorkItem (encList encWorkItem)).comp (snd encL encR)
-  have hrst := (snd encWorkItem (encList encWorkItem)).comp (snd encL encR)
-  have hfind := findWithInput (test := fun p v => p.2.1.comp.getD v false) (range.comp hn)
-    (bitsGetDWithInput ((encWorkItem_comp_polyTime hit).comp (fst _ _)) (snd _ _) false)
-  have hW' := mapToBitsWithInput
-    (f := fun q x => q.1.2.1.boundary.getD x false || decide (x = q.2))
-    (range.comp (hn.comp (fst encIn encUnary)))
-    (bool_or' (bitsGetDWithInput ((encWorkItem_boundary_polyTime hit).comp ((fst _ _).comp
-      (fst _ _))) (snd _ _) false) (decide_eq' (snd _ _) ((snd encIn encUnary).comp (fst _ _))))
-  have hC' := mapToBitsWithInput
-    (f := fun q x => q.1.2.1.comp.getD x false && decide (x ≠ q.2))
-    (range.comp (hn.comp (fst encIn encUnary)))
-    (bool_and' (bitsGetDWithInput ((encWorkItem_comp_polyTime hit).comp ((fst _ _).comp
-      (fst _ _))) (snd _ _) false) (decide_ne (snd _ _) ((snd encIn encUnary).comp (fst _ _))))
+  let encIn := encProd (encProd encApproxInput encApproxState)
+    (encProd encWorkItem (encList encWorkItem))
+  have hfind : ComputableInPolyTime
+      (fun p : (ApproxInput × ApproxState) × (WorkItem × List WorkItem) =>
+        (List.range p.1.1.n).find? fun v => p.2.1.comp.getD v false)
+      encIn (encSilentOption encUnary) := by polytime
+  have hnone : ComputableInPolyTime
+      (fun p : (ApproxInput × ApproxState) × (WorkItem × List WorkItem) =>
+        ApproxState.mk (p.1.2.nodes ++ [TreeBagNode.mk p.2.1.parentIdx
+          (indicesOfBits p.1.1.n p.2.1.boundary)]) p.2.2 true)
+      encIn encApproxState := by polytime
   refine (hfind.optionElimWithInput (body := fun p v => approxBranch1Some p.1.1 p.1.2 p.2.1 p.2.2 v)
-    (encApproxState_mk_polyTime (computableInPolyTime_appendBagNode hn hnds
-      (encWorkItem_parentIdx_polyTime hit) (encWorkItem_boundary_polyTime hit)) hrst (const true))
-    (encApproxState_mk_polyTime
-      (computableInPolyTime_appendBagNode (hn.comp (fst _ _)) (hnds.comp (fst _ _))
-        ((encWorkItem_parentIdx_polyTime hit).comp (fst _ _)) hW')
-      (computableInPolyTime_pushWorkItem (hnds.comp (fst _ _)) hC' hW' (hrst.comp (fst _ _)))
-      (const true))).of_enc_eq fun p => congrArg _ (by
+    hnone (by polytime [approxBranch1Some])).of_enc_eq fun p => congrArg _ (by
       dsimp only [approxBranch1, Function.comp_apply]
       cases (List.range p.1.1.n).find? fun v => p.2.1.comp.getD v false <;> rfl)
 
@@ -1098,71 +877,54 @@ private theorem computableInPolyTime_approxBranch2 :
         approxBranch2 p.1.1 p.1.2 p.2.1 p.2.2)
       (encProd (encProd encApproxInput encApproxState) (encProd encWorkItem (encList encWorkItem)))
       encApproxState := by
-  let encL := encProd encApproxInput encApproxState
-  let encR := encProd encWorkItem (encList encWorkItem)
-  let encIn := encProd encL encR
-  let encQ := encProd encIn encBalancedSepChoice
-  have ha := (fst encApproxInput encApproxState).comp (fst encL encR)
-  have hst := (snd encApproxInput encApproxState).comp (fst encL encR)
-  have hn := encApproxInput_n_polyTime ha
-  have hnds := encApproxState_nodes_polyTime hst
-  have hit := (fst encWorkItem (encList encWorkItem)).comp (snd encL encR)
-  have hrst := (snd encWorkItem (encList encWorkItem)).comp (snd encL encR)
-  have hch := snd encIn encBalancedSepChoice
-  have hsepQ := encBoundedSepResult_sep_polyTime (encBalancedSepChoice_result_polyTime hch)
-  have hsideQ := encBoundedSepResult_side_polyTime (encBalancedSepChoice_result_polyTime hch)
-  have hnQ := hn.comp (fst encIn encBalancedSepChoice)
-  have hndsQ := hnds.comp (fst encIn encBalancedSepChoice)
-  have hB := computableInPolyTime_bitsOrMask hnQ
-    ((encWorkItem_boundary_polyTime hit).comp (fst _ _)) hsepQ
-  have hW₁ := computableInPolyTime_bitsOrMask hnQ (encBalancedSepChoice_left_polyTime hch) hsepQ
-  have hW₂ := computableInPolyTime_bitsOrMask hnQ (encBalancedSepChoice_right_polyTime hch) hsepQ
-  have hCs := bool_and' (bitsGetDWithInput ((encWorkItem_comp_polyTime hit).comp ((fst _ _).comp
-    (fst _ _))) (snd _ _) false) (computableInPolyTime_boolNot (bitsGetDWithInput
-      (hsepQ.comp (fst _ _)) (snd _ _) false))
-  have hsd := bitsGetDWithInput (hsideQ.comp (fst encQ encUnary)) (snd _ _) false
-  have hC₁ := mapToBitsWithInput
-    (f := fun q x => q.1.2.1.comp.getD x false && !(q.2.result.sep.getD x false) &&
-      q.2.result.side.getD x false) (range.comp hnQ) (bool_and' hCs hsd)
-  have hC₂ := mapToBitsWithInput
-    (f := fun q x => q.1.2.1.comp.getD x false && !(q.2.result.sep.getD x false) &&
-      !(q.2.result.side.getD x false)) (range.comp hnQ)
-    (bool_and' hCs (computableInPolyTime_boolNot hsd))
-  have hwl₁ := computableInPolyTime_pushWorkItem hndsQ hC₂ hW₂ (hrst.comp (fst _ _))
-  refine ((computableInPolyTime_findBalancedSep.comp (encBalancedSepInput_mk_polyTime ha hit
-      (computableInPolyTime_indicesOfBits_unary hn (encWorkItem_boundary_polyTime hit))))
-    |>.optionElimWithInput (body := fun p ch => approxBranch2Some p.1.1 p.1.2 p.2.1 p.2.2 ch)
-      (encApproxState_mk_polyTime hnds (encApproxState_worklist_polyTime hst) (const false))
-      (encApproxState_mk_polyTime (computableInPolyTime_appendBagNode hnQ hndsQ
-        ((encWorkItem_parentIdx_polyTime hit).comp (fst _ _)) hB)
-        (computableInPolyTime_pushWorkItem hndsQ hC₁ hW₁ hwl₁) (const true)))
-    |>.of_enc_eq fun p => congrArg _ (by
+  let encIn := encProd (encProd encApproxInput encApproxState)
+    (encProd encWorkItem (encList encWorkItem))
+  have hfb := computableInPolyTime_findBalancedSep.comp
+    (by polytime : ComputableInPolyTime
+      (fun p : (ApproxInput × ApproxState) × (WorkItem × List WorkItem) =>
+        BalancedSepInput.mk p.1.1 p.2.1 (indicesOfBits p.1.1.n p.2.1.boundary))
+      encIn encBalancedSepInput)
+  have hnone : ComputableInPolyTime
+      (fun p : (ApproxInput × ApproxState) × (WorkItem × List WorkItem) =>
+        { p.1.2 with ok := false })
+      encIn encApproxState := by polytime
+  refine (hfb.optionElimWithInput (body := fun p ch => approxBranch2Some p.1.1 p.1.2 p.2.1 p.2.2 ch)
+    hnone (by polytime [approxBranch2Some])).of_enc_eq fun p => congrArg _ (by
       dsimp only [approxBranch2, Function.comp_apply]
       cases findBalancedSep p.1.1.n p.1.1.adj p.2.1.comp p.2.1.boundary
           (indicesOfBits p.1.1.n p.2.1.boundary) p.1.1.k p.1.1.maskLimit <;> rfl)
 
 /-- One worklist step `approxStep` is computable in polynomial time in unary `n`, `k`,
 `maskLimit`. -/
-theorem computableInPolyTime_approxStep :
+@[local fun_prop]
+private theorem computableInPolyTime_approxStep :
     ComputableInPolyTime
       (fun p : ApproxInput × ApproxState => approxStep p.1.n p.1.adj p.1.k p.1.maskLimit p.2)
       (encProd encApproxInput encApproxState) encApproxState := by
   let encIn := encProd encApproxInput encApproxState
-  have hwl := encApproxState_worklist_polyTime (snd encApproxInput encApproxState)
-  have ha := (fst encApproxInput encApproxState).comp (fst encIn encWorkItem)
-  have hpair := (fst encIn encWorkItem).prod
-    ((snd encIn encWorkItem).prod (((listTail encWorkItem).comp hwl).comp (fst _ _)))
-  have hlt := unary_lt' ((length_list encUnary).comp (computableInPolyTime_indicesOfBits_unary
-    (encApproxInput_n_polyTime ha) (encWorkItem_boundary_polyTime (snd encIn encWorkItem))))
-    (unary_add' (unary_mul' (const 3) (encApproxInput_k_polyTime ha)) (const 4))
-  have hcons := ite_decide hlt (computableInPolyTime_approxBranch1.comp hpair)
+  have hhead : ComputableInPolyTime
+      (fun p : ApproxInput × ApproxState => p.2.worklist.head?)
+      encIn (encSilentOption encWorkItem) := by polytime
+  have hpair : ComputableInPolyTime
+      (fun q : (ApproxInput × ApproxState) × WorkItem =>
+        (q.1, q.2, q.1.2.worklist.tail))
+      (encProd encIn encWorkItem)
+      (encProd encIn (encProd encWorkItem (encList encWorkItem))) := by polytime
+  have hcons := ite_decide
+    (by polytime : ComputableInPolyTime
+      (fun q : (ApproxInput × ApproxState) × WorkItem =>
+        decide ((indicesOfBits q.1.1.n q.2.boundary).length < 3 * q.1.1.k + 4))
+      (encProd encIn encWorkItem) encBool)
+    (computableInPolyTime_approxBranch1.comp hpair)
     (computableInPolyTime_approxBranch2.comp hpair)
-  refine (ite' (computableInPolyTime_boolNot (encApproxState_ok_polyTime (snd _ _))) (snd _ _)
-    ((listHead?WithInput hwl).optionElimWithInput (body := fun p item =>
+  refine (ite'
+    (by polytime : ComputableInPolyTime (fun p : ApproxInput × ApproxState => !p.2.ok)
+      encIn encBool)
+    (snd _ _) (hhead.optionElimWithInput (body := fun p item =>
       if (indicesOfBits p.1.n item.boundary).length < 3 * p.1.k + 4 then
         approxBranch1 p.1 p.2 item p.2.worklist.tail
-      else approxBranch2 p.1 p.2 item p.2.worklist.tail) (snd _ _) hcons)).of_enc_eq fun p =>
-    congrArg _ ?_
+      else approxBranch2 p.1 p.2 item p.2.worklist.tail) (snd _ _) hcons)).of_enc_eq
+    fun p => congrArg _ ?_
   dsimp only [Function.comp_apply, approxStep, approxBranch1, approxBranch1Some,
     approxBranch2, approxBranch2Some]
   split_ifs
@@ -1197,7 +959,8 @@ private theorem length_encApproxState_of_bound {n t : ℕ} {st : ApproxState}
 
 /-- **Polynomial-time budgeted treewidth 4-approximation:** `twApproxWithBudget` is computable in
 polynomial time when `n`, `k`, and `maskLimit` are given in unary. -/
-theorem computableInPolyTime_twApproxWithBudget :
+@[local fun_prop]
+private theorem computableInPolyTime_twApproxWithBudget :
     ComputableInPolyTime
       (fun a : ApproxInput => twApproxWithBudget a.n a.adj a.k a.maskLimit)
       encApproxInput (encSilentOption encRootedTreeList) := by
@@ -1236,10 +999,7 @@ theorem computableInPolyTime_twApproxWithBudget :
         refine (length_encApproxState_of_bound h).trans ?_
         gcongr)).1
   unfold twApproxWithBudget
-  exact ite' (bool_and' (encApproxState_ok_polyTime hfold)
-      ((listIsEmpty' encWorkItem).comp (encApproxState_worklist_polyTime hfold)))
-    (computableInPolyTime_optionSome encRootedTreeList
-      (encRootedTreeList_mk_polyTime (encApproxState_nodes_polyTime hfold))) (const none)
+  polytime
 
 /-! ### Section 5: Native Multi-Tape TM FPT certification via `iterateWhile` -/
 
@@ -1279,26 +1039,22 @@ private def searchFin : Option SearchState → RootedTreeList
   | none => { nodes := [{ parent := 0, bag := [] }] }
 
 private theorem computableInPolyTime_searchInit :
-    ComputableInPolyTime searchInit encGraph (encSilentOption encSearchState) :=
-  computableInPolyTime_optionSome encSearchState (encSearchState_mk_polyTime
-    ((length_list encNat).comp Graph.computableInPolyTime_distinctVertices)
-    Graph.computableInPolyTime_adjBits (const 0) (const 16) (const none))
+    ComputableInPolyTime searchInit encGraph (encSilentOption encSearchState) := by
+  polytime [searchInit]
 
 private theorem computableInPolyTime_searchStep :
     ComputableInPolyTime searchStep
       (encSilentOption encSearchState) (encSilentOption encSearchState) := by
-  have hn := encSearchState_n_polyTime (id' (encIn := encSearchState))
-  have hadj := encSearchState_adj_polyTime (id' (encIn := encSearchState))
-  have hk := encSearchState_k_polyTime (id' (encIn := encSearchState))
-  have hml := encSearchState_maskLimit_polyTime (id' (encIn := encSearchState))
-  have hnores := (computableInPolyTime_twApproxWithBudget.comp
-    (encApproxInput_mk_polyTime hn hadj hk hml)).optionElimWithInput
-      (body := fun st R => some { st with result := some R })
-      (computableInPolyTime_optionSome encSearchState (encSearchState_mk_polyTime hn hadj
-        (unary_add' hk (const 1)) (unary_mul' (const 8) hml) (const none)))
-      (computableInPolyTime_optionSome encSearchState (encSearchState_mk_polyTime
-        (hn.comp (fst _ _)) (hadj.comp (fst _ _)) (hk.comp (fst _ _)) (hml.comp (fst _ _))
-        (computableInPolyTime_optionSome encRootedTreeList (snd _ _))))
+  have htw := computableInPolyTime_twApproxWithBudget.comp
+    (by polytime : ComputableInPolyTime
+      (fun st : SearchState => ApproxInput.mk st.n st.adj st.k st.maskLimit)
+      encSearchState encApproxInput)
+  have hnone : ComputableInPolyTime
+      (fun st : SearchState =>
+        some { st with k := st.k + 1, maskLimit := 8 * st.maskLimit, result := none })
+      encSearchState (encSilentOption encSearchState) := by polytime
+  have hnores := htw.optionElimWithInput
+    (body := fun st R => some { st with result := some R }) hnone (by polytime)
   have hbody : ComputableInPolyTime searchStepSome encSearchState
       (encSilentOption encSearchState) :=
     ((encSearchState_result_polyTime id').optionElimWithInput
