@@ -70,7 +70,7 @@ private theorem alternatingVerifier_iff_exists_boundedATM (first : Bool) :
       obtain ⟨_, _, hs⟩ := hspec a
       simpa only [hps, Nat.add_sub_cancel] using hs coins
   · rintro ⟨T, hT, k, State, hfin, atm, hfirst, hdec, hswitch⟩
-    letI : Finite State := hfin
+    let : Finite State := hfin
     -- Extract the pointwise upper bound `C c * (X + 1)^d`, including at input length zero.
     obtain ⟨p, hp⟩ := (PolyBounded.of_polynomiallyBounded id hT).exists_polynomial
     let width (a : α) := p.eval (enc a).length
