@@ -40,14 +40,12 @@ open Cslib Cslib.IdealCipher Cslib.OracleComp Cslib.Probability
 private theorem card_bitString_four : Fintype.card (BitString 4) = 16 := by
   simp
 
-private theorem bitString_add_self (x : BitString 4) : x + x = 0 := BitString.add_self x
-
 /-- Davies–Meyer over 4-bit blocks (`|B| = 16`): a `1`-query free-start collision finder wins
 with probability strictly less than `1` (`2 · C(3, 2) / 16 = 6 / 16`). -/
 theorem daviesMeyer_bitString_collision_lt_one (v₀ : BitString 4) {A : CollisionFinder _ _}
     (hQ : A.IsQueryBounded 1) :
     Pr[collisionGame (pgvCompress v₀ daviesMeyerScheme) A] < 1 := by
-  refine (pgvGroup1_collision_le bitString_add_self v₀ daviesMeyerScheme_mem_pgvGroup1 hQ).trans_lt
+  refine (pgvGroup1_collision_le BitString.add_self v₀ daviesMeyerScheme_mem_pgvGroup1 hQ).trans_lt
     ?_
   rw [card_bitString_four]
   norm_num
@@ -58,7 +56,7 @@ theorem miyaguchiPreneel_bitString_preimage_lt_one (v₀ σ : BitString 4)
     {A : ProbOracleComp (Spec (BitString 4) (BitString 4)) (BitString 4 × BitString 4)}
     (hQ : A.IsQueryBounded 6) :
     Pr[pgvPreimageGame (pgvCompress v₀ miyaguchiPreneelScheme) σ A] < 1 := by
-  refine (pgvGroup1_preimage_le bitString_add_self v₀ σ
+  refine (pgvGroup1_preimage_le BitString.add_self v₀ σ
     miyaguchiPreneelScheme_mem_pgvGroup1 hQ).trans_lt ?_
   rw [card_bitString_four]
   norm_num
