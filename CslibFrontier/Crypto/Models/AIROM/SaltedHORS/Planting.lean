@@ -151,17 +151,6 @@ public theorem plantKey_eq_blindOracle [DecidableEq Salt] [DecidableEq K]
     · simp [ha, hx, show rev qi ≠ some qx from fun hr => hx (hag qi qx hr).symm]
   · simp [ha]
 
-private theorem rev_eq_none_of_firstUncovered {S : Msg → Fin k → Fin t} {log : List Msg}
-    {rev : Fin t → Option K} (hcov : RevCovers S log rev) {m : Msg} {j : Fin k}
-    (hj : firstUncovered S log m = some j) : rev (S m j) = none := by
-  have hspec := firstUncovered_spec hj
-  cases hr : rev (S m j) with
-  | none => rfl
-  | some x =>
-    have hex : (rev (S m j)).isSome = true := by simp [hr]
-    obtain ⟨m', hm', j', heq⟩ := (hcov (S m j)).mp hex
-    exact absurd heq (hspec m' hm' j')
-
 /-! ### Conditional Secret-Key Distribution `skDist` -/
 
 /-- Product distribution on `Fin t -> K` fixing revealed coordinates to `rev` and sampling all
@@ -208,8 +197,8 @@ public theorem skDist_marginal_eq [Fintype K] [Nonempty K] [DecidableEq K]
       mul_ite, mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
   simp_rw [hinner, ← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
 
-/-- Revealing the coordinates of `m` from `sk₀ ~ skDist rev` and resampling the remaining
-unrevealed coordinates from `skDist (revealRev S rev m sk₀)` has marginal distribution
+/-- Revealing the coordinates of `m` from `sk0 ~ skDist rev` and resampling the remaining
+unrevealed coordinates from `skDist (revealRev S rev m sk0)` has marginal distribution
 `skDist rev`. -/
 public theorem skDist_bind_reveal [Fintype K] [Nonempty K]
     (S : Msg → Fin k → Fin t) (rev : Fin t → Option K) (m : Msg) :
@@ -309,7 +298,8 @@ public theorem prob_run_le_latch_add {Q R α : Type}
 /-! ### Unrevealed Secret-Key Hit and Guess Bound -/
 
 /-- `ENNReal` single-coordinate marginal of `skDist` on any unrevealed index. -/
-theorem skDist_marginal_ennreal [Fintype K] [Nonempty K] [DecidableEq K]
+-- game-spelling: exempt[ennreal-in-signature] (private-imported PMF bridge)
+public theorem skDist_marginal_ennreal [Fintype K] [Nonempty K] [DecidableEq K]
     (rev : Fin t → Option K) {i : Fin t} (hi : rev i = none) (x : K) :
     ∑ sk : Fin t → K, skDist rev sk * (if sk i = x then (1 : ℝ≥0∞) else 0) =
       1 / (Fintype.card K : ℝ≥0∞) := by
@@ -323,6 +313,21 @@ theorem skDist_marginal_ennreal [Fintype K] [Nonempty K] [DecidableEq K]
     by_cases hs : sk i = x
     · simp [hs]
     · simp [hs]
+
+private theorem expect_tsum_le_of_pointwise {α : Type} [Fintype K] [Nonempty K]
+    (rev : Fin t → Option K) (μ : PMF α) (f : (Fin t → K) → α → ℝ≥0∞) (b : ℝ≥0∞)
+    (hf : ∀ v ∈ μ.support, ∑ sk : Fin t → K, skDist rev sk * f sk v ≤ b) :
+    ∑ sk : Fin t → K, skDist rev sk * ∑' v, μ v * f sk v ≤ b := by
+  simp_rw [← ENNReal.tsum_mul_left]
+  rw [← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
+  refine (tsum_le_tsum (g := fun v => μ v * b) fun v => ?_).trans_eq
+    (by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul])
+  by_cases hv : v ∈ μ.support
+  · rw [show (∑ sk, skDist rev sk * (μ v * f sk v)) = μ v * ∑ sk, skDist rev sk * f sk v by
+        rw [Finset.mul_sum]
+        exact Finset.sum_congr rfl fun sk _ => mul_left_comm _ _ _]
+    exact mul_le_mul_right (hf v hv) _
+  · simp [(PMF.apply_eq_zero_iff _ _).mpr hv]
 
 private theorem expect_unrevHit_single_le [DecidableEq Salt] [Fintype K] [Nonempty K]
     [DecidableEq K] (a : Salt) (rev : Fin t → Option K) (q : Salt × Fin t × K) :
@@ -341,7 +346,8 @@ private theorem expect_unrevHit_single_le [DecidableEq Salt] [Fintype K] [Nonemp
 
 /-- Expected probability over `skDist rev` that an `n`-query-bounded program hits `unrevHit`
 against `blindOracle a y H rev` is at most `n / |K|`. -/
-theorem expect_latch_unrevHit_le
+-- game-spelling: exempt[ennreal-in-signature] (private-imported PMF bridge)
+public theorem expect_latch_unrevHit_le
     [DecidableEq Salt] [Fintype K] [Nonempty K] [DecidableEq K]
     (a : Salt) (y : Fin t → R) (H : Salt × Fin t × K → R) (rev : Fin t → Option K)
     {α : Type} {p : ProbOracleComp (fun _ : Salt × Fin t × K => R) α} {n : ℕ}
@@ -388,21 +394,10 @@ theorem expect_latch_unrevHit_le
       simp only [List.map_cons, List.sum_cons, mul_add, Finset.sum_add_distrib, List.length_cons]
       refine (add_le_add (expect_unrevHit_single_le a rev hd.1) ih).trans_eq ?_
       simp only [div_eq_mul_inv, ← add_mul, Nat.cast_add, Nat.cast_one, add_comm]
-  simp_rw [hlog, ← ENNReal.tsum_mul_left]
-  rw [← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
-  refine (tsum_le_tsum (g := fun z => μ z * ((n : ℝ≥0∞) / (Fintype.card K : ℝ≥0∞)))
-    fun z => ?_).trans_eq (by rw [ENNReal.tsum_mul_right, μ.tsum_coe, one_mul])
-  by_cases hz : z ∈ μ.support
-  · rw [show (∑ sk : Fin t → K, skDist rev sk * (μ z *
-        if z.2.any (fun e => unrevHit a sk rev e.1) = true then (1 : ℝ≥0∞) else 0)) =
-        μ z * ∑ sk : Fin t → K, skDist rev sk *
-          if z.2.any (fun e => unrevHit a sk rev e.1) = true then (1 : ℝ≥0∞) else 0 by
-      rw [Finset.mul_sum]
-      exact Finset.sum_congr rfl fun sk _ => mul_left_comm _ _ _]
-    refine mul_le_mul_right ((Finset.sum_le_sum fun sk _ =>
-      mul_le_mul_right (hany sk z.2) _).trans ((hlist z.2).trans ?_)) _
-    exact ENNReal.div_le_div_right (Nat.cast_le.mpr (hp.length_runLog_le O z hz)) _
-  · simp [(μ.apply_eq_zero_iff z).mpr hz]
+  simp_rw [hlog]
+  exact expect_tsum_le_of_pointwise rev μ _ _ fun z hz =>
+    ((Finset.sum_le_sum fun sk _ => mul_le_mul_right (hany sk z.2) _).trans (hlist z.2)).trans
+      (ENNReal.div_le_div_right (Nat.cast_le.mpr (hp.length_runLog_le O z hz)) _)
 
 /-- `ENNReal` forgery guess indicator for `hitKeyMass` on message `m` and signature `sig`. -/
 -- game-spelling: exempt[ennreal-in-signature] (private-imported PMF bridge)
@@ -501,26 +496,20 @@ private theorem expect_forge_guess_le
   | none => simp
   | some j =>
     by_cases hm : m ∉ log
-    · rw [← skDist_marginal_ennreal rev (rev_eq_none_of_firstUncovered hcov hj) (sig j)]
-      refine le_of_eq (Finset.sum_congr rfl fun sk _ => ?_)
-      by_cases hs : sk (S m j) = sig j
-      · simp [hm, hs]
-      · simp [hm, hs, Ne.symm]
+    · have hnone : rev (S m j) = none := match hr : rev (S m j) with
+        | none => rfl
+        | some _ => absurd ((hcov (S m j)).mp (by simp [hr]))
+            fun ⟨m', hm', j', heq⟩ => firstUncovered_spec hj m' hm' j' heq
+      rw [← skDist_marginal_ennreal rev hnone (sig j)]
+      exact (Finset.sum_congr rfl fun sk _ => by simp [hm, @eq_comm K (sig j)]).le
     · simp [hm]
 
-private theorem expect_hitKeyMass_reveal_eq
-    [Fintype K] [Nonempty K] [DecidableEq Salt] [DecidableEq K] [DecidableEq Msg]
-    (S : Msg → Fin k → Fin t) (a : Salt) (y : Fin t → R) (H : Salt × Fin t × K → R)
-    (B : HorsChallenge Salt t k K R State →
-      ProbOracleComp (fun _ : Salt × Fin t × K => R) (HorsQuery Msg k K State))
-    (rem' : ℕ) (log : List Msg) (rev : Fin t → Option K) (m : Msg) (st' : State) :
-    ∑ sk : Fin t → K, skDist rev sk *
-      hitKeyMass S a y H B rem' (m :: log) (revealRev S rev m sk)
-        (some (st', horsSign S sk m)) sk =
-    ∑ sk₀ : Fin t → K, skDist rev sk₀ *
-      ∑ sk₁ : Fin t → K, skDist (revealRev S rev m sk₀) sk₁ *
-        hitKeyMass S a y H B rem' (m :: log) (revealRev S rev m sk₀)
-          (some (st', horsSign S sk₀ m)) sk₁ := by
+private theorem sum_skDist_reveal_eq [Fintype K] [Nonempty K]
+    (S : Msg → Fin k → Fin t) (rev : Fin t → Option K) (m : Msg)
+    (g : (Fin t → Option K) → (Fin k → K) → (Fin t → K) → ℝ≥0∞) :
+    ∑ sk, skDist rev sk * g (revealRev S rev m sk) (horsSign S sk m) sk =
+      ∑ sk₀, skDist rev sk₀ * ∑ sk₁, skDist (revealRev S rev m sk₀) sk₁ *
+        g (revealRev S rev m sk₀) (horsSign S sk₀ m) sk₁ := by
   conv_lhs => rw [← skDist_bind_reveal S rev m]
   simp_rw [PMF.bind_apply, tsum_fintype, Finset.sum_mul]
   rw [Finset.sum_comm]
@@ -529,32 +518,16 @@ private theorem expect_hitKeyMass_reveal_eq
   refine Finset.sum_congr rfl fun sk₁ _ => ?_
   rw [mul_assoc]
   by_cases hs : sk₁ ∈ (skDist (revealRev S rev m sk₀)).support
-  · have hag := mem_support_skDist_agrees hs
-    have hsig : horsSign S sk₁ m = horsSign S sk₀ m := funext fun j =>
-      hag (S m j) (sk₀ (S m j))
+  · have hsig : horsSign S sk₁ m = horsSign S sk₀ m := funext fun j =>
+      mem_support_skDist_agrees hs (S m j) (sk₀ (S m j))
         (by simp [revealRev, show ∃ j', S m j' = S m j from ⟨j, rfl⟩])
     have hrev : revealRev S rev m sk₁ = revealRev S rev m sk₀ := funext fun i => by
       unfold revealRev
       split_ifs with h
-      · obtain ⟨j, rfl⟩ := h
-        exact congrArg some (congrFun hsig j)
+      · exact h.elim fun j hj => hj ▸ congrArg some (congrFun hsig j)
       · rfl
     rw [hrev, hsig]
   · simp [(PMF.apply_eq_zero_iff _ _).mpr hs]
-
-private theorem expect_tsum_le_of_pointwise {α : Type} [Fintype K] [Nonempty K]
-    (rev : Fin t → Option K) (μ : PMF α) (f : (Fin t → K) → α → ℝ≥0∞) (b : ℝ≥0∞)
-    (hf : ∀ v, ∑ sk : Fin t → K, skDist rev sk * f sk v ≤ b) :
-    ∑ sk : Fin t → K, skDist rev sk * ∑' v, μ v * f sk v ≤ b := by
-  simp_rw [← ENNReal.tsum_mul_left]
-  rw [← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
-  refine (tsum_le_tsum (g := fun v => μ v * b) fun v => ?_).trans_eq
-    (by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul])
-  rw [show (∑ sk, skDist rev sk * (μ v * f sk v)) =
-      μ v * ∑ sk, skDist rev sk * f sk v by
-        rw [Finset.mul_sum]
-        exact Finset.sum_congr rfl fun sk _ => mul_left_comm _ _ _]
-  exact mul_le_mul_right (hf v) _
 
 /-- Expectation of `hitKeyMass` over `skDist rev` is at most `((rem + 1) * T + 1) / |K|`. -/
 -- game-spelling: exempt[ennreal-in-signature] (private-imported PMF bridge)
@@ -565,11 +538,8 @@ public theorem expect_hitKeyMass_le [DecidableEq Salt] [Fintype K] [Nonempty K] 
     (hB : ∀ c, (B c).IsQueryBounded T) :
     ∀ rem log rev st, RevCovers S log rev →
       ∑ sk : Fin t → K, skDist rev sk * hitKeyMass S a y H B rem log rev st sk ≤
-        (((rem + 1) * T + 1 : ℕ) : ℝ≥0∞) / (Fintype.card K : ℝ≥0∞) := by
-  intro rem
-  induction rem with
-  | zero =>
-    intro log rev st hcov
+        (((rem + 1) * T + 1 : ℕ) : ℝ≥0∞) / (Fintype.card K : ℝ≥0∞)
+  | rem, log, rev, st, hcov => by
     unfold hitKeyMass
     simp_rw [mul_add, Finset.sum_add_distrib]
     have h1 := expect_latch_unrevHit_le a y H rev (hB ⟨a, y, st⟩)
@@ -577,42 +547,31 @@ public theorem expect_hitKeyMass_le [DecidableEq Salt] [Fintype K] [Nonempty K] 
       (ProbComp.eval ((B ⟨a, y, st⟩).run fun q => pure (blindOracle a y H rev q)))
       (fun sk resp => match resp with
         | .forge m sig => hitKeyForgeTerm S log sk m sig
-        | .sign _ _ => 0)
-      (1 / (Fintype.card K : ℝ≥0∞)) fun resp => by
-        cases resp with
-        | forge m sig => exact expect_forge_guess_le hcov m sig
-        | sign _ _ => simp
-    exact (add_le_add h1 h2).trans_eq (by
-      simp only [zero_add, one_mul, div_eq_mul_inv, Nat.cast_add, Nat.cast_one, add_mul])
-  | succ rem' ih =>
-    intro log rev st hcov
-    unfold hitKeyMass
-    simp_rw [mul_add, Finset.sum_add_distrib]
-    have h1 := expect_latch_unrevHit_le a y H rev (hB ⟨a, y, st⟩)
-    have h2 := expect_tsum_le_of_pointwise rev
-      (ProbComp.eval ((B ⟨a, y, st⟩).run fun q => pure (blindOracle a y H rev q)))
-      (fun sk resp => match resp with
-        | .forge m sig => hitKeyForgeTerm S log sk m sig
-        | .sign m st' =>
-          hitKeyMass S a y H B rem' (m :: log) (revealRev S rev m sk)
-            (some (st', horsSign S sk m)) sk)
-      ((((rem' + 1) * T + 1 : ℕ) : ℝ≥0∞) / (Fintype.card K : ℝ≥0∞)) fun resp => by
+        | .sign m st' => match rem with
+          | 0 => 0
+          | rem' + 1 =>
+            hitKeyMass S a y H B rem' (m :: log) (revealRev S rev m sk)
+              (some (st', horsSign S sk m)) sk)
+      (((rem * T + 1 : ℕ) : ℝ≥0∞) / (Fintype.card K : ℝ≥0∞)) fun resp _ => by
         cases resp with
         | forge m sig =>
           exact (expect_forge_guess_le hcov m sig).trans
             (ENNReal.div_le_div_right (by exact_mod_cast Nat.succ_le_succ (Nat.zero_le _)) _)
         | sign m st' =>
-          dsimp only
-          rw [expect_hitKeyMass_reveal_eq]
-          refine (Finset.sum_le_sum fun sk₀ _ => mul_le_mul_right
-            (ih (m :: log) (revealRev S rev m sk₀) (some (st', horsSign S sk₀ m))
-              (revCovers_reveal hcov m sk₀)) _).trans_eq ?_
-          rw [← Finset.sum_mul, show ∑ sk₀, skDist rev sk₀ = 1 by
-            simpa [tsum_fintype] using (skDist rev).tsum_coe, one_mul]
+          cases rem with
+          | zero => simp
+          | succ rem' =>
+            dsimp only
+            rw [sum_skDist_reveal_eq S rev m
+              (fun r s sk => hitKeyMass S a y H B rem' (m :: log) r (some (st', s)) sk)]
+            refine (Finset.sum_le_sum fun sk₀ _ => mul_le_mul_right
+              (expect_hitKeyMass_le S a y H hB rem' (m :: log) (revealRev S rev m sk₀)
+                (some (st', horsSign S sk₀ m)) (revCovers_reveal hcov m sk₀)) _).trans_eq ?_
+            rw [← Finset.sum_mul, show ∑ sk₀, skDist rev sk₀ = 1 by
+              simpa [tsum_fintype] using (skDist rev).tsum_coe, one_mul]
     exact (add_le_add h1 h2).trans_eq (by
-      simp only [div_eq_mul_inv, ← add_mul]
-      congr 1
-      exact_mod_cast (by ring : T + ((rem' + 1) * T + 1) = (rem' + 1 + 1) * T + 1))
+      simp only [div_eq_mul_inv, ← add_mul, ← Nat.cast_add]
+      exact congrArg (· * _) (congrArg Nat.cast (by ring : T + (rem * T + 1) = (rem + 1) * T + 1)))
 
 end Planting
 
