@@ -129,7 +129,7 @@ variable [AddCommGroup G] [Module (ZMod q) G]
     let t ← ProbOracleComp.query ⟨a, pkS, pkR, eph, dhS, dhE, .tag c⟩
     signcryptInsiderStage2 B a skS pkS pkR st ⟨eph, c, t⟩
 
-variable [Fintype Salt] [Nonempty Salt] [NeZero q]
+variable [Fintype Salt] [Nonempty Salt]
 
 /-- Single-challenge insider-sender real experiment selecting the challenge message via `sel`. -/
 @[expose] public noncomputable def signcryptInsiderRealSelExperiment
@@ -172,10 +172,11 @@ bitstrings. -/
   signcryptInsiderBlindBody B a skS (skS • g) (skR • g) (e • g) uBody uTag
 
 /-- Single-challenge insider-sender uniform-ciphertext experiment drawing `ephPK <- G` uniformly. -/
-@[expose] public noncomputable def signcryptInsiderUniformExperiment [Fintype G] [Nonempty G]
+@[expose] public noncomputable def signcryptInsiderUniformExperiment [Fintype G]
     (q : ℕ) [NeZero q] [Module (ZMod q) G] (g : G)
     (B : SigncryptInsiderOnline Salt G State Req q n) :
     ProbOracleComp (fun _ : SigncryptDomain Salt G n => BitString n) Bool := do
+  have : Nonempty G := ⟨0⟩
   let a ← ProbOracleComp.sample ($ᵗ Salt)
   let skS ← ProbOracleComp.sample ($ᵗ ZMod q)
   let skR ← ProbOracleComp.sample ($ᵗ ZMod q)
@@ -205,7 +206,7 @@ variable [DecidableEq Salt] [Fintype G] [DecidableEq G]
   airomGame (signcryptInsiderIdealExperiment q g) A
 
 /-- `AI-ROM` insider-sender uniform-ciphertext game. -/
-@[expose] public noncomputable def signcryptInsiderUniformGame [Nonempty G] {S : ℕ}
+@[expose] public noncomputable def signcryptInsiderUniformGame {S : ℕ}
     (q : ℕ) [NeZero q] [Module (ZMod q) G] (g : G)
     (A : SigncryptInsiderAdversary Salt G State Req q n S) : Game :=
   airomGame (signcryptInsiderUniformExperiment q g) A

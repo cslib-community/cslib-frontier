@@ -237,9 +237,9 @@ private theorem abs_unfixed_insiderRealSel_sub_ideal_le
   refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
   refine abs_run_sub_le_trace_mem (Function.extend emb f H) H
     (signcryptEphEmit a (skS • g) (skR • g) (e • g) (skS • (skR • g))) ((e * skR) • g)
-    (fun d _ hnot => Function.extend_apply' _ _ _ (signcryptChallEmb_notMem_range fun h =>
-      hnot (by simp [signcryptEphEmit, h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1,
-        h.2.2.2.2.2]))) _
+    (fun d _ hnot => Function.extend_apply' _ _ _ (signcryptChallEmb_notMem_range fun h => by
+      rcases h with ⟨h1, h2, h3, h4, h5, h6⟩
+      exact hnot (by simp [signcryptEphEmit, h1, h2, h3, h4, h5, h6]))) _
 
 private theorem bfrom_insider_pt_le [Fintype Salt] [DecidableEq Salt]
     [AddCommGroup G] [Fintype G] [DecidableEq G] [Module (ZMod q) G] {P : ℕ}
@@ -414,7 +414,7 @@ variable {Salt G State Req : Type} {q n P T : ℕ}
 
 /-- When `e |-> e * g` is bijective, insider-sender ideal and uniform-ciphertext experiments induce
 identical `BF-ROM` games. -/
-public theorem bfrom_signcrypt_insiderIdeal_eq_uniform_of_bijective [Nonempty G]
+public theorem bfrom_signcrypt_insiderIdeal_eq_uniform_of_bijective
     (O : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) P)
     {g : G} (hbij : Function.Bijective (fun x : ZMod q => x • g))
     (B : SigncryptInsiderOnline Salt G State Req q n) :
@@ -490,7 +490,7 @@ public theorem bfrom_signcrypt_insiderRealIdeal_le_cdh
 
 /-- **BF-ROM Insider-Sender `IND$-CPA` Uniform-Ciphertext Bound** (when `e |-> e * g` is
 bijective). -/
-public theorem bfrom_signcrypt_insiderUniform_le_hit [Nonempty G]
+public theorem bfrom_signcrypt_insiderUniform_le_hit
     (O : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) P)
     {g : G} (hbij : Function.Bijective (fun x : ZMod q => x • g))
     (B : SigncryptInsiderOnline Salt G State (BitString n) q n) :

@@ -60,13 +60,27 @@ private noncomputable def unsaltedForgeEmb [Fintype G]
     rw [Fintype.card_fun, Fintype.card_prod, BitString.card, ← pow_mul, mul_comm]
     exact Nat.pow_le_pow_right two_pos hS)
 
+private theorem invFun_mul_smul [AddCommGroup G] (q : ℕ) [Module (ZMod q) G]
+    (g : G) (a b : ZMod q) :
+    (Function.invFun (fun k : ZMod q => k • g) (a • g) *
+      Function.invFun (fun k : ZMod q => k • g) (b • g)) • g = a • (b • g) := by
+  have ha : Function.invFun (fun k : ZMod q => k • g) (a • g) • g = a • g :=
+    Function.invFun_eq (f := fun k : ZMod q => k • g) ⟨a, rfl⟩
+  have hb : Function.invFun (fun k : ZMod q => k • g) (b • g) • g = b • g :=
+    Function.invFun_eq (f := fun k : ZMod q => k • g) ⟨b, rfl⟩
+  calc _ = Function.invFun (fun k : ZMod q => k • g) (a • g) •
+          (Function.invFun (fun k : ZMod q => k • g) (b • g) • g) := mul_smul ..
+    _ = (Function.invFun (fun k : ZMod q => k • g) (a • g) * b) • g := by rw [hb, mul_smul]
+    _ = b • (Function.invFun (fun k : ZMod q => k • g) (a • g) • g) := by rw [mul_comm, mul_smul]
+    _ = a • (b • g) := by rw [ha, smul_comm]
+
 private noncomputable def unsaltedForgeTable [AddCommGroup G] (q : ℕ) [Module (ZMod q) G]
     (g : G) (H : SigncryptDomain Unit G n → BitString n) : G × G → BitString n :=
   open scoped Classical in
-  fun p =>
-    let x := Function.invFun (fun k : ZMod q => k • g) p.1
-    let y := Function.invFun (fun k : ZMod q => k • g) p.2
-    H ⟨(), p.1, p.2, 0, (x * y) • g, 0, .tag (fun _ => false)⟩
+  fun ⟨pkS, pkR⟩ =>
+    let x := Function.invFun (fun k : ZMod q => k • g) pkS
+    let y := Function.invFun (fun k : ZMod q => k • g) pkR
+    H ⟨(), pkS, pkR, 0, (x * y) • g, 0, .tag (fun _ => false)⟩
 
 /-- Zero-RO-query preprocessing adversary against unsalted (`Salt = Unit`) signcryption storing the
 forged tag for ciphertext `(0, 0, tag)` across all `(pkS, pkR) : G x G` in
@@ -109,12 +123,9 @@ RO queries, and `qOps >= 1` oracle query, `unsaltedSigncryptForgeAdversary` wins
 `signcryptIntCtxtGame` with probability `1`. -/
 public theorem succProbability_unsaltedSigncrypt_intCtxt_eq_one
     [AddCommGroup G] [Fintype G] [DecidableEq G] [Module (ZMod q) G] [NeZero q]
-    {g : G} (hgen : Function.Injective (fun x : ZMod q => x • g))
-    (q' : ℕ) (hS : Fintype.card G * Fintype.card G * n ≤ S) :
+    (g : G) (q' : ℕ) (hS : Fintype.card G * Fintype.card G * n ≤ S) :
     (Game.succProbability (signcryptIntCtxtGame q g (q' + 1)
       (unsaltedSigncryptForgeAdversary (n := n) q g hS)) : ℝ) = 1 := by
-  have hinv (x : ZMod q) : Function.invFun (fun k : ZMod q => k • g) (x • g) = x :=
-    Function.leftInverse_invFun hgen x
   have hgame : signcryptIntCtxtGame q g (q' + 1)
       (unsaltedSigncryptForgeAdversary (n := n) q g hS) = PMF.pure true := by
     simp only [signcryptIntCtxtGame, airomGame, signcryptIntCtxtExperiment, signcryptIntCtxtLoop,
@@ -131,7 +142,7 @@ public theorem succProbability_unsaltedSigncrypt_intCtxt_eq_one
         (unsaltedForgeEmb hS (unsaltedForgeTable q g H)) (skS • g, skR • g) =
         H ⟨(), skS • g, skR • g, 0, skR • (skS • g), skR • (0 : G), .tag (fun _ => false)⟩ := by
       rw [Function.leftInverse_invFun (unsaltedForgeEmb hS).injective]
-      simp only [unsaltedForgeTable, hinv, smul_zero, smul_smul, mul_comm]
+      simp only [unsaltedForgeTable, invFun_mul_smul, smul_zero, smul_comm skS skR g]
     rw [htag]
     cases q' with
     | zero => simp [signcryptIntCtxtLoop, run_pure, ProbComp.eval_pure]
@@ -143,14 +154,11 @@ RO queries, and `qOps >= 1`, `unsaltedSigncryptForgeAdversary` distinguishes rea
 `IND-CCA` with exact advantage `1`. -/
 public theorem advantage_unsaltedSigncrypt_indCca_eq_one
     [AddCommGroup G] [Fintype G] [DecidableEq G] [Module (ZMod q) G] [NeZero q]
-    {g : G} (hgen : Function.Injective (fun x : ZMod q => x • g))
-    (q' : ℕ) (hS : Fintype.card G * Fintype.card G * n ≤ S) :
+    (g : G) (q' : ℕ) (hS : Fintype.card G * Fintype.card G * n ≤ S) :
     (Game.advantage
       (signcryptCcaRealGame q g (q' + 1) (unsaltedSigncryptForgeAdversary (n := n) q g hS))
       (signcryptCcaIdealGame q g (q' + 1) (unsaltedSigncryptForgeAdversary (n := n) q g hS)) : ℝ) =
       1 := by
-  have hinv (x : ZMod q) : Function.invFun (fun k : ZMod q => k • g) (x • g) = x :=
-    Function.leftInverse_invFun hgen x
   have hreal : signcryptCcaRealGame q g (q' + 1)
       (unsaltedSigncryptForgeAdversary (n := n) q g hS) = PMF.pure true := by
     simp only [signcryptCcaRealGame, airomGame, signcryptCcaRealExperiment, signcryptCcaRealLoop,
@@ -167,7 +175,7 @@ public theorem advantage_unsaltedSigncrypt_indCca_eq_one
         (unsaltedForgeEmb hS (unsaltedForgeTable q g H)) (skS • g, skR • g) =
         H ⟨(), skS • g, skR • g, 0, skR • (skS • g), skR • (0 : G), .tag (fun _ => false)⟩ := by
       rw [Function.leftInverse_invFun (unsaltedForgeEmb hS).injective]
-      simp only [unsaltedForgeTable, hinv, smul_zero, smul_smul, mul_comm]
+      simp only [unsaltedForgeTable, invFun_mul_smul, smul_zero, smul_comm skS skR g]
     rw [htag]
     cases q' with
     | zero => simp [signcryptCcaRealLoop, run_query, pure_bind, ProbComp.eval_pure]
@@ -202,11 +210,11 @@ private noncomputable def unsaltedInsiderTable [AddCommGroup G] (q : ℕ) [Modul
     (g : G) (H : SigncryptDomain Unit G (n + 1) → BitString (n + 1)) :
     G × G × G → Bool :=
   open scoped Classical in
-  fun p =>
-    let x := Function.invFun (fun k : ZMod q => k • g) p.1
-    let y := Function.invFun (fun k : ZMod q => k • g) p.2.1
-    let z := Function.invFun (fun k : ZMod q => k • g) p.2.2
-    H ⟨(), p.1, p.2.1, p.2.2, (x * y) • g, (z * y) • g, .pad⟩ 0
+  fun ⟨pkS, pkR, ephPK⟩ =>
+    let x := Function.invFun (fun k : ZMod q => k • g) pkS
+    let y := Function.invFun (fun k : ZMod q => k • g) pkR
+    let z := Function.invFun (fun k : ZMod q => k • g) ephPK
+    H ⟨(), pkS, pkR, ephPK, (x * y) • g, (z * y) • g, .pad⟩ 0
 
 /-- Zero-RO-query preprocessing adversary against unsalted (`Salt = Unit`) insider-sender
 left-vs-right `IND-CPA` storing the 1-bit pad table across `G x G x G` in `S >= |G|^3` bits. -/
@@ -239,8 +247,7 @@ public noncomputable def unsaltedSigncryptInsiderAdversary
 and zero online RO queries, `unsaltedSigncryptInsiderAdversary` achieves exact advantage `1`. -/
 public theorem advantage_unsaltedSigncrypt_insiderLR_eq_one
     [AddCommGroup G] [Fintype G] [DecidableEq G] [Module (ZMod q) G] [NeZero q]
-    {g : G} (hgen : Function.Injective (fun x : ZMod q => x • g))
-    (hS : Fintype.card G * Fintype.card G * Fintype.card G ≤ S) :
+    (g : G) (hS : Fintype.card G * Fintype.card G * Fintype.card G ≤ S) :
     (Game.advantage
       (signcryptInsiderLRGame q g false (unsaltedSigncryptInsiderAdversary (n := n) q g hS))
       (signcryptInsiderLRGame q g true (unsaltedSigncryptInsiderAdversary (n := n) q g hS)) : ℝ) =
@@ -259,13 +266,11 @@ public theorem advantage_unsaltedSigncrypt_insiderLR_eq_one
       (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure (!side)) fun skR _ =>
         (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure (!side)) fun e _ => ?_).trans
           (PMF.bind_const _ _)).trans (PMF.bind_const _ _)).trans (PMF.bind_const _ _)
-    have hinv (x : ZMod q) : Function.invFun (fun k : ZMod q => k • g) (x • g) = x :=
-      Function.leftInverse_invFun hgen x
     have htab : Function.invFun (unsaltedInsiderEmb hS)
         (unsaltedInsiderEmb hS (unsaltedInsiderTable q g H)) (skS • g, skR • g, e • g) =
         H ⟨(), skS • g, skR • g, e • g, skS • (skR • g), e • (skR • g), .pad⟩ 0 := by
       rw [Function.leftInverse_invFun (unsaltedInsiderEmb hS).injective]
-      simp only [unsaltedInsiderTable, hinv, smul_smul]
+      simp only [unsaltedInsiderTable, invFun_mul_smul]
     simp only [run_pure, ProbComp.eval_pure, PMF.pure_bind, run_bind, run_query, pure_bind, htab]
     change PMF.pure (xor ((if side = true then fun _ => true else fun _ => false) 0)
         (H ⟨(), skS • g, skR • g, e • g, skS • (skR • g), e • (skR • g), .pad⟩ 0) ==
@@ -291,43 +296,29 @@ private theorem signcrypt_sep_cca_arith {adv : ℝ}
       (1 : ℝ) / (2 ^ 4 : ℝ) + ((Nat.choose 1 2 : ℕ) : ℝ) / (5 : ℝ) +
       2 * Real.log 2 * ((125 : ℝ) + 6) * (((1 + 1) * (0 + 2) : ℕ) : ℝ) / (100000 : ℝ) +
       (2 : ℝ) ^ (-(6 : ℝ))) : adv < 1 / 4 := by
-  have hSalt : Fintype.card (BitString 20) = 2 ^ 20 := BitString.card
   have hlog : Real.log 2 ≤ 1 := by linarith [Real.log_le_sub_one_of_pos two_pos]
-  have h2pow : (2 : ℝ) ^ (-(6 : ℝ)) = 1 / 64 := by norm_num [Real.rpow_neg zero_le_two]
-  have hch : Nat.choose 1 2 = 0 := rfl
-  rw [hSalt, h2pow, hch] at h
-  norm_num at h
+  norm_num [BitString.card, Real.rpow_neg zero_le_two] at h
   linarith
 
 private theorem signcrypt_sep_intCtxt_arith {adv : ℝ}
     (h : adv ≤ Real.exp (Real.log 2 * ((125 : ℝ) + 6) * ((1 * (0 + 2) : ℕ) : ℝ) / (100000 : ℝ)) *
       ((100000 : ℝ) / ((Fintype.card (BitString 20) : ℝ) * (5 : ℝ) ^ 2) + 0 +
         (1 : ℝ) / (2 ^ 4 : ℝ)) + (2 : ℝ) ^ (-(6 : ℝ))) : adv < 1 / 4 := by
-  have hSalt : Fintype.card (BitString 20) = 2 ^ 20 := BitString.card
-  have h2pow : (2 : ℝ) ^ (-(6 : ℝ)) = 1 / 64 := by norm_num [Real.rpow_neg zero_le_two]
   have hexp : Real.exp (Real.log 2 * ((125 : ℝ) + 6) * ((1 * (0 + 2) : ℕ) : ℝ) / (100000 : ℝ)) ≤
-      2 := by
-    refine (Real.exp_le_exp.mpr ?_).trans_eq (Real.exp_log two_pos)
-    have hlog : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-    push_cast
-    linarith
-  rw [hSalt, h2pow] at h
-  have hmul : Real.exp (Real.log 2 * ((125 : ℝ) + 6) * ((1 * (0 + 2) : ℕ) : ℝ) / (100000 : ℝ)) *
-      ((100000 : ℝ) / (((2 ^ 20 : ℕ) : ℝ) * (5 : ℝ) ^ 2) + 0 + (1 : ℝ) / (2 ^ 4 : ℝ)) ≤
-      2 * ((100000 : ℝ) / (((2 ^ 20 : ℕ) : ℝ) * (5 : ℝ) ^ 2) + 0 + (1 : ℝ) / (2 ^ 4 : ℝ)) :=
-    mul_le_mul_of_nonneg_right hexp (by norm_num)
-  norm_num at h hmul
-  linarith
+      2 :=
+    (Real.exp_le_exp.mpr (by
+      have hlog : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
+      push_cast
+      linarith)).trans_eq (Real.exp_log two_pos)
+  norm_num [BitString.card, Real.rpow_neg zero_le_two] at h
+  nlinarith
 
 private theorem signcrypt_sep_insider_arith {adv : ℝ}
     (h : adv ≤ (100000 : ℝ) / ((Fintype.card (BitString 20) : ℝ) * (5 : ℝ) ^ 2) + 2 * 0 +
       2 * Real.log 2 * ((125 : ℝ) + 6) * ((2 * 0 + 2 : ℕ) : ℝ) / (100000 : ℝ) +
       (2 : ℝ) ^ (-(6 : ℝ))) : adv < 1 / 4 := by
-  have hSalt : Fintype.card (BitString 20) = 2 ^ 20 := BitString.card
   have hlog : Real.log 2 ≤ 1 := by linarith [Real.log_le_sub_one_of_pos two_pos]
-  have h2pow : (2 : ℝ) ^ (-(6 : ℝ)) = 1 / 64 := by norm_num [Real.rpow_neg zero_le_two]
-  rw [hSalt, h2pow] at h
-  norm_num at h
+  norm_num [BitString.card, Real.rpow_neg zero_le_two] at h
   linarith
 
 /-- **Salted vs. Unsalted Dual-DH Signcryption Separation Witness.**
@@ -372,9 +363,10 @@ public theorem salted_vs_unsalted_signcrypt_separation :
     decide
   refine ⟨⟨hS₁, hS₂, isQueryBounded_unsaltedSigncryptForgeAdversary 5 _ hS₁,
     isQueryBounded_unsaltedSigncryptInsiderAdversary 5 _ hS₂,
-    succProbability_unsaltedSigncrypt_intCtxt_eq_one hgen 0 hS₁,
-    advantage_unsaltedSigncrypt_indCca_eq_one hgen 0 hS₁,
-    advantage_unsaltedSigncrypt_insiderLR_eq_one hgen hS₂⟩, fun A hA => ⟨?_, ?_⟩, fun A hA => ?_⟩
+    succProbability_unsaltedSigncrypt_intCtxt_eq_one (1 : ZMod 5) 0 hS₁,
+    advantage_unsaltedSigncrypt_indCca_eq_one (1 : ZMod 5) 0 hS₁,
+    advantage_unsaltedSigncrypt_insiderLR_eq_one (1 : ZMod 5) hS₂⟩,
+    fun A hA => ⟨?_, ?_⟩, fun A hA => ?_⟩
   · refine signcrypt_sep_intCtxt_arith ?_
     simpa only [Nat.cast_ofNat, Nat.cast_one] using airom_signcrypt_intCtxt_le_of_hit_le (q := 5)
       (qOps := 1) (P := 100000) (slack := 6) (ε := 0) hgen A hA (by norm_num) (by norm_num)
