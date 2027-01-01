@@ -75,45 +75,45 @@ private def curryOracle {Salt K Nonce : Type} (L m : ℕ) :
     change blockEquiv L m (fun i => (blockEquiv L m).symm (H' (a, k, iv)) i) = H' (a, k, iv)
     exact (blockEquiv L m).apply_symm_apply (H' (a, k, iv))
 
-private theorem bfo_toPMF_apply {D R : Type} [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R]
-    {P : ℕ} (O : BitFixingOracle D R P) (H : D → R) :
-    O.toPMF H = ∏ d : D,
-      (if d ∈ O.fixed then PMF.pure (O.vals d) else PMF.uniformOfFintype R) (H d) := by
+private theorem bfo_toPMF_eq_pi {D R : Type} [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R]
+    {P : ℕ} (O : BitFixingOracle D R P) :
+    O.toPMF = Probability.PMF.pi fun d =>
+      if d ∈ O.fixed then PMF.pure (O.vals d) else PMF.uniformOfFintype R := by
   classical
+  ext H
+  rw [Probability.PMF.pi_apply]
   by_cases hH : ∀ d ∈ O.fixed, H d = O.vals d
   · have hset : O.toPMF.toOuterMeasure {H' | ∀ x ∈ O.fixedᶜ, H' x = H x} = O.toPMF H := by
       rw [PMF.toOuterMeasure_apply, tsum_eq_single H]
       · simp
       · intro H' hne
         by_cases hmem : ∀ x ∈ O.fixedᶜ, H' x = H x
-        · have hnot : H' ∉ O.toPMF.support := fun hs => hne (funext fun x =>
-            if hx : x ∈ O.fixed then
+        · rw [Set.indicator_of_mem hmem, (PMF.apply_eq_zero_iff O.toPMF H').mpr fun hs => hne <|
+            funext fun x => if hx : x ∈ O.fixed then
               ((O.mem_support_toPMF_iff H').mp hs x hx).trans (hH x hx).symm
-            else hmem x (Finset.mem_compl.mpr hx))
-          rw [Set.indicator_of_mem hmem, (PMF.apply_eq_zero_iff O.toPMF H').mpr hnot]
+            else hmem x (Finset.mem_compl.mpr hx)]
         · rw [Set.indicator_of_notMem hmem]
     have htr := O.toPMF_cylinder_toReal
       (Finset.disjoint_left.mpr fun _ hx => Finset.mem_compl.mp hx) H
     rw [hset, one_div] at htr
-    have hpos : (Fintype.card R : ℝ≥0∞) ^ O.fixedᶜ.card ≠ 0 := by
-      exact pow_ne_zero _ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
     have hL : O.toPMF H = ((Fintype.card R : ℝ≥0∞) ^ O.fixedᶜ.card)⁻¹ :=
-      (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (ENNReal.inv_ne_top.mpr hpos)).mp
+      (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _)
+        (ENNReal.inv_ne_top.mpr (pow_ne_zero _ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)))).mp
         (by simpa [ENNReal.toReal_inv, ENNReal.toReal_pow] using htr)
-    rw [hL]
-    calc ((Fintype.card R : ℝ≥0∞) ^ O.fixedᶜ.card)⁻¹
-        = ∏ d : D, if d ∈ O.fixed then (1 : ℝ≥0∞) else (Fintype.card R : ℝ≥0∞)⁻¹ := by
-          rw [Finset.prod_ite, Finset.prod_const_one, one_mul, Finset.prod_const,
-            show Finset.univ.filter (fun d => d ∉ O.fixed) = O.fixedᶜ by ext d; simp,
-            ← ENNReal.inv_pow]
-      _ = _ := Finset.prod_congr rfl fun d _ => by
-          by_cases hd : d ∈ O.fixed
-          · simp [hd, hH d hd]
-          · simp [hd, PMF.uniformOfFintype_apply]
+    have hprod : ((Fintype.card R : ℝ≥0∞) ^ O.fixedᶜ.card)⁻¹ =
+        ∏ d : D, if d ∈ O.fixed then (1 : ℝ≥0∞) else (Fintype.card R : ℝ≥0∞)⁻¹ := by
+      rw [Finset.prod_ite, Finset.prod_const_one, one_mul, Finset.prod_const,
+        show Finset.univ.filter (fun d => d ∉ O.fixed) = O.fixedᶜ from
+          Finset.ext fun _ => by simp, ← ENNReal.inv_pow]
+    rw [hL, hprod]
+    refine Finset.prod_congr rfl fun d _ => ?_
+    by_cases hd : d ∈ O.fixed
+    · simp [hd, hH d hd]
+    · simp [hd, PMF.uniformOfFintype_apply]
   · push Not at hH
     obtain ⟨d, hd, hne⟩ := hH
-    have hnot : H ∉ O.toPMF.support := fun hs => hne ((O.mem_support_toPMF_iff H).mp hs d hd)
-    rw [(PMF.apply_eq_zero_iff O.toPMF H).mpr hnot]
+    rw [(PMF.apply_eq_zero_iff O.toPMF H).mpr fun hs =>
+      hne ((O.mem_support_toPMF_iff H).mp hs d hd)]
     exact (Finset.prod_eq_zero (Finset.mem_univ d) (by simp [hd, PMF.pure_apply, hne])).symm
 
 private theorem pmf_pi_bind_fix_subset {D R : Type} [Fintype D] [DecidableEq D]
@@ -130,12 +130,8 @@ private theorem pmf_pi_bind_fix_subset {D R : Type} [Fintype D] [DecidableEq D]
   refine Finset.prod_congr rfl fun d _ => ?_
   by_cases hd : d ∈ I
   · simp only [hd, ↓reduceIte, PMF.pure_apply, mul_ite, mul_one, mul_zero]
-    rw [Finset.sum_eq_single (H d)]
-    · simp
-    · intro y _ hy
-      simp [hy.symm]
-    · intro h
-      exact absurd (Finset.mem_univ _) h
+    exact (Finset.sum_eq_single (H d) (fun _ _ hy => ite_eq_right hy.symm)
+      fun h => absurd (Finset.mem_univ _) h).trans (by simp)
   · simp only [hd, ↓reduceIte, ← Finset.sum_mul, hfree d hd]
     rw [show (∑ y : R, u y) = 1 by simpa [tsum_fintype] using u.tsum_coe, one_mul]
 
@@ -143,18 +139,16 @@ private theorem map_curryOracle_eq_pi {Salt K Nonce : Type} {L m P : ℕ}
     [Fintype Salt] [DecidableEq Salt] [Fintype K] [DecidableEq K]
     [Fintype Nonce] [DecidableEq Nonce]
     (O : BitFixingOracle (Salt × K × Nonce × Fin L) (BitString m) P) :
-    let q (t : Salt × K × Nonce) : PMF (BitString (L * m)) :=
+    O.toPMF.map (curryOracle L m) = Probability.PMF.pi fun t =>
       (Probability.PMF.pi fun i : Fin L =>
         if (t.1, t.2.1, t.2.2, i) ∈ O.fixed then PMF.pure (O.vals (t.1, t.2.1, t.2.2, i))
-        else PMF.uniformOfFintype (BitString m)).map (blockEquiv L m)
-    O.toPMF.map (curryOracle L m) = Probability.PMF.pi q := by
-  intro q
+        else PMF.uniformOfFintype (BitString m)).map (blockEquiv L m) := by
   let eD : Salt × K × Nonce × Fin L ≃ (Salt × K × Nonce) × Fin L :=
     ⟨fun x => ((x.1, x.2.1, x.2.2.1), x.2.2.2), fun p => (p.1.1, p.1.2.1, p.1.2.2, p.2),
       fun _ => rfl, fun _ => rfl⟩
   ext H'
   rw [PMF.map_apply, tsum_eq_single ((curryOracle L m).symm H')]
-  · simp only [Equiv.apply_symm_apply, ↓reduceIte, bfo_toPMF_apply, Probability.PMF.pi_apply]
+  · simp only [Equiv.apply_symm_apply, ↓reduceIte, bfo_toPMF_eq_pi, Probability.PMF.pi_apply]
     refine (Fintype.prod_equiv eD _ (fun p =>
       (if (p.1.1, p.1.2.1, p.1.2.2, p.2) ∈ O.fixed then
         PMF.pure (O.vals (p.1.1, p.1.2.1, p.1.2.2, p.2))
@@ -162,13 +156,10 @@ private theorem map_curryOracle_eq_pi {Salt K Nonce : Type} {L m P : ℕ}
       fun _ => rfl).trans ?_
     rw [Fintype.prod_prod_type]
     refine Finset.prod_congr rfl fun t _ => ?_
-    dsimp only [q]
     rw [PMF.map_apply, tsum_eq_single ((blockEquiv L m).symm (H' t))]
     · simp only [Equiv.apply_symm_apply, ↓reduceIte, Probability.PMF.pi_apply]
-    · intro f hf
-      simp [show H' t ≠ blockEquiv L m f from fun h => hf ((Equiv.symm_apply_eq _).mpr h).symm]
-  · intro H hH
-    simp [show H' ≠ curryOracle L m H from fun h => hH ((Equiv.symm_apply_eq _).mpr h).symm]
+    · exact fun f hf => ite_eq_right fun h => hf ((Equiv.symm_apply_eq _).mpr h).symm
+  · exact fun H hH => ite_eq_right fun h => hH ((Equiv.symm_apply_eq _).mpr h).symm
 
 private theorem map_curryOracle_eq_bind_bfo {Salt K Nonce : Type} {L m P : ℕ}
     [Fintype Salt] [DecidableEq Salt] [Fintype K] [DecidableEq K]
@@ -180,22 +171,12 @@ private theorem map_curryOracle_eq_bind_bfo {Salt K Nonce : Type} {L m P : ℕ}
       (O.toPMF.map (curryOracle L m)).bind fun v =>
         (⟨badT, hcard, v⟩ : BitFixingOracle (Salt × K × Nonce) (BitString (L * m)) P).toPMF := by
   intro badT hcard
-  let q (t : Salt × K × Nonce) : PMF (BitString (L * m)) :=
-    (Probability.PMF.pi fun i : Fin L =>
-      if (t.1, t.2.1, t.2.2, i) ∈ O.fixed then PMF.pure (O.vals (t.1, t.2.1, t.2.2, i))
-      else PMF.uniformOfFintype (BitString m)).map (blockEquiv L m)
   rw [map_curryOracle_eq_pi O]
-  have hbfo (v : Salt × K × Nonce → BitString (L * m)) :
-      (⟨badT, hcard, v⟩ : BitFixingOracle (Salt × K × Nonce) (BitString (L * m)) P).toPMF =
-        Probability.PMF.pi fun d =>
-          if d ∈ badT then PMF.pure (v d) else PMF.uniformOfFintype (BitString (L * m)) := by
-    ext H'
-    rw [bfo_toPMF_apply, Probability.PMF.pi_apply]
-  simp_rw [hbfo]
-  exact (pmf_pi_bind_fix_subset q (PMF.uniformOfFintype (BitString (L * m))) badT fun t ht => by
+  simp_rw [bfo_toPMF_eq_pi]
+  exact (pmf_pi_bind_fix_subset _ _ badT fun t ht => by
     have hnot (i : Fin L) : (t.1, t.2.1, t.2.2, i) ∉ O.fixed := fun hi =>
       ht (Finset.mem_image.mpr ⟨(t.1, t.2.1, t.2.2, i), hi, rfl⟩)
-    simp only [q, hnot, ↓reduceIte, Probability.PMF.pi_uniformOfFintype,
+    simp only [hnot, ↓reduceIte, Probability.PMF.pi_uniformOfFintype,
       Probability.PMF.uniformOfFintype_map_equiv]).symm
 
 /-! ### Reduction from Multi-Block CTR to Single-Block `SaltedSymEnc` -/
@@ -473,7 +454,8 @@ private theorem airom_ctr_sqrt_of_exp_le {S q T L Scard Kcard Ncard : ℕ} {c sl
       Real.log 2 * num / (P : ℝ) := by
     have h := Real.add_one_le_exp (-(Real.log 2 * num / (P : ℝ)))
     have harg : Real.log 2 * ((S : ℝ) + slack) * T_exp / (P : ℝ) = Real.log 2 * num / (P : ℝ) := by
-      dsimp only [num]; ring
+      dsimp only [num]
+      ring
     linarith [harg ▸ h]
   have hP_ge : Real.sqrt (num * SK) ≤ (P : ℝ) :=
     (Nat.le_ceil _).trans (by exact_mod_cast le_max_right 1 _)
@@ -619,7 +601,10 @@ public theorem negligible_airom_saltedCTRRealRand
         simpa only [Nat.cast_mul, one_mul] using
           airom_saltedCTRRealRand_le (q := q n) (P := P) (A n) (hA n) hP
             (slack := ((n + 1 : ℕ) : ℝ)) (by positivity)).trans_eq
-      (by simp only [poly1, poly2]; push_cast; ring)
+      (by
+        simp only [poly1, poly2]
+        push_cast
+        ring)
   have hSK' : Negligible (fun n => (S n : ℝ≥0) /
       ((Fintype.card (Salt n) * Fintype.card (K n) : ℕ) : ℝ≥0)) := by
     simpa only [Nat.cast_mul] using hSK
@@ -656,7 +641,10 @@ public theorem negligible_airom_saltedCTRLR
         simpa only [Nat.cast_mul, mul_div_assoc] using
           airom_saltedCTRLR_le (q := q n) (P := P) (A n) (hA n) hP
             (slack := ((n + 1 : ℕ) : ℝ)) (by positivity)).trans_eq
-      (by simp only [poly1, poly2]; push_cast; ring)
+      (by
+        simp only [poly1, poly2]
+        push_cast
+        ring)
   have hSK' : Negligible (fun n => (S n : ℝ≥0) /
       ((Fintype.card (Salt n) * Fintype.card (K n) : ℕ) : ℝ≥0)) := by
     simpa only [Nat.cast_mul] using hSK

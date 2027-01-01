@@ -10,9 +10,11 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedCTR.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedCTR.Bounds
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPi
+import CslibFrontier.Probability.PMF.Union
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -201,13 +203,8 @@ public theorem advantage_unsaltedCTRTableAdversary_realRand_ge {K Nonce : Type}
         run_sample, run_pure, pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform,
         ProbComp.eval_pure]
       rw [PMF.bind_apply, tsum_fintype, Fintype.sum_unique, PUnit.default_eq_unit,
-        PMF.uniformOfFintype_apply, Fintype.card_unique, Nat.cast_one, inv_one, one_mul,
-        PMF.bind_apply]
-      refine (tsum_le_tsum
-        (g := fun iv => (PMF.uniformOfFintype Nonce) iv *
-          ((Fintype.card K : ℝ≥0∞) / ((2 : ℝ≥0∞) ^ (L * m))))
-        fun iv => by dsimp only; gcongr; exact hstep iv).trans_eq ?_
-      rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+        PMF.uniformOfFintype_apply, Fintype.card_unique, Nat.cast_one, inv_one, one_mul]
+      exact Probability.PMF.bind_apply_le_on_support _ fun iv _ => hstep iv
     have htop : (Fintype.card K : ℝ≥0∞) / ((2 : ℝ≥0∞) ^ (L * m)) ≠ ⊤ :=
       ENNReal.div_ne_top (ENNReal.natCast_ne_top _) (by positivity)
     simpa [ENNReal.toReal_div, ENNReal.toReal_pow] using ENNReal.toReal_mono htop hH
@@ -224,9 +221,6 @@ private theorem prob_pair_xor_eq {K Nonce : Type}
   let e : (Unit × K × Nonce × Fin L → BitString m) ≃ (Unit × K × Nonce → (Fin L → BitString m)) :=
     ⟨fun H t i => H (t.1, t.2.1, t.2.2, i), fun H' x => H' (x.1, x.2.1, x.2.2.1) x.2.2.2,
       fun _ => rfl, fun _ => rfl⟩
-  have hpush : (uniformOracle (Unit × K × Nonce × Fin L) (BitString m)).map e =
-      PMF.uniformOfFintype (Unit × K × Nonce → (Fin L → BitString m)) :=
-    Probability.PMF.uniformOfFintype_map_equiv e
   have hne' : ((), k₁, iv) ≠ ((), k₂, iv) := fun h => hne (by simpa using h)
   have hcard : Fintype.card (Fin L → BitString m) = 2 ^ (L * m) := by
     simp only [Fintype.card_fun, BitString, Fintype.card_bool, Fintype.card_fin, ← pow_mul,
@@ -234,24 +228,14 @@ private theorem prob_pair_xor_eq {K Nonce : Type}
   rw [show (fun H : Unit × K × Nonce × Fin L → BitString m =>
       PMF.pure (decide ((fun i => ms i + H ((), k₁, iv, i)) = fun i => H ((), k₂, iv, i)))) =
       (fun H' => PMF.pure (decide ((ms + H' ((), k₁, iv)) = H' ((), k₂, iv)))) ∘ e from rfl,
-    ← PMF.bind_map, hpush,
+    ← PMF.bind_map, uniformOracle, Probability.PMF.uniformOfFintype_map_equiv e,
     Probability.PMF.bind_uniformOfFintype_pi_pair hne'
       (fun x y => PMF.pure (decide (ms + x = y)))]
-  simp only [PMF.bind_apply, tsum_fintype]
-  have hinner (x : Fin L → BitString m) :
-      (∑ y : Fin L → BitString m, PMF.uniformOfFintype (Fin L → BitString m) y *
-        PMF.pure (decide (ms + x = y)) true) = (Fintype.card (Fin L → BitString m) : ℝ≥0∞)⁻¹ := by
-    rw [Finset.sum_eq_single (ms + x)]
-    · simp [PMF.uniformOfFintype_apply]
-    · intro y _ hy
-      simp [PMF.pure_apply, hy.symm]
-    · intro h
-      exact absurd (Finset.mem_univ _) h
-  simp_rw [hinner]
-  rw [← Finset.sum_mul, show (∑ x : Fin L → BitString m,
-      PMF.uniformOfFintype (Fin L → BitString m) x) = 1 by
-    simpa [tsum_fintype] using (PMF.uniformOfFintype (Fin L → BitString m)).tsum_coe, one_mul,
+  simp only [PMF.bind_apply, tsum_fintype, PMF.pure_apply, PMF.uniformOfFintype_apply,
+    mul_ite, mul_one, mul_zero, @eq_comm _ true, decide_eq_true_eq, Finset.sum_ite_eq,
+    Finset.mem_univ, ↓reduceIte, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
     hcard, Nat.cast_pow, Nat.cast_ofNat]
+  rw [ENNReal.mul_inv_cancel (by positivity) (ENNReal.pow_ne_top ENNReal.ofNat_ne_top), one_mul]
 
 private theorem prob_exists_pair_xor_le {K Nonce : Type}
     [Fintype K] [DecidableEq K]
@@ -261,47 +245,16 @@ private theorem prob_exists_pair_xor_le {K Nonce : Type}
       PMF.pure (decide (∃ k2 : K,
         (fun i => ms1 i + H ((), k1, iv, i)) = fun i => H ((), k2, iv, i)))) true ≤
       ((Fintype.card K - 1 : ℕ) : ℝ≥0∞) / ((2 : ℝ≥0∞) ^ (L * m)) := by
-  have hsub : ((uniformOracle (Unit × K × Nonce × Fin L) (BitString m)).bind fun H =>
-      PMF.pure (decide (∃ k2 : K,
-        (fun i => ms1 i + H ((), k1, iv, i)) = fun i => H ((), k2, iv, i)))) true ≤
-      ∑ k2 ∈ Finset.univ.erase k1,
-        ((uniformOracle (Unit × K × Nonce × Fin L) (BitString m)).bind fun H =>
-          PMF.pure (decide ((fun i => ms1 i + H ((), k1, iv, i)) =
-            fun i => H ((), k2, iv, i)))) true := by
-    simp only [PMF.bind_apply, tsum_fintype]
-    rw [Finset.sum_comm]
-    refine Finset.sum_le_sum fun H _ => ?_
-    by_cases hex : ∃ k2 : K,
-        (fun i => ms1 i + H ((), k1, iv, i)) = fun i => H ((), k2, iv, i)
-    · have ⟨k2, hk2⟩ := hex
-      have hne : k2 ≠ k1 := fun heq => by
-        subst heq
-        exact hms1_ne (add_right_cancel (hk2.trans (zero_add _).symm))
-      have h1 : (uniformOracle (Unit × K × Nonce × Fin L) (BitString m)) H *
-          PMF.pure (decide (∃ k2', (fun i => ms1 i + H ((), k1, iv, i)) =
-            fun i => H ((), k2', iv, i))) true =
-          (uniformOracle (Unit × K × Nonce × Fin L) (BitString m)) H := by
-        simp [PMF.pure_apply, hex]
-      have h2 : (uniformOracle (Unit × K × Nonce × Fin L) (BitString m)) H *
-          PMF.pure (decide ((fun i => ms1 i + H ((), k1, iv, i)) =
-            fun i => H ((), k2, iv, i))) true =
-          (uniformOracle (Unit × K × Nonce × Fin L) (BitString m)) H := by
-        simp [PMF.pure_apply, hk2]
-      rw [h1]
-      exact h2.symm.trans_le (Finset.single_le_sum
-        (f := fun k' => (uniformOracle (Unit × K × Nonce × Fin L) (BitString m)) H *
-          PMF.pure (decide ((fun i => ms1 i + H ((), k1, iv, i)) =
-            fun i => H ((), k', iv, i))) true)
-        (fun _ _ => by positivity) (Finset.mem_erase.mpr ⟨hne, Finset.mem_univ k2⟩))
-    · simp [PMF.pure_apply, hex]
-  refine hsub.trans_eq ?_
-  calc _ = ∑ _k2 ∈ Finset.univ.erase k1, ((2 : ℝ≥0∞) ^ (L * m))⁻¹ :=
-        Finset.sum_congr rfl fun k2 hk2 =>
-          prob_pair_xor_eq iv (Finset.ne_of_mem_erase hk2).symm ms1
-    _ = ((Finset.univ.erase k1).card : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ (L * m))⁻¹ := by
-        rw [Finset.sum_const, nsmul_eq_mul]
-    _ = ((Fintype.card K - 1 : ℕ) : ℝ≥0∞) / ((2 : ℝ≥0∞) ^ (L * m)) := by
-        rw [Finset.card_erase_of_mem (Finset.mem_univ k1), Finset.card_univ, div_eq_mul_inv]
+  refine (Probability.PMF.sum_exists_eq_true_bind_le (β := {k2 : K // k2 ≠ k1}) _
+    (fun H k2 => decide ((fun i => ms1 i + H ((), k1, iv, i)) = fun i => H ((), k2.val, iv, i)))
+    _ fun H hH => ?_).trans_eq ?_
+  · obtain ⟨k2, hk2⟩ := of_decide_eq_true hH
+    exact ⟨⟨k2, fun heq => hms1_ne (add_right_cancel ((heq ▸ hk2).trans (zero_add _).symm))⟩,
+      decide_eq_true hk2⟩
+  · refine (Finset.sum_congr rfl fun k2 _ =>
+      prob_pair_xor_eq iv k2.property.symm ms1).trans ?_
+    simp only [Finset.sum_const, Finset.card_univ, Fintype.card_subtype_compl,
+      Fintype.card_unique, nsmul_eq_mul, div_eq_mul_inv]
 
 private theorem succProb_table_lr_right_le {K Nonce : Type}
     [Fintype K] [Nonempty K] [DecidableEq K]
@@ -324,28 +277,16 @@ private theorem succProb_table_lr_right_le {K Nonce : Type}
     simp only [saltedCTRLRGame, airomGame, saltedCTRLRExp, saltedCTRRealLoop, A,
       unsaltedCTRTableAdversary, run_bind, run_sample, run_pure, pure_bind, run_ctrPadQueries,
       ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform, ↓reduceIte,
-      Probability.PMF.uniformOfFintype_unit, PMF.pure_bind]
-    simp_rw [getD_map_finRange, readTable_tableAdvice]
+      Probability.PMF.uniformOfFintype_unit, PMF.pure_bind, getD_map_finRange,
+      readTable_tableAdvice]
     rw [PMF.bind_comm]
     exact congrArg (PMF.bind _) (funext fun k1 => PMF.bind_comm ..)
   rw [Game.coe_succProbability, hswap]
-  set bound : ℝ≥0∞ := ((Fintype.card K - 1 : ℕ) : ℝ≥0∞) / ((2 : ℝ≥0∞) ^ (L * m))
-  have hbd : ((PMF.uniformOfFintype K).bind fun k1 => (PMF.uniformOfFintype Nonce).bind fun iv =>
-      (uniformOracle (Unit × K × Nonce × Fin L) (BitString m)).bind fun H =>
-        PMF.pure (decide (∃ k2 : K,
-          (fun i => ms1 i + H ((), k1, iv, i)) = fun i => H ((), k2, iv, i)))) true ≤ bound := by
-    rw [PMF.bind_apply]
-    refine (tsum_le_tsum (g := fun k1 => (PMF.uniformOfFintype K) k1 * bound) fun k1 => by
-      dsimp only
-      gcongr
-      rw [PMF.bind_apply]
-      exact (tsum_le_tsum (g := fun iv => (PMF.uniformOfFintype Nonce) iv * bound) fun iv => by
-        dsimp only
-        gcongr
-        exact prob_exists_pair_xor_le hms1_ne k1 iv).trans_eq
-        (by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul])).trans_eq
-      (by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul])
-  have htop : bound ≠ ⊤ := ENNReal.div_ne_top (ENNReal.natCast_ne_top _) (by positivity)
+  have hbd := Probability.PMF.bind_apply_le_on_support (PMF.uniformOfFintype K) fun k1 _ =>
+    Probability.PMF.bind_apply_le_on_support (PMF.uniformOfFintype Nonce) fun iv _ =>
+      prob_exists_pair_xor_le hms1_ne k1 iv
+  have htop : ((Fintype.card K - 1 : ℕ) : ℝ≥0∞) / ((2 : ℝ≥0∞) ^ (L * m)) ≠ ⊤ :=
+    ENNReal.div_ne_top (ENNReal.natCast_ne_top _) (by positivity)
   have hr := ENNReal.toReal_mono htop hbd
   rw [ENNReal.toReal_div, ENNReal.toReal_natCast, ENNReal.toReal_pow, ENNReal.toReal_ofNat] at hr
   exact hr
@@ -395,7 +336,9 @@ private theorem salted_ctr_sep_lt_quarter {adv : ℝ}
   have hKey : Fintype.card (BitString 2) = 4 := by simp [BitString]
   have hlin := Real.add_one_le_exp (-(Real.log 2 * ((64 : ℝ) + 4) * (2 : ℝ) / (4096 : ℝ)))
   have hlog := Real.log_two_lt_one.le
-  have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by rw [Real.rpow_neg zero_le_two]; norm_num
+  have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by
+    rw [Real.rpow_neg zero_le_two]
+    norm_num
   rw [hSalt, hKey, h2pow] at h
   linarith
 
