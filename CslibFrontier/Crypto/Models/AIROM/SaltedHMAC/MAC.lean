@@ -86,7 +86,7 @@ public theorem airom_saltedHmacMac_le {S q T P : ℕ}
 public theorem airom_saltedHmacMac_le_two {S q T P : ℕ}
     (A : AIROMAdversary (Salt × Bool × K × (Tag ⊕ M)) Tag S
       (Salt × Option (State × Tag)) ((M × State) ⊕ (M × Tag)))
-    (hA : A.IsQueryBounded T) {slack : ℝ} (_hslack : 0 < slack)
+    (hA : A.IsQueryBounded T) {slack : ℝ}
     (hregime : ((S : ℝ) + slack) * (((q + 1) * (T + 2) : ℕ) : ℝ) ≤ (P : ℝ)) :
     (Game.succProbability (saltedHmacMacGame q A) : ℝ) ≤
       2 * ((P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) +
@@ -133,7 +133,7 @@ public theorem negligible_airom_saltedHmacMac
           (p2 n : ℝ) / (2 : ℝ) ^ n + ((2 : ℝ) ^ (n + 1))⁻¹ := by
     filter_upwards [hK, hTag] with n hKn hTn
     exact AdaptivePRF.airom_mac_negl_step Fintype.card_pos hKn hTn
-      (airom_saltedHmacMac_le_two (A n) (hA n) (slack := ((n + 1 : ℕ) : ℝ)) (by positivity)
+      (airom_saltedHmacMac_le_two (A n) (hA n) (slack := ((n + 1 : ℕ) : ℝ))
         (P := (S n + (n + 1)) * ((q n + 1) * (T n + 2))) (by
           push_cast
           rfl))

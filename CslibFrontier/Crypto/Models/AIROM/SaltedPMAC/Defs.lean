@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.AdaptivePRF
+public import CslibFrontier.Crypto.Models.AIROM.SaltedCascade.Defs
 public import CslibFrontier.Crypto.Primitives.UHF.XorHash
-public import Mathlib.Data.Set.Finite.List
+public import CslibFrontier.Foundations.Data.BitString.Basic
 
 /-!
 # Salted Random-Oracle PMAC Definitions in `BF-ROM` and `AI-ROM`
@@ -34,26 +35,20 @@ Empty messages (`msg = []`) and `L = 0` are handled directly with digest `0`.
 * `Cslib.Crypto.AIROM.SaltedPMAC.pmacDigest`, `Cslib.Crypto.AIROM.SaltedPMAC.saltedPmacEval`:
   pure XOR-sum digest and salted RO PMAC tag evaluation.
 * `Cslib.Crypto.AIROM.SaltedPMAC.saltedPmacEvalM`: `(L + 1)`-query oracle evaluator for PMAC.
-* `Cslib.Crypto.AIROM.SaltedPMAC.pmacLoop`: adaptive `r`-query PRF loop (reusing
-  `Cslib.Crypto.AIROM.AdaptivePRF.saltedPrfLoop`).
-* `Cslib.Crypto.AIROM.SaltedPMAC.saltedPmacRealLoop`,
-  `Cslib.Crypto.AIROM.SaltedPMAC.saltedPmacRealExp`,
-  `Cslib.Crypto.AIROM.SaltedPMAC.saltedPmacRealGame`: real PRF loop, experiment, and `AI-ROM` game.
-* `Cslib.Crypto.AIROM.SaltedPMAC.saltedPmacRandLoop`,
-  `Cslib.Crypto.AIROM.SaltedPMAC.saltedPmacRandExp`,
-  `Cslib.Crypto.AIROM.SaltedPMAC.saltedPmacRandGame`: ideal random-function PRF loop, experiment,
-  and `AI-ROM` game.
-* `Cslib.Crypto.AIROM.SaltedPMAC.saltedPmacMacLoop`,
-  `Cslib.Crypto.AIROM.SaltedPMAC.saltedPmacMacExp`,
+* `Cslib.Crypto.AIROM.SaltedPMAC.saltedPmacRealExp`,
+  `Cslib.Crypto.AIROM.SaltedPMAC.saltedPmacRealGame`: real PRF experiment and `AI-ROM` game.
+* `Cslib.Crypto.AIROM.SaltedPMAC.saltedPmacRandExp`,
+  `Cslib.Crypto.AIROM.SaltedPMAC.saltedPmacRandGame`: ideal random-function PRF experiment and
+  `AI-ROM` game.
+* `Cslib.Crypto.AIROM.SaltedPMAC.saltedPmacMacExp`,
   `Cslib.Crypto.AIROM.SaltedPMAC.saltedPmacMacGame`: adaptive EUF-CMA (equivalently SUF-CMA for
-  deterministic MACs) loop, experiment, and `AI-ROM` game.
+  deterministic MACs) experiment and `AI-ROM` game.
 
 ## Main results
 
 * `Cslib.Crypto.AIROM.SaltedPMAC.run_saltedPmacEvalM_pure`: `saltedPmacEvalM` matches
   `saltedPmacEval` against any fixed oracle `H`.
-* `Cslib.Crypto.AIROM.SaltedPMAC.isQueryBounded_pmacLoop`,
-  `Cslib.Crypto.AIROM.SaltedPMAC.isQueryBounded_saltedPmacRealExp`,
+* `Cslib.Crypto.AIROM.SaltedPMAC.isQueryBounded_saltedPmacRealExp`,
   `Cslib.Crypto.AIROM.SaltedPMAC.isQueryBounded_saltedPmacRandExp`,
   `Cslib.Crypto.AIROM.SaltedPMAC.isQueryBounded_saltedPmacMacExp`: exact query-budget bounds.
 -/
@@ -74,10 +69,6 @@ inner block calls `(k, i, m_i)` and `Sum.inr` addresses outer finalization calls
 abbrev PMACDomain (Salt K : Type) (m L : ℕ) : Type :=
   Salt × ((K × Fin L × BitString m) ⊕ (K × BitString m))
 
-/-- Bounded-length messages over `BitString m` form a finite type. -/
-noncomputable instance instFintypePMACMsg {m L : ℕ} : Fintype (PMACMsg m L) :=
-  (List.finite_length_le (BitString m) L).fintype
-
 variable {Salt K State : Type} {m L : ℕ}
 
 /-- Pure position-tagged XOR-sum digest of `msg` under oracle `H`, salt `a`, and key `k`. -/
@@ -91,15 +82,14 @@ variable {Salt K State : Type} {m L : ℕ}
     (a : Salt) (k : K) (msg : PMACMsg m L) : BitString m :=
   H (a, Sum.inr (k, pmacDigest H a k msg))
 
-/-- Oracle program computing the XOR-sum digest of `msg` in at most `L` inner queries. -/
-@[expose] noncomputable def pmacDigestM (a : Salt) (k : K) (msg : PMACMsg m L) :
+private noncomputable def pmacDigestM (a : Salt) (k : K) (msg : PMACMsg m L) :
     ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m) (BitString m) :=
   (List.finRange msg.val.length).foldlM (fun acc i => do
     let y ← ProbOracleComp.query (a, Sum.inl (k, i.castLE msg.property, msg.val[i]))
     pure (acc + y)) 0
 
 /-- Oracle program evaluating salted RO PMAC in at most `L + 1` oracle queries. -/
-@[expose] noncomputable def saltedPmacEvalM (a : Salt) (k : K) (msg : PMACMsg m L) :
+noncomputable def saltedPmacEvalM (a : Salt) (k : K) (msg : PMACMsg m L) :
     ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m) (BitString m) := do
   let d ← pmacDigestM a k msg
   ProbOracleComp.query (a, Sum.inr (k, d))
@@ -138,8 +128,7 @@ theorem run_saltedPmacEvalM_pure (H : PMACDomain Salt K m L → BitString m)
     zero_add, pure_bind, run_query]
   congr 2
 
-/-- `saltedPmacEvalM` makes at most `L + 1` random-oracle queries. -/
-theorem isQueryBounded_saltedPmacEvalM (a : Salt) (k : K) (msg : PMACMsg m L) :
+private theorem isQueryBounded_saltedPmacEvalM (a : Salt) (k : K) (msg : PMACMsg m L) :
     (saltedPmacEvalM a k msg).IsQueryBounded (L + 1) := by
   unfold saltedPmacEvalM pmacDigestM
   have hdig : ((List.finRange msg.val.length).foldlM (fun acc i => do
@@ -150,44 +139,6 @@ theorem isQueryBounded_saltedPmacEvalM (a : Salt) (k : K) (msg : PMACMsg m L) :
       (fun i : Fin msg.val.length => (a, Sum.inl (k, Fin.castLE msg.property i, msg.val[i])))
       (List.finRange msg.val.length) 0).mono (by simpa [List.length_finRange] using msg.property)
   exact hdig.bind fun d => IsQueryBounded.query (a, Sum.inr (k, d))
-
-/-- Shared adaptive `r`-query interaction loop for a PRF distinguisher against a salted keyed
-function implemented by the oracle program `f`. -/
-@[expose] noncomputable def pmacLoop (a : Salt)
-    (f : PMACMsg m L → ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m) (BitString m))
-    (B : Salt × Option (State × BitString m) →
-      ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m)
-        ((PMACMsg m L × State) ⊕ Bool))
-    (r : ℕ) (st : Option (State × BitString m)) :
-    ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m) Bool :=
-  AdaptivePRF.saltedPrfLoop a f B r st
-
-/-- Real PRF loop evaluating salted RO PMAC with at most `L + 1` oracle queries per call. -/
-@[expose] noncomputable def saltedPmacRealLoop (a : Salt) (k : K)
-    (B : Salt × Option (State × BitString m) →
-      ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m)
-        ((PMACMsg m L × State) ⊕ Bool))
-    (r : ℕ) (st : Option (State × BitString m)) :
-    ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m) Bool :=
-  pmacLoop a (saltedPmacEvalM a k) B r st
-
-/-- Ideal PRF loop evaluating a fixed random function `rf : PMACMsg m L -> BitString m`. -/
-@[expose] noncomputable def saltedPmacRandLoop (a : Salt) (rf : PMACMsg m L → BitString m)
-    (B : Salt × Option (State × BitString m) →
-      ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m)
-        ((PMACMsg m L × State) ⊕ Bool))
-    (r : ℕ) (st : Option (State × BitString m)) :
-    ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m) Bool :=
-  pmacLoop a (fun msg => pure (rf msg)) B r st
-
-/-- Adaptive `r`-signing-query EUF-CMA loop for salted random-oracle PMAC. -/
-@[expose] noncomputable def saltedPmacMacLoop (a : Salt) (k : K)
-    (B : Salt × Option (State × BitString m) →
-      ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m)
-        ((PMACMsg m L × State) ⊕ (PMACMsg m L × BitString m)))
-    (r : ℕ) (log : List (PMACMsg m L)) (st : Option (State × BitString m)) :
-    ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m) Bool :=
-  AdaptivePRF.saltedMacLoop a (saltedPmacEvalM a k) B r log st
 
 section Experiments
 
@@ -249,18 +200,6 @@ end Games
 end Experiments
 
 /-! ### Query Bounds -/
-
-/-- `pmacLoop` lifts a per-round `T`-query adversary and `cf`-query function evaluator to
-`(r + 1) * T + r * cf` oracle queries. -/
-theorem isQueryBounded_pmacLoop {T cf : ℕ} (a : Salt)
-    {f : PMACMsg m L → ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m) (BitString m)}
-    (hf : ∀ msg, (f msg).IsQueryBounded cf)
-    {B : Salt × Option (State × BitString m) →
-      ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m)
-        ((PMACMsg m L × State) ⊕ Bool)}
-    (hB : ∀ c, (B c).IsQueryBounded T) (r : ℕ) (st : Option (State × BitString m)) :
-    (pmacLoop a f B r st).IsQueryBounded ((r + 1) * T + r * cf) :=
-  AdaptivePRF.isQueryBounded_saltedPrfLoop a hf hB r st
 
 /-- `saltedPmacRealExp q` makes at most `(q + 1) * T + q * (L + 1)` oracle queries. -/
 theorem isQueryBounded_saltedPmacRealExp [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K]

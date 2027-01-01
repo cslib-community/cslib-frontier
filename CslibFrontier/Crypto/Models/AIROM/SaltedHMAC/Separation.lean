@@ -322,8 +322,7 @@ public theorem salted_vs_unsalted_hmac_separation :
       Nat.cast_one, hSalt, hcard, h2pow] at h
     linarith
   · intro State A hA
-    have h := airom_saltedHmacMac_le_two (q := 1) (P := 1024) A hA
-      (slack := 5) (by norm_num) (by norm_num)
+    have h := airom_saltedHmacMac_le_two (q := 1) (P := 1024) A hA (slack := 5) (by norm_num)
     rw [show Nat.choose 2 2 = 1 by decide] at h
     simp only [Nat.cast_ofNat, mul_zero, Nat.cast_zero, zero_div, add_zero,
       Nat.cast_one, hSalt, hcard, h2pow] at h

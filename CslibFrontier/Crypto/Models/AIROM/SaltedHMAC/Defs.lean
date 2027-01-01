@@ -38,10 +38,9 @@ coupling surface.)
   `Cslib.Crypto.AIROM.SaltedHMAC.saltedHmacRandExp`,
   `Cslib.Crypto.AIROM.SaltedHMAC.saltedHmacRandGame`: ideal random-function PRF loop, experiment,
   and `AI-ROM` game.
-* `Cslib.Crypto.AIROM.SaltedHMAC.saltedHmacMacLoop`,
-  `Cslib.Crypto.AIROM.SaltedHMAC.saltedHmacMacExp`,
+* `Cslib.Crypto.AIROM.SaltedHMAC.saltedHmacMacExp`,
   `Cslib.Crypto.AIROM.SaltedHMAC.saltedHmacMacGame`: adaptive EUF-CMA (equivalently SUF-CMA for
-  deterministic MACs) loop, experiment, and `AI-ROM` game.
+  deterministic MACs) experiment and `AI-ROM` game.
 
 ## Main results
 
@@ -97,15 +96,6 @@ function implemented by the oracle program `f`. -/
     (r : ℕ) (st : Option (State × Tag)) :
     ProbOracleComp (fun _ : Salt × Bool × K × (Tag ⊕ M) => Tag) Bool :=
   hmacLoop a (fun m => pure (rf m)) B r st
-
-/-- Adaptive `r`-signing-query EUF-CMA loop for salted nested domain-separated HMAC. -/
-@[expose] noncomputable def saltedHmacMacLoop [DecidableEq M] [DecidableEq Tag]
-    (a : Salt) (k : K)
-    (B : Salt × Option (State × Tag) →
-      ProbOracleComp (fun _ : Salt × Bool × K × (Tag ⊕ M) => Tag) ((M × State) ⊕ (M × Tag)))
-    (r : ℕ) (log : List M) (st : Option (State × Tag)) :
-    ProbOracleComp (fun _ : Salt × Bool × K × (Tag ⊕ M) => Tag) Bool :=
-  AdaptivePRF.saltedMacLoop a (saltedHmacEvalM a k) B r log st
 
 section Experiments
 
