@@ -346,7 +346,7 @@ private theorem prob_const_zero_cdh_le {Salt : Type} [Fintype Salt] [Nonempty Sa
     (h1 : ∀ (c : Salt × ZMod 17 × ZMod 17)
       (H : SaltedECIESDomain Salt (ZMod 17) → BitString mLen),
       Pr[(fun w => decide (w = (0 : ZMod 17))) <$> (C c).run fun d => pure (H d)] = 1) :
-    (Game.succProbability (bfromGame O (saltedCDHExp 17 (1 : ZMod 17)) C) : ℝ) ≤ 2 / 17 := by
+    (Game.succProbability (bfromGame O (saltedCDHExperiment 17 (1 : ZMod 17)) C) : ℝ) ≤ 2 / 17 := by
   have hzero17 : ∀ a b : ZMod 17, a * b = 0 → a = 0 ∨ b = 0 := by decide
   have hsum_x (x : ZMod 17) :
       (17 : ℝ)⁻¹ * ∑ r : ZMod 17, (if r * x = 0 then (1 : ℝ) else 0) ≤
@@ -375,7 +375,7 @@ private theorem prob_const_zero_cdh_le {Salt : Type} [Fintype Salt] [Nonempty Sa
   rw [Game.coe_succProbability, bfromGame, evalAgainstOracle, Probability.PMF.bind_apply_toReal]
   refine (Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg).trans_eq
     (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul])
-  rw [saltedCDHExp, run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform,
+  rw [saltedCDHExperiment, run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform,
     Probability.PMF.uniformOfFintype_bind_apply_toReal]
   have hinner (a : Salt) :
       Pr[(do
@@ -444,8 +444,11 @@ private example :
     · exact (IsQueryBounded.query _).bind fun _ => .pure _ 0
     · exact .pure _ 1
   have hbd := bfrom_saltedECIESRealRand_le (1 : ZMod 17) injective_smul_one_17 O B hB
-  have hcdh := prob_const_zero_cdh_le O (eciesToCDH 1 B) fun ⟨a, pk, u⟩ H =>
-    prob_eciesToCDH_stage1_query_zero id a pk u H
+  have hcdh : (Game.succProbability
+      (evalAgainstOracle O.toPMF (saltedECIESExtractCDHExperiment 17 (1 : ZMod 17) 1 B)) : ℝ) ≤
+      2 / 17 :=
+    prob_const_zero_cdh_le O (eciesToCDH 1 B) fun ⟨a, pk, u⟩ H =>
+      prob_eciesToCDH_stage1_query_zero id a pk u H
   simp only [BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at hbd
   norm_num at hbd hcdh ⊢
   linarith
@@ -467,8 +470,11 @@ private example :
     · exact (IsQueryBounded.query _).bind fun _ => .pure _ 0
     · exact .pure _ 1
   have hbd := bfrom_saltedECIESLR_le (1 : ZMod 17) injective_smul_one_17 O B hB
-  have hcdh := prob_const_zero_cdh_le O (eciesToCDH 1 B) fun ⟨a, pk, u⟩ H =>
-    prob_eciesToCDH_stage1_query_zero (fun pad => (pad, fun _ => false)) a pk u H
+  have hcdh : (Game.succProbability
+      (evalAgainstOracle O.toPMF (saltedECIESExtractCDHExperiment 17 (1 : ZMod 17) 1 B)) : ℝ) ≤
+      2 / 17 :=
+    prob_const_zero_cdh_le O (eciesToCDH 1 B) fun ⟨a, pk, u⟩ H =>
+      prob_eciesToCDH_stage1_query_zero (fun pad => (pad, fun _ => false)) a pk u H
   simp only [BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at hbd
   norm_num at hbd hcdh ⊢
   linarith

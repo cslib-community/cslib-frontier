@@ -20,9 +20,10 @@ Umbrella module re-exporting:
 * `CslibFrontier.Crypto.Models.AIROM.SaltedECIES.Defs`: salted hashed-ElGamal / ECIES encryption
   and decryption over a cyclic `ZMod q`-module `(G, g)`, exact decryption correctness, single-
   challenge `IND$-CPA` and left-vs-right `IND-CPA` experiments and `AI-ROM` games, the salted `CDH`
-  experiment `saltedCDHExp`, and query bounds.
+  experiment `saltedCDHExperiment`, and query bounds.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedECIES.Security`: black-box `2 * T`-query `CDH`
-  reduction `eciesToCDH` and concrete `(P, T)`-`BF-ROM` and `(S, T)`-`AI-ROM` bounds.
+  reduction `eciesToCDH`, query-extraction wrapper `saltedECIESExtractCDHExperiment`, and concrete
+  `(P, T)`-`BF-ROM` and `(S, T)`-`AI-ROM` bounds.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedECIES.Asymptotic`: asymptotic `Negligible` lifts using
   a polynomial-factor bit-fixing budget family.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedECIES.Separation`: zero-RO-query unsalted

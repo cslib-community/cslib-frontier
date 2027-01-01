@@ -24,7 +24,7 @@ a cyclic `ZMod q`-module `(G, g)`:
 * Decryption under `(a, x)`: `Dec(a, x, (u, c)) = c + H (a, x • g, u, x • u)`.
 
 Also defines the real-vs-random (`IND$-CPA`) and left-vs-right (`IND-CPA`) single-challenge
-experiments, their `AI-ROM` games, the salted bit-fixing `CDH` experiment `saltedCDHExp`, and
+experiments, their `AI-ROM` games, the salted bit-fixing `CDH` experiment `saltedCDHExperiment`, and
 their query bounds.
 
 ## Main definitions
@@ -42,7 +42,8 @@ their query bounds.
 * `Cslib.Crypto.AIROM.SaltedECIES.saltedECIESRealGame`,
   `Cslib.Crypto.AIROM.SaltedECIES.saltedECIESRandGame`,
   `Cslib.Crypto.AIROM.SaltedECIES.saltedECIESLRGame`: their `AI-ROM` games.
-* `Cslib.Crypto.AIROM.SaltedECIES.saltedCDHExp`: salted `CDH` experiment in the random oracle model.
+* `Cslib.Crypto.AIROM.SaltedECIES.saltedCDHExperiment`: salted `CDH` experiment in the random oracle
+  model.
 
 ## Main results
 
@@ -50,7 +51,7 @@ their query bounds.
 * `Cslib.Crypto.AIROM.SaltedECIES.isQueryBounded_saltedECIESRealExp`,
   `Cslib.Crypto.AIROM.SaltedECIES.isQueryBounded_saltedECIESRandExp`,
   `Cslib.Crypto.AIROM.SaltedECIES.isQueryBounded_saltedECIESLRExp`,
-  `Cslib.Crypto.AIROM.SaltedECIES.isQueryBounded_saltedCDHExp`: query bounds.
+  `Cslib.Crypto.AIROM.SaltedECIES.isQueryBounded_saltedCDHExperiment`: query bounds.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedECIES
@@ -161,7 +162,8 @@ variable [Fintype Salt] [Nonempty Salt]
   saltedECIESRealExp q g (fun p => if side then p.2 else p.1) B
 
 /-- Salted `CDH` experiment over `(G, g)` with random oracle `Salt × G × G × G → BitString mLen`. -/
-@[expose] public noncomputable def saltedCDHExp (q : ℕ) [NeZero q] [Module (ZMod q) G] (g : G)
+@[expose] public noncomputable def saltedCDHExperiment (q : ℕ) [NeZero q] [Module (ZMod q) G]
+    (g : G)
     (C : Salt × G × G → ProbOracleComp (fun _ : SaltedECIESDomain Salt G => BitString mLen) G) :
     ProbOracleComp (fun _ : SaltedECIESDomain Salt G => BitString mLen) Bool := do
   let a ← ProbOracleComp.sample ($ᵗ Salt)
@@ -245,12 +247,12 @@ public theorem isQueryBounded_saltedECIESLRExp {T : ℕ} (g : G) (side : Bool)
   exact isQueryBounded_saltedECIESRealExp (q := q) (Req := BitString mLen × BitString mLen) g
     (fun p : BitString mLen × BitString mLen => if side then p.2 else p.1) hB
 
-/-- `saltedCDHExp` preserves any query budget `Q` on the `CDH` adversary. -/
-public theorem isQueryBounded_saltedCDHExp {Q : ℕ} (g : G)
+/-- `saltedCDHExperiment` preserves any query budget `Q` on the `CDH` adversary. -/
+public theorem isQueryBounded_saltedCDHExperiment {Q : ℕ} (g : G)
     {C : Salt × G × G → ProbOracleComp (fun _ : SaltedECIESDomain Salt G => BitString mLen) G}
     (hC : ∀ c, (C c).IsQueryBounded Q) :
-    (saltedCDHExp q g C).IsQueryBounded Q := by
-  unfold saltedCDHExp
+    (saltedCDHExperiment q g C).IsQueryBounded Q := by
+  unfold saltedCDHExperiment
   refine ((IsQueryBounded.sample ($ᵗ Salt)).bind (m := Q) fun a =>
     ((IsQueryBounded.sample ($ᵗ ZMod q)).bind (m := Q) fun x =>
       ((IsQueryBounded.sample ($ᵗ ZMod q)).bind (m := Q) fun r =>

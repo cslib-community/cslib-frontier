@@ -22,12 +22,14 @@ import Mathlib.Tactic.Positivity
 
 This module reduces single-challenge salted hashed-ElGamal / ECIES (`IND$-CPA` and left-vs-right
 `IND-CPA`) in the `(P, T)`-`BF-ROM` and `(S, T)`-`AI-ROM` to the salted bit-fixing `CDH` game
-`saltedCDHExp`. Asymptotic `Negligible` lifts live in
+`saltedCDHExperiment`. Asymptotic `Negligible` lifts live in
 `CslibFrontier.Crypto.Models.AIROM.SaltedECIES.Asymptotic`.
 
 ## Main definitions
 
 * `Cslib.Crypto.AIROM.SaltedECIES.eciesToCDH`: black-box `2 * T`-query `CDH` reduction.
+* `Cslib.Crypto.AIROM.SaltedECIES.saltedECIESExtractCDHExperiment`: query-extraction `CDH`
+  experiment running `saltedCDHExperiment` on `eciesToCDH`.
 
 ## Main results
 
@@ -97,6 +99,15 @@ public theorem isQueryBounded_eciesToCDH {Salt G State Req : Type} [Zero G] {mLe
         ((isQueryBounded_logExec (hB (a, pk, some (p.2, (u, ct)))) l1).bind (m := 0)
           fun ⟨_, l2⟩ => .pure l2 0).mono (Nat.add_zero _).le).mono (Nat.zero_add _).le |>.bind
         (m := 0) hpick).mono (Nat.add_zero _).le
+
+/-- Query-extraction `CDH` experiment running `saltedCDHExperiment q g` on `eciesToCDH T B`. -/
+@[expose] public noncomputable def saltedECIESExtractCDHExperiment
+    {Salt G State Req : Type} {mLen : ℕ}
+    [Fintype Salt] [Nonempty Salt] [AddCommGroup G]
+    (q : ℕ) [NeZero q] [Module (ZMod q) G] (g : G) (T : ℕ)
+    (B : SaltedECIESOnline Salt G State Req mLen) :
+    ProbOracleComp (fun _ : SaltedECIESDomain Salt G => BitString mLen) Bool :=
+  saltedCDHExperiment q g (eciesToCDH T B)
 
 /-! ### Fixed-Challenge Reduction Helpers -/
 
@@ -311,16 +322,17 @@ private theorem bfrom_sel_rand_le {P T : ℕ} [Fintype Salt] [Nonempty Salt] [De
     (Game.advantage (bfromGame O (saltedECIESRealExp q g sel) B)
       (bfromGame O (saltedECIESRandExp q g) B) : ℝ) ≤
     (P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) + 2 * (T : ℝ) *
-      (Game.succProbability (bfromGame O (saltedCDHExp q g) (eciesToCDH T B)) : ℝ) := by
+      (Game.succProbability
+        (evalAgainstOracle O.toPMF (saltedECIESExtractCDHExperiment q g T B)) : ℝ) := by
   let f (t : Salt × ZMod q × ZMod q) := (t.1, t.2.1 • g, t.2.2 • g, (t.2.2 * t.2.1) • g)
   have hcard : (Fintype.card (Salt × ZMod q × ZMod q) : ℝ) =
       (Fintype.card Salt : ℝ) * (q : ℝ) ^ 2 := by simp [Fintype.card_prod, ZMod.card, sq]
   rw [bfromGame_eq, bfromGame_eq, saltedECIESRealExp, saltedECIESRandExp, evalAgainstOracle_sample3,
-    evalAgainstOracle_sample3, Game.coe_succProbability, bfromGame_eq, show
-      saltedCDHExp q g (eciesToCDH T B) = (ProbOracleComp.sample ($ᵗ Salt) >>= fun a =>
+    evalAgainstOracle_sample3, Game.coe_succProbability, show
+      saltedECIESExtractCDHExperiment q g T B = (ProbOracleComp.sample ($ᵗ Salt) >>= fun a =>
         ProbOracleComp.sample ($ᵗ ZMod q) >>= fun x => ProbOracleComp.sample ($ᵗ ZMod q) >>=
           fun r => (fun w => decide (w = (r * x) • g)) <$> eciesToCDH T B (a, x • g, r • g)) by
-      simp only [saltedCDHExp, map_eq_pure_bind]
+      simp only [saltedECIESExtractCDHExperiment, saltedCDHExperiment, map_eq_pure_bind]
       exact congrArg _ (funext fun _ => congrArg _ (funext fun _ => congrArg _ (funext fun _ =>
         congrArg _ (funext fun _ => congrArg pure (decide_eq_decide.mpr Iff.rfl))))),
     evalAgainstOracle_sample3, Probability.PMF.uniformOfFintype_bind_apply_toReal]
@@ -357,7 +369,8 @@ public theorem bfrom_saltedECIESRealRand_le {P T : ℕ} (g : G)
       (bfromGame O (saltedECIESRandExp q g) B) : ℝ) ≤
     (P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
       2 * (T : ℝ) *
-        (Game.succProbability (bfromGame O (saltedCDHExp q g) (eciesToCDH T B)) : ℝ) :=
+        (Game.succProbability
+          (evalAgainstOracle O.toPMF (saltedECIESExtractCDHExperiment q g T B)) : ℝ) :=
   bfrom_sel_rand_le g hg id O hB
 
 /-- **BF-ROM Salted Hashed-ElGamal Left-vs-Right `IND-CPA` Bound.** -/
@@ -371,7 +384,8 @@ public theorem bfrom_saltedECIESLR_le {P T : ℕ} (g : G)
       (bfromGame O (saltedECIESLRExp q g true) B) : ℝ) ≤
     2 * (P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
       4 * (T : ℝ) *
-        (Game.succProbability (bfromGame O (saltedCDHExp q g) (eciesToCDH T B)) : ℝ) := by
+        (Game.succProbability
+          (evalAgainstOracle O.toPMF (saltedECIESExtractCDHExperiment q g T B)) : ℝ) := by
   have hL := bfrom_sel_rand_le g hg (fun p : BitString mLen × BitString mLen => p.1) O hB
   have hR := bfrom_sel_rand_le g hg (fun p : BitString mLen × BitString mLen => p.2) O hB
   have htri : (Game.advantage (bfromGame O (saltedECIESLRExp q g false) B)
@@ -398,7 +412,9 @@ public theorem airom_saltedECIESRealRand_of_cdh_le {S T P : ℕ} (g : G)
     (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack ε : ℝ} (hslack : 0 < slack)
     (hcdh : ∀ (O : BitFixingOracle (SaltedECIESDomain Salt G) (BitString mLen) P)
       (σ : BitString S),
-      (Game.succProbability (bfromGame O (saltedCDHExp q g) (eciesToCDH T (A.online σ))) : ℝ) ≤ ε) :
+      (Game.succProbability
+        (evalAgainstOracle O.toPMF (saltedECIESExtractCDHExperiment q g T (A.online σ))) : ℝ) ≤
+          ε) :
     (Game.advantage (saltedECIESRealGame q g A) (saltedECIESRandGame q g A) : ℝ) ≤
       ((P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) + 2 * (T : ℝ) * ε) +
         2 * (1 - Real.exp (-(Real.log 2 * ((S : ℝ) + slack) * ((2 * T + 1 : ℕ) : ℝ) / (P : ℝ)))) +
@@ -420,11 +436,11 @@ public theorem airom_saltedECIESRealRand_le {S T P : ℕ} (g : G)
       ((P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
         2 * (T : ℝ) *
           (bfromMaxSucc (SaltedECIESDomain Salt G) (BitString mLen) P (2 * T)
-            (saltedCDHExp q g) : ℝ)) +
+            (saltedCDHExperiment q g) : ℝ)) +
         2 * (1 - Real.exp (-(Real.log 2 * ((S : ℝ) + slack) * ((2 * T + 1 : ℕ) : ℝ) / (P : ℝ)))) +
         (2 : ℝ) ^ (-slack) :=
   airom_saltedECIESRealRand_of_cdh_le g hg A hA hP hslack fun O σ => by
-    exact_mod_cast le_bfromMaxSucc O (saltedCDHExp q g) (eciesToCDH T (A.online σ))
+    exact_mod_cast le_bfromMaxSucc O (saltedCDHExperiment q g) (eciesToCDH T (A.online σ))
       (isQueryBounded_eciesToCDH (hA.online_bounded σ))
 
 /-- **AI-ROM Salted Hashed-ElGamal Left-vs-Right `IND-CPA` Bound (`bfromMaxSucc` form).** -/
@@ -436,7 +452,7 @@ public theorem airom_saltedECIESLR_le {S T P : ℕ} (g : G)
       (2 * (P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
         4 * (T : ℝ) *
           (bfromMaxSucc (SaltedECIESDomain Salt G) (BitString mLen) P (2 * T)
-            (saltedCDHExp q g) : ℝ)) +
+            (saltedCDHExperiment q g) : ℝ)) +
         2 * (1 - Real.exp (-(Real.log 2 * ((S : ℝ) + slack) * ((2 * T + 1 : ℕ) : ℝ) / (P : ℝ)))) +
         (2 : ℝ) ^ (-slack) :=
   airom_to_bfrom_distinguish_exp_of_le (saltedECIESLRExp q g false) (saltedECIESLRExp q g true)
@@ -444,11 +460,11 @@ public theorem airom_saltedECIESLR_le {S T P : ℕ} (g : G)
     (fun _ hB => isQueryBounded_saltedECIESLRExp g true hB)
     A hA hP hslack fun O σ => by
       have h := bfrom_saltedECIESLR_le g hg O (A.online σ) (hA.online_bounded σ)
-      have hle : (Game.succProbability (bfromGame O (saltedCDHExp q g)
-          (eciesToCDH T (A.online σ))) : ℝ) ≤
+      have hle : (Game.succProbability
+          (evalAgainstOracle O.toPMF (saltedECIESExtractCDHExperiment q g T (A.online σ))) : ℝ) ≤
           (bfromMaxSucc (SaltedECIESDomain Salt G) (BitString mLen) P (2 * T)
-            (saltedCDHExp q g) : ℝ) := by
-        exact_mod_cast le_bfromMaxSucc O (saltedCDHExp q g) (eciesToCDH T (A.online σ))
+            (saltedCDHExperiment q g) : ℝ) := by
+        exact_mod_cast le_bfromMaxSucc O (saltedCDHExperiment q g) (eciesToCDH T (A.online σ))
           (isQueryBounded_eciesToCDH (hA.online_bounded σ))
       have hm := mul_le_mul_of_nonneg_left hle (by positivity : (0 : ℝ) ≤ 4 * (T : ℝ))
       linarith

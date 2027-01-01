@@ -184,7 +184,7 @@ public theorem negligible_airom_saltedECIESRealRand
     (hSaltq : Negligible (fun n => ((Fintype.card (Salt n) * (q n) ^ 2 : ℕ) : ℝ≥0)⁻¹))
     (hCDH : ∀ P Q : ℕ → ℕ, PolynomiallyBounded P → PolynomiallyBounded Q →
       Negligible (fun n => bfromMaxSucc (SaltedECIESDomain (Salt n) (G n)) (BitString (mLen n))
-        (P n) (Q n) (saltedCDHExp (q n) (g n))))
+        (P n) (Q n) (saltedCDHExperiment (q n) (g n))))
     (A : ∀ n, SaltedECIESAdversary (Salt n) (G n) (State n) (BitString (mLen n)) (mLen n) (S n))
     (hA : ∀ n, (A n).IsQueryBounded (T n)) :
     Negligible (fun n => Game.advantage
@@ -212,7 +212,7 @@ public theorem negligible_airom_saltedECIESRealRand
     push_cast
     ring) h1n
   have ht2 : 2 * (T n : ℝ) * (bfromMaxSucc (SaltedECIESDomain (Salt n) (G n))
-      (BitString (mLen n)) (P_d n) (2 * T n) (saltedCDHExp (q n) (g n)) : ℝ) ≤
+      (BitString (mLen n)) (P_d n) (2 * T n) (saltedCDHExperiment (q n) (g n)) : ℝ) ≤
       (1 / 4 : ℝ) / (n : ℝ) ^ d := le_quarter_inv_pow (by
     push_cast
     ring) h2n
@@ -239,7 +239,7 @@ public theorem negligible_airom_saltedECIESLR
     (hSaltq : Negligible (fun n => ((Fintype.card (Salt n) * (q n) ^ 2 : ℕ) : ℝ≥0)⁻¹))
     (hCDH : ∀ P Q : ℕ → ℕ, PolynomiallyBounded P → PolynomiallyBounded Q →
       Negligible (fun n => bfromMaxSucc (SaltedECIESDomain (Salt n) (G n)) (BitString (mLen n))
-        (P n) (Q n) (saltedCDHExp (q n) (g n))))
+        (P n) (Q n) (saltedCDHExperiment (q n) (g n))))
     (A : ∀ n, SaltedECIESAdversary (Salt n) (G n) (State n)
       (BitString (mLen n) × BitString (mLen n)) (mLen n) (S n))
     (hA : ∀ n, (A n).IsQueryBounded (T n)) :
@@ -280,7 +280,7 @@ private example
     (hSaltq : Negligible (fun n => ((Fintype.card (Salt n) * (q n) ^ 2 : ℕ) : ℝ≥0)⁻¹))
     (hCDH : ∀ P Q : ℕ → ℕ, PolynomiallyBounded P → PolynomiallyBounded Q →
       Negligible (fun n => bfromMaxSucc (SaltedECIESDomain (Salt n) (G n)) (BitString (mLen n))
-        (P n) (Q n) (saltedCDHExp (q n) (g n))))
+        (P n) (Q n) (saltedCDHExperiment (q n) (g n))))
     (A : ∀ n, SaltedECIESAdversary (Salt n) (G n) (State n) (BitString (mLen n)) (mLen n) (S n))
     (hA : ∀ n, (A n).IsQueryBounded (T n)) :
     Negligible (fun n => Game.advantage

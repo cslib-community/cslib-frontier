@@ -28,14 +28,14 @@ register_result "airom-salted-ecies-defs" where
     Cslib.Crypto.AIROM.SaltedECIES.isQueryBounded_saltedECIESRealExp,
     Cslib.Crypto.AIROM.SaltedECIES.isQueryBounded_saltedECIESRandExp,
     Cslib.Crypto.AIROM.SaltedECIES.isQueryBounded_saltedECIESLRExp,
-    Cslib.Crypto.AIROM.SaltedECIES.isQueryBounded_saltedCDHExp
+    Cslib.Crypto.AIROM.SaltedECIES.isQueryBounded_saltedCDHExperiment
   ]
   review := .recorded
   scope := "Library-original formalization of salted random-oracle hashed-ElGamal / ECIES \
     encryption Enc(a, pk, r, m) = (r smul g, m + H(a, pk, r smul g, r smul pk)) over a \
     ZMod q-module (G, g), exact decryption correctness, single-challenge IND$-CPA and \
-    left-vs-right IND-CPA experiments and AI-ROM games, the salted CDH experiment saltedCDHExp, \
-    and per-experiment query bounds."
+    left-vs-right IND-CPA experiments and AI-ROM games, the salted CDH experiment \
+    saltedCDHExperiment, and per-experiment query bounds."
 
 register_result "airom-salted-ecies-security" where
   title := "Concrete BF-ROM and AI-ROM IND-CPA bounds for salted hashed-ElGamal / ECIES"
@@ -54,7 +54,9 @@ register_result "airom-salted-ecies-security" where
   ]
   review := .recorded
   scope := "Black-box 2 * T-query CDH reduction eciesToCDH, concrete (P, T)-BF-ROM bounds \
-    P / (|Salt| * q ^ 2) + 2 * T * Pr[bfromGame O (saltedCDHExp q g) (eciesToCDH T B)] \
+    P / (|Salt| * q ^ 2) + 2 * T * \
+    Pr[evalAgainstOracle O.toPMF (saltedECIESExtractCDHExperiment q g T B)] \
+    (running saltedCDHExperiment q g on eciesToCDH T B) \
     (IND$-CPA) and 2 * that bound (left-vs-right IND-CPA), and concrete (S, T)-AI-ROM lifts \
     with caller-chosen P >= 1 and 0 < slack, built on CslibFrontier.Crypto.Models.AIROM.Core."
 
