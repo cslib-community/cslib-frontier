@@ -256,7 +256,7 @@ private example :
 
 /-- Closed `T = 1` asymptotic non-vacuity witness for `negligible_airom_blindSig_of_cti_le` with
 `Salt n = BitString n`, `G n = Multiplicative (Fin n -> ZMod 2)`, `S n = n`, `q n = n`, `T n = 1`,
-`d = 0`, and `eps n = 1 / 2 ^ n`. -/
+and `eps n = 1 / 2 ^ n`. -/
 private example
     (f : ∀ n, Unit → Multiplicative (Fin n → ZMod 2) ≃* Multiplicative (Fin n → ZMod 2)) :
     let A (n : ℕ) : AIROMAdversary (BitString n × Unit) (Multiplicative (Fin n → ZMod 2)) n
@@ -266,15 +266,15 @@ private example
         online := fun _ _ => pure (.forge [((), 1)]) }
     Negligible (fun n => Game.succProbability (blindSigGame (f n) n (A n))) := by
   intro A
-  have hSaltS : Negligible (fun n => (n : ℝ≥0) / (Fintype.card (BitString n) : ℝ≥0)) := by
-    have hle : ∀ n : ℕ, (n : ℝ≥0) / (Fintype.card (BitString n) : ℝ≥0) ≤
-        (n : ℝ≥0) / (2 : ℝ≥0) ^ n := fun n => by simp [BitString]
+  have hSalt : Negligible (fun n => ((n + 1 : ℕ) : ℝ≥0) / (Fintype.card (BitString n) : ℝ≥0)) := by
+    have hle : ∀ n : ℕ, ((n + 1 : ℕ) : ℝ≥0) / (Fintype.card (BitString n) : ℝ≥0) ≤
+        ((n + 1 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ n := fun n => by simp [BitString]
     negligible using hle
   have hInv : Negligible (fun n : ℕ => (1 : ℝ≥0) / (2 : ℝ≥0) ^ n) := by
     have hle : ∀ n : ℕ, (1 : ℝ≥0) / (2 : ℝ≥0) ^ n ≤ (1 : ℝ≥0) / (2 : ℝ≥0) ^ n := fun _ => le_rfl
     negligible using hle
-  refine negligible_airom_blindSig_of_cti_le (T := fun _ => 1) 0 (by fun_prop) (by fun_prop)
-    hSaltS (.of_forall fun n => by simp [BitString]) hInv f A
+  refine negligible_airom_blindSig_of_cti_le (T := fun _ => 1) (by fun_prop) (by fun_prop)
+    hSalt hInv f A
     (.of_forall fun _ => AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 1)
     (.of_forall fun n O σ => NNReal.coe_le_coe.mp ?_)
   refine (ctiExp_le_of_isQueryBounded_zero _ _ (isQueryBounded_blindSigInverter_const n _)).trans_eq

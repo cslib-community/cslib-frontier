@@ -14,8 +14,9 @@ import CslibFrontier.Probability.PMF.Uniform
 # Perfect Blindness of Salted FDH Blind Signatures
 
 Information-theoretic blindness of salted full-domain-hash blind signatures over a keyed
-homomorphic bijection `f : PK -> MulEquiv G G` on a finite commutative group `G`, for every key,
-salt, random-oracle table, and message pair, against a malicious stateful signer.
+homomorphic bijection `f : PK -> MulEquiv G G` on a finite group `G` (commutative for two-session
+unblinding), for every key, salt, random-oracle table, and message pair, against a malicious
+stateful signer.
 
 A single session reveals the blinded value `f pk r * H (a, m)`, which is exactly uniform on `G` for
 uniform `r`. In the two-session experiment `blindnessExp`, the signer sees both blinded values,
@@ -46,35 +47,25 @@ namespace Cslib.Crypto.AIROM.SaltedBlindSig
 
 open Cslib.Probability
 
-variable {PK Salt M G : Type} [CommGroup G]
+section
 
-/-- The user accepts a (possibly malicious) signer response `s` to the blinded value
-`blindSigBlind f H pk a m r` iff `f pk s` equals that blinded value. -/
-public theorem blindSigVerify_unblind_iff [DecidableEq G] (f : PK → G ≃* G) (H : Salt × M → G)
-    (pk : PK) (a : Salt) (m : M) (r s : G) :
-    blindSigVerify f H pk a m (blindSigUnblind r s) = true ↔
-      f pk s = blindSigBlind f H pk a m r := by
-  simp only [blindSigVerify, blindSigUnblind, blindSigBlind, decide_eq_true_eq, map_mul, map_inv]
-  rw [mul_inv_eq_iff_eq_mul, mul_comm (H (a, m))]
+variable {PK Salt M G : Type} [Mul G]
 
-/-- Every accepted unblinded signature is the deterministic salted FDH signature
-`(f pk).symm (H (a, m))`. -/
-public theorem blindSigUnblind_eq_of_eq (f : PK → G ≃* G) (H : Salt × M → G) (pk : PK) (a : Salt)
-    (m : M) {r s : G} (h : f pk s = blindSigBlind f H pk a m r) :
-    blindSigUnblind r s = (f pk).symm (H (a, m)) := by
-  apply (f pk).injective
-  simp only [blindSigUnblind, blindSigBlind, map_mul, map_inv, MulEquiv.apply_symm_apply] at h ⊢
-  rw [h, mul_comm (f pk r), mul_inv_cancel_right]
+/-- The signer's view of one blind-signing session on `m`: the blinded value for a uniform
+blinding factor. -/
+@[expose] public noncomputable def blindSigView [Fintype G] [Nonempty G] (f : PK → G ≃* G)
+    (H : Salt × M → G) (pk : PK) (a : Salt) (m : M) : PMF G :=
+  (PMF.uniformOfFintype G).map (blindSigBlind f H pk a m)
+
+end
+
+section
+
+variable {PK Salt M G : Type} [Group G]
 
 private theorem bijective_blindSigBlind (f : PK → G ≃* G) (H : Salt × M → G) (pk : PK) (a : Salt)
     (m : M) : Function.Bijective (blindSigBlind f H pk a m) :=
   ((f pk).toEquiv.trans (Equiv.mulRight (H (a, m)))).bijective
-
-/-- The signer's view of one blind-signing session on `m`: the blinded value for a uniform
-blinding factor. -/
-@[expose] public noncomputable def blindSigView [Fintype G] (f : PK → G ≃* G) (H : Salt × M → G)
-    (pk : PK) (a : Salt) (m : M) : PMF G :=
-  (PMF.uniformOfFintype G).map (blindSigBlind f H pk a m)
 
 /-- **Single-Session Perfect Blindness.** The signer's view of a session is exactly uniform on `G`,
 for every key, salt, random-oracle table, and message. -/
@@ -98,6 +89,30 @@ unblinds and verifies both sessions and returns both signatures in canonical mes
         some (if b then (blindSigUnblind r1 s1, blindSigUnblind r0 s0)
           else (blindSigUnblind r0 s0, blindSigUnblind r1 s1))
         else none)
+
+end
+
+section
+
+variable {PK Salt M G : Type} [CommGroup G]
+
+/-- The user accepts a (possibly malicious) signer response `s` to the blinded value
+`blindSigBlind f H pk a m r` iff `f pk s` equals that blinded value. -/
+public theorem blindSigVerify_unblind_iff [DecidableEq G] (f : PK → G ≃* G) (H : Salt × M → G)
+    (pk : PK) (a : Salt) (m : M) (r s : G) :
+    blindSigVerify f H pk a m (blindSigUnblind r s) = true ↔
+      f pk s = blindSigBlind f H pk a m r := by
+  simp only [blindSigVerify, blindSigUnblind, blindSigBlind, decide_eq_true_eq, map_mul, map_inv]
+  rw [mul_inv_eq_iff_eq_mul, mul_comm (H (a, m))]
+
+/-- Every accepted unblinded signature is the deterministic salted FDH signature
+`(f pk).symm (H (a, m))`. -/
+public theorem blindSigUnblind_eq_of_eq (f : PK → G ≃* G) (H : Salt × M → G) (pk : PK) (a : Salt)
+    (m : M) {r s : G} (h : f pk s = blindSigBlind f H pk a m r) :
+    blindSigUnblind r s = (f pk).symm (H (a, m)) := by
+  apply (f pk).injective
+  simp only [blindSigUnblind, blindSigBlind, map_mul, map_inv, MulEquiv.apply_symm_apply] at h ⊢
+  rw [h, mul_comm (f pk r), mul_inv_cancel_right]
 
 private theorem blindnessExp_eq_canon {St : Type} [Fintype G] [DecidableEq G]
     (f : PK → G ≃* G) (H : Salt × M → G) (pk : PK) (a : Salt) (m0 m1 : M)
@@ -142,5 +157,7 @@ public theorem advantage_blindnessExp_eq_zero {St : Type} [Fintype G] [Decidable
     Game.advantage (blindnessExp f H pk a m0 m1 signer D false)
       (blindnessExp f H pk a m0 m1 signer D true) = 0 := by
   rw [blindnessExp_false_eq_true, Game.advantage_self]
+
+end
 
 end Cslib.Crypto.AIROM.SaltedBlindSig

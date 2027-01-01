@@ -36,8 +36,7 @@ hardness of any concrete trapdoor bijection family is not formalized.
 * `Cslib.Crypto.AIROM.SaltedBlindSig.rom_blindSig_le_of_cti_le`: junk-free `S = 0` pure-ROM
   corollary without `P` or `slack`.
 * `Cslib.Crypto.AIROM.SaltedBlindSig.negligible_airom_blindSig_of_cti_le`: asymptotic `Negligible`
-  reduction step at the polynomial-factor bit-fixing budget
-  `P_d n = (n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 1) * (T n + 1))`.
+  reduction step at the bit-fixing budget `P n = (S n + n + 1) * ((q n + 1) * (T n + 1))`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedBlindSig
@@ -132,59 +131,54 @@ variable {PK Salt M G State : ℕ → Type} [∀ n, Mul (G n)]
   [∀ n, Fintype (M n)] [∀ n, DecidableEq (M n)]
   [∀ n, Fintype (G n)] [∀ n, Nonempty (G n)] [∀ n, DecidableEq (G n)]
 
-private theorem blindSig_budget_split {S Q Scard n d : ℕ} (hSalt : 2 ^ n ≤ Scard) :
-    (((n + 1) ^ (d + 1) * (S + n + 1) * Q : ℕ) : ℝ) / (Scard : ℝ) ≤
-      (((n + 1) ^ (d + 1) * Q : ℕ) : ℝ) * ((S : ℝ) / (Scard : ℝ)) +
-        (((n + 1) ^ (d + 1) * Q * (n + 1) : ℕ) : ℝ) / (2 : ℝ) ^ n := by
-  have hS' : (2 : ℝ) ^ n ≤ (Scard : ℝ) := by exact_mod_cast hSalt
-  have hpos : (0 : ℝ) < (2 : ℝ) ^ n := by positivity
-  have heq : (((n + 1) ^ (d + 1) * (S + n + 1) * Q : ℕ) : ℝ) / (Scard : ℝ) =
-      (((n + 1) ^ (d + 1) * Q : ℕ) : ℝ) * ((S : ℝ) / (Scard : ℝ)) +
-        (((n + 1) ^ (d + 1) * Q * (n + 1) : ℕ) : ℝ) / (Scard : ℝ) := by
-    push_cast
-    ring
-  rw [heq]
-  gcongr
-
-/-- Reduction step (not a standalone security theorem): for every fixed polynomial factor `d`,
-deduces negligible one-more forgery probability from a negligible bound `hInv` on the chosen-target
-one-more inversion experiment against the explicit inverter at the bit-fixing budget
-`P_d n = (n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 1) * (T n + 1))`, for polynomially bounded
-`q` and `T`, salts of size at least `2 ^ n`, and negligible `S n / |Salt n|`. -/
-public theorem negligible_airom_blindSig_of_cti_le {S q T : ℕ → ℕ} (d : ℕ) {eps : ℕ → ℝ≥0}
+/-- Reduction step (not a standalone security theorem): deduces negligible one-more forgery
+probability from a negligible bound `hInv` on the chosen-target one-more inversion experiment
+against the explicit inverter at the bit-fixing budget
+`P n = (S n + n + 1) * ((q n + 1) * (T n + 1))`, for polynomially bounded `q` and `T` and
+superpolynomial salt spaces satisfying `Negligible fun n => (S n + 1) / |Salt n|`. -/
+public theorem negligible_airom_blindSig_of_cti_le {S q T : ℕ → ℕ} {eps : ℕ → ℝ≥0}
     (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
-    (hSaltS : Negligible fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
-    (hSalt : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (Salt n))
+    (hSalt : Negligible fun n => ((S n + 1 : ℕ) : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
     (heps : Negligible eps) (f : ∀ n, PK n → G n ≃* G n)
     (A : ∀ n, AIROMAdversary (Salt n × M n) (G n) (S n)
       (BlindSigChallenge (PK n) (Salt n) (G n) (State n)) (BlindSigQuery (M n) (G n) (State n)))
     (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n))
     (hInv : ∀ᶠ n in Filter.atTop,
-      ∀ (O : BitFixingOracle (Salt n × M n) (G n)
-          ((n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 1) * (T n + 1))))
+      ∀ (O : BitFixingOracle (Salt n × M n) (G n) ((S n + n + 1) * ((q n + 1) * (T n + 1))))
         (σ : BitString (S n)),
         Game.succProbability (ctiExp (fun pk => (f n pk).toEquiv) (blindSigCoins O)
           (blindSigInverter (q n) ((A n).online σ))) ≤ eps n) :
     Negligible fun n => Game.succProbability (blindSigGame (f n) (q n) (A n)) := by
-  let polyQ : ℕ → ℕ := fun n => (n + 1) ^ (d + 1) * ((q n + 1) * (T n + 1))
-  let polyD : ℕ → ℕ := fun n => (n + 1) ^ (d + 1) * ((q n + 1) * (T n + 1)) * (n + 1)
+  let polyQ : ℕ → ℕ := fun n => (n + 1) * ((q n + 1) * (T n + 1))
   have hpolyQ : PolynomiallyBounded polyQ := by fun_prop
-  have hpolyD : PolynomiallyBounded polyD := by fun_prop
   have hle : ∀ᶠ n in Filter.atTop,
       (Game.succProbability (blindSigGame (f n) (q n) (A n)) : ℝ) ≤
-        2 * ((polyQ n : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) +
-          (polyD n : ℝ) / (2 : ℝ) ^ n + (eps n : ℝ)) + ((2 : ℝ) ^ (n + 1))⁻¹ := by
-    filter_upwards [hA, hInv, hSalt] with n hAn hInvn hSaltn
-    have hreg : (S n + (n + 1)) * ((q n + 1) * (T n + 1)) ≤
-        (n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 1) * (T n + 1)) := by
-      rw [mul_assoc, show S n + n + 1 = S n + (n + 1) by omega]
-      exact Nat.le_mul_of_pos_left _ (by positivity)
+        2 * ((polyQ n : ℝ) * (((S n + 1 : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ)) +
+          (eps n : ℝ)) + ((2 : ℝ) ^ (n + 1))⁻¹ := by
+    filter_upwards [hA, hInv] with n hAn hInvn
+    have hreg : ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * (((q n + 1) * (T n + 1) : ℕ) : ℝ) ≤
+        (((S n + n + 1) * ((q n + 1) * (T n + 1)) : ℕ) : ℝ) := by
+      push_cast
+      linarith
     have hb := (airom_blindSig_le_two_of_cti_le (f n) (A n) hAn
-      (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) (by exact_mod_cast hreg)
+      (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) hreg
       fun O σ => NNReal.coe_le_coe.mpr (hInvn O σ)).2
-    have hsplit := blindSig_budget_split (S := S n) (Q := (q n + 1) * (T n + 1)) (d := d) hSaltn
+    have hmul : S n + n + 1 ≤ (n + 1) * (S n + 1) := by nlinarith
+    have hdiv : (((S n + n + 1) * ((q n + 1) * (T n + 1)) : ℕ) : ℝ) /
+        (Fintype.card (Salt n) : ℝ) ≤
+        (polyQ n : ℝ) * (((S n + 1 : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ)) := by
+      have hmul' : (((S n + n + 1) * ((q n + 1) * (T n + 1)) : ℕ) : ℝ) ≤
+          (polyQ n : ℝ) * ((S n + 1 : ℕ) : ℝ) := by
+        calc (((S n + n + 1) * ((q n + 1) * (T n + 1)) : ℕ) : ℝ)
+            ≤ ((((n + 1) * (S n + 1)) * ((q n + 1) * (T n + 1)) : ℕ) : ℝ) := by
+              exact_mod_cast Nat.mul_le_mul_right ((q n + 1) * (T n + 1)) hmul
+          _ = (polyQ n : ℝ) * ((S n + 1 : ℕ) : ℝ) := by
+            simp only [polyQ]
+            push_cast
+            ring
+      rw [mul_div_assoc']
+      exact div_le_div_of_nonneg_right hmul' (Nat.cast_nonneg _)
     rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
-    simp only [polyQ, polyD]
     linarith
   negligible eventually hle
 
