@@ -10,9 +10,10 @@ import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.Concrete.MLKEMAdapter
 /-!
 # Nightly ML-KEM interoperability tests
 
-The nightly `wycheproof` job runs all C2SP Wycheproof ML-KEM encoding tests and 18 NIST ACVP
-cases within a 15-minute timeout. `fetch_and_verify.py acvp-rfc --group mlkem` checks the
-two NIST `internalProjection.json` files against the commit and SHA-256s in `acvp_rfc_pin.json`.
+The nightly `wycheproof` job checks encodings on 795 cases in the three pinned C2SP
+`mlkem_{512,768,1024}_encaps_test.json` suites and runs 18 NIST ACVP cases. The combined
+runner has a 15-minute timeout. `fetch_and_verify.py acvp-rfc --group mlkem` checks the two
+NIST `internalProjection.json` files against the commit and SHA-256s in `acvp_rfc_pin.json`.
 The third argument of this runner is the verified `gen-val/json-files` directory.
 
 | Parameter set | keyGen AFT tcId | encapsulation AFT tcId | decapsulation VAL tcId |
