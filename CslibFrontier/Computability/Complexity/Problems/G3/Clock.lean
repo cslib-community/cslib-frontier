@@ -20,6 +20,7 @@ import CslibFrontier.Foundations.Data.BitString.Flip
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.GroupTheory.Perm.Fin
+import CslibFrontier.Foundations.Order.InflationaryIteration
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.SplitIfs
 
@@ -44,7 +45,7 @@ with `n = 2m - 1` for `m ≥ 1`. A move flips exactly one of the two bits in one
 
 ## Main definitions
 
-* `pairParity` and `signedFrontier` give the paper's `aᵢ` and `a'ᵢ` (or `bᵢ` and `b'ᵢ`).
+* `pairParity` and `signedFrontier`: the paper's parity bits and boundary flags.
 * `iIll` and `iiIll` are the two disjunctions of local clock tests, before compilation to DNF.
 * `IToMove` and `IIToMove` give the aligned and offset one-hot phases.
 
@@ -446,7 +447,7 @@ public structure FrontierTest (n : ℕ) where
 public def frontierValue (seam : Bool) (row : BitString 4) : Bool :=
   ((row 0 ^^ row 1) ^^ (row 2 ^^ row 3)) ^^ seam
 
-public def FrontierTest.read (c : FrontierTest n) (row : BitString 4) : Bool :=
+private def FrontierTest.read (c : FrontierTest n) (row : BitString 4) : Bool :=
   frontierValue (decide (c.index = 0)) row
 
 private def FrontierTest.holds (c : FrontierTest n) (x y : PairBits n) : Prop :=
@@ -708,7 +709,7 @@ theorem eval_lossFormula (σ : V → Bool) (clock enabled : DNF V) (successor : 
 
 theorem lossFormula_term_length {clock enabled : DNF V} {successor : CNF V}
     (hc : ∀ t ∈ clock, 0 < t.length ∧ t.length ≤ 12)
-    (he : ∀ t ∈ enabled, t.length = 4) (hs : ∀ c ∈ successor, c.length ≤ 3)
+    (he : ∀ t ∈ enabled, t.length = 4) (hs : ∀ c ∈ successor, c.length ≤ 8)
     {t : Term V} (ht : t ∈ lossFormula clock enabled successor) :
     0 < t.length ∧ t.length ≤ 12 := by
   rcases List.mem_append.mp ht with ht | ht
@@ -760,7 +761,7 @@ theorem guardedClock_ne_nil (second : Bool) (endpoint : Index n) (successor : CN
   lossFormula_ne_nil (illDNF_ne_nil n second)
 
 theorem guardedClock_term_length {second : Bool} {endpoint : Index n}
-    {successor : CNF (ClockVar n)} (hs : ∀ c ∈ successor, c.length ≤ 3)
+    {successor : CNF (ClockVar n)} (hs : ∀ c ∈ successor, c.length ≤ 8)
     {t : Term (ClockVar n)} (ht : t ∈ guardedClock second endpoint successor) :
     0 < t.length ∧ t.length ≤ 12 := by
   apply lossFormula_term_length _ (fun _ hg => length_of_mem_frontierDNF hg) hs ht
@@ -810,7 +811,7 @@ theorem second_legal_iff {x y : PairBits n} {j : Index n} (h : IIToMove x y j)
 end Cslib.Complexity.G3LossGuard
 
 /-!
-## Clock positions in the native game (unchecked draft)
+## Clock positions in the native game
 
 Each owner's list enumerates the two bits of each pair in pair order. Formula variables use
 the same numbering, with the second block shifted by the first block's length.
@@ -822,16 +823,10 @@ open Cslib.Logic.PL
 open G3Clock (Index PairBits flipPairBit next IToMove IIToMove)
 open G3ClockDNF (ClockVar assignment)
 
-private def sideIndex : Bool ≃ Fin 2 where
-  toFun b := if b then 1 else 0
-  invFun j := decide (j = 1)
-  left_inv b := by cases b <;> decide
-  right_inv j := by fin_cases j <;> decide
-
 variable {n : ℕ}
 
 public def blockIndex : Index n × Bool ≃ Fin ((n + 3) * 2) :=
-  ((Equiv.refl (Index n)).prodCongr sideIndex).trans finProdFinEquiv
+  ((Equiv.refl (Index n)).prodCongr finTwoEquiv.symm).trans finProdFinEquiv
 
 @[expose] public def tabulate (x : PairBits n) : List Bool :=
   List.ofFn (x ∘ blockIndex.symm)
@@ -868,7 +863,7 @@ public theorem varIndex_eq (v : ClockVar n) :
       (if v.second then 2 * (n + 3) else 0) + 2 * v.index.val + (if v.side then 1 else 0) := by
   rcases v with ⟨owner, i, side⟩
   cases owner <;> cases side <;>
-    simp [varIndex, blockIndex, sideIndex, finProdFinEquiv] <;> omega
+    simp [varIndex, blockIndex, finTwoEquiv, finProdFinEquiv] <;> omega
 
 public theorem tabulate_eq_div_mod (x : PairBits n) :
     tabulate x = List.ofFn (fun i : Fin ((n + 3) * 2) =>
@@ -876,7 +871,8 @@ public theorem tabulate_eq_div_mod (x : PairBits n) :
   unfold tabulate
   apply congrArg List.ofFn
   funext i
-  change x (i.divNat, decide ((i.modNat : Fin 2) = 1)) = _
+  change x (i.divNat, (i.modNat : Fin 2) == 1) = _
+  rw [beq_eq_decide]
   rfl
 
 private theorem varIndex_lt (v : ClockVar n) : varIndex v < 2 * ((n + 3) * 2) := by
@@ -988,7 +984,7 @@ open G3LossGuard (guardedClock guardedClock_ne_nil guardedClock_term_length)
 
 private theorem guardedPosition_valid (turn : Bool) (x y : PairBits n)
     (i j : Index n) {first second : CNF (ClockVar n)}
-    (hf : ∀ c ∈ first, c.length ≤ 3) (hs : ∀ c ∈ second, c.length ≤ 3) :
+    (hf : ∀ c ∈ first, c.length ≤ 8) (hs : ∀ c ∈ second, c.length ≤ 8) :
     (clockPosition turn x y (guardedClock false i first) (guardedClock true j second)).Valid := by
   simp only [G3Instance.Valid, clockPosition, tabulate, List.length_ofFn]
   exact ⟨valid_terms _ (guardedClock_ne_nil false i first)
@@ -999,26 +995,25 @@ private theorem winsWithin_succ_move_iff {p : G3Instance} (r : ℕ) :
     p.WinsWithin (r + 1) ↔
       if p.secondToMove then ∀ i, p.Legal i → (p.flip i).WinsWithin r
       else ∃ i, p.Legal i ∧ (p.flip i).WinsWithin r := by
-  refine ⟨?_, fun h => G3Instance.winsWithin_succ_iff.mpr (Or.inr h)⟩
-  induction r generalizing p with
-  | zero =>
-    intro h
-    rcases G3Instance.winsWithin_succ_iff.mp h with h | h
-    · obtain ⟨ht, hnone⟩ := G3Instance.winsWithin_zero_iff.mp h
-      rw [ht]
-      exact fun i hi => (hnone i hi).elim
-    · exact h
-  | succ r ih =>
-    intro h
-    rcases G3Instance.winsWithin_succ_iff.mp h with h | h
-    · have hprev := ih h
-      cases ht : p.secondToMove
-      · rw [ht, ite_eq_right Bool.false_ne_true] at hprev
-        obtain ⟨i, hi, hwin⟩ := hprev
-        exact ⟨i, hi, G3Instance.winsWithin_succ_iff.mpr (Or.inl hwin)⟩
-      · rw [ht, ite_eq_left rfl] at hprev
-        exact fun i hi => G3Instance.winsWithin_succ_iff.mpr (Or.inl (hprev i hi))
-    · exact h
+  let pre (P : G3Instance → Prop) (q : G3Instance) :=
+    if q.secondToMove then ∀ i, q.Legal i → P (q.flip i) else ∃ i, q.Legal i ∧ P (q.flip i)
+  have hmono : Monotone pre := by
+    intro P Q h q
+    unfold pre
+    split
+    · exact fun hP i hi => h _ (hP i hi)
+    · rintro ⟨i, hi, hP⟩
+      exact ⟨i, hi, h _ hP⟩
+  have h₀ : G3Instance.WinsWithin 0 ≤ pre (G3Instance.WinsWithin 0) := by
+    intro q h
+    obtain ⟨ht, hnone⟩ := G3Instance.winsWithin_zero_iff.mp h
+    simp only [pre, ht, ite_true]
+    exact fun i hi => (hnone i hi).elim
+  have hstep (n : ℕ) :
+      G3Instance.WinsWithin (n + 1) =
+        G3Instance.WinsWithin n ⊔ pre (G3Instance.WinsWithin n) :=
+    funext fun _ => propext G3Instance.winsWithin_succ_iff
+  exact Iff.of_eq (congrFun (Cslib.ForMathlib.succ_eq_map_of_succ_eq_sup hmono h₀ hstep r) p)
 
 private theorem forall_owned_move_iff (turn : Bool) (x y : PairBits n)
     (first second : DNF (ClockVar n)) (P : G3Instance → Prop) :
@@ -1129,7 +1124,7 @@ private theorem pair_clock {x y : PairBits n} {j : Index n} (h : IToMove x y j) 
 end Cslib.Complexity.G3ClockPosition
 
 /-!
-## A serialized write at a G₃ boundary (unchecked draft)
+## A serialized write at a G₃ boundary
 
 The two banks occupy `r + 1` pairs each. The following pair in each half is a dummy;
 entering it enables the guard on the last write. For a fixed number of writes, the
@@ -1316,30 +1311,50 @@ private theorem bank_ignore_dummy {r : ℕ} (second guard : Bool) (x : PairBits 
     bank second (flipPairBit x (guardEndpoint r guard) side) = bank second x :=
   bank_ignore second x _ side (bankIndex_ne_endpoint second guard)
 
-private theorem bank_write_eq_update {r : ℕ} (second : Bool) (x : PairBits (2 * r + 1))
-    (j : Fin (r + 1)) (side : Bool) :
-    bank second (flipPairBit x (bankIndex second j) side) =
-      Function.update (bank second x) j (if side then bank second x j else !bank second x j) := by
+private theorem pair_clock_keep_bank {r : ℕ} (second : Bool) (i : Fin r)
+    {x y : PairBits (2 * r + 1)} (hclock : IToMove x y (bankIndex second i.castSucc))
+    (b c : Bool) :
+    let x' := flipPairBit x (bankIndex second i.castSucc) b
+    let y' := flipPairBit y (bankIndex second i.castSucc) c
+    IToMove x' y' (bankIndex second i.succ) ∧
+      (if second then bank false x' else bank true y') =
+        (if second then bank false x else bank true y) := by
+  dsimp only
+  refine ⟨(next_bankIndex second i) ▸ pair_clock hclock b c, ?_⟩
+  cases second
+  · exact bank_ignore_other true y i.castSucc c
+  · exact bank_ignore_other false x i.castSucc b
+
+private theorem project_bank_update {r : ℕ} (second : Bool) (x : PairBits (2 * r + 1))
+    (j : Fin (r + 1)) (value : Bool) :
+    Function.update (dataBits x) (bankIndex second j) value ∘ bankIndex second =
+      Function.update (bank second x) j value := by
   funext i
-  change dataBits (flipPairBit x (bankIndex second j) side) (bankIndex second i) = _
-  rw [dataBits_flipPairBit]
+  change Function.update (dataBits x) (bankIndex second j) value (bankIndex second i) = _
   by_cases hi : i = j
   · subst i
     rw [Function.update_self, Function.update_self]
-    rfl
   · have hne : bankIndex second i ≠ bankIndex second j :=
       fun h => hi (bankIndex_injective second h)
     rw [Function.update_of_ne hne, Function.update_of_ne hi]
     rfl
 
+private theorem bank_write_eq_update {r : ℕ} (second : Bool) (x : PairBits (2 * r + 1))
+    (j : Fin (r + 1)) (side : Bool) :
+    bank second (flipPairBit x (bankIndex second j) side) =
+      Function.update (bank second x) j (if side then bank second x j else !bank second x j) := by
+  change dataBits (flipPairBit x (bankIndex second j) side) ∘ bankIndex second = _
+  rw [dataBits_flipPairBit, project_bank_update]
+  rfl
+
 private theorem bank_write {r : ℕ} (second : Bool) (x : PairBits (2 * r + 1))
     (j : Fin (r + 1)) (value : Bool) :
     ∃ side, bank second (flipPairBit x (bankIndex second j) side) =
       Function.update (bank second x) j value := by
-  refine ⟨bank second x j == value, ?_⟩
-  rw [bank_write_eq_update]
-  generalize bank second x j = old
-  cases old <;> cases value <;> rfl
+  obtain ⟨side, h⟩ := G3Clock.exists_flipPairBit_write x (bankIndex second j) value
+  refine ⟨side, ?_⟩
+  change dataBits (flipPairBit x (bankIndex second j) side) ∘ bankIndex second = _
+  rw [h, project_bank_update]
 
 private theorem first_pair_write_iff {r : ℕ} (g : Guards (2 * r + 1))
     (x y : PairBits (2 * r + 1)) (i : Fin (r + 1)) (budget : ℕ)
@@ -1593,8 +1608,6 @@ private theorem first_suffix_iff {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fin (r +
       have hv := congrArg Fin.val he
       change start = r at hv
       omega
-    have hiNext : next (bankIndex false i) = bankIndex false ⟨start + 1, by omega⟩ := by
-      exact next_bankIndex false (⟨start, by omega⟩ : Fin r)
     let carry (current : BitString (r + 1)) :=
       writeWin false (k + 1)
         (fun w => step.eval (Sum.elim (bank true y)
@@ -1604,11 +1617,11 @@ private theorem first_suffix_iff {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fin (r +
         ((nextGuards step).position false (flipPairBit x (bankIndex false i) b)
           (flipPairBit y (bankIndex false i) c)).WinsWithin (budget + 2 * (k + 2)) ↔
           carry (bank false (flipPairBit x (bankIndex false i) b)) := by
-      have hnext := pair_clock hclock b c
-      rw [hiNext] at hnext
+      obtain ⟨hnext, hkeep⟩ := pair_clock_keep_bank false (⟨start, by omega⟩ : Fin r) hclock b c
+      change IToMove (flipPairBit x (bankIndex false i) b) (flipPairBit y (bankIndex false i) c)
+        (bankIndex false ⟨start + 1, by omega⟩) at hnext
+      change bank true (flipPairBit y (bankIndex false i) c) = bank true y at hkeep
       unfold carry
-      have hkeep : bank true (flipPairBit y (bankIndex false i) c) = bank true y :=
-        bank_ignore_other true y i c
       rw [ih (start + 1) (by omega) _ _ hnext, hkeep]
     rw [show budget + 2 * (k + 1 + 2) = budget + 2 * (k + 2) + 2 by omega,
       first_next_write_iff step x y i (budget + 2 * (k + 2)) hclock carry hcarry,
@@ -1657,8 +1670,6 @@ private theorem second_suffix_iff {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fin (r 
       have hv := congrArg Fin.val he
       change start = r at hv
       omega
-    have hiNext : next (bankIndex true i) = bankIndex true ⟨start + 1, by omega⟩ :=
-      next_bankIndex true (⟨start, by omega⟩ : Fin r)
     let carry (current : BitString (r + 1)) :=
       writeWin true (k + 1)
         (fun w => step.eval (Sum.elim (bank false x)
@@ -1668,11 +1679,11 @@ private theorem second_suffix_iff {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fin (r 
         ((nextGuards step).position false (flipPairBit x (bankIndex true i) b)
           (flipPairBit y (bankIndex true i) c)).WinsWithin (budget + 2 * (k + 2)) ↔
           carry (bank true (flipPairBit y (bankIndex true i) c)) := by
-      have hnext := pair_clock hclock b c
-      rw [hiNext] at hnext
+      obtain ⟨hnext, hkeep⟩ := pair_clock_keep_bank true (⟨start, by omega⟩ : Fin r) hclock b c
+      change IToMove (flipPairBit x (bankIndex true i) b) (flipPairBit y (bankIndex true i) c)
+        (bankIndex true ⟨start + 1, by omega⟩) at hnext
+      change bank false (flipPairBit x (bankIndex true i) b) = bank false x at hkeep
       unfold carry
-      have hkeep : bank false (flipPairBit x (bankIndex true i) b) = bank false x :=
-        bank_ignore_other false x i b
       rw [ih (start + 1) (by omega) _ _ hnext, hkeep]
     rw [show budget + 2 * (k + 1 + 2) = budget + 2 * (k + 2) + 2 by omega,
       second_next_write_iff step x y i (budget + 2 * (k + 2)) hclock carry hcarry,
@@ -1771,17 +1782,17 @@ private theorem initialData_bank {r : ℕ} (w : BitString (r + 1)) :
   (nextGuards step).position false (fun _ => false) (fun p => initialData w p.1)
 
 public theorem initialPosition_valid {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fin (r + 1)))
-    (w : BitString (r + 1)) (hwidth : ∀ c ∈ step, c.length ≤ 3) :
+    (w : BitString (r + 1)) (hwidth : ∀ c ∈ step, c.length ≤ 8) :
     (initialPosition step w).Valid := by
   have hrelabeled (second : Bool) :
-      ∀ c ∈ step.relabel (guardVar second), c.length ≤ 3 := by
+      ∀ c ∈ step.relabel (guardVar second), c.length ≤ 8 := by
     intro c hc
     obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hc
     simpa only [Clause.relabel, List.length_map] using hwidth d hd
   exact guardedPosition_valid _ _ _ _ _ (hrelabeled false) (hrelabeled true)
 
 public theorem initialPosition_mem_iff {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fin (r + 1)))
-    (w : BitString (r + 1)) (hwidth : ∀ c ∈ step, c.length ≤ 3) :
+    (w : BitString (r + 1)) (hwidth : ∀ c ∈ step, c.length ≤ 8) :
     initialPosition step w ∈ G3 ↔ ∃ k, bankWinsWithin step k false w := by
   have hclock : IToMove (fun _ => false) (fun p => initialData w p.1) (bankIndex false 0) :=
     ⟨G3Clock.frontier_diagonal (fun _ => false), G3Clock.frontier_diagonal (initialData w)⟩

@@ -13,9 +13,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.CNF.ExactlyOne
 public import CslibFrontier.Logics.Propositional.CNF.ThreeCNF
-import CslibFrontier.Computability.Circuit.Boolean.Tseitin
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.BitsGetElem
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Equality
+import CslibFrontier.Foundations.Order.InflationaryIteration
 
 /-!
 # The game for a bounded-space alternating machine
@@ -153,17 +153,15 @@ private theorem pre_mono {t : Bool} {xs : List (FiniteCfg k Bool State)}
 private theorem winsWithin_succ_pre_iff {p : Position k State} (n : ℕ) :
     WinsWithin atm (n + 1) p ↔
       Pre p.secondToMove (nextViews atm p) (fun w => WinsWithin atm n (p.after w)) := by
-  refine ⟨?_, Or.inr⟩
-  induction n generalizing p with
-  | zero =>
-    rintro (h | h)
-    · obtain ⟨ht, hnil⟩ := h
-      rw [ht, hnil, pre_nil]
-    · exact h
-  | succ n ih =>
-    rintro (h | h)
-    · exact pre_mono (fun _ hwin => Or.inl hwin) (ih h)
-    · exact h
+  let pre (P : Position k State → Prop) (q : Position k State) :=
+    Pre q.secondToMove (nextViews atm q) (fun w => P (q.after w))
+  have hmono : Monotone pre := fun _ _ h q => pre_mono (fun w => h (q.after w))
+  have h₀ : WinsWithin atm 0 ≤ pre (WinsWithin atm 0) := by
+    rintro q ⟨ht, hnil⟩
+    change Pre q.secondToMove (nextViews atm q) _
+    rw [ht, hnil, pre_nil]
+  exact Iff.of_eq (congrFun
+    (Cslib.ForMathlib.succ_eq_map_of_succ_eq_sup hmono h₀ (fun _ => rfl) n) p)
 
 theorem winsWithin_succ_move_iff {p : Position k State} (n : ℕ) :
     WinsWithin atm (n + 1) p ↔
@@ -1275,7 +1273,8 @@ public theorem bankNumbering_split (j : Fin count) (i : Fin width) :
 private def coreOf (bank : Fin (BankSize core selectors count width) → Bool) : Fin core → Bool :=
   fun i => bank (bankNumbering (selectors := selectors) (count := count) (width := width) (.inl i))
 
-@[expose] public def compactName (positive : 0 < core) :
+/-- Map in-range names to their reserved slots, using slot zero for any out-of-range split name. -/
+@[expose] public def compactName (positive : 0 < BankSize core selectors count width) :
     FormulaBit core selectors →
       Fin (BankSize core selectors count width) ⊕ Fin (BankSize core selectors count width)
   | .inl (.inl (.inl i)) => .inl (bankNumbering (.inl i))
@@ -1284,7 +1283,7 @@ private def coreOf (bank : Fin (BankSize core selectors count width) → Bool) :
   | .inr (j, i) =>
     if h : j < count ∧ i < width then
       .inr (bankNumbering (.inr (.inr (⟨j, h.1⟩, ⟨i, h.2⟩))))
-    else .inr (bankNumbering (.inl ⟨0, positive⟩))
+    else .inr ⟨0, positive⟩
 
 private def witnessBank (s : FormulaBit core selectors → Bool) :
     Fin (BankSize core selectors count width) → Bool := fun i =>
@@ -1293,7 +1292,8 @@ private def witnessBank (s : FormulaBit core selectors → Bool) :
   | .inr (.inl row) => s (.inl (.inr row))
   | .inr (.inr (j, l)) => s (.inr (j.val, l.val))
 
-private theorem eval_compact_iff (positive : 0 < core) (φ : CNF (FormulaBit core selectors))
+private theorem eval_compact_iff (positive : 0 < BankSize core selectors count width)
+    (φ : CNF (FormulaBit core selectors))
     (support : ∀ v : ℕ × ℕ, Sum.inr v ∈ φ.vars → v.1 < count ∧ v.2 < width)
     (old : Fin (BankSize core selectors count width) → Bool) (next : Fin core → Bool) :
     (∃ new : Fin (BankSize core selectors count width) → Bool,
@@ -1327,7 +1327,7 @@ private theorem eval_compact_iff (positive : 0 < core) (φ : CNF (FormulaBit cor
 end Cslib.Complexity.G3BankLayout
 
 /-!
-## Clauses for a shared transition selector (unchecked draft)
+## Clauses for a shared transition selector
 
 A selected transition entry dictates all of its cell copies and writes. A guarded
 copy fits in width three. At a clamped input end, combine the two possible incoming
@@ -1337,7 +1337,6 @@ markers with an unguarded OR gate and then guard the copy from that fresh wire.
 namespace Cslib.Complexity.G3SuccessorClause
 
 open Cslib.Logic.PL
-open Cslib.Circuits.Boolean (tseitinClause forall_eval_tseitinClause_iff length_tseitinClause)
 open _root_.Turing (inputAt moveInputPos moveInputPosNat val_moveInputPos_eq_moveInputPosNat
   le_add_one_of_moveInputPosNat_eq)
 open Turing.MultiTapeTM ComputableInLogSpace
@@ -1548,6 +1547,12 @@ public abbrev RawWidth (rows : ℕ) := max rows 5
 public abbrev BankLength (core rows stride : ℕ) :=
   BankSize core rows (RawCount rows stride) (RawWidth rows)
 
+/-- The split allocation reserves slots even if the core and the table are empty. -/
+public theorem bankLength_positive : 0 < BankLength core rows stride := by
+  have hc : 0 < RawCount rows stride := Nat.add_pos_left Nat.one_pos _
+  have hw : 0 < RawWidth rows := lt_of_lt_of_le (by decide : 0 < 5) (le_max_right _ _)
+  exact Nat.add_pos_right _ (Nat.add_pos_right _ (Nat.mul_pos hc hw))
+
 private def bankCore (bank : Fin (BankLength core rows stride) → Bool) : Fin core → Bool :=
   coreOf (selectors := rows) (count := RawCount rows stride) (width := RawWidth rows) bank
 
@@ -1574,7 +1579,8 @@ public theorem length_rawFormula (table : Table core rows stride) :
     Nat.zero_add, List.length_ofFn]
 
 public theorem length_of_mem_rawFormula (table : Table core rows stride)
-    (hwidth : ∀ r s, (table r s).length ≤ 4) {c : Clause ((Fin core ⊕ Fin core) ⊕ Fin rows)}
+    (hwidth : ∀ r s, (table r s).length + 1 ≤ RawWidth rows)
+    {c : Clause ((Fin core ⊕ Fin core) ⊕ Fin rows)}
     (hc : c ∈ rawFormula table) : c.length ≤ RawWidth rows := by
   rcases List.mem_append.mp hc with hc | hc
   · obtain rfl := List.mem_singleton.mp hc
@@ -1584,21 +1590,21 @@ public theorem length_of_mem_rawFormula (table : Table core rows stride)
     change ((table (finProdFinEquiv.symm i).1 (finProdFinEquiv.symm i).2).relabel Sum.inl).length
       + 1 ≤ RawWidth rows
     rw [Clause.length_relabel]
-    exact (Nat.succ_le_succ (hwidth _ _)).trans (le_max_right _ _)
+    exact hwidth _ _
 
 /-- Compile a checked successor table, allocating disjoint slots for selectors and split names.
-Each row check has at most four literals; adding its selector leaves at most five. -/
-@[expose] public def nextFormula (positive : 0 < core) (table : Table core rows stride)
-    (_width : ∀ r s, (table r s).length ≤ 4) :
+The capacity bound includes the extra selector occurrence in each guarded check. -/
+@[expose] public def nextFormula (table : Table core rows stride)
+    (_width : ∀ r s, (table r s).length + 1 ≤ RawWidth rows) :
     CNF (Fin (BankLength core rows stride) ⊕ Fin (BankLength core rows stride)) :=
   (rawFormula table).to3CNF.relabel (compactName (count := RawCount rows stride)
-    (width := RawWidth rows) positive)
+    (width := RawWidth rows) bankLength_positive)
 
-private theorem eval_nextFormula_iff (positive : 0 < core) (table : Table core rows stride)
-    (hwidth : ∀ r s, (table r s).length ≤ 4)
+private theorem eval_nextFormula_iff (table : Table core rows stride)
+    (hwidth : ∀ r s, (table r s).length + 1 ≤ RawWidth rows)
     (old : Fin (BankLength core rows stride) → Bool) (next : Fin core → Bool) :
     (∃ new : Fin (BankLength core rows stride) → Bool, bankCore new = next ∧
-      (nextFormula positive table hwidth).eval (Sum.elim old new) = true) ↔
+      (nextFormula table hwidth).eval (Sum.elim old new) = true) ↔
       ∃ r, CNF.eval (Sum.elim (bankCore old) next) (List.ofFn (table r)) = true := by
   have support : ∀ v : ℕ × ℕ, Sum.inr v ∈ (rawFormula table).to3CNF.vars →
       v.1 < RawCount rows stride ∧ v.2 < RawWidth rows := by
@@ -1607,7 +1613,7 @@ private theorem eval_nextFormula_iff (positive : 0 < core) (table : Table core r
     rw [← length_rawFormula table]
     exact split_variable_bounds _ (fun _ => length_of_mem_rawFormula table hwidth) hc hb
   unfold bankCore nextFormula
-  rw [eval_compact_iff positive _ support, rawFormula_eq_selectorTable]
+  rw [eval_compact_iff _ _ support, rawFormula_eq_selectorTable]
   rw [← indexedRows_extend_iff (fun r => List.ofFn (table r))]
   refine exists_congr fun a => ?_
   constructor
@@ -1636,8 +1642,8 @@ open Cslib.Logic.PL
 open G3PacedViews (Position WinsWithin nextViews start winsWithin_succ_move_iff)
 open G3NativeCompiler (HeaderSize compileRow coreFields eval_compiledRow headSlot)
 open G3TapeWindow (CoreBit coreVal snapshot)
-open G3SuccessorCompiler (BankLength RawCount RawWidth Table bankCore eval_nextFormula_iff
-  nextFormula)
+open G3SuccessorCompiler (BankLength RawCount RawWidth Table bankCore bankLength_positive
+  eval_nextFormula_iff nextFormula)
 open G3BankLayout (bankNumbering coreOf)
 open G3IndexedRow (Stride clauseAt clauses length_of_mem_clauses_le slotNumbering)
 open G3WriteBlock (bankWinsWithin initialPosition initialPosition_mem_iff relationWinsWithin)
@@ -1665,12 +1671,14 @@ public noncomputable abbrev Budget :=
 
 public theorem table_width (i : Fin (RowCount atm))
     (j : Fin (ChecksPerRow k r word.length State)) :
-    (table atm word r i j).length ≤ 4 := by
-  apply length_of_mem_clauses_le
-  exact List.mem_ofFn.mpr ⟨j, rfl⟩
+    (table atm word r i j).length + 1 ≤ RawWidth (RowCount atm) := by
+  have h : (table atm word r i j).length ≤ 4 := by
+    apply length_of_mem_clauses_le
+    exact List.mem_ofFn.mpr ⟨j, rfl⟩
+  exact (Nat.succ_le_succ h).trans (le_max_right _ _)
 
 @[expose] public noncomputable def next : CNF (Fin (Budget atm word r) ⊕ Fin (Budget atm word r)) :=
-  nextFormula (by unfold CoreLength; omega) (table atm word r) (table_width atm word r)
+  nextFormula (table atm word r) (table_width atm word r)
 
 public theorem next_width {c : Clause (Fin (Budget atm word r) ⊕ Fin (Budget atm word r))}
     (hc : c ∈ next atm word r) : c.length ≤ 3 := by
@@ -1719,7 +1727,7 @@ private theorem successor_banks (p : Position k State) (hword : p.view.input = w
       (next atm word r).eval (Sum.elim old new) = true) ↔
       ∃ w ∈ nextViews atm p, bits = core word r (p.after w) := by
   unfold next project
-  rw [eval_nextFormula_iff _ _ (table_width atm word r)]
+  rw [eval_nextFormula_iff _ (table_width atm word r)]
   change (∃ i, CNF.eval (Sum.elim (project atm word r old) bits)
     (List.ofFn (table atm word r i)) = true) ↔ _
   simp only [hold, eval_table_row atm word r p hword hsize]
@@ -1823,25 +1831,21 @@ private theorem project_initialBank : project atm word r (initialBank atm word r
 
 private theorem initialPositionOfPositive_mem_iff {n : ℕ} (h : 0 < n)
     (step : CNF (Fin n ⊕ Fin n)) (bank : Fin n → Bool)
-    (hwidth : ∀ c ∈ step, c.length ≤ 3) :
+    (hwidth : ∀ c ∈ step, c.length ≤ 8) :
     initialPositionOfPositive h step bank ∈ G3 ↔ ∃ k, bankWinsWithin step k false bank := by
   cases n with
   | zero => exact (Nat.not_lt_zero _ h).elim
   | succ n => exact initialPosition_mem_iff step bank hwidth
 
-omit [DecidableEq State] in
-public theorem budget_positive : 0 < Budget atm word r := by
-  unfold Budget BankLength G3BankLayout.BankSize CoreLength
-  omega
-
 @[expose] public noncomputable def instanceFromView (s : ℕ) : G3Instance :=
-  initialPositionOfPositive (budget_positive atm word (4 * s)) (next atm word (4 * s))
+  initialPositionOfPositive bankLength_positive (next atm word (4 * s))
     (initialBank atm word (4 * s))
 
 public theorem instanceFromView_mem_iff (s : ℕ) (hspace : atm.toPTM.toNTM.RunsInSpace word s) :
     instanceFromView atm word s ∈ G3 ↔ atm.Accepts word := by
   rw [instanceFromView,
-    initialPositionOfPositive_mem_iff _ _ _ (fun _ => next_width atm word (4 * s)),
+    initialPositionOfPositive_mem_iff _ _ _
+      (fun _ hc => (next_width atm word (4 * s) hc).trans (by decide)),
     G3PacedViews.accepts_iff_exists_winsWithin]
   exact exists_congr fun n => bank_stages_iff atm word s hspace n (start atm word) .refl
     (initialBank atm word (4 * s)) (project_initialBank atm word (4 * s))

@@ -441,7 +441,7 @@ open G3LossGuard (guardedClock guardedClock_length_le)
 open G3WriteBlock (guardEndpoint guardVar initialPosition initialPosition_valid nextGuards)
 
 private theorem initialPosition_length_le {m : ℕ} (step : CNF (Fin (m + 1) ⊕ Fin (m + 1)))
-    (bank : Cslib.BitString (m + 1)) (hwidth : ∀ c ∈ step, c.length ≤ 3) :
+    (bank : Cslib.BitString (m + 1)) (hwidth : ∀ c ∈ step, c.length ≤ 8) :
     let bits := 8 * (m + 2)
     let terms := (2 * m + 4) * (2 ^ 8 + 2 ^ 12) + 2 ^ 4 * step.length
     (encG3Binary (initialPosition step bank)).length ≤
@@ -1373,13 +1373,13 @@ open G3ClockEmitter (emitClock emitClock_eq_illDNF illDNF_logSpace)
 open G3Framing (position_logSpace)
 open G3GuardEmitter (guardTerms guardTerms_logSpace)
 open G3LossEmitter (formulaNegate_logSpace guardPrepend_logSpace splitFormula_logSpace)
-open G3NativeGame (Budget ChecksPerRow CoreLength RowCount budget_positive)
+open G3NativeGame (Budget ChecksPerRow CoreLength RowCount)
 open G3NativeIndex (budget_logSpace coreLength_logSpace initialPhysicalBit
   initialSecondBits_logSpace playerBitCount_logSpace radius rawCount_logSpace splitIndex
   splitIndex_logSpace)
 open G3RawEmitter (numericRawAt numericRawAt_logSpace)
 open G3RowEmitter (encOffset nameIn nameIn_logSpace)
-open G3SuccessorCompiler (RawCount RawWidth)
+open G3SuccessorCompiler (RawCount RawWidth bankLength_positive)
 
 variable {k : ℕ} {State : Type} [Fintype State] [DecidableEq State]
 variable (atm : MultiTapeATM k Bool State) (c d : ℕ)
@@ -1392,10 +1392,8 @@ private noncomputable def lastPair (word : List Bool) : ℕ :=
 
 omit [DecidableEq State] in
 private theorem lastPair_succ (word : List Bool) :
-    lastPair atm c d word + 1 = Budget atm word (radius c d word) := by
-  have := budget_positive atm word (radius c d word)
-  unfold lastPair
-  omega
+    lastPair atm c d word + 1 = Budget atm word (radius c d word) :=
+  Nat.sub_add_cancel (show 0 < Budget atm word (radius c d word) from bankLength_positive)
 
 omit [DecidableEq State] in
 private theorem lastPair_logSpace :
@@ -1488,13 +1486,13 @@ open G3GameEmitter (RawSize emitGame emitGame_logSpace freshAt lastPair lastPair
   numericStep)
 open G3GuardEmitter (guardTerms_eq)
 open G3LossEmitter (relabelLoss_eq splitAt_relabel_eq)
-open G3NativeGame (Budget ChecksPerRow CoreLength RowCount budget_positive initialBank
+open G3NativeGame (Budget ChecksPerRow CoreLength RowCount initialBank
   initialPositionOfPositive instanceFromView instanceFromView_mem_iff table)
 open G3NativeIndex (guardVar_name radius tabulate_initialSecondBits)
 open G3OrderedEmitter (to3CNF_eq_flatMap_splitAt)
 open G3RawEmitter (numericRawAt_eq rawName selectorName)
 open G3RowEmitter (nameIn)
-open G3SuccessorCompiler (RawWidth length_rawFormula nextFormula rawFormula)
+open G3SuccessorCompiler (RawWidth bankLength_positive length_rawFormula nextFormula rawFormula)
 open G3WriteBlock (guardEndpoint guardVar initialPosition nextGuards)
 
 variable {k : ℕ} {State : Type} [Fintype State] [DecidableEq State]
@@ -1506,10 +1504,9 @@ private noncomputable abbrev core (word : List Bool) :=
 private noncomputable def place (word : List Bool) (second : Bool) :
     FormulaBit (core (k := k) (State := State) c d word) (RowCount atm) → ℕ :=
   let cast := Fin.cast (lastPair_succ atm c d word).symm
-  let positive : 0 < core (k := k) (State := State) c d word := by unfold core CoreLength; omega
   fun v => varIndex (guardVar second
     (Sum.map cast cast (compactName (count := RawSize atm c d word)
-      (width := RawWidth (RowCount atm)) positive v)))
+      (width := RawWidth (RowCount atm)) bankLength_positive v)))
 
 omit [DecidableEq State] in
 private theorem place_raw (word : List Bool) (second : Bool)
@@ -1529,7 +1526,7 @@ private theorem place_fresh (word : List Bool) (second : Bool) (q i : ℕ) :
       lastPair_succ, Fin.val_cast, bankNumbering_split, freshAt, ite_eq_left h, nameIn,
       G3NativeIndex.splitIndex]
   · simp only [place, compactName, dite_eq_right h, Sum.map_inr, guardVar_name, Sum.elim_inr,
-      lastPair_succ, Fin.val_cast, bankNumbering_core, freshAt, ite_eq_right h, nameIn]
+      lastPair_succ, Fin.val_cast, freshAt, ite_eq_right h, nameIn]
 
 private theorem numericStep_eq (word : List Bool) (second : Bool) :
     numericStep atm c d second word =
@@ -1597,7 +1594,7 @@ private theorem emitGame_eq (word : List Bool) :
       congr 1
       simp only [tabulate, Function.comp_def, List.ofFn_const]
       exact congrArg (fun len => List.replicate len false) (by omega)
-    _ = _ := (initialPosition_cast hm (budget_positive atm word (radius c d word))
+    _ = _ := (initialPosition_cast hm bankLength_positive
       (G3NativeGame.next atm word (radius c d word))
       (initialBank atm word (radius c d word))).symm
 
@@ -1621,10 +1618,10 @@ namespace Turing.MultiTapeATM.G3GameSize
 open Cslib.Complexity Cslib.Logic.PL
 open Cslib.Complexity.G3BankLayout (BankSize)
 open Cslib.Complexity.G3IndexedRow (Stride)
-open Cslib.Complexity.G3SuccessorCompiler (BankLength RawCount RawWidth length_of_mem_rawFormula
-  length_rawFormula nextFormula rawFormula)
+open Cslib.Complexity.G3SuccessorCompiler (BankLength RawCount RawWidth bankLength_positive
+  length_of_mem_rawFormula length_rawFormula nextFormula rawFormula)
 open G3NativeCompiler (HeaderSize)
-open G3NativeGame (Budget ChecksPerRow CoreLength RowCount budget_positive initialBank
+open G3NativeGame (Budget ChecksPerRow CoreLength RowCount initialBank
   initialPositionOfPositive instanceFromView next_width table table_width)
 open G3NativeIndex (initialPosition_length_le)
 
@@ -1681,7 +1678,7 @@ private theorem native_dimensions_le :
 
 private theorem framed_length_le {n : ℕ} (h : 0 < n)
     (step : CNF (Fin n ⊕ Fin n)) (bank : Fin n → Bool)
-    (hwidth : ∀ q ∈ step, q.length ≤ 3) :
+    (hwidth : ∀ q ∈ step, q.length ≤ 8) :
     let bits := 8 * (n + 1)
     let terms := (2 * (n + 1)) * (2 ^ 8 + 2 ^ 12) + 2 ^ 4 * step.length
     (encG3Binary (initialPositionOfPositive h step bank)).length ≤
@@ -1741,8 +1738,8 @@ private theorem instanceFromView_length_le :
       _ = _ := by ring
   have hframe : (encG3Binary (instanceFromView atm word (c * n + d))).length ≤
       6 + 2 * bits + 3 * terms * (2 * (12 * (4 * (Nat.log2 bits + 1) + 5)) + 1) :=
-    framed_length_le (budget_positive atm word r) (G3NativeGame.next atm word r)
-      (initialBank atm word r) (fun _ => next_width atm word r)
+    framed_length_le (show 0 < b from bankLength_positive) (G3NativeGame.next atm word r)
+      (initialBank atm word r) (fun _ hc => (next_width atm word r hc).trans (by decide))
   have hpref : 6 + 2 * bits ≤ (6 + 2 * C) * (n + 1) * L := by
     calc
       _ ≤ 6 * (n + 1) + 2 * (C * (n + 1)) :=
