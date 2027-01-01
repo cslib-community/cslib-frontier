@@ -24,7 +24,7 @@ engine (`Cslib.Crypto.AIROM.airom_to_bfrom_search_of_le`) to concrete `(S, T)`-`
 junk-free `S = 0` pure-ROM corollaries (via `airomGame_zero_advice_eq_bfromGame`), and sharp
 asymptotic `Filter.Eventually` `Negligible` reduction steps for adaptive `EUF-CMA` and key-only
 `EUF-KOA` salted `t`-out-of-`n` threshold signatures against any static corrupt coalition `I` of
-`< t` signers (`I ⊆ J`, `J.card = params.threshold`).
+`< t` signers (`I subseteq J`, `J.card = params.threshold`).
 
 **Scope disclosure (intermediate reduction steps):** These theorems fall short of standalone
 computational co-CDH EUF-CMA/EUF-KOA security. Every theorem assumes a bound (`hCdh` /
@@ -32,8 +32,8 @@ computational co-CDH EUF-CMA/EUF-KOA security. Every theorem assumes a bound (`h
 (`saltedThreshCDHGame` / `saltedThreshKoaCDHGame`), which embeds `saltedThreshSimLoop` and
 `saltedThreshPlantOracle` for a computationally unbounded `AIROMAdversary` without an adversary
 efficiency class or reduction efficiency certificate; standalone computational co-CDH security of
-salted threshold BLS remains open. Moreover, for `T ≥ 1`, `hCdhBound` requires `P n < |G₀ n|` (at
-`P n ≥ |G₀ n|`, a bit-fixing oracle can embed precomputed discrete-log / co-CDH tables on an
+salted threshold BLS remains open. Moreover, for `T >= 1`, `hCdhBound` requires `P n < |G0 n|` (at
+`P n >= |G0 n|`, a bit-fixing oracle can embed precomputed discrete-log / co-CDH tables on an
 auxiliary salt).
 
 ## Main results
@@ -49,8 +49,9 @@ auxiliary salt).
 * `Cslib.Crypto.AIROM.SaltedThresholdSig.negligible_airom_saltedThresh_of_cdh_le`,
   `Cslib.Crypto.AIROM.SaltedThresholdSig.negligible_airom_saltedThreshKoa_of_cdh_le`: sharp
   asymptotic `Filter.Eventually` `Negligible` reduction steps (requiring only polynomially bounded
-  `q`, `T`, negligible `S n / |Salt n|`, eventually `2 ^ n ≤ |Salt n|`, eventually `2 ^ n ≤ |G₀ n|`,
-  and negligible `eps_cdh`, with no size assumptions on `Party n`, `G₁ n`, `Gₜ n`, or `M n`).
+  `q`, `T`, negligible `S n / |Salt n|`, eventually `2 ^ n <= |Salt n|`, eventually
+  `2 ^ n <= |G0 n|`, and negligible `eps_cdh`, with no size assumptions on `Party n`, `G1 n`,
+  `Gt n`, or `M n`).
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedThresholdSig
@@ -86,10 +87,10 @@ private theorem exp_log_two_le_two {S T_exp P : ℕ} {slack : ℝ} (hslack : 0 <
 
 /-- Intermediate reduction step (not a standalone computational security theorem): after
 `bfrom_saltedThresh_le`, lifts the `(P, T)`-`BF-ROM` adaptive threshold `EUF-CMA` reduction
-through bit-fixing presampling for any `1 ≤ P` and `0 < slack`, assuming `hCdh` directly on the
+through bit-fixing presampling for any `1 <= P` and `0 < slack`, assuming `hCdh` directly on the
 proof-built `saltedThreshCDHGame` (no adversary efficiency class or reduction efficiency
-certificate). Computational co-CDH threshold EUF-CMA security remains open; for `T ≥ 1`, `hCdh`
-requires `P < |G₀|`. -/
+certificate). Computational co-CDH threshold EUF-CMA security remains open; for `T >= 1`, `hCdh`
+requires `P < |G0|`. -/
 public theorem airom_saltedThresh_le_of_cdh_le {S q T P : ℕ}
     (params : Shamir.Params F Party) (I J : Finset Party) (hIJ : I ⊆ J)
     (hJ : J.card = params.threshold)
@@ -115,9 +116,9 @@ public theorem airom_saltedThresh_le_of_cdh_le {S q T P : ℕ}
         (add_le_add_right (mul_le_mul_of_nonneg_left (hCdh O σ) (by positivity)) _)
 
 /-- Intermediate reduction step (not a standalone computational security theorem): specializes
-`airom_saltedThresh_le_of_cdh_le` to `(S + slack) * (q + 1) * (T + 1) ≤ P`, assuming `hCdh`
+`airom_saltedThresh_le_of_cdh_le` to `(S + slack) * (q + 1) * (T + 1) <= P`, assuming `hCdh`
 directly on `saltedThreshCDHGame`. Computational co-CDH threshold EUF-CMA security remains open;
-for `T ≥ 1`, `hCdh` requires `P < |G₀|`. -/
+for `T >= 1`, `hCdh` requires `P < |G0|`. -/
 public theorem airom_saltedThresh_le_two_of_cdh_le {S q T P : ℕ}
     (params : Shamir.Params F Party) (I J : Finset Party) (hIJ : I ⊆ J)
     (hJ : J.card = params.threshold)
@@ -146,8 +147,8 @@ public theorem airom_saltedThresh_le_two_of_cdh_le {S q T P : ℕ}
 /-- **Pure-ROM (`S = 0`) Salted Threshold `EUF-CMA` Reduction Step.** Junk-free specialization with
 no presampling budget `P` or failure `slack`, routed directly through
 `airomGame_zero_advice_eq_bfromGame` and `BitFixingOracle.toPMF_empty_eq_uniformOracle`.
-Intermediate reduction step conditioned directly on `saltedThreshCDHGame` against the uniform
-oracle `⟨∅, le_rfl, fun _ => 0⟩`. -/
+Intermediate reduction step conditioned directly on `saltedThreshCDHGame` against the empty
+bit-fixing oracle. -/
 public theorem airom_saltedThresh_zero_le_of_cdh_le {q T : ℕ}
     (params : Shamir.Params F Party) (I J : Finset Party) (hIJ : I ⊆ J)
     (hJ : J.card = params.threshold)
@@ -170,9 +171,9 @@ public theorem airom_saltedThresh_zero_le_of_cdh_le {q T : ℕ}
 
 /-- Intermediate reduction step (not a standalone computational security theorem): after
 `bfrom_saltedThreshKoa_le`, lifts the `(P, T)`-`BF-ROM` key-only (`EUF-KOA`) threshold reduction
-through bit-fixing presampling for any `1 ≤ P` and `0 < slack`, assuming `hCdh` directly on
+through bit-fixing presampling for any `1 <= P` and `0 < slack`, assuming `hCdh` directly on
 `saltedThreshKoaCDHGame`. Computational co-CDH threshold EUF-KOA security remains open; for
-`T ≥ 1`, `hCdh` requires `P < |G₀|`. -/
+`T >= 1`, `hCdh` requires `P < |G0|`. -/
 public theorem airom_saltedThreshKoa_le_of_cdh_le {S T P : ℕ}
     (params : Shamir.Params F Party) (I J : Finset Party) (hIJ : I ⊆ J)
     (hJ : J.card = params.threshold)
@@ -196,9 +197,9 @@ public theorem airom_saltedThreshKoa_le_of_cdh_le {S T P : ℕ}
         (add_le_add_right (mul_le_mul_of_nonneg_left (hCdh O σ) (by positivity)) _)
 
 /-- Intermediate reduction step (not a standalone computational security theorem): specializes
-`airom_saltedThreshKoa_le_of_cdh_le` to `(S + slack) * (T + 1) ≤ P`, assuming `hCdh` directly on
+`airom_saltedThreshKoa_le_of_cdh_le` to `(S + slack) * (T + 1) <= P`, assuming `hCdh` directly on
 `saltedThreshKoaCDHGame`. Computational co-CDH threshold EUF-KOA security remains open; for
-`T ≥ 1`, `hCdh` requires `P < |G₀|`. -/
+`T >= 1`, `hCdh` requires `P < |G0|`. -/
 public theorem airom_saltedThreshKoa_le_two_of_cdh_le {S T P : ℕ}
     (params : Shamir.Params F Party) (I J : Finset Party) (hIJ : I ⊆ J)
     (hJ : J.card = params.threshold)
@@ -223,7 +224,7 @@ public theorem airom_saltedThreshKoa_le_two_of_cdh_le {S T P : ℕ}
 
 /-- **Pure-ROM (`S = 0`) Salted Threshold `EUF-KOA` Reduction Step.** Junk-free specialization with
 no presampling budget `P` or failure `slack`, conditioned directly on `saltedThreshKoaCDHGame`
-against the uniform oracle `⟨∅, le_rfl, fun _ => 0⟩`. -/
+against the empty bit-fixing oracle. -/
 public theorem airom_saltedThreshKoa_zero_le_of_cdh_le {T : ℕ}
     (params : Shamir.Params F Party) (I J : Finset Party) (hIJ : I ⊆ J)
     (hJ : J.card = params.threshold)
@@ -289,7 +290,8 @@ private theorem negligible_of_airom_thresh_bound {Salt G₀ : ℕ → Type}
         (polyD n : ℝ) / (2 : ℝ) ^ n := by
       simp only [polyD, Nat.cast_add, Nat.cast_mul, Nat.cast_one]
       ring
-    have h2c : (((2 * polyQ n : ℕ) : ℝ)) = 2 * (polyQ n : ℝ) := by push_cast; rfl
+    have h2c : ((2 * polyQ n : ℕ) : ℝ) = 2 * (polyQ n : ℝ) := by
+      simp [Nat.cast_mul]
     rw [h2c]
     linarith
   negligible eventually hle
@@ -311,9 +313,9 @@ probability from a negligible `Filter.Eventually` upper bound `hCdhBound` assume
 class or reduction efficiency witness; computational co-CDH threshold security remains open).
 
 Exact positive sufficient hypotheses: `PolynomiallyBounded q`, `PolynomiallyBounded T`,
-`Negligible (S n / |Salt n|)`, eventually `2 ^ n ≤ |Salt n|`, eventually `2 ^ n ≤ |G₀ n|`,
-`Negligible eps_cdh`, and eventually `hCdhBound` (no size bounds needed on `Party n`, `G₁ n`,
-`Gₜ n`, or `M n`). For `T n ≥ 1`, `hCdhBound` requires `P n < |G₀ n|`. -/
+`Negligible (S n / |Salt n|)`, eventually `2 ^ n <= |Salt n|`, eventually `2 ^ n <= |G0 n|`,
+`Negligible eps_cdh`, and eventually `hCdhBound` (no size bounds needed on `Party n`, `G1 n`,
+`Gt n`, or `M n`). For `T n >= 1`, `hCdhBound` requires `P n < |G0 n|`. -/
 public theorem negligible_airom_saltedThresh_of_cdh_le {S q T : ℕ → ℕ} {eps_cdh : ℕ → ℝ≥0}
     (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
     (hSaltS : Negligible (fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)))
@@ -350,7 +352,8 @@ public theorem negligible_airom_saltedThresh_of_cdh_le {S q T : ℕ → ℕ} {ep
     refine mul_le_mul_of_nonneg_right ?_ (NNReal.coe_nonneg _)
     have hnat : (q n + 1) * (2 * T n) ≤ 2 * ((q n + 1) * (T n + 1)) := by
       calc (q n + 1) * (2 * T n) = 2 * ((q n + 1) * T n) := by ring
-        _ ≤ 2 * ((q n + 1) * (T n + 1)) := by gcongr; exact Nat.le_succ _
+        _ ≤ 2 * ((q n + 1) * (T n + 1)) :=
+          Nat.mul_le_mul_left 2 (Nat.mul_le_mul_left (q n + 1) (Nat.le_succ _))
     exact_mod_cast hnat
   linarith
 
@@ -360,8 +363,8 @@ forgery probability from a negligible `Filter.Eventually` upper bound `hCdhBound
 `saltedThreshKoaCDHGame` at `P n = (S n + n + 1) * (T n + 1)`.
 
 Exact positive sufficient hypotheses: `PolynomiallyBounded T`, `Negligible (S n / |Salt n|)`,
-eventually `2 ^ n ≤ |Salt n|`, eventually `2 ^ n ≤ |G₀ n|`, `Negligible eps_cdh`, and eventually
-`hCdhBound`. For `T n ≥ 1`, `hCdhBound` requires `P n < |G₀ n|`. -/
+eventually `2 ^ n <= |Salt n|`, eventually `2 ^ n <= |G0 n|`, `Negligible eps_cdh`, and eventually
+`hCdhBound`. For `T n >= 1`, `hCdhBound` requires `P n < |G0 n|`. -/
 public theorem negligible_airom_saltedThreshKoa_of_cdh_le {S T : ℕ → ℕ} {eps_cdh : ℕ → ℝ≥0}
     (hT : PolynomiallyBounded T)
     (hSaltS : Negligible (fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)))
@@ -469,7 +472,7 @@ private example :
   linarith
 
 /-- Closed `T = 1` pure-ROM (`S = 0`) witness on 2-out-of-3 `ZMod 257` (`I = J = {0}`, `q = 1`,
-`T = 1`, proving `≤ 5 / 257`). -/
+`T = 1`, proving `<= 5 / 257`). -/
 private example :
     haveI : Fact (Nat.Prime 257) := ⟨by norm_num⟩
     let params := Shamir.zmodShamirParams (t := 1) (k := 3) (p := 257) (by decide) (by decide)
@@ -496,7 +499,7 @@ private example :
 
 /-- Closed `T = 1` asymptotic `Negligible` non-vacuity witness for
 `negligible_airom_saltedThresh_of_cdh_le` on a 2-out-of-3 prime-order family `ZMod (p n)` with
-`max 4 (2 ^ n) ≤ p n`, `Salt n = BitString n`, `S n = n`, `q n = n`, `T n = 1`. -/
+`max 4 (2 ^ n) <= p n`, `Salt n = BitString n`, `S n = n`, `q n = n`, `T n = 1`. -/
 private example :
     let p : ℕ → ℕ := fun n => Classical.choose (Nat.exists_infinite_primes (max 4 (2 ^ n)))
     letI : ∀ n, Fact (Nat.Prime (p n)) := fun n =>
@@ -531,7 +534,7 @@ private example :
     (eps_cdh := fun n => (1 : ℝ≥0) / (2 : ℝ≥0) ^ n) PolynomiallyBounded.id
     (PolynomiallyBounded.const 1) hSaltS
     (.of_forall fun n => by simp [BitString])
-    (.of_forall fun n => by rw [ZMod.card (p n)]; exact hpGe n) hCdh params
+    (.of_forall fun n => (ZMod.card (p n)).symm ▸ hpGe n) hCdh params
     (fun _ => I) (fun _ => I) (fun _ => Finset.Subset.refl I) (fun _ => rfl)
     (fun _ => (1 : ZMod _)) (fun n => bijective_smul_one_zmod (p n))
     (fun n => LinearMap.mul (ZMod (p n)) (ZMod (p n))) (fun _ => (1 : ZMod _))

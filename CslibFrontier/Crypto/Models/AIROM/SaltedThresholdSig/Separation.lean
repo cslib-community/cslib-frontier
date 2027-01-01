@@ -15,12 +15,12 @@ import CslibFrontier.Probability.PMF.Bind
 # Unsalted Preprocessing Forgery Attack and Salted Separation for Threshold Signatures
 
 Without a per-key public salt (`Salt = Unit`), an offline preprocessing adversary knowing the
-random oracle `H` can store the single group element `H ((), m0) : G₀` in `S` advice bits whenever
-`|G₀| ≤ 2 ^ S`. Online, given the Feldman commitment vector `C` (with `C 0 = sk • g₁`), the
-unbounded online stage recovers a scalar `sk'` with `sk' • g₁ = C 0` and outputs the valid forgery
-`(m0, ⟨(), sk' • H ((), m0)⟩)` using zero random-oracle queries (`T = 0`) and zero partial-signing
-queries, succeeding with exact probability `1` (even without assuming injectivity of `k ↦ k • g₁`
-or `σ ↦ pair σ g₁`).
+random oracle `H` can store the single group element `H ((), m0) : G0` in `S` advice bits whenever
+`|G0| <= 2 ^ S`. Online, given the Feldman commitment vector `C` (with `C 0 = sk * g1`), the
+unbounded online stage recovers a scalar `sk'` with `sk' * g1 = C 0` and outputs the valid forgery
+`(m0, ((), sk' * H ((), m0)))` using zero random-oracle queries (`T = 0`) and zero partial-signing
+queries, succeeding with exact probability `1` (even without assuming injectivity of `k |-> k * g1`
+or `sigma |-> pair sigma g1`).
 
 In contrast, for the concrete 2-out-of-3 (`t = 2, n = 3, |I| = 1 < 2`) threshold signature over
 `ZMod 17` with `Salt = BitString 12`, `M = BitString 8`, `S = 5`, `q = 1`, and `T = 0`, every
@@ -40,7 +40,7 @@ In contrast, for the concrete 2-out-of-3 (`t = 2, n = 3, |I| = 1 < 2`) threshold
   preprocessing forgers make zero online random-oracle queries.
 * `Cslib.Crypto.AIROM.SaltedThresholdSig.succProbability_unsaltedThreshForgeAdversary_eq_one`,
   `Cslib.Crypto.AIROM.SaltedThresholdSig.succProbability_unsaltedThreshKoaForgeAdversary_eq_one`:
-  exact probability-`1` forgery without salt whenever `|G₀| ≤ 2 ^ S`.
+  exact probability-`1` forgery without salt whenever `|G0| <= 2 ^ S`.
 * `Cslib.Crypto.AIROM.SaltedThresholdSig.salted_vs_unsalted_threshold_sig_separation`: concrete
   2-out-of-3 `ZMod 17` separation witness (`= 1` unsalted vs `< 1 / 4` salted at `S = 5, q = 1,
   T = 0`).
@@ -50,7 +50,6 @@ namespace Cslib.Crypto.AIROM.SaltedThresholdSig
 
 open Cslib.Probability Cslib.ProbOracleComp
 open Cslib.Crypto.Protocols.SecretSharing
-open scoped NNReal Probability
 
 private noncomputable def unsaltedElemEmb {G₀ : Type} [Fintype G₀] {S : ℕ}
     (hS : Fintype.card G₀ ≤ 2 ^ S) : G₀ ↪ BitString S :=
@@ -66,8 +65,8 @@ private theorem recoverDlog_smul {F G₁ : Type} [Zero F] [SMul F G₁] (g₁ : 
   @Function.invFun_eq F G₁ ⟨0⟩ (fun k : F => k • g₁) (sk • g₁) ⟨sk, rfl⟩
 
 /-- Zero-RO-query adaptive threshold `EUF-CMA` preprocessing adversary against unsalted
-(`Salt = Unit`) threshold signatures: whenever `|G₀| ≤ 2 ^ S`, `preprocess H` encodes `H ((), m0)`
-into `S` advice bits, and `online` outputs the valid forgery `(m0, ⟨(), sk' • H ((), m0)⟩)` with
+(`Salt = Unit`) threshold signatures: whenever `|G0| <= 2 ^ S`, `preprocess H` encodes `H ((), m0)`
+into `S` advice bits, and `online` outputs the valid forgery `(m0, ((), sk' * H ((), m0)))` with
 zero random-oracle queries and zero partial-signing queries. -/
 public noncomputable def unsaltedThreshForgeAdversary {F Party G₀ G₁ M State : Type}
     [Zero F] [Fintype Party] [SMul F G₀] [SMul F G₁] [Fintype G₀] [Nonempty G₀]
@@ -110,7 +109,7 @@ public noncomputable def unsaltedThreshKoaForgeAdversary {F Party G₀ G₁ M : 
   AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0
 
 /-- **Unsalted Threshold `EUF-CMA` Forgery Break.** Without salt (`Salt = Unit`), whenever
-`|G₀| ≤ 2 ^ S`, `unsaltedThreshForgeAdversary` forges with exact probability `1` using zero online
+`|G0| <= 2 ^ S`, `unsaltedThreshForgeAdversary` forges with exact probability `1` using zero online
 random-oracle queries and zero partial-signing queries. -/
 public theorem succProbability_unsaltedThreshForgeAdversary_eq_one
     {F Party G₀ G₁ Gₜ M State : Type}
@@ -149,7 +148,7 @@ public theorem succProbability_unsaltedThreshForgeAdversary_eq_one
   simp [Game.succProbability]
 
 /-- **Unsalted Threshold `EUF-KOA` Forgery Break.** Without salt (`Salt = Unit`), whenever
-`|G₀| ≤ 2 ^ S`, `unsaltedThreshKoaForgeAdversary` forges with exact probability `1` using zero
+`|G0| <= 2 ^ S`, `unsaltedThreshKoaForgeAdversary` forges with exact probability `1` using zero
 online random-oracle queries. -/
 public theorem succProbability_unsaltedThreshKoaForgeAdversary_eq_one
     {F Party G₀ G₁ Gₜ M : Type}
@@ -191,7 +190,7 @@ public theorem succProbability_unsaltedThreshKoaForgeAdversary_eq_one
 /-- **Salted vs. Unsalted Threshold Signature Separation Witness.** For the concrete 2-out-of-3
 (`t = 2`, `n = 3`, corrupt coalition `I = {0}` of size `1 < 2`) threshold signature over `ZMod 17`
 with `M = BitString 8`, `S = 5`, `q = 1`, and `T = 0` online random-oracle queries:
-unsalted (`Salt = Unit`) threshold signing is forged with exact probability `1` (`≥ 1 / 2`) by
+unsalted (`Salt = Unit`) threshold signing is forged with exact probability `1` (`>= 1 / 2`) by
 `unsaltedThreshForgeAdversary`, whereas every `(5, 0)`-`AI-ROM` adversary against salted threshold
 signing with `Salt = BitString 12` has forgery probability strictly below `1 / 4`. -/
 public theorem salted_vs_unsalted_threshold_sig_separation :

@@ -16,7 +16,7 @@ import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdSig.ZeroQuery
 
 Proves the concrete `(P, T)`-`BF-ROM` unforgeability reductions for adaptive `q`-partial-signing-
 query (`EUF-CMA`) and key-only (`EUF-KOA`) salted `t`-out-of-`n` threshold BLS / threshold-FDH
-signatures against any static corrupt coalition `I` of `< t` signers (`I ⊆ J`, `J.card =
+signatures against any static corrupt coalition `I` of `< t` signers (`I subseteq J`, `J.card =
 params.threshold`).
 
 The proof combines:
@@ -27,15 +27,15 @@ The proof combines:
    target games `saltedThreshCDHGame` and `saltedThreshKoaCDHGame`.
 2. The direct `T = 0` blind-MAC bound in
    `CslibFrontier.Crypto.Models.AIROM.SaltedThresholdSig.ZeroQuery`, so `T = 0` achieves
-   `P / |Salt| + 1 / |G₀|` with zero co-CDH term.
+   `P / |Salt| + 1 / |G0|` with zero co-CDH term.
 
 ## Main results
 
 * `Cslib.Crypto.AIROM.SaltedThresholdSig.bfrom_saltedThresh_le`: concrete `(P, T)`-`BF-ROM`
-  adaptive threshold `EUF-CMA` bound `P / |Salt| + 1 / |G₀| + ((q + 1) * (2 * T)) *
+  adaptive threshold `EUF-CMA` bound `P / |Salt| + 1 / |G0| + ((q + 1) * (2 * T)) *
   Pr[saltedThreshCDHGame]`.
 * `Cslib.Crypto.AIROM.SaltedThresholdSig.bfrom_saltedThreshKoa_le`: concrete `(P, T)`-`BF-ROM`
-  key-only (`EUF-KOA`) threshold bound `P / |Salt| + 1 / |G₀| + T * Pr[saltedThreshKoaCDHGame]`.
+  key-only (`EUF-KOA`) threshold bound `P / |Salt| + 1 / |G0| + T * Pr[saltedThreshKoaCDHGame]`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedThresholdSig
@@ -44,7 +44,6 @@ open Cslib.Probability Cslib.ProbOracleComp
 open Cslib.Crypto.AIROM.SaltedFDH
 open Cslib.Crypto.Protocols.SecretSharing
 open Cslib.Crypto.Protocols.ThresholdPRF
-open scoped NNReal ENNReal Probability
 
 /-! ### BLS Keyed Permutation and Threshold-to-FDH Adapter -/
 
@@ -116,7 +115,10 @@ private theorem isQueryBounded_threshStepToFdh {T : ℕ} (params : Shamir.Params
     (hB : ∀ c, (B c).IsQueryBounded T) (σ_J : J → F) (pk₁ : G₁) (a : Salt)
     (st : Option (State × G₀)) :
     (threshStepToFdh params I J hIJ g₁ B σ_J pk₁ a st).IsQueryBounded T :=
-  ((hB _).bind (m := 0) fun resp => by cases resp <;> exact .pure _ 0).mono (Nat.add_zero T).le
+  ((hB _).bind (m := 0) fun resp => by
+    cases resp with
+    | forge _ _ => exact .pure _ 0
+    | sign _ _ _ => exact .pure _ 0).mono (Nat.add_zero T).le
 
 private theorem isQueryBounded_threshToFdh [Fintype F] {T : ℕ} (hT : 0 < T)
     (params : Shamir.Params F Party) (I J : Finset Party) (hIJ : I ⊆ J) (g₁ : G₁)
@@ -182,7 +184,10 @@ private theorem eval_threshLoop_eq_fdhCont [Fintype F] [DecidableEq Salt] [Decid
         funext resp'
         cases resp' with
         | forge _ _ => rfl
-        | sign _ _ => cases rem' <;> rfl
+        | sign _ _ =>
+          cases rem' with
+          | zero => rfl
+          | succ _ => rfl
 
 private theorem eval_saltedThreshExp_eq_fdh [Fintype F] [DecidableEq F]
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [DecidableEq M]
@@ -210,7 +215,10 @@ private theorem eval_saltedThreshExp_eq_fdh [Fintype F] [DecidableEq F]
   funext resp'
   cases resp' with
   | forge _ _ => rfl
-  | sign _ _ => cases q <;> rfl
+  | sign _ _ =>
+    cases q with
+    | zero => rfl
+    | succ _ => rfl
 
 end Adapter
 
@@ -260,7 +268,9 @@ private theorem plantOracle_mem_seen [DecidableEq Salt] [DecidableEq M] (g₀ : 
   cases hp : sim.planted with
   | none => simp
   | some mt =>
-    by_cases hmt : m = mt <;> simp [hmt, eq_comm]
+    by_cases hmt : m = mt
+    · simp [hmt]
+    · simp [hmt, Ne.symm hmt]
 
 private theorem eval_simLoop_eq_fdhSim [Fintype F] [DecidableEq Salt] [DecidableEq M]
     [DecidableEq G₀] (params : Shamir.Params F Party) (I J : Finset Party) (hIJ : I ⊆ J)
@@ -310,7 +320,10 @@ private theorem eval_simLoop_eq_fdhSim [Fintype F] [DecidableEq Salt] [Decidable
         funext ⟨resp', s'⟩
         cases resp' with
         | forge _ _ => rfl
-        | sign _ _ => cases rem' <;> rfl
+        | sign _ _ =>
+          cases rem' with
+          | zero => rfl
+          | succ _ => rfl
 
 private theorem saltedThreshCDHGame_eq_fdhTarget [Fintype F] [DecidableEq F]
     [Fintype G₀] [DecidableEq G₀] [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
@@ -349,7 +362,10 @@ private theorem saltedThreshCDHGame_eq_fdhTarget [Fintype F] [DecidableEq F]
   funext ⟨resp', s'⟩
   cases resp' with
   | forge _ _ => rfl
-  | sign _ _ => cases q <;> rfl
+  | sign _ _ =>
+    cases q with
+    | zero => rfl
+    | succ _ => rfl
 
 end TargetEquiv
 
@@ -366,11 +382,12 @@ variable {F Party G₀ G₁ Gₜ Salt M State : Type}
   [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [Fintype M] [DecidableEq M]
 
-/-- **BF-ROM Salted Threshold Signature `EUF-CMA` Reduction.** Against any `P`-bit-fixing oracle
-`O` on `Salt × M → G₀` and any static corrupt coalition `I ⊆ J` (`J.card = params.threshold`,
-`< t = params.threshold + 1` corrupt signers), every adaptive `q`-partial-signing-query adversary
-`B` making at most `T` random-oracle queries per round forges in `saltedThreshExp` with probability
-at most `P / |Salt| + 1 / |G₀| + ((q + 1) * (2 * T)) * Pr[saltedThreshCDHGame]`. Handles `P = 0`,
+/-- **BF-ROM Salted Threshold Signature `EUF-CMA` Reduction.** Against any `P`-bit-fixing
+oracle `O` on `Salt x M -> G0` and any static corrupt coalition `I subseteq J` (`J.card =
+params.threshold`, `< t = params.threshold + 1` corrupt signers), every adaptive
+`q`-partial-signing-query adversary `B` making at most `T` random-oracle queries per round forges
+in `saltedThreshExp` with probability at most
+`P / |Salt| + 1 / |G0| + ((q + 1) * (2 * T)) * Pr[saltedThreshCDHGame]`. Handles `P = 0`,
 `T = 0`, `q = 0`, and `|Salt| = 1` cleanly. -/
 public theorem bfrom_saltedThresh_le {P q T : ℕ}
     (params : Shamir.Params F Party) (I J : Finset Party) (hIJ : I ⊆ J)
@@ -390,7 +407,7 @@ public theorem bfrom_saltedThresh_le {P q T : ℕ}
   · have hgame : bfromGame O (saltedThreshExp params I pair g₁ q) B =
         bfromGame O (saltedFdhExp blsPerm q) (threshToFdh params I J hIJ g₁ B) := by
       unfold bfromGame evalAgainstOracle
-      refine congrArg (O.toPMF.bind ·) (funext fun H => ?_)
+      refine congrArg (PMF.bind O.toPMF) (funext fun H => ?_)
       exact eval_saltedThreshExp_eq_fdh params I J hIJ hJ hpair q B H
     rw [hgame, saltedThreshCDHGame_eq_fdhTarget hT params I J hIJ g₀ hg₀ g₁ O B]
     exact bfrom_saltedFdh_le blsPerm O (threshToFdh params I J hIJ g₁ B)
@@ -455,10 +472,10 @@ private theorem saltedThreshKoaCDHGame_eq_fdhKoaTarget {P T : ℕ} (hT : 0 < T)
     decide_eq_decide.mpr (blsPerm_eq_iff sk sig.elem y)]
 
 /-- **BF-ROM Salted Threshold Signature Key-Only (`EUF-KOA`) Reduction.** Against any
-`P`-bit-fixing oracle `O` on `Salt × M → G₀` and any static corrupt coalition `I ⊆ J`
+`P`-bit-fixing oracle `O` on `Salt x M -> G0` and any static corrupt coalition `I subseteq J`
 (`J.card = params.threshold`), every `T`-query key-only threshold adversary `B` forges in
 `saltedThreshKoaExp` with probability at most
-`P / |Salt| + 1 / |G₀| + T * Pr[saltedThreshKoaCDHGame]`. Handles `P = 0`, `T = 0`, and
+`P / |Salt| + 1 / |G0| + T * Pr[saltedThreshKoaCDHGame]`. Handles `P = 0`, `T = 0`, and
 `|Salt| = 1` cleanly. -/
 public theorem bfrom_saltedThreshKoa_le {P T : ℕ}
     (params : Shamir.Params F Party) (I J : Finset Party) (hIJ : I ⊆ J)
@@ -477,7 +494,7 @@ public theorem bfrom_saltedThreshKoa_le {P T : ℕ}
   have hgame : bfromGame O (saltedThreshKoaExp params I pair g₁) B =
       bfromGame O (saltedFdhKoaExp blsPerm) (threshKoaToFdh params I J hIJ g₁ B) := by
     unfold bfromGame evalAgainstOracle
-    refine congrArg (O.toPMF.bind ·) (funext fun H => ?_)
+    refine congrArg (PMF.bind O.toPMF) (funext fun H => ?_)
     unfold saltedThreshKoaExp saltedFdhKoaExp threshKoaToFdh
     simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
     refine congrArg (PMF.bind _) (funext fun sk => ?_)

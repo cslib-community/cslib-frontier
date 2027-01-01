@@ -18,7 +18,7 @@ import Mathlib.Tactic.Positivity
 # Zero-Query (`T = 0`) Blind-MAC Bound for Salted Threshold Signatures
 
 Proves the unconditional `T = 0` `BF-ROM` unforgeability bound
-`P / |Salt| + 1 / |G₀|` for adaptive `q`-partial-signing-query salted threshold signatures via
+`P / |Salt| + 1 / |G0|` for adaptive `q`-partial-signing-query salted threshold signatures via
 `ProbOracleComp.runWith_of_isQueryBounded_zero` and `SaltedSlice.cylinderAcc_blindMacLoop_le`.
 Used by `CslibFrontier.Crypto.Models.AIROM.SaltedThresholdSig.Reduction` to discharge the `T = 0`
 boundary cleanly without any co-CDH term.
@@ -26,7 +26,7 @@ boundary cleanly without any co-CDH term.
 ## Main results
 
 * `Cslib.Crypto.AIROM.SaltedThresholdSig.bfrom_saltedThresh_zero_le`: concrete `(P, 0)`-`BF-ROM`
-  bound `P / |Salt| + 1 / |G₀|`.
+  bound `P / |Salt| + 1 / |G0|`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedThresholdSig
@@ -192,7 +192,7 @@ private theorem bfrom_saltedThresh_zero_salt_le [Fintype Salt] [Nonempty Salt] [
   gcongr
 
 /-- **Zero-Query (`T = 0`) BF-ROM Salted Threshold Signature Bound.** Any `0`-RO-query adaptive
-`q`-partial-signing-query adversary forges with probability at most `P / |Salt| + 1 / |G₀|`
+`q`-partial-signing-query adversary forges with probability at most `P / |Salt| + 1 / |G0|`
 against any `P`-bit-fixing oracle `O` (with no co-CDH term). -/
 public theorem bfrom_saltedThresh_zero_le [Fintype F] [DecidableEq F]
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype M] [DecidableEq M]

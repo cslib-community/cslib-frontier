@@ -18,8 +18,8 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdSig.Separation
 
 Umbrella module re-exporting the salted `t`-out-of-`n` threshold BLS / threshold full-domain-hash
 signature formalization over a finite field `F`, Shamir parameters `params : Shamir.Params F Party`
-(quorum size `t = params.threshold + 1`, `< t` static corrupt signers `I.card ≤ params.threshold`),
-and bilinear pairing `pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ`:
+(quorum size `t = params.threshold + 1`, `< t` static corrupt signers `I.card <= params.threshold`),
+and bilinear pairing `pair : G0 ->_l[F] G1 ->_l[F] Gt`:
 
 * `CslibFrontier.Crypto.Models.AIROM.SaltedThresholdSig.Defs`: partial signing, Lagrange coalition
   aggregation (`saltedThreshCombine`), pairing verification, exact correctness

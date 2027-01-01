@@ -19,12 +19,12 @@ Core types, signing, Lagrange aggregation, verification correctness, uncondition
 cross-coalition signature uniqueness, adaptive threshold `EUF-CMA` and key-only `EUF-KOA`
 experiments/games, query-count bounds, and trapdoor-free Bellare-Rogaway co-CDH target games for
 salted `t`-out-of-`n` threshold BLS / threshold full-domain-hash signatures over a finite field `F`
-and bilinear pairing `pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ`.
+and bilinear pairing `pair : G0 ->_l[F] G1 ->_l[F] Gt`.
 
 Here `params : Shamir.Params F Party` sets threshold quorum size `t = params.threshold + 1`: any
-coalition `S` with `Shamir.authorized params S` (`t ≤ S.card`) aggregates partial signatures into
+coalition `S` with `Shamir.authorized params S` (`t <= S.card`) aggregates partial signatures into
 a valid full signature, while any static corrupt coalition `I` of `< t` signers satisfies
-`I.card ≤ params.threshold`.
+`I.card <= params.threshold`.
 
 ## Main definitions
 
@@ -49,7 +49,7 @@ a valid full signature, while any static corrupt coalition `I` of `< t` signers 
   `Cslib.Crypto.AIROM.SaltedThresholdSig.saltedThreshSimLoop`,
   `Cslib.Crypto.AIROM.SaltedThresholdSig.saltedThreshCDHGame`,
   `Cslib.Crypto.AIROM.SaltedThresholdSig.saltedThreshKoaCDHGame`: trapdoor-free Bellare-Rogaway
-  threshold co-CDH simulation games receiving only `(pk₀, pk₁, y) = (sk • g₀, sk • g₁, y)`.
+  threshold co-CDH simulation games receiving only `(pk0, pk1, y) = (sk * g0, sk * g1, y)`.
 
 ## Main results
 
@@ -65,7 +65,7 @@ a valid full signature, while any static corrupt coalition `I` of `< t` signers 
   `Cslib.Crypto.AIROM.SaltedThresholdSig.saltedThreshKoaCDHGame_zero_queries`,
   `Cslib.Crypto.AIROM.SaltedThresholdSig.succProbability_saltedThreshCDHGame_const`,
   `Cslib.Crypto.AIROM.SaltedThresholdSig.succProbability_saltedThreshKoaCDHGame_const`: zero-query
-  and trapdoor-free constant-adversary sanity checks (`1 / |G₀|`).
+  and trapdoor-free constant-adversary sanity checks (`1 / |G0|`).
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedThresholdSig
@@ -74,7 +74,7 @@ open Cslib.Probability Cslib.ProbOracleComp
 open Cslib.Crypto.AIROM.SaltedFDH
 open Cslib.Crypto.Protocols.SecretSharing
 open Cslib.Crypto.Protocols.ThresholdPRF
-open scoped NNReal Probability
+open scoped ENNReal
 
 /-! ### Domain Records and Adversary Interfaces -/
 
@@ -82,7 +82,7 @@ open scoped NNReal Probability
 public structure SaltedThreshSig (Salt G₀ : Type) where
   /-- Public per-key salt bound to the signature. -/
   salt : Salt
-  /-- Aggregate signature element `sk • H (salt, m)` in `G₀`. -/
+  /-- Aggregate signature element `sk * H (salt, m)` in `G0`. -/
   elem : G₀
   deriving DecidableEq
 
@@ -92,7 +92,7 @@ coalition `I`: Feldman commitment vector `commit` (master public key `commit 0`,
 `salt`, and optional previous `(state, partialSig)` reply. -/
 public structure SaltedThreshChallenge (F Party G₁ Salt G₀ State : Type)
     [Zero F] [Fintype Party] (params : Shamir.Params F Party) (I : Finset Party) where
-  /-- Feldman polynomial commitment vector `C : Fin (params.threshold + 1) → G₁`. -/
+  /-- Feldman polynomial commitment vector `C : Fin (params.threshold + 1) -> G1`. -/
   commit : Fin (params.threshold + 1) → G₁
   /-- Secret Shamir shares of the statically corrupt coalition `I`. -/
   corruptShares : I → F
@@ -105,15 +105,15 @@ public structure SaltedThreshChallenge (F Party G₁ Salt G₀ State : Type)
 against static corrupt coalition `I`. -/
 public structure SaltedThreshKoaChallenge (F Party G₁ Salt : Type)
     [Zero F] [Fintype Party] (params : Shamir.Params F Party) (I : Finset Party) where
-  /-- Feldman polynomial commitment vector `C : Fin (params.threshold + 1) → G₁`. -/
+  /-- Feldman polynomial commitment vector `C : Fin (params.threshold + 1) -> G1`. -/
   commit : Fin (params.threshold + 1) → G₁
   /-- Secret Shamir shares of the statically corrupt coalition `I`. -/
   corruptShares : I → F
   /-- Public per-key salt. -/
   salt : Salt
 
-/-- Adaptive threshold `EUF-CMA` adversary action: either request an honest signer `signer ∉ I`'s
-partial signature on `msg` carrying `nextState`, or submit a full forgery `(msg, sig)`. -/
+/-- Adaptive threshold `EUF-CMA` adversary action: either request an honest signer `signer`
+(`signer not in I`)'s partial signature on `msg` carrying `nextState`, or submit `(msg, sig)`. -/
 public inductive SaltedThreshQuery (Party M Salt G₀ State : Type) (I : Finset Party) where
   /-- Request honest party `signer`'s partial signature on `msg`, passing `nextState`. -/
   | sign (signer : {p : Party // p ∉ I}) (msg : M) (nextState : State)
@@ -156,34 +156,34 @@ variable {F Party G₀ G₁ Gₜ Salt M : Type}
   [AddCommGroup G₁] [Module F G₁]
   [AddCommGroup Gₜ] [Module F Gₜ]
 
-/-- Partial signature of a signer holding share `share : F` on `(a, m)`: `share • H (a, m)`. -/
+/-- Partial signature of a signer holding share `share : F` on `(a, m)`: `share * H (a, m)`. -/
 @[expose] public def saltedThreshPartialSign (H : Salt × M → G₀) (share : F)
     (a : Salt) (m : M) : G₀ :=
   share • H (a, m)
 
-/-- Lagrange aggregation of coalition `S`'s partial signatures `partials : S → G₀` at `0` using
+/-- Lagrange aggregation of coalition `S`'s partial signatures `partials : S -> G0` at `0` using
 `Shamir.combine`. -/
 @[expose] public noncomputable def saltedThreshCombine (params : Shamir.Params F Party)
     (S : Finset Party) (a : Salt) (partials : S → G₀) : SaltedThreshSig Salt G₀ :=
   open scoped Classical in
   ⟨a, Shamir.combine params S fun p => if hp : p ∈ S then partials ⟨p, hp⟩ else 0⟩
 
-/-- Partial signature verification against per-party verification key `vk : G₁`: accepts iff
-`pair partialSig g₁ = pair (H (a, m)) vk`. -/
+/-- Partial signature verification against per-party verification key `vk : G1`: accepts iff
+`pair partialSig g1 = pair (H (a, m)) vk`. -/
 @[expose] public def saltedThreshVerifyPartial [DecidableEq Gₜ]
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁) (H : Salt × M → G₀)
     (vk : G₁) (a : Salt) (m : M) (partialSig : G₀) : Bool :=
   decide (pair partialSig g₁ = pair (H (a, m)) vk)
 
-/-- Full threshold signature verification against master public key `pk : G₁` and public salt `a`:
-accepts iff `sig.salt = a` and `pair sig.elem g₁ = pair (H (a, m)) pk`. -/
+/-- Full threshold signature verification against master public key `pk : G1` and public salt `a`:
+accepts iff `sig.salt = a` and `pair sig.elem g1 = pair (H (a, m)) pk`. -/
 @[expose] public def saltedThreshVerify [DecidableEq Salt] [DecidableEq Gₜ]
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁) (H : Salt × M → G₀)
     (pk : G₁) (a : Salt) (m : M) (sig : SaltedThreshSig Salt G₀) : Bool :=
   decide (sig.salt = a ∧ pair sig.elem g₁ = pair (H (a, m)) pk)
 
 /-- Exact partial-signature correctness: every honest party's partial signature verifies against
-its Feldman public verification key `Feldman.evalCommit (Feldman.commit params g₁ r sk) (point i)`.
+its Feldman public verification key `Feldman.evalCommit (Feldman.commit params g1 r sk) (point i)`.
 -/
 @[simp] public theorem verifyPartial_partialSign [DecidableEq Gₜ]
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁) (params : Shamir.Params F Party)
@@ -196,9 +196,9 @@ its Feldman public verification key `Feldman.evalCommit (Feldman.commit params g
     Shamir.Feldman.evalCommit_commit, LinearMap.map_smul₂, map_smul]
 
 /-- **Exact Lagrange Aggregation and Verification Correctness.** Combining honest partial
-signatures from any authorized coalition `S` (`params.threshold + 1 ≤ S.card`) via Lagrange
+signatures from any authorized coalition `S` (`params.threshold + 1 <= S.card`) via Lagrange
 interpolation at `0` produces a full signature accepted by `saltedThreshVerify` under master
-public key `Feldman.commit params g₁ r sk 0` and public salt `a`. -/
+public key `Feldman.commit params g1 r sk 0` and public salt `a`. -/
 public theorem verify_combine_partialSign [DecidableEq Salt] [DecidableEq Gₜ]
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁) (params : Shamir.Params F Party)
     (H : Salt × M → G₀) (r : Shamir.Randomness params) (sk : F) {S : Finset Party}
@@ -246,9 +246,9 @@ public theorem verify_combine_of_verifyPartial [DecidableEq Salt] [DecidableEq G
     _ = pair (H (a, m)) (C 0) := by
         rw [← Shamir.Feldman.commit_zero_eq_sum_lagrangeWeightAtZero_smul_evalCommit params C hS]
 
-/-- **Cross-Coalition Signature Uniqueness.** When `σ ↦ pair σ g₁` is injective, any two authorized
-coalitions `S₁` and `S₂` with verified partial signatures against the same commitment vector `C`
-aggregate to the exact same `SaltedThreshSig`. -/
+/-- **Cross-Coalition Signature Uniqueness.** When `sigma |-> pair sigma g1` is injective, any two
+authorized coalitions `S1` and `S2` with verified partial signatures against the same commitment
+vector `C` aggregate to the exact same `SaltedThreshSig`. -/
 public theorem combine_eq_of_verifyPartial_two [DecidableEq Gₜ]
     {pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ} {g₁ : G₁}
     (hpair : Function.Injective fun σ : G₀ => pair σ g₁)
@@ -291,9 +291,9 @@ variable {F Party G₀ G₁ Gₜ Salt M State : Type}
 
 /-- Adaptive `r`-partial-signing-query threshold `EUF-CMA` loop for static corrupt coalition `I`,
 master secret `sk`, Shamir randomness `r`, and public salt `a`. Honest partial-signing queries
-`.sign signer m st'` return `share params r sk signer • H (a, m)` and prepend `m` to `log`; a
-forgery `.forge m sig` wins iff `m ∉ log`, `sig.salt = a`, and `pair sig.elem g₁ = pair (H (a, m))
-(C 0)`. -/
+`.sign signer m st'` return `share params r sk signer * H (a, m)` and prepend `m` to `log`;
+a forgery `.forge m sig` wins iff `m not in log`, `sig.salt = a`, and
+`pair sig.elem g1 = pair (H (a, m)) (C 0)`. -/
 @[expose] public noncomputable def saltedThreshLoop [DecidableEq Salt] [DecidableEq M]
     [DecidableEq Gₜ] (params : Shamir.Params F Party) (I : Finset Party)
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁) (sk : F) (r : Shamir.Randomness params) (a : Salt)
@@ -315,8 +315,9 @@ forgery `.forge m sig` wins iff `m ∉ log`, `sig.salt = a`, and `pair sig.elem 
         saltedThreshLoop params I pair g₁ sk r a B rem' (m :: log) (some (st', partialSig))
 
 /-- Adaptive `q`-partial-signing-query threshold `EUF-CMA` experiment against static corrupt
-coalition `I`: samples uniform nonzero master secret `sk ← Fˣ`, uniform Shamir randomness
-`r ← Shamir.Randomness params`, and uniform public salt `a ← Salt`, then runs `saltedThreshLoop`.
+coalition `I`: samples uniform nonzero master secret `sk <- F*` (nonzero units), uniform Shamir
+randomness `r <- Shamir.Randomness params`, and uniform public salt `a <- Salt`, then runs
+`saltedThreshLoop`.
 -/
 @[expose] public noncomputable def saltedThreshExp [Fintype F] [DecidableEq F]
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [DecidableEq M] [DecidableEq Gₜ]
@@ -340,7 +341,7 @@ coalition `I`: samples uniform nonzero master secret `sk ← Fˣ`, uniform Shami
 
 /-- Key-only (`EUF-KOA`, zero partial-signing queries) threshold unforgeability experiment: gives
 `B` the Feldman commitment vector `C`, corrupt coalition `I`'s secret shares, and public salt `a`,
-and accepts `(m, sig)` iff `sig.salt = a` and `pair sig.elem g₁ = pair (H (a, m)) (C 0)`. -/
+and accepts `(m, sig)` iff `sig.salt = a` and `pair sig.elem g1 = pair (H (a, m)) (C 0)`. -/
 @[expose] public noncomputable def saltedThreshKoaExp [Fintype F] [DecidableEq F]
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [DecidableEq Gₜ]
     (params : Shamir.Params F Party) (I : Finset Party)
@@ -432,19 +433,19 @@ variable {F Party G₀ G₁ Salt M State : Type}
   [AddCommGroup G₁] [Module F G₁]
 
 /-- Trapdoor-free Bellare-Rogaway stateful RO handler for salted threshold BLS: delegates directly
-to `SaltedFDH.saltedFdhPlantOracle` with `r m • g₀`, answering salts `a' ≠ a` from `H0`, answering
-salt `a` with `r m • g₀`, and planting the co-CDH target `y : G₀` at the `targetIdx`-th fresh
-salt-`a` RO query. Uses only `g₀` (no secret key). -/
+to `SaltedFDH.saltedFdhPlantOracle` with `r m * g0`, answering salts `a' != a` from `H0`, answering
+salt `a` with `r m * g0`, and planting the co-CDH target `y : G0` at the `targetIdx`-th fresh
+salt-`a` RO query. Uses only `g0` (no secret key). -/
 @[expose] public def saltedThreshPlantOracle [DecidableEq Salt] [DecidableEq M]
     (g₀ : G₀) (a : Salt) (H0 : Salt × M → G₀) (r : M → F) (y : G₀) (targetIdx : ℕ) :
     (Salt × M) → StateT (SaltedFdhSimState M) ProbComp G₀ :=
   saltedFdhPlantOracle (PK := Unit) (fun _ x => x) () a H0 (fun m => r m • g₀) y targetIdx
 
 /-- Trapdoor-free Bellare-Rogaway threshold co-CDH simulation loop: receives only public key pair
-`(pk₀, pk₁) = (sk • g₀, sk • g₁)` and target `y : G₀` (never `sk`), interpolates the simulated
-Feldman commitment vector `C` from `(pk₁, σ_J)` via `Shamir.Feldman.interpCoeffCommitOfShares`,
-answers honest partial-signing queries via `ThresholdPRF.simShareInExp` from `r m • pk₀` and
-`σ_J`, and outputs `some sig.elem` when `B` submits a forgery. -/
+`(pk0, pk1) = (sk * g0, sk * g1)` and target `y : G0` (never `sk`), interpolates the simulated
+Feldman commitment vector `C` from `(pk1, sigma_J)` via `Shamir.Feldman.interpCoeffCommitOfShares`,
+answers honest partial-signing queries via `ThresholdPRF.simShareInExp` from `r m * pk0` and
+`sigma_J`, and outputs `some sig.elem` when `B` submits a forgery. -/
 @[expose] public noncomputable def saltedThreshSimLoop [DecidableEq Salt] [DecidableEq M]
     (params : Shamir.Params F Party) (I J : Finset Party) (hIJ : I ⊆ J)
     (g₀ : G₀) (g₁ : G₁) (pk₀ : G₀) (pk₁ : G₁) (a : Salt) (H0 : Salt × M → G₀)
@@ -470,13 +471,13 @@ answers honest partial-signing queries via `ThresholdPRF.simShareInExp` from `r 
           rem' (some (st', partialSig)) sim''
 
 /-- Trapdoor-free Bellare-Rogaway threshold co-CDH target game for adaptive `EUF-CMA`: samples
-uniform `sk ← Fˣ`, uniform target `y ← G₀`, public salt `a ← Salt`, base oracle `H0 ← O.toPMF`,
-simulated coalition shares `σ_J ← (J → F)`, scalar table `r ← uniformOracle M F`, and target index
-`idx ← Fin ((q + 1) * (2 * T))`, runs `saltedThreshSimLoop` using only `(sk • g₀, sk • g₁, y)`
-(never `sk`), and accepts iff the output `some w` solves co-CDH `w = (sk : F) • y`. Returns
-`PMF.pure false` when `T = 0`. Carries no adversary efficiency class or reduction efficiency
-witness, so bounding it directly is an intermediate reduction step rather than a standalone
-computational co-CDH hardness assumption. -/
+uniform `sk <- F*`, uniform target `y <- G0`, public salt `a <- Salt`, base oracle `H0 <- O.toPMF`,
+simulated coalition shares `sigma_J <- (J -> F)`, scalar table `r <- uniformOracle M F`, and target
+index `idx <- Fin ((q + 1) * (2 * T))`, runs `saltedThreshSimLoop` using only
+`(sk * g0, sk * g1, y)` (never `sk`), and accepts iff the output `some w` solves co-CDH
+`w = (sk : F) * y`. Returns `PMF.pure false` when `T = 0`. Carries no adversary efficiency class or
+reduction efficiency witness, so bounding it directly is an intermediate reduction step rather than
+a standalone computational co-CDH hardness assumption. -/
 @[expose] public noncomputable def saltedThreshCDHGame [Fintype F] [DecidableEq F]
     [Fintype G₀] [DecidableEq G₀] [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [Fintype M] [DecidableEq M] {P : ℕ}
@@ -501,7 +502,7 @@ computational co-CDH hardness assumption. -/
   else PMF.pure false
 
 /-- Trapdoor-free Bellare-Rogaway threshold co-CDH target game for key-only (`EUF-KOA`) threshold
-adversaries, sampling target index `idx ← Fin T` (zero partial-signing queries). -/
+adversaries, sampling target index `idx <- Fin T` (zero partial-signing queries). -/
 @[expose] public noncomputable def saltedThreshKoaCDHGame [Fintype F] [DecidableEq F]
     [Fintype G₀] [DecidableEq G₀] [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [Fintype M] [DecidableEq M] {P : ℕ}
@@ -560,8 +561,8 @@ private theorem eval_const_cdh_inner [Fintype G₀] [DecidableEq G₀]
   · intro h
     exact absurd (Finset.mem_univ _) h
 
-/-- Trapdoor-free sanity witness: a constant adversary outputting a fixed `w0 : G₀` wins
-`saltedThreshCDHGame` with exact probability `1 / |G₀|` (never `1`). -/
+/-- Trapdoor-free sanity witness: a constant adversary outputting a fixed `w0 : G0` wins
+`saltedThreshCDHGame` with exact probability `1 / |G0|` (never `1`). -/
 public theorem succProbability_saltedThreshCDHGame_const [Fintype F] [DecidableEq F]
     [Fintype G₀] [DecidableEq G₀] [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [Fintype M] [DecidableEq M] {P q T : ℕ} (hT : 0 < T)
@@ -591,8 +592,8 @@ public theorem succProbability_saltedThreshCDHGame_const [Fintype F] [DecidableE
     rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
   rw [Game.coe_succProbability, heq, ENNReal.toReal_inv, ENNReal.toReal_natCast, one_div]
 
-/-- Trapdoor-free sanity witness: a constant key-only adversary outputting `(m0, ⟨a0, w0⟩)` wins
-`saltedThreshKoaCDHGame` with exact probability `1 / |G₀|` (never `1`). -/
+/-- Trapdoor-free sanity witness: a constant key-only adversary outputting `(m0, (a0, w0))` wins
+`saltedThreshKoaCDHGame` with exact probability `1 / |G0|` (never `1`). -/
 public theorem succProbability_saltedThreshKoaCDHGame_const [Fintype F] [DecidableEq F]
     [Fintype G₀] [DecidableEq G₀] [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [Fintype M] [DecidableEq M] {P T : ℕ} (hT : 0 < T)
