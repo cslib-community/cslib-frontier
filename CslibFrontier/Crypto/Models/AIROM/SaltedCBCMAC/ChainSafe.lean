@@ -102,92 +102,53 @@ public theorem chainSafeRun_run_some_spec (f0 : BitString m → BitString m)
       rw [hcard, Finset.card_insert_of_notMem hbad.1, List.length_cons]
       omega
 
-private theorem card_bitString_real (m : ℕ) :
-    (Fintype.card (BitString m) : ℝ) = (2 ^ m : ℝ) := by
-  simp [BitString]
-
-private theorem card_bad_final_le (J targets extra : Finset (BitString m)) :
-    (Finset.univ.filter fun v : BitString m => v ∈ extra ∨ ∃ t ∈ targets, v + t ∈ J).card ≤
-      targets.card * J.card + extra.card := by
-  have hsub : (Finset.univ.filter fun v : BitString m =>
-      v ∈ extra ∨ ∃ t ∈ targets, v + t ∈ J) ⊆
-      extra ∪ targets.biUnion fun t => J.image (· + t) := fun v hv => by
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hv
-    exact Finset.mem_union.mpr (hv.imp id fun ⟨t, ht, hvJ⟩ =>
-      Finset.mem_biUnion.mpr ⟨t, ht, Finset.mem_image.mpr ⟨v + t, hvJ,
-        BitString.add_cancel_right v t⟩⟩)
-  refine (Finset.card_le_card hsub).trans ((Finset.card_union_le _ _).trans ?_)
-  have hbi : (targets.biUnion fun t => J.image (· + t)).card ≤ targets.card * J.card :=
-    Finset.card_biUnion_le.trans <| (Finset.sum_le_sum fun _ _ => Finset.card_image_le).trans_eq
-      (by simp)
-  omega
-
-private theorem card_bad_step_le (J avoidIn : Finset (BitString m)) (x' : BitString m) :
-    (Finset.univ.filter fun v : BitString m => v + x' ∈ J ∨ v + x' ∈ avoidIn).card ≤
-      J.card + avoidIn.card := by
-  have hsub : (Finset.univ.filter fun v : BitString m =>
-      v + x' ∈ J ∨ v + x' ∈ avoidIn) ⊆ (J ∪ avoidIn).image (· + x') := fun v hv => by
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hv
-    exact Finset.mem_image.mpr ⟨v + x', Finset.mem_union.mpr hv, BitString.add_cancel_right v x'⟩
-  exact (Finset.card_le_card hsub).trans
-    (Finset.card_image_le.trans (Finset.card_union_le _ _))
-
-private theorem chainSafe_bound_step {k jc ac tc ec : ℕ} (hk : 1 ≤ k) :
-    ((jc + 1 + ac : ℕ) : ℝ) +
-        (((k - 1) * (jc + 1 + k + ac) * max 1 tc + tc * (jc + 1 + k) + ec : ℕ) : ℝ) ≤
-      ((k * (jc + (k + 1) + ac) * max 1 tc + tc * (jc + (k + 1)) + ec : ℕ) : ℝ) := by
-  obtain ⟨k', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : k ≠ 0)
-  have hm : 1 ≤ max 1 tc := le_max_left 1 tc
-  have heq : jc + 1 + (k' + 1) = jc + (k' + 1 + 1) := by omega
-  have hnat : jc + 1 + ac +
-      (((k' + 1) - 1) * (jc + 1 + (k' + 1) + ac) * max 1 tc + tc * (jc + 1 + (k' + 1)) + ec) ≤
-      (k' + 1) * (jc + (k' + 1 + 1) + ac) * max 1 tc + tc * (jc + (k' + 1 + 1)) + ec := by
-    rw [Nat.add_sub_cancel, heq]
-    nlinarith
-  exact_mod_cast hnat
-
-private theorem cylinderAcc_query_bad_le (J : Finset (BitString m))
+private theorem cylinderAcc_query_bad_le (J S T E : Finset (BitString m))
     (z : BitString m → BitString m) (u : BitString m) (hfresh : u ∉ J)
     (f : BitString m → ProbOracleComp (fun _ : BitString m => BitString m) Bool)
-    (bad : BitString m → Prop) [DecidablePred bad] {B E E' : ℝ}
-    (hB : 0 ≤ B) (hE : 0 ≤ E)
-    (hgood : ∀ v, ¬ bad v →
+    {B : ℝ} (hB : 0 ≤ B) {e e' : ℕ}
+    (hgood : ∀ v, ¬ (v ∈ E ∨ ∃ t ∈ T, v + t ∈ S) →
       cylinderAcc (uniformOracle (BitString m) (BitString m)) (insert u J)
-        (Function.update z u v) (f v) ≤ (B + E) / (2 ^ m : ℝ) ^ (J.card + 1))
-    (hsum : ((Finset.univ.filter bad).card : ℝ) + (2 ^ m : ℝ) * (B + E) ≤
-      (2 ^ m : ℝ) * (B + E')) :
-    cylinderAcc (uniformOracle (BitString m) (BitString m)) J z
-        (OracleComp.query (Sum.inr u) >>= f) ≤ (B + E') / (2 ^ m : ℝ) ^ J.card := by
+        (Function.update z u v) (f v) ≤ (B + e / (2 ^ m : ℝ)) / (2 ^ m : ℝ) ^ (J.card + 1))
+    (hcard : T.card * S.card + E.card + e ≤ e') :
+    cylinderAcc (uniformOracle (BitString m) (BitString m)) J z (OracleComp.query (.inr u) >>= f)
+      ≤ (B + e' / (2 ^ m : ℝ)) / (2 ^ m : ℝ) ^ J.card := by
+  classical
   have hJ' : (insert u J).card = J.card + 1 := Finset.card_insert_of_notMem hfresh
+  have h2c : (Fintype.card (BitString m) : ℝ) = 2 ^ m := by simp [BitString]
+  let bad (v : BitString m) := v ∈ E ∨ ∃ t ∈ T, v + t ∈ S
+  have hbc : (Finset.univ.filter bad).card ≤ T.card * S.card + E.card :=
+    (Finset.card_le_card (t := (T.biUnion fun t => S.image (· + t)) ∪ E) fun v hv =>
+      Finset.mem_union.mpr ((Finset.mem_filter.mp hv).2.symm.imp (fun ⟨t, ht, hvS⟩ =>
+        Finset.mem_biUnion.mpr ⟨t, ht, Finset.mem_image.mpr ⟨v + t, hvS,
+          BitString.add_cancel_right v t⟩⟩) id)).trans
+      ((Finset.card_union_le _ _).trans (Nat.add_le_add_right (Finset.card_biUnion_le.trans
+        ((Finset.sum_le_sum fun _ _ => Finset.card_image_le).trans_eq (by simp))) _))
   rw [cylinderAcc_split_coord _ z hfresh]
-  have hterm (v : BitString m) :
-      cylinderAcc (uniformOracle (BitString m) (BitString m)) (insert u J)
-        (Function.update z u v) (f v) ≤
-      ((if bad v then (1 : ℝ) else 0) + (B + E)) / (2 ^ m : ℝ) ^ (J.card + 1) := by
+  refine (Finset.sum_le_sum fun v _ => show _ ≤ ((if bad v then (1 : ℝ) else 0) +
+      (B + e / 2 ^ m)) / (2 ^ m) ^ (J.card + 1) by
     by_cases hv : bad v
-    · rw [ite_eq_left hv]
-      exact ((cylinderAcc_le_cylinder _ _ _ _).trans_eq
-        (by rw [uniformOracle_cylinder_toReal, card_bitString_real, hJ'])).trans
-        (div_le_div_of_nonneg_right (by linarith) (by positivity))
-    · simpa only [hv, ↓reduceIte, zero_add] using hgood v hv
-  refine (Finset.sum_le_sum fun v _ => hterm v).trans ?_
-  rw [← Finset.sum_div, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ,
-    nsmul_eq_mul, card_bitString_real, Finset.sum_boole]
-  refine (div_le_div_of_nonneg_right hsum (by positivity)).trans_eq ?_
-  rw [pow_succ]
-  field_simp [(by positivity : (0 : ℝ) < 2 ^ m).ne']
+    · exact ((cylinderAcc_le_cylinder _ _ _ _).trans_eq (by rw [uniformOracle_cylinder_toReal,
+        h2c, hJ'])).trans (div_le_div_of_nonneg_right
+        (by rw [ite_eq_left hv]; linarith [show (0 : ℝ) ≤ e / 2 ^ m by positivity]) (by positivity))
+    · simpa [hv] using hgood v hv).trans ?_
+  rw [← Finset.sum_div, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+    h2c, Finset.sum_boole, pow_succ]
+  exact (div_le_div_of_nonneg_right (show ((Finset.univ.filter bad).card : ℝ) +
+      2 ^ m * (B + e / 2 ^ m) ≤ 2 ^ m * (B + e' / 2 ^ m) by
+    rw [mul_add, mul_div_cancel₀ _ (by positivity), mul_add, mul_div_cancel₀ _ (by positivity)]
+    linarith [show ((Finset.univ.filter bad).card : ℝ) + e ≤ e' by exact_mod_cast (by omega)])
+    (by positivity)).trans_eq (by field_simp)
 
 /-- Cylinder-probability upper bound for `chainSafeRun` followed by a continuation. -/
 public theorem cylinderAcc_chainSafeRun_bind_le (avoidIn targets extra : Finset (BitString m))
     (cont : Option (BitString m × Finset (BitString m)) →
       ProbOracleComp (fun _ : BitString m => BitString m) Bool)
-    {B : ℝ} (hB : 0 ≤ B)
-    (J : Finset (BitString m)) (z : BitString m → BitString m) (c : BitString m)
-    (s : List (BitString m)) (x : BitString m) (xs : List (BitString m))
+    {B : ℝ} (hB : 0 ≤ B) (J : Finset (BitString m)) (z : BitString m → BitString m)
+    (c : BitString m) (s : List (BitString m)) (x : BitString m) (xs : List (BitString m))
     (hs : s = x :: xs) (hfreshJ : c + x ∉ J) (hfreshA : c + x ∉ avoidIn)
     (hcont : ∀ (c' : BitString m) (J' : Finset (BitString m)) (z' : BitString m → BitString m),
-      J ⊆ J' → J'.card = J.card + s.length → Disjoint J' avoidIn →
-      c' ∉ extra → (∀ t ∈ targets, c' + t ∉ J') →
+      J ⊆ J' → J'.card = J.card + s.length → Disjoint J' avoidIn → c' ∉ extra →
+      (∀ t ∈ targets, c' + t ∉ J') →
       cylinderAcc (uniformOracle (BitString m) (BitString m)) J' z' (cont (some (c', J'))) ≤
         B / (2 ^ m : ℝ) ^ J'.card)
     (hdisj : Disjoint J avoidIn) :
@@ -197,63 +158,37 @@ public theorem cylinderAcc_chainSafeRun_bind_le (avoidIn targets extra : Finset 
           targets.card * (J.card + s.length) + extra.card : ℕ) : ℝ) / (2 ^ m : ℝ)) /
         (2 ^ m : ℝ) ^ J.card := by
   subst hs
-  have h2ne : (2 ^ m : ℝ) ≠ 0 := by positivity
   induction xs generalizing J z c x with
   | nil =>
     have hJ' : (insert (c + x) J).card = J.card + 1 := Finset.card_insert_of_notMem hfreshJ
-    rw [show chainSafeRun avoidIn targets extra J c [x] >>= cont =
-        OracleComp.query (Sum.inr (c + x)) >>= fun v =>
-          cont (if v ∈ extra ∨ ∃ t ∈ targets, v + t ∈ insert (c + x) J
-            then none else some (v, insert (c + x) J)) by
-      simp only [chainSafeRun, hfreshJ, hfreshA, or_self, ↓reduceIte, bind_assoc, pure_bind]
-      rfl]
-    set E' : ℝ := ((targets.card * (J.card + 1) + extra.card : ℕ) : ℝ) / (2 ^ m : ℝ)
-    refine (cylinderAcc_query_bad_le J z (c + x) hfreshJ _
-      (fun v => v ∈ extra ∨ ∃ t ∈ targets, v + t ∈ insert (c + x) J) (B := B) (E := 0) (E' := E')
-      hB le_rfl (fun v hv => by
+    rw [chainSafeRun, ite_eq_right (by simp [hfreshJ, hfreshA]), bind_assoc]
+    simp only [chainSafeRun_nil, pure_bind]
+    refine (cylinderAcc_query_bad_le J (insert (c + x) J) targets extra z (c + x) hfreshJ _ hB
+      (e := 0) (e' := targets.card * (J.card + 1) + extra.card) (fun v hv => by
+        rw [ite_eq_right hv]
         push Not at hv
-        rw [ite_eq_right (by simpa [not_or] using hv), add_zero, ← hJ']
-        exact hcont v _ _ (Finset.subset_insert _ _) hJ'
-          (Finset.disjoint_insert_left.mpr ⟨hfreshA, hdisj⟩) hv.1 hv.2) (by
-        dsimp only [E']
-        rw [add_zero, mul_add (2 ^ m : ℝ) B, mul_div_cancel₀ _ h2ne]
-        linarith [Nat.cast_le (α := ℝ).mpr
-          (hJ' ▸ card_bad_final_le (insert (c + x) J) targets extra)])
-      ).trans_eq (by simp [E'])
+        simpa [← hJ'] using hcont v _ (Function.update z (c + x) v) (Finset.subset_insert _ _)
+          hJ' (Finset.disjoint_insert_left.mpr ⟨hfreshA, hdisj⟩) hv.1 hv.2)
+      (hJ' ▸ (add_zero _).le)).trans_eq (by simp)
   | cons x' xs' ih =>
     have hJ' : (insert (c + x) J).card = J.card + 1 := Finset.card_insert_of_notMem hfreshJ
-    rw [show chainSafeRun avoidIn targets extra J c (x :: x' :: xs') >>= cont =
-        OracleComp.query (Sum.inr (c + x)) >>= fun v =>
-          chainSafeRun avoidIn targets extra (insert (c + x) J) v (x' :: xs') >>= cont by
-      simp only [chainSafeRun, hfreshJ, hfreshA]
-      rfl]
-    set k := (x' :: xs').length
-    set E : ℝ := (((k - 1) * (J.card + 1 + k + avoidIn.card) * max 1 targets.card +
-        targets.card * (J.card + 1 + k) + extra.card : ℕ) : ℝ) / (2 ^ m : ℝ)
-    set E' : ℝ := ((k * (J.card + (k + 1) + avoidIn.card) * max 1 targets.card +
-        targets.card * (J.card + (k + 1)) + extra.card : ℕ) : ℝ) / (2 ^ m : ℝ)
-    refine (cylinderAcc_query_bad_le J z (c + x) hfreshJ _
-      (fun v => v + x' ∈ insert (c + x) J ∨ v + x' ∈ avoidIn) (B := B) (E := E) (E' := E')
-      hB (by positivity) (fun v hv => by
-        push Not at hv
-        simpa only [hJ', k, E] using ih (insert (c + x) J) (Function.update z (c + x) v) v x'
-          hv.1 hv.2 (Finset.disjoint_insert_left.mpr ⟨hfreshA, hdisj⟩)
-          (fun c' J'' z'' hsub hcard hdisj'' hex htg =>
-            hcont c' J'' z'' ((Finset.subset_insert _ _).trans hsub)
-              (by
-                rw [hcard, hJ']
-                simp only [List.length_cons]
-                omega) hdisj'' hex htg)) (by
-        have hbad : ((Finset.univ.filter fun v : BitString m =>
-            v + x' ∈ insert (c + x) J ∨ v + x' ∈ avoidIn).card : ℝ) ≤
-            (J.card + 1 + avoidIn.card : ℕ) := by
-          exact_mod_cast (hJ' ▸ card_bad_step_le (insert (c + x) J) avoidIn x')
-        have hstep := chainSafe_bound_step (k := k) (jc := J.card) (ac := avoidIn.card)
-          (tc := targets.card) (ec := extra.card) (Nat.succ_pos xs'.length)
-        dsimp only [E, E']
-        rw [mul_add (2 ^ m : ℝ) B, mul_div_cancel₀ _ h2ne,
-          mul_add (2 ^ m : ℝ) B, mul_div_cancel₀ _ h2ne]
-        linarith)).trans_eq (by simp [E', k])
+    rw [chainSafeRun, ite_eq_right (by simp [hfreshJ, hfreshA]), bind_assoc]
+    refine (cylinderAcc_query_bad_le J (insert (c + x) J ∪ avoidIn) {x'} ∅ z (c + x) hfreshJ _ hB
+      (fun v hv => by
+        simp only [Finset.notMem_empty, false_or, Finset.mem_singleton, exists_eq_left,
+          Finset.mem_union, not_or] at hv
+        simpa only [hJ', List.length_cons, Nat.add_sub_cancel] using
+          ih (insert (c + x) J) (Function.update z (c + x) v) v x' hv.1 hv.2
+            (Finset.disjoint_insert_left.mpr ⟨hfreshA, hdisj⟩)
+            fun c' J'' z'' hsub hcard hdisj'' hex htg => hcont c' J'' z''
+              ((Finset.subset_insert _ _).trans hsub)
+              (by simpa [hJ', Nat.add_assoc, Nat.add_comm 1] using hcard) hdisj'' hex htg)
+      (e' := (xs'.length + 1) * (J.card + (xs'.length + 1 + 1) + avoidIn.card) *
+        max 1 targets.card + targets.card * (J.card + (xs'.length + 1 + 1)) + extra.card) (by
+        have hu := (Finset.card_union_le (insert (c + x) J) avoidIn).trans_eq (by rw [hJ'])
+        have hm := le_max_left 1 targets.card
+        simp only [Finset.card_singleton, one_mul, Finset.card_empty, add_zero]
+        nlinarith)).trans_eq (by simp)
 
 end ChainSafe
 
