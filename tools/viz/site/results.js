@@ -181,13 +181,19 @@
   }
   function syncBadgeButtons(restoreFocusId = "") {
     if (!badgesEl) return;
-    const prevFocus = restoreFocusId || (document.activeElement && badgesEl.contains(document.activeElement)
-      ? document.activeElement.dataset.badge || ""
-      : "");
+    const activeEl = document.activeElement;
+    const wasInside = !!(activeEl && badgesEl.contains(activeEl));
+    const prevButtons = Array.from(badgesEl.querySelectorAll("button[data-badge]"));
+    const prevFocus = restoreFocusId || (wasInside ? activeEl.dataset.badge || "" : "");
+    const prevIdx = prevFocus ? prevButtons.findIndex((b) => b.dataset.badge === prevFocus) : -1;
     buildBadgeChips();
     if (prevFocus) {
-      const nextBtn = badgesEl.querySelector(`button[data-badge="${prevFocus.replace(/"/g, '\\"')}"]`);
-      if (nextBtn) nextBtn.focus();
+      const nextButtons = Array.from(badgesEl.querySelectorAll("button[data-badge]"));
+      const target =
+        nextButtons.find((b) => b.dataset.badge === prevFocus) ||
+        nextButtons[Math.min(Math.max(prevIdx, 0), nextButtons.length - 1)] ||
+        q;
+      if (target && typeof target.focus === "function") target.focus();
     }
   }
   buildBadgeChips();
