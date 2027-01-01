@@ -657,7 +657,7 @@ private theorem kernelStepBits_eq_kernelStep {n : ℕ} {a : List Bool} {N : List
     cases listDot a N[i.val]
     · simp [NZ]
     · funext k
-      have hi : i.val < N.length := by omega
+      have hi : i.val < N.length := hN_len.symm ▸ i.isLt
       simp only [NZ, ↓reduceIte, List.getD_eq_getElem N [] hp_lt]
       simp [bitsToZMod, List.getD_eq_getElem?_getD, List.getElem?_zipWith,
         List.getElem?_eq_getElem (lt_of_lt_of_eq k.isLt (hN_mem _ (List.getElem_mem hi)).symm),
@@ -678,10 +678,8 @@ private theorem kernelBasisBits_take_eq {r n : ℕ} (M : List (List Bool)) (hM_l
   induction k generalizing i with
   | zero =>
     funext j
-    simp only [List.take_zero, List.foldl_nil, kernelBasisUpTo, listSingles,
-      List.getD_map_range (listSingle n) [] i.isLt, listSingle_eq_ofFn_single, bitsToZMod,
-      List.getD_ofFn, Pi.single_apply, Fin.ext_iff]
-    split_ifs <;> simp
+    simp [kernelBasisUpTo, listSingles, listSingle_eq_ofFn_single, bitsToZMod, Pi.single_apply,
+      Fin.ext_iff, Bool.zero_eq_false, bitEquiv_symm_apply, bitVal]
   | succ k ih =>
     rw [List.take_succ_eq_append_getElem (by omega), List.foldl_append, List.foldl_cons,
       List.foldl_nil, kernelBasisUpTo, dite_eq_left (by omega : k < r),
