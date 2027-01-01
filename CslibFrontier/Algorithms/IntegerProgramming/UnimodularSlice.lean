@@ -9,14 +9,14 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.LinearProgramming
+public import CslibFrontier.Computability.PolyTime.Int.Bezout
 public import CslibFrontier.Computability.PolyTime.LinearAlgebra.RationalElimination
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
+public import Mathlib.Tactic.Matrix.OfLists
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.PolyTime.Int.DotProduct
 import CslibFrontier.Computability.PolyTime.Int.ExactDiv
 import CslibFrontier.Computability.PolyTime.Int.Table
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -27,44 +27,29 @@ import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
 
 /-!
-# Polynomial-time unimodular basis completion, affine hyperplane slicing, and 0D/1D ILP solvers
+# Polynomial-time unimodular basis completion and 0D/1D integer solvers
 
-Constructive lattice-slicing primitives for fixed-dimension integer linear programming
-(H. W. Lenstra Jr. 1983; [Schrijver1986], Section 18.4): polynomial-time extended integer Bézout,
-primitive vector normalization, unimodular basis completion `(U, U⁻¹)` with exponential-in-`d`
-entry bounds, affine hyperplane slicing with exact solution bijection and linear bit-length growth,
-and direct 0D/1D integer inequality solvers.
+Constructive polynomial-time unimodular basis completion and low-dimensional base-case integer
+solvers (H. W. Lenstra Jr. 1983; [Schrijver1986], Section 18.4): unimodular completion `(U, U⁻¹)`
+with exponential-in-`d` entry bounds aligning a primitive normal vector to the last coordinate, and
+exact polynomial-time 0D and 1D integer linear inequality solvers.
 
 ## Main definitions
 
-* `tableToMatrix`: `m × n` integer matrix view of an `IntTable`.
-* `BezoutResult`, `intBezout`: polynomial-time extended integer Bézout solver.
-* `vecGcd`, `primitiveVec`: entrywise GCD and primitive vector normalization.
-* `UnimodularCompletion`, `unimodularComplete`: constructive unimodular completion `(U, U⁻¹)`.
-* `SatisfiesRows`, `AffineSliceState`, `AffineSliceState.Satisfies`,
-  `AffineSliceState.HasBoxBound`, `sliceSystem`, `sliceSystemEquiv`:
-  affine hyperplane slicing state, satisfaction, box bounds, reduction, and bijection.
-* `solveDimZero`, `solveDimOne`: exact polynomial-time 0D and 1D integer inequality solvers.
+* `UnimodularCompletion`, `unimodularComplete`: constructive polynomial-time unimodular completion
+  `(U, U⁻¹)` built from `Cslib.intBezout`.
+* `solveDimZero`, `solveDimOne`: exact polynomial-time 0D and 1D integer linear inequality solvers.
 
 ## Main results
 
-* `intBezout_eq`, `abs_intBezout_coeffA_le`, `abs_intBezout_coeffB_le`,
-  `computableInPolyTime_intBezout`: extended integer Bézout identity, bounds, and polytime.
-* `vecGcd_primitiveVec`, `computableInPolyTime_vecGcd`, `computableInPolyTime_primitiveVec`:
-  primitive normalization and polytime certificates.
-* `unimodularComplete_mul_inv`, `unimodularComplete_inv_mul`, `abs_det_unimodularComplete`,
-  `unimodularComplete_vecMul`, `unimodularComplete_inv_lastRow`,
+* `unimodularComplete_wellFormed`, `unimodularComplete_mul_inv`, `unimodularComplete_inv_mul`,
+  `abs_det_unimodularComplete`, `unimodularComplete_vecMul`, `unimodularComplete_inv_lastRow`,
   `abs_entry_unimodularComplete_le`, `computableInPolyTime_unimodularComplete`: unimodular
-  completion inverse, determinant, alignment, entry bound, and polytime.
-* `sliceSystem_rows_eq`, `length_coeffs_of_mem_sliceSystem_rows`, `satisfiesRows_iff_mulVec_le`,
-  `AffineSliceState.satisfies_iff_mulVec_le`, `satisfiesRows_sliceSystem_cast_iff`,
-  `satisfiesRows_sliceSystem_iff`, `sliceSystem_liftVec`, `sliceSystem_boxBound_transfer`,
-  `sliceSystem_hasBoxBound`, `sliceSystem_row_size_le`, `sliceSystem_lift_size_le`,
-  `computableInPolyTime_sliceSystem`: hyperplane slicing defining equations, ordered-ring and
-  integer satisfaction equivalence, lifting, box transfer, bit-length growth, and polytime.
+  completion shape, inverse, determinant, alignment, entry bound, and polynomial-time certificate.
 * `solveDimZero_eq_true_iff`, `computableInPolyTime_solveDimZero`, `solveDimOne_sound`,
   `solveDimOne_complete`, `solveDimOne_isSome_iff`, `abs_solveDimOne_le`,
-  `computableInPolyTime_solveDimOne`: exact 0D/1D integer feasibility, bounds, and polytime.
+  `computableInPolyTime_solveDimOne`: exact 0D/1D integer feasibility, witness magnitude bound, and
+  polynomial-time certificates.
 
 ## References
 
@@ -73,19 +58,19 @@ and direct 0D/1D integer inequality solvers.
   (`https://github.com/cslib-community/cslib-frontier`, commit
   `35ee00efc6e17e57b32e117a8d82a95febf53a48`, Apache-2.0) to a polynomial-time constructive
   algorithm computing `(U, U⁻¹)` with bounded entries.
-* Reuses `Turing.MultiTapeTM.BinaryGcd.modInv` (OpenAI, Samuel Schlesinger, Karn Seth,
-  `CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/Nat/Gcd.lean`),
-  `Cslib.RowTable` / `Cslib.tabulateTable` (OpenAI, Samuel Schlesinger, Karn Seth, Anton Kovsharov,
+* Reuses `Cslib.intBezout` and `Cslib.vecGcd` (Samuel Schlesinger,
+  `CslibFrontier/Computability/PolyTime/Int/Bezout.lean`), `Cslib.RowTable` / `Cslib.tabulateTable`
+  (OpenAI, Samuel Schlesinger, Karn Seth, Anton Kovsharov,
   `CslibFrontier/Foundations/Data/Matrix/RowTable.lean`,
   `CslibFrontier/Computability/PolyTime/Int/Table.lean`), signed Euclidean division (Anton
   Kovsharov, `CslibFrontier/Computability/PolyTime/Int/ExactDiv.lean`), signed-binary length bounds
   (Brandon Weeks,
   `CslibFrontier/Computability/Machines/Turing/MultiTape/Encodings/IntBinary/Length.lean`),
-  polynomial growth automation and list combinators (Erik Demaine, Christian Reitwiessner, Samuel
-  Schlesinger,
-  `CslibFrontier/Computability/Machines/Turing/MultiTape/ResourceBounds/Polynomial/Automation.lean`,
-  `CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/List.lean`), and
-  `enc_len` (Christian Reitwiessner, Samuel Schlesinger, `CslibFrontier/Tactic/EncLen.lean`).
+  polynomial growth automation (Samuel Schlesinger, Erik Demaine,
+  `CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation`),
+  fold bounds (Samuel Schlesinger,
+  `CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds`),
+  and `enc_len` (Christian Reitwiessner, Samuel Schlesinger, `CslibFrontier/Tactic/EncLen.lean`).
 * [A. Schrijver, *Theory of Linear and Integer Programming*][Schrijver1986], Section 18.4.
 -/
 
@@ -95,253 +80,12 @@ namespace Cslib.Algorithms.IntegerProgramming
 
 open Cslib Cslib.Complexity Cslib.LinearAlgebra Matrix Mathlib.Tactic.Matrix
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
-open scoped Cslib.LinearAlgebra.IntTable Matrix
+open scoped BezoutResult Cslib.LinearAlgebra.IntTable Matrix
 
 attribute [local irreducible] encIntBin encNat encUnary IntTable.enc encLinearInequality
+  BezoutResult.enc
 
-/-! ### Matrix conversion helper -/
-
-/-- Interpret an `IntTable` as an `m × n` integer matrix via zero-defaulted `RowTable.entry`. -/
-@[expose] def tableToMatrix (T : IntTable) (m n : ℕ) : Matrix (Fin m) (Fin n) ℤ :=
-  Matrix.of fun i j => T.entry i.val j.val
-
-/-- Entry projection of `tableToMatrix`. -/
-@[simp, scoped grind =] theorem tableToMatrix_apply (T : IntTable) (m n : ℕ)
-    (i : Fin m) (j : Fin n) : tableToMatrix T m n i j = T.entry i.val j.val := rfl
-
-/-- Converting `RowTable.ofMatrix M` via `tableToMatrix` recovers `M`. -/
-@[simp, scoped grind =] theorem tableToMatrix_ofMatrix {m n : ℕ} (M : Matrix (Fin m) (Fin n) ℤ) :
-    tableToMatrix (RowTable.ofMatrix M) m n = M :=
-  Matrix.ext fun i j => RowTable.entry_ofMatrix_of_lt M i.isLt j.isLt
-
-/-! ### Part 1: Polynomial-time extended integer Bézout -/
-
-/-- Extended Euclidean output `(coeffA, coeffB, gcd)` with `coeffA * a + coeffB * b = gcd`. -/
-@[ext] structure BezoutResult where
-  /-- Bézout coefficient multiplying `a`. -/
-  coeffA : ℤ
-  /-- Bézout coefficient multiplying `b`. -/
-  coeffB : ℤ
-  /-- Greatest common divisor `Nat.gcd a.natAbs b.natAbs`. -/
-  gcd : ℕ
-  deriving DecidableEq, Repr
-
-namespace BezoutResult
-/-- Signed-binary / binary-natural multi-tape encoding of `BezoutResult`. -/
-enc_structure enc : BezoutResult where coeffA : encIntBin, coeffB : encIntBin, gcd : encNat
-end BezoutResult
-
-open scoped BezoutResult
-attribute [local irreducible] BezoutResult.enc
-
-/-- Extended integer Bézout solver atop `BinaryGcd.modInv`: computes `(u, v, g)` with
-`u * a + v * b = g = Nat.gcd a.natAbs b.natAbs`, `|u| ≤ max 1 |b|`, and `|v| ≤ max 1 |a|`. -/
-def intBezout (a b : ℤ) : BezoutResult :=
-  if b = 0 then ⟨a.sign, 0, a.natAbs⟩
-  else if a = 0 then ⟨0, b.sign, b.natAbs⟩
-  else
-    let g := Nat.gcd a.natAbs b.natAbs
-    let t := BinaryGcd.modInv a.natAbs b.natAbs
-    ⟨a.sign * (t : ℤ), b.sign * (((g : ℤ) - (a.natAbs : ℤ) * (t : ℤ)) / (b.natAbs : ℤ)), g⟩
-
-/-- The `gcd` field of `intBezout a b` is `Nat.gcd a.natAbs b.natAbs`. -/
-@[simp, scoped grind =] theorem intBezout_gcd (a b : ℤ) :
-    (intBezout a b).gcd = Nat.gcd a.natAbs b.natAbs := by
-  unfold intBezout
-  split_ifs <;> simp [*]
-
-private theorem abs_sign_le_one (z : ℤ) : |z.sign| ≤ 1 := by rcases z with (_ | n) | n <;> simp
-
-private theorem mul_ediv_bezout_aux {n m : ℕ} (hm : 0 < m) :
-    (m : ℤ) * (((Nat.gcd n m : ℤ) - (n : ℤ) * (BinaryGcd.modInv n m : ℤ)) / (m : ℤ)) =
-      (Nat.gcd n m : ℤ) - (n : ℤ) * (BinaryGcd.modInv n m : ℤ) :=
-  Int.mul_ediv_cancel' <| by
-    have hmod : n * BinaryGcd.modInv n m ≡ Nat.gcd n m [MOD m] := by
-      simpa only [Nat.gcd_comm] using BinaryGcd.mul_modInv_modEq_gcd n hm
-    simpa only [Nat.cast_mul] using Int.modEq_iff_dvd.mp (Int.natCast_modEq_iff.mpr hmod)
-
-/-- **Bézout identity:** `(intBezout a b).coeffA * a + (intBezout a b).coeffB * b = gcd`. -/
-theorem intBezout_eq (a b : ℤ) :
-    (intBezout a b).coeffA * a + (intBezout a b).coeffB * b = ((intBezout a b).gcd : ℤ) := by
-  unfold intBezout
-  split_ifs with hb ha
-  · simp [hb]
-  · simp [ha]
-  · dsimp only
-    have hdiv := mul_ediv_bezout_aux (n := a.natAbs) (Int.natAbs_pos.mpr hb)
-    set t := (BinaryGcd.modInv a.natAbs b.natAbs : ℤ)
-    set q := ((Nat.gcd a.natAbs b.natAbs : ℤ) - (a.natAbs : ℤ) * t) / (b.natAbs : ℤ)
-    linear_combination t * Int.sign_mul_self a + q * Int.sign_mul_self b + hdiv
-
-/-- First Bézout coefficient magnitude bound `|(intBezout a b).coeffA| ≤ max 1 |b|`. -/
-theorem abs_intBezout_coeffA_le (a b : ℤ) : |(intBezout a b).coeffA| ≤ max 1 |b| := by
-  unfold intBezout
-  split_ifs with hb ha
-  · exact (abs_sign_le_one a).trans (le_max_left _ _)
-  · simp
-  · dsimp only
-    have ht : (BinaryGcd.modInv a.natAbs b.natAbs : ℤ) ≤ |b| :=
-      Int.abs_eq_natAbs b ▸ Int.ofNat_le.mpr (BinaryGcd.modInv_lt (Int.natAbs_pos.mpr hb)).le
-    rw [abs_mul, abs_of_nonneg (Nat.cast_nonneg (α := ℤ) (BinaryGcd.modInv a.natAbs b.natAbs))]
-    nlinarith [abs_sign_le_one a, le_max_right (1 : ℤ) |b|,
-      Nat.cast_nonneg (α := ℤ) (BinaryGcd.modInv a.natAbs b.natAbs)]
-scoped grind_pattern abs_intBezout_coeffA_le => (intBezout a b).coeffA
-
-/-- Second Bézout coefficient magnitude bound `|(intBezout a b).coeffB| ≤ max 1 |a|`. -/
-theorem abs_intBezout_coeffB_le (a b : ℤ) : |(intBezout a b).coeffB| ≤ max 1 |a| := by
-  unfold intBezout
-  split_ifs with hb ha
-  · simp
-  · exact (abs_sign_le_one b).trans (le_max_left _ _)
-  · dsimp only
-    have hbp := Int.natAbs_pos.mpr hb
-    have hm : (0 : ℤ) < b.natAbs := Int.natCast_pos.mpr hbp
-    have hmv := mul_ediv_bezout_aux (n := a.natAbs) hbp
-    have hv₀ : |((Nat.gcd a.natAbs b.natAbs : ℤ) -
-        (a.natAbs : ℤ) * (BinaryGcd.modInv a.natAbs b.natAbs : ℤ)) / (b.natAbs : ℤ)| ≤ |a| :=
-      (abs_le.mpr ⟨by nlinarith [Int.ofNat_le.mpr (BinaryGcd.modInv_lt (a := a.natAbs) hbp).le,
-            Nat.cast_nonneg (α := ℤ) (Nat.gcd a.natAbs b.natAbs)],
-        by nlinarith [Int.natCast_pos.mpr (Int.natAbs_pos.mpr ha),
-            Int.ofNat_le.mpr (Nat.gcd_le_right a.natAbs hbp),
-            Nat.cast_nonneg (α := ℤ) (BinaryGcd.modInv a.natAbs b.natAbs)]⟩).trans_eq
-        (Int.abs_eq_natAbs a).symm
-    rw [abs_mul]
-    exact (one_mul |a| ▸ mul_le_mul (abs_sign_le_one b) hv₀ (abs_nonneg _) zero_le_one).trans
-      (le_max_right _ _)
-scoped grind_pattern abs_intBezout_coeffB_le => (intBezout a b).coeffB
-
-/-- Extended integer Bézout is computable in deterministic polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_intBezout : ComputableInPolyTime
-    (fun p : ℤ × ℤ => intBezout p.1 p.2) (encProd encIntBin encIntBin) BezoutResult.enc := by
-  polytime [intBezout]
-
-/-! ### Part 2: Entrywise GCD, primitive normalization, and unimodular basis completion -/
-
-/-- Greatest common divisor of the absolute values of all entries of an integer list. -/
-def vecGcd (w : List ℤ) : ℕ := w.foldl (fun acc z => Nat.gcd acc z.natAbs) 0
-
-private theorem foldl_gcd_eq (w : List ℤ) (init : ℕ) :
-    w.foldl (fun acc z => Nat.gcd acc z.natAbs) init = Nat.gcd init (vecGcd w) := by
-  induction w generalizing init with
-  | nil => simp [vecGcd]
-  | cons a ws ih =>
-    simp only [List.foldl_cons, vecGcd, Nat.gcd_zero_left] at ih ⊢
-    rw [ih (Nat.gcd init a.natAbs), ih a.natAbs, Nat.gcd_assoc]
-
-/-- The entrywise GCD of the empty vector is `0`. -/
-@[simp, scoped grind =] theorem vecGcd_nil : vecGcd [] = 0 := by rfl
-
-/-- Recursive decomposition of `vecGcd` on `a :: ws`. -/
-@[simp, scoped grind =] theorem vecGcd_cons (a : ℤ) (ws : List ℤ) :
-    vecGcd (a :: ws) = Nat.gcd a.natAbs (vecGcd ws) := by
-  simpa only [vecGcd, List.foldl_cons, Nat.gcd_zero_left] using foldl_gcd_eq ws a.natAbs
-
-/-- Append decomposition of `vecGcd`. -/
-theorem vecGcd_append (u v : List ℤ) : vecGcd (u ++ v) = Nat.gcd (vecGcd u) (vecGcd v) := by
-  induction u with
-  | nil => simp
-  | cons a us ih => simp only [List.cons_append, vecGcd_cons, ih, Nat.gcd_assoc]
-
-/-- `vecGcd w` divides every entry of `w` in `ℤ`. -/
-theorem vecGcd_dvd_of_mem {w : List ℤ} {z : ℤ} (hz : z ∈ w) : (vecGcd w : ℤ) ∣ z := by
-  induction w with
-  | nil => cases hz
-  | cons a ws ih =>
-    rw [vecGcd_cons]
-    exact (List.mem_cons.mp hz).elim (fun h => h ▸ Int.natCast_dvd.mpr (Nat.gcd_dvd_left _ _))
-      fun h => (Int.natCast_dvd_natCast.mpr (Nat.gcd_dvd_right _ _)).trans (ih h)
-
-/-- `vecGcd w = 0` iff every entry of `w` is `0`. -/
-theorem vecGcd_eq_zero_iff (w : List ℤ) : vecGcd w = 0 ↔ ∀ z ∈ w, z = 0 := by
-  induction w with
-  | nil => simp
-  | cons a ws ih =>
-    simp only [vecGcd_cons, Nat.gcd_eq_zero_iff, Int.natAbs_eq_zero, List.mem_cons,
-      forall_eq_or_imp, ih]
-
-/-- Computing `vecGcd` is computable in deterministic polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_vecGcd :
-    ComputableInPolyTime vecGcd (encList encIntBin) encNat := by
-  unfold vecGcd
-  refine foldl_inv (encL := encList encIntBin) (list := id) (init := fun _ => 0)
-    (step := fun acc z => Nat.gcd acc z.natAbs) (by polytime) (by polytime) (by polytime)
-    (inv := fun w acc => acc < 2 ^ (encList encIntBin w).length)
-    (fun w => Nat.two_pow_pos _) (fun w acc z hz hacc => ?_) PolyBounded.self
-    fun _ _ hacc => by simpa only [encNat_apply, Nat.size_eq_bits_len] using Nat.size_le.mpr hacc
-  rcases eq_or_ne acc 0 with rfl | hne
-  · rw [Nat.gcd_zero_left]
-    have hlen : z.natAbs.size + 1 ≤ (encList encIntBin w).length :=
-      length_encIntBin z ▸ length_le_encList_of_mem encIntBin hz
-    exact (Nat.lt_size_self _).trans_le (Nat.pow_le_pow_right (by norm_num) (by omega))
-  · exact (Nat.gcd_le_left _ (Nat.pos_of_ne_zero hne)).trans_lt hacc
-
-/-- Normalize an integer list to a primitive vector by dividing every entry by `vecGcd w`. -/
-def primitiveVec (w : List ℤ) : List ℤ :=
-  if vecGcd w = 0 then w else w.map fun z => z / (vecGcd w : ℤ)
-
-/-- Defining equation for `primitiveVec`. -/
-theorem primitiveVec_eq (w : List ℤ) :
-    primitiveVec w = if vecGcd w = 0 then w else w.map fun z => z / (vecGcd w : ℤ) := by rfl
-
-/-- `primitiveVec` preserves list length. -/
-@[simp, scoped grind =] theorem length_primitiveVec (w : List ℤ) :
-    (primitiveVec w).length = w.length := by
-  rw [primitiveVec_eq]
-  split_ifs <;> simp
-
-/-- Entry lookup of `primitiveVec w`. -/
-@[scoped grind =] theorem getD_primitiveVec (w : List ℤ) (i : ℕ) :
-    (primitiveVec w).getD i 0 =
-      if vecGcd w = 0 then w.getD i 0 else w.getD i 0 / (vecGcd w : ℤ) := by
-  rw [primitiveVec_eq]
-  split_ifs
-  · rfl
-  · cases h : w[i]? <;> simp [List.getD_eq_getElem?_getD, h]
-
-/-- Reconstruct `w` from `vecGcd w` and `primitiveVec w`. -/
-theorem getD_eq_vecGcd_mul_primitiveVec (w : List ℤ) (i : ℕ) :
-    w.getD i 0 = (vecGcd w : ℤ) * (primitiveVec w).getD i 0 := by
-  rw [getD_primitiveVec]
-  split_ifs with h0
-  · rw [h0, Nat.cast_zero, zero_mul]
-    exact (List.getD_mem_or w i 0).elim ((vecGcd_eq_zero_iff w).mp h0 _) id
-  · exact (List.getD_mem_or w i 0).elim
-      (fun hm => (Int.mul_ediv_cancel' (vecGcd_dvd_of_mem hm)).symm)
-      fun hz => by rw [hz, Int.zero_ediv, mul_zero]
-
-private theorem vecGcd_map_mul (g : ℕ) (u : List ℤ) :
-    vecGcd (u.map fun z => (g : ℤ) * z) = g * vecGcd u := by
-  induction u with
-  | nil => simp
-  | cons a us ih =>
-    simp only [List.map_cons, vecGcd_cons, ih, Int.natAbs_mul, Int.natAbs_natCast, Nat.gcd_mul_left]
-
-/-- Every nonzero integer vector normalizes to a primitive vector (`vecGcd = 1`). -/
-theorem vecGcd_primitiveVec {w : List ℤ} (hw : vecGcd w ≠ 0) : vecGcd (primitiveVec w) = 1 := by
-  have hmap : (primitiveVec w).map (fun z => (vecGcd w : ℤ) * z) = w :=
-    List.ext_getElem (by simp) fun i hi _ => by
-      simp only [List.getElem_map]
-      rw [← List.getD_eq_getElem _ 0 (by simpa using hi),
-        ← List.getD_eq_getElem w 0 (by simpa using hi)]
-      exact (getD_eq_vecGcd_mul_primitiveVec w i).symm
-  exact Nat.eq_of_mul_eq_mul_left (Nat.pos_of_ne_zero hw) (by rw [← vecGcd_map_mul, hmap, mul_one])
-
-/-- Primitive normalization never increases any entry's absolute value. -/
-theorem abs_getD_primitiveVec_le (w : List ℤ) (i : ℕ) :
-    |(primitiveVec w).getD i 0| ≤ |w.getD i 0| := by
-  rw [getD_primitiveVec]
-  split_ifs
-  · exact le_rfl
-  · rw [Int.abs_eq_natAbs, Int.abs_eq_natAbs]
-    exact_mod_cast Int.natAbs_ediv_le_natAbs _ _
-scoped grind_pattern abs_getD_primitiveVec_le => (primitiveVec w).getD i 0
-
-/-- Primitive normalization is computable in deterministic polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_primitiveVec :
-    ComputableInPolyTime primitiveVec (encList encIntBin) (encList encIntBin) := by
-  polytime [primitiveVec]
-
-/-! #### Constructive unimodular basis completion -/
+/-! ### Part 1: Constructive unimodular basis completion -/
 
 /-- Output of constructive unimodular basis completion: unimodular `mat` and its inverse `inv`. -/
 @[ext] structure UnimodularCompletion where
@@ -436,10 +180,14 @@ private theorem unimodularShape_iterate {w : List ℤ} {d : ℕ} (hd : w.length 
         ih.mat_cols, RowTable.wellFormed_tabulate _ _ _, ih.inv_rows, ih.inv_cols,
         RowTable.wellFormed_tabulate _ _ _⟩
 
-private theorem tableToMatrix_eye (d : ℕ) :
-    tableToMatrix (RowTable.tabulate d d fun i j => if i = j then (1 : ℤ) else 0) d d = 1 :=
+private theorem ofLists_rows_apply (T : IntTable) (m n : ℕ) (i : Fin m) (j : Fin n) :
+    ofLists m n T.rows i j = T.entry i.val j.val := by
+  simp [RowTable.entry, ofLists_apply, ofList_apply]
+
+private theorem ofLists_tabulate_eye (d : ℕ) :
+    ofLists d d (RowTable.tabulate d d fun i j => if i = j then (1 : ℤ) else 0).rows = 1 :=
   Matrix.ext fun r c => by
-    simp only [tableToMatrix_apply, RowTable.entry_tabulate_of_lt _ r.isLt c.isLt,
+    simp only [ofLists_rows_apply, RowTable.entry_tabulate_of_lt _ r.isLt c.isLt,
       Matrix.one_apply, Fin.ext_iff]
 
 private theorem bezout_step_spec {a b : ℤ} (h0 : (intBezout a b).gcd ≠ 0) :
@@ -453,12 +201,12 @@ private theorem bezout_step_spec {a b : ℤ} (h0 : (intBezout a b).gcd ≠ 0) :
   refine ⟨hgp, hgq, mul_left_cancel₀ (Int.natCast_pos.mpr (Nat.pos_of_ne_zero h0)).ne' ?_⟩
   linear_combination (intBezout a b).coeffA * hgp + (intBezout a b).coeffB * hgq + intBezout_eq a b
 
-private theorem tableToMatrix_updateMat_mul {d t : ℕ} (ht : t + 1 < d)
+private theorem ofLists_updateMat_mul {d t : ℕ} (ht : t + 1 < d)
     {M N : IntTable} (hMr : M.numRows = d) (hMc : M.numCols = d)
     (hNr : N.numRows = d) (hNc : N.numCols = d) {p q u v : ℤ} (hdet : u * p + v * q = 1) :
-    tableToMatrix (updateMatCols M t p q u v) d d *
-      tableToMatrix (updateMatRows N t p q u v) d d =
-      tableToMatrix M d d * tableToMatrix N d d := by
+    ofLists d d (updateMatCols M t p q u v).rows *
+      ofLists d d (updateMatRows N t p q u v).rows =
+      ofLists d d M.rows * ofLists d d N.rows := by
   let a : Fin d := ⟨t, by omega⟩
   let b : Fin d := ⟨t + 1, ht⟩
   have hsplit (f : Fin d → ℤ) :
@@ -466,7 +214,7 @@ private theorem tableToMatrix_updateMat_mul {d t : ℕ} (ht : t + 1 < d)
     rw [← Finset.add_sum_erase _ _ (Finset.mem_univ a), ← Finset.add_sum_erase _ _
       (Finset.mem_erase.mpr ⟨by simp [a, b, Fin.ext_iff], Finset.mem_univ b⟩)]
   ext i j
-  simp only [Matrix.mul_apply, tableToMatrix_apply, updateMatCols, updateMatRows]
+  simp only [Matrix.mul_apply, ofLists_rows_apply, updateMatCols, updateMatRows]
   rw [hsplit, hsplit, Finset.sum_congr rfl fun k hk => by
     simp only [Finset.mem_erase, a, b] at hk
     rw [RowTable.entry_tabulate_of_lt _ (hMr ▸ i.isLt) (hMc ▸ k.isLt),
@@ -483,26 +231,27 @@ private theorem tableToMatrix_updateMat_mul {d t : ℕ} (ht : t + 1 < d)
 
 private theorem unimodularMulInv_iterate {w : List ℤ} {d : ℕ} (hd : w.length = d) (i : ℕ)
     (hi : i ≤ d - 1) :
-    tableToMatrix (unimodularStep^[i] (unimodularInit w)).mat d d *
-      tableToMatrix (unimodularStep^[i] (unimodularInit w)).inv d d = 1 := by
+    ofLists d d (unimodularStep^[i] (unimodularInit w)).mat.rows *
+      ofLists d d (unimodularStep^[i] (unimodularInit w)).inv.rows = 1 := by
   induction i with
-  | zero => exact hd ▸ by simp [unimodularInit, tableToMatrix_eye]
+  | zero => exact hd ▸ by simp [unimodularInit, ofLists_tabulate_eye]
   | succ i ih =>
     have hsh := unimodularShape_iterate hd i
     simp only [Function.iterate_succ_apply', unimodularStep, hsh.step_eq]
     split_ifs with h0
     · exact ih (by omega)
-    · exact (tableToMatrix_updateMat_mul (by omega) hsh.mat_rows hsh.mat_cols
+    · exact (ofLists_updateMat_mul (by omega) hsh.mat_rows hsh.mat_cols
         hsh.inv_rows hsh.inv_cols (bezout_step_spec h0).2.2).trans (ih (by omega))
 
 private theorem vecMul_updateMatCols {d t : ℕ} (ht : t + 1 < d) {M : IntTable}
     (hMr : M.numRows = d) (hMc : M.numCols = d) (w r : Fin d → ℤ)
-    (hvm : w ᵥ* tableToMatrix M d d = r) {g p q u v : ℤ} (ha : r ⟨t, by omega⟩ = g * p)
+    (hvm : w ᵥ* ofLists d d M.rows = r) {g p q u v : ℤ} (ha : r ⟨t, by omega⟩ = g * p)
     (hb : r ⟨t + 1, ht⟩ = g * q) (hdet : u * p + v * q = 1) (j : Fin d) :
-    (w ᵥ* tableToMatrix (updateMatCols M t p q u v) d d) j =
+    (w ᵥ* ofLists d d (updateMatCols M t p q u v).rows) j =
       if j.val = t then 0 else if j.val = t + 1 then g else r j := by
-  have hcol (k : Fin d) : ∑ i : Fin d, w i * M.entry i.val k.val = r k := congrFun hvm k
-  simp only [Matrix.vecMul, dotProduct, tableToMatrix_apply, updateMatCols]
+  have hcol (k : Fin d) : ∑ i : Fin d, w i * M.entry i.val k.val = r k := by
+    simpa only [Matrix.vecMul, dotProduct, ofLists_rows_apply] using congrFun hvm k
+  simp only [Matrix.vecMul, dotProduct, ofLists_rows_apply, updateMatCols]
   rw [Finset.sum_congr rfl fun i _ =>
     congrArg (w i * ·) (RowTable.entry_tabulate_of_lt _ (hMr ▸ i.isLt) (hMc ▸ j.isLt))]
   split_ifs
@@ -515,7 +264,7 @@ private theorem vecMul_updateMatCols {d t : ℕ} (ht : t + 1 < d) {M : IntTable}
   · exact hcol j
 
 private structure UnimodularVecInv (w : List ℤ) (d i : ℕ) (s : UnimodularState) : Prop where
-  vecMul_eq : (fun k : Fin d => w.getD k.val 0) ᵥ* tableToMatrix s.mat d d = (s.vec.getD ·.val 0)
+  vecMul_eq : (fun k : Fin d => w.getD k.val 0) ᵥ* ofLists d d s.mat.rows = (s.vec.getD ·.val 0)
   zero_lt : ∀ j < i, s.vec.getD j 0 = 0
   gcd_at : i < d → (s.vec.getD i 0).natAbs = vecGcd (w.take (i + 1))
   nonneg_at : i < d → 0 < i → 0 ≤ s.vec.getD i 0
@@ -561,7 +310,7 @@ private theorem unimodularVecInv_iterate {w : List ℤ} {d : ℕ} (hd : w.length
   induction i with
   | zero =>
     subst hd
-    refine ⟨by simp [unimodularInit, tableToMatrix_eye], fun _ hj => by omega, fun h0 => by
+    refine ⟨by simp [unimodularInit, ofLists_tabulate_eye], fun _ hj => by omega, fun h0 => by
       simp only [Function.iterate_zero, id_eq, unimodularInit, Nat.zero_add, List.take_one,
         List.head?_eq_getElem?, List.getElem?_eq_getElem h0, List.getD_eq_getElem _ _ h0,
         Option.toList_some, vecGcd_cons, vecGcd_nil, Nat.gcd_zero_right],
@@ -694,32 +443,33 @@ theorem unimodularComplete_wellFormed (w : List ℤ) :
   ⟨(unimodularComplete_shape w).2.2.1, (unimodularComplete_shape w).2.2.2.2.2⟩
 
 private theorem unimodularComplete_mul_inv_of_length {d : ℕ} {w : List ℤ} (hd : w.length = d) :
-    tableToMatrix (unimodularComplete w).mat d d *
-      tableToMatrix (unimodularComplete w).inv d d = 1 := by
+    ofLists d d (unimodularComplete w).mat.rows *
+      ofLists d d (unimodularComplete w).inv.rows = 1 := by
   unfold unimodularComplete
   split_ifs with h1
   · obtain rfl : d = 1 := hd.symm.trans h1.1
     exact Matrix.ext fun i j => by
-      simp [Matrix.mul_apply, Matrix.one_apply, Fin.eq_zero i, Fin.eq_zero j]
+      simp [Matrix.mul_apply, Matrix.one_apply, ofLists_rows_apply,
+        Fin.eq_zero i, Fin.eq_zero j]
   · exact hd ▸ unimodularMulInv_iterate (w := w) rfl (w.length - 1) le_rfl
 
 /-- **Right-inverse identity:** `U * Uinv = 1` for every `w : List ℤ`. -/
 theorem unimodularComplete_mul_inv (w : List ℤ) :
-    tableToMatrix (unimodularComplete w).mat w.length w.length *
-      tableToMatrix (unimodularComplete w).inv w.length w.length = 1 :=
+    ofLists w.length w.length (unimodularComplete w).mat.rows *
+      ofLists w.length w.length (unimodularComplete w).inv.rows = 1 :=
   unimodularComplete_mul_inv_of_length rfl
 
 /-- **Left-inverse identity:** `Uinv * U = 1` for every `w : List ℤ`. -/
 theorem unimodularComplete_inv_mul (w : List ℤ) :
-    tableToMatrix (unimodularComplete w).inv w.length w.length *
-      tableToMatrix (unimodularComplete w).mat w.length w.length = 1 :=
+    ofLists w.length w.length (unimodularComplete w).inv.rows *
+      ofLists w.length w.length (unimodularComplete w).mat.rows = 1 :=
   mul_eq_one_comm.mp (unimodularComplete_mul_inv w)
 
 /-- **Unimodularity:** `|U.det| = 1` for every `w : List ℤ`. -/
 theorem abs_det_unimodularComplete (w : List ℤ) :
-    |(tableToMatrix (unimodularComplete w).mat w.length w.length).det| = 1 := by
-  have hmul : (tableToMatrix (unimodularComplete w).mat w.length w.length).det *
-      (tableToMatrix (unimodularComplete w).inv w.length w.length).det = 1 :=
+    |(ofLists w.length w.length (unimodularComplete w).mat.rows).det| = 1 := by
+  have hmul : (ofLists w.length w.length (unimodularComplete w).mat.rows).det *
+      (ofLists w.length w.length (unimodularComplete w).inv.rows).det = 1 :=
     (Matrix.det_mul _ _).symm.trans (by rw [unimodularComplete_mul_inv, Matrix.det_one])
   rcases Int.mul_eq_one_iff_eq_one_or_neg_one.mp hmul with ⟨h1, _⟩ | ⟨h1, _⟩ <;> simp [h1]
 
@@ -728,7 +478,7 @@ theorem abs_det_unimodularComplete (w : List ℤ) :
 theorem unimodularComplete_vecMul {d : ℕ} {w : List ℤ} (hlen : w.length = d + 1)
     (hprim : vecGcd w = 1) :
     (fun i : Fin (d + 1) => w.getD i.val 0) ᵥ*
-      tableToMatrix (unimodularComplete w).mat (d + 1) (d + 1) = Pi.single (Fin.last d) 1 := by
+      ofLists (d + 1) (d + 1) (unimodularComplete w).mat.rows = Pi.single (Fin.last d) 1 := by
   have halg := unimodularVecInv_iterate hlen d (by simp)
   have habs := halg.gcd_at (Nat.lt_succ_self d)
   rw [← hlen, List.take_length, hprim] at habs
@@ -739,7 +489,8 @@ theorem unimodularComplete_vecMul {d : ℕ} {w : List ℤ} (hlen : w.length = d 
       have : (w.getD 0 0).natAbs = 1 := habs
       omega
     ext j
-    simp [Fin.eq_zero j, Matrix.vecMul, dotProduct, -List.getD_eq_getElem?_getD, ha]
+    simp [Fin.eq_zero j, Matrix.vecMul, dotProduct, ofLists_rows_apply,
+      -List.getD_eq_getElem?_getD, ha]
   · have hlast : (unimodularStep^[d] (unimodularInit w)).vec.getD d 0 = 1 := by
       have hnn : 0 ≤ (unimodularStep^[d] (unimodularInit w)).vec.getD d 0 := by
         rcases Nat.eq_zero_or_pos d with rfl | hdpos
@@ -763,7 +514,7 @@ private theorem inv_lastRow_of_vecMul {d : ℕ} {U Uinv : Matrix (Fin (d + 1)) (
 /-- **Last row of `Uinv`:** for primitive `w` of length `d + 1`, the last row of `Uinv` is `w`. -/
 theorem unimodularComplete_inv_lastRow {d : ℕ} {w : List ℤ} (hlen : w.length = d + 1)
     (hprim : vecGcd w = 1) (j : Fin (d + 1)) :
-    tableToMatrix (unimodularComplete w).inv (d + 1) (d + 1) (Fin.last d) j = w.getD j.val 0 :=
+    ofLists (d + 1) (d + 1) (unimodularComplete w).inv.rows (Fin.last d) j = w.getD j.val 0 :=
   congrFun (inv_lastRow_of_vecMul (unimodularComplete_mul_inv_of_length hlen)
     (unimodularComplete_vecMul hlen hprim)) j
 
@@ -868,411 +619,14 @@ private theorem length_encUnimodularState_le (w : List ℤ) (i : ℕ) (hi : i �
   exact ite_decide (by polytime) (const _) (UnimodularCompletion.enc_mk_polyTime
     (encUnimodularState_mat_polyTime hiter) (encUnimodularState_inv_polyTime hiter))
 
-/-! ### Part 3: Affine hyperplane slicing (`AffineSliceState` and `sliceSystem`) -/
+/-! ### Part 2: Direct polynomial-time 0D and 1D integer solvers -/
 
-/-- A vector `x : Fin n → R` satisfies every linear inequality in `rows`. -/
-@[expose] def SatisfiesRows {R : Type*} [Ring R] [LE R]
-    (rows : List LinearInequality) {n : ℕ} (x : Fin n → R) : Prop :=
-  ∀ c ∈ rows, ∑ j : Fin n, (c.coeffs.getD j.val 0 : R) * x j ≤ c.bound
-
-/-- `SatisfiesRows rows x` in matrix-inequality form `A *ᵥ x ≤ b` over any ordered ring `R`. -/
-theorem satisfiesRows_iff_mulVec_le {R : Type*} [Ring R] [LE R]
-    {rows : List LinearInequality} {n : ℕ} (x : Fin n → R) :
-    SatisfiesRows rows x ↔
-      (LPFeasibility.matrix rows n).map (Int.cast : ℤ → R) *ᵥ x ≤
-        fun i => (LPFeasibility.rhs rows i : R) := by
-  simp only [SatisfiesRows, Pi.le_def, Matrix.mulVec, dotProduct, Matrix.map_apply,
-    LPFeasibility.matrix, Matrix.of_apply, LPFeasibility.rhs, List.forall_mem_iff_getElem]
-  exact ⟨fun h i => h i.val i.isLt, fun h i hi => h ⟨i, hi⟩⟩
-
-/-- Integer linear inequality system together with its affine lift `y ↦ liftOrigin + liftCols *ᵥ y`
-back to the root variable space. -/
-@[ext] structure AffineSliceState where
-  /-- Current number of free integer variables `d`. -/
-  numVars : ℕ
-  /-- Current integer linear inequalities `A y ≤ b` in `numVars` variables. -/
-  rows : List LinearInequality
-  /-- Root-space affine offset `x₀ ∈ ℤ^{d₀}`. -/
-  liftOrigin : List ℤ
-  /-- Root-space affine lifting matrix `L ∈ ℤ^{d₀ × d}`. -/
-  liftCols : IntTable
-  deriving DecidableEq
-
-namespace AffineSliceState
-
-/-- Multi-tape binary encoding of `AffineSliceState`. -/
-enc_structure enc : AffineSliceState where
-  numVars : encUnary, rows : (encList encLinearInequality),
-  liftOrigin : (encList encIntBin), liftCols : IntTable.enc
-
-/-- A vector `x : Fin S.numVars → R` satisfies every inequality row of `S`. -/
-@[expose] def Satisfies {R : Type*} [Ring R] [LE R] (S : AffineSliceState)
-    (x : Fin S.numVars → R) : Prop := SatisfiesRows S.rows x
-
-/-- Every `R`-solution of `S` lies in the `ℓ_∞` box `[-D, D]^d`. -/
-@[expose] def HasBoxBound {R : Type*} [Ring R] [LinearOrder R] (S : AffineSliceState)
-    (D : R) : Prop := ∀ x : Fin S.numVars → R, S.Satisfies x → ∀ j : Fin S.numVars, |x j| ≤ D
-
-/-- `S.Satisfies x` in matrix-inequality form `A *ᵥ x ≤ b` over any ordered ring `R`. -/
-theorem satisfies_iff_mulVec_le {R : Type*} [Ring R] [LE R] {S : AffineSliceState}
-    (x : Fin S.numVars → R) :
-    S.Satisfies x ↔ (LPFeasibility.matrix S.rows S.numVars).map (Int.cast : ℤ → R) *ᵥ x ≤
-      fun i => (LPFeasibility.rhs S.rows i : R) := satisfiesRows_iff_mulVec_le x
-
-/-- Affine lift `y ↦ liftOrigin + liftCols *ᵥ y` to `Fin S.liftCols.numRows`. -/
-@[expose] def liftVec (S : AffineSliceState) (y : Fin S.numVars → ℤ) : Fin S.liftCols.numRows → ℤ :=
-  fun i => S.liftOrigin.getD i.val 0 + ∑ j : Fin S.numVars, S.liftCols.entry i.val j.val * y j
-
-/-- Root `AffineSliceState` with zero offset and identity lifting matrix. -/
-@[expose] def init (numVars : ℕ) (rows : List LinearInequality) : AffineSliceState :=
-  ⟨numVars, rows, List.replicate numVars 0,
-    RowTable.tabulate numVars numVars fun i j => if i = j then 1 else 0⟩
-
-/-- Computable list evaluation of the affine lift `y ↦ liftOrigin + liftCols *ᵥ y`. -/
-def liftList (S : AffineSliceState) (y : List ℤ) : List ℤ :=
-  (List.range S.liftCols.numRows).map fun i =>
-    S.liftOrigin.getD i 0 + ListMatrix.dotProduct S.numVars (S.liftCols.rows.getD i []) y
-
-/-- `AffineSliceState.init` has the identity affine lift. -/
-@[simp, scoped grind =] theorem init_liftVec (n : ℕ) (rows : List LinearInequality)
-    (x : Fin n → ℤ) (i : Fin n) : (init n rows).liftVec x i = x i := by
-  dsimp only [liftVec, init]
-  rw [List.getD_eq_getElem?_getD, List.getElem?_replicate, ite_eq_left i.isLt, Option.getD_some,
-    zero_add, Finset.sum_eq_single i (fun j _ hji => by
-      simp only [RowTable.entry_tabulate_of_lt _ i.isLt j.isLt, Fin.val_ne_of_ne hji.symm,
-        ↓reduceIte, zero_mul]) (fun hi => (hi (Finset.mem_univ _)).elim)]
-  simp [RowTable.entry_tabulate_of_lt _ i.isLt i.isLt]
-
-/-- Length of `S.liftList y` equals `S.liftCols.numRows`. -/
-@[simp, scoped grind =] theorem length_liftList (S : AffineSliceState) (y : List ℤ) :
-    (S.liftList y).length = S.liftCols.numRows := by simp [liftList]
-
-/-- In-bounds entry lookup of `S.liftList y` agrees with `S.liftVec`. -/
-@[scoped grind =] theorem getD_liftList_of_lt (S : AffineSliceState) (y : List ℤ) {i : ℕ}
-    (hi : i < S.liftCols.numRows) :
-    (S.liftList y).getD i 0 = S.liftVec (fun j : Fin S.numVars => y.getD j.val 0) ⟨i, hi⟩ := by
-  simp only [liftList, liftVec, List.getD_eq_getElem?_getD, List.getElem?_map,
-    List.getElem?_range hi, Option.map_some, Option.getD_some, ListMatrix.dotProduct_eq,
-    _root_.dotProduct, ofList_apply, RowTable.entry]
-
-/-- Declared variable count of `S` is bounded by `(AffineSliceState.enc S).length`. -/
-theorem numVars_le_length_enc (S : AffineSliceState) : S.numVars ≤ (enc S).length := by
-  enc_len [enc_apply]
-scoped grind_pattern numVars_le_length_enc => S.numVars
-
-/-- Evaluating `AffineSliceState.liftList` is computable in deterministic polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_liftList : ComputableInPolyTime
-    (fun p : AffineSliceState × List ℤ => p.1.liftList p.2)
-    (encProd enc (encList encIntBin)) (encList encIntBin) := by polytime [liftList]
-
-end AffineSliceState
-
-open scoped AffineSliceState
-attribute [local irreducible] AffineSliceState.enc
-
-private def colVec (n : ℕ) (U : IntTable) (j : ℕ) : List ℤ := (List.range n).map (U.entry · j)
-
-private theorem dotProduct_colVec (n : ℕ) (a : List ℤ) (U : IntTable) (j : ℕ) :
-    ListMatrix.dotProduct n a (colVec n U j) =
-      ∑ r : Fin n, a.getD r.val 0 * U.entry r.val j := by
-  rw [ListMatrix.dotProduct_eq]
-  simp only [_root_.dotProduct, ofList_apply, colVec, List.getD_eq_getElem?_getD,
-    List.getElem?_map, List.getElem?_range, Fin.is_lt, Option.map_some, Option.getD_some]
-
-/-- Slice an `AffineSliceState` along `x = U *ᵥ (y, k)`: sets `A' = A * U_{< d-1}`,
-`b' = b - k * A * u_{d-1}`, `liftOrigin' = liftOrigin + k * liftCols * u_{d-1}`, and
-`liftCols' = liftCols * U_{< d-1}`. -/
-def sliceSystem (S : AffineSliceState) (U : IntTable) (k : ℤ) : AffineSliceState :=
-  let n := S.numVars
-  let n' := n - 1
-  let uLast := colVec n U n'
-  ⟨n', S.rows.map fun c =>
-      ⟨(List.range n').map fun j => ListMatrix.dotProduct n c.coeffs (colVec n U j),
-        c.bound - k * ListMatrix.dotProduct n c.coeffs uLast⟩,
-    (List.range S.liftCols.numRows).map fun i =>
-      S.liftOrigin.getD i 0 + k * ListMatrix.dotProduct n (S.liftCols.rows.getD i []) uLast,
-    RowTable.tabulate S.liftCols.numRows n' fun i j =>
-      ListMatrix.dotProduct n (S.liftCols.rows.getD i []) (colVec n U j)⟩
-
-/-- Variable count of `sliceSystem S U k` is `S.numVars - 1`. -/
-@[simp, scoped grind =] theorem sliceSystem_numVars (S : AffineSliceState) (U : IntTable) (k : ℤ) :
-    (sliceSystem S U k).numVars = S.numVars - 1 := by rfl
-
-/-- `sliceSystem` preserves the number of inequality rows. -/
-@[simp, scoped grind =] theorem length_sliceSystem_rows (S : AffineSliceState) (U : IntTable)
-    (k : ℤ) : (sliceSystem S U k).rows.length = S.rows.length := by simp [sliceSystem]
-
-/-- Defining equation for `(sliceSystem S U k).rows`. -/
-theorem sliceSystem_rows_eq (S : AffineSliceState) (U : IntTable) (k : ℤ) :
-    (sliceSystem S U k).rows = S.rows.map fun c =>
-      ⟨(List.range (S.numVars - 1)).map fun j =>
-          ∑ r : Fin S.numVars, c.coeffs.getD r.val 0 * U.entry r.val j,
-        c.bound - k * ∑ r : Fin S.numVars,
-          c.coeffs.getD r.val 0 * U.entry r.val (S.numVars - 1)⟩ := by
-  simp only [sliceSystem, dotProduct_colVec]
-
-/-- Every inequality row of `sliceSystem S U k` has exactly `S.numVars - 1` coefficients. -/
-theorem length_coeffs_of_mem_sliceSystem_rows {S : AffineSliceState} {U : IntTable} {k : ℤ}
-    {c' : LinearInequality} (hc' : c' ∈ (sliceSystem S U k).rows) :
-    c'.coeffs.length = S.numVars - 1 := by
-  obtain ⟨_, _, rfl⟩ := List.mem_map.mp (sliceSystem_rows_eq S U k ▸ hc')
-  simp
-
-/-- `sliceSystem` preserves `liftOrigin.length = S.liftCols.numRows`. -/
-@[simp, scoped grind =] theorem length_sliceSystem_liftOrigin (S : AffineSliceState) (U : IntTable)
-    (k : ℤ) : (sliceSystem S U k).liftOrigin.length = S.liftCols.numRows := by simp [sliceSystem]
-
-/-- `sliceSystem` preserves `liftCols.numRows`. -/
-@[simp, scoped grind =] theorem sliceSystem_liftCols_numRows (S : AffineSliceState) (U : IntTable)
-    (k : ℤ) : (sliceSystem S U k).liftCols.numRows = S.liftCols.numRows := by rfl
-
-/-- Column count of `(sliceSystem S U k).liftCols` is `S.numVars - 1`. -/
-@[simp, scoped grind =] theorem sliceSystem_liftCols_numCols (S : AffineSliceState) (U : IntTable)
-    (k : ℤ) : (sliceSystem S U k).liftCols.numCols = S.numVars - 1 := by rfl
-
-/-- `(sliceSystem S U k).liftCols` is always well-formed. -/
-theorem sliceSystem_liftCols_wellFormed (S : AffineSliceState) (U : IntTable) (k : ℤ) :
-    (sliceSystem S U k).liftCols.WellFormed := RowTable.wellFormed_tabulate _ _ _
-
-/-- In-bounds entry equation for `(sliceSystem S U k).liftCols`. -/
-@[scoped grind =] theorem sliceSystem_liftCols_entry_of_lt (S : AffineSliceState) (U : IntTable)
-    (k : ℤ) {i j : ℕ} (hi : i < S.liftCols.numRows) (hj : j < S.numVars - 1) :
-    (sliceSystem S U k).liftCols.entry i j =
-      ∑ r : Fin S.numVars, S.liftCols.entry i r.val * U.entry r.val j :=
-  (RowTable.entry_tabulate_of_lt _ hi hj).trans (dotProduct_colVec _ _ _ _)
-
-/-- In-bounds entry equation for `(sliceSystem S U k).liftOrigin`. -/
-@[scoped grind =] theorem sliceSystem_liftOrigin_getD_of_lt (S : AffineSliceState) (U : IntTable)
-    (k : ℤ) {i : ℕ} (hi : i < S.liftCols.numRows) :
-    (sliceSystem S U k).liftOrigin.getD i 0 = S.liftOrigin.getD i 0 +
-      k * ∑ r : Fin S.numVars, S.liftCols.entry i r.val * U.entry r.val (S.numVars - 1) := by
-  simp only [sliceSystem, List.getD_eq_getElem?_getD, List.getElem?_map,
-    List.getElem?_range hi, Option.map_some, Option.getD_some, dotProduct_colVec, RowTable.entry]
-
-private theorem sum_dotProduct_snoc {R : Type*} [CommRing R] {d : ℕ}
-    (a : List ℤ) (U : IntTable) (y : Fin d → R) (k : ℤ) :
-    (∑ j : Fin d, ((∑ r : Fin (d + 1), a.getD r.val 0 * U.entry r.val j.val : ℤ) : R) * y j) +
-      ((k * ∑ r : Fin (d + 1), a.getD r.val 0 * U.entry r.val d : ℤ) : R) =
-      ∑ r : Fin (d + 1), (a.getD r.val 0 : R) *
-        ((tableToMatrix U (d + 1) (d + 1)).map (Int.cast : ℤ → R) *ᵥ Fin.snoc y (k : R)) r := by
-  have h1 :
-      ∑ j : Fin d, ((∑ r : Fin (d + 1), a.getD r.val 0 * U.entry r.val j.val : ℤ) : R) * y j =
-      ∑ r : Fin (d + 1), (a.getD r.val 0 : R) *
-        (∑ j : Fin d, (U.entry r.val j.val : R) * y j) := by
-    simp_rw [Int.cast_sum, Int.cast_mul, Finset.sum_mul, Finset.mul_sum, mul_assoc]
-    exact Finset.sum_comm
-  rw [h1, Int.cast_mul, Int.cast_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun r _ => ?_
-  rw [Matrix.mulVec, dotProduct, Fin.sum_univ_castSucc]
-  simp only [Matrix.map_apply, tableToMatrix_apply, Fin.val_castSucc, Fin.snoc_castSucc,
-    Fin.val_last, Fin.snoc_last, Int.cast_mul]
-  ring
-
-/-- **Row-satisfaction equivalence over any ordered commutative ring `R`** (e.g. `ℤ`, `ℚ`, `ℝ`):
-`y` satisfies `(sliceSystem S U k).rows` iff `U *ᵥ Fin.snoc y k` satisfies `S.rows`. -/
-theorem satisfiesRows_sliceSystem_cast_iff {R : Type*} [CommRing R] [PartialOrder R]
-    [IsOrderedAddMonoid R] {d : ℕ} {S : AffineSliceState} {U : IntTable} {k : ℤ}
-    (hdim : S.numVars = d + 1) (y : Fin d → R) :
-    SatisfiesRows (sliceSystem S U k).rows y ↔
-      SatisfiesRows S.rows
-        ((tableToMatrix U (d + 1) (d + 1)).map (Int.cast : ℤ → R) *ᵥ Fin.snoc y (k : R)) := by
-  rcases S with ⟨n, rows, orig, cols⟩
-  dsimp only at hdim ⊢
-  subst hdim
-  simp only [SatisfiesRows, sliceSystem_rows_eq, Nat.add_sub_cancel, List.mem_map,
-    forall_exists_index, and_imp, forall_apply_eq_imp_iff₂]
-  exact forall₂_congr fun c _ => by
-    rw [Finset.sum_congr rfl fun j _ => by
-        rw [List.getD_eq_getElem _ _ (by simp [j.isLt]), List.getElem_map, List.getElem_range],
-      Int.cast_sub, le_sub_iff_add_le, sum_dotProduct_snoc]
-
-/-- **Integer row-satisfaction equivalence:** `y` satisfies `(sliceSystem S U k).rows` iff
-`U *ᵥ Fin.snoc y k` satisfies `S.rows`. -/
-theorem satisfiesRows_sliceSystem_iff {d : ℕ} {S : AffineSliceState} {U : IntTable} {k : ℤ}
-    (hdim : S.numVars = d + 1) (y : Fin d → ℤ) :
-    SatisfiesRows (sliceSystem S U k).rows y ↔
-      SatisfiesRows S.rows (tableToMatrix U (d + 1) (d + 1) *ᵥ Fin.snoc y k) := by
-  have h := satisfiesRows_sliceSystem_cast_iff (R := ℤ) (U := U) (k := k) hdim y
-  rwa [show (tableToMatrix U (d + 1) (d + 1)).map (Int.cast : ℤ → ℤ) =
-      tableToMatrix U (d + 1) (d + 1) from Matrix.ext fun _ _ => Int.cast_id, Int.cast_id] at h
-
-/-- **Lifting compatibility:** lifting `y` through `sliceSystem S U k` equals lifting
-`U *ᵥ Fin.snoc y k` through `S`. -/
-theorem sliceSystem_liftVec {d : ℕ} {S : AffineSliceState} {U : IntTable} {k : ℤ}
-    (hdim : S.numVars = d + 1) (y : Fin d → ℤ) (i : Fin S.liftCols.numRows) :
-    (sliceSystem S U k).liftOrigin.getD i.val 0 +
-      ∑ j : Fin d, (sliceSystem S U k).liftCols.entry i.val j.val * y j =
-      S.liftOrigin.getD i.val 0 + ∑ r : Fin (d + 1), S.liftCols.entry i.val r.val *
-        (tableToMatrix U (d + 1) (d + 1) *ᵥ Fin.snoc y k) r := by
-  rcases S with ⟨n, rows, orig, cols⟩
-  dsimp only at hdim i ⊢
-  subst hdim
-  rw [sliceSystem_liftOrigin_getD_of_lt ⟨d + 1, rows, orig, cols⟩ U k i.isLt, add_assoc]
-  congr 1
-  rw [add_comm, Finset.sum_congr rfl fun j _ =>
-      by rw [sliceSystem_liftCols_entry_of_lt _ U k i.isLt (by simp [j.isLt])],
-    Nat.add_sub_cancel]
-  have h := sum_dotProduct_snoc (R := ℤ) (cols.rows.getD i.val []) U y k
-  rw [show (tableToMatrix U (d + 1) (d + 1)).map (Int.cast : ℤ → ℤ) =
-      tableToMatrix U (d + 1) (d + 1) from Matrix.ext fun _ _ => Int.cast_id] at h
-  simpa only [Int.cast_id, RowTable.entry] using h
-
-private theorem snoc_init_mulVec {d : ℕ} {U Uinv : Matrix (Fin (d + 1)) (Fin (d + 1)) ℤ}
-    {w x : Fin (d + 1) → ℤ} {k : ℤ} (hUinv : U * Uinv = 1)
-    (hw : w ᵥ* U = Pi.single (Fin.last d) 1) (hxk : w ⬝ᵥ x = k) :
-    U *ᵥ Fin.snoc (Fin.init (Uinv *ᵥ x)) k = x := by
-  rw [show Fin.snoc (Fin.init (Uinv *ᵥ x)) k = Uinv *ᵥ x by
-    convert Fin.snoc_init_self (Uinv *ᵥ x) using 2
-    exact (show Uinv (Fin.last d) ⬝ᵥ x = k by rw [inv_lastRow_of_vecMul hUinv hw, hxk]).symm,
-    Matrix.mulVec_mulVec, hUinv, Matrix.one_mulVec]
-
-section SliceEquiv
-variable {d : ℕ} {S : AffineSliceState} {U : IntTable}
-  {Uinv : Matrix (Fin (d + 1)) (Fin (d + 1)) ℤ} {w : Fin (d + 1) → ℤ} (k : ℤ)
-  (hdim : S.numVars = d + 1) (hUinv : tableToMatrix U (d + 1) (d + 1) * Uinv = 1)
-  (hw : w ᵥ* tableToMatrix U (d + 1) (d + 1) = Pi.single (Fin.last d) 1)
-
-/-- **Exact integer-solution bijection** between `ℤ^d`-solutions of `sliceSystem S U k` and
-`ℤ^{d + 1}`-solutions of `S` on the hyperplane `w ⬝ᵥ x = k`. -/
-def sliceSystemEquiv :
-    { y : Fin d → ℤ // SatisfiesRows (sliceSystem S U k).rows y } ≃
-      { x : Fin (d + 1) → ℤ // SatisfiesRows S.rows x ∧ w ⬝ᵥ x = k } where
-  toFun y := ⟨tableToMatrix U (d + 1) (d + 1) *ᵥ Fin.snoc y.val k,
-    (satisfiesRows_sliceSystem_iff hdim y.val).mp y.property, by
-      rw [Matrix.dotProduct_mulVec, hw]
-      simp [dotProduct, Pi.single_apply, Fin.snoc_last]⟩
-  invFun x := ⟨Fin.init (Uinv *ᵥ x.val),
-    (satisfiesRows_sliceSystem_iff hdim _).mpr <|
-      (snoc_init_mulVec hUinv hw x.property.2).symm ▸ x.property.1⟩
-  left_inv y := Subtype.ext <| funext fun j => by
-    simp only [Matrix.mulVec_mulVec, mul_eq_one_comm.mp hUinv, Matrix.one_mulVec, Fin.init_def,
-      Fin.snoc_castSucc]
-  right_inv x := Subtype.ext (snoc_init_mulVec hUinv hw x.property.2)
-
-/-- Forward-map defining equation of `sliceSystemEquiv`. -/
-@[simp, scoped grind =] theorem sliceSystemEquiv_apply (y) :
-    (sliceSystemEquiv k hdim hUinv hw y).val =
-      tableToMatrix U (d + 1) (d + 1) *ᵥ Fin.snoc y.val k := by rfl
-
-/-- Inverse-map defining equation of `sliceSystemEquiv`. -/
-@[simp, scoped grind =] theorem sliceSystemEquiv_symm_apply (x) :
-    ((sliceSystemEquiv k hdim hUinv hw).symm x).val = Fin.init (Uinv *ᵥ x.val) := by rfl
-end SliceEquiv
-
-/-- **Box-bound transfer over any ordered commutative ring `R`** (e.g. `ℤ`, `ℚ`, `ℝ`): every
-solution `y` of `sliceSystem S U k` satisfies `|y j| ≤ (d + 1) * M_inv * D`. -/
-theorem sliceSystem_boxBound_transfer {R : Type*} [CommRing R] [LinearOrder R]
-    [IsStrictOrderedRing R] {d : ℕ} {S : AffineSliceState} {U : IntTable}
-    {Uinv : Matrix (Fin (d + 1)) (Fin (d + 1)) ℤ} {k M_inv : ℤ} {D : R}
-    (hdim : S.numVars = d + 1) (hUinv : tableToMatrix U (d + 1) (d + 1) * Uinv = 1)
-    (hM : ∀ i j : Fin (d + 1), |Uinv i j| ≤ M_inv)
-    (hBox : ∀ x : Fin (d + 1) → R, SatisfiesRows S.rows x → ∀ i, |x i| ≤ D)
-    {y : Fin d → R} (hy : SatisfiesRows (sliceSystem S U k).rows y) (j : Fin d) :
-    |y j| ≤ ((d + 1 : ℕ) : R) * (M_inv : R) * D := by
-  let UR := (tableToMatrix U (d + 1) (d + 1)).map (Int.cast : ℤ → R)
-  let UinvR := Uinv.map (Int.cast : ℤ → R)
-  have hUinvR : UinvR * UR = 1 := Matrix.ext fun a b => by
-    have hmul := (Int.castRingHom R).map_matrix_mul Uinv (tableToMatrix U (d + 1) (d + 1)) a b
-    rw [mul_eq_one_comm.mp hUinv] at hmul
-    simpa [UR, UinvR, Matrix.one_apply] using hmul.symm
-  set x := UR *ᵥ Fin.snoc y (k : R)
-  have hx := (satisfiesRows_sliceSystem_cast_iff hdim y).mp hy
-  rw [show y j = (UinvR *ᵥ x) j.castSucc by
-      rw [Matrix.mulVec_mulVec, hUinvR, Matrix.one_mulVec, Fin.snoc_castSucc],
-    Matrix.mulVec, dotProduct]
-  have hMR (a b : Fin (d + 1)) : |UinvR a b| ≤ (M_inv : R) := by
-    simpa [UinvR, Int.cast_abs] using (Int.cast_le (R := R)).mpr (hM a b)
-  calc |∑ r : Fin (d + 1), UinvR j.castSucc r * x r|
-      ≤ ∑ r : Fin (d + 1), |UinvR j.castSucc r * x r| := Finset.abs_sum_le_sum_abs _ _
-    _ ≤ ∑ _r : Fin (d + 1), (M_inv : R) * D := Finset.sum_le_sum fun r _ =>
-        abs_mul (UinvR j.castSucc r) (x r) ▸ mul_le_mul (hMR j.castSucc r) (hBox x hx r)
-          (abs_nonneg _) ((abs_nonneg _).trans (hMR 0 0))
-    _ = ((d + 1 : ℕ) : R) * (M_inv : R) * D := by simp [mul_assoc]
-
-/-- **Box-bound transfer on `AffineSliceState`:** if `S` has box bound `D` over `R`
-(e.g. `ℤ`, `ℚ`, or `ℝ`), then `sliceSystem S U k` has box bound `S.numVars * M_inv * D`. -/
-theorem sliceSystem_hasBoxBound {R : Type*} [CommRing R] [LinearOrder R] [IsStrictOrderedRing R]
-    {S : AffineSliceState} {U : IntTable} {Uinv : Matrix (Fin S.numVars) (Fin S.numVars) ℤ}
-    {k M_inv : ℤ} {D : R} (hUinv : tableToMatrix U S.numVars S.numVars * Uinv = 1)
-    (hM : ∀ i j : Fin S.numVars, |Uinv i j| ≤ M_inv) (hBox : S.HasBoxBound D) :
-    (sliceSystem S U k).HasBoxBound ((S.numVars : R) * (M_inv : R) * D) := by
-  rcases S with ⟨_ | d, rows, orig, cols⟩
-  · exact fun _ _ j => Fin.elim0 j
-  · exact fun y hy j => sliceSystem_boxBound_transfer rfl hUinv hM hBox hy j
-
-private theorem size_dotProduct_colVec_le {n b_a b_U : ℕ} {a : List ℤ} {U : IntTable} {j : ℕ}
-    (ha : ∀ r < n, (a.getD r 0).natAbs.size ≤ b_a) (hU : ∀ r < n, (U.entry r j).natAbs.size ≤ b_U) :
-    (ListMatrix.dotProduct n a (colVec n U j)).natAbs.size ≤ b_a + b_U + n.size := by
-  rw [ListMatrix.dotProduct_eq_sum_map_range]
-  simpa only [List.length_map, List.length_range] using Int.size_natAbs_sum_le (b := b_a + b_U)
-    (l := (List.range n).map fun r => a.getD r 0 * (colVec n U j).getD r 0) fun z hz => by
-      obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hz
-      have hr' := List.mem_range.mp hr
-      rw [show (colVec n U j).getD r 0 = U.entry r j by simp [colVec, hr']]
-      exact (Int.size_natAbs_mul_le _ _).trans (Nat.add_le_add (ha r hr') (hU r hr'))
-
-private theorem size_affine_colVec_le {n b_a b_U : ℕ} {c0 k : ℤ} {a : List ℤ} {U : IntTable}
-    (hc0 : c0.natAbs.size ≤ b_a) (ha : ∀ r < n, (a.getD r 0).natAbs.size ≤ b_a)
-    (hU : ∀ r < n, ∀ j < n, (U.entry r j).natAbs.size ≤ b_U) :
-    (c0 + k * ListMatrix.dotProduct n a (colVec n U (n - 1))).natAbs.size ≤
-      b_a + k.natAbs.size + b_U + n.size + 1 ∧
-    (c0 - k * ListMatrix.dotProduct n a (colVec n U (n - 1))).natAbs.size ≤
-      b_a + k.natAbs.size + b_U + n.size + 1 := by
-  have hmul := (Int.size_natAbs_mul_le k _).trans
-    (Nat.add_le_add_left (size_dotProduct_colVec_le ha fun r hr => hU r hr (n - 1) (by omega)) _)
-  have hadd := Int.size_natAbs_add_le c0 (k * ListMatrix.dotProduct n a (colVec n U (n - 1)))
-  have hsub := Int.size_natAbs_sub_le c0 (k * ListMatrix.dotProduct n a (colVec n U (n - 1)))
-  omega
-
-/-- **Linear bit-length growth on inequality rows** under `sliceSystem`. -/
-theorem sliceSystem_row_size_le {S : AffineSliceState} {U : IntTable} {k : ℤ} {b_S b_U : ℕ}
-    (hS : ∀ c ∈ S.rows,
-      (∀ r < S.numVars, (c.coeffs.getD r 0).natAbs.size ≤ b_S) ∧ c.bound.natAbs.size ≤ b_S)
-    (hU : ∀ r < S.numVars, ∀ j < S.numVars, (U.entry r j).natAbs.size ≤ b_U)
-    {c' : LinearInequality} (hc' : c' ∈ (sliceSystem S U k).rows) :
-    (∀ j, (c'.coeffs.getD j 0).natAbs.size ≤ b_S + b_U + S.numVars.size) ∧
-      c'.bound.natAbs.size ≤ b_S + k.natAbs.size + b_U + S.numVars.size + 1 := by
-  obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hc'
-  obtain ⟨hca, hcb⟩ := hS c hc
-  refine ⟨fun j => ?_, (size_affine_colVec_le hcb hca hU).2⟩
-  by_cases hj : j < S.numVars - 1
-  · simp only [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hj,
-      Option.map_some, Option.getD_some]
-    exact size_dotProduct_colVec_le hca fun r hr => hU r hr j (by omega)
-  · rw [List.getD_eq_default _ _ (by simpa using Nat.le_of_not_lt hj)]
-    exact Nat.zero_le _
-
-/-- **Linear bit-length growth on affine lifting data** under `sliceSystem`. -/
-theorem sliceSystem_lift_size_le {S : AffineSliceState} {U : IntTable} (k : ℤ) {b_L b_U : ℕ}
-    {i : ℕ} (hO : (S.liftOrigin.getD i 0).natAbs.size ≤ b_L)
-    (hL : ∀ r < S.numVars, (S.liftCols.entry i r).natAbs.size ≤ b_L)
-    (hU : ∀ r < S.numVars, ∀ j < S.numVars, (U.entry r j).natAbs.size ≤ b_U) :
-    (∀ j, ((sliceSystem S U k).liftCols.entry i j).natAbs.size ≤ b_L + b_U + S.numVars.size) ∧
-    ((sliceSystem S U k).liftOrigin.getD i 0).natAbs.size ≤
-      b_L + k.natAbs.size + b_U + S.numVars.size + 1 := by
-  refine ⟨fun j => ?_, ?_⟩
-  · by_cases h : i < S.liftCols.numRows ∧ j < S.numVars - 1
-    · rw [sliceSystem, RowTable.entry_tabulate_of_lt _ h.1 h.2]
-      exact size_dotProduct_colVec_le hL fun r hr => hU r hr j (by omega)
-    · exact (sliceSystem_liftCols_wellFormed S U k).entry_eq_zero (i := i) (j := j)
-        (by simpa using h) ▸ Nat.zero_le _
-  · by_cases hi : i < S.liftCols.numRows
-    · simp only [sliceSystem, List.getD_eq_getElem?_getD, List.getElem?_map,
-        List.getElem?_range hi, Option.map_some, Option.getD_some]
-      simpa only [List.getD_eq_getElem?_getD] using (size_affine_colVec_le hO hL hU).1
-    · rw [List.getD_eq_default _ _ (Nat.le_of_not_lt (by simpa using hi))]
-      exact Nat.zero_le _
-
-/-- Hyperplane slicing `sliceSystem` is computable in deterministic polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_sliceSystem : ComputableInPolyTime
-    (fun p : AffineSliceState × IntTable × ℤ => sliceSystem p.1 p.2.1 p.2.2)
-    (encProd AffineSliceState.enc (encProd IntTable.enc encIntBin)) AffineSliceState.enc := by
-  unfold sliceSystem colVec
-  exact AffineSliceState.enc_mk_polyTime (by polytime) (by polytime [RowTable.entry])
-    (by polytime [RowTable.entry])
-    (polyTime_tabulate (by polytime) (by polytime) (by polytime [RowTable.entry]))
-
-/-! ### Part 4: Direct polynomial-time 0D and 1D integer solvers -/
+private theorem mulVec_le_iff_forall_mem {rows : List LinearInequality} {n : ℕ} (x : Fin n → ℤ) :
+    LPFeasibility.matrix rows n *ᵥ x ≤ LPFeasibility.rhs rows ↔
+      ∀ c ∈ rows, ∑ j : Fin n, c.coeffs.getD j.val 0 * x j ≤ c.bound := by
+  simp only [Pi.le_def, Matrix.mulVec, dotProduct, LPFeasibility.matrix, Matrix.of_apply,
+    LPFeasibility.rhs, List.forall_mem_iff_getElem]
+  exact ⟨fun h i hi => h ⟨i, hi⟩, fun h i => h i.val i.isLt⟩
 
 /-- Exact 0-variable integer linear inequality solver: `true` iff every row has `0 ≤ bound`. -/
 def solveDimZero (rows : List LinearInequality) : Bool := rows.all fun c => decide (0 ≤ c.bound)
@@ -1286,8 +640,9 @@ theorem solveDimZero_eq (rows : List LinearInequality) :
 
 /-- **Exact 0D feasibility:** `solveDimZero rows = true` iff `rows` has a 0D integer solution. -/
 theorem solveDimZero_eq_true_iff (rows : List LinearInequality) :
-    solveDimZero rows = true ↔ ∃ x : Fin 0 → ℤ, SatisfiesRows rows x := by
-  simp only [solveDimZero, SatisfiesRows, List.all_eq_true, decide_eq_true_eq,
+    solveDimZero rows = true ↔
+      ∃ x : Fin 0 → ℤ, LPFeasibility.matrix rows 0 *ᵥ x ≤ LPFeasibility.rhs rows := by
+  simp only [solveDimZero, mulVec_le_iff_forall_mem, List.all_eq_true, decide_eq_true_eq,
     Finset.univ_eq_empty, Finset.sum_empty]
   exact ⟨fun h => ⟨Fin.elim0, h⟩, fun ⟨_, h⟩ => h⟩
 
@@ -1318,18 +673,20 @@ private theorem mul_le_iff_neg_ediv_le_of_neg {a b x : ℤ} (ha : a < 0) :
 
 /-- **1D soundness:** any integer returned by `solveDimOne rows` satisfies every inequality row. -/
 theorem solveDimOne_sound {rows : List LinearInequality} {x : ℤ} (h : solveDimOne rows = some x) :
-    SatisfiesRows rows (fun _ : Fin 1 => x) := fun c hc => by
-  have hsat := List.find?_some h
-  simp only [List.all_eq_true, decide_eq_true_eq] at hsat
-  simpa [Fin.sum_univ_one] using hsat c hc
+    LPFeasibility.matrix rows 1 *ᵥ (fun _ : Fin 1 => x) ≤ LPFeasibility.rhs rows :=
+  (mulVec_le_iff_forall_mem _).mpr fun c hc => by
+    have hsat := List.find?_some h
+    simp only [List.all_eq_true, decide_eq_true_eq] at hsat
+    simpa [Fin.sum_univ_one] using hsat c hc
 
 /-- **1D completeness:** if `rows` has a 1D integer solution, `solveDimOne rows` returns `some`. -/
 theorem solveDimOne_complete {rows : List LinearInequality} :
-    (∃ x : Fin 1 → ℤ, SatisfiesRows rows x) → ∃ x₀ : ℤ, solveDimOne rows = some x₀ := by
+    (∃ x : Fin 1 → ℤ, LPFeasibility.matrix rows 1 *ᵥ x ≤ LPFeasibility.rhs rows) →
+      ∃ x₀ : ℤ, solveDimOne rows = some x₀ := by
   rintro ⟨x, hx⟩
   let a0 (c : LinearInequality) : ℤ := c.coeffs.getD 0 0
   have hx₀ : ∀ c ∈ rows, a0 c * x 0 ≤ c.bound := fun c hc => by
-    simpa [a0, Fin.sum_univ_one] using hx c hc
+    simpa [a0, Fin.sum_univ_one] using (mulVec_le_iff_forall_mem x).mp hx c hc
   have hsat_of {y : ℤ} (hL : ∀ c ∈ rows, a0 c < 0 → -(c.bound / -a0 c) ≤ y)
       (hU : ∀ c ∈ rows, 0 < a0 c → y ≤ c.bound / a0 c) (c : LinearInequality) (hc : c ∈ rows) :
       a0 c * y ≤ c.bound := by
@@ -1368,7 +725,8 @@ theorem solveDimOne_complete {rows : List LinearInequality} :
 
 /-- **Exact 1D feasibility:** `(solveDimOne rows).isSome` iff `rows` has a 1D integer solution. -/
 theorem solveDimOne_isSome_iff (rows : List LinearInequality) :
-    (solveDimOne rows).isSome ↔ ∃ x : Fin 1 → ℤ, SatisfiesRows rows x :=
+    (solveDimOne rows).isSome ↔
+      ∃ x : Fin 1 → ℤ, LPFeasibility.matrix rows 1 *ᵥ x ≤ LPFeasibility.rhs rows :=
   ⟨fun h => (Option.isSome_iff_exists.mp h).elim fun x hx => ⟨fun _ => x, solveDimOne_sound hx⟩,
    fun h => (solveDimOne_complete h).elim fun _ hx => by simp [hx]⟩
 
@@ -1396,42 +754,40 @@ theorem abs_solveDimOne_le {rows : List LinearInequality} {x B : ℤ}
 
 /-! ### Non-vacuity and boundary witnesses -/
 
-/-- Concrete extended Bézout witness on `(6, -10)`. -/
+/-- Concrete `d = 0` and `d = 1` unimodular completion boundary witnesses. -/
 private example :
-    let bz := intBezout 6 (-10)
-    bz.gcd = 2 ∧ bz.coeffA * 6 + bz.coeffB * (-10) = 2 ∧ |bz.coeffA| ≤ 10 ∧ |bz.coeffB| ≤ 6 :=
-  ⟨by simp [intBezout_gcd], by simpa [intBezout_gcd] using intBezout_eq 6 (-10),
-   by simpa using abs_intBezout_coeffA_le 6 (-10), by simpa using abs_intBezout_coeffB_le 6 (-10)⟩
-
-/-- Concrete primitive vector normalization witness on `[6, -10, 4]`. -/
-private example : primitiveVec [6, -10, 4] = [3, -5, 2] := by decide
+    let res0 := unimodularComplete []
+    let res1 := unimodularComplete [-1]
+    ofLists 0 0 res0.mat.rows * ofLists 0 0 res0.inv.rows = 1 ∧
+      |(ofLists 0 0 res0.mat.rows).det| = 1 ∧
+      (fun i : Fin 1 => ([-1] : List ℤ).getD i.val 0) ᵥ*
+        ofLists 1 1 res1.mat.rows = Pi.single (Fin.last 0) 1 ∧
+      ofLists 1 1 res1.inv.rows (Fin.last 0) 0 = -1 :=
+  ⟨unimodularComplete_mul_inv [], abs_det_unimodularComplete [],
+   unimodularComplete_vecMul rfl (by simp),
+   unimodularComplete_inv_lastRow (w := [-1]) rfl (by simp) 0⟩
 
 /-- Concrete 2D unimodular completion witness on primitive normal `w = [3, 5]`. -/
 private example :
     let res := unimodularComplete [3, 5]
-    tableToMatrix res.mat 2 2 * tableToMatrix res.inv 2 2 = 1 ∧
-      |(tableToMatrix res.mat 2 2).det| = 1 ∧ (fun i : Fin 2 => ([3, 5] : List ℤ).getD i.val 0) ᵥ*
-        tableToMatrix res.mat 2 2 = Pi.single (Fin.last 1) 1 :=
+    ofLists 2 2 res.mat.rows * ofLists 2 2 res.inv.rows = 1 ∧
+      |(ofLists 2 2 res.mat.rows).det| = 1 ∧
+      (fun i : Fin 2 => ([3, 5] : List ℤ).getD i.val 0) ᵥ*
+        ofLists 2 2 res.mat.rows = Pi.single (Fin.last 1) 1 ∧
+      (∀ i j : Fin 2, |res.inv.entry i.val j.val| ≤ 10) :=
   ⟨unimodularComplete_mul_inv [3, 5], abs_det_unimodularComplete [3, 5],
-   unimodularComplete_vecMul rfl (by decide)⟩
-
-/-- Concrete 2D hyperplane slice witness exercising `sliceSystem` row length and `HasBoxBound`. -/
-private example :
-    let res := unimodularComplete [3, 5]
-    let S := AffineSliceState.init 2 [⟨[1, 0], 4⟩, ⟨[-1, 0], 4⟩, ⟨[0, 1], 4⟩, ⟨[0, -1], 4⟩]
-    let S' := sliceSystem S res.mat 8
-    S'.numVars = 1 ∧ (∀ c' ∈ S'.rows, c'.coeffs.length = 1) ∧
-      (S.HasBoxBound (4 : ℚ) → S'.HasBoxBound ((2 : ℚ) * (10 : ℤ) * 4)) :=
-  ⟨rfl, fun _ hc' => length_coeffs_of_mem_sliceSystem_rows hc',
-   sliceSystem_hasBoxBound (Uinv := tableToMatrix (unimodularComplete [3, 5]).inv 2 2)
-     (unimodularComplete_mul_inv [3, 5]) fun i j =>
+   unimodularComplete_vecMul rfl (by simp), fun i j =>
      (abs_entry_unimodularComplete_le (w := [3, 5]) (M := 5) (by norm_num) (by decide)
        i.val j.val).2⟩
 
-/-- Concrete 0D and 1D feasible/infeasible boundary witnesses. -/
+/-- Concrete 0D and 1D feasible, infeasible, and rational-feasible/integer-infeasible witnesses. -/
 private example :
+    let rows1 : List LinearInequality := [⟨[2], 5⟩, ⟨[-3], -4⟩]
     solveDimZero [⟨[], 0⟩, ⟨[], 3⟩] = true ∧ solveDimZero [⟨[], 2⟩, ⟨[], -1⟩] = false ∧
-      solveDimOne [⟨[2], 5⟩, ⟨[-3], -4⟩] = some 2 ∧ solveDimOne [⟨[2], 3⟩, ⟨[-2], -4⟩] = none ∧
-      solveDimOne [⟨[2], 3⟩, ⟨[-2], -3⟩] = none := by decide
+      solveDimOne rows1 = some 2 ∧
+      LPFeasibility.matrix rows1 1 *ᵥ (fun _ : Fin 1 => (2 : ℤ)) ≤ LPFeasibility.rhs rows1 ∧
+      solveDimOne [⟨[2], 3⟩, ⟨[-2], -4⟩] = none ∧
+      solveDimOne [⟨[2], 3⟩, ⟨[-2], -3⟩] = none :=
+  ⟨by decide, by decide, by decide, solveDimOne_sound (by decide), by decide, by decide⟩
 
 end Cslib.Algorithms.IntegerProgramming
