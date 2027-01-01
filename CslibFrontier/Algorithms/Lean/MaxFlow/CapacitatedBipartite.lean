@@ -167,7 +167,8 @@ theorem capacitatedBipartiteFlow_value_eq_sum_left
     (f : (capacitatedBipartiteNetwork G capL capR).Flow) :
     f.value = ∑ u : L, (f .source (.left u) : ℤ) := by
   rw [Network.Flow.value, Network.Flow.netOut_eq_sum_sub]
-  simp [sum_bipartiteVertex, f.eq_zero_of_cap_eq_zero, capacitatedBipartiteNetwork.eq_def]
+  simp [sum_bipartiteVertex, f.eq_zero_of_cap_eq_zero, capacitatedBipartiteNetwork.eq_def,
+    bipartiteCapacity]
 
 /-- Conservation at a left vertex `.left u`: total flow leaving `.left u` into right vertices
 equals the flow entering `.left u` from `.source`. -/
@@ -176,7 +177,8 @@ theorem capacitatedBipartiteFlow_left_conserve
     (∑ v : R, f (.left u) (.right v)) = f .source (.left u) := by
   have hcons := f.conserve (.left u) (by simp [capacitatedBipartiteNetwork])
     (by simp [capacitatedBipartiteNetwork])
-  simpa [sum_bipartiteVertex, f.eq_zero_of_cap_eq_zero, capacitatedBipartiteNetwork.eq_def]
+  simpa [sum_bipartiteVertex, f.eq_zero_of_cap_eq_zero, capacitatedBipartiteNetwork.eq_def,
+    bipartiteCapacity]
     using hcons.symm
 
 /-- Conservation at a right vertex `.right v`: total flow entering `.right v` from left vertices
@@ -186,7 +188,8 @@ theorem capacitatedBipartiteFlow_right_conserve
     (∑ u : L, f (.left u) (.right v)) = f (.right v) .sink := by
   have hcons := f.conserve (.right v) (by simp [capacitatedBipartiteNetwork])
     (by simp [capacitatedBipartiteNetwork])
-  simpa [sum_bipartiteVertex, f.eq_zero_of_cap_eq_zero, capacitatedBipartiteNetwork.eq_def]
+  simpa [sum_bipartiteVertex, f.eq_zero_of_cap_eq_zero, capacitatedBipartiteNetwork.eq_def,
+    bipartiteCapacity]
     using hcons
 
 /-- The net value of any feasible flow on `capacitatedBipartiteNetwork G capL capR` equals the
