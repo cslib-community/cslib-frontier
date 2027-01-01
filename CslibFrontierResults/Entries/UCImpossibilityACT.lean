@@ -80,7 +80,8 @@ register_result "uc-impossibility-act" where
     of a client's spend activation is at most the sum of the two spend-linking advantages, \
     giving sum_j deliverProb (d j) <= 1 + sum_j (adv_j + adv_j'); this refutes \
     Game.IndistinguishableWithin on ucGame whenever 1 + 2 |J| eps < sum_j deliverProb and \
-    UC.Realizes whenever completeness is eventually at least 1 + c (c > 0). Model boundary: \
+    UC.Realizes whenever the summed completeness sum_j deliverProb (d j) is eventually at least \
+    1 + c (c > 0). Model boundary: \
     sender-tagged networks without an anonymous channel, mix, or cover traffic from idle \
     clients; completeness is measured for follow-up schedules never re-activating the spending \
     client. Includes closed witnesses on relayACT (two-session transition example, total \
@@ -102,9 +103,11 @@ register_result "uc-impossibility-act-typedpush" where
   review := .recorded
   scope := "Original formalization (original := true, sources := []) lifting the spend-linking \
     lower bound, the trade-off, and the impossibility into ucTypedPushSystem / ucTypedPushGame \
-    with Machine.IsExtQueryBounded simulators and sufficient fuels ucPullBridgeFuel (bPre + 5) 1 \
-    (real) and ucPullBridgeFuel (bPre + 5) tS (ideal); the real swapped-spender run is \
-    PMF.pure false at every fuel. The asymptotic statement uses the per-(C, Z) quantifier order \
-    (for all C Z with Z.PolyBounded pZ there is a negligible error). Covers only embedded pull \
-    components, not native PushComponent participants or computational ITM UC. Includes closed \
-    relayACT witnesses at fuels 21 and 11."
+    for arbitrary simulators (no Machine.IsExtQueryBounded assumption) and arbitrary ideal fuels \
+    fuelI, requiring only the real c1-spend fuel ucPullBridgeFuel (bPre + 5) 1; the real \
+    swapped-spender run is PMF.pure false at every fuel and the ideal swap equality holds \
+    unconditionally at every fuel. The asymptotic statement uses the per-(C, Z) quantifier order \
+    with arbitrary per-(C, Z) simulator fuel thresholds fuel0 (for all C Z with Z.PolyBounded pZ \
+    there exist negligible nu and fuel0). Covers only embedded pull components, not native \
+    PushComponent participants or computational ITM UC. Includes closed relayACT witnesses at \
+    real fuel 21 and arbitrary ideal fuel fuelI."

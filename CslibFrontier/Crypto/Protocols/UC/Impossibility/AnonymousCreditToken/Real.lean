@@ -50,8 +50,6 @@ delivery-completeness environments of
   `emitProb_relayACT`: guards and exact completeness/emission `1` of the honest relay.
 -/
 
-public section
-
 namespace Cslib.Crypto.Protocols.UC.ACT
 
 open Cslib.Crypto Cslib.Probability
@@ -223,75 +221,6 @@ private def AgreeOff (P : PlainACTProtocol n LState Msg) (κ : ℕ) (c : Fin (n 
   (unrst P κ t₁).net = (unrst P κ t₂).net ∧
     ∀ j, j ≠ c → (unrst P κ t₁).loc j = (unrst P κ t₂).loc j
 
-private theorem update_agree {β : Type} {c i : Fin (n + 1)} {f g : Fin (n + 1) → β}
-    (h : ∀ j, j ≠ c → f j = g j) (b : β) (j : Fin (n + 1)) (hj : j ≠ c) :
-    Function.update f i b j = Function.update g i b j := by
-  by_cases hji : j = i
-  · subst hji
-    simp
-  · simp [Function.update_of_ne hji, h j hj]
-
-private theorem agreeOff_applyInput {P : PlainACTProtocol n LState Msg} {κ : ℕ}
-    {c i : Fin (n + 1)} {t₁ t₂ : (router(P, κ)).State} (h : AgreeOff P κ c t₁ t₂)
-    (r : Option (ACTOutput n) × LState × List (Fin (n + 1) × Msg)) :
-    AgreeOff P κ c (rst P κ (applyInput i (unrst P κ t₁) r).2)
-      (rst P κ (applyInput i (unrst P κ t₂) r).2) := by
-  obtain ⟨o, l, out⟩ := r
-  exact ⟨congrArg (· ++ tagFrom i out) h.1, update_agree h.2 l⟩
-
-private theorem agreeOff_applyRecv {P : PlainACTProtocol n LState Msg} {κ : ℕ}
-    {c j : Fin (n + 1)} {idx : ℕ} {t₁ t₂ : (router(P, κ)).State} (h : AgreeOff P κ c t₁ t₂)
-    (r : LState × List (Fin (n + 1) × Msg)) :
-    AgreeOff P κ c (rst P κ (applyRecv j idx (unrst P κ t₁) r).2)
-      (rst P κ (applyRecv j idx (unrst P κ t₂) r).2) := by
-  obtain ⟨l, out⟩ := r
-  exact ⟨congrArg (fun (net : List (Packet n Msg)) => net.eraseIdx idx ++ tagFrom j out) h.1,
-    update_agree h.2 l⟩
-
-private theorem frame_party {β : Type} (P : PlainACTProtocol n LState Msg) (κ : ℕ)
-    {c i : Fin (n + 1)} (x : ACTInput) (hi : i ≠ c) {t₁ t₂ : (router(P, κ)).State}
-    (h : AgreeOff P κ c t₁ t₂)
-    (k₁ k₂ : Option (ACTOutput n) × (router(P, κ)).State → ProbOracleComp OracleSpec.empty β)
-    (hk : ∀ r s₁ s₂, AgreeOff P κ c s₁ s₂ → k₁ (r, s₁) = k₂ (r, s₂)) :
-    (((router(P, κ)).handle (.inl (i, x))).run t₁ >>= k₁) =
-      (((router(P, κ)).handle (.inl (i, x))).run t₂ >>= k₂) := by
-  rw [router_party_bind, router_party_bind, h.2 i hi]
-  exact bind_congr fun r => hk _ _ _ (agreeOff_applyInput h r)
-
-private theorem frame_deliver {β : Type} (P : PlainACTProtocol n LState Msg) (κ : ℕ)
-    {c j : Fin (n + 1)} (idx : ℕ) (hj : j ≠ c) {t₁ t₂ : (router(P, κ)).State}
-    (h : AgreeOff P κ c t₁ t₂)
-    (k₁ k₂ : RoutedNetR (ACTOutput n) (PlainACTNetR n) × (router(P, κ)).State →
-      ProbOracleComp OracleSpec.empty β)
-    (hk : ∀ r s₁ s₂, AgreeOff P κ c s₁ s₂ → k₁ (r, s₁) = k₂ (r, s₂)) :
-    (ProbOracleComp.sample (plainACTOnNet P κ (.deliver j idx) (unrst P κ t₁)) >>= fun rs =>
-        k₁ (.inr rs.1, rst P κ rs.2)) =
-      (ProbOracleComp.sample (plainACTOnNet P κ (.deliver j idx) (unrst P κ t₂)) >>= fun rs =>
-        k₂ (.inr rs.1, rst P κ rs.2)) := by
-  simp only [plainACTOnNet, h.1]
-  rcases hx : (unrst P κ t₂).net[idx]? with _ | p
-  · exact hk _ _ _ h
-  · dsimp only
-    split_ifs
-    · rw [h.2 j hj, ProbOracleComp.sample_map, ProbOracleComp.sample_map, bind_map_left,
-        bind_map_left]
-      exact bind_congr fun r => hk _ _ _ (agreeOff_applyRecv h r)
-    · exact hk _ _ _ h
-
-private theorem frame_net {β : Type} (P : PlainACTProtocol n LState Msg) (κ : ℕ)
-    {c : Fin (n + 1)} (q : PlainACTNetQ n) (hq : AvoidsQuery c (.inr (.inr q)))
-    {t₁ t₂ : (router(P, κ)).State} (h : AgreeOff P κ c t₁ t₂)
-    (k₁ k₂ : RoutedNetR (ACTOutput n) (PlainACTNetR n) × (router(P, κ)).State →
-      ProbOracleComp OracleSpec.empty β)
-    (hk : ∀ r s₁ s₂, AgreeOff P κ c s₁ s₂ → k₁ (r, s₁) = k₂ (r, s₂)) :
-    (((router(P, κ)).handle (.inr (.inr q))).run t₁ >>= k₁) =
-      (((router(P, κ)).handle (.inr (.inr q))).run t₂ >>= k₂) := by
-  rw [router_net_bind, router_net_bind]
-  rcases q with _ | ⟨j, idx⟩
-  · simp only [plainACTOnNet, h.1, ProbOracleComp.sample_pure, pure_bind]
-    exact hk _ _ _ h
-  · exact frame_deliver P κ idx hq h k₁ k₂ hk
-
 /-- **Frame lemma:** a schedule that never activates party `c` has the same output law from any two
 router states agreeing on the network and on every local state except `c`'s. -/
 private theorem frame {α : Type} (P : PlainACTProtocol n LState Msg) (κ : ℕ) {c : Fin (n + 1)}
@@ -300,32 +229,36 @@ private theorem frame {α : Type} (P : PlainACTProtocol n LState Msg) (κ : ℕ)
     {t₁ t₂ : (router(P, κ)).State} (h : AgreeOff P κ c t₁ t₂) :
     (Machine.closeEval ((router(P, κ)).runFrom prog t₁)).map Prod.fst =
       (Machine.closeEval ((router(P, κ)).runFrom prog t₂)).map Prod.fst := by
+  have hupd {i : Fin (n + 1)} {f g : Fin (n + 1) → LState} (hfg : ∀ j, j ≠ c → f j = g j)
+      (l : LState) (j : Fin (n + 1)) (hj : j ≠ c) :
+      Function.update f i l j = Function.update g i l j := by
+    by_cases hji : j = i <;> simp [hji, hfg j hj]
   rw [← Machine.closeEval_map, ← Machine.closeEval_map, map_eq_pure_bind, map_eq_pure_bind]
   refine congrArg Machine.closeEval (Machine.runFrom_intertwine (router(P, κ)) (router(P, κ))
     (AvoidsQuery c) (AgreeOff P κ c) prog hprog t₁ t₂ h _ _ (fun _ _ _ _ => rfl) ?_)
   rintro (⟨i, x⟩ | ⟨i, x⟩ | q) s₁ s₂ k₁ k₂ hq hR hk
-  · exact frame_party P κ x hq hR k₁ k₂ hk
+  · rw [router_party_bind, router_party_bind, hR.2 i hq]
+    exact bind_congr fun ⟨o, l, out⟩ => hk _ _ _
+      ⟨congrArg (· ++ tagFrom i out) hR.1, hupd hR.2 l⟩
   · rw [corruptRouter_handle_inr_inl_of_notMem ∅ _ (Finset.notMem_empty i)]
     exact hk _ _ _ hR
-  · exact frame_net P κ q hq hR k₁ k₂ hk
+  · rw [router_net_bind, router_net_bind]
+    rcases q with _ | ⟨j, idx⟩
+    · simp only [plainACTOnNet, hR.1, ProbOracleComp.sample_pure, pure_bind]
+      exact hk _ _ _ hR
+    · simp only [plainACTOnNet, hR.1]
+      rcases hx : (unrst P κ s₂).net[idx]? with _ | p
+      · exact hk _ _ _ hR
+      · dsimp only
+        split_ifs
+        · rw [hR.2 j hq, ProbOracleComp.sample_map, ProbOracleComp.sample_map, bind_map_left,
+            bind_map_left]
+          exact bind_congr fun ⟨l, out⟩ => hk _ _ _
+            ⟨congrArg (fun (net : List (Packet n Msg)) => net.eraseIdx idx ++ tagFrom j out) hR.1,
+              hupd hR.2 l⟩
+        · exact hk _ _ _ hR
 
 /-! ### The silence bound -/
-
-/-- Linear lift of a pointwise sum bound through a common outer `PMF.bind`. -/
-private theorem sum_bind_le {α ι : Type*} (μ : PMF α) (J : Finset ι) (f g : ι → α → PMF Bool)
-    (h : ∀ a, ∑ j ∈ J, f j a true ≤ 1 + ∑ j ∈ J, g j a true) :
-    ∑ j ∈ J, (μ.bind (f j)) true ≤ 1 + ∑ j ∈ J, (μ.bind (g j)) true := by
-  simp only [PMF.bind_apply]
-  rw [← Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable,
-    ← Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
-  calc ∑' a, ∑ j ∈ J, μ a * f j a true ≤ ∑' a, (μ a + ∑ j ∈ J, μ a * g j a true) :=
-        tsum_le_tsum fun a => by
-          rw [← Finset.mul_sum, ← Finset.mul_sum]
-          calc μ a * ∑ j ∈ J, f j a true ≤ μ a * (1 + ∑ j ∈ J, g j a true) := by
-                gcongr
-                exact h a
-            _ = μ a + μ a * ∑ j ∈ J, g j a true := by rw [mul_add, mul_one]
-    _ = 1 + ∑' a, ∑ j ∈ J, μ a * g j a true := by rw [tsum_add, PMF.tsum_coe]
 
 /-- A Boolean `PMF.bind` succeeds with probability at most the probability of the flag `e` plus
 any bound `c` on the success probability of the unflagged branches. -/
@@ -335,50 +268,36 @@ private theorem bind_true_le {α : Type*} (ν : PMF α) (f : α → PMF Bool) (e
   calc ∑' a, ν a * f a true ≤ ∑' a, (ν a * (PMF.pure (e a)) true + ν a * c) :=
         tsum_le_tsum fun a => by
           cases he : e a
-          · have hc : ν a * f a true ≤ ν a * c := by
-              gcongr
-              exact h a he
-            simpa using hc
-          · have h1 : ν a * f a true ≤ ν a * 1 := by
-              gcongr
-              exact PMF.coe_le_one _ _
-            simpa using le_add_right h1
+          · simpa using mul_le_mul_right (h a he) (ν a)
+          · simpa using le_add_right (mul_le_mul_right (PMF.coe_le_one _ _) (ν a))
     _ = (ν.map e) true + c := by
         rw [tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
         rfl
-
-private theorem isPendingSpendOf_inj {d₁ d₂ : ℕ} {o : Option (ACTOutput n)}
-    (h₁ : isPendingSpendOf d₁ o = true) (h₂ : isPendingSpendOf d₂ o = true) : d₁ = d₂ := by
-  rcases o with _ | ⟨_⟩ | ⟨_⟩ | ⟨_⟩ | ⟨_⟩ | ⟨_⟩ | ⟨_, _, d'⟩ <;>
-    simp only [isPendingSpendOf, decide_eq_true_eq, Bool.false_eq_true] at h₁ h₂
-  exact h₁.symm.trans h₂
-
-/-- At most one of the pairwise distinct debits `d j` matches a given party output. -/
-private theorem sum_pure_isPendingSpendOf_le {ι : Type*} (J : Finset ι) (d : ι → ℕ)
-    (hd : Set.InjOn d J) (o : Option (ACTOutput n)) :
-    ∑ j ∈ J, (PMF.pure (isPendingSpendOf (d j) o)) true ≤ 1 := by
-  by_cases hex : ∃ j₀ ∈ J, isPendingSpendOf (d j₀) o = true
-  · obtain ⟨j₀, hj₀, hp₀⟩ := hex
-    rw [Finset.sum_eq_single_of_mem j₀ hj₀ fun j hj hne => ?_]
-    · exact PMF.coe_le_one _ _
-    · have hf : isPendingSpendOf (d j) o = false := by
-        by_contra hc
-        exact hne (hd hj hj₀ (isPendingSpendOf_inj (by simpa using hc) hp₀))
-      simp [hf]
-  · simp only [not_exists, not_and, Bool.not_eq_true] at hex
-    exact (Finset.sum_eq_zero fun j hj => by simp [hex j hj]).le.trans zero_le_one
 
 /-- Pending-spend reports with pairwise distinct debits are disjoint events. -/
 private theorem sum_isPendingSpendOf_le {ι : Type*} (Q : PMF (Option (ACTOutput n)))
     (J : Finset ι) (d : ι → ℕ) (hd : Set.InjOn d J) :
     ∑ j ∈ J, (Q.map (isPendingSpendOf (d j))) true ≤ 1 := by
+  have hpt (o : Option (ACTOutput n)) :
+      ∑ j ∈ J, (PMF.pure (isPendingSpendOf (d j) o)) true ≤ 1 := by
+    by_cases hex : ∃ j₀ ∈ J, isPendingSpendOf (d j₀) o = true
+    · obtain ⟨j₀, hj₀, hp₀⟩ := hex
+      rw [Finset.sum_eq_single_of_mem j₀ hj₀ fun j hj hne => ?_]
+      · exact PMF.coe_le_one _ _
+      · have hf : isPendingSpendOf (d j) o = false := by
+          by_contra hc
+          rcases o with _ | ⟨_⟩ | ⟨_⟩ | ⟨_⟩ | ⟨_⟩ | ⟨_⟩ | ⟨_, _, d'⟩ <;>
+            simp only [isPendingSpendOf, decide_eq_true_eq, Bool.not_eq_false,
+              Bool.false_eq_true] at hc hp₀
+          exact hne (hd hj hj₀ (hc.symm.trans hp₀))
+        simp [hf]
+    · simp only [not_exists, not_and, Bool.not_eq_true] at hex
+      exact (Finset.sum_eq_zero fun j hj => by simp [hex j hj]).le.trans zero_le_one
   calc ∑ j ∈ J, (Q.map (isPendingSpendOf (d j))) true =
         ∑' o, Q o * ∑ j ∈ J, (PMF.pure (isPendingSpendOf (d j) o)) true := by
         simp only [← PMF.bind_pure_comp, PMF.bind_apply, Function.comp_apply, Finset.mul_sum]
         exact (Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable).symm
-    _ ≤ ∑' o, Q o * 1 := tsum_le_tsum fun o => by
-        gcongr
-        exact sum_pure_isPendingSpendOf_le J d hd o
+    _ ≤ ∑' o, Q o * 1 := tsum_le_tsum fun o => mul_le_mul_right (hpt o) (Q o)
     _ = 1 := by simp only [mul_one, PMF.tsum_coe]
 
 private theorem eval_exec_probe (P : PlainACTProtocol n LState Msg)
@@ -438,7 +357,7 @@ private theorem silence_pointwise (P : PlainACTProtocol n LState Msg) (κ : ℕ)
 
 /-- **Real-world swapped-spender law:** when client `c2 != c1` spends, `spendProbeEnv` never sees a
 new `c1`-sent packet and outputs `false` with probability `1`, for every `PlainACTProtocol`. -/
-theorem eval_exec_real_spendProbeEnv_right (P : PlainACTProtocol n LState Msg)
+public theorem eval_exec_real_spendProbeEnv_right (P : PlainACTProtocol n LState Msg)
     (pre : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (ℕ × ℕ)) {c₁ c₂ : Fin (n + 1)}
     (hne : c₁ ≠ c₂) (ctx : List Bool) (d κ : ℕ) (z : List Bool) :
     (exec P.toProtocol (dummyAdversary (n + 1) _ _) ∅
@@ -454,7 +373,7 @@ theorem eval_exec_real_spendProbeEnv_right (P : PlainACTProtocol n LState Msg)
 /-- **Silence bound:** for every `PlainACTProtocol`, issuance prefix `pre`, follow-up schedules
 `post` never activating client `c1`, and pairwise distinct debits `d j` (`j in J`),
 `sum_j deliverProb (d j) <= 1 + sum_j emitProb (d j)`. -/
-theorem deliverProb_sum_le_one_add_emitProb (P : PlainACTProtocol n LState Msg)
+public theorem deliverProb_sum_le_one_add_emitProb (P : PlainACTProtocol n LState Msg)
     (pre : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (ℕ × ℕ))
     (post : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (Option (ACTOutput n)))
     (c₁ c₂ : Fin (n + 1)) (ctx : List Bool)
@@ -462,18 +381,39 @@ theorem deliverProb_sum_le_one_add_emitProb (P : PlainACTProtocol n LState Msg)
     (J : Finset ι) (d : ι → ℕ) (hd : Set.InjOn d J) (κ : ℕ) (z : List Bool) :
     ∑ j ∈ J, deliverProb P pre post c₁ c₂ ctx (d j) κ z ≤
       1 + ∑ j ∈ J, emitProb P pre c₁ c₂ ctx (d j) κ z := by
+  let f (j : ι) (y : Option (ℕ × ℕ) × (router(P, κ)).State) : ℝ≥0∞ :=
+    ((Machine.closeEval ((router(P, κ)).runFrom
+      (onIssued (fun u₁ _ => spendDeliverStage c₁ ctx (d j) (post κ z) u₁) y.1) y.2)).map
+        Prod.fst) true
+  let g (j : ι) (y : Option (ℕ × ℕ) × (router(P, κ)).State) : ℝ≥0∞ :=
+    ((Machine.closeEval ((router(P, κ)).runFrom
+      (onIssued (spendProbeStage c₁ c₂ ctx (d j) false) y.1) y.2)).map Prod.fst) true
   rw [← ENNReal.coe_le_coe]
   push_cast
   simp only [deliverProb, emitProb, Game.coe_succProbability_ennreal, eval_exec_probe,
-    eval_exec_deliver]
-  exact sum_bind_le _ J _ _ (silence_pointwise P κ c₂ ctx (post κ z) (hpost κ z) J d hd)
+    eval_exec_deliver, PMF.bind_apply]
+  change ∑ j ∈ J, ∑' a, pollMeasure P pre c₁ c₂ κ z a * f j a ≤
+    1 + ∑ j ∈ J, ∑' a, pollMeasure P pre c₁ c₂ κ z a * g j a
+  rw [← Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable,
+    ← Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
+  calc ∑' a, ∑ j ∈ J, pollMeasure P pre c₁ c₂ κ z a * f j a
+        ≤ ∑' a, (pollMeasure P pre c₁ c₂ κ z a + ∑ j ∈ J, pollMeasure P pre c₁ c₂ κ z a * g j a) :=
+          tsum_le_tsum fun a => by
+            rw [← Finset.mul_sum, ← Finset.mul_sum]
+            calc pollMeasure P pre c₁ c₂ κ z a * ∑ j ∈ J, f j a
+                  ≤ pollMeasure P pre c₁ c₂ κ z a * (1 + ∑ j ∈ J, g j a) :=
+                    mul_le_mul_right
+                      (silence_pointwise P κ c₂ ctx (post κ z) (hpost κ z) J d hd a) _
+              _ = _ := by rw [mul_add, mul_one]
+      _ = 1 + ∑' a, ∑ j ∈ J, pollMeasure P pre c₁ c₂ κ z a * g j a := by rw [tsum_add, PMF.tsum_coe]
 
 /-! ### Closed honest-relay witness -/
 
 /-- Honest-relay plain-network ACT protocol: a spending client sends `(ctx, debit)` to issuer `0`,
 which reports the last received spend on `pollPendingSpend`; every `pollIssue` reports note `0`.
 It completes every single spend under `relayPost` and emits a packet on every spend. -/
-@[expose] def relayACT (n : ℕ) : PlainACTProtocol n (Option (List Bool × ℕ)) (List Bool × ℕ) where
+@[expose] public def relayACT (n : ℕ) :
+    PlainACTProtocol n (Option (List Bool × ℕ)) (List Bool × ℕ) where
   init _ := pure fun _ => none
   onInput _ _ x l :=
     match x with
@@ -484,21 +424,22 @@ It completes every single spend under `relayPost` and emits a packet on every sp
   onRecv _ _ _ m _ := pure (some m, [])
 
 /-- Query-free issuance prefix returning request handles `(0, 0)`. -/
-@[expose] def relayPre (n : ℕ) : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (ℕ × ℕ) :=
+@[expose] public def relayPre (n : ℕ) :
+    ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (ℕ × ℕ) :=
   fun _ _ => pure (0, 0)
 
 /-- Follow-up schedule: deliver pending packet `0` to issuer `0` and poll its pending spend. -/
-@[expose] def relayPost (n : ℕ) :
+@[expose] public def relayPost (n : ℕ) :
     ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (Option (ACTOutput n)) :=
   fun _ _ => queryAdv (.inr (.deliver 0 0)) >>= fun _ => queryParty 0 .pollPendingSpend
 
 /-- `relayPre` submits no party input at all. -/
-theorem relayPre_issueOnly (n : ℕ) (ctx : List Bool) (dmax κ : ℕ) (z : List Bool) :
+public theorem relayPre_issueOnly (n : ℕ) (ctx : List Bool) (dmax κ : ℕ) (z : List Bool) :
     ProbOracleComp.QueriesSatisfy (IssueOnlyQuery ctx dmax) (relayPre n κ z) :=
   OracleComp.QueriesSatisfy.pure _
 
 /-- `relayPost` activates only issuer `0`. -/
-theorem relayPost_avoids {c₁ : Fin (n + 1)} (hc₁ : c₁ ≠ 0) (κ : ℕ) (z : List Bool) :
+public theorem relayPost_avoids {c₁ : Fin (n + 1)} (hc₁ : c₁ ≠ 0) (κ : ℕ) (z : List Bool) :
     ProbOracleComp.QueriesSatisfy (AvoidsQuery c₁) (relayPost n κ z) :=
   OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.query (Ne.symm hc₁))
     fun _ => ProbOracleComp.QueriesSatisfy.query (Ne.symm hc₁)
@@ -519,7 +460,8 @@ private theorem pollMeasure_relay (c₁ c₂ : Fin (n + 1)) (κ : ℕ) (z : List
   exact (Machine.closeEval_pure _).trans rfl
 
 /-- The honest relay completes `c1`'s spend with probability `1`. -/
-theorem deliverProb_relayACT (c₁ c₂ : Fin (n + 1)) (ctx : List Bool) (d κ : ℕ) (z : List Bool) :
+public theorem deliverProb_relayACT (c₁ c₂ : Fin (n + 1)) (ctx : List Bool) (d κ : ℕ)
+    (z : List Bool) :
     deliverProb (relayACT n) (relayPre n) (relayPost n) c₁ c₂ ctx d κ z = 1 := by
   rw [deliverProb, eval_exec_deliver, pollMeasure_relay, PMF.pure_bind]
   simp only [onIssued, stage_deliver, relayACT, ProbComp.eval_pure, PMF.pure_bind, applyInput,
@@ -529,7 +471,7 @@ theorem deliverProb_relayACT (c₁ c₂ : Fin (n + 1)) (ctx : List Bool) (d κ :
   exact Game.succProbability_eq_one_iff.mpr rfl
 
 /-- The honest relay's spend activation always emits a packet. -/
-theorem emitProb_relayACT (c₁ c₂ : Fin (n + 1)) (ctx : List Bool) (d κ : ℕ) (z : List Bool) :
+public theorem emitProb_relayACT (c₁ c₂ : Fin (n + 1)) (ctx : List Bool) (d κ : ℕ) (z : List Bool) :
     emitProb (relayACT n) (relayPre n) c₁ c₂ ctx d κ z = 1 := by
   rw [emitProb, eval_exec_probe, pollMeasure_relay, PMF.pure_bind]
   simp only [onIssued, stage_left, relayACT, ProbComp.eval_pure, PMF.pure_map]

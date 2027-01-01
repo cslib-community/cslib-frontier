@@ -80,8 +80,6 @@ probability `1 + c`, `c > 0`) therefore has UC error at least `c / (2 * |J|)`.
 * [*VOLE-ACT*][VOLEACT2026]: anonymous credit tokens and spend unlinkability.
 -/
 
-public section
-
 namespace Cslib.Crypto.Protocols.UC.ACT
 
 open Cslib.Crypto Cslib.Probability
@@ -94,7 +92,7 @@ variable {n : ℕ} {LState Msg : Type}
 /-- **Spend-linking lower bound:** against every simulator `S`, the emission probability of client
 `c1`'s spend activation is at most the sum of the distinguishing advantages of the two
 spend-linking environments. -/
-theorem emitProb_le_advantage_add (P : PlainACTProtocol n LState Msg) (mc cb : ℕ → ℕ)
+public theorem emitProb_le_advantage_add (P : PlainACTProtocol n LState Msg) (mc cb : ℕ → ℕ)
     (pre : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (ℕ × ℕ)) {ctx : List Bool}
     {dmax d : ℕ} (hpre : ∀ κ z, ProbOracleComp.QueriesSatisfy (IssueOnlyQuery ctx dmax) (pre κ z))
     (hd : d ≤ dmax) {c₁ c₂ : Fin (n + 1)} (hne : c₁ ≠ c₂)
@@ -107,7 +105,7 @@ theorem emitProb_le_advantage_add (P : PlainACTProtocol n LState Msg) (mc cb : �
         advantage P.toProtocol (fact n mc cb).toProtocol (dummyAdversary (n + 1) _ _) S ∅
           (spendProbeEnv pre c₁ c₂ ctx d true) κ z := by
   have hR := eval_exec_real_spendProbeEnv_right P pre hne ctx d κ z
-  have hI := eval_exec_fact_spendProbeEnv_swap (mc := mc) (cb := cb) pre hpre hd c₁ c₂ S κ z
+  have hI := eval_exec_fact_spendProbeEnv_swap (mc := mc) (cb := cb) pre (hpre κ z) hd c₁ c₂ S
   unfold emitProb advantage
   rw [hI, hR, Game.advantage_pure_false_left]
   exact (Game.succProbability_le_add_of_advantage_le le_rfl).trans_eq (add_comm _ _)
@@ -115,7 +113,8 @@ theorem emitProb_le_advantage_add (P : PlainACTProtocol n LState Msg) (mc cb : �
 /-- **Quantitative completeness-vs-unlinkability trade-off:** against every simulator `S`, for
 pairwise distinct debits `d j <= dmax` (`j in J`) and follow-up schedules `post` avoiding `c1`,
 `sum_j deliverProb (d j) <= 1 + sum_j (adv_j + adv_j')`. -/
-theorem deliverProb_sum_le_one_add_advantage (P : PlainACTProtocol n LState Msg) (mc cb : ℕ → ℕ)
+public theorem deliverProb_sum_le_one_add_advantage (P : PlainACTProtocol n LState Msg)
+    (mc cb : ℕ → ℕ)
     (pre : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (ℕ × ℕ))
     (post : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (Option (ACTOutput n)))
     {ctx : List Bool} {dmax : ℕ}
@@ -140,7 +139,7 @@ theorem deliverProb_sum_le_one_add_advantage (P : PlainACTProtocol n LState Msg)
 adversary) and of `fact` (simulator `S`) are `(Within, eps)`-indistinguishable and `Within kappa r`
 admits all `2 * |J|` spend-linking tests at auxiliary input `z`, then
 `sum_j deliverProb (d j) <= 1 + 2 * |J| * eps kappa r`. -/
-theorem deliverProb_sum_le_of_indistinguishableWithin {Resource : Type*}
+public theorem deliverProb_sum_le_of_indistinguishableWithin {Resource : Type*}
     (P : PlainACTProtocol n LState Msg) (mc cb : ℕ → ℕ)
     (pre : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (ℕ × ℕ))
     (post : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (Option (ACTOutput n)))
@@ -176,7 +175,7 @@ theorem deliverProb_sum_le_of_indistinguishableWithin {Resource : Type*}
 /-- **Concrete refutation:** no simulator achieves `(Within, eps)`-indistinguishability between
 `P.toProtocol` and `fact` when `1 + 2 * |J| * eps kappa r < sum_j deliverProb (d j)` on admitted
 spend-linking tests. -/
-theorem not_indistinguishableWithin_fact_of_lt {Resource : Type*}
+public theorem not_indistinguishableWithin_fact_of_lt {Resource : Type*}
     (P : PlainACTProtocol n LState Msg) (mc cb : ℕ → ℕ)
     (pre : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (ℕ × ℕ))
     (post : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (Option (ACTOutput n)))
@@ -214,7 +213,7 @@ private theorem cost_query_bind {α : Type}
 /-- **Call budget of the spend-linking environment:** under any cost charging at most `1` per
 external query (for instance `OracleComp.IsQueryBounded` or `ProbOracleComp.IsQueryBounded`), if
 the issuance prefix costs at most `b`, then `spendProbeEnv` costs at most `b + 5`. -/
-theorem isCostBounded_spendProbeEnv
+public theorem isCostBounded_spendProbeEnv
     {cost : ℕ ⊕ ((Fin (n + 1) × ACTInput) ⊕ RoutedNetQ (n + 1) ACTInput (PlainACTNetQ n)) → ℕ}
     (hcost : ∀ q, cost (.inr q) ≤ 1)
     (pre : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (ℕ × ℕ)) (c₁ c₂ : Fin (n + 1))
@@ -233,7 +232,7 @@ theorem isCostBounded_spendProbeEnv
 `fact` if, for some polynomially call-bounded issuance prefix, follow-up schedules avoiding `c1`,
 and pairwise distinct debits `d j <= dmax`, the issuer eventually reports `c1`'s pending spend with
 total probability at least `1 + c` (`0 < c`). -/
-theorem not_realizes_fact (P : PlainACTProtocol n LState Msg) (mc cb : ℕ → ℕ)
+public theorem not_realizes_fact (P : PlainACTProtocol n LState Msg) (mc cb : ℕ → ℕ)
     (pre : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (ℕ × ℕ))
     (post : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (Option (ACTOutput n)))
     {ctx : List Bool} {dmax : ℕ}

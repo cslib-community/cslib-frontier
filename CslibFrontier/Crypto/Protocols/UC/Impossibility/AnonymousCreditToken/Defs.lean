@@ -34,7 +34,8 @@ UC impossibility of the ideal anonymous credit token functionality `fact`
   no anonymous-ingress hybrid (mix, anonymous channel, or trusted relay functionality).
 * **Multi-session.** There are no write-once slots: every activation appends fresh packets and
   every delivery removes exactly the delivered packet, so arbitrarily many issuances and spends can
-  be interleaved (see the closed two-session witness at the end of this file).
+  be interleaved (see the closed two-session witness at the end of
+  `CslibFrontier/Crypto/Protocols/UC/Impossibility/AnonymousCreditToken.lean`).
 
 ## Main definitions
 
@@ -49,8 +50,6 @@ UC impossibility of the ideal anonymous credit token functionality `fact`
   probabilities.
 -/
 
-public section
-
 namespace Cslib.Crypto.Protocols.UC.ACT
 
 open Cslib.Crypto Cslib.Probability
@@ -61,7 +60,7 @@ variable {n : ℕ} {LState Msg : Type}
 /-! ### Network model and protocol class -/
 
 /-- A pending packet on the plain point-to-point network, tagged with its sender `src`. -/
-structure Packet (n : ℕ) (Msg : Type) : Type where
+public structure Packet (n : ℕ) (Msg : Type) : Type where
   /-- Emitting party (visible to the network adversary). -/
   src : Fin (n + 1)
   /-- Destination party (visible to the network adversary). -/
@@ -72,7 +71,7 @@ structure Packet (n : ℕ) (Msg : Type) : Type where
 /-- A plain-network ACT protocol on `fact`'s party interface with local states `LState` and
 payloads `Msg`. Each activation reads and updates only the activated party's local state and emits
 `(destination, payload)` packets. -/
-structure PlainACTProtocol (n : ℕ) (LState Msg : Type) : Type where
+public structure PlainACTProtocol (n : ℕ) (LState Msg : Type) : Type where
   /-- Joint initial local states (correlated setup allowed). -/
   init : ℕ → ProbComp (Fin (n + 1) → LState)
   /-- Party-input transition of party `i`: output, new local state, and emitted packets. -/
@@ -83,52 +82,53 @@ structure PlainACTProtocol (n : ℕ) (LState Msg : Type) : Type where
     ProbComp (LState × List (Fin (n + 1) × Msg))
 
 /-- Global real-world state: all local states and the pending sender-tagged packets. -/
-structure PlainACTState (n : ℕ) (LState Msg : Type) : Type where
+public structure PlainACTState (n : ℕ) (LState Msg : Type) : Type where
   /-- Local state of every party. -/
   loc : Fin (n + 1) → LState
   /-- Pending packets in emission order. -/
   net : List (Packet n Msg)
 
 /-- Network-adversary queries: read routing headers, or deliver packet `idx` to `dst`. -/
-inductive PlainACTNetQ (n : ℕ) : Type
+public inductive PlainACTNetQ (n : ℕ) : Type
   | headers
   | deliver (dst : Fin (n + 1)) (idx : ℕ)
 
 /-- Network-adversary replies: the `(src, dst)` headers of all pending packets, or `ack`. -/
-inductive PlainACTNetR (n : ℕ) : Type
+public inductive PlainACTNetR (n : ℕ) : Type
   | headers (hs : List (Fin (n + 1) × Fin (n + 1)))
   | ack
 
 /-- Tag packets emitted by party `i` with sender `i`. -/
-@[expose] def tagFrom (i : Fin (n + 1)) (out : List (Fin (n + 1) × Msg)) : List (Packet n Msg) :=
+@[expose] public def tagFrom (i : Fin (n + 1)) (out : List (Fin (n + 1) × Msg)) :
+    List (Packet n Msg) :=
   out.map fun (d, m) => ⟨i, d, m⟩
 
 /-- Routing headers `(src, dst)` of the pending packets. -/
-@[expose] def headersOf (net : List (Packet n Msg)) : List (Fin (n + 1) × Fin (n + 1)) :=
+@[expose] public def headersOf (net : List (Packet n Msg)) : List (Fin (n + 1) × Fin (n + 1)) :=
   net.map fun p => (p.src, p.dst)
 
 /-- Apply party `i`'s `onInput` result: update `i`'s local state and append its packets tagged
 with sender `i`. -/
-@[expose] def applyInput (i : Fin (n + 1)) (s : PlainACTState n LState Msg) :
+@[expose] public def applyInput (i : Fin (n + 1)) (s : PlainACTState n LState Msg) :
     Option (ACTOutput n) × LState × List (Fin (n + 1) × Msg) →
       Option (ACTOutput n) × PlainACTState n LState Msg
   | (o, l, out) => (o, ⟨Function.update s.loc i l, s.net ++ tagFrom i out⟩)
 
 /-- Apply party `j`'s `onRecv` result after delivering pending packet `idx`: remove the packet,
 update `j`'s local state, and append `j`'s packets tagged with sender `j`. -/
-@[expose] def applyRecv (j : Fin (n + 1)) (idx : ℕ) (s : PlainACTState n LState Msg) :
+@[expose] public def applyRecv (j : Fin (n + 1)) (idx : ℕ) (s : PlainACTState n LState Msg) :
     LState × List (Fin (n + 1) × Msg) → PlainACTNetR n × PlainACTState n LState Msg
   | (l, out) => (.ack, ⟨Function.update s.loc j l, s.net.eraseIdx idx ++ tagFrom j out⟩)
 
 /-- Party-port transition: run party `i`'s `onInput` on its own local state only. -/
-@[expose] def plainACTOnInput (P : PlainACTProtocol n LState Msg) (κ : ℕ) (i : Fin (n + 1))
+@[expose] public def plainACTOnInput (P : PlainACTProtocol n LState Msg) (κ : ℕ) (i : Fin (n + 1))
     (x : ACTInput) (s : PlainACTState n LState Msg) :
     ProbComp (Option (ACTOutput n) × PlainACTState n LState Msg) :=
   applyInput i s <$> P.onInput κ i x (s.loc i)
 
 /-- Network-port transition: `headers` reveals routing headers only; `deliver dst idx` removes
 pending packet `idx` if it is addressed to `dst` and runs `dst`'s `onRecv`. -/
-@[expose] def plainACTOnNet (P : PlainACTProtocol n LState Msg) (κ : ℕ) (q : PlainACTNetQ n)
+@[expose] public def plainACTOnNet (P : PlainACTProtocol n LState Msg) (κ : ℕ) (q : PlainACTNetQ n)
     (s : PlainACTState n LState Msg) : ProbComp (PlainACTNetR n × PlainACTState n LState Msg) :=
   match q with
   | .headers => pure (.headers (headersOf s.net), s)
@@ -140,7 +140,7 @@ pending packet `idx` if it is addressed to `dst` and runs `dst`'s `onRecv`. -/
     | none => pure (.ack, s)
 
 /-- The UC protocol of a plain-network ACT protocol on `fact`'s party interface. -/
-@[expose] def PlainACTProtocol.toProtocol (P : PlainACTProtocol n LState Msg) :
+@[expose] public def PlainACTProtocol.toProtocol (P : PlainACTProtocol n LState Msg) :
     Protocol (n + 1) ACTInput (ACTOutput n) (PlainACTNetQ n) (PlainACTNetR n) :=
   fun κ _ =>
     { State := PlainACTState n LState Msg
@@ -154,38 +154,38 @@ pending packet `idx` if it is addressed to `dst` and runs `dst`'s `onRecv`. -/
 
 /-- Oracle interface of environments facing `PlainACTProtocol.toProtocol` under the dummy adversary
 (and `fact` under simulators exposing the same interface). -/
-abbrev PlainACTEnvSpec (n : ℕ) :=
+public abbrev PlainACTEnvSpec (n : ℕ) :=
   execSpec (n + 1) ACTInput (ACTOutput n) (RoutedNetQ (n + 1) ACTInput (PlainACTNetQ n))
     (RoutedNetR (ACTOutput n) (PlainACTNetR n))
 
 /-- Run stage `G u1 u2` on successfully issued note handles `(u1, u2)`; output `false` otherwise. -/
-@[expose] def onIssued (G : ℕ → ℕ → ProbOracleComp (PlainACTEnvSpec n) Bool) :
+@[expose] public def onIssued (G : ℕ → ℕ → ProbOracleComp (PlainACTEnvSpec n) Bool) :
     Option (ℕ × ℕ) → ProbOracleComp (PlainACTEnvSpec n) Bool
   | some (u₁, u₂) => G u₁ u₂
   | none => pure false
 
 /-- Note handles of two finalized successful issuances, read off two `pollIssue` replies. -/
-@[expose] def issuedPair : Option (ACTOutput n) → Option (ACTOutput n) → Option (ℕ × ℕ)
+@[expose] public def issuedPair : Option (ACTOutput n) → Option (ACTOutput n) → Option (ℕ × ℕ)
   | some (.issueResult (some u₁)), some (.issueResult (some u₂)) => some (u₁, u₂)
   | _, _ => none
 
 /-- Poll issuance requests `r1` of client `c1` and `r2` of client `c2` and return both note handles
 if both issuances succeeded. -/
-@[expose] def pollNotes (c₁ c₂ : Fin (n + 1)) (r₁ r₂ : ℕ) :
+@[expose] public def pollNotes (c₁ c₂ : Fin (n + 1)) (r₁ r₂ : ℕ) :
     ProbOracleComp (PlainACTEnvSpec n) (Option (ℕ × ℕ)) := do
   let o₁ ← queryParty c₁ (.pollIssue r₁)
   let o₂ ← queryParty c₂ (.pollIssue r₂)
   pure (issuedPair o₁ o₂)
 
 /-- Number of routing headers with sender `c` in a network reply (`0` on any other reply). -/
-@[expose] def senderCount (c : Fin (n + 1)) : RoutedNetR (ACTOutput n) (PlainACTNetR n) → ℕ
+@[expose] public def senderCount (c : Fin (n + 1)) : RoutedNetR (ACTOutput n) (PlainACTNetR n) → ℕ
   | .inr (.headers hs) => hs.countP fun h => decide (h.1 = c)
   | _ => 0
 
 /-- Spend-linking stage: read headers, let client `c1` (`right = false`) or `c2` (`right = true`)
 spend its note with `(ctx, d)`, read headers again, and output whether a new `c1`-sent packet
 appeared. -/
-@[expose] def spendProbeStage (c₁ c₂ : Fin (n + 1)) (ctx : List Bool) (d : ℕ) (right : Bool)
+@[expose] public def spendProbeStage (c₁ c₂ : Fin (n + 1)) (ctx : List Bool) (d : ℕ) (right : Bool)
     (u₁ u₂ : ℕ) : ProbOracleComp (PlainACTEnvSpec n) Bool := do
   let h₀ ← queryAdv (.inr .headers)
   let _ ← queryParty (if right then c₂ else c₁) (.spendReq (if right then u₂ else u₁) ctx d)
@@ -194,7 +194,8 @@ appeared. -/
 
 /-- Spend-linking environment: run the issuance prefix `pre`, poll both issuances, and (if both
 succeeded) run `spendProbeStage`. -/
-@[expose] def spendProbeEnv (pre : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (ℕ × ℕ))
+@[expose] public def spendProbeEnv
+    (pre : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (ℕ × ℕ))
     (c₁ c₂ : Fin (n + 1)) (ctx : List Bool) (d : ℕ) (right : Bool) :
     Environment (n + 1) ACTInput (ACTOutput n) (RoutedNetQ (n + 1) ACTInput (PlainACTNetQ n))
       (RoutedNetR (ACTOutput n) (PlainACTNetR n)) :=
@@ -202,13 +203,13 @@ succeeded) run `spendProbeStage`. -/
     pollNotes c₁ c₂ rs.1 rs.2 >>= onIssued (spendProbeStage c₁ c₂ ctx d right)
 
 /-- Whether a party output is an issuer view of a pending spend with debit `d`. -/
-@[expose] def isPendingSpendOf (d : ℕ) : Option (ACTOutput n) → Bool
+@[expose] public def isPendingSpendOf (d : ℕ) : Option (ACTOutput n) → Bool
   | some (.pendingSpend _ _ d') => decide (d' = d)
   | _ => false
 
 /-- Delivery stage: client `c1` spends its note with `(ctx, d)`, the schedule `post` runs, and the
 stage outputs whether `post`'s final party output is a pending spend with debit `d`. -/
-@[expose] def spendDeliverStage (c₁ : Fin (n + 1)) (ctx : List Bool) (d : ℕ)
+@[expose] public def spendDeliverStage (c₁ : Fin (n + 1)) (ctx : List Bool) (d : ℕ)
     (post : ProbOracleComp (PlainACTEnvSpec n) (Option (ACTOutput n))) (u₁ : ℕ) :
     ProbOracleComp (PlainACTEnvSpec n) Bool := do
   let _ ← queryParty c₁ (.spendReq u₁ ctx d)
@@ -217,7 +218,8 @@ stage outputs whether `post`'s final party output is a pending spend with debit 
 
 /-- Delivery-completeness environment: run `pre`, poll both issuances, and (if both succeeded) run
 `spendDeliverStage` with schedule `post kappa z`. -/
-@[expose] def spendDeliverEnv (pre : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (ℕ × ℕ))
+@[expose] public def spendDeliverEnv
+    (pre : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (ℕ × ℕ))
     (post : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (Option (ACTOutput n)))
     (c₁ c₂ : Fin (n + 1)) (ctx : List Bool) (d : ℕ) :
     Environment (n + 1) ACTInput (ACTOutput n) (RoutedNetQ (n + 1) ACTInput (PlainACTNetQ n))
@@ -227,21 +229,21 @@ stage outputs whether `post`'s final party output is a pending spend with debit 
 
 /-- Issuance-prefix guard: no party input is a `spendReq`, and every `issueReq` uses context `ctx`
 and an amount of at least `dmax`. Adversary queries are unrestricted. -/
-@[expose] def IssueOnlyQuery {AdvQ : Type} (ctx : List Bool) (dmax : ℕ) :
+@[expose] public def IssueOnlyQuery {AdvQ : Type} (ctx : List Bool) (dmax : ℕ) :
     (Fin (n + 1) × ACTInput) ⊕ AdvQ → Prop
   | .inl (_, .spendReq _ _ _) => False
   | .inl (_, .issueReq c a) => c = ctx ∧ dmax ≤ a
   | _ => True
 
 /-- Schedule guard: never activate party `c`, neither by a party input nor by a delivery. -/
-@[expose] def AvoidsQuery (c : Fin (n + 1)) :
+@[expose] public def AvoidsQuery (c : Fin (n + 1)) :
     (Fin (n + 1) × ACTInput) ⊕ RoutedNetQ (n + 1) ACTInput (PlainACTNetQ n) → Prop
   | .inl (i, _) => i ≠ c
   | .inr (.inr (.deliver j _)) => j ≠ c
   | _ => True
 
 /-- Real-world probability that `spendProbeEnv` (with `c1` spending) sees a new `c1`-sent packet. -/
-@[expose] noncomputable def emitProb (P : PlainACTProtocol n LState Msg)
+@[expose] public noncomputable def emitProb (P : PlainACTProtocol n LState Msg)
     (pre : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (ℕ × ℕ)) (c₁ c₂ : Fin (n + 1))
     (ctx : List Bool) (d κ : ℕ) (z : List Bool) : ℝ≥0 :=
   Game.succProbability
@@ -250,7 +252,7 @@ and an amount of at least `dmax`. Adversary queries are unrestricted. -/
 
 /-- Real-world probability that `spendDeliverEnv` sees the issuer report `c1`'s pending spend with
 debit `d`. -/
-@[expose] noncomputable def deliverProb (P : PlainACTProtocol n LState Msg)
+@[expose] public noncomputable def deliverProb (P : PlainACTProtocol n LState Msg)
     (pre : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (ℕ × ℕ))
     (post : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (Option (ACTOutput n)))
     (c₁ c₂ : Fin (n + 1)) (ctx : List Bool) (d κ : ℕ) (z : List Bool) : ℝ≥0 :=

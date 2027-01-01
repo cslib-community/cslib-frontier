@@ -7,11 +7,11 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousCreditToken.Isolation
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousCreditToken.Unlinkability
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.AnonymousCreditToken.Defs
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Crypto.Game.Eval
-import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousCreditToken.Isolation
-import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousCreditToken.Unlinkability
 import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
 import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
 import CslibFrontier.Probability.PMF.Bind
@@ -23,7 +23,7 @@ Against the ideal anonymous credit token functionality `fact` at `C = empty`, th
 environments `spendProbeEnv pre c1 c2 ctx d false` (client `c1` spends) and
 `spendProbeEnv pre c1 c2 ctx d true` (client `c2` spends) have *identical* output distributions for
 every simulator `S`, as long as the issuance prefix `pre` never submits a `spendReq` and only
-submits `issueReq ctx a` with `d <= a` (`IssueOnlyQuery ctx d`).
+submits `issueReq ctx a` with `d <= a` (`IssueOnlyQuery ctx dmax` for some `d <= dmax`).
 
 The proof tracks a prefix invariant (no spend entries, all live notes are delivered, carry context
 `ctx`, refund `0`, and credit at least `d`, and every successful finalized issuance has a live note
@@ -35,9 +35,12 @@ the `0`-error single-spend unlinkability theorem `fact_spendLR_indistinguishable
 
 * `Cslib.Crypto.Protocols.UC.ACT.eval_exec_fact_spendProbeEnv_swap`: exact ideal-world equality of
   the two spend-linking environments against every simulator.
--/
 
-public section
+## Interface lemmas
+
+* `Cslib.Crypto.Protocols.UC.ACT.factRun_issueOnly_spendAdmissible`: trace invariant preserving
+  `ACTState.Inv`, `corrupt = empty`, `spendReqs = []`, and finalized `pollIssue` admissibility.
+-/
 
 namespace Cslib.Crypto.Protocols.UC.ACT
 
@@ -351,17 +354,62 @@ private theorem stage_swap
   rw [Game.advantage_eq_zero_iff, factSpendLRGame_withInit, factSpendLRGame_withInit] at h0
   simpa only [Bool.false_eq_true, ↓reduceIte] using h0
 
+/-- Any `factRun` trace whose party inputs satisfy `IssueOnlyQuery ctx dmax` followed by a
+backdoor-only trace preserves `ACTState.Inv`, `corrupt = empty`, and `spendReqs = []`, and turns
+successful `pollIssue` replies into admissible matched spends. -/
+public theorem factRun_issueOnly_spendAdmissible {ctx : List Bool} {dmax d : ℕ} (hd : d ≤ dmax)
+    (κ : ℕ) (tr₁ tr₂ : List (ACTActivation n))
+    (htr₁ : ∀ i x, .inl (i, x) ∈ tr₁ → IssueOnlyQuery (AdvQ := Empty) ctx dmax (.inl (i, x)))
+    (htr₂ : ∀ i x, .inl (i, x) ∈ tr₂ → False)
+    {c₁ c₂ : Fin (n + 1)} {r₁ r₂ u₁ u₂ : ℕ}
+    (ho₁ : (factOnInput mc cb c₁ (.pollIssue r₁)
+      (factRun mc cb tr₁ ({ secParam := κ, corrupt := ∅ } : ACTState n))).1 =
+        some (.issueResult (some u₁)))
+    (ho₂ : (factOnInput mc cb c₂ (.pollIssue r₂)
+      (factRun mc cb tr₁ ({ secParam := κ, corrupt := ∅ } : ACTState n))).1 =
+        some (.issueResult (some u₂))) :
+    let s₂ := factRun mc cb tr₂
+      (factRun mc cb tr₁ ({ secParam := κ, corrupt := ∅ } : ACTState n))
+    s₂.Inv mc ∧ s₂.corrupt = ∅ ∧ s₂.spendReqs = [] ∧ c₁ ≠ 0 ∧ c₂ ≠ 0 ∧
+      ACTSpendAdmissible mc cb s₂ c₁ u₁ ctx d ∧ ACTSpendAdmissible mc cb s₂ c₂ u₂ ctx d := by
+  have hrun (tr : List (ACTActivation n))
+      (htr : ∀ i x, .inl (i, x) ∈ tr → IssueOnlyQuery (AdvQ := Empty) ctx dmax (.inl (i, x)))
+      {s : ACTState n} (hs : PrefixInv mc cb κ ctx dmax s) :
+      PrefixInv mc cb κ ctx dmax (factRun mc cb tr s) := by
+    induction tr generalizing s with
+    | nil => exact hs
+    | cons ev rest ih =>
+      refine ih (fun i x hm => htr i x (.tail _ hm)) ?_
+      rcases ev with ⟨i, x⟩ | q
+      · exact ⟨hs.1.onInput i x,
+          (factRun_params_and_mono mc cb [.inl (i, x)] s).1.trans hs.2.1,
+          (factRun_params_and_mono mc cb [.inl (i, x)] s).2.1.trans hs.2.2.1,
+          issueOnly_onInput hs.2.2.2 i x (htr i x (.head _))⟩
+      · exact ⟨hs.1.onBackdoor q,
+          (factRun_params_and_mono mc cb [.inr q] s).1.trans hs.2.1,
+          (factRun_params_and_mono mc cb [.inr q] s).2.1.trans hs.2.2.1,
+          issueOnly_onBackdoor hs.2.2.2 q⟩
+  have hs₀ : PrefixInv mc cb κ ctx dmax ({ secParam := κ, corrupt := ∅ } : ACTState n) :=
+    ⟨ACTState.inv_init mc κ ∅, rfl, rfl, ⟨rfl, (fun _ h => nomatch h), (fun _ h => nomatch h)⟩⟩
+  have hs₁ := hrun tr₁ htr₁ hs₀
+  have hs₂ := hrun tr₂ (fun i x hm => (htr₂ i x hm).elim) hs₁
+  obtain ⟨hc₁, hr₁⟩ := factOnInput_pollIssue_fst ho₁
+  obtain ⟨hc₂, hr₂⟩ := factOnInput_pollIssue_fst ho₂
+  exact ⟨hs₂.1, hs₂.2.2.1, hs₂.2.2.2.noSpends, hc₁, hc₂,
+    spendAdmissible_of_finalized hs₂ hd hc₁ (factRun_finalized_issue_eq mc cb tr₂ hr₁),
+    spendAdmissible_of_finalized hs₂ hd hc₂ (factRun_finalized_issue_eq mc cb tr₂ hr₂)⟩
+
 /-- **Ideal-world spend unlinkability of `spendProbeEnv` (`fact`, `C = empty`):** for every
 simulator `S`, every issuance prefix `pre` satisfying `IssueOnlyQuery ctx dmax`, and every debit
 `d <= dmax`, the environments in which client `c1` resp. client `c2` spends have identical output
 distributions. -/
-theorem eval_exec_fact_spendProbeEnv_swap
+public theorem eval_exec_fact_spendProbeEnv_swap
     (pre : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (ℕ × ℕ)) {ctx : List Bool}
-    {dmax d : ℕ} (hpre : ∀ κ z, ProbOracleComp.QueriesSatisfy (IssueOnlyQuery ctx dmax) (pre κ z))
+    {dmax d : ℕ} {κ : ℕ} {z : List Bool}
+    (hpre : ProbOracleComp.QueriesSatisfy (IssueOnlyQuery ctx dmax) (pre κ z))
     (hd : d ≤ dmax) (c₁ c₂ : Fin (n + 1))
     (S : ExecAdversary (n + 1) ACTInput (ACTOutput n) ACTBackQ (ACTBackR n)
-      (RoutedNetQ (n + 1) ACTInput (PlainACTNetQ n)) (RoutedNetR (ACTOutput n) (PlainACTNetR n)))
-    (κ : ℕ) (z : List Bool) :
+      (RoutedNetQ (n + 1) ACTInput (PlainACTNetQ n)) (RoutedNetR (ACTOutput n) (PlainACTNetR n))) :
     (exec (fact n mc cb).toProtocol S ∅ (spendProbeEnv pre c₁ c₂ ctx d false) κ z).eval =
       (exec (fact n mc cb).toProtocol S ∅ (spendProbeEnv pre c₁ c₂ ctx d true) κ z).eval := by
   rw [exec, exec, Machine.eval_run_eq_bind_closeEval, Machine.eval_run_eq_bind_closeEval]
@@ -376,7 +424,7 @@ theorem eval_exec_fact_spendProbeEnv_swap
   dsimp only [spendProbeEnv]
   rw [Machine.closeEval_runFrom_bind, Machine.closeEval_runFrom_bind, PMF.map_bind, PMF.map_bind]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨r₁, r₂⟩, st₁⟩ hx => ?_
-  have hs₁ := prefixInv_of_mem_support S κ (pre κ z) (hpre κ z) h₀ hx
+  have hs₁ := prefixInv_of_mem_support S κ (pre κ z) hpre h₀ hx
   simp only [pollNotes, bind_assoc, pure_bind, closeEval_runFrom_fact_party,
     factOnInput_pollIssue_snd, withFact_self]
   rcases hp : issuedPair (factOnInput mc cb c₁ (.pollIssue r₁) (factOf st₁)).1
