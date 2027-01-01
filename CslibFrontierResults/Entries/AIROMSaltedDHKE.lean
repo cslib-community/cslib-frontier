@@ -43,8 +43,9 @@ register_result "airom-salted-dhke-security" where
     identicalUntilBad_latchHandler yields the tight (P, T)-BF-ROM bound \
     P / (|Salt| * q^2) + Pr[saltedDhkeHitExp] (bfrom_saltedDhke_le_hit) and the query-extraction \
     reduction saltedDhkeHit_le_mul_cdh to saltedDhkeExtractCdhExperiment (running \
-    saltedDhkeCdhExperiment on saltedDhkeToCdh) and averaged Cslib.Crypto.cdhAdvantage on \
-    saltedDhkeToFiniteCdh (bfrom_saltedDhke_le_cdh, bfrom_saltedDhke_le_finiteCdh). Lifting \
+    saltedDhkeCdhExperiment on saltedDhkeToCdh) and averaged saltedDhkeFiniteCdhExperiment \
+    (definitionally Cslib.Crypto.cdhAdvantage on saltedDhkeToFiniteCdh) \
+    (bfrom_saltedDhke_le_cdh, bfrom_saltedDhke_le_finiteCdh). Lifting \
     through airom_to_bfrom_distinguish_exp_of_le with an explicit per-adversary uniform (O, sigma) \
     upper bound yields conditional linear, exponential, and balanced square-root (S, T)-AI-ROM \
     reductions, the unconditional zero-RO-query bound airom_saltedDhke_le_zero_query, and \

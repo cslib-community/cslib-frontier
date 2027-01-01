@@ -32,8 +32,8 @@ matches at most one triple `(a, x, y) in Salt x ZMod q x ZMod q`, giving the bad
 `P / (|Salt| * q ^ 2)`. On remaining triples, resampling `(a, (x * g, y * g), (x * y) * g)`
 preserves `O.toPMF`, and `ProbOracleComp.identicalUntilBad_latchHandler` bounds the distinguishing
 gap by `saltedDhkeHitExp`, or by `T` times `saltedDhkeExtractCdhExperiment` (running
-`saltedDhkeCdhExperiment` on `saltedDhkeToCdh`) / averaged `Cslib.Crypto.cdhAdvantage` on
-`saltedDhkeToFiniteCdh`.
+`saltedDhkeCdhExperiment` on `saltedDhkeToCdh`) / averaged `saltedDhkeFiniteCdhExperiment`
+(definitionally `Cslib.Crypto.cdhAdvantage` on `saltedDhkeToFiniteCdh`).
 
 Because `bfromMaxSucc` ranges over computationally unbounded adversaries, positive-query `AI-ROM`
 bounds are stated as conditional per-adversary reductions taking an explicit uniform `(O, σ)` upper
@@ -276,7 +276,7 @@ public theorem bfrom_saltedDhke_le_finiteCdh
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
         (T : ℝ) * ∑ H : SaltedDhkeDomain Salt G → R, (O.toPMF H).toReal *
           ((Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card R : ℝ)⁻¹ * ∑ k : R,
-            (cdhAdvantage q g (saltedDhkeToFiniteCdh T B H a k) : ℝ)) := by
+            (Game.succProbability (saltedDhkeFiniteCdhExperiment q g T B H a k) : ℝ)) := by
   refine (bfrom_saltedDhke_le_cdh g hg O B hB).trans_eq ?_
   congr 2
   rw [Game.coe_succProbability, evalAgainstOracle, Probability.PMF.bind_apply_toReal]

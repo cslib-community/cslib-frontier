@@ -27,7 +27,8 @@ Using domain `SaltedDhkeDomain Salt G = Salt x (G x G) x G`, the module provides
   oracle queries without duplicating generic logging combinators.
 * The `AI-ROM` CDH experiment (`saltedDhkeCdhExperiment`), the query-extraction reduction
   `saltedDhkeToCdh` (packaged as `saltedDhkeExtractCdhExperiment`), and its oracle-free counterpart
-  `saltedDhkeToFiniteCdh` targeting `Cslib.Crypto.cdhExperiment` / `Cslib.Crypto.cdhAdvantage`.
+  `saltedDhkeToFiniteCdh` targeting `Cslib.Crypto.cdhExperiment` (packaged as
+  `saltedDhkeFiniteCdhExperiment`).
 * Query-bound and `PMF`-level unfolding lemmas for the active experiments and reductions.
 -/
 
@@ -176,6 +177,17 @@ table `H`, salt `a`, and session key `k` inside `saltedDhkeToCdh`. -/
       ProbOracleComp (fun _ : SaltedDhkeDomain Salt G => R) Bool) :
     ProbOracleComp (fun _ : SaltedDhkeDomain Salt G => R) Bool :=
   saltedDhkeCdhExperiment q g (saltedDhkeToCdh T B)
+
+/-- Oracle-free CDH game evaluating `Cslib.Crypto.cdhExperiment q g` on
+`saltedDhkeToFiniteCdh T B H a k`; its `Game.succProbability` equals
+`Cslib.Crypto.cdhAdvantage q g (saltedDhkeToFiniteCdh T B H a k)` definitionally. -/
+@[expose] public noncomputable def saltedDhkeFiniteCdhExperiment {Salt G R : Type}
+    [AddCommGroup G] [DecidableEq G]
+    (q : ℕ) [NeZero q] [Module (ZMod q) G] (g : G) (T : ℕ)
+    (B : SaltedDhkeChallenge Salt G R →
+      ProbOracleComp (fun _ : SaltedDhkeDomain Salt G => R) Bool)
+    (H : SaltedDhkeDomain Salt G → R) (a : Salt) (k : R) : Game :=
+  ProbComp.eval (cdhExperiment q g (saltedDhkeToFiniteCdh T B H a k))
 
 /-! ### Query Bounds -/
 
