@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.Additive.BogolyubovRuzsa.LargeSpectrum
+public import CslibFrontier.Foundations.Combinatorics.Additive.DiffRep
 public import Mathlib.Algebra.Group.Pointwise.Finset.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.LinearAlgebra.Dimension.Finrank
@@ -53,8 +54,6 @@ error):
 
 ## Main definitions
 
-* `Cslib.Combinatorics.Additive.BogolyubovRuzsa.diffRep`: difference representation count
-  `R_A^-(x) = #{(a, b) ∈ A × A | a - b = x}`.
 * `Cslib.Combinatorics.Additive.BogolyubovRuzsa.siftedSet`: shifted intersection
   `{a ∈ A | ∀ i, a - s i ∈ A}`.
 * `Cslib.Combinatorics.Additive.BogolyubovRuzsa.densSubspace`,
@@ -93,9 +92,9 @@ error):
 * T. Sanders, *On the Bogolyubov-Ruzsa lemma*, Analysis & PDE 5(3):627-655 (2012), Lemma A.4
   (arXiv:1011.0107v2).
 * M.-C. Chang, *A polynomial bound in Freiman's theorem*, Duke Math. J. 113(3):399-419 (2002).
-* Directly reuses `LargeSpectrum.lean` and transitive `Foundations/` modules by Samuel Schlesinger
-  (`ZModTwo`) and Christian Reitwiessner and Samuel Schlesinger (`ZModSpace`,
-  `DotProductOrthogonal`).
+* Directly reuses `DiffRep.lean` (by Edward Lockhart and Samuel Schlesinger), `LargeSpectrum.lean`,
+  and transitive `Foundations/` modules by Samuel Schlesinger (`ZModTwo`) and Christian
+  Reitwiessner and Samuel Schlesinger (`ZModSpace`, `DotProductOrthogonal`).
 -/
 
 public section
@@ -207,58 +206,6 @@ end WeightedPigeonhole
 section CountingSifting
 
 variable {G : Type*} [AddCommGroup G] [DecidableEq G]
-
-/-- Difference representation count `R_A^-(x) = #{(a, b) ∈ A × A | a - b = x}`. -/
-def diffRep (A : Finset G) (x : G) : ℕ :=
-  ((A ×ˢ A).filter fun p => p.1 - p.2 = x).card
-
-/-- Defining equation for `diffRep`. -/
-theorem diffRep_eq_card (A : Finset G) (x : G) :
-    diffRep A x = ((A ×ˢ A).filter fun p => p.1 - p.2 = x).card := by
-  rfl
-
-/-- Empty set has zero difference representations. -/
-@[simp, scoped grind =]
-theorem diffRep_empty (x : G) : diffRep (∅ : Finset G) x = 0 := by
-  simp [diffRep_eq_card]
-
-/-- Difference representations of `0` count elements of `A`. -/
-@[simp, scoped grind =]
-theorem diffRep_zero (A : Finset G) : diffRep A 0 = A.card := by
-  rw [diffRep_eq_card]
-  refine Finset.card_bij (fun p _ => p.1)
-    (fun p hp => (Finset.mem_product.mp (Finset.mem_filter.mp hp).1).1)
-    (fun p₁ hp₁ p₂ hp₂ h => ?_) (fun a ha => ⟨(a, a), ?_, rfl⟩)
-  · have h1 := sub_eq_zero.mp (Finset.mem_filter.mp hp₁).2
-    have h2 := sub_eq_zero.mp (Finset.mem_filter.mp hp₂).2
-    exact Prod.ext h (h1.symm.trans (h.trans h2))
-  · exact Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨ha, ha⟩, sub_self a⟩
-
-/-- Elements outside `A - A` have zero difference representations. -/
-theorem diffRep_eq_zero_of_not_mem_sub {A : Finset G} {x : G} (hx : x ∉ A - A) :
-    diffRep A x = 0 := by
-  rw [diffRep_eq_card, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-  intro p hp hsub
-  obtain ⟨hp1, hp2⟩ := Finset.mem_product.mp hp
-  exact hx (Finset.mem_sub.mpr ⟨p.1, hp1, p.2, hp2, hsub⟩)
-
-/-- Double sum of `f (a - b)` over `A × A` grouped by difference `x ∈ A - A`. -/
-theorem sum_diffRep_mul_eq_double_sum (A : Finset G) (f : G → ℝ) :
-    ∑ x ∈ A - A, (diffRep A x : ℝ) * f x = ∑ a ∈ A, ∑ b ∈ A, f (a - b) := by
-  rw [← Finset.sum_product']
-  have hmap : ∀ p ∈ A ×ˢ A, p.1 - p.2 ∈ A - A := fun p hp =>
-    Finset.mem_sub.mpr ⟨p.1, (Finset.mem_product.mp hp).1, p.2, (Finset.mem_product.mp hp).2, rfl⟩
-  rw [← Finset.sum_fiberwise_of_maps_to hmap]
-  refine Finset.sum_congr rfl fun x _ => ?_
-  rw [diffRep_eq_card, ← nsmul_eq_mul, ← Finset.sum_const]
-  exact (Finset.sum_congr rfl fun p hp => congrArg f (Finset.mem_filter.mp hp).2).symm
-
-/-- Difference representations sum to `|A|²`. -/
-theorem sum_diffRep_eq_card_sq (A : Finset G) :
-    ∑ x ∈ A - A, diffRep A x = A.card ^ 2 := by
-  have h := sum_diffRep_mul_eq_double_sum A (fun _ => (1 : ℝ))
-  simp only [mul_one, Finset.sum_const, nsmul_eq_mul, ← sq] at h
-  exact_mod_cast h
 
 /-- Shifted intersection `A ∩ (A + s 0) ∩ ... ∩ (A + s (m - 1)) = {a ∈ A | ∀ i, a - s i ∈ A}`. -/
 def siftedSet (A : Finset G) {m : ℕ} (s : Fin m → G) : Finset G :=
