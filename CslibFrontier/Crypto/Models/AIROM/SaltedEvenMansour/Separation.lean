@@ -12,7 +12,6 @@ import CslibFrontier.Crypto.Models.AIROM.SaltedEvenMansour.Bounds
 import CslibFrontier.Crypto.Models.AIROM.SaltedEvenMansour.Engine
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.UniformRelabel
@@ -179,29 +178,20 @@ private theorem prob_sum_mem_eq {m : ℕ} (hm : 1 ≤ m) (s : Finset (BitString 
     Pr[(PMF.uniformOfFintype (BitString m → BitString m)).bind
         fun f => PMF.pure (decide (f 0 + f diffStep ∈ s))] =
       (s.card : ℝ) / (2 : ℝ) ^ m := by
-  have hne : (diffStep (m := m)) ≠ 0 := diffStep_ne_zero hm
-  have hupd : (PMF.uniformOfFintype (BitString m → BitString m)).bind
+  have hsum : (fun f : BitString m → BitString m => f 0 + f diffStep) =
+      fun f => ∑ i ∈ ({0, diffStep} : Finset (BitString m)), f i :=
+    funext fun f => (Finset.sum_pair (diffStep_ne_zero hm).symm).symm
+  have hmap : (PMF.uniformOfFintype (BitString m → BitString m)).map
+      (fun f => f 0 + f diffStep) = PMF.uniformOfFintype (BitString m) := by
+    rw [hsum]
+    exact Probability.PMF.uniformOfFintype_map_sum _ ⟨0, Finset.mem_insert_self _ _⟩
+  have hbind : (PMF.uniformOfFintype (BitString m → BitString m)).bind
         (fun f => PMF.pure (decide (f 0 + f diffStep ∈ s))) =
-      (PMF.uniformOfFintype (BitString m → BitString m)).bind fun f =>
-        (PMF.uniformOfFintype (BitString m)).bind fun y =>
-          PMF.pure (decide (f 0 + y ∈ s)) := by
-    conv_lhs => rw [← Probability.PMF.uniformOfFintype_update (diffStep (m := m))]
-    simp only [pmf_norm, Function.comp_def,
-      Function.update_of_ne hne.symm, Function.update_self]
-    rw [PMF.bind_comm]
-  rw [hupd, Probability.PMF.bind_apply_toReal]
-  have hinner (f : BitString m → BitString m) :
-      Pr[(PMF.uniformOfFintype (BitString m)).bind fun y => PMF.pure (decide (f 0 + y ∈ s))] =
-        (s.card : ℝ) / (2 : ℝ) ^ m := by
-    rw [Probability.PMF.uniformOfFintype_bind_add_left (f 0) fun y => PMF.pure (decide (y ∈ s)),
-      Probability.PMF.bind_apply_toReal]
-    simp only [Probability.PMF.uniformOfFintype_apply_toReal, BitString.card, Nat.cast_pow,
-      Nat.cast_ofNat, PMF.pure_apply]
-    trans ((∑ y : BitString m, if y ∈ s then (1 : ℝ) else 0) / (2 : ℝ) ^ m)
-    · rw [Finset.sum_div]
-      refine Finset.sum_congr rfl fun y _ => by by_cases hy : y ∈ s <;> simp [hy, div_eq_inv_mul]
-    · simp
-  simp_rw [hinner, ← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
+      (PMF.uniformOfFintype (BitString m)).bind fun y => PMF.pure (decide (y ∈ s)) := by
+    rw [← hmap, PMF.bind_map]
+    rfl
+  rw [hbind, Probability.PMF.bind_apply_toReal]
+  simp [PMF.pure_apply, eq_comm (a := true), apply_ite ENNReal.toReal, div_eq_mul_inv, mul_comm]
 
 private theorem prob_sum_mem_le_half {m : ℕ} (hm : 1 ≤ m) {s : Finset (BitString m)}
     (hs : 2 * s.card ≤ 2 ^ m) :

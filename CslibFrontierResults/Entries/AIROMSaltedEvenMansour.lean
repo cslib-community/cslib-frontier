@@ -70,8 +70,8 @@ register_result "airom-salted-even-mansour-bounds" where
     to general (P >= 1, slack > 0) and balanced square-root AI-ROM PRF bounds (valid for all \
     S, q, T, m including q = 0 and T = 0). Reparameterizing k2 = k1 + c via shiftAdv reduces \
     two-key salted Even-Mansour H(a, x + k1) + k2 to the single-key bounds. Asymptotic \
-    Negligible corollaries hold for polynomially bounded (q, T) whenever eventually \
-    (S n + n + 1) * 2^n <= |Salt n| * 2^(m n) and n <= m n."
+    Negligible corollaries hold for polynomially bounded (q, T) whenever \
+    S n / (|Salt n| * 2^(m n)) is negligible and eventually n <= m n."
 
 register_result "airom-salted-even-mansour-separation" where
   title := "Unsalted preprocessing attack and salted separation for Even-Mansour in AI-ROM"
