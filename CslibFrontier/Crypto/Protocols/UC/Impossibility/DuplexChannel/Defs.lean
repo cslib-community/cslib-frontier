@@ -16,8 +16,8 @@ public import CslibFrontier.Crypto.Protocols.UC.Impossibility.MultiPartyPlain.De
 This module specializes the `(In Out : Type)`-polymorphic plain-model `n`-party impossibility
 engine (`CslibFrontier/Crypto/Protocols/UC/Impossibility/MultiPartyPlain/Defs.lean`) at `n = 2`
 to `fauthDuplex dom` (`In := AuthInput`, `Out := List Bool`), defining `PlainDuplexProtocol`,
-`PlainDuplexNetQ`, `DuplexScenario`, `DuplexAdv`, `DuplexEnv`, delivery acceptance predicates
-(`hasDeliveredWord`, `hasAnyWord`), and input commitment predicates (`DuplexCommittedTo`).
+`PlainDuplexNetQ`, `DuplexScenario`, `DuplexAdv`, `DuplexEnv`, and input commitment predicate
+(`DuplexCommittedTo`).
 
 ## Main definitions
 
@@ -26,8 +26,7 @@ to `fauthDuplex dom` (`In := AuthInput`, `Out := List Bool`), defining `PlainDup
   `MultiPartyPlain.PlainNetProtocol 2`, `PlainNetQ 2`, and `PlainNetScenario 2`.
 * `Cslib.Crypto.Protocols.UC.DuplexChannel.DuplexAdv`, `DuplexEnv`: adversary and environment
   abbreviations matching `fauthDuplex` and `PlainDuplexNetQ`.
-* `Cslib.Crypto.Protocols.UC.DuplexChannel.hasDeliveredWord`, `hasAnyWord`,
-  `DuplexCommittedTo`: word-delivery acceptance predicates and sender-slot commitment constraint.
+* `Cslib.Crypto.Protocols.UC.DuplexChannel.DuplexCommittedTo`: sender-slot commitment constraint.
 -/
 
 namespace Cslib.Crypto.Protocols.UC.DuplexChannel
@@ -59,16 +58,6 @@ public abbrev DuplexEnv (Msg : Type) :=
   Environment 2 AuthInput (List Bool)
     (RoutedNetQ 2 AuthInput (PlainDuplexNetQ Msg))
     (RoutedNetR (List Bool) (Option Msg))
-
-/-- Acceptance predicate checking whether a `recv` output equals `some w`. -/
-@[expose] public def hasDeliveredWord (w : List Bool) : Option (List Bool) → Bool
-  | some w' => decide (w' = w)
-  | none => false
-
-/-- Acceptance predicate checking whether a `recv` output is `some _`. -/
-@[expose] public def hasAnyWord : Option (List Bool) → Bool
-  | some _ => true
-  | none => false
 
 /-- Predicate constraining an `AuthInput` issued by sender `owner` so that it never submits any
 word other than `w0`. -/

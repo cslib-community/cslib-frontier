@@ -27,16 +27,12 @@ register_result "uc-impossibility-duplex-channel" where
     advantage_mitmEnv_eq_mul,
     not_emulatesDummyWithin_fauthDuplex_forge,
     not_realizesWithin_fauthDuplex_forge,
-    not_realizes_fauthDuplex_forge,
-    not_emulatesDummyWithin_fauthDuplex_tamper,
-    not_realizesWithin_fauthDuplex_tamper,
-    not_realizes_fauthDuplex_tamper
+    not_realizes_fauthDuplex_forge
   ]
   corollaries := [
     TypedPush.not_plainDuplex_forge_typedPush_indistinguishableWithin_of_lt,
     TypedPush.not_plainDuplex_tamper_typedPush_indistinguishableWithin_of_lt,
-    TypedPush.not_plainDuplex_forge_typedPush_negligible,
-    TypedPush.not_plainDuplex_tamper_typedPush_negligible
+    TypedPush.not_plainDuplex_forge_typedPush_negligible
   ]
   review := .recorded
   scope := "Original formalization (original := true, sources := []) proving plain-model \
@@ -50,11 +46,11 @@ register_result "uc-impossibility-duplex-channel" where
     the library's statistical call-bounded static-corruption UC model (Realizes / RealizesWithin, \
     not strict-PPT computational UC) plus a UC.TypedPush pull-bridge lift via ucTypedPushGame \
     (not native PushComponent participants outside the pull-bridge embedding). Provides two \
-    C = empty dummy-adversary attacks: (1) single-session forgery (forgeEnv), where sender != \
-    target never sends; and (2) two-session active MITM substitution (mitmEnv), where Session A \
-    commits owner at most to w0 and Session B rejects none and some w0 at target (without \
-    requiring dom k (w0 k) = true). Ideal executions evaluate unconditionally to PMF.pure false \
-    for every unbounded simulator S and ideal fuel schedule fuelI; asymptotic impossibility \
-    requires only non-negligible completeness and eventual call/scenario bounds. Includes closed \
-    private witnesses for ideal fauthDuplex honesty (dir = 0, 1), deterministic forwarding, \
-    fractional 1/2 forwarding, rejecting 0, and a two-phase random-mask handshake."
+    C = empty dummy-adversary attacks: (1) single-session forgery (forgeEnv), where target's \
+    peer (1 - target) never sends; and (2) two-session active MITM substitution (mitmEnv), where \
+    Session A commits owner at most to w0 and Session B rejects none and some w0 at target \
+    (without requiring dom k w0 = true). Ideal executions evaluate unconditionally to \
+    PMF.pure false for every unbounded simulator S and ideal fuel schedule fuelI; asymptotic \
+    impossibility requires only non-negligible completeness and eventual call/scenario bounds. \
+    Includes closed private witnesses for ideal fauthDuplex honesty (dir = 0, 1), deterministic \
+    forwarding, fractional 1/2 forwarding, rejecting 0, and a two-phase random-mask handshake."

@@ -27,8 +27,8 @@ both directions (`0 -> 1` and `1 -> 0`).
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.DuplexChannel.eval_exec_fauthDuplex_forgeEnv_eq_pure_false`:
-  single-session forgery (`forgeEnv`, `sender != (sc k).target`, `(sc k).pred none = false`)
-  always outputs `false` against `fauthDuplex dom`.
+  single-session forgery (`forgeEnv`, `(sc k).pred none = false`) always outputs `false` against
+  `fauthDuplex dom`.
 * `Cslib.Crypto.Protocols.UC.DuplexChannel.eval_exec_fauthDuplex_mitmEnv_eq_pure_false`:
   two-session MITM message substitution (`mitmEnv`, `owner != target`, `scA` commits `owner` at
   most to `w0`, `scB` rejects `none` and `some w0` at `target`) always outputs `false` against
@@ -41,6 +41,9 @@ open Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.MultiParty
 open Cslib.Probability
 
 /-! ### `fauthDuplex`-specific invariant helpers -/
+
+private theorem fin2_one_sub_ne (t : Fin 2) : 1 - t ≠ t := by
+  fin_cases t <;> decide
 
 private theorem fin2_sub_eq_of_ne {a b : Fin 2} (h : a ≠ b) : 1 - b = a := by
   fin_cases a <;> fin_cases b <;> simp_all
@@ -80,26 +83,26 @@ private theorem duplexSlotInv_onInput_owner (dom : ℕ → List Bool → Bool) (
 /-! ### Main ideal-world zero-acceptance theorems -/
 
 /-- Exact ideal-world single-session forgery theorem: against `fauthDuplex dom` at `C = empty`,
-whenever `sender != (sc k).target` and `(sc k).pred none = false`, every simulator `Sim` (even
-computationally unbounded) makes `forgeEnv` output `false` with probability `1`. -/
+whenever `(sc k).pred none = false`, every simulator `Sim` (even computationally unbounded) makes
+`forgeEnv` output `false` with probability `1`. -/
 public theorem eval_exec_fauthDuplex_forgeEnv_eq_pure_false (dom : ℕ → List Bool → Bool)
     {S Msg : Type} (P : PlainDuplexProtocol S Msg) (sc : ℕ → DuplexScenario)
-    (sender : Fin 2) (Sim : DuplexAdv Msg) (κ : ℕ) (z : List Bool)
-    (hne : sender ≠ (sc κ).target) (hpred : (sc κ).pred none = false) :
+    (Sim : DuplexAdv Msg) (κ : ℕ) (z : List Bool) (hpred : (sc κ).pred none = false) :
     (exec (fauthDuplex dom).toProtocol Sim ∅ (forgeEnv P sc) κ z).eval = PMF.pure false := by
   refine exec_ideal_forgeEnv_eq_pure_false_of_pure (fauthDuplex dom) P sc Sim κ z
     { secParam := κ } rfl (DuplexState.input dom) DuplexState.backdoor
     (fun _ _ _ => rfl) (fun _ _ => rfl)
-    (fun s => (s.get sender).msg = none) (fun _ => True)
-    (by fin_cases sender <;> rfl)
-    (fun p _ _ s hs => (duplexSlot_onInput_ne dom hne.symm p.2 s).trans hs)
-    (fun bq s hs => (duplexSlot_onBackdoor_msg sender bq s).trans hs)
+    (fun s => (s.get (1 - (sc κ).target)).msg = none) (fun _ => True)
+    (by generalize (sc κ).target = t; fin_cases t <;> rfl)
+    (fun p _ _ s hs =>
+      (duplexSlot_onInput_ne dom (fin2_one_sub_ne (sc κ).target).symm p.2 s).trans hs)
+    (fun bq s hs => (duplexSlot_onBackdoor_msg (1 - (sc κ).target) bq s).trans hs)
     (fun s hs _ => by
       cases hp : (sc κ).poll with
       | send _ => exact hpred
       | recv =>
         dsimp only [DuplexState.input]
-        rw [fin2_sub_eq_of_ne hne, AuthSlot.read, hs]
+        rw [AuthSlot.read, hs]
         simp [hpred])
     (fun _ _ _ _ _ _ => trivial)
 
@@ -199,7 +202,7 @@ private example (dir : Fin 2) :
           postSched := [(dir, 1 - dir)]
           target := 1 - dir
           poll := .recv
-          pred := hasDeliveredWord [true] }) 0 []).eval = PMF.pure true := by
+          pred := fun o => decide (o = some [true]) }) 0 []).eval = PMF.pure true := by
   have hInit : (idealDeliverM dir).init = pure (idealDeliverSt dir { secParam := 0 }) :=
     execMachine_ideal_init_of_pure_pair (fauthDuplex (fun _ _ => true)) (idealDeliverSim dir)
       0 ∅ rfl rfl
@@ -212,6 +215,6 @@ private example (dir : Fin 2) :
   dsimp only
   rw [pure_bind, idealDeliver_stepIn, Machine.runFrom_pure]
   fin_cases dir <;> simp [DuplexState.input, DuplexState.backdoor, AuthSlot.submit,
-    AuthSlot.release, AuthSlot.read, hasDeliveredWord]
+    AuthSlot.release, AuthSlot.read]
 
 end Cslib.Crypto.Protocols.UC.DuplexChannel

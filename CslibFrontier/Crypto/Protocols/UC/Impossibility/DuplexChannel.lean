@@ -31,15 +31,15 @@ Note: `fauthDuplex` provides authenticity and integrity (not confidentiality, as
 
 ## Attacks and quantitative trade-offs
 
-1. **Single-session forgery (`forgeEnv`):** for any sender `sender != (sc k).target` and any
-   predicate satisfying `(sc k).pred none = false`, `forgeEnv` keeps only `(sc k).target` active and
-   simulates `sender` locally over unauthenticated `step`/`deliver` queries. Real probability equals
-   `P.acceptProb` (matching `honestEnv`). Ideal probability against `fauthDuplex dom` at
+1. **Single-session forgery (`forgeEnv`):** for any predicate satisfying
+   `(sc k).pred none = false`, `forgeEnv` keeps only `(sc k).target` active and simulates its peer
+   `1 - (sc k).target` locally over unauthenticated `step`/`deliver` queries. Real probability
+   equals `P.acceptProb` (matching `honestEnv`). Ideal probability against `fauthDuplex dom` at
    `C = empty` is `0` (`PMF.pure false`) for every unbounded simulator `Sim`, giving exact
    advantage `P.acceptProb`.
 2. **Two-session MITM message substitution (`mitmEnv`):** for any `owner != target` (`Fin 2`),
-   Session A commits `owner` at most to `w0 k` while Session B rejects both `none` and `some (w0 k)`
-   at `target` (without requiring `dom k (w0 k) = true`). Real joint probability is
+   Session A commits `owner` at most to `w0` while Session B rejects both `none` and `some w0` at
+   `target` (without requiring `dom k w0 = true`). Real joint probability is
    `P.acceptProb (scA k) * P.acceptProb (scB k)`; ideal probability against `fauthDuplex dom` at
    `C = empty` is `0` (`PMF.pure false`) for every unbounded `Sim`, giving exact advantage
    `P.acceptProb (scA k) * P.acceptProb (scB k)`.
@@ -63,10 +63,8 @@ Note: `fauthDuplex` provides authenticity and integrity (not confidentiality, as
 * `Cslib.Crypto.Protocols.UC.DuplexChannel.advantage_forgeEnv_eq_acceptProb`,
   `advantage_mitmEnv_eq_mul`: exact quantitative advantage identities.
 * `Cslib.Crypto.Protocols.UC.DuplexChannel.not_emulatesDummyWithin_fauthDuplex_forge`,
-  `not_realizesWithin_fauthDuplex_forge`, `not_realizes_fauthDuplex_forge`,
-  `not_emulatesDummyWithin_fauthDuplex_tamper`, `not_realizesWithin_fauthDuplex_tamper`,
-  `not_realizes_fauthDuplex_tamper`: concrete single-`k` and sharp asymptotic statistical UC
-  impossibility theorems against `fauthDuplex dom`.
+  `not_realizesWithin_fauthDuplex_forge`, `not_realizes_fauthDuplex_forge`: concrete single-`k`
+  and sharp asymptotic statistical UC impossibility theorems against `fauthDuplex dom`.
 -/
 
 namespace Cslib.Crypto.Protocols.UC.DuplexChannel
@@ -80,29 +78,28 @@ open scoped NNReal ENNReal
 /-- Exact single-session forgery advantage at `C = empty` equals `P.acceptProb` for every simulator
 `Sim` (even computationally unbounded). -/
 public theorem advantage_forgeEnv_eq_acceptProb {S Msg : Type} (dom : ℕ → List Bool → Bool)
-    (P : PlainDuplexProtocol S Msg) (sc : ℕ → DuplexScenario) (sender : Fin 2)
-    (Sim : DuplexAdv Msg) (κ : ℕ) (z : List Bool) (hne : sender ≠ (sc κ).target)
-    (hpred : (sc κ).pred none = false) :
+    (P : PlainDuplexProtocol S Msg) (sc : ℕ → DuplexScenario) (Sim : DuplexAdv Msg) (κ : ℕ)
+    (z : List Bool) (hpred : (sc κ).pred none = false) :
     advantage P.toProtocol (fauthDuplex dom).toProtocol (dummyAdversary 2 _ _) Sim ∅
         (forgeEnv P sc) κ z = P.acceptProb κ (sc κ) :=
   advantage_forgeEnv_eq_acceptProb_of_ideal_false (fauthDuplex dom) P sc Sim κ z
-    (eval_exec_fauthDuplex_forgeEnv_eq_pure_false dom P sc sender Sim κ z hne hpred)
+    (eval_exec_fauthDuplex_forgeEnv_eq_pure_false dom P sc Sim κ z hpred)
 
 /-- Exact two-session MITM message-substitution advantage at `C = empty` equals
 `P.acceptProb (scA k) * P.acceptProb (scB k)` for every simulator `Sim` (even unbounded), without
-requiring `dom k (w0 k) = true`. -/
+requiring `dom k w0 = true`. -/
 public theorem advantage_mitmEnv_eq_mul {S Msg : Type} (dom : ℕ → List Bool → Bool)
     (P : PlainDuplexProtocol S Msg) (owner target : Fin 2)
-    (scA scB : ℕ → DuplexScenario) (w₀ : ℕ → List Bool) (Sim : DuplexAdv Msg)
+    (scA scB : ℕ → DuplexScenario) (w₀ : List Bool) (Sim : DuplexAdv Msg)
     (κ : ℕ) (z : List Bool) (hne : owner ≠ target) (htB : (scB κ).target = target)
-    (hpredB0 : (scB κ).pred none = false) (hpredB1 : (scB κ).pred (some (w₀ κ)) = false)
-    (hA : ∀ q ∈ (scA κ).inputs, q.1 = owner → DuplexCommittedTo (w₀ κ) q.2)
-    (hPollA : (scA κ).target = owner → DuplexCommittedTo (w₀ κ) (scA κ).poll) :
+    (hpredB0 : (scB κ).pred none = false) (hpredB1 : (scB κ).pred (some w₀) = false)
+    (hA : ∀ q ∈ (scA κ).inputs, q.1 = owner → DuplexCommittedTo w₀ q.2)
+    (hPollA : (scA κ).target = owner → DuplexCommittedTo w₀ (scA κ).poll) :
     advantage P.toProtocol (fauthDuplex dom).toProtocol (dummyAdversary 2 _ _) Sim ∅
         (mitmEnv P owner target scA scB) κ z =
       P.acceptProb κ (scA κ) * P.acceptProb κ (scB κ) :=
   advantage_mitmEnv_eq_mul_of_ideal_false (fauthDuplex dom) P hne scA scB Sim κ z
-    (eval_exec_fauthDuplex_mitmEnv_eq_pure_false dom P owner target scA scB (w₀ κ) Sim κ z
+    (eval_exec_fauthDuplex_mitmEnv_eq_pure_false dom P owner target scA scB w₀ Sim κ z
       hne htB hpredB0 hpredB1 hA hPollA)
 
 /-! ### Concrete single-`k` and sharp asymptotic UC impossibility -/
@@ -112,125 +109,47 @@ forgery (`forgeEnv`). Requires pointwise call bounds only at `k` and only on loc
 sender steps. -/
 public theorem not_emulatesDummyWithin_fauthDuplex_forge {S Msg : Type}
     (dom : ℕ → List Bool → Bool) (P : PlainDuplexProtocol S Msg) (sc : DuplexScenario)
-    (sender : Fin 2) (pD q : Polynomial ℕ) (err : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
-    {tInit tStep : ℕ}
+    (pD q : Polynomial ℕ) (err : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ) {tInit tStep : ℕ}
     (hInit : ∀ i, i ≠ sc.target → (P.init κ i).IsQueryBounded tInit)
     (hStep : SessionStepBounded P κ sc.target sc tStep)
-    (hq : tInit + sc.queryBound * (tStep + 1) ≤ q.eval κ)
-    (hne : sender ≠ sc.target) (hpred : sc.pred none = false)
+    (hq : tInit + sc.queryBound * (tStep + 1) ≤ q.eval κ) (hpred : sc.pred none = false)
     (hgap : err q κ < P.acceptProb κ sc) :
     ¬ EmulatesDummyWithin P.toProtocol (fauthDuplex dom).toProtocol pD err :=
   not_emulatesDummyWithin_forgeEnv (fauthDuplex dom) P sc pD q err κ hInit hStep
     (by simpa only [Nat.reduceSub, Nat.one_mul] using hq)
-    (fun Sim => eval_exec_fauthDuplex_forgeEnv_eq_pure_false dom P (fun _ => sc) sender Sim κ []
-      hne hpred) hgap
+    (fun Sim => eval_exec_fauthDuplex_forgeEnv_eq_pure_false dom P (fun _ => sc) Sim κ [] hpred)
+    hgap
 
 /-- Concrete single-`k` statistical UC impossibility (`RealizesWithin`) via unauthenticated
 forgery (`forgeEnv`). -/
 public theorem not_realizesWithin_fauthDuplex_forge {S Msg : Type}
     (dom : ℕ → List Bool → Bool) (P : PlainDuplexProtocol S Msg) (sc : DuplexScenario)
-    (sender : Fin 2) (g q : Polynomial ℕ) (err : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0)
-    (κ : ℕ) {tInit tStep : ℕ}
+    (g q : Polynomial ℕ) (err : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ) {tInit tStep : ℕ}
     (hInit : ∀ i, i ≠ sc.target → (P.init κ i).IsQueryBounded tInit)
     (hStep : SessionStepBounded P κ sc.target sc tStep)
-    (hq : tInit + sc.queryBound * (tStep + 1) ≤ q.eval κ)
-    (hne : sender ≠ sc.target) (hpred : sc.pred none = false)
+    (hq : tInit + sc.queryBound * (tStep + 1) ≤ q.eval κ) (hpred : sc.pred none = false)
     (hgap : err 1 q κ < P.acceptProb κ sc) :
     ¬ RealizesWithin P.toProtocol (fauthDuplex dom) g err :=
   not_realizesWithin_forgeEnv (fauthDuplex dom) P sc g q err κ hInit hStep
     (by simpa only [Nat.reduceSub, Nat.one_mul] using hq)
-    (fun Sim => eval_exec_fauthDuplex_forgeEnv_eq_pure_false dom P (fun _ => sc) sender Sim κ []
-      hne hpred) hgap
+    (fun Sim => eval_exec_fauthDuplex_forgeEnv_eq_pure_false dom P (fun _ => sc) Sim κ [] hpred)
+    hgap
 
 /-- Sharp asymptotic statistical UC impossibility (`Realizes`) via unauthenticated forgery
 (`forgeEnv`): requires only non-negligible completeness and eventual call/scenario bounds. -/
 public theorem not_realizes_fauthDuplex_forge {S Msg : Type} (dom : ℕ → List Bool → Bool)
-    (P : PlainDuplexProtocol S Msg) (sc : ℕ → DuplexScenario) (sender : ℕ → Fin 2)
-    (pInit pStep pB : Polynomial ℕ)
+    (P : PlainDuplexProtocol S Msg) (sc : ℕ → DuplexScenario) (pInit pStep pB : Polynomial ℕ)
     (hInit : ∀ᶠ κ in Filter.atTop,
       ∀ i, i ≠ (sc κ).target → (P.init κ i).IsQueryBounded (pInit.eval κ))
     (hStep : ∀ᶠ κ in Filter.atTop, SessionStepBounded P κ (sc κ).target (sc κ) (pStep.eval κ))
     (hpB : ∀ᶠ κ in Filter.atTop, (sc κ).queryBound ≤ pB.eval κ)
-    (hne : ∀ᶠ κ in Filter.atTop, sender κ ≠ (sc κ).target)
     (hpred : ∀ᶠ κ in Filter.atTop, (sc κ).pred none = false)
     (hacc : ¬ Negligible fun κ => P.acceptProb κ (sc κ)) :
     ¬ Realizes P.toProtocol (fauthDuplex dom) :=
   not_realizes_forgeEnv (fauthDuplex dom) P sc pInit pStep pB hInit hStep hpB
     (fun Sim => by
-      filter_upwards [hne, hpred] with κ h1 h2
-      exact eval_exec_fauthDuplex_forgeEnv_eq_pure_false dom P sc (sender κ) Sim κ [] h1 h2) hacc
-
-/-- Concrete single-`k` statistical impossibility against `dummyAdversary` via two-session MITM
-message substitution (`mitmEnv`). -/
-public theorem not_emulatesDummyWithin_fauthDuplex_tamper {S Msg : Type}
-    (dom : ℕ → List Bool → Bool) (P : PlainDuplexProtocol S Msg) (owner target : Fin 2)
-    (scA scB : DuplexScenario) (w₀ : List Bool) (pD q : Polynomial ℕ)
-    (err : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ) {tInit tStep : ℕ}
-    (hne : owner ≠ target) (htB : scB.target = target)
-    (hpredB0 : scB.pred none = false) (hpredB1 : scB.pred (some w₀) = false)
-    (hA : ∀ x ∈ scA.inputs, x.1 = owner → DuplexCommittedTo w₀ x.2)
-    (hPollA : scA.target = owner → DuplexCommittedTo w₀ scA.poll)
-    (hInitA : ∀ i, i ≠ owner → (P.init κ i).IsQueryBounded tInit)
-    (hInitB : ∀ i, i ≠ target → (P.init κ i).IsQueryBounded tInit)
-    (hStepA : SessionStepBounded P κ owner scA tStep)
-    (hStepB : SessionStepBounded P κ target scB tStep)
-    (hq : 2 * tInit + (scA.queryBound + scB.queryBound) * (tStep + 1) ≤ q.eval κ)
-    (hgap : err q κ < P.acceptProb κ scA * P.acceptProb κ scB) :
-    ¬ EmulatesDummyWithin P.toProtocol (fauthDuplex dom).toProtocol pD err :=
-  not_emulatesDummyWithin_mitmEnv (fauthDuplex dom) P hne scA scB pD q err κ
-    hInitA hInitB hStepA hStepB (by simpa only [Nat.reduceSub, Nat.one_mul] using hq)
-    (fun Sim => eval_exec_fauthDuplex_mitmEnv_eq_pure_false dom P owner target
-      (fun _ => scA) (fun _ => scB) w₀ Sim κ [] hne htB hpredB0 hpredB1 hA hPollA) hgap
-
-/-- Concrete single-`k` statistical UC impossibility (`RealizesWithin`) via two-session MITM
-message substitution (`mitmEnv`). -/
-public theorem not_realizesWithin_fauthDuplex_tamper {S Msg : Type}
-    (dom : ℕ → List Bool → Bool) (P : PlainDuplexProtocol S Msg) (owner target : Fin 2)
-    (scA scB : DuplexScenario) (w₀ : List Bool) (g q : Polynomial ℕ)
-    (err : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ) {tInit tStep : ℕ}
-    (hne : owner ≠ target) (htB : scB.target = target)
-    (hpredB0 : scB.pred none = false) (hpredB1 : scB.pred (some w₀) = false)
-    (hA : ∀ x ∈ scA.inputs, x.1 = owner → DuplexCommittedTo w₀ x.2)
-    (hPollA : scA.target = owner → DuplexCommittedTo w₀ scA.poll)
-    (hInitA : ∀ i, i ≠ owner → (P.init κ i).IsQueryBounded tInit)
-    (hInitB : ∀ i, i ≠ target → (P.init κ i).IsQueryBounded tInit)
-    (hStepA : SessionStepBounded P κ owner scA tStep)
-    (hStepB : SessionStepBounded P κ target scB tStep)
-    (hq : 2 * tInit + (scA.queryBound + scB.queryBound) * (tStep + 1) ≤ q.eval κ)
-    (hgap : err 1 q κ < P.acceptProb κ scA * P.acceptProb κ scB) :
-    ¬ RealizesWithin P.toProtocol (fauthDuplex dom) g err :=
-  not_realizesWithin_mitmEnv (fauthDuplex dom) P hne scA scB g q err κ
-    hInitA hInitB hStepA hStepB (by simpa only [Nat.reduceSub, Nat.one_mul] using hq)
-    (fun Sim => eval_exec_fauthDuplex_mitmEnv_eq_pure_false dom P owner target
-      (fun _ => scA) (fun _ => scB) w₀ Sim κ [] hne htB hpredB0 hpredB1 hA hPollA) hgap
-
-/-- Sharp asymptotic statistical UC impossibility (`Realizes`) via two-session MITM message
-substitution (`mitmEnv`): requires only non-negligible product completeness and eventual
-call/scenario bounds. -/
-public theorem not_realizes_fauthDuplex_tamper {S Msg : Type} (dom : ℕ → List Bool → Bool)
-    (P : PlainDuplexProtocol S Msg) (owner target : Fin 2)
-    (scA scB : ℕ → DuplexScenario) (w₀ : ℕ → List Bool)
-    (pInit pStep pB : Polynomial ℕ) (hne : owner ≠ target)
-    (hInitA : ∀ᶠ κ in Filter.atTop, ∀ i, i ≠ owner → (P.init κ i).IsQueryBounded (pInit.eval κ))
-    (hInitB : ∀ᶠ κ in Filter.atTop, ∀ i, i ≠ target → (P.init κ i).IsQueryBounded (pInit.eval κ))
-    (hStepA : ∀ᶠ κ in Filter.atTop, SessionStepBounded P κ owner (scA κ) (pStep.eval κ))
-    (hStepB : ∀ᶠ κ in Filter.atTop, SessionStepBounded P κ target (scB κ) (pStep.eval κ))
-    (hpB : ∀ᶠ κ in Filter.atTop, (scA κ).queryBound + (scB κ).queryBound ≤ pB.eval κ)
-    (htB : ∀ᶠ κ in Filter.atTop, (scB κ).target = target)
-    (hpredB0 : ∀ᶠ κ in Filter.atTop, (scB κ).pred none = false)
-    (hpredB1 : ∀ᶠ κ in Filter.atTop, (scB κ).pred (some (w₀ κ)) = false)
-    (hA : ∀ᶠ κ in Filter.atTop,
-      ∀ q ∈ (scA κ).inputs, q.1 = owner → DuplexCommittedTo (w₀ κ) q.2)
-    (hPollA : ∀ᶠ κ in Filter.atTop,
-      (scA κ).target = owner → DuplexCommittedTo (w₀ κ) (scA κ).poll)
-    (hacc : ¬ Negligible fun κ => P.acceptProb κ (scA κ) * P.acceptProb κ (scB κ)) :
-    ¬ Realizes P.toProtocol (fauthDuplex dom) :=
-  not_realizes_mitmEnv (fauthDuplex dom) P hne scA scB pInit pStep pB
-    hInitA hInitB hStepA hStepB hpB
-    (fun Sim => by
-      filter_upwards [htB, hpredB0, hpredB1, hA, hPollA] with κ h1 h2 h3 h4 h5
-      exact eval_exec_fauthDuplex_mitmEnv_eq_pure_false dom P owner target scA scB (w₀ κ)
-        Sim κ [] hne h1 h2 h3 h4 h5) hacc
+      filter_upwards [hpred] with κ h
+      exact eval_exec_fauthDuplex_forgeEnv_eq_pure_false dom P sc Sim κ [] h) hacc
 
 /-! ### Concrete witness protocols and closed non-vacuous examples -/
 
@@ -261,7 +180,7 @@ private def duplexSc (dir : Fin 2) (w : List Bool) : DuplexScenario :=
     postSched := [(dir, 1 - dir)]
     target := 1 - dir
     poll := .recv
-    pred := hasDeliveredWord w }
+    pred := fun o => decide (o = some w) }
 
 private theorem plainForwardDuplex_acceptProb (dir : Fin 2) (κ : ℕ) (w : List Bool) :
     plainForwardDuplex.acceptProb κ (duplexSc dir w) = 1 := by
@@ -269,7 +188,7 @@ private theorem plainForwardDuplex_acceptProb (dir : Fin 2) (κ : ℕ) (w : List
   simp only [duplexSc, runDirectSched, directSchedStep, directDeliverStep, runDirectInputs,
     pure_bind]
   rw [initMap_pure_eq _ κ {} (fun _ => rfl)]
-  fin_cases dir <;> simp [plainForwardDuplex, hasDeliveredWord, Game.succProbability_pure_true]
+  fin_cases dir <;> simp [plainForwardDuplex, Game.succProbability_pure_true]
 
 private theorem halfDuplex_acceptProb (dir : Fin 2) (κ : ℕ) (w : List Bool) :
     halfDuplex.acceptProb κ (duplexSc dir w) = (1 / 2 : ℝ≥0) := by
@@ -282,11 +201,11 @@ private theorem halfDuplex_acceptProb (dir : Fin 2) (κ : ℕ) (w : List Bool) :
     · simp only [halfDuplex, plainForwardDuplex, List.mem_finRange, ↓reduceIte,
         Function.update_self, pure_bind, bind_assoc, ProbComp.eval_bind]
       refine (congrArg (PMF.bind _) (funext fun coin => ?_)).trans (PMF.bind_pure _)
-      cases coin <;> simp [hasDeliveredWord, Option.orElse]
+      cases coin <;> simp [Option.orElse]
     · simp only [halfDuplex, plainForwardDuplex, List.mem_finRange, ↓reduceIte,
         Function.update_self, pure_bind, bind_assoc, ProbComp.eval_bind]
       refine (congrArg (PMF.bind _) (funext fun coin => ?_)).trans (PMF.bind_pure _)
-      cases coin <;> simp [hasDeliveredWord, Option.orElse]
+      cases coin <;> simp [Option.orElse]
   · simp only [Game.succProbability, ProbComp.eval_uniform, PMF.uniformOfFintype_apply,
       Fintype.card_bool, Nat.cast_ofNat, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat, one_div]
 
@@ -328,42 +247,18 @@ private theorem plainForwardDuplex_stepBounded (κ : ℕ) (active : Fin 2) (sc :
     (fun _ _ _ => OracleComp.IsCostBounded.pure _ 0)
     (fun _ _ _ _ => OracleComp.IsCostBounded.pure _ 0)
 
--- Closed bidirectional (`dir = 0`, `dir = 1`) and two-session tamper witnesses against
--- `fauthDuplex (fun _ _ => true)`.
+-- Closed bidirectional (`dir = 0`, `dir = 1`) forgery witnesses and two-session MITM advantage
+-- witness against `fauthDuplex (fun _ _ => true)`.
 private example :
     ¬ Realizes plainForwardDuplex.toProtocol (fauthDuplex (fun _ _ => true)) ∧
-      ¬ Realizes plainForwardDuplex.toProtocol (fauthDuplex (fun _ _ => true)) := by
-  have hStep0 : ∀ κ active b, SessionStepBounded plainForwardDuplex κ active (duplexSc 0 b) 0 :=
-    fun κ active b => plainForwardDuplex_stepBounded κ active _
-  refine ⟨not_realizes_fauthDuplex_tamper (fun _ _ => true) plainForwardDuplex 0 1
-      (fun _ => duplexSc 0 [false]) (fun _ => duplexSc 0 [true]) (fun _ => [false]) 0 0 8
-      (by decide)
-      (Filter.Eventually.of_forall fun _ _ _ => by
-        rw [Polynomial.eval_zero]
-        exact OracleComp.IsCostBounded.pure _ 0)
-      (Filter.Eventually.of_forall fun _ _ _ => by
-        rw [Polynomial.eval_zero]
-        exact OracleComp.IsCostBounded.pure _ 0)
-      (Filter.Eventually.of_forall fun κ => by
-        rw [Polynomial.eval_zero]
-        exact hStep0 κ 0 [false])
-      (Filter.Eventually.of_forall fun κ => by
-        rw [Polynomial.eval_zero]
-        exact hStep0 κ 1 [true])
-      (Filter.Eventually.of_forall fun _ => by simp [duplexSc, PlainNetScenario.queryBound])
-      (Filter.Eventually.of_forall fun _ => rfl)
-      (Filter.Eventually.of_forall fun _ => rfl)
-      (Filter.Eventually.of_forall fun _ => by decide)
-      (Filter.Eventually.of_forall fun _ q hq _ => by
-        simp only [duplexSc, List.mem_cons, List.not_mem_nil, or_false] at hq
-        rcases hq with rfl
-        rfl)
-      (Filter.Eventually.of_forall fun _ h => absurd h (by decide))
-      (by
-        simp_rw [plainForwardDuplex_acceptProb, mul_one]
-        exact not_negligible_const one_ne_zero),
-    not_realizes_fauthDuplex_forge (fun _ _ => true) plainForwardDuplex
-      (fun _ => duplexSc 1 [true]) (fun _ => 1) 0 0 4
+      ¬ Realizes plainForwardDuplex.toProtocol (fauthDuplex (fun _ _ => true)) ∧
+      (∀ (Sim : DuplexAdv (List Bool)) (κ : ℕ) (z : List Bool),
+        advantage plainForwardDuplex.toProtocol (fauthDuplex (fun _ _ => true)).toProtocol
+            (dummyAdversary 2 _ _) Sim ∅
+            (mitmEnv plainForwardDuplex 0 1
+              (fun _ => duplexSc 0 [false]) (fun _ => duplexSc 0 [true])) κ z = 1) := by
+  refine ⟨not_realizes_fauthDuplex_forge (fun _ _ => true) plainForwardDuplex
+      (fun _ => duplexSc 0 [true]) 0 0 4
       (Filter.Eventually.of_forall fun _ _ _ => by
         rw [Polynomial.eval_zero]
         exact OracleComp.IsCostBounded.pure _ 0)
@@ -371,21 +266,46 @@ private example :
         rw [Polynomial.eval_zero]
         exact plainForwardDuplex_stepBounded κ _ _)
       (Filter.Eventually.of_forall fun _ => by simp [duplexSc, PlainNetScenario.queryBound])
-      (Filter.Eventually.of_forall fun _ => by decide)
       (Filter.Eventually.of_forall fun _ => rfl)
       (by
         simp_rw [plainForwardDuplex_acceptProb]
-        exact not_negligible_const one_ne_zero)⟩
+        exact not_negligible_const one_ne_zero),
+    not_realizes_fauthDuplex_forge (fun _ _ => true) plainForwardDuplex
+      (fun _ => duplexSc 1 [true]) 0 0 4
+      (Filter.Eventually.of_forall fun _ _ _ => by
+        rw [Polynomial.eval_zero]
+        exact OracleComp.IsCostBounded.pure _ 0)
+      (Filter.Eventually.of_forall fun κ => by
+        rw [Polynomial.eval_zero]
+        exact plainForwardDuplex_stepBounded κ _ _)
+      (Filter.Eventually.of_forall fun _ => by simp [duplexSc, PlainNetScenario.queryBound])
+      (Filter.Eventually.of_forall fun _ => rfl)
+      (by
+        simp_rw [plainForwardDuplex_acceptProb]
+        exact not_negligible_const one_ne_zero),
+    fun Sim κ z => by
+      have h := advantage_mitmEnv_eq_mul (fun _ _ => true) plainForwardDuplex 0 1
+        (fun _ => duplexSc 0 [false]) (fun _ => duplexSc 0 [true]) [false] Sim κ z
+        (by decide) rfl rfl (by decide)
+        (fun q hq _ => by
+          simp only [duplexSc, List.mem_cons, List.not_mem_nil, or_false] at hq
+          rcases hq with rfl
+          rfl)
+        (fun ht => absurd ht (by decide))
+      simpa only [plainForwardDuplex_acceptProb, mul_one] using h⟩
 
 -- Closed fractional witness (`0 < 1/2 < 1`, refuting `EmulatesDummyWithin` via `forgeEnv` at
--- `1/4` and via two-session MITM substitution `mitmEnv` at `1/8`).
+-- `1/4` and giving exact MITM advantage `1/4` via `advantage_mitmEnv_eq_mul`).
 private example (dom : ℕ → List Bool → Bool) :
     0 < halfDuplex.acceptProb 0 (duplexSc 0 [true]) ∧
       halfDuplex.acceptProb 0 (duplexSc 0 [true]) < 1 ∧
       ¬ EmulatesDummyWithin halfDuplex.toProtocol (fauthDuplex dom).toProtocol
           0 (fun _ _ => (1 / 4 : ℝ≥0)) ∧
-      ¬ EmulatesDummyWithin halfDuplex.toProtocol (fauthDuplex dom).toProtocol
-          0 (fun _ _ => (1 / 8 : ℝ≥0)) := by
+      (∀ Sim : DuplexAdv (List Bool),
+        advantage halfDuplex.toProtocol (fauthDuplex dom).toProtocol (dummyAdversary 2 _ _) Sim ∅
+            (mitmEnv halfDuplex 0 1
+              (fun _ => duplexSc 0 [false]) (fun _ => duplexSc 0 [true])) 0 [] =
+          (1 / 4 : ℝ≥0)) := by
   have hhalf : ∀ w, halfDuplex.acceptProb 0 (duplexSc 0 w) = (1 / 2 : ℝ≥0) :=
     fun w => halfDuplex_acceptProb 0 0 w
   have hStep (active : Fin 2) (w : List Bool) :
@@ -396,24 +316,22 @@ private example (dom : ℕ → List Bool → Bool) :
         OracleComp.IsCostBounded.pure _ 0)
       (fun _ _ _ _ => OracleComp.IsCostBounded.pure _ 1)
   refine ⟨by norm_num [hhalf], by norm_num [hhalf],
-    not_emulatesDummyWithin_fauthDuplex_forge dom halfDuplex (duplexSc 0 [true]) 0
+    not_emulatesDummyWithin_fauthDuplex_forge dom halfDuplex (duplexSc 0 [true])
       0 8 (fun _ _ => (1 / 4 : ℝ≥0)) 0
       (fun _ _ => OracleComp.IsCostBounded.pure _ 0) (hStep 1 [true])
-      (by simp [duplexSc, PlainNetScenario.queryBound]) (by decide) rfl
+      (by simp [duplexSc, PlainNetScenario.queryBound]) rfl
       (by norm_num [hhalf]),
-    not_emulatesDummyWithin_fauthDuplex_tamper dom halfDuplex 0 1
-      (duplexSc 0 [false]) (duplexSc 0 [true]) [false] 0 16 (fun _ _ => (1 / 8 : ℝ≥0)) 0
-      (by decide) rfl rfl (by decide)
-      (fun x hx _ => by
-        simp only [duplexSc, List.mem_cons, List.not_mem_nil, or_false] at hx
-        rcases hx with rfl
-        rfl)
-      (fun h => absurd h (by decide))
-      (fun _ _ => OracleComp.IsCostBounded.pure _ 0)
-      (fun _ _ => OracleComp.IsCostBounded.pure _ 0)
-      (hStep 0 [false]) (hStep 1 [true])
-      (by simp [duplexSc, PlainNetScenario.queryBound])
-      (by norm_num [hhalf])⟩
+    fun Sim => by
+      have h := advantage_mitmEnv_eq_mul dom halfDuplex 0 1
+        (fun _ => duplexSc 0 [false]) (fun _ => duplexSc 0 [true]) [false] Sim 0 []
+        (by decide) rfl rfl (by decide)
+        (fun x hx _ => by
+          simp only [duplexSc, List.mem_cons, List.not_mem_nil, or_false] at hx
+          rcases hx with rfl
+          rfl)
+        (fun h => absurd h (by decide))
+      rw [h, hhalf, hhalf]
+      norm_num⟩
 
 -- Closed zero-baseline witness (`acceptProb = 0`, matching `fauthDuplex`'s exact `0` baseline).
 private example :
@@ -421,7 +339,7 @@ private example :
   rw [PlainNetProtocol.acceptProb, PlainNetProtocol.acceptGame]
   simp only [duplexSc, runDirectSched, directSchedStep, runDirectInputs, pure_bind]
   rw [initMap_pure_eq _ 0 () (fun _ => rfl)]
-  simp [rejectDuplex, hasDeliveredWord, List.mem_finRange, Game.succProbability_pure_false]
+  simp [rejectDuplex, List.mem_finRange, Game.succProbability_pure_false]
 
 -- Closed multi-phase random-mask handshake witness (`preSched = [(0, 1), (1, 0)]`,
 -- `postSched = [(0, 1)]`, `acceptProb = 1`, refuting `Realizes`).
@@ -433,9 +351,8 @@ private example :
       postSched := [(0, 1)]
       target := 1
       poll := .recv
-      pred := hasDeliveredWord [true] }
-  refine not_realizes_fauthDuplex_forge (fun _ _ => true) handshakeDuplex (fun _ => sc)
-    (fun _ => 0) 0 1 8
+      pred := fun o => decide (o = some [true]) }
+  refine not_realizes_fauthDuplex_forge (fun _ _ => true) handshakeDuplex (fun _ => sc) 0 1 8
     (Filter.Eventually.of_forall fun _ _ _ => by
       rw [Polynomial.eval_zero]
       exact OracleComp.IsCostBounded.pure _ 0)
@@ -461,7 +378,6 @@ private example :
           simp only [Polynomial.eval_one, handshakeDuplex]
           rcases m with _ | (_ | ⟨b, _ | ⟨_, _⟩⟩) <;> exact OracleComp.IsCostBounded.pure _ 1⟩)
     (Filter.Eventually.of_forall fun _ => by simp [sc, PlainNetScenario.queryBound])
-    (Filter.Eventually.of_forall fun _ => by decide)
     (Filter.Eventually.of_forall fun _ => rfl) ?_
   have h1 : ∀ κ, handshakeDuplex.acceptProb κ sc = 1 := fun κ => by
     rw [PlainNetProtocol.acceptProb, PlainNetProtocol.acceptGame]
@@ -473,7 +389,7 @@ private example :
       Function.update_of_ne (by decide : (0 : Fin 2) ≠ 1), pure_bind, bind_assoc,
       ProbComp.eval_bind]
     refine (congrArg (PMF.bind _) (funext fun k => ?_)).trans (PMF.bind_const _ _)
-    cases k <;> simp [hasDeliveredWord]
+    cases k <;> simp
   simp_rw [h1]
   exact not_negligible_const one_ne_zero
 
