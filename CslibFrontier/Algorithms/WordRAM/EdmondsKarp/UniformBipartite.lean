@@ -509,8 +509,8 @@ private theorem bmMatch_mem_decode {m r : ℕ} {G : Fin m × Fin r → Bool}
       bmScrBase m r + (2 + u.val) * bmNodes m r + (2 + m + v.val) from rfl,
     ← hleft u, ← hright v, hfl]
   have hle1 := (fFin.ofReindex (bipartiteFinEquiv m r)).le_cap (.left u) (.right v)
-  simp only [capacitatedBipartiteNetwork, flowToMatching, Finset.mem_filter, Finset.mem_univ,
-    true_and] at hle1 ⊢
+  simp only [capacitatedBipartiteNetwork, bipartiteCapacity, flowToMatching,
+    Finset.mem_filter, Finset.mem_univ, true_and] at hle1 ⊢
   change (fFin.ofReindex (bipartiteFinEquiv m r)) (.left u) (.right v) =
     if 0 < (fFin.ofReindex (bipartiteFinEquiv m r)) (.left u) (.right v) then 1 else 0
   split_ifs at hle1 ⊢ <;> omega
