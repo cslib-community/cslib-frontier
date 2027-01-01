@@ -99,22 +99,20 @@ private theorem eval_realLoop_plant_eq_pure [DecidableEq Salt] [DecidableEq K]
       ProbOracleComp (fun _ : CwmacDomain Salt K Digest => CwmacRange KH Tag)
         ((M × State) ⊕ Bool)) :
     ∀ (r : ℕ) (st : Option (State × Tag)),
-      ProbComp.eval ((saltedCwmacRealLoop h a k B r st).run
+      ProbComp.eval ((AdaptivePRF.saltedPrfLoop a (cwmacQueryM h a k) B r st).run
         fun x => pure (plantOracle a k H f (cwmacEquiv.symm x))) =
-        ProbComp.eval ((cwmacLoop a (fun m => pure (cwmacSliceEval h f m)) B r st).run
-          fun x => pure (plantOracle a k H f (cwmacEquiv.symm x)))
+        ProbComp.eval ((AdaptivePRF.saltedPrfLoop a (fun m => pure (cwmacSliceEval h f m)) B r
+          st).run fun x => pure (plantOracle a k H f (cwmacEquiv.symm x)))
   | 0, _ => by
-    rw [saltedCwmacRealLoop, cwmacLoop, cwmacLoop, AdaptivePRF.saltedPrfLoop,
-      AdaptivePRF.saltedPrfLoop]
+    rw [AdaptivePRF.saltedPrfLoop, AdaptivePRF.saltedPrfLoop]
   | r' + 1, st => by
-    rw [saltedCwmacRealLoop, cwmacLoop, cwmacLoop, AdaptivePRF.saltedPrfLoop,
-      AdaptivePRF.saltedPrfLoop]
+    rw [AdaptivePRF.saltedPrfLoop, AdaptivePRF.saltedPrfLoop]
     simp only [run_bind, ProbComp.eval_bind]
     refine congrArg (PMF.bind _) (funext fun resp => ?_)
     cases resp with
     | inr _ => rfl
     | inl p =>
-      simpa [saltedCwmacRealLoop, cwmacQueryM, cwmacSliceEval, cwmacLoop, cwmacEquiv, plantOracle,
+      simpa [cwmacQueryM, cwmacSliceEval, cwmacEquiv, plantOracle,
         run_bind, run_query, run_pure] using
         eval_realLoop_plant_eq_pure h a k H f B r' (some (p.2, cwmacSliceEval h f p.1))
 
@@ -170,14 +168,14 @@ public theorem bfrom_saltedCwmacPRF_le
       AdaptivePRF.saltedPrfRealExperiment, AdaptivePRF.saltedPrfRandExperiment,
       AdaptivePRF.bfrom_salted_adv_eq_reindex cwmacEquiv O]
   let prog (a : Salt) (f : Unit ⊕ Digest → CwmacRange KH Tag) :=
-    cwmacLoop a (fun m => pure (cwmacSliceEval h f m)) B q none
+    AdaptivePRF.saltedPrfLoop a (fun m => pure (cwmacSliceEval h f m)) B q none
   refine bfrom_slice_avg_le (O.reindex cwmacEquiv)
-    (fun a k H' => Pr[(saltedCwmacRealLoop h a k B q none).run
+    (fun a k H' => Pr[(AdaptivePRF.saltedPrfLoop a (cwmacQueryM h a k) B q none).run
       fun x => pure (H' (cwmacEquiv.symm x))])
     (fun a H' f => Pr[(prog a f).run fun x => pure (H' (cwmacEquiv.symm x))])
     (fun a k H' f => Pr[evalFlag H' a k false (cwmacSim (prog a f)) fun _ => pure false])
     (fun a H' => Pr[(PMF.uniformOfFintype (M → Tag)).bind fun rf =>
-      ProbComp.eval ((saltedCwmacRandLoop a rf B q none).run
+      ProbComp.eval ((AdaptivePRF.saltedPrfLoop a (fun m => pure (rf m)) B q none).run
         fun x => pure (H' (cwmacEquiv.symm x)))])
     (fun _ _ _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)
     (fun _ _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)
@@ -188,7 +186,8 @@ public theorem bfrom_saltedCwmacPRF_le
           fun _ => by simp [run_pure])
     (fun a H' f => by
       have hq : (prog a f).IsQueryBounded ((q + 1) * T) := by
-        simpa [prog] using isQueryBounded_cwmacLoop (cf := 0) a (fun _ => .pure _ 0) hB q none
+        simpa [prog] using
+          AdaptivePRF.isQueryBounded_saltedPrfLoop (cf := 0) a (fun _ => .pure _ 0) hB q none
       simpa only [zero_add] using sum_evalFlag_le H' a
         (hq.simulate fun q => .query (cwmacEquiv.symm q)) (fun _ _ => pure false) (C := 0)
         (by simp))
@@ -207,7 +206,7 @@ public theorem bfrom_saltedCwmacPRF_le
         ((uniformOracle (Unit ⊕ Digest) (CwmacRange KH Tag) f).toReal * ·)
         (congrArg (fun μ => (μ true).toReal) (hspec.2 (cwmacSliceEval h f))),
     show Pr[(PMF.uniformOfFintype (M → Tag)).bind fun rf =>
-          ProbComp.eval ((saltedCwmacRandLoop a rf B q none).run
+          ProbComp.eval ((AdaptivePRF.saltedPrfLoop a (fun m => pure (rf m)) B q none).run
             fun x => pure (H' (cwmacEquiv.symm x)))] =
         (Game.succProbability ((uniformOracle M Tag).bind fun rf =>
           ProbComp.eval (comp.run fun m => pure (rf m))) : ℝ) from

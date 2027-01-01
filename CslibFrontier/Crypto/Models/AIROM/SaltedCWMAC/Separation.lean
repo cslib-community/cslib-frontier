@@ -9,11 +9,12 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedCWMAC.Defs
 public import CslibFrontier.Probability.HashFamily
-public import CslibFrontier.Probability.HashFamily.Polynomial
+public import Mathlib.Data.ZMod.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedCWMAC.MAC
 import CslibFrontier.Crypto.Models.AIROM.SaltedCWMAC.PRF
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Probability.HashFamily.MultiplyShift
+import CslibFrontier.Probability.HashFamily.Polynomial
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Probability.PMF.UniformPoint
@@ -154,42 +155,13 @@ private theorem expected_cwmac_table_hits_ge
             if saltedCwmacEval h H () k m1 = cwmacTable h m0 m1 H (saltedCwmacEval h H () k m0)
             then (1 : ℝ) else 0) := by
   classical
-  let eAll := cwmacUnitEquiv K KH Digest Tag
-  have hinner (fRest : (K → KH) × (K → Tag) × (K × Digest → KH)) :
-      ∑ fOut : K × Digest → Tag, (uniformOracle (K × Digest) Tag fOut).toReal *
-        ((Finset.univ.image fun k : K => fOut (k, h (fRest.1 k) m0)).card : ℝ) =
-        (Fintype.card Tag : ℝ) * (1 - (1 - 1 / (Fintype.card Tag : ℝ)) ^ Fintype.card K) :=
-    expected_image_card_uniformOracle (R := Tag)
-      ⟨fun k => (k, h (fRest.1 k) m0), fun _ _ hij => (Prod.mk.inj hij).1⟩
   have hexp : (Fintype.card Tag : ℝ) * (1 - (1 - 1 / (Fintype.card Tag : ℝ)) ^ Fintype.card K) =
       ∑ H : CwmacDomain Unit K Digest → CwmacRange KH Tag,
         (uniformOracle (CwmacDomain Unit K Digest) (CwmacRange KH Tag) H).toReal *
-          ((Finset.univ.image fun k : K => saltedCwmacEval h H () k m0).card : ℝ) := by
-    let body (H : CwmacDomain Unit K Digest → CwmacRange KH Tag) : ℝ :=
-      (uniformOracle (CwmacDomain Unit K Digest) (CwmacRange KH Tag) H).toReal *
-        ((Finset.univ.image fun k : K => saltedCwmacEval h H () k m0).card : ℝ)
-    change _ = ∑ H, body H
-    rw [← Fintype.sum_equiv eAll (fun p => body (eAll p)) body (fun _ => rfl),
-      Fintype.sum_prod_type]
-    have havg : (Fintype.card Tag : ℝ) * (1 - (1 - 1 / (Fintype.card Tag : ℝ)) ^ Fintype.card K) =
-        ∑ fRest : (K → KH) × (K → Tag) × (K × Digest → KH),
-          (Fintype.card ((K → KH) × (K → Tag) × (K × Digest → KH)) : ℝ)⁻¹ *
-            ∑ fOut : K × Digest → Tag, (uniformOracle (K × Digest) Tag fOut).toReal *
-              ((Finset.univ.image fun k : K => fOut (k, h (fRest.1 k) m0)).card : ℝ) := by
-      simp_rw [hinner]
-      rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
-        mul_inv_cancel₀ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), one_mul]
-    rw [havg]
-    refine Finset.sum_congr (M := ℝ) rfl fun fRest _ => ?_
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr (M := ℝ) rfl fun fOut _ => ?_
-    have hsplit (k : K) :
-        saltedCwmacEval h (eAll (fRest, fOut)) () k m0 = fOut (k, h (fRest.1 k) m0) := rfl
-    simp only [body, hsplit, uniformOracle, Probability.PMF.uniformOfFintype_apply_toReal,
-      ← mul_assoc]
-    congr 1
-    rw [← Fintype.card_congr eAll]
-    simp only [Fintype.card_prod, Nat.cast_mul, mul_inv]
+          ((Finset.univ.image fun k : K => saltedCwmacEval h H () k m0).card : ℝ) :=
+    (AdaptivePRF.expected_image_card_of_equiv_prod (cwmacUnitEquiv K KH Digest Tag)
+      (fun H k => saltedCwmacEval h H () k m0) (fun fRest k => h (fRest.1 k) m0)
+      fun _ _ _ => rfl).symm
   rw [show ((Fintype.card Tag : ℝ) / (Fintype.card K : ℝ)) *
       (1 - (1 - 1 / (Fintype.card Tag : ℝ)) ^ Fintype.card K) =
       (Fintype.card K : ℝ)⁻¹ * ((Fintype.card Tag : ℝ) *

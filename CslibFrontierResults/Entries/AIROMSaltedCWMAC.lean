@@ -86,10 +86,10 @@ register_result "airom-salted-cwmac-separation" where
   theorems := [
     Cslib.Crypto.AIROM.SaltedCWMAC.advantage_unsaltedCwmacPrfAdversary_ge,
     Cslib.Crypto.AIROM.SaltedCWMAC.succProbability_unsaltedCwmacMacAdversary_ge,
-    Cslib.Crypto.AIROM.SaltedCWMAC.isDeltaUniversalHash_cwmacAxuHash,
     Cslib.Crypto.AIROM.SaltedCWMAC.salted_vs_unsalted_cwmac_separation
   ]
   corollaries := [
+    Cslib.Crypto.AIROM.SaltedCWMAC.isDeltaUniversalHash_cwmacAxuHash,
     Cslib.Crypto.AIROM.SaltedCWMAC.isQueryBounded_unsaltedCwmacPrfAdversary,
     Cslib.Crypto.AIROM.SaltedCWMAC.isQueryBounded_unsaltedCwmacMacAdversary
   ]
@@ -100,8 +100,9 @@ register_result "airom-salted-cwmac-separation" where
     unsalted (Salt = Unit) MAC with PRF advantage at least \
     (|Tag| / |K|) * (1 - (1 - 1 / |Tag|) ^ |K|) - 1 / |Tag| and EUF-CMA forgery probability at \
     least (|Tag| / |K|) * (1 - (1 - 1 / |Tag|) ^ |K|). Reuses SaltedSlice \
-    (tableEmb, expected_image_card_uniformOracle, image_card_le_sum_extend, \
-    one_sub_inv_pow_le_two_fifths, negligible_bitString_two_pow). Instantiating with the \
+    (tableEmb, image_card_le_sum_extend, \
+    one_sub_inv_pow_le_two_fifths, negligible_bitString_two_pow) and AdaptivePRF \
+    (expected_image_card_of_equiv_prod). Instantiating with the \
     1 / 37-AXU witness cwmacAxuHash (k * coeffPolyHash k x over ZMod 37, weakened to \
     IsUniversalHash via IsDeltaUniversalHash.isUniversalHash), K = Tag = BitString 5, S = 160, and \
     T = 0 yields salted_vs_unsalted_cwmac_separation: unsalted PRF advantage >= 1 / 2 and EUF-CMA \

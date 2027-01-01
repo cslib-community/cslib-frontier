@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedCWMAC.Defs
 public import CslibFrontier.Probability.HashFamily
 import CslibFrontier.Crypto.Models.AIROM.SaltedCWMAC.PRF
+import CslibFrontier.Languages.Probabilistic.SupportEval
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -54,7 +55,85 @@ variable {Salt K KH M Digest Tag State : Type}
   [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [Fintype K] [Nonempty K] [DecidableEq K]
   [Fintype KH] [Nonempty KH] [Fintype Digest] [DecidableEq Digest]
-  [Finite M] [DecidableEq M] [Fintype Tag] [Nonempty Tag] [DecidableEq Tag]
+  [DecidableEq M] [Fintype Tag] [Nonempty Tag] [DecidableEq Tag]
+
+private theorem bfrom_saltedCwmacMac_zero_of_infinite
+    {Salt K KH M Digest Tag State : Type}
+    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    [Fintype K] [Nonempty K] [DecidableEq K]
+    [Fintype KH] [Nonempty KH] [Fintype Digest] [DecidableEq Digest]
+    [Infinite M] [DecidableEq M] [Fintype Tag] [Nonempty Tag] [DecidableEq Tag]
+    {P T : ℕ} {ε : ℝ≥0} (h : KH → M → Digest)
+    (hh : IsUniversalHash (PMF.uniformOfFintype KH) h ε)
+    (O : BitFixingOracle (CwmacDomain Salt K Digest) (CwmacRange KH Tag) P)
+    (B : Salt × Option (State × Tag) →
+      ProbOracleComp (fun _ : CwmacDomain Salt K Digest => CwmacRange KH Tag)
+        ((M × State) ⊕ (M × Tag)))
+    (hB : ∀ c, (B c).IsQueryBounded T) :
+    (Game.succProbability (bfromGame O (saltedCwmacMacExp h 0) B) : ℝ) ≤
+      (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) +
+        (((0 + 2) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
+        ((0 + 1).choose 2 : ℝ) * (ε : ℝ) +
+        1 / (Fintype.card Tag : ℝ) := by
+  have : Nonempty M := Infinite.nonempty M
+  let m₀ : M := Classical.arbitrary M
+  let hfin (p : Salt × (CwmacDomain Salt K Digest → CwmacRange KH Tag)) :
+      (ProbComp.eval ((B (p.1, none)).run fun x => pure (p.2 x))).support.Finite :=
+    ProbComp.eval_support_finite _
+  let S : Finset M := insert m₀ (Finset.univ.biUnion fun p =>
+    (hfin p).toFinset.biUnion fun
+      | .inr (m, _) => {m}
+      | .inl _ => ∅)
+  have hm₀ : m₀ ∈ S := Finset.mem_insert_self m₀ _
+  let hS : KH → {m : M // m ∈ S} → Digest := fun kh m => h kh m.val
+  have hhS : IsUniversalHash (PMF.uniformOfFintype KH) hS ε :=
+    hh.precompose Subtype.coe_injective
+  let BS : Salt × Option (Unit × Tag) →
+      ProbOracleComp (fun _ : CwmacDomain Salt K Digest => CwmacRange KH Tag)
+        (({m : M // m ∈ S} × Unit) ⊕ ({m : M // m ∈ S} × Tag)) := fun c =>
+    match c.2 with
+    | some _ => pure (Sum.inl (⟨m₀, hm₀⟩, ()))
+    | none => do
+      match ← B (c.1, none) with
+      | Sum.inl _ => return Sum.inl (⟨m₀, hm₀⟩, ())
+      | Sum.inr (m, t) =>
+        if hm : m ∈ S then return Sum.inr (⟨m, hm⟩, t)
+        else return Sum.inl (⟨m₀, hm₀⟩, ())
+  have hBS : ∀ c, (BS c).IsQueryBounded T := by
+    rintro ⟨a, _ | _⟩
+    · refine ((hB (a, none)).bind (m := 0) fun resp => ?_).mono (by simp)
+      cases resp with
+      | inl _ => exact .pure _ 0
+      | inr p =>
+        dsimp only
+        split_ifs <;> exact .pure _ 0
+    · exact .pure _ T
+  have hEq : bfromGame O (saltedCwmacMacExp h 0) B =
+      bfromGame O (saltedCwmacMacExp hS 0) BS := by
+    simp only [bfromGame, evalAgainstOracle, saltedCwmacMacExp,
+      AdaptivePRF.saltedMacExperiment, run_bind, run_sample, ProbComp.eval_bind]
+    refine congrArg (PMF.bind O.toPMF) (funext fun H =>
+      congrArg (PMF.bind _) (funext fun a =>
+        congrArg (PMF.bind _) (funext fun k => ?_)))
+    simp only [AdaptivePRF.saltedMacLoop, BS, run_bind, ProbComp.eval_bind, PMF.bind_bind]
+    refine PMF.ext fun b => ?_
+    simp only [PMF.bind_apply]
+    refine tsum_congr fun resp => ?_
+    by_cases hmem : resp ∈ (ProbComp.eval ((B (a, none)).run fun x => pure (H x))).support
+    · cases resp with
+      | inl _ => simp [run_pure]
+      | inr p =>
+        have hpS : p.1 ∈ S := Finset.mem_insert_of_mem <|
+          Finset.mem_biUnion.mpr ⟨(a, H), Finset.mem_univ _,
+            Finset.mem_biUnion.mpr ⟨Sum.inr p, (hfin (a, H)).mem_toFinset.mpr hmem,
+              Finset.mem_singleton_self _⟩⟩
+        simp [hpS, hS, cwmacQueryM]
+    · have hz : ProbComp.eval ((B (a, none)).run fun x => pure (H x)) resp = 0 :=
+        not_not.mp ((PMF.mem_support_iff _ _).not.mp hmem)
+      rw [hz, zero_mul, zero_mul]
+  rw [hEq]
+  exact AdaptivePRF.bfrom_mac_of_prf_le O (cwmacQueryM hS) BS hBS fun B' hB' =>
+    bfrom_saltedCwmacPRF_le (q := 1) hS hhS O B' hB'
 
 /-- **BF-ROM Salted Carter-Wegman-Shoup MAC EUF-CMA Bound.** Derived via
 `AdaptivePRF.bfrom_mac_of_prf_le` from `bfrom_saltedCwmacPRF_le`. Holds unconditionally for all
@@ -71,9 +150,29 @@ public theorem bfrom_saltedCwmacMac_le {P q T : ℕ} {ε : ℝ≥0} (h : KH → 
         (((q + 2) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
         ((q + 1).choose 2 : ℝ) * (ε : ℝ) +
         1 / (Fintype.card Tag : ℝ) := by
-  let := Fintype.ofFinite M
-  exact AdaptivePRF.bfrom_mac_of_prf_le O (cwmacQueryM h) B hB fun B' hB' =>
-    bfrom_saltedCwmacPRF_le (q := q + 1) h hh O B' hB'
+  rcases finite_or_infinite M with hM | hM
+  · let := Fintype.ofFinite M
+    exact AdaptivePRF.bfrom_mac_of_prf_le O (cwmacQueryM h) B hB fun B' hB' =>
+      bfrom_saltedCwmacPRF_le (q := q + 1) h hh O B' hB'
+  · rcases eq_or_ne q 0 with rfl | hq
+    · have : Infinite M := hM
+      exact bfrom_saltedCwmacMac_zero_of_infinite h hh O B hB
+    · have : Infinite M := hM
+      obtain ⟨m₁, m₂, hne, heq⟩ :=
+        Finite.exists_ne_map_eq_of_infinite (fun m kh => h kh m : M → (KH → Digest))
+      have hε1_enn : (1 : ℝ≥0∞) ≤ (ε : ℝ≥0∞) :=
+        hh.one_le_of_forall_eq hne (congrFun heq)
+      have hε1 : (1 : ℝ) ≤ (ε : ℝ) := by
+        exact_mod_cast (ENNReal.coe_le_coe.mp (by simpa only [ENNReal.coe_one] using hε1_enn))
+      have hch1 : (1 : ℝ) ≤ ((q + 1).choose 2 : ℝ) := by
+        exact_mod_cast Nat.choose_pos (by omega : 2 ≤ q + 1)
+      have hprob : (Game.succProbability (bfromGame O (saltedCwmacMacExp h q) B) : ℝ) ≤ 1 :=
+        NNReal.coe_le_one.mpr (Game.succProbability_le_one _)
+      have hprod : (1 : ℝ) ≤ ((q + 1).choose 2 : ℝ) * (ε : ℝ) := by nlinarith
+      linarith [show (0 : ℝ) ≤ (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) by
+          positivity,
+        show (0 : ℝ) ≤ (((q + 2) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) by positivity,
+        show (0 : ℝ) ≤ 1 / (Fintype.card Tag : ℝ) by positivity]
 
 /-- **AI-ROM Salted Carter-Wegman-Shoup MAC EUF-CMA Bound.** Valid for all `P >= 1` and
 `slack > 0`. -/
@@ -139,7 +238,7 @@ private theorem cwmac_mac_negl_step {Salt K KH M Digest Tag State : Type} {S q T
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [Fintype K] [Nonempty K] [DecidableEq K]
     [Fintype KH] [Nonempty KH] [Fintype Digest] [DecidableEq Digest]
-    [Finite M] [DecidableEq M] [Fintype Tag] [Nonempty Tag] [DecidableEq Tag]
+    [DecidableEq M] [Fintype Tag] [Nonempty Tag] [DecidableEq Tag]
     (h : KH → M → Digest) (hh : IsUniversalHash (PMF.uniformOfFintype KH) h (ε : ℝ≥0∞))
     (A : AIROMAdversary (CwmacDomain Salt K Digest) (CwmacRange KH Tag) S
       (Salt × Option (State × Tag)) ((M × State) ⊕ (M × Tag)))
@@ -189,7 +288,7 @@ public theorem negligible_airom_saltedCwmacMac
     [∀ n, Fintype (K n)] [∀ n, Nonempty (K n)] [∀ n, DecidableEq (K n)]
     [∀ n, Fintype (KH n)] [∀ n, Nonempty (KH n)]
     [∀ n, Fintype (Digest n)] [∀ n, DecidableEq (Digest n)]
-    [∀ n, Finite (M n)] [∀ n, DecidableEq (M n)]
+    [∀ n, DecidableEq (M n)]
     [∀ n, Fintype (Tag n)] [∀ n, Nonempty (Tag n)] [∀ n, DecidableEq (Tag n)]
     (h : ∀ n, KH n → M n → Digest n)
     (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
