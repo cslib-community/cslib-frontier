@@ -104,11 +104,11 @@ register_result "airom-salted-lrs-asymptotic" where
   scope := "Library-original Negligible lifts in \
     CslibFrontier.Crypto.Models.AIROM.SaltedLinkableRingSig.Asymptotic with every adversary \
     hypothesis required only eventually. Unforgeability uses the factor-2 search form with the \
-    single linear budget (S k + k + 1) * T_exp k and needs only Negligible ((S k + k + 1) / \
-    |Salt k|) and a negligible salt-fresh forging bound, with no polynomial-factor family; \
-    anonymity uses the polynomial-factor family of PolyLift. The T = 1 examples in \
+    single linear budget (S k + k + 1) * T_exp k and needs only Negligible (S k / |Salt k|) and \
+    a negligible salt-fresh forging bound, with no polynomial-factor family; anonymity uses the \
+    polynomial-factor family of PolyLift. The T = 1 examples in \
     CslibFrontier.Crypto.Models.AIROM.SaltedLinkableRingSig.Examples instantiate the concrete \
-    bounds over ZMod 5 with Salt = BitString 20 under salt-fresh premises."
+    bounds over ZMod 5 with ring size 2 and Salt = BitString 20 under salt-fresh premises."
 
 register_result "airom-salted-lrs-separation" where
   title := "Salted vs. unsalted AI-ROM separation for random-oracle linkable ring signatures"

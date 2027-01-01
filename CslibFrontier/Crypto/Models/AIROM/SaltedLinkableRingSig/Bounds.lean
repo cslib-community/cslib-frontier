@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedLinkableRingSig.Games
 public import CslibFrontier.Crypto.Models.AIROM.SaltedLinkableRingSig.SaltFresh
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Concrete `BF-ROM` and `AI-ROM` Bounds for Salted Linkable Ring Signatures
@@ -50,15 +48,6 @@ open scoped NNReal Probability
 variable {Salt K G R Tg M State : Type} {n : ℕ}
   [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype Tg] [DecidableEq Tg]
   [Fintype G] [DecidableEq G] [Fintype M] [DecidableEq M] [Fintype R] [Nonempty R]
-
-/-- Nonnegativity of a salt-fresh search bound. -/
-private theorem nonneg_of_saltFreshSearchBound {P : ℕ}
-    {body : Salt → SaltedLRSComp Salt Tg M G R n Bool} {ε : ℝ}
-    (h : SaltFreshSearchBound P body ε) : 0 ≤ ε := by
-  obtain ⟨a⟩ := ‹Nonempty Salt›
-  let O : BitFixingOracle (SaltedLRSDomain Salt Tg M G n) R P :=
-    ⟨∅, Nat.zero_le P, fun _ => Classical.arbitrary R⟩
-  exact ENNReal.toReal_nonneg.trans (h O a fun d hd => absurd hd (by simp [O]))
 
 omit [Nonempty Salt] in
 /-- The salt-fresh premise at budget `0` is the plain random-oracle premise. -/
@@ -128,26 +117,12 @@ public theorem airom_saltedLrsForge_le_two {S q T P : ℕ} (spec : SaltedLRSSpec
       SaltFreshSearchBound P (saltedLrsForgeBody spec keyGen q (A.online σ)) ε) :
     (Game.succProbability (saltedLrsForgeGame spec keyGen q A) : ℝ) ≤
       2 * ((P : ℝ) / (Fintype.card Salt : ℝ) + ε) + (2 : ℝ) ^ (-slack) := by
-  set Texp : ℝ := (((q + 1) * T + (4 * q + 2) * n : ℕ) : ℝ)
-  have hn : (1 : ℝ) ≤ n := by exact_mod_cast Nat.pos_of_ne_zero (NeZero.ne n)
-  have hT : (0 : ℝ) < Texp := by
-    have h0 : (0 : ℝ) < (((4 * q + 2) * n : ℕ) : ℝ) := by
-      push_cast
-      positivity
-    refine h0.trans_le ?_
-    dsimp only [Texp]
-    push_cast
-    nlinarith [Nat.cast_nonneg (α := ℝ) T, Nat.cast_nonneg (α := ℝ) q]
-  have hPpos : (0 : ℝ) < P := lt_of_lt_of_le (mul_pos (by positivity) hT) hregime
-  have hP : 1 ≤ P := Nat.one_le_iff_ne_zero.mpr fun h => by simp [h] at hPpos
-  have hε := nonneg_of_saltFreshSearchBound (hfresh fun _ => false)
-  have hx : Real.log 2 * ((S : ℝ) + slack) * Texp / (P : ℝ) ≤ Real.log 2 := by
-    rw [mul_assoc, mul_div_assoc]
-    exact mul_le_of_le_one_right (Real.log_nonneg one_le_two) ((div_le_one hPpos).mpr hregime)
-  have hexp : Real.exp (Real.log 2 * ((S : ℝ) + slack) * Texp / (P : ℝ)) ≤ 2 :=
-    (Real.exp_le_exp.mpr hx).trans_eq (Real.exp_log two_pos)
-  refine (airom_saltedLrsForge_le spec keyGen A hA hP hslack hfresh).trans ?_
-  gcongr
+  rw [Game.coe_succProbability]
+  refine airom_to_bfrom_search_two_of_le (saltedLrsForgeExperiment spec keyGen q)
+    (fun _ hB => isQueryBounded_saltedLrsForgeExperiment spec keyGen hB) A hA hslack hregime
+    fun O σ => ?_
+  rw [← Game.coe_succProbability]
+  exact bfrom_saltedLrsForge_le O spec keyGen (A.online σ) (hfresh σ)
 
 /-- **`AI-ROM` unforgeability without advice.** For `S = 0`, the forging probability is at most
 the plain random-oracle forging bound `eps`, with no salt or presampling terms. -/

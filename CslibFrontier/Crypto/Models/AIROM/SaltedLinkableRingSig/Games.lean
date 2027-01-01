@@ -126,7 +126,6 @@ omit [Fintype K] [Nonempty K] in
 private theorem isQueryBounded_saltedLrsForgeCheck (spec : SaltedLRSSpec K G R Tg) (a : Salt)
     (ring : Fin n → G) (log : List M) (m : M) (σ : SaltedLRSSig K G n) :
     (saltedLrsForgeCheck spec a ring log m σ).IsQueryBounded (2 * n) := by
-  classical
   unfold saltedLrsForgeCheck
   refine ((isQueryBounded_saltedLrsVerifyComp spec a ring m σ).bind (m := 0) fun ok =>
     .pure _ 0).mono ?_

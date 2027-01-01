@@ -46,14 +46,14 @@ variable {Salt K G R Tg M State : ℕ → Type} {N S T : ℕ → ℕ} [∀ k, Ne
   [∀ k, Fintype (M k)] [∀ k, DecidableEq (M k)] [∀ k, Fintype (R k)] [∀ k, Nonempty (R k)]
 
 /-- **Asymptotic `AI-ROM` unforgeability.** If the query budgets `q`, `T`, and the ring size `N`
-are polynomially bounded, `(S k + k + 1) / |Salt k|` is negligible, and eventually the salt-fresh
-forging probability at budget `(S k + k + 1) * T_exp k` is at most a negligible `eps k`, then the
-`AI-ROM` forging probability is negligible. -/
+are polynomially bounded, `S k / |Salt k|` is negligible, and eventually the salt-fresh forging
+probability at budget `(S k + k + 1) * T_exp k` is at most a negligible `eps k`, then the `AI-ROM`
+forging probability is negligible. -/
 public theorem negligible_airom_saltedLrsForge [∀ k, DecidableEq (K k)] {q : ℕ → ℕ}
     (spec : ∀ k, SaltedLRSSpec (K k) (G k) (R k) (Tg k))
     (keyGen : ∀ k, ProbComp (Fin (N k) → K k)) (hq : PolynomiallyBounded q)
     (hT : PolynomiallyBounded T) (hN : PolynomiallyBounded N)
-    (hSalt : Negligible fun k => ((S k + k + 1 : ℕ) : ℝ≥0) / (Fintype.card (Salt k) : ℝ≥0))
+    (hSalt : Negligible fun k => (S k : ℝ≥0) / (Fintype.card (Salt k) : ℝ≥0))
     {ε : ℕ → ℝ≥0} (hε : Negligible ε)
     (A : ∀ k, SaltedLRSForgeAdversary (Salt k) (Tg k) (M k) (K k) (G k) (R k) (State k) (N k)
       (S k))
@@ -66,20 +66,44 @@ public theorem negligible_airom_saltedLrsForge [∀ k, DecidableEq (K k)] {q : �
   have hle : ∀ᶠ k in Filter.atTop,
       (Game.succProbability (saltedLrsForgeGame (spec k) (keyGen k) (q k) (A k)) : ℝ) ≤
         2 * ((((q k + 1) * T k + (4 * q k + 2) * N k : ℕ) : ℝ) *
-          (((S k + k + 1 : ℕ) : ℝ) / (Fintype.card (Salt k) : ℝ)) + (ε k : ℝ)) +
+          (((k + 2 : ℕ) : ℝ) * ((S k : ℝ) / (Fintype.card (Salt k) : ℝ))) + (ε k : ℝ)) +
         ((2 : ℝ) ^ (k + 1))⁻¹ := by
     filter_upwards [hA, hfresh] with k hAk hfk
-    have hreg : ((S k : ℝ) + ((k + 1 : ℕ) : ℝ)) *
-        (((q k + 1) * T k + (4 * q k + 2) * N k : ℕ) : ℝ) =
-        (((S k + k + 1) * ((q k + 1) * T k + (4 * q k + 2) * N k) : ℕ) : ℝ) := by
-      push_cast
-      ring
-    have hb := airom_saltedLrsForge_le_two (spec k) (keyGen k) (A k) hAk
-      (slack := ((k + 1 : ℕ) : ℝ)) (by positivity) hreg.le hfk
-    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
-    refine hb.trans_eq ?_
-    rw [Nat.cast_mul]
-    ring
+    by_cases hS : S k = 0
+    · have h0 := airom_saltedLrsForge_le_of_advice_eq_zero (spec k) (keyGen k) (A k) hS
+        fun σ a => by
+          simpa only [emptyOracle_toPMF_eq_uniform] using
+            hfk σ ⟨∅, Nat.zero_le _, fun _ => Classical.arbitrary _⟩ a
+              fun d hd => absurd hd (by simp)
+      refine h0.trans ?_
+      simp only [hS, Nat.cast_zero, zero_div, mul_zero, zero_add]
+      exact (le_mul_of_one_le_left (NNReal.coe_nonneg _) one_le_two).trans
+        (le_add_of_nonneg_right (by positivity))
+    · have hreg : ((S k : ℝ) + ((k + 1 : ℕ) : ℝ)) *
+          (((q k + 1) * T k + (4 * q k + 2) * N k : ℕ) : ℝ) =
+          (((S k + k + 1) * ((q k + 1) * T k + (4 * q k + 2) * N k) : ℕ) : ℝ) := by
+        push_cast
+        ring
+      have hb := airom_saltedLrsForge_le_two (spec k) (keyGen k) (A k) hAk
+        (slack := ((k + 1 : ℕ) : ℝ)) (by positivity) hreg.le hfk
+      rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
+      have hmul : S k + k + 1 ≤ (k + 2) * S k :=
+        calc S k + k + 1 = S k + (k + 1) := by ring
+          _ ≤ S k + (k + 1) * S k :=
+            Nat.add_le_add_left (Nat.le_mul_of_pos_right _ (Nat.pos_of_ne_zero hS)) _
+          _ = (k + 2) * S k := by ring
+      have hdiv : ((S k + k + 1 : ℕ) : ℝ) / (Fintype.card (Salt k) : ℝ) ≤
+          ((k + 2 : ℕ) : ℝ) * ((S k : ℝ) / (Fintype.card (Salt k) : ℝ)) := by
+        rw [← mul_div_assoc]
+        exact div_le_div_of_nonneg_right (by exact_mod_cast hmul) (Nat.cast_nonneg _)
+      have hterm : (((S k + k + 1) * ((q k + 1) * T k + (4 * q k + 2) * N k) : ℕ) : ℝ) /
+            (Fintype.card (Salt k) : ℝ) ≤
+          (((q k + 1) * T k + (4 * q k + 2) * N k : ℕ) : ℝ) *
+            (((k + 2 : ℕ) : ℝ) * ((S k : ℝ) / (Fintype.card (Salt k) : ℝ))) := by
+        rw [Nat.cast_mul, mul_comm, mul_div_assoc]
+        exact mul_le_mul_of_nonneg_left hdiv (Nat.cast_nonneg _)
+      refine hb.trans ?_
+      gcongr
   negligible eventually hle
 
 /-- **Asymptotic `AI-ROM` signer anonymity.** If the query budget `T` and the ring size `N` are

@@ -205,7 +205,7 @@ position `0` with `sigma.c0` returns to `sigma.c0` after `n` steps. -/
     (ring : Fin n → G) (m : M) (σ : SaltedLRSSig K G n) : Bool :=
   decide (saltedLrsWalk (saltedLrsStep spec H a ring σ.keyImage m σ.resp) 0 σ.c0 n = σ.c0)
 
-variable [CommRing K] [AddCommGroup G] [Module K G]
+variable [Ring K] [AddCommGroup G] [Module K G]
 
 /-- Honest signing at position `pi` with secret key `sk`, nonce `u`, and filler responses `r`:
 close the chain at `pi` with `s pi = u - c pi * sk`, then report the challenge at position `0`. -/
@@ -300,8 +300,8 @@ and oracle link, across arbitrary rings (of arbitrary sizes), messages, position
 filler responses. -/
 public theorem saltedLrsLink_sign_sign [DecidableEq G] {n' : ℕ} [NeZero n']
     (spec : SaltedLRSSpec K G R Tg) (H : Salt × (Tg ⊕ ((Fin n → G) × G × M × G × G)) → R)
-    (H' : Salt × (Tg ⊕ ((Fin n' → G) × G × M × G × G)) → R)
-    (hH : ∀ (a : Salt) (t : Tg), H (a, .inl t) = H' (a, .inl t)) (a : Salt)
+    (H' : Salt × (Tg ⊕ ((Fin n' → G) × G × M × G × G)) → R) (a : Salt)
+    (hH : ∀ t : Tg, H (a, .inl t) = H' (a, .inl t))
     (ring : Fin n → G) (ring' : Fin n' → G) (m m' : M) (π : Fin n) (π' : Fin n') {sk : K}
     (hring : ring π = sk • spec.g) (hring' : ring' π' = sk • spec.g) (u u' : K)
     (r : Fin n → K) (r' : Fin n' → K) :
@@ -339,11 +339,11 @@ public theorem keyImage_eq_of_binds {spec : SaltedLRSSpec K G R Tg} (hg : spec.g
 
 /-- **Double-sign linkability soundness.** For a nonzero generator, any two signatures bound to
 the same public key `pk` (over arbitrary rings of arbitrary sizes, and oracles agreeing on the
-tag-point hash) link. -/
+tag-point hash at salt `a`) link. -/
 public theorem saltedLrsLink_of_binds [DecidableEq G] {n' : ℕ} {spec : SaltedLRSSpec K G R Tg}
     (hg : spec.g ≠ 0) {H : SaltedLRSDomain Salt Tg M G n → R}
-    {H' : SaltedLRSDomain Salt Tg M G n' → R}
-    (hH : ∀ (a : Salt) (t : Tg), H (a, .inl t) = H' (a, .inl t)) {a : Salt}
+    {H' : SaltedLRSDomain Salt Tg M G n' → R} {a : Salt}
+    (hH : ∀ t : Tg, H (a, .inl t) = H' (a, .inl t))
     {ring : Fin n → G} {ring' : Fin n' → G} {σ : SaltedLRSSig K G n}
     {τ : SaltedLRSSig K G n'} {pk : G} (hσ : SaltedLRSBinds spec H a ring σ pk)
     (hτ : SaltedLRSBinds spec H' a ring' τ pk) :
@@ -355,8 +355,8 @@ public theorem saltedLrsLink_of_binds [DecidableEq G] {n' : ℕ} {spec : SaltedL
 /-- Contrapositive form: two unlinked bound signatures are bound to distinct public keys. -/
 public theorem ne_of_binds_of_link_false [DecidableEq G] {n' : ℕ}
     {spec : SaltedLRSSpec K G R Tg} (hg : spec.g ≠ 0) {H : SaltedLRSDomain Salt Tg M G n → R}
-    {H' : SaltedLRSDomain Salt Tg M G n' → R}
-    (hH : ∀ (a : Salt) (t : Tg), H (a, .inl t) = H' (a, .inl t)) {a : Salt}
+    {H' : SaltedLRSDomain Salt Tg M G n' → R} {a : Salt}
+    (hH : ∀ t : Tg, H (a, .inl t) = H' (a, .inl t))
     {ring : Fin n → G} {ring' : Fin n' → G} {σ : SaltedLRSSig K G n}
     {τ : SaltedLRSSig K G n'} {pk pk' : G} (hσ : SaltedLRSBinds spec H a ring σ pk)
     (hτ : SaltedLRSBinds spec H' a ring' τ pk')

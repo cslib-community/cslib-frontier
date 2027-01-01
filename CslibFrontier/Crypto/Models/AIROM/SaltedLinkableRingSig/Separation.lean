@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedLinkableRingSig.Bounds
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Foundations.Data.Finset.ScalarSum
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -44,6 +45,7 @@ This module shows that salting is what makes the `AI-ROM` unforgeability bounds 
 
 namespace Cslib.Crypto.AIROM
 
+open Cslib.ForMathlib.Finset (inv_mul_sum_fin_le)
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal Probability
 
