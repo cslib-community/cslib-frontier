@@ -35,9 +35,12 @@ register_result "karp-set-packing" where
     (https://github.com/cslib-community/cslib-frontier/pull/25823#issuecomment-8293478193). \
     It passed all six points. Commit 4730c18b30 applies its locators and wording, and a delta \
     check by the same agent passed at 6202f95c50 \
-    (https://github.com/cslib-community/cslib-frontier/pull/25823#issuecomment-8293657694); a \
-    later commit applies the delta check's optional wording. The checks did not inspect the \
-    Lean proofs or Garey and Johnson."
+    (https://github.com/cslib-community/cslib-frontier/pull/25823#issuecomment-8293657694), \
+    and commit 501031c96f applies its optional wording. After review, commit 056488833a made \
+    the packing test reject out-of-range positions and gave SetCovering the instance structure \
+    SetCoveringInstance; a second delta check by the same agent passed there \
+    (https://github.com/cslib-community/cslib-frontier/pull/25823#issuecomment-8293927378). \
+    The checks did not inspect the Lean proofs or Garey and Johnson."
   scope := "Instances pair a list of sets of natural numbers (Karp's family {S_j}) with a binary \
     target k under encSetPacking; a yes-instance has at least k positions of the list whose \
     sets are pairwise disjoint. Any k is allowed (Karp takes a positive integer), and a set \
@@ -82,8 +85,11 @@ register_result "karp-set-cover" where
     locators and wording; a delta check by the same agent passed there at 6202f95c50 \
     (https://github.com/cslib-community/cslib-frontier/pull/25823#issuecomment-8293657694), \
     finding SetCovering exactly Karp's problem 6 up to k = 0 and the list reading of the \
-    family. A later commit applies the delta check's optional wording. The checks did not \
-    inspect the Lean proofs or Garey and Johnson."
+    family, and commit 501031c96f applies its optional wording. After review, commit \
+    056488833a gave SetCovering the instance structure SetCoveringInstance, with encoded words \
+    unchanged; a second delta check by the same agent passed there \
+    (https://github.com/cslib-community/cslib-frontier/pull/25823#issuecomment-8293927378). \
+    The checks did not inspect the Lean proofs or Garey and Johnson."
   scope := "SetCovering is Karp's SET COVERING on its own instances SetCoveringInstance: a \
     family of sets of natural numbers, as a list, and a binary budget k under encSetCovering; a \
     yes-instance has at most k members of the family, taken by position, whose union is the \

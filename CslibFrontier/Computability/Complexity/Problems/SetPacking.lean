@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.IndependentSet
 public import CslibFrontier.Computability.Complexity.Problems.SetCover.IncidenceDual
 public import CslibFrontier.Computability.Complexity.Problems.VertexCover
-import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
