@@ -81,33 +81,6 @@ def certificateBlockMarkers : Bool → List ℕ → List Bool
   | _, [] => []
   | first, n :: ns => List.replicate n first ++ certificateBlockMarkers (!first) ns
 
-/-- Assign each writable cell its original block index. The indices are nondecreasing even when
-there are empty blocks, and taking their owners gives the prepared marker word. -/
-private theorem certificateBlockMarkers_ranked (first : Bool) (widths : List ℕ) :
-    ∃ indices : List ℕ,
-      indices.Pairwise (· ≤ ·) ∧ (∀ i ∈ indices, i < widths.length) ∧
-      indices.map (certificateBlockOwner first) = certificateBlockMarkers first widths := by
-  induction widths generalizing first with
-  | nil => exact ⟨[], .nil, by simp, rfl⟩
-  | cons n ns ih =>
-    obtain ⟨js, horder, hbounds, howners⟩ := ih (!first)
-    refine ⟨List.replicate n 0 ++ js.map Nat.succ, List.pairwise_append.mpr ⟨?_, ?_, ?_⟩, ?_, ?_⟩
-    · rw [List.pairwise_iff_getElem]
-      intro i j hi hj hij
-      simp
-    · exact List.pairwise_map.mpr (horder.imp fun h => Nat.succ_le_succ h)
-    · intro i hi j _
-      rw [(List.mem_replicate.mp hi).2]
-      exact Nat.zero_le j
-    · intro j hj
-      rcases List.mem_append.mp hj with hj | hj
-      · simp [(List.mem_replicate.mp hj).2]
-      · obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hj
-        exact Nat.succ_lt_succ (hbounds i hi)
-    · simpa only [List.map_append, List.map_replicate, List.map_map, Function.comp_def,
-        certificateBlockOwner, certificateBlockMarkers] using
-        congrArg (List.replicate n first ++ ·) howners
-
 private theorem switchCount_le_of_rankedPrefix {k : ℕ} {S : Type} {input : List Bool}
     (atm : MultiTapeATM k Bool S) (owner : ℕ → Bool) (coins : List Bool)
     (c : Cfg k Bool S input) (rank : ℕ → ℕ) (base top : ℕ)
@@ -361,61 +334,58 @@ private theorem certificateBlockMarkers_prefixRanks (first : Bool) (widths : Lis
       ∀ p ≤ markers.length,
         (markers.take p).getLastD first = certificateBlockOwner first (rankAt p) := by
   dsimp only
-  let top := widths.length - 1
-  let markers := certificateBlockMarkers first widths
-  obtain ⟨indices, horder, hbounds, howners⟩ := certificateBlockMarkers_ranked first widths
-  have hlen : indices.length = markers.length := by
-    simpa only [List.length_map] using congrArg List.length howners
-  let rankAt : ℕ → ℕ
-    | 0 => 0
-    | i + 1 => indices.getD i top
-  have hget_out (i : ℕ) (hi : indices.length ≤ i) : indices.getD i top = top := by
-    simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_none hi, Option.getD_none]
-  have hget_le (i : ℕ) : indices.getD i top ≤ top := by
-    by_cases hi : i < indices.length
-    · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
-      have hlt := hbounds _ (List.getElem_mem hi)
-      dsimp [top]
-      omega
-    · rw [hget_out i (by omega)]
-  have hrankAt_bound (p : ℕ) : rankAt p ≤ top := by
-    cases p with
-    | zero => exact Nat.zero_le _
-    | succ i => exact hget_le i
-  have hrankAt_mono : Monotone rankAt := by
-    intro p q hpq
-    cases p with
-    | zero => exact Nat.zero_le _
-    | succ i =>
-      cases q with
-      | zero => omega
-      | succ j =>
-        change indices.getD i top ≤ indices.getD j top
-        by_cases hj : j < indices.length
-        · have hi : i < indices.length := by omega
-          simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi,
-            List.getElem?_eq_getElem hj, Option.getD_some]
-          rcases eq_or_lt_of_le (show i ≤ j by omega) with rfl | hij
-          · exact le_rfl
-          · exact List.pairwise_iff_getElem.mp horder i j hi hj hij
-        · rw [hget_out j (by omega)]
-          exact hget_le i
-  refine ⟨rankAt, rfl, hrankAt_mono, hrankAt_bound, ?_⟩
-  intro p hp
-  change p ≤ markers.length at hp
-  cases p with
-  | zero => rfl
-  | succ i =>
-    have hm : i < markers.length := by omega
-    have hi : i < indices.length := by omega
-    change (markers.take (i + 1)).getLastD first = _
-    rw [List.take_succ_eq_append_getElem hm, List.getLastD_append]
-    change markers[i] = certificateBlockOwner first (indices.getD i top)
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
-    have h := congrArg (fun xs : List Bool => xs[i]?) howners
-    change (indices.map (certificateBlockOwner first))[i]? = markers[i]? at h
-    simpa only [List.getElem?_map, List.getElem?_eq_getElem hi, List.getElem?_eq_getElem hm,
-      Option.map_some, Option.some.injEq] using h.symm
+  induction widths generalizing first with
+  | nil =>
+    exact ⟨fun _ => 0, rfl, fun _ _ _ => le_rfl, fun _ => Nat.zero_le _, by
+      simp [certificateBlockMarkers, certificateBlockOwner]⟩
+  | cons n ns ih =>
+    let ms := certificateBlockMarkers (!first) ns
+    obtain ⟨tail, _, hmono, hcap, howner⟩ := ih (!first)
+    let rankAt (p : ℕ) := if p ≤ n then 0 else min ns.length (tail (p - n) + 1)
+    refine ⟨rankAt, by simp [rankAt], ?_, ?_, ?_⟩
+    · intro p q hpq
+      by_cases hp : p ≤ n
+      · simp [rankAt, hp]
+      · simp only [rankAt, if_neg hp, if_neg (show ¬ q ≤ n by omega)]
+        exact min_le_min_left _ (Nat.succ_le_succ (hmono (Nat.sub_le_sub_right hpq n)))
+    · intro p
+      change rankAt p ≤ ns.length
+      by_cases hp : p ≤ n
+      · simp [rankAt, hp]
+      · simpa only [rankAt, if_neg hp] using min_le_left ns.length (tail (p - n) + 1)
+    · intro p hp
+      change p ≤ (List.replicate n first ++ ms).length at hp
+      change ((List.replicate n first ++ ms).take p).getLastD first =
+        certificateBlockOwner first (rankAt p)
+      rw [List.take_append, List.length_replicate]
+      by_cases hl : p ≤ n
+      · simp only [List.take_replicate, Nat.min_eq_left hl, Nat.sub_eq_zero_of_le hl,
+          List.take_zero, List.append_nil, rankAt, if_pos hl, certificateBlockOwner]
+        cases p with
+        | zero => rfl
+        | succ p => rw [List.getLastD_eq_getElem _ _ (by simp), List.getElem_replicate]
+      · have hsize : p - n ≤ ms.length := by
+          simp only [List.length_append, List.length_replicate] at hp
+          omega
+        have htake : ms.take (p - n) ≠ [] := by
+          intro he
+          have h := congrArg List.length he
+          simp only [List.length_take_of_le hsize, List.length_nil] at h
+          omega
+        have hns : 0 < ns.length := by
+          cases ns with
+          | nil =>
+            have : ms.length = 0 := rfl
+            omega
+          | cons _ _ => simp
+        have hcap' : tail (p - n) + 1 ≤ ns.length := by
+          have := hcap (p - n)
+          omega
+        rw [List.getLastD_append]
+        simp only [rankAt, if_neg hl, Nat.min_eq_right hcap', certificateBlockOwner]
+        have ht := howner (p - n) hsize
+        rw [List.getLastD_eq_getElem _ _ htake] at ht ⊢
+        exact ht
 
 private theorem certificateBlocks_rankedPrefix (first : Bool) (widths : List ℕ) {tprep : ℕ}
     (hprep : prep.runFrom (Cfg.init prep.q₀ input) tprep = wordsCfg input none
