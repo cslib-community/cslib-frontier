@@ -21,8 +21,7 @@ scheme `Enc(a, pk, m) = (f pk r, m + H(a, pk, r))` over an abstract function fam
 
 It defines exact decryption correctness, the single-challenge real-vs-ideal, real-vs-uniform, and
 left-vs-right IND-CPA experiments and `AI-ROM` games, the blind query-hitting and preimage-inversion
-experiments (both full and stage-2-only), query-bound preservation lemmas, and the balanced
-bit-fixing presampling budget `saltedPKEBalancedBudget`.
+experiments (both full and stage-2-only), and query-bound preservation lemmas.
 
 ## Main definitions
 
@@ -44,8 +43,6 @@ bit-fixing presampling budget `saltedPKEBalancedBudget`.
   `Cslib.Crypto.AIROM.saltedPKEStage2HitExperiment`,
   `Cslib.Crypto.AIROM.saltedPKEStage2InvertExperiment`: blind seed-hitting and one-wayness
   preimage-extraction experiments.
-* `Cslib.Crypto.AIROM.saltedPKEBalancedBudget`: balanced bit-fixing budget minimizing the sum of
-  the presampling-hit and dense-to-bit-fixing losses.
 
 ## Main results
 
@@ -320,14 +317,7 @@ variable [DecidableEq Salt] [Fintype PK] [DecidableEq PK] [DecidableEq R]
 
 end Games
 
-/-! ### Balanced Presampling Budget and Query Bounds -/
-
-/-- Balanced bit-fixing budget `max 1 ceil(sqrt((S + slack) * (2 * T + 1) * (saltCard * rCard)))`
-for the `AI-ROM` salted PKE square-root bound. -/
-@[expose] public noncomputable def saltedPKEBalancedBudget
-    (S T : ℕ) (slack : ℝ) (saltCard rCard : ℕ) : ℕ :=
-  max 1 (Nat.ceil (Real.sqrt (((S : ℝ) + slack) * ((2 * T + 1 : ℕ) : ℝ) *
-    ((saltCard : ℝ) * (rCard : ℝ)))))
+/-! ### Query Bounds -/
 
 omit [Fintype Salt] [Nonempty Salt] [Fintype R] [Nonempty R] in
 private theorem isQueryBounded_stage2 {T : ℕ} {B : SaltedPKEOnline Salt PK R C State Req mLen}

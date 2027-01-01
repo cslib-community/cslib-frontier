@@ -57,10 +57,8 @@ register_result "airom-salted-pke-airom" where
     Cslib.Crypto.AIROM.airom_saltedPKERealIdeal_le,
     Cslib.Crypto.AIROM.airom_saltedPKERealIdeal_le_invert,
     Cslib.Crypto.AIROM.airom_saltedPKERealUniform_le,
-    Cslib.Crypto.AIROM.airom_saltedPKERealIdeal_le_sqrt,
     Cslib.Crypto.AIROM.airom_saltedPKELR_le,
     Cslib.Crypto.AIROM.airom_saltedPKELR_le_invert,
-    Cslib.Crypto.AIROM.airom_saltedPKELR_le_sqrt,
     Cslib.Crypto.AIROM.negligible_airom_saltedPKERealIdeal,
     Cslib.Crypto.AIROM.negligible_airom_saltedPKELR
   ]
@@ -72,9 +70,10 @@ register_result "airom-salted-pke-airom" where
   scope := "Library-original AI-ROM lift in CslibFrontier.Crypto.Models.AIROM.SaltedPKE.AIROM \
     combining the BF-ROM bounds with airom_to_bfrom_distinguish_of_le for every 1 <= P and \
     0 < slack (with total experiment query count 2 * T + 1), yielding concrete general-(P, slack) \
-    and balanced square-root bounds (via saltedPKEBalancedBudget) for real-vs-ideal, \
-    real-vs-uniform, and left-vs-right IND-CPA in both seed-hitting and one-wayness forms, plus \
-    asymptotic Negligible lifts under Filter.Eventually hypotheses using Negligible.sqrt."
+    bounds for real-vs-ideal, real-vs-uniform, and left-vs-right IND-CPA in both seed-hitting and \
+    one-wayness forms, plus asymptotic Negligible lifts via negligible_iff_eventually_le_inv_pow \
+    over the polynomial-factor bit-fixing budget family \
+    P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * (2 * T n + 1)."
 
 register_result "airom-salted-pke-separation" where
   title := "Salted vs. unsalted AI-ROM separation for random-oracle hashed-trapdoor PKE"

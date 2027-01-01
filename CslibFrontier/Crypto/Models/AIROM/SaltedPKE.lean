@@ -316,7 +316,36 @@ private example :
     fun _ => .pure _ 0]
   simp
 
-/-- Non-vacuity check: nonzero `P = 2`, `T = 1`, `Salt = BitString 8`, `R = BitString 6`. -/
+private theorem succProb_stage2Invert_eq_zero_of_pure
+    {Salt PK R C State Req : Type} {mLen P : ℕ}
+    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype PK] [DecidableEq PK]
+    [Fintype R] [Nonempty R] [DecidableEq R] [DecidableEq C]
+    (O : BitFixingOracle (SaltedPKEDomain Salt PK R) (BitString mLen) P)
+    (pkGen : ProbComp PK) (f : PK → R → C) (b₀ : Bool)
+    {B : SaltedPKEOnline Salt PK R C State Req mLen}
+    (h2 : ∀ a pk st ct, B (a, pk, some (st, ct)) = pure (.inr b₀)) :
+    Game.succProbability (bfromGame O (saltedPKEStage2InvertExperiment pkGen f) B) = 0 := by
+  have hgame : bfromGame O (saltedPKEStage2InvertExperiment pkGen f) B = PMF.pure false := by
+    simp only [bfromGame, evalAgainstOracle, saltedPKEStage2InvertExperiment, run_bind, run_sample,
+      ProbComp.eval_bind, ProbComp.eval_uniform]
+    refine (congrArg (PMF.bind _) (funext fun _ =>
+      (congrArg (PMF.bind _) (funext fun _ =>
+        (congrArg (PMF.bind _) (funext fun _ =>
+          (congrArg (PMF.bind _) (funext fun _ =>
+            (congrArg (PMF.bind _) (funext fun _ =>
+              (congrArg (PMF.bind _) (funext fun resp => ?_)).trans (PMF.bind_const _ _)
+            )).trans (PMF.bind_const _ _)
+          )).trans (PMF.bind_const _ _)
+        )).trans (PMF.bind_const _ _)
+      )).trans (PMF.bind_const _ _))).trans (PMF.bind_const _ _)
+    cases resp with
+    | inr _ => simp [run_pure, ProbComp.eval_pure]
+    | inl p =>
+      simp [h2, simulateState_pure, StateT.run_pure, run_pure, ProbComp.eval_pure]
+  simp [hgame, Game.succProbability]
+
+/-- Non-vacuity check: nonzero `P = 2`, `T = 1`, `Salt = BitString 8`, `R = BitString 6` with
+strictly nontrivial `BF-ROM` bound `<= 2 / 16384 + 2 / 64 < 1 / 16`. -/
 private example :
     let O : BitFixingOracle (SaltedPKEDomain (BitString 8) Bool (BitString 6)) (BitString 4) 2 :=
       { fixed := ∅, card_le := Nat.zero_le 2, vals := fun _ _ => false }
@@ -327,41 +356,61 @@ private example :
           fun pad => pure (.inl ((pad, fun _ => false), ()))
       | some _ => pure (.inr false)
     (Game.advantage (bfromGame O (saltedPKELRExperiment ($ᵗ Bool) (fun _ r => r) false) B)
-      (bfromGame O (saltedPKELRExperiment ($ᵗ Bool) (fun _ r => r) true) B) : ℝ) ≤
-      2 / 16384 + 2 := by
+      (bfromGame O (saltedPKELRExperiment ($ᵗ Bool) (fun _ r => r) true) B) : ℝ) <
+      1 / 16 := by
   intro O B
-  have h := bfrom_saltedPKELR_le_invert O ($ᵗ Bool) (fun _ r => r) B
-  have h1 : (Game.succProbability
-      (bfromGame O (saltedPKEInvertExperiment ($ᵗ Bool) fun _ r => r) B) : ℝ) ≤ 1 :=
-    NNReal.coe_le_one.mpr (Game.succProbability_le_one _)
+  have hB : ∀ c, (B c).IsQueryBounded 1 := fun c => by
+    rcases c with ⟨a, pk, none | ⟨⟨⟩, ct⟩⟩
+    · exact ((IsQueryBounded.query (a, pk, fun _ => false)).bind (m := 0)
+        fun _ => .pure _ 0).mono (by omega)
+    · exact .pure _ 1
+  have h := bfrom_saltedPKELR_le_stage2 O ($ᵗ Bool) (fun _ r => r) hB
+  have h0 := succProb_stage2Invert_eq_zero_of_pure O ($ᵗ Bool) (fun _ r => r) false (B := B)
+    fun _ _ _ _ => rfl
   have h8 : (Fintype.card (BitString 8) : ℝ) = 256 := by norm_num [BitString.card]
   have h6 : (Fintype.card (BitString 6) : ℝ) = 64 := by norm_num [BitString.card]
-  rw [h8, h6] at h
+  rw [h0, NNReal.coe_zero, h8, h6] at h
   linarith
 
-/-- Non-vacuity check: closed asymptotic instantiation with `T = 0`, `S = n`, `Salt = BitString n`,
-`R = BitString 2`. -/
+/-- Non-vacuity check: closed asymptotic instantiation with nonzero queries `T = 1`, `S = n`,
+`Salt = R = BitString n`, and stage-1 hitting probability bounded by `1 / 2 ^ n`. -/
 private example :
-    let A : ∀ n, SaltedPKEAdversary (BitString n) Unit (BitString 2) (BitString 2) Unit
+    let A : ∀ n, SaltedPKEAdversary (BitString n) Unit (BitString n) (BitString n) Unit
         (BitString 1) 1 n := fun _ =>
-      { preprocess := fun _ _ => false, online := fun _ _ => pure (.inr false) }
+      { preprocess := fun _ _ => false
+        online := fun _ c => match c.2.2 with
+          | none => ProbOracleComp.query (c.1, c.2.1, fun _ => false) >>=
+              fun pad => pure (.inl (pad, ()))
+          | some _ => pure (.inr false) }
     Negligible fun n =>
       Game.advantage (saltedPKERealGame (pure ()) (fun _ r => r) (A n))
         (saltedPKEIdealGame (pure ()) (fun _ r => r) (A n)) := by
   intro A
+  have hA (n : ℕ) : (A n).IsQueryBounded 1 :=
+    AIROMAdversary.isQueryBounded_of_forall fun _ c => by
+      rcases c with ⟨a, pk, none | ⟨⟨⟩, ct⟩⟩
+      · exact ((IsQueryBounded.query (a, pk, fun _ => false)).bind (m := 0)
+          fun _ => .pure _ 0).mono (by omega)
+      · exact .pure _ 1
   refine negligible_airom_saltedPKERealIdeal (fun _ => pure ()) (fun _ _ r => r)
-    (PolynomiallyBounded.const 0) ?_ negligible_zero A
-    (.of_forall fun _ => AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0)
-    (.of_forall fun n O σ => by
-      dsimp only [A]
-      rw [succProbability_saltedPKEHit_eq_zero_of_zero_queries O (pure ()) (fun _ r => r)
-        fun _ => .pure _ 0])
-  have hle : ∀ n : ℕ, (n : ℝ≥0) / ((Fintype.card (BitString n) : ℝ≥0) *
-      (Fintype.card (BitString 2) : ℝ≥0)) ≤ (n : ℝ≥0) * ((2 : ℝ≥0) ^ n)⁻¹ := fun n => by
-    simp only [BitString.card, Nat.cast_pow, Nat.cast_ofNat, div_eq_mul_inv]
-    exact mul_le_mul_of_nonneg_left (inv_anti₀ (by positivity)
-      (le_mul_of_one_le_right (by positivity) (by norm_num))) (Nat.cast_nonneg _)
-  negligible using hle
+    (PolynomiallyBounded.const 1) ?_ (ε := fun _ n => ((2 : ℝ≥0) ^ n)⁻¹)
+    (fun _ => by negligible) A (.of_forall hA) fun _ => .of_forall fun n O σ => ?_
+  · have hle : ∀ n : ℕ, (n : ℝ≥0) / ((Fintype.card (BitString n) : ℝ≥0) *
+        (Fintype.card (BitString n) : ℝ≥0)) ≤ (n : ℝ≥0) * ((2 : ℝ≥0) ^ n)⁻¹ := fun n => by
+      simp only [BitString.card, Nat.cast_pow, Nat.cast_ofNat, div_eq_mul_inv]
+      exact mul_le_mul_of_nonneg_left (inv_anti₀ (by positivity)
+        (le_mul_of_one_le_right (by positivity) (one_le_pow₀ (by norm_num)))) (Nat.cast_nonneg _)
+    negligible using hle
+  · have hs := succProbability_saltedPKEHit_le_stage2 O (pure ()) (fun _ r => r)
+      ((hA n).online_bounded σ)
+    have h2 : Game.succProbability (bfromGame O
+        (saltedPKEStage2HitExperiment (pure ()) (fun _ r => r)) ((A n).online σ)) = 0 :=
+      le_antisymm ((succProbability_saltedPKEStage2Hit_le_invert O (pure ()) (fun _ r => r)
+        ((A n).online σ)).trans_eq (succProb_stage2Invert_eq_zero_of_pure O (pure ())
+          (fun _ r => r) false fun _ _ _ _ => rfl)) zero_le
+    rw [h2, NNReal.coe_zero, add_zero, BitString.card, Nat.cast_pow, Nat.cast_one,
+      Nat.cast_ofNat, one_div] at hs
+    exact NNReal.coe_le_coe.mp (by simpa using hs)
 
 /-- Non-vacuity check: decryption correctness on the keyed flip bijection. -/
 private example (H : SaltedPKEDomain (BitString 4) Bool (BitString 2) → BitString 3)
