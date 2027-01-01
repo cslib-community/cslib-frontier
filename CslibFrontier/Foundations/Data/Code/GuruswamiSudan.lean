@@ -477,12 +477,10 @@ weighted-multiplicity interpolants (for all `d`, including `d = 0`; and in parti
 `mult = fun _ => m`, among all uniform multiplicity-`m` interpolants). -/
 theorem natDegree_weightedInterpolant_le (α w : ι → F) {mult : ι → ℕ} {d D : ℕ}
     {Q : F[X][Y]} (hQ : IsWeightedInterpolant α w mult d D Q) :
-    (weightedInterpolant α w mult d D).natDegree ≤ Q.natDegree := by
-  rcases lt_or_ge D Q.natDegree with hlt | hle
-  · exact (natDegree_weightedInterpolant_le_bound α w mult d D).trans hlt.le
-  · exact Sudan.natDegree_minDegPoly_le_of_natDegree_le (shiftEntry α w mult)
-      (shiftCoeff α w mult) (shiftCoeff_bivariateOf α w mult) hQ.ne_zero hQ.weightedDegree_le hle
-      fun row => hQ.vanishes row.1 _ _ (mem_multPairs.1 row.2.property)
+    (weightedInterpolant α w mult d D).natDegree ≤ Q.natDegree :=
+  Sudan.natDegree_minDegPoly_le (shiftEntry α w mult) (shiftCoeff α w mult)
+    (shiftCoeff_bivariateOf α w mult) hQ.ne_zero hQ.weightedDegree_le
+    fun row => hQ.vanishes row.1 _ _ (mem_multPairs.1 row.2.property)
 
 /-- **The uniform `noncomputable` interpolant specification is a multiplicity-`m` interpolant.** For
 all `d` (including `d = 0`) and strictly more monomials of `(1, d)`-weighted degree at most `D` than

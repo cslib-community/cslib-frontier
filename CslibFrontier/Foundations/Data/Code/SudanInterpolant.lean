@@ -46,9 +46,8 @@ constraint matrix restricted to the monomials of `Y`-degree at most `j`
 `|κ| < #(monomials d D)` (for all `d`, including `d = 0`), `minDegPoly` is a nonzero solution
 (`Cslib.Code.Sudan.minDegPoly_spec_of_card_lt`); when `d ≥ 1` and any nonzero
 bounded-weighted-degree solution exists, `minDegPoly` is likewise nonzero
-(`Cslib.Code.Sudan.minDegPoly_spec`) and has minimum `Y`-degree
-(`Cslib.Code.Sudan.natDegree_minDegPoly_le`, generalized to all `d` under `Q.natDegree ≤ D` by
-`Cslib.Code.Sudan.natDegree_minDegPoly_le_of_natDegree_le`). Specializing to point evaluations
+(`Cslib.Code.Sudan.minDegPoly_spec`), and for all `d` (including `d = 0`) it has minimum
+`Y`-degree (`Cslib.Code.Sudan.natDegree_minDegPoly_le`). Specializing to point evaluations
 yields a `noncomputable` least-`Y`-degree Sudan interpolant specification
 (`Cslib.Code.Sudan.interpolant`, `Cslib.Code.Sudan.isInterpolant_interpolant`,
 `Cslib.Code.Sudan.natDegree_interpolant_le`);
@@ -94,7 +93,6 @@ For the represented-field implementation, see `FieldOps.BivariateInterp`.
 * `Cslib.Code.Sudan.WeightedDegreeLE.natDegree_eval_le`: the degree of `Q(X, P(X))`.
 * `Cslib.Code.Sudan.exists_weightedDegreeLE_eq_zero`, `Cslib.Code.Sudan.minDegPoly_spec`,
   `Cslib.Code.Sudan.minDegPoly_spec_of_card_lt`, `Cslib.Code.Sudan.natDegree_minDegPoly_le`,
-  `Cslib.Code.Sudan.natDegree_minDegPoly_le_of_natDegree_le`,
   `Cslib.Code.Sudan.minDegPoly_eq_zero_of_forall_eq_zero`: existence, correctness, least `Y`-degree,
   and zero handling for the `noncomputable` generic linear-constraint interpolant specification.
 * `Polynomial.Bivariate.exists_ne_zero_evalEval_eq_zero_of_card_lt`: a nonzero bivariate
@@ -478,35 +476,27 @@ theorem minDegPoly_spec_of_card_lt (entry : κ → ℕ × ℕ → F) (L : κ →
   exact minDegPoly_spec_of_exists_natDegree_le entry L hL hc0
     (weightedDegreeLE_bivariateOf Subset.rfl c) hdeg fun k => (hL _ c k).trans (hzero k)
 
-/-- **Least `Y`-degree minimality of `minDegPoly` (for all `d`, including `d = 0`).** For any
-nonzero solution `Q` of `(1, d)`-weighted degree at most `D` with `Q.natDegree ≤ D`,
-`minDegPoly entry d D` has `Y`-degree at most `Q.natDegree`. -/
-theorem natDegree_minDegPoly_le_of_natDegree_le (entry : κ → ℕ × ℕ → F) (L : κ → F[X][Y] → F)
-    (hL : ∀ M c k, L k (bivariateOf M c) = ∑ m ∈ M, c m * entry k m)
-    {d D : ℕ} {Q : F[X][Y]} (hQ0 : Q ≠ 0) (hQwd : WeightedDegreeLE d D Q)
-    (hQdeg : Q.natDegree ≤ D) (hQL : ∀ k, L k Q = 0) :
-    (minDegPoly entry d D).natDegree ≤ Q.natDegree := by
-  obtain ⟨j, -, hlt, hcoeffs⟩ := exists_minDegPoly_eq entry L hL hQ0 hQwd hQdeg hQL
-  have hQle : Q.natDegree ≤ if d = 0 then D else D / d := by
-    split_ifs with hd
-    · exact hQdeg
-    · exact (Nat.le_div_iff_mul_le (Nat.pos_of_ne_zero hd)).2 hQwd.natDegree_mul_le
-  refine (natDegree_le_iff_coeff_eq_zero.2 fun b hb => by
-    ext a
-    simp only [minDegPoly, coeff_coeff_bivariateOf, hcoeffs, coeff_zero, coeffsOf, monomialsUpTo]
-    split_ifs <;> grind).trans (by_contra fun h => minDegKernelVecUpTo_ne_zero entry L hL hQ0
-      hQwd hQdeg hQL le_rfl (hlt ⟨Q.natDegree, Nat.lt_succ_of_le hQle⟩
-        (Fin.lt_def.2 (not_le.1 h))))
-
-/-- **Least `Y`-degree minimality of `minDegPoly`.** When `d ≥ 1`, `minDegPoly entry d D` has
-`Y`-degree at most that of every nonzero solution `Q` of `(1, d)`-weighted degree at most `D`. -/
+/-- **Least `Y`-degree minimality of `minDegPoly` (for all `d`, including `d = 0`).** For every
+nonzero solution `Q` of `(1, d)`-weighted degree at most `D`, `minDegPoly entry d D` has
+`Y`-degree at most `Q.natDegree`. -/
 theorem natDegree_minDegPoly_le (entry : κ → ℕ × ℕ → F) (L : κ → F[X][Y] → F)
     (hL : ∀ M c k, L k (bivariateOf M c) = ∑ m ∈ M, c m * entry k m)
-    {d D : ℕ} (hd : 1 ≤ d) {Q : F[X][Y]} (hQ0 : Q ≠ 0) (hQwd : WeightedDegreeLE d D Q)
+    {d D : ℕ} {Q : F[X][Y]} (hQ0 : Q ≠ 0) (hQwd : WeightedDegreeLE d D Q)
     (hQL : ∀ k, L k Q = 0) :
-    (minDegPoly entry d D).natDegree ≤ Q.natDegree :=
-  natDegree_minDegPoly_le_of_natDegree_le entry L hL hQ0 hQwd
-    ((Nat.le_mul_of_pos_right _ hd).trans hQwd.natDegree_mul_le) hQL
+    (minDegPoly entry d D).natDegree ≤ Q.natDegree := by
+  rcases lt_or_ge D Q.natDegree with hlt | hle
+  · exact (natDegree_minDegPoly_le_bound entry d D).trans hlt.le
+  · obtain ⟨j, -, hlt, hcoeffs⟩ := exists_minDegPoly_eq entry L hL hQ0 hQwd hle hQL
+    have hQle : Q.natDegree ≤ if d = 0 then D else D / d := by
+      split_ifs with hd
+      · exact hle
+      · exact (Nat.le_div_iff_mul_le (Nat.pos_of_ne_zero hd)).2 hQwd.natDegree_mul_le
+    refine (natDegree_le_iff_coeff_eq_zero.2 fun b hb => by
+      ext a
+      simp only [minDegPoly, coeff_coeff_bivariateOf, hcoeffs, coeff_zero, coeffsOf, monomialsUpTo]
+      split_ifs <;> grind).trans (by_contra fun h => minDegKernelVecUpTo_ne_zero entry L hL hQ0
+        hQwd hle hQL le_rfl (hlt ⟨Q.natDegree, Nat.lt_succ_of_le hQle⟩
+          (Fin.lt_def.2 (not_le.1 h))))
 
 end GenericInterpolation
 
@@ -627,12 +617,12 @@ theorem isInterpolant_interpolant (α w : ι → F) {d D : ℕ} (hd : 1 ≤ d)
 
 /-- **The `noncomputable` interpolant specification has least `Y`-degree** among all Sudan
 interpolants. -/
-theorem natDegree_interpolant_le (α w : ι → F) {d D : ℕ} (hd : 1 ≤ d)
+theorem natDegree_interpolant_le (α w : ι → F) {d D : ℕ} (_ : 1 ≤ d)
     (_hn : Fintype.card ι < #(monomials d D)) {Q : F[X][Y]}
     (hQ : IsInterpolant α w d D Q) :
     (interpolant α w d D).natDegree ≤ Q.natDegree :=
   natDegree_minDegPoly_le (fun i ab => α i ^ ab.1 * w i ^ ab.2)
-    (fun i Q => Q.evalEval (α i) (w i)) (evalEval_bivariateOf_eq_sum α w) hd
+    (fun i Q => Q.evalEval (α i) (w i)) (evalEval_bivariateOf_eq_sum α w)
     hQ.ne_zero hQ.weightedDegree_le hQ.evalEval_eq_zero
 
 /-! ### Simplicity of the roots -/
