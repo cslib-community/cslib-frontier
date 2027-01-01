@@ -12,7 +12,8 @@ There is no pass and no separate check of either formula at the initial assignme
 The formulas may omit some owned variables, but those variables must remain in the assignment blocks because flipping one may be legal.
 
 On p. 159 the paper assumes binary variable subscripts and gives encoding-size conventions (3.1)–(3.2) without specifying the serialization.
-Under those conventions Lemma 3.1 gives a deterministic time bound $d^{n/\log n}$ for a suitable constant $d$, where $n$ is the encoded input length.
+Lemma 3.1 states a deterministic time bound $d^{n/\log n}$ for all six games, for a suitable constant $d$ and encoded input length $n$.
+The proof is written out for $G_1$; it does not spell out how to count $G_3$ positions when some owned variables occur in neither formula.
 Theorem 3.1 states completeness for deterministic time $2^{O(n)}$ under log-space many-one reductions.
 Lemma 3.2 gives reductions of length order $n\log n$, and pp. 164–166 construct the game, with $G_3$ on p. 166.
 

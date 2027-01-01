@@ -62,8 +62,6 @@ Containments, separations, closure properties, complete problems and reductions 
   Also `DTIME(t)`-bi-immunity for constructible `t`, further Balcázar–Schöning results, almost-everywhere hardness, and Mayordomo's measure results.
 - **Exponential-time complete problems**: succinct circuit value for `EXP` (proved in the library's tag-and-predecessors formulation via [`SuccinctCVP.polyTimeComplete_EXP`](../CslibFrontier/Computability/Complexity/Problems/SuccinctCircuitValue/Completeness.lean); succinct SAT for `NEXP`, generalized games complete for `EXP`, and the isomorphism and density structure of `E`-complete sets remain open).
   **Milestone completed:** [`Succinct3SAT.lean`](../CslibFrontier/Computability/Complexity/Problems/Succinct3SAT.lean) proves polynomial-time many-one equivalence between the chosen single-output truth-table format and clause decoders with positive label width.
-- **Stockmeyer–Chandra's Boolean formula game** ([#25473](https://github.com/cslib-community/cslib-frontier/issues/25473)): the paper's size conventions and sharper solver bound remain open here.
-  **Milestone completed:** [native logspace `E`-completeness](../CslibFrontier/Computability/Complexity/Problems/G3/Completeness.lean) for the framed binary model, with reduction length $O((n+1)\log(n+2))$.
 
 ### Average-case complexity
 

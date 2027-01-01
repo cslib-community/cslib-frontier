@@ -7,20 +7,17 @@ Authors: Dave Golland
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Complexity.Problems.G3
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
+public import CslibFrontier.Foundations.Data.BitString.Block
+public import CslibFrontier.Foundations.Data.BitString.Enumeration
 public import CslibFrontier.Init
-import CslibFrontier.Computability.Complexity.Problems.G3
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
-import CslibFrontier.Foundations.Data.BitString.Block
 import CslibFrontier.Foundations.Data.BitString.CyclicDifference
-import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Foundations.Data.BitString.Flip
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.GroupTheory.Perm.Fin
-import CslibFrontier.Logics.Propositional.DNF
-import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Data.Fin.VecNotation
-import Mathlib.Data.List.OfFn
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.SplitIfs
 
@@ -29,9 +26,6 @@ import Mathlib.Tactic.SplitIfs
 
 Boundary flags force forward motion and keep the two players one flip apart. Two half-laps form
 the write blocks. The last data flip of each block checks the proposed successor bank.
-
-## Main results
-
 `initialPosition_mem_iff` relates the finite winning game to repeated bank updates.
 
 ## References
@@ -39,13 +33,10 @@ the write blocks. The last data flip of each block checks the proposed successor
 * [Stockmeyer and Chandra, *Provably Difficult Combinatorial Games*][StockmeyerChandra1979]
 -/
 
--- This companion module shares implementation details, not a public API.
-set_option linter.privateModule false
-
 /-!
-## The paired-bit clock for G₃ (draft)
+## The paired-bit clock for G₃
 
-The paper numbers the ring from 1 to `2m+2`; the pilot uses zero-based `Fin (n + 3)`.
+The paper numbers the ring from 1 to `2m+2`; the implementation uses zero-based `Fin (n + 3)`.
 In particular, the negated edge is the one entering zero. The actual width is an instance
 with `n = 2m - 1` for `m ≥ 1`. A move flips exactly one of the two bits in one owned pair.
 
@@ -61,8 +52,6 @@ with `n = 2m - 1` for `m ≥ 1`. A move flips exactly one of the two bits in one
 * `i_clock_iff` and `ii_clock_iff` single out the forward pair for either choice of its bit.
 * `i_forward` and `ii_forward` advance to the next phase.
 
-This pilot does not check the configuration guard, compile a DNF, or simulate winning play.
-
 ## References
 
 * Stockmeyer and Chandra, *Provably Difficult Combinatorial Games*, SIAM J. Comput. 8 (1979),
@@ -74,13 +63,13 @@ namespace Cslib.Complexity.G3Clock
 open Cslib.BitString (cyclicDifference flipOn)
 
 /-- Ring indices for a clock with `n + 3` pairs. -/
-abbrev Index (n : ℕ) := Fin (n + 3)
+public abbrev Index (n : ℕ) := Fin (n + 3)
 
 /-- One player's assignment, with `false` and `true` selecting the first and second bit. -/
-abbrev PairBits (n : ℕ) := Index n × Bool → Bool
+public abbrev PairBits (n : ℕ) := Index n × Bool → Bool
 
 /-- The next pair on the clock ring. -/
-abbrev next {n : ℕ} : Index n → Index n := finRotate (n + 3)
+public abbrev next {n : ℕ} : Index n → Index n := finRotate (n + 3)
 
 private abbrev prev {n : ℕ} : Index n → Index n := (finRotate (n + 3)).symm
 
@@ -348,7 +337,7 @@ and desired truth values affect the fixed-width local tables, not the global nam
 ## Main results
 
 * `eval_compileLocal`, `length_of_mem_compileLocal`: substitution semantics and exact term length.
-* `eval_iIll_iff`, `eval_iiIll_iff`: the two clock DNFs agree with the resident clock pilot.
+* `eval_iIll_iff`, `eval_iiIll_iff`: the two clock DNFs detect the corresponding flag violations.
 * `length_of_mem_illDNF`, `length_illDNF_le`: terms of length eight or twelve, linearly many.
 
 ## Source and scope
@@ -367,11 +356,11 @@ open G3Clock (Index PairBits next frontier signedFrontier pairParity iIll iiIll
 
 variable {V : Type*} {w n : ℕ}
 
-private def rowTerm (scope : Fin w → V) (row : BitString w) : Term V :=
+@[expose] public def rowTerm (scope : Fin w → V) (row : BitString w) : Term V :=
   List.ofFn fun j => (scope j, row j)
 
 /-- Emit one term per accepting local row. A slot map need not be injective. -/
-def compileLocal (scope : Fin w → V) (test : BitString w → Bool) : DNF V :=
+public def compileLocal (scope : Fin w → V) (test : BitString w → Bool) : DNF V :=
   ((Cslib.BitString.enum w).filter test).map (rowTerm scope)
 
 private theorem eval_rowTerm_eq_true_iff (σ : V → Bool) (scope : Fin w → V) (row : BitString w) :
@@ -425,7 +414,7 @@ private example (σ : Unit → Bool) :
   exact Bool.xor_self _
 
 /-- A global clock variable, named by its owner, pair index and bit within the pair. -/
-structure ClockVar (n : ℕ) where
+public structure ClockVar (n : ℕ) where
   /-- `true` for player II and `false` for player I. -/
   second : Bool
   /-- The pair containing this bit. -/
@@ -442,20 +431,20 @@ def assignment (x y : PairBits n) (v : ClockVar n) : Bool :=
   ownedBits x y v.second (v.index, v.side)
 
 /-- A required value of one player's frontier at one receiving endpoint. -/
-private structure FrontierTest (n : ℕ) where
+public structure FrontierTest (n : ℕ) where
   second : Bool
   index : Index n
   expected : Bool
 
-private def FrontierTest.vars (c : FrontierTest n) : Fin 4 → ClockVar n :=
+@[expose] public def FrontierTest.vars (c : FrontierTest n) : Fin 4 → ClockVar n :=
   let p := (finRotate (n + 3)).symm c.index
   ![⟨c.second, p, false⟩, ⟨c.second, p, true⟩,
     ⟨c.second, c.index, false⟩, ⟨c.second, c.index, true⟩]
 
-private def frontierValue (seam : Bool) (row : BitString 4) : Bool :=
+public def frontierValue (seam : Bool) (row : BitString 4) : Bool :=
   ((row 0 ^^ row 1) ^^ (row 2 ^^ row 3)) ^^ seam
 
-private def FrontierTest.read (c : FrontierTest n) (row : BitString 4) : Bool :=
+public def FrontierTest.read (c : FrontierTest n) (row : BitString 4) : Bool :=
   frontierValue (decide (c.index = 0)) row
 
 private def FrontierTest.holds (c : FrontierTest n) (x y : PairBits n) : Prop :=
@@ -482,17 +471,17 @@ private theorem FrontierTest.read_acceptingRow (c : FrontierTest n) :
   cases value <;> cases seam <;> rfl
 
 /-- Compile a positive frontier bit for the successor guard at one endpoint. -/
-def frontierDNF (second : Bool) (i : Index n) : DNF (ClockVar n) :=
+@[expose] public def frontierDNF (second : Bool) (i : Index n) : DNF (ClockVar n) :=
   let c : FrontierTest n := ⟨second, i, true⟩
   compileLocal c.vars c.read
 
-private def frontierRows (seam : Bool) : List (BitString 4) :=
+@[expose] public def frontierRows (seam : Bool) : List (BitString 4) :=
   (Cslib.BitString.enum 4).filter (frontierValue seam)
 
-private theorem frontierDNF_eq_rows (second : Bool) (i : Index n) :
+public theorem frontierDNF_eq_rows (second : Bool) (i : Index n) :
     frontierDNF second i =
       (frontierRows (decide (i = 0))).map (rowTerm (FrontierTest.vars ⟨second, i, true⟩)) :=
-  rfl
+  (rfl)
 
 theorem eval_frontierDNF (x y : PairBits n) (second : Bool) (i : Index n) :
     (frontierDNF second i).eval (assignment x y) =
@@ -508,28 +497,29 @@ theorem length_frontierDNF_le (second : Bool) (i : Index n) :
     (frontierDNF second i).length ≤ 2 ^ 4 :=
   length_compileLocal_le _ _
 
-private def compileFrontiers {q : ℕ} (checks : Fin q → FrontierTest n) : DNF (ClockVar n) :=
+@[expose] public def compileFrontiers {q : ℕ} (checks : Fin q → FrontierTest n) :
+    DNF (ClockVar n) :=
   compileLocal (Cslib.BitString.blocksEquiv.symm (fun j => (checks j).vars)) fun row =>
     (List.finRange q).all fun j =>
       (checks j).read (Cslib.BitString.block row j) == (checks j).expected
 
-private def clockRows {q : ℕ} (seams expected : BitString q) : List (BitString (q * 4)) :=
+@[expose] public def clockRows {q : ℕ} (seams expected : BitString q) : List (BitString (q * 4)) :=
   (Cslib.BitString.enum (q * 4)).filter fun row =>
     (List.finRange q).all fun j =>
       frontierValue (seams j) (Cslib.BitString.block row j) == expected j
 
-private theorem compileFrontiers_eq_rows {q : ℕ} (checks : Fin q → FrontierTest n) :
+public theorem compileFrontiers_eq_rows {q : ℕ} (checks : Fin q → FrontierTest n) :
     compileFrontiers checks =
       (clockRows (fun j => decide ((checks j).index = 0)) (fun j => (checks j).expected)).map
         (rowTerm (Cslib.BitString.blocksEquiv.symm (fun j => (checks j).vars))) :=
-  rfl
+  (rfl)
 
 section Space
 
 open Turing.MultiTapeTM ComputableInLogSpace
 
 /-- A fixed-width clock row uses its raw bits as its input to the finite table. -/
-private def encFixedBits (q : ℕ) : BitString q ↪ List Bool :=
+@[expose] public def encFixedBits (q : ℕ) : BitString q ↪ List Bool :=
   ⟨List.ofFn, List.ofFn_injective⟩
 
 private theorem fixedBits_logSpace {α : Type} {enc : α ↪ List Bool} (q : ℕ)
@@ -543,7 +533,7 @@ private theorem fixedBits_logSpace {α : Type} {enc : α ↪ List Bool} (q : ℕ
   · intro i hi _
     simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn]
 
-private theorem clockRows_logSpace {α : Type} {enc : α ↪ List Bool} (q : ℕ)
+public theorem clockRows_logSpace {α : Type} {enc : α ↪ List Bool} (q : ℕ)
     {seam expected : α × ℕ → Bool}
     (hseam : ComputableInLogSpace seam (encProd enc encUnary) encBool)
     (hexpected : ComputableInLogSpace expected (encProd enc encUnary) encBool) :
@@ -591,20 +581,20 @@ private theorem compileFrontiers_ne_nil {q : ℕ} (checks : Fin q → FrontierTe
   refine List.all_eq_true.mpr fun j _ => ?_
   rw [Cslib.BitString.block_blocksEquiv_symm, FrontierTest.read_acceptingRow, beq_self_eq_true]
 
-private def adjacency (second : Bool) (i : Index n) : Fin 2 → FrontierTest n :=
+@[expose] public def adjacency (second : Bool) (i : Index n) : Fin 2 → FrontierTest n :=
   ![⟨second, i, true⟩, ⟨second, next i, true⟩]
 
-private def synchronization (second : Bool) (i : Index n) : Fin 3 → FrontierTest n :=
+@[expose] public def synchronization (second : Bool) (i : Index n) : Fin 3 → FrontierTest n :=
   ![⟨second, i, true⟩,
     ⟨!second, if second then next (next i) else next i, true⟩,
     ⟨!second, if second then i else (finRotate (n + 3)).symm i, false⟩]
 
-private def illAt (second : Bool) (i : Index n) : DNF (ClockVar n) :=
+@[expose] public def illAt (second : Bool) (i : Index n) : DNF (ClockVar n) :=
   compileFrontiers (adjacency second i) ++ compileFrontiers (synchronization second i)
 
 /-- The clock DNF for I (`false`) or II (`true`), emitting the two local blocks separately
 at each ring index. -/
-def illDNF (n : ℕ) (second : Bool) : DNF (ClockVar n) :=
+@[expose] public def illDNF (n : ℕ) (second : Bool) : DNF (ClockVar n) :=
   (List.finRange (n + 3)).flatMap (illAt second)
 
 /-- The clock DNF is nonempty for either owner, independently of the successor test. -/
@@ -697,7 +687,7 @@ open Cslib.Logic.PL
 variable {V : Type*}
 
 /-- Reject clock violations, or a failed successor check when the frontier enables it. -/
-def lossFormula (clock enabled : DNF V) (successor : CNF V) : DNF V :=
+@[expose] public def lossFormula (clock enabled : DNF V) (successor : CNF V) : DNF V :=
   clock ++ enabled.flatMap fun t => successor.negate.map fun u => t ++ u
 
 theorem eval_lossFormula (σ : V → Bool) (clock enabled : DNF V) (successor : CNF V) :
@@ -759,7 +749,8 @@ open G3ClockDNF
 variable {n : ℕ}
 
 /-- The concrete clock and successor tests with a supplied boundary endpoint. -/
-def guardedClock (second : Bool) (endpoint : Index n) (successor : CNF (ClockVar n)) :
+@[expose] public def guardedClock (second : Bool) (endpoint : Index n)
+    (successor : CNF (ClockVar n)) :
     DNF (ClockVar n) :=
   lossFormula (illDNF n second) (frontierDNF second endpoint) successor
 
@@ -784,7 +775,8 @@ theorem guardedClock_term_length {second : Bool} {endpoint : Index n}
     rcases length_of_mem_illDNF hu with h | h <;> rw [h] <;> decide
   exact ⟨hpos, term_length_illDNF_le hu⟩
 
-theorem guardedClock_length_le (second : Bool) (endpoint : Index n) (successor : CNF (ClockVar n)) :
+public theorem guardedClock_length_le (second : Bool) (endpoint : Index n)
+    (successor : CNF (ClockVar n)) :
     (guardedClock second endpoint successor).length ≤
       (n + 3) * (2 ^ 8 + 2 ^ 12) + 2 ^ 4 * successor.length := by
   rw [guardedClock, lossFormula_length]
@@ -844,10 +836,10 @@ private def sideIndex : Bool ≃ Fin 2 where
 
 variable {n : ℕ}
 
-private def blockIndex : Index n × Bool ≃ Fin ((n + 3) * 2) :=
+public def blockIndex : Index n × Bool ≃ Fin ((n + 3) * 2) :=
   ((Equiv.refl (Index n)).prodCongr sideIndex).trans finProdFinEquiv
 
-private def tabulate (x : PairBits n) : List Bool :=
+@[expose] public def tabulate (x : PairBits n) : List Bool :=
   List.ofFn (x ∘ blockIndex.symm)
 
 private theorem tabulate_read (x : PairBits n) (p : Index n × Bool) :
@@ -873,18 +865,18 @@ private theorem tabulate_flip (x : PairBits n) (p : Index n × Bool) :
       hj ((blockIndex.apply_symm_apply j).symm.trans (congrArg blockIndex h))
     exact (BitString.flipOn_singleton_of_ne hne x).symm
 
-private def varIndex (v : ClockVar n) : ℕ :=
+@[expose] public def varIndex (v : ClockVar n) : ℕ :=
   bif v.second then (n + 3) * 2 + (blockIndex (v.index, v.side)).val
     else (blockIndex (v.index, v.side)).val
 
-private theorem varIndex_eq (v : ClockVar n) :
+public theorem varIndex_eq (v : ClockVar n) :
     varIndex v =
       (if v.second then 2 * (n + 3) else 0) + 2 * v.index.val + (if v.side then 1 else 0) := by
   rcases v with ⟨owner, i, side⟩
   cases owner <;> cases side <;>
     simp [varIndex, blockIndex, sideIndex, finProdFinEquiv] <;> omega
 
-private theorem tabulate_eq_div_mod (x : PairBits n) :
+public theorem tabulate_eq_div_mod (x : PairBits n) :
     tabulate x = List.ofFn (fun i : Fin ((n + 3) * 2) =>
       x (i.divNat, decide (i.val % 2 = 1))) := by
   unfold tabulate
@@ -902,7 +894,8 @@ private theorem varIndex_lt (v : ClockVar n) : varIndex v < 2 * ((n + 3) * 2) :=
   · change (n + 3) * 2 + (blockIndex (i, b)).val < 2 * ((n + 3) * 2)
     omega
 
-private def clockPosition (turn : Bool) (x y : PairBits n) (first second : DNF (ClockVar n)) :
+@[expose] public def clockPosition (turn : Bool) (x y : PairBits n)
+    (first second : DNF (ClockVar n)) :
     G3Instance where
   secondToMove := turn
   firstBits := tabulate x
@@ -1058,13 +1051,13 @@ private theorem exists_owned_move_iff (turn : Bool) (x y : PairBits n)
   · rintro ⟨p, h⟩
     exact ⟨(blockIndex p).val, h⟩
 
-private structure Guards (n : ℕ) where
+public structure Guards (n : ℕ) where
   firstEndpoint : Index n
   secondEndpoint : Index n
   firstSuccessor : CNF (ClockVar n)
   secondSuccessor : CNF (ClockVar n)
 
-private def Guards.position (g : Guards n) (turn : Bool) (x y : PairBits n) : G3Instance :=
+@[expose] public def Guards.position (g : Guards n) (turn : Bool) (x y : PairBits n) : G3Instance :=
   clockPosition turn x y (guardedClock false g.firstEndpoint g.firstSuccessor)
     (guardedClock true g.secondEndpoint g.secondSuccessor)
 
@@ -1158,7 +1151,7 @@ open G3Clock (Index PairBits next dataBits flipPairBit dataBits_flipPairBit IToM
 open G3ClockDNF (ClockVar assignment)
 open G3ClockPosition (Guards guardedPosition_valid not_first_stage_zero pair_predecessor pair_clock)
 
-private def bankIndex {r : ℕ} (second : Bool) (i : Fin (r + 1)) : Index (2 * r + 1) :=
+@[expose] public def bankIndex {r : ℕ} (second : Bool) (i : Fin (r + 1)) : Index (2 * r + 1) :=
   ⟨bif second then r + 2 + i.val else i.val, by
     have hi := i.isLt
     cases second
@@ -1167,7 +1160,7 @@ private def bankIndex {r : ℕ} (second : Bool) (i : Fin (r + 1)) : Index (2 * r
     · change r + 2 + i.val < 2 * r + 1 + 3
       omega⟩
 
-private def guardEndpoint (r : ℕ) (second : Bool) : Index (2 * r + 1) :=
+@[expose] public def guardEndpoint (r : ℕ) (second : Bool) : Index (2 * r + 1) :=
   ⟨bif second then 2 * r + 3 else r + 1, by
     cases second
     · change r + 1 < 2 * r + 1 + 3
@@ -1272,11 +1265,12 @@ private theorem opposite_guard_inactive {r : ℕ} (second : Bool) (i : Fin (r + 
 private def bank {r : ℕ} (second : Bool) (x : PairBits (2 * r + 1)) : BitString (r + 1) :=
   fun i => dataBits x (bankIndex second i)
 
-private def guardVar {r : ℕ} (second : Bool) : Fin (r + 1) ⊕ Fin (r + 1) → ClockVar (2 * r + 1)
+@[expose] public def guardVar {r : ℕ} (second : Bool) :
+    Fin (r + 1) ⊕ Fin (r + 1) → ClockVar (2 * r + 1)
   | .inl i => ⟨!second, bankIndex (!second) i, false⟩
   | .inr i => ⟨second, bankIndex second i, false⟩
 
-private def nextGuards {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fin (r + 1))) :
+@[expose] public def nextGuards {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fin (r + 1))) :
     Guards (2 * r + 1) where
   firstEndpoint := guardEndpoint r false
   secondEndpoint := guardEndpoint r true
@@ -1714,7 +1708,7 @@ private theorem second_half_iff {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fin (r + 
   simpa only [overwriteFrom_zero] using
     writeWin_second_iff (r + 1) (fun w => step.eval (Sum.elim (bank false x) w) = true) win
 
-private def relationWinsWithin {State : Type*} (edge : State → State → Prop) :
+@[expose] public def relationWinsWithin {State : Type*} (edge : State → State → Prop) :
     ℕ → Bool → State → Prop
   | 0, second, current =>
     if second then ∀ w, edge current w → False else False
@@ -1722,7 +1716,7 @@ private def relationWinsWithin {State : Type*} (edge : State → State → Prop)
     if second then ∀ w, edge current w → relationWinsWithin edge k false w
     else ∃ w, edge current w ∧ relationWinsWithin edge k true w
 
-private abbrev bankWinsWithin {n : ℕ} (step : CNF (Fin n ⊕ Fin n)) :=
+public abbrev bankWinsWithin {n : ℕ} (step : CNF (Fin n ⊕ Fin n)) :=
   relationWinsWithin (fun old written => step.eval (Sum.elim old written) = true)
 
 private theorem boundary_stages_iff {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fin (r + 1)))
@@ -1766,7 +1760,7 @@ private theorem boundary_forcesWin_iff {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fi
   · rintro ⟨k, hk⟩
     exact ⟨_, (boundary_stages_iff step k second x y hclock).mpr hk⟩
 
-private def initialData {r : ℕ} (w : BitString (r + 1)) (j : Index (2 * r + 1)) : Bool :=
+@[expose] public def initialData {r : ℕ} (w : BitString (r + 1)) (j : Index (2 * r + 1)) : Bool :=
   if h : r + 2 ≤ j.val ∧ j.val < 2 * r + 3 then w ⟨j.val - (r + 2), by omega⟩ else false
 
 private theorem initialData_bank {r : ℕ} (w : BitString (r + 1)) :
@@ -1778,11 +1772,11 @@ private theorem initialData_bank {r : ℕ} (w : BitString (r + 1)) :
   rw [dite_eq_left (by change r + 2 ≤ r + 2 + i.val ∧ r + 2 + i.val < 2 * r + 3; omega)]
   exact congrArg w (Fin.ext (by change r + 2 + i.val - (r + 2) = i.val; omega))
 
-private def initialPosition {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fin (r + 1)))
+@[expose] public def initialPosition {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fin (r + 1)))
     (w : BitString (r + 1)) : G3Instance :=
   (nextGuards step).position false (fun _ => false) (fun p => initialData w p.1)
 
-private theorem initialPosition_valid {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fin (r + 1)))
+public theorem initialPosition_valid {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fin (r + 1)))
     (w : BitString (r + 1)) (hwidth : ∀ c ∈ step, c.length ≤ 3) :
     (initialPosition step w).Valid := by
   have hrelabeled (second : Bool) :
@@ -1792,7 +1786,7 @@ private theorem initialPosition_valid {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fin
     simpa only [Clause.relabel, List.length_map] using hwidth d hd
   exact guardedPosition_valid _ _ _ _ _ (hrelabeled false) (hrelabeled true)
 
-private theorem initialPosition_mem_iff {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fin (r + 1)))
+public theorem initialPosition_mem_iff {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fin (r + 1)))
     (w : BitString (r + 1)) (hwidth : ∀ c ∈ step, c.length ≤ 3) :
     initialPosition step w ∈ G3 ↔ ∃ k, bankWinsWithin step k false w := by
   have hclock : IToMove (fun _ => false) (fun p => initialData w p.1) (bankIndex false 0) :=
