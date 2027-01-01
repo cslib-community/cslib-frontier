@@ -27,9 +27,9 @@ register_result "odonnell-linear-pcpp-ip-cq" where
     Cslib.BitString.exists_mem_completeQuadraticOneSet_hammingDist_le,
     Cslib.BitString.isPCPP_cqPcppTest
   ]
-  scope := "All even positive lengths n = 2m (m ≥ 1) for IP_n = dotProductOneSet m and all \
-    lengths n ≥ 2 for CQ_n = completeQuadraticOneSet n (the exact nonempty ranges of both \
-    properties). Uses 3-query LocalTest PCPP systems ipPcppTest m (proof length 2m + 1, 2m + 2 \
-    checks, universal rejection rate 1/4) and cqPcppTest n (proof length 3n + 2, 3n + 3 checks, \
-    universal rejection rate 1/9), both derived via the shared bounded-radius exactness criterion \
-    IsPCPP.of_exact_of_radius and Hamming covering radius 2."
+  scope := "All even lengths n = 2m (m : ℕ) for IP_n = dotProductOneSet m and all lengths \
+    n : ℕ for CQ_n = completeQuadraticOneSet n. Uses 3-query LocalTest PCPP systems ipPcppTest m \
+    (proof length 2m + 1, 2m + 2 checks, universal rejection rate 1/4) and cqPcppTest n (proof \
+    length 3n + 2, 3n + 3 checks, universal rejection rate 1/9), derived via \
+    IsPCPP.of_exact_of_radius and Hamming covering radius 2 on the nonempty ranges (m ≥ 1, n ≥ 2) \
+    and vacuously via IsPCPP.of_exact_of_empty on the empty ranges (m = 0, n < 2)."

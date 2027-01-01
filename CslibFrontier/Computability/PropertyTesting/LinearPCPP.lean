@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.PCP.LocalTest.Property
 public import CslibFrontier.Foundations.BooleanAnalysis.InnerProduct
 public import CslibFrontier.Foundations.BooleanAnalysis.StandardExpansions
+import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.NormNum
 
@@ -20,20 +21,21 @@ Formalizes [O'Donnell, Exercise 7.17, p. 197][ODonnell2014]: 3-query, length-`O(
 with universal positive constant rejection rates for both:
 
 * **Inner product mod 2** (`{w ∈ 𝔽₂^(2m) : IP_{2m}(w) = 1}`, i.e. `dotProductOneSet m` for
-  `1 ≤ m`): `ipPcppTest m` uses proof length `2 * m + 1` (storing each pairwise product
+  all `m : ℕ`): `ipPcppTest m` uses proof length `2 * m + 1` (storing each pairwise product
   `x_i ∧ y_i` and the running XOR prefix sums) and `2 * m + 2` 3-query checks, achieving universal
   rejection rate `1 / 4` (`isPCPP_ipPcppTest`).
 * **Complete quadratic** (`{w ∈ 𝔽₂^n : CQ_n(w) = 1}`, i.e. `completeQuadraticOneSet n` for
-  `2 ≤ n`): `cqPcppTest n` uses proof length `3 * n + 2` (storing a 2-bit running Hamming-weight
-  mod 4 counter together with carry bits) and `3 * n + 3` 3-query checks, achieving universal
-  rejection rate `1 / 9` (`isPCPP_cqPcppTest`).
+  all `n : ℕ`): `cqPcppTest n` uses proof length `3 * n + 2` (storing a 2-bit running
+  Hamming-weight mod 4 counter together with carry bits) and `3 * n + 3` 3-query checks, achieving
+  universal rejection rate `1 / 9` (`isPCPP_cqPcppTest`).
 
-The hypotheses `1 ≤ m` and `2 ≤ n` are the exact nonempty ranges of the two properties
-(`dotProductOneSet 0 = ∅` and `completeQuadraticOneSet 0 = completeQuadraticOneSet 1 = ∅`, and no
-PCPP system with rejection rate `lam ≤ 1` exists for an empty property). Both soundness proofs
-apply `Cslib.PCP.LocalTest.IsPCPP.of_exact_of_radius`: every string lies within Hamming distance at
-most `2` of the accepting set (relative distance `≤ 2 / n`), and any non-accepting string must
-violate at least one of the `O(n)` checks, yielding rejection probability `Ω(1 / n) = Ω(dist)`.
+On the nonempty ranges (`1 ≤ m` for `IP_{2m}` and `2 ≤ n` for `CQ_n`), both soundness proofs apply
+`Cslib.PCP.LocalTest.IsPCPP.of_exact_of_radius`: every string lies within Hamming distance at most
+`2` of the accepting set (relative distance `≤ 2 / n`), and any non-accepting string must violate
+at least one of the `O(n)` checks, yielding rejection probability `Ω(1 / n) = Ω(dist)`. On the
+empty ranges (`m = 0` for `IP_{2m}` and `n < 2` for `CQ_n`), exactness gives rejection probability
+at least `1 / 2 > 1 / 4` and `1 / 6 > 1 / 9` respectively, so `IsPCPP` holds vacuously via
+`Cslib.PCP.LocalTest.IsPCPP.of_exact_of_empty`.
 
 ## Main definitions
 
@@ -46,10 +48,10 @@ violate at least one of the `O(n)` checks, yielding rejection probability `Ω(1 
 
 * `Cslib.BitString.exists_mem_dotProductOneSet_hammingDist_le`,
   `Cslib.BitString.isPCPP_ipPcppTest`: Exercise 7.17(a) (`3` queries, proof length `2 * m + 1`,
-  rejection rate `1 / 4`).
+  rejection rate `1 / 4`, for all `m : ℕ`).
 * `Cslib.BitString.exists_mem_completeQuadraticOneSet_hammingDist_le`,
   `Cslib.BitString.isPCPP_cqPcppTest`: Exercise 7.17(b) (`3` queries, proof length `3 * n + 2`,
-  rejection rate `1 / 9`).
+  rejection rate `1 / 9`, for all `n : ℕ`).
 
 ## References
 
@@ -64,34 +66,7 @@ open scoped BigOperators
 namespace Cslib.BitString
 
 open PCP
-
-/-! ### Shared helpers -/
-
-section Helpers
-
-/-- Updating two coordinates changes a function at Hamming distance at most `2`. -/
-private theorem hammingDist_update_update_le {ι Γ : Type*} [Fintype ι] [DecidableEq ι]
-    [DecidableEq Γ] (w : ι → Γ) (i j : ι) (a b : Γ) :
-    hammingDist w (Function.update (Function.update w i a) j b) ≤ 2 := by
-  calc hammingDist w (Function.update (Function.update w i a) j b)
-      ≤ #{i, j} := by
-        refine card_le_card fun k hk => ?_
-        rw [mem_filter] at hk
-        by_contra hmem
-        simp only [mem_insert, mem_singleton, not_or] at hmem
-        exact hk.2 (by simp [Function.update, hmem.1, hmem.2])
-    _ ≤ 2 := card_le_two
-
-/-- Prefix index set decomposition `{j : Fin n | j < i + 1} = insert i {j | j < i}`. -/
-private theorem filter_lt_succ {n : ℕ} (i : Fin n) :
-    (univ.filter fun j : Fin n => j.val < i.succ.val) =
-      insert i (univ.filter fun j : Fin n => j.val < i.castSucc.val) := by
-  ext j
-  simp only [mem_filter, mem_univ, true_and, mem_insert, Fin.val_succ, Fin.val_castSucc,
-    Fin.ext_iff]
-  omega
-
-end Helpers
+open Cslib.ForMathlib (hammingDist_update_le_one hammingDist_update_update_le_two)
 
 /-! ### Exercise 7.17(a): 3-query length-`O(n)` PCPP for `IP_n` -/
 
@@ -122,23 +97,23 @@ stores the coordinate products `p i = x_i ∧ y_i` (`Sum.inl i`) and the running
 
 /-- Prefix XOR sum `⊕_{j < k} (fstBits w j ∧ sndBits w j)` for the honest `IP_{2m}` proof. -/
 private def ipPrefixSum {m : ℕ} (w : BitString (m + m)) (k : Fin (m + 1)) : Bool :=
-  ∑ j ∈ univ.filter (fun j : Fin m => j.val < k.val), fstBits w j * sndBits w j
+  ∑ j : Fin k.val,
+    fstBits w (Fin.castLE (Nat.le_of_lt_succ k.isLt) j) *
+      sndBits w (Fin.castLE (Nat.le_of_lt_succ k.isLt) j)
 
 private theorem ipPrefixSum_zero {m : ℕ} (w : BitString (m + m)) :
-    ipPrefixSum w 0 = false := by
-  simp [ipPrefixSum, Bool.zero_eq_false]
+    ipPrefixSum w 0 = false :=
+  rfl
 
 private theorem ipPrefixSum_succ {m : ℕ} (w : BitString (m + m)) (i : Fin m) :
     ipPrefixSum w i.succ = xor (ipPrefixSum w i.castSucc) (fstBits w i && sndBits w i) := by
-  unfold ipPrefixSum
-  rw [filter_lt_succ, sum_insert (by simp), Bool.add_eq_xor, Bool.mul_eq_and, Bool.xor_comm]
+  simp only [ipPrefixSum, Fin.val_succ, Fin.sum_univ_castSucc, Fin.val_castSucc,
+    Bool.add_eq_xor, Bool.mul_eq_and]
+  rfl
 
 private theorem ipPrefixSum_last {m : ℕ} (w : BitString (m + m)) :
     ipPrefixSum w (Fin.last m) = fstBits w ⬝ᵥ sndBits w := by
-  unfold ipPrefixSum dotProduct
-  congr 1
-  ext j
-  simp
+  rfl
 
 private theorem ipPcppTest_complete {m : ℕ} (w : BitString (m + m))
     (hw : w ∈ (dotProductOneSet m : Set (BitString (m + m)))) :
@@ -228,24 +203,30 @@ theorem exists_mem_dotProductOneSet_hammingDist_le {m : ℕ} (hm : 1 ≤ m) (w :
       cases fstBits w i0 * sndBits w i0 <;>
         cases ∑ j ∈ univ.erase i0, fstBits w j * sndBits w j <;>
         simp [Bool.add_eq_xor]
-    exact ⟨w', mem_filter.2 ⟨mem_univ w', hdot'⟩, hammingDist_update_update_le w u0 v0 b b⟩
+    exact ⟨w', mem_filter.2 ⟨mem_univ w', hdot'⟩, hammingDist_update_update_le_two w u0 v0 b b⟩
 
-/-- **Exercise 7.17(a)** [O'Donnell, Exercise 7.17(a), p. 197][ODonnell2014]: for every `m ≥ 1`
-(the exact nonempty range of `dotProductOneSet m`), `ipPcppTest m` is a 3-query,
-proof-length-`(2 * m + 1)` PCPP system for `{w ∈ 𝔽₂^(2m) : IP_{2m}(w) = 1}` (`dotProductOneSet m`)
-with universal rejection rate `1 / 4`. -/
-theorem isPCPP_ipPcppTest {m : ℕ} (hm : 1 ≤ m) :
+/-- **Exercise 7.17(a)** [O'Donnell, Exercise 7.17(a), p. 197][ODonnell2014]: for every `m : ℕ`,
+`ipPcppTest m` is a 3-query, proof-length-`(2 * m + 1)` PCPP system for
+`{w ∈ 𝔽₂^(2m) : IP_{2m}(w) = 1}` (`dotProductOneSet m`) with universal rejection rate `1 / 4`. -/
+theorem isPCPP_ipPcppTest (m : ℕ) :
     (ipPcppTest m).IsPCPP (dotProductOneSet m : Set (BitString (m + m))) (1 / 4) := by
-  refine LocalTest.IsPCPP.of_exact_of_radius (d := (2 : ℝ) / (m + m : ℕ)) (by norm_num)
-    ipPcppTest_complete ipPcppTest_exact ?_ ?_
-  · intro w
-    obtain ⟨w', hw', hdist⟩ := exists_mem_dotProductOneSet_hammingDist_le hm w
-    refine ⟨w', hw', ?_⟩
-    rw [Fintype.card_fin]
-    exact div_le_div_of_nonneg_right (by exact_mod_cast hdist) (Nat.cast_nonneg _)
-  · simp only [Fintype.card_sum, Fintype.card_fin, Fintype.card_bool, Nat.cast_add, Nat.cast_ofNat]
-    rw [div_mul_div_comm, div_le_div_iff₀ (by positivity) (by positivity)]
-    cast_nlinarith [hm]
+  rcases Nat.eq_zero_or_pos m with rfl | hm
+  · refine LocalTest.IsPCPP.of_exact_of_empty (by norm_num) ?_ ipPcppTest_exact ?_
+    · intro w hw
+      simp [dotProductOneSet, dotProduct, Bool.zero_eq_false] at hw
+    · simp only [Fintype.card_sum, Fintype.card_fin, Fintype.card_bool]
+      norm_num
+  · refine LocalTest.IsPCPP.of_exact_of_radius (d := (2 : ℝ) / (m + m : ℕ)) (by norm_num)
+      ipPcppTest_complete ipPcppTest_exact ?_ ?_
+    · intro w
+      obtain ⟨w', hw', hdist⟩ := exists_mem_dotProductOneSet_hammingDist_le hm w
+      refine ⟨w', hw', ?_⟩
+      rw [Fintype.card_fin]
+      exact div_le_div_of_nonneg_right (by exact_mod_cast hdist) (Nat.cast_nonneg _)
+    · simp only [Fintype.card_sum, Fintype.card_fin, Fintype.card_bool, Nat.cast_add,
+        Nat.cast_ofNat]
+      rw [div_mul_div_comm, div_le_div_iff₀ (by positivity) (by positivity)]
+      cast_nlinarith [hm]
 
 end InnerProductPCPP
 
@@ -294,7 +275,7 @@ carry bit, one high-bit step, `b 0 = false`, `a 0 = false`, or `a n = true`. -/
 
 /-- Prefix Hamming weight `∑_{j < k} (w j).toNat` for the honest `CQ_n` counter proof. -/
 private def cqPrefixWeight {n : ℕ} (w : BitString n) (k : Fin (n + 1)) : ℕ :=
-  ∑ j ∈ univ.filter (fun j : Fin n => j.val < k.val), (w j).toNat
+  ∑ j : Fin k.val, (w (Fin.castLE (Nat.le_of_lt_succ k.isLt) j)).toNat
 
 private theorem cqPrefixWeight_zero {n : ℕ} (w : BitString n) :
     cqPrefixWeight w 0 = 0 := by
@@ -302,15 +283,13 @@ private theorem cqPrefixWeight_zero {n : ℕ} (w : BitString n) :
 
 private theorem cqPrefixWeight_succ {n : ℕ} (w : BitString n) (i : Fin n) :
     cqPrefixWeight w i.succ = cqPrefixWeight w i.castSucc + (w i).toNat := by
-  unfold cqPrefixWeight
-  rw [filter_lt_succ, sum_insert (by simp), add_comm]
+  simp only [cqPrefixWeight, Fin.val_succ, Fin.sum_univ_castSucc, Fin.val_castSucc]
+  rfl
 
 private theorem cqPrefixWeight_last {n : ℕ} (w : BitString n) :
     cqPrefixWeight w (Fin.last n) = weight w := by
   rw [cqPrefixWeight, weight_eq_sum_toNat]
-  congr 1
-  ext j
-  simp
+  rfl
 
 private theorem cqPcppTest_complete {n : ℕ} (w : BitString n)
     (hw : w ∈ completeQuadraticOneSet n) :
@@ -394,7 +373,7 @@ theorem exists_mem_completeQuadraticOneSet_hammingDist_le {n : ℕ} (hn : 2 ≤ 
       · obtain ⟨i, hi⟩ := card_pos.1 hpos
         have hw' := weight_update_false (x := w) (mem_filter.1 hi).2
         refine ⟨Function.update w i false, mem_completeQuadraticOneSet_iff.2 (by omega),
-          (hammingDist_update_update_le w i i false false).trans' (by simp)⟩
+          (hammingDist_update_le_one w i false).trans (by omega)⟩
       · have hzero : ∀ j : Fin n, w j = false := fun j => by
           by_contra hj
           have hwt : 0 < weight w :=
@@ -404,7 +383,7 @@ theorem exists_mem_completeQuadraticOneSet_hammingDist_le {n : ℕ} (hn : 2 ≤ 
         have hw1 : weight w1 = weight w + 1 := weight_update_true (x := w) (hzero i0)
         have hw2 := weight_update_true (x := w1) (i := i1) (by simp [w1, hne.symm, hzero i1])
         refine ⟨Function.update w1 i1 true, mem_completeQuadraticOneSet_iff.2 (by omega),
-          hammingDist_update_update_le w i0 i1 true true⟩
+          hammingDist_update_update_le_two w i0 i1 true true⟩
     · by_cases hlt : weight w < n
       · have hex : ∃ i : Fin n, w i = false := by
           have hcard : 0 < #{i : Fin n | w i = false} := by
@@ -415,7 +394,7 @@ theorem exists_mem_completeQuadraticOneSet_hammingDist_le {n : ℕ} (hn : 2 ≤ 
         obtain ⟨i, hwi⟩ := hex
         have hw' := weight_update_true (x := w) hwi
         refine ⟨Function.update w i true, mem_completeQuadraticOneSet_iff.2 (by omega),
-          (hammingDist_update_update_le w i i true true).trans' (by simp)⟩
+          (hammingDist_update_le_one w i true).trans (by omega)⟩
       · have hfull : ∀ j : Fin n, w j = true := fun j => by
           have hcard : #{i : Fin n | w i = false} = 0 := by
             rw [card_filter_eq_false_eq_card_sub_weight, Fintype.card_fin]
@@ -428,24 +407,32 @@ theorem exists_mem_completeQuadraticOneSet_hammingDist_le {n : ℕ} (hn : 2 ≤ 
         have hw2 := weight_update_false (x := w1) (i := i1) (by simp [w1, hne.symm, hfull i1])
         have hle : weight w ≤ n := weight_le_length w
         refine ⟨Function.update w1 i1 false, mem_completeQuadraticOneSet_iff.2 (by omega),
-          hammingDist_update_update_le w i0 i1 false false⟩
+          hammingDist_update_update_le_two w i0 i1 false false⟩
 
-/-- **Exercise 7.17(b)** [O'Donnell, Exercise 7.17(b), p. 197][ODonnell2014]: for every `n ≥ 2`
-(the exact nonempty range of `completeQuadraticOneSet n`), `cqPcppTest n` is a 3-query,
-proof-length-`(3 * n + 2)` PCPP system for `{w ∈ 𝔽₂^n : CQ_n(w) = 1}` (`completeQuadraticOneSet n`)
-with universal rejection rate `1 / 9`. -/
-theorem isPCPP_cqPcppTest {n : ℕ} (hn : 2 ≤ n) :
+/-- **Exercise 7.17(b)** [O'Donnell, Exercise 7.17(b), p. 197][ODonnell2014]: for every `n : ℕ`,
+`cqPcppTest n` is a 3-query, proof-length-`(3 * n + 2)` PCPP system for
+`{w ∈ 𝔽₂^n : CQ_n(w) = 1}` (`completeQuadraticOneSet n`) with universal rejection rate `1 / 9`. -/
+theorem isPCPP_cqPcppTest (n : ℕ) :
     (cqPcppTest n).IsPCPP (completeQuadraticOneSet n) (1 / 9) := by
-  refine LocalTest.IsPCPP.of_exact_of_radius (d := (2 : ℝ) / n) (by norm_num)
-    cqPcppTest_complete cqPcppTest_exact ?_ ?_
-  · intro w
-    obtain ⟨w', hw', hdist⟩ := exists_mem_completeQuadraticOneSet_hammingDist_le hn w
-    refine ⟨w', hw', ?_⟩
-    rw [Fintype.card_fin]
-    exact div_le_div_of_nonneg_right (by exact_mod_cast hdist) (Nat.cast_nonneg _)
-  · simp only [Fintype.card_sum, Fintype.card_fin, Nat.cast_add, Nat.cast_ofNat]
-    rw [div_mul_div_comm, div_le_div_iff₀ (by positivity) (by positivity)]
-    cast_nlinarith [hn]
+  by_cases hn : 2 ≤ n
+  · refine LocalTest.IsPCPP.of_exact_of_radius (d := (2 : ℝ) / n) (by norm_num)
+      cqPcppTest_complete cqPcppTest_exact ?_ ?_
+    · intro w
+      obtain ⟨w', hw', hdist⟩ := exists_mem_completeQuadraticOneSet_hammingDist_le hn w
+      refine ⟨w', hw', ?_⟩
+      rw [Fintype.card_fin]
+      exact div_le_div_of_nonneg_right (by exact_mod_cast hdist) (Nat.cast_nonneg _)
+    · simp only [Fintype.card_sum, Fintype.card_fin, Nat.cast_add, Nat.cast_ofNat]
+      rw [div_mul_div_comm, div_le_div_iff₀ (by positivity) (by positivity)]
+      cast_nlinarith [hn]
+  · refine LocalTest.IsPCPP.of_exact_of_empty (by norm_num) ?_ cqPcppTest_exact ?_
+    · intro w hw
+      have h2 : 2 ≤ weight w % 4 := mem_completeQuadraticOneSet_iff.1 hw
+      have hle : weight w ≤ n := weight_le_length w
+      omega
+    · simp only [Fintype.card_sum, Fintype.card_fin, Nat.cast_add, Nat.cast_ofNat]
+      rw [div_lt_div_iff₀ (by positivity) (by positivity)]
+      cast_nlinarith [hn]
 
 end CompleteQuadraticPCPP
 

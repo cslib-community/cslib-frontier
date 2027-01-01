@@ -52,8 +52,9 @@ independent-repetition error amplification [O'Donnell, Exercise 7.1][ODonnell201
   queries for all `0 < λ`, `0 < ε ≤ 1`, and `0 < δ ≤ 1 / 2`.
 * `Cslib.PCP.LocalTest.IsPCPP.mono`, `Cslib.PCP.LocalTest.IsPCPP.acceptProb_lt_of_far`,
   `Cslib.PCP.LocalTest.IsPCPP.acceptProb_le_of_far`,
-  `Cslib.PCP.LocalTest.IsPCPP.of_exact_of_radius`: monotonicity, contrapositive soundness, and
-  bounded covering-radius soundness criterion for PCPP systems.
+  `Cslib.PCP.LocalTest.IsPCPP.of_exact_of_radius`,
+  `Cslib.PCP.LocalTest.IsPCPP.of_exact_of_empty`: monotonicity, contrapositive soundness, and
+  bounded-radius / empty-property soundness criteria for PCPP systems.
 
 ## References
 
@@ -375,6 +376,19 @@ theorem acceptProb_le_of_far (h : T.IsPCPP C lam) {w : ι → Γ} {ε : ℝ} (h�
   obtain ⟨w', hw', hdist⟩ := h.sound w pf δ hδ0 (hδlt.le.trans hε1) hacc
   exact not_lt_of_ge (hfar w' hw') (hdist.trans_lt hδlt)
 
+omit [Fintype ι] [DecidableEq Γ] in
+/-- If a local test rejects `f` on at least one coin string, its rejection probability is at least
+`1 / |R|`. -/
+private theorem one_div_card_le_one_sub_acceptProb [Nonempty R] {f : (ι ⊕ π) → Γ}
+    (hfail : ∃ r : R, ¬ T.Passes f r) :
+    1 / (Fintype.card R : ℝ) ≤ 1 - T.acceptProb f := by
+  classical
+  have hcard : (1 : ℝ) ≤ #{r | ¬ T.Passes f r} := by
+    obtain ⟨r, hr⟩ := hfail
+    exact_mod_cast Finset.card_pos.2 ⟨r, mem_filter.2 ⟨mem_univ r, hr⟩⟩
+  rw [T.one_sub_acceptProb]
+  exact div_le_div_of_nonneg_right hcard (Nat.cast_nonneg _)
+
 /-- **Bounded covering-radius PCPP criterion**: if a local test `T` accepts every `w ∈ C` with
 some proof (completeness), rejects every `(w, pf)` with `w ∉ C` on at least one coin string
 (exactness), every string `w` lies within relative Hamming distance `d` of `C`, and
@@ -390,22 +404,35 @@ theorem of_exact_of_radius [Nonempty R] {d : ℝ} (hlam : 0 < lam)
     obtain ⟨pf, hpf⟩ := hcomp w hw
     exact ⟨pf, T.acceptProb_eq_one_iff.2 hpf⟩
   sound w pf ε hε0 _ hacc := by
-    classical
     by_cases hw : w ∈ C
     · exact ⟨w, hw, by simpa using hε0⟩
     · have hfail : ∃ r : R, ¬ T.Passes (Sum.elim w pf) r := by
         by_contra h
         push Not at h
         exact hw (hexact w ⟨pf, h⟩)
-      have hcard : (1 : ℝ) ≤ #{r | ¬ T.Passes (Sum.elim w pf) r} := by
-        obtain ⟨r, hr⟩ := hfail
-        exact_mod_cast Finset.card_pos.2 ⟨r, mem_filter.2 ⟨mem_univ r, hr⟩⟩
-      have hrej : 1 / (Fintype.card R : ℝ) ≤ 1 - T.acceptProb (Sum.elim w pf) := by
-        rw [T.one_sub_acceptProb]
-        exact div_le_div_of_nonneg_right hcard (Nat.cast_nonneg _)
+      have hrej := one_div_card_le_one_sub_acceptProb hfail
       have hdε : d ≤ ε := by nlinarith
       obtain ⟨w', hw', hdist⟩ := hradius w
       exact ⟨w', hw', hdist.trans hdε⟩
+
+/-- **Empty-property PCPP criterion**: if `C` is empty, `T` rejects every `(w, pf)` on at least one
+coin string (exactness), and `0 < lam < 1 / |R|`, then `T` is vacuously a PCPP system for `C` with
+rejection rate `lam` (since every `0 ≤ ε ≤ 1` gives `T.acceptProb ≤ 1 - 1 / |R| < 1 - lam * ε`). -/
+theorem of_exact_of_empty [Nonempty R] (hlam : 0 < lam)
+    (hempty : ∀ w : ι → Γ, w ∉ C)
+    (hexact : ∀ w, (∃ pf : π → Γ, ∀ r : R, T.Passes (Sum.elim w pf) r) → w ∈ C)
+    (hrate : lam < 1 / (Fintype.card R : ℝ)) :
+    T.IsPCPP C lam where
+  lam_pos := hlam
+  complete w hw := absurd hw (hempty w)
+  sound w pf ε _ hε1 hacc := by
+    have hfail : ∃ r : R, ¬ T.Passes (Sum.elim w pf) r := by
+      by_contra h
+      push Not at h
+      exact hempty w (hexact w ⟨pf, h⟩)
+    have hrej := one_div_card_le_one_sub_acceptProb hfail
+    exfalso
+    nlinarith
 
 end IsPCPP
 

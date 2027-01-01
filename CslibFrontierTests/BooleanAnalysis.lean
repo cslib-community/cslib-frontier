@@ -860,7 +860,7 @@ example :
     (ipPcppTest 2).IsPCPP (dotProductOneSet 2 : Set (BitString (2 + 2))) (1 / 4) ∧
     (∃ pf, (ipPcppTest 2).acceptProb (Sum.elim ![true, false, true, false] pf) = 1) ∧
     (∀ pf, (ipPcppTest 2).acceptProb (Sum.elim (fun _ => false) pf) ≤ 7 / 8) := by
-  have hpcpp := isPCPP_ipPcppTest (m := 2) (by omega)
+  have hpcpp := isPCPP_ipPcppTest 2
   refine ⟨hpcpp, hpcpp.complete ![true, false, true, false] (by decide), fun pf => ?_⟩
   have hle := hpcpp.acceptProb_le_of_far (w := fun _ => false) (ε := 1 / 2) (by norm_num) ?_ pf
   · linarith
@@ -879,7 +879,7 @@ example :
     (cqPcppTest 3).IsPCPP (completeQuadraticOneSet 3) (1 / 9) ∧
     (∃ pf, (cqPcppTest 3).acceptProb (Sum.elim ![true, true, false] pf) = 1) ∧
     (∀ pf, (cqPcppTest 3).acceptProb (Sum.elim (fun _ => false) pf) ≤ 25 / 27) := by
-  have hpcpp := isPCPP_cqPcppTest (n := 3) (by omega)
+  have hpcpp := isPCPP_cqPcppTest 3
   refine ⟨hpcpp, hpcpp.complete ![true, true, false]
     ((completeQuadratic_eq_true_iff 3 _).2 (by decide)), fun pf => ?_⟩
   have hle := hpcpp.acceptProb_le_of_far (w := fun _ => false) (ε := 2 / 3) (by norm_num) ?_ pf
@@ -893,6 +893,12 @@ example :
     have hcardR : (2 : ℝ) ≤ hammingDist (fun _ : Fin 3 => false) w' := by exact_mod_cast hcard
     rw [Fintype.card_fin]
     linarith
+
+-- Empty-range witnesses: `IP_0` and `CQ_1` also satisfy `IsPCPP` unconditionally.
+example :
+    (ipPcppTest 0).IsPCPP (dotProductOneSet 0 : Set (BitString (0 + 0))) (1 / 4) ∧
+    (cqPcppTest 1).IsPCPP (completeQuadraticOneSet 1) (1 / 9) :=
+  ⟨isPCPP_ipPcppTest 0, isPCPP_cqPcppTest 1⟩
 
 end LinearPCPP
 
