@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Geometry.Orthogonal.Polygonal
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Trim
 public import Mathlib.Data.Finset.Defs
 import CslibFrontier.Foundations.Data.List.ConsecutivePairs
+import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -62,6 +63,36 @@ private theorem coordinate_add (z w : Fin d → ℤ) (i : ℕ) :
 def cellCoordinates (z : Fin d → ℤ) : Point :=
   (coordinate z 0, coordinate z 1)
 
+/-- Each projected coordinate is read from the address when that axis is present. -/
+theorem cellCoordinates_eq (z : Fin d → ℤ) :
+    cellCoordinates z =
+      (if h : 0 < d then z ⟨0, h⟩ else 0, if h : 1 < d then z ⟨1, h⟩ else 0) := by
+  unfold cellCoordinates coordinate
+  rfl
+
+@[simp] theorem cellCoordinates_zero : cellCoordinates (0 : Fin d → ℤ) = 0 := by
+  simp [cellCoordinates, coordinate_zero, Prod.zero_eq_mk]
+
+/-- Projecting a lattice shift to the plane preserves addition. -/
+theorem cellCoordinates_add (z w : Fin d → ℤ) :
+    cellCoordinates (z + w) = cellCoordinates z + cellCoordinates w := by
+  simp only [cellCoordinates, coordinate_add, Prod.mk_add_mk]
+
+/-- A plane cell address has at most two coordinates, so the projection retains the address. -/
+theorem cellCoordinates_injective (hd : d ≤ 2) :
+    Function.Injective (cellCoordinates (d := d)) := by
+  intro z w h
+  have hd' : d = 0 ∨ d = 1 ∨ d = 2 := by omega
+  rcases hd' with rfl | rfl | rfl
+  · exact Subsingleton.elim z w
+  · funext i
+    fin_cases i
+    simpa [cellCoordinates, coordinate] using congrArg Prod.fst h
+  · funext i
+    fin_cases i
+    · simpa [cellCoordinates, coordinate] using congrArg Prod.fst h
+    · simpa [cellCoordinates, coordinate] using congrArg Prod.snd h
+
 /-- A local lattice displacement projects to zero or to one cardinal step in the plane. -/
 theorem cellCoordinates_local {z : Fin d → ℤ} (hz : (∑ i, (z i).natAbs) ≤ 1) :
     cellCoordinates z = 0 ∨ UnitVector (cellCoordinates z) := by
@@ -90,7 +121,8 @@ def cellOffset (z : Fin d → ℤ) : Point :=
   ((D.gridSize : ℤ) * coordinate z 0, (D.gridSize : ℤ) * coordinate z 1)
 
 /-- The same grid size gives the same period offsets, independently of the routes. -/
-theorem cellOffset_eq_of_gridSize_eq {D D' : PeriodicDrawing G} (h : D.gridSize = D'.gridSize)
+theorem cellOffset_eq_of_gridSize_eq {W : Type*} {H : PeriodicGraph W d}
+    {D : PeriodicDrawing G} {D' : PeriodicDrawing H} (h : D.gridSize = D'.gridSize)
     (z : Fin d → ℤ) : D.cellOffset z = D'.cellOffset z := by
   simp only [cellOffset, h]
 
@@ -192,6 +224,54 @@ theorem isLocal_iff_lift :
     have hp' : p ∈ support (D.liftRoute ⟨i, 0⟩) := by simpa [liftRoute, translate] using hp
     simpa only [PeriodicGraph.EdgeCopy.source, PeriodicGraph.EdgeCopy.target, zero_add] using
       h.2 ⟨i, 0⟩ hp'
+
+/-- The span of a local lifted route along either axis is at most twice the period. -/
+theorem IsLocal.coordinate_span_le {D : PeriodicDrawing G} (hD : D.IsLocal)
+    {e : G.EdgeCopy} {p q : ℝ × ℝ} (hp : p ∈ support (D.liftRoute e))
+    (hq : q ∈ support (D.liftRoute e)) :
+    |p.1 - q.1| ≤ 2 * (D.gridSize : ℝ) ∧ |p.2 - q.2| ≤ 2 * (D.gridSize : ℝ) := by
+  let z := G.edges[e.index].offset
+  have hz := hD.1 G.edges[e.index] (List.getElem_mem e.index.isLt)
+  have hoffset (i : ℕ) : |coordinate z i| ≤ 1 := by
+    unfold coordinate
+    split
+    · next hi =>
+      have h := Finset.single_le_sum (f := fun j => (z j).natAbs)
+        (fun j _ => Nat.zero_le (z j).natAbs) (Finset.mem_univ ⟨i, hi⟩)
+      have h' : (z ⟨i, hi⟩).natAbs ≤ 1 := h.trans hz
+      rw [← Int.natCast_natAbs]
+      exact_mod_cast h'
+    · decide
+  have hstep (i : ℕ) : |(D.gridSize : ℝ) * coordinate z i| ≤ D.gridSize := by
+    have h : |(coordinate z i : ℝ)| ≤ 1 := by exact_mod_cast hoffset i
+    rw [abs_mul, abs_of_nonneg (Nat.cast_nonneg _)]
+    simpa only [mul_one] using mul_le_mul_of_nonneg_left h (Nat.cast_nonneg D.gridSize)
+  have hsize : (0 : ℝ) ≤ D.gridSize := Nat.cast_nonneg _
+  have span {a b x y : ℝ} (hab : |b - a| ≤ D.gridSize)
+      (hx : (a ≤ x ∧ x ≤ a + D.gridSize) ∨ (b ≤ x ∧ x ≤ b + D.gridSize))
+      (hy : (a ≤ y ∧ y ≤ a + D.gridSize) ∨ (b ≤ y ∧ y ≤ b + D.gridSize)) :
+      |x - y| ≤ 2 * (D.gridSize : ℝ) := by
+    obtain ⟨hl, hh⟩ := abs_le.mp hab
+    rcases hx with ⟨hx₀, hx₁⟩ | ⟨hx₀, hx₁⟩ <;> rcases hy with ⟨hy₀, hy₁⟩ | ⟨hy₀, hy₁⟩ <;>
+      exact abs_le.mpr ⟨by linarith, by linarith⟩
+  have hdiff : realPoint (D.cellOffset e.target.cell) =
+      realPoint (D.cellOffset e.source.cell) + realPoint (D.cellOffset z) := by
+    change realPoint (D.cellOffset (e.cell + z)) =
+      realPoint (D.cellOffset e.cell) + realPoint (D.cellOffset z)
+    rw [cellOffset_add, realPoint_add]
+  have hx : |(realPoint (D.cellOffset e.target.cell)).1 -
+      (realPoint (D.cellOffset e.source.cell)).1| ≤ D.gridSize := by
+    rw [hdiff, Prod.fst_add, add_sub_cancel_left]
+    simpa only [cellOffset, realPoint, Int.cast_mul, Int.cast_natCast] using hstep 0
+  have hy : |(realPoint (D.cellOffset e.target.cell)).2 -
+      (realPoint (D.cellOffset e.source.cell)).2| ≤ D.gridSize := by
+    rw [hdiff, Prod.snd_add, add_sub_cancel_left]
+    simpa only [cellOffset, realPoint, Int.cast_mul, Int.cast_natCast] using hstep 1
+  have bounds {x : ℝ × ℝ} (hx : x ∈ support (D.liftRoute e)) := (D.isLocal_iff_lift.mp hD).2 e hx
+  exact ⟨span hx ((bounds hp).imp (fun h => ⟨h.1, h.2.1⟩) (fun h => ⟨h.1, h.2.1⟩))
+      ((bounds hq).imp (fun h => ⟨h.1, h.2.1⟩) (fun h => ⟨h.1, h.2.1⟩)),
+    span hy ((bounds hp).imp (fun h => h.2.2) (fun h => h.2.2))
+      ((bounds hq).imp (fun h => h.2.2) (fun h => h.2.2))⟩
 
 /-- A local drawing with two distinct points on a lifted route has positive grid size. -/
 theorem IsLocal.gridSize_pos_of_mem_support_ne {D : PeriodicDrawing G} (hD : D.IsLocal)
