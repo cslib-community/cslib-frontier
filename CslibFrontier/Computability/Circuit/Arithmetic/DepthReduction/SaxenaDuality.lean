@@ -12,6 +12,8 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.DepthReduction.Dept
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthThreeFiniteField.RankSplitting
 public import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
 public import Mathlib.LinearAlgebra.Lagrange
+import CslibFrontier.Foundations.Data.List.SumWeighted
+import CslibFrontier.Foundations.Data.Polynomial.InterpolationCoeff
 import Mathlib.RingTheory.Polynomial.Cyclotomic.Roots
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Ring
@@ -39,8 +41,7 @@ pp. 9-11, and §4.3.1 Lemma 4.8, p. 11):
    over any algebraically closed characteristic-zero extension `L` into an explicit
    `DepthThreeCircuit L (Fin n)` with
    `topFanIn ≤ C.size * (C.size * C.outerDeg + 1)` and max product fan-in
-   `≤ max 1 (C.size * C.outerDeg * C.innerDeg)` (`≤ C.size * C.outerDeg * C.innerDeg` whenever
-   `1 ≤ C.outerDeg` and `1 ≤ C.innerDeg`).
+   `≤ max 1 (C.size * C.outerDeg * C.innerDeg)`.
 4. **Bounded-degree splitting extension (GKKS §4.3.1 Lemma 4.8)**:
    choosing `α_i = ((i + 1 : ℕ) : K) ^ b`, all linear-factor roots of
    `E_a(± α_i * t^b)` lie inside a single finite intermediate field
@@ -76,8 +77,11 @@ pp. 9-11, and §4.3.1 Lemma 4.8, p. 11):
 * [N. Saxena, *Diagonal Circuit Identity Testing and Lower Bounds*][Saxena2008].
 * Reuses `DepthThreeTerm` and `DepthThreeCircuit` from
   `CslibFrontier/Computability/Circuit/Arithmetic/DepthThreeFiniteField/RankSplitting.lean`
-  (authors: Karn Seth, Sam Schlesinger), `Cslib.Circuits.DepthThree.Term` (author: Aviv Bar Natan),
-  and `DepthFivePoweringCircuit` from
+  (authors: Karn Seth, Sam Schlesinger), `Cslib.Circuits.DepthThree.Term` and
+  `Lagrange.coeff_eq_sum_coeff_basis_smul_eval` from
+  `CslibFrontier/Foundations/Data/Polynomial/InterpolationCoeff.lean` (author: Aviv Bar Natan),
+  `Cslib.ForMathlib.List.sum_map_smul_eq_sum_filter` from
+  `CslibFrontier/Foundations/Data/List/SumWeighted.lean`, and `DepthFivePoweringCircuit` from
   `CslibFrontier/Computability/Circuit/Arithmetic/DepthReduction/DepthFivePowering.lean`
   (Samuel Schlesinger).
 -/
@@ -233,40 +237,6 @@ private theorem coeff_prod_truncExpScale {K A ι : Type*} [Field K] [CharZero K]
         (fun a b => (k.choose a : A) * u x ^ a * (∑ j ∈ s, u j) ^ b), add_pow]
       exact congrArg _ (Finset.sum_congr rfl fun r _ => by ring)
 
-/-- Lagrange coefficient extraction in any commutative `K`-algebra `A`: evaluating a polynomial
-`P ∈ A[Z]` of degree `≤ N - 1` at `N` distinct nodes `α : Fin N → K` recovers `P.coeff d`. -/
-private theorem sum_lagrange_coeff_eval {K A : Type*} [Field K] [CommRing A] [Algebra K A]
-    {N : ℕ} {α : Fin N → K} (hα : Function.Injective α) (d : ℕ) (P : Polynomial A)
-    (hP : P.natDegree < N) :
-    ∑ r : Fin N, ((Lagrange.basis Finset.univ α r).coeff d) • P.eval (algebraMap K A (α r)) =
-      P.coeff d := by
-  have hmono : ∀ e < N,
-      ∑ r : Fin N, (Lagrange.basis Finset.univ α r).coeff d * α r ^ e =
-        if d = e then 1 else 0 := fun e he => by
-    have hdeg : (Polynomial.X ^ e : Polynomial K).degree < #(Finset.univ : Finset (Fin N)) := by
-      rw [Polynomial.degree_X_pow, Finset.card_univ, Fintype.card_fin]
-      exact WithBot.coe_lt_coe.mpr he
-    have hcoeff := congrArg (fun q : Polynomial K => q.coeff d)
-      (Lagrange.eq_interpolate (s := Finset.univ) (v := α) (f := Polynomial.X ^ e) hα.injOn hdeg)
-    simp only [Lagrange.interpolate_apply, Polynomial.finsetSum_coeff, Polynomial.coeff_C_mul,
-      Polynomial.eval_pow, Polynomial.eval_X, Polynomial.coeff_X_pow] at hcoeff
-    exact (Finset.sum_congr rfl fun r _ => mul_comm _ _).trans hcoeff.symm
-  have hPsum : ∀ r : Fin N, P.eval (algebraMap K A (α r)) =
-      ∑ e ∈ Finset.range N, (α r ^ e) • P.coeff e := fun r =>
-    (Polynomial.eval_eq_sum_range' hP _).trans
-      (Finset.sum_congr rfl fun e _ => by rw [Algebra.smul_def, map_pow, mul_comm])
-  simp_rw [hPsum, Finset.smul_sum, smul_smul]
-  rw [Finset.sum_comm,
-    Finset.sum_congr rfl (g := fun e => if d = e then P.coeff e else 0) fun e he => by
-      rw [← Finset.sum_smul, hmono e (Finset.mem_range.mp he)]
-      split_ifs <;> simp,
-    Finset.sum_ite_eq (Finset.range N) d (fun e => P.coeff e)]
-  split_ifs with hd
-  · rfl
-  · exact (Polynomial.coeff_eq_zero_of_natDegree_lt (by
-      simp only [Finset.mem_range, not_lt] at hd
-      omega)).symm
-
 /-- **Saxena's duality identity** ([Saxena2008],
 [GuptaKamathKayalSaptharishi2013, §4.3 Lemma 4.6, p. 10]): over any `[Field K] [CharZero K]` and
 any commutative `K`-algebra `A`, for any `m * d + 1` distinct interpolation points
@@ -294,7 +264,8 @@ theorem saxena_duality {K A : Type*} [Field K] [CharZero K] [CommRing A] [Algebr
         ((Lagrange.basis Finset.univ α r).coeff d) • P.eval (algebraMap K A (α r)) from by
       rw [Finset.smul_sum]
       exact Finset.sum_congr rfl fun r _ => by rw [saxenaWeight, mul_smul, heval r],
-    sum_lagrange_coeff_eval hα d P hPdeg, coeff_prod_truncExpScale d Finset.univ u d le_rfl,
+    ← Lagrange.coeff_eq_sum_coeff_basis_smul_eval (s := Finset.univ) hα.injOn
+      (by simpa using hPdeg) d, coeff_prod_truncExpScale d Finset.univ u d le_rfl,
     smul_smul, mul_inv_cancel₀ hfact_ne, one_smul]
 
 end SaxenaLemma46
@@ -498,8 +469,8 @@ theorem exists_depthThreeCircuit_of_depthFivePowering {K : Type u} {L : Type v}
       fun T hT => (hfan T hT).trans (max_le_max_left 1 ?_)⟩
     · have hmid : C.middlePoly i =
           ∑ j : Fin C.numInner, MvPolynomial.C (w j) * C.innerPowPoly j := by
-        simpa [DepthFivePoweringCircuit.middlePoly, w, MvPolynomial.algebraMap_eq] using
-          sum_list_weighted_eq_sum_fin (C.middleTerms i) C.innerPowPoly
+        simpa only [DepthFivePoweringCircuit.middlePoly, w, ← MvPolynomial.smul_eq_C_mul] using
+          Cslib.ForMathlib.List.sum_map_smul_eq_sum_filter (C.middleTerms i) C.innerPowPoly
       rw [hpoly, DepthFivePoweringCircuit.outerPowPoly, hmid]
       simp only [map_mul, map_pow, map_sum, map_add, MvPolynomial.map_C, MvPolynomial.map_X,
         DepthFivePoweringCircuit.innerPowPoly, DepthFivePoweringCircuit.linearPoly]
@@ -508,20 +479,6 @@ theorem exists_depthThreeCircuit_of_depthFivePowering {K : Type u} {L : Type v}
         simpa [Finset.sum_const, smul_eq_mul, mul_assoc] using
           Nat.mul_le_mul_right (C.outerDeg * C.innerDeg) C.numInner_le_size
   exact ⟨D, hpoly, htop.trans (Nat.mul_le_mul_right _ C.outerFanIn_le_size), hfan⟩
-
-/-- **GKKS Lemma 4.7 (positive-degree specialization)**: when `1 ≤ C.outerDeg` and `1 ≤ C.innerDeg`,
-every product gate has fan-in strictly `≤ C.size * C.outerDeg * C.innerDeg`. -/
-theorem exists_depthThreeCircuit_of_depthFivePowering_pos {K : Type u} {L : Type v}
-    [Field K] [CharZero K] [Field L] [IsAlgClosed L] [Algebra K L] {n : ℕ}
-    (C : DepthFivePoweringCircuit K n) (ha : 1 ≤ C.outerDeg) (hb : 1 ≤ C.innerDeg) :
-    ∃ D : DepthThreeCircuit L (Fin n),
-      D.polynomial = MvPolynomial.map (algebraMap K L) C.polynomial ∧
-      D.topFanIn ≤ C.size * (C.size * C.outerDeg + 1) ∧
-      ∀ T ∈ D.terms, T.fanIn ≤ C.size * C.outerDeg * C.innerDeg := by
-  obtain ⟨D, hpoly, htop, hfan⟩ := exists_depthThreeCircuit_of_depthFivePowering (L := L) C
-  have hpos : 1 ≤ C.size * C.outerDeg * C.innerDeg :=
-    Nat.mul_pos (Nat.mul_pos C.one_le_size ha) hb
-  exact ⟨D, hpoly, htop, fun T hT => (hfan T hT).trans (max_le hpos le_rfl)⟩
 
 end Lemma47
 

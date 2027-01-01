@@ -14,9 +14,10 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.PoweringCircuit.Str
 import CslibFrontier.Computability.Circuit.Arithmetic.Waring.ApolarityAndBorder
 import CslibFrontier.Foundations.Algebra.BooleanCubePolarization
 import CslibFrontier.Foundations.Data.List.FoldMax
+import CslibFrontier.Foundations.Data.List.OfFnPad
+import CslibFrontier.Foundations.Data.List.SumWeighted
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.GrenetPermanent
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # GKKS depth-five powering compilation, Fischer powering, and homogeneous ABP block splitting
@@ -84,8 +85,11 @@ Gupta-Kamath-Kayal-Saptharishi depth-three chasm over arbitrary characteristic-z
   `Cslib.Circuits.Arithmetic.Hierarchy.AffineLabel` from
   `CslibFrontier/Computability/Circuit/Arithmetic/Hierarchy/Classes.lean`
   (authors: OpenAI, Samuel Schlesinger, re-exported via `MatrixABP`),
-  `List.foldr_map_max_le_iff` from `CslibFrontier/Foundations/Data/List/FoldMax.lean`,
-  `boolean_cube_polarization` from
+  `Cslib.ForMathlib.List.prod_ofFn_dite_lt` from `CslibFrontier/Foundations/Data/List/OfFnPad.lean`
+  (author: Aviv Bar Natan), `List.foldr_map_max_le_iff` from
+  `CslibFrontier/Foundations/Data/List/FoldMax.lean`,
+  `Cslib.ForMathlib.List.sum_map_smul_eq_sum_filter` from
+  `CslibFrontier/Foundations/Data/List/SumWeighted.lean`, `boolean_cube_polarization` from
   `CslibFrontier/Foundations/Algebra/BooleanCubePolarization.lean`, `HomogDepthFourCircuit` from
   `CslibFrontier/Computability/Circuit/Arithmetic/DepthReduction/TavenasDepthFour.lean`,
   `PoweringCircuit` from
@@ -100,6 +104,7 @@ public section
 namespace Cslib.Circuits.Arithmetic.DepthReduction
 
 open Finset MvPolynomial Cslib.Circuits.Arithmetic.ABP Cslib.ForMathlib.Matrix
+open Cslib.ForMathlib.List
 open scoped BigOperators Matrix
 
 universe u
@@ -544,14 +549,6 @@ end DepthFivePoweringCircuit
 
 section Fischer
 
-private theorem prod_fin_pad {α R : Type*} [CommMonoid R] {b : ℕ} (L : List α) (f : α → R)
-    (hL : L.length ≤ b) :
-    (∏ k : Fin b, if hk : k.val < L.length then f L[k.val] else 1) = (L.map f).prod := by
-  rw [← Fintype.prod_equiv (finCongr (Nat.add_sub_of_le hL))
-    (fun k => if hk : k.val < L.length then f L[k.val] else 1) _ (fun _ => rfl),
-    Fin.prod_univ_add]
-  simp [Fin.val_castAdd, Fin.val_natAdd, ← List.prod_ofFn]
-
 /-- **Fischer's powering identity in any `K`-algebra** ([Fischer1994],
 [GuptaKamathKayalSaptharishi2013, §4.2 Lemma 4.3, p. 9]): over any `[Field K] [CharZero K]`, a
 product of `d + 1` elements in a commutative `K`-algebra is a `K`-linear combination of `2 ^ d`
@@ -567,44 +564,6 @@ theorem exists_fischer_powering {K A : Type*} [Field K] [CharZero K] [CommRing A
   refine ⟨scale, coeff, fun f => ?_⟩
   have h := congrArg (MvPolynomial.aeval f) hsc
   simpa only [map_sum, map_mul, map_pow, map_prod, aeval_C, aeval_X, Algebra.smul_def] using h
-
-/-- Any product of `d + 1` affine linear forms over `[Field K] [CharZero K]` is computed by a
-`DepthFivePoweringCircuit` with `outerFanIn = 2 ^ d`, `outerDeg = d + 1`, and `innerDeg = 1`,
-via `exists_fischer_powering`. -/
-theorem exists_depthFivePowering_of_prod_affine {K : Type u} [Field K] [CharZero K] {n d : ℕ}
-    (constTerm : Fin (d + 1) → K) (coeff : Fin (d + 1) → Fin n → K) :
-    ∃ C : DepthFivePoweringCircuit K n,
-      C.polynomial =
-        ∏ j : Fin (d + 1), (MvPolynomial.C (constTerm j) + ∑ v, MvPolynomial.C (coeff j v) * X v) ∧
-      C.outerFanIn = 2 ^ d ∧ C.outerDeg = d + 1 ∧ C.innerDeg = 1 := by
-  obtain ⟨scale, c, hsc⟩ :=
-    exists_fischer_powering (K := K) (A := MvPolynomial (Fin n) K) d
-  let e : Fin (2 ^ d) ≃ (Fin d → Bool) := (Fintype.equivFinOfCardEq (by simp)).symm
-  let C : DepthFivePoweringCircuit K n :=
-    { numInner := 2 ^ d
-      linearConst := fun i => ∑ j : Fin (d + 1), c (e i) j * constTerm j
-      linearCoeff := fun i v => ∑ j : Fin (d + 1), c (e i) j * coeff j v
-      innerExp := fun _ => 1
-      outerFanIn := 2 ^ d
-      middleTerms := fun i => [(1, i)]
-      outerExp := fun _ => d + 1
-      outerCoeff := fun i => scale (e i) }
-  refine ⟨C, ?_, rfl,
-    le_antisymm (C.outerDeg_le_iff.mpr fun _ => le_rfl)
-      (C.outerExp_le_outerDeg ⟨0, Nat.one_le_two_pow⟩),
-    le_antisymm (C.innerDeg_le_iff.mpr fun _ => le_rfl)
-      (C.innerExp_le_innerDeg ⟨0, Nat.one_le_two_pow⟩)⟩
-  rw [← hsc (fun j => MvPolynomial.C (constTerm j) + ∑ v, MvPolynomial.C (coeff j v) * X v)]
-  refine Fintype.sum_equiv e _ _ fun i => ?_
-  simp only [C, DepthFivePoweringCircuit.outerPowPoly, DepthFivePoweringCircuit.middlePoly,
-    DepthFivePoweringCircuit.innerPowPoly, DepthFivePoweringCircuit.linearPoly,
-    List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero, map_one, one_mul,
-    pow_one, Algebra.smul_def, algebraMap_eq]
-  congr 2
-  simp_rw [map_sum, map_mul, mul_add, Finset.mul_sum, Finset.sum_mul, Finset.sum_add_distrib]
-  congr 1
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun v _ => by ring
 
 /-- Scaled signed polarization over `[Field K] [CharZero K]` reusing
 `Cslib.Algebra.boolean_cube_polarization`, absorbing `c / b!` into the `0`-th factor so that every
@@ -629,26 +588,6 @@ end Fischer
 /-! ### 3. GKKS Lemma 4.4: `HomogDepthFourCircuit` to `DepthFivePoweringCircuit` -/
 
 section Lemma44
-
-/-- Regroup a weighted list sum `∑ (w, j) ∈ terms, algebraMap R A w * f j` by index `j : ι`. -/
-theorem sum_list_weighted_eq_sum_fin {R : Type u} [CommSemiring R] {ι : Type*} [Fintype ι]
-    [DecidableEq ι] {A : Type*} [Semiring A] [Algebra R A] (terms : List (R × ι)) (f : ι → A) :
-    (terms.map fun t => algebraMap R A t.1 * f t.2).sum =
-      ∑ j : ι,
-        algebraMap R A (((terms.filter fun t => decide (t.2 = j)).map Prod.fst).sum) * f j := by
-  induction terms with
-  | nil => simp
-  | cons hd tl ih =>
-    simp only [List.map_cons, List.sum_cons, List.filter_cons, ih]
-    have hterm (j : ι) :
-        algebraMap R A (((if decide (hd.2 = j) = true then
-          hd :: tl.filter fun t => decide (t.2 = j)
-          else tl.filter fun t => decide (t.2 = j)).map Prod.fst).sum) * f j =
-        (if hd.2 = j then algebraMap R A hd.1 * f j else 0) +
-          algebraMap R A (((tl.filter fun t => decide (t.2 = j)).map Prod.fst).sum) * f j := by
-      by_cases h : hd.2 = j <;> simp [h, map_add, add_mul]
-    simp_rw [hterm, Finset.sum_add_distrib]
-    simp
 
 variable {K : Type u} [Field K]
 
@@ -675,15 +614,14 @@ private theorem sum_paddedBottomForm_pow [CharZero K] {n b : ℕ} (hb : 1 ≤ b)
         (MvPolynomial.C (∑ k ∈ S, (paddedBottomForm (b := b) c L k).1) +
           ∑ v : Fin n, MvPolynomial.C (∑ k ∈ S, (paddedBottomForm (b := b) c L k).2 v) * X v) ^ b =
     MvPolynomial.C c * (L.map X).prod := by
-  let rawPoly : Fin b → MvPolynomial (Fin n) K :=
-    fun k => if hk : k.val < L.length then X L[k.val] else 1
   simp_rw [← smul_eq_C_mul]
-  rw [← prod_fin_pad L X hL, ← scaled_boolean_cube_polarization hb c rawPoly]
+  conv_rhs => rw [← List.ofFn_getElem (xs := L), List.map_ofFn]
+  rw [← prod_ofFn_dite_lt hL, List.prod_ofFn, ← scaled_boolean_cube_polarization hb c]
   refine Finset.sum_congr rfl fun S _ => congrArg _ (congrArg (· ^ b) ?_)
   simp_rw [map_sum, Finset.sum_smul]
   rw [Finset.sum_comm, ← Finset.sum_add_distrib]
   refine Finset.sum_congr rfl fun k _ => by
-    simp only [paddedBottomForm, rawPoly]
+    simp only [paddedBottomForm, Function.comp_apply]
     split_ifs <;> simp [Algebra.smul_def, algebraMap_eq, apply_ite MvPolynomial.C, ite_mul,
       Finset.sum_ite_eq']
 
@@ -744,7 +682,7 @@ private theorem middlePoly_depthFiveOfDepthFour [CharZero K] {n a b : ℕ}
   split_ifs with hk
   · simpa only [List.map_map, Function.comp_def, ← Fin.sum_univ_def, bottomTermData,
       combinedBottomWeight, HomogDepthFourCircuit.bottomSumPoly,
-      HomogDepthFourCircuit.bottomProdPoly, algebraMap_eq] using (sum_list_weighted_eq_sum_fin
+      HomogDepthFourCircuit.bottomProdPoly, ← smul_eq_C_mul] using (sum_map_smul_eq_sum_filter
       (D.bottomSumTerms (D.topFactors (depthFourOuterEquiv D a idx).1)[k.val])
       D.bottomProdPoly).symm
   · simp [bottomTermData]
@@ -822,8 +760,11 @@ theorem exists_depthFivePoweringCircuit_of_homogDepthFour [CharZero K] {n a b : 
         k.val < (D.topFactors i).length then D.bottomSumPoly (D.topFactors i)[k.val] else 1),
       ← map_natCast (MvPolynomial.C (R := K)), ← mul_assoc, ← map_mul,
       inv_mul_cancel₀ (Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero a)), map_one, one_mul,
-      HomogDepthFourCircuit.topProdPoly,
-      prod_fin_pad _ _ ((D.length_topFactors_le_topProdFanIn i).trans hDa)]
+      HomogDepthFourCircuit.topProdPoly]
+    conv_rhs =>
+      rw [← List.ofFn_getElem (xs := D.topFactors i), List.map_ofFn,
+        ← prod_ofFn_dite_lt ((D.length_topFactors_le_topProdFanIn i).trans hDa), List.prod_ofFn]
+    rfl
 
 end Lemma44
 
@@ -950,23 +891,6 @@ private theorem matrix_pow_sum_eq_sum_paths {R : Type*} [CommSemiring R] {N : �
       split_ifs <;> first | rfl | omega
     · simp [Fin.snocEquiv_apply, Fin.snoc]
 
-private noncomputable def abpExpToList {n : ℕ} (e : Fin n →₀ ℕ) : List (Fin n) :=
-  e.support.toList.flatMap fun i => List.replicate (e i) i
-
-private theorem length_abpExpToList {n : ℕ} (e : Fin n →₀ ℕ) :
-    (abpExpToList e).length = e.degree := by
-  simp [abpExpToList, ← Multiset.sum_coe, ← Multiset.map_coe, Finset.coe_toList,
-    Finsupp.degree_apply]
-
-private theorem prod_map_X_abpExpToList {R : Type u} [CommSemiring R] {n : ℕ} (e : Fin n →₀ ℕ) :
-    ((abpExpToList e).map (X (R := R))).prod = MvPolynomial.monomial e 1 := by
-  simp only [abpExpToList, List.flatMap_def, List.map_flatten, List.prod_flatten, List.map_map,
-    Function.comp_def, List.map_replicate, List.prod_replicate]
-  rw [← Multiset.prod_coe, ← Multiset.map_coe, Finset.coe_toList]
-  change (∏ x ∈ e.support, (X x : MvPolynomial (Fin n) R) ^ e x) = _
-  simpa only [map_one, one_mul, Finsupp.prod] using
-    (MvPolynomial.monomial_eq (R := R) (s := e) (a := (1 : R))).symm
-
 /-- Sum of block sizes `if k + 1 < a then t else d - (a - 1) * t` equals `d`. -/
 private theorem sum_abpBlockLen {d t : ℕ} (hd0 : d ≠ 0) (ht : 1 ≤ t) :
     let a := (d + t - 1) / t
@@ -995,7 +919,7 @@ private noncomputable def abpBlockCircuit {R : Type u} [CommSemiring R] {n m a t
   let botPoly (q : Fin (2 * (m + 1) ^ 2)) : MvPolynomial (Fin n) R :=
     (P.adjPolyMatrix ^ (if (eBot q).1 then r else t)) (eBot q).2.1 (eBot q).2.2
   { numBottomProd := (monomialExponentsLe (Fin n) t).card
-    bottomInputs := fun j => abpExpToList (eMon j).val
+    bottomInputs := fun j => (eMon j).val.toMultiset.toList
     numBottomSum := 2 * (m + 1) ^ 2
     bottomSumTerms := fun q =>
       (botPoly q).support.attach.toList.map fun α =>
@@ -1025,7 +949,12 @@ private theorem bottomSumPoly_abpBlockCircuit {R : Type u} [CommSemiring R] {n m
   set f := (P.adjPolyMatrix ^ (if (eBot q).1 then r else t)) (eBot q).2.1 (eBot q).2.2
   unfold HomogDepthFourCircuit.bottomSumPoly
   simp_rw [show ∀ j, (abpBlockCircuit (a := a) (r := r) P hlin hr_le eMon eBot eTop).bottomProdPoly
-      j = MvPolynomial.monomial (eMon j).val 1 from fun j => prod_map_X_abpExpToList (eMon j).val]
+      j = MvPolynomial.monomial (eMon j).val 1 from fun j => by
+    simp only [HomogDepthFourCircuit.bottomProdPoly, abpBlockCircuit, ← Multiset.prod_coe,
+      ← Multiset.map_coe, Multiset.coe_toList, Finsupp.toMultiset_map, Finsupp.prod_toMultiset]
+    rw [Finsupp.prod_mapDomain_index pow_zero (fun _ _ _ => pow_add _ _ _)]
+    simpa only [map_one, one_mul] using
+      (MvPolynomial.monomial_eq (R := R) (s := (eMon j).val) (a := (1 : R))).symm]
   simp only [abpBlockCircuit, List.map_map, Function.comp_def, Equiv.apply_symm_apply,
     ← Multiset.sum_coe, ← Multiset.map_coe, Finset.coe_toList]
   conv_rhs => rw [f.as_sum]
@@ -1057,14 +986,15 @@ theorem exists_homogDepthFourCircuit_of_matrixABP_pow {R : Type u} [CommSemiring
     rw [card_monomialExponentsLe, Fintype.card_fin, Nat.add_comm, Nat.choose_symm_add]
   by_cases hd0 : d = 0
   · subst hd0
-    refine ⟨⟨(monomialExponentsLe (Fin n) t).card, fun j => abpExpToList (eMon j).val, 0,
+    refine ⟨⟨(monomialExponentsLe (Fin n) t).card, fun j => (eMon j).val.toMultiset.toList, 0,
         Fin.elim0, 1, fun _ => if (0 : Fin (m + 1)) = Fin.last m then 1 else 0, fun _ => []⟩,
       by simp [HomogDepthFourCircuit.polynomial, HomogDepthFourCircuit.topProdPoly,
         Matrix.one_apply, apply_ite MvPolynomial.C],
       ⟨Fin.elim0, fun q => q.elim0, fun _ => rfl⟩,
       by simp [HomogDepthFourCircuit.topProdFanIn],
       HomogDepthFourCircuit.bottomDeg_le_iff _ |>.mpr fun j => by
-        simpa [length_abpExpToList] using mem_monomialExponentsLe.mp (eMon j).property,
+        simpa [Multiset.length_toList, Finsupp.card_toMultiset, Finsupp.sum,
+          Finsupp.degree_apply] using mem_monomialExponentsLe.mp (eMon j).property,
       Nat.one_le_pow _ _ (Nat.succ_pos m), Nat.zero_le _, hcard_mon⟩
   · obtain ⟨ha_pos, hr_le, hsum_bFun⟩ := sum_abpBlockLen hd0 ht
     let r := d - (a - 1) * t
@@ -1075,8 +1005,9 @@ theorem exists_homogDepthFourCircuit_of_matrixABP_pow {R : Type u} [CommSemiring
     let D := abpBlockCircuit (a := a) (r := r) P hlin hr_le eMon eBot eTop
     refine ⟨D, ?_, ?_, D.topProdFanIn_le_iff.mpr fun _ => by simp [D, abpBlockCircuit],
       D.bottomDeg_le_iff.mpr fun j => by
-        simpa [D, abpBlockCircuit, length_abpExpToList] using
-          mem_monomialExponentsLe.mp (eMon j).property, le_rfl, le_rfl, hcard_mon⟩
+        simpa [D, abpBlockCircuit, Multiset.length_toList, Finsupp.card_toMultiset, Finsupp.sum,
+          Finsupp.degree_apply] using mem_monomialExponentsLe.mp (eMon j).property,
+      le_rfl, le_rfl, hcard_mon⟩
     · have ha_eq : a - 1 + 1 = a := by omega
       have hmat := matrix_pow_sum_eq_sum_paths P.adjPolyMatrix (a - 1)
         (fun k => if k.val + 1 < a then t else r) 0 (Fin.last m)
@@ -1093,7 +1024,8 @@ theorem exists_homogDepthFourCircuit_of_matrixABP_pow {R : Type u} [CommSemiring
       by_cases hk : k.val + 1 < a <;> simp [hk]
     · refine ⟨fun q => if (eBot q).1 then r else t, fun q term hterm => ?_, fun i => ?_⟩
       · obtain ⟨α, _, rfl⟩ := List.mem_map.mp hterm
-        simp only [D, abpBlockCircuit, Equiv.apply_symm_apply, length_abpExpToList,
+        simp only [D, abpBlockCircuit, Equiv.apply_symm_apply, Multiset.length_toList,
+          Finsupp.card_toMultiset, Function.id_def, Finsupp.sum, ← Finsupp.degree_apply,
           Finsupp.degree_eq_weight_one]
         exact isHomogeneous_adjPolyMatrix_pow hlin (if (eBot q).1 then r else t)
           (eBot q).2.1 (eBot q).2.2 (MvPolynomial.mem_support_iff.mp α.property)
