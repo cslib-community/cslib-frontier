@@ -432,32 +432,21 @@ private theorem fsmt_adv_step_erase {AdvQ AdvR : Type} (dom : ℕ → List Bool 
         (idealSt (fsmt dom) S κ sA (eraseSmtMsg sP))) := by
   rw [execMachine_handle_inr, execMachine_handle_inr, Machine.closeEval_map,
     Machine.closeEval_map, PMF.map_comp, closeEval_runFrom_liftNet, closeEval_runFrom_liftNet]
-  have hcomm : ∀ q t,
-      (Machine.closeEval
-        (((corruptRouter (∅ : Finset (Fin 2)) ((fsmt dom).toProtocol κ ∅)).handle
-          (.inr q)).run t)).map (fun (a, s') => (a, eraseSmtMsg s')) =
-      Machine.closeEval
-        (((corruptRouter (∅ : Finset (Fin 2)) ((fsmt dom).toProtocol κ ∅)).handle
-          (.inr q)).run (eraseSmtMsg t)) := by
-    rintro (⟨i, _⟩ | bq) t
-    · rw [corruptRouter_handle_inr_inl_of_notMem ∅ _ (Finset.notMem_empty i),
-        StateT.run_pure, Machine.closeEval_pure, PMF.pure_map]
-      rfl
+  let oracle := fun q t => Machine.closeEval
+    (((corruptRouter (∅ : Finset (Fin 2)) ((fsmt dom).toProtocol κ ∅)).handle (.inr q)).run t)
+  have hrun := ProbOracleComp.runWith_map_state oracle oracle eraseSmtMsg (fun q t => by
+    dsimp only [oracle]
+    rcases q with ⟨i, _⟩ | bq
+    · rw [corruptRouter_handle_inr_inl_of_notMem ∅ _ (Finset.notMem_empty i)]
+      exact PMF.pure_map _ _
     · rw [corruptRouter_handle_inr_inr]
       change (Machine.closeEval (pure (Sum.inr (SmtState.backdoor bq t).1,
-          (SmtState.backdoor bq t).2))).map (fun p : (Option (List Bool) ⊕ SmtStatus) × SmtState =>
-          (p.1, eraseSmtMsg p.2)) =
+          (SmtState.backdoor bq t).2))).map (fun p => (p.1, eraseSmtMsg p.2)) =
         Machine.closeEval (pure (Sum.inr (SmtState.backdoor bq (eraseSmtMsg t)).1,
           (SmtState.backdoor bq (eraseSmtMsg t)).2))
-      simp only [Machine.closeEval_pure, PMF.pure_map]
       cases bq <;> cases h : t.msg <;> cases hl : t.live <;>
-        simp [SmtState.backdoor, eraseSmtMsg, h, hl]
-  have hrun := ProbOracleComp.runWith_map_state
-    (fun q t => Machine.closeEval
-      (((corruptRouter (∅ : Finset (Fin 2)) ((fsmt dom).toProtocol κ ∅)).handle (.inr q)).run t))
-    (fun q t => Machine.closeEval
-      (((corruptRouter (∅ : Finset (Fin 2)) ((fsmt dom).toProtocol κ ∅)).handle (.inr q)).run t))
-    eraseSmtMsg hcomm (((S κ ∅).handle aq).run sA) sP
+        simp [Machine.closeEval_pure, PMF.pure_map, SmtState.backdoor, eraseSmtMsg, h, hl])
+    (((S κ ∅).handle aq).run sA) sP
   have h1 := congrArg (PMF.map fun x => (x.1.1, idealSt (fsmt dom) S κ x.1.2 x.2)) hrun
   simp only [PMF.map_comp] at h1
   exact h1
@@ -475,77 +464,22 @@ private theorem fsmt_extractSched_erase {S0 S1 Msg : Type}
   induction sched generalizing s1 sA sP with
   | nil => simp [runExtractSched, Machine.runFrom_pure, Machine.closeEval_pure]
   | cons dir rest ih =>
-    cases dir with
-    | toRecv =>
-      simp only [runExtractSched, Machine.runFrom_bind, Machine.runFrom_query,
+    cases dir
+    · simp only [runExtractSched, Machine.runFrom_bind, Machine.runFrom_query,
         Machine.closeEval_bind, PMF.map_bind]
       rw [← fsmt_adv_step_erase dom S κ _ sA sP, PMF.bind_map]
       refine congrArg (PMF.bind _) (funext fun ⟨r, st1⟩ => ?_)
-      rcases r with _ | (_ | m)
-      · exact ih s1 st1.1 st1.2
-      · exact ih s1 st1.1 st1.2
-      · dsimp only [Function.comp_def]
-        simp only [Machine.closeEval_runFrom_sample_bind, PMF.map_bind]
-        exact congrArg (PMF.bind _) (funext fun s1' => ih s1' st1.1 st1.2)
-    | toSender =>
-      simp only [runExtractSched, Machine.closeEval_runFrom_sample_bind, PMF.map_bind]
+      rcases r with _ | (_ | m) <;> try exact ih s1 st1.1 st1.2
+      simp only [Function.comp_def, Machine.closeEval_runFrom_sample_bind, PMF.map_bind]
+      exact congrArg (PMF.bind _) (funext fun s1' => ih s1' st1.1 st1.2)
+    · simp only [runExtractSched, Machine.closeEval_runFrom_sample_bind, PMF.map_bind]
       refine congrArg (PMF.bind _) (funext fun ⟨m?, s1'⟩ => ?_)
-      cases m? with
-      | none => exact ih s1' sA sP
-      | some _ =>
-        simp only [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind,
+      cases m?
+      · exact ih s1' sA sP
+      · simp only [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind,
           PMF.map_bind]
         rw [← fsmt_adv_step_erase dom S κ _ sA sP, PMF.bind_map]
         exact congrArg (PMF.bind _) (funext fun ⟨_, st1⟩ => ih s1' st1.1 st1.2)
-
-private theorem fsmt_post_send_indep {S0 S1 Msg : Type}
-    (dom : ℕ → List Bool → Bool) (P : PlainChannelProtocol S0 S1 Msg)
-    (post : List ChannelRelayDir) {m m1 : List Bool}
-    (S : ExecAdversary 2 SmtInput (List Bool) SmtBackdoor SmtStatus
-      (RoutedNetQ 2 SmtInput (PlainChannelNetQ Msg)) (RoutedNetR (List Bool) (Option Msg)))
-    (κ : ℕ) (s1 : S1) (sA : (S κ ∅).State) (sP : SmtState)
-    (hm : dom sP.secParam m = true) (h1 : dom sP.secParam m1 = true)
-    (f : Option (List Bool) → Bool) :
-    (Machine.closeEval ((execMachine (fsmt dom).toProtocol S κ ∅).runFrom
-      (do
-        let _ ← queryParty 0 (.send m)
-        let s1' ← runExtractSched P κ post s1
-        let (out1', _) ← ProbOracleComp.sample (P.onInput1 κ none s1')
-        pure (f out1'))
-      (idealSt (fsmt dom) S κ sA sP))).map Prod.fst =
-    ((Machine.closeEval ((execMachine (fsmt dom).toProtocol S κ ∅).runFrom
-      (runExtractSched P κ post s1)
-      (idealSt (fsmt dom) S κ sA (SmtState.input dom 0 (.send m1) sP).2))).map Prod.fst).bind
-      fun s1' => (P.onInput1 κ none s1').eval.bind fun out => PMF.pure (f out.1) := by
-  rw [ideal_party_step (fsmt dom) (SmtState.input dom) (fun _ _ _ => rfl) S κ 0 _ _ sA sP,
-    Machine.runFrom_bind, Machine.closeEval_bind, PMF.map_bind]
-  have htail (s1' : S1) (st₂ : (execMachine (fsmt dom).toProtocol S κ ∅).State) :
-      (Machine.closeEval ((execMachine (fsmt dom).toProtocol S κ ∅).runFrom
-        (do
-          let (out1', _) ← ProbOracleComp.sample (P.onInput1 κ none s1')
-          pure (f out1'))
-        st₂)).map Prod.fst =
-      (P.onInput1 κ none s1').eval.bind fun out => PMF.pure (f out.1) := by
-    rw [Machine.closeEval_runFrom_sample_bind, PMF.map_bind]
-    simp only [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-  simp_rw [htail]
-  have herase : eraseSmtMsg (SmtState.input dom 0 (.send m) sP).2 =
-      eraseSmtMsg (SmtState.input dom 0 (.send m1) sP).2 := by
-    cases hm0 : sP.msg <;> by_cases ha : sP.armed <;>
-      simp [SmtState.input, eraseSmtMsg, hm0, hm, h1, ha]
-  have hsched :
-      (Machine.closeEval ((execMachine (fsmt dom).toProtocol S κ ∅).runFrom
-        (runExtractSched P κ post s1)
-        (idealSt (fsmt dom) S κ sA (SmtState.input dom 0 (.send m) sP).2))).map Prod.fst =
-      (Machine.closeEval ((execMachine (fsmt dom).toProtocol S κ ∅).runFrom
-        (runExtractSched P κ post s1)
-        (idealSt (fsmt dom) S κ sA (SmtState.input dom 0 (.send m1) sP).2))).map Prod.fst :=
-    (fsmt_extractSched_erase dom P S κ post s1 sA _).trans <| by
-      rw [herase]
-      exact (fsmt_extractSched_erase dom P S κ post s1 sA _).symm
-  symm
-  rw [← hsched, PMF.bind_map]
-  rfl
 
 /-- Exact ideal-world distribution: against `fsmt dom` at `C = empty`, when both `m0 kappa` and
 `m1 kappa` lie in `dom kappa`, every simulator `S` (even unbounded) yields the uniform coin
@@ -562,20 +496,15 @@ public theorem eval_exec_fsmt_extractSmtEnv_eq_uniform {S0 S1 Msg : Type}
     Machine.closeProgram_sample, Machine.closeProgram_map, ProbComp.eval_bind, ProbComp.eval_map]
   refine (Probability.PMF.bind_congr_on_support _ _ _ fun st₀ hst₀ => ?_).trans
     (PMF.bind_const _ _)
-  have hsec₀ : st₀.2.secParam = κ := by
-    have hm := (mem_support_execMachine_init hst₀).2
-    simp only [fsmt, IdealFunctionality.toProtocol, ProbComp.eval_pure] at hm
-    simp [(PMF.mem_support_pure_iff _ _).mp hm]
+  have hm := (mem_support_execMachine_init hst₀).2
+  simp only [fsmt, IdealFunctionality.toProtocol, ProbComp.eval_pure] at hm
+  have hsec₀ : st₀.2.secParam = κ := by simp [(PMF.mem_support_pure_iff _ _).mp hm]
   dsimp only [extractSmtEnv]
   change (Machine.closeEval ((execMachine (fsmt dom).toProtocol S κ ∅).runFrom _
     (idealSt (fsmt dom) S κ st₀.1 st₀.2))).map Prod.fst = _
-  rw [Machine.closeEval_runFrom_sample_bind, PMF.map_bind]
+  simp only [Machine.closeEval_runFrom_sample_bind, PMF.map_bind]
   conv_lhs =>
-    arg 2
-    ext b
-    rw [Machine.closeEval_runFrom_sample_bind, PMF.map_bind]
-    arg 2
-    ext s1'
+    enter [2, b, 2, s1']
     rw [Machine.runFrom_bind, Machine.closeEval_bind, PMF.map_bind]
   rw [PMF.bind_comm]
   refine (congrArg (PMF.bind _) (funext fun s1' => ?_)).trans (PMF.bind_const _ _)
@@ -584,24 +513,34 @@ public theorem eval_exec_fsmt_extractSmtEnv_eq_uniform {S0 S1 Msg : Type}
     (PMF.bind_const _ _)
   have hsec₁ : st₁.2.secParam = κ :=
     ideal_runExtractSched_inv (fsmt dom) SmtState.backdoor (fun _ _ => rfl)
-      (fun s => s.secParam = κ) (fun q s hs => by
-        cases q with
-        | status | arm => exact hs
-        | deliver => cases hl : s.live <;> simp [SmtState.backdoor, hl, hs])
+      (fun s => s.secParam = κ)
+      (fun q s hs => by cases q <;> cases hl : s.live <;> simp [SmtState.backdoor, hl, hs])
       P S κ (preSched κ) s1' st₀.1 st₀.2 hsec₀ hmem
+  have herase (b : Bool) :
+      eraseSmtMsg (SmtState.input dom 0 (.send (if b then m0 κ else m1 κ)) st₁.2).2 =
+        eraseSmtMsg (SmtState.input dom 0 (.send (m1 κ)) st₁.2).2 := by
+    cases b <;> cases hm : st₁.2.msg <;> by_cases ha : st₁.2.armed <;>
+      simp [SmtState.input, eraseSmtMsg, hm, ha, hsec₁, h0, h1]
   conv_lhs =>
     enter [2, b]
     rw [show st₁ = idealSt (fsmt dom) S κ st₁.1 st₁.2 from rfl,
-      fsmt_post_send_indep dom P (postSched κ) (m := if b then m0 κ else m1 κ) S κ s1₁ st₁.1
-        st₁.2 (by cases b <;> rw [hsec₁] <;> assumption) (by rw [hsec₁]; exact h1)
-        (fun out1' => if b then decide (out1' = some (m0 κ)) else decide (out1' ≠ some (m0 κ)))]
+      ideal_party_step (fsmt dom) (SmtState.input dom) (fun _ _ _ => rfl) S κ 0 _ _ st₁.1 st₁.2,
+      Machine.runFrom_bind, Machine.closeEval_bind, PMF.map_bind]
+    simp only [Machine.closeEval_runFrom_sample_bind, PMF.map_bind, Machine.runFrom_pure,
+      Machine.closeEval_pure, PMF.pure_map]
+    rw [show (fun x : S1 × (execMachine (fsmt dom).toProtocol S κ ∅).State =>
+        (P.onInput1 κ none x.1).eval.bind fun out => PMF.pure
+          (if b then decide (out.1 = some (m0 κ)) else decide (out.1 ≠ some (m0 κ)))) =
+        (fun s1₂ : S1 => (P.onInput1 κ none s1₂).eval.bind fun out => PMF.pure
+          (if b then decide (out.1 = some (m0 κ)) else decide (out.1 ≠ some (m0 κ)))) ∘ Prod.fst
+      from rfl, ← PMF.bind_map, fsmt_extractSched_erase dom P S κ (postSched κ) s1₁ st₁.1 _,
+      herase b]
   rw [PMF.bind_comm]
-  refine (congrArg (PMF.bind _) (funext fun s1''' => ?_)).trans (PMF.bind_const _ _)
+  refine (congrArg (PMF.bind _) (funext fun s1₂ => ?_)).trans (PMF.bind_const _ _)
   rw [PMF.bind_comm]
   refine (congrArg (PMF.bind _) (funext fun out => ?_)).trans (PMF.bind_const _ _)
-  by_cases ho : out.1 = some (m0 κ)
-  · simp [ho]
-  · ext b
+  ext b
+  by_cases ho : out.1 = some (m0 κ) <;>
     cases b <;> simp [ho, ProbComp.eval_uniform, PMF.uniformOfFintype_apply]
 
 end Cslib.Crypto.Protocols.UC.ChannelImpossibility
