@@ -4,7 +4,7 @@
 Oded Goldreich, Shafi Goldwasser, and Silvio Micali.
 "How to Construct Random Functions."
 *Journal of the ACM* 33(4), 792-807, 1986 (bibliography key `GGM1986`; complements [ggm86](../sources.md#ggm86)). https://doi.org/10.1145/6490.6503 . Checked against the archived author J. ACM PDF (16 pages, 1,339,464 bytes, SHA-256 `c17b9ee31fd69054ec4a556738a75534016cc4511d3d78c9c9ada77bccbf8594`, https://www.wisdom.weizmann.ac.il/~oded/X/ggm-jacm.pdf ): Section 3 and Theorem 3 Main Theorem (printed pp. 799-800 / PDF pp. 8-9), Section 4 ("Prediction Problems and Poly-Random Collections", Theorem 4 and Corollary, printed pp. 802-804 / PDF pp. 11-13), and Section 5 (printed pp. 804-805 / PDF pp. 13-14).
-Recorded for [UniformPRF.lean](../../CslibFrontier/MachineLearning/UniformLearning/CryptoHardness/UniformPRF.lean) and [UniformGGM.lean](../../CslibFrontier/MachineLearning/UniformLearning/CryptoHardness/UniformGGM.lean).
+Recorded for [UniformPRF.lean](../../CslibFrontier/MachineLearning/UniformLearning/CryptoHardness/UniformPRF.lean) and `CslibFrontier/MachineLearning/UniformLearning/CryptoHardness/UniformGGM.lean` (planned Part 2).
 
 <a id="kearnsvaliant1994"></a>
 ## kearnsvaliant1994
@@ -33,4 +33,4 @@ Leonard Pitt and Manfred K. Warmuth.
 Leslie G. Valiant.
 "A Theory of the Learnable."
 *Proceedings of the Sixteenth Annual ACM Symposium on Theory of Computing* (STOC '84), 436-445, 1984, and *Communications of the ACM* 27(11), 1134-1142, 1984 (bibliography key `Valiant1984`; complements [valiant84](../sources.md#valiant84)). https://doi.org/10.1145/800057.808710 and https://doi.org/10.1145/1968.1972 . Checked against the open CACM PDF (9 pages, 806,385 bytes, SHA-256 `5ab696a5f2afe34fc184872a11e7fe120782094b3b4810a0f1ac0a21f99ece59`, https://people.mpi-inf.mpg.de/~mehlhorn/SeminarEvolvability/ValiantLearnable.pdf ): Section 1 cryptographic non-learnability of polynomial-size circuits (printed p. 1135 / PDF p. 2) and Section 3 citation to Goldreich, Goldwasser, and Micali (printed p. 1137 / PDF p. 4).
-Recorded for [UniformPRF.lean](../../CslibFrontier/MachineLearning/UniformLearning/CryptoHardness/UniformPRF.lean) and [UniformGGM.lean](../../CslibFrontier/MachineLearning/UniformLearning/CryptoHardness/UniformGGM.lean).
+Recorded for [UniformPRF.lean](../../CslibFrontier/MachineLearning/UniformLearning/CryptoHardness/UniformPRF.lean) and `CslibFrontier/MachineLearning/UniformLearning/CryptoHardness/UniformGGM.lean` (planned Part 2).

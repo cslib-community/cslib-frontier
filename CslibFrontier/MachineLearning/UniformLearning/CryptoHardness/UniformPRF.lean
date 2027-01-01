@@ -583,7 +583,7 @@ theorem succProbability_evalBooleanOracle_prfLearnerDistinguisher_ge
         ext h
         simp [good]
       rw [heq]
-      exact hL f (Set.mem_singleton f)
+      exact hL f (Set.mem_singleton_self f)
     linarith
   have hgood_test : ∀ h ∈ good, (1 / 2 : ℝ≥0∞) ≤ test h true := by
     intro h hh
