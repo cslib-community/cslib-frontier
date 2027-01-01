@@ -84,9 +84,10 @@ private theorem le_cutWeight_network [DecidableEq (BipartiteVertex L R)] (ha : �
   · obtain ⟨i₀, j₀, hi₀, hj₀, hj₀'⟩ := cross
     have hentry (i j) : 0 ≤ if .left i ∈ X ∧ .right j ∉ X then
         (if j ∈ N i then ∑ i, a i else 0) else 0 := by split_ifs <;> simp_all
-    have hinner := Finset.single_le_sum (fun j _ => hentry i₀ j) (mem_univ j₀)
-    have houter := Finset.single_le_sum
-      (fun i _ => sum_nonneg fun j _ => hentry i j) (mem_univ i₀)
+    have hinner := Finset.single_le_sum (s := Finset.univ)
+      (fun j _ => hentry i₀ j) (mem_univ j₀)
+    have houter := Finset.single_le_sum (s := Finset.univ)
+      (fun i _ => sum_nonneg (s := Finset.univ) fun j _ => hentry i j) (mem_univ i₀)
     have hmid := (show ∑ i, a i ≤ _ by simpa [hi₀, hj₀, hj₀'] using hinner.trans houter)
     have hleft := sum_nonneg (s := Finset.univ) fun i _ => by split_ifs <;> simp_all
     have hright := sum_nonneg (s := Finset.univ) fun j _ => by split_ifs <;> simp_all
@@ -100,8 +101,8 @@ private theorem le_cutWeight_network [DecidableEq (BipartiteVertex L R)] (ha : �
     have hSTsum : ∑ j ∈ S.biUnion N, b j ≤ ∑ j ∈ T, b j :=
       sum_le_sum_of_subset_of_nonneg hST fun j _ _ => hb j
     rw [show (∑ i, if .left i ∉ X then a i else 0) = ∑ i ∈ Sᶜ, a i by
-      simp [S, Finset.sum_ite_irrel], show (∑ j, if .right j ∈ X then b j else 0) =
-        ∑ j ∈ T, b j by simp [T, Finset.sum_ite_irrel]]
+      rw [← Finset.sum_filter]; simp [S], show (∑ j, if .right j ∈ X then b j else 0) =
+        ∑ j ∈ T, b j by rw [← Finset.sum_filter]; simp [T]]
     have hmiddle : 0 ≤ ∑ i, ∑ j,
         if .left i ∈ X ∧ .right j ∉ X then
           (if j ∈ N i then ∑ i, a i else 0) else 0 :=
