@@ -40,13 +40,13 @@ import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.ExpectCalculus
 import CslibFrontier.Probability.PMF.Uniform
 
-open Cslib Cslib.BitString Cslib.Probability
+open Finset Cslib Cslib.BitString Cslib.Probability
 open Cslib.Probability.PMF
 open scoped ENNReal Matrix
 ```
 
 ```lean -show
-open Cslib Cslib.BitString Cslib.Probability
+open Finset Cslib Cslib.BitString Cslib.Probability
 open Cslib.Probability.PMF
 open scoped ENNReal Matrix
 ```
