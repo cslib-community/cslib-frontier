@@ -270,8 +270,8 @@ example :
 
 Thus this three-way all-false event has probability `1 / 4` in the
 pairwise-independent sample space, not the independent value `1 / 8`.
-These fractions are an explicit
-derivation from the checked counts and the uniform seed spaces. The product
+These fractions are an explicit derivation from the checked counts and the
+uniform seed spaces. The product
 rule used by {name}`parity_tests` needs joint independence of all the
 repetitions in the event, not merely independence of each pair.
 
