@@ -198,14 +198,12 @@ theorem capacitatedBipartiteNetwork_cutCapacity_eq [DecidableEq L] [DecidableEq 
         (∑ u : L, ∑ v : R,
           if .left u ∈ S ∧ .right v ∉ S ∧ G (u, v) = true then 1 else 0) +
         (∑ v : R, if .right v ∈ S then capR v else 0) := by
-  have hs : BipartiteVertex.source ∈ S := hS.1
-  have ht : BipartiteVertex.sink ∉ S := hS.2
+  rcases hS with ⟨hs, ht⟩
   change Cslib.WeightedCut.cutWeight
     (bipartiteCapacity capL (fun u v => if G (u, v) then 1 else 0) capR) S = _
-  rw [Cslib.WeightedCut.cutWeight_eq_sum_ite, sum_bipartiteVertex]
-  simp only [sum_bipartiteVertex, bipartiteCapacity, hs, ht, true_and, false_and,
-    not_false_eq_true, and_true, ite_self, Finset.sum_const_zero, add_zero, zero_add,
-    ← ite_and, and_assoc]
+  simp only [Cslib.WeightedCut.cutWeight_eq_sum_ite, sum_bipartiteVertex, bipartiteCapacity,
+    hs, ht, true_and, false_and, not_false_eq_true, and_true, ite_self,
+    Finset.sum_const_zero, add_zero, zero_add, ← ite_and, and_assoc]
 
 end FlowAndCutProperties
 
