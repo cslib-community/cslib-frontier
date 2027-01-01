@@ -118,15 +118,29 @@ capacity functions, so it also covers fractional transport and market-flow netwo
   | .right v, .sink => capR v
   | _, _ => 0
 
+/-- Exact cut decomposition for a four-part bipartite capacity matrix. This is purely
+additive: it applies equally to natural, real, and ordered-field capacities and makes no positivity
+assumption. -/
+theorem bipartiteCapacity_cutWeight_eq [Fintype L] [Fintype R] [DecidableEq L] [DecidableEq R]
+    {M : Type*} [AddCommMonoid M] (capL : L → M) (capM : L → R → M) (capR : R → M)
+    {S : Finset (BipartiteVertex L R)} (hs : .source ∈ S) (ht : .sink ∉ S) :
+    Cslib.WeightedCut.cutWeight (bipartiteCapacity capL capM capR) S =
+      (∑ u : L, if .left u ∉ S then capL u else 0) +
+        (∑ u : L, ∑ v : R, if .left u ∈ S ∧ .right v ∉ S then capM u v else 0) +
+        (∑ v : R, if .right v ∈ S then capR v else 0) := by
+  rw [Cslib.WeightedCut.cutWeight_eq_sum_ite]
+  simp only [sum_bipartiteVertex, bipartiteCapacity, hs, ht, true_and, false_and,
+    not_false_eq_true, and_true, ite_self, Finset.sum_const_zero, add_zero, zero_add]
+
 /-- Reindex a bipartite capacity matrix along an equivalence while retaining the client's vertex
-representation. -/
-@[expose, simp] def reindexBipartiteCapacity {V K : Type*} [Zero K]
+representation. This definition is intentionally not a global simp rule: clients should choose
+explicitly when to expose their representation adapter. -/
+@[expose] def reindexBipartiteCapacity {V K : Type*} [Zero K]
     (e : V ≃ BipartiteVertex L R) (capL : L → K) (capM : L → R → K) (capR : R → K) :
     V → V → K := fun u v => bipartiteCapacity capL capM capR (e u) (e v)
 
-/-- Exact cut decomposition for an arbitrary four-part bipartite capacity matrix, after any
-equivalent reindexing of its vertices. This is purely additive: it applies equally to natural,
-real, and ordered-field capacities and makes no positivity assumption. -/
+/-- Exact cut decomposition for an arbitrary four-part bipartite capacity matrix after an
+equivalent reindexing of its vertices. -/
 theorem reindexBipartiteCapacity_cutWeight_eq {V M : Type*} [Fintype V] [Fintype L]
     [Fintype R] [DecidableEq V] [AddCommMonoid M] (e : V ≃ BipartiteVertex L R)
     (capL : L → M) (capM : L → R → M) (capR : R → M) {S : Finset V}
@@ -216,23 +230,12 @@ theorem capacitatedBipartiteNetwork_cutCapacity_eq [DecidableEq L] [DecidableEq 
         (∑ u : L, ∑ v : R,
           if .left u ∈ S ∧ .right v ∉ S ∧ G (u, v) = true then 1 else 0) +
         (∑ v : R, if .right v ∈ S then capR v else 0) := by
-  change Cslib.WeightedCut.cutWeight (capacitatedBipartiteNetwork G capL capR).cap S = _
   change Cslib.WeightedCut.cutWeight
-    (reindexBipartiteCapacity (Equiv.refl _) capL
-      (fun u v => if G (u, v) then 1 else 0) capR) S = _
-  rw [reindexBipartiteCapacity_cutWeight_eq (Equiv.refl _) _ _ _ hS.1 hS.2]
-  simp only [Equiv.refl_symm, Equiv.refl_apply]
-  apply congrArg₂ (· + ·)
-  · apply congrArg₂ (· + ·)
-    · rfl
-    · refine Finset.sum_congr rfl fun u _ => ?_
-      refine Finset.sum_congr rfl fun v _ => ?_
-      by_cases hu : BipartiteVertex.left u ∈ S
-      · by_cases hv : BipartiteVertex.right v ∈ S
-        · simp [hu, hv]
-        · cases G (u, v) <;> simp [hu, hv]
-      · simp [hu]
-  · rfl
+    (bipartiteCapacity capL (fun u v => if G (u, v) then 1 else 0) capR) S = _
+  rw [bipartiteCapacity_cutWeight_eq _ _ _ hS.1 hS.2]
+  refine congrArg₂ (· + ·) (congrArg₂ (· + ·) rfl ?_) rfl
+  exact Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => by
+    split_ifs <;> simp_all
 
 end FlowAndCutProperties
 
