@@ -91,30 +91,17 @@ private theorem run_unsalted_three_queries {K M : Type} [Fintype K]
     (H : OracleDom Unit K M → K) (f : BlockMsg M L → K)
     (prf : BlockMsg M L → ProbOracleComp (fun _ : OracleDom Unit K M => K) K)
     (hprf : ∀ m, (prf m).run (fun x => pure (H x)) = pure (f m)) :
-    (saltedCascadeLoop L () prf
-      ((unsaltedCascadeTableAdversary (K := K) x0 hS).online
-        ((unsaltedCascadeTableAdversary (K := K) x0 hS).preprocess H)) 3 none).run
-      (fun x => pure (H x)) =
+    let A := unsaltedCascadeTableAdversary (K := K) x0 hS
+    (saltedCascadeLoop L () prf (A.online (A.preprocess H)) 3 none).run (fun x => pure (H x)) =
       pure (unsaltedCascadeTable x0 H fun
         | 0 => f ⟨[], Nat.zero_le L⟩
         | 1 => f ⟨[x0], len_one_le x0 hL⟩
         | 2 => f ⟨[x0, x0], len_two_le x0 hL⟩) := by
-  have h0 : ([] : List M).length ≤ L := Nat.zero_le L
-  have h1 : ([x0] : List M).length ≤ L := len_one_le x0 hL
-  have h2 : ([x0, x0] : List M).length ≤ L := len_two_le x0 hL
-  unfold saltedCascadeLoop unsaltedCascadeTableAdversary
-  dsimp only
-  simp only [h0, ↓reduceDIte, run_bind, hprf, pure_bind]
-  unfold saltedCascadeLoop
-  dsimp only
-  simp only [h1, ↓reduceDIte, run_bind, hprf, pure_bind]
-  unfold saltedCascadeLoop
-  dsimp only
-  simp only [h2, ↓reduceDIte, run_bind, hprf, pure_bind]
-  unfold saltedCascadeLoop
-  dsimp only
+  intro A
+  simp only [saltedCascadeLoop, A, unsaltedCascadeTableAdversary, pure_bind]
   rw [Function.leftInverse_invFun (unsaltedTripleEmb hS).injective (unsaltedCascadeTable x0 H)]
-  rfl
+  simp only [List.length_nil, Nat.zero_le, len_one_le x0 hL, len_two_le x0 hL, ↓reduceDIte,
+    run_bind, hprf, pure_bind, run_pure]
 
 private theorem prob_unsaltedReal_eq_one {K M : Type}
     [Fintype K] [Nonempty K] [DecidableEq K] [Fintype M] [DecidableEq M]
@@ -122,46 +109,39 @@ private theorem prob_unsaltedReal_eq_one {K M : Type}
     (hS : Fintype.card K * Fintype.card K * Fintype.card K ≤ S) :
     Pr[saltedCascadeRealGame L 3 (unsaltedCascadeTableAdversary (K := K) x0 hS)] = 1 := by
   classical
+  let A := unsaltedCascadeTableAdversary (K := K) x0 hS
   have hinner (H : OracleDom Unit K M → K) :
-      Pr[(saltedCascadeRealExp L 3 ((unsaltedCascadeTableAdversary (K := K) x0 hS).online
-          ((unsaltedCascadeTableAdversary (K := K) x0 hS).preprocess H))).run
-        fun x => pure (H x)] = 1 := by
+      Pr[(saltedCascadeRealExp L 3 (A.online (A.preprocess H))).run fun x => pure (H x)] = 1 := by
     have hrun (k1 k2 : K) :
         Pr[(saltedCascadeLoop L () (fun m => nmacEvalM () k1 k2 m.val)
-            ((unsaltedCascadeTableAdversary (K := K) x0 hS).online
-              ((unsaltedCascadeTableAdversary (K := K) x0 hS).preprocess H)) 3 none).run
-            fun x => pure (H x)] = 1 := by
+            (A.online (A.preprocess H)) 3 none).run fun x => pure (H x)] = 1 := by
       rw [run_unsalted_three_queries x0 hL hS H (fun m => nmacEval H () k1 k2 m.val) _
         (fun m => run_nmacEvalM H () k1 k2 m.val)]
-      have hmem : unsaltedCascadeTable x0 H (fun
-          | 0 => nmacEval H () k1 k2 []
-          | 1 => nmacEval H () k1 k2 [x0]
-          | 2 => nmacEval H () k1 k2 [x0, x0]) = true := by
-        simp only [unsaltedCascadeTable, decide_eq_true_eq]
-        exact ⟨k1, k2, rfl, rfl, rfl⟩
-      simp [hmem]
+      simp only [ProbComp.eval_pure, PMF.pure_apply, unsaltedCascadeTable, Bool.true_eq,
+        decide_eq_true_eq]
+      exact (congrArg ENNReal.toReal (ite_eq_left ⟨k1, k2, rfl, rfl, rfl⟩)).trans ENNReal.toReal_one
+    have hK_pos : (0 : ℝ) < Fintype.card K := by exact_mod_cast Fintype.card_pos (α := K)
     simp only [saltedCascadeRealExp, run_bind, run_sample, ProbComp.probability_bind,
       ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_unique,
       Nat.cast_one, inv_one, one_mul, Finset.univ_unique, PUnit.default_eq_unit,
       hrun, mul_one, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, Finset.card_singleton]
-    have hK_pos : (0 : ℝ) < Fintype.card K := by exact_mod_cast Fintype.card_pos (α := K)
     field_simp [hK_pos.ne']
   rw [saltedCascadeRealGame, airomGame, Probability.PMF.bind_apply_toReal]
+  dsimp only [A] at hinner
   simp_rw [hinner, mul_one]
   exact Probability.PMF.sum_toReal _
 
 private theorem uniform_triple_law {K M : Type} [Fintype K] [Nonempty K]
     [Fintype M] [DecidableEq M] (x0 : M) {L : ℕ} (hL : 2 ≤ L) :
-    let m0 : BlockMsg M L := ⟨[], Nat.zero_le L⟩
-    let m1 : BlockMsg M L := ⟨[x0], len_one_le x0 hL⟩
-    let m2 : BlockMsg M L := ⟨[x0, x0], len_two_le x0 hL⟩
     (PMF.uniformOfFintype (BlockMsg M L → K)).map
-      (fun f : BlockMsg M L → K => (fun | 0 => f m0 | 1 => f m1 | 2 => f m2 : Fin 3 → K)) =
+      (fun f : BlockMsg M L → K => (fun
+        | 0 => f ⟨[], Nat.zero_le L⟩ | 1 => f ⟨[x0], len_one_le x0 hL⟩
+        | 2 => f ⟨[x0, x0], len_two_le x0 hL⟩ : Fin 3 → K)) =
       PMF.uniformOfFintype (Fin 3 → K) := by
-  intro m0 m1 m2
   let emb : Fin 3 ↪ BlockMsg M L :=
-    ⟨fun | 0 => m0 | 1 => m1 | 2 => m2, fun i j h => by
-      fin_cases i <;> fin_cases j <;> simp [m0, m1, m2] at h ⊢⟩
+    ⟨fun | 0 => ⟨[], Nat.zero_le L⟩ | 1 => ⟨[x0], len_one_le x0 hL⟩
+         | 2 => ⟨[x0, x0], len_two_le x0 hL⟩,
+      fun i j h => by fin_cases i <;> fin_cases j <;> simp at h ⊢⟩
   convert Probability.PMF.uniformOfFintype_pi_map_comp_embedding (α := K) emb using 2
   funext f i
   fin_cases i <;> rfl
@@ -173,50 +153,51 @@ private theorem prob_unsaltedIdeal_le {K M : Type}
     Pr[saltedCascadeIdealGame L 3 (unsaltedCascadeTableAdversary (K := K) x0 hS)] ≤
       1 / (Fintype.card K : ℝ) := by
   classical
+  let A := unsaltedCascadeTableAdversary (K := K) x0 hS
   have hK_pos : (0 : ℝ) < Fintype.card K := by exact_mod_cast Fintype.card_pos (α := K)
   have hinner (H : OracleDom Unit K M → K) :
-      Pr[(saltedCascadeIdealExp L 3 ((unsaltedCascadeTableAdversary (K := K) x0 hS).online
-          ((unsaltedCascadeTableAdversary (K := K) x0 hS).preprocess H))).run
-          fun x => pure (H x)] ≤ 1 / (Fintype.card K : ℝ) := by
-    have hsub : (Finset.univ.filter fun v : Fin 3 → K => unsaltedCascadeTable x0 H v = true) ⊆
-        Finset.univ.image fun p : K × K =>
-          (fun | 0 => nmacEval H () p.1 p.2 [] | 1 => nmacEval H () p.1 p.2 [x0]
-               | 2 => nmacEval H () p.1 p.2 [x0, x0] : Fin 3 → K) := by
-      intro v hv
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, unsaltedCascadeTable,
-        decide_eq_true_eq] at hv
-      obtain ⟨k1, k2, h0, h1, h2⟩ := hv
-      exact Finset.mem_image.mpr ⟨(k1, k2), Finset.mem_univ _, funext fun i => by
-        fin_cases i <;> assumption⟩
+      Pr[(saltedCascadeIdealExp L 3 (A.online (A.preprocess H))).run fun x => pure (H x)] ≤
+        1 / (Fintype.card K : ℝ) := by
     have hcard_img :
         ((Finset.univ.filter fun v : Fin 3 → K => unsaltedCascadeTable x0 H v = true).card : ℝ) ≤
           (Fintype.card K : ℝ) * (Fintype.card K : ℝ) := by
+      have hsub : (Finset.univ.filter fun v : Fin 3 → K => unsaltedCascadeTable x0 H v = true) ⊆
+          Finset.univ.image fun p : K × K =>
+            (fun
+              | 0 => nmacEval H () p.1 p.2 []
+              | 1 => nmacEval H () p.1 p.2 [x0]
+              | 2 => nmacEval H () p.1 p.2 [x0, x0] : Fin 3 → K) :=
+        fun v hv => by
+          have hv' := (Finset.mem_filter.mp hv).2
+          simp only [unsaltedCascadeTable, decide_eq_true_eq] at hv'
+          obtain ⟨k1, k2, h0, h1, h2⟩ := hv'
+          exact Finset.mem_image.mpr ⟨(k1, k2), Finset.mem_univ _,
+            funext fun i => by fin_cases i <;> assumption⟩
       simpa [Fintype.card_prod] using
         Nat.cast_le (α := ℝ).mpr ((Finset.card_le_card hsub).trans Finset.card_image_le)
     unfold saltedCascadeIdealExp
     simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
-    have heq : (PMF.uniformOfFintype Unit).bind (fun u =>
-        (PMF.uniformOfFintype (BlockMsg M L → K)).bind fun f =>
-          ProbComp.eval ((saltedCascadeLoop L u (fun m => pure (f m))
-            ((unsaltedCascadeTableAdversary (K := K) x0 hS).online
-              ((unsaltedCascadeTableAdversary (K := K) x0 hS).preprocess H)) 3 none).run
-            fun x => pure (H x))) =
-        (PMF.uniformOfFintype (Fin 3 → K)).bind fun v =>
-          PMF.pure (unsaltedCascadeTable x0 H v) := by
-      simp_rw [PUnit.eq_punit _,
-        show ∀ f : BlockMsg M L → K,
-          (saltedCascadeLoop L () (fun m => pure (f m))
-            ((unsaltedCascadeTableAdversary (K := K) x0 hS).online
-              ((unsaltedCascadeTableAdversary (K := K) x0 hS).preprocess H)) 3 none).run
-            (fun x => pure (H x)) =
-          pure (unsaltedCascadeTable x0 H fun
-            | 0 => f ⟨[], Nat.zero_le L⟩ | 1 => f ⟨[x0], len_one_le x0 hL⟩
-            | 2 => f ⟨[x0, x0], len_two_le x0 hL⟩) from fun f =>
-          run_unsalted_three_queries x0 hL hS H f (fun m => pure (f m)) (fun _ => run_pure _ _),
-        ProbComp.eval_pure]
-      rw [PMF.bind_const, ← uniform_triple_law (K := K) x0 hL, PMF.bind_map]
+    have heq (u : Unit) (f : BlockMsg M L → K) :
+        (saltedCascadeLoop L u (fun m => pure (f m))
+          (A.online (A.preprocess H)) 3 none).run (fun x => pure (H x)) =
+        pure (unsaltedCascadeTable x0 H fun
+          | 0 => f ⟨[], Nat.zero_le L⟩
+          | 1 => f ⟨[x0], len_one_le x0 hL⟩
+          | 2 => f ⟨[x0, x0], len_two_le x0 hL⟩) := by
+      cases u
+      exact run_unsalted_three_queries x0 hL hS H f (fun m => pure (f m)) (fun _ => run_pure _ _)
+    simp_rw [heq, ProbComp.eval_pure]
+    rw [PMF.bind_const]
+    have hmap : (PMF.uniformOfFintype (BlockMsg M L → K)).bind
+        (fun f => PMF.pure (unsaltedCascadeTable x0 H fun
+          | 0 => f ⟨[], Nat.zero_le L⟩
+          | 1 => f ⟨[x0], len_one_le x0 hL⟩
+          | 2 => f ⟨[x0, x0], len_two_le x0 hL⟩)) =
+        (PMF.uniformOfFintype (Fin 3 → K)).bind (fun v =>
+          PMF.pure (unsaltedCascadeTable x0 H v)) := by
+      rw [← uniform_triple_law (K := K) x0 hL, PMF.bind_map]
       rfl
-    rw [heq, Probability.PMF.uniformOfFintype_bind_apply_toReal,
+    rw [hmap, Probability.PMF.uniformOfFintype_bind_apply_toReal,
       show ∑ v : Fin 3 → K, ((PMF.pure (unsaltedCascadeTable x0 H v)) true).toReal =
         ((Finset.univ.filter fun v : Fin 3 → K => unsaltedCascadeTable x0 H v = true).card : ℝ) by
         simp [PMF.pure_apply, apply_ite ENNReal.toReal],

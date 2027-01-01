@@ -219,6 +219,15 @@ private theorem step_closed {M : Type} {p : List M} {x : M} {rest : List (List M
     · exact Or.inl (hpar ▸ List.mem_cons_self)
     · exact Or.inr ⟨e', hrest, hlt, hpar⟩
 
+private theorem step_update_mem {K M : Type} [DecidableEq K] [DecidableEq M]
+    {p : List M} {x : M} {v : K} {done : List (List M)} {s : Finset K} {stMap : List M → K}
+    (h : ∀ w ∈ done, stMap w ∈ s) (hnot : p ++ [x] ∉ done) :
+    ∀ w ∈ (p ++ [x]) :: done, Function.update stMap (p ++ [x]) v w ∈ insert v s := by
+  intro w hw
+  rcases List.mem_cons.mp hw with rfl | hw
+  · simp
+  · simp [show w ≠ p ++ [x] from fun he => hnot (he ▸ hw), h w hw]
+
 private theorem step_inj {K M : Type} [DecidableEq M] {p : List M} {x : M} {v : K}
     {done : List (List M)} {seen : Finset K} {stMap : List M → K}
     (hseen : ∀ q ∈ done, stMap q ∈ seen)
@@ -303,10 +312,7 @@ private theorem run_checkCascadeWalk_false_imp {Salt K M : Type}
           · exact Or.inr ⟨e, hr, hp'⟩
       exact run_checkCascadeWalk_false_imp H a k1 rest ((p ++ [x]) :: done) (insert v seen)
         (Function.update stMap (p ++ [x]) v) (List.nodup_cons.mp hnd).2
-        (fun q hq => by
-          rcases List.mem_cons.mp hq with rfl | hq
-          · simp
-          · simp [show q ≠ p ++ [x] from fun h => hpx_not (h ▸ hq), hseen q hq])
+        (step_update_mem hseen hpx_not)
         (fun q hq => by
           rcases List.mem_cons.mp hq with rfl | hq
           · simp [v, hagree p hpe]
@@ -314,9 +320,9 @@ private theorem run_checkCascadeWalk_false_imp {Salt K M : Type}
         (step_inj hseen hinj hpx_not hv) (step_disj_done hnd hdisj) (step_closed hclosed)
         (List.pairwise_cons.mp hpw).2 hrun m₁ m₂ (hlift hm₁) (hlift hm₂) heq
 
-/-- If `msgs` contains two distinct bounded messages with colliding `cascadeState`, then
-`checkCascade a S0 (bfsEdges L msgs)` returns `true` with probability `1` for every `k1` draw
-(hence against the uniform `k1` draw). -/
+/-- If `msgs` contains two distinct bounded messages with colliding `cascadeState` at key `k1`,
+then the `k1`-conditioned branch of `checkCascade a S0 (bfsEdges L msgs)` returns `true` with
+probability `1`. -/
 public theorem prob_checkCascade_eq_one_of_collision {Salt K M : Type}
     [DecidableEq K] [DecidableEq M]
     (H : OracleDom Salt K M → K) (a : Salt) (S0 : Finset K) {L : ℕ} {msgs : List (List M)}
@@ -411,64 +417,54 @@ private theorem cylinderAcc_checkCascadeWalk_le {Salt K M : Type}
   | [], _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _ => by simp [checkCascadeWalk]
   | (p, x) :: rest, done, doneEdges, J, z, seen, assigned, stMap,
       hJD, hbad, hdisjBad, hass, hmap, hinj, hdisj, hnotDE, hnd, hclosed, hpw, hJkeys => by
-    have hK_pos : (0 : ℝ) < Fintype.card K := by exact_mod_cast Fintype.card_pos (α := K)
     have hp : p ∈ done := head_parent_mem hclosed hpw
     set q : OracleDom Salt K M := (a, Sum.inl (stMap p, x))
     have hq_not_fixed : q ∉ O.fixed := fun hq =>
-      Finset.disjoint_left.mp hdisjBad (hmap p hp)
-        ((mem_badInKeys_iff O.fixed a (stMap p)).mpr ⟨x, hq⟩)
-    have hq_not_J : q ∉ J := fun hq => by
-      rcases hJkeys (stMap p) x hq with ⟨_, hna⟩ | ⟨⟨ep, ex⟩, he, he1, hst, hx⟩
-      · exact hna (hmap p hp)
-      · cases hinj ep he1 p hp hst
+      Finset.disjoint_left.mp hdisjBad (hmap p hp) ((mem_badInKeys_iff _ a _).mpr ⟨x, hq⟩)
+    have hq_not_J : q ∉ J := fun hq =>
+      (hJkeys (stMap p) x hq).elim (fun h => h.2 (hmap p hp)) fun ⟨⟨ep, ex⟩, he, he1, hst, hx⟩ => by
+        cases hinj ep he1 p hp hst
         cases hx
         exact hnotDE (p, ex) List.mem_cons_self he
     change cylinderAcc O.toPMF J z (OracleComp.query (Sum.inr q) >>= _) ≤ _
     rw [cylinderAcc_split_coord O.toPMF z hq_not_J]
     have hJD' : Disjoint (insert q J) O.fixed := Finset.disjoint_insert_left.mpr ⟨hq_not_fixed, hJD⟩
     have hcard' : (insert q J).card = J.card + 1 := Finset.card_insert_of_notMem hq_not_J
-    have hsum := cylinderAcc_ite_step_le O (insert q J) (Function.update z q) seen rest.length
+    refine (cylinderAcc_ite_step_le O (insert q J) (Function.update z q) seen rest.length
       (fun v => if v ∈ seen then pure true
         else checkCascadeWalk a rest (insert v seen) (Function.update stMap (p ++ [x]) v))
-      fun v => by
-        by_cases hv : v ∈ seen
-        · simp only [hv, ↓reduceIte, cylinderAcc_pure_true, O.toPMF_cylinder_toReal hJD', hcard',
-            one_mul, le_refl]
-        · simp only [hv, ↓reduceIte]
-          have hpx_not : p ++ [x] ∉ done := hdisj (p, x) List.mem_cons_self
-          have hih := cylinderAcc_checkCascadeWalk_le O a rest ((p ++ [x]) :: done)
-            ((p, x) :: doneEdges) (insert q J) (Function.update z q v)
-            (insert v seen) (insert v assigned) (Function.update stMap (p ++ [x]) v)
-            hJD' (hbad.trans (Finset.subset_insert v seen))
-            (Finset.disjoint_insert_left.mpr ⟨fun h => hv (hbad h), hdisjBad⟩)
-            (Finset.insert_subset_insert v hass)
-            (fun w hw => by
-              rcases List.mem_cons.mp hw with rfl | hw
-              · simp
-              · simp [show w ≠ p ++ [x] from fun h => hpx_not (h ▸ hw), hmap w hw])
-            (step_inj (fun w hw => hass (hmap w hw)) hinj hpx_not hv) (step_disj_done hnd hdisj)
-            (fun e he hmem => by
-              rcases List.mem_cons.mp hmem with rfl | hmem
-              · exact (List.nodup_cons.mp hnd).1 he
-              · exact hnotDE e (List.mem_cons_of_mem _ he) hmem)
-            (List.nodup_cons.mp hnd).2 (step_closed hclosed) (List.pairwise_cons.mp hpw).2
-            (fun u x' hmem => by
-              rcases Finset.mem_insert.mp hmem with heq' | hmem
-              · obtain ⟨hu, hx'⟩ := Prod.mk.inj (Sum.inl.inj (Prod.mk.inj heq').2)
-                exact Or.inr ⟨(p, x), List.mem_cons_self, List.mem_cons_of_mem _ hp,
-                  by simp [show p ≠ p ++ [x] by simp, hu], hx'.symm⟩
-              · rcases hJkeys u x' hmem with ⟨hus, hna⟩ | ⟨e, he, he1, hst, hx'⟩
-                · exact Or.inl ⟨Finset.mem_insert_of_mem hus, fun h => by
-                    rcases Finset.mem_insert.mp h with rfl | ha
-                    · exact hv hus
-                    · exact hna ha⟩
-                · exact Or.inr ⟨e, List.mem_cons_of_mem _ he, List.mem_cons_of_mem _ he1,
-                    by simp [show e.1 ≠ p ++ [x] from fun h => hpx_not (h ▸ he1), hst], hx'⟩)
-          simpa [Finset.card_insert_of_notMem hv, hcard'] using hih
-    refine hsum.trans_eq ?_
-    rw [hcard', pow_succ, List.length_cons, choose_two_succ]
-    push_cast
-    field_simp [hK_pos.ne']
+      fun v => ?_).trans_eq (by
+        rw [hcard', pow_succ, List.length_cons, choose_two_succ]
+        have hK_pos : (0 : ℝ) < Fintype.card K := by exact_mod_cast Fintype.card_pos (α := K)
+        push_cast
+        field_simp [hK_pos.ne'])
+    by_cases hv : v ∈ seen
+    · simp only [hv, ↓reduceIte, cylinderAcc_pure_true, O.toPMF_cylinder_toReal hJD', hcard',
+        one_mul, le_refl]
+    · simp only [hv, ↓reduceIte]
+      have hpx_not : p ++ [x] ∉ done := hdisj (p, x) List.mem_cons_self
+      have hih := cylinderAcc_checkCascadeWalk_le O a rest ((p ++ [x]) :: done)
+        ((p, x) :: doneEdges) (insert q J) (Function.update z q v)
+        (insert v seen) (insert v assigned) (Function.update stMap (p ++ [x]) v)
+        hJD' (hbad.trans (Finset.subset_insert v seen))
+        (Finset.disjoint_insert_left.mpr ⟨fun h => hv (hbad h), hdisjBad⟩)
+        (Finset.insert_subset_insert v hass) (step_update_mem hmap hpx_not)
+        (step_inj (fun w hw => hass (hmap w hw)) hinj hpx_not hv) (step_disj_done hnd hdisj)
+        (fun e he h => (List.mem_cons.mp h).elim (fun h => (List.nodup_cons.mp hnd).1 (h ▸ he))
+          (hnotDE e (List.mem_cons_of_mem _ he)))
+        (List.nodup_cons.mp hnd).2 (step_closed hclosed) (List.pairwise_cons.mp hpw).2
+        fun u x' hm => (Finset.mem_insert.mp hm).elim
+          (fun he => by
+            obtain ⟨hu, hx'⟩ := Prod.mk.inj (Sum.inl.inj (Prod.mk.inj he).2)
+            exact Or.inr ⟨(p, x), List.mem_cons_self, List.mem_cons_of_mem _ hp,
+              by simp [hu], hx'.symm⟩)
+          fun hm => (hJkeys u x' hm).elim
+            (fun ⟨hu, hna⟩ => Or.inl ⟨Finset.mem_insert_of_mem hu,
+              fun h => (Finset.mem_insert.mp h).elim (fun h => hv (h ▸ hu)) hna⟩)
+            (fun ⟨e, he, he1, hst, hx'⟩ => Or.inr ⟨e, List.mem_cons_of_mem _ he,
+              List.mem_cons_of_mem _ he1,
+              by simp [show e.1 ≠ p ++ [x] from fun h => hpx_not (h ▸ he1), hst], hx'⟩)
+      simpa [Finset.card_insert_of_notMem hv, hcard'] using hih
 
 /-- `cylinderAcc` upper bound on `checkCascade` for any BFS edge list covering `msgs`, given that
 every inner key fixed in `O.fixed` or queried in `J` lies in `S0`. -/
@@ -483,7 +479,6 @@ public theorem cylinderAcc_checkCascade_le {Salt K M : Type}
       (((edges.length + 1) * S0.card + (edges.length + 1).choose 2 : ℕ) : ℝ) /
         (Fintype.card K : ℝ) * (1 / (Fintype.card K : ℝ) ^ J.card) := by
   intro edges
-  have hK_pos : (0 : ℝ) < Fintype.card K := by exact_mod_cast Fintype.card_pos (α := K)
   unfold checkCascade
   by_cases hempty : edges.isEmpty
   · simp only [hempty, ↓reduceIte, cylinderAcc_pure_false]
@@ -496,18 +491,17 @@ public theorem cylinderAcc_checkCascade_le {Salt K M : Type}
       · simp only [hk, ↓reduceIte, cylinderAcc_pure_true, O.toPMF_cylinder_toReal hJD, one_mul,
           le_refl]
       · simp only [hk, ↓reduceIte]
-        have h := cylinderAcc_checkCascadeWalk_le O a edges [[]] [] J z (insert k1 S0) {k1}
-          (fun _ => k1) hJD (hbad.trans (Finset.subset_insert k1 S0))
-          (Finset.disjoint_singleton_left.mpr fun h => hk (hbad h))
-          (Finset.singleton_subset_iff.mpr (Finset.mem_insert_self k1 S0))
-          (fun _ _ => Finset.mem_singleton_self k1)
-          (fun q₁ hq₁ q₂ hq₂ _ => by rw [List.mem_singleton.mp hq₁, List.mem_singleton.mp hq₂])
-          (fun e _ => by simp) (fun _ _ h => by cases h) (bfsEdges_nodup L msgs)
-          (bfsEdges_closed L msgs) (bfsEdges_pairwise_length L msgs)
-          (fun u x hmem => Or.inl ⟨Finset.mem_insert_of_mem (hJkeys u x hmem), fun h =>
-            hk ((Finset.mem_singleton.mp h) ▸ hJkeys u x hmem)⟩)
-        simpa [Finset.card_insert_of_notMem hk] using h
-    refine (mul_le_mul_of_nonneg_left hsum (by positivity)).trans_eq ?_
-    ring
+        simpa [Finset.card_insert_of_notMem hk] using
+          cylinderAcc_checkCascadeWalk_le O a edges [[]] [] J z (insert k1 S0) {k1} (fun _ => k1)
+            hJD (hbad.trans (Finset.subset_insert k1 S0))
+            (Finset.disjoint_singleton_left.mpr fun h => hk (hbad h))
+            (Finset.singleton_subset_iff.mpr (Finset.mem_insert_self k1 S0))
+            (fun _ _ => Finset.mem_singleton_self k1)
+            (fun q₁ hq₁ q₂ hq₂ _ => by rw [List.mem_singleton.mp hq₁, List.mem_singleton.mp hq₂])
+            (fun _ _ => by simp) (fun _ _ h => by cases h) (bfsEdges_nodup L msgs)
+            (bfsEdges_closed L msgs) (bfsEdges_pairwise_length L msgs)
+            (fun u x h => Or.inl ⟨Finset.mem_insert_of_mem (hJkeys u x h),
+              fun h' => hk ((Finset.mem_singleton.mp h') ▸ hJkeys u x h)⟩)
+    exact (mul_le_mul_of_nonneg_left hsum (by positivity)).trans_eq (by ring)
 
 end Cslib.Crypto.AIROM.SaltedCascade
