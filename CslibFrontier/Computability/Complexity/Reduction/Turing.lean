@@ -16,9 +16,9 @@ public import CslibFrontier.Computability.Complexity.Classes.Space
 public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Computability.Complexity.Reduction.OneOne
 public import CslibFrontier.Computability.Complexity.Reduction.TruthTableVariants
+import CslibFrontier.Computability.Complexity.Classes.NP.Image
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Extension
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -359,145 +359,7 @@ theorem PolyTimeCTTReducible.polyTimeTuringReducible
     PolyTimeTuringReducible encA encB A B :=
   h.polyTimeTruthTableReducible.polyTimeTuringReducible
 
-/-! ### Uniform oracle substitution for Boolean oracle programs -/
-
-private def substAnswerStep {k : ℕ} {Control : Type}
-    (machine : Turing.MultiTapePTM k Bool Control Unit)
-    (inner : List Bool → WordQueryComp Unit Bool)
-    (cfg : Turing.MultiTapeMachine.FiniteConfig k Bool Control Unit) :
-    WordQueryComp Unit (Turing.MultiTapeMachine.FiniteConfig k Bool Control Unit) :=
-  if (machine.pendingQuery cfg).isSome then
-    (fun b => machine.receiveBit (cfg, b)) <$> inner (machine.pendingRequest cfg)
-  else
-    pure (machine.localStep cfg)
-
-private theorem interpret_substAnswerStep {k : ℕ} {Control : Type}
-    (machine : Turing.MultiTapePTM k Bool Control Unit)
-    (inner : List Bool → WordQueryComp Unit Bool)
-    (cfg : Turing.MultiTapeMachine.FiniteConfig k Bool Control Unit) :
-    OracleComp.interpret ProbOracleComp.query (substAnswerStep machine inner cfg) =
-      if (machine.pendingQuery cfg).isSome then
-        (fun b => machine.receiveBit (cfg, b)) <$>
-          OracleComp.interpret ProbOracleComp.query (inner (machine.pendingRequest cfg))
-      else
-        pure (machine.localStep cfg) := by
-  unfold substAnswerStep
-  split <;> simp [OracleComp.interpret_map]
-
-attribute [local fun_prop] Turing.MultiTapePTM.pendingQuery_pt
-  Turing.MultiTapePTM.pendingRequest_pt Turing.MultiTapePTM.receiveBit_pt
-  Turing.MultiTapePTM.localStep_pt
-
-private theorem isOraclePPTOn_substAnswerStep {k : ℕ} {Control : Type} [Finite Control]
-    (machine : Turing.MultiTapePTM k Bool Control Unit)
-    {inner : List Bool → WordQueryComp Unit Bool}
-    (hinner : Probability.IsOraclePPTOn encBits encBool
-      (fun w => OracleComp.interpret ProbOracleComp.query (inner w))) :
-    Probability.IsOraclePPTOn encFiniteConfig encFiniteConfig
-      (fun cfg =>
-        OracleComp.interpret ProbOracleComp.query (substAnswerStep machine inner cfg)) := by
-  simp only [interpret_substAnswerStep]
-  realize_ppt
-
-private theorem spaceBound_of_mem_support_substAnswerStep {k : ℕ} {Control : Type}
-    (machine : Turing.MultiTapePTM k Bool Control Unit)
-    (inner : List Bool → WordQueryComp Unit Bool)
-    {inputSize steps : ℕ}
-    {cfg next : Turing.MultiTapeMachine.FiniteConfig k Bool Control Unit}
-    (hcfg : Turing.MultiTapeMachine.FiniteConfig.SpaceBound inputSize steps 1 cfg)
-    (hnext : next ∈ OracleComp.support
-      (OracleComp.interpret ProbOracleComp.query (substAnswerStep machine inner cfg))) :
-    Turing.MultiTapeMachine.FiniteConfig.SpaceBound inputSize (steps + 1) 1 next := by
-  rw [interpret_substAnswerStep] at hnext
-  split_ifs at hnext with hq
-  · obtain ⟨b, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
-    have hstep := machine.spaceBound_answerStep (fun _ => b) hcfg
-    rw [machine.answerStep_bit (fun _ => b)] at hstep
-    simpa [hq] using hstep
-  · rw [OracleComp.eq_of_mem_supportWith_pure hnext]
-    have hstep := machine.spaceBound_answerStep (fun _ => false) hcfg
-    rw [machine.answerStep_bit (fun _ => false)] at hstep
-    simpa [hq] using hstep
-
-private theorem interpret_id_substAnswerStep {k : ℕ} {Control : Type}
-    (machine : Turing.MultiTapePTM k Bool Control Unit)
-    (inner : List Bool → WordQueryComp Unit Bool) (O : Set (List Bool))
-    (cfg : Turing.MultiTapeMachine.FiniteConfig k Bool Control Unit) :
-    OracleComp.interpret (m := Id) (languageOracle O) (substAnswerStep machine inner cfg) =
-      machine.answerStep
-        (fun q => [OracleComp.interpret (m := Id) (languageOracle O) (inner q.2)]) cfg := by
-  rw [machine.answerStep_bit (fun w => OracleComp.interpret (m := Id) (languageOracle O) (inner w))]
-  unfold substAnswerStep
-  split_ifs with hq
-  · rw [OracleComp.interpret_map]
-    rfl
-  · rfl
-
-open Classical in
-/-- Uniformly substitute a polynomial-time Boolean oracle program `inner` for every oracle query
-made by `outer`, yielding one polynomial-time oracle program that evaluates `outer` against the
-language computed by `inner` relative to any oracle `O`. -/
-private theorem substOracleBool {outer : α → WordQueryComp Unit Bool}
-    {inner : List Bool → WordQueryComp Unit Bool}
-    (houter : IsOraclePolyTimeOn encA encBool outer)
-    (hinner : IsOraclePolyTimeOn encBits encBool inner) :
-    ∃ comp : α → WordQueryComp Unit Bool,
-      IsOraclePolyTimeOn encA encBool comp ∧
-      ∀ (O : Set (List Bool)) (a : α),
-        OracleComp.interpret (m := Id) (languageOracle O) (comp a) =
-          OracleComp.interpret (m := Id)
-            (languageOracle
-              {w | OracleComp.interpret (m := Id) (languageOracle O) (inner w) = true})
-            (outer a) := by
-  obtain ⟨k, m, machine, c, d, hrun⟩ := houter.exists_fin_run_pure_false
-  obtain ⟨cf, hcf⟩ := length_encFiniteConfig_le (k := k) (State := Fin m) (Oracle := Unit)
-  let fuelFn : α → ℕ := fun a => c * ((encA a).length + 1) ^ d
-  have hfuel : ComputableInPolyTime fuelFn encA encUnary := by realize_ppt [fuelFn]
-  have hinit : ComputableInPolyTime
-      (fun a => Turing.MultiTapeMachine.FiniteConfig.init (k := k) (Oracle := Unit)
-        machine.initial (encA a)) encA encFiniteConfig :=
-    ComputableInPolyTime.finiteConfig_init
-      (ComputableInPolyTime.of_eq (encIn := encA) (encOut := encBits) fun _ => rfl) machine.initial
-  have hfuel_pb : PolyBounded (fun a => (encA a).length) fuelFn := by
-    simpa only [encUnary_apply, List.length_replicate] using hfuel.polyBounded_length
-  have hbound : PolyBounded (fun a => (encA a).length)
-      (fun a => cf * ((encA a).length + fuelFn a + 1 + 1)) := by
-    growth_poly
-  have hit := (Probability.IsOraclePPTOn.iterate_spec hfuel hinit
-    (isOraclePPTOn_substAnswerStep machine hinner.isOraclePPTOn)
-    (fun a i cfg => Turing.MultiTapeMachine.FiniteConfig.SpaceBound (encA a).length i 1 cfg)
-    (fun _ => Turing.MultiTapeMachine.FiniteConfig.spaceBound_init _ _ _)
-    (fun _ _ _ _ hinv _ hnext =>
-      spaceBound_of_mem_support_substAnswerStep machine inner hinv hnext)
-    hbound
-    (fun _ _ _ hi hinv => (hcf _ _ _ _ hinv).trans (Nat.mul_le_mul_left cf (by omega)))).1
-  refine ⟨fun a => (fun cfg => cfg.tapes.output.headD false) <$>
-      OracleComp.iterate (fuelFn a) (substAnswerStep machine inner)
-        (Turing.MultiTapeMachine.FiniteConfig.init machine.initial (encA a)),
-    ?_, fun O a => ?_⟩
-  · refine Probability.IsOraclePPTOn.isOraclePolyTimeOn ?_
-    simp only [OracleComp.interpret_map, OracleComp.interpret_iterate]
-    exact hit.map (by fun_prop)
-  · let O' : Set (List Bool) :=
-      {w | OracleComp.interpret (m := Id) (languageOracle O) (inner w) = true}
-    have hstep : ∀ cfg,
-        OracleComp.interpret (m := Id) (languageOracle O) (substAnswerStep machine inner cfg) =
-          machine.answerStep (languageOracle O') cfg := fun cfg => by
-      rw [interpret_id_substAnswerStep machine inner O cfg]
-      have horacle :
-          (fun q : Unit × List Bool =>
-            [OracleComp.interpret (m := Id) (languageOracle O) (inner q.2)]) =
-            languageOracle O' := by
-        funext q
-        rw [languageOracle_apply]
-        cases hq : OracleComp.interpret (m := Id) (languageOracle O) (inner q.2) <;>
-          simp [O', hq]
-      rw [horacle]
-    rw [OracleComp.interpret_map, OracleComp.interpret_id_iterate]
-    simp only [hstep]
-    have hfin := congrArg (fun w => w.headD false) (hrun a (languageOracle O'))
-    rw [machine.interpret_run_pure_false] at hfin
-    exact hfin.trans (by simp [encBool_apply, O'])
+/-! ### The Turing bridge -/
 
 /-- **The Turing bridge for `P`-recognizable encodings**: when `Set.range encB ∈ P encBits`,
 `A ≤ᵖ_T B` is equivalent to `A ∈ P^(encB '' B)`. Each query filters off-range words to `false`
@@ -506,41 +368,31 @@ theorem polyTimeTuringReducible_iff_mem_PWithOracle_of_range_mem_P
     (hrange : Set.range encB ∈ P encBits) :
     PolyTimeTuringReducible encA encB A B ↔ A ∈ PWithOracle (encB '' B) encA := by
   classical
-  refine ⟨PolyTimeTuringReducible.mem_PWithOracle_image, fun hA => ?_⟩
+  refine ⟨PolyTimeTuringReducible.mem_PWithOracle_image, fun ⟨f, hf, hAf⟩ => ?_⟩
   obtain ⟨r, hr, hrrange⟩ := hrange
-  obtain ⟨f, hf, hAf⟩ := hA
-  obtain ⟨outer, houter, houter_eq⟩ := hf.exists_bool_program
+  have houter : PolyTimeOracleProgram encA encBool (· = encB '' B)
+      (fun g => ∀ a, a ∈ A ↔ g a = true) :=
+    PolyTimeOracleProgram.of_computableInPolyTimeWithOracle hf fun _ hO => ⟨hO, hAf⟩
   let inner : List Bool → WordQueryComp Unit Bool :=
     fun w => (fun b => r w && b) <$> queryBit w
   have hinner : IsOraclePolyTimeOn encBits encBool inner :=
     (isOraclePPTOn_queryBit ComputableInPolyTime.id').isOraclePolyTimeOn.map_with
       (f := fun w b => r w && b) (by fun_prop)
-  obtain ⟨comp, hcomp, hcomp_eq⟩ := substOracleBool houter hinner
-  refine PolyTimeOracleProgram.of_program hcomp fun O hO a => ?_
-  have hOeq : {w | OracleComp.interpret (m := Id) (languageOracle O) (inner w) = true} =
-      encB '' B := by
-    ext w
-    change OracleComp.interpret (m := Id) (languageOracle O) (inner w) = true ↔ w ∈ encB '' B
-    rw [show OracleComp.interpret (m := Id) (languageOracle O) (inner w) =
-        (r w && OracleComp.interpret (m := Id) (languageOracle O) (queryBit w)) from
-      OracleComp.interpret_map ..]
-    rw [interpret_queryBit, Bool.and_eq_true, decide_eq_true_eq, ← hrrange w]
-    exact ⟨fun ⟨⟨b, hb⟩, hwO⟩ => ⟨b, (hO b).mpr (hb.symm ▸ hwO), hb⟩,
-      fun ⟨b, hb, hbw⟩ => ⟨⟨b, hbw⟩, hbw ▸ (hO b).mp hb⟩⟩
-  dsimp only
-  rw [hcomp_eq O a, hOeq, houter_eq a]
-  exact hAf a
+  refine houter.substOracle Decoder.bool hinner.isOraclePPTOn fun O hO => ?_
+  ext w
+  change OracleComp.interpret (m := Id) (languageOracle O) (inner w) = true ↔ w ∈ encB '' B
+  rw [show OracleComp.interpret (m := Id) (languageOracle O) (inner w) =
+      (r w && OracleComp.interpret (m := Id) (languageOracle O) (queryBit w)) from
+    OracleComp.interpret_map ..]
+  rw [interpret_queryBit, Bool.and_eq_true, decide_eq_true_eq, ← hrrange w]
+  exact ⟨fun ⟨⟨b, hb⟩, hwO⟩ => ⟨b, (hO b).mpr (hb.symm ▸ hwO), hb⟩,
+    fun ⟨b, hb, hbw⟩ => ⟨⟨b, hbw⟩, hbw ▸ (hO b).mp hb⟩⟩
 
 /-- **The Turing bridge for encodings with a total polynomial-time decoder**: `A ≤ᵖ_T B` is
 equivalent to `A ∈ P^(encB '' B)`. -/
 theorem polyTimeTuringReducible_iff_mem_PWithOracle_of_decoder (D : Decoder encB) :
-    PolyTimeTuringReducible encA encB A B ↔ A ∈ PWithOracle (encB '' B) encA := by
-  refine polyTimeTuringReducible_iff_mem_PWithOracle_of_range_mem_P ?_
-  have henc : ComputableInPolyTime (fun b => encB b) encB encBits := .of_eq fun _ => rfl
-  have hdec := D.computableInPolyTime
-  refine mem_P.mpr ⟨fun w => decide (encB (D.decode w) = w), by fun_prop, fun w => ?_⟩
-  simp only [decide_eq_true_eq]
-  exact ⟨fun ⟨b, hb⟩ => by rw [← hb, D.decode_enc], fun hw => ⟨D.decode w, hw⟩⟩
+    PolyTimeTuringReducible encA encB A B ↔ A ∈ PWithOracle (encB '' B) encA :=
+  polyTimeTuringReducible_iff_mem_PWithOracle_of_range_mem_P D.range_mem_P
 
 /-! ### Transitivity, complementation, and closure of Turing reductions -/
 
@@ -563,28 +415,19 @@ theorem PolyTimeTuringReducible.trans
     (hAB : PolyTimeTuringReducible encA encB A B)
     (hBL : PolyTimeTuringReducible encB encL B L) :
     PolyTimeTuringReducible encA encL A L := by
-  obtain ⟨outer, houter, hAB_spec⟩ := hAB.exists_bool_program
   obtain ⟨progB, hprogB, hBL_spec⟩ := hBL
   obtain ⟨progB', hprogB', hagree⟩ := hprogB.exists_reencoded encBits
   let inner : List Bool → WordQueryComp Unit Bool :=
     fun w => (fun r => r.headD false) <$> progB' w
   have hinner : IsOraclePolyTimeOn encBits encBool inner := hprogB'.map (by fun_prop)
-  obtain ⟨comp, hcomp, hcomp_eq⟩ := substOracleBool houter hinner
-  refine PolyTimeOracleProgram.of_program hcomp fun O hO => ?_
+  refine hAB.substOracle Decoder.bool hinner.isOraclePPTOn fun O hO b => ?_
   obtain ⟨g, hg, hBg⟩ := hBL_spec O hO
-  have hadm : ∀ b, b ∈ B ↔
-      encB b ∈ {w | OracleComp.interpret (m := Id) (languageOracle O) (inner w) = true} := by
-    intro b
-    change b ∈ B ↔ OracleComp.interpret (m := Id) (languageOracle O) (inner (encB b)) = true
-    rw [show OracleComp.interpret (m := Id) (languageOracle O) (inner (encB b)) =
-        (OracleComp.interpret (m := Id) (languageOracle O) (progB' (encB b))).headD false from
-      OracleComp.interpret_map ..]
-    rw [hagree b (encB b) rfl, hg b]
-    cases hgb : g b <;> simp [hBg b, hgb]
-  intro a
-  dsimp only
-  rw [hcomp_eq O a]
-  exact hAB_spec _ hadm a
+  change b ∈ B ↔ OracleComp.interpret (m := Id) (languageOracle O) (inner (encB b)) = true
+  rw [show OracleComp.interpret (m := Id) (languageOracle O) (inner (encB b)) =
+      (OracleComp.interpret (m := Id) (languageOracle O) (progB' (encB b))).headD false from
+    OracleComp.interpret_map ..]
+  rw [hagree b (encB b) rfl, hg b]
+  cases hgb : g b <;> simp [hBg b, hgb]
 
 /-- Every problem reduces to itself under polynomial-time Turing reductions. -/
 @[refl]
@@ -615,24 +458,16 @@ private theorem PolyTimeTuringReducible.compl_right_imp
     (h : PolyTimeTuringReducible encA encB A B) :
     PolyTimeTuringReducible encA encB A Bᶜ := by
   classical
-  obtain ⟨outer, houter, hspec⟩ := h.exists_bool_program
   let inner : List Bool → WordQueryComp Unit Bool := fun w => (!·) <$> queryBit w
   have hinner : IsOraclePolyTimeOn encBits encBool inner :=
     (isOraclePPTOn_queryBit ComputableInPolyTime.id').isOraclePolyTimeOn.map (by fun_prop)
-  obtain ⟨comp, hcomp, hcomp_eq⟩ := substOracleBool houter hinner
-  refine PolyTimeOracleProgram.of_program hcomp fun O hO a => ?_
-  have hadm : ∀ b, b ∈ B ↔
-      encB b ∈ {w | OracleComp.interpret (m := Id) (languageOracle O) (inner w) = true} := by
-    intro b
-    change b ∈ B ↔ OracleComp.interpret (m := Id) (languageOracle O) (inner (encB b)) = true
-    rw [show OracleComp.interpret (m := Id) (languageOracle O) (inner (encB b)) =
-        !OracleComp.interpret (m := Id) (languageOracle O) (queryBit (encB b)) from
-      OracleComp.interpret_map ..]
-    rw [interpret_queryBit, Bool.not_eq_true', decide_eq_false_iff_not, ← hO b,
-      Set.mem_compl_iff, not_not]
-  dsimp only
-  rw [hcomp_eq O a]
-  exact hspec _ hadm a
+  refine h.substOracle Decoder.bool hinner.isOraclePPTOn fun O hO b => ?_
+  change b ∈ B ↔ OracleComp.interpret (m := Id) (languageOracle O) (inner (encB b)) = true
+  rw [show OracleComp.interpret (m := Id) (languageOracle O) (inner (encB b)) =
+      !OracleComp.interpret (m := Id) (languageOracle O) (queryBit (encB b)) from
+    OracleComp.interpret_map ..]
+  rw [interpret_queryBit, Bool.not_eq_true', decide_eq_false_iff_not, ← hO b,
+    Set.mem_compl_iff, not_not]
 
 /-- Negating every oracle reply shows `A ≤ᵖ_T Bᶜ ↔ A ≤ᵖ_T B` unconditionally for arbitrary
 encodings `encB`. -/

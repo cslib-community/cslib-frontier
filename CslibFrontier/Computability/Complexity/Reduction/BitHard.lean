@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Complexity.Classes.TFNP
 public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 import Cslib.Foundations.Data.Polynomial.Monotone
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Complexity.Classes.NP.Image
 
 /-!
 # Bit-string hardness and completeness for semantic complexity classes
@@ -54,8 +54,6 @@ polynomial-time `Turing.MultiTapeTM.Decoder` by pulling problems back along `D.d
 
 ## Main results
 
-* `Turing.MultiTapeTM.Decoder.range_mem_P`: every encoding with a total polynomial-time decoder has
-  range in `P encBits`.
 * `Cslib.Complexity.polyTimeReducible_image`: every encoded problem reduces to its bit-string
   image along its encoding.
 * `Cslib.Complexity.polyTimeReducible_preimage_decode`,
@@ -128,16 +126,6 @@ theorem BitHardUnder.trans {R : ∀ {α : Type}, (α ↪ List Bool) → P α →
   fun A hA => hRS A (hB A hA) hBC
 
 end Generic
-
-/-- The range of an encoding with a total polynomial-time decoder is decidable in polynomial time
-on bit strings: decode `w` and check whether re-encoding recovers `w`. -/
-theorem _root_.Turing.MultiTapeTM.Decoder.range_mem_P {β : Type} {enc : β ↪ List Bool}
-    (D : Decoder enc) : Set.range enc ∈ P encBits := by
-  have henc : ComputableInPolyTime (fun b => enc b) enc encBits := .of_eq fun _ => rfl
-  have hdec := D.computableInPolyTime
-  refine mem_P.mpr ⟨fun w => decide (enc (D.decode w) = w), by fun_prop, fun w => ?_⟩
-  simp only [decide_eq_true_eq]
-  exact ⟨fun ⟨b, hb⟩ => by rw [← hb, D.decode_enc], fun hw => ⟨D.decode w, hw⟩⟩
 
 /-! ### Language classes under `PolyTimeReducible` -/
 
@@ -353,8 +341,9 @@ theorem BitSearchComplete.preimage_decode
     Decoder.bits.range_mem_P⟩
 
 /-- A bit-string `TFNP`-complete problem on a `Decoder`-equipped encoding is in `FPSearch`
-exactly when all of `TFNP encBits` is. Requiring a `Decoder encB` rules out promise-subtype
-encodings whose totality is hidden in an uncheckable range. -/
+exactly when all of `TFNP encBits` is. `BitSearchComplete` already rules out uncheckable
+promise-subtype targets via `Set.range encB ∈ P encBits`, and `D : Decoder encB` supplies the
+polynomial-time pullback of `T` to `encBits`. -/
 theorem BitSearchComplete.TFNP_subset_FPSearch_iff {β : Type} {encB : β ↪ List Bool}
     {T : β → List Bool → Prop} (hT : BitSearchComplete @TFNP encB T) (D : Decoder encB) :
     T ∈ FPSearch encB ↔ TFNP encBits ⊆ FPSearch encBits :=

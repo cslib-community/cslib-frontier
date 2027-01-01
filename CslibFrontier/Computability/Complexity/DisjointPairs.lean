@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.Reduction.BitHard
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 import Cslib.Foundations.Data.Polynomial.Monotone
+import CslibFrontier.Computability.Complexity.Classes.NP.Image
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Classes.P.Complement
 import CslibFrontier.Computability.Complexity.Classes.P.Finite
