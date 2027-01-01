@@ -21,8 +21,8 @@ import Mathlib.Tactic.Linarith
 # Unsalted Preprocessing Attacks and Salted Separations for Proxy Re-Signatures
 
 Without a per-key public salt (`Salt = Unit`), offline preprocessing against the random oracle `H`
-completely breaks both unforgeability/non-transferability and re-signing key-privacy using zero
-online random-oracle queries (`T = 0`):
+completely breaks both unforgeability/non-transferability and unknown-PK re-signing key-privacy
+using zero online random-oracle queries (`T = 0`):
 
 * `unsaltedDelegatorForgeAdversary`: stores `pkB |-> sign(skB, (), m0)` whenever
   `|PK -> X| <= 2 ^ S`, achieving exact probability `1` direct forgery with `T = 0, q = 0`.
@@ -154,9 +154,10 @@ public theorem succProbability_unsaltedTransferForgeAdversary_eq_one {SK PK M X 
 
 /-! ### Unsalted Zero-Query Key-Privacy Attack -/
 
-/-- Zero-RO-query preprocessing distinguisher breaking unsalted (`Salt = Unit`) re-signing
-key-privacy whenever `|View x Hidden -> X| <= 2 ^ S`: `preprocess H` stores the full lookup table
-`(v, h) |-> spec.mask v h (H ((), spec.tag v h))`, and `online` tests membership in the image. -/
+/-- Zero-RO-query preprocessing distinguisher breaking unsalted (`Salt = Unit`) unknown-PK
+re-signing key-privacy whenever `|View x Hidden -> X| <= 2 ^ S`: `preprocess H` stores the full
+lookup table `(v, h) |-> spec.mask v h (H ((), spec.tag v h))`, and `online` tests membership in
+the image. -/
 public noncomputable def unsaltedKeyPrivAdversary {PK M X View Hidden : Type}
     [Fintype View] [DecidableEq View] [Fintype Hidden] [DecidableEq Hidden]
     [Fintype X] [Nonempty X] [DecidableEq X]

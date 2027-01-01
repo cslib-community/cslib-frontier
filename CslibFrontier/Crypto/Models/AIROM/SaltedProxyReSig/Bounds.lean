@@ -154,9 +154,11 @@ public theorem bfrom_proxyUnforge_le {P q T : ℕ} (G : PrsPairing SK PK X GT)
     (hB : ∀ c, (B c).IsQueryBounded T) :
     (Game.succProbability (bfromGame O (proxyExp G q) B) : ℝ) ≤
       (P : ℝ) / (Fintype.card Salt : ℝ) + 1 / (Fintype.card X : ℝ) +
-        (((q + 1) * (T + 1) : ℕ) : ℝ) * (Game.succProbability (proxyCoCdhGame G q T O B) : ℝ) :=
-  (bfrom_proxyExp_le_saltedFdhExp G q O B).trans
-    (bfrom_saltedFdh_le (prsPerm G) O (proxyToFdhAdv G B) (isQueryBounded_proxyToFdhAdv G hB))
+        (((q + 1) * (T + 1) : ℕ) : ℝ) * (Game.succProbability (proxyCoCdhGame G q T O B) : ℝ) := by
+  rw [Game.coe_succProbability]
+  exact (bfrom_proxyExp_le_saltedFdhExp G q O B).trans <| by
+    rw [← Game.coe_succProbability]
+    exact bfrom_saltedFdh_le (prsPerm G) O (proxyToFdhAdv G B) (isQueryBounded_proxyToFdhAdv G hB)
 
 /-- Reduction step (not a standalone security theorem): lifts `bfrom_proxyUnforge_le` to
 `(S, T)`-`AI-ROM` for every `P >= 1` and `slack > 0`, assuming `hInv` on `proxyCoCdhGame`. -/
@@ -359,8 +361,8 @@ private example :
     (slack := 4) (eps_inv := 1 / 256) G A
     (AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 1)
     (by norm_num) (by norm_num) fun O σ => by
-      refine (succProbability_delegatorCoCdhGame_const (hT := Nat.one_pos)
-        G O (fun _ => false) (fun _ => false) (fun _ => false)).le.trans_eq ?_
+      rw [succProbability_delegatorCoCdhGame_const (hT := Nat.one_pos)
+        G O (fun _ => false) (fun _ => false) (fun _ => false)]
       simp [BitString]
   have hSalt : Fintype.card (BitString 16) = 2 ^ 16 := by simp [BitString]
   have hX : Fintype.card (BitString 8) = 2 ^ 8 := by simp [BitString]
@@ -387,8 +389,8 @@ private example :
     (slack := 4) (eps_inv := 1 / 256) G A
     (AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 1)
     (by norm_num) (by norm_num) fun O σ => by
-      refine (succProbability_proxyCoCdhGame_const
-        G O (fun _ => false) (fun _ => false) () (fun _ => false)).le.trans_eq ?_
+      rw [succProbability_proxyCoCdhGame_const
+        G O (fun _ => false) (fun _ => false) () (fun _ => false)]
       simp [BitString]
   have hSalt : Fintype.card (BitString 16) = 2 ^ 16 := by simp [BitString]
   have hX : Fintype.card (BitString 8) = 2 ^ 8 := by simp [BitString]
@@ -422,7 +424,8 @@ private example :
     (eps_inv := fun n => (1 : ℝ≥0) / (2 : ℝ≥0) ^ n) (by fun_prop) (by fun_prop) hSaltS
     (.of_forall fun n => by simp [BitString]) (.of_forall fun n => by simp [BitString]) hInv G A
     (fun _ => AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 1)
-    (.of_forall fun n O σ => (succProbability_proxyCoCdhGame_const
-      (G n) O () (fun _ => false) () (fun _ => false)).le.trans_eq (by simp [BitString]))
+    (.of_forall fun n O σ => by
+      rw [succProbability_proxyCoCdhGame_const (G n) O () (fun _ => false) () (fun _ => false)]
+      simp [BitString])
 
 end Cslib.Crypto.AIROM.SaltedProxyReSig

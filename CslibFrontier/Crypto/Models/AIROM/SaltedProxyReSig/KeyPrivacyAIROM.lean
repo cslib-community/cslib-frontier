@@ -16,12 +16,15 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
-# `AI-ROM`, Pure-ROM, Named-Mode, and Asymptotic Re-Signing Key Privacy
+# `AI-ROM`, Pure-ROM, Named-Mode, and Asymptotic Unknown-PK Re-Signing Key Privacy
 
-Lifts the `(P, T)`-`BF-ROM` key-privacy bound `bfrom_keyPriv_le` through bit-fixing presampling
-to unconditional `(S, T)`-`AI-ROM`, balanced square-root, junk-free `S = 0` pure-ROM, named
-delegatee/delegator/proxy corollaries, and sharp `Filter.Eventually` asymptotic `Negligible`
-bounds.
+Lifts the `(P, T)`-`BF-ROM` unknown-PK re-signing key pseudorandomness (key-anonymity) bound
+`bfrom_keyPriv_le` through bit-fixing presampling to unconditional `(S, T)`-`AI-ROM`, balanced
+square-root, junk-free `S = 0` pure-ROM, named delegatee/delegator/proxy corollaries, and sharp
+`Filter.Eventually` asymptotic `Negligible` bounds.
+
+As in `KeyPrivacy`, in every mode below the distinguisher receives only `(a, v, rk)` and the
+hidden party's entire keypair `(sk, G.pkOf sk)` (including its public key) is unrevealed.
 
 ## Main results
 
@@ -135,8 +138,9 @@ variable {SK PK Salt M X GT : Type} [AddCommGroup X] [AddCommGroup GT]
   [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [Fintype M] [DecidableEq M] [Fintype X] [Nonempty X]
 
-/-- **BF-ROM Delegatee Key-Privacy.** Even a corrupt delegator holding `(a, skB, pkB, rk)` has
-advantage at most `P / (|Salt| * |SK|) + T / |SK|`. -/
+/-- **BF-ROM Unknown-PK Delegatee Key-Privacy.** Adversary seeing `(a, skB, rk)` (from which
+`pkB = G.pkOf skB` is computable, while `(skA, G.pkOf skA)` is unrevealed) has advantage at most
+`P / (|Salt| * |SK|) + T / |SK|`. -/
 public theorem bfrom_delegateeKeyPriv_le {P T : ℕ}
     (G : PrsPairing SK PK X GT) (hpk : Function.Injective G.pkOf)
     (O : BitFixingOracle (ReSigDomain Salt PK M) X P)
@@ -148,8 +152,9 @@ public theorem bfrom_delegateeKeyPriv_le {P T : ℕ}
         (T : ℝ) / (Fintype.card SK : ℝ) :=
   bfrom_keyPriv_le O (delegateeKeyPrivSpec G hpk) B hB
 
-/-- **BF-ROM Delegator Key-Privacy.** Even a corrupt delegatee holding `(a, skA, pkA, rk)` has
-advantage at most `P / (|Salt| * |SK|) + T / |SK|`. -/
+/-- **BF-ROM Unknown-PK Delegator Key-Privacy.** Adversary seeing `(a, skA, rk)` (from which
+`pkA = G.pkOf skA` is computable, while `(skB, G.pkOf skB)` is unrevealed) has advantage at most
+`P / (|Salt| * |SK|) + T / |SK|`. -/
 public theorem bfrom_delegatorKeyPriv_le {P T : ℕ}
     (G : PrsPairing SK PK X GT) (hpk : Function.Injective G.pkOf)
     (O : BitFixingOracle (ReSigDomain Salt PK M) X P)
@@ -161,8 +166,9 @@ public theorem bfrom_delegatorKeyPriv_le {P T : ℕ}
         (T : ℝ) / (Fintype.card SK : ℝ) :=
   bfrom_keyPriv_le O (delegatorKeyPrivSpec G hpk) B hB
 
-/-- **BF-ROM Two-Party Proxy Key-Privacy.** An eavesdropping proxy seeing `(a, rk)` has advantage
-at most `P / (|Salt| * |SK|^2) + T / |SK|^2`. -/
+/-- **BF-ROM Unknown-PK Two-Party Proxy Key-Privacy.** An eavesdropping proxy seeing `(a, (), rk)`
+(with both `(skA, G.pkOf skA)` and `(skB, G.pkOf skB)` unrevealed) has advantage at most
+`P / (|Salt| * |SK|^2) + T / |SK|^2`. -/
 public theorem bfrom_proxyKeyPriv_le {P T : ℕ}
     (G : PrsPairing SK PK X GT) (hpk : Function.Injective G.pkOf)
     (O : BitFixingOracle (ReSigDomain Salt PK M) X P)
@@ -239,7 +245,8 @@ private example :
   intro G spec A
   have hA : A.IsQueryBounded 1 :=
     AIROMAdversary.isQueryBounded_of_forall fun _ (a, skB, _) =>
-      (IsQueryBounded.query (a, tagDeleg (skB, skB))).bind fun _ => .pure true 0
+      OracleComp.IsCostBounded.bind (IsQueryBounded.query (a, tagDeleg (skB, skB))) fun _ =>
+        .pure true 0
   have h := airom_keyPriv_le spec A hA (P := 128) (by norm_num) (slack := 4) (by norm_num)
   have hSalt : (Fintype.card (BitString 16) : ℝ) = 65536 := by simp [BitString]
   have hSK : (Fintype.card (Fin 256) : ℝ) = 256 := by norm_num

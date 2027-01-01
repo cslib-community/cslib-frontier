@@ -50,7 +50,7 @@ variable {SK PK Salt M X GT State : Type} [AddCommGroup X] [AddCommGroup GT]
 /-- The secret automorphism family `sk |-> (G.sgn sk).symm`, viewed as a keyed permutation family
 whose inverse `(prsPerm G sk).symm = G.sgn sk` computes signatures and re-signing keys. -/
 @[expose] public def prsPerm (G : PrsPairing SK PK X GT) : SK → X ≃ X :=
-  fun sk => (G.sgn sk).symm.toEquiv
+  fun sk => AddEquiv.toEquiv (G.sgn sk).symm
 
 /-- The public pairing check coincides with the Full-Domain Hash equation for `prsPerm`. -/
 public theorem pair_eq_iff_prsPerm (G : PrsPairing SK PK X GT) (sk : SK) (y σ : X) :
@@ -166,7 +166,8 @@ public theorem isQueryBounded_delegatorToFdhAdv {T : ℕ} (G : PrsPairing SK PK 
     (c : SaltedFdhChallenge SK Salt X State) :
     (delegatorToFdhAdv G B c).IsQueryBounded T := by
   unfold delegatorToFdhAdv
-  refine ((hB _).bind (m := 0) fun resp => ?_).mono (by omega)
+  refine OracleComp.IsCostBounded.mono
+    (OracleComp.IsCostBounded.bind (hB _) (m := 0) fun resp => ?_) (by omega)
   cases resp with
   | forgeDirect _ _ => exact .pure _ 0
   | forgeTransfer _ _ => exact .pure _ 0
@@ -303,7 +304,7 @@ public theorem succProbability_delegatorCoCdhGame_const [Fintype SK] [Nonempty S
     simp only [delegatorToFdhAdv, pure_bind, runState_pure, StateT.run_pure, ProbComp.eval_pure]
   have hinner (sk : SK) :
       ((PMF.uniformOfFintype X).bind fun y =>
-        (PMF.uniformOfFintype Salt).bind fun _ => O.toPMF.bind fun _ =>
+        (PMF.uniformOfFintype Salt).bind fun _ => PMF.bind O.toPMF fun _ =>
           (uniformOracle (ReSigTag PK M) X).bind fun _ =>
             (PMF.uniformOfFintype (Fin ((q + 1) * T))).bind fun _ =>
               PMF.pure (decide (prsPerm G sk x0 = y))) true = (Fintype.card X : ENNReal)⁻¹ := by

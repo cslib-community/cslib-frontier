@@ -43,6 +43,7 @@ salted Full-Domain Hash (`SaltedFDH`):
 namespace Cslib.Crypto.AIROM.SaltedProxyReSig
 
 open Cslib.Probability Cslib.ProbOracleComp Cslib.Crypto.AIROM.SaltedFDH
+open scoped Probability
 
 variable {SK PK Salt M X GT State : Type} [AddCommGroup X] [AddCommGroup GT]
 
@@ -185,16 +186,19 @@ public theorem isQueryBounded_proxyToFdhAdv [Fintype SK] [Nonempty SK] {T : ℕ}
   unfold proxyToFdhAdv
   cases c.reply with
   | none =>
-    refine ((IsQueryBounded.sample ($ᵗ SK)).bind fun skB =>
-      (IsQueryBounded.query (c.salt, tagDeleg (G.pkOf c.pk, G.pkOf skB))).bind fun yd =>
-        (hB _).bind (m := 0) fun resp => ?_).mono (by omega)
+    refine OracleComp.IsCostBounded.mono
+      (OracleComp.IsCostBounded.bind (IsQueryBounded.sample ($ᵗ SK)) fun skB =>
+        OracleComp.IsCostBounded.bind
+          (IsQueryBounded.query (c.salt, tagDeleg (G.pkOf c.pk, G.pkOf skB))) fun _ =>
+          OracleComp.IsCostBounded.bind (hB _) (m := 0) fun resp => ?_) (by omega)
     cases resp with
     | signDelegatee _ _ => exact .pure _ 0
     | reSignQuery _ _ => exact .pure _ 0
     | forgeReSigned _ _ => exact .pure _ 0
   | some p =>
     rcases p with ⟨⟨skB, rk, isRe, st⟩, sig⟩
-    refine ((hB _).bind (m := 0) fun resp => ?_).mono (by omega)
+    refine OracleComp.IsCostBounded.mono
+      (OracleComp.IsCostBounded.bind (hB _) (m := 0) fun resp => ?_) (by omega)
     cases resp with
     | signDelegatee _ _ => exact .pure _ 0
     | reSignQuery _ _ => exact .pure _ 0
@@ -209,29 +213,34 @@ private theorem isQueryBounded_proxyLoop [DecidableEq PK] [DecidableEq Salt] [De
       (proxyLoop G skA skB a rk B r log st).IsQueryBounded ((r + 1) * (T + 1) + 1)
   | 0, log, st => by
     unfold proxyLoop
-    refine ((hB _).bind (m := 2) fun resp => ?_).mono (by omega)
+    refine OracleComp.IsCostBounded.mono
+      (OracleComp.IsCostBounded.bind (hB _) (m := 2) fun resp => ?_) (by omega)
     cases resp with
     | forgeReSigned m rsig =>
-      exact (IsQueryBounded.query (a, tagSign (rsig.delegatee, m))).bind fun _ =>
-        (IsQueryBounded.query (a, tagDeleg (rsig.delegatee, G.pkOf skB))).bind fun _ => .pure _ 0
+      exact OracleComp.IsCostBounded.bind (IsQueryBounded.query (a, tagSign (rsig.delegatee, m)))
+        fun _ => OracleComp.IsCostBounded.bind
+          (IsQueryBounded.query (a, tagDeleg (rsig.delegatee, G.pkOf skB))) fun _ => .pure _ 0
     | signDelegatee _ _ => exact .pure false 2
     | reSignQuery _ _ => exact .pure false 2
   | r' + 1, log, st => by
     unfold proxyLoop
     have heq : T + (1 + ((r' + 1) * (T + 1) + 1)) = (r' + 2) * (T + 1) + 1 := by ring
-    refine ((hB _).bind fun resp => ?_).mono heq.le
+    refine OracleComp.IsCostBounded.mono
+      (OracleComp.IsCostBounded.bind (hB _) fun resp => ?_) heq.le
     cases resp with
     | forgeReSigned m rsig =>
-      exact ((IsQueryBounded.query (a, tagSign (rsig.delegatee, m))).bind fun _ =>
-        (IsQueryBounded.query (a, tagDeleg (rsig.delegatee, G.pkOf skB))).bind fun _ =>
-          .pure _ 0).mono (by omega)
+      exact OracleComp.IsCostBounded.mono
+        (OracleComp.IsCostBounded.bind (IsQueryBounded.query (a, tagSign (rsig.delegatee, m)))
+          fun _ => OracleComp.IsCostBounded.bind
+            (IsQueryBounded.query (a, tagDeleg (rsig.delegatee, G.pkOf skB))) fun _ => .pure _ 0)
+        (by omega)
     | signDelegatee m st' =>
-      exact (IsQueryBounded.query (a, tagSign (G.pkOf skA, m))).bind fun y =>
-        isQueryBounded_proxyLoop G skA skB a rk hB r' (m :: log)
+      exact OracleComp.IsCostBounded.bind (IsQueryBounded.query (a, tagSign (G.pkOf skA, m)))
+        fun y => isQueryBounded_proxyLoop G skA skB a rk hB r' (m :: log)
           (some (st', .direct ⟨a, G.sgn skA y⟩))
     | reSignQuery m st' =>
-      exact (IsQueryBounded.query (a, tagSign (G.pkOf skA, m))).bind fun y =>
-        isQueryBounded_proxyLoop G skA skB a rk hB r' (m :: log)
+      exact OracleComp.IsCostBounded.bind (IsQueryBounded.query (a, tagSign (G.pkOf skA, m)))
+        fun y => isQueryBounded_proxyLoop G skA skB a rk hB r' (m :: log)
           (some (st', .reSigned (reSign (G.pkOf skA) rk ⟨a, G.sgn skA y⟩)))
 
 /-- `proxyExp G q` lifts a per-round `T`-query adversary to a `((q + 1) * (T + 1) + 2)`-query
@@ -244,12 +253,13 @@ public theorem isQueryBounded_proxyExp [Fintype SK] [Nonempty SK] [Fintype Salt]
     (hB : ∀ c, (B c).IsQueryBounded T) :
     (proxyExp G q B).IsQueryBounded ((q + 1) * (T + 1) + 2) := by
   unfold proxyExp
-  refine ((IsQueryBounded.sample ($ᵗ SK)).bind fun skA =>
-    (IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
-      (IsQueryBounded.sample ($ᵗ SK)).bind fun skB =>
-        (IsQueryBounded.query (a, tagDeleg (G.pkOf skA, G.pkOf skB))).bind fun yd =>
-          isQueryBounded_proxyLoop G skA skB a (G.sgn skB yd) hB q [] none).mono ?_
-  omega
+  refine OracleComp.IsCostBounded.mono
+    (OracleComp.IsCostBounded.bind (IsQueryBounded.sample ($ᵗ SK)) fun skA =>
+      OracleComp.IsCostBounded.bind (IsQueryBounded.sample ($ᵗ Salt)) fun a =>
+        OracleComp.IsCostBounded.bind (IsQueryBounded.sample ($ᵗ SK)) fun skB =>
+          OracleComp.IsCostBounded.bind
+            (IsQueryBounded.query (a, tagDeleg (G.pkOf skA, G.pkOf skB))) fun yd =>
+            isQueryBounded_proxyLoop G skA skB a (G.sgn skB yd) hB q [] none) (by omega)
 
 private theorem proxyForge_bool_le [DecidableEq PK] [DecidableEq Salt] [DecidableEq M]
     [DecidableEq X] [DecidableEq GT] (G : PrsPairing SK PK X GT) (skA skB : SK) (a : Salt)
@@ -268,7 +278,8 @@ private theorem proxyForge_bool_le [DecidableEq PK] [DecidableEq Salt] [Decidabl
     have hnot : tagSign (G.pkOf skA, m) ∉ log.map (fun m' => tagSign (G.pkOf skA, m')) := by
       intro hmem
       rcases List.mem_map.mp hmem with ⟨m', hm', heq⟩
-      exact hm ((Prod.mk.inj (tagSign_injective heq)).2 ▸ hm')
+      rcases Prod.mk.inj (tagSign_injective heq) with ⟨_, rfl⟩
+      exact hm hm'
     have hsub : prsPerm G skA (rsig.elem - rk) = H (a, tagSign (G.pkOf skA, m)) := by
       rw [← pair_eq_iff_prsPerm, map_sub]
       rw [hdel] at hpair
@@ -385,11 +396,9 @@ public theorem bfrom_proxyExp_le_saltedFdhExp [Fintype SK] [Nonempty SK] [Fintyp
     (G : PrsPairing SK PK X GT) (q : ℕ) (O : BitFixingOracle (ReSigDomain Salt PK M) X P)
     (B : ProxyChallenge SK PK Salt X State →
       ProbOracleComp (fun _ : ReSigDomain Salt PK M => X) (ProxyQuery M PK Salt X State)) :
-    (Game.succProbability (bfromGame O (proxyExp G q) B) : ℝ) ≤
-      (Game.succProbability
-        (bfromGame O (saltedFdhExp (prsPerm G) q) (proxyToFdhAdv G B)) : ℝ) := by
-  simp only [Game.coe_succProbability, bfromGame, evalAgainstOracle,
-    Probability.PMF.bind_apply_toReal]
+    Pr[bfromGame O (proxyExp G q) B] ≤
+      Pr[bfromGame O (saltedFdhExp (prsPerm G) q) (proxyToFdhAdv G B)] := by
+  simp only [bfromGame, evalAgainstOracle, Probability.PMF.bind_apply_toReal]
   exact Finset.sum_le_sum fun H _ =>
     mul_le_mul_of_nonneg_left (prob_run_proxyExp_le_saltedFdhExp G q B H) ENNReal.toReal_nonneg
 
@@ -434,7 +443,7 @@ public theorem succProbability_proxyCoCdhGame_const [Fintype SK] [Nonempty SK] [
       bind_assoc, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const]
   have hinner (sk : SK) :
       ((PMF.uniformOfFintype X).bind fun y =>
-        (PMF.uniformOfFintype Salt).bind fun _ => O.toPMF.bind fun _ =>
+        (PMF.uniformOfFintype Salt).bind fun _ => PMF.bind O.toPMF fun _ =>
           (uniformOracle (ReSigTag PK M) X).bind fun _ =>
             (PMF.uniformOfFintype (Fin ((q + 1) * (T + 1)))).bind fun _ =>
               PMF.pure (decide (prsPerm G sk x0 = y))) true = (Fintype.card X : ENNReal)⁻¹ := by

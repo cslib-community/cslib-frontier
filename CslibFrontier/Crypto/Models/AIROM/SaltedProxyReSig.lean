@@ -25,12 +25,13 @@ formalization over an abstract bilinear pairing group `PrsPairing SK PK X GT`:
   `ReSigTag` (`tagSign (pk, m)`, `tagDeleg (pkA, pkB)`), scheme algorithms (`sign`,
   `verifyDirect`, `reKeyGen`, `reSign`, `verifyReSigned`), exact verification and re-signing
   correctness, uniqueness, and algebraic extraction lemmas.
-* `CslibFrontier.Crypto.Models.AIROM.SaltedProxyReSig.KeyPrivacy`: key-privacy specs across
-  delegatee, delegator, and two-party proxy modes, experiments, and the unconditional
+* `CslibFrontier.Crypto.Models.AIROM.SaltedProxyReSig.KeyPrivacy`: unknown-PK re-signing
+  key-privacy specs (where the hidden party's entire keypair `(sk, G.pkOf sk)` is unrevealed)
+  across delegatee, delegator, and two-party proxy modes, experiments, and the unconditional
   `(P, T)`-`BF-ROM` bound.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedProxyReSig.KeyPrivacyAIROM`: concrete `(S, T)`-
   `AI-ROM`, balanced square-root, junk-free `S = 0` pure-ROM, named-mode, and asymptotic
-  `Negligible` key-privacy bounds with a closed `T = 1` non-vacuity witness.
+  `Negligible` unknown-PK key-privacy bounds with a closed `T = 1` non-vacuity witness.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedProxyReSig.DelegatorUnforge`: adaptive delegator
   unforgeability & non-transferability (`delegatorExp`, `delegatorGame`), exact bridge to
   `SaltedFDH`, and `delegatorCoCdhGame`.

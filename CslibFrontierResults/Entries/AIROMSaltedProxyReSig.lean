@@ -42,7 +42,7 @@ register_result "airom-salted-proxy-resig-defs" where
     non-transferability."
 
 register_result "airom-salted-proxy-resig-key-privacy-bfrom" where
-  title := "Unconditional BF-ROM re-signing key privacy for salted proxy re-signatures"
+  title := "Unconditional BF-ROM unknown-PK re-signing key privacy for salted proxy re-signatures"
   topic := "cryptography"
   original := true
   sources := []
@@ -51,17 +51,19 @@ register_result "airom-salted-proxy-resig-key-privacy-bfrom" where
   ]
   corollaries := [
     Cslib.Crypto.AIROM.SaltedProxyReSig.isQueryBounded_keyPrivRealExp,
-    Cslib.Crypto.AIROM.SaltedProxyReSig.isQueryBounded_keyPrivIdealExp,
-    Cslib.Crypto.AIROM.SaltedProxyReSig.view_keyPriv_avg_le
+    Cslib.Crypto.AIROM.SaltedProxyReSig.isQueryBounded_keyPrivIdealExp
   ]
   review := .recorded
-  scope := "Unconditional (information-theoretic) (P, T)-BF-ROM key-privacy bound proving that \
-    re-signing keys rk_{A->B} are indistinguishable from uniform elements of X with advantage at \
-    most P / (|Salt| * |Hidden|) + T / |Hidden| for all P, T : Nat across delegatee (corrupt B), \
-    delegator (corrupt A), and two-party eavesdropping proxy specs whenever G.pkOf is injective."
+  scope := "Unconditional (information-theoretic) (P, T)-BF-ROM unknown-PK re-signing key \
+    pseudorandomness (key-anonymity) bound proving that re-signing keys rk_{A->B} are \
+    indistinguishable from uniform elements of X with advantage at most \
+    P / (|Salt| * |Hidden|) + T / |Hidden| for all P, T : Nat across delegatee (view (a, skB, rk) \
+    with (skA, pkA) hidden), delegator (view (a, skA, rk) with (skB, pkB) hidden), and \
+    two-party eavesdropping proxy (view (a, (), rk) with both keypairs hidden) specs whenever \
+    G.pkOf is injective."
 
 register_result "airom-salted-proxy-resig-key-privacy-airom" where
-  title := "Unconditional AI-ROM and pure-ROM re-signing key privacy for salted proxy re-signatures"
+  title := "Unconditional AI-ROM and pure-ROM unknown-PK re-signing key privacy for salted PRS"
   topic := "cryptography"
   original := true
   sources := []
@@ -78,10 +80,10 @@ register_result "airom-salted-proxy-resig-key-privacy-airom" where
     Cslib.Crypto.AIROM.SaltedProxyReSig.bfrom_proxyKeyPriv_le
   ]
   review := .recorded
-  scope := "Unconditional (S, T)-AI-ROM exponential, linear, and balanced square-root key-privacy \
-    bounds (for all 1 <= P and 0 < slack), junk-free S = 0 pure-ROM bound T / |Hidden|, named \
-    delegatee/delegator/two-party proxy BF-ROM corollaries, sharp Filter.Eventually asymptotic \
-    Negligible lift, and a closed T = 1 non-vacuity witness."
+  scope := "Unconditional (S, T)-AI-ROM exponential, linear, and balanced square-root unknown-PK \
+    re-signing key-privacy bounds (for all 1 <= P and 0 < slack), junk-free S = 0 pure-ROM bound \
+    T / |Hidden|, named unknown-PK delegatee/delegator/two-party proxy BF-ROM corollaries, sharp \
+    Filter.Eventually asymptotic Negligible lift, and a closed T = 1 non-vacuity witness."
 
 register_result "airom-salted-proxy-resig-delegator-unforge" where
   title := "Exact SaltedFDH bridge for delegator unforgeability and non-transferability"
