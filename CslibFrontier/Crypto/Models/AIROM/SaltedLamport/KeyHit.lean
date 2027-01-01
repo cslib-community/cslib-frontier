@@ -229,14 +229,13 @@ public theorem real_le_badKey_add_blindWin [DecidableEq Salt] [DecidableEq K]
       ProbOracleComp.query (a, (⟨0, hL⟩, m ⟨0, hL⟩), sig ⟨0, hL⟩) >>= fun r =>
         pure (decide (r = y (⟨0, hL⟩, m ⟨0, hL⟩)))
     | .sign m0 st =>
-      let skRev : LamportSig L K := lamportSign sk m0
-      interceptComp a m0 skRev y (B ⟨a, y, some (st, skRev)⟩) >>= fun
+      interceptComp a m0 (lamportSign sk m0) y (B ⟨a, y, some (st, lamportSign sk m0)⟩) >>= fun
         | .sign _ _ => pure false
         | .forge m sig =>
           if m ≠ m0 then
-            ProbOracleComp.query (a, (firstDiff hL m m0, m (firstDiff hL m m0)),
-              sig (firstDiff hL m m0)) >>= fun r =>
-                pure (decide (r = y (firstDiff hL m m0, m (firstDiff hL m m0))))
+            let i0 := firstDiff hL m m0
+            ProbOracleComp.query (a, (i0, m i0), sig i0) >>= fun r =>
+              pure (decide (r = y (i0, m i0)))
           else pure false
   have hlhs : ((B ⟨a, y, none⟩).run (fun x => pure (plantAll a sk H y x)) >>= fun
       | .forge m sig => pure (lamportVerify y a (plantAll a sk H y) m sig)
@@ -359,46 +358,35 @@ public theorem avg_badKeyProg_le [Fintype K] [Nonempty K] [DecidableEq K]
     (hB : ∀ c, (B c).IsQueryBounded T) :
     (Fintype.card (LamportSK L K) : ℝ)⁻¹ * ∑ sk : LamportSK L K, Pr[badKeyProg hL a sk y H B] ≤
       ((2 * T + 1 : ℕ) : ℝ) / (Fintype.card K : ℝ) := by
-  have : Nonempty (Fin L × Bool) := ⟨(⟨0, hL⟩, false)⟩
-  let next1 (sk : LamportSK L K) (resp : SaltedLamportQuery L K State) : ProbComp Bool :=
-    match resp with
-    | .forge m sig =>
-      let i0 : Fin L := ⟨0, hL⟩
-      pure (decide (sig i0 = sk (i0, m i0)))
+  let next1 (sk : LamportSK L K) : SaltedLamportQuery L K State → ProbComp Bool
+    | .forge m sig => pure (decide (sig ⟨0, hL⟩ = sk (⟨0, hL⟩, m ⟨0, hL⟩)))
     | .sign m0 st =>
       let skRev : LamportSig L K := lamportSign sk m0
       evalLatch (plantRevSq a m0 skRev H y)
         (fun q => decide (q.1 = a ∧ q.2.1.2 ≠ m0 q.2.1.1 ∧ q.2.2 = sk q.2.1)) false
-        (B ⟨a, y, some (st, skRev)⟩) fun resp2 => match resp2 with
+        (B ⟨a, y, some (st, skRev)⟩) fun
           | .sign _ _ => pure false
           | .forge m sig =>
             if m ≠ m0 then
               let i0 := firstDiff hL m m0
               pure (decide (sig i0 = sk (i0, m i0)))
             else pure false
-  have h1 := avg_evalLatch_le (ι := LamportSK L K) H
+  refine (avg_evalLatch_le (ι := LamportSK L K) H
     (fun sk q => decide (q.1 = a ∧ q.2.2 = sk q.2.1))
     (hB ⟨a, y, none⟩) next1 (C := ((T + 1 : ℕ) : ℝ) / (Fintype.card K : ℝ))
     (fun q => by
       by_cases ha : q.1 = a
-      · rw [show (∑ sk : LamportSK L K,
-            if decide (q.1 = a ∧ q.2.2 = sk q.2.1) then (1 : ℝ) else 0) =
-            ∑ sk : LamportSK L K, if sk q.2.1 = q.2.2 then (1 : ℝ) else 0 from
-          Finset.sum_congr rfl fun _ _ => by simp [ha, eq_comm], avg_eq_coord_eq]
-      · have hzero : (∑ sk : LamportSK L K,
-            if decide (q.1 = a ∧ q.2.2 = sk q.2.1) then (1 : ℝ) else 0) = 0 :=
-          Finset.sum_eq_zero fun _ _ => by simp [ha]
-        rw [hzero, mul_zero]
+      · simpa [ha, eq_comm] using (avg_eq_coord_eq (ι := Fin L × Bool) (K := K) q.2.1 q.2.2).le
+      · simp only [show ∀ sk : LamportSK L K, decide (q.1 = a ∧ q.2.2 = sk q.2.1) = false
+            from fun _ => decide_eq_false fun hx => ha hx.1,
+          Bool.false_eq_true, ↓reduceIte, Finset.sum_const_zero, mul_zero]
         positivity)
-    (fun resp => by
-      cases resp with
-      | forge m sig =>
-        exact (prob_eval_pure_decide_eq (ι := Fin L × Bool)
+    (fun
+      | .forge m sig =>
+        (prob_eval_pure_decide_eq (ι := Fin L × Bool)
           (⟨0, hL⟩, m ⟨0, hL⟩) (sig ⟨0, hL⟩)).le.trans
           (div_le_div_of_nonneg_right (by exact_mod_cast Nat.succ_pos T) (by positivity))
-      | sign m0 st =>
-        exact avg_badKeyStage2_le hL a y H m0 st B hB)
-  exact h1.trans_eq (by push_cast; ring)
+      | .sign m0 st => avg_badKeyStage2_le hL a y H m0 st B hB)).trans_eq (by push_cast; ring)
 
 /-- Averages `avg_badKeyProg_le` over uniform salt `a`, public key `y`, and `O.toPMF`. -/
 public theorem avg_badKeyProg_total_le
@@ -558,17 +546,13 @@ public theorem prob_blindWin_le
         ProbOracleComp.query (a, (i0, m i0), sig i0) >>= fun r =>
           pure (decide (r = y (i0, m i0)))
       else pure false
-  have hcont2 (m0 : BitString L) (resp2 : SaltedLamportQuery L K State)
-      (J' : Finset (LamportOracleDom Salt L K)) (z' : LamportOracleDom Salt L K → R)
-      (hJ' : Disjoint J' O.fixed) (hyJ' : ∀ u ∈ J', u.1 = a → z' u ≠ y u.2.1) :
+  have hcont2 (m0 : BitString L) : ∀ (resp2 : SaltedLamportQuery L K State)
+      (J' : Finset (LamportOracleDom Salt L K)) (z' : LamportOracleDom Salt L K → R),
+      Disjoint J' O.fixed → (∀ u ∈ J', u.1 = a → z' u ≠ y u.2.1) →
       cylinderAcc O.toPMF J' z' (c2 m0 resp2) ≤
-        ((1 : ℕ) : ℝ) / (Fintype.card R : ℝ) ^ (J'.card + 1) := by
-    cases resp2 with
-    | sign _ _ =>
-      dsimp only [c2]
-      rw [cylinderAcc_pure_false]
-      positivity
-    | forge m sig =>
+        ((1 : ℕ) : ℝ) / (Fintype.card R : ℝ) ^ (J'.card + 1)
+    | .sign _ _, _, _, _, _ => by dsimp only [c2]; rw [cylinderAcc_pure_false]; positivity
+    | .forge m sig, J', z', hJ', hyJ' => by
       dsimp only [c2]
       by_cases hne : m ≠ m0
       · rw [ite_eq_left hne, Nat.cast_one]
@@ -577,21 +561,20 @@ public theorem prob_blindWin_le
       · rw [ite_eq_right hne, cylinderAcc_pure_false]
         positivity
   have h0 := cylinderAcc_bind_hitTargets_le (k := T) (m := T + 1) O hyI' (hB ⟨a, y, none⟩)
-    (fun resp => match resp with
+    (fun
       | .forge m sig =>
         let i0 : Fin L := ⟨0, hL⟩
         ProbOracleComp.query (a, (i0, m i0), sig i0) >>= fun r =>
           pure (decide (r = y (i0, m i0)))
       | .sign m0 st =>
-        let skRev : LamportSig L K := lamportSign sk m0
-        interceptComp a m0 skRev y (B ⟨a, y, some (st, skRev)⟩) >>= c2 m0)
-    (fun resp J z hJI hyJ => by
-      cases resp with
-      | forge m sig =>
-        exact (hfinal (⟨0, hL⟩, m ⟨0, hL⟩) (sig ⟨0, hL⟩) J z hJI hyJ).trans
+        interceptComp a m0 (lamportSign sk m0) y (B ⟨a, y, some (st, lamportSign sk m0)⟩) >>=
+          c2 m0)
+    (fun
+      | .forge m sig, J, z, hJI, hyJ =>
+        (hfinal (⟨0, hL⟩, m ⟨0, hL⟩) (sig ⟨0, hL⟩) J z hJI hyJ).trans
           (div_le_div_of_nonneg_right (by exact_mod_cast Nat.succ_pos T) (by positivity))
-      | sign m0 st =>
-        exact cylinderAcc_bind_hitTargets_le (k := T) (m := 1) O hyI'
+      | .sign m0 st, J, z, hJI, hyJ =>
+        cylinderAcc_bind_hitTargets_le (k := T) (m := 1) O hyI'
           (isQueryBounded_interceptComp a m0 (lamportSign sk m0) y (hB ⟨a, y, some (st, _)⟩))
           (c2 m0) (hcont2 m0) J z hJI hyJ)
     ∅ O.vals (Finset.disjoint_empty_left _) (by simp)

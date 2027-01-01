@@ -153,11 +153,9 @@ private theorem bfrom_saltedLamport_le_of_pos {Salt K R State : Type} {L P T : �
         ((2 * T + 1 : ℕ) : ℝ) / (Fintype.card K : ℝ) +
         ((2 * T + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ) := by
   let : Fintype (LamportOracleDom Salt L K → R) := Pi.instFintype
-  have hSalt_pos : (0 : ℝ) < Fintype.card Salt := by exact_mod_cast Fintype.card_pos (α := Salt)
-  have hSK_pos : (0 : ℝ) < Fintype.card (LamportSK L K) := by
-    exact_mod_cast Fintype.card_pos (α := LamportSK L K)
-  have hPK_pos : (0 : ℝ) < Fintype.card (LamportPK L R) := by
-    exact_mod_cast Fintype.card_pos (α := LamportPK L R)
+  have hSalt_pos : (0 : ℝ) < Fintype.card Salt := Nat.cast_pos.mpr Fintype.card_pos
+  have hSK_pos : (0 : ℝ) < Fintype.card (LamportSK L K) := Nat.cast_pos.mpr Fintype.card_pos
+  have hPK_pos : (0 : ℝ) < Fintype.card (LamportPK L R) := Nat.cast_pos.mpr Fintype.card_pos
   have havg_eq : (Game.succProbability (bfromGame O saltedLamportExp B) : ℝ) =
       (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card (LamportSK L K) : ℝ)⁻¹ *
         ∑ sk : LamportSK L K, ∑ H, (O.toPMF H).toReal *
@@ -179,23 +177,22 @@ private theorem bfrom_saltedLamport_le_of_pos {Salt K R State : Type} {L P T : �
         mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun y _ => by
           split_ifs with hy
           · exact prob_blindWin_le O hL a sk y (fun a' ib k hu ha => hy (a', ib, k) hu ha) B hB
-          · positivity) (by positivity)) (by positivity)) (by positivity)).trans_eq (by
-      simp_rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-        inv_mul_cancel_left₀ hPK_pos.ne', inv_mul_cancel_left₀ hSK_pos.ne',
-        inv_mul_cancel_left₀ hSalt_pos.ne'])
-  have hiff (a : Salt) (sk : LamportSK L K) :
-      (∃ ib, (a, ib, sk ib) ∈ O.fixed) ↔ ∃ u ∈ O.fixed, u.1 = a ∧ u.2.2 = sk u.2.1 :=
-    ⟨fun ⟨ib, h⟩ => ⟨(a, ib, sk ib), h, rfl, rfl⟩,
-     fun ⟨⟨_, ib', _⟩, hu, h1, h2⟩ => ⟨ib', by rcases h1 with rfl; dsimp only at h2 ⊢; rwa [← h2]⟩⟩
+          · positivity) (inv_nonneg.mpr hPK_pos.le)) (inv_nonneg.mpr hSK_pos.le))
+      (inv_nonneg.mpr hSalt_pos.le)).trans_eq (by
+    simp_rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+      inv_mul_cancel_left₀ hPK_pos.ne', inv_mul_cancel_left₀ hSK_pos.ne',
+      inv_mul_cancel_left₀ hSalt_pos.ne'])
   have hbadSK := (avg_exists_fixed_eq_le O.fixed Prod.fst (fun u => u.2.1) (fun u => u.2.2)).trans
-    (show (O.fixed.card : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) ≤
-      (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) by
-      gcongr; exact_mod_cast O.card_le)
-  simp_rw [← hiff] at hbadSK
+    (div_le_div_of_nonneg_right (by exact_mod_cast O.card_le : (O.fixed.card : ℝ) ≤ P)
+      (by positivity))
   have hbadY := (avg_exists_fixed_eq_le O.fixed Prod.fst (fun u => u.2.1) O.vals).trans
-    (show (O.fixed.card : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card R : ℝ)) ≤
-      (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card R : ℝ)) by
-      gcongr; exact_mod_cast O.card_le)
+    (div_le_div_of_nonneg_right (by exact_mod_cast O.card_le : (O.fixed.card : ℝ) ≤ P)
+      (by positivity))
+  simp_rw [← (fun (a : Salt) (sk : LamportSK L K) =>
+    (⟨fun ⟨ib, h⟩ => ⟨(a, ib, sk ib), h, rfl, rfl⟩,
+      fun ⟨⟨_, ib', _⟩, hu, h1, h2⟩ =>
+        ⟨ib', by rcases h1 with rfl; dsimp only at h2 ⊢; rwa [← h2]⟩⟩ :
+      (∃ ib, (a, ib, sk ib) ∈ O.fixed) ↔ ∃ u ∈ O.fixed, u.1 = a ∧ u.2.2 = sk u.2.1))] at hbadSK
   have hsum_all := mul_le_mul_of_nonneg_left (Finset.sum_le_sum (s := Finset.univ) fun a _ =>
     mul_le_mul_of_nonneg_left (Finset.sum_le_sum (s := Finset.univ) fun sk _ =>
       planted_body_term_le O hL a sk B) (inv_nonneg.mpr hSK_pos.le)) (inv_nonneg.mpr hSalt_pos.le)
