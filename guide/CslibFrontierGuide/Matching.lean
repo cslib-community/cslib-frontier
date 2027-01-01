@@ -211,12 +211,16 @@ The [Information System on Graph Classes and their Inclusions][isgci-bipartite] 
 varying the graph class and inspecting the associated problem records. Its bipartite entry
 starts from exactly the restriction used below and gives routes to narrower classes.
 
-Frontier currently checks one conclusion for that class: the Kőnig–Egerváry cardinality
-equality. The derivation below applies to every finite `G.induced` satisfying
-{name}`SimpleGraph.IsBipartite`. It computes the optimum *number* from the length of an
-executable maximum matching; it does not construct a minimum cover. Frontier also has no
-general graph-class restriction index yet. Those are coverage gaps, not claims that the
-underlying algorithms or classifications are open.
+This chapter follows one representation route. For `G : Graph`, the hypothesis
+`G.induced.IsBipartite` does not supply a chosen bipartition. The derivation below shows
+that `G.maximumMatching.length` is nevertheless `G.vertexCoverNum`; it does not construct
+a cover for that `Graph` value.
+
+Elsewhere, Frontier's [explicitly bipartitioned solver][hopcroft-karp] takes a Boolean
+matrix `Fin m × Fin r → Bool` and returns both a maximum matching and a minimum cover,
+with checked correctness. Frontier also has other theorems about bipartite graphs. What is
+missing here is a reader bridge between these representations and a general graph-class
+restriction index. That is a coverage and navigation gap, not an open-problem claim.
 
 *What does bipartiteness buy?* Split the path into `0, 2` on the left and `1, 3` on the
 right. Every edge crosses. On any such graph, Kőnig–Egerváry duality says the maximum
@@ -381,3 +385,4 @@ It takes one deletion to break that cycle.
 [karp-map]: https://www.cs.umd.edu/~gasarch/BLOGPAPERS/Karp.pdf#page=18
 [karp-credit]: https://www.cs.umd.edu/~gasarch/BLOGPAPERS/Karp.pdf#page=20
 [isgci-bipartite]: https://www.graphclasses.org/classes/gc_69.html
+[hopcroft-karp]: https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontier/Algorithms/Lean/MaxFlow/HopcroftKarp.lean
