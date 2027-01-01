@@ -76,15 +76,27 @@ private theorem le_cutWeight_network [DecidableEq (BipartiteVertex L R)] (ha : �
     ((∑ i, a i - d : K) : WithTop K) ≤ cutWeight (network N a b) X := by
   classical
   have hd : 0 ≤ d := by simpa using h ∅
-  rw [WithTop.coe_le_coe, cutWeight, ← sum_product']
-  have sub {P : Finset (BipartiteVertex L R × BipartiteVertex L R)}
-      (hP : P ⊆ X ×ˢ (univ \ X)) :
-      ∑ p ∈ P, network N a b p.1 p.2 ≤ ∑ p ∈ X ×ˢ (univ \ X), network N a b p.1 p.2 :=
-    sum_le_sum_of_subset_of_nonneg hP fun p _ _ => network_nonneg N ha hb _ _
+  have hM : 0 ≤ ∑ i, a i := sum_nonneg fun i _ => ha i
+  rw [WithTop.coe_le_coe, network, bipartiteCapacity_cutWeight_eq _ _ _ hs ht]
   by_cases cross : ∃ i j, .left i ∈ X ∧ j ∈ N i ∧ .right j ∉ X
-  · obtain ⟨i, j, hi, hj, hj'⟩ := cross
-    refine le_trans ?_ (sub (P := {(.left i, .right j)}) (by simp [hi, hj']))
-    simp only [sum_singleton, network, bipartiteCapacity, hj, ↓reduceIte]
+  · obtain ⟨i₀, j₀, hi₀, hj₀, hj₀'⟩ := cross
+    have hmid : ∑ i, a i ≤ ∑ i, ∑ j,
+        if .left i ∈ X ∧ .right j ∉ X then
+          (if j ∈ N i then ∑ i, a i else 0) else 0 := by
+      calc
+        _ = if .left i₀ ∈ X ∧ .right j₀ ∉ X then
+              (if j₀ ∈ N i₀ then ∑ i, a i else 0) else 0 := by simp [hi₀, hj₀, hj₀']
+        _ ≤ ∑ j, if .left i₀ ∈ X ∧ .right j ∉ X then
+              (if j ∈ N i₀ then ∑ i, a i else 0) else 0 :=
+          Finset.single_le_sum (fun j _ => by split_ifs <;> simp_all) (mem_univ j₀)
+        _ ≤ ∑ i, ∑ j, if .left i ∈ X ∧ .right j ∉ X then
+              (if j ∈ N i then ∑ i, a i else 0) else 0 :=
+          Finset.single_le_sum (fun i _ => sum_nonneg fun j _ => by
+            split_ifs <;> simp_all) (mem_univ i₀)
+    have hleft : 0 ≤ ∑ i, if .left i ∉ X then a i else 0 :=
+      sum_nonneg fun i _ => by split_ifs <;> simp_all
+    have hright : 0 ≤ ∑ j, if .right j ∈ X then b j else 0 :=
+      sum_nonneg fun j _ => by split_ifs <;> simp_all
     linarith
   · simp only [not_exists, not_and, not_not] at cross
     let S : Finset L := {i | .left i ∈ X}
@@ -92,21 +104,20 @@ private theorem le_cutWeight_network [DecidableEq (BipartiteVertex L R)] (ha : �
     have hST : S.biUnion N ⊆ T := fun j hj => by
       obtain ⟨i, hi, hj⟩ := mem_biUnion.1 hj
       simpa [T] using cross i j (by simpa [S] using hi) hj
-    let P : Finset (BipartiteVertex L R × BipartiteVertex L R) :=
-      Sᶜ.image (fun i => (BipartiteVertex.source, BipartiteVertex.left i)) ∪
-        T.image (fun j => (BipartiteVertex.right j, BipartiteVertex.sink))
-    refine le_trans ?_ (sub (P := P) fun p hp => ?_)
-    · rw [sum_union (disjoint_left.2 fun p hp hp' => by
-          obtain ⟨_, -, rfl⟩ := mem_image.1 hp
-          obtain ⟨_, -, e⟩ := mem_image.1 hp'
-          simp at e), sum_image (by simp), sum_image (by simp)]
-      simp only [network, bipartiteCapacity]
-      linarith [sum_compl_add_sum S a, h S, sum_le_sum_of_subset_of_nonneg hST
-        fun j _ _ => hb j]
-    · simp only [P, mem_union, mem_image, mem_compl, S, T, mem_filter, mem_univ, true_and] at hp
-      rcases hp with ⟨i, hi, rfl⟩ | ⟨j, hj, rfl⟩
-      · simp [hs, hi]
-      · simp [ht, hj]
+    have hSTsum : ∑ j ∈ S.biUnion N, b j ≤ ∑ j ∈ T, b j :=
+      sum_le_sum_of_subset_of_nonneg hST fun j _ _ => hb j
+    have hleft :
+        (∑ i, if .left i ∉ X then a i else 0) = ∑ i ∈ Sᶜ, a i := by
+      simp [S, Finset.sum_ite_irrel]
+    have hright :
+        (∑ j, if .right j ∈ X then b j else 0) = ∑ j ∈ T, b j := by
+      simp [T, Finset.sum_ite_irrel]
+    have hmiddle : 0 ≤ ∑ i, ∑ j,
+        if .left i ∈ X ∧ .right j ∉ X then
+          (if j ∈ N i then ∑ i, a i else 0) else 0 :=
+      sum_nonneg fun i _ => sum_nonneg fun j _ => by split_ifs <;> simp_all
+    rw [hleft, hright]
+    linarith [sum_compl_add_sum S a, h S]
 
 /-- **Hall's theorem for fractional supplies, with a defect.** If every set `S` of suppliers has
 neighbors of total capacity at least its supply less `d`, then all but `d` of the supplies `a`
