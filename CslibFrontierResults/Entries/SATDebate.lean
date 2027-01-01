@@ -129,7 +129,7 @@ register_result "sat-debate-clone" where
     unrefereed preprint whose acknowledgements credit AI systems with the proofs."
 
 register_result "sat-debate-clone-fair" where
-  title := "An incorrect ordinary Nash equilibrium of the three-clone protocol"
+  title := "An ordinary Nash equilibrium with incorrect reports in the three-clone protocol"
   topic := "game theory"
   sources := [
     { paper := HeckettCostaWaldchen2026,
@@ -148,7 +148,7 @@ register_result "sat-debate-clone-fair" where
     The deployment probability q lies strictly between 0 and 1 in the source. Ordinary Nash \
     here allows both endpoints. Only three distinct variables per parity row are needed, \
     without uniqueness of the solution or expansion. \
-    The source is an unrefereed preprint whose acknowledgements credit AI systems with the proofs."
+    The acknowledgements on p. 30 credit AI systems with the proofs."
 
 register_result "sat-debate-swaps-extend" where
   title := "Consistent swaps extend and both singleton swaps are consistent"
