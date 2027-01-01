@@ -542,7 +542,7 @@ marked position with probability at least `2/3`. Then
 Even its coarse explicit constant rules out zero queries once `N = 146`:
 
 ```lean
-example {W : Type}
+example {W : Type} [Fintype W]
     (U : ℕ → State 146 W →ₗᵢ[ℂ] State 146 W)
     {ψ₀ : State 146 W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ)
     (hsucc : ∀ z,
