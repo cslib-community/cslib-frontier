@@ -33,8 +33,8 @@ incidence exactness for `GraphRotationSystem G`.
 * `Cslib.Combinatorics.PlanarAndRotationSystems.dartFace`, `dartFaceVal`, `dualAdj`, `dualGraph`:
   dart-face orbits and the simple dual graph on `dartFaceSet R`.
 * `Cslib.Combinatorics.PlanarAndRotationSystems.dualDepth`, `DualBFSTree`,
-  `DualBFSTree.parentEdge`, `DualBFSTree.build`: computable BFS dual spanning tree with depths,
-  parent pointers, and descending-depth face order.
+  `DualBFSTree.build`: computable BFS dual spanning tree with depths, parent pointers, and
+  descending-depth face order.
 * `Cslib.Combinatorics.PlanarAndRotationSystems.primalIncidence`, `dualIncidence`, `cycleEdgeVec`:
   `ZMod 2` primal/dual incidence matrices and closed-walk edge indicators.
 
@@ -274,17 +274,6 @@ structure DualBFSTree (R : GraphRotationSystem G) (f₀ : Finset G.Dart) where
   /-- Depths are non-increasing along `order`. -/
   order_pairwise : order.Pairwise fun f₁ f₂ => depth f₂ ≤ depth f₁
 
-/-- Undirected parent edge of a face `f` in a `DualBFSTree` (`none` at `f₀`). -/
-def DualBFSTree.parentEdge {R : GraphRotationSystem G} {f₀ : Finset G.Dart}
-    (T : DualBFSTree R f₀) (f : Finset G.Dart) : Option (Sym2 V) :=
-  (T.parentDart f).map SimpleGraph.Dart.edge
-
-/-- Defining equation for `DualBFSTree.parentEdge`. -/
-@[simp, scoped grind =]
-lemma DualBFSTree.parentEdge_eq {R : GraphRotationSystem G} {f₀ : Finset G.Dart}
-    (T : DualBFSTree R f₀) (f : Finset G.Dart) :
-    T.parentEdge f = (T.parentDart f).map SimpleGraph.Dart.edge := by rfl
-
 private lemma reachBall_mono_nat {W : Type u} [Fintype W] [DecidableEq W]
     (H : SimpleGraph W) [DecidableRel H.Adj] (r : W) {k₁ k₂ : ℕ} (h : k₁ ≤ k₂) :
     reachBall H r k₁ ⊆ reachBall H r k₂ := by
@@ -292,7 +281,8 @@ private lemma reachBall_mono_nat {W : Type u} [Fintype W] [DecidableEq W]
   | refl => exact Finset.Subset.rfl
   | step _ ih => exact ih.trans Finset.subset_union_left
 
-/-- Computable BFS distance from `f₀` to `f` in `dualGraph R` (`0` outside `dartFaceSet R`). -/
+/-- Computable BFS distance from `f₀` to `f` in `dualGraph R` (`0` when `f₀` or `f` is outside
+`dartFaceSet R`, and `(dartFaceSet R).card` for unreachable pairs inside `dartFaceSet R`). -/
 def dualDepth (R : GraphRotationSystem G) (f₀ f : Finset G.Dart) : ℕ :=
   if h : f₀ ∈ dartFaceSet R ∧ f ∈ dartFaceSet R then
     ((Finset.range (Fintype.card ↥(dartFaceSet R))).filter fun k =>
@@ -462,13 +452,17 @@ def dualIncidence (R : GraphRotationSystem G) :
 lemma dualIncidence_apply (R : GraphRotationSystem G) (f : ↥(dartFaceSet R)) (e : ↥G.edgeFinset) :
     dualIncidence R f e = ((f.val.filter fun d : G.Dart => d.edge = e.val).card : ZMod 2) := by rfl
 
-private noncomputable def edgeDart (e : ↥G.edgeFinset) : G.Dart :=
+omit [DecidableEq V] in
+/-- A canonical dart chosen for an undirected edge `e ∈ G.edgeFinset`. -/
+noncomputable def edgeDart (e : ↥G.edgeFinset) : G.Dart :=
   ⟨e.val.out, by
     have hmem : e.val ∈ G.edgeSet := G.mem_edgeFinset.mp e.property
     rwa [← Sym2.mk_fst_out_snd_out e.val] at hmem⟩
 
 omit [DecidableEq V] in
-private lemma edgeDart_edge (e : ↥G.edgeFinset) : (edgeDart e).edge = e.val :=
+/-- The underlying undirected edge of `edgeDart e` is `e.val`. -/
+@[simp, scoped grind =]
+lemma edgeDart_edge (e : ↥G.edgeFinset) : (edgeDart e).edge = e.val :=
   Sym2.mk_fst_out_snd_out e.val
 
 omit [Fintype V] in

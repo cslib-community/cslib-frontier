@@ -85,15 +85,6 @@ section CycleInterior
 
 variable {V : Type u} [Fintype V] [DecidableEq V] {G : SimpleGraph V} [DecidableRel G.Adj]
 
-private noncomputable def edgeDart (e : ↥G.edgeFinset) : G.Dart :=
-  ⟨e.val.out, by
-    have hmem : e.val ∈ G.edgeSet := G.mem_edgeFinset.mp e.property
-    rwa [← Sym2.mk_fst_out_snd_out e.val] at hmem⟩
-
-omit [DecidableEq V] in
-private lemma edgeDart_edge (e : ↥G.edgeFinset) : (edgeDart e).edge = e.val :=
-  Sym2.mk_fst_out_snd_out e.val
-
 /-- Interior edges of a face set `X`: edges of `G` both of whose darts lie in faces of `X`. -/
 def interiorEdges (R : GraphRotationSystem G) (X : Finset (Finset G.Dart)) : Finset (Sym2 V) :=
   G.edgeFinset.filter fun e => ∀ d : G.Dart, d.edge = e → dartFace R d ∈ X
@@ -231,8 +222,7 @@ private lemma walk_darts_snd_eq_next_fst {v₀ : V} (W : G.Walk v₀ v₀) {m : 
   exact Option.some.inj (hs1.trans hs2.symm)
 
 omit [Fintype V] [DecidableEq V] [DecidableRel G.Adj] in
-/-- Every vertex on a simple cycle `C` has exactly two distinct neighbors along the edges of `C`. -/
-lemma isCycle_incident_edges_eq_pair {v₀ : V} {C : G.Walk v₀ v₀} (hC : C.IsCycle)
+private lemma isCycle_incident_edges_eq_pair {v₀ : V} {C : G.Walk v₀ v₀} (hC : C.IsCycle)
     {u : V} (hu : u ∈ C.support) :
     ∃ y z : V, y ≠ z ∧ G.Adj u y ∧ G.Adj u z ∧ ∀ w : V, s(u, w) ∈ C.edges ↔ w = y ∨ w = z := by
   classical
@@ -243,22 +233,12 @@ lemma isCycle_incident_edges_eq_pair {v₀ : V} {C : G.Walk v₀ v₀} (hC : C.I
   | @cons _ y _ huy p =>
     rw [hC'_eq] at hC' hperm
     obtain ⟨hp, hnot⟩ := (SimpleGraph.Walk.cons_isCycle_iff p huy).mp hC'
-    have hp_ne : ¬ p.Nil := SimpleGraph.Walk.not_nil_iff_lt_length.mpr (by
-      have := hC'.three_le_length
-      rw [SimpleGraph.Walk.length_cons] at this
-      omega)
+    have hp_ne : ¬ p.Nil := fun | .nil => G.ne_of_adj huy rfl
     have hsz : s(u, p.penultimate) ∈ p.edges := hp.mk_end_mem_edges_iff.mpr ⟨rfl, hp_ne⟩
-    refine ⟨y, p.penultimate, fun h => by rw [← h] at hsz; exact hnot hsz,
-      huy, p.edges_subset_edgeSet hsz, fun w => ?_⟩
-    rw [← hperm.mem_iff, SimpleGraph.Walk.edges_cons, List.mem_cons, Sym2.eq_iff,
-      hp.mk_end_mem_edges_iff]
-    exact ⟨by rintro ((⟨-, rfl⟩ | ⟨rfl, -⟩) | ⟨rfl, -⟩)
-              · exact Or.inl rfl
-              · exact absurd rfl (G.ne_of_adj huy)
-              · exact Or.inr rfl,
-      by rintro (rfl | rfl)
-         · exact Or.inl (Or.inl ⟨rfl, rfl⟩)
-         · exact Or.inr ⟨rfl, hp_ne⟩⟩
+    refine ⟨y, p.penultimate, fun h => hnot ((congrArg (s(u, ·) ∈ p.edges) h).mpr hsz),
+      huy, p.edges_subset_edgeSet hsz, ?_⟩
+    intro w
+    simp [← hperm.mem_iff, hp.mk_end_mem_edges_iff, G.ne_of_adj huy, hp_ne]
 
 section SimpleCycleInteriorLemmas
 
