@@ -40,7 +40,10 @@ member stores only derived node decryption keys (`NodeSecret`, erasing `path_sec
 derivation) along its own direct path. An Add to a vacant leaf preserves populated ancestors
 and records the new leaf at each such node. Updates use the filtered direct path. Empty sibling
 resolutions consume no derivation step. The new leaf participates in subsequent commits.
-Add and update here are separate operations, without an in-commit Welcome or proposal batch.
+The caller selects a vacant slot. The RFC's leftmost-slot selection, same-commit proposal
+batches and Welcome messages are outside this model. As in the original scheme, one seed
+`s0` determines both the leaf key and the chain starting at the first retained parent.
+RFC 9420 §7.4 samples the fresh leaf key and first path secret independently.
 The stored-list invariants are in `TreeKEM.Unmerged` ([RFC9420] §§4.1, 7.1, 7.4–7.5, 12.1.1).
 
 `treeKEMCreateCommit` requires the committing leaf to be active (`isBlank = false`) with a

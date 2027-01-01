@@ -7,8 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
--- Reduce Mathlib’s ordered insertion in concrete tree examples.
-import all Mathlib.Data.List.Sort
+import Mathlib.Data.List.Sort
 import CslibFrontier.Crypto.Primitives.KDF.HKDF
 import CslibFrontier.Crypto.Protocols.Messaging.DoubleRatchet
 import CslibFrontier.Crypto.Protocols.Messaging.MLS
@@ -218,13 +217,15 @@ private def beforeB : PublicRatchetTree 3 ℕ :=
     else if p.level = 0 ∧ p.offset ∈ [0, 3, 4, 5, 7] then ⟨some p.offset, []⟩
     else PublicTreeNode.blank⟩
 
+private theorem beforeB_empty (p : NodePos 3) : (beforeB.node p).unmergedLeaves = [] := by
+  unfold beforeB
+  dsimp only
+  split_ifs <;> rfl
+
 private example {tree : PublicRatchetTree 3 ℕ} (upd : UpdatePath 3 ℕ ℕ)
     (ha : applyAddPublic beforeB ⟨1, by decide⟩ 1 = some tree) :
     ValidUnmerged (applyRemovePublic (applyUpdatePathPublic tree upd) ⟨1, by decide⟩) := by
-  have ht : ValidUnmerged beforeB := validUnmerged_of_empty fun p => by
-    unfold beforeB
-    dsimp only
-    split_ifs <;> rfl
+  have ht : ValidUnmerged beforeB := validUnmerged_of_empty beforeB_empty
   exact ((ht.add ha).update upd).remove _
 
 private example :
@@ -240,6 +241,7 @@ private example :
       resolution tree (rootPos 3) = [x, leafPos b, y, h] ∧
       (applyAddPublic tree b 11).isNone ∧
       ((applyRemovePublic tree b).node x).unmergedLeaves = [] := by
+  simp only [applyAddPublic, PublicTreeNode.recordAdd, beforeB_empty, List.orderedInsert_nil]
   decide
 
 -- Insert a lower index second to distinguish ordered insertion from appending.
@@ -247,16 +249,38 @@ private example :
     let b : LeafIndex 3 := ⟨1, by decide⟩
     let c : LeafIndex 3 := ⟨2, by decide⟩
     let x := directNode b 2 (by decide)
-    let tree := ((applyAddPublic beforeB c 2).bind fun t => applyAddPublic t b 1).getD beforeB
+    let t := (applyAddPublic beforeB c 2).getD beforeB
+    let tree := (applyAddPublic t b 1).getD t
     resolution tree x = [x, leafPos b, leafPos c] := by
+  intro b c x t tree
+  have ht : (t.node x).unmergedLeaves = [c] := by
+    simp only [t, applyAddPublic, PublicTreeNode.recordAdd, beforeB_empty, List.orderedInsert_nil]
+    decide
+  have hb : tree.node x = (t.node x).recordAdd b := by
+    have hv : (t.node (leafPos b)).isBlank = true := by decide
+    simp only [tree, applyAddPublic, hv, ↓reduceIte, Option.getD_some,
+      show x ≠ leafPos b by decide]
+    exact ite_eq_left rfl
+  have hn : (t.node x).isBlank = false := by decide
+  have hpop : (tree.node x).isBlank = false := by
+    rw [hb]
+    exact hn
+  rw [resolution_of_isBlank_false _ hpop, populatedResolution, hb]
+  simp only [PublicTreeNode.recordAdd, hn, Bool.false_eq_true, ↓reduceIte, ht,
+    List.orderedInsert_cons, show b.val ≤ c.val by decide]
   decide
 
 -- Bob joins below Alice's existing key 115. Carol skips her blank sibling and
 -- encrypts to the parent for Alice followed by Bob's own leaf for Bob.
+private def beforeBob : PublicRatchetTree 2 ℕ :=
+  ⟨fun p => if p = leafPos leafBob then PublicTreeNode.blank else aliceSt1.tree.node p⟩
+
+private theorem beforeBob_empty (p : NodePos 2) : (beforeBob.node p).unmergedLeaves = [] := by
+  simp only [beforeBob, aliceSt1, applyUpdatePathPublic, initPubTree]
+  split_ifs <;> rfl
+
 private def afterBobJoins : PublicRatchetTree 2 ℕ :=
-  let before : PublicRatchetTree 2 ℕ :=
-    ⟨fun p => if p = leafPos leafBob then PublicTreeNode.blank else aliceSt1.tree.node p⟩
-  (applyAddPublic before leafBob 102).getD before
+  (applyAddPublic beforeBob leafBob 102).getD beforeBob
 
 private def joinedState (priv : MemberPrivateState 2 ℕ) : MLSMemberState 2 ℕ ℕ ℕ ℕ ℕ ℕ :=
   ⟨⟨afterBobJoins, priv⟩, ctx1, 7, 0, 0⟩
@@ -268,6 +292,8 @@ private example :
     resolution tree x = [x, leafPos leafBob] ∧
     ((applyUpdatePublic toyTreeKEMScheme tree leafCarol 9).node (rootPos 2)).unmergedLeaves = [] ∧
     (treeKEMProcessCommit toyTreeKEMScheme ⟨tree, bobSt0.priv⟩ carolUpd2).isNone := by
+  simp only [afterBobJoins, applyAddPublic, PublicTreeNode.recordAdd, beforeBob_empty,
+    List.orderedInsert_nil]
   decide
 
 private example :
@@ -289,6 +315,8 @@ private example :
         (bob.memberState.priv.directSecret 1 (by decide)).isNone ∧
         alice.currentAppSecret = carol.currentAppSecret ∧
         bob.currentAppSecret = carol.currentAppSecret)) = PMF.pure true := by
+  simp only [joinedState, afterBobJoins, applyAddPublic, PublicTreeNode.recordAdd,
+    beforeBob_empty, List.orderedInsert_nil]
   change ProbComp.eval (pure true) = PMF.pure true
   exact ProbComp.eval_pure true
 
