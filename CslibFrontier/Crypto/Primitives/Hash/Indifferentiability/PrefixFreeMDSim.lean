@@ -614,18 +614,6 @@ private theorem mdIndiffFresh_tree_none {M H B : Type} [DecidableEq M] [Decidabl
     · exact absurd (Or.inl rfl) hfresh
     · exact absurd (Or.inr ⟨q, hq, Or.inr rfl⟩) hfresh
 
-private theorem mdIndiffUpdateTree_eq_some_iff {H B : Type} [DecidableEq H]
-    {tree : H → Option (List B)} {p : H × B} {y : H} (hy : tree y = none)
-    {v : H} {blks : List B} :
-    mdIndiffUpdateTree tree p y v = some blks ↔
-      tree v = some blks ∨ (v = y ∧ ∃ pref, tree p.1 = some pref ∧ blks = pref ++ [p.2]) := by
-  unfold mdIndiffUpdateTree
-  cases htp : tree p.1 with
-  | none => simp
-  | some pref =>
-    simp only [hy]
-    by_cases hvy : v = y <;> simp [hvy, Function.update_of_ne, hy, eq_comm]
-
 private theorem mdIndiffWalk_cons_nonleaf_prefix {M H B : Type}
     [DecidableEq M] [DecidableEq H] [DecidableEq B]
     {iv : H} {pf : M → List B} {st : MDIndiffCoupledState M H B} (hinv : MDIndiffGoodInv iv pf st)

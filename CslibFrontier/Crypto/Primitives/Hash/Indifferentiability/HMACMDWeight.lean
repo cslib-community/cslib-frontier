@@ -126,7 +126,7 @@ private theorem hmacMDWeighted_P_step_outer {H B : Type}
           f p st R g (by simp [hmacMDPhase1Handler, hlu, hnip, hnop, hop, he, htr, hcm]) hg
           fun _ => ?_
         have hnd : ((ms₀, f p) :: st.cacheF).Pairwise (fun a b => a.1 ≠ b.1) :=
-          hmacMDTable_nodup_cons hcm hc.2.1.cacheF_nodup
+          List.pairwise_cons_of_lookup_none hcm hc.2.1.cacheF_nodup
         have hleaf := hmacMDGoodInv_cons_leaf hembedInv hc.2.1 hlu hnip hnop hop he htr
           (y := f p) (cf' := (ms₀, f p) :: st.cacheF) hnd (by simp)
           (fun _ hne => List.lookup_cons_of_ne hne)
@@ -281,10 +281,10 @@ private theorem hmacMDPhase2Blocks_weighted {H B : Type}
         have hsub1 := (hmacMDPhase1_step_mono iv ipad opad embedInv (.inr (.inr (h, b))) st
           y.1 y.2 hy1).2.1
         have hlu_ip : y.2.table.lookup (iv, ipad) = some ivIn :=
-          hmacMDLookup_eq_some_of_mem hycons.2.1.table_nodup
+          List.lookup_eq_some_of_mem hycons.2.1.table_nodup
             (hsub1 _ (List.mem_of_lookup_eq_some hivIn))
         obtain ⟨blks, hblks⟩ := Option.isSome_iff_exists.mp htr
-        have hlu1 := hmacMDLookup_eq_some_of_mem hycons.2.1.table_nodup
+        have hlu1 := List.lookup_eq_some_of_mem hycons.2.1.table_nodup
           (hmacMDPhase1_P_mem_table iv ipad opad embedInv (h, b) st hy1)
         have htr_y := hycons.2.1.tree_step h blks b y.1
           (hmacMDGoodInv_walk_tree hycons.2.1 hlu_ip
@@ -384,7 +384,7 @@ private theorem hmacMDPhase2One_weighted {H B : Type}
       exact ⟨fun h => h4.1 (h3.2.1 h), fun e he => h4.2.1 e (h3.2.2.1 e he),
         fun e he => h4.2.2 e (h3.2.2.2.1 e he)⟩) W fun y2 hy2 hc2 _ => ?_
   have hlu_ip2 : y2.2.table.lookup (iv, ipad) = some y1.1 :=
-    hmacMDLookup_eq_some_of_mem hc2.2.1.table_nodup
+    List.lookup_eq_some_of_mem hc2.2.1.table_nodup
       ((hmacMDPhase1_step_mono iv ipad opad embedInv (.inr (.inr (iv, opad))) y1.2 y2.1 y2.2
         hy2).2.1 _ (hmacMDPhase1_P_mem_table iv ipad opad embedInv (iv, ipad) st hy1))
   refine (weightedSupportSum_bind_le _ _
@@ -438,7 +438,7 @@ private theorem hmacMDPhase2All_weighted {H B : Type}
       unfold hmacMDPending
       rw [List.length_eq_zero_iff, List.filter_eq_nil_iff]
       intro p hp hnone
-      have hlu := hmacMDLookup_eq_some_of_mem hc.2.1.cacheF_nodup hp
+      have hlu := List.lookup_eq_some_of_mem hc.2.1.cacheF_nodup hp
       exact List.not_mem_nil (hpend p.1 (by simp [hlu]) hnone)
     simp [hmacMDPhase2All, StateT.run_pure, hc, hp0]
   | cons ms mss ih =>

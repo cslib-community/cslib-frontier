@@ -27,7 +27,10 @@ register_result "hmac-md-indifferentiability" where
   ]
   review := .recorded
   scope := "Information-theoretic query-bounded indifferentiability of the single-compression \
-    HMAC-style Merkle-Damgard construction hmacMDConstruction over arbitrary block lists List B \
+    HMAC-style Merkle-Damgard construction hmacMDConstruction (background: \
+    CoronDodisMalinaudPuniya2005 and Dodis, Ristenpart, Steinberger, and Tessaro; no \
+    primary-source PDF audited and no section/theorem/page locators claimed) over arbitrary \
+    block lists List B \
     (not required to be prefix-free), with a single base iv : H, distinct pad blocks \
     ipad != opad, and an embedding embed : H -> B admitting an exact partial inverse \
     embedInv : B -> Option H (embedInv b = some h <-> embed h = b). The real world uses an \

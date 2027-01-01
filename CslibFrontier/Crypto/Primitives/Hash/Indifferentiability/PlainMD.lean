@@ -387,6 +387,19 @@ structure MDIndiffCoupledState (M H B : Type) where
     | none => Function.update tree y (some (pref ++ [p.2]))
   | none => tree
 
+/-- Characterization of `mdIndiffUpdateTree` at a fresh target node `y` (`tree y = none`). -/
+theorem mdIndiffUpdateTree_eq_some_iff {H B : Type} [DecidableEq H]
+    {tree : H → Option (List B)} {p : H × B} {y : H} (hy : tree y = none)
+    {v : H} {blks : List B} :
+    mdIndiffUpdateTree tree p y v = some blks ↔
+      tree v = some blks ∨ (v = y ∧ ∃ pref, tree p.1 = some pref ∧ blks = pref ++ [p.2]) := by
+  unfold mdIndiffUpdateTree
+  cases htp : tree p.1 with
+  | none => simp
+  | some pref =>
+    simp only [hy]
+    by_cases hvy : v = y <;> simp [hvy, Function.update_of_ne, hy, eq_comm]
+
 /-- Coupled state update after an uncached `H(m)` query returning `z`. -/
 @[expose] def mdIndiffStepHMiss {M H B : Type} (st : MDIndiffCoupledState M H B) (m : M) (z : H) :
     MDIndiffCoupledState M H B :=
