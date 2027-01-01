@@ -30,10 +30,10 @@ register_result "subword-closures-star-free" where
   review := .agentReviewed
   reviewNote := "Separate-context agent primary-source check by claude-source-25561-r2 at #25561 \
     head b2b9cf5361 against ChoffrutKarhumaki1997 (first edition, Vol. 1, Ch. 6; scan SHA-256 \
-    10c9ada5…a83bab), printed pp. 391 and 394 from rendered page images: PASS (#25561, \
-    issuecomment-8279559803; the first check, issuecomment-8279511571, failed one scope clause \
-    that was then fixed). The entry and the cited Lean files are byte-identical on main \
-    9d8e1ba93a."
+    10c9ada5…a83bab) from rendered page images, printed pp. 391, 393 and 394: PASS (#25561, \
+    issuecomment-8279559803). The first check, claude-source-25561 at head f26367f70e \
+    (issuecomment-8279511571), failed one scope clause, which b2b9cf5361 fixed. The entry and the \
+    cited Lean files are byte-identical on main 78337ef5f4."
   scope := "Over a finite alphabet ([Finite α]), for every language L, subwordDown L = {w | ∃ z ∈ \
     L, w <+ z} (the source's SW(L)) and subwordUp L = {w | ∃ z ∈ L, z <+ w} (the source's SW₁(L)) \
     are star-free, where <+ is List.Sublist, the scattered-subword order ≼_d. This is stronger \
