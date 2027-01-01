@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import Cslib.Probability.PMF
-public import CslibFrontier.Foundations.Data.BitString.Basic
+public import Cslib.Foundations.Data.BitString
 import CslibFrontier.Probability.Product.Resample
 
 /-!

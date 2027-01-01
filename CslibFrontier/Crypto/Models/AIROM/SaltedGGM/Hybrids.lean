@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedGGM.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedGGM.Completions
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -36,14 +35,8 @@ private def midBit {d : ℕ} (i : ℕ) (hi : i < d) (x : BitString d) : Bool :=
 private def suffixBits {d : ℕ} (i : ℕ) (hi : i ≤ d) (x : BitString d) : BitString (d - i) :=
   fun m => x ⟨i + m.val, by omega⟩
 
-private def snocBitsEquiv (i : ℕ) : BitString i × Bool ≃ BitString (i + 1) where
-  toFun pb := Fin.snoc pb.1 pb.2
-  invFun x := (Fin.init x, x (Fin.last i))
-  left_inv pb := by
-    ext m
-    · simp [Fin.init_snoc]
-    · simp [Fin.snoc_last]
-  right_inv x := Fin.snoc_init_self x
+private def snocBitsEquiv (i : ℕ) : BitString i × Bool ≃ BitString (i + 1) :=
+  (Equiv.prodComm _ _).trans (Fin.snocEquiv fun _ => Bool)
 
 private theorem prefixBits_succ {d i : ℕ} (hi : i < d) (x : BitString d) :
     prefixBits (i + 1) hi x = snocBitsEquiv i (prefixBits i hi.le x, midBit i hi x) := by
@@ -364,33 +357,14 @@ public theorem eval_ggmLevelLoop_zero
     exact h
   rw [← hmap, PMF.bind_map]
   refine congrArg ((PMF.uniformOfFintype (BitString 0 → Seed)).bind ·) (funext fun f => ?_)
-  have hloop : ∀ (r : ℕ) (st : Option (State × Seed)),
-      (saltedGgmLoop a (fun x => pure (ggmEval H a (f (prefixBits 0 (Nat.zero_le d) x))
-          (suffixBits 0 (Nat.zero_le d) x))) B r st).run (fun x => pure (H x)) =
-        (saltedGgmLoop a (ggmEvalM a (f default)) B r st).run (fun x => pure (H x)) := by
-    intro r st
-    induction r generalizing st with
-    | zero =>
-      unfold saltedGgmLoop
-      rfl
-    | succ r' ih =>
-      unfold saltedGgmLoop
-      simp only [run_bind]
-      refine congrArg (_ >>= ·) (funext fun resp => ?_)
-      cases resp with
-      | inr _ => rfl
-      | inl p =>
-        have hpref : f (prefixBits 0 (Nat.zero_le d) p.1) = f default :=
-          congrArg f (Subsingleton.elim _ _)
-        change (pure (ggmEval H a (f (prefixBits 0 (Nat.zero_le d) p.1))
-            (suffixBits 0 (Nat.zero_le d) p.1)) >>= fun y =>
-          saltedGgmLoop a _ B r' (some (p.2, y))).run (fun x => pure (H x)) =
-          (ggmEvalM a (f default) p.1 >>= fun y =>
-          saltedGgmLoop a _ B r' (some (p.2, y))).run (fun x => pure (H x))
-        rw [run_bind, run_bind, run_pure, run_ggmEvalM, ggmEval_suffix_zero, hpref,
-          pure_bind, pure_bind]
-        exact ih _
-  exact congrArg ProbComp.eval (hloop q none)
+  have hloop := run_saltedGgmLoop_congr H a
+    (prf₁ := fun x => pure (ggmEval H a (f (prefixBits 0 (Nat.zero_le d) x))
+      (suffixBits 0 (Nat.zero_le d) x)))
+    (prf₂ := ggmEvalM a (f default))
+    (fun x => by
+      rw [run_pure, run_ggmEvalM, ggmEval_suffix_zero,
+        congrArg f (Subsingleton.elim (prefixBits 0 (Nat.zero_le d) x) default)]) B q none
+  exact congrArg ProbComp.eval hloop
 
 /-- Level `d` of `ggmLevelLoop` matches `saltedGgmIdealExp`. -/
 public theorem eval_ggmLevelLoop_depth
@@ -404,32 +378,13 @@ public theorem eval_ggmLevelLoop_depth
           fun x => pure (H x)) := by
   rw [eval_ggmLevelLoop_eq_eager H a d le_rfl B q (fun _ => none) none, completeMap_none]
   refine congrArg ((PMF.uniformOfFintype (BitString d → Seed)).bind ·) (funext fun f => ?_)
-  have hloop : ∀ (r : ℕ) (st : Option (State × Seed)),
-      (saltedGgmLoop a (fun x => pure (ggmEval H a (f (prefixBits d le_rfl x))
-          (suffixBits d le_rfl x))) B r st).run (fun x => pure (H x)) =
-        (saltedGgmLoop a (fun x => pure (f x)) B r st).run (fun x => pure (H x)) := by
-    intro r st
-    induction r generalizing st with
-    | zero =>
-      unfold saltedGgmLoop
-      rfl
-    | succ r' ih =>
-      unfold saltedGgmLoop
-      simp only [run_bind]
-      refine congrArg (_ >>= ·) (funext fun resp => ?_)
-      cases resp with
-      | inr _ => rfl
-      | inl p =>
-        have hpref : prefixBits d le_rfl p.1 = p.1 := funext fun _ => rfl
-        change (pure (ggmEval H a (f (prefixBits d le_rfl p.1))
-            (suffixBits d le_rfl p.1)) >>= fun y =>
-          saltedGgmLoop a _ B r' (some (p.2, y))).run (fun x => pure (H x)) =
-          (pure (f p.1) >>= fun y =>
-          saltedGgmLoop a _ B r' (some (p.2, y))).run (fun x => pure (H x))
-        rw [run_bind, run_bind, run_pure, run_pure, ggmEval_suffix_depth, hpref,
-          pure_bind, pure_bind]
-        exact ih _
-  exact congrArg ProbComp.eval (hloop q none)
+  have hloop := run_saltedGgmLoop_congr H a
+    (prf₁ := fun x => pure (ggmEval H a (f (prefixBits d le_rfl x)) (suffixBits d le_rfl x)))
+    (prf₂ := fun x => pure (f x))
+    (fun x => by
+      rw [run_pure, run_pure, ggmEval_suffix_depth]
+      rfl) B q none
+  exact congrArg ProbComp.eval hloop
 
 /-- `ggmStepLoop` at `j = 0, mode = none` matches `ggmLevelLoop i`. -/
 public theorem eval_ggmStepLoop_zero_eq_level

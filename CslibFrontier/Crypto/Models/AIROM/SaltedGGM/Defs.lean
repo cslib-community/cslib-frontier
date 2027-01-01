@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
-import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Ring
 
 /-!
@@ -206,6 +205,32 @@ public theorem isQueryBounded_saltedGgmIdealExp {Salt Seed State : Type}
     (IsQueryBounded.sample ($ᵗ (BitString d → Seed))).bind fun f =>
       isQueryBounded_saltedGgmLoop a (fun x => .pure (f x) 0) hB q none).mono (by omega)
 
+/-- Running `saltedGgmLoop` against a fixed oracle `H` depends only on the fixed-oracle behavior
+of `prf`. -/
+public theorem run_saltedGgmLoop_congr {Salt Seed State : Type} {d : ℕ}
+    (H : Salt × Bool × Seed → Seed) (a : Salt)
+    {prf₁ prf₂ : BitString d → ProbOracleComp (fun _ : Salt × Bool × Seed => Seed) Seed}
+    (hprf : ∀ x, (prf₁ x).run (fun q => pure (H q)) = (prf₂ x).run (fun q => pure (H q)))
+    (B : Salt × Option (State × Seed) →
+      ProbOracleComp (fun _ : Salt × Bool × Seed => Seed) ((BitString d × State) ⊕ Bool)) :
+    ∀ (r : ℕ) (st : Option (State × Seed)),
+      (saltedGgmLoop a prf₁ B r st).run (fun q => pure (H q)) =
+        (saltedGgmLoop a prf₂ B r st).run (fun q => pure (H q))
+  | 0, _ => by
+    unfold saltedGgmLoop
+    rfl
+  | r' + 1, st => by
+    unfold saltedGgmLoop
+    simp only [run_bind]
+    refine congrArg (_ >>= ·) (funext fun resp => ?_)
+    cases resp with
+    | inr _ => rfl
+    | inl p =>
+      dsimp only
+      rw [run_bind, run_bind, hprf p.1]
+      exact congrArg (_ >>= ·) (funext fun y =>
+        run_saltedGgmLoop_congr H a hprf B r' (some (p.2, y)))
+
 /-! ### Exact Zero-Advantage Edge Cases (`d = 0` and `q = 0`) -/
 
 /-- At depth `d = 0`, `saltedGgmRealExp` and `saltedGgmIdealExp` induce identical games against
@@ -220,27 +245,11 @@ public theorem saltedGgm_advantage_eq_zero_of_depth_zero {Salt Seed State : Type
   have heq : evalAgainstOracle mu (saltedGgmRealExp 0 q B) =
       evalAgainstOracle mu (saltedGgmIdealExp 0 q B) := by
     refine congrArg (mu.bind ·) (funext fun H => ?_)
-    have hloop (a : Salt) (f : BitString 0 → Seed) (r : ℕ) (st : Option (State × Seed)) :
-        (saltedGgmLoop a (ggmEvalM a (f default)) B r st).run (fun x => pure (H x)) =
-          (saltedGgmLoop a (fun x => pure (f x)) B r st).run (fun x => pure (H x)) := by
-      induction r generalizing st with
-      | zero =>
-        unfold saltedGgmLoop
-        rfl
-      | succ r' ih =>
-        unfold saltedGgmLoop
-        simp only [run_bind]
-        refine congrArg (_ >>= ·) (funext fun resp => ?_)
-        cases resp with
-        | inr b => rfl
-        | inl p =>
-          have hp : f default = f p.1 := congrArg f (Subsingleton.elim default p.1)
-          change ((ggmEvalM a (f default) p.1).run (fun x => pure (H x)) >>= fun y =>
-            (saltedGgmLoop a (ggmEvalM a (f default)) B r' (some (p.2, y))).run
-              fun x => pure (H x)) = _
-          rw [show (ggmEvalM a (f default) p.1).run (fun x => pure (H x)) = pure (f p.1) by
-            rw [ggmEvalM, run_pure, hp], pure_bind]
-          exact ih (some (p.2, f p.1))
+    have hloop (a : Salt) (f : BitString 0 → Seed) :=
+      run_saltedGgmLoop_congr H a (prf₁ := ggmEvalM a (f default)) (prf₂ := fun x => pure (f x))
+        (fun x => by
+          rw [run_ggmEvalM, ggmEval_zero, run_pure, congrArg f (Subsingleton.elim default x)])
+        B q none
     unfold saltedGgmRealExp saltedGgmIdealExp
     simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
     refine congrArg ((PMF.uniformOfFintype Salt).bind ·) (funext fun a => ?_)
@@ -252,7 +261,7 @@ public theorem saltedGgm_advantage_eq_zero_of_depth_zero {Salt Seed State : Type
       exact congrArg f (Subsingleton.elim _ _)
     rw [← hmap, PMF.bind_map]
     exact congrArg ((PMF.uniformOfFintype (BitString 0 → Seed)).bind ·)
-      (funext fun f => congrArg ProbComp.eval (hloop a f q none))
+      (funext fun f => congrArg ProbComp.eval (hloop a f))
   rw [heq, Game.advantage_self]
 
 /-- With `q = 0` PRF queries, `saltedGgmRealExp` and `saltedGgmIdealExp` induce identical games

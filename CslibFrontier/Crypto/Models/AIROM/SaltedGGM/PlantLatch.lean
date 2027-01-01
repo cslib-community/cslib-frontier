@@ -9,11 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
 import CslibFrontier.Languages.Probabilistic.Oracle.Latch
-import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.UniformEval
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Two-Point Oracle Planting and Latch Hit-Sum Bounds
@@ -79,39 +75,12 @@ private def badSeedQuery [DecidableEq Salt] [DecidableEq Seed] (a : Salt) (u : S
     (q : Salt × Bool × Seed) (_ : Seed) : Bool :=
   decide (q.1 = a ∧ q.2.2 = u)
 
-private def flagStep [DecidableEq Salt] [DecidableEq Seed]
-    (H : Salt × Bool × Seed → Seed) (a : Salt) (u : Seed) :
-    (Salt × Bool × Seed) → StateT Bool ProbComp Seed :=
-  fun q b => pure (H q, b || badSeedQuery a u q (H q))
-
 /-- Probability that `p` run against `H` ever queries `(a, _, u)`. -/
 public noncomputable def latchHitProb [DecidableEq Salt] [DecidableEq Seed]
     (H : Salt × Bool × Seed → Seed) (a : Salt) (u : Seed)
     (p : ProbOracleComp (fun _ : Salt × Bool × Seed => Seed) Bool) : ℝ :=
   ((runWith (OracleComp.latchHandler (fun q => PMF.pure (H q)) (badSeedQuery a u)) p
     false).toOuterMeasure {x | x.2 = true}).toReal
-
-private noncomputable def hitFlagRec [DecidableEq Salt] [DecidableEq Seed]
-    (H : Salt × Bool × Seed → Seed) (a : Salt) (u : Seed) (s : Bool)
-    (p : ProbOracleComp (fun _ : Salt × Bool × Seed => Seed) Bool) : ℝ :=
-  Pr[Prod.snd <$> (p.runState (flagStep H a u)).run s]
-
-private theorem latchHitProb_eq_hitFlagRec [DecidableEq Salt] [DecidableEq Seed]
-    (H : Salt × Bool × Seed → Seed) (a : Salt) (u : Seed)
-    (p : ProbOracleComp (fun _ : Salt × Bool × Seed => Seed) Bool) :
-    latchHitProb H a u p = hitFlagRec H a u false p := by
-  have hmap : (fun q s => ProbComp.eval (flagStep H a u q s)) =
-      OracleComp.latchHandler (fun q => PMF.pure (H q)) (badSeedQuery a u) := by
-    funext q s
-    simp [flagStep, OracleComp.latchHandler_apply, ProbComp.eval_pure, PMF.monad_map_eq_map]
-  rw [latchHitProb, hitFlagRec, ← hmap, ← eval_runState]
-  change ((ProbComp.eval ((p.runState (flagStep H a u)).run false)).toOuterMeasure
-    (Prod.snd ⁻¹' {true})).toReal = _
-  rw [← PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply_singleton]
-  have h : (ProbComp.eval ((p.runState (flagStep H a u)).run false)).map Prod.snd =
-      ProbComp.eval (((p.runState (flagStep H a u)).run false).map Prod.snd) :=
-    (ProbComp.eval_map _ _).symm
-  exact congrArg (fun ν : PMF Bool => (ν true).toReal) h
 
 /-- Difference bound for `plant2` via `ProbOracleComp.identicalUntilBad_latchHandler`. -/
 public theorem abs_prob_plant2_sub_le [DecidableEq Salt] [DecidableEq Seed]
@@ -137,126 +106,57 @@ public theorem abs_prob_plant2_sub_le [DecidableEq Salt] [DecidableEq Seed]
   rw [hfst, hfst, hiub.bad_eq p false] at hdiff
   exact hdiff
 
-private theorem hitFlagRec_inl [DecidableEq Salt] [DecidableEq Seed]
-    (H : Salt × Bool × Seed → Seed) (a : Salt) (u : Seed) (s : Bool) (d : ℕ)
-    (cont : Fin (d + 1) → ProbOracleComp (fun _ : Salt × Bool × Seed => Seed) Bool) :
-    hitFlagRec H a u s (OracleComp.query (Sum.inl d) >>= cont) =
-      ((d + 1 : ℕ) : ℝ)⁻¹ * ∑ c : Fin (d + 1), hitFlagRec H a u s (cont c) := by
-  have h1 : (ProbOracleComp.runState (OracleComp.query (Sum.inl d) >>= cont)
-      (flagStep H a u)).run s =
-      ProbComp.unifFin d >>= fun c => ((cont c).runState (flagStep H a u)).run s := by
-    rw [runState_bind]
-    rfl
-  change Pr[Prod.snd <$> (ProbOracleComp.runState (OracleComp.query (Sum.inl d) >>= cont)
-    (flagStep H a u)).run s] = _
-  rw [h1, map_eq_bind_pure_comp, bind_assoc, ProbComp.probability_bind]
-  simp only [ProbComp.eval_unifFin, Probability.PMF.uniformOfFintype_apply_toReal,
-    Fintype.card_fin, ← Finset.mul_sum]
-  congr 1
-  exact Finset.sum_congr rfl fun c _ => by
-    unfold hitFlagRec
-    rw [map_eq_bind_pure_comp]
-
-private theorem hitFlagRec_true [DecidableEq Salt] [DecidableEq Seed]
-    (H : Salt × Bool × Seed → Seed) (a : Salt) (u : Seed)
-    (p : ProbOracleComp (fun _ : Salt × Bool × Seed => Seed) Bool) :
-    hitFlagRec H a u true p = 1 := by
-  induction p using OracleComp.induction with
-  | pure _ => simp [hitFlagRec, runState_pure]
-  | query_bind q cont ih =>
-    cases q with
-    | inl m =>
-      have hrew : (OracleComp.query (Sum.inl m) >>= cont :
-          ProbOracleComp (fun _ : Salt × Bool × Seed => Seed) Bool) =
-          PFunctor.FreeM.bind (OracleComp.query (Sum.inl m)) cont := rfl
-      rw [← hrew, hitFlagRec_inl]
-      simp_rw [ih, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one]
-      exact inv_mul_cancel₀ (by positivity)
-    | inr q =>
-      have hstep : (ProbOracleComp.runState
-          (PFunctor.FreeM.bind (OracleComp.query (Sum.inr q)) cont) (flagStep H a u)).run true =
-          (ProbOracleComp.runState (cont (H q)) (flagStep H a u)).run true := by
-        change (ProbOracleComp.runState (ProbOracleComp.query q >>= cont)
-          (flagStep H a u)).run true = _
-        rw [runState_bind, runState_query]
-        change (pure (H q, true || badSeedQuery a u q (H q)) : ProbComp (Seed × Bool)) >>=
-          (fun p => (ProbOracleComp.runState (cont p.1) (flagStep H a u)).run p.2) = _
-        rw [pure_bind, Bool.true_or]
-      change Pr[((ProbOracleComp.runState
-        (PFunctor.FreeM.bind (OracleComp.query (Sum.inr q)) cont)
-        (flagStep H a u)).run true).map Prod.snd] = 1
-      rw [hstep]
-      exact ih (H q)
-
-private theorem hitFlagRec_inr_false [DecidableEq Salt] [DecidableEq Seed]
-    (H : Salt × Bool × Seed → Seed) (a : Salt) (u : Seed) (q : Salt × Bool × Seed)
-    (cont : Seed → ProbOracleComp (fun _ : Salt × Bool × Seed => Seed) Bool) :
-    hitFlagRec H a u false (ProbOracleComp.query q >>= cont) =
-      if q.1 = a ∧ q.2.2 = u then 1 else hitFlagRec H a u false (cont (H q)) := by
-  have hstep : (ProbOracleComp.runState (ProbOracleComp.query q >>= cont)
-      (flagStep H a u)).run false =
-      ((cont (H q)).runState (flagStep H a u)).run (badSeedQuery a u q (H q)) := by
-    rw [runState_bind, runState_query]
-    change (pure (H q, false || badSeedQuery a u q (H q)) : ProbComp (Seed × Bool)) >>=
-      (fun p => ((cont p.1).runState (flagStep H a u)).run p.2) = _
-    rw [pure_bind, Bool.false_or]
-  rw [hitFlagRec, hstep]
-  change hitFlagRec H a u (badSeedQuery a u q (H q)) (cont (H q)) = _
-  by_cases h : q.1 = a ∧ q.2.2 = u <;> simp [badSeedQuery, h, hitFlagRec_true]
-
 /-- Summing `latchHitProb H a u p` over all seeds `u : Seed` is bounded by `p`'s query count. -/
 public theorem sum_latchHitProb_le [Fintype Seed] [DecidableEq Salt] [DecidableEq Seed]
     (H : Salt × Bool × Seed → Seed) (a : Salt)
     {p : ProbOracleComp (fun _ : Salt × Bool × Seed => Seed) Bool} {n : ℕ}
     (hp : p.IsQueryBounded n) :
     ∑ u : Seed, latchHitProb H a u p ≤ (n : ℝ) := by
-  simp_rw [latchHitProb_eq_hitFlagRec]
-  induction hp with
-  | pure b m =>
-    have h0 (u : Seed) : hitFlagRec H a u false (pure b) = 0 := by simp [hitFlagRec, runState_pure]
-    simp_rw [h0, Finset.sum_const_zero]
-    positivity
-  | liftBind q cont m _ ih =>
-    cases q with
-    | inl d =>
-      simp only [Sum.elim_inl, add_zero]
-      have hrew (u : Seed) :
-          hitFlagRec H a u false (PFunctor.FreeM.liftBind (Sum.inl d) cont) =
-            ((d + 1 : ℕ) : ℝ)⁻¹ * ∑ c : Fin (d + 1), hitFlagRec H a u false (cont c) :=
-        hitFlagRec_inl H a u false d cont
-      change ∑ u : Seed, hitFlagRec H a u false (PFunctor.FreeM.liftBind (Sum.inl d) cont) ≤ _
-      simp_rw [hrew]
-      rw [← Finset.mul_sum, Finset.sum_comm]
-      refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun c _ => ih c)
-        (by positivity)).trans_eq ?_
-      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_assoc,
-        inv_mul_cancel₀ (by positivity), one_mul]
-    | inr q =>
-      simp only [Sum.elim_inr]
-      have hrew (u : Seed) :
-          hitFlagRec H a u false (PFunctor.FreeM.liftBind (Sum.inr q) cont) =
-            if q.1 = a ∧ q.2.2 = u then 1 else hitFlagRec H a u false (cont (H q)) :=
-        hitFlagRec_inr_false H a u q cont
-      change ∑ u : Seed, hitFlagRec H a u false (PFunctor.FreeM.liftBind (Sum.inr q) cont) ≤ _
-      simp_rw [hrew]
-      by_cases ha : q.1 = a
-      · rw [← Finset.add_sum_erase _ _ (Finset.mem_univ q.2.2), ite_eq_left ⟨ha, rfl⟩]
-        have hrest : ∑ u ∈ Finset.univ.erase q.2.2,
-            (if q.1 = a ∧ q.2.2 = u then (1 : ℝ) else hitFlagRec H a u false (cont (H q))) ≤
-            (m : ℝ) := by
-          have heq : ∑ u ∈ Finset.univ.erase q.2.2,
-              (if q.1 = a ∧ q.2.2 = u then (1 : ℝ) else hitFlagRec H a u false (cont (H q))) =
-              ∑ u ∈ Finset.univ.erase q.2.2, hitFlagRec H a u false (cont (H q)) :=
-            Finset.sum_congr rfl fun u hu => by
-              have hne : q.2.2 ≠ u := (Finset.ne_of_mem_erase hu).symm
-              simp [hne]
-          rw [heq]
-          exact (Finset.sum_le_univ_sum_of_nonneg
-            (f := fun u => hitFlagRec H a u false (cont (H q)))
-            fun _ => ENNReal.toReal_nonneg).trans (ih (H q))
-        push_cast
-        linarith
-      · exact (Finset.sum_congr rfl fun u _ => by simp [ha]).trans_le
-          ((ih (H q)).trans (by push_cast; linarith))
+  let O : Salt × Bool × Seed → ProbComp Seed := fun q => pure (H q)
+  let μ := ProbComp.eval (p.runLog O)
+  let hitSeeds (z : Bool × List ((Salt × Bool × Seed) × Seed)) : Finset Seed :=
+    (z.2.filterMap fun e => if e.1.1 = a then some e.1.2.2 else none).toFinset
+  have hterm (u : Seed) :
+      (runWith (OracleComp.latchHandler (fun q => PMF.pure (H q)) (badSeedQuery a u)) p
+        false).toOuterMeasure {x | x.2 = true} =
+        ∑' z, μ z * if u ∈ hitSeeds z then 1 else 0 := by
+    have hlog := runWith_latchHandler_eq_eval_runLog O (badSeedQuery a u) p
+    simp only [O, ProbComp.eval_pure] at hlog
+    rw [hlog, PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply]
+    refine tsum_congr fun z => ?_
+    have hiff : z ∈ (fun x : Bool × List ((Salt × Bool × Seed) × Seed) =>
+        (x.1, x.2.any fun e => badSeedQuery a u e.1 e.2)) ⁻¹' {x | x.2 = true} ↔
+        u ∈ hitSeeds z := by
+      simp [hitSeeds, badSeedQuery, List.any_eq_true]
+    by_cases hu : u ∈ hitSeeds z
+    · rw [Set.indicator_of_mem (hiff.mpr hu), ite_eq_left hu, mul_one]
+    · rw [Set.indicator_of_notMem (mt hiff.mp hu), ite_eq_right hu, mul_zero]
+  have hsum_enn : ∑ u : Seed,
+      (runWith (OracleComp.latchHandler (fun q => PMF.pure (H q)) (badSeedQuery a u)) p
+        false).toOuterMeasure {x | x.2 = true} ≤ (n : ℝ≥0∞) := by
+    simp_rw [hterm]
+    rw [← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
+    calc ∑' z, ∑ u : Seed, μ z * (if u ∈ hitSeeds z then (1 : ℝ≥0∞) else 0)
+        = ∑' z, μ z * ((hitSeeds z).card : ℝ≥0∞) :=
+          tsum_congr fun z => by
+            rw [← Finset.mul_sum, Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const,
+              nsmul_eq_mul, mul_one]
+      _ ≤ ∑' z, μ z * (n : ℝ≥0∞) :=
+          tsum_le_tsum fun z => by
+            by_cases hz : z ∈ μ.support
+            · gcongr
+              exact_mod_cast (List.toFinset_card_le _).trans
+                ((List.length_filterMap_le _ _).trans (hp.length_runLog_le O z hz))
+            · simp [(μ.apply_eq_zero_iff z).mpr hz]
+      _ = (n : ℝ≥0∞) := by rw [ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
+  have hfin (u : Seed) :
+      (runWith (OracleComp.latchHandler (fun q => PMF.pure (H q)) (badSeedQuery a u)) p
+        false).toOuterMeasure {x | x.2 = true} ≠ ⊤ :=
+    ne_top_of_le_ne_top ENNReal.one_ne_top <| by
+      rw [PMF.toOuterMeasure_apply]
+      exact (tsum_le_tsum fun z => Set.indicator_le_self _ _ z).trans_eq (PMF.tsum_coe _)
+  simp_rw [latchHitProb]
+  rw [← ENNReal.toReal_sum fun u _ => hfin u]
+  exact ENNReal.toReal_le_of_le_ofReal (Nat.cast_nonneg n) (by simpa using hsum_enn)
 
 end Cslib.Crypto.AIROM.SaltedGGM

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedGGM.Engine
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.FieldSimp
@@ -97,29 +98,24 @@ private theorem prob_unsaltedReal_eq_one {Seed : Type}
           ((unsaltedGgmTableAdversary (d := d) hS).online
             ((unsaltedGgmTableAdversary (d := d) hS).preprocess H)) 2 none).run
           fun x => pure (H x)] = 1 := by
-    unfold saltedGgmLoop unsaltedGgmTableAdversary
-    dsimp only
-    simp only [run_bind, run_ggmEvalM, pure_bind]
-    unfold saltedGgmLoop
-    simp only [run_bind, run_ggmEvalM, pure_bind]
-    unfold saltedGgmLoop
-    rw [Function.leftInverse_invFun (unsaltedPairEmb hS).injective (unsaltedGgmTable d H)]
     have hmem : unsaltedGgmTable d H
-        (ggmEval H () k ((fun _ => false) : BitString d),
-          ggmEval H () k ((fun _ => true) : BitString d)) = true := by
+        (ggmEval H () k (fun _ : Fin d => false), ggmEval H () k (fun _ : Fin d => true)) =
+        true := by
       simp only [unsaltedGgmTable, decide_eq_true_eq]
       exact ⟨k, rfl, rfl⟩
-    simp [hmem]
+    simp only [saltedGgmLoop, unsaltedGgmTableAdversary, run_bind, run_ggmEvalM, pure_bind,
+      run_pure, ProbComp.eval_pure, PMF.pure_apply]
+    rw [Function.leftInverse_invFun (unsaltedPairEmb hS).injective (unsaltedGgmTable d H), hmem]
+    simp
   have hinner (H : Unit × Bool × Seed → Seed) :
       Pr[(saltedGgmRealExp d 2 ((unsaltedGgmTableAdversary (d := d) hS).online
           ((unsaltedGgmTableAdversary (d := d) hS).preprocess H))).run
         fun x => pure (H x)] = 1 := by
-    unfold saltedGgmRealExp
-    simp only [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
-      Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_unique, Nat.cast_one, inv_one,
-      one_mul, Finset.univ_unique, PUnit.default_eq_unit, hrun H, mul_one,
-      Finset.sum_const, Finset.card_univ, nsmul_eq_mul, Finset.card_singleton]
-    exact mul_inv_cancel₀ (Nat.cast_ne_zero (R := ℝ).mpr (Fintype.card_ne_zero (α := Seed)))
+    simp only [saltedGgmRealExp, run_bind, run_sample, ProbComp.probability_bind,
+      ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_unique,
+      Nat.cast_one, inv_one, one_mul, Finset.univ_unique, PUnit.default_eq_unit,
+      hrun H, mul_one, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, Finset.card_singleton]
+    simp
   rw [saltedGgmRealGame, airomGame, Probability.PMF.bind_apply_toReal]
   simp_rw [hinner, mul_one]
   exact Probability.PMF.sum_toReal _
@@ -129,42 +125,16 @@ private theorem uniform_pair_law {Seed : Type} [Fintype Seed] [Nonempty Seed]
     (PMF.uniformOfFintype (BitString d → Seed)).map
       (fun f => (f (fun _ => false), f (fun _ => true))) =
       PMF.uniformOfFintype (Seed × Seed) := by
-  classical
-  let x0 : BitString d := fun _ => false
-  let x1 : BitString d := fun _ => true
-  have hne : x0 ≠ x1 := fun h => by
-    have := congrFun h ⟨0, hd⟩
-    simp [x0, x1] at this
-  let R := {x : BitString d // x ≠ x0 ∧ x ≠ x1}
-  let e : (BitString d → Seed) ≃ (Seed × Seed) × (R → Seed) :=
-    { toFun := fun f => ((f x0, f x1), fun r => f r.val)
-      invFun := fun p x =>
-        if h0 : x = x0 then p.1.1 else if h1 : x = x1 then p.1.2 else p.2 ⟨x, h0, h1⟩
-      left_inv := fun f => funext fun x => by
-        dsimp only
-        split_ifs <;> simp_all
-      right_inv := fun p => by
-        refine Prod.ext (Prod.ext (by simp) (by simp [hne.symm])) (funext fun r => ?_)
-        simp [r.property.1, r.property.2] }
-  have h1 : (PMF.uniformOfFintype (BitString d → Seed)).map (fun f => (f x0, f x1)) =
-      ((PMF.uniformOfFintype (BitString d → Seed)).map e).map Prod.fst := by
-    rw [PMF.map_comp]
-    rfl
-  change (PMF.uniformOfFintype (BitString d → Seed)).map (fun f => (f x0, f x1)) = _
-  rw [h1, Probability.PMF.uniformOfFintype_map_equiv e]
-  ext p
-  rw [PMF.map_apply, tsum_fintype, Fintype.sum_prod_type]
-  have hS_ne : (Fintype.card Seed : ENNReal) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hR_ne : (Fintype.card (R → Seed) : ENNReal) ≠ 0 :=
-    Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  simp only [PMF.uniformOfFintype_apply, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-    ← Finset.mul_sum, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte,
-    Fintype.card_prod, Nat.cast_mul]
-  rw [ENNReal.mul_inv (Or.inl (mul_ne_zero hS_ne hS_ne))
-      (Or.inl (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (ENNReal.natCast_ne_top _))),
-    ENNReal.mul_inv (Or.inl hS_ne) (Or.inl (ENNReal.natCast_ne_top _)),
-    mul_comm ((Fintype.card Seed : ENNReal)⁻¹ * _), ← mul_assoc,
-    ENNReal.mul_inv_cancel hR_ne (ENNReal.natCast_ne_top _), one_mul]
+  let emb : Bool ↪ BitString d := ⟨fun b _ => b, fun _ _ h => congrFun h ⟨0, hd⟩⟩
+  let e : (Bool → Seed) ≃ Seed × Seed :=
+    { toFun := fun g => (g false, g true)
+      invFun := fun p b => if b then p.2 else p.1
+      left_inv := fun g => funext fun b => by cases b <;> rfl
+      right_inv := fun _ => rfl }
+  have h := congrArg (PMF.map e)
+    (Probability.PMF.uniformOfFintype_pi_map_comp_embedding (α := Seed) emb)
+  rw [Probability.PMF.uniformOfFintype_map_equiv e, PMF.map_comp] at h
+  exact h
 
 private theorem eval_unsaltedIdeal_run {Seed : Type} [Fintype Seed] {d S : ℕ}
     (hS : Fintype.card Seed * Fintype.card Seed ≤ S)
