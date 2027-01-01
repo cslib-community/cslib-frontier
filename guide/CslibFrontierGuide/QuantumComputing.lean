@@ -552,7 +552,9 @@ example {W : Type} [Fintype W]
 ```
 
 If `T = 0`, the displayed conclusion would read `144 ≤ 0`, so zero queries are
-impossible. This comparison charges only calls to the oracle. The isometries between calls
+impossible.
+
+This comparison charges only calls to the oracle. The isometries between calls
 are free, and {name}`grover` is a noncomputable mathematical construction.
 So this is a tight theorem about **query complexity**, not by itself a
 uniform-circuit or wall-clock implementation theorem. It also does not rule out
