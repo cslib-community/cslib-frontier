@@ -147,8 +147,59 @@ For a PR that changes modules under `CslibFrontier/`, the approval must also lea
 naming a head whose verdict does. Verdicts posted before 2026-12-07 are exempt. The `Proofs:` answers
 on the way must name every proof over 60 lines that the PR adds or lengthens, unless the whole
 verdict was posted before 2026-12-14; `python3 -B scripts/proof_lengths.py --base origin/main` lists
-them. When a restack keeps
-an approval, the non-author who ran `check_restack.py` posts the `Scope: restack of` verdict.
+them. The queue checks the same proof lengths against GitHub's merge base and the approved
+commit. It reads available Git objects in batches and asks GitHub for any missing or unverifiable
+file. Local edits do not affect the check. When a restack keeps an approval, the non-author who
+ran `check_restack.py` posts the `Scope: restack of` verdict.
+
+### Repair bump/next daily and land weekly
+
+The daily job checks the previous head before starting Lean CI on the new one.
+The [completion reporter](../../.github/workflows/bump-ci-result.yml) checks the live head
+and latest attempt again after collecting diagnostics. It reports failures in the same issue
+and can close a CI-only report on success. Pin, push, merge and tag problems stay with the
+daily job. Each day one tender checks the result when Lean CI finishes. The
+first full `python3 scripts/tender_report.py` sweep after 11:00 UTC is a useful fallback. Compare
+`bump/next health` and any open "ci: bump/next needs attention" issue with the live head.
+
+```bash
+gh api repos/cslib-community/cslib-frontier/branches/bump%2Fnext --jq .commit.sha
+gh run list -R cslib-community/cslib-frontier -w lean_action_ci.yml --branch bump/next \
+  --event workflow_dispatch --limit 5 --json headSha,status,conclusion,url
+```
+
+- Match the latest attempt to that SHA. If it is running, return on completion. If the branch
+  did not advance or a run is missing, inspect `bump-next.yml` for conflicts, pin or push failures
+  and pending documentation tags. If the job finished without starting Lean CI on a changed
+  head, dispatch `lean_action_ci.yml` on `bump/next` after confirming no run is pending.
+  A green run on the same pins as `main` needs no upgrade PR.
+- For a failed build, check existing claims and PRs. Claim one unowned cause in the tracking
+  issue or, if none exists yet, in a repair PR. Direct pushes need a claim in the tracking
+  issue. If a missing import blocks many modules, repair it first. Search for other callers of
+  the changed API and rebuild them to expose errors and warnings hidden by failed imports.
+  Split independent fixes into small PRs and recheck the combined branch.
+  Follow the [branch rules](../../policy/build-and-files.md#the-bumpnext-branch). Only the job
+  moves pins. Maintainers and agents working under their accounts can push repairs. Other
+  contributors send Lean-only PRs into `bump/next` for a maintainer to read and merge.
+  After a repair push, check the new SHA and dispatch any missing run as above.
+- Aim to land a tested upgrade each week and promptly after a Lean release once tags are ready.
+  Check early in the week. If blocked, keep repairing daily, check again within 48 hours
+  and retry as soon as the blocker clears. Keep the queue open during repairs.
+
+On any day the branch is green, check whether a small CSLib update can land early.
+Compare the toolchain and resolved dependencies with current `main`. Yesterday's attempt
+may already include an unlanded Mathlib or Lean change. If only CSLib advanced, the
+documentation pins are ready and the new build published a readable cache, prepare the
+upgrade that day. Follow the same adaptation, maintainer sign-off, review and queue rules.
+The [ordinary cache reader](../../scripts/cache/README.md) can reuse unchanged modules
+across CSLib revisions. The Actions fallback needs identical pins. [Count Lake unpacks and rebuilds](../../scripts/cache/README.md#the-bumpnext-bucket)
+in each completed job to see how much work the cache saved.
+
+While the repaired branch builds, validate the upgrade PR against current `main` locally.
+To avoid a second cold build, check that `publish-bump-cache` succeeded for the matching pins
+and that a CI reader can fetch the mapping and a referenced archive. If a read returns 403,
+report it to a maintainer using the [cache runbook](../../scripts/cache/README.md#the-bumpnext-bucket).
+Check the restore step in the PR and merge group. Cache misses cost time and never waive checks.
 
 A dependency upgrade PR into `main` (from a same-repo branch such as `bump/next`) stays on the
 ordinary PR runner while restoring `bump/next`'s published cache (as does its merge-queue build),
@@ -157,12 +208,6 @@ and lands under a queue freeze started before the final catch-up merge, through 
 `python3 scripts/validate_bump.py <PR> <head>` checks its head on current `main` locally and
 reports the commit, head and tree it checked, changing nothing on GitHub
 ([Landing a pin bump](../../policy/build-and-files.md#landing-a-pin-bump)).
-Between upgrades, the daily job keeps `bump/next` at `main` plus the next cslib pin, draining
-`bump/next` into `main` on a weekly cadence (and promptly after each Lean toolchain release).
-Maintainers, and agents working under their accounts, repair it by pushing to the branch; anyone
-else sends a pull request into it that a maintainer merges. What needs a person is in the open
-issue "ci: bump/next needs attention" ([policy](../../policy/build-and-files.md#the-bumpnext-branch)),
-and `python3 scripts/tender_report.py` surfaces `bump/next` health at the top of every full report.
 
 For a dependency upgrade, a tender holding several approved heads can start one watcher at the
 first new-pin `main` commit. Supply the individual PR numbers and the SHAs their reviews cover:
