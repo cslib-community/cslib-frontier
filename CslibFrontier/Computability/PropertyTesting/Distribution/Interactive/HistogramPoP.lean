@@ -15,6 +15,7 @@ public import CslibFrontier.Probability.Product.Estimator
 public import Mathlib.Data.Set.Card
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.Concentration
+import CslibFrontier.Probability.IID.Block
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event -- shake: keep
@@ -105,11 +106,12 @@ label-invariant and unseen-batch paradigm of [HermanRothblum2022] and the defini
 
 Reuses `CslibFrontier.Computability.PropertyTesting.Distribution.ClosenessCollision`,
 `CslibFrontier.Computability.PropertyTesting.Distribution.UniformityCollision`,
-`CslibFrontier.Probability.Concentration`, `CslibFrontier.Probability.IID.Event`,
-`CslibFrontier.Probability.PMF.Bind`, `CslibFrontier.Probability.PMF.Event`,
-`CslibFrontier.Probability.PMF.EventBind`, `CslibFrontier.Probability.PMF.EventCalculus`,
-and `CslibFrontier.Probability.Product.Estimator` (authors: Josha Dekker, Devon Tuma,
-Kexing Ying, Karn Seth, Renfei Zhou, Samuel Schlesinger).
+`CslibFrontier.Probability.Concentration`, `CslibFrontier.Probability.IID.Block`,
+`CslibFrontier.Probability.IID.Event`, `CslibFrontier.Probability.PMF.Bind`,
+`CslibFrontier.Probability.PMF.Event`, `CslibFrontier.Probability.PMF.EventBind`,
+`CslibFrontier.Probability.PMF.EventCalculus`, and `CslibFrontier.Probability.Product.Estimator`
+(authors: Christian Reitwiessner, Josha Dekker, Devon Tuma, Kexing Ying, Karn Seth, Renfei Zhou,
+Samuel Schlesinger).
 -/
 
 public section
@@ -562,23 +564,6 @@ visible batch, the unseen batch, and the prover's response. -/
     accept (fun i => x (Fin.castAdd m₂ i)) (fun j => x (Fin.natAdd m₁ j))
       (unseenBatchProverMsg τ)
 
-/-- Splitting `m₁ + m₂` independent draws into independent prefix and suffix blocks via
-`Fin.append`. -/
-private theorem iid_add_eq_bind_append {α : Type u} (p : PMF α) (m₁ m₂ : ℕ) :
-    iid p (m₁ + m₂) = (iid p m₁).bind fun x₁ => (iid p m₂).map (Fin.append x₁) := by
-  ext x
-  rw [PMF.bind_apply, tsum_eq_single (fun i : Fin m₁ => x (Fin.castAdd m₂ i))]
-  · rw [PMF.map_apply, tsum_eq_single (fun j : Fin m₂ => x (Fin.natAdd m₁ j))]
-    · have happ : Fin.append (fun i : Fin m₁ => x (Fin.castAdd m₂ i))
-          (fun j : Fin m₂ => x (Fin.natAdd m₁ j)) = x :=
-        funext fun k => Fin.addCases (fun _ => by simp) (fun _ => by simp) k
-      simp only [happ, ↓reduceIte, iid_apply, Fin.prod_univ_add]
-    · exact fun x₂ hx₂ => ite_eq_right fun h => hx₂ (funext fun j => by
-        simpa using (congrFun h (Fin.natAdd m₁ j)).symm)
-  · intro x₁ hx₁
-    rw [PMF.map_apply, tsum_eq_zero_iff.mpr fun x₂ => ite_eq_right fun h => hx₁ (funext fun i => by
-      simpa using (congrFun h (Fin.castAdd m₂ i)).symm), mul_zero]
-
 /-- Fixed-event two-sided Hoeffding bound on `empiricalFrequency` over `m₂` i.i.d. draws. -/
 private theorem iid_empiricalFrequency_far_le {α : Type}
     (p : PMF α) (m₂ : ℕ) (A : Set α) [DecidablePred (· ∈ A)] {δ : ℝ} (hδ : 0 ≤ δ) :
@@ -635,7 +620,7 @@ theorem unseenBatch_hoeffding_bound {α M : Type}
         (iid p m₂).map fun x₂ => ⟨Fin.append x₁ x₂, (), τ⟩
   have hview : (unseenBatchVerifier α M m₁ m₂ accept).view p P = d := by
     dsimp only [DistVerifier.view, unseenBatchVerifier, d]
-    simp only [PMF.pure_bind, iid_add_eq_bind_append, PMF.bind_bind,
+    simp only [PMF.pure_bind, Cslib.Probability.PMF.iid_add_eq_bind_append, PMF.bind_bind,
       Function.comp_def, Fin.append_left, PMF.map]
     exact congrArg (iid p m₁).bind (funext fun x₁ =>
       PMF.bind_comm (iid p m₂) (runInteraction (unseenBatchSpec α M m₁) P (x₁, fun _ => ())) _)
