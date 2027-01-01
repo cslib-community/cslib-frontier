@@ -855,23 +855,25 @@ public theorem airom_saltedSymEncRealRand_le {S q T P : ℕ}
     (fun _ hB => (isQueryBounded_saltedSymEncRandExp hB).mono (Nat.le_add_right _ _))
     A hA hP hslack fun O σ => bfrom_saltedSymEncRealRand_le O (A.online σ) (hA.online_bounded σ)
 
-/-- **Balanced Square-Root `AI-ROM` IND$-CPA Bound.** -/
-public theorem airom_saltedSymEncRealRand_le_sqrt {S q T : ℕ}
-    (A : AIROMAdversary (Salt × K × N) (BitString mLen) S
-      (Salt × Option (State × N × BitString mLen)) ((BitString mLen × State) ⊕ Bool))
-    (hA : A.IsQueryBounded T) {slack : ℝ} (hslack : 0 < slack) :
+private theorem airom_sqrt_of_exp_le {S q T Scard Kcard Ncard : ℕ} {c slack adv : ℝ}
+    (hScard : 0 < Scard) (hKcard : 0 < Kcard) (hslack : 0 < slack)
+    (hbd : ∀ P : ℕ, 1 ≤ P →
+      adv ≤ (P : ℝ) / ((Scard : ℝ) * (Kcard : ℝ)) +
+        c * (((q + 1) * T : ℕ) : ℝ) / (Kcard : ℝ) + (q.choose 2 : ℝ) / (Ncard : ℝ) +
+        2 * (1 - Real.exp
+          (-(Real.log 2 * ((S : ℝ) + slack) * (((q + 1) * T + q : ℕ) : ℝ) / (P : ℝ)))) +
+        (2 : ℝ) ^ (-slack)) :
     let T_exp : ℝ := (((q + 1) * T + q : ℕ) : ℝ)
-    let SK : ℝ := (Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)
-    (Game.advantage (saltedSymEncRealGame q A) (saltedSymEncRandGame q A) : ℝ) ≤
-      (1 + 2 * Real.log 2) * Real.sqrt (((S : ℝ) + slack) * T_exp / SK) +
-        1 / SK + (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
-        (q.choose 2 : ℝ) / (Fintype.card N : ℝ) + (2 : ℝ) ^ (-slack) := by
+    let SK : ℝ := (Scard : ℝ) * (Kcard : ℝ)
+    adv ≤ (1 + 2 * Real.log 2) * Real.sqrt (((S : ℝ) + slack) * T_exp / SK) +
+      1 / SK + c * (((q + 1) * T : ℕ) : ℝ) / (Kcard : ℝ) +
+      (q.choose 2 : ℝ) / (Ncard : ℝ) + (2 : ℝ) ^ (-slack) := by
   intro T_exp SK
   set num : ℝ := ((S : ℝ) + slack) * T_exp
   set P : ℕ := max 1 (Nat.ceil (Real.sqrt (num * SK)))
   have hSK_pos : 0 < SK := by positivity
   have hnum_nn : 0 ≤ num := by positivity
-  have h1 := airom_saltedSymEncRealRand_le (q := q) (P := P) A hA (le_max_left _ _) hslack
+  have h1 := hbd P (le_max_left _ _)
   have hlin : 1 - Real.exp (-(Real.log 2 * ((S : ℝ) + slack) * T_exp / (P : ℝ))) ≤
       Real.log 2 * num / (P : ℝ) := by
     have h := Real.add_one_le_exp (-(Real.log 2 * num / (P : ℝ)))
@@ -914,6 +916,21 @@ public theorem airom_saltedSymEncRealRand_le_sqrt {S q T : ℕ}
         _ ≤ 2 * Real.log 2 * Real.sqrt (num / SK) := by gcongr
   linarith
 
+/-- **Balanced Square-Root `AI-ROM` IND$-CPA Bound.** -/
+public theorem airom_saltedSymEncRealRand_le_sqrt {S q T : ℕ}
+    (A : AIROMAdversary (Salt × K × N) (BitString mLen) S
+      (Salt × Option (State × N × BitString mLen)) ((BitString mLen × State) ⊕ Bool))
+    (hA : A.IsQueryBounded T) {slack : ℝ} (hslack : 0 < slack) :
+    let T_exp : ℝ := (((q + 1) * T + q : ℕ) : ℝ)
+    let SK : ℝ := (Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)
+    (Game.advantage (saltedSymEncRealGame q A) (saltedSymEncRandGame q A) : ℝ) ≤
+      (1 + 2 * Real.log 2) * Real.sqrt (((S : ℝ) + slack) * T_exp / SK) +
+        1 / SK + (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
+        (q.choose 2 : ℝ) / (Fintype.card N : ℝ) + (2 : ℝ) ^ (-slack) := by
+  simpa only [one_mul] using
+    airom_sqrt_of_exp_le (c := 1) Fintype.card_pos Fintype.card_pos hslack fun P hP => by
+      simpa only [one_mul] using airom_saltedSymEncRealRand_le (q := q) (P := P) A hA hP hslack
+
 /-- **AI-ROM Salted Encryption Left-vs-Right IND-CPA Bound.** -/
 public theorem airom_saltedSymEncLR_le {S q T P : ℕ}
     (A : AIROMAdversary (Salt × K × N) (BitString mLen) S
@@ -937,51 +954,37 @@ end MainBounds
 /-! ### Asymptotic `AI-ROM` Security -/
 
 private theorem airom_asymp_step {S q T Scard Kcard Ncard n : ℕ} {c adv : ℝ}
-    (hc : 0 ≤ c) (hS_pos : 0 < Scard)
-    (hSK : (S + n + 1) * ((q + 1) * T + q) * 2 ^ (2 * n) ≤ Scard * Kcard)
-    (hK : 2 ^ n ≤ Kcard) (hN : 2 ^ n ≤ Ncard)
+    (hc : 0 ≤ c) (hS_pos : 0 < Scard) (hK : 2 ^ n ≤ Kcard) (hN : 2 ^ n ≤ Ncard)
     (hbd : ∀ P : ℕ, 1 ≤ P →
-      adv ≤ (P : ℝ) / ((Scard * Kcard : ℕ) : ℝ) + c * (((q + 1) * T : ℕ) : ℝ) / (Kcard : ℝ) +
-        (q.choose 2 : ℝ) / (Ncard : ℝ) +
+      adv ≤ (P : ℝ) / ((Scard : ℝ) * (Kcard : ℝ)) +
+        c * (((q + 1) * T : ℕ) : ℝ) / (Kcard : ℝ) + (q.choose 2 : ℝ) / (Ncard : ℝ) +
         2 * (1 - Real.exp
-          (-(Real.log 2 * ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (((q + 1) * T + q : ℕ) : ℝ) / (P : ℝ)))) +
+          (-(Real.log 2 * ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (((q + 1) * T + q : ℕ) : ℝ) /
+            (P : ℝ)))) +
         (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ))) :
-    adv ≤ (((3 : ℝ) + c * ((q + 1) * T : ℕ) + (q * q : ℕ)) / (2 : ℝ) ^ n) +
+    adv ≤ 3 * Real.sqrt (((S : ℝ) / ((Scard : ℝ) * (Kcard : ℝ)) +
+        ((n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n) * (((q + 1) * T + q : ℕ) : ℝ)) +
+      (1 + c * ((q + 1) * T : ℕ) + (q * q : ℕ)) / (2 : ℝ) ^ n +
       ((2 : ℝ) ^ (n + 1))⁻¹ := by
-  set T_exp : ℕ := (q + 1) * T + q
-  set P : ℕ := max 1 ((S + n + 1) * T_exp * 2 ^ n)
   have hK_pos : 0 < Kcard := Nat.lt_of_lt_of_le (by positivity) hK
-  have h1 := hbd P (le_max_left _ _)
-  have hlin : 1 - Real.exp (-(Real.log 2 * ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (T_exp : ℝ) / (P : ℝ))) ≤
-      Real.log 2 * ((S + n + 1 : ℕ) : ℝ) * (T_exp : ℝ) / (P : ℝ) := by
-    have h := Real.add_one_le_exp (-(Real.log 2 * ((S + n + 1 : ℕ) : ℝ) * (T_exp : ℝ) / (P : ℝ)))
-    rw [show (S : ℝ) + ((n + 1 : ℕ) : ℝ) = ((S + n + 1 : ℕ) : ℝ) by
-      push_cast
-      ring]
-    linarith
-  have hterm1 : (P : ℝ) / ((Scard * Kcard : ℕ) : ℝ) ≤ 1 / (2 : ℝ) ^ n := by
-    rw [div_le_div_iff₀ (by exact_mod_cast Nat.mul_pos hS_pos hK_pos) (by positivity), one_mul]
-    have hP_le : P * 2 ^ n ≤ Scard * Kcard := by
-      rw [show P = max 1 ((S + n + 1) * T_exp * 2 ^ n) from rfl, max_mul, one_mul]
-      exact max_le (hK.trans (Nat.le_mul_of_pos_left _ hS_pos))
-        (by simpa only [mul_assoc, ← pow_add, two_mul] using hSK)
-    exact_mod_cast hP_le
-  have hterm2 : 2 * (Real.log 2 * ((S + n + 1 : ℕ) : ℝ) * (T_exp : ℝ) / (P : ℝ)) ≤
-      2 / (2 : ℝ) ^ n := by
-    by_cases hT0 : T_exp = 0
-    · rw [hT0, Nat.cast_zero, mul_zero, zero_div, mul_zero]
-      positivity
-    · have hP_ge : (((S + n + 1) * T_exp * 2 ^ n : ℕ) : ℝ) ≤ (P : ℝ) := by
-        exact_mod_cast le_max_right 1 _
-      have hlog_le : Real.log 2 ≤ 1 := by
-        linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)]
-      have hden_pos : (0 : ℝ) < (((S + n + 1) * T_exp * 2 ^ n : ℕ) : ℝ) := by
-        exact_mod_cast Nat.mul_pos (Nat.mul_pos (by omega) (Nat.pos_of_ne_zero hT0)) (by positivity)
-      refine (mul_le_mul_of_nonneg_left (div_le_div₀ (by positivity)
-        (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right hlog_le (by positivity))
-          (by positivity)) hden_pos hP_ge) (by positivity)).trans_eq ?_
-      push_cast at hden_pos ⊢
-      field_simp [hden_pos.ne']
+  have hsqrt := airom_sqrt_of_exp_le hS_pos hK_pos (by positivity : (0 : ℝ) < ((n + 1 : ℕ) : ℝ)) hbd
+  dsimp only at hsqrt
+  have hSK_ge : (2 : ℝ) ^ n ≤ (Scard : ℝ) * (Kcard : ℝ) := by
+    exact_mod_cast hK.trans (Nat.le_mul_of_pos_left Kcard hS_pos)
+  have hlog : 1 + 2 * Real.log 2 ≤ 3 := by
+    linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)]
+  have hrad : ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (((q + 1) * T + q : ℕ) : ℝ) /
+      ((Scard : ℝ) * (Kcard : ℝ)) ≤
+      ((S : ℝ) / ((Scard : ℝ) * (Kcard : ℝ)) + ((n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n) *
+        (((q + 1) * T + q : ℕ) : ℝ) := by
+    rw [add_mul, add_div, mul_div_right_comm, mul_div_right_comm, ← add_mul]
+    gcongr
+  have ht_sqrt : (1 + 2 * Real.log 2) * Real.sqrt (((S : ℝ) + ((n + 1 : ℕ) : ℝ)) *
+      (((q + 1) * T + q : ℕ) : ℝ) / ((Scard : ℝ) * (Kcard : ℝ))) ≤
+      3 * Real.sqrt (((S : ℝ) / ((Scard : ℝ) * (Kcard : ℝ)) +
+        ((n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n) * (((q + 1) * T + q : ℕ) : ℝ)) :=
+    mul_le_mul hlog (Real.sqrt_le_sqrt hrad) (Real.sqrt_nonneg _) (by norm_num)
+  have h1_le : 1 / ((Scard : ℝ) * (Kcard : ℝ)) ≤ 1 / (2 : ℝ) ^ n := by gcongr
   have hK_le : c * (((q + 1) * T : ℕ) : ℝ) / (Kcard : ℝ) ≤
       c * (((q + 1) * T : ℕ) : ℝ) / (2 : ℝ) ^ n := by
     gcongr
@@ -992,10 +995,10 @@ private theorem airom_asymp_step {S q T Scard Kcard Ncard n : ℕ} {c adv : ℝ}
       exact (Nat.div_le_self _ _).trans (Nat.mul_le_mul_left q (Nat.sub_le q 1))
     exact (div_le_div_of_nonneg_right (by exact_mod_cast hch) (by positivity)).trans
       (div_le_div_of_nonneg_left (by positivity) (by positivity) (by exact_mod_cast hN))
-  rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at h1
-  linarith [show 1 / (2 : ℝ) ^ n + 2 / (2 : ℝ) ^ n +
-    c * (((q + 1) * T : ℕ) : ℝ) / (2 : ℝ) ^ n + ((q * q : ℕ) : ℝ) / (2 : ℝ) ^ n =
-    ((3 : ℝ) + c * ((q + 1) * T : ℕ) + (q * q : ℕ)) / (2 : ℝ) ^ n by ring]
+  rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hsqrt
+  linarith [show 1 / (2 : ℝ) ^ n + c * (((q + 1) * T : ℕ) : ℝ) / (2 : ℝ) ^ n +
+      ((q * q : ℕ) : ℝ) / (2 : ℝ) ^ n =
+      (1 + c * ((q + 1) * T : ℕ) + (q * q : ℕ)) / (2 : ℝ) ^ n by ring]
 
 section Asymptotic
 
@@ -1007,9 +1010,8 @@ variable {Salt K N State : ℕ → Type} {mLen S q T : ℕ → ℕ}
 /-- **Asymptotic `AI-ROM` IND$-CPA Security.** -/
 public theorem negligible_airom_saltedSymEncRealRand
     (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
-    (hSK : ∀ᶠ n in Filter.atTop,
-      (S n + n + 1) * ((q n + 1) * T n + q n) * 2 ^ (2 * n) ≤
-        Fintype.card (Salt n) * Fintype.card (K n))
+    (hSK : Negligible (fun n => (S n : ℝ≥0) /
+      ((Fintype.card (Salt n) : ℝ≥0) * (Fintype.card (K n) : ℝ≥0))))
     (hK : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (K n))
     (hN : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (N n))
     (A : ∀ n, AIROMAdversary (Salt n × K n × N n) (BitString (mLen n)) (S n)
@@ -1018,31 +1020,37 @@ public theorem negligible_airom_saltedSymEncRealRand
     (hA : ∀ n, (A n).IsQueryBounded (T n)) :
     Negligible (fun n => Game.advantage (saltedSymEncRealGame (q n) (A n))
       (saltedSymEncRandGame (q n) (A n))) := by
-  let poly : ℕ → ℕ := fun n => 3 + (q n + 1) * T n + q n * q n
-  have hpoly : PolynomiallyBounded poly :=
-    ((PolynomiallyBounded.const 3).add ((hq.add (.const 1)).mul hT)).add (hq.mul hq)
+  let poly1 : ℕ → ℕ := fun n => (q n + 1) * T n + q n
+  let poly2 : ℕ → ℕ := fun n => 1 + (q n + 1) * T n + q n * q n
+  have hpoly1 : PolynomiallyBounded poly1 := ((hq.add (.const 1)).mul hT).add hq
+  have hpoly2 : PolynomiallyBounded poly2 :=
+    ((PolynomiallyBounded.const 1).add ((hq.add (.const 1)).mul hT)).add (hq.mul hq)
   have hle : ∀ᶠ n in Filter.atTop,
       (Game.advantage (saltedSymEncRealGame (q n) (A n))
         (saltedSymEncRandGame (q n) (A n)) : ℝ) ≤
-      (poly n : ℝ) / (2 : ℝ) ^ n + ((2 : ℝ) ^ (n + 1))⁻¹ := by
-    filter_upwards [hSK, hK, hN] with n hSKn hKn hRn
+      3 * Real.sqrt (((S n : ℝ) / ((Fintype.card (Salt n) : ℝ) * (Fintype.card (K n) : ℝ)) +
+          ((n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n) * (poly1 n : ℝ)) +
+        (poly2 n : ℝ) / (2 : ℝ) ^ n + ((2 : ℝ) ^ (n + 1))⁻¹ := by
+    filter_upwards [hK, hN] with n hKn hRn
     exact (airom_asymp_step (c := 1) zero_le_one Fintype.card_pos
-      hSKn hKn hRn fun P hP => by
+      hKn hRn fun P hP => by
         simpa only [Nat.cast_mul, one_mul] using
           airom_saltedSymEncRealRand_le (q := q n) (P := P) (A n) (hA n) hP
             (slack := ((n + 1 : ℕ) : ℝ)) (by positivity)).trans_eq
       (by
-        simp only [poly]
+        simp only [poly1, poly2]
         push_cast
         ring)
+  have hSK' : Negligible (fun n => (S n : ℝ≥0) /
+      ((Fintype.card (Salt n) * Fintype.card (K n) : ℕ) : ℝ≥0)) := by
+    simpa only [Nat.cast_mul] using hSK
   negligible eventually hle
 
 /-- **Asymptotic `AI-ROM` Left-vs-Right IND-CPA Security.** -/
 public theorem negligible_airom_saltedSymEncLR
     (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
-    (hSK : ∀ᶠ n in Filter.atTop,
-      (S n + n + 1) * ((q n + 1) * T n + q n) * 2 ^ (2 * n) ≤
-        Fintype.card (Salt n) * Fintype.card (K n))
+    (hSK : Negligible (fun n => (S n : ℝ≥0) /
+      ((Fintype.card (Salt n) : ℝ≥0) * (Fintype.card (K n) : ℝ≥0))))
     (hK : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (K n))
     (hN : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (N n))
     (A : ∀ n, AIROMAdversary (Salt n × K n × N n) (BitString (mLen n)) (S n)
@@ -1051,25 +1059,52 @@ public theorem negligible_airom_saltedSymEncLR
     (hA : ∀ n, (A n).IsQueryBounded (T n)) :
     Negligible (fun n => Game.advantage (saltedSymEncLRGame (q n) false (A n))
       (saltedSymEncLRGame (q n) true (A n))) := by
-  let poly : ℕ → ℕ := fun n => 3 + 2 * ((q n + 1) * T n) + q n * q n
-  have hpoly : PolynomiallyBounded poly :=
-    ((PolynomiallyBounded.const 3).add
+  let poly1 : ℕ → ℕ := fun n => (q n + 1) * T n + q n
+  let poly2 : ℕ → ℕ := fun n => 1 + 2 * ((q n + 1) * T n) + q n * q n
+  have hpoly1 : PolynomiallyBounded poly1 := ((hq.add (.const 1)).mul hT).add hq
+  have hpoly2 : PolynomiallyBounded poly2 :=
+    ((PolynomiallyBounded.const 1).add
       ((PolynomiallyBounded.const 2).mul ((hq.add (.const 1)).mul hT))).add (hq.mul hq)
   have hle : ∀ᶠ n in Filter.atTop,
       (Game.advantage (saltedSymEncLRGame (q n) false (A n))
         (saltedSymEncLRGame (q n) true (A n)) : ℝ) ≤
-      (poly n : ℝ) / (2 : ℝ) ^ n + ((2 : ℝ) ^ (n + 1))⁻¹ := by
-    filter_upwards [hSK, hK, hN] with n hSKn hKn hRn
+      3 * Real.sqrt (((S n : ℝ) / ((Fintype.card (Salt n) : ℝ) * (Fintype.card (K n) : ℝ)) +
+          ((n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n) * (poly1 n : ℝ)) +
+        (poly2 n : ℝ) / (2 : ℝ) ^ n + ((2 : ℝ) ^ (n + 1))⁻¹ := by
+    filter_upwards [hK, hN] with n hKn hRn
     exact (airom_asymp_step (c := 2) zero_le_two Fintype.card_pos
-      hSKn hKn hRn fun P hP => by
+      hKn hRn fun P hP => by
         simpa only [Nat.cast_mul, mul_div_assoc] using
           airom_saltedSymEncLR_le (q := q n) (P := P) (A n) (hA n) hP
             (slack := ((n + 1 : ℕ) : ℝ)) (by positivity)).trans_eq
       (by
-        simp only [poly]
+        simp only [poly1, poly2]
         push_cast
         ring)
+  have hSK' : Negligible (fun n => (S n : ℝ≥0) /
+      ((Fintype.card (Salt n) * Fintype.card (K n) : ℕ) : ℝ≥0)) := by
+    simpa only [Nat.cast_mul] using hSK
   negligible eventually hle
+
+private example {State : ℕ → Type} {mLen : ℕ → ℕ}
+    (A : ∀ n, AIROMAdversary (BitString n × BitString n × BitString n) (BitString (mLen n)) 0
+      (BitString n × Option (State n × BitString n × BitString (mLen n)))
+      ((BitString (mLen n) × State n) ⊕ Bool))
+    (hA : ∀ n, (A n).IsQueryBounded 0) :
+    Negligible (fun n => Game.advantage (saltedSymEncRealGame 1 (A n))
+      (saltedSymEncRandGame 1 (A n))) :=
+  negligible_airom_saltedSymEncRealRand (by fun_prop) (by fun_prop) (by simp)
+    (.of_forall fun n => by simp [BitString]) (.of_forall fun n => by simp [BitString]) A hA
+
+private example {State : ℕ → Type} {mLen : ℕ → ℕ}
+    (A : ∀ n, AIROMAdversary (BitString n × BitString n × BitString n) (BitString (mLen n)) 0
+      (BitString n × Option (State n × BitString n × BitString (mLen n)))
+      (((BitString (mLen n) × BitString (mLen n)) × State n) ⊕ Bool))
+    (hA : ∀ n, (A n).IsQueryBounded 0) :
+    Negligible (fun n => Game.advantage (saltedSymEncLRGame 1 false (A n))
+      (saltedSymEncLRGame 1 true (A n))) :=
+  negligible_airom_saltedSymEncLR (by fun_prop) (by fun_prop) (by simp)
+    (.of_forall fun n => by simp [BitString]) (.of_forall fun n => by simp [BitString]) A hA
 
 end Asymptotic
 

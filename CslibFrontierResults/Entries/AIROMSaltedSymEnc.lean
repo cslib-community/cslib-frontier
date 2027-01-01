@@ -54,7 +54,7 @@ register_result "airom-salted-symenc-indcpa" where
     airom_to_bfrom_distinguish_exp_of_le gives concrete (S, T)-AI-ROM bounds (including the \
     balanced square-root choice of P) and asymptotic Negligible security for polynomially bounded \
     (q, T) (where T n is the per-round RO query budget) when \
-    (S n + n + 1) * ((q n + 1) * T n + q n) * 2 ^ (2 * n) <= |Salt n| * |K n|, \
+    Negligible (fun n => (S n : NNReal) / (|Salt n| * |K n|)), \
     2 ^ n <= |K n|, and 2 ^ n <= |N n|. Finally, unsaltedSymEncMajAdversary (zero RO queries, \
     one encryption query, S >= |N| advice bits storing the majority first bit over K = Fin 3) \
     achieves exact advantage 1 / 4 (real-vs-random) and 1 / 2 (left-vs-right) without salt, \
