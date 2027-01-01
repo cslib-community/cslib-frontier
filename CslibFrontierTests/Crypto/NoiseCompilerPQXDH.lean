@@ -31,12 +31,15 @@ Kernel-checked (`decide` / `decide +kernel` / `rfl`, zero `native_decide`) test 
      on a concrete `ZMod 7` test scheme.
    * Concrete executable parity between `NoiseCompilerScheme.ofNoiseXXScheme` + `runPattern` and
      `NoiseXXScheme.honestExec`.
-   * Concrete `NK` initiator-key independence (`peerStatic = none`) and concrete interactive
-     `writeMessage`/`readMessage` omitted-`MixHash` transcript-binding separation on `Noise_XX`.
+   * Concrete `NK` initiator-key independence (`peerStatic = none`), concrete interactive
+     `writeMessage`/`readMessage` omitted-`MixHash` transcript-binding separation on `Noise_XX`,
+     and positive/negative `HandshakePattern.validHandshake` regressions for pre-message
+     well-formedness, alternating sender roles, Noise Rev 34 §7.3 Rule 3, and §9.3 PSK rules.
 2. **Signal PQXDH (`Spec`, RFC 7748 Sections 5 and 6.1, RFC 5869 Sections 2.2-2.3, Signal PQXDH
    Revision 3 Sections 3.3-3.4)**:
-   * Canonical framing lengths (`pqxdhCurve25519Prefix`, `pqxdhDefaultSalt`, `pqxdhDefaultInfo`,
-     `pqxdhAD`, 160-byte 3-DH and 192-byte 4-DH `pqxdhKeyMaterial`).
+   * Framing lengths (`pqxdhCurve25519Prefix`, `pqxdhDefaultSalt`, `pqxdhAD`, 160-byte 3-DH and
+     192-byte 4-DH `pqxdhKeyMaterial`, and the example SHA-256 `info` string `pqxdhDefaultInfo`),
+     plus custom implementer `info`-string agreement and domain-separation checks.
    * Exact 32-byte `HKDF-SHA-256` Signal PQXDH shared-secret test vectors (`pqxdhDeriveSK`) for
      both 3-DH and 4-DH modes verified directly in the Lean kernel (`decide +kernel`), plus
      AD identity separation and 1-bit tamper sensitivity on both classical (`OPK_B`) and
@@ -69,8 +72,10 @@ Kernel-checked (`decide` / `decide +kernel` / `rfl`, zero `native_decide`) test 
    * Negative boundary witnesses: fixed-group `ZMod 7` brute-force `IsPPTOn` collapse (paired with
      constant-group `not_schnorrGroups_ddh_const_d23`), constant-KDF hybrid and
      `*InitiatorExperiment` key-indistinguishability advantage `1 / 2`, reject-all `sig.verify`
-     initiator-experiment advantage `1`, and positive distinguishing advantage when `initCiphertext`
-     is exposed alongside `challengeKey`.
+     initiator-experiment advantage `1`, positive distinguishing advantage when `initCiphertext`
+     is exposed alongside `challengeKey`, and pinned `expectedIKB` / `expectedPKSig` bundle
+     verification positive and negative witnesses (including active MITM `ikBPub` substitution
+     rejection alongside `pqxdh_honest_agreement` and `pqxdhBundleAuthExperiment`).
 -/
 
 -- This test module exports no public declarations.
@@ -499,6 +504,127 @@ theorem noise_securityProfile_boundaries_concrete :
     pBad.securityProfile = none := by
   decide
 
+/-- Positive and negative `HandshakePattern.validHandshake` regressions (Noise Rev 34 §§7.1, 7.3,
+7.4, 9.3, 10.2):
+1. Positive: canonical `XX`/`IK`/`NK`/`IKpsk2`, one-way `N`/`K`/`X` (`X` has
+   `forwardSecrecy = false`), one-way PSK `Npsk0`, 1-flight fallback `NNfallback`/`INfallback`,
+   and a 2-flight `[.e, .s]` fallback pattern all pass `validHandshake = true` with honest
+   `runPattern` agreement on `X`, `Npsk0`, and `INfallback`.
+2. Negative: duplicate/reversed pre-messages (`pDupPre`, `pDupPreResp`, `pRevPre`), consecutive
+   same-role flights (`pNonAlt`, `pNonAltResp`), responder-first non-fallback (`pRespFirst`),
+   Noise Rev 34 §7.3 Rule 3 violations (`pStaticOnly` whose flight-1 `writeMessage` encrypts its
+   trailing payload under `ss` at nonce 0, `pEncSBeforeEE` encrypting `.s` after `es` before `ee`,
+   `pBadTransport` and 1-flight fallback `pINFallbackNoEE` failing `transportEncryptValid` for
+   initiator `se` without `ee`, and ablated `noisePatternIKNoEE`), and §9.3 PSK-without-`e`
+   violations (`pPskNoE`, `pPskSBeforeE`, and 1-flight fallback `pBadFallbackPSK` failing
+   `transportEncryptValid` for initiator without `e`) all yield `validHandshake = false` and
+   `securityProfile = none`. -/
+theorem noise_validHandshake_regression :
+    let noiseN : HandshakePattern :=
+      ⟨"N", [], [.s], [⟨.initiator, [.e, .es]⟩], false⟩
+    let noiseK : HandshakePattern :=
+      ⟨"K", [.s], [.s], [⟨.initiator, [.e, .es, .ss]⟩], false⟩
+    let noiseX : HandshakePattern :=
+      ⟨"X", [], [.s], [⟨.initiator, [.e, .es, .s, .ss]⟩], false⟩
+    let noiseNpsk0 : HandshakePattern :=
+      ⟨"Npsk0", [], [.s], [⟨.initiator, [.psk, .e, .es]⟩], true⟩
+    let nnFallback : HandshakePattern :=
+      ⟨"NNfallback", [.e], [], [⟨.responder, [.e, .ee]⟩], false⟩
+    let inFallback : HandshakePattern :=
+      ⟨"INfallback", [.e, .s], [], [⟨.responder, [.e, .ee, .se]⟩], false⟩
+    let preESFallback : HandshakePattern :=
+      ⟨"preESFallback", [.e, .s], [.s],
+        [⟨.responder, [.e, .ee, .se]⟩, ⟨.initiator, [.es, .ss]⟩], false⟩
+    let pDupPre : HandshakePattern :=
+      ⟨"dupPreE", [.e, .e], [], [⟨.responder, [.e, .ee, .psk]⟩], true⟩
+    let pDupPreResp : HandshakePattern :=
+      ⟨"dupPreS", [], [.s, .s], [⟨.initiator, [.e, .es]⟩, ⟨.responder, [.e, .ee]⟩], false⟩
+    let pRevPre : HandshakePattern :=
+      ⟨"revPre", [.s, .e], [], [⟨.responder, [.e, .ee]⟩], false⟩
+    let pNonAlt : HandshakePattern :=
+      ⟨"nonAlt", [], [],
+        [⟨.initiator, [.e]⟩, ⟨.initiator, [.s]⟩, ⟨.responder, [.e, .ee, .se]⟩], false⟩
+    let pNonAltResp : HandshakePattern :=
+      ⟨"nonAltResp", [], [],
+        [⟨.initiator, [.e]⟩, ⟨.responder, [.e, .ee]⟩, ⟨.responder, [.s]⟩], false⟩
+    let pRespFirst : HandshakePattern :=
+      ⟨"respFirst", [], [], [⟨.responder, [.e]⟩, ⟨.initiator, [.e, .ee]⟩], false⟩
+    let pStaticOnly : HandshakePattern :=
+      ⟨"staticOnly", [], [.s], [⟨.initiator, [.s, .ss]⟩], false⟩
+    let pEncSBeforeEE : HandshakePattern :=
+      ⟨"encSBeforeEE", [.e], [.s],
+        [⟨.initiator, [.es]⟩, ⟨.responder, [.s, .e, .ee]⟩], false⟩
+    let pBadTransport : HandshakePattern :=
+      ⟨"badTransport", [.s], [], [⟨.initiator, [.e]⟩, ⟨.responder, [.e, .se]⟩], false⟩
+    let pPskNoE : HandshakePattern :=
+      ⟨"pskNoE", [], [], [⟨.initiator, [.psk]⟩], true⟩
+    let pPskSBeforeE : HandshakePattern :=
+      ⟨"pskSBeforeE", [], [], [⟨.initiator, [.psk, .s, .e]⟩], true⟩
+    let pINFallbackNoEE : HandshakePattern :=
+      ⟨"INfallback-noEE", [.e, .s], [], [⟨.responder, [.e, .se]⟩], false⟩
+    let pBadFallbackPSK : HandshakePattern :=
+      ⟨"badFallbackPSK", [.s], [], [⟨.responder, [.e, .psk]⟩], true⟩
+    let keys : HandshakeKeyBundle 7 Bool := ⟨2, 3, 4, 5, true⟩
+    let agreed (out : CompiledRunOutcome (ZMod 7) Bool Bool (ZMod 7 × Bool) Bool) : Bool :=
+      match out.initSession, out.respSession with
+      | some sI, some sR =>
+        decide (sI.transportKeys = sR.transportKeys ∧ sI.handshakeHash = sR.handshakeHash)
+      | _, _ => false
+    let staticOnlyEmitsPayload : Bool :=
+      let inp := HandshakeDHInputs.ofScalars testNoiseScheme.g keys
+      let st₀ := testNoiseScheme.initPreMessagesState pStaticOnly inp
+      let ksI₀ : PartyKeyState (ZMod 7) 7 := ⟨keys.sI, keys.eI, some inp.sRPub, none⟩
+      match testNoiseScheme.writeMessage false keys.psk ⟨.initiator, [.s, .ss]⟩ ksI₀ st₀ with
+      | some (msg, _) => msg.payload.isSome
+      | none => false
+    (noisePatternXX.validHandshake = true ∧
+     noisePatternIK.validHandshake = true ∧
+     noisePatternNK.validHandshake = true ∧
+     noisePatternIKpsk2.validHandshake = true) ∧
+    (noisePatternIKNoEE.validHandshake = false ∧ noisePatternIKNoEE.securityProfile = none) ∧
+    (noiseX.securityProfile = some ⟨false, true, true, true, false, true, false, false⟩) ∧
+    (noiseN.validHandshake = true ∧
+     noiseK.validHandshake = true ∧
+     noiseX.validHandshake = true ∧
+     noiseNpsk0.validHandshake = true ∧
+     nnFallback.validHandshake = true ∧
+     inFallback.validHandshake = true ∧
+     preESFallback.validHandshake = true ∧
+     agreed (testNoiseScheme.runPattern noiseX keys) = true ∧
+     agreed (testNoiseScheme.runPattern noiseNpsk0 keys) = true ∧
+     agreed (testNoiseScheme.runPattern inFallback keys) = true) ∧
+    (HandshakePattern.preMessageWellFormed pDupPre.initPreMessages = false ∧
+     pDupPre.validHandshake = false ∧ pDupPre.securityProfile = none ∧
+     pDupPreResp.validHandshake = false ∧ pDupPreResp.securityProfile = none ∧
+     pRevPre.validHandshake = false ∧ pRevPre.securityProfile = none ∧
+     HandshakePattern.messagesAlternate pNonAlt.messages = false ∧
+     pNonAlt.validHandshake = false ∧ pNonAlt.securityProfile = none ∧
+     pNonAltResp.validHandshake = false ∧ pNonAltResp.securityProfile = none ∧
+     pRespFirst.firstFlightValid = false ∧
+     pRespFirst.validHandshake = false ∧ pRespFirst.securityProfile = none ∧
+     staticOnlyEmitsPayload = true ∧
+     pStaticOnly.finalAvailability = none ∧
+     pStaticOnly.validHandshake = false ∧ pStaticOnly.securityProfile = none ∧
+     pEncSBeforeEE.finalAvailability = none ∧
+     pEncSBeforeEE.validHandshake = false ∧ pEncSBeforeEE.securityProfile = none ∧
+     pBadTransport.finalAvailability.isSome = true ∧
+     (pBadTransport.finalAvailability.map (fun av => pBadTransport.transportEncryptValid av)) =
+       some false ∧
+     pBadTransport.validHandshake = false ∧ pBadTransport.securityProfile = none ∧
+     pPskNoE.validHandshake = false ∧ pPskNoE.securityProfile = none ∧
+     pPskSBeforeE.validHandshake = false ∧ pPskSBeforeE.securityProfile = none ∧
+     pINFallbackNoEE.finalAvailability.isSome = true ∧
+     (pINFallbackNoEE.finalAvailability.map (fun av => av.canEncrypt .initiator)) = some false ∧
+     (pINFallbackNoEE.finalAvailability.map
+       (fun av => pINFallbackNoEE.transportEncryptValid av)) = some false ∧
+     pINFallbackNoEE.validHandshake = false ∧ pINFallbackNoEE.securityProfile = none ∧
+     pBadFallbackPSK.finalAvailability.isSome = true ∧
+     (pBadFallbackPSK.finalAvailability.map (fun av => av.canEncrypt .initiator)) = some false ∧
+     (pBadFallbackPSK.finalAvailability.map
+       (fun av => pBadFallbackPSK.transportEncryptValid av)) = some false ∧
+     pBadFallbackPSK.validHandshake = false ∧ pBadFallbackPSK.securityProfile = none) :=
+  ⟨validHandshake_canonical, securityProfile_IKNoEE, rfl, by decide, by decide⟩
+
 /-! ### 2. Signal PQXDH: framing, RFC 7748 / RFC 5869 HKDF-SHA-256 kernel vectors -/
 
 private def byteRange (start count : ℕ) : List Byte :=
@@ -664,6 +790,34 @@ theorem pqxdhBytes_unused_opk_agreement_witness :
         pqxdhDefaultInfo = some sess :=
   pqxdhBytes_honest_agreement_unused_opk (by decide) (by decide) (by decide) (by decide)
     (some rfc7748BobSk) () () vecSSPQ (by decide) pqxdhDefaultInfo
+
+/-- Positive and negative `info`-string parameterization checks (Signal PQXDH Revision 3,
+Section 2.2 p. 5 defines no normative default `info` string and uses `SHA-512` in its illustrative
+example): a custom implementer `info` string agrees between initiator and responder with 32-byte
+`SK` and 66-byte `AD`, while both Signal's Section 2.2 `SHA-512`-labeled example string and a
+custom implementer string differ from `pqxdhDefaultInfo` and derive strictly distinct `SK`s. -/
+theorem pqxdh_custom_info_domain_separation_kernel :
+    let specExampleSha512Info : List Byte :=
+      "MyProtocol_CURVE25519_SHA-512_CRYSTALS-KYBER-1024".toUTF8.toList.map
+        fun b => ⟨b.toNat, UInt8.toNat_lt b⟩
+    let customAppInfo : List Byte :=
+      "MyApp_CURVE25519_SHA-256_ML-KEM-1024".toUTF8.toList.map
+        fun b => ⟨b.toNat, UInt8.toNat_lt b⟩
+    specExampleSha512Info ≠ pqxdhDefaultInfo ∧
+    pqxdhDeriveSK vecDH1 vecDH2 vecDH3 none vecSSPQ specExampleSha512Info ≠
+      expectedPQXDHSK3DH ∧
+    pqxdhDeriveSK vecDH1 vecDH2 vecDH3 none vecSSPQ customAppInfo ≠ expectedPQXDHSK3DH ∧
+    (pqxdhDeriveSK vecDH1 vecDH2 vecDH3 none vecSSPQ customAppInfo).length = 32 ∧
+    (let bundle : PQXDHBytePrekeyBundle Unit :=
+      ⟨Curve25519.x25519KeyGen rfc7748BobSk, Curve25519.x25519KeyGen rfc7748BobSk, none, ()⟩
+     ∃ hdr sess,
+       pqxdhInitiatorBytes rfc7748AliceSk rfc7748AliceSk bundle () vecSSPQ customAppInfo =
+         some (hdr, sess) ∧
+       pqxdhResponderBytes rfc7748BobSk rfc7748BobSk none hdr vecSSPQ customAppInfo = some sess ∧
+       sess.sharedKey.length = 32 ∧ sess.associatedData.length = 66) :=
+  ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+    pqxdhBytes_honest_agreement (by decide) (by decide) (by decide) (by decide) none
+      (by rintro _ ⟨⟩) () () vecSSPQ (by decide) _⟩
 
 /-- RFC 7748 Section 6.1 / Signal PQXDH Sections 3.3-3.4 rejection of all 4 canonical low-order
 Curve25519 `u`-coordinates across initiator prekey bundles and responder initial headers. -/
@@ -1679,7 +1833,7 @@ private theorem isPPTOn_pqxdhInputReadAdv :
 private def pqxdhBundleAdv (p : SchnorrParam) :
     PQXDHScheme.PQXDHBundleAuthAdversary (schnorrGroups.Carrier p.groupParameters)
       (BitString p.secParam) Unit Bool :=
-  fun pkSig spk s1 pqpk s2 => pure ⟨spk, pkSig, spk, s1, none, pqpk, s2⟩
+  fun ikB pkSig spk s1 pqpk s2 => pure ⟨ikB, pkSig, spk, s1, none, pqpk, s2⟩
 
 private def decBoolWord (w : List Bool) : Bool := w.getD 0 false
 
@@ -1700,28 +1854,31 @@ private theorem computable_decBitString :
 
 private theorem isPPTOn_pqxdhBundleAdv :
     IsPPTOn pqxdhSchnorrCtx.encBundleAuthIn encBits (fun x =>
-      let (pkSig, spk, s1, pqpk, s2) := x.val
+      let (ikB, pkSig, spk, s1, pqpk, s2) := x.val
       pqxdhSchnorrCtx.encBundleAuthOut x.param <$>
-        pqxdhBundleAdv x.param pkSig spk s1 pqpk s2) := by
+        pqxdhBundleAdv x.param ikB pkSig spk s1 pqpk s2) := by
   have hv := encParamInput_val_polyTime schnorrGroups
-    (fun p => Unit × schnorrGroups.Carrier p.groupParameters × Bool × BitString p.secParam × Bool)
-    (fun p => encProd encUnit (encProd (pqxdhSchnorrCtx.encG p) (encProd encBool
-      (encProd (encBitString p.secParam) encBool)))) .id'
-  have hpkSig := encProd_fst hv
-  have hr1 := encProd_snd hv
+    (fun p => schnorrGroups.Carrier p.groupParameters × Unit ×
+      schnorrGroups.Carrier p.groupParameters × Bool × BitString p.secParam × Bool)
+    (fun p => encProd (pqxdhSchnorrCtx.encG p) (encProd encUnit (encProd (pqxdhSchnorrCtx.encG p)
+      (encProd encBool (encProd (encBitString p.secParam) encBool))))) .id'
+  have hikB := encProd_fst hv
+  have hr0 := encProd_snd hv
+  have hpkSig := encProd_fst hr0
+  have hr1 := encProd_snd hr0
   have hspk := encProd_fst hr1
   have hr2 := encProd_snd hr1
   have hs1 := encProd_fst hr2
   have htail := encProd_snd hr2
   have hnone : ComputableInPolyTime
       (fun x : ParamInput schnorrGroups
-          (fun p => Unit × schnorrGroups.Carrier p.groupParameters × Bool ×
-            BitString p.secParam × Bool) =>
+          (fun p => schnorrGroups.Carrier p.groupParameters × Unit ×
+            schnorrGroups.Carrier p.groupParameters × Bool × BitString p.secParam × Bool) =>
         encOption (pqxdhSchnorrCtx.encG x.param) (none : Option _))
       pqxdhSchnorrCtx.encBundleAuthIn encBits :=
     (ComputableInPolyTime.const (encIn := pqxdhSchnorrCtx.encBundleAuthIn) (encOut := encBits)
       ([] : List Bool)).of_enc_eq fun _ => rfl
-  exact (encProd_mk hspk (encProd_mk hpkSig (encProd_mk hspk
+  exact (encProd_mk hikB (encProd_mk hpkSig (encProd_mk hspk
     (encProd_mk hs1 (encProd_mk hnone htail))))).isPPTOn.congr fun _ => by
     simp only [pqxdhBundleAdv, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
     rfl
@@ -1872,7 +2029,7 @@ theorem schnorrGroups_pqxdh_security_bounds (p : SchnorrParam) :
            (if useOPK then 10 else 8) * δ)) ∧
     (Experiment.succProbability (S.pqxdhBundleAuthExperiment (pqxdhBundleAdv p)) ≤
       Experiment.succProbability
-        (S.sig.eufCmaExperiment (S.pqxdhBundleAuthToEUFCMA samp (pqxdhBundleAdv p))) + δ) ∧
+        (S.sig.eufCmaExperiment (S.pqxdhBundleAuthToEUFCMA samp (pqxdhBundleAdv p))) + 2 * δ) ∧
     Experiment.advantage
       (S.pqxdhUnverifiedKeyIndExperiment (S.pqxdhUnverifiedMITMAdversary 1) false)
       (S.pqxdhUnverifiedKeyIndExperiment (S.pqxdhUnverifiedMITMAdversary 1) true) =
@@ -1910,12 +2067,16 @@ theorem schnorrGroups_pqxdh_omitted_ad_misbinding (p : SchnorrParam) :
         (BitString p.secParam) Unit Bool :=
       ⟨(0 : ZMod (schnorrGroups.order p.groupParameters)) • g, (), spkB • g, false, none, 0, true⟩
     let SConst := { S with encodeAD := fun _ _ => ad₀ }
-    (∀ out ∈ (ProbComp.eval (SConst.pqxdhInitiator ikA₁ 0 () bundle 0)).support,
+    (∀ out ∈ (ProbComp.eval
+        (SConst.pqxdhInitiator ikA₁ 0 ((0 : ZMod (schnorrGroups.order p.groupParameters)) • g)
+          () bundle 0)).support,
       ∃ msg sk, out = some (msg, sk, ad₀) ∧
         msg.ikAPub ≠ g ∧
         SConst.pqxdhResponder 0 spkB none 0 { msg with ikAPub := g } =
           some ⟨sk, ad₀, 0⟩) ∧
-    (∀ out ∈ (ProbComp.eval (S.pqxdhInitiator ikA₁ 0 () bundle 0)).support,
+    (∀ out ∈ (ProbComp.eval
+        (S.pqxdhInitiator ikA₁ 0 ((0 : ZMod (schnorrGroups.order p.groupParameters)) • g)
+          () bundle 0)).support,
       ∃ msg sk ad, out = some (msg, sk, ad) ∧
         msg.ikAPub ≠ g ∧
         S.pqxdhResponder 0 spkB none 0 { msg with ikAPub := g } = none) := by
@@ -1965,7 +2126,9 @@ theorem schnorrGroups_pqxdh_compressing_aead_and_unused_opk :
            (pqxdhSchnorrScheme pqxdhSchnorrP1).g, 0) 0)
        ((2 : ZMod (schnorrGroups.order pqxdhSchnorrP1.groupParameters)) •
          (pqxdhSchnorrScheme pqxdhSchnorrP1).g, 0) 0 = some 0) ∧
-    (∀ out ∈ (ProbComp.eval ((pqxdhSchnorrScheme pqxdhSchnorrP1).pqxdhInitiator 1 3 ()
+    (∀ out ∈ (ProbComp.eval ((pqxdhSchnorrScheme pqxdhSchnorrP1).pqxdhInitiator 1 3
+       ((4 : ZMod (schnorrGroups.order pqxdhSchnorrP1.groupParameters)) •
+          (pqxdhSchnorrScheme pqxdhSchnorrP1).g) ()
        ⟨(4 : ZMod (schnorrGroups.order pqxdhSchnorrP1.groupParameters)) •
            (pqxdhSchnorrScheme pqxdhSchnorrP1).g, (),
          (2 : ZMod (schnorrGroups.order pqxdhSchnorrP1.groupParameters)) •
@@ -2047,12 +2210,14 @@ theorem pqxdh_zmod14_cofactor_torsion_misbinding :
         Bool (ZMod 14 × ZMod 14) (Bool × Bool) :=
       { S14 with encodeAD := fun _ _ => ((0 : ZMod 14), (0 : ZMod 14)) }
     (2 : ZMod 14) • S14.g ≠ 0 ∧
-    (∀ out ∈ (ProbComp.eval (SConst.pqxdhInitiator 1 5 () bundle true)).support,
+    (∀ out ∈ (ProbComp.eval
+        (SConst.pqxdhInitiator 1 5 ((3 : ZMod 14) • (2 : ZMod 14)) () bundle true)).support,
       ∃ msg sk, out = some (msg, sk, (0, 0)) ∧
         msg.ikAPub ≠ (9 : ZMod 14) ∧
         SConst.pqxdhResponder 3 2 none false { msg with ikAPub := 9 } =
           some ⟨sk, (0, 0), true⟩) ∧
-    (∀ out ∈ (ProbComp.eval (S14.pqxdhInitiator 1 5 () bundle true)).support,
+    (∀ out ∈ (ProbComp.eval
+        (S14.pqxdhInitiator 1 5 ((3 : ZMod 14) • (2 : ZMod 14)) () bundle true)).support,
       ∃ msg sk ad, out = some (msg, sk, ad) ∧
         msg.ikAPub ≠ (9 : ZMod 14) ∧
         S14.pqxdhResponder 3 2 none false { msg with ikAPub := 9 } = none) := by
@@ -2264,11 +2429,11 @@ theorem pqxdh_rejectSig_initiatorExperiments_adv_eq_one (p : SchnorrParam) (useO
       (S.pqxdhHybridInitiatorExperiment useOPK 0 A true) = 1) := by
   let _ : Fintype (schnorrGroups.Carrier p.groupParameters) :=
     Fintype.ofBijective _ (schnorrGroups.smul_generator_bijective p.groupParameters)
-  have hInit (ikA ekA : ZMod (schnorrGroups.order p.groupParameters)) (pkSig : Unit) (b) :
-      (pqxdhSchnorrRejectSigScheme p).pqxdhInitiator ikA ekA pkSig b 0 = pure none := by
+  have hInit (ikA ekA : ZMod (schnorrGroups.order p.groupParameters))
+      (expectedIKB : schnorrGroups.Carrier p.groupParameters) (pkSig : Unit) (b) :
+      (pqxdhSchnorrRejectSigScheme p).pqxdhInitiator ikA ekA expectedIKB pkSig b 0 = pure none := by
     simp only [PQXDHScheme.pqxdhInitiator, PQXDHScheme.pqxdhVerifyBundle,
-      pqxdhSchnorrRejectSigScheme, decide_true, Bool.true_and, Bool.and_self, Bool.not_false,
-      ↓reduceIte]
+      pqxdhSchnorrRejectSigScheme, Bool.and_false, Bool.not_false, ↓reduceIte]
   have hAdv {e : Bool → Experiment} (he : ∀ b, ProbComp.eval (e b) = PMF.pure b) :
       Experiment.advantage (e false) (e true) = 1 := by
     rw [Experiment.advantage, he false, he true, Game.advantage_comm,
@@ -2288,7 +2453,7 @@ private noncomputable def pqxdhExposedCtExp (ideal : Bool) : Experiment := do
   let bundle : PQXDHPrekeyBundle (schnorrGroups.Carrier pqxdhSchnorrP1.groupParameters)
       (BitString pqxdhSchnorrP1.secParam) Unit Bool :=
     ⟨0, (), 0, false, none, 0, true⟩
-  match ← S.pqxdhInitiator 0 0 () bundle 0 with
+  match ← S.pqxdhInitiator 0 0 0 () bundle 0 with
   | none => return false
   | some (msg, sk, ad) =>
     let key ← if ideal then $ᵗ BitString pqxdhSchnorrP1.secParam else pure sk
@@ -2359,55 +2524,60 @@ private noncomputable def pqxdhPinnedSigScheme :
   encodePQPKMsg p := (true, if p then 1 else 0)
   hkdfCombine _ _ _ _ ssPQ := ssPQ
 
+private theorem pqxdhPinnedSig_sig_correct : pqxdhPinnedSigScheme.sig.Correct := by
+  intro ⟨pk, sk⟩ hK m σ hS
+  simp only [pqxdhPinnedSigScheme, ProbComp.eval_pure, PMF.mem_support_pure_iff,
+    Prod.mk.injEq] at hK hS
+  obtain ⟨rfl, rfl⟩ := hK
+  simp only [pqxdhPinnedSigScheme, hS, decide_true]
+
 /-- Positive and negative witnesses for pinned `expectedPKSig` verification in `pqxdhVerifyBundle`,
 `pqxdhInitiator`, and `pqxdhBundleAuthExperiment`:
-1. An honest bundle signed under Bob's pinned `pkSig = false` passes `pqxdhVerifyBundle` and
-   `pqxdhInitiator`.
+1. An honest bundle signed under Bob's pinned `pkSig = false` with pinned `expectedIKB = 2 • g`
+   passes `pqxdhVerifyBundle` and `pqxdhInitiator`.
 2. Replacing `b.ikBSigPub` with an attacker-controlled key `pkSigM = true ≠ false` and validly
    self-signing substituted `(spkM, pkPQM)` under `skSigM = true` (preserving Bob's `ikBPub`)
-   passes an unpinned self-check yet is rejected by `pqxdhVerifyBundle false`, causes
-   `pqxdhInitiator ... false` to return `pure none`, and achieves `succProbability = 0` in
-   `pqxdhBundleAuthExperiment`.
-3. Under the same toy forgeable `sig`, an adversary forging under the pinned `pkSig` achieves
-   `succProbability = 1 > 0` in `pqxdhBundleAuthExperiment`, confirming the game is non-vacuous. -/
+   passes an unpinned self-check yet is rejected by `pqxdhVerifyBundle (2 • g) false`, causes
+   `pqxdhInitiator ... (2 • g) false` to return `pure none`, and achieves `succProbability = 0`
+   in `pqxdhBundleAuthExperiment`.
+3. Under the same toy forgeable `sig`, an adversary forging under the pinned `(ikBPub, pkSig)`
+   achieves `succProbability = 1 > 0` in `pqxdhBundleAuthExperiment`, confirming the game is
+   non-vacuous. -/
 theorem pqxdh_pinned_ikBSigPub_positive_and_negative_witness :
     let S := pqxdhPinnedSigScheme
+    let ikBPub : ZMod 5 := (2 : ZMod 5) • S.g
     let bHonest : PQXDHPrekeyBundle (ZMod 5) Bool Bool (Bool × Bool) :=
-      ⟨(2 : ZMod 5) • S.g, false, (3 : ZMod 5) • S.g, (false, false), none, false, (false, true)⟩
+      ⟨ikBPub, false, (3 : ZMod 5) • S.g, (false, false), none, false, (false, true)⟩
     let bSwapped : PQXDHPrekeyBundle (ZMod 5) Bool Bool (Bool × Bool) :=
-      ⟨(2 : ZMod 5) • S.g, true, (4 : ZMod 5) • S.g, (true, false), none, true, (true, true)⟩
+      ⟨ikBPub, true, (4 : ZMod 5) • S.g, (true, false), none, true, (true, true)⟩
     let aSwap : PQXDHScheme.PQXDHBundleAuthAdversary (ZMod 5) Bool Bool (Bool × Bool) :=
-      fun _ _ _ _ _ => pure bSwapped
+      fun _ _ _ _ _ _ => pure bSwapped
     let aForge : PQXDHScheme.PQXDHBundleAuthAdversary (ZMod 5) Bool Bool (Bool × Bool) :=
-      fun pkSig spk _ pqpk _ =>
-        pure ⟨(2 : ZMod 5) • S.g, pkSig, spk + S.g, (pkSig, false), none, pqpk, (pkSig, true)⟩
+      fun ikB pkSig spk _ pqpk _ =>
+        pure ⟨ikB, pkSig, spk + S.g, (pkSig, false), none, pqpk, (pkSig, true)⟩
     S.sig.Correct ∧
-    S.pqxdhVerifyBundle false bHonest = true ∧
+    S.pqxdhVerifyBundle ikBPub false bHonest = true ∧
     (∃ msg sk ad,
-      some (msg, sk, ad) ∈ (ProbComp.eval (S.pqxdhInitiator 1 1 false bHonest true)).support) ∧
+      some (msg, sk, ad) ∈
+        (ProbComp.eval (S.pqxdhInitiator 1 1 ikBPub false bHonest true)).support) ∧
     (S.sig.verify bSwapped.ikBSigPub (S.encodeSPKMsg bSwapped.spkBPub) bSwapped.sigSPK = true ∧
      S.sig.verify bSwapped.ikBSigPub (S.encodePQPKMsg bSwapped.pqpkB) bSwapped.sigPQPK = true) ∧
-    S.pqxdhVerifyBundle false bSwapped = false ∧
-    S.pqxdhInitiator 1 1 false bSwapped true = pure none ∧
+    S.pqxdhVerifyBundle ikBPub false bSwapped = false ∧
+    S.pqxdhInitiator 1 1 ikBPub false bSwapped true = pure none ∧
     Experiment.succProbability (S.pqxdhBundleAuthExperiment aSwap) = 0 ∧
     Experiment.succProbability (S.pqxdhBundleAuthExperiment aForge) = 1 := by
-  intro S bHonest bSwapped aSwap aForge
-  have hSig : S.sig.Correct := by
-    intro ⟨pk, sk⟩ hK m σ hS
-    simp only [S, pqxdhPinnedSigScheme, ProbComp.eval_pure, PMF.mem_support_pure_iff,
-      Prod.mk.injEq] at hK hS
-    obtain ⟨rfl, rfl⟩ := hK
-    simp only [S, pqxdhPinnedSigScheme, hS, decide_true]
+  intro S ikBPub bHonest bSwapped aSwap aForge
   have hInitHonest : ∃ msg sk ad,
-      some (msg, sk, ad) ∈ (ProbComp.eval (S.pqxdhInitiator 1 1 false bHonest true)).support := by
-    simp only [PQXDHScheme.pqxdhInitiator, PQXDHScheme.pqxdhVerifyBundle, S, bHonest,
+      some (msg, sk, ad) ∈
+        (ProbComp.eval (S.pqxdhInitiator 1 1 ikBPub false bHonest true)).support := by
+    simp only [PQXDHScheme.pqxdhInitiator, PQXDHScheme.pqxdhVerifyBundle, S, ikBPub, bHonest,
       pqxdhPinnedSigScheme, decide_true, Bool.and_self, Bool.not_true, Bool.false_eq_true,
       ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.mem_support_pure_iff,
       Option.some.injEq, Prod.mk.injEq]
     exact ⟨_, _, _, rfl, rfl, rfl⟩
   have hSwapProb : Experiment.succProbability (S.pqxdhBundleAuthExperiment aSwap) = 0 := by
-    have hfalse : S.pqxdhVerifyBundle false bSwapped = false :=
-      S.pqxdhVerifyBundle_eq_false_of_ikBSigPub_ne (by decide)
+    have hfalse : ∀ x : ZMod 5, S.pqxdhVerifyBundle x false bSwapped = false :=
+      fun _ => S.pqxdhVerifyBundle_eq_false_of_ikBSigPub_ne (by decide)
     simp only [Experiment.succProbability, Game.succProbability,
       PQXDHScheme.pqxdhBundleAuthExperiment, aSwap, ProbComp.eval_bind, ProbComp.eval_pure,
       PMF.pure_bind, show S.sig.keyGen = pure (false, false) from rfl, hfalse, Bool.false_and,
@@ -2418,12 +2588,72 @@ theorem pqxdh_pinned_ikBSigPub_positive_and_negative_witness :
     simp only [Experiment.succProbability, Game.succProbability,
       PQXDHScheme.pqxdhBundleAuthExperiment, PQXDHScheme.pqxdhVerifyBundle, aForge, S,
       pqxdhPinnedSigScheme, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, decide_true,
-      Bool.and_self, decide_eq_true (hNe _), Bool.true_or, PMF.bind_const,
+      Bool.and_self, decide_eq_true (hNe _), Bool.or_true, Bool.true_or, PMF.bind_const,
       PMF.pure_apply_self, ENNReal.toNNReal_one]
-  exact ⟨hSig, by decide, hInitHonest, ⟨by decide, by decide⟩,
+  exact ⟨pqxdhPinnedSig_sig_correct, by decide, hInitHonest, ⟨by decide, by decide⟩,
     S.pqxdhVerifyBundle_eq_false_of_ikBSigPub_ne (by decide),
     S.pqxdhInitiator_eq_pure_none_of_ikBSigPub_ne 1 1 true (by decide),
     hSwapProb, hForgeProb⟩
+
+/-- Positive and negative witnesses for pinned `expectedIKB` verification in `pqxdhVerifyBundle`,
+`pqxdhInitiator`, `pqxdh_honest_agreement`, and `pqxdhBundleAuthExperiment`:
+1. An honest bundle with `bHonest.ikBPub = 2 • g` passes `pqxdhVerifyBundle` and satisfies
+   `pqxdh_honest_agreement` with Bob's `pqxdhResponder`.
+2. An active MITM substituting `bSwappedIKB := { bHonest with ikBPub := 4 • g }` (`4 • g ≠ 2 • g`)
+   preserves Bob's `ikBSigPub` and both valid prekey signatures, yet is unconditionally rejected
+   by `pqxdhVerifyBundle` (`pqxdhVerifyBundle_eq_false_of_ikBPub_ne`), causes `pqxdhInitiator`
+   to abort (`pqxdhInitiator_eq_pure_none_of_ikBPub_ne`), and achieves `succProbability = 0`
+   in `pqxdhBundleAuthExperiment` even with `b'.ikBPub ≠ ikBPub` in the winning condition. -/
+theorem pqxdh_pinned_ikBPub_positive_and_negative_witness :
+    let S := pqxdhPinnedSigScheme
+    let ikBPub : ZMod 5 := (2 : ZMod 5) • S.g
+    let ikMPub : ZMod 5 := (4 : ZMod 5) • S.g
+    let bHonest : PQXDHPrekeyBundle (ZMod 5) Bool Bool (Bool × Bool) :=
+      ⟨ikBPub, false, (3 : ZMod 5) • S.g, (false, false), none, false, (false, true)⟩
+    let bSwappedIKB : PQXDHPrekeyBundle (ZMod 5) Bool Bool (Bool × Bool) :=
+      { bHonest with ikBPub := ikMPub }
+    let aSwapIKB : PQXDHScheme.PQXDHBundleAuthAdversary (ZMod 5) Bool Bool (Bool × Bool) :=
+      fun ikB pkSig spk s1 pqpk s2 => pure ⟨ikB + S.g, pkSig, spk, s1, none, pqpk, s2⟩
+    ikMPub ≠ ikBPub ∧
+    S.pqxdhVerifyBundle ikBPub false bHonest = true ∧
+    (∀ out ∈ (ProbComp.eval (S.pqxdhInitiator 1 1 ikBPub false bHonest true)).support,
+      ∃ msg sk ad, out = some (msg, sk, ad) ∧
+        S.pqxdhResponder 2 3 none false msg = some ⟨sk, ad, true⟩) ∧
+    (bSwappedIKB.ikBSigPub = false ∧
+     S.sig.verify false (S.encodeSPKMsg bSwappedIKB.spkBPub) bSwappedIKB.sigSPK = true ∧
+     S.sig.verify false (S.encodePQPKMsg bSwappedIKB.pqpkB) bSwappedIKB.sigPQPK = true) ∧
+    S.pqxdhVerifyBundle ikBPub false bSwappedIKB = false ∧
+    S.pqxdhInitiator 1 1 ikBPub false bSwappedIKB true = pure none ∧
+    Experiment.succProbability (S.pqxdhBundleAuthExperiment aSwapIKB) = 0 := by
+  intro S ikBPub ikMPub bHonest bSwappedIKB aSwapIKB
+  have hKEM : S.pqKem.Correct := by
+    intro _ _ ⟨_, _⟩ hE
+    simp only [S, pqxdhPinnedSigScheme, ProbComp.eval_pure, PMF.mem_support_pure_iff,
+      Prod.mk.injEq] at hE
+    simp only [S, pqxdhPinnedSigScheme, hE.2]
+  have hAEAD : S.aead.Correct := fun _ _ _ _ => by simp [S, pqxdhPinnedSigScheme]
+  have hNeShift : ∀ x : ZMod 5, x + S.g ≠ x := fun x h =>
+    (by decide : (1 : ZMod 5) ≠ 0) (add_left_cancel (by simpa only [S, pqxdhPinnedSigScheme,
+      add_zero] using h))
+  have hSwapProb : Experiment.succProbability (S.pqxdhBundleAuthExperiment aSwapIKB) = 0 := by
+    have hfalse : ∀ (ikB : ZMod 5) (pkSig : Bool) (spk : ZMod 5) (s1 : Bool × Bool)
+        (pqpk : Bool) (s2 : Bool × Bool),
+        S.pqxdhVerifyBundle ikB pkSig ⟨ikB + S.g, pkSig, spk, s1, none, pqpk, s2⟩ = false :=
+      fun ikB _ _ _ _ _ => S.pqxdhVerifyBundle_eq_false_of_ikBPub_ne (hNeShift ikB)
+    simp only [Experiment.succProbability, Game.succProbability,
+      PQXDHScheme.pqxdhBundleAuthExperiment, aSwapIKB, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.pure_bind, hfalse, Bool.false_and, PMF.bind_const, PMF.pure_apply,
+      Bool.true_eq_false, ↓reduceIte, ENNReal.toNNReal_zero]
+  exact ⟨by decide, by decide,
+    fun out hOut => S.pqxdh_honest_agreement hKEM pqxdhPinnedSig_sig_correct hAEAD 1 1 2 3 none true
+      (pkPQ := false) (skPQ := false) (by simp [S, pqxdhPinnedSigScheme])
+      (pkSig := false) (skSig := false) (by simp [S, pqxdhPinnedSigScheme])
+      (sigSPK := (false, false)) (sigPQPK := (false, true))
+      (by simp [S, pqxdhPinnedSigScheme]) (by simp [S, pqxdhPinnedSigScheme]) hOut,
+    ⟨rfl, by decide, by decide⟩,
+    S.pqxdhVerifyBundle_eq_false_of_ikBPub_ne (by decide),
+    S.pqxdhInitiator_eq_pure_none_of_ikBPub_ne 1 1 true (by decide),
+    hSwapProb⟩
 
 end SchnorrPQXDHWitness
 
