@@ -23,8 +23,8 @@ import Mathlib.Tactic.Ring
 
 Instantiates `CslibFrontier.Foundations.Analysis.Convex.ConicExtension.Basic` at the real
 symmetric positive semidefinite cone family `psdProperCone r` (`S^r_+`), formalizing
-[GouveiaParriloThomas2013, Sections 4-5, pp. 12-19] and
-[FioriniMassarPokuttaTiwaryDeWolf2015, Sections 4-5, pp. 15-18].
+[GouveiaParriloThomas2013, arXiv:1111.3164v2, Sections 2-5, pp. 6-19] and
+[FioriniMassarPokuttaTiwaryDeWolf2015, arXiv:1111.0837v4, Sections 4-5, pp. 15-19].
 
 ## Main definitions
 
@@ -75,8 +75,9 @@ Reuses `ConicExtension.Basic`, `ConicExtension.PsdCone`, `RealPsdRank`, `PosSemi
 
 ## References
 
-* [GouveiaParriloThomas2013], Sections 4-5 (arXiv:1111.3164v2, Definition 4.3 & Theorem 4.4 p. 13,
-  Proposition 4.8 p. 14, Theorem 5.2 & Remark 5.3 p. 19)
+* [GouveiaParriloThomas2013], Sections 2-5 (arXiv:1111.3164v2, Propositions 2.8-2.9 pp. 6-7,
+  Theorem 3.3 p. 9, Definition 4.3 & Theorem 4.4 p. 13, Proposition 4.8 p. 14, Theorem 5.2 &
+  Remark 5.3 p. 19)
 * [FioriniMassarPokuttaTiwaryDeWolf2015], Sections 4-5 (arXiv:1111.0837v4, Lemma 15 p. 15,
   Corollary 16 p. 16, Theorem 17 & Corollary 18 pp. 17-18, Theorem 19 & Corollary 20 p. 18,
   Theorem 21 & Corollary 22 pp. 18-19)

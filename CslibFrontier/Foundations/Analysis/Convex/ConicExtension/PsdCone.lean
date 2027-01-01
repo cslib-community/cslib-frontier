@@ -20,8 +20,9 @@ import Mathlib.Tactic.Ring
 Constructs the Euclidean space `symMatrixSpace r` of `r × r` real symmetric matrices equipped with
 the Frobenius inner product `⟪A, B⟫_ℝ = Tr(A * B)` and the proper cone `psdProperCone r` (`S^r_+`)
 of real symmetric positive semidefinite matrices, establishing the cone-theoretic properties needed
-for PSD extension complexity [GouveiaParriloThomas2013, Example 4.2(2) and Section 4.1, pp. 12-13];
-[FioriniMassarPokuttaTiwaryDeWolf2015, Section 4, p. 16].
+for PSD extension complexity [GouveiaParriloThomas2013, arXiv:1111.3164v2, Example 4.2(2) and
+Section 4.1, pp. 12-13]; [FioriniMassarPokuttaTiwaryDeWolf2015, arXiv:1111.0837v4, Section 4,
+p. 16].
 
 ## Main definitions
 
@@ -57,9 +58,9 @@ diagonalization from `CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral` (
 
 ## References
 
-* [GouveiaParriloThomas2013], Section 2 (Corollary 2.6, p. 5) and Section 4.1
-  (Definition 4.1 and Example 4.2(2), p. 12)
-* [FioriniMassarPokuttaTiwaryDeWolf2015], Section 4 (p. 16)
+* [GouveiaParriloThomas2013], Sections 2 and 4.1 (arXiv:1111.3164v2, Corollary 2.6 p. 5,
+  Definition 4.1 & Example 4.2(2) p. 12)
+* [FioriniMassarPokuttaTiwaryDeWolf2015], Section 4 (arXiv:1111.0837v4, p. 16)
 -/
 
 public section
