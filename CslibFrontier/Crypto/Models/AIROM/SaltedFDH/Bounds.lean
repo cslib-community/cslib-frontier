@@ -7,31 +7,42 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Reduction
+public import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Reduction
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
-# Concrete and Asymptotic `AI-ROM` Bounds for Salted Full-Domain Hash
+# Concrete and Asymptotic `AI-ROM` Presampling Reduction Steps for Salted FDH
 
 Lifts the `(P, T)`-`BF-ROM` Bellare-Rogaway reductions in
 `CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Reduction` through the bit-fixing presampling engine
-(`Cslib.Crypto.AIROM.airom_to_bfrom_search_of_le`) to concrete `(S, T)`-`AI-ROM` bounds and sharp
-asymptotic `Negligible` corollaries for both adaptive `EUF-CMA` and key-only `EUF-KOA` salted FDH.
+(`Cslib.Crypto.AIROM.airom_to_bfrom_search_of_le`) to concrete `(S, T)`-`AI-ROM` and asymptotic
+`Negligible` reduction steps for adaptive `EUF-CMA` and key-only `EUF-KOA` salted FDH.
+
+These theorems fall short of standalone computational EUF-CMA/EUF-KOA security: every theorem below
+assumes a bound (`hInv` / `hInvBound`) directly on the proof-built Bellare-Rogaway
+target-inversion game (`saltedFdhTargetInvertGame` / `saltedFdhKoaTargetInvertGame`), which embeds
+`saltedFdhSimLoop` and `saltedFdhPlantOracle` without an adversary efficiency class or inverter
+efficiency witness. Computational TDP/OWP EUF-CMA and EUF-KOA security for salted FDH remain open.
+Moreover, for `T >= 1`, `hInvBound` requires `P n < |X n|` (when `P n >= |X n|` and `PK = Unit`,
+a bit-fixing oracle `O` can fix `(f n ()).symm` on an auxiliary salt `a0 != a` and enable target
+inversion at `T = 2` even with zero preprocessing).
 
 ## Main results
 
-* `Cslib.Crypto.AIROM.SaltedFDH.airom_saltedFdh_le`,
-  `Cslib.Crypto.AIROM.SaltedFDH.airom_saltedFdh_le_two`: concrete `(S, T)`-`AI-ROM` EUF-CMA bounds
-  reducing forgery to `saltedFdhTargetInvertGame`.
-* `Cslib.Crypto.AIROM.SaltedFDH.airom_saltedFdhKoa_le`,
-  `Cslib.Crypto.AIROM.SaltedFDH.airom_saltedFdhKoa_le_two`: concrete `(S, T)`-`AI-ROM` EUF-KOA
-  bounds reducing forgery to `saltedFdhKoaTargetInvertGame`.
-* `Cslib.Crypto.AIROM.SaltedFDH.negligible_airom_saltedFdh`,
-  `Cslib.Crypto.AIROM.SaltedFDH.negligible_airom_saltedFdhKoa`: sharp asymptotic `Negligible`
-  corollaries using `Filter.Eventually` hypotheses.
+* `Cslib.Crypto.AIROM.SaltedFDH.airom_saltedFdh_le_of_targetInvert_le`,
+  `Cslib.Crypto.AIROM.SaltedFDH.airom_saltedFdh_le_two_of_targetInvert_le`: concrete `(S, T)`-
+  `AI-ROM` EUF-CMA reduction steps conditioned on `saltedFdhTargetInvertGame`.
+* `Cslib.Crypto.AIROM.SaltedFDH.airom_saltedFdhKoa_le_of_targetInvert_le`,
+  `Cslib.Crypto.AIROM.SaltedFDH.airom_saltedFdhKoa_le_two_of_targetInvert_le`: concrete `(S, T)`-
+  `AI-ROM` EUF-KOA reduction steps conditioned on `saltedFdhKoaTargetInvertGame`.
+* `Cslib.Crypto.AIROM.SaltedFDH.negligible_airom_saltedFdh_of_targetInvert_le`,
+  `Cslib.Crypto.AIROM.SaltedFDH.negligible_airom_saltedFdhKoa_of_targetInvert_le`: asymptotic
+  `Negligible` reduction steps using `Filter.Eventually` hypotheses on the proof-built
+  target-inversion game.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedFDH
@@ -59,12 +70,13 @@ private theorem exp_log_two_le_two {S T_exp P : ℕ} {slack : ℝ} (hslack : 0 <
       ≤ Real.exp (Real.log 2) := Real.exp_le_exp.mpr ((div_le_iff₀ hP_pos).mpr (by nlinarith))
     _ = 2 := Real.exp_log two_pos
 
-/-- **AI-ROM Salted FDH EUF-CMA Bound.** Lifts `bfrom_saltedFdh_le` via bit-fixing presampling:
-whenever every `(P, T)`-`BF-ROM` Bellare-Rogaway target-inversion simulation of `A.online advice`
-succeeds with probability at most `eps_inv`, the `(S, T)`-`AI-ROM` EUF-CMA forgery probability is
-at most `exp(log 2 * (S + slack) * (q + 1) * (T + 1) / P) * (P / |Salt| + 1 / |X| + (q + 1) * T *
-eps_inv) + 2 ^ (-slack)`. -/
-public theorem airom_saltedFdh_le {S q T P : ℕ} (f : PK → X ≃ X)
+/-- Reduction step (not a standalone security theorem): after `bfrom_saltedFdh_le`, lifts the
+`(P, T)`-`BF-ROM` Bellare-Rogaway reduction through bit-fixing presampling assuming `hInv` directly
+on the proof-built target-inversion game `saltedFdhTargetInvertGame` (no adversary efficiency class
+or inverter efficiency witness). Computational TDP/OWP EUF-CMA security remains open; for `T >= 1`,
+`hInv` requires `P < |X|` (when `P >= |X|` and `PK = Unit`, `O` can fix `(f ()).symm` on an
+auxiliary salt `a0 != a`). -/
+public theorem airom_saltedFdh_le_of_targetInvert_le {S q T P : ℕ} (f : PK → X ≃ X)
     (A : AIROMAdversary (Salt × M) X S (SaltedFdhChallenge PK Salt X State)
       (SaltedFdhQuery M Salt X State))
     (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack eps_inv : ℝ} (hslack : 0 < slack)
@@ -83,9 +95,11 @@ public theorem airom_saltedFdh_le {S q T P : ℕ} (f : PK → X ≃ X)
       exact (bfrom_saltedFdh_le f O (A.online σ) (hA.online_bounded σ)).trans
         (add_le_add_right (mul_le_mul_of_nonneg_left (hInv O σ) (by positivity)) _)
 
-/-- **AI-ROM Salted FDH EUF-CMA Bound in the Standard Regime
-`(S + slack) * (q + 1) * (T + 1) <= P`.** -/
-public theorem airom_saltedFdh_le_two {S q T P : ℕ} (f : PK → X ≃ X)
+/-- Reduction step (not a standalone security theorem): specializes
+`airom_saltedFdh_le_of_targetInvert_le` to `(S + slack) * (q + 1) * (T + 1) <= P`, assuming `hInv`
+directly on the proof-built `saltedFdhTargetInvertGame`. Computational TDP/OWP EUF-CMA security
+remains open; for `T >= 1`, `hInv` requires `P < |X|`. -/
+public theorem airom_saltedFdh_le_two_of_targetInvert_le {S q T P : ℕ} (f : PK → X ≃ X)
     (A : AIROMAdversary (Salt × M) X S (SaltedFdhChallenge PK Salt X State)
       (SaltedFdhQuery M Salt X State))
     (hA : A.IsQueryBounded T) {slack eps_inv : ℝ} (hslack : 0 < slack)
@@ -102,11 +116,14 @@ public theorem airom_saltedFdh_le_two {S q T P : ℕ} (f : PK → X ≃ X)
     hregime
   have hε : 0 ≤ eps_inv := le_trans (NNReal.coe_nonneg _)
     (hInv ⟨∅, Nat.zero_le P, fun _ => Classical.choice ‹Nonempty X›⟩ (fun _ => false))
-  exact (airom_saltedFdh_le f A hA hP hslack hInv).trans
+  exact (airom_saltedFdh_le_of_targetInvert_le f A hA hP hslack hInv).trans
     (add_le_add (mul_le_mul_of_nonneg_right hexp (by positivity)) le_rfl)
 
-/-- **AI-ROM Salted FDH Key-Only (`EUF-KOA`) Bound.** -/
-public theorem airom_saltedFdhKoa_le {S T P : ℕ} (f : PK → X ≃ X)
+/-- Reduction step (not a standalone security theorem): after `bfrom_saltedFdhKoa_le`, lifts the
+key-only (`EUF-KOA`) Bellare-Rogaway reduction through bit-fixing presampling assuming `hInv`
+directly on the proof-built `saltedFdhKoaTargetInvertGame`. Computational TDP/OWP EUF-KOA security
+remains open; for `T >= 1`, `hInv` requires `P < |X|`. -/
+public theorem airom_saltedFdhKoa_le_of_targetInvert_le {S T P : ℕ} (f : PK → X ≃ X)
     (A : AIROMAdversary (Salt × M) X S (PK × Salt) (M × SaltedFdhSig Salt X))
     (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack eps_inv : ℝ} (hslack : 0 < slack)
     (hInv : ∀ (O : BitFixingOracle (Salt × M) X P) (σ : BitString S),
@@ -122,9 +139,11 @@ public theorem airom_saltedFdhKoa_le {S T P : ℕ} (f : PK → X ≃ X)
       exact (bfrom_saltedFdhKoa_le f O (A.online σ) (hA.online_bounded σ)).trans
         (add_le_add_right (mul_le_mul_of_nonneg_left (hInv O σ) (by positivity)) _)
 
-/-- **AI-ROM Salted FDH Key-Only (`EUF-KOA`) Bound in the Standard Regime
-`(S + slack) * (T + 1) <= P`.** -/
-public theorem airom_saltedFdhKoa_le_two {S T P : ℕ} (f : PK → X ≃ X)
+/-- Reduction step (not a standalone security theorem): specializes
+`airom_saltedFdhKoa_le_of_targetInvert_le` to `(S + slack) * (T + 1) <= P`, assuming `hInv`
+directly on the proof-built `saltedFdhKoaTargetInvertGame`. Computational TDP/OWP EUF-KOA security
+remains open; for `T >= 1`, `hInv` requires `P < |X|`. -/
+public theorem airom_saltedFdhKoa_le_two_of_targetInvert_le {S T P : ℕ} (f : PK → X ≃ X)
     (A : AIROMAdversary (Salt × M) X S (PK × Salt) (M × SaltedFdhSig Salt X))
     (hA : A.IsQueryBounded T) {slack eps_inv : ℝ} (hslack : 0 < slack)
     (hregime : ((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) ≤ (P : ℝ))
@@ -137,7 +156,7 @@ public theorem airom_saltedFdhKoa_le_two {S T P : ℕ} (f : PK → X ≃ X)
   have ⟨hP, hexp⟩ := exp_log_two_le_two hslack (Nat.succ_pos T) hregime
   have hε : 0 ≤ eps_inv := le_trans (NNReal.coe_nonneg _)
     (hInv ⟨∅, Nat.zero_le P, fun _ => Classical.choice ‹Nonempty X›⟩ (fun _ => false))
-  exact (airom_saltedFdhKoa_le f A hA hP hslack hInv).trans
+  exact (airom_saltedFdhKoa_le_of_targetInvert_le f A hA hP hslack hInv).trans
     (add_le_add (mul_le_mul_of_nonneg_right hexp (by positivity)) le_rfl)
 
 end ConcreteAIROM
@@ -194,13 +213,14 @@ variable {PK Salt M X State : ℕ → Type}
   [∀ n, Fintype (M n)] [∀ n, DecidableEq (M n)]
   [∀ n, Fintype (X n)] [∀ n, Nonempty (X n)] [∀ n, DecidableEq (X n)]
 
-/-- **Asymptotic `AI-ROM` Salted FDH EUF-CMA Security.** For polynomially bounded signing queries
-`q` and per-round RO queries `T`, advice `S` with negligible `S n / |Salt n|`, eventually
-`2 ^ n <= |Salt n|` and `2 ^ n <= |X n|`, and a negligible upper bound `eps_inv` on the
-trapdoor-free Bellare-Rogaway target-inversion probability at
-`P n = (S n + n + 1) * (q n + 1) * (T n + 1)`, every `(S n, T n)`-`AI-ROM` adversary family has
-negligible EUF-CMA forgery probability. -/
-public theorem negligible_airom_saltedFdh {S q T : ℕ → ℕ} {eps_inv : ℕ → ℝ≥0}
+/-- Reduction step (not a standalone security theorem): after
+`airom_saltedFdh_le_two_of_targetInvert_le`, deduces negligible EUF-CMA forgery probability from a
+negligible upper bound `hInvBound` assumed directly on the proof-built target-inversion game
+`saltedFdhTargetInvertGame` at `P n = (S n + n + 1) * (q n + 1) * (T n + 1)` (no adversary
+efficiency class or inverter efficiency witness). Computational TDP/OWP EUF-CMA security remains
+open. For `T n >= 1`, `hInvBound` requires `P n < |X n|` (at `P n >= |X n|` with `PK = Unit`, `O`
+can fix `(f n ()).symm` on an auxiliary salt `a0 != a` and enable target inversion at `T = 2`). -/
+public theorem negligible_airom_saltedFdh_of_targetInvert_le {S q T : ℕ → ℕ} {eps_inv : ℕ → ℝ≥0}
     (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
     (hSaltS : Negligible (fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)))
     (hSalt : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (Salt n))
@@ -221,7 +241,7 @@ public theorem negligible_airom_saltedFdh {S q T : ℕ → ℕ} {eps_inv : ℕ �
     (polyQ := fun n => (q n + 1) * (T n + 1)) ((hq.add (.const 1)).mul (hT.add (.const 1)))
     hSaltS hSalt hX hInv ?_
   filter_upwards [hInvBound] with n hInvn
-  have hb := airom_saltedFdh_le_two (f n) (A n) (hA n)
+  have hb := airom_saltedFdh_le_two_of_targetInvert_le (f n) (A n) (hA n)
     (by positivity : (0 : ℝ) < ((n + 1 : ℕ) : ℝ))
     (by cast_linarith : ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * (((q n + 1) * (T n + 1) : ℕ) : ℝ) ≤
       (((S n + (n + 1)) * ((q n + 1) * (T n + 1)) : ℕ) : ℝ)) hInvn
@@ -231,8 +251,13 @@ public theorem negligible_airom_saltedFdh {S q T : ℕ → ℕ} {eps_inv : ℕ �
     exact Nat.le_succ _
   linarith
 
-/-- **Asymptotic `AI-ROM` Salted FDH Key-Only (`EUF-KOA`) Security.** -/
-public theorem negligible_airom_saltedFdhKoa {S T : ℕ → ℕ} {eps_inv : ℕ → ℝ≥0}
+/-- Reduction step (not a standalone security theorem): after
+`airom_saltedFdhKoa_le_two_of_targetInvert_le`, deduces negligible EUF-KOA forgery probability from
+a negligible upper bound `hInvBound` assumed directly on the proof-built
+`saltedFdhKoaTargetInvertGame` at `P n = (S n + n + 1) * (T n + 1)` (no adversary efficiency class
+or inverter efficiency witness). Computational TDP/OWP EUF-KOA security remains open. For
+`T n >= 1`, `hInvBound` requires `P n < |X n|`. -/
+public theorem negligible_airom_saltedFdhKoa_of_targetInvert_le {S T : ℕ → ℕ} {eps_inv : ℕ → ℝ≥0}
     (hT : PolynomiallyBounded T)
     (hSaltS : Negligible (fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)))
     (hSalt : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (Salt n))
@@ -251,7 +276,7 @@ public theorem negligible_airom_saltedFdhKoa {S T : ℕ → ℕ} {eps_inv : ℕ 
   refine negligible_of_airom_fdh_bound (Salt := Salt) (X := X) (S := S)
     (polyQ := fun n => T n + 1) (hT.add (.const 1)) hSaltS hSalt hX hInv ?_
   filter_upwards [hInvBound] with n hInvn
-  have hb := airom_saltedFdhKoa_le_two (f n) (A n) (hA n)
+  have hb := airom_saltedFdhKoa_le_two_of_targetInvert_le (f n) (A n) (hA n)
     (by positivity : (0 : ℝ) < ((n + 1 : ℕ) : ℝ))
     (by cast_linarith : ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((T n + 1 : ℕ) : ℝ) ≤
       (((S n + (n + 1)) * (T n + 1) : ℕ) : ℝ)) hInvn
@@ -262,8 +287,8 @@ public theorem negligible_airom_saltedFdhKoa {S T : ℕ → ℕ} {eps_inv : ℕ 
 
 /-! ### Closed Non-Vacuity Witnesses -/
 
-/-- Canonical `n`-bit EUF-CMA non-vacuity witness (`Salt n = X n = BitString n`, polynomial advice
-`S n = n`, zero online RO queries `T n = 0` so `eps_inv = 0`). -/
+/-- Canonical `n`-bit EUF-CMA non-vacuity witness at `T n = 0` (`Salt n = X n = BitString n`,
+`S n = n`, so `saltedFdhTargetInvertGame = PMF.pure false` and `eps_inv = 0`). -/
 private example {PK M State : ℕ → Type}
     [∀ n, Fintype (PK n)] [∀ n, Nonempty (PK n)]
     [∀ n, Fintype (M n)] [∀ n, DecidableEq (M n)]
@@ -277,12 +302,14 @@ private example {PK M State : ℕ → Type}
     have hle : ∀ n : ℕ, (n : ℝ≥0) / (Fintype.card (BitString n) : ℝ≥0) ≤
         (n : ℝ≥0) / (2 : ℝ≥0) ^ n := fun n => by simp [BitString]
     negligible using hle
-  refine negligible_airom_saltedFdh (eps_inv := fun _ => 0) (by fun_prop) (by fun_prop) hSaltS
+  refine negligible_airom_saltedFdh_of_targetInvert_le (eps_inv := fun _ => 0)
+    (by fun_prop) (by fun_prop) hSaltS
     (.of_forall fun n => by simp [BitString]) (.of_forall fun n => by simp [BitString])
     (by simp) f A hA (.of_forall fun n O σ => by simp [Game.succProbability])
 
 /-- Large-advice `S n <= 2 ^ n` EUF-CMA non-vacuity witness (`Salt n = BitString (2 * n)`,
-`X n = BitString n`). -/
+`X n = BitString n`). Requires `T n = 0` (`eps_inv = 0`), since `P n >= |X n|` lets `O` fix
+`(f n ()).symm` on an auxiliary salt `a0 != a` and falsify `hInvBound` for `T >= 2`. -/
 private example {PK M State : ℕ → Type}
     [∀ n, Fintype (PK n)] [∀ n, Nonempty (PK n)]
     [∀ n, Fintype (M n)] [∀ n, DecidableEq (M n)]
@@ -301,12 +328,67 @@ private example {PK M State : ℕ → Type}
       rw [hcard, ← div_div, div_le_div_iff_of_pos_right (by positivity)]
       exact (div_le_one (by positivity)).mpr (by exact_mod_cast hS n)
     negligible using hle
-  refine negligible_airom_saltedFdh (eps_inv := fun _ => 0) (by fun_prop) (by fun_prop) hSaltS
+  refine negligible_airom_saltedFdh_of_targetInvert_le (eps_inv := fun _ => 0)
+    (by fun_prop) (by fun_prop) hSaltS
     (.of_forall fun n => by
       simp only [BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
       exact Nat.pow_le_pow_right (by norm_num) (by omega))
     (.of_forall fun n => by simp [BitString]) (by simp) f A hA
     (.of_forall fun n O σ => by simp [Game.succProbability])
+
+/-- Closed `T = 1` concrete `AI-ROM` non-vacuity witness exercising `((q + 1) * T) * eps_inv > 0`
+via `succProbability_saltedFdhTargetInvertGame_const` (`Salt = BitString 16`, `X = BitString 8`,
+`S = 4`, `q = 1`, `T = 1`, `P = 32 < 256 = |X|`, `eps_inv = 1 / 256`, bound `89 / 1024 < 1`). -/
+private example :
+    let f : Unit → BitString 8 ≃ BitString 8 := fun _ => Equiv.refl _
+    let A : AIROMAdversary (BitString 16 × BitString 4) (BitString 8) 4
+        (SaltedFdhChallenge Unit (BitString 16) (BitString 8) Unit)
+        (SaltedFdhQuery (BitString 4) (BitString 16) (BitString 8) Unit) :=
+      { preprocess := fun _ _ => false
+        online := fun _ _ => pure (.forge (fun _ => false) ⟨fun _ => false, fun _ => false⟩) }
+    (Game.succProbability (saltedFdhGame f 1 A) : ℝ) ≤ 89 / 1024 := by
+  intro f A
+  have h := airom_saltedFdh_le_two_of_targetInvert_le (q := 1) (T := 1) (P := 32)
+    (slack := 4) (eps_inv := 1 / 256) f A
+    (AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 1)
+    (by norm_num) (by norm_num) fun O σ => by
+      refine (succProbability_saltedFdhTargetInvertGame_const (hT := Nat.one_pos)
+        (fun pk => f pk) O (fun _ => false) (fun _ => false) (fun _ => false)).le.trans_eq ?_
+      simp [BitString]
+  have hSalt : Fintype.card (BitString 16) = 2 ^ 16 := by simp [BitString]
+  have hX : Fintype.card (BitString 8) = 2 ^ 8 := by simp [BitString]
+  have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by
+    rw [Real.rpow_neg zero_le_two]
+    norm_num
+  rw [hSalt, hX, h2pow] at h
+  exact le_trans h (by norm_num)
+
+/-- Closed `T = 1` asymptotic non-vacuity witness for
+`negligible_airom_saltedFdh_of_targetInvert_le` via
+`succProbability_saltedFdhTargetInvertGame_const` (`Salt n = X n = BitString n`, `S n = n`,
+`q n = n`, `T n = 1`, `eps_inv n = 1 / 2 ^ n`). -/
+private example (f : ∀ n, Unit → BitString n ≃ BitString n) :
+    let A (n : ℕ) : AIROMAdversary (BitString n × Unit) (BitString n) n
+        (SaltedFdhChallenge Unit (BitString n) (BitString n) Unit)
+        (SaltedFdhQuery Unit (BitString n) (BitString n) Unit) :=
+      { preprocess := fun _ _ => false
+        online := fun _ _ => pure (.forge () ⟨fun _ => false, fun _ => false⟩) }
+    Negligible (fun n => Game.succProbability (saltedFdhGame (f n) n (A n))) := by
+  intro A
+  have hSaltS : Negligible (fun n => (n : ℝ≥0) / (Fintype.card (BitString n) : ℝ≥0)) := by
+    have hle : ∀ n : ℕ, (n : ℝ≥0) / (Fintype.card (BitString n) : ℝ≥0) ≤
+        (n : ℝ≥0) / (2 : ℝ≥0) ^ n := fun n => by simp [BitString]
+    negligible using hle
+  have hInv : Negligible (fun n : ℕ => (1 : ℝ≥0) / (2 : ℝ≥0) ^ n) := by
+    have hle : ∀ n : ℕ, (1 : ℝ≥0) / (2 : ℝ≥0) ^ n ≤ (1 : ℝ≥0) / (2 : ℝ≥0) ^ n := fun _ => le_rfl
+    negligible using hle
+  refine negligible_airom_saltedFdh_of_targetInvert_le
+    (eps_inv := fun n => (1 : ℝ≥0) / (2 : ℝ≥0) ^ n) (by fun_prop) (by fun_prop) hSaltS
+    (.of_forall fun n => by simp [BitString]) (.of_forall fun n => by simp [BitString]) hInv f A
+    (fun _ => AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 1)
+    (.of_forall fun n O σ => (succProbability_saltedFdhTargetInvertGame_const
+      (hT := Nat.one_pos) (fun pk => f n pk) O () (fun _ => false) (fun _ => false)).le.trans_eq
+      (by simp [BitString]))
 
 /-- Concrete `BF-ROM` non-vacuity witness on `BitString 8` with `P = 4`, `q = 2`, `T = 0`. -/
 private example :

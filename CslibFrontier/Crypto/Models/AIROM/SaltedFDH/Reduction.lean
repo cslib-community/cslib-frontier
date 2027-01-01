@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Planting
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.ENNRealToReal
@@ -98,77 +100,6 @@ private def fullLoop [DecidableEq Salt] [DecidableEq M] [DecidableEq X]
         fullLoop fwd pk a H0 r B rem' (m :: log) (some (st', ⟨a, r m⟩))
           ⟨m :: fs'.seen, fs'.roList⟩
 
-private theorem runState_map_inl {D R σ α β : Type} (O : D → StateT σ ProbComp R) (n : ℕ)
-    (cont : probOracleSpec (fun _ : D => R) (Sum.inl n) → ProbOracleComp (fun _ : D => R) α)
-    (s : σ) (g : α × σ → β) :
-    g <$> (ProbOracleComp.runState (OracleComp.query (Sum.inl n) >>= cont) O).run s =
-      ProbComp.unifFin n >>= fun c => g <$> (ProbOracleComp.runState (cont c) O).run s := by
-  have h : (ProbOracleComp.runState (OracleComp.query (Sum.inl n) >>= cont) O).run s =
-      ProbComp.unifFin n >>= fun c => (ProbOracleComp.runState (cont c) O).run s := by
-    rw [runState_bind]
-    rfl
-  rw [h, map_bind]
-
-private theorem runState_map_sim {D R σ₁ σ₂ α : Type}
-    (O₁ : D → StateT σ₁ ProbComp R) (O₂ : D → StateT σ₂ ProbComp R) (proj : σ₁ → σ₂)
-    (hstep : ∀ q s, (fun z => (z.1, proj z.2)) <$> O₁ q s = O₂ q (proj s))
-    (p : ProbOracleComp (fun _ : D => R) α) (s : σ₁) :
-    (fun z => (z.1, proj z.2)) <$> (ProbOracleComp.runState p O₁).run s =
-      (ProbOracleComp.runState p O₂).run (proj s) := by
-  induction p using OracleComp.induction generalizing s with
-  | pure v => rfl
-  | query_bind q cont ih =>
-    cases q with
-    | inl n =>
-      change (fun z => (z.1, proj z.2)) <$>
-          (ProbOracleComp.runState (OracleComp.query (Sum.inl n) >>= cont) O₁).run s =
-        (ProbOracleComp.runState (OracleComp.query (Sum.inl n) >>= cont) O₂).run (proj s)
-      rw [runState_map_inl, show (ProbOracleComp.runState
-          (OracleComp.query (Sum.inl n) >>= cont) O₂).run (proj s) =
-          ProbComp.unifFin n >>= fun c => (ProbOracleComp.runState (cont c) O₂).run (proj s) by
-        rw [runState_bind]
-        rfl]
-      exact congrArg (ProbComp.unifFin n >>= ·) (funext fun c => ih c s)
-    | inr q =>
-      let cont' : R → ProbOracleComp (fun _ : D => R) α := cont
-      change (fun z => (z.1, proj z.2)) <$>
-          (ProbOracleComp.runState (ProbOracleComp.query q >>= cont') O₁).run s =
-        (ProbOracleComp.runState (ProbOracleComp.query q >>= cont') O₂).run (proj s)
-      simp only [runState_bind, runState_query, StateT.run_bind, map_bind]
-      have hrec := congrArg (O₁ q s >>= ·) (funext fun rs => ih rs.1 rs.2)
-      refine hrec.trans ?_
-      change (O₁ q s >>= fun rs => (ProbOracleComp.runState (cont rs.1) O₂).run (proj rs.2)) =
-        O₂ q (proj s) >>= fun rs => (ProbOracleComp.runState (cont rs.1) O₂).run rs.2
-      rw [← hstep q s, bind_map_left]
-
-private theorem runState_pure_unit {D R α : Type} (h : D → R)
-    (p : ProbOracleComp (fun _ : D => R) α) :
-    Prod.fst <$> (ProbOracleComp.runState p (fun q (_ : Unit) => pure (h q, ()))).run () =
-      ProbOracleComp.run p (fun q => pure (h q)) := by
-  induction p using OracleComp.induction with
-  | pure v => rfl
-  | query_bind q cont ih =>
-    cases q with
-    | inl n =>
-      change Prod.fst <$> (ProbOracleComp.runState
-          (OracleComp.query (Sum.inl n) >>= cont) _).run () =
-        ProbOracleComp.run (OracleComp.query (Sum.inl n) >>= cont) _
-      rw [runState_map_inl, show ProbOracleComp.run (OracleComp.query (Sum.inl n) >>= cont)
-          (fun q => pure (h q)) =
-          ProbComp.unifFin n >>= fun c => ProbOracleComp.run (cont c) (fun q => pure (h q)) by
-        rw [run_bind]
-        rfl]
-      exact congrArg (ProbComp.unifFin n >>= ·) (funext ih)
-    | inr q =>
-      let cont' : R → ProbOracleComp (fun _ : D => R) α := cont
-      change Prod.fst <$> (ProbOracleComp.runState
-          (ProbOracleComp.query (spec := fun _ : D => R) q >>= cont') _).run () =
-        ProbOracleComp.run (ProbOracleComp.query (spec := fun _ : D => R) q >>= cont') _
-      simp only [runState_bind, runState_query, StateT.run_bind, run_bind, run_query, pure_bind]
-      change Prod.fst <$> (pure (h q, ()) >>= fun p =>
-          (ProbOracleComp.runState (cont' p.1) _).run p.2) = _
-      simpa only [pure_bind] using ih (h q)
-
 private theorem fullLoop_map_isSome [DecidableEq Salt] [DecidableEq M] [DecidableEq X]
     (f : PK → X ≃ X) (pk : PK) (a : Salt) (H0 : Salt × M → X) (r : M → X)
     (B : FdhAdv PK Salt M X State) :
@@ -179,17 +110,24 @@ private theorem fullLoop_map_isSome [DecidableEq Salt] [DecidableEq M] [Decidabl
   | rem, log, st, fs => by
     rw [fullLoop, saltedFdhLoop, ProbComp.eval_map, ProbComp.eval_bind, run_bind,
       ProbComp.eval_bind]
-    have hsim := runState_map_sim (fullOracle (fun pk => f pk) pk a H0 r)
-      (fun q (_ : Unit) => pure (plantSlice a H0 (fun m => f pk (r m)) q, ())) (fun _ => ())
-      (fun ⟨a', m⟩ s => by
-        dsimp only [fullOracle, plantSlice]
+    have hmap := runWith_map_state
+      (fun q s => ProbComp.eval (fullOracle (fun pk => f pk) pk a H0 r q s))
+      (fun q (_ : Unit) => ProbComp.eval
+        (StateT.lift (pure (plantSlice a H0 (fun m => f pk (r m)) q)) ()))
+      (fun _ => ()) (fun ⟨a', m⟩ s => by
+        dsimp only [fullOracle, plantSlice, StateT.lift, pure, StateT.pure]
         by_cases ha : a' = a
         · subst ha
-          by_cases hm : m ∈ s.seen <;> simp [hm]
-        · simp [ha]) (B ⟨pk, a, st⟩) fs
-    have hfst := congrArg ProbComp.eval ((congrArg (Prod.fst <$> ·) hsim).trans
-      (runState_pure_unit (plantSlice a H0 (fun m => f pk (r m))) (B ⟨pk, a, st⟩)))
-    rw [Functor.map_map, ProbComp.eval_map] at hfst
+          by_cases hm : m ∈ s.seen <;> simp [hm, ProbComp.eval_pure, PMF.pure_map]
+        · simp [ha, ProbComp.eval_pure, PMF.pure_map]) (B ⟨pk, a, st⟩) fs
+    have hfst : (ProbComp.eval ((ProbOracleComp.runState (B ⟨pk, a, st⟩)
+          (fullOracle (fun pk => f pk) pk a H0 r)).run fs)).map Prod.fst =
+        ProbComp.eval ((B ⟨pk, a, st⟩).run fun x =>
+          pure (plantSlice a H0 (fun m => f pk (r m)) x)) := by
+      rw [eval_runState, ← show Prod.fst ∘ (fun z : _ × FullState M => (z.1, ())) = Prod.fst
+        from rfl, ← PMF.map_comp, hmap, ← eval_runState, runState_lift, ProbComp.eval_map,
+        PMF.map_comp]
+      exact PMF.map_id _
     rw [← hfst, PMF.bind_map, PMF.map_bind]
     refine congrArg (PMF.bind _) (funext fun ⟨resp, fs'⟩ => ?_)
     dsimp only [Function.comp_def]
@@ -223,14 +161,16 @@ private theorem fullLoop_unqueried_le [DecidableEq Salt] [DecidableEq M] [Decida
   | rem, log, st, fs => by
     rw [fullLoop, saltedFdhUnqueriedLoop, ProbComp.eval_map, ProbComp.eval_bind,
       ProbComp.eval_bind]
-    have hsim := congrArg ProbComp.eval (runState_map_sim (fullOracle fwd pk a H0 r)
-      (saltedFdhSeenOracle fwd pk a H0 r) FullState.seen (fun ⟨a', m⟩ s => by
+    have hsim := runWith_map_state
+      (fun q s => ProbComp.eval (fullOracle fwd pk a H0 r q s))
+      (fun q s => ProbComp.eval (saltedFdhSeenOracle fwd pk a H0 r q s))
+      FullState.seen (fun ⟨a', m⟩ s => by
         dsimp only [fullOracle, saltedFdhSeenOracle]
         by_cases ha : a' = a
         · subst ha
-          by_cases hm : m ∈ s.seen <;> simp [hm]
-        · simp [ha]) (B ⟨pk, a, st⟩) fs)
-    rw [ProbComp.eval_map] at hsim
+          by_cases hm : m ∈ s.seen <;> simp [hm, ProbComp.eval_pure, PMF.pure_map]
+        · simp [ha, ProbComp.eval_pure, PMF.pure_map]) (B ⟨pk, a, st⟩) fs
+    rw [← eval_runState, ← eval_runState] at hsim
     rw [← hsim, PMF.bind_map, PMF.map_bind]
     refine ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_
     rw [PMF.bind_apply, PMF.bind_apply]
@@ -287,20 +227,24 @@ private theorem fullLoop_map_idx [DecidableEq Salt] [DecidableEq M] [DecidableEq
         ProbComp.eval (saltedFdhTrackLoop fwd pk a H0 r i B rem log st (fullToSim i fs))
   | rem, log, st, fs => by
     rw [fullLoop, saltedFdhTrackLoop, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_bind]
-    have hsim := congrArg ProbComp.eval (runState_map_sim (fullOracle fwd pk a H0 r)
-      (saltedFdhTrackOracle fwd pk a H0 r i) (fullToSim i) (fun ⟨a', m⟩ s => by
+    have hsim := runWith_map_state
+      (fun q s => ProbComp.eval (fullOracle fwd pk a H0 r q s))
+      (fun q s => ProbComp.eval (saltedFdhTrackOracle fwd pk a H0 r i q s))
+      (fullToSim i) (fun ⟨a', m⟩ s => by
         dsimp only [fullOracle, saltedFdhTrackOracle]
         by_cases ha : a' = a
         · subst ha
           by_cases hm : m ∈ s.seen
-          · cases hget : s.roList[i]? <;> simp [fullToSim, hm, hget]
+          · cases hget : s.roList[i]? <;>
+              simp [fullToSim, hm, hget, ProbComp.eval_pure, PMF.pure_map]
           · have hstep := fullToSim_append i s m
-            simp only [ne_eq, not_true_eq_false, hm, ↓reduceIte, map_pure, hstep]
+            simp only [ne_eq, not_true_eq_false, hm, ↓reduceIte, ProbComp.eval_pure,
+              PMF.pure_map, hstep]
             cases hget : s.roList[i]? with
             | some mt => simp [fullToSim, hm, hget]
             | none => by_cases heq : s.roList.length = i <;> simp [fullToSim, hm, hget, heq]
-        · simp [ha]) (B ⟨pk, a, st⟩) fs)
-    rw [ProbComp.eval_map] at hsim
+        · simp [ha, ProbComp.eval_pure, PMF.pure_map]) (B ⟨pk, a, st⟩) fs
+    rw [← eval_runState, ← eval_runState] at hsim
     rw [← hsim, PMF.bind_map, PMF.map_bind]
     refine congrArg (PMF.bind _) (funext fun ⟨resp, fs'⟩ => ?_)
     dsimp only [Function.comp_def]
@@ -322,58 +266,6 @@ private theorem fullLoop_map_idx [DecidableEq Salt] [DecidableEq M] [DecidableEq
         exact fullLoop_map_idx fwd pk a H0 r i B rem' (m :: log) (some (st', ⟨a, r m⟩))
           ⟨m :: fs'.seen, fs'.roList⟩
 
-private theorem fullOracle_support_inv [DecidableEq Salt] [DecidableEq M] {α : Type}
-    (fwd : PK → X → X) (pk : PK) (a : Salt) (H0 : Salt × M → X) (r : M → X) {T : ℕ}
-    {p : ProbOracleComp (fun _ : Salt × M => X) α} (hp : p.IsQueryBounded T)
-    (log : List M) :
-    ∀ (fs : FullState M), (∀ m ∈ fs.seen, m ∈ log ∨ m ∈ fs.roList) →
-      ∀ (v : α) (fs' : FullState M),
-        (v, fs') ∈ (ProbComp.eval ((ProbOracleComp.runState p
-          (fullOracle fwd pk a H0 r)).run fs)).support →
-        fs'.roList.length ≤ fs.roList.length + T ∧
-          (∀ m ∈ fs'.seen, m ∈ log ∨ m ∈ fs'.roList) := by
-  induction hp with
-  | pure v n =>
-    intro fs hinv v' fs' hmem
-    simp only [runState_pure, StateT.run_pure, ProbComp.eval_pure, PMF.mem_support_pure_iff,
-      Prod.mk.injEq] at hmem
-    exact ⟨hmem.2 ▸ Nat.le_add_right _ _, hmem.2 ▸ hinv⟩
-  | liftBind q cont n _ ih =>
-    intro fs hinv v' fs' hmem
-    cases q with
-    | inl d =>
-      simp only [Sum.elim_inl, add_zero]
-      have hbind : (v', fs') ∈ ((PMF.uniformOfFintype (Fin (d + 1))).bind fun c =>
-          ProbComp.eval ((ProbOracleComp.runState (cont c)
-            (fullOracle fwd pk a H0 r)).run fs)).support := by
-        change (v', fs') ∈ (ProbComp.eval ((ProbComp.unifFin d >>= fun c =>
-          (ProbOracleComp.runState (cont c) (fullOracle fwd pk a H0 r)).run fs))).support at hmem
-        simpa only [ProbComp.eval_bind, ProbComp.eval_unifFin] using hmem
-      obtain ⟨c, _, hc⟩ := (PMF.mem_support_bind_iff ..).mp hbind
-      exact ih c fs hinv v' fs' hc
-    | inr q =>
-      rcases q with ⟨a', m⟩
-      simp only [Sum.elim_inr]
-      change (v', fs') ∈ (ProbComp.eval (fullOracle fwd pk a H0 r (a', m) fs >>= fun rs =>
-        (ProbOracleComp.runState (cont rs.1) (fullOracle fwd pk a H0 r)).run rs.2)).support at hmem
-      by_cases ha : a' = a
-      · subst ha
-        by_cases hm : m ∈ fs.seen
-        · simp only [fullOracle, ne_eq, not_true_eq_false, ↓reduceIte, hm, pure_bind] at hmem
-          have ⟨hl, hi⟩ := ih (fwd pk (r m)) fs hinv v' fs' hmem
-          exact ⟨hl.trans (by omega), hi⟩
-        · simp only [fullOracle, ne_eq, not_true_eq_false, ↓reduceIte, hm, pure_bind] at hmem
-          have hinv' : ∀ u ∈ m :: fs.seen, u ∈ log ∨ u ∈ fs.roList ++ [m] := fun u hu => by
-            rcases List.mem_cons.mp hu with rfl | hu'
-            · exact Or.inr (List.mem_append_right _ List.mem_cons_self)
-            · exact (hinv u hu').imp_right (List.mem_append_left _)
-          have ⟨hl, hi⟩ := ih (fwd pk (r m)) ⟨m :: fs.seen, fs.roList ++ [m]⟩ hinv' v' fs' hmem
-          simp only [List.length_append, List.length_singleton] at hl
-          exact ⟨by omega, hi⟩
-      · simp only [fullOracle, ne_eq, ha, not_false_eq_true, ↓reduceIte, pure_bind] at hmem
-        have ⟨hl, hi⟩ := ih (H0 (a', m)) fs hinv v' fs' hmem
-        exact ⟨hl.trans (by omega), hi⟩
-
 private theorem fullLoop_support_inv [DecidableEq Salt] [DecidableEq M] [DecidableEq X] {T : ℕ}
     (fwd : PK → X → X) (pk : PK) (a : Salt) (H0 : Salt × M → X) (r : M → X)
     {B : FdhAdv PK Salt M X State} (hB : ∀ c, (B c).IsQueryBounded T) :
@@ -386,8 +278,25 @@ private theorem fullLoop_support_inv [DecidableEq Salt] [DecidableEq M] [Decidab
   | rem, log, st, fs, hinv, m, fs', hmem => by
     rw [fullLoop, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hmem
     obtain ⟨⟨resp, fs1⟩, h1, h2⟩ := hmem
-    have ⟨hl1, hinv1⟩ :=
-      fullOracle_support_inv fwd pk a H0 r (hB ⟨pk, a, st⟩) log fs hinv resp fs1 h1
+    have hl1 : fs1.roList.length ≤ fs.roList.length + T :=
+      measure_runState_le (cost := fun _ => 1) (hB ⟨pk, a, st⟩) (fullOracle fwd pk a H0 r)
+        (fun s => s.roList.length) (fun ⟨a', m'⟩ s z hz => by
+          dsimp only [fullOracle, StateT.run] at hz
+          split_ifs at hz <;> simp_all [ProbComp.eval_pure]) fs (resp, fs1) h1
+    have hinv1 : ∀ u ∈ fs1.seen, u ∈ log ∨ u ∈ fs1.roList :=
+      runWith_invariant (fun q s => ProbComp.eval (fullOracle fwd pk a H0 r q s))
+        (fun s => ∀ u ∈ s.seen, u ∈ log ∨ u ∈ s.roList) (fun ⟨a', m'⟩ s hs v s' hst => by
+          dsimp only [fullOracle] at hst
+          split_ifs at hst with ha hm
+          · simp_all [ProbComp.eval_pure]
+          · simp_all [ProbComp.eval_pure]
+          · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hst
+            rintro u hu
+            rcases hst with ⟨rfl, rfl⟩
+            rcases List.mem_cons.mp hu with rfl | hu'
+            · exact Or.inr (List.mem_append_right _ List.mem_cons_self)
+            · exact (hs u hu').imp_right (List.mem_append_left _))
+        (B ⟨pk, a, st⟩) fs hinv resp fs1 (eval_runState .. ▸ h1)
     cases resp with
     | forge m0 sig =>
       dsimp only at h2
@@ -412,23 +321,6 @@ private theorem fullLoop_support_inv [DecidableEq Salt] [DecidableEq M] [Decidab
           (some (st', ⟨a, r m0⟩)) ⟨m0 :: fs1.seen, fs1.roList⟩ hinv2 m fs' h2
         refine ⟨hl2.trans ((Nat.add_le_add_right hl1 _).trans_eq (by ring)), hm2⟩
 
-private theorem pmf_toOuterMeasure_support_union_le {α ι : Type*} [Fintype ι] (μ : PMF α)
-    (sWin sUnq : Set α) (sIdx : ι → Set α)
-    (hsub : sWin ∩ μ.support ⊆ sUnq ∪ ⋃ i ∈ (Finset.univ : Finset ι), sIdx i) :
-    (μ.toOuterMeasure sWin).toReal ≤
-      (μ.toOuterMeasure sUnq).toReal + ∑ i : ι, (μ.toOuterMeasure (sIdx i)).toReal := by
-  have h1 : μ.toOuterMeasure sWin = μ.toOuterMeasure (sWin ∩ μ.support) := by
-    rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply]
-    refine tsum_congr fun o => ?_
-    by_cases hs : o ∈ μ.support
-    · by_cases hw : o ∈ sWin <;> simp [hs, hw]
-    · simp [Set.indicator, (μ.apply_eq_zero_iff o).mpr hs]
-  have hmeas : μ.toOuterMeasure sWin ≤
-      μ.toOuterMeasure sUnq + ∑ i : ι, μ.toOuterMeasure (sIdx i) :=
-    h1 ▸ (MeasureTheory.measure_mono hsub).trans ((MeasureTheory.measure_union_le ..).trans
-      (add_le_add_right (MeasureTheory.measure_biUnion_finset_le Finset.univ sIdx) _))
-  ennreal_to_real using hmeas
-
 private theorem prob_plant_le_unqueried_add_sum_track
     [DecidableEq Salt] [DecidableEq M] [DecidableEq X] {q T : ℕ}
     (f : PK → X ≃ X) (pk : PK) (a : Salt) (H0 : Salt × M → X) (r : M → X)
@@ -443,20 +335,25 @@ private theorem prob_plant_le_unqueried_add_sum_track
     match o with | none => false | some (m, fs') => decide (m ∉ fs'.seen)
   let pIdx (i : Fin ((q + 1) * T)) : Option (M × FullState M) → Bool := fun o =>
     match o with | none => false | some (m, fs') => decide (fs'.roList[i.val]? = some m)
-  have hreal := pmf_toOuterMeasure_support_union_le μ {o | o.isSome} (pUnq ⁻¹' {true})
-    (fun i => pIdx i ⁻¹' {true}) fun o ⟨ho, hsupp⟩ => by
-      cases o with
-      | none => simp at ho
-      | some p =>
-        rcases p with ⟨m, fs'⟩
-        by_cases hm : m ∈ fs'.seen
-        · right
-          have ⟨hlen, hro⟩ := fullLoop_support_inv (fun pk => f pk) pk a H0 r hB q [] none
-            ⟨[], []⟩ (by simp) m fs' hsupp
-          obtain ⟨k, hk, hget⟩ := List.mem_iff_getElem.mp (hro hm)
-          exact Set.mem_iUnion₂.mpr ⟨⟨k, lt_of_lt_of_le hk (by simpa using hlen)⟩,
-            Finset.mem_univ _, by simp [pIdx, List.getElem?_eq_getElem hk, hget]⟩
-        · exact Or.inl (by simp [pUnq, hm])
+  have hsub : Option.isSome ⁻¹' {true} ∩ μ.support ⊆
+      pUnq ⁻¹' {true} ∪ ⋃ i ∈ (Finset.univ : Finset (Fin ((q + 1) * T))), pIdx i ⁻¹' {true} := by
+    rintro (_ | ⟨m, fs'⟩) ⟨ho, hsupp⟩
+    · simp at ho
+    · by_cases hm : m ∈ fs'.seen
+      · have ⟨hlen, hro⟩ := fullLoop_support_inv (fun pk => f pk) pk a H0 r hB q [] none
+          ⟨[], []⟩ (by simp) m fs' hsupp
+        obtain ⟨k, hk, hget⟩ := List.mem_iff_getElem.mp (hro hm)
+        exact Or.inr (Set.mem_iUnion₂.mpr ⟨⟨k, lt_of_lt_of_le hk (by simpa using hlen)⟩,
+          Finset.mem_univ _, by simp [pIdx, List.getElem?_eq_getElem hk, hget]⟩)
+      · exact Or.inl (by simp [pUnq, hm])
+  have hreal : (μ.toOuterMeasure (Option.isSome ⁻¹' {true})).toReal ≤
+      (μ.toOuterMeasure (pUnq ⁻¹' {true})).toReal +
+        ∑ i : Fin ((q + 1) * T), (μ.toOuterMeasure (pIdx i ⁻¹' {true})).toReal := by
+    ennreal_to_real using
+      (Probability.PMF.toOuterMeasure_congr_on_support μ (s := Option.isSome ⁻¹' {true})
+        (t := Option.isSome ⁻¹' {true} ∩ μ.support) fun _ hs => by simp [hs]).trans_le
+        ((MeasureTheory.measure_mono hsub).trans ((MeasureTheory.measure_union_le ..).trans
+          (add_le_add_right (MeasureTheory.measure_biUnion_finset_le Finset.univ _) _)))
   have hmap (g : Option (M × FullState M) → Bool) :
       (μ.toOuterMeasure (g ⁻¹' {true})).toReal =
         Pr[g <$> fullLoop (fun pk => f pk) pk a H0 r B q [] none ⟨[], []⟩] := by
@@ -469,7 +366,6 @@ private theorem prob_plant_le_unqueried_add_sum_track
     (fun ν : PMF Bool => (ν true).toReal)
     (fullLoop_map_idx (fun pk => f pk) pk a H0 r i.val B q [] none ⟨[], []⟩))
   simp_rw [fullToSim, List.length_nil, List.getElem?_nil] at hidx
-  change (μ.toOuterMeasure (Option.isSome ⁻¹' {true})).toReal ≤ _ at hreal
   linarith [Finset.sum_congr rfl fun i (_ : i ∈ Finset.univ) => hidx i]
 
 private theorem goodSalt_reparam_eq [Fintype Salt] [DecidableEq Salt]

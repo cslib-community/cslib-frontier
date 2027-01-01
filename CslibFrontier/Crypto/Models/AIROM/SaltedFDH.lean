@@ -25,9 +25,12 @@ trapdoor permutation family `f : PK -> Equiv X X`:
 * `CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Reduction`: concrete `(P, T)`-`BF-ROM`
   Bellare-Rogaway reductions (`bfrom_saltedFdh_le`, `bfrom_saltedFdhKoa_le`).
 * `CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Bounds`: concrete `(S, T)`-`AI-ROM` presampling
-  lifts (`airom_saltedFdh_le`, `airom_saltedFdh_le_two`, `airom_saltedFdhKoa_le`,
-  `airom_saltedFdhKoa_le_two`) and sharp asymptotic `Negligible` corollaries
-  (`negligible_airom_saltedFdh`, `negligible_airom_saltedFdhKoa`).
+  reduction steps (`airom_saltedFdh_le_of_targetInvert_le`,
+  `airom_saltedFdh_le_two_of_targetInvert_le`, `airom_saltedFdhKoa_le_of_targetInvert_le`,
+  `airom_saltedFdhKoa_le_two_of_targetInvert_le`) and asymptotic `Negligible` reduction steps
+  (`negligible_airom_saltedFdh_of_targetInvert_le`,
+  `negligible_airom_saltedFdhKoa_of_targetInvert_le`) conditioned on the proof-built
+  target-inversion game (computational TDP/OWP EUF-CMA security remains open).
 * `CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Separation`: zero-RO-query unsalted (`Salt = Unit`)
   preprocessing forgery adversaries and concrete separation witness
   (`salted_vs_unsalted_fdh_separation`).

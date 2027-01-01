@@ -25,7 +25,7 @@ Full-Domain Hash over an abstract keyed trapdoor permutation family `f : PK -> E
   per-round adversary inputs, and signing/forgery responses.
 * `Cslib.Crypto.AIROM.SaltedFDH.saltedFdhSign`,
   `Cslib.Crypto.AIROM.SaltedFDH.saltedFdhVerify`: salted FDH signing `(a, (f pk).symm (H (a, m)))`
-  and verification `sig.salt = a /\ f pk sig.preimage = H (a, m)`.
+  and verification `sig.salt = a /\ fwd pk sig.preimage = H (a, m)`.
 * `Cslib.Crypto.AIROM.SaltedFDH.saltedFdhLoop`, `Cslib.Crypto.AIROM.SaltedFDH.saltedFdhExp`,
   `Cslib.Crypto.AIROM.SaltedFDH.saltedFdhGame`: adaptive `q`-signing-query EUF-CMA experiment and
   its `AI-ROM` game.
@@ -88,16 +88,16 @@ public inductive SaltedFdhQuery (M Salt X State : Type) where
   ⟨a, (f pk).symm (H (a, m))⟩
 
 /-- Salted Full-Domain Hash verification: accepts `sig` on `m` under `(pk, a)` iff
-`sig.salt = a` and `f pk sig.preimage = H (a, m)`. -/
+`sig.salt = a` and `fwd pk sig.preimage = H (a, m)`. Uses only the forward map `fwd`. -/
 @[expose] public def saltedFdhVerify {PK Salt M X : Type} [DecidableEq Salt] [DecidableEq X]
-    (f : PK → X ≃ X) (H : Salt × M → X) (pk : PK) (a : Salt) (m : M)
+    (fwd : PK → X → X) (H : Salt × M → X) (pk : PK) (a : Salt) (m : M)
     (sig : SaltedFdhSig Salt X) : Bool :=
-  decide (sig.salt = a ∧ f pk sig.preimage = H (a, m))
+  decide (sig.salt = a ∧ fwd pk sig.preimage = H (a, m))
 
 /-- Exact correctness of salted Full-Domain Hash signing and verification. -/
 @[simp] public theorem saltedFdhVerify_sign {PK Salt M X : Type} [DecidableEq Salt] [DecidableEq X]
     (f : PK → X ≃ X) (H : Salt × M → X) (pk : PK) (a : Salt) (m : M) :
-    saltedFdhVerify f H pk a m (saltedFdhSign f H pk a m) = true := by
+    saltedFdhVerify (fun pk => f pk) H pk a m (saltedFdhSign f H pk a m) = true := by
   simp [saltedFdhVerify, saltedFdhSign]
 
 /-! ### EUF-CMA and EUF-KOA Experiments and Games -/
@@ -281,11 +281,14 @@ forgery signature preimage inverts `fwd pk` on the uniform target `y`. -/
         let sim'' : SaltedFdhSimState M := ⟨m :: sim'.seen, sim'.roCount, sim'.planted⟩
         saltedFdhSimLoop fwd pk a H0 r y targetIdx B rem' (some (st', ⟨a, r m⟩)) sim''
 
-/-- Trapdoor-free Bellare-Rogaway target-inversion game for adaptive EUF-CMA salted FDH: takes
-only the forward map `fwd : PK -> X -> X` (no inverse), samples uniform `pk <- PK`, uniform target
-`y <- X`, uniform salt `a <- Salt`, base oracle `H0 <- O.toPMF`, uniform preimage table
-`r <- M -> X`, and uniform target-query index `i <- Fin ((q + 1) * T)`, and runs
-`saltedFdhSimLoop`. Returns `PMF.pure false` when `(q + 1) * T = 0`. -/
+/-- Trapdoor-free Bellare-Rogaway target-inversion game for adaptive EUF-CMA salted FDH: embeds the
+proof-built Bellare-Rogaway inverter (`saltedFdhSimLoop` and `saltedFdhPlantOracle`) using only the
+forward map `fwd : PK -> X -> X` (no inverse), samples uniform `pk <- PK`, uniform target `y <- X`,
+uniform salt `a <- Salt`, base oracle `H0 <- O.toPMF`, uniform preimage table `r <- M -> X`, and
+uniform target-query index `i <- Fin ((q + 1) * T)`, and runs `saltedFdhSimLoop`. Returns
+`PMF.pure false` when `(q + 1) * T = 0`. Carries no adversary efficiency class or inverter
+efficiency witness, so bounding it directly is a reduction step rather than a standalone TDP/OWP
+hardness assumption. -/
 @[expose] public noncomputable def saltedFdhTargetInvertGame {PK Salt M X State : Type}
     [Fintype PK] [Nonempty PK] [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [Fintype M] [DecidableEq M] [Fintype X] [Nonempty X] [DecidableEq X]

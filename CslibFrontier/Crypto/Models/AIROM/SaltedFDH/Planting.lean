@@ -219,36 +219,20 @@ private theorem cylSum_update_avg (J : Finset M) (z : M → X) {m : M} (hm : m �
     (g : (M → X) → ℝ) :
     cylSum J z g =
       (Fintype.card X : ℝ)⁻¹ * ∑ x : X, cylSum J z (fun r => g (Function.update r m x)) := by
-  let h : (M → X) → ℝ := fun r => if ∀ u ∈ J, r u = z u then g r else 0
-  have hlhs : cylSum J z g = ∑ r : M → X, (PMF.uniformOfFintype (M → X) r).toReal * h r :=
-    Finset.sum_congr rfl fun r _ => by
-      dsimp only [h]
-      split_ifs <;> simp [uniformOracle]
+  let h r := if ∀ u ∈ J, r u = z u then g r else 0
   have hupd := congrArg (fun ν : PMF (M → X) => ∑ r : M → X, (ν r).toReal * h r)
-    (Probability.PMF.uniformOfFintype_update (ι := M) (γ := X) m)
-  rw [hlhs, ← hupd]
-  have hmap (x : X) :
-      ∑ r : M → X, (((PMF.uniformOfFintype (M → X)).map fun r0 => Function.update r0 m x) r).toReal
-          * h r = cylSum J z (fun r0 => g (Function.update r0 m x)) := by
-    rw [Probability.PMF.sum_map_mul]
-    refine Finset.sum_congr rfl fun r0 _ => ?_
-    have hiff : (∀ u ∈ J, Function.update r0 m x u = z u) ↔ ∀ u ∈ J, r0 u = z u :=
-      forall₂_congr fun u hu => by simp [show u ≠ m from fun h' => hm (h' ▸ hu)]
-    dsimp only [h, uniformOracle]
-    by_cases hr : ∀ u ∈ J, r0 u = z u
-    · rw [ite_eq_left (hiff.mpr hr), ite_eq_left hr]
-    · rw [ite_eq_right (mt hiff.mp hr), ite_eq_right hr, mul_zero]
-  have h1 (r : M → X) :
-      (((PMF.uniformOfFintype X).bind fun x =>
-        (PMF.uniformOfFintype (M → X)).map fun r0 => Function.update r0 m x) r).toReal =
-      (Fintype.card X : ℝ)⁻¹ * ∑ x : X,
-        (((PMF.uniformOfFintype (M → X)).map fun r0 => Function.update r0 m x) r).toReal := by
-    rw [PMF.bind_apply, tsum_fintype, ENNReal.toReal_sum fun _ _ =>
-      ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)]
-    simp_rw [ENNReal.toReal_mul, Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum]
-  simp_rw [h1, mul_assoc, ← Finset.mul_sum, Finset.sum_mul]
-  rw [Finset.sum_comm]
-  exact congrArg ((Fintype.card X : ℝ)⁻¹ * ·) (Finset.sum_congr rfl fun x _ => hmap x)
+    (Probability.PMF.uniformOfFintype_update (ι := M) (γ := X) m).symm
+  simp only [Probability.PMF.bind_apply_toReal, Probability.PMF.uniformOfFintype_apply_toReal,
+    mul_assoc, ← Finset.mul_sum, Finset.sum_mul] at hupd
+  rw [show cylSum J z g = (Fintype.card (M → X) : ℝ)⁻¹ * ∑ r, h r by
+      simp [cylSum, uniformOracle, h, Finset.mul_sum, apply_ite], hupd, Finset.sum_comm]
+  refine congrArg ((Fintype.card X : ℝ)⁻¹ * ·) (Finset.sum_congr rfl fun x _ => ?_)
+  rw [Probability.PMF.sum_map_mul]
+  refine Finset.sum_congr rfl fun r0 _ => ?_
+  have hiff : (∀ u ∈ J, Function.update r0 m x u = z u) ↔ ∀ u ∈ J, r0 u = z u :=
+    forall₂_congr fun u hu => by simp [show u ≠ m from fun h' => hm (h' ▸ hu)]
+  simp only [h, uniformOracle, hiff]
+  split_ifs <;> simp
 
 private theorem cylSum_insert_const (J : Finset M) (z : M → X) {m : M} (hm : m ∉ J) (x : X) :
     cylSum (insert m J) (Function.update z m x) (fun _ => 1) =
@@ -267,43 +251,7 @@ private theorem cylSum_insert_const (J : Finset M) (z : M → X) {m : M} (hm : m
   simp_rw [heq, Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at hsp
   rw [hsp, ← mul_assoc, inv_mul_cancel₀ (by exact_mod_cast Fintype.card_ne_zero (α := X)), one_mul]
 
-omit [Fintype M] [Fintype X] [Nonempty X] [DecidableEq X] in
-private theorem toFinset_cons_of_mem {m : M} {l : List M} (hm : m ∈ l) :
-    (m :: l).toFinset = l.toFinset := by
-  ext u
-  simp only [List.toFinset_cons, Finset.mem_insert, or_iff_right_iff_imp]
-  exact fun h => h ▸ List.mem_toFinset.mpr hm
-
 end CylSum
-
-/-! ### `runState` Query Helpers -/
-
-private theorem prob_runState_query_inl {D R σ α : Type}
-    (O : D → StateT σ ProbComp R) (m : ℕ)
-    (cont : probOracleSpec (fun _ : D => R) (Sum.inl m) → ProbOracleComp (fun _ : D => R) α)
-    (s : σ) (next : α × σ → ProbComp Bool) :
-    Pr[(ProbOracleComp.runState (OracleComp.query (Sum.inl m) >>= cont) O).run s >>= next] =
-      ((m + 1 : ℕ) : ℝ)⁻¹ *
-        ∑ c : Fin (m + 1), Pr[(ProbOracleComp.runState (cont c) O).run s >>= next] := by
-  have heq :
-      (ProbOracleComp.runState (OracleComp.query (Sum.inl m) >>= cont) O).run s >>= next =
-        ProbComp.unifFin m >>= fun c => (ProbOracleComp.runState (cont c) O).run s >>= next := by
-    simp only [runState_bind]
-    rfl
-  rw [heq, ProbComp.probability_bind]
-  simp only [ProbComp.eval_unifFin, Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_fin]
-  rw [← Finset.mul_sum]
-
-private theorem prob_runState_query_inr {D R σ α : Type}
-    (O : D → StateT σ ProbComp R) (q : D)
-    (cont : probOracleSpec (fun _ : D => R) (Sum.inr q) → ProbOracleComp (fun _ : D => R) α)
-    (s : σ) (next : α × σ → ProbComp Bool) :
-    (ProbOracleComp.runState (OracleComp.query (Sum.inr q) >>= cont) O).run s >>= next =
-      O q s >>= fun rs => (ProbOracleComp.runState (cont rs.1) O).run rs.2 >>= next := by
-  change (ProbOracleComp.runState (ProbOracleComp.query q >>= cont) O).run s >>= next = _
-  rw [runState_bind, runState_query]
-  simp only [StateT.run_bind, bind_assoc]
-  rfl
 
 /-! ### Unqueried Forgery Bound -/
 
@@ -331,22 +279,31 @@ private theorem cylSum_unqueriedStep_le {α : Type}
     intro seen z
     cases q with
     | inl n =>
-      change cylSum seen.toFinset z (fun r =>
-        Pr[(ProbOracleComp.runState (OracleComp.query (Sum.inl n) >>= cont) _).run seen >>=
-          next r]) ≤ _
-      rw [cylSum_congr seen.toFinset z fun r _ => prob_runState_query_inl _ n cont seen (next r),
-        cylSum_const_mul, cylSum_fin_sum]
+      rw [cylSum_congr seen.toFinset z (g₂ := fun r => ((n + 1 : ℕ) : ℝ)⁻¹ *
+          ∑ c : Fin (n + 1), Pr[(runState (cont c)
+            (saltedFdhSeenOracle (fun pk => f pk) pk a H0 r)).run seen >>= next r]) fun r _ => by
+        rw [show (runState (PFunctor.FreeM.bind (OracleComp.query (Sum.inl n)) cont) _).run seen
+            >>= next r = ProbComp.unifFin n >>= fun c => (runState (cont c) _).run seen >>= next r
+          from congrArg (fun p => p.run seen >>= next r)
+            (runState_bind (OracleComp.query (Sum.inl n)) cont _)]
+        rw [ProbComp.probability_bind]
+        simp only [ProbComp.eval_unifFin, Probability.PMF.uniformOfFintype_apply_toReal,
+          Fintype.card_fin]
+        rw [← Finset.mul_sum], cylSum_const_mul, cylSum_fin_sum]
       refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun c _ => ih c seen z)
         (by positivity)).trans_eq ?_
       simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
       exact inv_mul_cancel_left₀ (by positivity) _
     | inr q =>
       rcases q with ⟨a', m⟩
-      change cylSum seen.toFinset z (fun r =>
-        Pr[(ProbOracleComp.runState (OracleComp.query (Sum.inr (a', m)) >>= cont) _).run seen >>=
-          next r]) ≤ _
-      rw [cylSum_congr seen.toFinset z fun r _ => congrArg (Pr[·])
-        (prob_runState_query_inr _ (a', m) cont seen (next r))]
+      rw [cylSum_congr seen.toFinset z fun r _ => congrArg (Pr[·]) (show
+          (runState (PFunctor.FreeM.bind (OracleComp.query (Sum.inr (a', m))) cont) _).run seen
+            >>= next r = saltedFdhSeenOracle (fun pk => f pk) pk a H0 r (a', m) seen >>= fun rs =>
+              (runState (cont rs.1) _).run rs.2 >>= next r from by
+        change (runState (ProbOracleComp.query (spec := fun _ : Salt × M => X) (a', m) >>= cont)
+          _).run seen >>= next r = _
+        rw [runState_bind, runState_query, StateT.run_bind, bind_assoc]
+        rfl)]
       dsimp only [saltedFdhSeenOracle]
       by_cases ha : a' ≠ a
       · simpa [ha, pure_bind] using ih (H0 (a', m)) seen z
@@ -416,7 +373,7 @@ private theorem cylSum_unqueriedLoop_le (f : PK → X ≃ X) (pk : PK) (a : Salt
         by_cases hm : m ∈ seen'
         · exact cylSum_congr_le _ _ (fun r hr => by rw [hr m (List.mem_toFinset.mpr hm)])
             (fun _ _ => rfl) (by
-              rw [← toFinset_cons_of_mem hm]
+              rw [← Finset.insert_eq_of_mem (List.mem_toFinset.mpr hm), ← List.toFinset_cons]
               exact cylSum_unqueriedLoop_le f pk a H0 B rem'
                 (some (st', ⟨a, z' m⟩)) (m :: seen') z')
         · exact cylSum_split_le seen' z' hm (fun x r hrm => by rw [hrm]) (fun _ _ _ => rfl)
@@ -461,16 +418,26 @@ private theorem trackStep_eq_zero_of_mem_log {α : Type} (fwd : PK → X → X) 
     intro sim hsim
     cases q with
     | inl n =>
-      change Pr[(ProbOracleComp.runState (OracleComp.query (Sum.inl n) >>= cont) _).run sim >>=
-        next] = 0
-      rw [prob_runState_query_inl]
+      change Pr[(runState (OracleComp.query (Sum.inl n) >>= cont) _).run sim >>= next] = 0
+      rw [show (runState (OracleComp.query (Sum.inl n) >>= cont)
+            (saltedFdhTrackOracle fwd pk a H0 r i)).run sim >>= next =
+          ProbComp.unifFin n >>= fun c =>
+            (runState (cont c) (saltedFdhTrackOracle fwd pk a H0 r i)).run sim >>= next from by
+        rw [runState_bind]
+        rfl]
+      rw [ProbComp.probability_bind]
       simp_rw [ih _ sim hsim]
       simp
     | inr q =>
       rcases q with ⟨a', m⟩
-      change Pr[(ProbOracleComp.runState (OracleComp.query (Sum.inr (a', m)) >>= cont) _).run sim
-        >>= next] = 0
-      rw [prob_runState_query_inr]
+      change Pr[(runState (ProbOracleComp.query (spec := fun _ : Salt × M => X) (a', m) >>= cont)
+        _).run sim >>= next] = 0
+      rw [show (runState (ProbOracleComp.query (spec := fun _ : Salt × M => X) (a', m) >>= cont)
+            (saltedFdhTrackOracle fwd pk a H0 r i)).run sim >>= next =
+          saltedFdhTrackOracle fwd pk a H0 r i (a', m) sim >>= fun rs =>
+            (runState (cont rs.1) (saltedFdhTrackOracle fwd pk a H0 r i)).run rs.2 >>= next from by
+        rw [runState_bind, runState_query, StateT.run_bind, bind_assoc]
+        rfl]
       dsimp only [saltedFdhTrackOracle]
       by_cases ha : a' ≠ a
       · simpa [ha, pure_bind] using ih (H0 (a', m)) sim hsim
@@ -529,19 +496,34 @@ private theorem trackStep_le_simStep_of_planted {α : Type}
     intro sim hpl hseen
     cases q with
     | inl n =>
-      change Pr[(ProbOracleComp.runState (OracleComp.query (Sum.inl n) >>= cont) _).run sim >>=
-        next₁] ≤
-        Pr[(ProbOracleComp.runState (OracleComp.query (Sum.inl n) >>= cont) _).run sim >>= next₂]
-      rw [prob_runState_query_inl, prob_runState_query_inl]
+      have hinl (O : (Salt × M) → StateT (SaltedFdhSimState M) ProbComp X)
+          (nx : α × SaltedFdhSimState M → ProbComp Bool) :
+          Pr[(runState (PFunctor.FreeM.bind (OracleComp.query (Sum.inl n)) cont) O).run sim >>=
+              nx] = ((n + 1 : ℕ) : ℝ)⁻¹ * ∑ c : Fin (n + 1), Pr[(runState (cont c) O).run sim >>=
+                nx] := by
+        rw [show (runState (PFunctor.FreeM.bind (OracleComp.query (Sum.inl n)) cont) O).run sim >>=
+              nx = ProbComp.unifFin n >>= fun c => (runState (cont c) O).run sim >>= nx from by
+          change (runState (OracleComp.query (Sum.inl n) >>= cont) O).run sim >>= nx = _
+          rw [runState_bind]
+          rfl]
+        rw [ProbComp.probability_bind]
+        simp only [ProbComp.eval_unifFin, Probability.PMF.uniformOfFintype_apply_toReal,
+          Fintype.card_fin]
+        rw [← Finset.mul_sum]
+      rw [hinl, hinl]
       exact mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun c _ => ih c sim hpl hseen)
         (by positivity)
     | inr q =>
       rcases q with ⟨a', m⟩
-      change Pr[(ProbOracleComp.runState (OracleComp.query (Sum.inr (a', m)) >>= cont) _).run sim
-        >>= next₁] ≤
-        Pr[(ProbOracleComp.runState (OracleComp.query (Sum.inr (a', m)) >>= cont) _).run sim >>=
-          next₂]
-      rw [prob_runState_query_inr, prob_runState_query_inr]
+      have hinr (O : (Salt × M) → StateT (SaltedFdhSimState M) ProbComp X)
+          (nx : α × SaltedFdhSimState M → ProbComp Bool) :
+          (runState (PFunctor.FreeM.bind (OracleComp.query (Sum.inr (a', m))) cont) O).run sim >>=
+              nx = O (a', m) sim >>= fun rs => (runState (cont rs.1) O).run rs.2 >>= nx := by
+        change (runState (ProbOracleComp.query (spec := fun _ : Salt × M => X) (a', m) >>= cont)
+          O).run sim >>= nx = _
+        rw [runState_bind, runState_query, StateT.run_bind, bind_assoc]
+        rfl
+      rw [hinr, hinr]
       dsimp only [saltedFdhTrackOracle, saltedFdhPlantOracle]
       by_cases ha : a' ≠ a
       · simpa [ha, pure_bind] using ih (H0 (a', m)) sim hpl hseen
@@ -583,14 +565,33 @@ private theorem cylSum_trackStep_le_simStep [Fintype M] [Fintype X] [Nonempty X]
   | pure v => simpa [runState_pure, StateT.run_pure, pure_bind] using h₀ v s z hp
   | query_bind q cont ih =>
     rcases q with n | ⟨a', m⟩
-    · refine cylSum_congr_le _ _ (fun _ _ => prob_runState_query_inl _ n cont s _)
-        (fun _ _ => congrArg xAvg (funext fun _ => prob_runState_query_inl _ n cont s _)) ?_
+    · have hinl (O : (Salt × M) → StateT (SaltedFdhSimState M) ProbComp X)
+          (nx : α × SaltedFdhSimState M → ProbComp Bool) :
+          Pr[(runState (PFunctor.FreeM.bind (OracleComp.query (Sum.inl n)) cont) O).run s >>= nx] =
+            ((n + 1 : ℕ) : ℝ)⁻¹ * ∑ c : Fin (n + 1), Pr[(runState (cont c) O).run s >>= nx] := by
+        rw [show (runState (PFunctor.FreeM.bind (OracleComp.query (Sum.inl n)) cont) O).run s >>=
+            nx = ProbComp.unifFin n >>= fun c => (runState (cont c) O).run s >>= nx from
+          congrArg (fun p => p.run s >>= nx) (runState_bind (OracleComp.query (Sum.inl n)) cont O)]
+        rw [ProbComp.probability_bind]
+        simp only [ProbComp.eval_unifFin, Probability.PMF.uniformOfFintype_apply_toReal,
+          Fintype.card_fin]
+        rw [← Finset.mul_sum]
+      refine cylSum_congr_le _ _ (fun _ _ => hinl _ _)
+        (fun _ _ => congrArg xAvg (funext fun _ => hinl _ _)) ?_
       simpa only [cylSum_const_mul, cylSum_fin_sum] using (mul_le_mul_of_nonneg_left
         (Finset.sum_le_sum fun c _ => ih c s z hp) (by positivity)).trans_eq (by
           simp only [xAvg, cylSum_const_mul, cylSum_fin_sum, ← Finset.mul_sum]
           rw [mul_left_comm, Finset.sum_comm])
-    · refine cylSum_congr_le _ _ (fun _ _ => congrArg (Pr[·]) (prob_runState_query_inr ..))
-       (fun _ _ => congrArg xAvg (funext fun _ => congrArg (Pr[·]) (prob_runState_query_inr ..))) ?_
+    · have hinr (O : (Salt × M) → StateT (SaltedFdhSimState M) ProbComp X)
+          (nx : α × SaltedFdhSimState M → ProbComp Bool) :
+          (runState (PFunctor.FreeM.bind (OracleComp.query (Sum.inr (a', m))) cont) O).run s >>=
+            nx = O (a', m) s >>= fun rs => (runState (cont rs.1) O).run rs.2 >>= nx := by
+        change (runState (ProbOracleComp.query (spec := fun _ : Salt × M => X) (a', m) >>= cont)
+          O).run s >>= nx = _
+        rw [runState_bind, runState_query, StateT.run_bind, bind_assoc]
+        rfl
+      refine cylSum_congr_le _ _ (fun _ _ => congrArg (Pr[·]) (hinr _ _))
+        (fun _ _ => congrArg xAvg (funext fun _ => congrArg (Pr[·]) (hinr _ _))) ?_
       dsimp only [saltedFdhTrackOracle, saltedFdhPlantOracle]
       by_cases ha : a' ≠ a
       · simpa [ha, pure_bind] using ih (H0 (a', m)) s z hp
@@ -647,7 +648,8 @@ public theorem expected_saltedFdhTrackLoop_le_simLoop [Fintype M] [Fintype X] [N
           by_cases hm : m ∈ s'.seen
           · exact cylSum_congr_le _ _ (fun _ hr => by rw [hr m (by simpa using hm)])
               (fun _ hr => by rw [hr m (by simpa using hm)])
-              (toFinset_cons_of_mem hm ▸ hloop _ _ _ ⟨_, _, none⟩ z' rfl)
+              ((List.toFinset_cons.trans (Finset.insert_eq_of_mem (List.mem_toFinset.mpr hm))) ▸
+                hloop _ _ _ ⟨_, _, none⟩ z' rfl)
           · exact cylSum_split_le s'.seen z' hm (fun _ _ h => by rw [h]) (fun _ _ h => by rw [h])
               fun x => hloop _ _ _ ⟨_, _, none⟩ (Function.update z' m x) rfl
       · exact cylSum_le _ _ fun _ _ => by simpa [hp', xAvg] using (by positivity : (0 : ℝ) ≤ _)

@@ -35,25 +35,33 @@ register_result "airom-salted-fdh-bfrom-reduction" where
     for EUF-KOA (bfrom_saltedFdhKoa_le), handling P = 0, T = 0, and q = 0 cleanly."
 
 register_result "airom-salted-fdh-airom-bounds" where
-  title := "Concrete and asymptotic AI-ROM unforgeability for salted Full-Domain Hash"
+  title := "AI-ROM presampling reduction steps for salted Full-Domain Hash"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.AIROM.SaltedFDH.airom_saltedFdh_le,
-    Cslib.Crypto.AIROM.SaltedFDH.airom_saltedFdh_le_two,
-    Cslib.Crypto.AIROM.SaltedFDH.airom_saltedFdhKoa_le,
-    Cslib.Crypto.AIROM.SaltedFDH.airom_saltedFdhKoa_le_two,
-    Cslib.Crypto.AIROM.SaltedFDH.negligible_airom_saltedFdh,
-    Cslib.Crypto.AIROM.SaltedFDH.negligible_airom_saltedFdhKoa
+    Cslib.Crypto.AIROM.SaltedFDH.airom_saltedFdh_le_of_targetInvert_le,
+    Cslib.Crypto.AIROM.SaltedFDH.airom_saltedFdh_le_two_of_targetInvert_le,
+    Cslib.Crypto.AIROM.SaltedFDH.airom_saltedFdhKoa_le_of_targetInvert_le,
+    Cslib.Crypto.AIROM.SaltedFDH.airom_saltedFdhKoa_le_two_of_targetInvert_le,
+    Cslib.Crypto.AIROM.SaltedFDH.negligible_airom_saltedFdh_of_targetInvert_le,
+    Cslib.Crypto.AIROM.SaltedFDH.negligible_airom_saltedFdhKoa_of_targetInvert_le
   ]
   review := .recorded
-  scope := "Lifts the BF-ROM Bellare-Rogaway reductions through airom_to_bfrom_search_of_le to \
-    concrete (S, T)-AI-ROM EUF-CMA and EUF-KOA bounds (airom_saltedFdh_le, \
-    airom_saltedFdh_le_two, airom_saltedFdhKoa_le, airom_saltedFdhKoa_le_two) and sharp asymptotic \
-    Negligible corollaries (negligible_airom_saltedFdh, negligible_airom_saltedFdhKoa) under \
-    Filter.Eventually hypotheses accepting canonical n-bit parameters (Salt n = X n = BitString n) \
-    and large advice S n <= 2 ^ n with 2n-bit salts."
+  scope := "Intermediate reduction steps (not standalone security theorems) lifting the BF-ROM \
+    Bellare-Rogaway reductions through airom_to_bfrom_search_of_le to concrete (S, T)-AI-ROM \
+    bounds (airom_saltedFdh_le_of_targetInvert_le, airom_saltedFdh_le_two_of_targetInvert_le, \
+    airom_saltedFdhKoa_le_of_targetInvert_le, airom_saltedFdhKoa_le_two_of_targetInvert_le) and \
+    asymptotic Negligible bounds (negligible_airom_saltedFdh_of_targetInvert_le, \
+    negligible_airom_saltedFdhKoa_of_targetInvert_le) under Filter.Eventually hypotheses. Each \
+    theorem assumes a bound directly on the proof-built Bellare-Rogaway target-inversion game \
+    (saltedFdhTargetInvertGame / saltedFdhKoaTargetInvertGame), which embeds saltedFdhSimLoop and \
+    saltedFdhPlantOracle without an adversary efficiency class or inverter efficiency witness; \
+    computational TDP/OWP EUF-CMA and EUF-KOA security of salted FDH remain open. For T >= 1, \
+    hInvBound requires P n < |X n| (at P n >= |X n| with PK = Unit, O can fix (f n ()).symm on \
+    an auxiliary salt a0 != a to invert at T = 2). Closed non-vacuity witnesses cover T = 0 \
+    (canonical n-bit parameters and S n <= 2 ^ n with 2n-bit salts) and T = 1 (via \
+    succProbability_saltedFdhTargetInvertGame_const, exercising ((q + 1) * T) * eps_inv > 0)."
 
 register_result "airom-salted-fdh-unsalted-separation" where
   title := "Unsalted preprocessing forgery attack and salted separation for Full-Domain Hash"

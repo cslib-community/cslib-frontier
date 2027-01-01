@@ -157,8 +157,8 @@ public theorem salted_vs_unsalted_fdh_separation (f : Unit → BitString 8 ≃ B
     exact ⟨hS, isQueryBounded_unsaltedFdhForgeAdversary f (fun _ : Fin 8 => false) hS,
       succProbability_unsaltedFdhForgeAdversary_eq_one f 1 (fun _ : Fin 8 => false) hS⟩
   · intro State A hA
-    have h := airom_saltedFdh_le_two (q := 1) (T := 0) (P := 24) (slack := 4) (eps_inv := 0) f A hA
-      (by norm_num) (by norm_num) fun O σ => by simp [Game.succProbability]
+    have h := airom_saltedFdh_le_two_of_targetInvert_le (q := 1) (T := 0) (P := 24) (slack := 4)
+      (eps_inv := 0) f A hA (by norm_num) (by norm_num) fun O σ => by simp [Game.succProbability]
     have hSalt : Fintype.card (BitString 16) = 2 ^ 16 := by simp [BitString]
     have hX : Fintype.card (BitString 8) = 2 ^ 8 := by simp [BitString]
     have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by
