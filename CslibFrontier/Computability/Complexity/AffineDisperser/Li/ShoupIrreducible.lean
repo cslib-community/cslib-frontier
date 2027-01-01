@@ -666,44 +666,6 @@ private theorem shoupBeta_minpoly_natDegree {K L : Type*} [Field K] [Field L]
         (hmod s ▸ congrArg Fin.val hfin.symm), smul_zero]
   · exact fun hm0 => absurd (Finset.mem_range.mpr (by omega : 0 < m)) hm0
 
-private theorem kernelVecBits_eq_minpoly {L : Type*} [Field L] [Algebra (ZMod 2) L]
-    {q r : ℕ} {βL : L} (hβ_int : IsIntegral (ZMod 2) βL)
-    (hmin_deg : (minpoly (ZMod 2) βL).natDegree = q)
-    {M : List (List Bool)} (hM_len : M.length = r) (hM_mem : ∀ row ∈ M, row.length = q + 1)
-    (hmul_iff : ∀ v : Fin (q + 1) → ZMod 2,
-      rowsToZModMatrix r (q + 1) M *ᵥ v = 0 ↔ ∑ c : Fin (q + 1), v c • βL ^ c.val = 0) :
-    let kv := kernelVecBits (q + 1) M
-    Irreducible (polyOfBits kv) ∧ (polyOfBits kv).natDegree = q ∧
-      polyTrim kv = kv ∧ kv.length = q + 1 := by
-  set P := minpoly (ZMod 2) βL
-  set kv := kernelVecBits (q + 1) M
-  obtain ⟨_, hb, hb'⟩ := List.any_eq_true.mp (kernelVecBits_any_of_exists M hM_len hM_mem
-    ⟨fun c => P.coeff c.val,
-      fun h0 => (one_ne_zero : (1 : ZMod 2) ≠ 0)
-        (((minpoly.monic hβ_int).coeff_natDegree.symm.trans (congrArg P.coeff hmin_deg)).trans
-          (congrFun h0 ⟨q, Nat.lt_succ_self q⟩)),
-      (hmul_iff _).mpr <| by
-        have hev : P.aeval βL = 0 := minpoly.aeval (ZMod 2) βL
-        rw [aeval_def, eval₂_eq_sum_range, hmin_deg, ← Fin.sum_univ_eq_sum_range] at hev
-        simpa only [Algebra.smul_def] using hev⟩)
-  have hkv_len : kv.length = q + 1 := length_kernelVecBits (q + 1) M
-  have hkv_ne0 : polyOfBits kv ≠ 0 := polyOfBits_ne_zero_of_mem (by simpa using hb' ▸ hb)
-  have hpoly_eq : polyOfBits kv = P :=
-    (eq_of_monic_of_associated (minpoly.monic hβ_int) (Cslib.monic_of_ne_zero hkv_ne0)
-      (associated_of_dvd_of_natDegree_le (minpoly.dvd (ZMod 2) βL (by
-          rw [aeval_polyOfBits, hkv_len, ← Fin.sum_univ_eq_sum_range]
-          exact (hmul_iff _).mp (mulVec_kernelVecBits M hM_len hM_mem))) hkv_ne0
-        ((natDegree_ofCoeffList_le _).trans_eq
-          (by rw [List.length_map, hkv_len, Nat.add_sub_cancel, ← hmin_deg])))).symm
-  have hlast : kv.getLast (List.ne_nil_of_length_pos (by omega)) = true :=
-    bitEquiv.symm.injective <| by
-      rw [List.getLast_eq_getElem, ← List.getD_eq_getElem kv false (by omega), hkv_len,
-        Nat.add_sub_cancel, ← coeff_polyOfBits, hpoly_eq, ← hmin_deg,
-        (minpoly.monic hβ_int).coeff_natDegree, bitEquiv_symm_true]
-  exact ⟨hpoly_eq ▸ minpoly.irreducible hβ_int, hpoly_eq ▸ hmin_deg,
-    by rw [← List.dropLast_append_getLast (List.ne_nil_of_length_pos (by omega : 0 < kv.length)),
-      hlast, polyTrim_append_true], hkv_len⟩
-
 /-- Correctness of Shoup's deterministic algorithm: `shoupIrreducibleBits q` is trimmed and
 represents an irreducible binary polynomial of degree `q`. -/
 theorem shoupIrreducibleBits_spec {q : ℕ} (hq : q.Prime) (hq3 : 3 ≤ q) :
@@ -753,7 +715,6 @@ theorem shoupIrreducibleBits_spec {q : ℕ} (hq : q.Prime) (hq3 : 3 ≤ q) :
       shoupBeta_minpoly_natDegree hq hq3 hm2 hm_min pbK.gen pbL hdimL hy_pow
         (hcardL ▸ FiniteField.pow_card pbL.gen))
     (by simp [shoupMinPolyMatrix, m])
-    (List.forall_mem_map.mpr fun _ _ => (List.length_map ..).trans hpows_len)
     (shoupMinPolyMatrix_mulVec_zero_iff (by omega) pbK pbL hdimK hdimL _
       (shoupPowers q f (shoupBeta q f)) hpows_len hpows_eval hpows_entry)
 
