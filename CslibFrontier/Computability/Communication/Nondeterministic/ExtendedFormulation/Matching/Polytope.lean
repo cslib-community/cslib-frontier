@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.Reduction
+public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation
 public import Mathlib.Combinatorics.SimpleGraph.Basic
+import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.Reduction
 import Mathlib.Combinatorics.SimpleGraph.Maps
 
 /-!
@@ -29,9 +30,8 @@ Extension Complexity*, J. ACM 64(6):1-19, 2017; `arXiv:1311.2369v4`, Sections 1-
 * `Cslib.Communication.Nondeterministic.ExtendedFormulation.Matching.CompleteEdge`: edges of the
   complete graph on `V`, definitionally equal to `↥(⊤ : SimpleGraph V).edgeSet`.
 * `Cslib.Communication.Nondeterministic.ExtendedFormulation.Matching.cutEdges`,
-  `Cslib.Communication.Nondeterministic.ExtendedFormulation.Matching.internalEdges`,
-  `Cslib.Communication.Nondeterministic.ExtendedFormulation.Matching.bipartiteEdges`: the cut
-  `δ(U)`, internal edge set `E(U)`, and cross-set edges `C × D`.
+  `Cslib.Communication.Nondeterministic.ExtendedFormulation.Matching.internalEdges`: the cut
+  `δ(U)` and internal edge set `E(U)`.
 * `Cslib.Communication.Nondeterministic.ExtendedFormulation.Matching.IsMatching`,
   `Cslib.Communication.Nondeterministic.ExtendedFormulation.Matching.IsPerfectMatching`,
   `Cslib.Communication.Nondeterministic.ExtendedFormulation.Matching.incidentVertices`: matchings,
@@ -76,8 +76,8 @@ namespace Cslib.Communication.Nondeterministic.ExtendedFormulation.Matching
 
 open Matrix
 open Cslib.ForMathlib (convexHull_inter_dotProduct_eq dotProduct_le_of_mem_convexHull
-  extensionComplexity extensionComplexity_eq_of_linearMaps extensionComplexity_image_linearMap_le
-  extensionComplexity_inter_dotProduct_eq_le IsExtendedFormulation.extensionComplexity_le
+  extensionComplexity extensionComplexity_empty extensionComplexity_eq_of_linearMaps
+  extensionComplexity_image_linearMap_le extensionComplexity_inter_dotProduct_eq_le
   nonnegRank_slackMatrix_le_extensionComplexity_of_forall_le)
 open Cslib.ForMathlib.Matrix (slackMatrix slackMatrix_apply)
 
@@ -248,11 +248,6 @@ def cutEdges [Fintype V] [DecidableEq V] (U : Finset V) : Finset (CompleteEdge V
 def internalEdges [DecidableEq V] (U : Finset V) : Finset (CompleteEdge V) :=
   U.offDiag.attach.image fun p => mkEdge (Finset.mem_offDiag.1 p.prop).2.2
 
-/-- The bipartite edge set `C × D`: edges of `K_V` with one endpoint in `C` and one in `D`. -/
-def bipartiteEdges [DecidableEq V] (C D : Finset V) : Finset (CompleteEdge V) :=
-  ((C ×ˢ D).filter fun q => q.1 ≠ q.2).attach.image fun p =>
-    mkEdge (Finset.mem_filter.1 p.prop : p.val ∈ C ×ˢ D ∧ p.val.1 ≠ p.val.2).2
-
 /-- `mkEdge h` lies in `cutEdges U` iff its endpoints lie on opposite sides of `U`. -/
 @[simp, scoped grind =]
 theorem mkEdge_mem_cutEdges_iff [Fintype V] [DecidableEq V] {U : Finset V} {u v : V} (h : u ≠ v) :
@@ -313,49 +308,6 @@ theorem disjoint_cutEdges_internalEdges [Fintype V] [DecidableEq V] (U : Finset 
   obtain ⟨u, _, v, hv, he⟩ := mem_cutEdges_iff.1 hcut
   exact hv (mem_internalEdges_iff.1 hint v (he ▸ Sym2.mem_mk_right u v))
 
-/-- `mkEdge h` lies in `bipartiteEdges C D` iff one endpoint is in `C` and the other in `D`. -/
-@[simp, scoped grind =]
-theorem mkEdge_mem_bipartiteEdges_iff [DecidableEq V] {C D : Finset V}
-    {u v : V} (h : u ≠ v) :
-    mkEdge h ∈ bipartiteEdges C D ↔ (u ∈ C ∧ v ∈ D) ∨ (u ∈ D ∧ v ∈ C) := by
-  simp only [bipartiteEdges, Finset.mem_image, Finset.mem_attach, true_and, Subtype.exists]
-  refine ⟨fun ⟨p, hp, heq⟩ => ?_, fun hcd => ?_⟩
-  · obtain ⟨hprod, _⟩ := Finset.mem_filter.1 hp
-    obtain ⟨h1, h2⟩ := Finset.mem_product.1 hprod
-    rcases (mkEdge_eq_iff _ _).1 heq with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-    · exact .inl ⟨h1, h2⟩
-    · exact .inr ⟨h2, h1⟩
-  · rcases hcd with ⟨hu, hv⟩ | ⟨hu, hv⟩
-    · exact ⟨(u, v), Finset.mem_filter.2 ⟨Finset.mem_product.2 ⟨hu, hv⟩, h⟩, rfl⟩
-    · exact ⟨(v, u), Finset.mem_filter.2 ⟨Finset.mem_product.2 ⟨hv, hu⟩, h.symm⟩,
-        mkEdge_symm h.symm⟩
-
-/-- Membership characterization for `bipartiteEdges C D`. -/
-theorem mem_bipartiteEdges_iff [DecidableEq V] {C D : Finset V} {e : CompleteEdge V} :
-    e ∈ bipartiteEdges C D ↔ ∃ u ∈ C, ∃ v ∈ D, e.val = s(u, v) := by
-  induction e using CompleteEdge.ind with
-  | h a b hab =>
-    rw [mkEdge_mem_bipartiteEdges_iff, mkEdge_val]
-    exact ⟨fun h => h.elim (fun ⟨ha, hb⟩ => ⟨a, ha, b, hb, rfl⟩)
-        (fun ⟨ha, hb⟩ => ⟨b, hb, a, ha, Sym2.eq_swap⟩),
-      fun ⟨u, hu, v, hv, h⟩ => (Sym2.eq_iff.1 h).elim
-        (fun ⟨ha, hb⟩ => .inl ⟨ha ▸ hu, hb ▸ hv⟩) (fun ⟨ha, hb⟩ => .inr ⟨ha ▸ hv, hb ▸ hu⟩)⟩
-
-/-- Every edge between `C` and `D` lies inside `C ∪ D`. -/
-theorem bipartiteEdges_subset_internalEdges_union [DecidableEq V] (C D : Finset V) :
-    bipartiteEdges C D ⊆ internalEdges (C ∪ D) := fun _ he => by
-  obtain ⟨u, hu, v, hv, hval⟩ := mem_bipartiteEdges_iff.1 he
-  refine mem_internalEdges_iff.2 fun w hw => ?_
-  rcases Sym2.mem_iff.1 (hval ▸ hw) with rfl | rfl
-  · exact Finset.mem_union_left D hu
-  · exact Finset.mem_union_right C hv
-
-/-- If `C` and `D` are disjoint, every edge between `C` and `D` crosses `C`. -/
-theorem bipartiteEdges_subset_cutEdges [Fintype V] [DecidableEq V] {C D : Finset V}
-    (hCD : Disjoint C D) : bipartiteEdges C D ⊆ cutEdges C := fun _ he =>
-  let ⟨u, hu, v, hv, hval⟩ := mem_bipartiteEdges_iff.1 he
-  mem_cutEdges_iff.2 ⟨u, hu, v, Finset.disjoint_right.1 hCD hv, hval⟩
-
 /-- `mapEdges e` transports `cutEdges U` to `cutEdges (U.map e.toEmbedding)`. -/
 @[simp, scoped grind =]
 theorem mapEdges_cutEdges [Fintype V₁] [Fintype V₂] [DecidableEq V₁] [DecidableEq V₂]
@@ -368,14 +320,6 @@ theorem mapEdges_cutEdges [Fintype V₁] [Fintype V₂] [DecidableEq V₁] [Deci
 theorem mapEdges_internalEdges [DecidableEq V₁] [DecidableEq V₂]
     (e : V₁ ≃ V₂) (U : Finset V₁) :
     mapEdges e (internalEdges U) = internalEdges (U.map e.toEmbedding) :=
-  mapEdges_eq_of_mkEdge_iff e _ _ fun _ => by simp
-
-/-- `mapEdges e` transports `bipartiteEdges C D`. -/
-@[simp, scoped grind =]
-theorem mapEdges_bipartiteEdges [DecidableEq V₁] [DecidableEq V₂]
-    (e : V₁ ≃ V₂) (C D : Finset V₁) :
-    mapEdges e (bipartiteEdges C D) =
-      bipartiteEdges (C.map e.toEmbedding) (D.map e.toEmbedding) :=
   mapEdges_eq_of_mkEdge_iff e _ _ fun _ => by simp
 
 /-- The set `V(M)` of vertices incident to at least one edge of `M`. -/
@@ -796,6 +740,20 @@ theorem matchingVertex_injective [Nontrivial K] :
   simp only [matchingVertex_apply] at he
   by_cases h1 : e ∈ M₁ <;> by_cases h2 : e ∈ M₂ <;> simp [h1, h2] at he ⊢
 
+/-- The dot product of two edge characteristic vectors counts their common edges. -/
+@[simp, scoped grind =]
+theorem matchingVertex_dotProduct_matchingVertex [Fintype V]
+    (M₁ M₂ : Finset (CompleteEdge V)) :
+    matchingVertex K M₁ ⬝ᵥ matchingVertex K M₂ = ((M₁ ∩ M₂).card : K) := by
+  have hterm (e : CompleteEdge V) :
+      matchingVertex K M₁ e * matchingVertex K M₂ e = if e ∈ M₁ ∩ M₂ then 1 else 0 := by
+    simp only [matchingVertex_apply, Finset.mem_inter]
+    by_cases h1 : e ∈ M₁ <;> by_cases h2 : e ∈ M₂ <;> simp [h1, h2]
+  calc matchingVertex K M₁ ⬝ᵥ matchingVertex K M₂
+      = ∑ e, if e ∈ M₁ ∩ M₂ then (1 : K) else 0 := Finset.sum_congr rfl fun e _ => hterm e
+    _ = ((M₁ ∩ M₂).card : K) := by
+        simp only [Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul, mul_one]
+
 /-- The **perfect matching polytope** `P_PM(V)` in `K_V` [Edmonds1965]. -/
 def perfectMatchingPolytope [PartialOrder K] (V : Type*) [DecidableEq V] :
     Set (CompleteEdge V → K) :=
@@ -912,16 +870,10 @@ def oddCutSlack (V : Type*) [Fintype V] [DecidableEq V] :
 /-- Evaluating `oddCutVec K U` on `matchingVertex K M` gives `-|M ∩ δ(U)|`. -/
 theorem oddCutVec_dotProduct_matchingVertex (U : Finset V) (M : Finset (CompleteEdge V)) :
     oddCutVec K U ⬝ᵥ matchingVertex K M = -((M ∩ cutEdges U).card : K) := by
-  have hterm (e : CompleteEdge V) :
-      oddCutVec K U e * matchingVertex K M e = if e ∈ M ∩ cutEdges U then -1 else 0 := by
-    simp only [oddCutVec_apply, matchingVertex_apply, Finset.mem_inter]
-    by_cases hM : e ∈ M <;> by_cases hC : e ∈ cutEdges U <;> simp [hM, hC]
-  calc oddCutVec K U ⬝ᵥ matchingVertex K M
-      = ∑ e : CompleteEdge V, if e ∈ M ∩ cutEdges U then (-1 : K) else 0 :=
-        Finset.sum_congr rfl fun e _ => hterm e
-    _ = -((M ∩ cutEdges U).card : K) := by
-        simp only [Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul,
-          mul_neg, mul_one]
+  have hneg : oddCutVec K U = -matchingVertex K (cutEdges U) := by
+    ext e
+    by_cases h : e ∈ cutEdges U <;> simp [oddCutVec_apply, matchingVertex_apply, h]
+  rw [hneg, neg_dotProduct, matchingVertex_dotProduct_matchingVertex, Finset.inter_comm]
 
 /-- Exact formula for the Edmonds odd-cut slack matrix: `S(U, M) = |M ∩ δ(U)| - 1`. -/
 @[simp, scoped grind =]
@@ -1302,19 +1254,6 @@ section FaceReductions
 variable {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
 variable {V : Type*} [Fintype V] [DecidableEq V]
 
-omit [IsStrictOrderedRing K] in
-private theorem extensionComplexity_empty_eq_zero {ι : Type*} [Fintype ι] :
-    extensionComplexity (∅ : Set (ι → K)) = 0 := by
-  refine le_antisymm ?_ (by simp)
-  have hEF : IsExtendedFormulation (∅ : Set (ι → K))
-      (0 : Matrix (Fin 0) ι K) (0 : Matrix (Fin 0) (Fin 0) K) 0
-      (0 : Matrix (Fin 1) ι K) (0 : Matrix (Fin 1) (Fin 0) K) (fun _ => 1) := by
-    intro x
-    simp only [Set.mem_empty_iff_false, zero_mulVec, add_zero, false_iff, not_exists, not_and]
-    intro _ _ h
-    exact zero_ne_one (congrFun h 0)
-  simpa using Cslib.ForMathlib.IsExtendedFormulation.extensionComplexity_le hEF
-
 /-- `P_PM(V)` is a face of `P_M(V)` (or empty when `|V|` is odd), hence `xc(P_PM(V)) ≤ xc(P_M(V))`
 (Rothvoss, Section 1, p. 3). -/
 theorem extensionComplexity_perfectMatchingPolytope_le_matchingPolytope :
@@ -1346,8 +1285,8 @@ theorem extensionComplexity_perfectMatchingPolytope_le_matchingPolytope :
       exact ⟨M, hM.1, by omega, hx⟩
     rw [← hface]
     exact extensionComplexity_inter_dotProduct_eq_le _ _ _
-  · rw [perfectMatchingPolytope_eq_empty_of_odd_card K hV, extensionComplexity_empty_eq_zero]
-    simp
+  · rw [perfectMatchingPolytope_eq_empty_of_odd_card K hV, extensionComplexity_empty]
+    exact zero_le
 
 /-- `P_PM(V)` is a coordinate projection of an exposed face of `P_PM(V ⊕ Fin (2 * d))`,
 giving `xc(P_PM(V)) ≤ xc(P_PM(V ⊕ Fin (2 * d)))` (Rothvoss, Section 2, p. 7, footnote 3). -/
@@ -1364,14 +1303,7 @@ theorem extensionComplexity_perfectMatchingPolytope_le_sum (d : ℕ) :
   let c : CompleteEdge (V ⊕ Fin (2 * d)) → K := matchingVertex K Mfix
   have hdot (M : Finset (CompleteEdge (V ⊕ Fin (2 * d)))) :
       c ⬝ᵥ matchingVertex K M = ((M ∩ Mfix).card : K) := by
-    have hterm (e : CompleteEdge (V ⊕ Fin (2 * d))) :
-        c e * matchingVertex K M e = if e ∈ M ∩ Mfix then 1 else 0 := by
-      simp only [c, matchingVertex_apply, Finset.mem_inter]
-      by_cases h1 : e ∈ Mfix <;> by_cases h2 : e ∈ M <;> simp [h1, h2]
-    calc c ⬝ᵥ matchingVertex K M
-        = ∑ e, if e ∈ M ∩ Mfix then (1 : K) else 0 := Finset.sum_congr rfl fun e _ => hterm e
-      _ = ((M ∩ Mfix).card : K) := by
-          simp only [Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul, mul_one]
+    rw [matchingVertex_dotProduct_matchingVertex, Finset.inter_comm]
   have hvalid (M : {M : Finset (CompleteEdge (V ⊕ Fin (2 * d))) // IsPerfectMatching M}) :
       c ⬝ᵥ matchingVertex K M.val ≤ (d : K) := by
     rw [hdot]
@@ -1420,8 +1352,8 @@ theorem extensionComplexity_perfectMatchingPolytope_mono_fin {n₁ n₂ : ℕ}
     exact (extensionComplexity_perfectMatchingPolytope_le_sum (K := K) (V := Fin n₁) d).trans_eq
       (extensionComplexity_perfectMatchingPolytope_congr e)
   · rw [perfectMatchingPolytope_eq_empty_of_odd_card K (by simpa using h₁),
-      extensionComplexity_empty_eq_zero]
-    simp
+      extensionComplexity_empty]
+    exact zero_le
 
 end FaceReductions
 
