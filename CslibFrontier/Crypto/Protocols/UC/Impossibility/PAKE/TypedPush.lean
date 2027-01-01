@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.PAKE
-public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -322,66 +322,52 @@ public theorem not_typedPush_indistinguishableWithin_fpakeUniform
         (ucTypedPushGame prot.toProtocol (dummyAdversary 2 _ _) fuelR₀)
         (ucTypedPushGame (fpakeUniform keyLen).toProtocol S₀ fuelI₀)
         (fun κ' q test => test.corrupted = {0} ∧ test.aux = aux ∧ ucWithinCalls κ' q test) ε₀) := by
-  have heval : ∀ n w, (BitString.uniformBits n).eval w ≤ ((2 : ℝ≥0) ^ n)⁻¹ := fun n w => by
-    rw [BitString.eval_uniformBits]
-    simpa only [ENNReal.coe_inv (pow_ne_zero _ two_ne_zero), ENNReal.coe_pow, ENNReal.coe_ofNat,
-      one_div] using BitString.uniformList_apply_le n w
   exact not_typedPush_indistinguishableWithin_fpake
     (samplePwd := fun κ' => BitString.uniformBits (pwLen κ')) (κ := κ) aux
-    (heval (pwLen κ)) (heval (keyLen κ)) (BitString.uniformBits_isQueryBounded (pwLen κ))
+    (BitString.eval_uniformBits_le (pwLen κ)) (BitString.eval_uniformBits_le (keyLen κ))
+    (BitString.uniformBits_isQueryBounded (pwLen κ))
     hInit hStep hFin hS₁ hfuelR₁ hfuelR₀ hgap
 
 end TypedPushBounds
 
 /-! ### Non-vacuous finite `UC.TypedPush` witness -/
 
-private def dummyPlainPAKE :
-    PlainPAKEProtocol (List Bool × Option (List Bool)) (Option (List Bool) × Option (List Bool))
-      (List Bool) (List Bool) where
-  rounds _ := 1
-  init0 _ _ pw := pure (pw, none)
-  init1 _ _ pw := pure (some pw, none)
-  send0 _ _ st := pure (st.1, st)
-  step1 _ _ st m₀ :=
-    if st.1 == some m₀ then (fun k => (k, (st.1, some k))) <$> BitString.uniformBits 2
-    else pure ([], (st.1, none))
-  recv0 _ _ st m₁ := pure (st.1, some m₁)
-  finish0 _ st := pure st.2
-  finish1 _ st := pure st.2
-
-/-- Non-vacuous `ucTypedPushGame` refutation for `dummyPlainPAKE` at `k = 0`, `pwLen = keyLen = 2`,
-unit-call `S1`, and arbitrary `S0`, `fuelI1`, `fuelI0` (`fuelR1 = 17`, `fuelR0 = 13`,
-`2/4 + 1/4 + 1/16 + 1/16 = 7/8 < 1`). -/
+/-- Non-vacuous `ucTypedPushGame` refutation for `plaintextPAKE (fun _ => 2)` at `k = 0`,
+`pwLen = keyLen = 2`, unit-call `S1`, and arbitrary `S0`, `fuelI1`, `fuelI0` (`fuelR1 = 17`,
+`fuelR0 = 13`, `2/4 + 1/4 + 1/16 + 1/16 = 7/8 < 1`). -/
 private example (S₁ S₀ : PlainPAKESim (List Bool) (List Bool))
     (fuelI₁ fuelI₀ : ℕ → List Bool → ℕ) (hS₁ : (S₁ 0 {1}).IsBounded 1) :
     ¬ (Game.IndistinguishableWithin
-        (ucTypedPushGame dummyPlainPAKE.toProtocol (dummyAdversary 2 _ _) (fun _ _ => 17))
+        (ucTypedPushGame (plaintextPAKE (fun _ => 2)).toProtocol (dummyAdversary 2 _ _)
+          (fun _ _ => 17))
         (ucTypedPushGame (fpakeUniform (fun _ => 2)).toProtocol S₁ fuelI₁)
         (fun κ' q test => test.corrupted = {1} ∧ test.aux = [] ∧ ucWithinCalls κ' q test)
         (fun _ _ => (16 : ℝ≥0)⁻¹) ∧
       Game.IndistinguishableWithin
-        (ucTypedPushGame dummyPlainPAKE.toProtocol (dummyAdversary 2 _ _) (fun _ _ => 13))
+        (ucTypedPushGame (plaintextPAKE (fun _ => 2)).toProtocol (dummyAdversary 2 _ _)
+          (fun _ _ => 13))
         (ucTypedPushGame (fpakeUniform (fun _ => 2)).toProtocol S₀ fuelI₀)
         (fun κ' q test => test.corrupted = {0} ∧ test.aux = [] ∧ ucWithinCalls κ' q test)
         (fun _ _ => (16 : ℝ≥0)⁻¹)) := by
-  have hR1 : ucPullBridgeFuel (2 * dummyPlainPAKE.rounds 0 + 2) 1 ≤ 17 := by
-    simp [ucPullBridgeFuel, dummyPlainPAKE]
-  have hR0 : ucPullBridgeFuel (2 * dummyPlainPAKE.rounds 0 + 1) 1 ≤ 13 := by
-    simp [ucPullBridgeFuel, dummyPlainPAKE]
+  have hR1 : ucPullBridgeFuel (2 * (plaintextPAKE (fun _ => 2)).rounds 0 + 2) 1 ≤ 17 := by
+    simp [ucPullBridgeFuel, plaintextPAKE]
+  have hR0 : ucPullBridgeFuel (2 * (plaintextPAKE (fun _ => 2)).rounds 0 + 1) 1 ≤ 13 := by
+    simp [ucPullBridgeFuel, plaintextPAKE]
   refine not_typedPush_indistinguishableWithin_fpakeUniform (sid := ⟨[]⟩) (κ := 0)
     (pwLen := fun _ => 2) (pInit := 0) (pStep := 1) (pFin := 0) []
     (fun _ => .pure _ _)
     (fun _ st _ => by
-      dsimp only [dummyPlainPAKE]
+      dsimp only [plaintextPAKE]
       split_ifs
       · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (BitString.uniformBits_isQueryBounded 2)
       · exact .pure _ _)
     (fun _ => .pure _ _) hS₁ hR1 hR0 ?_
-  have hcomp : dummyPlainPAKE.acceptProb (fun _ => BitString.uniformBits 2) ⟨[]⟩ 0 = 1 :=
+  have hcomp : (plaintextPAKE (fun _ => 2)).acceptProb
+      (fun _ => BitString.uniformBits 2) ⟨[]⟩ 0 = 1 :=
     Game.succProbability_eq_one_iff.mpr (by
       have hconst : PMF.map (fun _ => true) (BitString.uniformList 2) = PMF.pure true :=
         PMF.map_const (BitString.uniformList 2) true
-      simpa [PlainPAKEProtocol.acceptGame, PlainPAKEProtocol.honestLoop, dummyPlainPAKE,
+      simpa [PlainPAKEProtocol.acceptGame, PlainPAKEProtocol.honestLoop, plaintextPAKE,
         ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_const, BitString.eval_uniformBits]
         using hconst)
   rw [hcomp]

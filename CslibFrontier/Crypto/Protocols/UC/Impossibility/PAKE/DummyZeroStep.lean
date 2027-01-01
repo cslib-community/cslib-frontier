@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.PAKE.IdealStep
-import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
@@ -33,12 +32,8 @@ for `newKey` queries on session `sid`. It is consumed privately by
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.PAKE.eval_newKey_eq`,
-  `Cslib.Crypto.Protocols.UC.PAKE.mem_support_newKey`,
   `Cslib.Crypto.Protocols.UC.PAKE.setRecord_comm_of_some`,
-  `Cslib.Crypto.Protocols.UC.PAKE.sessionViews_set1_eq`,
   `Cslib.Crypto.Protocols.UC.PAKE.eqMod_setRecord`,
-  `Cslib.Crypto.Protocols.UC.PAKE.eqMod_set1`,
-  `Cslib.Crypto.Protocols.UC.PAKE.eqMod_get1`,
   `Cslib.Crypto.Protocols.UC.PAKE.eqMod_hydrate1_support`,
   `Cslib.Crypto.Protocols.UC.PAKE.dummy0Step_eq_map_of_ne`,
   `Cslib.Crypto.Protocols.UC.PAKE.dummy0_fg_mono`,
@@ -50,7 +45,8 @@ for `newKey` queries on session `sid`. It is consumed privately by
 namespace Cslib.Crypto.Protocols.UC.PAKE
 
 open Probability Cslib.Crypto Cslib.Crypto.Protocols.UC
-open Cslib.ForMathlib.List (upsertAssoc)
+open Cslib.ForMathlib.List (upsertAssoc upsertAssoc_self_eq upsertAssoc_eq_self
+  upsertAssoc_comm_of_some)
 
 variable {Key : Type}
 
@@ -97,44 +93,6 @@ public theorem eval_newKey_eq (sampleKey : ℕ → ProbComp Key) (sid : PAKESess
         cases s.freshPartnerKey p sid rec.password <;>
           simp [ProbComp.eval_pure, PMF.map, bind_pure_comp, Function.comp_def]
 
-private theorem upsertAssoc_self_eq {K V : Type} [DecidableEq K] (k : K) (v₁ v₂ : V)
-    (xs : List (K × V)) : upsertAssoc k v₂ (upsertAssoc k v₁ xs) = upsertAssoc k v₂ xs := by
-  induction xs with
-  | nil => simp [upsertAssoc]
-  | cons hd tl ih =>
-    rcases hd with ⟨a, b⟩
-    by_cases h : a = k <;> simp [upsertAssoc, h, ih]
-
-private theorem upsertAssoc_eq_self {K V : Type} [BEq K] [LawfulBEq K] [DecidableEq K]
-    {k : K} {v : V} {xs : List (K × V)} (h : xs.lookup k = some v) : upsertAssoc k v xs = xs := by
-  induction xs with
-  | nil => simp at h
-  | cons hd tl ih =>
-    rcases hd with ⟨a, b⟩
-    by_cases ha : a = k
-    · subst ha
-      rw [List.lookup_cons_eq_ite, ite_eq_left rfl, Option.some.injEq] at h
-      simp [upsertAssoc, h]
-    · rw [List.lookup_cons_eq_ite, ite_eq_right (Ne.symm ha)] at h
-      simp [upsertAssoc, ha, ih h]
-
-private theorem upsertAssoc_comm_of_some {K V : Type} [BEq K] [LawfulBEq K] [DecidableEq K]
-    (xs : List (K × V)) {k₁ k₂ : K} (v₁ v₂ : V) (hne : k₁ ≠ k₂)
-    (hm : (xs.lookup k₁).isSome = true) :
-    upsertAssoc k₁ v₁ (upsertAssoc k₂ v₂ xs) = upsertAssoc k₂ v₂ (upsertAssoc k₁ v₁ xs) := by
-  induction xs with
-  | nil => simp at hm
-  | cons hd tl ih =>
-    rcases hd with ⟨a, b⟩
-    by_cases h1 : a = k₁
-    · subst h1
-      simp [upsertAssoc, hne]
-    · by_cases h2 : a = k₂
-      · subst h2
-        simp [upsertAssoc, hne.symm]
-      · rw [List.lookup_cons_eq_ite, ite_eq_right (Ne.symm h1)] at hm
-        simp [upsertAssoc, h1, h2, ih hm]
-
 /-- Commute updating `(1, sid)` with updating any other key when `(1, sid)` is present. -/
 public theorem setRecord_comm_of_some (s : PAKEState Key) (sid sid' : PAKESessionId)
     (p : Fin 2) (v₁ v₂ : PAKEPartyRecord Key) (hne : ¬ (p = 1 ∧ sid' = sid))
@@ -147,33 +105,7 @@ public theorem setRecord_comm_of_some (s : PAKEState Key) (sid sid' : PAKESessio
   simp only [PAKEState.setRecord]
   exact congrArg _ (upsertAssoc_comm_of_some _ v₁ v₂ hk hm).symm
 
-/-- Support characterization for `fpakeOnBackdoor (.newKey ...)`. -/
-public theorem mem_support_newKey (sampleKey : ℕ → ProbComp Key) (sid : PAKESessionId)
-    (p : Fin 2) (chosen? : Option Key) (s : PAKEState Key) {y : PAKEBackR × PAKEState Key}
-    (hy : y ∈ (fpakeOnBackdoor sampleKey (.newKey sid p chosen?) s).eval.support) :
-    y.2 = s ∨ ∃ (rec : PAKEPartyRecord Key) (k : Key),
-      s.getRecord p sid = some rec ∧ rec.key = none ∧
-      y.2 = s.setRecord p sid { rec with key := some k } := by
-  rw [eval_newKey_eq] at hy
-  cases hr : s.getRecord p sid with
-  | none =>
-    simp only [hr] at hy
-    supp_cases hy
-    exact Or.inl rfl
-  | some rec =>
-    simp only [hr] at hy
-    cases hk : rec.key with
-    | some _ =>
-      simp only [hk, Option.isSome_some, ↓reduceIte] at hy
-      supp_cases hy
-      exact Or.inl rfl
-    | none =>
-      simp only [hk, Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at hy
-      supp_cases hy with ⟨k, _, rfl⟩
-      exact Or.inr ⟨rec, k, rfl, hk, rfl⟩
-
-/-- Updating `(1, sid)` without changing `(status, key.isSome)` preserves `sessionViews`. -/
-public theorem sessionViews_set1_eq (sid : PAKESessionId) (s : PAKEState Key)
+private theorem sessionViews_set1_eq (sid : PAKESessionId) (s : PAKEState Key)
     {r₁ r₂ : PAKEPartyRecord Key} (hr₁ : s.getRecord 1 sid = some r₁)
     (hs : r₁.status = r₂.status) (hk : r₁.key.isSome = r₂.key.isSome) :
     (s.setRecord 1 sid r₂).sessionViews = s.sessionViews := by
@@ -204,8 +136,7 @@ public theorem eqMod_setRecord (sid : PAKESessionId) {s₁ s₂ : PAKEState Key}
   · simp only [PAKEState.getRecord_setRecord]
     split_ifs <;> first | rfl | exact h.2.2.2.2.2
 
-/-- `EqModPwKey1` is preserved by setting `(1, sid)` to records with matching `(status, isSome)`. -/
-public theorem eqMod_set1 (sid : PAKESessionId) {s₁ s₂ : PAKEState Key}
+private theorem eqMod_set1 (sid : PAKESessionId) {s₁ s₂ : PAKEState Key}
     (h : EqModPwKey1 sid s₁ s₂) {r₁ r₂ : PAKEPartyRecord Key}
     (hs : r₁.status = r₂.status) (hk : r₁.key.isSome = r₂.key.isSome) :
     EqModPwKey1 sid (s₁.setRecord 1 sid r₁) (s₂.setRecord 1 sid r₂) :=
@@ -217,8 +148,7 @@ private theorem eqMod_hasKey0 (sid : PAKESessionId) {s₁ s₂ : PAKEState Key}
     (h : EqModPwKey1 sid s₁ s₂) : hasKey0 sid s₁ = hasKey0 sid s₂ := by
   simp only [hasKey0, h.2.2.2.2.1 0 sid (by simp)]
 
-/-- Extract matching `(status, key.isSome)` at `(1, sid)` from `EqModPwKey1`. -/
-public theorem eqMod_get1 {sid : PAKESessionId} {s₁ s₂ : PAKEState Key}
+private theorem eqMod_get1 {sid : PAKESessionId} {s₁ s₂ : PAKEState Key}
     (h : EqModPwKey1 sid s₁ s₂) {r₁ r₂ : PAKEPartyRecord Key}
     (hr₁ : s₁.getRecord 1 sid = some r₁) (hr₂ : s₂.getRecord 1 sid = some r₂) :
     r₁.status = r₂.status ∧ r₁.key.isSome = r₂.key.isSome := by

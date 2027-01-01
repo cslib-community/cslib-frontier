@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.PAKE.Defs
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Tactic.PMFSwap

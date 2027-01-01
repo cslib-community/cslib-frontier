@@ -99,8 +99,8 @@ register_result "uc-impossibility-pake" where
     acceptProb <= 2 * epsPwd + epsKey + adv1 + adv0 against arbitrary simulators S1 (C = {1}) \
     and S0 (C = {0}); (3) Game.IndistinguishableWithin refutations (not_emulatesDummyWithin_fpake, \
     not_realizesWithin_fpake), asymptotic Realizes refutation (not_realizes_fpake) for \
-    constant-round-bounded protocols (rounds k <= R) against PolyBounded simulators, and \
-    fpakeUniform specializations (not_realizes_fpakeUniform, \
+    polynomially round-bounded protocols (rounds k <= pR.eval k, party-1 call bounds only) \
+    against PolyBounded simulators, and fpakeUniform specializations (not_realizes_fpakeUniform, \
     not_realizes_fpakeUniform_of_perfectlyComplete). Model scope: single session sid, fixed \
     round schedule prot.rounds k, plain-model straight-line execution (no rewinding, no \
     CRS/RO/PKI setup); does not rule out PAKE under setup assumptions or non-UC definitions."

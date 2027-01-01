@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.PAKE.Coupling
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.PAKE.IdealBounds
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.PAKE.RealExec
@@ -78,7 +79,8 @@ unbounded-local-computation, static-corruption, call-bounded, pull-based UC port
   `acceptProb_le_of_indistinguishableWithin`) allow arbitrary `rounds : Nat -> Nat`, the
   `EmulatesDummyWithin`, `RealizesWithin`, and `Realizes` impossibility theorems
   (`not_emulatesDummyWithin_fpake` through `not_realizes_fpakeUniform_of_perfectlyComplete`)
-  require a constant round bound `hR : forall k, prot.rounds k <= R` independent of `k`. Adaptive
+  require a polynomial round bound `hR : forall k, prot.rounds k <= pR.eval k` and a polynomial
+  party-`1` call bound `Party1Bounded`. Adaptive
   schedules and multi-session-correlated protocols are not modeled.
 * **Single session against multi-session `fpake`:** the distinguishing environments open one
   session `sid`, which suffices to refute realizing full multi-session `fpake`.
@@ -227,16 +229,17 @@ public theorem acceptProb_le_of_indistinguishableWithin [DecidableEq Key]
 
 /-- Concrete impossibility against the dummy adversary (`EmulatesDummyWithin`). -/
 public theorem not_emulatesDummyWithin_fpake [DecidableEq Key]
-    {prot : PlainPAKEProtocol State0 State1 Msg Key} {R : ℕ} (hR : ∀ κ, prot.rounds κ ≤ R)
+    {prot : PlainPAKEProtocol State0 State1 Msg Key}
+    {pR : Polynomial ℕ} (hR : ∀ κ, prot.rounds κ ≤ pR.eval κ)
     {samplePwd : ℕ → ProbComp (List Bool)} {sampleKey : ℕ → ProbComp Key}
     {sid : PAKESessionId} {pPwd pL pD : Polynomial ℕ}
     (hPwdB : ∀ κ, (samplePwd κ).IsQueryBounded (pPwd.eval κ))
-    (hL : ∀ κ, prot.LocalBounded κ (pL.eval κ))
+    (hL : ∀ κ, prot.Party1Bounded κ (pL.eval κ))
     (ε : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ) {εPwd εKey : ℝ≥0}
     (hPwdProb : ∀ pw, (samplePwd κ).eval pw ≤ εPwd)
     (hKeyProb : ∀ k, (sampleKey κ).eval k ≤ εKey)
-    (hgap : 2 * εPwd + εKey + ε (pPwd + pL + pL + Polynomial.C R * (pL + 2) + 2) κ +
-        ε (pPwd + pD + 1 + Polynomial.C R * (2 * pD + 2)) κ <
+    (hgap : 2 * εPwd + εKey + ε (pPwd + pL + pL + pR * (pL + 2) + 2) κ +
+        ε (pPwd + pD + 1 + pR * (2 * pD + 2)) κ <
       prot.acceptProb samplePwd sid κ) :
     ¬ EmulatesDummyWithin prot.toProtocol (fpake sampleKey).toProtocol pD ε := by
   rintro ⟨S, hS_poly, hadv⟩
@@ -248,17 +251,18 @@ public theorem not_emulatesDummyWithin_fpake [DecidableEq Key]
 
 /-- Concrete impossibility of UC PAKE (`RealizesWithin`). -/
 public theorem not_realizesWithin_fpake [DecidableEq Key]
-    {prot : PlainPAKEProtocol State0 State1 Msg Key} {R : ℕ} (hR : ∀ κ, prot.rounds κ ≤ R)
+    {prot : PlainPAKEProtocol State0 State1 Msg Key}
+    {pR : Polynomial ℕ} (hR : ∀ κ, prot.rounds κ ≤ pR.eval κ)
     {samplePwd : ℕ → ProbComp (List Bool)} {sampleKey : ℕ → ProbComp Key}
     {sid : PAKESessionId} {pPwd pL g : Polynomial ℕ}
     (hPwdB : ∀ κ, (samplePwd κ).IsQueryBounded (pPwd.eval κ))
-    (hL : ∀ κ, prot.LocalBounded κ (pL.eval κ))
+    (hL : ∀ κ, prot.Party1Bounded κ (pL.eval κ))
     (ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ) {εPwd εKey : ℝ≥0}
     (hPwdProb : ∀ pw, (samplePwd κ).eval pw ≤ εPwd)
     (hKeyProb : ∀ k, (sampleKey κ).eval k ≤ εKey)
     (hgap : ∀ pD, SimPolyBound g 1 pD →
-      2 * εPwd + εKey + ε 1 (pPwd + pL + pL + Polynomial.C R * (pL + 2) + 2) κ +
-        ε 1 (pPwd + pD + 1 + Polynomial.C R * (2 * pD + 2)) κ <
+      2 * εPwd + εKey + ε 1 (pPwd + pL + pL + pR * (pL + 2) + 2) κ +
+        ε 1 (pPwd + pD + 1 + pR * (2 * pD + 2)) κ <
       prot.acceptProb samplePwd sid κ) :
     ¬ RealizesWithin prot.toProtocol (fpake sampleKey) g ε :=
   fun h => h.emulatesDummyWithin.elim fun pD ⟨hg, hd⟩ =>
@@ -266,11 +270,12 @@ public theorem not_realizesWithin_fpake [DecidableEq Key]
 
 /-- Asymptotic impossibility of plain-model UC PAKE against `fpake sampleKey`. -/
 public theorem not_realizes_fpake [DecidableEq Key]
-    {prot : PlainPAKEProtocol State0 State1 Msg Key} {R : ℕ} (hR : ∀ κ, prot.rounds κ ≤ R)
+    {prot : PlainPAKEProtocol State0 State1 Msg Key}
+    {pR : Polynomial ℕ} (hR : ∀ κ, prot.rounds κ ≤ pR.eval κ)
     {samplePwd : ℕ → ProbComp (List Bool)} {sampleKey : ℕ → ProbComp Key}
     {sid : PAKESessionId} {pPwd pL : Polynomial ℕ}
     (hPwdB : ∀ κ, (samplePwd κ).IsQueryBounded (pPwd.eval κ))
-    (hL : ∀ κ, prot.LocalBounded κ (pL.eval κ))
+    (hL : ∀ κ, prot.Party1Bounded κ (pL.eval κ))
     {εPwd εKey : ℕ → ℝ≥0}
     (hPwdProb : ∀ κ pw, (samplePwd κ).eval pw ≤ εPwd κ)
     (hKeyProb : ∀ κ k, (sampleKey κ).eval k ≤ εKey κ)
@@ -280,8 +285,8 @@ public theorem not_realizes_fpake [DecidableEq Key]
     ¬ Realizes prot.toProtocol (fpake sampleKey) := by
   intro hreal
   obtain ⟨S, pD, hS_poly, hsim⟩ := (emulates_iff_emulatesDummy _ _).mp hreal
-  obtain ⟨ε₁, hε₁_neg, hε₁⟩ := hsim (pPwd + pL + pL + Polynomial.C R * (pL + 2) + 2)
-  obtain ⟨ε₀, hε₀_neg, hε₀⟩ := hsim (pPwd + pD + 1 + Polynomial.C R * (2 * pD + 2))
+  obtain ⟨ε₁, hε₁_neg, hε₁⟩ := hsim (pPwd + pL + pL + pR * (pL + 2) + 2)
+  obtain ⟨ε₀, hε₀_neg, hε₀⟩ := hsim (pPwd + pD + 1 + pR * (2 * pD + 2))
   have ht : Filter.Tendsto (fun κ => ε₁ κ + ε₀ κ) Filter.atTop (nhds 0) := by
     simpa using (hε₁_neg.add hε₀_neg) 0
   obtain ⟨κ, hκ_c, hκ_lt⟩ := (hcomplete.and (ht.eventually_lt_const hc)).exists
@@ -293,18 +298,12 @@ public theorem not_realizes_fpake [DecidableEq Key]
     hε₀ {0} _ (pakeExtractEnv_polyBounded hR sid hPwdB (fun κ' => hS_poly κ' {1})) κ []]
   exact le_of_eq (by ac_rfl)
 
-private theorem eval_uniformBits_le (n : ℕ) (w : List Bool) :
-    (BitString.uniformBits n).eval w ≤ ((2 : ℝ≥0) ^ n)⁻¹ := by
-  rw [BitString.eval_uniformBits]
-  have h := BitString.uniformList_apply_le n w
-  simpa only [ENNReal.coe_inv (pow_ne_zero _ two_ne_zero), ENNReal.coe_pow, ENNReal.coe_ofNat,
-    one_div] using h
-
 /-- Asymptotic impossibility of plain-model UC PAKE against `fpakeUniform keyLen`. -/
 public theorem not_realizes_fpakeUniform
-    {prot : PlainPAKEProtocol State0 State1 Msg (List Bool)} {R : ℕ} (hR : ∀ κ, prot.rounds κ ≤ R)
+    {prot : PlainPAKEProtocol State0 State1 Msg (List Bool)}
+    {pR : Polynomial ℕ} (hR : ∀ κ, prot.rounds κ ≤ pR.eval κ)
     {pwLen keyLen : ℕ → ℕ} {sid : PAKESessionId} {pL : Polynomial ℕ}
-    (hL : ∀ κ, prot.LocalBounded κ (pL.eval κ))
+    (hL : ∀ κ, prot.Party1Bounded κ (pL.eval κ))
     {c : ℝ≥0} (hc : 0 < c)
     (hcomplete : ∀ᶠ κ in Filter.atTop,
       2 * ((2 : ℝ≥0) ^ pwLen κ)⁻¹ + ((2 : ℝ≥0) ^ keyLen κ)⁻¹ + c ≤
@@ -313,14 +312,17 @@ public theorem not_realizes_fpakeUniform
   not_realizes_fpake hR (pPwd := 1)
     (fun κ => by simpa only [Polynomial.eval_one] using
       BitString.uniformBits_isQueryBounded (pwLen κ)) hL
-    (fun κ => eval_uniformBits_le (pwLen κ)) (fun κ => eval_uniformBits_le (keyLen κ)) hc hcomplete
+    (fun κ => BitString.eval_uniformBits_le (pwLen κ))
+    (fun κ => BitString.eval_uniformBits_le (keyLen κ)) hc hcomplete
 
-/-- No perfectly complete plain-model PAKE with constant round bound and polynomial local call
-budget UC-realizes `fpakeUniform keyLen` whenever `2 <= pwLen k` and `2 <= keyLen k` eventually. -/
+/-- No perfectly complete plain-model PAKE with polynomial round bound and polynomial party-`1`
+call budget UC-realizes `fpakeUniform keyLen` whenever `2 <= pwLen k` and `2 <= keyLen k`
+eventually. -/
 public theorem not_realizes_fpakeUniform_of_perfectlyComplete
-    {prot : PlainPAKEProtocol State0 State1 Msg (List Bool)} {R : ℕ} (hR : ∀ κ, prot.rounds κ ≤ R)
+    {prot : PlainPAKEProtocol State0 State1 Msg (List Bool)}
+    {pR : Polynomial ℕ} (hR : ∀ κ, prot.rounds κ ≤ pR.eval κ)
     {pwLen keyLen : ℕ → ℕ} {sid : PAKESessionId} {pL : Polynomial ℕ}
-    (hL : ∀ κ, prot.LocalBounded κ (pL.eval κ))
+    (hL : ∀ κ, prot.Party1Bounded κ (pL.eval κ))
     (hpw : ∀ᶠ κ in Filter.atTop, 2 ≤ pwLen κ) (hkey : ∀ᶠ κ in Filter.atTop, 2 ≤ keyLen κ)
     (hcomp : prot.PerfectlyComplete (fun κ' => BitString.uniformBits (pwLen κ')) sid) :
     ¬ Realizes prot.toProtocol (fpakeUniform keyLen) := by
@@ -343,7 +345,8 @@ public theorem not_realizes_fpakeUniform_of_perfectlyComplete
 
 /-! ### Non-vacuous finite witnesses -/
 
-private def plaintextPAKE (keyLen : ℕ → ℕ) :
+/-- One-round plaintext-password PAKE protocol used for non-vacuity witnesses. -/
+@[expose] public def plaintextPAKE (keyLen : ℕ → ℕ) :
     PlainPAKEProtocol (List Bool × Option (List Bool)) (Option (List Bool) × Option (List Bool))
       (List Bool) (List Bool) where
   rounds _ := 1
@@ -383,9 +386,10 @@ private theorem plaintextPAKE_perfectlyComplete (pwLen keyLen : ℕ → ℕ) (si
 unit local call budget, yet cannot UC-realize `fpakeUniform (fun k => k + 2)`. -/
 private example :
     ¬ Realizes (plaintextPAKE (fun κ => κ + 2)).toProtocol (fpakeUniform (fun κ => κ + 2)) :=
-  not_realizes_fpakeUniform_of_perfectlyComplete (R := 1) (fun _ => le_rfl)
+  not_realizes_fpakeUniform_of_perfectlyComplete (pR := 1) (fun _ => by simp [plaintextPAKE])
     (pwLen := fun κ => κ + 2) (sid := ⟨[]⟩) (pL := 1)
-    (fun κ => by simpa only [Polynomial.eval_one] using plaintextPAKE_localBounded _ κ)
+    (fun κ => by
+      simpa only [Polynomial.eval_one] using (plaintextPAKE_localBounded _ κ).party1Bounded)
     (Filter.Eventually.of_forall fun κ => by omega)
     (Filter.Eventually.of_forall fun κ => by omega)
     (plaintextPAKE_perfectlyComplete _ _ ⟨[]⟩)
@@ -411,7 +415,7 @@ private example (S₁ S₀ : PlainPAKESim (List Bool) (List Bool)) (hS : (S₁ 0
   rintro ⟨h1, h0⟩
   have hle := acceptProb_le_of_indistinguishableWithin
     (samplePwd := fun _ => BitString.uniformBits 2) (sid := ⟨[]⟩) (κ := 0) []
-    (eval_uniformBits_le 2) (eval_uniformBits_le 2)
+    (BitString.eval_uniformBits_le 2) (BitString.eval_uniformBits_le 2)
     (BitString.uniformBits_isQueryBounded 2)
     (fun _ => (plaintextPAKE_localBounded (fun _ => 2) 0).2.1 ⟨[]⟩ _)
     (plaintextPAKE_localBounded (fun _ => 2) 0).2.2.2.1

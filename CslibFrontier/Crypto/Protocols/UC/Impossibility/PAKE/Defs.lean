@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.PAKE.IdealStep
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 
 /-!
 # Plain-Model UC PAKE Protocol Interface, Environments, and Call Budgets
@@ -34,6 +34,7 @@ statistical, unbounded-local-computation, static-corruption, call-bounded, pull-
   `Cslib.Crypto.Protocols.UC.PAKE.PlainPAKEProtocol.handleNet`,
   `Cslib.Crypto.Protocols.UC.PAKE.PlainPAKEProtocol.toProtocol`,
   `Cslib.Crypto.Protocols.UC.PAKE.PlainPAKEProtocol.LocalBounded`,
+  `Cslib.Crypto.Protocols.UC.PAKE.PlainPAKEProtocol.Party1Bounded`,
   `Cslib.Crypto.Protocols.UC.PAKE.PlainPAKEProtocol.honestLoop`,
   `Cslib.Crypto.Protocols.UC.PAKE.PlainPAKEProtocol.acceptGame`,
   `Cslib.Crypto.Protocols.UC.PAKE.PlainPAKEProtocol.acceptProb`,
@@ -208,6 +209,19 @@ variable {State0 State1 Msg Key : Type}
   (∀ t st m, (prot.recv0 κ t st m).IsQueryBounded B) ∧
   (∀ st, (prot.finish0 κ st).IsQueryBounded B) ∧
   (∀ st, (prot.finish1 κ st).IsQueryBounded B)
+
+/-- Uniform party-`1` call-budget predicate for `prot` at `k`. -/
+@[expose] public def PlainPAKEProtocol.Party1Bounded
+    (prot : PlainPAKEProtocol State0 State1 Msg Key) (κ B : ℕ) : Prop :=
+  (∀ sid pw, (prot.init1 κ sid pw).IsQueryBounded B) ∧
+  (∀ t st m, (prot.step1 κ t st m).IsQueryBounded B) ∧
+  (∀ st, (prot.finish1 κ st).IsQueryBounded B)
+
+/-- `LocalBounded` implies `Party1Bounded`. -/
+public theorem PlainPAKEProtocol.LocalBounded.party1Bounded
+    {prot : PlainPAKEProtocol State0 State1 Msg Key} {κ B : ℕ}
+    (h : prot.LocalBounded κ B) : prot.Party1Bounded κ B :=
+  ⟨h.2.1, h.2.2.2.1, h.2.2.2.2.2.2⟩
 
 private theorem startRound0_isQueryBounded (prot : PlainPAKEProtocol State0 State1 Msg Key)
     {κ B : ℕ} (hB : prot.LocalBounded κ B) (sid : PAKESessionId) (t : ℕ) (st : State0) :
@@ -448,18 +462,19 @@ public theorem isQueryBounded_pakeMatchEnv [DecidableEq Key]
           | some st₁' => (OracleComp.IsCostBounded.query _).bind fun _ =>
               (Machine.isQueryBounded_sample (hFin st₁')).bind_pure
 
-/-- Polynomial total-call budget for `pakeMatchEnv` when `prot.rounds k <= R`. -/
+/-- Polynomial total-call budget for `pakeMatchEnv` when `prot.rounds k <= pR.eval k`. -/
 public theorem pakeMatchEnv_polyBounded [DecidableEq Key]
-    (prot : PlainPAKEProtocol State0 State1 Msg Key) {R : ℕ} (hR : ∀ κ, prot.rounds κ ≤ R)
+    (prot : PlainPAKEProtocol State0 State1 Msg Key)
+    {pR : Polynomial ℕ} (hR : ∀ κ, prot.rounds κ ≤ pR.eval κ)
     {samplePwd : ℕ → ProbComp (List Bool)} {sid : PAKESessionId} {pPwd pL : Polynomial ℕ}
     (hPwd : ∀ κ, (samplePwd κ).IsQueryBounded (pPwd.eval κ))
-    (hL : ∀ κ, prot.LocalBounded κ (pL.eval κ)) :
+    (hL : ∀ κ, prot.Party1Bounded κ (pL.eval κ)) :
     (pakeMatchEnv prot samplePwd sid).PolyBounded
-      (pPwd + pL + pL + Polynomial.C R * (pL + 2) + 2) := fun κ z =>
-  (isQueryBounded_pakeMatchEnv prot (hPwd κ) (fun pw => (hL κ).2.1 sid pw)
-    (hL κ).2.2.2.1 (hL κ).2.2.2.2.2.2 z).mono (by
+      (pPwd + pL + pL + pR * (pL + 2) + 2) := fun κ z =>
+  (isQueryBounded_pakeMatchEnv prot (hPwd κ) (fun pw => (hL κ).1 sid pw)
+    (hL κ).2.1 (hL κ).2.2 z).mono (by
       have := Nat.mul_le_mul_right (pL.eval κ + 2) (hR κ)
-      simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_ofNat]
+      simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat]
       omega)
 
 private theorem isExtQueryBounded_pakeMatchLoop (prot : PlainPAKEProtocol State0 State1 Msg Key)
@@ -527,18 +542,18 @@ public theorem isQueryBounded_pakeExtractEnv (rounds : ℕ → ℕ)
       (Machine.isQueryBounded_sample hS.1).bind fun stS =>
         (isQueryBounded_pakeExtractLoop sid S₁ hS (rounds κ) stS false).bind_pure
 
-/-- Polynomial total-call budget for `pakeExtractEnv` when `rounds k <= R`. -/
-public theorem pakeExtractEnv_polyBounded {rounds : ℕ → ℕ} {R : ℕ} (hR : ∀ κ, rounds κ ≤ R)
+/-- Polynomial total-call budget for `pakeExtractEnv` when `rounds k <= pR.eval k`. -/
+public theorem pakeExtractEnv_polyBounded {rounds : ℕ → ℕ}
+    {pR : Polynomial ℕ} (hR : ∀ κ, rounds κ ≤ pR.eval κ)
     {samplePwd : ℕ → ProbComp (List Bool)} (sid : PAKESessionId)
     {S₁ : PlainPAKESim Msg Key} {pPwd pS : Polynomial ℕ}
     (hPwd : ∀ κ, (samplePwd κ).IsQueryBounded (pPwd.eval κ))
     (hS : ∀ κ, (S₁ κ {1}).IsBounded (pS.eval κ)) :
     (pakeExtractEnv rounds samplePwd sid S₁).PolyBounded
-      (pPwd + pS + 1 + Polynomial.C R * (2 * pS + 2)) := fun κ z =>
+      (pPwd + pS + 1 + pR * (2 * pS + 2)) := fun κ z =>
   (isQueryBounded_pakeExtractEnv rounds sid (hPwd κ) (hS κ) z).mono (by
     have := Nat.mul_le_mul_right (2 * pS.eval κ + 2) (hR κ)
-    simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_one,
-      Polynomial.eval_ofNat]
+    simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_one, Polynomial.eval_ofNat]
     omega)
 
 private theorem isExtQueryBounded_pakeExtractLoop (sid : PAKESessionId) (S₁ : PlainPAKESim Msg Key)
