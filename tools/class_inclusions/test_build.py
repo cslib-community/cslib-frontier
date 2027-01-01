@@ -129,6 +129,7 @@ class LiteratureTests(unittest.TestCase):
             ("NISZK", "AM"), ("NISZK", "Σ₂ᵖ"), ("NISZK", "Π₂ᵖ"), ("MA", "Σ₂ᵖ"), ("AM", "Π₂ᵖ"),
             ("UP", "⊕P"), ("⊕P", "P^#P"), ("PP", "PostBQP"), ("PostBQP", "PP"),
             ("NEXP", "MIP"), ("MIP", "NEXP"),
+            ("ZQP", "QCMA"), ("Few", "BPP_path"), ("Few", "AmpMP"), ("SPP", "AmpMP"),
         ]:
             self.assertIn(pair, known, f"expected {pair} in known")
         # Confirmed non-inclusions.
