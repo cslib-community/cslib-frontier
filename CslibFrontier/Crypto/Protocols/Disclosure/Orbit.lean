@@ -140,7 +140,7 @@ theorem relabel_exact_iff (n k : ℕ) :
     have hc : s.card ≤ k := Finset.card_image_le.trans (by simp)
     have hm : 1 < sᶜ.card := by
       rw [Finset.card_compl, Fintype.card_fin]
-      omega
+      lia
     obtain ⟨i, hi, j, hj, hij⟩ := Finset.one_lt_card.mp hm
     simp only [s, Finset.mem_compl, Finset.mem_image, Finset.mem_univ,
       true_and, not_exists] at hi hj
@@ -149,7 +149,7 @@ theorem relabel_exact_iff (n k : ℕ) :
     exact hij (by simpa using congrArg (fun e => e i) he.symm)
   · intro hn
     let x (i : Fin k) : Fin (n + 1) :=
-      if h : i.val < n then ⟨i.val, by omega⟩ else Fin.last n
+      if h : i.val < n then ⟨i.val, Nat.lt_succ_of_lt h⟩ else Fin.last n
     refine ⟨x, fun f g h => ?_⟩
     have hfg (i : Fin (n + 1)) (hi : i.val < n) : f i = g i := by
       let j : Fin k := ⟨i.val, hi.trans_le hn⟩
@@ -164,7 +164,7 @@ theorem relabel_exact_iff (n k : ℕ) :
     by_cases hjn : j.val < n
     · have he := f.injective (hj.symm.trans (hfg j hjn).symm)
       exact he ▸ hj.symm
-    have he : j = i := Fin.ext (by omega)
+    have he : j = i := Fin.ext (by lia)
     exact he ▸ hj.symm
 
 -- With three symbols a single slot cannot distinguish the two unseen permutations,
