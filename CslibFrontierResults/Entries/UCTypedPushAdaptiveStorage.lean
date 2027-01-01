@@ -34,7 +34,7 @@ register_result "uc-typedpush-adaptive-storage-budgets" where
     UC.AdaptiveProtocol.withWriteOnce rather than enforced on unwrapped protocols; shared init \
     draws are not attributed to per-party tapes, and under .nonErasing the outer adaptiveRouter \
     still appends global snapshot history. Tape monotonicity covers arbitrary native push \
-    adversaries and environments; the budget and timeout-mass theorems apply to embedded \
+    adversaries and environments; the budget theorems apply to embedded \
     pull-model wrappers (not Canetti's PPT ITM UC model)."
 
 register_result "uc-typedpush-adaptive-storage-equiv" where
@@ -93,13 +93,18 @@ register_result "uc-typedpush-adaptive-storage-separation" where
     succProbability_adaptiveTypedPushSystem_otpSep_ideal_le_half,
     advantage_adaptiveTypedPushSystem_otpSep_ge_half
   ]
-  corollaries := []
+  corollaries := [
+    not_pushEmulatesWithin_otpReal_withWriteOnce,
+    not_pushEmulates_otpReal_withWriteOnce
+  ]
   review := .recorded
   scope := "Library-original independent formulation (wrapper-only) in the fixed-n-party, \
     snapshot adaptive-corruption, single-token typed-push pull-bridge model \
     (adaptiveTypedPushSystem). The .nonErasing >= 1/2 separation holds against all simulators \
     (no query or polynomial bound) and all ideal scheduler fuels for embedded pull-model wrappers \
-    (not Canetti's PPT ITM UC model)."
+    (not Canetti's PPT ITM UC model); not_pushEmulatesWithin_otpReal_withWriteOnce and \
+    not_pushEmulates_otpReal_withWriteOnce extend this to native push adversaries and \
+    environments."
 
 register_result "uc-typedpush-adaptive-storage" where
   title := "Unconditional 0-error erasing OTP emulation in UC.TypedPush.Adaptive"
