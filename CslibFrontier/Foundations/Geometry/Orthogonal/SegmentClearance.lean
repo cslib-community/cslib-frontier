@@ -371,18 +371,19 @@ theorem dist_dilated_vertex_segment_ge {B : ℤ} (hB : 1 ≤ B) {a b v : Point}
     hdisj hq (left_mem_segment ℝ _ _)
 
 /-- Moving each endpoint by at most `r` keeps the perturbed segment within distance `r`
-of the original segment in the maximum metric. -/
-theorem segment_near_of_endpoints_near {a b a' b' p : ℝ × ℝ} {r : ℝ}
+of the original segment. -/
+theorem segment_near_of_endpoints_near {E : Type*} [SeminormedAddCommGroup E] [NormedSpace ℝ E]
+    {a b a' b' p : E} {r : ℝ}
     (ha : dist a' a ≤ r) (hb : dist b' b ≤ r) (hp : p ∈ _root_.segment ℝ a' b') :
     ∃ q ∈ _root_.segment ℝ a b, dist p q ≤ r := by
   rw [segment_eq_image_lineMap] at hp
   obtain ⟨t, ht, rfl⟩ := hp
   refine ⟨AffineMap.lineMap a b t, lineMap_mem_segment ℝ _ _ ht, ?_⟩
-  have ha' : a' - a ∈ Metric.closedBall (0 : ℝ × ℝ) r := by
+  have ha' : a' - a ∈ Metric.closedBall (0 : E) r := by
     rwa [Metric.mem_closedBall, dist_zero_right, ← dist_eq_norm]
-  have hb' : b' - b ∈ Metric.closedBall (0 : ℝ × ℝ) r := by
+  have hb' : b' - b ∈ Metric.closedBall (0 : E) r := by
     rwa [Metric.mem_closedBall, dist_zero_right, ← dist_eq_norm]
-  have h := (convex_closedBall (0 : ℝ × ℝ) r).segment_subset ha' hb'
+  have h := (convex_closedBall (0 : E) r).segment_subset ha' hb'
     (lineMap_mem_segment ℝ _ _ ht)
   have he : AffineMap.lineMap (a' - a) (b' - b) t =
       AffineMap.lineMap a' b' t - AffineMap.lineMap a b t :=
