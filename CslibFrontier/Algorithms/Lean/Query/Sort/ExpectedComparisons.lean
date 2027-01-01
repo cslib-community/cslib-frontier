@@ -18,7 +18,6 @@ import Cslib.Algorithms.Lean.Query.Sort.Insertion.Lemmas
 import CslibFrontier.Probability.Coding.PrefixFreeEntropy
 import CslibFrontier.Probability.Divergence
 import Mathlib.Analysis.SpecialFunctions.Log.Sum
-import Mathlib.MeasureTheory.Integral.Lebesgue.Countable
 
 /-!
 # Expected comparison cost of sorting
