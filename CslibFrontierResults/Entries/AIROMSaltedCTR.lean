@@ -55,7 +55,7 @@ register_result "airom-salted-ctr-indcpa" where
     IND-CPA bounds for salted L-block CTR encryption over BitString m, valid at all boundaries \
     (P = 0, T = 0, q = 0, L = 0, m = 0). By grouping the L counter blocks per (a, k, iv) into \
     BitString (L * m) and lifting adversaries via ProbOracleComp.simulate (using \
-    BitFixingOracle.toPMF_cylinder_toReal and Probability.PMF.pi_uniformOfFintype), the BF-ROM \
+    BitFixingOracle.toPMF_eq_pi and Probability.PMF.pi_uniformOfFintype), the BF-ROM \
     bounds reduce to CslibFrontier.Crypto.Models.AIROM.SaltedSymEnc (which reuses \
     BitFixingOracle.toPMF_bind_bind_extend), yielding P / (|Salt| * |K|) + ((q + 1) * T) / |K| + \
     q.choose 2 / |Nonce| (IND$-CPA) and P / (|Salt| * |K|) + 2 * ((q + 1) * T) / |K| + \

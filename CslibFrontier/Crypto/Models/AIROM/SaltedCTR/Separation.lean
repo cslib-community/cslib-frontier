@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedCTR.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedCTR.Bounds
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
+import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Uniform
@@ -118,13 +119,15 @@ private theorem succProb_table_real_eq {K Nonce Req : Type}
           ((unsaltedCTRTableAdversary req hS).online (tableAdvice H)) 1 none).run
           fun x => pure (H x)) = PMF.pure true := by
     simp only [saltedCTRRealLoop, unsaltedCTRTableAdversary, run_bind, run_sample, run_pure,
-      pure_bind, run_ctrPadQueries, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform]
+      pure_bind, ProbOracleComp.run_mapM_query, List.map_map, Function.comp_def,
+      ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform]
     have hhit (k : K) (iv : Nonce) :
         decide (∃ k' : K, (fun i : Fin L =>
           sel req i + ((List.finRange L).map fun j => H ((), k, iv, j)).getD i.val 0) =
           readTable hS (tableAdvice H) k' iv) = true := by
       refine decide_eq_true ⟨k, ?_⟩
-      simp_rw [getD_map_finRange, hsel, Pi.zero_apply, zero_add, readTable_tableAdvice]
+      funext i
+      simp [List.getD_eq_getElem?_getD, i.isLt, hsel, readTable_tableAdvice]
     simp_rw [hhit, PMF.bind_const]
   rw [Game.coe_succProbability, airomGame]
   have hbind : ((uniformOracle (Unit × K × Nonce × Fin L) (BitString m)).bind fun H =>
@@ -275,10 +278,17 @@ private theorem succProb_table_lr_right_le {K Nonce : Type}
           PMF.pure (decide (∃ k2 : K,
             (fun i => ms1 i + H ((), k1, iv, i)) = fun i => H ((), k2, iv, i))) := by
     simp only [saltedCTRLRGame, airomGame, saltedCTRLRExp, saltedCTRRealLoop, A,
-      unsaltedCTRTableAdversary, run_bind, run_sample, run_pure, pure_bind, run_ctrPadQueries,
+      unsaltedCTRTableAdversary, run_bind, run_sample, run_pure, pure_bind,
+      ProbOracleComp.run_mapM_query, List.map_map, Function.comp_def,
       ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform, ↓reduceIte,
-      Probability.PMF.uniformOfFintype_unit, PMF.pure_bind, getD_map_finRange,
-      readTable_tableAdvice]
+      Probability.PMF.uniformOfFintype_unit, PMF.pure_bind, readTable_tableAdvice]
+    have hget : ∀ (H : Unit × K × Nonce × Fin L → BitString m) (k1 : K) (iv : Nonce),
+        (fun i : Fin L =>
+          ms1 i + ((List.finRange L).map fun j => H ((), k1, iv, j)).getD i.val 0) =
+          fun i => ms1 i + H ((), k1, iv, i) := fun H k1 iv => by
+      funext i
+      simp [List.getD_eq_getElem?_getD, i.isLt]
+    simp_rw [hget]
     rw [PMF.bind_comm]
     exact congrArg (PMF.bind _) (funext fun k1 => PMF.bind_comm ..)
   rw [Game.coe_succProbability, hswap]

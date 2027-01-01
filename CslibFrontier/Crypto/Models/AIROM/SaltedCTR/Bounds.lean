@@ -9,11 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedCTR.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedSymEnc
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
+import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
+import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.Negligible
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -29,6 +28,7 @@ The `BF-ROM` bounds reduce to `CslibFrontier.Crypto.Models.AIROM.SaltedSymEnc` v
 `(a, k, iv)` into a single `BitString (L * m)` word. Under a `P`-bit-fixing oracle `O` on
 `Salt x K x Nonce x Fin L`, at most `P` triples `(a, k, iv)` contain a fixed counter block, and
 all remaining triples remain independent and uniform in `BitString (L * m)` (using
+`Cslib.Crypto.AIROM.BitFixingOracle.toPMF_eq_pi`, `Cslib.Probability.PMF.pi_bind`, and
 `Cslib.Probability.PMF.pi_uniformOfFintype`). The `AI-ROM` lifts invoke
 `Cslib.Crypto.AIROM.airom_to_bfrom_distinguish_exp_of_le` directly with the exact CTR experiment
 query bound `(q + 1) * T + q * L`.
@@ -75,66 +75,6 @@ private def curryOracle {Salt K Nonce : Type} (L m : ℕ) :
     change blockEquiv L m (fun i => (blockEquiv L m).symm (H' (a, k, iv)) i) = H' (a, k, iv)
     exact (blockEquiv L m).apply_symm_apply (H' (a, k, iv))
 
-private theorem bfo_toPMF_eq_pi {D R : Type} [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R]
-    {P : ℕ} (O : BitFixingOracle D R P) :
-    O.toPMF = Probability.PMF.pi fun d =>
-      if d ∈ O.fixed then PMF.pure (O.vals d) else PMF.uniformOfFintype R := by
-  classical
-  ext H
-  rw [Probability.PMF.pi_apply]
-  by_cases hH : ∀ d ∈ O.fixed, H d = O.vals d
-  · have hset : O.toPMF.toOuterMeasure {H' | ∀ x ∈ O.fixedᶜ, H' x = H x} = O.toPMF H := by
-      rw [PMF.toOuterMeasure_apply, tsum_eq_single H]
-      · simp
-      · intro H' hne
-        by_cases hmem : ∀ x ∈ O.fixedᶜ, H' x = H x
-        · rw [Set.indicator_of_mem hmem, (PMF.apply_eq_zero_iff O.toPMF H').mpr fun hs => hne <|
-            funext fun x => if hx : x ∈ O.fixed then
-              ((O.mem_support_toPMF_iff H').mp hs x hx).trans (hH x hx).symm
-            else hmem x (Finset.mem_compl.mpr hx)]
-        · rw [Set.indicator_of_notMem hmem]
-    have htr := O.toPMF_cylinder_toReal
-      (Finset.disjoint_left.mpr fun _ hx => Finset.mem_compl.mp hx) H
-    rw [hset, one_div] at htr
-    have hL : O.toPMF H = ((Fintype.card R : ℝ≥0∞) ^ O.fixedᶜ.card)⁻¹ :=
-      (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _)
-        (ENNReal.inv_ne_top.mpr (pow_ne_zero _ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)))).mp
-        (by simpa [ENNReal.toReal_inv, ENNReal.toReal_pow] using htr)
-    have hprod : ((Fintype.card R : ℝ≥0∞) ^ O.fixedᶜ.card)⁻¹ =
-        ∏ d : D, if d ∈ O.fixed then (1 : ℝ≥0∞) else (Fintype.card R : ℝ≥0∞)⁻¹ := by
-      rw [Finset.prod_ite, Finset.prod_const_one, one_mul, Finset.prod_const,
-        show Finset.univ.filter (fun d => d ∉ O.fixed) = O.fixedᶜ from
-          Finset.ext fun _ => by simp, ← ENNReal.inv_pow]
-    rw [hL, hprod]
-    refine Finset.prod_congr rfl fun d _ => ?_
-    by_cases hd : d ∈ O.fixed
-    · simp [hd, hH d hd]
-    · simp [hd, PMF.uniformOfFintype_apply]
-  · push Not at hH
-    obtain ⟨d, hd, hne⟩ := hH
-    rw [(PMF.apply_eq_zero_iff O.toPMF H).mpr fun hs =>
-      hne ((O.mem_support_toPMF_iff H).mp hs d hd)]
-    exact (Finset.prod_eq_zero (Finset.mem_univ d) (by simp [hd, PMF.pure_apply, hne])).symm
-
-private theorem pmf_pi_bind_fix_subset {D R : Type} [Fintype D] [DecidableEq D]
-    [Finite R] (r : D → PMF R) (u : PMF R) (I : Finset D)
-    (hfree : ∀ d, d ∉ I → r d = u) :
-    ((Probability.PMF.pi r).bind fun v =>
-      Probability.PMF.pi fun d => if d ∈ I then PMF.pure (v d) else u) =
-      Probability.PMF.pi r := by
-  let _ : Fintype R := Fintype.ofFinite R
-  ext H
-  rw [PMF.bind_apply, tsum_fintype]
-  simp_rw [Probability.PMF.pi_apply, ← Finset.prod_mul_distrib]
-  rw [← Fintype.prod_sum (fun d y => r d y * (if d ∈ I then PMF.pure y else u) (H d))]
-  refine Finset.prod_congr rfl fun d _ => ?_
-  by_cases hd : d ∈ I
-  · simp only [hd, ↓reduceIte, PMF.pure_apply, mul_ite, mul_one, mul_zero]
-    exact (Finset.sum_eq_single (H d) (fun _ _ hy => ite_eq_right hy.symm)
-      fun h => absurd (Finset.mem_univ _) h).trans (by simp)
-  · simp only [hd, ↓reduceIte, ← Finset.sum_mul, hfree d hd]
-    rw [show (∑ y : R, u y) = 1 by simpa [tsum_fintype] using u.tsum_coe, one_mul]
-
 private theorem map_curryOracle_eq_pi {Salt K Nonce : Type} {L m P : ℕ}
     [Fintype Salt] [DecidableEq Salt] [Fintype K] [DecidableEq K]
     [Fintype Nonce] [DecidableEq Nonce]
@@ -148,7 +88,8 @@ private theorem map_curryOracle_eq_pi {Salt K Nonce : Type} {L m P : ℕ}
       fun _ => rfl, fun _ => rfl⟩
   ext H'
   rw [PMF.map_apply, tsum_eq_single ((curryOracle L m).symm H')]
-  · simp only [Equiv.apply_symm_apply, ↓reduceIte, bfo_toPMF_eq_pi, Probability.PMF.pi_apply]
+  · simp only [Equiv.apply_symm_apply, ↓reduceIte, BitFixingOracle.toPMF_eq_pi,
+      Probability.PMF.pi_apply]
     refine (Fintype.prod_equiv eD _ (fun p =>
       (if (p.1.1, p.1.2.1, p.1.2.2, p.2) ∈ O.fixed then
         PMF.pure (O.vals (p.1.1, p.1.2.1, p.1.2.2, p.2))
@@ -172,12 +113,16 @@ private theorem map_curryOracle_eq_bind_bfo {Salt K Nonce : Type} {L m P : ℕ}
         (⟨badT, hcard, v⟩ : BitFixingOracle (Salt × K × Nonce) (BitString (L * m)) P).toPMF := by
   intro badT hcard
   rw [map_curryOracle_eq_pi O]
-  simp_rw [bfo_toPMF_eq_pi]
-  exact (pmf_pi_bind_fix_subset _ _ badT fun t ht => by
-    have hnot (i : Fin L) : (t.1, t.2.1, t.2.2, i) ∉ O.fixed := fun hi =>
+  simp_rw [BitFixingOracle.toPMF_eq_pi]
+  rw [← Probability.PMF.pi_bind _ fun d y =>
+    if d ∈ badT then PMF.pure y else PMF.uniformOfFintype (BitString (L * m))]
+  refine congrArg Probability.PMF.pi (funext fun t => ?_)
+  by_cases ht : t ∈ badT
+  · simp only [ht, ↓reduceIte, PMF.bind_pure]
+  · have hnot (i : Fin L) : (t.1, t.2.1, t.2.2, i) ∉ O.fixed := fun hi =>
       ht (Finset.mem_image.mpr ⟨(t.1, t.2.1, t.2.2, i), hi, rfl⟩)
-    simp only [hnot, ↓reduceIte, Probability.PMF.pi_uniformOfFintype,
-      Probability.PMF.uniformOfFintype_map_equiv]).symm
+    simp only [ht, hnot, ↓reduceIte, PMF.bind_const, Probability.PMF.pi_uniformOfFintype,
+      Probability.PMF.uniformOfFintype_map_equiv]
 
 /-! ### Reduction from Multi-Block CTR to Single-Block `SaltedSymEnc` -/
 
@@ -264,13 +209,18 @@ private theorem eval_realLoop_eq_symEnc {Salt K Nonce Req Req' State : Type} {L 
     | inr b => rfl
     | inl p =>
       simp only [ProbOracleComp.run_sample, ProbOracleComp.run_bind, ProbComp.eval_bind,
-        ProbComp.eval_uniform, run_ctrPadQueries, ProbOracleComp.run_query, pure_bind]
+        ProbComp.eval_uniform, ProbOracleComp.run_mapM_query, List.map_map, Function.comp_def,
+        ProbOracleComp.run_query, pure_bind]
       refine congrArg (PMF.bind (PMF.uniformOfFintype Nonce)) (funext fun iv => ?_)
       have hct : blockEquiv L m (fun i => sel p.1 i +
           ((List.finRange L).map fun j => H (a, k, iv, j)).getD i.val 0) =
           sel' (encReq p.1) + curryOracle L m H (a, k, iv) := by
-        simp_rw [getD_map_finRange]
-        rw [hsel p.1]
+        have hpad : (fun i : Fin L =>
+            sel p.1 i + ((List.finRange L).map fun j => H (a, k, iv, j)).getD i.val 0) =
+            sel p.1 + fun j => H (a, k, iv, j) := by
+          funext i
+          simp [List.getD_eq_getElem?_getD, i.isLt]
+        rw [hpad, hsel p.1]
         exact blockEquiv_add (sel p.1) (fun j => H (a, k, iv, j))
       simpa only [Option.map_some, hct] using
         eval_realLoop_eq_symEnc encReq sel sel' hsel B H a k r'
@@ -431,59 +381,6 @@ public theorem airom_saltedCTRLR_le {S q T P : ℕ}
     (fun _ hB => isQueryBounded_saltedCTRLRExp true hB)
     A hA hP hslack fun O σ => bfrom_saltedCTRLR_le O (A.online σ) (hA.online_bounded σ)
 
-private theorem airom_ctr_sqrt_of_exp_le {S q T L Scard Kcard Ncard : ℕ} {c slack adv : ℝ}
-    (hScard : 0 < Scard) (hKcard : 0 < Kcard) (hslack : 0 < slack)
-    (hbd : ∀ P : ℕ, 1 ≤ P →
-      adv ≤ (P : ℝ) / ((Scard : ℝ) * (Kcard : ℝ)) +
-        c * (((q + 1) * T : ℕ) : ℝ) / (Kcard : ℝ) + (q.choose 2 : ℝ) / (Ncard : ℝ) +
-        2 * (1 - Real.exp
-          (-(Real.log 2 * ((S : ℝ) + slack) * (((q + 1) * T + q * L : ℕ) : ℝ) / (P : ℝ)))) +
-        (2 : ℝ) ^ (-slack)) :
-    let T_exp : ℝ := (((q + 1) * T + q * L : ℕ) : ℝ)
-    let SK : ℝ := (Scard : ℝ) * (Kcard : ℝ)
-    adv ≤ (1 + 2 * Real.log 2) * Real.sqrt (((S : ℝ) + slack) * T_exp / SK) +
-      1 / SK + c * (((q + 1) * T : ℕ) : ℝ) / (Kcard : ℝ) +
-      (q.choose 2 : ℝ) / (Ncard : ℝ) + (2 : ℝ) ^ (-slack) := by
-  intro T_exp SK
-  set num : ℝ := ((S : ℝ) + slack) * T_exp
-  set P : ℕ := max 1 (Nat.ceil (Real.sqrt (num * SK)))
-  have hSK_pos : 0 < SK := by positivity
-  have hnum_nn : 0 ≤ num := by positivity
-  have h1 := hbd P (le_max_left _ _)
-  have hlin : 1 - Real.exp (-(Real.log 2 * ((S : ℝ) + slack) * T_exp / (P : ℝ))) ≤
-      Real.log 2 * num / (P : ℝ) := by
-    have h := Real.add_one_le_exp (-(Real.log 2 * num / (P : ℝ)))
-    have harg : Real.log 2 * ((S : ℝ) + slack) * T_exp / (P : ℝ) = Real.log 2 * num / (P : ℝ) := by
-      dsimp only [num]
-      ring
-    linarith [harg ▸ h]
-  have hP_ge : Real.sqrt (num * SK) ≤ (P : ℝ) :=
-    (Nat.le_ceil _).trans (by exact_mod_cast le_max_right 1 _)
-  have hP_le : (P : ℝ) ≤ Real.sqrt (num * SK) + 1 := by
-    rw [show (P : ℝ) = max (1 : ℝ) (Nat.ceil (Real.sqrt (num * SK)) : ℝ) by simp [P]]
-    exact max_le (by linarith [Real.sqrt_nonneg (num * SK)])
-      (Nat.ceil_lt_add_one (Real.sqrt_nonneg _)).le
-  have hterm1 : (P : ℝ) / SK ≤ Real.sqrt (num / SK) + 1 / SK := by
-    refine (div_le_div_of_nonneg_right hP_le hSK_pos.le).trans_eq ?_
-    rw [add_div, Real.sqrt_div hnum_nn, Real.sqrt_mul hnum_nn]
-    have hs : 0 < Real.sqrt SK := Real.sqrt_pos.mpr hSK_pos
-    field_simp [hs.ne', hSK_pos.ne']
-    rw [mul_add, mul_left_comm, Real.mul_self_sqrt hSK_pos.le, mul_one]
-  have hterm2 : 2 * (Real.log 2 * num / (P : ℝ)) ≤ 2 * Real.log 2 * Real.sqrt (num / SK) := by
-    have hlog_nn : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-    by_cases hnum0 : num = 0
-    · simp [hnum0]
-    · have hnum_pos : 0 < num := lt_of_le_of_ne hnum_nn (Ne.symm hnum0)
-      have hdiv : num / (P : ℝ) ≤ Real.sqrt (num / SK) :=
-        (div_le_div_of_nonneg_left hnum_nn (Real.sqrt_pos.mpr (mul_pos hnum_pos hSK_pos))
-          hP_ge).trans_eq <| by
-          rw [Real.sqrt_mul hnum_nn, Real.sqrt_div hnum_nn]
-          field_simp [(Real.sqrt_pos.mpr hnum_pos).ne', (Real.sqrt_pos.mpr hSK_pos).ne']
-          rw [Real.sq_sqrt hnum_pos.le]
-      calc 2 * (Real.log 2 * num / (P : ℝ)) = 2 * Real.log 2 * (num / (P : ℝ)) := by ring
-        _ ≤ 2 * Real.log 2 * Real.sqrt (num / SK) := by gcongr
-  linarith
-
 /-- **Balanced Square-Root `AI-ROM` IND$-CPA Bound** for salted `L`-block CTR mode. -/
 public theorem airom_saltedCTRRealRand_le_sqrt {S q T : ℕ}
     (A : AIROMAdversary (Salt × K × Nonce × Fin L) (BitString m) S
@@ -497,10 +394,9 @@ public theorem airom_saltedCTRRealRand_le_sqrt {S q T : ℕ}
         1 / SK + (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
         (q.choose 2 : ℝ) / (Fintype.card Nonce : ℝ) + (2 : ℝ) ^ (-slack) := by
   simpa only [one_mul] using
-    airom_ctr_sqrt_of_exp_le (c := 1) (L := L) Fintype.card_pos Fintype.card_pos hslack
-      fun P hP => by
-        simpa only [one_mul] using
-          airom_saltedCTRRealRand_le (q := q) (P := P) A hA hP hslack
+    airom_sqrt_of_exp_le (c := 1) Fintype.card_pos Fintype.card_pos hslack fun P hP => by
+      simpa only [one_mul] using
+        airom_saltedCTRRealRand_le (q := q) (P := P) A hA hP hslack
 
 /-- **Balanced Square-Root `AI-ROM` LR IND-CPA Bound** for salted `L`-block CTR mode. -/
 public theorem airom_saltedCTRLR_le_sqrt {S q T : ℕ}
@@ -514,55 +410,12 @@ public theorem airom_saltedCTRLR_le_sqrt {S q T : ℕ}
       (1 + 2 * Real.log 2) * Real.sqrt (((S : ℝ) + slack) * T_exp / SK) +
         1 / SK + 2 * (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
         (q.choose 2 : ℝ) / (Fintype.card Nonce : ℝ) + (2 : ℝ) ^ (-slack) :=
-  airom_ctr_sqrt_of_exp_le (c := 2) (L := L) Fintype.card_pos Fintype.card_pos hslack
-    fun P hP => by
-      simpa only [mul_div_assoc] using airom_saltedCTRLR_le (q := q) (P := P) A hA hP hslack
+  airom_sqrt_of_exp_le (c := 2) Fintype.card_pos Fintype.card_pos hslack fun P hP => by
+    simpa only [mul_div_assoc] using airom_saltedCTRLR_le (q := q) (P := P) A hA hP hslack
 
 end MainBounds
 
 /-! ### Asymptotic `AI-ROM` Security -/
-
-private theorem airom_ctr_asymp_step {S q T L Scard Kcard Ncard n : ℕ} {c adv : ℝ}
-    (hc : 0 ≤ c) (hS_pos : 0 < Scard) (hK : 2 ^ n ≤ Kcard) (hN : 2 ^ n ≤ Ncard)
-    (hbd : ∀ P : ℕ, 1 ≤ P →
-      adv ≤ (P : ℝ) / ((Scard : ℝ) * (Kcard : ℝ)) +
-        c * (((q + 1) * T : ℕ) : ℝ) / (Kcard : ℝ) + (q.choose 2 : ℝ) / (Ncard : ℝ) +
-        2 * (1 - Real.exp
-          (-(Real.log 2 * ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (((q + 1) * T + q * L : ℕ) : ℝ) /
-            (P : ℝ)))) +
-        (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ))) :
-    adv ≤ 3 * Real.sqrt (((S : ℝ) / ((Scard : ℝ) * (Kcard : ℝ)) +
-        ((n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n) * (((q + 1) * T + q * L : ℕ) : ℝ)) +
-      (1 + c * ((q + 1) * T : ℕ) + (q * q : ℕ)) / (2 : ℝ) ^ n +
-      ((2 : ℝ) ^ (n + 1))⁻¹ := by
-  have hK_pos : 0 < Kcard := Nat.lt_of_lt_of_le (by positivity) hK
-  have hsqrt := airom_ctr_sqrt_of_exp_le hS_pos hK_pos (by positivity : (0 : ℝ) < (n + 1 : ℕ)) hbd
-  dsimp only at hsqrt
-  have hSK_ge : (2 : ℝ) ^ n ≤ (Scard : ℝ) * (Kcard : ℝ) := by
-    exact_mod_cast hK.trans (Nat.le_mul_of_pos_left Kcard hS_pos)
-  have hlog : 1 + 2 * Real.log 2 ≤ 3 := by linarith [Real.log_two_lt_one]
-  have hrad : ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (((q + 1) * T + q * L : ℕ) : ℝ) /
-      ((Scard : ℝ) * (Kcard : ℝ)) ≤
-      ((S : ℝ) / ((Scard : ℝ) * (Kcard : ℝ)) + ((n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n) *
-        (((q + 1) * T + q * L : ℕ) : ℝ) := by
-    rw [add_mul, add_div, mul_div_right_comm, mul_div_right_comm, ← add_mul]
-    gcongr
-  have ht_sqrt := mul_le_mul hlog (Real.sqrt_le_sqrt hrad) (Real.sqrt_nonneg _) (by norm_num)
-  have h1_le : 1 / ((Scard : ℝ) * (Kcard : ℝ)) ≤ 1 / (2 : ℝ) ^ n := by gcongr
-  have hK_le : c * (((q + 1) * T : ℕ) : ℝ) / (Kcard : ℝ) ≤
-      c * (((q + 1) * T : ℕ) : ℝ) / (2 : ℝ) ^ n := by
-    gcongr
-    exact_mod_cast hK
-  have hN_le : (q.choose 2 : ℝ) / (Ncard : ℝ) ≤ ((q * q : ℕ) : ℝ) / (2 : ℝ) ^ n := by
-    have hch : q.choose 2 ≤ q * q := by
-      rw [Nat.choose_two_right]
-      exact (Nat.div_le_self _ _).trans (Nat.mul_le_mul_left q (Nat.sub_le q 1))
-    exact (div_le_div_of_nonneg_right (by exact_mod_cast hch) (by positivity)).trans
-      (div_le_div_of_nonneg_left (by positivity) (by positivity) (by exact_mod_cast hN))
-  rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hsqrt
-  linarith [show 1 / (2 : ℝ) ^ n + c * (((q + 1) * T : ℕ) : ℝ) / (2 : ℝ) ^ n +
-      ((q * q : ℕ) : ℝ) / (2 : ℝ) ^ n =
-      (1 + c * ((q + 1) * T : ℕ) + (q * q : ℕ)) / (2 : ℝ) ^ n by ring]
 
 section Asymptotic
 
@@ -596,7 +449,7 @@ public theorem negligible_airom_saltedCTRRealRand
           ((n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n) * (poly1 n : ℝ)) +
         (poly2 n : ℝ) / (2 : ℝ) ^ n + ((2 : ℝ) ^ (n + 1))⁻¹ := by
     filter_upwards [hK, hN] with n hKn hRn
-    exact (airom_ctr_asymp_step (c := 1) (L := L n) zero_le_one Fintype.card_pos hKn hRn
+    exact (airom_asymp_step (c := 1) zero_le_one Fintype.card_pos hKn hRn
       fun P hP => by
         simpa only [Nat.cast_mul, one_mul] using
           airom_saltedCTRRealRand_le (q := q n) (P := P) (A n) (hA n) hP
@@ -636,7 +489,7 @@ public theorem negligible_airom_saltedCTRLR
           ((n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n) * (poly1 n : ℝ)) +
         (poly2 n : ℝ) / (2 : ℝ) ^ n + ((2 : ℝ) ^ (n + 1))⁻¹ := by
     filter_upwards [hK, hN] with n hKn hRn
-    exact (airom_ctr_asymp_step (c := 2) (L := L n) zero_le_two Fintype.card_pos hKn hRn
+    exact (airom_asymp_step (c := 2) zero_le_two Fintype.card_pos hKn hRn
       fun P hP => by
         simpa only [Nat.cast_mul, mul_div_assoc] using
           airom_saltedCTRLR_le (q := q n) (P := P) (A n) (hA n) hP

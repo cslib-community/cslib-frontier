@@ -9,12 +9,13 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
 public import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 
 /-!
 # Salted Random-Oracle Multi-Block CTR-Mode Encryption: Definitions
 
-Definitions, decryption correctness, keystream evaluation helper, and query-budget bounds for
-salted random-oracle multi-block counter-mode encryption over `BitString m`:
+Definitions, decryption correctness, and query-budget bounds for salted random-oracle multi-block
+counter-mode encryption over `BitString m`:
 given a random oracle `H : Salt x K x Nonce x Fin L -> BitString m`, a public uniform salt
 `a : Salt`, a secret uniform key `k : K`, a fresh uniform nonce `iv : Nonce`, and message blocks
 `ms : Fin L -> BitString m`, block `i` is encrypted as `ms i + H (a, k, iv, i)` using XOR (`+`)
@@ -37,8 +38,6 @@ queries the `L` counter coordinates using `List.mapM ProbOracleComp.query`.
 ## Main results
 
 * `Cslib.Crypto.AIROM.saltedCTRDecrypt_encrypt`: exact decryption correctness.
-* `Cslib.Crypto.AIROM.run_ctrPadQueries`, `Cslib.Crypto.AIROM.getD_map_finRange`: deterministic
-  oracle evaluation of the `L` counter queries and block lookup.
 * `Cslib.Crypto.AIROM.isQueryBounded_saltedCTRRealExp`,
   `Cslib.Crypto.AIROM.isQueryBounded_saltedCTRRandExp`,
   `Cslib.Crypto.AIROM.isQueryBounded_saltedCTRLRExp`: query-budget bounds.
@@ -69,42 +68,6 @@ open scoped NNReal ENNReal Probability
     (ms : Fin L → BitString m) :
     saltedCTRDecrypt H a k (saltedCTREncrypt H a k iv ms) = ms :=
   funext fun i => BitString.add_cancel_right (ms i) (H (a, k, iv, i))
-
-/-! ### Counter Query Helpers -/
-
-private theorem isQueryBounded_mapM_query {Q R : Type} :
-    ∀ l : List Q,
-      (l.mapM (ProbOracleComp.query (spec := fun _ : Q => R))).IsQueryBounded l.length
-  | [] => .pure [] 0
-  | q :: qs => by
-    rw [List.mapM_cons]
-    refine ((IsQueryBounded.query q).bind (m := qs.length) fun r =>
-      (isQueryBounded_mapM_query qs).bind (m := 0) fun rs => .pure (r :: rs) 0).mono ?_
-    simp only [List.length_cons]
-    omega
-
-private theorem run_mapM_query {Q R : Type} (H : Q → R) :
-    ∀ l : List Q,
-      ((l.mapM (ProbOracleComp.query (spec := fun _ : Q => R))).run fun x => pure (H x)) =
-        pure (l.map H)
-  | [] => by simp only [List.mapM_nil, List.map_nil, ProbOracleComp.run_pure]
-  | q :: qs => by
-    simp only [List.mapM_cons, List.map_cons, ProbOracleComp.run_bind, ProbOracleComp.run_query,
-      pure_bind, run_mapM_query H qs, ProbOracleComp.run_pure]
-
-/-- Running the `L` counter-mode oracle queries against a deterministic oracle `H` returns the
-keystream block list `((List.finRange L).map fun i => H (a, k, iv, i))`. -/
-public theorem run_ctrPadQueries {Salt K Nonce : Type} {L m : ℕ}
-    (H : Salt × K × Nonce × Fin L → BitString m) (a : Salt) (k : K) (iv : Nonce) :
-    ((((List.finRange L).map fun i => (a, k, iv, i)).mapM ProbOracleComp.query).run
-      fun x => pure (H x)) = pure ((List.finRange L).map fun i => H (a, k, iv, i)) := by
-  simpa only [List.map_map, Function.comp_def] using
-    run_mapM_query H ((List.finRange L).map fun i => (a, k, iv, i))
-
-/-- Indexing a mapped `List.finRange L` at `i : Fin L` with `getD` recovers `f i`. -/
-public theorem getD_map_finRange {L m : ℕ} (f : Fin L → BitString m) (i : Fin L) :
-    ((List.finRange L).map f).getD i.val 0 = f i := by
-  simp [List.getD_eq_getElem?_getD, i.isLt]
 
 /-! ### Multi-Query IND$-CPA and IND-CPA Experiments -/
 
@@ -233,11 +196,11 @@ private theorem isQueryBounded_realLoop {T : ℕ}
     | inl p =>
       refine ((IsQueryBounded.sample ($ᵗ Nonce)).bind (m := L + ((r' + 1) * T + r' * L))
         fun iv => ?_).mono (by simp only [zero_add, le_rfl])
-      refine ((isQueryBounded_mapM_query (R := BitString m)
-        ((List.finRange L).map fun i => (a, k, iv, i))).bind (m := (r' + 1) * T + r' * L)
+      refine ((Cslib.OracleComp.IsCostBounded.mapM (n := 1) fun q _ =>
+        IsQueryBounded.query q).bind (m := (r' + 1) * T + r' * L)
         fun pads => isQueryBounded_realLoop sel a k hB r'
           (some (p.2, (iv, fun i => sel p.1 i + pads.getD i.val 0)))).mono ?_
-      simp only [List.length_map, List.length_finRange, le_rfl]
+      simp only [List.length_map, List.length_finRange, mul_one, le_rfl]
 
 omit [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K] in
 private theorem isQueryBounded_randLoop {T : ℕ} (a : Salt)
