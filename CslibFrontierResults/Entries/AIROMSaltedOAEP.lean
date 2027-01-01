@@ -28,8 +28,7 @@ register_result "airom-salted-oaep-bfrom" where
   corollaries := [
     Cslib.Crypto.AIROM.saltedOAEPDec_enc,
     Cslib.Crypto.AIROM.isQueryBounded_saltedOAEPInverter,
-    Cslib.Crypto.AIROM.succProbability_saltedOAEPOwfInvert_eq_zero_of_zero_queries,
-    Cslib.Crypto.AIROM.succProbability_saltedOAEPOwfInvert_oneEach_eq
+    Cslib.Crypto.AIROM.succProbability_saltedOAEPOwfInvert_eq_zero_of_zero_queries
   ]
   review := .recorded
   scope := "Library-original formalization of salted two-round Bellare-Rogaway OAEP public-key \

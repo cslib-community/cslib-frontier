@@ -8,10 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedOAEP.Defs
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Mixture
+import CslibFrontier.Crypto.Models.AIROM.PointReprogram
 import CslibFrontier.Crypto.Models.AIROM.SaltedOAEP.HitBound
-import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 import CslibFrontier.Languages.Probabilistic.Oracle.RunLogAgree
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
@@ -39,8 +38,8 @@ reduction `saltedOAEPInverter` inside `saltedOAEPOwfInvertExperiment`.
    `Mid` (with uniform `s : BitString (mLen + k1)` and `t := r + H(a, pk, s)`) up to `HitG`.
 2. Because `r |-> r + H(a, pk, s)` and `f pk` are bijections, averaging `Mid` over `(r, s)` equals
    the uniform-ciphertext game `saltedOAEPUniformExperiment` identically (zero loss).
-3. `saltedOAEPHitG_total_le` (`SaltedOAEP.HitBound`) bounds `HitG` by
-   `P / (|Salt| * 2 ^ (mLen + k1)) + (2 * T) / 2 ^ k0 + Pr[OWFInvert]`.
+3. `saltedOAEPHitG_not_hitH_le` and `saltedOAEPHitG_and_hitH_le_owfInvert` (`SaltedOAEP.HitBound`)
+   bound `HitG` by `P / (|Salt| * 2 ^ (mLen + k1)) + (2 * T) / 2 ^ k0 + Pr[OWFInvert]`.
 
 ## Main results
 
@@ -49,9 +48,8 @@ reduction `saltedOAEPInverter` inside `saltedOAEPOwfInvertExperiment`.
 * `Cslib.Crypto.AIROM.bfrom_saltedOAEPLR_le`: `(P, T)`-`BF-ROM` left-vs-right IND-CPA bound.
 * `Cslib.Crypto.AIROM.rom_saltedOAEPRealUniform_le`,
   `Cslib.Crypto.AIROM.rom_saltedOAEPLR_le`: junk-free pure-ROM (`P = 0`) corollaries.
-* `Cslib.Crypto.AIROM.succProbability_saltedOAEPOwfInvert_eq_zero_of_zero_queries`,
-  `Cslib.Crypto.AIROM.succProbability_saltedOAEPOwfInvert_oneEach_eq`: zero-query and
-  `T = 1` per-stage OWF inversion evaluations for non-vacuity witnesses.
+* `Cslib.Crypto.AIROM.succProbability_saltedOAEPOwfInvert_eq_zero_of_zero_queries`: zero-query
+  OWF inversion evaluation.
 -/
 
 namespace Cslib.Crypto.AIROM
@@ -120,49 +118,23 @@ private theorem bind_eval_runLog_fixedG_eq_blind
       fun s => ProbComp.eval (((saltedOAEPStage2 B a pk p.2
         (f pk (r + saltedOAEPH Φ₀ a pk s, s))).runState _).run z.2)
 
-private theorem adv_fixedG_update_le [DecidableEq Salt] [DecidableEq PK]
-    (f : PK → (BitString k0 × BitString (mLen + k1)) ≃ (BitString k0 × BitString (mLen + k1)))
-    (sel : Req → BitString mLen) (B : SaltedOAEPOnline Salt PK State Req k0 mLen k1)
-    (a : Salt) (pk : PK) (r : BitString k0)
-    (Φ₀ : SaltedOAEPDomain Salt PK k0 mLen k1 → SaltedOAEPOut k0 mLen k1)
-    (gVal : SaltedOAEPOut k0 mLen k1) :
-    (Game.advantage
-      (ProbComp.eval ((saltedOAEPFixedGBody f sel B a pk r gVal.gOut (saltedOAEPH Φ₀ a pk)).run
-        fun x => pure (Function.update Φ₀ (a, Sum.inl (pk, r)) gVal x)))
-      (ProbComp.eval ((saltedOAEPFixedGBody f sel B a pk r gVal.gOut (saltedOAEPH Φ₀ a pk)).run
-        fun x => pure (Φ₀ x))) : ℝ≥0∞) ≤
-      ((ProbComp.eval ((saltedOAEPFixedGBody f sel B a pk r gVal.gOut (saltedOAEPH Φ₀ a pk)).runLog
-        fun x => pure (Φ₀ x))).map fun z => saltedOAEPHitGPred a pk r z.2) true := by
-  let prog := saltedOAEPFixedGBody f sel B a pk r gVal.gOut (saltedOAEPH Φ₀ a pk)
-  let bad : SaltedOAEPDomain Salt PK k0 mLen k1 → SaltedOAEPOut k0 mLen k1 → Bool :=
-    fun x _ => decide (x = (a, Sum.inl (pk, r)))
-  have hclose := ((ProbOracleComp.identicalUntilBad_latchHandler (fun x => PMF.pure (Φ₀ x))
-    (fun x => PMF.pure (Function.update Φ₀ (a, Sum.inl (pk, r)) gVal x)) bad fun x _ hx => by
-      have hne : x ≠ (a, Sum.inl (pk, r)) := fun h => by simp [bad, h] at hx
-      simp [hne]).closeTo_run prog false).map Prod.fst
-  rw [ProbOracleComp.runWith_latchHandler_map_fst, ProbOracleComp.runWith_latchHandler_map_fst,
-    interpret_pure_eq_eval_run, interpret_pure_eq_eval_run,
-    show (fun x => PMF.pure (Φ₀ x)) = fun x => ProbComp.eval (pure (Φ₀ x)) from rfl,
-    Game.closeTo_iff_coe_advantage_le, Game.advantage_comm,
-    ProbOracleComp.runWith_latchHandler_eq_eval_runLog (fun x => pure (Φ₀ x)) bad prog,
-    PMF.toOuterMeasure_map_apply] at hclose
-  rwa [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-
 private theorem adv_unfixed_G_realSel_le
     [Fintype Salt] [DecidableEq Salt] [Fintype PK] [DecidableEq PK] {P : ℕ}
     (O : BitFixingOracle (SaltedOAEPDomain Salt PK k0 mLen k1) (SaltedOAEPOut k0 mLen k1) P)
     (f : PK → (BitString k0 × BitString (mLen + k1)) ≃ (BitString k0 × BitString (mLen + k1)))
     (sel : Req → BitString mLen) (B : SaltedOAEPOnline Salt PK State Req k0 mLen k1)
     (a : Salt) (pk : PK) (r : BitString k0) (hfree : (a, Sum.inl (pk, r)) ∉ O.fixed) :
-    (Game.advantage
+    Game.advantage
       (O.toPMF.bind fun Φ =>
         ProbComp.eval ((saltedOAEPRealBody f sel B a pk r).run fun x => pure (Φ x)))
       (O.toPMF.bind fun Φ => (PMF.uniformOfFintype (BitString (mLen + k1))).bind fun s =>
         ProbComp.eval ((saltedOAEPBlindBody B a pk (f pk (r + saltedOAEPH Φ a pk s, s))).run
-          fun x => pure (Φ x))) : ℝ≥0∞) ≤
-      (O.toPMF.bind fun Φ => (PMF.uniformOfFintype (BitString (mLen + k1))).bind fun s =>
-        (ProbComp.eval ((saltedOAEPBlindBody B a pk (f pk (r + saltedOAEPH Φ a pk s, s))).runLog
-          fun x => pure (Φ x))).map fun z => saltedOAEPHitGPred a pk r z.2) true := by
+          fun x => pure (Φ x))) ≤
+      Game.succProbability (O.toPMF.bind fun Φ =>
+        (PMF.uniformOfFintype (BitString (mLen + k1))).bind fun s =>
+          (ProbComp.eval ((saltedOAEPBlindBody B a pk (f pk (r + saltedOAEPH Φ a pk s, s))).runLog
+            fun x => pure (Φ x))).map fun z => saltedOAEPHitGPred a pk r z.2) := by
+  rw [← ENNReal.coe_le_coe, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)]
   rw [show (O.toPMF.bind fun Φ =>
       ProbComp.eval ((saltedOAEPRealBody f sel B a pk r).run fun x => pure (Φ x))) =
       O.toPMF.bind fun Φ₀ => (PMF.uniformOfFintype (SaltedOAEPOut k0 mLen k1)).bind fun gVal =>
@@ -196,63 +168,59 @@ private theorem adv_unfixed_G_realSel_le
     rw [h1, ← uniformOfFintype_map_saltedOAEPOut_gOut k0 mLen k1, PMF.bind_map]
     rfl
   rw [hmid, hhit, PMF.bind_apply]
-  exact (Game.coe_advantage_bind_le_tsum _ _ _).trans <| tsum_le_tsum fun gVal =>
-    mul_le_mul_of_nonneg_left (adv_fixedG_update_le f sel B a pk r Φ₀ gVal) zero_le
+  refine (Game.coe_advantage_bind_le_tsum _ _ _).trans <| tsum_le_tsum fun gVal =>
+    mul_le_mul_of_nonneg_left ?_ zero_le
+  have hpt := ENNReal.coe_le_coe.mpr (advantage_run_pointUpdate_le
+    (saltedOAEPFixedGBody f sel B a pk r gVal.gOut (saltedOAEPH Φ₀ a pk))
+    Φ₀ (a, Sum.inl (pk, r)) gVal)
+  rwa [ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)] at hpt
 
-private theorem avg_salt_pk_r_split_fixed_G
-    [Fintype Salt] [Nonempty Salt] {P : ℕ}
+private theorem saltedOAEPHitG_total_le
+    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype PK] [DecidableEq PK] {P T : ℕ}
     (O : BitFixingOracle (SaltedOAEPDomain Salt PK k0 mLen k1) (SaltedOAEPOut k0 mLen k1) P)
-    (pkGen : ProbComp PK) (g₁ g₂ hit : Salt → PK → BitString k0 → Game)
-    {c : ℝ≥0∞} (hc : c ≠ ⊤)
-    (hfree : ∀ a pk r, (a, Sum.inl (pk, r)) ∉ O.fixed →
-      (Game.advantage (g₁ a pk r) (g₂ a pk r) : ℝ≥0∞) ≤ c * hit a pk r true) :
-    let avg (h : Salt → PK → BitString k0 → Game) : Game :=
-      (PMF.uniformOfFintype Salt).bind fun a => (ProbComp.eval pkGen).bind fun pk =>
-        (PMF.uniformOfFintype (BitString k0)).bind fun r => h a pk r
-    (Game.advantage (avg g₁) (avg g₂) : ℝ) ≤
-      (P : ℝ) / ((Fintype.card Salt : ℝ) * (2 : ℝ) ^ k0) +
-        c.toReal * (Game.succProbability (avg hit) : ℝ) := by
-  intro avg
-  classical
-  let μ := (PMF.uniformOfFintype Salt).bind fun a => (ProbComp.eval pkGen).bind fun pk =>
-    (PMF.uniformOfFintype (BitString k0)).bind fun r => PMF.pure (a, pk, r)
-  have havg (h : Salt → PK → BitString k0 → Game) :
-      avg h = μ.bind fun ⟨a, pk, r⟩ => h a pk r := by
-    simp only [avg, μ, PMF.bind_bind, PMF.pure_bind]
-  have hpt (a : Salt) (pk : PK) (r : BitString k0) :
-      (Game.advantage (g₁ a pk r) (g₂ a pk r) : ℝ≥0∞) ≤
-        PMF.pure (decide ((a, Sum.inl (pk, r)) ∈ O.fixed)) true +
-          c * hit a pk r true := by
-    by_cases hp : (a, Sum.inl (pk, r)) ∈ O.fixed
-    · simp only [hp, decide_true, PMF.pure_apply_self]
-      exact (ENNReal.coe_le_one_iff.mpr (Game.advantage_le_one _ _)).trans le_self_add
-    · simp only [hp, decide_false, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_add]
-      exact hfree a pk r hp
-  let badG : Game := μ.bind fun ⟨a, pk, r⟩ => PMF.pure (decide ((a, Sum.inl (pk, r)) ∈ O.fixed))
-  have hbd : (Game.advantage (avg g₁) (avg g₂) : ℝ≥0∞) ≤ badG true + c * avg hit true := by
-    rw [havg g₁, havg g₂, havg hit]
-    refine (Game.coe_advantage_bind_le_tsum μ _ _).trans ?_
-    refine (tsum_le_tsum (g := fun ⟨a, pk, r⟩ =>
-        μ (a, pk, r) * PMF.pure (decide ((a, Sum.inl (pk, r)) ∈ O.fixed)) true +
-          μ (a, pk, r) * (c * hit a pk r true)) fun ⟨a, pk, r⟩ =>
-      (mul_le_mul_of_nonneg_left (hpt a pk r) zero_le).trans_eq (mul_add ..)).trans ?_
-    rw [tsum_add, ← PMF.bind_apply]
-    refine add_le_add le_rfl ?_
-    rw [PMF.bind_apply, ← ENNReal.tsum_mul_left]
-    exact tsum_le_tsum fun _ => (mul_left_comm ..).le
-  have hc' : c * avg hit true ≠ ⊤ := ENNReal.mul_ne_top hc (PMF.apply_ne_top _ _)
-  have hr := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, hc'⟩) hbd
-  rw [ENNReal.toReal_add (PMF.apply_ne_top _ _) hc', ENNReal.toReal_mul] at hr
-  have hbad := saltedOAEPBadFixedMassEmb_le O pkGen (fun a pk r => (a, Sum.inl (pk, r)))
-    fun pk ⟨a₁, r₁⟩ ⟨a₂, r₂⟩ h => by
-      cases h
-      rfl
-  rw [BitString.card, Nat.cast_pow, Nat.cast_ofNat] at hbad
-  have hbad_eq : (Game.succProbability badG : ℝ) ≤
-      (P : ℝ) / ((Fintype.card Salt : ℝ) * (2 : ℝ) ^ k0) := by
-    simpa only [badG, μ, PMF.bind_bind, PMF.pure_bind] using hbad
-  simp only [ENNReal.coe_toReal, Game.coe_succProbability] at hr hbad_eq ⊢
-  linarith
+    (pkGen : ProbComp PK)
+    (fwd : PK → BitString k0 × BitString (mLen + k1) → BitString k0 × BitString (mLen + k1))
+    {B : SaltedOAEPOnline Salt PK State Req k0 mLen k1} (hB : ∀ c, (B c).IsQueryBounded T) :
+    (Game.succProbability ((PMF.uniformOfFintype Salt).bind fun a =>
+      (ProbComp.eval pkGen).bind fun pk => (PMF.uniformOfFintype (BitString k0)).bind fun r =>
+        O.toPMF.bind fun Φ => (PMF.uniformOfFintype (BitString (mLen + k1))).bind fun s =>
+          (ProbComp.eval ((saltedOAEPBlindBody B a pk
+            (fwd pk (r + saltedOAEPH Φ a pk s, s))).runLog fun x => pure (Φ x))).map
+              (fun z => saltedOAEPHitGPred a pk r z.2)) : ℝ) ≤
+      (P : ℝ) / ((Fintype.card Salt : ℝ) * (2 : ℝ) ^ (mLen + k1)) +
+        ((2 * T : ℕ) : ℝ) / ((2 : ℝ) ^ k0) +
+        (Game.succProbability (saltedOAEPOwfInvertGame O pkGen fwd B) : ℝ) := by
+  let mkGame (pred : Salt → PK → BitString k0 → BitString (mLen + k1) →
+      List (SaltedOAEPDomain Salt PK k0 mLen k1 × SaltedOAEPOut k0 mLen k1) → Bool) : Game :=
+    (PMF.uniformOfFintype Salt).bind fun a =>
+    (ProbComp.eval pkGen).bind fun pk => (PMF.uniformOfFintype (BitString k0)).bind fun r =>
+      O.toPMF.bind fun Φ => (PMF.uniformOfFintype (BitString (mLen + k1))).bind fun s =>
+        (ProbComp.eval ((saltedOAEPBlindBody B a pk
+          (fwd pk (r + saltedOAEPH Φ a pk s, s))).runLog fun x => pure (Φ x))).bind fun z =>
+            PMF.pure (pred a pk r s z.2)
+  let gNotH := mkGame fun a pk r s log =>
+    saltedOAEPHitGPred a pk r log && !saltedOAEPHitHPred a pk s log
+  let gAndH := mkGame fun a pk r s log =>
+    saltedOAEPHitGPred a pk r log && saltedOAEPHitHPred a pk s log
+  have hpart : (mkGame fun a pk r _ log => saltedOAEPHitGPred a pk r log) true ≤
+      gNotH true + gAndH true :=
+    Probability.PMF.bind_apply_le_add_on_support _ true fun a _ =>
+      Probability.PMF.bind_apply_le_add_on_support _ true fun pk _ =>
+        Probability.PMF.bind_apply_le_add_on_support _ true fun r _ =>
+          Probability.PMF.bind_apply_le_add_on_support _ true fun Φ _ =>
+            Probability.PMF.bind_apply_le_add_on_support _ true fun s _ =>
+              Probability.PMF.bind_apply_le_add_on_support _ true fun z _ => by
+                cases hG : saltedOAEPHitGPred a pk r z.2
+                · simp [hG]
+                · cases hH : saltedOAEPHitHPred a pk s z.2
+                  · simp [hG, hH]
+                  · simp [hG, hH]
+  have hreal := ENNReal.toReal_mono
+    (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩) hpart
+  rw [ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)] at hreal
+  simpa only [Game.coe_succProbability, mkGame, gNotH, gAndH, PMF.map, Function.comp_def] using
+    hreal.trans (add_le_add (saltedOAEPHitG_not_hitH_le O pkGen fwd hB)
+      (saltedOAEPHitG_and_hitH_le_owfInvert O pkGen fwd B))
 
 private theorem avg_mid_eq_uniform
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype PK] [DecidableEq PK] {P : ℕ}
@@ -336,15 +304,18 @@ public theorem bfrom_saltedOAEPRealSel_le {P T : ℕ}
         ((2 * T : ℕ) : ℝ) / ((2 : ℝ) ^ k0) +
         (Game.succProbability (saltedOAEPOwfInvertGame O pkGen (fun pk => f pk) B) : ℝ) := by
   rw [bfromGame_realSel_eq, ← avg_mid_eq_uniform O pkGen f B]
-  have h1 := avg_salt_pk_r_split_fixed_G O pkGen _ _
+  have h1 := bfrom_avg_salt_pk_split_fixed O pkGen (fun a pk r => (a, Sum.inl (pk, r)))
+    (fun pk _ _ h => match Prod.mk.inj h with
+      | ⟨ha, hp⟩ => match Prod.mk.inj (Sum.inl.inj hp) with | ⟨_, hr⟩ => Prod.ext ha hr)
+    _ _
     (fun a pk r => O.toPMF.bind fun Φ => (PMF.uniformOfFintype (BitString (mLen + k1))).bind
       fun s => (ProbComp.eval ((saltedOAEPBlindBody B a pk
         (f pk (r + saltedOAEPH Φ a pk s, s))).runLog fun x => pure (Φ x))).map
           fun z => saltedOAEPHitGPred a pk r z.2)
-    (c := 1) ENNReal.one_ne_top fun a pk r hf => by
+    1 fun a pk r hf => by
       simpa only [one_mul] using adv_unfixed_G_realSel_le O f sel B a pk r hf
   have h2 := saltedOAEPHitG_total_le O pkGen (fun pk => f pk) hB
-  simp only [ENNReal.toReal_one, one_mul] at h1
+  simp only [BitString.card, Nat.cast_pow, Nat.cast_ofNat, NNReal.coe_one, one_mul] at h1
   linarith
 
 /-- **BF-ROM Salted OAEP IND$-CPA Bound** (real encryption vs. uniformly random ciphertext),
@@ -387,23 +358,26 @@ public theorem bfrom_saltedOAEPLR_le {P T : ℕ}
     · exact bfromGame_realSel_eq O pkGen f Prod.snd B
   rw [hside false, hside true]
   simp only [Bool.false_eq_true, ↓reduceIte]
-  have h1 := avg_salt_pk_r_split_fixed_G O pkGen _ _
+  have h1 := bfrom_avg_salt_pk_split_fixed O pkGen (fun a pk r => (a, Sum.inl (pk, r)))
+    (fun pk _ _ h => match Prod.mk.inj h with
+      | ⟨ha, hp⟩ => match Prod.mk.inj (Sum.inl.inj hp) with | ⟨_, hr⟩ => Prod.ext ha hr)
+    _ _
     (fun a pk r => O.toPMF.bind fun Φ => (PMF.uniformOfFintype (BitString (mLen + k1))).bind
       fun s => (ProbComp.eval ((saltedOAEPBlindBody B a pk
         (f pk (r + saltedOAEPH Φ a pk s, s))).runLog fun x => pure (Φ x))).map
           fun z => saltedOAEPHitGPred a pk r z.2)
-    (c := 2) ENNReal.ofNat_ne_top fun a pk r hf => by
+    2 fun a pk r hf => by
       have hL := adv_unfixed_G_realSel_le O f Prod.fst B a pk r hf
       have hR := adv_unfixed_G_realSel_le O f Prod.snd B a pk r hf
       rw [Game.advantage_comm] at hR
       let mid : Game := O.toPMF.bind fun Φ => (PMF.uniformOfFintype (BitString (mLen + k1))).bind
         fun s => ProbComp.eval ((saltedOAEPBlindBody B a pk
           (f pk (r + saltedOAEPH Φ a pk s, s))).run fun x => pure (Φ x))
-      refine (ENNReal.coe_le_coe.mpr (Game.advantage_triangle _ mid _)).trans ?_
-      rw [ENNReal.coe_add, two_mul]
+      refine (Game.advantage_triangle _ mid _).trans ?_
+      rw [two_mul]
       exact add_le_add hL hR
   have h2 := saltedOAEPHitG_total_le O pkGen (fun pk => f pk) hB
-  simp only [ENNReal.toReal_ofNat] at h1
+  simp only [BitString.card, Nat.cast_pow, Nat.cast_ofNat, NNReal.coe_ofNat] at h1
   linarith
 
 /-- **Pure-ROM (`P = 0`) Salted OAEP IND$-CPA Bound** (junk-free, no `P`/`slack` terms). -/
@@ -473,66 +447,6 @@ public theorem succProbability_saltedOAEPOwfInvert_eq_zero_of_zero_queries {P : 
     simp only at hnil
     simp [hnil, extractOAEPPreimage, run_pure, ProbComp.eval_pure]
   simp [Game.succProbability, hzero]
-
-/-- Exact OWF inversion probability `1 / (2 ^ k0 * 2 ^ (mLen + k1))` for a concrete `T = 1`
-per-stage adversary that makes one fixed `G`-query in stage 1 and one fixed `H`-query in stage 2
-(used for closed nonzero-query non-vacuity witnesses). -/
-public theorem succProbability_saltedOAEPOwfInvert_oneEach_eq {P : ℕ}
-    (O : BitFixingOracle (SaltedOAEPDomain Salt PK k0 mLen k1) (SaltedOAEPOut k0 mLen k1) P)
-    (pkGen : ProbComp PK)
-    (f : PK → (BitString k0 × BitString (mLen + k1)) ≃ (BitString k0 × BitString (mLen + k1)))
-    (req₀ : Req) (r₀ : BitString k0) (s₀ : BitString (mLen + k1)) :
-    let B : SaltedOAEPOnline Salt PK Unit Req k0 mLen k1 := fun c =>
-      match c.stage2 with
-      | none => ProbOracleComp.query (c.salt, Sum.inl (c.pk, r₀)) >>=
-          fun _ => pure (.inl (req₀, ()))
-      | some _ => ProbOracleComp.query (c.salt, Sum.inr (c.pk, s₀)) >>=
-          fun _ => pure (.inr false)
-    (Game.succProbability (saltedOAEPOwfInvertGame O pkGen (fun pk => f pk) B) : ℝ) =
-      1 / ((2 : ℝ) ^ k0 * (2 : ℝ) ^ (mLen + k1)) := by
-  intro B
-  have hlog_run (Φ : SaltedOAEPDomain Salt PK k0 mLen k1 → SaltedOAEPOut k0 mLen k1) a pk y :
-      ((simulateState logHandler (saltedOAEPBlindBody B a pk y)).run []).run
-          (fun x => pure (Φ x)) = (saltedOAEPBlindBody B a pk y).runLog fun x => pure (Φ x) :=
-    (run_simulateState ..).trans rfl
-  have hrun (Φ : SaltedOAEPDomain Salt PK k0 mLen k1 → SaltedOAEPOut k0 mLen k1) (pk : PK)
-      (a : Salt) (x : BitString k0 × BitString (mLen + k1)) :
-      ProbComp.eval ((saltedOAEPBlindBody B a pk (f pk x)).runLog fun q => pure (Φ q)) =
-        PMF.pure (false, [((a, Sum.inl (pk, r₀)), Φ (a, Sum.inl (pk, r₀))),
-          ((a, Sum.inr (pk, s₀)), Φ (a, Sum.inr (pk, s₀)))]) := by
-    simp only [saltedOAEPBlindBody, saltedOAEPStage2, B, runLog, runState_bind, runState_query,
-      runState_pure, StateT.run, map_pure]
-    rfl
-  have hex (Φ : SaltedOAEPDomain Salt PK k0 mLen k1 → SaltedOAEPOut k0 mLen k1) (pk : PK)
-      (a : Salt) (x : BitString k0 × BitString (mLen + k1)) :
-      extractOAEPPreimage (f pk) a pk (f pk x)
-          [((a, Sum.inl (pk, r₀)), Φ (a, Sum.inl (pk, r₀))),
-           ((a, Sum.inr (pk, s₀)), Φ (a, Sum.inr (pk, s₀)))] =
-        if f pk (r₀ + saltedOAEPH Φ a pk s₀, s₀) = f pk x then
-          some (r₀ + saltedOAEPH Φ a pk s₀, s₀)
-        else none := by
-    by_cases h : (r₀ + (Φ (a, Sum.inr (pk, s₀))).hOut, s₀) = x
-    · simp [extractOAEPPreimage, saltedOAEPH, List.findSome?_cons, h]
-    · simp [extractOAEPPreimage, saltedOAEPH, List.findSome?_cons, h]
-  have heq : (saltedOAEPOwfInvertGame O pkGen (fun pk => f pk) B) true =
-      ((Fintype.card (BitString k0 × BitString (mLen + k1)) : ℝ≥0∞))⁻¹ := by
-    simp only [saltedOAEPOwfInvertGame, bfromGame, evalAgainstOracle, saltedOAEPOwfInvertExperiment,
-      saltedOAEPInverter, run_bind, run_sample, run_pure, ProbComp.eval_bind,
-      ProbComp.eval_uniform, ProbComp.eval_pure, hlog_run, hrun, PMF.bind_bind, PMF.pure_bind]
-    refine Probability.PMF.bind_apply_of_forall O.toPMF fun Φ =>
-      Probability.PMF.bind_apply_of_forall _ fun pk => ?_
-    rw [PMF.bind_comm]
-    refine Probability.PMF.bind_apply_of_forall _ fun a => ?_
-    let target : BitString k0 × BitString (mLen + k1) := (r₀ + saltedOAEPH Φ a pk s₀, s₀)
-    rw [PMF.bind_apply, tsum_fintype, Finset.sum_eq_single target]
-    · simp [hex, target, run_pure, ProbComp.eval_pure, PMF.uniformOfFintype_apply]
-    · intro x _ hne
-      have hne' : f pk target ≠ f pk x := fun h => hne ((f pk).injective h).symm
-      simp [hex, target, hne', run_pure, ProbComp.eval_pure]
-    · exact fun h => absurd (Finset.mem_univ target) h
-  rw [Game.coe_succProbability, heq, ENNReal.toReal_inv, ENNReal.toReal_natCast, Fintype.card_prod,
-    BitString.card, BitString.card, Nat.cast_mul, Nat.cast_pow, Nat.cast_pow, Nat.cast_ofNat,
-    one_div]
 
 end MainBFROM
 

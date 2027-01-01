@@ -7,8 +7,9 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedOAEP.BFROM
+public import CslibFrontier.Crypto.Models.AIROM.SaltedOAEP.Defs
 import CslibFrontier.Crypto.Models.AIROM.PolyLift
+import CslibFrontier.Crypto.Models.AIROM.SaltedOAEP.BFROM
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity

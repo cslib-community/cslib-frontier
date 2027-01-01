@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedOAEP.Defs
+import CslibFrontier.Crypto.Models.AIROM.PointReprogram
 import CslibFrontier.Languages.Probabilistic.Oracle.RunLogAgree
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformBound
@@ -22,13 +23,10 @@ re-exported by the `SaltedOAEP` umbrella). It provides:
 * `Cslib.Crypto.AIROM.saltedOAEPHitGPred`, `Cslib.Crypto.AIROM.saltedOAEPHitHPred`: Boolean log
   predicates checking whether a query log contains the challenge `G`-query `(a, Sum.inl (pk, r))`
   or `H`-query `(a, Sum.inr (pk, s))`.
-* `Cslib.Crypto.AIROM.saltedOAEPBadFixedMassEmb_le`: generic bad-fixed mass bound
-  `P / (|Salt| * |X|)` for any injective `(a, x) |-> emb a pk x` embedding into `O.fixed`.
 * `Cslib.Crypto.AIROM.saltedOAEPHitG_not_hitH_le`: information-theoretic randomness-hiding bound
   `Pr[HitG and not HitH] <= P / (|Salt| * 2 ^ (mLen + k1)) + (2 * T) / 2 ^ k0`.
 * `Cslib.Crypto.AIROM.saltedOAEPHitG_and_hitH_le_owfInvert`: full-domain preimage extraction
   soundness `Pr[HitG and HitH] <= Pr[OWFInvert]`.
-* `Cslib.Crypto.AIROM.saltedOAEPHitG_total_le`: combined partition bound for `HitG`.
 -/
 
 namespace Cslib.Crypto.AIROM
@@ -55,54 +53,6 @@ variable {Salt PK State Req : Type} {k0 mLen k1 : ℕ}
     (s : BitString (mLen + k1))
     (log : List (SaltedOAEPDomain Salt PK k0 mLen k1 × SaltedOAEPOut k0 mLen k1)) : Bool :=
   log.any fun p => decide (p.1 = (a, Sum.inr (pk, s)))
-
-private theorem bad_fixed_mass_emb_ennreal_le {D Out X : Type} [Fintype Salt] [Nonempty Salt]
-    [Fintype X] [Nonempty X] [DecidableEq D] {P : ℕ} (O : BitFixingOracle D Out P)
-    (pkGen : ProbComp PK) (emb : Salt → PK → X → D)
-    (hinj : ∀ pk, Function.Injective fun p : Salt × X => emb p.1 pk p.2) :
-    ((PMF.uniformOfFintype Salt).bind fun a => (ProbComp.eval pkGen).bind fun pk =>
-      (PMF.uniformOfFintype X).bind fun x => PMF.pure (decide (emb a pk x ∈ O.fixed))) true ≤
-      (P : ℝ≥0∞) / ((Fintype.card Salt : ℝ≥0∞) * (Fintype.card X : ℝ≥0∞)) := by
-  classical
-  have hS0 : (Fintype.card Salt : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  rw [PMF.bind_comm]
-  refine Probability.PMF.bind_apply_le_on_support _ fun pk _ => ?_
-  simp only [PMF.bind_apply, PMF.uniformOfFintype_apply, tsum_fintype, ← Finset.mul_sum]
-  have hcard : ∑ a : Salt, ∑ x : X, PMF.pure (decide (emb a pk x ∈ O.fixed)) true ≤ (P : ℝ≥0∞) := by
-    rw [← Fintype.sum_prod_type']
-    let s : Finset (Salt × X) := Finset.univ.filter fun p => emb p.1 pk p.2 ∈ O.fixed
-    have heq : ∑ p : Salt × X, PMF.pure (decide (emb p.1 pk p.2 ∈ O.fixed)) true =
-        (s.card : ℝ≥0∞) := by
-      simp only [s, PMF.pure_apply, Bool.true_eq, decide_eq_true_eq, Finset.sum_boole]
-    rw [heq]
-    have hsub : s.image (fun p => emb p.1 pk p.2) ⊆ O.fixed := fun d hd => by
-      obtain ⟨p, hp, rfl⟩ := Finset.mem_image.mp hd
-      exact (Finset.mem_filter.mp hp).2
-    exact Nat.cast_le.mpr <| by
-      rw [← Finset.card_image_of_injective s (hinj pk)]
-      exact (Finset.card_le_card hsub).trans O.card_le
-  refine (mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hcard zero_le) zero_le).trans_eq ?_
-  rw [div_eq_mul_inv, ENNReal.mul_inv (Or.inl hS0) (Or.inl (ENNReal.natCast_ne_top _))]
-  ring
-
-/-- Bad-fixed coordinate mass bound `P / (|Salt| * |X|)` for any injective embedding
-`(a, x) |-> emb a pk x` into `O.fixed`. -/
-public theorem saltedOAEPBadFixedMassEmb_le {D Out X : Type} [Fintype Salt] [Nonempty Salt]
-    [Fintype X] [Nonempty X] [DecidableEq D] {P : ℕ} (O : BitFixingOracle D Out P)
-    (pkGen : ProbComp PK) (emb : Salt → PK → X → D)
-    (hinj : ∀ pk, Function.Injective fun p : Salt × X => emb p.1 pk p.2) :
-    (Game.succProbability ((PMF.uniformOfFintype Salt).bind fun a =>
-      (ProbComp.eval pkGen).bind fun pk => (PMF.uniformOfFintype X).bind fun x =>
-        PMF.pure (decide (emb a pk x ∈ O.fixed))) : ℝ) ≤
-      (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card X : ℝ)) := by
-  have hS0 : (Fintype.card Salt : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hX0 : (Fintype.card X : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have htop : (P : ℝ≥0∞) / ((Fintype.card Salt : ℝ≥0∞) * Fintype.card X) ≠ ⊤ :=
-    ENNReal.div_ne_top (ENNReal.natCast_ne_top _) (mul_ne_zero hS0 hX0)
-  have hr := ENNReal.toReal_mono htop (bad_fixed_mass_emb_ennreal_le O pkGen emb hinj)
-  rw [ENNReal.toReal_div, ENNReal.toReal_mul, ENNReal.toReal_natCast, ENNReal.toReal_natCast,
-    ENNReal.toReal_natCast] at hr
-  simpa only [Game.coe_succProbability] using hr
 
 private theorem prob_runLog_hitG_not_hitH_update_le [DecidableEq Salt] [DecidableEq PK]
     (B : SaltedOAEPOnline Salt PK State Req k0 mLen k1) (a : Salt) (pk : PK)
@@ -224,10 +174,16 @@ public theorem saltedOAEPHitG_not_hitH_le
       Probability.PMF.bind_apply_le_add_const_on_support _ true fun pk _ =>
         Probability.PMF.bind_apply_le_add_const_on_support _ true fun s _ => hpt a pk s).trans
       (add_le_add ?_ le_rfl)
-    simpa only [BitString.card, Nat.cast_pow, Nat.cast_ofNat] using
-      bad_fixed_mass_emb_ennreal_le O pkGen (fun a pk s => (a, Sum.inr (pk, s)))
-        fun pk _ _ h => match Prod.mk.inj h with
-          | ⟨ha, hp⟩ => match Prod.mk.inj (Sum.inr.inj hp) with | ⟨_, hs⟩ => Prod.ext ha hs
+    have hmass := ENNReal.coe_le_coe.mpr (badFixedMassEmb_le O pkGen
+      (fun a pk s => (a, Sum.inr (pk, s)))
+      fun pk _ _ h => match Prod.mk.inj h with
+        | ⟨ha, hp⟩ => match Prod.mk.inj (Sum.inr.inj hp) with | ⟨_, hs⟩ => Prod.ext ha hs)
+    have hS0 : (Fintype.card Salt : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+    have hB0 : (Fintype.card (BitString (mLen + k1)) : ℝ≥0) ≠ 0 :=
+      Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+    rw [ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), ENNReal.coe_div (mul_ne_zero hS0 hB0),
+      ENNReal.coe_mul, ENNReal.coe_natCast, ENNReal.coe_natCast, ENNReal.coe_natCast] at hmass
+    simpa only [BitString.card, Nat.cast_pow, Nat.cast_ofNat] using hmass
   have hd1 := ENNReal.div_ne_top (ENNReal.natCast_ne_top P)
     (mul_ne_zero (Nat.cast_ne_zero.mpr (Fintype.card_ne_zero (α := Salt)))
       (show (2 : ℝ≥0∞) ^ (mLen + k1) ≠ 0 by positivity))
@@ -352,55 +308,6 @@ public theorem saltedOAEPHitG_and_hitH_le_owfInvert
           exists_extract_of_hitG_and_hitH (fwd pk) Φ a pk x.1 x.2 z.2 hlog hG hH
         simp [hx', hfx', run_pure, ProbComp.eval_pure]
   simpa only [Game.coe_succProbability] using ENNReal.toReal_mono (PMF.apply_ne_top _ _) henn
-
-/-- Partition bound for `HitG` in the intermediate blind OAEP experiment:
-`Pr[HitG] <= P / (|Salt| * 2 ^ (mLen + k1)) + (2 * T) / 2 ^ k0 + Pr[OWFInvert]`. -/
-public theorem saltedOAEPHitG_total_le
-    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype PK] [DecidableEq PK] {P T : ℕ}
-    (O : BitFixingOracle (SaltedOAEPDomain Salt PK k0 mLen k1) (SaltedOAEPOut k0 mLen k1) P)
-    (pkGen : ProbComp PK)
-    (fwd : PK → BitString k0 × BitString (mLen + k1) → BitString k0 × BitString (mLen + k1))
-    {B : SaltedOAEPOnline Salt PK State Req k0 mLen k1} (hB : ∀ c, (B c).IsQueryBounded T) :
-    (Game.succProbability ((PMF.uniformOfFintype Salt).bind fun a =>
-      (ProbComp.eval pkGen).bind fun pk => (PMF.uniformOfFintype (BitString k0)).bind fun r =>
-        O.toPMF.bind fun Φ => (PMF.uniformOfFintype (BitString (mLen + k1))).bind fun s =>
-          (ProbComp.eval ((saltedOAEPBlindBody B a pk
-            (fwd pk (r + saltedOAEPH Φ a pk s, s))).runLog fun x => pure (Φ x))).map
-              (fun z => saltedOAEPHitGPred a pk r z.2)) : ℝ) ≤
-      (P : ℝ) / ((Fintype.card Salt : ℝ) * (2 : ℝ) ^ (mLen + k1)) +
-        ((2 * T : ℕ) : ℝ) / ((2 : ℝ) ^ k0) +
-        (Game.succProbability (saltedOAEPOwfInvertGame O pkGen fwd B) : ℝ) := by
-  let mkGame (pred : Salt → PK → BitString k0 → BitString (mLen + k1) →
-      List (SaltedOAEPDomain Salt PK k0 mLen k1 × SaltedOAEPOut k0 mLen k1) → Bool) : Game :=
-    (PMF.uniformOfFintype Salt).bind fun a =>
-    (ProbComp.eval pkGen).bind fun pk => (PMF.uniformOfFintype (BitString k0)).bind fun r =>
-      O.toPMF.bind fun Φ => (PMF.uniformOfFintype (BitString (mLen + k1))).bind fun s =>
-        (ProbComp.eval ((saltedOAEPBlindBody B a pk
-          (fwd pk (r + saltedOAEPH Φ a pk s, s))).runLog fun x => pure (Φ x))).bind fun z =>
-            PMF.pure (pred a pk r s z.2)
-  let gNotH := mkGame fun a pk r s log =>
-    saltedOAEPHitGPred a pk r log && !saltedOAEPHitHPred a pk s log
-  let gAndH := mkGame fun a pk r s log =>
-    saltedOAEPHitGPred a pk r log && saltedOAEPHitHPred a pk s log
-  have hpart : (mkGame fun a pk r _ log => saltedOAEPHitGPred a pk r log) true ≤
-      gNotH true + gAndH true :=
-    Probability.PMF.bind_apply_le_add_on_support _ true fun a _ =>
-      Probability.PMF.bind_apply_le_add_on_support _ true fun pk _ =>
-        Probability.PMF.bind_apply_le_add_on_support _ true fun r _ =>
-          Probability.PMF.bind_apply_le_add_on_support _ true fun Φ _ =>
-            Probability.PMF.bind_apply_le_add_on_support _ true fun s _ =>
-              Probability.PMF.bind_apply_le_add_on_support _ true fun z _ => by
-                cases hG : saltedOAEPHitGPred a pk r z.2
-                · simp [hG]
-                · cases hH : saltedOAEPHitHPred a pk s z.2
-                  · simp [hG, hH]
-                  · simp [hG, hH]
-  have hreal := ENNReal.toReal_mono
-    (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩) hpart
-  rw [ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)] at hreal
-  simpa only [Game.coe_succProbability, mkGame, gNotH, gAndH, PMF.map, Function.comp_def] using
-    hreal.trans (add_le_add (saltedOAEPHitG_not_hitH_le O pkGen fwd hB)
-      (saltedOAEPHitG_and_hitH_le_owfInvert O pkGen fwd B))
 
 end Helpers
 

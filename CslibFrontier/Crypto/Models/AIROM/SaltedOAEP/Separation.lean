@@ -7,7 +7,9 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedOAEP.AIROM
+public import CslibFrontier.Crypto.Models.AIROM.SaltedOAEP.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedOAEP.AIROM
+import CslibFrontier.Crypto.Models.AIROM.SaltedOAEP.BFROM
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.Negligible
@@ -402,6 +404,65 @@ private example :
   rw [h0, NNReal.coe_zero] at h
   simpa using h
 
+private theorem succProb_saltedOAEPOwfInvert_oneEach_eq
+    {Salt PK Req : Type} {k0 mLen k1 P : ℕ}
+    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype PK] [DecidableEq PK]
+    (O : BitFixingOracle (SaltedOAEPDomain Salt PK k0 mLen k1) (SaltedOAEPOut k0 mLen k1) P)
+    (pkGen : ProbComp PK)
+    (f : PK → (BitString k0 × BitString (mLen + k1)) ≃ (BitString k0 × BitString (mLen + k1)))
+    (req₀ : Req) (r₀ : BitString k0) (s₀ : BitString (mLen + k1)) :
+    let B : SaltedOAEPOnline Salt PK Unit Req k0 mLen k1 := fun c =>
+      match c.stage2 with
+      | none => ProbOracleComp.query (c.salt, Sum.inl (c.pk, r₀)) >>=
+          fun _ => pure (.inl (req₀, ()))
+      | some _ => ProbOracleComp.query (c.salt, Sum.inr (c.pk, s₀)) >>=
+          fun _ => pure (.inr false)
+    (Game.succProbability (saltedOAEPOwfInvertGame O pkGen (fun pk => f pk) B) : ℝ) =
+      1 / ((2 : ℝ) ^ k0 * (2 : ℝ) ^ (mLen + k1)) := by
+  intro B
+  have hlog_run (Φ : SaltedOAEPDomain Salt PK k0 mLen k1 → SaltedOAEPOut k0 mLen k1) a pk y :
+      ((simulateState logHandler (saltedOAEPBlindBody B a pk y)).run []).run
+          (fun x => pure (Φ x)) = (saltedOAEPBlindBody B a pk y).runLog fun x => pure (Φ x) :=
+    (run_simulateState ..).trans rfl
+  have hrun (Φ : SaltedOAEPDomain Salt PK k0 mLen k1 → SaltedOAEPOut k0 mLen k1) (pk : PK)
+      (a : Salt) (x : BitString k0 × BitString (mLen + k1)) :
+      ProbComp.eval ((saltedOAEPBlindBody B a pk (f pk x)).runLog fun q => pure (Φ q)) =
+        PMF.pure (false, [((a, Sum.inl (pk, r₀)), Φ (a, Sum.inl (pk, r₀))),
+          ((a, Sum.inr (pk, s₀)), Φ (a, Sum.inr (pk, s₀)))]) := by
+    simp only [saltedOAEPBlindBody, saltedOAEPStage2, B, runLog, runState_bind, runState_query,
+      runState_pure, StateT.run, map_pure]
+    rfl
+  have hex (Φ : SaltedOAEPDomain Salt PK k0 mLen k1 → SaltedOAEPOut k0 mLen k1) (pk : PK)
+      (a : Salt) (x : BitString k0 × BitString (mLen + k1)) :
+      extractOAEPPreimage (f pk) a pk (f pk x)
+          [((a, Sum.inl (pk, r₀)), Φ (a, Sum.inl (pk, r₀))),
+           ((a, Sum.inr (pk, s₀)), Φ (a, Sum.inr (pk, s₀)))] =
+        if f pk (r₀ + saltedOAEPH Φ a pk s₀, s₀) = f pk x then
+          some (r₀ + saltedOAEPH Φ a pk s₀, s₀)
+        else none := by
+    by_cases h : (r₀ + (Φ (a, Sum.inr (pk, s₀))).hOut, s₀) = x
+    · simp [extractOAEPPreimage, saltedOAEPH, List.findSome?_cons, h]
+    · simp [extractOAEPPreimage, saltedOAEPH, List.findSome?_cons, h]
+  have heq : (saltedOAEPOwfInvertGame O pkGen (fun pk => f pk) B) true =
+      ((Fintype.card (BitString k0 × BitString (mLen + k1)) : ℝ≥0∞))⁻¹ := by
+    simp only [saltedOAEPOwfInvertGame, bfromGame, evalAgainstOracle, saltedOAEPOwfInvertExperiment,
+      saltedOAEPInverter, run_bind, run_sample, run_pure, ProbComp.eval_bind,
+      ProbComp.eval_uniform, ProbComp.eval_pure, hlog_run, hrun, PMF.bind_bind, PMF.pure_bind]
+    refine Probability.PMF.bind_apply_of_forall O.toPMF fun Φ =>
+      Probability.PMF.bind_apply_of_forall _ fun pk => ?_
+    rw [PMF.bind_comm]
+    refine Probability.PMF.bind_apply_of_forall _ fun a => ?_
+    let target : BitString k0 × BitString (mLen + k1) := (r₀ + saltedOAEPH Φ a pk s₀, s₀)
+    rw [PMF.bind_apply, tsum_fintype, Finset.sum_eq_single target]
+    · simp [hex, target, run_pure, ProbComp.eval_pure, PMF.uniformOfFintype_apply]
+    · intro x _ hne
+      have hne' : f pk target ≠ f pk x := fun h => hne ((f pk).injective h).symm
+      simp [hex, target, hne', run_pure, ProbComp.eval_pure]
+    · exact fun h => absurd (Finset.mem_univ target) h
+  rw [Game.coe_succProbability, heq, ENNReal.toReal_inv, ENNReal.toReal_natCast, Fintype.card_prod,
+    BitString.card, BitString.card, Nat.cast_mul, Nat.cast_pow, Nat.cast_pow, Nat.cast_ofNat,
+    one_div]
+
 /-- Non-vacuity check: concrete `T = 1` per-stage `BF-ROM` bound strictly `< 1 / 16` exercising
 both a `G`-query and an `H`-query with strictly positive OWF inversion probability `1 / 4096`. -/
 private example :
@@ -425,7 +486,7 @@ private example :
   have hinv : (Game.succProbability
       (saltedOAEPOwfInvertGame O ($ᵗ Bool) (fun _ => Equiv.refl _) B) : ℝ) =
       1 / ((2 : ℝ) ^ 6 * (2 : ℝ) ^ (4 + 2)) :=
-    succProbability_saltedOAEPOwfInvert_oneEach_eq O ($ᵗ Bool) (fun _ => Equiv.refl _)
+    succProb_saltedOAEPOwfInvert_oneEach_eq O ($ᵗ Bool) (fun _ => Equiv.refl _)
       ((fun _ => false) : BitString 4) ((fun _ => false) : BitString 6)
       ((fun _ => false) : BitString (4 + 2))
   have h8 : (Fintype.card (BitString 8) : ℝ) = 256 := by norm_num [BitString.card]
@@ -453,7 +514,7 @@ private example :
     · exact (IsQueryBounded.query _).bind fun _ => .pure _ 0
   have h := airom_saltedOAEPRealUniform_le_of_owf_le (P := 4096) (ε := 1 / 4096)
     ($ᵗ Bool) (fun _ => Equiv.refl _) A hA (by norm_num) (slack := 4) (by norm_num) fun O _ => by
-      have hinv := succProbability_saltedOAEPOwfInvert_oneEach_eq O ($ᵗ Bool)
+      have hinv := succProb_saltedOAEPOwfInvert_oneEach_eq O ($ᵗ Bool)
         (fun _ => Equiv.refl _) ((fun _ => false) : BitString 4) ((fun _ => false) : BitString 6)
         ((fun _ => false) : BitString (4 + 2))
       exact (le_of_eq hinv).trans (by norm_num)
@@ -508,7 +569,7 @@ private example :
     (fun _ _ => Equiv.refl _) (PolynomiallyBounded.const 1) hSG hSH (by negligible)
     (ε := fun _ n => ((2 : ℝ≥0) ^ n * (2 : ℝ≥0) ^ (n + n))⁻¹) (fun _ => hInvNeg)
     A (.of_forall hA) fun _ => .of_forall fun n O _ => ?_
-  have hinv := succProbability_saltedOAEPOwfInvert_oneEach_eq O (pure ()) (fun _ => Equiv.refl _)
+  have hinv := succProb_saltedOAEPOwfInvert_oneEach_eq O (pure ()) (fun _ => Equiv.refl _)
     ((fun _ => false) : BitString n) ((fun _ => false) : BitString n)
     ((fun _ => false) : BitString (n + n))
   apply NNReal.coe_le_coe.mp

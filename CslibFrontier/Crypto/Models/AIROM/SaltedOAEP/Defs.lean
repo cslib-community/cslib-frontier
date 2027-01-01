@@ -400,7 +400,6 @@ step rather than a standalone computational OWF hardness assumption. -/
     (B : SaltedOAEPOnline Salt PK State Req k0 mLen k1) : Game :=
   bfromGame O (saltedOAEPOwfInvertExperiment pkGen fwd) (saltedOAEPInverter fwd B)
 
-omit [Fintype PK] in
 /-- The pure-ROM one-wayness inversion game running `saltedOAEPOwfInvertExperiment` against the
 explicit trapdoor-free OWF inverter reduction `saltedOAEPInverter fwd B` under `uniformOracle`.
 Carries no adversary efficiency class or inverter efficiency witness (only the query bound
