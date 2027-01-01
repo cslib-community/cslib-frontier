@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.BlumComplexity.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Basic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Partrec
 import CslibFrontier.Computability.Machines.Turing.TM2.Computable
 
@@ -85,7 +85,7 @@ theorem exists_nativeFirstHaltMeasure :
   have hdecode : Computable decodePair := Computable.ofNat _
   have hevaluate : Partrec evaluate :=
     Code.eval_part.comp (Computable.fst.comp hdecode) (Computable.snd.comp hdecode)
-  obtain ⟨k, State, hState, tm, htm⟩ := Partrec.exists_computes_iff_mem_map_encNat hevaluate
+  obtain ⟨k, State, hState, tm, htm⟩ := exists_computes_iff_mem_map_encNat_of_partrec hevaluate
   let _ : Finite State := hState
   let word : Code × ℕ → List Bool := fun p => encNat (encode p)
   have hout (c : Code) (n : ℕ) (w : List Bool) :

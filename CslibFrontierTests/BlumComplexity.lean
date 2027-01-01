@@ -15,6 +15,7 @@ import CslibFrontier.Computability.BlumComplexity.Gap
 import CslibFrontier.Computability.BlumComplexity.HonestEnumeration
 import CslibFrontier.Computability.BlumComplexity.NativeFirstHalt
 import CslibFrontier.Computability.BlumComplexity.RecursiveRelatedness
+import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt
 
 /-!
 # Blum complexity measure boundary and non-vacuity tests
