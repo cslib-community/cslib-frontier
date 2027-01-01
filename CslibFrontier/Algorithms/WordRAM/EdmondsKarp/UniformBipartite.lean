@@ -486,8 +486,7 @@ private theorem bipartiteFinNetwork_cap_le_one {m r : ℕ} (G : Fin m × Fin r �
   change (bipartiteNetwork G).cap ((bipartiteFinEquiv m r).symm x)
     ((bipartiteFinEquiv m r).symm y) ≤ 1
   cases (bipartiteFinEquiv m r).symm x <;> cases (bipartiteFinEquiv m r).symm y <;>
-    (simp only [capacitatedBipartiteNetwork, bipartiteCapacity];
-      (first | omega | split_ifs <;> omega))
+    (simp only [capacitatedBipartiteNetwork, bipartiteCapacity]; (first | omega | split_ifs <;> omega))
 
 private theorem bmMatch_mem_decode {m r : ℕ} {G : Fin m × Fin r → Bool}
     {st5 st6 st7 : Memory.State} (hfr5 : bmWorkspace m r ≤ st5.frontier)
