@@ -192,6 +192,25 @@ noncomputable def reduceSearchToDecisionWord (κ n m q N width : ℕ)
     (adversary : ℕ → List Bool → ProbComp Bool) (word : List Bool) : ProbComp (List Bool) :=
   reduceSearchToDecisionRows κ n m q N width adversary (decodeZModRows q word)
 
+/-- Unfolding equation for `reduceSearchToDecisionWord` in terms of `uniformTrialWord`,
+`shiftRerandomizeRows`, and `argmaxGuess`. -/
+theorem reduceSearchToDecisionWord_eq (κ n m q N width : ℕ)
+    (adversary : ℕ → List Bool → ProbComp Bool) (word : List Bool) :
+    reduceSearchToDecisionWord κ n m q N width adversary word = do
+      let rows := decodeZModRows q word
+      let cU ← OracleComp.countTrue N (uniformTrialWord κ m n q width adversary)
+      let guesses ← (List.range n).mapM fun j => do
+        let counts ← (List.range q).mapM fun g => do
+          let res ← (List.range N).mapM fun t => do
+            let s' ← OracleComp.replicate n (ProbComp.sampleModNat width q)
+            let r ← OracleComp.replicate m (ProbComp.sampleModNat width q)
+            adversary κ (encodeNatRows (shiftRerandomizeRows n m q j g
+              ((rows.drop (((j * q + g) * N + t) * m)).take m) s' r))
+          return res.count true
+        return argmaxGuess q cU counts
+      return encList encIntBin (guesses.map Int.ofNat) := by
+  rfl
+
 /-- `reduceSearchToDecisionWord` depends on `adversary κ` only pointwise on encoded inputs. -/
 theorem reduceSearchToDecisionWord_congr {κ n m q N width : ℕ}
     {adv₁ adv₂ : ℕ → List Bool → ProbComp Bool}
@@ -236,6 +255,15 @@ private theorem poly_argmaxGuess :
       ((length_le_encProd_left encUnary encUnary p.fst).trans
         (length_le_encProd_left (encProd encUnary encUnary) (encList encUnary) p))
   simpa only [encUnary_apply, List.length_replicate] using hle.trans hlen
+
+/-- Compositional polynomial-time certificate for `argmaxGuess` over unary counts. -/
+theorem computableInPolyTime_argmaxGuess {α : Type} {encIn : α ↪ List Bool}
+    {q cU : α → ℕ} {counts : α → List ℕ}
+    (hq : ComputableInPolyTime q encIn encUnary)
+    (hcU : ComputableInPolyTime cU encIn encUnary)
+    (hcounts : ComputableInPolyTime counts encIn (encList encUnary)) :
+    ComputableInPolyTime (fun a => argmaxGuess (q a) (cU a) (counts a)) encIn encUnary :=
+  poly_argmaxGuess.comp ((hq.prod hcU).prod hcounts)
 
 private theorem computableInPolyTime_unflattenRows {α : Type} {input : α ↪ List Bool}
     {m cols : α → ℕ} {flat : α → List ℕ}
@@ -661,24 +689,6 @@ private theorem encList_encZMod_eq (q : ℕ) [NeZero q] (l : List (ZMod q)) :
   refine List.map_congr_left fun a _ => ?_
   dsimp only [encZMod, Function.Embedding.coeFn_mk, Function.comp_def]
   rw [ZMod.cast_eq_val]
-
-/-- Decoding `encMatrix rows cols q M` with `decodeZModRows q` recovers `(M i j).val`. -/
-theorem decodeZModRows_encMatrix {rows cols q : ℕ} [Fact (Nat.Prime q)]
-    (M : Matrix (Fin rows) (Fin cols) (ZMod q)) :
-    decodeZModRows q (encMatrix rows cols q M) =
-      List.ofFn fun i => List.ofFn fun j => (M i j).val := by
-  dsimp only [decodeZModRows, encMatrix, Function.Embedding.coeFn_mk]
-  rw [frames_encList, List.map_ofFn]
-  refine List.ext_getElem (by simp) fun i hi₁ hi₂ => ?_
-  have hi' : i < rows := by simpa using hi₂
-  simp only [List.getElem_ofFn, Function.comp_def, frames_encList, List.getElem_map]
-  refine List.ext_getElem (by simp) fun j hj₁ hj₂ => ?_
-  have hj' : j < cols := by simpa using hj₂
-  simp only [List.getElem_ofFn, List.getElem_map]
-  dsimp only [encZMod, Function.Embedding.coeFn_mk]
-  rw [decodeIntBin_encIntBin, ZMod.cast_eq_val]
-  norm_cast
-  exact Nat.mod_eq_of_lt (ZMod.val_lt (M ⟨i, hi'⟩ ⟨j, hj'⟩))
 
 private theorem slice_decodeZModRows_encMatrix {n q N m : ℕ} [Fact (Nat.Prime q)]
     (P : Matrix (Fin (searchSamples n q N m)) (Fin (n + 1)) (ZMod q))
