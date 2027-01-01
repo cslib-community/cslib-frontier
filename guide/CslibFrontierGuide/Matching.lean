@@ -8,7 +8,6 @@ import Mathlib.Tactic.NormNum
 import CslibFrontier.Computability.Complexity.Problems.FeedbackVertexSetGap
 import CslibFrontier.Computability.Complexity.Problems.Graph.Matching.Endpoint
 import CslibFrontier.Computability.Complexity.Problems.VertexCover.Approximation
-import CslibFrontier.Algorithms.Lean.MaxFlow.HopcroftKarp
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Crown
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.GallaiMilgramGallaiRoyRobbinsAndKonig.GallaiKonig
 
@@ -150,7 +149,6 @@ import Mathlib.Tactic.NormNum
 import CslibFrontier.Computability.Complexity.Problems.FeedbackVertexSetGap
 import CslibFrontier.Computability.Complexity.Problems.Graph.Matching.Endpoint
 import CslibFrontier.Computability.Complexity.Problems.VertexCover.Approximation
-import CslibFrontier.Algorithms.Lean.MaxFlow.HopcroftKarp
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.GallaiMilgramGallaiRoyRobbinsAndKonig.GallaiKonig
 
 open Cslib.Complexity Cslib.Complexity.Graph
@@ -243,25 +241,10 @@ example : ∀ u v,
   decide +kernel
 ```
 
-The solver returns vertices in the two finite index types, not the original
-natural-number names. Translate its left output with `path4Left` and its right
-output with `path4Right`. Its theorem gives both optimum objects and certifies
-that their sizes agree:
-
-```lean
-open Cslib.Algorithms.Lean.MaxFlow
-
-example :
-    IsMaxMatching path4Matrix (hopcroftKarpDense path4Matrix).matching ∧
-    IsMinVertexCover path4Matrix (hopcroftKarpDense path4Matrix).cover :=
-  ⟨(hopcroftKarpDense_correct path4Matrix).1,
-    (hopcroftKarpDense_correct path4Matrix).2.1⟩
-
-example :
-    (hopcroftKarpDense path4Matrix).matching.card =
-      (hopcroftKarpDense path4Matrix).cover.size :=
-  (hopcroftKarpDense_correct path4Matrix).2.2.1
-```
+The matrix is now ready for the explicitly bipartitioned solver linked above.
+That solver returns vertices in the two finite index types, not the original
+natural-number names: translate its left output with `path4Left` and its right
+output with `path4Right`.
 
 This is a checked example bridge, not yet a reusable adapter from an arbitrary
 `G : Graph` plus a proved bipartition. The generic adapter is still missing.
