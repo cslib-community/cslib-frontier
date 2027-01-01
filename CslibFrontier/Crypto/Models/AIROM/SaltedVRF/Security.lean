@@ -218,121 +218,91 @@ private noncomputable def hitVrfLoop
         hitVrfLoop spec k₀ isReal H f a k B r' (x :: log) (some (st', (f (x, π), π)))
 termination_by r
 
-private theorem abs_saltedVrfDistinguish_plant_sub_le [DecidableEq Salt] [DecidableEq K]
-    (H : SaltedVRFDomain Salt K X Proof → Out) (f : X × Proof → Out) (a : Salt) (k : K)
-    (B : SaltedVRFOnline Salt K X Out Proof State) (st : State) (y : Out) :
-    |Pr[(saltedVrfDistinguish a B st y).run fun d => pure (plantOracle a k H f d)] -
-      Pr[blindVrfDistinguish H a B st y]| ≤
-      Pr[evalFlag H a k false (B (a, .inr (st, y))) (fun _ => pure false)] := by
-  let c : SaltedVRFAction X State → ProbOracleComp (fun _ : SaltedVRFDomain Salt K X Proof => Out)
-      Bool
-    | .guess b => pure b
-    | _ => pure false
-  have h1 : saltedVrfDistinguish a B st y = B (a, .inr (st, y)) >>= c := by
-    unfold saltedVrfDistinguish
-    exact congrArg (_ >>= ·) (funext fun r => by cases r <;> rfl)
-  rw [blindVrfDistinguish, h1]
-  exact abs_plant_step_le H f a k c c _ fun resp => by cases resp <;> simp [c]
+section PlantHelpers
 
-private noncomputable def vrfRealStep [Fintype Out] [Nonempty Out] [DecidableEq X]
-    (spec : SaltedVRFSpec PK K X Proof) (isReal : Bool) (a : Salt) (k : K)
-    (B : SaltedVRFOnline Salt K X Out Proof State) (r : ℕ) (log : List X) :
-    SaltedVRFAction X State →
-      ProbOracleComp (fun _ : SaltedVRFDomain Salt K X Proof => Out) Bool
-  | .guess b => pure b
-  | .challenge xStar stStar => saltedVrfChallenge spec isReal a k B log xStar stStar
-  | .eval x st' =>
-    match r with
-    | 0 => pure false
-    | r' + 1 =>
-      let π := spec.prove k x
-      ProbOracleComp.query (a, k, (x, π)) >>= fun out =>
-        saltedVrfLoop spec isReal a k B r' (x :: log) (some (st', (out, π)))
+variable [Fintype Out] [Nonempty Out] [DecidableEq Salt] [DecidableEq K] [DecidableEq X]
+  (spec : SaltedVRFSpec PK K X Proof) (k₀ : K) (isReal : Bool)
+  (H : SaltedVRFDomain Salt K X Proof → Out) (f : X × Proof → Out) (a : Salt) (k : K)
+  (B : SaltedVRFOnline Salt K X Out Proof State)
 
-private noncomputable def vrfBlindStep [Fintype Out] [Nonempty Out] [DecidableEq X]
-    (spec : SaltedVRFSpec PK K X Proof) (k₀ : K) (isReal : Bool)
-    (H : SaltedVRFDomain Salt K X Proof → Out) (f : X × Proof → Out) (a : Salt)
-    (B : SaltedVRFOnline Salt K X Out Proof State) (r : ℕ) (log : List X) :
-    SaltedVRFAction X State →
-      ProbOracleComp (fun _ : SaltedVRFDomain Salt K X Proof => Out) Bool
-  | .guess b => pure b
-  | .challenge xStar stStar =>
-    ProbOracleComp.sample ((blindVrfChallenge spec k₀ isReal H a B log xStar stStar).run
-      fun p => pure (f p))
-  | .eval x st' =>
-    match r with
-    | 0 => pure false
-    | r' + 1 =>
-      let π := spec.prove k₀ x
-      ProbOracleComp.sample
-        ((blindVrfLoop spec k₀ isReal H a B r' (x :: log) (some (st', (f (x, π), π)))).run
-          fun p => pure (f p))
-
-private theorem abs_saltedVrfChallenge_plant_sub_le
-    [Fintype Out] [Nonempty Out] [DecidableEq Salt] [DecidableEq K] [DecidableEq X]
-    (spec : SaltedVRFSpec PK K X Proof) (k₀ : K) (isReal : Bool)
-    (H : SaltedVRFDomain Salt K X Proof → Out) (f : X × Proof → Out) (a : Salt) (k : K)
-    (B : SaltedVRFOnline Salt K X Out Proof State) (log : List X) (xStar : X) (stStar : State) :
+private theorem abs_saltedVrfChallenge_plant_sub_le (log : List X) (xStar : X) (stStar : State) :
     |Pr[(saltedVrfChallenge spec isReal a k B log xStar stStar).run
           fun d => pure (plantOracle a k H f d)] -
       Pr[(blindVrfChallenge spec k₀ isReal H a B log xStar stStar).run fun p => pure (f p)]| ≤
       Pr[hitVrfChallenge spec k₀ isReal H f a k B log xStar stStar] := by
+  have hdist (y : Out) :
+      |Pr[(saltedVrfDistinguish a B stStar y).run fun d => pure (plantOracle a k H f d)] -
+        Pr[blindVrfDistinguish H a B stStar y]| ≤
+        Pr[evalFlag H a k false (B (a, .inr (stStar, y))) (fun _ => pure false)] := by
+    rw [blindVrfDistinguish, show saltedVrfDistinguish a B stStar y =
+      B (a, .inr (stStar, y)) >>= (fun | .guess b => pure b | _ => pure false) from
+        congrArg (_ >>= ·) (funext fun r => by cases r <;> rfl)]
+    exact abs_plant_step_le H f a k _ _ _ fun resp => by cases resp <;> simp
   unfold saltedVrfChallenge blindVrfChallenge hitVrfChallenge
   by_cases hmem : xStar ∈ log
   · simp [hmem]
-  · cases isReal with
-    | true =>
-      have hπ : spec.prove k xStar = spec.prove k₀ xStar := spec.prove_eq k k₀ xStar
-      simpa [hmem, hπ, plantOracle, run_bind, run_query, run_sample] using
-        abs_saltedVrfDistinguish_plant_sub_le H f a k B stStar (f (xStar, spec.prove k₀ xStar))
-    | false =>
-      simp only [hmem, Bool.false_eq_true, ↓reduceIte, run_bind, run_sample,
+  · cases isReal
+    · simp only [hmem, Bool.false_eq_true, ↓reduceIte, run_bind, run_sample,
         ProbComp.probability_bind, ProbComp.eval_uniform,
         Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul, ← mul_sub,
         abs_mul, abs_of_nonneg (by positivity : (0 : ℝ) ≤ (Fintype.card Out : ℝ)⁻¹),
         ← Finset.sum_sub_distrib]
       exact mul_le_mul_of_nonneg_left ((Finset.abs_sum_le_sum_abs _ _).trans
-        (Finset.sum_le_sum fun yStar _ =>
-          abs_saltedVrfDistinguish_plant_sub_le H f a k B stStar yStar)) (by positivity)
+        (Finset.sum_le_sum fun yStar _ => hdist yStar)) (by positivity)
+    · simpa [hmem, spec.prove_eq k k₀ xStar, plantOracle, run_bind, run_query, run_sample] using
+        hdist (f (xStar, spec.prove k₀ xStar))
 
-private theorem abs_saltedVrfLoop_plant_sub_blind_le
-    [Fintype Out] [Nonempty Out] [DecidableEq Salt] [DecidableEq K] [DecidableEq X]
-    (spec : SaltedVRFSpec PK K X Proof) (k₀ : K) (isReal : Bool)
-    (H : SaltedVRFDomain Salt K X Proof → Out) (f : X × Proof → Out) (a : Salt) (k : K)
-    (B : SaltedVRFOnline Salt K X Out Proof State) :
+private theorem abs_saltedVrfLoop_plant_sub_blind_le :
     ∀ (r : ℕ) (log : List X) (st : Option (State × (Out × Proof))),
       |Pr[(saltedVrfLoop spec isReal a k B r log st).run fun d => pure (plantOracle a k H f d)] -
         Pr[(blindVrfLoop spec k₀ isReal H a B r log st).run fun p => pure (f p)]| ≤
         Pr[hitVrfLoop spec k₀ isReal H f a k B r log st]
   | r, log, st => by
-    have hreal : saltedVrfLoop spec isReal a k B r log st =
-        B (a, .inl st) >>= vrfRealStep spec isReal a k B r log := by
+    let realStep : SaltedVRFAction X State →
+        ProbOracleComp (fun _ : SaltedVRFDomain Salt K X Proof => Out) Bool
+      | .guess b => pure b
+      | .challenge x s => saltedVrfChallenge spec isReal a k B log x s
+      | .eval x s => match r with
+        | 0 => pure false
+        | r' + 1 => ProbOracleComp.query (a, k, (x, spec.prove k x)) >>= fun out =>
+            saltedVrfLoop spec isReal a k B r' (x :: log) (some (s, (out, spec.prove k x)))
+    let blindStep : SaltedVRFAction X State →
+        ProbOracleComp (fun _ : SaltedVRFDomain Salt K X Proof => Out) Bool
+      | .guess b => pure b
+      | .challenge x s => ProbOracleComp.sample
+          ((blindVrfChallenge spec k₀ isReal H a B log x s).run fun p => pure (f p))
+      | .eval x s => match r with
+        | 0 => pure false
+        | r' + 1 => ProbOracleComp.sample
+            ((blindVrfLoop spec k₀ isReal H a B r' (x :: log)
+              (some (s, (f (x, spec.prove k₀ x), spec.prove k₀ x)))).run fun p => pure (f p))
+    have hreal : saltedVrfLoop spec isReal a k B r log st = B (a, .inl st) >>= realStep := by
       cases r <;> rw [saltedVrfLoop] <;>
         exact congrArg (_ >>= ·) (funext fun resp => by cases resp <;> rfl)
     have hblind : Pr[(blindVrfLoop spec k₀ isReal H a B r log st).run fun p => pure (f p)] =
-        Pr[(B (a, .inl st) >>= vrfBlindStep spec k₀ isReal H f a B r log).run
-          fun d => pure (H d)] := by
+        Pr[(B (a, .inl st) >>= blindStep).run fun d => pure (H d)] := by
       rw [blindVrfLoop, run_bind, run_sample, run_bind]
       exact congrArg (Pr[·]) (congrArg (_ >>= ·) (funext fun resp => by
         cases resp with
-        | guess _ => simp [vrfBlindStep]
-        | challenge _ _ => simp [vrfBlindStep, run_sample]
-        | eval _ _ => cases r <;> simp [vrfBlindStep, run_bind, run_query, run_sample]))
+        | guess _ => simp [blindStep]
+        | challenge _ _ => simp [blindStep, run_sample]
+        | eval _ _ => cases r <;> simp [blindStep, run_bind, run_query, run_sample]))
     rw [hreal, hblind, hitVrfLoop]
     refine abs_plant_step_le H f a k _ _ _ fun resp => ?_
     cases resp with
-    | guess b => simp [vrfRealStep, vrfBlindStep]
-    | eval x st' =>
-      cases r with
-      | zero => simp [vrfRealStep, vrfBlindStep]
+    | guess _ => simp [realStep, blindStep]
+    | challenge x s =>
+      simpa [realStep, blindStep, run_sample] using
+        abs_saltedVrfChallenge_plant_sub_le spec k₀ isReal H f a k B log x s
+    | eval x s => cases r with
+      | zero => simp [realStep, blindStep]
       | succ r' =>
-        have hπ : spec.prove k x = spec.prove k₀ x := spec.prove_eq k k₀ x
-        simpa [vrfRealStep, vrfBlindStep, hπ, plantOracle, run_bind, run_query, run_sample] using
-          abs_saltedVrfLoop_plant_sub_blind_le spec k₀ isReal H f a k B r' (x :: log)
-            (some (st', (f (x, spec.prove k₀ x), spec.prove k₀ x)))
-    | challenge xStar stStar =>
-      simpa [vrfRealStep, vrfBlindStep, run_sample] using
-        abs_saltedVrfChallenge_plant_sub_le spec k₀ isReal H f a k B log xStar stStar
+        simpa [realStep, blindStep, spec.prove_eq k k₀ x, plantOracle,
+          run_bind, run_query, run_sample] using
+          abs_saltedVrfLoop_plant_sub_blind_le r' (x :: log)
+            (some (s, (f (x, spec.prove k₀ x), spec.prove k₀ x)))
+
+end PlantHelpers
 
 section HitHelpers
 
