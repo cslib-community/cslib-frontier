@@ -41,9 +41,9 @@ and budgets count only external queries plus private coin draws. Even though `to
 registers signer `0`'s own sampled public key `pk0` (no network substitution of keys, signatures,
 or verdicts), a constant-call-budget environment `forgePredictEnv guess msg` (call budget `6`, `0`
 private coin draws) never asks signer `0` to sign and instead queries
-`1.verify pk (msg kappa) (guess pk)` for an approximately optimal deterministic predictor
-`guess : List Bool -> List Bool`. For every `delta > 0`, some `guess` achieves real acceptance
-probability at least `scheme.correctProb kappa (msg kappa) - delta`, whereas against `fsig` every
+`1.verify pk (msg kappa) (guess pk)` for an optimal deterministic predictor
+`guess : List Bool -> List Bool`. By the first-moment method, some `guess` achieves real
+acceptance probability at least `scheme.correctProb kappa (msg kappa)`, whereas against `fsig` every
 simulator `S` (even unbounded) forces acceptance probability identically `0`. This refutes
 statistical call-bounded `UC.Realizes`, not computational EUF-CMA realization.
 
@@ -84,7 +84,7 @@ statistical call-bounded `UC.Realizes`, not computational EUF-CMA realization.
   `eval_exec_fsig_sigForgeEnv_eq_pure_false`, `succProbability_exec_fsig_sigForgeEnv_eq_zero`:
   forgery environment budgets and exact zero ideal acceptance against `fsig`.
 * `Cslib.Crypto.Protocols.UC.isQueryBounded_forgePredictEnv`, `isExtQueryBounded_forgePredictEnv`,
-  `eval_exec_real_forgePredictEnv`, `exists_sigPredictor`, `correctProb_le_advantage_add`,
+  `eval_exec_real_forgePredictEnv`, `exists_sigPredictor`, `correctProb_le_advantage`,
   `not_emulatesDummyWithin_fsig`, `not_realizesWithin_fsig`, `not_realizes_fsig`:
   statistical call-bounded trade-off and impossibility for `toProtocol`.
 
@@ -748,119 +748,138 @@ theorem eval_exec_real_forgePredictEnv {SK : Type} (scheme : PlainSigScheme SK)
       Machine.closeEval_pure, PMF.pure_map]
   exact (congrArg (PMF.bind _) (funext htail)).trans (PMF.bind_pure _)
 
-private theorem exists_eps_opt_sig {SK : Type} (scheme : PlainSigScheme SK)
-    (msg : ℕ → List Bool) (κ : ℕ) {δ : ℝ≥0} (hδ : 0 < δ) (pk : List Bool) :
-    ∃ sig : List Bool, ∀ sig' : List Bool,
-      (scheme.verify κ pk (msg κ) sig').eval true ≤
-        (scheme.verify κ pk (msg κ) sig).eval true + (δ : ℝ≥0∞) := by
-  let f : List Bool → ℝ≥0∞ := fun sig' => (scheme.verify κ pk (msg κ) sig').eval true
-  let s : ℝ≥0∞ := ⨆ sig', f sig'
-  have hne : s ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top (iSup_le fun _ => PMF.coe_le_one _ _)
-  by_cases hzero : s = 0
-  · exact ⟨[], fun sig' => ((le_iSup f sig').trans_eq hzero).trans zero_le⟩
-  · have hltE : ((s.toNNReal - δ : ℝ≥0) : ℝ≥0∞) < s :=
-      (ENNReal.coe_lt_coe.mpr (tsub_lt_self (ENNReal.toNNReal_pos hzero hne) hδ)).trans_eq
-        (ENNReal.coe_toNNReal hne)
-    obtain ⟨sig, hsig⟩ := lt_iSup_iff.mp hltE
-    refine ⟨sig, fun sig' => (le_iSup f sig').trans ?_⟩
-    have h2 : s ≤ ((s.toNNReal - δ : ℝ≥0) : ℝ≥0∞) + (δ : ℝ≥0∞) := by
-      rw [← ENNReal.coe_add, ← ENNReal.coe_toNNReal hne]
-      exact ENNReal.coe_le_coe.mpr le_tsub_add
-    exact h2.trans (add_le_add hsig.le le_rfl)
+open Classical in
+private theorem exists_first_moment {α : Type*} [Nonempty α] (w v : α → ℝ≥0∞)
+    (P : ℝ≥0∞) (hw : ∑' a, w a = P) (hP : P ≤ 1) (hv : ∀ a, v a ≤ 1) :
+    ∃ a, ∑' x, w x * v x ≤ P * v a := by
+  let N : ℝ≥0∞ := ∑' x, w x * v x
+  have hP_ne_top : P ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top hP
+  have hN_le_P : N ≤ P :=
+    (tsum_le_tsum fun a => mul_le_of_le_one_right' (hv a)).trans_eq hw
+  have hN_ne_top : N ≠ ⊤ := ne_top_of_le_ne_top hP_ne_top hN_le_P
+  by_contra! hlt
+  have hN_pos : 0 < N := zero_le.trans_lt (hlt (Classical.arbitrary α))
+  have hw_exists : ∃ a₀, w a₀ ≠ 0 := by
+    by_contra! hw0
+    exact hN_pos.ne' (by simp [N, hw0])
+  obtain ⟨a₀, hw₀⟩ := hw_exists
+  have hw₀_ne_top : w a₀ ≠ ⊤ :=
+    ne_top_of_le_ne_top hP_ne_top ((le_tsum w a₀).trans_eq hw)
+  have h_strict : w a₀ * (P * v a₀) < w a₀ * N :=
+    ENNReal.mul_lt_mul_right hw₀ hw₀_ne_top (hlt a₀)
+  have h_rest : (∑' a, if a = a₀ then 0 else w a * (P * v a)) ≤
+      ∑' a, if a = a₀ then 0 else w a * N :=
+    tsum_le_tsum fun a => by
+      split_ifs
+      · exact le_rfl
+      · exact mul_le_mul_right (hlt a).le _
+  have h_rest_ne_top : (∑' a, if a = a₀ then 0 else w a * N) ≠ ⊤ := by
+    refine ne_top_of_le_ne_top (ENNReal.mul_ne_top hP_ne_top hN_ne_top) ?_
+    calc (∑' a, if a = a₀ then 0 else w a * N)
+        ≤ ∑' a, w a * N := tsum_le_tsum fun a => by split_ifs <;> simp
+      _ = P * N := by rw [ENNReal.tsum_mul_right, hw]
+  have h_contra : P * N < P * N := by
+    calc P * N
+        = ∑' a, P * (w a * v a) := by rw [ENNReal.tsum_mul_left]
+      _ = ∑' a, w a * (P * v a) := tsum_congr fun a => by ring
+      _ = w a₀ * (P * v a₀) + ∑' a, if a = a₀ then 0 else w a * (P * v a) :=
+          tsum_eq_add_tsum_ite a₀
+      _ ≤ w a₀ * (P * v a₀) + ∑' a, if a = a₀ then 0 else w a * N :=
+          add_le_add le_rfl h_rest
+      _ < w a₀ * N + ∑' a, if a = a₀ then 0 else w a * N :=
+          WithTop.add_lt_add_right h_rest_ne_top h_strict
+      _ = ∑' a, w a * N := (tsum_eq_add_tsum_ite (f := fun a => w a * N) a₀).symm
+      _ = P * N := by rw [ENNReal.tsum_mul_right, hw]
+  exact lt_irrefl _ h_contra
 
-/-- For every `delta > 0`, there exists a deterministic predictor `guess` (with constant call
-budget `6`) whose real-world acceptance probability against `scheme.toProtocol` comes within
-`delta` of `scheme.correctProb kappa (msg kappa)`. -/
+private theorem exists_opt_sig {SK : Type} (scheme : PlainSigScheme SK)
+    (msg : ℕ → List Bool) (κ : ℕ) (pk : List Bool) :
+    ∃ sig : List Bool,
+      (∑' sk : SK, (scheme.keyGen κ).eval (pk, sk) *
+        (ProbComp.eval (scheme.sign κ sk (msg κ) >>= fun sig' =>
+          scheme.verify κ pk (msg κ) sig')) true) ≤
+      (∑' sk : SK, (scheme.keyGen κ).eval (pk, sk)) *
+        (scheme.verify κ pk (msg κ) sig).eval true := by
+  let P : ℝ≥0∞ := ∑' sk : SK, (scheme.keyGen κ).eval (pk, sk)
+  let w : List Bool → ℝ≥0∞ := fun sig =>
+    ∑' sk : SK, (scheme.keyGen κ).eval (pk, sk) * (scheme.sign κ sk (msg κ)).eval sig
+  let v : List Bool → ℝ≥0∞ := fun sig => (scheme.verify κ pk (msg κ) sig).eval true
+  have hLHS : (∑' sk : SK, (scheme.keyGen κ).eval (pk, sk) *
+      (ProbComp.eval (scheme.sign κ sk (msg κ) >>= fun sig' =>
+        scheme.verify κ pk (msg κ) sig')) true) = ∑' sig : List Bool, w sig * v sig := by
+    simp_rw [ProbComp.eval_bind, PMF.bind_apply, ← ENNReal.tsum_mul_left]
+    rw [tsum_comm]
+    simp_rw [← mul_assoc, ENNReal.tsum_mul_right]
+    rfl
+  rw [hLHS]
+  have hw_sum : ∑' sig : List Bool, w sig = P := by
+    dsimp only [w, P]
+    rw [tsum_comm]
+    refine tsum_congr fun sk => ?_
+    rw [ENNReal.tsum_mul_left, (scheme.sign κ sk (msg κ)).eval.tsum_coe, mul_one]
+  have hP_le_one : P ≤ 1 := by
+    have h1 : (∑' pk' : List Bool, ∑' sk : SK, (scheme.keyGen κ).eval (pk', sk)) = 1 := by
+      rw [← tsum_prod']
+      exact (scheme.keyGen κ).eval.tsum_coe
+    exact (le_tsum (fun pk' => ∑' sk : SK, (scheme.keyGen κ).eval (pk', sk)) pk).trans_eq h1
+  exact exists_first_moment w v P hw_sum hP_le_one fun sig => PMF.coe_le_one _ _
+
+/-- There exists a deterministic predictor `guess` (with constant call budget `6`) whose
+real-world acceptance probability against `scheme.toProtocol` is at least
+`scheme.correctProb kappa (msg kappa)`, uniformly over all auxiliary inputs `z`. -/
 theorem exists_sigPredictor {SK : Type} (scheme : PlainSigScheme SK)
-    (msg : ℕ → List Bool) (κ : ℕ) (z : List Bool) {δ : ℝ≥0} (hδ : 0 < δ) :
-    ∃ guess : List Bool → List Bool,
+    (msg : ℕ → List Bool) (κ : ℕ) :
+    ∃ guess : List Bool → List Bool, ∀ z : List Bool,
       scheme.correctProb κ (msg κ) ≤
         Game.succProbability (exec scheme.toProtocol (dummyAdversary 2 _ _) ∅
-          (forgePredictEnv guess msg) κ z).eval + δ := by
-  choose guess hguess using exists_eps_opt_sig scheme msg κ hδ
-  refine ⟨guess, ?_⟩
+          (forgePredictEnv guess msg) κ z).eval := by
+  choose guess hguess using exists_opt_sig scheme msg κ
+  refine ⟨guess, fun z => ?_⟩
   rw [eval_exec_real_forgePredictEnv]
   let gR : Game := ProbComp.eval do
     let (pk0, _) ← scheme.keyGen κ
     scheme.verify κ pk0 (msg κ) (guess pk0)
-  have hE : scheme.correctGame κ (msg κ) true ≤ gR true + (δ : ℝ≥0∞) := by
-    rw [PlainSigScheme.correctGame, ProbComp.eval_bind, PMF.bind_apply]
+  have hE : scheme.correctGame κ (msg κ) true ≤ gR true := by
+    rw [PlainSigScheme.correctGame, ProbComp.eval_bind, PMF.bind_apply, tsum_prod']
     change _ ≤ (ProbComp.eval (scheme.keyGen κ >>= fun p =>
-      scheme.verify κ p.1 (msg κ) (guess p.1))) true + (δ : ℝ≥0∞)
-    rw [ProbComp.eval_bind, PMF.bind_apply]
-    calc ∑' p : List Bool × SK, (scheme.keyGen κ).eval p *
-            (ProbComp.eval (scheme.sign κ p.2 (msg κ) >>= fun sig =>
-              scheme.verify κ p.1 (msg κ) sig)) true
-        ≤ ∑' p : List Bool × SK, (scheme.keyGen κ).eval p *
-            ((scheme.verify κ p.1 (msg κ) (guess p.1)).eval true + (δ : ℝ≥0∞)) := by
-          refine tsum_le_tsum fun ⟨pk, sk⟩ => ?_
-          refine mul_le_mul_right ?_ _
-          rw [ProbComp.eval_bind, PMF.bind_apply]
-          calc ∑' sig, (scheme.sign κ sk (msg κ)).eval sig *
-                  (scheme.verify κ pk (msg κ) sig).eval true
-              ≤ ∑' sig, (scheme.sign κ sk (msg κ)).eval sig *
-                  ((scheme.verify κ pk (msg κ) (guess pk)).eval true + (δ : ℝ≥0∞)) :=
-                tsum_le_tsum fun sig => mul_le_mul_right (hguess pk sig) _
-            _ = (∑' sig, (scheme.sign κ sk (msg κ)).eval sig) *
-                  ((scheme.verify κ pk (msg κ) (guess pk)).eval true + (δ : ℝ≥0∞)) :=
-                ENNReal.tsum_mul_right
-            _ = (scheme.verify κ pk (msg κ) (guess pk)).eval true + (δ : ℝ≥0∞) := by
-                rw [(scheme.sign κ sk (msg κ)).eval.tsum_coe, one_mul]
-      _ = (∑' p : List Bool × SK, (scheme.keyGen κ).eval p *
-            (scheme.verify κ p.1 (msg κ) (guess p.1)).eval true) +
-          (∑' p : List Bool × SK, (scheme.keyGen κ).eval p * (δ : ℝ≥0∞)) := by
-          simp_rw [mul_add]
-          exact tsum_add
-      _ = (∑' p : List Bool × SK, (scheme.keyGen κ).eval p *
-            (scheme.verify κ p.1 (msg κ) (guess p.1)).eval true) + (δ : ℝ≥0∞) := by
-          rw [ENNReal.tsum_mul_right, (scheme.keyGen κ).eval.tsum_coe, one_mul]
+      scheme.verify κ p.1 (msg κ) (guess p.1))) true
+    rw [ProbComp.eval_bind, PMF.bind_apply, tsum_prod']
+    refine tsum_le_tsum fun pk => ?_
+    calc ∑' sk : SK, (scheme.keyGen κ).eval (pk, sk) *
+            (ProbComp.eval (scheme.sign κ sk (msg κ) >>= fun sig =>
+              scheme.verify κ pk (msg κ) sig)) true
+        ≤ (∑' sk : SK, (scheme.keyGen κ).eval (pk, sk)) *
+            (scheme.verify κ pk (msg κ) (guess pk)).eval true := hguess pk
+      _ = ∑' sk : SK, (scheme.keyGen κ).eval (pk, sk) *
+            (scheme.verify κ pk (msg κ) (guess pk)).eval true := by
+          rw [ENNReal.tsum_mul_right]
   refine ENNReal.coe_le_coe.mp ?_
   rw [PlainSigScheme.correctProb, Game.succProbability, Game.succProbability,
-    ENNReal.coe_toNNReal (PMF.apply_ne_top _ true), ENNReal.coe_add,
+    ENNReal.coe_toNNReal (PMF.apply_ne_top _ true),
     ENNReal.coe_toNNReal (PMF.apply_ne_top _ true)]
   exact hE
 
-/-- **Quantitative statistical trade-off for `toProtocol`:** for every `scheme`, simulator `S`,
-`(kappa, z)`, and `delta > 0`, some constant-budget predictor `guess` achieves
-`scheme.correctProb kappa (msg kappa) <= advantage ... + delta`. -/
-theorem correctProb_le_advantage_add {SK : Type} (scheme : PlainSigScheme SK)
-    (msg : ℕ → List Bool)
-    (S : ExecAdversary 2 SigInput SigOutput SigBackQ SigBackR
-      (RoutedNetQ 2 SigInput PlainSigNetQ) (RoutedNetR SigOutput PlainSigNetR))
-    (κ : ℕ) (z : List Bool) {δ : ℝ≥0} (hδ : 0 < δ) :
+/-- **Quantitative statistical trade-off for `toProtocol`:** for every `scheme` and `kappa`, some
+constant-budget predictor `guess` achieves `scheme.correctProb kappa (msg kappa) <= advantage ...`
+simultaneously for every simulator `S` and auxiliary input `z`. -/
+theorem correctProb_le_advantage {SK : Type} (scheme : PlainSigScheme SK)
+    (msg : ℕ → List Bool) (κ : ℕ) :
     ∃ guess : List Bool → List Bool,
+      ∀ (S : ExecAdversary 2 SigInput SigOutput SigBackQ SigBackR
+          (RoutedNetQ 2 SigInput PlainSigNetQ) (RoutedNetR SigOutput PlainSigNetR))
+        (z : List Bool),
       scheme.correctProb κ (msg κ) ≤
         advantage scheme.toProtocol fsig.toProtocol
-          (dummyAdversary 2 _ _) S ∅ (forgePredictEnv guess msg) κ z + δ := by
-  obtain ⟨guess, hmap⟩ := exists_sigPredictor scheme msg κ z hδ
-  refine ⟨guess, hmap.trans ?_⟩
+          (dummyAdversary 2 _ _) S ∅ (forgePredictEnv guess msg) κ z := by
+  obtain ⟨guess, hmap⟩ := exists_sigPredictor scheme msg κ
+  refine ⟨guess, fun S z => (hmap z).trans ?_⟩
   have htri := Game.succProbability_le_add_of_advantage_le
     (g₀ := (exec scheme.toProtocol (dummyAdversary 2 _ _) ∅ (forgePredictEnv guess msg) κ z).eval)
     (g₁ := (exec fsig.toProtocol S ∅ (forgePredictEnv guess msg) κ z).eval) le_rfl
   have hzero : Game.succProbability (exec fsig.toProtocol S ∅
       (forgePredictEnv guess msg) κ z).eval = 0 :=
     succProbability_exec_fsig_sigForgeEnv_eq_zero _ _ _ _ S κ z
-  rw [hzero, zero_add] at htri
-  exact add_le_add htri le_rfl
-
-private theorem false_of_forgePredict_adv_le {SK : Type} (scheme : PlainSigScheme SK)
-    (msg : ℕ → List Bool)
-    (S : ExecAdversary 2 SigInput SigOutput SigBackQ SigBackR
-      (RoutedNetQ 2 SigInput PlainSigNetQ) (RoutedNetR SigOutput PlainSigNetR))
-    {κ : ℕ} {e : ℝ≥0} (hgap : e < scheme.correctProb κ (msg κ))
-    (hbd : ∀ guess : List Bool → List Bool,
-      advantage scheme.toProtocol fsig.toProtocol
-        (dummyAdversary 2 _ _) S ∅ (forgePredictEnv guess msg) κ [] ≤ e) : False := by
-  have hδ : 0 < (scheme.correctProb κ (msg κ) - e) / 2 := by
-    have hpos : 0 < scheme.correctProb κ (msg κ) - e := tsub_pos_of_lt hgap
-    positivity
-  obtain ⟨guess, hle⟩ := correctProb_le_advantage_add scheme msg S κ [] hδ
-  have hcomb : (scheme.correctProb κ (msg κ) : ℝ) ≤
-      (e : ℝ) + ((scheme.correctProb κ (msg κ) : ℝ) - (e : ℝ)) / 2 := by
-    have := NNReal.coe_le_coe.mpr (hle.trans (add_le_add (hbd guess) le_rfl))
-    push_cast [NNReal.coe_sub hgap.le] at this
-    exact this
-  linarith [NNReal.coe_lt_coe.mpr hgap]
+  rwa [hzero, zero_add] at htri
 
 /-- Concrete statistical impossibility against the dummy adversary for `scheme.toProtocol`. -/
 theorem not_emulatesDummyWithin_fsig {SK : Type} (scheme : PlainSigScheme SK)
@@ -868,9 +887,10 @@ theorem not_emulatesDummyWithin_fsig {SK : Type} (scheme : PlainSigScheme SK)
     (hgap : err 6 κ < scheme.correctProb κ (msg κ)) :
     ¬ EmulatesDummyWithin scheme.toProtocol fsig.toProtocol pD err := by
   rintro ⟨S, _, hadv⟩
-  refine false_of_forgePredict_adv_le scheme msg S hgap fun guess => hadv ∅ _ 6 ?_ κ []
-  intro κ' z'
-  simpa only [Polynomial.eval_ofNat] using isQueryBounded_forgePredictEnv guess msg κ' z'
+  obtain ⟨guess, hle⟩ := correctProb_le_advantage scheme msg κ
+  have hbd := hadv ∅ (forgePredictEnv guess msg) 6 (fun κ' z' => by
+    simpa only [Polynomial.eval_ofNat] using isQueryBounded_forgePredictEnv guess msg κ' z') κ []
+  exact hgap.not_ge ((hle S []).trans hbd)
 
 /-- Concrete statistical UC impossibility (`RealizesWithin`) for `scheme.toProtocol`. -/
 theorem not_realizesWithin_fsig {SK : Type} (scheme : PlainSigScheme SK)
@@ -882,22 +902,19 @@ theorem not_realizesWithin_fsig {SK : Type} (scheme : PlainSigScheme SK)
     not_emulatesDummyWithin_fsig scheme msg pD (err 1) κ hgap hd
 
 /-- Asymptotic statistical UC impossibility (`Realizes`) for `scheme.toProtocol`: no plain-model
-signature scheme whose correctness on `msg kappa` is eventually at least a positive constant `c`
-statistically UC-realizes `fsig`. -/
+signature scheme whose correctness on `msg kappa` is non-negligible statistically UC-realizes
+`fsig`. -/
 theorem not_realizes_fsig {SK : Type} (scheme : PlainSigScheme SK)
-    (msg : ℕ → List Bool) {c : ℝ≥0} (hc : 0 < c)
-    (hcorr : ∀ᶠ κ in Filter.atTop, c ≤ scheme.correctProb κ (msg κ)) :
+    (msg : ℕ → List Bool)
+    (hcorr : ¬ Negligible (fun κ => scheme.correctProb κ (msg κ))) :
     ¬ Realizes scheme.toProtocol fsig := by
   intro hreal
   obtain ⟨S, _, _, hsim⟩ := (emulates_iff_emulatesDummy _ _).mp hreal
   obtain ⟨ν, hν_neg, hν⟩ := hsim 6
-  have ht : ∀ᶠ κ in Filter.atTop, ν κ < c := by
-    simpa only [pow_zero, one_mul] using (hν_neg 0).eventually_lt_const hc
-  obtain ⟨κ, hκ_corr, hκ_lt⟩ := (hcorr.and ht).exists
-  refine false_of_forgePredict_adv_le scheme msg S (hκ_lt.trans_le hκ_corr) fun guess =>
-    hν ∅ _ ?_ κ []
-  intro κ' z'
-  simpa only [Polynomial.eval_ofNat] using isQueryBounded_forgePredictEnv guess msg κ' z'
+  refine hcorr (negligible_of_le hν_neg fun κ => ?_)
+  obtain ⟨guess, hle⟩ := correctProb_le_advantage scheme msg κ
+  exact (hle S []).trans (hν ∅ _ (fun κ' z' => by
+    simpa only [Polynomial.eval_ofNat] using isQueryBounded_forgePredictEnv guess msg κ' z') κ [])
 
 /-! ### Closed non-vacuous and tightness witnesses -/
 
@@ -937,8 +954,10 @@ theorem halfSigScheme_correctProb (κ : ℕ) (m : List Bool) :
 -- Non-vacuous witness: `constSigScheme.toProtocol` (`correctProb = 1`) does not statistically
 -- UC-realize `fsig`.
 private example : ¬ Realizes constSigScheme.toProtocol fsig :=
-  not_realizes_fsig constSigScheme (fun _ => []) (c := 1) (by norm_num)
-    (Filter.Eventually.of_forall fun κ => (constSigScheme_correctProb κ []).ge)
+  not_realizes_fsig constSigScheme (fun _ => []) fun h => by
+    have ht := h 0
+    simp only [constSigScheme_correctProb, pow_zero, one_mul, tendsto_const_nhds_iff] at ht
+    exact one_ne_zero ht
 
 -- Non-trivial fractional witness: `halfSigScheme` has `0 < correctProb = 1/2 < 1` and fails
 -- concrete `EmulatesDummyWithin` at error bound `1/4 < 1/2`.

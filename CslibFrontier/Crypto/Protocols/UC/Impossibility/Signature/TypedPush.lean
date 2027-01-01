@@ -134,10 +134,7 @@ theorem not_plainSig_typedPush_indistinguishableWithin_of_lt {Resource : Type*}
     ¬ Game.IndistinguishableWithin
         (ucTypedPushGame scheme.toProtocol (dummyAdversary 2 _ _) fuelR)
         (ucTypedPushGame fsig.toProtocol S fuelI) Within ε := fun hInd => by
-  have hδ : 0 < (scheme.correctProb κ (msg κ) - ε κ r) / 2 := by
-    have hpos : 0 < scheme.correctProb κ (msg κ) - ε κ r := tsub_pos_of_lt hlt
-    positivity
-  obtain ⟨guess, hle⟩ := correctProb_le_advantage_add scheme msg S κ z hδ
+  obtain ⟨guess, hle⟩ := correctProb_le_advantage scheme msg κ
   have hbd := hInd κ r _ (hW guess)
   have hI : ucTypedPushGame fsig.toProtocol S fuelI ⟨∅, forgePredictEnv guess msg, z⟩ κ =
       ucGame fsig.toProtocol S ⟨∅, forgePredictEnv guess msg, z⟩ κ := by
@@ -151,12 +148,7 @@ theorem not_plainSig_typedPush_indistinguishableWithin_of_lt {Resource : Type*}
       (isExtQueryBounded_forgePredictEnv guess msg κ z)
       (Machine.isExtQueryBounded_id _) hfR,
     hI] at hbd
-  have hcomb : (scheme.correctProb κ (msg κ) : ℝ) ≤
-      (ε κ r : ℝ) + ((scheme.correctProb κ (msg κ) : ℝ) - (ε κ r : ℝ)) / 2 := by
-    have := NNReal.coe_le_coe.mpr (hle.trans (add_le_add hbd le_rfl))
-    push_cast [NNReal.coe_sub hlt.le] at this
-    exact this
-  linarith [NNReal.coe_lt_coe.mpr hlt]
+  exact hlt.not_ge ((hle S z).trans hbd)
 
 end Lift
 

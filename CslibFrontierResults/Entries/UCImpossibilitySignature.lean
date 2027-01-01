@@ -34,7 +34,7 @@ register_result "uc-impossibility-signature" where
     isExtQueryBounded_forgePredictEnv,
     eval_exec_real_forgePredictEnv,
     exists_sigPredictor,
-    correctProb_le_advantage_add,
+    correctProb_le_advantage,
     not_emulatesDummyWithin_fsig,
     not_realizesWithin_fsig,
     not_realizes_fsig
@@ -49,9 +49,9 @@ register_result "uc-impossibility-signature" where
     sigProtocol realizes fsig via sig_emulatesOn in UC/Constructions/UCSignature/Realize.lean. \
     In the statistical call-bounded model where local computation is unbounded, even with own-key \
     delivery a constant-budget (6 calls, zero coin draws) predictor environment forgePredictEnv \
-    achieves real acceptance probability within arbitrary delta > 0 of scheme.correctProb k \
-    (msg k), whereas against fsig every simulator S (even unbounded) forces acceptance \
-    probability identically 0. Simulators S k C are fixed before the environment. Includes closed \
+    achieves real acceptance probability at least scheme.correctProb k (msg k), whereas against \
+    fsig every simulator S (even unbounded) forces acceptance probability identically 0. \
+    Simulators S k C are fixed before the environment. Includes closed \
     non-vacuous witnesses constSigScheme (correctProb = 1), halfSigScheme \
     (0 < correctProb = 1/2 < 1), and rejectSigScheme (correctProb = 0, exact baseline tightness)."
 
