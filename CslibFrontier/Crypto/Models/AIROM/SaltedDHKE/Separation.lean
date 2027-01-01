@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedDHKE.Security
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Salted vs. Unsalted `AI-ROM` Separation for Hashed-Diffie-Hellman Key Exchange
@@ -52,15 +51,21 @@ private noncomputable def unsaltedDhkeTable {G R : Type} [AddCommGroup G] [Decid
 
 private theorem unsaltedDhkeTable_apply {G R : Type} [AddCommGroup G] [DecidableEq G]
     {q : ℕ} [NeZero q] [Module (ZMod q) G] (g : G)
-    (hg : Function.Injective fun c : ZMod q => c • g)
     (H : SaltedDhkeDomain Unit G → R) (x y : ZMod q) :
     unsaltedDhkeTable q g H (x • g, y • g) = saltedDhkeKey g H () x y := by
   have hex : ∃ x' y' : ZMod q, x' • g = x • g ∧ y' • g = y • g := ⟨x, y, rfl, rfl⟩
   unfold unsaltedDhkeTable saltedDhkeKey
   rw [dite_eq_left hex]
   obtain ⟨hx, hy⟩ := hex.choose_spec.choose_spec
-  have heq : (hex.choose, hex.choose_spec.choose) = (x, y) := Prod.ext (hg hx) (hg hy)
-  exact congrArg (fun p : ZMod q × ZMod q => H ((), (x • g, y • g), (p.1 * p.2) • g)) heq
+  have hdh : (hex.choose * hex.choose_spec.choose) • g = (x * y) • g := by
+    calc (hex.choose * hex.choose_spec.choose) • g
+        = hex.choose • (hex.choose_spec.choose • g) := mul_smul _ _ _
+      _ = hex.choose • (y • g) := by rw [hy]
+      _ = (y * hex.choose) • g := by rw [← mul_smul, mul_comm]
+      _ = y • (hex.choose • g) := mul_smul _ _ _
+      _ = y • (x • g) := by rw [hx]
+      _ = (x * y) • g := by rw [← mul_smul, mul_comm]
+  exact congrArg (fun z : G => H ((), (x • g, y • g), z)) hdh
 
 /-- Zero-RO-query preprocessing adversary against unsalted (`Salt = Unit`) hashed-DH key exchange:
 when `|G x G -> R| <= 2 ^ S`, `preprocess H` encodes the session-key lookup table
@@ -87,8 +92,7 @@ public theorem isQueryBounded_unsaltedDhkeTableAdversary {G R : Type}
 private theorem prob_unsaltedDhkeReal_eq_one {G R : Type}
     [AddCommGroup G] [Fintype G] [DecidableEq G]
     [Fintype R] [Nonempty R] [DecidableEq R]
-    (q : ℕ) [NeZero q] [Module (ZMod q) G] (g : G)
-    (hg : Function.Injective fun c : ZMod q => c • g) {S : ℕ}
+    (q : ℕ) [NeZero q] [Module (ZMod q) G] (g : G) {S : ℕ}
     (hS : Fintype.card (G × G → R) ≤ 2 ^ S) :
     Pr[saltedDhkeRealGame (Salt := Unit) q g (unsaltedDhkeTableAdversary q g hS)] = 1 := by
   rw [saltedDhkeRealGame, airomGame, Probability.PMF.bind_apply_toReal]
@@ -106,7 +110,7 @@ private theorem prob_unsaltedDhkeReal_eq_one {G R : Type}
       unfold unsaltedDhkeTableAdversary
       dsimp only
       rw [Function.leftInverse_invFun (unsaltedDhkeEmb hS).injective,
-        unsaltedDhkeTable_apply g hg H x y]
+        unsaltedDhkeTable_apply g H x y]
       simp [run_pure, ProbComp.eval_pure]
     simp_rw [hterm, mul_one,
       show ∑ y : ZMod q, (PMF.uniformOfFintype (ZMod q) y).toReal = 1 from
@@ -120,8 +124,7 @@ private theorem prob_unsaltedDhkeReal_eq_one {G R : Type}
 private theorem prob_unsaltedDhkeIdeal_eq {G R : Type}
     [AddCommGroup G] [Fintype G] [DecidableEq G]
     [Fintype R] [Nonempty R] [DecidableEq R]
-    (q : ℕ) [NeZero q] [Module (ZMod q) G] (g : G)
-    (hg : Function.Injective fun c : ZMod q => c • g) {S : ℕ}
+    (q : ℕ) [NeZero q] [Module (ZMod q) G] (g : G) {S : ℕ}
     (hS : Fintype.card (G × G → R) ≤ 2 ^ S) :
     Pr[saltedDhkeIdealGame (Salt := Unit) q g (unsaltedDhkeTableAdversary q g hS)] =
       1 / (Fintype.card R : ℝ) := by
@@ -142,7 +145,7 @@ private theorem prob_unsaltedDhkeIdeal_eq {G R : Type}
       unfold unsaltedDhkeTableAdversary
       dsimp only
       rw [Function.leftInverse_invFun (unsaltedDhkeEmb hS).injective]
-      simp_rw [unsaltedDhkeTable_apply g hg H x y, run_pure, ProbComp.eval_pure,
+      simp_rw [unsaltedDhkeTable_apply g H x y, run_pure, ProbComp.eval_pure,
         Probability.PMF.uniformOfFintype_apply_toReal, PMF.pure_apply]
       rw [Finset.sum_eq_single (saltedDhkeKey g H () x y)]
       · simp [one_div]
@@ -158,21 +161,20 @@ private theorem prob_unsaltedDhkeIdeal_eq {G R : Type}
   simp_rw [hH, ← Finset.sum_mul]
   rw [Probability.PMF.sum_toReal, one_mul]
 
-/-- **Exact Unsalted Lookup-Table Attack Advantage.** When `c |-> c * g` is injective and
-`|G x G -> R| <= 2 ^ S`, `unsaltedDhkeTableAdversary` distinguishes the real unsalted hashed-DH
-session key from a uniform key in zero online oracle queries with advantage `1 - 1 / |R|`. -/
+/-- **Exact Unsalted Lookup-Table Attack Advantage.** When `|G x G -> R| <= 2 ^ S`,
+`unsaltedDhkeTableAdversary` distinguishes the real unsalted hashed-DH session key from a uniform
+key in zero online oracle queries with advantage `1 - 1 / |R|`. -/
 public theorem advantage_unsaltedDhkeTableAdversary_eq {G R : Type}
     [AddCommGroup G] [Fintype G] [DecidableEq G]
     [Fintype R] [Nonempty R] [DecidableEq R]
-    (q : ℕ) [NeZero q] [Module (ZMod q) G] (g : G)
-    (hg : Function.Injective fun c : ZMod q => c • g) {S : ℕ}
+    (q : ℕ) [NeZero q] [Module (ZMod q) G] (g : G) {S : ℕ}
     (hS : Fintype.card (G × G → R) ≤ 2 ^ S) :
     (Game.advantage
       (saltedDhkeRealGame (Salt := Unit) q g (unsaltedDhkeTableAdversary q g hS))
       (saltedDhkeIdealGame (Salt := Unit) q g (unsaltedDhkeTableAdversary q g hS)) : ℝ) =
       1 - 1 / (Fintype.card R : ℝ) := by
   rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability,
-    prob_unsaltedDhkeReal_eq_one q g hg hS, prob_unsaltedDhkeIdeal_eq q g hg hS]
+    prob_unsaltedDhkeReal_eq_one q g hS, prob_unsaltedDhkeIdeal_eq q g hS]
   have hle : 1 / (Fintype.card R : ℝ) ≤ 1 :=
     (div_le_one (by exact_mod_cast Fintype.card_pos (α := R))).mpr
       (by exact_mod_cast Fintype.card_pos (α := R))
@@ -206,7 +208,7 @@ public theorem salted_vs_unsalted_dhke_separation :
   · have hS : Fintype.card (ZMod 3 × ZMod 3 → Bool) ≤ 2 ^ 9 := by
       simp [Fintype.card_prod, ZMod.card]
     refine ⟨hS, isQueryBounded_unsaltedDhkeTableAdversary 3 1 hS, ?_⟩
-    rw [advantage_unsaltedDhkeTableAdversary_eq 3 1 hg hS]
+    rw [advantage_unsaltedDhkeTableAdversary_eq 3 1 hS]
     norm_num
   · intro A hA
     have h := airom_saltedDhke_le_zero_query (1 : ZMod 3) hg A hA (P := 2048) (by norm_num)

@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.Finite
 public import CslibFrontier.Crypto.Models.AIROM.Core
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Languages.Probabilistic.Norm
-import Mathlib.Tactic.Positivity
 
 /-!
 # Salted Hashed-Diffie-Hellman Key Exchange in `BF-ROM` and `AI-ROM`: Definitions
@@ -82,107 +81,39 @@ public theorem isQueryBounded_captureQueries {D R α : Type} {n : ℕ}
       rw [map_eq_pure_bind]
       exact ((ih r).bind (m := 0) fun p => .pure (p.1, pt :: p.2) 0).mono (Nat.add_zero m).le
 
-private theorem prefix_runLog_from {D R α : Type}
+private theorem runState_log_shift {D R α : Type}
     (H : D → R) (p : ProbOracleComp (fun _ : D => R) α) (l : List (D × R)) :
-    ∀ w ∈ (ProbComp.eval ((ProbOracleComp.runState p
-      fun q l' => pure (H q, l' ++ [(q, H q)])).run l)).support, l <+: w.2 := by
+    (p.runState fun q s => (fun r => (r, s ++ [(q, r)])) <$> pure (H q)).run l =
+      (fun z => (z.1, l ++ z.2)) <$>
+        (p.runState fun q s => (fun r => (r, s ++ [(q, r)])) <$> pure (H q)).run [] := by
   induction p using OracleComp.induction generalizing l with
-  | pure _ =>
-    intro w hw
-    simp only [runState_pure, StateT.run_pure, ProbComp.eval_pure, PMF.support_pure,
-      Set.mem_singleton_iff] at hw
-    simp [hw]
-  | query_bind q' c' ih' =>
-    intro w hw
-    cases q' with
-    | inl m =>
-      have hs : (ProbOracleComp.runState (PFunctor.FreeM.bind (OracleComp.query (Sum.inl m)) c')
-          fun q l' => pure (H q, l' ++ [(q, H q)])).run l =
-          ProbComp.unifFin m >>= fun r =>
-            (ProbOracleComp.runState (c' r) fun q l' => pure (H q, l' ++ [(q, H q)])).run l := by
-        change (ProbOracleComp.runState (OracleComp.query (Sum.inl m) >>= c') _).run l = _
-        rw [runState_bind]
-        rfl
-      rw [hs, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hw
-      obtain ⟨r, _, hr⟩ := hw
-      exact ih' r l w hr
-    | inr qd =>
-      have hs : (ProbOracleComp.runState (PFunctor.FreeM.bind (OracleComp.query (Sum.inr qd)) c')
-          fun q l' => pure (H q, l' ++ [(q, H q)])).run l =
-          (ProbOracleComp.runState (c' (H qd)) fun q l' => pure (H q, l' ++ [(q, H q)])).run
-            (l ++ [(qd, H qd)]) := by
-        change (ProbOracleComp.runState (OracleComp.query (Sum.inr qd) >>= c') _).run l = _
-        rw [runState_bind]
-        rfl
-      rw [hs] at hw
-      exact (List.prefix_append l [(qd, H qd)]).trans (ih' (H qd) _ w hw)
-
-private theorem eval_captureQueries_run_from {D R α : Type}
-    (H : D → R) (p : ProbOracleComp (fun _ : D => R) α) (log : List (D × R)) :
-    ProbComp.eval ((captureQueries p).run fun x => pure (H x)) =
-      (ProbComp.eval ((ProbOracleComp.runState p fun q l =>
-        pure (H q, l ++ [(q, H q)])).run log)).map
-        fun z => (z.1, (z.2.drop log.length).map Prod.fst) := by
-  induction p using OracleComp.induction generalizing log with
-  | pure a =>
-    simp only [runState_pure, StateT.run_pure, ProbComp.eval_pure, PMF.pure_map]
-    rw [List.drop_eq_nil_of_le (le_refl _), List.map_nil]
-    rfl
+  | pure a => simp [runState_pure]
   | query_bind q cont ih =>
     cases q with
     | inl m =>
-      have hl : (ProbOracleComp.run (captureQueries
-          (PFunctor.FreeM.bind (OracleComp.query (Sum.inl m)) cont)) fun x => pure (H x)) =
+      have hstep (s : List (D × R)) :
+          (ProbOracleComp.runState (PFunctor.FreeM.bind (OracleComp.query (Sum.inl m)) cont)
+            fun q s => (fun r => (r, s ++ [(q, r)])) <$> pure (H q)).run s =
           ProbComp.unifFin m >>= fun r =>
-            ProbOracleComp.run (captureQueries (cont r)) fun x => pure (H x) := by
-        change ProbOracleComp.run (OracleComp.query (Sum.inl m) >>=
-          fun r => captureQueries (cont r)) _ = _
-        rw [run_bind]
-        rfl
-      have hr : (ProbOracleComp.runState
-          (PFunctor.FreeM.bind (OracleComp.query (Sum.inl m)) cont)
-          fun q l => pure (H q, l ++ [(q, H q)])).run log =
-          ProbComp.unifFin m >>= fun r =>
-            (ProbOracleComp.runState (cont r) fun q l => pure (H q, l ++ [(q, H q)])).run log := by
-        change (ProbOracleComp.runState (OracleComp.query (Sum.inl m) >>= cont) _).run log = _
+            (ProbOracleComp.runState (cont r)
+              fun q s => (fun r => (r, s ++ [(q, r)])) <$> pure (H q)).run s := by
+        change (ProbOracleComp.runState (OracleComp.query (Sum.inl m) >>= cont) _).run s = _
         rw [runState_bind]
         rfl
-      rw [hl, hr, ProbComp.eval_bind, ProbComp.eval_bind, PMF.map_bind]
-      exact congrArg (PMF.bind _) (funext fun r => ih r log)
+      rw [hstep l, hstep [], map_bind]
+      exact congrArg (ProbComp.unifFin m >>= ·) (funext fun r => ih r l)
     | inr pt =>
-      have hl : (ProbOracleComp.run (captureQueries
-          (PFunctor.FreeM.bind (OracleComp.query (Sum.inr pt)) cont)) fun x => pure (H x)) =
-          (fun p => (p.1, pt :: p.2)) <$>
-            ProbOracleComp.run (captureQueries (cont (H pt))) fun x => pure (H x) := by
-        change ProbOracleComp.run (ProbOracleComp.query pt >>=
-          fun r => (fun p => (p.1, pt :: p.2)) <$> captureQueries (cont r)) _ = _
-        rw [run_bind, run_query, pure_bind, run_map]
-      have hstep : (ProbOracleComp.runState
-          (PFunctor.FreeM.bind (OracleComp.query (Sum.inr pt)) cont)
-          fun q l => pure (H q, l ++ [(q, H q)])).run log =
-          (ProbOracleComp.runState (cont (H pt)) fun q l => pure (H q, l ++ [(q, H q)])).run
-            (log ++ [(pt, H pt)]) := by
-        change (ProbOracleComp.runState (OracleComp.query (Sum.inr pt) >>= cont) _).run log = _
+      have hstep (s : List (D × R)) :
+          (ProbOracleComp.runState (PFunctor.FreeM.bind (OracleComp.query (Sum.inr pt)) cont)
+            fun q s => (fun r => (r, s ++ [(q, r)])) <$> pure (H q)).run s =
+          (ProbOracleComp.runState (cont (H pt))
+            fun q s => (fun r => (r, s ++ [(q, r)])) <$> pure (H q)).run (s ++ [(pt, H pt)]) := by
+        change (ProbOracleComp.runState (OracleComp.query (Sum.inr pt) >>= cont) _).run s = _
         rw [runState_bind]
         rfl
-      rw [hl, ProbComp.eval_map, ih (H pt) (log ++ [(pt, H pt)]), hstep, PMF.map_comp]
-      classical
-      ext z
-      simp only [PMF.map_apply]
-      refine tsum_congr fun w => ?_
-      by_cases hw : w ∈ (ProbComp.eval ((ProbOracleComp.runState (cont (H pt))
-          fun q l => pure (H q, l ++ [(q, H q)])).run (log ++ [(pt, H pt)]))).support
-      · obtain ⟨tail, ht⟩ := prefix_runLog_from H (cont (H pt)) (log ++ [(pt, H pt)]) w hw
-        have heq : (w.1, pt :: (w.2.drop (log ++ [(pt, H pt)]).length).map Prod.fst) =
-            (w.1, (w.2.drop log.length).map Prod.fst) := by
-          congr 1
-          rw [← ht]
-          simp [List.drop_append]
-        dsimp only [Function.comp_def]
-        by_cases h1 : z = (w.1, (w.2.drop log.length).map Prod.fst)
-        · rw [ite_eq_left (heq.symm ▸ h1), ite_eq_left h1]
-        · rw [ite_eq_right (fun h => h1 (heq ▸ h)), ite_eq_right h1]
-      · simp [(PMF.apply_eq_zero_iff _ w).mpr hw]
+      rw [hstep l, hstep [], List.nil_append, ih (H pt) (l ++ [(pt, H pt)]),
+        ih (H pt) [(pt, H pt)], Functor.map_map]
+      simp [List.append_assoc]
 
 /-- `captureQueries` executed against a deterministic oracle produces the exact query list of
 `ProbOracleComp.runLog` projected onto query points. -/
@@ -191,8 +122,48 @@ public theorem eval_captureQueries_run {D R α : Type}
     ProbComp.eval ((captureQueries p).run fun x => pure (H x)) =
       (ProbComp.eval (p.runLog fun x => pure (H x))).map
         fun z => (z.1, z.2.map Prod.fst) := by
-  have h := eval_captureQueries_run_from H p []
-  simpa [runLog] using h
+  suffices h : (captureQueries p).run (fun x => pure (H x)) =
+      (fun z => (z.1, z.2.map Prod.fst)) <$> p.runLog (fun x => pure (H x)) by
+    rw [h, ProbComp.eval_map]
+  induction p using OracleComp.induction with
+  | pure a =>
+    change ProbOracleComp.run (pure (a, [])) _ = _
+    simp [runLog, run_pure]
+  | query_bind q cont ih =>
+    cases q with
+    | inl m =>
+      have hl : (captureQueries
+          (PFunctor.FreeM.bind (OracleComp.query (Sum.inl m)) cont)).run (fun x => pure (H x)) =
+          ProbComp.unifFin m >>= fun r => (captureQueries (cont r)).run fun x => pure (H x) := by
+        change ProbOracleComp.run (OracleComp.query (Sum.inl m) >>=
+          fun r => captureQueries (cont r)) _ = _
+        rw [run_bind]
+        rfl
+      have hr : ProbOracleComp.runLog (PFunctor.FreeM.bind (OracleComp.query (Sum.inl m)) cont)
+          (fun x => pure (H x)) =
+          ProbComp.unifFin m >>= fun r => ProbOracleComp.runLog (cont r) fun x => pure (H x) := by
+        change (ProbOracleComp.runState (OracleComp.query (Sum.inl m) >>= cont) _).run [] = _
+        rw [runState_bind]
+        rfl
+      rw [hl, hr, map_bind]
+      exact congrArg (ProbComp.unifFin m >>= ·) (funext ih)
+    | inr pt =>
+      have hl : (captureQueries
+          (PFunctor.FreeM.bind (OracleComp.query (Sum.inr pt)) cont)).run (fun x => pure (H x)) =
+          (fun z => (z.1, pt :: z.2)) <$>
+            (captureQueries (cont (H pt))).run fun x => pure (H x) := by
+        change ProbOracleComp.run (ProbOracleComp.query pt >>=
+          fun r => (fun z => (z.1, pt :: z.2)) <$> captureQueries (cont r)) _ = _
+        rw [run_bind, run_query, pure_bind, run_map]
+      have hr : ProbOracleComp.runLog (PFunctor.FreeM.bind (OracleComp.query (Sum.inr pt)) cont)
+          (fun x => pure (H x)) =
+          (fun z => (z.1, (pt, H pt) :: z.2)) <$>
+            ProbOracleComp.runLog (cont (H pt)) fun x => pure (H x) := by
+        change (ProbOracleComp.runState (OracleComp.query (Sum.inr pt) >>= cont) _).run [] = _
+        rw [runState_bind]
+        exact runState_log_shift H (cont (H pt)) [(pt, H pt)]
+      rw [hl, hr, ih (H pt), Functor.map_map, Functor.map_map]
+      rfl
 
 /-- Hitting probability under `captureQueries` equals the `runLog` query-hit probability. -/
 public theorem prob_captureQueries_mem_eq_runLog {D R α : Type} [DecidableEq D]
