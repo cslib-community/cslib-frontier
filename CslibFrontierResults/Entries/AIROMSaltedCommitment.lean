@@ -51,10 +51,13 @@ register_result "airom-salted-commitment" where
     P / (|Salt| * |Rnd|) + (2 * T) / |Rnd| (real-vs-random) and \
     P / (|Salt| * |Rnd|) + (3 * T) / |Rnd| (left-vs-right), lifts them to AI-ROM via \
     airom_to_bfrom_distinguish_of_le, and derives asymptotic Negligible hiding for polynomially \
-    bounded (S, T) with 2 ^ n <= |Salt n| and 2 ^ n <= |Rnd n| (even for 1-bit outputs). Since \
+    bounded per-stage queries T and any advice schedule S eventually satisfying \
+    (S n + n + 1) * 2 ^ n <= |Salt n| * |Rnd n| and 2 ^ n <= |Rnd n| (even for 1-bit outputs), \
+    so salting absorbs super-polynomial advice. Since \
     opening-binding ((m, r) != (m', r') with H(a, (m, r)) = H(a, (m', r'))) is directly \
     SaltedCollision on Salt x (M x Rnd), reduces message-binding (m != m') to SaltedCollision \
-    by monotonicity and lifts all BF-ROM, AI-ROM, and asymptotic Negligible bounds. Finally, \
+    by monotonicity and lifts BF-ROM, AI-ROM, and asymptotic Negligible bounds (for polynomially \
+    bounded (S, T) with 2 ^ n <= |Salt n| and 2 ^ n <= |Out n| eventually). Finally, \
     proves that a zero-query preprocessing adversary storing \
     r |-> H((), (m0, r)) breaks unsalted (Salt = Unit) hiding with advantage at least \
     1 - |Rnd| / |Out| when |Rnd -> Out| <= 2 ^ S, with a concrete separation witness on M = Bool, \

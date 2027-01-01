@@ -823,65 +823,79 @@ public theorem airom_saltedCommitHiding_le {S T P : ℕ}
 
 end HidingBounds
 
-/-- **Asymptotic `AI-ROM` Salted Commitment Hiding.** Any family of `(S n, T n)`-`AI-ROM`
-adversaries with polynomially bounded advice and per-stage queries has negligible hiding advantage
-whenever `2 ^ n <= |Salt n|` and `2 ^ n <= |Rnd n|` eventually (for any output type `Out n`). -/
+/-- **Asymptotic `AI-ROM` Salted Commitment Hiding.** For polynomially bounded per-stage
+random-oracle queries `T`, and any advice schedule `S` eventually satisfying
+`(S n + n + 1) * 2 ^ n <= |Salt n| * |Rnd n|` together with `2 ^ n <= |Rnd n|`, every
+`(S n, T n)`-`AI-ROM` adversary family has negligible hiding advantage (for any output type
+`Out n`). -/
 public theorem negligible_airom_saltedCommitHiding {Salt M Rnd Out State : ℕ → Type}
     [∀ n, Fintype (Salt n)] [∀ n, Nonempty (Salt n)] [∀ n, DecidableEq (Salt n)]
     [∀ n, Fintype (M n)] [∀ n, DecidableEq (M n)]
     [∀ n, Fintype (Rnd n)] [∀ n, Nonempty (Rnd n)] [∀ n, DecidableEq (Rnd n)]
     [∀ n, Fintype (Out n)] [∀ n, Nonempty (Out n)]
-    {S T : ℕ → ℕ} (hS : PolynomiallyBounded S) (hT : PolynomiallyBounded T)
-    (hSalt : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (Salt n))
+    {S T : ℕ → ℕ} (hT : PolynomiallyBounded T)
+    (hSaltRnd : ∀ᶠ n in Filter.atTop,
+      (S n + n + 1) * 2 ^ n ≤ Fintype.card (Salt n) * Fintype.card (Rnd n))
     (hRnd : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (Rnd n))
     (A : ∀ n, AIROMAdversary (Salt n × (M n × Rnd n)) (Out n) (S n)
       (Salt n × Option (State n × Out n)) ((M n × M n × State n) ⊕ Bool))
     (hA : ∀ n, (A n).IsQueryBounded (T n)) :
     Negligible (fun n => Game.advantage (saltedCommitHidingGame false (A n))
       (saltedCommitHidingGame true (A n))) := by
-  let Q : ℕ → ℕ := fun n => (S n + (n + 1)) * (2 * T n + 1)
-  let poly : ℕ → ℕ := fun n => Q n + 3 * T n + 3
-  have hpoly : PolynomiallyBounded poly :=
-    (((hS.add (PolynomiallyBounded.id.add (.const 1))).mul
-      (((PolynomiallyBounded.const 2).mul hT).add (.const 1))).add
-      ((PolynomiallyBounded.const 3).mul hT)).add (.const 3)
+  let poly : ℕ → ℕ := fun n => 5 * T n + 4
+  have hpoly : PolynomiallyBounded poly := ((PolynomiallyBounded.const 5).mul hT).add (.const 4)
   have hle : ∀ᶠ n in Filter.atTop,
       (Game.advantage (saltedCommitHidingGame false (A n))
-        (saltedCommitHidingGame true (A n)) : ℝ) ≤ (poly n : ℝ) / (2 : ℝ) ^ n := by
-    filter_upwards [hSalt, hRnd] with n hSn hRn
-    set P : ℕ := Q n * 2 ^ n
-    have hQpos : 1 ≤ Q n := Nat.mul_pos (by omega) (by omega)
+        (saltedCommitHidingGame true (A n)) : ℝ) ≤ (poly n : ℝ) / (2 : ℝ) ^ (n / 2) := by
+    filter_upwards [hSaltRnd, hRnd] with n hSRn hRn
+    set Q : ℕ := (S n + (n + 1)) * (2 * T n + 1)
+    set P : ℕ := Q * 2 ^ (n / 2)
+    have hQpos : 1 ≤ Q := Nat.mul_pos (by omega) (by omega)
     have hb := airom_saltedCommitHiding_le (P := P) (A n) (hA n)
       (Nat.mul_pos hQpos Nat.one_le_two_pow) (slack := ((n + 1 : ℕ) : ℝ)) (by positivity)
     rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
-    have hS' : (2 : ℝ) ^ n ≤ (Fintype.card (Salt n) : ℝ) := by exact_mod_cast hSn
-    have hR' : (2 : ℝ) ^ n ≤ (Fintype.card (Rnd n) : ℝ) := by exact_mod_cast hRn
+    have hhalf_add : n / 2 + n / 2 ≤ n := by omega
+    have hhalf_le : n / 2 ≤ n := by omega
+    have hSR' : ((S n + (n + 1) : ℕ) : ℝ) * (2 : ℝ) ^ n ≤
+        (Fintype.card (Salt n) : ℝ) * (Fintype.card (Rnd n) : ℝ) := by
+      rw [add_assoc] at hSRn
+      exact_mod_cast hSRn
+    have hR' : (2 : ℝ) ^ (n / 2) ≤ (Fintype.card (Rnd n) : ℝ) :=
+      (pow_le_pow_right₀ (by norm_num) hhalf_le).trans (by exact_mod_cast hRn)
     have ht1 : (P : ℝ) / ((Fintype.card (Salt n) : ℝ) * (Fintype.card (Rnd n) : ℝ)) ≤
-        (Q n : ℝ) / (2 : ℝ) ^ n := by
-      refine (div_le_div_of_nonneg_left (Nat.cast_nonneg _) (by positivity)
-        (mul_le_mul hS' hR' (by positivity) (by positivity))).trans_eq ?_
-      simp only [P]
-      push_cast
-      field_simp
+        ((2 * T n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ (n / 2) := by
+      rw [div_le_div_iff₀ (by positivity) (by positivity)]
+      calc (P : ℝ) * (2 : ℝ) ^ (n / 2)
+          = ((2 * T n + 1 : ℕ) : ℝ) *
+              (((S n + (n + 1) : ℕ) : ℝ) * ((2 : ℝ) ^ (n / 2) * (2 : ℝ) ^ (n / 2))) := by
+            simp only [P, Q]
+            push_cast
+            ring
+        _ ≤ ((2 * T n + 1 : ℕ) : ℝ) * (((S n + (n + 1) : ℕ) : ℝ) * (2 : ℝ) ^ n) := by
+            rw [← pow_add]
+            gcongr
+            norm_num
+        _ ≤ ((2 * T n + 1 : ℕ) : ℝ) *
+              ((Fintype.card (Salt n) : ℝ) * (Fintype.card (Rnd n) : ℝ)) := by gcongr
     have ht2 : ((3 * T n : ℕ) : ℝ) / (Fintype.card (Rnd n) : ℝ) ≤
-        ((3 * T n : ℕ) : ℝ) / (2 : ℝ) ^ n := by gcongr
+        ((3 * T n : ℕ) : ℝ) / (2 : ℝ) ^ (n / 2) := by gcongr
     have ht3 : 2 * Real.log 2 * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((2 * T n + 1 : ℕ) : ℝ) /
-        (P : ℝ) ≤ 2 / (2 : ℝ) ^ n := by
-      have hQpos' : (0 : ℝ) < Q n := by exact_mod_cast hQpos
-      have hQeq : ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((2 * T n + 1 : ℕ) : ℝ) = (Q n : ℝ) := by
+        (P : ℝ) ≤ 2 / (2 : ℝ) ^ (n / 2) := by
+      have hQpos' : (0 : ℝ) < Q := by exact_mod_cast hQpos
+      have hQeq : ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((2 * T n + 1 : ℕ) : ℝ) = (Q : ℝ) := by
         simp only [Q]
         push_cast
         ring
-      have hPeq : 2 * Real.log 2 * (Q n : ℝ) / (P : ℝ) = 2 * Real.log 2 / (2 : ℝ) ^ n := by
+      have hPeq : 2 * Real.log 2 * (Q : ℝ) / (P : ℝ) = 2 * Real.log 2 / (2 : ℝ) ^ (n / 2) := by
         simp only [P]
         push_cast
         field_simp [hQpos'.ne']
       rw [mul_assoc (2 * Real.log 2), hQeq, hPeq]
       gcongr
       linarith [Real.log_two_lt_one]
-    have ht4 : ((2 : ℝ) ^ (n + 1))⁻¹ ≤ 1 / (2 : ℝ) ^ n := by
+    have ht4 : ((2 : ℝ) ^ (n + 1))⁻¹ ≤ 1 / (2 : ℝ) ^ (n / 2) := by
       rw [one_div]
-      exact inv_anti₀ (by positivity) (pow_le_pow_right₀ (by norm_num) (Nat.le_succ n))
+      exact inv_anti₀ (by positivity) (pow_le_pow_right₀ (by norm_num) (by omega))
     refine hb.trans ((add_le_add (add_le_add (add_le_add ht1 ht2) ht3) ht4).trans_eq ?_)
     simp only [poly]
     push_cast
@@ -1018,24 +1032,41 @@ public theorem airom_saltedCommitMsgBinding_le_two {S T P : ℕ}
 
 end BindingBounds
 
-/-- **Asymptotic `AI-ROM` Salted Commitment Message-Binding.** -/
+/-- **Asymptotic `AI-ROM` Salted Commitment Message-Binding.** Any family of `(S n, T n)`-`AI-ROM`
+adversaries with polynomially bounded advice and queries has negligible message-binding success
+probability whenever `2 ^ n <= |Salt n|` and `2 ^ n <= |Out n|` eventually. -/
 public theorem negligible_airom_saltedCommitMsgBinding {Salt M Rnd Out : ℕ → Type}
     [∀ n, Fintype (Salt n)] [∀ n, Nonempty (Salt n)] [∀ n, DecidableEq (Salt n)]
     [∀ n, Fintype (M n)] [∀ n, DecidableEq (M n)]
     [∀ n, Fintype (Rnd n)] [∀ n, DecidableEq (Rnd n)]
     [∀ n, Fintype (Out n)] [∀ n, Nonempty (Out n)] [∀ n, DecidableEq (Out n)]
     {S T : ℕ → ℕ} (hS : PolynomiallyBounded S) (hT : PolynomiallyBounded T)
-    (hcardSalt : ∀ n, 2 ^ n ≤ Fintype.card (Salt n))
-    (hcardOut : ∀ n, 2 ^ n ≤ Fintype.card (Out n))
+    (hSalt : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (Salt n))
+    (hOut : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (Out n))
     (A : ∀ n, AIROMAdversary (Salt n × (M n × Rnd n)) (Out n) (S n) (Salt n)
       ((M n × Rnd n) × (M n × Rnd n)))
     (hA : ∀ n, (A n).IsQueryBounded (T n)) :
     Negligible (fun n => Game.succProbability (saltedCommitMsgBindingGame (A n))) := by
-  have hbind := SaltedCollision.negligible_airom_saltedRoCollision hS hT hcardSalt hcardOut A hA
-  have hle : ∀ n, Game.succProbability (saltedCommitMsgBindingGame (A n)) ≤
-      Game.succProbability (SaltedCollision.saltedRoCollisionGame (A n)) :=
-    fun n => succProbability_airom_msgBinding_le (A n)
-  negligible using hle
+  let P : ℕ → ℕ := fun n => (S n + (n + 1)) * (T n + 2)
+  let Q : ℕ → ℕ := fun n => P n + (T n + 1) * (T n + 1)
+  have hQ : PolynomiallyBounded Q :=
+    ((hS.add (PolynomiallyBounded.id.add (.const 1))).mul (hT.add (.const 2))).add
+      ((hT.add (.const 1)).mul (hT.add (.const 1)))
+  have hle : ∀ᶠ n in Filter.atTop,
+      (Game.succProbability (saltedCommitMsgBindingGame (A n)) : ℝ) ≤
+        2 * ((Q n : ℝ) / (2 : ℝ) ^ n) + ((2 : ℝ) ^ (n + 1))⁻¹ := by
+    filter_upwards [hSalt, hOut] with n hSn hOn
+    have hb := airom_saltedCommitMsgBinding_le_two (A n) (hA n) (P := P n)
+      (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) (le_of_eq (by simp only [P]; push_cast; ring))
+    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
+    have hK : (2 : ℝ) ^ n ≤ (Fintype.card (Salt n) : ℝ) := by exact_mod_cast hSn
+    have hR : (2 : ℝ) ^ n ≤ (Fintype.card (Out n) : ℝ) := by exact_mod_cast hOn
+    have hsum : (P n : ℝ) / (Fintype.card (Salt n) : ℝ) +
+        ((T n + 1 : ℝ) ^ 2) / (Fintype.card (Out n) : ℝ) ≤ (Q n : ℝ) / (2 : ℝ) ^ n := by
+      calc _ ≤ (P n : ℝ) / (2 : ℝ) ^ n + ((T n + 1 : ℝ) ^ 2) / (2 : ℝ) ^ n := by gcongr
+        _ = _ := by rw [← add_div]; simp only [Q]; push_cast; ring
+    exact hb.trans (add_le_add (mul_le_mul_of_nonneg_left hsum zero_le_two) le_rfl)
+  negligible eventually hle
 
 /-! ### Unsalted Fixed-Advice Separation -/
 
@@ -1233,6 +1264,31 @@ private example :
   linarith [show (2 : ℝ) / ((16 : ℝ) * 16) + ((3 * 1 : ℕ) : ℝ) / 16 < 1 / 4 by norm_num]
 
 private example :
+    let O : BitFixingOracle (Unit × (Bool × Unit)) Bool 2 :=
+      { fixed := Finset.univ, card_le := by decide, vals := fun _ => false }
+    Game.succProbability
+      (bfromGame O saltedCommitMsgBindingExp fun _ => pure ((false, ()), (true, ()))) = 1 ∧
+    Game.succProbability
+      (bfromGame O saltedCommitMsgBindingExp fun _ => pure ((false, ()), (false, ()))) = 0 := by
+  intro O
+  constructor
+  · rw [← NNReal.coe_inj, Game.coe_succProbability, bfromGame, evalAgainstOracle,
+      Probability.PMF.bind_apply_toReal]
+    trans ∑ H : Unit × (Bool × Unit) → Bool, (O.toPMF H).toReal
+    · refine Finset.sum_congr rfl fun H _ => ?_
+      by_cases hH : H ∈ O.toPMF.support
+      · have hH' := (BitFixingOracle.mem_support_toPMF_iff O H).mp hH
+        simp [saltedCommitMsgBindingExp, run_bind, run_sample, run_query,
+          hH' ((), (false, ())) (Finset.mem_univ _), hH' ((), (true, ())) (Finset.mem_univ _),
+          ProbComp.eval_uniform, O]
+      · rw [PMF.mem_support_iff, not_not] at hH
+        simp [hH]
+    · exact Probability.PMF.sum_toReal O.toPMF
+  · rw [← NNReal.coe_inj, Game.coe_succProbability, bfromGame, evalAgainstOracle,
+      Probability.PMF.bind_apply_toReal]
+    simp [saltedCommitMsgBindingExp, run_bind, run_sample, run_query, ProbComp.eval_uniform]
+
+private example :
     (Game.succProbability
       (bfromGame
         ({ fixed := ∅, card_le := by simp, vals := fun _ => (0 : Fin 16) } :
@@ -1273,8 +1329,13 @@ private example :
     AIROMAdversary.isQueryBounded_of_forall fun _ c => by
       dsimp only [A]
       split <;> exact OracleComp.IsCostBounded.pure _ _
-  exact ⟨A, hA, negligible_airom_saltedCommitHiding PolynomiallyBounded.id PolynomiallyBounded.id
-    (Filter.Eventually.of_forall fun n => by simp [BitString])
+  exact ⟨A, hA, negligible_airom_saltedCommitHiding PolynomiallyBounded.id
+    (Filter.eventually_atTop.2 ⟨3, fun n hn => by
+      have h : n + n + 1 ≤ 2 ^ n := by
+        induction n, hn using Nat.le_induction with
+        | base => decide
+        | succ k _ ih => rw [Nat.pow_succ]; omega
+      simpa [BitString] using Nat.mul_le_mul_right (2 ^ n) h⟩)
     (Filter.Eventually.of_forall fun n => by simp [BitString]) A hA⟩
 
 private example :
@@ -1289,6 +1350,7 @@ private example :
   have hA : ∀ n, (A n).IsQueryBounded n := fun _ =>
     AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ _
   exact ⟨A, hA, negligible_airom_saltedCommitMsgBinding PolynomiallyBounded.id
-    PolynomiallyBounded.id (fun n => by simp [BitString]) (fun n => by simp [BitString]) A hA⟩
+    PolynomiallyBounded.id (Filter.Eventually.of_forall fun n => by simp [BitString])
+    (Filter.Eventually.of_forall fun n => by simp [BitString]) A hA⟩
 
 end Cslib.Crypto.AIROM.SaltedCommitment
