@@ -8,6 +8,7 @@ import Mathlib.Tactic.NormNum
 import CslibFrontier.Computability.Complexity.Problems.FeedbackVertexSetGap
 import CslibFrontier.Computability.Complexity.Problems.Graph.Matching.Endpoint
 import CslibFrontier.Computability.Complexity.Problems.VertexCover.Approximation
+import CslibFrontier.Algorithms.Lean.MaxFlow.HopcroftKarp
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Crown
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.GallaiMilgramGallaiRoyRobbinsAndKonig.GallaiKonig
 
@@ -149,6 +150,7 @@ import Mathlib.Tactic.NormNum
 import CslibFrontier.Computability.Complexity.Problems.FeedbackVertexSetGap
 import CslibFrontier.Computability.Complexity.Problems.Graph.Matching.Endpoint
 import CslibFrontier.Computability.Complexity.Problems.VertexCover.Approximation
+import CslibFrontier.Algorithms.Lean.MaxFlow.HopcroftKarp
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.GallaiMilgramGallaiRoyRobbinsAndKonig.GallaiKonig
 
 open Cslib.Complexity Cslib.Complexity.Graph
@@ -221,6 +223,48 @@ matrix `Fin m × Fin r → Bool` and returns both a maximum matching and a minim
 with checked correctness. Frontier also has other theorems about bipartite graphs. What is
 missing here is a reader bridge between these representations and a general graph-class
 restriction index. That is a coverage and navigation gap, not an open-problem claim.
+
+Here is the bridge on our four-vertex path. Put even names on the left and odd
+names on the right. Row 0 meets column 0; row 1 meets both columns. The checked
+equivalence says this three-entry Boolean matrix has exactly the path's
+left-to-right edges.
+
+```lean
+def path4Matrix (e : Fin 2 × Fin 2) : Bool :=
+  decide (e.1.val = 1 ∨ (e.1.val = 0 ∧ e.2.val = 0))
+
+def path4Left (u : Fin 2) : ℕ := 2 * u.val
+
+def path4Right (v : Fin 2) : ℕ := 2 * v.val + 1
+
+example : ∀ u v,
+    path4Matrix (u, v) = true ↔
+      path4.toSimpleGraph.Adj (path4Left u) (path4Right v) := by
+  decide +kernel
+```
+
+The solver returns vertices in the two finite index types, not the original
+natural-number names. Translate its left output with `path4Left` and its right
+output with `path4Right`. On this instance it finds a two-edge maximum matching
+and a two-vertex minimum cover:
+
+```lean
+open Cslib.Algorithms.Lean.MaxFlow
+
+example :
+    IsMaxMatching path4Matrix (hopcroftKarpDense path4Matrix).matching ∧
+    IsMinVertexCover path4Matrix (hopcroftKarpDense path4Matrix).cover :=
+  ⟨(hopcroftKarpDense_correct path4Matrix).1,
+    (hopcroftKarpDense_correct path4Matrix).2.1⟩
+
+example :
+    (hopcroftKarpDense path4Matrix).matching.card = 2 ∧
+    (hopcroftKarpDense path4Matrix).cover.size = 2 := by
+  decide +kernel
+```
+
+This is a checked example bridge, not yet a reusable adapter from an arbitrary
+`G : Graph` plus a proved bipartition. The generic adapter is still missing.
 
 *What does bipartiteness buy?* Split the path into `0, 2` on the left and `1, 3` on the
 right. Every edge crosses. On any such graph, Kőnig–Egerváry duality says the maximum
