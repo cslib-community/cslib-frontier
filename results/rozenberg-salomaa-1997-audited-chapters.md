@@ -4,14 +4,14 @@
 
 Statement-level coverage audit of Grzegorz Rozenberg and Arto Salomaa, eds., *Handbook of Formal
 Languages*, first edition, Springer, 1997 (`RozenbergSalomaa1997`), restricted to the chapters
-audited item by item: [Chapter 2: I.2 Regular Languages](#chapter-2-i2-regular-languages),
-[Chapter 6: I.6 Combinatorics of Words](#chapter-6-i6-combinatorics-of-words) and
-[Chapter 8: I.8 Codes](#chapter-8-i8-codes). Each audited chapter lists every numbered definition,
-theorem, lemma, corollary, fact and example; Chapter I.8 also lists its propositions and remarks,
-and the figures and tables that state claims. Chapters not listed here are not audited at the
-item level; the [selected-results audit](rozenberg-salomaa-1997.md) maps chosen results from them,
-and the [Handbook project issue](https://github.com/cslib-community/cslib-frontier/issues/9974)
-tracks all 33 chapters.
+audited item by item: [Chapter 2: I.2 Regular Languages](#chapter-2-i2-regular-languages), [Chapter
+6: I.6 Combinatorics of Words](#chapter-6-i6-combinatorics-of-words) and [Chapter 8: I.8
+Codes](#chapter-8-i8-codes). Each audited chapter lists every numbered definition, theorem, lemma,
+corollary, fact and example; Chapters I.6 and I.8 also list their propositions, remarks and
+problems, and the figures and tables that state claims. Chapters not listed here are not audited at
+the item level; the [selected-results audit](rozenberg-salomaa-1997.md) maps chosen results from
+them, and the [Handbook project
+issue](https://github.com/cslib-community/cslib-frontier/issues/9974) tracks all 33 chapters.
 
 **Source.** [Volume I, Word, Language, Grammar](https://link.springer.com/book/10.1007/978-3-642-59136-5)
 ([scan](https://faculty.sist.shanghaitech.edu.cn/faculty/songfu/course/spring2018/CS131/Handbook-Formal-languages/1.pdf),
@@ -150,11 +150,11 @@ characterization results on repetition-free words (§§8.4–8.5) and subword co
 
 **Source errors noted.** Corollary 4.2 types the maps wrongly (p : Δ\* → Δ\* should be p : Σ\* →
 Δ\*; counterexample h(a) = xx, h(b) = xy, h(c) = y). The free and prefix hulls are named the other
-way round on p. 355. Example 6.4's local periods of aababaaa are 1, 5, 2, 2, 6, 1, 1, not 1, 5, 2,
-6, 6, 1, 1. The strictness example after Theorem 7.1 does not work, and the data of Example 7.3 is
-inconsistent. Table 8.1 swaps the abelian entries for (2, 3) and (3, 2) (9 and 7). Theorem 8.4 says
-SF_n(2) for SF_n(3). Proposition 8.3 needs k ≥ 0 and Proposition 8.7 needs w′ overlap-free. Details
-are in the rows.
+way round on p. 355, and the divisibility condition on p. 346 is reversed. Example 6.4's local
+periods of aababaaa are 1, 5, 2, 2, 6, 1, 1, not 1, 5, 2, 6, 6, 1, 1. The strictness example after
+Theorem 7.1 does not work, and the data of Example 7.3 is inconsistent. Table 8.1 swaps the abelian
+entries for (2, 3) and (3, 2) (9 and 7). Theorem 8.4 says SF_n(2) for SF_n(3). Proposition 8.3 needs
+k ≥ 0 and Proposition 8.7 needs w′ overlap-free. Details are in the rows.
 
 **Not reusable (15 items).** Example 2.1 with Figs. 2.3–2.5, Figs. 3.1 and 3.2, Examples 4.4, 5.1,
 7.1, 7.2 and 7.4 work through fixed sets, automata or solutions and state nothing general; Fig. 6.6
@@ -173,7 +173,7 @@ as printed also needs a ≠ b). **Out of scope (6 items).** Problems 4.1, 4.2 an
 | I ch. 6 Fig. 2.5, Transducers τ₂, τ₃, τ₄ for min(R_Xᵢ) − id | Figure | 343 | **Not reusable.** Part of Example 2.1. |
 | I ch. 6 Fig. 3.1, A sequential bijection {a,b,c}* → {x,y}* and its output automaton | Figure | 345 | **Not reusable.** One fixed four-state transducer, claimed bijective via Eilenberg's equality theorem. |
 | I ch. 6 Fig. 3.2, Unambiguous two-state automaton A_X accepting {x,y}* | Figure | 346 | **Not reusable.** One fixed automaton for X = {x, xy, yy}. |
-| I ch. 6 Fig. 3.3, Two-state automaton realizing a bijection Σ* → Δ* | Figure | 346 | **Not located.** A general construction from a maximal suffix code X with \|X\| = \|\|Σ\|\|. It is the divisible case of Theorem 3.1. The surrounding text states the divisibility condition backwards (see Formalization notes). |
+| I ch. 6 Fig. 3.3, Two-state automaton realizing a bijection Σ* → Δ* | Figure | 346 | **Not located.** A general construction from a maximal suffix code X with \|X\| = \|\|Σ\|\|. It is the divisible case of Theorem 3.1. The surrounding text states the divisibility condition backwards: it asks that ‖Σ‖ − 1 divide ‖Δ‖ − 1 with a maximal suffix code of cardinality (‖Δ‖ − 1)/(‖Σ‖ − 1), but its worked case (‖Σ‖ = 3, ‖Δ‖ = 2, \|X\| = 3) and the figure need \|X\| = ‖Σ‖ with ‖Δ‖ − 1 dividing ‖Σ‖ − 1. |
 | I ch. 6 Theorem 3.1, Bijective sequential mappings Σ* → Δ* | Theorem | 346 | **Not located.** Pinned CSLib has `Cslib.Automata.SequentialTransducer` in `Cslib/Computability/Automata/DA/Transducer.lean`, and Frontier has `Cslib.ForMathlib.Language.Hom.toSequentialTransducer`. But no bijectivity result exists for either direction of the iff or for the two-state realization. The proof of the nontrivial direction is in [Ch]. |
 | I ch. 6 Theorem 3.2, Equality sets of nonperiodic binary morphisms are {α,β}* or (αγ*β)* | Theorem | 348 | **Not located.** [EqualitySet.lean](../CslibFrontier/Computability/Languages/EqualitySet.lean) and `Cslib.Language.equalitySet` in [Morphism.lean](../CslibFrontier/Computability/Languages/Morphism.lean) give equality sets, overflow automata and regularity criteria (Harju–Karhumäki, Ch. 7). Nothing there is specific to binary nonperiodic morphisms. |
 | I ch. 6 Lemma 3.1, Common prefix of xX⁺ and yX⁺ for nonperiodic {x,y} | Lemma | 348 | **Not located.** This is a general lemma (true as printed; it also holds with X* in place of X⁺). No maximal-common-prefix lemma for two-word sets was found. [Data/List/CommonPrefix.lean](../CslibFrontier/Foundations/Data/List/CommonPrefix.lean) is a possible base. |
@@ -199,15 +199,15 @@ as printed also needs a ≠ b). **Out of scope (6 items).** Problems 4.1, 4.2 an
 | I ch. 6 Corollary 4.6, If G_E(X) is connected then X is periodic | Corollary | 363 | **Not located.** |
 | I ch. 6 Corollary 4.7, ux = vy and uz = wt (x, y, z, t ∈ X^∞) force u, v, w to be powers of one word | Corollary | 363 | **Not located.** The two-word case is Corollary 4.1. No three-word analogue was found. |
 | I ch. 6 Example 4.6, αuγ = βvδ and αwε = βzρ force d(X) ≤ \|\|X\|\| − 2 | Example | 363 | **Not located.** This is a general statement about all X satisfying the two equations, not a fixed set. It depends on Theorem 4.3. |
-| I ch. 6 Example 4.7, n² independent equations in 3n + 2 unknowns with a solution of degree 3n + 1 | Example | 364 | **Not located.** A family indexed by n. I checked the printed solution (1) and the three verification cases on p. 365 by hand; they are correct. |
-| I ch. 6 Example 4.8, n³ independent equations in 5n unknowns with a nonperiodic solution | Example | 365 | **Not located.** Extends Example 4.7. I checked the claims by hand: for an index other than i, x = y = a makes each equation trivial. |
+| I ch. 6 Example 4.7, n² independent equations in 3n + 2 unknowns with a solution of degree 3n + 1 | Example | 364 | **Not located.** A family indexed by n. Checked: the printed solution (1) and the three verification cases on p. 365 by hand; they are correct. |
+| I ch. 6 Example 4.8, n³ independent equations in 5n unknowns with a nonperiodic solution | Example | 365 | **Not located.** Extends Example 4.7. Checked by hand: for an index other than i, x = y = a makes each equation trivial. |
 | I ch. 6 Problem 4.1, Improve the Ω(n²) and Ω(n³) bounds of Examples 4.7 and 4.8 | Problem | 366 | **Out of scope.** An open question with no claim to prove ("can they be exponential?"). |
 | I ch. 6 Problem 4.2, An independent system of three equations in three unknowns with a nonperiodic solution | Problem | 366 | **Out of scope.** An open question. The authors' guess ("no") is not asserted. |
 | I ch. 6 Lemma 4.2, d(h(Ξ)) ≤ p(h(Ξ)) for every solution h | Lemma | 366 | **Partial.** `Cslib.Combinatorics.Words.combinatorialRank_le_prefixRank` in [DefectTheorem.lean](../CslibFrontier/Foundations/Combinatorics/Words/DefectTheorem.lean), applied to the finite set h(Ξ). The Lean statement holds for every finite set of words, so it does not need the source's nonerasing solution h : Ξ⁺ → Σ⁺. `combinatorialRank` (minimum \|F\| with X ⊆ F\*) agrees with the source's d(X) (X ⊆ F⁺) on X ⊆ Σ⁺. The Lean declarations are proved but have no registry entry, so no source check is recorded; registering them makes this row Covered. |
 | I ch. 6 Lemma 4.3, Every solution h has a solution h′ with d(h′(Ξ)) = p(h(Ξ)) | Lemma | 366 | **Not located.** No word-equation/solution API. The ingredients exist: `prefixHull`, `submonoidBase`, the first-factor surjectivity lemma in DefectTheorem.lean (the source's appeal to Proposition 4.1), and `combinatorialRank`. |
 | I ch. 6 Theorem 4.4, The rank of an equation does not depend on which of the four ranks is used | Theorem | 367 | **Not located.** The library defines three of the four ranks (`combinatorialRank`, `prefixRank`, `freeRank`). The u-rank and the rank of an equation (a maximum over all solutions in all free semigroups) are not defined. |
 | I ch. 6 Theorem 4.5, Defect theorem for equations: r(E) < ‖Ξ‖ | Theorem | 367 | **Partial.** The set-level defect theorem is proved: `freeRank_lt_card_iff_not_isUniquelyDecodable`, `freeRank_le_card`, `prefixRank_le_freeRank`, `combinatorialRank_le_prefixRank`, together with `injective_hom_iff_isUniquelyDecodable` (DefectTheorem.lean). So for a solution h of a nontrivial equation, every rank of h(Ξ) is < ‖Ξ‖: either h identifies two unknowns, or h(Ξ) is not a code. The equation-level statement (r(E) as a maximum over solutions, resting on Theorem 4.4) is not stated. |
-| I ch. 6 Theorem 4.6, An elementary morphism has bounded delay | Theorem | 368 | **Not located.** Both notions exist but are not connected: `Cslib.Combinatorics.Words.IsElementary` (DefectTheorem.lean, with `isElementary_iff_combinatorialRank_eq_card`, `IsElementary.injective`) and `Cslib.ForMathlib.Language.Hom.HasBoundedDelay` in [Morphism.lean](../CslibFrontier/Computability/Languages/Morphism.lean). The proof uses Corollary 4.4 (p. 365, other range). |
+| I ch. 6 Theorem 4.6, An elementary morphism has bounded delay | Theorem | 368 | **Not located.** Both notions exist but are not connected: `Cslib.Combinatorics.Words.IsElementary` (DefectTheorem.lean, with `isElementary_iff_combinatorialRank_eq_card`, `IsElementary.injective`) and `Cslib.ForMathlib.Language.Hom.HasBoundedDelay` in [Morphism.lean](../CslibFrontier/Computability/Languages/Morphism.lean). The proof uses Corollary 4.4 (p. 359). |
 | I ch. 6 Example 4.9, X = {b, cab, cabca}: d(X ∘ X) = 1 < d(X) = 2 | Example | 368 | **Not located.** A counterexample showing that elementary sets are not closed under composition (X ∘ X via a ↦ b, b ↦ cab, c ↦ cabca, checked). Composition of codes is not defined for `combinatorialRank`. |
 | I ch. 6 Theorem 4.7, Deciding d(X) ≤ k and deciding simplifiability are NP-complete | Theorem | 368 | **Not located.** |
 | I ch. 6 Example 4.10, The strong factorizability (SF) problem is NP-complete | Example | 368 | **Not located.** Reduction from the special vertex cover problem. |
@@ -247,11 +247,11 @@ as printed also needs a ≠ b). **Out of scope (6 items).** Problems 4.1, 4.2 an
 | I ch. 6 Example 7.4, Simplifying {aaa, aba, bb} to {1} | Example | 397 | **Not reusable.** Runs the procedure on one set (each step checked). |
 | I ch. 6 Proposition 7.3, Every X has a unique equivalent simple set, X̄ = X̄^{rl} = X̄^{lr} | Proposition | 397 | **Not located.** |
 | I ch. 6 Example 7.5, Systems in two unknowns are equivalent to subsystems of at most two equations | Example | 398 | **Not located.** |
-| I ch. 6 Theorem 7.4, Every binary language has a test set of at most three words | Theorem | 399 | **Not located.** It rests on the partial characterization of binary equality sets (Theorem 3.2, other range). TestSet.lean has finite test sets but no size bound. |
+| I ch. 6 Theorem 7.4, Every binary language has a test set of at most three words | Theorem | 399 | **Not located.** It rests on the partial characterization of binary equality sets (Theorem 3.2, p. 348). TestSet.lean has finite test sets but no size bound. |
 | I ch. 6 Theorem 7.5, Each system of equations in finitely many unknowns is equivalent to a finite subsystem | Theorem | 400 | **Partial.** The statement is proved: `Cslib.Language.exists_finite_equivalent_subsystem` in [TestSet.lean](../CslibFrontier/Computability/Languages/TestSet.lean) (finite unknown alphabet α, equivalence for every target alphabet β, constant-free, as printed). Registry entry `ehrenfeucht-finite-test-set` is still `.recorded` (co-cited AlbertLawrence1985 unverified, Harju–Karhumäki Ch. 7 not read). The row becomes Covered when that entry's tier is raised. |
 | I ch. 6 Theorem 7.6, Rational systems of equations have effectively computable finite equivalent subsystems | Theorem | 403 | **Not located.** Only the non-effective compactness for arbitrary systems exists: `Cslib.Language.exists_finite_equivalent_subsystem` in [TestSet.lean](../CslibFrontier/Computability/Languages/TestSet.lean) (registry entry `ehrenfeucht-finite-test-set`, `.recorded`). There is no rational-system version and no effective bound (S₀ = equations with accepting computations of length ≤ 2n). |
 | I ch. 6 Example 7.6, An independent system of n⁴ equations in 12n unknowns over a free monoid | Example | 404 | **Not located.** No notion of an independent system of equations. Checked: the family e(i, j, k, l) and the separating solution are printed correctly. |
-| I ch. 6 Theorem 7.7, Independent systems of size Ω(n⁴) (free monoid) and Ω(n³) (free semigroup) | Theorem | 405 | **Not located.** (i) is Example 7.6. (ii) rests on Example 4.8 (p. < 402, not in this range). |
+| I ch. 6 Theorem 7.7, Independent systems of size Ω(n⁴) (free monoid) and Ω(n³) (free semigroup) | Theorem | 405 | **Not located.** (i) is Example 7.6. (ii) rests on Example 4.8 (p. 365). |
 | I ch. 6 Problem 7.1, Exponentially large independent systems? | Problem | 405 | **Out of scope.** Open problem as printed (1997). |
 | I ch. 6 Theorem 7.8, Chains for the relation ordering ≼_r are finite | Theorem | 405 | **Not located.** No `≼_r` (X ≼_r Y iff there is a bijection φ with R_φ(X) ⊆ R_X). It would follow from `exists_finite_equivalent_subsystem` (entry `.recorded`). |
 | I ch. 6 Theorem 7.9, Isomorphism of F-semigroups X⁺, Y⁺ is decidable for finite X, Y | Theorem | 406 | **Not located.** No F-semigroup, relation set R_X or decision procedure. The proof uses Theorem 7.6. |
