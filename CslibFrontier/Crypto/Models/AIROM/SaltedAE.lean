@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedAE.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedAE.IntCtxt
 public import CslibFrontier.Crypto.Models.AIROM.SaltedAE.IndCpa
-import CslibFrontier.Probability.IID.Event
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -34,8 +33,8 @@ two-query table-lookup attack on the unsalted (`Salt = Unit`) scheme.
   `Cslib.Crypto.AIROM.saltedAEDec`: domain-separated salted Encrypt-then-MAC scheme.
 * `Cslib.Crypto.AIROM.SaltedAEQuery`, `Cslib.Crypto.AIROM.SaltedAEReply`,
   `Cslib.Crypto.AIROM.SaltedAEOnline`, `Cslib.Crypto.AIROM.SaltedAEAdversary`,
-  `Cslib.Crypto.AIROM.embedSaltedAECpaOnline`, `Cslib.Crypto.AIROM.embedSaltedAECpa`: adaptive
-  encryption/decryption interface and `enc`-only embedding.
+  `Cslib.Crypto.AIROM.embedSaltedAECpaOnline`: adaptive encryption/decryption interface and
+  `enc`-only online embedding.
 * `Cslib.Crypto.AIROM.saltedAEIntCtxtLoop`, `Cslib.Crypto.AIROM.saltedAEIntCtxtExp`,
   `Cslib.Crypto.AIROM.saltedAEIntCtxtGame`: adaptive `INT-CTXT` experiment and `AI-ROM` game.
 * `Cslib.Crypto.AIROM.saltedAECcaRealLoop`, `Cslib.Crypto.AIROM.saltedAECcaIdealLoop`,
@@ -130,75 +129,6 @@ public noncomputable def unsaltedAETableAdversary {K N : Type} {n S : ℕ} [Fint
       | mk b r =>
         cases b <;> cases r <;> exact OracleComp.IsCostBounded.pure _ 0
 
-private theorem prob_hit_pad_eq {K N : Type} {n : ℕ}
-    [Fintype K] [DecidableEq K] [Fintype N] [DecidableEq N]
-    [Fintype (SaltedAEDomain Unit K N n → BitString n)] (r : N) (c : BitString n) :
-    ∑ H : SaltedAEDomain Unit K N n → BitString n,
-      (uniformOracle (SaltedAEDomain Unit K N n) (BitString n) H).toReal *
-        (if ∃ k : K, H ((), k, .inl r) = c then (1 : ℝ) else 0) =
-      1 - (1 - 1 / (2 ^ n : ℝ)) ^ Fintype.card K := by
-  let e : Fin (Fintype.card K) ↪ SaltedAEDomain Unit K N n :=
-    ⟨fun i => ((), (Fintype.equivFin K).symm i, .inl r), fun _ _ h => by simpa using h⟩
-  have hset : {H : SaltedAEDomain Unit K N n → BitString n | ∃ k : K, H ((), k, .inl r) = c} =
-      (fun H i => H (e i)) ⁻¹' {v | ∃ i, v i ∈ ({c} : Set (BitString n))} := by
-    ext H
-    simp only [Set.mem_ofPred_eq, Set.mem_preimage, Set.mem_singleton_iff]
-    exact ⟨fun ⟨k, hk⟩ => ⟨Fintype.equivFin K k, by
-        change H ((), (Fintype.equivFin K).symm (Fintype.equivFin K k), .inl r) = c
-        simpa using hk⟩, fun ⟨i, hi⟩ => ⟨(Fintype.equivFin K).symm i, hi⟩⟩
-  have hsum : ∑ H : SaltedAEDomain Unit K N n → BitString n,
-      (uniformOracle (SaltedAEDomain Unit K N n) (BitString n) H).toReal *
-        (if ∃ k : K, H ((), k, .inl r) = c then (1 : ℝ) else 0) =
-      Pr[uniformOracle (SaltedAEDomain Unit K N n) (BitString n),
-        {H | ∃ k : K, H ((), k, .inl r) = c}] := by
-    rw [Probability.PMF.toOuterMeasure_apply_toReal]
-    exact Finset.sum_congr rfl fun H _ => by
-      by_cases h : ∃ k : K, H ((), k, .inl r) = c <;> simp [h]
-  have hprob := Probability.PMF.toOuterMeasure_iid_exists
-    (PMF.uniformOfFintype (BitString n)) ({c} : Set (BitString n)) (Fintype.card K)
-  rw [Probability.PMF.iid_uniformOfFintype,
-    ← Probability.PMF.uniformOfFintype_pi_map_comp_embedding e, PMF.toOuterMeasure_map_apply,
-    ← hset, PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply] at hprob
-  have hle : (Fintype.card (BitString n) : ℝ≥0∞)⁻¹ ≤ 1 :=
-    ENNReal.inv_le_one.mpr (by exact_mod_cast Fintype.card_pos (α := BitString n))
-  rw [hsum, show (2 ^ n : ℝ) = (Fintype.card (BitString n) : ℝ) by simp [BitString], one_div]
-  unfold uniformOracle
-  ennreal_to_real using hprob
-
-private theorem unsaltedAE_img_card_le {K N : Type} {n : ℕ}
-    [Fintype K] (H : SaltedAEDomain Unit K N n → BitString n) (r : N) :
-    ((Finset.univ.image fun k : K => H ((), k, .inl r)).card : ℝ) ≤
-      ∑ k : K, if H ((), k, .inr (r, H ((), k, .inl r) + (fun _ : Fin n => true))) =
-          unsaltedAETable H (r, H ((), k, .inl r)) then (1 : ℝ) else 0 := by
-  classical
-  let img := Finset.univ.image fun k : K => H ((), k, .inl r)
-  rw [← Finset.sum_fiberwise_of_maps_to (s := Finset.univ) (t := img)
-    (g := fun k : K => H ((), k, .inl r))
-    (fun k _ => Finset.mem_image_of_mem _ (Finset.mem_univ k)),
-    ← nsmul_one img.card, ← Finset.sum_const]
-  refine Finset.sum_le_sum fun c hc => ?_
-  obtain ⟨k0, _, hk0⟩ := Finset.mem_image.mp hc
-  have hex : ∃ k : K, H ((), k, .inl r) = c := ⟨k0, hk0⟩
-  have hmem : Classical.choose hex ∈ Finset.univ.filter (fun k : K => H ((), k, .inl r) = c) :=
-    Finset.mem_filter.mpr ⟨Finset.mem_univ _, Classical.choose_spec hex⟩
-  have hval : (if H ((), Classical.choose hex,
-          .inr (r, H ((), Classical.choose hex, .inl r) + (fun _ : Fin n => true))) =
-        unsaltedAETable H (r, H ((), Classical.choose hex, .inl r)) then (1 : ℝ) else 0) = 1 := by
-    simp only [Classical.choose_spec hex, unsaltedAETable, Function.extend_def, dite_eq_left hex,
-      ↓reduceIte]
-  calc (1 : ℝ) = if H ((), Classical.choose hex,
-          .inr (r, H ((), Classical.choose hex, .inl r) + (fun _ : Fin n => true))) =
-        unsaltedAETable H (r, H ((), Classical.choose hex, .inl r)) then (1 : ℝ) else 0 :=
-        hval.symm
-    _ ≤ ∑ k ∈ Finset.univ.filter (fun k : K => H ((), k, .inl r) = c),
-        if H ((), k, .inr (r, H ((), k, .inl r) + (fun _ : Fin n => true))) =
-          unsaltedAETable H (r, H ((), k, .inl r)) then (1 : ℝ) else 0 :=
-      Finset.single_le_sum
-        (f := fun k : K =>
-          if H ((), k, .inr (r, H ((), k, .inl r) + (fun _ : Fin n => true))) =
-            unsaltedAETable H (r, H ((), k, .inl r)) then (1 : ℝ) else 0)
-        (fun _ _ => by positivity) hmem
-
 private theorem unsaltedAE_avg_table_hit_ge {K N : Type} {n : ℕ}
     [Fintype K] [Nonempty K] [DecidableEq K] [Fintype N] [Nonempty N] [DecidableEq N]
     [Fintype (SaltedAEDomain Unit K N n → BitString n)] :
@@ -213,13 +143,12 @@ private theorem unsaltedAE_avg_table_hit_ge {K N : Type} {n : ℕ}
       (uniformOracle (SaltedAEDomain Unit K N n) (BitString n) H).toReal *
         ((Finset.univ.image fun k : K => H ((), k, .inl r)).card : ℝ) =
       (2 ^ n : ℝ) * (1 - (1 - 1 / (2 ^ n : ℝ)) ^ Fintype.card K) := by
-    simp_rw [show ∀ H : SaltedAEDomain Unit K N n → BitString n,
-      ((Finset.univ.image fun k : K => H ((), k, .inl r)).card : ℝ) =
-        ∑ c : BitString n, if ∃ k : K, H ((), k, .inl r) = c then (1 : ℝ) else 0 from by simp,
-      Finset.mul_sum]
-    rw [Finset.sum_comm]
-    simp_rw [prob_hit_pad_eq r, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-    simp [BitString]
+    let e : K ↪ SaltedAEDomain Unit K N n :=
+      ⟨fun k => ((), k, .inl r), fun _ _ h => by simpa using h⟩
+    have h := expected_image_card_uniformOracle (R := BitString n) e
+    simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
+      Nat.cast_ofNat] at h
+    convert h
   have hswap : ∑ H : SaltedAEDomain Unit K N n → BitString n,
       (uniformOracle (SaltedAEDomain Unit K N n) (BitString n) H).toReal *
         ((Fintype.card N : ℝ)⁻¹ * ∑ r : N, (Fintype.card K : ℝ)⁻¹ * ∑ k : K,
@@ -246,7 +175,11 @@ private theorem unsaltedAE_avg_table_hit_ge {K N : Type} {n : ℕ}
   rw [hlhs, hswap]
   exact mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun r _ =>
     mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun H _ =>
-      mul_le_mul_of_nonneg_left (unsaltedAE_img_card_le H r) ENNReal.toReal_nonneg) (by positivity))
+      mul_le_mul_of_nonneg_left
+        (image_card_le_sum_extend (fun k : K => H ((), k, .inl r))
+          (fun k c => H ((), k, .inr (r, c + (fun _ : Fin n => true))))
+          (fun _ _ => false))
+        ENNReal.toReal_nonneg) (by positivity))
     (by positivity)
 
 private theorem body_add_ones_ne {n : ℕ} (hn : 0 < n) (c : BitString n) :
@@ -279,7 +212,8 @@ public theorem succProbability_unsaltedAE_intCtxt_ge {K N : Type} {n S : ℕ} (h
                 unsaltedAETable H (r, H ((), k, .inl r)) then (1 : ℝ) else 0 := by
       rw [saltedAEIntCtxtLoop]
       simp only [unsaltedAETableAdversary, run_bind, pure_bind, run_sample, run_query,
-        saltedAE_prob_unif_bind]
+        ProbComp.probability_bind, ProbComp.eval_uniform,
+        Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul]
       congr 1
       refine Finset.sum_congr rfl fun (r : N) _ => ?_
       rw [Function.leftInverse_invFun (unsaltedAEEmb hS).injective (unsaltedAETable H)]
@@ -291,12 +225,13 @@ public theorem succProbability_unsaltedAE_intCtxt_ge {K N : Type} {n S : ℕ} (h
           unsaltedAETable H (r, H ((), k, .inl r)) <;>
         simp [h, h0, h1ne0, saltedAEIntCtxtLoop]
     unfold saltedAEIntCtxtExp
-    simp only [run_bind, run_sample, saltedAE_prob_unif_bind, Fintype.card_unique, Nat.cast_one,
+    simp only [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
+      Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_unique, Nat.cast_one,
       inv_one, one_mul, Finset.univ_unique, PUnit.default_eq_unit, Finset.sum_singleton, hrun,
       Finset.mul_sum]
     rw [Finset.sum_comm]
     exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
-  rw [Game.coe_succProbability, saltedAEIntCtxtGame, saltedAE_airomGame_congr_decEq _ d, airomGame,
+  rw [Game.coe_succProbability, saltedAEIntCtxtGame, airomGame_congr_decEq _ d, airomGame,
     Probability.PMF.bind_apply_toReal]
   simp_rw [hwin]
   exact unsaltedAE_avg_table_hit_ge (K := K) (N := N) (n := n)
@@ -321,7 +256,8 @@ private theorem unsaltedAE_ccaReal_win {K N : Type} {n S : ℕ} (hn : 0 < n)
               unsaltedAETable H (r, H ((), k, .inl r)) then (1 : ℝ) else 0 := by
     rw [saltedAECcaRealLoop]
     simp only [unsaltedAETableAdversary, run_bind, pure_bind, run_sample, run_query,
-      saltedAE_prob_unif_bind]
+      ProbComp.probability_bind, ProbComp.eval_uniform,
+      Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul]
     congr 1
     refine Finset.sum_congr rfl fun (r : N) _ => ?_
     rw [Function.leftInverse_invFun (unsaltedAEEmb hS).injective (unsaltedAETable H)]
@@ -333,9 +269,9 @@ private theorem unsaltedAE_ccaReal_win {K N : Type} {n S : ℕ} (hn : 0 < n)
         unsaltedAETable H (r, H ((), k, .inl r)) <;>
       simp [h, h0, h1ne0, saltedAECcaRealLoop]
   unfold saltedAECcaRealExp
-  simp only [run_bind, run_sample, saltedAE_prob_unif_bind, Fintype.card_unique, Nat.cast_one,
-    inv_one, one_mul, Finset.univ_unique, PUnit.default_eq_unit, Finset.sum_singleton, hrun,
-    Finset.mul_sum]
+  simp only [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
+    Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_unique, Nat.cast_one, inv_one,
+    one_mul, Finset.univ_unique, PUnit.default_eq_unit, Finset.sum_singleton, hrun, Finset.mul_sum]
   rw [Finset.sum_comm]
   exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
 
@@ -354,13 +290,13 @@ public theorem advantage_unsaltedAE_indCca_ge {K N : Type} {n S : ℕ} (hn : 0 <
   let : Fintype (SaltedAEDomain Unit K N n → BitString n) := Pi.instFintype
   have hideal : (Game.succProbability (saltedAECcaIdealGame (Salt := Unit) 2
       (unsaltedAETableAdversary (K := K) (N := N) (n := n) hS)) : ℝ) = 0 := by
-    rw [Game.coe_succProbability, saltedAECcaIdealGame, saltedAE_airomGame_congr_decEq _ d,
+    rw [Game.coe_succProbability, saltedAECcaIdealGame, airomGame_congr_decEq _ d,
       airomGame, Probability.PMF.bind_apply_toReal]
     refine Finset.sum_eq_zero fun H _ => mul_eq_zero_of_right _ ?_
     unfold saltedAECcaIdealExp saltedAECcaIdealLoop unsaltedAETableAdversary
     simp [saltedAECcaIdealLoop, run_bind, run_sample]
   rw [Game.coe_advantage, hideal, sub_zero, abs_of_nonneg (NNReal.coe_nonneg _),
-    Game.coe_succProbability, saltedAECcaRealGame, saltedAE_airomGame_congr_decEq _ d, airomGame,
+    Game.coe_succProbability, saltedAECcaRealGame, airomGame_congr_decEq _ d, airomGame,
     Probability.PMF.bind_apply_toReal]
   simp_rw [unsaltedAE_ccaReal_win hn hS]
   exact unsaltedAE_avg_table_hit_ge (K := K) (N := N) (n := n)

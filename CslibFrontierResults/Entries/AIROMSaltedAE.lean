@@ -13,22 +13,6 @@ import CslibFrontier.Crypto.Models.AIROM.SaltedAE
 # Collected results: Salted random-oracle Encrypt-then-MAC AE in AI-ROM and BF-ROM
 -/
 
-register_result "airom-salted-ae-defs" where
-  title := "Correctness of domain-separated salted random-oracle Encrypt-then-MAC AE"
-  topic := "cryptography"
-  original := true
-  sources := []
-  theorems := [
-    Cslib.Crypto.AIROM.saltedAE_dec_enc
-  ]
-  review := .recorded
-  scope := "Library-original formulation of domain-separated, nonce-randomized, salted \
-    random-oracle Encrypt-then-MAC authenticated encryption in \
-    CslibFrontier.Crypto.Models.AIROM.SaltedAE.Defs. A single salted random oracle \
-    H : Salt x K x (N + N x BitString n) -> BitString n supplies a one-time encryption pad \
-    H(a, k, inl r) and a MAC tag H(a, k, inr (r, c)). Encryption computes c = m + pad and outputs \
-    (r, c, tag); decryption verifies tag before returning some (c + pad) (saltedAE_dec_enc)."
-
 register_result "airom-salted-ae-int-ctxt" where
   title := "BF-ROM and AI-ROM INT-CTXT security of salted random-oracle Encrypt-then-MAC AE"
   topic := "cryptography"
@@ -39,12 +23,19 @@ register_result "airom-salted-ae-int-ctxt" where
     Cslib.Crypto.AIROM.airom_saltedAE_intCtxt_le,
     Cslib.Crypto.AIROM.negligible_airom_saltedAE_intCtxt
   ]
+  corollaries := [
+    Cslib.Crypto.AIROM.saltedAE_dec_enc
+  ]
   review := .recorded
-  scope := "Library-original proof of ciphertext integrity (INT-CTXT) for salted random-oracle \
-    Encrypt-then-MAC in CslibFrontier.Crypto.Models.AIROM.SaltedAE.IntCtxt. By planting an \
+  scope := "Library-original formulation and ciphertext-integrity (INT-CTXT) proof for \
+    domain-separated, nonce-randomized, salted random-oracle Encrypt-then-MAC in \
+    CslibFrontier.Crypto.Models.AIROM.SaltedAE.{Defs,IntCtxt}. A single salted random oracle \
+    H : Salt x K x (N + N x BitString n) -> BitString n supplies a one-time encryption pad \
+    H(a, k, inl r) and a MAC tag H(a, k, inr (r, c)) (saltedAE_dec_enc). By planting an \
     independent uniform slice f on (a, k) whenever (a, k) avoids O.fixed and bounding key-hit \
-    probability via saltedAEFlagKeyOracle, bfrom_saltedAE_intCtxt_le proves the concrete BF-ROM \
-    bound P / (|Salt| * |K|) + q * T / |K| + q / 2 ^ n. Lifting via airom_to_bfrom_search_of_le \
+    probability via flagKeyOracle from CslibFrontier.Crypto.Models.AIROM.SaltedSlice, \
+    bfrom_saltedAE_intCtxt_le proves the concrete BF-ROM bound \
+    P / (|Salt| * |K|) + q * T / |K| + q / 2 ^ n. Lifting via airom_to_bfrom_search_of_le \
     yields airom_saltedAE_intCtxt_le (valid unconditionally for all real slack) and the asymptotic \
     corollary negligible_airom_saltedAE_intCtxt."
 

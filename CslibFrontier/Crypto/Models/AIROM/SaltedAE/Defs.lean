@@ -9,15 +9,13 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
 public import CslibFrontier.Foundations.Data.BitString.Basic
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
 # Salted Random-Oracle Encrypt-then-MAC AE: Definitions and Query Bounds
 
 This module defines the domain-separated, nonce-randomized, salted random-oracle Encrypt-then-MAC
 authenticated encryption scheme, its adaptive `INT-CTXT`, `IND$-CPA`, and `IND-CCA` experiments and
-`AI-ROM` games, and the shared `ProbComp` induction and query-bound helpers used by
+`AI-ROM` games, and the query-bound helpers used by
 `CslibFrontier.Crypto.Models.AIROM.SaltedAE.IntCtxt` and
 `CslibFrontier.Crypto.Models.AIROM.SaltedAE.IndCpa`.
 
@@ -36,8 +34,8 @@ outputting `(r, c, tag)`. Decryption verifies `tag` before returning `some (c + 
   `Cslib.Crypto.AIROM.saltedAEDec`: domain-separated salted Encrypt-then-MAC scheme.
 * `Cslib.Crypto.AIROM.SaltedAEQuery`, `Cslib.Crypto.AIROM.SaltedAEReply`,
   `Cslib.Crypto.AIROM.SaltedAEOnline`, `Cslib.Crypto.AIROM.SaltedAEAdversary`,
-  `Cslib.Crypto.AIROM.embedSaltedAECpaOnline`, `Cslib.Crypto.AIROM.embedSaltedAECpa`: adaptive
-  encryption/decryption interface and `enc`-only embedding.
+  `Cslib.Crypto.AIROM.embedSaltedAECpaOnline`: adaptive encryption/decryption interface and
+  `enc`-only online embedding.
 * `Cslib.Crypto.AIROM.saltedAEIntCtxtLoop`, `Cslib.Crypto.AIROM.saltedAEIntCtxtExp`,
   `Cslib.Crypto.AIROM.saltedAEIntCtxtGame`: adaptive `INT-CTXT` experiment and `AI-ROM` game.
 * `Cslib.Crypto.AIROM.saltedAECcaRealLoop`, `Cslib.Crypto.AIROM.saltedAECcaIdealLoop`,
@@ -129,13 +127,6 @@ public abbrev SaltedAEAdversary (Salt K N State : Type) (n S : ℕ) : Type :=
         ((BitString n × State) ⊕ Bool)) : SaltedAEOnline Salt K N State n := fun c =>
   B (c.1, c.2.bind fun p => match p.2 with | .inl ct => some (p.1, ct) | .inr _ => none) >>=
     fun | .inl (m, st') => pure (.inl (.enc m st')) | .inr b => pure (.inr b)
-
-/-- Embed an encryption-only (`IND$-CPA`) `AI-ROM` adversary into `SaltedAEAdversary`. -/
-@[expose] public def embedSaltedAECpa {Salt K N State : Type} {n S : ℕ}
-    (A : AIROMAdversary (SaltedAEDomain Salt K N n) (BitString n) S
-      (Salt × Option (State × SaltedAECiphertext N n)) ((BitString n × State) ⊕ Bool)) :
-    SaltedAEAdversary Salt K N State n S :=
-  ⟨A.preprocess, fun σ => embedSaltedAECpaOnline (A.online σ)⟩
 
 /-- Adaptive `r`-query `INT-CTXT` loop: `enc m` returns a fresh-nonce encryption and logs it, and
 `dec ct` always returns `none` while latching `won` when `ct` is unlogged with a valid tag. -/
@@ -279,102 +270,14 @@ and `dec ct` returns `none` if `ct` is logged and `saltedAEDec` otherwise. -/
       (Salt × Option (State × SaltedAECiphertext N n)) ((BitString n × State) ⊕ Bool)) : Game :=
   open scoped Classical in airomGame (saltedAECpaIdealExp q) A
 
-/-! ### Shared `ProbComp` Induction and Query-Bound Helpers -/
-
-/-- Expand a uniform finite sample bound to a Boolean continuation. -/
-public theorem saltedAE_prob_unifFin_bind {m : ℕ} (cont : Fin (m + 1) → ProbComp Bool) :
-    Pr[(OracleComp.query m >>= cont : ProbComp Bool)] =
-      ((m + 1 : ℕ) : ℝ)⁻¹ * ∑ a : Fin (m + 1), Pr[cont a] := by
-  change Pr[(ProbComp.unifFin m >>= cont)] = _
-  rw [ProbComp.probability_bind]
-  simp only [ProbComp.eval_unifFin, Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_fin]
-  rw [← Finset.mul_sum]
-
-/-- Expand a uniform `Fintype` sample bound to a Boolean continuation. -/
-public theorem saltedAE_prob_unif_bind {α : Type} [Fintype α] [Nonempty α]
-    (cont : α → ProbComp Bool) :
-    Pr[($ᵗ α) >>= cont] = (Fintype.card α : ℝ)⁻¹ * ∑ a : α, Pr[cont a] := by
-  rw [ProbComp.probability_bind]
-  simp only [ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal]
-  rw [← Finset.mul_sum]
-
-/-- Constant-probability law for `ProbComp.bind` without requiring `Fintype` on the input. -/
-public theorem saltedAE_prob_bind_eq_const {α : Type} (p : ProbComp α) (f : α → ProbComp Bool)
-    {c : ℝ} (h : ∀ v, Pr[f v] = c) : Pr[p >>= f] = c := by
-  induction p using OracleComp.induction with
-  | pure v => simpa using h v
-  | query_bind m cont ih =>
-    rw [show PFunctor.FreeM.bind (OracleComp.query m) cont >>= f =
-        OracleComp.query m >>= fun a => cont a >>= f from bind_assoc (m := ProbComp) _ _ _,
-      saltedAE_prob_unifFin_bind]
-    simp_rw [ih]
-    rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-      inv_mul_cancel_left₀ (by positivity)]
-
-/-- Monotonicity of `ProbComp.bind` without requiring `Fintype` on the input. -/
-public theorem saltedAE_prob_bind_le_bind {α : Type} (p : ProbComp α) (f g : α → ProbComp Bool)
-    (h : ∀ v, Pr[f v] ≤ Pr[g v]) : Pr[p >>= f] ≤ Pr[p >>= g] := by
-  rw [ProbComp.eval_bind, ProbComp.eval_bind]
-  exact ENNReal.toReal_mono (PMF.apply_ne_top _ _)
-    (Probability.PMF.bind_apply_mono_on_support (ProbComp.eval p) true fun v _ =>
-      (ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp (h v))
-
-/-- Pointwise difference bound under `ProbComp.bind` without requiring `Fintype` on the input. -/
-public theorem saltedAE_abs_prob_bind_sub_le {α : Type} (p : ProbComp α)
-    (f g e : α → ProbComp Bool) (h : ∀ v, |Pr[f v] - Pr[g v]| ≤ Pr[e v]) :
-    |Pr[p >>= f] - Pr[p >>= g]| ≤ Pr[p >>= e] := by
-  induction p using OracleComp.induction with
-  | pure v => simpa using h v
-  | query_bind m cont ih =>
-    rw [show PFunctor.FreeM.bind (OracleComp.query m) cont >>= f =
-        OracleComp.query m >>= fun a => cont a >>= f from bind_assoc (m := ProbComp) _ _ _,
-      show PFunctor.FreeM.bind (OracleComp.query m) cont >>= g =
-        OracleComp.query m >>= fun a => cont a >>= g from bind_assoc (m := ProbComp) _ _ _,
-      show PFunctor.FreeM.bind (OracleComp.query m) cont >>= e =
-        OracleComp.query m >>= fun a => cont a >>= e from bind_assoc (m := ProbComp) _ _ _,
-      saltedAE_prob_unifFin_bind, saltedAE_prob_unifFin_bind, saltedAE_prob_unifFin_bind,
-      ← mul_sub, abs_mul, abs_of_nonneg (by positivity), ← Finset.sum_sub_distrib]
-    exact mul_le_mul_of_nonneg_left
-      ((Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun a _ => ih a)) (by positivity)
-
-/-- Support-wise congruence for `ProbComp.bind` without requiring `Fintype` on the input. -/
-public theorem saltedAE_prob_bind_congr_support {α : Type} (p : ProbComp α)
-    (f g : α → ProbComp Bool) (h : ∀ v ∈ (ProbComp.eval p).support, Pr[f v] = Pr[g v]) :
-    Pr[p >>= f] = Pr[p >>= g] := by
-  rw [ProbComp.eval_bind, ProbComp.eval_bind]
-  exact le_antisymm
-    (ENNReal.toReal_mono (PMF.apply_ne_top _ _)
-      (Probability.PMF.bind_apply_mono_on_support (ProbComp.eval p) true fun v hv =>
-        (ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
-          (h v hv).le))
-    (ENNReal.toReal_mono (PMF.apply_ne_top _ _)
-      (Probability.PMF.bind_apply_mono_on_support (ProbComp.eval p) true fun v hv =>
-        (ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
-          (h v hv).symm.le))
-
-/-- Absolute difference of two `ProbComp Bool` acceptance probabilities is at most `1`. -/
-public theorem saltedAE_abs_prob_sub_le_one (p q : ProbComp Bool) : |Pr[p] - Pr[q]| ≤ 1 := by
-  have hp : 0 ≤ Pr[p] := ENNReal.toReal_nonneg
-  have hq : 0 ≤ Pr[q] := ENNReal.toReal_nonneg
-  exact abs_sub_le_iff.mpr
-    ⟨by linarith [Probability.PMF.toReal_apply_le_one (ProbComp.eval p) true],
-      by linarith [Probability.PMF.toReal_apply_le_one (ProbComp.eval q) true]⟩
-
-/-- `airomGame` is independent of the choice of `DecidableEq D` instance. -/
-public theorem saltedAE_airomGame_congr_decEq {D R γ α : Type} [Fintype D] [Fintype R] [Nonempty R]
-    {S : ℕ} (d₁ d₂ : DecidableEq D)
-    (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
-    (A : AIROMAdversary D R S γ α) :
-    @airomGame D R γ α _ d₁ _ _ S exp A = @airomGame D R γ α _ d₂ _ _ S exp A := by
-  cases Subsingleton.elim d₁ d₂
-  rfl
+/-! ### Query-Bound Helpers -/
 
 section QueryBounds
 
 variable {Salt K N State : Type} {n q T : ℕ}
 
 /-- Query bound for the adaptive `INT-CTXT` loop. -/
-public theorem isQueryBounded_saltedAEIntCtxtLoop [Fintype N] [Nonempty N]
+private theorem isQueryBounded_saltedAEIntCtxtLoop [Fintype N] [Nonempty N]
     (a : Salt) (k : K) {B : SaltedAEOnline Salt K N State n} (hB : ∀ c, (B c).IsQueryBounded T) :
     ∀ (r : ℕ) (log : List (SaltedAECiphertext N n))
       (st : Option (State × SaltedAEReply N n)) (won : Bool),
@@ -408,7 +311,7 @@ public theorem isQueryBounded_saltedAEIntCtxtExp [Fintype Salt] [Nonempty Salt] 
       isQueryBounded_saltedAEIntCtxtLoop a k hB q [] none false
 
 /-- Query bound for the adaptive real `IND-CCA` loop. -/
-public theorem isQueryBounded_saltedAECcaRealLoop [Fintype N] [Nonempty N]
+private theorem isQueryBounded_saltedAECcaRealLoop [Fintype N] [Nonempty N]
     (a : Salt) (k : K) {B : SaltedAEOnline Salt K N State n} (hB : ∀ c, (B c).IsQueryBounded T) :
     ∀ (r : ℕ) (log : List (SaltedAECiphertext N n)) (st : Option (State × SaltedAEReply N n)),
       (saltedAECcaRealLoop a k B r log st).IsQueryBounded ((r + 1) * (T + 2))
@@ -441,7 +344,7 @@ public theorem isQueryBounded_saltedAECcaRealLoop [Fintype N] [Nonempty N]
           · exact (isQueryBounded_saltedAECcaRealLoop a k hB r' log _).mono (by omega)
 
 /-- Query bound for the adaptive ideal `IND-CCA` loop. -/
-public theorem isQueryBounded_saltedAECcaIdealLoop [Fintype N] [Nonempty N]
+private theorem isQueryBounded_saltedAECcaIdealLoop [Fintype N] [Nonempty N]
     (a : Salt) {B : SaltedAEOnline Salt K N State n} (hB : ∀ c, (B c).IsQueryBounded T) :
     ∀ (r : ℕ) (st : Option (State × SaltedAEReply N n)),
       (saltedAECcaIdealLoop a B r st).IsQueryBounded ((r + 1) * (T + 2))
