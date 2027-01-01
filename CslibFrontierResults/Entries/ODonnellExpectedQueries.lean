@@ -1,0 +1,30 @@
+/-
+Copyright (c) 2027 Dave Golland. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Dave Golland
+-/
+
+module
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Computability.DecisionTree.ExpectedQueries
+
+/-!
+# Collected results: expected queries versus decision-tree size
+-/
+
+register_result "odonnell-decision-tree-expected-queries" where
+  title := "A size-s decision tree queries at most log₂ s distinct coordinates in expectation"
+  topic := "decision trees"
+  sources := [
+    { paper := ODonnell2014, theorem := "Exercise 8.43",
+      locator := "arXiv:2105.10386v1, §8.7, printed and PDF p. 243" }
+  ]
+  theorems := [Cslib.DecisionTree.expect_card_queries_le_logb_leafCount]
+  scope := "For every deterministic decision tree on a finite Boolean cube, the mean number of \
+    distinct coordinates queried on a uniform input (Definition 8.62, p. 230) is at most the \
+    base-two logarithm of the total leaf count (Definition 3.14, p. 74). Definition 3.13 (p. 73) \
+    forbids querying a coordinate twice on a root-to-leaf path and uses real leaf labels. Here \
+    repeated queries and arbitrary leaf labels are allowed, and unreachable leaves count toward \
+    size. The proof cancels each reachable path's probability against the exponential of its \
+    distinct query count and applies Jensen's inequality."
