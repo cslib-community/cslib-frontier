@@ -19,13 +19,14 @@ This module defines a salted random-oracle Diffie-Hellman Strong Designated-Veri
 (SDVS) scheme over a `ZMod qMod`-module `(G, g)` (following the shared-DH designated-verifier
 paradigm of Jakobsson-Sako-Impagliazzo and Saeednia-Kremer-Markowitch):
 
-* Signer key pair `(skS, pkS)` with `skS : ZMod qMod` and `pkS = skS • g`.
-* Verifier key pair `(skV, pkV)` with `skV : ZMod qMod` and `pkV = skV • g`.
-* Shared Diffie-Hellman key `dh = skS • pkV = skV • pkS = (skS * skV) • g`.
+* Signer key pair `(skS, pkS)` with `skS : ZMod qMod` and `pkS = skS smul g`.
+* Verifier key pair `(skV, pkV)` with `skV : ZMod qMod` and `pkV = skV smul g`.
+* Shared Diffie-Hellman key `dh = skS smul pkV = skV smul pkS = (skS * skV) smul g`.
 * Signing under public salt `a : Salt`:
-  `sign g H a skS pkV m = H (a, ⟨skS • g, pkV, skS • pkV⟩, m)`.
-* Verifier-simulated signing: `simSign g H a skV pkS m = H (a, ⟨pkS, skV • g, skV • pkS⟩, m)`.
-* Designated verification: `verify g H a skV pkS m σ = decide (σ = simSign g H a skV pkS m)`.
+  `sign g H a skS pkV m = H (a, <skS smul g, pkV, skS smul pkV>, m)`.
+* Verifier-simulated signing:
+  `simSign g H a skV pkS m = H (a, <pkS, skV smul g, skV smul pkS>, m)`.
+* Designated verification: `verify g H a skV pkS m sig = decide (sig = simSign g H a skV pkS m)`.
 
 We prove exact verification correctness (`verify_sign`) and exact pointwise non-transferability
 (`simSign_eq_sign`), and define the adaptive third-party EUF-CMA unforgeability, DH-slice hitting,
@@ -37,7 +38,7 @@ query-count bounds (adaptive `AI-ROM` non-transferability is proved in
 
 * `Cslib.Crypto.AIROM.SaltedDVS.SaltedDvsSliceKey`, `Cslib.Crypto.AIROM.SaltedDVS.SaltedDVSDomain`:
   structured `(pkSigner, pkVerifier, dhKey)` slice key and RO domain
-  `Salt × SaltedDvsSliceKey G × M`.
+  `Salt x SaltedDvsSliceKey G x M`.
 * `Cslib.Crypto.AIROM.SaltedDVS.sign`, `Cslib.Crypto.AIROM.SaltedDVS.simSign`,
   `Cslib.Crypto.AIROM.SaltedDVS.verify`: signing, designated-verifier simulation, and verification.
 * `Cslib.Crypto.AIROM.SaltedDVS.SaltedDvsChallenge`, `Cslib.Crypto.AIROM.SaltedDVS.SaltedDvsQuery`,
@@ -79,15 +80,15 @@ open scoped NNReal Probability
 
 /-- Structured key-slice coordinate `(pkSigner, pkVerifier, dhKey)` in the SDVS random oracle. -/
 public structure SaltedDvsSliceKey (G : Type) where
-  /-- Signer public key `skS • g`. -/
+  /-- Signer public key `skS smul g`. -/
   pkSigner : G
-  /-- Designated verifier public key `skV • g`. -/
+  /-- Designated verifier public key `skV smul g`. -/
   pkVerifier : G
-  /-- Shared Diffie-Hellman key `skS • pkV = skV • pkS`. -/
+  /-- Shared Diffie-Hellman key `skS smul pkV = skV smul pkS`. -/
   dhKey : G
   deriving DecidableEq
 
-/-- Equivalence between `SaltedDvsSliceKey G` and `G × G × G`. -/
+/-- Equivalence between `SaltedDvsSliceKey G` and `G x G x G`. -/
 @[expose] public def SaltedDvsSliceKey.equivProd (G : Type) :
     SaltedDvsSliceKey G ≃ G × G × G where
   toFun k := (k.pkSigner, k.pkVerifier, k.dhKey)
@@ -101,7 +102,7 @@ public instance SaltedDvsSliceKey.instFintype {G : Type} [Fintype G] :
     Fintype (SaltedDvsSliceKey G) :=
   Fintype.ofEquiv (G × G × G) (SaltedDvsSliceKey.equivProd G).symm
 
-/-- Random oracle domain `Salt × SaltedDvsSliceKey G × M` for salted DH-based SDVS. -/
+/-- Random oracle domain `Salt x SaltedDvsSliceKey G x M` for salted DH-based SDVS. -/
 public abbrev SaltedDVSDomain (Salt G M : Type) : Type :=
   Salt × SaltedDvsSliceKey G × M
 
@@ -124,14 +125,15 @@ public abbrev SaltedDVSDomain (Salt G M : Type) : Type :=
     (a : Salt) (skV : ZMod qMod) (pkS : G) (m : M) : Tag :=
   H (a, ⟨pkS, skV • g, skV • pkS⟩, m)
 
-/-- Designated verification of candidate signature `σ` on `m` using verifier secret key `skV`. -/
+/-- Designated verification of candidate signature `sig` on `m` using verifier secret key `skV`. -/
 @[expose] public def verify {Salt G M Tag : Type} {qMod : ℕ}
     [AddCommGroup G] [Module (ZMod qMod) G] [DecidableEq Tag]
     (g : G) (H : SaltedDVSDomain Salt G M → Tag)
     (a : Salt) (skV : ZMod qMod) (pkS : G) (m : M) (σ : Tag) : Bool :=
   decide (σ = simSign g H a skV pkS m)
 
-/-- Commutativity of scalar Diffie-Hellman key agreement: `skS • (skV • g) = (skS * skV) • g`. -/
+/-- Commutativity of scalar Diffie-Hellman key agreement:
+`skS smul (skV smul g) = (skS * skV) smul g`. -/
 public theorem smul_smul_eq_mul_smul {G : Type} {qMod : ℕ}
     [AddCommGroup G] [Module (ZMod qMod) G] (g : G) (skS skV : ZMod qMod) :
     skS • (skV • g) = (skS * skV) • g :=
@@ -148,8 +150,16 @@ produces the exact same signature as the real signer holding `skS` and `pkV`. -/
     rw [← mul_smul, mul_comm, mul_smul]
   simp only [simSign, sign, hdh]
 
+/-- Querying `H` at `honestSliceKey g skS skV` equals `sign g H a skS (skV smul g) m`. -/
+public theorem oracle_honestSliceKey_eq_sign {Salt G M Tag : Type} {qMod : ℕ}
+    [AddCommGroup G] [Module (ZMod qMod) G]
+    (g : G) (H : SaltedDVSDomain Salt G M → Tag)
+    (a : Salt) (skS skV : ZMod qMod) (m : M) :
+    H (a, honestSliceKey g skS skV, m) = sign g H a skS (skV • g) m := by
+  simp only [honestSliceKey, sign, smul_smul_eq_mul_smul]
+
 /-- **Exact Verification Correctness.** Every honestly generated signature passes designated
-verification under `(skV, skS • g)`. -/
+verification under `(skV, skS smul g)`. -/
 @[simp] public theorem verify_sign {Salt G M Tag : Type} {qMod : ℕ}
     [AddCommGroup G] [Module (ZMod qMod) G] [DecidableEq Tag]
     (g : G) (H : SaltedDVSDomain Salt G M → Tag)
@@ -180,9 +190,9 @@ public inductive SaltedDvsPrfQuery (M State : Type) where
 public structure SaltedDvsChallenge (Salt G Tag State : Type) where
   /-- Public salt. -/
   salt : Salt
-  /-- Signer public key `skS • g`. -/
+  /-- Signer public key `skS smul g`. -/
   pkSigner : G
-  /-- Designated verifier public key `skV • g`. -/
+  /-- Designated verifier public key `skV smul g`. -/
   pkVerifier : G
   /-- Previous adversary state and signature reply, if any. -/
   reply : Option (State × Tag)
@@ -237,7 +247,7 @@ variable {Salt G M Tag State : Type} {qMod : ℕ} [AddCommGroup G] [Module (ZMod
         let σ ← ProbOracleComp.query (a, honestSliceKey g skS skV, m)
         saltedDvsEufLoop g a skS skV B r' (m :: log) (some (st', σ))
 
-/-- Blind adaptive EUF-CMA loop answering signing and verification queries from `f : M → Tag`
+/-- Blind adaptive EUF-CMA loop answering signing and verification queries from `f : M -> Tag`
 without touching `skS`, `skV`, or `dh`. -/
 @[expose] public noncomputable def saltedDvsBlindExecLoop [DecidableEq M] [DecidableEq Tag]
     (a : Salt) (pkS pkV : G) (f : M → Tag) (B : SaltedDvsOnline Salt G M Tag State) :
@@ -265,7 +275,7 @@ without touching `skS`, `skV`, or `dh`. -/
         let σ ← ProbOracleComp.query (a, honestSliceKey g skS skV, m)
         saltedDvsPrfRealLoop g a skS skV B r' (some (st', σ))
 
-/-- Adaptive `r`-signing-query ideal strong DVS pseudorandomness loop using `f : M → Tag`. -/
+/-- Adaptive `r`-signing-query ideal strong DVS pseudorandomness loop using `f : M -> Tag`. -/
 @[expose] public noncomputable def saltedDvsPrfIdealLoop
     (a : Salt) (pkS pkV : G) (f : M → Tag) (B : SaltedDvsPrfOnline Salt G M Tag State) :
     ℕ → Option (State × Tag) → ProbOracleComp (fun _ : SaltedDVSDomain Salt G M => Tag) Bool
@@ -291,7 +301,7 @@ variable [Fintype Salt] [Nonempty Salt]
   saltedDvsEufLoop g a skS skV B q [] none
 
 /-- Adaptive DH-slice hitting experiment for EUF-CMA: simulates signing using a uniform random
-function `f : M → Tag` (without using `skS` or `skV`), logs `B`'s RO queries via `simulateState
+function `f : M -> Tag` (without using `skS` or `skV`), logs `B`'s RO queries via `simulateState
 logHandler`, and accepts iff any logged query lies on slice `(a, honestSliceKey g skS skV)`. -/
 @[expose] public noncomputable def saltedDvsHitExperiment
     [DecidableEq Salt] [DecidableEq G] [Fintype M] [DecidableEq M]
@@ -311,10 +321,10 @@ logHandler`, and accepts iff any logged query lies on slice `(a, honestSliceKey 
     decide (qa = a ∧ qk = honestSliceKey g skS skV)
 
 /-- Query-extraction CDH experiment for EUF-CMA: runs `saltedDvsBlindExecLoop` with a uniform
-simulated signing function `f : M → Tag` while logging RO queries, picks a uniform index
+simulated signing function `f : M -> Tag` while logging RO queries, picks a uniform index
 `i : Fin ((q + 1) * T)` (when `0 < (q + 1) * T`), extracts the `dhKey` field of the `i`-th
-logged query, and accepts iff it equals `(skS * skV) • g`. Returns `false` when `(q + 1) * T = 0`.
--/
+logged query, and accepts iff it equals `(skS * skV) smul g`. Returns `false` when
+`(q + 1) * T = 0`. -/
 @[expose] public noncomputable def saltedDvsExtractCDHExperiment
     [DecidableEq G] [Fintype M] [DecidableEq M] [Fintype Tag] [Nonempty Tag] [DecidableEq Tag]
     (qMod : ℕ) [NeZero qMod] [Module (ZMod qMod) G] (g : G) (q T : ℕ)
@@ -345,7 +355,7 @@ logged query, and accepts iff it equals `(skS * skV) • g`. Returns `false` whe
   saltedDvsPrfRealLoop g a skS skV B q none
 
 /-- Ideal adaptive `q`-signing-query strong DVS pseudorandomness experiment (signing oracle
-replaced by an independent uniform random function `f : M → Tag`). -/
+replaced by an independent uniform random function `f : M -> Tag`). -/
 @[expose] public noncomputable def saltedDvsPrfIdealExperiment
     [Fintype M] [DecidableEq M] [Fintype Tag] [Nonempty Tag]
     (qMod : ℕ) [NeZero qMod] [Module (ZMod qMod) G] (g : G) (q : ℕ)
@@ -453,7 +463,9 @@ public theorem isQueryBounded_saltedDvsBlindExecLoop [DecidableEq M] [DecidableE
   | 0, log, st => by
     unfold saltedDvsBlindExecLoop
     refine ((hB _).bind (m := 0) fun resp => ?_).mono (by simp)
-    cases resp <;> exact .pure _ 0
+    cases resp with
+    | sign _ _ => exact .pure _ 0
+    | forge _ _ => exact .pure _ 0
   | r' + 1, log, st => by
     unfold saltedDvsBlindExecLoop
     have heq : T + (r' + 1) * T = (r' + 2) * T := by ring
@@ -472,7 +484,9 @@ private theorem isQueryBounded_saltedDvsPrfRealLoop {T : ℕ}
   | 0, st => by
     unfold saltedDvsPrfRealLoop
     refine ((hB _).bind (m := 0) fun resp => ?_).mono (by simp)
-    cases resp <;> exact .pure _ 0
+    cases resp with
+    | sign _ _ => exact .pure _ 0
+    | guess _ => exact .pure _ 0
   | r' + 1, st => by
     unfold saltedDvsPrfRealLoop
     have heq : T + (1 + ((r' + 1) * T + r')) = (r' + 2) * T + (r' + 1) := by ring
@@ -493,7 +507,9 @@ public theorem isQueryBounded_saltedDvsPrfIdealLoop {T : ℕ}
   | 0, st => by
     unfold saltedDvsPrfIdealLoop
     refine ((hB _).bind (m := 0) fun resp => ?_).mono (by simp)
-    cases resp <;> exact .pure _ 0
+    cases resp with
+    | sign _ _ => exact .pure _ 0
+    | guess _ => exact .pure _ 0
   | r' + 1, st => by
     unfold saltedDvsPrfIdealLoop
     have heq : T + (r' + 1) * T = (r' + 2) * T := by ring

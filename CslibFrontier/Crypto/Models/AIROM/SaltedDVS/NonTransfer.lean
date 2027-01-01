@@ -17,9 +17,9 @@ Diffie-Hellman Strong Designated-Verifier Signature scheme defined in
 `CslibFrontier.Crypto.Models.AIROM.SaltedDVS.Defs`.
 
 Even when an adaptive `q`-signing-query `(S, T)`-`AI-ROM` distinguisher is given the public salt
-`a`, signer public key `pkS = skS • g`, and the designated verifier's own secret key `skV`,
-real-signer signing queries (`skS • (skV • g)`) and verifier-simulated signing queries
-(`skV • (skS • g)`) induce identical `ProbOracleComp` programs and identical `AI-ROM` game
+`a`, signer public key `pkS = skS smul g`, and the designated verifier's own secret key `skV`,
+real-signer signing queries (`skS smul (skV smul g)`) and verifier-simulated signing queries
+(`skV smul (skS smul g)`) induce identical `ProbOracleComp` programs and identical `AI-ROM` game
 distributions, yielding exact zero distinguishing advantage.
 
 ## Main definitions
@@ -55,7 +55,7 @@ secret key `skVerifier`. -/
 public structure SaltedDvsNonTransferChallenge (Salt G Tag State : Type) (qMod : ℕ) where
   /-- Public salt. -/
   salt : Salt
-  /-- Signer public key `skS • g`. -/
+  /-- Signer public key `skS smul g`. -/
   pkSigner : G
   /-- Designated verifier secret key `skV`. -/
   skVerifier : ZMod qMod
@@ -77,8 +77,8 @@ section NonTransferability
 variable {Salt G M Tag State : Type} {qMod : ℕ} [AddCommGroup G] [Module (ZMod qMod) G]
 
 /-- Adaptive `r`-query non-transferability loop answering signing queries with the real signer
-(`isSim = false`, using `skS • (skV • g)`) or verifier simulator (`isSim = true`, using
-`skV • (skS • g)`), while exposing `(a, skS • g, skV)` to the distinguisher. -/
+(`isSim = false`, using `skS smul (skV smul g)`) or verifier simulator (`isSim = true`, using
+`skV smul (skS smul g)`), while exposing `(a, skS smul g, skV)` to the distinguisher. -/
 @[expose] public noncomputable def saltedDvsNonTransferLoop (g : G) (isSim : Bool)
     (a : Salt) (skS skV : ZMod qMod) (B : SaltedDvsNonTransferOnline Salt G M Tag State qMod) :
     ℕ → Option (State × Tag) → ProbOracleComp (fun _ : SaltedDVSDomain Salt G M => Tag) Bool

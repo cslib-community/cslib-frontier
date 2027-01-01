@@ -28,10 +28,10 @@ This umbrella module re-exports the salted Diffie-Hellman Strong Designated-Veri
   (`saltedDvsNonTransferRealExperiment_eq_sim`, `saltedDvsNonTransferRealGame_eq_sim`,
   `advantage_saltedDvsNonTransfer_eq_zero`) even when exposing `(a, pkS, skV)`.
 * `BFROM`: concrete `(P, T)`-`BF-ROM` adaptive third-party EUF-CMA and strong DVS
-  pseudorandomness reductions (for arbitrary `g` and injective `k ↦ k • g`, in both DH-slice
+  pseudorandomness reductions (for arbitrary `g` and injective `k -> k smul g`, in both DH-slice
   hitting and CDH query-extraction forms), valid unconditionally at all boundaries `P = 0`,
   `q = 0`, `T = 0`, and `|Salt| = 1`.
-* `AIROM`: concrete `(S, T)`-`AI-ROM` bounds (`1 ≤ P`, `0 < slack`), junk-free `S = 0` pure-ROM
+* `AIROM`: concrete `(S, T)`-`AI-ROM` bounds (`1 <= P`, `0 < slack`), junk-free `S = 0` pure-ROM
   corollaries, and sharp `Filter.Eventually` `Negligible` asymptotic lifts.
 * `Separation`: zero-RO-query unsalted (`Salt = Unit`) preprocessing attacks (`1` EUF-CMA forgery
   probability and `1 - 1 / 2 ^ tagLen` PRF advantage), the concrete separation witness (`1` and

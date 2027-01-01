@@ -23,8 +23,8 @@ pseudorandomness reductions from `CslibFrontier.Crypto.Models.AIROM.SaltedDVS.BF
 `(S, T)`-`AI-ROM` adversaries via `Cslib.Crypto.AIROM.airom_to_bfrom_search_of_le`,
 `Cslib.Crypto.AIROM.airom_to_bfrom_distinguish_of_le`, and `AIROM.PolyLift`.
 
-Every concrete presampling bound with `/ (P : ℝ)` requires `hP : 1 ≤ P` and `hslack : 0 < slack`;
-separate junk-free `S = 0` pure-ROM corollaries omit `P` and `slack` entirely.
+Every concrete presampling bound with `/ (P : Real)` requires `hP : 1 <= P` and
+`hslack : 0 < slack`; separate junk-free `S = 0` pure-ROM corollaries omit `P` and `slack` entirely.
 
 **Scope disclosure:** Every `AI-ROM` and asymptotic theorem below is a reduction step conditioned
 on an adversary-indexed `BF-ROM` DH-slice hitting or query-extraction CDH premise (`hHit` / `hCdh`)
@@ -82,7 +82,7 @@ private theorem exp_regime_le_two {S T_exp P : ℕ} {slack : ℝ} (hslack : 0 < 
     _ = 2 := Real.exp_log two_pos
 
 /-- **AI-ROM Salted SDVS Adaptive Third-Party EUF-CMA Bound (arbitrary `g`).**
-Reduction step conditioned on `hHit` over all `P`-bit-fixing oracles (`1 ≤ P`, `0 < slack`). -/
+Reduction step conditioned on `hHit` over all `P`-bit-fixing oracles (`1 <= P`, `0 < slack`). -/
 public theorem airom_saltedDvsEuf_le [DecidableEq Tag] {S q T P : ℕ} (g : G)
     (A : SaltedDvsAdversary Salt G M Tag State S) (hA : A.IsQueryBounded T)
     (hP : 1 ≤ P) {slack ε : ℝ} (hslack : 0 < slack)
@@ -98,8 +98,8 @@ public theorem airom_saltedDvsEuf_le [DecidableEq Tag] {S q T P : ℕ} (g : G)
       rw [← Game.coe_succProbability]
       exact (bfrom_saltedDvsEuf_le g O (A.online σ)).trans (add_le_add le_rfl (hHit O σ))
 
-/-- **AI-ROM Salted SDVS Adaptive Third-Party EUF-CMA Bound (injective `k ↦ k • g`).**
-Reduction step conditioned on `hHit` over all `P`-bit-fixing oracles (`1 ≤ P`, `0 < slack`). -/
+/-- **AI-ROM Salted SDVS Adaptive Third-Party EUF-CMA Bound (injective `k -> k smul g`).**
+Reduction step conditioned on `hHit` over all `P`-bit-fixing oracles (`1 <= P`, `0 < slack`). -/
 public theorem airom_saltedDvsEuf_le_of_injective [DecidableEq Tag] {S q T P : ℕ} (g : G)
     (hg : Function.Injective (fun k : ZMod qMod => k • g))
     (A : SaltedDvsAdversary Salt G M Tag State S) (hA : A.IsQueryBounded T)
@@ -119,7 +119,7 @@ public theorem airom_saltedDvsEuf_le_of_injective [DecidableEq Tag] {S q T P : �
         (add_le_add le_rfl (hHit O σ))
 
 /-- **AI-ROM Salted SDVS EUF-CMA Factor-2 Bound (arbitrary `g`).**
-Specializes `airom_saltedDvsEuf_le` to `((S : ℝ) + slack) * ((q + 1) * (T + 1)) ≤ P`. -/
+Specializes `airom_saltedDvsEuf_le` to `((S : Real) + slack) * ((q + 1) * (T + 1)) <= P`. -/
 public theorem airom_saltedDvsEuf_le_two [DecidableEq Tag] {S q T P : ℕ} (g : G)
     (A : SaltedDvsAdversary Salt G M Tag State S) (hA : A.IsQueryBounded T)
     {slack ε : ℝ} (hslack : 0 < slack)
@@ -137,9 +137,9 @@ public theorem airom_saltedDvsEuf_le_two [DecidableEq Tag] {S q T P : ℕ} (g : 
   exact (airom_saltedDvsEuf_le g A hA hP hslack hHit).trans
     (add_le_add (mul_le_mul_of_nonneg_right hexp (by positivity)) le_rfl)
 
-/-- **AI-ROM Salted SDVS EUF-CMA Factor-2 Bound (injective `k ↦ k • g`).**
+/-- **AI-ROM Salted SDVS EUF-CMA Factor-2 Bound (injective `k -> k smul g`).**
 Specializes `airom_saltedDvsEuf_le_of_injective` to
-`((S : ℝ) + slack) * ((q + 1) * (T + 1)) ≤ P`. -/
+`((S : Real) + slack) * ((q + 1) * (T + 1)) <= P`. -/
 public theorem airom_saltedDvsEuf_le_two_of_injective [DecidableEq Tag] {S q T P : ℕ} (g : G)
     (hg : Function.Injective (fun k : ZMod qMod => k • g))
     (A : SaltedDvsAdversary Salt G M Tag State S) (hA : A.IsQueryBounded T)
@@ -159,7 +159,7 @@ public theorem airom_saltedDvsEuf_le_two_of_injective [DecidableEq Tag] {S q T P
   exact (airom_saltedDvsEuf_le_of_injective g hg A hA hP hslack hHit).trans
     (add_le_add (mul_le_mul_of_nonneg_right hexp (by positivity)) le_rfl)
 
-/-- **AI-ROM Salted SDVS EUF-CMA Bound (CDH extraction form, injective `k ↦ k • g`).** -/
+/-- **AI-ROM Salted SDVS EUF-CMA Bound (CDH extraction form, injective `k -> k smul g`).** -/
 public theorem airom_saltedDvsEuf_le_cdh_of_injective [DecidableEq Tag] {S q T P : ℕ} (g : G)
     (hg : Function.Injective (fun k : ZMod qMod => k • g))
     (A : SaltedDvsAdversary Salt G M Tag State S) (hA : A.IsQueryBounded T)
@@ -176,7 +176,8 @@ public theorem airom_saltedDvsEuf_le_cdh_of_injective [DecidableEq Tag] {S q T P
     (bfrom_saltedDvsHit_le_extractCDH g O (A.online σ) (hA.online_bounded σ)).trans
       (mul_le_mul_of_nonneg_left (hCdh O σ) (by positivity))
 
-/-- **AI-ROM Salted SDVS EUF-CMA Factor-2 Bound (CDH extraction form, injective `k ↦ k • g`).** -/
+/-- **AI-ROM Salted SDVS EUF-CMA Factor-2 Bound (CDH extraction form,
+injective `k -> k smul g`).** -/
 public theorem airom_saltedDvsEuf_le_two_cdh_of_injective [DecidableEq Tag] {S q T P : ℕ} (g : G)
     (hg : Function.Injective (fun k : ZMod qMod => k • g))
     (A : SaltedDvsAdversary Salt G M Tag State S) (hA : A.IsQueryBounded T)
@@ -244,7 +245,7 @@ public theorem airom_saltedDvsPrf_le {S q T P : ℕ} (g : G)
     A hA hP hslack fun O σ =>
       (bfrom_saltedDvsPrf_le g O (A.online σ)).trans (add_le_add le_rfl (hHit O σ))
 
-/-- **AI-ROM Salted SDVS Adaptive Strong Pseudorandomness Bound (injective `k ↦ k • g`).** -/
+/-- **AI-ROM Salted SDVS Adaptive Strong Pseudorandomness Bound (injective `k -> k smul g`).** -/
 public theorem airom_saltedDvsPrf_le_of_injective {S q T P : ℕ} (g : G)
     (hg : Function.Injective (fun k : ZMod qMod => k • g))
     (A : SaltedDvsPrfAdversary Salt G M Tag State S) (hA : A.IsQueryBounded T)
@@ -358,8 +359,8 @@ variable {Salt G M Tag State : ℕ → Type} {qMod S q T : ℕ → ℕ}
 
 /-- **Asymptotic `AI-ROM` Salted SDVS Adaptive Third-Party EUF-CMA Lift (arbitrary `g`).**
 Positive sufficient hypotheses: `PolynomiallyBounded q`, `PolynomiallyBounded T`,
-`Negligible (S n / |Salt n|)`, `Negligible (1 / |Tag n|)`, `Negligible ε`, eventually
-`(A n).IsQueryBounded (T n)`, and eventually `BF-ROM` hitting probability `≤ ε n` at presampling
+`Negligible (S n / |Salt n|)`, `Negligible (1 / |Tag n|)`, `Negligible eps`, eventually
+`(A n).IsQueryBounded (T n)`, and eventually `BF-ROM` hitting probability `<= eps n` at presampling
 budget `P n = (S n + n + 1) * ((q n + 1) * (T n + 1))`. No redundant `|Salt n|` lower bound. -/
 public theorem negligible_airom_saltedDvsEuf [∀ n, DecidableEq (Tag n)]
     (g : ∀ n, G n) (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
@@ -384,11 +385,12 @@ public theorem negligible_airom_saltedDvsEuf [∀ n, DecidableEq (Tag n)]
       airom_saltedDvsEuf_le_two (g n) (A n) hAn (slack := ((n + 1 : ℕ) : ℝ)) (by positivity)
         (by norm_cast) fun O σ => NNReal.coe_le_coe.mpr (hHitn O σ)
 
-/-- **Asymptotic `AI-ROM` Salted SDVS Adaptive Third-Party EUF-CMA Lift (injective `k ↦ k • g`).**
-Positive sufficient hypotheses: eventually injective `k ↦ k • g n`, `PolynomiallyBounded q`,
+/-- **Asymptotic `AI-ROM` Salted SDVS Adaptive Third-Party EUF-CMA Lift
+(injective `k -> k smul g`).**
+Positive sufficient hypotheses: eventually injective `k -> k smul g n`, `PolynomiallyBounded q`,
 `PolynomiallyBounded T`, `Negligible (S n / (|Salt n| * qMod n ^ 2))`,
-`Negligible (1 / |Tag n|)`, `Negligible ε`, eventually `(A n).IsQueryBounded (T n)`, and
-eventually `BF-ROM` hitting probability `≤ ε n` at
+`Negligible (1 / |Tag n|)`, `Negligible eps`, eventually `(A n).IsQueryBounded (T n)`, and
+eventually `BF-ROM` hitting probability `<= eps n` at
 `P n = (S n + n + 1) * ((q n + 1) * (T n + 1))`. -/
 public theorem negligible_airom_saltedDvsEuf_of_injective [∀ n, DecidableEq (Tag n)]
     (g : ∀ n, G n)
@@ -419,7 +421,7 @@ public theorem negligible_airom_saltedDvsEuf_of_injective [∀ n, DecidableEq (T
         fun O σ => NNReal.coe_le_coe.mpr (hHitn O σ)
 
 /-- **Asymptotic `AI-ROM` Salted SDVS Adaptive Third-Party EUF-CMA Lift (CDH extraction form,
-injective `k ↦ k • g`).** -/
+injective `k -> k smul g`).** -/
 public theorem negligible_airom_saltedDvsEuf_of_cdh_injective [∀ n, DecidableEq (Tag n)]
     (g : ∀ n, G n)
     (hinj : ∀ᶠ n in Filter.atTop, Function.Injective (fun k : ZMod (qMod n) => k • g n))
@@ -487,7 +489,7 @@ public theorem negligible_airom_saltedDvsPrf
     linarith
 
 /-- **Asymptotic `AI-ROM` Salted SDVS Adaptive Strong Pseudorandomness Lift (injective
-`k ↦ k • g`).** Reuses `Cslib.Crypto.AIROM.negligible_of_airom_poly`. -/
+`k -> k smul g`).** Reuses `Cslib.Crypto.AIROM.negligible_of_airom_poly`. -/
 public theorem negligible_airom_saltedDvsPrf_of_injective
     (g : ∀ n, G n)
     (hinj : ∀ᶠ n in Filter.atTop, Function.Injective (fun k : ZMod (qMod n) => k • g n))

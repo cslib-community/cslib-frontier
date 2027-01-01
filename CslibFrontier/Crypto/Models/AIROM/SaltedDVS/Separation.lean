@@ -24,9 +24,9 @@ import Mathlib.Tactic.Positivity
 # Unsalted SDVS Preprocessing Break, Concrete Separation, and Non-Vacuity Witnesses
 
 This module proves that salting is necessary against large preprocessing advice for DH-based Strong
-Designated-Verifier Signatures: when `Salt = Unit` and `|G| * |G| * tagLen ≤ S` (requiring no
-injectivity hypothesis on `k ↦ k • g`), a zero-RO-query preprocessing adversary stores the full
-tag `H ((), ⟨pkS, pkV, dh(pkS, pkV)⟩, m0)` for every `(pkS, pkV) : G × G`:
+Designated-Verifier Signatures: when `Salt = Unit` and `|G| * |G| * tagLen <= S` (requiring no
+injectivity hypothesis on `k -> k smul g`), a zero-RO-query preprocessing adversary stores the full
+tag `H ((), <pkS, pkV, dh(pkS, pkV)>, m0)` for every `(pkS, pkV) : G x G`:
 
 * `unsaltedDvsTableAdversary` forges `m0` in the unsalted EUF-CMA game with exact probability `1`
   using `0` RO queries and `0` signing queries.
@@ -69,7 +69,9 @@ private noncomputable def dhTag {G M : Type} (qMod : ℕ) [AddCommGroup G] [Modu
     (H : SaltedDVSDomain Unit G M → BitString tagLen) (pkS pkV : G) : BitString tagLen :=
   open scoped Classical in
   if h : ∃ skS skV : ZMod qMod, skS • g = pkS ∧ skV • g = pkV then
-    H ((), ⟨pkS, pkV, (h.choose * h.choose_spec.choose) • g⟩, m0)
+    let skS := Classical.choose h
+    let hV := Classical.choose_spec h
+    H ((), ⟨pkS, pkV, (skS * Classical.choose hV) • g⟩, m0)
   else fun _ => false
 
 private theorem dhTag_smul {G M : Type} {qMod tagLen : ℕ}
@@ -78,14 +80,17 @@ private theorem dhTag_smul {G M : Type} {qMod tagLen : ℕ}
     dhTag qMod g m0 H (skS • g) (skV • g) = H ((), honestSliceKey g skS skV, m0) := by
   have hex : ∃ s v : ZMod qMod, s • g = skS • g ∧ v • g = skV • g := ⟨skS, skV, rfl, rfl⟩
   simp only [dhTag, dite_eq_left hex, honestSliceKey]
-  obtain ⟨hs, hv⟩ := hex.choose_spec.choose_spec
-  have hdh : (hex.choose * hex.choose_spec.choose) • g = (skS * skV) • g :=
-    calc (hex.choose * hex.choose_spec.choose) • g
-        = hex.choose • (hex.choose_spec.choose • g) := mul_smul _ _ _
-      _ = hex.choose • (skV • g) := congrArg (hex.choose • ·) hv
-      _ = (hex.choose * skV) • g := (mul_smul _ _ _).symm
-      _ = (skV * hex.choose) • g := by rw [mul_comm]
-      _ = skV • (hex.choose • g) := mul_smul _ _ _
+  let s := Classical.choose hex
+  let hV := Classical.choose_spec hex
+  let v := Classical.choose hV
+  obtain ⟨hs, hv⟩ := Classical.choose_spec hV
+  have hdh : (s * v) • g = (skS * skV) • g :=
+    calc (s * v) • g
+        = s • (v • g) := mul_smul _ _ _
+      _ = s • (skV • g) := congrArg (s • ·) hv
+      _ = (s * skV) • g := (mul_smul _ _ _).symm
+      _ = (skV * s) • g := by rw [mul_comm]
+      _ = skV • (s • g) := mul_smul _ _ _
       _ = skV • (skS • g) := congrArg (skV • ·) hs
       _ = (skS * skV) • g := by rw [← mul_smul, mul_comm]
   rw [hdh]
@@ -120,7 +125,7 @@ private theorem dhTableLookup_advice {G M : Type} [Fintype G] {qMod tagLen S : �
   simp only [Fin.eta, Equiv.symm_apply_apply, dhTag_smul]
 
 /-- Zero-RO-query preprocessing EUF-CMA forger against unsalted (`Salt = Unit`) SDVS storing
-`H ((), ⟨pkS, pkV, dh(pkS, pkV)⟩, m0)` for every `(pkS, pkV) : G × G` in `S ≥ |G|² * tagLen`
+`H ((), <pkS, pkV, dh(pkS, pkV)>, m0)` for every `(pkS, pkV) : G x G` in `S >= |G|^2 * tagLen`
 advice bits (no injectivity hypothesis required). -/
 public noncomputable def unsaltedDvsTableAdversary {G M : Type} [Fintype G] {qMod tagLen S : ℕ}
     [AddCommGroup G] [Module (ZMod qMod) G] (g : G) (m0 : M)
@@ -136,8 +141,8 @@ public noncomputable def unsaltedDvsTableAdversary {G M : Type} [Fintype G] {qMo
     (unsaltedDvsTableAdversary (qMod := qMod) g m0 hS).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0
 
-/-- **Unsalted EUF-CMA Break.** With `S ≥ |G|² * tagLen` advice bits and `0` RO queries,
-`unsaltedDvsTableAdversary` forges `m0` with exact probability `1` for every `q : ℕ`. -/
+/-- **Unsalted EUF-CMA Break.** With `S >= |G|^2 * tagLen` advice bits and `0` RO queries,
+`unsaltedDvsTableAdversary` forges `m0` with exact probability `1` for every `q : Nat`. -/
 public theorem succProbability_unsaltedDvsTableAdversary_eq_one {G M : Type}
     [Fintype G] [DecidableEq G] [Fintype M] [DecidableEq M] {qMod tagLen S : ℕ}
     [AddCommGroup G] [Module (ZMod qMod) G] [NeZero qMod] (g : G) (m0 : M) (q : ℕ)
@@ -167,7 +172,7 @@ public theorem succProbability_unsaltedDvsTableAdversary_eq_one {G M : Type}
   simp [hgame, Game.coe_succProbability]
 
 /-- Zero-RO-query preprocessing PRF distinguisher against unsalted (`Salt = Unit`) SDVS storing
-`H ((), ⟨pkS, pkV, dh(pkS, pkV)⟩, m0)` in `S ≥ |G|² * tagLen` advice bits, querying the signing
+`H ((), <pkS, pkV, dh(pkS, pkV)>, m0)` in `S >= |G|^2 * tagLen` advice bits, querying the signing
 oracle once on `m0`, and comparing against the precomputed entry. -/
 public noncomputable def unsaltedDvsPrfTableAdversary {G M : Type} [Fintype G] {qMod tagLen S : ℕ}
     [AddCommGroup G] [Module (ZMod qMod) G] (g : G) (m0 : M)
@@ -186,7 +191,9 @@ public noncomputable def unsaltedDvsPrfTableAdversary {G M : Type} [Fintype G] {
     (unsaltedDvsPrfTableAdversary (qMod := qMod) g m0 hS).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ c => by
     dsimp only [unsaltedDvsPrfTableAdversary]
-    cases c.reply <;> exact .pure _ 0
+    cases c.reply
+    · exact .pure _ 0
+    · exact .pure _ 0
 
 private theorem unsaltedDvsPrfTable_real_eq_one {G M : Type}
     [Fintype G] [DecidableEq G] [Fintype M] [DecidableEq M] {qMod tagLen S : ℕ}
@@ -258,7 +265,7 @@ private theorem unsaltedDvsPrfTable_ideal_eq {G M : Type}
   rw [Game.coe_succProbability, htrue, ENNReal.toReal_inv, ENNReal.toReal_natCast, one_div]
   norm_cast
 
-/-- **Unsalted Strong DVS PRF Break.** With `S ≥ |G|² * tagLen` advice bits, `0` RO queries, and
+/-- **Unsalted Strong DVS PRF Break.** With `S >= |G|^2 * tagLen` advice bits, `0` RO queries, and
 `q + 1` signing queries, `unsaltedDvsPrfTableAdversary` distinguishes real signatures from a
 uniform random function with exact advantage `1 - 1 / 2 ^ tagLen`. -/
 public theorem advantage_unsaltedDvsPrfTableAdversary_eq {G M : Type}
@@ -279,11 +286,9 @@ public theorem advantage_unsaltedDvsPrfTableAdversary_eq {G M : Type}
 
 /-! ### Concrete Salted-vs-Unsalted Separation Witness -/
 
-private theorem injective_smul_one_3 :
-    Function.Injective (fun k : ZMod 3 => k • (1 : ZMod 3)) := by
-  have h1 : ∀ z : ZMod 3, z • (1 : ZMod 3) = z := by decide
-  intro x y h
-  simpa only [h1] using h
+private theorem injective_smul_one (m : ℕ) :
+    Function.Injective (fun k : ZMod m => k • (1 : ZMod m)) := fun _ _ h => by
+  simpa only [smul_eq_mul, mul_one] using h
 
 private theorem dvs_sep_euf_arith {P : ℕ} {ε adv : ℝ} (hP : (P : ℝ) ≤ 160) (hε : ε ≤ 1 / 64)
     (h : adv ≤ 2 * ((P : ℝ) / ((Fintype.card (BitString 20) : ℝ) * (3 : ℝ) ^ 2) +
@@ -299,14 +304,15 @@ private theorem dvs_sep_euf_arith {P : ℕ} {ε adv : ℝ} (hP : (P : ℝ) ≤ 1
 /-- **Salted vs. Unsalted SDVS Separation Witness.** At `qMod = 3`, `G = ZMod 3`, `g = 1`,
 `M = Bool`, `Tag = BitString 4`, `S = 36`, and `q = 1`:
 1. On `Salt = Unit`, `unsaltedDvsTableAdversary` makes `0` RO queries and forges with exact
-   probability `1` (`≥ 1 / 2`), and `unsaltedDvsPrfTableAdversary` distinguishes with exact
-   advantage `15 / 16` (`≥ 1 / 2`).
+   probability `1` (`>= 1 / 2`), and `unsaltedDvsPrfTableAdversary` distinguishes with exact
+   advantage `15 / 16` (`>= 1 / 2`).
 2. On `Salt = BitString 20`, every `(36, 0)`-`AI-ROM` adversary achieves `< 1 / 4` unconditionally
    in both EUF-CMA and strong DVS PRF, and every `(36, 1)`-`AI-ROM` EUF-CMA adversary with
-   `P = 160` `BF-ROM` hit probability `≤ 1 / 64` achieves `< 1 / 4`. -/
+   `P = 160` `BF-ROM` hit probability `<= 1 / 64` achieves `< 1 / 4`. -/
 public theorem salted_vs_unsalted_dvs_separation :
     (∃ (hS : Fintype.card (ZMod 3) * Fintype.card (ZMod 3) * 4 ≤ 36),
       (unsaltedDvsTableAdversary (qMod := 3) (1 : ZMod 3) false hS).IsQueryBounded 0 ∧
+      (unsaltedDvsPrfTableAdversary (qMod := 3) (1 : ZMod 3) false hS).IsQueryBounded 0 ∧
       (Game.succProbability (saltedDvsEufGame (Salt := Unit) 3 (1 : ZMod 3) 1
         (unsaltedDvsTableAdversary (qMod := 3) (1 : ZMod 3) false hS)) : ℝ) = 1 ∧
       (Game.advantage
@@ -333,6 +339,7 @@ public theorem salted_vs_unsalted_dvs_separation :
         (saltedDvsPrfIdealGame 3 (1 : ZMod 3) 1 A) : ℝ) < 1 / 4) := by
   have hS : Fintype.card (ZMod 3) * Fintype.card (ZMod 3) * 4 ≤ 36 := by simp [ZMod.card]
   refine ⟨⟨hS, isQueryBounded_unsaltedDvsTableAdversary _ _ hS,
+      isQueryBounded_unsaltedDvsPrfTableAdversary _ _ hS,
       succProbability_unsaltedDvsTableAdversary_eq_one _ _ 1 hS, ?_⟩, ?_, ?_, ?_⟩
   · have h := advantage_unsaltedDvsPrfTableAdversary_eq (qMod := 3) (1 : ZMod 3) false 0 hS
     norm_num at h ⊢
@@ -340,17 +347,17 @@ public theorem salted_vs_unsalted_dvs_separation :
   · intro State A hA
     exact dvs_sep_euf_arith (P := 80) (ε := 0) (by norm_num) (by norm_num) <|
       airom_saltedDvsEuf_le_two_of_injective (q := 1) (T := 0) (P := 80) (slack := 4) (ε := 0)
-        (1 : ZMod 3) injective_smul_one_3 A hA (by norm_num) (by norm_num) fun O σ => by
+        (1 : ZMod 3) (injective_smul_one 3) A hA (by norm_num) (by norm_num) fun O σ => by
           rw [succProbability_saltedDvsHitExperiment_eq_zero_of_zero_queries (1 : ZMod 3) O
             (hA.online_bounded σ)]
           simp
   · intro State A hA hHit
     exact dvs_sep_euf_arith (P := 160) (ε := 1 / 64) le_rfl le_rfl <|
       airom_saltedDvsEuf_le_two_of_injective (q := 1) (T := 1) (P := 160) (slack := 4)
-        (ε := 1 / 64) (1 : ZMod 3) injective_smul_one_3 A hA (by norm_num) (by norm_num) hHit
+        (ε := 1 / 64) (1 : ZMod 3) (injective_smul_one 3) A hA (by norm_num) (by norm_num) hHit
   · intro State A hA
     have hb := airom_saltedDvsPrf_le_of_injective (q := 1) (T := 0) (P := 2048) (slack := 4)
-      (ε := 0) (1 : ZMod 3) injective_smul_one_3 A hA (by norm_num) (by norm_num) fun O σ => by
+      (ε := 0) (1 : ZMod 3) (injective_smul_one 3) A hA (by norm_num) (by norm_num) fun O σ => by
         rw [succProbability_saltedDvsPrfHitExperiment_eq_zero_of_zero_queries (1 : ZMod 3) O
           (hA.online_bounded σ)]
         simp
@@ -364,7 +371,7 @@ public theorem salted_vs_unsalted_dvs_separation :
 /-! ### Closed `T = 1` Non-Vacuity Witnesses -/
 
 /-- Concrete `1`-RO-query EUF-CMA online adversary over `ZMod 17` that reads every field of
-`SaltedDvsChallenge`, guesses `dh = 0`, queries `(salt, ⟨pkS, pkV, 0⟩, false)`, and forges. -/
+`SaltedDvsChallenge`, guesses `dh = 0`, queries `(salt, <pkS, pkV, 0>, false)`, and forges. -/
 private noncomputable def probeZeroDhOnline {Salt : Type} :
     SaltedDvsOnline Salt (ZMod 17) Bool (BitString 4) Unit :=
   fun c =>
@@ -380,12 +387,6 @@ private theorem isQueryBounded_probeZeroDhOnline {Salt : Type} :
   cases c.reply
   · exact ((IsQueryBounded.query _).bind (m := 0) fun _ => .pure _ 0).mono (by omega)
   · exact .pure _ 1
-
-private theorem injective_smul_one_17 :
-    Function.Injective (fun k : ZMod 17 => k • (1 : ZMod 17)) := by
-  have h1 : ∀ z : ZMod 17, z • (1 : ZMod 17) = z := by decide
-  intro x y h
-  simpa only [h1] using h
 
 private theorem prob_zero_prod_17_le :
     ((17 : ℝ) ^ 2)⁻¹ * ∑ skS : ZMod 17, ∑ skV : ZMod 17,
@@ -412,7 +413,7 @@ private theorem succProb_probeZeroDh_hit_le {Salt : Type} [Fintype Salt] [Nonemp
       Pr[(((simulateState logHandler
         (saltedDvsBlindExecLoop a (skS • (1 : ZMod 17)) (skV • (1 : ZMod 17)) f
           probeZeroDhOnline 1 [] none)).run []).run fun d => pure (H d)) >>=
-        fun z => pure (z.2.any fun e =>
+        fun z => pure (List.any z.2 fun e =>
           let (qa, qk, _) := e.1
           decide (qa = a ∧ qk = honestSliceKey (1 : ZMod 17) skS skV))] =
       if skS * skV = 0 then 1 else 0 := by
@@ -433,7 +434,7 @@ private theorem succProb_probeZeroDh_hit_le {Salt : Type} [Fintype Salt] [Nonemp
         ∑ f : Bool → BitString 4, Pr[(((simulateState logHandler
           (saltedDvsBlindExecLoop a (skS • (1 : ZMod 17)) (skV • (1 : ZMod 17)) f
             probeZeroDhOnline 1 [] none)).run []).run fun d => pure (H d)) >>=
-          fun z => pure (z.2.any fun e =>
+          fun z => pure (List.any z.2 fun e =>
             let (qa, qk, _) := e.1
             decide (qa = a ∧ qk = honestSliceKey (1 : ZMod 17) skS skV))] =
         if skS * skV = 0 then 1 else 0 := by
@@ -453,7 +454,7 @@ private example :
     (Game.succProbability (bfromGame O (saltedDvsEufExperiment 17 (1 : ZMod 17) 1)
       probeZeroDhOnline) : ℝ) < 1 / 2 := by
   intro O
-  have hb := bfrom_saltedDvsEuf_le_of_injective (q := 1) (1 : ZMod 17) injective_smul_one_17 O
+  have hb := bfrom_saltedDvsEuf_le_of_injective (q := 1) (1 : ZMod 17) (injective_smul_one 17) O
     probeZeroDhOnline
   have hh := succProb_probeZeroDh_hit_le O
   have hSalt : Fintype.card (BitString 8) = 256 := by norm_num [BitString.card]
@@ -463,7 +464,7 @@ private example :
   linarith
 
 /-- Non-vacuity witness 2: closed `T = 1` concrete `AI-ROM` EUF-CMA bound (`S = 4 > 0`,
-`P = 32`, `ε = 2 / 17 > 0`, strictly `< 1 / 2`). -/
+`P = 32`, `eps = 2 / 17 > 0`, strictly `< 1 / 2`). -/
 private example :
     let A : SaltedDvsAdversary (BitString 12) (ZMod 17) Bool (BitString 4) Unit 4 :=
       { preprocess := fun _ _ => false, online := fun _ => probeZeroDhOnline }
@@ -472,7 +473,7 @@ private example :
   have hA : A.IsQueryBounded 1 :=
     AIROMAdversary.isQueryBounded_of_forall fun _ => isQueryBounded_probeZeroDhOnline
   have hb := airom_saltedDvsEuf_le_two_of_injective (q := 1) (T := 1) (P := 32) (slack := 4)
-    (ε := 2 / 17) (1 : ZMod 17) injective_smul_one_17 A hA (by norm_num) (by norm_num)
+    (ε := 2 / 17) (1 : ZMod 17) (injective_smul_one 17) A hA (by norm_num) (by norm_num)
     fun O _ => succProb_probeZeroDh_hit_le O
   have hSalt : Fintype.card (BitString 12) = 4096 := by norm_num [BitString.card]
   have hTag : Fintype.card (BitString 4) = 16 := by norm_num [BitString.card]
@@ -559,7 +560,7 @@ private example :
   intro A
   refine negligible_airom_saltedDvsPrf_of_injective (qMod := fun n => n + 2)
     (fun n => (1 : ZMod (n + 2)))
-    (.of_forall fun n x y h => by simpa [smul_eq_mul] using h)
+    (.of_forall fun n => injective_smul_one (n + 2))
     (PolynomiallyBounded.const 1) (PolynomiallyBounded.const 1) negligible_salt_div_zmod
     (ε := fun _ _ => 0) (fun _ => by negligible) A
     (.of_forall fun n => AIROMAdversary.isQueryBounded_of_forall fun _ c => by
@@ -614,7 +615,7 @@ private example :
     negligible using hle
   refine negligible_airom_saltedDvsEuf_of_injective (qMod := fun n => n + 2)
     (fun n => (1 : ZMod (n + 2)))
-    (.of_forall fun n x y h => by simpa [smul_eq_mul] using h)
+    (.of_forall fun n => injective_smul_one (n + 2))
     (PolynomiallyBounded.const 1) (PolynomiallyBounded.const 1) negligible_salt_div_zmod hTag
     (ε := fun _ => 0) (by negligible) A
     (.of_forall fun n => AIROMAdversary.isQueryBounded_of_forall fun _ _ =>

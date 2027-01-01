@@ -76,7 +76,7 @@ private theorem predHitProb_eq_logHandler
     (prog : ProbOracleComp (fun _ : SaltedDVSDomain Salt G M => Tag) Bool) :
     predHitProb H pred prog =
       Pr[(((simulateState logHandler prog).run []).run fun d => pure (H d)) >>=
-        fun z => pure (z.2.any fun e => pred e.1)] := by
+        fun z => pure (List.any z.2 fun e => pred e.1)] := by
   rw [predHitProb, run_simulateState_logHandler_eq_runLog]
   have hlog := runWith_latchHandler_eq_eval_runLog (fun d => pure (H d)) (fun d _ => pred d) prog
   simp only [ProbComp.eval_pure] at hlog
@@ -173,7 +173,7 @@ private theorem abs_avg_plant_sub_blind_le
     ∑ H, (O.toPMF H).toReal *
       Pr[(ProbOracleComp.sample ($ᵗ (M → Tag)) >>= fun f =>
         (simulateState logHandler (blindP f)).run [] >>= fun z =>
-          pure (z.2.any fun e =>
+          pure (List.any z.2 fun e =>
             let (qa, qk, _) := e.1
             decide (qa = a ∧ qk = k))).run fun d => pure (H d)] := by
   let pred : SaltedDVSDomain Salt G M → Bool := fun (qa, qk, _) => decide (qa = a ∧ qk = k)
@@ -257,16 +257,17 @@ private theorem card_badTriples_le [Fintype Salt] [DecidableEq Salt] [DecidableE
     (O : BitFixingOracle (SaltedDVSDomain Salt G M) Tag P) :
     (Finset.univ.filter fun t : Salt × ZMod qMod × ZMod qMod =>
       let (a, skS, skV) := t
-      (a, skS • g, skV • g) ∈ O.fixed.image fun (a', k', _) =>
-        (a', k'.pkSigner, k'.pkVerifier)).card ≤ P := by
-  let img := O.fixed.image fun (a', k', _) => (a', k'.pkSigner, k'.pkVerifier)
+      (a, skS • g, skV • g) ∈ Finset.image (fun (a', k', _) =>
+        (a', k'.pkSigner, k'.pkVerifier)) O.fixed).card ≤ P := by
+  let img := Finset.image (fun (a', k', _) => (a', k'.pkSigner, k'.pkVerifier)) O.fixed
   let proj : Salt × ZMod qMod × ZMod qMod → Salt × G × G :=
     fun (a, skS, skV) => (a, skS • g, skV • g)
   refine (Finset.card_le_card_of_injOn proj (t := img)
     (fun _ ht => (Finset.mem_filter.mp ht).2)
     fun ⟨a₁, s₁, v₁⟩ _ ⟨a₂, s₂, v₂⟩ _ h => by
       simp only [proj, Prod.mk.injEq] at h
-      exact Prod.ext h.1 (Prod.ext (hg h.2.1) (hg h.2.2))).trans ?_
+      rcases h with ⟨ha, hs, hv⟩
+      exact Prod.ext ha (Prod.ext (hg hs) (hg hv))).trans ?_
   exact Finset.card_image_le.trans O.card_le
 
 private theorem bfrom_euf_of_bad_le
@@ -358,17 +359,17 @@ private theorem log_any_eq_zero_of_zero_queries {α : Type}
     (hp : prog.IsQueryBounded 0)
     (pred : SaltedDVSDomain Salt G M × Tag → Bool) :
     ProbComp.eval (((simulateState logHandler prog).run []).run (fun d => pure (H d)) >>=
-      fun z => pure (z.2.any pred)) true = 0 := by
+      fun z => pure (List.any z.2 pred)) true = 0 := by
   rw [run_simulateState_logHandler_eq_runLog, ProbComp.eval_bind]
   have hmap : ((ProbComp.eval (prog.runLog fun d => pure (H d))).bind fun z =>
-      ProbComp.eval (pure (z.2.any pred))) =
-      (ProbComp.eval (prog.runLog fun d => pure (H d))).map fun z => z.2.any pred := by
+      ProbComp.eval (pure (List.any z.2 pred))) =
+      (ProbComp.eval (prog.runLog fun d => pure (H d))).map fun z => List.any z.2 pred := by
     simp only [ProbComp.eval_pure]
     rfl
   rw [hmap]
   have hle := Probability.PMF.map_true_mono (ProbComp.eval (prog.runLog fun d => pure (H d)))
-    (E := fun z => z.2.any pred) (F := fun _ => false) fun z hz htrue => by
-      have hlen : z.2.length = 0 := Nat.le_zero.mp (hp.length_runLog_le _ z hz)
+    (E := fun z => List.any z.2 pred) (F := fun _ => false) fun z hz htrue => by
+      have hlen : List.length z.2 = 0 := Nat.le_zero.mp (hp.length_runLog_le _ z hz)
       have hnil : z.2 = [] := List.length_eq_zero_iff.mp hlen
       simp [hnil] at htrue
   exact le_antisymm (hle.trans_eq (by simp [PMF.map_apply])) bot_le
@@ -382,12 +383,12 @@ private theorem hit_fiber_le_extractCDH_succ
     let prog := saltedDvsBlindExecLoop a (skS • g) (skV • g) f B q [] none
     let dhOf : SaltedDVSDomain Salt G M × Tag → G := fun ⟨⟨_, qk, _⟩, _⟩ => qk.dhKey
     ProbComp.eval ((((simulateState logHandler prog).run []).run fun d => pure (H d)) >>=
-      fun z => pure (z.2.any fun e =>
+      fun z => pure (List.any z.2 fun e =>
         let (qa, qk, _) := e.1
         decide (qa = a ∧ qk = honestSliceKey g skS skV))) true ≤
     ((Q' + 1 : ℕ) : ℝ≥0∞) * ProbComp.eval ((((simulateState logHandler prog).run [] >>= fun z =>
       ProbOracleComp.sample ($ᵗ Fin (Q' + 1)) >>= fun i =>
-        pure (decide ((z.2.map dhOf).getD i.val 0 = (skS * skV) • g)))).run
+        pure (decide ((List.map dhOf z.2).getD i.val 0 = (skS * skV) • g)))).run
       fun d => pure (H d)) true := by
   intro prog dhOf
   have hprog : prog.IsQueryBounded (Q' + 1) :=
@@ -396,28 +397,29 @@ private theorem hit_fiber_le_extractCDH_succ
     ProbComp.eval_pure]
   rw [run_simulateState_logHandler_eq_runLog]
   refine Probability.PMF.bind_apply_le_mul_bind_apply_on_support _ fun z hz => ?_
-  by_cases hany : z.2.any (fun e =>
+  let dhs := List.map dhOf z.2
+  by_cases hany : List.any z.2 (fun e =>
       let (qa, qk, _) := e.1
       decide (qa = a ∧ qk = honestSliceKey g skS skV)) = true
   · obtain ⟨⟨⟨qa, qk, qm⟩, r⟩, hmem, hpred⟩ := List.any_eq_true.mp hany
     simp only [decide_eq_true_eq] at hpred
-    have hlen : (z.2.map dhOf).length ≤ Q' + 1 := by
-      simpa only [List.length_map] using hprog.length_runLog_le _ z hz
-    have htake : (skS * skV) • g ∈ (z.2.map dhOf).take (Q' + 1) := by
+    have hlen : dhs.length ≤ Q' + 1 := by
+      simpa only [dhs, List.length_map] using hprog.length_runLog_le _ z hz
+    have htake : (skS * skV) • g ∈ dhs.take (Q' + 1) := by
       rw [List.take_of_length_le hlen]
       exact List.mem_map.mpr ⟨((qa, qk, qm), r), hmem, congrArg SaltedDvsSliceKey.dhKey hpred.2⟩
     have hmap : ((PMF.uniformOfFintype (Fin (Q' + 1))).bind fun i =>
-        PMF.pure (decide ((z.2.map dhOf).getD i.val 0 = (skS * skV) • g))) =
+        PMF.pure (decide (dhs.getD i.val 0 = (skS * skV) • g))) =
         ((PMF.uniformOfFintype (Fin (Q' + 1))).map
-          (fun i : Fin (Q' + 1) => (z.2.map dhOf).getD i.val 0)).bind
+          (fun i : Fin (Q' + 1) => dhs.getD i.val 0)).bind
           fun w => PMF.pure (decide (w = (skS * skV) • g)) := by
       rw [PMF.bind_map]
       rfl
     rw [hany, PMF.pure_apply_self, hmap, Probability.PMF.bind_pure_decide_eq_apply_true']
-    exact (ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr (Nat.succ_ne_zero Q'))
-      (ENNReal.natCast_ne_top _)).symm.le.trans <|
-        mul_le_mul_right (Probability.PMF.inv_le_map_uniformOfFintype_getD 0 htake) _
-  · have hf : z.2.any (fun e =>
+    exact le_trans (ge_of_eq (ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr (Nat.succ_ne_zero Q'))
+      (ENNReal.natCast_ne_top _)))
+      (mul_le_mul_right (Probability.PMF.inv_le_map_uniformOfFintype_getD 0 htake) _)
+  · have hf : List.any z.2 (fun e =>
         let (qa, qk, _) := e.1
         decide (qa = a ∧ qk = honestSliceKey g skS skV)) = false :=
       Bool.eq_false_iff.mpr hany
@@ -427,14 +429,14 @@ private theorem hit_fiber_le_extractCDH_succ
 
 private theorem card_badSalts_div_le [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [NeZero qMod] {P : ℕ} (O : BitFixingOracle (SaltedDVSDomain Salt G M) Tag P) :
-    ((((O.fixed.image Prod.fst) ×ˢ
+    ((((Finset.image Prod.fst O.fixed) ×ˢ
         (Finset.univ : Finset (ZMod qMod × ZMod qMod))).card : ℝ) /
       ((Fintype.card Salt : ℝ) * (qMod : ℝ) ^ 2)) ≤ (P : ℝ) / (Fintype.card Salt : ℝ) := by
   have hq_pos : (0 : ℝ) < (qMod : ℝ) := by exact_mod_cast NeZero.pos qMod
   have hS_pos : (0 : ℝ) < (Fintype.card Salt : ℝ) := by
     exact_mod_cast Fintype.card_pos (α := Salt)
-  have hc : ((O.fixed.image Prod.fst) ×ˢ (Finset.univ : Finset (ZMod qMod × ZMod qMod))).card ≤
-      P * qMod ^ 2 := by
+  have hc : ((Finset.image Prod.fst O.fixed) ×ˢ
+      (Finset.univ : Finset (ZMod qMod × ZMod qMod))).card ≤ P * qMod ^ 2 := by
     simp only [Finset.card_product, Finset.card_univ, Fintype.card_prod, ZMod.card, sq]
     exact Nat.mul_le_mul_right _ (Finset.card_image_le.trans O.card_le)
   refine (div_le_div_of_nonneg_right
@@ -461,13 +463,13 @@ public theorem bfrom_saltedDvsEuf_le [DecidableEq Tag] {P q : ℕ} (g : G)
       (P : ℝ) / (Fintype.card Salt : ℝ) +
         1 / (Fintype.card Tag : ℝ) +
         (Game.succProbability (bfromGame O (saltedDvsHitExperiment qMod g q) B) : ℝ) := by
-  let bad := (O.fixed.image Prod.fst) ×ˢ (Finset.univ : Finset (ZMod qMod × ZMod qMod))
+  let bad := (Finset.image Prod.fst O.fixed) ×ˢ (Finset.univ : Finset (ZMod qMod × ZMod qMod))
   have hbd := bfrom_euf_of_bad_le g q O B bad fun a skS skV hnb m hm =>
     hnb (Finset.mem_product.mpr ⟨Finset.mem_image.mpr ⟨(a, honestSliceKey g skS skV, m), hm, rfl⟩,
       Finset.mem_univ _⟩)
   linarith [card_badSalts_div_le (qMod := qMod) O]
 
-/-- **BF-ROM Salted SDVS Adaptive Third-Party EUF-CMA Bound (injective `k ↦ k • g`).**
+/-- **BF-ROM Salted SDVS Adaptive Third-Party EUF-CMA Bound (injective `k -> k smul g`).**
 Charges fixed slices at `P / (|Salt| * qMod ^ 2)`. Valid unconditionally at all boundaries
 `P = 0`, `q = 0`, `T = 0`, and `|Salt| = 1`. -/
 public theorem bfrom_saltedDvsEuf_le_of_injective [DecidableEq Tag] {P q : ℕ} (g : G)
@@ -480,7 +482,8 @@ public theorem bfrom_saltedDvsEuf_le_of_injective [DecidableEq Tag] {P q : ℕ} 
         (Game.succProbability (bfromGame O (saltedDvsHitExperiment qMod g q) B) : ℝ) := by
   let bad := Finset.univ.filter fun t : Salt × ZMod qMod × ZMod qMod =>
     let (a, skS, skV) := t
-    (a, skS • g, skV • g) ∈ O.fixed.image fun (a', k', _) => (a', k'.pkSigner, k'.pkVerifier)
+    (a, skS • g, skV • g) ∈ Finset.image (fun (a', k', _) => (a', k'.pkSigner, k'.pkVerifier))
+      O.fixed
   have hbd := bfrom_euf_of_bad_le g q O B bad fun a skS skV hnb m hm =>
     hnb (Finset.mem_filter.mpr ⟨Finset.mem_univ _,
       Finset.mem_image.mpr ⟨(a, honestSliceKey g skS skV, m), hm, rfl⟩⟩)
@@ -498,13 +501,13 @@ public theorem bfrom_saltedDvsPrf_le {P q : ℕ} (g : G)
       (bfromGame O (saltedDvsPrfIdealExperiment qMod g q) B) : ℝ) ≤
       (P : ℝ) / (Fintype.card Salt : ℝ) +
         (Game.succProbability (bfromGame O (saltedDvsPrfHitExperiment qMod g q) B) : ℝ) := by
-  let bad := (O.fixed.image Prod.fst) ×ˢ (Finset.univ : Finset (ZMod qMod × ZMod qMod))
+  let bad := (Finset.image Prod.fst O.fixed) ×ˢ (Finset.univ : Finset (ZMod qMod × ZMod qMod))
   have hbd := bfrom_prf_of_bad_le g q O B bad fun a skS skV hnb m hm =>
     hnb (Finset.mem_product.mpr ⟨Finset.mem_image.mpr ⟨(a, honestSliceKey g skS skV, m), hm, rfl⟩,
       Finset.mem_univ _⟩)
   linarith [card_badSalts_div_le (qMod := qMod) O]
 
-/-- **BF-ROM Salted SDVS Adaptive Strong Pseudorandomness Bound (injective `k ↦ k • g`).**
+/-- **BF-ROM Salted SDVS Adaptive Strong Pseudorandomness Bound (injective `k -> k smul g`).**
 Valid unconditionally at all boundaries `P = 0`, `q = 0`, `T = 0`, and `|Salt| = 1`. -/
 public theorem bfrom_saltedDvsPrf_le_of_injective {P q : ℕ} (g : G)
     (hg : Function.Injective (fun k : ZMod qMod => k • g))
@@ -516,7 +519,8 @@ public theorem bfrom_saltedDvsPrf_le_of_injective {P q : ℕ} (g : G)
         (Game.succProbability (bfromGame O (saltedDvsPrfHitExperiment qMod g q) B) : ℝ) := by
   let bad := Finset.univ.filter fun t : Salt × ZMod qMod × ZMod qMod =>
     let (a, skS, skV) := t
-    (a, skS • g, skV • g) ∈ O.fixed.image fun (a', k', _) => (a', k'.pkSigner, k'.pkVerifier)
+    (a, skS • g, skV • g) ∈ Finset.image (fun (a', k', _) => (a', k'.pkSigner, k'.pkVerifier))
+      O.fixed
   have hbd := bfrom_prf_of_bad_le g q O B bad fun a skS skV hnb m hm =>
     hnb (Finset.mem_filter.mpr ⟨Finset.mem_univ _,
       Finset.mem_image.mpr ⟨(a, honestSliceKey g skS skV, m), hm, rfl⟩⟩)
@@ -573,7 +577,7 @@ public theorem succProbability_saltedDvsPrfHitExperiment_eq_zero_of_zero_queries
 
 /-- **Black-Box CDH Query-Extraction Bridge.** For any per-round `T`-query EUF-CMA adversary `B`,
 hitting the hidden DH slice `(a, honestSliceKey g skS skV)` has probability at most `((q + 1) * T)`
-times the probability that `saltedDvsExtractCDHExperiment` outputs `(skS * skV) • g`. -/
+times the probability that `saltedDvsExtractCDHExperiment` outputs `(skS * skV) smul g`. -/
 public theorem bfrom_saltedDvsHit_le_extractCDH [DecidableEq Tag] {P q T : ℕ} (g : G)
     (O : BitFixingOracle (SaltedDVSDomain Salt G M) Tag P)
     (B : SaltedDvsOnline Salt G M Tag State) (hB : ∀ c, (B c).IsQueryBounded T) :
@@ -625,7 +629,8 @@ public theorem bfrom_saltedDvsEuf_le_cdh [DecidableEq Tag] {P q T : ℕ} (g : G)
   (bfrom_saltedDvsEuf_le g O B).trans
     (add_le_add le_rfl (bfrom_saltedDvsHit_le_extractCDH g O B hB))
 
-/-- **BF-ROM Salted SDVS Adaptive EUF-CMA Bound (CDH extraction form, injective `k ↦ k • g`).** -/
+/-- **BF-ROM Salted SDVS Adaptive EUF-CMA Bound (CDH extraction form,
+injective `k -> k smul g`).** -/
 public theorem bfrom_saltedDvsEuf_le_cdh_of_injective [DecidableEq Tag] {P q T : ℕ} (g : G)
     (hg : Function.Injective (fun k : ZMod qMod => k • g))
     (O : BitFixingOracle (SaltedDVSDomain Salt G M) Tag P)
