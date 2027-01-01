@@ -25,16 +25,13 @@ register_result "uc-impossibility-apake" where
   original := true
   sources := []
   theorems := [
-    threePasswords_injective,
     avgServerAcceptProb_le_two_div_add_advantage,
     avgServerAcceptProb_le_of_indistinguishableWithin,
     not_emulatesDummyWithin_fapake,
     not_realizesWithin_fapake,
     not_realizes_fapake,
     not_realizes_fapake_of_perfectlyComplete,
-    not_realizes_fapakeUniform_of_perfectlyComplete,
-    not_realizes_cleartextAPAKE_fapakeUniform,
-    not_realizesWithin_cleartextAPAKE_fapakeUniform
+    not_realizes_fapakeUniform_of_perfectlyComplete
   ]
   review := .recorded
   scope := "Original library result (no external theorem claimed; no hardness assumption; \

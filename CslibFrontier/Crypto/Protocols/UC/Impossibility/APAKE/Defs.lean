@@ -21,11 +21,11 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 Defines the plain-model two-party aPAKE protocol class (`PlainAPAKEProtocol`) with independent
 local server (`0`) and client (`1`) machines and no shared setup (no CRS, no random oracle, no
 shared secret state), interactive network schedules (`PlainAPAKESched`), honest server acceptance
-probabilities (`serverAcceptProb`, `avgServerAcceptProb`), the two impossibility environments
+probabilities (`avgServerAcceptProb`), the two impossibility environments
 (`corruptClientEnv` at `C = {1}` and `corruptServerEnv` at any `C` with `1 notin C`), the
-password-independent deterministic spy machines (`fapakeSpyMachine` and `fapakeClientSpyMachine`),
-pointwise and polynomial call budgets, and the perfectly complete cleartext witness
-(`cleartextAPAKE`, `cleartextSched`).
+password-independent deterministic spy machine (`fapakeSpyMachine` parameterized by
+`target : Fin 2`), pointwise and polynomial call budgets, and the perfectly complete cleartext
+witness (`cleartextAPAKE`, `cleartextSched`).
 
 All definitions and results in this module are original library infrastructure supporting
 `CslibFrontier.Crypto.Protocols.UC.Impossibility.APAKE` and
@@ -36,7 +36,7 @@ All definitions and results in this module are original library infrastructure s
 * `PlainAPAKEProtocol` captures arbitrary multi-round, randomized, interactive two-party protocols
   over an adversary-controlled network with strictly isolated local server and client states and no
   shared setup (`ProbComp` initializers and handlers only).
-* Completeness (`serverAcceptProb`, `avgServerAcceptProb`) is measured for the `storePwdFile` +
+* Completeness (`avgServerAcceptProb`) is measured for the `storePwdFile` +
   `serverSession` + `clientSession` flow of `fapake`, checking that server `0` outputs some
   `APAKEOutput.key _` when driven by `sched`.
 * All budgets are call counts (`OracleComp.IsQueryBounded` for total calls and
@@ -54,16 +54,17 @@ All definitions and results in this module are original library infrastructure s
   simulator type for plain-model aPAKE.
 * `Cslib.Crypto.Protocols.UC.APAKE.honestServerEnv`,
   `Cslib.Crypto.Protocols.UC.APAKE.honestServerDictEnv`,
-  `Cslib.Crypto.Protocols.UC.APAKE.serverAcceptProb`,
   `Cslib.Crypto.Protocols.UC.APAKE.avgServerAcceptProb`: honest server acceptance experiment and
   dictionary-averaged acceptance probability.
 * `Cslib.Crypto.Protocols.UC.APAKE.FapakeSpyState`,
+  `Cslib.Crypto.Protocols.UC.APAKE.fapakeSpyInit`,
+  `Cslib.Crypto.Protocols.UC.APAKE.fapakeSpyStep`,
   `Cslib.Crypto.Protocols.UC.APAKE.fapakeSpyMachine`,
-  `Cslib.Crypto.Protocols.UC.APAKE.spySim`,
-  `Cslib.Crypto.Protocols.UC.APAKE.FapakeClientSpyState`,
-  `Cslib.Crypto.Protocols.UC.APAKE.fapakeClientSpyMachine`: password-independent deterministic spy
-  machines for `C = {1}` and `1 notin C`.
-* `Cslib.Crypto.Protocols.UC.APAKE.corruptClientEnv`,
+  `Cslib.Crypto.Protocols.UC.APAKE.spySim`: password-independent deterministic spy machine
+  parameterized by `target : Fin 2` and closed simulator wrapper for `C = {1}`.
+* `Cslib.Crypto.Protocols.UC.APAKE.runSchedWithLocalClient`,
+  `Cslib.Crypto.Protocols.UC.APAKE.runSchedWithSpySim`,
+  `Cslib.Crypto.Protocols.UC.APAKE.corruptClientEnv`,
   `Cslib.Crypto.Protocols.UC.APAKE.corruptServerEnv`: corrupted-client (`C = {1}`) and
   corrupted-server / honest-client (`1 notin C`) impossibility environments.
 * `Cslib.Crypto.Protocols.UC.APAKE.cleartextAPAKE`,
@@ -71,22 +72,18 @@ All definitions and results in this module are original library infrastructure s
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.APAKE.fapakeSpyMachine_isBounded`,
-  `Cslib.Crypto.Protocols.UC.APAKE.fapakeClientSpyMachine_isBounded`,
-  `Cslib.Crypto.Protocols.UC.APAKE.spySim_isBounded`: zero-call bounds for the spy machines and
-  budget preservation for `spySim`.
 * `Cslib.Crypto.Protocols.UC.APAKE.isQueryBounded_corruptClientEnv`,
   `Cslib.Crypto.Protocols.UC.APAKE.isQueryBounded_corruptServerEnv`,
   `Cslib.Crypto.Protocols.UC.APAKE.corruptClientEnv_polyBounded`,
   `Cslib.Crypto.Protocols.UC.APAKE.corruptServerEnv_polyBounded`: total call budgets.
-* `Cslib.Crypto.Protocols.UC.APAKE.isCostBounded_corruptClientEnv_steps`,
-  `Cslib.Crypto.Protocols.UC.APAKE.isCostBounded_corruptServerEnv_steps`,
-  `Cslib.Crypto.Protocols.UC.APAKE.isExtQueryBounded_corruptClientEnv`,
-  `Cslib.Crypto.Protocols.UC.APAKE.isExtQueryBounded_corruptServerEnv`: weighted scheduler-step and
-  external-query budgets for `UC.TypedPush`.
-* `Cslib.Crypto.Protocols.UC.APAKE.cleartextAPAKE_serverAcceptProb`,
-  `Cslib.Crypto.Protocols.UC.APAKE.cleartextAPAKE_avgServerAcceptProb`: exact completeness `1` of
-  the closed plain-model witness.
+* `Cslib.Crypto.Protocols.UC.APAKE.isCostBounded_runSchedWithLocalClient_steps`,
+  `Cslib.Crypto.Protocols.UC.APAKE.isCostBounded_corruptClientEnv_steps`,
+  `Cslib.Crypto.Protocols.UC.APAKE.isCostBounded_corruptServerBody_steps`,
+  `Cslib.Crypto.Protocols.UC.APAKE.isCostBounded_corruptServerEnv_steps`: weighted scheduler-step
+  budgets for `UC.TypedPush` and no-party-query invariants.
+* `Cslib.Crypto.Protocols.UC.APAKE.cleartextSched_budgets`,
+  `Cslib.Crypto.Protocols.UC.APAKE.cleartextAPAKE_avgServerAcceptProb`: query/step budgets and
+  exact completeness `1` of the closed plain-model witness.
 
 ## References
 
@@ -243,14 +240,6 @@ states and no shared setup. -/
     let idx ← ProbOracleComp.sample (ProbComp.unifFin n)
     honestServerEnv sched uid sid (pwd idx) κ z
 
-/-- Honest server acceptance probability of `P` under `sched` on `(uid, sid, pw)` at `C = empty`. -/
-@[expose] noncomputable def serverAcceptProb {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
-    (P : PlainAPAKEProtocol Key NetQ0 NetR0 NetQ1 NetR1)
-    (sched : PlainAPAKESched NetQ0 NetR0 NetQ1 NetR1)
-    (κ : ℕ) (uid : APAKEUserId) (sid : PAKESessionId) (pw : List Bool) : ℝ≥0 :=
-  Game.succProbability
-    (exec P.toProtocol (dummyAdversary 2 _ _) ∅ (honestServerEnv sched uid sid pw) κ []).eval
-
 /-- Dictionary-averaged honest server acceptance probability of `P` under `sched` on
 `pwd : Fin (n + 1) -> List Bool` at `C = empty`. -/
 @[expose] noncomputable def avgServerAcceptProb {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
@@ -261,19 +250,19 @@ states and no shared setup. -/
   Game.succProbability
     (exec P.toProtocol (dummyAdversary 2 _ _) ∅ (honestServerDictEnv sched uid sid pwd) κ []).eval
 
-/-! ### Password-independent deterministic spy machines -/
+/-! ### Password-independent deterministic spy machine -/
 
-/-- State of the `C = {1}` deterministic spy machine tracking `fapake` with dummy password `[]`
-and latching the simulator's first online `testPwd` guess against `(0, sid)`. -/
+/-- State of the deterministic spy machine tracking a dummy-password `fapake` state and latching
+the simulator's first online `testPwd` guess against `(target, sid)`. -/
 structure FapakeSpyState (Key : Type) : Type where
-  /-- Mirrored `fapake` state with dummy password `[]` for `uid`. -/
+  /-- Mirrored `fapake` state with dummy password `[]`. -/
   apake : APAKEState Key
-  /-- Write-once record of the first `pwGuess` tested against fresh uncompleted `(0, sid)`. -/
+  /-- Write-once record of the first `pwGuess` tested against fresh uncompleted `(target, sid)`. -/
   firstGuess : Option (List Bool) := none
   deriving DecidableEq, Repr
 
-/-- Initial state of `fapakeSpyMachine` after `storePwdFile uid []` and `serverSession sid uid`
-under `C = {1}`. -/
+/-- Initial state of `fapakeSpyMachine` for `C = {1}` (`target = 0`) after `storePwdFile uid []`
+and `serverSession sid uid`. -/
 @[expose] def fapakeSpyInit (Key : Type) (uid : APAKEUserId) (sid : PAKESessionId) (κ : ℕ) :
     FapakeSpyState Key :=
   { apake :=
@@ -285,9 +274,10 @@ under `C = {1}`. -/
         sessions := [({ party := 0, sid := sid }, { uid := uid, password := none })] }
     firstGuess := none }
 
-/-- Pure deterministic transition of `fapakeSpyMachine` on a routed network query under `C = {1}`.
-Never reads any secret password and never invokes `sampleKey`. -/
-@[expose] def fapakeSpyStep {Key : Type} (sid : PAKESessionId)
+/-- Pure deterministic transition of `fapakeSpyMachine` on a routed network query, latching the
+first online `testPwd` guess against `(target, sid)`. Never reads any secret password and never
+invokes `sampleKey`. -/
+@[expose] def fapakeSpyStep {Key : Type} (target : Fin 2) (sid : PAKESessionId)
     (q : RoutedNetQ 2 APAKEInput (APAKEBackQ Key)) (st : FapakeSpyState Key) :
     RoutedNetR (APAKEOutput Key) APAKEBackR × FapakeSpyState Key :=
   match q with
@@ -307,13 +297,13 @@ Never reads any secret password and never invokes `sampleKey`. -/
     | .offlineTestPwd _ _ => (.inr (.testResult false), st)
     | .impersonate _ _ => (.inr (.testResult false), st)
     | .testPwd s' p pwG =>
-      if p = 0 ∧ s' = sid then
-        match st.apake.getRecord 0 sid with
+      if p = target ∧ s' = sid then
+        match st.apake.getRecord target sid with
         | some rec =>
           if rec.status == .fresh && rec.outcome.isNone then
             let rec' := { rec with status := .interrupted }
             (.inr (.testResult false),
-              { apake := st.apake.setRecord 0 sid rec'
+              { apake := st.apake.setRecord target sid rec'
                 firstGuess := st.firstGuess.or (some pwG) })
           else (.inr (.testResult false), st)
         | none => (.inr (.testResult false), st)
@@ -337,35 +327,30 @@ Never reads any secret password and never invokes `sampleKey`. -/
           (.inr (.keyDelivered (some rec'.toView)),
             { st with apake := st.apake.setRecord p s' rec' })
 
-/-- Password-independent deterministic spy machine for `C = {1}` (`IsBounded 0`). -/
-@[expose] def fapakeSpyMachine (Key : Type) (uid : APAKEUserId) (sid : PAKESessionId) (κ : ℕ) :
+/-- Password-independent deterministic spy machine parameterized by `target : Fin 2` and initial
+state `init`. -/
+@[expose] def fapakeSpyMachine {Key : Type} (target : Fin 2) (sid : PAKESessionId)
+    (init : FapakeSpyState Key) :
     Machine OracleSpec.empty
       (netSpec (RoutedNetQ 2 APAKEInput (APAKEBackQ Key))
         (RoutedNetR (APAKEOutput Key) APAKEBackR)) where
   State := FapakeSpyState Key
-  init := pure (fapakeSpyInit Key uid sid κ)
-  handle q st := pure (fapakeSpyStep sid q st)
+  init := pure init
+  handle q st := pure (fapakeSpyStep target sid q st)
 
-/-- `fapakeSpyMachine` makes zero oracle calls at initialization and on every activation. -/
-theorem fapakeSpyMachine_isBounded (Key : Type) (uid : APAKEUserId) (sid : PAKESessionId)
-    (κ : ℕ) : (fapakeSpyMachine Key uid sid κ).IsBounded 0 :=
-  ⟨.pure _ 0, fun _ _ => .pure _ 0⟩
-
-/-- Closed simulator machine obtained by running `S1` (at `C = {1}`) over `fapakeSpyMachine`. -/
+/-- Closed simulator machine obtained by running `S1` (at `C = {1}`) over `fapakeSpyMachine 0`. -/
 @[expose] def spySim {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
     (S₁ : PlainAPAKESim Key NetQ0 NetR0 NetQ1 NetR1)
     (uid : APAKEUserId) (sid : PAKESessionId) (κ : ℕ) :
     Machine OracleSpec.empty
       (netSpec (PlainAPAKERoutedQ NetQ0 NetQ1) (PlainAPAKERoutedR Key NetR0 NetR1)) :=
-  (S₁ κ {1}).comp (fapakeSpyMachine Key uid sid κ)
+  (S₁ κ {1}).comp (fapakeSpyMachine 0 sid (fapakeSpyInit Key uid sid κ))
 
 /-- Read the latched `firstGuess` out of a `spySim` state without raw nested projections. -/
 @[expose] def spySimFirstGuess {Key S : Type} : S × FapakeSpyState Key → Option (List Bool)
   | (_, spy) => spy.firstGuess
 
-/-- Running a `tS`-bounded simulator `S1` over the zero-call `fapakeSpyMachine` stays `tS`-bounded.
--/
-theorem spySim_isBounded {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
+private theorem spySim_isBounded {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
     {S₁ : PlainAPAKESim Key NetQ0 NetR0 NetQ1 NetR1}
     {uid : APAKEUserId} {sid : PAKESessionId} {κ tS : ℕ}
     (hS : (S₁ κ {1}).IsBounded tS) :
@@ -375,103 +360,14 @@ theorem spySim_isBounded {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
       (S₁ κ {1}).init >>= fun sA => pure (sA, sP)).IsQueryBounded tS
     simpa only [pure_bind] using hS.1.bind_pure
   · change OracleComp.IsQueryBounded (Equiv.prodAssoc _ _ _ <$>
-      (fapakeSpyMachine Key uid sid κ).runFrom (((S₁ κ {1}).handle q).run st.1) st.2) tS
+      (fapakeSpyMachine 0 sid (fapakeSpyInit Key uid sid κ)).runFrom
+        (((S₁ κ {1}).handle q).run st.1) st.2) tS
     refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
     refine OracleComp.IsCostBounded.run_interpret (fun u s => ?_) (hS.2 q st.1) st.2
     rcases u with m | rq
     · dsimp only [Machine.handler, OracleComp.sumHandler, StateT.lift, StateT.run]
       exact (Machine.isQueryBounded_sample (OracleComp.IsCostBounded.query m)).bind_pure
     · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le 1)
-
-/-- State of the `1 notin C` deterministic client-spy machine mirroring `fapake` with empty files,
-dummy client password `some []`, and latching `S0`'s first `testPwd` guess against `(1, sid)`. -/
-structure FapakeClientSpyState (Key : Type) : Type where
-  /-- Mirrored `fapake` state with dummy client password `some []`. -/
-  apake : APAKEState Key
-  /-- Write-once record of the first `pwGuess` tested against fresh uncompleted `(1, sid)`. -/
-  simGuess : Option (List Bool) := none
-  deriving DecidableEq, Repr
-
-/-- Initial state of `fapakeClientSpyMachine` after `clientSession sid uid []` under `C`
-(`1 notin C`). -/
-@[expose] def fapakeClientSpyInit (Key : Type) (C : Finset (Fin 2))
-    (uid : APAKEUserId) (sid : PAKESessionId) (κ : ℕ) : FapakeClientSpyState Key :=
-  { apake :=
-      { secParam := κ
-        serverCorrupt := decide ((0 : Fin 2) ∈ C)
-        clientCorrupt := false
-        files := []
-        pendingRegs := []
-        sessions := [({ party := 1, sid := sid }, { uid := uid, password := some [] })] }
-    simGuess := none }
-
-/-- Pure deterministic transition of `fapakeClientSpyMachine` on a routed network query when
-`1 notin C` and no file is registered. Never reads any secret password or invokes `sampleKey`. -/
-@[expose] def fapakeClientSpyStep {Key : Type} (sid : PAKESessionId)
-    (q : RoutedNetQ 2 APAKEInput (APAKEBackQ Key)) (st : FapakeClientSpyState Key) :
-    RoutedNetR (APAKEOutput Key) APAKEBackR × FapakeClientSpyState Key :=
-  match q with
-  | .inl _ => (.inl none, st)
-  | .inr bq =>
-    match bq with
-    | .listFiles => (.inr (.fileList st.apake.fileViews), st)
-    | .listPendingRegs => (.inr (.pendingRegList st.apake.pendingRegViews), st)
-    | .listSessions => (.inr (.sessionList st.apake.sessionViews), st)
-    | .readFile u =>
-      (.inr (.fileStatus ((st.apake.getFile u).map APAKEFileRecord.compromised)), st)
-    | .readPendingReg u =>
-      (.inr (.pendingRegStatus ((st.apake.getPendingReg u).map APAKEPendingReg.delivered)), st)
-    | .deliverRegister _ => (.inr (.regDelivered false), st)
-    | .readSession s' p => (.inr (.sessionView (st.apake.getView p s')), st)
-    | .stealPwdFile _ => (.inr (.fileStatus none), st)
-    | .offlineTestPwd _ _ => (.inr (.testResult false), st)
-    | .impersonate _ _ => (.inr (.testResult false), st)
-    | .testPwd s' p pwG =>
-      if p = 1 ∧ s' = sid then
-        match st.apake.getRecord 1 sid with
-        | some rec =>
-          if rec.status == .fresh && rec.outcome.isNone then
-            let rec' := { rec with status := .interrupted }
-            (.inr (.testResult false),
-              { apake := st.apake.setRecord 1 sid rec'
-                simGuess := st.simGuess.or (some pwG) })
-          else (.inr (.testResult false), st)
-        | none => (.inr (.testResult false), st)
-      else (.inr (.testResult false), st)
-    | .abort s' p =>
-      match st.apake.getRecord p s' with
-      | some rec =>
-        if rec.outcome.isNone then
-          let rec' := { rec with outcome := some .abort }
-          (.inr (.keyDelivered (some rec'.toView)),
-            { st with apake := st.apake.setRecord p s' rec' })
-        else (.inr (.keyDelivered (some rec.toView)), st)
-      | none => (.inr (.keyDelivered none), st)
-    | .newKey s' p _ =>
-      match st.apake.getRecord p s' with
-      | none => (.inr (.keyDelivered none), st)
-      | some rec =>
-        if rec.outcome.isSome then (.inr (.keyDelivered (some rec.toView)), st)
-        else
-          let rec' := { rec with outcome := some .abort }
-          (.inr (.keyDelivered (some rec'.toView)),
-            { st with apake := st.apake.setRecord p s' rec' })
-
-/-- Password-independent deterministic client-spy machine for `1 notin C` (`IsBounded 0`). -/
-@[expose] def fapakeClientSpyMachine (Key : Type) (C : Finset (Fin 2))
-    (uid : APAKEUserId) (sid : PAKESessionId) (κ : ℕ) :
-    Machine OracleSpec.empty
-      (netSpec (RoutedNetQ 2 APAKEInput (APAKEBackQ Key))
-        (RoutedNetR (APAKEOutput Key) APAKEBackR)) where
-  State := FapakeClientSpyState Key
-  init := pure (fapakeClientSpyInit Key C uid sid κ)
-  handle q st := pure (fapakeClientSpyStep sid q st)
-
-/-- `fapakeClientSpyMachine` makes zero oracle calls at initialization and on every activation. -/
-theorem fapakeClientSpyMachine_isBounded (Key : Type) (C : Finset (Fin 2))
-    (uid : APAKEUserId) (sid : PAKESessionId) (κ : ℕ) :
-    (fapakeClientSpyMachine Key C uid sid κ).IsBounded 0 :=
-  ⟨.pure _ 0, fun _ _ => .pure _ 0⟩
 
 /-! ### Impossibility environments (`corruptClientEnv` and `corruptServerEnv`) -/
 
@@ -526,19 +422,18 @@ checks whether server `0` outputs a confirmed key. -/
     let idx ← ProbOracleComp.sample (ProbComp.unifFin n)
     corruptClientEnvFixed P sched uid sid (pwd idx) κ z
 
-/-- Password-independent body of `corruptServerEnv`: initializes `spySim S1`, runs `sched` with
-server queries routed to `spySim S1` and client queries routed to `queryAdv`, and returns the
-latched `firstGuess`. -/
-@[expose] def corruptServerBody {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
+/-- Run `prog` with server queries answered internally by `spySim S1` and client queries routed to
+`queryAdv`. -/
+@[expose] def runSchedWithSpySim {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
     (S₁ : PlainAPAKESim Key NetQ0 NetR0 NetQ1 NetR1)
-    (sched : PlainAPAKESched NetQ0 NetR0 NetQ1 NetR1)
-    (uid : APAKEUserId) (sid : PAKESessionId) (κ : ℕ) :
+    (uid : APAKEUserId) (sid : PAKESessionId) (κ : ℕ)
+    (prog : ProbOracleComp (plainNetSpec NetQ0 NetR0 NetQ1 NetR1) PUnit)
+    (st : (spySim S₁ uid sid κ).State) :
     ProbOracleComp
       (execSpec 2 APAKEInput (APAKEOutput Key)
         (PlainAPAKERoutedQ NetQ0 NetQ1) (PlainAPAKERoutedR Key NetR0 NetR1))
-      (Option (List Bool)) := do
-  let sim0 ← ProbOracleComp.sample (spySim S₁ uid sid κ).init
-  let runRes ← (OracleComp.interpret
+      (PUnit × (spySim S₁ uid sid κ).State) :=
+  (OracleComp.interpret
     (OracleComp.sumHandler
       (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
       fun q =>
@@ -548,7 +443,20 @@ latched `firstGuess`. -/
             (Machine.closeProgram (((spySim S₁ uid sid κ).handle (.inr (.inl q0))).run st))
           return (extractServerNetR res.1, res.2)
         | .inr q1 => StateT.lift (extractClientNetR <$> queryAdv (.inr (.inr q1))))
-    (sched κ)).run sim0
+    prog).run st
+
+/-- Password-independent body of `corruptServerEnv`: initializes `spySim S1`, runs `sched` via
+`runSchedWithSpySim`, and returns the latched `firstGuess`. -/
+@[expose] def corruptServerBody {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
+    (S₁ : PlainAPAKESim Key NetQ0 NetR0 NetQ1 NetR1)
+    (sched : PlainAPAKESched NetQ0 NetR0 NetQ1 NetR1)
+    (uid : APAKEUserId) (sid : PAKESessionId) (κ : ℕ) :
+    ProbOracleComp
+      (execSpec 2 APAKEInput (APAKEOutput Key)
+        (PlainAPAKERoutedQ NetQ0 NetQ1) (PlainAPAKERoutedR Key NetR0 NetR1))
+      (Option (List Bool)) := do
+  let sim0 ← ProbOracleComp.sample (spySim S₁ uid sid κ).init
+  let runRes ← runSchedWithSpySim S₁ uid sid κ (sched κ) sim0
   return spySimFirstGuess runRes.2
 
 /-- Fixed-password corrupted-server / honest-client extraction environment (`1 notin C`): starts
@@ -669,7 +577,7 @@ theorem isQueryBounded_corruptServerEnv {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
   have hSpy := spySim_isBounded (uid := uid) (sid := sid) hS
   have hbody : OracleComp.IsQueryBounded (corruptServerBody S₁ sched uid sid κ)
       (tS + bSched * (tS + 1)) := by
-    unfold corruptServerBody
+    unfold corruptServerBody runSchedWithSpySim
     refine (isQueryBounded_sample_prob hSpy.1).bind fun sim0 => ?_
     have hscaled : OracleComp.IsCostBounded (fun _ => tS + 1) (sched κ) (bSched * (tS + 1)) :=
       hSched.mul_of_le (c := tS + 1) fun _ => by simp
@@ -711,6 +619,31 @@ theorem corruptServerEnv_polyBounded {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
     Polynomial.eval_ofNat] using
     isQueryBounded_corruptServerEnv (hS κ) (hSched κ) z
 
+/-- Weighted scheduler-step cost of `runSchedWithLocalClient`: charges `0` per private sample,
+`cP` per party query (none are made), and `cA` per server network query. -/
+theorem isCostBounded_runSchedWithLocalClient_steps {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
+    (P : PlainAPAKEProtocol Key NetQ0 NetR0 NetQ1 NetR1) (κ : ℕ)
+    {prog : ProbOracleComp (plainNetSpec NetQ0 NetR0 NetQ1 NetR1) PUnit}
+    {cP cA B : ℕ}
+    (h0 : OracleComp.IsCostBounded (fun u => schedServerCost NetQ0 NetQ1 u * cA) prog B)
+    (sC : P.ClientState) :
+    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim (fun _ => cP) (fun _ => cA)))
+      (runSchedWithLocalClient (Key := Key) P κ prog sC) B := by
+  let cost := Sum.elim (fun _ : ℕ => 0) (Sum.elim
+    (fun _ : Fin 2 × APAKEInput => cP) (fun _ : PlainAPAKERoutedQ NetQ0 NetQ1 => cA))
+  refine OracleComp.IsCostBounded.run_interpret (fun u s => ?_) h0 sC
+  rcases u with m | (q0 | q1)
+  · dsimp only [OracleComp.sumHandler, StateT.lift, StateT.run, schedServerCost, Sum.elim_inl]
+    simpa only [Nat.zero_mul] using (ProbOracleComp.isCostBounded_sample _ _).bind_pure
+  · dsimp only [OracleComp.sumHandler, StateT.lift, StateT.run, schedServerCost, Sum.elim_inr,
+      Sum.elim_inl, queryAdv, ProbOracleComp.query]
+    simpa only [cost, Sum.elim_inr, Nat.one_mul] using
+      ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+        (OracleComp.IsCostBounded.query (cost := cost)
+          (Sum.inr (Sum.inr (Sum.inr (Sum.inl q0)))))).bind_pure
+  · dsimp only [OracleComp.sumHandler, StateT.run, schedServerCost, Sum.elim_inr]
+    simpa only [Nat.zero_mul] using (ProbOracleComp.isCostBounded_sample _ _).bind_pure
+
 /-- Weighted scheduler-step cost of `corruptClientEnv`: charges `0` per private sample, `cP` per
 party query (`3` total), and `cA` per server network query (at most `b0` total). -/
 theorem isCostBounded_corruptClientEnv_steps {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
@@ -725,21 +658,6 @@ theorem isCostBounded_corruptClientEnv_steps {Key NetQ0 NetR0 NetQ1 NetR1 : Type
     (fun _ : Fin 2 × APAKEInput => cP) (fun _ : PlainAPAKERoutedQ NetQ0 NetQ1 => cA))
   have hsched : OracleComp.IsCostBounded (fun u => schedServerCost NetQ0 NetQ1 u * cA)
       (sched κ) (b0 * cA) := h0.mul_of_le (c := cA) fun _ => le_rfl
-  have hrun : ∀ sC, OracleComp.IsCostBounded cost
-      (runSchedWithLocalClient P κ (sched κ) sC) (b0 * cA) := fun sC => by
-    refine OracleComp.IsCostBounded.run_interpret (fun u s => ?_) hsched sC
-    rcases u with m | q
-    · dsimp only [OracleComp.sumHandler, StateT.lift, StateT.run, schedServerCost, Sum.elim_inl]
-      simpa only [Nat.zero_mul] using (ProbOracleComp.isCostBounded_sample _ _).bind_pure
-    · rcases q with q0 | q1
-      · dsimp only [OracleComp.sumHandler, StateT.lift, StateT.run, schedServerCost, Sum.elim_inr,
-          Sum.elim_inl, queryAdv, ProbOracleComp.query]
-        simpa only [cost, Sum.elim_inr, Nat.one_mul] using
-          ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-            (OracleComp.IsCostBounded.query (cost := cost)
-              (Sum.inr (Sum.inr (Sum.inr (Sum.inl q0)))))).bind_pure
-      · dsimp only [OracleComp.sumHandler, StateT.run, schedServerCost, Sum.elim_inr]
-        simpa only [Nat.zero_mul] using (ProbOracleComp.isCostBounded_sample _ _).bind_pure
   have h1 : OracleComp.IsCostBounded cost (corruptClientEnv P sched uid sid pwd κ z)
       (cP + (cP + (b0 * cA + cP))) := by
     unfold corruptClientEnv corruptClientEnvFixed
@@ -748,21 +666,35 @@ theorem isCostBounded_corruptClientEnv_steps {Key NetQ0 NetR0 NetQ1 NetR1 : Type
     refine (OracleComp.IsCostBounded.query (cost := cost) _).bind fun _ => ?_
     refine ProbOracleComp.isCostBounded_sample_bind fun _ => ?_
     refine ProbOracleComp.isCostBounded_sample_bind fun cInit => ?_
-    refine (hrun cInit.2).bind fun _ => ?_
+    refine (isCostBounded_runSchedWithLocalClient_steps P κ hsched cInit.2).bind fun _ => ?_
     exact (OracleComp.IsCostBounded.query (cost := cost) _).bind_pure
   exact h1.mono (by omega)
 
-/-- External-query budget of `corruptClientEnv` (`b0 + 3` external queries). -/
-theorem isExtQueryBounded_corruptClientEnv {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
-    (P : PlainAPAKEProtocol Key NetQ0 NetR0 NetQ1 NetR1)
+/-- Weighted scheduler-step cost of `corruptServerBody`: charges `0` per private sample, `cP` per
+party query (none are made), and `cA` per client network query. -/
+theorem isCostBounded_corruptServerBody_steps {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
+    (S₁ : PlainAPAKESim Key NetQ0 NetR0 NetQ1 NetR1)
     {sched : PlainAPAKESched NetQ0 NetR0 NetQ1 NetR1}
-    (uid : APAKEUserId) (sid : PAKESessionId) {n : ℕ} (pwd : Fin (n + 1) → List Bool)
-    {κ b0 : ℕ} (h0 : OracleComp.IsCostBounded (schedServerCost NetQ0 NetQ1) (sched κ) b0)
-    (z : List Bool) :
-    ProbOracleComp.IsQueryBounded (corruptClientEnv P sched uid sid pwd κ z) (b0 + 3) := by
-  have h := isCostBounded_corruptClientEnv_steps P uid sid pwd h0 1 1 z
-  refine (h.of_le fun u => ?_).mono (by omega)
-  rcases u with _ | (_ | _) <;> exact le_rfl
+    (uid : APAKEUserId) (sid : PAKESessionId) {κ cP cA B : ℕ}
+    (h1 : OracleComp.IsCostBounded (fun u => schedClientCost NetQ0 NetQ1 u * cA) (sched κ) B) :
+    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim (fun _ => cP) (fun _ => cA)))
+      (corruptServerBody S₁ sched uid sid κ) B := by
+  let cost := Sum.elim (fun _ : ℕ => 0) (Sum.elim
+    (fun _ : Fin 2 × APAKEInput => cP) (fun _ : PlainAPAKERoutedQ NetQ0 NetQ1 => cA))
+  unfold corruptServerBody runSchedWithSpySim
+  refine ProbOracleComp.isCostBounded_sample_bind fun sim0 => ?_
+  refine (OracleComp.IsCostBounded.run_interpret (fun u st => ?_) h1 sim0).bind_pure
+  rcases u with m | (q0 | q1)
+  · dsimp only [OracleComp.sumHandler, StateT.lift, StateT.run, schedClientCost, Sum.elim_inl]
+    simpa only [Nat.zero_mul] using (ProbOracleComp.isCostBounded_sample _ _).bind_pure
+  · dsimp only [OracleComp.sumHandler, StateT.run, schedClientCost, Sum.elim_inr, Sum.elim_inl]
+    simpa only [Nat.zero_mul] using (ProbOracleComp.isCostBounded_sample _ _).bind_pure
+  · dsimp only [OracleComp.sumHandler, StateT.lift, StateT.run, schedClientCost, Sum.elim_inr,
+      queryAdv, ProbOracleComp.query]
+    simpa only [cost, Sum.elim_inr, Nat.one_mul] using
+      ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+        (OracleComp.IsCostBounded.query (cost := cost)
+          (Sum.inr (Sum.inr (Sum.inr (Sum.inr q1)))))).bind_pure
 
 /-- Weighted scheduler-step cost of `corruptServerEnv`: charges `0` per private sample, `cP` per
 party query (`1` total), and `cA` per client network query (at most `b1` total). -/
@@ -778,37 +710,10 @@ theorem isCostBounded_corruptServerEnv_steps {Key NetQ0 NetR0 NetQ1 NetR1 : Type
     (fun _ : Fin 2 × APAKEInput => cP) (fun _ : PlainAPAKERoutedQ NetQ0 NetQ1 => cA))
   have hsched : OracleComp.IsCostBounded (fun u => schedClientCost NetQ0 NetQ1 u * cA)
       (sched κ) (b1 * cA) := h1.mul_of_le (c := cA) fun _ => le_rfl
-  have hbody : OracleComp.IsCostBounded cost (corruptServerBody S₁ sched uid sid κ) (b1 * cA) := by
-    unfold corruptServerBody
-    refine ProbOracleComp.isCostBounded_sample_bind fun sim0 => ?_
-    refine (OracleComp.IsCostBounded.run_interpret (fun u st => ?_) hsched sim0).bind_pure
-    rcases u with m | q
-    · dsimp only [OracleComp.sumHandler, StateT.lift, StateT.run, schedClientCost, Sum.elim_inl]
-      simpa only [Nat.zero_mul] using (ProbOracleComp.isCostBounded_sample _ _).bind_pure
-    · rcases q with q0 | q1
-      · dsimp only [OracleComp.sumHandler, StateT.run, schedClientCost, Sum.elim_inr, Sum.elim_inl]
-        simpa only [Nat.zero_mul] using (ProbOracleComp.isCostBounded_sample _ _).bind_pure
-      · dsimp only [OracleComp.sumHandler, StateT.lift, StateT.run, schedClientCost, Sum.elim_inr,
-          queryAdv, ProbOracleComp.query]
-        simpa only [cost, Sum.elim_inr, Nat.one_mul] using
-          ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-            (OracleComp.IsCostBounded.query (cost := cost)
-              (Sum.inr (Sum.inr (Sum.inr (Sum.inr q1)))))).bind_pure
   unfold corruptServerEnv corruptServerEnvFixed
   refine ProbOracleComp.isCostBounded_sample_bind fun _ => ?_
-  exact (OracleComp.IsCostBounded.query (cost := cost) _).bind fun _ => hbody.bind_pure
-
-/-- External-query budget of `corruptServerEnv` (`b1 + 1` external queries). -/
-theorem isExtQueryBounded_corruptServerEnv {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
-    (S₁ : PlainAPAKESim Key NetQ0 NetR0 NetQ1 NetR1)
-    {sched : PlainAPAKESched NetQ0 NetR0 NetQ1 NetR1}
-    (uid : APAKEUserId) (sid : PAKESessionId) {n : ℕ} (pwd : Fin (n + 1) → List Bool)
-    {κ b1 : ℕ} (h1 : OracleComp.IsCostBounded (schedClientCost NetQ0 NetQ1) (sched κ) b1)
-    (z : List Bool) :
-    ProbOracleComp.IsQueryBounded (corruptServerEnv S₁ sched uid sid pwd κ z) (b1 + 1) := by
-  have h := isCostBounded_corruptServerEnv_steps S₁ uid sid pwd h1 1 1 z
-  refine (h.of_le fun u => ?_).mono (by omega)
-  rcases u with _ | (_ | _) <;> exact le_rfl
+  exact (OracleComp.IsCostBounded.query (cost := cost) _).bind fun _ =>
+    (isCostBounded_corruptServerBody_steps S₁ uid sid hsched).bind_pure
 
 /-! ### Closed perfectly complete plain-model witness (`cleartextAPAKE`) -/
 
@@ -943,13 +848,6 @@ private theorem eval_exec_cleartext_honest (κ : ℕ) (uid : APAKEUserId) (sid :
   simp only [List.lookup, beq_self_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind]
   erw [hcp, PMF.pure_bind]
   simp
-
-/-- `cleartextAPAKE` has exact honest server acceptance probability `1` on every `(uid, sid, pw)`.
--/
-theorem cleartextAPAKE_serverAcceptProb (κ : ℕ) (uid : APAKEUserId) (sid : PAKESessionId)
-    (pw : List Bool) :
-    serverAcceptProb cleartextAPAKE (cleartextSched sid) κ uid sid pw = 1 := by
-  rw [serverAcceptProb, eval_exec_cleartext_honest, Game.succProbability_pure_true]
 
 /-- `cleartextAPAKE` has exact dictionary-averaged acceptance probability `1` on every
 dictionary. -/

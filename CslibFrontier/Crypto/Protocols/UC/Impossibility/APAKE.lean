@@ -55,8 +55,9 @@ arbitrary simulator `S0` at any `C0` with `1 notin C0` (including `C0 = {0}` and
 3. **Single-online-guess ideal bound (`ClientCoupling.lean`):** in `(fapake, S0)` at any `C0` with
    `1 notin C0`, `uid` is unregistered, so `offlineTestPwd` and `impersonate` are no-ops and `S0`
    gets at most one online `testPwd` against `(1, sid)`. Coupling against the password-independent
-   `fapakeClientSpyMachine` yields `Ideal(corruptServerEnv) <= 2 / (n + 1)` unconditionally for
-   every simulator `S0` (regardless of `S0`'s budget, `sampleKey`, or `keyDom`).
+   `fapakeSpyMachine` (`target = 1`) yields `Ideal(corruptServerEnv) <= 2 / (n + 1)`
+   unconditionally for every simulator `S0` (regardless of `S0`'s budget, `sampleKey`, or
+   `keyDom`).
 
 Combining the three links yields the concrete quantitative trade-off:
 `avgServerAcceptProb P sched kappa uid sid pwd <= 2 / (n + 1) + adv_1 + adv_0`.
@@ -95,9 +96,6 @@ Combining the three links yields the concrete quantitative trade-off:
   `Cslib.Crypto.Protocols.UC.APAKE.not_realizes_fapake_of_perfectlyComplete`,
   `Cslib.Crypto.Protocols.UC.APAKE.not_realizes_fapakeUniform_of_perfectlyComplete`: asymptotic
   plain-model UC impossibility for `fapake` and `fapakeUniform`.
-* `Cslib.Crypto.Protocols.UC.APAKE.not_realizes_cleartextAPAKE_fapakeUniform`,
-  `Cslib.Crypto.Protocols.UC.APAKE.not_realizesWithin_cleartextAPAKE_fapakeUniform`: closed
-  non-vacuous asymptotic and concrete refutation witnesses on `cleartextAPAKE`.
 
 ## References
 
@@ -371,7 +369,7 @@ theorem not_realizes_fapakeUniform_of_perfectlyComplete {NetQ0 NetR0 NetQ1 NetR1
 /-! ### Closed non-vacuous witness examples -/
 
 /-- Closed non-vacuous witness: `cleartextAPAKE` cannot UC-realize `fapakeUniform keyLen`. -/
-theorem not_realizes_cleartextAPAKE_fapakeUniform (keyLen : ℕ → ℕ) :
+private example (keyLen : ℕ → ℕ) :
     ¬ Realizes cleartextAPAKE.toProtocol (fapakeUniform keyLen) :=
   not_realizes_fapakeUniform_of_perfectlyComplete keyLen ⟨[]⟩ ⟨[]⟩
     (pInit := 0) (pIn := 0) (pNet := 0) (pSched := Polynomial.C 2)
@@ -389,7 +387,7 @@ theorem not_realizes_cleartextAPAKE_fapakeUniform (keyLen : ℕ → ℕ) :
 
 /-- Closed non-vacuous concrete `RealizesWithin` refutation witness on `cleartextAPAKE` at error
 bound `1 / 10` (`2 / 3 + 1 / 10 + 1 / 10 < 1`). -/
-theorem not_realizesWithin_cleartextAPAKE_fapakeUniform (keyLen : ℕ → ℕ) (g : Polynomial ℕ) :
+private example (keyLen : ℕ → ℕ) (g : Polynomial ℕ) :
     ¬ RealizesWithin cleartextAPAKE.toProtocol (fapakeUniform keyLen) g
       (fun _ _ _ => (1 : ℝ≥0) / 10) := by
   refine not_realizesWithin_fapake
