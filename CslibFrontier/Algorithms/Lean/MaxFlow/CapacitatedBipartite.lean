@@ -111,7 +111,7 @@ theorem sum_bipartiteVertex {M : Type*} [AddCommMonoid M] [Fintype L] [Fintype R
 `.source → .left u`, `.left u → .right v`, and `.right v → .sink`. Unlike
 `capacitatedBipartiteNetwork`, this construction retains the coefficient type and all three
 capacity functions, so it also covers fractional transport and market-flow networks. -/
-@[expose] abbrev bipartiteCapacity {K : Type*} [Zero K] (capL : L → K) (capM : L → R → K)
+abbrev bipartiteCapacity {K : Type*} [Zero K] (capL : L → K) (capM : L → R → K)
     (capR : R → K) : BipartiteVertex L R → BipartiteVertex L R → K
   | .source, .left u => capL u
   | .left u, .right v => capM u v
@@ -138,7 +138,12 @@ theorem bipartiteCapacity_cutWeight_eq [Fintype L] [Fintype R]
 and `capR v` on `.right v → .sink`. -/
 @[expose] def capacitatedBipartiteNetwork (G : L × R → Bool)
     (capL : L → ℕ) (capR : R → ℕ) : Network (BipartiteVertex L R) where
-  cap := bipartiteCapacity capL (fun u v => if G (u, v) then 1 else 0) capR
+  cap x y :=
+    match x, y with
+    | .source, .left u => capL u
+    | .left u, .right v => if G (u, v) then 1 else 0
+    | .right v, .sink => capR v
+    | _, _ => 0
   s := .source
   t := .sink
 
@@ -206,7 +211,7 @@ theorem capacitatedBipartiteNetwork_cutCapacity_eq [DecidableEq L] [DecidableEq 
         (∑ v : R, if .right v ∈ S then capR v else 0) := by
   change Cslib.WeightedCut.cutWeight
     (bipartiteCapacity capL (fun u v => if G (u, v) then 1 else 0) capR) S = _
-  simpa only [bipartiteCapacity_cutWeight_eq _ _ _ hS.1 hS.2, ← ite_and, and_assoc]
+  simp only [bipartiteCapacity_cutWeight_eq _ _ _ hS.1 hS.2, ← ite_and, and_assoc]
 
 end FlowAndCutProperties
 
