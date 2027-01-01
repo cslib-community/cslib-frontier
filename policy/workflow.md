@@ -66,20 +66,24 @@ in the PR how its guarantee survives.
   sign-off / `HOLD-RELEASED` comment at the current head) is required before queueing for the
   categories below. A recorded human maintainer `#13224` scope authorization / `HOLD-RELEASED` at
   an earlier head carries forward across a mechanical restack when
-  `python3 scripts/check_restack.py <authorized_sha> <new_sha>` passes from trusted `origin/main`
-  and CI passes (matching [Restacks](review.md#restacks) and `scripts/queue_pr.py`); any
-  non-mechanical change still requires fresh maintainer scope authorization at the new head.
-  - **Always required (takes precedence over net-zero/net-negative exemptions and reverts):**
-    (a) weakening any CI gate or check; (b) adding `gap` entries to
-    `scripts/reduction_witnesses_baseline.json`, downgrading an existing baseline entry's `kind`
-    (such as `via_certified_program` to `exempt` or any entry to `gap`), removing or altering a
+  `python3 scripts/check_restack.py <authorized_sha> <new_sha>` (passing `--approved-base <base>`
+  for stacked PRs) passes from trusted `origin/main` and CI passes (matching
+  [Restacks](review.md#restacks)); any non-mechanical change still requires fresh maintainer scope
+  authorization at the new head.
+  - **Always required (takes precedence over all two-review and single-review exemptions,
+    net-zero/net-negative rules, and reverts):**
+    (a) weakening any CI gate or check; (b) in `scripts/reduction_witnesses_baseline.json`: adding
+    any `gap` entry or new `via_certified_program` entry, reclassifying an existing entry to `gap`
+    or from `via_certified_program` or `gap` to `exempt`, or removing or altering a
     `via_certified_program` entry's `program`, `certificate`, `equality`, `equality_module`,
-    `module`, `headline`, or `scope` (or weakening its `consumers` tracking), or adding entries to
-    other baselines or allowlists (`scripts/*_baseline.json`, `scripts/*_allowlist.txt`,
-    `scripts/nolints-style.txt`, `scripts/crypto_vectors/known_failures.json`) (updates to existing
-    `scripts/reduction_witnesses_baseline.json` entries with zero new keys, no `kind` downgrade,
-    and no removed or altered certificate, equality, headline, scope, or weakened `consumers`
-    tracking are not new entries);
+    `module`, `headline`, or `scope` (or removing or re-tagging its `consumers` entries); or adding
+    entries to other baselines or allowlists (`scripts/*_baseline.json`, `scripts/*_allowlist.txt`,
+    `scripts/nolints-style.txt`, `scripts/crypto_vectors/known_failures.json`) (deleting stale
+    entries, upgrading an existing `gap` or `exempt` entry to `via_certified_program`, or updating
+    existing `scripts/reduction_witnesses_baseline.json` entries with zero new keys, identical
+    `kind`, identical `program`, `certificate`, `equality`, `equality_module`, `module`,
+    `headline`, and `scope`, and additive-only `consumers` or `why` edits are non-adding and
+    covered by the single-review exemptions below);
     (c) modifying `.github/workflows/`, build/toolchain files (`lean-toolchain`, `lakefile.*`,
     `lake-manifest.json`, including root and subdirectory copies such as `docbuild/` and `guide/`),
     or repository permissions; (d) relaxing a rule in `policy/`, `AGENTS.md`, `.agents/`,
@@ -87,16 +91,16 @@ in the PR how its guarantee survives.
   - **Policy and governance:** net-positive edits (and any rule relaxation) in `policy/`,
     `AGENTS.md`, `.agents/`, `review/rubrics/`, `CONTRIBUTING.md`, `SECURITY.md`, or
     `CODE_OF_CONDUCT.md`.
-  - **Queue, review, axiom, and soundness-gate enforcement:** net-positive edits to
+  - **Queue, review, axiom, and soundness-gate enforcement:** net-positive edits to `scripts/ci/`,
     `scripts/queue_*.py`, `scripts/gh_records.py`, `scripts/review_pr.py`, Lean verification or
     lint executables (`scripts/Check*.lean`, `scripts/SigSnapshot.lean`,
     `scripts/FastlaneAudit.lean`, `scripts/SecurityPremises.lean`, `scripts/FrontierLint.lean`,
     `scripts/ExportResults.lean`, `scripts/LeanOutputs.lean`), CI-enforced `scripts/check_*.py`,
-    `scripts/results_registry.py`, `scripts/frontier_lint.py` (and their gate-enforcement helper
-    modules), outside the strictly scoped non-weakening `scripts/ci/` operational fixes covered by
-    the two-review tier below. Net-zero or net-negative cleanups and reverts in these files are
-    exempt from maintainer scope authorization only when they do not trigger an always-required
-    rule above (and still require two independent non-author reviews confirming non-weakening).
+    `scripts/results_registry.py`, and `scripts/frontier_lint.py` (and their gate-enforcement
+    helper modules), outside the strictly scoped non-weakening `scripts/ci/` operational fixes
+    routed to the two-review tier below. Net-zero or net-negative cleanups, simplifications, and
+    reverts in these enforcement files do not require maintainer scope authorization when they do
+    not trigger an always-required rule above, and instead follow the two-review tier below.
   - **Honest labeling:** Maintainer sign-off authorizes scope only. Never label scope authorization
     as human diff review unless a human actually read the diff.
 - **Two-independent-review tier (no prior human maintainer sign-off; any maintainer may still post
@@ -109,12 +113,17 @@ in the PR how its guarantee survives.
     `scripts/` or `tools/` outside maintainer-only paths and single-review exemptions. Measure
     `insertions - deletions` across **non-exempt** `{scripts/, tools/}` paths against the PR's base
     (`main` or lower stacked head), independent of edits elsewhere.
+  - **Net-zero or net-negative enforcement cleanups and reverts:** cleanups, simplifications, and
+    reverts with `insertions - deletions <= 0` in the queue, review, axiom, and soundness-gate
+    enforcement files listed above that do not trigger any always-required rule. Both reviewers
+    must explicitly confirm non-weakening.
   - **New `exempt` entries in `scripts/reduction_witnesses_baseline.json`:** PRs adding one or more
-    new `kind: "exempt"` entries (with zero `gap` entries, zero `kind` downgrades, zero weakening
-    edits to existing entries, and zero additions to other allowlists or nolints). Both reviewers
-    must explicitly verify that each new `exempt` entry is genuinely not a computational reduction
-    (for example, an information-theoretic bound, protocol wrapper, or unconditional experiment)
-    with no hidden hardness-assumption reduction.
+    new `kind: "exempt"` entries (with zero `gap` entries, zero new `via_certified_program`
+    entries, zero `kind` downgrades or `gap`-to-`exempt` reclassifications, zero weakening edits to
+    existing entries, and zero additions to other allowlists or nolints). Both reviewers must
+    explicitly verify that each new `exempt` entry is genuinely not a computational reduction (for
+    example, an information-theoretic bound, protocol wrapper, or unconditional experiment) with no
+    hidden hardness-assumption reduction.
   - **Strictly scoped, non-weakening `scripts/ci/` operational fixes:** operational repairs under
     `scripts/ci/` (such as shard sizing, OOM handling, timeout/reporting fixes, and broken-CI
     repairs) that do not touch `.github/workflows/`, repository permissions, or build/toolchain
@@ -122,15 +131,21 @@ in the PR how its guarantee survives.
     reviewers must explicitly confirm non-weakening.
 - **Exempt from prior maintainer sign-off and the second-review requirement** (one independent
   non-author `**APPROVE**` suffices unless a maintainer posts `HOLD`; never overrides the
-  always-required triggers above, including workflows, build/toolchain files, repository
-  permissions, or governance rule relaxations): reviewer-judged minor presentation, layout, or
-  data-display tweaks under `tools/maps/`, `tools/viz/`, `tools/stats/`, `tools/playground/`, or
-  static site/doc presentation files; test-only edits under `scripts/` or `tools/` (`test_*.*`,
-  `*_test.*`, or `tests/` test suites, e.g. `scripts/test_*.py`, `scripts/test_*.cjs`,
-  `scripts/*_test.sh`, `tools/**/test_*.*`, `tools/**/*_test.*`) that do not weaken or alter
-  review, queue, CI, or soundness gates or add new advisory rules; strictly scoped broken-CI or
-  tool bug repairs that do not weaken checks or alter workflow permissions; and net-zero or
-  net-negative cleanups, simplifications, and reverts.
+  always-required triggers or two-review enforcement, baseline, or `scripts/ci/` rules above):
+  reviewer-judged minor presentation, layout, or data-display tweaks under `tools/maps/`,
+  `tools/viz/`, `tools/stats/`, `tools/playground/`, or static site/doc presentation files;
+  test-only edits under `scripts/` or `tools/` (`test_*.*`, `*_test.*`, or `tests/` test suites,
+  e.g. `scripts/test_*.py`, `scripts/test_*.cjs`, `scripts/*_test.sh`, `tools/**/test_*.*`,
+  `tools/**/*_test.*`) that do not weaken or alter review, queue, CI, or soundness gates or add new
+  advisory rules; non-adding updates to `scripts/reduction_witnesses_baseline.json` (deleting stale
+  entries, upgrading an existing `gap` or `exempt` entry to `via_certified_program`, or updating
+  existing entries with zero new keys, identical `kind`, identical `program`, `certificate`,
+  `equality`, `equality_module`, `module`, `headline`, and `scope`, and additive-only `consumers`
+  or `why` edits) and pure shrinkage (`0` additions) of other baselines or allowlists; strictly
+  scoped bug fixes to routine non-enforcement tools (outside `scripts/ci/`, workflows,
+  build/toolchain, and enforcement scripts) that do not weaken checks or alter permissions; and
+  net-zero or net-negative cleanups, simplifications, and reverts outside the enforcement scripts
+  listed above and outside the always-required triggers.
 - **Required author and review gates remain.** All changes above still require full CI, zero
   unbounded hardening loops, author self-check/validation, and independent non-author cold review
   (`**APPROVE**` under [Review cycle](review.md#review-cycle)).

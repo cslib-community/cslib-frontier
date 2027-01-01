@@ -172,9 +172,10 @@ unread). Authors never queue. Approve without queueing (naming the hold or missi
 unlanded dependencies, migrations, pending source/notice review, maintainer holds, a required
 second independent non-author `**APPROVE**` (distinct `<reviewer-id>` in a separate context; an
 allowlisted review bot counts as at most one of the two) for the two-review tier (routine
-non-exempt net-positive `scripts/` or `tools/` PRs, new `exempt`-only
-`scripts/reduction_witnesses_baseline.json` entries, or strictly scoped non-weakening
-`scripts/ci/` operational fixes), or required human maintainer scope authorization under
+non-exempt net-positive `scripts/` or `tools/` PRs, non-weakening net-zero/net-negative enforcement
+cleanups and reverts, new `exempt`-only `scripts/reduction_witnesses_baseline.json` entries, or
+strictly scoped non-weakening `scripts/ci/` operational fixes), or required human maintainer scope
+authorization under
 [Closing the loop](workflow.md#closing-the-loop-post-mortems-and-front-door-hardening) (which
 authorizes scope only and must not be labeled as human diff review unless a human actually read the
 diff). Ordinary human review requests are not holds. **Every merge to `main` uses the merge queue**

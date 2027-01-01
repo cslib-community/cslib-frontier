@@ -86,14 +86,17 @@ Write-access non-authors queue via `scripts/queue_pr.py` from trusted `main`; au
 Follow the [narrowed `#13224` maintainer sign-off scope](policy/workflow.md#closing-the-loop-post-mortems-and-front-door-hardening):
 explicit human maintainer scope authorization (scope only, never labeled human diff review unless
 a human read the diff; carries forward across `scripts/check_restack.py`-verified mechanical
-restacks) is required for policy/governance (including `review/rubrics/`), workflows/permissions/toolchain,
-growing queue/review/axiom/soundness-gate enforcement scripts, CI gate weakening, `gap` baseline
-entries or `kind` downgrades, and other allowlists/nolints; routine non-exempt net-positive
-`scripts/` and `tools/` PRs, verified new `exempt`-only `reduction_witnesses_baseline.json`
-entries, and strictly scoped non-weakening `scripts/ci/` operational fixes instead require two
-independent non-author `**APPROVE**` reviews with distinct reviewer IDs (bot counts as at most 1 of
-2); minor map/viz/site/doc-presentation tweaks, non-weakening test-only edits, non-adding
-baseline metadata updates, and non-overriding net-zero/net-negative routine cleanups need one review.
+restacks) is required for net-positive policy/governance edits or rule relaxations (including
+`review/rubrics/`), workflows/permissions/toolchain, growing enforcement scripts (including broad
+`scripts/ci/` growth), CI gate weakening, `gap` or new `via_certified_program` baseline entries,
+`kind` downgrades or `gap`-to-`exempt` reclassifications, weakening `via_certified_program` fields
+or `consumers`, and other allowlists/nolints; routine non-exempt net-positive `scripts/` and
+`tools/` PRs, non-weakening net-zero/net-negative enforcement cleanups/reverts, verified new
+`exempt`-only `reduction_witnesses_baseline.json` entries, and strictly scoped non-weakening
+`scripts/ci/` operational fixes require two independent non-author `**APPROVE**` reviews with
+distinct reviewer IDs (bot counts as at most 1 of 2); minor map/viz/site/doc-presentation tweaks,
+non-weakening test-only edits, non-adding baseline updates/shrinkage, scoped non-enforcement tool
+bug fixes, and non-enforcement net-zero/net-negative cleanups/reverts need one review.
 
 ### Verdicts, claims and holds
 

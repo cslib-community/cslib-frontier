@@ -86,12 +86,14 @@ and nearby acceptable work in a fresh context. Record false positives and unchec
   and [policy/review.md](../../../policy/review.md#approve-and-queue): explicit human maintainer
   scope authorization (scope only, never labeled human diff review unless a human read the diff;
   carries forward across `scripts/check_restack.py`-verified mechanical restacks) is required for
-  always-required security/toolchain/relaxation/gap-or-downgrade/other-allowlist triggers,
-  policy/governance edits (including `review/rubrics/`), and growing queue, review, axiom, and
-  soundness-gate enforcement scripts; ordinary non-exempt net-positive `scripts/` and `tools/` PRs,
-  verified new `exempt`-only `reduction_witnesses_baseline.json` entries, and strictly scoped
-  non-weakening `scripts/ci/` operational fixes instead require two independent non-author
-  `**APPROVE**` reviews with distinct `<reviewer-id>`s (bot counts as at most one of two); exempt
-  minor map/viz/site/doc-presentation tweaks, non-weakening test-only edits, non-adding baseline
-  metadata updates, and non-overriding net-zero/net-negative routine cleanups need one independent
-  non-author review, in addition to author self-check and full CI.
+  always-required security/toolchain/relaxation/gap-or-new-via-or-downgrade-or-field-weakening/other-allowlist
+  triggers, net-positive policy/governance edits (including `review/rubrics/`), and growing queue,
+  review, axiom, and soundness-gate enforcement scripts (including broad `scripts/ci/` growth);
+  ordinary non-exempt net-positive `scripts/` and `tools/` PRs, non-weakening net-zero/net-negative
+  enforcement cleanups/reverts, verified new `exempt`-only `reduction_witnesses_baseline.json`
+  entries, and strictly scoped non-weakening `scripts/ci/` operational fixes instead require two
+  independent non-author `**APPROVE**` reviews with distinct `<reviewer-id>`s (bot counts as at
+  most one of two); exempt minor map/viz/site/doc-presentation tweaks, non-weakening test-only
+  edits, non-adding baseline updates/shrinkage, scoped non-enforcement tool bug fixes, and
+  non-enforcement net-zero/net-negative cleanups/reverts need one independent non-author review, in
+  addition to author self-check and full CI.
