@@ -97,7 +97,8 @@ register_result "awan-vadhan-private-hypothesis-tests" where
   sources := [
     { paper := AwanVadhan2023,
       theorem := "Definition 3.1, Example 3.2 (continuous Laplace), Theorem 3.9, Lemma 4.1, \
-        Corollary 4.3, Theorem 4.5, Lemma 4.7, Theorem 4.8, and Lemma F.9",
+        Corollary 4.3 and Theorem 4.5 (interior-valued tests), Lemma 4.7, Theorem 4.8, and \
+        Lemma F.9 (finite monotone-likelihood-ratio specialization)",
       locator := "arXiv:2108.04303v4, §§3–4.2 & App. F, pp. 7–14 & Supp. pp. 13–17" }
   ]
   theorems := [
@@ -136,9 +137,10 @@ register_result "awan-vadhan-private-hypothesis-tests" where
     additive-noise CND mechanisms (Definition 3.1(1) equivalence, f-DP and exact tightness at \
     |q x - q y| = Δ, specialization to cndMeasure and gaussianMechanism), the continuous Laplace \
     non-CND counterexample for every ε > 0 (Example 3.2), the f-DP test characterization \
-    φ(x) ≤ 1 - f(φ(y)) (Lemma 4.1), the CND quantile characterization on interior-valued tests \
-    φ : D → (0, 1) (Corollary 4.3), free f-DP test statistic and simple/composite p-values \
-    (Theorem 4.5, stating power ≥ unconditionally to cover CNDs with flat spots), exchangeable \
+    φ(x) ≤ 1 - f(φ(y)) (Lemma 4.1), and two results for interior-valued tests φ : D → (0, 1) \
+    (the quantile characterization in Corollary 4.3 and the free f-DP statistic and simple and \
+    composite p-values in Theorem 4.5, with unconditional power ≥ to cover CNDs with flat spots). \
+    Includes the finite monotone-likelihood-ratio specialization of Lemma F.9, exchangeable \
     symmetrization under Hamming adjacency (Lemma 4.7), and existence and optimality of the most \
     powerful level-α f-DP binary test in all three equivalent forms (Theorem 4.8, using the \
     multiplication-form monotone likelihood ratio without positive-density assumptions, repairing \
