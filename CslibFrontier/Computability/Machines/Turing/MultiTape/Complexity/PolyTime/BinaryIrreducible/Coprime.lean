@@ -217,7 +217,7 @@ private theorem rootSumMatrix_column {L : Type*} [Field L] [Algebra (ZMod 2) L]
   simp only [u, finProdFinEquiv, Equiv.coe_fn_mk, Fin.val_mk, Nat.add_mul_div_left _ _ hf,
     Nat.div_eq_of_lt p.2.isLt, zero_add, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt p.2.isLt]
 
-/-- **Pairwise coprime combination over `𝔽₂`** (Shoup, §2, Step 2): the trimmed coefficient
+/-- **Pairwise coprime combination over `𝔽₂`** (after [Shoup1990], §2, Step 2): the trimmed coefficient
 word represents an irreducible binary polynomial of degree the product of the input degrees.
 Both inputs omit their leading coefficient, which is `true`. -/
 theorem binaryCoprimeIrreducibleBits_spec {f g : List Bool}

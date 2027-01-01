@@ -12,17 +12,16 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 /-! # Shoup's coprime-degree combination over the two-element field -/
 
 register_result "shoup-binary-coprime-irreducible" where
-  title := "Shoup: combine binary irreducibles of coprime degrees"
+  title := "Combine binary irreducibles of coprime degrees"
   topic := "algorithms"
-  sources := [
-    { paper := Shoup1990,
-      theorem := "Lemma 2.4 and the pairwise case of Step 2 in Theorem 2.1",
-      locator := "author manuscript dated 1989-01-31, §2, p. 7 (PDF p. 7)" }
-  ]
+  original := true
+  sources := []
   theorems := [Cslib.binaryCoprimeIrreducibleBits_spec]
   corollaries := [Cslib.computableInPolyTime_binaryCoprimeIrreducibleBits]
   review := .recorded
-  scope := "Given the lower coefficient lists of two monic binary irreducibles of coprime \
+  scope := "Binary construction after Shoup1990, Lemma 2.4 and the pairwise combination in \
+    §2, Step 2 (author manuscript dated 1989-01-31, p. 7). Given the lower coefficient \
+    lists of two monic binary irreducibles of coprime \
     degrees, the program prints a trimmed irreducible modulus of the product degree. It uses \
     binary elimination to recover the minimal polynomial of the sum of the two roots instead \
     of multiplying Frobenius conjugate factors. One deterministic multitape machine runs \

@@ -163,7 +163,7 @@ theorem trace_pow_card_pow {K : Type*} [Field K] [Algebra F K] (x : K) (s : ℕ)
 
 end
 
-/-- **Shoup's coprime-degree sum** [Shoup1990, Lemma 2.4]: over a finite field, the
+/-- **Degree of a coprime-degree sum** (after [Shoup1990], Lemma 2.4): over a finite field, the
 minimal polynomial of the sum of two algebraic elements of coprime degrees has degree equal
 to the product of the degrees. The ambient field need not be finite; a transcendental element
 has minimal polynomial zero by convention. -/
