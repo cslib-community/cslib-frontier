@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedHORS.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedHORS.BadEvents
 import CslibFrontier.Crypto.Models.AIROM.SaltedHORS.Planting
-import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Linarith
@@ -49,7 +48,7 @@ variable {Salt K R Msg State : Type} {t k : ℕ}
 /-! ### Image-Hitting Oracle Program `winYProg` -/
 
 /-- Intercept revealed secret-key queries `(a, i, x)` (`rev i = some x`) with `y i`. -/
-noncomputable def interceptRev [DecidableEq Salt] [DecidableEq K]
+private noncomputable def interceptRev [DecidableEq Salt] [DecidableEq K]
     (a : Salt) (y : Fin t → R) (rev : Fin t → Option K) {α : Type} :
     ProbOracleComp (fun _ : Salt × Fin t × K => R) α →
       ProbOracleComp (fun _ : Salt × Fin t × K => R) α :=
@@ -59,7 +58,7 @@ noncomputable def interceptRev [DecidableEq Salt] [DecidableEq K]
 
 /-- Running `interceptRev a y rev p` against `H` equals running `p` against
 `blindOracle a y H rev`. -/
-theorem run_interceptRev [DecidableEq Salt] [DecidableEq K]
+private theorem run_interceptRev [DecidableEq Salt] [DecidableEq K]
     (a : Salt) (y : Fin t → R) (H : Salt × Fin t × K → R) (rev : Fin t → Option K) {α : Type}
     (p : ProbOracleComp (fun _ : Salt × Fin t × K => R) α) :
     (interceptRev a y rev p).run (fun q => pure (H q)) =
@@ -72,7 +71,7 @@ theorem run_interceptRev [DecidableEq Salt] [DecidableEq K]
   · simp [h, blindOracle]
 
 /-- `interceptRev` preserves query bounds. -/
-theorem isQueryBounded_interceptRev [DecidableEq Salt] [DecidableEq K]
+private theorem isQueryBounded_interceptRev [DecidableEq Salt] [DecidableEq K]
     (a : Salt) (y : Fin t → R) (rev : Fin t → Option K) {α : Type}
     {p : ProbOracleComp (fun _ : Salt × Fin t × K => R) α} {n : ℕ} (hp : p.IsQueryBounded n) :
     (interceptRev a y rev p).IsQueryBounded n := by
@@ -84,7 +83,7 @@ theorem isQueryBounded_interceptRev [DecidableEq Salt] [DecidableEq K]
     exact .query (qa, qi, qx)
 
 /-- Residual `y`-image-hitting oracle program after latching unrevealed secret-key hits. -/
-noncomputable def winYProg [DecidableEq Salt] [DecidableEq K]
+private noncomputable def winYProg [DecidableEq Salt] [DecidableEq K]
     [DecidableEq Msg] [DecidableEq R]
     (S : Msg → Fin k → Fin t) (a : Salt) (sk : Fin t → K) (y : Fin t → R)
     (B : HorsChallenge Salt t k K R State →
@@ -170,7 +169,7 @@ private theorem prob_winYProg_eq
       · simp [hm, run_pure, ProbComp.eval_pure, PMF.pure_apply]
 
 /-- Decomposes the planted real-experiment forgery probability into `hitKeyMass` plus `winYProg`. -/
-theorem prob_real_le_hitKey_add_winY
+private theorem prob_real_le_hitKey_add_winY
     [DecidableEq Salt] [DecidableEq K] [DecidableEq Msg] [DecidableEq R]
     (S : Msg → Fin k → Fin t) (a : Salt) (sk : Fin t → K) (y : Fin t → R)
     (H : Salt × Fin t × K → R)
@@ -240,12 +239,12 @@ theorem prob_real_le_hitKey_add_winY
 /-! ### `cylinderAcc` Bound on `winYProg` -/
 
 /-- Invariant asserting that all `a`-salt entries of `z` on `J` avoid the planted image `y`. -/
-def avoidsY (a : Salt) (y : Fin t → R) (J : Finset (Salt × Fin t × K))
+private def avoidsY (a : Salt) (y : Fin t → R) (J : Finset (Salt × Fin t × K))
     (z : Salt × Fin t × K → R) : Prop :=
   ∀ i x, (a, i, x) ∈ J → z (a, i, x) ≠ y i
 
 /-- Single-query `cylinderAcc` step bound preserving `avoidsY` across `O.fixed` and `J`. -/
-theorem cylinderAcc_query_hitY_le
+private theorem cylinderAcc_query_hitY_le
     [Fintype Salt] [DecidableEq Salt] [Fintype K] [DecidableEq K]
     [Fintype R] [Nonempty R] [DecidableEq R]
     {P : ℕ} (O : BitFixingOracle (Salt × Fin t × K) R P) {a : Salt} {y : Fin t → R}
@@ -301,7 +300,7 @@ theorem cylinderAcc_query_hitY_le
   exact (hhit.trans hcore).trans_eq (by rw [mul_one_div, div_div, ← pow_succ'])
 
 /-- Bind `cylinderAcc` bound preserving `avoidsY` over an `n`-query-bounded prefix. -/
-theorem cylinderAcc_bind_hitY_le
+private theorem cylinderAcc_bind_hitY_le
     [Fintype Salt] [DecidableEq Salt] [Fintype K] [DecidableEq K]
     [Fintype R] [Nonempty R] [DecidableEq R]
     {P n m : ℕ} {α : Type} (O : BitFixingOracle (Salt × Fin t × K) R P) {a : Salt}
@@ -338,7 +337,7 @@ theorem cylinderAcc_bind_hitY_le
           omega)
 
 /-- `cylinderAcc` upper bound `((rem + 1) * T + 1) / |R| ^ (|J| + 1)` on `winYProg`. -/
-theorem cylinderAcc_winYProg_le
+private theorem cylinderAcc_winYProg_le
     [Fintype Salt] [DecidableEq Salt] [Fintype K] [DecidableEq K]
     [Fintype R] [Nonempty R] [DecidableEq R] [DecidableEq Msg]
     {P T : ℕ} (O : BitFixingOracle (Salt × Fin t × K) R P)

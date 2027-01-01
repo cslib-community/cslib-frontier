@@ -324,7 +324,7 @@ public theorem negligible_airom_saltedHorsUncovered
     (A : ∀ n, AIROMAdversary (Salt n × Fin (t n) × K n) (R n) (S_adv n)
       (HorsChallenge (Salt n) (t n) (k n) (K n) (R n) (State n))
       (HorsQuery (Msg n) (k n) (K n) (State n)))
-    (hA : ∀ n, (A n).IsQueryBounded (T n)) :
+    (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n)) :
     Negligible (fun n => Game.succProbability (saltedHorsUncoveredGame (S n) (r n) (A n))) := by
   let Texp : ℕ → ℕ := fun n => t n + (r n + 1) * T n + k n
   let Qtot : ℕ → ℕ := fun n => (r n + 1) * T n + 1
@@ -344,9 +344,9 @@ public theorem negligible_airom_saltedHorsUncovered
     (((hSK.polynomiallyBounded_mul hpolyS).add (hSR.polynomiallyBounded_mul hpolyS)).add
       (by negligible)).add (by negligible)
   refine negligible_of_eventually_le hneg ?_
-  filter_upwards [hK, hR] with n hKn hRn
+  filter_upwards [hK, hR, hA] with n hKn hRn hAn
   let P : ℕ := (S_adv n + (n + 1)) * Texp n
-  have hb := airom_saltedHorsUncovered_le_two (r := r n) (S n) (A n) (hA n) (P := P)
+  have hb := airom_saltedHorsUncovered_le_two (r := r n) (S n) (A n) hAn (P := P)
     (slack := ((n + 1 : ℕ) : ℝ)) (by positivity)
     (le_of_eq (by
       simp only [P, Texp]
@@ -407,7 +407,7 @@ public theorem negligible_airom_saltedHors
     (A : ∀ n, AIROMAdversary (Salt n × Fin (t n) × K n) (R n) (S_adv n)
       (HorsChallenge (Salt n) (t n) (k n) (K n) (R n) (State n))
       (HorsQuery (Msg n) (k n) (K n) (State n)))
-    (hA : ∀ n, (A n).IsQueryBounded (T n)) :
+    (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n)) :
     Negligible (fun n => Game.succProbability (saltedHorsGame (S n) (r n) (A n))) := by
   refine negligible_of_eventually_le
     (negligible_airom_saltedHorsUncovered ht hk hr hT hSK hSR hK hR S A hA) ?_

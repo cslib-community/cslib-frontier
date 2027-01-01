@@ -11,8 +11,6 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedHORS.Bounds
 import CslibFrontier.Crypto.Models.AIROM.SaltedHORS.Reduction
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.UniformEval
-import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -273,13 +271,16 @@ private example
       (saltedHorsGame (fun (m : Fin (n + 1)) (_ : Fin 1) => m) n (A n))) := by
   refine negligible_airom_saltedHors (t := fun n => n + 1) (k := fun _ => 1)
     (r := id) (T := fun _ => 1)
-    (PolynomiallyBounded.id.add (.const 1)) (.const 1) .id (.const 1)
+    ⟨2, Filter.eventually_atTop.mpr ⟨2, fun n hn => by simp only [pow_two]; nlinarith⟩⟩
+    ⟨0, .of_forall fun _ => by simp⟩
+    ⟨1, .of_forall fun _ => by simp⟩
+    ⟨0, .of_forall fun _ => by simp⟩
     (by simp) (by simp)
     (.of_forall fun n => by simp [BitString])
     (.of_forall fun n => by simp [BitString])
     (fun n m _ => m)
     (.of_forall fun n log _ m hm =>
       ⟨0, fun m' hm' _ heq => hm ((show m' = m from heq) ▸ hm')⟩)
-    A hA
+    A (.of_forall hA)
 
 end Cslib.Crypto.AIROM.SaltedHORS
