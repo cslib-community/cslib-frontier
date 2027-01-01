@@ -10,8 +10,13 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Foundations.Probability.BinaryEntropy
 import CslibFrontier.Probability.Divergence
+import CslibFrontier.Probability.Divergence.Coin
+import CslibFrontier.Probability.Divergence.MixtureDerivative
+import CslibFrontier.Probability.Entropy.CrossEntropy
 import CslibFrontier.Probability.Entropy.Infinite
 import CslibFrontier.Probability.Entropy.Submodularity
+import CslibFrontier.Probability.Entropy.SubsetCoupling
+import CslibFrontier.Probability.LoomisWhitney
 import CslibFrontier.Probability.Shearer
 
 /-!
@@ -36,6 +41,39 @@ register_result "binary-entropy-endpoint-slopes" where
   scope := "For entropy in bits, the derivative tends to positive infinity as the probability \
     decreases to zero and negative infinity as it increases to one. The one-sided limits \
     exclude both endpoint values of the totalized derivative."
+
+register_result "binary-divergence-coins" where
+  title := "Binary divergence and its quadratic lower bound"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Example 2.1",
+      locator := "CUP prepublication 2024-08-16, pp. 22–23 (PDF pp. 47–48), (2.6)" }
+  ]
+  theorems := [
+    Cslib.Probability.PMF.klDiv_coin,
+    Cslib.Probability.PMF.ofReal_two_mul_sub_sq_le_klDiv_coin
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    47784004fd27fb2bfe2df742c1e067b6b590e398 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25285#independent-source-check)."
+  scope := "All Bernoulli parameters including deterministic laws. Divergence in nats."
+
+register_result "binary-divergence-event" where
+  title := "Divergence of event probabilities"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Corollary 2.19",
+      locator := "CUP prepublication 2024-08-16, p. 35 (PDF p. 60)" }
+  ]
+  theorems := [
+    Cslib.Probability.PMF.klDiv_coin_measureReal_le
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    a866258a250453828ffe8ab1e6571adb41174ea8 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25285#independent-source-check)."
+  scope := "Measurable events including null and certain events."
 
 register_result "discrete-entropy-relabeling" where
   title := "Zero entropy characterizes point masses and relabeling preserves entropy"
@@ -75,6 +113,39 @@ register_result "finite-entropy-uniform-maximum" where
     log₂ |s|, with equality exactly for the uniform law on s. Taking s to be the full \
     alphabet gives the stated bound and equality criterion."
 
+register_result "entropy-uniform-divergence" where
+  title := "Entropy as the uniform maximum minus divergence from uniform"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Theorem 2.2",
+      locator := "CUP prepublication 2024-08-16, p. 22 (PDF p. 47)" }
+  ]
+  theorems := [Cslib.Probability.PMF.entropy_eq_logb_card_sub_klDiv]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    7b811e07fb72d15934b242607fd36ed30459990f \
+    (https://github.com/cslib-community/cslib-frontier/pull/25264#independent-source-check)."
+  scope := "A finite nonempty discrete alphabet. Entropy is in bits and divergence in nats."
+
+register_result "discrete-cross-entropy-minimum" where
+  title := "The true discrete law minimizes expected logarithmic loss"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Corollary 2.4",
+      locator := "CUP prepublication 2024-08-16, p. 24 (PDF p. 49)" }
+  ]
+  theorems := [
+    Cslib.Probability.PMF.crossEntropy_self,
+    Cslib.Probability.PMF.extendedEntropy_le_crossEntropy,
+    Cslib.Probability.PMF.crossEntropy_eq_iff
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    7b811e07fb72d15934b242607fd36ed30459990f \
+    (https://github.com/cslib-community/cslib-frontier/pull/25264#independent-source-check)."
+  scope := "Discrete laws with expected loss in bits. The minimizer is unique at finite entropy. \
+    At infinite entropy all models incur infinite loss."
+
 register_result "geometric-entropy" where
   title := "Entropy of the number of failures before a success"
   topic := "probability"
@@ -91,6 +162,59 @@ register_result "geometric-entropy" where
     (https://github.com/cslib-community/cslib-frontier/pull/25006#issuecomment-8249575803)."
   scope := "For 0 ≤ r < 1 the entropy is the binary entropy of r in bits divided by 1 − r. \
     Real.binEntropy_one_sub gives symmetry, and division by log 2 converts nats to bits."
+
+register_result "mixture-divergence-derivatives" where
+  title := "Right derivatives of divergence along probability mixtures"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Proposition 2.20",
+      locator := "CUP prepublication 2024-08-16, pp. 36–37 (PDF pp. 61–62), (2.29)" }
+  ]
+  theorems := [
+    Cslib.Probability.klDiv_lawMix_left_ne_top,
+    Cslib.Probability.hasDerivWithinAt_klDiv_lawMix_left,
+    Cslib.Probability.klDiv_lawMix_right_ne_top,
+    Cslib.Probability.hasDerivWithinAt_klDiv_lawMix_right,
+    Cslib.Probability.hasDerivWithinAt_klDiv_lawMix_right_zero_iff
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    272b8e73dff676d42527400f53adf236e14a79bb \
+    (https://github.com/cslib-community/cslib-frontier/pull/25302#independent-source-check)."
+  scope := "Finite forward divergence. Reverse derivative equals the singular mass."
+
+register_result "mixture-divergence-quadratic-limit" where
+  title := "Local quadratic limit of KL divergence"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Proposition 2.21",
+      locator := "CUP prepublication 2024-08-16, pp. 37–38 (PDF pp. 62–63), (2.30)–(2.31)" }
+  ]
+  theorems := [
+    Cslib.Probability.tendsto_klDiv_lawMix_div_sq
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    272b8e73dff676d42527400f53adf236e14a79bb \
+    (https://github.com/cslib-community/cslib-frontier/pull/25302#independent-source-check)."
+  scope := "Full right limit in nats. Infinite chi-square divergence is included."
+
+register_result "kl-mixture-first-variation" where
+  title := "Right derivatives of KL under one or two mixture perturbations"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Remark 2.2",
+      locator := "CUP prepublication 2024-08-16, p. 37 (PDF p. 62)" }
+  ]
+  theorems := [
+    Cslib.Probability.hasDerivWithinAt_klDiv_lawMix_fixed,
+    Cslib.Probability.hasDerivWithinAt_klDiv_lawMix_both
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    272b8e73dff676d42527400f53adf236e14a79bb \
+    (https://github.com/cslib-community/cslib-frontier/pull/25302#independent-source-check)."
+  scope := "In nats under sufficient integrability and finite-divergence conditions."
 
 register_result "logarithmic-tail-infinite-entropy" where
   title := "An inverse logarithmic tail with infinite Shannon entropy"
@@ -127,6 +251,43 @@ register_result "discrete-entropy-chain-rule" where
   scope := "For any joint PMF, H(X,Y) = H(X) + H(Y|X) ≤ H(X) + H(Y) in bits. Entropies may \
     be infinite. Both variables are discrete and neither independence nor full support is assumed."
 
+register_result "discrete-conditional-entropy-equality" where
+  title := "Equality cases for conditioning discrete entropy"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Theorem 1.4(d), corrected discrete case",
+      locator := "CUP prepublication 2024-08-16, pp. 11–12 (PDF pp. 36–37)" }
+  ]
+  theorems := [
+    Cslib.Probability.PMF.extendedConditionalEntropy_le_extendedEntropy_map_snd,
+    Cslib.Probability.PMF.extendedConditionalEntropy_eq_iff
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked the correction at commit \
+    5e3a924c1db1fd91158943d3df88cf1f84769b04 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25239#independent-source-check)."
+  scope := "For pairs of discrete variables the observation comes first. The inequality holds \
+    without finiteness assumptions. Independence characterizes equality when conditional \
+    entropy is finite. Infinite conditional entropy always gives equality. Arbitrary \
+    nondiscrete observations remain outside this result."
+
+register_result "conditioning-dependent-infinite-entropy" where
+  title := "Dependent discrete variables can attain equality in the conditioning bound"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Theorem 1.4(d) (counterexample to equality claim)",
+      locator := "CUP prepublication 2024-08-16, pp. 10–11 (PDF pp. 35–36), Example 1.3" }
+  ]
+  theorems := [
+    Cslib.Probability.PMF.exists_extendedConditionalEntropy_eq_not_independent
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked the counterexample at commit \
+    5e3a924c1db1fd91158943d3df88cf1f84769b04 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25239#independent-source-check)."
+  scope := "Original counterexample using a logarithmic tail and an independent fair bit. \
+    Both entropies are infinite even though the pair determines its observed bit."
+
 register_result "discrete-entropy-submodularity" where
   title := "Discrete entropy is submodular on finite coordinate selections"
   topic := "probability"
@@ -143,6 +304,62 @@ register_result "discrete-entropy-submodularity" where
     (https://github.com/cslib-community/cslib-frontier/pull/25180#independent-source-check)."
   scope := "Entropy in bits can be infinite. Submodularity holds for finite selections from \
     arbitrary index types."
+
+register_result "discrete-full-entropy-chain" where
+  title := "The full entropy chain rule and equality cases for discrete subadditivity"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Theorem 1.4(g), corrected equality criterion",
+      locator := "CUP prepublication 2024-08-16, p. 12 (PDF p. 37), (1.3)" }
+  ]
+  theorems := [
+    Cslib.Probability.PMF.extendedEntropy_map_restrict_eq_sum,
+    Cslib.Probability.PMF.extendedEntropy_map_restrict_le_sum,
+    Cslib.Probability.PMF.extendedEntropy_eq_sum_eval_iff
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked the correction at commit \
+    ac3dd73db1fa9634f4e31f154aca99bda884f794 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25266#independent-source-check)."
+  scope := "Finite ordered selections of discrete coordinates. Entropy in bits can be infinite. \
+    Equality with the sum of marginal entropies is equivalent to mutual independence when \
+    joint entropy is finite and holds automatically when it is infinite."
+
+register_result "submodular-subset-averages" where
+  title := "Concavity, ratio bounds and weighted covers for submodular functions"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Remark 1.3",
+      locator := "CUP prepublication 2024-08-16, p. 19 (PDF p. 44)" }
+  ]
+  theorems := [
+    Cslib.Probability.PMF.expect_powersetCard_concave,
+    Cslib.Probability.PMF.mul_expect_powersetCard_succ_le,
+    Cslib.Probability.PMF.mul_iInf_le_tsum_of_isSubmodular
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    b5493e901406d4958e8c19a6247953482119d0e6 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25266#independent-source-check)."
+  scope := "Real subset averages and nonnegative extended values for weighted covers."
+
+register_result "subset-coupling-ratios" where
+  title := "Mean subset coupling per coordinate decreases to zero for finite alphabets"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Example 1.5, finite alphabets",
+      locator := "CUP prepublication 2024-08-16, p. 19 (PDF p. 44)" }
+  ]
+  theorems := [
+    Cslib.Probability.PMF.isSubmodular_subsetCoupling,
+    Cslib.Probability.PMF.mul_expect_subsetCoupling_succ_le,
+    Cslib.Probability.PMF.subsetCoupling_univ
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    fe2f73ac3f205ef56557783f50e422681d271bcb \
+    (https://github.com/cslib-community/cslib-frontier/pull/25266#independent-source-check)."
+  scope := "Finite vectors with finite alphabets. General laws remain open."
 
 register_result "discrete-entropy-random-subset" where
   title := "Shearer's random-subset bound for discrete entropy"
@@ -161,3 +378,42 @@ register_result "discrete-entropy-random-subset" where
   scope := "Entropy in bits can be infinite. For a finite vector, independent selection uses one \
     vector law for each subset. Conditional entropy is expanded as the average of the selected \
     marginal entropies. The infimum is the minimum for nonempty finite index types."
+
+register_result "discrete-han-chain" where
+  title := "Mean entropy of coordinate subsets is increasing and concave"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Theorem 1.7 and Remark 1.2 (uniform selection)",
+      locator := "CUP prepublication 2024-08-16, pp. 17–18 (PDF pp. 42–43), (1.15)–(1.17)" }
+  ]
+  theorems := [
+    Cslib.Probability.PMF.meanRestrictionEntropy_le_succ,
+    Cslib.Probability.PMF.meanRestrictionEntropy_concave,
+    Cslib.Probability.PMF.mul_meanRestrictionEntropy_succ_le,
+    Cslib.Probability.PMF.extendedEntropy_mul_div_le_meanRestrictionEntropy
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked Theorem 1.7 and Remark 1.2 at \
+    commit 139c4d6725f2e0c672507069d94766cc59eb36b6 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25238#independent-source-check)."
+  scope := "Arbitrary discrete vectors with finitely many coordinates. Average entropy is in \
+    bits. The additive form of concavity allows infinite entropy. The per-coordinate bounds \
+    clear positive denominators for nonempty subsets and include the trivial zero-size case."
+
+register_result "discrete-projection-count" where
+  title := "Coordinate projection counts bound the size of a finite point set"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Remark 1.2 (three projections)",
+      locator := "CUP prepublication 2024-08-16, p. 18 (PDF p. 43)" }
+  ]
+  theorems := [
+    Cslib.Finset.card_pow_le_prod_card_image_restrict_erase
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 verified the projection bound at commit \
+    139c4d6725f2e0c672507069d94766cc59eb36b6 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25238#projections)."
+  scope := "Deleting each coordinate in turn gives the three coordinate planes in dimension \
+    three. The theorem works for any dimension at least two and arbitrary coordinate types, \
+    including the real numbers. Only the set of points must be finite."
