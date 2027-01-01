@@ -14,7 +14,6 @@ public import Mathlib.FieldTheory.Perfect
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 
 import CslibFrontier.Foundations.Data.MvPolynomial.LowDegreeRoot
-import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
 import CslibFrontier.Foundations.Data.MvPolynomial.PDerivDegree
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Foundations.Data.MvPolynomial.Units
@@ -84,8 +83,7 @@ public section
 namespace Cslib.RingTheory.PowerSeries
 
 open Finset MvPolynomial
-open Cslib.ForMathlib.MvPolynomial (homogeneousComponent_totalDegree_ne_zero
-  isUnit_iff_totalDegree_eq_zero_of_ne_zero)
+open Cslib.ForMathlib.MvPolynomial (isUnit_iff_totalDegree_eq_zero_of_ne_zero)
 open Cslib.ForMathlib.Polynomial (isCoprime_map_fractionRing_of_isRelPrime)
 
 /-! ### Directional affine preprocessing and specialization at $x = 0$ -/
@@ -465,12 +463,10 @@ theorem exists_pderiv_ne_zero_of_irreducible_perfectField {F : Type*} [Field F] 
     have : PerfectRing F p := PerfectField.toPerfectRing p
     by_contra! hall
     obtain ⟨g₁, hg₁⟩ := exists_expand_of_forall_pderiv_eq_zero hall
-    let g : MvPolynomial (Fin n) F := MvPolynomial.map (frobeniusEquiv F p).symm g₁
+    let g : MvPolynomial (Fin n) F := MvPolynomial.map (frobeniusEquiv F p).symm.toRingHom g₁
     have hgp : g ^ p = h := by
-      rw [← MvPolynomial.map_frobenius_expand p, MvPolynomial.map_expand, MvPolynomial.map_map]
-      have hcomp : (frobenius F p).comp (↑(frobeniusEquiv F p).symm : F →+* F) = RingHom.id F :=
-        RingHom.ext fun c => frobenius_apply_frobeniusEquiv_symm F p c
-      rw [hcomp, MvPolynomial.map_id, hg₁]
+      rw [← MvPolynomial.map_frobenius_expand p, MvPolynomial.map_expand, MvPolynomial.map_map,
+        frobenius_comp_frobeniusEquiv_symm, MvPolynomial.map_id, hg₁]
     exact not_irreducible_pow hp.ne_one (hgp ▸ hh)
   · have : CharZero F := CharP.charP_to_charZero F
     exact exists_pderiv_ne_zero_of_natCast_ne_zero hh1 fun k _ _ =>

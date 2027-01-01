@@ -15,11 +15,11 @@ public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.RingTheory.Coprime.Basic
 
-import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Foundations.RingTheory.MvPolynomial.Line
 import CslibFrontier.Foundations.RingTheory.Polynomial.FractionRingCoprime
 import CslibFrontier.Tactic.TotalDegree
+import Mathlib.RingTheory.MvPolynomial.Homogeneous
 import Mathlib.RingTheory.Polynomial.Resultant.Basic
 import Mathlib.Tactic.Ring
 
@@ -196,7 +196,7 @@ private lemma exists_shear_top_ne_zero {F : Type*} [Field F] [Infinite F] {m : �
         (MvPolynomial.homogeneousComponent p.totalDegree p) ≠ 0 := by
   obtain ⟨v, hv⟩ := Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero
     (mul_ne_zero (MvPolynomial.X_ne_zero 0)
-      (Cslib.ForMathlib.MvPolynomial.homogeneousComponent_totalDegree_ne_zero hp))
+      (MvPolynomial.homogeneousComponent_totalDegree_ne_zero hp))
   rw [map_mul, MvPolynomial.eval_X] at hv
   refine ⟨fun i ↦ (v 0)⁻¹ * v i.succ, ?_⟩
   rw [show Fin.cons (1 : F) (fun i ↦ (v 0)⁻¹ * v i.succ) = (v 0)⁻¹ • v from
