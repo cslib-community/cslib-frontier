@@ -104,12 +104,10 @@ private theorem le_cutWeight_network [DecidableEq (BipartiteVertex L R)] (ha : �
     have hmiddle : (∑ i, ∑ j, if .left i ∈ X ∧ .right j ∉ X then
         (if j ∈ N i then ∑ i, a i else 0) else 0) = 0 :=
       Finset.sum_eq_zero fun i _ => Finset.sum_eq_zero fun j _ => by
-        by_cases hi : .left i ∈ X
-        · by_cases hj : j ∈ N i
-          · have hrij := cross i j hi hj
-            simp [hi, hj, hrij]
-          · simp [hj]
-        · simp [hi]
+        by_cases hcut : .left i ∈ X ∧ .right j ∉ X
+        · have hj : j ∉ N i := fun hj => hcut.2 (cross i j hcut.1 hj)
+          simp [hcut, hj]
+        · simp [hcut]
     rw [hmiddle, add_zero, show (∑ i, if .left i ∉ X then a i else 0) = ∑ i ∈ Sᶜ, a i by
       rw [← Finset.sum_filter]; simp [S], show (∑ j, if .right j ∈ X then b j else 0) =
         ∑ j ∈ T, b j by rw [← Finset.sum_filter]]
