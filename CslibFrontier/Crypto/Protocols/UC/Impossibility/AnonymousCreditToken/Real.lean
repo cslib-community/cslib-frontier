@@ -12,6 +12,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -264,15 +265,11 @@ private theorem frame {α : Type} (P : PlainACTProtocol n LState Msg) (κ : ℕ)
 any bound `c` on the success probability of the unflagged branches. -/
 private theorem bind_true_le {α : Type*} (ν : PMF α) (f : α → PMF Bool) (e : α → Bool)
     (c : ℝ≥0∞) (h : ∀ a, e a = false → f a true ≤ c) : (ν.bind f) true ≤ (ν.map e) true + c := by
-  rw [PMF.bind_apply]
-  calc ∑' a, ν a * f a true ≤ ∑' a, (ν a * (PMF.pure (e a)) true + ν a * c) :=
-        tsum_le_tsum fun a => by
-          cases he : e a
-          · simpa using mul_le_mul_right (h a he) (ν a)
-          · simpa using le_add_right (mul_le_mul_right (PMF.coe_le_one _ _) (ν a))
-    _ = (ν.map e) true + c := by
-        rw [tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-        rfl
+  rw [← PMF.bind_pure_comp]
+  exact PMF.bind_apply_le_add_const_on_support ν true fun a _ => by
+    cases he : e a
+    · simpa [he] using h a he
+    · simpa [he] using le_add_right (PMF.coe_le_one _ _)
 
 /-- Pending-spend reports with pairwise distinct debits are disjoint events. -/
 private theorem sum_isPendingSpendOf_le {ι : Type*} (Q : PMF (Option (ACTOutput n)))

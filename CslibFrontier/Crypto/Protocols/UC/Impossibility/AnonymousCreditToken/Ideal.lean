@@ -14,6 +14,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
 import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
+import CslibFrontier.Crypto.Protocols.UC.PullAdvance
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -469,126 +470,54 @@ private example :
       (exec (fact 2 (fun _ => 4) (fun _ => 2)).toProtocol S ∅
         (spendProbeEnv pre 1 2 [] 1 b) 0 []).eval = PMF.pure true := by
   intro pre S
+  let F := fact 2 (fun _ => 4) (fun _ => 2)
+  let toR (s : ACTState 2) : (corruptRouter ∅ (F.toProtocol 0 ∅)).State := s
+  let toExec (s : ACTState 2) : (execMachine F.toProtocol S 0 ∅).State := ((), toR s)
+  let fb (q : ACTBackQ) (s : ACTState 2) := factOnBackdoor (fun _ => 4) q s
+  let advStep (s : ACTState 2) : List (Fin 3 × Fin 3) × ACTState 2 :=
+    let s₂ := (fb (.deliverIssue 1) (fb (.deliverIssue 0) s).2).2
+    let hs := match (fb .poll s₂).1 with
+      | .snapshot _ spends => if spends.isEmpty then [] else [(1, 0)] | _ => []
+    (hs, s₂)
   have hpre : ProbOracleComp.QueriesSatisfy (IssueOnlyQuery [] 1) (pre 0 []) :=
-    OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.query ⟨rfl, by decide⟩)
-      fun _ => OracleComp.QueriesSatisfy.bind
-        (ProbOracleComp.QueriesSatisfy.query ⟨rfl, by decide⟩) fun _ =>
-          OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.query trivial) fun _ =>
-            OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.query trivial) fun _ =>
-              OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.query trivial) fun _ =>
-                OracleComp.QueriesSatisfy.pure _
-  let toR (s : ACTState 2) :
-      (corruptRouter ∅ ((fact 2 (fun _ => 4) (fun _ => 2)).toProtocol 0 ∅)).State := s
-  have hback (q : ACTBackQ)
-      (k : RoutedNetR (ACTOutput 2) (ACTBackR 2) →
-        ProbOracleComp (netSpec (RoutedNetQ 3 ACTInput ACTBackQ)
-          (RoutedNetR (ACTOutput 2) (ACTBackR 2)))
-          (RoutedNetR (ACTOutput 2) (PlainACTNetR 2) × Unit))
-      (s : ACTState 2) :
-      Machine.closeEval
-          ((corruptRouter ∅ ((fact 2 (fun _ => 4) (fun _ => 2)).toProtocol 0 ∅)).runFrom
-            (liftNet (queryNet (.inr q) >>= k)) (toR s)) =
-        Machine.closeEval
-          ((corruptRouter ∅ ((fact 2 (fun _ => 4) (fun _ => 2)).toProtocol 0 ∅)).runFrom
-            (liftNet (k (.inr (factOnBackdoor (fun _ => 4) q s).1)))
-            (toR (factOnBackdoor (fun _ => 4) q s).2)) := by
-    have hbk : (((fact 2 (fun _ => 4) (fun _ => 2)).onBackdoor q).run s).eval.map
-        (fun (r, s') => (.inr r, toR s')) =
-        PMF.pure ((.inr (factOnBackdoor (fun _ => 4) q s).1 :
-          RoutedNetR (ACTOutput 2) (ACTBackR 2)), toR (factOnBackdoor (fun _ => 4) q s).2) :=
-      (congrArg (PMF.map _) (ProbComp.eval_pure _)).trans (PMF.pure_map _ _)
-    rw [liftNet, Machine.closeEval_runFrom_liftRightProgram_bind,
-      show Machine.closeEval ((corruptRouter ∅ ((fact 2 (fun _ => 4) (fun _ => 2)).toProtocol 0
-          ∅)).runFrom (Machine.liftRightProgram _ (queryNet (.inr q))) (toR s)) =
-        PMF.pure ((.inr (factOnBackdoor (fun _ => 4) q s).1 :
-          RoutedNetR (ACTOutput 2) (ACTBackR 2)), toR (factOnBackdoor (fun _ => 4) q s).2) from
-        (closeEval_ideal_queryNet_inr (fact 2 (fun _ => 4) (fun _ => 2)) 0 ∅ q s).trans hbk,
-      PMF.pure_bind]
-  have hcor (sA : (S 0 ∅).State) (s : ACTState 2) :
-      let s₁ := (factOnBackdoor (fun _ => 4) (.deliverIssue 0) s).2
-      let s₂ := (factOnBackdoor (fun _ => 4) (.deliverIssue 1) s₁).2
-      let hs := match (factOnBackdoor (fun _ => 4) .poll s₂).1 with
-        | .snapshot _ spends => if spends.isEmpty then [] else [(1, 0)]
-        | _ => []
-      Machine.closeEval
-          ((corruptRouter ∅ ((fact 2 (fun _ => 4) (fun _ => 2)).toProtocol 0 ∅)).runFrom
-            (liftNet (((S 0 ∅).handle (.inr .headers)).run sA)) (toR s)) =
-        PMF.pure ((.inr (.headers hs), ()), toR s₂) := by
-    have hS : ((S 0 ∅).handle (.inr .headers)).run sA = (do
-        let _ ← queryNet (NetQ := RoutedNetQ 3 ACTInput ACTBackQ)
-          (NetR := RoutedNetR (ACTOutput 2) (ACTBackR 2)) (.inr (.deliverIssue 0))
-        let _ ← queryNet (.inr (.deliverIssue 1))
-        let snap ← queryNet (.inr .poll)
-        let hs := match snap with
-          | .inr (.snapshot _ spends) => if spends.isEmpty then [] else [(1, 0)]
-          | _ => []
-        pure (.inr (.headers hs), ())) := rfl
-    rw [hS]
-    rw [hback, hback, hback]
-    simp only [liftNet, Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.closeEval_pure]
+    .bind (.query (by simp [IssueOnlyQuery])) fun _ => .bind (.query (by simp [IssueOnlyQuery]))
+      fun _ => .bind (.query trivial) fun _ => .bind (.query trivial) fun _ =>
+        .bind (.query trivial) fun _ => .pure _
+  have hback {α : Type} (q : ACTBackQ) (s : (corruptRouter ∅ (F.toProtocol 0 ∅)).State)
+      (k : RoutedNetR (ACTOutput 2) (ACTBackR 2) → ProbOracleComp _ α) :
+      (corruptRouter ∅ (F.toProtocol 0 ∅)).runFrom (liftNet (queryNet (.inr q) >>= k)) s =
+        (corruptRouter ∅ (F.toProtocol 0 ∅)).runFrom
+          (liftNet (k (.inr (fb q s).1))) (toR (fb q s).2) := by
+    simp only [liftNet, Machine.liftRightProgram_bind, Machine.liftRightProgram_query]
+    exact Machine.runFrom_query_bind_of_pure (corruptRouter ∅ (F.toProtocol 0 ∅))
+      (congrArg (fun m => StateT.run m s) (corruptRouter_handle_inr_inr _ _ q)) _
+  have hparty (i : Fin 3) (x : ACTInput) (s : ACTState 2) (k : _ → ProbOracleComp _ Bool) :
+      (execMachine F.toProtocol S 0 ∅).runFrom (queryParty i x >>= k) (toExec s) =
+        (execMachine F.toProtocol S 0 ∅).runFrom (k (factOnInput (fun _ => 4) (fun _ => 2) i x
+          s).1) (toExec (factOnInput (fun _ => 4) (fun _ => 2) i x s).2) :=
+    Machine.runFrom_query_bind_of_pure _
+      (execMachine_ideal_handle_inl_of_pure F S 0 ∅ (Finset.notMem_empty i) x (toExec s) rfl) k
+  have hadv (s : ACTState 2) (k : _ → ProbOracleComp _ Bool) :
+      (execMachine F.toProtocol S 0 ∅).runFrom (queryAdv (.inr .headers) >>= k) (toExec s) =
+        (execMachine F.toProtocol S 0 ∅).runFrom
+          (k (.inr (.headers (advStep s).1))) (toExec (advStep s).2) := by
+    refine (execMachine_runFrom_adv_split F.toProtocol S 0 ∅ (.inr .headers) k () (toR s)).trans ?_
+    dsimp only [S, StateT.run]
+    simp only [hback, liftNet, Machine.liftRightProgram_pure, Machine.runFrom_pure, pure_bind]
     rfl
-  let toExec (s : ACTState 2) :
-      (execMachine (fact 2 (fun _ => 4) (fun _ => 2)).toProtocol S 0 ∅).State :=
-    ((), toR s)
-  have hparty (i : Fin 3) (x : ACTInput) (s : ACTState 2)
-      (k : Option (ACTOutput 2) → ProbOracleComp (PlainACTEnvSpec 2) Bool) :
-      Machine.closeEval ((execMachine (fact 2 (fun _ => 4) (fun _ => 2)).toProtocol S 0 ∅).runFrom
-        (queryParty i x >>= k) (toExec s)) =
-        Machine.closeEval ((execMachine (fact 2 (fun _ => 4) (fun _ => 2)).toProtocol S 0 ∅).runFrom
-          (k (factOnInput (fun _ => 4) (fun _ => 2) i x s).1)
-          (toExec (factOnInput (fun _ => 4) (fun _ => 2) i x s).2)) :=
-    closeEval_runFrom_fact_party S 0 i x k (toExec s)
-  have hadv (s : ACTState 2)
-      (k : RoutedNetR (ACTOutput 2) (PlainACTNetR 2) → ProbOracleComp (PlainACTEnvSpec 2) Bool) :
-      Machine.closeEval ((execMachine (fact 2 (fun _ => 4) (fun _ => 2)).toProtocol S 0 ∅).runFrom
-        (queryAdv (.inr .headers) >>= k) (toExec s)) =
-        let s₁ := (factOnBackdoor (fun _ => 4) (.deliverIssue 0) s).2
-        let s₂ := (factOnBackdoor (fun _ => 4) (.deliverIssue 1) s₁).2
-        let hs := match (factOnBackdoor (fun _ => 4) .poll s₂).1 with
-          | .snapshot _ spends => if spends.isEmpty then [] else [(1, 0)]
-          | _ => []
-        Machine.closeEval ((execMachine (fact 2 (fun _ => 4) (fun _ => 2)).toProtocol S 0 ∅).runFrom
-          (k (.inr (.headers hs))) (toExec s₂)) := by
-    have h1 := congrArg (fun p => PMF.bind (PMF.map (fun (((r, sA), sP) :
-        (RoutedNetR (ACTOutput 2) (PlainACTNetR 2) × (S 0 ∅).State) ×
-          (corruptRouter ∅ ((fact 2 (fun _ => 4) (fun _ => 2)).toProtocol 0 ∅)).State) =>
-        (r, ((sA, sP) :
-          (execMachine (fact 2 (fun _ => 4) (fun _ => 2)).toProtocol S 0 ∅).State))) p)
-      fun x => Machine.closeEval
-        ((execMachine (fact 2 (fun _ => 4) (fun _ => 2)).toProtocol S 0 ∅).runFrom
-          (k x.1) x.2)) (hcor (toExec s).1 s)
-    rw [queryAdv, Machine.closeEval_runFrom_query_bind, execMachine_handle_inr,
-      Machine.closeEval_map]
-    refine h1.trans ?_
-    simp only [PMF.pure_map, PMF.pure_bind]
-    rfl
-  have hfalse :
-      (exec (fact 2 (fun _ => 4) (fun _ => 2)).toProtocol S ∅
-        (spendProbeEnv pre 1 2 [] 1 false) 0 []).eval = PMF.pure true := by
-    have hinit :
-        (execMachine (fact 2 (fun _ => 4) (fun _ => 2)).toProtocol S 0 ∅).init.eval =
-          PMF.pure (toExec { secParam := 0, corrupt := ∅ }) := by
-      have h := execMachine_ideal_init_of_pure_pair (fact 2 (fun _ => 4) (fun _ => 2)) S 0 ∅
-        rfl rfl
-      exact (congrArg ProbComp.eval h).trans (ProbComp.eval_pure _)
-    rw [exec, Machine.eval_run_of_init_pure _ _ hinit]
-    dsimp only [spendProbeEnv, pre, pollNotes]
-    simp only [bind_assoc, pure_bind]
-    rw [hparty, hparty, hparty, hparty, hadv]
-    dsimp only
-    rw [hparty, hparty]
-    rw [show issuedPair _ _ = some (0, 2) from rfl]
-    dsimp only [onIssued, spendProbeStage]
-    rw [hadv]
-    dsimp only
-    rw [hparty, hadv]
-    dsimp only
-    rw [show decide (senderCount 1 _ < senderCount 1 _) = true from rfl]
-    rw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
   intro b
-  cases b
-  · exact hfalse
-  · exact (eval_exec_fact_spendProbeEnv_swap (mc := fun _ => 4) (cb := fun _ => 2)
-      pre hpre le_rfl 1 2 S).symm.trans hfalse
+  suffices h : (exec F.toProtocol S ∅ (spendProbeEnv pre 1 2 [] 1 false) 0 []).eval =
+      PMF.pure true by
+    cases b
+    · exact h
+    · exact (eval_exec_fact_spendProbeEnv_swap pre hpre le_rfl 1 2 S).symm.trans h
+  rw [exec, Machine.eval_run_of_init_pure _ _ (s₀ := toExec { secParam := 0, corrupt := ∅ })
+    ((congrArg ProbComp.eval
+      (execMachine_ideal_init_of_pure_pair F S 0 ∅ rfl rfl)).trans (ProbComp.eval_pure _))]
+  simp only [spendProbeEnv, pre, pollNotes, bind_assoc, pure_bind, hparty, hadv, advStep, fb]
+  rw [show issuedPair _ _ = some (0, 2) from rfl]
+  simp only [onIssued, spendProbeStage, hparty, hadv, advStep, fb]
+  rw [show decide (senderCount 1 _ < senderCount 1 _) = true from rfl,
+    Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
 
 end Cslib.Crypto.Protocols.UC.ACT
