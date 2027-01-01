@@ -43,8 +43,6 @@ register_result "uc-impossibility-act-silence" where
   theorems := [
     eval_exec_real_spendProbeEnv_right,
     deliverProb_sum_le_one_add_emitProb,
-    relayPre_issueOnly,
-    relayPost_avoids,
     deliverProb_relayACT,
     emitProb_relayACT
   ]

@@ -237,7 +237,8 @@ public theorem not_realizes_fact (P : PlainACTProtocol n LState Msg) (mc cb : �
     (z₀ : List Bool) {ctx : List Bool} {dmax : ℕ}
     (hpre : ∀ᶠ κ in Filter.atTop,
       ProbOracleComp.QueriesSatisfy (IssueOnlyQuery ctx dmax) (pre κ z₀))
-    {pPre : Polynomial ℕ} (hpreB : ∀ κ z, OracleComp.IsQueryBounded (pre κ z) (pPre.eval κ))
+    {pPre : Polynomial ℕ}
+    (hpreB : ∀ᶠ κ in Filter.atTop, OracleComp.IsQueryBounded (pre κ z₀) (pPre.eval κ))
     {c₁ c₂ : Fin (n + 1)} (hne : c₁ ≠ c₂)
     (hpost : ∀ᶠ κ in Filter.atTop,
       ProbOracleComp.QueriesSatisfy (AvoidsQuery c₁) (post κ z₀)) {ι : Type*}
@@ -249,23 +250,40 @@ public theorem not_realizes_fact (P : PlainACTProtocol n LState Msg) (mc cb : �
   intro hreal
   obtain ⟨S, _, _, hsim⟩ := (emulates_iff_emulatesDummy _ _).mp hreal
   obtain ⟨ν, hν, hbd⟩ := hsim (pPre + 5)
-  have hZ (j : ι) (b : Bool) : (spendProbeEnv pre c₁ c₂ ctx (d j) b).PolyBounded (pPre + 5) :=
+  obtain ⟨κ₀, hκ₀⟩ := Filter.eventually_atTop.mp hpreB
+  let pre' : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (ℕ × ℕ) :=
+    fun κ _ => if κ₀ ≤ κ then pre κ z₀ else pure (0, 0)
+  have hZ (j : ι) (b : Bool) : (spendProbeEnv pre' c₁ c₂ ctx (d j) b).PolyBounded (pPre + 5) :=
     fun κ z => by
+      have hpre' : OracleComp.IsQueryBounded (pre' κ z) (pPre.eval κ) := by
+        dsimp only [pre']
+        split_ifs with hκ
+        · exact hκ₀ κ hκ
+        · exact (OracleComp.IsCostBounded.pure _ _).mono (Nat.zero_le _)
       simpa only [Polynomial.eval_add, Polynomial.eval_ofNat] using
-        isCostBounded_spendProbeEnv (fun _ => le_rfl) pre c₁ c₂ ctx (d j) b (hpreB κ z)
+        isCostBounded_spendProbeEnv (fun _ => le_rfl) pre' c₁ c₂ ctx (d j) b hpre'
   have hlim : Filter.Tendsto (fun κ => (2 * J.card : ℝ≥0) * ν κ) Filter.atTop (nhds 0) := by
     simpa using (hν 0).const_mul (2 * J.card : ℝ≥0)
-  obtain ⟨κ, ⟨hκ₁, hpreκ, hpostκ⟩, hκ₂⟩ :=
-    ((hcompl.and (hpre.and hpost)).and (hlim.eventually_lt_const hc)).exists
+  obtain ⟨κ, ⟨hκ₁, hpreκ, hpostκ⟩, hκ₂, hκ₀'⟩ :=
+    ((hcompl.and (hpre.and hpost)).and
+      ((hlim.eventually_lt_const hc).and (Filter.eventually_ge_atTop κ₀))).exists
   refine absurd (hκ₁.trans ((deliverProb_sum_le_one_add_advantage P mc cb pre post hpreκ hne
     hpostκ J d hd hdm S).trans ?_))
     (not_le.mpr (by simpa [add_comm] using add_lt_add_left hκ₂ 1))
+  have hadv (j : ι) (b : Bool) :
+      advantage P.toProtocol (fact n mc cb).toProtocol (dummyAdversary (n + 1) _ _) S ∅
+          (spendProbeEnv pre c₁ c₂ ctx (d j) b) κ z₀ =
+        advantage P.toProtocol (fact n mc cb).toProtocol (dummyAdversary (n + 1) _ _) S ∅
+          (spendProbeEnv pre' c₁ c₂ ctx (d j) b) κ z₀ := by
+    simp only [advantage, exec, spendProbeEnv, pre', hκ₀', ↓reduceIte]
   have hsum : ∑ j ∈ J,
       (advantage P.toProtocol (fact n mc cb).toProtocol (dummyAdversary (n + 1) _ _) S ∅
           (spendProbeEnv pre c₁ c₂ ctx (d j) false) κ z₀ +
         advantage P.toProtocol (fact n mc cb).toProtocol (dummyAdversary (n + 1) _ _) S ∅
           (spendProbeEnv pre c₁ c₂ ctx (d j) true) κ z₀) ≤ ∑ _j ∈ J, (ν κ + ν κ) :=
-    Finset.sum_le_sum fun j _ => add_le_add (hbd ∅ _ (hZ j false) κ z₀) (hbd ∅ _ (hZ j true) κ z₀)
+    Finset.sum_le_sum fun j _ => by
+      rw [hadv j false, hadv j true]
+      exact add_le_add (hbd ∅ _ (hZ j false) κ z₀) (hbd ∅ _ (hZ j true) κ z₀)
   refine (add_le_add_right hsum 1).trans (le_of_eq ?_)
   rw [Finset.sum_const, nsmul_eq_mul]
   ring

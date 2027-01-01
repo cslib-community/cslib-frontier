@@ -205,15 +205,6 @@ private theorem ucSysState_proto_handle_party {m : ℕ} {In Out NetQ NetR AdvQ A
   simp only [ucTypedPushSystem, execSystem, ucProtoComp, bind_pure_comp]
   rfl
 
-private theorem ucSysState_proto_handle_net {m : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
-    (π : Protocol m In Out NetQ NetR) (A : ExecAdversary m In Out NetQ NetR AdvQ AdvR)
-    (C : Finset (Fin m)) (Z : Environment m In Out AdvQ AdvR) (κ : ℕ)
-    (rq : RoutedNetQ m In NetQ) (sP : (π κ C).State) :
-    ((ucTypedPushSystem π A C Z κ).comp .proto).handle ⟨.netQuery, rq⟩ sP =
-      (fun y => (PushOutcome.emit PushProtoOut.netReply y.1, y.2)) <$>
-        Machine.closeProgram (((corruptRouter C (π κ C)).handle (.inr rq)).run sP) :=
-  ucProtoComp_handle_net π C κ rq sP
-
 section
 
 variable (mc cb : ℕ → ℕ) (S : ActAdv n) (Z₀ : ActEnv n) (κ : ℕ)
@@ -267,7 +258,9 @@ private theorem ucTypedPush_proto_net_bind {α : Type}
           (match rq with
           | .inl _ => sP
           | .inr bq => (factOnBackdoor mc bq sP).2)) := by
-    rw [ucSysState_proto_handle_net]
+    change (ucProtoComp (fact n mc cb).toProtocol κ ∅).handle ⟨.netQuery, rq⟩
+      (actState mc cb κ sP) = _
+    rw [ucProtoComp_handle_net]
     rcases rq with ⟨i, x⟩ | bq
     · rw [corruptRouter_handle_inr_inl_of_notMem _ _ (Finset.notMem_empty i)]
       rfl
@@ -797,19 +790,12 @@ private theorem evalEnvProg_pollNote (f : ℕ) {ts : ActSched n} (ho : ts.output
           ((ts.stepEnv (actWiring n) (.emit .partyQuery (c, .pollIssue r))).stepNode (actWiring n)
             .proto (.emit .partyReply (factOnInput mc cb c (.pollIssue r) sP).1))
           sA (actState mc cb κ sP) (k (factOnInput mc cb c (.pollIssue r) sP).1) := by
-  have hpoll : (factOnInput mc cb c (.pollIssue r) sP).2 = sP := by
-    by_cases hc : c = 0
-    · simp [factOnInput, hc]
-    · simp only [factOnInput, hc, ↓reduceIte]
-      split
-      · split_ifs <;> rfl
-      · rfl
   rcases f with _ | _ | f'
   · exact evalEnvProg_query_zero mc cb S Z₀ κ ts ho sA _ (.inl (c, .pollIssue r)) pure k
   · exact evalEnvProg_party_one mc cb S Z₀ κ ts ho hh sA sP c (.pollIssue r) pure k
   · rw [show queryParty c (.pollIssue r) >>= k = PFunctor.FreeM.bind (OracleComp.query
         (.inr (.inl (c, .pollIssue r)))) pure >>= k from rfl,
-      evalEnvProg_party_succ (ho := ho) (hh := hh), pure_bind, hpoll]
+      evalEnvProg_party_succ (ho := ho) (hh := hh), pure_bind, factOnInput_pollIssue_snd]
 
 private theorem evalEnvProg_pollNotes (f : ℕ) (ts : ActSched n) (ho : ts.output = none)
     (hh : ts.halted = ∅) (sA : (S κ ∅).State) (sP : ACTState n) (c₁ c₂ : Fin (n + 1)) (r₁ r₂ : ℕ)
@@ -943,7 +929,8 @@ public theorem eval_exec_ucTypedPush_fact_spendProbeEnv_swap (mc cb : ℕ → �
       (ProbOracleComp.QueriesSatisfy.query trivial) _ _ _ (fun h₀ f₄ ts₄ sA₄ tr₂ ho₄ hh₄ htr₂ => ?_)
       f₃ _ sA₁ [] (by simp [typed_push_simps, ho₁]) (by simp [hh₁]) (fun _ _ h => nomatch h)
     obtain ⟨hInv, hcor, hsp, -, -, ha₁, ha₂⟩ :=
-      factRun_issueOnly_spendAdmissible (mc := mc) (cb := cb) hd κ tr₁ tr₂ htr₁ htr₂ h₁ h₂
+      factRun_issueOnly_spendAdmissible (mc := mc) (cb := cb) hd κ tr₁ tr₂ htr₁
+        (fun i x hm => (htr₂ i x hm).elim) h₁ h₂
     simpa only [spendProbeStage, Bool.false_eq_true, ↓reduceIte, actState, actRun, factRun] using
       eval_spendStage_swap mc cb S Z₀ κ h₀ f₄ ts₄ ho₄ hh₄ sA₄ hInv hcor hsp ha₁ ha₂
 
@@ -1061,6 +1048,54 @@ public theorem not_typedPush_indistinguishableWithin_fact_of_lt {Resource : Type
   rw [Finset.sum_const, nsmul_eq_mul]
   ring
 
+private theorem eval_exec_ucTypedPush_eq_of_eq {m : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
+    (π : Protocol m In Out NetQ NetR) (A : ExecAdversary m In Out NetQ NetR AdvQ AdvR)
+    (C : Finset (Fin m)) (Z₁ Z₂ : Environment m In Out AdvQ AdvR) (κ : ℕ) (z : List Bool)
+    (hz : Z₁ κ z = Z₂ κ z) (fuel : ℕ) :
+    (TypedPush.exec (ucTypedPushSystem π A C Z₁ κ) z fuel).eval =
+      (TypedPush.exec (ucTypedPushSystem π A C Z₂ κ) z fuel).eval := by
+  rcases fuel with _ | f
+  · simp [TypedPush.exec, eval_run, runFrom_zero]
+  · rw [TypedPush.exec, TypedPush.exec, ProbComp.eval_map, ProbComp.eval_map, eval_run, eval_run,
+      eval_init_ucTypedPushSystem, eval_init_ucTypedPushSystem, PMF.map_bind, PMF.map_bind,
+      PMF.bind_bind, PMF.bind_bind]
+    refine congrArg _ (funext fun sA => ?_)
+    rw [PMF.bind_map, PMF.bind_map]
+    refine congrArg _ (funext fun sP => ?_)
+    dsimp only [Function.comp_apply]
+    rw [PMF.map_comp, PMF.map_comp, ← ProbComp.eval_map, ← ProbComp.eval_map]
+    congr 1
+    change (fun y => y.1.output.getD false) <$> runFrom (ucTypedPushSystem π A C Z₁ κ) (f + 1)
+        (SchedulerState.initial z) (ucSysState π A C Z₁ κ none (.idle sA) sP) =
+      (fun y => y.1.output.getD false) <$> runFrom (ucTypedPushSystem π A C Z₂ κ) (f + 1)
+        (SchedulerState.initial z) (ucSysState π A C Z₂ κ none (.idle sA) sP)
+    rw [runFrom_succ_env (ucTypedPushSystem π A C Z₁ κ) f (d := .start z) rfl rfl,
+      runFrom_succ_env (ucTypedPushSystem π A C Z₂ κ) f (d := .start z) rfl rfl,
+      map_bind, map_bind]
+    have hstep :
+        (ucTypedPushSystem π A C Z₁ κ).env.handle (.start z)
+            (ucSysState π A C Z₁ κ none (.idle sA) sP).env =
+          (ucTypedPushSystem π A C Z₂ κ).env.handle (.start z)
+            (ucSysState π A C Z₂ κ none (.idle sA) sP).env := by
+      simp [ucTypedPushSystem, execSystem, ucEnvComp, hz]
+    refine (congrArg (· >>= _) hstep).trans (bind_congr fun ⟨out, e'⟩ => ?_)
+    cases out with
+    | decide b =>
+      rw [runFrom_of_output_isSome _ f (by simp [typed_push_simps]),
+        runFrom_of_output_isSome _ f (by simp [typed_push_simps])]
+      simp [typed_push_simps]
+    | emit p msg =>
+      have hcongr := congrArg (Functor.map fun ts : UCSched m In Out NetQ NetR AdvQ AdvR =>
+          ts.output.getD false)
+        (runFrom_ucTypedPush_env_congr π A C Z₁ Z₂ κ f
+          ((SchedulerState.initial z).stepEnv (ucWiring m In Out NetQ NetR AdvQ AdvR)
+            (.emit p msg))
+          e' (.idle sA) sP fun z' => by
+            cases p <;> simp [SchedulerState.initial, typed_push_simps, ucWiring, pushWiring,
+              ActiveToken.ofDest])
+      simp only [Functor.map_map] at hcongr
+      exact hcongr
+
 /-- **Asymptotic embedded typed-push impossibility:** no `PlainACTProtocol` admits an arbitrary
 simulator `Sim` (with no query bound and arbitrary per-`(C, Z)` fuel thresholds `fuel0`) for
 `fact` with per-`(C, Z)` negligible error in `ucTypedPushSystem`, if for some polynomially
@@ -1073,7 +1108,8 @@ public theorem not_typedPush_realizes_fact (P : PlainACTProtocol n LState Msg) (
     (z₀ : List Bool) {ctx : List Bool} {dmax : ℕ}
     (hpre : ∀ᶠ κ in Filter.atTop,
       ProbOracleComp.QueriesSatisfy (IssueOnlyQuery ctx dmax) (pre κ z₀))
-    {pPre : Polynomial ℕ} (hpreB : ∀ κ z, OracleComp.IsQueryBounded (pre κ z) (pPre.eval κ))
+    {pPre : Polynomial ℕ}
+    (hpreB : ∀ᶠ κ in Filter.atTop, OracleComp.IsQueryBounded (pre κ z₀) (pPre.eval κ))
     {c₁ c₂ : Fin (n + 1)} (hne : c₁ ≠ c₂)
     (hpost : ∀ᶠ κ in Filter.atTop,
       ProbOracleComp.QueriesSatisfy (AvoidsQuery c₁) (post κ z₀)) {ι : Type*}
@@ -1098,17 +1134,26 @@ public theorem not_typedPush_realizes_fact (P : PlainACTProtocol n LState Msg) (
                   (TypedPush.exec (ucTypedPushSystem (fact n mc cb).toProtocol Sim C Z κ) z
                     fuel).eval ≤ ν κ := by
   rintro ⟨Sim, hsim⟩
-  have hZ (j : ι) (b : Bool) : (spendProbeEnv pre c₁ c₂ ctx (d j) b).PolyBounded (pPre + 5) :=
+  obtain ⟨κ₀, hκ₀⟩ := Filter.eventually_atTop.mp hpreB
+  let pre' : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (ℕ × ℕ) :=
+    fun κ _ => if κ₀ ≤ κ then pre κ z₀ else pure (0, 0)
+  have hZ (j : ι) (b : Bool) : (spendProbeEnv pre' c₁ c₂ ctx (d j) b).PolyBounded (pPre + 5) :=
     fun κ z => by
+      have hpre' : OracleComp.IsQueryBounded (pre' κ z) (pPre.eval κ) := by
+        dsimp only [pre']
+        split_ifs with hκ
+        · exact hκ₀ κ hκ
+        · exact (OracleComp.IsCostBounded.pure _ _).mono (Nat.zero_le _)
       simpa only [Polynomial.eval_add, Polynomial.eval_ofNat] using
-        isCostBounded_spendProbeEnv (fun _ => le_rfl) pre c₁ c₂ ctx (d j) b (hpreB κ z)
+        isCostBounded_spendProbeEnv (fun _ => le_rfl) pre' c₁ c₂ ctx (d j) b hpre'
   choose ν fuel₀ hν hbd using fun (j : ι) (b : Bool) => hsim ∅ _ _ (hZ j b)
   have hneg := Negligible.sum J fun j _ => (hν j false).add (hν j true)
   have hlim : Filter.Tendsto (fun κ => ∑ j ∈ J, (ν j false κ + ν j true κ)) Filter.atTop
       (nhds 0) := by
     simpa [Finset.sum_apply] using hneg 0
-  obtain ⟨κ, ⟨hκ₁, hpreκ, hpostκ⟩, hκ₂⟩ :=
-    ((hcompl.and (hpre.and hpost)).and (hlim.eventually_lt_const hc)).exists
+  obtain ⟨κ, ⟨hκ₁, hpreκ, hpostκ⟩, hκ₂, hκ₀'⟩ :=
+    ((hcompl.and (hpre.and hpost)).and
+      ((hlim.eventually_lt_const hc).and (Filter.eventually_ge_atTop κ₀))).exists
   refine absurd (hκ₁.trans ((deliverProb_sum_le_one_add_emitProb P pre post c₁ c₂ ctx hpostκ
     J d hd).trans ?_)) (not_le.mpr (by simpa [add_comm] using add_lt_add_left hκ₂ 1))
   have hsum : ∑ j ∈ J, emitProb P pre c₁ c₂ ctx (d j) κ z₀ ≤
@@ -1117,9 +1162,26 @@ public theorem not_typedPush_realizes_fact (P : PlainACTProtocol n LState Msg) (
     let fuel : ℕ → List Bool → ℕ := fun κ' z' =>
       max (ucPullBridgeFuel (pPre.eval κ' + 5) 1) (max (fuel₀ j false κ' z') (fuel₀ j true κ' z'))
     have hpreE : ProbOracleComp.IsQueryBounded (pre κ z₀) (pPre.eval κ) :=
-      (hpreB κ z₀).of_le fun q => by cases q <;> simp
+      (hκ₀ κ hκ₀').of_le fun q => by cases q <;> simp
+    have heqZ (b : Bool) :
+        spendProbeEnv pre c₁ c₂ ctx (d j) b κ z₀ = spendProbeEnv pre' c₁ c₂ ctx (d j) b κ z₀ := by
+      simp only [spendProbeEnv, pre', hκ₀', ↓reduceIte]
     refine (emitProb_le_typedPush_advantage_add P mc cb pre hpreκ (hdm j hj) hne Sim
       (fuelR := fuel) (fuelI := fuel) hpreE (le_max_left _ _)).trans ?_
+    have hadv (b : Bool) :
+        Game.advantage
+            (ucTypedPushGame P.toProtocol (dummyAdversary (n + 1) _ _) fuel
+              ⟨∅, spendProbeEnv pre c₁ c₂ ctx (d j) b, z₀⟩ κ)
+            (ucTypedPushGame (fact n mc cb).toProtocol Sim fuel
+              ⟨∅, spendProbeEnv pre c₁ c₂ ctx (d j) b, z₀⟩ κ) =
+          Game.advantage
+            (TypedPush.exec (ucTypedPushSystem P.toProtocol (dummyAdversary (n + 1) _ _) ∅
+              (spendProbeEnv pre' c₁ c₂ ctx (d j) b) κ) z₀ (fuel κ z₀)).eval
+            (TypedPush.exec (ucTypedPushSystem (fact n mc cb).toProtocol Sim ∅
+              (spendProbeEnv pre' c₁ c₂ ctx (d j) b) κ) z₀ (fuel κ z₀)).eval := by
+      simp only [ucTypedPushGame, typedPushGame,
+        eval_exec_ucTypedPush_eq_of_eq _ _ _ _ _ κ z₀ (heqZ b)]
+    rw [hadv false, hadv true]
     exact add_le_add
       (hbd j false κ z₀ ((le_max_left _ _).trans (le_max_right _ _)))
       (hbd j true κ z₀ ((le_max_right _ _).trans (le_max_right _ _)))

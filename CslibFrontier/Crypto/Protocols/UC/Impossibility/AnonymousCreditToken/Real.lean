@@ -46,8 +46,8 @@ delivery-completeness environments of
   environment outputs `PMF.pure false` in the real world.
 * `Cslib.Crypto.Protocols.UC.ACT.deliverProb_sum_le_one_add_emitProb`: the silence bound
   `sum_j deliverProb (d j) <= 1 + sum_j emitProb (d j)` for injective debits.
-* `Cslib.Crypto.Protocols.UC.ACT.relayPre_issueOnly`, `relayPost_avoids`, `deliverProb_relayACT`,
-  `emitProb_relayACT`: guards and exact completeness/emission `1` of the honest relay.
+* `Cslib.Crypto.Protocols.UC.ACT.deliverProb_relayACT`, `emitProb_relayACT`: exact completeness and
+  emission probability `1` of the honest relay.
 -/
 
 namespace Cslib.Crypto.Protocols.UC.ACT
