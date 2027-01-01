@@ -12,6 +12,8 @@ public import CslibFrontier.Foundations.Combinatorics.Words.Primitive
 public import Mathlib.Data.List.Lex
 public import Mathlib.Data.List.Sort
 
+import CslibFrontier.Foundations.Data.List.Lex
+
 /-!
 # Lyndon words and the Lyndon factorization
 
@@ -55,10 +57,6 @@ variable {α : Type*} [LinearOrder α]
 conjugates [ChoffrutKarhumaki1997, p. 336]. Primitive words are nonempty. -/
 def IsLyndon (w : List α) : Prop :=
   IsPrimitive w ∧ ∀ v, w ~r v → w ≤ v
-
-/-- A prefix is lexicographically at most the whole word. Core's `List.IsPrefix.le` states this
-for core's `List.instLE`, which is not definitionally Mathlib's `List.LE'`. -/
-private theorem le_of_isPrefix {u v : List α} (h : u <+: v) : u ≤ v := not_lt.mp h.le
 
 /-- Unfolding `IsLyndon`. -/
 theorem isLyndon_iff {w : List α} : IsLyndon w ↔ IsPrimitive w ∧ ∀ v, w ~r v → w ≤ v := Iff.rfl
@@ -230,8 +228,8 @@ private theorem IsLyndonFactorization.length_le {w l p : List α} {ls : List (Li
   have h1 : l ++ (r ++ s) < s :=
     hp.lt_of_append_eq (u := l ++ r) (by simp [(h.isLyndon l (by simp)).ne_nil]) hs (by simp)
   have h2 : l' ≤ l := (List.sortedGE_cons.mp h.sortedGE).1 l' hl'
-  exact lt_irrefl _ ((h1.trans_le ((le_of_isPrefix hsl).trans h2)).trans_le
-    (le_of_isPrefix (List.prefix_append _ _)))
+  exact lt_irrefl _ ((h1.trans_le ((Cslib.ForMathlib.List.isPrefix_le hsl).trans h2)).trans_le
+    (Cslib.ForMathlib.List.isPrefix_le (List.prefix_append _ _)))
 
 /-- Lyndon factorizations are unique. -/
 theorem IsLyndonFactorization.unique {w : List α} {ls₁ ls₂ : List (List α)}

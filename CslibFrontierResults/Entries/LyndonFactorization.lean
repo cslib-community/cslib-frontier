@@ -36,8 +36,10 @@ register_result "lyndon-factorization" where
     is Lyndon, ls.SortedGE (nonincreasing, non-strict, equivalent to the source's chain by \
     transitivity) and ls.flatten = w. Generalizations: the alphabet need not be finite, and \
     w = [] is allowed (its unique factorization is the empty list); for w ≠ [] the list is \
-    nonempty since Lyndon words are. IsLyndon w is the definition of p. 336 verbatim: w is \
+    nonempty since Lyndon words are. IsLyndon w follows the definition of p. 336: w is \
     primitive (IsPrimitive, hence nonempty) and w ≤ v for every conjugate v (List.IsRotated). \
+    IsPrimitive is stated via rotations (w equals none of its nontrivial rotations), which is \
+    equivalent to condition (2) of p. 335 by isPrimitive_iff_forall_wordPow. \
     The order is core Lean's lexicographic < on List α, which is ≺_l of p. 334 (proper prefix, \
     or smaller letter after the maximal common prefix); ≤ is Mathlib's linear order on List α, \
     i.e. ≼_l. The source gives no proof (it cites Lothaire); the proof here is original: \
