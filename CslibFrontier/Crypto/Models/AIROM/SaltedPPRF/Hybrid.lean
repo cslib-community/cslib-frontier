@@ -222,48 +222,34 @@ private theorem eval_bool_pair_eq [Fintype K] [Nonempty K] (b : Bool) (g : K →
       Fintype.card_bool, Nat.cast_pow, sq, mul_inv]
   simp_rw [hunif, ← Finset.mul_sum]
   rw [Fintype.sum_equiv e (fun f => g (f (!b)) (f b)) (fun p => g p.1 p.2) fun _ => rfl,
-    Fintype.sum_prod_type]
-  simp_rw [Finset.mul_sum]
-  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
+    Fintype.sum_prod_type, mul_assoc, Finset.mul_sum]
 
 private theorem sum_evalFlag_pprfTailM_le [Fintype K] [Nonempty K] [DecidableEq Salt]
     [DecidableEq K] {d T : ℕ} (H : Salt × K × Bool → K) (a : Salt) (useRealY : Bool)
-    (xstar : Fin d → Bool) :
-    ∀ (r : ℕ) (hle : r ≤ d) (acc : Fin d → K) (u : K)
-      {B : Salt × PuncturedPPRFKey K d × K →
-        ProbOracleComp (fun _ : Salt × K × Bool => K) Bool},
-      (∀ c, (B c).IsQueryBounded T) →
+    (xstar : Fin d → Bool)
+    {B : Salt × PuncturedPPRFKey K d × K → ProbOracleComp (fun _ : Salt × K × Bool => K) Bool}
+    (hB : ∀ c, (B c).IsQueryBounded T) :
+    ∀ (r : ℕ) {hle : r ≤ d} (acc : Fin d → K) (u : K),
       ∑ k : K, Pr[evalFlag H a k false (pprfTailM a useRealY xstar r hle acc u B)
         (fun _ => pure false)] ≤ (T + r : ℕ)
-  | 0, _, acc, u, B, hB => by
-    have hq : (pprfTailM a useRealY xstar 0 (Nat.zero_le d) acc u B).IsQueryBounded T := by
+  | 0, _, acc, u => by
+    simpa only [zero_add, add_zero] using sum_evalFlag_le H a (n := T) (by
       cases useRealY
       · simpa [pprfTailM, fillPprfM] using (IsQueryBounded.sample ($ᵗ K)).bind fun y => hB _
-      · simpa [pprfTailM, fillPprfM] using hB (a, ⟨xstar, acc⟩, u)
-    simpa using sum_evalFlag_le H a hq (fun _ _ => pure false) (C := 0) (by simp)
-  | r + 1, hle, acc, u, B, hB => by
+      · simpa [pprfTailM, fillPprfM] using hB _) (fun _ _ => pure false) (C := 0) (by simp)
+  | r + 1, hle, acc, u => by
     let idx : Fin d := ⟨d - (r + 1), by omega⟩
-    let acc' := Function.update acc idx (H (a, u, !xstar idx))
-    let u' := H (a, u, xstar idx)
-    have hrew (k : K) : Pr[evalFlag H a k false (pprfTailM a useRealY xstar (r + 1) hle acc u B)
-          (fun _ => pure false)] = if u = k then 1 else Pr[evalFlag H a k false
-            (pprfTailM a useRealY xstar r (by omega) acc' u' B) (fun _ => pure false)] := by
-      have hq (b : Bool) (c : K → ProbOracleComp (fun _ : Salt × K × Bool => K) Bool) :
-          Pr[evalFlag H a k false (ProbOracleComp.query (a, u, b) >>= c) (fun _ => pure false)] =
-            if u = k then 1
-            else Pr[evalFlag H a k false (c (H (a, u, b))) (fun _ => pure false)] :=
-        (prob_evalFlag_inr H a k a u b c _).trans (by simp)
-      rw [pprfTailM, fillPprfM_succ a xstar hle rfl acc u, bind_assoc, hq]
-      by_cases hk : u = k <;> simp [hk, bind_assoc, hq, pprfTailM, acc', u', idx]
-    simp_rw [hrew]
-    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ u), ite_eq_left rfl]
-    have hrest : ∑ k ∈ Finset.univ.erase u, (if u = k then (1 : ℝ) else Pr[evalFlag H a k false
-        (pprfTailM a useRealY xstar r (by omega) acc' u' B) (fun _ => pure false)]) ≤
-        ((T + r : ℕ) : ℝ) := (Finset.sum_congr rfl fun _ hk =>
-      ite_eq_right (Ne.symm (Finset.ne_of_mem_erase hk))).trans_le <|
-      (Finset.sum_le_univ_sum_of_nonneg fun _ => ENNReal.toReal_nonneg).trans
-        (sum_evalFlag_pprfTailM_le H a useRealY xstar r (by omega) acc' u' hB)
-    cast_linarith
+    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ u)]
+    refine (add_le_add (d := ((T + r : ℕ) : ℝ)) (Probability.PMF.toReal_apply_le_one _ _) ?_).trans
+      (by cast_linarith)
+    refine (Finset.sum_congr rfl fun k hk => ?_).trans_le
+      ((Finset.sum_le_univ_sum_of_nonneg fun _ => ENNReal.toReal_nonneg).trans
+        (sum_evalFlag_pprfTailM_le H a useRealY xstar hB r (hle := by omega)
+          (Function.update acc idx (H (a, u, !xstar idx))) (H (a, u, xstar idx))))
+    rw [pprfTailM, fillPprfM_succ a xstar hle rfl acc u, bind_assoc]
+    refine (prob_evalFlag_inr H a k a u _ _ _).trans ?_
+    simpa only [Ne.symm (Finset.ne_of_mem_erase hk), and_false, ↓reduceIte, bind_assoc, pprfTailM,
+      ProbOracleComp.query, idx] using prob_evalFlag_inr H a k a u (xstar idx) _ _
 
 private theorem pprfHybridExp_i_eq [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [Fintype K] [Nonempty K] [DecidableEq K] {d P : ℕ}
@@ -272,20 +258,19 @@ private theorem pprfHybridExp_i_eq [Fintype Salt] [Nonempty Salt] [DecidableEq S
     (B : Salt × PuncturedPPRFKey K d × K →
       ProbOracleComp (fun _ : Salt × K × Bool => K) Bool) :
     (Game.succProbability (evalAgainstOracle O.toPMF (pprfHybridExp useRealY xstar i B)) : ℝ) =
-      ∑ acc : Fin d → K, (Fintype.card (Fin d → K) : ℝ)⁻¹ *
-        ((Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ u : K,
+      (Fintype.card (Fin d → K) : ℝ)⁻¹ * ∑ acc : Fin d → K,
+        (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ u : K,
           ∑ H : Salt × K × Bool → K, (O.toPMF H).toReal *
             Pr[(pprfTailM a useRealY xstar (d - (i + 1)) (Nat.sub_le d (i + 1))
               (Function.update acc ⟨i, hi⟩ (H (a, u, !xstar ⟨i, hi⟩)))
-              (H (a, u, xstar ⟨i, hi⟩)) B).run fun q => pure (H q)]) := by
+              (H (a, u, xstar ⟨i, hi⟩)) B).run (pure ∘ H)] := by
   have hidx : (⟨d - (d - (i + 1) + 1), by omega⟩ : Fin d) = ⟨i, hi⟩ :=
     Fin.ext (show d - (d - (i + 1) + 1) = i by omega)
   simp only [Game.coe_succProbability, evalAgainstOracle, Probability.PMF.bind_apply_toReal,
     pprfHybridExp, hi.le, ↓reduceIte, run_bind, run_sample, ProbComp.probability_bind,
-    ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal]
+    ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal, Function.comp_def]
   simp only [pprfTailM, fillPprfM_succ _ xstar (Nat.sub_le d i) (r := d - (i + 1)) (by omega),
-    hidx, bind_assoc, run_bind, run_query, pure_bind]
-  simp_rw [Finset.mul_sum]
+    hidx, bind_assoc, run_bind, run_query, pure_bind, Finset.mul_sum]
   rw [Finset.sum_comm, Finset.sum_congr rfl fun _ _ => Finset.sum_comm, Finset.sum_comm]
   exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
     Finset.sum_comm.trans (Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring)
@@ -298,29 +283,26 @@ private theorem pprfHybridExp_next_eq [Fintype Salt] [Nonempty Salt] [DecidableE
       ProbOracleComp (fun _ : Salt × K × Bool => K) Bool) :
     (Game.succProbability
       (evalAgainstOracle O.toPMF (pprfHybridExp useRealY xstar (i + 1) B)) : ℝ) =
-      ∑ acc : Fin d → K, (Fintype.card (Fin d → K) : ℝ)⁻¹ *
-        ((Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ _u : K,
+      (Fintype.card (Fin d → K) : ℝ)⁻¹ * ∑ acc : Fin d → K,
+        (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ _u : K,
           ∑ H : Salt × K × Bool → K, (O.toPMF H).toReal *
             ((Fintype.card K : ℝ)⁻¹ * ∑ s : K, (Fintype.card K : ℝ)⁻¹ * ∑ u' : K,
               Pr[(pprfTailM a useRealY xstar (d - (i + 1)) (Nat.sub_le d (i + 1))
-                (Function.update acc ⟨i, hi⟩ s) u' B).run fun q => pure (H q)])) := by
-  have hK : (0 : ℝ) < Fintype.card K := by exact_mod_cast Fintype.card_pos (α := K)
-  have hsw (g : (Fin d → K) → ℝ) : ∑ acc, g acc = (Fintype.card K : ℝ)⁻¹ * ∑ acc, ∑ s,
-      g (Function.update acc ⟨i, hi⟩ s) := by
-    have hs := Fintype.sum_equiv (⟨fun p : K × (Fin d → K) => (p.2 ⟨i, hi⟩,
-      Function.update p.2 ⟨i, hi⟩ p.1), fun p => (p.2 ⟨i, hi⟩, Function.update p.2 ⟨i, hi⟩ p.1),
-      fun ⟨_, _⟩ => by simp [Function.update_idem], fun ⟨_, _⟩ => by simp [Function.update_idem]⟩)
-      (fun p => g (Function.update p.2 ⟨i, hi⟩ p.1)) (fun p => g p.2) fun _ => rfl
-    rw [Fintype.sum_prod_type, Fintype.sum_prod_type, Finset.sum_comm] at hs
-    simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at hs
-    rw [hs, inv_mul_cancel_left₀ hK.ne']
+                (Function.update acc ⟨i, hi⟩ s) u' B).run (pure ∘ H)]) := by
+  have hsw (g : (Fin d → K) → ℝ) : ∑ acc, g acc =
+      (Fintype.card K : ℝ)⁻¹ * ∑ acc, ∑ s, g (Function.update acc ⟨i, hi⟩ s) := by
+    have hs := Equiv.sum_comp (Function.Involutive.toPerm
+      (fun p : K × (Fin d → K) => (p.2 ⟨i, hi⟩, Function.update p.2 ⟨i, hi⟩ p.1))
+      fun ⟨_, _⟩ => by simp [Function.update_idem]) (fun p => g p.2)
+    simp only [Fintype.sum_prod_type, Function.Involutive.toPerm, Equiv.coe_fn_mk,
+      Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at hs
+    rw [Finset.sum_comm, hs, inv_mul_cancel_left₀ (by positivity)]
   simp only [Game.coe_succProbability, evalAgainstOracle, Probability.PMF.bind_apply_toReal,
     pprfHybridExp, show i + 1 ≤ d from hi, ↓reduceIte, run_bind, run_sample,
-    ProbComp.probability_bind, ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal]
-  simp_rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, inv_mul_cancel_left₀ hK.ne',
-    ← Finset.mul_sum]
-  rw [Finset.sum_congr rfl fun H _ => congrArg _ (congrArg _ (congrArg _ (congrArg _
-    (Finset.sum_congr rfl fun a _ => hsw _))))]
+    ProbComp.probability_bind, ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal,
+    Function.comp_def, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+    inv_mul_cancel_left₀ (by positivity : (Fintype.card K : ℝ) ≠ 0), Finset.mul_sum]
+  rw [Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => hsw _]
   simp_rw [Finset.mul_sum]
   rw [Finset.sum_comm, Finset.sum_congr rfl fun _ _ => Finset.sum_comm, Finset.sum_comm]
   exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
@@ -342,40 +324,28 @@ public theorem eval_pprfHybridExp_step_le [Fintype Salt] [Nonempty Salt] [Decida
       (evalAgainstOracle O.toPMF (pprfHybridExp useRealY xstar (i + 1) B)) : ℝ) ≤
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) +
         ((T + (d - (i + 1)) : ℕ) : ℝ) / (Fintype.card K : ℝ) := by
-  have havg1 (f : K → ℝ) (hf : ∀ x, f x ≤ 1) : (Fintype.card K : ℝ)⁻¹ * ∑ x, f x ≤ 1 :=
-    (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun x _ => hf x) (by positivity)).trans_eq
-      (by simp)
+  have havg {α : Type} [Fintype α] [Nonempty α] {f : α → ℝ} {c : ℝ} (h : ∀ x, f x ≤ c) :
+      (Fintype.card α : ℝ)⁻¹ * ∑ x, f x ≤ c :=
+    (inv_mul_le_iff₀ (by positivity)).mpr ((Finset.sum_le_sum fun _ _ => h _).trans_eq (by simp))
   rw [Game.coe_advantage, pprfHybridExp_i_eq O useRealY xstar hi B,
-    pprfHybridExp_next_eq O useRealY xstar hi B, ← Finset.sum_sub_distrib]
-  refine (Finset.abs_sum_le_sum_abs _ _).trans <| (Finset.sum_le_sum
-    (g := fun _ => (Fintype.card (Fin d → K) : ℝ)⁻¹ * ((P : ℝ) / ((Fintype.card Salt : ℝ) *
-      (Fintype.card K : ℝ)) + ((T + (d - (i + 1)) : ℕ) : ℝ) / (Fintype.card K : ℝ)))
-    fun acc _ => ?_).trans_eq (by simp)
-  rw [← mul_sub, ← mul_sub, abs_mul, abs_of_nonneg (by positivity)]
-  refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-  simp_rw [← Finset.sum_sub_distrib, ← mul_sub, ← Finset.sum_sub_distrib, ← mul_sub]
-  let tail (a : Salt) (sib u : K) := pprfTailM a useRealY xstar (d - (i + 1))
-    (Nat.sub_le d (i + 1)) (Function.update acc ⟨i, hi⟩ sib) u B
-  refine (bfrom_slice_avg_le O
-    (fun a u H => Pr[(tail a (H (a, u, !xstar ⟨i, hi⟩)) (H (a, u, xstar ⟨i, hi⟩))).run
-      (pure ∘ H)])
-    (fun a H f => Pr[(tail a (f (!xstar ⟨i, hi⟩)) (f (xstar ⟨i, hi⟩))).run (pure ∘ H)])
-    (fun a u H f => Pr[evalFlag H a u false (tail a (f (!xstar ⟨i, hi⟩)) (f (xstar ⟨i, hi⟩)))
-      (fun _ => pure false)])
-    (fun a H => (Fintype.card K : ℝ)⁻¹ * ∑ s, (Fintype.card K : ℝ)⁻¹ * ∑ u',
-      Pr[(tail a s u').run (pure ∘ H)])
-    (fun _ _ _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)
-    (fun _ _ => ⟨by positivity, havg1 _ fun _ => havg1 _ fun _ =>
-      Probability.PMF.toReal_apply_le_one _ _⟩)
+    pprfHybridExp_next_eq O useRealY xstar hi B, ← mul_sub, abs_mul,
+    abs_of_nonneg (by positivity), ← Finset.sum_sub_distrib]
+  refine (mul_le_mul_of_nonneg_left (Finset.abs_sum_le_sum_abs _ _) (by positivity)).trans
+    (havg fun acc => ?_)
+  simp_rw [← mul_sub, ← Finset.sum_sub_distrib, ← mul_sub, ← Finset.sum_sub_distrib, ← mul_sub]
+  let xi := xstar ⟨i, hi⟩
+  let tail (a : Salt) (s u : K) := pprfTailM a useRealY xstar (d - (i + 1))
+    (Nat.sub_le d (i + 1)) (Function.update acc ⟨i, hi⟩ s) u B
+  refine (bfrom_slice_avg_le O _ (fun a H f => Pr[(tail a (f (!xi)) (f xi)).run (pure ∘ H)]) _ _
+    (fun _ _ _ => ⟨ENNReal.toReal_nonneg, PMF.toReal_apply_le_one _ _⟩)
+    (fun _ _ => ⟨by positivity, havg fun _ => havg fun _ => PMF.toReal_apply_le_one _ _⟩)
     (fun a u H f => by
       simpa only [Function.comp_def, plantOracle, and_self, ↓reduceIte, bind_pure] using
-        abs_plant_step_le H f a u (p := tail a (f (!xstar ⟨i, hi⟩)) (f (xstar ⟨i, hi⟩)))
-          pure pure (fun _ => pure false) (fun _ => by simp [run_pure]))
-    (fun a H f => sum_evalFlag_pprfTailM_le H a useRealY xstar (d - (i + 1))
-      (Nat.sub_le d (i + 1)) (Function.update acc ⟨i, hi⟩ (f (!xstar ⟨i, hi⟩)))
-      (f (xstar ⟨i, hi⟩)) hB)
+        abs_plant_step_le H f a u (p := tail a (f (!xi)) (f xi)) pure pure (fun _ => pure false)
+          (fun _ => by simp [run_pure]))
+    (fun a H f => sum_evalFlag_pprfTailM_le H a useRealY xstar hB (d - (i + 1)) _ (f xi))
     (fun a H => by
-      rw [eval_bool_pair_eq (xstar ⟨i, hi⟩) fun s u' => Pr[(tail a s u').run (pure ∘ H)],
+      rw [eval_bool_pair_eq xi fun s u' => Pr[(tail a s u').run (pure ∘ H)],
         sub_self, abs_zero])).trans_eq (add_zero _)
 
 end Hybrids
