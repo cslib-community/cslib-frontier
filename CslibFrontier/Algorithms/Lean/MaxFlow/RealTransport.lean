@@ -89,8 +89,16 @@ private theorem le_cutWeight_network [DecidableEq (BipartiteVertex L R)] (ha : �
     have houter := Finset.single_le_sum (s := Finset.univ)
       (fun i _ => sum_nonneg (s := Finset.univ) fun j _ => hentry i j) (mem_univ i₀)
     have hmid := (show ∑ i, a i ≤ _ by simpa [hi₀, hj₀, hj₀'] using hinner.trans houter)
-    have hleft := sum_nonneg (s := Finset.univ) fun i _ => by split_ifs <;> simp_all
-    have hright := sum_nonneg (s := Finset.univ) fun j _ => by split_ifs <;> simp_all
+    have hleft : 0 ≤ ∑ i : L, if .left i ∉ X then a i else 0 :=
+      sum_nonneg fun i _ => by
+        split_ifs
+        · exact ha i
+        · exact le_rfl
+    have hright : 0 ≤ ∑ j : R, if .right j ∈ X then b j else 0 :=
+      sum_nonneg fun j _ => by
+        split_ifs
+        · exact hb j
+        · exact le_rfl
     linarith
   · simp only [not_exists, not_and, not_not] at cross
     let S : Finset L := {i | .left i ∈ X}
@@ -106,7 +114,14 @@ private theorem le_cutWeight_network [DecidableEq (BipartiteVertex L R)] (ha : �
     have hmiddle : 0 ≤ ∑ i, ∑ j,
         if .left i ∈ X ∧ .right j ∉ X then
           (if j ∈ N i then ∑ i, a i else 0) else 0 :=
-      sum_nonneg fun i _ => sum_nonneg fun j _ => by split_ifs <;> simp_all
+      sum_nonneg fun i _ => sum_nonneg fun j _ => by
+        by_cases hcut : .left i ∈ X ∧ .right j ∉ X
+        · rw [if_pos hcut]
+          by_cases hj : j ∈ N i
+          · rw [if_pos hj]
+            exact hM
+          · rw [if_neg hj]
+        · rw [if_neg hcut]
     linarith [sum_compl_add_sum S a, h S]
 
 /-- **Hall's theorem for fractional supplies, with a defect.** If every set `S` of suppliers has
