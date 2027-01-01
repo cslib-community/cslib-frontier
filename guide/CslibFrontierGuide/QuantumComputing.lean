@@ -500,7 +500,8 @@ example : DISCRETE_LOG ∈ BQP encDiscreteLogBoundInstance :=
 tag := "quantum-grover-limit"
 %%%
 
-Can a quantum search keep improving from square-root time to constant time?
+Can a black-box quantum search keep improving from square-root queries to
+constant queries?
 
 *Answer.* Not in the black-box model used here. If exactly one of `N`
 positions is marked, Grover's algorithm finds it with `O(√N)` queries. The
@@ -544,8 +545,8 @@ The upper-bound proof and its source comparison are in the
 [Grover module][grover-source]. The lower-bound proof is the
 [BBBV hybrid argument][search-source], with its model and constants stated in
 the module docstring. The two cited declarations are checked by Lean; the
-numerical consequences above are arithmetic derivations from them. The historical explanation comes
-from the source mappings.
+numerical consequences above are arithmetic derivations from them.
+The historical explanation comes from the source mappings.
 
 # Where to Go Next
 %%%
