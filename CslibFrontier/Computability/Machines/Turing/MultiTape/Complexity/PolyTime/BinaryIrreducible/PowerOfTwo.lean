@@ -163,9 +163,9 @@ private theorem reciprocalTransformBits_append_true (p : List Bool) :
       refine ⟨v.reverse, ?_⟩
       simpa only [List.reverse_reverse, List.reverse_cons] using congrArg List.reverse hv
     rw [List.reverse_zipWith h₂, List.reverse_zipWith h₁]
-    exact ⟨_, by simp only [l, r, m, List.reverse_append, List.reverse_cons, List.reverse_singleton,
-      List.reverse_replicate, List.reverse_nil, List.nil_append, List.cons_append,
-      List.replicate_succ, List.zipWith_cons_cons]⟩
+    simp only [l, r, m, List.reverse_append, List.reverse_cons, List.reverse_replicate,
+      List.reverse_nil, List.nil_append, List.cons_append]
+    exact ⟨_, rfl⟩
 
 private theorem polyOfBits_reciprocalTransformBits_degree (p : List Bool) :
     let f := polyOfBits (reciprocalTransformBits (p ++ [true]))
