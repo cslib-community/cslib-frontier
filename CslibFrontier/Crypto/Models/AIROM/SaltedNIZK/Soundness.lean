@@ -31,7 +31,7 @@ each of the `T + 1` fresh queries hits with probability `1 / |Chal|`.
 
 namespace Cslib.Crypto.AIROM.SaltedNIZK
 
-open Cslib.Probability Cslib.ProbOracleComp
+open Cslib.Crypto.Protocols Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal Probability
 
 section Engine
@@ -111,16 +111,16 @@ private theorem cylinderAcc_corrHit_le {α : Type} {P : ℕ} (O : BitFixingOracl
 
 end Engine
 
-variable {Stmt Wit Com Chal Resp Rnd Salt : Type}
+variable {Wit Stmt Com Chal Resp Salt : Type}
   [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype Stmt] [DecidableEq Stmt]
   [Fintype Com] [DecidableEq Com] [Fintype Chal] [Nonempty Chal]
-  {sp : SigmaProtocol Stmt Wit Com Chal Resp Rnd} {L : Set Stmt} [DecidablePred (· ∈ L)]
+  {sp : SigmaProtocol Wit Stmt Com Chal Resp} {L : Set Stmt} [DecidablePred (· ∈ L)]
   {bad : Stmt → Com → Chal}
 
 /-- **`BF-ROM` Adaptive Soundness of Salted Fiat-Shamir.** Against any `P`-bit-fixing oracle,
 every `T`-query adaptive prover outputs an accepting proof of a false statement with probability
 at most `P / |Salt| + (T + 1) / |Chal|`. Valid for all `P, T : Nat`. -/
-public theorem bfrom_nizkSound_le {P T : ℕ} (hbad : sp.UniqueBadChallenge L bad)
+public theorem bfrom_nizkSound_le {P T : ℕ} (hbad : UniqueBadChallenge sp L bad)
     (O : BitFixingOracle (Salt × (Stmt × Com)) Chal P)
     (B : Salt → ProbOracleComp (fun _ : Salt × (Stmt × Com) => Chal) (Stmt × Com × Resp))
     (hB : ∀ a, (B a).IsQueryBounded T) :
@@ -150,7 +150,7 @@ public theorem bfrom_nizkSound_le {P T : ℕ} (hbad : sp.UniqueBadChallenge L ba
 /-- **`AI-ROM` Adaptive Soundness of Salted Fiat-Shamir.** For every `(S, T)`-`AI-ROM` adaptive
 prover, presampling budget `1 <= P`, and `0 < slack`, the soundness error is at most
 `exp (log 2 * (S + slack) * (T + 1) / P) * (P / |Salt| + (T + 1) / |Chal|) + 2 ^ (-slack)`. -/
-public theorem airom_nizkSound_le {S T P : ℕ} (hbad : sp.UniqueBadChallenge L bad)
+public theorem airom_nizkSound_le {S T P : ℕ} (hbad : UniqueBadChallenge sp L bad)
     (A : AIROMAdversary (Salt × (Stmt × Com)) Chal S Salt (Stmt × Com × Resp))
     (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack : ℝ} (hslack : 0 < slack) :
     (Game.succProbability (nizkSoundGame sp L A) : ℝ) ≤
@@ -164,7 +164,7 @@ public theorem airom_nizkSound_le {S T P : ℕ} (hbad : sp.UniqueBadChallenge L 
 
 /-- **Pure-ROM Adaptive Soundness of Salted Fiat-Shamir.** With no advice (`S = 0`), every
 `T`-query adaptive prover has soundness error at most `(T + 1) / |Chal|`. -/
-public theorem rom_nizkSound_le {T : ℕ} (hbad : sp.UniqueBadChallenge L bad)
+public theorem rom_nizkSound_le {T : ℕ} (hbad : UniqueBadChallenge sp L bad)
     (A : AIROMAdversary (Salt × (Stmt × Com)) Chal 0 Salt (Stmt × Com × Resp))
     (hA : A.IsQueryBounded T) :
     (Game.succProbability (nizkSoundGame sp L A) : ℝ) ≤

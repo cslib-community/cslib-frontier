@@ -190,10 +190,6 @@ theorem conversationOfTranscript_injective :
 
 /-! ### Interactive verifier, prover and reduction -/
 
-/-- `sampleCommit` realizes `P.commit` as a `ProbComp` program. -/
-def CommitRealizedBy (sampleCommit : X → Y → ProbComp (T × P.State)) : Prop :=
-  ∀ x y, ProbComp.eval (sampleCommit x y) = P.commit x y
-
 /-- The honest prover strategy of `P` in the plain model, using `sampleCommit` to sample the
 commitment and private prover state, then answering the verifier's challenge with `P.respond`. -/
 def toInteractiveProver (sampleCommit : X → Y → ProbComp (T × P.State)) (y : Y) (x : X) :

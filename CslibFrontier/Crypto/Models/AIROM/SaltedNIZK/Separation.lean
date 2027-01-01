@@ -10,8 +10,11 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Soundness
 public import CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.ZeroKnowledge
 public import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Asymptotic
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -20,12 +23,12 @@ import Mathlib.Tactic.Positivity
 # Unsalted Preprocessing Attacks and Salted-vs-Unsalted Separation for Fiat-Shamir NIZK
 
 This module gives a concrete complete, special-sound, `SpecialHVZK`, commitment-unpredictable
-Sigma protocol `xorSigma k` (`Stmt = Bool`, `Com = Chal = Resp = Rnd = BitString k`) and proves
-that salting is necessary against large preprocessing advice for **both** soundness and zero
-knowledge:
+Sigma protocol `xorSigma k : SigmaProtocol Unit Bool (BitString k) (BitString k) (BitString k)`
+and proves that salting is necessary against large preprocessing advice for **both** soundness and
+zero knowledge:
 
 * **Unsalted soundness break (`Salt = Unit`, `S = k`, `T = 0`)**: an offline-precomputed challenge
-  collision yields an accepting proof of `false` with zero online RO queries with probability
+  fixed point yields an accepting proof of `false` with zero online RO queries with probability
   `1 - (1 - 1 / 2 ^ k) ^ (2 ^ k) >= 3 / 5`, whereas salting with `Salt = BitString 16` keeps all
   `(6, 1)`-`AI-ROM` provers below `1 / 4`.
 * **Unsalted zero-knowledge break (`Salt = Unit`, `q = 1`, `T = 0`)**: when `|(BitString k ->
@@ -36,8 +39,9 @@ knowledge:
 
 ## Main definitions
 
-* `Cslib.Crypto.AIROM.SaltedNIZK.xorSigma`, `Cslib.Crypto.AIROM.SaltedNIZK.xorSim`: concrete
-  XOR-mask Sigma protocol and its `SpecialHVZK` simulator.
+* `Cslib.Crypto.AIROM.SaltedNIZK.xorSigma`, `Cslib.Crypto.AIROM.SaltedNIZK.xorCommit`,
+  `Cslib.Crypto.AIROM.SaltedNIZK.xorSim`: concrete XOR-mask Sigma protocol, its `ProbComp`
+  commitment sampler, and its `SpecialHVZK` simulator.
 * `Cslib.Crypto.AIROM.SaltedNIZK.unsaltedNizkSoundAdversary`,
   `Cslib.Crypto.AIROM.SaltedNIZK.unsaltedNizkZkAdversary`: zero-RO-query unsalted preprocessing
   adversaries.
@@ -52,56 +56,81 @@ knowledge:
 
 namespace Cslib.Crypto.AIROM.SaltedNIZK
 
-open Cslib.Probability Cslib.ProbOracleComp
+open Cslib.Crypto.Protocols Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal ENNReal Probability
 
 /-! ### Concrete XOR-Mask Sigma Protocol -/
 
-/-- Concrete Sigma protocol on `BitString k` (`Stmt = Bool`, `Wit = Unit`, `Com = Chal = Resp = Rnd
-= BitString k`): `rel x _ := x = true`, `commit _ _ rho := rho`, `respond _ _ rho c := rho + c`,
-and `verify x com c resp := decide (resp = com + c) && (x || decide (c = 0))`. -/
-@[expose] public def xorSigma (k : ℕ) :
-    SigmaProtocol Bool Unit (BitString k) (BitString k) (BitString k) (BitString k) where
-  rel x _ := x = true
-  commit _ _ ρ := ρ
+/-- Concrete Sigma protocol on `BitString k` (`Witness = Unit`, `Statement = Bool`,
+`Commitment = Challenge = Response = BitString k`): relation `fun _ x => x = true`, uniform
+commitment `(ρ, ρ)`, response `ρ + c`, and verification `decide (resp = com + c) && (x || decide
+(com = c))`. -/
+@[expose] public noncomputable def xorSigma (k : ℕ) :
+    SigmaProtocol Unit Bool (BitString k) (BitString k) (BitString k) where
+  State := BitString k
+  commit _ _ := (PMF.uniformOfFintype (BitString k)).map fun ρ => (ρ, ρ)
   respond _ _ ρ c := ρ + c
-  verify x com c resp := decide (resp = com + c) && (x || decide (c = fun _ => false))
+  verify x com c resp := decide (resp = com + c) && (x || decide (com = c))
 
-/-- Witness-free `SpecialHVZK` simulator for `xorSigma k`. -/
-@[expose] public noncomputable def xorSim (k : ℕ) (_ : Bool) (c : BitString k) :
-    ProbComp (BitString k × BitString k) := do
-  let ρ ← $ᵗ BitString k
-  return (ρ, ρ + c)
+/-- `ProbComp` commitment sampler realizing `(xorSigma k).commit`. -/
+@[expose] public noncomputable def xorCommit (k : ℕ) (_ : Unit) (_ : Bool) :
+    ProbComp (BitString k × BitString k) :=
+  (fun ρ => (ρ, ρ)) <$> ProbComp.uniform (BitString k)
 
-/-- `xorSigma k` is perfectly complete. -/
-public theorem xorSigma_isComplete (k : ℕ) : (xorSigma k).IsComplete := by
-  intro x w ρ c h
-  simp only [xorSigma] at h ⊢
-  simp [h]
+private noncomputable def xorSimulate (k : ℕ) (x : Bool) (c : BitString k) :
+    PMF (BitString k × BitString k) :=
+  if x then (PMF.uniformOfFintype (BitString k)).map fun ρ => (ρ, ρ + c)
+  else PMF.pure (c, c + c)
 
-/-- `xorSigma k` has unique bad challenge `0` on the false statement `false`. -/
-public theorem xorSigma_uniqueBadChallenge (k : ℕ) :
-    (xorSigma k).UniqueBadChallenge {x | x = true} fun _ _ => fun _ => false := by
+/-- Witness-free `ProbComp` simulator for `xorSigma k`. -/
+@[expose] public noncomputable def xorSim (k : ℕ) (x : Bool) (c : BitString k) :
+    ProbComp (BitString k × BitString k) :=
+  if x then (fun ρ => (ρ, ρ + c)) <$> ProbComp.uniform (BitString k)
+  else pure (c, c + c)
+
+private theorem xorSigma_commitRealizedBy (k : ℕ) :
+    (xorSigma k).CommitRealizedBy (xorCommit k) := by
+  intro _ _
+  simp [xorCommit, xorSigma]
+
+private theorem xorSigma_complete (k : ℕ) :
+    (xorSigma k).Complete (fun _ x => x = true) := by
+  intro w x h c tz htz
+  simp only [SigmaProtocol.transcript, xorSigma, PMF.map_comp, Function.comp_def,
+    PMF.mem_support_map_iff] at htz
+  obtain ⟨ρ, -, rfl⟩ := htz
+  simp [SigmaProtocol.Accepts, xorSigma, h]
+
+private theorem xorSigma_uniqueBadChallenge (k : ℕ) :
+    UniqueBadChallenge (xorSigma k) {x | x = true} fun _ com => com := by
   intro x com c resp hx h
   simp only [Set.mem_ofPred_eq, Bool.not_eq_true] at hx
   simp only [xorSigma, hx, Bool.false_or, Bool.and_eq_true, decide_eq_true_eq] at h
-  exact h.2
+  exact h.2.symm
 
-/-- `xorSim k` satisfies `SpecialHVZK` for `xorSigma k`. -/
-public theorem xorSigma_specialHVZK (k : ℕ) : (xorSigma k).SpecialHVZK (xorSim k) := by
-  intro x w c _
-  dsimp only [xorSigma, xorSim]
-  rw [ProbComp.eval_bind, ProbComp.eval_uniform, ← PMF.bind_pure_comp]
-  rfl
+private theorem xorSigma_specialHVZK (k : ℕ) :
+    (xorSigma k).SpecialHVZK (fun _ x => x = true) (xorSimulate k) where
+  accepts x c tz htz := by
+    cases x
+    · simp only [xorSimulate, Bool.false_eq_true, ↓reduceIte, PMF.mem_support_pure_iff] at htz
+      subst htz
+      simp [SigmaProtocol.Accepts, xorSigma]
+    · simp only [xorSimulate, ↓reduceIte, PMF.mem_support_map_iff] at htz
+      obtain ⟨ρ, -, rfl⟩ := htz
+      simp [SigmaProtocol.Accepts, xorSigma]
+  transcript_eq w x h c := by
+    subst h
+    simp [xorSimulate, SigmaProtocol.transcript, xorSigma, PMF.map_comp, Function.comp_def]
 
-/-- `xorSigma k` has `1 / 2 ^ k`-unpredictable commitments. -/
-public theorem xorSigma_unpredictableCommitments (k : ℕ) :
-    (xorSigma k).UnpredictableCommitments (((Fintype.card (BitString k) : ℝ≥0))⁻¹) := by
-  intro x w com _
-  dsimp only [xorSigma]
-  rw [show {ρ : BitString k | ρ = com} = {com} from rfl, PMF.toOuterMeasure_apply_singleton,
-    PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast, NNReal.coe_inv,
-    NNReal.coe_natCast]
+private theorem eval_xorSim (k : ℕ) (x : Bool) (c : BitString k) :
+    ProbComp.eval (xorSim k x c) = xorSimulate k x c := by
+  cases x <;> simp [xorSim, xorSimulate]
+
+private theorem xorSigma_unpredictableCommitments (k : ℕ) :
+    (xorSigma k).UnpredictableCommitments (fun _ x => x = true)
+      ((Fintype.card (BitString k) : ℝ≥0)⁻¹) := by
+  intro w x _ com
+  simp [xorSigma, PMF.map_comp, Function.comp_def]
 
 /-! ### Unsalted Zero-RO-Query Soundness Attack -/
 
@@ -118,16 +147,15 @@ public noncomputable def unsaltedNizkSoundAdversary (k S : ℕ) (hS : k ≤ S) :
   preprocess H :=
     open scoped Classical in
     let com : BitString k :=
-      if h : ∃ c : BitString k, H ((), (false, c)) = fun _ => false then
+      if h : ∃ c : BitString k, H ((), (false, c)) = c then
         Classical.choose h
       else fun _ => false
     comEmb k S hS com
   online σ _ :=
     let com := Function.invFun (comEmb k S hS) σ
-    pure (false, com, com)
+    pure (false, com, com + com)
 
-/-- `unsaltedNizkSoundAdversary` makes zero online random-oracle queries. -/
-@[simp] public theorem isQueryBounded_unsaltedNizkSoundAdversary (k S : ℕ) (hS : k ≤ S) :
+private theorem isQueryBounded_unsaltedNizkSoundAdversary (k S : ℕ) (hS : k ≤ S) :
     (unsaltedNizkSoundAdversary k S hS).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ _ => OracleComp.IsCostBounded.pure _ 0
 
@@ -144,27 +172,39 @@ public theorem succProbability_unsaltedNizkSound_eq (k S : ℕ) (hS : k ≤ S) :
       Pr[(nizkSoundExp (xorSigma k) {x | x = true}
         ((unsaltedNizkSoundAdversary k S hS).online
           ((unsaltedNizkSoundAdversary k S hS).preprocess H))).run fun q => pure (H q)] =
-        if ∃ c : BitString k, H ((), (false, c)) = fun _ => false then (1 : ℝ) else 0 := by
+        if ∃ c : BitString k, H ((), (false, c)) = c then (1 : ℝ) else 0 := by
     simp only [nizkSoundExp, corrHit, unsaltedNizkSoundAdversary, run_bind, run_sample, run_query,
       run_pure, pure_bind, ProbComp.probability_bind, ProbComp.eval_uniform, Finset.univ_unique,
       Finset.sum_singleton]
     rw [Function.leftInverse_invFun (comEmb k S hS).injective]
-    by_cases hex : ∃ c : BitString k, H ((), (false, c)) = fun _ => false
-    · have hc : H ((), (false, Classical.choose hex)) = fun _ => false := Classical.choose_spec hex
-      have h0 : (Classical.choose hex : BitString k) + (fun _ : Fin k => false) =
-          Classical.choose hex := add_zero _
-      simp [hex, forgeWin, forgeKey, xorSigma, hc, h0]
+    by_cases hex : ∃ c : BitString k, H ((), (false, c)) = c
+    · have hc : H ((), (false, Classical.choose hex)) = Classical.choose hex :=
+        Classical.choose_spec hex
+      simp [hex, forgeWin, forgeKey, xorSigma, hc]
     · have hne : H ((), (false, fun _ : Fin k => false)) ≠ fun _ => false := fun hc => hex ⟨_, hc⟩
-      simp [hex, forgeWin, forgeKey, xorSigma, hne]
+      simp [hex, forgeWin, forgeKey, xorSigma, hne.symm]
   have hbind := Probability.PMF.bind_apply_toReal (uniformOracle D (BitString k))
     (fun H => ProbComp.eval ((nizkSoundExp (xorSigma k) {x | x = true}
       ((unsaltedNizkSoundAdversary k S hS).online
         ((unsaltedNizkSoundAdversary k S hS).preprocess H))).run fun q => pure (H q))) true
   rw [Game.coe_succProbability, nizkSoundGame, airomGame, hbind]
   simp only [hrun]
-  have hprob := prob_uniformOracle_exists_eq emb (fun _ : Fin k => false)
+  let shift : (D → BitString k) ≃ (D → BitString k) :=
+    { toFun := fun H q => H q - q.2.2
+      invFun := fun H q => H q + q.2.2
+      left_inv := fun H => funext fun q => add_sub_cancel_right (H q) q.2.2
+      right_inv := fun H => funext fun q => sub_add_cancel (H q) q.2.2 }
+  have hmap : (uniformOracle D (BitString k)).map shift = uniformOracle D (BitString k) := by
+    simpa [uniformOracle] using Probability.PMF.uniformOfFintype_map_equiv shift
+  have hshift := Probability.PMF.sum_map_mul (uniformOracle D (BitString k)) shift
+    (fun H => if ∃ c : BitString k, H (emb c) = 0 then (1 : ℝ) else 0)
+  rw [hmap] at hshift
+  have hprob := prob_uniformOracle_exists_eq emb (0 : BitString k)
   rw [BitString.card, Nat.cast_pow, Nat.cast_ofNat] at hprob
-  exact (Finset.sum_congr rfl fun H _ => congrArg _ (if_congr Iff.rfl rfl rfl)).trans hprob
+  refine (Finset.sum_congr rfl fun H _ => ?_).trans (hshift.symm.trans hprob)
+  congr 1
+  refine if_congr (exists_congr fun c => ?_) rfl rfl
+  exact sub_eq_zero.symm
 
 /-- For every `k <= S`, the unsalted zero-RO-query soundness attacker succeeds with probability at
 least `3 / 5`. -/
@@ -183,17 +223,16 @@ public theorem three_fifths_le_unsaltedNizkSound (k S : ℕ) (hS : k ≤ S) :
 `xorSigma k` when `|(BitString k -> BitString k)| <= 2 ^ S`. -/
 public noncomputable def unsaltedNizkZkAdversary (k S : ℕ)
     (hS : Fintype.card (BitString k → BitString k) ≤ 2 ^ S) :
-    NizkZkAdversary Unit Bool Unit (BitString k) (BitString k) (BitString k) Unit S where
+    NizkZkAdversary Unit Unit Bool (BitString k) (BitString k) (BitString k) Unit S where
   preprocess H := tableEmb hS fun com => H ((), (true, com))
   online σ inp :=
     match inp.2 with
-    | none => pure (.prove true () ())
+    | none => pure (.prove () true ())
     | some ((), some (com, resp)) =>
       pure (.done (decide (resp = com + Function.invFun (tableEmb hS) σ com)))
     | some ((), none) => pure (.done false)
 
-/-- `unsaltedNizkZkAdversary` makes zero online random-oracle queries. -/
-@[simp] public theorem isQueryBounded_unsaltedNizkZkAdversary (k S : ℕ)
+private theorem isQueryBounded_unsaltedNizkZkAdversary (k S : ℕ)
     (hS : Fintype.card (BitString k → BitString k) ≤ 2 ^ S) :
     (unsaltedNizkZkAdversary k S hS).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ inp => by
@@ -206,18 +245,19 @@ public noncomputable def unsaltedNizkZkAdversary (k S : ℕ)
 private theorem unsaltedNizkZk_real_eq_one (k S : ℕ)
     (hS : Fintype.card (BitString k → BitString k) ≤ 2 ^ S) :
     (Game.succProbability
-      (nizkZkRealGame (xorSigma k) (fun x _ => x) 1 (unsaltedNizkZkAdversary k S hS)) : ℝ) = 1 := by
+      (nizkZkRealGame (xorSigma k) (xorCommit k) (fun _ x => x) 1
+        (unsaltedNizkZkAdversary k S hS)) : ℝ) = 1 := by
   let A := unsaltedNizkZkAdversary k S hS
   have hrun (H : Unit × (Bool × BitString k) → BitString k) :
-      ProbComp.eval ((nizkZkRealExp (xorSigma k) (fun x _ => x) 1 (A.online (A.preprocess H))).run
-        fun q => pure (H q)) = PMF.pure true := by
+      ProbComp.eval ((nizkZkRealExp (xorSigma k) (xorCommit k) (fun _ x => x) 1
+        (A.online (A.preprocess H))).run fun q => pure (H q)) = PMF.pure true := by
     simp only [nizkZkRealExp, nizkZkRealLoop, A, unsaltedNizkZkAdversary, run_bind, run_sample,
-      run_query, run_pure, pure_bind, xorSigma, ↓reduceIte, ProbComp.eval_bind,
-      ProbComp.eval_uniform]
+      run_query, run_pure, pure_bind, xorSigma, xorCommit, ↓reduceIte, ProbComp.eval_bind,
+      ProbComp.eval_map, ProbComp.eval_uniform]
     rw [Function.leftInverse_invFun (tableEmb hS).injective]
-    simp [ProbComp.eval_pure, PMF.bind_const]
-  have hgame : nizkZkRealGame (xorSigma k) (fun x _ => x) 1 A = PMF.pure true := by
-    rw [nizkZkRealGame, airomGame]
+    simp [Function.comp_def, ProbComp.eval_pure, PMF.bind_const]
+  have hgame : nizkZkRealGame (xorSigma k) (xorCommit k) (fun _ x => x) 1 A = PMF.pure true := by
+    dsimp only [nizkZkRealGame, airomGame]
     simp [hrun, PMF.bind_const]
   rw [Game.coe_succProbability, hgame]
   simp
@@ -225,51 +265,39 @@ private theorem unsaltedNizkZk_real_eq_one (k S : ℕ)
 private theorem unsaltedNizkZk_sim_eq_inv (k S : ℕ)
     (hS : Fintype.card (BitString k → BitString k) ≤ 2 ^ S) :
     (Game.succProbability
-      (nizkZkSimGame (fun x _ => x) (xorSim k) 1 (unsaltedNizkZkAdversary k S hS)) : ℝ) =
+      (nizkZkSimGame (fun _ x => x) (xorSim k) 1 (unsaltedNizkZkAdversary k S hS)) : ℝ) =
       1 / (2 ^ k : ℝ) := by
   let A := unsaltedNizkZkAdversary k S hS
   have hrun (H : Unit × (Bool × BitString k) → BitString k) :
-      ProbComp.eval ((nizkZkSimExp (fun x _ => x) (xorSim k) 1
+      ProbComp.eval ((nizkZkSimExp (fun _ x => x) (xorSim k) 1
         (A.online (A.preprocess H))).run fun q => pure (H q)) true =
         (Fintype.card (BitString k) : ℝ≥0∞)⁻¹ := by
     simp only [nizkZkSimExp, nizkZkSimLoop, simulateState_pure, StateT.run_pure, run_pure,
       run_bind, run_sample, pure_bind, A, unsaltedNizkZkAdversary, ↓reduceIte, xorSim,
-      ProbComp.eval_bind, ProbComp.eval_uniform, PMF.bind_apply]
+      ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_uniform, PMF.bind_map,
+      Function.comp_def, PMF.bind_apply]
     rw [Function.leftInverse_invFun (tableEmb hS).injective]
     simp only [tsum_fintype, Finset.univ_unique, Finset.sum_singleton, PUnit.default_eq_unit,
       PMF.uniformOfFintype_apply, Fintype.card_unique, Nat.cast_one, inv_one, one_mul,
-      Finset.mul_sum, ProbComp.eval_pure, PMF.pure_apply]
+      ProbComp.eval_pure, PMF.pure_apply, add_right_inj]
     have hsum :
-        (∑ _a_1 : BitString k,
+        (∑ _ρ : BitString k,
           (Fintype.card (BitString k) : ℝ≥0∞)⁻¹ * (Fintype.card (BitString k) : ℝ≥0∞)⁻¹) =
           (Fintype.card (BitString k) : ℝ≥0∞)⁻¹ := by
       rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
         ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
           (ENNReal.natCast_ne_top _),
         one_mul]
-    simp only [Finset.sum_mul, Finset.mul_sum]
-    conv_lhs =>
-      enter [2, a]
-      rw [Finset.sum_comm]
+    simp_rw [Finset.mul_sum]
     rw [Finset.sum_comm]
-    refine Eq.trans (Finset.sum_congr (M := ℝ≥0∞) rfl fun a_1 _ => ?_) hsum
-    rw [Finset.sum_eq_single (H ((), true, a_1))]
-    · rw [Finset.sum_eq_single (a_1, a_1 + H ((), true, a_1))]
-      · simp
-      · intro i _ hne
-        simp [hne]
-      · intro hmem
-        exact absurd (Finset.mem_univ _) hmem
+    refine Eq.trans (Finset.sum_congr (M := ℝ≥0∞) rfl fun ρ _ => ?_) hsum
+    rw [Finset.sum_eq_single (H ((), true, ρ))]
+    · simp
     · intro a _ hne
-      rw [Finset.sum_eq_single (a_1, a_1 + a)]
-      · simp [hne]
-      · intro i _ hne2
-        simp [hne2]
-      · intro hmem
-        exact absurd (Finset.mem_univ _) hmem
+      simp [hne]
     · intro hmem
       exact absurd (Finset.mem_univ _) hmem
-  have htrue : nizkZkSimGame (fun x _ => x) (xorSim k) 1 A true =
+  have htrue : nizkZkSimGame (fun _ x => x) (xorSim k) 1 A true =
       (Fintype.card (BitString k) : ℝ≥0∞)⁻¹ := by
     rw [nizkZkSimGame, airomGame, PMF.bind_apply]
     simp_rw [hrun, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
@@ -280,8 +308,8 @@ private theorem unsaltedNizkZk_sim_eq_inv (k S : ℕ)
 public theorem advantage_unsaltedNizkZk_eq (k S : ℕ)
     (hS : Fintype.card (BitString k → BitString k) ≤ 2 ^ S) :
     (Game.advantage
-      (nizkZkRealGame (xorSigma k) (fun x _ => x) 1 (unsaltedNizkZkAdversary k S hS))
-      (nizkZkSimGame (fun x _ => x) (xorSim k) 1 (unsaltedNizkZkAdversary k S hS)) : ℝ) =
+      (nizkZkRealGame (xorSigma k) (xorCommit k) (fun _ x => x) 1 (unsaltedNizkZkAdversary k S hS))
+      (nizkZkSimGame (fun _ x => x) (xorSim k) 1 (unsaltedNizkZkAdversary k S hS)) : ℝ) =
       1 - 1 / (2 ^ k : ℝ) := by
   rw [Game.coe_advantage, unsaltedNizkZk_real_eq_one k S hS, unsaltedNizkZk_sim_eq_inv k S hS,
     abs_of_nonneg]
@@ -325,17 +353,17 @@ public theorem salted_vs_unsalted_nizkSound_separation :
 `Salt = BitString 24` every `(160, 1)`-`AI-ROM` distinguisher has advantage strictly below `1 / 4`.
 -/
 public theorem salted_vs_unsalted_nizkZk_separation {State : Type} :
-    (∃ A : NizkZkAdversary Unit Bool Unit (BitString 5) (BitString 5) (BitString 5) Unit 160,
+    (∃ A : NizkZkAdversary Unit Unit Bool (BitString 5) (BitString 5) (BitString 5) Unit 160,
       A.IsQueryBounded 0 ∧
         (Game.advantage
-          (nizkZkRealGame (xorSigma 5) (fun x _ => x) 1 A)
-          (nizkZkSimGame (fun x _ => x) (xorSim 5) 1 A) : ℝ) = 31 / 32) ∧
-    (∀ A : NizkZkAdversary (BitString 24) Bool Unit (BitString 5) (BitString 5) (BitString 5)
+          (nizkZkRealGame (xorSigma 5) (xorCommit 5) (fun _ x => x) 1 A)
+          (nizkZkSimGame (fun _ x => x) (xorSim 5) 1 A) : ℝ) = 31 / 32) ∧
+    (∀ A : NizkZkAdversary (BitString 24) Unit Bool (BitString 5) (BitString 5) (BitString 5)
         State 160,
       A.IsQueryBounded 1 →
         (Game.advantage
-          (nizkZkRealGame (xorSigma 5) (fun x _ => x) 1 A)
-          (nizkZkSimGame (fun x _ => x) (xorSim 5) 1 A) : ℝ) < 1 / 4) := by
+          (nizkZkRealGame (xorSigma 5) (xorCommit 5) (fun _ x => x) 1 A)
+          (nizkZkSimGame (fun _ x => x) (xorSim 5) 1 A) : ℝ) < 1 / 4) := by
   have hS : Fintype.card (BitString 5 → BitString 5) ≤ 2 ^ 160 := by
     rw [Fintype.card_fun, BitString.card]
     norm_num
@@ -343,9 +371,10 @@ public theorem salted_vs_unsalted_nizkZk_separation {State : Type} :
     fun A hA => ?_⟩
   · rw [advantage_unsaltedNizkZk_eq 5 160 hS]
     norm_num
-  · have hbd := airom_nizkZk_le (q := 1) (xorSigma 5) (fun x _ => x) (fun _ _ h => h) (xorSim 5)
-      (xorSigma_specialHVZK 5) (xorSigma_unpredictableCommitments 5) A hA (P := 16384)
-      (by omega) (slack := (4 : ℝ)) (by norm_num)
+  · have hbd := airom_nizkZk_le (q := 1) (xorSigma 5) (xorSigma_commitRealizedBy 5)
+      (fun _ x => x) (fun _ _ h => h) (xorSigma_specialHVZK 5) (xorSim 5) (eval_xorSim 5)
+      (xorSigma_unpredictableCommitments 5) A hA (P := 16384) (by omega) (slack := (4 : ℝ))
+      (by norm_num)
     have hch : Nat.choose 1 2 = 0 := rfl
     rw [BitString.card, BitString.card, Real.rpow_neg zero_le_two, hch] at hbd
     refine hbd.trans_lt ?_
@@ -360,5 +389,99 @@ public theorem salted_vs_unsalted_nizkZk_separation {State : Type} :
           2 * 1 * ((160 : ℝ) + 4) * (((1 + 1) * 1 + 1 : ℕ) : ℝ) / (16384 : ℝ) +
           ((2 : ℝ) ^ (4 : ℕ))⁻¹ := by gcongr
       _ < 1 / 4 := by norm_num
+
+/-! ### Inline Non-Vacuity Witnesses (`T = 1`, Boundary, and Asymptotic) -/
+
+private example {Salt : Type} [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    (H : Salt × (Bool × BitString 8) → BitString 8) (a : Salt) :
+    ProbComp.eval (do
+      let ts ← xorCommit 8 () true
+      return fsVerify (xorSigma 8) H a true (fsProve (xorSigma 8) H a () true ts)) =
+      PMF.pure true :=
+  fsVerify_fsProve_prob (xorSigma_complete 8) (xorSigma_commitRealizedBy 8) H a rfl
+
+private example {Salt : Type} [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    (A : AIROMAdversary (Salt × (Bool × BitString 8)) (BitString 8) 0 Salt
+      (Bool × BitString 8 × BitString 8))
+    (hA : A.IsQueryBounded 1) :
+    (Game.succProbability (nizkSoundGame (xorSigma 8) {x | x = true} A) : ℝ) < 1 / 4 := by
+  refine (rom_nizkSound_le (xorSigma_uniqueBadChallenge 8) A hA).trans_lt ?_
+  rw [BitString.card]
+  norm_num
+
+private example {Salt State : Type} [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    (A : NizkZkAdversary Salt Unit Bool (BitString 8) (BitString 8) (BitString 8) State 0)
+    (hA : A.IsQueryBounded 1) :
+    (Game.advantage (nizkZkRealGame (xorSigma 8) (xorCommit 8) (fun _ x => x) 1 A)
+      (nizkZkSimGame (fun _ x => x) (xorSim 8) 1 A) : ℝ) < 1 / 4 := by
+  refine (rom_nizkZk_le (xorSigma 8) (xorSigma_commitRealizedBy 8) (fun _ x => x)
+    (fun _ _ h => h) (xorSigma_specialHVZK 8) (xorSim 8) (eval_xorSim 8)
+    (xorSigma_unpredictableCommitments 8) A hA).trans_lt ?_
+  rw [BitString.card]
+  norm_num
+
+private example {Salt State : Type} [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    (A : NizkZkAdversary Salt Unit Bool (BitString 8) (BitString 8) (BitString 8) State 0)
+    (hA : A.IsQueryBounded 0) :
+    Game.advantage (nizkZkRealGame (xorSigma 8) (xorCommit 8) (fun _ x => x) 1 A)
+      (nizkZkSimGame (fun _ x => x) (xorSim 8) 1 A) = 0 := by
+  have h := rom_nizkZk_le (q := 1) (xorSigma 8) (xorSigma_commitRealizedBy 8) (fun _ x => x)
+    (fun _ _ h => h) (xorSigma_specialHVZK 8) (xorSim 8) (eval_xorSim 8)
+    (xorSigma_unpredictableCommitments 8) A hA
+  exact nonpos_iff_eq_zero.mp (NNReal.coe_le_coe.mp (by simpa using h))
+
+private example {Salt State : Type} [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    (O : BitFixingOracle (Salt × (Bool × BitString 8)) (BitString 8) 0)
+    (B : NizkZkOnline Salt Unit Bool (BitString 8) (BitString 8) (BitString 8) State)
+    (hB : ∀ c, (B c).IsQueryBounded 0) :
+    Game.advantage (bfromGame O (nizkZkRealExp (xorSigma 8) (xorCommit 8) (fun _ x => x) 0) B)
+      (bfromGame O (nizkZkSimExp (fun _ x => x) (xorSim 8) 0) B) = 0 := by
+  have h := bfrom_nizkZk_le (q := 0) (xorSigma 8) (xorSigma_commitRealizedBy 8) (fun _ x => x)
+    (fun _ _ h => h) (xorSigma_specialHVZK 8) (xorSim 8) (eval_xorSim 8)
+    (xorSigma_unpredictableCommitments 8) O B hB
+  exact nonpos_iff_eq_zero.mp (NNReal.coe_le_coe.mp (by simpa using h))
+
+private example
+    (A : ∀ n, AIROMAdversary (BitString n × (Bool × BitString n)) (BitString n) n (BitString n)
+      (Bool × BitString n × BitString n))
+    (hA : ∀ n, (A n).IsQueryBounded (n + 1)) :
+    Negligible (fun n => Game.succProbability (nizkSoundGame (xorSigma n) {x | x = true} (A n))) :=
+  negligible_airom_nizkSound xorSigma (fun _ => {x | x = true}) (fun _ _ com => com)
+    (.of_forall fun n => xorSigma_uniqueBadChallenge n) (by fun_prop)
+    (by
+      have hcard : ∀ (n : ℕ), ((n : ℝ≥0) / (Fintype.card (BitString n) : ℝ≥0)) =
+          ((n : ℝ≥0) / (2 : ℝ≥0) ^ n) := fun n => by simp
+      simp_rw [hcard]
+      negligible)
+    (by
+      have hinv : ∀ (n : ℕ), (Fintype.card (BitString n) : ℝ≥0)⁻¹ = ((2 : ℝ≥0) ^ n)⁻¹ :=
+        fun n => by simp
+      simp_rw [hinv]
+      negligible)
+    A (.of_forall hA)
+
+private example {State : ℕ → Type}
+    (A : ∀ n, NizkZkAdversary (BitString n) Unit Bool (BitString n) (BitString n) (BitString n)
+      (State n) n)
+    (hA : ∀ n, (A n).IsQueryBounded (n + 1)) :
+    Negligible (fun n =>
+      Game.advantage (nizkZkRealGame (xorSigma n) (xorCommit n) (fun _ x => x) n (A n))
+        (nizkZkSimGame (fun _ x => x) (xorSim n) n (A n))) :=
+  negligible_airom_nizkZk xorSigma xorCommit (.of_forall fun n => xorSigma_commitRealizedBy n)
+    (fun _ _ x => x = true) (fun _ _ x => x) (.of_forall fun _ _ _ h => h) xorSimulate
+    (.of_forall fun n => xorSigma_specialHVZK n) xorSim (.of_forall fun n => eval_xorSim n)
+    (.of_forall fun n => xorSigma_unpredictableCommitments n)
+    (by
+      have hinv : ∀ (n : ℕ), (Fintype.card (BitString n) : ℝ≥0)⁻¹ = ((2 : ℝ≥0) ^ n)⁻¹ :=
+        fun n => by simp
+      simp_rw [hinv]
+      negligible)
+    PolynomiallyBounded.id (by fun_prop)
+    (by
+      have hcard : ∀ (n : ℕ), ((n : ℝ≥0) / (Fintype.card (BitString n) : ℝ≥0)) =
+          ((n : ℝ≥0) / (2 : ℝ≥0) ^ n) := fun n => by simp
+      simp_rw [hcard]
+      negligible)
+    A (.of_forall hA)
 
 end Cslib.Crypto.AIROM.SaltedNIZK

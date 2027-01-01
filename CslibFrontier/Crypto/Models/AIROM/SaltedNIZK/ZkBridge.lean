@@ -26,10 +26,10 @@ overwrite handler executions of the shared interactive driver `nizkZkInteract`.
 
 namespace Cslib.Crypto.AIROM.SaltedNIZK
 
-open Cslib.Probability Cslib.ProbOracleComp
+open Cslib.Crypto.Protocols Cslib.Probability Cslib.ProbOracleComp
 open scoped Probability
 
-variable {Stmt Wit Com Chal Resp Rnd Salt State : Type}
+variable {Wit Stmt Com Chal Resp Salt State : Type}
 
 private def plantSalt [DecidableEq Salt] (a : Salt) (H₀ : Salt × (Stmt × Com) → Chal)
     (f : Stmt × Com → Chal) : Salt × (Stmt × Com) → Chal :=
@@ -63,7 +63,7 @@ private theorem toPMF_bind_plantSalt [Fintype Salt] [DecidableEq Salt] [Fintype 
 private noncomputable def translateSliceQuery [DecidableEq Salt] (a : Salt)
     (H₀ : Salt × (Stmt × Com) → Chal) :
     (q : Salt × (Stmt × Com)) →
-      ProbOracleComp ((fun _ : Stmt × Wit => Option (Com × Resp)) ⊕ₒ
+      ProbOracleComp ((fun _ : Wit × Stmt => Option (Com × Resp)) ⊕ₒ
         fun _ : Stmt × Com => Chal) Chal
   | (a', y) =>
     if a' = a then ProbOracleComp.query (Sum.inr y)
@@ -72,9 +72,9 @@ private noncomputable def translateSliceQuery [DecidableEq Salt] (a : Salt)
 /-- Shared two-channel interactive driver for the clean-salt ZK bridge: forwards `a`-slice RO
 queries to `.inr` and proof requests to `.inl`. -/
 public noncomputable def nizkZkInteract [DecidableEq Salt] (a : Salt)
-    (H₀ : Salt × (Stmt × Com) → Chal) (B : NizkZkOnline Salt Stmt Wit Com Chal Resp State) :
+    (H₀ : Salt × (Stmt × Com) → Chal) (B : NizkZkOnline Salt Wit Stmt Com Chal Resp State) :
     ℕ → Option (State × Option (Com × Resp)) →
-      ProbOracleComp ((fun _ : Stmt × Wit => Option (Com × Resp)) ⊕ₒ
+      ProbOracleComp ((fun _ : Wit × Stmt => Option (Com × Resp)) ⊕ₒ
         fun _ : Stmt × Com => Chal) Bool
   | 0, st => do
     match ← ProbOracleComp.simulate (translateSliceQuery a H₀) (B (a, st)) with
@@ -83,12 +83,12 @@ public noncomputable def nizkZkInteract [DecidableEq Salt] (a : Salt)
   | r' + 1, st => do
     match ← ProbOracleComp.simulate (translateSliceQuery a H₀) (B (a, st)) with
     | .done b => pure b
-    | .prove x w st' => do
-      let prf ← ProbOracleComp.query (Sum.inl (x, w))
+    | .prove w x st' => do
+      let prf ← ProbOracleComp.query (Sum.inl (w, x))
       nizkZkInteract a H₀ B r' (some (st', prf))
 
 private theorem isCostBounded_simulate_translate [DecidableEq Salt] (a : Salt)
-    (H₀ : Salt × (Stmt × Com) → Chal) (cost' : (Stmt × Wit) ⊕ (Stmt × Com) → ℕ) (k : ℕ)
+    (H₀ : Salt × (Stmt × Com) → Chal) (cost' : (Wit × Stmt) ⊕ (Stmt × Com) → ℕ) (k : ℕ)
     (hcost : ∀ y : Stmt × Com, cost' (Sum.inr y) ≤ k) {α : Type}
     {p : ProbOracleComp (fun _ : Salt × (Stmt × Com) => Chal) α} {T : ℕ}
     (hp : p.IsQueryBounded T) :
@@ -127,7 +127,7 @@ private theorem isCostBounded_simulate_translate [DecidableEq Salt] (a : Salt)
 /-- `nizkZkInteract` makes at most `r` proof-channel (`.inl`) queries. -/
 public theorem isCostBounded_inl_nizkZkInteract [DecidableEq Salt] (a : Salt)
     (H₀ : Salt × (Stmt × Com) → Chal)
-    {B : NizkZkOnline Salt Stmt Wit Com Chal Resp State} {T : ℕ}
+    {B : NizkZkOnline Salt Wit Stmt Com Chal Resp State} {T : ℕ}
     (hB : ∀ c, (B c).IsQueryBounded T) :
     ∀ r st, OracleComp.IsCostBounded
         (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 1) (fun _ => 0)))
@@ -146,17 +146,17 @@ public theorem isCostBounded_inl_nizkZkInteract [DecidableEq Salt] (a : Salt)
     refine ((Nat.zero_mul T ▸ hs).bind fun act => ?_).mono (Nat.zero_add _).le
     cases act with
     | done b => exact .pure b (r' + 1)
-    | prove x w st' =>
-      change OracleComp.IsCostBounded _ (OracleComp.query (Sum.inr (Sum.inl (x, w))) >>= _) _
+    | prove w x st' =>
+      change OracleComp.IsCostBounded _ (OracleComp.query (Sum.inr (Sum.inl (w, x))) >>= _) _
       simpa only [Sum.elim_inr, Sum.elim_inl, Nat.add_comm 1 r'] using
         (OracleComp.IsCostBounded.query (cost := Sum.elim (fun _ => 0) (Sum.elim (fun _ => 1)
-          (fun _ => 0))) (Sum.inr (Sum.inl (x, w)))).bind fun prf =>
+          (fun _ => 0))) (Sum.inr (Sum.inl (w, x)))).bind fun prf =>
             isCostBounded_inl_nizkZkInteract a H₀ hB r' (some (st', prf))
 
 /-- `nizkZkInteract` makes at most `(r + 1) * T` random-oracle-channel (`.inr`) queries. -/
 public theorem isCostBounded_inr_nizkZkInteract [DecidableEq Salt] (a : Salt)
     (H₀ : Salt × (Stmt × Com) → Chal)
-    {B : NizkZkOnline Salt Stmt Wit Com Chal Resp State} {T : ℕ}
+    {B : NizkZkOnline Salt Wit Stmt Com Chal Resp State} {T : ℕ}
     (hB : ∀ c, (B c).IsQueryBounded T) :
     ∀ r st, OracleComp.IsCostBounded
         (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) (fun _ => 1)))
@@ -176,11 +176,11 @@ public theorem isCostBounded_inr_nizkZkInteract [DecidableEq Salt] (a : Salt)
       omega)
     cases act with
     | done b => exact .pure b ((r' + 1) * T)
-    | prove x w st' =>
-      change OracleComp.IsCostBounded _ (OracleComp.query (Sum.inr (Sum.inl (x, w))) >>= _) _
+    | prove w x st' =>
+      change OracleComp.IsCostBounded _ (OracleComp.query (Sum.inr (Sum.inl (w, x))) >>= _) _
       simpa only [Sum.elim_inr, Sum.elim_inl, zero_add] using
         (OracleComp.IsCostBounded.query (cost := Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0)
-          (fun _ => 1))) (Sum.inr (Sum.inl (x, w)))).bind fun prf =>
+          (fun _ => 1))) (Sum.inr (Sum.inl (w, x)))).bind fun prf =>
             isCostBounded_inr_nizkZkInteract a H₀ hB r' (some (st', prf))
 
 private noncomputable def sliceRealQuery [DecidableEq Salt] (a : Salt)
@@ -188,11 +188,11 @@ private noncomputable def sliceRealQuery [DecidableEq Salt] (a : Salt)
     (Salt × (Stmt × Com)) → ProbOracleComp (fun _ : Stmt × Com => Chal) Chal
   | (a', y) => if a' = a then ProbOracleComp.query y else pure (H₀ (a', y))
 
-/-- Single-slice real NIZK loop routed onto oracle `(Stmt * Com) -> Chal`. -/
-public noncomputable def nizkZkRealSingle [DecidableEq Salt] [Fintype Rnd] [Nonempty Rnd]
-    (sp : SigmaProtocol Stmt Wit Com Chal Resp Rnd) (valid : Stmt → Wit → Bool)
-    (a : Salt) (H₀ : Salt × (Stmt × Com) → Chal)
-    (B : NizkZkOnline Salt Stmt Wit Com Chal Resp State) :
+private noncomputable def nizkZkRealSingle [DecidableEq Salt]
+    (sp : SigmaProtocol Wit Stmt Com Chal Resp)
+    (sampleCommit : Wit → Stmt → ProbComp (Com × sp.State))
+    (valid : Wit → Stmt → Bool) (a : Salt) (H₀ : Salt × (Stmt × Com) → Chal)
+    (B : NizkZkOnline Salt Wit Stmt Com Chal Resp State) :
     ℕ → Option (State × Option (Com × Resp)) → ProbOracleComp (fun _ : Stmt × Com => Chal) Bool
   | 0, st => do
     match ← ProbOracleComp.simulate (sliceRealQuery a H₀) (B (a, st)) with
@@ -201,14 +201,14 @@ public noncomputable def nizkZkRealSingle [DecidableEq Salt] [Fintype Rnd] [None
   | r' + 1, st => do
     match ← ProbOracleComp.simulate (sliceRealQuery a H₀) (B (a, st)) with
     | .done b => pure b
-    | .prove x w st' =>
-      if valid x w then do
-        let ρ ← ProbOracleComp.sample ($ᵗ Rnd)
-        let com := sp.commit x w ρ
-        let c ← ProbOracleComp.query (x, com)
-        nizkZkRealSingle sp valid a H₀ B r' (some (st', some (com, sp.respond x w ρ c)))
+    | .prove w x st' =>
+      if valid w x then do
+        let ts ← ProbOracleComp.sample (sampleCommit w x)
+        let c ← ProbOracleComp.query (x, ts.1)
+        nizkZkRealSingle sp sampleCommit valid a H₀ B r'
+          (some (st', some (ts.1, sp.respond w x ts.2 c)))
       else
-        nizkZkRealSingle sp valid a H₀ B r' (some (st', none))
+        nizkZkRealSingle sp sampleCommit valid a H₀ B r' (some (st', none))
 
 private theorem run_sliceRealQuery_eq [DecidableEq Salt] (a : Salt)
     (H₀ : Salt × (Stmt × Com) → Chal) (f : Stmt × Com → Chal) :
@@ -218,13 +218,14 @@ private theorem run_sliceRealQuery_eq [DecidableEq Salt] (a : Salt)
   · simp [sliceRealQuery, plantSalt, ha]
   · simp [sliceRealQuery, plantSalt, ha]
 
-private theorem nizkZkRealLoop_run_plantSalt [DecidableEq Salt] [Fintype Rnd] [Nonempty Rnd]
-    (sp : SigmaProtocol Stmt Wit Com Chal Resp Rnd) (valid : Stmt → Wit → Bool)
-    (a : Salt) (H₀ : Salt × (Stmt × Com) → Chal) (f : Stmt × Com → Chal)
-    (B : NizkZkOnline Salt Stmt Wit Com Chal Resp State) :
+private theorem nizkZkRealLoop_run_plantSalt [DecidableEq Salt]
+    (sp : SigmaProtocol Wit Stmt Com Chal Resp)
+    (sampleCommit : Wit → Stmt → ProbComp (Com × sp.State))
+    (valid : Wit → Stmt → Bool) (a : Salt) (H₀ : Salt × (Stmt × Com) → Chal)
+    (f : Stmt × Com → Chal) (B : NizkZkOnline Salt Wit Stmt Com Chal Resp State) :
     ∀ r st,
-      (nizkZkRealLoop sp valid a B r st).run (fun q => pure (plantSalt a H₀ f q)) =
-        (nizkZkRealSingle sp valid a H₀ B r st).run (fun y => pure (f y))
+      (nizkZkRealLoop sp sampleCommit valid a B r st).run (fun q => pure (plantSalt a H₀ f q)) =
+        (nizkZkRealSingle sp sampleCommit valid a H₀ B r st).run (fun y => pure (f y))
   | 0, st => by
     unfold nizkZkRealLoop nizkZkRealSingle
     simp only [run_bind, run_simulate, run_sliceRealQuery_eq]
@@ -236,34 +237,34 @@ private theorem nizkZkRealLoop_run_plantSalt [DecidableEq Salt] [Fintype Rnd] [N
     refine congrArg (_ >>= ·) (funext fun act => ?_)
     cases act with
     | done b => rfl
-    | prove x w st' =>
-      by_cases hv : valid x w = true
+    | prove w x st' =>
+      by_cases hv : valid w x = true
       · simp only [hv, ↓reduceIte, run_bind, run_sample, run_query]
-        refine congrArg (_ >>= ·) (funext fun ρ => ?_)
-        have hp : plantSalt a H₀ f (a, (x, sp.commit x w ρ)) = f (x, sp.commit x w ρ) := by
+        refine congrArg (_ >>= ·) (funext fun ts => ?_)
+        have hp : plantSalt a H₀ f (a, (x, ts.1)) = f (x, ts.1) := by
           simp [plantSalt]
         rw [hp, pure_bind]
-        exact nizkZkRealLoop_run_plantSalt sp valid a H₀ f B r' _
+        exact nizkZkRealLoop_run_plantSalt sp sampleCommit valid a H₀ f B r' _
       · simp only [hv, Bool.false_eq_true, ↓reduceIte]
-        exact nizkZkRealLoop_run_plantSalt sp valid a H₀ f B r' _
+        exact nizkZkRealLoop_run_plantSalt sp sampleCommit valid a H₀ f B r' _
 
 /-- Lazy-programming handler implementing the real NIZK prover on the `.inl` channel and a lazy RO
 on `.inr`. -/
 @[expose] public noncomputable def realLazyHandler [DecidableEq Stmt] [DecidableEq Com]
-    [Fintype Chal] [Nonempty Chal] [Fintype Rnd] [Nonempty Rnd]
-    (sp : SigmaProtocol Stmt Wit Com Chal Resp Rnd) (valid : Stmt → Wit → Bool) :=
-  RandomOracle.lazyProgramHandler (Reply := fun _ : Stmt × Wit => Option (Com × Resp))
+    [Fintype Chal] [Nonempty Chal]
+    (sp : SigmaProtocol Wit Stmt Com Chal Resp) (valid : Wit → Stmt → Bool) :=
+  RandomOracle.lazyProgramHandler (Reply := fun _ : Wit × Stmt => Option (Com × Resp))
     (PMF.uniformOfFintype Chal) (fun p => valid p.1 p.2)
-    (fun _ _ _ => PMF.pure (none, ())) (fun _ => PMF.uniformOfFintype Rnd)
-    (fun p ρ => (p.1, sp.commit p.1 p.2 ρ))
-    (fun p ρ c _ => (some (sp.commit p.1 p.2 ρ, sp.respond p.1 p.2 ρ c), ()))
+    (fun _ _ _ => PMF.pure (none, ())) (fun p => sp.commit p.1 p.2)
+    (fun p ts => (p.2, ts.1))
+    (fun p ts c _ => (some (ts.1, sp.respond p.1 p.2 ts.2 c), ()))
 
 private theorem runWith_sliceReal_eq [DecidableEq Salt] [DecidableEq Stmt] [DecidableEq Com]
-    [Fintype Chal] [Nonempty Chal] [Fintype Rnd] [Nonempty Rnd]
-    (sp : SigmaProtocol Stmt Wit Com Chal Resp Rnd) (valid : Stmt → Wit → Bool)
+    [Fintype Chal] [Nonempty Chal]
+    (sp : SigmaProtocol Wit Stmt Com Chal Resp) (valid : Wit → Stmt → Bool)
     (a : Salt) (H₀ : Salt × (Stmt × Com) → Chal)
     (p : ProbOracleComp (fun _ : Salt × (Stmt × Com) => Chal)
-      (NizkZkAction Stmt Wit Com Resp State))
+      (NizkZkAction Wit Stmt Com Resp State))
     (cache : List ((Stmt × Com) × Chal)) :
     ProbOracleComp.runWith (memoize fun _ => PMF.uniformOfFintype Chal)
         (ProbOracleComp.simulate (sliceRealQuery a H₀) p) cache =
@@ -281,15 +282,16 @@ private theorem runWith_sliceReal_eq [DecidableEq Salt] [DecidableEq Stmt] [Deci
     exact PMF.map_id _
   · simp [translateSliceQuery, sliceRealQuery, ha]
 
-/-- Lazy-RO `runWith` equivalence between `nizkZkRealSingle` and `realLazyHandler`. -/
-public theorem runWith_memoize_realSingle_eq [DecidableEq Salt] [DecidableEq Stmt]
-    [DecidableEq Com] [Fintype Chal] [Nonempty Chal] [Fintype Rnd] [Nonempty Rnd]
-    (sp : SigmaProtocol Stmt Wit Com Chal Resp Rnd) (valid : Stmt → Wit → Bool)
+private theorem runWith_memoize_realSingle_eq [DecidableEq Salt] [DecidableEq Stmt]
+    [DecidableEq Com] [Fintype Chal] [Nonempty Chal]
+    (sp : SigmaProtocol Wit Stmt Com Chal Resp)
+    {sampleCommit : Wit → Stmt → ProbComp (Com × sp.State)}
+    (hcommit : sp.CommitRealizedBy sampleCommit) (valid : Wit → Stmt → Bool)
     (a : Salt) (H₀ : Salt × (Stmt × Com) → Chal)
-    (B : NizkZkOnline Salt Stmt Wit Com Chal Resp State) :
+    (B : NizkZkOnline Salt Wit Stmt Com Chal Resp State) :
     ∀ r st cache,
       ProbOracleComp.runWith (memoize fun _ : Stmt × Com => PMF.uniformOfFintype Chal)
-          (nizkZkRealSingle sp valid a H₀ B r st) cache =
+          (nizkZkRealSingle sp sampleCommit valid a H₀ B r st) cache =
         (ProbOracleComp.runWith (realLazyHandler sp valid) (nizkZkInteract a H₀ B r st)
             (cache, ())).map
           (fun (b, c, _) => (b, c))
@@ -309,20 +311,19 @@ public theorem runWith_memoize_realSingle_eq [DecidableEq Salt] [DecidableEq Stm
     rcases p with ⟨act, c, u⟩
     cases act with
     | done b => simp [PMF.map]
-    | prove x w st' =>
+    | prove w x st' =>
       simp only [ProbOracleComp.runWith_bind]
-      by_cases hv : valid x w = true
+      by_cases hv : valid w x = true
       · simp only [hv, ↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
           ProbOracleComp.runWith_query, PMF.bind_map, Function.comp_def, realLazyHandler,
           RandomOracle.lazyProgramHandler, ↓reduceDIte, PMF.monad_bind_eq_bind,
-          PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind, PMF.map_bind,
-          ProbComp.eval_uniform]
-        refine congrArg (PMF.bind _) (funext fun ρ => congrArg (PMF.bind _) (funext fun res => ?_))
-        exact runWith_memoize_realSingle_eq sp valid a H₀ B r' _ res.2
+          PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind, PMF.map_bind, hcommit w x]
+        refine congrArg (PMF.bind _) (funext fun ts => congrArg (PMF.bind _) (funext fun res => ?_))
+        exact runWith_memoize_realSingle_eq sp hcommit valid a H₀ B r' _ res.2
       · simp only [hv, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_query,
           realLazyHandler, RandomOracle.lazyProgramHandler, ↓reduceDIte, PMF.map, PMF.pure_bind,
           Function.comp_def]
-        exact runWith_memoize_realSingle_eq sp valid a H₀ B r' _ c
+        exact runWith_memoize_realSingle_eq sp hcommit valid a H₀ B r' _ c
 
 private noncomputable def sliceSimQuery [DecidableEq Salt] [DecidableEq Stmt] [DecidableEq Com]
     (a : Salt) (H₀ : Salt × (Stmt × Com) → Chal) (tbl : List ((Stmt × Com) × Chal)) :
@@ -334,12 +335,11 @@ private noncomputable def sliceSimQuery [DecidableEq Salt] [DecidableEq Stmt] [D
       | none => ProbOracleComp.query y
     else pure (H₀ (a', y))
 
-/-- Single-slice simulated NIZK loop with explicit programmed table `tbl`. -/
-public noncomputable def nizkZkSimSingle [DecidableEq Salt] [DecidableEq Stmt] [DecidableEq Com]
+private noncomputable def nizkZkSimSingle [DecidableEq Salt] [DecidableEq Stmt] [DecidableEq Com]
     [Fintype Chal] [Nonempty Chal]
-    (valid : Stmt → Wit → Bool) (sim : Stmt → Chal → ProbComp (Com × Resp))
+    (valid : Wit → Stmt → Bool) (sim : Stmt → Chal → ProbComp (Com × Resp))
     (a : Salt) (H₀ : Salt × (Stmt × Com) → Chal)
-    (B : NizkZkOnline Salt Stmt Wit Com Chal Resp State) :
+    (B : NizkZkOnline Salt Wit Stmt Com Chal Resp State) :
     ℕ → Option (State × Option (Com × Resp)) → List ((Stmt × Com) × Chal) →
       ProbOracleComp (fun _ : Stmt × Com => Chal) Bool
   | 0, st, tbl => do
@@ -349,8 +349,8 @@ public noncomputable def nizkZkSimSingle [DecidableEq Salt] [DecidableEq Stmt] [
   | r' + 1, st, tbl => do
     match ← ProbOracleComp.simulate (sliceSimQuery a H₀ tbl) (B (a, st)) with
     | .done b => pure b
-    | .prove x w st' =>
-      if valid x w then do
+    | .prove w x st' =>
+      if valid w x then do
         let c ← ProbOracleComp.sample ($ᵗ Chal)
         let prf ← ProbOracleComp.sample (sim x c)
         nizkZkSimSingle valid sim a H₀ B r' (some (st', some prf)) (((x, prf.1), c) :: tbl)
@@ -360,7 +360,7 @@ public noncomputable def nizkZkSimSingle [DecidableEq Salt] [DecidableEq Stmt] [
 private theorem run_simulateState_progHandler_plantSalt [DecidableEq Salt] [DecidableEq Stmt]
     [DecidableEq Com] (a : Salt) (H₀ : Salt × (Stmt × Com) → Chal) (f : Stmt × Com → Chal)
     (p : ProbOracleComp (fun _ : Salt × (Stmt × Com) => Chal)
-      (NizkZkAction Stmt Wit Com Resp State))
+      (NizkZkAction Wit Stmt Com Resp State))
     (tbl : List ((Stmt × Com) × Chal)) :
     ((simulateState (nizkZkProgHandler a) p).run tbl).run (fun q => pure (plantSalt a H₀ f q)) =
       (·, tbl) <$> (ProbOracleComp.simulate (sliceSimQuery a H₀ tbl) p).run
@@ -394,9 +394,9 @@ private theorem run_simulateState_progHandler_plantSalt [DecidableEq Salt] [Deci
 
 private theorem nizkZkSimLoop_run_plantSalt [DecidableEq Salt] [DecidableEq Stmt] [DecidableEq Com]
     [Fintype Chal] [Nonempty Chal]
-    (valid : Stmt → Wit → Bool) (sim : Stmt → Chal → ProbComp (Com × Resp))
+    (valid : Wit → Stmt → Bool) (sim : Stmt → Chal → ProbComp (Com × Resp))
     (a : Salt) (H₀ : Salt × (Stmt × Com) → Chal) (f : Stmt × Com → Chal)
-    (B : NizkZkOnline Salt Stmt Wit Com Chal Resp State) :
+    (B : NizkZkOnline Salt Wit Stmt Com Chal Resp State) :
     ∀ r st tbl,
       (nizkZkSimLoop valid sim a B r st tbl).run (fun q => pure (plantSalt a H₀ f q)) =
         (nizkZkSimSingle valid sim a H₀ B r st tbl).run (fun y => pure (f y))
@@ -411,15 +411,14 @@ private theorem nizkZkSimLoop_run_plantSalt [DecidableEq Salt] [DecidableEq Stmt
     refine congrArg (_ >>= ·) (funext fun act => ?_)
     cases act with
     | done b => rfl
-    | prove x w st' =>
-      by_cases hv : valid x w = true
+    | prove w x st' =>
+      by_cases hv : valid w x = true
       · simp only [hv, ↓reduceIte, run_bind, run_sample,
           nizkZkSimLoop_run_plantSalt valid sim a H₀ f B r']
       · simp only [hv, Bool.false_eq_true, ↓reduceIte,
           nizkZkSimLoop_run_plantSalt valid sim a H₀ f B r']
 
-/-- Two-level cache combining the pre-populated table `tbl` with the lazy RO cache `cache_ro`. -/
-public def tblCache [DecidableEq Stmt] [DecidableEq Com]
+private def tblCache [DecidableEq Stmt] [DecidableEq Com]
     (tbl cache_ro : List ((Stmt × Com) × Chal)) :
     RandomOracle.Cache (fun _ : Stmt × Com => Chal) :=
   fun y => tbl.lookup y <|> cache_ro.lookup y
@@ -434,15 +433,14 @@ private theorem tblCache_cons [DecidableEq Stmt] [DecidableEq Com]
   · have hbeq : (y' == y) = false := beq_false_of_ne hy
     simp [tblCache, List.lookup, hbeq, Function.update_of_ne hy]
 
-/-- Cached simulator handler on `.inl` paired with a lazy RO on `.inr`. -/
-public noncomputable def cacheSimHandler [DecidableEq Stmt] [DecidableEq Com]
+private noncomputable def cacheSimHandler [DecidableEq Stmt] [DecidableEq Com]
     [Fintype Chal] [Nonempty Chal]
-    (valid : Stmt → Wit → Bool) (sim : Stmt → Chal → ProbComp (Com × Resp)) :
-    (q : (Stmt × Wit) ⊕ (Stmt × Com)) →
+    (valid : Wit → Stmt → Bool) (sim : Stmt → Chal → ProbComp (Com × Resp)) :
+    (q : (Wit × Stmt) ⊕ (Stmt × Com)) →
       StateT (RandomOracle.Cache (fun _ : Stmt × Com => Chal)) PMF
-        (((fun _ : Stmt × Wit => Option (Com × Resp)) ⊕ₒ fun _ : Stmt × Com => Chal) q)
-  | .inl (x, w) => fun cache =>
-    if valid x w then do
+        (((fun _ : Wit × Stmt => Option (Com × Resp)) ⊕ₒ fun _ : Stmt × Com => Chal) q)
+  | .inl (w, x) => fun cache =>
+    if valid w x then do
       let c ← PMF.uniformOfFintype Chal
       let prf ← ProbComp.eval (sim x c)
       return (some prf, Function.update cache (x, prf.1) (some c))
@@ -451,10 +449,10 @@ public noncomputable def cacheSimHandler [DecidableEq Stmt] [DecidableEq Com]
 
 private theorem runWith_sliceSim_eq [DecidableEq Salt] [DecidableEq Stmt] [DecidableEq Com]
     [Fintype Chal] [Nonempty Chal]
-    (valid : Stmt → Wit → Bool) (sim : Stmt → Chal → ProbComp (Com × Resp))
+    (valid : Wit → Stmt → Bool) (sim : Stmt → Chal → ProbComp (Com × Resp))
     (a : Salt) (H₀ : Salt × (Stmt × Com) → Chal)
     (p : ProbOracleComp (fun _ : Salt × (Stmt × Com) => Chal)
-      (NizkZkAction Stmt Wit Com Resp State))
+      (NizkZkAction Wit Stmt Com Resp State))
     (tbl cache_ro : List ((Stmt × Com) × Chal)) :
     (ProbOracleComp.runWith (memoize fun _ => PMF.uniformOfFintype Chal)
         (ProbOracleComp.simulate (sliceSimQuery a H₀ tbl) p) cache_ro).map
@@ -490,12 +488,11 @@ private theorem runWith_sliceSim_eq [DecidableEq Salt] [DecidableEq Stmt] [Decid
           simp [tblCache, List.lookup, hbeq, Function.update_of_ne hy]
   · simp [translateSliceQuery, sliceSimQuery, ha]
 
-/-- Lazy-RO `runWith` equivalence between `nizkZkSimSingle` and `cacheSimHandler`. -/
-public theorem runWith_memoize_simSingle_eq [DecidableEq Salt] [DecidableEq Stmt]
+private theorem runWith_memoize_simSingle_eq [DecidableEq Salt] [DecidableEq Stmt]
     [DecidableEq Com] [Fintype Chal] [Nonempty Chal]
-    (valid : Stmt → Wit → Bool) (sim : Stmt → Chal → ProbComp (Com × Resp))
+    (valid : Wit → Stmt → Bool) (sim : Stmt → Chal → ProbComp (Com × Resp))
     (a : Salt) (H₀ : Salt × (Stmt × Com) → Chal)
-    (B : NizkZkOnline Salt Stmt Wit Com Chal Resp State) :
+    (B : NizkZkOnline Salt Wit Stmt Com Chal Resp State) :
     ∀ r st tbl cache_ro,
       (ProbOracleComp.runWith (memoize fun _ : Stmt × Com => PMF.uniformOfFintype Chal)
           (nizkZkSimSingle valid sim a H₀ B r st tbl) cache_ro).map Prod.fst =
@@ -519,9 +516,9 @@ public theorem runWith_memoize_simSingle_eq [DecidableEq Salt] [DecidableEq Stmt
     rcases p with ⟨act, c⟩
     cases act with
     | done b => simp [PMF.map]
-    | prove x w st' =>
+    | prove w x st' =>
       simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, cacheSimHandler]
-      by_cases hv : valid x w = true
+      by_cases hv : valid w x = true
       · simp only [hv, ↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
           PMF.bind_map, Function.comp_def, ProbComp.eval_uniform, PMF.monad_bind_eq_bind,
           PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind, PMF.map_bind]
@@ -534,22 +531,23 @@ public theorem runWith_memoize_simSingle_eq [DecidableEq Salt] [DecidableEq Stmt
 /-- Overwrite-programming handler implementing the witness-reparameterized simulator on the `.inl`
 channel and a lazy RO on `.inr`. -/
 @[expose] public noncomputable def simOverwriteHandler [DecidableEq Stmt] [DecidableEq Com]
-    [Fintype Chal] [Nonempty Chal] [Fintype Rnd] [Nonempty Rnd]
-    (sp : SigmaProtocol Stmt Wit Com Chal Resp Rnd) (valid : Stmt → Wit → Bool) :=
-  RandomOracle.overwriteProgramHandler (Reply := fun _ : Stmt × Wit => Option (Com × Resp))
+    [Fintype Chal] [Nonempty Chal]
+    (sp : SigmaProtocol Wit Stmt Com Chal Resp) (valid : Wit → Stmt → Bool) :=
+  RandomOracle.overwriteProgramHandler (Reply := fun _ : Wit × Stmt => Option (Com × Resp))
     (PMF.uniformOfFintype Chal) (fun p => valid p.1 p.2)
-    (fun _ _ _ => PMF.pure (none, ())) (fun _ => PMF.uniformOfFintype Rnd)
-    (fun p ρ => (p.1, sp.commit p.1 p.2 ρ))
-    (fun p ρ c _ => (some (sp.commit p.1 p.2 ρ, sp.respond p.1 p.2 ρ c), ()))
+    (fun _ _ _ => PMF.pure (none, ())) (fun p => sp.commit p.1 p.2)
+    (fun p ts => (p.2, ts.1))
+    (fun p ts c _ => (some (ts.1, sp.respond p.1 p.2 ts.2 c), ()))
 
-/-- Overwrite-handler equivalence between `simOverwriteHandler` and `cacheSimHandler`. -/
-public theorem runWith_overwrite_eq_cacheSim [DecidableEq Salt] [DecidableEq Stmt]
-    [DecidableEq Com] [Fintype Chal] [Nonempty Chal] [Fintype Rnd] [Nonempty Rnd]
-    {sp : SigmaProtocol Stmt Wit Com Chal Resp Rnd} {valid : Stmt → Wit → Bool}
-    (hvalid : ∀ x w, valid x w = true → sp.rel x w)
-    {sim : Stmt → Chal → ProbComp (Com × Resp)} (hHVZK : sp.SpecialHVZK sim)
+private theorem runWith_overwrite_eq_cacheSim [DecidableEq Salt] [DecidableEq Stmt]
+    [DecidableEq Com] [Fintype Chal] [Nonempty Chal]
+    {sp : SigmaProtocol Wit Stmt Com Chal Resp} {R : Wit → Stmt → Prop}
+    {valid : Wit → Stmt → Bool} (hvalid : ∀ w x, valid w x = true → R w x)
+    {simulate : Stmt → Chal → PMF (Com × Resp)} (hHVZK : sp.SpecialHVZK R simulate)
+    {sim : Stmt → Chal → ProbComp (Com × Resp)}
+    (hsim : ∀ x c, ProbComp.eval (sim x c) = simulate x c)
     (a : Salt) (H₀ : Salt × (Stmt × Com) → Chal)
-    (B : NizkZkOnline Salt Stmt Wit Com Chal Resp State) (r : ℕ) :
+    (B : NizkZkOnline Salt Wit Stmt Com Chal Resp State) (r : ℕ) :
     (ProbOracleComp.runWith (simOverwriteHandler sp valid) (nizkZkInteract a H₀ B r none)
         ([], ())).map (fun (b, st) => (b, RandomOracle.ofList st.1)) =
       ProbOracleComp.runWith (cacheSimHandler valid sim) (nizkZkInteract a H₀ B r none)
@@ -558,24 +556,24 @@ public theorem runWith_overwrite_eq_cacheSim [DecidableEq Salt] [DecidableEq Stm
     (fun st : List ((Stmt × Com) × Chal) × Unit => RandomOracle.ofList st.1)
     (fun q st => ?_) (nizkZkInteract a H₀ B r none) ([], ())
   rcases st with ⟨cache, _⟩
-  rcases q with ⟨x, w⟩ | y
-  · by_cases hv : valid x w = true
+  rcases q with ⟨w, x⟩ | y
+  · by_cases hv : valid w x = true
     · simp only [simOverwriteHandler, RandomOracle.overwriteProgramHandler, cacheSimHandler, hv,
         ↓reduceDIte, ↓reduceIte, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map,
-        PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+        PMF.bind_bind, PMF.pure_bind, Function.comp_def, hsim]
       rw [PMF.bind_comm]
       refine congrArg (PMF.bind _) (funext fun c => ?_)
-      have htr := hHVZK x w c (hvalid x w hv)
+      have htr := hHVZK.transcript_eq w x (hvalid w x hv) c
       have hmap := congrArg (PMF.bind · fun prf =>
         PMF.pure (some prf, Function.update (RandomOracle.ofList cache) (x, prf.1) (some c))) htr
-      rw [PMF.bind_map, Function.comp_def] at hmap
-      rw [← hmap]
-      refine congrArg (PMF.bind _) (funext fun ρ => congrArg PMF.pure ?_)
+      rw [SigmaProtocol.transcript, PMF.bind_map, Function.comp_def] at hmap
+      rw [hmap]
+      refine congrArg (PMF.bind _) (funext fun ts => congrArg PMF.pure ?_)
       refine Prod.ext rfl (funext fun y' => ?_)
-      by_cases hy : y' = (x, sp.commit x w ρ)
+      by_cases hy : y' = (x, ts.1)
       · subst hy
         simp [RandomOracle.ofList, List.lookup]
-      · have hbeq : (y' == (x, sp.commit x w ρ)) = false := beq_false_of_ne hy
+      · have hbeq : (y' == (x, ts.1)) = false := beq_false_of_ne hy
         simp [RandomOracle.ofList, List.lookup, hbeq, Function.update_of_ne hy]
     · simp [simOverwriteHandler, RandomOracle.overwriteProgramHandler, cacheSimHandler, hv]
   · simp only [simOverwriteHandler, RandomOracle.overwriteProgramHandler, cacheSimHandler]
@@ -597,35 +595,39 @@ public theorem runWith_overwrite_eq_cacheSim [DecidableEq Salt] [DecidableEq Stm
 
 /-- Clean-salt rewrite of `nizkZkRealLoop` into `realLazyHandler` running on `nizkZkInteract`. -/
 public theorem evalAgainstOracle_realLoop_eq [Fintype Salt] [DecidableEq Salt] [Fintype Stmt]
-    [DecidableEq Stmt] [Fintype Com] [DecidableEq Com] [Fintype Chal] [Nonempty Chal] [Fintype Rnd]
-    [Nonempty Rnd] {P q : ℕ}
-    (sp : SigmaProtocol Stmt Wit Com Chal Resp Rnd) (valid : Stmt → Wit → Bool)
+    [DecidableEq Stmt] [Fintype Com] [DecidableEq Com] [Fintype Chal] [Nonempty Chal] {P q : ℕ}
+    (sp : SigmaProtocol Wit Stmt Com Chal Resp)
+    {sampleCommit : Wit → Stmt → ProbComp (Com × sp.State)}
+    (hcommit : sp.CommitRealizedBy sampleCommit) (valid : Wit → Stmt → Bool)
     (O : BitFixingOracle (Salt × (Stmt × Com)) Chal P)
-    (B : NizkZkOnline Salt Stmt Wit Com Chal Resp State) (a : Salt)
+    (B : NizkZkOnline Salt Wit Stmt Com Chal Resp State) (a : Salt)
     (hfree : ∀ y : Stmt × Com, (a, y) ∉ O.fixed) :
-    evalAgainstOracle O.toPMF (nizkZkRealLoop sp valid a B q none) =
+    evalAgainstOracle O.toPMF (nizkZkRealLoop sp sampleCommit valid a B q none) =
       O.toPMF.bind fun H₀ =>
         (ProbOracleComp.runWith (realLazyHandler sp valid) (nizkZkInteract a H₀ B q none)
           ([], ())).map Prod.fst := by
   rw [evalAgainstOracle, ← toPMF_bind_plantSalt O a hfree]
   refine congrArg (PMF.bind O.toPMF) (funext fun H₀ => ?_)
-  simp_rw [nizkZkRealLoop_run_plantSalt sp valid a H₀ _ B q none]
+  simp_rw [nizkZkRealLoop_run_plantSalt sp sampleCommit valid a H₀ _ B q none]
   have hm := RandomOracle.interpret_prob_eq_memoize
-    (fun _ : Stmt × Com => PMF.uniformOfFintype Chal) (nizkZkRealSingle sp valid a H₀ B q none)
+    (fun _ : Stmt × Com => PMF.uniformOfFintype Chal)
+    (nizkZkRealSingle sp sampleCommit valid a H₀ B q none)
   simp only [PMF.pi_uniformOfFintype, ProbOracleComp.interpret_pure_eq_eval_run,
     PMF.monad_bind_eq_bind] at hm
-  rw [uniformOracle, hm, runWith_memoize_realSingle_eq sp valid a H₀ B q none [], PMF.map_comp]
+  rw [uniformOracle, hm, runWith_memoize_realSingle_eq sp hcommit valid a H₀ B q none [],
+    PMF.map_comp]
   rfl
 
 /-- Clean-salt rewrite of `nizkZkSimLoop` into `simOverwriteHandler` running on `nizkZkInteract`. -/
 public theorem evalAgainstOracle_simLoop_eq [Fintype Salt] [DecidableEq Salt] [Fintype Stmt]
-    [DecidableEq Stmt] [Fintype Com] [DecidableEq Com] [Fintype Chal] [Nonempty Chal] [Fintype Rnd]
-    [Nonempty Rnd] {P q : ℕ}
-    {sp : SigmaProtocol Stmt Wit Com Chal Resp Rnd} {valid : Stmt → Wit → Bool}
-    (hvalid : ∀ x w, valid x w = true → sp.rel x w)
-    {sim : Stmt → Chal → ProbComp (Com × Resp)} (hHVZK : sp.SpecialHVZK sim)
+    [DecidableEq Stmt] [Fintype Com] [DecidableEq Com] [Fintype Chal] [Nonempty Chal] {P q : ℕ}
+    {sp : SigmaProtocol Wit Stmt Com Chal Resp} {R : Wit → Stmt → Prop}
+    {valid : Wit → Stmt → Bool} (hvalid : ∀ w x, valid w x = true → R w x)
+    {simulate : Stmt → Chal → PMF (Com × Resp)} (hHVZK : sp.SpecialHVZK R simulate)
+    {sim : Stmt → Chal → ProbComp (Com × Resp)}
+    (hsim : ∀ x c, ProbComp.eval (sim x c) = simulate x c)
     (O : BitFixingOracle (Salt × (Stmt × Com)) Chal P)
-    (B : NizkZkOnline Salt Stmt Wit Com Chal Resp State) (a : Salt)
+    (B : NizkZkOnline Salt Wit Stmt Com Chal Resp State) (a : Salt)
     (hfree : ∀ y : Stmt × Com, (a, y) ∉ O.fixed) :
     evalAgainstOracle O.toPMF (nizkZkSimLoop valid sim a B q none []) =
       O.toPMF.bind fun H₀ =>
@@ -641,7 +643,7 @@ public theorem evalAgainstOracle_simLoop_eq [Fintype Salt] [DecidableEq Salt] [F
   rw [uniformOracle, hm]
   have hsim1 := runWith_memoize_simSingle_eq valid sim a H₀ B q none [] []
   have hsim2 := congrArg (PMF.map Prod.fst)
-    (runWith_overwrite_eq_cacheSim hvalid hHVZK a H₀ B q)
+    (runWith_overwrite_eq_cacheSim hvalid hHVZK hsim a H₀ B q)
   simp only [PMF.map_comp, Function.comp_def] at hsim2
   have htc : tblCache ([] : List ((Stmt × Com) × Chal)) [] = fun _ => none := funext fun _ => rfl
   exact ((htc ▸ hsim1).trans hsim2.symm)

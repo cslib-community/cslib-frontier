@@ -12,18 +12,15 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Soundness
 public import CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.ZeroKnowledge
 public import CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Asymptotic
 public import CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Separation
-public import CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Examples
 
 /-!
 # Salted Random-Oracle Fiat-Shamir NIZK in the `BF-ROM` and `AI-ROM`
 
-This umbrella module re-exports the salted Fiat-Shamir compilation `c = H (a, (x, com))` of an
-abstract Sigma protocol (`CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Defs`), with exact
-completeness, adaptive soundness (`CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Soundness`),
+This umbrella module re-exports the salted Fiat-Shamir compilation `c = H (a, (x, com))` of any
+`Cslib.Crypto.Protocols.SigmaProtocol` (`CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Defs`), with
+exact completeness, adaptive soundness (`CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Soundness`),
 adaptive multi-theorem zero knowledge
-(`CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.ZeroKnowledge`),
-asymptotic `Negligible` lifts (`CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Asymptotic`),
-concrete unsalted-vs-salted separation witnesses
-(`CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Separation`), and closed `T = 1` / boundary /
-asymptotic non-vacuity examples (`CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Examples`).
+(`CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.ZeroKnowledge`), asymptotic `Negligible` lifts
+(`CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Asymptotic`), and concrete unsalted-vs-salted
+separation witnesses (`CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Separation`).
 -/
