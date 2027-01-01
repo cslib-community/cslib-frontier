@@ -681,7 +681,8 @@ theorem residual_bipCap_good_iff (ha : ∀ g ∈ A, 0 ≤ a g) (hb : ∀ i ∈ B
   classical
   refine ⟨fun hres => ?_, fun ⟨i, hw, hg, hi, hE⟩ => Or.inl <| by
     subst hw
-    simp [bipCap, hg, hi, hE, and_self, ↓reduceIte]
+    simp only [bipCap, reindexBipartiteCapacity, flowVertexEquiv, Equiv.coe_fn_mk,
+      bipartiteCapacity, hg, hi, hE, and_self, ↓reduceIte]
     exact (isBipFlow_ofRealFlow hF).1.lt_bigM ha hb hg hi⟩
   cases w with
   | source => exact absurd rfl hw
@@ -707,7 +708,8 @@ theorem residual_bipCap_buyer_iff {F : FlowVertex I G × FlowVertex I G → ℝ}
   | sink =>
     by_cases hiB : i ∈ B
     · exact Or.inl ⟨rfl, hiB, hres.elim (by
-        simp [bipCap, hiB]) fun h =>
+        simp only [bipCap, reindexBipartiteCapacity, flowVertexEquiv, Equiv.coe_fn_mk,
+          bipartiteCapacity, hiB, ↓reduceIte]) fun h =>
         absurd h ((hF.2.1 .sink (.buyer i)).trans_eq rfl).not_gt⟩
     · exact (not_residual_of_cap_zero hF (by
         simp [bipCap, hiB]) rfl hres).elim
