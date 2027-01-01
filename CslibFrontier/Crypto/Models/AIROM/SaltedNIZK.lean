@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Soundness
+public import CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.ZeroKnowledge
 public import CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Asymptotic
+public import CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Separation
 public import CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Examples
 
 /-!
@@ -17,10 +19,11 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Examples
 
 This umbrella module re-exports the salted Fiat-Shamir compilation `c = H (a, (x, com))` of an
 abstract Sigma protocol (`CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Defs`), with exact
-completeness, and adaptive soundness for false statements under a unique bad challenge:
-`(P, T)`-`BF-ROM` bound `P / |Salt| + (T + 1) / |Chal|`, `(S, T)`-`AI-ROM` bound via bit-fixing
-presampling, junk-free `S = 0` pure-ROM bound `(T + 1) / |Chal|`
-(`CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Soundness`), and asymptotic `Negligible`
-soundness (`CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Asymptotic`), plus a closed `T = 1`
-non-vacuity example (`CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Examples`).
+completeness, adaptive soundness (`CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Soundness`),
+adaptive multi-theorem zero knowledge
+(`CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.ZeroKnowledge`),
+asymptotic `Negligible` lifts (`CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Asymptotic`),
+concrete unsalted-vs-salted separation witnesses
+(`CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Separation`), and closed `T = 1` / boundary /
+asymptotic non-vacuity examples (`CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Examples`).
 -/

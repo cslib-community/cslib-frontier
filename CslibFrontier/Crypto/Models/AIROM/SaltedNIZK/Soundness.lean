@@ -15,7 +15,7 @@ import Mathlib.Tactic.Positivity
 # Salted Fiat-Shamir NIZK: Adaptive Soundness in the `BF-ROM` and `AI-ROM`
 
 For a Sigma protocol with a unique bad challenge on false statements, an adaptive prover that
-outputs `(x, com, resp)` with `x ∉ L` must hit `H (a, (x, com)) = bad x com`. Against any
+outputs `(x, com, resp)` with `x` not in `L` must hit `H (a, (x, com)) = bad x com`. Against any
 `P`-bit-fixing oracle, salts whose slice carries a fixed hit point are charged `P / |Salt|`, and
 each of the `T + 1` fresh queries hits with probability `1 / |Chal|`.
 
