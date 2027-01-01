@@ -524,7 +524,7 @@ of queries is at most `π√N/4`. Its source mapping follows
 [Boyer, Brassard, Høyer and Tapp][bbht-paper].
 
 Could a different quantum algorithm do better? The lower bound allows arbitrary
-input-independent isometries between queries and an arbitrary workspace `W`.
+input-independent isometries between queries and an arbitrary finite workspace `W`.
 It assumes only that one fixed algorithm and initial state return every possible
 marked position with probability at least `2/3`. Then
 {name}`card_sub_two_le` proves
