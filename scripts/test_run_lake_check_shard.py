@@ -222,27 +222,40 @@ class SyntheticPartitionTests(unittest.TestCase):
 
         # Verify tightened batch caps for OOM headroom (#21808).
         cc_spec = shard_runner.SHARD_BY_NAME["computability-complexity-classes"]
-        self.assertEqual(cc_spec.max_batch_modules, 180)
-        self.assertEqual(cc_spec.paranoid_max_batch_modules, 150)
-        self.assertEqual(cc_spec.effective_max_batch_modules(paranoid=False), 180)
-        self.assertEqual(cc_spec.effective_max_batch_modules(paranoid=True), 150)
+        self.assertEqual(cc_spec.max_batch_modules, 105)
+        self.assertEqual(cc_spec.paranoid_max_batch_modules, 85)
+        self.assertEqual(cc_spec.effective_max_batch_modules(paranoid=False), 105)
+        self.assertEqual(cc_spec.effective_max_batch_modules(paranoid=True), 85)
 
         pcp_games_spec = shard_runner.SHARD_BY_NAME["computability-pcp-games"]
         self.assertEqual(pcp_games_spec.max_batch_modules, 300)
         self.assertEqual(pcp_games_spec.paranoid_max_batch_modules, 250)
 
         comm_pcp_spec = shard_runner.SHARD_BY_NAME["computability-comm-pcp"]
-        self.assertEqual(comm_pcp_spec.max_batch_modules, 240)
+        self.assertEqual(comm_pcp_spec.max_batch_modules, 130)
+        self.assertEqual(comm_pcp_spec.paranoid_max_batch_modules, 100)
 
         quantum_spec = shard_runner.SHARD_BY_NAME["foundations-quantum"]
         self.assertEqual(quantum_spec.max_batch_modules, 350)
         self.assertEqual(quantum_spec.paranoid_max_batch_modules, 250)
 
-        crypto_other_spec = shard_runner.SHARD_BY_NAME["crypto-protocols-other"]
-        self.assertEqual(crypto_other_spec.max_batch_modules, 220)
-        self.assertEqual(crypto_other_spec.paranoid_max_batch_modules, 180)
-        self.assertEqual(crypto_other_spec.effective_max_batch_modules(paranoid=False), 220)
-        self.assertEqual(crypto_other_spec.effective_max_batch_modules(paranoid=True), 180)
+        uc_spec = shard_runner.SHARD_BY_NAME["crypto-protocols-uc"]
+        self.assertEqual(uc_spec.max_batch_modules, 120)
+        self.assertEqual(uc_spec.paranoid_max_batch_modules, 95)
+
+        crypto_proto_other = shard_runner.SHARD_BY_NAME["crypto-protocols-other"]
+        self.assertEqual(crypto_proto_other.max_batch_modules, 120)
+        self.assertEqual(crypto_proto_other.paranoid_max_batch_modules, 95)
+        self.assertEqual(crypto_proto_other.effective_max_batch_modules(paranoid=False), 120)
+        self.assertEqual(crypto_proto_other.effective_max_batch_modules(paranoid=True), 95)
+
+        crypto_other_spec = shard_runner.SHARD_BY_NAME["crypto-other"]
+        self.assertEqual(crypto_other_spec.max_batch_modules, 260)
+        self.assertEqual(crypto_other_spec.paranoid_max_batch_modules, 200)
+
+        ds_spec = shard_runner.SHARD_BY_NAME["datastructure"]
+        self.assertEqual(ds_spec.max_batch_modules, 130)
+        self.assertEqual(ds_spec.paranoid_max_batch_modules, 100)
 
     def test_chunk_modules_balances_batches(self):
         mods = [f"M{i}" for i in range(10)]
@@ -337,7 +350,10 @@ class CliPlumbingTests(unittest.TestCase):
         self.assertEqual(len(synth_def), math.ceil(len(synth_uc) / def_cap))
         self.assertEqual(len(synth_par), math.ceil(len(synth_uc) / par_cap))
         self.assertEqual(len(synth_ovr), 2)
-        self.assertEqual([len(ms) for _, ms, _ in synth_par], [176, 175, 175, 175])
+        self.assertEqual(
+            [len(ms) for _, ms, _ in synth_par],
+            [88, 88, 88, 88, 88, 87, 87, 87],
+        )
         self.assertEqual([len(ms) for _, ms, _ in synth_ovr], [351, 350])
         for planned, cap in (
             (synth_def, def_cap),
@@ -898,6 +914,205 @@ class ExecutionAndCleanupTests(unittest.TestCase):
         ):
             with self.assertRaises(RuntimeError):
                 shard_runner.build_shard_modules(["CslibFrontier.Logics.A"], root=ROOT)
+
+    def test_adaptive_split_on_oversized_export_preserves_full_coverage_and_cleans_up(self):
+        mods = [f"CslibFrontier.Logics.M{i}" for i in range(4)]
+        checked_batches: list[list[str]] = []
+        fake_report = json.dumps(_accepted_report())
+        # Payload scales with module count: 4 mods -> >4 KiB (>0.003 MiB limit); <=2 mods -> small.
+        header = b'{"meta":{"format":{"version":"3.2.0"}}}\n'
+
+        def fake_run(cmd, *, cwd=None, env=None, stdout=None, stderr=None, **kwargs):
+            if cmd[0] == "/fake/bin/leanexport":
+                batch_mods = cmd[1:]
+                payload = header + (b'{"in":1}\n' * (500 if len(batch_mods) > 2 else 10))
+                if stdout is not None:
+                    stdout.write(payload)
+                    stdout.flush()
+                return subprocess.CompletedProcess(cmd, 0, stdout=None, stderr=b"")
+            if cmd[:2] == ["lake", "check"]:
+                export_file = Path(cmd[cmd.index("--from-export") + 1])
+                self.assertTrue(export_file.is_file())
+                # Record which sub-batch ran from the temp filename label.
+                checked_batches.append([export_file.name])
+                return subprocess.CompletedProcess(cmd, 0, stdout=fake_report, stderr="")
+            raise AssertionError(f"unexpected subprocess command: {cmd}")
+
+        tmp_dir = Path(tempfile.mkdtemp(prefix="test-lake-check-split-"))
+        self.addCleanup(lambda: _rmdir_safe(tmp_dir))
+        progress = io.StringIO()
+        with (
+            patch.object(
+                shard_runner,
+                "resolve_lean_env",
+                return_value=("/fake/lean_path", "/fake/bin", "/fake/bin/leanexport"),
+            ),
+            patch.object(shard_runner.subprocess, "run", side_effect=fake_run),
+        ):
+            result = shard_runner.run_shard_check(
+                "logics",
+                mods,
+                root=ROOT,
+                export_dir=tmp_dir,
+                max_batch_modules=4,
+                max_export_mib=0.002,
+                progress_stream=progress,
+            )
+        self.assertEqual(result["judgement"], "accepted")
+        self.assertEqual(result["module_count"], 4)
+        self.assertEqual(result["batch_count"], 2)
+        self.assertEqual(sum(b["module_count"] for b in result["batches"]), 4)
+        self.assertEqual([b["batch"] for b in result["batches"]], ["logicsa", "logicsb"])
+        self.assertEqual(len(checked_batches), 2)
+        self.assertEqual(list(tmp_dir.iterdir()), [])
+        self.assertIn("exceeds --max-export-mib", progress.getvalue())
+
+        # A single-module batch exceeding max_export_mib must STILL be kernel-checked, never skipped.
+        single_progress = io.StringIO()
+        with (
+            patch.object(
+                shard_runner,
+                "resolve_lean_env",
+                return_value=("/fake/lean_path", "/fake/bin", "/fake/bin/leanexport"),
+            ),
+            patch.object(shard_runner.subprocess, "run", side_effect=fake_run),
+        ):
+            single_res = shard_runner.run_shard_check(
+                "logics",
+                ["CslibFrontier.Logics.M0"],
+                root=ROOT,
+                export_dir=tmp_dir,
+                max_export_mib=0.00001,
+                progress_stream=single_progress,
+            )
+        self.assertEqual(single_res["judgement"], "accepted")
+        self.assertEqual(single_res["batch_count"], 1)
+        self.assertIn("continuing full kernel check", single_progress.getvalue())
+        self.assertEqual(list(tmp_dir.iterdir()), [])
+
+    def test_adaptive_split_on_oom_signal_and_fail_closed_on_real_rejection(self):
+        mods = [f"CslibFrontier.Logics.M{i}" for i in range(4)]
+        fake_report = json.dumps(_accepted_report())
+        export_calls: list[list[str]] = []
+
+        def fake_oom_then_ok(cmd, *, cwd=None, env=None, stdout=None, stderr=None, **kwargs):
+            if cmd[0] == "/fake/bin/leanexport":
+                export_calls.append(list(cmd[1:]))
+                if stdout is not None:
+                    stdout.write(b'{"meta":{"format":{"version":"3.2.0"}}}\n{"in":1}\n')
+                    stdout.flush()
+                return subprocess.CompletedProcess(cmd, 0, stdout=None, stderr=b"")
+            if cmd[:2] == ["lake", "check"]:
+                # Kill the initial 4-module batch with SIGTERM (143) and empty output; sub-batches pass.
+                if len(export_calls[-1]) > 2:
+                    return subprocess.CompletedProcess(cmd, 143, stdout="", stderr="")
+                return subprocess.CompletedProcess(cmd, 0, stdout=fake_report, stderr="")
+            raise AssertionError(f"unexpected subprocess command: {cmd}")
+
+        tmp_dir = Path(tempfile.mkdtemp(prefix="test-lake-check-oom-"))
+        self.addCleanup(lambda: _rmdir_safe(tmp_dir))
+        progress = io.StringIO()
+        with (
+            patch.object(
+                shard_runner,
+                "resolve_lean_env",
+                return_value=("/fake/lean_path", "/fake/bin", "/fake/bin/leanexport"),
+            ),
+            patch.object(shard_runner.subprocess, "run", side_effect=fake_oom_then_ok),
+        ):
+            res = shard_runner.run_shard_check(
+                "logics",
+                mods,
+                root=ROOT,
+                export_dir=tmp_dir,
+                max_batch_modules=4,
+                progress_stream=progress,
+            )
+        self.assertEqual(res["judgement"], "accepted")
+        self.assertEqual(res["batch_count"], 2)
+        self.assertEqual(sum(b["module_count"] for b in res["batches"]), 4)
+        self.assertEqual(list(tmp_dir.iterdir()), [])
+        self.assertIn("terminated by signal/OOM (exit 143", progress.getvalue())
+
+        # A real JSON rejection must NEVER trigger split-retry even if returncode is 143.
+        reject_calls = 0
+
+        def fake_reject_with_json(cmd, *, cwd=None, env=None, stdout=None, stderr=None, **kwargs):
+            nonlocal reject_calls
+            if cmd[0] == "/fake/bin/leanexport":
+                if stdout is not None:
+                    stdout.write(b'{"meta":{"format":{"version":"3.2.0"}}}\n{"in":1}\n')
+                    stdout.flush()
+                return subprocess.CompletedProcess(cmd, 0, stdout=None, stderr=b"")
+            if cmd[:2] == ["lake", "check"]:
+                reject_calls += 1
+                return subprocess.CompletedProcess(
+                    cmd,
+                    143,
+                    stdout=json.dumps(_accepted_report(judgement="failure")),
+                    stderr="",
+                )
+            raise AssertionError(f"unexpected subprocess command: {cmd}")
+
+        with (
+            patch.object(
+                shard_runner,
+                "resolve_lean_env",
+                return_value=("/fake/lean_path", "/fake/bin", "/fake/bin/leanexport"),
+            ),
+            patch.object(shard_runner.subprocess, "run", side_effect=fake_reject_with_json),
+            self.assertRaises(RuntimeError),
+        ):
+            shard_runner.run_shard_check(
+                "logics",
+                mods,
+                root=ROOT,
+                export_dir=tmp_dir,
+                max_batch_modules=4,
+                progress_stream=io.StringIO(),
+            )
+        self.assertEqual(reject_calls, 1)
+        self.assertEqual(list(tmp_dir.iterdir()), [])
+
+    def test_sigterm_flushes_diagnostics_cleans_up_export_and_exits_143(self):
+        import os
+        import signal
+
+        mods = ["CslibFrontier.Logics.A", "CslibFrontier.Logics.B"]
+
+        def fake_run_sigterm(cmd, *, cwd=None, env=None, stdout=None, stderr=None, **kwargs):
+            if cmd[0] == "/fake/bin/leanexport":
+                if stdout is not None:
+                    stdout.write(b'{"meta":{"format":{"version":"3.2.0"}}}\n{"in":1}\n')
+                    stdout.flush()
+                return subprocess.CompletedProcess(cmd, 0, stdout=None, stderr=b"")
+            if cmd[:2] == ["lake", "check"]:
+                os.kill(os.getpid(), signal.SIGTERM)
+                return subprocess.CompletedProcess(cmd, 143, stdout="", stderr="")
+            raise AssertionError(f"unexpected subprocess command: {cmd}")
+
+        tmp_dir = Path(tempfile.mkdtemp(prefix="test-lake-check-sigterm-"))
+        self.addCleanup(lambda: _rmdir_safe(tmp_dir))
+        summary_file = tmp_dir / "step_summary.md"
+        export_dir = tmp_dir / "exports"
+        err_buf = io.StringIO()
+        with (
+            patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary_file)}),
+            patch.object(shard_runner, "discover_modules", return_value=mods),
+            patch.object(
+                shard_runner,
+                "resolve_lean_env",
+                return_value=("/fake/lean_path", "/fake/bin", "/fake/bin/leanexport"),
+            ),
+            patch.object(shard_runner.subprocess, "run", side_effect=fake_run_sigterm),
+            contextlib.redirect_stderr(err_buf),
+        ):
+            rc = shard_runner.main(["--shard", "logics", "--export-dir", str(export_dir)])
+        self.assertEqual(rc, 143)
+        self.assertIn("interrupted by SIGTERM on shard 'logics'", err_buf.getvalue())
+        self.assertTrue(summary_file.is_file())
+        self.assertIn("Sharded lake check interrupted (`logics`)", summary_file.read_text(encoding="utf-8"))
+        self.assertEqual(list(export_dir.iterdir()), [])
 
 
 class WorkflowWiringTests(unittest.TestCase):
