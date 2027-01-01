@@ -389,13 +389,17 @@ variable [DecidableEq ι] {F : CNF (Fin N)} {P : Protocol ι Msg Str} {q : ℝ} 
   (h2 : ∀ C : Finset κ, r < #C → #C ≤ 2 * r → N ≤ 100 * #(parityBoundary (fun c => {i | G c i}) C))
 
 include h2 in
-/-- Each strategy of a player with perfect recall admits a behavior strategy realizing the
-notebook process. The formula can be independent of the graph defining the swaps. On each
-terminal path at most `N / 100` distinct variables may be shown to or supplied by this
-player. On each reachable history, even one of
-probability zero, its realization probability is the uniform average over consistent swaps of
-the variables seen there. This generalizes [HeckettCostaWaldchen2026, Section 4.4,
-Lemma 5], which uses the parity formula and a strict bound on all arguments. -/
+/-- Suppose every set of more than `r` and at most `2 * r` constraints has at least
+N/100 odd neighbors, and a player with perfect recall sees or supplies at most
+`N / 100` distinct variables on each terminal path. Each strategy of that player admits
+a behavior strategy realizing the notebook process. On each reachable history, even one
+of probability zero, its realization probability is the uniform average over consistent
+swaps of the variables seen or supplied there.
+
+This generalizes [HeckettCostaWaldchen2026, Section 4.4, Lemma 5, pp. 20 to 21], which
+uses the parity formula and a strict bound on all arguments. Here the formula may be
+unrelated to the swaps. The strategy is defined at every context, so the average makes
+sense even without assuming the swapped histories are reachable. -/
 theorem notebook_average (j : ι)
     (hs : ∀ z : Terminal (P.game F hq hq' hu),
       100 * #((z.seq j).flatMap seen).toFinset ≤ N)

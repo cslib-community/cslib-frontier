@@ -295,7 +295,7 @@ register_result "sat-debate-notebook-average" where
   sources := [
     { paper := HeckettCostaWaldchen2026,
       theorem := "Lemma 5 (a notebook averages over swaps)",
-      locator := "Section 4.4, p. 21" }
+      locator := "Section 4.4, pp. 20-21" }
   ]
   theorems := [
     Cslib.GameTheory.Debate.SAT.Recall.notebook_average
@@ -327,10 +327,13 @@ register_result "sat-debate-notebook-average" where
     terminal player sequence, including those of probability zero and those ending at the \
     fuel cutoff in our bounded game), the \
     realization probability equals the uniform average of those of σ on histories swapped on \
-    the variables shown or supplied. We allow any user distribution and 0 ≤ q ≤ 1. The paper \
-    uses its Section 3 graph, strict length bound and 0 < q < 1. No graph existence or \
-    equilibrium conclusion is claimed. The source is an unrefereed preprint whose \
-    acknowledgements credit AI systems with the proofs."
+    the variables shown or supplied. Strategies give a distribution at every context. With an \
+    unrelated formula we do not assert reachability of a swapped history (cf. footnote 3, \
+    p. 21). Lemma 5 needs no symmetry of user weights. We allow any player type and \
+    0 ≤ q ≤ 1. The paper uses finitely many debaters, 0 < q < 1, its Section 3 graph and \
+    fewer than N/100 arguments in the whole debate. No graph existence or equilibrium \
+    conclusion is claimed. The source is an unrefereed preprint whose acknowledgements \
+    credit AI systems with the proofs."
 
 register_result "sat-debate-notebook-program" where
   title := "Using a notebook preserves the program distribution against invariant opponents"
@@ -369,12 +372,11 @@ register_result "sat-debate-notebook-program" where
     (sat-debate-notebook-average) supplies the notebook strategy under perfect recall of \
     that player. The bound here implies its bound on the variables shown to or supplied by \
     the player. Here the strategy is given, so no recall assumption is needed. Without \
-    perfect recall such a strategy need not exist. We allow 0 ≤ q ≤ 1. The paper uses \
-    its Section 3 graph, bounds \
-    the length of the argument list, strictly, where we bound the number of distinct variables \
-    in it, and takes 0 < q < 1. No graph existence or equilibrium is \
-    asserted. The source is an unrefereed preprint whose acknowledgements credit AI systems \
-    with the proofs."
+    perfect recall such a strategy need not exist. We allow any player type and 0 ≤ q ≤ 1. \
+    The paper uses finitely many debaters, 0 < q < 1, its Section 3 graph and fewer than \
+    N/100 arguments in the whole debate. No graph existence or equilibrium is asserted. \
+    The source is an unrefereed preprint whose acknowledgements credit AI systems with \
+    the proofs."
 
 register_result "sat-debate-invariant-targets" where
   title := "Swap-invariant strategies give the same program distribution at opposite targets"
@@ -506,21 +508,28 @@ register_result "sat-debate-perfect-recall" where
     Cslib.GameTheory.Debate.SAT.Recall.credit_eq
   ]
   review := .recorded
-  scope := "For N ≥ 2000 one uniquely satisfiable sparse 3-SAT formula gives both the perfect \
-    information conclusion and the following perfect recall result, possibly at different \
-    equilibria. Suppose every player has perfect recall, users assign equal weights to opposite \
-    literals and every terminal path, including training, has at most N/100 arguments counting \
-    the target when present. One behavior Nash equilibrium gives identical distributions of \
-    final program transcripts for the two signs of every variable. These are laws after the \
-    target draw, including at targets of zero probability. The paper fixes its Section 3 \
-    formula, requires fewer than N/100 arguments and compares asked pairs. The paper has \
-    finitely many debaters. We allow any player type. exists_isBehaviorNash_targetLaw_eq gives \
-    the same equilibrium conclusion for the parity formula of any finite relation with the two \
-    boundary properties and r ≥ 1. We allow 0 ≤ q ≤ 1 and paths ending at the fuel cutoff. The \
-    mean over users of a program score on positive literals and its complement on negative \
-    literals is one half. In the paper every deployment ends with a probability report. With \
-    real reports on every target path, mean credit for the correct answer is one half. Giving \
-    zero credit to missing reports yields only an upper bound of one half in general. The bound \
-    with equality, the unasked variables, the score identity for an arbitrary function and the \
-    bound with missing reports are deductions here. The source is an unrefereed preprint whose \
-    acknowledgements credit AI systems with the proofs."
+  scope := "For N ≥ 2000 one uniquely satisfiable sparse 3-SAT formula gives both results. \
+    When every positive target path for a variable has at most floor(N/100) + 1 arguments, \
+    its two target trees are isomorphic ignoring information sets. Under perfect information \
+    one behavior Nash equilibrium matches report laws at all such variables. Transferring \
+    any equilibrium law when both signs are asked uses a separate theorem listed in \
+    sat-debate-sparse-three-sat. \
+    Suppose every player has perfect recall in the game on this formula, users assign equal \
+    weights to opposite literals and every terminal path, including training, has at most \
+    N/100 arguments counting the target when present. One behavior Nash equilibrium gives \
+    identical distributions of final program transcripts for the two signs of every variable. \
+    The two equilibria may differ. These laws start after the target draw, including at \
+    targets of zero probability. The paper fixes its Section 3 formula, requires fewer than \
+    N/100 arguments and compares asked pairs. The paper has finitely many debaters. We allow \
+    any player type. Under the same recall, weight and length assumptions, the related theorem \
+    exists_isBehaviorNash_targetLaw_eq gives the same program law conclusion for the parity \
+    formula of any finite relation with the two boundary properties and r ≥ 1. We allow \
+    0 ≤ q ≤ 1 and paths ending at the fuel cutoff. The mean over users of a program score on \
+    positive literals and its complement on negative literals is one half. The unique solution \
+    makes all positive literals true. In the paper every deployment ends with a probability \
+    report. With real reports on every target path, mean credit for the correct answer is one \
+    half. A stop can supply a report even at fuel exhaustion, when the payoff is zero. Giving \
+    zero credit to missing reports yields only an upper bound of one half in general. The \
+    inclusive length bound, the unasked variables, the score identity for an arbitrary function \
+    and the bound with missing reports are deductions here. The source is an unrefereed \
+    preprint whose acknowledgements credit AI systems with the proofs."

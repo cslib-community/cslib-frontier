@@ -38,7 +38,8 @@ receive zero credit for both signs. The average then has only an upper bound.
 
 ## References
 
-* [HeckettCostaWaldchen2026, Sections 3 and 4, pp. 6 to 8 and 17]
+* [HeckettCostaWaldchen2026, Sections 3 and 4, pp. 6 to 8, 10 and 15 to 17,
+  and Appendix A, p. 30]
 -/
 
 public section
@@ -52,7 +53,8 @@ noncomputable section
 variable {ι Msg Str : Type} {N : ℕ}
   (P : Protocol ι Msg Str) (F : CNF (Fin N)) (β : ∀ j : ι, Strategy N Msg Str j)
 
-/-- Expected complementary score on a target. -/
+/-- Expected score of a program statistic on positive targets and its complement on
+negative targets. The sign gives the truth value under the all-true assignment. -/
 @[expose] def correct (l : Lit N) (f : ProgTranscript Msg → ℝ) :=
   targetMean P F β l fun p => if l.2 then f p else 1 - f p
 
@@ -81,11 +83,15 @@ theorem complementary_score_eq_half {u : Lit N → ℝ} (hu : IsMixedStrategy u)
 
 -- One graph and one formula supply both kinds of protocol lower bound.
 /-- A single sparse formula works for perfect information and for perfect recall.
-The two equilibrium witnesses may differ. The isomorphism preserves programs, and the
-simultaneous report conclusion and the larger positive-side cutoff are refinements.
-For perfect recall the bound is inclusive on every path, including training paths.
-The law comparison also covers targets of zero user weight. A complementary score
-always has mean one half. Numerical reports with missing values use `credit_le`. -/
+If every positive target path for a variable has at most `N / 100 + 1` arguments, its two
+target trees are isomorphic preserving programs and ignoring information sets. Under perfect
+information one equilibrium matches the report laws at all such variables.
+
+Suppose every player has perfect recall in the game on this formula, opposite literals have
+equal user weights and every path, including training, has at most `N / 100` arguments.
+One equilibrium matches the final program laws at every variable, even at zero user weight.
+It may differ from the perfect information equilibrium. At this equilibrium every complementary
+score has mean one half. For numerical reports with missing values see `credit_le`. -/
 theorem exists_sparse_joint (hn : 2000 ≤ N) :
     ∃ F : CNF (Fin N), F.length = 4 * N ∧
       (∀ d ∈ F, d.length = 3 ∧ (d.map Prod.fst).Nodup) ∧
@@ -151,7 +157,9 @@ theorem same_reports (l l' : Lit N) (h : targetLaw P F β l = targetLaw P F β l
     targetMean_eq P F β l l' h (fun p => if P.reportAt p = r then 1 else 0)
 
 -- No credit on either sign when no report is present.
-/-- Expected credit of the numerical report with zero credit for no report. -/
+/-- Expected credit under the all-true assignment. A missing report earns zero on either
+sign. At fuel exhaustion the payoff is zero, but `reportAt` still reads the report if the
+next operation is a stop. -/
 @[expose] def credit (l : Lit N) :=
   targetMean P F β l fun p =>
     ((P.reportAt p).map fun x => if l.2 then x else 1 - x).getD 0

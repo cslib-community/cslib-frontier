@@ -248,8 +248,9 @@ private theorem map_mix {S : Type} [Fintype S] (R : Strategy N Msg Str j →
   exact sum_congr rfl fun s _ => by rw [← mul_sum, mul_div_assoc]
 
 include hr h1 h2 hs he hp in
-/-- In a short perfect recall debate with even-handed users, there is one behavioral Nash
-equilibrium whose two target subgames give the same final program law at every variable.
+/-- If every player has perfect recall in this game and users are even-handed, one
+behavioral Nash equilibrium matches the final program laws in the two target subtrees of
+every variable under the following bounds.
 The positive cutoff `r` excludes singleton boundaries through size `r` and requires
 at least one percent expansion for sizes above `r` through `2 * r`. All paths, including
 training paths, may have up to `N / 100` arguments, counting a target when present. -/
