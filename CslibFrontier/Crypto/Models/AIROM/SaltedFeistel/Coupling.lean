@@ -11,8 +11,6 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedFeistel.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.PMF.UniformEval
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -262,46 +260,6 @@ private theorem abs_sub_blind_ideal_H_le {q : ℕ}
   simpa only [Fintype.card_pi, Fintype.card_fin, Fintype.card_bool, Finset.prod_const,
     Finset.card_univ, Nat.cast_pow, Nat.cast_ofNat] using hlr
 
-private theorem bfrom_real_eq_avg
-    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
-    [Fintype K] [Nonempty K] [DecidableEq K] {P q : ℕ}
-    (O : BitFixingOracle (FeistelDomain Salt K m) (BitString m) P)
-    (B : Salt × Option (State × Block m) →
-      ProbOracleComp (fun _ : FeistelDomain Salt K m => BitString m) ((Block m × State) ⊕ Bool)) :
-    Pr[bfromGame O (saltedFeistelRealExp q) B] =
-      (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ k : K,
-        ∑ H, (O.toPMF H).toReal *
-          Pr[(saltedFeistelRealLoop a k B q none).run fun x => pure (H x)] := by
-  rw [bfromGame, evalAgainstOracle, Probability.PMF.bind_apply_toReal]
-  simp_rw [saltedFeistelRealExp, run_bind, run_sample, ProbComp.probability_bind,
-    ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun a _ => Finset.sum_comm.trans
-    (Finset.sum_congr rfl fun k _ => Finset.sum_congr rfl fun H _ => by ring)
-
-private theorem bfrom_ideal_eq_avg
-    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
-    [Fintype K] [Nonempty K] [DecidableEq K] {P q : ℕ}
-    (O : BitFixingOracle (FeistelDomain Salt K m) (BitString m) P)
-    (B : Salt × Option (State × Block m) →
-      ProbOracleComp (fun _ : FeistelDomain Salt K m => BitString m) ((Block m × State) ⊕ Bool)) :
-    Pr[bfromGame O (saltedFeistelIdealExp q) B] =
-      (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ _k : K,
-        ∑ H, (O.toPMF H).toReal * ∑ pi : Equiv.Perm (Block m),
-          (PMF.uniformOfFintype (Equiv.Perm (Block m)) pi).toReal *
-            Pr[(saltedFeistelIdealLoop a pi B q none).run fun x => pure (H x)] := by
-  rw [bfromGame, evalAgainstOracle, Probability.PMF.bind_apply_toReal]
-  simp_rw [saltedFeistelIdealExp, run_bind, run_sample, ProbComp.probability_bind,
-    ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun a _ => ?_
-  rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, Finset.mul_sum]
-  exact Finset.sum_congr rfl fun H _ => by
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun pi _ => ?_
-    have hK : (Fintype.card K : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero (α := K)
-    field_simp [hK]
-
 end Helpers
 
 /-! ### Main `BF-ROM` PRP Bounds -/
@@ -338,24 +296,8 @@ public theorem bfrom_saltedFeistel_le {Salt K State : Type}
         (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
         (2 * (q.choose 2 : ℝ) * ((2 : ℝ) ^ m)⁻¹ +
           (q.choose 2 : ℝ) * (((2 : ℝ) ^ m)⁻¹) ^ 2) := by
-  have hsplit : (Game.advantage (bfromGame O (saltedFeistelRealExp q) B)
-      (bfromGame O (saltedFeistelIdealExp q) B) : ℝ) =
-      |(Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ k : K,
-        ∑ H, (O.toPMF H).toReal *
-          (Pr[(saltedFeistelRealLoop a k B q none).run fun x => pure (H x)] -
-            ∑ pi : Equiv.Perm (Block m),
-              (PMF.uniformOfFintype (Equiv.Perm (Block m)) pi).toReal *
-                Pr[(saltedFeistelIdealLoop a pi B q none).run fun x => pure (H x)])| := by
-    rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability,
-      bfrom_real_eq_avg O B, bfrom_ideal_eq_avg O B, ← mul_sub, ← Finset.sum_sub_distrib]
-    congr 2
-    refine Finset.sum_congr rfl fun a _ => ?_
-    rw [← mul_sub, ← Finset.sum_sub_distrib]
-    congr 1
-    refine Finset.sum_congr rfl fun k _ => ?_
-    rw [← Finset.sum_sub_distrib]
-    exact Finset.sum_congr rfl fun H _ => by rw [← mul_sub]
-  rw [hsplit]
+  rw [bfromGame, bfromGame, saltedFeistelRealExp, saltedFeistelIdealExp, bfrom_salted_adv_eq_avg O]
+  simp_rw [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform]
   exact bfrom_slice_avg_le O
     (fun a k H => Pr[(saltedFeistelRealLoop a k B q none).run fun x => pure (H x)])
     (fun a H f => Pr[(LubyRackoff.feistel3MultiKeyAdversary

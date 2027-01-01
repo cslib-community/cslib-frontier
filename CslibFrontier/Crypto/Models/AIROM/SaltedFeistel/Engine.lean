@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedFeistel.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedFeistel.Coupling
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Tactic.Negligible
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -19,7 +19,7 @@ import Mathlib.Tactic.Positivity
 
 This module lifts `bfrom_saltedFeistel_le` from `SaltedFeistel.Coupling` through the bit-fixing
 presampling engine `Cslib.Crypto.AIROM.airom_to_bfrom_distinguish_of_le`, balances the presampling
-budget `P = Nat.ceil (Real.sqrt ((S + slack) * ((q + 1) * T + 3 * q) * |Salt| * |K|))`, and
+budget via `Cslib.Crypto.AIROM.airom_sqrt_of_exp_le` and `airom_to_bfrom_distinguish_exp_of_le`, and
 derives the asymptotic `Negligible` corollary.
 
 ## Main results
@@ -79,44 +79,9 @@ public theorem airom_saltedFeistel_le {Salt K State : Type}
     (fun _ hB => (isQueryBounded_saltedFeistelIdealExp hB).mono (by omega))
     A hA hP hslack fun O σ => bfrom_saltedFeistel_le O (A.online σ) (hA.online_bounded σ)
 
-private theorem balance_sqrt_bound {N M : ℝ} (hN : 0 < N) (hM : 0 < M) :
-    let P : ℕ := Nat.ceil (Real.sqrt (N * M))
-    1 ≤ P ∧ (P : ℝ) / M + 2 * Real.log 2 * N / (P : ℝ) ≤ 3 * Real.sqrt (N / M) + 1 / M := by
-  set P : ℕ := Nat.ceil (Real.sqrt (N * M))
-  have hP_pos : 1 ≤ P := Nat.ceil_pos.mpr (Real.sqrt_pos.mpr (mul_pos hN hM))
-  have hsqrt_le : Real.sqrt (N * M) ≤ (P : ℝ) := Nat.le_ceil _
-  have hP_lt : (P : ℝ) < Real.sqrt (N * M) + 1 := Nat.ceil_lt_add_one (Real.sqrt_nonneg _)
-  have h1 : Real.sqrt (N * M) / M = Real.sqrt (N / M) := by
-    calc Real.sqrt (N * M) / M
-        = Real.sqrt (N * M) / Real.sqrt (M ^ 2) := by rw [Real.sqrt_sq hM.le]
-      _ = Real.sqrt (N * M / M ^ 2) := (Real.sqrt_div (mul_nonneg hN.le hM.le) _).symm
-      _ = Real.sqrt (N / M) := by
-          congr 1
-          field_simp [hM.ne']
-  have h2 : N / Real.sqrt (N * M) = Real.sqrt (N / M) := by
-    calc N / Real.sqrt (N * M)
-        = Real.sqrt (N ^ 2) / Real.sqrt (N * M) := by rw [Real.sqrt_sq hN.le]
-      _ = Real.sqrt (N ^ 2 / (N * M)) := (Real.sqrt_div (sq_nonneg N) _).symm
-      _ = Real.sqrt (N / M) := by
-          congr 1
-          field_simp [hN.ne', hM.ne']
-  have hterm1 : (P : ℝ) / M ≤ Real.sqrt (N / M) + 1 / M := by
-    calc (P : ℝ) / M ≤ (Real.sqrt (N * M) + 1) / M := by gcongr
-      _ = Real.sqrt (N * M) / M + 1 / M := add_div _ _ _
-      _ = Real.sqrt (N / M) + 1 / M := by rw [h1]
-  have hterm2 : 2 * Real.log 2 * N / (P : ℝ) ≤ 2 * Real.sqrt (N / M) := by
-    have hlog : Real.log 2 ≤ 1 := by linarith [Real.log_le_sub_one_of_pos (two_pos (α := ℝ))]
-    have hsr_pos : 0 < Real.sqrt (N * M) := Real.sqrt_pos.mpr (mul_pos hN hM)
-    calc 2 * Real.log 2 * N / (P : ℝ)
-        ≤ 2 * 1 * N / Real.sqrt (N * M) := div_le_div₀ (by positivity) (by nlinarith) hsr_pos
-          hsqrt_le
-      _ = 2 * Real.sqrt (N / M) := by rw [mul_one, mul_div_assoc, h2]
-  exact ⟨hP_pos, by linarith⟩
-
-/-- **AI-ROM Salted 3-Round Feistel PRP Bound (balanced square-root form).** Choosing
-`P = Nat.ceil (Real.sqrt ((S + slack) * ((q + 1) * T + 3 * q) * |Salt| * |K|))` yields an
-unconditional bound valid for all `S, q, T : Nat` (including `T = 0` and `q = 0`) and
-`slack > 0`. -/
+/-- **AI-ROM Salted 3-Round Feistel PRP Bound (balanced square-root form).** Balancing the
+presampling budget via `airom_sqrt_of_exp_le` yields an unconditional bound valid for all
+`S, q, T : Nat` (including `T = 0` and `q = 0`) and `slack > 0`. -/
 public theorem airom_saltedFeistel_le_balanced {Salt K State : Type}
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [Fintype K] [Nonempty K] [DecidableEq K] {m S q T : ℕ}
@@ -132,24 +97,30 @@ public theorem airom_saltedFeistel_le_balanced {Salt K State : Type}
         (2 * (q.choose 2 : ℝ) * ((2 : ℝ) ^ m)⁻¹ +
           (q.choose 2 : ℝ) * (((2 : ℝ) ^ m)⁻¹) ^ 2) +
         (2 : ℝ) ^ (-slack) := by
-  by_cases hTexp : (q + 1) * T + 3 * q = 0
-  · have hq0 : q = 0 := by omega
-    subst hq0
-    rw [airom_saltedFeistel_advantage_eq_zero A, NNReal.coe_zero]
-    positivity
-  · set N : ℝ := ((S : ℝ) + slack) * (((q + 1) * T + 3 * q : ℕ) : ℝ)
-    set M : ℝ := (Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)
-    have hN : 0 < N := mul_pos (by positivity) (by exact_mod_cast Nat.pos_of_ne_zero hTexp)
-    have hM : 0 < M := by positivity
-    obtain ⟨hP, hbal⟩ := balance_sqrt_bound hN hM
-    have hbase := airom_saltedFeistel_le (q := q) A hA hP hslack
-    have harg : 2 * Real.log 2 * ((S : ℝ) + slack) * (((q + 1) * T + 3 * q : ℕ) : ℝ) /
-        (Nat.ceil (Real.sqrt (N * M)) : ℝ) =
-        2 * Real.log 2 * N / (Nat.ceil (Real.sqrt (N * M)) : ℝ) := by
-      dsimp only [N]
-      ring
-    rw [harg] at hbase
-    linarith
+  have h := airom_sqrt_of_exp_le
+    (adv := (Game.advantage (saltedFeistelRealGame q A) (saltedFeistelIdealGame q A) : ℝ))
+    (SK := (Fintype.card Salt : ℝ) * (Fintype.card K : ℝ))
+    (num := ((S : ℝ) + slack) * (((q + 1) * T + 3 * q : ℕ) : ℝ))
+    (rest := (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
+      (2 * (q.choose 2 : ℝ) * ((2 : ℝ) ^ m)⁻¹ +
+        (q.choose 2 : ℝ) * (((2 : ℝ) ^ m)⁻¹) ^ 2))
+    (slack := slack) (by positivity) (by positivity) fun P hP => by
+      have hp := airom_to_bfrom_distinguish_exp_of_le
+        (saltedFeistelRealExp q) (saltedFeistelIdealExp q)
+        (fun _ hB => isQueryBounded_saltedFeistelRealExp hB)
+        (fun _ hB => (isQueryBounded_saltedFeistelIdealExp hB).mono (by omega))
+        A hA hP hslack fun O σ => bfrom_saltedFeistel_le O (A.online σ) (hA.online_bounded σ)
+      have harg : Real.log 2 * ((S : ℝ) + slack) * (((q + 1) * T + 3 * q : ℕ) : ℝ) / (P : ℝ) =
+          Real.log 2 * (((S : ℝ) + slack) * (((q + 1) * T + 3 * q : ℕ) : ℝ)) / (P : ℝ) := by
+        ring
+      rw [harg] at hp
+      rw [saltedFeistelRealGame, saltedFeistelIdealGame]
+      linarith
+  have hlog : 1 + 2 * Real.log 2 ≤ 3 := by
+    linarith [Real.log_le_sub_one_of_pos (two_pos (α := ℝ))]
+  have hsqrt_nn : 0 ≤ Real.sqrt (((S : ℝ) + slack) * (((q + 1) * T + 3 * q : ℕ) : ℝ) /
+      ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ))) := Real.sqrt_nonneg _
+  nlinarith
 
 private theorem saltedFeistel_asymp_step {n m S q T cSalt cK : ℕ}
     (hcSalt : 1 ≤ cSalt) (hcK : 2 ^ n ≤ cK) (hmn : n ≤ m)
