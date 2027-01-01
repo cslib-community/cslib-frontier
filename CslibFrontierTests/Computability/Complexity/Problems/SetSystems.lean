@@ -15,8 +15,8 @@ import CslibFrontier.Init
 # Set Packing and Karp-form Set Cover concrete witnesses
 
 Concrete checks of the packing test `SetPacking.isPacking`, a Set Packing yes-instance, the
-reduction `IndependentSet.toSetPacking`, the Karp-form test `SetSystem.groundIsUnionBool`, and both branches of the reduction
-`HittingSet.toUnionSetCover`.
+reduction `IndependentSet.toSetPacking`, the Karp-form test `SetSystem.groundIsUnionBool`, and
+both branches of the reduction `HittingSet.toUnionSetCover`.
 -/
 
 set_option linter.privateModule false
