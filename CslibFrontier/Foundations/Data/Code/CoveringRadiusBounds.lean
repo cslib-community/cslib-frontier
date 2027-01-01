@@ -20,9 +20,6 @@ import CslibFrontier.Foundations.Data.Code.SyndromeDecoding
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.HammingAndRepetition
 import Mathlib.Combinatorics.Pigeonhole
-import Mathlib.Data.Matrix.ColumnRowPartitioned
-import Mathlib.LinearAlgebra.Dimension.StrongRankCondition
-import Mathlib.LinearAlgebra.Finsupp.LinearCombination
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -31,7 +28,8 @@ import Mathlib.Tactic.NormNum
 Covering the ambient space requires enough Hamming balls to meet the sphere-covering
 bound. Maximality at a prescribed minimum distance provides an upper bound on the
 covering radius. In the length-thirteen ternary
-case, a Hamming code attains the sphere-covering bound at radius one.
+case, a Hamming code attains the sphere-covering bound at radius one. A code whose size attains the
+Hamming bound for its minimum distance is perfect.
 -/
 
 public section
@@ -115,6 +113,27 @@ theorem minDist_eq_two_mul_add_one_iff_isPerfectCode {A : Type*} [DecidableEq A]
     exact le_antisymm (minDist_le_two_mul_add_one_of_hammingCoveringRadius_le hnontrivial hcover)
       (le_minDist_iff.mpr fun x hx y hy hxy => Nat.cast_le.mpr
         (TietavainenGolay.minDist_of_isPerfectCode hperfect hx hy hxy))
+
+/-- A code with at least two words and minimum distance at least `2 * t + 1`, whose size is at
+least the Hamming bound, is perfect and has minimum distance exactly `2 * t + 1`. -/
+theorem minDist_eq_and_isPerfectCode_of_le_card_mul {A : Type*} [Fintype A] [DecidableEq A]
+    {n t : ℕ} {C : Finset (Fin n → A)} (hC : 1 < C.card)
+    (hd : ((2 * t + 1 : ℕ) : ℕ∞) ≤ minDist (C : Set (Fin n → A)))
+    (hv : Fintype.card A ^ n ≤
+      C.card * ∑ j ∈ Finset.range (t + 1), n.choose j * (Fintype.card A - 1) ^ j) :
+    minDist (C : Set (Fin n → A)) = (2 * t + 1 : ℕ) ∧ TietavainenGolay.IsPerfectCode t C := by
+  have hlt : 2 * (t : ℕ∞) < minDist (C : Set (Fin n → A)) :=
+    lt_of_lt_of_le (by exact_mod_cast Nat.lt_succ_self (2 * t)) hd
+  have hp : TietavainenGolay.IsPerfectCode t C := by
+    refine TietavainenGolay.isPerfectCode_of_minDist_of_card (fun x hx y hy hxy => by
+      exact_mod_cast le_minDist_iff.mp hd x hx y hy hxy) (le_antisymm ?_ hv)
+    simpa using card_mul_sum_choose_le_of_two_mul_lt_minDist (fun _ => rfl) hlt
+  obtain ⟨x, hx, y, hy, hxy⟩ := TietavainenGolay.exists_codeWordDist_eq_of_isPerfectCode hp hC
+  have hne : x ≠ y := by
+    rintro rfl
+    simp [TietavainenGolay.codeWordDist] at hxy
+  refine ⟨le_antisymm ((minDist_le_hammingDist hx hy hne).trans ?_) hd, hp⟩
+  exact_mod_cast hxy.le
 
 /-- The covering radius bounds the number of columns needed for each attainable syndrome. -/
 theorem hammingCoveringRadius_le_iff_exists_attainable_column_sum
@@ -277,21 +296,13 @@ theorem hammingCoveringRadius_projectiveHamming {F : Type*}
     hammingCoveringRadius (parityCheckCode (projectiveCheckMatrix e) : Set (Fin n → F)) = 1 := by
   classical
   let H := projectiveCheckMatrix e
-  have hcol (j : Fin n) (c : F) : H.mulVecLin (Pi.single j c) = c • (e j).val := by
-    ext i
-    simp [H, projectiveCheckMatrix, Matrix.mulVec, dotProduct_single, mul_comm]
   have hrepr (s : Fin k → F) (hs : s ≠ 0) :
       ∃ (j : Fin n) (c : F), c • (e j).val = s := by
     let b := simplexPointProdUnitsEquivNeZero F k
     obtain ⟨⟨v, c⟩, h⟩ := b.surjective (⟨s, hs⟩ : {v : Fin k → F // v ≠ 0})
     have hv : (c : F) • v.val = s := congrArg Subtype.val h
     exact ⟨e.symm v, c, by simpa only [Equiv.apply_symm_apply] using hv⟩
-  have hH : Function.Surjective H.mulVecLin := by
-    intro s
-    by_cases hs : s = 0
-    · exact ⟨0, (map_zero _).trans hs.symm⟩
-    · obtain ⟨j, c, hc⟩ := hrepr s hs
-      exact ⟨Pi.single j c, (hcol j c).trans hc⟩
+  have hH : Function.Surjective H.mulVecLin := mulVec_projectiveCheckMatrix_surjective e
   change hammingCoveringRadius (parityCheckCode H : Set (Fin n → F)) = 1
   apply le_antisymm
   · change hammingCoveringRadius (parityCheckCode H : Set (Fin n → F)) ≤ ((1 : ℕ) : ℕ∞)
