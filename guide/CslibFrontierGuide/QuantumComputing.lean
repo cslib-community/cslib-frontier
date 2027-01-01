@@ -511,18 +511,9 @@ therefore match up to constants.
 The promise matters. The input to the upper bound is {name}`marked` `z`, the
 Boolean function which is true only at `z`. The algorithm begins in the
 uniform state, alternates a phase query with a reflection, and measures the
-query register. For four positions, the checked theorem already guarantees
-success probability at least `3/4`:
-
-```lean
-example (z : Fin 4) :
-    1 - (4 : ℝ)⁻¹ ≤ regProb
-        (run (grover 4) (uniform 4) (marked z)
-          ⌊Real.pi / (4 * groverAngle 4)⌋₊) z ∧
-      (⌊Real.pi / (4 * groverAngle 4)⌋₊ : ℝ) ≤
-        Real.pi * Real.sqrt 4 / 4 :=
-  grover_success (by norm_num) z
-```
+query register. For four positions, the theorem's lower bound is
+`1 - 1/4 = 3/4`. Its sharper closed-form analysis shows that one query
+actually succeeds with certainty in this case.
 
 The general theorem {name}`grover_success` chooses
 `⌊π / (4 * arcsin (1 / √N))⌋` queries. It proves both that the marked
@@ -539,20 +530,9 @@ marked position with probability at least `2/3`. Then
 
 > `N - 2 ≤ 144 T²`.
 
-Even its coarse explicit constant makes the consequence visible at `N = 146`:
-
-```lean
-example {W : Type} [Fintype W]
-    (U : ℕ → State 146 W →ₗᵢ[ℂ] State 146 W)
-    {ψ₀ : State 146 W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ)
-    (hsucc : ∀ z,
-      2 / 3 ≤ regProb (run U ψ₀ (marked z) T) z) :
-    (146 : ℝ) - 2 ≤ 144 * (T : ℝ) ^ 2 :=
-  card_sub_two_le U hψ₀ T hsucc
-```
-
-If `T = 0`, the displayed conclusion would read `144 ≤ 0`, so zero queries are
-impossible.
+Even its coarse explicit constant makes the consequence visible. At
+`N = 146` and `T = 0`, the checked inequality would read `144 ≤ 0`.
+Therefore a zero-query algorithm cannot meet the uniform success hypothesis.
 
 This comparison charges only calls to the oracle. The isometries between calls
 are free, and {name}`grover` is a noncomputable mathematical construction.
@@ -563,8 +543,9 @@ faster algorithms for inputs with additional structure or a different promise.
 The upper-bound proof and its source comparison are in the
 [Grover module][grover-source]. The lower-bound proof is the
 [BBBV hybrid argument][search-source], with its model and constants stated in
-the module docstring. The two displayed examples are checked by Lean; the
-historical explanation comes from those source mappings.
+the module docstring. The two cited declarations are checked by Lean; the numerical consequences
+above are arithmetic derivations from them. The historical explanation comes
+from the source mappings.
 
 # Where to Go Next
 %%%
