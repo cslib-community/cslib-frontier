@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Models.AIROM.Core
 public import CslibFrontier.Crypto.Models.AIROM.SaltedAccumulator.Defs
 
 /-!
@@ -61,7 +62,7 @@ input `cur`, returning the final `AccInput` to be queried against `H (a, .)`. Ma
   evalLastInputAuxComp a x (.leaf wit.lo wit.hi) wit.steps
 
 /-- Query bound for `evalLastInputAuxComp`: at most `steps.length` oracle queries. -/
-theorem isQueryBounded_evalLastInputAuxComp {Salt Elem Out : Type} [LinearOrder Elem]
+private theorem isQueryBounded_evalLastInputAuxComp {Salt Elem Out : Type} [LinearOrder Elem]
     (a : Salt) (x : Elem) (cur : AccInput Elem Out) (steps : List (AccStep Elem Out)) :
     (evalLastInputAuxComp a x cur steps).IsQueryBounded steps.length := by
   induction steps generalizing cur with
@@ -95,7 +96,7 @@ theorem isQueryBounded_evalLastInputComp {Salt Elem Out : Type} [LinearOrder Ele
 
 /-- Running `evalLastInputAuxComp` against oracle `H` and then hashing the returned input equals
 `evalSteps` on `H (a, cur)`. -/
-theorem run_evalLastInputAuxComp_bind {Salt Elem Out : Type} [LinearOrder Elem]
+private theorem run_evalLastInputAuxComp_bind {Salt Elem Out : Type} [LinearOrder Elem]
     (a : Salt) (H : Salt × AccInput Elem Out → Out) (x : Elem) :
     ∀ (cur : AccInput Elem Out) (steps : List (AccStep Elem Out)) (f : Option Out → Bool),
       ((evalLastInputAuxComp a x cur steps >>= fun opt =>
@@ -201,8 +202,13 @@ theorem run_verifyMemBoundedComp {Salt Elem Out : Type} [LinearOrder Elem] [Deci
         cases opt with
         | none => rfl
         | some u =>
-          congr 1
-      rw [heq, h]
+          refine congrArg (ProbOracleComp.query (a, u) >>= ·) ?_
+          funext d
+          exact congrArg pure (Bool.eq_iff_iff.mpr (by simp))
+      refine (congrArg
+        (fun k => ((evalLastInputAuxComp a x (.leaf wit.lo wit.hi) wit.steps >>= k).run
+          fun q => pure (H q))) heq).trans ?_
+      rw [h]
       simp [hlen, hlo]
     · simp [hlen, hlo, run_pure]
   · simp [hlen, run_pure]
@@ -232,8 +238,13 @@ theorem run_verifyNonMemBoundedComp {Salt Elem Out : Type} [LinearOrder Elem] [D
         cases opt with
         | none => rfl
         | some u =>
-          congr 1
-      rw [heq, h]
+          refine congrArg (ProbOracleComp.query (a, u) >>= ·) ?_
+          funext d
+          exact congrArg pure (Bool.eq_iff_iff.mpr (by simp))
+      refine (congrArg
+        (fun k => ((evalLastInputAuxComp a x (.leaf wit.lo wit.hi) wit.steps >>= k).run
+          fun q => pure (H q))) heq).trans ?_
+      rw [h]
       simp [hlen, hbr]
     · simp [hlen, hbr, run_pure]
   · simp [hlen, run_pure]
@@ -263,7 +274,7 @@ theorem run_verifyNonMemBoundedComp {Salt Elem Out : Type} [LinearOrder Elem] [D
   traceStepsAuxComp a x (.leaf wit.lo wit.hi d) wit.steps
 
 /-- Query bound for `traceStepsAuxComp`. -/
-theorem isQueryBounded_traceStepsAuxComp {Salt Elem Out : Type} [LinearOrder Elem]
+private theorem isQueryBounded_traceStepsAuxComp {Salt Elem Out : Type} [LinearOrder Elem]
     (a : Salt) (x : Elem) (cur : AccOpen Elem Out) (steps : List (AccStep Elem Out)) :
     (traceStepsAuxComp a x cur steps).IsQueryBounded steps.length := by
   induction steps generalizing cur with
@@ -301,7 +312,7 @@ theorem isQueryBounded_traceWitnessComp {Salt Elem Out : Type} [LinearOrder Elem
     (by omega)
 
 /-- Running `traceStepsAuxComp` against a fixed oracle `H` returns `pure (traceStepsAux ...)`. -/
-theorem run_traceStepsAuxComp {Salt Elem Out : Type} [LinearOrder Elem]
+private theorem run_traceStepsAuxComp {Salt Elem Out : Type} [LinearOrder Elem]
     (a : Salt) (H : Salt × AccInput Elem Out → Out) (x : Elem) :
     ∀ (cur : AccOpen Elem Out) (steps : List (AccStep Elem Out)),
       ((traceStepsAuxComp a x cur steps).run fun q => pure (H q)) =

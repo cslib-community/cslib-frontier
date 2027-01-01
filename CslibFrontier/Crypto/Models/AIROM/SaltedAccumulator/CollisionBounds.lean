@@ -7,8 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedAccumulator.TargetBounds
-public import CslibFrontier.Crypto.Models.AIROM.SaltedCollision
+public import CslibFrontier.Crypto.Models.AIROM.SaltedAccumulator.Comp
+import CslibFrontier.Crypto.Models.AIROM.SaltedCollision
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.ENNRealToReal
 
@@ -122,7 +122,7 @@ theorem isQueryBounded_saltedAccSetMemExp {Salt Elem Out : Type}
     (saltedAccSetMemExp S maxDepth B).IsQueryBounded (T + 2 * S.card + maxDepth + 2) := by
   unfold saltedAccSetMemExp
   have hsz : (buildAccTree ⊥ ⊤ (S.sort (· ≤ ·))).size = 2 * S.card + 1 := by
-    rw [size_buildAccTree _ _ le_rfl, Finset.length_sort]
+    rw [size_buildAccTree, Finset.length_sort]
   refine ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
     (isQueryBounded_evalTreeComp a (buildAccTree ⊥ ⊤ (S.sort (· ≤ ·)))).bind fun root =>
       (hB (a, root)).bind (m := maxDepth + 1) fun ⟨x, wit⟩ => ?_).mono (by
@@ -143,7 +143,7 @@ theorem isQueryBounded_saltedAccSetNonMemExp {Salt Elem Out : Type}
     (saltedAccSetNonMemExp S maxDepth B).IsQueryBounded (T + 2 * S.card + maxDepth + 2) := by
   unfold saltedAccSetNonMemExp
   have hsz : (buildAccTree ⊥ ⊤ (S.sort (· ≤ ·))).size = 2 * S.card + 1 := by
-    rw [size_buildAccTree _ _ le_rfl, Finset.length_sort]
+    rw [size_buildAccTree, Finset.length_sort]
   refine ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
     (isQueryBounded_evalTreeComp a (buildAccTree ⊥ ⊤ (S.sort (· ≤ ·)))).bind fun root =>
       (hB (a, root)).bind (m := maxDepth + 1) fun ⟨x, wit⟩ => ?_).mono (by
@@ -289,7 +289,7 @@ private theorem isQueryBounded_setMemToCollision {Salt Elem Out : Type} [LinearO
     (hB : ∀ c, (B c).IsQueryBounded T) (a : Salt) :
     (setMemToCollision S maxDepth B a).IsQueryBounded (T + 4 * S.card + maxDepth + 3) := by
   have hsz : (buildAccTree ⊥ ⊤ (S.sort (· ≤ ·))).size = 2 * S.card + 1 := by
-    rw [size_buildAccTree _ _ le_rfl, Finset.length_sort]
+    rw [size_buildAccTree, Finset.length_sort]
   unfold setMemToCollision
   refine ((isQueryBounded_evalTreeComp a _).bind fun root =>
     (hB (a, root)).bind (m := (maxDepth + 1) + (2 * S.card + 1)) fun ⟨x, wit⟩ => ?_).mono (by
@@ -364,7 +364,7 @@ private theorem isQueryBounded_setNonMemToCollision {Salt Elem Out : Type} [Line
     (hB : ∀ c, (B c).IsQueryBounded T) (a : Salt) :
     (setNonMemToCollision S maxDepth B a).IsQueryBounded (T + 4 * S.card + maxDepth + 3) := by
   have hsz : (buildAccTree ⊥ ⊤ (S.sort (· ≤ ·))).size = 2 * S.card + 1 := by
-    rw [size_buildAccTree _ _ le_rfl, Finset.length_sort]
+    rw [size_buildAccTree, Finset.length_sort]
   unfold setNonMemToCollision
   refine ((isQueryBounded_evalTreeComp a _).bind fun root =>
     (hB (a, root)).bind (m := (2 * S.card + 1) + (maxDepth + 1)) fun ⟨x, wit⟩ => ?_).mono (by

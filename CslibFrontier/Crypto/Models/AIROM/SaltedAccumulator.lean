@@ -15,7 +15,6 @@ import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
-import CslibFrontier.Probability.Product.Resample
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
@@ -321,11 +320,13 @@ theorem isQueryBounded_unsaltedAccTargetMemAdversary {Elem Out : Type}
     (unsaltedAccTargetMemAdversary hS).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0
 
-private theorem prob_avoid_leaf_image {Elem Out : Type}
+private theorem prob_exists_leaf_image {Elem Out : Type}
     [Fintype Elem] [DecidableEq Elem] [Fintype Out] [Nonempty Out] [DecidableEq Out] (y : Out) :
-    Pr[uniformOracle (Unit × AccInput Elem Out) Out,
-      {H | ∀ x : Elem, H ((), .leaf (x : WithBot Elem) ⊤) ≠ y}] =
-      (1 - 1 / (Fintype.card Out : ℝ)) ^ Fintype.card Elem := by
+    ∑ H : Unit × AccInput Elem Out → Out,
+      (uniformOracle (Unit × AccInput Elem Out) Out H).toReal *
+        (if ∃ x : Elem, H ((), .leaf (x : WithBot Elem) ⊤) = y then (1 : ℝ) else 0) =
+      1 - (1 - 1 / (Fintype.card Out : ℝ)) ^ Fintype.card Elem := by
+  classical
   let e : Fin (Fintype.card Elem) ↪ Unit × AccInput Elem Out :=
     ⟨fun i => ((), .leaf (((Fintype.equivFin Elem).symm i : Elem) : WithBot Elem) ⊤),
       fun i j hij => by
@@ -336,60 +337,34 @@ private theorem prob_avoid_leaf_image {Elem Out : Type}
         injection h1 with hlo _
         exact (Fintype.equivFin Elem).symm.injective (WithBot.coe_injective hlo)⟩
   have hset : {H : Unit × AccInput Elem Out → Out |
-      ∀ x : Elem, H ((), .leaf (x : WithBot Elem) ⊤) ≠ y} =
-      (fun H i => H (e i)) ⁻¹' {v | ∀ i, v i ∈ ({y} : Set Out)ᶜ} := by
+      ∃ x : Elem, H ((), .leaf (x : WithBot Elem) ⊤) = y} =
+      (fun H i => H (e i)) ⁻¹' {v | ∃ i, v i ∈ ({y} : Set Out)} := by
     ext H
-    simp only [Set.mem_ofPred_eq, Set.mem_preimage, Set.mem_compl_iff, Set.mem_singleton_iff]
-    exact ⟨fun h i => h ((Fintype.equivFin Elem).symm i), fun h x => by
-      have he : e (Fintype.equivFin Elem x) = ((), .leaf (x : WithBot Elem) ⊤) := by
-        change ((), AccInput.leaf (((Fintype.equivFin Elem).symm (Fintype.equivFin Elem x) : Elem) :
-            WithBot Elem) ⊤) = _
-        rw [Equiv.symm_apply_apply]
-      rw [← he]
-      exact h (Fintype.equivFin Elem x)⟩
-  have hprob := Probability.PMF.toOuterMeasure_iid_forall
-    (PMF.uniformOfFintype Out) ({y} : Set Out)ᶜ (Fintype.card Elem)
+    simp only [Set.mem_ofPred_eq, Set.mem_preimage, Set.mem_singleton_iff]
+    refine ⟨fun ⟨x, hx⟩ => ⟨Fintype.equivFin Elem x, ?_⟩,
+      fun ⟨i, hi⟩ => ⟨(Fintype.equivFin Elem).symm i, hi⟩⟩
+    change H ((), AccInput.leaf (((Fintype.equivFin Elem).symm (Fintype.equivFin Elem x) : Elem) :
+      WithBot Elem) ⊤) = y
+    rw [Equiv.symm_apply_apply]
+    exact hx
+  have hprob := Probability.PMF.toOuterMeasure_iid_exists
+    (PMF.uniformOfFintype Out) {y} (Fintype.card Elem)
   rw [Probability.PMF.iid_uniformOfFintype,
     ← Probability.PMF.uniformOfFintype_pi_map_comp_embedding e,
-    PMF.toOuterMeasure_map_apply, ← hset] at hprob
-  have hcompl : (PMF.uniformOfFintype Out).toOuterMeasure ({y} : Set Out)ᶜ =
-      1 - (Fintype.card Out : ℝ≥0∞)⁻¹ := by
-    have hadd := Probability.PMF.toOuterMeasure_add_compl_ennreal (PMF.uniformOfFintype Out) {y}
-    rw [PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply] at hadd
-    have hne : (Fintype.card Out : ℝ≥0∞)⁻¹ ≠ ⊤ :=
-      ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr (Fintype.card_ne_zero (α := Out)))
-    exact ENNReal.eq_sub_of_add_eq hne (by rwa [add_comm] at hadd)
-  have hle : (Fintype.card Out : ℝ≥0∞)⁻¹ ≤ 1 :=
-    ENNReal.inv_le_one.mpr (by exact_mod_cast Fintype.card_pos (α := Out))
-  rw [hcompl] at hprob
-  unfold uniformOracle
-  rw [one_div]
-  ennreal_to_real using hprob
-
-private theorem prob_exists_leaf_image {Elem Out : Type}
-    [Fintype Elem] [DecidableEq Elem] [Fintype Out] [Nonempty Out] [DecidableEq Out] (y : Out) :
-    ∑ H : Unit × AccInput Elem Out → Out,
+    PMF.toOuterMeasure_map_apply, ← hset,
+    PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply] at hprob
+  have hsum_eq : ∑ H : Unit × AccInput Elem Out → Out,
       (uniformOracle (Unit × AccInput Elem Out) Out H).toReal *
         (if ∃ x : Elem, H ((), .leaf (x : WithBot Elem) ⊤) = y then (1 : ℝ) else 0) =
-      1 - (1 - 1 / (Fintype.card Out : ℝ)) ^ Fintype.card Elem := by
-  classical
-  have htot := Probability.PMF.sum_toReal (uniformOracle (Unit × AccInput Elem Out) Out)
-  have hadd : ∑ H : Unit × AccInput Elem Out → Out,
-      (uniformOracle (Unit × AccInput Elem Out) Out H).toReal *
-        (if ∃ x : Elem, H ((), .leaf (x : WithBot Elem) ⊤) = y then (1 : ℝ) else 0) +
       Pr[uniformOracle (Unit × AccInput Elem Out) Out,
-        {H | ∀ x : Elem, H ((), .leaf (x : WithBot Elem) ⊤) ≠ y}] = 1 := by
-    rw [Probability.PMF.toOuterMeasure_apply_toReal, ← Finset.sum_add_distrib]
-    refine (Finset.sum_congr rfl fun H _ => ?_).trans htot
-    by_cases h : ∃ x : Elem, H ((), .leaf (x : WithBot Elem) ⊤) = y
-    · have hn : ¬ ∀ x : Elem, H ((), .leaf (x : WithBot Elem) ⊤) ≠ y := fun ha => by
-        obtain ⟨x, hx⟩ := h
-        exact ha x hx
-      rw [ite_eq_left h, Set.mem_ofPred_eq, ite_eq_right hn, mul_one, add_zero]
-    · push Not at h
-      rw [ite_eq_right (fun ⟨x, hx⟩ => h x hx), Set.mem_ofPred_eq, ite_eq_left h, mul_zero,
-        zero_add]
-  linarith [prob_avoid_leaf_image (Elem := Elem) y]
+        {H | ∃ x : Elem, H ((), .leaf (x : WithBot Elem) ⊤) = y}] := by
+    rw [Probability.PMF.toOuterMeasure_apply_toReal]
+    refine Finset.sum_congr rfl fun H _ => ?_
+    by_cases h : ∃ x : Elem, H ((), .leaf (x : WithBot Elem) ⊤) = y <;> simp [h]
+  have hle : (Fintype.card Out : ℝ≥0∞)⁻¹ ≤ 1 :=
+    ENNReal.inv_le_one.mpr (by exact_mod_cast Fintype.card_pos (α := Out))
+  rw [hsum_eq, uniformOracle, one_div]
+  ennreal_to_real using hprob
 
 private theorem unsaltedTargetMem_hrun {Elem Out : Type}
     [Fintype Elem] [Nonempty Elem] [LinearOrder Elem]
@@ -523,17 +498,6 @@ private theorem unsaltedSetMemEmpty_hrun {Elem Out : Type}
     Finset.notMem_empty, not_false_eq_true, ↓reduceIte, hinv]
   exact unsaltedTargetMem_hrun H (H ((), .leaf ⊥ ⊤))
 
-private theorem uniformOracle_bind_update_uniform {D R : Type}
-    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] (q₀ : D) :
-    (uniformOracle D R).bind
-      (fun H => (PMF.uniformOfFintype R).map fun y => Function.update H q₀ y) =
-      uniformOracle D R := by
-  rw [uniformOracle, ← Probability.PMF.pi_uniformOfFintype]
-  refine (Probability.PMF.pi_bind_update_coord
-    (fun _ : D => PMF.uniformOfFintype R) q₀ fun _ => PMF.uniformOfFintype R).trans ?_
-  congr 1
-  exact Function.update_eq_self_iff.mpr (PMF.bind_const _ _)
-
 /-- **Unsalted Empty-Set Membership Break.** Against the unsalted empty-set digest
 `H ((), leaf bot top)`, the zero-query `unsaltedAccSetMemEmptyAdversary` succeeds with probability
 at least `1 - (1 - 1 / |Out|) ^ |Elem|`. -/
@@ -593,6 +557,13 @@ soundness whenever `|Out| < |Elem|` and `|Out x Elem x Elem| <= 2 ^ S`. -/
     online := fun σ _ =>
       let (acc, u, v) := Function.invFun emb σ
       pure (acc, v, ⟨(v : WithBot Elem), ⊤, []⟩, ⟨(u : WithBot Elem), ⊤, []⟩) }
+
+/-- `unsaltedAccUniversalAdversary` makes zero online oracle queries. -/
+theorem isQueryBounded_unsaltedAccUniversalAdversary {Elem Out : Type}
+    [Fintype Elem] [Nonempty Elem] [LinearOrder Elem] [Fintype Out] [Nonempty Out] {S : ℕ}
+    (hS : Fintype.card (Out × Elem × Elem) ≤ 2 ^ S) :
+    (unsaltedAccUniversalAdversary hS).IsQueryBounded 0 :=
+  AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0
 
 /-- **Unsalted Universal Soundness Break.** Without salt (`Salt = Unit`), whenever `|Out| < |Elem|`
 and `|Out x Elem x Elem| <= 2 ^ S`, `unsaltedAccUniversalAdversary` breaks universal soundness with
@@ -752,14 +723,18 @@ private example :
       (unsaltedAccUniversalAdversary (Elem := Fin 3) (Out := Fin 2) (S := 5) (by decide))) = 1 :=
   succProbability_unsaltedAccUniversal_eq_one _ (by decide)
 
-private example
-    (A : ∀ lam, AIROMAdversary (BitString lam × AccInput (Fin (2 ^ lam)) (BitString lam))
-      (BitString lam) (2 ^ lam) (BitString lam × BitString lam)
-      (Fin (2 ^ lam) × AccWitness (Fin (2 ^ lam)) (BitString lam)))
-    (hA : ∀ᶠ lam in Filter.atTop, (A lam).IsQueryBounded lam) :
-    Negligible (fun lam => Game.succProbability (saltedAccTargetMemGame lam (A lam))) :=
+private example :
+    Negligible (fun lam =>
+      Game.succProbability (saltedAccTargetMemGame lam
+        ({ preprocess := fun _ _ => false
+           online := fun _ _ => pure (⟨0, Nat.two_pow_pos lam⟩, ⟨⊥, ⊤, []⟩) } :
+          AIROMAdversary (BitString lam × AccInput (Fin (2 ^ lam)) (BitString lam))
+            (BitString lam) (2 ^ lam) (BitString lam × BitString lam)
+            (Fin (2 ^ lam) × AccWitness (Fin (2 ^ lam)) (BitString lam))))) :=
   negligible_airom_saltedAccTargetMem PolynomiallyBounded.id PolynomiallyBounded.id
     (Filter.Eventually.of_forall fun lam => by rw [BitString.card])
-    (Filter.Eventually.of_forall fun lam => by rw [BitString.card]) A hA
+    (Filter.Eventually.of_forall fun lam => by rw [BitString.card])
+    _ (Filter.Eventually.of_forall fun _ =>
+      AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ _)
 
 end Cslib.Crypto.AIROM.SaltedAccumulator

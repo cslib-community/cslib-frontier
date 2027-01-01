@@ -7,8 +7,10 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.Core
 public import Mathlib.Data.Finset.Sort
+public import Mathlib.Data.Fintype.Option
+public import Mathlib.Data.Fintype.Prod
+public import Mathlib.Data.Fintype.Sum
 public import Mathlib.Order.WithBot
 
 /-!
@@ -241,7 +243,7 @@ theorem isCollision_extractAccCollision {Salt Elem Out : Type} [LinearOrder Elem
   traceStepsAux a H x (.leaf wit.lo wit.hi (H (a, .leaf wit.lo wit.hi))) wit.steps
 
 /-- Soundness invariant of `traceStepsAux`. -/
-theorem traceStepsAux_valid {Salt Elem Out : Type} [LinearOrder Elem] {a : Salt}
+private theorem traceStepsAux_valid {Salt Elem Out : Type} [LinearOrder Elem] {a : Salt}
     {H : Salt × AccInput Elem Out → Out} {x : Elem}
     {steps : List (AccStep Elem Out)} :
     ∀ {cur res : AccOpen Elem Out},
@@ -281,7 +283,7 @@ theorem traceWitness_valid {Salt Elem Out : Type} [LinearOrder Elem] {a : Salt}
   traceStepsAux_valid (cur := .leaf wit.lo wit.hi (H (a, .leaf wit.lo wit.hi))) rfl hres
 
 /-- Appending steps composes `traceStepsAux`. -/
-theorem traceStepsAux_append {Salt Elem Out : Type} [LinearOrder Elem] (a : Salt)
+private theorem traceStepsAux_append {Salt Elem Out : Type} [LinearOrder Elem] (a : Salt)
     (H : Salt × AccInput Elem Out → Out) (x : Elem) (cur : AccOpen Elem Out)
     (s₁ s₂ : List (AccStep Elem Out)) :
     traceStepsAux a H x cur (s₁ ++ s₂) =
@@ -312,7 +314,7 @@ theorem traceStepsAux_append {Salt Elem Out : Type} [LinearOrder Elem] (a : Salt
     if w ≤ x then evalSteps a H x (H (a, .node w sib h)) rest else none
 
 /-- `evalSteps` matches the root digest of `traceStepsAux`. -/
-theorem map_root_traceStepsAux {Salt Elem Out : Type} [LinearOrder Elem] (a : Salt)
+private theorem map_root_traceStepsAux {Salt Elem Out : Type} [LinearOrder Elem] (a : Salt)
     (H : Salt × AccInput Elem Out → Out) (x : Elem) (cur : AccOpen Elem Out)
     (steps : List (AccStep Elem Out)) :
     (traceStepsAux a H x cur steps).map AccOpen.root = evalSteps a H x cur.root steps := by
@@ -455,39 +457,27 @@ private theorem split_at_mid {Elem : Type} {es : List Elem} (h : es ≠ []) :
     (H : Salt × AccInput Elem Out → Out) (S : Finset Elem) : Out :=
   evalTree a H (buildAccTree ⊥ ⊤ (S.sort (· ≤ ·)))
 
-/-- Generate a membership witness for `x` in an `AccTree`. -/
-def proveMemTree {Salt Elem Out : Type} [LinearOrder Elem] (a : Salt)
+/-- Generate a membership or non-membership witness for `x` in an `AccTree`. -/
+private def proveTree {Salt Elem Out : Type} [LinearOrder Elem] (a : Salt)
     (H : Salt × AccInput Elem Out → Out) (x : Elem) : AccTree Elem → AccWitness Elem Out
   | .leaf lo hi => ⟨lo, hi, []⟩
   | .branch w L R =>
     if x < w then
-      let sub := proveMemTree a H x L
+      let sub := proveTree a H x L
       ⟨sub.lo, sub.hi, sub.steps ++ [.goLeft w (evalTree a H R)]⟩
     else
-      let sub := proveMemTree a H x R
-      ⟨sub.lo, sub.hi, sub.steps ++ [.goRight w (evalTree a H L)]⟩
-
-/-- Generate a non-membership witness for `x` in an `AccTree`. -/
-def proveNonMemTree {Salt Elem Out : Type} [LinearOrder Elem] (a : Salt)
-    (H : Salt × AccInput Elem Out → Out) (x : Elem) : AccTree Elem → AccWitness Elem Out
-  | .leaf lo hi => ⟨lo, hi, []⟩
-  | .branch w L R =>
-    if x < w then
-      let sub := proveNonMemTree a H x L
-      ⟨sub.lo, sub.hi, sub.steps ++ [.goLeft w (evalTree a H R)]⟩
-    else
-      let sub := proveNonMemTree a H x R
+      let sub := proveTree a H x R
       ⟨sub.lo, sub.hi, sub.steps ++ [.goRight w (evalTree a H L)]⟩
 
 /-- Honest membership witness for `x` in finite set `S`. -/
-@[expose] def proveMem {Salt Elem Out : Type} [LinearOrder Elem] (a : Salt)
+def proveMem {Salt Elem Out : Type} [LinearOrder Elem] (a : Salt)
     (H : Salt × AccInput Elem Out → Out) (S : Finset Elem) (x : Elem) : AccWitness Elem Out :=
-  proveMemTree a H x (buildAccTree ⊥ ⊤ (S.sort (· ≤ ·)))
+  proveTree a H x (buildAccTree ⊥ ⊤ (S.sort (· ≤ ·)))
 
 /-- Honest non-membership witness for `x` in finite set `S`. -/
-@[expose] def proveNonMem {Salt Elem Out : Type} [LinearOrder Elem] (a : Salt)
+def proveNonMem {Salt Elem Out : Type} [LinearOrder Elem] (a : Salt)
     (H : Salt × AccInput Elem Out → Out) (S : Finset Elem) (x : Elem) : AccWitness Elem Out :=
-  proveNonMemTree a H x (buildAccTree ⊥ ⊤ (S.sort (· ≤ ·)))
+  proveTree a H x (buildAccTree ⊥ ⊤ (S.sort (· ≤ ·)))
 
 /-- Pure opening generator following element `x` through an `AccTree`. -/
 @[expose] def openTree {Salt Elem Out : Type} [LinearOrder Elem] (a : Salt)
@@ -503,8 +493,7 @@ def proveNonMemTree {Salt Elem Out : Type} [LinearOrder Elem] (a : Salt)
       let oR := openTree a H x R
       .stepRight w hL oR.root (H (a, .node w hL oR.root)) oR
 
-/-- Size of `buildAccTree lo hi es` equals `2 * es.length + 1`. -/
-theorem size_buildAccTree {Elem : Type} :
+private theorem size_buildAccTree_aux {Elem : Type} :
     ∀ (n : ℕ) (es : List Elem), es.length ≤ n →
       ∀ (lo : WithBot Elem) (hi : WithTop Elem),
         (buildAccTree lo hi es).size = 2 * es.length + 1
@@ -515,8 +504,13 @@ theorem size_buildAccTree {Elem : Type} :
     have ⟨_, hL, hR, hsum⟩ := split_at_mid hne
     rw [buildAccTree_ne_nil lo hi hne]
     dsimp only [AccTree.size]
-    rw [size_buildAccTree n _ (by omega), size_buildAccTree n _ (by omega)]
+    rw [size_buildAccTree_aux n _ (by omega), size_buildAccTree_aux n _ (by omega)]
     omega
+
+/-- Size of `buildAccTree lo hi es` equals `2 * es.length + 1`. -/
+theorem size_buildAccTree {Elem : Type} (lo : WithBot Elem) (hi : WithTop Elem) (es : List Elem) :
+    (buildAccTree lo hi es).size = 2 * es.length + 1 :=
+  size_buildAccTree_aux es.length es le_rfl lo hi
 
 private theorem sorted_split_bounds {Elem : Type} [LinearOrder Elem]
     {L R : List Elem} {w : Elem} (hsort : (L ++ w :: R).Pairwise (· < ·)) :
@@ -552,164 +546,6 @@ private theorem mem_split_of_not_lt {Elem : Type} [LinearOrder Elem] {x w : Elem
     · exact Or.inl rfl
     · exact Or.inr hR
 
-private theorem proveMemTree_spec {Salt Elem Out : Type} [LinearOrder Elem]
-    (a : Salt) (H : Salt × AccInput Elem Out → Out) (x : Elem) :
-    ∀ (n : ℕ) (es : List Elem), es.length ≤ n →
-      ∀ (lo : WithBot Elem) (hi : WithTop Elem),
-        es.Pairwise (· < ·) → (∀ y ∈ es, lo < (y : WithBot Elem)) →
-        ((x : WithBot Elem) = lo ∨ x ∈ es) →
-        let t := buildAccTree lo hi es
-        let wit := proveMemTree a H x t
-        wit.lo = (x : WithBot Elem) ∧
-          (∃ o, traceWitness a H x wit = some o ∧ o.root = evalTree a H t) ∧
-          wit.steps.length ≤ es.length
-  | _, [], _, lo, hi, _, _, hx => by
-    simp only [List.not_mem_nil, or_false] at hx
-    exact ⟨by simp [proveMemTree, hx],
-      ⟨.leaf lo hi (H (a, .leaf lo hi)), by simp [traceWitness, traceStepsAux, proveMemTree],
-        by simp [evalTree, AccOpen.root]⟩, by simp [proveMemTree]⟩
-  | 0, _ :: _, hlen, _, _, _, _, _ => by simp at hlen
-  | n + 1, e :: es, hlen, lo, hi, hsort, hloB, hx => by
-    have hne : e :: es ≠ [] := List.cons_ne_nil e es
-    have ⟨heq, hLlt, hRlt, _⟩ := split_at_mid hne
-    set m := (e :: es).length / 2
-    set L := (e :: es).take m
-    set R := (e :: es).drop (m + 1)
-    set w := (e :: es)[m]'(Nat.div_lt_self (List.length_pos_of_ne_nil hne) (by decide))
-    obtain ⟨hLs, hRs, hLltW, hWltR⟩ := sorted_split_bounds (heq ▸ hsort)
-    have hmemW : w ∈ e :: es := by simp [heq]
-    have hloW : lo < (w : WithBot Elem) := hloB w hmemW
-    rw [buildAccTree_ne_nil lo hi hne]
-    dsimp only [proveMemTree]
-    by_cases hxw : x < w
-    · have hxL := mem_split_of_lt heq hWltR hx hxw
-      have hloL : ∀ y ∈ L, lo < (y : WithBot Elem) := fun y hy => hloB y (by simp [heq, hy])
-      obtain ⟨hlo, ⟨o, ho, hroot⟩, hdepth⟩ :=
-        proveMemTree_spec a H x n L (by omega) lo (w : WithTop Elem) hLs hloL hxL
-      rw [ite_eq_left hxw]
-      refine ⟨hlo, ⟨.stepLeft w o.root (evalTree a H (buildAccTree (w : WithBot Elem) hi R)) _ o,
-        ?_, rfl⟩, ?_⟩
-      · unfold traceWitness at ho ⊢
-        rw [traceStepsAux_append, ho, Option.bind_some, traceStepsAux, ite_eq_left hxw,
-          traceStepsAux, hroot]
-      · simp only [List.length_append, List.length_singleton]
-        change (proveMemTree a H x (buildAccTree lo (w : WithTop Elem) L)).steps.length + 1 ≤
-          (e :: es).length
-        omega
-    · have hxR := mem_split_of_not_lt heq hLltW hloW hx hxw
-      obtain ⟨hlo, ⟨o, ho, hroot⟩, hdepth⟩ :=
-        proveMemTree_spec a H x n R (by omega) (w : WithBot Elem) hi hRs
-          (fun y hy => WithBot.coe_lt_coe.mpr (hWltR y hy)) hxR
-      rw [ite_eq_right hxw]
-      refine ⟨hlo, ⟨.stepRight w (evalTree a H (buildAccTree lo (w : WithBot Elem) L)) o.root _ o,
-        ?_, rfl⟩, ?_⟩
-      · unfold traceWitness at ho ⊢
-        rw [traceStepsAux_append, ho, Option.bind_some, traceStepsAux, ite_eq_left (not_lt.mp hxw),
-          traceStepsAux, hroot]
-        rfl
-      · simp only [List.length_append, List.length_singleton]
-        change (proveMemTree a H x (buildAccTree (w : WithBot Elem) hi R)).steps.length + 1 ≤
-          (e :: es).length
-        omega
-
-private theorem proveNonMemTree_spec {Salt Elem Out : Type} [LinearOrder Elem]
-    (a : Salt) (H : Salt × AccInput Elem Out → Out) (x : Elem) :
-    ∀ (n : ℕ) (es : List Elem), es.length ≤ n →
-      ∀ (lo : WithBot Elem) (hi : WithTop Elem),
-        es.Pairwise (· < ·) → lo < (x : WithBot Elem) → (x : WithTop Elem) < hi → x ∉ es →
-        let t := buildAccTree lo hi es
-        let wit := proveNonMemTree a H x t
-        (wit.lo < (x : WithBot Elem) ∧ (x : WithTop Elem) < wit.hi) ∧
-          (∃ o, traceWitness a H x wit = some o ∧ o.root = evalTree a H t) ∧
-          wit.steps.length ≤ es.length
-  | _, [], _, lo, hi, _, hlo, hhi, _ =>
-    ⟨by simp [proveNonMemTree, hlo, hhi],
-      ⟨.leaf lo hi (H (a, .leaf lo hi)), by simp [traceWitness, traceStepsAux, proveNonMemTree],
-        by simp [evalTree, AccOpen.root]⟩, by simp [proveNonMemTree]⟩
-  | 0, _ :: _, hlen, _, _, _, _, _, _ => by simp at hlen
-  | n + 1, e :: es, hlen, lo, hi, hsort, hlo, hhi, hnot => by
-    have hne : e :: es ≠ [] := List.cons_ne_nil e es
-    have ⟨heq, hLlt, hRlt, _⟩ := split_at_mid hne
-    set m := (e :: es).length / 2
-    set L := (e :: es).take m
-    set R := (e :: es).drop (m + 1)
-    set w := (e :: es)[m]'(Nat.div_lt_self (List.length_pos_of_ne_nil hne) (by decide))
-    obtain ⟨hLs, hRs, _, _⟩ := sorted_split_bounds (heq ▸ hsort)
-    have hnotL : x ∉ L := fun hm => hnot (by simp [heq, hm])
-    have hnotR : x ∉ R := fun hm => hnot (by simp [heq, hm])
-    have hneW : x ≠ w := fun h => hnot (by simp [heq, h])
-    rw [buildAccTree_ne_nil lo hi hne]
-    dsimp only [proveNonMemTree]
-    by_cases hxw : x < w
-    · have ih := proveNonMemTree_spec a H x n L (by omega) lo (w : WithTop Elem) hLs
-        hlo (WithTop.coe_lt_coe.mpr hxw) hnotL
-      obtain ⟨hbr, ⟨o, ho, hroot⟩, hdepth⟩ := ih
-      rw [ite_eq_left hxw]
-      refine ⟨hbr, ⟨.stepLeft w o.root (evalTree a H (buildAccTree (w : WithBot Elem) hi R)) _ o,
-        ?_, rfl⟩, ?_⟩
-      · unfold traceWitness at ho ⊢
-        rw [traceStepsAux_append, ho, Option.bind_some, traceStepsAux, ite_eq_left hxw,
-          traceStepsAux, hroot]
-      · simp only [List.length_append, List.length_singleton]
-        change (proveNonMemTree a H x (buildAccTree lo (w : WithTop Elem) L)).steps.length + 1 ≤
-          (e :: es).length
-        omega
-    · have hwx : w < x := lt_of_le_of_ne (not_lt.mp hxw) hneW.symm
-      have ih := proveNonMemTree_spec a H x n R (by omega) (w : WithBot Elem) hi hRs
-        (WithBot.coe_lt_coe.mpr hwx) hhi hnotR
-      obtain ⟨hbr, ⟨o, ho, hroot⟩, hdepth⟩ := ih
-      rw [ite_eq_right hxw]
-      refine ⟨hbr, ⟨.stepRight w (evalTree a H (buildAccTree lo (w : WithTop Elem) L)) o.root _ o,
-        ?_, rfl⟩, ?_⟩
-      · unfold traceWitness at ho ⊢
-        rw [traceStepsAux_append, ho, Option.bind_some, traceStepsAux, ite_eq_left (not_lt.mp hxw),
-          traceStepsAux, hroot]
-      · simp only [List.length_append, List.length_singleton]
-        change (proveNonMemTree a H x (buildAccTree (w : WithBot Elem) hi R)).steps.length + 1 ≤
-          (e :: es).length
-        omega
-
-private theorem pairwise_lt_sort {Elem : Type} [LinearOrder Elem] (S : Finset Elem) :
-    (S.sort (· ≤ ·)).Pairwise (· < ·) :=
-  ((S.pairwise_sort (· ≤ ·)).and (S.sort_nodup (· ≤ ·))).imp fun h => lt_of_le_of_ne h.1 h.2
-
-/-- **Membership Completeness.** Honest membership proofs verify against `accRoot a H S`. -/
-theorem verifyMemPure_proveMem {Salt Elem Out : Type} [LinearOrder Elem] [DecidableEq Out]
-    (a : Salt) (H : Salt × AccInput Elem Out → Out) {S : Finset Elem} {x : Elem} (hx : x ∈ S) :
-    verifyMemPure a H (accRoot a H S) x (proveMem a H S x) = true := by
-  have hspec := proveMemTree_spec a H x (S.sort (· ≤ ·)).length (S.sort (· ≤ ·)) le_rfl ⊥ ⊤
-    (pairwise_lt_sort S) (fun _ _ => WithBot.bot_lt_coe _)
-    (Or.inr ((Finset.mem_sort (· ≤ ·)).mpr hx))
-  exact verifyMemPure_eq_true_iff.mpr ⟨hspec.1, hspec.2.1⟩
-
-/-- **Membership Witness Length Bound.** Honest membership witnesses have length `<= S.card`. -/
-theorem steps_length_proveMem_le {Salt Elem Out : Type} [LinearOrder Elem]
-    (a : Salt) (H : Salt × AccInput Elem Out → Out) {S : Finset Elem} {x : Elem} (hx : x ∈ S) :
-    (proveMem a H S x).steps.length ≤ S.card := by
-  have hspec := proveMemTree_spec a H x (S.sort (· ≤ ·)).length (S.sort (· ≤ ·)) le_rfl ⊥ ⊤
-    (pairwise_lt_sort S) (fun _ _ => WithBot.bot_lt_coe _)
-    (Or.inr ((Finset.mem_sort (· ≤ ·)).mpr hx))
-  simpa only [proveMem, Finset.length_sort] using hspec.2.2
-
-/-- **Non-Membership Completeness.** Honest non-membership proofs verify against `accRoot a H S`. -/
-theorem verifyNonMemPure_proveNonMem {Salt Elem Out : Type} [LinearOrder Elem] [DecidableEq Out]
-    (a : Salt) (H : Salt × AccInput Elem Out → Out) {S : Finset Elem} {x : Elem} (hx : x ∉ S) :
-    verifyNonMemPure a H (accRoot a H S) x (proveNonMem a H S x) = true := by
-  have hspec := proveNonMemTree_spec a H x (S.sort (· ≤ ·)).length (S.sort (· ≤ ·)) le_rfl ⊥ ⊤
-    (pairwise_lt_sort S) (WithBot.bot_lt_coe x) (WithTop.coe_lt_top x)
-    (fun hm => hx ((Finset.mem_sort (· ≤ ·)).mp hm))
-  exact verifyNonMemPure_eq_true_iff.mpr ⟨hspec.1, hspec.2.1⟩
-
-/-- **Non-Membership Witness Length Bound.** Honest non-membership witnesses have length
-`<= S.card`. -/
-theorem steps_length_proveNonMem_le {Salt Elem Out : Type} [LinearOrder Elem]
-    (a : Salt) (H : Salt × AccInput Elem Out → Out) {S : Finset Elem} {x : Elem} (hx : x ∉ S) :
-    (proveNonMem a H S x).steps.length ≤ S.card := by
-  have hspec := proveNonMemTree_spec a H x (S.sort (· ≤ ·)).length (S.sort (· ≤ ·)) le_rfl ⊥ ⊤
-    (pairwise_lt_sort S) (WithBot.bot_lt_coe x) (WithTop.coe_lt_top x)
-    (fun hm => hx ((Finset.mem_sort (· ≤ ·)).mp hm))
-  simpa only [proveNonMem, Finset.length_sort] using hspec.2.2
-
 private theorem openTree_valid_root {Salt Elem Out : Type} [LinearOrder Elem]
     (a : Salt) (H : Salt × AccInput Elem Out → Out) (x : Elem) :
     ∀ (t : AccTree Elem), (openTree a H x t).Valid a H x ∧ (openTree a H x t).root = evalTree a H t
@@ -721,6 +557,55 @@ private theorem openTree_valid_root {Salt Elem Out : Type} [LinearOrder Elem]
     split_ifs with hxw
     · exact ⟨⟨hxw, rfl, rfl, hvL⟩, by rw [AccOpen.root, evalTree, hrL]⟩
     · exact ⟨⟨not_lt.mp hxw, rfl, rfl, hvR⟩, by rw [AccOpen.root, evalTree, hrR]⟩
+
+private theorem traceWitness_proveTree {Salt Elem Out : Type} [LinearOrder Elem]
+    (a : Salt) (H : Salt × AccInput Elem Out → Out) (x : Elem) :
+    ∀ (t : AccTree Elem), traceWitness a H x (proveTree a H x t) = some (openTree a H x t)
+  | .leaf lo hi => by simp [traceWitness, traceStepsAux, proveTree, openTree]
+  | .branch w L R => by
+    dsimp only [proveTree, openTree]
+    by_cases hxw : x < w
+    · rw [ite_eq_left hxw, ite_eq_left hxw]
+      unfold traceWitness
+      rw [traceStepsAux_append, show traceStepsAux a H x _ _ = some (openTree a H x L) from
+          traceWitness_proveTree a H x L,
+        Option.bind_some, traceStepsAux, ite_eq_left hxw, traceStepsAux,
+        (openTree_valid_root a H x L).2]
+    · rw [ite_eq_right hxw, ite_eq_right hxw]
+      unfold traceWitness
+      rw [traceStepsAux_append, show traceStepsAux a H x _ _ = some (openTree a H x R) from
+          traceWitness_proveTree a H x R,
+        Option.bind_some, traceStepsAux, ite_eq_left (not_lt.mp hxw), traceStepsAux,
+        (openTree_valid_root a H x R).2]
+
+private theorem steps_length_proveTree_buildAccTree_le {Salt Elem Out : Type} [LinearOrder Elem]
+    (a : Salt) (H : Salt × AccInput Elem Out → Out) (x : Elem) :
+    ∀ (n : ℕ) (es : List Elem), es.length ≤ n →
+      ∀ (lo : WithBot Elem) (hi : WithTop Elem),
+        (proveTree a H x (buildAccTree lo hi es)).steps.length ≤ es.length
+  | _, [], _, lo, hi => by simp [proveTree]
+  | 0, _ :: _, hlen, _, _ => by simp at hlen
+  | n + 1, e :: es, hlen, lo, hi => by
+    have hne : e :: es ≠ [] := List.cons_ne_nil e es
+    have ⟨_, hLlt, hRlt, _⟩ := split_at_mid hne
+    have hm : (e :: es).length / 2 < (e :: es).length :=
+      Nat.div_lt_self (List.length_pos_of_ne_nil hne) (by decide)
+    rw [buildAccTree_ne_nil lo hi hne]
+    dsimp only [proveTree]
+    split_ifs
+    · have ih := steps_length_proveTree_buildAccTree_le a H x n
+        ((e :: es).take ((e :: es).length / 2)) (by omega) lo ((e :: es)[(e :: es).length / 2]'hm)
+      simp only [List.length_append, List.length_singleton]
+      omega
+    · have ih := steps_length_proveTree_buildAccTree_le a H x n
+        ((e :: es).drop ((e :: es).length / 2 + 1)) (by omega)
+        ((e :: es)[(e :: es).length / 2]'hm) hi
+      simp only [List.length_append, List.length_singleton]
+      omega
+
+private theorem pairwise_lt_sort {Elem : Type} [LinearOrder Elem] (S : Finset Elem) :
+    (S.sort (· ≤ ·)).Pairwise (· < ·) :=
+  ((S.pairwise_sort (· ≤ ·)).and (S.sort_nodup (· ≤ ·))).imp fun h => lt_of_le_of_ne h.1 h.2
 
 private theorem openTree_leafLo_mem {Salt Elem Out : Type} [LinearOrder Elem]
     (a : Salt) (H : Salt × AccInput Elem Out → Out) (x : Elem) :
@@ -753,15 +638,16 @@ private theorem openTree_leafLo_mem {Salt Elem Out : Type} [LinearOrder Elem]
         (fun y hy => WithBot.coe_lt_coe.mpr (hWltR y hy))
         (mem_split_of_not_lt heq hLltW hloW hx hxw)
 
-private theorem openTree_leafLo_nonMem {Salt Elem Out : Type} [LinearOrder Elem]
+private theorem openTree_leaf_nonMem {Salt Elem Out : Type} [LinearOrder Elem]
     (a : Salt) (H : Salt × AccInput Elem Out → Out) (x : Elem) :
     ∀ (n : ℕ) (es : List Elem), es.length ≤ n →
       ∀ (lo : WithBot Elem) (hi : WithTop Elem),
-        es.Pairwise (· < ·) → lo < (x : WithBot Elem) → x ∉ es →
-        (openTree a H x (buildAccTree lo hi es)).leafLo < (x : WithBot Elem)
-  | _, [], _, _, _, _, hlo, _ => by simp [openTree, AccOpen.leafLo, hlo]
-  | 0, _ :: _, hlen, _, _, _, _, _ => by simp at hlen
-  | n + 1, e :: es, hlen, lo, hi, hsort, hlo, hnot => by
+        es.Pairwise (· < ·) → lo < (x : WithBot Elem) → (x : WithTop Elem) < hi → x ∉ es →
+        let o := openTree a H x (buildAccTree lo hi es)
+        o.leafLo < (x : WithBot Elem) ∧ (x : WithTop Elem) < o.leafHi
+  | _, [], _, _, _, _, hlo, hhi, _ => by simp [openTree, AccOpen.leafLo, AccOpen.leafHi, hlo, hhi]
+  | 0, _ :: _, hlen, _, _, _, _, _, _ => by simp at hlen
+  | n + 1, e :: es, hlen, lo, hi, hsort, hlo, hhi, hnot => by
     have hne : e :: es ≠ [] := List.cons_ne_nil e es
     have ⟨heq, hLlt, hRlt, _⟩ := split_at_mid hne
     set m := (e :: es).length / 2
@@ -773,12 +659,12 @@ private theorem openTree_leafLo_nonMem {Salt Elem Out : Type} [LinearOrder Elem]
     dsimp only [openTree]
     by_cases hxw : x < w
     · rw [ite_eq_left hxw]
-      exact openTree_leafLo_nonMem a H x n L (by omega) lo (w : WithTop Elem) hLs hlo
-        (fun hm => hnot (by simp [heq, hm]))
+      exact openTree_leaf_nonMem a H x n L (by omega) lo (w : WithTop Elem) hLs hlo
+        (WithTop.coe_lt_coe.mpr hxw) (fun hm => hnot (by simp [heq, hm]))
     · rw [ite_eq_right hxw]
       have hwx : w < x := lt_of_le_of_ne (not_lt.mp hxw) (fun h => hnot (by simp [heq, h]))
-      exact openTree_leafLo_nonMem a H x n R (by omega) (w : WithBot Elem) hi hRs
-        (WithBot.coe_lt_coe.mpr hwx) (fun hm => hnot (by simp [heq, hm]))
+      exact openTree_leaf_nonMem a H x n R (by omega) (w : WithBot Elem) hi hRs
+        (WithBot.coe_lt_coe.mpr hwx) hhi (fun hm => hnot (by simp [heq, hm]))
 
 /-- Specification of `openTree` on `buildAccTree bot top (S.sort)` for `x in S`. -/
 theorem openTree_mem_spec {Salt Elem Out : Type} [LinearOrder Elem]
@@ -797,8 +683,49 @@ theorem openTree_nonMem_spec {Salt Elem Out : Type} [LinearOrder Elem]
     let o := openTree a H x (buildAccTree ⊥ ⊤ (S.sort (· ≤ ·)))
     o.Valid a H x ∧ o.root = accRoot a H S ∧ o.leafLo < (x : WithBot Elem) := by
   have ⟨hv, hr⟩ := openTree_valid_root a H x (buildAccTree ⊥ ⊤ (S.sort (· ≤ ·)))
-  have hlo := openTree_leafLo_nonMem a H x (S.sort (· ≤ ·)).length (S.sort (· ≤ ·)) le_rfl ⊥ ⊤
-    (pairwise_lt_sort S) (WithBot.bot_lt_coe x) (fun hm => hx ((Finset.mem_sort (· ≤ ·)).mp hm))
+  have hlo := (openTree_leaf_nonMem a H x (S.sort (· ≤ ·)).length (S.sort (· ≤ ·)) le_rfl ⊥ ⊤
+    (pairwise_lt_sort S) (WithBot.bot_lt_coe x) (WithTop.coe_lt_top x)
+    (fun hm => hx ((Finset.mem_sort (· ≤ ·)).mp hm))).1
   exact ⟨hv, hr, hlo⟩
+
+/-- **Membership Completeness.** Honest membership proofs verify against `accRoot a H S`. -/
+theorem verifyMemPure_proveMem {Salt Elem Out : Type} [LinearOrder Elem] [DecidableEq Out]
+    (a : Salt) (H : Salt × AccInput Elem Out → Out) {S : Finset Elem} {x : Elem} (hx : x ∈ S) :
+    verifyMemPure a H (accRoot a H S) x (proveMem a H S x) = true := by
+  unfold proveMem
+  have htr := traceWitness_proveTree a H x (buildAccTree ⊥ ⊤ (S.sort (· ≤ ·)))
+  have ⟨_, hlo_eq, _⟩ := traceWitness_valid htr
+  have ⟨_, hroot, hlo⟩ := openTree_mem_spec a H hx
+  exact verifyMemPure_eq_true_iff.mpr ⟨hlo_eq.symm.trans hlo, _, htr, hroot⟩
+
+/-- **Membership Witness Length Bound.** Honest membership witnesses have length `<= S.card`. -/
+theorem steps_length_proveMem_le {Salt Elem Out : Type} [LinearOrder Elem]
+    (a : Salt) (H : Salt × AccInput Elem Out → Out) {S : Finset Elem} (x : Elem) :
+    (proveMem a H S x).steps.length ≤ S.card := by
+  simpa only [proveMem, Finset.length_sort] using
+    steps_length_proveTree_buildAccTree_le a H x (S.sort (· ≤ ·)).length (S.sort (· ≤ ·))
+      le_rfl ⊥ ⊤
+
+/-- **Non-Membership Completeness.** Honest non-membership proofs verify against `accRoot a H S`. -/
+theorem verifyNonMemPure_proveNonMem {Salt Elem Out : Type} [LinearOrder Elem] [DecidableEq Out]
+    (a : Salt) (H : Salt × AccInput Elem Out → Out) {S : Finset Elem} {x : Elem} (hx : x ∉ S) :
+    verifyNonMemPure a H (accRoot a H S) x (proveNonMem a H S x) = true := by
+  unfold proveNonMem
+  have htr := traceWitness_proveTree a H x (buildAccTree ⊥ ⊤ (S.sort (· ≤ ·)))
+  have ⟨_, hlo_eq, hhi_eq⟩ := traceWitness_valid htr
+  have ⟨_, hroot⟩ := openTree_valid_root a H x (buildAccTree ⊥ ⊤ (S.sort (· ≤ ·)))
+  have ⟨hlo, hhi⟩ := openTree_leaf_nonMem a H x (S.sort (· ≤ ·)).length (S.sort (· ≤ ·)) le_rfl ⊥ ⊤
+    (pairwise_lt_sort S) (WithBot.bot_lt_coe x) (WithTop.coe_lt_top x)
+    (fun hm => hx ((Finset.mem_sort (· ≤ ·)).mp hm))
+  exact verifyNonMemPure_eq_true_iff.mpr ⟨⟨hlo_eq ▸ hlo, hhi_eq ▸ hhi⟩, _, htr, hroot⟩
+
+/-- **Non-Membership Witness Length Bound.** Honest non-membership witnesses have length
+`<= S.card`. -/
+theorem steps_length_proveNonMem_le {Salt Elem Out : Type} [LinearOrder Elem]
+    (a : Salt) (H : Salt × AccInput Elem Out → Out) {S : Finset Elem} (x : Elem) :
+    (proveNonMem a H S x).steps.length ≤ S.card := by
+  simpa only [proveNonMem, Finset.length_sort] using
+    steps_length_proveTree_buildAccTree_le a H x (S.sort (· ≤ ·)).length (S.sort (· ≤ ·))
+      le_rfl ⊥ ⊤
 
 end Cslib.Crypto.AIROM.SaltedAccumulator
