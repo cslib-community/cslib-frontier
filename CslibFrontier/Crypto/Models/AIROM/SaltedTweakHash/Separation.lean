@@ -48,8 +48,8 @@ open scoped NNReal Probability
 
 section TweakIndependence
 
-private noncomputable def singleDigestEmb {R : Type} [Fintype R] {S : ℕ}
-    (hS : Fintype.card R ≤ 2 ^ S) : R ↪ BitString S :=
+private noncomputable def bitStringEmb {α : Type} [Fintype α] {S : ℕ}
+    (hS : Fintype.card α ≤ 2 ^ S) : α ↪ BitString S :=
   open scoped Classical in
   Classical.choice (Function.Embedding.nonempty_of_card_le (by simpa using hS))
 
@@ -59,9 +59,9 @@ public noncomputable def repeatedTweakPreimageAdversary {Tweak X R : Type}
     [Fintype R] [Nonempty R] [DecidableEq R] {S m : ℕ} (tw₀ : Tweak) (x₀ : X)
     (hS : Fintype.card R ≤ 2 ^ S) :
     AIROMAdversary (Unit × Tweak × X) R S (Unit × (Fin m → R)) (Option (Fin m × X)) where
-  preprocess H := singleDigestEmb hS (H ((), tw₀, x₀))
+  preprocess H := bitStringEmb hS (H ((), tw₀, x₀))
   online σ c :=
-    let y₀ := Function.invFun (singleDigestEmb hS) σ
+    let y₀ := Function.invFun (bitStringEmb hS) σ
     let hit := (Finset.univ.filter fun i : Fin m => c.2 i = y₀).toList.head?
     pure (hit.map fun i => (i, x₀))
 
@@ -85,7 +85,7 @@ private theorem prob_repeatedTweak_inner {Tweak X R : Type}
     run_sample, pure_bind, ProbComp.probability_bind, ProbComp.eval_uniform,
     Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_unique, Nat.cast_one,
     inv_one, one_mul, Finset.univ_unique, PUnit.default_eq_unit, Finset.sum_singleton]
-  rw [Function.leftInverse_invFun (singleDigestEmb hS).injective]
+  rw [Function.leftInverse_invFun (bitStringEmb hS).injective]
   have hrew (ys : Fin m → R) :
       Pr[(match (Finset.univ.filter fun i : Fin m => ys i = H ((), tw₀, x₀)).toList.head?.map
             fun i => (i, x₀) with
@@ -174,11 +174,6 @@ end TweakIndependence
 
 section UnsaltedPreimage
 
-private noncomputable def unsaltedPreimgEmb {X R : Type} [Fintype X] [Fintype R]
-    [DecidableEq R] {S : ℕ} (hS : Fintype.card (R → X) ≤ 2 ^ S) : (R → X) ↪ BitString S :=
-  open scoped Classical in
-  Classical.choice (Function.Embedding.nonempty_of_card_le (by simpa using hS))
-
 private noncomputable def unsaltedPreimgTable {Tweak X R : Type} [Nonempty X]
     (tw₀ : Tweak) (H : Unit × Tweak × X → R) : R → X :=
   open scoped Classical in
@@ -191,9 +186,9 @@ public noncomputable def unsaltedMtPreimageAdversary {Tweak X R : Type}
     [Fintype X] [Nonempty X] [Fintype R] [DecidableEq R] {S m : ℕ} (hm : 1 ≤ m)
     (tw : Fin m → Tweak) (hS : Fintype.card (R → X) ≤ 2 ^ S) :
     AIROMAdversary (Unit × Tweak × X) R S (Unit × (Fin m → R)) (Option (Fin m × X)) where
-  preprocess H := unsaltedPreimgEmb hS (unsaltedPreimgTable (tw ⟨0, hm⟩) H)
+  preprocess H := bitStringEmb hS (unsaltedPreimgTable (tw ⟨0, hm⟩) H)
   online σ c :=
-    pure (some (⟨0, hm⟩, Function.invFun (unsaltedPreimgEmb hS) σ (c.2 ⟨0, hm⟩)))
+    pure (some (⟨0, hm⟩, Function.invFun (bitStringEmb hS) σ (c.2 ⟨0, hm⟩)))
 
 /-- `unsaltedMtPreimageAdversary` makes zero online oracle queries. -/
 public theorem isQueryBounded_unsaltedMtPreimageAdversary {Tweak X R : Type}
@@ -219,7 +214,7 @@ private theorem prob_unsaltedMtPreimage_inner {Tweak X R : Type}
     Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_unique,
     Nat.cast_one, inv_one, one_mul, Finset.univ_unique, PUnit.default_eq_unit,
     Finset.sum_singleton]
-  rw [Function.leftInverse_invFun (unsaltedPreimgEmb hS).injective]
+  rw [Function.leftInverse_invFun (bitStringEmb hS).injective]
   have havg :
       (Fintype.card (Fin m → R) : ℝ)⁻¹ * ∑ ys : Fin m → R,
           (if ∃ x : X, H ((), tw i₀, x) = ys i₀ then (1 : ℝ) else 0) =
@@ -323,11 +318,6 @@ end UnsaltedPreimage
 
 section UnsaltedSecondPreimage
 
-private noncomputable def unsaltedSecEmb {X : Type} [Fintype X] [DecidableEq X] {S : ℕ}
-    (hS : Fintype.card (X → X) ≤ 2 ^ S) : (X → X) ↪ BitString S :=
-  open scoped Classical in
-  Classical.choice (Function.Embedding.nonempty_of_card_le (by simpa using hS))
-
 private noncomputable def unsaltedSecTable {Tweak X R : Type}
     (tw₀ : Tweak) (H : Unit × Tweak × X → R) : X → X :=
   open scoped Classical in
@@ -341,9 +331,9 @@ public noncomputable def unsaltedMtSecPreimageAdversary {Tweak X R : Type}
     [Fintype X] [Nonempty X] [DecidableEq X] {S m : ℕ} (hm : 1 ≤ m)
     (tw : Fin m → Tweak) (hS : Fintype.card (X → X) ≤ 2 ^ S) :
     AIROMAdversary (Unit × Tweak × X) R S (Unit × (Fin m → X)) (Option (Fin m × X)) where
-  preprocess H := unsaltedSecEmb hS (unsaltedSecTable (tw ⟨0, hm⟩) H)
+  preprocess H := tableEmb hS (unsaltedSecTable (tw ⟨0, hm⟩) H)
   online σ c :=
-    pure (some (⟨0, hm⟩, Function.invFun (unsaltedSecEmb hS) σ (c.2 ⟨0, hm⟩)))
+    pure (some (⟨0, hm⟩, Function.invFun (tableEmb hS) σ (c.2 ⟨0, hm⟩)))
 
 /-- `unsaltedMtSecPreimageAdversary` makes zero online oracle queries. -/
 public theorem isQueryBounded_unsaltedMtSecPreimageAdversary {Tweak X R : Type}
@@ -369,7 +359,7 @@ private theorem prob_unsaltedMtSecPreimage_inner {Tweak X R : Type}
     ProbComp.eval_pure, Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_unique,
     Nat.cast_one, inv_one, one_mul, Finset.univ_unique, PUnit.default_eq_unit,
     Finset.sum_singleton]
-  rw [Function.leftInverse_invFun (unsaltedSecEmb hS).injective]
+  rw [Function.leftInverse_invFun (tableEmb hS).injective]
   have havg :
       (Fintype.card (Fin m → X) : ℝ)⁻¹ * ∑ xs : Fin m → X,
           (if ∃ x' : X, x' ≠ xs i₀ ∧ H ((), tw i₀, x') = H ((), tw i₀, xs i₀)
@@ -411,7 +401,7 @@ private theorem prob_uniformOracle_exists_sibling {Tweak X R : Type}
     if ∃ x' : X, x' ≠ x ∧ H ((), tw₀, x') = H ((), tw₀, x) then 1 else 0
   have hres := congrArg (fun ν : PMF (Unit × Tweak × X → R) => ∑ H, (ν H).toReal * pred H)
     (O₀.toPMF_bind_update_uniform (x := ((), tw₀, x)) (Finset.notMem_empty _)).symm
-  rw [emptyBitFixingOracle_toPMF] at hres
+  rw [BitFixingOracle.toPMF_empty_eq_uniformOracle] at hres
   have hupd_eq (H : Unit × Tweak × X → R) (y : R) :
       pred (Function.update H ((), tw₀, x) y) =
         if ∃ z : {x' : X // x' ≠ x}, H (e z) = y then 1 else 0 :=

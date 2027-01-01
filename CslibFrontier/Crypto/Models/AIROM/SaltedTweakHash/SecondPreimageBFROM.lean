@@ -12,7 +12,6 @@ import CslibFrontier.Crypto.Models.AIROM.SaltedTweakHash.Preimage
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Salted Tweakable Multi-Target Second-Preimage Resistance in the `BF-ROM`
@@ -179,13 +178,6 @@ private theorem secPreimage_extend_ys_le {m P T : ℕ}
         ∅ (Finset.disjoint_empty_left _) O.vals
         (fun _ _ _ h => absurd h (Finset.notMem_empty _))
 
-private theorem sum_mul_sum_comm {α β : Type} [Fintype α] [Fintype β]
-    (w : α → ℝ) (c : ℝ) (f : α → β → ℝ) :
-    ∑ a : α, w a * ∑ b : β, c * f a b = c * ∑ b : β, ∑ a : α, w a * f a b := by
-  simp_rw [Finset.mul_sum]
-  rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
-
 omit [Nonempty Salt] [Nonempty X] in
 private theorem secPreimage_slice_le {m P T : ℕ}
     (O : BitFixingOracle (Salt × Tweak × X) R P)
@@ -204,8 +196,7 @@ private theorem secPreimage_slice_le {m P T : ℕ}
             match u with | (s, t, x) => s = a ∧ t = tw i ∧ O.vals (s, t, x) = ys i
         then (1 : ℝ) else 0) +
       ((T + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ) := by
-  have hRm_pos : (0 : ℝ) < Fintype.card (Fin m → R) := by
-    exact_mod_cast Fintype.card_pos (α := Fin m → R)
+  have hRm_pos : (0 : ℝ) < Fintype.card (Fin m → R) := Nat.cast_pos.mpr Fintype.card_pos
   by_cases hch : ∃ u ∈ O.fixed, ∃ i : Fin m,
       match u with | (s, t, x) => s = a ∧ t = tw i ∧ x = xs i
   · rw [ite_eq_left hch, add_assoc, ← Probability.PMF.bind_apply_toReal]
@@ -223,8 +214,8 @@ private theorem secPreimage_slice_le {m P T : ℕ}
     have hcomp (ys : Fin m → R) (H : Salt × Tweak × X → R) :
         (fun i => Function.extend e ys H (e i)) = ys := funext fun i => he.extend_apply ys H i
     simp only [Probability.PMF.bind_apply_toReal, Probability.PMF.uniformOfFintype_apply_toReal,
-      uniformOracle, g, hcomp] at hresamp
-    rw [hresamp, sum_mul_sum_comm]
+      ← Finset.mul_sum, uniformOracle, g, hcomp] at hresamp
+    rw [hresamp, sum_mul_scalar_sum_comm]
     refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun ys _ =>
       secPreimage_extend_ys_le O htw B hB a xs ys) (by positivity)).trans_eq ?_
     rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,

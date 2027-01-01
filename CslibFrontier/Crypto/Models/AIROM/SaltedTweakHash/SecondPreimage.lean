@@ -99,7 +99,8 @@ public theorem airom_saltedTweakMtSecPreimage_zero_advice {m T : ℕ}
     (Game.succProbability (saltedTweakMtSecPreimageGame tw A) : ℝ) ≤
       ((T + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ) := by
   unfold saltedTweakMtSecPreimageGame
-  rw [airomGame_zero_advice_eq_bfromGame (vals := fun _ => Classical.choice ‹Nonempty R›)]
+  rw [airomGame_zero_advice_eq_bfromGame (P := 0) _ A
+    (fun _ => Classical.choice ‹Nonempty R›) Fin.elim0]
   simpa using bfrom_saltedTweakMtSecPreimage_le
     ⟨∅, Nat.zero_le 0, _⟩ htw _ (hA.online_bounded _)
 
@@ -166,7 +167,8 @@ public theorem airom_saltedTweakMtSecPreimageWithDigests_zero_advice {m T : ℕ}
     (Game.succProbability (saltedTweakMtSecPreimageWithDigestsGame tw A) : ℝ) ≤
       ((T + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ) := by
   unfold saltedTweakMtSecPreimageWithDigestsGame
-  rw [airomGame_zero_advice_eq_bfromGame (vals := fun _ => Classical.choice ‹Nonempty R›)]
+  rw [airomGame_zero_advice_eq_bfromGame (P := 0) _ A
+    (fun _ => Classical.choice ‹Nonempty R›) Fin.elim0]
   simpa using bfrom_saltedTweakMtSecPreimageWithDigests_le
     ⟨∅, Nat.zero_le 0, _⟩ htw _ (hA.online_bounded _)
 
