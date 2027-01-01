@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdSig.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Bounds
 import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdSig.Reduction
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
@@ -57,6 +58,7 @@ auxiliary salt).
 namespace Cslib.Crypto.AIROM.SaltedThresholdSig
 
 open Cslib.Probability Cslib.ProbOracleComp
+open Cslib.Crypto.AIROM.SaltedFDH
 open Cslib.Crypto.Protocols.SecretSharing
 open scoped NNReal Probability
 
@@ -72,18 +74,6 @@ variable {F Party G₀ G₁ Gₜ Salt M State : Type}
   [AddCommGroup Gₜ] [Module F Gₜ] [DecidableEq Gₜ]
   [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [Fintype M] [DecidableEq M]
-
-private theorem exp_log_two_le_two {S T_exp P : ℕ} {slack : ℝ} (hslack : 0 < slack)
-    (hT : 0 < T_exp) (hregime : ((S : ℝ) + slack) * (T_exp : ℝ) ≤ (P : ℝ)) :
-    1 ≤ P ∧ Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ)) ≤ 2 := by
-  have hT_pos : (0 : ℝ) < (T_exp : ℝ) := by exact_mod_cast hT
-  have hP_pos : (0 : ℝ) < (P : ℝ) := lt_of_lt_of_le (mul_pos (by positivity) hT_pos) hregime
-  have hP : 1 ≤ P := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hP_pos
-  have hlog : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-  refine ⟨hP, ?_⟩
-  calc Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ))
-      ≤ Real.exp (Real.log 2) := Real.exp_le_exp.mpr ((div_le_iff₀ hP_pos).mpr (by nlinarith))
-    _ = 2 := Real.exp_log two_pos
 
 /-- Intermediate reduction step (not a standalone computational security theorem): after
 `bfrom_saltedThresh_le`, lifts the `(P, T)`-`BF-ROM` adaptive threshold `EUF-CMA` reduction
@@ -144,11 +134,11 @@ public theorem airom_saltedThresh_le_two_of_cdh_le {S q T P : ℕ}
       hCdh).trans
     (add_le_add (mul_le_mul_of_nonneg_right hexp (by positivity)) le_rfl)
 
-/-- **Pure-ROM (`S = 0`) Salted Threshold `EUF-CMA` Reduction Step.** Junk-free specialization with
-no presampling budget `P` or failure `slack`, routed directly through
-`airomGame_zero_advice_eq_bfromGame` and `BitFixingOracle.toPMF_empty_eq_uniformOracle`.
-Intermediate reduction step conditioned directly on `saltedThreshCDHGame` against the empty
-bit-fixing oracle. -/
+/-- Intermediate reduction step (not a standalone computational security theorem): pure-ROM
+(`S = 0`) salted threshold `EUF-CMA` specialization with no presampling budget `P` or failure
+`slack`, routed directly through `airomGame_zero_advice_eq_bfromGame` and
+`BitFixingOracle.toPMF_empty_eq_uniformOracle`, conditioned directly on `saltedThreshCDHGame`
+against the empty bit-fixing oracle. -/
 public theorem airom_saltedThresh_zero_le_of_cdh_le {q T : ℕ}
     (params : Shamir.Params F Party) (I J : Finset Party) (hIJ : I ⊆ J)
     (hJ : J.card = params.threshold)
@@ -222,9 +212,9 @@ public theorem airom_saltedThreshKoa_le_two_of_cdh_le {S T P : ℕ}
       hCdh).trans
     (add_le_add (mul_le_mul_of_nonneg_right hexp (by positivity)) le_rfl)
 
-/-- **Pure-ROM (`S = 0`) Salted Threshold `EUF-KOA` Reduction Step.** Junk-free specialization with
-no presampling budget `P` or failure `slack`, conditioned directly on `saltedThreshKoaCDHGame`
-against the empty bit-fixing oracle. -/
+/-- Intermediate reduction step (not a standalone computational security theorem): pure-ROM
+(`S = 0`) salted threshold `EUF-KOA` specialization with no presampling budget `P` or failure
+`slack`, conditioned directly on `saltedThreshKoaCDHGame` against the empty bit-fixing oracle. -/
 public theorem airom_saltedThreshKoa_zero_le_of_cdh_le {T : ℕ}
     (params : Shamir.Params F Party) (I J : Finset Party) (hIJ : I ⊆ J)
     (hJ : J.card = params.threshold)
@@ -249,52 +239,6 @@ end ConcreteAIROM
 /-! ### Sharp Asymptotic `Filter.Eventually` `Negligible` Lifts -/
 
 section Asymptotic
-
-private theorem negligible_of_airom_thresh_bound {Salt G₀ : ℕ → Type}
-    [∀ n, Fintype (Salt n)] [∀ n, Fintype (G₀ n)]
-    {S polyQ : ℕ → ℕ} {eps_cdh : ℕ → ℝ≥0} {g : ℕ → Game}
-    (hpolyQ : PolynomiallyBounded polyQ)
-    (hSaltS : Negligible (fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)))
-    (hSalt : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (Salt n))
-    (hG₀ : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (G₀ n))
-    (hCdh : Negligible eps_cdh)
-    (hbound : ∀ᶠ n in Filter.atTop,
-      (Game.succProbability (g n) : ℝ) ≤
-        2 * ((((S n + (n + 1)) * polyQ n : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) +
-          1 / (Fintype.card (G₀ n) : ℝ) + (2 * polyQ n : ℝ) * (eps_cdh n : ℝ)) +
-          (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ))) :
-    Negligible (fun n => Game.succProbability (g n)) := by
-  let polyD : ℕ → ℕ := fun n => (n + 1) * polyQ n + 1
-  have hpolyD : PolynomiallyBounded polyD :=
-    ((PolynomiallyBounded.id.add (.const 1)).mul hpolyQ).add (.const 1)
-  have h2Q : PolynomiallyBounded (fun n => 2 * polyQ n) := (PolynomiallyBounded.const 2).mul hpolyQ
-  have hle : ∀ᶠ n in Filter.atTop,
-      (Game.succProbability (g n) : ℝ) ≤
-        2 * ((polyQ n : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) +
-          (polyD n : ℝ) / (2 : ℝ) ^ n + (((2 * polyQ n : ℕ) : ℝ) * (eps_cdh n : ℝ))) +
-          ((2 : ℝ) ^ (n + 1))⁻¹ := by
-    filter_upwards [hSalt, hG₀, hbound] with n hSaltn hG₀n hb
-    have hS' : (2 : ℝ) ^ n ≤ (Fintype.card (Salt n) : ℝ) := by exact_mod_cast hSaltn
-    have hG' : (2 : ℝ) ^ n ≤ (Fintype.card (G₀ n) : ℝ) := by exact_mod_cast hG₀n
-    have hPeq : (((S n + (n + 1)) * polyQ n : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) =
-        (polyQ n : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) +
-          (((n + 1) * polyQ n : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) := by
-      push_cast
-      ring
-    have hPsplit : (((S n + (n + 1)) * polyQ n : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) ≤
-        (polyQ n : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) +
-          (((n + 1) * polyQ n : ℕ) : ℝ) / (2 : ℝ) ^ n := hPeq ▸ by gcongr
-    have ht2 : 1 / (Fintype.card (G₀ n) : ℝ) ≤ 1 / (2 : ℝ) ^ n := by gcongr
-    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
-    have hD : (((n + 1) * polyQ n : ℕ) : ℝ) / (2 : ℝ) ^ n + 1 / (2 : ℝ) ^ n =
-        (polyD n : ℝ) / (2 : ℝ) ^ n := by
-      simp only [polyD, Nat.cast_add, Nat.cast_mul, Nat.cast_one]
-      ring
-    have h2c : ((2 * polyQ n : ℕ) : ℝ) = 2 * (polyQ n : ℝ) := by
-      simp [Nat.cast_mul]
-    rw [h2c]
-    linarith
-  negligible eventually hle
 
 variable {F Party G₀ G₁ Gₜ Salt M State : ℕ → Type}
   [∀ n, Field (F n)] [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)]
@@ -338,9 +282,12 @@ public theorem negligible_airom_saltedThresh_of_cdh_le {S q T : ℕ → ℕ} {ep
           (q n) (T n) O ((A n).online σ)) : ℝ) ≤ (eps_cdh n : ℝ)) :
     Negligible (fun n => Game.succProbability
       (saltedThreshGame (params n) (I n) (pair n) (g₁ n) (q n) (A n))) := by
-  refine negligible_of_airom_thresh_bound (Salt := Salt) (G₀ := G₀) (S := S)
+  have hCdh2 : Negligible (fun n => 2 * eps_cdh n) := by
+    have hle : ∀ n, 2 * eps_cdh n ≤ 2 * eps_cdh n := fun _ => le_rfl
+    negligible using hle
+  refine negligible_of_airom_fdh_bound (Salt := Salt) (X := G₀) (S := S)
     (polyQ := fun n => (q n + 1) * (T n + 1)) ((hq.add (.const 1)).mul (hT.add (.const 1)))
-    hSaltS hSalt hG₀ hCdh ?_
+    hSaltS hSalt hG₀ hCdh2 ?_
   filter_upwards [hCdhBound] with n hCdhn
   have hb := airom_saltedThresh_le_two_of_cdh_le (params n) (I n) (J n) (hIJ n) (hJ n) (g₀ n)
     (hg₀ n) (pair n) (g₁ n) (hpair n) (A n) (hA n)
@@ -348,13 +295,16 @@ public theorem negligible_airom_saltedThresh_of_cdh_le {S q T : ℕ → ℕ} {ep
     (by cast_linarith : ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * (((q n + 1) * (T n + 1) : ℕ) : ℝ) ≤
       (((S n + (n + 1)) * ((q n + 1) * (T n + 1)) : ℕ) : ℝ)) hCdhn
   have ht3 : (((q n + 1) * (2 * T n) : ℕ) : ℝ) * (eps_cdh n : ℝ) ≤
-      (2 * (((q n + 1) * (T n + 1) : ℕ) : ℝ)) * (eps_cdh n : ℝ) := by
-    refine mul_le_mul_of_nonneg_right ?_ (NNReal.coe_nonneg _)
+      (((q n + 1) * (T n + 1) : ℕ) : ℝ) * ((2 * eps_cdh n : ℝ≥0) : ℝ) := by
     have hnat : (q n + 1) * (2 * T n) ≤ 2 * ((q n + 1) * (T n + 1)) := by
       calc (q n + 1) * (2 * T n) = 2 * ((q n + 1) * T n) := by ring
         _ ≤ 2 * ((q n + 1) * (T n + 1)) :=
           Nat.mul_le_mul_left 2 (Nat.mul_le_mul_left (q n + 1) (Nat.le_succ _))
-    exact_mod_cast hnat
+    have hcast : (((q n + 1) * (2 * T n) : ℕ) : ℝ) ≤ (2 * ((q n + 1) * (T n + 1) : ℕ) : ℝ) := by
+      exact_mod_cast hnat
+    have hmul := mul_le_mul_of_nonneg_right hcast (NNReal.coe_nonneg (eps_cdh n))
+    push_cast at hmul ⊢
+    linarith
   linarith
 
 /-- Intermediate reduction step (not a standalone computational security theorem): after
@@ -387,7 +337,7 @@ public theorem negligible_airom_saltedThreshKoa_of_cdh_le {S T : ℕ → ℕ} {e
           (T n) O ((A n).online σ)) : ℝ) ≤ (eps_cdh n : ℝ)) :
     Negligible (fun n => Game.succProbability
       (saltedThreshKoaGame (params n) (I n) (pair n) (g₁ n) (A n))) := by
-  refine negligible_of_airom_thresh_bound (Salt := Salt) (G₀ := G₀) (S := S)
+  refine negligible_of_airom_fdh_bound (Salt := Salt) (X := G₀) (S := S)
     (polyQ := fun n => T n + 1) (hT.add (.const 1)) hSaltS hSalt hG₀ hCdh ?_
   filter_upwards [hCdhBound] with n hCdhn
   have hb := airom_saltedThreshKoa_le_two_of_cdh_le (params n) (I n) (J n) (hIJ n) (hJ n) (g₀ n)
@@ -395,10 +345,9 @@ public theorem negligible_airom_saltedThreshKoa_of_cdh_le {S T : ℕ → ℕ} {e
     (by positivity : (0 : ℝ) < ((n + 1 : ℕ) : ℝ))
     (by cast_linarith : ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((T n + 1 : ℕ) : ℝ) ≤
       (((S n + (n + 1)) * (T n + 1) : ℕ) : ℝ)) hCdhn
-  have ht3 : (T n : ℝ) * (eps_cdh n : ℝ) ≤ (2 * ((T n + 1 : ℕ) : ℝ)) * (eps_cdh n : ℝ) := by
-    refine mul_le_mul_of_nonneg_right ?_ (NNReal.coe_nonneg _)
-    have hnat : T n ≤ 2 * (T n + 1) := by omega
-    exact_mod_cast hnat
+  have ht3 : (T n : ℝ) * (eps_cdh n : ℝ) ≤ ((T n + 1 : ℕ) : ℝ) * (eps_cdh n : ℝ) := by
+    gcongr
+    exact Nat.le_succ _
   linarith
 
 end Asymptotic

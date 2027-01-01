@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdSig.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdSig.Bounds
+import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -51,11 +52,6 @@ namespace Cslib.Crypto.AIROM.SaltedThresholdSig
 open Cslib.Probability Cslib.ProbOracleComp
 open Cslib.Crypto.Protocols.SecretSharing
 
-private noncomputable def unsaltedElemEmb {G₀ : Type} [Fintype G₀] {S : ℕ}
-    (hS : Fintype.card G₀ ≤ 2 ^ S) : G₀ ↪ BitString S :=
-  open scoped Classical in
-  Classical.choice (Function.Embedding.nonempty_of_card_le (by simpa [BitString] using hS))
-
 private noncomputable def recoverDlog (F : Type) {G₁ : Type} [Zero F] [SMul F G₁] (g₁ pk : G₁) :
     F :=
   @Function.invFun F G₁ ⟨0⟩ (fun k : F => k • g₁) pk
@@ -73,10 +69,10 @@ public noncomputable def unsaltedThreshForgeAdversary {F Party G₀ G₁ M State
     (params : Shamir.Params F Party) (I : Finset Party) (g₁ : G₁) (m0 : M) {S : ℕ}
     (hS : Fintype.card G₀ ≤ 2 ^ S) :
     SaltedThreshAdversary F Party G₁ Unit M G₀ State params I S where
-  preprocess H := unsaltedElemEmb hS (H ((), m0))
+  preprocess H := BitString.fintypeEncodingOfCardLe G₀ hS (H ((), m0))
   online σ c :=
     open scoped Classical in
-    let h0 : G₀ := Function.invFun (unsaltedElemEmb hS) σ
+    let h0 : G₀ := Function.invFun (BitString.fintypeEncodingOfCardLe G₀ hS) σ
     pure (.forge m0 ⟨(), recoverDlog F g₁ (c.commit 0) • h0⟩)
 
 /-- Zero-RO-query key-only (`EUF-KOA`) preprocessing adversary against unsalted (`Salt = Unit`)
@@ -86,10 +82,10 @@ public noncomputable def unsaltedThreshKoaForgeAdversary {F Party G₀ G₁ M : 
     (params : Shamir.Params F Party) (I : Finset Party) (g₁ : G₁) (m0 : M) {S : ℕ}
     (hS : Fintype.card G₀ ≤ 2 ^ S) :
     SaltedThreshKoaAdversary F Party G₁ Unit M G₀ params I S where
-  preprocess H := unsaltedElemEmb hS (H ((), m0))
+  preprocess H := BitString.fintypeEncodingOfCardLe G₀ hS (H ((), m0))
   online σ c :=
     open scoped Classical in
-    let h0 : G₀ := Function.invFun (unsaltedElemEmb hS) σ
+    let h0 : G₀ := Function.invFun (BitString.fintypeEncodingOfCardLe G₀ hS) σ
     pure (m0, ⟨(), recoverDlog F g₁ (c.commit 0) • h0⟩)
 
 /-- `unsaltedThreshForgeAdversary` makes zero online random-oracle queries. -/
@@ -136,8 +132,10 @@ public theorem succProbability_unsaltedThreshForgeAdversary_eq_one
     refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun () _ => ?_).trans
       (PMF.bind_const _ _)
     rw [saltedThreshLoop]
-    have hinv : Function.invFun (unsaltedElemEmb hS) (unsaltedElemEmb hS (H ((), m0))) =
-        H ((), m0) := Function.leftInverse_invFun (unsaltedElemEmb hS).injective _
+    have hinv : Function.invFun (BitString.fintypeEncodingOfCardLe G₀ hS)
+        (BitString.fintypeEncodingOfCardLe G₀ hS (H ((), m0))) =
+        H ((), m0) :=
+      Function.leftInverse_invFun (BitString.fintypeEncodingOfCardLe G₀ hS).injective _
     have hpair : pair (recoverDlog F g₁ ((sk : F) • g₁) • H ((), m0)) g₁ =
         pair (H ((), m0)) ((sk : F) • g₁) := by
       rw [LinearMap.map_smul₂, ← map_smul, recoverDlog_smul]
@@ -175,8 +173,10 @@ public theorem succProbability_unsaltedThreshKoaForgeAdversary_eq_one
       (PMF.bind_const _ _)
     refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun () _ => ?_).trans
       (PMF.bind_const _ _)
-    have hinv : Function.invFun (unsaltedElemEmb hS) (unsaltedElemEmb hS (H ((), m0))) =
-        H ((), m0) := Function.leftInverse_invFun (unsaltedElemEmb hS).injective _
+    have hinv : Function.invFun (BitString.fintypeEncodingOfCardLe G₀ hS)
+        (BitString.fintypeEncodingOfCardLe G₀ hS (H ((), m0))) =
+        H ((), m0) :=
+      Function.leftInverse_invFun (BitString.fintypeEncodingOfCardLe G₀ hS).injective _
     have hpair : pair (recoverDlog F g₁ ((sk : F) • g₁) • H ((), m0)) g₁ =
         pair (H ((), m0)) ((sk : F) • g₁) := by
       rw [LinearMap.map_smul₂, ← map_smul, recoverDlog_smul]
@@ -234,20 +234,5 @@ public theorem salted_vs_unsalted_threshold_sig_separation :
       norm_num
     rw [hSalt, hZ, h2pow] at h
     exact lt_of_le_of_lt h (by norm_num)
-
-/-! ### Non-Vacuity Witness -/
-
-private example :
-    haveI : Fact (Nat.Prime 17) := ⟨by decide⟩
-    let params := Shamir.zmodShamirParams (t := 1) (k := 3) (p := 17) (by decide) (by decide)
-    let I : Finset (Fin 3) := {0}
-    let pair := LinearMap.mul (ZMod 17) (ZMod 17)
-    (∃ (hS : Fintype.card (ZMod 17) ≤ 2 ^ 5),
-      (unsaltedThreshForgeAdversary (M := BitString 8) (State := Unit) params I (1 : ZMod 17)
-        (fun _ => false) hS).IsQueryBounded 0 ∧
-      Game.succProbability (saltedThreshGame (Salt := Unit) params I pair (1 : ZMod 17) 1
-        (unsaltedThreshForgeAdversary (M := BitString 8) (State := Unit) params I (1 : ZMod 17)
-          (fun _ => false) hS)) = 1) :=
-  salted_vs_unsalted_threshold_sig_separation.1
 
 end Cslib.Crypto.AIROM.SaltedThresholdSig

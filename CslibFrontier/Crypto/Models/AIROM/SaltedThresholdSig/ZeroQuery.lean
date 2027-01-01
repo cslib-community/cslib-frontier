@@ -19,7 +19,7 @@ import Mathlib.Tactic.Positivity
 
 Proves the unconditional `T = 0` `BF-ROM` unforgeability bound
 `P / |Salt| + 1 / |G0|` for adaptive `q`-partial-signing-query salted threshold signatures via
-`ProbOracleComp.runWith_of_isQueryBounded_zero` and `SaltedSlice.cylinderAcc_blindMacLoop_le`.
+`ProbOracleComp.eval_run_eq_of_isQueryBounded_zero` and `SaltedSlice.cylinderAcc_blindMacLoop_le`.
 Used by `CslibFrontier.Crypto.Models.AIROM.SaltedThresholdSig.Reduction` to discharge the `T = 0`
 boundary cleanly without any co-CDH term.
 
@@ -32,6 +32,7 @@ boundary cleanly without any co-CDH term.
 namespace Cslib.Crypto.AIROM.SaltedThresholdSig
 
 open Cslib.Probability Cslib.ProbOracleComp
+open Cslib.Crypto.AIROM.SaltedFDH
 open Cslib.Crypto.Protocols.SecretSharing
 open scoped NNReal ENNReal Probability
 
@@ -42,42 +43,6 @@ variable {F Party G₀ G₁ Gₜ Salt M State : Type}
   [AddCommGroup G₀] [Module F G₀]
   [AddCommGroup G₁] [Module F G₁]
   [AddCommGroup Gₜ] [Module F Gₜ]
-
-private def plantSlice [DecidableEq Salt] (a : Salt) (H0 : Salt × M → G₀) (h : M → G₀) :
-    Salt × M → G₀ :=
-  fun (a', m') => if a' = a then h m' else H0 (a', m')
-
-omit [AddCommGroup G₀] in
-private theorem extend_eq_plantSlice [DecidableEq Salt] (a : Salt) (H0 : Salt × M → G₀)
-    (h : M → G₀) :
-    Function.extend (fun m : M => (a, m)) h H0 = plantSlice a H0 h := by
-  funext ⟨a', m'⟩
-  by_cases ha : a' = a
-  · subst ha
-    have hinj : Function.Injective (fun m : M => (a', m)) := fun _ _ hm => by simpa using hm
-    simp [plantSlice, hinj.extend_apply]
-  · have hnot : ¬ ∃ m : M, (a, m) = (a', m') := by
-      rintro ⟨_, hm⟩
-      cases hm
-      exact ha rfl
-    simp [plantSlice, ha, Function.extend_apply' _ _ _ hnot]
-
-private theorem eval_run_eq_of_isQueryBounded_zero {D R α : Type}
-    {p : ProbOracleComp (fun _ : D => R) α} (hp : p.IsQueryBounded 0) (H₁ H₂ : D → R) :
-    ProbComp.eval (p.run fun x => pure (H₁ x)) = ProbComp.eval (p.run fun x => pure (H₂ x)) := by
-  have h := congrArg (PMF.map Prod.fst) <| runWith_of_isQueryBounded_zero
-    (fun q (_ : Unit) => PMF.pure (H₁ q, ())) (fun q (_ : Unit) => PMF.pure (H₂ q, ())) hp ()
-  have hlift (H : D → R) :
-      (runWith (fun q (_ : Unit) => PMF.pure (H q, ())) p ()).map Prod.fst =
-        ProbComp.eval (p.run fun x => pure (H x)) := by
-    have hO : (fun q (_ : Unit) => PMF.pure (H q, ())) =
-        (fun q s => ProbComp.eval ((StateT.lift (pure (H q)) : StateT Unit ProbComp R) s)) := by
-      funext q ⟨⟩
-      change PMF.pure (H q, ()) = ProbComp.eval (pure (H q) >>= fun r => pure (r, ()))
-      rw [pure_bind, ProbComp.eval_pure]
-    rw [hO, ← eval_runState, runState_lift, ProbComp.eval_map, PMF.map_comp]
-    exact PMF.map_id _
-  rwa [hlift H₁, hlift H₂] at h
 
 private noncomputable def blindThreshStep (params : Shamir.Params F Party) (I : Finset Party)
     (g₁ : G₁) (sk : Fˣ) (r : Shamir.Randomness params) (a : Salt) (H0 : Salt × M → G₀)

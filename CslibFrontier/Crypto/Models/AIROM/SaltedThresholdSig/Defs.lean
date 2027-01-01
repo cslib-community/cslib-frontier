@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
 public import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Defs
-public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Feldman
+public import CslibFrontier.Crypto.Protocols.Threshold.BLS.Algebraic
 public import CslibFrontier.Crypto.Protocols.ThresholdPRF
 
 /-!
@@ -61,11 +61,9 @@ a valid full signature, while any static corrupt coalition `I` of `< t` signers 
 * `Cslib.Crypto.AIROM.SaltedThresholdSig.isQueryBounded_saltedThreshExp`,
   `Cslib.Crypto.AIROM.SaltedThresholdSig.isQueryBounded_saltedThreshKoaExp`: experiment query
   bounds.
-* `Cslib.Crypto.AIROM.SaltedThresholdSig.saltedThreshCDHGame_zero_queries`,
-  `Cslib.Crypto.AIROM.SaltedThresholdSig.saltedThreshKoaCDHGame_zero_queries`,
-  `Cslib.Crypto.AIROM.SaltedThresholdSig.succProbability_saltedThreshCDHGame_const`,
-  `Cslib.Crypto.AIROM.SaltedThresholdSig.succProbability_saltedThreshKoaCDHGame_const`: zero-query
-  and trapdoor-free constant-adversary sanity checks (`1 / |G0|`).
+* `Cslib.Crypto.AIROM.SaltedThresholdSig.succProbability_saltedThreshCDHGame_const`,
+  `Cslib.Crypto.AIROM.SaltedThresholdSig.succProbability_saltedThreshKoaCDHGame_const`:
+  trapdoor-free constant-adversary sanity checks (`1 / |G0|`).
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedThresholdSig
@@ -73,6 +71,7 @@ namespace Cslib.Crypto.AIROM.SaltedThresholdSig
 open Cslib.Probability Cslib.ProbOracleComp
 open Cslib.Crypto.AIROM.SaltedFDH
 open Cslib.Crypto.Protocols.SecretSharing
+open Cslib.Crypto.Protocols.Threshold
 open Cslib.Crypto.Protocols.ThresholdPRF
 open scoped ENNReal
 
@@ -162,21 +161,20 @@ variable {F Party G₀ G₁ Gₜ Salt M : Type}
   share • H (a, m)
 
 /-- Lagrange aggregation of coalition `S`'s partial signatures `partials : S -> G0` at `0` using
-`Shamir.combine`. -/
+`Threshold.BLS.aggregateSig`. -/
 @[expose] public noncomputable def saltedThreshCombine (params : Shamir.Params F Party)
     (S : Finset Party) (a : Salt) (partials : S → G₀) : SaltedThreshSig Salt G₀ :=
-  open scoped Classical in
-  ⟨a, Shamir.combine params S fun p => if hp : p ∈ S then partials ⟨p, hp⟩ else 0⟩
+  ⟨a, BLS.aggregateSig params S partials⟩
 
 /-- Partial signature verification against per-party verification key `vk : G1`: accepts iff
-`pair partialSig g1 = pair (H (a, m)) vk`. -/
+`Threshold.BLS.verifySig pair g1 vk (H (a, m)) partialSig`. -/
 @[expose] public def saltedThreshVerifyPartial [DecidableEq Gₜ]
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁) (H : Salt × M → G₀)
     (vk : G₁) (a : Salt) (m : M) (partialSig : G₀) : Bool :=
   decide (pair partialSig g₁ = pair (H (a, m)) vk)
 
 /-- Full threshold signature verification against master public key `pk : G1` and public salt `a`:
-accepts iff `sig.salt = a` and `pair sig.elem g1 = pair (H (a, m)) pk`. -/
+accepts iff `sig.salt = a` and `Threshold.BLS.verifySig pair g1 pk (H (a, m)) sig.elem`. -/
 @[expose] public def saltedThreshVerify [DecidableEq Salt] [DecidableEq Gₜ]
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁) (H : Salt × M → G₀)
     (pk : G₁) (a : Salt) (m : M) (sig : SaltedThreshSig Salt G₀) : Bool :=
@@ -192,8 +190,8 @@ its Feldman public verification key `Feldman.evalCommit (Feldman.commit params g
     saltedThreshVerifyPartial pair g₁ H
       (Shamir.Feldman.evalCommit (Shamir.Feldman.commit params g₁ r sk) (params.point i)) a m
       (saltedThreshPartialSign H (Shamir.share params r sk i) a m) = true := by
-  rw [saltedThreshVerifyPartial, saltedThreshPartialSign, decide_eq_true_eq,
-    Shamir.Feldman.evalCommit_commit, LinearMap.map_smul₂, map_smul]
+  rw [saltedThreshVerifyPartial, saltedThreshPartialSign, decide_eq_true_eq]
+  exact BLS.verifySig_honest pair g₁ params r sk i (H (a, m))
 
 /-- **Exact Lagrange Aggregation and Verification Correctness.** Combining honest partial
 signatures from any authorized coalition `S` (`params.threshold + 1 <= S.card`) via Lagrange
@@ -206,15 +204,10 @@ public theorem verify_combine_partialSign [DecidableEq Salt] [DecidableEq Gₜ]
     saltedThreshVerify pair g₁ H (Shamir.Feldman.commit params g₁ r sk 0) a m
       (saltedThreshCombine params S a fun i =>
         saltedThreshPartialSign H (Shamir.share params r sk i.val) a m) = true := by
-  have hagg : (saltedThreshCombine params S a fun i =>
-      saltedThreshPartialSign H (Shamir.share params r sk i.val) a m).elem = sk • H (a, m) := by
-    rw [saltedThreshCombine, Shamir.combine]
-    refine (Finset.sum_congr rfl fun i _ => ?_).trans
-      (Shamir.sum_lagrangeWeightAtZero_smul_share_smul params r sk hS (H (a, m)))
-    simp only [i.property, ↓reduceDIte, saltedThreshPartialSign]
-  rw [saltedThreshVerify, decide_eq_true_eq, hagg, Shamir.Feldman.commit_zero,
-    LinearMap.map_smul₂, map_smul]
-  exact ⟨rfl, rfl⟩
+  simp only [saltedThreshVerify, saltedThreshCombine, decide_eq_true_eq, true_and]
+  exact BLS.verifySig_aggregateSig pair g₁ params (Shamir.Feldman.commit params g₁ r sk) hS
+    (H (a, m)) (fun i => saltedThreshPartialSign H (Shamir.share params r sk i.val) a m)
+    fun i => BLS.verifySig_honest pair g₁ params r sk i.val (H (a, m))
 
 /-- **Unconditional Algebraic Robustness.** For any commitment vector `C` (even without an honest
 dealing) and any authorized coalition `S`, aggregating verified partial signatures always produces
@@ -226,25 +219,9 @@ public theorem verify_combine_of_verifyPartial [DecidableEq Salt] [DecidableEq G
     (hver : ∀ i : S, saltedThreshVerifyPartial pair g₁ H
       (Shamir.Feldman.evalCommit C (params.point i.val)) a m (partials i) = true) :
     saltedThreshVerify pair g₁ H (C 0) a m (saltedThreshCombine params S a partials) = true := by
-  classical
-  simp only [saltedThreshVerify, saltedThreshCombine, Shamir.combine, decide_eq_true_eq, true_and]
-  rw [map_sum, LinearMap.sum_apply]
-  calc ∑ i : S, pair (Shamir.Polynomial.lagrangeWeightAtZero (fun j : S => params.point j.val) i •
-        if hp : i.val ∈ S then partials ⟨i.val, hp⟩ else 0) g₁
-      = ∑ i : S, Shamir.Polynomial.lagrangeWeightAtZero (fun j : S => params.point j.val) i •
-          pair (H (a, m)) (Shamir.Feldman.evalCommit C (params.point i.val)) :=
-        Finset.sum_congr rfl fun i _ => by
-          have hi : pair (partials i) g₁ =
-              pair (H (a, m)) (Shamir.Feldman.evalCommit C (params.point i.val)) := by
-            simpa [saltedThreshVerifyPartial] using hver i
-          simp only [i.property, ↓reduceDIte, LinearMap.map_smul₂, hi]
-    _ = pair (H (a, m)) (∑ i : S,
-          Shamir.Polynomial.lagrangeWeightAtZero (fun j : S => params.point j.val) i •
-            Shamir.Feldman.evalCommit C (params.point i.val)) := by
-        rw [map_sum]
-        exact Finset.sum_congr rfl fun _ _ => (map_smul ..).symm
-    _ = pair (H (a, m)) (C 0) := by
-        rw [← Shamir.Feldman.commit_zero_eq_sum_lagrangeWeightAtZero_smul_evalCommit params C hS]
+  simp only [saltedThreshVerify, saltedThreshCombine, decide_eq_true_eq, true_and]
+  exact BLS.verifySig_aggregateSig pair g₁ params C hS (H (a, m)) partials
+    fun i => by simpa [saltedThreshVerifyPartial, BLS.verifySig] using hver i
 
 /-- **Cross-Coalition Signature Uniqueness.** When `sigma |-> pair sigma g1` is injective, any two
 authorized coalitions `S1` and `S2` with verified partial signatures against the same commitment
@@ -261,21 +238,11 @@ public theorem combine_eq_of_verifyPartial_two [DecidableEq Gₜ]
     (hver₂ : ∀ i : S₂, saltedThreshVerifyPartial pair g₁ H
       (Shamir.Feldman.evalCommit C (params.point i.val)) a m (partials₂ i) = true) :
     saltedThreshCombine params S₁ a partials₁ = saltedThreshCombine params S₂ a partials₂ := by
-  classical
-  have h1 := verify_combine_of_verifyPartial pair g₁ params H C hS₁ a m partials₁ hver₁
-  have h2 := verify_combine_of_verifyPartial pair g₁ params H C hS₂ a m partials₂ hver₂
-  simp only [saltedThreshVerify, decide_eq_true_eq] at h1 h2
-  have helem : (saltedThreshCombine params S₁ a partials₁).elem =
-      (saltedThreshCombine params S₂ a partials₂).elem := hpair (h1.2.trans h2.2.symm)
-  cases hsig₁ : saltedThreshCombine params S₁ a partials₁
-  cases hsig₂ : saltedThreshCombine params S₂ a partials₂
-  simp only [hsig₁, hsig₂] at helem
-  have hs₁ : (saltedThreshCombine params S₁ a partials₁).salt = a := rfl
-  have hs₂ : (saltedThreshCombine params S₂ a partials₂).salt = a := rfl
-  simp only [hsig₁] at hs₁
-  simp only [hsig₂] at hs₂
-  subst hs₁ hs₂ helem
-  rfl
+  have helem : BLS.aggregateSig params S₁ partials₁ = BLS.aggregateSig params S₂ partials₂ :=
+    BLS.aggregateSig_eq_of_verifySig_two hpair params C hS₁ hS₂ (H (a, m)) partials₁ partials₂
+      (fun i => by simpa [saltedThreshVerifyPartial, BLS.verifySig] using hver₁ i)
+      (fun i => by simpa [saltedThreshVerifyPartial, BLS.verifySig] using hver₂ i)
+  simp [saltedThreshCombine, helem]
 
 end Scheme
 
