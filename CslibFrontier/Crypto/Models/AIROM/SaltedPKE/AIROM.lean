@@ -7,8 +7,11 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedPKE.BFROM
-import CslibFrontier.Crypto.Models.AIROM.PolyNegligible
+public import CslibFrontier.Crypto.Models.AIROM.SaltedPKE.Defs
+public import CslibFrontier.Crypto.Negligible
+import CslibFrontier.Crypto.Models.AIROM.PolyLift
+import CslibFrontier.Crypto.Models.AIROM.SaltedPKE.BFROM
+import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -177,35 +180,15 @@ public theorem negligible_airom_saltedPKERealIdeal
     Negligible fun n =>
       Game.advantage (saltedPKERealGame (pkGen n) (f n) (A n))
         (saltedPKEIdealGame (pkGen n) (f n) (A n)) := by
-  refine negligible_of_airom_poly (tExp := fun n => 2 * T n) (c := 1) (by fun_prop) hSR hε
-    (fun d => ?_) (fun d => ?_)
-  · filter_upwards [hHit d] with n hHitn hS0
-    have hstep {s : ℕ} (hs : s = 0)
-        (An : SaltedPKEAdversary (Salt n) (PK n) (R n) (C n) (State n) (BitString (mLen n))
-          (mLen n) s)
-        (hH : ∀ (O : BitFixingOracle (SaltedPKEDomain (Salt n) (PK n) (R n)) (BitString (mLen n))
-            ((n + 1) ^ (d + 1) * (s + n + 1) * (2 * T n + 1))) (σ : BitString s),
-          Game.succProbability (bfromGame O (saltedPKEHitExperiment (pkGen n) (f n))
-            (An.online σ)) ≤ ε d n) :
-        (Game.advantage (saltedPKERealGame (pkGen n) (f n) An)
-          (saltedPKEIdealGame (pkGen n) (f n) An) : ℝ) ≤ (1 : ℝ≥0) * (ε d n : ℝ) := by
-      subst hs
-      let v₀ : SaltedPKEDomain (Salt n) (PK n) (R n) → BitString (mLen n) := fun _ _ => false
-      let O₀ : BitFixingOracle (SaltedPKEDomain (Salt n) (PK n) (R n)) (BitString (mLen n)) 0 :=
-        ⟨∅, le_rfl, v₀⟩
-      have hb := bfrom_saltedPKERealIdeal_le O₀ (pkGen n) (f n) (An.online fun _ => false)
-      rw [saltedPKERealGame, saltedPKEIdealGame,
-        airomGame_zero_advice_eq_bfromGame (P := 0) _ An v₀ (fun _ => false),
-        airomGame_zero_advice_eq_bfromGame (P := 0) _ An v₀ (fun _ => false)]
-      have hh := NNReal.coe_le_coe.mpr (hH ⟨∅, Nat.zero_le _, v₀⟩ fun _ => false)
-      simp only [O₀, bfromGame, evalAgainstOracle, BitFixingOracle.toPMF_empty_eq_uniformOracle,
-        Nat.cast_zero, zero_div, zero_add] at hb hh ⊢
-      simpa only [NNReal.coe_one, one_mul] using hb.trans hh
-    exact hstep hS0 (A n) hHitn
+  refine negligible_of_airom_poly (T_exp := fun n => 2 * T n + 1) (c := 1) (by fun_prop)
+    (fun _ => Nat.succ_pos _) hSR hε (fun d => ?_) (fun d => ?_)
+  · filter_upwards [hHit d] with n hHitn
+    exact advantage_airomGame_le_of_advice_eq_zero (fun O B => by
+      simpa using bfrom_saltedPKERealIdeal_le O (pkGen n) (f n) B) (A n) hHitn
   · filter_upwards [hA, hHit d] with n hAn hHitn _
     have hP : 1 ≤ (n + 1) ^ (d + 1) * (S n + n + 1) * (2 * T n + 1) :=
       Nat.succ_le_of_lt (by positivity)
-    simpa only [NNReal.coe_one, one_mul] using
+    simpa only [NNReal.coe_one, one_mul, NNReal.coe_mul, NNReal.coe_natCast] using
       airom_saltedPKERealIdeal_le (pkGen n) (f n) (A n) hAn hP
         (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) fun O σ => NNReal.coe_le_coe.mpr (hHitn O σ)
 
@@ -250,35 +233,15 @@ public theorem negligible_airom_saltedPKELR
     Negligible fun n =>
       Game.advantage (saltedPKELRGame (pkGen n) (f n) false (A n))
         (saltedPKELRGame (pkGen n) (f n) true (A n)) := by
-  refine negligible_of_airom_poly (tExp := fun n => 2 * T n) (c := 2) (by fun_prop) hSR hε
-    (fun d => ?_) (fun d => ?_)
-  · filter_upwards [hHit d] with n hHitn hS0
-    have hstep {s : ℕ} (hs : s = 0)
-        (An : SaltedPKEAdversary (Salt n) (PK n) (R n) (C n) (State n)
-          (BitString (mLen n) × BitString (mLen n)) (mLen n) s)
-        (hH : ∀ (O : BitFixingOracle (SaltedPKEDomain (Salt n) (PK n) (R n)) (BitString (mLen n))
-            ((n + 1) ^ (d + 1) * (s + n + 1) * (2 * T n + 1))) (σ : BitString s),
-          Game.succProbability (bfromGame O (saltedPKEHitExperiment (pkGen n) (f n))
-            (An.online σ)) ≤ ε d n) :
-        (Game.advantage (saltedPKELRGame (pkGen n) (f n) false An)
-          (saltedPKELRGame (pkGen n) (f n) true An) : ℝ) ≤ (2 : ℝ≥0) * (ε d n : ℝ) := by
-      subst hs
-      let v₀ : SaltedPKEDomain (Salt n) (PK n) (R n) → BitString (mLen n) := fun _ _ => false
-      let O₀ : BitFixingOracle (SaltedPKEDomain (Salt n) (PK n) (R n)) (BitString (mLen n)) 0 :=
-        ⟨∅, le_rfl, v₀⟩
-      have hb := bfrom_saltedPKELR_le O₀ (pkGen n) (f n) (An.online fun _ => false)
-      rw [saltedPKELRGame, saltedPKELRGame,
-        airomGame_zero_advice_eq_bfromGame (P := 0) _ An v₀ (fun _ => false),
-        airomGame_zero_advice_eq_bfromGame (P := 0) _ An v₀ (fun _ => false)]
-      have hh := NNReal.coe_le_coe.mpr (hH ⟨∅, Nat.zero_le _, v₀⟩ fun _ => false)
-      simp only [O₀, bfromGame, evalAgainstOracle, BitFixingOracle.toPMF_empty_eq_uniformOracle,
-        Nat.cast_zero, zero_div, zero_add] at hb hh ⊢
-      simpa only [NNReal.coe_ofNat] using hb.trans (mul_le_mul_of_nonneg_left hh zero_le_two)
-    exact hstep hS0 (A n) hHitn
+  refine negligible_of_airom_poly (T_exp := fun n => 2 * T n + 1) (c := 2) (by fun_prop)
+    (fun _ => Nat.succ_pos _) hSR hε (fun d => ?_) (fun d => ?_)
+  · filter_upwards [hHit d] with n hHitn
+    exact advantage_airomGame_le_of_advice_eq_zero (fun O B => by
+      simpa using bfrom_saltedPKELR_le O (pkGen n) (f n) B) (A n) hHitn
   · filter_upwards [hA, hHit d] with n hAn hHitn _
     have hP : 1 ≤ (n + 1) ^ (d + 1) * (S n + n + 1) * (2 * T n + 1) :=
       Nat.succ_le_of_lt (by positivity)
-    simpa only [NNReal.coe_ofNat] using
+    simpa only [NNReal.coe_ofNat, NNReal.coe_mul, NNReal.coe_natCast] using
       airom_saltedPKELR_le (pkGen n) (f n) (A n) hAn hP
         (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) fun O σ => NNReal.coe_le_coe.mpr (hHitn O σ)
 
