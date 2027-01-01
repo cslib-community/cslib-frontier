@@ -319,7 +319,8 @@ private theorem thirdTypedPushAttestProtocol_acceptProb (κ : ℕ) :
       (ProbComp.unifFin 2).eval.bind (fun j : Fin 3 => PMF.pure (decide (j.val = 0))) := by
     rw [PlainAttestProtocol.acceptGame]
     simp only [keyGenPrefixComp, attestTailComp, thirdTypedPushAttestProtocol, runDirectSchedTrace,
-      pure_bind, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+      UC.runDirectSchedTrace, UC.runDirectSched, pure_bind, ProbComp.eval_bind,
+      ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
     refine congrArg (PMF.bind _) (funext fun j => ?_)
     fin_cases j <;> simp
   rw [PlainAttestProtocol.acceptProb, h, Game.succProbability, PMF.bind_apply,
@@ -342,7 +343,8 @@ private example :
       (fun _ => []) (fun _ => []) (fun _ => []) (fun _ => []) (fun _ => [])
       (fun _ => []) (fun _ => []) 0 [] (by decide),
     PlainAttestProtocol.acceptGame]
-  simp [keyGenPrefixComp, attestTailComp, statelessTypedPushAttestProtocol, runDirectSchedTrace]
+  simp [keyGenPrefixComp, attestTailComp, statelessTypedPushAttestProtocol, runDirectSchedTrace,
+    UC.runDirectSchedTrace, UC.runDirectSched]
 
 -- Closed concrete `ucTypedPushGame` refutation on fractional `thirdTypedPushAttestProtocol`
 -- (`0 < 1/3 < 1`, `eps = 1/4 < 1/3`, `fuelR = 17 = ucPullBridgeFuel 4 1`, arbitrary `S`, `fuelI`).

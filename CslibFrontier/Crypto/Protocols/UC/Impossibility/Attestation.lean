@@ -7,7 +7,6 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.Attestation.RealExec
 import CslibFrontier.Crypto.Game.AttackReplay
 import CslibFrontier.Crypto.Game.Eval
@@ -35,10 +34,10 @@ public network transcript `tau`) and reads `pollParams`, then never activates re
 `install` or `attest`. Instead, it reconstructs a deterministic host state `chooseHost kappa tau
 pk hk` and locally simulates platform `0` (`install`, `attest`, `attestSched`, `pollQuote`,
 `verifySched`) against real verifier `1` over the unauthenticated network queries `deliverTo1` and
-`step1To0`. Because `P.init0` and `P.init1` are independent, `keyGenPrefixComp` factors
-conditionally on `tau` (`eval_keyGenPrefixComp_toNNReal_eq_mul`), and the zero-query Bayes-optimal
-reconstruction `optimalHostState` (`optForgeAttestEnv`) achieves forgery probability at least
-`P.acceptProb` (`acceptProb_le_forgeProb_optimalHostState`).
+`step1To0`. Because `P.init0` and `P.init1` are independent, `runDirectSchedTrace` and
+`keyGenPrefixComp` factor conditionally on `tau` (`eval_runDirectSchedTrace_eq_mul`), and the
+zero-query Bayes-optimal reconstruction `optimalHostState` (`optForgeAttestEnv`) achieves forgery
+probability at least `P.acceptProb` (`acceptProb_le_forgeProb_optimalHostState`).
 
 In the ideal execution against `fplatQuoteWith checkEpoch` at `C = empty`, because honest party `0`
 never receives `attest` (and `0` is not in `empty`), `pendingAttest = none` and `quoteLog = []`
@@ -66,7 +65,7 @@ zero extra calls).
   (`isExtQueryBounded_forgeAttestEnv`).
 - Simulators receive the static corruption set `C` (here `C = empty`) and are fixed before the
   environment is chosen; environment-dependent simulators are not covered.
-- `PlainAttestProtocol.toProtocol` never overwrites an honest party's local I/O output.
+- `TwoPartyPlainProtocol.toProtocol` never overwrites an honest party's local I/O output.
 - The asymptotic impossibility `not_realizes_fplatQuoteWith` uses sharp `not Negligible`
   completeness and eventual query/schedule bounds (dropping unused `send0`/`recv0` handler bounds
   for empty schedules).
@@ -104,171 +103,58 @@ open scoped NNReal ENNReal
 
 /-! ### Ideal-world zero forgery against `fplatQuoteWith` -/
 
-private structure AttestPreForgeInv (s : AttestState) : Prop where
-  honest : s.platformCorrupt = false
-  noPendingAttest : s.pendingAttest = none
-  emptyQuoteLog : s.quoteLog = []
-  noPendingVerify : s.pendingVerify = none
-  noVerifyOut : s.verifyOut = none
+private def unquotedInv (s : AttestState) : Prop :=
+  s.platformCorrupt = false ∧ s.pendingAttest = none ∧ s.quoteLog = [] ∧
+    (∀ req, s.pendingVerify = some req → s.params = some (req.pk, req.hk)) ∧
+    s.verifyOut ≠ some true
 
-private structure AttestPostVerifyInv (pk hk : List Bool) (s : AttestState) : Prop where
-  honest : s.platformCorrupt = false
-  paramsEq : s.params = some (pk, hk)
-  noPendingAttest : s.pendingAttest = none
-  emptyQuoteLog : s.quoteLog = []
-  pendingReqParams : ∀ req, s.pendingVerify = some req → req.pk = pk ∧ req.hk = hk
-  noTrueVerifyOut : s.verifyOut ≠ some true
-
-private theorem AttestPreForgeInv.onBackdoor {s : AttestState} (hs : AttestPreForgeInv s)
-    (q : AttestBackQ) :
-    AttestPreForgeInv (fplatQuoteOnBackdoor q s).2 ∧
-      ∀ pk hk, s.params = some (pk, hk) → (fplatQuoteOnBackdoor q s).2.params = some (pk, hk) := by
+private theorem fplatQuote_backdoor_preserves (q : AttestBackQ) (s : AttestState)
+    (h : unquotedInv s) :
+    unquotedInv (fplatQuoteOnBackdoor q s).2 ∧
+      ∀ p, s.params = some p → (fplatQuoteOnBackdoor q s).2.params = some p := by
+  have ⟨hc, hpa, hql, hpv, hvo⟩ := h
   cases q with
-  | pollKeyGen | listEnclaves | pollAttest | pollVerify => exact ⟨hs, fun _ _ h => h⟩
+  | pollKeyGen | listEnclaves | pollAttest | pollVerify => exact ⟨h, fun _ hp => hp⟩
+  | deliverQuote _ => exact ⟨by simpa only [fplatQuoteOnBackdoor, hpa] using h,
+      fun _ hp => by simpa only [fplatQuoteOnBackdoor, hpa] using hp⟩
   | deliverKeyGen pk' hk' =>
     dsimp only [fplatQuoteOnBackdoor]
-    split_ifs with hc
+    split_ifs with hacc
     · have hnone : s.params = none :=
-        (AttestState.acceptsParams_iff.mp (Bool.and_eq_true_iff.mp hc).2).1
-      exact ⟨⟨hs.honest, hs.noPendingAttest, hs.emptyQuoteLog, hs.noPendingVerify, hs.noVerifyOut⟩,
-        fun _ _ hp => nomatch hnone.symm.trans hp⟩
-    · exact ⟨hs, fun _ _ h => h⟩
-  | deliverQuote _ =>
-    simp only [fplatQuoteOnBackdoor, hs.noPendingAttest]
-    exact ⟨hs, fun _ _ h => h⟩
-  | deliverVerify _ =>
-    simp only [fplatQuoteOnBackdoor, hs.noPendingVerify]
-    exact ⟨hs, fun _ _ h => h⟩
-
-private theorem AttestPostVerifyInv.onBackdoor {pk hk : List Bool} {s : AttestState}
-    (hs : AttestPostVerifyInv pk hk s) (q : AttestBackQ) :
-    AttestPostVerifyInv pk hk (fplatQuoteOnBackdoor q s).2 := by
-  cases q with
-  | pollKeyGen | listEnclaves | pollAttest | pollVerify => exact hs
-  | deliverKeyGen pk' hk' =>
-    simp only [fplatQuoteOnBackdoor, AttestState.acceptsParams, hs.paramsEq, Option.isNone_some,
-      Bool.false_and, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-    exact hs
-  | deliverQuote _ =>
-    simp only [fplatQuoteOnBackdoor, hs.noPendingAttest]
-    exact hs
+        (AttestState.acceptsParams_iff.mp (Bool.and_eq_true_iff.mp hacc).2).1
+      exact ⟨⟨hc, hpa, hql, (fun req hr => nomatch hnone.symm.trans (hpv req hr)), hvo⟩,
+        fun _ hp => nomatch hnone.symm.trans hp⟩
+    · exact ⟨h, fun _ hp => hp⟩
   | deliverVerify ok =>
-    dsimp only [fplatQuoteOnBackdoor]
-    cases hp : s.pendingVerify with
-    | none => exact hs
+    cases hcur : s.pendingVerify with
+    | none => exact ⟨by simpa only [fplatQuoteOnBackdoor, hcur] using h,
+        fun _ hp => by simpa only [fplatQuoteOnBackdoor, hcur] using hp⟩
     | some req =>
-      obtain ⟨rfl, rfl⟩ := hs.pendingReqParams req hp
-      have hvf : (s.verdict req ok).1 = false :=
-        AttestState.verdict_of_unquoted hs.paramsEq hs.honest
-          (fun _ hm => List.not_mem_nil (hs.emptyQuoteLog ▸ hm)) ok
-      exact ⟨hs.honest, hs.paramsEq, hs.noPendingAttest, hs.emptyQuoteLog,
-        (fun _ h => nomatch h), by simp [hvf]⟩
+      exact ⟨by simp [unquotedInv, fplatQuoteOnBackdoor, hcur, hc, hpa, hql,
+          AttestState.verdict_of_unquoted (hpv req hcur) hc (by simp [hql]) ok],
+        fun _ hp => by simpa only [fplatQuoteOnBackdoor, hcur] using hp⟩
 
-private theorem queriesSatisfy_advOnly_runHonestSchedTrace (Msg : Type)
-    (sched : List AttestRelayDir) :
-    OracleComp.QueriesSatisfy
-      (Sum.elim (fun _ => True) (Sum.elim (fun _ => False) (fun _ => True)))
-      (runHonestSchedTrace Msg sched) := by
-  induction sched with
-  | nil => exact OracleComp.QueriesSatisfy.pure _
-  | cons dir rest ih =>
-    cases dir <;> dsimp only [runHonestSchedTrace]
-    all_goals
-      refine (OracleComp.QueriesSatisfy.query trivial).bind fun r => ?_
-      rcases r with _ | (_ | m)
-      · exact ih.bind fun _ => OracleComp.QueriesSatisfy.pure _
-      · exact ih.bind fun _ => OracleComp.QueriesSatisfy.pure _
-      · exact (OracleComp.QueriesSatisfy.query trivial).bind fun _ =>
-          ih.bind fun _ => OracleComp.QueriesSatisfy.pure _
-
-private theorem queriesSatisfy_advOnly_runForgeSched {S0 S1 Msg : Type}
-    (P : PlainAttestProtocol S0 S1 Msg) (κ : ℕ) (sched : List AttestRelayDir) (s0 : S0) :
-    OracleComp.QueriesSatisfy
-      (Sum.elim (fun _ => True) (Sum.elim (fun _ => False) (fun _ => True)))
-      (runForgeSched P κ sched s0) := by
-  induction sched generalizing s0 with
-  | nil => exact OracleComp.QueriesSatisfy.pure _
-  | cons dir rest ih =>
-    cases dir with
-    | toVerifier =>
-      dsimp only [runForgeSched]
-      refine (ProbOracleComp.QueriesSatisfy.sample _).bind fun ⟨m?, s0'⟩ => ?_
-      cases m? with
-      | none => exact ih s0'
-      | some _ => exact (OracleComp.QueriesSatisfy.query trivial).bind fun _ => ih s0'
-    | toHost =>
-      dsimp only [runForgeSched]
-      refine (OracleComp.QueriesSatisfy.query trivial).bind fun r => ?_
-      rcases r with _ | (_ | m)
-      · exact ih s0
-      · exact ih s0
-      · exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun s0' => ih s0'
-
-private theorem ideal_advOnly_inv {AdvQ AdvR α : Type} (checkEpoch : Bool)
+private theorem ideal_advOnly_unquoted {AdvQ AdvR α : Type} (checkEpoch : Bool)
     (S : ExecAdversary 2 AttestInput AttestOutput AttestBackQ AttestBackR AdvQ AdvR)
-    (κ : ℕ) (Inv : AttestState → Prop) (hBack : ∀ bq s, Inv s → Inv (fplatQuoteOnBackdoor bq s).2)
+    (κ : ℕ) (p? : Option (List Bool × List Bool))
     (prog : ProbOracleComp (execSpec 2 AttestInput AttestOutput AdvQ AdvR) α)
     (hprog : OracleComp.QueriesSatisfy
       (Sum.elim (fun _ => True) (Sum.elim (fun _ => False) (fun _ => True))) prog)
     {st₀ st₁ : (execMachine (fplatQuoteWith checkEpoch).toProtocol S κ ∅).State}
-    (hs₀ : Inv st₀.2) {a : α}
+    (hs₀ : unquotedInv st₀.2 ∧ ∀ p, p? = some p → st₀.2.params = some p) {a : α}
     (hx : (a, st₁) ∈ (Machine.closeEval
       ((execMachine (fplatQuoteWith checkEpoch).toProtocol S κ ∅).runFrom prog st₀)).support) :
-    Inv st₁.2 :=
+    unquotedInv st₁.2 ∧ ∀ p, p? = some p → st₁.2.params = some p :=
   execMachine_ideal_invariant_of_mem_support_runFrom (fplatQuoteWith checkEpoch) S κ ∅
-    (Sum.elim (fun _ => False) (fun _ => True)) Inv (fun _ _ _ h => h.elim)
-    (fun i _ _ hi => (Finset.notMem_empty i hi).elim)
-    (fun bq s hs r hr => by
+    (Sum.elim (fun _ => False) (fun _ => True))
+    (fun s => unquotedInv s ∧ ∀ p, p? = some p → s.params = some p)
+    (fun _ _ _ h => h.elim) (fun i _ _ hi => (Finset.notMem_empty i hi).elim)
+    (fun bq s ⟨h1, h2⟩ r hr => by
       have hr' : r = fplatQuoteOnBackdoor bq s :=
         (PMF.mem_support_pure_iff _ _).mp (by simpa [fplatQuoteWith, StateT.run] using hr)
-      exact hr' ▸ hBack bq s hs)
+      have hb := fplatQuote_backdoor_preserves bq s h1
+      exact hr' ▸ ⟨hb.1, fun p hp => hb.2 p (h2 p hp)⟩)
     prog hprog hs₀ hx
-
-private theorem ideal_verify_tail_false {S0 S1 Msg : Type} (checkEpoch : Bool)
-    (P : PlainAttestProtocol S0 S1 Msg) (verifySched : List AttestRelayDir)
-    (stmt : QuoteClaim) (pk hk sig : List Bool) (s0 : S0)
-    (S : ExecAdversary 2 AttestInput AttestOutput AttestBackQ AttestBackR
-      (RoutedNetQ 2 AttestInput (PlainAttestNetQ Msg))
-      (RoutedNetR AttestOutput (Option Msg)))
-    (κ : ℕ) {st st' : (execMachine (fplatQuoteWith checkEpoch).toProtocol S κ ∅).State}
-    (hInv : AttestPreForgeInv st.2) (hpar : st.2.params = some (pk, hk)) {b : Bool}
-    (hout : (b, st') ∈ (Machine.closeEval
-      ((execMachine (fplatQuoteWith checkEpoch).toProtocol S κ ∅).runFrom
-        (do
-          let _ ← queryParty 1 (.verify pk hk stmt sig)
-          let _ ← runForgeSched P κ verifySched s0
-          let rVer ← queryParty 1 .pollVerify
-          pure (decide (rVer = some (.verified true)))) st)).support) :
-    b = false := by
-  rw [Machine.runFrom_bind, Machine.closeEval_bind] at hout
-  supp_cases hout with ⟨⟨_, st₁⟩, hver, hout⟩
-  obtain ⟨-, -, hs₁⟩ := mem_support_execMachine_ideal_queryParty_of_pure
-    (Finset.notMem_empty 1) rfl hver
-  have hPost₁ : AttestPostVerifyInv pk hk st₁.2 := by
-    rw [hs₁]
-    simp only [AttestSlots.onInput_one, AttestSlots.onVerifier,
-      hInv.noPendingVerify, Option.isNone_none, ↓reduceIte]
-    exact ⟨hInv.honest, hpar, hInv.noPendingAttest, hInv.emptyQuoteLog,
-      (fun req h => by
-        cases h
-        exact ⟨rfl, rfl⟩),
-      by simp⟩
-  rw [Machine.runFrom_bind, Machine.closeEval_bind] at hout
-  supp_cases hout with ⟨⟨_, st₂⟩, hvf, hout⟩
-  have hPost₂ := ideal_advOnly_inv checkEpoch S κ (AttestPostVerifyInv pk hk)
-    (fun q _ h => h.onBackdoor q) _
-    (queriesSatisfy_advOnly_runForgeSched P κ verifySched s0) hPost₁ hvf
-  rw [Machine.runFrom_bind, Machine.closeEval_bind] at hout
-  supp_cases hout with ⟨⟨rVer, st₃⟩, hpv, hout⟩
-  obtain ⟨hrV, -, -⟩ := mem_support_execMachine_ideal_queryParty_of_pure
-    (Finset.notMem_empty 1) rfl hpv
-  rw [Machine.runFrom_pure] at hout
-  have hbEq := (Prod.mk.inj (Machine.mem_support_closeEval_pure.mp hout)).1
-  cases hv : st₂.2.verifyOut with
-  | none => simp [hbEq, hrV, hv]
-  | some ok =>
-    have hok : ok ≠ true := fun h => hPost₂.noTrueVerifyOut (h ▸ hv)
-    simp [hbEq, hrV, hv, hok]
 
 /-- Exact ideal-world distribution: against `fplatQuoteWith checkEpoch` (`fplatQuote` or
 `fplatQuoteNoCounter`) at `C = empty`, every simulator `S` (even computationally unbounded) makes
@@ -286,65 +172,57 @@ public theorem eval_exec_fplatQuoteWith_forgeAttestEnv_eq_pure_false {S0 S1 Msg 
         (forgeAttestEnv P keyGenSched attestSched verifySched eid prog inp out chooseHost)
         κ z).eval = PMF.pure false :=
   Game.succProbability_eq_zero_iff.mp <| Game.succProbability_eq_zero_of_support fun b hb => by
-    obtain ⟨st₀, st', hP₀, _, hout⟩ := mem_support_execMachine_run_ideal_of_init_pure
+    obtain ⟨st₀, st', hP₀, -, hout⟩ := mem_support_execMachine_run_ideal_of_init_pure
       (F := fplatQuoteWith checkEpoch) (A := S) (κ := κ) (C := ∅) rfl hb
-    have hInv₀ : AttestPreForgeInv st₀.2 := hP₀ ▸ ⟨rfl, rfl, rfl, rfl, rfl⟩
-    dsimp only [forgeAttestEnv] at hout
-    rw [Machine.runFrom_bind, Machine.closeEval_bind] at hout
-    supp_cases hout with ⟨⟨_, st₁⟩, hkg, hout⟩
+    supp_cases hout [forgeAttestEnv, Machine.closeEval_runFrom_bind] with
+      ⟨⟨_, st₁⟩, hkg, ⟨_, st₂⟩, hsched, ⟨rParams, st₃⟩, hpoll, hout⟩
+    rcases rParams with _ | (_ | _ | _ | _ | _ | ⟨pk, hk⟩)
+    all_goals try exact (Prod.mk.inj (Machine.mem_support_closeEval_pure.mp
+      (by simpa only [Machine.runFrom_pure] using hout))).1
     obtain ⟨-, -, hs₁⟩ := mem_support_execMachine_ideal_queryParty_of_pure
       (Finset.notMem_empty 0) rfl hkg
-    have hInv₁ : AttestPreForgeInv st₁.2 := by
-      rw [hs₁]
-      dsimp only [fplatQuoteOnInputWith, AttestSlots.onInput_zero, AttestSlots.onHost]
-      split_ifs <;>
-        exact ⟨hInv₀.honest, hInv₀.noPendingAttest, hInv₀.emptyQuoteLog, hInv₀.noPendingVerify,
-          hInv₀.noVerifyOut⟩
-    rw [Machine.runFrom_bind, Machine.closeEval_bind] at hout
-    supp_cases hout with ⟨⟨τ, st₂⟩, hsched, hout⟩
-    have hInv₂ := ideal_advOnly_inv checkEpoch S κ AttestPreForgeInv
-      (fun q _ h => (h.onBackdoor q).1) _
-      (queriesSatisfy_advOnly_runHonestSchedTrace Msg (keyGenSched κ)) hInv₁ hsched
-    rw [Machine.runFrom_bind, Machine.closeEval_bind] at hout
-    supp_cases hout with ⟨⟨rParams, st₃⟩, hpoll, hout⟩
     obtain ⟨hrP, -, hs₃⟩ := mem_support_execMachine_ideal_queryParty_of_pure
       (Finset.notMem_empty 0) rfl hpoll
-    have hpure {st} (h : (b, st') ∈ (Machine.closeEval
-        ((execMachine (fplatQuoteWith checkEpoch).toProtocol S κ ∅).runFrom
-          (pure false) st)).support) : b = false := by
-      rw [Machine.runFrom_pure] at h
-      exact (Prod.mk.inj (Machine.mem_support_closeEval_pure.mp h)).1
-    rcases rParams with _ | o
-    · exact hpure hout
-    · cases o with
-      | params pk hk =>
-        have hpar₃ : st₃.2.params = some (pk, hk) := by
-          rw [hs₃]
-          rcases hp : st₂.2.params with _ | ⟨pk', hk'⟩
-          · simp [AttestSlots.onHost, hp] at hrP
-          · simp only [AttestSlots.onInput_zero, AttestSlots.onHost, hp, Option.map_some,
-              Option.some.injEq, AttestOutput.params.injEq] at hrP
-            rw [hrP.1, hrP.2]
-        rw [Machine.closeEval_runFrom_sample_bind] at hout
-        supp_cases hout with ⟨⟨_, s0₁⟩, _, hout⟩
-        rw [Machine.closeEval_runFrom_sample_bind] at hout
-        supp_cases hout with ⟨⟨_, s0₂⟩, _, hout⟩
-        rw [Machine.runFrom_bind, Machine.closeEval_bind] at hout
-        supp_cases hout with ⟨⟨s0₃, st₄⟩, hat, hout⟩
-        have hInv₄ : AttestPreForgeInv st₄.2 ∧ st₄.2.params = some (pk, hk) :=
-          ideal_advOnly_inv checkEpoch S κ (fun s => AttestPreForgeInv s ∧ s.params = some (pk, hk))
-            (fun q _ ⟨h1, h2⟩ => ⟨(h1.onBackdoor q).1, (h1.onBackdoor q).2 pk hk h2⟩) _
-            (queriesSatisfy_advOnly_runForgeSched P κ (attestSched κ) s0₂) ⟨hs₃ ▸ hInv₂, hpar₃⟩ hat
-        rw [Machine.closeEval_runFrom_sample_bind] at hout
-        supp_cases hout with ⟨⟨rQuote, s0₄⟩, _, hout⟩
-        rcases rQuote with _ | o'
-        · exact hpure hout
-        · cases o' with
-          | quote sig =>
-            exact ideal_verify_tail_false checkEpoch P (verifySched κ) _ pk hk sig s0₄ S κ
-              hInv₄.1 hInv₄.2 hout
-          | _ => exact hpure hout
-      | _ => exact hpure hout
+    have hInv₂ := (ideal_advOnly_unquoted checkEpoch S κ none _
+      (queriesSatisfy_advOnly_runHonestSchedTrace _ _ _ (keyGenSched κ))
+      ⟨by simp [unquotedInv, hs₁, hP₀, AttestSlots.onInput_zero, AttestSlots.onHost],
+        fun _ h => nomatch h⟩ hsched).1
+    have hpar₃ : st₃.2.params = some (pk, hk) := by
+      cases hp : st₂.2.params with
+      | none => simp [AttestSlots.onInput_zero, AttestSlots.onHost, hp] at hrP
+      | some p =>
+        simp only [AttestSlots.onInput_zero, AttestSlots.onHost, hp, Option.map_some,
+          Option.some.injEq, AttestOutput.params.injEq] at hrP
+        exact hs₃ ▸ hp ▸ congrArg some (Prod.ext hrP.1.symm hrP.2.symm)
+    supp_cases hout [Machine.closeEval_runFrom_sample_bind] with ⟨⟨_, _⟩, _, ⟨_, s0₂⟩, _, hout⟩
+    rw [Machine.runFrom_bind, Machine.closeEval_bind] at hout
+    supp_cases hout with ⟨⟨_, st₄⟩, hat, hout⟩
+    supp_cases hout [Machine.closeEval_runFrom_sample_bind] with ⟨⟨rQuote, s0₄⟩, _, hout⟩
+    rcases rQuote with _ | (_ | _ | _ | ⟨sig⟩ | _ | _)
+    all_goals try exact (Prod.mk.inj (Machine.mem_support_closeEval_pure.mp
+      (by simpa only [Machine.runFrom_pure] using hout))).1
+    have ⟨hInv₄, hpar₄⟩ := ideal_advOnly_unquoted checkEpoch S κ (some (pk, hk)) _
+      (queriesSatisfy_advOnly_runVirtual0Sched P κ (attestSched κ) s0₂)
+      ⟨hs₃ ▸ hInv₂, fun _ h => Option.some.inj h ▸ hpar₃⟩ hat
+    supp_cases hout [Machine.closeEval_runFrom_bind, Machine.runFrom_pure,
+      Machine.closeEval_pure] with ⟨⟨_, st₅⟩, hver, ⟨_, st₆⟩, hvf, ⟨rVer, _⟩, hpv, rfl, -⟩
+    obtain ⟨-, -, hs₅⟩ := mem_support_execMachine_ideal_queryParty_of_pure
+      (Finset.notMem_empty 1) rfl hver
+    obtain ⟨hrV, -, -⟩ := mem_support_execMachine_ideal_queryParty_of_pure
+      (Finset.notMem_empty 1) rfl hpv
+    have hInv₅ : unquotedInv st₅.2 := by
+      rw [hs₅]
+      dsimp only [AttestSlots.onInput_one, AttestSlots.onVerifier]
+      split_ifs
+      · exact ⟨hInv₄.1, hInv₄.2.1, hInv₄.2.2.1,
+          fun _ hr => Option.some.inj hr ▸ hpar₄ _ rfl, by simp⟩
+      · exact hInv₄
+    have hInv₆ := (ideal_advOnly_unquoted checkEpoch S κ none _
+      (queriesSatisfy_advOnly_runVirtual0Sched P κ (verifySched κ) s0₄)
+      ⟨hInv₅, fun _ h => nomatch h⟩ hvf).1
+    cases hv : st₆.2.verifyOut with
+    | none => simp [hrV, hv]
+    | some ok => simp [hrV, hv, show ok ≠ true from fun h => hInv₆.2.2.2.2 (h ▸ hv)]
 
 /-! ### Quantitative advantage identities and UC impossibility -/
 
@@ -614,7 +492,8 @@ private theorem halfAttestProtocol_acceptProb (κ : ℕ) :
       (ProbComp.uniform Bool).eval := by
     rw [PlainAttestProtocol.acceptGame]
     simp only [keyGenPrefixComp, attestTailComp, halfAttestProtocol, runDirectSchedTrace,
-      pure_bind, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, ↓reduceIte]
+      UC.runDirectSchedTrace, UC.runDirectSched, pure_bind, ProbComp.eval_bind,
+      ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, ↓reduceIte]
     refine (congrArg (PMF.bind _) (funext fun b => ?_)).trans (PMF.bind_pure _)
     cases b <;> simp
   rw [PlainAttestProtocol.acceptProb, h]
@@ -645,7 +524,8 @@ private example : ¬ Realizes plainDirectAttestProtocol.toProtocol fplatQuote :=
           fun _ => (1 : ℝ≥0) := funext fun κ => by
         have h : plainDirectAttestProtocol.acceptGame κ [] [] [] [] [] [] [] = PMF.pure true := by
           rw [PlainAttestProtocol.acceptGame]
-          simp [keyGenPrefixComp, attestTailComp, plainDirectAttestProtocol, runDirectSchedTrace]
+          simp [keyGenPrefixComp, attestTailComp, plainDirectAttestProtocol, runDirectSchedTrace,
+            UC.runDirectSchedTrace, UC.runDirectSched]
         rw [PlainAttestProtocol.acceptProb, h]
         exact Game.succProbability_pure_true
       rw [heq]
@@ -672,7 +552,8 @@ private example :
 private example : rejectAttestProtocol.acceptProb 0 [] [] [] [] [] [] [] = 0 := by
   have h : rejectAttestProtocol.acceptGame 0 [] [] [] [] [] [] [] = PMF.pure false := by
     rw [PlainAttestProtocol.acceptGame]
-    simp [keyGenPrefixComp, attestTailComp, rejectAttestProtocol, runDirectSchedTrace]
+    simp [keyGenPrefixComp, attestTailComp, rejectAttestProtocol, runDirectSchedTrace,
+      UC.runDirectSchedTrace, UC.runDirectSched]
   rw [PlainAttestProtocol.acceptProb, h]
   exact Game.succProbability_pure_false
 
@@ -708,8 +589,8 @@ private example : ¬ Realizes handshakeAttestProtocol.toProtocol fplatQuote :=
             [.toVerifier, .toHost] [.toVerifier] [.toVerifier] [] [] [] [] = PMF.pure true := by
           rw [PlainAttestProtocol.acceptGame]
           simp only [keyGenPrefixComp, attestTailComp, handshakeAttestProtocol,
-            runDirectSchedTrace, pure_bind, ProbComp.eval_bind, ProbComp.eval_pure,
-            PMF.bind_bind, PMF.pure_bind]
+            runDirectSchedTrace, UC.runDirectSchedTrace, UC.runDirectSched, pure_bind,
+            ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
           refine (congrArg (PMF.bind _) (funext fun k => ?_)).trans (PMF.bind_const _ _)
           simp
         rw [PlainAttestProtocol.acceptProb, h]
