@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedECIES.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedECIES.Log
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.Uniform
@@ -149,6 +147,17 @@ private theorem unif_bind_match_add {α β : Type} (μ : PMF α) (fst : α → S
   | inr b => simp [PMF.bind_const]
   | inl p => exact Probability.PMF.uniformOfFintype_bind_add_left (sel p.1) (gInl s p.2)
 
+omit [AddCommGroup G] [Module (ZMod q) G] in
+private theorem eval_run_bind_sum (K : SaltedECIESDomain Salt G → BitString mLen)
+    (p : ProbOracleComp (fun _ : SaltedECIESDomain Salt G => BitString mLen)
+      ((Req × State) ⊕ Bool)) :
+    (ProbComp.eval (p.run fun d => pure (K d))).bind (fun r' => ProbComp.eval
+      ((match r' with | Sum.inr b => pure b | Sum.inl _ => pure false :
+        ProbOracleComp _ Bool).run fun d => pure (K d))) =
+    (ProbComp.eval (p.run fun d => pure (K d))).map (Sum.elim (fun _ => false) id) :=
+  (congrArg _ (funext fun r' => by cases r' <;> simp [run_pure])).trans
+    (PMF.bind_pure_comp ..).symm
+
 omit [AddCommGroup G] in
 private theorem length_twoStageLog_le {T : ℕ} (a : Salt) (pk u : G)
     (H : SaltedECIESDomain Salt G → BitString mLen)
@@ -180,41 +189,30 @@ private theorem length_twoStageLog_le {T : ℕ} (a : Salt) (pk u : G)
 private theorem prob_hit_le_eciesToCDH [DecidableEq G] {T : ℕ} (a : Salt) (pk u w : G)
     (H : SaltedECIESDomain Salt G → BitString mLen) {B : SaltedECIESOnline Salt G State Req mLen}
     (hB : ∀ c, (B c).IsQueryBounded T) :
-    (ProbComp.eval ((twoStageLog a pk u B).run fun d => pure (H d))).toOuterMeasure
-        {l | (a, pk, u, w) ∈ l} ≤ ((2 * T : ℕ) : ℝ≥0∞) *
-      (ProbComp.eval ((eciesToCDH T B (a, pk, u)).run fun d => pure (H d))).map
-        (fun w' => decide (w' = w)) true := by
-  let μ := ProbComp.eval ((twoStageLog a pk u B).run fun d => pure (H d))
+    ((ProbComp.eval ((twoStageLog a pk u B).run fun d => pure (H d))).toOuterMeasure
+        {l | (a, pk, u, w) ∈ l}).toReal ≤ 2 * (T : ℝ) *
+      Pr[(ProbComp.eval ((eciesToCDH T B (a, pk, u)).run fun d => pure (H d))).map
+        (fun w' => decide (w' = w))] := by
   cases T with
   | zero =>
-    simp only [Nat.mul_zero, Nat.cast_zero, zero_mul, nonpos_iff_eq_zero,
-      PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
-    intro l hl hm
-    have := length_twoStageLog_le a pk u H hB hl
-    simp [List.length_eq_zero_iff.mp (by omega : l.length = 0)] at hm
+    have hz : (ProbComp.eval ((twoStageLog a pk u B).run fun d => pure (H d))).toOuterMeasure
+        {l | (a, pk, u, w) ∈ l} = 0 := by
+      simp only [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
+      intro l hl hm
+      have := length_twoStageLog_le a pk u H hB hl
+      simp [List.length_eq_zero_iff.mp (by omega : l.length = 0)] at hm
+    simp [hz]
   | succ t =>
-    rw [PMF.toOuterMeasure_apply, show eciesToCDH (t + 1) B (a, pk, u) =
-        twoStageLog a pk u B >>= pickLogW t by
+    rw [show eciesToCDH (t + 1) B (a, pk, u) = twoStageLog a pk u B >>= pickLogW t by
       simp only [eciesToCDH, twoStageLog, bind_assoc]
-      exact congrArg _ (funext fun ⟨r, _⟩ => by cases r <;> rfl),
-      run_bind, ProbComp.eval_bind, PMF.map_bind, PMF.bind_apply, ← ENNReal.tsum_mul_left]
-    refine tsum_le_tsum fun l => ?_
-    change {l | (a, pk, u, w) ∈ l}.indicator μ l ≤ _
-    by_cases hs : l ∈ μ.support
-    · by_cases hm : l ∈ {l | (a, pk, u, w) ∈ l}
-      · have := length_twoStageLog_le a pk u H hB hs
-        obtain ⟨j, hj, hget⟩ := List.mem_iff_getElem.mp hm
-        rw [Set.indicator_of_mem hm, mul_left_comm]
-        refine (mul_one (μ l)).symm.le.trans (mul_le_mul_right ?_ _)
-        rw [pickLogW, run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform,
-          PMF.map_bind, Probability.PMF.uniformOfFintype_bind_apply, ← mul_assoc, Fintype.card_fin,
-          show 2 * (t + 1) = 2 * t + 2 by omega,
-          ENNReal.mul_inv_cancel (by positivity) (ENNReal.natCast_ne_top _), one_mul]
-        exact (by simp [hj, hget, run_pure, pmf_norm] : (1 : ℝ≥0∞) ≤ _).trans
-          (Finset.single_le_sum (fun _ _ => bot_le) (Finset.mem_univ (⟨j, by omega⟩ : Fin _)))
-      · simp [Set.indicator_of_notMem hm]
-    · rw [Set.indicator_apply_eq_zero.mpr fun _ => (PMF.apply_eq_zero_iff μ l).mpr hs]
-      exact bot_le
+      exact congrArg _ (funext fun ⟨r, _⟩ => by cases r <;> rfl), run_bind, ProbComp.eval_bind]
+    refine (prob_mem_le_mul_pickLog (m := 2 * t + 1) _ (fun l hl =>
+      (length_twoStageLog_le a pk u H hB hl).trans (by omega)) (a, pk, u, w)
+      (fun (_, _, _, w') => w') 0).trans_eq ?_
+    simp only [pickLogW, run_bind, run_sample, run_pure, ProbComp.eval_bind,
+      ProbComp.eval_uniform, ProbComp.eval_pure, Game.coe_succProbability]
+    push_cast
+    ring_nf
 
 omit [AddCommGroup G] [Module (ZMod q) G] in
 private theorem evalAgainstOracle_sample3 {P : ℕ}
@@ -260,15 +258,8 @@ private theorem bfrom_step_le {P T : ℕ} [Fintype Salt] [DecidableEq Salt]
   rw [zero_add]
   let U := PMF.uniformOfFintype (BitString mLen)
   let loop y := coreLoop sel a (x • g) (r • g) y B
-  let post : (Req × State) ⊕ Bool → Bool := fun | .inr b => b | .inl _ => false
+  let post : (Req × State) ⊕ Bool → Bool := Sum.elim (fun _ => false) id
   let o (K : SaltedECIESDomain Salt G → BitString mLen) d := (pure (K d) : ProbComp _)
-  have htail K (p : ProbOracleComp (fun _ : SaltedECIESDomain Salt G => BitString mLen) _) :
-      (ProbComp.eval (p.run (o K))).bind (fun r' => ProbComp.eval (((match r' with
-        | .inr b => pure b | .inl _ => pure false) :
-          ProbOracleComp (fun _ : SaltedECIESDomain Salt G => BitString mLen) Bool).run (o K))) =
-      (ProbComp.eval (p.run (o K))).map post := by
-    rw [← PMF.bind_pure_comp]
-    exact congrArg _ (funext fun r' => by cases r' <;> simp [post, run_pure])
   have hupd : evalAgainstOracle O.toPMF (saltedECIESRealLoop g sel a x r B) = O.toPMF.bind fun H =>
       U.bind fun y => (ProbComp.eval ((loop y).run (o (Function.update H qStar y)))).map post := by
     unfold evalAgainstOracle
@@ -276,65 +267,41 @@ private theorem bfrom_step_le {P T : ℕ} [Fintype Salt] [DecidableEq Salt]
     simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def, saltedECIESRealLoop, loop, coreLoop,
       run_bind, ProbComp.eval_bind, PMF.map_bind, U, o]
     exact congrArg _ (funext fun _ => congrArg _ (funext fun _ => congrArg _ (funext fun
-      | .inr _ => by simp [post, run_pure, pmf_norm]
-      | .inl _ => by
+      | Sum.inr _ => by simp [post, run_pure, pmf_norm]
+      | Sum.inl _ => by
         simp only [qStar, run_bind, run_query, Function.update_self, pure_bind, ProbComp.eval_bind]
-        exact htail _ _)))
-  have hrand : evalAgainstOracle O.toPMF (saltedECIESRandLoop g a x r B) =
-      O.toPMF.bind fun H => U.bind fun y => (ProbComp.eval ((loop y).run (o H))).map post := by
-    refine congrArg (O.toPMF.bind ·) (funext fun H => Eq.symm ?_)
-    simp only [saltedECIESRandLoop, loop, coreLoop, run_bind, ProbComp.eval_bind, PMF.map_bind, o]
-    refine (congrArg _ (funext fun _ => congrArg _ (funext fun
-      | .inr _ => by simp [post, run_pure, pmf_norm] | .inl _ => rfl))).trans <|
-      (unif_bind_match_add _ id sel (fun _ => PMF.pure) fun _ st ct =>
-        (ProbComp.eval ((B (a, x • g, some (st, (r • g, ct)))).run (o H))).map post).trans <|
-      congrArg (PMF.bind _) (funext fun
-        | .inr _ => by simp [run_pure]
-        | .inl _ => by
-          dsimp only [id]
-          simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
-          exact congrArg (PMF.bind _) (funext fun _ => (htail H _).symm))
-  rw [hupd, hrand, show ∀ g1 g2 : Game, (Game.advantage g1 g2 : ℝ) =
-      (Game.advantage g1 g2 : ℝ≥0∞).toReal from fun _ _ => rfl]
-  refine (ENNReal.toReal_mono (b := ((2 * T : ℕ) : ℝ≥0∞) * evalAgainstOracle O.toPMF
-      ((fun w => decide (w = (r * x) • g)) <$> eciesToCDH T B (a, x • g, r • g)) true)
-    (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (PMF.apply_ne_top _ _)) ?_).trans_eq
-    (by simp [ENNReal.toReal_mul, Nat.cast_mul, Nat.cast_ofNat])
-  refine (Game.coe_advantage_bind_le_tsum O.toPMF _ _).trans <|
-    (tsum_le_tsum fun H => mul_le_mul_right ?_ _).trans_eq (by
-      simp only [evalAgainstOracle, PMF.bind_apply, ← ENNReal.tsum_mul_left]
-      exact tsum_congr fun _ => mul_left_comm _ _ _)
-  refine (Game.coe_advantage_bind_le_tsum U _ _).trans <|
-    (tsum_le_tsum (g := fun y => U y * (ProbComp.eval ((logExec (loop y) []).run
-      (o H))).toOuterMeasure {z | qStar ∈ z.2}) fun y => mul_le_mul_right ?_ _).trans ?_
-  · have hc := ((ProbOracleComp.identicalUntilBad_latchHandler (fun d => PMF.pure (H d))
-      (fun d => PMF.pure (Function.update H qStar y d)) (fun d _ => decide (d = qStar))
-      fun d _ hd => by simp [Function.update_of_ne (show d ≠ qStar by simpa using hd)]
-      ).closeTo_run (loop y) false).map Prod.fst
-    rw [runWith_latchHandler_map_fst, runWith_latchHandler_map_fst, interpret_pure_eq_eval_run,
-      interpret_pure_eq_eval_run] at hc
-    exact (Game.coe_advantage_map_le_of_closeTo hc.symm post).trans_eq <|
-      (ENNReal.toReal_eq_toReal_iff' (PMF.toOuterMeasure_ne_top _ _)
-        (PMF.toOuterMeasure_ne_top _ _)).mp <| by
-        simpa using (prob_mem_logExec_eq_latch H qStar (loop y) []).symm
-  · have hlog : (U.bind fun y => (ProbComp.eval ((logExec (loop y) []).run (o H))).map Prod.snd)
-        = ProbComp.eval ((twoStageLog a (x • g) (r • g) B).run (o H)) := by
-      refine (congrArg (U.bind ·) (funext fun y => ?_)).trans
-        ((unif_bind_match_add (ProbComp.eval ((logExec (B (a, x • g, none)) []).run (o H)))
-          Prod.fst sel (fun z _ => PMF.pure z.2) fun z st ct =>
-            (ProbComp.eval ((logExec (B (a, x • g, some (st, (r • g, ct))))
-              z.2).run (o H))).map Prod.snd).trans ?_)
-      · simp only [loop, coreLoop, logExec_bind, run_bind, ProbComp.eval_bind, PMF.map_bind]
-        exact congrArg _ (funext fun p => by cases p.1 <;> simp [logExec_pure, run_pure, pmf_norm])
-      · simp only [twoStageLog, run_bind, ProbComp.eval_bind]
-        exact congrArg _ (funext fun p => by cases p.1 <;> simp [run_sample, run_pure, pmf_norm])
-    refine (by
-      rw [← hlog, PMF.toOuterMeasure_bind_apply]
-      simp only [PMF.toOuterMeasure_map_apply, Set.preimage_ofPred_eq] :
-      _ = (ProbComp.eval ((twoStageLog a (x • g) (r • g) B).run (o H))).toOuterMeasure
-        {l | qStar ∈ l}).le.trans ?_
-    simpa [run_map, ProbComp.eval_map, o] using
-      prob_hit_le_eciesToCDH a (x • g) (r • g) ((r * x) • g) H hB
+        exact eval_run_bind_sum _ _)))
+  have hrand : evalAgainstOracle O.toPMF (saltedECIESRandLoop g a x r B) = O.toPMF.bind fun H =>
+      U.bind fun y => (ProbComp.eval ((loop y).run (o H))).map post :=
+    congrArg (O.toPMF.bind ·) (funext fun H => Eq.symm <| by
+      simp only [saltedECIESRandLoop, loop, coreLoop, run_bind, ProbComp.eval_bind, PMF.map_bind, o]
+      refine (congrArg _ (funext fun _ => congrArg _ (funext fun
+        | Sum.inr _ => by simp [post, run_pure, pmf_norm] | Sum.inl _ => rfl))).trans <|
+        (unif_bind_match_add _ id sel (fun _ => PMF.pure) fun _ st ct =>
+          (ProbComp.eval ((B (a, x • g, some (st, (r • g, ct)))).run (o H))).map post).trans <|
+        congrArg (PMF.bind _) (funext fun
+          | Sum.inr _ => by simp [run_pure]
+          | Sum.inl _ => by
+            simp only [id, run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
+            exact congrArg (PMF.bind _) (funext fun _ => (eval_run_bind_sum H _).symm)))
+  rw [hupd, hrand]
+  refine (advantage_bind_update_le_of_logExec O.toPMF U qStar loop post
+    (fun H => ProbComp.eval (((fun w => decide (w = (r * x) • g)) <$>
+      eciesToCDH T B (a, x • g, r • g)).run (o H))) (2 * (T : ℝ)) (by positivity) fun H => ?_
+    ).trans_eq (congrArg (2 * (T : ℝ) * ·) (Game.coe_succProbability _))
+  have hlog : (U.bind fun y => (ProbComp.eval ((logExec (loop y) []).run (o H))).map Prod.snd) =
+      ProbComp.eval ((twoStageLog a (x • g) (r • g) B).run (o H)) := by
+    simp only [loop, coreLoop, logExec_bind, twoStageLog, run_bind, ProbComp.eval_bind,
+      PMF.map_bind]
+    refine (congrArg _ (funext fun _ => congrArg _ (funext fun p => by
+      cases p.1 <;> simp [logExec_pure, run_pure, pmf_norm]))).trans <|
+      (unif_bind_match_add _ Prod.fst sel (fun z _ => PMF.pure z.2) fun z st ct =>
+        (ProbComp.eval ((logExec (B (a, x • g, some (st, (r • g, ct))))
+          z.2).run (o H))).map Prod.snd).trans <|
+      congrArg _ (funext fun p => by cases p.1 <;> simp [run_sample, run_pure, pmf_norm])
+  rw [hlog]
+  simpa [run_map, ProbComp.eval_map, o] using
+    prob_hit_le_eciesToCDH a (x • g) (r • g) ((r * x) • g) H hB
 
 private theorem bfrom_sel_rand_le {P T : ℕ} [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [Fintype G] [DecidableEq G] [NeZero q] (g : G)
@@ -348,32 +315,24 @@ private theorem bfrom_sel_rand_le {P T : ℕ} [Fintype Salt] [Nonempty Salt] [De
   let f (t : Salt × ZMod q × ZMod q) := (t.1, t.2.1 • g, t.2.2 • g, (t.2.2 * t.2.1) • g)
   have hcard : (Fintype.card (Salt × ZMod q × ZMod q) : ℝ) =
       (Fintype.card Salt : ℝ) * (q : ℝ) ^ 2 := by simp [Fintype.card_prod, ZMod.card, sq]
-  have hcdh : saltedCDHExp q g (eciesToCDH T B) = (do
-      let a ← ProbOracleComp.sample ($ᵗ Salt)
-      let x ← ProbOracleComp.sample ($ᵗ ZMod q)
-      let r ← ProbOracleComp.sample ($ᵗ ZMod q)
-      (fun w => decide (w = (r * x) • g)) <$> eciesToCDH T B (a, x • g, r • g)) := by
-    simp only [saltedCDHExp, map_eq_pure_bind]
-    exact congrArg _ (funext fun _ => congrArg _ (funext fun _ => congrArg _ (funext fun _ =>
-      congrArg _ (funext fun _ => congrArg pure (decide_eq_decide.mpr Iff.rfl)))))
   rw [bfromGame_eq, bfromGame_eq, saltedECIESRealExp, saltedECIESRandExp, evalAgainstOracle_sample3,
-    evalAgainstOracle_sample3, Game.coe_succProbability, bfromGame_eq, hcdh,
+    evalAgainstOracle_sample3, Game.coe_succProbability, bfromGame_eq, show
+      saltedCDHExp q g (eciesToCDH T B) = (ProbOracleComp.sample ($ᵗ Salt) >>= fun a =>
+        ProbOracleComp.sample ($ᵗ ZMod q) >>= fun x => ProbOracleComp.sample ($ᵗ ZMod q) >>=
+          fun r => (fun w => decide (w = (r * x) • g)) <$> eciesToCDH T B (a, x • g, r • g)) by
+      simp only [saltedCDHExp, map_eq_pure_bind]
+      exact congrArg _ (funext fun _ => congrArg _ (funext fun _ => congrArg _ (funext fun _ =>
+        congrArg _ (funext fun _ => congrArg pure (decide_eq_decide.mpr Iff.rfl))))),
     evalAgainstOracle_sample3, Probability.PMF.uniformOfFintype_bind_apply_toReal]
-  refine (NNReal.coe_le_coe.mpr (Game.advantage_bind_uniformOfFintype_le_avg
-    (fun t : Salt × ZMod q × ZMod q =>
-      evalAgainstOracle O.toPMF (saltedECIESRealLoop g sel t.1 t.2.1 t.2.2 B))
-    (fun t => evalAgainstOracle O.toPMF (saltedECIESRandLoop g t.1 t.2.1 t.2.2 B)))).trans ?_
+  refine (NNReal.coe_le_coe.mpr (Game.advantage_bind_uniformOfFintype_le_avg _ _)).trans ?_
   rw [NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_sum, hcard]
-  refine (div_le_div_of_nonneg_right
-    (Finset.sum_le_sum fun t _ => bfrom_step_le g sel O hB t.1 t.2.1 t.2.2)
-    (by positivity)).trans ?_
+  refine (div_le_div_of_nonneg_right (Finset.sum_le_sum fun t _ =>
+    bfrom_step_le g sel O hB t.1 t.2.1 t.2.2) (by positivity)).trans ?_
   rw [Finset.sum_add_distrib, ← Finset.mul_sum, add_div, mul_div_assoc]
   refine add_le_add (div_le_div_of_nonneg_right ?_ (by positivity)) le_rfl
   rw [Finset.sum_boole]
-  exact_mod_cast (Finset.card_le_card_of_injOn f
-    (s := Finset.univ.filter fun t => f t ∈ O.fixed)
-    (t := O.fixed) (fun _ ht => (Finset.mem_filter.mp ht).2)
-    fun ⟨_, _, _⟩ _ ⟨_, _, _⟩ _ h => by
+  exact_mod_cast (Finset.card_le_card_of_injOn f (s := Finset.univ.filter fun t => f t ∈ O.fixed)
+    (t := O.fixed) (fun _ ht => (Finset.mem_filter.mp ht).2) fun ⟨_, _, _⟩ _ ⟨_, _, _⟩ _ h => by
       simp only [f, Prod.mk.injEq] at h
       exact Prod.ext h.1 (Prod.ext (hg h.2.1) (hg h.2.2.1))).trans O.card_le
 

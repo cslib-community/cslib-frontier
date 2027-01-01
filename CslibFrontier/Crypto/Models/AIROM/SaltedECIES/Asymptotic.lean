@@ -10,7 +10,6 @@ module
 public import Cslib.Crypto.Negligible
 public import CslibFrontier.Crypto.Models.AIROM.SaltedECIES.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedECIES.Security
-import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith

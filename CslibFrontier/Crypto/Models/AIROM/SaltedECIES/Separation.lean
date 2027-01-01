@@ -92,10 +92,9 @@ public noncomputable def unsaltedECIESTableAdversary {G Req : Type} [Fintype G] 
     (hS : Fintype.card G * Fintype.card G ≤ S) :
     SaltedECIESAdversary Unit G G Req (mLen + 1) S where
   preprocess H := dhTableAdvice (q := q) g H
-  online σ c :=
-    match c.2.2 with
-    | none => pure (Sum.inl (req, c.2.1))
-    | some (pk, (u, ct)) =>
+  online σ
+    | (_, pk, none) => pure (Sum.inl (req, pk))
+    | (_, _, some (pk, (u, ct))) =>
       let idx := Fintype.equivFin (G × G) (pk, u)
       have hlt : idx.val < S :=
         lt_of_lt_of_le idx.isLt (by simpa only [Fintype.card_prod] using hS)
@@ -108,9 +107,7 @@ public noncomputable def unsaltedECIESTableAdversary {G Req : Type} [Fintype G] 
     (unsaltedECIESTableAdversary (q := q) (mLen := mLen) g req hS).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ c => by
     dsimp only [unsaltedECIESTableAdversary]
-    cases c.2.2 with
-    | none => exact OracleComp.IsCostBounded.pure _ 0
-    | some _ => exact OracleComp.IsCostBounded.pure _ 0
+    rcases c with ⟨_, _, _ | _⟩ <;> exact OracleComp.IsCostBounded.pure _ 0
 
 private theorem succProb_table_real_eq {G Req : Type} [Fintype G] [DecidableEq G]
     {q mLen S : ℕ} [AddCommGroup G] [Module (ZMod q) G] [NeZero q]

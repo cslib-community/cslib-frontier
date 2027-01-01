@@ -7,9 +7,13 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Oracle.Latch
+import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
 # Internal Oracle-Query Logging Helper for Salted Hashed-ElGamal / ECIES
@@ -24,7 +28,7 @@ query counts). Proves exact length bounds and equality with the sticky-latch hit
 namespace Cslib.Crypto.AIROM.SaltedECIES
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped ENNReal
+open scoped NNReal ENNReal
 
 /-- Execute `p` while prepending each external oracle query to `init`. -/
 @[expose] public def logExec {D R α : Type} (p : ProbOracleComp (fun _ : D => R) α)
@@ -142,5 +146,100 @@ public theorem prob_mem_logExec_eq_latch {D R α : Type} [DecidableEq D]
         simp [eq_comm, Bool.or_comm]
       simp only [OracleComp.latchHandler, hb, pmf_norm]
       exact ih (H d) (d :: init)
+
+/-- Replacing an oracle `H` with `Function.update H qStar y` (averaged over `H ~ ν` and `y ~ U`)
+shifts the output distribution of `post <$> loop y` by at most
+`c * Game.succProbability (ν.bind bound)` whenever each `H`-slice query-log hit probability is at
+most `c * Game.succProbability (bound H)`. -/
+public theorem advantage_bind_update_le_of_logExec {D R α : Type} [DecidableEq D]
+    (ν : PMF (D → R)) (U : PMF R) (qStar : D)
+    (loop : R → ProbOracleComp (fun _ : D => R) α) (post : α → Bool)
+    (bound : (D → R) → PMF Bool) (c : ℝ) (hc : 0 ≤ c)
+    (hbd : ∀ H, ((U.bind fun y =>
+      (ProbComp.eval ((logExec (loop y) []).run fun d => pure (H d))).map Prod.snd
+      ).toOuterMeasure {l | qStar ∈ l}).toReal ≤ c * (Game.succProbability (bound H) : ℝ)) :
+    (Game.advantage
+      (ν.bind fun H => U.bind fun y =>
+        (ProbComp.eval ((loop y).run fun d => pure (Function.update H qStar y d))).map post)
+      (ν.bind fun H => U.bind fun y =>
+        (ProbComp.eval ((loop y).run fun d => pure (H d))).map post) : ℝ) ≤
+    c * (Game.succProbability (ν.bind bound) : ℝ) := by
+  have hslice (H : D → R) :
+      (U.bind fun y =>
+        (ProbComp.eval ((logExec (loop y) []).run fun d => pure (H d))).map Prod.snd
+        ).toOuterMeasure {l | qStar ∈ l} ≤ ENNReal.ofReal c * bound H true := by
+    have hfin := ENNReal.mul_ne_top (ENNReal.ofReal_ne_top (r := c))
+      (PMF.apply_ne_top (bound H) true)
+    refine (ENNReal.toReal_le_toReal (PMF.toOuterMeasure_ne_top _ _) hfin).mp ?_
+    simpa only [ENNReal.toReal_mul, ENNReal.toReal_ofReal hc, ← Game.coe_succProbability]
+      using hbd H
+  have hle : (Game.advantage
+      (ν.bind fun H => U.bind fun y =>
+        (ProbComp.eval ((loop y).run fun d => pure (Function.update H qStar y d))).map post)
+      (ν.bind fun H => U.bind fun y =>
+        (ProbComp.eval ((loop y).run fun d => pure (H d))).map post) : ℝ≥0∞) ≤
+      ENNReal.ofReal c * (ν.bind bound) true := by
+    refine (Game.coe_advantage_bind_le_tsum ν _ _).trans <|
+      (tsum_le_tsum fun H => mul_le_mul_right ?_ _).trans_eq (by
+        simp only [PMF.bind_apply, ← ENNReal.tsum_mul_left]
+        exact tsum_congr fun _ => mul_left_comm _ _ _)
+    refine (Game.coe_advantage_bind_le_tsum U _ _).trans <|
+      (tsum_le_tsum (g := fun y => U y * (ProbComp.eval ((logExec (loop y) []).run
+        fun d => pure (H d))).toOuterMeasure {z | qStar ∈ z.2}) fun y =>
+          mul_le_mul_right ?_ _).trans ?_
+    · have hc' := ((ProbOracleComp.identicalUntilBad_latchHandler (fun d => PMF.pure (H d))
+        (fun d => PMF.pure (Function.update H qStar y d)) (fun d _ => decide (d = qStar))
+        fun d _ hd => by simp [Function.update_of_ne (show d ≠ qStar by simpa using hd)]
+        ).closeTo_run (loop y) false).map Prod.fst
+      rw [runWith_latchHandler_map_fst, runWith_latchHandler_map_fst, interpret_pure_eq_eval_run,
+        interpret_pure_eq_eval_run] at hc'
+      exact (Game.coe_advantage_map_le_of_closeTo hc'.symm post).trans_eq <|
+        (ENNReal.toReal_eq_toReal_iff' (PMF.toOuterMeasure_ne_top _ _)
+          (PMF.toOuterMeasure_ne_top _ _)).mp <| by
+          simpa only [List.not_mem_nil, decide_false] using
+            (prob_mem_logExec_eq_latch H qStar (loop y) []).symm
+    · refine (le_of_eq ?_).trans (hslice H)
+      rw [PMF.toOuterMeasure_bind_apply]
+      simp only [PMF.toOuterMeasure_map_apply, Set.preimage_ofPred_eq]
+  simpa only [ENNReal.toReal_mul, ENNReal.toReal_ofReal hc, ENNReal.coe_toReal,
+    ← Game.coe_succProbability] using
+    ENNReal.toReal_mono (ENNReal.mul_ne_top (ENNReal.ofReal_ne_top (r := c)) (PMF.apply_ne_top _ _))
+      hle
+
+/-- Sampling a uniformly random index in `Fin (m + 1)` from a list distribution supported on lists
+of length at most `m + 1` recovers `proj qStar` with probability at least
+`(m + 1)⁻¹ * Pr[qStar ∈ l]`. -/
+public theorem prob_mem_le_mul_pickLog {D W : Type} [DecidableEq W]
+    {m : ℕ} (μ : PMF (List D)) (hsupp : ∀ l ∈ μ.support, l.length ≤ m + 1)
+    (qStar : D) (proj : D → W) (d0 : W) :
+    (μ.toOuterMeasure {l | qStar ∈ l}).toReal ≤ ((m + 1 : ℕ) : ℝ) *
+      (Game.succProbability ((μ.bind fun l => (PMF.uniformOfFintype (Fin (m + 1))).bind fun i =>
+        PMF.pure (if hi : i.val < l.length then proj l[i.val] else d0)).map
+        (fun w => decide (w = proj qStar))) : ℝ) := by
+  have h : μ.toOuterMeasure {l | qStar ∈ l} ≤ ((m + 1 : ℕ) : ℝ≥0∞) *
+      (μ.bind fun l => (PMF.uniformOfFintype (Fin (m + 1))).bind fun i =>
+        PMF.pure (if hi : i.val < l.length then proj l[i.val] else d0)).map
+        (fun w => decide (w = proj qStar)) true := by
+    rw [PMF.toOuterMeasure_apply, PMF.map_bind, PMF.bind_apply, ← ENNReal.tsum_mul_left]
+    refine tsum_le_tsum fun l => ?_
+    by_cases hs : l ∈ μ.support
+    · by_cases hm : qStar ∈ l
+      · have hlen := hsupp l hs
+        obtain ⟨j, hj, hget⟩ := List.mem_iff_getElem.mp hm
+        rw [Set.indicator_of_mem hm, mul_left_comm]
+        refine (mul_one (μ l)).symm.le.trans (mul_le_mul_right ?_ _)
+        rw [PMF.map_bind, show ((m + 1 : ℕ) : ℝ≥0∞) * _ = ∑ a : Fin (m + 1),
+            (PMF.map (fun w => decide (w = proj qStar))
+              (PMF.pure (if hi : a.val < l.length then proj l[a.val] else d0))) true by
+          simpa only [Fintype.card_fin] using Probability.PMF.card_mul_uniformOfFintype_bind_apply
+            (fun a : Fin (m + 1) => PMF.map (fun w => decide (w = proj qStar))
+              (PMF.pure (if hi : a.val < l.length then proj l[a.val] else d0))) true]
+        exact (by simp [hj, hget] : (1 : ℝ≥0∞) ≤ _).trans
+          (Finset.single_le_sum (fun _ _ => bot_le) (Finset.mem_univ (⟨j, by omega⟩ : Fin _)))
+      · simp [hm]
+    · rw [Set.indicator_apply_eq_zero.mpr fun _ => (PMF.apply_eq_zero_iff μ l).mpr hs]
+      exact bot_le
+  simpa only [ENNReal.toReal_mul, ENNReal.toReal_natCast, Game.coe_succProbability] using
+    ENNReal.toReal_mono (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (PMF.apply_ne_top _ _)) h
 
 end Cslib.Crypto.AIROM.SaltedECIES
