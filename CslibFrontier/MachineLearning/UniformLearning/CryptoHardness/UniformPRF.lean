@@ -8,20 +8,22 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.CircuitLowerBound
-public import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 public import CslibFrontier.MachineLearning.UniformLearning.Basic
 public import CslibFrontier.MachineLearning.UniformLearning.MembershipOracle
-public import CslibFrontier.MachineLearning.UniformLearning.Validation
 public import CslibFrontier.MachineLearning.UniformLearning.ValidationCircuit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Languages.Probabilistic.Repeat
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.Concentration
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.UniformPi
+import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Probability.Product.Split
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
@@ -36,8 +38,10 @@ queries to `membershipOracle f`, and outputs a hypothesis code `h : List Bool` e
 deterministic polynomial time (`ComputableInPolyTime eval Validation.encEval encBool`), including
 De Morgan circuit prefixes via `Validation.runCode` (`UniformQueryLearner.ofCircuitCode`).
 
-This module closes the three structural gaps documented in
-`CslibFrontier.MachineLearning.UniformLearning.CryptoHardness.GGM` and tracked on
+This module formalizes the forward reduction from pseudorandom functions to uniform
+membership-query unlearnability, motivated by the cryptographic unlearnability arguments of
+[GGM1986, Section 4, Theorem 4 and Corollary, pp. 802-804] and [Valiant1984, Sections 1 and 3,
+CACM pp. 1135, 1137]. Specifically, it supplies three uniform polynomial-time components toward
 [#4927](https://github.com/cslib-community/cslib-frontier/issues/4927):
 
 1. **Uniform polynomial-time model.** Both the adaptive query phase and hypothesis evaluation are
@@ -49,12 +53,20 @@ This module closes the three structural gaps documented in
    `m = 2 * P ^ 2 * (n + 2)` fresh uniform test points, queries the oracle on each, and checks via
    `Validation.check` whether empirical agreement reaches
    `(P + 1) * P * (n + 2) = m * (1 / 2 + 1 / (2 * P))`.
-3. **Weak learning and polynomial-security PRFs.** Against any `BooleanPRF` or
+3. **Forward PRF-to-unlearnability reduction.** Against any `BooleanPRF` or
    `PseudorandomFunction`, no uniform oracle-PPT learner even weakly learns any concept family
    containing the PRF support on infinitely many input lengths
    (`BooleanPRF.not_frequently_learnsAt`, `BooleanPRF.not_weaklyUniformQueryLearnable`,
-   `PseudorandomFunction.not_weaklyUniformQueryLearnable`), matching [GGM1986, Section 4, Theorem 4
-   and Corollary, pp. 802-804] and [Valiant1984, Sections 1 and 3, CACM pp. 1135, 1137].
+   `BooleanPRF.not_uniformQueryLearnable`, `PseudorandomFunction.not_weaklyUniformQueryLearnable`).
+
+Scope boundaries (remaining open on
+[#4927](https://github.com/cslib-community/cslib-frontier/issues/4927)): this module covers only
+the forward PRF-to-uniform-query-unlearnability direction and does not formalize the converse
+direction of [GGM1986, Section 4, Theorem 4] (from unpredictability to pseudorandomness), the
+`P/poly` circuit unlearnability corollaries from PRGs or OWFs ([GGM1986, Section 4, Corollary];
+[Valiant1984, Sections 1 and 3]), supersession of
+`CslibFrontier.MachineLearning.UniformLearning.CryptoHardness.GGM`, or result registration under
+`CslibFrontierResults/Entries/`.
 
 ## Main definitions
 
@@ -82,31 +94,33 @@ This module closes the three structural gaps documented in
   constant-parameter uniform learnability with `ε < 1 / 2` and `δ < 1` implies weak learnability.
 * `Cslib.MachineLearning.UniformLearning.isOraclePPT_prfLearnerDistinguisher`: uniform strict
   oracle-PPT certificate for `prfLearnerDistinguisher`.
-* `MachineLearning.UniformLearning.succProbability_evalBooleanOracle_prfLearnerDistinguisher_ge`:
-  real-game acceptance probability lower bound for a target learned by `L`.
+* Real-game acceptance probability lower bound for a target learned by `L`:
+`Cslib.MachineLearning.UniformLearning.succProbability_evalBooleanOracle_prfLearnerDistinguisher_ge`
 * `Cslib.MachineLearning.UniformLearning.negligible_booleanPRFIdealGame_prfLearnerDistinguisher`:
   ideal-game acceptance probability of `prfLearnerDistinguisher` against a uniformly random
   Boolean function is negligible.
 * `Cslib.MachineLearning.UniformLearning.BooleanPRF.not_frequently_learnsAt`: no uniform
   oracle-PPT learner weakly learns a concept family containing a `BooleanPRF` support on
-  infinitely many input lengths ([GGM1986, Section 4, Theorem 4 and Corollary, pp. 802-804]).
+  infinitely many input lengths (forward PRF-to-unlearnability reduction, motivated by
+  [GGM1986, Section 4]).
 * `Cslib.MachineLearning.UniformLearning.BooleanPRF.not_weaklyUniformQueryLearnable`,
   `Cslib.MachineLearning.UniformLearning.BooleanPRF.not_uniformQueryLearnable`,
   `Cslib.MachineLearning.UniformLearning.PseudorandomFunction.not_weaklyUniformQueryLearnable`:
   uniform polynomial-time unlearnability of concept families containing any `BooleanPRF` or
-  `PseudorandomFunction` ([Valiant1984, Sections 1 and 3, CACM pp. 1135, 1137];
-  [GGM1986, Section 4, Theorem 4 and Corollary, pp. 802-804]).
+  `PseudorandomFunction` (forward direction motivated by [GGM1986, Section 4] and
+  [Valiant1984, Sections 1 and 3]).
 
 ## References
 
-* [O. Goldreich, S. Goldwasser, S. Micali, *How to Construct Random Functions*][GGM1986], Section 4
-  (Theorem 4 and Corollary, J. ACM 33(4), pp. 802-804).
-* [L. G. Valiant, *A Theory of the Learnable*][Valiant1984], Sections 1 and 3 (CACM 27(11),
+* Background motivation: [O. Goldreich, S. Goldwasser, S. Micali, *How to Construct Random
+  Functions*][GGM1986], Section 4 (Theorem 4 and Corollary, J. ACM 33(4), pp. 802-804);
+  [L. G. Valiant, *A Theory of the Learnable*][Valiant1984], Sections 1 and 3 (CACM 27(11),
   pp. 1135, 1137).
 * Reuses in-repo interfaces authored by Jonathan Katz (`PseudorandomFunction.CircuitLowerBound`),
-  Olivia Daniels (`UniformLearning.MembershipOracle`), Vincent Liew (`UniformLearning.Validation`,
-  `UniformLearning.ValidationCircuit`), and Josha Dekker, Devon Tuma, Kexing Ying, Karn Seth, and
-  Renfei Zhou (`Probability.PMF.Uniform`).
+  Olivia Daniels (`UniformLearning.MembershipOracle`), Vincent Liew
+  (`UniformLearning.ValidationCircuit`), Phillipp Schoppmann (`Probability.PMF.UniformPi`), and
+  Josha Dekker, Devon Tuma, Kexing Ying, Karn Seth, and Renfei Zhou (`Probability.PMF.Bind`,
+  `Probability.PMF.EventBind`, `Probability.PMF.Union`).
 -/
 
 public section
@@ -276,10 +290,8 @@ theorem UniformQueryLearnable.weaklyUniformQueryLearnable
 @[expose] def prfDistinguisherMargin (c d n : ℕ) : ℕ :=
   (c + 1) * (n + 1) ^ d
 
-/-- `prfDistinguisherMargin c d n` is always positive. -/
-theorem one_le_prfDistinguisherMargin (c d n : ℕ) : 1 ≤ prfDistinguisherMargin c d n := by
-  unfold prfDistinguisherMargin
-  exact Nat.mul_pos (Nat.succ_pos c) (Nat.pow_pos (Nat.succ_pos n))
+private theorem one_le_prfDistinguisherMargin (c d n : ℕ) : 1 ≤ prfDistinguisherMargin c d n :=
+  Nat.mul_pos (Nat.succ_pos c) (Nat.pow_pos (Nat.succ_pos n))
 
 /-- Number of fresh uniform challenge points `2 * P(n) ^ 2 * (n + 2)` queried by
 `prfLearnerDistinguisher`. -/
@@ -291,35 +303,9 @@ theorem one_le_prfDistinguisherMargin (c d n : ℕ) : 1 ≤ prfDistinguisherMarg
 @[expose] def prfDistinguisherCutoff (c d n : ℕ) : ℕ :=
   (prfDistinguisherMargin c d n + 1) * prfDistinguisherMargin c d n * (n + 2)
 
-private def normalizeWord (n : ℕ) (w : List Bool) : List Bool :=
-  w.take n ++ List.replicate (n - w.length) false
-
-private theorem length_normalizeWord (n : ℕ) (w : List Bool) :
-    (normalizeWord n w).length = n := by
-  simp only [normalizeWord, List.length_append, List.length_take, List.length_replicate]
-  omega
-
-private theorem ofList_normalizeWord (n : ℕ) (w : List Bool) :
-    BitString.ofList n (normalizeWord n w) = BitString.ofList n w := by
-  funext i
-  simp only [BitString.ofList, normalizeWord, List.getD_eq_getElem?_getD]
-  by_cases hi : i.val < w.length
-  · have hlt : i.val < (w.take n).length := by
-      simp only [List.length_take]
-      omega
-    rw [List.getElem?_append_left hlt, List.getElem?_take_of_lt i.isLt]
-  · have hlen : (w.take n).length = w.length := by
-      have : w.length ≤ n := by omega
-      simp [List.length_take, Nat.min_eq_right this]
-    have hge : (w.take n).length ≤ i.val := by omega
-    have hw : w.length ≤ i.val := by omega
-    rw [List.getElem?_append_right hge, List.getElem?_eq_none hw, Option.getD_none, hlen,
-      List.getElem?_replicate, ite_eq_left (show i.val - w.length < n - w.length by omega),
-      Option.getD_some]
-
 private def normalizeQuery (n : ℕ) (request : Unit × List Bool) :
     FunctionOracleComp Unit (List Bool) :=
-  List.take 1 <$> ProbOracleComp.query ((), normalizeWord n request.2)
+  List.take 1 <$> ProbOracleComp.query ((), (request.2 ++ List.replicate n false).take n)
 
 private def labelChallengePoint (x : List Bool) :
     FunctionOracleComp Unit (List Bool × Bool) := do
@@ -381,7 +367,7 @@ theorem isOraclePPT_prfLearnerDistinguisher (L : UniformQueryLearner) (c d : ℕ
   have hnorm : IsOraclePPTOn
       (encStatelessHandlerCall encUnary (encFinEnum Unit)) encBits
       (fun pair : ℕ × (Unit × List Bool) => normalizeQuery pair.1 pair.2) := by
-    unfold normalizeQuery normalizeWord encStatelessHandlerCall
+    unfold normalizeQuery encStatelessHandlerCall
     exact IsOraclePPTOn.query_take () (by realize_ppt) (by realize_ppt)
   have hsim : IsOraclePPTOn encUnary encBits
       (fun n => ProbOracleComp.simulate (normalizeQuery n) (L.learn n)) :=
@@ -436,8 +422,8 @@ private theorem run_normalize_eq_membership (L : UniformQueryLearner) (n : ℕ)
   congr 1
   funext ⟨⟨⟩, w⟩
   simp only [normalizeQuery, ProbOracleComp.run_map, ProbOracleComp.run_query, map_pure,
-    booleanOracle, length_normalizeWord, ↓reduceIte, ofList_normalizeWord, List.take_succ_cons,
-    List.take_zero, membershipOracle]
+    ← BitString.ofFn_ofList_eq_take, booleanOracle, List.length_ofFn, ↓reduceIte,
+    BitString.ofList_ofFn, List.take_succ_cons, List.take_zero, membershipOracle]
 
 private theorem run_mapM_labelChallengePoint {m n : ℕ} (f : BooleanFunction n)
     (z : Fin m → BitString n) :
@@ -469,21 +455,16 @@ theorem evalBooleanOracle_prfLearnerDistinguisher (L : UniformQueryLearner) (c d
 
 /-! ### Real-game acceptance lower bound -/
 
-private theorem exp_neg_add_two_le_half (n : ℕ) :
-    Real.exp (-((n + 2 : ℕ) : ℝ)) ≤ 1 / 2 := by
+private theorem two_mul_exp_neg_add_two_le_half (n : ℕ) :
+    2 * Real.exp (-((n + 2 : ℕ) : ℝ)) ≤ 1 / 2 := by
   have h1 : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
   have h2 : (4 : ℝ) ≤ Real.exp 2 := by
     rw [show (2 : ℝ) = 1 + 1 by norm_num, Real.exp_add]
     nlinarith
-  have h3 : Real.exp (-((n + 2 : ℕ) : ℝ)) ≤ Real.exp (-2) := by
-    apply Real.exp_le_exp.mpr
-    push_cast
-    linarith
-  rw [Real.exp_neg 2] at h3
-  have h4 : (Real.exp 2)⁻¹ ≤ 1 / 2 := by
-    rw [one_div]
-    exact inv_anti₀ (by norm_num) (by linarith)
-  exact h3.trans h4
+  have h3 : (4 : ℝ) ≤ Real.exp ((n + 2 : ℕ) : ℝ) :=
+    h2.trans (Real.exp_le_exp.mpr (by exact_mod_cast Nat.le_add_left 2 n))
+  rw [Real.exp_neg, ← div_eq_mul_inv, div_le_div_iff₀ (Real.exp_pos _) zero_lt_two]
+  linarith
 
 private theorem prfDistinguisherCutoff_eq_samples_mul (c d n : ℕ) :
     (prfDistinguisherCutoff c d n : ℝ) =
@@ -496,69 +477,42 @@ private theorem prfDistinguisherCutoff_eq_samples_mul (c d n : ℕ) :
   field_simp [hPne]
 
 private theorem hoeffding_exponent_eq (c d n : ℕ) :
-    -2 * (Fintype.card (Fin (prfDistinguisherSamples c d n)) : ℝ) *
+    -2 * (prfDistinguisherSamples c d n : ℝ) *
       (1 / (2 * (prfDistinguisherMargin c d n : ℝ))) ^ 2 = -((n + 2 : ℕ) : ℝ) := by
   have hPne : (prfDistinguisherMargin c d n : ℝ) ≠ 0 :=
     (Nat.cast_pos.mpr (one_le_prfDistinguisherMargin c d n)).ne'
-  rw [Fintype.card_fin]
   unfold prfDistinguisherSamples
   push_cast
   field_simp [hPne]
 
-/-- Hoeffding lower-tail bound on fresh uniform test points: if `uniformError f g` is at most
-`1 / 2 - 1 / prfDistinguisherMargin c d n`, then empirical agreement falls below
-`prfDistinguisherCutoff c d n` with probability at most `exp(-(n + 2))`. -/
-theorem toOuterMeasure_agreeCount_lt_cutoff_le {n c d : ℕ}
+private theorem toOuterMeasure_agreeCount_lt_cutoff_le {n c d : ℕ}
     (f g : BooleanFunction n)
     (herr : uniformError f g ≤ 1 / 2 - 1 / (prfDistinguisherMargin c d n : ℝ)) :
     ((PMF.uniformOfFintype (Fin (prfDistinguisherSamples c d n) → BitString n)).toOuterMeasure
       {z | QueryLearner.agreeCount f g z < prfDistinguisherCutoff c d n}).toReal ≤
-      Real.exp (-((n + 2 : ℕ) : ℝ)) := by
+      2 * Real.exp (-((n + 2 : ℕ) : ℝ)) := by
   set P : ℕ := prfDistinguisherMargin c d n
   set m : ℕ := prfDistinguisherSamples c d n
-  have hPne : (P : ℝ) ≠ 0 := (Nat.cast_pos.mpr (one_le_prfDistinguisherMargin c d n)).ne'
-  have hH := PMF.pi_sum_le_mean_sub_card_mul
-    (fun _ : Fin m => PMF.uniformOfFintype (BitString n))
-    (fun _ a => if g a = f a then (1 : ℝ) else 0)
-    (fun _ a _ => by split_ifs <;> norm_num) (show 0 ≤ (1 : ℝ) / (2 * P) by positivity)
-  rw [PMF.pi_uniformOfFintype, hoeffding_exponent_eq c d n] at hH
-  have hmean : ∑ a : BitString n, ((PMF.uniformOfFintype (BitString n)) a).toReal *
-      (if g a = f a then (1 : ℝ) else 0) = 1 - uniformError f g := by
-    have h2 := PMF.toOuterMeasure_toReal_add_compl (PMF.uniformOfFintype (BitString n))
-      {a | g a = f a}
-    change ((PMF.uniformOfFintype (BitString n)).toOuterMeasure {a | g a = f a}).toReal +
-      ((PMF.uniformOfFintype (BitString n)).toOuterMeasure {a | g a ≠ f a}).toReal = 1 at h2
-    rw [toOuterMeasure_uniformOfFintype_ne, ENNReal.toReal_ofReal (uniformError_nonneg f g)] at h2
-    have h3 : ∑ a : BitString n, ((PMF.uniformOfFintype (BitString n)) a).toReal *
-        (if g a = f a then (1 : ℝ) else 0) =
-        ((PMF.uniformOfFintype (BitString n)).toOuterMeasure {a | g a = f a}).toReal := by
-      rw [PMF.toOuterMeasure_apply_toReal]
-      exact Finset.sum_congr rfl fun a _ => by by_cases ha : g a = f a <;> simp [ha]
-    linarith
-  have hcut := prfDistinguisherCutoff_eq_samples_mul c d n
+  have hH := QueryLearner.toOuterMeasure_agreeCount_dev_le (t := m) f g
+    (show 0 ≤ (1 : ℝ) / (2 * P) by positivity)
+  rw [hoeffding_exponent_eq c d n] at hH
   have hsub : {z : Fin m → BitString n |
       QueryLearner.agreeCount f g z < prfDistinguisherCutoff c d n} ⊆
-      {z : Fin m → BitString n |
-        ∑ i : Fin m, (if g (z i) = f (z i) then (1 : ℝ) else 0) ≤
-          (∑ _i : Fin m, ∑ a : BitString n, ((PMF.uniformOfFintype (BitString n)) a).toReal *
-            (if g a = f a then (1 : ℝ) else 0)) - Fintype.card (Fin m) * (1 / (2 * P))} := by
+      {z | (m : ℝ) * (1 / (2 * P)) ≤
+        |(QueryLearner.agreeCount f g z : ℝ) - m * (1 - uniformError f g)|} := by
     intro z hz
-    simp only [Set.mem_ofPred_eq, hmean, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-      nsmul_eq_mul] at hz ⊢
-    have hsum : (∑ i : Fin m, if g (z i) = f (z i) then (1 : ℝ) else 0) =
-        (QueryLearner.agreeCount f g z : ℝ) := by
-      rw [QueryLearner.agreeCount_eq_card, Finset.natCast_card_filter]
     have hzR : (QueryLearner.agreeCount f g z : ℝ) < prfDistinguisherCutoff c d n := by
       exact_mod_cast hz
-    have h2 := mul_le_mul_of_nonneg_left (show 1 / 2 + 1 / (P : ℝ) ≤ 1 - uniformError f g by
-      linarith) (Nat.cast_nonneg (α := ℝ) m)
-    have h3 : (m : ℝ) * (1 / 2 + 1 / (P : ℝ)) - (m : ℝ) * (1 / (2 * P)) =
-        (m : ℝ) * (1 / 2 + 1 / (2 * P)) := by
-      field_simp [hPne]
+    have hcut : (prfDistinguisherCutoff c d n : ℝ) =
+        (m : ℝ) * (1 / 2 + 1 / (2 * (P : ℝ))) := prfDistinguisherCutoff_eq_samples_mul c d n
+    have hm := mul_le_mul_of_nonneg_left herr (Nat.cast_nonneg (α := ℝ) m)
+    have hring : (m : ℝ) * (1 - uniformError f g) - (m : ℝ) * (1 / 2 + 1 / (2 * P)) -
+        (m : ℝ) * (1 / (2 * P)) = (m : ℝ) * (1 / 2 - 1 / (P : ℝ)) - (m : ℝ) * uniformError f g := by
       ring
+    simp only [Set.mem_ofPred_eq]
+    refine le_trans ?_ (neg_le_abs _)
     linarith
-  exact (ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _)
-    ((PMF.uniformOfFintype _).toOuterMeasure.mono hsub)).trans hH
+  ennreal_to_real using ((PMF.uniformOfFintype _).toOuterMeasure.mono hsub).trans hH
 
 /-- **Real-game completeness of `prfLearnerDistinguisher`**: if `L` learns `{f}` with error
 `1 / 2 - 1 / prfDistinguisherMargin c d n` and failure probability at most `1 - 1 / r`,
@@ -575,50 +529,24 @@ theorem succProbability_evalBooleanOracle_prfLearnerDistinguisher_ge
   let test (h : List Bool) : PMF Bool :=
     (PMF.uniformOfFintype (Fin (prfDistinguisherSamples c d n) → BitString n)).map fun z =>
       decide (prfDistinguisherCutoff c d n ≤ QueryLearner.agreeCount f (L.hypothesis n h) z)
-  have hgood_prob : 1 / (r : ℝ) ≤ (μ.toOuterMeasure good).toReal := by
-    have hcomp := PMF.toOuterMeasure_toReal_add_compl μ good
+  rw [evalBooleanOracle_prfLearnerDistinguisher, Game.coe_succProbability,
+    ← PMF.toOuterMeasure_apply_singleton, show (1 : ℝ) / (2 * r) = 1 / (r : ℝ) * (1 / 2) by ring]
+  refine PMF.toOuterMeasure_bind_ge_mul μ test good {true} (by norm_num) ?_ fun h _ hh => ?_
+  · have hcompl := PMF.toOuterMeasure_toReal_add_compl μ good
     have hbad : (μ.toOuterMeasure goodᶜ).toReal ≤ 1 - 1 / (r : ℝ) := by
-      have heq : goodᶜ = {h | 1 / 2 - 1 / (prfDistinguisherMargin c d n : ℝ) <
-          uniformError f (L.hypothesis n h)} := by
-        ext h
-        simp [good]
-      rw [heq]
-      exact hL f (Set.mem_singleton_self f)
+      simpa only [good, Set.compl_ofPred, not_le] using hL f (Set.mem_singleton_self f)
     linarith
-  have hgood_test : ∀ h ∈ good, (1 / 2 : ℝ≥0∞) ≤ test h true := by
-    intro h hh
-    have hfail := (toOuterMeasure_agreeCount_lt_cutoff_le (c := c) (d := d) f
-      (L.hypothesis n h) hh).trans (exp_neg_add_two_le_half n)
-    have hfalse : (test h false).toReal ≤ 1 / 2 := by
-      have heq : test h false =
-          (PMF.uniformOfFintype (Fin (prfDistinguisherSamples c d n) → BitString n)).toOuterMeasure
-            {z | QueryLearner.agreeCount f (L.hypothesis n h) z <
-              prfDistinguisherCutoff c d n} := by
-        rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-        congr 1
-        ext z
-        simp
-      rwa [heq]
-    have htrue : (1 / 2 : ℝ) ≤ (test h true).toReal := by
-      have := Cslib.Probability.PMF.toReal_false_eq_one_sub (test h)
-      linarith
-    rw [← ENNReal.ofReal_toReal (PMF.apply_ne_top (test h) true),
-      show (1 / 2 : ℝ≥0∞) = ENNReal.ofReal (1 / 2) by
-        rw [ENNReal.ofReal_div_of_pos zero_lt_two, ENNReal.ofReal_one, ENNReal.ofReal_ofNat]]
-    exact ENNReal.ofReal_le_ofReal htrue
-  have hbind : (1 / 2 : ℝ≥0∞) * μ.toOuterMeasure good ≤ (μ.bind test) true := by
-    rw [PMF.bind_apply, PMF.toOuterMeasure_apply, ← ENNReal.tsum_mul_left]
-    refine tsum_le_tsum fun h => ?_
-    by_cases hh : h ∈ good
-    · rw [Set.indicator_of_mem hh, mul_comm]
-      exact mul_le_mul_right (hgood_test h hh) (μ h)
-    · rw [Set.indicator_of_notMem hh, mul_zero]
-      exact zero_le
-  rw [evalBooleanOracle_prfLearnerDistinguisher, Game.coe_succProbability]
-  have htr := ENNReal.toReal_mono (PMF.apply_ne_top _ true) hbind
-  rw [ENNReal.toReal_mul, show (1 / 2 : ℝ≥0∞).toReal = 1 / 2 by norm_num] at htr
-  have h1 : 1 / (2 * (r : ℝ)) = 1 / 2 * (1 / (r : ℝ)) := by ring
-  linarith [mul_le_mul_of_nonneg_left hgood_prob (by norm_num : (0 : ℝ) ≤ 1 / 2)]
+  · rw [PMF.toOuterMeasure_apply_singleton, PMF.toReal_true_eq_one_sub,
+      ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+    have hpre : (fun z : Fin (prfDistinguisherSamples c d n) → BitString n =>
+          decide (prfDistinguisherCutoff c d n ≤
+            QueryLearner.agreeCount f (L.hypothesis n h) z)) ⁻¹' {false} =
+        {z | QueryLearner.agreeCount f (L.hypothesis n h) z < prfDistinguisherCutoff c d n} := by
+      ext z
+      simp
+    rw [hpre]
+    linarith [toOuterMeasure_agreeCount_lt_cutoff_le (c := c) (d := d) f (L.hypothesis n h) hh,
+      two_mul_exp_neg_add_two_le_half n]
 
 /-! ### Ideal-game acceptance upper bound via lazy random-oracle completion -/
 
@@ -638,11 +566,9 @@ private theorem interpret_adaptToBitStringOracle (n : ℕ)
   simp only [adaptToBitStringOracle, OracleComp.interpret_interpret,
     OracleComp.interpret_sumHandler, ProbOracleComp.interpret_sample, OracleComp.interpret_map,
     ProbOracleComp.interpret_query, ProbOracleComp.eval_run, membershipOracle, ProbComp.eval_pure]
-  congr 1
-  funext q
-  cases q with
-  | inl k => simp [ProbComp.unifFin]
-  | inr req => simp [OracleComp.sumHandler]
+  exact congrArg (OracleComp.interpret · prog) <| funext fun
+    | .inl _ => by simp [ProbComp.unifFin]
+    | .inr _ => by simp [OracleComp.sumHandler]
 
 private theorem isQueryBounded_adaptToBitStringOracle {n q : ℕ}
     {prog : FunctionOracleComp Unit (List Bool)} (hq : prog.IsQueryBounded q) :
@@ -651,187 +577,83 @@ private theorem isQueryBounded_adaptToBitStringOracle {n q : ℕ}
     | .inl _ => ProbOracleComp.IsQueryBounded.sample _
     | .inr _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
 
-private theorem pi_map_comp_embedding {ι κ α : Type*} [Fintype ι] [Fintype κ] [Finite α]
-    (p : ι → PMF α) (e : κ ↪ ι) :
-    (PMF.pi p).map (fun f j => f (e j)) = PMF.pi (fun j => p (e j)) := by
-  classical
-  let : MeasurableSpace α := ⊤
-  have : MeasurableSingletonClass α := ⟨fun _ => trivial⟩
-  ext v
-  let s : ι → Set α := Function.extend e (fun j => {v j}) (fun _ => Set.univ)
-  have hmeas : Measurable (fun f : ι → α => fun j => f (e j)) :=
-    Measurable.of_eval fun j => measurable_pi_apply (e j)
-  have hpre : (fun f : ι → α => fun j => f (e j)) ⁻¹' {v} = Set.univ.pi s := by
-    ext f
-    simp only [Set.mem_preimage, Set.mem_singleton_iff, Set.mem_univ_pi]
-    refine ⟨fun hf x => ?_, fun hf => funext fun j => ?_⟩
-    · by_cases hx : ∃ j, e j = x
-      · obtain ⟨j, rfl⟩ := hx
-        simpa [s, e.injective.extend_apply] using congrFun hf j
-      · simp [s, Function.extend_apply' _ _ _ hx]
-    · simpa [s, e.injective.extend_apply] using hf (e j)
-  rw [← PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton v),
-    ← PMF.toMeasure_map _ _ hmeas,
-    MeasureTheory.Measure.map_apply hmeas (measurableSet_singleton v),
-    hpre, PMF.toMeasure_pi, MeasureTheory.Measure.pi_pi, PMF.pi_apply]
-  rw [← Finset.prod_subset (Finset.subset_univ (Finset.univ.image e)) fun x _ hx => by
-    have hnex : ¬ ∃ j, e j = x := by simpa using hx
-    simp [s, Function.extend_apply' _ _ _ hnex]]
-  rw [Finset.prod_image (fun _ _ _ _ h => e.injective h)]
-  exact Finset.prod_congr rfl fun j _ => by
-    simp [s, e.injective.extend_apply, PMF.toMeasure_apply_singleton]
-
-/-- Hoeffding upper-tail bound on fresh injective challenge points outside a lazy random-oracle
-cache: under uniform completion of `cache`, any fixed hypothesis `g` reaches
-`prfDistinguisherCutoff c d n` agreements with probability at most `exp(-(n + 2))`. -/
-theorem complete_agreeCount_ge_cutoff_le {n c d : ℕ}
+private theorem complete_agreeCount_ge_cutoff_le {n c d : ℕ}
     (cache : RandomOracle.Cache (fun _ : BitString n => Bool))
     (g : BooleanFunction n) (z : Fin (prfDistinguisherSamples c d n) → BitString n)
     (hfresh : ∀ j, cache (z j) = none) (hinj : Function.Injective z) :
     (((RandomOracle.complete (fun _ : BitString n => PMF.uniformOfFintype Bool) cache).map
-      fun f => decide (prfDistinguisherCutoff c d n ≤
-        QueryLearner.agreeCount f g z)) true).toReal ≤
-      Real.exp (-((n + 2 : ℕ) : ℝ)) := by
-  let P : ℕ := prfDistinguisherMargin c d n
+      fun f => decide (prfDistinguisherCutoff c d n ≤ QueryLearner.agreeCount f g z)).toOuterMeasure
+        {true}).toReal ≤ Real.exp (-((n + 2 : ℕ) : ℝ)) := by
   let m : ℕ := prfDistinguisherSamples c d n
-  let e : Fin m ↪ BitString n := ⟨z, hinj⟩
-  have hmap : (RandomOracle.complete (fun _ : BitString n => PMF.uniformOfFintype Bool) cache).map
-      (fun f j => f (e j)) = PMF.pi (fun _ : Fin m => PMF.uniformOfFintype Bool) := by
-    rw [RandomOracle.complete, pi_map_comp_embedding]
-    exact congrArg PMF.pi (funext fun j => by simp [e, hfresh j])
-  have hrew : ((RandomOracle.complete (fun _ : BitString n => PMF.uniformOfFintype Bool) cache).map
-      fun f => decide (prfDistinguisherCutoff c d n ≤ QueryLearner.agreeCount f g z)) =
-      (PMF.pi (fun _ : Fin m => PMF.uniformOfFintype Bool)).map fun b =>
-        decide (prfDistinguisherCutoff c d n ≤
-          (Finset.univ.filter fun j : Fin m => g (z j) = b j).card) := by
-    rw [← hmap, PMF.map_comp]
-    refine congrArg _ (funext fun f => ?_)
-    simp only [Function.comp_def, QueryLearner.agreeCount_eq_card, e, Function.Embedding.coeFn_mk]
-    rfl
-  rw [hrew, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-  have hH := PMF.pi_sum_ge_mean_add_card_mul
-    (fun _ : Fin m => PMF.uniformOfFintype Bool)
-    (fun j b => if g (z j) = b then (1 : ℝ) else 0)
-    (fun _ b _ => by split_ifs <;> norm_num) (show 0 ≤ (1 : ℝ) / (2 * P) by positivity)
-  rw [hoeffding_exponent_eq c d n] at hH
-  have hmean (j : Fin m) : ∑ b : Bool, ((PMF.uniformOfFintype Bool) b).toReal *
-      (if g (z j) = b then (1 : ℝ) else 0) = 1 / 2 := by
-    cases g (z j) <;> simp [PMF.uniformOfFintype_apply]
-  have hcut := prfDistinguisherCutoff_eq_samples_mul c d n
+  have hH := PMF.pi_sum_ge_mean_add_card_mul (fun _ : Fin m => PMF.uniformOfFintype Bool)
+    (fun j b => if g (z j) = b then (1 : ℝ) else 0) (fun _ b _ => by split_ifs <;> norm_num)
+    (show 0 ≤ (1 : ℝ) / (2 * (prfDistinguisherMargin c d n : ℝ)) by positivity)
+  rw [Fintype.card_fin, hoeffding_exponent_eq c d n] at hH
+  rw [PMF.toOuterMeasure_map_apply, show (fun f => decide (prfDistinguisherCutoff c d n ≤
+        QueryLearner.agreeCount f g z)) ⁻¹' {true} = (fun f j => f (z j)) ⁻¹'
+        {b | prfDistinguisherCutoff c d n ≤ (Finset.univ.filter fun j => g (z j) = b j).card}
+      from Set.ext fun _ => by simp [QueryLearner.agreeCount_eq_card],
+    ← PMF.toOuterMeasure_map_apply, RandomOracle.complete, PMF.pi_map_comp_injective _ hinj,
+    show (fun j : Fin m => (cache (z j)).elim (PMF.uniformOfFintype Bool) PMF.pure) =
+      fun _ => PMF.uniformOfFintype Bool from funext fun j => by simp [hfresh j]]
   refine (ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _)
     ((PMF.pi _).toOuterMeasure.mono fun b hb => ?_)).trans hH
-  simp only [Set.mem_preimage, Set.mem_singleton_iff, decide_eq_true_eq] at hb
+  have hmean (j : Fin m) : ∑ a : Bool, ((PMF.uniformOfFintype Bool) a).toReal *
+      (if g (z j) = a then (1 : ℝ) else 0) = 1 / 2 := by
+    cases g (z j) <;> simp [PMF.uniformOfFintype_apply]
   simp only [Set.mem_ofPred_eq, hmean, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-    nsmul_eq_mul, ← Finset.natCast_card_filter]
-  have hbR : (prfDistinguisherCutoff c d n : ℝ) ≤
-      ((Finset.univ.filter fun j : Fin m => g (z j) = b j).card : ℝ) := by exact_mod_cast hb
-  linarith
+    nsmul_eq_mul, ← Finset.natCast_card_filter, ← mul_add, m,
+    ← prfDistinguisherCutoff_eq_samples_mul]
+  exact_mod_cast hb
 
 private theorem toOuterMeasure_bad_challenge_le {n m q : ℕ}
-    (cache : RandomOracle.Cache (fun _ : BitString n => Bool))
-    (hcard : (Finset.univ.filter fun x : BitString n => (cache x).isSome = true).card ≤ q) :
+    (listCache : List (BitString n × Bool)) (hlen : listCache.length ≤ q) :
     ((PMF.uniformOfFintype (Fin m → BitString n)).toOuterMeasure
-      {z | ¬ ((∀ j, cache (z j) = none) ∧ Function.Injective z)}).toReal ≤
+      {z | ¬ ((∀ j, RandomOracle.ofList listCache (z j) = none) ∧
+        Function.Injective z)}).toReal ≤
       ((m * q + m ^ 2 : ℕ) : ℝ) / (2 : ℝ) ^ n := by
-  let μ := PMF.uniformOfFintype (Fin m → BitString n)
-  let E_hit (j : Fin m) : Set (Fin m → BitString n) := {z | (cache (z j)).isSome = true}
-  let E_col (p : Fin m × Fin m) : Set (Fin m → BitString n) :=
-    if p.1 = p.2 then ∅ else {z | z p.1 = z p.2}
-  have hsub : {z : Fin m → BitString n |
-      ¬ ((∀ j, cache (z j) = none) ∧ Function.Injective z)} ⊆
-      (⋃ j : Fin m, E_hit j) ∪ (⋃ p : Fin m × Fin m, E_col p) := by
-    intro z hz
-    simp only [Set.mem_ofPred_eq, not_and_or, not_forall, Function.Injective] at hz
-    rcases hz with ⟨j, hj⟩ | hni
-    · exact Or.inl (Set.mem_iUnion.mpr ⟨j, by simpa [E_hit, Option.isSome_iff_ne_none] using hj⟩)
-    · push Not at hni
-      obtain ⟨i, j, hij, hne⟩ := hni
-      exact Or.inr (Set.mem_iUnion.mpr ⟨(i, j), by simp [E_col, hne, hij]⟩)
-  have hhit (j : Fin m) : (μ.toOuterMeasure (E_hit j)).toReal ≤ (q : ℝ) / (2 : ℝ) ^ n := by
-    rw [show μ.toOuterMeasure (E_hit j) = (PMF.uniformOfFintype (BitString n)).toOuterMeasure
-        {x | (cache x).isSome = true} from by
-      rw [← PMF.uniformOfFintype_pi_map_eval (π := fun _ : Fin m => BitString n) j,
-        PMF.toOuterMeasure_map_apply]
-      rfl, PMF.toOuterMeasure_uniformOfFintype_toReal]
-    simpa [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] using
-      div_le_div_of_nonneg_right (by exact_mod_cast hcard : _ ≤ (q : ℝ))
-        (by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ n)
-  have hcol (p : Fin m × Fin m) : (μ.toOuterMeasure (E_col p)).toReal ≤ 1 / (2 : ℝ) ^ n := by
-    by_cases heq : p.1 = p.2
-    · simp [E_col, heq]
-    · simp only [E_col, ite_eq_right heq]
-      refine (ENNReal.toReal_mono (by simp)
-        (PMF.toOuterMeasure_uniformOfFintype_pi_le_of_update p.1 _
-          (q := ((2 : ℝ≥0∞) ^ n)⁻¹) fun z => ?_)).trans_eq (by simp)
-      rw [show {s : BitString n | Function.update z p.1 s ∈ {w | w p.1 = w p.2}} = {z p.2} from
-        Set.ext fun s => by simp [Function.update_of_ne (Ne.symm heq)],
-        PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply]
-      simp [Fintype.card_bool, Fintype.card_fin]
-  have hne1 : ∑ j : Fin m, μ.toOuterMeasure (E_hit j) ≠ ⊤ :=
-    ENNReal.sum_ne_top.mpr fun j _ => PMF.toOuterMeasure_ne_top μ (E_hit j)
-  have hne2 : ∑ p : Fin m × Fin m, μ.toOuterMeasure (E_col p) ≠ ⊤ :=
-    ENNReal.sum_ne_top.mpr fun p _ => PMF.toOuterMeasure_ne_top μ (E_col p)
-  have hunion := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨hne1, hne2⟩)
-    ((μ.toOuterMeasure.mono hsub).trans ((MeasureTheory.measure_union_le _ _).trans
-      (add_le_add (MeasureTheory.measure_iUnion_fintype_le μ.toOuterMeasure E_hit)
-        (MeasureTheory.measure_iUnion_fintype_le μ.toOuterMeasure E_col))))
-  rw [ENNReal.toReal_add hne1 hne2, ENNReal.toReal_sum fun _ _ => PMF.toOuterMeasure_ne_top _ _,
-    ENNReal.toReal_sum fun _ _ => PMF.toOuterMeasure_ne_top _ _] at hunion
-  refine hunion.trans ((add_le_add (Finset.sum_le_sum fun j _ => hhit j)
-    (Finset.sum_le_sum fun p _ => hcol p)).trans_eq ?_)
-  simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, Fintype.card_prod, nsmul_eq_mul]
-  push_cast
-  ring
+  have hhit := PMF.toOuterMeasure_uniformOfFintype_pi_exists_mem_le
+    (fun _ : Fin m => listCache.map Prod.fst)
+  have hcol := PMF.toOuterMeasure_not_injective_uniformOfFintype_le (Fin m) (BitString n)
+  ennreal_to_real at hhit hcol
+  simp only [List.length_map, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
+    Fintype.card_fun, Fintype.card_bool, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat] at hhit hcol
+  refine (PMF.toOuterMeasure_toReal_le_add (PMF.uniformOfFintype _)
+    (s := {z | ∃ j, z j ∈ listCache.map Prod.fst}) (t := {z | ¬ Function.Injective z})
+    fun z hz => by
+      simp only [Set.mem_ofPred_eq, not_and_or, not_forall, RandomOracle.ofList,
+        ← Option.isSome_iff_ne_none, List.lookup_isSome_iff, List.mem_map, Prod.exists, beq_iff_eq,
+        @eq_comm _ (z _)] at hz ⊢
+      exact hz).trans ?_
+  refine (add_le_add hhit hcol).trans ?_
+  rw [← add_div]
+  refine div_le_div_of_nonneg_right ?_ (by positivity)
+  exact_mod_cast Nat.add_le_add (Nat.mul_le_mul_left m hlen)
+    ((Nat.choose_two_right m ▸ Nat.div_le_self _ 2).trans
+      ((Nat.mul_le_mul_left m (Nat.sub_le m 1)).trans_eq (sq m).symm))
 
-/-- Post-query completion acceptance bound: given a lazy random-oracle cache with at most `q`
-defined entries and any fixed hypothesis `g`, the multi-point fresh-sample test accepts a uniform
-completion with probability at most `exp(-(n + 2)) + (m * q + m ^ 2) / 2 ^ n`. -/
-theorem ideal_cache_step_le {n c d q : ℕ}
-    (cache : RandomOracle.Cache (fun _ : BitString n => Bool)) (g : BooleanFunction n)
-    (hcard : (Finset.univ.filter fun x : BitString n => (cache x).isSome = true).card ≤ q) :
-    (((RandomOracle.complete (fun _ : BitString n => PMF.uniformOfFintype Bool) cache).bind
-      fun f => (PMF.uniformOfFintype (Fin (prfDistinguisherSamples c d n) → BitString n)).map
-        fun z => decide (prfDistinguisherCutoff c d n ≤
-          QueryLearner.agreeCount f g z)) true).toReal ≤
+private theorem ideal_cache_step_le {n c d q : ℕ}
+    (listCache : List (BitString n × Bool)) (g : BooleanFunction n) (hlen : listCache.length ≤ q) :
+    (((RandomOracle.complete (fun _ : BitString n => PMF.uniformOfFintype Bool)
+      (RandomOracle.ofList listCache)).bind fun f =>
+        (PMF.uniformOfFintype (Fin (prfDistinguisherSamples c d n) → BitString n)).map fun z =>
+          decide (prfDistinguisherCutoff c d n ≤ QueryLearner.agreeCount f g z)) true).toReal ≤
       Real.exp (-((n + 2 : ℕ) : ℝ)) +
         ((prfDistinguisherSamples c d n * q + prfDistinguisherSamples c d n ^ 2 : ℕ) : ℝ) /
           (2 : ℝ) ^ n := by
-  let μz := PMF.uniformOfFintype (Fin (prfDistinguisherSamples c d n) → BitString n)
-  let compl := RandomOracle.complete (fun _ : BitString n => PMF.uniformOfFintype Bool) cache
-  let goodPred (z : Fin (prfDistinguisherSamples c d n) → BitString n) : Prop :=
-    (∀ j, cache (z j) = none) ∧ Function.Injective z
-  rw [show (compl.bind fun f => μz.map fun z =>
-      decide (prfDistinguisherCutoff c d n ≤ QueryLearner.agreeCount f g z)) =
-      μz.bind fun z => compl.map fun f =>
-        decide (prfDistinguisherCutoff c d n ≤ QueryLearner.agreeCount f g z) from by
-    simp only [PMF.map]
-    exact PMF.bind_comm compl μz _,
-    PMF.bind_apply, tsum_fintype,
-    ENNReal.toReal_sum fun _ _ => ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
-    ← Finset.sum_filter_add_sum_filter_not Finset.univ goodPred]
-  refine add_le_add ?_ ?_
-  · have hsum1 : ∑ z, (μz z).toReal = 1 := by
-      have h1 : ∑ z, μz z = 1 := by simpa [tsum_fintype] using μz.tsum_coe
-      rw [← ENNReal.toReal_sum fun _ _ => PMF.apply_ne_top _ _, h1, ENNReal.toReal_one]
-    refine (Finset.sum_le_sum (g := fun z => (μz z).toReal * Real.exp (-((n + 2 : ℕ) : ℝ)))
-      fun z hz => by
-        rw [ENNReal.toReal_mul]
-        obtain ⟨hfr, hinj⟩ := (Finset.mem_filter.mp hz).2
-        exact mul_le_mul_of_nonneg_left (complete_agreeCount_ge_cutoff_le cache g z hfr hinj)
-          ENNReal.toReal_nonneg).trans ?_
-    rw [← Finset.sum_mul]
-    exact (mul_le_mul_of_nonneg_right ((Finset.sum_le_univ_sum_of_nonneg fun _ =>
-      ENNReal.toReal_nonneg).trans_eq hsum1) (Real.exp_pos _).le).trans_eq (one_mul _)
-  · refine (Finset.sum_le_sum (g := fun z => (μz z).toReal) fun z _ => by
-      rw [ENNReal.toReal_mul]
-      exact mul_le_of_le_one_right ENNReal.toReal_nonneg
-        (ENNReal.toReal_le_of_le_ofReal zero_le_one
-          (ENNReal.ofReal_one ▸ PMF.coe_le_one _ _))).trans ?_
-    rw [show ∑ z ∈ Finset.univ.filter (fun z => ¬ goodPred z), (μz z).toReal =
-        (μz.toOuterMeasure {z | ¬ goodPred z}).toReal from by
-      rw [PMF.toOuterMeasure_apply_toReal, Finset.sum_filter]
-      exact Finset.sum_congr rfl fun z _ => by by_cases hz : goodPred z <;> simp [hz]]
-    exact toOuterMeasure_bad_challenge_le cache hcard
+  simp only [PMF.map]
+  rw [PMF.bind_comm, ← PMF.toOuterMeasure_apply_singleton]
+  have hstep := PMF.toOuterMeasure_bind_failure_toReal_le
+    (PMF.uniformOfFintype (Fin (prfDistinguisherSamples c d n) → BitString n))
+    (fun z => (RandomOracle.complete (fun _ : BitString n => PMF.uniformOfFintype Bool)
+      (RandomOracle.ofList listCache)).map fun f =>
+        decide (prfDistinguisherCutoff c d n ≤ QueryLearner.agreeCount f g z))
+    {z | (∀ j, RandomOracle.ofList listCache (z j) = none) ∧ Function.Injective z} {true}
+    (Real.exp_pos _).le fun z _ ⟨hfr, hinj⟩ =>
+      complete_agreeCount_ge_cutoff_le (RandomOracle.ofList listCache) g z hfr hinj
+  rw [Set.compl_ofPred, add_comm] at hstep
+  exact hstep.trans (add_le_add_right
+    (toOuterMeasure_bad_challenge_le (m := prfDistinguisherSamples c d n) listCache hlen) _)
 
 /-- **Finite-`n` ideal-game soundness of `prfLearnerDistinguisher`**: if `(L.learn n)` makes at most
 `q` membership queries, then `prfLearnerDistinguisher L c d` accepts a uniformly random Boolean
@@ -849,59 +671,30 @@ theorem succProbability_booleanPRFIdealGame_prfLearnerDistinguisher_le
   let post (h : List Bool) (f : BooleanFunction n) : PMF Bool :=
     (PMF.uniformOfFintype (Fin (prfDistinguisherSamples c d n) → BitString n)).map fun z =>
       decide (prfDistinguisherCutoff c d n ≤ QueryLearner.agreeCount f (L.hypothesis n h) z)
-  have hlazy := RandomOracle.run_interpret_answer_complete_prob dist prog (fun _ => none)
-  simp only [PMF.monad_bind_eq_bind] at hlazy
   have heager : booleanPRFIdealGame (prfLearnerDistinguisher L c d) n =
       ((RandomOracle.complete dist (fun _ => none)).bind fun f =>
         (OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle fun x => PMF.pure (f x))
           prog).map (·, f)).bind fun p => post p.1 p.2 := by
-    have hcompl : RandomOracle.complete dist (fun _ => none) =
-        PMF.uniformOfFintype (BooleanFunction n) := by
-      simpa [RandomOracle.complete, dist] using
-        (PMF.pi_uniformOfFintype (ι := BitString n) (α := fun _ => Bool))
-    simp only [booleanPRFIdealGame, hcompl, PMF.bind_bind, PMF.bind_map, Function.comp_def,
-      interpret_adaptToBitStringOracle, prog, post]
-    congr 1
-    funext f
-    exact evalBooleanOracle_prfLearnerDistinguisher L c d n f
-  rw [heager, ← hlazy]
-  simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
-  let run := ProbOracleComp.runWith (RandomOracle.answer dist) prog (fun _ => none)
-  set B : ℝ := Real.exp (-((n + 2 : ℕ) : ℝ)) +
-    ((prfDistinguisherSamples c d n * q + prfDistinguisherSamples c d n ^ 2 : ℕ) : ℝ) /
-      (2 : ℝ) ^ n
-  have hbound : ∀ p ∈ run.support,
-      (((RandomOracle.complete dist p.2).bind fun f => post p.1 f) true).toReal ≤ B := by
-    intro ⟨h, cache⟩ hp
-    have hmem : (h, cache) ∈ ((ProbOracleComp.runWith (memoize dist) prog []).map
-        fun z => (z.1, RandomOracle.ofList z.2)).support := by
-      rwa [RandomOracle.run_interpret_memoize_prob, RandomOracle.ofList_nil]
-    obtain ⟨⟨h', listCache⟩, hlist, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
-    rcases Prod.mk.inj heq with ⟨rfl, rfl⟩
-    have hlen : listCache.length ≤ q := by
-      have hcb := RandomOracle.memoize_cache_bounds_prob dist prog (fun _ => 0) q 0
-        (isQueryBounded_adaptToBitStringOracle hq)
-        (OracleComp.QueriesSatisfy.of_forall (fun | .inl _ => trivial | .inr _ => le_rfl) prog)
-        [] listCache h' hlist
-      simpa using hcb.1
-    exact ideal_cache_step_le (RandomOracle.ofList listCache) (L.hypothesis n h')
-      ((RandomOracle.card_filter_lookup_isSome_le listCache).trans hlen)
-  rw [Game.coe_succProbability]
-  have hle : (run.bind fun p => (RandomOracle.complete dist p.2).bind fun f => post p.1 f) true ≤
-      ENNReal.ofReal B := by
-    rw [PMF.bind_apply]
-    calc ∑' p, run p * ((RandomOracle.complete dist p.2).bind fun f => post p.1 f) true
-        ≤ ∑' p, run p * ENNReal.ofReal B := by
-          refine tsum_le_tsum fun p => ?_
-          by_cases hp : p ∈ run.support
-          · refine mul_le_mul_right ?_ (run p)
-            rw [← ENNReal.ofReal_toReal (PMF.apply_ne_top _ true)]
-            exact ENNReal.ofReal_le_ofReal (hbound p hp)
-          · simp [(PMF.apply_eq_zero_iff run p).mpr hp]
-      _ = (∑' p, run p) * ENNReal.ofReal B := ENNReal.tsum_mul_right
-      _ = ENNReal.ofReal B := by rw [run.tsum_coe, one_mul]
-  exact (ENNReal.toReal_mono ENNReal.ofReal_ne_top hle).trans_eq
-    (ENNReal.toReal_ofReal (by positivity))
+    simp only [booleanPRFIdealGame, RandomOracle.complete, dist, Option.elim_none,
+      PMF.pi_uniformOfFintype, pmf_norm, Function.comp_def, interpret_adaptToBitStringOracle, prog,
+      post]
+    exact congrArg _ (funext (evalBooleanOracle_prfLearnerDistinguisher L c d n))
+  have hlazy := RandomOracle.run_interpret_answer_complete_prob dist prog (fun _ => none)
+  simp only [PMF.monad_bind_eq_bind] at hlazy
+  rw [heager, ← hlazy, ← RandomOracle.ofList_nil, ← RandomOracle.run_interpret_memoize_prob,
+    Game.coe_succProbability]
+  simp only [pmf_norm, Function.comp_def]
+  ennreal_to_real using PMF.bind_apply_le_on_support (ProbOracleComp.runWith (memoize dist) prog [])
+    (f := fun p => (RandomOracle.complete dist (RandomOracle.ofList p.2)).bind fun f =>
+      post p.1 f) (b := true)
+    (c := ENNReal.ofReal (Real.exp (-((n + 2 : ℕ) : ℝ)) +
+      ((prfDistinguisherSamples c d n * q + prfDistinguisherSamples c d n ^ 2 : ℕ) : ℝ) /
+        (2 : ℝ) ^ n)) fun ⟨h, listCache⟩ hp => by
+      ennreal_to_real using ideal_cache_step_le (c := c) (d := d) listCache (L.hypothesis n h)
+        (by simpa using (RandomOracle.memoize_cache_bounds_prob dist prog (fun _ => 0) q 0
+          (isQueryBounded_adaptToBitStringOracle hq)
+          (OracleComp.QueriesSatisfy.of_forall (fun | .inl _ => trivial | .inr _ => le_rfl) prog)
+          [] listCache h hp).1)
 
 private theorem exp_neg_add_two_le_inv_two_pow (n : ℕ) :
     Real.exp (-((n + 2 : ℕ) : ℝ)) ≤ ((2 : ℝ) ^ n)⁻¹ := by
@@ -949,12 +742,16 @@ theorem negligible_booleanPRFIdealGame_prfLearnerDistinguisher
 
 /-! ### Uniform PRF unlearnability theorems -/
 
-/-- **Uniform PRF unlearnability (infinitely-often weak form)**
-([GGM1986, Section 4, Theorem 4 and Corollary, pp. 802-804];
-[Valiant1984, Sections 1 and 3, CACM pp. 1135, 1137]):
-if `D` is a `BooleanPRF` whose support is eventually contained in the concept family `C`, then no
-`UniformQueryLearner` weakly learns `C n` with error `1 / 2 - 1 / p n` and confidence `1 / r n`
-(for polynomially bounded eventually positive `p, r`) on infinitely many input lengths `n`. -/
+/-- **Uniform PRF unlearnability (infinitely-often weak form)**: if `D` is a `BooleanPRF` whose
+support is eventually contained in the concept family `C`, then no `UniformQueryLearner` weakly
+learns `C n` with error `1 / 2 - 1 / p n` and confidence `1 / r n` (for polynomially bounded
+eventually positive `p, r`) on infinitely many input lengths `n`.
+
+This is the forward PRF-to-uniform-query-unlearnability direction motivated by
+[GGM1986, Section 4, Theorem 4 and Corollary, pp. 802-804] and
+[Valiant1984, Sections 1 and 3, CACM pp. 1135, 1137]; the converse direction of GGM Theorem 4 and
+the `P/poly` circuit corollaries from PRGs/OWFs remain open on
+[#4927](https://github.com/cslib-community/cslib-frontier/issues/4927). -/
 theorem BooleanPRF.not_frequently_learnsAt {D : ∀ n, PMF (BooleanFunction n)}
     (hD : BooleanPRF D) {C : ∀ n, ConceptClass (BitString n) Bool}
     (hC : ∀ᶠ n in Filter.atTop, ∀ f ∈ (D n).support, f ∈ C n)
@@ -965,12 +762,11 @@ theorem BooleanPRF.not_frequently_learnsAt {D : ∀ n, PMF (BooleanFunction n)}
   intro hfreq
   obtain ⟨c, d, hcd⟩ := polynomiallyBounded_iff_le.mp hp
   let adv := prfLearnerDistinguisher L c d
-  have hreal_neg : Negligible fun n => Game.succProbability (booleanPRFRealGame D adv n) :=
-    negligible_of_le
-      ((negligible_booleanPRFIdealGame_prfLearnerDistinguisher L c d).add
-        (hD adv (isOraclePPT_prfLearnerDistinguisher L c d)))
-      fun n => Game.succProbability_le_add_of_advantage_le
-        (g₀ := booleanPRFRealGame D adv n) (g₁ := booleanPRFIdealGame adv n) le_rfl
+  have hreal_neg : Negligible fun n => Game.succProbability (booleanPRFRealGame D adv n) := by
+    have _ := negligible_booleanPRFIdealGame_prfLearnerDistinguisher L c d
+    have _ := hD adv (isOraclePPT_prfLearnerDistinguisher L c d)
+    negligible using fun n => Game.succProbability_le_add_of_advantage_le
+      (g₀ := booleanPRFRealGame D adv n) (g₁ := booleanPRFIdealGame adv n) le_rfl
   have hsmall := hreal_neg.eventually_le_inv_polynomial
     (p := fun n => 4 * (r n + 1)) (by fun_prop) (fun n => Nat.mul_pos (by decide) (Nat.succ_pos _))
   have hcontra : ∃ᶠ _n : ℕ in Filter.atTop, False := by
@@ -982,30 +778,16 @@ theorem BooleanPRF.not_frequently_learnsAt {D : ∀ n, PMF (BooleanFunction n)}
       have := one_div_le_one_div_of_le (Nat.cast_pos (α := ℝ).mpr hp0n)
         (Nat.cast_le (α := ℝ).mpr hP)
       linarith
-    have hpt : ∀ f ∈ (D n).support,
-        ENNReal.ofReal (1 / (2 * (r n : ℝ))) ≤ evalBooleanOracle adv n f true := by
-      intro f hf
-      have hge := succProbability_evalBooleanOracle_prfLearnerDistinguisher_ge L c d n (r n)
-        f (hLn.mono (Set.singleton_subset_iff.mpr (hCn f hf)) hmargin le_rfl)
-      rw [Game.coe_succProbability] at hge
-      rw [← ENNReal.ofReal_toReal (PMF.apply_ne_top _ true)]
-      exact ENNReal.ofReal_le_ofReal hge
     have havg : (1 : ℝ) / (2 * (r n : ℝ)) ≤
         (Game.succProbability (booleanPRFRealGame D adv n) : ℝ) := by
-      have hbind : ENNReal.ofReal (1 / (2 * (r n : ℝ))) ≤ booleanPRFRealGame D adv n true := by
-        rw [booleanPRFRealGame, PMF.bind_apply]
-        calc ENNReal.ofReal (1 / (2 * (r n : ℝ)))
-            = (∑' f, D n f) * ENNReal.ofReal (1 / (2 * (r n : ℝ))) := by
-              rw [(D n).tsum_coe, one_mul]
-          _ = ∑' f, D n f * ENNReal.ofReal (1 / (2 * (r n : ℝ))) := ENNReal.tsum_mul_right.symm
-          _ ≤ ∑' f, D n f * evalBooleanOracle adv n f true := by
-              refine tsum_le_tsum fun f => ?_
-              by_cases hf : f ∈ (D n).support
-              · exact mul_le_mul_right (hpt f hf) (D n f)
-              · simp [(PMF.apply_eq_zero_iff (D n) f).mpr hf]
-      have htr := ENNReal.toReal_mono (PMF.apply_ne_top _ true) hbind
-      rw [ENNReal.toReal_ofReal (by positivity)] at htr
-      simpa only [Game.coe_succProbability] using htr
+      rw [Game.coe_succProbability, booleanPRFRealGame]
+      ennreal_to_real using PMF.le_bind_apply_on_support (D n)
+        (f := fun f => evalBooleanOracle adv n f) (b := true)
+        (c := ENNReal.ofReal (1 / (2 * (r n : ℝ)))) fun f hf => by
+          have hge := succProbability_evalBooleanOracle_prfLearnerDistinguisher_ge L c d n (r n)
+            f (hLn.mono (Set.singleton_subset_iff.mpr (hCn f hf)) hmargin le_rfl)
+          rw [Game.coe_succProbability] at hge
+          ennreal_to_real using hge
     have hrpos : (0 : ℝ) < r n := Nat.cast_pos.mpr hr0n
     have hsmR : (Game.succProbability (booleanPRFRealGame D adv n) : ℝ) ≤
         1 / (4 * ((r n : ℝ) + 1)) := by
@@ -1016,9 +798,9 @@ theorem BooleanPRF.not_frequently_learnsAt {D : ∀ n, PMF (BooleanFunction n)}
     linarith
   exact hcontra.exists.elim fun _ h => h
 
-/-- **Uniform PRF weak unlearnability** ([GGM1986, Section 4, Theorem 4 and Corollary, pp. 802-804];
-[Valiant1984, Sections 1 and 3, CACM pp. 1135, 1137]): no concept family eventually containing the
-support of a `BooleanPRF` is `WeaklyUniformQueryLearnable`. -/
+/-- **Uniform PRF weak unlearnability**: no concept family eventually containing the support of a
+`BooleanPRF` is `WeaklyUniformQueryLearnable` (forward PRF-to-unlearnability direction motivated by
+[GGM1986, Section 4] and [Valiant1984, Sections 1 and 3]). -/
 theorem BooleanPRF.not_weaklyUniformQueryLearnable {D : ∀ n, PMF (BooleanFunction n)}
     (hD : BooleanPRF D) {C : ∀ n, ConceptClass (BitString n) Bool}
     (hC : ∀ᶠ n in Filter.atTop, ∀ f ∈ (D n).support, f ∈ C n) :
