@@ -62,13 +62,20 @@ register_result "schnorr-signature-rom-euf-cma" where
     DiscreteLog.schnorrSetupEufCma
   ]
   review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
-    BonehShoup2023 v0.6 (https://crypto.stanford.edu/~dabo/cryptobook/BonehShoup_0_6.pdf, Jan. \
-    2023, SHA-256 67bc4507f755, Section 19.2.2, Theorem 19.7, Lemma 19.8, eq. (19.10), printed \
-    pp. 764 and 768-769): verified schnorrNativeROMScheme against uniform strict oracle-PPT \
-    forgers via certified forking reduction schnorrForkingAdversary, with deterministic setup \
-    scope disclosed."
+  reviewNote := "Separate-context non-author AI 6-point primary-source check on PR #21273 \
+    (Gemini, 2026-12-23, commit 7154da895a33, unchanged in meaning at 9a43cb7e50d7, \
+    https://github.com/cslib-community/cslib-frontier/pull/21273#issuecomment-8008614040; not \
+    human review) against BonehShoup2023 v0.6 \
+    (https://crypto.stanford.edu/~dabo/cryptobook/BonehShoup_0_6.pdf, Jan. 2023, SHA-256 \
+    67bc4507f755, Section 8.10.2 pp. 327-332, Def. 10.9 p. 413, Attack Game 13.1 / Def. 13.2 \
+    pp. 529-530, Section 19.2.2 Theorem 19.7 / Lemma 19.8 / eq. (19.10) printed pp. 764 and \
+    768-769): verified succProbability_eufCmaGame_schnorrWordROMScheme_sampled_le, \
+    DiscreteLog.eufCma_schnorrNativeROMScheme, and DiscreteLog.schnorrSetupEufCma via certified \
+    strict-PPT forking reductions schnorrForkingAdversary and schnorrSetupForkingAdversary, \
+    with randomized setup, withheld-description equivalence, and sampling-slack scope disclosed \
+    (alongside the #23185 check at commit f8f729208858, 2026-12-27, \
+    results/source-check-audit.md, which verified schnorrNativeROMScheme for deterministic \
+    setups)."
   scope := "Proves setup-aware adaptive EUF-CMA security (SchnorrSetupEUFCMA, combining \
     Boneh–Shoup Attack Game 13.1 / Definition 13.2, pp. 529–530, in the ROM of Section 8.10.2 \
     with Definition 10.9's efficient group-family parameterization, p. 413, whenever setup is \
