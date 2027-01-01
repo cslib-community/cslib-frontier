@@ -238,15 +238,14 @@ private abbrev matchingToFlowFn [DecidableEq L] [DecidableEq R] (M : Finset (L �
 private theorem matchingToFlow_le_cap [DecidableEq L] [DecidableEq R] {M : Finset (L × R)}
     (hM : IsMatching G M) (x y : BipartiteVertex L R) :
     matchingToFlowFn M x y ≤ (bipartiteNetwork G).cap x y := by
-  cases x <;> cases y <;>
-    simp only [matchingToFlowFn, capacitatedBipartiteNetwork, bipartiteCapacity]
+  cases x <;> cases y <;> simp only [matchingToFlowFn, capacitatedBipartiteNetwork]
   all_goals try exact Nat.zero_le _
-  · split_ifs <;> omega
+  · simp only [bipartiteCapacity]; split_ifs <;> omega
   · rename_i u v
     by_cases hmem : (u, v) ∈ M
-    · simp [hmem, hM.1 (u, v) hmem]
-    · simp [hmem]
-  · split_ifs <;> omega
+    · simp [bipartiteCapacity, hmem, hM.1 (u, v) hmem]
+    · simp [bipartiteCapacity, hmem]
+  · simp only [bipartiteCapacity]; split_ifs <;> omega
 
 private theorem sum_ite_eq_ite_exists {ι : Type*} [Fintype ι] (p : ι → Prop) [DecidablePred p]
     (huniq : ∀ a b, p a → p b → a = b) :
