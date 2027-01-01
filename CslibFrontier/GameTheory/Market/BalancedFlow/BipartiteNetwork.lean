@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Algorithms.Lean.MaxFlow.RealFlow
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fintype.Sum
-import CslibFrontier.Algorithms.Lean.MaxFlow.Basic
 import CslibFrontier.Algorithms.Lean.MaxFlow.CapacitatedBipartite
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -71,19 +70,7 @@ attribute [local simp] flowVertexEquiv reindexBipartiteCapacity
 
 instance instFintypeFlowVertex {I G : Type*} [Fintype I] [Fintype G] :
     Fintype (FlowVertex I G) :=
-  Fintype.ofEquiv ((Unit ⊕ G) ⊕ (I ⊕ Unit))
-    { toFun
-        | .inl (.inl ()) => .source
-        | .inl (.inr g) => .good g
-        | .inr (.inl i) => .buyer i
-        | .inr (.inr ()) => .sink
-      invFun
-        | .source => .inl (.inl ())
-        | .good g => .inl (.inr g)
-        | .buyer i => .inr (.inl i)
-        | .sink => .inr (.inr ())
-      left_inv v := by rcases v with (⟨⟩ | g) | (i | ⟨⟩) <;> rfl
-      right_inv v := by cases v <;> rfl }
+  Fintype.ofEquiv (BipartiteVertex G I) (flowVertexEquiv I G).symm
 
 private theorem sum_flowVertex {I G M : Type*} [Fintype I] [Fintype G] [AddCommMonoid M]
     (h : FlowVertex I G → M) :
