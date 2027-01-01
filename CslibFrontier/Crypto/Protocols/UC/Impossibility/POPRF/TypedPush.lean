@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.POPRF
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 import CslibFrontier.Crypto.Game.Eval
-import CslibFrontier.Crypto.Game.Order
 
 /-!
 # Typed-Push (`UC.TypedPush`) Plain-Model UC POPRF Impossibility and Trade-Off
@@ -22,11 +21,13 @@ single-token push runtime `ucTypedPushSystem`
 (`CslibFrontier/Crypto/Protocols/UC/TypedPush/PullBridge.lean`, `PullBridgeConcrete.lean`,
 `Concrete.lean`).
 
-Every execution identity and bound holds at explicit scheduler step budgets meeting
-`ucPullBridgeFuel bZ tA = 2 * bZ * (tA + 1) + 1`, with separate fuel schedules permitted for real
-and ideal executions and for corrupted-client (`C = {1}`) and corrupted-server (`C = {0}`) tests.
-In the asymptotic impossibility theorems, each `(C, Z)` pair may have its own negligible error
-function `nu`.
+Every execution identity and trade-off holds at explicit scheduler step budgets meeting
+`ucPullBridgeFuel bZ tA = 2 * bZ * (tA + 1) + 1`, with separate fuel schedules permitted in the
+trade-offs for real and ideal executions and for corrupted-client (`C = {1}`) and corrupted-server
+(`C = {0}`) tests. The impossibility theorems refute even a single shared fuel schedule
+`ucPullBridgeFuel (pZ.eval kappa) (max 1 (pS.eval kappa)) <= fuel` (matching
+`PullBridge.typedPush_of_emulates`), and in the asymptotic impossibility theorems each `(C, Z)`
+pair may have its own negligible error function `nu`.
 
 ## Scope and model boundaries
 
@@ -197,53 +198,6 @@ public theorem sum_succProb_typedPush_fpoprf_corruptServer_le_one
   rw [Finset.sum_congr rfl heq]
   exact sum_succProbability_exec_fpoprf_corruptServerEnv_le_one gen outBits S₁ S₀ info X κ z
 
-private theorem poprfCorrectProb_le_typedPush_term [DecidableEq BlindedMsg]
-    [DecidableEq RespMsg]
-    {scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg}
-    {outBits : ℕ → ℕ} {S₁ S₀ : PlainPOPRFSim Param BlindedMsg RespMsg}
-    {info x : List Bool} {κ pB pF tS₁ fuel₁R fuel₁I fuel₀R fuel₀I : ℕ} (z : List Bool)
-    (hB : ∀ p, (scheme.blind κ p info x).IsQueryBounded pB)
-    (hF : ∀ p pk st r, (scheme.finalize κ p pk st r).IsQueryBounded pF)
-    (hS₁ : (S₁ κ {1}).IsBounded tS₁)
-    (hf₁R : ucPullBridgeFuel (pB + pF + 7) 1 ≤ fuel₁R)
-    (hf₁I : ucPullBridgeFuel (pB + pF + 7) tS₁ ≤ fuel₁I)
-    (hf₀R : ucPullBridgeFuel (7 * tS₁ + 3) 1 ≤ fuel₀R) :
-    scheme.correctProb κ info x ≤
-      Game.succProbability
-        (exec (ucTypedPushSystem (fpoprf scheme.gen outBits).toProtocol S₀ {0}
-          (corruptServerEnv outBits S₁ info x) κ) z fuel₀I).eval +
-      ((2 : ℝ≥0) ^ outBits κ)⁻¹ +
-      (Game.advantage
-        (exec (ucTypedPushSystem scheme.toProtocol (dummyAdversary 2 _ _) {1}
-          (corruptClientEnv scheme info x) κ) z fuel₁R).eval
-        (exec (ucTypedPushSystem (fpoprf scheme.gen outBits).toProtocol S₁ {1}
-          (corruptClientEnv scheme info x) κ) z fuel₁I).eval +
-      Game.advantage
-        (exec (ucTypedPushSystem scheme.toProtocol (dummyAdversary 2 _ _) {0}
-          (corruptServerEnv outBits S₁ info x) κ) z fuel₀R).eval
-        (exec (ucTypedPushSystem (fpoprf scheme.gen outBits).toProtocol S₀ {0}
-          (corruptServerEnv outBits S₁ info x) κ) z fuel₀I).eval) := by
-  have h1 := Game.succProbability_le_add_of_advantage_le (g₀ := scheme.correctGame κ info x)
-    (B := Game.advantage
-      (exec (ucTypedPushSystem scheme.toProtocol (dummyAdversary 2 _ _) {1}
-        (corruptClientEnv scheme info x) κ) z fuel₁R).eval
-      (exec (ucTypedPushSystem (fpoprf scheme.gen outBits).toProtocol S₁ {1}
-        (corruptClientEnv scheme info x) κ) z fuel₁I).eval)
-    (by rw [eval_exec_typedPush_real_poprfCorruptClientEnv z hB hF hf₁R])
-  have h2 := succProb_typedPush_fpoprf_corruptClient_le (outBits := outBits) z hB hF hS₁ hf₁I
-  have h3 := Game.succProbability_le_add_of_advantage_le
-    (g₀ := extractedGame scheme outBits S₁ κ info x)
-    (B := Game.advantage
-      (exec (ucTypedPushSystem scheme.toProtocol (dummyAdversary 2 _ _) {0}
-        (corruptServerEnv outBits S₁ info x) κ) z fuel₀R).eval
-      (exec (ucTypedPushSystem (fpoprf scheme.gen outBits).toProtocol S₀ {0}
-        (corruptServerEnv outBits S₁ info x) κ) z fuel₀I).eval)
-    (by rw [eval_exec_typedPush_real_poprfCorruptServerEnv z hS₁ hf₀R])
-  rw [PlainPOPRFScheme.correctProb]
-  rw [← NNReal.coe_le_coe] at h1 h2 h3 ⊢
-  push_cast at h1 h2 h3 ⊢
-  linarith
-
 /-- **Typed-Push Quantitative Plain-Model UC POPRF Extraction Trade-Off:** with separate scheduler
 step budgets meeting the `ucPullBridgeFuel` thresholds for real/ideal `C = {1}` and `C = {0}`
 executions, summed correctness over `X` (at fixed `info`) is bounded by
@@ -275,15 +229,36 @@ public theorem sum_poprfCorrectProb_le_typedPush_advantage [DecidableEq BlindedM
             (corruptServerEnv outBits S₁ info x) κ) z fuel₀R).eval
           (exec (ucTypedPushSystem (fpoprf scheme.gen outBits).toProtocol S₀ {0}
             (corruptServerEnv outBits S₁ info x) κ) z fuel₀I).eval) := by
-  have hsum := Finset.sum_le_sum fun x hx =>
-    poprfCorrectProb_le_typedPush_term (S₀ := S₀) (outBits := outBits) (fuel₀I := fuel₀I) z
-      (hB x hx) hF hS₁ hf₁R hf₁I hf₀R
-  have hhide := sum_succProb_typedPush_fpoprf_corruptServer_le_one
-    scheme.gen outBits info X z hS₁ hS₀ hf₀I
-  rw [Finset.sum_add_distrib, Finset.sum_add_distrib, Finset.sum_const, nsmul_eq_mul] at hsum
-  rw [← NNReal.coe_le_coe] at hsum hhide ⊢
-  push_cast at hsum hhide ⊢
-  linarith
+  have heq : ∀ x ∈ X,
+      (Game.advantage
+        (exec (ucTypedPushSystem scheme.toProtocol (dummyAdversary 2 _ _) {1}
+          (corruptClientEnv scheme info x) κ) z fuel₁R).eval
+        (exec (ucTypedPushSystem (fpoprf scheme.gen outBits).toProtocol S₁ {1}
+          (corruptClientEnv scheme info x) κ) z fuel₁I).eval +
+      Game.advantage
+        (exec (ucTypedPushSystem scheme.toProtocol (dummyAdversary 2 _ _) {0}
+          (corruptServerEnv outBits S₁ info x) κ) z fuel₀R).eval
+        (exec (ucTypedPushSystem (fpoprf scheme.gen outBits).toProtocol S₀ {0}
+          (corruptServerEnv outBits S₁ info x) κ) z fuel₀I).eval) =
+      (UC.advantage scheme.toProtocol (fpoprf scheme.gen outBits).toProtocol
+        (dummyAdversary 2 _ _) S₁ {1} (corruptClientEnv scheme info x) κ z +
+      UC.advantage scheme.toProtocol (fpoprf scheme.gen outBits).toProtocol
+        (dummyAdversary 2 _ _) S₀ {0} (corruptServerEnv outBits S₁ info x) κ z) := fun x hx => by
+    rw [eval_exec_ucTypedPushSystem _ _ _ _ _ _
+        (toProbQueryBounded (isQueryBounded_corruptClientEnv (hB x hx) hF z))
+        (dummyAdv_handle_isQueryBounded κ {1}) hf₁R,
+      eval_exec_ucTypedPushSystem _ _ _ _ _ _
+        (toProbQueryBounded (isQueryBounded_corruptClientEnv (hB x hx) hF z))
+        (fun q s => toProbQueryBounded (hS₁.2 q s)) hf₁I,
+      eval_exec_ucTypedPushSystem _ _ _ _ _ _
+        (toProbQueryBounded (isQueryBounded_corruptServerEnv hS₁ info x z))
+        (dummyAdv_handle_isQueryBounded κ {0}) hf₀R,
+      eval_exec_ucTypedPushSystem _ _ _ _ _ _
+        (toProbQueryBounded (isQueryBounded_corruptServerEnv hS₁ info x z))
+        (fun q s => toProbQueryBounded (hS₀.2 q s)) hf₀I]
+    rfl
+  rw [Finset.sum_congr rfl heq]
+  exact sum_correctProb_le_one_add_advantage scheme outBits S₁ S₀ info X κ z
 
 /-- **Concrete `ucTypedPushGame` `Game.IndistinguishableWithin` Trade-Off:** concrete typed-push
 indistinguishability bounds `eps1` (`C = {1}`) and `eps0` (`C = {0}`) yield
@@ -344,48 +319,55 @@ private theorem sum_poprfCorrectProb_le_of_typedPush_adv [DecidableEq BlindedMsg
     [DecidableEq RespMsg]
     {scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg}
     {outBits : ℕ → ℕ} {pB pF pS : Polynomial ℕ}
-    (hB : ∀ κ p info x, (scheme.blind κ p info x).IsQueryBounded (pB.eval κ))
-    (hF : ∀ κ p pk st r, (scheme.finalize κ p pk st r).IsQueryBounded (pF.eval κ))
     (info : List Bool) (X : Finset (List Bool)) (κ : ℕ)
+    (hB : ∀ κ', ∀ x ∈ X, ∀ p, (scheme.blind κ' p info x).IsQueryBounded (pB.eval κ'))
+    (hF : ∀ κ' p pk st r, (scheme.finalize κ' p pk st r).IsQueryBounded (pF.eval κ'))
     {S : PlainPOPRFSim Param BlindedMsg RespMsg} (hS_poly : S.PolyBounded pS)
     {e₁ e₀ : List Bool → ℝ≥0}
-    (h1 : ∀ x, Game.advantage
+    (h1 : ∀ x ∈ X, Game.advantage
       (exec (ucTypedPushSystem scheme.toProtocol (dummyAdversary 2 _ _) {1}
-        (corruptClientEnv scheme info x) κ) [] (ucPullBridgeFuel ((pB + pF + 7).eval κ) 1)).eval
+        (corruptClientEnv scheme info x) κ) []
+        (ucPullBridgeFuel ((pB + pF + 7).eval κ) (max 1 (pS.eval κ)))).eval
       (exec (ucTypedPushSystem (fpoprf scheme.gen outBits).toProtocol S {1}
         (corruptClientEnv scheme info x) κ) []
-        (ucPullBridgeFuel ((pB + pF + 7).eval κ) (pS.eval κ))).eval ≤ e₁ x)
-    (h0 : ∀ x, Game.advantage
+        (ucPullBridgeFuel ((pB + pF + 7).eval κ) (max 1 (pS.eval κ)))).eval ≤ e₁ x)
+    (h0 : ∀ x ∈ X, Game.advantage
       (exec (ucTypedPushSystem scheme.toProtocol (dummyAdversary 2 _ _) {0}
-        (corruptServerEnv outBits S info x) κ) [] (ucPullBridgeFuel ((7 * pS + 3).eval κ) 1)).eval
+        (corruptServerEnv outBits S info x) κ) []
+        (ucPullBridgeFuel ((7 * pS + 3).eval κ) (max 1 (pS.eval κ)))).eval
       (exec (ucTypedPushSystem (fpoprf scheme.gen outBits).toProtocol S {0}
         (corruptServerEnv outBits S info x) κ) []
-        (ucPullBridgeFuel ((7 * pS + 3).eval κ) (pS.eval κ))).eval ≤ e₀ x) :
+        (ucPullBridgeFuel ((7 * pS + 3).eval κ) (max 1 (pS.eval κ)))).eval ≤ e₀ x) :
     ∑ x ∈ X, scheme.correctProb κ info x ≤
       1 + (X.card : ℝ≥0) * ((2 : ℝ≥0) ^ outBits κ)⁻¹ + ∑ x ∈ X, (e₁ x + e₀ x) := by
   have hev1 : (pB + pF + 7).eval κ = pB.eval κ + pF.eval κ + 7 := by
     simp only [Polynomial.eval_add, Polynomial.eval_ofNat]
   have hev0 : (7 * pS + 3).eval κ = 7 * pS.eval κ + 3 := by
     simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat]
+  let f₁ := ucPullBridgeFuel ((pB + pF + 7).eval κ) (max 1 (pS.eval κ))
+  let f₀ := ucPullBridgeFuel ((7 * pS + 3).eval κ) (max 1 (pS.eval κ))
   have htr := sum_poprfCorrectProb_le_typedPush_advantage (outBits := outBits) (X := X)
-    (S₁ := S) (S₀ := S) (fuel₁R := ucPullBridgeFuel ((pB + pF + 7).eval κ) 1)
-    (fuel₁I := ucPullBridgeFuel ((pB + pF + 7).eval κ) (pS.eval κ))
-    (fuel₀R := ucPullBridgeFuel ((7 * pS + 3).eval κ) 1)
-    (fuel₀I := ucPullBridgeFuel ((7 * pS + 3).eval κ) (pS.eval κ))
-    [] (fun x _ p => hB κ p info x) (hF κ) (hS_poly κ {1}) (hS_poly κ {0})
-    (by rw [hev1]) (by rw [hev1]) (by rw [hev0]) (by rw [hev0])
-  exact htr.trans (add_le_add le_rfl (Finset.sum_le_sum fun x _ => add_le_add (h1 x) (h0 x)))
+    (S₁ := S) (S₀ := S) (fuel₁R := f₁) (fuel₁I := f₁) (fuel₀R := f₀) (fuel₀I := f₀)
+    [] (fun x hx p => hB κ x hx p) (hF κ) (hS_poly κ {1}) (hS_poly κ {0})
+    (hev1 ▸ ucPullBridgeFuel_mono le_rfl (le_max_left _ _))
+    (hev1 ▸ ucPullBridgeFuel_mono le_rfl (le_max_right _ _))
+    (hev0 ▸ ucPullBridgeFuel_mono le_rfl (le_max_left _ _))
+    (hev0 ▸ ucPullBridgeFuel_mono le_rfl (le_max_right _ _))
+  exact htr.trans (add_le_add le_rfl (Finset.sum_le_sum fun x hx =>
+    add_le_add (h1 x hx) (h0 x hx)))
 
 /-- **Concrete Typed-Push Impossibility:** no simulator with polynomial budget `pS` achieves error
-bound `eps` on all sufficiently fueled `ucTypedPushSystem` dummy-adversary executions against
-`fpoprf` whenever `1 + |X| * 2^(-outBits kappa) + |X| * (eps(pB+pF+7) + eps(7*pS+3)) < sum corr`
-at some fixed public metadata `info`. -/
+bound `eps` on sufficiently fueled `ucTypedPushSystem` dummy-adversary executions (at shared fuel
+`ucPullBridgeFuel (pZ.eval kappa) (max 1 (pS.eval kappa)) <= fuel`) against `fpoprf` whenever
+`1 + |X| * 2^(-outBits kappa) + |X| * (eps(pB+pF+7) + eps(7*pS+3)) < sum corr` at some fixed
+public metadata `info`. -/
 public theorem not_typedPush_emulatesWithin_fpoprf [DecidableEq BlindedMsg] [DecidableEq RespMsg]
     {scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg}
     {outBits : ℕ → ℕ} {pB pF pS : Polynomial ℕ}
-    (hB : ∀ κ p info x, (scheme.blind κ p info x).IsQueryBounded (pB.eval κ))
+    (info : List Bool) (X : Finset (List Bool))
+    (hB : ∀ κ, ∀ x ∈ X, ∀ p, (scheme.blind κ p info x).IsQueryBounded (pB.eval κ))
     (hF : ∀ κ p pk st r, (scheme.finalize κ p pk st r).IsQueryBounded (pF.eval κ))
-    (info : List Bool) (X : Finset (List Bool)) (ε : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
+    (ε : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
     (hgap : 1 + (X.card : ℝ≥0) * ((2 : ℝ≥0) ^ outBits κ)⁻¹ +
       (X.card : ℝ≥0) * ε (pB + pF + 7) κ +
       (X.card : ℝ≥0) * ε (7 * pS + 3) κ < ∑ x ∈ X, scheme.correctProb κ info x) :
@@ -395,32 +377,32 @@ public theorem not_typedPush_emulatesWithin_fpoprf [DecidableEq BlindedMsg] [Dec
           (RoutedNetQ 2 POPRFInput (PlainPOPRFNetQ BlindedMsg RespMsg))
           (RoutedNetR (POPRFOutput Param) (PlainPOPRFNetR BlindedMsg RespMsg)))
         (pZ : Polynomial ℕ), Z.PolyBounded pZ →
-        ∀ (κ' : ℕ) (z : List Bool) {fuelR fuelI : ℕ},
-          ucPullBridgeFuel (pZ.eval κ') 1 ≤ fuelR →
-          ucPullBridgeFuel (pZ.eval κ') (pS.eval κ') ≤ fuelI →
+        ∀ (κ' : ℕ) (z : List Bool) {fuel : ℕ},
+          ucPullBridgeFuel (pZ.eval κ') (max 1 (pS.eval κ')) ≤ fuel →
           Game.advantage
-            (exec (ucTypedPushSystem scheme.toProtocol (dummyAdversary 2 _ _) C Z κ') z fuelR).eval
+            (exec (ucTypedPushSystem scheme.toProtocol (dummyAdversary 2 _ _) C Z κ') z fuel).eval
             (exec (ucTypedPushSystem (fpoprf scheme.gen outBits).toProtocol S C Z κ') z
-              fuelI).eval ≤ ε pZ κ' := by
+              fuel).eval ≤ ε pZ κ' := by
   rintro ⟨S, hS_poly, hadv⟩
   refine not_lt_of_ge ?_ hgap
-  have h := sum_poprfCorrectProb_le_of_typedPush_adv hB hF info X κ hS_poly
-    (fun x => hadv {1} _ _
-      (corruptClientEnv_polyBounded info x (fun κ' p => hB κ' p info x) hF) κ [] le_rfl le_rfl)
-    (fun x => hadv {0} _ _
-      (corruptServerEnv_polyBounded (fun κ' => hS_poly κ' {1}) info x) κ [] le_rfl le_rfl)
+  have h := sum_poprfCorrectProb_le_of_typedPush_adv info X κ hB hF hS_poly
+    (fun x hx => hadv {1} _ _
+      (corruptClientEnv_polyBounded info x (fun κ' p => hB κ' x hx p) hF) κ [] le_rfl)
+    (fun x _ => hadv {0} _ _
+      (corruptServerEnv_polyBounded (fun κ' => hS_poly κ' {1}) info x) κ [] le_rfl)
   simpa only [Finset.sum_const, nsmul_eq_mul, mul_add, ← add_assoc] using h
 
 /-- **Asymptotic Typed-Push Plain-Model UC POPRF Impossibility:** no polynomial-call-bounded
 simulator achieves per-`(C, Z)` negligible advantage over `ucTypedPushSystem` dummy-adversary
-executions at sufficient `ucPullBridgeFuel` step budgets when correctness over `X` (at fixed
+executions at shared sufficient `ucPullBridgeFuel` step budgets when correctness over `X` (at fixed
 `info`) eventually exceeds `1 + c + |X| * 2^(-outBits kappa)` for some `c > 0`. -/
 public theorem not_typedPush_emulates_fpoprf [DecidableEq BlindedMsg] [DecidableEq RespMsg]
     {scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg}
     {outBits : ℕ → ℕ} {pB pF : Polynomial ℕ}
-    (hB : ∀ κ p info x, (scheme.blind κ p info x).IsQueryBounded (pB.eval κ))
+    (info : List Bool) (X : Finset (List Bool))
+    (hB : ∀ κ, ∀ x ∈ X, ∀ p, (scheme.blind κ p info x).IsQueryBounded (pB.eval κ))
     (hF : ∀ κ p pk st r, (scheme.finalize κ p pk st r).IsQueryBounded (pF.eval κ))
-    (info : List Bool) (X : Finset (List Bool)) {c : ℝ≥0} (hc : 0 < c)
+    {c : ℝ≥0} (hc : 0 < c)
     (hcorr : ∀ᶠ κ in Filter.atTop,
       1 + c + (X.card : ℝ≥0) * ((2 : ℝ≥0) ^ outBits κ)⁻¹ ≤
         ∑ x ∈ X, scheme.correctProb κ info x) :
@@ -431,40 +413,37 @@ public theorem not_typedPush_emulates_fpoprf [DecidableEq BlindedMsg] [Decidable
           (RoutedNetR (POPRFOutput Param) (PlainPOPRFNetR BlindedMsg RespMsg)))
         (pZ : Polynomial ℕ), Z.PolyBounded pZ →
         ∃ ν : ℕ → ℝ≥0, Negligible ν ∧
-          ∀ (κ : ℕ) (z : List Bool) {fuelR fuelI : ℕ},
-            ucPullBridgeFuel (pZ.eval κ) 1 ≤ fuelR →
-            ucPullBridgeFuel (pZ.eval κ) (pS.eval κ) ≤ fuelI →
+          ∀ (κ : ℕ) (z : List Bool) {fuel : ℕ},
+            ucPullBridgeFuel (pZ.eval κ) (max 1 (pS.eval κ)) ≤ fuel →
             Game.advantage
               (exec (ucTypedPushSystem scheme.toProtocol (dummyAdversary 2 _ _) C Z κ)
-                z fuelR).eval
+                z fuel).eval
               (exec (ucTypedPushSystem (fpoprf scheme.gen outBits).toProtocol S C Z κ)
-                z fuelI).eval ≤ ν κ := by
+                z fuel).eval ≤ ν κ := by
   rintro ⟨S, pS, hS_poly, hsim⟩
-  have h1_ex : ∀ x, ∃ ν : ℕ → ℝ≥0, Negligible ν ∧ ∀ (κ : ℕ) (z : List Bool) {fuelR fuelI : ℕ},
-      ucPullBridgeFuel ((pB + pF + 7).eval κ) 1 ≤ fuelR →
-      ucPullBridgeFuel ((pB + pF + 7).eval κ) (pS.eval κ) ≤ fuelI →
+  have h1_ex : ∀ x ∈ X, ∃ ν : ℕ → ℝ≥0, Negligible ν ∧ ∀ (κ : ℕ) (z : List Bool) {fuel : ℕ},
+      ucPullBridgeFuel ((pB + pF + 7).eval κ) (max 1 (pS.eval κ)) ≤ fuel →
       Game.advantage
         (exec (ucTypedPushSystem scheme.toProtocol (dummyAdversary 2 _ _) {1}
-          (corruptClientEnv scheme info x) κ) z fuelR).eval
+          (corruptClientEnv scheme info x) κ) z fuel).eval
         (exec (ucTypedPushSystem (fpoprf scheme.gen outBits).toProtocol S {1}
-          (corruptClientEnv scheme info x) κ) z fuelI).eval ≤ ν κ := fun x =>
-    hsim {1} _ _ (corruptClientEnv_polyBounded info x (fun κ' p => hB κ' p info x) hF)
-  have h0_ex : ∀ x, ∃ ν : ℕ → ℝ≥0, Negligible ν ∧ ∀ (κ : ℕ) (z : List Bool) {fuelR fuelI : ℕ},
-      ucPullBridgeFuel ((7 * pS + 3).eval κ) 1 ≤ fuelR →
-      ucPullBridgeFuel ((7 * pS + 3).eval κ) (pS.eval κ) ≤ fuelI →
+          (corruptClientEnv scheme info x) κ) z fuel).eval ≤ ν κ := fun x hx =>
+    hsim {1} _ _ (corruptClientEnv_polyBounded info x (fun κ' p => hB κ' x hx p) hF)
+  have h0_ex : ∀ x ∈ X, ∃ ν : ℕ → ℝ≥0, Negligible ν ∧ ∀ (κ : ℕ) (z : List Bool) {fuel : ℕ},
+      ucPullBridgeFuel ((7 * pS + 3).eval κ) (max 1 (pS.eval κ)) ≤ fuel →
       Game.advantage
         (exec (ucTypedPushSystem scheme.toProtocol (dummyAdversary 2 _ _) {0}
-          (corruptServerEnv outBits S info x) κ) z fuelR).eval
+          (corruptServerEnv outBits S info x) κ) z fuel).eval
         (exec (ucTypedPushSystem (fpoprf scheme.gen outBits).toProtocol S {0}
-          (corruptServerEnv outBits S info x) κ) z fuelI).eval ≤ ν κ := fun x =>
+          (corruptServerEnv outBits S info x) κ) z fuel).eval ≤ ν κ := fun x _ =>
     hsim {0} _ _ (corruptServerEnv_polyBounded (fun κ' => hS_poly κ' {1}) info x)
-  choose ν₁ hν₁_neg hν₁ using h1_ex
-  choose ν₀ hν₀_neg hν₀ using h0_ex
+  choose! ν₁ hν₁_neg hν₁ using h1_ex
+  choose! ν₀ hν₀_neg hν₀ using h0_ex
   have ht : Filter.Tendsto (fun κ => ∑ x ∈ X, (ν₁ x κ + ν₀ x κ)) Filter.atTop (nhds 0) := by
-    simpa using (Negligible.sum X fun x _ => (hν₁_neg x).add (hν₀_neg x)) 0
+    simpa using (Negligible.sum X fun x hx => (hν₁_neg x hx).add (hν₀_neg x hx)) 0
   obtain ⟨κ, hκ_corr, hκ_lt⟩ := (hcorr.and (ht.eventually_lt_const hc)).exists
-  have h := sum_poprfCorrectProb_le_of_typedPush_adv hB hF info X κ hS_poly
-    (fun x => hν₁ x κ [] le_rfl le_rfl) (fun x => hν₀ x κ [] le_rfl le_rfl)
+  have h := sum_poprfCorrectProb_le_of_typedPush_adv info X κ hB hF hS_poly
+    (fun x hx => hν₁ x hx κ [] le_rfl) (fun x hx => hν₀ x hx κ [] le_rfl)
   rw [← NNReal.coe_le_coe] at hκ_corr h
   rw [← NNReal.coe_lt_coe] at hκ_lt
   push_cast at hκ_corr h hκ_lt
@@ -473,8 +452,8 @@ public theorem not_typedPush_emulates_fpoprf [DecidableEq BlindedMsg] [Decidable
 /-- **Typed-Push Impossibility for Perfectly Correct Schemes:** when `1 <= outBits kappa`
 eventually, no perfectly correct two-message plain-model POPRF scheme with polynomial `blind` and
 `finalize` call budgets admits a polynomial-call-bounded simulator achieving per-`(C, Z)`
-negligible error over sufficiently fueled `ucTypedPushSystem` dummy-adversary executions (witnessed
-by `info = []` and `{[], [false], [true]}`). -/
+negligible error over `ucTypedPushSystem` dummy-adversary executions at shared sufficient
+`ucPullBridgeFuel` step budgets (witnessed by `info = []` and `{[], [false], [true]}`). -/
 public theorem not_typedPush_emulates_fpoprf_of_perfectlyCorrect
     [DecidableEq BlindedMsg] [DecidableEq RespMsg]
     {scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg}
@@ -490,17 +469,17 @@ public theorem not_typedPush_emulates_fpoprf_of_perfectlyCorrect
           (RoutedNetR (POPRFOutput Param) (PlainPOPRFNetR BlindedMsg RespMsg)))
         (pZ : Polynomial ℕ), Z.PolyBounded pZ →
         ∃ ν : ℕ → ℝ≥0, Negligible ν ∧
-          ∀ (κ : ℕ) (z : List Bool) {fuelR fuelI : ℕ},
-            ucPullBridgeFuel (pZ.eval κ) 1 ≤ fuelR →
-            ucPullBridgeFuel (pZ.eval κ) (pS.eval κ) ≤ fuelI →
+          ∀ (κ : ℕ) (z : List Bool) {fuel : ℕ},
+            ucPullBridgeFuel (pZ.eval κ) (max 1 (pS.eval κ)) ≤ fuel →
             Game.advantage
               (exec (ucTypedPushSystem scheme.toProtocol (dummyAdversary 2 _ _) C Z κ)
-                z fuelR).eval
+                z fuel).eval
               (exec (ucTypedPushSystem (fpoprf scheme.gen outBits).toProtocol S C Z κ)
-                z fuelI).eval ≤ ν κ := by
+                z fuel).eval ≤ ν κ := by
   let X : Finset (List Bool) := {[], [false], [true]}
   have hcard : X.card = 3 := by decide
-  refine not_typedPush_emulates_fpoprf hB hF [] X (c := (1 : ℝ≥0) / 2) (by norm_num) ?_
+  refine not_typedPush_emulates_fpoprf [] X (fun κ x _ p => hB κ p [] x) hF
+    (c := (1 : ℝ≥0) / 2) (by norm_num) ?_
   filter_upwards [hout] with κ hκ
   have hsum : ∑ x ∈ X, scheme.correctProb κ [] x = 3 := by
     calc ∑ x ∈ X, scheme.correctProb κ [] x = ∑ _x ∈ X, (1 : ℝ≥0) :=
@@ -540,14 +519,13 @@ private example :
           (RoutedNetR (POPRFOutput Unit) (PlainPOPRFNetR (List Bool) ℕ)))
         (pZ : Polynomial ℕ), Z.PolyBounded pZ →
         ∃ ν : ℕ → ℝ≥0, Negligible ν ∧
-          ∀ (κ : ℕ) (z : List Bool) {fuelR fuelI : ℕ},
-            ucPullBridgeFuel (pZ.eval κ) 1 ≤ fuelR →
-            ucPullBridgeFuel (pZ.eval κ) (pS.eval κ) ≤ fuelI →
+          ∀ (κ : ℕ) (z : List Bool) {fuel : ℕ},
+            ucPullBridgeFuel (pZ.eval κ) (max 1 (pS.eval κ)) ≤ fuel →
             Game.advantage
               (exec (ucTypedPushSystem pushTrivialPlainPOPRF.toProtocol
-                (dummyAdversary 2 _ _) C Z κ) z fuelR).eval
+                (dummyAdversary 2 _ _) C Z κ) z fuel).eval
               (exec (ucTypedPushSystem (fpoprf pushTrivialPlainPOPRF.gen (fun _ => 1)).toProtocol
-                S C Z κ) z fuelI).eval ≤ ν κ :=
+                S C Z κ) z fuel).eval ≤ ν κ :=
   not_typedPush_emulates_fpoprf_of_perfectlyCorrect (pB := 0) (pF := 0)
     (fun κ _ _ _ => (Polynomial.eval_zero (R := ℕ) (x := κ)).symm ▸ .pure _ 0)
     (fun κ _ _ _ _ => (Polynomial.eval_zero (R := ℕ) (x := κ)).symm ▸ .pure _ 0)
