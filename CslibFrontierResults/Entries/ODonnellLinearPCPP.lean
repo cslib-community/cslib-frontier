@@ -22,7 +22,7 @@ register_result "odonnell-linear-pcpp-ip-cq" where
       locator := "arXiv:2105.10386v1, §7.5, printed p. 197" }
   ]
   theorems := [
-    Cslib.BitString.isPCPP_of_exact_of_radius,
+    Cslib.PCP.LocalTest.IsPCPP.of_exact_of_radius,
     Cslib.BitString.exists_mem_dotProductOneSet_hammingDist_le,
     Cslib.BitString.isPCPP_ipPcppTest,
     Cslib.BitString.completeQuadratic_eq_true_iff,
@@ -34,4 +34,4 @@ register_result "odonnell-linear-pcpp-ip-cq" where
     properties). Uses 3-query LocalTest PCPP systems ipPcppTest m (proof length 2m + 1, 2m + 2 \
     checks, universal rejection rate 1/4) and cqPcppTest n (proof length 3n + 2, 3n + 3 checks, \
     universal rejection rate 1/9), both derived via the shared bounded-radius exactness criterion \
-    isPCPP_of_exact_of_radius and Hamming covering radius 2."
+    IsPCPP.of_exact_of_radius and Hamming covering radius 2."
