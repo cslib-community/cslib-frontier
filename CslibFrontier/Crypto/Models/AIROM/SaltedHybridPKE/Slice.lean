@@ -622,14 +622,15 @@ public theorem sum_reorder_avg {ι₁ ι₂ ι₃ : Type} [Fintype ι₁] [Finty
   simp_rw [Finset.mul_sum]
   exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
 
-/-- Expand the `BF-ROM` `saltedOWFInvExp` win probability as an average over `(pk, a, H, x)`. -/
+/-- Expand the `BF-ROM` `saltedOWFInvExperiment` win probability as an average over
+`(pk, a, H, x)`. -/
 public theorem bfrom_owfInv_eq_avg [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [Fintype PK] [DecidableEq PK] [Fintype X] [Nonempty X] [DecidableEq X] {P : ℕ}
     (O : BitFixingOracle (SaltedHybridDomain Salt PK X n) (BitString n) P)
     (pkGen : ProbComp PK) (fwd : PK → X → X)
     (inv : Salt × PK × X →
       ProbOracleComp (fun _ : SaltedHybridDomain Salt PK X n => BitString n) X) :
-    (Game.succProbability (bfromGame O (saltedOWFInvExp pkGen fwd) inv) : ℝ) =
+    (Game.succProbability (bfromGame O (saltedOWFInvExperiment pkGen fwd) inv) : ℝ) =
       ∑ pk : PK, (ProbComp.eval pkGen pk).toReal * ((Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt,
         ∑' H : SaltedHybridDomain Salt PK X n → BitString n, (O.toPMF H).toReal *
           ((Fintype.card X : ℝ)⁻¹ * ∑ x : X,
@@ -637,7 +638,7 @@ public theorem bfrom_owfInv_eq_avg [Fintype Salt] [Nonempty Salt] [DecidableEq S
               fun x' => pure (decide (x' = x))])) := by
   let _ : Fintype (SaltedHybridDomain Salt PK X n → BitString n) := Pi.instFintype
   rw [Game.coe_succProbability, bfromGame, evalAgainstOracle, Probability.PMF.bind_apply_toReal]
-  simp_rw [tsum_fintype, saltedOWFInvExp, run_bind, run_sample, run_pure,
+  simp_rw [tsum_fintype, saltedOWFInvExperiment, run_bind, run_sample, run_pure,
     ProbComp.probability_bind, ProbComp.eval_uniform,
     Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul]
   exact sum_reorder_avg (fun H => (O.toPMF H).toReal) (Fintype.card Salt : ℝ)⁻¹

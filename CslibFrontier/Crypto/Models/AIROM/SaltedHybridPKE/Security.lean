@@ -20,7 +20,7 @@ import Mathlib.Tactic.Positivity
 This module proves concrete `(P, T)`-`BF-ROM` and `(S, T)`-`AI-ROM` reductions for `IND$-CPA` and
 left-vs-right `IND-CPA` of the salted random-oracle hybrid KEM-DEM scheme defined in
 `CslibFrontier.Crypto.Models.AIROM.SaltedHybridPKE.Defs`, reducing uniformly to the forward-only
-one-wayness inversion experiment `saltedOWFInvExp`.
+one-wayness inversion experiment `saltedOWFInvExperiment`.
 
 Each reduction yields a single uniform `2 * T`-query inverter (independent of `P`, `O`, advice,
 message selector, and trapdoor `sk`). A closed non-vacuity example exercises `T = 1` with a bound
@@ -476,7 +476,7 @@ private theorem avg_salt_pk_inv_eq [Fintype Salt] [Nonempty Salt] [DecidableEq S
           Pr[((hybridInvRed T B (a, pk, fwd pk x)).run fun q => pure (H q)) >>=
             fun x' => pure (decide (x' = x))])) =
       c * (Game.succProbability
-        (bfromGame O (saltedOWFInvExp pkGen fwd) (hybridInvRed T B)) : ℝ) := by
+        (bfromGame O (saltedOWFInvExperiment pkGen fwd) (hybridInvRed T B)) : ℝ) := by
   rw [bfrom_owfInv_eq_avg, Finset.mul_sum]
   exact Finset.sum_congr rfl fun _ _ => by
     simp_rw [← Finset.mul_sum]
@@ -496,7 +496,7 @@ private theorem bfrom_realRand_avg_le [Fintype Salt] [Nonempty Salt] [DecidableE
     (Game.advantage (bfromGame O (saltedHybridPKERealExp pkGen fwd) B)
       (bfromGame O (saltedHybridPKERandExp pkGen fwd) B) : ℝ) ≤
       saltTerm + (2 * T : ℝ) * (Game.succProbability
-        (bfromGame O (saltedOWFInvExp pkGen fwd) (hybridInvRed T B)) : ℝ) := by
+        (bfromGame O (saltedOWFInvExperiment pkGen fwd) (hybridInvRed T B)) : ℝ) := by
   let diff a pk := |∑' H : SaltedHybridDomain Salt PK X n → BitString n, (O.toPMF H).toReal *
     ((Fintype.card X : ℝ)⁻¹ * ∑ x : X,
       (Pr[(realFixedX a pk fwd id x B).run fun q => pure (H q)] -
@@ -556,7 +556,7 @@ private theorem bfrom_lr_invRed [Fintype Salt] [Nonempty Salt] [DecidableEq Salt
       (bfromGame O (saltedHybridPKELRExp pkGen fwd true) B) : ℝ) ≤
       (P : ℝ) / (Fintype.card Salt : ℝ) +
         (4 * T : ℝ) * (Game.succProbability
-          (bfromGame O (saltedOWFInvExp pkGen fwd) (hybridInvRed T B)) : ℝ) := by
+          (bfromGame O (saltedOWFInvExperiment pkGen fwd) (hybridInvRed T B)) : ℝ) := by
   let _ : Fintype (SaltedHybridDomain Salt PK X n → BitString n) := Pi.instFintype
   let diff a pk := |∑' H : SaltedHybridDomain Salt PK X n → BitString n, (O.toPMF H).toReal *
     ((Fintype.card X : ℝ)⁻¹ * ∑ x : X,
@@ -608,7 +608,7 @@ variable {Salt PK X State : Type} {n : ℕ}
 
 /-- **BF-ROM Salted Hybrid KEM-DEM `IND$-CPA` Reduction.** Exists a single uniform `2 * T`-query
 inversion adversary `inv` (independent of `P`, `O`, and `sk`) bounding advantage by
-`P / |Salt| + 2 * T * Pr[inv wins saltedOWFInvExp]`. -/
+`P / |Salt| + 2 * T * Pr[inv wins saltedOWFInvExperiment]`. -/
 public theorem bfrom_saltedHybridPKERealRand_le {T : ℕ}
     (pkGen : ProbComp PK) (fwd : PK → X → X)
     (B : SaltedHybridOnline Salt PK X State (BitString n) Bool n)
@@ -620,7 +620,7 @@ public theorem bfrom_saltedHybridPKERealRand_le {T : ℕ}
         (Game.advantage (bfromGame O (saltedHybridPKERealExp pkGen fwd) B)
           (bfromGame O (saltedHybridPKERandExp pkGen fwd) B) : ℝ) ≤
           (P : ℝ) / (Fintype.card Salt : ℝ) + (2 * T : ℝ) *
-            (Game.succProbability (bfromGame O (saltedOWFInvExp pkGen fwd) inv) : ℝ) :=
+            (Game.succProbability (bfromGame O (saltedOWFInvExperiment pkGen fwd) inv) : ℝ) :=
   ⟨hybridInvRed T B, isQueryBounded_hybridInvRed hB,
     fun _ O => bfrom_realRand_avg_le O pkGen fwd B hB (avg_salt_pk_bound O pkGen)⟩
 
@@ -636,7 +636,7 @@ public theorem bfrom_saltedHybridPKERealRand_uniformPK_le [Nonempty PK] {T : ℕ
         (Game.advantage (bfromGame O (saltedHybridPKERealExp pkGen fwd) B)
           (bfromGame O (saltedHybridPKERandExp pkGen fwd) B) : ℝ) ≤
           (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card PK : ℝ)) + (2 * T : ℝ) *
-            (Game.succProbability (bfromGame O (saltedOWFInvExp pkGen fwd) inv) : ℝ) :=
+            (Game.succProbability (bfromGame O (saltedOWFInvExperiment pkGen fwd) inv) : ℝ) :=
   ⟨hybridInvRed T B, isQueryBounded_hybridInvRed hB,
     fun _ O => bfrom_realRand_avg_le O pkGen fwd B hB (avg_salt_pk_uniform_bound O pkGen hunif)⟩
 
@@ -651,7 +651,7 @@ public theorem bfrom_saltedHybridPKELR_le {T : ℕ} (pkGen : ProbComp PK) (fwd :
         (Game.advantage (bfromGame O (saltedHybridPKELRExp pkGen fwd false) B)
           (bfromGame O (saltedHybridPKELRExp pkGen fwd true) B) : ℝ) ≤
           (P : ℝ) / (Fintype.card Salt : ℝ) + (4 * T : ℝ) *
-            (Game.succProbability (bfromGame O (saltedOWFInvExp pkGen fwd) inv) : ℝ) :=
+            (Game.succProbability (bfromGame O (saltedOWFInvExperiment pkGen fwd) inv) : ℝ) :=
   ⟨hybridInvRed T B, isQueryBounded_hybridInvRed hB,
     fun _ O => bfrom_lr_invRed O pkGen fwd B hB⟩
 
@@ -668,11 +668,13 @@ private theorem airom_lift_aux {Req : Type} {S T : ℕ}
         (σ : BitString S),
       (Game.advantage (bfromGame O e₁ (A.online σ)) (bfromGame O e₂ (A.online σ)) : ℝ) ≤
         saltTerm + c * (Game.succProbability
-          (bfromGame O (saltedOWFInvExp pkGen fwd) (hybridInvRed T (A.online σ))) : ℝ))
+          (bfromGame O (saltedOWFInvExperiment pkGen fwd)
+            (hybridInvRed T (A.online σ))) : ℝ))
     (hc : 0 ≤ c)
     (hε : ∀ (O : BitFixingOracle (SaltedHybridDomain Salt PK X n) (BitString n) P)
         (σ : BitString S), (Game.succProbability
-          (bfromGame O (saltedOWFInvExp pkGen fwd) (hybridInvRed T (A.online σ))) : ℝ) ≤ ε) :
+          (bfromGame O (saltedOWFInvExperiment pkGen fwd)
+            (hybridInvRed T (A.online σ))) : ℝ) ≤ ε) :
     (Game.advantage (airomGame e₁ A) (airomGame e₂ A) : ℝ) ≤
       saltTerm + c * ε +
         2 * Real.log 2 * ((S : ℝ) + slack) * ((2 * T + 2 : ℕ) : ℝ) / (P : ℝ) +
@@ -692,7 +694,7 @@ public theorem airom_saltedHybridPKERealRand_le {S T : ℕ}
       ∀ (P : ℕ), 1 ≤ P → ∀ (slack : ℝ), 0 < slack → ∀ (ε : ℝ),
         (∀ (O : BitFixingOracle (SaltedHybridDomain Salt PK X n) (BitString n) P)
           (σ : BitString S),
-          (Game.succProbability (bfromGame O (saltedOWFInvExp pkGen fwd) (inv σ)) : ℝ) ≤ ε) →
+          (Game.succProbability (bfromGame O (saltedOWFInvExperiment pkGen fwd) (inv σ)) : ℝ) ≤ ε) →
         (Game.advantage (saltedHybridPKERealGame pkGen fwd A)
           (saltedHybridPKERandGame pkGen fwd A) : ℝ) ≤
           (P : ℝ) / (Fintype.card Salt : ℝ) + (2 * T : ℝ) * ε +
@@ -724,7 +726,7 @@ public theorem airom_saltedHybridPKERealRand_uniformPK_le [Nonempty PK] {S T : �
       ∀ (P : ℕ), 1 ≤ P → ∀ (slack : ℝ), 0 < slack → ∀ (ε : ℝ),
         (∀ (O : BitFixingOracle (SaltedHybridDomain Salt PK X n) (BitString n) P)
           (σ : BitString S),
-          (Game.succProbability (bfromGame O (saltedOWFInvExp pkGen fwd) (inv σ)) : ℝ) ≤ ε) →
+          (Game.succProbability (bfromGame O (saltedOWFInvExperiment pkGen fwd) (inv σ)) : ℝ) ≤ ε) →
         (Game.advantage (saltedHybridPKERealGame pkGen fwd A)
           (saltedHybridPKERandGame pkGen fwd A) : ℝ) ≤
           (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card PK : ℝ)) + (2 * T : ℝ) * ε +
@@ -755,7 +757,7 @@ public theorem airom_saltedHybridPKELR_le {S T : ℕ}
       ∀ (P : ℕ), 1 ≤ P → ∀ (slack : ℝ), 0 < slack → ∀ (ε : ℝ),
         (∀ (O : BitFixingOracle (SaltedHybridDomain Salt PK X n) (BitString n) P)
           (σ : BitString S),
-          (Game.succProbability (bfromGame O (saltedOWFInvExp pkGen fwd) (inv σ)) : ℝ) ≤ ε) →
+          (Game.succProbability (bfromGame O (saltedOWFInvExperiment pkGen fwd) (inv σ)) : ℝ) ≤ ε) →
         (Game.advantage (saltedHybridPKELRGame pkGen fwd false A)
           (saltedHybridPKELRGame pkGen fwd true A) : ℝ) ≤
           (P : ℝ) / (Fintype.card Salt : ℝ) + (4 * T : ℝ) * ε +
@@ -840,7 +842,8 @@ private example :
   have hb := bfrom_realRand_avg_le O (pure ()) (fun _ x => x) nonVacAdv hqb
     (avg_salt_pk_bound O (pure ()))
   have hinv : (Game.succProbability
-      (bfromGame O (saltedOWFInvExp (pure ()) (fun _ x => x)) (hybridInvRed 1 nonVacAdv)) : ℝ) =
+      (bfromGame O (saltedOWFInvExperiment (pure ()) (fun _ x => x))
+        (hybridInvRed 1 nonVacAdv)) : ℝ) =
       1 / 16 := by
     have hcard10 : (Fintype.card (BitString 10) : ℝ) ≠ 0 := by simp [BitString]
     rw [bfrom_owfInv_eq_avg]

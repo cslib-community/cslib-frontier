@@ -51,9 +51,9 @@ register_result "airom-salted-hybrid-pke-security" where
   review := .recorded
   scope := "Concrete (P, T)-BF-ROM reductions for IND$-CPA (arbitrary and uniform pkGen) and \
     left-vs-right IND-CPA of salted random-oracle hybrid KEM-DEM PKE to the forward-only \
-    one-wayness inversion experiment saltedOWFInvExp, each yielding a single uniform 2 * T-query \
-    inverter independent of O, advice, message selector, and trapdoor sk, lifted to concrete \
-    (S, T)-AI-ROM bounds via Coretti-Dodis-Guo-Steinberger bit-fixing presampling."
+    one-wayness inversion experiment saltedOWFInvExperiment, each yielding a single uniform \
+    2 * T-query inverter independent of O, advice, message selector, and trapdoor sk, lifted to \
+    concrete (S, T)-AI-ROM bounds via Coretti-Dodis-Guo-Steinberger bit-fixing presampling."
 
 register_result "airom-salted-hybrid-pke-asymptotic" where
   title := "Asymptotic AI-ROM IND-CPA security of salted hybrid KEM-DEM PKE"

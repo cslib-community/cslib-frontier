@@ -172,22 +172,22 @@ private theorem negligible_max_of_owf_hyp {Salt PK X : ℕ → Type} {mLen S P :
       ∀ (O : ∀ n, BitFixingOracle (SaltedHybridDomain (Salt n) (PK n) (X n) (mLen n))
           (BitString (mLen n)) (Q n)) (σ : ∀ n, BitString (S n)),
         Negligible (fun n => Game.succProbability
-          (bfromGame (O n) (saltedOWFInvExp (pkGen n) (fwd n)) (inv n (σ n)))))
+          (bfromGame (O n) (saltedOWFInvExperiment (pkGen n) (fwd n)) (inv n (σ n)))))
     (hP : PolynomiallyBounded P) :
     ∃ ε : ℕ → ℝ≥0, Negligible ε ∧
       ∀ n (O : BitFixingOracle (SaltedHybridDomain (Salt n) (PK n) (X n) (mLen n))
           (BitString (mLen n)) (P n)) (σ : BitString (S n)),
         Game.succProbability
-          (bfromGame O (saltedOWFInvExp (pkGen n) (fwd n)) (inv n σ)) ≤ ε n := by
+          (bfromGame O (saltedOWFInvExperiment (pkGen n) (fwd n)) (inv n σ)) ≤ ε n := by
   have hmax n := exists_max_bfrom_advice
     (D := SaltedHybridDomain (Salt n) (PK n) (X n) (mLen n)) (R := BitString (mLen n))
     (fun (O : BitFixingOracle (SaltedHybridDomain (Salt n) (PK n) (X n) (mLen n))
         (BitString (mLen n)) (P n)) (σ : BitString (S n)) =>
-      Game.succProbability (bfromGame O (saltedOWFInvExp (pkGen n) (fwd n)) (inv n σ)))
+      Game.succProbability (bfromGame O (saltedOWFInvExperiment (pkGen n) (fwd n)) (inv n σ)))
   let O_star n := (hmax n).choose
   let σ_star n := (hmax n).choose_spec.choose
   exact ⟨fun n => Game.succProbability
-      (bfromGame (O_star n) (saltedOWFInvExp (pkGen n) (fwd n)) (inv n (σ_star n))),
+      (bfromGame (O_star n) (saltedOWFInvExperiment (pkGen n) (fwd n)) (inv n (σ_star n))),
     hOWF P hP O_star σ_star,
     fun n O σ => (hmax n).choose_spec.choose_spec O σ⟩
 
@@ -230,7 +230,7 @@ public theorem negligible_airom_saltedHybridPKERealRand
           ∀ (O : ∀ n, BitFixingOracle (SaltedHybridDomain (Salt n) (PK n) (X n) (mLen n))
               (BitString (mLen n)) (Q n)) (σ : ∀ n, BitString (S n)),
             Negligible (fun n => Game.succProbability
-              (bfromGame (O n) (saltedOWFInvExp (pkGen n) (fwd n)) (inv n (σ n))))) →
+              (bfromGame (O n) (saltedOWFInvExperiment (pkGen n) (fwd n)) (inv n (σ n))))) →
         Negligible (fun n =>
           Game.advantage (saltedHybridPKERealGame (pkGen n) (fwd n) (A n))
             (saltedHybridPKERandGame (pkGen n) (fwd n) (A n)))) := by
@@ -268,7 +268,7 @@ public theorem negligible_airom_saltedHybridPKELR
           ∀ (O : ∀ n, BitFixingOracle (SaltedHybridDomain (Salt n) (PK n) (X n) (mLen n))
               (BitString (mLen n)) (Q n)) (σ : ∀ n, BitString (S n)),
             Negligible (fun n => Game.succProbability
-              (bfromGame (O n) (saltedOWFInvExp (pkGen n) (fwd n)) (inv n (σ n))))) →
+              (bfromGame (O n) (saltedOWFInvExperiment (pkGen n) (fwd n)) (inv n (σ n))))) →
         Negligible (fun n =>
           Game.advantage (saltedHybridPKELRGame (pkGen n) (fwd n) false (A n))
             (saltedHybridPKELRGame (pkGen n) (fwd n) true (A n)))) := by

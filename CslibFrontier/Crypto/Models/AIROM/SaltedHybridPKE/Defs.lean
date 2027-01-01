@@ -27,9 +27,9 @@ Under public salt `a : Salt`, public key `pk : PK`, random seed `x : X`, and mes
 Decryption recovers `x = inv sk c_0`, verifies `tag = H (a, pk, Sum.inr (x, c_1))`, and returns
 `some (c_1 + H (a, pk, Sum.inl x))` on success.
 
-The security games and the forward-only one-wayness inversion game `saltedOWFInvExp` depend only
-on `pkGen : ProbComp PK` and `fwd : PK -> X -> X`; neither `SK` nor `inv` appears in any security
-experiment.
+The security games and the forward-only one-wayness inversion game `saltedOWFInvExperiment` depend
+only on `pkGen : ProbComp PK` and `fwd : PK -> X -> X`; neither `SK` nor `inv` appears in any
+security experiment.
 
 ## Main definitions
 
@@ -40,7 +40,7 @@ experiment.
   decryption procedures.
 * `Cslib.Crypto.AIROM.SaltedHybridOnline`, `Cslib.Crypto.AIROM.SaltedHybridAdversary`: two-stage
   online and `AI-ROM` adversary interfaces.
-* `Cslib.Crypto.AIROM.saltedOWFInvExp`: forward-only one-wayness inversion experiment.
+* `Cslib.Crypto.AIROM.saltedOWFInvExperiment`: forward-only one-wayness inversion experiment.
 * `Cslib.Crypto.AIROM.saltedHybridPKERealExp`, `Cslib.Crypto.AIROM.saltedHybridPKERandExp`,
   `Cslib.Crypto.AIROM.saltedHybridPKELRExp`: `IND$-CPA` and left-vs-right `IND-CPA` experiments.
 * `Cslib.Crypto.AIROM.saltedHybridPKERealGame`, `Cslib.Crypto.AIROM.saltedHybridPKERandGame`,
@@ -140,7 +140,7 @@ public abbrev SaltedHybridAdversary (Salt PK X State Req β : Type) (n S : ℕ) 
 /-- Forward-only one-wayness inversion experiment against `(pkGen, fwd)`: sample public salt
 `a`, public key `pk` from `pkGen`, and uniform seed `x` from `X`, then check if
 `B (a, pk, fwd pk x)` recovers `x`. Neither `SK` nor `inv` appears in this game. -/
-@[expose] public noncomputable def saltedOWFInvExp {Salt PK X Inp R : Type}
+@[expose] public noncomputable def saltedOWFInvExperiment {Salt PK X Inp R : Type}
     [Fintype Salt] [Nonempty Salt] [Fintype X] [Nonempty X] [DecidableEq X]
     (pkGen : ProbComp PK) (fwd : PK → X → X)
     (B : Salt × PK × X → ProbOracleComp (fun _ : Salt × PK × Inp => R) X) :
