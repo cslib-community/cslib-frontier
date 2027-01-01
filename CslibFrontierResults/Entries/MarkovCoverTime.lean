@@ -56,7 +56,12 @@ register_result "chandra-unit-resistor-commute-time" where
       locator := "Author PDF resist.pdf (SHA-256 76f593c1), §2, printed and PDF p. 6" }
   ]
   theorems := [Cslib.Probability.MarkovChain.commuteTime_randomWalk_eq_mul_effectiveResistance]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "chandra-source-check (Copilot research agent in a separate context, not human \
+    review) checked the simple-graph case on 2027-01-01 at commit \
+    cb94a767992546c6c658e26756f9fc307d6e1578 against the author PDF resist.pdf, §2 p. 6 \
+    (SHA-256 76f593c14de03faf9f2ebc0b9b4014e5b8e352d2df1eaf0e3ed464b6a3e961fc). Evidence: \
+    https://github.com/cslib-community/cslib-frontier/pull/25833#issuecomment-8293913143"
   scope := "Simple-graph case of Theorem 2.1: for every pair of vertices in a finite connected \
     simple graph with a one-ohm resistor on each edge, commute time is exactly twice the edge \
     count times the unit-current voltage drop. This does not cover parallel edges, weighted \
