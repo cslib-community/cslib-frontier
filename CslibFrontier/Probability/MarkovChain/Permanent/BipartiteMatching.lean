@@ -19,13 +19,23 @@ import Mathlib.Tactic.Ring
 /-!
 # Bipartite matchings, symmetric differences, and JSV weight inequalities
 
-Combinatorial foundation for the Jerrum-Sinclair-Vigoda (JSV) Markov chain on `K_{n,n}`
-([JerrumSinclairVigoda2004], ECCC TR00-079, Sections 3--4, pp. 6--14): bipartite matchings and
-`JSVState n` with unique holes (`holeLeft`, `holeRight`); activities, the exact permanent bridge
-`totalPerfectActivity_eq_permanent`, and ideal weights `idealWeight` (Eq. (1), p. 8); symmetric-
-difference alternating-path and even-cycle decomposition (`sdComponent_of_source`,
+Combinatorial foundation for the Jerrum-Sinclair-Vigoda (JSV) Markov chain on `K_{n,n}`:
+bipartite matchings and `JSVState n` with unique holes (`holeLeft`, `holeRight`); activities,
+the exact permanent bridge `totalPerfectActivity_eq_permanent`, and ideal weights `idealWeight`;
+symmetric-difference alternating-path and even-cycle decomposition (`sdComponent_of_source`,
 `sdComponent_of_no_source`) with component-flip invariants; and JSV Lemma 6(i)--(ii) and
-Corollary 7(i)--(iii) (pp. 13--14).
+Corollary 7(i)--(iii).
+
+The bibliography key [JerrumSinclairVigoda2004] refers to the journal article (*J. ACM*
+51(4):671--697, 2004, DOI `10.1145/1008731.1008738`), whose paywalled journal PDF was not opened.
+All sequential section, equation, lemma, corollary, and page locators in this file
+(`Sections 3--4`, `Eq. (1)`, `Lemma 6(i)--(ii)`, `Corollary 7(i)--(iii)`, `pp. 6--14`) follow the
+open-access full-proof preprint ECCC Technical Report `TR00-079` (dated 19 July 2000, published
+21 September 2000, 22 pp., SHA-256
+`da63ce7399ffd5e2ace4c068bee247f9d487f09c949f97b1afba83c61a2f6028`), whose sequential theorem,
+lemma, and corollary numbering matches the STOC 2001 author copy `perm2.pdf` (SHA-256
+`86c8b21170e89da3eccead880f5ea2fb44c9853b7b39660d9c4c9ebdd088e9a3`) one-to-one, as documented in
+`manual/sources/jsv-permanent.md`.
 
 ## Main definitions
 
@@ -50,8 +60,14 @@ Corollary 7(i)--(iii) (pp. 13--14).
 ## References
 
 * [M. Jerrum, A. Sinclair, and E. Vigoda, *A Polynomial-Time Approximation Algorithm for the
-  Permanent of a Matrix with Nonnegative Entries*][JerrumSinclairVigoda2004], ECCC TR00-079,
-  Sections 3--4, Eq. (1) (p. 8), Lemma 6 and Corollary 7 (pp. 13--14).
+  Permanent of a Matrix with Nonnegative Entries*][JerrumSinclairVigoda2004], *J. ACM*
+  51(4):671--697, 2004 (DOI `10.1145/1008731.1008738`; paywalled journal PDF not opened).
+  All sequential locators in this file follow the open-access full-proof preprint ECCC Technical
+  Report `TR00-079` (dated 19 July 2000, published 21 September 2000, 22 pp.,
+  https://eccc.weizmann.ac.il/report/2000/079/, SHA-256
+  `da63ce7399ffd5e2ace4c068bee247f9d487f09c949f97b1afba83c61a2f6028`): Sections 3--4 (pp. 6--14),
+  Eq. (1) (p. 8), Lemma 6(i)--(ii) (pp. 13--14), and Corollary 7(i)--(iii) (p. 14), as documented
+  in `manual/sources/jsv-permanent.md`.
 -/
 
 public section
@@ -188,8 +204,9 @@ end MatchingBasics
 /-! ### The JSV state space `JSVState n` -/
 
 /-- A state of the Jerrum-Sinclair-Vigoda Markov chain on `K_{n,n}`: a bipartite matching on
-`Fin n × Fin n` that is either perfect (`card = n`) or near-perfect (`card + 1 = n`)
-([JerrumSinclairVigoda2004], ECCC TR00-079, Section 3, p. 6). -/
+`Fin n × Fin n` that is either perfect (`card = n`) or near-perfect (`card + 1 = n`) —
+ECCC TR00-079 (dated 19 July 2000, published 21 September 2000), Section 3, p. 6 (full-proof
+preprint of [JerrumSinclairVigoda2004]). -/
 @[ext]
 structure JSVState (n : ℕ) where
   /-- The finite set of matched edges `(i, j) ∈ Fin n × Fin n`. -/
@@ -489,8 +506,9 @@ section Activities
 
 variable {n : ℕ} {lam : Fin n → Fin n → ℝ}
 
-/-- The activity `λ(M) = ∏_{e ∈ M} λ(e)` of a matching `M : JSVState n`
-([JerrumSinclairVigoda2004], ECCC TR00-079, Section 3, p. 7). -/
+/-- The activity `λ(M) = ∏_{e ∈ M} λ(e)` of a matching `M : JSVState n` — ECCC TR00-079 (dated
+19 July 2000, published 21 September 2000), Section 3, p. 7 (full-proof preprint of
+[JerrumSinclairVigoda2004]). -/
 @[expose] def activity (lam : Fin n → Fin n → ℝ) (M : JSVState n) : ℝ :=
   ∏ e ∈ M.edges, lam e.1 e.2
 
@@ -570,8 +588,9 @@ theorem totalNearActivity_pos (hlam : ∀ i j, 0 < lam i j) (u v : Fin n) :
       ((JSVState.mem_edges_ofPerm _ u v).mpr (Equiv.swap_apply_left u v)),
      mem_nearPerfectMatchings.mpr (JSVState.hasHoles_removeEdge _ _ _)⟩
 
-/-- The ideal hole weight `w*(u, v) = λ(ℳ) / λ(ℳ(u, v))` ([JerrumSinclairVigoda2004], ECCC
-TR00-079, Section 3, Eq. (1), p. 8). -/
+/-- The ideal hole weight `w*(u, v) = λ(ℳ) / λ(ℳ(u, v))` — ECCC TR00-079 (dated 19 July 2000,
+published 21 September 2000), Section 3, Eq. (1), p. 8 (full-proof preprint of
+[JerrumSinclairVigoda2004]). -/
 @[expose] noncomputable def idealWeight (lam : Fin n → Fin n → ℝ) (u v : Fin n) : ℝ :=
   totalPerfectActivity lam / totalNearActivity lam u v
 
@@ -1084,7 +1103,8 @@ section Lemma6AndCor7
 
 variable {n : ℕ} {lam : Fin n → Fin n → ℝ}
 
-/-- **JSV Lemma 6(i)** ([JerrumSinclairVigoda2004], ECCC TR00-079, Section 4, p. 13):
+/-- **JSV Lemma 6(i)** — ECCC TR00-079 (dated 19 July 2000, published 21 September 2000),
+Section 4, Lemma 6(i), p. 13 (full-proof preprint of [JerrumSinclairVigoda2004]):
 `lam u v * λ(ℳ(u, v)) ≤ λ(ℳ)` for all nonnegative edge activities `lam` and all `u, v : Fin n`. -/
 theorem mul_totalNearActivity_le_totalPerfectActivity (hlam : ∀ i j, 0 ≤ lam i j) (u v : Fin n) :
     lam u v * totalNearActivity lam u v ≤ totalPerfectActivity lam := by
@@ -1128,16 +1148,14 @@ private theorem sdReachable_holes_dichotomy {M₁ M₂ : JSVState n} {u y v z : 
   have hy_src := sdNext_eq_none_inl_of_notMem (M₂ := M₁.edges) h₂.2.1
   have hz_src := sdNext_eq_none_inr_of_notMem (M₁ := M₂.edges) h₁.2.2
   have hv_sink := sdNext_eq_none_inr_of_notMem (M₁ := M₁.edges) h₂.2.2
-  have hdiff {f : Fin n × Fin n → Fin n} {A B : Finset _} {a}
-      (ha : a ∈ A.image f) (hb : a ∉ B.image f) : a ∈ (A \ B).image f :=
-    let ⟨e, he, hf⟩ := Finset.mem_image.mp ha
-    Finset.mem_image.mpr ⟨e, mem_sdiff.mpr ⟨he, fun h => hb (Finset.mem_image.mpr ⟨e, h, hf⟩)⟩, hf⟩
   have hy_out : sdNext M₁.edges M₂.edges (.inl y) ≠ none := fun h =>
+    let ⟨j, hj⟩ := mem_leftVerts.mp ((M₁.mem_leftVerts_iff_ne_of_hasHoles h₁ y).mpr huy.symm)
     matchRight_eq_none_iff.mp (Option.map_eq_none_iff.mp h)
-      (hdiff ((M₁.mem_leftVerts_iff_ne_of_hasHoles h₁ y).mpr huy.symm) h₂.2.1)
+      (mem_leftVerts.mpr ⟨j, mem_sdiff.mpr ⟨hj, fun hm => h₂.2.1 (mem_leftVerts.mpr ⟨j, hm⟩)⟩⟩)
   have hz_out : sdNext M₁.edges M₂.edges (.inr z) ≠ none := fun h =>
+    let ⟨i, hi⟩ := mem_rightVerts.mp ((M₂.mem_rightVerts_iff_ne_of_hasHoles h₂ z).mpr hvz.symm)
     matchLeft_eq_none_iff.mp (Option.map_eq_none_iff.mp h)
-      (hdiff ((M₂.mem_rightVerts_iff_ne_of_hasHoles h₂ z).mpr hvz.symm) h₁.2.2)
+      (mem_rightVerts.mpr ⟨i, mem_sdiff.mpr ⟨hi, fun hm => h₁.2.2 (mem_rightVerts.mpr ⟨i, hm⟩)⟩⟩)
   obtain ⟨Ly, ty, -, hty_orb, hty_sink, hty_in, -, -, hy_src', hy_sink'⟩ :=
     sdComponent_of_source M₁.isMatching M₂.isMatching hy_src hy_out
   have hty := sdOrbit_reachable (.inl y) Ly hty_orb
@@ -1194,13 +1212,14 @@ private theorem sdFlip_near_pair {M₁ M₂ : JSVState n} {u y v z : Fin n} {x�
     rw [Finset.prod_insert hnotB, activity, activity, mul_assoc,
       ← prod_symmDiff_flip (E := E) (Finset.filter_subset _ (M₁.edges ∆ M₂.edges)) lam]
     ring
+  have hnu {i : Fin n} (hn : ¬R x₀ (.inl i)) : i ≠ u := fun h => hn (h ▸ hxu)
   have hlA (i : Fin n) : i ∈ leftVerts A ↔ (R x₀ (.inl i) → i ≠ y) := by
-    have : ¬R x₀ (.inl i) → i ≠ u := fun hn h => hn (h ▸ hxu)
+    have := @hnu i
     rw [mem_leftVerts_sdCompEdges, M₁.mem_leftVerts_iff_ne_of_hasHoles h₁,
       M₂.mem_leftVerts_iff_ne_of_hasHoles h₂]
     split_ifs <;> tauto
   have hlB (i : Fin n) : i ∈ leftVerts B ↔ (¬R x₀ (.inl i) → i ≠ y) := by
-    have : ¬R x₀ (.inl i) → i ≠ u := fun hn h => hn (h ▸ hxu)
+    have := @hnu i
     rw [leftVerts_insert, Finset.mem_insert, mem_leftVerts_sdCompEdges_right,
       M₁.mem_leftVerts_iff_ne_of_hasHoles h₁, M₂.mem_leftVerts_iff_ne_of_hasHoles h₂]
     split_ifs <;> tauto
@@ -1275,8 +1294,10 @@ private theorem exists_addEdge_prod_inj (lam : Fin n → Fin n → ℝ) (u v : F
       have hh := mem_nearPerfectMatchings.mp (Finset.mem_product.mp hp).1
       simp only [dite_eq_left hh, activity_addEdge]⟩
 
-/-- **Activity-preserving injection for JSV Lemma 6(ii):** for all `u, y, v, z : Fin n`, there
-exists an injective map from `ℳ(u, z) × ℳ(y, v)` into `ℳ × ℳ(y, z)` preserving
+/-- **Activity-preserving injection for JSV Lemma 6(ii)** — ECCC TR00-079 (dated 19 July 2000,
+published 21 September 2000), Section 4, Lemma 6(ii), p. 14 (full-proof preprint of
+[JerrumSinclairVigoda2004]): for all `u, y, v, z : Fin n`, there exists an injective map from
+`ℳ(u, z) × ℳ(y, v)` into `ℳ × ℳ(y, z)` preserving
 `lam u v * activity lam M₁ * activity lam M₂`. -/
 theorem exists_inj_near_pair_to_perfect_near (lam : Fin n → Fin n → ℝ) (u y v z : Fin n) :
     ∃ g : JSVState n × JSVState n → JSVState n × JSVState n,
@@ -1312,22 +1333,15 @@ theorem exists_inj_near_pair_to_perfect_near (lam : Fin n → Fin n → ℝ) (u 
     · exact sdFlip_near_pair hp.1 hp.2 lam hzu hzv (Or.inr ⟨rfl, hzy⟩)
   choose f hf_mem hf_act hf_rec using hex
   refine ⟨fun p => if hp : p ∈ dom then f p hp else (JSVState.idState n, JSVState.idState n),
-    fun p hp => by
-      dsimp only
-      rw [dite_eq_left hp]
-      exact hf_mem p hp,
+    fun p hp => by simpa only [dite_eq_left hp] using hf_mem p hp,
     fun p₁ hp₁ p₂ hp₂ heq => by
-      have h₁ : p₁ ∈ dom := Finset.mem_coe.mp hp₁
-      have h₂ : p₂ ∈ dom := Finset.mem_coe.mp hp₂
-      dsimp only at heq
-      rw [dite_eq_left h₁, dite_eq_left h₂] at heq
-      exact eq_of_isLemma6Flip (heq ▸ hf_rec p₁ h₁) (hf_rec p₂ h₂),
-    fun p hp => by
-      dsimp only
-      rw [dite_eq_left hp]
-      exact hf_act p hp⟩
+      simp only [Finset.mem_coe] at hp₁ hp₂
+      simp only [dite_eq_left hp₁, dite_eq_left hp₂] at heq
+      exact eq_of_isLemma6Flip (heq ▸ hf_rec p₁ hp₁) (hf_rec p₂ hp₂),
+    fun p hp => by simpa only [dite_eq_left hp] using hf_act p hp⟩
 
-/-- **JSV Lemma 6(ii)** ([JerrumSinclairVigoda2004], ECCC TR00-079, Section 4, p. 14):
+/-- **JSV Lemma 6(ii)** — ECCC TR00-079 (dated 19 July 2000, published 21 September 2000),
+Section 4, Lemma 6(ii), p. 14 (full-proof preprint of [JerrumSinclairVigoda2004]):
 `lam u v * λ(ℳ(u, z)) * λ(ℳ(y, v)) ≤ λ(ℳ) * λ(ℳ(y, z))` for all nonnegative edge activities `lam`
 and all `u, y, v, z : Fin n`. -/
 theorem mul_totalNearActivity_mul_le_totalPerfectActivity_mul (hlam : ∀ i j, 0 ≤ lam i j)
@@ -1348,14 +1362,16 @@ theorem mul_totalNearActivity_mul_le_totalPerfectActivity_mul (hlam : ∀ i j, 0
     _ ≤ _ := Finset.sum_le_sum_of_subset_of_nonneg (Finset.image_subset_iff.mpr hmaps)
         fun q _ _ => mul_nonneg (activity_nonneg hlam q.1) (activity_nonneg hlam q.2)
 
-/-- **JSV Corollary 7(i)** ([JerrumSinclairVigoda2004], ECCC TR00-079, Section 4, p. 14):
+/-- **JSV Corollary 7(i)** — ECCC TR00-079 (dated 19 July 2000, published 21 September 2000),
+Section 4, Corollary 7(i), p. 14 (full-proof preprint of [JerrumSinclairVigoda2004]):
 `lam u v ≤ idealWeight lam u v` for all positive edge activities `lam` and all `u, v : Fin n`. -/
 theorem le_idealWeight (hlam : ∀ i j, 0 < lam i j) (u v : Fin n) :
     lam u v ≤ idealWeight lam u v := by
   rw [idealWeight, le_div_iff₀ (totalNearActivity_pos hlam u v)]
   exact mul_totalNearActivity_le_totalPerfectActivity (fun i j => (hlam i j).le) u v
 
-/-- **JSV Corollary 7(ii)** ([JerrumSinclairVigoda2004], ECCC TR00-079, Section 4, p. 14):
+/-- **JSV Corollary 7(ii)** — ECCC TR00-079 (dated 19 July 2000, published 21 September 2000),
+Section 4, Corollary 7(ii), p. 14 (full-proof preprint of [JerrumSinclairVigoda2004]):
 `lam u v * idealWeight lam y z ≤ idealWeight lam u z * idealWeight lam y v`. -/
 theorem mul_idealWeight_le_idealWeight_mul (hlam : ∀ i j, 0 < lam i j) (u y v z : Fin n) :
     lam u v * idealWeight lam y z ≤ idealWeight lam u z * idealWeight lam y v := by
@@ -1371,7 +1387,8 @@ theorem mul_idealWeight_le_idealWeight_mul (hlam : ∀ i j, 0 < lam i j) (u y v 
         mul_le_mul_of_nonneg_left h6 (totalPerfectActivity_pos hlam).le
     _ = totalPerfectActivity lam * totalPerfectActivity lam * totalNearActivity lam y z := by ring
 
-/-- **JSV Corollary 7(iii)** ([JerrumSinclairVigoda2004], ECCC TR00-079, Section 4, p. 14):
+/-- **JSV Corollary 7(iii)** — ECCC TR00-079 (dated 19 July 2000, published 21 September 2000),
+Section 4, Corollary 7(iii), p. 14 (full-proof preprint of [JerrumSinclairVigoda2004]):
 `lam u v * lam y z ≤ idealWeight lam u z * idealWeight lam y v`. -/
 theorem mul_le_idealWeight_mul (hlam : ∀ i j, 0 < lam i j) (u y v z : Fin n) :
     lam u v * lam y z ≤ idealWeight lam u z * idealWeight lam y v :=
