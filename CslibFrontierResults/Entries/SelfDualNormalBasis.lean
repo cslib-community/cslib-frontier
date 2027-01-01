@@ -53,7 +53,10 @@ register_result "lempel-weinberger-binary-self-dual-normal-basis" where
     pp. 6-10 (via Theorem 2 p. 4), and necessity in Section 1.3 pp. 10-11. Historical original \
     LempelWeinberger1988 (SIAM J. Discrete Math. 1(2):193-198, 1988, doi:10.1137/0401021; SIAM \
     abstract verified, full PDF paywalled) is credited in scope and references rather than in \
-    sources. Awaiting separate-context non-author 6-point primary-source check (not human review)."
+    sources. Separate-context outside-authoring-fleet agent 6-point primary-source check by \
+    coordinator-codex-edemaine-source-24736 recorded as SOURCE PASS at 13a0489b2003, \
+    https://github.com/cslib-community/cslib-frontier/pull/24736#pullrequestreview-6568025823 \
+    (carried through unchanged statement and citation; AI-audited only, not human-reviewed)."
   scope := "Binary (q = 2) specialization of ArnaultPickettVinatier2012 Theorem 1 (originally \
     LempelWeinberger1988): for any finite binary field F (Field F, Finite F, Algebra (ZMod 2) F), \
     there exists β : F with IsSelfDualNormalElem F β iff ¬ 4 ∣ Module.finrank (ZMod 2) F. In \

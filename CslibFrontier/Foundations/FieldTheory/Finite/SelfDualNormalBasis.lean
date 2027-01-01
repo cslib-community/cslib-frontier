@@ -13,9 +13,11 @@ public import Mathlib.FieldTheory.Finite.Basic
 public import Mathlib.LinearAlgebra.Basis.Defs
 public import Mathlib.RingTheory.Trace.Defs
 import CslibFrontier.Foundations.Algebra.DFT
+import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryIrreducible
 import CslibFrontier.Foundations.FieldTheory.Finite.LinearizedPolynomial
 import Mathlib.FieldTheory.Finite.Trace
+import Mathlib.LinearAlgebra.Matrix.Circulant
 import Mathlib.Tactic.Ring
 
 /-!
@@ -62,14 +64,9 @@ Develops self-dual bases and self-dual normal bases of finite binary extension f
   `Cslib.IsSelfDualNormalElem.trace_eq_sum_repr`, `Cslib.IsSelfDualNormalElem.basis_sq`,
   `Cslib.IsSelfDualNormalElem.repr_sq`, `Cslib.IsSelfDualNormalElem.repr_pow_two_pow`:
   structural, trace, and Frobenius-shift laws for self-dual normal bases.
-* `Cslib.exists_traceDual_of_isNormalBasisElem`: every normal basis generator admits a trace-dual
-  element `y` with `Tr(y * α ^ (2 ^ i)) = δ_{i, 0}`.
 * `Cslib.pow_two_pow_of_cube_one`: iterated squaring on a cube root of unity.
-* `Cslib.algebraMap_trace_mul_of_coprime_periods`: trace factorization for `ω * γ` with
-  `ω ^ 4 = ω` and `γ ^ (2 ^ m) = γ` (`Odd m`).
 * `Cslib.isSelfDualNormalElem_mul_of_coprime_periods`: product construction of a self-dual normal
   generator in `𝔽_{2^(2*m)}` from `𝔽₄` and `𝔽_{2^m}` (`Odd m`).
-* `Cslib.charTwo_deg4_trace_mul_sq`: characteristic-`2` degree-`4` Frobenius-trace identity.
 * `Cslib.exists_isSelfDualNormalElem_of_odd`, `Cslib.exists_isSelfDualNormalElem_of_two_mul_odd`,
   `Cslib.not_exists_isSelfDualNormalElem_of_four_dvd`, `Cslib.exists_isSelfDualNormalElem_iff`:
   full binary Lempel-Weinberger characterization
@@ -98,7 +95,7 @@ public section
 
 namespace Cslib
 
-open scoped BigOperators
+open scoped BigOperators Matrix
 
 /-! ### 1. Basic Frobenius and trace helpers over `ZMod 2` -/
 
@@ -109,37 +106,31 @@ variable {F : Type*} [Field F] [Algebra (ZMod 2) F]
 private theorem charP_two : CharP F 2 :=
   charP_of_injective_algebraMap (algebraMap (ZMod 2) F).injective 2
 
-/-- Every element of a finite binary field satisfies `x ^ (2 ^ finrank) = x`. -/
-theorem pow_two_pow_finrank [Finite F] (x : F) :
-    x ^ (2 ^ Module.finrank (ZMod 2) F) = x := by
-  let _ : Fintype F := Fintype.ofFinite F
-  have hcard : Fintype.card F = 2 ^ Module.finrank (ZMod 2) F := by
-    rw [Module.card_eq_pow_finrank (K := ZMod 2) (V := F), ZMod.card]
-  rw [← hcard]
-  exact FiniteField.pow_card x
-
 /-- Frobenius squaring preserves the `ZMod 2`-trace on any finite binary field. -/
 theorem trace_sq [Finite F] (x : F) :
     Algebra.trace (ZMod 2) F (x ^ 2) = Algebra.trace (ZMod 2) F x := by
-  apply (algebraMap (ZMod 2) F).injective
-  rw [FiniteField.algebraMap_trace_eq_sum_pow, FiniteField.algebraMap_trace_eq_sum_pow,
-    Nat.card_zmod]
-  set k := Module.finrank (ZMod 2) F
-  have hstep : ∀ i : ℕ, (x ^ 2) ^ (2 ^ i) = x ^ (2 ^ (i + 1)) := fun i => by
-    rw [← pow_mul, pow_succ']
-  simp_rw [hstep]
-  have h1 := Finset.sum_range_succ (fun i => x ^ (2 ^ i)) k
-  have h2 := Finset.sum_range_succ' (fun i => x ^ (2 ^ i)) k
-  rw [pow_two_pow_finrank x] at h1
-  rw [pow_zero, pow_one] at h2
-  exact add_right_cancel (h2.symm.trans h1)
+  simpa [FiniteField.coe_frobeniusAlgEquivOfAlgebraic] using
+    Algebra.trace_eq_of_algEquiv (FiniteField.frobeniusAlgEquivOfAlgebraic (ZMod 2) F) x
 
 /-- Iterated Frobenius preserves the `ZMod 2`-trace on any finite binary field. -/
 theorem trace_pow_two_pow [Finite F] (x : F) (r : ℕ) :
     Algebra.trace (ZMod 2) F (x ^ (2 ^ r)) = Algebra.trace (ZMod 2) F x := by
-  induction r with
-  | zero => simp
-  | succ r ih => rw [pow_succ, pow_mul, trace_sq, ih]
+  simpa [AlgEquiv.coe_pow, FiniteField.coe_frobeniusAlgEquivOfAlgebraic_iterate] using
+    Algebra.trace_eq_of_algEquiv (FiniteField.frobeniusAlgEquivOfAlgebraic (ZMod 2) F ^ r) x
+
+private theorem pow_two_pow_fin_add [Finite F] (x : F)
+    (i j : Fin (Module.finrank (ZMod 2) F)) :
+    (x ^ (2 ^ i.val)) ^ (2 ^ j.val) = x ^ (2 ^ (i + j).val) := by
+  rw [← pow_mul, ← pow_add, pow_two_pow_mod rfl, Fin.val_add]
+
+private theorem trace_mul_frob_fin [Finite F] (x : F)
+    (i j : Fin (Module.finrank (ZMod 2) F)) :
+    Algebra.trace (ZMod 2) F (x ^ (2 ^ i.val) * x ^ (2 ^ j.val)) =
+      Algebra.trace (ZMod 2) F (x * x ^ (2 ^ (j - i).val)) := by
+  have : NeZero (Module.finrank (ZMod 2) F) := ⟨Module.finrank_pos.ne'⟩
+  have h : x ^ (2 ^ i.val) * x ^ (2 ^ j.val) = (x * x ^ (2 ^ (j - i).val)) ^ (2 ^ i.val) := by
+    rw [mul_pow, pow_two_pow_fin_add, sub_add_cancel]
+  rw [h, trace_pow_two_pow]
 
 end BinaryFieldHelpers
 
@@ -217,44 +208,16 @@ theorem isSelfDualNormalElem_iff_zero {F : Type*} [Field F] [Finite F] [Algebra 
     IsSelfDualNormalElem F β ↔
       ∀ j : Fin (Module.finrank (ZMod 2) F),
         Algebra.trace (ZMod 2) F (β * β ^ (2 ^ j.val)) = if j.val = 0 then 1 else 0 := by
-  set k := Module.finrank (ZMod 2) F
-  have hk : 0 < k := Module.finrank_pos
+  have : NeZero (Module.finrank (ZMod 2) F) := ⟨Module.finrank_pos.ne'⟩
   constructor
   · intro hβ j
-    have h := hβ.2 ⟨0, hk⟩ j
-    simp only [pow_zero, pow_one, Fin.ext_iff] at h
-    rw [h]
-    by_cases hj : j.val = 0
-    · simp [hj]
-    · simp [hj, Ne.symm hj]
+    have h := hβ.2 0 j
+    simp only [Fin.val_zero, pow_zero, pow_one, Fin.ext_iff] at h
+    simpa only [show (0 = j.val) ↔ (j.val = 0) from eq_comm] using h
   · intro h0
     refine ⟨Module.Finite.of_finite, fun i j => ?_⟩
-    let d : Fin k := ⟨(j.val + k - i.val) % k, Nat.mod_lt _ hk⟩
-    have hshift : β ^ (2 ^ i.val) * β ^ (2 ^ j.val) = (β * β ^ (2 ^ d.val)) ^ (2 ^ i.val) := by
-      rw [mul_pow, ← pow_mul β (2 ^ d.val), ← pow_add 2 d.val i.val,
-        pow_two_pow_mod (n := k) rfl β (d.val + i.val)]
-      congr 3
-      dsimp only [d]
-      rw [Nat.mod_add_mod, Nat.sub_add_cancel (by omega : i.val ≤ j.val + k),
-        Nat.add_mod_right, Nat.mod_eq_of_lt j.isLt]
-    rw [hshift, trace_pow_two_pow, h0 d]
-    have hd0 : d.val = 0 ↔ i = j := by
-      dsimp only [d]
-      rw [Fin.ext_iff]
-      constructor
-      · intro h
-        obtain ⟨q, hq⟩ := Nat.dvd_of_mod_eq_zero h
-        have hlt : k * q < k * 2 := by
-          have := i.isLt
-          have := j.isLt
-          omega
-        have hq_lt : q < 2 := Nat.lt_of_mul_lt_mul_left hlt
-        rcases (by omega : q = 0 ∨ q = 1) with rfl | rfl <;> omega
-      · intro hij
-        rw [hij, Nat.add_sub_cancel_left, Nat.mod_self]
-    by_cases hij : i = j
-    · simp [hij, hd0.mpr hij]
-    · simp [hij, mt hd0.mp hij]
+    rw [trace_mul_frob_fin, h0 (j - i)]
+    exact if_congr (by rw [Fin.val_eq_zero_iff, sub_eq_zero, eq_comm]) rfl rfl
 
 namespace IsSelfDualNormalElem
 
@@ -409,52 +372,22 @@ section LempelWeinberger
 private def cyclicRev {k : ℕ} (f : Fin k → ZMod 2) : Fin k → ZMod 2 :=
   fun i => f (-i)
 
-private def cyclicDelta (k : ℕ) [NeZero k] : Fin k → ZMod 2 :=
-  fun i => if i = 0 then 1 else 0
+private def cyclicDelta (k : ℕ) : Fin k → ZMod 2 :=
+  fun i => if i.val = 0 then 1 else 0
 
-private theorem cyclicConv_comm {k : ℕ} [NeZero k] (f g : Fin k → ZMod 2) :
-    cyclicConv f g = cyclicConv g f := by
+private theorem circulant_cyclicConv {k : ℕ} (f g : Fin k → ZMod 2) :
+    Matrix.circulant (cyclicConv f g) = Matrix.circulant f * Matrix.circulant g := by
+  rw [Matrix.Fin.circulant_mul_comm, Matrix.Fin.circulant_mul]
+  congr 1
   funext m
-  refine Fintype.sum_equiv (Equiv.subLeft m) _ _ fun i => ?_
-  simp [mul_comm]
-
-private theorem cyclicConv_assoc {k : ℕ} [NeZero k] (f g h : Fin k → ZMod 2) :
-    cyclicConv (cyclicConv f g) h = cyclicConv f (cyclicConv g h) := by
-  funext m
-  simp only [cyclicConv, Finset.sum_mul, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun i _ => Fintype.sum_equiv (Equiv.addLeft (-i)) _ _ fun j => ?_
-  change f i * g (j - i) * h (m - j) = f i * (g (-i + j) * h (m - i - (-i + j)))
-  rw [mul_assoc, show j - i = -i + j by abel, show m - j = m - i - (-i + j) by abel]
-
-private theorem cyclicConv_delta_left {k : ℕ} [NeZero k] (f : Fin k → ZMod 2) :
-    cyclicConv (cyclicDelta k) f = f := by
-  funext m
-  unfold cyclicConv cyclicDelta
-  rw [Finset.sum_eq_single (0 : Fin k)]
-  · simp
-  · intro i _ hi
-    simp [hi]
-  · intro hm
-    exact absurd (Finset.mem_univ _) hm
-
-private theorem cyclicRev_conv {k : ℕ} [NeZero k] (f g : Fin k → ZMod 2) :
-    cyclicRev (cyclicConv f g) = cyclicConv (cyclicRev f) (cyclicRev g) := by
-  funext m
-  refine Fintype.sum_equiv (Equiv.neg (Fin k)) _ _ fun i => ?_
-  simp only [Equiv.neg_apply, cyclicRev, neg_neg, show -m - i = -(m - -i) by abel]
-
-private theorem cyclicRev_delta (k : ℕ) [NeZero k] :
-    cyclicRev (cyclicDelta k) = cyclicDelta k := by
-  funext i
-  simp [cyclicRev, cyclicDelta]
+  simp [cyclicConv, Matrix.mulVec, dotProduct, mul_comm]
 
 private theorem cyclicConv_self_of_odd {k : ℕ} [NeZero k] (hk : Odd k) (g : Fin k → ZMod 2) :
     cyclicConv (fun i => g (i + i)) (fun i => g (i + i)) = g := by
   obtain ⟨t, rfl⟩ := hk
   have hstep (x : Fin (2 * t + 1)) : (2 * t + 2) • x = x := by
-    have h0 : Fintype.card (Fin (2 * t + 1)) • x = 0 := card_nsmul_eq_zero
-    rw [succ_nsmul, show (2 * t + 1) • x = 0 from by simpa using h0, zero_add]
+    rw [succ_nsmul, show (2 * t + 1) • x = 0 from by simpa using card_nsmul_eq_zero (x := x),
+      zero_add]
   have hcancel (x : Fin (2 * t + 1)) : (t + 1) • (x + x) = x := by
     rw [← two_nsmul, ← mul_nsmul', show (t + 1) * 2 = 2 * t + 2 by ring, hstep]
   funext m
@@ -462,8 +395,7 @@ private theorem cyclicConv_self_of_odd {k : ℕ} [NeZero k] (hk : Odd k) (g : Fi
   set c : Fin (2 * t + 1) := (t + 1) • m
   have h2c : c + c = m := by
     rw [← two_nsmul, ← mul_nsmul', show 2 * (t + 1) = 2 * t + 2 by ring, hstep]
-  rw [← Finset.add_sum_erase Finset.univ (fun i => g (i + i) * g ((m - i) + (m - i)))
-    (Finset.mem_univ c)]
+  rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ c)]
   have hdiag : g (c + c) * g ((m - c) + (m - c)) = g m := by
     rw [sub_eq_of_eq_add h2c.symm, h2c]
     exact (by decide : ∀ b : ZMod 2, b * b = b) (g m)
@@ -476,8 +408,7 @@ private theorem cyclicConv_self_of_odd {k : ℕ} [NeZero k] (hk : Odd k) (g : Fi
         (Finset.mem_erase.mp hi).1 (by rw [← hcancel i, ← eq_add_of_sub_eq heq]))
       (fun i hi => Finset.mem_erase.mpr
         ⟨fun h => (Finset.mem_erase.mp hi).1
-          (add_left_cancel (h2c.trans (sub_eq_iff_eq_add.mp h))).symm,
-          Finset.mem_univ _⟩)
+          (add_left_cancel (h2c.trans (sub_eq_iff_eq_add.mp h))).symm, Finset.mem_univ _⟩)
       (fun i _ => sub_sub_cancel m i)
   rw [hdiag, hoff, add_zero]
 
@@ -488,20 +419,6 @@ private noncomputable def frobActFin {F : Type*} [Field F] [Algebra (ZMod 2) F]
 private noncomputable def gramVec {F : Type*} [Field F] [Algebra (ZMod 2) F] (x : F) :
     Fin (Module.finrank (ZMod 2) F) → ZMod 2 :=
   fun m => Algebra.trace (ZMod 2) F (x * x ^ (2 ^ m.val))
-
-private theorem pow_two_pow_fin_add {F : Type*} [Field F] [Finite F] [Algebra (ZMod 2) F]
-    (x : F) (i j : Fin (Module.finrank (ZMod 2) F)) :
-    (x ^ (2 ^ i.val)) ^ (2 ^ j.val) = x ^ (2 ^ (i + j).val) := by
-  rw [← pow_mul, ← pow_add, pow_two_pow_mod rfl, Fin.val_add]
-
-private theorem trace_mul_frob_fin {F : Type*} [Field F] [Finite F] [Algebra (ZMod 2) F]
-    (x : F) (i j : Fin (Module.finrank (ZMod 2) F)) :
-    Algebra.trace (ZMod 2) F (x ^ (2 ^ i.val) * x ^ (2 ^ j.val)) = gramVec x (j - i) := by
-  have : NeZero (Module.finrank (ZMod 2) F) := ⟨Module.finrank_pos.ne'⟩
-  have h : x ^ (2 ^ i.val) * x ^ (2 ^ j.val) = (x * x ^ (2 ^ (j - i).val)) ^ (2 ^ i.val) := by
-    rw [mul_pow, pow_two_pow_fin_add, sub_add_cancel]
-  rw [h, trace_pow_two_pow]
-  rfl
 
 private theorem cyclicRev_gramVec {F : Type*} [Field F] [Finite F] [Algebra (ZMod 2) F] (x : F) :
     cyclicRev (gramVec x) = gramVec x := by
@@ -521,65 +438,55 @@ private theorem gramVec_frobActFin {F : Type*} [Field F] [Finite F] [Algebra (ZM
   simp_rw [smul_pow, ZMod.pow_card_pow, pow_two_pow_fin_add]
   rw [Finset.sum_mul_sum, map_sum]
   simp_rw [map_sum, smul_mul_smul_comm, map_smul, smul_eq_mul, trace_mul_frob_fin]
-  simp only [cyclicConv, cyclicRev, Finset.sum_mul]
+  simp only [cyclicConv, cyclicRev, gramVec, Finset.sum_mul]
   conv_rhs => rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun i _ => Fintype.sum_equiv (Equiv.subLeft i) _ _ fun j => ?_
   simp only [Equiv.subLeft_apply, show -(i - j - i) = j by abel,
     show m - (i - j) = j + m - i by abel]
-
-/-- Every normal basis generator `α` of a finite binary field `F / 𝔽₂` admits a trace-dual
-element `y : F` satisfying `Tr(y * α ^ (2 ^ i)) = δ_{i, 0}` for all `i < finrank (ZMod 2) F`. -/
-theorem exists_traceDual_of_isNormalBasisElem {F : Type*} [Field F] [Finite F]
-    [Algebra (ZMod 2) F] {α : F}
-    (hα : FieldTheory.OreStickelberger.IsNormalBasisElem (ZMod 2) α) :
-    ∃ y : F, ∀ i : Fin (Module.finrank (ZMod 2) F),
-      Algebra.trace (ZMod 2) F (y * α ^ (2 ^ i.val)) = if i.val = 0 then 1 else 0 := by
-  set k := Module.finrank (ZMod 2) F
-  have hk : 0 < k := Module.finrank_pos
-  let b : Module.Basis (Fin k) (ZMod 2) F :=
-    Module.Basis.mk (by simpa only [ZMod.card] using hα.1)
-      (by simpa only [ZMod.card] using hα.2.ge)
-  refine ⟨b.traceDual ⟨0, hk⟩, fun i => ?_⟩
-  simpa [b, Fin.ext_iff] using b.trace_traceDual_mul ⟨0, hk⟩ i
 
 private theorem exists_gramVec_inv {F : Type*} [Field F] [Finite F] [Algebra (ZMod 2) F]
     [NeZero (Module.finrank (ZMod 2) F)] {α : F}
     (hα : FieldTheory.OreStickelberger.IsNormalBasisElem (ZMod 2) α) :
     ∃ g : Fin (Module.finrank (ZMod 2) F) → ZMod 2,
       cyclicConv g (gramVec α) = cyclicDelta (Module.finrank (ZMod 2) F) := by
-  obtain ⟨y, hy⟩ := exists_traceDual_of_isNormalBasisElem hα
   let b : Module.Basis (Fin (Module.finrank (ZMod 2) F)) (ZMod 2) F :=
     Module.Basis.mk (by simpa only [ZMod.card] using hα.1)
       (by simpa only [ZMod.card] using hα.2.ge)
-  refine ⟨fun i => b.repr y i, funext fun m => ?_⟩
-  have hact : frobActFin (fun i => b.repr y i) α = y := by simpa [frobActFin, b] using b.sum_repr y
-  have hdelta : cyclicDelta (Module.finrank (ZMod 2) F) m =
-      Algebra.trace (ZMod 2) F (frobActFin (fun i => b.repr y i) α * α ^ (2 ^ m.val)) := by
-    rw [hact, hy m]
-    simp only [cyclicDelta, Fin.ext_iff, Fin.val_zero]
-  rw [hdelta, frobActFin, Finset.sum_mul, map_sum]
-  exact Finset.sum_congr rfl fun i _ => by
-    rw [smul_mul_assoc, map_smul, smul_eq_mul, trace_mul_frob_fin]
+  refine ⟨fun i => b.repr (b.traceDual 0) i, funext fun m => ?_⟩
+  have h := b.trace_traceDual_mul 0 m
+  conv_lhs at h => rw [← b.sum_repr (b.traceDual 0)]
+  simp only [b, Module.Basis.mk_apply, Finset.sum_mul, map_sum, smul_mul_assoc, map_smul,
+    smul_eq_mul, trace_mul_frob_fin, Fin.ext_iff, Fin.val_zero] at h
+  exact h.trans (by simp [cyclicDelta])
 
-/-- **Lempel-Weinberger (odd degree)**: every finite binary field of odd degree over `ZMod 2`
-admits a self-dual normal basis. -/
-theorem exists_isSelfDualNormalElem_of_odd (F : Type*) [Field F] [Finite F] [Algebra (ZMod 2) F]
+/-- **Lempel-Weinberger (odd degree)**: every binary field of odd `ZMod 2`-degree admits a
+self-dual normal basis. -/
+theorem exists_isSelfDualNormalElem_of_odd (F : Type*) [Field F] [Algebra (ZMod 2) F]
     (hodd : Odd (Module.finrank (ZMod 2) F)) :
     ∃ β : F, IsSelfDualNormalElem F β := by
   classical
+  have : FiniteDimensional (ZMod 2) F := Module.finite_of_finrank_pos hodd.pos
+  have : Finite F := Module.finite_of_finite (ZMod 2)
   let _ : Fintype F := Fintype.ofFinite F
   set k := Module.finrank (ZMod 2) F
-  have : NeZero k := ⟨Module.finrank_pos.ne'⟩
+  have : NeZero k := ⟨hodd.pos.ne'⟩
   have hnb := FieldTheory.OreStickelberger.card_normalBasisElems_eq_polyEulerTotient (ZMod 2) F
   obtain ⟨α, hα_mem⟩ := Finset.card_pos.mp (Nat.lt_of_lt_of_le Nat.zero_lt_one (hnb.1 ▸ hnb.2))
   obtain ⟨g, hg⟩ := exists_gramVec_inv (Finset.mem_filter.mp hα_mem).2
-  have hrev_g : cyclicRev g = g := by
-    calc cyclicRev g
-        = cyclicConv (cyclicRev g) (cyclicConv (gramVec α) g) := by
-          rw [cyclicConv_comm (gramVec α), hg, cyclicConv_comm, cyclicConv_delta_left]
-      _ = cyclicConv (cyclicRev (cyclicConv g (gramVec α))) g := by
-          rw [← cyclicConv_assoc, cyclicRev_conv, cyclicRev_gramVec]
-      _ = g := by rw [hg, cyclicRev_delta, cyclicConv_delta_left]
+  have hGM : Matrix.circulant g * Matrix.circulant (gramVec α) = 1 := by
+    rw [← circulant_cyclicConv, hg]
+    exact Matrix.Fin.circulant_ite (ZMod 2) k
+  have hrev_g : cyclicRev g = g := Matrix.Fin.circulant_inj.mp <| by
+    change Matrix.circulant (fun i => g (-i)) = Matrix.circulant g
+    rw [← Matrix.Fin.transpose_circulant]
+    calc (Matrix.circulant g)ᵀ
+        = (Matrix.circulant g)ᵀ * (Matrix.circulant (gramVec α) * Matrix.circulant g) := by
+          rw [Matrix.Fin.circulant_mul_comm, hGM, Matrix.mul_one]
+      _ = (Matrix.circulant (gramVec α) * Matrix.circulant g)ᵀ * Matrix.circulant g := by
+          rw [← Matrix.mul_assoc, Matrix.transpose_mul, Matrix.Fin.transpose_circulant (gramVec α),
+            show (fun i => gramVec α (-i)) = gramVec α from cyclicRev_gramVec α]
+      _ = Matrix.circulant g := by
+          rw [Matrix.Fin.circulant_mul_comm, hGM, Matrix.transpose_one, Matrix.one_mul]
   let a : Fin k → ZMod 2 := fun i => g (i + i)
   have hrev_a : cyclicRev a = a := funext fun i => by
     change g ((-i) + (-i)) = g (i + i)
@@ -588,68 +495,41 @@ theorem exists_isSelfDualNormalElem_of_odd (F : Type*) [Field F] [Finite F] [Alg
   refine ⟨frobActFin a α, (isSelfDualNormalElem_iff_zero _).mpr fun j => ?_⟩
   have hgram : gramVec (frobActFin a α) = cyclicDelta k := by
     rw [gramVec_frobActFin, hrev_a, cyclicConv_self_of_odd hodd g, hg]
-  simpa only [gramVec, cyclicDelta, Fin.ext_iff, Fin.val_zero] using congrFun hgram j
+  simpa only [gramVec, cyclicDelta] using congrFun hgram j
 
 /-! #### 3b. Degree `2 * m` with `Odd m` via `𝔽₄ ⊗ 𝔽_{2^m}` and CRT -/
 
 private theorem pow_two_pow_mod_of_pow_eq {F : Type*} [Monoid F] {x : F} {p : ℕ}
     (hx : x ^ (2 ^ p) = x) (n : ℕ) : x ^ (2 ^ n) = x ^ (2 ^ (n % p)) := by
-  have hp : ∀ q : ℕ, x ^ (2 ^ (p * q)) = x := fun q => by
-    induction q with
-    | zero => simp
-    | succ q ih => rw [Nat.mul_succ, pow_add, pow_mul, ih, hx]
-  conv_lhs => rw [← Nat.div_add_mod n p]
-  rw [pow_add, pow_mul, hp (n / p)]
+  have hper : Function.IsPeriodicPt (fun y : F => y ^ 2) p x := by
+    simpa [Function.IsPeriodicPt, Function.IsFixedPt, pow_iterate] using hx
+  simpa [pow_iterate] using (hper.iterate_mod_apply n).symm
 
-/-- **Coprime-period trace factorization**: in a binary field of degree `2 * m` (`m` odd), if
-`ω ^ 4 = ω` and `γ ^ (2 ^ m) = γ`, then `Tr(ω * γ)` factors as `(ω + ω ^ 2) * ∑ b < m, γ^(2^b)`. -/
-theorem algebraMap_trace_mul_of_coprime_periods {F : Type*} [Field F] [Finite F]
+private theorem algebraMap_trace_mul_of_coprime_periods {F : Type*} [Field F] [Finite F]
     [Algebra (ZMod 2) F] {m : ℕ} (hm : Odd m) (hk : Module.finrank (ZMod 2) F = 2 * m)
     {ω γ : F} (hω : ω ^ 4 = ω) (hγ : γ ^ (2 ^ m) = γ) :
     algebraMap (ZMod 2) F (Algebra.trace (ZMod 2) F (ω * γ)) =
       (ω + ω ^ 2) * ∑ b : Fin m, γ ^ (2 ^ b.val) := by
-  have hm0 : m ≠ 0 := by
-    rintro rfl
-    exact absurd hm (by decide)
-  have : NeZero m := ⟨hm0⟩
-  have : NeZero (2 * m) := ⟨by omega⟩
-  have hcop : Nat.Coprime 2 m := Nat.coprime_two_left.mpr hm
-  have hω_mod : ∀ n : ℕ, ω ^ (2 ^ n) = ω ^ (2 ^ (n % 2)) :=
-    pow_two_pow_mod_of_pow_eq (by simpa only [show (2 : ℕ) ^ 2 = 4 by decide] using hω)
-  have hγ_mod : ∀ n : ℕ, γ ^ (2 ^ n) = γ ^ (2 ^ (n % m)) := pow_two_pow_mod_of_pow_eq hγ
-  have hval_fe : ∀ {n : ℕ} [NeZero n] (x : Fin n), (ZMod.finEquiv n x).val = x.val :=
-    fun {n} _ x => by
-      cases n with
-      | zero => exact absurd rfl (NeZero.ne 0)
-      | succ _ => rfl
-  rw [FiniteField.algebraMap_trace_eq_sum_pow, hk, Nat.card_zmod, ← Fin.sum_univ_eq_sum_range]
-  have hsum : ∑ i : Fin (2 * m), (ω * γ) ^ (2 ^ i.val) =
-      ∑ p : ZMod 2 × ZMod m, ω ^ (2 ^ p.1.val) * γ ^ (2 ^ p.2.val) := by
-    refine Fintype.sum_equiv
-      ((ZMod.finEquiv (2 * m)).toEquiv.trans (ZMod.chineseRemainder hcop).toEquiv)
-      _ _ fun i => ?_
-    have h1 : ((ZMod.chineseRemainder hcop (ZMod.finEquiv (2 * m) i)).1).val = i.val % 2 := by
-      dsimp only [ZMod.chineseRemainder, RingEquiv.coe_mk, Equiv.coe_fn_mk]
-      rw [ZMod.castHom_apply, Prod.fst_zmod_cast, ZMod.cast_eq_val, ZMod.val_natCast, hval_fe]
-    have h2 : ((ZMod.chineseRemainder hcop (ZMod.finEquiv (2 * m) i)).2).val = i.val % m := by
-      dsimp only [ZMod.chineseRemainder, RingEquiv.coe_mk, Equiv.coe_fn_mk]
-      rw [ZMod.castHom_apply, Prod.snd_zmod_cast, ZMod.cast_eq_val, ZMod.val_natCast, hval_fe]
-    change (ω * γ) ^ (2 ^ i.val) =
-      ω ^ (2 ^ (ZMod.chineseRemainder hcop (ZMod.finEquiv (2 * m) i)).1.val) *
-        γ ^ (2 ^ (ZMod.chineseRemainder hcop (ZMod.finEquiv (2 * m) i)).2.val)
-    rw [mul_pow, hω_mod i.val, hγ_mod i.val, h1, h2]
-  rw [hsum, Fintype.sum_prod_type]
-  simp_rw [← Finset.mul_sum, ← Finset.sum_mul]
-  have hω_sum : ∑ a : ZMod 2, ω ^ (2 ^ a.val) = ω + ω ^ 2 := by
-    rw [← Fintype.sum_equiv (ZMod.finEquiv 2).toEquiv (fun a : Fin 2 => ω ^ (2 ^ a.val))
-      (fun a : ZMod 2 => ω ^ (2 ^ a.val))
-      (fun a => congrArg (fun k => ω ^ (2 ^ k)) (hval_fe a).symm)]
-    simp [Fin.sum_univ_two]
-  have hγ_sum : ∑ b : ZMod m, γ ^ (2 ^ b.val) = ∑ b : Fin m, γ ^ (2 ^ b.val) :=
-    (Fintype.sum_equiv (ZMod.finEquiv m).toEquiv (fun b : Fin m => γ ^ (2 ^ b.val))
-      (fun b : ZMod m => γ ^ (2 ^ b.val))
-      (fun b => congrArg (fun k => γ ^ (2 ^ k)) (hval_fe b).symm)).symm
-  rw [hω_sum, hγ_sum]
+  have : NeZero m := ⟨hm.pos.ne'⟩
+  have : NeZero (2 * m) := ⟨(Nat.mul_pos two_pos hm.pos).ne'⟩
+  let e : Fin (2 * m) ≃ Fin 2 × Fin m :=
+    (ZMod.finEquiv (2 * m)).toEquiv.trans <|
+      (ZMod.chineseRemainder (Nat.coprime_two_left.mpr hm)).toEquiv.trans <|
+        Equiv.prodCongr (ZMod.finEquiv 2).symm.toEquiv (ZMod.finEquiv m).symm.toEquiv
+  rw [FiniteField.algebraMap_trace_eq_sum_pow, hk, Nat.card_zmod, ← Fin.sum_univ_eq_sum_range,
+    Fintype.sum_equiv e _ (fun p : Fin 2 × Fin m => ω ^ (2 ^ p.1.val) * γ ^ (2 ^ p.2.val))]
+  · simp [Fintype.sum_prod_type, ← Finset.mul_sum, ← Finset.sum_mul, Fin.sum_univ_two]
+  · intro i
+    let x := ZMod.finEquiv (2 * m) i
+    have hcast : ∀ {n : ℕ} [NeZero n] (z : ZMod n),
+        z = ZMod.cast x → ((ZMod.finEquiv n).symm z).val = i.val % n := by
+      rintro n _ _ rfl
+      rw [ZMod.val_finEquiv_symm, ZMod.cast_eq_val, ZMod.val_natCast, ZMod.val_finEquiv]
+    rw [mul_pow, pow_two_pow_mod_of_pow_eq (p := 2) (by simpa using hω) i.val,
+      pow_two_pow_mod_of_pow_eq hγ i.val,
+      ← hcast (n := 2) _ (Prod.fst_zmod_cast (R := ZMod 2) (S := ZMod m) x),
+      ← hcast (n := m) _ (Prod.snd_zmod_cast (R := ZMod 2) (S := ZMod m) x)]
+    rfl
 
 /-- For any cube root of unity `ω` (`ω ^ 3 = 1`), repeated squaring alternates between `ω` and
 `ω ^ 2` according to the parity of the exponent. -/
@@ -670,30 +550,24 @@ theorem pow_two_pow_of_cube_one {F : Type*} [Monoid F] {ω : F} (hω3 : ω ^ 3 =
 /-- **Product construction for degree `2 * m` (`m` odd)**: multiplying a primitive cube root of
 unity `ω` (`ω ^ 2 + ω + 1 = 0`) with the image of a self-dual normal generator of a degree-`m`
 subfield yields a self-dual normal generator of `F`. -/
-theorem isSelfDualNormalElem_mul_of_coprime_periods {F K₂ : Type*} [Field F] [Finite F]
+theorem isSelfDualNormalElem_mul_of_coprime_periods {F K₂ : Type*} [Field F]
     [Algebra (ZMod 2) F] [Field K₂] [Algebra (ZMod 2) K₂] {m : ℕ} (hm : Odd m)
     (hk : Module.finrank (ZMod 2) F = 2 * m) (hrank2 : Module.finrank (ZMod 2) K₂ = m)
     (φ₂ : K₂ →ₐ[ZMod 2] F) {ω : F} (hω_rel : ω ^ 2 + ω + 1 = 0)
     {γ₀ : K₂} (hγ₀ : IsSelfDualNormalElem K₂ γ₀) :
     IsSelfDualNormalElem F (ω * φ₂ γ₀) := by
+  have : FiniteDimensional (ZMod 2) F :=
+    Module.finite_of_finrank_pos (hk.symm ▸ Nat.mul_pos two_pos hm.pos)
+  have : Finite F := Module.finite_of_finite (ZMod 2)
   have : Finite K₂ := hγ₀.finite
-  have hm0 : m ≠ 0 := by
-    rintro rfl
-    exact absurd hm (by decide)
   have hω3 : ω ^ 3 = 1 := sub_eq_zero.mp (by linear_combination (ω - 1) * hω_rel)
-  let γ : F := φ₂ γ₀
   have hω4 : ω ^ 4 = ω := sub_eq_zero.mp (by linear_combination ω * (ω - 1) * hω_rel)
+  let γ : F := φ₂ γ₀
   have hγ_pow : γ ^ (2 ^ m) = γ := by
-    have h := pow_two_pow_finrank γ₀
-    rw [hrank2] at h
-    dsimp only [γ]
-    rw [← map_pow, h]
+    rw [← map_pow, show γ₀ ^ (2 ^ m) = γ₀ by simpa using pow_two_pow_mod hrank2 γ₀ m]
   refine (isSelfDualNormalElem_iff_zero _).mpr fun j => ?_
   apply (algebraMap (ZMod 2) F).injective
-  have hmul : (ω * γ) * (ω * γ) ^ (2 ^ j.val) = (ω * ω ^ (2 ^ j.val)) * (γ * γ ^ (2 ^ j.val)) := by
-    rw [mul_pow]
-    ring
-  rw [hmul, algebraMap_trace_mul_of_coprime_periods hm hk
+  rw [mul_pow, mul_mul_mul_comm, algebraMap_trace_mul_of_coprime_periods hm hk
     (by rw [mul_pow, ← pow_mul ω (2 ^ j.val) 4, mul_comm (2 ^ j.val) 4, pow_mul ω 4, hω4])
     (by rw [mul_pow, ← pow_mul γ (2 ^ j.val) (2 ^ m), mul_comm (2 ^ j.val) (2 ^ m),
       pow_mul γ (2 ^ m), hγ_pow])]
@@ -701,48 +575,33 @@ theorem isSelfDualNormalElem_mul_of_coprime_periods {F K₂ : Type*} [Field F] [
     have : CharP F 2 := charP_two
     rw [pow_two_pow_of_cube_one hω3 j.val]
     split_ifs with hev
-    · rw [show (ω * ω) ^ 2 = ω ^ 4 by ring, hω4, ← sq]
-      exact CharTwo.add_eq_zero.mp (by linear_combination hω_rel)
+    · linear_combination (ω ^ 2 - ω + 1) * hω_rel - CharTwo.add_self_eq_zero (1 : F)
     · rw [show ω * ω ^ 2 = ω ^ 3 by ring, hω3, one_pow, CharTwo.add_self_eq_zero]
   have hsecond : ∑ b : Fin m, (γ * γ ^ (2 ^ j.val)) ^ (2 ^ b.val) =
       if m ∣ j.val then 1 else 0 := by
-    have hγ₀_mod : γ₀ ^ (2 ^ j.val) = γ₀ ^ (2 ^ (j.val % m)) :=
-      pow_two_pow_mod hrank2 γ₀ j.val
-    have hγ_eq : ∑ b : Fin m, (γ * γ ^ (2 ^ j.val)) ^ (2 ^ b.val) =
-        φ₂ (algebraMap (ZMod 2) K₂
-          (Algebra.trace (ZMod 2) K₂ (γ₀ * γ₀ ^ (2 ^ (j.val % m))))) := by
-      rw [FiniteField.algebraMap_trace_eq_sum_pow, hrank2, Nat.card_zmod,
+    trans φ₂ (algebraMap (ZMod 2) K₂ (Algebra.trace (ZMod 2) K₂ (γ₀ * γ₀ ^ (2 ^ (j.val % m)))))
+    · rw [FiniteField.algebraMap_trace_eq_sum_pow, hrank2, Nat.card_zmod,
         ← Fin.sum_univ_eq_sum_range, map_sum]
-      refine Finset.sum_congr rfl fun b _ => ?_
-      dsimp only [γ]
-      rw [← map_pow, hγ₀_mod, ← map_mul, ← map_pow]
-    rw [hγ_eq, (isSelfDualNormalElem_iff_zero γ₀).mp hγ₀
-      ⟨j.val % m, by
-        rw [hrank2]
-        exact Nat.mod_lt _ (Nat.pos_of_ne_zero hm0)⟩]
-    by_cases hmd : m ∣ j.val
-    · simp [hmd, Nat.mod_eq_zero_of_dvd hmd]
-    · simp [hmd, show j.val % m ≠ 0 from fun h => hmd (Nat.dvd_of_mod_eq_zero h)]
+      exact Finset.sum_congr rfl fun b _ => by
+        rw [← map_pow, pow_two_pow_mod hrank2 γ₀ j.val, ← map_mul, ← map_pow]
+    · rw [(isSelfDualNormalElem_iff_zero γ₀).mp hγ₀
+        ⟨j.val % m, hrank2.symm ▸ Nat.mod_lt _ hm.pos⟩]
+      simp [Nat.dvd_iff_mod_eq_zero, apply_ite]
   rw [hfirst, hsecond]
   have h0_iff : (Even j.val ∧ m ∣ j.val) ↔ j.val = 0 :=
     ⟨fun ⟨⟨a, ha⟩, hmd⟩ => Nat.eq_zero_of_dvd_of_lt
         ((Nat.coprime_two_left.mpr hm).mul_dvd_of_dvd_of_dvd ⟨a, by omega⟩ hmd) (hk ▸ j.isLt),
       fun hj0 => hj0 ▸ ⟨Even.zero, dvd_zero m⟩⟩
-  by_cases hj0 : j.val = 0
-  · simp [hj0]
-  · simp only [hj0, ↓reduceIte, map_zero]
-    by_cases hev : Even j.val
-    · simp [hev, show ¬ m ∣ j.val from fun hmd => hj0 (h0_iff.mp ⟨hev, hmd⟩)]
-    · simp [hev]
+  split_ifs <;> simp_all
 
-/-- **Lempel-Weinberger (`2 * m` with `Odd m`)**: every finite binary field of degree `2 * m`
-(`m` odd) over `ZMod 2` admits a self-dual normal basis. -/
-theorem exists_isSelfDualNormalElem_of_two_mul_odd (F : Type*) [Field F] [Finite F]
+/-- **Lempel-Weinberger (`2 * m` with `Odd m`)**: every binary field of `ZMod 2`-degree `2 * m`
+(`m` odd) admits a self-dual normal basis. -/
+theorem exists_isSelfDualNormalElem_of_two_mul_odd (F : Type*) [Field F]
     [Algebra (ZMod 2) F] {m : ℕ} (hm : Odd m) (hk : Module.finrank (ZMod 2) F = 2 * m) :
     ∃ β : F, IsSelfDualNormalElem F β := by
-  have hm0 : m ≠ 0 := by
-    rintro rfl
-    exact absurd hm (by decide)
+  have : FiniteDimensional (ZMod 2) F :=
+    Module.finite_of_finrank_pos (hk.symm ▸ Nat.mul_pos two_pos hm.pos)
+  have : Finite F := Module.finite_of_finite (ZMod 2)
   have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
   obtain ⟨φ₁⟩ := FiniteField.nonempty_algHom_of_finrank_dvd (F := ZMod 2)
     (K := TrinomialField 0) (L := F)
@@ -750,7 +609,7 @@ theorem exists_isSelfDualNormalElem_of_two_mul_odd (F : Type*) [Field F] [Finite
       rw [TrinomialField.finrank, pow_zero, mul_one, hk]
       exact dvd_mul_right 2 m)
   let K₂ := GaloisField 2 m
-  have hrank2 : Module.finrank (ZMod 2) K₂ = m := GaloisField.finrank 2 hm0
+  have hrank2 : Module.finrank (ZMod 2) K₂ = m := GaloisField.finrank 2 hm.pos.ne'
   obtain ⟨φ₂⟩ := FiniteField.nonempty_algHom_of_finrank_dvd (F := ZMod 2) (K := K₂) (L := F)
     (by
       rw [hrank2, hk]
@@ -764,44 +623,25 @@ theorem exists_isSelfDualNormalElem_of_two_mul_odd (F : Type*) [Field F] [Finite
 
 /-! #### 3c. Necessity: no self-dual normal basis when `4 ∣ finrank (ZMod 2) F` -/
 
-/-- In characteristic `2`, any element `u` satisfying `u ^ 16 = u` and `∑_{s<4} u^(2^s) = 1`
-satisfies `∑_{s<4} (u * u^2)^(2^s) = 1`. -/
-theorem charTwo_deg4_trace_mul_sq {F : Type*} [CommRing F] [CharP F 2] {u : F}
+private theorem charTwo_deg4_trace_mul_sq {F : Type*} [CommRing F] [CharP F 2] {u : F}
     (hu16 : u ^ 16 = u) (hu_sum : ∑ s : Fin 4, u ^ (2 ^ s.val) = 1) :
     ∑ s : Fin 4, (u * u ^ 2) ^ (2 ^ s.val) = 1 := by
-  have hu_exp : u + u ^ 2 + u ^ 4 + u ^ 8 = 1 := by
-    rw [Fin.sum_univ_four] at hu_sum
-    simpa only [Fin.val_zero, Fin.val_one, Fin.val_two, show (3 : Fin 4).val = 3 by decide,
-      pow_zero, pow_one, show (2 : ℕ) ^ 2 = 4 by decide, show (2 : ℕ) ^ 3 = 8 by decide,
-      add_assoc] using hu_sum
+  have hsum4 (x : F) : ∑ s : Fin 4, x ^ (2 ^ s.val) = x + x ^ 2 + x ^ 4 + x ^ 8 := by
+    rw [Fin.sum_univ_four]
+    simp only [Fin.val_zero, Fin.val_one, Fin.val_two, show (3 : Fin 4).val = 3 by decide,
+      pow_zero, pow_one, show (2 : ℕ) ^ 2 = 4 by decide, show (2 : ℕ) ^ 3 = 8 by decide, add_assoc]
+  rw [hsum4] at hu_sum ⊢
   let w : F := u + u ^ 4
-  have hw_sq : w ^ 2 = u ^ 2 + u ^ 8 := by
-    dsimp only [w]
-    rw [add_pow_char]
-    ring
+  have hw_sq : w ^ 2 = u ^ 2 + u ^ 8 := (add_pow_char u (u ^ 4) 2).trans (by rw [← pow_mul])
   have hw_sum : w + w ^ 2 = 1 := by
     rw [hw_sq]
-    dsimp only [w]
-    linear_combination hu_exp
-  have hw2 : w ^ 2 = w + 1 :=
-    CharTwo.add_eq_zero.mp (by
-      rw [show w ^ 2 + (w + 1) = (w + w ^ 2) + 1 by ring, hw_sum, CharTwo.add_self_eq_zero])
+    linear_combination hu_sum
   have hw_prod : w * w ^ 2 = 1 := by
-    calc w * w ^ 2 = w * (w + 1) := by rw [hw2]
-      _ = w + w ^ 2 := by ring
-      _ = 1 := hw_sum
-  rw [Fin.sum_univ_four]
-  have hexp : u * u ^ 2 + (u * u ^ 2) ^ 2 + (u * u ^ 2) ^ 4 + (u * u ^ 2) ^ 8 = w * w ^ 2 := by
-    rw [hw_sq]
-    dsimp only [w]
-    linear_combination u ^ 8 * hu16
-  simpa only [Fin.val_zero, Fin.val_one, Fin.val_two, show (3 : Fin 4).val = 3 by decide,
-    pow_zero, pow_one, show (2 : ℕ) ^ 2 = 4 by decide, show (2 : ℕ) ^ 3 = 8 by decide,
-    add_assoc] using hexp.trans hw_prod
+    linear_combination (w + 1) * hw_sum - CharTwo.add_self_eq_zero (w ^ 2)
+  rw [← hw_prod, hw_sq]
+  linear_combination u ^ 8 * hu16
 
-/-- When `finrank (ZMod 2) F = 4 * d`, the stride-`4` Frobenius sub-sum
-`u = ∑ r : ZMod d, β ^ (2 ^ (4 * r.val))` satisfies `u ^ 16 = u`. -/
-theorem frob_subsum_four_pow_sixteen {F : Type*} [Field F] [Finite F] [Algebra (ZMod 2) F]
+private theorem frob_subsum_four_pow_sixteen {F : Type*} [Field F] [Finite F] [Algebra (ZMod 2) F]
     {d : ℕ} [NeZero d] (hd : Module.finrank (ZMod 2) F = 4 * d) (β : F) :
     (∑ r : ZMod d, β ^ (2 ^ (4 * r.val))) ^ 16 = ∑ r : ZMod d, β ^ (2 ^ (4 * r.val)) := by
   have : CharP F 2 := charP_two
@@ -817,36 +657,33 @@ private theorem bijective_fin4_zmod {k d : ℕ} [NeZero d] (hd : k = 4 * d) :
     Function.Bijective (fun p : Fin 4 × ZMod d =>
       (⟨4 * p.2.val + p.1.val, by
         have := ZMod.val_lt p.2
-        omega⟩ : Fin k)) :=
-  (Fintype.bijective_iff_injective_and_card _).mpr
-    ⟨fun ⟨s₁, r₁⟩ ⟨s₂, r₂⟩ h => by
-      have hv : 4 * r₁.val + s₁.val = 4 * r₂.val + s₂.val := congrArg Fin.val h
-      have hs1 := s₁.isLt
-      have hs2 := s₂.isLt
-      refine Prod.ext (Fin.ext ?_) (ZMod.val_injective d ?_)
-      · dsimp only
-        omega
-      · dsimp only
-        omega,
-    by simp [Fintype.card_prod, ZMod.card, hd]⟩
+        omega⟩ : Fin k)) := by
+  let e : Fin 4 × ZMod d ≃ Fin k :=
+    ((Equiv.prodComm (Fin 4) (ZMod d)).trans
+      (Equiv.prodCongr (ZMod.finEquiv d).symm.toEquiv (Equiv.refl (Fin 4)))).trans
+        (finProdFinEquiv.trans (finCongr (by rw [hd, mul_comm])))
+  convert e.bijective using 1
+  funext ⟨s, r⟩
+  ext
+  simp [e, ZMod.val_finEquiv_symm, add_comm]
 
 /-- **Lempel-Weinberger (necessity)**: if `4 ∣ Module.finrank (ZMod 2) F`, then `F` has no
 self-dual normal basis over `ZMod 2`. -/
-theorem not_exists_isSelfDualNormalElem_of_four_dvd (F : Type*) [Field F] [Finite F]
+theorem not_exists_isSelfDualNormalElem_of_four_dvd (F : Type*) [Field F]
     [Algebra (ZMod 2) F] (h4 : 4 ∣ Module.finrank (ZMod 2) F) :
     ¬ ∃ β : F, IsSelfDualNormalElem F β := by
   rintro ⟨β, hβ⟩
+  have : Finite F := hβ.finite
   have : CharP F 2 := charP_two
   set k := Module.finrank (ZMod 2) F
-  have hk : 0 < k := Module.finrank_pos
+  have hk : 0 < k := hβ.finrank_pos
   obtain ⟨d, hd⟩ := h4
   have : NeZero d := ⟨by nlinarith⟩
   let u : F := ∑ r : ZMod d, β ^ (2 ^ (4 * r.val))
   have hu16 : u ^ 16 = u := frob_subsum_four_pow_sixteen hd β
   have hu_pow4 : ∀ r : ℕ, u ^ (2 ^ (4 * r)) = u := fun r => by
-    induction r with
-    | zero => simp
-    | succ r ih => rw [Nat.mul_succ, pow_add, pow_mul, ih, show (2 : ℕ) ^ 4 = 16 by decide, hu16]
+    simpa [Nat.mul_mod_right] using
+      pow_two_pow_mod_of_pow_eq (p := 4) (by simpa using hu16) (4 * r)
   have hbij := bijective_fin4_zmod hd
   have hu_sum : ∑ s : Fin 4, u ^ (2 ^ s.val) = 1 := by
     have h := hβ.sum_orbit_eq_one
@@ -854,20 +691,18 @@ theorem not_exists_isSelfDualNormalElem_of_four_dvd (F : Type*) [Field F] [Finit
       (fun p : Fin 4 × ZMod d => β ^ (2 ^ (4 * p.2.val + p.1.val)))
       (fun i : Fin k => β ^ (2 ^ i.val)) (fun _ => rfl), Fintype.sum_prod_type] at h
     rw [← h]
-    exact Finset.sum_congr rfl fun s _ => by
-      dsimp only [u]
-      rw [sum_pow_char_pow]
-      exact Finset.sum_congr rfl fun r _ => by rw [← pow_mul, ← pow_add]
-  have htr_zero : Algebra.trace (ZMod 2) F (u * β ^ 2) = 0 := by
+    refine Finset.sum_congr rfl fun s _ => ?_
     dsimp only [u]
+    rw [sum_pow_char_pow]
+    exact Finset.sum_congr rfl fun r _ => by rw [← pow_mul, ← pow_add]
+  have htr_zero : Algebra.trace (ZMod 2) F (u * β ^ 2) = 0 := by
     rw [Finset.sum_mul, map_sum]
     refine Finset.sum_eq_zero fun r _ => ?_
     have hrlt : 4 * r.val < k := by
       have := ZMod.val_lt r
       omega
-    have hne : (⟨4 * r.val, hrlt⟩ : Fin k) ≠ ⟨1, by omega⟩ := fun heq => by
-      have hv : 4 * r.val = 1 := congrArg Fin.val heq
-      omega
+    have hne : (⟨4 * r.val, hrlt⟩ : Fin k) ≠ ⟨1, by omega⟩ :=
+      Fin.ne_of_val_ne (show 4 * r.val ≠ 1 by omega)
     simpa only [pow_one, hne, ↓reduceIte] using hβ.2 ⟨4 * r.val, hrlt⟩ ⟨1, by omega⟩
   have htr_one : algebraMap (ZMod 2) F (Algebra.trace (ZMod 2) F (u * β ^ 2)) = 1 := by
     rw [FiniteField.algebraMap_trace_eq_sum_pow, Nat.card_zmod, ← Fin.sum_univ_eq_sum_range,
@@ -879,8 +714,8 @@ theorem not_exists_isSelfDualNormalElem_of_four_dvd (F : Type*) [Field F] [Finit
     have hterm : ∀ r : ZMod d, (u * β ^ 2) ^ (2 ^ (4 * r.val + s.val)) =
         u ^ (2 ^ s.val) * (β ^ (2 ^ (4 * r.val))) ^ (2 ^ (s.val + 1)) := fun r => by
       rw [mul_pow, pow_add 2 (4 * r.val) s.val, pow_mul u, hu_pow4 r.val, ← pow_mul β,
-        ← pow_mul β, ← pow_add,
-        show 2 * 2 ^ (4 * r.val + s.val) = 2 ^ (4 * r.val) * 2 ^ (s.val + 1) by
+        ← pow_mul β, ← pow_add, show 2 * 2 ^ (4 * r.val + s.val) =
+          2 ^ (4 * r.val) * 2 ^ (s.val + 1) by
           rw [pow_add, pow_succ]
           ring]
     simp_rw [hterm, ← Finset.mul_sum, ← sum_pow_char_pow]
@@ -891,6 +726,9 @@ theorem not_exists_isSelfDualNormalElem_of_four_dvd (F : Type*) [Field F] [Finit
 /-- **Lempel-Weinberger Theorem** ([LempelWeinberger1988]; [ArnaultPickettVinatier2012],
 Theorem 1, binary `q = 2` specialization): a finite binary field `F` admits a self-dual normal
 basis over `ZMod 2` if and only if `4` does not divide `Module.finrank (ZMod 2) F`. -/
+-- Finiteness restricts the public domain to finite binary fields rather than relying on the
+-- `finrank = 0` convention for infinite extensions.
+@[nolint unusedArguments]
 theorem exists_isSelfDualNormalElem_iff (F : Type*) [Field F] [Finite F] [Algebra (ZMod 2) F] :
     (∃ β : F, IsSelfDualNormalElem F β) ↔ ¬ 4 ∣ Module.finrank (ZMod 2) F := by
   constructor
