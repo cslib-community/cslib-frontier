@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.DuplexChannel.Defs
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
 import CslibFrontier.Crypto.Protocols.UC.Functionality.DuplexChannelConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
@@ -609,7 +610,7 @@ public theorem deliverProb_le_advantage_mitmTamper {Msg : Type} (dom : ℕ → L
 /-! ### Query budgets -/
 
 private theorem isQueryBounded_mitmRelayLoop {Msg : Type} {P : PlainDuplexProtocol Msg}
-    {dir : Fin 2} {κ t : ℕ} (hP : P.IsBounded κ t) (inp : Fin 2 → AuthInput)
+    {dir : Fin 2} {κ t : ℕ} (hP : (P.party dir).IsBounded κ t) (inp : Fin 2 → AuthInput)
     (sched : List DuplexRelayStep) (stS : PlainDuplexPartyState (P.party dir)) :
     OracleComp.IsQueryBounded (mitmRelayLoop P dir κ inp sched stS)
       (sched.length * (t + 1)) := by
@@ -625,7 +626,7 @@ private theorem isQueryBounded_mitmRelayLoop {Msg : Type} {P : PlainDuplexProtoc
     | input i =>
       dsimp only [mitmRelayLoop]
       split_ifs
-      · exact ((Machine.isQueryBounded_sample (isQueryBounded_stepInput (hP.party dir) _ _)).mono
+      · exact ((Machine.isQueryBounded_sample (isQueryBounded_stepInput hP _ _)).mono
           (Nat.le_succ t)).bind fun y => ih y.2
       · exact ((OracleComp.IsCostBounded.query _).mono (by omega)).bind fun _ => ih stS
     | relay src =>
@@ -639,7 +640,7 @@ private theorem isQueryBounded_mitmRelayLoop {Msg : Type} {P : PlainDuplexProtoc
           (OracleComp.IsCostBounded.query _) fun r => ?_
         rcases r with _ | ((_ | m) | _) <;> try exact (ih stS).mono (Nat.le_add_left _ _)
         exact (Machine.isQueryBounded_sample
-          (isQueryBounded_stepDeliver (hP.party dir) m stS)).bind fun stS' => ih stS'
+          (isQueryBounded_stepDeliver hP m stS)).bind fun stS' => ih stS'
 
 private theorem isExtQueryBounded_mitmRelayLoop {Msg : Type} (P : PlainDuplexProtocol Msg)
     (dir : Fin 2) (κ : ℕ) (inp : Fin 2 → AuthInput) (sched : List DuplexRelayStep)
@@ -673,11 +674,11 @@ private theorem isExtQueryBounded_mitmRelayLoop {Msg : Type} (P : PlainDuplexPro
         simpa only [Nat.zero_add] using h
 
 private theorem isQueryBounded_mitmBody {Msg : Type} {P : PlainDuplexProtocol Msg} {dir : Fin 2}
-    {κ t : ℕ} (hP : P.IsBounded κ t) (inp : Fin 2 → AuthInput) (w : List Bool) :
+    {κ t : ℕ} (hP : (P.party dir).IsBounded κ t) (inp : Fin 2 → AuthInput) (w : List Bool) :
     OracleComp.IsQueryBounded (mitmBody P dir κ inp w) (t + P.sched.length * (t + 1) + 1) := by
   have hbud : t + P.sched.length * (t + 1) + 1 = t + (P.sched.length * (t + 1) + 1) := by omega
   rw [hbud]
-  exact (Machine.isQueryBounded_sample (isQueryBounded_initState (hP.party dir))).bind fun stS =>
+  exact (Machine.isQueryBounded_sample (isQueryBounded_initState hP)).bind fun stS =>
     (isQueryBounded_mitmRelayLoop hP inp P.sched stS).bind fun _ =>
       (OracleComp.IsCostBounded.query _).bind_pure
 
@@ -695,8 +696,8 @@ private theorem isExtQueryBounded_mitmBody {Msg : Type} (P : PlainDuplexProtocol
 
 /-- Pointwise total-call budget for `mitmForgeEnv`. -/
 public theorem isQueryBounded_mitmForgeEnv {Msg : Type} {P : PlainDuplexProtocol Msg} {dir : Fin 2}
-    {κ t : ℕ} (hP : P.IsBounded κ t) (inp : ℕ → Fin 2 → AuthInput) (w : ℕ → List Bool)
-    (z : List Bool) :
+    {κ t : ℕ} (hP : (P.party dir).IsBounded κ t) (inp : ℕ → Fin 2 → AuthInput)
+    (w : ℕ → List Bool) (z : List Bool) :
     OracleComp.IsQueryBounded (mitmForgeEnv P dir inp w κ z)
       (t + P.sched.length * (t + 1) + 1) :=
   isQueryBounded_mitmBody hP (inp κ) (w κ)
@@ -709,7 +710,7 @@ public theorem isExtQueryBounded_mitmForgeEnv {Msg : Type} (P : PlainDuplexProto
 
 /-- Polynomial call budget for `mitmForgeEnv`. -/
 public theorem mitmForgeEnv_polyBounded {Msg : Type} {P : PlainDuplexProtocol Msg} {dir : Fin 2}
-    {pP : Polynomial ℕ} (hP : ∀ κ, P.IsBounded κ (pP.eval κ))
+    {pP : Polynomial ℕ} (hP : ∀ κ, (P.party dir).IsBounded κ (pP.eval κ))
     (inp : ℕ → Fin 2 → AuthInput) (w : ℕ → List Bool) :
     (mitmForgeEnv P dir inp w).PolyBounded (pP + Polynomial.C P.sched.length * (pP + 1) + 1) :=
   fun κ z => by
@@ -718,8 +719,8 @@ public theorem mitmForgeEnv_polyBounded {Msg : Type} {P : PlainDuplexProtocol Ms
 
 /-- Pointwise total-call budget for `mitmTamperEnv`. -/
 public theorem isQueryBounded_mitmTamperEnv {Msg : Type} {P : PlainDuplexProtocol Msg} {dir : Fin 2}
-    {κ t : ℕ} (hP : P.IsBounded κ t) (w₀ : ℕ → List Bool) (inp : ℕ → Fin 2 → AuthInput)
-    (w₁ : ℕ → List Bool) (z : List Bool) :
+    {κ t : ℕ} (hP : (P.party dir).IsBounded κ t) (w₀ : ℕ → List Bool)
+    (inp : ℕ → Fin 2 → AuthInput) (w₁ : ℕ → List Bool) (z : List Bool) :
     OracleComp.IsQueryBounded (mitmTamperEnv P dir w₀ inp w₁ κ z)
       (t + P.sched.length * (t + 1) + 2) := by
   have hbud : t + P.sched.length * (t + 1) + 2 = 1 + (t + P.sched.length * (t + 1) + 1) := by omega
@@ -738,7 +739,7 @@ public theorem isExtQueryBounded_mitmTamperEnv {Msg : Type} (P : PlainDuplexProt
 
 /-- Polynomial call budget for `mitmTamperEnv`. -/
 public theorem mitmTamperEnv_polyBounded {Msg : Type} {P : PlainDuplexProtocol Msg} {dir : Fin 2}
-    {pP : Polynomial ℕ} (hP : ∀ κ, P.IsBounded κ (pP.eval κ))
+    {pP : Polynomial ℕ} (hP : ∀ κ, (P.party dir).IsBounded κ (pP.eval κ))
     (w₀ : ℕ → List Bool) (inp : ℕ → Fin 2 → AuthInput) (w₁ : ℕ → List Bool) :
     (mitmTamperEnv P dir w₀ inp w₁).PolyBounded
       (pP + Polynomial.C P.sched.length * (pP + 1) + 2) := fun κ z => by
@@ -749,8 +750,9 @@ public theorem mitmTamperEnv_polyBounded {Msg : Type} {P : PlainDuplexProtocol M
 
 /-- **Concrete Forgery Impossibility against Dummy Adversary.** -/
 public theorem not_emulatesDummyWithin_fauthDuplex_forge {Msg : Type} (dom : ℕ → List Bool → Bool)
-    {P : PlainDuplexProtocol Msg} {pP : Polynomial ℕ} (hP : ∀ κ, P.IsBounded κ (pP.eval κ))
-    (dir : Fin 2) (inp : ℕ → Fin 2 → AuthInput) (w : ℕ → List Bool)
+    {P : PlainDuplexProtocol Msg} (dir : Fin 2) {pP : Polynomial ℕ}
+    (hP : ∀ κ, (P.party dir).IsBounded κ (pP.eval κ))
+    (inp : ℕ → Fin 2 → AuthInput) (w : ℕ → List Bool)
     (pD : Polynomial ℕ) (ε : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
     (hgap : ε (pP + Polynomial.C P.sched.length * (pP + 1) + 1) κ <
       deliverProb P dir (inp κ) (w κ) κ) :
@@ -762,33 +764,31 @@ public theorem not_emulatesDummyWithin_fauthDuplex_forge {Msg : Type} (dom : ℕ
 
 /-- **Concrete Forgery Impossibility (`RealizesWithin`).** -/
 public theorem not_realizesWithin_fauthDuplex_forge {Msg : Type} (dom : ℕ → List Bool → Bool)
-    {P : PlainDuplexProtocol Msg} {pP : Polynomial ℕ} (hP : ∀ κ, P.IsBounded κ (pP.eval κ))
-    (dir : Fin 2) (inp : ℕ → Fin 2 → AuthInput) (w : ℕ → List Bool)
+    {P : PlainDuplexProtocol Msg} (dir : Fin 2) {pP : Polynomial ℕ}
+    (hP : ∀ κ, (P.party dir).IsBounded κ (pP.eval κ))
+    (inp : ℕ → Fin 2 → AuthInput) (w : ℕ → List Bool)
     (g : Polynomial ℕ) (ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
     (hgap : ε 1 (pP + Polynomial.C P.sched.length * (pP + 1) + 1) κ <
       deliverProb P dir (inp κ) (w κ) κ) :
     ¬ RealizesWithin P.toProtocol (fauthDuplex dom) g ε :=
   fun h => h.emulatesDummyWithin.elim fun pD ⟨_, hd⟩ =>
-    not_emulatesDummyWithin_fauthDuplex_forge dom hP dir inp w pD (ε 1) κ hgap hd
+    not_emulatesDummyWithin_fauthDuplex_forge dom dir hP inp w pD (ε 1) κ hgap hd
 
-/-- **Asymptotic Forgery Impossibility (`Realizes`):** no polynomial-call-bounded plain-model
-unauthenticated duplex protocol whose honest delivery probability on direction `dir` eventually
-stays at least `c > 0` UC-realizes `fauthDuplex dom`. -/
+/-- **Asymptotic Forgery Impossibility (`Realizes`):** no plain-model unauthenticated duplex
+protocol whose simulated sender `dir` is polynomial-call-bounded and whose honest delivery
+probability on direction `dir` is non-negligible UC-realizes `fauthDuplex dom`. -/
 public theorem not_realizes_fauthDuplex_forge {Msg : Type} (dom : ℕ → List Bool → Bool)
-    {P : PlainDuplexProtocol Msg} {pP : Polynomial ℕ} (hP : ∀ κ, P.IsBounded κ (pP.eval κ))
-    (dir : Fin 2) (inp : ℕ → Fin 2 → AuthInput) (w : ℕ → List Bool)
-    {c : ℝ≥0} (hc : 0 < c)
-    (hcomplete : ∀ᶠ κ in Filter.atTop, c ≤ deliverProb P dir (inp κ) (w κ) κ) :
+    {P : PlainDuplexProtocol Msg} (dir : Fin 2) {pP : Polynomial ℕ}
+    (hP : ∀ κ, (P.party dir).IsBounded κ (pP.eval κ))
+    (inp : ℕ → Fin 2 → AuthInput) (w : ℕ → List Bool)
+    (hcomplete : ¬ Negligible (fun κ => deliverProb P dir (inp κ) (w κ) κ)) :
     ¬ Realizes P.toProtocol (fauthDuplex dom) := by
   intro hreal
   obtain ⟨S, _, _, hsim⟩ := (emulates_iff_emulatesDummy _ _).mp hreal
   obtain ⟨ε, hε_neg, hε⟩ := hsim (pP + Polynomial.C P.sched.length * (pP + 1) + 1)
-  have hlt : ∀ᶠ κ in Filter.atTop, ε κ < c := by
-    simpa only [pow_zero, one_mul] using (hε_neg 0).eventually_lt_const hc
-  obtain ⟨κ, hκ_complete, hκ_lt⟩ := (hcomplete.and hlt).exists
-  exact not_lt_of_ge
-    (hκ_complete.trans ((deliverProb_le_advantage_mitmForge dom P dir inp w S κ []).trans
-      (hε ∅ _ (mitmForgeEnv_polyBounded hP inp w) κ []))) hκ_lt
+  exact hcomplete (negligible_of_eventually_le hε_neg (Filter.Eventually.of_forall fun κ =>
+    (deliverProb_le_advantage_mitmForge dom P dir inp w S κ []).trans
+      (hε ∅ _ (mitmForgeEnv_polyBounded hP inp w) κ [])))
 
 /-! ### Non-vacuous concrete witnesses -/
 
@@ -805,13 +805,13 @@ private def trivialDuplexProtocol (dir : Fin 2) : PlainDuplexProtocol (List Bool
   party1 := trivialDuplexParty
   sched := [.input dir, .relay dir]
 
-private theorem trivialDuplexProtocol_isBounded (dir : Fin 2) (κ : ℕ) :
-    (trivialDuplexProtocol dir).IsBounded κ 0 := by
+private theorem trivialDuplexProtocol_party_isBounded (dir : Fin 2) (κ : ℕ) :
+    ((trivialDuplexProtocol dir).party dir).IsBounded κ 0 := by
   have hp : trivialDuplexParty.IsBounded κ 0 :=
     ⟨OracleComp.IsCostBounded.pure _ 0,
       fun x _ => by cases x <;> exact OracleComp.IsCostBounded.pure _ 0,
       fun _ _ => OracleComp.IsCostBounded.pure _ 0⟩
-  exact ⟨hp, hp⟩
+  fin_cases dir <;> exact hp
 
 private theorem deliverProb_trivialDuplexProtocol (dir : Fin 2) (w : List Bool) (κ : ℕ) :
     deliverProb (trivialDuplexProtocol dir) dir (duplexInputs dir w) w κ = 1 := by
@@ -823,17 +823,19 @@ private theorem deliverProb_trivialDuplexProtocol (dir : Fin 2) (w : List Bool) 
 
 private example : ¬ Realizes (trivialDuplexProtocol 0).toProtocol
     (fauthDuplex (fun _ _ => true)) :=
-  not_realizes_fauthDuplex_forge (fun _ _ => true) (pP := 0)
-    (fun κ => by simpa using trivialDuplexProtocol_isBounded 0 κ) 0
-    (fun _ => duplexInputs 0 [true]) (fun _ => [true]) zero_lt_one
-    (Filter.Eventually.of_forall fun κ => by rw [deliverProb_trivialDuplexProtocol])
+  not_realizes_fauthDuplex_forge (fun _ _ => true) 0 (pP := 0)
+    (fun κ => by simpa using trivialDuplexProtocol_party_isBounded 0 κ)
+    (fun _ => duplexInputs 0 [true]) (fun _ => [true])
+    (by simpa only [deliverProb_trivialDuplexProtocol] using
+      not_negligible_const (c := (1 : ℝ≥0)) one_ne_zero)
 
 private example : ¬ Realizes (trivialDuplexProtocol 1).toProtocol
     (fauthDuplex (fun _ _ => true)) :=
-  not_realizes_fauthDuplex_forge (fun _ _ => true) (pP := 0)
-    (fun κ => by simpa using trivialDuplexProtocol_isBounded 1 κ) 1
-    (fun _ => duplexInputs 1 [true]) (fun _ => [true]) zero_lt_one
-    (Filter.Eventually.of_forall fun κ => by rw [deliverProb_trivialDuplexProtocol])
+  not_realizes_fauthDuplex_forge (fun _ _ => true) 1 (pP := 0)
+    (fun κ => by simpa using trivialDuplexProtocol_party_isBounded 1 κ)
+    (fun _ => duplexInputs 1 [true]) (fun _ => [true])
+    (by simpa only [deliverProb_trivialDuplexProtocol] using
+      not_negligible_const (c := (1 : ℝ≥0)) one_ne_zero)
 
 private example (dom : ℕ → List Bool → Bool) (S : DuplexAdv (List Bool)) (κ : ℕ) :
     1 ≤ advantage (trivialDuplexProtocol 1).toProtocol (fauthDuplex dom).toProtocol

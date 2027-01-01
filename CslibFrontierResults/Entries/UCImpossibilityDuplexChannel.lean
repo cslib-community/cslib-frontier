@@ -68,6 +68,9 @@ register_result "uc-impossibility-duplex-channel" where
     honest sender dir never sends; and (2) active message substitution (mitmTamperEnv), where \
     honest sender dir first sends w0 kappa and the MITM delivers w1 kappa != w0 kappa (without \
     requiring dom kappa (w0 kappa) = true, since an out-of-domain submission leaves the slot \
-    empty). Ideal executions evaluate unconditionally to PMF.pure false in both pull and \
+    empty). Call-budget and asymptotic impossibility results require only a per-activation \
+    call bound on the locally simulated sender (P.party dir).IsBounded (not on receiver \
+    1 - dir) and non-negligible delivery probability (not Negligible (deliverProb P dir inp w)). \
+    Ideal executions evaluate unconditionally to PMF.pure false in both pull and \
     TypedPush (no simulator query bound or ideal-side fuel hypothesis needed). Simulators \
     S kappa C are chosen before the environment as in Realizes."

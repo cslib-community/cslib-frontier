@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Impossibility.DuplexChannel
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 
 /-!
@@ -146,16 +147,16 @@ public theorem not_typedPush_indistinguishableWithin_fauthDuplex_forge {Msg : Ty
     hgap
 
 /-- Asymptotic `UC.TypedPush` forgery impossibility using the per-`(C, Z)` quantifier order
-(`forall C Z, Z.PolyBounded pZ -> exists eps, Negligible eps /\ ...`), requiring no simulator
-query bound or ideal-side fuel hypothesis. -/
+(`forall C Z, Z.PolyBounded pZ -> exists eps, Negligible eps /\ ...`) for a protocol whose
+simulated sender `dir` is polynomial-call-bounded and whose honest delivery probability is
+non-negligible, requiring no simulator query bound or ideal-side fuel hypothesis. -/
 public theorem not_typedPush_realizes_fauthDuplex_forge {Msg : Type}
-    (dom : ℕ → List Bool → Bool) {P : PlainDuplexProtocol Msg} {pP : Polynomial ℕ}
-    (hP : ∀ κ, P.IsBounded κ (pP.eval κ)) (dir : Fin 2)
+    (dom : ℕ → List Bool → Bool) {P : PlainDuplexProtocol Msg} (dir : Fin 2)
+    {pP : Polynomial ℕ} (hP : ∀ κ, (P.party dir).IsBounded κ (pP.eval κ))
     (inp : ℕ → Fin 2 → AuthInput) (w : ℕ → List Bool)
     (fuelR fuelI : ℕ → List Bool → ℕ)
     (hfuelR : ∀ᶠ κ in Filter.atTop, ucPullBridgeFuel (P.sched.length + 1) 1 ≤ fuelR κ [])
-    {c : ℝ≥0} (hc : 0 < c)
-    (hcomplete : ∀ᶠ κ in Filter.atTop, c ≤ deliverProb P dir (inp κ) (w κ) κ) :
+    (hcomplete : ¬ Negligible (fun κ => deliverProb P dir (inp κ) (w κ) κ)) :
     ¬ ∃ (S : DuplexAdv Msg), ∀ (pZ : Polynomial ℕ) (C : Finset (Fin 2)) (Z : DuplexEnv Msg),
       Z.PolyBounded pZ → ∃ ε : ℕ → ℝ≥0, Negligible ε ∧ ∀ κ z,
         Game.advantage
@@ -164,14 +165,9 @@ public theorem not_typedPush_realizes_fauthDuplex_forge {Msg : Type}
   rintro ⟨S, hsim⟩
   obtain ⟨ε, hε_neg, hε⟩ := hsim (pP + Polynomial.C P.sched.length * (pP + 1) + 1)
     ∅ (mitmForgeEnv P dir inp w) (mitmForgeEnv_polyBounded hP inp w)
-  obtain ⟨κ, ⟨hκ_complete, hκ_fuel⟩, hκ_lt⟩ := ((hcomplete.and hfuelR).and
-    (by simpa only [pow_zero, one_mul] using (hε_neg 0).eventually_lt_const hc)).exists
-  exact not_lt_of_ge
-    (hκ_complete.trans
-      ((deliverProb_le_typedPush_advantage_mitmForge dom P dir inp w S fuelR fuelI κ []
-          hκ_fuel).trans
-        (hε κ [])))
-    hκ_lt
+  exact hcomplete (negligible_of_eventually_le hε_neg (hfuelR.mono fun κ hκ_fuel =>
+    (deliverProb_le_typedPush_advantage_mitmForge dom P dir inp w S fuelR fuelI κ [] hκ_fuel).trans
+      (hε κ [])))
 
 /-! ### Substitution `UC.TypedPush` bounds and impossibility -/
 
@@ -278,12 +274,12 @@ private def tpTrivialParty : PlainDuplexParty (List Bool) :=
     fun _ m _ => pure (some m, none, ())⟩
 private def tpTrivialProtocol (dir : Fin 2) : PlainDuplexProtocol (List Bool) :=
   ⟨tpTrivialParty, tpTrivialParty, [.input dir, .relay dir]⟩
-private theorem tpTrivialProtocol_isBounded (dir : Fin 2) (κ : ℕ) :
-    (tpTrivialProtocol dir).IsBounded κ 0 := by
+private theorem tpTrivialProtocol_party_isBounded (dir : Fin 2) (κ : ℕ) :
+    ((tpTrivialProtocol dir).party dir).IsBounded κ 0 := by
   have hp : tpTrivialParty.IsBounded κ 0 := ⟨OracleComp.IsCostBounded.pure _ 0,
     fun x _ => by cases x <;> exact OracleComp.IsCostBounded.pure _ 0,
     fun _ _ => OracleComp.IsCostBounded.pure _ 0⟩
-  exact ⟨hp, hp⟩
+  fin_cases dir <;> exact hp
 private theorem deliverProb_tpTrivialProtocol (dir : Fin 2) (w : List Bool) (κ : ℕ) :
     deliverProb (tpTrivialProtocol dir) dir (duplexInputs dir w) w κ = 1 := by
   rw [deliverProb, Game.succProbability_eq_one_iff]
@@ -301,12 +297,13 @@ private example :
                 ⟨C, Z, z⟩ κ)
               (ucTypedPushGame (fauthDuplex (fun _ _ => true)).toProtocol S
                 fuelI ⟨C, Z, z⟩ κ) ≤ ε κ :=
-  fun fuelI => not_typedPush_realizes_fauthDuplex_forge (fun _ _ => true) (pP := 0)
-    (fun κ => by simpa using tpTrivialProtocol_isBounded 0 κ) 0
+  fun fuelI => not_typedPush_realizes_fauthDuplex_forge (fun _ _ => true) 0 (pP := 0)
+    (fun κ => by simpa using tpTrivialProtocol_party_isBounded 0 κ)
     (fun _ => duplexInputs 0 [true]) (fun _ => [true])
     (fun _ _ => ucPullBridgeFuel ((tpTrivialProtocol 0).sched.length + 1) 1)
-    fuelI (Filter.Eventually.of_forall fun _ => le_rfl) zero_lt_one
-    (Filter.Eventually.of_forall fun κ => by rw [deliverProb_tpTrivialProtocol])
+    fuelI (Filter.Eventually.of_forall fun _ => le_rfl)
+    (by simpa only [deliverProb_tpTrivialProtocol] using
+      not_negligible_const (c := (1 : ℝ≥0)) one_ne_zero)
 private example (dom : ℕ → List Bool → Bool) (S : DuplexAdv (List Bool))
     (fuelI : ℕ → List Bool → ℕ) (κ : ℕ) :
     ¬ Game.IndistinguishableWithin

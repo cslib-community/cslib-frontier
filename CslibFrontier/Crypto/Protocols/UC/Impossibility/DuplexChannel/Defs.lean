@@ -200,18 +200,6 @@ public structure PlainDuplexProtocol (Msg : Type) : Type 1 where
   | 0 => P.party0
   | 1 => P.party1
 
-/-- Per-activation call budget for both parties of a `PlainDuplexProtocol`. -/
-@[expose] public def PlainDuplexProtocol.IsBounded {Msg : Type} (P : PlainDuplexProtocol Msg)
-    (κ t : ℕ) : Prop :=
-  P.party0.IsBounded κ t ∧ P.party1.IsBounded κ t
-
-/-- Extract party `i`'s call budget from `PlainDuplexProtocol.IsBounded`. -/
-public theorem PlainDuplexProtocol.IsBounded.party {Msg : Type} {P : PlainDuplexProtocol Msg}
-    {κ t : ℕ} (hP : P.IsBounded κ t) (i : Fin 2) : (P.party i).IsBounded κ t := by
-  fin_cases i
-  · exact hP.1
-  · exact hP.2
-
 /-- Pair of independent party states for `P` (stored directly in two fields for `O(1)` access). -/
 public structure DuplexPairState {Msg : Type} (P : PlainDuplexProtocol Msg) : Type where
   /-- Local state of party `0`. -/
