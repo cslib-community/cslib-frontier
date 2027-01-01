@@ -151,20 +151,9 @@ section Helpers
 
 variable {Salt K M R State : Type}
 
-private noncomputable def plantOracle
+private def plantOracle [DecidableEq Salt] [DecidableEq K]
     (a : Salt) (k : K) (H : Salt × K × M → R) (f : M → R) : Salt × K × M → R :=
-  Function.extend (fun m : M => (a, k, m)) f H
-
-private theorem plantOracle_apply_self (a : Salt) (k : K) (H : Salt × K × M → R) (f : M → R)
-    (m : M) : plantOracle a k H f (a, k, m) = f m :=
-  Function.Injective.extend_apply
-    (fun _ _ (h : (a, k, _) = (a, k, _)) => (Prod.mk.inj (Prod.mk.inj h).2).2) f H m
-
-private theorem plantOracle_apply_ne (a : Salt) (k : K) (H : Salt × K × M → R) (f : M → R)
-    {q : Salt × K × M} (hq : ¬ (q.1 = a ∧ q.2.1 = k)) : plantOracle a k H f q = H q :=
-  Function.extend_apply' (f := fun m : M => (a, k, m)) (g := f) (e' := H) q
-    fun ⟨_, hm⟩ => hq (hm ▸ ⟨rfl, rfl⟩)
-
+  fun x => if x.1 = a ∧ x.2.1 = k then f x.2.2 else H x
 private noncomputable def blindMacLoop [DecidableEq M] [DecidableEq R]
     (H : Salt × K × M → R) (a : Salt)
     (B : Salt × Option (State × R) →
@@ -388,7 +377,7 @@ private theorem plant_step_le_blind_add_hit {α : Type} [DecidableEq Salt] [Deci
         have h1 : Pr[ProbOracleComp.run (cont (plantOracle a k H f q) >>= c₁)
             fun x => pure (plantOracle a k H f x)] ≤ 1 := Probability.PMF.toReal_apply_le_one _ _
         exact h1.trans (le_add_of_nonneg_of_le ENNReal.toReal_nonneg le_rfl)
-      · rw [ite_eq_right hqk, plantOracle_apply_ne a k H f hqk]
+      · rw [ite_eq_right hqk, show plantOracle a k H f q = H q by simp [plantOracle, hqk]]
         exact ih (H q)
 
 private theorem sum_evalFlag_le {α : Type} [Fintype K] [DecidableEq Salt] [DecidableEq K]
@@ -489,9 +478,9 @@ private theorem saltedMacLoop_plant_le_blind_add_hit
     · cases r with
       | zero => simp [c₁, c₂, run_pure]
       | succ r' =>
-        simpa [c₁, c₂, plantOracle_apply_self, run_bind, run_query, run_sample] using
+        simpa [c₁, c₂, plantOracle, run_bind, run_query, run_sample] using
           saltedMacLoop_plant_le_blind_add_hit H f a k B r' (m :: log) (some (st', f m))
-    · simp [c₁, c₂, plantOracle_apply_self, run_query, run_pure]
+    · simp [c₁, c₂, plantOracle, run_query, run_pure]
 
 private theorem sum_hitMacLoop_le
     [Fintype K] [DecidableEq Salt] [DecidableEq K]
@@ -543,11 +532,23 @@ private theorem bfrom_saltedMac_key_term_le
     exact ((Finset.sum_le_sum fun H _ => mul_le_of_le_one_right ENNReal.toReal_nonneg
       (Probability.PMF.toReal_apply_le_one _ _)).trans_eq (Probability.PMF.sum_toReal _)).trans
       (le_add_of_nonneg_right (Finset.sum_nonneg fun _ _ => by positivity))
-  · have hplant := congrArg (fun ν : PMF Bool => Pr[ν])
-      (O.toPMF_bind_extend (fun m : M => (a, k, m))
+  · have hxt (H : Salt × K × M → R) (f : M → R) :
+        Function.extend (fun m : M => (a, k, m)) f H = plantOracle a k H f := by
+      funext ⟨a', k', m'⟩
+      by_cases h : a' = a ∧ k' = k
+      · have hinj : Function.Injective (fun m : M => (a, k, m)) := fun _ _ hm => by simpa using hm
+        simp [plantOracle, h.1, h.2, hinj.extend_apply]
+      · have hnot : ¬ ∃ m : M, (a, k, m) = (a', k', m') := by
+          rintro ⟨_, hm⟩
+          cases hm
+          exact h ⟨rfl, rfl⟩
+        simp [plantOracle, h, Function.extend_apply' _ _ _ hnot]
+    have hplant := congrArg (fun ν : PMF Bool => (ν true).toReal)
+      (O.toPMF_bind_bind_extend (e := fun m : M => (a, k, m))
+        (fun _ _ h => by simpa using h)
         (fun m hm => hk (Finset.mem_image.mpr ⟨(a, k, m), Finset.mem_filter.mpr ⟨hm, rfl⟩, rfl⟩))
         fun H => ProbComp.eval ((saltedMacLoop a k B q [] none).run fun x => pure (H x))).symm
-    simp only [Probability.PMF.bind_apply_toReal] at hplant
+    simp only [pmf_norm, hxt, Probability.PMF.bind_apply_toReal] at hplant
     rw [ite_eq_right hk, zero_add, hplant]
     exact Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun f _ =>
       mul_le_mul_of_nonneg_left (saltedMacLoop_plant_le_blind_add_hit H f a k B q [] none)

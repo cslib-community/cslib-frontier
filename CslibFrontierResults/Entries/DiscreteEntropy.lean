@@ -9,9 +9,14 @@ module
 
 import CslibFrontierResults.Registry
 import CslibFrontier.Foundations.Probability.BinaryEntropy
+import CslibFrontier.Probability.AdditiveChannel.Reverse
 import CslibFrontier.Probability.Divergence
+import CslibFrontier.Probability.Divergence.Coin
+import CslibFrontier.Probability.Divergence.MixtureDerivative
+import CslibFrontier.Probability.Divergence.Quantization
 import CslibFrontier.Probability.Entropy.CrossEntropy
 import CslibFrontier.Probability.Entropy.Infinite
+import CslibFrontier.Probability.Entropy.Kernel
 import CslibFrontier.Probability.Entropy.Submodularity
 import CslibFrontier.Probability.Entropy.SubsetCoupling
 import CslibFrontier.Probability.LoomisWhitney
@@ -39,6 +44,39 @@ register_result "binary-entropy-endpoint-slopes" where
   scope := "For entropy in bits, the derivative tends to positive infinity as the probability \
     decreases to zero and negative infinity as it increases to one. The one-sided limits \
     exclude both endpoint values of the totalized derivative."
+
+register_result "binary-divergence-coins" where
+  title := "Binary divergence and its quadratic lower bound"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Example 2.1",
+      locator := "CUP prepublication 2024-08-16, pp. 22–23 (PDF pp. 47–48), (2.6)" }
+  ]
+  theorems := [
+    Cslib.Probability.PMF.klDiv_coin,
+    Cslib.Probability.PMF.ofReal_two_mul_sub_sq_le_klDiv_coin
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    47784004fd27fb2bfe2df742c1e067b6b590e398 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25285#independent-source-check)."
+  scope := "All Bernoulli parameters including deterministic laws. Divergence in nats."
+
+register_result "binary-divergence-event" where
+  title := "Divergence of event probabilities"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Corollary 2.19",
+      locator := "CUP prepublication 2024-08-16, p. 35 (PDF p. 60)" }
+  ]
+  theorems := [
+    Cslib.Probability.PMF.klDiv_coin_measureReal_le
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    a866258a250453828ffe8ab1e6571adb41174ea8 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25285#independent-source-check)."
+  scope := "Measurable events including null and certain events."
 
 register_result "discrete-entropy-relabeling" where
   title := "Zero entropy characterizes point masses and relabeling preserves entropy"
@@ -111,6 +149,43 @@ register_result "discrete-cross-entropy-minimum" where
   scope := "Discrete laws with expected loss in bits. The minimizer is unique at finite entropy. \
     At infinite entropy all models incur infinite loss."
 
+register_result "kernel-conditional-entropy" where
+  title := "Conditional entropy given an arbitrary observation"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Definition 1.3 and Theorem 1.4(d)",
+      locator := "CUP prepublication 2024-08-16, pp. 10–11 (PDF pp. 35–36)" }
+  ]
+  theorems := [
+    Cslib.Probability.kernelConditionalEntropy_eq_lintegral,
+    Cslib.Probability.kernelConditionalEntropy_eq_extendedConditionalEntropy,
+    Cslib.Probability.kernelConditionalEntropy_le,
+    Cslib.Probability.kernelConditionalEntropy_eq_iff
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    c65b5162177fbc73b67cc91269c3aae9ca9c8e4e \
+    (https://github.com/cslib-community/cslib-frontier/pull/25396#independent-source-check)."
+  scope := "Countable outcome. Equality also holds for infinite conditional entropy."
+
+register_result "xor-equivocation" where
+  title := "Posterior and equivocation under XOR noise"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Example 1.4(1)",
+      locator := "CUP prepublication 2024-08-16, p. 10 (PDF p. 35)" }
+  ]
+  theorems := [
+    Cslib.Probability.PMF.channelJoint_additiveChannel_swap,
+    Cslib.Probability.PMF.conditionalSnd_xor,
+    Cslib.Probability.PMF.conditionalEntropy_additiveChannel_swap
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    c65b5162177fbc73b67cc91269c3aae9ca9c8e4e \
+    (https://github.com/cslib-community/cslib-frontier/pull/25396#independent-source-check)."
+  scope := "Uniform input. The flip probability is the disagreement probability."
+
 register_result "geometric-entropy" where
   title := "Entropy of the number of failures before a success"
   topic := "probability"
@@ -127,6 +202,93 @@ register_result "geometric-entropy" where
     (https://github.com/cslib-community/cslib-frontier/pull/25006#issuecomment-8249575803)."
   scope := "For 0 ≤ r < 1 the entropy is the binary entropy of r in bits divided by 1 − r. \
     Real.binEntropy_one_sub gives symmetry, and division by log 2 converts nats to bits."
+
+register_result "kl-finite-quantization" where
+  title := "Relative entropy from finite measurable partitions"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Theorem 4.5",
+      locator := "CUP prepublication 2024-08-16, pp. 70–71 (PDF pp. 95–96), (4.9)" }
+  ]
+  theorems := [
+    Cslib.Probability.klDiv_eq_iSup_map_fin
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    00fa0857eebd73743e1037ca1e75859c75a9132e \
+    (https://github.com/cslib-community/cslib-frontier/pull/25474#independent-source-check)."
+  scope := "Arbitrary probability laws, with finite partitions represented by quantizer \
+    fibers and the sum by the divergence of their induced laws."
+
+register_result "kl-simple-tests" where
+  title := "Donsker–Varadhan formula for simple functions"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Theorem 4.6, simple tests",
+      locator := "CUP prepublication 2024-08-16, p. 72 (PDF p. 97), (4.11)" }
+  ]
+  theorems := [
+    Cslib.Probability.klDiv_eq_iSup_simple
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    00fa0857eebd73743e1037ca1e75859c75a9132e \
+    (https://github.com/cslib-community/cslib-frontier/pull/25474#independent-source-check)."
+  scope := "Real simple tests in nats. Negative objectives are clipped at zero, \
+    attained by the zero test. Includes infinite divergence."
+
+register_result "mixture-divergence-derivatives" where
+  title := "Right derivatives of divergence along probability mixtures"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Proposition 2.20",
+      locator := "CUP prepublication 2024-08-16, pp. 36–37 (PDF pp. 61–62), (2.29)" }
+  ]
+  theorems := [
+    Cslib.Probability.klDiv_lawMix_left_ne_top,
+    Cslib.Probability.hasDerivWithinAt_klDiv_lawMix_left,
+    Cslib.Probability.klDiv_lawMix_right_ne_top,
+    Cslib.Probability.hasDerivWithinAt_klDiv_lawMix_right,
+    Cslib.Probability.hasDerivWithinAt_klDiv_lawMix_right_zero_iff
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    272b8e73dff676d42527400f53adf236e14a79bb \
+    (https://github.com/cslib-community/cslib-frontier/pull/25302#independent-source-check)."
+  scope := "Finite forward divergence. Reverse derivative equals the singular mass."
+
+register_result "mixture-divergence-quadratic-limit" where
+  title := "Local quadratic limit of KL divergence"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Proposition 2.21",
+      locator := "CUP prepublication 2024-08-16, pp. 37–38 (PDF pp. 62–63), (2.30)–(2.31)" }
+  ]
+  theorems := [
+    Cslib.Probability.tendsto_klDiv_lawMix_div_sq
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    272b8e73dff676d42527400f53adf236e14a79bb \
+    (https://github.com/cslib-community/cslib-frontier/pull/25302#independent-source-check)."
+  scope := "Full right limit in nats. Infinite chi-square divergence is included."
+
+register_result "kl-mixture-first-variation" where
+  title := "Right derivatives of KL under one or two mixture perturbations"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Remark 2.2",
+      locator := "CUP prepublication 2024-08-16, p. 37 (PDF p. 62)" }
+  ]
+  theorems := [
+    Cslib.Probability.hasDerivWithinAt_klDiv_lawMix_fixed,
+    Cslib.Probability.hasDerivWithinAt_klDiv_lawMix_both
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    272b8e73dff676d42527400f53adf236e14a79bb \
+    (https://github.com/cslib-community/cslib-frontier/pull/25302#independent-source-check)."
+  scope := "In nats under sufficient integrability and finite-divergence conditions."
 
 register_result "logarithmic-tail-infinite-entropy" where
   title := "An inverse logarithmic tail with infinite Shannon entropy"

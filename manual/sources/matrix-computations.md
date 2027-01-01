@@ -13,5 +13,19 @@ The inputs are real.
 Row one uses only division.
 Each subsequent row takes a dot product against the solved prefix, subtracts it once and divides by the diagonal.
 The text counts n² flops without fixing the association of the dot product.
+For a prefix of length k > 0, initializing with the first product charges k multiplications and k − 1 additions.
+Table 1.1.2 on printed p. 12 lists 2k flops for a dot product.
+First-product initialization instead gives 2k − 1.
+Under the definition in §1.1.15, the row subtraction adds one flop and the diagonal division adds another.
+The arithmetic query model extends ArithQuery with a single division query.
+Both implementations require only zero and decidable equality to build their queries.
+FreeM.cost counts queries independently of oracle answers on every prefix with nonzero pivots.
+The row-major refinement verifies bounded accesses without asserting physical buffer reuse or machine runtime.
 An empty solve, a zero-pivot failure result and generalization to exact fields are extensions.
 Neither the exact recurrence nor the count establishes the rounded guarantee.
+
+Section 2.7.6, printed pp. 98–99, gives the standard dot product (2.7.8) and its relative-error recurrence (2.7.9).
+The authors use “the convention that ε₁ = 0” because the first product is stored directly.
+Lemma 2.7.1 on p. 99 bounds the deviation of a product of n perturbed unit factors by 1.01 n u for n u ≤ 0.01.
+Equation (2.7.11) applies this to the sum of absolute products.
+The Lean proof uses Mathlib’s exponential bound and its quadratic remainder.

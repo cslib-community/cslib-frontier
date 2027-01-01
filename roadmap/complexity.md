@@ -13,10 +13,12 @@ Containments, separations, closure properties, complete problems and reductions 
 ### Structure, time and space
 
 - **Context-free languages**: Valiant's subcubic parsing by Boolean matrix multiplication, the pumping lemma with non-context-freeness of `{aⁿbⁿcⁿ}`, and undecidable universality (CFG emptiness in P is formalized in [`cfgEmptiness_mem_P`](../CslibFrontier/Computability/Complexity/Classes/P/CFGEmptiness.lean)).
-- **Abstract (Blum) complexity** ([#2866](https://github.com/cslib-community/cslib-frontier/issues/2866)): effective speedup (Blum's pseudo-speedup) and native multitape time and space as Blum measures.
-  Effective enumeration of the honest partial functions (Odifreddi, *Classical Recursion Theory, Volume II*, Exercise VII.2.14(b)) is formalized in [`exists_computable_enumeration_isHonest`](../CslibFrontier/Computability/BlumComplexity/HonestEnumeration.lean).
-  The graph of a single honest partial function is computable by [`computablePred_graph_of_isHonest`](../CslibFrontier/Computability/BlumComplexity/Honesty.lean) (VII.2.14(c)).
-  An everywhere cost bound on a computable presentation gives uniform graph decidability by [`computablePred_graph_of_cost_le`](../CslibFrontier/Computability/BlumComplexity/Honesty.lean) (VII.2.14(d)).
+- **Abstract (Blum) complexity** ([#2866](https://github.com/cslib-community/cslib-frontier/issues/2866)): effective speedup (Blum's pseudo-speedup) and a native multitape space measure.
+  Odifreddi (*Classical Recursion Theory, Volume II*, VII.2.14):
+  [(b) computably enumerate honest partial functions](../CslibFrontier/Computability/BlumComplexity/HonestEnumeration.lean),
+  [(c) decide the graph of one honest partial function](../CslibFrontier/Computability/BlumComplexity/Honesty.lean), and
+  [(d) decide graphs uniformly from a computable presentation and an everywhere cost bound](../CslibFrontier/Computability/BlumComplexity/Honesty.lean).
+  [`exists_nativeFirstHaltMeasure`](../CslibFrontier/Computability/BlumComplexity/NativeFirstHalt.lean) measures the first halt of one native multitape interpreter for the fixed `Nat.Partrec.Code` numbering.
 - **Busy beaver** ([#3314](https://github.com/cslib-community/cslib-frontier/issues/3314)): Radó's `Σ(n)` and `S(n)` for Turing machines counted by states, with a simulation bridge to the `Nat.Partrec.Code` version and the known small values (`S(5) = 47,176,870`, from the bbchallenge Coq proof) as a cross-check.
   Also independence of busy beaver values from ZFC (Aaronson–Yedidia) and the connection to Chaitin's `Ω`.
 - **Post's correspondence problem**: Sipser's computation-history reduction from the acceptance problem of an arbitrary machine, decidability of PCP with two dominoes (Ehrenfeucht–Karhumäki–Rozenberg, 1982), and undecidability with five dominoes (Neary, 2015).
@@ -72,9 +74,9 @@ Containments, separations, closure properties, complete problems and reductions 
 ### Counting and modular classes
 
 - **Another Solution Problem (ASP) framework:**
-  **Milestone completed:** The [nonplanar positive exact-three compiler](../CslibFrontier/Computability/Complexity/Problems/OneInThreeSAT/WitnessBijection.lean) has certified polynomial-time forward and inverse maps on model witnesses, with at most three occurrences per target variable.
-  The [ordinary planar 3SAT compiler](../CslibFrontier/Computability/Complexity/Problems/SAT/Planar/WitnessReadback.lean) has polynomial-time forward and backward maps on canonical model words. Reading back a transported source word recovers that word exactly, and backward readback gives an output-planar search reduction.
-  Planar positive exact-one witness transport and the general framework remain open.
+  **Milestones completed:** The [nonplanar positive exact-three compiler](../CslibFrontier/Computability/Complexity/Problems/OneInThreeSAT/WitnessBijection.lean) has polynomial-time inverse witness maps and at most three occurrences per target variable.
+  [Ordinary planar 3SAT](../CslibFrontier/Computability/Complexity/Problems/SAT/Planar/WitnessReadback.lean) and [planar positive exact-one](../CslibFrontier/Computability/Complexity/Problems/SAT/ExactOne/PlanarWitnessTransport.lean) have polynomial-time word maps in both directions with exact source round trips. Ordinary planar readback also gives an output-planar search reduction.
+  The general ASP framework remains open.
 - **Exact counting by determinants** ([#3081](https://github.com/cslib-community/cslib-frontier/issues/3081)): Kasteleyn's Pfaffian method for counting perfect matchings of planar graphs in polynomial time, in contrast with permanent #P-completeness.
 - **Target-relativized counting classes:** [`WPP^A`](../CslibFrontier/Computability/Complexity/Classes/WPP/Oracle.lean) with an input-dependent `FP^A` target is defined and closed under complement in the verifier model.
   **Milestone completed:** [`LWPP^A`](../CslibFrontier/Computability/Complexity/Classes/LWPP/Oracle.lean) is defined with a signed, nonzero `FP^A` target on unary input length and is closed under ordinary polynomial-time many-one reductions in the encoded oracle-verifier model.
