@@ -133,19 +133,16 @@ private theorem unsaltedCBCMAC_expected_image_card_inner {K : Type} {L m : ℕ}
     [Fintype K] [DecidableEq K] (msg0 : BoundedMsg L m)
     (f0 : K × BitString m → BitString m) :
     ∑ f1 : K × BitString m → BitString m,
-      ((Fintype.card (K × BitString m → BitString m) : ℝ)⁻¹ *
-        ((Fintype.card (K × BitString m → BitString m) : ℝ)⁻¹ *
-          ((Finset.univ.image fun k : K =>
-            saltedCBCMACKeyed () k (splitDomainEquiv K m (f0, f1)) msg0.val).card : ℝ))) =
-    (Fintype.card (K × BitString m → BitString m) : ℝ)⁻¹ *
-      ((2 ^ m : ℝ) * (1 - (1 - 1 / (2 ^ m : ℝ)) ^ Fintype.card K)) := by
+      (Fintype.card (K × BitString m → BitString m) : ℝ)⁻¹ *
+        ((Finset.univ.image fun k : K =>
+          saltedCBCMACKeyed () k (splitDomainEquiv K m (f0, f1)) msg0.val).card : ℝ) =
+      (2 ^ m : ℝ) * (1 - (1 - 1 / (2 ^ m : ℝ)) ^ Fintype.card K) := by
   have hchain_eq (f1 : K × BitString m → BitString m) (k : K) :
       saltedCBCMACKeyed () k (splitDomainEquiv K m (f0, f1)) msg0.val =
         f1 (k, saltedCBCChain (fun x => f0 (k, x.2)) 0 msg0.val) := by
     have hch : ∀ (c : BitString m) (ms : List (BitString m)),
         saltedCBCChain (fun x => splitDomainEquiv K m (f0, f1) ((), k, x)) c ms =
-          saltedCBCChain (fun x => f0 (k, x.2)) c ms := by
-      intro c ms
+          saltedCBCChain (fun x => f0 (k, x.2)) c ms := fun c ms => by
       induction ms generalizing c with
       | nil => rfl
       | cons y ys ih =>
@@ -154,8 +151,6 @@ private theorem unsaltedCBCMAC_expected_image_card_inner {K : Type} {L m : ℕ}
     simp only [saltedCBCMACKeyed, saltedCBCMAC]
     rw [hch 0 msg0.val]
     simp [splitDomainEquiv]
-  rw [← Finset.mul_sum]
-  congr 1
   let e : K ↪ K × BitString m :=
     ⟨fun k => (k, saltedCBCChain (fun x => f0 (k, x.2)) 0 msg0.val),
       fun _ _ h => (Prod.mk.inj h).1⟩
@@ -178,36 +173,14 @@ private theorem unsaltedCBCMAC_expected_image_card {K : Type} {L m : ℕ}
         (Fintype.card (K × BitString m → BitString m) : ℝ) := by
     rw [← Nat.cast_mul, ← Fintype.card_prod]
     exact_mod_cast (Fintype.card_congr (splitDomainEquiv K m)).symm
-  have hreidx : ∑ H : SaltedCBCMACDomain Unit K m → BitString m,
-        (uniformOracle (SaltedCBCMACDomain Unit K m) (BitString m) H).toReal *
-          ((Finset.univ.image fun k : K => saltedCBCMACKeyed () k H msg0.val).card : ℝ) =
-      ∑ p : (K × BitString m → BitString m) × (K × BitString m → BitString m),
-        (uniformOracle (SaltedCBCMACDomain Unit K m) (BitString m)
-          (splitDomainEquiv K m p)).toReal *
-          ((Finset.univ.image fun k : K =>
-            saltedCBCMACKeyed () k (splitDomainEquiv K m p) msg0.val).card : ℝ) :=
-    (Fintype.sum_equiv (splitDomainEquiv K m) _ _ fun _ => rfl).symm
-  rw [hreidx]
-  simp_rw [uniformOracle, Probability.PMF.uniformOfFintype_apply_toReal, hcard_eq, mul_inv]
+  rw [← Fintype.sum_equiv (splitDomainEquiv K m) _ _ fun _ => rfl]
+  simp_rw [uniformOracle, Probability.PMF.uniformOfFintype_apply_toReal, hcard_eq, mul_inv,
+    mul_assoc]
   rw [Fintype.sum_prod_type]
-  calc ∑ f0 : K × BitString m → BitString m, ∑ f1 : K × BitString m → BitString m,
-          ((Fintype.card (K × BitString m → BitString m) : ℝ)⁻¹ *
-            (Fintype.card (K × BitString m → BitString m) : ℝ)⁻¹) *
-            ((Finset.univ.image fun k : K =>
-              saltedCBCMACKeyed () k (splitDomainEquiv K m (f0, f1)) msg0.val).card : ℝ)
-      = ∑ f0 : K × BitString m → BitString m, ∑ f1 : K × BitString m → BitString m,
-          ((Fintype.card (K × BitString m → BitString m) : ℝ)⁻¹ *
-            ((Fintype.card (K × BitString m → BitString m) : ℝ)⁻¹ *
-              ((Finset.univ.image fun k : K =>
-                saltedCBCMACKeyed () k (splitDomainEquiv K m (f0, f1)) msg0.val).card : ℝ))) :=
-        Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
-    _ = ∑ _f0 : K × BitString m → BitString m,
-          (Fintype.card (K × BitString m → BitString m) : ℝ)⁻¹ *
-            ((2 ^ m : ℝ) * (1 - (1 - 1 / (2 ^ m : ℝ)) ^ Fintype.card K)) :=
-        Finset.sum_congr rfl fun f0 _ => unsaltedCBCMAC_expected_image_card_inner msg0 f0
-    _ = (2 ^ m : ℝ) * (1 - (1 - 1 / (2 ^ m : ℝ)) ^ Fintype.card K) := by
-        rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-          mul_inv_cancel_left₀ (by exact_mod_cast Fintype.card_ne_zero)]
+  rw [Finset.sum_congr rfl fun f0 _ => by
+    rw [← Finset.mul_sum, unsaltedCBCMAC_expected_image_card_inner msg0 f0]]
+  rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+    mul_inv_cancel_left₀ (by exact_mod_cast Fintype.card_ne_zero)]
 
 private theorem unsaltedCBCMAC_avg_hit_ge {K : Type} {L m : ℕ}
     [Fintype K] [Nonempty K] [DecidableEq K] (msg0 msg1 : BoundedMsg L m) :

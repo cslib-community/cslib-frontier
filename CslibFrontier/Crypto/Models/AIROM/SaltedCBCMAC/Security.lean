@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedCBCMAC.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedCBCMAC.BlindPrf
 import CslibFrontier.Probability.PMF.UniformEval
-import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith

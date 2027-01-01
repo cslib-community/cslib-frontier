@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedCBCMAC.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedCBCMAC.Security
 import CslibFrontier.Probability.PMF.UniformEval
-import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -80,8 +79,12 @@ private theorem isQueryBounded_ufToPrfOnline {q T : ℕ}
   · dsimp only [ufToPrfOnline]
     refine ((hB _).bind (m := 0) fun resp => ?_).mono (by omega)
     cases resp with
-    | inl p => dsimp only; cases st.2.2 <;> exact .pure _ 0
-    | inr p => dsimp only; split_ifs <;> exact .pure _ 0
+    | inl p =>
+      dsimp only
+      cases st.2.2 <;> exact .pure _ 0
+    | inr p =>
+      dsimp only
+      split_ifs <;> exact .pure _ 0
   · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le T)
 
 private theorem mem_of_lookup_eq_some {α β : Type} [BEq α] [LawfulBEq α]
@@ -102,19 +105,6 @@ private theorem mem_of_lookup_eq_some {α β : Type} [BEq α] [LawfulBEq α]
     | false =>
       rw [he] at h
       exact List.mem_cons_of_mem _ (ih h)
-
-private theorem mem_map_fst_iff_exists_lookup {α β : Type} [BEq α] [LawfulBEq α]
-    (l : List (α × β)) (a : α) : a ∈ l.map Prod.fst ↔ ∃ b, l.lookup a = some b := by
-  constructor
-  · intro h
-    obtain ⟨p, hp, rfl⟩ := List.mem_map.mp h
-    cases hlk : l.lookup p.1 with
-    | some b => exact ⟨b, rfl⟩
-    | none =>
-      have hne := (List.lookup_eq_none_iff.mp hlk) p hp
-      simp at hne
-  · rintro ⟨b, hlk⟩
-    exact List.mem_map.mpr ⟨(a, b), mem_of_lookup_eq_some hlk, rfl⟩
 
 private theorem prob_bind_tsum {α : Type} (source : ProbComp α) (next : α → ProbComp Bool) :
     Pr[source >>= next] = ∑' a, (ProbComp.eval source a).toReal * Pr[next a] := by
@@ -161,46 +151,31 @@ private theorem lookup_iff_cons_fresh {α β : Type} [BEq α] [LawfulBEq α]
   | true => simp [eq_of_beq he]
   | false => simp [ne_of_beq_false he, hiff a]
 
-private theorem ufCmaLoop_eq_prfRealLoop_zero (a : Salt) (k : K) (q : ℕ)
-    (B : SaltedCBCMACUfOnline Salt K State L m)
-    (H : SaltedCBCMACDomain Salt K m → BitString m)
-    (log : List (BoundedMsg L m)) (logPrf : List (BoundedMsg L m × BitString m))
-    (st : Option (State × BitString m))
+private theorem uf_real_inr (a : Salt) {k : K} (q : ℕ)
+    (B : SaltedCBCMACUfOnline Salt K State L m) (r : ℕ)
+    {H : SaltedCBCMACDomain Salt K m → BitString m}
+    {log : List (BoundedMsg L m)} {logPrf : List (BoundedMsg L m × BitString m)}
+    (p : BoundedMsg L m × BitString m)
     (hiff : ∀ msg, msg ∈ log ↔ ∃ t, logPrf.lookup msg = some t)
-    (hnone : st = none → log = [] ∧ 0 = q) :
-    Pr[(saltedCBCMACUfCmaLoop a k B 0 log st).run fun x => pure (H x)] =
-      Pr[(saltedCBCMACPrfRealLoop a k (ufToPrfOnline q B) 1 logPrf
-        (st.map fun p => (.inl (p.1, log, 0), p.2))).run fun x => pure (H x)] := by
-  cases st with
-  | none =>
-    rcases hnone rfl with ⟨rfl, hq0⟩
-    rw [saltedCBCMACUfCmaLoop, saltedCBCMACPrfRealLoop]
-    simp only [Option.map_none, ufToPrfOnline, bind_assoc]
-    exact prob_run_bind_eq (B (a, none)) _ _ H fun
-      | .inl _ => by simp [← hq0]
-      | .inr p => by
-        dsimp only
-        cases hlk : logPrf.lookup p.1 with
-        | some t => exact absurd ((hiff p.1).mpr ⟨t, hlk⟩) (by simp)
-        | none =>
-          simp only [hlk, pure_bind, saltedCBCMACQuery_run, saltedCBCMACPrfRealLoop, ufToPrfOnline,
-            run_bind]
-          simp
-  | some pair =>
-    rw [saltedCBCMACUfCmaLoop, saltedCBCMACPrfRealLoop]
-    simp only [Option.map_some, ufToPrfOnline, bind_assoc]
-    exact prob_run_bind_eq (B (a, some pair)) _ _ H fun
-      | .inl _ => by simp [pure_bind]
-      | .inr p => by
-        dsimp only
-        split_ifs with hmem
-        · simp [hmem, saltedCBCMACQuery_run]
-        · cases hlk : logPrf.lookup p.1 with
-          | some t => exact absurd ((hiff p.1).mpr ⟨t, hlk⟩) hmem
-          | none =>
-            simp only [hmem, hlk, pure_bind, saltedCBCMACQuery_run,
-              saltedCBCMACPrfRealLoop, ufToPrfOnline, run_bind]
-            simp
+    (next : (BoundedMsg L m × UfToPrfState State L m) ⊕ Bool →
+      ProbOracleComp (fun _ : SaltedCBCMACDomain Salt K m => BitString m) Bool)
+    (hinl : ∀ msg st', logPrf.lookup msg = none →
+      next (.inl (msg, st')) = saltedCBCMACQuery a k msg.val >>= fun t =>
+        saltedCBCMACPrfRealLoop a k (ufToPrfOnline q B) r ((msg, t) :: logPrf) (some (st', t)))
+    (hinr : ∀ b, next (.inr b) = pure b) :
+    Pr[(saltedCBCMACQuery a k p.1.val >>= fun t' =>
+      pure (decide (p.1 ∉ log ∧ t' = p.2))).run fun x => pure (H x)] =
+    Pr[((if p.1 ∈ log then pure (.inr false) else pure (.inl (p.1, .inr p.2))) >>=
+      next).run fun x => pure (H x)] := by
+  by_cases hmem : p.1 ∈ log
+  · simp [hmem, hinr, saltedCBCMACQuery_run]
+  · simp only [hmem, ↓reduceIte, not_false_eq_true, true_and, pure_bind]
+    cases hlk : logPrf.lookup p.1 with
+    | some t => exact absurd ((hiff p.1).mpr ⟨t, hlk⟩) hmem
+    | none =>
+      rw [hinl p.1 (.inr p.2) hlk]
+      simp only [run_bind, saltedCBCMACQuery_run, pure_bind]
+      cases r <;> simp [saltedCBCMACPrfRealLoop, ufToPrfOnline]
 
 private theorem ufCmaLoop_eq_prfRealLoop (a : Salt) (k : K) (q : ℕ)
     (B : SaltedCBCMACUfOnline Salt K State L m)
@@ -213,8 +188,21 @@ private theorem ufCmaLoop_eq_prfRealLoop (a : Salt) (k : K) (q : ℕ)
       Pr[(saltedCBCMACUfCmaLoop a k B r log st).run fun x => pure (H x)] =
         Pr[(saltedCBCMACPrfRealLoop a k (ufToPrfOnline q B) (r + 1) logPrf
           (st.map fun p => (.inl (p.1, log, r), p.2))).run fun x => pure (H x)]
-  | 0, log, logPrf, st, hiff, _, hnone =>
-    ufCmaLoop_eq_prfRealLoop_zero a k q B H log logPrf st hiff hnone
+  | 0, log, logPrf, st, hiff, _, hnone => by
+    cases st with
+    | none =>
+      rcases hnone rfl with ⟨rfl, hq0⟩
+      rw [saltedCBCMACUfCmaLoop, saltedCBCMACPrfRealLoop]
+      simp only [Option.map_none, ufToPrfOnline, bind_assoc]
+      exact prob_run_bind_eq (B (a, none)) _ _ H fun
+        | .inl _ => by simp [← hq0]
+        | .inr p => uf_real_inr a q B 0 p hiff _ (fun _ _ h => by simp [h]) fun _ => rfl
+    | some pair =>
+      rw [saltedCBCMACUfCmaLoop, saltedCBCMACPrfRealLoop]
+      simp only [Option.map_some, ufToPrfOnline, bind_assoc]
+      exact prob_run_bind_eq (B (a, some pair)) _ _ H fun
+        | .inl _ => by simp [pure_bind]
+        | .inr p => uf_real_inr a q B 0 p hiff _ (fun _ _ h => by simp [h]) fun _ => rfl
   | r' + 1, log, logPrf, st, hiff, hval, hnone => by
     have hinl (p : BoundedMsg L m × State) :
         Pr[(saltedCBCMACQuery a k p.1.val >>= fun t =>
@@ -227,8 +215,7 @@ private theorem ufCmaLoop_eq_prfRealLoop (a : Salt) (k : K) (q : ℕ)
               (some (.inl (p.2, p.1 :: log, r'), t))).run fun x => pure (H x)] := by
       cases hlk : logPrf.lookup p.1 with
       | some t =>
-        have ht := hval _ (mem_of_lookup_eq_some hlk)
-        simp only [run_bind, saltedCBCMACQuery_run, pure_bind, ← ht]
+        simp only [run_bind, saltedCBCMACQuery_run, pure_bind, ← hval _ (mem_of_lookup_eq_some hlk)]
         exact ufCmaLoop_eq_prfRealLoop a k q B H r' (p.1 :: log) logPrf (some (p.2, t))
           (lookup_iff_cons_same hiff hlk) hval (by simp)
       | none =>
@@ -237,14 +224,6 @@ private theorem ufCmaLoop_eq_prfRealLoop (a : Salt) (k : K) (q : ℕ)
           ((p.1, saltedCBCMACKeyed a k H p.1.val) :: logPrf)
           (some (p.2, saltedCBCMACKeyed a k H p.1.val)) (lookup_iff_cons_fresh hiff)
           (fun x hx => (List.mem_cons.mp hx).elim (fun h => h ▸ rfl) (hval x)) (by simp)
-    have hinr (p : BoundedMsg L m × BitString m) :
-        Pr[(saltedCBCMACQuery a k p.1.val >>= fun t' => pure (decide (t' = p.2))).run
-          fun x => pure (H x)] =
-        Pr[(saltedCBCMACQuery a k p.1.val >>= fun t =>
-          saltedCBCMACPrfRealLoop a k (ufToPrfOnline q B) (r' + 1) ((p.1, t) :: logPrf)
-            (some (.inr p.2, t))).run fun x => pure (H x)] := by
-      simp only [pure_bind, saltedCBCMACQuery_run, saltedCBCMACPrfRealLoop, ufToPrfOnline,
-        run_bind]
     cases st with
     | none =>
       rcases hnone rfl with ⟨rfl, hq⟩
@@ -255,12 +234,7 @@ private theorem ufCmaLoop_eq_prfRealLoop (a : Salt) (k : K) (q : ℕ)
           dsimp only
           rw [match_q_succ q r' _ _ hq, pure_bind]
           exact hinl p
-        | .inr p => by
-          dsimp only
-          cases hlk : logPrf.lookup p.1 with
-          | some t => exact absurd ((hiff p.1).mpr ⟨t, hlk⟩) (by simp)
-          | none => simpa only [hlk, pure_bind, List.not_mem_nil, not_false_eq_true, true_and,
-              decide_eq_true_eq] using hinr p
+        | .inr p => uf_real_inr a q B (r' + 1) p hiff _ (fun _ _ h => by simp [h]) fun _ => rfl
     | some pair =>
       rw [saltedCBCMACUfCmaLoop, saltedCBCMACPrfRealLoop]
       simp only [Option.map_some, ufToPrfOnline, bind_assoc]
@@ -269,55 +243,33 @@ private theorem ufCmaLoop_eq_prfRealLoop (a : Salt) (k : K) (q : ℕ)
           dsimp only
           rw [pure_bind]
           exact hinl p
-        | .inr p => by
-          dsimp only
-          split_ifs with hmem
-          · simp [hmem, saltedCBCMACQuery_run]
-          · cases hlk : logPrf.lookup p.1 with
-            | some t => exact absurd ((hiff p.1).mpr ⟨t, hlk⟩) hmem
-            | none => simpa only [hmem, hlk, pure_bind, not_false_eq_true, true_and] using hinr p
+        | .inr p => uf_real_inr a q B (r' + 1) p hiff _ (fun _ _ h => by simp [h]) fun _ => rfl
 
-private theorem ufCma_ideal_zero (a : Salt) (q : ℕ)
-    (B : SaltedCBCMACUfOnline Salt K State L m)
-    (H : SaltedCBCMACDomain Salt K m → BitString m)
-    (log : List (BoundedMsg L m)) (logPrf : List (BoundedMsg L m × BitString m))
-    (st : Option (State × BitString m))
+private theorem uf_ideal_inr (a : Salt) (q : ℕ)
+    (B : SaltedCBCMACUfOnline Salt K State L m) (r : ℕ)
+    {H : SaltedCBCMACDomain Salt K m → BitString m}
+    {log : List (BoundedMsg L m)} {logPrf : List (BoundedMsg L m × BitString m)}
+    (p : BoundedMsg L m × BitString m)
     (hiff : ∀ msg, msg ∈ log ↔ ∃ t, logPrf.lookup msg = some t)
-    (hnone : st = none → log = [] ∧ 0 = q) :
-    Pr[(saltedCBCMACPrfIdealLoop a (ufToPrfOnline q B) 1 logPrf
-      (st.map fun p => (.inl (p.1, log, 0), p.2))).run fun x => pure (H x)] ≤
-      1 / (2 ^ m : ℝ) := by
-  have hcard : (Fintype.card (BitString m) : ℝ) = (2 ^ m : ℝ) := by simp [BitString]
-  cases st with
-  | none =>
-    rcases hnone rfl with ⟨rfl, hq0⟩
-    rw [saltedCBCMACPrfIdealLoop]
-    simp only [Option.map_none, ufToPrfOnline, bind_assoc]
-    exact prob_run_bind_le (B (a, none)) _ H fun
-      | .inl _ => by simp [← hq0]
-      | .inr p => by
-        dsimp only
-        cases hlk : logPrf.lookup p.1 with
-        | some t => exact absurd ((hiff p.1).mpr ⟨t, hlk⟩) (by simp)
-        | none =>
-          simp only [pure_bind, hlk, run_bind, run_sample, ProbComp.probability_bind,
-            ProbComp.eval_uniform, Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, hcard]
-          simp [saltedCBCMACPrfIdealLoop, ufToPrfOnline, apply_ite ENNReal.toReal, one_div]
-  | some pair =>
-    rw [saltedCBCMACPrfIdealLoop]
-    simp only [Option.map_some, ufToPrfOnline, bind_assoc]
-    exact prob_run_bind_le (B (a, some pair)) _ H fun
-      | .inl _ => by simp [pure_bind]
-      | .inr p => by
-        dsimp only
-        split_ifs with hmem
-        · simp
-        · cases hlk : logPrf.lookup p.1 with
-          | some t => exact absurd ((hiff p.1).mpr ⟨t, hlk⟩) hmem
-          | none =>
-            simp only [pure_bind, hlk, run_bind, run_sample, ProbComp.probability_bind,
-              ProbComp.eval_uniform, Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, hcard]
-            simp [saltedCBCMACPrfIdealLoop, ufToPrfOnline, apply_ite ENNReal.toReal, one_div]
+    (next : (BoundedMsg L m × UfToPrfState State L m) ⊕ Bool →
+      ProbOracleComp (fun _ : SaltedCBCMACDomain Salt K m => BitString m) Bool)
+    (hinl : ∀ msg st', logPrf.lookup msg = none →
+      next (.inl (msg, st')) = ProbOracleComp.sample ($ᵗ BitString m) >>= fun t =>
+        saltedCBCMACPrfIdealLoop a (ufToPrfOnline q B) r ((msg, t) :: logPrf) (some (st', t)))
+    (hinr : ∀ b, next (.inr b) = pure b) :
+    Pr[((if p.1 ∈ log then pure (.inr false) else pure (.inl (p.1, .inr p.2))) >>=
+      next).run fun x => pure (H x)] ≤ 1 / (2 ^ m : ℝ) := by
+  by_cases hmem : p.1 ∈ log
+  · simp [hmem, hinr]
+  · simp only [hmem, ↓reduceIte, pure_bind]
+    cases hlk : logPrf.lookup p.1 with
+    | some t => exact absurd ((hiff p.1).mpr ⟨t, hlk⟩) hmem
+    | none =>
+      rw [hinl p.1 (.inr p.2) hlk]
+      simp only [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
+        Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div,
+        show (Fintype.card (BitString m) : ℝ) = (2 ^ m : ℝ) by simp [BitString]]
+      cases r <;> simp [saltedCBCMACPrfIdealLoop, ufToPrfOnline, apply_ite ENNReal.toReal, one_div]
 
 private theorem ufCma_ideal_le (a : Salt) (q : ℕ)
     (B : SaltedCBCMACUfOnline Salt K State L m)
@@ -329,9 +281,22 @@ private theorem ufCma_ideal_le (a : Salt) (q : ℕ)
       Pr[(saltedCBCMACPrfIdealLoop a (ufToPrfOnline q B) (r + 1) logPrf
         (st.map fun p => (.inl (p.1, log, r), p.2))).run fun x => pure (H x)] ≤
         1 / (2 ^ m : ℝ)
-  | 0, log, logPrf, st, hiff, hnone => ufCma_ideal_zero a q B H log logPrf st hiff hnone
+  | 0, log, logPrf, st, hiff, hnone => by
+    cases st with
+    | none =>
+      rcases hnone rfl with ⟨rfl, hq0⟩
+      rw [saltedCBCMACPrfIdealLoop]
+      simp only [Option.map_none, ufToPrfOnline, bind_assoc]
+      exact prob_run_bind_le (B (a, none)) _ H fun
+        | .inl _ => by simp [← hq0]
+        | .inr p => uf_ideal_inr a q B 0 p hiff _ (fun _ _ h => by simp [h]) fun _ => rfl
+    | some pair =>
+      rw [saltedCBCMACPrfIdealLoop]
+      simp only [Option.map_some, ufToPrfOnline, bind_assoc]
+      exact prob_run_bind_le (B (a, some pair)) _ H fun
+        | .inl _ => by simp [pure_bind]
+        | .inr p => uf_ideal_inr a q B 0 p hiff _ (fun _ _ h => by simp [h]) fun _ => rfl
   | r' + 1, log, logPrf, st, hiff, hnone => by
-    have hcard : (Fintype.card (BitString m) : ℝ) = (2 ^ m : ℝ) := by simp [BitString]
     have hinl (p : BoundedMsg L m × State) :
         Pr[(match logPrf.lookup p.1 with
           | some t => saltedCBCMACPrfIdealLoop a (ufToPrfOnline q B) (r' + 1) logPrf
@@ -352,13 +317,6 @@ private theorem ufCma_ideal_le (a : Salt) (q : ℕ)
             (lookup_iff_cons_fresh hiff) (by simp)) (by positivity)).trans_eq ?_
         rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
           mul_div_cancel_left₀ _ (by positivity)]
-    have hinr (p : BoundedMsg L m × BitString m) :
-        Pr[(ProbOracleComp.sample ($ᵗ BitString m) >>= fun t =>
-          saltedCBCMACPrfIdealLoop a (ufToPrfOnline q B) (r' + 1) ((p.1, t) :: logPrf)
-            (some (.inr p.2, t))).run fun x => pure (H x)] ≤ 1 / (2 ^ m : ℝ) := by
-      simp only [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
-        Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, hcard]
-      simp [saltedCBCMACPrfIdealLoop, ufToPrfOnline, apply_ite ENNReal.toReal, one_div]
     cases st with
     | none =>
       rcases hnone rfl with ⟨rfl, hq⟩
@@ -369,11 +327,7 @@ private theorem ufCma_ideal_le (a : Salt) (q : ℕ)
           dsimp only
           rw [match_q_succ q r' _ _ hq, pure_bind]
           exact hinl p
-        | .inr p => by
-          dsimp only
-          cases hlk : logPrf.lookup p.1 with
-          | some t => exact absurd ((hiff p.1).mpr ⟨t, hlk⟩) (by simp)
-          | none => simpa only [pure_bind, hlk] using hinr p
+        | .inr p => uf_ideal_inr a q B (r' + 1) p hiff _ (fun _ _ h => by simp [h]) fun _ => rfl
     | some pair =>
       rw [saltedCBCMACPrfIdealLoop]
       simp only [Option.map_some, ufToPrfOnline, bind_assoc]
@@ -381,13 +335,7 @@ private theorem ufCma_ideal_le (a : Salt) (q : ℕ)
         | .inl p => by
           rw [pure_bind]
           exact hinl p
-        | .inr p => by
-          dsimp only
-          split_ifs with hmem
-          · simp
-          · cases hlk : logPrf.lookup p.1 with
-            | some t => exact absurd ((hiff p.1).mpr ⟨t, hlk⟩) hmem
-            | none => simpa only [pure_bind, hlk] using hinr p
+        | .inr p => uf_ideal_inr a q B (r' + 1) p hiff _ (fun _ _ h => by simp [h]) fun _ => rfl
 
 /-- **BF-ROM Salted CBC-MAC UF-CMA Bound.** Deduced from `bfrom_saltedCBCMAC_prf_le` by reducing
 a `q`-signing-query forgery adversary to a `(q + 1)`-query PRF distinguisher. -/
