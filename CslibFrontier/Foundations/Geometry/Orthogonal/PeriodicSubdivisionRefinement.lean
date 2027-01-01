@@ -144,8 +144,7 @@ theorem bendSubdivisionRefinement_gridSize (D : PeriodicDrawing G) (hG : G.IsWel
     (D.bendSubdivisionRefinement hG hd k m).gridSize = (m * k) * D.gridSize := by
   simp only [bendSubdivisionRefinement, dilate, bendSubdivisionDrawing_gridSize]
 
-/-- The assembled drawing multiplies every period offset by the combined dilation. -/
-theorem cellOffset_bendSubdivisionRefinement (D : PeriodicDrawing G)
+private theorem cellOffset_bendSubdivisionRefinement (D : PeriodicDrawing G)
     (hG : G.IsWellFormed) (hd : D.bendSubdivisionGraph.DegreeAtMost 4) (k m : ℕ)
     (z : Fin d → ℤ) : (D.bendSubdivisionRefinement hG hd k m).cellOffset z =
       (m * k) • D.bendSubdivisionDrawing.cellOffset z :=
