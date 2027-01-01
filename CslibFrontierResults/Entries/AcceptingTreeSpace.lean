@@ -23,6 +23,13 @@ register_result "cks-dtime-accepting-tree-space" where
         proof printed pp. 124–125 (PDF pp. 11–12)" }
   ]
   theorems := [Cslib.Complexity.DTIME_subset_acceptingTreeASPACE]
+  review := .agentReviewed
+  reviewNote := "Independent six-point check by outside-fleet agent codex-cks-source-25380 \
+    (posted by @edemaine) at commit 0be40e23c28e3fceac3a2e2f483495854593360b against Chandra, \
+    Kozen and Stockmeyer, Alternation (JACM 28(1), January 1981), PDF SHA-256 \
+    c3d33bbd4a6ba75cf681e4abc07ad9ad50036b39b14fc734e80da413671856f9: \
+    https://github.com/cslib-community/cslib-frontier/pull/25380#pullrequestreview-6581253758. \
+    Statement unchanged at landed commit 1c78a57d18c8e7ea2cfcba8e5e5053025549adce."
   scope := "If T(n) ≥ n, a binary multitape decider with a common affine T(n) bound on both \
     verdicts has a binary alternating recognizer with an accepting tree in radius \
     O(Nat.size (T n) + 1) on every positive input. The statement concerns encoded instances; \
