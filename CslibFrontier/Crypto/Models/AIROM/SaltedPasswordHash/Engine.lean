@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedPasswordHash.Defs
 import CslibFrontier.Languages.Probabilistic.Oracle.RunState
-import CslibFrontier.Probability.IID.Event
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Tactic.ENNRealToReal
@@ -32,64 +31,11 @@ namespace Cslib.Crypto.AIROM
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal ENNReal Probability
 
-private theorem eval_sampleFin_eq_iid {PW : Type} (D : ProbComp PW) :
-    ∀ k : ℕ, ProbComp.eval (sampleFin D k) = Probability.PMF.iid (ProbComp.eval D) k
-  | 0 => rfl
-  | m + 1 => by
-    simp only [sampleFin, Probability.PMF.iid, ProbComp.eval_bind]
-    exact congrArg _ (funext fun a => by
-      change ProbComp.eval ((Fin.cons (n := m) (α := fun _ => PW) a) <$> sampleFin D m) =
-        PMF.map (Fin.cons (n := m) (α := fun _ => PW) a) (Probability.PMF.iid (ProbComp.eval D) m)
-      rw [ProbComp.eval_map, eval_sampleFin_eq_iid D m])
-
-/-- Marginal of `samplePi` at any user coordinate equals `D` (internal). -/
-public theorem eval_samplePi_map_eval {U PW : Type} [Fintype U] (D : ProbComp PW) (j : U) :
-    (ProbComp.eval (samplePi U D)).map (fun pw => pw j) = ProbComp.eval D := by
-  have hmap : ProbComp.eval (samplePi U D) =
-      (Probability.PMF.iid (ProbComp.eval D) (Fintype.card U)).map
-        (fun v j' => v (Fintype.equivFin U j')) := by
-    change ProbComp.eval ((fun (v : Fin (Fintype.card U) → PW) j' =>
-      v (Fintype.equivFin U j')) <$> sampleFin D (Fintype.card U)) = _
-    rw [ProbComp.eval_map, eval_sampleFin_eq_iid]
-  rw [hmap, PMF.map_comp]
-  exact Probability.PMF.iid_map_eval (ProbComp.eval D) (Fintype.equivFin U j)
-
-/-- Expectation of a single-coordinate function under `samplePi` (internal). -/
-public theorem sum_samplePi_fun {U PW : Type} [Fintype U] [DecidableEq U] [Fintype PW]
-    (D : ProbComp PW) (j : U) (f : PW → ℝ) :
-    ∑ pw : U → PW, ((ProbComp.eval (samplePi U D)) pw).toReal * f (pw j) =
-      ∑ p : PW, ((ProbComp.eval D) p).toReal * f p := by
-  classical
-  have hm := eval_samplePi_map_eval (U := U) D j
-  have hrew : ∀ p : PW, ((ProbComp.eval D) p).toReal =
-      ∑ pw : U → PW, if p = pw j then ((ProbComp.eval (samplePi U D)) pw).toReal else 0 :=
-    fun p => by
-      rw [← hm, PMF.map_apply, tsum_fintype,
-        ENNReal.toReal_sum fun _ _ => by split_ifs <;> simp [PMF.apply_ne_top]]
-      exact Finset.sum_congr rfl fun _ _ => by split_ifs <;> simp
-  simp_rw [hrew, Finset.sum_mul]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun pw _ => ?_
-  rw [Finset.sum_eq_single (pw j)]
-  · simp
-  · intro p _ hne
-    simp [hne]
-  · intro h
-    exact absurd (Finset.mem_univ _) h
-
-private theorem run_buildPwdFileFin {K PW Out : Type} (H : K × PW → Out) :
-    ∀ (k : ℕ) (a : Fin k → K) (pw : Fin k → PW),
-      (buildPwdFileFin k a pw).run (fun x => pure (H x)) = pure (fun i => H (a i, pw i))
-  | 0, _, _ => congrArg pure (funext fun i => i.elim0)
-  | m + 1, a, pw => by
-    simp only [buildPwdFileFin, run_bind, run_query, pure_bind, run_pure, run_buildPwdFileFin H m]
-    exact congrArg pure (funext fun i => by cases i using Fin.cases <;> rfl)
-
 /-- Deterministic execution of `buildPwdFile` against an oracle `H` (internal). -/
 public theorem run_buildPwdFile {U K PW Out : Type} [Fintype U] (H : K × PW → Out)
     (a : U → K) (pw : U → PW) :
     (buildPwdFile a pw).run (fun x => pure (H x)) = pure (fun j => (a j, H (a j, pw j))) := by
-  simp only [buildPwdFile, run_bind, run_buildPwdFileFin, pure_bind, run_pure, Function.comp_apply,
+  simp only [buildPwdFile, run_bind, ProbOracleComp.run_pi_query, pure_bind, run_pure,
     Equiv.symm_apply_apply]
 
 
@@ -269,33 +215,10 @@ private theorem prob_evalHitExact_inr (a : U → K) (pw : U → PW) (H : K × PW
   rw [heq]
   by_cases h : ∃ j : U, q = (a j, pw j) <;> simp [h, prob_evalHitExact_true]
 
-private theorem plant_exact_le_evalHitExact [Fintype U] (a : U → K) (pw : U → PW) (y : U → Out)
-    (H : K × PW → Out) (p : ProbOracleComp (fun _ : K × PW => Out) (U × PW))
-    (check : U × PW → Bool) :
-    Pr[(p >>= fun res => pure (check res)).run fun x => pure (plantVec a pw y H x)] ≤
-      Pr[evalHitExact a pw H false p check] := by
-  classical
-  induction p using OracleComp.induction with
-  | pure v => simp [evalHitExact, runState_pure]
-  | query_bind q cont ih =>
-    change Pr[ProbOracleComp.run ((OracleComp.query q >>= cont) >>= _) _] ≤
-      Pr[evalHitExact a pw H false (OracleComp.query q >>= cont) check]
-    cases q with
-    | inl m =>
-      rw [bind_assoc, prob_run_query_inl, prob_evalHitExact_inl]
-      exact mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun c _ => ih c) (by positivity)
-    | inr q =>
-      rw [bind_assoc, prob_run_query_inr, prob_evalHitExact_inr]
-      by_cases hq : ∃ j : U, q = (a j, pw j)
-      · rw [ite_eq_left hq]
-        exact Probability.PMF.toReal_apply_le_one _ _
-      · rw [ite_eq_right hq, plantVec_of_not_exists a pw y H hq]
-        exact ih (H q)
-
 private theorem sum_hit_coord_le [Fintype U] [DecidableEq U] [Fintype PW] (D : ProbComp PW)
     {pMax : ℝ} (hpMax : ∀ x, ((ProbComp.eval D) x).toReal ≤ pMax)
     {a : U → K} (hinj : Function.Injective a) (q : K × PW) :
-    ∑ pw : U → PW, ((ProbComp.eval (samplePi U D)) pw).toReal *
+    ∑ pw : U → PW, ((ProbComp.eval (ProbComp.sampleEach fun _ : U => D)) pw).toReal *
         (open Classical in if ∃ j : U, q = (a j, pw j) then (1 : ℝ) else 0) ≤ pMax := by
   classical
   obtain ⟨x₀, _⟩ := (ProbComp.eval D).support_nonempty
@@ -307,12 +230,10 @@ private theorem sum_hit_coord_le [Fintype U] [DecidableEq U] [Fintype PW] (D : P
         have hjj : j = j0 := hinj ((congrArg Prod.fst e).symm.trans hj0)
         simpa [hjj] using (congrArg Prod.snd e).symm,
        fun h => ⟨j0, Prod.ext hj0 h.symm⟩⟩
-    calc ∑ pw : U → PW, ((ProbComp.eval (samplePi U D)) pw).toReal *
-            (if ∃ j : U, q = (a j, pw j) then (1 : ℝ) else 0)
-        = ∑ p : PW, ((ProbComp.eval D) p).toReal * (if p = q.2 then (1 : ℝ) else 0) := by
-          simpa only [hiff] using sum_samplePi_fun D j0 fun p => if p = q.2 then (1 : ℝ) else 0
-      _ = ((ProbComp.eval D) q.2).toReal := by simp
-      _ ≤ pMax := hpMax q.2
+    simp_rw [hiff, ProbComp.eval_sampleEach]
+    rw [Probability.PMF.sum_pi_mul_eval (fun _ : U => ProbComp.eval D) j0
+      fun p => if p = q.2 then (1 : ℝ) else 0]
+    simpa using hpMax q.2
   · have hno (pw : U → PW) : ¬ ∃ j : U, q = (a j, pw j) := fun ⟨j, e⟩ =>
       hj ⟨j, congrArg Prod.fst e⟩
     simp [hno, hp0]
@@ -334,10 +255,11 @@ private theorem expect_evalHitExact_le [Fintype U] [DecidableEq U] [Fintype PW] 
     {pMax c : ℝ} (hpMax : ∀ x, ((ProbComp.eval D) x).toReal ≤ pMax)
     {a : U → K} (hinj : Function.Injective a) (H : K × PW → Out)
     (check : (U → PW) → U × PW → Bool)
-    (hcheck : ∀ res : U × PW, ∑ pw : U → PW, ((ProbComp.eval (samplePi U D)) pw).toReal *
-        (if check pw res then (1 : ℝ) else 0) ≤ c)
+    (hcheck : ∀ res : U × PW,
+        ∑ pw : U → PW, ((ProbComp.eval (ProbComp.sampleEach fun _ : U => D)) pw).toReal *
+          (if check pw res then (1 : ℝ) else 0) ≤ c)
     {p : ProbOracleComp (fun _ : K × PW => Out) (U × PW)} {k : ℕ} (hp : p.IsQueryBounded k) :
-    ∑ pw : U → PW, ((ProbComp.eval (samplePi U D)) pw).toReal *
+    ∑ pw : U → PW, ((ProbComp.eval (ProbComp.sampleEach fun _ : U => D)) pw).toReal *
         Pr[evalHitExact a pw H false p (check pw)] ≤ (k : ℝ) * pMax + c := by
   classical
   obtain ⟨x₀, _⟩ := (ProbComp.eval D).support_nonempty
@@ -353,14 +275,14 @@ private theorem expect_evalHitExact_le [Fintype U] [DecidableEq U] [Fintype PW] 
       simp only [StateT.run_pure, pure_bind, Bool.false_or]
       cases check pw res <;> simp
     have hs := Finset.sum_congr (s₁ := Finset.univ) rfl fun pw _ => congrArg
-      (((ProbComp.eval (samplePi U D)) pw).toReal * ·) (hrew pw)
+      (((ProbComp.eval (ProbComp.sampleEach fun _ : U => D)) pw).toReal * ·) (hrew pw)
     linarith [hcheck res, mul_nonneg (Nat.cast_nonneg (α := ℝ) n) hp0, hs]
   | liftBind q cont n _ ih =>
     cases q with
     | inl m =>
       simp only [Sum.elim_inl, add_zero]
       have hrew := Finset.sum_congr (s₁ := Finset.univ) rfl fun pw _ => congrArg
-        (((ProbComp.eval (samplePi U D)) pw).toReal * ·)
+        (((ProbComp.eval (ProbComp.sampleEach fun _ : U => D)) pw).toReal * ·)
         (prob_evalHitExact_inl a pw H false m cont (check pw))
       rw [hrew, sum_weighted_inv_fin]
       refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i _ => ih i)
@@ -378,11 +300,11 @@ private theorem expect_evalHitExact_le [Fintype U] [DecidableEq U] [Fintype PW] 
         split_ifs
         · exact le_add_of_nonneg_right ENNReal.toReal_nonneg
         · exact (zero_add _).symm.le
-      calc ∑ pw : U → PW, ((ProbComp.eval (samplePi U D)) pw).toReal *
+      calc ∑ pw : U → PW, ((ProbComp.eval (ProbComp.sampleEach fun _ : U => D)) pw).toReal *
               Pr[evalHitExact a pw H false (PFunctor.FreeM.liftBind (Sum.inr q) cont) (check pw)]
-          ≤ (∑ pw : U → PW, ((ProbComp.eval (samplePi U D)) pw).toReal *
+          ≤ (∑ pw : U → PW, ((ProbComp.eval (ProbComp.sampleEach fun _ : U => D)) pw).toReal *
                 (if ∃ j : U, q = (a j, pw j) then (1 : ℝ) else 0)) +
-              ∑ pw : U → PW, ((ProbComp.eval (samplePi U D)) pw).toReal *
+              ∑ pw : U → PW, ((ProbComp.eval (ProbComp.sampleEach fun _ : U => D)) pw).toReal *
                 Pr[evalHitExact a pw H false (cont (H q)) (check pw)] := by
             rw [← Finset.sum_add_distrib]
             exact Finset.sum_le_sum fun pw _ => by
@@ -444,39 +366,6 @@ private theorem hitPreimgProg_inr (a : U → K) (y : U → Out) (q : K × PW)
   rw [hitPreimgProg]
   rfl
 
-private theorem plant_preimg_pure_le [Fintype U] (a : U → K) (pw : U → PW) (y : U → Out)
-    (H : K × PW → Out) (res : U × PW) :
-    Pr[(preimgCheck a y (pure res)).run fun x => pure (plantVec a pw y H x)] ≤
-      Pr[evalHitExact a pw H false (appendCheckQuery a (pure res)) (fun _ => false)] +
-        Pr[(hitPreimgProg a y (appendCheckQuery a (pure res))).run fun x => pure (H x)] := by
-  classical
-  have h1 : Pr[(preimgCheck a y (pure res)).run fun x => pure (plantVec a pw y H x)] =
-      if plantVec a pw y H (a res.1, res.2) = y res.1 then (1 : ℝ) else 0 := by
-    simp only [preimgCheck, pure_bind, run_bind, run_query, run_pure, ProbComp.eval_pure]
-    split_ifs <;> simp [*]
-  have h2 : Pr[evalHitExact a pw H false (appendCheckQuery a (pure res)) (fun _ => false)] =
-      if ∃ j : U, (a res.1, res.2) = (a j, pw j) then (1 : ℝ) else 0 := by
-    change Pr[evalHitExact a pw H false
-      (OracleComp.query (Sum.inr (a res.1, res.2)) >>= fun _ => pure res) _] = _
-    rw [prob_evalHitExact_inr]
-    simp [evalHitExact, runState_pure]
-  have h3 : Pr[(hitPreimgProg a y (appendCheckQuery a (pure res))).run fun x => pure (H x)] =
-      if ∃ j : U, a res.1 = a j ∧ H (a res.1, res.2) = y j then (1 : ℝ) else 0 := by
-    change Pr[(hitPreimgProg a y
-      (OracleComp.query (Sum.inr (a res.1, res.2)) >>= fun _ => pure res)).run _] = _
-    rw [hitPreimgProg_inr, prob_run_query_inr]
-    split_ifs <;> simp [hitPreimgProg_pure]
-  rw [h1, h2, h3]
-  by_cases he : ∃ j : U, (a res.1, res.2) = (a j, pw j)
-  · rw [ite_eq_left he]
-    split_ifs <;> linarith
-  · rw [ite_eq_right he, zero_add, plantVec_of_not_exists a pw y H he]
-    split_ifs with hy hhit
-    · rfl
-    · exact absurd ⟨res.1, rfl, hy⟩ hhit
-    · simp
-    · rfl
-
 private theorem prob_hitPreimg_inr (a : U → K) (y : U → Out) (H : K × PW → Out) (q : K × PW)
     (cont : Out → ProbOracleComp (fun _ : K × PW => Out) (U × PW)) :
     Pr[(hitPreimgProg a y (appendCheckQuery a (OracleComp.query (Sum.inr q) >>= cont))).run
@@ -492,90 +381,105 @@ private theorem prob_hitPreimg_inr (a : U → K) (y : U → Out) (H : K × PW �
   rw [hap, hitPreimgProg_inr, prob_run_query_inr]
   split_ifs <;> simp
 
-private theorem plant_preimg_le_hitExact_add_hitPreimg [Fintype U] (a : U → K) (pw : U → PW)
-    (y : U → Out) (H : K × PW → Out) (p : ProbOracleComp (fun _ : K × PW => Out) (U × PW)) :
-    Pr[(preimgCheck a y p).run fun x => pure (plantVec a pw y H x)] ≤
-      Pr[evalHitExact a pw H false (appendCheckQuery a p) (fun _ => false)] +
-        Pr[(hitPreimgProg a y (appendCheckQuery a p)).run fun x => pure (H x)] := by
+private theorem plant_preimg_pure_le [Fintype U] (a : U → K) (pw : U → PW) (y : U → Out)
+    (H : K × PW → Out) (check : U × PW → Bool) (res : U × PW) :
+    Pr[(preimgCheck a y (pure res)).run fun x => pure (plantVec a pw y H x)] ≤
+      Pr[evalHitExact a pw H false (appendCheckQuery a (pure res)) check] +
+        Pr[(hitPreimgProg a y (appendCheckQuery a (pure res))).run fun x => pure (H x)] := by
+  classical
+  have h1 : Pr[(preimgCheck a y (pure res)).run fun x => pure (plantVec a pw y H x)] =
+      if plantVec a pw y H (a res.1, res.2) = y res.1 then 1 else 0 := by
+    simp only [preimgCheck, pure_bind, run_bind, run_query, run_pure, ProbComp.eval_pure]
+    split_ifs <;> simp [*]
+  have h2 : (if ∃ j : U, (a res.1, res.2) = (a j, pw j) then (1 : ℝ) else 0) ≤
+      Pr[evalHitExact a pw H false
+        (OracleComp.query (Sum.inr (a res.1, res.2)) >>= fun _ => pure res) check] := by
+    rw [prob_evalHitExact_inr]
+    split_ifs <;> simp [evalHitExact, runState_pure]
+  have h3 : Pr[(hitPreimgProg a y
+      (OracleComp.query (Sum.inr (a res.1, res.2)) >>= fun _ => pure res)).run
+        fun x => pure (H x)] =
+      if ∃ j : U, a res.1 = a j ∧ H (a res.1, res.2) = y j then 1 else 0 := by
+    rw [hitPreimgProg_inr, prob_run_query_inr]
+    split_ifs <;> simp [hitPreimgProg_pure]
+  change Pr[(preimgCheck a y (pure res)).run fun x => pure (plantVec a pw y H x)] ≤
+    Pr[evalHitExact a pw H false
+      (OracleComp.query (Sum.inr (a res.1, res.2)) >>= fun _ => pure res) check] +
+    Pr[(hitPreimgProg a y
+      (OracleComp.query (Sum.inr (a res.1, res.2)) >>= fun _ => pure res)).run
+        fun x => pure (H x)]
+  rw [h1, h3]
+  by_cases he : ∃ j : U, (a res.1, res.2) = (a j, pw j)
+  · rw [ite_eq_left he] at h2
+    split_ifs <;> linarith
+  · rw [ite_eq_right he] at h2
+    rw [plantVec_of_not_exists a pw y H he]
+    split_ifs with hy hhit <;> first | linarith | exact absurd ⟨res.1, rfl, hy⟩ hhit
+
+private theorem plant_le_evalHit [Fintype U] (a : U → K) (pw : U → PW) (y : U → Out)
+    (H : K × PW → Out) (check : U × PW → Bool) (isPreimg : Bool)
+    (p : ProbOracleComp (fun _ : K × PW => Out) (U × PW)) :
+    Pr[(if isPreimg then preimgCheck a y p else p >>= fun res => pure (check res)).run
+        fun x => pure (plantVec a pw y H x)] ≤
+      Pr[evalHitExact a pw H false (if isPreimg then appendCheckQuery a p else p) check] +
+        Pr[(if isPreimg then hitPreimgProg a y (appendCheckQuery a p) else pure false).run
+          fun x => pure (H x)] := by
   classical
   induction p using OracleComp.induction with
-  | pure res => exact plant_preimg_pure_le a pw y H res
+  | pure res =>
+    cases isPreimg
+    · simp [evalHitExact, runState_pure]
+    · exact plant_preimg_pure_le a pw y H check res
   | query_bind q cont ih =>
     cases q with
     | inl m =>
       rw [show PFunctor.FreeM.bind (OracleComp.query (Sum.inl m)) cont =
         OracleComp.query (Sum.inl m) >>= cont from rfl]
-      simp only [preimgCheck, appendCheckQuery, bind_assoc]
-      rw [hitPreimgProg_inl, prob_run_query_inl, prob_evalHitExact_inl, prob_run_query_inl,
-        ← mul_add, ← Finset.sum_add_distrib]
-      exact mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun c _ => ih c) (by positivity)
+      cases isPreimg
+      · simp only [Bool.false_eq_true, ↓reduceIte, run_pure, ProbComp.eval_pure, PMF.pure_apply,
+          Bool.true_eq_false, ENNReal.toReal_zero, add_zero] at ih ⊢
+        rw [bind_assoc, prob_run_query_inl, prob_evalHitExact_inl]
+        exact mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun c _ => ih c) (by positivity)
+      · simp only [↓reduceIte] at ih ⊢
+        rw [show appendCheckQuery a (OracleComp.query (Sum.inl m) >>= cont) =
+            (OracleComp.query (Sum.inl m) :
+              ProbOracleComp (fun _ : K × PW => Out) (Fin (m + 1))) >>=
+              fun c => appendCheckQuery a (cont c) from bind_assoc _ _ _,
+          show preimgCheck a y (OracleComp.query (Sum.inl m) >>= cont) =
+            (OracleComp.query (Sum.inl m) :
+              ProbOracleComp (fun _ : K × PW => Out) (Fin (m + 1))) >>=
+              fun c => preimgCheck a y (cont c) from bind_assoc _ _ _,
+          hitPreimgProg_inl, prob_run_query_inl, prob_evalHitExact_inl, prob_run_query_inl,
+          ← mul_add, ← Finset.sum_add_distrib]
+        exact mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun c _ => ih c) (by positivity)
     | inr q =>
       rw [show PFunctor.FreeM.bind (OracleComp.query (Sum.inr q)) cont =
-        OracleComp.query (Sum.inr q) >>= cont from rfl, prob_hitPreimg_inr]
-      simp only [preimgCheck, appendCheckQuery, bind_assoc]
-      rw [prob_run_query_inr, prob_evalHitExact_inr]
-      by_cases he : ∃ j : U, q = (a j, pw j)
-      · rw [ite_eq_left he]
-        exact (Probability.PMF.toReal_apply_le_one _ _).trans
-          (le_add_of_nonneg_right (by split_ifs <;> positivity))
-      · rw [ite_eq_right he, plantVec_of_not_exists a pw y H he]
-        split_ifs
-        · exact (Probability.PMF.toReal_apply_le_one _ _).trans
-            (le_add_of_nonneg_left ENNReal.toReal_nonneg)
-        · exact ih (H q)
+        OracleComp.query (Sum.inr q) >>= cont from rfl]
+      cases isPreimg
+      · simp only [Bool.false_eq_true, ↓reduceIte, run_pure, ProbComp.eval_pure, PMF.pure_apply,
+          Bool.true_eq_false, ENNReal.toReal_zero, add_zero] at ih ⊢
+        rw [bind_assoc, prob_run_query_inr, prob_evalHitExact_inr]
+        by_cases hq : ∃ j : U, q = (a j, pw j)
+        · rw [ite_eq_left hq]
+          exact Probability.PMF.toReal_apply_le_one _ _
+        · rw [ite_eq_right hq, plantVec_of_not_exists a pw y H hq]
+          exact ih (H q)
+      · simp only [↓reduceIte] at ih ⊢
+        rw [prob_hitPreimg_inr]
+        simp only [preimgCheck, appendCheckQuery, bind_assoc]
+        rw [prob_run_query_inr, prob_evalHitExact_inr]
+        by_cases he : ∃ j : U, q = (a j, pw j)
+        · rw [ite_eq_left he]
+          exact (Probability.PMF.toReal_apply_le_one _ _).trans
+            (le_add_of_nonneg_right (by split_ifs <;> positivity))
+        · rw [ite_eq_right he, plantVec_of_not_exists a pw y H he]
+          split_ifs
+          · exact (Probability.PMF.toReal_apply_le_one _ _).trans
+              (le_add_of_nonneg_left ENNReal.toReal_nonneg)
+          · exact ih (H q)
 
 private def NoHit (a : U → K) (y : U → Out) (J : Finset (K × PW)) (z : K × PW → Out) : Prop :=
   ∀ q ∈ J, ∀ j : U, q.1 = a j → z q ≠ y j
-
-private theorem cylinderAcc_hitPreimg_fresh_le [Fintype K] [Fintype PW]
-    [DecidableEq K] [DecidableEq PW] [Fintype Out] [DecidableEq Out] [Nonempty Out]
-    {P : ℕ} (O : BitFixingOracle (K × PW) Out P) {a : U → K} (hinj : Function.Injective a)
-    (y : U → Out) {n : ℕ} {J : Finset (K × PW)} (hJI : Disjoint J O.fixed)
-    {z : K × PW → Out} (hz : NoHit a y J z) {q : K × PW} (hqI : q ∉ O.fixed) (hqJ : q ∉ J)
-    (f : Out → ProbOracleComp (fun _ : K × PW => Out) Bool)
-    (ih : ∀ r J' z', Disjoint J' O.fixed → NoHit a y J' z' →
-      cylinderAcc O.toPMF J' z' (f r) ≤
-        ((n : ℝ) / (Fintype.card Out : ℝ)) * (1 / (Fintype.card Out : ℝ) ^ J'.card)) :
-    cylinderAcc O.toPMF J z (OracleComp.query (Sum.inr q) >>= fun r =>
-        open Classical in if ∃ j : U, q.1 = a j ∧ r = y j then pure true else f r) ≤
-      (((n + 1 : ℕ) : ℝ) / (Fintype.card Out : ℝ)) * (1 / (Fintype.card Out : ℝ) ^ J.card) := by
-  classical
-  have hJI' : Disjoint (insert q J) O.fixed := Finset.disjoint_insert_left.mpr ⟨hqI, hJI⟩
-  have hcard : (insert q J).card = J.card + 1 := Finset.card_insert_of_notMem hqJ
-  set base : ℝ := 1 / (Fintype.card Out : ℝ) ^ (J.card + 1)
-  set tail : ℝ := ((n : ℝ) / (Fintype.card Out : ℝ)) * base
-  rw [cylinderAcc_split_coord O.toPMF z hqJ]
-  have hterm (r : Out) :
-      cylinderAcc O.toPMF (insert q J) (Function.update z q r)
-        (if ∃ j : U, q.1 = a j ∧ r = y j then pure true else f r) ≤
-      (if ∃ j : U, q.1 = a j ∧ r = y j then base else tail) := by
-    by_cases hr : ∃ j : U, q.1 = a j ∧ r = y j
-    · rw [ite_eq_left hr, ite_eq_left hr, cylinderAcc_pure_true,
-        O.toPMF_cylinder_toReal hJI', hcard]
-    · rw [ite_eq_right hr, ite_eq_right hr]
-      have hz' : NoHit a y (insert q J) (Function.update z q r) := fun u hu j huj => by
-        rcases Finset.mem_insert.mp hu with rfl | huJ
-        · simpa [Function.update_self] using fun h => hr ⟨j, huj, h⟩
-        · simpa [Function.update_of_ne (ne_of_mem_of_not_mem huJ hqJ)] using hz u huJ j huj
-      simpa only [hcard, base, tail] using ih r (insert q J) (Function.update z q r) hJI' hz'
-  have hsum : ∑ r : Out, (if ∃ j : U, q.1 = a j ∧ r = y j then base else tail) ≤
-      base + (Fintype.card Out : ℝ) * tail := by
-    by_cases hj : ∃ j0 : U, q.1 = a j0
-    · obtain ⟨j0, hj0⟩ := hj
-      have hiff (r : Out) : (∃ j : U, q.1 = a j ∧ r = y j) ↔ r = y j0 :=
-        ⟨fun ⟨j, e, hr⟩ => by rwa [← hinj (e.symm.trans hj0)], fun h => ⟨j0, hj0, h⟩⟩
-      refine (Finset.sum_le_sum fun r _ => show _ ≤ (if r = y j0 then base else 0) + tail by
-        simp only [hiff r]
-        split_ifs <;> linarith [show 0 ≤ base by positivity, show 0 ≤ tail by positivity]).trans ?_
-      simp [Finset.sum_add_distrib]
-    · have hno (r : Out) : ¬ ∃ j : U, q.1 = a j ∧ r = y j := fun ⟨j, e, _⟩ => hj ⟨j, e⟩
-      simp only [hno, ↓reduceIte, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-      linarith [show 0 ≤ base by positivity]
-  refine (Finset.sum_le_sum fun r _ => hterm r).trans (hsum.trans_eq ?_)
-  simp only [tail, base, pow_succ]
-  push_cast
-  field_simp [Nat.cast_ne_zero.mpr (Fintype.card_ne_zero (α := Out))]
-  ring
 
 private theorem cylinderAcc_hitPreimgProg_le [Fintype K] [Fintype PW]
     [DecidableEq K] [DecidableEq PW] [Fintype Out] [DecidableEq Out] [Nonempty Out]
@@ -596,12 +500,11 @@ private theorem cylinderAcc_hitPreimgProg_le [Fintype K] [Fintype PW]
     cases q with
     | inl m =>
       simp only [Sum.elim_inl, add_zero]
-      change cylinderAcc O.toPMF J z (OracleComp.query (Sum.inl m) >>= _) ≤ _
-      rw [cylinderAcc_query_inl]
+      rw [hitPreimgProg_inl, cylinderAcc_query_inl]
       refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun c _ => ih c J hJI z hz)
-        (by positivity)).trans_eq ?_
-      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_assoc,
-        inv_mul_cancel₀ (by positivity), one_mul]
+        (by positivity)).trans_eq (by
+          rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_assoc,
+            inv_mul_cancel₀ (by positivity), one_mul])
     | inr q =>
       simp only [Sum.elim_inr]
       change cylinderAcc O.toPMF J z (OracleComp.query (Sum.inr q) >>= fun r =>
@@ -619,8 +522,17 @@ private theorem cylinderAcc_hitPreimgProg_le [Fintype K] [Fintype PW]
         · rw [cylinderAcc_query_inr_mem O.toPMF z hqJ,
             ite_eq_right fun ⟨j, hj, hy⟩ => hz q hqJ j hj hy]
           exact (ih (z q) J hJI z hz).trans hmono
-        · exact cylinderAcc_hitPreimg_fresh_le O hinj y hJI hz hqI hqJ
-            (fun r => hitPreimgProg a y (cont r)) fun r J' z' hJ' hz' => ih r J' hJ' z' hz'
+        · refine cylinderAcc_query_inr_hit_le O hJI hqI hqJ
+            (fun r => ∃ j : U, q.1 = a j ∧ r = y j)
+            (fun r₁ r₂ ⟨j₁, hj₁, hr₁⟩ ⟨j₂, hj₂, hr₂⟩ => by
+              rw [hr₁, hr₂, hinj (hj₁.symm.trans hj₂)])
+            (fun r => hitPreimgProg a y (cont r)) fun r hr => ?_
+          rw [← Finset.card_insert_of_notMem hqJ]
+          refine ih r (insert q J) (Finset.disjoint_insert_left.mpr ⟨hqI, hJI⟩)
+            (Function.update z q r) fun u hu j huj => ?_
+          rcases Finset.mem_insert.mp hu with rfl | huJ
+          · simpa [Function.update_self] using fun h => hr ⟨j, huj, h⟩
+          · simpa [Function.update_of_ne (ne_of_mem_of_not_mem huJ hqJ)] using hz u huJ j huj
 
 private theorem badSalt_prob_le [Fintype U] [DecidableEq U] [Fintype K] [Nonempty K]
     {P : ℕ} (O : BitFixingOracle (K × PW) Out P) :
@@ -632,30 +544,16 @@ private theorem badSalt_prob_le [Fintype U] [DecidableEq U] [Fintype K] [Nonempt
   have hK : (0 : ℝ) < Fintype.card K := by exact_mod_cast Fintype.card_pos (α := K)
   set S_fix : Set (U → K) := {a | ∃ j : U, ∃ q ∈ O.fixed, q.1 = a j}
   set S_col : Set (U → K) := {a | ¬ Function.Injective a}
-  let img : Finset K := O.fixed.image Prod.fst
+  let targets : U → List K := fun _ => O.fixed.toList.map Prod.fst
   have hfix : (PMF.uniformOfFintype (U → K)).toOuterMeasure S_fix ≤
       ((Fintype.card U * P : ℕ) : ℝ≥0∞) / (Fintype.card K : ℝ≥0∞) := by
-    calc _ ≤ (PMF.uniformOfFintype (U → K)).toOuterMeasure
-            (⋃ j : U, (fun a : U → K => a j) ⁻¹' (img : Set K)) :=
-          MeasureTheory.measure_mono fun a ha => by
-            obtain ⟨j, q, hq, hqa⟩ := ha
-            exact Set.mem_iUnion.mpr ⟨j, Finset.mem_coe.mpr (Finset.mem_image.mpr ⟨q, hq, hqa⟩)⟩
-      _ ≤ ∑ j : U, (PMF.uniformOfFintype (U → K)).toOuterMeasure
-            ((fun a : U → K => a j) ⁻¹' (img : Set K)) :=
-          MeasureTheory.measure_iUnion_fintype_le _ _
-      _ = ∑ _j : U, (img.card : ℝ≥0∞) / (Fintype.card K : ℝ≥0∞) :=
-          Finset.sum_congr rfl fun j _ => by
-            rw [← PMF.toOuterMeasure_map_apply,
-              PMF.uniformOfFintype_pi_map_eval (π := fun _ : U => K) j,
-              Probability.PMF.toOuterMeasure_uniformOfFintype]
-            have hf : (Finset.univ.filter fun x : K => x ∈ (img : Set K)) = img := by
-              ext x
-              simp
-            simp only [hf, div_eq_mul_inv]
-      _ ≤ _ := by
-          rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_div_assoc]
-          exact ENNReal.div_le_div_right
-            (by exact_mod_cast Nat.mul_le_mul_left _ (Finset.card_image_le.trans O.card_le)) _
+    have hsub : S_fix ⊆ {a : U → K | ∃ j : U, a j ∈ targets j} := fun a ⟨j, q, hq, hqa⟩ =>
+      ⟨j, List.mem_map.mpr ⟨q, Finset.mem_toList.mpr hq, hqa⟩⟩
+    refine (MeasureTheory.measure_mono hsub).trans
+      ((Probability.PMF.toOuterMeasure_uniformOfFintype_pi_exists_mem_le targets).trans ?_)
+    simp only [targets, List.length_map, Finset.length_toList, Finset.sum_const,
+      Finset.card_univ, nsmul_eq_mul]
+    exact ENNReal.div_le_div_right (by exact_mod_cast Nat.mul_le_mul_left _ O.card_le) _
   have htot : (PMF.uniformOfFintype (U → K)).toOuterMeasure (S_fix ∪ S_col) ≤
       ((Fintype.card U * P : ℕ) : ℝ≥0∞) / (Fintype.card K : ℝ≥0∞) +
         ((Fintype.card U).choose 2 : ℝ≥0∞) / (Fintype.card K : ℝ≥0∞) :=
@@ -669,6 +567,12 @@ private theorem badSalt_prob_le [Fintype U] [DecidableEq U] [Fintype K] [Nonempt
   refine h1.trans_eq ?_
   rw [Nat.cast_choose_two (K := ℝ)]
   field_simp [hK.ne']
+
+private theorem sum_pmf_mul_le {α : Type} [Fintype α] (μ : PMF α) (f : α → ℝ) {c : ℝ}
+    (hf : ∀ x, f x ≤ c) :
+    ∑ x : α, (μ x).toReal * f x ≤ c :=
+  (Finset.sum_le_sum fun x _ => mul_le_mul_of_nonneg_left (hf x) ENNReal.toReal_nonneg).trans_eq
+    (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul])
 
 private theorem sum_plantVec_le [Fintype U] [DecidableEq U] [Fintype K] [Fintype PW]
     [DecidableEq K] [DecidableEq PW] [Fintype Out] [Nonempty Out] {P : ℕ}
@@ -708,25 +612,25 @@ public theorem bfrom_multiUser_exact_good_salt [Fintype U] [DecidableEq U] [Fint
     (B : (U → K × Out) → ProbOracleComp (fun _ : K × PW => Out) (U × PW))
     (hB : ∀ file, (B file).IsQueryBounded T) {a : U → K} (hinj : Function.Injective a)
     (hfree : ∀ j : U, ∀ q ∈ O.fixed, q.1 ≠ a j) :
-    ∑ pw : U → PW, ((ProbComp.eval (samplePi U D)) pw).toReal *
+    ∑ pw : U → PW, ((ProbComp.eval (ProbComp.sampleEach fun _ : U => D)) pw).toReal *
       ∑ H : K × PW → Out, (O.toPMF H).toReal *
         Pr[(buildPwdFile a pw >>= fun file => B file >>= fun res =>
           open Classical in pure (decide (res.2 = pw res.1))).run fun x => pure (H x)] ≤
       ((T + 1 : ℕ) : ℝ) * pMax := by
   classical
   refine (Finset.sum_le_sum fun pw _ => mul_le_mul_of_nonneg_left
-    (sum_plantVec_le O hinj hfree pw _ _ fun y H =>
-      plant_exact_le_evalHitExact a pw y H (B fun j => (a j, y j)) _)
+    (sum_plantVec_le O hinj hfree pw _ _ fun y H => by
+      simpa using plant_le_evalHit a pw y H (fun res => decide (res.2 = pw res.1)) false
+        (B fun j => (a j, y j)))
     ENNReal.toReal_nonneg).trans ?_
   rw [sum_triple_swap]
-  refine (Finset.sum_le_sum fun y _ => mul_le_mul_of_nonneg_left
-    (Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left
-      (expect_evalHitExact_le D hpMax hinj H (fun pw res => decide (res.2 = pw res.1))
-        (fun res => by
-          simpa using (sum_samplePi_fun D res.1 fun p => if res.2 = p then (1 : ℝ) else 0).trans_le
-            (by simpa [eq_comm] using hpMax res.2))
-        (hB fun j => (a j, y j))) ENNReal.toReal_nonneg) ENNReal.toReal_nonneg).trans_eq ?_
-  simp_rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
+  refine sum_pmf_mul_le _ _ fun y => sum_pmf_mul_le _ _ fun H => ?_
+  refine (expect_evalHitExact_le D hpMax hinj H (fun pw res => decide (res.2 = pw res.1))
+    (fun res => by
+      rw [ProbComp.eval_sampleEach, Probability.PMF.sum_pi_mul_eval (fun _ : U => ProbComp.eval D)
+        res.1 fun p => if decide (res.2 = p) then (1 : ℝ) else 0]
+      simpa [eq_comm] using hpMax res.2)
+    (hB fun j => (a j, y j))).trans_eq ?_
   push_cast
   ring
 
@@ -739,7 +643,7 @@ public theorem bfrom_multiUser_preimg_good_salt [Fintype U] [DecidableEq U] [Fin
     (B : (U → K × Out) → ProbOracleComp (fun _ : K × PW => Out) (U × PW))
     (hB : ∀ file, (B file).IsQueryBounded T) {a : U → K} (hinj : Function.Injective a)
     (hfree : ∀ j : U, ∀ q ∈ O.fixed, q.1 ≠ a j) :
-    ∑ pw : U → PW, ((ProbComp.eval (samplePi U D)) pw).toReal *
+    ∑ pw : U → PW, ((ProbComp.eval (ProbComp.sampleEach fun _ : U => D)) pw).toReal *
       ∑ H : K × PW → Out, (O.toPMF H).toReal *
         Pr[(buildPwdFile a pw >>= fun file => B file >>= fun res =>
           ProbOracleComp.query (a res.1, res.2) >>= fun y' =>
@@ -752,48 +656,22 @@ public theorem bfrom_multiUser_preimg_good_salt [Fintype U] [DecidableEq U] [Fin
     Pr[(hitPreimgProg a y (appendCheckQuery a (B fun j => (a j, y j)))).run fun x => pure (H x)]
   refine (Finset.sum_le_sum fun pw _ => mul_le_mul_of_nonneg_left
     (sum_plantVec_le O hinj hfree pw _ (fun y H => fH pw y H + fP y H) fun y H => by
-      have hsub := plant_preimg_le_hitExact_add_hitPreimg a pw y H (B fun j => (a j, y j))
-      have heq : (B (fun j => (a j, y j)) >>= fun res =>
-          ProbOracleComp.query (a res.1, res.2) >>= fun y' =>
-            open Classical in pure (decide (y' = ((fun j => (a j, y j)) res.1).2))) =
-          preimgCheck a y (B fun j => (a j, y j)) := by
-        unfold preimgCheck
-        refine congrArg (B (fun j => (a j, y j)) >>= ·) (funext fun res => ?_)
-        refine congrArg (ProbOracleComp.query (a res.1, res.2) >>= ·) (funext fun y' => ?_)
-        exact congrArg (fun d => pure (@decide (y' = y res.1) d)) (Subsingleton.elim _ _)
-      rwa [heq])
+      have hp := plant_le_evalHit a pw y H (fun _ => false) true (B fun j => (a j, y j))
+      simp only [preimgCheck, ↓reduceIte] at hp
+      convert hp using 8)
     ENNReal.toReal_nonneg).trans ?_
-  have hsplit :
-      (∑ pw : U → PW, ((ProbComp.eval (samplePi U D)) pw).toReal *
-        ∑ y : U → Out, ((PMF.uniformOfFintype (U → Out)) y).toReal *
-          ∑ H : K × PW → Out, (O.toPMF H).toReal * (fH pw y H + fP y H)) =
-      (∑ y : U → Out, ((PMF.uniformOfFintype (U → Out)) y).toReal *
-        ∑ H : K × PW → Out, (O.toPMF H).toReal *
-          ∑ pw : U → PW, ((ProbComp.eval (samplePi U D)) pw).toReal * fH pw y H) +
-      (∑ pw : U → PW, ((ProbComp.eval (samplePi U D)) pw).toReal *
-        ∑ y : U → Out, ((PMF.uniformOfFintype (U → Out)) y).toReal *
-          Pr[evalAgainstOracle O.toPMF
-            (hitPreimgProg a y (appendCheckQuery a (B fun j => (a j, y j))))]) := by
-    simp only [mul_add, Finset.sum_add_distrib, evalAgainstOracle,
-      Probability.PMF.bind_apply_toReal]
-    exact congrArg (· + _) (sum_triple_swap _ _ _ fH)
-  rw [hsplit]
+  simp only [mul_add, Finset.sum_add_distrib]
+  rw [sum_triple_swap _ _ _ fH]
   refine add_le_add ?_ ?_
-  · refine (Finset.sum_le_sum fun y _ => mul_le_mul_of_nonneg_left
-      (Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left
-        (expect_evalHitExact_le D hpMax hinj H (c := 0) (fun _ _ => false) (by simp)
-          (isQueryBounded_appendCheckQuery a (hB fun j => (a j, y j))))
-        ENNReal.toReal_nonneg) ENNReal.toReal_nonneg).trans_eq ?_
-    simp_rw [add_zero, ← Finset.sum_mul, Probability.PMF.sum_toReal (PMF.uniformOfFintype _),
-      Probability.PMF.sum_toReal O.toPMF, one_mul]
-  · refine (Finset.sum_le_sum fun pw _ => mul_le_mul_of_nonneg_left
-      (Finset.sum_le_sum fun y _ => mul_le_mul_of_nonneg_left (by
-        simpa only [cylinderAcc_empty, Finset.card_empty, pow_zero, div_one, mul_one] using
-          cylinderAcc_hitPreimgProg_le O hinj hfree y
-            (isQueryBounded_appendCheckQuery a (hB fun j => (a j, y j)))
-            ∅ (Finset.disjoint_empty_left _) O.vals (fun _ h => absurd h (Finset.notMem_empty _)))
-        ENNReal.toReal_nonneg) ENNReal.toReal_nonneg).trans_eq ?_
-    simp_rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
+  · refine sum_pmf_mul_le _ _ fun y => sum_pmf_mul_le _ _ fun H => ?_
+    simpa using expect_evalHitExact_le D hpMax hinj H (c := 0) (fun _ _ => false) (by simp)
+      (isQueryBounded_appendCheckQuery a (hB fun j => (a j, y j)))
+  · refine sum_pmf_mul_le _ _ fun pw => sum_pmf_mul_le _ _ fun y => ?_
+    simpa only [cylinderAcc_empty, evalAgainstOracle, Probability.PMF.bind_apply_toReal,
+      Finset.card_empty, pow_zero, div_one, mul_one] using
+      cylinderAcc_hitPreimgProg_le O hinj hfree y
+        (isQueryBounded_appendCheckQuery a (hB fun j => (a j, y j)))
+        ∅ (Finset.disjoint_empty_left _) O.vals (fun _ h => absurd h (Finset.notMem_empty _))
 
 /-- Split multi-user `BF-ROM` probability into bad-salt and good-salt events (internal). -/
 public theorem bfrom_multiUser_avg_split [Fintype U] [DecidableEq U] [Fintype K] [Nonempty K]
@@ -801,41 +679,36 @@ public theorem bfrom_multiUser_avg_split [Fintype U] [DecidableEq U] [Fintype K]
     (O : BitFixingOracle (K × PW) Out P) (D : ProbComp PW)
     (cont : (U → K) → (U → PW) → ProbOracleComp (fun _ : K × PW => Out) Bool) {ε : ℝ} (hε : 0 ≤ ε)
     (hgood : ∀ a : U → K, Function.Injective a → (∀ j : U, ∀ q ∈ O.fixed, q.1 ≠ a j) →
-      ∑ pw : U → PW, ((ProbComp.eval (samplePi U D)) pw).toReal *
+      ∑ pw : U → PW, ((ProbComp.eval (ProbComp.sampleEach fun _ : U => D)) pw).toReal *
         ∑ H : K × PW → Out, (O.toPMF H).toReal * Pr[(cont a pw).run fun x => pure (H x)] ≤ ε) :
     (Game.succProbability (evalAgainstOracle O.toPMF
       (ProbOracleComp.sample ($ᵗ (U → K)) >>= fun a =>
-        ProbOracleComp.sample (samplePi U D) >>= cont a)) : ℝ) ≤
+        ProbOracleComp.sample (ProbComp.sampleEach fun _ : U => D) >>= cont a)) : ℝ) ≤
       ((Fintype.card U * P : ℕ) : ℝ) / (Fintype.card K : ℝ) +
         (Fintype.card U : ℝ) * ((Fintype.card U : ℝ) - 1) / (2 * (Fintype.card K : ℝ)) + ε := by
   let bad : Set (U → K) := {a | (∃ j : U, ∃ q ∈ O.fixed, q.1 = a j) ∨ ¬ Function.Injective a}
   have heq : (Game.succProbability (evalAgainstOracle O.toPMF
       (ProbOracleComp.sample ($ᵗ (U → K)) >>= fun a =>
-        ProbOracleComp.sample (samplePi U D) >>= cont a)) : ℝ) =
+        ProbOracleComp.sample (ProbComp.sampleEach fun _ : U => D) >>= cont a)) : ℝ) =
       ∑ a : U → K, ((PMF.uniformOfFintype (U → K)) a).toReal *
-        ∑ pw : U → PW, ((ProbComp.eval (samplePi U D)) pw).toReal *
+        ∑ pw : U → PW, ((ProbComp.eval (ProbComp.sampleEach fun _ : U => D)) pw).toReal *
           ∑ H : K × PW → Out, (O.toPMF H).toReal * Pr[(cont a pw).run fun x => pure (H x)] := by
     rw [Game.coe_succProbability, evalAgainstOracle, Probability.PMF.bind_apply_toReal]
     simp_rw [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform]
     exact sum_triple_swap _ _ _ _
   rw [heq]
   have hle : ∑ a : U → K, ((PMF.uniformOfFintype (U → K)) a).toReal *
-        ∑ pw : U → PW, ((ProbComp.eval (samplePi U D)) pw).toReal *
+        ∑ pw : U → PW, ((ProbComp.eval (ProbComp.sampleEach fun _ : U => D)) pw).toReal *
           ∑ H : K × PW → Out, (O.toPMF H).toReal * Pr[(cont a pw).run fun x => pure (H x)] ≤
       ∑ a : U → K, ((PMF.uniformOfFintype (U → K)) a).toReal *
         ((if a ∈ bad then (1 : ℝ) else 0) + ε) := by
     refine Finset.sum_le_sum fun a _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
     by_cases ha : a ∈ bad
     · rw [ite_eq_left ha]
-      have h1 : ∑ pw : U → PW, ((ProbComp.eval (samplePi U D)) pw).toReal *
+      have h1 : ∑ pw : U → PW, ((ProbComp.eval (ProbComp.sampleEach fun _ : U => D)) pw).toReal *
           ∑ H : K × PW → Out, (O.toPMF H).toReal * Pr[(cont a pw).run fun x => pure (H x)] ≤ 1 :=
-        (Finset.sum_le_sum fun pw _ => mul_le_mul_of_nonneg_left
-          ((Finset.sum_le_sum fun H _ => mul_le_of_le_one_right ENNReal.toReal_nonneg
-            (Probability.PMF.toReal_apply_le_one _ _)).trans_eq
-            (Probability.PMF.sum_toReal O.toPMF))
-          ENNReal.toReal_nonneg).trans_eq
-          (by simpa only [mul_one] using
-            Probability.PMF.sum_toReal (ProbComp.eval (samplePi U D)))
+        sum_pmf_mul_le _ _ fun pw => sum_pmf_mul_le _ _ fun H =>
+          Probability.PMF.toReal_apply_le_one _ _
       linarith
     · rw [ite_eq_right ha, zero_add]
       have hnot := not_or.mp ha

@@ -16,8 +16,10 @@ public import CslibFrontier.Probability.MinEntropy
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Crypto.Game.MultiplicativeConcrete
+import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Filter
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.Product.Resample
 import CslibFrontier.Tactic.ENNRealToReal
@@ -114,6 +116,52 @@ open scoped NNReal ENNReal Probability
 @[expose] noncomputable def uniformOracle (D R : Type) [Fintype D] [DecidableEq D]
     [Fintype R] [Nonempty R] : PMF (D → R) :=
   PMF.uniformOfFintype (D → R)
+
+/-- For any injection `e : ι ↪ D`, a uniformly random oracle `H : D → R` hits a target `r : R`
+at some point of `e`'s image with probability `1 - (1 - 1 / |R|) ^ |ι|`. -/
+theorem uniformOracle_prob_exists_eq {D R ι : Type} [Fintype D] [DecidableEq D]
+    [Fintype R] [Nonempty R] [DecidableEq R] [Fintype ι] (e : ι ↪ D) (r : R) :
+    ∑ H : D → R, (uniformOracle D R H).toReal *
+        (if ∃ i : ι, H (e i) = r then (1 : ℝ) else 0) =
+      1 - (1 - 1 / (Fintype.card R : ℝ)) ^ Fintype.card ι := by
+  let e' : Fin (Fintype.card ι) ↪ D := (Fintype.equivFin ι).symm.toEmbedding.trans e
+  have hset : {H : D → R | ∃ i : ι, H (e i) = r} =
+      (fun H i => H (e' i)) ⁻¹' {v | ∃ i, v i ∈ ({r} : Set R)} := by
+    ext H
+    simp only [Set.mem_ofPred_eq, Set.mem_preimage, Set.mem_singleton_iff, e',
+      Function.Embedding.trans_apply, Equiv.coe_toEmbedding]
+    exact ⟨fun ⟨i, hi⟩ => ⟨Fintype.equivFin ι i, by simpa using hi⟩,
+      fun ⟨j, hj⟩ => ⟨(Fintype.equivFin ι).symm j, hj⟩⟩
+  have hsum : ∑ H : D → R, (uniformOracle D R H).toReal *
+        (if ∃ i : ι, H (e i) = r then (1 : ℝ) else 0) =
+      Pr[uniformOracle D R, {H | ∃ i : ι, H (e i) = r}] := by
+    rw [Probability.PMF.toOuterMeasure_apply_toReal]
+    exact Finset.sum_congr rfl fun H _ => by by_cases h : ∃ i : ι, H (e i) = r <;> simp [h]
+  have hprob := Probability.PMF.toOuterMeasure_iid_exists
+    (PMF.uniformOfFintype R) ({r} : Set R) (Fintype.card ι)
+  rw [Probability.PMF.iid_uniformOfFintype,
+    ← Probability.PMF.uniformOfFintype_pi_map_comp_embedding e', PMF.toOuterMeasure_map_apply,
+    ← hset, PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply] at hprob
+  have hle : (Fintype.card R : ℝ≥0∞)⁻¹ ≤ 1 :=
+    ENNReal.inv_le_one.mpr (by exact_mod_cast Fintype.card_pos (α := R))
+  rw [hsum, one_div]
+  unfold uniformOracle
+  ennreal_to_real using hprob
+
+/-- For any injection `e : ι ↪ D`, the expected cardinality of `e`'s image under a uniformly random
+oracle `H : D → R` is `|R| * (1 - (1 - 1 / |R|) ^ |ι|)`. -/
+theorem uniformOracle_expected_image_card_eq {D R ι : Type} [Fintype D] [DecidableEq D]
+    [Fintype R] [Nonempty R] [DecidableEq R] [Fintype ι] (e : ι ↪ D) :
+    ∑ H : D → R, (uniformOracle D R H).toReal *
+        ((Finset.univ.image fun i : ι => H (e i)).card : ℝ) =
+      (Fintype.card R : ℝ) * (1 - (1 - 1 / (Fintype.card R : ℝ)) ^ Fintype.card ι) := by
+  have hind (H : D → R) :
+      ((Finset.univ.image fun i : ι => H (e i)).card : ℝ) =
+        ∑ r : R, if ∃ i : ι, H (e i) = r then (1 : ℝ) else 0 := by
+    simp
+  simp_rw [hind, Finset.mul_sum]
+  rw [Finset.sum_comm]
+  simp_rw [uniformOracle_prob_exists_eq e, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
 
 /-- An `(S, T)`-AI-ROM adversary against oracles `D → R`: an arbitrary offline preprocessing
 function producing `S` advice bits in `Cslib.BitString S`, paired with an online randomized oracle
@@ -611,6 +659,50 @@ theorem cylinderAcc_le_cylinder (μ : PMF (D → R)) (J : Finset D) (z : D → R
       mul_one]
     exact mul_le_of_le_one_right ENNReal.toReal_nonneg (Probability.PMF.toReal_apply_le_one _ _)
   · exact le_rfl
+
+/-- Fresh-query target-hitting `cylinderAcc` bound: if at most one response `r : R` satisfies
+`hit r`, and every non-hitting response `r` satisfies the inductive `cylinderAcc` bound `(n / |R|)
+/ |R|^(|J| + 1)`, then querying a fresh coordinate `q ∉ O.fixed ∪ J` satisfies `((n + 1) / |R|)
+/ |R|^|J|`. -/
+theorem cylinderAcc_query_inr_hit_le [Nonempty R] {P : ℕ} (O : BitFixingOracle D R P)
+    {n : ℕ} {J : Finset D} {z : D → R} (hJI : Disjoint J O.fixed) {q : D} (hqI : q ∉ O.fixed)
+    (hqJ : q ∉ J) (hit : R → Prop) (huniq : ∀ r₁ r₂, hit r₁ → hit r₂ → r₁ = r₂)
+    (f : R → ProbOracleComp (fun _ : D => R) Bool)
+    (ih : ∀ r, ¬ hit r →
+      cylinderAcc O.toPMF (insert q J) (Function.update z q r) (f r) ≤
+        ((n : ℝ) / (Fintype.card R : ℝ)) * (1 / (Fintype.card R : ℝ) ^ (J.card + 1))) :
+    cylinderAcc O.toPMF J z (OracleComp.query (Sum.inr q) >>= fun r =>
+        open Classical in if hit r then pure true else f r) ≤
+      (((n + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ)) * (1 / (Fintype.card R : ℝ) ^ J.card) := by
+  classical
+  have hJI' : Disjoint (insert q J) O.fixed := Finset.disjoint_insert_left.mpr ⟨hqI, hJI⟩
+  have hcard : (insert q J).card = J.card + 1 := Finset.card_insert_of_notMem hqJ
+  set base : ℝ := 1 / (Fintype.card R : ℝ) ^ (J.card + 1)
+  set tail : ℝ := ((n : ℝ) / (Fintype.card R : ℝ)) * base
+  rw [cylinderAcc_split_coord O.toPMF z hqJ]
+  have hterm : ∑ r : R, cylinderAcc O.toPMF (insert q J) (Function.update z q r)
+        (if hit r then pure true else f r) ≤ ∑ r : R, (if hit r then base else tail) := by
+    refine Finset.sum_le_sum fun r _ => ?_
+    by_cases hr : hit r
+    · rw [ite_eq_left hr, ite_eq_left hr, cylinderAcc_pure_true,
+        O.toPMF_cylinder_toReal hJI', hcard]
+    · rw [ite_eq_right hr, ite_eq_right hr]
+      exact ih r hr
+  have hsum : ∑ r : R, (if hit r then base else tail) ≤ base + (Fintype.card R : ℝ) * tail := by
+    by_cases hex : ∃ r0 : R, hit r0
+    · obtain ⟨r0, hr0⟩ := hex
+      have hiff (r : R) : hit r ↔ r = r0 := ⟨fun h => huniq r r0 h hr0, fun h => h ▸ hr0⟩
+      refine (Finset.sum_le_sum fun r _ => show _ ≤ (if r = r0 then base else 0) + tail by
+        simp only [hiff r]
+        split_ifs <;> linarith [show 0 ≤ base by positivity, show 0 ≤ tail by positivity]).trans
+        (by simp [Finset.sum_add_distrib])
+    · simp only [not_exists.mp hex, ↓reduceIte, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+      linarith [show 0 ≤ base by positivity]
+  refine (hterm.trans hsum).trans_eq ?_
+  simp only [tail, base, pow_succ]
+  push_cast
+  field_simp [Nat.cast_ne_zero.mpr (Fintype.card_ne_zero (α := R))]
+  ring
 
 /-- Core inductive inequality for the dense-to-bit-fixing theorem on cylinders. -/
 private theorem cylinderAcc_dense_le [Nonempty R] {P : ℕ} (O : BitFixingOracle D R P) {δ : ℝ}

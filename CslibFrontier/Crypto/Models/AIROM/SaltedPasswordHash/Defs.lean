@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
+public import CslibFrontier.Languages.Probabilistic.SampleEach
+import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 
 /-!
 # Salted Password Hashing Games in `BF-ROM` and `AI-ROM`
@@ -19,8 +21,7 @@ hash-preimage cracking.
 
 ## Main definitions
 
-* `Cslib.Crypto.AIROM.sampleFin`, `Cslib.Crypto.AIROM.samplePi`,
-  `Cslib.Crypto.AIROM.buildPwdFileFin`, `Cslib.Crypto.AIROM.buildPwdFile`.
+* `Cslib.Crypto.AIROM.buildPwdFile`.
 * `Cslib.Crypto.AIROM.saltedMultiUserPwdExp`, `Cslib.Crypto.AIROM.saltedMultiUserPwdGame`,
   `Cslib.Crypto.AIROM.saltedMultiUserPwdPreimgExp`,
   `Cslib.Crypto.AIROM.saltedMultiUserPwdPreimgGame`.
@@ -39,54 +40,20 @@ namespace Cslib.Crypto.AIROM
 
 open Cslib.Probability Cslib.ProbOracleComp
 
-/-! ### Password Sampling and Password-File Construction -/
-
-/-- Sample `k` independent draws from `D : ProbComp PW` as a vector `Fin k -> PW`. -/
-@[expose] public def sampleFin {PW : Type} (D : ProbComp PW) : (k : ℕ) → ProbComp (Fin k → PW)
-  | 0 => pure Fin.elim0
-  | m + 1 => D >>= fun x => (sampleFin D m).map (Fin.cons x)
-
-/-- Sample independent passwords for all users in `U` from `D : ProbComp PW`. -/
-@[expose] public noncomputable def samplePi (U : Type) [Fintype U] {PW : Type} (D : ProbComp PW) :
-    ProbComp (U → PW) :=
-  (sampleFin D (Fintype.card U)).map fun v j => v (Fintype.equivFin U j)
-
-/-- Query `H (a i, pw i)` for all `i : Fin k` and return the resulting hash vector. -/
-@[expose] public noncomputable def buildPwdFileFin {K PW Out : Type} :
-    (k : ℕ) → (Fin k → K) → (Fin k → PW) →
-      ProbOracleComp (fun _ : K × PW => Out) (Fin k → Out)
-  | 0, _, _ => pure Fin.elim0
-  | m + 1, a, pw => do
-    let y0 ← ProbOracleComp.query (a 0, pw 0)
-    let rest ← buildPwdFileFin m (fun i => a i.succ) (fun i => pw i.succ)
-    return Fin.cons y0 rest
+/-! ### Password-File Construction -/
 
 /-- Construct the public salted password file `j |-> (a j, H (a j, pw j))` in `|U|` queries. -/
 @[expose] public noncomputable def buildPwdFile {U K PW Out : Type} [Fintype U]
     (a : U → K) (pw : U → PW) : ProbOracleComp (fun _ : K × PW => Out) (U → K × Out) := do
   let e := Fintype.equivFin U
-  let ys ← buildPwdFileFin (Fintype.card U) (a ∘ e.symm) (pw ∘ e.symm)
+  let ys ← OracleComp.pi fun i => ProbOracleComp.query (a (e.symm i), pw (e.symm i))
   return fun j => (a j, ys (e j))
-
-
-private theorem isQueryBounded_buildPwdFileFin {K PW Out : Type} :
-    ∀ (k : ℕ) (a : Fin k → K) (pw : Fin k → PW),
-      (buildPwdFileFin (Out := Out) k a pw).IsQueryBounded k
-  | 0, _, _ => .pure Fin.elim0 0
-  | m + 1, a, pw => by
-    unfold buildPwdFileFin
-    have hrest (y0 : Out) :
-        (buildPwdFileFin m (fun i => a i.succ) (fun i => pw i.succ) >>=
-          fun rest => pure (Fin.cons (n := m) (α := fun _ => Out) y0 rest)).IsQueryBounded m :=
-      ((isQueryBounded_buildPwdFileFin m _ _).bind (m := 0) fun _ =>
-        .pure _ 0).mono (by omega)
-    have hq : (ProbOracleComp.query (spec := fun _ : K × PW => Out) (a 0, pw 0)).IsQueryBounded 1 :=
-      IsQueryBounded.query (a 0, pw 0)
-    exact (hq.bind (m := m) hrest).mono (by omega)
 
 private theorem isQueryBounded_buildPwdFile {U K PW Out : Type} [Fintype U]
     (a : U → K) (pw : U → PW) : (buildPwdFile (Out := Out) a pw).IsQueryBounded (Fintype.card U) :=
-  ((isQueryBounded_buildPwdFileFin _ _ _).bind fun _ => .pure _ 0).mono (by rw [Nat.add_zero])
+  ((ProbOracleComp.isQueryBounded_pi_query fun i : Fin (Fintype.card U) =>
+      (a ((Fintype.equivFin U).symm i), pw ((Fintype.equivFin U).symm i))).bind
+    fun _ => .pure _ 0).mono (by rw [Nat.add_zero])
 
 
 /-! ### Multi-User and Single-User Salted Password Hashing Games -/
@@ -100,7 +67,7 @@ iff `B` outputs `(j*, pw*)` with `pw* = pw j*`. -/
     ProbOracleComp (fun _ : K × PW => Out) Bool :=
   open scoped Classical in do
     let a ← ProbOracleComp.sample ($ᵗ (U → K))
-    let pw ← ProbOracleComp.sample (samplePi U D)
+    let pw ← ProbOracleComp.sample (ProbComp.sampleEach fun _ : U => D)
     let file ← buildPwdFile a pw
     let res ← B file
     return decide (res.2 = pw res.1)
@@ -113,7 +80,7 @@ iff `B` outputs `(j*, pw*)` with `pw* = pw j*`. -/
     ProbOracleComp (fun _ : K × PW => Out) Bool :=
   open scoped Classical in do
     let a ← ProbOracleComp.sample ($ᵗ (U → K))
-    let pw ← ProbOracleComp.sample (samplePi U D)
+    let pw ← ProbOracleComp.sample (ProbComp.sampleEach fun _ : U => D)
     let file ← buildPwdFile a pw
     let res ← B file
     let y' ← ProbOracleComp.query (a res.1, res.2)
@@ -177,7 +144,7 @@ public theorem isQueryBounded_saltedMultiUserPwdExp {U K PW Out : Type}
   classical
   unfold saltedMultiUserPwdExp
   refine ((IsQueryBounded.sample ($ᵗ (U → K))).bind fun a =>
-    (IsQueryBounded.sample (samplePi U D)).bind fun pw =>
+    (IsQueryBounded.sample (ProbComp.sampleEach fun _ : U => D)).bind fun pw =>
       (isQueryBounded_buildPwdFile a pw).bind fun file =>
         (hB file).bind fun _ => .pure _ 0).mono (by simp)
 
@@ -191,7 +158,7 @@ public theorem isQueryBounded_saltedMultiUserPwdPreimgExp {U K PW Out : Type}
   classical
   unfold saltedMultiUserPwdPreimgExp
   refine ((IsQueryBounded.sample ($ᵗ (U → K))).bind fun a =>
-    (IsQueryBounded.sample (samplePi U D)).bind fun pw =>
+    (IsQueryBounded.sample (ProbComp.sampleEach fun _ : U => D)).bind fun pw =>
       (isQueryBounded_buildPwdFile a pw).bind fun file =>
         (hB file).bind (m := 1) fun res =>
           (IsQueryBounded.query (a res.1, res.2)).bind (m := 0) fun _ => .pure _ 0).mono

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedPasswordHash.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedPasswordHash.Engine
-import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
@@ -44,8 +43,7 @@ exact recovery), proving `salted_vs_unsalted_pwdhash_separation`.
 
 ## Main definitions
 
-* `Cslib.Crypto.AIROM.sampleFin`, `Cslib.Crypto.AIROM.samplePi`,
-  `Cslib.Crypto.AIROM.buildPwdFileFin`, `Cslib.Crypto.AIROM.buildPwdFile`.
+* `Cslib.Crypto.AIROM.buildPwdFile`.
 * `Cslib.Crypto.AIROM.saltedMultiUserPwdExp`, `Cslib.Crypto.AIROM.saltedMultiUserPwdGame`,
   `Cslib.Crypto.AIROM.saltedMultiUserPwdPreimgExp`,
   `Cslib.Crypto.AIROM.saltedMultiUserPwdPreimgGame`.
@@ -94,15 +92,16 @@ private theorem uniformOfFintype_inst_eq {α : Type} (f1 f2 : Fintype α) (n1 n2
   cases Subsingleton.elim n1 n2
   rfl
 
-private theorem bind_unit_eq (D : ProbComp PW) [Fintype K] [Nonempty K]
+private theorem bind_unit_eq (D : ProbComp PW) [Fintype K] [Nonempty K] [Finite PW]
     (F : K → PW → PMF Bool) :
     ((PMF.uniformOfFintype (Unit → K)).bind fun a =>
-      (ProbComp.eval (samplePi Unit D)).bind fun pw => F (a ()) (pw ())) =
+      (ProbComp.eval (ProbComp.sampleEach fun _ : Unit => D)).bind fun pw => F (a ()) (pw ())) =
     (PMF.uniformOfFintype K).bind fun a => (ProbComp.eval D).bind fun pw => F a pw := by
   have hK : (PMF.uniformOfFintype (Unit → K)).map (fun f => f ()) = PMF.uniformOfFintype K :=
     PMF.uniformOfFintype_pi_map_eval (π := fun _ : Unit => K) ()
-  have hP : (ProbComp.eval (samplePi Unit D)).map (fun f => f ()) = ProbComp.eval D :=
-    eval_samplePi_map_eval D ()
+  have hP : (ProbComp.eval (ProbComp.sampleEach fun _ : Unit => D)).map (fun f => f ()) =
+      ProbComp.eval D := by
+    rw [ProbComp.eval_sampleEach, Probability.PMF.pi_map_eval]
   conv_rhs => rw [← hK, PMF.bind_map]
   refine congrArg _ (funext fun a => ?_)
   dsimp only [Function.comp_def]
@@ -186,7 +185,7 @@ public theorem bfrom_saltedMultiUserPwd_le {U K PW Out : Type}
       evalAgainstOracle O.toPMF
         (ProbOracleComp.sample
           (@ProbComp.uniform (U → K) (@Pi.instFintype _ _ (Classical.decEq U) _ _) _) >>=
-          fun a => ProbOracleComp.sample (samplePi U D) >>= cont a) := by
+          fun a => ProbOracleComp.sample (ProbComp.sampleEach fun _ : U => D) >>= cont a) := by
     unfold bfromGame saltedMultiUserPwdExp
     exact congrArg (evalAgainstOracle O.toPMF) rfl
   exact (congrArg (fun g : Game => (Game.succProbability g : ℝ)) hEq).trans_le h
@@ -218,7 +217,7 @@ public theorem bfrom_saltedMultiUserPwdPreimg_le {U K PW Out : Type}
       evalAgainstOracle O.toPMF
         (ProbOracleComp.sample
           (@ProbComp.uniform (U → K) (@Pi.instFintype _ _ (Classical.decEq U) _ _) _) >>=
-          fun a => ProbOracleComp.sample (samplePi U D) >>= cont a) := by
+          fun a => ProbOracleComp.sample (ProbComp.sampleEach fun _ : U => D) >>= cont a) := by
     unfold bfromGame saltedMultiUserPwdPreimgExp
     exact congrArg (evalAgainstOracle O.toPMF) rfl
   refine ((congrArg (fun g : Game => (Game.succProbability g : ℝ)) hEq).trans_le h).trans_eq ?_
@@ -465,23 +464,24 @@ public theorem airom_saltedPwdInvPreimg_le_two {K PW Out : Type}
 
 /-! ### Asymptotic Multi-User `AI-ROM` Security -/
 
-private theorem salt_terms_le {u k k' s n p : ℕ} (hk : k ≤ k') (hsk : s * k ≤ k')
+private theorem salt_terms_le {u k k' s n p : ℕ} (hsk : (s + 1) * k ≤ k')
     (hu : u - 1 ≤ p) (hpos : 0 < k') (hkpos : 0 < k) :
     ((u * ((s + (n + 1)) * p) : ℕ) : ℝ) / (k' : ℝ) + (u : ℝ) * ((u : ℝ) - 1) / (2 * (k' : ℝ)) ≤
-      ((u * p * (n + 3) : ℕ) : ℝ) / (k : ℝ) := by
+      ((u * p * (n + 2) : ℕ) : ℝ) / (k : ℝ) := by
   have hk'R : (0 : ℝ) < k' := by exact_mod_cast hpos
   have hkR : (0 : ℝ) < k := by exact_mod_cast hkpos
+  have hk : k ≤ k' := le_trans (Nat.le_mul_of_pos_left k (Nat.succ_pos s)) hsk
   have h1 : ((u * ((s + (n + 1)) * p) : ℕ) : ℝ) / (k' : ℝ) ≤
-      ((u * p * (n + 2) : ℕ) : ℝ) / (k : ℝ) := by
+      ((u * p * (n + 1) : ℕ) : ℝ) / (k : ℝ) := by
     rw [div_le_div_iff₀ hk'R hkR]
-    have hmul : (s + (n + 1)) * k ≤ (n + 2) * k' := by
-      calc (s + (n + 1)) * k = s * k + (n + 1) * k := by ring
-        _ ≤ k' + (n + 1) * k' := Nat.add_le_add hsk (Nat.mul_le_mul_left (n + 1) hk)
-        _ = (n + 2) * k' := by ring
+    have hmul : (s + (n + 1)) * k ≤ (n + 1) * k' := by
+      calc (s + (n + 1)) * k = (s + 1) * k + n * k := by ring
+        _ ≤ k' + n * k' := Nat.add_le_add hsk (Nat.mul_le_mul_left n hk)
+        _ = (n + 1) * k' := by ring
     exact_mod_cast calc u * ((s + (n + 1)) * p) * k
         = (u * p) * ((s + (n + 1)) * k) := by ring
-      _ ≤ (u * p) * ((n + 2) * k') := Nat.mul_le_mul_left _ hmul
-      _ = u * p * (n + 2) * k' := by ring
+      _ ≤ (u * p) * ((n + 1) * k') := Nat.mul_le_mul_left _ hmul
+      _ = u * p * (n + 1) * k' := by ring
   have h2 : (u : ℝ) * ((u : ℝ) - 1) / (2 * (k' : ℝ)) ≤ ((u * p : ℕ) : ℝ) / (k : ℝ) := by
     have heq : (u : ℝ) * ((u : ℝ) - 1) / (2 * (k' : ℝ)) = ((u.choose 2 : ℕ) : ℝ) / (k' : ℝ) := by
       rw [Nat.cast_choose_two (K := ℝ)]
@@ -491,19 +491,32 @@ private theorem salt_terms_le {u k k' s n p : ℕ} (hk : k ≤ k') (hsk : s * k 
       ((Nat.choose_two_right u).le.trans (Nat.div_le_self _ 2)).trans (Nat.mul_le_mul_left u hu)
     exact_mod_cast calc u.choose 2 * k ≤ (u * p) * k := Nat.mul_le_mul_right k hch
       _ ≤ u * p * k' := Nat.mul_le_mul_left _ hk
-  have hrhs : ((u * p * (n + 2) : ℕ) : ℝ) / (k : ℝ) + ((u * p : ℕ) : ℝ) / (k : ℝ) =
-      ((u * p * (n + 3) : ℕ) : ℝ) / (k : ℝ) := by
+  have hrhs : ((u * p * (n + 1) : ℕ) : ℝ) / (k : ℝ) + ((u * p : ℕ) : ℝ) / (k : ℝ) =
+      ((u * p * (n + 2) : ℕ) : ℝ) / (k : ℝ) := by
     push_cast
     ring
   exact (add_le_add h1 h2).trans_eq hrhs
 
-private theorem negligible_of_salt_bound {pMax : ℕ → ℝ≥0} {T poly : ℕ → ℕ}
-    {f : ℕ → ℝ≥0} (hpNeg : Negligible pMax) (hT : PolynomiallyBounded T)
-    (hpoly : PolynomiallyBounded poly)
-    (hle : ∀ᶠ n in Filter.atTop,
-      f n ≤ ((2 * (T n + 1) : ℕ) : ℝ≥0) * pMax n +
-        ((poly n : ℕ) : ℝ≥0) / ((2 : ℝ≥0) ^ n) + ((2 : ℝ≥0) ^ (n + 1))⁻¹) :
-    Negligible f := by
+private theorem negligible_of_airom_salt_bound {U K : ℕ → Type}
+    [∀ n, Fintype (U n)] [∀ n, Fintype (K n)] [∀ n, Nonempty (K n)]
+    {S T p extra : ℕ → ℕ} {pMax : ℕ → ℝ≥0} {g : ℕ → Game}
+    (hpNeg : Negligible pMax) (hU : PolynomiallyBounded fun n => Fintype.card (U n))
+    (hT : PolynomiallyBounded T) (hp : PolynomiallyBounded p)
+    (hp_ge : ∀ᶠ n in Filter.atTop, Fintype.card (U n) - 1 ≤ p n)
+    (hextra : PolynomiallyBounded extra)
+    (hSK : ∀ᶠ n in Filter.atTop, (S n + 1) * 2 ^ n ≤ Fintype.card (K n))
+    (hbound : ∀ᶠ n in Filter.atTop,
+      (Game.succProbability (g n) : ℝ) ≤
+        2 * (((Fintype.card (U n) * ((S n + (n + 1)) * p n) : ℕ) : ℝ) / (Fintype.card (K n) : ℝ) +
+          (Fintype.card (U n) : ℝ) * ((Fintype.card (U n) : ℝ) - 1) /
+            (2 * (Fintype.card (K n) : ℝ)) +
+          ((T n + 1 : ℕ) : ℝ) * (pMax n : ℝ) + ((extra n : ℕ) : ℝ) / (2 : ℝ) ^ n) +
+          (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ))) :
+    Negligible (fun n => Game.succProbability (g n)) := by
+  let poly : ℕ → ℕ := fun n => 2 * (Fintype.card (U n) * p n * (n + 2) + extra n)
+  have hpoly : PolynomiallyBounded poly :=
+    (PolynomiallyBounded.const 2).mul
+      (((hU.mul hp).mul (PolynomiallyBounded.id.add (.const 2))).add hextra)
   have hnp : Negligible (fun n => ((2 * (T n + 1) : ℕ) : ℝ≥0) * pMax n) :=
     hpNeg.polynomiallyBounded_mul ((PolynomiallyBounded.const 2).mul (hT.add (.const 1)))
   have hnt : Negligible (fun n => ((poly n : ℕ) : ℝ≥0) / ((2 : ℝ≥0) ^ n) +
@@ -511,6 +524,28 @@ private theorem negligible_of_salt_bound {pMax : ℕ → ℝ≥0} {T poly : ℕ 
   have hsum : Negligible (fun n => ((2 * (T n + 1) : ℕ) : ℝ≥0) * pMax n +
       ((poly n : ℕ) : ℝ≥0) / ((2 : ℝ≥0) ^ n) + ((2 : ℝ≥0) ^ (n + 1))⁻¹) := by
     simpa only [add_assoc] using hnp.add_fun hnt
+  have hle : ∀ᶠ n in Filter.atTop,
+      Game.succProbability (g n) ≤ ((2 * (T n + 1) : ℕ) : ℝ≥0) * pMax n +
+        ((poly n : ℕ) : ℝ≥0) / ((2 : ℝ≥0) ^ n) + ((2 : ℝ≥0) ^ (n + 1))⁻¹ := by
+    filter_upwards [hp_ge, hSK, hbound] with n hpn hSKn hbn
+    rw [← NNReal.coe_le_coe]
+    have hs := salt_terms_le (s := S n) (n := n) (u := Fintype.card (U n))
+      (p := p n) (k := 2 ^ n) (k' := Fintype.card (K n))
+      hSKn hpn Fintype.card_pos (by positivity)
+    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hbn
+    rw [NNReal.coe_add, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_inv,
+      NNReal.coe_pow, NNReal.coe_pow, NNReal.coe_natCast, NNReal.coe_natCast, NNReal.coe_ofNat]
+    have hdiv : 2 * (((Fintype.card (U n) * p n * (n + 2) : ℕ) : ℝ) / (2 : ℝ) ^ n +
+        ((extra n : ℕ) : ℝ) / (2 : ℝ) ^ n) = (poly n : ℝ) / (2 : ℝ) ^ n := by
+      dsimp only [poly]
+      push_cast
+      ring
+    rw [Nat.cast_pow, Nat.cast_ofNat] at hs
+    have hp2 : ((2 * (T n + 1) : ℕ) : ℝ) * (pMax n : ℝ) =
+        2 * (((T n + 1 : ℕ) : ℝ) * (pMax n : ℝ)) := by
+      push_cast
+      ring
+    linarith
   negligible eventually hle
 
 /-- **Asymptotic Multi-User `AI-ROM` Salted Password Recovery (Exact Password).** Allows arbitrary
@@ -522,39 +557,16 @@ public theorem negligible_airom_saltedMultiUserPwd {U K PW Out : ℕ → Type}
     (hpMax : ∀ᶠ n in Filter.atTop, ∀ x, ((ProbComp.eval (D n)) x).toReal ≤ (pMax n : ℝ))
     (hpNeg : Negligible pMax) (hU : PolynomiallyBounded fun n => Fintype.card (U n))
     (hT : PolynomiallyBounded T)
-    (hK : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (K n))
-    (hSK : ∀ᶠ n in Filter.atTop, S n * 2 ^ n ≤ Fintype.card (K n))
+    (hSK : ∀ᶠ n in Filter.atTop, (S n + 1) * 2 ^ n ≤ Fintype.card (K n))
     (A : ∀ n, AIROMAdversary (K n × PW n) (Out n) (S n) (U n → K n × Out n) (U n × PW n))
     (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n)) :
     Negligible (fun n => Game.succProbability (saltedMultiUserPwdGame (D n) (A n))) := by
-  let poly : ℕ → ℕ := fun n => 2 * (Fintype.card (U n) * (Fintype.card (U n) + T n) * (n + 3))
-  refine negligible_of_salt_bound hpNeg hT
-    ((PolynomiallyBounded.const 2).mul
-      ((hU.mul (hU.add hT)).mul (PolynomiallyBounded.id.add (.const 3)))) ?_
-  filter_upwards [hpMax, hK, hSK, hA] with n hpMaxn hKn hSKn hAn
-  rw [← NNReal.coe_le_coe]
-  have hb := airom_saltedMultiUserPwd_le_two (D n) hpMaxn (A n) hAn
-    (P := (S n + (n + 1)) * (Fintype.card (U n) + T n))
-    (slack := ((n + 1 : ℕ) : ℝ)) (by
-      push_cast
-      exact le_rfl)
-  have hs := salt_terms_le (s := S n) (n := n) (u := Fintype.card (U n))
-    (p := Fintype.card (U n) + T n) (k := 2 ^ n) (k' := Fintype.card (K n))
-    hKn hSKn (by omega) Fintype.card_pos (by positivity)
-  rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
-  have hdiv : 2 * (((Fintype.card (U n) * (Fintype.card (U n) + T n) * (n + 3) : ℕ) : ℝ) /
-      (2 : ℝ) ^ n) = (poly n : ℝ) / (2 : ℝ) ^ n := by
-    dsimp only [poly]
-    push_cast
-    ring
-  rw [NNReal.coe_add, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_inv,
-    NNReal.coe_pow, NNReal.coe_pow, NNReal.coe_natCast, NNReal.coe_natCast, NNReal.coe_ofNat]
-  rw [Nat.cast_pow, Nat.cast_ofNat] at hs
-  have hp2 : ((2 * (T n + 1) : ℕ) : ℝ) * (pMax n : ℝ) =
-      2 * (((T n + 1 : ℕ) : ℝ) * (pMax n : ℝ)) := by
-    push_cast
-    ring
-  linarith
+  refine negligible_of_airom_salt_bound hpNeg hU hT (hU.add hT)
+    (Filter.Eventually.of_forall fun n => by omega) (.const 0) hSK ?_
+  filter_upwards [hpMax, hA] with n hpMaxn hAn
+  simpa using airom_saltedMultiUserPwd_le_two (D n) hpMaxn (A n) hAn
+    (P := (S n + (n + 1)) * (Fintype.card (U n) + T n)) (slack := ((n + 1 : ℕ) : ℝ))
+    (by push_cast; exact le_rfl)
 
 /-- **Asymptotic Multi-User `AI-ROM` Salted Password Cracking (Hash Preimage).** -/
 public theorem negligible_airom_saltedMultiUserPwdPreimg {U K PW Out : ℕ → Type}
@@ -564,47 +576,19 @@ public theorem negligible_airom_saltedMultiUserPwdPreimg {U K PW Out : ℕ → T
     (hpMax : ∀ᶠ n in Filter.atTop, ∀ x, ((ProbComp.eval (D n)) x).toReal ≤ (pMax n : ℝ))
     (hpNeg : Negligible pMax) (hU : PolynomiallyBounded fun n => Fintype.card (U n))
     (hT : PolynomiallyBounded T)
-    (hK : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (K n))
-    (hSK : ∀ᶠ n in Filter.atTop, S n * 2 ^ n ≤ Fintype.card (K n))
+    (hSK : ∀ᶠ n in Filter.atTop, (S n + 1) * 2 ^ n ≤ Fintype.card (K n))
     (hOut : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (Out n))
     (A : ∀ n, AIROMAdversary (K n × PW n) (Out n) (S n) (U n → K n × Out n) (U n × PW n))
     (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n)) :
     Negligible (fun n => Game.succProbability (saltedMultiUserPwdPreimgGame (D n) (A n))) := by
-  let poly : ℕ → ℕ :=
-    fun n => 2 * (Fintype.card (U n) * (Fintype.card (U n) + T n + 1) * (n + 3) + (T n + 1))
-  refine negligible_of_salt_bound hpNeg hT
-    ((PolynomiallyBounded.const 2).mul
-      (((hU.mul ((hU.add hT).add (.const 1))).mul (PolynomiallyBounded.id.add (.const 3))).add
-        (hT.add (.const 1)))) ?_
-  filter_upwards [hpMax, hK, hSK, hOut, hA] with n hpMaxn hKn hSKn hOutn hAn
-  rw [← NNReal.coe_le_coe]
+  refine negligible_of_airom_salt_bound hpNeg hU hT ((hU.add hT).add (.const 1))
+    (Filter.Eventually.of_forall fun n => by omega) (hT.add (.const 1)) hSK ?_
+  filter_upwards [hpMax, hOut, hA] with n hpMaxn hOutn hAn
   have hb := airom_saltedMultiUserPwdPreimg_le_two (D n) hpMaxn (A n) hAn
-    (P := (S n + (n + 1)) * (Fintype.card (U n) + T n + 1))
-    (slack := ((n + 1 : ℕ) : ℝ)) (by
-      push_cast
-      exact le_rfl)
-  have hs := salt_terms_le (s := S n) (n := n) (u := Fintype.card (U n))
-    (p := Fintype.card (U n) + T n + 1) (k := 2 ^ n) (k' := Fintype.card (K n))
-    hKn hSKn (by omega) Fintype.card_pos (by positivity)
-  have ho : ((T n + 1 : ℕ) : ℝ) / (Fintype.card (Out n) : ℝ) ≤
-      ((T n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n := by
-    have : (2 : ℝ) ^ n ≤ (Fintype.card (Out n) : ℝ) := by exact_mod_cast hOutn
-    gcongr
-  rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
-  have hdiv : 2 * (((Fintype.card (U n) * (Fintype.card (U n) + T n + 1) * (n + 3) : ℕ) : ℝ) /
-        (2 : ℝ) ^ n + ((T n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n) =
-      (poly n : ℝ) / (2 : ℝ) ^ n := by
-    dsimp only [poly]
-    push_cast
-    ring
-  rw [NNReal.coe_add, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_inv,
-    NNReal.coe_pow, NNReal.coe_pow, NNReal.coe_natCast, NNReal.coe_natCast, NNReal.coe_ofNat]
-  rw [Nat.cast_pow, Nat.cast_ofNat] at hs
-  have hp2 : ((2 * (T n + 1) : ℕ) : ℝ) * (pMax n : ℝ) =
-      2 * (((T n + 1 : ℕ) : ℝ) * (pMax n : ℝ)) := by
-    push_cast
-    ring
-  linarith
+    (P := (S n + (n + 1)) * (Fintype.card (U n) + T n + 1)) (slack := ((n + 1 : ℕ) : ℝ))
+    (by push_cast; exact le_rfl)
+  have hOutR : (2 : ℝ) ^ n ≤ (Fintype.card (Out n) : ℝ) := by exact_mod_cast hOutn
+  refine hb.trans (by gcongr)
 
 /-! ### Unsalted Zero-Query Rainbow-Table Attack and Concrete Separation -/
 
@@ -668,38 +652,6 @@ public theorem succProbability_unsaltedRainbowTable_preimg_eq_one {U PW Out : Ty
   rw [hgame]
   simp [Game.succProbability]
 
-private theorem prob_hit_hash_eq {PW Out : Type}
-    [Fintype PW] [DecidableEq PW] [Fintype Out] [Nonempty Out] [DecidableEq Out] (y : Out) :
-    ∑ H : Unit × PW → Out, (uniformOracle (Unit × PW) Out H).toReal *
-        (if ∃ pw : PW, H ((), pw) = y then (1 : ℝ) else 0) =
-      1 - (1 - 1 / (Fintype.card Out : ℝ)) ^ Fintype.card PW := by
-  let e : Fin (Fintype.card PW) ↪ Unit × PW :=
-    ⟨fun i => ((), (Fintype.equivFin PW).symm i), fun _ _ hij => by simpa using hij⟩
-  have hset : {H : Unit × PW → Out | ∃ pw : PW, H ((), pw) = y} =
-      (fun H i => H (e i)) ⁻¹' {v | ∃ i, v i ∈ ({y} : Set Out)} := by
-    ext H
-    simp only [Set.mem_ofPred_eq, Set.mem_preimage, Set.mem_singleton_iff]
-    exact ⟨fun ⟨pw, hpw⟩ => ⟨Fintype.equivFin PW pw, by
-        change H ((), (Fintype.equivFin PW).symm (Fintype.equivFin PW pw)) = y
-        rw [Equiv.symm_apply_apply]
-        exact hpw⟩,
-      fun ⟨i, hi⟩ => ⟨(Fintype.equivFin PW).symm i, hi⟩⟩
-  have hsum : ∑ H : Unit × PW → Out, (uniformOracle (Unit × PW) Out H).toReal *
-        (if ∃ pw : PW, H ((), pw) = y then (1 : ℝ) else 0) =
-      Pr[uniformOracle (Unit × PW) Out, {H | ∃ pw : PW, H ((), pw) = y}] := by
-    rw [Probability.PMF.toOuterMeasure_apply_toReal]
-    exact Finset.sum_congr rfl fun H _ => by by_cases h : ∃ pw : PW, H ((), pw) = y <;> simp [h]
-  have hprob := Probability.PMF.toOuterMeasure_iid_exists
-    (PMF.uniformOfFintype Out) ({y} : Set Out) (Fintype.card PW)
-  rw [Probability.PMF.iid_uniformOfFintype,
-    ← Probability.PMF.uniformOfFintype_pi_map_comp_embedding e, PMF.toOuterMeasure_map_apply,
-    ← hset, PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply] at hprob
-  have hle : (Fintype.card Out : ℝ≥0∞)⁻¹ ≤ 1 :=
-    ENNReal.inv_le_one.mpr (by exact_mod_cast Fintype.card_pos (α := Out))
-  rw [hsum, one_div]
-  unfold uniformOracle
-  ennreal_to_real using hprob
-
 private theorem card_image_le_sum_extend {PW Out : Type} [Fintype PW] [Nonempty PW]
     [DecidableEq Out] (f : PW → Out) :
     ((Finset.univ.image f).card : ℝ) ≤
@@ -741,23 +693,19 @@ private theorem prob_unsalted_exact_fixed_oracle {U PW Out : Type}
   simp only [run_bind, run_sample, run_buildPwdFile, pure_bind, run_pure,
     ProbComp.probability_bind, ProbComp.eval_uniform]
   have hconst (a : U → Unit) :
-      ∑ pw : U → PW, ((ProbComp.eval (samplePi U ($ᵗ PW))) pw).toReal *
+      ∑ pw : U → PW, ((ProbComp.eval (ProbComp.sampleEach fun _ : U => $ᵗ PW)) pw).toReal *
           Pr[(pure (decide (Function.invFun emb (emb table) (H (a j0, pw j0)) = pw j0)) :
             ProbComp Bool)] =
         (Fintype.card PW : ℝ)⁻¹ * ∑ p : PW, if table (H ((), p)) = p then (1 : ℝ) else 0 := by
-    rw [Function.leftInverse_invFun emb.injective table]
+    rw [Function.leftInverse_invFun emb.injective table, ProbComp.eval_sampleEach,
+      ProbComp.eval_uniform]
     have ha : a j0 = () := Subsingleton.elim _ _
-    have hterm (pw : U → PW) :
-        Pr[(pure (decide (table (H (a j0, pw j0)) = pw j0)) : ProbComp Bool)] =
-          if table (H ((), pw j0)) = pw j0 then (1 : ℝ) else 0 := by
-      rw [ha]
-      by_cases h : table (H ((), pw j0)) = pw j0 <;> simp [h]
-    trans ∑ pw : U → PW, ((ProbComp.eval (samplePi U ($ᵗ PW))) pw).toReal *
-        (if table (H ((), pw j0)) = pw j0 then (1 : ℝ) else 0)
-    · exact Finset.sum_congr rfl fun pw _ => congrArg _ (hterm pw)
-    · rw [sum_samplePi_fun ($ᵗ PW) j0 fun p => if table (H ((), p)) = p then (1 : ℝ) else 0,
-        ProbComp.eval_uniform, Finset.mul_sum]
-      exact Finset.sum_congr rfl fun _ _ => by rw [Probability.PMF.uniformOfFintype_apply_toReal]
+    simp_rw [ha]
+    rw [Probability.PMF.sum_pi_mul_eval (fun _ : U => PMF.uniformOfFintype PW) j0
+      fun p => Pr[(pure (decide (table (H ((), p)) = p)) : ProbComp Bool)], Finset.mul_sum]
+    exact Finset.sum_congr rfl fun p _ => by
+      rw [Probability.PMF.uniformOfFintype_apply_toReal]
+      by_cases h : table (H ((), p)) = p <;> simp [h]
   trans ∑ a : U → Unit, ((PMF.uniformOfFintype (U → Unit)) a).toReal *
       ((Fintype.card PW : ℝ)⁻¹ * ∑ p : PW, if table (H ((), p)) = p then (1 : ℝ) else 0)
   · exact Finset.sum_congr rfl fun a _ => congrArg _ (hconst a)
@@ -772,16 +720,6 @@ public theorem succProbability_unsaltedRainbowTable_exact_uniform_ge {U PW Out :
       (Game.succProbability (saltedMultiUserPwdGame (U := U) (K := Unit) ($ᵗ PW)
         (unsaltedRainbowTableAdversary hS)) : ℝ) := by
   classical
-  have hexp : ∑ H : Unit × PW → Out, (uniformOracle (Unit × PW) Out H).toReal *
-      ((Finset.univ.image fun pw : PW => H ((), pw)).card : ℝ) =
-      (Fintype.card Out : ℝ) * (1 - (1 - 1 / (Fintype.card Out : ℝ)) ^ Fintype.card PW) := by
-    simp_rw [show ∀ H : Unit × PW → Out, ((Finset.univ.image fun pw : PW => H ((), pw)).card : ℝ) =
-      ∑ y : Out, if ∃ pw : PW, H ((), pw) = y then (1 : ℝ) else 0 from fun _ => by simp,
-      Finset.mul_sum]
-    rw [Finset.sum_comm]
-    trans ∑ _y : Out, (1 - (1 - 1 / (Fintype.card Out : ℝ)) ^ Fintype.card PW)
-    · exact Finset.sum_congr rfl fun y _ => prob_hit_hash_eq y
-    · rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
   have hgame_eq : (Game.succProbability (saltedMultiUserPwdGame (U := U) (K := Unit) ($ᵗ PW)
       (unsaltedRainbowTableAdversary hS)) : ℝ) =
       ∑ H : Unit × PW → Out, (uniformOracle (Unit × PW) Out H).toReal *
@@ -805,6 +743,11 @@ public theorem succProbability_unsaltedRainbowTable_exact_uniform_ge {U PW Out :
       (Fintype.card PW : ℝ)⁻¹ * ∑ H : Unit × PW → Out,
         (uniformOracle (Unit × PW) Out H).toReal *
           ((Finset.univ.image fun pw : PW => H ((), pw)).card : ℝ) := by
+    have hexp : ∑ H : Unit × PW → Out, (uniformOracle (Unit × PW) Out H).toReal *
+        ((Finset.univ.image fun pw : PW => H ((), pw)).card : ℝ) =
+        (Fintype.card Out : ℝ) * (1 - (1 - 1 / (Fintype.card Out : ℝ)) ^ Fintype.card PW) := by
+      convert uniformOracle_expected_image_card_eq (R := Out)
+        ⟨fun pw : PW => ((), pw), fun _ _ h => by simpa using h⟩ using 6
     rw [hexp]
     ring
   rw [hlhs, Finset.mul_sum]
@@ -901,9 +844,11 @@ private example :
     refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true)
       fun pw hpw => ?_).trans (PMF.bind_const _ _)
     have h0 : pw 0 = 0 := by
-      have hm : pw 0 ∈ ((ProbComp.eval (samplePi (Fin 1) (pure (0 : Fin 2)))).map
-          (fun g => g 0)).support := (PMF.mem_support_map_iff _ _ _).mpr ⟨pw, hpw, rfl⟩
-      rw [eval_samplePi_map_eval, ProbComp.eval_pure, PMF.support_pure] at hm
+      have hm : pw 0 ∈ ((ProbComp.eval (ProbComp.sampleEach fun _ : Fin 1 =>
+          (pure (0 : Fin 2) : ProbComp (Fin 2)))).map (fun g => g 0)).support :=
+        (PMF.mem_support_map_iff _ _ _).mpr ⟨pw, hpw, rfl⟩
+      rw [ProbComp.eval_sampleEach, Probability.PMF.pi_map_eval, ProbComp.eval_pure,
+        PMF.support_pure] at hm
       exact hm
     simp [h0]
   rw [h]

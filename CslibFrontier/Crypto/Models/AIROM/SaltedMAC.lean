@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.Core
 import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.ENNRealToReal
@@ -864,52 +863,6 @@ public noncomputable def unsaltedMacTableAdversary {K M R : Type}
     dsimp only [unsaltedMacTableAdversary]
     split <;> exact OracleComp.IsCostBounded.pure _ 0
 
-private theorem prob_hit_tag_eq {K M R : Type}
-    [Fintype K] [DecidableEq K] [Fintype M] [DecidableEq M]
-    [Fintype R] [Nonempty R] [DecidableEq R] (m0 : M) (t : R) :
-    ∑ H : Unit × K × M → R, (uniformOracle (Unit × K × M) R H).toReal *
-        (if ∃ k : K, H ((), k, m0) = t then (1 : ℝ) else 0) =
-      1 - (1 - 1 / (Fintype.card R : ℝ)) ^ Fintype.card K := by
-  let e : Fin (Fintype.card K) ↪ Unit × K × M :=
-    ⟨fun i => ((), (Fintype.equivFin K).symm i, m0), fun i j hij => by simpa using hij⟩
-  have hset : {H : Unit × K × M → R | ∃ k : K, H ((), k, m0) = t} =
-      (fun H i => H (e i)) ⁻¹' {v | ∃ i, v i ∈ ({t} : Set R)} := by
-    ext H
-    simp only [Set.mem_ofPred_eq, Set.mem_preimage, Set.mem_singleton_iff]
-    exact ⟨fun ⟨k, hk⟩ => ⟨Fintype.equivFin K k, by
-        change H ((), (Fintype.equivFin K).symm (Fintype.equivFin K k), m0) = t
-        simpa using hk⟩,
-      fun ⟨i, hi⟩ => ⟨(Fintype.equivFin K).symm i, hi⟩⟩
-  have hsum : ∑ H : Unit × K × M → R, (uniformOracle (Unit × K × M) R H).toReal *
-        (if ∃ k : K, H ((), k, m0) = t then (1 : ℝ) else 0) =
-      Pr[uniformOracle (Unit × K × M) R, {H | ∃ k : K, H ((), k, m0) = t}] := by
-    rw [Probability.PMF.toOuterMeasure_apply_toReal]
-    exact Finset.sum_congr rfl fun H _ => by by_cases h : ∃ k : K, H ((), k, m0) = t <;> simp [h]
-  have hprob := Probability.PMF.toOuterMeasure_iid_exists
-    (PMF.uniformOfFintype R) ({t} : Set R) (Fintype.card K)
-  rw [Probability.PMF.iid_uniformOfFintype,
-    ← Probability.PMF.uniformOfFintype_pi_map_comp_embedding e, PMF.toOuterMeasure_map_apply,
-    ← hset, PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply] at hprob
-  have hle : (Fintype.card R : ℝ≥0∞)⁻¹ ≤ 1 :=
-    ENNReal.inv_le_one.mpr (by exact_mod_cast Fintype.card_pos (α := R))
-  rw [hsum, one_div]
-  unfold uniformOracle
-  ennreal_to_real using hprob
-
-private theorem expected_image_card_eq {K M R : Type}
-    [Fintype K] [DecidableEq K] [Fintype M] [DecidableEq M]
-    [Fintype R] [Nonempty R] [DecidableEq R] (m0 : M) :
-    ∑ H : Unit × K × M → R, (uniformOracle (Unit × K × M) R H).toReal *
-      ((Finset.univ.image fun k : K => H ((), k, m0)).card : ℝ) =
-      (Fintype.card R : ℝ) * (1 - (1 - 1 / (Fintype.card R : ℝ)) ^ Fintype.card K) := by
-  have hind (H : Unit × K × M → R) :
-      ((Finset.univ.image fun k : K => H ((), k, m0)).card : ℝ) =
-        ∑ t : R, if ∃ k : K, H ((), k, m0) = t then (1 : ℝ) else 0 := by
-    simp
-  simp_rw [hind, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  simp_rw [prob_hit_tag_eq m0, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-
 /-- **Unsalted MAC Fixed-Advice Break.** Whenever `m0 != m1` and `|R -> R| <= 2 ^ S`, the
 zero-RO-query, one-signing-query `unsaltedMacTableAdversary` breaks the unsalted (`Salt = Unit`) MAC
 with probability at least `(|R| / |K|) * (1 - (1 - 1 / |R|) ^ |K|)`. -/
@@ -968,7 +921,12 @@ public theorem succProbability_unsaltedMacTableAdversary_ge {K M R : Type}
       (Fintype.card K : ℝ)⁻¹ * ∑ H : Unit × K × M → R,
         (uniformOracle (Unit × K × M) R H).toReal *
           ((Finset.univ.image fun k : K => H ((), k, m0)).card : ℝ) := by
-    rw [expected_image_card_eq m0]
+    have hexp : ∑ H : Unit × K × M → R, (uniformOracle (Unit × K × M) R H).toReal *
+        ((Finset.univ.image fun k : K => H ((), k, m0)).card : ℝ) =
+        (Fintype.card R : ℝ) * (1 - (1 - 1 / (Fintype.card R : ℝ)) ^ Fintype.card K) := by
+      convert uniformOracle_expected_image_card_eq (R := R)
+        ⟨fun k : K => ((), k, m0), fun _ _ h => by simpa using h⟩ using 6
+    rw [hexp]
     ring
   rw [hlhs, Finset.mul_sum]
   refine Finset.sum_le_sum fun H _ => ?_
