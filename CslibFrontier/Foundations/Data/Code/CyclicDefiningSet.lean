@@ -70,6 +70,12 @@ theorem lt_of_mem_cosetClosure {q n : ℕ} {S : Finset ℕ} {j : ℕ} (h : j ∈
   obtain ⟨s, _, i, hi, rfl⟩ := mem_cosetClosure.mp h
   exact Nat.mod_lt _ (by omega)
 
+/-- The closure contains the exponents it starts from. -/
+theorem subset_cosetClosure {q n : ℕ} {S : Finset ℕ} (hS : ∀ s ∈ S, s < n) :
+    S ⊆ cosetClosure q n S := fun s hs =>
+  mem_cosetClosure.mpr ⟨s, hs, 0, by have := hS s hs; omega, by
+    simpa using Nat.mod_eq_of_lt (hS s hs)⟩
+
 /-- The closure is monotone. -/
 theorem cosetClosure_mono {q n : ℕ} {S T : Finset ℕ} (h : S ⊆ T) :
     cosetClosure q n S ⊆ cosetClosure q n T := biUnion_subset_biUnion_of_subset_left _ h
@@ -337,6 +343,19 @@ theorem mem_cyclicCodeOfGen_rootGenerator_iff [DecidableEq E] (S : Finset ℕ) (
       ∀ s ∈ S, ∑ i, algebraMap F E (c i) * (α ^ s) ^ i.val = 0 := by
   rw [mem_cyclicCodeOfGen_iff, rootGenerator_dvd_iff]
   simp [wordToPolyF, aeval_def, eval₂_monomial]
+
+variable {F} in
+/-- The words of a cyclic code vanish at each power of `α` with exponent in the closure. -/
+theorem sum_mul_pow_eq_zero_of_mem_cosetClosure [DecidableEq E] (hα : α ^ n = 1) {S : Finset ℕ}
+    {c : Fin n → F} (hc : c ∈ cyclicCodeOfGen n (rootGenerator F (S.image (α ^ ·)))) {s : ℕ}
+    (hs : s ∈ cosetClosure (Fintype.card F) n S) :
+    ∑ i, algebraMap F E (c i) * (α ^ s) ^ i.val = 0 := by
+  obtain ⟨s₀, hs₀, i, -, rfl⟩ := mem_cosetClosure.mp hs
+  have h0 := (mem_cyclicCodeOfGen_rootGenerator_iff F S c).mp hc s₀ hs₀
+  have h := Cslib.eval₂_pow_card_pow_eq_zero (algebraMap F E) (g := wordToPolyF c) (β := α ^ s₀)
+    (by simpa [wordToPolyF, eval₂_finsetSum, eval₂_monomial] using h0) i
+  rw [← pow_eq_pow_mod _ hα, pow_mul]
+  simpa [wordToPolyF, eval₂_finsetSum, eval₂_monomial] using h
 
 omit [Fintype F] in
 /-- The intersection of two cyclic codes has both sets of roots. -/
