@@ -18,10 +18,8 @@ import CslibFrontier.Computability.PCP.Approximation.Hastad.Hardness
 import CslibFrontier.Computability.PCP.Approximation.MaxCut
 import CslibFrontier.Computability.PCP.Approximation.UniqueGames.Complexity
 import CslibFrontier.Foundations.Data.Rat.Approximation
-import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.List.GetD
 
 /-!
 # Exact `(1, 1)`-approximation and `(β, β)`-hardness for Max-Cut and Max-E3-Lin
