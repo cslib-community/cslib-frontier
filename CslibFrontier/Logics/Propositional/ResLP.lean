@@ -1,0 +1,93 @@
+/-
+Copyright (c) 2027 Uladzislau Artsemyeu. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Uladzislau Artsemyeu
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Logics.Propositional.CuttingPlanes.CoefficientSize
+
+/-!
+# DAG resolution over linear inequalities
+
+In the Res(LP) rules of [Hirsch and Sluch][HirschSluch2026], §2.3, a line is a
+disjunction of integer linear inequalities. We use `Ineq` for the atoms and a finite
+set of labels for each line. A table interprets each label. The proof may reuse any
+earlier line. A common positive denominator encodes all rational multipliers of
+one LP inference. The identity in `Step.add` checks coefficients and the constant.
+Adding a finite set of disjuncts at once allows iterated weakening in one step.
+
+These size measures underestimate printed size by ignoring premise references,
+variable names and signs. The lower bound in `ResLP.Tseitin` uses this direction.
+
+## Main definitions
+
+* `Cslib.Logic.PL.ResLP.Step` and `Cslib.Logic.PL.ResLP.Refutation`: syntax and references.
+* `Cslib.Logic.PL.ResLP.symbols` and `Cslib.Logic.PL.ResLP.unary`: two symbol counts.
+
+## References
+
+* [E. A. Hirsch and D. Sluch, *Eliminating rounding and tropical resolution*][HirschSluch2026]
+-/
+
+open Finset
+noncomputable section
+
+public section
+namespace Cslib.Logic.PL.ResLP
+
+variable {F A : Type*} [DecidableEq F] [DecidableEq A]
+
+/-- Clause inequalities, the two Boolean bounds, and a split on one variable. -/
+inductive Axiom (φ : CNF F) (Q : A → Ineq F) : Finset A → Prop
+  | clause (a) (c) (hc : c ∈ φ) (eq : Q a = c.toIneq) : Axiom φ Q {a}
+  | lower (a i) (eq : Q a = Ineq.nonneg i) : Axiom φ Q {a}
+  | upper (a i) (eq : Q a = Ineq.leOne i) : Axiom φ Q {a}
+  | split (a b) (i : F)
+      (lo : Q a = ⟨Finsupp.single i 1, 1⟩)
+      (hi : Q b = ⟨Finsupp.single i (-1), 0⟩) : Axiom φ Q {a, b}
+
+/-- Proof lines may be used arbitrarily often. A premise index need only be earlier. -/
+inductive Step (φ : CNF F) (Q : A → Ineq F)
+    (D : ℕ → Finset A) (i : ℕ) : Prop
+  | ax (ax : Axiom φ Q (D i))
+  | weak (j) (lt : j < i) (sub : D j ⊆ D i)
+  | drop (j) (lt : j < i) (a : A) (c : (Q a).coeff = 0)
+      (pos : 0 < (Q a).bound) (past : D j = insert a (D i))
+  | add (ctx : Finset A) (b : A) (s : Finset ℕ) (u : ℕ → ℕ) (a : ℕ → A)
+      (w : ℕ → ℕ) (den : ℕ) (pos : 0 < den)
+      (past : ∀ j ∈ s, u j < i ∧ D (u j) = insert (a j) ctx)
+      (eq : den • Q b = ∑ j ∈ s, w j • Q (a j))
+      (result : D i = insert b ctx)
+
+/-- A refutation in the first `n` lines of `D`, with labels interpreted by `Q`. -/
+structure Refutation (φ : CNF F) (Q : A → Ineq F)
+    (D : ℕ → Finset A) (n : ℕ) : Prop where
+  /-- All references point to strictly earlier lines. -/
+  steps : ∀ i < n, Step φ Q D i
+  /-- The empty disjunction is derived. -/
+  endLine : ∃ i < n, D i = ∅
+
+/-- This lower estimate for unary size counts only line separators and
+nonzero variable coefficients in each written line. -/
+@[expose] def symbols (Q : A → Ineq F) (D : ℕ → Finset A) (n : ℕ) :=
+  n + ∑ i ∈ range n, ∑ a ∈ D i, (Q a).coeff.support.card
+
+/-- Unary coefficient magnitudes, constants, and separators. This still ignores
+variable names, signs and premise references. -/
+@[expose] def unary (Q : A → Ineq F) (D : ℕ → Finset A) (n : ℕ) :=
+  n + ∑ i ∈ range n, ∑ a ∈ D i, ((Q a).l1Norm + (Q a).bound.natAbs + 1)
+
+omit [DecidableEq F] [DecidableEq A] in
+/-- Charging the unary magnitudes also pays for every nonzero occurrence. -/
+theorem symbols_le_unary (Q : A → Ineq F) (D : ℕ → Finset A) (n : ℕ) :
+    symbols Q D n ≤ unary Q D n := by
+  apply Nat.add_le_add_left
+  apply sum_le_sum
+  intro i _
+  refine sum_le_sum fun a _ => ?_
+  exact (Q a).card_support_le_l1Norm.trans (by omega)
+
+end Cslib.Logic.PL.ResLP

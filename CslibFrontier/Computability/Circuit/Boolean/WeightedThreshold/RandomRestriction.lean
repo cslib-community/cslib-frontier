@@ -308,6 +308,25 @@ private theorem sum_le_of_card_filter_le {Ω ι : Type*} [Fintype Ω] [Fintype �
       (mul_sum _ _ _).symm).trans (mul_le_mul_of_nonneg_left (sum_one_div_sqrt_card_ge_le _ a)
         ((Nat.cast_nonneg _).trans (hF i₀ hi₀)))
 
+/-- Restriction bound on a selected event. The threshold may depend on the choice
+of live set, including the values of other fixed inputs, independently of `w`.
+Only live-coordinate frequencies on the event are needed. -/
+theorem sum_card_not_forcedToConst_on_event_le {Ω ι : Type*} [Fintype Ω] [Fintype ι]
+    [DecidableEq ι] (a : ι → ℝ) (θ : Ω → ℝ) (B : Ω → Finset ι)
+    (event : Ω → Prop) [DecidablePred event] {p : ℝ}
+    (hp : ∀ i ∈ ltfSupport a, (#{ω : Ω | event ω ∧ i ∈ B ω} : ℝ) ≤ p * Fintype.card Ω) :
+    (∑ ω : Ω, if event ω then
+        (#{w : ι → Bool | ¬ ForcedToConst (ltfEval a (θ ω)) (B ω) w} : ℝ) else 0) ≤
+      Fintype.card Ω * (2 : ℝ) ^ Fintype.card ι * (4 * p * Real.sqrt #(ltfSupport a)) := by
+  classical
+  refine (sum_le_of_card_filter_le a _ (fun ω i => event ω ∧ i ∈ B ω)
+    (fun ω => ?_) hp).trans_eq (by ring)
+  by_cases h : event ω
+  · simp only [h, true_and, ite_true]
+    refine (card_not_forcedToConst_ltfEval_le a (θ ω) (B ω)).trans_eq ?_
+    rw [mul_assoc, ← sum_filter, filter_mem_eq_inter, inter_comm]
+  · simp [h]
+
 /-- **Gate Random Restriction Lemma** (Kane–Williams `arXiv:1511.07860v1`, Lemma 1.1):
 for any family of live sets `B : Ω → Finset ι` such that every active coordinate
 `i ∈ ltfSupport a` belongs to `B ω` for at most `p * |Ω|` choices of `ω : Ω`,
@@ -319,10 +338,8 @@ theorem sum_card_not_forcedToConst_ltfEval_le {Ω ι : Type*} [Fintype Ω] [Fint
     (∑ ω : Ω, (#{w : ι → Bool | ¬ ForcedToConst (ltfEval a θ) (B ω) w} : ℝ)) ≤
       (Fintype.card Ω : ℝ) * (2 : ℝ) ^ Fintype.card ι *
         (4 * p * Real.sqrt #(ltfSupport a)) := by
-  classical
-  refine (sum_le_of_card_filter_le a _ (fun ω i => i ∈ B ω) (fun ω => ?_) hp).trans_eq (by ring)
-  refine (card_not_forcedToConst_ltfEval_le a θ (B ω)).trans_eq ?_
-  rw [mul_assoc, ← sum_filter, filter_mem_eq_inter, inter_comm]
+  simpa only [ite_true] using sum_card_not_forcedToConst_on_event_le a (fun _ => θ) B
+    (fun _ => True) (p := p) (by simpa only [true_and] using hp)
 
 /-- **Wire Random Restriction Lemma** (Kane–Williams `arXiv:1511.07860v1`, Lemma 3.1):
 for any family of live sets `B : Ω → Finset ι` with `0 ≤ p` such that every active coordinate
