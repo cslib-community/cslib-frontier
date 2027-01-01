@@ -218,6 +218,64 @@ theorem bendSubdivisionFanAnchor_bounds (D : PeriodicDrawing G) {v : V ⊕ Bend 
   let h := hd _ (i.vertex_mem (D.bendSubdivisionGraph_wellFormed hG))
   D.bendSubdivisionFanAnchor h j + k • D.bendSubdivisionDrawing.liftPoint i.vertexCopy
 
+/-- The outward ray at a lifted incidence determines the anchor's offset from its vertex. -/
+theorem bendSubdivisionLiftedAnchor_side {D : PeriodicDrawing G} (hD : D.IsPlanar)
+    (hG : G.IsWellFormed) (hd : D.bendSubdivisionGraph.DegreeAtMost 4) (k : ℕ)
+    (i : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy) :
+    let δ := D.bendSubdivisionLiftedAnchor hG hd k i -
+      k • D.bendSubdivisionDrawing.liftPoint i.vertexCopy
+    match D.bendSubdivisionRay i with
+    | .right _ => δ.1 = 5
+    | .left _ => δ.1 = -5
+    | .up => δ = (0, 10)
+    | .down => δ = (0, -10) := by
+  let H := D.bendSubdivisionGraph
+  let j := (H.incidenceEquiv i.vertexCopy).symm ⟨i, rfl⟩
+  have hj : H.liftIncidence j.val i.vertexCopy.cell = i :=
+    congrArg Subtype.val ((H.incidenceEquiv i.vertexCopy).apply_symm_apply ⟨i, rfl⟩)
+  have hr : D.bendSubdivisionProtoRay j.val = D.bendSubdivisionRay i :=
+    (D.bendSubdivisionRay_liftIncidence j.val i.vertexCopy.cell).symm.trans
+      (congrArg D.bendSubdivisionRay hj)
+  have ha := bendSubdivisionFanAnchor_side hD
+    (hd _ (i.vertex_mem (D.bendSubdivisionGraph_wellFormed hG))) j
+  dsimp only at ha
+  rw [hr] at ha
+  simpa only [bendSubdivisionLiftedAnchor, add_sub_cancel_right] using ha
+
+private theorem bendSubdivisionLiftedAnchor_x {D : PeriodicDrawing G} (hD : D.IsPlanar)
+    (hG : G.IsWellFormed) (hd : D.bendSubdivisionGraph.DegreeAtMost 4) (k : ℕ)
+    (i : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy) :
+    let a := D.bendSubdivisionDrawing.liftPoint i.vertexCopy
+    let b := D.bendSubdivisionDrawing.liftPoint
+      (⟨i.edge, !i.atTarget⟩ : PeriodicGraph.Incidence _).vertexCopy
+    (D.bendSubdivisionLiftedAnchor hG hd k i).1 = (k • a).1 + 5 * (b.1 - a.1).sign := by
+  let a := D.bendSubdivisionDrawing.liftPoint i.vertexCopy
+  let b := D.bendSubdivisionDrawing.liftPoint
+    (⟨i.edge, !i.atTarget⟩ : PeriodicGraph.Incidence _).vertexCopy
+  let δ := D.bendSubdivisionLiftedAnchor hG hd k i - k • a
+  have hs := bendSubdivisionLiftedAnchor_side hD hG hd k i
+  change (match StraightRay.ofDisplacement (b - a) with
+    | .right _ => δ.1 = 5
+    | .left _ => δ.1 = -5
+    | .up => δ = (0, 10)
+    | .down => δ = (0, -10)) at hs
+  have hx : δ.1 = 5 * (b.1 - a.1).sign := by
+    simp only [StraightRay.ofDisplacement, Prod.fst_sub, Prod.snd_sub] at hs
+    rcases lt_trichotomy (b.1 - a.1) 0 with h | h | h
+    · simpa only [ite_eq_right (not_lt_of_ge h.le), ite_eq_left h, Int.sign_eq_neg_one_of_neg h,
+        mul_neg, mul_one] using hs
+    · have hz : ¬ (0 : ℤ) < 0 := lt_irrefl _
+      simp only [h, ite_eq_right hz] at hs
+      by_cases hy : 0 < b.2 - a.2
+      · rw [ite_eq_left hy] at hs
+        simpa only [h, Int.sign_zero, mul_zero] using congrArg Prod.fst hs
+      · rw [ite_eq_right hy] at hs
+        simpa only [h, Int.sign_zero, mul_zero] using congrArg Prod.fst hs
+    · simpa only [ite_eq_left h, Int.sign_eq_one_of_pos h, mul_one] using hs
+  change (D.bendSubdivisionLiftedAnchor hG hd k i).1 = (k • a).1 + 5 * (b.1 - a.1).sign
+  simp only [δ, Prod.fst_sub] at hx
+  omega
+
 /-- Place the fan connector after the first dilation `k`, then dilate the entire route by `m`. -/
 @[expose] def bendSubdivisionLiftedFan (D : PeriodicDrawing G) (hG : G.IsWellFormed)
     (hd : D.bendSubdivisionGraph.DegreeAtMost 4) (k m : ℕ)
@@ -290,6 +348,23 @@ theorem bendSubdivisionLiftedAnchor_offset (D : PeriodicDrawing G) (hG : G.IsWel
     (e : D.bendSubdivisionGraph.EdgeCopy) : Route :=
   rasterSegment (m • D.bendSubdivisionLiftedAnchor hG hd k ⟨e, false⟩)
     (m • D.bendSubdivisionLiftedAnchor hG hd k ⟨e, true⟩)
+
+/-- The raster core lies between the horizontal coordinates of the two incident anchors.
+Each anchor shifts horizontally by five grid units towards the other vertex, or stays in
+its vertex's column for a vertical edge, before the second dilation. -/
+theorem bendSubdivisionRasterCore_x_bounds {D : PeriodicDrawing G} (hD : D.IsPlanar)
+    (hG : G.IsWellFormed) (hd : D.bendSubdivisionGraph.DegreeAtMost 4) (k m : ℕ)
+    {e : D.bendSubdivisionGraph.EdgeCopy} {p : ℝ × ℝ}
+    (hp : p ∈ support (D.bendSubdivisionRasterCore hG hd k m e)) :
+    let a := D.bendSubdivisionDrawing.liftPoint e.source
+    let b := D.bendSubdivisionDrawing.liftPoint e.target
+    p.1 ∈ Set.uIcc (↑(m • ((k • a).1 + 5 * (b.1 - a.1).sign)) : ℝ)
+      (↑(m • ((k • b).1 + 5 * (a.1 - b.1).sign)) : ℝ) := by
+  have hx := (rasterSegment_box hp).1
+  change p.1 ∈ Set.uIcc (↑(m • (D.bendSubdivisionLiftedAnchor hG hd k ⟨e, false⟩).1) : ℝ)
+    (↑(m • (D.bendSubdivisionLiftedAnchor hG hd k ⟨e, true⟩).1) : ℝ) at hx
+  rw [bendSubdivisionLiftedAnchor_x hD hG hd k, bendSubdivisionLiftedAnchor_x hD hG hd k] at hx
+  exact hx
 
 /-- An anchor shifts by the same scaled period as its lifted incidence. -/
 theorem bendSubdivisionLiftedAnchor_translate (D : PeriodicDrawing G) (hG : G.IsWellFormed)
