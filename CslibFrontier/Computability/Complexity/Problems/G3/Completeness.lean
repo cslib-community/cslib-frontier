@@ -1054,7 +1054,7 @@ private theorem rowRegion_logSpace (row : G3NativeRows.Row k State) (i : Fin 6) 
       (name := fun (p : List Bool × ℕ) j => markerIn atm c d (!second) p.1 j)
       (row.instruction.map fun entry => entry.action.inputTape) j hw h4 ho
     refine (select_logSpace _ (fun _ => []) (hs.unaryMod (.const 4))
-      (fun j => marker_logSpace 0 hd hincoming j) (.const [])).congr_fun fun x => ?_
+      (fun j => marker_logSpace hd hincoming j) (.const [])).congr_fun fun x => ?_
     exact (dite_eq_left (Nat.mod_lt x.2 (by decide : 0 < 4))).symm
   · exact select_logSpace _ (fun _ => []) h2 (fun t =>
       (hb.ite (readWork_logSpace atm c d second row t true)

@@ -21,7 +21,6 @@ import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.GroupTheory.Perm.Fin
 import CslibFrontier.Foundations.Order.InflationaryIteration
-import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.SplitIfs
 
 /-!

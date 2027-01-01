@@ -786,11 +786,13 @@ private theorem markerBackLiteral_logSpace (default : V) {dst : α → V}
   cases src x <;> simp only [Option.elim_none, Option.elim_some, Option.isNone_none,
     Option.isNone_some, Option.getD_some, Bool.false_eq_true, ite_false, ite_true]
 
-public theorem marker_logSpace (default : V) {dst : α → V} {src : α → Fin 3 → Option V}
+public theorem marker_logSpace {dst : α → V} {src : α → Fin 3 → Option V}
     (hd : ComputableInLogSpace dst enc encV)
     (hs : ∀ i, ComputableInLogSpace (fun x => src x i) enc (encSilentOption encV))
     (j : Fin 4) :
     ComputableInLogSpace (fun x => markerClause (dst x) (src x) j) enc (encClause encV) := by
+  rcases isEmpty_or_nonempty V with h | ⟨default⟩
+  · exact (const []).congr_fun fun x => (h.false (dst x)).elim
   refine Fin.cases ?_ (fun i => ?_) j
   · have hl i := markerBackLiteral_logSpace default hd (hs i)
     have h := (hd.pair (.const false)).listCons ((hl 0).listCons
