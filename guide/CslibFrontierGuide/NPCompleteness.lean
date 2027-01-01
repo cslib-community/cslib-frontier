@@ -364,10 +364,10 @@ Here is the tree, with the reduction for each edge and the completeness theorem 
   {name}`IndependentSet_npComplete`), which reduces to clique
   ({name}`polyTimeReducible_IndependentSet_Clique`, {name}`Clique_npComplete`) and vertex cover
   ({name}`polyTimeReducible_IndependentSet_VertexCover`, {name}`VertexCover_npComplete`).
-  The {ref "vertex-cover-budget"}[vertex-cover budget convention] separates exactly `k` from
-  at most `k`. What changes on bipartite graphs? See
-  {ref "matching-vertex-cover"}[Matching and vertex cover] for an exact size calculation and a
-  factor-two approximation on general graphs.
+  The {ref "vertex-cover-budget"}[vertex-cover budget convention] separates
+  exactly `k` from at most `k`. What changes on bipartite graphs? See
+  {ref "matching-vertex-cover"}[Matching and vertex cover] for an exact size
+  calculation and a factor-two approximation on general graphs.
 * Vertex cover reduces to directed feedback vertex set by replacing every edge with two opposite
   arcs ({name}`polyTimeReducible_VertexCover_FeedbackVertexSet`,
   {name}`FeedbackVertexSet_npComplete`), which reduces to feedback arc set by splitting every
@@ -411,17 +411,19 @@ results by problem, with the module to import for each.
 tag := "vertex-cover-budget"
 %%%
 
-Many books define Vertex Cover with a budget of *at most* `k` vertices. Frontier's native
-{name}`VertexCover` language asks for a cover with *exactly* `k` distinct declared vertices.
-Are these the same problem?
+Many books define Vertex Cover with a budget of *at most* `k` vertices.
+Frontier's native {name}`VertexCover` language asks for a cover with
+*exactly* `k` distinct declared vertices. Are these the same problem?
 
-The precise answer is: they agree when `k` is no larger than the number of distinct declared
-vertices. A smaller cover can then be padded with unused vertices. Above that bound, the
-at-most question may still be true, but an exact-size witness cannot exist.
+The precise answer is: they agree when `k` is no larger than the number of
+distinct declared vertices. A smaller cover can then be padded with unused
+vertices. Above that bound, the at-most question may still be true, but an
+exact-size witness cannot exist.
 
-Try a graph with one isolated declared vertex. Its empty set is already a cover. Exact targets
-zero and one are both possible. A budget of two still accepts the empty cover under the usual
-at-most convention, but Frontier's exact-target language rejects it.
+Try a graph with one isolated declared vertex. Its empty set is already a
+cover. Exact targets zero and one are both possible. A budget of two still
+accepts the empty cover under the usual at-most convention, but Frontier's
+exact-target language rejects it.
 
 ```lean
 private def isolatedVertex : Graph := ⟨[7], []⟩
@@ -443,17 +445,20 @@ example :
     simpa [isolatedVertex] using hk
 ```
 
-The direct Lean theorem is {name}`mem_VertexCover_iff_exists_card_le`. Its right-hand side
-contains both facts that matter: `k ≤ G.vertices.toFinset.card`, and the existence of a cover
-of size at most `k`. The count uses distinct declared names, so repeating a name in the input
-does not create padding vertices. Adjacency is the simple graph induced on those declared names;
-loops and edges to undeclared names do not change the cover condition.
+The direct Lean theorem is
+{name}`mem_VertexCover_iff_exists_card_le`. Its right-hand side contains both
+facts that matter: `k ≤ G.vertices.toFinset.card`, and the existence of a
+cover of size at most `k`. The count uses distinct declared names, so
+repeating a name in the input does not create padding vertices. Adjacency is
+the simple graph induced on those declared names; loops and edges to
+undeclared names do not change the cover condition.
 
-To translate the textbook at-most question at the level of yes/no answers, replace `k` by
-`min k G.vertices.toFinset.card`. The theorem above derives that equivalence directly. This is
-a representation adjustment, not a change to the NP-completeness theorem: the checked
-{name}`VertexCover_npComplete` statement uses {name}`encVertexCoverInstance`, a framed
-{name}`encGraph` followed by the binary exact target.
+To translate the textbook at-most question at the level of yes/no answers,
+replace `k` by `min k G.vertices.toFinset.card`. The theorem above derives
+that equivalence directly. This is a representation adjustment, not a change
+to the NP-completeness theorem: the checked {name}`VertexCover_npComplete`
+statement uses {name}`encVertexCoverInstance`, a framed {name}`encGraph`
+followed by the binary exact target.
 
 # Boolean Constraint Languages
 %%%
