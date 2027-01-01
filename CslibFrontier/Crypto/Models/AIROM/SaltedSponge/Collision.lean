@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSponge.Defs
 import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Probability.PMF.UniformEval
-import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.UpdateSimp
@@ -182,34 +181,24 @@ private theorem cylinderAcc_query_noBadSponge_le [Nonempty C] {P : ℕ}
         (Fintype.card (R × C) : ℝ) ^ J.card := by
   have hR_pos : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos (α := R)
   have hC_pos : (0 : ℝ) < Fintype.card C := by exact_mod_cast Fintype.card_pos (α := C)
-  have hRC_eq : (Fintype.card (R × C) : ℝ) = (Fintype.card R : ℝ) * (Fintype.card C : ℝ) := by
-    simp
-  have hRC_pos : (0 : ℝ) < Fintype.card (R × C) := by positivity
   by_cases hqJ : q ∈ J
   · rw [cylinderAcc_query_inr_mem O.toPMF z hqJ]
     exact (ih (z q) J hJI z hz Finset.Subset.rfl hqJ rfl fun _ _ => rfl).trans
       (div_le_div_of_nonneg_right (collBound_mono_m (Nat.le_succ m)) (by positivity))
   have hJI' : Disjoint (insert q J) O.fixed := Finset.disjoint_insert_left.mpr ⟨hqI, hJI⟩
   have hcard : (insert q J).card = J.card + 1 := Finset.card_insert_of_notMem hqJ
-  set Ja := J.filter fun u => u.1 = a
-  set badR : Finset R := Ja.image fun u => (z u).1
-  set badC : Finset C := insert c0 fixedCaps ∪ Ja.image fun u => (z u).2
+  set badR : Finset R := (J.filter fun u => u.1 = a).image fun u => (z u).1
+  set badC : Finset C := insert c0 fixedCaps ∪ (J.filter fun u => u.1 = a).image fun u => (z u).2
   set Bad : Finset (R × C) := badR ×ˢ Finset.univ ∪ Finset.univ ×ˢ badC
-  have hbadR : badR.card ≤ J.card := Finset.card_image_le.trans (Finset.card_filter_le _ _)
-  have hbadC : badC.card ≤ fixedCaps.card + 1 + J.card :=
-    Finset.card_union_le _ _ |>.trans (Nat.add_le_add
-      (Finset.card_insert_le _ _) (Finset.card_image_le.trans (Finset.card_filter_le _ _)))
-  have hBad_le : (Bad.card : ℝ) ≤
-      (J.card : ℝ) * (Fintype.card C : ℝ) +
-        (Fintype.card R : ℝ) * ((fixedCaps.card : ℝ) + 1 + (J.card : ℝ)) := by
-    have hnat : Bad.card ≤ J.card * Fintype.card C +
-        Fintype.card R * (fixedCaps.card + 1 + J.card) := by
-      refine (Finset.card_union_le _ _).trans ?_
-      simp only [Finset.card_product, Finset.card_univ]
-      exact Nat.add_le_add (Nat.mul_le_mul_right _ hbadR) (Nat.mul_le_mul_left _ hbadC)
-    exact_mod_cast hnat
+  have hBad_nat : Bad.card ≤
+      J.card * Fintype.card C + Fintype.card R * (fixedCaps.card + 1 + J.card) := by
+    refine (Finset.card_union_le _ _).trans ?_
+    simp only [Finset.card_product, Finset.card_univ]
+    exact Nat.add_le_add
+      (Nat.mul_le_mul_right _ (Finset.card_image_le.trans (Finset.card_filter_le _ _)))
+      (Nat.mul_le_mul_left _ (Finset.card_union_le _ _ |>.trans (Nat.add_le_add
+        (Finset.card_insert_le _ _) (Finset.card_image_le.trans (Finset.card_filter_le _ _)))))
   set Bnext : ℝ := collBound R C fixedCaps.card (J.card + 1) m
-  have hBnext_nn : 0 ≤ Bnext := collBound_nonneg _ _ _
   rw [cylinderAcc_split_coord O.toPMF z hqJ]
   have hterm (rc : R × C) :
       cylinderAcc O.toPMF (insert q J) (Function.update z q rc) (f rc) ≤
@@ -218,43 +207,37 @@ private theorem cylinderAcc_query_noBadSponge_le [Nonempty C] {P : ℕ}
     by_cases hrc : rc ∈ Bad
     · have h := cylinderAcc_le_cylinder O.toPMF (insert q J) (Function.update z q rc) (f rc)
       rw [O.toPMF_cylinder_toReal hJI', hcard] at h
-      exact (ite_eq_left hrc).symm ▸ le_add_of_le_of_nonneg h (by positivity)
+      exact (ite_eq_left hrc).symm ▸ le_add_of_le_of_nonneg h
+        (div_nonneg (collBound_nonneg _ _ _) (by positivity))
     · rw [ite_eq_right hrc, zero_add]
-      have hr : rc.1 ∉ badR := fun h => hrc (Finset.mem_union_left _ (Finset.mem_product.mpr
-        ⟨h, Finset.mem_univ _⟩))
-      have hc : rc.2 ∉ badC := fun h => hrc (Finset.mem_union_right _ (Finset.mem_product.mpr
-        ⟨Finset.mem_univ _, h⟩))
-      have h := ih rc (insert q J) hJI' _ (noBadSponge_insert hz hqJ hr hc)
+      simp only [Bad, Finset.mem_union, Finset.mem_product, Finset.mem_univ, and_true, true_and,
+        not_or] at hrc
+      have h := ih rc (insert q J) hJI' _ (noBadSponge_insert hz hqJ hrc.1 hrc.2)
         (Finset.subset_insert _ _) (Finset.mem_insert_self _ _) (Function.update_self _ _ _)
         fun u hu => Function.update_of_ne (ne_of_mem_of_not_mem hu hqJ) _ _
       rwa [hcard] at h
-  refine (Finset.sum_le_sum fun rc _ => hterm rc).trans ?_
-  rw [Finset.sum_add_distrib, Fintype.sum_ite_mem_const, Finset.sum_const, Finset.card_univ,
-    nsmul_eq_mul, mul_zero, add_zero]
-  have hsimp : (Bad.card : ℝ) * (1 / (Fintype.card (R × C) : ℝ) ^ (J.card + 1)) +
-      (Fintype.card (R × C) : ℝ) * (Bnext / (Fintype.card (R × C) : ℝ) ^ (J.card + 1)) =
-      ((Bad.card : ℝ) / (Fintype.card (R × C) : ℝ) + Bnext) /
-        (Fintype.card (R × C) : ℝ) ^ J.card := by
-    rw [pow_succ (Fintype.card (R × C) : ℝ) J.card]
-    field_simp [hRC_pos.ne']
-  rw [hsimp]
-  refine div_le_div_of_nonneg_right ?_ (by positivity)
   have hfrac : (Bad.card : ℝ) / (Fintype.card (R × C) : ℝ) ≤
       (J.card : ℝ) / (Fintype.card R : ℝ) +
         ((fixedCaps.card : ℝ) + 1 + (J.card : ℝ)) / (Fintype.card C : ℝ) := by
-    rw [hRC_eq]
-    calc (Bad.card : ℝ) / ((Fintype.card R : ℝ) * (Fintype.card C : ℝ))
-        ≤ ((J.card : ℝ) * (Fintype.card C : ℝ) +
-            (Fintype.card R : ℝ) * ((fixedCaps.card : ℝ) + 1 + (J.card : ℝ))) /
-            ((Fintype.card R : ℝ) * (Fintype.card C : ℝ)) := by gcongr
-      _ = _ := by field_simp [hR_pos.ne', hC_pos.ne']
-  exact (add_le_add_left hfrac Bnext).trans_eq (collBound_step _ _ _)
+    rw [Fintype.card_prod, Nat.cast_mul, div_le_iff₀ (by positivity)]
+    refine (Nat.cast_le (α := ℝ).mpr hBad_nat).trans_eq ?_
+    push_cast
+    field_simp [hR_pos.ne', hC_pos.ne']
+  have hmain : ((Bad.card : ℝ) / (Fintype.card (R × C) : ℝ) + Bnext) /
+      (Fintype.card (R × C) : ℝ) ^ J.card ≤
+      collBound R C fixedCaps.card J.card (m + 1) / (Fintype.card (R × C) : ℝ) ^ J.card :=
+    div_le_div_of_nonneg_right ((add_le_add_left hfrac Bnext).trans_eq (collBound_step _ _ _))
+      (by positivity)
+  refine (Finset.sum_le_sum fun rc _ => hterm rc).trans (le_trans (le_of_eq ?_) hmain)
+  rw [Finset.sum_add_distrib, Fintype.sum_ite_mem_const, Finset.sum_const, Finset.card_univ,
+    nsmul_eq_mul, mul_zero, add_zero, pow_succ (Fintype.card (R × C) : ℝ) J.card]
+  field_simp [Nat.cast_ne_zero.mpr (Fintype.card_ne_zero (α := R × C))]
 
 private theorem cylinderAcc_absorbFromM_track [Nonempty C] {P : ℕ}
     (O : BitFixingOracle (Salt × (R × C)) (R × C) P) (a : Salt) (c0 : C)
     (fixedCaps : Finset C)
     (hfc : ∀ x : R × C, (a, x) ∈ O.fixed → x.2 ∈ fixedCaps) :
-    ∀ (ms : List R) (_iv st : R × C) (m : ℕ)
+    ∀ (ms : List R) (st : R × C) (m : ℕ)
       (J : Finset (Salt × (R × C))), Disjoint J O.fixed →
       ∀ (z : Salt × (R × C) → R × C), NoBadSponge a c0 fixedCaps J z →
       st.2 ∉ fixedCaps →
@@ -269,16 +252,18 @@ private theorem cylinderAcc_absorbFromM_track [Nonempty C] {P : ℕ}
       cylinderAcc O.toPMF J z (absorbFromM a st ms >>= cont) ≤
         collBound R C fixedCaps.card J.card (ms.length + m) /
           (Fintype.card (R × C) : ℝ) ^ J.card
-  | [], _, st, m, J, hJI, z, hz, _, cont, hcont => by
+  | [], st, m, J, hJI, z, hz, _, cont, hcont => by
     simpa [absorbFromM, absorbFrom] using hcont st J z hJI hz Finset.Subset.rfl
       (fun _ _ => rfl) rfl (fun _ ⟨p, _, _, hp, _⟩ => by simp at hp)
-  | blk :: rest, _, st, m, J, hJI, z, hz, hst, cont, hcont => by
+  | blk :: rest, st, m, J, hJI, z, hz, hst, cont, hcont => by
     have hqI : (a, (st.1 + blk, st.2)) ∉ O.fixed := fun h => hst (hfc (st.1 + blk, st.2) h)
     have heq : (absorbFromM a st (blk :: rest) >>= cont) =
         OracleComp.query (Sum.inr (a, (st.1 + blk, st.2))) >>=
           fun st1 => absorbFromM a st1 rest >>= cont := by
       simp [absorbFromM, bind_assoc, ProbOracleComp.query]
-    have hlen : (blk :: rest).length + m = (rest.length + m) + 1 := by simp; omega
+    have hlen : (blk :: rest).length + m = (rest.length + m) + 1 := by
+      simp only [List.length_cons]
+      omega
     rw [heq, hlen]
     refine cylinderAcc_query_noBadSponge_le O hJI hz hqI _
       fun st1 J1 hJ1 z1 hz1 hsub1 h1m h1z hag1 => ?_
@@ -286,7 +271,7 @@ private theorem cylinderAcc_absorbFromM_track [Nonempty C] {P : ℕ}
       have := hz1.1 _ h1m rfl
       rw [h1z] at this
       exact fun h => this (Finset.mem_insert_of_mem h)
-    refine cylinderAcc_absorbFromM_track O a c0 fixedCaps hfc rest st1 st1 m J1 hJ1 z1 hz1 hst1
+    refine cylinderAcc_absorbFromM_track O a c0 fixedCaps hfc rest st1 m J1 hJ1 z1 hz1 hst1
       cont fun st' J' z' hJ' hz' hsub' hag' hst' hinputs' => ?_
     have hzeq : z' (a, (st.1 + blk, st.2)) = st1 := (hag' _ h1m).trans h1z
     refine hcont st' J' z' hJ' hz' (hsub1.trans hsub') (fun u hu => (hag' u (hsub1 hu)).trans
@@ -335,11 +320,35 @@ private theorem isInputFrom_congr_on_inputs
       exact isInputFrom_congr_on_inputs hsub hag (f (a, (st.1 + b, st.2))) (ps ++ u :: q) htail _
         ⟨ps, u, q, rfl, by simp [absorbFrom_cons, hag _ hb]⟩
 
+private theorem cylinderAcc_two_saltedSpongeHashM_le [Nonempty C] {P : ℕ}
+    (O : BitFixingOracle (Salt × (R × C)) (R × C) P) (a : Salt) (c0 : C)
+    (pad : M → List R) (k : ℕ) (m1 m2 : M)
+    (J : Finset (Salt × (R × C))) (z : Salt × (R × C) → R × C) :
+    cylinderAcc O.toPMF J z (do
+        let y1 ← saltedSpongeHashM a c0 pad (k + 1) m1
+        let y2 ← saltedSpongeHashM a c0 pad (k + 1) m2
+        return decide (y1 = y2)) ≤
+      cylinderAcc O.toPMF J z (absorbFromM a (0, c0) (pad m1) >>= fun s1 =>
+        absorbFromM a (0, c0) (pad m2) >>= fun s2 => pure (decide (s1.1 = s2.1))) := by
+  refine Finset.sum_le_sum fun H _ => ?_
+  split_ifs
+  · refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
+    simp only [run_bind, run_saltedSpongeHashM, run_absorbFromM, run_pure, pure_bind,
+      ProbComp.eval_pure, PMF.pure_apply]
+    by_cases h : saltedSpongeHash H a c0 pad (k + 1) m1 =
+        saltedSpongeHash H a c0 pad (k + 1) m2
+    · simp only [h, show (absorbFrom (fun x => H (a, x)) (0, c0) (pad m1)).1 =
+          (absorbFrom (fun x => H (a, x)) (0, c0) (pad m2)).1 by
+        simpa [saltedSpongeHash, head?_squeeze] using congrArg List.head? h,
+        decide_true, ↓reduceIte, le_rfl]
+    · simp only [h, decide_false, Bool.true_eq_false, ↓reduceIte, ENNReal.toReal_zero,
+        ENNReal.toReal_nonneg]
+  · exact le_rfl
+
 private theorem cylinderAcc_spongeCollCheck_pure_le [Nonempty C] [DecidableEq M] {P : ℕ}
     (O : BitFixingOracle (Salt × (R × C)) (R × C) P)
     {pad : M → List R} {L k : ℕ}
     (hpad_ne : ∀ m, pad m ≠ []) (hpad_inj : Function.Injective pad)
-    (hpad_len : ∀ m, (pad m).length ≤ L)
     (a : Salt) (c0 : C) (hc0 : c0 ∉ (O.fixed.filter fun x => x.1 = a).image fun x => x.2.2)
     (ms : M × M) (n : ℕ) (J : Finset (Salt × (R × C))) (hJI : Disjoint J O.fixed)
     (z : Salt × (R × C) → R × C)
@@ -348,55 +357,28 @@ private theorem cylinderAcc_spongeCollCheck_pure_le [Nonempty C] [DecidableEq M]
       collBound R C ((O.fixed.filter fun x => x.1 = a).image fun x => x.2.2).card
         J.card (n + 2 * L) / (Fintype.card (R × C) : ℝ) ^ J.card := by
   set fixedCaps := (O.fixed.filter fun x => x.1 = a).image fun x => x.2.2
-  have hfc : ∀ x : R × C, (a, x) ∈ O.fixed → x.2 ∈ fixedCaps := fun x hx =>
-    Finset.mem_image.mpr ⟨(a, x), Finset.mem_filter.mpr ⟨hx, rfl⟩, rfl⟩
-  unfold spongeCollCheck
-  simp only [pure_bind]
+  rw [spongeCollCheck, pure_bind]
   split_ifs with hcond
-  · obtain ⟨hne, _, _⟩ := hcond
-    have hle_first : cylinderAcc O.toPMF J z (do
-          let y1 ← saltedSpongeHashM a c0 pad (k + 1) ms.1
-          let y2 ← saltedSpongeHashM a c0 pad (k + 1) ms.2
-          return decide (y1 = y2)) ≤
-        cylinderAcc O.toPMF J z (absorbFromM a (0, c0) (pad ms.1) >>= fun s1 =>
-          absorbFromM a (0, c0) (pad ms.2) >>= fun s2 => pure (decide (s1.1 = s2.1))) := by
-      refine Finset.sum_le_sum fun H _ => ?_
-      split_ifs
-      · refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-        simp only [run_bind, run_saltedSpongeHashM, run_absorbFromM, run_pure, pure_bind,
-          ProbComp.eval_pure, PMF.pure_apply]
-        by_cases h : saltedSpongeHash H a c0 pad (k + 1) ms.1 =
-            saltedSpongeHash H a c0 pad (k + 1) ms.2
-        · have hh := congrArg List.head? h
-          simp only [saltedSpongeHash, head?_squeeze, Option.some.injEq] at hh
-          simp [h, hh]
-        · simp only [h, decide_false, Bool.true_eq_false, ↓reduceIte, ENNReal.toReal_zero]
-          exact ENNReal.toReal_nonneg
-      · exact le_rfl
-    have htr := cylinderAcc_absorbFromM_track O a c0 fixedCaps hfc (pad ms.1) (0, c0) (0, c0)
-      (pad ms.2).length J hJI z hz hc0
-      (fun s1 => absorbFromM a (0, c0) (pad ms.2) >>= fun s2 => pure (decide (s1.1 = s2.1)))
-      fun s1 J1 z1 hJ1 hz1 _ _ hs1 hi1 =>
-        cylinderAcc_absorbFromM_track O a c0 fixedCaps hfc (pad ms.2) (0, c0) (0, c0) 0 J1 hJ1 z1
-          hz1 hc0 (fun s2 => pure (decide (s1.1 = s2.1)))
-          fun s2 J2 z2 _ hz2 hsub2 hag2 hs2 hi2 => by
-            have hfalse : decide (s1.1 = s2.1) = false := by
-              refine decide_eq_false fun hrate => ?_
-              have hs1' : s1 = absorbFrom (fun x => z2 (a, x)) (0, c0) (pad ms.1) :=
-                hs1.trans (absorbFrom_congr_on_inputs hag2 (0, c0) (pad ms.1) hi1)
-              have hi1' := isInputFrom_congr_on_inputs hsub2 hag2 (0, c0) (pad ms.1) hi1
-              have hbad := badEvent_of_absorbFrom_rate_eq (fun x => z2 (a, x)) c0
-                (hpad_ne ms.1) (hpad_ne ms.2) (hpad_inj.ne hne) (by rw [← hs1', ← hs2, hrate])
-              rcases hbad with ⟨x, x', hx, hx', hxx', hcol⟩ | ⟨x, hx, hcx⟩
-              · have hpair := hz2.2 (a, x) (hx.elim (hi1' x) (hi2 x))
-                  (a, x') (hx'.elim (hi1' x') (hi2 x')) rfl rfl (fun e => hxx' (Prod.mk.inj e).2)
-                exact hcol.elim hpair.1 hpair.2
-              · exact hz2.1 (a, x) (hx.elim (hi1' x) (hi2 x)) rfl (by simp [hcx])
-            rw [hfalse, cylinderAcc_pure_false]
-            exact div_nonneg (collBound_nonneg _ _ _) (by positivity)
-    refine hle_first.trans (htr.trans ?_)
-    exact div_le_div_of_nonneg_right
-      (collBound_mono_m (by have := hpad_len ms.1; have := hpad_len ms.2; omega)) (by positivity)
+  · obtain ⟨hne, hl1, hl2⟩ := hcond
+    have hfc : ∀ x : R × C, (a, x) ∈ O.fixed → x.2 ∈ fixedCaps := fun x hx =>
+      Finset.mem_image.mpr ⟨(a, x), Finset.mem_filter.mpr ⟨hx, rfl⟩, rfl⟩
+    refine (cylinderAcc_two_saltedSpongeHashM_le O a c0 pad k ms.1 ms.2 J z).trans (le_trans
+      (cylinderAcc_absorbFromM_track O a c0 fixedCaps hfc (pad ms.1) (0, c0)
+        (pad ms.2).length J hJI z hz hc0 _ fun s1 J1 z1 hJ1 hz1 _ _ hs1 hi1 =>
+          cylinderAcc_absorbFromM_track O a c0 fixedCaps hfc (pad ms.2) (0, c0) 0 J1 hJ1 z1
+            hz1 hc0 _ fun s2 J2 z2 _ hz2 hsub2 hag2 hs2 hi2 => by
+              rw [decide_eq_false fun hrate => ?_, cylinderAcc_pure_false]
+              · exact div_nonneg (collBound_nonneg _ _ _) (by positivity)
+              · have hi1' := isInputFrom_congr_on_inputs hsub2 hag2 (0, c0) (pad ms.1) hi1
+                rcases badEvent_of_absorbFrom_rate_eq (fun x => z2 (a, x)) c0 (hpad_ne ms.1)
+                  (hpad_ne ms.2) (hpad_inj.ne hne)
+                  (by rw [← hs1.trans (absorbFrom_congr_on_inputs hag2 (0, c0) (pad ms.1) hi1),
+                    ← hs2, hrate]) with ⟨x, x', hx, hx', hxx', hcol⟩ | ⟨x, hx, hcx⟩
+                · have hp := hz2.2 (a, x) (hx.elim (hi1' x) (hi2 x)) (a, x')
+                    (hx'.elim (hi1' x') (hi2 x')) rfl rfl fun e => hxx' (Prod.mk.inj e).2
+                  exact hcol.elim hp.1 hp.2
+                · exact hz2.1 (a, x) (hx.elim (hi1' x) (hi2 x)) rfl (by simp [hcx]))
+      (div_le_div_of_nonneg_right (collBound_mono_m (by omega)) (by positivity)))
   · rw [cylinderAcc_pure_false]
     exact div_nonneg (collBound_nonneg _ _ _) (by positivity)
 
@@ -404,7 +386,6 @@ private theorem cylinderAcc_spongeCollCheck_le [Nonempty C] [DecidableEq M] {P :
     (O : BitFixingOracle (Salt × (R × C)) (R × C) P)
     {pad : M → List R} {L k : ℕ}
     (hpad_ne : ∀ m, pad m ≠ []) (hpad_inj : Function.Injective pad)
-    (hpad_len : ∀ m, (pad m).length ≤ L)
     (a : Salt) (c0 : C) (hc0 : c0 ∉ (O.fixed.filter fun x => x.1 = a).image fun x => x.2.2)
     {p : ProbOracleComp (fun _ : Salt × (R × C) => R × C) (M × M)} {T : ℕ}
     (hp : p.IsQueryBounded T) :
@@ -414,32 +395,27 @@ private theorem cylinderAcc_spongeCollCheck_le [Nonempty C] [DecidableEq M] {P :
       cylinderAcc O.toPMF J z (spongeCollCheck pad L k a c0 p) ≤
         collBound R C ((O.fixed.filter fun x => x.1 = a).image fun x => x.2.2).card
           J.card (T + 2 * L) / (Fintype.card (R × C) : ℝ) ^ J.card := by
-  have hcoll_bind {α : Type} (u : ProbOracleComp (fun _ : Salt × (R × C) => R × C) α)
-      (g : α → ProbOracleComp (fun _ : Salt × (R × C) => R × C) (M × M)) :
-      spongeCollCheck pad L k a c0 (u >>= g) = u >>= fun v => spongeCollCheck pad L k a c0 (g v) :=
-    by simp [spongeCollCheck, bind_assoc]
   induction hp with
-  | pure ms n =>
-    exact fun J hJI z hz =>
-      cylinderAcc_spongeCollCheck_pure_le O hpad_ne hpad_inj hpad_len a c0 hc0 ms n J hJI z hz
+  | pure ms n => exact fun J hJI z hz =>
+      cylinderAcc_spongeCollCheck_pure_le O hpad_ne hpad_inj a c0 hc0 ms n J hJI z hz
   | liftBind q cont n _ ih =>
     intro J hJI z hz
-    rw [hcoll_bind]
+    rw [show spongeCollCheck pad L k a c0 (OracleComp.query q >>= cont) =
+        OracleComp.query q >>= fun v => spongeCollCheck pad L k a c0 (cont v) by
+      simp [spongeCollCheck, bind_assoc]]
     cases q with
     | inl d =>
       rw [cylinderAcc_query_inl]
       simp only [Sum.elim_inl, add_zero]
-      refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i _ => ih i J hJI z hz)
-        (by positivity)).trans_eq ?_
-      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_assoc,
-        inv_mul_cancel₀ (by positivity), one_mul]
+      exact (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i _ => ih i J hJI z hz)
+        (by positivity)).trans_eq (by
+          rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_assoc,
+            inv_mul_cancel₀ (by positivity), one_mul])
     | inr q =>
-      simp only [Sum.elim_inr]
-      have hadd : n + 1 + 2 * L = (n + 2 * L) + 1 := by omega
-      rw [hadd]
+      simp only [Sum.elim_inr, show n + 1 + 2 * L = (n + 2 * L) + 1 by omega]
       by_cases hqI : q ∈ O.fixed
-      · have hs := fun H hH => (O.mem_support_toPMF_iff H).mp hH
-        rw [cylinderAcc_query_inr_fixed O.toPMF J z hs hqI]
+      · rw [cylinderAcc_query_inr_fixed O.toPMF J z
+          (fun H hH => (O.mem_support_toPMF_iff H).mp hH) hqI]
         exact (ih _ J hJI z hz).trans
           (div_le_div_of_nonneg_right (collBound_mono_m (Nat.le_succ _)) (by positivity))
       · exact cylinderAcc_query_noBadSponge_le O hJI hz hqI _ fun _ J' hJ' z' hz' _ _ _ _ =>
@@ -457,12 +433,8 @@ private theorem bfrom_saltedSpongeCollision_eq_avg [Nonempty Salt] [Nonempty C] 
       Pr[(saltedSpongeCollisionExp pad L k B).run fun x => pure (H x)] =
         (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card C : ℝ)⁻¹ * ∑ c0 : C,
           Pr[(spongeCollCheck pad L k a c0 (B (a, c0))).run fun x => pure (H x)] := by
-    unfold saltedSpongeCollisionExp
-    simp only [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
-      Probability.PMF.uniformOfFintype_apply_toReal]
-    rw [← Finset.mul_sum]
-    refine congrArg _ (Finset.sum_congr rfl fun a _ => ?_)
-    rw [← Finset.mul_sum]
+    simp only [saltedSpongeCollisionExp, run_bind, run_sample, ProbComp.probability_bind,
+      ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum]
   simp_rw [hrun, evalAgainstOracle, Probability.PMF.bind_apply_toReal, Finset.mul_sum]
   rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun a _ => ?_
@@ -477,7 +449,6 @@ where `q = T + 2 * L`. -/
 theorem bfrom_saltedSpongeCollision_le [Nonempty Salt] [Nonempty C] [DecidableEq M]
     {P T L k : ℕ} (O : BitFixingOracle (Salt × (R × C)) (R × C) P)
     {pad : M → List R} (hpad_ne : ∀ m, pad m ≠ []) (hpad_inj : Function.Injective pad)
-    (hpad_len : ∀ m, (pad m).length ≤ L)
     (B : Salt × C → ProbOracleComp (fun _ : Salt × (R × C) => R × C) (M × M))
     (hB : ∀ c, (B c).IsQueryBounded T) :
     let q := T + 2 * L
@@ -486,68 +457,48 @@ theorem bfrom_saltedSpongeCollision_le [Nonempty Salt] [Nonempty C] [DecidableEq
         ((q * (q - 1) : ℕ) : ℝ) / (2 * (Fintype.card R : ℝ)) +
         ((q * (q + 1) : ℕ) : ℝ) / (2 * (Fintype.card C : ℝ)) := by
   intro q
-  have hS_pos : (0 : ℝ) < Fintype.card Salt := by exact_mod_cast Fintype.card_pos (α := Salt)
-  have hC_pos : (0 : ℝ) < Fintype.card C := by exact_mod_cast Fintype.card_pos (α := C)
-  have hbad_sum : ∑ a : Salt, ((O.fixed.filter fun x => x.1 = a).image fun x => x.2.2).card ≤ P :=
-    (Finset.sum_le_sum fun _ _ => Finset.card_image_le).trans_eq
-      (Finset.card_eq_sum_card_fiberwise fun _ _ => Finset.mem_univ _).symm |>.trans O.card_le
+  let fixedCaps (a : Salt) := (O.fixed.filter fun x => x.1 = a).image fun x => x.2.2
   rw [bfrom_saltedSpongeCollision_eq_avg]
   let base : ℝ := ((q * (q - 1) : ℕ) : ℝ) / (2 * (Fintype.card R : ℝ)) +
     ((q * (q + 1) : ℕ) : ℝ) / (2 * (Fintype.card C : ℝ))
-  have hsalt (a : Salt) :
-      (Fintype.card C : ℝ)⁻¹ * ∑ c0 : C,
-          Pr[evalAgainstOracle O.toPMF (spongeCollCheck pad L k a c0 (B (a, c0)))] ≤
-        ((q + 1 : ℕ) : ℝ) *
-            (((O.fixed.filter fun x => x.1 = a).image fun x => x.2.2).card : ℝ) /
-              (Fintype.card C : ℝ) + base := by
-    set fixedCaps := (O.fixed.filter fun x => x.1 = a).image fun x => x.2.2
-    have hstep (c0 : C) :
-        Pr[evalAgainstOracle O.toPMF (spongeCollCheck pad L k a c0 (B (a, c0)))] ≤
-          if c0 ∈ fixedCaps then (1 : ℝ) else
-            (q : ℝ) * (fixedCaps.card : ℝ) / (Fintype.card C : ℝ) + base := by
-      by_cases hc0 : c0 ∈ fixedCaps
-      · rw [ite_eq_left hc0]
-        exact Probability.PMF.toReal_apply_le_one _ _
-      · rw [ite_eq_right hc0]
-        have h0 := cylinderAcc_spongeCollCheck_le (k := k) O hpad_ne hpad_inj hpad_len a c0 hc0
-          (hB (a, c0)) ∅ (Finset.disjoint_empty_left _) O.vals
-          ⟨fun _ hu => absurd hu (Finset.notMem_empty _),
-            fun _ hu => absurd hu (Finset.notMem_empty _)⟩
+  trans (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt,
+      (((q + 1 : ℕ) : ℝ) * ((fixedCaps a).card : ℝ) / (Fintype.card C : ℝ) + base)
+  · refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun a _ => ?_) (by positivity)
+    trans (Fintype.card C : ℝ)⁻¹ * ∑ c0 : C, ((if c0 ∈ fixedCaps a then (1 : ℝ) else
+        (q : ℝ) * ((fixedCaps a).card : ℝ) / (Fintype.card C : ℝ)) + base)
+    · refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun c0 _ => ?_) (by positivity)
+      by_cases hc0 : c0 ∈ fixedCaps a
+      · simp only [hc0, ↓reduceIte]
+        refine (Probability.PMF.toReal_apply_le_one _ _).trans (le_add_of_nonneg_right ?_)
+        dsimp only [base]
+        positivity
+      · simp only [hc0, ↓reduceIte]
+        have h0 := cylinderAcc_spongeCollCheck_le (L := L) (k := k) O hpad_ne hpad_inj a c0 hc0
+          (hB (a, c0)) ∅ (Finset.disjoint_empty_left _) O.vals (by simp [NoBadSponge])
         rw [cylinderAcc_empty, Finset.card_empty, pow_zero, div_one, collBound_zero_eq] at h0
-        exact h0.trans_eq (by dsimp only [base, q]; ring)
-    refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun c0 _ => hstep c0)
-      (by positivity)).trans ?_
-    rw [Fintype.sum_ite_mem_const]
-    have hsub_le : ((Fintype.card C : ℝ) - (fixedCaps.card : ℝ)) *
-        ((q : ℝ) * (fixedCaps.card : ℝ) / (Fintype.card C : ℝ) + base) ≤
-        (Fintype.card C : ℝ) *
-          ((q : ℝ) * (fixedCaps.card : ℝ) / (Fintype.card C : ℝ) + base) :=
-      mul_le_mul_of_nonneg_right (by linarith [Nat.cast_nonneg (α := ℝ) fixedCaps.card])
-        (by dsimp only [base]; positivity)
-    refine (mul_le_mul_of_nonneg_left (add_le_add_right hsub_le _) (by positivity)).trans_eq ?_
-    field_simp [hC_pos.ne']
-    push_cast
-    ring
-  calc (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card C : ℝ)⁻¹ * ∑ c0 : C,
-          Pr[evalAgainstOracle O.toPMF (spongeCollCheck pad L k a c0 (B (a, c0)))]
-      ≤ (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt,
-          (((q + 1 : ℕ) : ℝ) *
-              (((O.fixed.filter fun x => x.1 = a).image fun x => x.2.2).card : ℝ) /
-                (Fintype.card C : ℝ) + base) := by
-        gcongr with a
-        exact hsalt a
-    _ = ((q + 1 : ℕ) : ℝ) *
-          (∑ a : Salt, (((O.fixed.filter fun x => x.1 = a).image fun x => x.2.2).card : ℝ)) /
-            ((Fintype.card Salt : ℝ) * (Fintype.card C : ℝ)) + base := by
-        rw [Finset.sum_add_distrib, ← Finset.sum_div, ← Finset.mul_sum, Finset.sum_const,
-          Finset.card_univ, nsmul_eq_mul]
-        field_simp [hS_pos.ne', hC_pos.ne']
-    _ ≤ ((q + 1 : ℕ) : ℝ) * (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card C : ℝ)) + base := by
-        have hbadR : (∑ a : Salt,
-            (((O.fixed.filter fun x => x.1 = a).image fun x => x.2.2).card : ℝ)) ≤ (P : ℝ) := by
-          exact_mod_cast hbad_sum
-        gcongr
-    _ = _ := by dsimp only [base]; ring
+        refine h0.trans_eq ?_
+        dsimp only [base, q]
+        ring
+    · rw [Finset.sum_add_distrib, Fintype.sum_ite_mem_const, Finset.sum_const, Finset.card_univ,
+        nsmul_eq_mul]
+      trans (Fintype.card C : ℝ)⁻¹ * (((fixedCaps a).card : ℝ) * 1 + (Fintype.card C : ℝ) *
+          ((q : ℝ) * ((fixedCaps a).card : ℝ) / (Fintype.card C : ℝ)) +
+          (Fintype.card C : ℝ) * base)
+      · gcongr
+        exact sub_le_self (Fintype.card C : ℝ) (Nat.cast_nonneg _)
+      · exact le_of_eq (by
+          field_simp [Nat.cast_ne_zero.mpr (Fintype.card_ne_zero (α := C))]
+          push_cast
+          ring)
+  · rw [Finset.sum_add_distrib, ← Finset.sum_div, ← Finset.mul_sum, Finset.sum_const,
+      Finset.card_univ, nsmul_eq_mul, mul_add, ← mul_assoc,
+      inv_mul_cancel₀ (Nat.cast_ne_zero.mpr (Fintype.card_ne_zero (α := Salt))), one_mul,
+      mul_comm (Fintype.card Salt : ℝ)⁻¹, ← div_eq_mul_inv, div_div, mul_comm (Fintype.card C : ℝ)]
+    dsimp only [base]
+    rw [← add_assoc]
+    gcongr
+    exact_mod_cast (Finset.sum_le_sum fun _ _ => Finset.card_image_le).trans_eq
+      (Finset.card_eq_sum_card_fiberwise fun _ _ => Finset.mem_univ _).symm |>.trans O.card_le
 
 end BFROM
 
@@ -562,7 +513,6 @@ variable {Salt R C M : Type}
 `slack <= 0`) and `1 <= P`. -/
 theorem airom_saltedSpongeCollision_le {S T L k P : ℕ}
     {pad : M → List R} (hpad_ne : ∀ m, pad m ≠ []) (hpad_inj : Function.Injective pad)
-    (hpad_len : ∀ m, (pad m).length ≤ L)
     (A : AIROMAdversary (Salt × (R × C)) (R × C) S (Salt × C) (M × M))
     (hA : A.IsQueryBounded T) (hP : 1 ≤ P) (slack : ℝ) :
     let q := T + 2 * L
@@ -578,7 +528,7 @@ theorem airom_saltedSpongeCollision_le {S T L k P : ℕ}
     exact airom_to_bfrom_search_of_le (saltedSpongeCollisionExp pad L k)
       (fun _ hB => isQueryBounded_saltedSpongeCollisionExp pad L k hB) A hA hP hslack fun O σ => by
         simpa only [Game.coe_succProbability] using
-          bfrom_saltedSpongeCollision_le O hpad_ne hpad_inj hpad_len (A.online σ)
+          bfrom_saltedSpongeCollision_le O hpad_ne hpad_inj (A.online σ)
             (hA.online_bounded σ)
   · have h1 : (Game.succProbability (saltedSpongeCollisionGame pad L k A) : ℝ) ≤ 1 :=
       NNReal.coe_le_one.mpr (Game.succProbability_le_one _)
@@ -596,7 +546,6 @@ theorem airom_saltedSpongeCollision_le {S T L k P : ℕ}
 `slack <= 0`) and at `T = 0, L = 0, k = 0, P = 0`. -/
 theorem airom_saltedSpongeCollision_le_two {S T L k P : ℕ}
     {pad : M → List R} (hpad_ne : ∀ m, pad m ≠ []) (hpad_inj : Function.Injective pad)
-    (hpad_len : ∀ m, (pad m).length ≤ L)
     (A : AIROMAdversary (Salt × (R × C)) (R × C) S (Salt × C) (M × M))
     (hA : A.IsQueryBounded T) (slack : ℝ)
     (hregime : ((S : ℝ) + slack) * ((T + 2 * (L + k) : ℕ) : ℝ) ≤ (P : ℝ)) :
@@ -612,31 +561,23 @@ theorem airom_saltedSpongeCollision_le_two {S T L k P : ℕ}
       ((q + 1 : ℕ) : ℝ≥0) * (P : ℝ≥0) / ((Fintype.card Salt : ℝ≥0) * (Fintype.card C : ℝ≥0)) +
         ((q * (q - 1) : ℕ) : ℝ≥0) / (2 * (Fintype.card R : ℝ≥0)) +
         ((q * (q + 1) : ℕ) : ℝ≥0) / (2 * (Fintype.card C : ℝ≥0))
-    have hbf : (bfromMaxSucc (Salt × (R × C)) (R × C) P T
-        (saltedSpongeCollisionExp pad L k) : ℝ) ≤ (bound : ℝ) := by
-      have hle : bfromMaxSucc (Salt × (R × C)) (R × C) P T
-          (saltedSpongeCollisionExp pad L k) ≤ bound :=
-        bfromMaxSucc_le fun O B hB => by
-          rw [← NNReal.coe_le_coe]
-          have h := bfrom_saltedSpongeCollision_le (k := k) O hpad_ne hpad_inj hpad_len B hB
-          have hcoe : (bound : ℝ) =
-              ((q + 1 : ℕ) : ℝ) * (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card C : ℝ)) +
-                ((q * (q - 1) : ℕ) : ℝ) / (2 * (Fintype.card R : ℝ)) +
-                ((q * (q + 1) : ℕ) : ℝ) / (2 * (Fintype.card C : ℝ)) := by
-            simp only [bound, NNReal.coe_add, NNReal.coe_div, NNReal.coe_mul,
-              NNReal.coe_natCast, NNReal.coe_ofNat]
-          rw [hcoe]
-          exact h
-      exact NNReal.coe_le_coe.mpr hle
-    unfold saltedSpongeCollisionGame
-    refine (airom_to_bfrom_search_two (saltedSpongeCollisionExp pad L k)
-      (fun _ hB => isQueryBounded_saltedSpongeCollisionExp pad L k hB) A hA hslack hregime).trans ?_
     have hcoe : (bound : ℝ) =
         ((q + 1 : ℕ) : ℝ) * (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card C : ℝ)) +
           ((q * (q - 1) : ℕ) : ℝ) / (2 * (Fintype.card R : ℝ)) +
           ((q * (q + 1) : ℕ) : ℝ) / (2 * (Fintype.card C : ℝ)) := by
       simp only [bound, NNReal.coe_add, NNReal.coe_div, NNReal.coe_mul,
         NNReal.coe_natCast, NNReal.coe_ofNat]
+    have hbf : (bfromMaxSucc (Salt × (R × C)) (R × C) P T
+        (saltedSpongeCollisionExp pad L k) : ℝ) ≤ (bound : ℝ) := by
+      have hle : bfromMaxSucc (Salt × (R × C)) (R × C) P T
+          (saltedSpongeCollisionExp pad L k) ≤ bound :=
+        bfromMaxSucc_le fun O B hB => by
+          rw [← NNReal.coe_le_coe, hcoe]
+          exact bfrom_saltedSpongeCollision_le (k := k) O hpad_ne hpad_inj B hB
+      exact NNReal.coe_le_coe.mpr hle
+    unfold saltedSpongeCollisionGame
+    refine (airom_to_bfrom_search_two (saltedSpongeCollisionExp pad L k)
+      (fun _ hB => isQueryBounded_saltedSpongeCollisionExp pad L k hB) A hA hslack hregime).trans ?_
     rw [← hcoe]
     exact add_le_add_left (mul_le_mul_of_nonneg_left hbf zero_le_two) ((2 : ℝ) ^ (-slack))
   · have h1 : (Game.succProbability (saltedSpongeCollisionGame pad L k A) : ℝ) ≤ 1 :=
@@ -664,9 +605,8 @@ theorem negligible_airom_saltedSpongeCollision
     [∀ lam, Fintype (C lam)] [∀ lam, Nonempty (C lam)] [∀ lam, DecidableEq (C lam)]
     [∀ lam, DecidableEq (M lam)]
     (pad : ∀ lam, M lam → List (R lam)) {S T L k : ℕ → ℕ}
-    (hpad_ne : ∀ lam m, pad lam m ≠ [])
-    (hpad_inj : ∀ lam, Function.Injective (pad lam))
-    (hpad_len : ∀ lam m, (pad lam m).length ≤ L lam)
+    (hpad_ne : ∀ᶠ lam in Filter.atTop, ∀ m, pad lam m ≠ [])
+    (hpad_inj : ∀ᶠ lam in Filter.atTop, Function.Injective (pad lam))
     (hT : PolynomiallyBounded T) (hL : PolynomiallyBounded L) (hk : PolynomiallyBounded k)
     (hcardR : ∀ᶠ lam in Filter.atTop, 2 ^ lam ≤ Fintype.card (R lam))
     (hcardC : ∀ᶠ lam in Filter.atTop, 2 ^ lam ≤ Fintype.card (C lam))
@@ -679,81 +619,56 @@ theorem negligible_airom_saltedSpongeCollision
       Game.succProbability (saltedSpongeCollisionGame (pad lam) (L lam) (k lam) (A lam))) := by
   let q : ℕ → ℕ := fun lam => T lam + 2 * L lam
   let qExp : ℕ → ℕ := fun lam => T lam + 2 * (L lam + k lam)
-  let poly : ℕ → ℕ := fun lam =>
-    2 * ((q lam + 1) * qExp lam * (lam + 2) + q lam * q lam)
+  let poly : ℕ → ℕ := fun lam => 2 * ((q lam + 1) * qExp lam * (lam + 2) + q lam * q lam)
   have hq : PolynomiallyBounded q := hT.add ((PolynomiallyBounded.const 2).mul hL)
-  have hqExp : PolynomiallyBounded qExp := hT.add ((PolynomiallyBounded.const 2).mul (hL.add hk))
-  have hpoly : PolynomiallyBounded poly :=
-    (PolynomiallyBounded.const 2).mul
-      (((hq.add (.const 1)).mul hqExp).mul (PolynomiallyBounded.id.add (.const 2))
-        |>.add (hq.mul hq))
+  have hpoly : PolynomiallyBounded poly := (PolynomiallyBounded.const 2).mul
+    (((hq.add (.const 1)).mul (hT.add ((PolynomiallyBounded.const 2).mul (hL.add hk)))).mul
+      (PolynomiallyBounded.id.add (.const 2)) |>.add (hq.mul hq))
   have hle : ∀ᶠ lam in Filter.atTop,
       (Game.succProbability (saltedSpongeCollisionGame (pad lam) (L lam) (k lam) (A lam)) : ℝ) ≤
         (poly lam : ℝ) / (2 : ℝ) ^ lam + ((2 : ℝ) ^ (lam + 1))⁻¹ := by
-    filter_upwards [hcardR, hcardC, hSC, hA] with lam hRn hCn hSCn hAn
+    filter_upwards [hpad_ne, hpad_inj, hcardR, hcardC, hSC, hA] with
+      lam hpadn hpadi hRn hCn hSCn hAn
     set P : ℕ := (S lam + (lam + 1)) * qExp lam
-    have hregime : ((S lam : ℝ) + ((lam + 1 : ℕ) : ℝ)) * (qExp lam : ℝ) ≤ (P : ℝ) := by
-      dsimp only [P]
-      push_cast
-      exact le_rfl
-    have hb := airom_saltedSpongeCollision_le_two (hpad_ne lam) (hpad_inj lam) (hpad_len lam)
-      (A lam) hAn ((lam + 1 : ℕ) : ℝ) hregime
+    have hb := airom_saltedSpongeCollision_le_two (P := P) (L := L lam) (k := k lam) hpadn
+      hpadi (A lam) hAn ((lam + 1 : ℕ) : ℝ)
+      (le_of_eq (by
+        simp only [P, qExp, Nat.cast_mul, Nat.cast_add, Nat.cast_ofNat, Nat.cast_one]))
     rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
     have hR' : (2 : ℝ) ^ lam ≤ (Fintype.card (R lam) : ℝ) := by exact_mod_cast hRn
     have hC' : (2 : ℝ) ^ lam ≤ (Fintype.card (C lam) : ℝ) := by exact_mod_cast hCn
-    have hS1 : (1 : ℝ) ≤ (Fintype.card (Salt lam) : ℝ) := by
-      exact_mod_cast Fintype.card_pos (α := Salt lam)
     have hSC' : (S lam : ℝ) * (2 : ℝ) ^ lam ≤
         (Fintype.card (Salt lam) : ℝ) * (Fintype.card (C lam) : ℝ) := by exact_mod_cast hSCn
-    have hsalt_bound : (P : ℝ) / ((Fintype.card (Salt lam) : ℝ) * (Fintype.card (C lam) : ℝ)) ≤
-        (qExp lam : ℝ) * ((lam + 2 : ℕ) : ℝ) / (2 : ℝ) ^ lam := by
-      rw [div_le_div_iff₀ (by positivity) (by positivity)]
-      have h1 : (S lam : ℝ) * (2 : ℝ) ^ lam ≤
-          (Fintype.card (Salt lam) : ℝ) * (Fintype.card (C lam) : ℝ) := hSC'
-      have h2 : ((lam + 1 : ℕ) : ℝ) * (2 : ℝ) ^ lam ≤
-          ((lam + 1 : ℕ) : ℝ) * ((Fintype.card (Salt lam) : ℝ) * (Fintype.card (C lam) : ℝ)) := by
-        have hbase : (2 : ℝ) ^ lam ≤ (Fintype.card (Salt lam) : ℝ) * (Fintype.card (C lam) : ℝ) :=
-          le_trans hC' (le_mul_of_one_le_left (by positivity) hS1)
-        exact mul_le_mul_of_nonneg_left hbase (by positivity)
-      have h3 : ((S lam : ℝ) + ((lam + 1 : ℕ) : ℝ)) * (2 : ℝ) ^ lam ≤
-          ((lam + 2 : ℕ) : ℝ) * ((Fintype.card (Salt lam) : ℝ) * (Fintype.card (C lam) : ℝ)) := by
-        cast_linarith
-      calc (P : ℝ) * (2 : ℝ) ^ lam
-          = (qExp lam : ℝ) * (((S lam : ℝ) + ((lam + 1 : ℕ) : ℝ)) * (2 : ℝ) ^ lam) := by
-            dsimp only [P]
-            push_cast
-            ring
-        _ ≤ (qExp lam : ℝ) * (((lam + 2 : ℕ) : ℝ) *
-              ((Fintype.card (Salt lam) : ℝ) * (Fintype.card (C lam) : ℝ))) := by gcongr
-        _ = _ := by ring
     have ht1 : ((q lam + 1 : ℕ) : ℝ) * (P : ℝ) /
           ((Fintype.card (Salt lam) : ℝ) * (Fintype.card (C lam) : ℝ)) ≤
         ((q lam + 1 : ℕ) : ℝ) * (qExp lam : ℝ) * ((lam + 2 : ℕ) : ℝ) / (2 : ℝ) ^ lam := by
-      rw [mul_assoc ((q lam + 1 : ℕ) : ℝ), mul_div_assoc, mul_div_assoc]
-      exact mul_le_mul_of_nonneg_left hsalt_bound (by positivity)
+      rw [div_le_div_iff₀ (by positivity) (by positivity)]
+      have h2 := mul_le_mul_of_nonneg_left (hC'.trans (le_mul_of_one_le_left (by positivity)
+        (Nat.one_le_cast.mpr (Fintype.card_pos (α := Salt lam)))))
+        (by positivity : (0 : ℝ) ≤ lam + 1)
+      have h3 : ((S lam : ℝ) + ((lam + 1 : ℕ) : ℝ)) * (2 : ℝ) ^ lam ≤ ((lam + 2 : ℕ) : ℝ) *
+          ((Fintype.card (Salt lam) : ℝ) * (Fintype.card (C lam) : ℝ)) := by cast_linarith
+      calc ((q lam + 1 : ℕ) : ℝ) * (P : ℝ) * (2 : ℝ) ^ lam
+          = ((q lam + 1 : ℕ) : ℝ) * (qExp lam : ℝ) *
+              (((S lam : ℝ) + ((lam + 1 : ℕ) : ℝ)) * (2 : ℝ) ^ lam) := by
+            simp only [P, Nat.cast_mul, Nat.cast_add, Nat.cast_one]
+            ring
+        _ ≤ _ := (mul_le_mul_of_nonneg_left h3 (by positivity)).trans_eq (by ring)
     have ht2 : ((q lam * (q lam - 1) : ℕ) : ℝ) / (2 * (Fintype.card (R lam) : ℝ)) ≤
         ((q lam * (q lam - 1) : ℕ) : ℝ) / (2 * (2 : ℝ) ^ lam) := by gcongr
     have ht3 : ((q lam * (q lam + 1) : ℕ) : ℝ) / (2 * (Fintype.card (C lam) : ℝ)) ≤
         ((q lam * (q lam + 1) : ℕ) : ℝ) / (2 * (2 : ℝ) ^ lam) := by gcongr
-    have hsum_q : ((q lam * (q lam - 1) : ℕ) : ℝ) + ((q lam * (q lam + 1) : ℕ) : ℝ) =
-        2 * ((q lam * q lam : ℕ) : ℝ) := by
-      cases q lam with
-      | zero => simp
-      | succ m =>
-        rw [Nat.add_sub_cancel]
-        push_cast
+    have hfinal : 2 * (((q lam + 1 : ℕ) : ℝ) * (qExp lam : ℝ) * ((lam + 2 : ℕ) : ℝ) /
+          (2 : ℝ) ^ lam + ((q lam * (q lam - 1) : ℕ) : ℝ) / (2 * (2 : ℝ) ^ lam) +
+          ((q lam * (q lam + 1) : ℕ) : ℝ) / (2 * (2 : ℝ) ^ lam)) =
+        (poly lam : ℝ) / (2 : ℝ) ^ lam := by
+      rcases hq0 : q lam with _ | m
+      · simp [poly, hq0]
         ring
-    have h23 : ((q lam * (q lam - 1) : ℕ) : ℝ) / (2 * (2 : ℝ) ^ lam) +
-        ((q lam * (q lam + 1) : ℕ) : ℝ) / (2 * (2 : ℝ) ^ lam) =
-        ((q lam * q lam : ℕ) : ℝ) / (2 : ℝ) ^ lam := by
-      rw [← add_div, hsum_q]
-      field_simp [pow_ne_zero lam two_ne_zero]
-    have hfinal :
-        2 * (((q lam + 1 : ℕ) : ℝ) * (qExp lam : ℝ) * ((lam + 2 : ℕ) : ℝ) / (2 : ℝ) ^ lam +
-          ((q lam * q lam : ℕ) : ℝ) / (2 : ℝ) ^ lam) = (poly lam : ℝ) / (2 : ℝ) ^ lam := by
-      dsimp only [poly]
-      push_cast
-      ring
+      · rw [Nat.add_sub_cancel]
+        simp only [poly, hq0, Nat.cast_mul, Nat.cast_add, Nat.cast_ofNat, Nat.cast_one]
+        field_simp [pow_ne_zero lam two_ne_zero]
+        ring
     linarith
   negligible eventually hle
 

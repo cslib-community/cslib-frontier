@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSponge.Defs
 import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Probability.PMF.UniformEval
-import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.FieldSimp
@@ -117,7 +116,9 @@ private theorem cylinderAcc_query_noHitRate_le [Nonempty C] {P : ℕ}
     hRC_eq]
   have hpow_ne : ((Fintype.card R : ℝ) * (Fintype.card C : ℝ)) ^ J.card ≠ 0 := by positivity
   field_simp [hR_pos.ne', hC_pos.ne', hpow_ne]
-  exact le_of_eq (by push_cast; ring)
+  refine le_of_eq ?_
+  push_cast
+  ring
 
 private theorem cylinderAcc_absorbFromM_noHitRate_le [Nonempty C] {P : ℕ}
     (O : BitFixingOracle (Salt × (R × C)) (R × C) P) (a : Salt) (y0 : R)
@@ -154,7 +155,7 @@ private theorem cylinderAcc_absorbFromM_noHitRate_le [Nonempty C] {P : ℕ}
 private theorem cylinderAcc_spongePreimageCheck_le [Nonempty C] {P : ℕ}
     (O : BitFixingOracle (Salt × (R × C)) (R × C) P)
     {pad : M → List R} {L k : ℕ}
-    (hpad_ne : ∀ m, pad m ≠ []) (hpad_len : ∀ m, (pad m).length ≤ L)
+    (hpad_ne : ∀ m, pad m ≠ [])
     (a : Salt) (c0 : C) (y : Fin (k + 1) → R)
     (hy0 : y 0 ∉ (O.fixed.filter fun x => x.1 = a).image fun x => (O.vals x).1)
     {p : ProbOracleComp (fun _ : Salt × (R × C) => R × C) M} {T : ℕ}
@@ -163,62 +164,52 @@ private theorem cylinderAcc_spongePreimageCheck_le [Nonempty C] {P : ℕ}
       ∀ z : Salt × (R × C) → R × C, NoHitRate a (y 0) J z →
       cylinderAcc O.toPMF J z (spongePreimageCheck pad L k a c0 y p) ≤
         (((T + L : ℕ) : ℝ) / (Fintype.card R : ℝ)) / (Fintype.card (R × C) : ℝ) ^ J.card := by
-  have hfy : ∀ x ∈ O.fixed, x.1 = a → (O.vals x).1 ≠ y 0 := fun x hx ha h =>
-    hy0 (Finset.mem_image.mpr ⟨x, Finset.mem_filter.mpr ⟨hx, ha⟩, h⟩)
-  have hbind {α : Type} (u : ProbOracleComp (fun _ : Salt × (R × C) => R × C) α)
-      (g : α → ProbOracleComp (fun _ : Salt × (R × C) => R × C) M) :
-      spongePreimageCheck pad L k a c0 y (u >>= g) =
-        u >>= fun v => spongePreimageCheck pad L k a c0 y (g v) := by
-    simp [spongePreimageCheck, bind_assoc]
   induction hp with
   | pure m n =>
     intro J hJI z hz
-    unfold spongePreimageCheck
-    simp only [pure_bind]
+    rw [spongePreimageCheck, pure_bind]
     split_ifs with hlen
-    · have hle_first : cylinderAcc O.toPMF J z
-          (saltedSpongeHashM a c0 pad (k + 1) m >>= fun y' => pure (decide (y' = List.ofFn y))) ≤
-          cylinderAcc O.toPMF J z
-            (absorbFromM a (0, c0) (pad m) >>= fun st' => pure (decide (st'.1 = y 0))) := by
-        refine Finset.sum_le_sum fun H _ => ?_
-        split_ifs
-        · refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-          simp only [run_bind, run_saltedSpongeHashM, run_absorbFromM, run_pure, pure_bind,
-            ProbComp.eval_pure, PMF.pure_apply]
-          by_cases h : saltedSpongeHash H a c0 pad (k + 1) m = List.ofFn y
-          · have hh := congrArg List.head? h
-            rw [saltedSpongeHash, head?_squeeze, List.ofFn_succ, List.head?_cons,
-              Option.some.injEq] at hh
-            simp [h, hh]
-          · simp only [h, decide_false, Bool.true_eq_false, ↓reduceIte, ENNReal.toReal_zero]
-            exact ENNReal.toReal_nonneg
-        · exact le_rfl
-      refine hle_first.trans ((cylinderAcc_absorbFromM_noHitRate_le O a (y 0) hfy (pad m) (0, c0)
-        J hJI z hz (fun h => absurd h (hpad_ne m))).trans ?_)
-      have hm : (pad m).length ≤ n + L := (hpad_len m).trans (Nat.le_add_left L n)
-      gcongr
+    · refine le_trans (Finset.sum_le_sum fun H _ => ?_) (le_trans
+        ((cylinderAcc_absorbFromM_noHitRate_le O a (y 0)
+          (fun x hx ha h => hy0 (Finset.mem_image.mpr ⟨x, Finset.mem_filter.mpr ⟨hx, ha⟩, h⟩))
+          (pad m) (0, c0) J hJI z hz (fun h => absurd h (hpad_ne m))))
+        (by
+          gcongr
+          exact hlen.trans (Nat.le_add_left L n)))
+      split_ifs
+      · refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
+        simp only [run_bind, run_saltedSpongeHashM, run_absorbFromM, run_pure, pure_bind,
+          ProbComp.eval_pure, PMF.pure_apply]
+        by_cases h : saltedSpongeHash H a c0 pad (k + 1) m = List.ofFn y
+        · simp only [h, show (absorbFrom (fun x => H (a, x)) (0, c0) (pad m)).1 = y 0 by
+            simpa [saltedSpongeHash, head?_squeeze, List.ofFn_succ] using congrArg List.head? h,
+            decide_true, ↓reduceIte, le_rfl]
+        · simp only [h, decide_false, Bool.true_eq_false, ↓reduceIte, ENNReal.toReal_zero,
+            ENNReal.toReal_nonneg]
+      · exact le_rfl
     · rw [cylinderAcc_pure_false]
       positivity
   | liftBind q cont n _ ih =>
     intro J hJI z hz
-    rw [hbind]
+    rw [show spongePreimageCheck pad L k a c0 y (OracleComp.query q >>= cont) =
+        OracleComp.query q >>= fun v => spongePreimageCheck pad L k a c0 y (cont v) by
+      simp [spongePreimageCheck, bind_assoc]]
     cases q with
     | inl d =>
       rw [cylinderAcc_query_inl]
       simp only [Sum.elim_inl, add_zero]
-      refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i _ => ih i J hJI z hz)
-        (by positivity)).trans_eq ?_
-      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_assoc,
-        inv_mul_cancel₀ (by positivity), one_mul]
+      exact (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i _ => ih i J hJI z hz)
+        (by positivity)).trans_eq (by
+          rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_assoc,
+            inv_mul_cancel₀ (by positivity), one_mul])
     | inr q =>
-      simp only [Sum.elim_inr]
-      have hadd : n + 1 + L = (n + L) + 1 := by omega
-      rw [hadd]
+      simp only [Sum.elim_inr, show n + 1 + L = (n + L) + 1 by omega]
       by_cases hqI : q ∈ O.fixed
-      · have hs := fun H hH => (O.mem_support_toPMF_iff H).mp hH
-        rw [cylinderAcc_query_inr_fixed O.toPMF J z hs hqI]
-        refine (ih _ J hJI z hz).trans (div_le_div_of_nonneg_right ?_ (by positivity))
-        exact div_le_div_of_nonneg_right (by exact_mod_cast Nat.le_succ (n + L)) (by positivity)
+      · rw [cylinderAcc_query_inr_fixed O.toPMF J z
+          (fun H hH => (O.mem_support_toPMF_iff H).mp hH) hqI]
+        exact (ih _ J hJI z hz).trans (div_le_div_of_nonneg_right
+          (div_le_div_of_nonneg_right (by exact_mod_cast Nat.le_succ (n + L)) (by positivity))
+          (by positivity))
       · exact cylinderAcc_query_noHitRate_le O hJI hz hqI _ fun _ J' hJ' z' hz' _ _ _ _ =>
           ih _ J' hJ' z' hz'
 
@@ -236,103 +227,69 @@ private theorem bfrom_saltedSpongePreimage_eq_avg [Nonempty Salt] [Nonempty C] {
         (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card C : ℝ)⁻¹ * ∑ c0 : C,
           (Fintype.card (Fin (k + 1) → R) : ℝ)⁻¹ * ∑ y : Fin (k + 1) → R,
             Pr[(spongePreimageCheck pad L k a c0 y (B (a, c0, y))).run fun x => pure (H x)] := by
-    unfold saltedSpongePreimageExp
-    simp only [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
-      Probability.PMF.uniformOfFintype_apply_toReal]
-    rw [← Finset.mul_sum]
-    refine congrArg _ (Finset.sum_congr rfl fun a _ => ?_)
-    rw [← Finset.mul_sum]
-    refine congrArg _ (Finset.sum_congr rfl fun c0 _ => ?_)
-    rw [← Finset.mul_sum]
+    simp only [saltedSpongePreimageExp, run_bind, run_sample, ProbComp.probability_bind,
+      ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum]
   simp_rw [hrun, evalAgainstOracle, Probability.PMF.bind_apply_toReal, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun a _ => ?_
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun c0 _ => ?_
-  rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun y _ => Finset.sum_congr rfl fun H _ => by ring
+  exact Finset.sum_comm.trans (Finset.sum_congr rfl fun a _ =>
+    Finset.sum_comm.trans (Finset.sum_congr rfl fun c0 _ =>
+      Finset.sum_comm.trans (Finset.sum_congr rfl fun y _ =>
+        Finset.sum_congr rfl fun H _ => by ring)))
 
 /-- **BF-ROM Salted Sponge Preimage Bound.** Against any `P`-bit-fixing oracle `O` on
 `Salt x (R x C) -> R x C`, every `T`-query adversary finds a preimage of a uniform `(k + 1)`-block
 target under uniform `(a, c0)` with probability at most `P / (|Salt| * |R|) + (T + L) / |R|`. -/
 theorem bfrom_saltedSpongePreimage_le [Nonempty Salt] [Nonempty C]
     {P T L k : ℕ} (O : BitFixingOracle (Salt × (R × C)) (R × C) P)
-    {pad : M → List R} (hpad_ne : ∀ m, pad m ≠ []) (hpad_len : ∀ m, (pad m).length ≤ L)
+    {pad : M → List R} (hpad_ne : ∀ m, pad m ≠ [])
     (B : Salt × C × (Fin (k + 1) → R) → ProbOracleComp (fun _ : Salt × (R × C) => R × C) M)
     (hB : ∀ c, (B c).IsQueryBounded T) :
     (Game.succProbability (bfromGame O (saltedSpongePreimageExp pad L k) B) : ℝ) ≤
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card R : ℝ)) +
         ((T + L : ℕ) : ℝ) / (Fintype.card R : ℝ) := by
-  have hS_pos : (0 : ℝ) < Fintype.card Salt := by exact_mod_cast Fintype.card_pos (α := Salt)
   have hR_pos : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos (α := R)
   have hC_pos : (0 : ℝ) < Fintype.card C := by exact_mod_cast Fintype.card_pos (α := C)
-  have hbad_sum : ∑ a : Salt, ((O.fixed.filter fun x => x.1 = a).image fun x => (O.vals x).1).card ≤
-      P :=
-    (Finset.sum_le_sum fun _ _ => Finset.card_image_le).trans_eq
-      (Finset.card_eq_sum_card_fiberwise fun _ _ => Finset.mem_univ _).symm |>.trans O.card_le
+  let badR (a : Salt) := (O.fixed.filter fun x => x.1 = a).image fun x => (O.vals x).1
   rw [bfrom_saltedSpongePreimage_eq_avg]
-  have hy_avg (a : Salt) (c0 : C) :
-      (Fintype.card (Fin (k + 1) → R) : ℝ)⁻¹ * ∑ y : Fin (k + 1) → R,
-          Pr[evalAgainstOracle O.toPMF (spongePreimageCheck pad L k a c0 y (B (a, c0, y)))] ≤
-        (((O.fixed.filter fun x => x.1 = a).image fun x => (O.vals x).1).card : ℝ) /
-            (Fintype.card R : ℝ) + ((T + L : ℕ) : ℝ) / (Fintype.card R : ℝ) := by
-    set badR := (O.fixed.filter fun x => x.1 = a).image fun x => (O.vals x).1
-    let badVec : Finset (Fin (k + 1) → R) := Finset.univ.filter fun y => y 0 ∈ badR
-    have hcard_badVec : badVec.card = badR.card * Fintype.card R ^ k := by
-      let e : {y : Fin (k + 1) → R // y ∈ badVec} ≃ {r : R // r ∈ badR} × (Fin k → R) :=
-        { toFun := fun y => (⟨y.val 0, (Finset.mem_filter.mp y.property).2⟩, fun i => y.val i.succ)
-          invFun := fun p => ⟨Fin.cons p.1.val p.2, Finset.mem_filter.mpr
-            ⟨Finset.mem_univ _, by simp [p.1.property]⟩⟩
-          left_inv := fun ⟨y, _⟩ => Subtype.ext (funext fun i => Fin.cases rfl (fun _ => rfl) i)
-          right_inv := fun ⟨⟨_, _⟩, _⟩ => rfl }
-      rw [← Fintype.card_coe, Fintype.card_congr e, Fintype.card_prod, Fintype.card_coe,
-        Fintype.card_fun, Fintype.card_fin]
+  trans (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt,
+      (((badR a).card : ℝ) / (Fintype.card R : ℝ) + ((T + L : ℕ) : ℝ) / (Fintype.card R : ℝ))
+  · refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun a _ => ?_) (by positivity)
+    refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun c0 _ => ?_)
+      (by positivity)).trans_eq (by
+        rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, inv_mul_cancel_left₀ hC_pos.ne'])
+    let badVec : Finset (Fin (k + 1) → R) := Finset.univ.filter fun y => y 0 ∈ badR a
+    have hcard_badVec : badVec.card = (badR a).card * Fintype.card R ^ k := by
+      rw [← Fintype.card_coe, Fintype.card_congr
+        ({ toFun := fun y => (⟨y.val 0, (Finset.mem_filter.mp y.property).2⟩, fun i => y.val i.succ)
+           invFun := fun p => ⟨Fin.cons p.1.val p.2, Finset.mem_filter.mpr
+             ⟨Finset.mem_univ _, by simp [p.1.property]⟩⟩
+           left_inv := fun ⟨y, _⟩ => Subtype.ext (funext fun i => Fin.cases rfl (fun _ => rfl) i)
+           right_inv := fun ⟨⟨_, _⟩, _⟩ => rfl } :
+          {y : Fin (k + 1) → R // y ∈ badVec} ≃ {r : R // r ∈ badR a} × (Fin k → R)),
+        Fintype.card_prod, Fintype.card_coe, Fintype.card_fun, Fintype.card_fin]
     have hstep (y : Fin (k + 1) → R) :
         Pr[evalAgainstOracle O.toPMF (spongePreimageCheck pad L k a c0 y (B (a, c0, y)))] ≤
           (if y ∈ badVec then (1 : ℝ) else 0) + ((T + L : ℕ) : ℝ) / (Fintype.card R : ℝ) := by
       by_cases hy : y ∈ badVec
-      · rw [ite_eq_left hy]
-        exact (Probability.PMF.toReal_apply_le_one _ _).trans
+      · exact (ite_eq_left hy).symm ▸ (Probability.PMF.toReal_apply_le_one _ _).trans
           (le_add_of_nonneg_right (by positivity))
       · rw [ite_eq_right hy, zero_add]
-        have hy0 : y 0 ∉ badR := fun h => hy (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩)
-        have h0 := cylinderAcc_spongePreimageCheck_le O hpad_ne hpad_len a c0 y hy0 (hB (a, c0, y))
+        simpa [cylinderAcc_empty] using cylinderAcc_spongePreimageCheck_le (L := L) O hpad_ne a c0
+          y (fun h => hy (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩)) (hB (a, c0, y))
           ∅ (Finset.disjoint_empty_left _) O.vals (fun _ hu => absurd hu (Finset.notMem_empty _))
-        simpa [cylinderAcc_empty] using h0
     refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun y _ => hstep y)
       (by positivity)).trans_eq ?_
     rw [Finset.sum_add_distrib, Fintype.sum_ite_mem_const, Finset.sum_const, Finset.card_univ,
-      nsmul_eq_mul, mul_zero, add_zero, mul_one, hcard_badVec,
-      show Fintype.card (Fin (k + 1) → R) = Fintype.card R * Fintype.card R ^ k by
-        rw [Fintype.card_fun, Fintype.card_fin, pow_succ']]
+      nsmul_eq_mul, mul_zero, add_zero, mul_one, hcard_badVec, Fintype.card_fun, Fintype.card_fin,
+      pow_succ']
     push_cast
     field_simp [hR_pos.ne', (pow_ne_zero k hR_pos.ne')]
-  have hc0_avg (a : Salt) :
-      (Fintype.card C : ℝ)⁻¹ * ∑ c0 : C, (Fintype.card (Fin (k + 1) → R) : ℝ)⁻¹ *
-          ∑ y : Fin (k + 1) → R,
-            Pr[evalAgainstOracle O.toPMF (spongePreimageCheck pad L k a c0 y (B (a, c0, y)))] ≤
-        (((O.fixed.filter fun x => x.1 = a).image fun x => (O.vals x).1).card : ℝ) /
-            (Fintype.card R : ℝ) + ((T + L : ℕ) : ℝ) / (Fintype.card R : ℝ) := by
-    refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun c0 _ => hy_avg a c0)
-      (by positivity)).trans_eq ?_
-    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, inv_mul_cancel_left₀ hC_pos.ne']
-  refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun a _ => hc0_avg a)
-    (by positivity)).trans ?_
-  rw [Finset.sum_add_distrib, ← Finset.sum_div, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-  have hbadR : (∑ a : Salt,
-      (((O.fixed.filter fun x => x.1 = a).image fun x => (O.vals x).1).card : ℝ)) ≤ (P : ℝ) := by
-    exact_mod_cast hbad_sum
-  calc (Fintype.card Salt : ℝ)⁻¹ *
-          ((∑ a : Salt,
-              (((O.fixed.filter fun x => x.1 = a).image fun x => (O.vals x).1).card : ℝ)) /
-              (Fintype.card R : ℝ) +
-            (Fintype.card Salt : ℝ) * (((T + L : ℕ) : ℝ) / (Fintype.card R : ℝ)))
-      = (∑ a : Salt,
-            (((O.fixed.filter fun x => x.1 = a).image fun x => (O.vals x).1).card : ℝ)) /
-            ((Fintype.card Salt : ℝ) * (Fintype.card R : ℝ)) +
-          ((T + L : ℕ) : ℝ) / (Fintype.card R : ℝ) := by
-        field_simp [hS_pos.ne', hR_pos.ne']
-    _ ≤ _ := by gcongr
+  · rw [Finset.sum_add_distrib, ← Finset.sum_div, Finset.sum_const, Finset.card_univ,
+      nsmul_eq_mul, mul_add, ← mul_assoc,
+      inv_mul_cancel₀ (Nat.cast_ne_zero.mpr (Fintype.card_ne_zero (α := Salt))), one_mul,
+      mul_comm _ (_ / _), ← div_eq_mul_inv, div_div, mul_comm (Fintype.card R : ℝ)]
+    gcongr
+    exact_mod_cast (Finset.sum_le_sum fun _ _ => Finset.card_image_le).trans_eq
+      (Finset.card_eq_sum_card_fiberwise fun _ _ => Finset.mem_univ _).symm |>.trans O.card_le
 
 end BFROM
 
@@ -345,7 +302,7 @@ variable {Salt R C M : Type}
 
 /-- **AI-ROM Salted Sponge Preimage Bound.** Valid for arbitrary `slack : Real` and `1 <= P`. -/
 theorem airom_saltedSpongePreimage_le {S T L k P : ℕ}
-    {pad : M → List R} (hpad_ne : ∀ m, pad m ≠ []) (hpad_len : ∀ m, (pad m).length ≤ L)
+    {pad : M → List R} (hpad_ne : ∀ m, pad m ≠ [])
     (A : AIROMAdversary (Salt × (R × C)) (R × C) S (Salt × C × (Fin (k + 1) → R)) M)
     (hA : A.IsQueryBounded T) (hP : 1 ≤ P) (slack : ℝ) :
     (Game.succProbability (saltedSpongePreimageGame pad L k A) : ℝ) ≤
@@ -358,7 +315,7 @@ theorem airom_saltedSpongePreimage_le {S T L k P : ℕ}
     exact airom_to_bfrom_search_of_le (saltedSpongePreimageExp pad L k)
       (fun _ hB => isQueryBounded_saltedSpongePreimageExp pad L k hB) A hA hP hslack fun O σ => by
         simpa only [Game.coe_succProbability] using
-          bfrom_saltedSpongePreimage_le O hpad_ne hpad_len (A.online σ) (hA.online_bounded σ)
+          bfrom_saltedSpongePreimage_le O hpad_ne (A.online σ) (hA.online_bounded σ)
   · have h1 : (Game.succProbability (saltedSpongePreimageGame pad L k A) : ℝ) ≤ 1 :=
       NNReal.coe_le_one.mpr (Game.succProbability_le_one _)
     have h2 : (1 : ℝ) ≤ (2 : ℝ) ^ (-slack) :=
@@ -373,7 +330,7 @@ theorem airom_saltedSpongePreimage_le {S T L k P : ℕ}
 `(S + slack) * (T + (L + k)) <= P`.** Valid for arbitrary `slack : Real` and at `T = L = k = P = 0`.
 -/
 theorem airom_saltedSpongePreimage_le_two {S T L k P : ℕ}
-    {pad : M → List R} (hpad_ne : ∀ m, pad m ≠ []) (hpad_len : ∀ m, (pad m).length ≤ L)
+    {pad : M → List R} (hpad_ne : ∀ m, pad m ≠ [])
     (A : AIROMAdversary (Salt × (R × C)) (R × C) S (Salt × C × (Fin (k + 1) → R)) M)
     (hA : A.IsQueryBounded T) (slack : ℝ)
     (hregime : ((S : ℝ) + slack) * ((T + (L + k) : ℕ) : ℝ) ≤ (P : ℝ)) :
@@ -391,7 +348,7 @@ theorem airom_saltedSpongePreimage_le_two {S T L k P : ℕ}
           (saltedSpongePreimageExp pad L k) ≤ bound :=
         bfromMaxSucc_le fun O B hB => by
           rw [← NNReal.coe_le_coe]
-          simpa [bound] using bfrom_saltedSpongePreimage_le O hpad_ne hpad_len B hB
+          simpa [bound] using bfrom_saltedSpongePreimage_le O hpad_ne B hB
       exact NNReal.coe_le_coe.mpr hle
     unfold saltedSpongePreimageGame
     refine (airom_to_bfrom_search_two (saltedSpongePreimageExp pad L k)
@@ -418,8 +375,7 @@ theorem negligible_airom_saltedSpongePreimage
     [∀ lam, AddGroup (R lam)] [∀ lam, Fintype (R lam)] [∀ lam, DecidableEq (R lam)]
     [∀ lam, Fintype (C lam)] [∀ lam, Nonempty (C lam)] [∀ lam, DecidableEq (C lam)]
     (pad : ∀ lam, M lam → List (R lam)) {S T L k : ℕ → ℕ}
-    (hpad_ne : ∀ lam m, pad lam m ≠ [])
-    (hpad_len : ∀ lam m, (pad lam m).length ≤ L lam)
+    (hpad_ne : ∀ᶠ lam in Filter.atTop, ∀ m, pad lam m ≠ [])
     (hT : PolynomiallyBounded T) (hL : PolynomiallyBounded L) (hk : PolynomiallyBounded k)
     (hcardR : ∀ᶠ lam in Filter.atTop, 2 ^ lam ≤ Fintype.card (R lam))
     (hSR : ∀ᶠ lam in Filter.atTop,
@@ -438,13 +394,13 @@ theorem negligible_airom_saltedSpongePreimage
   have hle : ∀ᶠ lam in Filter.atTop,
       (Game.succProbability (saltedSpongePreimageGame (pad lam) (L lam) (k lam) (A lam)) : ℝ) ≤
         (poly lam : ℝ) / (2 : ℝ) ^ lam + ((2 : ℝ) ^ (lam + 1))⁻¹ := by
-    filter_upwards [hcardR, hSR, hA] with lam hRn hSRn hAn
+    filter_upwards [hpad_ne, hcardR, hSR, hA] with lam hpadn hRn hSRn hAn
     set P : ℕ := (S lam + (lam + 1)) * qExp lam
     have hregime : ((S lam : ℝ) + ((lam + 1 : ℕ) : ℝ)) * (qExp lam : ℝ) ≤ (P : ℝ) := by
       dsimp only [P]
       push_cast
       exact le_rfl
-    have hb := airom_saltedSpongePreimage_le_two (hpad_ne lam) (hpad_len lam)
+    have hb := airom_saltedSpongePreimage_le_two hpadn
       (A lam) hAn ((lam + 1 : ℕ) : ℝ) hregime
     rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
     have hR' : (2 : ℝ) ^ lam ≤ (Fintype.card (R lam) : ℝ) := by exact_mod_cast hRn

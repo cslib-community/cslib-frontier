@@ -70,7 +70,7 @@ theorem exists_sponge_collision_of_card_lt {Salt R C M : Type}
   · have hi : i < k + 1 := by rwa [length_saltedSpongeHash] at h1
     simpa [g] using congrFun hgeq ⟨i, hi⟩
 
-private noncomputable def collTableEmb {C M : Type} [Fintype C] [DecidableEq C] [Fintype M]
+private noncomputable def collTableEmb {C M : Type} [DecidableEq C] [Fintype M]
     (K : Finset C) {S : ℕ} (hS : Fintype.card (K → M × M) ≤ 2 ^ S) :
     (K → M × M) ↪ BitString S :=
   Classical.choice (Function.Embedding.nonempty_of_card_le (by simpa using hS))
@@ -78,7 +78,7 @@ private noncomputable def collTableEmb {C M : Type} [Fintype C] [DecidableEq C] 
 /-- Zero-query unsalted collision adversary (`Salt = Unit`) storing a colliding pair for each
 initial capacity `c0` in a fixed subset `K : Finset C`. -/
 noncomputable def unsaltedSpongeTableAdversary {R C M : Type}
-    [AddGroup R] [Fintype C] [DecidableEq C] [Fintype M] [Nonempty M] [DecidableEq M]
+    [AddGroup R] [DecidableEq C] [Fintype M] [Nonempty M]
     (pad : M → List R) (L k : ℕ) (K : Finset C) {S : ℕ}
     (hS : Fintype.card (K → M × M) ≤ 2 ^ S) :
     AIROMAdversary (Unit × (R × C)) (R × C) S (Unit × C) (M × M) :=
@@ -95,7 +95,7 @@ noncomputable def unsaltedSpongeTableAdversary {R C M : Type}
         else (Classical.arbitrary M, Classical.arbitrary M)) }
 
 theorem isQueryBounded_unsaltedSpongeTableAdversary {R C M : Type}
-    [AddGroup R] [Fintype C] [DecidableEq C] [Fintype M] [Nonempty M] [DecidableEq M]
+    [AddGroup R] [DecidableEq C] [Fintype M] [Nonempty M]
     (pad : M → List R) (L k : ℕ) (K : Finset C) {S : ℕ}
     (hS : Fintype.card (K → M × M) ≤ 2 ^ S) :
     (unsaltedSpongeTableAdversary pad L k K hS).IsQueryBounded 0 :=
@@ -203,7 +203,6 @@ private theorem prob_single_block_hit_ge_half {R C : Type}
         (if ∃ m : R, (H ((), (m, c'))).1 = y then (1 : ℝ) else 0) := by
   classical
   have hR_pos : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos (α := R)
-  have hC_pos : (0 : ℝ) < Fintype.card C := by exact_mod_cast Fintype.card_pos (α := C)
   let e : Fin (Fintype.card R) ↪ Unit × (R × C) :=
     ⟨fun i => ((), ((Fintype.equivFin R).symm i, c')), fun i j hij =>
       (Fintype.equivFin R).symm.injective (Prod.mk.inj (Prod.mk.inj hij).2).1⟩
@@ -222,54 +221,60 @@ private theorem prob_single_block_hit_ge_half {R C : Type}
     PMF.toOuterMeasure_map_apply, ← hset] at hiid
   have hsingle : Pr[PMF.uniformOfFintype (R × C), {rc : R × C | rc.1 ≠ y}] =
       1 - 1 / (Fintype.card R : ℝ) := by
-    rw [Probability.PMF.toOuterMeasure_apply_toReal]
     have hfilt : (Finset.univ.filter fun rc : R × C => rc.1 ≠ y).card =
         (Fintype.card R - 1) * Fintype.card C := by
-      have : Finset.univ.filter (fun rc : R × C => rc.1 ≠ y) =
-          (Finset.univ.erase y) ×ˢ Finset.univ := by
-        ext ⟨r, c⟩
-        simp
-      rw [this, Finset.card_product, Finset.card_erase_of_mem (Finset.mem_univ y),
+      rw [show (Finset.univ.filter fun rc : R × C => rc.1 ≠ y) =
+            (Finset.univ.erase y) ×ˢ Finset.univ by
+          ext ⟨r, c⟩
+          simp,
+        Finset.card_product, Finset.card_erase_of_mem (Finset.mem_univ y),
         Finset.card_univ, Finset.card_univ]
-    simp only [Set.mem_ofPred_eq, Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_prod]
-    rw [Finset.sum_ite_const_zero, hfilt, nsmul_eq_mul,
-      Nat.cast_mul, Nat.cast_sub Fintype.card_pos, Nat.cast_one]
-    push_cast
-    field_simp [hR_pos.ne', hC_pos.ne']
-  have hmiss : Pr[uniformOracle (Unit × (R × C)) (R × C),
-      {H | ∀ m : R, (H ((), (m, c'))).1 ≠ y}] =
-      (1 - 1 / (Fintype.card R : ℝ)) ^ Fintype.card R := by
-    unfold uniformOracle
-    ennreal_to_real at hiid
-    rw [hiid, hsingle]
+    rw [Probability.PMF.toOuterMeasure_apply_toReal]
+    simp only [Set.mem_ofPred_eq, Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_prod,
+      Finset.sum_ite_const_zero, hfilt, nsmul_eq_mul, Nat.cast_mul,
+      Nat.cast_sub Fintype.card_pos, Nat.cast_one]
+    field_simp [hR_pos.ne', Nat.cast_ne_zero.mpr (Fintype.card_ne_zero (α := C))]
   have hsum_eq : (∑ H : Unit × (R × C) → R × C,
         (uniformOracle (Unit × (R × C)) (R × C) H).toReal *
           (if ∃ m : R, (H ((), (m, c'))).1 = y then (1 : ℝ) else 0)) =
       1 - Pr[uniformOracle (Unit × (R × C)) (R × C),
         {H | ∀ m : R, (H ((), (m, c'))).1 ≠ y}] := by
     rw [Probability.PMF.toOuterMeasure_apply_toReal]
-    have htot := Probability.PMF.sum_toReal (uniformOracle (Unit × (R × C)) (R × C))
-    trans ∑ H : Unit × (R × C) → R × C,
-        ((uniformOracle (Unit × (R × C)) (R × C) H).toReal -
-          if H ∈ {H | ∀ m : R, (H ((), (m, c'))).1 ≠ y}
-            then (uniformOracle (Unit × (R × C)) (R × C) H).toReal else 0)
-    · refine Finset.sum_congr rfl fun H _ => ?_
-      by_cases h : ∃ m : R, (H ((), (m, c'))).1 = y
-      · have hnot : H ∉ {H | ∀ m : R, (H ((), (m, c'))).1 ≠ y} := fun hall => by
-          obtain ⟨m, hm⟩ := h
-          exact hall m hm
-        rw [ite_eq_left h, ite_eq_right hnot, mul_one, sub_zero]
-      · have hmem : H ∈ {H | ∀ m : R, (H ((), (m, c'))).1 ≠ y} := fun m hm => h ⟨m, hm⟩
-        rw [ite_eq_right h, ite_eq_left hmem, mul_zero, sub_self]
-    · rw [Finset.sum_sub_distrib, htot]
-      congr 1
-      refine Finset.sum_congr rfl fun H _ => ?_
-      by_cases h : H ∈ {H | ∀ m : R, (H ((), (m, c'))).1 ≠ y} <;> simp [h]
+    nth_rw 2 [← Probability.PMF.sum_toReal (uniformOracle (Unit × (R × C)) (R × C))]
+    rw [← Finset.sum_sub_distrib]
+    refine Finset.sum_congr rfl fun H _ => ?_
+    by_cases h : ∀ m : R, (H ((), (m, c'))).1 ≠ y
+    · simp [h]
+    · have he := not_forall_not.mp h
+      simp [h, he]
   have hhalf := one_sub_pow_le_half (𝕜 := ℝ) (p := 1 / (Fintype.card R : ℝ)) (k := Fintype.card R)
     (div_le_one_of_le₀ (by exact_mod_cast Fintype.card_pos (α := R)) hR_pos.le)
     (by rw [mul_one_div_cancel hR_pos.ne'])
-  rw [hsum_eq, hmiss]
+  rw [hsum_eq, uniformOracle]
+  ennreal_to_real at hiid
+  rw [hiid, hsingle]
   linarith
+
+private theorem spongePreimageCheck_unsalted_unit_run {R C : Type}
+    [AddGroup R] [Fintype R] [DecidableEq R] [Fintype C] [DecidableEq C]
+    {S : ℕ} (hS : Fintype.card (C → R → R) ≤ 2 ^ S)
+    (H : Unit × (R × C) → R × C) (c' : C) (y : Fin 1 → R) :
+    Pr[(spongePreimageCheck (fun m : R => [m]) 1 0 () c' y
+        ((unsaltedSpongePreimageAdversary (fun m : R => [m]) hS).online
+          ((unsaltedSpongePreimageAdversary (fun m : R => [m]) hS).preprocess H)
+          ((), c', y))).run fun x => pure (H x)] =
+      if ∃ m : R, (H ((), (m, c'))).1 = y 0 then (1 : ℝ) else 0 := by
+  have hhash (m : R) : saltedSpongeHash H () c' (fun r : R => [r]) 1 m =
+      [(H ((), (m, c'))).1] := by
+    simp [saltedSpongeHash, absorbFrom, squeeze, absorbStep]
+  dsimp only [unsaltedSpongePreimageAdversary, spongePreimageCheck]
+  rw [run_bind, run_pure, pure_bind, Function.leftInverse_invFun (preimageTableEmb hS).injective]
+  simp only [List.length_singleton, le_refl, ↓reduceIte, run_bind, run_saltedSpongeHashM,
+    pure_bind, run_pure, hhash, List.ofFn_succ, List.ofFn_zero, List.singleton_inj,
+    ProbComp.eval_pure, PMF.pure_apply, Function.extend_def]
+  by_cases h : ∃ m : R, (H ((), (m, c'))).1 = y 0
+  · simp [h, Classical.choose_spec h]
+  · simp [h, show (H ((), Classical.arbitrary R, c')).1 ≠ y 0 from fun e => h ⟨_, e⟩]
 
 /-- **Unsalted Sponge Single-Block Preimage Break.** For the one-block padding `pad m = [m]`
 (`L = 1`, `k = 0`) and `|C -> R -> R| <= 2 ^ S`, the zero-query `unsaltedSpongePreimageAdversary`
@@ -283,76 +288,40 @@ theorem half_le_succProbability_unsaltedSpongePreimage {R C : Type}
       (fun m : R => [m]) 1 0 (unsaltedSpongePreimageAdversary (fun m : R => [m]) hS)) : ℝ) := by
   have hR_pos : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos (α := R)
   have hC_pos : (0 : ℝ) < Fintype.card C := by exact_mod_cast Fintype.card_pos (α := C)
-  let A := unsaltedSpongePreimageAdversary (fun m : R => [m]) hS
-  have hrun_unit (H : Unit × (R × C) → R × C) (c' : C) (y : Fin 1 → R) :
-      Pr[(spongePreimageCheck (fun m : R => [m]) 1 0 () c' y
-          (A.online (A.preprocess H) ((), c', y))).run fun x => pure (H x)] =
-        if ∃ m : R, (H ((), (m, c'))).1 = y 0 then (1 : ℝ) else 0 := by
-    have hhash (m : R) : saltedSpongeHash H () c' (fun r : R => [r]) 1 m =
-        [(H ((), (m, c'))).1] := by
-      simp [saltedSpongeHash, absorbFrom, squeeze, absorbStep]
-    have hofFn : List.ofFn y = [y 0] := by simp [List.ofFn_succ]
-    dsimp only [A, unsaltedSpongePreimageAdversary, spongePreimageCheck]
-    rw [run_bind, run_pure, pure_bind, Function.leftInverse_invFun (preimageTableEmb hS).injective]
-    simp only [List.length_singleton, le_refl, ↓reduceIte, run_bind, run_saltedSpongeHashM,
-      pure_bind, run_pure, hhash, hofFn, List.singleton_inj, ProbComp.eval_pure, PMF.pure_apply]
-    by_cases h : ∃ m : R, (H ((), (m, c'))).1 = y 0
-    · have hspec : (H ((), Classical.choose h, c')).1 = y 0 := Classical.choose_spec h
-      rw [Function.extend_def]
-      simp [h, hspec]
-    · rw [Function.extend_def]
-      simp [h, show (H ((), Classical.arbitrary R, c')).1 ≠ y 0 from fun e => h ⟨_, e⟩]
+  set A := unsaltedSpongePreimageAdversary (fun m : R => [m]) hS
   have hwin_eq (H : Unit × (R × C) → R × C) :
       Pr[(saltedSpongePreimageExp (fun m : R => [m]) 1 0 (A.online (A.preprocess H))).run
           fun x => pure (H x)] =
         (Fintype.card C : ℝ)⁻¹ * ∑ c' : C, (Fintype.card R : ℝ)⁻¹ * ∑ r : R,
           if ∃ m : R, (H ((), (m, c'))).1 = r then (1 : ℝ) else 0 := by
-    let eR : (Fin 1 → R) ≃ R := Equiv.funUnique (Fin 1) R
+    dsimp only [A]
     unfold saltedSpongePreimageExp
     simp only [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
       Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_unique, Nat.cast_one, inv_one,
-      one_mul, Finset.univ_unique, PUnit.default_eq_unit, Finset.sum_singleton, hrun_unit,
-      Fintype.card_fun, Fintype.card_fin]
+      one_mul, Finset.univ_unique, PUnit.default_eq_unit, Finset.sum_singleton,
+      spongePreimageCheck_unsalted_unit_run hS, Fintype.card_fun, Fintype.card_fin]
     rw [show Fintype.card R ^ (0 + 1) = Fintype.card R by simp, ← Finset.mul_sum]
     refine congrArg _ (Finset.sum_congr rfl fun c' _ => ?_)
     rw [← Finset.mul_sum]
-    exact congrArg _ (Fintype.sum_equiv eR
+    exact congrArg _ (Fintype.sum_equiv (Equiv.funUnique (Fin 1) R)
       (fun y => if ∃ m : R, (H ((), (m, c'))).1 = y 0 then (1 : ℝ) else 0)
       (fun r => if ∃ m : R, (H ((), (m, c'))).1 = r then (1 : ℝ) else 0)
       (fun _ => rfl))
-  have hgame : (Game.succProbability (saltedSpongePreimageGame (Salt := Unit)
-      (fun m : R => [m]) 1 0 A) : ℝ) =
-      ∑ H : Unit × (R × C) → R × C, (uniformOracle (Unit × (R × C)) (R × C) H).toReal *
-        Pr[(saltedSpongePreimageExp (fun m : R => [m]) 1 0 (A.online (A.preprocess H))).run
-          fun x => pure (H x)] := by
-    rw [Game.coe_succProbability, saltedSpongePreimageGame, airomGame,
-      Probability.PMF.bind_apply_toReal]
-  change (1 / 2 : ℝ) ≤ (Game.succProbability (saltedSpongePreimageGame (Salt := Unit)
-      (fun m : R => [m]) 1 0 A) : ℝ)
-  rw [hgame]
+  rw [Game.coe_succProbability, saltedSpongePreimageGame, airomGame,
+    Probability.PMF.bind_apply_toReal]
   simp_rw [hwin_eq, Finset.mul_sum]
   rw [Finset.sum_comm]
-  calc (1 / 2 : ℝ)
-      = (Fintype.card C : ℝ)⁻¹ * ∑ _c' : C, (Fintype.card R : ℝ)⁻¹ * ∑ _r : R, (1 / 2 : ℝ) := by
-        rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, Finset.sum_const, Finset.card_univ,
-          nsmul_eq_mul]
-        field_simp [hC_pos.ne', hR_pos.ne']
-    _ ≤ ∑ c' : C, ∑ r : R, ∑ H : Unit × (R × C) → R × C,
-          (uniformOracle (Unit × (R × C)) (R × C) H).toReal *
-            ((Fintype.card C : ℝ)⁻¹ * ((Fintype.card R : ℝ)⁻¹ *
-              if ∃ m : R, (H ((), (m, c'))).1 = r then (1 : ℝ) else 0)) := by
-        simp_rw [Finset.mul_sum]
-        refine Finset.sum_le_sum fun c' _ => Finset.sum_le_sum fun r _ => ?_
-        have h := mul_le_mul_of_nonneg_left (prob_single_block_hit_ge_half (C := C) c' r)
-          (by positivity : (0 : ℝ) ≤ (Fintype.card C : ℝ)⁻¹ * (Fintype.card R : ℝ)⁻¹)
-        rw [Finset.mul_sum] at h
-        rw [← mul_assoc]
-        exact h.trans_eq (Finset.sum_congr rfl fun H _ => by ring)
-    _ = ∑ c' : C, ∑ H : Unit × (R × C) → R × C, ∑ r : R,
-          (uniformOracle (Unit × (R × C)) (R × C) H).toReal *
-            ((Fintype.card C : ℝ)⁻¹ * ((Fintype.card R : ℝ)⁻¹ *
-              if ∃ m : R, (H ((), (m, c'))).1 = r then (1 : ℝ) else 0)) :=
-        Finset.sum_congr rfl fun _ _ => Finset.sum_comm
+  have hconst : (1 / 2 : ℝ) = (Fintype.card C : ℝ)⁻¹ * ∑ _c' : C,
+      (Fintype.card R : ℝ)⁻¹ * ∑ _r : R, (1 / 2 : ℝ) := by
+    simp [hC_pos.ne', hR_pos.ne']
+  rw [hconst]
+  simp_rw [Finset.mul_sum]
+  refine Finset.sum_le_sum fun c' _ => ?_
+  rw [Finset.sum_comm]
+  refine Finset.sum_le_sum fun r _ => ?_
+  simpa [Finset.mul_sum, mul_assoc, mul_left_comm, mul_comm] using mul_le_mul_of_nonneg_left
+    (prob_single_block_hit_ge_half (C := C) c' r)
+    (by positivity : (0 : ℝ) ≤ (Fintype.card C : ℝ)⁻¹ * (Fintype.card R : ℝ)⁻¹)
 
 /-! ### Concrete Separation Witness -/
 
@@ -361,23 +330,18 @@ theorem half_le_succProbability_unsaltedSpongePreimage {R C : Type}
 @[expose] def sepPad (p : Bool × BitString 8) : List (BitString 8) :=
   [p.2, fun i => if p.1 then true else decide (i = 0)]
 
-theorem sepPad_ne_nil (p : Bool × BitString 8) : sepPad p ≠ [] := by
-  simp [sepPad]
-
-theorem sepPad_injective : Function.Injective sepPad := by
-  rintro ⟨b1, r1⟩ ⟨b2, r2⟩ h
-  simp only [sepPad, List.cons.injEq, and_true] at h
-  have hb : b1 = b2 := by
-    have h1 := congrFun h.2 ⟨1, by decide⟩
-    cases b1 <;> cases b2 <;> simp at h1 ⊢
-  exact Prod.ext hb h.1
-
 theorem sepPad_length_le (p : Bool × BitString 8) : (sepPad p).length ≤ 2 := by
   simp [sepPad]
 
 theorem isSpongePadding_sepPad : IsSpongePadding sepPad where
-  ne_nil := sepPad_ne_nil
-  injective := sepPad_injective
+  ne_nil p := by simp [sepPad]
+  injective := by
+    rintro ⟨b1, r1⟩ ⟨b2, r2⟩ h
+    simp only [sepPad, List.cons.injEq, and_true] at h
+    have hb : b1 = b2 := by
+      have h1 := congrFun h.2 ⟨1, by decide⟩
+      cases b1 <;> cases b2 <;> simp at h1 ⊢
+    exact Prod.ext hb h.1
   last_ne_zero p := by
     rcases p with ⟨b, r⟩
     intro h0
@@ -426,19 +390,20 @@ theorem salted_vs_unsalted_sponge_separation :
           p.1 ≠ p.2 ∧ (sepPad p.1).length ≤ 2 ∧ (sepPad p.2).length ≤ 2 ∧
           saltedSpongeHash H () c0 sepPad 1 p.1 = saltedSpongeHash H () c0 sepPad 1 p.2 := by
       intro H c0 _
-      have hlt : Fintype.card (BitString 8) < Fintype.card (Bool × BitString 8) := by
-        rw [Fintype.card_prod, Fintype.card_bool, BitString.card]
+      have hcard : Fintype.card (BitString 8) ^ (0 + 1) <
+          Fintype.card {m : Bool × BitString 8 // (sepPad m).length ≤ 2} := by
+        rw [Fintype.card_congr (Equiv.subtypeUnivEquiv fun m => sepPad_length_le m),
+          Fintype.card_prod, Fintype.card_bool, BitString.card]
         norm_num
-      obtain ⟨m1, m2, hne, heq⟩ := Fintype.exists_ne_map_eq_of_card_lt
-        (fun m : Bool × BitString 8 => (absorbFrom (fun x => H ((), x)) (0, c0) (sepPad m)).1) hlt
-      exact ⟨(m1, m2), hne, sepPad_length_le m1, sepPad_length_le m2,
-        by simp [saltedSpongeHash, squeeze, heq]⟩
+      obtain ⟨m1, m2, hne, hl1, hl2, heq⟩ :=
+        exists_sponge_collision_of_card_lt sepPad 2 0 hcard H () c0
+      exact ⟨(m1, m2), hne, hl1, hl2, heq⟩
     have hge := succProbability_unsaltedSpongeTableAdversary_ge sepPad 2 0 K hS hcoll
     rw [hKcard, BitString.card] at hge
     exact le_trans (by norm_num) hge
   · intro A hA
-    have h := airom_saltedSpongeCollision_le_two (k := 0) (P := 9236) sepPad_ne_nil
-      sepPad_injective sepPad_length_le A hA 5 (by norm_num)
+    have h := airom_saltedSpongeCollision_le_two (L := 2) (k := 0) (P := 9236)
+      isSpongePadding_sepPad.ne_nil isSpongePadding_sepPad.injective A hA 5 (by norm_num)
     have hSalt : Fintype.card (BitString 20) = 2 ^ 20 := BitString.card
     have hRC : Fintype.card (BitString 8) = 2 ^ 8 := BitString.card
     have h2pow : (2 : ℝ) ^ (-(5 : ℝ)) = 1 / 32 := by
@@ -458,9 +423,9 @@ private example :
       (saltedSpongeCollisionExp sepPad 2 0)
       fun _ => pure ((false, 0), (true, 0))) : ℝ) ≤ 1 / 16 := by
   have h := bfrom_saltedSpongeCollision_le (Salt := BitString 8) (R := BitString 8)
-    (C := BitString 8) (P := 0) (k := 0) (pad := sepPad)
+    (C := BitString 8) (L := 2) (P := 0) (k := 0) (pad := sepPad)
     ({ fixed := ∅, card_le := by simp, vals := fun _ => (0, 0) })
-    sepPad_ne_nil sepPad_injective sepPad_length_le
+    isSpongePadding_sepPad.ne_nil isSpongePadding_sepPad.injective
     (fun _ => pure ((false, 0), (true, 0))) (fun _ => .pure _ 0)
   simp only [BitString.card] at h
   exact h.trans (by norm_num)
@@ -477,8 +442,8 @@ private example
             ((12 : ℕ) : ℝ) / (2 * (Fintype.card (BitString 8) : ℝ)) +
             ((20 : ℕ) : ℝ) / (2 * (Fintype.card (BitString 8) : ℝ))) +
         (2 : ℝ) ^ (-(-1 : ℝ)) :=
-  airom_saltedSpongeCollision_le_two (P := 12) sepPad_ne_nil sepPad_injective sepPad_length_le
-    A hA (-1) (by norm_num)
+  airom_saltedSpongeCollision_le_two (P := 12)
+    isSpongePadding_sepPad.ne_nil isSpongePadding_sepPad.injective A hA (-1) (by norm_num)
 
 /-- Asymptotic satisfiability witness at canonical `lam`-bit salt, rate, and capacity for
 both `S lam = 0` and `S lam = 2 ^ lam`. -/
@@ -497,16 +462,17 @@ private example :
       Negligible (fun lam =>
         Game.succProbability (saltedSpongeCollisionGame (pad lam) 1 0 (A lam)))) := by
   intro pad
-  have hne : ∀ lam m, pad lam m ≠ [] := fun _ _ => by simp [pad]
-  have hinj : ∀ lam, Function.Injective (pad lam) := fun _ _ _ h => by simpa [pad] using h
-  have hlen : ∀ lam m, (pad lam m).length ≤ 1 := fun _ _ => by simp [pad]
+  have hne : ∀ᶠ lam in Filter.atTop, ∀ m, pad lam m ≠ [] :=
+    Filter.Eventually.of_forall fun _ _ => by simp [pad]
+  have hinj : ∀ᶠ lam in Filter.atTop, Function.Injective (pad lam) :=
+    Filter.Eventually.of_forall fun _ _ _ h => by simpa [pad] using h
   have hcard : ∀ᶠ lam in Filter.atTop, 2 ^ lam ≤ Fintype.card (BitString lam) :=
     Filter.Eventually.of_forall fun lam => by simp
-  refine ⟨fun A hA => negligible_airom_saltedSpongeCollision pad hne hinj hlen
+  refine ⟨fun A hA => negligible_airom_saltedSpongeCollision pad hne hinj
       PolynomiallyBounded.id (PolynomiallyBounded.const 1)
       (PolynomiallyBounded.const 0) hcard hcard
       (Filter.Eventually.of_forall fun _ => by simp) A hA,
-    fun A hA => negligible_airom_saltedSpongeCollision pad hne hinj hlen
+    fun A hA => negligible_airom_saltedSpongeCollision pad hne hinj
       PolynomiallyBounded.id (PolynomiallyBounded.const 1)
       (PolynomiallyBounded.const 0) hcard hcard
       (Filter.Eventually.of_forall fun lam => by simp) A hA⟩
@@ -524,8 +490,8 @@ private example :
   intro pad A hA
   have hcard : ∀ᶠ lam in Filter.atTop, 2 ^ lam ≤ Fintype.card (BitString lam) :=
     Filter.Eventually.of_forall fun lam => by simp
-  exact negligible_airom_saltedSpongePreimage pad (fun _ _ => by simp [pad])
-    (fun _ _ => by simp [pad]) PolynomiallyBounded.id
+  exact negligible_airom_saltedSpongePreimage pad
+    (Filter.Eventually.of_forall fun _ _ => by simp [pad]) PolynomiallyBounded.id
     (PolynomiallyBounded.const 1) (PolynomiallyBounded.const 0) hcard
     (Filter.Eventually.of_forall fun lam => by simp) A hA
 
