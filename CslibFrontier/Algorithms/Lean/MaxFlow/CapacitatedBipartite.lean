@@ -133,30 +133,6 @@ theorem bipartiteCapacity_cutWeight_eq [Fintype L] [Fintype R]
   simp only [sum_bipartiteVertex, bipartiteCapacity, hs, ht, true_and, false_and,
     not_false_eq_true, and_true, ite_self, Finset.sum_const_zero, add_zero, zero_add]
 
-/-- Reindex a bipartite capacity matrix along an equivalence while retaining the client's vertex
-representation. This definition is intentionally not a global simp rule: clients should choose
-explicitly when to expose their representation adapter. -/
-@[expose] def reindexBipartiteCapacity {V K : Type*} [Zero K]
-    (e : V ≃ BipartiteVertex L R) (capL : L → K) (capM : L → R → K) (capR : R → K) :
-    V → V → K := fun u v => bipartiteCapacity capL capM capR (e u) (e v)
-
-/-- Exact cut decomposition for an arbitrary four-part bipartite capacity matrix after an
-equivalent reindexing of its vertices. -/
-theorem reindexBipartiteCapacity_cutWeight_eq {V M : Type*} [Fintype V] [Fintype L]
-    [Fintype R] [DecidableEq V] [AddCommMonoid M] (e : V ≃ BipartiteVertex L R)
-    (capL : L → M) (capM : L → R → M) (capR : R → M) {S : Finset V}
-    (hs : e.symm .source ∈ S) (ht : e.symm .sink ∉ S) :
-    Cslib.WeightedCut.cutWeight (reindexBipartiteCapacity e capL capM capR) S =
-      (∑ u : L, if e.symm (.left u) ∉ S then capL u else 0) +
-        (∑ u : L, ∑ v : R,
-          if e.symm (.left u) ∈ S ∧ e.symm (.right v) ∉ S then capM u v else 0) +
-        (∑ v : R, if e.symm (.right v) ∈ S then capR v else 0) := by
-  rw [Cslib.WeightedCut.cutWeight_eq_sum_ite, ← e.symm.sum_comp]
-  simp_rw [← e.symm.sum_comp]
-  simp only [reindexBipartiteCapacity, Equiv.apply_symm_apply,
-    sum_bipartiteVertex, bipartiteCapacity, hs, ht, true_and, false_and, not_false_eq_true,
-    and_true, ite_self, Finset.sum_const_zero, add_zero, zero_add]
-
 /-- Capacitated `s`-`t` flow network for a bipartite graph `G : L × R → Bool` with capacities
 `capL u` on `.source → .left u`, unit capacities on `.left u → .right v` when `G (u, v) = true`,
 and `capR v` on `.right v → .sink`. -/
