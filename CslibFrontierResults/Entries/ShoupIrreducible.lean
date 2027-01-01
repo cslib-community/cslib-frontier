@@ -18,10 +18,8 @@ register_result "shoup-binary-odd-prime-power-irreducible" where
     { paper := Shoup1990, theorem := "Theorem 2.1 (Step 1, Case 1) and Lemma 2.2",
       locator := "author manuscript dated 1989-01-31, §2, pp. 4–5 (PDF pp. 4–5)" }
   ]
-  theorems := [
-    Cslib.AffineDisperser.Li.shoupPrimePowerIrreducibleBits_spec,
-    Cslib.AffineDisperser.Li.computableInPolyTime_shoupPrimePowerIrreducibleBits
-  ]
+  theorems := [Cslib.AffineDisperser.Li.shoupPrimePowerIrreducibleBits_spec]
+  corollaries := [Cslib.AffineDisperser.Li.computableInPolyTime_shoupPrimePowerIrreducibleBits]
   review := .agentReviewed
   reviewNote := "An independent source check read Step 1, Case 1 and Lemma 2.2 in the dated \
     author manuscript. It checked the field characteristic, exponent indexing, trace, \
