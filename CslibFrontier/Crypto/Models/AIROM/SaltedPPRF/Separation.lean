@@ -63,8 +63,8 @@ public noncomputable def unsaltedPprfTableAdversary {K : Type}
     (xstar : Fin 1 → Bool) {S : ℕ} (hS : Fintype.card (K → K) ≤ 2 ^ S) :
     AIROMAdversary (Unit × K × Bool) K S (Unit × PuncturedPPRFKey K 1 × K) Bool where
   preprocess H := unsaltedPprfEmb hS (unsaltedPprfTable xstar H)
-  online σ c :=
-    pure (decide (c.2.2 = Function.invFun (unsaltedPprfEmb hS) σ (c.2.1.copath 0)))
+  online σ := fun (_, pk, y) =>
+    pure (decide (y = Function.invFun (unsaltedPprfEmb hS) σ (pk.copath 0)))
 
 /-- `unsaltedPprfTableAdversary` makes zero online random-oracle queries. -/
 @[simp] public theorem unsaltedPprfTableAdversary_isQueryBounded {K : Type}
