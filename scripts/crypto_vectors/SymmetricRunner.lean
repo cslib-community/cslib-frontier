@@ -683,7 +683,8 @@ private def evalGcmSiv {n : Nat}
   let key : FixedBytes n := ofBytes (hexToBytes keyH)
   let nonce : FixedBytes 12 := ofBytes (hexToBytes ivH)
   let aad := hexToBytes aadH
-  let expected := if encrypt then some ctH else if passS == "1" then some ptH else none
+  let expected :=
+    if encrypt then some ctH.toLower else if passS == "1" then some ptH.toLower else none
   let got : Option String := if encrypt then
       (gcmSivSeal? cipher key nonce aad (hexToBytes ptH)).map fun sealed =>
         bytesToHex sealed.toBytes
@@ -873,12 +874,12 @@ def evalRow (cols : List String) : Except FailureRecord String :=
       | _ => malformedRow "aes_gcm_cmac" op cid rest
     else
       -- AES block modes: aes{128,256}_{ecb,cbc,cfb128,ofb,ctr}_{encrypt,decrypt}
-      match rest with
-      | keyH :: ivH :: ptH :: ctH :: _ =>
-        let parts := op.splitOn "_"
-        let bits := parts.getD 0 ""
-        let mode := parts.getD 1 ""
-        let dir := parts.getD 2 ""
+      match op.splitOn "_", rest with
+      | [bits, mode, dir], [keyH, ivH, ptH, ctH] => do
+        unless ["aes128", "aes256"].contains bits &&
+            ["ecb", "cbc", "cfb128", "ofb", "ctr"].contains mode &&
+            ["encrypt", "decrypt"].contains dir do
+          return ← malformedRow "aes_gcm_cmac" op cid rest
         let (enc, dec) :=
           if bits == "aes128" then
             let k : FixedBytes 16 := ofBytes (hexToBytes keyH)
@@ -887,13 +888,13 @@ def evalRow (cols : List String) : Except FailureRecord String :=
             let k : FixedBytes 32 := ofBytes (hexToBytes keyH)
             (fastAes256 k, fastAes256Dec k)
         let inp := if dir == "encrypt" then hexToBytes ptH else hexToBytes ctH
-        let exp := if dir == "encrypt" then ctH else ptH
+        let exp := (if dir == "encrypt" then ctH else ptH).toLower
         let got := bytesToHex (runBlockMode mode dir enc dec (hexToBytes ivH) inp)
-        if got == exp then .ok "aes_gcm_cmac"
-        else .error ⟨"aes_gcm_cmac", op, cid,
+        if got == exp then return "aes_gcm_cmac"
+        throw ⟨"aes_gcm_cmac", op, cid,
           "CslibFrontier/Crypto/Primitives/BlockCipher/Modes.lean",
           "Cslib.Crypto.cbcEncryptBlocks", 107, exp, got⟩
-      | _ => malformedRow "aes_gcm_cmac" op cid rest
+      | _, _ => malformedRow "aes_gcm_cmac" op cid rest
 
   | "sp800_90a_ctr_drbg" :: op :: cid :: prS :: entH :: persoH :: stepsEnc :: expH :: _ =>
     let got := bytesToHex (replayCtrDrbg (prS == "1") entH persoH stepsEnc)
@@ -940,7 +941,7 @@ def evalRow (cols : List String) : Except FailureRecord String :=
       { password := hexToBytes pwH, salt := hexToBytes sltH,
         secret := hexToBytes secH, associatedData := hexToBytes adH }
     let got := (argon2? p inp).map bytesToHex
-    if got == some expH then return "rfc9106_argon2"
+    if got == some expH.toLower then return "rfc9106_argon2"
     let (decl, line) := declSite% argon2?
     throw ⟨"rfc9106_argon2", op, cid, "CslibFrontier/Crypto/Protocols/Argon2/Spec.lean",
       decl, line, expH, got.getD "none"⟩
@@ -989,6 +990,11 @@ private def reportsSivFailure (bits : String) (keyBytes : Nat) (site : String ×
 
 #guard reportsSivFailure "128" 16 (declSite% aes128GcmSivCipher)
 #guard reportsSivFailure "256" 32 (declSite% aes256GcmSivCipher)
+
+-- A typo in the operation must not silently run OFB on an empty message.
+#guard match evalRow ["aes_gcm_cmac", "aes256_gcmsiv_invalid", "typo", "", "", "", ""] with
+  | .error e => e.expected == "valid_row"
+  | .ok _ => false
 
 #guard match evalRow ["rfc9106_argon2", "argon2id", "invalid", "0", "32", "32", "3",
     "", "", "", "", "00"] with
