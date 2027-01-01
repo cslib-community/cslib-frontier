@@ -12,17 +12,18 @@ import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Models.AIROM.SaltedOT.SenderSecurity
 
 /-!
-# Multi-Instance Parallel Hybrid Bound for Salted 1-out-of-2 OT
+# Multi-Instance Parallel Hybrid Bound for Idealized Hidden-Preimage Salted OT
 
-This module proves the `q`-instance parallel sender-hiding bound
-`bfrom_saltedOTMultiSender_le` in the `(P, T)`-BF-ROM via `Game.advantage_hybrid_le`,
-reducing each slot flip to `bfrom_saltedOTSender_le_linear` from
+This module proves the `q`-instance parallel bound `bfrom_saltedOTMultiHiddenPreimage_le` in the
+`(P, T)`-`BF-ROM` for the idealized hidden-preimage RO-masking game
+`saltedOTMultiHiddenPreimageHybridExp` (NOT `saltedOTSenderRespond` in `AI-ROM`), via
+`Game.advantage_hybrid_le` reducing each slot flip to `bfrom_saltedOTHiddenPreimage_le_linear` from
 `CslibFrontier.Crypto.Models.AIROM.SaltedOT.SenderSecurity`.
 
 ## Main results
 
-* `Cslib.Crypto.AIROM.bfrom_saltedOTMultiSender_le`: `q`-instance parallel sender-hiding bound
-  against a shared `P`-bit-fixing random oracle.
+* `Cslib.Crypto.AIROM.bfrom_saltedOTMultiHiddenPreimage_le`: `q`-instance parallel bound for the
+  idealized hidden-preimage RO-masking game against a shared `P`-bit-fixing random oracle.
 -/
 
 namespace Cslib.Crypto.AIROM
@@ -83,12 +84,12 @@ private theorem isQueryBounded_evalOtherSlotsLoop
         (le_of_eq (by omega))
       exact h.mono (le_of_eq (Nat.zero_add 2))
 
-private theorem evalOtherSlotsLoop_eq_multiEncryptLoop (side : Bool) (j : Fin q)
+private theorem evalOtherSlotsLoop_eq_multiLoop (side : Bool) (j : Fin q)
     (a : Fin q → Salt) (chs : Fin q → SaltedOTChallenge K Unit mLen)
     (ctStar : BitString mLen × BitString mLen) :
     ∀ (k : ℕ) (hk : k ≤ q), ¬ j.val < k →
       evalOtherSlotsLoop a chs j.val ctStar k hk =
-        saltedOTMultiEncryptLoop a chs (if side then j.val + 1 else j.val) k hk
+        saltedOTMultiHiddenPreimageLoop a chs (if side then j.val + 1 else j.val) k hk
   | 0, _, _ => rfl
   | k + 1, hk, hnot => by
     have hkj : k ≠ j.val := by omega
@@ -97,9 +98,9 @@ private theorem evalOtherSlotsLoop_eq_multiEncryptLoop (side : Bool) (j : Fin q)
       · simp
       · simp
         omega
-    have hih := evalOtherSlotsLoop_eq_multiEncryptLoop side j a chs ctStar k
+    have hih := evalOtherSlotsLoop_eq_multiLoop side j a chs ctStar k
       (Nat.le_of_succ_le hk) (by omega)
-    simp [evalOtherSlotsLoop, saltedOTMultiEncryptLoop, hkj, hms, hih]
+    simp [evalOtherSlotsLoop, saltedOTMultiHiddenPreimageLoop, hkj, hms, hih]
 
 private noncomputable def otMultiToSingleRed [Fintype Salt] [Nonempty Salt] (j : Fin q)
     (B : SaltedOTMultiOnline Salt K State q mLen) :
@@ -161,7 +162,7 @@ private theorem isQueryBounded_otMultiToSingleRed [Fintype Salt] [Nonempty Salt]
         | inl _ => exact .pure (Sum.inr false) 0
     exact h.mono (le_of_eq (Nat.add_zero T))
 
-private theorem eval_multiEncryptLoop_eq_other (side : Bool) (j : Fin q)
+private theorem eval_multiLoop_eq_other (side : Bool) (j : Fin q)
     (a : Fin q → Salt) (chs : Fin q → SaltedOTChallenge K Unit mLen)
     (H : SaltedOTDomain Salt K → BitString mLen) :
     ∀ (k : ℕ) (hk : k ≤ q), j.val < k →
@@ -171,12 +172,12 @@ private theorem eval_multiEncryptLoop_eq_other (side : Bool) (j : Fin q)
         let ctStar := saltedOTEncryptPair ch.mKeep (if side then ch.mAlt₁ else ch.mAlt₀)
           ch.choice (H (a j, ch.secret, ch.choice)) (H (a j, s, !ch.choice))
         ProbComp.eval ((evalOtherSlotsLoop a chs j.val ctStar k hk).run fun x => pure (H x))) =
-      ProbComp.eval ((saltedOTMultiEncryptLoop a chs jv k hk).run fun x => pure (H x))
+      ProbComp.eval ((saltedOTMultiHiddenPreimageLoop a chs jv k hk).run fun x => pure (H x))
   | 0, _, hlt => (Nat.not_lt_zero _ hlt).elim
   | k + 1, hk, hlt => by
     intro jv
     by_cases hkj : k = j.val
-    · simp only [evalOtherSlotsLoop, hkj, ↓reduceIte, saltedOTMultiEncryptLoop,
+    · simp only [evalOtherSlotsLoop, hkj, ↓reduceIte, saltedOTMultiHiddenPreimageLoop,
         run_bind, run_sample, run_query, run_pure, pure_bind, ProbComp.eval_bind,
         ProbComp.eval_uniform, ProbComp.eval_pure]
       have hpull (s : K) :
@@ -184,8 +185,8 @@ private theorem eval_multiEncryptLoop_eq_other (side : Bool) (j : Fin q)
             (saltedOTEncryptPair (chs j).mKeep (if side then (chs j).mAlt₁ else (chs j).mAlt₀)
               (chs j).choice (H (a j, (chs j).secret, (chs j).choice))
               (H (a j, s, !(chs j).choice))) j.val (Nat.le_of_succ_le (hkj ▸ hk)) =
-          saltedOTMultiEncryptLoop a chs jv j.val (Nat.le_of_succ_le (hkj ▸ hk)) :=
-        evalOtherSlotsLoop_eq_multiEncryptLoop side j a chs _ j.val
+          saltedOTMultiHiddenPreimageLoop a chs jv j.val (Nat.le_of_succ_le (hkj ▸ hk)) :=
+        evalOtherSlotsLoop_eq_multiLoop side j a chs _ j.val
           (Nat.le_of_succ_le (hkj ▸ hk)) (Nat.lt_irrefl _)
       have hidx' : (⟨j.val, hkj ▸ hk⟩ : Fin q) = j := Fin.ext rfl
       have hside' : (j.val < jv) = side := by cases side <;> simp [jv]
@@ -197,19 +198,20 @@ private theorem eval_multiEncryptLoop_eq_other (side : Bool) (j : Fin q)
         · simp [jv]
         · simp [jv]
           omega
-      simp only [evalOtherSlotsLoop, hkj, ↓reduceIte, saltedOTMultiEncryptLoop,
+      simp only [evalOtherSlotsLoop, hkj, ↓reduceIte, saltedOTMultiHiddenPreimageLoop,
         run_bind, run_sample, run_query, run_pure, pure_bind, ProbComp.eval_bind,
         ProbComp.eval_uniform, ProbComp.eval_pure, hms]
-      rw [← eval_multiEncryptLoop_eq_other side j a chs H k (Nat.le_of_succ_le hk) hlt',
+      rw [← eval_multiLoop_eq_other side j a chs H k (Nat.le_of_succ_le hk) hlt',
         PMF.bind_bind]
 
 private theorem eval_multiHybrid_step_eq [Fintype Salt] [Nonempty Salt] (j : Fin q) (side : Bool)
     (B : SaltedOTMultiOnline Salt K State q mLen)
     (H : SaltedOTDomain Salt K → BitString mLen) :
-    ProbComp.eval ((saltedOTSenderExp side (otMultiToSingleRed j B)).run fun x => pure (H x)) =
-      ProbComp.eval ((saltedOTMultiSenderHybridExp (if side then j.val + 1 else j.val) B).run
-        fun x => pure (H x)) := by
-  simp only [saltedOTSenderExp, otMultiToSingleRed, saltedOTMultiSenderHybridExp,
+    ProbComp.eval ((saltedOTHiddenPreimageExp side (otMultiToSingleRed j B)).run
+        fun x => pure (H x)) =
+      ProbComp.eval ((saltedOTMultiHiddenPreimageHybridExp (if side then j.val + 1 else j.val)
+        B).run fun x => pure (H x)) := by
+  simp only [saltedOTHiddenPreimageExp, otMultiToSingleRed, saltedOTMultiHiddenPreimageHybridExp,
     run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
   have hupd := Probability.PMF.uniformOfFintype_update (ι := Fin q) (γ := Salt) j
   conv_rhs => rw [← hupd]
@@ -221,8 +223,7 @@ private theorem eval_multiHybrid_step_eq [Fintype Salt] [Nonempty Salt] (j : Fin
   | inr guess => simp [run_pure, ProbComp.eval_pure]
   | inl p =>
     rcases p with ⟨chs, st⟩
-    have hstep := eval_multiEncryptLoop_eq_other side j (Function.update a0 j aStar) chs H q le_rfl
-      j.isLt
+    have hstep := eval_multiLoop_eq_other side j (Function.update a0 j aStar) chs H q le_rfl j.isLt
     simp only [Function.update_self] at hstep
     simp only [run_pure, ProbComp.eval_pure, PMF.pure_bind, run_bind, run_sample, run_query,
       pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform]
@@ -232,32 +233,33 @@ private theorem eval_multiHybrid_step_eq [Fintype Salt] [Nonempty Salt] (j : Fin
       congrArg (PMF.bind _) (funext fun r => ?_)))
     cases r <;> simp
 
-/-- **BF-ROM q-Instance Parallel Salted OT Sender-Hiding Bound.** Obtained via
-`Game.advantage_hybrid_le` reducing each slot flip to `bfrom_saltedOTSender_le_linear`. -/
-public theorem bfrom_saltedOTMultiSender_le
+/-- Idealized hidden-preimage RO-masking game (not `saltedOTSenderRespond` in `AI-ROM`):
+`q`-instance parallel `BF-ROM` bound obtained via `Game.advantage_hybrid_le` reducing each slot
+flip to `bfrom_saltedOTHiddenPreimage_le_linear`. -/
+public theorem bfrom_saltedOTMultiHiddenPreimage_le
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [DecidableEq K] {P T : ℕ}
     (O : BitFixingOracle (SaltedOTDomain Salt K) (BitString mLen) P)
     (B : SaltedOTMultiOnline Salt K State q mLen) (hB : ∀ c, (B c).IsQueryBounded T) :
     (Game.advantage
-      (evalAgainstOracle O.toPMF (saltedOTMultiSenderHybridExp 0 B))
-      (evalAgainstOracle O.toPMF (saltedOTMultiSenderHybridExp q B)) : ℝ) ≤
+      (evalAgainstOracle O.toPMF (saltedOTMultiHiddenPreimageHybridExp 0 B))
+      (evalAgainstOracle O.toPMF (saltedOTMultiHiddenPreimageHybridExp q B)) : ℝ) ≤
       (q : ℝ) * ((P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) +
         (6 * (T + 2 * q) : ℝ) / (Fintype.card K : ℝ)) := by
   let ε : ℝ≥0 := (P : ℝ≥0) / ((Fintype.card Salt : ℝ≥0) * (Fintype.card K : ℝ≥0)) +
     (6 * (T + 2 * q) : ℝ≥0) / (Fintype.card K : ℝ≥0)
   have h := Game.advantage_hybrid_le
-    (fun j => evalAgainstOracle O.toPMF (saltedOTMultiSenderHybridExp j B))
+    (fun j => evalAgainstOracle O.toPMF (saltedOTMultiHiddenPreimageHybridExp j B))
     q ε fun j hj => by
-      have h0 : bfromGame O (saltedOTSenderExp false) (otMultiToSingleRed ⟨j, hj⟩ B) =
-          evalAgainstOracle O.toPMF (saltedOTMultiSenderHybridExp j B) := by
+      have h0 : bfromGame O (saltedOTHiddenPreimageExp false) (otMultiToSingleRed ⟨j, hj⟩ B) =
+          evalAgainstOracle O.toPMF (saltedOTMultiHiddenPreimageHybridExp j B) := by
         simp [bfromGame, evalAgainstOracle, eval_multiHybrid_step_eq]
-      have h1 : bfromGame O (saltedOTSenderExp true) (otMultiToSingleRed ⟨j, hj⟩ B) =
-          evalAgainstOracle O.toPMF (saltedOTMultiSenderHybridExp (j + 1) B) := by
+      have h1 : bfromGame O (saltedOTHiddenPreimageExp true) (otMultiToSingleRed ⟨j, hj⟩ B) =
+          evalAgainstOracle O.toPMF (saltedOTMultiHiddenPreimageHybridExp (j + 1) B) := by
         simp [bfromGame, evalAgainstOracle, eval_multiHybrid_step_eq]
       rw [← h0, ← h1, ← NNReal.coe_le_coe]
       simpa only [ε, NNReal.coe_add, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_natCast,
         NNReal.coe_ofNat, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat] using
-        bfrom_saltedOTSender_le_linear O (otMultiToSingleRed ⟨j, hj⟩ B)
+        bfrom_saltedOTHiddenPreimage_le_linear O (otMultiToSingleRed ⟨j, hj⟩ B)
           (isQueryBounded_otMultiToSingleRed ⟨j, hj⟩ hB)
   have hc := NNReal.coe_le_coe.mpr h
   simpa only [ε, NNReal.coe_mul, NNReal.coe_add, NNReal.coe_div, NNReal.coe_natCast,

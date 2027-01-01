@@ -13,31 +13,32 @@ public import CslibFrontier.Foundations.Data.BitString.Basic
 /-!
 # Salted Random-Oracle 1-out-of-2 Oblivious Transfer: Definitions, Correctness, and Privacy
 
-This module defines a Bellare-Micali / Chou-Orlandi-style hashed random-oracle 1-out-of-2
-oblivious transfer (OT) scheme over an abstract finite additive group `G`, a finite secret-to-public
-bijection `pk : K ~ G`, and a salted random oracle `H : Salt x K x Bool -> BitString mLen`.
+This module defines a salted hashed-random-oracle 1-out-of-2 oblivious transfer (OT)
+trapdoor-bijection abstraction over an abstract finite additive group `G`, a finite bijection
+`pk : K ~ G`, and a salted random oracle `H : Salt x K x Bool -> BitString mLen`.
 
-Protocol overview:
-1. A public salt `a : Salt` and challenge `u : G` are fixed (sampled uniformly in the honest run).
+Protocol overview (trapdoor-bijection abstraction; NOT a concrete DL/CDH protocol):
+1. A public salt `a : Salt` and challenge `u : G` are fixed.
 2. The receiver holds choice bit `b : Bool`, samples `r <- $t K`, and sends `(w0, w1)` with
    `w_b = pk r` and `w_{!b} = u - pk r`, so `w0 + w1 = u`.
-3. The sender checks `w0 + w1 = u`; if it holds, the sender encrypts `(m0, m1)` under the
-   preimages `(pk.symm w0, pk.symm w1)` via `c_i = m_i + H (a, s_i, i)` (bitwise XOR on
-   `BitString mLen`).
+3. The sender checks `w0 + w1 = u`; if it holds, the sender evaluates `pk.symm` to obtain
+   `(pk.symm w0, pk.symm w1)` and encrypts `(m0, m1)` via `c_i = m_i + H (a, s_i, i)` (bitwise
+   XOR on `BitString mLen`).
 4. The receiver decrypts its chosen message as `c_b + H (a, r, b)`.
 
 Exact correctness (`saltedOT_correct`) and exact information-theoretic receiver privacy
-(`saltedOT_receiver_privacy`, `saltedOT_receiver_privacy_adv`) hold for every `u : G`, including
-maliciously chosen `u`.
+(`saltedOT_receiver_privacy`, `saltedOT_receiver_privacy_adv`) hold for this trapdoor-bijection
+abstraction for every `u : G`, including maliciously chosen `u`.
 
-For sender security in the pure `BF-ROM` and `AI-ROM` without extra DL/CDH hardness assumptions,
-`saltedOTSenderExp` models the idealized hidden-preimage extraction game: after receiving the
-public salt `a` and making up to `T` queries to `H`, the adversary chooses `(b, r, mKeep, mAlt0,
-mAlt1, st)`; the challenger draws a fresh hidden uniform preimage `s <- $t K` for branch `!b`,
-computes `c_b = mKeep + H (a, r, b)` and `c_{!b} = mAlt_side + H (a, s, !b)`, and returns
-`(c0, c1)` to the second stage (up to `T` more queries to `H`). The multi-instance experiment
-`saltedOTMultiSenderHybridExp` extends this to `q` independent-salt parallel instances for hybrid
-composition. Concrete `BF-ROM`, `AI-ROM`, and asymptotic bounds live in
+Separately, with no reduction from `saltedOTSenderRespond`, `saltedOTHiddenPreimageExp` models the
+idealized hidden-preimage RO-masking game in pure `BF-ROM` and `AI-ROM` (NOT
+`saltedOTSenderRespond` in `AI-ROM`): after receiving the public salt `a` and making up to `T`
+queries to `H`, the adversary chooses `(b, r, mKeep, mAlt0, mAlt1, st)`; the challenger draws a
+fresh hidden uniform preimage `s <- $t K` for branch `!b`, computes `c_b = mKeep + H (a, r, b)`
+and `c_{!b} = mAlt_side + H (a, s, !b)`, and returns `(c0, c1)` to the second stage (up to `T`
+more queries to `H`). The multi-instance experiment `saltedOTMultiHiddenPreimageHybridExp` extends
+this idealized game to `q` independent-salt parallel instances for hybrid composition. Concrete
+`BF-ROM`, `AI-ROM`, and asymptotic bounds for the idealized hidden-preimage game live in
 `CslibFrontier.Crypto.Models.AIROM.SaltedOT.SenderSecurity`.
 
 ## Main definitions
@@ -46,23 +47,28 @@ composition. Concrete `BF-ROM`, `AI-ROM`, and asymptotic bounds live in
 * `Cslib.Crypto.AIROM.saltedOTEncryptPair`, `Cslib.Crypto.AIROM.saltedOTEncrypt`,
   `Cslib.Crypto.AIROM.saltedOTDecrypt`: hashed-RO OT masking and unmasking.
 * `Cslib.Crypto.AIROM.saltedOTReceiverMsg`, `Cslib.Crypto.AIROM.saltedOTSenderRespond`:
-  Bellare-Micali-style receiver message and checked sender response over `pk : K ~ G`.
+  trapdoor-bijection receiver message and `pk.symm`-evaluating checked sender response.
 * `Cslib.Crypto.AIROM.SaltedOTChallenge`, `Cslib.Crypto.AIROM.SaltedOTOnline`,
-  `Cslib.Crypto.AIROM.SaltedOTAdversary`: two-stage sender-hiding adversary interface.
-* `Cslib.Crypto.AIROM.saltedOTSenderExp`, `Cslib.Crypto.AIROM.saltedOTSenderGame`:
-  single-instance sender-hiding experiment and `AI-ROM` game.
-* `Cslib.Crypto.AIROM.SaltedOTMultiOnline`, `Cslib.Crypto.AIROM.saltedOTMultiSenderHybridExp`:
-  `q`-instance parallel sender-hiding hybrid experiment.
+  `Cslib.Crypto.AIROM.SaltedOTAdversary`: two-stage adversary interface for the idealized
+  hidden-preimage RO-masking game.
+* `Cslib.Crypto.AIROM.saltedOTHiddenPreimageExp`, `Cslib.Crypto.AIROM.saltedOTHiddenPreimageGame`:
+  idealized hidden-preimage RO-masking experiment and `AI-ROM` game (not `saltedOTSenderRespond`).
+* `Cslib.Crypto.AIROM.SaltedOTMultiOnline`,
+  `Cslib.Crypto.AIROM.saltedOTMultiHiddenPreimageHybridExp`: `q`-instance parallel idealized
+  hidden-preimage hybrid experiment.
 
 ## Main results
 
 * `Cslib.Crypto.AIROM.saltedOTDecrypt_encrypt`: decryption recovers the chosen message.
 * `Cslib.Crypto.AIROM.saltedOTReceiverMsg_add`: honest receiver messages satisfy `w0 + w1 = u`.
 * `Cslib.Crypto.AIROM.saltedOTSenderRespond_receiverMsg`: sender check accepts honest messages.
-* `Cslib.Crypto.AIROM.saltedOT_correct`: end-to-end protocol correctness.
+* `Cslib.Crypto.AIROM.saltedOT_correct`: end-to-end correctness of the trapdoor-bijection
+  abstraction.
 * `Cslib.Crypto.AIROM.saltedOT_receiver_privacy`,
-  `Cslib.Crypto.AIROM.saltedOT_receiver_privacy_adv`: perfect receiver privacy for every `u : G`.
-* `Cslib.Crypto.AIROM.isQueryBounded_saltedOTSenderExp`: query bound `2 * T + 2`.
+  `Cslib.Crypto.AIROM.saltedOT_receiver_privacy_adv`: perfect receiver privacy for every `u : G`
+  in the trapdoor-bijection abstraction.
+* `Cslib.Crypto.AIROM.isQueryBounded_saltedOTHiddenPreimageExp`: query bound `2 * T + 2` for the
+  idealized hidden-preimage RO-masking game.
 -/
 
 namespace Cslib.Crypto.AIROM
@@ -94,16 +100,6 @@ pad `padHide` for choice bit `b`. -/
     (H : SaltedOTDomain Salt K → BitString mLen) (ct : BitString mLen × BitString mLen) :
     BitString mLen :=
   (if b then ct.2 else ct.1) + H (a, r, b)
-
-/-- `saltedOTEncryptPair` matches `saltedOTEncrypt` when branch `b` receives `(mKeep, padKeep)` and
-branch `!b` receives `(mHide, padHide)`. -/
-public theorem saltedOTEncryptPair_eq_saltedOTEncrypt {Salt K : Type} {mLen : ℕ}
-    (a : Salt) (r s : K) (H : SaltedOTDomain Salt K → BitString mLen)
-    (mKeep mHide : BitString mLen) (b : Bool) :
-    saltedOTEncryptPair mKeep mHide b (H (a, r, b)) (H (a, s, !b)) =
-      saltedOTEncrypt a (if b then s else r) (if b then r else s) H
-        (if b then mHide else mKeep) (if b then mKeep else mHide) := by
-  cases b <;> rfl
 
 /-- Decryption recovers `m_b` whenever the chosen branch preimage matches `r`. -/
 @[simp] public theorem saltedOTDecrypt_encrypt {Salt K : Type} {mLen : ℕ}
@@ -144,8 +140,8 @@ bijection `pk : K ~ G`, placing `pk r` at branch `b` and `u - pk r` at branch `!
         (pk.symm (saltedOTReceiverMsg pk u b r).2) H m₀ m₁) := by
   simp [saltedOTSenderRespond]
 
-/-- **Exact Correctness.** Running the sender on an honest receiver message succeeds and the
-receiver recovers `m_b`. -/
+/-- **Exact Correctness (trapdoor-bijection abstraction).** Running the `pk.symm`-evaluating sender
+`saltedOTSenderRespond` on an honest receiver message succeeds and the receiver recovers `m_b`. -/
 public theorem saltedOT_correct {Salt K G : Type} {mLen : ℕ}
     [AddCommGroup G] [DecidableEq G] (a : Salt) (pk : K ≃ G) (u : G)
     (H : SaltedOTDomain Salt K → BitString mLen) (m₀ m₁ : BitString mLen) (b : Bool) (r : K) :
@@ -162,9 +158,9 @@ public theorem saltedOT_correct {Salt K G : Type} {mLen : ℕ}
 
 /-! ### Exact Information-Theoretic Receiver Privacy -/
 
-/-- **Exact Receiver Privacy.** For every group challenge `u : G` (even maliciously chosen), the
-distribution of the receiver's message under uniform `r <- $t K` is identical for `b = false` and
-`b = true`. -/
+/-- **Exact Receiver Privacy (trapdoor-bijection abstraction).** For every group challenge `u : G`
+(even maliciously chosen), the distribution of `saltedOTReceiverMsg` under uniform `r <- $t K` is
+identical for `b = false` and `b = true`. -/
 public theorem saltedOT_receiver_privacy {K G : Type} [Fintype K] [Nonempty K]
     [AddCommGroup G] (pk : K ≃ G) (u : G) :
     (PMF.uniformOfFintype K).map (saltedOTReceiverMsg pk u false) =
@@ -175,8 +171,8 @@ public theorem saltedOT_receiver_privacy {K G : Type} [Fintype K] [Nonempty K]
     simp [saltedOTReceiverMsg, e, Equiv.subLeft_apply]
   rw [hcomp, ← PMF.map_comp, Probability.PMF.uniformOfFintype_map_equiv e]
 
-/-- Any (even computationally unbounded) sender distinguisher has zero advantage distinguishing
-`b = false` from `b = true` for every challenge `u : G`. -/
+/-- Trapdoor-bijection abstraction: any (even computationally unbounded) sender distinguisher has
+zero advantage distinguishing `b = false` from `b = true` for every challenge `u : G`. -/
 public theorem saltedOT_receiver_privacy_adv {K G : Type} [Fintype K] [Nonempty K]
     [AddCommGroup G] (pk : K ≃ G) (u : G)
     (D : G × G → ProbComp Bool) :
@@ -193,10 +189,11 @@ public theorem saltedOT_receiver_privacy_adv {K G : Type} [Fintype K] [Nonempty 
     rfl
   rw [hmap false, hmap true, saltedOT_receiver_privacy pk u, Game.advantage_self]
 
-/-! ### Sender-Hiding Experiments and Games -/
+/-! ### Idealized Hidden-Preimage RO-Masking Experiments and Games -/
 
-/-- Stage-1 output of a sender-hiding OT adversary: choice bit, chosen-branch secret, plaintext
-for the chosen branch, two candidate plaintexts for the unchosen branch, and private state. -/
+/-- Stage-1 output of an adversary in the idealized hidden-preimage RO-masking game: choice bit,
+chosen-branch secret, plaintext for the chosen branch, two candidate plaintexts for the unchosen
+branch, and private state. -/
 public structure SaltedOTChallenge (K State : Type) (mLen : ℕ) where
   /-- Receiver's chosen branch bit `b`. -/
   choice : Bool
@@ -211,24 +208,24 @@ public structure SaltedOTChallenge (K State : Type) (mLen : ℕ) where
   /-- Private state passed from stage 1 to stage 2. -/
   state : State
 
-/-- Two-stage online adversary callback for salted OT sender hiding: `Sum.inl a` runs stage 1 and
-`Sum.inr (a, st, ct)` runs stage 2. -/
+/-- Two-stage online adversary callback for the idealized hidden-preimage RO-masking game (not
+`saltedOTSenderRespond`): `Sum.inl a` runs stage 1 and `Sum.inr (a, st, ct)` runs stage 2. -/
 public abbrev SaltedOTOnline (Salt K State : Type) (mLen : ℕ) : Type :=
   Salt ⊕ (Salt × State × (BitString mLen × BitString mLen)) →
     ProbOracleComp (fun _ : SaltedOTDomain Salt K => BitString mLen)
       (SaltedOTChallenge K State mLen ⊕ Bool)
 
-/-- `(S, T)`-`AI-ROM` adversary type for salted OT sender hiding. -/
+/-- `(S, T)`-`AI-ROM` adversary type for the idealized hidden-preimage RO-masking game. -/
 public abbrev SaltedOTAdversary (Salt K State : Type) (mLen S : ℕ) : Type :=
   AIROMAdversary (SaltedOTDomain Salt K) (BitString mLen) S
     (Salt ⊕ (Salt × State × (BitString mLen × BitString mLen)))
     (SaltedOTChallenge K State mLen ⊕ Bool)
 
-/-- Single-instance sender-hiding experiment in the idealized hidden-preimage model: sample public
-salt `a <- $t Salt`, run stage 1, sample hidden unchosen-branch preimage `s <- $t K`, encrypt
-`mKeep` under `(a, ch.secret, ch.choice)` and `mAlt_side` under `(a, s, !ch.choice)`, then run
-stage 2. -/
-@[expose] public noncomputable def saltedOTSenderExp {Salt K State : Type} {mLen : ℕ}
+/-- Idealized hidden-preimage RO-masking game (not `saltedOTSenderRespond` in `AI-ROM`): sample
+public salt `a <- $t Salt`, run stage 1, sample a fresh hidden unchosen-branch preimage `s <- $t K`,
+encrypt `mKeep` under `(a, ch.secret, ch.choice)` and `mAlt_side` under `(a, s, !ch.choice)`, then
+run stage 2. -/
+@[expose] public noncomputable def saltedOTHiddenPreimageExp {Salt K State : Type} {mLen : ℕ}
     [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K] (side : Bool)
     (B : SaltedOTOnline Salt K State mLen) :
     ProbOracleComp (fun _ : SaltedOTDomain Salt K => BitString mLen) Bool := do
@@ -245,20 +242,22 @@ stage 2. -/
     | Sum.inr guess => return guess
     | Sum.inl _ => return false
 
-/-- The `AI-ROM` sender-hiding game for salted 1-out-of-2 OT (`false` left, `true` right). -/
-@[expose] public noncomputable def saltedOTSenderGame {Salt K State : Type} {mLen S : ℕ}
+/-- Idealized hidden-preimage RO-masking game (not `saltedOTSenderRespond` in `AI-ROM`): the
+`AI-ROM` game running `saltedOTHiddenPreimageExp side` (`false` left, `true` right). -/
+@[expose] public noncomputable def saltedOTHiddenPreimageGame {Salt K State : Type} {mLen S : ℕ}
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [Fintype K] [Nonempty K] [DecidableEq K] (side : Bool)
     (A : SaltedOTAdversary Salt K State mLen S) : Game :=
-  airomGame (saltedOTSenderExp side) A
+  airomGame (saltedOTHiddenPreimageExp side) A
 
-/-- `saltedOTSenderExp side` lifts a per-stage `T`-query adversary to a `(2 * T + 2)`-query
+/-- Idealized hidden-preimage RO-masking game (not `saltedOTSenderRespond` in `AI-ROM`):
+`saltedOTHiddenPreimageExp side` lifts a per-stage `T`-query adversary to a `(2 * T + 2)`-query
 Boolean oracle program. -/
-public theorem isQueryBounded_saltedOTSenderExp {Salt K State : Type} {mLen T : ℕ}
+public theorem isQueryBounded_saltedOTHiddenPreimageExp {Salt K State : Type} {mLen T : ℕ}
     [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K] (side : Bool)
     {B : SaltedOTOnline Salt K State mLen} (hB : ∀ c, (B c).IsQueryBounded T) :
-    (saltedOTSenderExp side B).IsQueryBounded (2 * T + 2) := by
-  unfold saltedOTSenderExp
+    (saltedOTHiddenPreimageExp side B).IsQueryBounded (2 * T + 2) := by
+  unfold saltedOTHiddenPreimageExp
   refine ((IsQueryBounded.sample ($ᵗ Salt)).bind (m := T + (T + 2)) fun a =>
     (hB (Sum.inl a)).bind (m := T + 2) fun resp => ?_).mono (by omega)
   cases resp with
@@ -278,17 +277,17 @@ public theorem isQueryBounded_saltedOTSenderExp {Salt K State : Type} {mLen T : 
           · exact .pure _ 0
     exact h2.mono (le_of_eq (Nat.add_zero T))
 
-/-- Online adversary callback for the `q`-instance independent-salt parallel OT sender-hiding
-experiment. -/
+/-- Online adversary callback for the `q`-instance parallel idealized hidden-preimage RO-masking
+game (not `saltedOTSenderRespond`). -/
 public abbrev SaltedOTMultiOnline (Salt K State : Type) (q mLen : ℕ) : Type :=
   (Fin q → Salt) ⊕
       ((Fin q → Salt) × State × (Fin q → BitString mLen × BitString mLen)) →
     ProbOracleComp (fun _ : SaltedOTDomain Salt K => BitString mLen)
       (((Fin q → SaltedOTChallenge K Unit mLen) × State) ⊕ Bool)
 
-/-- Encrypt the first `k` slots (indices `0, ..., k - 1`) for hybrid `j`: slot `i` uses `mAlt1`
-when `i.val < j` and `mAlt0` otherwise. -/
-@[expose] public noncomputable def saltedOTMultiEncryptLoop {Salt K : Type} {q mLen : ℕ}
+/-- Idealized hidden-preimage RO-masking loop: encrypt the first `k` slots (indices `0, ..., k - 1`)
+for hybrid `j`, using `mAlt1` when `i.val < j` and `mAlt0` otherwise. -/
+@[expose] public noncomputable def saltedOTMultiHiddenPreimageLoop {Salt K : Type} {q mLen : ℕ}
     [Fintype K] [Nonempty K] (a : Fin q → Salt) (chs : Fin q → SaltedOTChallenge K Unit mLen)
     (j : ℕ) :
     ∀ (k : ℕ), k ≤ q →
@@ -296,7 +295,7 @@ when `i.val < j` and `mAlt0` otherwise. -/
         (Fin q → BitString mLen × BitString mLen)
   | 0, _ => pure (fun _ => (fun _ => false, fun _ => false))
   | k + 1, hk => do
-    let cts ← saltedOTMultiEncryptLoop a chs j k (Nat.le_of_succ_le hk)
+    let cts ← saltedOTMultiHiddenPreimageLoop a chs j k (Nat.le_of_succ_le hk)
     let idx : Fin q := ⟨k, hk⟩
     let ch := chs idx
     let s ← ProbOracleComp.sample ($ᵗ K)
@@ -306,10 +305,11 @@ when `i.val < j` and `mAlt0` otherwise. -/
       ch.choice padKeep padHide
     return Function.update cts idx ct
 
-/-- Hybrid `j` of the `q`-instance parallel salted OT sender-hiding experiment: slots `i < j`
-encrypt `mAlt1` and slots `i >= j` encrypt `mAlt0` under independent fresh salts and hidden
-preimages. -/
-@[expose] public noncomputable def saltedOTMultiSenderHybridExp {Salt K State : Type} {q mLen : ℕ}
+/-- Idealized hidden-preimage RO-masking game (not `saltedOTSenderRespond` in `AI-ROM`): hybrid `j`
+of the `q`-instance parallel experiment, where slots `i < j` encrypt `mAlt1` and slots `i >= j`
+encrypt `mAlt0` under independent fresh salts and hidden preimages. -/
+@[expose] public noncomputable def saltedOTMultiHiddenPreimageHybridExp
+    {Salt K State : Type} {q mLen : ℕ}
     [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K] (j : ℕ)
     (B : SaltedOTMultiOnline Salt K State q mLen) :
     ProbOracleComp (fun _ : SaltedOTDomain Salt K => BitString mLen) Bool := do
@@ -317,7 +317,7 @@ preimages. -/
   match ← B (Sum.inl a) with
   | Sum.inr guess => return guess
   | Sum.inl (chs, st) =>
-    let cts ← saltedOTMultiEncryptLoop a chs j q le_rfl
+    let cts ← saltedOTMultiHiddenPreimageLoop a chs j q le_rfl
     match ← B (Sum.inr (a, st, cts)) with
     | Sum.inr guess => return guess
     | Sum.inl _ => return false

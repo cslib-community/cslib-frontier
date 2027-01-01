@@ -10,11 +10,12 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Crypto.Models.AIROM.SaltedOT
 
 /-!
-# Collected results: Salted random-oracle 1-out-of-2 OT in AI-ROM and BF-ROM
+# Collected results: Salted OT trapdoor-bijection abstraction and idealized hidden-preimage game
 -/
 
 register_result "airom-salted-ot-defs" where
-  title := "Salted random-oracle 1-out-of-2 OT: correctness and exact receiver privacy"
+  title := "Trapdoor-bijection salted hashed-RO 1-out-of-2 OT abstraction: correctness and exact \
+    receiver privacy"
   topic := "cryptography"
   original := true
   sources := []
@@ -26,78 +27,83 @@ register_result "airom-salted-ot-defs" where
     Cslib.Crypto.AIROM.saltedOT_receiver_privacy_adv
   ]
   corollaries := [
-    Cslib.Crypto.AIROM.saltedOTEncryptPair_eq_saltedOTEncrypt,
     Cslib.Crypto.AIROM.saltedOTReceiverMsg_add,
-    Cslib.Crypto.AIROM.isQueryBounded_saltedOTSenderExp
+    Cslib.Crypto.AIROM.isQueryBounded_saltedOTHiddenPreimageExp
   ]
   review := .recorded
-  scope := "Library-original formalization of a Bellare-Micali / Chou-Orlandi-style salted \
-    hashed-RO 1-out-of-2 oblivious transfer scheme in \
+  scope := "Trapdoor-bijection abstraction (not a concrete DL/CDH protocol) in \
     CslibFrontier.Crypto.Models.AIROM.SaltedOT.Defs over an abstract finite additive group G, \
-    bijection pk : K equiv G, and salted random oracle H : Salt x K x Bool -> BitString mLen. \
-    Proves decryption correctness (saltedOTDecrypt_encrypt), sender-check acceptance \
-    (saltedOTSenderRespond_receiverMsg), end-to-end correctness (saltedOT_correct), and exact \
-    information-theoretic receiver privacy for every challenge u : G (saltedOT_receiver_privacy, \
-    saltedOT_receiver_privacy_adv), alongside the idealized hidden-preimage sender-hiding \
-    experiment saltedOTSenderExp (with query bound 2 * T + 2) and multi-instance hybrid \
-    experiment saltedOTMultiSenderHybridExp."
+    bijection pk : K equiv G, and salted random oracle H : Salt x K x Bool -> BitString mLen, \
+    where saltedOTSenderRespond evaluates pk.symm. Proves decryption correctness \
+    (saltedOTDecrypt_encrypt), sender-check acceptance (saltedOTSenderRespond_receiverMsg), \
+    end-to-end correctness (saltedOT_correct), and exact information-theoretic receiver privacy \
+    for every challenge u : G (saltedOT_receiver_privacy, saltedOT_receiver_privacy_adv). \
+    Separately, with no reduction from saltedOTSenderRespond, defines the idealized \
+    hidden-preimage RO-masking game saltedOTHiddenPreimageExp (query bound 2 * T + 2) and its \
+    multi-instance hybrid saltedOTMultiHiddenPreimageHybridExp."
 
 register_result "airom-salted-ot-sender-security" where
-  title := "BF-ROM and AI-ROM sender-hiding bounds for salted random-oracle 1-out-of-2 OT"
+  title := "Idealized hidden-preimage RO-masking game (not saltedOTSenderRespond in AI-ROM): \
+    BF-ROM and AI-ROM bounds"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.AIROM.bfrom_saltedOTSender_le,
-    Cslib.Crypto.AIROM.bfrom_saltedOTSender_le_linear,
-    Cslib.Crypto.AIROM.airom_saltedOTSender_le,
-    Cslib.Crypto.AIROM.airom_saltedOTSender_le_linear,
-    Cslib.Crypto.AIROM.airom_saltedOTSender_le_sqrt,
-    Cslib.Crypto.AIROM.negligible_airom_saltedOTSender
+    Cslib.Crypto.AIROM.bfrom_saltedOTHiddenPreimage_le,
+    Cslib.Crypto.AIROM.bfrom_saltedOTHiddenPreimage_le_linear,
+    Cslib.Crypto.AIROM.airom_saltedOTHiddenPreimage_le,
+    Cslib.Crypto.AIROM.airom_saltedOTHiddenPreimage_le_linear,
+    Cslib.Crypto.AIROM.airom_saltedOTHiddenPreimage_le_sqrt,
+    Cslib.Crypto.AIROM.negligible_airom_saltedOTHiddenPreimage
   ]
   review := .recorded
-  scope := "Library-original sender-hiding proofs in \
-    CslibFrontier.Crypto.Models.AIROM.SaltedOT.SenderSecurity for the idealized hidden-preimage \
-    salted random-oracle 1-out-of-2 OT game (without extra DL/CDH hardness assumptions). Reusing \
-    the slice-planting and key-hit engine from CslibFrontier.Crypto.Models.AIROM.SaltedSlice, \
-    bfrom_saltedOTSender_le proves the concrete (P, T)-BF-ROM bound \
-    P / (|Salt| * |K|) + 2 * (2 * T + min 1 T) / |K| valid for all P, T, mLen : Nat (evaluating \
-    to 0 at P = 0, T = 0), with linear corollary bfrom_saltedOTSender_le_linear. Lifting via \
-    airom_to_bfrom_distinguish_exp_of_le and airom_to_bfrom_distinguish_of_le gives \
-    airom_saltedOTSender_le, airom_saltedOTSender_le_linear, the balanced square-root bound \
-    airom_saltedOTSender_le_sqrt, and the asymptotic lift negligible_airom_saltedOTSender via \
-    Filter.Eventually and Cslib.Crypto.Negligible.sqrt."
+  scope := "Idealized hidden-preimage RO-masking game (not saltedOTSenderRespond in AI-ROM): \
+    library-original bounds in CslibFrontier.Crypto.Models.AIROM.SaltedOT.SenderSecurity for \
+    saltedOTHiddenPreimageExp (where the challenger samples a fresh hidden preimage s <- $t K). \
+    Reusing the slice-planting, two-sided k-indexed averaging, and balanced square-root helpers \
+    from CslibFrontier.Crypto.Models.AIROM.SaltedSlice, bfrom_saltedOTHiddenPreimage_le proves \
+    the concrete (P, T)-BF-ROM bound P / (|Salt| * |K|) + 2 * (2 * T + min 1 T) / |K| valid for \
+    all P, T, mLen : Nat (evaluating to 0 at P = 0, T = 0), with linear corollary \
+    bfrom_saltedOTHiddenPreimage_le_linear. Lifting via airom_to_bfrom_distinguish_exp_of_le and \
+    airom_to_bfrom_distinguish_of_le gives airom_saltedOTHiddenPreimage_le, \
+    airom_saltedOTHiddenPreimage_le_linear, the balanced square-root bound \
+    airom_saltedOTHiddenPreimage_le_sqrt (via airom_balance_sqrt_le), and the asymptotic lift \
+    negligible_airom_saltedOTHiddenPreimage (with eventually-bounded hA) via negligible eventually."
 
 register_result "airom-salted-ot-multi" where
-  title := "Multi-instance parallel BF-ROM sender-hiding bound for salted 1-out-of-2 OT"
+  title := "Idealized hidden-preimage RO-masking game (not saltedOTSenderRespond in AI-ROM): \
+    multi-instance BF-ROM bound"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.AIROM.bfrom_saltedOTMultiSender_le
+    Cslib.Crypto.AIROM.bfrom_saltedOTMultiHiddenPreimage_le
   ]
   review := .recorded
-  scope := "Library-original q-instance parallel hybrid bound in \
+  scope := "Idealized hidden-preimage RO-masking game (not saltedOTSenderRespond in AI-ROM): \
+    library-original q-instance parallel hybrid bound in \
     CslibFrontier.Crypto.Models.AIROM.SaltedOT.Multi. Reduces each slot flip of \
-    saltedOTMultiSenderHybridExp to bfrom_saltedOTSender_le_linear and combines the q hops via \
-    Game.advantage_hybrid_le."
+    saltedOTMultiHiddenPreimageHybridExp to bfrom_saltedOTHiddenPreimage_le_linear and combines \
+    the q hops via Game.advantage_hybrid_le."
 
 register_result "airom-salted-ot-separation" where
-  title := "Salted vs. unsalted AI-ROM separation for random-oracle 1-out-of-2 OT"
+  title := "Idealized hidden-preimage RO-masking game (not saltedOTSenderRespond in AI-ROM): \
+    salted vs. unsalted AI-ROM separation"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.AIROM.advantage_unsaltedOTMajAdversary_eq,
-    Cslib.Crypto.AIROM.salted_vs_unsalted_ot_separation
+    Cslib.Crypto.AIROM.advantage_unsaltedOTHiddenPreimageMajAdversary_eq,
+    Cslib.Crypto.AIROM.salted_vs_unsalted_ot_hiddenPreimage_separation
   ]
   corollaries := [
-    Cslib.Crypto.AIROM.isQueryBounded_unsaltedOTMajAdversary
+    Cslib.Crypto.AIROM.isQueryBounded_unsaltedOTHiddenPreimageMajAdversary
   ]
   review := .recorded
-  scope := "Library-original separation in CslibFrontier.Crypto.Models.AIROM.SaltedOT. With \
-    Salt = Unit, K = Fin 3, and S >= 1 advice bit storing the majority first bit of \
-    H ((), s, true), the zero-RO-query adversary unsaltedOTMajAdversary achieves exact \
-    sender-hiding advantage 1 / 2 for every message length mLen + 1 \
-    (advantage_unsaltedOTMajAdversary_eq), yielding salted_vs_unsalted_ot_separation at K = Fin 3, \
-    mLen = 1, S = 1, T = 0 (1 / 2 unsalted vs < 1 / 4 against Salt = BitString 10)."
+  scope := "Idealized hidden-preimage RO-masking game (not saltedOTSenderRespond in AI-ROM): \
+    library-original separation in CslibFrontier.Crypto.Models.AIROM.SaltedOT. With Salt = Unit, \
+    K = Fin 3, and S >= 1 advice bit storing the majority first bit of H ((), s, true), the \
+    zero-RO-query adversary unsaltedOTHiddenPreimageMajAdversary achieves exact advantage 1 / 2 \
+    for every message length mLen + 1 (advantage_unsaltedOTHiddenPreimageMajAdversary_eq), \
+    yielding salted_vs_unsalted_ot_hiddenPreimage_separation at K = Fin 3, mLen = 1, S = 1, T = 0 \
+    (1 / 2 unsalted vs < 1 / 4 against Salt = BitString 10)."
