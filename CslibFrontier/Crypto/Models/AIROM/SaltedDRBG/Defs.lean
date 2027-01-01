@@ -134,12 +134,12 @@ public theorem isQueryBounded_saltedDrbgRealExp {K S Out : Type}
     (IsQueryBounded.sample ($ᵗ S)).bind fun st₀ =>
       (isQueryBounded_saltedDrbgM a L st₀).bind fun res => hB (a, res.1, res.2)).mono (by omega)
 
-/-- `saltedDrbgIdealExp L` lifts a `T`-query adversary to an `(L + T)`-query experiment. -/
+/-- `saltedDrbgIdealExp L` makes no oracle queries itself, preserving a `T`-query bound on `B`. -/
 public theorem isQueryBounded_saltedDrbgIdealExp {K S Out : Type}
     [Fintype K] [Nonempty K] [Fintype S] [Nonempty S] [Fintype Out] [Nonempty Out] {L T : ℕ}
     {B : K × S × (Fin L → Out) → ProbOracleComp (fun _ : K × S => S × Out) Bool}
     (hB : ∀ c, (B c).IsQueryBounded T) :
-    (saltedDrbgIdealExp L B).IsQueryBounded (L + T) := by
+    (saltedDrbgIdealExp L B).IsQueryBounded T := by
   unfold saltedDrbgIdealExp
   exact ((IsQueryBounded.sample ($ᵗ K)).bind fun a =>
     (IsQueryBounded.sample ($ᵗ S)).bind fun stL =>

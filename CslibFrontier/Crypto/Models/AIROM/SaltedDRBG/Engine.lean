@@ -35,8 +35,13 @@ variable {K S Out : Type}
 public noncomputable abbrev drbgWt (S Out : Type) [Fintype S] [Fintype Out] (L : ℕ) : ℝ :=
   ((Fintype.card S : ℝ) ^ (L + 1))⁻¹ * ((Fintype.card Out : ℝ) ^ L)⁻¹
 
+private theorem sum_comm_three {α β γ : Type} [Fintype α] [Fintype β] [Fintype γ]
+    (f : α → β → γ → ℝ) :
+    (∑ a : α, ∑ b : β, ∑ c : γ, f a b c) = ∑ c : γ, ∑ a : α, ∑ b : β, f a b c :=
+  (Finset.sum_congr rfl fun _ _ => Finset.sum_comm).trans Finset.sum_comm
+
 /-- Sequence of `L + 1` DRBG states `(st_0, ..., st_L)` generated under oracle `H` and salt `a`. -/
-@[expose] public def drbgTrace (H : K × S → S × Out) (a : K) : (L : ℕ) → S → Fin (L + 1) → S
+private def drbgTrace (H : K × S → S × Out) (a : K) : (L : ℕ) → S → Fin (L + 1) → S
   | 0, st => fun _ => st
   | L + 1, st => Fin.cons st (drbgTrace H a L (H (a, st)).1)
 
@@ -199,7 +204,7 @@ public theorem sum_toPMF_plantDrbg [Fintype K] [DecidableEq K] [Fintype S] [None
     exact if_congr hiff.symm rfl rfl
 
 /-- Exact coupling between good planted traces and good real DRBG executions. -/
-public theorem avg_good_planted_eq_real [Fintype K] [DecidableEq K] [Fintype S] [Nonempty S]
+private theorem avg_good_planted_eq_real [Fintype K] [DecidableEq K] [Fintype S] [Nonempty S]
     [DecidableEq S] [Fintype Out] [Nonempty Out]
     {P L : ℕ} (O : BitFixingOracle (K × S) (S × Out) P) (a : K)
     (φ : (K × S → S × Out) → (Fin (L + 1) → S) → (Fin L → Out) → ℝ) :
@@ -230,11 +235,7 @@ public theorem avg_good_planted_eq_real [Fintype K] [DecidableEq K] [Fintype S] 
   simp_rw [hplant, ← Finset.mul_sum]
   rw [← mul_assoc, hcoef]
   refine congrArg _ ?_
-  rw [Finset.sum_comm, show (∑ outs, ∑ xs, ∑ H, (O.toPMF H).toReal *
-      (if GoodTrace a O.fixed xs ∧ ∀ i : Fin L, H (a, xs i.castSucc) = (xs i.succ, outs i)
-        then φ H xs outs else 0)) = _ from
-    (Finset.sum_congr rfl fun _ _ => Finset.sum_comm).trans
-      (Finset.sum_comm.trans (Finset.sum_congr rfl fun _ _ => Finset.sum_comm))]
+  rw [sum_comm_three]
   have hinner (H : K × S → S × Out) :
       ∑ xs : Fin (L + 1) → S, ∑ outs : Fin L → Out,
         (if GoodTrace a O.fixed xs ∧
@@ -282,7 +283,7 @@ private theorem sum_uniform_map {α β : Type} [Fintype α] [Nonempty α]
   simpa only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, ← Finset.mul_sum] using h
 
 /-- Marginalize a uniform tuple over a single coordinate `i`. -/
-public theorem sum_uniform_coord_eval [Fintype S] [Nonempty S] {L : ℕ}
+private theorem sum_uniform_coord_eval [Fintype S] [Nonempty S] {L : ℕ}
     (i : Fin (L + 1)) (g : S → ℝ) :
     ((Fintype.card S : ℝ) ^ (L + 1))⁻¹ * ∑ xs : Fin (L + 1) → S, g (xs i) =
       (Fintype.card S : ℝ)⁻¹ * ∑ s : S, g s := by
@@ -515,7 +516,7 @@ public theorem prob_evalHit_le_sum_singleton [DecidableEq K] [DecidableEq S]
       · rw [decide_eq_false hq]
         refine (ih (H q₀)).trans_eq (Finset.sum_congr rfl fun q hq' => ?_)
         rw [evalHit_query_inr, Bool.false_or,
-          decide_eq_false (by rw [Finset.mem_singleton]; exact fun h => hq (h ▸ hq'))]
+          decide_eq_false (Finset.mem_singleton.not.mpr fun (h : q₀ = q) => hq (h ▸ hq'))]
 
 /-- Sum of singleton hitting probabilities along slice `a` is bounded by query budget `n`. -/
 public theorem sum_prob_evalHit_singleton_le [Fintype S] [DecidableEq K] [DecidableEq S]
@@ -764,11 +765,7 @@ public theorem bfrom_saltedDrbg_salt_le [Fintype K] [DecidableEq K] [Fintype S] 
           Pr[(B (a, xs (Fin.last L), outs)).run fun x => pure (H x)]) := by
       simp only [plantedAvg, idealAvg, ← mul_sub, ← Finset.sum_sub_distrib]
       refine congrArg _ ?_
-      rw [Finset.sum_comm, show (∑ outs, ∑ xs, ∑ H, (O.toPMF H).toReal *
-          (Pr[(B (a, xs (Fin.last L), outs)).run fun x => pure (plantDrbg a L xs outs H x)] -
-            Pr[(B (a, xs (Fin.last L), outs)).run fun x => pure (H x)])) = _ from
-        (Finset.sum_congr rfl fun _ _ => Finset.sum_comm).trans
-          (Finset.sum_comm.trans (Finset.sum_congr rfl fun _ _ => Finset.sum_comm))]
+      rw [sum_comm_three]
       exact Finset.sum_congr rfl fun _ _ => by simp_rw [← Finset.mul_sum]
     rw [hrew, abs_mul, abs_of_nonneg (by positivity)]
     calc drbgWt S Out L * |∑ H, (O.toPMF H).toReal * ∑ xs : Fin (L + 1) → S, ∑ outs : Fin L → Out,

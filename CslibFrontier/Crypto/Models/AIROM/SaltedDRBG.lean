@@ -86,7 +86,6 @@ public theorem bfrom_saltedDrbg_le {K S Out : Type}
       (bfromGame O (saltedDrbgIdealExp L) B) : ℝ) ≤
       (L : ℝ) * (P : ℝ) / ((Fintype.card K : ℝ) * (Fintype.card S : ℝ)) +
         ((L : ℝ) * ((L : ℝ) + 1) / 2 + (L : ℝ) * (T : ℝ)) / (Fintype.card S : ℝ) := by
-  classical
   have hK : (0 : ℝ) < Fintype.card K := by exact_mod_cast Fintype.card_pos (α := K)
   have hS : (0 : ℝ) < Fintype.card S := by exact_mod_cast Fintype.card_pos (α := S)
   have hbad_sum : ∑ a : K, ((O.fixed.filter fun x => x.1 = a).image Prod.snd).card ≤ P :=
@@ -138,7 +137,7 @@ public theorem airom_saltedDrbg_le {K S Out : Type}
         (2 : ℝ) ^ (-slack) :=
   airom_to_bfrom_distinguish_of_le (saltedDrbgRealExp L) (saltedDrbgIdealExp L)
     (fun _ hB => isQueryBounded_saltedDrbgRealExp hB)
-    (fun _ hB => isQueryBounded_saltedDrbgIdealExp hB)
+    (fun _ hB => (isQueryBounded_saltedDrbgIdealExp hB).mono (Nat.le_add_left T L))
     A hA hP hslack fun O σ => bfrom_saltedDrbg_le O (A.online σ) (hA.online_bounded σ)
 
 private theorem saltedDrbg_zero_games_eq {K S Out : Type}
@@ -161,9 +160,10 @@ private theorem saltedDrbg_zero_games_eq {K S Out : Type}
   exact (PMF.bind_const _ _).symm
 
 private theorem empty_bfrom_eq_uniform {D R : Type} [Fintype D] [DecidableEq D]
-    [Fintype R] [Nonempty R] (O₀ : BitFixingOracle D R 0) (he : O₀.fixed = ∅) :
+    [Fintype R] [Nonempty R] (O₀ : BitFixingOracle D R 0) :
     O₀.toPMF = uniformOracle D R := by
   classical
+  have he : O₀.fixed = ∅ := Finset.card_eq_zero.mp (Nat.eq_zero_of_le_zero O₀.card_le)
   ext H
   have hcyl := O₀.toPMF_cylinder_toReal (J := Finset.univ) (by simp [he]) H
   rw [show {H' : D → R | ∀ x ∈ Finset.univ, H' x = H x} = {H} from
@@ -283,7 +283,7 @@ public theorem airom_saltedDrbg_le_sqrt {K S Out : Type}
     have hgame (exp : _ → ProbOracleComp (fun _ : K × S => S × Out) Bool) :
         airomGame exp A = bfromGame O₀ exp (A.online σ₀) := by
       unfold airomGame bfromGame evalAgainstOracle
-      rw [empty_bfrom_eq_uniform O₀ rfl]
+      rw [empty_bfrom_eq_uniform O₀]
       exact congrArg ((uniformOracle (K × S) (S × Out)).bind ·) (funext fun H => by
         rw [show A.preprocess H = σ₀ from Subsingleton.elim _ _])
     have hbf := bfrom_saltedDrbg_le O₀ (A.online σ₀) (hA.online_bounded σ₀)
@@ -403,39 +403,44 @@ private noncomputable def unsaltedDrbgEmb {S Out : Type}
   Classical.choice
     (Function.Embedding.nonempty_of_card_le (hS.trans_eq BitString.card.symm))
 
+private theorem unsaltedDrbgEmb_inv {S Out : Type}
+    [Fintype S] [Nonempty S] [DecidableEq S] [Fintype Out] [Nonempty Out]
+    {S_adv : ℕ} (hS : Fintype.card (S → S × Out) ≤ 2 ^ S_adv) (H : Unit × S → S × Out) :
+    (fun x : Unit × S =>
+      Function.invFun (unsaltedDrbgEmb hS) (unsaltedDrbgEmb hS (fun s => H ((), s))) x.2) =
+    H := by
+  funext ⟨⟨⟩, s⟩
+  exact congrFun
+    (Function.leftInverse_invFun (unsaltedDrbgEmb hS).injective (fun s => H ((), s))) s
+
 /-- Zero-RO-query preprocessing distinguisher for the unsalted (`K = Unit`) DRBG: when
 `|S -> S x Out| <= 2 ^ S_adv`, `preprocess H` encodes `s |-> H ((), s)` into `S_adv` bits, and
 `online` checks whether `(st_L, outs)` lies in the image of `st_0 |-> saltedDrbg H () L st_0`. -/
 public noncomputable def unsaltedDrbgAdversary {S Out : Type}
-    [Fintype S] [Nonempty S] [DecidableEq S] [Fintype Out] [Nonempty Out] [DecidableEq Out]
+    [Fintype S] [Nonempty S] [DecidableEq S] [Fintype Out] [Nonempty Out]
     {S_adv : ℕ} (L : ℕ) (hS : Fintype.card (S → S × Out) ≤ 2 ^ S_adv) :
     AIROMAdversary (Unit × S) (S × Out) S_adv (Unit × S × (Fin L → Out)) Bool where
   preprocess H := unsaltedDrbgEmb hS (fun s => H ((), s))
   online σ := fun (_, stL, outs) =>
     let h := Function.invFun (unsaltedDrbgEmb hS) σ
+    open Classical in
     pure (decide (∃ st₀ : S, saltedDrbg (fun x => h x.2) () L st₀ = (stL, outs)))
 
 /-- `unsaltedDrbgAdversary` makes zero online random-oracle queries. -/
 @[simp] public theorem unsaltedDrbgAdversary_isQueryBounded {S Out : Type}
-    [Fintype S] [Nonempty S] [DecidableEq S] [Fintype Out] [Nonempty Out] [DecidableEq Out]
+    [Fintype S] [Nonempty S] [DecidableEq S] [Fintype Out] [Nonempty Out]
     {S_adv : ℕ} (L : ℕ) (hS : Fintype.card (S → S × Out) ≤ 2 ^ S_adv) :
     (unsaltedDrbgAdversary L hS).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0
 
 private theorem unsaltedDrbg_ideal_le {S Out : Type}
-    [Fintype S] [Nonempty S] [DecidableEq S] [Fintype Out] [Nonempty Out] [DecidableEq Out]
+    [Fintype S] [Nonempty S] [DecidableEq S] [Fintype Out] [Nonempty Out]
     {S_adv : ℕ} (L : ℕ) (hS : Fintype.card (S → S × Out) ≤ 2 ^ S_adv) :
     (Game.succProbability (saltedDrbgIdealGame L (unsaltedDrbgAdversary L hS)) : ℝ) ≤
       1 / (Fintype.card Out : ℝ) ^ L := by
+  classical
   have hS_pos : (0 : ℝ) < Fintype.card S := by exact_mod_cast Fintype.card_pos (α := S)
   have hO_pos : (0 : ℝ) < Fintype.card Out := by exact_mod_cast Fintype.card_pos (α := Out)
-  have hinv (H : Unit × S → S × Out) :
-      (fun x : Unit × S =>
-        Function.invFun (unsaltedDrbgEmb hS) (unsaltedDrbgEmb hS (fun s => H ((), s))) x.2) =
-      H := by
-    funext ⟨⟨⟩, s⟩
-    exact congrFun
-      (Function.leftInverse_invFun (unsaltedDrbgEmb hS).injective (fun s => H ((), s))) s
   rw [Game.coe_succProbability, saltedDrbgIdealGame, airomGame,
     Probability.PMF.bind_apply_toReal]
   refine (Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left ?_
@@ -453,7 +458,7 @@ private theorem unsaltedDrbg_ideal_le {S Out : Type}
         simp_rw [← Finset.mul_sum, ← mul_assoc, mul_inv]
         refine congrArg _ (Fintype.sum_prod_type _ |>.trans (Finset.sum_congr rfl fun stL _ =>
           Finset.sum_congr rfl fun outs _ => ?_)).symm
-        rw [hinv H]
+        rw [unsaltedDrbgEmb_inv hS H]
         by_cases hm : (stL, outs) ∈ img
         · obtain ⟨st₀, _, hst₀⟩ := Finset.mem_image.mp hm
           rw [ite_eq_left hm, ite_eq_left (decide_eq_true ⟨st₀, hst₀⟩).symm, ENNReal.toReal_one]
@@ -473,18 +478,11 @@ private theorem unsaltedDrbg_ideal_le {S Out : Type}
 `unsaltedDrbgAdversary L hS` distinguishes the unsalted (`K = Unit`) `L`-block DRBG from uniform
 with advantage at least `1 - 1 / |Out| ^ L`. -/
 public theorem advantage_unsaltedDrbgAdversary_ge {S Out : Type}
-    [Fintype S] [Nonempty S] [DecidableEq S] [Fintype Out] [Nonempty Out] [DecidableEq Out]
+    [Fintype S] [Nonempty S] [DecidableEq S] [Fintype Out] [Nonempty Out]
     {S_adv : ℕ} (L : ℕ) (hS : Fintype.card (S → S × Out) ≤ 2 ^ S_adv) :
     1 - 1 / (Fintype.card Out : ℝ) ^ L ≤
       (Game.advantage (saltedDrbgRealGame L (unsaltedDrbgAdversary L hS))
         (saltedDrbgIdealGame L (unsaltedDrbgAdversary L hS)) : ℝ) := by
-  have hinv (H : Unit × S → S × Out) :
-      (fun x : Unit × S =>
-        Function.invFun (unsaltedDrbgEmb hS) (unsaltedDrbgEmb hS (fun s => H ((), s))) x.2) =
-      H := by
-    funext ⟨⟨⟩, s⟩
-    exact congrFun
-      (Function.leftInverse_invFun (unsaltedDrbgEmb hS).injective (fun s => H ((), s))) s
   have hreal_game : saltedDrbgRealGame L (unsaltedDrbgAdversary L hS) = PMF.pure true := by
     unfold saltedDrbgRealGame airomGame saltedDrbgRealExp unsaltedDrbgAdversary
     simp only [run_bind, run_sample, run_saltedDrbgM, run_pure, pure_bind, ProbComp.eval_bind,
@@ -492,7 +490,7 @@ public theorem advantage_unsaltedDrbgAdversary_ge {S Out : Type}
     exact (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun H _ =>
       (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun ⟨⟩ _ =>
         (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun st₀ _ => by
-          rw [hinv H]
+          rw [unsaltedDrbgEmb_inv hS H]
           simp).trans (PMF.bind_const _ _)).trans
         (PMF.bind_const _ _)).trans (PMF.bind_const _ _)
   have hreal_one : (Game.succProbability
