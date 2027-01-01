@@ -159,7 +159,6 @@ theorem length_probeQueries {Salt X : Type} (k : ℕ) (a : Salt) (x : X) :
   simp [probeQueries]
 
 /-- Checking every response of `probeQueries k a x` against `S` tests all `k` probes. -/
-@[simp]
 theorem forall_mem_probeQueries_iff {Salt X : Type} {k m : ℕ}
     (H : Salt × Fin k × X → Fin m) (a : Salt) (x : X) (S : Finset (Fin m)) :
     (∀ b ∈ (probeQueries k a x).map H, b ∈ S) ↔ ∀ i : Fin k, H (a, i, x) ∈ S := by
