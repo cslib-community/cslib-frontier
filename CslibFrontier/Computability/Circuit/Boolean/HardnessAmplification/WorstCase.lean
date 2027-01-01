@@ -435,8 +435,8 @@ theorem complexity_le_of_agree_hardnessEncode (enc : F ≃ BitString w) (h : Bit
     simp only [single_apply, Function.comp_id, bitsOf, Equiv.symm_apply_apply,
       hUx, p, gp, truthTableExtension_block]
     cases f x <;> simp
-  refine (hemb.trans (hUs.trans hout)).complexity_le.trans ?_
-  simp only [reconstructionCost, ← hd_def, ← hq_def]; omega
+  refine (hemb.trans (hUs.trans hout)).complexity_le.trans_eq ?_
+  rw [reconstructionCost, ← hd_def, ← hq_def, ite_eq_right (by omega : d ≠ 0), add_assoc]
 
 /-! ### A polynomial bound on the reconstruction cost -/
 

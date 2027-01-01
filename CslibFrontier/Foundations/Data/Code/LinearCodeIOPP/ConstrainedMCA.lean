@@ -15,26 +15,22 @@ import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.CountingHelpers
 import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.WeightedCurveMCA
 import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Foundations.Data.Hamming
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Data.Finset.Card
-import Mathlib.LinearAlgebra.Basis.VectorSpace
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 
 /-!
 # Interleaved Johnson List Bound and Constrained Curve MCA
 
 Proves the alphabet-independent interleaved Johnson list-size bound (Proposition 3) by reusing
 `Cslib.Code.card_mul_sub_le_of_le_card_of_card_inter_le`, and combines it with weighted curve MCA
-(`weighted_mca_curve_linear`) to establish constrained / out-of-domain curve correlated agreement
-(Theorem 4) for arbitrary linear constraint maps `Φ : (ι → F) →ₗ[F] V`.
+(`weighted_mca_curve_linear`) to establish linearly constrained / out-of-domain curve mutual
+correlated agreement (Theorem 4) for linear constraint maps `Φ : (ι → F) →ₗ[F] V`.
 
 ## Main results
 
 * `Cslib.Code.LinearCodeIOPP.interleaved_johnson_list_bound`: alphabet-independent Johnson
   list-size bound `|T| ≤ johnsonListBound n d e` for interleaved linear codes.
 * `Cslib.Code.LinearCodeIOPP.constrained_mca_curve_linear`: out-of-domain / linearly constrained
-  degree-`r` curve correlated agreement with additive exception overhead `r * johnsonListBound`.
+  degree-`r` curve mutual correlated agreement with additive exception overhead
+  `r * johnsonListBound`.
 
 ## References
 
@@ -148,12 +144,12 @@ theorem interleaved_johnson_list_bound
     linarith
   exact le_of_mul_le_mul_right hdiv (sq_pos_of_pos hn_pos)
 
-/-- **Theorem 4 (Constrained / Out-of-Domain Curve Correlated Agreement).**
+/-- **Theorem 4 (Linearly Constrained / Out-of-Domain Curve Mutual Correlated Agreement).**
 For any linear constraint map `Φ : (ι → F) →ₗ[F] V` and target tuple `y : Fin (r + 1) → V`,
-under `(1 - e/n)^(r + 2) > 1 - d/n`, either there exists a correlated tuple `v` simultaneously
-satisfying `Φ (v j) = y j` for all `j`, or every finite set `S ⊆ F` of challenges `β` admitting
-`c ∈ C` within `e` of `curveEval u β` with `Φ c = ∑ β^j · y j` has cardinality at most
-`curveMcaBound n d r 1 (n - e) + r · johnsonListBound n d e`. -/
+under `(1 - e/n)^(r + 2) > 1 - d/n`, every finite set `S ⊆ F` of challenges `β` admitting
+`c ∈ C` within `e` of `curveEval u β` with `Φ c = ∑ β^j • y j` that is unexplained by any
+constrained correlated tuple `v` (`IsCorrAgree C e u v` and `∀ j, Φ (v j) = y j`) has cardinality
+at most `curveMcaBound n d r 1 (n - e) + r * johnsonListBound n d e`. -/
 theorem constrained_mca_curve_linear
     {F ι V : Type*} [Field F] [Fintype ι] [DecidableEq F]
     [AddCommGroup V] [Module F V]
@@ -164,14 +160,16 @@ theorem constrained_mca_curve_linear
     (Φ : (ι → F) →ₗ[F] V) (u : Fin (r + 1) → ι → F) (y : Fin (r + 1) → V)
     (S : Finset F)
     (hS : ∀ β ∈ S, ∃ c ∈ C, hammingDist (curveEval u β) c ≤ e ∧
-      Φ c = ∑ j : Fin (r + 1), β ^ (j : ℕ) • y j)
-    (hno : ¬ ∃ v : Fin (r + 1) → ι → F, IsCorrAgree C e u v ∧ ∀ j, Φ (v j) = y j) :
+      Φ c = ∑ j : Fin (r + 1), β ^ (j : ℕ) • y j ∧
+      ∀ v : Fin (r + 1) → ι → F, IsCorrAgree C e u v → (∀ j, Φ (v j) = y j) →
+        c ≠ curveEval v β) :
     (S.card : ℝ) ≤
       curveMcaBound (Fintype.card ι) d r 1 (Fintype.card ι - e) +
         (r : ℝ) * johnsonListBound (Fintype.card ι) d e := by
   classical
   let S_exp := S.filter (fun β => ∃ v : Fin (r + 1) → ι → F,
-    IsCorrAgree C e u v ∧ Φ (curveEval v β) = ∑ j : Fin (r + 1), β ^ (j : ℕ) • y j)
+    IsCorrAgree C e u v ∧ (∃ j, Φ (v j) ≠ y j) ∧
+      Φ (curveEval v β) = ∑ j : Fin (r + 1), β ^ (j : ℕ) • y j)
   let S_unexp := S \ S_exp
   have hS_split : S.card = S_unexp.card + S_exp.card := by
     have hsub : S_exp ⊆ S := Finset.filter_subset _ _
@@ -187,50 +185,47 @@ theorem constrained_mca_curve_linear
     refine weighted_mca_curve_linear hn hd hdn hr one_pos (by omega) hmin
       (fun _ => 1) (fun _ => le_rfl) hη' u S_unexp (fun β hβ => ?_)
     obtain ⟨hβS, hβnot⟩ := Finset.mem_sdiff.mp hβ
-    rcases hS β hβS with ⟨c, hcC, hdist, hΦc⟩
-    refine ⟨c, hcC, ?_, fun v hv hceq =>
-      hβnot (Finset.mem_filter.mpr ⟨hβS, v, isCorrAgree_of_wt_one he hv, hceq ▸ hΦc⟩)⟩
-    have hcompl := wtAgree_one_add_hammingDist (curveEval u β) c
-    omega
-  choose v_wit hv_corr hv_Φ using fun β (hβ : β ∈ S_exp) => (Finset.mem_filter.mp hβ).2
+    rcases hS β hβS with ⟨c, hcC, hdist, hΦc, hunexp⟩
+    refine ⟨c, hcC, ?_, fun v hv hceq => ?_⟩
+    · have hcompl := wtAgree_one_add_hammingDist (curveEval u β) c
+      omega
+    · have hcorr := isCorrAgree_of_wt_one he hv
+      by_cases hall : ∀ j, Φ (v j) = y j
+      · exact hunexp v hcorr hall hceq
+      · push Not at hall
+        exact hβnot (Finset.mem_filter.mpr ⟨hβS, v, hcorr, hall, hceq ▸ hΦc⟩)
+  choose v_wit hv_corr hv_ne hv_Φ using fun β (hβ : β ∈ S_exp) => (Finset.mem_filter.mp hβ).2
   let T : Finset (Fin (r + 1) → ι → F) := S_exp.attach.image (fun p => v_wit p.val p.property)
-  have hT_corr : ∀ v ∈ T, IsCorrAgree C e u v := by
-    intro v hv
-    rcases Finset.mem_image.mp hv with ⟨⟨β, hβ⟩, _, rfl⟩
-    exact hv_corr β hβ
+  have hT_corr : ∀ v ∈ T, IsCorrAgree C e u v := fun v hv =>
+    let ⟨⟨β, hβ⟩, _, heq⟩ := Finset.mem_image.mp hv
+    heq ▸ hv_corr β hβ
   have hfiber_le : ∀ v ∈ T,
       (S_exp.filter (fun β =>
         Φ (curveEval v β) = ∑ j : Fin (r + 1), β ^ (j : ℕ) • y j)).card ≤ r := by
     intro v hv
-    have hex_ne : ∃ j, Φ (v j) ≠ y j := by
-      by_contra hall
-      push Not at hall
-      exact hno ⟨v, hT_corr v hv, hall⟩
-    rcases hex_ne with ⟨j₀, hj₀⟩
+    rcases Finset.mem_image.mp hv with ⟨⟨β₀, hβ₀⟩, _, rfl⟩
+    rcases hv_ne β₀ hβ₀ with ⟨j₀, hj₀⟩
     let b := Module.Basis.ofVectorSpace F V
-    have hex_idx : ∃ idx, b.repr (Φ (v j₀) - y j₀) idx ≠ 0 := by
+    have hex_idx : ∃ idx, b.repr (Φ (v_wit β₀ hβ₀ j₀) - y j₀) idx ≠ 0 := by
       by_contra h
       push Not at h
       exact sub_ne_zero.mpr hj₀ (b.repr.injective (by simpa only [map_zero] using Finsupp.ext h))
     rcases hex_idx with ⟨idx, hidx⟩
     let ψ : V →ₗ[F] F := b.coord idx
-    let uψ : Fin (r + 1) → Unit → F := fun j _ => ψ (Φ (v j))
+    let uψ : Fin (r + 1) → Unit → F := fun j _ => ψ (Φ (v_wit β₀ hβ₀ j))
     let vψ : Fin (r + 1) → Unit → F := fun j _ => ψ (y j)
-    have hneψ : ∃ j, uψ j () ≠ vψ j () := by
-      refine ⟨j₀, fun heq => hidx ?_⟩
-      change ψ (Φ (v j₀) - y j₀) = 0
-      rw [map_sub, sub_eq_zero]
-      exact heq
+    have hneψ : ∃ j, uψ j () ≠ vψ j () :=
+      ⟨j₀, fun heq => hidx ((map_sub ψ _ _).trans (sub_eq_zero.mpr heq))⟩
     have hsub : S_exp.filter
-        (fun β => Φ (curveEval v β) = ∑ j : Fin (r + 1), β ^ (j : ℕ) • y j) ⊆
+        (fun β => Φ (curveEval (v_wit β₀ hβ₀) β) = ∑ j : Fin (r + 1), β ^ (j : ℕ) • y j) ⊆
         S_exp.filter (fun β => curveEval uψ β () = curveEval vψ β ()) := by
       intro β hβ
       rcases Finset.mem_filter.mp hβ with ⟨hβS, hβeq⟩
       refine Finset.mem_filter.mpr ⟨hβS, ?_⟩
-      have hcv : curveEval v β = ∑ j : Fin (r + 1), β ^ (j : ℕ) • v j := by
+      have hcv : curveEval (v_wit β₀ hβ₀) β = ∑ j : Fin (r + 1), β ^ (j : ℕ) • v_wit β₀ hβ₀ j := by
         ext i
         simp only [curveEval, Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
-      have hL : ψ (Φ (curveEval v β)) = curveEval uψ β () := by
+      have hL : ψ (Φ (curveEval (v_wit β₀ hβ₀) β)) = curveEval uψ β () := by
         rw [hcv, map_sum, map_sum]
         exact Finset.sum_congr rfl (fun _ _ => by rw [map_smul, map_smul, smul_eq_mul])
       have hR : ψ (∑ j : Fin (r + 1), β ^ (j : ℕ) • y j) = curveEval vψ β () := by
