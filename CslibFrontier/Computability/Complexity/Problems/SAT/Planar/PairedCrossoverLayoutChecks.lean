@@ -174,7 +174,7 @@ theorem geometry_check : LocalGeometry.Check geometry :=
     (clause := IncidenceRoute.clause) (label := IncidenceRoute.var) (route := IncidenceRoute.route)
     rfl rfl mem_variableList
     variablePositions_nodup clausePositions_nodup variablePosition_not_mem_clauses
-    (by decide +kernel) incidenceEndpoints_nodup rfl rfl local_checked routes_contact_check
+    (by decide +kernel) incidenceEndpoints_nodup local_checked routes_contact_check
     variable_avoidance_check clause_avoidance_check (by decide +kernel)
 
 /-- All eight access routes have their prescribed endpoints and proper orthogonal segments. -/

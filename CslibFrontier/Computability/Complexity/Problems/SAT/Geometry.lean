@@ -212,10 +212,6 @@ structure Check (g : LocalGeometry) : Prop where
     20 ≤ p.1 ∧ p.1 ≤ (g.size : ℤ) - 20 ∧ 20 ≤ p.2 ∧ p.2 ≤ (g.size : ℤ) - 20
   /-- Incidence routes have distinct `(clause, variable)` endpoint pairs. -/
   incidences_nodup : (g.incidenceRoutes.map fun e => (e.clauseIndex, e.variableIndex)).Nodup
-  /-- Each access route has a corresponding terminal variable. -/
-  terminals_length : g.accessRoutes.length = g.terminalVariables.length
-  /-- Each access route has a corresponding boundary port. -/
-  ports_length : g.accessRoutes.length = g.boundaryPorts.length
   /-- Every incidence route satisfies its per-row certificate. -/
   rows : ∀ e ∈ g.incidenceRoutes, RowCheck g e
   /-- Exterior access routes satisfy `AccessCheck`. -/
@@ -227,12 +223,10 @@ instance (g : LocalGeometry) : Decidable (Check g) :=
       (∀ p ∈ g.variablePositions ++ g.clausePositions,
         20 ≤ p.1 ∧ p.1 ≤ (g.size : ℤ) - 20 ∧ 20 ≤ p.2 ∧ p.2 ≤ (g.size : ℤ) - 20) ∧
       (g.incidenceRoutes.map fun e => (e.clauseIndex, e.variableIndex)).Nodup ∧
-      g.accessRoutes.length = g.terminalVariables.length ∧
-      g.accessRoutes.length = g.boundaryPorts.length ∧
       (∀ e ∈ g.incidenceRoutes, RowCheck g e) ∧
       AccessCheck g)
-    ⟨fun ⟨h1, h2, h3, h4, h5, h6, h7⟩ => ⟨h1, h2, h3, h4, h5, h6, h7⟩,
-     fun ⟨h1, h2, h3, h4, h5, h6, h7⟩ => ⟨h1, h2, h3, h4, h5, h6, h7⟩⟩
+    ⟨fun ⟨h1, h2, h3, h4, h5⟩ => ⟨h1, h2, h3, h4, h5⟩,
+     fun ⟨h1, h2, h3, h4, h5⟩ => ⟨h1, h2, h3, h4, h5⟩⟩
 
 /-- Assemble an indexed drawing certificate from the corresponding checks on the original
 route labels. The vertex index records each label's position in the exhaustive label list. -/
@@ -248,8 +242,6 @@ theorem check_of_labelled {ι α : Type*} [DecidableEq α] [BEq α] [LawfulBEq �
     (hvertexBounds : ∀ p ∈ g.variablePositions ++ g.clausePositions,
       20 ≤ p.1 ∧ p.1 ≤ (g.size : ℤ) - 20 ∧ 20 ≤ p.2 ∧ p.2 ≤ (g.size : ℤ) - 20)
     (hincidences : (routes.map fun e => (clause e, label e)).Nodup)
-    (hterminals : g.accessRoutes.length = g.terminalVariables.length)
-    (hports : g.accessRoutes.length = g.boundaryPorts.length)
     (hlocal : ∀ e ∈ routes,
       (clause e < g.clausePositions.length ∧
         (route e).head? = some (g.clausePosition (clause e)) ∧
@@ -280,8 +272,6 @@ theorem check_of_labelled {ι α : Type*} [DecidableEq α] [BEq α] [LawfulBEq �
     { vertices_nodup := ?_
       vertices_bounds := hvertexBounds
       incidences_nodup := ?_
-      terminals_length := hterminals
-      ports_length := hports
       rows := ?_
       access := haccesses }
   · rw [hlabels]

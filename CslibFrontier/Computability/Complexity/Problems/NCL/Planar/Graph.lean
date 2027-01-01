@@ -235,8 +235,7 @@ theorem Word.isPlanar_compile {w : Word} (hP : w.checkPlane = true)
   exact ⟨hV, hD.polygonalDrawing, hD.isEmbedding_polygonalDrawing⟩
 
 -- Malformed inputs with oversized `edgeCount`, shadowed ports, or out-of-bounds edge indices
--- are rejected by `AndOrGraph.IsPlanar` even when `incidenceGraph` would degenerate to an
--- embeddable graph.
+-- map to `K₅` under `AndOrGraph.incidenceGraph` and are rejected by `AndOrGraph.IsPlanar`.
 example :
     let g : AndOrGraph :=
       ⟨[.or ⟨0, false⟩ ⟨1, false⟩ ⟨2, false⟩, .or ⟨3, false⟩ ⟨4, false⟩ ⟨5, false⟩,
