@@ -74,7 +74,7 @@ theorem from_domain {A : Domain I b} (h : D ⊆ A) : A ∈ Assumptions H Γ D :=
 open Classical in
 theorem field_domain {K : Type} [Field K] {p : MvPolynomial (Literal (Bit I b)) K}
     (h : ∀ z ∈ D, MvPolynomial.eval (Literal.toPolyAssignment K z) p = 0) :
-    InputPoly H Γ D p := .inl h
+    PremiseOn H Γ D p := .inl h
 open Classical in
 theorem cp {init : Set (Domain I b)} {lines : Fin s → Domain I b} {L : Fin s → Ineq (Bit I b)}
     (ok : init ⊆ Assumptions H Γ D) (pr : IsSemanticRefutation init lines)

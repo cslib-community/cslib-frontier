@@ -542,11 +542,11 @@ private theorem convert_ticket (ticket : RangeTicket k H Δ P T s) :
     refine .algebra ?_ (fun _ hf z hp ht => pin_zero hp ht _ hf) pr one
     intro f hf
     rcases input f hf with hz | ⟨U, hu, c, he⟩
-    · exact ⟨∅, .inr (.inl rfl), fun z hp ht ne => (ne (hz z hp ht)).elim⟩
+    · exact ⟨∅, .inr (.inl rfl), fun z hp ht ne => (ne (hz z ⟨hp, ht⟩)).elim⟩
     · refine ⟨_, known_clause hu, fun z hp ht ne => ?_⟩
       change Holds U z
       by_contra no
-      exact ne ((he z hp ht).trans (ite_eq_right no))
+      exact ne ((he z ⟨hp, ht⟩).trans (ite_eq_right no))
   | dag D =>
     refine .dag ⟨D.aliceWeight, D.bobWeight, D.root, D.rootUniv, fun j => ?_⟩
     rcases D.step j with ⟨U, h⟩ | step

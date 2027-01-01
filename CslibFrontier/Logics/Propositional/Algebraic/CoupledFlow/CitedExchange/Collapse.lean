@@ -116,7 +116,7 @@ open Classical in
 /-- One PCR line suffices whenever a single input is violated throughout
 the test domain. This includes the case where the domain is empty. -/
 theorem one_line (empty : ∅ ∈ Assumptions H Γ D) : Persistent.Proof w H Γ D 1 := by
-  have h : InputPoly H Γ D (1 : MvPolynomial (Literal (Bit I b)) ℚ) := by
+  have h : PremiseOn H Γ D (1 : MvPolynomial (Literal (Bit I b)) ℚ) := by
     obtain ⟨T,ht⟩ := empty
     by_cases av : Available H Γ T
     · refine .inr ⟨T,av,1,fun z hz => ?_⟩

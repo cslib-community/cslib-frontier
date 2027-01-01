@@ -34,7 +34,7 @@ inferences of a comparison certificate can be conditional on this domain. -/
 inductive Proof (w : ℕ) (H : I → Finset J) (Γ : Set (Term I b)) (D : Domain I b) : ℕ → Prop
   | count {s : ℕ} (p : Counter H Γ D s) : Proof w H Γ D s
   | poly {K : Type} [Field K] {G ls : List (MvPolynomial (Literal (Bit I b)) K)}
-      (input : ∀ p ∈ G, InputPoly H Γ D p) (pr : PC.IsProof G ls) (one : 1 ∈ ls) :
+      (input : ∀ p ∈ G, PremiseOn H Γ D p) (pr : PC.IsProof G ls) (one : 1 ∈ ls) :
       Proof w H Γ D (PC.size ls)
   | alg {l : ℕ} (π : Fin l → SigmaPiSigmaPi (Bit I b)) (hw : ∀ i, Degree w (π i))
       (ref : IsSemanticRefutation (Assumptions H Γ D) fun j => Z (π j).eval) :
@@ -123,8 +123,8 @@ theorem of_cert (p : Combined.Cert w H Γ P C s) :
       refine .poly ?_ pr one
       intro p hp
       rcases input p hp with h | ⟨T,ht,c,eval⟩
-      · exact .inl fun z hz => h z (pins hz).1 (pins hz).2
-      exact .inr ⟨T,ht,c,fun z hz => eval z (pins hz).1 (pins hz).2⟩
+      · exact .inl fun z hz => h z (pins hz)
+      exact .inr ⟨T,ht,c,fun z hz => eval z (pins hz)⟩
     | dag dag =>
       refine .count ⟨fun j => ⟨dag.aliceWeight j,dag.bobWeight j⟩,dag.root,
         fun x y _ => dag.rootUniv x y,fun j => ?_⟩

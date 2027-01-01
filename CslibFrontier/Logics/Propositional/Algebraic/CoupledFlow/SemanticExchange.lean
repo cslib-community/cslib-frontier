@@ -459,7 +459,7 @@ private theorem trace_input {P : Term I b} {p : MvPolynomial (Literal (Bit I b))
   classical
   obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hp
   obtain ⟨T, ht, rfl⟩ := List.mem_map.mp hc
-  refine .inr ⟨T, (mem_filter.mp (mem_toList.mp ht)).2, 1, fun z _ _ => ?_⟩
+  refine .inr ⟨T, (mem_filter.mp (mem_toList.mp ht)).2, 1, fun z _ => ?_⟩
   rw [Clause.eval_toPoly, ← deny_eval]
   cases Clause.eval z (deny T) <;> simp
 
@@ -541,10 +541,10 @@ public theorem guarded_check_exists (hc : Cubic H) (hn : ¬ ∃ x, Cover H x)
   rcases List.mem_cons.mp hp with rfl | hp
   · exact .inl rfl
   rcases List.mem_cons.mp hp with rfl | hp
-  · refine .inr (.inl (fun z hz _ => ?_))
-    have h : z v = a := hz _ (mem_singleton_self _)
+  · refine .inr (.inl (fun z hz => ?_))
+    have h : z v = a := hz.1 _ (mem_singleton_self _)
     cases a <;> simp [h]
-  · exact .inr (.inl (fun z _ _ => PCR.eval_eq_zero_of_mem_axioms z hp))
+  · exact .inr (.inl (fun z _ => PCR.eval_eq_zero_of_mem_axioms z hp))
 
 open scoped Classical in
 /-- The guarded selector import has explicit cut certificates. Every such
@@ -567,8 +567,8 @@ public theorem guarded_certificate_cost {d t : ℕ} (h : Survives H d) (hc : Cub
   intro p hp
   rcases c.inputs _ hp with mem | temp
   · exact .inl (List.mem_singleton.mp mem)
-  · refine .inr (.inl (fun z hz _ => temp z ?_))
-    have same : z v = a := hz _ (mem_singleton_self _)
+  · refine .inr (.inl (fun z hz => temp z ?_))
+    have same : z v = a := hz.1 _ (mem_singleton_self _)
     exact fun holds => (CNF.unit v a z).mp holds same
 
 /-! ## An obstruction to dropping the threshold condition -/
@@ -858,11 +858,11 @@ public theorem short_conditional (hc : Cubic H) (hn : ¬ ∃ x, Cover H x)
   · intro p hp
     have emp (z : Bit I b → Bool) : Holds ∅ z := by simp [Holds]
     rcases trace_input (P := ∅) hp with zero | ⟨T, avail, u, eq⟩
-    · exact .inl (fun z hz => zero z hz (emp z))
+    · exact .inl (fun z hz => zero z ⟨hz, emp z⟩)
     obtain ⟨j, hj, fail⟩ := (avail.resolve_left (by simp)).2
     refine .inr (.inr (.inl ⟨j, hj, fun z hz nz => fail z ?_⟩))
     by_contra miss
-    exact nz ((eq z hz (emp z)).trans (ite_eq_right miss))
+    exact nz ((eq z ⟨hz, emp z⟩).trans (ite_eq_right miss))
   refine .of_conditional_cp (A := L) Ineq.contra ?_ sem (fun _ => rfl)
     (.stop ⟨0, by decide, fun z _ => ?_⟩)
   · rintro _ ⟨a, rfl⟩

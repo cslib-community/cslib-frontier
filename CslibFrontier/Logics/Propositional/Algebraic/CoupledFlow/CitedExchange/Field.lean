@@ -145,7 +145,7 @@ per free base column. This proof works in arbitrary characteristic. -/
 theorem field_step (st : Stable H F) (hd : 4 * t ≤ d) (hr : 3 ≤ t)
     (prior : Prior H Γ F ρ P t) (f : Frame F ρ P D t m)
     {G ls : List (MvPolynomial (Literal (Bit I (b + 1))) K)}
-    (input : ∀ p ∈ G, InputPoly H Γ D p) (pr : PC.IsProof G ls) (one : 1 ∈ ls)
+    (input : ∀ p ∈ G, PremiseOn H Γ D p) (pr : PC.IsProof G ls) (one : 1 ∈ ls)
     (short : ∀ T ∈ footprint ls, Short ρ t T) : False :=
   field_step_of (ok := Available H Γ) (sat := fun T => {z | Holds T z}) st hd hr
     (fun _ av => rejects_of_prior prior av) f

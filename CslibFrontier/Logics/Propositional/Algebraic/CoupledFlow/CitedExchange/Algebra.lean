@@ -39,14 +39,6 @@ points on which one available term holds. -/
 def Assumptions (H : I → Finset J) (Γ : Set (Term I b)) (D : Domain I b) :=
   {B : Domain I b | ∃ T, ∀ z ∈ D, z ∉ B → Available H Γ T ∧ Holds T z}
 open Classical in
-/-- Admissible input polynomials on `D`: those that vanish on `D`, and those that agree on
-`D` with a constant times the indicator of an available term. -/
-def InputPoly {K : Type} [Field K] (H : I → Finset J) (Γ : Set (Term I b)) (D : Domain I b)
-    (p : MvPolynomial (Literal (Bit I b)) K) :=
-  (∀ z ∈ D, MvPolynomial.eval (Literal.toPolyAssignment K z) p = 0) ∨
-    ∃ T, Available H Γ T ∧ ∃ c : K, ∀ z ∈ D,
-      MvPolynomial.eval (Literal.toPolyAssignment K z) p = if Holds T z then c else 0
-open Classical in
 /-- Every available term is short and is not live together with the path `P`. -/
 def Prior (H : I → Finset J) (Γ : Set (Term I b)) (F : Set (Pattern I d))
     (ρ : I → Mode) (P : Term I b) (t : ℕ) :=
