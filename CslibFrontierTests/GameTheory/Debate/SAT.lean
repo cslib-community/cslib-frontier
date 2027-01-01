@@ -269,19 +269,28 @@ example {N : ℕ} (hn : 2000 ≤ N) (i : Fin N) :
         (isMixedStrategy_single (i, true))
       (∀ x, F.eval x = true ↔ x = fun _ => true) ∧ T.toBehaviorGame.IsPureNash b ∧
         ¬ T.toBehaviorGame.IsStrongEquilibrium b ∧
+        (P.game F zero_le_one le_rfl
+          (isMixedStrategy_single (i, true))).toBehaviorGame.IsStrongEquilibrium b ∧
         P.reportProb F β (i, true) (some 0) = 1 / 2 ∧
         P.reportProb F β (i, false) (some 1) = 1 / 2 ∧ P.reportProb F β (i, false) none = 0 := by
   obtain ⟨G, hd, ho, _, _⟩ := exists_cubic hn
   have rows := ((cubicBipartite_iff_card_filter G).mp hd).1
-  obtain ⟨b, _, _, _, law, game⟩ := cloneProtocol_exists_fair_nash rows (i, false)
+  obtain ⟨b, _, _, _, law, game⟩ :=
+    cloneProtocol_exists_isBehaviorNash_not_isStrongEquilibrium rows (i, false)
   obtain ⟨hnash, hs⟩ := game (by norm_num : (0 : ℝ) ≤ 1 / 2) (by norm_num)
     (isMixedStrategy_single (i, true))
   refine ⟨parityCNF G true, b, ?_, (ExtensiveTree.isPureNash_toBehaviorGame_iff _).mpr hnash,
-    hs (by norm_num), ?_, ?_, ?_⟩
+    hs (by norm_num), ?_, ?_, ?_, ?_⟩
   · apply eval_parityCNF_true_iff_of_det_ne_zero (fun c => by rw [rows c]; decide)
     apply det_parityCoeffMatrix_ne_zero_iff_odd.mpr
     convert ho using 1
     congr!
+  · -- With no training, every deviation earns the same zero payoff.
+    rintro A t ⟨⟨j, hj⟩, gain⟩
+    have h := gain j hj
+    rw [ExtensiveTree.toBehaviorGame_cost, ExtensiveTree.toBehaviorGame_cost,
+      qa_evalBehavior_game, qa_evalBehavior_game] at h
+    simp at h
   all_goals simp [law]
 
 end Cslib.GameTheory.Debate.SAT

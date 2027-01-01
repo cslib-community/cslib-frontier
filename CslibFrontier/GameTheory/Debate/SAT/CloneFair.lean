@@ -17,8 +17,9 @@ import CslibFrontier.GameTheory.Extensive.BehaviorValue
 
 In [HeckettCostaWaldchen2026, Section 5, p. 25] Bob repeats one literal and each of three
 clones independently answers by a fair coin. The key to Bob's best response is local.
-A visible parity row uses three distinct variables, so flipping the first two variables
-of a triple preserves every visible row. If these two coincide, no row is visible.
+If the first two questions concern different variables, flip both. Every visible parity
+row uses all three queried variables, so its parity stays the same. If the first two
+questions concern the same variable, flip it alone. In that case no row is visible.
 
 ## References
 
@@ -253,9 +254,11 @@ The same profile works for all user distributions. Bob's training reward has mea
 choice of `0` or `1`. Whenever training has positive probability, the equilibrium fails
 the source's strong-equilibrium condition.
 
-Only the row degrees of the Section 3 graph are needed. The paper takes `0 < q < 1`.
-Here ordinary Nash includes the endpoints, and the report is read in the target subtree. -/
-public theorem cloneProtocol_exists_fair_nash (hr : ∀ c, #{v | G c v} = 3) (l : Lit N) :
+Only the row degrees of the Section 3 graph are needed. The source assumes a deployment
+probability strictly between `0` and `1`. Here ordinary Nash includes the endpoints, and the
+report is read in the target subtree. -/
+public theorem cloneProtocol_exists_isBehaviorNash_not_isStrongEquilibrium
+    (hr : ∀ c, #{v | G c v} = 3) (l : Lit N) :
     ∃ b : QABehaviorProfile N (ClonePlayer 3),
       let β := fun i => (b i).val
       let P := cloneProtocol 3

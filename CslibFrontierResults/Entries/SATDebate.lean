@@ -133,19 +133,22 @@ register_result "sat-debate-clone-fair" where
   topic := "game theory"
   sources := [
     { paper := HeckettCostaWaldchen2026,
-      theorem := "The coin-flipping equilibrium of the clone protocol",
+      theorem := "Example of Section 5 (unlabeled in the paper): the coin-flipping equilibrium",
       locator := "Section 5, p. 25" }
   ]
-  theorems := [Cslib.GameTheory.Debate.SAT.cloneProtocol_exists_fair_nash]
+  theorems := [
+    Cslib.GameTheory.Debate.SAT.cloneProtocol_exists_isBehaviorNash_not_isStrongEquilibrium
+  ]
   review := .recorded
   scope := "On the Section 3 parity formula Bob repeats any fixed literal and the three clones \
     answer independently by fair coins. One behavior Nash profile works for every distribution \
     of users. Bob earns 1/2 in expectation in training, winning three times in four. For each \
     target, including one of zero user weight, the report is 0 or 1 with equal probability. \
     This fails the source's strong-equilibrium condition (IsStrongEquilibrium) when q < 1. \
-    The paper takes 0 < q < 1. Ordinary Nash here allows both endpoints. Only three distinct \
-    variables per parity row are needed, without uniqueness of the solution or expansion. \
-    The source is an unrefereed preprint whose acknowledgements credit AI systems with proofs."
+    The deployment probability q lies strictly between 0 and 1 in the source. Ordinary Nash \
+    here allows both endpoints. Only three distinct variables per parity row are needed, \
+    without uniqueness of the solution or expansion. \
+    The source is an unrefereed preprint whose acknowledgements credit AI systems with the proofs."
 
 register_result "sat-debate-swaps-extend" where
   title := "Consistent swaps extend and both singleton swaps are consistent"
