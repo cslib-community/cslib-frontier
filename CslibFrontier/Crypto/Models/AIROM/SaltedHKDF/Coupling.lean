@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
+import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
@@ -197,29 +198,8 @@ private theorem sum_toReal_extend_eq {D R X : Type}
     simpa only [PMF.map, Function.comp_def, PMF.bind_pure] using
       O.toPMF_bind_bind_extend he hfree PMF.pure
   conv_lhs => rw [← hpmf]
-  simp only [Probability.PMF.bind_apply_toReal, PMF.map_apply, tsum_fintype]
-  simp_rw [Finset.sum_mul]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun H _ => ?_
-  trans ∑ y : D → R, ∑ f : X → R, if y = Function.extend e f H then
-      (O.toPMF H).toReal * ((uniformOracle X R f).toReal * g y) else 0
-  · refine Finset.sum_congr rfl fun y _ => ?_
-    rw [ENNReal.toReal_sum fun f _ => by
-      split_ifs
-      · exact PMF.apply_ne_top _ _
-      · exact ENNReal.zero_ne_top, Finset.mul_sum, Finset.sum_mul]
-    refine Finset.sum_congr rfl fun f _ => ?_
-    by_cases hy : y = Function.extend e f H
-    · simp [hy, mul_assoc]
-    · simp [hy]
-  · rw [Finset.sum_comm, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun f _ => ?_
-    rw [Finset.sum_eq_single (Function.extend e f H)]
-    · rw [ite_eq_left rfl]
-    · intro y _ hy
-      rw [ite_eq_right hy]
-    · intro h
-      exact absurd (Finset.mem_univ _) h
+  rw [Probability.PMF.sum_bind_mul]
+  exact Finset.sum_congr rfl fun H _ => by rw [Probability.PMF.sum_map_mul]
 
 private theorem weighted_term_le {D R X : Type}
     [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] [Fintype X] [DecidableEq X]
@@ -236,12 +216,12 @@ private theorem weighted_term_le {D R X : Type}
   by_cases hbad : bad
   · rw [ite_eq_left hbad]
     have h1 : |∑ H, (O.toPMF H).toReal * (realRun H - idealRun H)| ≤ 1 :=
-      (Finset.abs_sum_le_sum_abs _ _).trans <| (Finset.sum_le_sum fun H _ => by
-        rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-        exact mul_le_of_le_one_right ENNReal.toReal_nonneg
-          (abs_sub_le_iff.mpr ⟨by linarith [(hreal H).2, (hideal H).1],
-            by linarith [(hreal H).1, (hideal H).2]⟩)).trans_eq
-        (Probability.PMF.sum_toReal O.toPMF)
+      (Finset.abs_sum_le_sum_abs _ _).trans <|
+        (Finset.sum_congr rfl fun H _ => by
+          rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]).trans_le <|
+        Probability.PMF.sum_mul_le O.toPMF _ 1 fun H =>
+          abs_sub_le_iff.mpr ⟨by linarith [(hreal H).2, (hideal H).1],
+            by linarith [(hreal H).1, (hideal H).2]⟩
     have hnn : 0 ≤ ∑ H, (O.toPMF H).toReal *
         ∑ f : X → R, (uniformOracle X R f).toReal * hitRun H f :=
       Finset.sum_nonneg fun H _ => mul_nonneg ENNReal.toReal_nonneg
@@ -267,7 +247,7 @@ private theorem weighted_term_le {D R X : Type}
 
 /-- Average `BF-ROM` bound for resampling an injection-indexed slice weighted by `w : PMF K`. -/
 public theorem bfrom_weighted_resample_le {Salt K X D R : Type}
-    [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K]
+    [Fintype Salt] [Nonempty Salt] [Fintype K]
     [Fintype X] [DecidableEq X] [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R]
     {P : ℕ} (O : BitFixingOracle D R P) (w : PMF K) {wmax : ℝ}
     (hwmax : ∀ k : K, (w k).toReal ≤ wmax)
@@ -288,25 +268,19 @@ public theorem bfrom_weighted_resample_le {Salt K X D R : Type}
       (P : ℝ) * wmax / (Fintype.card Salt : ℝ) + budget * wmax := by
   classical
   have hSalt : (0 : ℝ) < Fintype.card Salt := by exact_mod_cast Fintype.card_pos (α := Salt)
-  have hwmax_nn : 0 ≤ wmax := ENNReal.toReal_nonneg.trans (hwmax (Classical.choice ‹Nonempty K›))
+  obtain ⟨k₀, _⟩ := w.support_nonempty
+  have hwmax_nn : 0 ≤ wmax := ENNReal.toReal_nonneg.trans (hwmax k₀)
   have havg (a : Salt) :
       |∑ k : K, (w k).toReal * ∑ H, (O.toPMF H).toReal * (realRun a k H - idealRun a H)| ≤
         ((bad a).card : ℝ) * wmax + budget * wmax := by
     have hhit_sum : ∑ k : K, ∑ H, (O.toPMF H).toReal *
         ∑ f : X → R, (uniformOracle X R f).toReal * hitRun a k H f ≤ budget := by
       rw [Finset.sum_comm]
-      have hH (H : D → R) :
-          ∑ k : K, (O.toPMF H).toReal *
-              ∑ f : X → R, (uniformOracle X R f).toReal * hitRun a k H f ≤
-            (O.toPMF H).toReal * budget := by
-        rw [← Finset.mul_sum, Finset.sum_comm]
-        refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-        refine (Finset.sum_le_sum fun f _ => ?_).trans_eq
-          (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal (uniformOracle X R), one_mul])
-        rw [← Finset.mul_sum]
-        exact mul_le_mul_of_nonneg_left (hhit a H f) ENNReal.toReal_nonneg
-      exact (Finset.sum_le_sum fun H _ => hH H).trans_eq
-        (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal O.toPMF, one_mul])
+      refine (Finset.sum_congr rfl fun H _ => (Finset.mul_sum _ _ _).symm).trans_le ?_
+      refine Probability.PMF.sum_mul_le O.toPMF _ budget fun H => ?_
+      rw [Finset.sum_comm]
+      exact (Finset.sum_congr rfl fun f _ => (Finset.mul_sum _ _ _).symm).trans_le
+        (Probability.PMF.sum_mul_le (uniformOracle X R) _ budget fun f => hhit a H f)
     calc |∑ k : K, (w k).toReal * ∑ H, (O.toPMF H).toReal * (realRun a k H - idealRun a H)|
         ≤ ∑ k : K, (w k).toReal * |∑ H, (O.toPMF H).toReal * (realRun a k H - idealRun a H)| := by
           refine (Finset.abs_sum_le_sum_abs _ _).trans_eq (Finset.sum_congr rfl fun k _ => ?_)

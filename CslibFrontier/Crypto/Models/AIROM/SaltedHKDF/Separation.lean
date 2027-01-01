@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedHKDF.Security
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.LinarithCast
-import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -43,12 +42,12 @@ witness (`>= 1/2` unsalted vs `< 1/4` salted with `Salt = BitString 20`, `IKM = 
 namespace Cslib.Crypto.AIROM
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped Probability
 
 /-! ### Unsalted Fixed-Advice Zero-RO-Query Separation -/
 
 private noncomputable def unsaltedHkdfEmb {Key : Type} {L S : ℕ}
-    [Fintype Key] [DecidableEq Key] (hS : Fintype.card (Fin L → Key) ≤ S) :
+    [Fintype Key] (hS : Fintype.card (Fin L → Key) ≤ S) :
     ((Fin L → Key) → Bool) ↪ BitString S :=
   open scoped Classical in
   Classical.choice (Function.Embedding.nonempty_of_card_le (by
@@ -64,7 +63,7 @@ private noncomputable def unsaltedHkdfRangeInd {IKM Info Key : Type} {L : ℕ}
 `hkdfDerive () H info`, and `online` outputs the table bit for the challenge `okm` with zero
 random-oracle queries. -/
 public noncomputable def unsaltedHkdfImageAdversary {IKM Info Key : Type} {L S : ℕ}
-    [Fintype Key] [DecidableEq Key]
+    [Fintype Key]
     (info : Info) (hS : Fintype.card (Fin L → Key) ≤ S) :
     AIROMAdversary (SaltedHKDFDomain Unit IKM Info Key L) Key S (Unit × (Fin L → Key)) Bool where
   preprocess H := unsaltedHkdfEmb hS (unsaltedHkdfRangeInd info H)
@@ -72,7 +71,7 @@ public noncomputable def unsaltedHkdfImageAdversary {IKM Info Key : Type} {L S :
 
 /-- `unsaltedHkdfImageAdversary` makes zero online random-oracle queries. -/
 @[simp] public theorem isQueryBounded_unsaltedHkdfImageAdversary {IKM Info Key : Type} {L S : ℕ}
-    [Fintype Key] [DecidableEq Key]
+    [Fintype Key]
     (info : Info) (hS : Fintype.card (Fin L → Key) ≤ S) :
     (unsaltedHkdfImageAdversary (IKM := IKM) info hS).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0
@@ -112,34 +111,25 @@ public theorem advantage_unsaltedHkdfImageAdversary_ge {IKM Info Key : Type} {L 
       Fintype.card_unique, Nat.cast_one, inv_one, one_mul]
     rw [Function.leftInverse_invFun (unsaltedHkdfEmb hS).injective]
     have hcard : (Finset.univ.filter fun okm : Fin L → Key =>
-        ∃ ikm : IKM, hkdfDerive () H ikm info = okm).card ≤ Fintype.card IKM := by
-      calc (Finset.univ.filter fun okm : Fin L → Key =>
-              ∃ ikm : IKM, hkdfDerive () H ikm info = okm).card
-          ≤ (Finset.univ.image fun ikm : IKM => hkdfDerive () H ikm info).card :=
-            Finset.card_le_card fun okm hokm => by
-              obtain ⟨ikm, hikm⟩ := (Finset.mem_filter.mp hokm).2
-              exact Finset.mem_image.mpr ⟨ikm, Finset.mem_univ _, hikm⟩
-        _ ≤ Fintype.card IKM := Finset.card_image_le
+        ∃ ikm : IKM, hkdfDerive () H ikm info = okm).card ≤ Fintype.card IKM :=
+      (Finset.card_le_card fun _ hokm =>
+        let ⟨ikm, hikm⟩ := (Finset.mem_filter.mp hokm).2
+        Finset.mem_image.mpr ⟨ikm, Finset.mem_univ _, hikm⟩).trans Finset.card_image_le
     rw [← Finset.mul_sum, ← div_eq_inv_mul]
     have hsum_eq : ∑ okm : Fin L → Key,
         Pr[(pure (unsaltedHkdfRangeInd info H okm) : ProbComp Bool)] =
         ((Finset.univ.filter fun okm : Fin L → Key =>
           ∃ ikm : IKM, hkdfDerive () H ikm info = okm).card : ℝ) := by
       rw [Finset.card_filter, Nat.cast_sum]
-      refine Finset.sum_congr rfl fun okm _ => ?_
-      by_cases h : ∃ ikm : IKM, hkdfDerive () H ikm info = okm
-      · simp [unsaltedHkdfRangeInd, ProbComp.eval_pure, h]
-      · simp [unsaltedHkdfRangeInd, ProbComp.eval_pure, h]
+      exact Finset.sum_congr rfl fun okm _ => by
+        by_cases h : ∃ ikm : IKM, hkdfDerive () H ikm info = okm <;>
+          simp [unsaltedHkdfRangeInd, ProbComp.eval_pure, h]
     rw [hsum_eq, Fintype.card_fun, Fintype.card_fin, Nat.cast_pow]
     gcongr
   have hreal : (Game.succProbability (saltedHkdfRealGame ikmDist info A) : ℝ) = 1 := by
     rw [Game.coe_succProbability, saltedHkdfRealGame, Probability.PMF.bind_apply_toReal]
-    have hinner (ikm : IKM) :
-        Pr[airomGame (saltedHkdfRealExp ikm info) A] = 1 := by
-      rw [airomGame, Probability.PMF.bind_apply_toReal]
-      simp_rw [hreal_run ikm, mul_one]
-      exact Probability.PMF.sum_toReal _
-    simp_rw [hinner, mul_one]
+    simp_rw [airomGame, Probability.PMF.bind_apply_toReal, hreal_run, mul_one,
+      Probability.PMF.sum_toReal, mul_one]
     exact Probability.PMF.sum_toReal ikmDist
   have hideal : (Game.succProbability (saltedHkdfIdealGame A) : ℝ) ≤
       (Fintype.card IKM : ℝ) / (Fintype.card Key : ℝ) ^ L := by
@@ -252,7 +242,9 @@ private example (A : ∀ n, AIROMAdversary
     Negligible (fun n => Game.advantage
       (saltedHkdfRealGame (PMF.uniformOfFintype (BitString n)) () (A n))
       (saltedHkdfIdealGame (A n))) :=
-  negligible_airom_saltedHkdf_uniform (fun _ => ()) (by fun_prop) (by fun_prop)
+  negligible_airom_saltedHkdf_uniform (fun _ => ())
+    ⟨0, .of_forall fun _ => le_rfl⟩
+    ⟨1, Filter.eventually_atTop.mpr ⟨2, fun _ hn => by simpa using hn⟩⟩
     (.of_forall fun n => by simp [BitString])
     (.of_forall fun n => by simp [BitString])
     (by simp) (by simp) A hA

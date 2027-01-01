@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedHKDF.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedHKDF.Coupling
+import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Salted Two-Stage HKDF Concrete `BF-ROM` Bounds
@@ -272,12 +272,19 @@ end Helpers
 
 section BFROMBounds
 
+private theorem pmf_avg_prob_mem_Icc {α : Type} [Fintype α] (μ : PMF α) (f : α → ℝ)
+    (hf : ∀ x, 0 ≤ f x ∧ f x ≤ 1) :
+    0 ≤ ∑ x, (μ x).toReal * f x ∧ ∑ x, (μ x).toReal * f x ≤ 1 :=
+  ⟨Finset.sum_nonneg fun x _ => mul_nonneg ENNReal.toReal_nonneg (hf x).1,
+    Probability.PMF.sum_mul_le μ f 1 fun x => (hf x).2⟩
+
 variable {Salt IKM Info Key : Type} {L P T : ℕ}
   [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [Fintype IKM] [Nonempty IKM] [DecidableEq IKM]
   [Fintype Info] [DecidableEq Info]
   [Fintype Key] [Nonempty Key] [DecidableEq Key]
 
+omit [Nonempty IKM] in
 /-- **Hop 1 (Extract) concrete `(P, T)`-`BF-ROM` bound.** Replacing the extracted key
 `prk = H (a, Sum.inl ikm)` (for `ikm <- ikmDist` with `Pr[ikmDist, {x}] <= pmax`) by a uniform
 `prk : Key` incurs advantage at most `P * pmax / |Salt| + T * pmax`. -/
@@ -310,9 +317,7 @@ public theorem bfrom_saltedHkdf_extract_le
       eval_realExp_toReal, eval_hybridExp_toReal]
     exact congrArg abs (avg_sub_rearrange O.toPMF ikmDist (Fintype.card Salt : ℝ)⁻¹ _ _)
   have hmax' : ∀ x : IKM, (ikmDist x).toReal ≤ pmax := fun x => by
-    have hx := hmax x
-    change (ikmDist.toOuterMeasure {x}).toReal ≤ pmax at hx
-    rwa [PMF.toOuterMeasure_apply_singleton] at hx
+    simpa [PMF.toOuterMeasure_apply_singleton] using hmax x
   have hstep (a : Salt) (ikm : IKM) (H : SaltedHKDFDomain Salt IKM Info Key L → Key)
       (f : Unit → Key) :
       |Pr[(B (a, hkdfDerive a (Function.extend (e a ikm) f H) ikm info)).run
@@ -325,23 +330,14 @@ public theorem bfrom_saltedHkdf_extract_le
       have hprk : Function.extend (e a ikm) f H (a, Sum.inl ikm) = f () :=
         hinj.extend_apply f H ()
       rw [hkdfDerive, hkdfExtract, hkdfExpand, hkdfExpand, hprk]
-      exact Function.extend_apply' _ _ _ (by
-        rintro ⟨_, hu⟩
-        cases hu)
+      exact Function.extend_apply' _ _ _ fun hex => by
+        obtain ⟨_, hu⟩ := hex
+        cases hu
     rw [hderiv]
     exact abs_run_agree_sub_le _ _ _ (fun q hq =>
-      Function.extend_apply' _ _ _ (by
-        rintro ⟨_, rfl⟩
-        exact of_decide_eq_false hq rfl)) _
-  have hideal_bd (a : Salt) (H : SaltedHKDFDomain Salt IKM Info Key L → Key) :
-      0 ≤ (∑ prk : Key, (PMF.uniformOfFintype Key prk).toReal *
-          Pr[(B (a, hkdfExpand a H prk info)).run fun x => pure (H x)]) ∧
-      (∑ prk : Key, (PMF.uniformOfFintype Key prk).toReal *
-          Pr[(B (a, hkdfExpand a H prk info)).run fun x => pure (H x)]) ≤ 1 :=
-    ⟨Finset.sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg,
-      (Finset.sum_le_sum fun _ _ => mul_le_of_le_one_right ENNReal.toReal_nonneg
-        (Probability.PMF.toReal_apply_le_one _ _)).trans_eq
-        (Probability.PMF.sum_toReal (PMF.uniformOfFintype Key))⟩
+      Function.extend_apply' _ _ _ fun hex => by
+        obtain ⟨_, rfl⟩ := hex
+        exact of_decide_eq_false hq rfl) _
   rw [hsplit]
   exact bfrom_weighted_resample_le O ikmDist hmax' e (fun _ _ _ _ _ => rfl) (extractBad O) hfree
     (card_fiber_biUnion_le O extractProj)
@@ -351,7 +347,9 @@ public theorem bfrom_saltedHkdf_extract_le
     (fun a H => ∑ prk : Key, (PMF.uniformOfFintype Key prk).toReal *
       Pr[(B (a, hkdfExpand a H prk info)).run fun x => pure (H x)])
     (fun _ _ _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)
-    hideal_bd hstep
+    (fun a H => pmf_avg_prob_mem_Icc (PMF.uniformOfFintype Key) _
+      fun _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)
+    hstep
     (fun a H => (sum_uniform_unit_eq fun prk =>
       Pr[(B (a, hkdfExpand a H prk info)).run fun x => pure (H x)]).symm)
     (fun a H f => sum_hitPred_le H (isExtractCoord a) (sum_isExtractCoord_le a)
@@ -372,9 +370,6 @@ public theorem bfrom_saltedHkdf_expand_le
         (T : ℝ) / (Fintype.card Key : ℝ) := by
   let e : Salt → Key → Info × Fin L → SaltedHKDFDomain Salt IKM Info Key L :=
     fun a prk p => (a, Sum.inr (prk, p.1, p.2))
-  have hfree : ∀ a prk, prk ∉ expandBad O a → ∀ p : Info × Fin L, e a prk p ∉ O.fixed :=
-    fun a prk hnot p hx => hnot <| Finset.mem_biUnion.mpr
-      ⟨(a, Sum.inr (prk, p.1, p.2)), Finset.mem_filter.mpr ⟨hx, rfl⟩, by simp [expandProj]⟩
   have hsplit : (Game.advantage (bfromGame O (saltedHkdfHybridExp info) B)
       (bfromGame O saltedHkdfIdealExp B) : ℝ) =
       |(Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, ∑ prk : Key,
@@ -392,59 +387,19 @@ public theorem bfrom_saltedHkdf_expand_le
         ∑ prk : Key, (PMF.uniformOfFintype Key prk).toReal *
           ∑ H, (O.toPMF H).toReal * ((Fintype.card Salt : ℝ)⁻¹ *
             ∑ a : Salt, Pr[(B (a, hkdfExpand a H prk info)).run fun x => pure (H x)]) := by
-      calc _ = ∑ H, ∑ a : Salt, ∑ prk : Key, (PMF.uniformOfFintype Key prk).toReal *
-              ((O.toPMF H).toReal * ((Fintype.card Salt : ℝ)⁻¹ *
-                Pr[(B (a, hkdfExpand a H prk info)).run fun x => pure (H x)])) :=
-            Finset.sum_congr rfl fun H _ => by
-              simp_rw [Finset.mul_sum]
-              exact Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun prk _ => by ring
-        _ = ∑ H, ∑ prk : Key, ∑ a : Salt, (PMF.uniformOfFintype Key prk).toReal *
-              ((O.toPMF H).toReal * ((Fintype.card Salt : ℝ)⁻¹ *
-                Pr[(B (a, hkdfExpand a H prk info)).run fun x => pure (H x)])) :=
-            Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-        _ = ∑ prk : Key, ∑ H, ∑ a : Salt, (PMF.uniformOfFintype Key prk).toReal *
-              ((O.toPMF H).toReal * ((Fintype.card Salt : ℝ)⁻¹ *
-                Pr[(B (a, hkdfExpand a H prk info)).run fun x => pure (H x)])) := Finset.sum_comm
-        _ = _ := Finset.sum_congr rfl fun prk _ => by
-            simp_rw [Finset.mul_sum]
-    have hrew := avg_sub_rearrange O.toPMF (PMF.uniformOfFintype Key) (Fintype.card Salt : ℝ)⁻¹
-      (fun a prk H => Pr[(B (a, hkdfExpand a H prk info)).run fun x => pure (H x)])
-      (fun a H => (Fintype.card (Fin L → Key) : ℝ)⁻¹ * ∑ okm : Fin L → Key,
-        Pr[(B (a, okm)).run fun x => pure (H x)])
-    exact congrArg abs ((congrArg (· - _) hL).trans hrew)
-  have hstep (a : Salt) (prk : Key) (H : SaltedHKDFDomain Salt IKM Info Key L → Key)
-      (f : Info × Fin L → Key) :
-      |Pr[(B (a, hkdfExpand a (Function.extend (e a prk) f H) prk info)).run
-            fun x => pure (Function.extend (e a prk) f H x)] -
-          Pr[(B (a, fun i => f (info, i))).run fun x => pure (H x)]| ≤
-        Pr[hitPred H (isExpandSlice a prk) (B (a, fun i => f (info, i)))] := by
-    have hinj : Function.Injective (e a prk) := fun _ _ h => by simpa [e] using h
-    have hexp : hkdfExpand a (Function.extend (e a prk) f H) prk info = fun i => f (info, i) :=
-      funext fun i => hinj.extend_apply f H (info, i)
-    rw [hexp]
-    exact abs_run_agree_sub_le _ _ _ (fun q hq =>
-      Function.extend_apply' _ _ _ (by
-        rintro ⟨⟨_, _⟩, rfl⟩
-        simp [e, isExpandSlice] at hq)) _
-  have hideal_bd (a : Salt) (H : SaltedHKDFDomain Salt IKM Info Key L → Key) :
-      0 ≤ (Fintype.card (Fin L → Key) : ℝ)⁻¹ * ∑ okm : Fin L → Key,
-          Pr[(B (a, okm)).run fun x => pure (H x)] ∧
-      (Fintype.card (Fin L → Key) : ℝ)⁻¹ * ∑ okm : Fin L → Key,
-          Pr[(B (a, okm)).run fun x => pure (H x)] ≤ 1 := by
-    refine ⟨by positivity, ?_⟩
-    have hle : ∑ okm : Fin L → Key, Pr[(B (a, okm)).run fun x => pure (H x)] ≤
-        (Fintype.card (Fin L → Key) : ℝ) :=
-      (Finset.sum_le_sum fun _ _ => Probability.PMF.toReal_apply_le_one _ _).trans_eq (by simp)
-    have hpos : (0 : ℝ) < Fintype.card (Fin L → Key) := by exact_mod_cast Fintype.card_pos
-    calc (Fintype.card (Fin L → Key) : ℝ)⁻¹ *
-            ∑ okm : Fin L → Key, Pr[(B (a, okm)).run fun x => pure (H x)]
-        ≤ (Fintype.card (Fin L → Key) : ℝ)⁻¹ * (Fintype.card (Fin L → Key) : ℝ) := by gcongr
-      _ = 1 := inv_mul_cancel₀ hpos.ne'
+      simp_rw [Finset.mul_sum]
+      exact (Finset.sum_congr rfl fun _ _ => Finset.sum_comm).trans <|
+        Finset.sum_comm.trans <| Finset.sum_congr rfl fun _ _ =>
+          Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
+    exact congrArg abs ((congrArg (· - _) hL).trans
+      (avg_sub_rearrange O.toPMF (PMF.uniformOfFintype Key) (Fintype.card Salt : ℝ)⁻¹ _ _))
   rw [hsplit]
   exact (bfrom_weighted_resample_le O (PMF.uniformOfFintype Key)
     (wmax := (Fintype.card Key : ℝ)⁻¹)
     (fun prk => by rw [Probability.PMF.uniformOfFintype_apply_toReal])
-    e (fun _ _ _ _ h => by simpa [e] using h) (expandBad O) hfree
+    e (fun _ _ _ _ h => by simpa [e] using h) (expandBad O)
+    (fun a prk hnot p hx => hnot <| Finset.mem_biUnion.mpr
+      ⟨(a, Sum.inr (prk, p.1, p.2)), Finset.mem_filter.mpr ⟨hx, rfl⟩, by simp [expandProj]⟩)
     (card_fiber_biUnion_le O expandProj)
     (fun a prk H => Pr[(B (a, hkdfExpand a H prk info)).run fun x => pure (H x)])
     (fun a H f => Pr[(B (a, fun i => f (info, i))).run fun x => pure (H x)])
@@ -452,12 +407,24 @@ public theorem bfrom_saltedHkdf_expand_le
     (fun a H => (Fintype.card (Fin L → Key) : ℝ)⁻¹ * ∑ okm : Fin L → Key,
       Pr[(B (a, okm)).run fun x => pure (H x)])
     (fun _ _ _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)
-    hideal_bd hstep
+    (fun a H => by
+      rw [← div_eq_inv_mul, ← Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div]
+      exact pmf_avg_prob_mem_Icc (PMF.uniformOfFintype (Fin L → Key)) _
+        fun _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)
+    (fun a prk H f => by
+      have hinj : Function.Injective (e a prk) := fun _ _ h => by simpa [e] using h
+      rw [show hkdfExpand a (Function.extend (e a prk) f H) prk info = fun i => f (info, i) from
+        funext fun i => hinj.extend_apply f H (info, i)]
+      exact abs_run_agree_sub_le _ _ _ (fun q hq =>
+        Function.extend_apply' _ _ _ fun hex => by
+          obtain ⟨⟨_, _⟩, rfl⟩ := hex
+          simp [e, isExpandSlice] at hq) _)
     (fun a H => (sum_uniform_expand_eq info fun okm =>
       Pr[(B (a, okm)).run fun x => pure (H x)]).symm)
     (fun a H f => sum_hitPred_le H (isExpandSlice a) (sum_isExpandSlice_le a)
       (hB (a, fun i => f (info, i))))).trans_eq (by ring)
 
+omit [Nonempty IKM] in
 /-- **Combined Two-Hop Concrete `(P, T)`-`BF-ROM` Salted HKDF Bound.** Valid unconditionally for
 all `P`, `T`, and `L` (including `P = 0`, `T = 0`, and `L = 0`). -/
 public theorem bfrom_saltedHkdf_le
