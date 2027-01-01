@@ -7,7 +7,6 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.SyncNet
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
@@ -45,9 +44,8 @@ budgets supporting `CslibFrontier.Crypto.Protocols.UC.Impossibility.SyncNet`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.SyncNetImpossibility.PlainSyncNetProtocol.toProtocol_isBounded`,
-  `PlainSyncNetProtocol.toProtocol_polyBounded`: per-activation and polynomial protocol call
-  budgets.
+* `Cslib.Crypto.Protocols.UC.SyncNetImpossibility.PlainSyncNetProtocol.toProtocol_polyBounded`:
+  polynomial protocol call budget.
 * `Cslib.Crypto.Protocols.UC.SyncNetImpossibility.isExtQueryBounded_honestEnv`,
   `isExtQueryBounded_forgeEnv`, `isExtQueryBounded_mitmEnv`: external query budgets independent of
   `P`'s private coin counts.
@@ -148,7 +146,7 @@ private theorem qb_sample_bind_pure {ι : Type} {I : ι → Type} {α β : Type}
 
 /-- Per-activation call budget for `PlainSyncNetProtocol.toProtocol` from pointwise `ProbComp`
 call budgets on the initializer and transition samplers. -/
-public theorem PlainSyncNetProtocol.toProtocol_isBounded {n : ℕ} {W S Msg : Type}
+private theorem PlainSyncNetProtocol.toProtocol_isBounded {n : ℕ} {W S Msg : Type}
     (P : PlainSyncNetProtocol n W S Msg) (κ : ℕ) (C : Finset (Fin n)) {tInit tStep : ℕ}
     (hInit : ∀ i, (P.init κ i).IsQueryBounded tInit)
     (hIn : ∀ i x s, (P.onInput κ i x s).IsQueryBounded tStep)

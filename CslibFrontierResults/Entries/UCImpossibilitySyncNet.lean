@@ -25,7 +25,6 @@ register_result "uc-impossibility-syncnet-defs" where
   original := true
   sources := []
   theorems := [
-    PlainSyncNetProtocol.toProtocol_isBounded,
     PlainSyncNetProtocol.toProtocol_polyBounded,
     isExtQueryBounded_honestEnv,
     isExtQueryBounded_forgeEnv,
@@ -100,24 +99,18 @@ register_result "uc-impossibility-syncnet" where
     not_emulatesDummyWithin_fSyncNet_pki,
     not_realizes_fSyncNet_pki,
     not_emulatesDummyWithin_fSyncNet_subst,
-    not_emulatesDummyWithin_fSyncNet_pki_equiv,
-    plainForwardSyncNetProtocol_pkt_acceptGame,
-    plainForwardSyncNetProtocol_pkt_acceptProb,
-    plainForwardSyncNetProtocol_pki_acceptProb,
-    halfSyncNetProtocol_pkt_acceptProb,
-    halfSyncNetProtocol_pki_acceptProb
+    not_emulatesDummyWithin_fSyncNet_pki_equiv
   ]
   review := .recorded
   scope := "Original formalization (original := true, sources := []; background context: \
     Canetti2020, DolevStrong1983 Section 4) proving exact advantage identities (acceptProb for \
     single-session packet and PKI impersonation; acceptProb A * acceptProb B for two-session MITM \
-    packet substitution and PKI equivocation), concrete and asymptotic statistical call-bounded \
-    UC impossibility (EmulatesDummyWithin, RealizesWithin, Realizes), and exact acceptance laws \
-    for the witness protocols plainForwardSyncNetProtocol (acceptProb = 1 for n = 2 and n = 3) \
-    and halfSyncNetProtocol (0 < acceptProb = 1/2 < 1, MITM advantage 1/4). Formalized in the \
+    packet substitution and PKI equivocation) and concrete and asymptotic statistical call-bounded \
+    UC impossibility (EmulatesDummyWithin, RealizesWithin, Realizes). Formalized in the \
     statistical call-bounded UC model (simulators S k C are fixed before Z); also includes closed \
-    private witnesses for a rejecting protocol (acceptProb = 0) and a two-phase random-mask \
-    handshake protocol (acceptProb = 1)."
+    private witnesses for deterministic forwarding (acceptProb = 1 for n = 2 and n = 3), \
+    half-forwarding (0 < acceptProb = 1/2 < 1, MITM advantage 1/4), rejecting (acceptProb = 0), \
+    and two-phase random-mask handshake (acceptProb = 1) protocols."
 
 open Cslib.Crypto.Protocols.UC.SyncNetImpossibility.TypedPush in
 register_result "uc-impossibility-syncnet-typedpush" where

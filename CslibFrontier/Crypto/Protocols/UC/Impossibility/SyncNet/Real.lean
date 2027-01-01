@@ -7,8 +7,11 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.SyncNet.Defs
 import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -329,16 +332,6 @@ private theorem runFrom_plain_deliver {n : ℕ} {W S Msg α : Type}
   | none => exact PMF.pure_bind _ _
   | some d =>
     exact (PMF.bind_bind _ _ _).trans (congrArg (PMF.bind _) (funext fun d' => PMF.pure_bind _ _))
-
-private theorem bind_eq_of_forall_mem_support {α β : Type} (p : PMF α) (f : α → PMF β)
-    (μ : PMF β) (h : ∀ a ∈ p.support, f a = μ) : p.bind f = μ := by
-  refine (PMF.ext fun b => ?_).trans (PMF.bind_const p μ)
-  simp only [PMF.bind_apply]
-  refine tsum_congr fun a => ?_
-  by_cases ha : a ∈ p.support
-  · rw [h a ha]
-  · have h0 : p a = 0 := by simpa [PMF.mem_support_iff] using ha
-    simp [h0]
 
 private theorem runFrom_runHonestSched {n : ℕ} {W S Msg α : Type}
     (P : PlainSyncNetProtocol n W S Msg) (κ : ℕ) (sched : List (Fin n × Fin n))
@@ -703,8 +696,9 @@ public theorem eval_exec_real_forgeEnv {n : ℕ} {W S Msg : Type}
             directFrom P κ (sc κ) (Function.update loc t (st₀ t))) =
       (initMap P κ ((List.finRange n).erase t) (fun _ => none)).eval.bind fun loc =>
         directFrom P κ (sc κ) (Function.update loc t (some si)) :=
-    bind_eq_of_forall_mem_support _ _ _ fun st₀ hst₀ => by
-      rw [initMap_keep_of_notMem P κ _ hnot _ (Function.update_self t (some si) _) hst₀]
+    (Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun st₀ hst₀ => by
+      rw [initMap_keep_of_notMem P κ _ hnot _ (Function.update_self t (some si) _) hst₀]).trans
+      (_root_.PMF.bind_const _ _)
   simp_rw [hconst]
   exact acceptGame_eq_resample P κ t (sc κ)
 
@@ -787,13 +781,13 @@ public theorem eval_exec_real_mitmEnv {n : ℕ} {W S Msg : Type}
           target (some sB))).eval.bind (fun st₀ =>
             (gA (st₀ sender)).bind fun a => (gB (st₀ target)).bind fun b => PMF.pure (a && b)) =
       (gA (some sA)).bind fun a => (gB (some sB)).bind fun b => PMF.pure (a && b) :=
-    bind_eq_of_forall_mem_support _ _ _ fun st₀ hst₀ => by
+    (Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun st₀ hst₀ => by
       have hsA := initMap_keep_of_notMem P κ (i := sender) (v := some sA) _ hnotS _
         (by simp [Function.update_of_ne hne]) hst₀
       have hsB := initMap_keep_of_notMem P κ (i := target) (v := some sB) _ hnotT _
         (Function.update_self target (some sB)
           (Function.update (fun _ => none) sender (some sA))) hst₀
-      rw [hsA, hsB]
+      rw [hsA, hsB]).trans (_root_.PMF.bind_const _ _)
   change (initMap P κ (List.finRange n) (fun _ => none)).eval.bind (fun st₀ =>
     (gA (st₀ sender)).bind fun a => (gB (st₀ target)).bind fun b => PMF.pure (a && b)) = _
   rw [initMap_split_two P κ hne, PMF.bind_bind]
@@ -817,8 +811,8 @@ public theorem succProbability_exec_real_mitmEnv {n : ℕ} {W S Msg : Type}
     PlainSyncNetProtocol.acceptProb, Game.succProbability, Game.succProbability,
     ← ENNReal.toNNReal_mul]
   congr 1
-  simp only [PMF.bind_apply]
-  rw [tsum_bool, tsum_bool, tsum_bool]
-  simp [PMF.pure_apply]
+  simpa only [_root_.PMF.map_id, id_eq] using
+    Cslib.Probability.PMF.bind_and_apply_true (P.acceptGame κ (scA κ)) (P.acceptGame κ (scB κ))
+      id id
 
 end Cslib.Crypto.Protocols.UC.SyncNetImpossibility

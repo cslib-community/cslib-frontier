@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.SyncNet.Defs
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.Impossibility.SyncNet.Ideal
@@ -59,16 +60,11 @@ handshake protocol cannot achieve any of these guarantees.
 - Simulators receive the static corruption set `C` (here `C = empty`) and are fixed before the
   environment is chosen; environment-dependent simulators are not covered.
 - `PlainSyncNetProtocol.toProtocol` never overwrites an honest party's local I/O output.
-- Closed non-vacuous `private example` witnesses instantiate `plainForwardSyncNetProtocol`
-  (`acceptProb = 1` for `n = 2` and `n = 3`), `halfSyncNetProtocol` (`0 < acceptProb = 1/2 < 1`,
-  two-session MITM advantage `1/4`), a rejecting protocol (`acceptProb = 0`, matching `fSyncNet`'s
-  exact `0` baseline), and a two-phase random-mask handshake protocol (`acceptProb = 1`).
-
-## Main definitions
-
-* `Cslib.Crypto.Protocols.UC.SyncNetImpossibility.ForwardSyncNetState`,
-  `plainForwardSyncNetProtocol`, `halfSyncNetProtocol`: concrete witness protocols with
-  `acceptProb = 1` and `acceptProb = 1/2` (reused by `TypedPush`).
+- Closed non-vacuous `private example` witnesses instantiate a deterministic forwarding protocol
+  (`acceptProb = 1` for `n = 2` and `n = 3`), a half-forwarding protocol
+  (`0 < acceptProb = 1/2 < 1`, two-session MITM advantage `1/4`), a rejecting protocol
+  (`acceptProb = 0`, matching `fSyncNet`'s exact `0` baseline), and a two-phase random-mask
+  handshake protocol (`acceptProb = 1`).
 
 ## Main results
 
@@ -80,9 +76,6 @@ handshake protocol cannot achieve any of these guarantees.
   `not_emulatesDummyWithin_fSyncNet_pki`, `not_realizes_fSyncNet_pki`,
   `not_emulatesDummyWithin_fSyncNet_subst`, `not_emulatesDummyWithin_fSyncNet_pki_equiv`: concrete
   and asymptotic statistical UC impossibility theorems against `fSyncNet`.
-* `Cslib.Crypto.Protocols.UC.SyncNetImpossibility.plainForwardSyncNetProtocol_pkt_acceptGame`,
-  `plainForwardSyncNetProtocol_pkt_acceptProb`, `plainForwardSyncNetProtocol_pki_acceptProb`,
-  `halfSyncNetProtocol_pkt_acceptProb`, `halfSyncNetProtocol_pki_acceptProb`: exact witness laws.
 
 ## References
 
@@ -348,23 +341,14 @@ public theorem not_emulatesDummyWithin_fSyncNet_pki_equiv {n rounds : ℕ} {W S 
 
 /-! ### Concrete witness protocols and closed non-vacuous examples -/
 
-/-- State of the forwarding and half-forwarding witness protocols: recorded round, public-key
-directory, delivered packets, and outgoing pending key announcement / packet batch. -/
-public structure ForwardSyncNetState (n : ℕ) (W : Type) : Type where
-  /-- Current recorded round number. -/
+private structure ForwardSyncNetState (n : ℕ) (W : Type) : Type where
   round : ℕ := 0
-  /-- Recorded public-key directory indexed by party. -/
   pks : Fin n → Option (List Bool) := fun _ => none
-  /-- Set of packets delivered to this party. -/
   pkts : Finset W := ∅
-  /-- Outgoing pending public-key announcement, if any. -/
   pendingKey : Option (List Bool) := none
-  /-- Outgoing pending packet batch. -/
   pendingPkts : Finset W := ∅
 
-/-- Simple forwarding plain-model `fSyncNet` protocol (`acceptProb = 1` for packet and PKI
-scenarios along `([], [(sender, ...)], [(sender, target)])`). -/
-@[expose] public def plainForwardSyncNetProtocol (n : ℕ) (W : Type) [DecidableEq W] :
+private def plainForwardSyncNetProtocol (n : ℕ) (W : Type) [DecidableEq W] :
     PlainSyncNetProtocol n W (ForwardSyncNetState n W) (Option (List Bool) × Finset W) where
   init _ _ := pure {}
   onInput _ i x s :=
@@ -379,9 +363,7 @@ scenarios along `([], [(sender, ...)], [(sender, target)])`). -/
     let pks' := match m.1 with | some pk => Function.update d.pks src (some pk) | none => d.pks
     pure { d with round := max d.round 1, pks := pks', pkts := d.pkts ∪ m.2 }
 
-/-- Half-forwarding plain-model `fSyncNet` protocol (`acceptProb = 1/2`): `send` forwards its
-pending key/packet batch with probability `1/2` and drops it otherwise. -/
-@[expose] public noncomputable def halfSyncNetProtocol (n : ℕ) (W : Type) [DecidableEq W] :
+private noncomputable def halfSyncNetProtocol (n : ℕ) (W : Type) [DecidableEq W] :
     PlainSyncNetProtocol n W (ForwardSyncNetState n W) (Option (List Bool) × Finset W) where
   init _ _ := pure {}
   onInput _ i x s :=
@@ -415,8 +397,7 @@ private theorem initMap_pure_eq {n : ℕ} {W S Msg : Type} (P : PlainSyncNetProt
         simp [h1]
       · simp [h1, h2]
 
-/-- Exact packet-delivery game for `plainForwardSyncNetProtocol` equals `PMF.pure true`. -/
-public theorem plainForwardSyncNetProtocol_pkt_acceptGame {n : ℕ} {W : Type} [DecidableEq W]
+private theorem plainForwardSyncNetProtocol_pkt_acceptGame {n : ℕ} {W : Type} [DecidableEq W]
     {sender target : Fin n} (hne : sender ≠ target) (κ : ℕ) (pkt : W) :
     (plainForwardSyncNetProtocol n W).acceptGame κ
         { preSched := [], inputs := [(sender, .sendRound 0 {pkt})],
@@ -427,8 +408,7 @@ public theorem plainForwardSyncNetProtocol_pkt_acceptGame {n : ℕ} {W : Type} [
   simp [plainForwardSyncNetProtocol, hasDeliveredPkt, List.mem_finRange,
     Function.update_of_ne (Ne.symm hne)]
 
-/-- Exact packet-delivery acceptance probability `1` for `plainForwardSyncNetProtocol`. -/
-public theorem plainForwardSyncNetProtocol_pkt_acceptProb {n : ℕ} {W : Type} [DecidableEq W]
+private theorem plainForwardSyncNetProtocol_pkt_acceptProb {n : ℕ} {W : Type} [DecidableEq W]
     {sender target : Fin n} (hne : sender ≠ target) (κ : ℕ) (pkt : W) :
     (plainForwardSyncNetProtocol n W).acceptProb κ
         { preSched := [], inputs := [(sender, .sendRound 0 {pkt})],
@@ -436,8 +416,7 @@ public theorem plainForwardSyncNetProtocol_pkt_acceptProb {n : ℕ} {W : Type} [
   rw [PlainSyncNetProtocol.acceptProb, plainForwardSyncNetProtocol_pkt_acceptGame hne]
   exact Game.succProbability_pure_true
 
-/-- Exact PKI-registration acceptance probability `1` for `plainForwardSyncNetProtocol`. -/
-public theorem plainForwardSyncNetProtocol_pki_acceptProb {n : ℕ} {W : Type} [DecidableEq W]
+private theorem plainForwardSyncNetProtocol_pki_acceptProb {n : ℕ} {W : Type} [DecidableEq W]
     {sender target : Fin n} (hne : sender ≠ target) (κ : ℕ) (pk : List Bool) :
     (plainForwardSyncNetProtocol n W).acceptProb κ
         { preSched := [], inputs := [(sender, .registerKey pk)],
@@ -449,8 +428,7 @@ public theorem plainForwardSyncNetProtocol_pki_acceptProb {n : ℕ} {W : Type} [
   simp [plainForwardSyncNetProtocol, hasRegisteredKey, List.mem_finRange,
     Function.update_of_ne (Ne.symm hne), Game.succProbability_pure_true]
 
-/-- Exact packet-delivery acceptance probability `1/2` for `halfSyncNetProtocol`. -/
-public theorem halfSyncNetProtocol_pkt_acceptProb {n : ℕ} {W : Type} [DecidableEq W]
+private theorem halfSyncNetProtocol_pkt_acceptProb {n : ℕ} {W : Type} [DecidableEq W]
     {sender target : Fin n} (hne : sender ≠ target) (κ : ℕ) (pkt : W) :
     (halfSyncNetProtocol n W).acceptProb κ
         { preSched := [], inputs := [(sender, .sendRound 0 {pkt})],
@@ -468,8 +446,7 @@ public theorem halfSyncNetProtocol_pkt_acceptProb {n : ℕ} {W : Type} [Decidabl
   · simp only [Game.succProbability, ProbComp.eval_uniform, PMF.uniformOfFintype_apply,
       Fintype.card_bool, Nat.cast_ofNat, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat, one_div]
 
-/-- Exact PKI-registration acceptance probability `1/2` for `halfSyncNetProtocol`. -/
-public theorem halfSyncNetProtocol_pki_acceptProb {n : ℕ} {W : Type} [DecidableEq W]
+private theorem halfSyncNetProtocol_pki_acceptProb {n : ℕ} {W : Type} [DecidableEq W]
     {sender target : Fin n} (hne : sender ≠ target) (κ : ℕ) (pk : List Bool) :
     (halfSyncNetProtocol n W).acceptProb κ
         { preSched := [], inputs := [(sender, .registerKey pk)],
