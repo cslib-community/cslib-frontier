@@ -39,7 +39,10 @@ namespace Cslib.ForMathlib.Matrix
 
 variable {V : Type*} [Fintype V] [DecidableEq V]
 
-private theorem laplacian_mulVec_apply_eq_sum (A : Matrix V V ℝ) (φ : V → ℝ) (x : V) :
+/-- The Laplacian at a vertex sums the outgoing weights times the corresponding potential
+differences. This formula does not require symmetry. -/
+theorem laplacian_mulVec_apply_eq_sum {R : Type*} [Ring R]
+    (A : Matrix V V R) (φ : V → R) (x : V) :
     (A.laplacian *ᵥ φ) x = ∑ y, A x y * (φ x - φ y) := by
   simp only [mulVec, dotProduct, laplacian_apply, sub_mul, ite_mul, zero_mul,
     Finset.sum_sub_distrib, Fintype.sum_ite_eq, Finset.sum_mul, mul_sub]
