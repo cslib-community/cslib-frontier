@@ -212,10 +212,11 @@ tag := "ecc-errors-versus-erasures"
 %%%
 
 An erasure tells the receiver which symbol is missing. An error does not: the
-receiver must find both the damaged position and the original value. For a
-Reed–Solomon code with message length `k`, keeping any `k` evaluations is
-enough to repair erasures, while correcting `e` unknown errors needs
-`2 * e + k ≤ n` evaluations.
+receiver must find both the damaged position and the original value. With
+distinct evaluation points, keeping any `k` evaluations repairs erasures.
+Berlekamp–Welch uniquely corrects every `e`-error pattern when
+`2 * e + k ≤ n`. The example below shows that this boundary is sharp for
+`n = 4` and `k = 2`.
 
 Our four-symbol, two-coefficient example therefore survives two erasures or
 one error. The factor of two is necessary. Consider another line, the
@@ -245,9 +246,9 @@ example :
 
 From the received word alone, no decoder can know which line was sent. By
 contrast, if any two positions are marked as erased, the other two positions
-still determine the line. This is the smallest example of the two conditions
-above: `k ≤ |S|` for the surviving positions, versus `2 * e + k ≤ n` for
-unknown errors.
+still determine the line. For this four-symbol example, the conditions are
+`k ≤ |S|` for the surviving positions and `2 * e + k ≤ n` for unknown
+errors.
 
 # Fixing Errors
 %%%
