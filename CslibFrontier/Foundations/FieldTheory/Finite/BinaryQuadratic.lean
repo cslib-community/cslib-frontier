@@ -13,7 +13,6 @@ public import Mathlib.RingTheory.Trace.Defs
 import CslibFrontier.Foundations.FieldTheory.Finite.ArtinSchreierCount
 import Mathlib.Algebra.Polynomial.SpecificDegree
 import Mathlib.FieldTheory.Finite.Trace
-import Mathlib.RingTheory.Trace.Basic
 
 /-!
 # Quadratic polynomials over finite fields of characteristic two
