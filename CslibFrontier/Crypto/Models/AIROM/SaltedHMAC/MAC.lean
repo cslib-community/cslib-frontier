@@ -437,18 +437,25 @@ private theorem mac_negl_step {Salt K M Tag State : Type} {S q T n : ℕ}
         (2 : ℝ) ^ n + ((2 : ℝ) ^ (n + 1))⁻¹ := by
   set P : ℕ := (S + (n + 1)) * ((q + 1) * (T + 2))
   have hb := airom_saltedHmacMac_le_two A hA (slack := ((n + 1 : ℕ) : ℝ)) (by positivity)
-    (P := P) (by dsimp only [P]; push_cast; rfl)
+    (P := P) (by
+      dsimp only [P]
+      push_cast
+      rfl)
   have hSK_ge : (2 : ℝ) ^ n ≤ (Fintype.card Salt : ℝ) * (Fintype.card K : ℝ) := by
     exact_mod_cast hKn.trans (Nat.le_mul_of_pos_left _ Fintype.card_pos)
   have ht1 : (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) ≤
       (((q + 1) * (T + 2) : ℕ) : ℝ) *
         ((S : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ))) +
         (((q + 1) * (T + 2) : ℕ) : ℝ) * ((n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n := by
-    rw [show (P : ℝ) = (((q + 1) * (T + 2) : ℕ) : ℝ) * ((S : ℝ) + ((n + 1 : ℕ) : ℝ))
-        by dsimp only [P]; push_cast; ring, mul_div_assoc, add_div, mul_add, mul_div_assoc]
+    rw [show (P : ℝ) = (((q + 1) * (T + 2) : ℕ) : ℝ) * ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) by
+      dsimp only [P]
+      push_cast
+      ring, mul_div_assoc, add_div, mul_add, mul_div_assoc]
     gcongr
   have ht2 : (((q + 2) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) ≤
-      (((q + 2) * T : ℕ) : ℝ) / (2 : ℝ) ^ n := by gcongr; exact_mod_cast hKn
+      (((q + 2) * T : ℕ) : ℝ) / (2 : ℝ) ^ n := by
+    gcongr
+    exact_mod_cast hKn
   have hch : (q + 1).choose 2 ≤ (q + 1) * (q + 1) := by
     rw [Nat.choose_two_right]
     exact (Nat.div_le_self _ _).trans (Nat.mul_le_mul_left _ (Nat.sub_le _ 1))
@@ -456,7 +463,9 @@ private theorem mac_negl_step {Salt K M Tag State : Type} {S q T n : ℕ}
       (((q + 1) * (q + 1) : ℕ) : ℝ) / (2 : ℝ) ^ n :=
     (div_le_div_of_nonneg_right (by exact_mod_cast hch) (by positivity)).trans
       (div_le_div_of_nonneg_left (by positivity) (by positivity) (by exact_mod_cast hTn))
-  have ht4 : 1 / (Fintype.card Tag : ℝ) ≤ 1 / (2 : ℝ) ^ n := by gcongr; exact_mod_cast hTn
+  have ht4 : 1 / (Fintype.card Tag : ℝ) ≤ 1 / (2 : ℝ) ^ n := by
+    gcongr
+    exact_mod_cast hTn
   rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
   push_cast at hb ht1 ht2 ht3 ⊢
   linarith [ht1, ht2, ht3, ht4, show (2 : ℝ) * (((q : ℝ) + 1) * ((T : ℝ) + 2) *

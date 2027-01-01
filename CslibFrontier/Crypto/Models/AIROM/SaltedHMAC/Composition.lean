@@ -40,22 +40,20 @@ open scoped NNReal ENNReal Probability
 
 variable {M Tag : Type}
 
-private def lookupVal [DecidableEq M] (seen : List (M × Tag)) (m : M) : Option Tag :=
-  (seen.find? fun p => decide (p.1 = m)).map Prod.snd
-
-private def lookupIn [DecidableEq Tag] (fIn : M → Tag) (seen : List (M × Tag)) (x : Tag) :
-    Option Tag :=
+private def lookupIn {Mid : Type} [DecidableEq Mid] (fIn : M → Mid) (seen : List (M × Tag))
+    (x : Mid) : Option Tag :=
   (seen.find? fun p => decide (fIn p.1 = x)).map Prod.snd
 
-private def overrideIn [DecidableEq Tag] (fIn : M → Tag) (seen : List (M × Tag))
-    (fOut : Tag → Tag) (x : Tag) : Tag :=
+private def lookupVal [DecidableEq M] (seen : List (M × Tag)) (m : M) : Option Tag :=
+  lookupIn id seen m
+
+private def overrideIn {Mid : Type} [DecidableEq Mid] (fIn : M → Mid) (seen : List (M × Tag))
+    (fOut : Mid → Tag) (x : Mid) : Tag :=
   (lookupIn fIn seen x).getD (fOut x)
 
-private def overrideVal [DecidableEq M] (seen : List (M × Tag)) (rf : M → Tag) (m : M) : Tag :=
-  (lookupVal seen m).getD (rf m)
-
-private noncomputable def lazyRealH [DecidableEq M] [Fintype Tag] [Nonempty Tag] [DecidableEq Tag]
-    (fIn : M → Tag) (m : M) : StateT (List (M × Tag)) PMF Tag :=
+private noncomputable def lazyRealH {Mid : Type} [DecidableEq M] [DecidableEq Mid]
+    [Fintype Tag] [Nonempty Tag] (fIn : M → Mid) (m : M) :
+    StateT (List (M × Tag)) PMF Tag :=
   fun seen =>
     match lookupVal seen m with
     | some t => PMF.pure (t, seen)
@@ -71,16 +69,24 @@ private noncomputable def lazyIdealH [DecidableEq M] [Fintype Tag] [Nonempty Tag
     | some t => PMF.pure (t, seen)
     | none => (PMF.uniformOfFintype Tag).map fun t => (t, (m, t) :: seen)
 
+private theorem lazyRealH_id_eq_lazyIdealH [DecidableEq M] [Fintype Tag] [Nonempty Tag] :
+    lazyRealH (M := M) (Tag := Tag) id = lazyIdealH := by
+  funext m seen
+  simp only [lazyRealH, lazyIdealH, lookupVal, id_eq]
+  cases lookupIn id seen m
+  · simp
+  · simp
+
 private def collBad [DecidableEq M] [DecidableEq Tag] (fIn : M → Tag)
     (seen : List (M × Tag)) (m : M) (_ : Tag) (_ : List (M × Tag)) : Bool :=
   (lookupVal seen m).isNone && (lookupIn fIn seen (fIn m)).isSome
 
-private theorem lookupIn_of_lookupVal [DecidableEq M] [DecidableEq Tag]
-    (fIn : M → Tag) {seen : List (M × Tag)}
+private theorem lookupIn_of_lookupVal {Mid : Type} [DecidableEq M] [DecidableEq Mid]
+    (fIn : M → Mid) {seen : List (M × Tag)}
     (hcons : ∀ a ∈ seen, ∀ b ∈ seen, fIn a.1 = fIn b.1 → a.2 = b.2)
     {m : M} {t : Tag} (hl : lookupVal seen m = some t) :
     lookupIn fIn seen (fIn m) = some t := by
-  simp only [lookupVal, Option.map_eq_some_iff] at hl
+  simp only [lookupVal, lookupIn, Option.map_eq_some_iff] at hl
   obtain ⟨p, hp, rfl⟩ := hl
   have hpm := List.mem_of_find?_eq_some hp
   have hp1 : p.1 = m := by simpa using List.find?_some hp
@@ -94,9 +100,9 @@ private theorem lookupIn_of_lookupVal [DecidableEq M] [DecidableEq Tag]
     simp only [lookupIn, hf, Option.map_some]
     exact congrArg some (hcons q hqm p hpm (hq1.trans (congrArg fIn hp1.symm)))
 
-private theorem overrideIn_cons_of_some [DecidableEq Tag] (fIn : M → Tag)
+private theorem overrideIn_cons_of_some {Mid : Type} [DecidableEq Mid] (fIn : M → Mid)
     {seen : List (M × Tag)} {m : M} {t : Tag} (h : lookupIn fIn seen (fIn m) = some t)
-    (fOut : Tag → Tag) :
+    (fOut : Mid → Tag) :
     overrideIn fIn ((m, t) :: seen) fOut = overrideIn fIn seen fOut := by
   funext x
   simp only [overrideIn, lookupIn, List.find?_cons]
@@ -106,9 +112,9 @@ private theorem overrideIn_cons_of_some [DecidableEq Tag] (fIn : M → Tag)
     exact (congrArg (fun o => o.getD (fOut (fIn m))) h).symm
   · simp [hx]
 
-private theorem overrideIn_update_of_none [DecidableEq Tag] (fIn : M → Tag)
+private theorem overrideIn_update_of_none {Mid : Type} [DecidableEq Mid] (fIn : M → Mid)
     {seen : List (M × Tag)} {m : M} (h : lookupIn fIn seen (fIn m) = none)
-    (fOut : Tag → Tag) (t : Tag) :
+    (fOut : Mid → Tag) (t : Tag) :
     overrideIn fIn seen (Function.update fOut (fIn m) t) =
       overrideIn fIn ((m, t) :: seen) fOut := by
   funext x
@@ -117,18 +123,6 @@ private theorem overrideIn_update_of_none [DecidableEq Tag] (fIn : M → Tag)
   · subst hx
     simp only [decide_true, Option.map_some, Option.getD_some]
     simpa [lookupIn] using congrArg (fun o => o.getD t) h
-  · simp [hx, Function.update_of_ne (Ne.symm hx)]
-
-private theorem overrideVal_update_of_none [DecidableEq M]
-    {seen : List (M × Tag)} {m : M} (h : lookupVal seen m = none)
-    (rf : M → Tag) (t : Tag) :
-    overrideVal seen (Function.update rf m t) = overrideVal ((m, t) :: seen) rf := by
-  funext x
-  simp only [overrideVal, lookupVal, List.find?_cons]
-  by_cases hx : m = x
-  · subst hx
-    simp only [decide_true, Option.map_some, Option.getD_some]
-    simpa [lookupVal] using congrArg (fun o => o.getD t) h
   · simp [hx, Function.update_of_ne (Ne.symm hx)]
 
 private theorem runWith_query_inl {α σ : Type}
@@ -140,8 +134,8 @@ private theorem runWith_query_inl {α σ : Type}
   change runWith oracle (ProbOracleComp.sample (ProbComp.unifFin n) >>= cont) s = _
   rw [runWith_sample_bind, ProbComp.eval_unifFin]
 
-private theorem hcons_cons_of_some [DecidableEq Tag]
-    (fIn : M → Tag) {seen : List (M × Tag)} {m : M} {t : Tag}
+private theorem hcons_cons_of_some {Mid : Type} [DecidableEq Mid]
+    (fIn : M → Mid) {seen : List (M × Tag)} {m : M} {t : Tag}
     (hcons : ∀ a ∈ seen, ∀ b ∈ seen, fIn a.1 = fIn b.1 → a.2 = b.2)
     (hi : lookupIn fIn seen (fIn m) = some t) :
     ∀ a ∈ (m, t) :: seen, ∀ b ∈ (m, t) :: seen, fIn a.1 = fIn b.1 → a.2 = b.2 := by
@@ -170,29 +164,31 @@ private theorem hcons_cons_of_none {α : Type} [DecidableEq α]
       (by simp [hab])
   · exact hcons a ha b hb hab
 
-private theorem bind_uniform_overrideIn_eq_runWith {α : Type}
-    [DecidableEq M] [Fintype Tag] [Nonempty Tag] [DecidableEq Tag]
-    (fIn : M → Tag) (P : ProbOracleComp (fun _ : M => Tag) α) :
+private theorem bind_uniform_overrideIn_eq_runWith {α Mid : Type}
+    [DecidableEq M] [Fintype Mid] [DecidableEq Mid] [Fintype Tag] [Nonempty Tag]
+    (fIn : M → Mid) (P : ProbOracleComp (fun _ : M => Tag) α) :
     ∀ (seen : List (M × Tag)),
       (∀ a ∈ seen, ∀ b ∈ seen, fIn a.1 = fIn b.1 → a.2 = b.2) →
-      (uniformOracle Tag Tag).bind (fun fOut =>
+      (uniformOracle Mid Tag).bind (fun fOut =>
         ProbComp.eval (P.run fun m => pure (overrideIn fIn seen fOut (fIn m)))) =
         (runWith (lazyRealH fIn) P seen).map Prod.fst := by
   induction P using OracleComp.induction with
-  | pure v => intro seen _; simp [PMF.bind_const]
+  | pure v =>
+    intro seen _
+    simp [PMF.bind_const]
   | query_bind q cont ih =>
     intro seen hcons
     cases q with
     | inl n =>
       rw [runWith_query_inl, PMF.map_bind]
-      change (uniformOracle Tag Tag).bind (fun fOut =>
+      change (uniformOracle Mid Tag).bind (fun fOut =>
         ProbComp.eval ((ProbOracleComp.sample (ProbComp.unifFin n) >>= cont).run _)) = _
       simp_rw [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_unifFin]
       rw [PMF.bind_comm]
       exact congrArg (PMF.bind _) (funext fun c => ih c seen hcons)
     | inr m =>
       rw [PFunctor.FreeM.bind_eq_bind]
-      change (uniformOracle Tag Tag).bind (fun fOut =>
+      change (uniformOracle Mid Tag).bind (fun fOut =>
         ProbComp.eval ((ProbOracleComp.query (spec := fun _ : M => Tag) m >>= cont).run _)) =
         (runWith (lazyRealH fIn)
           (ProbOracleComp.query (spec := fun _ : M => Tag) m >>= cont) seen).map Prod.fst
@@ -223,47 +219,6 @@ private theorem bind_uniform_overrideIn_eq_runWith {α : Type}
           simp_rw [show ∀ fOut, overrideIn fIn seen (Function.update fOut (fIn m) t) (fIn m) = t
             from fun _ => by simp [overrideIn, hi], overrideIn_update_of_none fIn hi]
           exact ih t ((m, t) :: seen) (hcons_cons_of_none fIn t hcons hi)
-
-private theorem bind_uniform_overrideVal_eq_runWith {α : Type}
-    [Fintype M] [DecidableEq M] [Fintype Tag] [Nonempty Tag]
-    (P : ProbOracleComp (fun _ : M => Tag) α) :
-    ∀ (seen : List (M × Tag)),
-      (∀ a ∈ seen, ∀ b ∈ seen, a.1 = b.1 → a.2 = b.2) →
-      (uniformOracle M Tag).bind (fun rf =>
-        ProbComp.eval (P.run fun m => pure (overrideVal seen rf m))) =
-        (runWith lazyIdealH P seen).map Prod.fst := by
-  induction P using OracleComp.induction with
-  | pure v => intro seen _; simp [PMF.bind_const]
-  | query_bind q cont ih =>
-    intro seen hcons
-    cases q with
-    | inl n =>
-      rw [runWith_query_inl, PMF.map_bind]
-      change (uniformOracle M Tag).bind (fun rf =>
-        ProbComp.eval ((ProbOracleComp.sample (ProbComp.unifFin n) >>= cont).run _)) = _
-      simp_rw [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_unifFin]
-      rw [PMF.bind_comm]
-      exact congrArg (PMF.bind _) (funext fun c => ih c seen hcons)
-    | inr m =>
-      rw [PFunctor.FreeM.bind_eq_bind]
-      change (uniformOracle M Tag).bind (fun rf =>
-        ProbComp.eval ((ProbOracleComp.query (spec := fun _ : M => Tag) m >>= cont).run _)) =
-        (runWith lazyIdealH
-          (ProbOracleComp.query (spec := fun _ : M => Tag) m >>= cont) seen).map Prod.fst
-      simp_rw [run_bind, run_query, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
-        runWith_bind, runWith_query, PMF.map_bind]
-      unfold lazyIdealH
-      cases hv : lookupVal seen m with
-      | some t =>
-        simp only [overrideVal, hv, Option.getD_some, PMF.pure_bind]
-        exact ih t seen hcons
-      | none =>
-        conv_lhs => rw [uniformOracle, ← Probability.PMF.uniformOfFintype_update m]
-        simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
-        refine congrArg (PMF.bind _) (funext fun t => ?_)
-        simp_rw [show ∀ rf, overrideVal seen (Function.update rf m t) m = t
-          from fun _ => by simp [overrideVal, hv], overrideVal_update_of_none hv]
-        exact ih t ((m, t) :: seen) (hcons_cons_of_none id t hcons hv)
 
 private theorem inv_lazyIdealH_latch [DecidableEq M] [Fintype Tag] [Nonempty Tag] [DecidableEq Tag]
     (fIn : M → Tag) (P : ProbOracleComp (fun _ : M => Tag) Bool)
@@ -305,36 +260,28 @@ private theorem length_runWith_lazyIdealH_le [DecidableEq M] [Fintype Tag] [None
   | pure v n =>
     intro s₀ a s hm
     simp only [runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-    rw [hm.2]
-    omega
+    simp [hm.2]
   | liftBind q cont n _ ih =>
     intro s₀ a s hm
     cases q with
     | inl d =>
       rw [← PFunctor.FreeM.bind_eq_bind, runWith_query_inl, PMF.mem_support_bind_iff] at hm
       obtain ⟨c, _, hc⟩ := hm
-      simp only [Sum.elim_inl, add_zero]
-      exact ih c s₀ hc
+      simpa using ih c s₀ hc
     | inr m =>
-      change (a, s) ∈
-        (runWith lazyIdealH (ProbOracleComp.query (spec := fun _ : M => Tag) m >>= cont) s₀).support
-        at hm
+      change (a, s) ∈ (runWith lazyIdealH (ProbOracleComp.query m >>= cont) s₀).support at hm
       rw [runWith_bind, runWith_query, PMF.mem_support_bind_iff] at hm
       obtain ⟨⟨t, s₁⟩, h1, h2⟩ := hm
-      simp only [Sum.elim_inr]
       have hstep : s₁.length ≤ s₀.length + 1 := by
         unfold lazyIdealH at h1
         cases hv : lookupVal s₀ m with
-        | some _ =>
-          simp only [hv, PMF.mem_support_pure_iff, Prod.mk.injEq] at h1
-          rw [h1.2]
-          omega
+        | some _ => simp_all
         | none =>
-          simp only [hv, PMF.mem_support_map_iff, Prod.mk.injEq] at h1
-          obtain ⟨_, _, _, rfl⟩ := h1
+          obtain ⟨_, _, _, rfl⟩ := by simpa [hv] using h1
           simp
-      have htail := ih t s₁ h2
-      omega
+      exact (ih t s₁ h2).trans (by
+        simp only [Sum.elim_inr]
+        omega)
 
 private theorem prob_not_nodup_uniform_le [Fintype M] [DecidableEq M]
     [Fintype Tag] [Nonempty Tag] {q : ℕ}
@@ -342,30 +289,19 @@ private theorem prob_not_nodup_uniform_le [Fintype M] [DecidableEq M]
     (uniformOracle M Tag).toOuterMeasure {fIn | ¬ (seen.map (fIn ∘ Prod.fst)).Nodup} ≤
       (q.choose 2 : ℝ≥0∞) / (Fintype.card Tag : ℝ≥0∞) := by
   classical
-  let e : Fin seen.length ↪ M :=
-    ⟨fun i => seen[i].1, fun i j hij => by
-      have hinj := List.nodup_iff_injective_getElem.mp hnd
-      have h := hinj (a₁ := ⟨i.val, by simp⟩) (a₂ := ⟨j.val, by simp⟩) (by simpa using hij)
-      exact Fin.ext (by simpa using congrArg Fin.val h)⟩
-  have hset : {fIn : M → Tag | ¬ (seen.map (fIn ∘ Prod.fst)).Nodup} =
-      (fun fIn : M → Tag => fun i => fIn (e i)) ⁻¹'
-        {v : Fin seen.length → Tag | ¬ Function.Injective v} := by
-    ext fIn
-    simp only [Set.mem_ofPred_eq, Set.mem_preimage, not_iff_not,
-      List.nodup_iff_injective_getElem]
-    exact ⟨fun h i j hij => Fin.ext (by
-        have h' := h (a₁ := ⟨i.val, by simp⟩) (a₂ := ⟨j.val, by simp⟩) (by simpa [e] using hij)
-        simpa using congrArg Fin.val h'),
-      fun h i j hij => Fin.ext (by
-        have h' := h (a₁ := ⟨i.val, by simpa using i.isLt⟩)
-          (a₂ := ⟨j.val, by simpa using j.isLt⟩) (by simpa [e] using hij)
-        simpa using congrArg Fin.val h')⟩
-  rw [hset, ← PMF.toOuterMeasure_map_apply, uniformOracle,
+  let e : Fin seen.length ↪ M := ⟨fun i => seen[i].1, fun i j hij => Fin.ext (by
+    simpa using congrArg Fin.val (List.nodup_iff_injective_getElem.mp hnd
+      (a₁ := ⟨i.val, by simp⟩) (a₂ := ⟨j.val, by simp⟩) (by simpa using hij)))⟩
+  rw [show {fIn : M → Tag | ¬ (seen.map (fIn ∘ Prod.fst)).Nodup} =
+        (fun fIn i => fIn (e i)) ⁻¹' {v | ¬ Function.Injective v} from Set.ext fun fIn => by
+      simp [show seen.map (fIn ∘ Prod.fst) = List.ofFn fun i : Fin seen.length => fIn (e i) from
+        List.ext_getElem (by simp) fun _ _ _ => by simp [e], List.nodup_ofFn],
+    ← PMF.toOuterMeasure_map_apply, uniformOracle,
     Probability.PMF.uniformOfFintype_pi_map_comp_embedding e]
-  refine (Probability.PMF.toOuterMeasure_not_injective_uniformOfFintype_le
-    (Fin seen.length) Tag).trans ?_
-  rw [Fintype.card_fin]
-  gcongr
+  exact (Probability.PMF.toOuterMeasure_not_injective_uniformOfFintype_le
+    (Fin seen.length) Tag).trans (by
+    rw [Fintype.card_fin]
+    gcongr)
 
 private theorem advantage_compose_pw_le [Fintype M] [DecidableEq M]
     [Fintype Tag] [Nonempty Tag] [DecidableEq Tag]
@@ -383,23 +319,26 @@ private theorem advantage_compose_pw_le [Fintype M] [DecidableEq M]
         Prod.fst := by
     have h0 := bind_uniform_overrideIn_eq_runWith fIn P [] (by simp)
     simp only [overrideIn, lookupIn, List.find?_nil, Option.map_none, Option.getD_none] at h0
-    rw [h0, ← runWith_withLatch_map_fst (lazyRealH fIn) (collBad fIn), PMF.map_comp]; rfl
+    rw [h0, ← runWith_withLatch_map_fst (lazyRealH fIn) (collBad fIn), PMF.map_comp]
+    rfl
   have hideal_eq : ((uniformOracle M Tag).bind fun rf =>
       ProbComp.eval (P.run fun m => pure (rf m))) =
       (runWith (OracleComp.withLatch lazyIdealH (collBad fIn)) P ([], false)).map Prod.fst := by
-    have h0 := bind_uniform_overrideVal_eq_runWith P [] (by simp)
-    simp only [overrideVal, lookupVal, List.find?_nil, Option.map_none, Option.getD_none] at h0
-    rw [h0, ← runWith_withLatch_map_fst lazyIdealH (collBad fIn), PMF.map_comp]; rfl
+    have h0 := bind_uniform_overrideIn_eq_runWith (id : M → M) P [] (by simp)
+    simp only [overrideIn, lookupIn, List.find?_nil, Option.map_none, Option.getD_none,
+      lazyRealH_id_eq_lazyIdealH, id_eq] at h0
+    rw [h0, ← runWith_withLatch_map_fst lazyIdealH (collBad fIn), PMF.map_comp]
+    rfl
   have hclose := ((ProbOracleComp.identicalUntilBad_withLatch lazyIdealH (lazyRealH fIn)
     (collBad fIn) fun m seen _ _ hnb => by
       unfold lazyIdealH lazyRealH
       cases hv : lookupVal seen m with
       | some _ => rfl
       | none =>
-        have hi : lookupIn fIn seen (fIn m) = none := by
-          simp only [collBad, hv, Option.isNone_none, Bool.true_and] at hnb
-          exact Option.isNone_iff_eq_none.mp (by simpa [Option.isNone] using hnb)
-        simp [hi]).closeTo_run P ([], false)).map Prod.fst
+        simp only [collBad, hv, Option.isNone_none, Bool.true_and] at hnb
+        cases h : lookupIn fIn seen (fIn m)
+        · simp
+        · simp [h] at hnb).closeTo_run P ([], false)).map Prod.fst
   rw [Game.closeTo_iff_coe_advantage_le, Game.advantage_comm, ← hreal_eq, ← hideal_eq] at hclose
   refine hclose.trans (le_of_le_of_eq ?_ (by
     rw [← runWith_withLatch_map_fst lazyIdealH (collBad fIn) P [] false, PMF.map_comp]))
@@ -409,12 +348,11 @@ private theorem advantage_compose_pw_le [Fintype M] [DecidableEq M]
   by_cases hmem : x ∈
       (runWith (OracleComp.withLatch lazyIdealH (collBad fIn)) P ([], false)).support
   · by_cases hbad : OracleComp.FlagBad x.2
-    · have hd := decide_eq_true ((inv_lazyIdealH_latch fIn P hmem).2 hbad)
-      rw [Set.indicator_of_mem hbad, Set.indicator_of_mem (by simpa using hd)]
+    · rw [Set.indicator_of_mem hbad, Set.indicator_of_mem (by
+        simp [(inv_lazyIdealH_latch fIn P hmem).2 hbad])]
     · simp [hbad]
-  · have h0 : (runWith (OracleComp.withLatch lazyIdealH (collBad fIn)) P ([], false)) x = 0 := by
-      rwa [PMF.mem_support_iff, not_not] at hmem
-    simp only [Set.indicator_apply, h0, ite_self, zero_le]
+  · rw [PMF.mem_support_iff, not_not] at hmem
+    simp [Set.indicator_apply, hmem]
 
 /-- **Adaptive Composition Switching Bound.** Any `q`-query Boolean oracle program distinguishes
 the composition `fOut . fIn` of two independent uniform random functions (`fIn : M -> Tag`,
@@ -430,39 +368,30 @@ public theorem advantage_compose_uniform_le [Fintype M] [DecidableEq M]
       ((uniformOracle M Tag).bind fun rf =>
         ProbComp.eval (P.run fun m => pure (rf m))) : ℝ) ≤
       (q.choose 2 : ℝ) / (Fintype.card Tag : ℝ) := by
-  let gR (fIn : M → Tag) : Game :=
-    (uniformOracle Tag Tag).bind fun fOut => ProbComp.eval (P.run fun m => pure (fOut (fIn m)))
-  let gI : Game := (uniformOracle M Tag).bind fun rf => ProbComp.eval (P.run fun m => pure (rf m))
-  let logμ := runWith lazyIdealH P []
-  have hbd : (Game.advantage ((uniformOracle M Tag).bind gR) gI : ℝ≥0∞) ≤
-      (q.choose 2 : ℝ≥0∞) / (Fintype.card Tag : ℝ≥0∞) := by
-    rw [show gI = (uniformOracle M Tag).bind fun _ => gI from (PMF.bind_const _ _).symm]
-    refine ((Game.coe_advantage_bind_le_tsum (uniformOracle M Tag) gR (fun _ => gI)).trans
-      (tsum_le_tsum fun fIn =>
-        mul_le_mul_of_nonneg_left (advantage_compose_pw_le P fIn) zero_le)).trans ?_
-    rw [show (∑' fIn, (uniformOracle M Tag) fIn *
-        (logμ.map fun z => decide (¬ (z.2.map (fIn ∘ Prod.fst)).Nodup)) true) =
-        ((PMF.uniformOfFintype (M → Tag)).bind fun fIn =>
-          logμ.map fun z => decide (¬ (z.2.map (fIn ∘ Prod.fst)).Nodup)) true by
-      rw [PMF.bind_apply, uniformOracle]]
-    exact Probability.PMF.bind_uniformOfFintype_map_true_le logμ
-      (fun fIn z => decide (¬ (z.2.map (fIn ∘ Prod.fst)).Nodup)) _ fun z hz => by
-        let f0 : M → Tag := fun _ => Classical.choice ‹Nonempty Tag›
-        have hnd : (z.2.map Prod.fst).Nodup := by
-          change z ∈ (runWith lazyIdealH P []).support at hz
-          rw [← runWith_withLatch_map_fst lazyIdealH (collBad f0)] at hz
-          · rw [PMF.mem_support_map_iff] at hz
-            obtain ⟨⟨_, _, _⟩, hfl, hmap⟩ := hz
-            cases Prod.mk.inj hmap with
-            | intro _ hs =>
-              cases hs
-              exact (inv_lazyIdealH_latch f0 P hfl).1
-        simpa only [uniformOracle, Set.mem_ofPred_eq, decide_eq_true_eq] using
-          prob_not_nodup_uniform_le z.2 hnd
-            (by simpa using length_runWith_lazyIdealH_le hP [] hz)
-  have htop : ((q.choose 2 : ℝ≥0∞) / (Fintype.card Tag : ℝ≥0∞)) ≠ ⊤ :=
-    ENNReal.div_ne_top (ENNReal.natCast_ne_top _) (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-  simpa only [ENNReal.toReal_div, ENNReal.toReal_natCast, ENNReal.coe_toReal,
-    PMF.bind_const] using ENNReal.toReal_mono htop hbd
+  suffices hbd : (Game.advantage
+      ((uniformOracle M Tag).bind fun fIn =>
+        (uniformOracle Tag Tag).bind fun fOut =>
+          ProbComp.eval (P.run fun m => pure (fOut (fIn m))))
+      ((uniformOracle M Tag).bind fun _ =>
+        (uniformOracle M Tag).bind fun rf =>
+          ProbComp.eval (P.run fun m => pure (rf m))) : ℝ≥0∞) ≤
+      (q.choose 2 : ℝ≥0∞) / (Fintype.card Tag : ℝ≥0∞) by
+    have htop : ((q.choose 2 : ℝ≥0∞) / (Fintype.card Tag : ℝ≥0∞)) ≠ ⊤ :=
+      ENNReal.div_ne_top (ENNReal.natCast_ne_top _) (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
+    simpa only [ENNReal.toReal_div, ENNReal.toReal_natCast, ENNReal.coe_toReal,
+      PMF.bind_const] using ENNReal.toReal_mono htop hbd
+  refine ((Game.coe_advantage_bind_le_tsum (uniformOracle M Tag) _ _).trans
+    (tsum_le_tsum fun fIn =>
+      mul_le_mul_of_nonneg_left (advantage_compose_pw_le P fIn) zero_le)).trans ?_
+  rw [← PMF.bind_apply, uniformOracle]
+  exact Probability.PMF.bind_uniformOfFintype_map_true_le (runWith lazyIdealH P [])
+    (fun fIn z => decide (¬ (z.2.map (fIn ∘ Prod.fst)).Nodup)) _ fun z hz => by
+      let f0 : M → Tag := fun _ => Classical.choice ‹Nonempty Tag›
+      obtain ⟨⟨_, _, _⟩, hfl, hmap⟩ := (PMF.mem_support_map_iff _ _ _).mp
+        ((runWith_withLatch_map_fst lazyIdealH (collBad f0) P [] false).symm ▸ hz)
+      obtain ⟨_, rfl⟩ := Prod.mk.inj hmap
+      simpa only [uniformOracle, Set.mem_ofPred_eq, decide_eq_true_eq] using
+        prob_not_nodup_uniform_le z.2 (inv_lazyIdealH_latch f0 P hfl).1
+          (by simpa using length_runWith_lazyIdealH_le hP [] hz)
 
 end Cslib.Crypto.AIROM.SaltedHMAC
