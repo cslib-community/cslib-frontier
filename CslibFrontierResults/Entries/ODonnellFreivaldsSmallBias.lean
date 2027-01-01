@@ -22,6 +22,7 @@ register_result "odonnell-freivalds-small-bias" where
       locator := "arXiv:2105.10386v1, §6.6, printed p. 166" }
   ]
   theorems := [
+    Cslib.Algorithms.WordRAM.FreivaldsSmallBias.randomBits_le,
     Cslib.Algorithms.WordRAM.FreivaldsSmallBias.verifyTime_le,
     Cslib.Algorithms.WordRAM.FreivaldsSmallBias.verifyProgram_law,
     Cslib.Algorithms.WordRAM.FreivaldsSmallBias.verifyProgram_spec
@@ -29,8 +30,11 @@ register_result "odonnell-freivalds-small-bias" where
   scope := "Formalizes O'Donnell Exercise 6.25(b) as a uniform, zero-advice randomized Word-RAM \
     program verifyProgram over ZMod 2: given n :: encodeMatrix A ++ encodeMatrix B ++ \
     encodeMatrix C for n × n matrices A, B, C over 𝔽₂, at any word width w with \
-    Fits w (wordBound n) (O(log n) word bits), verifyProgram finds leastIrreducible ℓ of degree \
-    ℓ = ⌊log₂(3 n)⌋ + 1 in O(n²) instructions, draws 2 ℓ = O(log n) uniform random bits, \
-    generates the AGHP powering 1/3-biased probe vector in O(n log n) instructions, and checks \
-    A *ᵥ (B *ᵥ x) = C *ᵥ x in O(n²) total worst-case instructions (verifyTime_le), with \
-    completeness 1 when A * B = C and false-acceptance probability at most 2 / 3 when A * B ≠ C."
+    Fits w (wordBound n) (O(log n) word bits by wordBound_le), verifyProgram constructs the \
+    explicit irreducible trinomial modulus trinomialPolyCode (3 ^ trinomialExp n) of degree \
+    degree n = 2 * 3 ^ trinomialExp n for TrinomialField (trinomialExp n) in O(log n) \
+    instructions, draws randomBits n = 2 * degree n = O(log n) uniform random bits \
+    (randomBits_le), generates the AGHP powering 1/3-biased probe vector in O(n log n) \
+    instructions, and checks A *ᵥ (B *ᵥ x) = C *ᵥ x in O(n²) total worst-case instructions \
+    (verifyTime_le), with completeness 1 when A * B = C and false-acceptance probability at \
+    most 2 / 3 when A * B ≠ C."
