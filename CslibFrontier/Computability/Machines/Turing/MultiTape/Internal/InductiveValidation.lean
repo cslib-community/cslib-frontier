@@ -43,11 +43,13 @@ private partial def containsFamily (family : Name) (expression : Expr) : MetaM B
   if expression.isConstOf family then return true
   match expression with
   | .app f a => return (← containsFamily family f) || (← containsFamily family a)
-  | .lam _ domain body _ | .forallE _ domain body _ =>
-    return (← containsFamily family domain) || (← containsFamily family body)
+  | .lam name domain body bi | .forallE name domain body bi =>
+    if ← containsFamily family domain then return true
+    -- Reduction under a binder (for example in a coordinate bound `m - 1`) needs a local.
+    withLocalDecl name bi domain fun x => containsFamily family (body.instantiate1 x)
   | .letE _ type value body _ =>
     return (← containsFamily family type) || (← containsFamily family value) ||
-      (← containsFamily family body)
+      (← containsFamily family (body.instantiate1 value))
   | .mdata _ body | .proj _ _ body => containsFamily family body
   | _ => return false
 

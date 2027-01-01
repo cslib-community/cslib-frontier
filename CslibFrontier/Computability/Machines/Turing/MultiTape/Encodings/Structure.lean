@@ -98,7 +98,8 @@ declaration order, listing a parent either as `toParent` or as its fields; the c
 unknown, repeated or misplaced field, or all missing ones. Before `where`,
 `flattened toParent : eParent` declares the encoding of a flattened parent and generates its
 projection rules, provided its encoded word is definitionally the selected field tuple. A field
-whose type depends on earlier fields is written `f : w using hw`, encoding it as the word `w f` for
+whose embedding reads earlier fields can use `f : e`, short for `f : e using e.injective`.
+For an arbitrary word function write `f : w using hw`, encoding it as the word `w f` for
 an injective `w`. Explicit parameters `(p : T)` before the colon become explicit arguments of every
 generated declaration. Add `logspace` before `where` to also generate the logspace rules of the
 fields, after importing `Complexity.LogSpace.Words`; the encoding stays unchanged. An optional
@@ -388,6 +389,15 @@ private def checkFlattenedParents (env : Environment) (s : Name)
   let name := eS.getId
   let n := fs.size
   let names := fs.map (·.getId)
+  -- Expand the shorthand before computing slots, projections and constructor certificates.
+  -- Explicit parameters remain in scope for ordinary (non-dependent) slots.
+  let hws ← (Array.range n).mapM fun i => do
+    if let some hw := hws[i]! then return some hw
+    let roots := identRoots es[i]!.raw
+    if (names.extract 0 i).any fun f =>
+        roots.contains f && !ps.any (fun (p : Ident) => p.getId == f) then
+      return some (← `(Function.Embedding.injective $(es[i]!)))
+    return none
   -- A dependent field's terms read earlier fields by name, which would shadow a parameter.
   for i in [0:n] do
     if let some hw := hws[i]! then
