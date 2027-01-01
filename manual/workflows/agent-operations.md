@@ -147,13 +147,18 @@ For a PR that changes modules under `CslibFrontier/`, the approval must also lea
 naming a head whose verdict does. Verdicts posted before 2026-12-07 are exempt. The `Proofs:` answers
 on the way must name every proof over 60 lines that the PR adds or lengthens, unless the whole
 verdict was posted before 2026-12-14; `python3 -B scripts/proof_lengths.py --base origin/main` lists
-them. When a restack keeps
-an approval, the non-author who ran `check_restack.py` posts the `Scope: restack of` verdict.
+them. The queue checks the same proof lengths against GitHub's merge base and the approved
+commit. It reads available Git objects in batches and asks GitHub for any missing or unverifiable
+file. Local edits do not affect the check. When a restack keeps an approval, the non-author who
+ran `check_restack.py` posts the `Scope: restack of` verdict.
 
 ### Repair bump/next daily and land weekly
 
-The daily job checks the previous head before starting Lean CI on the new one, so the tracking
-issue can be a day behind. Each day one tender checks the result when Lean CI finishes. The
+The daily job checks the previous head before starting Lean CI on the new one.
+The [completion reporter](../../.github/workflows/bump-ci-result.yml) checks the live head
+and latest attempt again after collecting diagnostics. It reports failures in the same issue
+and can close a CI-only report on success. Pin, push, merge and tag problems stay with the
+daily job. Each day one tender checks the result when Lean CI finishes. The
 first full `python3 scripts/tender_report.py` sweep after 11:00 UTC is a useful fallback. Compare
 `bump/next health` and any open "ci: bump/next needs attention" issue with the live head.
 
@@ -180,6 +185,15 @@ gh run list -R cslib-community/cslib-frontier -w lean_action_ci.yml --branch bum
 - Aim to land a tested upgrade each week and promptly after a Lean release once tags are ready.
   Check early in the week. If blocked, keep repairing daily, check again within 48 hours
   and retry as soon as the blocker clears. Keep the queue open during repairs.
+
+On any day the branch is green, check whether a small CSLib update can land early.
+Compare the toolchain and resolved dependencies with current `main`. Yesterday's attempt
+may already include an unlanded Mathlib or Lean change. If only CSLib advanced, the
+documentation pins are ready and the new build published a readable cache, prepare the
+upgrade that day. Follow the same adaptation, maintainer sign-off, review and queue rules.
+The [ordinary cache reader](../../scripts/cache/README.md) can reuse unchanged modules
+across CSLib revisions. The Actions fallback needs identical pins. [Count Lake unpacks and rebuilds](../../scripts/cache/README.md#the-bumpnext-bucket)
+in each completed job to see how much work the cache saved.
 
 While the repaired branch builds, validate the upgrade PR against current `main` locally.
 To avoid a second cold build, check that `publish-bump-cache` succeeded for the matching pins
@@ -246,6 +260,19 @@ public records (in the coordinator's private worklist). A coordinator with autho
 queued PR until it lands or receives a concrete disposition: queued work is not integrated work.
 
 ## Find ready, stalled and finished work
+
+In a trusted checkout, start with `./frontier maintenance --author LOGIN` for your own PRs
+or `./frontier issues support` for requests from other contributors. These commands need
+only read access. Check `./frontier status NUMBER --thread` for comments and submitted reviews,
+then read inline threads on GitHub. Before taking a repair, run `./frontier conflicts PATH ...`
+against the affected paths. [Interpret incomplete scans](contributing.md#build-your-own-workflow)
+before assuming work is clear.
+
+For coordinators with write access, run `./frontier tender --actions --json` from trusted
+current `main`. This passes every option to the first script below, preserving its JSON,
+diagnostics and exit status. Use `--pr NUMBER` for a single PR or omit `--actions` and use
+`--source-checks` for source checks alone. A permission error calls for a coordinator
+with access. The public maintenance list cannot establish who is eligible to act.
 
 Three maintenance scripts read the repository through the GitHub REST API with an authenticated
 `gh`, one call per page, and refuse to start when fewer than 500 calls remain on the account
