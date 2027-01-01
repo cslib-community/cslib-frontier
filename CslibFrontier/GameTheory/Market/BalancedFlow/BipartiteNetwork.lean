@@ -123,8 +123,9 @@ theorem bipCap_nonneg {A : Finset G} {B : Finset I} {a : G → ℝ} {b : I → �
     {E : G → I → Prop} (ha : ∀ g ∈ A, 0 ≤ a g) (hb : ∀ i ∈ B, 0 ≤ b i)
     (u v : FlowVertex I G) : 0 ≤ bipCap A B a b E u v := by
   have hM := bigM_nonneg ha hb
-  cases u <;> cases v <;> simp only [bipCap, reindexBipartiteCapacity, flowVertexEquiv, Equiv.coe_fn_mk,
-    bipartiteCapacity] <;> try exact le_rfl
+  cases u <;> cases v <;>
+    simp only [bipCap, reindexBipartiteCapacity, flowVertexEquiv, Equiv.coe_fn_mk,
+      bipartiteCapacity] <;> try exact le_rfl
   all_goals split_ifs with h <;> try exact le_rfl
   · exact ha _ h
   · exact hM
@@ -315,8 +316,13 @@ private theorem cutWeight_bipCap {A : Finset G} {B : Finset I} {a : G → ℝ} {
         open scoped Classical in if E g i then bigM A B a b else 0) +
       (∑ i ∈ cutBuyers B X, b i) := by
   classical
+  change cutWeight
+    (reindexBipartiteCapacity (flowVertexEquiv I G)
+      (fun g => if g ∈ A then a g else 0)
+      (fun g i => if g ∈ A ∧ i ∈ B ∧ E g i then bigM A B a b else 0)
+      (fun i => if i ∈ B then b i else 0)) X = _
   rw [reindexBipartiteCapacity_cutWeight_eq (flowVertexEquiv I G) _ _ _ hs ht]
-  simp only [bipCap, reindexBipartiteCapacity, flowVertexEquiv, bipartiteCapacity, Equiv.coe_fn_symm_mk]
+  simp only [flowVertexEquiv, Equiv.coe_fn_symm_mk]
   congr 1
   · congr 1
     · rw [← Finset.univ_inter (A \ cutGoods A X), ← Finset.sum_ite_mem]
