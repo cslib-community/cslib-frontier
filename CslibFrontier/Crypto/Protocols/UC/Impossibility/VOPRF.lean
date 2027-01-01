@@ -90,10 +90,13 @@ private def VOPRFBaseInv {Param Key : Type} [DecidableEq Key]
     (∀ k v, sF0.table.lookup k = some v → t.table.lookup k = some v)
 
 private def VOPRFRoundInv {Param Key : Type} [DecidableEq Key]
-    (sF0 : VOPRFState Param Key) (x : List Bool) (t : VOPRFState Param Key) : Prop :=
+    (sF0 : VOPRFState Param Key) (x? : Option (List Bool)) (t : VOPRFState Param Key) : Prop :=
   VOPRFBaseInv sF0 t ∧
-    ((t.pending = some x ∧ t.ready = none) ∨
-      (t.pending = none ∧ ∀ d, t.ready = some d → d.input = x))
+    match x? with
+    | none => t.pending = none
+    | some x =>
+      (t.pending = some x ∧ t.ready = none) ∨
+        (t.pending = none ∧ ∀ d, t.ready = some d → d.input = x)
 
 private theorem evalTable_lookup_mono {Param Key : Type} [DecidableEq Key]
     (outBits : ℕ → ℕ) (key : Option Key × List Bool) (s : VOPRFState Param Key)
@@ -133,23 +136,14 @@ private theorem corruptRouter_fvoprf_net_step_inv {Param Key : Type} [DecidableE
             (RoutedNetR (VOPRFOutput Param Key) (VOPRFBackR Param Key)))) (.inr (.inr qn)))
         s1)).support) : P s2 := by
   rcases qn with ⟨i0, x0⟩ | q0b
-  · have h := closeEval_ideal_queryNet_inl (fvoprf (Key := Key) gen outBits) κ {0} i0 x0 s1
-    have hs2' : (r, s2) ∈ (if i0 ∈ ({0} : Finset (Fin 2)) then
-        (fvoprfOnInput outBits i0 x0 s1).eval.map fun (r0, t) => (.inl r0, t)
-      else PMF.pure (.inl none, s1)).support := h ▸ hs2
+  · have hs2' := closeEval_ideal_queryNet_inl (fvoprf (Key := Key) gen outBits) κ {0} i0 x0 s1 ▸ hs2
     split_ifs at hs2' with hi0
-    · rw [PMF.support_map] at hs2'
-      obtain ⟨⟨_, _⟩, hm0, heq⟩ := hs2'
-      have h0 := Finset.mem_singleton.mp hi0
-      subst h0
+    · obtain ⟨⟨_, _⟩, hm0, heq⟩ := (PMF.support_map _ _).subset hs2'
+      obtain rfl := Finset.mem_singleton.mp hi0
       exact (Prod.mk.inj heq).2 ▸ hIn0 x0 s1 h1 hm0
-    · rw [PMF.support_pure, Set.mem_singleton_iff] at hs2'
-      exact (Prod.mk.inj hs2').2 ▸ h1
-  · have h := closeEval_ideal_queryNet_inr (fvoprf (Key := Key) gen outBits) κ {0} q0b s1
-    have hs2' : (r, s2) ∈ ((fvoprfOnBackdoor outBits q0b s1).eval.map
-        fun (r0, t) => (.inr r0, t)).support := h ▸ hs2
-    rw [PMF.support_map] at hs2'
-    obtain ⟨⟨_, _⟩, hm0, heq⟩ := hs2'
+    · exact (Prod.mk.inj ((PMF.support_pure _).subset hs2')).2 ▸ h1
+  · have hs2' := closeEval_ideal_queryNet_inr (fvoprf (Key := Key) gen outBits) κ {0} q0b s1 ▸ hs2
+    obtain ⟨⟨_, _⟩, hm0, heq⟩ := (PMF.support_map _ _).subset hs2'
     exact (Prod.mk.inj heq).2 ▸ hBk q0b s1 h1 hm0
 
 private theorem routed_execMachine_adv_inv {Param Key : Type} [DecidableEq Key]
@@ -182,27 +176,27 @@ private theorem routed_execMachine_adv_inv {Param Key : Type} [DecidableEq Key]
       let st1 : M.State := s1
       let y1' : β × M.State := y1
       rcases qn with kU | qn
-      · have hy' : y1' ∈ (Machine.closeEval (M.runFrom
+      · change y1' ∈ (Machine.closeEval (M.runFrom
             (OracleComp.query (spec := probOracleSpec sp) (.inl kU) >>=
-              fun r => liftNet (kn r)) st1)).support := hy1
+              fun r => liftNet (kn r)) st1)).support at hy1
         rw [Machine.runFrom_bind, Machine.runFrom_query_inl, Machine.closeEval_bind,
           Machine.closeEval_map, Machine.closeEval_sample, PMF.bind_map,
-          PMF.mem_support_bind_iff] at hy'
-        obtain ⟨r, _, hr⟩ := hy'
+          PMF.mem_support_bind_iff] at hy1
+        obtain ⟨r, _, hr⟩ := hy1
         exact ih r s1 y1 h1 hr
-      · have hy' : y1' ∈ (Machine.closeEval (M.runFrom
+      · change y1' ∈ (Machine.closeEval (M.runFrom
             (OracleComp.query (spec := probOracleSpec sp) (.inr (.inr qn)) >>=
-              fun r => liftNet (kn r)) st1)).support := hy1
-        rw [Machine.runFrom_bind, Machine.closeEval_bind, PMF.mem_support_bind_iff] at hy'
-        obtain ⟨⟨r, s2⟩, hs2, hr⟩ := hy'
+              fun r => liftNet (kn r)) st1)).support at hy1
+        rw [Machine.runFrom_bind, Machine.closeEval_bind, PMF.mem_support_bind_iff] at hy1
+        obtain ⟨⟨r, s2⟩, hs2, hr⟩ := hy1
         exact ih r s2 y1 (corruptRouter_fvoprf_net_step_inv gen outBits κ P hIn0 hBk qn s1 s2 r
           h1 hs2) hr
   let E := execMachine (fvoprf (Key := Key) gen outBits).toProtocol S κ ({0} : Finset (Fin 2))
   let st : E.State := (tA, tF)
-  have hz' : z ∈ (Machine.closeEval (E.runFrom (queryAdv qa) st)).support := hz
+  change z ∈ (Machine.closeEval (E.runFrom (queryAdv qa) st)).support at hz
   rw [queryAdv, Machine.runFrom_query, execMachine_handle_inr,
-    Machine.closeEval_map, PMF.support_map] at hz'
-  obtain ⟨⟨⟨rA, sA'⟩, sF'⟩, hrun, rfl⟩ := hz'
+    Machine.closeEval_map, PMF.support_map] at hz
+  obtain ⟨⟨⟨rA, sA'⟩, sF'⟩, hrun, rfl⟩ := hz
   exact hnet _ tF ((rA, sA'), sF') ht hrun
 
 private theorem fvoprf_baseInv_evalTable {Param Key : Type} [DecidableEq Key]
@@ -216,68 +210,69 @@ private theorem fvoprf_baseInv_evalTable {Param Key : Type} [DecidableEq Key]
   exact ⟨hsc, hcc, fun d hd => let ⟨pk, hpk, hlu⟩ := hkc d hd; ⟨pk, hpk, hmono _ _ hlu⟩,
     hpkM, fun k v hv => hmono k v (htabM k v hv)⟩
 
-private theorem fvoprf_round_inv_zero {Param Key : Type} [DecidableEq Key]
-    (outBits : ℕ → ℕ) (sF0 : VOPRFState Param Key) (x : List Bool)
-    (inp : VOPRFInput) (t : VOPRFState Param Key)
-    {out : Option (VOPRFOutput Param Key)} {t' : VOPRFState Param Key}
-    (ht : VOPRFRoundInv sF0 x t)
-    (hin : (out, t') ∈ (fvoprfOnInput outBits 0 inp t).eval.support) :
-    VOPRFRoundInv sF0 x t' := by
-  cases inp <;> simp only [fvoprfOnInput, ↓reduceIte] at hin <;> try (supp_cases hin; exact ht)
-  supp_cases hin with ⟨⟨_, t1⟩, hmem, -, rfl⟩
-  have hb := fvoprf_baseInv_evalTable outBits sF0 t (none, _) ht.1 hmem
-  obtain ⟨_, rfl⟩ := evalTable_mem_support outBits (none, _) t hmem
-  exact ⟨hb, ht.2⟩
-
-private theorem fvoprf_round_inv_backdoor {Param Key : Type} [DecidableEq Key]
-    (outBits : ℕ → ℕ) (sF0 : VOPRFState Param Key) (x : List Bool)
-    (qb : VOPRFBackQ Key) (t : VOPRFState Param Key)
-    {out : VOPRFBackR Param Key} {t' : VOPRFState Param Key}
-    (ht : VOPRFRoundInv sF0 x t)
-    (hb : (out, t') ∈ (fvoprfOnBackdoor outBits qb t).eval.support) :
-    VOPRFRoundInv sF0 x t' := by
-  refine ⟨fvoprfOnBackdoor_inv outBits (VOPRFBaseInv sF0)
-      (fun _ _ ⟨hsc, hcc, hkc, hpkM, htabM⟩ hn => ⟨hsc, hcc,
-        (fun d hd => by cases hn.symm.trans (hkc d hd).choose_spec.1),
-        (fun pk0 h0 => by cases hn.symm.trans (hpkM pk0 h0)), htabM⟩)
-      (fun _ inp pk _ _ ⟨_, hcc, _, hpkM, htabM⟩ hsc hpk hmem => by
-        have ⟨hlu, hmono⟩ := evalTable_lookup_mono outBits (some pk, inp) _ hmem
-        obtain ⟨_, rfl⟩ := evalTable_mem_support outBits (some pk, inp) _ hmem
-        exact ⟨hsc, hcc, fun d hd => Option.some.inj hd ▸ ⟨pk, hpk, by simpa [hsc] using hlu⟩,
-          hpkM, fun k v hv => hmono k v (htabM k v hv)⟩)
-      (fun _ _ _ _ _ ⟨hsc, _⟩ hfc _ _ _ => by cases hsc.symm.trans hfc)
-      (fun s pk inp _ _ hs _ hmem => fvoprf_baseInv_evalTable outBits sF0 s (some pk, inp) hs hmem)
-      qb t ht.1 hb, ?_⟩
-  cases qb with
-  | status =>
-    supp_cases hb [fvoprfOnBackdoor]
-    exact ht.2
-  | registerKey _ =>
-    simp only [fvoprfOnBackdoor] at hb
-    split_ifs at hb
-    all_goals supp_cases hb
-    all_goals exact ht.2
-  | offlineEval pk inp =>
-    simp only [fvoprfOnBackdoor] at hb
-    split_ifs at hb
-    · supp_cases hb with ⟨⟨_, _⟩, hmem, -, rfl⟩
-      obtain ⟨_, rfl⟩ := evalTable_mem_support outBits (some pk, inp) t hmem
-      exact ht.2
-    · supp_cases hb
-      exact ht.2
-  | deliver =>
-    rcases hp : t.pending with _ | inp
-    · supp_cases hb [fvoprfOnBackdoor, hp]
-      exact ht.2
-    · rcases hpk : t.committedKey with _ | pk
-      · supp_cases hb [fvoprfOnBackdoor, hp, hpk]
-        exact ht.2
-      · simp only [fvoprfOnBackdoor, hp, hpk, ht.1.1, ↓reduceIte] at hb
+private theorem fvoprf_adv_roundInv {Param Key : Type} [DecidableEq Key]
+    (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ)
+    {AdvQ AdvR : Type} (S : ExecAdversary 2 VOPRFInput (VOPRFOutput Param Key)
+      (VOPRFBackQ Key) (VOPRFBackR Param Key) AdvQ AdvR)
+    (κ : ℕ) (sF0 : VOPRFState Param Key) (x? : Option (List Bool))
+    (qa : AdvQ) (sA : (S κ {0}).State) (sF : VOPRFState Param Key)
+    {z : AdvR × ((S κ {0}).State × VOPRFState Param Key)}
+    (ht : VOPRFRoundInv sF0 x? sF)
+    (hz : z ∈ (Machine.closeEval ((execMachine (fvoprf gen outBits).toProtocol S κ {0}).runFrom
+        (queryAdv qa) (sA, sF))).support) :
+    VOPRFRoundInv sF0 x? z.2.2 :=
+  routed_execMachine_adv_inv gen outBits S κ (VOPRFRoundInv sF0 x?)
+    (fun inp t _ _ h hin => by
+      cases inp <;> simp only [fvoprfOnInput, ↓reduceIte] at hin
+      case serverEval =>
+        supp_cases hin with ⟨⟨_, _⟩, hmem, -, rfl⟩
+        exact ⟨fvoprf_baseInv_evalTable outBits sF0 t (none, _) h.1 hmem,
+          (evalTable_mem_support outBits (none, _) t hmem).elim fun _ heq => heq ▸ h.2⟩
+      all_goals
+        supp_cases hin
+        exact h)
+    (fun qb t _ _ ⟨hB, hP⟩ hb => by
+      refine ⟨fvoprfOnBackdoor_inv outBits (VOPRFBaseInv sF0)
+          (fun _ _ ⟨hsc, hcc, hkc, hpkM, htabM⟩ hn => ⟨hsc, hcc,
+            (fun d hd => by cases hn.symm.trans (hkc d hd).choose_spec.1),
+            (fun pk0 h0 => by cases hn.symm.trans (hpkM pk0 h0)), htabM⟩)
+          (fun _ inp pk _ _ ⟨_, hcc, _, hpkM, htabM⟩ hsc hpk hmem => by
+            have ⟨hlu, hmono⟩ := evalTable_lookup_mono outBits (some pk, inp) _ hmem
+            obtain ⟨_, rfl⟩ := evalTable_mem_support outBits (some pk, inp) _ hmem
+            exact ⟨hsc, hcc, fun d hd => Option.some.inj hd ▸ ⟨pk, hpk, by simpa [hsc] using hlu⟩,
+              hpkM, fun k v hv => hmono k v (htabM k v hv)⟩)
+          (fun _ _ _ _ _ ⟨hsc, _⟩ hfc _ _ _ => by cases hsc.symm.trans hfc)
+          (fun s pk inp _ _ hs _ hmem => fvoprf_baseInv_evalTable outBits sF0 s (some pk, inp) hs
+            hmem)
+          qb t hB hb, ?_⟩
+      cases qb with
+      | deliver =>
+        rcases hp : t.pending with _ | inp <;> rcases hpk : t.committedKey with _ | pk <;>
+          simp only [fvoprfOnBackdoor, hp, hpk, hB.1, ↓reduceIte] at hb
+        any_goals
+          supp_cases hb
+          exact hP
         supp_cases hb with ⟨⟨_, _⟩, hmem, -, rfl⟩
-        exact (evalTable_mem_support outBits (some pk, inp) _ hmem).elim fun _ h => h ▸
-          ht.2.elim (fun ⟨hpx, _⟩ => Or.inr ⟨rfl, fun _ hd =>
+        refine (evalTable_mem_support outBits (some pk, inp) _ hmem).elim fun _ h => h ▸ ?_
+        rcases x? with _ | x
+        · exact absurd (hP.symm.trans hp) nofun
+        · exact hP.elim (fun ⟨hpx, _⟩ => Or.inr ⟨rfl, fun _ hd =>
             Option.some.inj hd ▸ Option.some.inj (hp.symm.trans hpx)⟩)
             fun ⟨hnone, _⟩ => absurd (hnone.symm.trans hp) nofun
+      | offlineEval pk inp =>
+        simp only [fvoprfOnBackdoor] at hb
+        split_ifs at hb
+        · supp_cases hb with ⟨⟨_, _⟩, hmem, -, rfl⟩
+          exact (evalTable_mem_support outBits (some pk, inp) t hmem).elim fun _ h => h ▸ hP
+        · supp_cases hb
+          exact hP
+      | _ =>
+        simp only [fvoprfOnBackdoor] at hb
+        try split_ifs at hb
+        all_goals
+          supp_cases hb
+          exact hP)
+    qa sA sF ht hz
 
 private theorem fvoprf_roundLoop_step_inv {Param Key Sk MsgC MsgS : Type}
     [DecidableEq Key] (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ)
@@ -288,26 +283,21 @@ private theorem fvoprf_roundLoop_step_inv {Param Key Sk MsgC MsgS : Type}
     (κ : ℕ) (sk : Sk) (x : List Bool) (sF0 : VOPRFState Param Key) :
     ∀ (rem : ℕ) (ss : P.ServerState) (sA : (S κ {0}).State) (sF : VOPRFState Param Key)
       (ok : Bool) (sA' : (S κ {0}).State) (sF' : VOPRFState Param Key),
-      VOPRFRoundInv sF0 x sF →
+      VOPRFRoundInv sF0 (some x) sF →
       (ok, (sA', sF')) ∈ (Machine.closeEval
           ((execMachine (fvoprf gen outBits).toProtocol S κ {0}).runFrom
             (corruptServerRoundLoop P κ sk rem ss) (sA, sF))).support →
-      VOPRFRoundInv sF0 x sF'
+      VOPRFRoundInv sF0 (some x) sF'
   | 0, _, sA, sF, ok, sA', sF', ht, hm =>
     (Prod.mk.inj (mem_support_runFrom_pure_snd
       (execMachine (fvoprf gen outBits).toProtocol S κ {0}) true ok (sA, sF) (sA', sF')
       hm)).2 ▸ ht
   | rem + 1, ss, sA, sF, ok, sA', sF', ht, hm => by
     let E := execMachine (fvoprf gen outBits).toProtocol S κ ({0} : Finset (Fin 2))
-    let out : Bool × E.State := (ok, (sA', sF'))
-    have hadv := fun qa tA tF {z} hq hz =>
-      routed_execMachine_adv_inv gen outBits S κ (VOPRFRoundInv sF0 x)
-        (fun inp t _ _ => fvoprf_round_inv_zero outBits sF0 x inp t)
-        (fun qb t _ _ => fvoprf_round_inv_backdoor outBits sF0 x qb t) qa tA tF (z := z) hq hz
     dsimp only [corruptServerRoundLoop] at hm
     erw [Machine.runFrom_bind, Machine.closeEval_bind, PMF.mem_support_bind_iff] at hm
     obtain ⟨⟨rMsg, ⟨sA1, sF1⟩⟩, h1, hrest⟩ := hm
-    have hq1 := hadv _ sA sF ht h1
+    have hq1 := fvoprf_adv_roundInv gen outBits S κ sF0 (some x) _ sA sF ht h1
     match rMsg with
     | .inr (.clientMsg (some _)) =>
       erw [Machine.runFrom_bind, Machine.closeEval_bind, Machine.runFrom_sample,
@@ -318,7 +308,7 @@ private theorem fvoprf_roundLoop_step_inv {Param Key Sk MsgC MsgS : Type}
       erw [Machine.runFrom_bind, Machine.closeEval_bind, PMF.mem_support_bind_iff] at hrest2
       obtain ⟨⟨_, ⟨sA2, sF2⟩⟩, h3, h4⟩ := hrest2
       exact fvoprf_roundLoop_step_inv gen outBits P S κ sk x sF0 rem ss' sA2 sF2 ok sA' sF'
-        (hadv _ sA1 sF1 hq1 h3) h4
+        (fvoprf_adv_roundInv gen outBits S κ sF0 (some x) _ sA1 sF1 hq1 h3) h4
     | .inl _ | .inr (.status _ _ _) | .inr (.clientMsg none)
     | .inr (.serverMsg _) | .inr (.ack _) =>
       exact (Prod.mk.inj (mem_support_runFrom_pure_snd E false ok (sA1, sF1) (sA', sF')
@@ -409,31 +399,6 @@ private theorem fvoprf_evalLoop_preserves_and_matches {Param Key Sk MsgC MsgS : 
       exact (mem_support_runFrom_pure_false (execMachine (fvoprf gen outBits).toProtocol S κ {0})
         (sA1, sF1) (sA', sF') hm2).elim
 
-private theorem fvoprf_publishPK_inv {Param Key : Type} [DecidableEq Key]
-    (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ)
-    {AdvQ AdvR : Type} (S0 : ExecAdversary 2 VOPRFInput (VOPRFOutput Param Key)
-      (VOPRFBackQ Key) (VOPRFBackR Param Key) AdvQ AdvR)
-    (κ : ℕ) (qa : AdvQ) (sA : (S0 κ {0}).State) (sF : VOPRFState Param Key)
-    {z : AdvR × ((S0 κ {0}).State × VOPRFState Param Key)}
-    (ht : sF.serverCorrupt = true ∧ sF.clientCorrupt = false ∧ sF.pending = none)
-    (hz : z ∈ (Machine.closeEval ((execMachine (fvoprf gen outBits).toProtocol S0 κ {0}).runFrom
-        (queryAdv qa) (sA, sF))).support) :
-    z.2.2.serverCorrupt = true ∧ z.2.2.clientCorrupt = false ∧ z.2.2.pending = none :=
-  routed_execMachine_adv_inv gen outBits S0 κ
-    (fun t => t.serverCorrupt = true ∧ t.clientCorrupt = false ∧ t.pending = none)
-    (fun inp t _ _ h hin => by
-      cases inp <;> simp only [fvoprfOnInput, ↓reduceIte] at hin <;> try (supp_cases hin; exact h)
-      supp_cases hin with ⟨⟨_, _⟩, hmem, -, rfl⟩
-      exact (evalTable_mem_support outBits (none, _) t hmem).elim fun _ heq => heq ▸ h)
-    (fun qb t _ _ h hb => fvoprfOnBackdoor_inv outBits
-      (fun u => u.serverCorrupt = true ∧ u.clientCorrupt = false ∧ u.pending = none)
-      (fun _ _ hp _ => hp) (fun _ _ pk _ _ ⟨hsc, hcc, _⟩ _ _ hm =>
-        (evalTable_mem_support outBits (some pk, _) _ hm).elim fun _ heq => heq ▸ ⟨hsc, hcc, rfl⟩)
-      (fun _ _ _ _ _ ⟨hsc, _⟩ hsf _ _ _ => by simp [hsc] at hsf)
-      (fun _ pk _ _ _ hp _ hm =>
-        (evalTable_mem_support outBits (some pk, _) _ hm).elim fun _ heq => heq ▸ hp) qb t h hb)
-    qa sA sF ht hz
-
 /-- **Ideal-world upper bound against `fvoprf`:** for any `tS`-external-query-bounded simulator
 `S0` (`(S0 kappa {0}).IsExtQueryBounded tS`, permitting unbounded private randomness), any
 nonempty distinct-input list `inputs`, and any `gen`, `outBits`, the success probability of
@@ -491,7 +456,8 @@ public theorem succProbability_exec_fvoprf_corruptServerEnv_le {Param Key Sk Msg
   change out ∈ (Machine.closeEval (E.runFrom _ st0)).support at hm
   rw [Machine.runFrom_bind, Machine.closeEval_bind, PMF.mem_support_bind_iff] at hm
   obtain ⟨⟨_, ⟨sA1, sF1⟩⟩, h1, h2⟩ := hm
-  have ⟨hsc1, hcc1, hpend1⟩ := fvoprf_publishPK_inv gen outBits S0 κ _ sA sF0 ⟨rfl, rfl, rfl⟩ h1
+  have ⟨⟨hsc1, hcc1, _, _, _⟩, hpend1⟩ := fvoprf_adv_roundInv gen outBits S0 κ sF0 none _ sA sF0
+    ⟨⟨rfl, rfl, (fun _ hd => nomatch hd), fun _ h => h, fun _ _ h => h⟩, rfl⟩ h1
   have ⟨_, _, hmatch⟩ := fvoprf_evalLoop_preserves_and_matches gen outBits P S0 κ sk targets
     sA1 sF1 sA' sF' hsc1 hcc1 hpend1 h2
   obtain ⟨pair0, hp0⟩ := List.exists_mem_of_ne_nil targets ht_ne
@@ -601,7 +567,7 @@ public theorem not_emulatesDummyWithin_fvoprf {Param Key Sk MsgC MsgS : Type}
   rintro ⟨S, hS_poly, hadv⟩
   refine not_lt_of_ge ?_ hgap
   have htr := multiAcceptProb_le_ideal_add_advantage gen outBits P S
-    (nodup_seqInputs (κ + 1)) (by intro h; have := congrArg List.length h; simp at this)
+    (nodup_seqInputs (κ + 1)) (List.ne_nil_of_length_pos (by simp))
     κ [] (hS_poly κ {0}).isExtQueryBounded
   rw [length_seqInputs] at htr
   exact htr.trans (add_le_add_right
@@ -685,7 +651,7 @@ public theorem not_negligible_advantage_corruptServerEnvSeq_fvoprf
     ((hbits.and hcomplete).and (hsum.eventually_lt_const hc)).exists
   refine not_lt_of_ge ?_ hκ_lt
   have htr := multiAcceptProb_le_ideal_add_advantage gen outBits P S0
-    (nodup_seqInputs (κ + 1)) (by intro h; have := congrArg List.length h; simp at this)
+    (nodup_seqInputs (κ + 1)) (List.ne_nil_of_length_pos (by simp))
     κ [] (hS κ)
   rw [length_seqInputs] at htr
   have hpow : ((2 : ℝ≥0) ^ outBits κ)⁻¹ ^ (κ + 1) ≤ (2 : ℝ≥0)⁻¹ ^ κ := by
@@ -788,23 +754,37 @@ public theorem not_realizes_fvoprf_of_perfectlyComplete {Param Key Sk MsgC MsgS 
 private def echoVOPRF : PlainVOPRFProtocol Unit Bool Bool (List Bool) ℕ where
   keygen _ := pure ((), false, false)
   serverDirect _ _ x := pure (x.length % 2)
-  extraRounds := 0; ClientState := List Bool; ServerState := Unit
-  initClient _ _ _ x := pure x; clientMsg _ _ cs := pure (cs, cs)
+  extraRounds := 0
+  ClientState := List Bool
+  ServerState := Unit
+  initClient _ _ _ x := pure x
+  clientMsg _ _ cs := pure (cs, cs)
   clientRecv _ _ ms cs := pure (some ms, cs)
-  initServer _ _ := pure (); serverMsg _ _ _ mc ss := pure (mc.length % 2, ss)
+  initServer _ _ := pure ()
+  serverMsg _ _ _ mc ss := pure (mc.length % 2, ss)
 
 private def constZeroVOPRF : PlainVOPRFProtocol Unit Unit Unit Unit Unit where
-  keygen _ := pure ((), (), ()); serverDirect _ _ _ := pure 0
-  extraRounds := 0; ClientState := Unit; ServerState := Unit
-  initClient _ _ _ _ := pure (); clientMsg _ _ _ := pure ((), ())
-  clientRecv _ _ _ _ := pure (some 0, ()); initServer _ _ := pure ()
+  keygen _ := pure ((), (), ())
+  serverDirect _ _ _ := pure 0
+  extraRounds := 0
+  ClientState := Unit
+  ServerState := Unit
+  initClient _ _ _ _ := pure ()
+  clientMsg _ _ _ := pure ((), ())
+  clientRecv _ _ _ _ := pure (some 0, ())
+  initServer _ _ := pure ()
   serverMsg _ _ _ _ _ := pure ((), ())
 
 private def stallVOPRF : PlainVOPRFProtocol Unit Unit Unit Unit Unit where
-  keygen _ := pure ((), (), ()); serverDirect _ _ _ := pure 0
-  extraRounds := 0; ClientState := Unit; ServerState := Unit
-  initClient _ _ _ _ := pure (); clientMsg _ _ _ := pure ((), ())
-  clientRecv _ _ _ _ := pure (none, ()); initServer _ _ := pure ()
+  keygen _ := pure ((), (), ())
+  serverDirect _ _ _ := pure 0
+  extraRounds := 0
+  ClientState := Unit
+  ServerState := Unit
+  initClient _ _ _ _ := pure ()
+  clientMsg _ _ _ := pure ((), ())
+  clientRecv _ _ _ _ := pure (none, ())
+  initServer _ _ := pure ()
   serverMsg _ _ _ _ _ := pure ((), ())
 
 private theorem echoVOPRF_multiAcceptProb (κ : ℕ) (inputs : List (List Bool)) :
