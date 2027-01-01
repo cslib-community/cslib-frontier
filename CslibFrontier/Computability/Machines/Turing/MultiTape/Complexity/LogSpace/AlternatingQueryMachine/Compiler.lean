@@ -64,97 +64,6 @@ private theorem length_encGuessState_le (s : σ) (p : Option Bool) :
   simp only [encGuessState, length_encProd]
   omega
 
-/-- The guessing machine accepts, through the alternating native machine, exactly the states from
-which `M` accepts. -/
-private theorem acceptsFrom_iff_exists_acceptsWithin (M : AlternatingQueryMachine σ)
-    {start : α → σ × Option Bool} {S : α → ℕ}
-    (R : LocalRoutines M.guess start enc (encGuessState encS) S) (a : α) (s : σ) :
-    M.AcceptsFrom (enc a) s ↔ ∃ n, R.toRoutineTables.atm.AcceptsWithin n
-      (R.toRoutineTables.boundaryCfg M.guess (enc a) (s, none) none) := by
-  have hlive {s : σ} (hh : M.halted s = false) {p : Option Bool} (hp : p ≠ some false) :
-      M.guess.halted (s, p) = false := by
-    rcases p with _ | ⟨_ | _⟩ <;> simp_all [guess]
-  have hround (s : σ × Option Bool) (hh : M.guess.halted s = false) (g : Option Bool) :=
-    R.toRoutineTables.exists_acceptsWithin_boundaryCfg_of_live M.guess (enc a) s hh g
-      (fun b => (R.pass_spec a s b true).imp fun _ ht => ⟨_, ht⟩)
-  have hfinal (s : σ × Option Bool) (hh : M.guess.halted s = true) (g : Option Bool) :=
-    R.toRoutineTables.exists_acceptsWithin_boundaryCfg_of_halted M.guess (enc a) s hh g
-      (Classical.choose_spec (R.final_spec a s false))
-  constructor
-  · intro h
-    induction h with
-    | @halt s hh ha =>
-      obtain ⟨τ, hτ⟩ := hfinal (s, none) (by simp [hh]) none
-      exact ⟨τ, (hτ τ).mpr ⟨le_rfl, by simpa [guess] using ha⟩⟩
-    | @existsChoice s b hh hu _ ih =>
-      have hstep₁ : M.guess.step (enc a) (s, none) false = (s, some true) := by
-        simp [M.guess_step_none (enc a) hh, hu]
-      have hstep₂ := M.guess_step_some_true (enc a) hh b
-      obtain ⟨n, hn⟩ := ih
-      obtain ⟨τ, hτ⟩ := hround (s, none) (hlive hh (by simp)) none
-      obtain ⟨τ₁, hτ₁⟩ := hround (s, some true) (hlive hh (by simp)) (some false)
-      refine ⟨n + τ₁ b + 1 + τ false + 1, ?_⟩
-      rw [hτ, ite_eq_right (by simp)]
-      refine ⟨false, by omega, ?_⟩
-      rw [hstep₁, show Native.nextGuess none false = some false from rfl,
-        Nat.add_sub_cancel, hτ₁, ite_eq_right (by simp)]
-      refine ⟨b, by omega, ?_⟩
-      simpa only [hstep₂, show Native.nextGuess (some false) b = none from rfl,
-        Nat.add_sub_cancel] using hn
-    | @forallChoice s hh hu _ ih =>
-      have hstep₁ : M.guess.step (enc a) (s, none) true = (s, some true) := by
-        simp [M.guess_step_none (enc a) hh, hu]
-      have hstep₂ := M.guess_step_some_true (enc a) hh
-      choose n hn using ih
-      obtain ⟨τ, hτ⟩ := hround (s, none) (hlive hh (by simp)) none
-      obtain ⟨τ₁, hτ₁⟩ := hround (s, some true) (hlive hh (by simp)) (some true)
-      let N := max (n false + τ₁ false) (n true + τ₁ true)
-      have hle (b : Bool) : n b + τ₁ b ≤ N := b.rec (le_max_left _ _) (le_max_right _ _)
-      refine ⟨N + 1 + τ true + 1, ?_⟩
-      rw [hτ, ite_eq_right (by simp)]
-      refine ⟨true, by omega, ?_⟩
-      rw [hstep₁, show Native.nextGuess none true = some true from rfl,
-        Nat.add_sub_cancel, hτ₁, ite_eq_left rfl]
-      refine fun b => ⟨by have := hle b; omega, ?_⟩
-      rw [hstep₂ b, show Native.nextGuess (some true) b = none from rfl]
-      exact (hn b).mono (by have := hle b; omega)
-  · rintro ⟨n, hn⟩
-    induction n using Nat.strong_induction_on generalizing s with | _ n ih => ?_
-    cases hh : M.halted s with
-    | true =>
-      obtain ⟨τ, hτ⟩ := hfinal (s, none) (by simp [hh]) none
-      exact .halt hh (by simpa [guess] using ((hτ n).mp hn).2)
-    | false =>
-      rcases n with _ | m
-      · exact absurd hn (MultiTapeATM.not_acceptsWithin_zero _ rfl)
-      obtain ⟨τ, hτ⟩ := hround (s, none) (hlive hh (by simp)) none
-      rw [hτ, ite_eq_right (by simp)] at hn
-      obtain ⟨g, _, hn⟩ := hn
-      rw [M.guess_step_none (enc a) hh] at hn
-      cases hgu : (g == M.universal s) with
-      | false =>
-        rw [hgu] at hn
-        obtain ⟨τ', hτ'⟩ :=
-          hfinal (s, some false) (by simp) (Native.nextGuess none g)
-        exact absurd ((hτ' _).mp hn).2 Bool.false_ne_true
-      | true =>
-        rw [hgu] at hn
-        obtain ⟨τ₁, hτ₁⟩ :=
-          hround (s, some true) (hlive hh (by simp)) (Native.nextGuess none g)
-        rcases hm' : m - τ g with _ | m'
-        · exact absurd (hm' ▸ hn) (MultiTapeATM.not_acceptsWithin_zero _ rfl)
-        rw [hm', hτ₁] at hn
-        cases g
-        · rw [show Native.nextGuess none false = some false from rfl, ite_eq_right (by simp)] at hn
-          obtain ⟨b, _, hn⟩ := hn
-          rw [M.guess_step_some_true (enc a) hh b] at hn
-          exact .existsChoice b hh (beq_iff_eq.mp hgu).symm (ih _ (by omega) _ hn)
-        · rw [show Native.nextGuess none true = some true from rfl, ite_eq_left rfl] at hn
-          refine .forallChoice hh (beq_iff_eq.mp hgu).symm fun b => ?_
-          have hnb := (hn b).2
-          rw [M.guess_step_some_true (enc a) hh b] at hnb
-          exact ih _ (by omega) _ hnb
-
 private theorem acceptsInWindow_of_restrict (M : AlternatingQueryMachine σ)
     {start : α → σ × Option Bool} {S : α → ℕ}
     (R : LocalRoutines M.guess start enc (encGuessState encS) S) (a : α)
@@ -210,41 +119,94 @@ private theorem acceptsInWindow_of_restrict (M : AlternatingQueryMachine σ)
       rw [hgf, ite_eq_right (by simp)]
       obtain ⟨b, hb, ha⟩ := hchildren
       exact ⟨b, by simpa only [hgf] using hchild b hb ha⟩
+  have hallowed {s : σ}
+      (h : (M.restrict fun s => (encS s).length ≤ B).AcceptsFrom x s) :
+      (encS s).length ≤ B := ((M.acceptsFrom_restrict_iff x _).mp h).1
+  suffices ht : (encS s).length ≤ B ∧
+      T.atm.AcceptsInWindow r (T.boundaryCfg M.guess x (s, none) none) from ht.2
   induction h with
   | @halt s hh ha =>
-    have hs : (encS s).length ≤ B := by
-      by_contra hn
-      simp [restrict, hn] at ha
+    have hs := hallowed (s := s) (.halt hh ha)
     have hh' : M.halted s = true := by simpa only [restrict, hs, ↓reduceIte] using hh
     have ha' : M.accept s = true := by simpa only [restrict, hs, ↓reduceIte] using ha
     obtain ⟨t, ht⟩ := R.final_spec a (s, none) false
     have hb : R.c * (S a + (encGuessState encS (s, none)).length) ≤ r :=
       (Nat.mul_le_mul_left _ (by have := hlen (s, none) hs; omega)).trans hbudget
-    exact T.acceptsInWindow_boundaryCfg_of_halted M.guess x _ (by simp [guess, hh'])
-      (by simpa [guess] using ha') none (ht.mono le_rfl hb)
+    exact ⟨hs, T.acceptsInWindow_boundaryCfg_of_halted M.guess x _ (by simp [guess, hh'])
+      (by simpa [guess] using ha') none (ht.mono le_rfl hb)⟩
   | @existsChoice s b hh hu h ih =>
-    have hs : (encS s).length ≤ B := by
-      by_contra hn
-      simp [restrict, hn] at hh
+    have hs := hallowed (s := s) (.existsChoice b hh hu h)
     have hh' : M.halted s = false := by simpa only [restrict, hs, ↓reduceIte] using hh
     change M.universal s = false at hu
-    rw [M.step_restrict_of_allowed x (p := fun s => (encS s).length ≤ B) hs] at h ih
-    apply hround s hs hh'
+    rw [M.step_restrict_of_allowed x (p := fun s => (encS s).length ≤ B) hs] at ih
+    refine ⟨hs, hround s hs hh' ?_⟩
     simp only [hu, Bool.false_eq_true, ↓reduceIte]
-    exact ⟨b, ((M.acceptsFrom_restrict_iff x _).mp h).1, ih⟩
+    exact ⟨b, ih⟩
   | @forallChoice s hh hu h ih =>
-    have hs : (encS s).length ≤ B := by
-      by_contra hn
-      simp [restrict, hn] at hh
+    have hs := hallowed (s := s) (.forallChoice hh hu h)
     have hh' : M.halted s = false := by simpa only [restrict, hs, ↓reduceIte] using hh
     change M.universal s = true at hu
-    apply hround s hs hh'
+    refine ⟨hs, hround s hs hh' ?_⟩
     simp only [hu, ↓reduceIte]
     intro b
-    have hb := h b
-    have ha := ih b
-    rw [M.step_restrict_of_allowed x (p := fun s => (encS s).length ≤ B) hs] at hb ha
-    exact ⟨((M.acceptsFrom_restrict_iff x _).mp hb).1, ha⟩
+    simpa only [M.step_restrict_of_allowed x (p := fun s => (encS s).length ≤ B) hs] using ih b
+
+/-- The guessing machine accepts, through the alternating native machine, exactly the states from
+which `M` accepts. -/
+private theorem acceptsFrom_iff_exists_acceptsWithin (M : AlternatingQueryMachine σ)
+    {start : α → σ × Option Bool} {S : α → ℕ}
+    (R : LocalRoutines M.guess start enc (encGuessState encS) S) (a : α) (s : σ) :
+    M.AcceptsFrom (enc a) s ↔ ∃ n, R.toRoutineTables.atm.AcceptsWithin n
+      (R.toRoutineTables.boundaryCfg M.guess (enc a) (s, none) none) := by
+  constructor
+  · intro h
+    obtain ⟨B, hB⟩ := h.exists_restrict fun s => (encS s).length
+    exact (acceptsInWindow_of_restrict M R a (B := B) le_rfl hB).exists_acceptsWithin
+  · rintro ⟨n, hn⟩
+    have hlive {s : σ} (hh : M.halted s = false) {p : Option Bool} (hp : p ≠ some false) :
+        M.guess.halted (s, p) = false := by
+      rcases p with _ | ⟨_ | _⟩ <;> simp_all [guess]
+    have hround (s : σ × Option Bool) (hh : M.guess.halted s = false) (g : Option Bool) :=
+      R.toRoutineTables.exists_acceptsWithin_boundaryCfg_of_live M.guess (enc a) s hh g
+        (fun b => (R.pass_spec a s b true).imp fun _ ht => ⟨_, ht⟩)
+    have hfinal (s : σ × Option Bool) (hh : M.guess.halted s = true) (g : Option Bool) :=
+      R.toRoutineTables.exists_acceptsWithin_boundaryCfg_of_halted M.guess (enc a) s hh g
+        (Classical.choose_spec (R.final_spec a s false))
+    induction n using Nat.strong_induction_on generalizing s with | _ n ih => ?_
+    cases hh : M.halted s with
+    | true =>
+      obtain ⟨τ, hτ⟩ := hfinal (s, none) (by simp [hh]) none
+      exact .halt hh (by simpa [guess] using ((hτ n).mp hn).2)
+    | false =>
+      rcases n with _ | m
+      · exact absurd hn (MultiTapeATM.not_acceptsWithin_zero _ rfl)
+      obtain ⟨τ, hτ⟩ := hround (s, none) (hlive hh (by simp)) none
+      rw [hτ, ite_eq_right (by simp)] at hn
+      obtain ⟨g, _, hn⟩ := hn
+      rw [M.guess_step_none (enc a) hh] at hn
+      cases hgu : (g == M.universal s) with
+      | false =>
+        rw [hgu] at hn
+        obtain ⟨τ', hτ'⟩ :=
+          hfinal (s, some false) (by simp) (Native.nextGuess none g)
+        exact absurd ((hτ' _).mp hn).2 Bool.false_ne_true
+      | true =>
+        rw [hgu] at hn
+        obtain ⟨τ₁, hτ₁⟩ :=
+          hround (s, some true) (hlive hh (by simp)) (Native.nextGuess none g)
+        rcases hm' : m - τ g with _ | m'
+        · exact absurd (hm' ▸ hn) (MultiTapeATM.not_acceptsWithin_zero _ rfl)
+        rw [hm', hτ₁] at hn
+        cases g
+        · rw [show Native.nextGuess none false = some false from rfl, ite_eq_right (by simp)] at hn
+          obtain ⟨b, _, hn⟩ := hn
+          rw [M.guess_step_some_true (enc a) hh b] at hn
+          exact .existsChoice b hh (beq_iff_eq.mp hgu).symm (ih _ (by omega) _ hn)
+        · rw [show Native.nextGuess none true = some true from rfl, ite_eq_left rfl] at hn
+          refine .forallChoice hh (beq_iff_eq.mp hgu).symm fun b => ?_
+          have hnb := (hn b).2
+          rw [M.guess_step_some_true (enc a) hh b] at hnb
+          exact ih _ (by omega) _ hnb
 
 /-- The native query compiler preserves ordinary acceptance, even if some abstract branches run
 forever or grow without bound. If a positive instance has an accepting tree whose abstract

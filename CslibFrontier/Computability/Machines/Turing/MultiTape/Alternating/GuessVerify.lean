@@ -84,6 +84,16 @@ theorem tapeOfList_set {Symbol : Type*} (w : List Symbol) {i : ℕ} (hi : i < w.
       simp [hi]
     · simp [h, Ne.symm h]
 
+/-- At any step in a space-bounded deterministic run, the work heads lie in the corresponding
+window if they all started at the origin. -/
+theorem MultiTapeTM.workTapePos_runFrom_mem_window {k : ℕ} {Symbol State : Type*}
+    {input : List Symbol} (tm : MultiTapeTM k Symbol State) {cfg : Cfg k Symbol State input}
+    {t j s : ℕ} (h0 : ∀ i, cfg.workTapePos i = 0) (hj : j ≤ t)
+    (hspace : (MultiTapeNTM.RunPath.ofDeterministic tm cfg t).space ≤ s) :
+    ∀ i, (tm.runFrom cfg j).workTapePos i ∈ window s :=
+  MultiTapeNTM.RunPath.inWindow_of_space_le (p := MultiTapeNTM.RunPath.ofDeterministic tm cfg t)
+    h0 hspace _ ⟨⟨j, Nat.lt_succ_of_le hj⟩, rfl⟩
+
 namespace MultiTapeATM
 
 open MultiTapeMachine

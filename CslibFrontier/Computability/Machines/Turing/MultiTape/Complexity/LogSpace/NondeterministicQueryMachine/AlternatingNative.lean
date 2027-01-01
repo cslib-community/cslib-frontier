@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Compiler
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.AcceptingSpace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.GuessVerify
-import CslibFrontier.Computability.Machines.Turing.MultiTape.TapeLemmas
 
 /-!
 # Native alternating control for binary-choice query passes
@@ -182,7 +181,7 @@ private theorem PhaseAcceptance.of_lift {k : ℕ} {S T : Type} {input : List Boo
   exact MultiTapeATM.AcceptsInWindow.of_phase (fun j => (atm.next false)^[j] (L d)) hnext hrun
     (fun j hj i => by
       rw [htrace j hj.le, hpos]
-      exact D.workTapePos_runFrom_mem_window (hzero i) (hj.le.trans hτ) hspace)
+      exact D.workTapePos_runFrom_mem_window hzero (hj.le.trans hτ) hspace i)
     (by rwa [hend])
 
 namespace RoutineTables

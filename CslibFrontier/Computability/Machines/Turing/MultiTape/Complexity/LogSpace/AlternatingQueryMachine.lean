@@ -48,6 +48,8 @@ into an alternating Turing machine that keeps the state on its work tapes by
   state predicate, keeping both original children of every universal node.
 * `Turing.AlternatingQueryMachine.AcceptsFrom.restrict_of_replay`: restrict an accepting proof
   from a state whose replays satisfy the predicate.
+* `Turing.AlternatingQueryMachine.AcceptsFrom.exists_restrict`: bound the size of the states
+  selected by an accepting proof.
 * `Turing.AlternatingQueryMachine.accepts_iff_of_universal_eq_false`: with no universal state,
   acceptance is existential acceptance of the underlying nondeterministic query machine.
 
@@ -160,6 +162,33 @@ theorem AcceptsFrom.restrict_of_replay {s : σ} (h : M.AcceptsFrom input s)
     refine (M.acceptsFrom_restrict_iff input p).mpr ⟨hp [], ?_⟩
     simp only [hh, hu, Bool.false_eq_true, ↓reduceIte]
     exact fun b => ih b fun choices => hp (b :: choices)
+
+variable {M input} in
+/-- Any finite accepting proof has a bound for the sizes of its selected states. The bound need
+not cover states in other branches of the machine. -/
+theorem AcceptsFrom.exists_restrict {s : σ} (h : M.AcceptsFrom input s) (size : σ → ℕ) :
+    ∃ B, (M.restrict fun s => size s ≤ B).AcceptsFrom input s := by
+  suffices ∃ B, ∀ C ≥ B, (M.restrict fun s => size s ≤ C).AcceptsFrom input s by
+    obtain ⟨B, hB⟩ := this
+    exact ⟨B, hB B le_rfl⟩
+  induction h with
+  | @halt s hh ha =>
+    refine ⟨size s, fun C hC => (M.acceptsFrom_restrict_iff input _).mpr ⟨hC, ?_⟩⟩
+    simpa only [hh, ↓reduceIte] using ha
+  | @existsChoice s b hh hu _ ih =>
+    obtain ⟨B, hB⟩ := ih
+    refine ⟨max (size s) B, fun C hC =>
+      (M.acceptsFrom_restrict_iff input _).mpr ⟨(le_max_left _ _).trans hC, ?_⟩⟩
+    simp only [hh, hu, Bool.false_eq_true, ↓reduceIte]
+    exact ⟨b, hB C ((le_max_right _ _).trans hC)⟩
+  | @forallChoice s hh hu _ ih =>
+    choose B hB using ih
+    refine ⟨max (size s) (max (B false) (B true)), fun C hC =>
+      (M.acceptsFrom_restrict_iff input _).mpr ⟨(le_max_left _ _).trans hC, ?_⟩⟩
+    simp only [hh, hu, ↓reduceIte]
+    intro b
+    have hb : B b ≤ max (B false) (B true) := b.rec (le_max_left _ _) (le_max_right _ _)
+    exact hB b C (hb.trans ((le_max_right _ _).trans hC))
 
 /-- **With no universal state, alternating acceptance is nondeterministic acceptance**: if every
 state is existential, the machine accepts exactly when some finite sequence of choices reaches a

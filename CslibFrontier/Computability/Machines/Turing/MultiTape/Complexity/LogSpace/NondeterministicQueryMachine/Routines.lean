@@ -159,33 +159,31 @@ theorem exists_localRoutines {α σ : Type} {enc : α ↪ List Bool} {encS : σ 
   obtain ⟨SF, _, tmF, tF, cF, hF⟩ := makeF _ (by omega) V
   have hI₀ := fun a => (hI a).outputToWord_onTape heI
   obtain ⟨D, hD⟩ : ∃ D, D = cI + cN + cC + cF + cPN true + cPN false + m + 100 := ⟨_, rfl⟩
-  obtain ⟨L, hL_eq⟩ : ∃ L : ℕ → ℕ, ∀ A, L A = 8 * A := ⟨_, fun _ => rfl⟩
-  have hL (A : ℕ) : A ≤ L A := by rw [hL_eq]; omega
   have hscan (a : α) (s : σ) {A : ℕ} (hSA : S a ≤ A) (hs : (encS s).length ≤ A) (b : Bool)
       (j : ℕ) (hj : j ≤ (enc a).length) :
       (encPass encS (streamState (⟨s, 0, none⟩ : PassState σ)
-        (passNext (M.withChoice b)) (enc a) j)).length ≤ L A := by
-    rw [hL_eq, QueryMachine.Simulation.streamState_passNext _ _ _ hj]
+        (passNext (M.withChoice b)) (enc a) j)).length ≤ 8 * A := by
+    rw [QueryMachine.Simulation.streamState_passNext _ _ _ hj]
     exact length_passState_le (enc a) (c := 1) (by rwa [one_mul]) ((hlog a).trans hSA) hj _
   have hboundary (a : α) (s : σ) {A : ℕ} (hSA : S a ≤ A) (hs : (encS s).length ≤ A) :
-      (encPass encS ⟨s, 0, none⟩).length ≤ L A := by
+      (encPass encS ⟨s, 0, none⟩).length ≤ 8 * A := by
     simpa only [streamState_zero] using hscan a s hSA hs false 0 (Nat.zero_le _)
   -- One workspace envelope covers all framed callback arguments and all scratch tapes.
-  obtain ⟨U, hU_eq⟩ : ∃ U : ℕ → ℕ, ∀ A, U A = D * (L A + 1) := ⟨_, fun _ => rfl⟩
-  have hcallback {A c n : ℕ} (hc : c ≤ D) (hn : n + 1 ≤ 4 * (L A + 1)) :
+  obtain ⟨U, hU_eq⟩ : ∃ U : ℕ → ℕ, ∀ A, U A = D * (8 * A + 1) := ⟨_, fun _ => rfl⟩
+  have hcallback {A c n : ℕ} (hc : c ≤ D) (hn : n + 1 ≤ 4 * (8 * A + 1)) :
       c * (n + 1) ≤ 4 * U A :=
     (Nat.mul_le_mul hc hn).trans_eq (by rw [hU_eq]; ring)
-  have hframed {A c n : ℕ} (hc : c ≤ D) (hn : n ≤ L A) :
+  have hframed {A c n : ℕ} (hc : c ≤ D) (hn : n ≤ 8 * A) :
       c * (2 * n + 1 + 1) ≤ 4 * U A := hcallback hc (by omega)
-  have hsmall (A : ℕ) : m + 100 + L A ≤ U A := by
+  have hsmall (A : ℕ) : m + 100 + 8 * A ≤ U A := by
     rw [hU_eq]
-    have := Nat.mul_le_mul_right (L A + 1) (show m + 100 ≤ D by omega)
+    have := Nat.mul_le_mul_right (8 * A + 1) (show m + 100 ≤ D by omega)
     nlinarith only [this]
   obtain ⟨G, hG_eq⟩ : ∃ G, G = 1000 * (m + 5) * D * 9 := ⟨_, rfl⟩
   have hG {A k : ℕ} (hA : 1 ≤ A) (hk_le : k ≤ 1000 * (m + 5)) : k * U A ≤ G * A := by
-    have hLin : L A + 1 ≤ 9 * A := by rw [hL_eq]; omega
     rw [hU_eq, hG_eq]
-    calc k * (D * (L A + 1)) ≤ 1000 * (m + 5) * (D * (9 * A)) := by gcongr
+    calc k * (D * (8 * A + 1)) ≤ 1000 * (m + 5) * (D * (9 * A)) :=
+          Nat.mul_le_mul hk_le (Nat.mul_le_mul_left D (by omega))
       _ = 1000 * (m + 5) * D * 9 * A := by ring
   have hflag (x : Bool) : (flagWord x).length ≤ 1 := by cases x <;> simp [flagWord]
   let B (s : σ) (flag : Bool) := passTapes V C
@@ -224,8 +222,7 @@ theorem exists_localRoutines {α σ : Type} {enc : α ↪ List Bool} {encS : σ 
     refine ⟨_, ((hI₀ a).seq_eq hcont).imp (fun _ _ h => h)
       (fun _ _ _ _ _ h => by simpa [B, passTapes] using h)
       le_rfl (le_trans ?_ (hG (A := A) ((hS1 a).trans hSA) (k := 50) (by omega)))⟩
-    have hi := hcallback (A := A) (c := cI) (n := S a) (by omega)
-      (by have := hSA.trans (hL A); omega)
+    have hi := hcallback (A := A) (c := cI) (n := S a) (by omega) (by omega)
     have hc := hframed (c := cC) (by omega) hlen
     have := hsmall A
     enc_len [id_eq, encDelimited_apply] at hc hlen ⊢
@@ -238,9 +235,9 @@ theorem exists_localRoutines {α σ : Type} {enc : α ↪ List Bool} {encS : σ 
     have hSA : S a ≤ A := by dsimp only [A]; omega
     have hend : passEnd (M.withChoice b) (q (enc a).length) = q' :=
       M.passEnd_streamState (enc a) b s
-    have hq (j : ℕ) (hj : j ≤ (enc a).length) : (encPass encS (q j)).length ≤ L A :=
+    have hq (j : ℕ) (hj : j ≤ (enc a).length) : (encPass encS (q j)).length ≤ 8 * A :=
       hscan a s hSA (by dsimp only [A]; omega) false j hj
-    have hq' : (encPass encS q').length ≤ L A :=
+    have hq' : (encPass encS q').length ≤ 8 * A :=
       hboundary a s' hSA (Nat.le_add_left _ _)
     have hqn := hq (enc a).length le_rfl
     have hsm := hsmall A
@@ -258,12 +255,12 @@ theorem exists_localRoutines {α σ : Type} {enc : α ↪ List Bool} {encS : σ 
       (fun _ inp ws out _ => transformsTapes_nop _ Bool inp ws out trivial) hN
       (roundCost := fun j => 1 + tN (q j, (enc a).getD j false) +
         12 * ((encPass encS (q j)).length + (encPass encS (q (j + 1))).length + 1) + 32)
-      (sMax := m + 4 + 4 * U A) (lMax := L A)
+      (sMax := m + 4 + 4 * U A) (lMax := 8 * A)
       (fun j hj => by rw [List.getD_eq_getElem _ false hj]; exact le_rfl)
       (fun j hj => Nat.add_le_add_left (hspace hj.le _) _) hq
       (fun _ _ => by
         simp only [encBool_apply, List.length_singleton]
-        exact (hS1 a).trans (hSA.trans (hL A)))
+        exact (hS1 a).trans (hSA.trans (by omega)))
     simp only [List.flatMap_singleton'] at hloop
     have hloop' := hloop.imp (fun _ _ _ h => h) (fun _ _ _ _ _ _ _ h => h) le_rfl
       (Nat.add_le_add_right (Nat.mul_le_mul_left (2 * (m + 4)) (by omega : _ ≤ 100 * U A)) _)
