@@ -31,7 +31,7 @@ All declarations live in `namespace Cslib.Crypto.Internal` and are imported priv
 ## Main results
 
 * `Cslib.Crypto.Internal.hmacMDPhase1_preserves_goodInv`: Phase 1 preservation.
-* `Cslib.Crypto.Internal.hmacMDPhase2Step_preserves_goodInv`,
+* `Cslib.Crypto.Internal.hmacMDPhase2One_preserves_goodInv`,
   `Cslib.Crypto.Internal.hmacMDPhase2Blocks_preserves_goodInv`: Phase 2 preservation.
 * `Cslib.Crypto.Internal.hmacMDCoupledRun_good_inv_and_done`: terminal good states satisfy
   `HMACMDGoodInv` and `hmacMDConsistent`.
@@ -47,7 +47,7 @@ open Cslib Cslib.OracleComp Cslib.Probability
 
 /-- Structural invariant maintained on good executions (`bad = false`) of HMAC-MD coupling. -/
 structure HMACMDGoodInv {H B : Type} [DecidableEq H] [DecidableEq B]
-    (iv : H) (ipad opad : B) (embed : H → B) (st : HMACMDCoupledState H B) : Prop where
+    (iv : H) (ipad opad : B) (embed : H → B) (st : MDIndiffCoupledState (List B) H B) : Prop where
   /-- Recorded compression table has no duplicate inputs. -/
   table_nodup : st.table.Pairwise (fun a b => a.1 ≠ b.1)
   /-- Lazy `F`-cache has no duplicate message keys. -/
@@ -65,7 +65,7 @@ structure HMACMDGoodInv {H B : Type} [DecidableEq H] [DecidableEq B]
   tree_dom : ∀ v, (st.tree v).isSome → ∃ p ∈ st.table, p.2 = v
   /-- Every `tree` entry walks from `ivIn` in `table`. -/
   tree_walk : ∀ ivIn v blks, st.table.lookup (iv, ipad) = some ivIn →
-    st.tree v = some blks → hmacMDChainWalk st.table ivIn blks = some v
+    st.tree v = some blks → mdIndiffWalk st.table ivIn blks = some v
   /-- Every table transition from a `tree` node extends `tree`. -/
   tree_step : ∀ v blks b y, st.tree v = some blks → st.table.lookup (v, b) = some y →
     st.tree y = some (blks ++ [b])
@@ -80,13 +80,13 @@ structure HMACMDGoodInv {H B : Type} [DecidableEq H] [DecidableEq B]
 
 /-- Number of cached messages whose HMAC walk is not yet completed in `table`. -/
 @[expose] def hmacMDPending {H B : Type} [DecidableEq H] [DecidableEq B]
-    (iv : H) (ipad opad : B) (embed : H → B) (st : HMACMDCoupledState H B) : ℕ :=
+    (iv : H) (ipad opad : B) (embed : H → B) (st : MDIndiffCoupledState (List B) H B) : ℕ :=
   (st.cacheF.filter fun p => (hmacMDWalk st.table iv ipad opad embed p.1).isNone).length
 
 /-- Pointwise consistency of coupled state `st` with a fixed compression function `f`. -/
 @[expose] def hmacMDConsistent {H B : Type} [DecidableEq H] [DecidableEq B]
     (iv : H) (ipad opad : B) (embed : H → B) (f : H × B → H)
-    (st : HMACMDCoupledState H B) : Prop :=
+    (st : MDIndiffCoupledState (List B) H B) : Prop :=
   st.bad = false ∧
   HMACMDGoodInv iv ipad opad embed st ∧
   (∀ p ∈ st.table, f p.1 = p.2) ∧
@@ -116,18 +116,6 @@ theorem hmacMDLookup_eq_some_of_mem {α β : Type} [BEq α] [LawfulBEq α] {l : 
   (List.lookup_eq_some_iff_mem
     (List.nodup_iff_pairwise_ne.mpr (List.pairwise_map.mpr hnd))).mpr hp
 
-theorem hmacMDChainWalk_mono_of_sub {H B : Type} [DecidableEq H] [DecidableEq B]
-    {T₁ T₂ : List ((H × B) × H)} (hsub : ∀ e ∈ T₁, e ∈ T₂)
-    (hnd : T₂.Pairwise (fun a b => a.1 ≠ b.1))
-    {h v : H} {bs : List B} (hw : hmacMDChainWalk T₁ h bs = some v) :
-    hmacMDChainWalk T₂ h bs = some v := by
-  induction bs generalizing h with
-  | nil => exact hw
-  | cons b bs ih =>
-    simp only [hmacMDChainWalk, Option.bind_eq_some_iff] at hw ⊢
-    obtain ⟨h', hl, hrest⟩ := hw
-    exact ⟨h', hmacMDLookup_eq_some_of_mem hnd (hsub _ (List.mem_of_lookup_eq_some hl)), ih hrest⟩
-
 theorem hmacMDWalk_mono_of_sub {H B : Type} [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embed : H → B}
     {T₁ T₂ : List ((H × B) × H)} (hsub : ∀ e ∈ T₁, e ∈ T₂)
@@ -138,20 +126,9 @@ theorem hmacMDWalk_mono_of_sub {H B : Type} [DecidableEq H] [DecidableEq B]
     hmacMDLookup_eq_some_of_mem hnd (hsub _ (List.mem_of_lookup_eq_some h))
   simp only [hmacMDWalk, Option.bind_eq_some_iff] at hw ⊢
   obtain ⟨ivIn, h1, ivOut, h2, h, h3, h4⟩ := hw
-  exact ⟨ivIn, hlu h1, ivOut, hlu h2, h, hmacMDChainWalk_mono_of_sub hsub hnd h3, hlu h4⟩
+  exact ⟨ivIn, hlu h1, ivOut, hlu h2, h, mdIndiffWalk_mono_of_sub hsub hnd h3, hlu h4⟩
 
-theorem hmacMDChainWalk_eq_some_mdEval {H B : Type} [DecidableEq H] [DecidableEq B]
-    {f : H × B → H} {T : List ((H × B) × H)} (hf : ∀ p ∈ T, f p.1 = p.2)
-    {h v : H} {bs : List B} (hw : hmacMDChainWalk T h bs = some v) : mdEval f h bs = v := by
-  induction bs generalizing h with
-  | nil => exact Option.some.inj hw
-  | cons b bs ih =>
-    simp only [hmacMDChainWalk, Option.bind_eq_some_iff] at hw
-    obtain ⟨h', hl, hrest⟩ := hw
-    rw [mdEval_cons, hf _ (List.mem_of_lookup_eq_some hl)]
-    exact ih hrest
-
-theorem hmacMDWalk_eq_some_hmacMDEval {H B : Type} [DecidableEq H] [DecidableEq B]
+private theorem hmacMDWalk_eq_some_hmacMDEval {H B : Type} [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embed : H → B}
     {f : H × B → H} {T : List ((H × B) × H)} (hf : ∀ p ∈ T, f p.1 = p.2)
     {ms : List B} {v : H} (hw : hmacMDWalk T iv ipad opad embed ms = some v) :
@@ -159,45 +136,33 @@ theorem hmacMDWalk_eq_some_hmacMDEval {H B : Type} [DecidableEq H] [DecidableEq 
   simp only [hmacMDWalk, Option.bind_eq_some_iff] at hw
   obtain ⟨ivIn, h1, ivOut, h2, h, h3, h4⟩ := hw
   rw [hmacMDEval, hf _ (List.mem_of_lookup_eq_some h1), hf _ (List.mem_of_lookup_eq_some h2),
-    hmacMDChainWalk_eq_some_mdEval hf h3, hf _ (List.mem_of_lookup_eq_some h4)]
-
-private theorem hmacMDChainWalk_cons_preserve {H B : Type} [DecidableEq H] [DecidableEq B]
-    {T : List ((H × B) × H)} {p : H × B} {y : H}
-    (hp : T.lookup p = none) {h v : H} {bs : List B} (hw : hmacMDChainWalk T h bs = some v) :
-    hmacMDChainWalk ((p, y) :: T) h bs = some v := by
-  induction bs generalizing h with
-  | nil => exact hw
-  | cons b bs ih =>
-    simp only [hmacMDChainWalk, Option.bind_eq_some_iff] at hw ⊢
-    obtain ⟨h', hl, hrest⟩ := hw
-    have hne : (h, b) ≠ p := fun heq => by simp [heq, hp] at hl
-    exact ⟨h', by rw [List.lookup_cons_of_ne hne, hl], ih hrest⟩
+    mdIndiffWalk_eq_some_mdEval hf h3, hf _ (List.mem_of_lookup_eq_some h4)]
 
 theorem hmacMDGoodInv_walk_tree {H B : Type} [DecidableEq H] [DecidableEq B]
-    {iv : H} {ipad opad : B} {embed : H → B} {st : HMACMDCoupledState H B}
+    {iv : H} {ipad opad : B} {embed : H → B} {st : MDIndiffCoupledState (List B) H B}
     (hinv : HMACMDGoodInv iv ipad opad embed st) {ivIn : H}
     (hivIn : st.table.lookup (iv, ipad) = some ivIn) {blks : List B} {v : H}
-    (hw : hmacMDChainWalk st.table ivIn blks = some v) : st.tree v = some blks := by
+    (hw : mdIndiffWalk st.table ivIn blks = some v) : st.tree v = some blks := by
   induction blks using List.reverseRecOn generalizing v with
   | nil =>
     cases hw
     exact hinv.tree_ivIn ivIn hivIn
   | append_singleton a b ih =>
-    rw [hmacMDChainWalk_concat, Option.bind_eq_some_iff] at hw
+    rw [mdIndiffWalk_concat, Option.bind_eq_some_iff] at hw
     obtain ⟨u, hu, hl⟩ := hw
     exact hinv.tree_step u a b v (ih hu) hl
 
-private theorem hmacMDChainWalk_cons_not_in_tree {H B : Type} [DecidableEq H] [DecidableEq B]
-    {iv : H} {ipad opad : B} {embed : H → B} {st : HMACMDCoupledState H B}
+private theorem mdIndiffWalk_cons_not_in_tree {H B : Type} [DecidableEq H] [DecidableEq B]
+    {iv : H} {ipad opad : B} {embed : H → B} {st : MDIndiffCoupledState (List B) H B}
     (hinv : HMACMDGoodInv iv ipad opad embed st) {ivIn : H}
     (hivIn : st.table.lookup (iv, ipad) = some ivIn) {p : H × B} {y : H}
     (hp_tree : st.tree p.1 = none) (blks : List B) :
-    hmacMDChainWalk ((p, y) :: st.table) ivIn blks = hmacMDChainWalk st.table ivIn blks := by
+    mdIndiffWalk ((p, y) :: st.table) ivIn blks = mdIndiffWalk st.table ivIn blks := by
   induction blks using List.reverseRecOn with
   | nil => rfl
   | append_singleton a b ih =>
-    rw [hmacMDChainWalk_concat, hmacMDChainWalk_concat, ih]
-    cases hw : hmacMDChainWalk st.table ivIn a with
+    rw [mdIndiffWalk_concat, mdIndiffWalk_concat, ih]
+    cases hw : mdIndiffWalk st.table ivIn a with
     | none => rfl
     | some u =>
       have htu := hmacMDGoodInv_walk_tree hinv hivIn hw
@@ -209,7 +174,7 @@ private theorem hmacMDChainWalk_cons_not_in_tree {H B : Type} [DecidableEq H] [D
 private theorem hmacMDFresh_facts {H B : Type} [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embed : H → B} {embedInv : B → Option H}
     (hembedInv : ∀ b h, embedInv b = some h ↔ embed h = b)
-    {st : HMACMDCoupledState H B} (hinv : HMACMDGoodInv iv ipad opad embed st)
+    {st : MDIndiffCoupledState (List B) H B} (hinv : HMACMDGoodInv iv ipad opad embed st)
     {y : H} (hfresh : ¬hmacMDTouched iv embedInv st.table y) :
     y ≠ iv ∧ st.tree y = none ∧ (∀ b, st.table.lookup (y, b) = none) ∧
       (∀ u, st.table.lookup (u, embed y) = none) := by
@@ -232,8 +197,8 @@ private theorem hmacMDFresh_facts {H B : Type} [DecidableEq H] [DecidableEq B]
 
 /-! ### Shared table-extension walk lemmas -/
 
-theorem hmacMDTable_nodup_cons {H B : Type} [DecidableEq H] [DecidableEq B]
-    {T : List ((H × B) × H)} {p : H × B} {y : H}
+theorem hmacMDTable_nodup_cons {α β : Type} [BEq α] [LawfulBEq α]
+    {T : List (α × β)} {p : α} {y : β}
     (hp : T.lookup p = none) (hnd : T.Pairwise (fun a b => a.1 ≠ b.1)) :
     ((p, y) :: T).Pairwise (fun a b => a.1 ≠ b.1) :=
   List.pairwise_cons.mpr ⟨fun q hq => bne_iff_ne.mp (List.lookup_eq_none_iff.mp hp q hq), hnd⟩
@@ -241,7 +206,7 @@ theorem hmacMDTable_nodup_cons {H B : Type} [DecidableEq H] [DecidableEq B]
 theorem hmacMDWalk_cons_ipad_none {H B : Type} [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embed : H → B} {embedInv : B → Option H}
     (hpad : ipad ≠ opad) (hembedInv : ∀ b h, embedInv b = some h ↔ embed h = b)
-    {st : HMACMDCoupledState H B} (hinv : HMACMDGoodInv iv ipad opad embed st)
+    {st : MDIndiffCoupledState (List B) H B} (hinv : HMACMDGoodInv iv ipad opad embed st)
     {y : H} (hfresh : ¬hmacMDTouched iv embedInv st.table y) (ms : List B) :
     hmacMDWalk (((iv, ipad), y) :: st.table) iv ipad opad embed ms = none := by
   obtain ⟨hne_iv, _, hy_src, hy_blk⟩ := hmacMDFresh_facts hembedInv hinv hfresh
@@ -254,17 +219,17 @@ theorem hmacMDWalk_cons_ipad_none {H B : Type} [DecidableEq H] [DecidableEq B]
     have hne_ivOut : ivOut ≠ iv := (hinv.opad_sep ivOut hop).1
     cases ms with
     | nil =>
-      simp only [hmacMDChainWalk, Option.bind_some]
+      simp only [mdIndiffWalk, Option.bind_some]
       rw [List.lookup_cons_of_ne (fun h => hne_ivOut (congrArg Prod.fst h)), hy_blk ivOut]
     | cons b bs =>
-      simp only [hmacMDChainWalk, Option.bind_some]
+      simp only [mdIndiffWalk, Option.bind_some]
       rw [List.lookup_cons_of_ne (fun h => hne_iv (congrArg Prod.fst h)), hy_src b]
       rfl
 
 theorem hmacMDWalk_cons_opad_none {H B : Type} [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embed : H → B} {embedInv : B → Option H}
     (hembedInv : ∀ b h, embedInv b = some h ↔ embed h = b)
-    {st : HMACMDCoupledState H B} (hinv : HMACMDGoodInv iv ipad opad embed st)
+    {st : MDIndiffCoupledState (List B) H B} (hinv : HMACMDGoodInv iv ipad opad embed st)
     {y : H} (hfresh : ¬hmacMDTouched iv embedInv st.table y) (ms : List B) :
     hmacMDWalk (((iv, opad), y) :: st.table) iv ipad opad embed ms = none := by
   obtain ⟨hne_iv, _, hy_src, _⟩ := hmacMDFresh_facts hembedInv hinv hfresh
@@ -273,7 +238,7 @@ theorem hmacMDWalk_cons_opad_none {H B : Type} [DecidableEq H] [DecidableEq B]
   | none => rfl
   | some ivIn =>
     simp only [Option.bind_some]
-    cases h2 : hmacMDChainWalk (((iv, opad), y) :: st.table) ivIn ms with
+    cases h2 : mdIndiffWalk (((iv, opad), y) :: st.table) ivIn ms with
     | none => rfl
     | some h =>
       simp only [Option.bind_some]
@@ -282,7 +247,7 @@ theorem hmacMDWalk_cons_opad_none {H B : Type} [DecidableEq H] [DecidableEq B]
 theorem hmacMDWalk_cons_outer_nonleaf_eq {H B : Type} [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embed : H → B} {embedInv : B → Option H}
     (hembedInv : ∀ b h, embedInv b = some h ↔ embed h = b)
-    {st : HMACMDCoupledState H B} (hinv : HMACMDGoodInv iv ipad opad embed st)
+    {st : MDIndiffCoupledState (List B) H B} (hinv : HMACMDGoodInv iv ipad opad embed st)
     {p : H × B} {y : H} (hnip : p ≠ (iv, ipad)) (hnop : p ≠ (iv, opad))
     (hop : st.table.lookup (iv, opad) = some p.1)
     (hnone : ∀ h ms, embedInv p.2 = some h → st.tree h = some ms → False) (ms : List B) :
@@ -293,8 +258,8 @@ theorem hmacMDWalk_cons_outer_nonleaf_eq {H B : Type} [DecidableEq H] [Decidable
   cases hivIn : st.table.lookup (iv, ipad) with
   | none => rfl
   | some ivIn =>
-    simp only [hop, Option.bind_some, hmacMDChainWalk_cons_not_in_tree hinv hivIn hp_tree ms]
-    cases hcw : hmacMDChainWalk st.table ivIn ms with
+    simp only [hop, Option.bind_some, mdIndiffWalk_cons_not_in_tree hinv hivIn hp_tree ms]
+    cases hcw : mdIndiffWalk st.table ivIn ms with
     | none => rfl
     | some h =>
       have hnep : (p.1, embed h) ≠ p := fun heq =>
@@ -304,10 +269,10 @@ theorem hmacMDWalk_cons_outer_nonleaf_eq {H B : Type} [DecidableEq H] [Decidable
 
 /-! ### Preservation lemmas for each transition kind -/
 
-theorem hmacMDGoodInv_cons_ipad {H B : Type} [DecidableEq H] [DecidableEq B]
+private theorem hmacMDGoodInv_cons_ipad {H B : Type} [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embed : H → B} {embedInv : B → Option H}
     (hpad : ipad ≠ opad) (hembedInv : ∀ b h, embedInv b = some h ↔ embed h = b)
-    {st : HMACMDCoupledState H B} (hinv : HMACMDGoodInv iv ipad opad embed st)
+    {st : MDIndiffCoupledState (List B) H B} (hinv : HMACMDGoodInv iv ipad opad embed st)
     {y : H} (hp : st.table.lookup (iv, ipad) = none)
     (hfresh : ¬hmacMDTouched iv embedInv st.table y) (b' : Bool) :
     HMACMDGoodInv iv ipad opad embed
@@ -367,10 +332,10 @@ theorem hmacMDGoodInv_cons_ipad {H B : Type} [DecidableEq H] [DecidableEq B]
     hQueries_in_cache := hinv.hQueries_in_cache
   }
 
-theorem hmacMDGoodInv_cons_opad {H B : Type} [DecidableEq H] [DecidableEq B]
+private theorem hmacMDGoodInv_cons_opad {H B : Type} [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embed : H → B} {embedInv : B → Option H}
     (hpad : ipad ≠ opad) (hembedInv : ∀ b h, embedInv b = some h ↔ embed h = b)
-    {st : HMACMDCoupledState H B} (hinv : HMACMDGoodInv iv ipad opad embed st)
+    {st : MDIndiffCoupledState (List B) H B} (hinv : HMACMDGoodInv iv ipad opad embed st)
     {y : H} (hp : st.table.lookup (iv, opad) = none)
     (hfresh : ¬hmacMDTouched iv embedInv st.table y) (b' : Bool) :
     HMACMDGoodInv iv ipad opad embed
@@ -393,7 +358,7 @@ theorem hmacMDGoodInv_cons_opad {H B : Type} [DecidableEq H] [DecidableEq B]
       let ⟨q, hq, h⟩ := hinv.tree_dom v hv
       ⟨q, List.mem_cons_of_mem _ hq, h⟩
     tree_walk := fun ivIn v blks h1 h2 =>
-      hmacMDChainWalk_cons_preserve hp
+      mdIndiffWalk_cons_preserve hp
         (hinv.tree_walk ivIn v blks (by rwa [List.lookup_cons_of_ne hne_ip] at h1) h2)
     tree_step := fun v blks b w h1 h2 => by
       have hne : (v, b) ≠ (iv, opad) := fun heq => by
@@ -406,9 +371,9 @@ theorem hmacMDGoodInv_cons_opad {H B : Type} [DecidableEq H] [DecidableEq B]
     hQueries_in_cache := hinv.hQueries_in_cache
   }
 
-theorem hmacMDGoodInv_cons_nonleaf_no_tree {H B : Type} [DecidableEq H] [DecidableEq B]
+private theorem hmacMDGoodInv_cons_nonleaf_no_tree {H B : Type} [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embed : H → B}
-    {st : HMACMDCoupledState H B} (hinv : HMACMDGoodInv iv ipad opad embed st)
+    {st : MDIndiffCoupledState (List B) H B} (hinv : HMACMDGoodInv iv ipad opad embed st)
     {p : H × B} {y : H} (hp : st.table.lookup p = none)
     (hne_ip : p ≠ (iv, ipad)) (hne_op : p ≠ (iv, opad)) (hp_tree : st.tree p.1 = none)
     (hwalk_eq : ∀ ms,
@@ -429,7 +394,7 @@ theorem hmacMDGoodInv_cons_nonleaf_no_tree {H B : Type} [DecidableEq H] [Decidab
       let ⟨q, hq, h⟩ := hinv.tree_dom v hv
       ⟨q, List.mem_cons_of_mem _ hq, h⟩
     tree_walk := fun ivIn v blks h1 h2 =>
-      hmacMDChainWalk_cons_preserve hp
+      mdIndiffWalk_cons_preserve hp
         (hinv.tree_walk ivIn v blks (by rwa [List.lookup_cons_of_ne hne_ip.symm] at h1) h2)
     tree_step := fun v blks b w h1 h2 => by
       have hne : (v, b) ≠ p := fun heq => by
@@ -442,32 +407,32 @@ theorem hmacMDGoodInv_cons_nonleaf_no_tree {H B : Type} [DecidableEq H] [Decidab
     hQueries_in_cache := hinv.hQueries_in_cache
   }
 
-private theorem hmacMDUpdateTree_eq_some_iff {H B : Type} [DecidableEq H]
+private theorem mdIndiffUpdateTree_eq_some_iff {H B : Type} [DecidableEq H]
     {tree : H → Option (List B)} {p : H × B} {y : H} (hy : tree y = none)
     {v : H} {blks : List B} :
-    hmacMDUpdateTree tree p y v = some blks ↔
+    mdIndiffUpdateTree tree p y v = some blks ↔
       tree v = some blks ∨ (v = y ∧ ∃ pref, tree p.1 = some pref ∧ blks = pref ++ [p.2]) := by
-  unfold hmacMDUpdateTree
+  unfold mdIndiffUpdateTree
   cases htp : tree p.1 with
   | none => simp
   | some pref =>
     simp only [hy]
     by_cases hvy : v = y <;> simp [hvy, Function.update_of_ne, hy, eq_comm]
 
-private theorem hmacMDChainWalk_cons_inner_prefix {H B : Type} [DecidableEq H] [DecidableEq B]
+private theorem mdIndiffWalk_cons_inner_prefix {H B : Type} [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embed : H → B} {embedInv : B → Option H}
     (hembedInv : ∀ b h, embedInv b = some h ↔ embed h = b)
-    {st : HMACMDCoupledState H B} (hinv : HMACMDGoodInv iv ipad opad embed st)
+    {st : MDIndiffCoupledState (List B) H B} (hinv : HMACMDGoodInv iv ipad opad embed st)
     {ivIn : H} (hivIn : st.table.lookup (iv, ipad) = some ivIn)
     {p : H × B} {y : H} (hfresh : ¬hmacMDTouched iv embedInv st.table y)
-    {blks : List B} {v : H} (hw : hmacMDChainWalk ((p, y) :: st.table) ivIn blks = some v) :
-    hmacMDChainWalk st.table ivIn blks = some v ∨
+    {blks : List B} {v : H} (hw : mdIndiffWalk ((p, y) :: st.table) ivIn blks = some v) :
+    mdIndiffWalk st.table ivIn blks = some v ∨
       (∃ pref, st.tree p.1 = some pref ∧ blks = pref ++ [p.2] ∧ v = y) := by
   obtain ⟨_, hy_tree, hy_src, _⟩ := hmacMDFresh_facts hembedInv hinv hfresh
   induction blks using List.reverseRecOn generalizing v with
   | nil => exact Or.inl hw
   | append_singleton a b ih =>
-    rw [hmacMDChainWalk_concat, Option.bind_eq_some_iff] at hw
+    rw [mdIndiffWalk_concat, Option.bind_eq_some_iff] at hw
     obtain ⟨u, hu, hl⟩ := hw
     rcases ih hu with huold | ⟨pref, htp, rfl, rfl⟩
     · by_cases heq : (u, b) = p
@@ -476,7 +441,7 @@ private theorem hmacMDChainWalk_cons_inner_prefix {H B : Type} [DecidableEq H] [
         exact Or.inr ⟨a, hmacMDGoodInv_walk_tree hinv hivIn huold, rfl, hl.symm⟩
       · rw [List.lookup_cons_of_ne heq] at hl
         exact Or.inl (by
-          rw [hmacMDChainWalk_concat, huold]
+          rw [mdIndiffWalk_concat, huold]
           exact hl)
     · by_cases heq : (u, b) = p
       · simp [← (Prod.mk.inj heq).1, hy_tree] at htp
@@ -485,7 +450,7 @@ private theorem hmacMDChainWalk_cons_inner_prefix {H B : Type} [DecidableEq H] [
 theorem hmacMDWalk_cons_inner_eq {H B : Type} [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embed : H → B} {embedInv : B → Option H}
     (hembedInv : ∀ b h, embedInv b = some h ↔ embed h = b)
-    {st : HMACMDCoupledState H B} (hinv : HMACMDGoodInv iv ipad opad embed st)
+    {st : MDIndiffCoupledState (List B) H B} (hinv : HMACMDGoodInv iv ipad opad embed st)
     {p : H × B} {y : H} (hp : st.table.lookup p = none)
     (hne_ip : p ≠ (iv, ipad)) (hne_op : p ≠ (iv, opad))
     (hop : st.table.lookup (iv, opad) ≠ some p.1)
@@ -501,25 +466,25 @@ theorem hmacMDWalk_cons_inner_eq {H B : Type} [DecidableEq H] [DecidableEq B]
     | none => rfl
     | some ivOut =>
       have hne_out : ∀ b, (ivOut, b) ≠ p := fun b heq => hop (by rw [← (Prod.mk.inj heq).1, hivOut])
-      cases hw : hmacMDChainWalk ((p, y) :: st.table) ivIn ms with
+      cases hw : mdIndiffWalk ((p, y) :: st.table) ivIn ms with
       | none =>
-        cases hw' : hmacMDChainWalk st.table ivIn ms with
+        cases hw' : mdIndiffWalk st.table ivIn ms with
         | none => simp only [Option.bind_some, hw, hw', Option.bind_none]
-        | some h => simp [hmacMDChainWalk_cons_preserve hp hw'] at hw
+        | some h => simp [mdIndiffWalk_cons_preserve hp hw'] at hw
       | some h =>
-        rcases hmacMDChainWalk_cons_inner_prefix hembedInv hinv hivIn hfresh hw with
+        rcases mdIndiffWalk_cons_inner_prefix hembedInv hinv hivIn hfresh hw with
           hold | ⟨pref, htp, rfl, rfl⟩
         · simp only [Option.bind_some, hw, hold]
           exact List.lookup_cons_of_ne (hne_out (embed h))
         · simp only [Option.bind_some, hw]
           rw [List.lookup_cons_of_ne (hne_out (embed h)), hy_blk ivOut,
-            hmacMDChainWalk_concat, hinv.tree_walk ivIn p.1 pref hivIn htp]
+            mdIndiffWalk_concat, hinv.tree_walk ivIn p.1 pref hivIn htp]
           simp [hp]
 
-theorem hmacMDGoodInv_cons_inner {H B : Type} [DecidableEq H] [DecidableEq B]
+private theorem hmacMDGoodInv_cons_inner {H B : Type} [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embed : H → B} {embedInv : B → Option H}
     (hembedInv : ∀ b h, embedInv b = some h ↔ embed h = b)
-    {st : HMACMDCoupledState H B} (hinv : HMACMDGoodInv iv ipad opad embed st)
+    {st : MDIndiffCoupledState (List B) H B} (hinv : HMACMDGoodInv iv ipad opad embed st)
     {p : H × B} {y : H} (hp : st.table.lookup p = none)
     (hne_ip : p ≠ (iv, ipad)) (hne_op : p ≠ (iv, opad))
     (hop : st.table.lookup (iv, opad) ≠ some p.1)
@@ -527,11 +492,11 @@ theorem hmacMDGoodInv_cons_inner {H B : Type} [DecidableEq H] [DecidableEq B]
     HMACMDGoodInv iv ipad opad embed
       { st with
         table := (p, y) :: st.table
-        tree := hmacMDUpdateTree st.tree p y
+        tree := mdIndiffUpdateTree st.tree p y
         bad := b' } := by
   obtain ⟨hne_iv, hy_tree, hy_src, _⟩ := hmacMDFresh_facts hembedInv hinv hfresh
   have hwalk_eq := hmacMDWalk_cons_inner_eq hembedInv hinv hp hne_ip hne_op hop hfresh
-  have hupd := @hmacMDUpdateTree_eq_some_iff H B _ st.tree p y hy_tree
+  have hupd := @mdIndiffUpdateTree_eq_some_iff H B _ st.tree p y hy_tree
   exact {
     table_nodup := hmacMDTable_nodup_cons hp hinv.table_nodup
     cacheF_nodup := hinv.cacheF_nodup
@@ -539,7 +504,7 @@ theorem hmacMDGoodInv_cons_inner {H B : Type} [DecidableEq H] [DecidableEq B]
       hupd.mpr (Or.inl (hinv.tree_ivIn ivIn (by rwa [List.lookup_cons_of_ne hne_ip.symm] at h)))
     tree_none_of_no_ipad := fun h v => by
       have hno := hinv.tree_none_of_no_ipad (by rwa [List.lookup_cons_of_ne hne_ip.symm] at h)
-      simp [hmacMDUpdateTree, hno]
+      simp [mdIndiffUpdateTree, hno]
     tree_ne_iv := Option.eq_none_iff_forall_ne_some.mpr fun _ h =>
       (hupd.mp h).elim (by simp [hinv.tree_ne_iv]) fun ⟨heq, _⟩ => hne_iv heq.symm
     opad_sep := fun ivOut h => by
@@ -558,9 +523,9 @@ theorem hmacMDGoodInv_cons_inner {H B : Type} [DecidableEq H] [DecidableEq B]
       have h1' : st.table.lookup (iv, ipad) = some ivIn := by
         rwa [List.lookup_cons_of_ne hne_ip.symm] at h1
       rcases hupd.mp h2 with h | ⟨rfl, pref, htp, rfl⟩
-      · exact hmacMDChainWalk_cons_preserve hp (hinv.tree_walk ivIn v blks h1' h)
-      · rw [hmacMDChainWalk_concat,
-          hmacMDChainWalk_cons_preserve hp (hinv.tree_walk ivIn p.1 pref h1' htp)]
+      · exact mdIndiffWalk_cons_preserve hp (hinv.tree_walk ivIn v blks h1' h)
+      · rw [mdIndiffWalk_concat,
+          mdIndiffWalk_cons_preserve hp (hinv.tree_walk ivIn p.1 pref h1' htp)]
         simp
     tree_step := fun v blks b w htv hl => by
       have htv0 : st.tree v = some blks := by
@@ -585,7 +550,7 @@ theorem hmacMDGoodInv_cons_inner {H B : Type} [DecidableEq H] [DecidableEq B]
 private theorem hmacMDWalk_cons_leaf_other {H B : Type} [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embed : H → B} {embedInv : B → Option H}
     (hembedInv : ∀ b h, embedInv b = some h ↔ embed h = b)
-    {st : HMACMDCoupledState H B} (hinv : HMACMDGoodInv iv ipad opad embed st)
+    {st : MDIndiffCoupledState (List B) H B} (hinv : HMACMDGoodInv iv ipad opad embed st)
     {p : H × B} {ivIn h₀ : H} {ms₀ : List B} {y : H}
     (hne_ip : p ≠ (iv, ipad)) (hne_op : p ≠ (iv, opad))
     (hivIn : st.table.lookup (iv, ipad) = some ivIn)
@@ -596,8 +561,8 @@ private theorem hmacMDWalk_cons_leaf_other {H B : Type} [DecidableEq H] [Decidab
       hmacMDWalk st.table iv ipad opad embed ms' := by
   have hp_tree : st.tree p.1 = none := (hinv.opad_sep p.1 hop).2
   simp only [hmacMDWalk, List.lookup_cons_of_ne hne_ip.symm, List.lookup_cons_of_ne hne_op.symm,
-    hivIn, hop, Option.bind_some, hmacMDChainWalk_cons_not_in_tree hinv hivIn hp_tree ms']
-  cases hcw' : hmacMDChainWalk st.table ivIn ms' with
+    hivIn, hop, Option.bind_some, mdIndiffWalk_cons_not_in_tree hinv hivIn hp_tree ms']
+  cases hcw' : mdIndiffWalk st.table ivIn ms' with
   | none => rfl
   | some h' =>
     have hnep : (p.1, embed h') ≠ p := fun heq => by
@@ -609,7 +574,7 @@ private theorem hmacMDWalk_cons_leaf_other {H B : Type} [DecidableEq H] [Decidab
 theorem hmacMDGoodInv_cons_leaf {H B : Type} [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embed : H → B} {embedInv : B → Option H}
     (hembedInv : ∀ b h, embedInv b = some h ↔ embed h = b)
-    {st : HMACMDCoupledState H B} (hinv : HMACMDGoodInv iv ipad opad embed st)
+    {st : MDIndiffCoupledState (List B) H B} (hinv : HMACMDGoodInv iv ipad opad embed st)
     {p : H × B} {h₀ : H} {ms₀ : List B} {y : H} {cf' : List (List B × H)}
     (hp : st.table.lookup p = none) (hne_ip : p ≠ (iv, ipad)) (hne_op : p ≠ (iv, opad))
     (hop : st.table.lookup (iv, opad) = some p.1)
@@ -617,7 +582,8 @@ theorem hmacMDGoodInv_cons_leaf {H B : Type} [DecidableEq H] [DecidableEq B]
     (hcf_nodup : cf'.Pairwise (fun a b => a.1 ≠ b.1))
     (hcf_m : cf'.lookup ms₀ = some y)
     (hcf_other : ∀ ms', ms' ≠ ms₀ → cf'.lookup ms' = st.cacheF.lookup ms') :
-    let st' : HMACMDCoupledState H B := { st with cacheF := cf', table := (p, y) :: st.table }
+    let st' : MDIndiffCoupledState (List B) H B :=
+      { st with cacheF := cf', table := (p, y) :: st.table }
     HMACMDGoodInv iv ipad opad embed st' ∧
       hmacMDWalk st'.table iv ipad opad embed ms₀ = some y ∧
       hmacMDWalk st.table iv ipad opad embed ms₀ = none ∧
@@ -635,7 +601,7 @@ theorem hmacMDGoodInv_cons_leaf {H B : Type} [DecidableEq H] [DecidableEq B]
       Prod.mk.eta, hp]
   have hwalk_new : hmacMDWalk ((p, y) :: st.table) iv ipad opad embed ms₀ = some y := by
     simp only [hmacMDWalk, List.lookup_cons_of_ne hne_ip.symm, List.lookup_cons_of_ne hne_op.symm,
-      hivIn, hop, Option.bind_some, hmacMDChainWalk_cons_not_in_tree hinv hivIn hp_tree ms₀,
+      hivIn, hop, Option.bind_some, mdIndiffWalk_cons_not_in_tree hinv hivIn hp_tree ms₀,
       hcw, (hembedInv p.2 h₀).mp he, Prod.mk.eta, List.lookup_cons_self]
   have hwalk_other : ∀ ms', ms' ≠ ms₀ →
       hmacMDWalk ((p, y) :: st.table) iv ipad opad embed ms' =
@@ -654,7 +620,7 @@ theorem hmacMDGoodInv_cons_leaf {H B : Type} [DecidableEq H] [DecidableEq B]
       let ⟨q, hq, h⟩ := hinv.tree_dom v hv
       ⟨q, List.mem_cons_of_mem _ hq, h⟩
     tree_walk := fun v u blks h1 h2 =>
-      hmacMDChainWalk_cons_preserve hp
+      mdIndiffWalk_cons_preserve hp
         (hinv.tree_walk v u blks (by rwa [List.lookup_cons_of_ne hne_ip.symm] at h1) h2)
     tree_step := fun v blks b w h1 h2 => by
       have hne : (v, b) ≠ p := fun heq => by
@@ -683,7 +649,7 @@ theorem hmacMDGoodInv_cons_leaf {H B : Type} [DecidableEq H] [DecidableEq B]
   }
 
 theorem hmacMDPending_leaf_hit {H B : Type} [DecidableEq H] [DecidableEq B]
-    {iv : H} {ipad opad : B} {embed : H → B} {st st' : HMACMDCoupledState H B}
+    {iv : H} {ipad opad : B} {embed : H → B} {st st' : MDIndiffCoupledState (List B) H B}
     {ms₀ : List B} {y : H}
     (hcf : st'.cacheF = st.cacheF) (hnodup : st.cacheF.Pairwise (fun a b => a.1 ≠ b.1))
     (hmem : (st.cacheF.lookup ms₀).isSome)
@@ -715,8 +681,8 @@ theorem hmacMDPending_leaf_hit {H B : Type} [DecidableEq H] [DecidableEq B]
 private theorem hmacMDPhase1_preserves_goodInv_H {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embed : H → B} {embedInv : B → Option H} (ms : List B)
-    (st : HMACMDCoupledState H B) (hinv : HMACMDGoodInv iv ipad opad embed st)
-    (a : H) (st' : HMACMDCoupledState H B)
+    (st : MDIndiffCoupledState (List B) H B) (hinv : HMACMDGoodInv iv ipad opad embed st)
+    (a : H) (st' : MDIndiffCoupledState (List B) H B)
     (hmem : (a, st') ∈ (hmacMDPhase1Handler iv ipad opad embedInv (.inr (.inl ms)) st).support) :
     HMACMDGoodInv iv ipad opad embed st' := by
   unfold hmacMDPhase1Handler at hmem
@@ -733,23 +699,22 @@ private theorem hmacMDPhase1_preserves_goodInv_H {H B : Type}
     simp only [hc] at hmem
     supp_cases hmem
     exact { hinv with
-      cacheF_nodup := List.pairwise_cons.mpr
-        ⟨fun q hq => bne_iff_ne.mp (List.lookup_eq_none_iff.mp hc q hq), hinv.cacheF_nodup⟩
+      cacheF_nodup := hmacMDTable_nodup_cons hc hinv.cacheF_nodup
       completed_eq_cache := fun ms' v hw => by
-        dsimp only [hmacMDStepHMiss] at hw ⊢
+        dsimp only [mdIndiffStepHMiss] at hw ⊢
         have hne : ms' ≠ ms := fun h => by
           have hcw := hinv.completed_eq_cache ms v (h ▸ hw)
           simp [hc] at hcw
         rw [List.lookup_cons_of_ne hne]
         exact hinv.completed_eq_cache ms' v hw
       pending_in_hQueries := fun ms' hlu hn => by
-        dsimp only [hmacMDStepHMiss] at hlu hn ⊢
+        dsimp only [mdIndiffStepHMiss] at hlu hn ⊢
         by_cases hm : ms' = ms
         · exact hm ▸ List.mem_cons_self
         · rw [List.lookup_cons_of_ne hm] at hlu
           exact List.mem_cons_of_mem _ (hinv.pending_in_hQueries ms' hlu hn)
       hQueries_in_cache := fun ms' hm' => by
-        dsimp only [hmacMDStepHMiss] at hm' ⊢
+        dsimp only [mdIndiffStepHMiss] at hm' ⊢
         by_cases hm : ms' = ms
         · simp [hm]
         · rw [List.lookup_cons_of_ne hm]
@@ -759,10 +724,10 @@ theorem hmacMDPhase1_preserves_goodInv {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embed : H → B} {embedInv : B → Option H}
     (hpad : ipad ≠ opad) (hembedInv : ∀ b h, embedInv b = some h ↔ embed h = b)
-    (q : ℕ ⊕ (List B ⊕ (H × B))) (st : HMACMDCoupledState H B)
+    (q : ℕ ⊕ (List B ⊕ (H × B))) (st : MDIndiffCoupledState (List B) H B)
     (hinv : HMACMDGoodInv iv ipad opad embed st)
     (a : probOracleSpec (IndiffSpec (List B) H (H × B) H) q)
-    (st' : HMACMDCoupledState H B)
+    (st' : MDIndiffCoupledState (List B) H B)
     (hmem : (a, st') ∈ (hmacMDPhase1Handler iv ipad opad embedInv q st).support)
     (hs' : st'.bad = false) : HMACMDGoodInv iv ipad opad embed st' := by
   have hfr_of {y : H} (hb : (st.bad || hmacMDTouchedBool iv embedInv st.table y) = false) :
@@ -789,18 +754,17 @@ theorem hmacMDPhase1_preserves_goodInv {H B : Type}
     · exact (hmacMDGoodInv_cons_leaf hembedInv hinv hl hnip hnop hop he ht
         hinv.cacheF_nodup hc (fun _ _ => rfl)).1
     · exact (hmacMDGoodInv_cons_leaf hembedInv hinv hl hnip hnop hop he ht
-        (List.pairwise_cons.mpr
-          ⟨fun q hq => bne_iff_ne.mp (List.lookup_eq_none_iff.mp hc q hq), hinv.cacheF_nodup⟩)
+        (hmacMDTable_nodup_cons hc hinv.cacheF_nodup)
         (by simp) (fun _ hne => List.lookup_cons_of_ne hne)).1
     · exact hmacMDGoodInv_cons_inner hembedInv hinv hl hnip hnop hop (hfr_of hs') _
 
-theorem hmacMDPhase2P_cacheF_eq {H B : Type}
+private theorem hmacMDPhase2P_cacheF_eq {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embedInv : B → Option H}
-    {st : HMACMDCoupledState H B}
+    {st : MDIndiffCoupledState (List B) H B}
     {p : H × B} (hno_leaf : ∀ h ms, st.table.lookup (iv, opad) = some p.1 →
       embedInv p.2 = some h → st.tree h = some ms → (st.cacheF.lookup ms).isSome)
-    {y : H × HMACMDCoupledState H B}
+    {y : H × MDIndiffCoupledState (List B) H B}
     (hy : y ∈ (hmacMDPhase1Handler iv ipad opad embedInv (.inr (.inr p)) st).support) :
     y.2.cacheF = st.cacheF := by
   rcases hmacMDPhase1_P_support_cases hy with
@@ -824,14 +788,14 @@ theorem hmacMDPhase2Blocks_preserves_goodInv {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embed : H → B} {embedInv : B → Option H}
     (hpad : ipad ≠ opad) (hembedInv : ∀ b h, embedInv b = some h ↔ embed h = b)
-    {ivIn h : H} {suf : List B} {st : HMACMDCoupledState H B}
+    {ivIn h : H} {suf : List B} {st : MDIndiffCoupledState (List B) H B}
     (hinv : HMACMDGoodInv iv ipad opad embed st)
     (hivIn : st.table.lookup (iv, ipad) = some ivIn) (htr : (st.tree h).isSome)
-    {x : H × HMACMDCoupledState H B}
+    {x : H × MDIndiffCoupledState (List B) H B}
     (hx : x ∈ ((hmacMDPhase2Blocks iv ipad opad embedInv h suf).run st).support)
     (hxbad : x.2.bad = false) :
     HMACMDGoodInv iv ipad opad embed x.2 ∧
-      hmacMDChainWalk x.2.table h suf = some x.1 ∧ x.2.cacheF = st.cacheF := by
+      mdIndiffWalk x.2.table h suf = some x.1 ∧ x.2.cacheF = st.cacheF := by
   induction suf generalizing h st with
   | nil =>
     supp_cases hx [hmacMDPhase2Blocks, StateT.run_pure]
@@ -855,22 +819,22 @@ theorem hmacMDPhase2Blocks_preserves_goodInv {H B : Type}
     have hivIn1 : y.2.table.lookup (iv, ipad) = some ivIn :=
       hmacMDLookup_eq_some_of_mem hyinv.table_nodup (hsub1 _ (List.mem_of_lookup_eq_some hivIn))
     have htr_y : y.2.tree y.1 = some (blks ++ [b]) := by
-      have hw1 := hmacMDChainWalk_mono_of_sub hsub1 hyinv.table_nodup
+      have hw1 := mdIndiffWalk_mono_of_sub hsub1 hyinv.table_nodup
         (hinv.tree_walk ivIn h blks hivIn hblks)
       exact hyinv.tree_step h blks b y.1 (hmacMDGoodInv_walk_tree hyinv hivIn1 hw1) hlu1
     obtain ⟨hxinv, hxwalk, hxcf⟩ := ih hyinv hivIn1 (by simp [htr_y]) hy2
     have hsub2 := (hmacMDPhase2Blocks_grow iv ipad opad embedInv y.1 bs y.2 x hy2).2.2.1
     have hlu2 : x.2.table.lookup (h, b) = some y.1 :=
       hmacMDLookup_eq_some_of_mem hxinv.table_nodup (hsub2 _ hmem1)
-    exact ⟨hxinv, by simp [hmacMDChainWalk, hlu2, hxwalk], hxcf.trans hcf1⟩
+    exact ⟨hxinv, by simp [mdIndiffWalk, hlu2, hxwalk], hxcf.trans hcf1⟩
 
 theorem hmacMDPhase2One_preserves_goodInv {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embed : H → B} {embedInv : B → Option H}
     (hpad : ipad ≠ opad) (hembedInv : ∀ b h, embedInv b = some h ↔ embed h = b)
-    {ms : List B} {st : HMACMDCoupledState H B}
+    {ms : List B} {st : MDIndiffCoupledState (List B) H B}
     (hinv : HMACMDGoodInv iv ipad opad embed st) (hmc : (st.cacheF.lookup ms).isSome)
-    {x : H × HMACMDCoupledState H B}
+    {x : H × MDIndiffCoupledState (List B) H B}
     (hx : x ∈ ((hmacMDPhase2One iv ipad opad embed embedInv ms).run st).support)
     (hxbad : x.2.bad = false) :
     HMACMDGoodInv iv ipad opad embed x.2 ∧
@@ -925,16 +889,16 @@ theorem hmacMDPhase2One_preserves_goodInv {H B : Type}
     have h4 := hmacMDLookup_eq_some_of_mem hinv4.table_nodup
       (hmacMDPhase1_P_mem_table iv ipad opad embedInv (y2.1, embed y3.1) y3.2 hy4)
     simp only [hmacMDWalk, h1, h2, Option.bind_some,
-      hmacMDChainWalk_mono_of_sub hsub4 hinv4.table_nodup hcw3, h4]
+      mdIndiffWalk_mono_of_sub hsub4 hinv4.table_nodup hcw3, h4]
   exact ⟨hinv4, by simp [hdone], hcf4.trans (hcf3.trans (hcf2.trans hcf1))⟩
 
-theorem hmacMDPhase2All_preserves_goodInv {H B : Type}
+private theorem hmacMDPhase2All_preserves_goodInv {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embed : H → B} {embedInv : B → Option H}
     (hpad : ipad ≠ opad) (hembedInv : ∀ b h, embedInv b = some h ↔ embed h = b)
-    (mss : List (List B)) (st : HMACMDCoupledState H B)
+    (mss : List (List B)) (st : MDIndiffCoupledState (List B) H B)
     (hinv : HMACMDGoodInv iv ipad opad embed st) (hmc : ∀ ms ∈ mss, (st.cacheF.lookup ms).isSome)
-    {x : Unit × HMACMDCoupledState H B}
+    {x : Unit × MDIndiffCoupledState (List B) H B}
     (hx : x ∈ ((hmacMDPhase2All iv ipad opad embed embedInv mss).run st).support)
     (hxbad : x.2.bad = false) :
     HMACMDGoodInv iv ipad opad embed x.2 ∧
@@ -964,7 +928,7 @@ theorem hmacMDCoupledRun_good_inv_and_done {H B : Type}
     {iv : H} {ipad opad : B} {embed : H → B} {embedInv : B → Option H}
     (hpad : ipad ≠ opad) (hembedInv : ∀ b h, embedInv b = some h ↔ embed h = b)
     (D : IndiffDistinguisher (List B) H (H × B) H)
-    {b : Bool} {st : HMACMDCoupledState H B}
+    {b : Bool} {st : MDIndiffCoupledState (List B) H B}
     (hmem : (b, st) ∈ (hmacMDCoupledRun iv ipad opad embed embedInv D).support)
     (hbad : st.bad = false) :
     HMACMDGoodInv iv ipad opad embed st ∧

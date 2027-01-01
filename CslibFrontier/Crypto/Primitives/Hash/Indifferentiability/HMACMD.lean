@@ -12,7 +12,6 @@ import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.HMACMDWeight
 
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Probability.PMF.UniformExtend
-import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Single-Compression HMAC-MD Indifferentiability
@@ -90,46 +89,33 @@ theorem indiffAdvantage_hmacMD_le {H B : Type}
     indiffAdvantage (hmacMDConstruction iv ipad opad embed) (indiffEagerUniformFunc (H × B) H)
       (indiffLazyUniformRO (List B) H) (simHMACMD iv ipad opad embedInv) D ≤
       3 * (Q : ℝ) ^ 2 / (2 * Fintype.card H) := by
-  let pCoupled := hmacMDCoupledRun iv ipad opad embed embedInv D
-  let C := hmacMDConstruction iv ipad opad embed
-  let μ := PMF.uniformOfFintype (H × B → H)
-  let bad : HMACMDCoupledState H B → Prop := fun s => s.bad = true
-  let agrees : (H × B → H) → HMACMDCoupledState H B → Prop := fun f s => ∀ p ∈ s.table, f p.1 = p.2
-  let w : HMACMDCoupledState H B → ℝ≥0∞ := fun s => (Fintype.card H : ℝ≥0∞) ^ s.table.length
-  rw [indiffAdvantage_eq, indiffEagerUniformFunc, indiffRealGame_eagerOracle]
-  have hdom (b : Bool) : pCoupled.toOuterMeasure {x | x.1 = b ∧ ¬bad x.2} ≤
-      (μ.bind fun f => indiffRealFixed C f D) b := by
-    refine toOuterMeasure_good_le_of_weighted μ (fun f => indiffRealFixed C f D) pCoupled
-      bad agrees w b
-      (fun s hsupp hgood => by
-        have hinv := (hmacMDCoupledRun_good_inv_and_done hpad hembedInv D hsupp
-          (Bool.eq_false_iff.mpr hgood)).1
-        rw [toOuterMeasure_uniformOfFintype_forall_mem s.table hinv.table_nodup,
-          ENNReal.mul_inv_cancel (pow_ne_zero _ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
-            (ENNReal.pow_ne_top (ENNReal.natCast_ne_top _))])
-      fun f => le_trans ?_ (hmacMDCoupled_weighted_init hpad hembedInv D f b)
-    unfold weightedSupportSum
-    rw [tsum_prod', tsum_eq_single b]
-    · refine tsum_le_tsum fun s => ?_
-      by_cases hsupp : (b, s) ∈ pCoupled.support
-      · have hcons := fun hfb => (hmacMDCoupledRun_good_inv_and_done hpad hembedInv D hsupp hfb).2 f
-        split_ifs with h1 h2
-        · exact le_rfl
-        · exact absurd ⟨rfl, hcons (Bool.eq_false_iff.mpr h1.1) h1.2⟩ h2
-        · exact zero_le
-        · exact zero_le
-      · rw [(PMF.apply_eq_zero_iff _ _).mpr hsupp]; simp
-    · intro c hc; exact tsum_eq_zero_iff.mpr fun s => by simp [hc]
-  have hdiff := abs_sub_le_of_good_le _ _ pCoupled bad
-    (hmacMDCoupledRun_map_fst iv ipad opad embed embedInv D) hdom
-  have hbad : pCoupled.toOuterMeasure {x | bad x.2} ≤
+  have hbad : (hmacMDCoupledRun iv ipad opad embed embedInv D).toOuterMeasure {x | x.2.bad = true} ≤
       ((3 * Q ^ 2 : ℕ) : ℝ≥0∞) * ((2 * Fintype.card H : ℕ) : ℝ≥0∞)⁻¹ := by
     simpa only [Nat.cast_mul, Nat.cast_ofNat] using
       hmacMDCoupledRun_bad_le iv ipad opad embed embedInv hQ
   have hc0 : ((2 * Fintype.card H : ℕ) : ℝ≥0∞) ≠ 0 :=
     Nat.cast_ne_zero.mpr (by have := Fintype.card_pos (α := H); omega)
-  ennreal_to_real at hbad; push_cast at hbad; rw [← div_eq_mul_inv] at hbad
-  exact hdiff.trans hbad
+  have hB : (((3 * Q ^ 2 : ℕ) : ℝ≥0∞) * ((2 * Fintype.card H : ℕ) : ℝ≥0∞)⁻¹) ≠ ⊤ :=
+    ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (ENNReal.inv_ne_top.mpr hc0)
+  have h := indiffAdvantage_le_of_coupled_bound (hmacMDConstruction iv ipad opad embed)
+    (PMF.uniformOfFintype (H × B → H)) (fun f p => f p)
+    (indiffLazyUniformRO (List B) H) (simHMACMD iv ipad opad embedInv) D
+    (hmacMDCoupledRun iv ipad opad embed embedInv D) (fun s => s.bad = true)
+    (fun f s => ∀ p ∈ s.table, f p.1 = p.2)
+    (fun f s => hmacMDConsistent iv ipad opad embed f s)
+    (fun s => (Fintype.card H : ℝ≥0∞) ^ s.table.length) hB
+    (hmacMDCoupledRun_map_fst iv ipad opad embed embedInv D)
+    (fun _ s hsupp hgood => by
+      have hinv := (hmacMDCoupledRun_good_inv_and_done hpad hembedInv D hsupp
+        (Bool.eq_false_iff.mpr hgood)).1
+      rw [toOuterMeasure_uniformOfFintype_forall_mem s.table hinv.table_nodup,
+        ENNReal.mul_inv_cancel (pow_ne_zero _ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
+          (ENNReal.pow_ne_top (ENNReal.natCast_ne_top _))])
+    (fun _ s f hsupp hgood =>
+      (hmacMDCoupledRun_good_inv_and_done hpad hembedInv D hsupp (Bool.eq_false_iff.mpr hgood)).2 f)
+    (hmacMDCoupled_weighted_init hpad hembedInv D) hbad
+  simpa [indiffEagerUniformFunc, ENNReal.toReal_mul, ENNReal.toReal_inv, div_eq_mul_inv,
+    mul_assoc] using h
 
 /-- Query-budget corollary of `indiffAdvantage_hmacMD_le`: for any distinguisher `D` making at most
 `qH` hash queries of at most `L` blocks each and at most `qF` compression queries
@@ -146,9 +132,9 @@ theorem indiffAdvantage_hmacMD_budget_le {H B : Type}
     (hembedInv : ∀ b h, embedInv b = some h ↔ embed h = b)
     (D : IndiffDistinguisher (List B) H (H × B) H)
     (qH L qF : ℕ)
-    (hH : D.CostBounded hmacMDCountH qH)
+    (hH : D.CostBounded indiffCountH qH)
     (hLen : ProbOracleComp.QueriesSatisfy (hmacMDPayloadLenLe L) D)
-    (hF : D.CostBounded hmacMDCountP qF) :
+    (hF : D.CostBounded indiffCountP qF) :
     indiffAdvantage (hmacMDConstruction iv ipad opad embed) (indiffEagerUniformFunc (H × B) H)
       (indiffLazyUniformRO (List B) H) (simHMACMD iv ipad opad embedInv) D ≤
       3 * ((qH * (L + 3) + qF : ℕ) : ℝ) ^ 2 / (2 * Fintype.card H) := by
@@ -158,10 +144,10 @@ theorem indiffAdvantage_hmacMD_budget_le {H B : Type}
       | .inl _, _ | .inr (.inr _), _ => Nat.zero_le _
       | .inr (.inl ms), hlen => by
         change ms.length ≤ L at hlen
-        simpa [hmacMDCountH] using Nat.add_le_add_right hlen 3
+        simpa [indiffCountH] using Nat.add_le_add_right hlen 3
   have hQ : D.CostBounded hmacMDCost (qH * (L + 3) + qF) :=
     (hcostH.add hF).of_le fun q => by
-      rcases q with _ | (_ | _) <;> simp [hmacMDCost, hmacMDCountP]
+      rcases q with _ | (_ | _) <;> simp [hmacMDCost, indiffCountP]
   exact indiffAdvantage_hmacMD_le iv ipad opad hpad embed embedInv hembedInv D
     (qH * (L + 3) + qF) hQ
 
@@ -184,52 +170,56 @@ private example :
 
 private def witnessDistP :
     ProbOracleComp (IndiffSpec (List WitnessB) WitnessH (WitnessH × WitnessB) WitnessH) Bool := do
-  let _ ← indiffQueryP (HQuery := List WitnessB) (HDigest := WitnessH)
+  let h ← indiffQueryP (HQuery := List WitnessB) (HDigest := WitnessH)
     ((0 : WitnessH), (Sum.inr false : WitnessB))
-  return true
+  return decide (h = 0)
 
 private def witnessDistH :
     ProbOracleComp (IndiffSpec (List WitnessB) WitnessH (WitnessH × WitnessB) WitnessH) Bool := do
-  let _ ← indiffQueryH (PQuery := WitnessH × WitnessB) (PResp := WitnessH) ([] : List WitnessB)
-  return true
+  let h ← indiffQueryH (PQuery := WitnessH × WitnessB) (PResp := WitnessH) ([] : List WitnessB)
+  return decide (h = 0)
 
 private example :
     indiffAdvantage (hmacMDConstruction (0 : WitnessH) (Sum.inr false) (Sum.inr true) Sum.inl)
       (indiffEagerUniformFunc (WitnessH × WitnessB) WitnessH)
       (indiffLazyUniformRO (List WitnessB) WitnessH)
       (simHMACMD (0 : WitnessH) (Sum.inr false) (Sum.inr true) witnessEmbedInv)
-      witnessDistP ≤ 3 * (1 : ℝ) ^ 2 / (2 * Fintype.card WitnessH) := by
+      witnessDistP ≤ 3 / 32 := by
   have hQ : IndiffDistinguisher.CostBounded
       (hmacMDCost (H := WitnessH) (B := WitnessB)) witnessDistP 1 := by
     unfold witnessDistP indiffQueryP IndiffDistinguisher.CostBounded
     exact ((ProbOracleComp.isCostBounded_query (spec := IndiffSpec (List WitnessB) WitnessH
       (WitnessH × WitnessB) WitnessH) hmacMDCost
-      (Sum.inr (0, Sum.inr false))).mono (m := 1) le_rfl).bind fun _ => .pure true 0
-  simpa only [Nat.cast_one] using
-    indiffAdvantage_hmacMD_le 0 (Sum.inr false) (Sum.inr true) (by decide)
-      Sum.inl witnessEmbedInv witnessEmbedInv_spec witnessDistP 1 hQ
+      (Sum.inr (0, Sum.inr false))).mono (m := 1) le_rfl).bind fun h =>
+        .pure (decide (h = 0)) 0
+  refine (indiffAdvantage_hmacMD_le 0 (Sum.inr false) (Sum.inr true) (by decide)
+    Sum.inl witnessEmbedInv witnessEmbedInv_spec witnessDistP 1 hQ).trans_eq ?_
+  norm_num
 
 private example :
     indiffAdvantage (hmacMDConstruction (0 : WitnessH) (Sum.inr false) (Sum.inr true) Sum.inl)
       (indiffEagerUniformFunc (WitnessH × WitnessB) WitnessH)
       (indiffLazyUniformRO (List WitnessB) WitnessH)
       (simHMACMD (0 : WitnessH) (Sum.inr false) (Sum.inr true) witnessEmbedInv)
-      witnessDistH ≤ 3 * ((1 * (0 + 3) + 0 : ℕ) : ℝ) ^ 2 / (2 * Fintype.card WitnessH) := by
-  have hH : IndiffDistinguisher.CostBounded hmacMDCountH witnessDistH 1 := by
+      witnessDistH ≤ 27 / 32 := by
+  have hH : IndiffDistinguisher.CostBounded indiffCountH witnessDistH 1 := by
     unfold witnessDistH indiffQueryH IndiffDistinguisher.CostBounded
     exact ((ProbOracleComp.isCostBounded_query (spec := IndiffSpec (List WitnessB) WitnessH
-      (WitnessH × WitnessB) WitnessH) hmacMDCountH
-      (Sum.inl ([] : List WitnessB))).mono (m := 1) le_rfl).bind fun _ => .pure true 0
+      (WitnessH × WitnessB) WitnessH) indiffCountH
+      (Sum.inl ([] : List WitnessB))).mono (m := 1) le_rfl).bind fun h =>
+        .pure (decide (h = 0)) 0
   have hLen : ProbOracleComp.QueriesSatisfy (hmacMDPayloadLenLe 0) witnessDistH := by
     unfold witnessDistH indiffQueryH
     exact OracleComp.QueriesSatisfy.liftBind_iff.mpr
       ⟨by simp [hmacMDPayloadLenLe], fun _ => OracleComp.QueriesSatisfy.pure _⟩
-  have hF : IndiffDistinguisher.CostBounded hmacMDCountP witnessDistH 0 := by
+  have hF : IndiffDistinguisher.CostBounded indiffCountP witnessDistH 0 := by
     unfold witnessDistH indiffQueryH IndiffDistinguisher.CostBounded
     exact ((ProbOracleComp.isCostBounded_query (spec := IndiffSpec (List WitnessB) WitnessH
-      (WitnessH × WitnessB) WitnessH) hmacMDCountP
-      (Sum.inl ([] : List WitnessB))).mono (m := 0) le_rfl).bind fun _ => .pure true 0
-  exact indiffAdvantage_hmacMD_budget_le 0 (Sum.inr false) (Sum.inr true) (by decide)
-    Sum.inl witnessEmbedInv witnessEmbedInv_spec witnessDistH 1 0 0 hH hLen hF
+      (WitnessH × WitnessB) WitnessH) indiffCountP
+      (Sum.inl ([] : List WitnessB))).mono (m := 0) le_rfl).bind fun h =>
+        .pure (decide (h = 0)) 0
+  refine (indiffAdvantage_hmacMD_budget_le 0 (Sum.inr false) (Sum.inr true) (by decide)
+    Sum.inl witnessEmbedInv witnessEmbedInv_spec witnessDistH 1 0 0 hH hLen hF).trans_eq ?_
+  norm_num
 
 end Cslib.Crypto

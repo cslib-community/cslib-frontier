@@ -30,12 +30,12 @@ are imported privately by `CslibFrontier.Crypto.Primitives.Hash.Indifferentiabil
 
 ## Main definitions
 
-* `Cslib.Crypto.Internal.hmacMDChainWalk`, `Cslib.Crypto.Internal.hmacMDWalk`: partial table walks.
+* `Cslib.Crypto.Internal.hmacMDWalk`: partial HMAC table walk (reusing `mdIndiffWalk`).
 * `Cslib.Crypto.Internal.hmacMDTouched`, `Cslib.Crypto.Internal.hmacMDTouchedBool`: touched
   chaining values (base `iv`, recorded sources, outputs, and decoded input blocks).
-* `Cslib.Crypto.Internal.HMACMDCoupledState`, `Cslib.Crypto.Internal.hmacMDPhase1Handler`,
+* `Cslib.Crypto.Internal.hmacMDPhase1Handler`,
   `Cslib.Crypto.Internal.hmacMDPhase2All`, `Cslib.Crypto.Internal.hmacMDCoupledRun`: two-phase
-  coupled execution.
+  coupled execution (reusing `MDIndiffCoupledState`).
 
 ## Main results
 
@@ -52,35 +52,12 @@ open scoped ENNReal
 
 /-! ### Partial table walks and touched chaining values -/
 
-/-- Follow a sequence of inner compression calls along recorded table `T` from chaining value
-`h`. -/
-@[expose] def hmacMDChainWalk {H B : Type} [DecidableEq H] [DecidableEq B]
-    (T : List ((H × B) × H)) : H → List B → Option H
-  | h, [] => some h
-  | h, b :: bs => (T.lookup (h, b)).bind fun h' => hmacMDChainWalk T h' bs
-
-theorem hmacMDChainWalk_append {H B : Type} [DecidableEq H] [DecidableEq B]
-    (T : List ((H × B) × H)) (h : H) (a b : List B) :
-    hmacMDChainWalk T h (a ++ b) = (hmacMDChainWalk T h a).bind fun h' => hmacMDChainWalk T h' b :=
-  by
-  induction a generalizing h with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [List.cons_append, hmacMDChainWalk]
-    cases T.lookup (h, x) <;> simp [ih]
-
-theorem hmacMDChainWalk_concat {H B : Type} [DecidableEq H] [DecidableEq B]
-    (T : List ((H × B) × H)) (h : H) (a : List B) (b : B) :
-    hmacMDChainWalk T h (a ++ [b]) = (hmacMDChainWalk T h a).bind fun h' => T.lookup (h', b) := by
-  rw [hmacMDChainWalk_append]
-  cases hmacMDChainWalk T h a <;> simp [hmacMDChainWalk]
-
 /-- Follow a complete HMAC-style evaluation along recorded table `T`. -/
 @[expose] def hmacMDWalk {H B : Type} [DecidableEq H] [DecidableEq B]
     (T : List ((H × B) × H)) (iv : H) (ipad opad : B) (embed : H → B) (ms : List B) : Option H :=
   (T.lookup (iv, ipad)).bind fun ivIn =>
     (T.lookup (iv, opad)).bind fun ivOut =>
-      (hmacMDChainWalk T ivIn ms).bind fun h => T.lookup (ivOut, embed h)
+      (mdIndiffWalk T ivIn ms).bind fun h => T.lookup (ivOut, embed h)
 
 /-- Chaining values already touched by `iv` or by any source, output, or `embedInv`-decoded block
 in `T`. Including decoded blocks ensures a fresh `ivIn` cannot accidentally match a guessed outer
@@ -137,36 +114,14 @@ private theorem toOuterMeasure_uniformOfFintype_hmacMDTouched_le {H B β : Type}
 
 /-! ### Coupled state, transition helpers, and two-phase execution -/
 
-/-- Two-phase coupled state for single-compression HMAC-MD indifferentiability. -/
-structure HMACMDCoupledState (H B : Type) where
-  /-- Lazy cache for the ideal random oracle `F`. -/
-  cacheF : List (List B × H)
-  /-- Messages queried by `D` to `H`, completed in Phase 2. -/
-  hQueries : List (List B)
-  /-- Recorded compression input-output pairs `((h, b), h')`. -/
-  table : List ((H × B) × H)
-  /-- Partial inner path map assigning block paths to chaining values reachable from `ivIn`. -/
-  tree : H → Option (List B)
-  /-- Collision bad-event flag. -/
-  bad : Bool
-
 /-- Initial coupled state with empty table, cache, and inner tree. -/
-@[expose] def hmacMDCoupledInit {H B : Type} : HMACMDCoupledState H B :=
+@[expose] def hmacMDCoupledInit {H B : Type} : MDIndiffCoupledState (List B) H B :=
   ⟨[], [], [], fun _ => none, false⟩
-
-/-- Coupled state update after an uncached `H(ms)` query returning `z`. -/
-@[expose] def hmacMDStepHMiss {H B : Type} (st : HMACMDCoupledState H B) (ms : List B) (z : H) :
-    HMACMDCoupledState H B :=
-  { st with cacheF := (ms, z) :: st.cacheF, hQueries := ms :: st.hQueries }
-
-/-- Coupled state update on a fresh outer leaf call `p` decoding to uncached `ms`. -/
-@[expose] def hmacMDStepLeafMiss {H B : Type} (st : HMACMDCoupledState H B)
-    (p : H × B) (ms : List B) (y : H) : HMACMDCoupledState H B :=
-  { st with cacheF := (ms, y) :: st.cacheF, table := (p, y) :: st.table }
 
 /-- Coupled state update on a fresh `(iv, ipad)` call returning `y`. -/
 @[expose] def hmacMDStepIpad {H B : Type} [DecidableEq H] (iv : H) (embedInv : B → Option H)
-    (st : HMACMDCoupledState H B) (p : H × B) (y : H) : HMACMDCoupledState H B :=
+    (st : MDIndiffCoupledState (List B) H B) (p : H × B) (y : H) :
+    MDIndiffCoupledState (List B) H B :=
   { st with
     table := (p, y) :: st.table
     tree := hmacMDInitTree st.tree y
@@ -174,17 +129,19 @@ structure HMACMDCoupledState (H B : Type) where
 
 /-- Coupled state update on a fresh `(iv, opad)` or non-leaf outer call returning `y`. -/
 @[expose] def hmacMDStepNonLeaf {H B : Type} [DecidableEq H] (iv : H) (embedInv : B → Option H)
-    (st : HMACMDCoupledState H B) (p : H × B) (y : H) : HMACMDCoupledState H B :=
+    (st : MDIndiffCoupledState (List B) H B) (p : H × B) (y : H) :
+    MDIndiffCoupledState (List B) H B :=
   { st with
     table := (p, y) :: st.table
     bad := st.bad || hmacMDTouchedBool iv embedInv st.table y }
 
 /-- Coupled state update on a fresh inner or unrelated call returning `y`. -/
 @[expose] def hmacMDStepInner {H B : Type} [DecidableEq H] (iv : H) (embedInv : B → Option H)
-    (st : HMACMDCoupledState H B) (p : H × B) (y : H) : HMACMDCoupledState H B :=
+    (st : MDIndiffCoupledState (List B) H B) (p : H × B) (y : H) :
+    MDIndiffCoupledState (List B) H B :=
   { st with
     table := (p, y) :: st.table
-    tree := hmacMDUpdateTree st.tree p y
+    tree := mdIndiffUpdateTree st.tree p y
     bad := st.bad || hmacMDTouchedBool iv embedInv st.table y }
 
 /-- Phase 1 coupled handler for single-compression HMAC-MD indifferentiability. -/
@@ -192,12 +149,13 @@ structure HMACMDCoupledState (H B : Type) where
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     (iv : H) (ipad opad : B) (embedInv : B → Option H) :
     (q : ℕ ⊕ (List B ⊕ (H × B))) →
-      StateT (HMACMDCoupledState H B) PMF (probOracleSpec (IndiffSpec (List B) H (H × B) H) q)
+      StateT (MDIndiffCoupledState (List B) H B) PMF
+        (probOracleSpec (IndiffSpec (List B) H (H × B) H) q)
   | .inl n => StateT.lift (ProbComp.unifOracle n)
   | .inr (.inl ms) => fun st =>
       match st.cacheF.lookup ms with
       | some z => PMF.pure (z, { st with hQueries := ms :: st.hQueries })
-      | none => (PMF.uniformOfFintype H).map fun z => (z, hmacMDStepHMiss st ms z)
+      | none => (PMF.uniformOfFintype H).map fun z => (z, mdIndiffStepHMiss st ms z)
   | .inr (.inr p) => fun st =>
       match st.table.lookup p with
       | some y => PMF.pure (y, st)
@@ -213,7 +171,7 @@ structure HMACMDCoupledState (H B : Type) where
             | some ms =>
               match st.cacheF.lookup ms with
               | some y => PMF.pure (y, { st with table := (p, y) :: st.table })
-              | none => (PMF.uniformOfFintype H).map fun y => (y, hmacMDStepLeafMiss st p ms y)
+              | none => (PMF.uniformOfFintype H).map fun y => (y, mdIndiffStepLeafMiss st p ms y)
             | none => (PMF.uniformOfFintype H).map fun y =>
                 (y, hmacMDStepNonLeaf iv embedInv st p y)
           | none => (PMF.uniformOfFintype H).map fun y =>
@@ -225,7 +183,7 @@ structure HMACMDCoupledState (H B : Type) where
 @[expose] noncomputable def hmacMDPhase2Blocks {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     (iv : H) (ipad opad : B) (embedInv : B → Option H) :
-    H → List B → StateT (HMACMDCoupledState H B) PMF H
+    H → List B → StateT (MDIndiffCoupledState (List B) H B) PMF H
   | h, [] => pure h
   | h, b :: bs => do
     let h' ← hmacMDPhase1Handler iv ipad opad embedInv (.inr (.inr (h, b)))
@@ -247,7 +205,7 @@ private theorem hmacMDPhase2Blocks_eq_foldlM {H B : Type}
 @[expose] noncomputable def hmacMDPhase2One {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     (iv : H) (ipad opad : B) (embed : H → B) (embedInv : B → Option H)
-    (ms : List B) : StateT (HMACMDCoupledState H B) PMF H := do
+    (ms : List B) : StateT (MDIndiffCoupledState (List B) H B) PMF H := do
   let ivIn ← hmacMDPhase1Handler iv ipad opad embedInv (.inr (.inr (iv, ipad)))
   let ivOut ← hmacMDPhase1Handler iv ipad opad embedInv (.inr (.inr (iv, opad)))
   let h ← hmacMDPhase2Blocks iv ipad opad embedInv ivIn ms
@@ -257,7 +215,7 @@ private theorem hmacMDPhase2Blocks_eq_foldlM {H B : Type}
 @[expose] noncomputable def hmacMDPhase2All {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     (iv : H) (ipad opad : B) (embed : H → B) (embedInv : B → Option H) :
-    List (List B) → StateT (HMACMDCoupledState H B) PMF Unit
+    List (List B) → StateT (MDIndiffCoupledState (List B) H B) PMF Unit
   | [] => pure ()
   | ms :: mss => do
     let _ ← hmacMDPhase2One iv ipad opad embed embedInv ms
@@ -266,7 +224,7 @@ private theorem hmacMDPhase2Blocks_eq_foldlM {H B : Type}
 private theorem hmacMDPhase2All_eq_foldlM {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     (iv : H) (ipad opad : B) (embed : H → B) (embedInv : B → Option H)
-    (mss : List (List B)) (st : HMACMDCoupledState H B) :
+    (mss : List (List B)) (st : MDIndiffCoupledState (List B) H B) :
     (hmacMDPhase2All iv ipad opad embed embedInv mss).run st =
       (mss.foldlM (fun _ ms =>
         (fun _ : H => ()) <$> hmacMDPhase2One iv ipad opad embed embedInv ms) ()).run st := by
@@ -280,8 +238,8 @@ private theorem hmacMDPhase2All_eq_foldlM {H B : Type}
 @[expose] noncomputable def hmacMDCoupledFrom {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     (iv : H) (ipad opad : B) (embed : H → B) (embedInv : B → Option H)
-    (D : IndiffDistinguisher (List B) H (H × B) H) (st : HMACMDCoupledState H B) :
-    PMF (Bool × HMACMDCoupledState H B) :=
+    (D : IndiffDistinguisher (List B) H (H × B) H) (st : MDIndiffCoupledState (List B) H B) :
+    PMF (Bool × MDIndiffCoupledState (List B) H B) :=
   ((interpret (hmacMDPhase1Handler iv ipad opad embedInv) D).run st).bind fun (out, st₁) =>
     ((hmacMDPhase2All iv ipad opad embed embedInv st₁.hQueries).run st₁).map
       fun (_, st₂) => (out, st₂)
@@ -290,7 +248,8 @@ private theorem hmacMDPhase2All_eq_foldlM {H B : Type}
 @[expose] noncomputable def hmacMDCoupledRun {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     (iv : H) (ipad opad : B) (embed : H → B) (embedInv : B → Option H)
-    (D : IndiffDistinguisher (List B) H (H × B) H) : PMF (Bool × HMACMDCoupledState H B) :=
+    (D : IndiffDistinguisher (List B) H (H × B) H) :
+    PMF (Bool × MDIndiffCoupledState (List B) H B) :=
   hmacMDCoupledFrom iv ipad opad embed embedInv D hmacMDCoupledInit
 
 /-! ### Phase 1 branch classification and ideal marginal -/
@@ -298,7 +257,7 @@ private theorem hmacMDPhase2All_eq_foldlM {H B : Type}
 theorem hmacMDPhase1_P_support_cases {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embedInv : B → Option H} {p : H × B}
-    {st : HMACMDCoupledState H B} {a : H} {st' : HMACMDCoupledState H B}
+    {st : MDIndiffCoupledState (List B) H B} {a : H} {st' : MDIndiffCoupledState (List B) H B}
     (hmem : (a, st') ∈ (hmacMDPhase1Handler iv ipad opad embedInv (.inr (.inr p)) st).support) :
     (st.table.lookup p = some a ∧ st' = st) ∨
     (st.table.lookup p = none ∧ p = (iv, ipad) ∧ st' = hmacMDStepIpad iv embedInv st p a) ∨
@@ -314,7 +273,7 @@ theorem hmacMDPhase1_P_support_cases {H B : Type}
     (st.table.lookup p = none ∧ p ≠ (iv, ipad) ∧ p ≠ (iv, opad) ∧
       st.table.lookup (iv, opad) = some p.1 ∧
       ∃ h ms, embedInv p.2 = some h ∧ st.tree h = some ms ∧ st.cacheF.lookup ms = none ∧
-        st' = hmacMDStepLeafMiss st p ms a) ∨
+        st' = mdIndiffStepLeafMiss st p ms a) ∨
     (st.table.lookup p = none ∧ p ≠ (iv, ipad) ∧ p ≠ (iv, opad) ∧
       st.table.lookup (iv, opad) ≠ some p.1 ∧ st' = hmacMDStepInner iv embedInv st p a) := by
   unfold hmacMDPhase1Handler at hmem
@@ -374,10 +333,10 @@ theorem hmacMDPhase1_P_support_cases {H B : Type}
 private theorem hmacMDPhase1_map_state_P {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     (iv : H) (ipad opad : B) (embedInv : B → Option H) (p : H × B)
-    (st : HMACMDCoupledState H B) :
+    (st : MDIndiffCoupledState (List B) H B) :
     (hmacMDPhase1Handler iv ipad opad embedInv (.inr (.inr p)) st).map
         (fun x => (x.1, (RandomOracle.ofList x.2.cacheF,
-          HMACMDSimState.mk x.2.table x.2.tree))) =
+          MDIndiffSimState.mk x.2.table x.2.tree))) =
       ((interpret (sumHandler (fun n => StateT.lift (ProbComp.unifOracle n))
         (RandomOracle.answer (fun _ => PMF.uniformOfFintype H)))
         ((simHMACMD iv ipad opad embedInv).sim p ⟨st.table, st.tree⟩)).run
@@ -418,7 +377,7 @@ private theorem hmacMDPhase1_map_state_P {H B : Type}
                 dsimp only [StateT.run]
                 rw [RandomOracle.answer_of_none (fun _ => PMF.uniformOfFintype H)
                   (RandomOracle.ofList st.cacheF) ms hc]
-                simp only [hmacMDStepLeafMiss, pmf_norm]
+                simp only [mdIndiffStepLeafMiss, pmf_norm]
                 congr 1 with y : 1
                 exact Prod.ext rfl (Prod.ext (RandomOracle.ofList_cons st.cacheF ms y) rfl)
         · simp only [hop, ↓reduceIte, hmacMDStepInner, interp_norm, ProbComp.eval_uniform, pmf_norm]
@@ -430,13 +389,13 @@ private theorem hmacMDPhase1_map_state {H B : Type}
     (D : IndiffDistinguisher (List B) H (H × B) H) :
     ((interpret (hmacMDPhase1Handler iv ipad opad embedInv) D).run hmacMDCoupledInit).map
         (fun (a, st) => (a, (RandomOracle.ofList st.cacheF,
-          HMACMDSimState.mk st.table st.tree))) =
+          MDIndiffSimState.mk st.table st.tree))) =
       (interpret (indiffIdealHandler (indiffLazyUniformRO (List B) H)
         (simHMACMD iv ipad opad embedInv)) D).run
           (fun _ => none, (simHMACMD iv ipad opad embedInv).init) := by
   refine run_interpret_map_state _ _
-    (fun st : HMACMDCoupledState H B =>
-      (RandomOracle.ofList st.cacheF, HMACMDSimState.mk st.table st.tree))
+    (fun st : MDIndiffCoupledState (List B) H B =>
+      (RandomOracle.ofList st.cacheF, MDIndiffSimState.mk st.table st.tree))
     (fun q st => ?_) D hmacMDCoupledInit
   rcases q with n | (ms | p)
   · simp only [hmacMDPhase1Handler, indiffIdealHandler, sumHandler, StateT.lift, PMF.map,
@@ -453,7 +412,7 @@ private theorem hmacMDPhase1_map_state {H B : Type}
     | none =>
       rw [RandomOracle.answer_of_none (fun _ => PMF.uniformOfFintype H)
         (RandomOracle.ofList st.cacheF) ms hc]
-      simp only [hmacMDStepHMiss, pmf_norm]
+      simp only [mdIndiffStepHMiss, pmf_norm]
       congr 1 with z : 1
       exact Prod.ext rfl (Prod.ext (RandomOracle.ofList_cons st.cacheF ms z) rfl)
   · exact hmacMDPhase1_map_state_P iv ipad opad embedInv p st
@@ -492,11 +451,11 @@ private theorem touched_mul_le_scaled (t c : ℕ) :
 private theorem hmacMDPhase1_P_bad {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     (iv : H) (ipad opad : B) (embedInv : B → Option H) (p : H × B)
-    (st : HMACMDCoupledState H B) (hs : st.bad = false) :
+    (st : MDIndiffCoupledState (List B) H B) (hs : st.bad = false) :
     (hmacMDPhase1Handler iv ipad opad embedInv (.inr (.inr p)) st).toOuterMeasure
         {x | x.2.bad = true} ≤
       (2 * st.table.length + 1 : ℕ) * ((3 : ℝ≥0∞) * (2 * Fintype.card H : ℝ≥0∞)⁻¹) := by
-  have hstep_le (F : H → HMACMDCoupledState H B)
+  have hstep_le (F : H → MDIndiffCoupledState (List B) H B)
       (hF : ∀ y, (F y).bad = true → hmacMDTouched iv embedInv st.table y) :
       ((PMF.uniformOfFintype H).map fun y => (y, F y)).toOuterMeasure {x | x.2.bad = true} ≤
         (2 * st.table.length + 1 : ℕ) * ((3 : ℝ≥0∞) * (2 * Fintype.card H : ℝ≥0∞)⁻¹) := by
@@ -524,10 +483,10 @@ private theorem hmacMDPhase1_P_bad {H B : Type}
           · simp [hs, PMF.toOuterMeasure_pure_apply]
           · rename_i ms _ _ _
             rw [PMF.toOuterMeasure_map_apply]
-            have hpre : (fun y : H => (y, hmacMDStepLeafMiss st p ms y)) ⁻¹'
+            have hpre : (fun y : H => (y, mdIndiffStepLeafMiss st p ms y)) ⁻¹'
                 {x | x.2.bad = true} = ∅ := by
               ext y
-              simp [hmacMDStepLeafMiss, hs]
+              simp [mdIndiffStepLeafMiss, hs]
             simp [hpre]
         · exact hstep_le _ fun y hy => (hmacMDTouchedBool_eq_true_iff ..).mp (by
             simpa [hmacMDStepNonLeaf, hs] using hy)
@@ -536,10 +495,10 @@ private theorem hmacMDPhase1_P_bad {H B : Type}
     · exact hstep_le _ fun y hy => (hmacMDTouchedBool_eq_true_iff ..).mp (by
         simpa [hmacMDStepInner, hs] using hy)
 
-theorem hmacMDPhase1_P_grow {H B : Type}
+private theorem hmacMDPhase1_P_grow {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     (iv : H) (ipad opad : B) (embedInv : B → Option H) (p : H × B)
-    (st : HMACMDCoupledState H B) {x : H × HMACMDCoupledState H B}
+    (st : MDIndiffCoupledState (List B) H B) {x : H × MDIndiffCoupledState (List B) H B}
     (hx : x ∈ (hmacMDPhase1Handler iv ipad opad embedInv (.inr (.inr p)) st).support) :
     x.2.table.length ≤ st.table.length + 1 ∧ x.2.hQueries = st.hQueries := by
   rcases x with ⟨a, st'⟩
@@ -547,14 +506,14 @@ theorem hmacMDPhase1_P_grow {H B : Type}
     ⟨_, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ |
     ⟨_, _, _, _, _, _, _, _, _, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, rfl⟩ |
     ⟨_, _, _, _, rfl⟩ <;>
-    simp [hmacMDStepIpad, hmacMDStepNonLeaf, hmacMDStepLeafMiss, hmacMDStepInner]
+    simp [hmacMDStepIpad, hmacMDStepNonLeaf, mdIndiffStepLeafMiss, hmacMDStepInner]
 
 theorem hmacMDPhase1_step_mono {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     (iv : H) (ipad opad : B) (embedInv : B → Option H)
-    (q : ℕ ⊕ (List B ⊕ (H × B))) (st : HMACMDCoupledState H B)
+    (q : ℕ ⊕ (List B ⊕ (H × B))) (st : MDIndiffCoupledState (List B) H B)
     (a : probOracleSpec (IndiffSpec (List B) H (H × B) H) q)
-    (st' : HMACMDCoupledState H B)
+    (st' : MDIndiffCoupledState (List B) H B)
     (hp : (a, st') ∈ (hmacMDPhase1Handler iv ipad opad embedInv q st).support) :
     (st.bad = true → st'.bad = true) ∧
       (∀ e ∈ st.table, e ∈ st'.table) ∧ (∀ e ∈ st.cacheF, e ∈ st'.cacheF) := by
@@ -586,7 +545,7 @@ theorem hmacMDPhase1_step_mono {H B : Type}
 theorem hmacMDPhase1_P_mem_table {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     (iv : H) (ipad opad : B) (embedInv : B → Option H) (p : H × B)
-    (st : HMACMDCoupledState H B) {x : H × HMACMDCoupledState H B}
+    (st : MDIndiffCoupledState (List B) H B) {x : H × MDIndiffCoupledState (List B) H B}
     (hx : x ∈ (hmacMDPhase1Handler iv ipad opad embedInv (.inr (.inr p)) st).support) :
     (p, x.1) ∈ x.2.table := by
   rcases x with ⟨a, st'⟩
@@ -605,7 +564,7 @@ theorem hmacMDPhase1_P_mem_table {H B : Type}
 theorem hmacMDPhase2Blocks_grow {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     (iv : H) (ipad opad : B) (embedInv : B → Option H) (h : H) (bs : List B)
-    (st : HMACMDCoupledState H B) (x : H × HMACMDCoupledState H B)
+    (st : MDIndiffCoupledState (List B) H B) (x : H × MDIndiffCoupledState (List B) H B)
     (hx : x ∈ ((hmacMDPhase2Blocks iv ipad opad embedInv h bs).run st).support) :
     x.2.table.length ≤ st.table.length + bs.length ∧
       (st.bad = true → x.2.bad = true) ∧
@@ -629,7 +588,8 @@ theorem hmacMDPhase2Blocks_grow {H B : Type}
 theorem hmacMDPhase2One_grow {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     (iv : H) (ipad opad : B) (embed : H → B) (embedInv : B → Option H)
-    (ms : List B) (st : HMACMDCoupledState H B) (x : H × HMACMDCoupledState H B)
+    (ms : List B) (st : MDIndiffCoupledState (List B) H B)
+    (x : H × MDIndiffCoupledState (List B) H B)
     (hx : x ∈ ((hmacMDPhase2One iv ipad opad embed embedInv ms).run st).support) :
     x.2.table.length ≤ st.table.length + (ms.length + 3) ∧
       (st.bad = true → x.2.bad = true) ∧
@@ -653,7 +613,8 @@ theorem hmacMDPhase2One_grow {H B : Type}
 theorem hmacMDPhase2All_mono {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     (iv : H) (ipad opad : B) (embed : H → B) (embedInv : B → Option H)
-    (mss : List (List B)) (st : HMACMDCoupledState H B) (x : Unit × HMACMDCoupledState H B)
+    (mss : List (List B)) (st : MDIndiffCoupledState (List B) H B)
+    (x : Unit × MDIndiffCoupledState (List B) H B)
     (hx : x ∈ ((hmacMDPhase2All iv ipad opad embed embedInv mss).run st).support) :
     (st.bad = true → x.2.bad = true) ∧
       (∀ e ∈ st.table, e ∈ x.2.table) ∧
@@ -673,19 +634,20 @@ theorem hmacMDPhase2All_mono {H B : Type}
 private theorem hmacMDPhase2One_bad_le {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     (iv : H) (ipad opad : B) (embed : H → B) (embedInv : B → Option H)
-    (ms : List B) (st : HMACMDCoupledState H B) (hs : st.bad = false) :
+    (ms : List B) (st : MDIndiffCoupledState (List B) H B) (hs : st.bad = false) :
     let δ : ℝ≥0∞ := (3 : ℝ≥0∞) * (2 * Fintype.card H : ℝ≥0∞)⁻¹
     ((hmacMDPhase2One iv ipad opad embed embedInv ms).run st).toOuterMeasure {x | x.2.bad = true} ≤
       ((ms.length + 3) * (2 * st.table.length + (ms.length + 3)) : ℕ) * δ := by
   simp only [hmacMDPhase2One, StateT.run_bind, PMF.monad_bind_eq_bind]
   dsimp only [StateT.run]
   set δ : ℝ≥0∞ := (3 : ℝ≥0∞) * (2 * Fintype.card H : ℝ≥0∞)⁻¹
-  have hP (p : H × B) (t : HMACMDCoupledState H B) (ht : t.bad = false) :
+  have hP (p : H × B) (t : MDIndiffCoupledState (List B) H B) (ht : t.bad = false) :
       (hmacMDPhase1Handler iv ipad opad embedInv (.inr (.inr p)) t).toOuterMeasure
         {x | x.2.bad = true} ≤ (1 * (2 * t.table.length + 1) : ℕ) * δ := by
     simpa only [one_mul] using hmacMDPhase1_P_bad iv ipad opad embedInv p t ht
-  have hbind {p : PMF (H × HMACMDCoupledState H B)}
-      {k : H × HMACMDCoupledState H B → PMF (H × HMACMDCoupledState H B)} {a b t : ℕ}
+  have hbind {p : PMF (H × MDIndiffCoupledState (List B) H B)}
+      {k : H × MDIndiffCoupledState (List B) H B →
+        PMF (H × MDIndiffCoupledState (List B) H B)} {a b t : ℕ}
       (hp : p.toOuterMeasure {x | x.2.bad = true} ≤ (a * (2 * t + a) : ℕ) * δ)
       (hgrow : ∀ y ∈ p.support, y.2.table.length ≤ t + a)
       (hk : ∀ y ∈ p.support, y.2.bad = false →
@@ -700,7 +662,7 @@ private theorem hmacMDPhase2One_bad_le {H B : Type}
       ((add_le_add hp le_rfl).trans_eq ?_)
     rw [← add_mul, ← Nat.cast_add]
     exact congrArg (fun n : ℕ => (n : ℝ≥0∞) * δ) (by ring)
-  have hstep_blocks (ivIn : H) (t : HMACMDCoupledState H B) (ht : t.bad = false) :
+  have hstep_blocks (ivIn : H) (t : MDIndiffCoupledState (List B) H B) (ht : t.bad = false) :
       (hmacMDPhase2Blocks iv ipad opad embedInv ivIn ms t).toOuterMeasure
         {x | x.2.bad = true} ≤ (ms.length * (2 * t.table.length + ms.length) : ℕ) * δ := by
     change ((hmacMDPhase2Blocks iv ipad opad embedInv ivIn ms).run t).toOuterMeasure _ ≤ _
@@ -724,7 +686,7 @@ private theorem hmacMDPhase2One_bad_le {H B : Type}
 private theorem hmacMDPhase2All_bad_le {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     (iv : H) (ipad opad : B) (embed : H → B) (embedInv : B → Option H)
-    (mss : List (List B)) (st : HMACMDCoupledState H B) (hs : st.bad = false) :
+    (mss : List (List B)) (st : MDIndiffCoupledState (List B) H B) (hs : st.bad = false) :
     ((hmacMDPhase2All iv ipad opad embed embedInv mss).run st).toOuterMeasure {x | x.2.bad = true} ≤
       ((mss.map fun ms => ms.length + 3).sum *
         (2 * st.table.length + (mss.map fun ms => ms.length + 3).sum) : ℕ) *
@@ -774,10 +736,10 @@ theorem hmacMDCoupledRun_bad_le {H B : Type}
     | some _ => simp [hs, PMF.toOuterMeasure_pure_apply]
     | none =>
       rw [PMF.toOuterMeasure_map_apply]
-      have hpre : (fun z : H => (z, hmacMDStepHMiss st ms z)) ⁻¹'
+      have hpre : (fun z : H => (z, mdIndiffStepHMiss st ms z)) ⁻¹'
           {x | x.2.bad = true} = ∅ := by
         ext z
-        simp [hmacMDStepHMiss, hs]
+        simp [mdIndiffStepHMiss, hs]
       simp [hpre]
   · intro ms st _ y hy
     unfold hmacMDPhase1Handler at hy

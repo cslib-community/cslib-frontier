@@ -46,10 +46,9 @@ Dodis, Ristenpart, Steinberger, and Tessaro on domain-separated Merkle-Damgard v
 
 * `Cslib.Crypto.hmacMDConstruction`: oracle single-compression HMAC-style construction.
 * `Cslib.Crypto.hmacMDEval`: deterministic evaluator for a fixed compression function.
-* `Cslib.Crypto.HMACMDSimState`, `Cslib.Crypto.simHMACMD`: explicit tree-tracking simulator.
+* `Cslib.Crypto.simHMACMD`: explicit tree-tracking simulator (reusing `MDIndiffSimState`).
 * `Cslib.Crypto.hmacMDCost`: compression-call cost model (`H(ms) |-> ms.length + 3`, `P |-> 1`).
-* `Cslib.Crypto.hmacMDCountH`, `Cslib.Crypto.hmacMDCountP`, `Cslib.Crypto.hmacMDPayloadLenLe`:
-  hash/primitive query counters and message block-length predicate.
+* `Cslib.Crypto.hmacMDPayloadLenLe`: message block-length predicate.
 
 ## Main results
 
@@ -76,16 +75,6 @@ namespace Internal
   match tree y with
   | some _ => tree
   | none => Function.update tree y (some [])
-
-/-- Extend the inner path tree along `(p, y)` when `p.1` is in the tree and `y` is unmapped. -/
-@[expose] def hmacMDUpdateTree {H B : Type} [DecidableEq H]
-    (tree : H → Option (List B)) (p : H × B) (y : H) : H → Option (List B) :=
-  match tree p.1 with
-  | some pref =>
-    match tree y with
-    | some _ => tree
-    | none => Function.update tree y (some (pref ++ [p.2]))
-  | none => tree
 
 end Internal
 
@@ -115,15 +104,6 @@ theorem interpret_hmacMDConstruction_pure {H B : Type} (f : H × B → H) (iv : 
       PMF.pure (hmacMDEval f iv ipad opad embed ms) := by
   simp only [hmacMDConstruction, hmacMDEval, interp_norm, pmf_norm, interpret_mdIter_pure]
 
-/-- State of the tree-tracking simulator `simHMACMD`: recorded compression table `table` and
-partial inner path map `tree` assigning block sequences to chaining values reachable from
-`ivIn = table.lookup (iv, ipad)`. -/
-structure HMACMDSimState (H B : Type) where
-  /-- Recorded compression input-output pairs. -/
-  table : List ((H × B) × H)
-  /-- Path label for each inner chaining value reachable from `ivIn`. -/
-  tree : H → Option (List B)
-
 /-- Explicit tree-tracking simulator (`noncomputable`, with no computational runtime bound) for
 single-compression HMAC-style Merkle-Damgard:
 * `(iv, ipad)` roots the inner tree at a fresh uniform value;
@@ -134,7 +114,7 @@ single-compression HMAC-style Merkle-Damgard:
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     (iv : H) (ipad opad : B) (embedInv : B → Option H) :
     IndiffSimulator (List B) H (H × B) H where
-  State := HMACMDSimState H B
+  State := MDIndiffSimState H B
   init := ⟨[], fun _ => none⟩
   sim p st :=
     match st.table.lookup p with
@@ -161,7 +141,7 @@ single-compression HMAC-style Merkle-Damgard:
           pure (y, ⟨(p, y) :: st.table, st.tree⟩)
       else do
         let y ← ProbOracleComp.sample (ProbComp.uniform H)
-        pure (y, ⟨(p, y) :: st.table, Internal.hmacMDUpdateTree st.tree p y⟩)
+        pure (y, ⟨(p, y) :: st.table, mdIndiffUpdateTree st.tree p y⟩)
 
 /-- `simHMACMD` makes at most `1` ideal-functionality `F`-query per `P`-call, ignoring private
 coin draws (with no computational runtime bound). -/
@@ -169,12 +149,12 @@ theorem simHMACMD_queryBounded {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     (iv : H) (ipad opad : B) (embedInv : B → Option H) :
     (simHMACMD iv ipad opad embedInv).QueryBounded 1 := by
-  have hsample (s : H → HMACMDSimState H B) :
+  have hsample (s : H → MDIndiffSimState H B) :
       ProbOracleComp.IsQueryBounded (spec := fun _ : List B => H)
         (ProbOracleComp.sample (ProbComp.uniform H) >>= fun y => pure (y, s y)) 1 :=
     ((ProbOracleComp.IsQueryBounded.sample (spec := fun _ : List B => H)
       (ProbComp.uniform H)).bind fun y => .pure (y, s y) 0).mono (by decide)
-  intro p (st : HMACMDSimState H B)
+  intro p (st : MDIndiffSimState H B)
   dsimp only [simHMACMD]
   split
   · exact .pure _ 1
@@ -194,17 +174,6 @@ costs `ms.length + 3` compression calls (`(iv, ipad)`, `(iv, opad)`, `ms`, and `
 and each `P(h, b)` call costs `1`. -/
 @[expose] def hmacMDCost {H B : Type} : List B ⊕ (H × B) → ℕ
   | .inl ms => ms.length + 3
-  | .inr _ => 1
-
-/-- Cost function counting hash queries (`H`) in an HMAC-MD indifferentiability distinguisher. -/
-@[expose] def hmacMDCountH {HQuery PQuery : Type} : HQuery ⊕ PQuery → ℕ
-  | .inl _ => 1
-  | .inr _ => 0
-
-/-- Cost function counting primitive queries (`P`) in an HMAC-MD indifferentiability
-distinguisher. -/
-@[expose] def hmacMDCountP {HQuery PQuery : Type} : HQuery ⊕ PQuery → ℕ
-  | .inl _ => 0
   | .inr _ => 1
 
 /-- Query predicate bounding the block length of every hash query `ms : List B` by `L`. -/

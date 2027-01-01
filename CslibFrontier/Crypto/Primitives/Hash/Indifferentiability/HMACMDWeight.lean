@@ -26,16 +26,18 @@ privately by `CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.HMACMD`.
   two-phase coupled execution `Internal.hmacMDCoupledRun`.
 -/
 
+public section
+
 namespace Cslib.Crypto.Internal
 
 open Cslib Cslib.OracleComp Cslib.Probability Cslib.Probability.PMF
 open scoped ENNReal
 
-theorem hmacMDWeighted_P_step_uniform {H B : Type}
+private theorem hmacMDWeighted_P_step_uniform {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embed : H → B} {embedInv : B → Option H}
-    (f : H × B → H) (p : H × B) (st : HMACMDCoupledState H B) (R : ℝ≥0∞)
-    (g : H × HMACMDCoupledState H B → ℝ≥0∞) {F : H → HMACMDCoupledState H B}
+    (f : H × B → H) (p : H × B) (st : MDIndiffCoupledState (List B) H B) (R : ℝ≥0∞)
+    (g : H × MDIndiffCoupledState (List B) H B → ℝ≥0∞) {F : H → MDIndiffCoupledState (List B) H B}
     (heq : hmacMDPhase1Handler iv ipad opad embedInv (.inr (.inr p)) st =
       (PMF.uniformOfFintype H).map fun v => (v, F v))
     (hg : ∀ y ∈ (hmacMDPhase1Handler iv ipad opad embedInv (.inr (.inr p)) st).support,
@@ -53,8 +55,8 @@ theorem hmacMDWeighted_P_step_uniform {H B : Type}
   have hs1 := hg (f p, F (f p)) (heq ▸ by simp) hq.1 hq.2
   rwa [hcons_eq hq.1, pow_succ, ← mul_assoc] at hs1
 
-theorem hmacMDWeighted_P_step_nonleaf_eq {H B : Type} [DecidableEq H] [DecidableEq B]
-    {iv : H} {ipad opad : B} {embed : H → B} {st st' : HMACMDCoupledState H B}
+private theorem hmacMDWeighted_P_step_nonleaf_eq {H B : Type} [DecidableEq H] [DecidableEq B]
+    {iv : H} {ipad opad : B} {embed : H → B} {st st' : MDIndiffCoupledState (List B) H B}
     (hcf : st'.cacheF = st.cacheF) (hlen : st'.table.length = st.table.length + 1)
     (hwalk : ∀ ms, hmacMDWalk st'.table iv ipad opad embed ms =
       hmacMDWalk st.table iv ipad opad embed ms) :
@@ -71,11 +73,11 @@ private theorem hmacMDWeighted_P_step_outer {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embed : H → B} {embedInv : B → Option H}
     (hembedInv : ∀ b h, embedInv b = some h ↔ embed h = b)
-    (f : H × B → H) (p : H × B) (st : HMACMDCoupledState H B)
+    (f : H × B → H) (p : H × B) (st : MDIndiffCoupledState (List B) H B)
     (hc : hmacMDConsistent iv ipad opad embed f st)
     (hlu : st.table.lookup p = none) (hnip : p ≠ (iv, ipad)) (hnop : p ≠ (iv, opad))
     (hop : st.table.lookup (iv, opad) = some p.1) (R : ℝ≥0∞)
-    (g : H × HMACMDCoupledState H B → ℝ≥0∞)
+    (g : H × MDIndiffCoupledState (List B) H B → ℝ≥0∞)
     (hg : ∀ y ∈ (hmacMDPhase1Handler iv ipad opad embedInv (.inr (.inr p)) st).support,
       hmacMDConsistent iv ipad opad embed f y.2 → y.1 = f p →
       g y ≤ R * (Fintype.card H : ℝ≥0∞) ^
@@ -120,32 +122,31 @@ private theorem hmacMDWeighted_P_step_outer {H B : Type}
           exact hg _ (heq ▸ by simp) h.1 h.2
         · exact zero_le
       | none =>
-        refine hmacMDWeighted_P_step_uniform (F := fun v => hmacMDStepLeafMiss st p ms₀ v)
+        refine hmacMDWeighted_P_step_uniform (F := fun v => mdIndiffStepLeafMiss st p ms₀ v)
           f p st R g (by simp [hmacMDPhase1Handler, hlu, hnip, hnop, hop, he, htr, hcm]) hg
           fun _ => ?_
         have hnd : ((ms₀, f p) :: st.cacheF).Pairwise (fun a b => a.1 ≠ b.1) :=
-          List.pairwise_cons.mpr
-            ⟨fun q hq => bne_iff_ne.mp (List.lookup_eq_none_iff.mp hcm q hq), hc.2.1.cacheF_nodup⟩
+          hmacMDTable_nodup_cons hcm hc.2.1.cacheF_nodup
         have hleaf := hmacMDGoodInv_cons_leaf hembedInv hc.2.1 hlu hnip hnop hop he htr
           (y := f p) (cf' := (ms₀, f p) :: st.cacheF) hnd (by simp)
           (fun _ hne => List.lookup_cons_of_ne hne)
-        have hp : hmacMDPending iv ipad opad embed (hmacMDStepLeafMiss st p ms₀ (f p)) =
+        have hp : hmacMDPending iv ipad opad embed (mdIndiffStepLeafMiss st p ms₀ (f p)) =
             hmacMDPending iv ipad opad embed st := by
-          unfold hmacMDPending hmacMDStepLeafMiss
+          unfold hmacMDPending mdIndiffStepLeafMiss
           simp only [List.filter_cons, hleaf.2.1, Option.isNone_some,
             Bool.false_eq_true, ↓reduceIte]
           exact congrArg List.length (List.filter_congr fun q hq => by
             rw [hleaf.2.2.2 q.1 (Ne.symm (bne_iff_ne.mp (List.lookup_eq_none_iff.mp hcm q hq)))])
-        rw [hp, show (hmacMDStepLeafMiss st p ms₀ (f p)).table.length = st.table.length + 1
+        rw [hp, show (mdIndiffStepLeafMiss st p ms₀ (f p)).table.length = st.table.length + 1
           from rfl, Nat.add_right_comm]
 
-theorem hmacMDWeighted_P_step {H B : Type}
+private theorem hmacMDWeighted_P_step {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embed : H → B} {embedInv : B → Option H}
     (hpad : ipad ≠ opad) (hembedInv : ∀ b h, embedInv b = some h ↔ embed h = b)
-    (f : H × B → H) (p : H × B) (st : HMACMDCoupledState H B)
+    (f : H × B → H) (p : H × B) (st : MDIndiffCoupledState (List B) H B)
     (hc : hmacMDConsistent iv ipad opad embed f st) (R : ℝ≥0∞)
-    (g : H × HMACMDCoupledState H B → ℝ≥0∞)
+    (g : H × MDIndiffCoupledState (List B) H B → ℝ≥0∞)
     (hg : ∀ y ∈ (hmacMDPhase1Handler iv ipad opad embedInv (.inr (.inr p)) st).support,
       hmacMDConsistent iv ipad opad embed f y.2 → y.1 = f p →
       g y ≤ R * (Fintype.card H : ℝ≥0∞) ^
@@ -193,12 +194,12 @@ theorem hmacMDWeighted_P_step {H B : Type}
           exact hmacMDWeighted_P_step_nonleaf_eq rfl (by simp [hmacMDStepInner])
             (hmacMDWalk_cons_inner_eq hembedInv hc.2.1 hlu hnip hnop hop (hfr_of hc'.1))
 
-theorem hmacMDWeighted_H_step {H B : Type}
+private theorem hmacMDWeighted_H_step {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embed : H → B} {embedInv : B → Option H}
-    (f : H × B → H) (ms : List B) (st : HMACMDCoupledState H B)
+    (f : H × B → H) (ms : List B) (st : MDIndiffCoupledState (List B) H B)
     (hc : hmacMDConsistent iv ipad opad embed f st) (R : ℝ≥0∞)
-    (g : H × HMACMDCoupledState H B → ℝ≥0∞)
+    (g : H × MDIndiffCoupledState (List B) H B → ℝ≥0∞)
     (hg : ∀ y ∈ (hmacMDPhase1Handler iv ipad opad embedInv (.inr (.inl ms)) st).support,
       hmacMDConsistent iv ipad opad embed f y.2 → y.1 = hmacMDEval f iv ipad opad embed ms →
       g y ≤ R * (Fintype.card H : ℝ≥0∞) ^
@@ -218,7 +219,7 @@ theorem hmacMDWeighted_H_step {H B : Type}
     · exact zero_le
   | none =>
     have heq : hmacMDPhase1Handler iv ipad opad embedInv (.inr (.inl ms)) st =
-        (PMF.uniformOfFintype H).map fun z => (z, hmacMDStepHMiss st ms z) := by
+        (PMF.uniformOfFintype H).map fun z => (z, mdIndiffStepHMiss st ms z) := by
       simp [hmacMDPhase1Handler, hcm]
     rw [heq]
     refine weightedSupportSum_uniformOfFintype_map_le _ _ g
@@ -231,20 +232,20 @@ theorem hmacMDWeighted_H_step {H B : Type}
         simp [hcm] at hc'
     have hs1 := hg _ (heq ▸ by simp) hq.1 hq.2
     have hp : hmacMDPending iv ipad opad embed
-        (hmacMDStepHMiss st ms (hmacMDEval f iv ipad opad embed ms)) =
+        (mdIndiffStepHMiss st ms (hmacMDEval f iv ipad opad embed ms)) =
         hmacMDPending iv ipad opad embed st + 1 := by
-      simp [hmacMDStepHMiss, hmacMDPending, hnone_m]
+      simp [mdIndiffStepHMiss, hmacMDPending, hnone_m]
     rwa [hp, ← add_assoc, pow_succ, ← mul_assoc] at hs1
 
 open scoped Classical in
-theorem hmacMDPhase2Blocks_weighted {H B : Type}
+private theorem hmacMDPhase2Blocks_weighted {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embed : H → B} {embedInv : B → Option H}
     (hpad : ipad ≠ opad) (hembedInv : ∀ b h, embedInv b = some h ↔ embed h = b)
-    (f : H × B → H) {ivIn h : H} {suf : List B} (st : HMACMDCoupledState H B)
+    (f : H × B → H) {ivIn h : H} {suf : List B} (st : MDIndiffCoupledState (List B) H B)
     (hc : hmacMDConsistent iv ipad opad embed f st)
     (hivIn : st.table.lookup (iv, ipad) = some ivIn) (htr : (st.tree h).isSome)
-    (g : H × HMACMDCoupledState H B → ℝ≥0∞)
+    (g : H × MDIndiffCoupledState (List B) H B → ℝ≥0∞)
     (hg : ∀ x ∈ ((hmacMDPhase2Blocks iv ipad opad embedInv h suf).run st).support,
       hmacMDConsistent iv ipad opad embed f x.2 → x.1 = mdEval f h suf →
       g x ≤ (Fintype.card H : ℝ≥0∞) ^ (x.2.table.length + hmacMDPending iv ipad opad embed x.2)) :
@@ -260,9 +261,9 @@ theorem hmacMDPhase2Blocks_weighted {H B : Type}
   | cons b bs ih =>
     simp only [hmacMDPhase2Blocks, StateT.run_bind, PMF.monad_bind_eq_bind, mdEval_cons]
     refine (weightedSupportSum_bind_le _ _
-      (fun y : H × HMACMDCoupledState H B => hmacMDConsistent iv ipad opad embed f y.2 ∧
+      (fun y : H × MDIndiffCoupledState (List B) H B => hmacMDConsistent iv ipad opad embed f y.2 ∧
         y.1 = f (h, b))
-      (fun x : H × HMACMDCoupledState H B => hmacMDConsistent iv ipad opad embed f x.2 ∧
+      (fun x : H × MDIndiffCoupledState (List B) H B => hmacMDConsistent iv ipad opad embed f x.2 ∧
         x.1 = mdEval f (f (h, b)) bs)
       g (fun y => (Fintype.card H : ℝ≥0∞) ^
         (y.2.table.length + hmacMDPending iv ipad opad embed y.2))
@@ -287,7 +288,7 @@ theorem hmacMDPhase2Blocks_weighted {H B : Type}
           (hmacMDPhase1_P_mem_table iv ipad opad embedInv (h, b) st hy1)
         have htr_y := hycons.2.1.tree_step h blks b y.1
           (hmacMDGoodInv_walk_tree hycons.2.1 hlu_ip
-            (hmacMDChainWalk_mono_of_sub hsub1 hycons.2.1.table_nodup
+            (mdIndiffWalk_mono_of_sub hsub1 hycons.2.1.table_nodup
               (hc.2.1.tree_walk ivIn h blks hivIn hblks))) hlu1
         rw [← hyval]
         exact ih y.2 hycons hlu_ip (by simp [htr_y])
@@ -303,13 +304,13 @@ private theorem hmacMDPhase2One_weighted_step {H B σ : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embed : H → B} {embedInv : B → Option H}
     (hpad : ipad ≠ opad) (hembedInv : ∀ b h, embedInv b = some h ↔ embed h = b)
-    (f : H × B → H) (p : H × B) (st : HMACMDCoupledState H B)
+    (f : H × B → H) (p : H × B) (st : MDIndiffCoupledState (List B) H B)
     (hc : hmacMDConsistent iv ipad opad embed f st)
-    (k : H × HMACMDCoupledState H B → PMF (σ × HMACMDCoupledState H B))
+    (k : H × MDIndiffCoupledState (List B) H B → PMF (σ × MDIndiffCoupledState (List B) H B))
     (hmono : ∀ y ∈ (hmacMDPhase1Handler iv ipad opad embedInv (.inr (.inr p)) st).support,
       ∀ x ∈ (k y).support, (y.2.bad = true → x.2.bad = true) ∧
         (∀ e ∈ y.2.table, e ∈ x.2.table) ∧ (∀ e ∈ y.2.cacheF, e ∈ x.2.cacheF))
-    (g : HMACMDCoupledState H B → ℝ≥0∞)
+    (g : MDIndiffCoupledState (List B) H B → ℝ≥0∞)
     (hk : ∀ y ∈ (hmacMDPhase1Handler iv ipad opad embedInv (.inr (.inr p)) st).support,
       hmacMDConsistent iv ipad opad embed f y.2 → y.1 = f p →
       weightedSupportSum (k y)
@@ -320,7 +321,7 @@ private theorem hmacMDPhase2One_weighted_step {H B σ : Type}
       (Fintype.card H : ℝ≥0∞) ^ (st.table.length + hmacMDPending iv ipad opad embed st) := by
   refine (weightedSupportSum_bind_le _ _
     (fun y => hmacMDConsistent iv ipad opad embed f y.2 ∧ y.1 = f p)
-    (fun x : σ × HMACMDCoupledState H B => hmacMDConsistent iv ipad opad embed f x.2)
+    (fun x : σ × MDIndiffCoupledState (List B) H B => hmacMDConsistent iv ipad opad embed f x.2)
     (fun x => g x.2)
     (fun y => (Fintype.card H : ℝ≥0∞) ^
       (y.2.table.length + hmacMDPending iv ipad opad embed y.2))
@@ -341,7 +342,7 @@ private theorem hmacMDPhase2One_weighted_step {H B σ : Type}
 private theorem hmacMDPhase2One_run_eq {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     (iv : H) (ipad opad : B) (embed : H → B) (embedInv : B → Option H)
-    (ms : List B) (st : HMACMDCoupledState H B) :
+    (ms : List B) (st : MDIndiffCoupledState (List B) H B) :
     (hmacMDPhase2One iv ipad opad embed embedInv ms).run st =
       (hmacMDPhase1Handler iv ipad opad embedInv (.inr (.inr (iv, ipad))) st).bind fun y1 =>
         (hmacMDPhase1Handler iv ipad opad embedInv (.inr (.inr (iv, opad))) y1.2).bind fun y2 =>
@@ -350,11 +351,11 @@ private theorem hmacMDPhase2One_run_eq {H B : Type}
   simp only [hmacMDPhase2One, StateT.run_bind, PMF.monad_bind_eq_bind]
   rfl
 
-theorem hmacMDPhase2One_weighted {H B : Type}
+private theorem hmacMDPhase2One_weighted {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embed : H → B} {embedInv : B → Option H}
     (hpad : ipad ≠ opad) (hembedInv : ∀ b h, embedInv b = some h ↔ embed h = b)
-    (f : H × B → H) (ms : List B) (st : HMACMDCoupledState H B)
+    (f : H × B → H) (ms : List B) (st : MDIndiffCoupledState (List B) H B)
     (hc : hmacMDConsistent iv ipad opad embed f st) :
     weightedSupportSum ((hmacMDPhase2One iv ipad opad embed embedInv ms).run st)
         (fun x => hmacMDConsistent iv ipad opad embed f x.2)
@@ -362,7 +363,7 @@ theorem hmacMDPhase2One_weighted {H B : Type}
           (x.2.table.length + hmacMDPending iv ipad opad embed x.2)) ≤
       (Fintype.card H : ℝ≥0∞) ^ (st.table.length + hmacMDPending iv ipad opad embed st) := by
   rw [hmacMDPhase2One_run_eq]
-  let W : HMACMDCoupledState H B → ℝ≥0∞ :=
+  let W : MDIndiffCoupledState (List B) H B → ℝ≥0∞ :=
     fun s => (Fintype.card H : ℝ≥0∞) ^ (s.table.length + hmacMDPending iv ipad opad embed s)
   refine hmacMDPhase2One_weighted_step hpad hembedInv f (iv, ipad) st hc _
     (fun y1 _ x hx => by
@@ -387,9 +388,9 @@ theorem hmacMDPhase2One_weighted {H B : Type}
       ((hmacMDPhase1_step_mono iv ipad opad embedInv (.inr (.inr (iv, opad))) y1.2 y2.1 y2.2
         hy2).2.1 _ (hmacMDPhase1_P_mem_table iv ipad opad embedInv (iv, ipad) st hy1))
   refine (weightedSupportSum_bind_le _ _
-    (fun y3 : H × HMACMDCoupledState H B =>
+    (fun y3 : H × MDIndiffCoupledState (List B) H B =>
       hmacMDConsistent iv ipad opad embed f y3.2 ∧ y3.1 = mdEval f y1.1 ms)
-    (fun x : H × HMACMDCoupledState H B => hmacMDConsistent iv ipad opad embed f x.2)
+    (fun x : H × MDIndiffCoupledState (List B) H B => hmacMDConsistent iv ipad opad embed f x.2)
     (fun x => W x.2) (fun y3 => W y3.2)
     (fun y3 hy3 x hx4 hxcons => by
       have hm4 := hmacMDPhase1_step_mono iv ipad opad embedInv
@@ -401,10 +402,10 @@ theorem hmacMDPhase2One_weighted {H B : Type}
       have hc3 : hmacMDConsistent iv ipad opad embed f y3.2 :=
         ⟨hybad, hinv3, fun e he => hxcons.2.2.1 e (hm4.2.1 e he),
           fun e he => hxcons.2.2.2 e (hm4.2.2 e he)⟩
-      exact ⟨hc3, (hmacMDChainWalk_eq_some_mdEval hc3.2.2.1 hcw3).symm⟩)
+      exact ⟨hc3, (mdIndiffWalk_eq_some_mdEval hc3.2.2.1 hcw3).symm⟩)
     (fun y3 _ ⟨hc3, _⟩ => by
       refine (weightedSupportSum_mono
-        (Q₂ := fun x : H × HMACMDCoupledState H B =>
+        (Q₂ := fun x : H × MDIndiffCoupledState (List B) H B =>
           hmacMDConsistent iv ipad opad embed f x.2 ∧ x.1 = f (y2.1, embed y3.1))
         (fun x hx hxc => ⟨hxc, (hxc.2.2.1 _ (hmacMDPhase1_P_mem_table iv ipad opad embedInv
           (y2.1, embed y3.1) y3.2 hx)).symm⟩)
@@ -418,11 +419,11 @@ theorem hmacMDPhase2One_weighted {H B : Type}
   exact hmacMDPhase2Blocks_weighted hpad hembedInv f y2.2 hc2 hlu_ip2
     (by simp [hc2.2.1.tree_ivIn y1.1 hlu_ip2]) _ (fun _ _ _ _ => le_rfl)
 
-theorem hmacMDPhase2All_weighted {H B : Type}
+private theorem hmacMDPhase2All_weighted {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embed : H → B} {embedInv : B → Option H}
     (hpad : ipad ≠ opad) (hembedInv : ∀ b h, embedInv b = some h ↔ embed h = b)
-    (f : H × B → H) (mss : List (List B)) (st : HMACMDCoupledState H B)
+    (f : H × B → H) (mss : List (List B)) (st : MDIndiffCoupledState (List B) H B)
     (hc : hmacMDConsistent iv ipad opad embed f st)
     (hmc : ∀ ms ∈ mss, (st.cacheF.lookup ms).isSome)
     (hpend : ∀ ms, (st.cacheF.lookup ms).isSome →
@@ -443,8 +444,9 @@ theorem hmacMDPhase2All_weighted {H B : Type}
   | cons ms mss ih =>
     simp only [hmacMDPhase2All, StateT.run_bind, PMF.monad_bind_eq_bind]
     refine (weightedSupportSum_bind_le _ _
-      (fun y : H × HMACMDCoupledState H B => hmacMDConsistent iv ipad opad embed f y.2)
-      (fun x : Unit × HMACMDCoupledState H B => hmacMDConsistent iv ipad opad embed f x.2)
+      (fun y : H × MDIndiffCoupledState (List B) H B => hmacMDConsistent iv ipad opad embed f y.2)
+      (fun x : Unit × MDIndiffCoupledState (List B) H B =>
+        hmacMDConsistent iv ipad opad embed f x.2)
       (fun x => (Fintype.card H : ℝ≥0∞) ^ x.2.table.length)
       (fun y => (Fintype.card H : ℝ≥0∞) ^ (y.2.table.length + hmacMDPending iv ipad opad embed y.2))
       (fun y hy1 x hx2 hxcons => by
@@ -470,8 +472,6 @@ theorem hmacMDPhase2All_weighted {H B : Type}
           | some v => simp [hmacMDWalk_mono_of_sub hgrow.2.2.1 hycons.2.1.table_nodup hw] at hnone
         exact (List.mem_cons.mp (hpend ms' (hycf ▸ hm') hold)).resolve_left hne)).trans ?_
     exact hmacMDPhase2One_weighted hpad hembedInv f ms st hc
-
-public section
 
 open scoped Classical in
 theorem hmacMDCoupled_weighted_init {H B : Type}
@@ -527,7 +527,5 @@ theorem hmacMDCoupled_weighted_init {H B : Type}
     b hmacMDCoupledInit hc0
   simpa only [hmacMDCoupledRun, hmacMDCoupledFrom, hmacMDCoupledInit, hmacMDPending,
     List.length_nil, List.filter_nil, add_zero, pow_zero, mul_one] using hw
-
-end
 
 end Cslib.Crypto.Internal
