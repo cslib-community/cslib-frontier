@@ -16,9 +16,11 @@ public import CslibFrontier.Probability.MinEntropy
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Crypto.Game.MultiplicativeConcrete
+import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Probability.PMF.UniformExtend
 import CslibFrontier.Probability.Product.Resample
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop
@@ -114,6 +116,89 @@ open scoped NNReal ENNReal Probability
 @[expose] noncomputable def uniformOracle (D R : Type) [Fintype D] [DecidableEq D]
     [Fintype R] [Nonempty R] : PMF (D → R) :=
   PMF.uniformOfFintype (D → R)
+
+/-- Embed any finite type `α` with `|α| ≤ 2 ^ S` into `S`-bit strings `BitString S`. -/
+noncomputable def bitStringEmbedding {α : Type*} [Fintype α] {S : ℕ}
+    (hS : Fintype.card α ≤ 2 ^ S) : α ↪ BitString S :=
+  open scoped Classical in
+  Classical.choice (Function.Embedding.nonempty_of_card_le (by simpa [BitString] using hS))
+
+/-- Decode an `S`-bit advice string back into `α` via the left inverse of `bitStringEmbedding hS`,
+using `d : α` as fallback outside the embedding's range. -/
+noncomputable def bitStringDecode {α : Type*} [Fintype α] {S : ℕ}
+    (hS : Fintype.card α ≤ 2 ^ S) (d : α) (σ : BitString S) : α :=
+  letI : Nonempty α := ⟨d⟩
+  Function.invFun (bitStringEmbedding hS) σ
+
+/-- Decoding an embedded value recovers it. -/
+@[simp] theorem bitStringDecode_embedding {α : Type*} [Fintype α] {S : ℕ}
+    (hS : Fintype.card α ≤ 2 ^ S) (d x : α) :
+    bitStringDecode hS d (bitStringEmbedding hS x) = x :=
+  letI : Nonempty α := ⟨d⟩
+  Function.leftInverse_invFun (bitStringEmbedding hS).injective x
+
+/-- Probability that a uniform random oracle `H ← uniformOracle D R` hits target `t : R` on
+at least one point of an embedded slice `e : ι ↪ D`: `1 - (1 - 1 / |R|) ^ |ι|`. -/
+theorem uniformOracle_prob_exists_eq {ι D R : Type} [Fintype ι]
+    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] [DecidableEq R]
+    (e : ι ↪ D) (t : R) :
+    ∑ H : D → R, (uniformOracle D R H).toReal *
+        (if ∃ i : ι, H (e i) = t then (1 : ℝ) else 0) =
+      1 - (1 - 1 / (Fintype.card R : ℝ)) ^ Fintype.card ι := by
+  classical
+  let emb : Fin (Fintype.card ι) ↪ D := (Fintype.equivFin ι).symm.toEmbedding.trans e
+  have hset : {H : D → R | ∃ i : ι, H (e i) = t} =
+      (fun H i => H (emb i)) ⁻¹' {v | ∃ i, v i ∈ ({t} : Set R)} := by
+    ext H
+    simp only [Set.mem_ofPred_eq, Set.mem_preimage, Set.mem_singleton_iff, emb,
+      Function.Embedding.trans_apply, Equiv.toEmbedding_apply]
+    exact (Fintype.equivFin ι).exists_congr_left (p := fun i => H (e i) = t)
+  have hsum : ∑ H : D → R, (uniformOracle D R H).toReal *
+        (if ∃ i : ι, H (e i) = t then (1 : ℝ) else 0) =
+      Pr[uniformOracle D R, {H | ∃ i : ι, H (e i) = t}] := by
+    rw [Probability.PMF.toOuterMeasure_apply_toReal]
+    exact Finset.sum_congr rfl fun H _ => by by_cases h : ∃ i : ι, H (e i) = t <;> simp [h]
+  have hprob := Probability.PMF.toOuterMeasure_iid_exists
+    (PMF.uniformOfFintype R) ({t} : Set R) (Fintype.card ι)
+  rw [Probability.PMF.iid_uniformOfFintype,
+    ← Probability.PMF.uniformOfFintype_pi_map_comp_embedding emb, PMF.toOuterMeasure_map_apply,
+    ← hset, PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply] at hprob
+  have hle : (Fintype.card R : ℝ≥0∞)⁻¹ ≤ 1 :=
+    ENNReal.inv_le_one.mpr (by exact_mod_cast Fintype.card_pos (α := R))
+  rw [hsum, one_div]
+  unfold uniformOracle
+  ennreal_to_real using hprob
+
+/-- Expected image cardinality of an embedded slice `e : ι ↪ D` under a uniform random oracle
+`H ← uniformOracle D R`: `|R| * (1 - (1 - 1 / |R|) ^ |ι|)`. -/
+theorem uniformOracle_expected_image_card_eq {ι D R : Type} [Fintype ι]
+    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] [DecidableEq R]
+    (e : ι ↪ D) :
+    ∑ H : D → R, (uniformOracle D R H).toReal *
+        ((Finset.univ.image fun i : ι => H (e i)).card : ℝ) =
+      (Fintype.card R : ℝ) * (1 - (1 - 1 / (Fintype.card R : ℝ)) ^ Fintype.card ι) := by
+  classical
+  simp_rw [show ∀ H : D → R, ((Finset.univ.image fun i : ι => H (e i)).card : ℝ) =
+      ∑ t : R, if ∃ i : ι, H (e i) = t then (1 : ℝ) else 0 from fun _ => by simp,
+    Finset.mul_sum]
+  rw [Finset.sum_comm]
+  simp_rw [uniformOracle_prob_exists_eq e, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+
+/-- Any lookup table `Function.extend f₀ f₁ d` matches `f₁ i` at `f₀ i` for at least one
+preimage `i` of each value in `Finset.univ.image f₀`. -/
+theorem card_image_le_sum_extend {ι R : Type*} [Fintype ι] [DecidableEq R]
+    (f₀ f₁ : ι → R) (d : R → R) :
+    ((Finset.univ.image f₀).card : ℝ) ≤
+      ∑ i : ι, if f₁ i = Function.extend f₀ f₁ d (f₀ i) then (1 : ℝ) else 0 := by
+  classical
+  rw [Finset.sum_boole]
+  refine Nat.cast_le.mpr ((Finset.card_le_card fun y hy => ?_).trans
+    (Finset.card_image_le (f := f₀)))
+  obtain ⟨i₀, _, rfl⟩ := Finset.mem_image.mp hy
+  have hex : ∃ i : ι, f₀ i = f₀ i₀ := ⟨i₀, rfl⟩
+  exact Finset.mem_image.mpr ⟨Classical.choose hex, Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+    by simp only [Classical.choose_spec hex, Function.extend_def, dite_eq_left hex]⟩,
+    Classical.choose_spec hex⟩
 
 /-- An `(S, T)`-AI-ROM adversary against oracles `D → R`: an arbitrary offline preprocessing
 function producing `S` advice bits in `Cslib.BitString S`, paired with an online randomized oracle
@@ -304,6 +389,94 @@ theorem toPMF_bind_update_uniform {P : ℕ} (O : BitFixingOracle D R P) {x : D}
   refine (Probability.PMF.pi_bind_update_coord p x fun _ => PMF.uniformOfFintype R).trans ?_
   congr 1
   exact Function.update_eq_self_iff.mpr (by simp [p, hx, PMF.bind_const])
+
+/-- `O.toPMF` is the pushforward of a uniform draw on the unfixed coordinates
+`{d : D // d ∉ O.fixed}` along the extension fixing `O.fixed` to `O.vals`. -/
+theorem toPMF_eq_map_fill {P : ℕ} (O : BitFixingOracle D R P) :
+    O.toPMF = (PMF.uniformOfFintype ({d : D // d ∉ O.fixed} → R)).map
+      fun g d => if h : d ∈ O.fixed then O.vals d else g ⟨d, h⟩ := by
+  let fill (g : {d : D // d ∉ O.fixed} → R) (d : D) : R :=
+    if h : d ∈ O.fixed then O.vals d else g ⟨d, h⟩
+  change O.toPMF = (PMF.uniformOfFintype ({d : D // d ∉ O.fixed} → R)).map fill
+  ext H
+  by_cases hH : ∀ d ∈ O.fixed, H d = O.vals d
+  · have hlhs : O.toPMF H = ((Fintype.card R : ℝ≥0∞) ^ O.fixedᶜ.card)⁻¹ := by
+      rw [toPMF, Probability.PMF.pi_apply]
+      calc ∏ d : D, (if d ∈ O.fixed then PMF.pure (O.vals d)
+            else PMF.uniformOfFintype R) (H d)
+          = ∏ d : D, if d ∈ O.fixed then (1 : ℝ≥0∞) else (Fintype.card R : ℝ≥0∞)⁻¹ := by
+            refine Finset.prod_congr rfl fun d _ => ?_
+            by_cases hd : d ∈ O.fixed
+            · simp [hd, hH d hd]
+            · simp [hd, PMF.uniformOfFintype_apply]
+        _ = ((Fintype.card R : ℝ≥0∞) ^ O.fixedᶜ.card)⁻¹ := by
+            rw [Finset.prod_ite, Finset.prod_const_one, one_mul, Finset.prod_const,
+              show Finset.univ.filter (fun d => d ∉ O.fixed) = O.fixedᶜ from by ext; simp,
+              ENNReal.inv_pow]
+    rw [hlhs, PMF.map_apply, tsum_eq_single (fun d => H d.val)]
+    · have hEq : fill (fun d => H d.val) = H := funext fun d => by
+        by_cases hd : d ∈ O.fixed <;> simp [fill, hd, hH]
+      have hcard : Fintype.card {d : D // d ∉ O.fixed} = O.fixedᶜ.card := by
+        rw [Fintype.card_subtype_compl, Finset.card_compl, Fintype.card_coe]
+      simp [hEq, PMF.uniformOfFintype_apply, hcard]
+    · exact fun g hg => ite_eq_right fun he => hg <| funext fun ⟨d, hd⟩ => by
+        simpa [fill, hd] using (congrFun he d).symm
+  · rw [PMF.map_apply, tsum_eq_zero_iff.mpr fun g => ite_eq_right fun he =>
+      hH fun d hd => by simpa [fill, hd] using congrFun he d,
+      (PMF.apply_eq_zero_iff _ _).mpr fun hs => hH ((O.mem_support_toPMF_iff H).mp hs)]
+
+/-- Resampling any slice `e : ι → D` disjoint from `O.fixed` with an independent uniform draw
+from `ι → R` preserves `O.toPMF`. -/
+theorem toPMF_bind_extend {ι ε : Type*} [Fintype ι] [DecidableEq ι]
+    {P : ℕ} (O : BitFixingOracle D R P) (e : ι → D) (hfree : ∀ i : ι, e i ∉ O.fixed)
+    (g : (D → R) → PMF ε) :
+    (O.toPMF.bind fun H => (PMF.uniformOfFintype (ι → R)).bind fun t =>
+      g (Function.extend e t H)) = O.toPMF.bind g := by
+  classical
+  let D' := {d : D // d ∉ O.fixed}
+  let S := {d : D // ∃ i : ι, e i = d}
+  let fill (h : D' → R) (d : D) : R := if hd : d ∈ O.fixed then O.vals d else h ⟨d, hd⟩
+  let σ : S → ι := fun d => d.property.choose
+  have hσ : Function.Injective σ := fun a b h =>
+    Subtype.ext (by rw [← a.property.choose_spec, ← b.property.choose_spec]; exact congrArg e h)
+  have hext (t : ι → R) (H : D → R) :
+      Function.extend e t H = Function.extend Subtype.val (t ∘ σ) H := by
+    funext d
+    by_cases hex : ∃ i, e i = d
+    · rw [Function.extend_def, dite_eq_left hex]
+      exact (Subtype.val_injective.extend_apply (t ∘ σ) H ⟨d, hex⟩).symm
+    · rw [Function.extend_apply' _ _ _ hex,
+        Function.extend_apply' _ _ _ (by rintro ⟨⟨d', hd'⟩, rfl⟩; exact hex hd')]
+  let e' : S → D' := fun d => ⟨d.val, by obtain ⟨i, hi⟩ := d.property; exact hi ▸ hfree i⟩
+  have he'_inj : Function.Injective e' :=
+    fun a b h => Subtype.ext (show a.val = b.val from congrArg (Subtype.val : D' → D) h)
+  have hcomm (h : D' → R) (t' : S → R) :
+      Function.extend Subtype.val t' (fill h) = fill (Function.extend e' t' h) :=
+    funext fun d => by
+      by_cases hd : d ∈ O.fixed
+      · rw [Function.extend_apply' _ _ _ (by rintro ⟨⟨_, i, rfl⟩, rfl⟩; exact hfree i hd)]
+        simp [fill, hd]
+      · by_cases hex : ∃ d' : S, d'.val = d
+        · obtain ⟨d', rfl⟩ := hex
+          rw [Subtype.val_injective.extend_apply]
+          simpa [fill, hd] using (he'_inj.extend_apply t' h d').symm
+        · have hr : Function.extend e' t' h ⟨d, hd⟩ = h ⟨d, hd⟩ :=
+            Function.extend_apply' (f := e') (g := t') (e' := h) ⟨d, hd⟩
+              fun ⟨d', hd'⟩ => hex ⟨d', congrArg Subtype.val hd'⟩
+          rw [Function.extend_apply' _ _ _ hex]
+          simpa [fill, hd] using hr.symm
+  have hpull (h : D' → R) :
+      ((PMF.uniformOfFintype (ι → R)).bind fun t => g (Function.extend e t (fill h))) =
+        (PMF.uniformOfFintype (S → R)).bind fun t' => g (fill (Function.extend e' t' h)) := by
+    simp_rw [hext, hcomm]
+    rw [← Probability.PMF.uniformOfFintype_pi_map_comp_embedding ⟨σ, hσ⟩, PMF.bind_map]
+    rfl
+  rw [O.toPMF_eq_map_fill, PMF.bind_map, PMF.bind_map]
+  change ((PMF.uniformOfFintype (D' → R)).bind fun h =>
+      (PMF.uniformOfFintype (ι → R)).bind fun t => g (Function.extend e t (fill h))) =
+    (PMF.uniformOfFintype (D' → R)).bind fun h => g (fill h)
+  simp_rw [hpull]
+  exact Probability.PMF.uniformOfFintype_bind_bind_extend e' (fun h => g (fill h))
 
 end ToPMF
 

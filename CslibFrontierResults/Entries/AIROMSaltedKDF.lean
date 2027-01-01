@@ -20,14 +20,11 @@ register_result "airom-salted-kdf-pseudorandomness" where
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.AIROM.isQueryBounded_saltedKdfRealExp,
-    Cslib.Crypto.AIROM.isQueryBounded_saltedKdfIdealExp,
     Cslib.Crypto.AIROM.bfrom_saltedKdf_le,
     Cslib.Crypto.AIROM.airom_saltedKdf_le_exp,
     Cslib.Crypto.AIROM.airom_saltedKdf_le,
     Cslib.Crypto.AIROM.airom_saltedKdf_le_sqrt,
     Cslib.Crypto.AIROM.negligible_airom_saltedKdf,
-    Cslib.Crypto.AIROM.unsaltedKdfTableAdversary_isQueryBounded,
     Cslib.Crypto.AIROM.advantage_unsaltedKdfTableAdversary_ge,
     Cslib.Crypto.AIROM.salted_vs_unsalted_kdf_separation
   ]
