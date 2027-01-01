@@ -17,14 +17,13 @@ import Mathlib.Data.List.GetD
 /-!
 # Set Packing
 
-`SetPacking` is `SET PACKING` of [Karp][Karp1972] and Problem SP3 of
-[Garey and Johnson][GareyJohnson1979]. Its instances (`Cslib.Complexity.SetPackingInstance`,
-encoded by `Cslib.Complexity.encSetPacking`) pair a list of sets of natural numbers with a number
-`k`. An instance is in the problem when at least `k` of the listed sets, taken at different
-positions of the list, are pairwise disjoint.
+`SetPacking` is `SET PACKING`, problem 4 of the Main Theorem of [Karp][Karp1972] (p. 94); see also
+[Garey and Johnson, Problem SP3][GareyJohnson1979]. Its instances
+(`Cslib.Complexity.SetPackingInstance`, encoded by `Cslib.Complexity.encSetPacking`) pair a list of
+sets of natural numbers with a number `k`. An instance is in the problem when at least `k` of the
+listed sets, taken at different positions of the list, are pairwise disjoint.
 
-Karp asks whether a family `{Sⱼ}` contains `ℓ` mutually disjoint sets, for a positive integer `ℓ`;
-Garey and Johnson ask the same for a collection `C` and a positive integer `K ≤ |C|`.
+Karp asks whether a family `{Sⱼ}` contains `ℓ` mutually disjoint sets, for a positive integer `ℓ`.
 
 * `k` is any natural number. With `k = 0` the empty selection is a packing, and a `k` above the
   number of listed sets has none.
@@ -37,7 +36,7 @@ Garey and Johnson ask the same for a collection `C` and a positive integer `K �
 
 ## The reduction from independent set
 
-Karp's list reduces `CLIQUE` to `SET PACKING` [Karp1972]; this module uses the standard
+Karp reduces `CLIQUE` to `SET PACKING` [Karp1972, p. 97]; this module uses the standard
 transformation from independent sets, which is the same construction on the complement graph.
 `IndependentSet.toSetPacking` takes the incidence dual (`SetSystem.incidenceDual`) of the edge
 set system (`VertexCover.edgeSetSystem`) over the distinct declared vertices. This gives one set
@@ -68,7 +67,8 @@ vertex once matters: two copies of an isolated vertex would give two disjoint em
 ## References
 
 * [M. R. Garey and D. S. Johnson, *Computers and Intractability*][GareyJohnson1979], Problem SP3.
-* [R. M. Karp, *Reducibility among combinatorial problems*][Karp1972]
+* [R. M. Karp, *Reducibility among combinatorial problems*][Karp1972], problem 4 of the Main
+  Theorem (p. 94) and `CLIQUE ∝ SET PACKING` (p. 97).
 -/
 
 @[expose] public section
@@ -304,8 +304,8 @@ theorem polyTimeReducible_IndependentSet_SetPacking :
 theorem SetPacking_npHard : NPHard encSetPacking SetPacking :=
   IndependentSet_npHard.trans polyTimeReducible_IndependentSet_SetPacking
 
-/-- **`SetPacking` is NP-complete** [Garey and Johnson, Problem SP3][GareyJohnson1979], with the
-target in binary. -/
+/-- **`SetPacking` is NP-complete** [Karp1972, Main Theorem, problem 4], with the target in binary
+and any `k ∈ ℕ`; see also [Garey and Johnson, Problem SP3][GareyJohnson1979]. -/
 theorem SetPacking_npComplete : NPComplete encSetPacking SetPacking :=
   ⟨SetPacking.mem_NP, SetPacking_npHard⟩
 

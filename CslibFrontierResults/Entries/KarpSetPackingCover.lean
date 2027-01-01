@@ -16,8 +16,9 @@ register_result "karp-set-packing" where
   title := "Set Packing is NP-complete"
   topic := "NP-completeness"
   sources := [
-    { paper := Karp1972, theorem := "SET PACKING", locator := unverified },
-    { paper := GareyJohnson1979, theorem := "Problem SP3 (SET PACKING)", locator := unverified }
+    { paper := Karp1972, theorem := "Main Theorem, problem 4 (SET PACKING)",
+      locator := "pp. 94 (problem 4 in the list of the Main Theorem), 97 (CLIQUE ∝ SET PACKING); \
+        definitions of ∝, NP and complete on pp. 88, 91 and 93" }
   ]
   theorems := [Cslib.Complexity.SetPacking_npComplete]
   corollaries := [
@@ -28,47 +29,51 @@ register_result "karp-set-packing" where
   review := .recorded
   reviewNote := "Primary-source check pending (tracking issue \
     https://github.com/cslib-community/cslib-frontier/issues/25817)."
-  scope := "Instances pair a list of sets of natural numbers (the indexed family {S_j}) with a \
-    binary target k under encSetPacking; a yes-instance has at least k positions of the list \
-    whose sets are pairwise disjoint. Any k is allowed, and a set listed twice occupies two \
-    positions, as in an indexed family. Native NP (a certificate selects positions) and a \
-    native polynomial-time Karp reduction from IndependentSet: one set per distinct declared \
-    vertex, listing the positions of the proper edges at that vertex. The source's reduction \
-    from CLIQUE is the same construction on the complement graph and is not stated \
-    separately. Concrete witnesses are checked in \
+  scope := "Instances pair a list of sets of natural numbers (Karp's family {S_j}) with a binary \
+    target k under encSetPacking; a yes-instance has at least k positions of the list whose \
+    sets are pairwise disjoint. Any k is allowed (Karp takes a positive integer), and a set \
+    listed twice occupies two positions, as in an indexed family. Native NP (a certificate \
+    selects positions) and a native polynomial-time Karp reduction from IndependentSet: one \
+    set per distinct declared vertex, listing the positions of the proper edges at that \
+    vertex. The source's reduction from CLIQUE is the same construction on the complement \
+    graph and is not stated separately. Garey and Johnson (Problem SP3) is cited in the module \
+    but was not checked. Concrete witnesses are checked in \
     CslibFrontierTests/Computability/Complexity/Problems/SetSystems.lean."
 
 register_result "karp-set-cover" where
-  title := "Set Cover is NP-complete, in Karp's form"
+  title := "Set Covering is NP-complete"
   topic := "NP-completeness"
   sources := [
-    { paper := Karp1972, theorem := "SET COVERING", locator := unverified },
-    { paper := GareyJohnson1979, theorem := "Problem SP5 (MINIMUM COVER)", locator := unverified }
+    { paper := Karp1972, theorem := "Main Theorem, problem 6 (SET COVERING)",
+      locator := "pp. 94 (problem 6 in the list of the Main Theorem), 98 (NODE COVER ∝ SET \
+        COVERING); definitions of ∝, NP and complete on pp. 88, 91 and 93" }
   ]
   theorems := [
-    Cslib.Complexity.SetCover_inter_groundIsUnion_npComplete,
+    Cslib.Complexity.SetCovering_npComplete,
     Cslib.Complexity.SetCover_npComplete
   ]
   corollaries := [
-    Cslib.Complexity.SetCover_npHard,
+    Cslib.Complexity.polyTimeReducible_HittingSet_SetCovering,
+    Cslib.Complexity.HittingSet.toSetCovering_mem_iff,
+    Cslib.Complexity.polyTimeReducible_SetCovering_SetCover,
     Cslib.Complexity.polyTimeReducible_HittingSet_SetCover,
-    Cslib.Complexity.HittingSet.toUnionSetCover_mem_iff,
-    Cslib.Complexity.HittingSet.groundIsUnion_toUnionSetCover
+    Cslib.Complexity.SetCover_npHard
   ]
   review := .recorded
   reviewNote := "Primary-source check pending (tracking issue \
     https://github.com/cslib-community/cslib-frontier/issues/25817)."
-  scope := "SetCover asks whether at most a binary budget of the listed sets, selected by \
-    position, cover every element of a ground list (encSetCover); SetCover_npComplete is its \
-    NP-completeness, the form of Problem SP5. Karp's SET COVERING has no separate ground list \
-    and asks for at most k members of the family whose union is the union of the family: \
-    these are the instances with SetSystem.GroundIsUnion, and \
-    SetCover_inter_groundIsUnion_npComplete proves that SetCover restricted to them is \
-    NP-complete (instances not of that form are rejected, and the form is decidable in \
-    polynomial time). Any budget is allowed. Hardness is a native polynomial-time Karp \
+  scope := "SetCovering is Karp's SET COVERING on its own instances: a family F of sets of \
+    natural numbers, as a list, and a binary k under encSetCovering; a yes-instance has at most \
+    k members of F, taken by position, whose union is the union of F. It is defined as SetCover \
+    with the union F.flatten as ground list. SetCovering_npComplete is its NP-completeness. Any \
+    k is allowed (Karp takes a positive integer). SetCover_npComplete is the NP-completeness \
+    of SetCover itself, where a ground list is given separately and a cover must cover it; on \
+    its own it does not give Karp's form. Hardness of both is a native polynomial-time Karp \
     reduction from HittingSet through the incidence dual HittingSet.toSetCover, whose elements \
-    to cover are the positions of the listed subsets; HittingSet.toUnionSetCover keeps the dual \
-    when its ground list is the union of its sets and otherwise returns a fixed instance of \
-    Karp's form without a cover. The source's reduction from NODE COVER is not stated \
-    separately. Concrete witnesses are checked in \
+    to cover are the positions of the listed subsets; HittingSet.toSetCovering keeps the \
+    dual's family when its ground list has the members of the union of its sets and otherwise \
+    returns the family [[0]] with k = 0, which has no cover. NP membership of SetCovering \
+    reduces to SetCover_mem_NP. The source's reduction from NODE COVER is not stated \
+    separately. Garey and Johnson (Problem SP5) is cited in the module but was not checked. \
+    Concrete witnesses are checked in \
     CslibFrontierTests/Computability/Complexity/Problems/SetSystems.lean."

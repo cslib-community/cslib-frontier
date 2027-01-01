@@ -9,42 +9,44 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.SetCover.IncidenceDual
-import CslibFrontier.Computability.Complexity.Classes.NP.Closure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
+import CslibFrontier.Computability.Complexity.Classes.NP.Witness
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 
 /-!
 # Set Cover is NP-complete
 
 `SetCover` (`Cslib.Complexity.SetCover`) asks whether at most `budget` of the listed sets cover
-every element of a ground list. It is Problem SP5 (`MINIMUM COVER`) of
-[Garey and Johnson][GareyJohnson1979]. Karp's `SET COVERING` [Karp1972] has no separate ground
-list: it asks for at most `k` members of a family `{Sⱼ}` whose union is `⋃ Sⱼ`. These are the
-instances whose ground list consists of exactly the elements of the listed sets
-(`Cslib.Complexity.SetSystem.GroundIsUnion`).
+every element of a given ground list; see also [Garey and Johnson, Problem SP5][GareyJohnson1979].
+Karp's `SET COVERING` [Karp1972] has no ground list: an instance is a family `{Sⱼ}` and a positive
+integer `k`, and it asks for at most `k` members of the family whose union is `⋃ Sⱼ`.
+`Cslib.Complexity.SetCovering` is that problem, on the instances `(F, k)` with `F` a list of sets,
+encoded by `Cslib.Complexity.encSetCovering`: it is `SetCover` with the union `F.flatten` as ground
+list.
 
-Membership in `NP` is `Cslib.Complexity.SetCover_mem_NP`. Hardness composes `HittingSet_npHard`
-with the incidence dual `Cslib.Complexity.HittingSet.toSetCover`, whose elements to cover are the
-positions of the listed subsets. Its candidate sets contain only such positions, so its ground
-list is the union of its sets as soon as every position lies in some candidate set. Otherwise the
-dual has no cover, and `Cslib.Complexity.HittingSet.toUnionSetCover` replaces it by a fixed
-instance of Karp's form without a cover. This proves Karp's theorem for his form of the problem.
+Membership in `NP` is `Cslib.Complexity.SetCover_mem_NP`, through the reduction that adds the union
+as ground list. Hardness composes `HittingSet_npHard` with the incidence dual
+`Cslib.Complexity.HittingSet.toSetCover`, whose elements to cover are the positions of the listed
+subsets. Its candidate sets contain only such positions, so its ground list has the members of the
+union of its sets as soon as every position lies in some candidate set, and it can be dropped
+(`Cslib.Complexity.HittingSet.toSetCovering`). Otherwise the dual has no cover, and the reduction
+returns the family `[[0]]` with `k = 0`, which has none either.
 
 ## Main definitions
 
-* `Cslib.Complexity.SetSystem.GroundIsUnion`, `Cslib.Complexity.SetSystem.groundIsUnionBool`:
-  the ground list consists of exactly the elements of the listed sets.
-* `Cslib.Complexity.HittingSet.toUnionSetCover`: the reduction to instances of Karp's form.
+* `Cslib.Complexity.SetCovering`, `Cslib.Complexity.encSetCovering`: Karp's `SET COVERING`.
+* `Cslib.Complexity.HittingSet.toSetCovering`: the reduction from `HittingSet`.
 
 ## Main results
 
 * `Cslib.Complexity.polyTimeReducible_HittingSet_SetCover`, `Cslib.Complexity.SetCover_npHard`,
-  `Cslib.Complexity.SetCover_npComplete`: Set Cover is `NP`-complete.
-* `Cslib.Complexity.SetCover_inter_groundIsUnion_npComplete`: Set Cover is `NP`-complete on the
-  instances of Karp's form.
+  `Cslib.Complexity.SetCover_npComplete`: Set Cover with a ground list is `NP`-complete.
+* `Cslib.Complexity.polyTimeReducible_HittingSet_SetCovering`,
+  `Cslib.Complexity.SetCovering_npComplete`: Karp's `SET COVERING` is `NP`-complete.
 
 ## References
 
-* [R. M. Karp, *Reducibility among Combinatorial Problems*][Karp1972]
+* [R. M. Karp, *Reducibility among Combinatorial Problems*][Karp1972], problem 6 of the Main
+  Theorem (p. 94) and `NODE COVER ∝ SET COVERING` (p. 98).
 * [M. R. Garey and D. S. Johnson, *Computers and Intractability*][GareyJohnson1979], Problem SP5.
 -/
 
@@ -65,41 +67,36 @@ theorem polyTimeReducible_HittingSet_SetCover :
 theorem SetCover_npHard : NPHard encSetCover SetCover :=
   HittingSet_npHard.trans polyTimeReducible_HittingSet_SetCover
 
-/-- **`SetCover` is `NP`-complete** [Garey and Johnson, Problem SP5][GareyJohnson1979], with the
-budget in binary. -/
+/-- **`SetCover` is `NP`-complete**, with the budget in binary and the ground list given
+separately. For Karp's form without a ground list, see `SetCovering_npComplete`. -/
 theorem SetCover_npComplete : NPComplete encSetCover SetCover :=
   ⟨SetCover_mem_NP, SetCover_npHard⟩
 
-namespace SetSystem
+/-! ### Karp's `SET COVERING` -/
 
-/-- The ground list consists of exactly the elements of the listed sets, as in Karp's
-`SET COVERING`, where a cover must cover the union of the family [Karp1972]. -/
-@[expose] def GroundIsUnion (S : SetSystem) : Prop :=
-  ∀ u, u ∈ S.ground ↔ ∃ A ∈ S.sets, u ∈ A
+/-- The encoding of an instance `(F, k)` of Karp's `SET COVERING`: the framed family `F`, then `k`
+in binary. -/
+abbrev encSetCovering : List (List ℕ) × ℕ ↪ List Bool := encProd encNatSetList encNat
 
-/-- Boolean test for `GroundIsUnion`: every ground element lies in a listed set, and every
-element of a listed set is in the ground list. -/
-@[expose] def groundIsUnionBool (S : SetSystem) : Bool :=
-  S.coverableBool && S.sets.all fun A => A.all fun u => decide (u ∈ S.ground)
+/-- **Karp's `SET COVERING`** [Karp1972]: the instances `(F, k)` such that at most `k` members of
+the family `F`, taken by position, have the union of `F` as union. This is `SetCover` with the
+union `F.flatten` as ground list. -/
+@[expose] def SetCovering : Set (List (List ℕ) × ℕ) :=
+  {p | (⟨⟨p.1.flatten, p.1⟩, p.2⟩ : SetCoverInstance) ∈ SetCover}
 
-theorem groundIsUnionBool_eq_true_iff (S : SetSystem) :
-    S.groundIsUnionBool = true ↔ S.GroundIsUnion := by
-  simp only [groundIsUnionBool, coverableBool, Bool.and_eq_true, List.all_eq_true,
-    List.any_eq_true, decide_eq_true_eq, GroundIsUnion]
-  exact ⟨fun h u => ⟨h.1 u, fun ⟨A, hA, hu⟩ => h.2 A hA u hu⟩,
-    fun h => ⟨fun u hu => (h u).1 hu, fun A hA u hu => (h u).2 ⟨A, hA, hu⟩⟩⟩
+/-- A set system whose ground list has the members of the union of its sets has the covers of
+Karp's instance of its sets. -/
+theorem mem_SetCovering_iff_of_mem_ground_iff {S : SetSystem} (k : ℕ)
+    (h : ∀ u, u ∈ S.ground ↔ u ∈ S.sets.flatten) :
+    (S.sets, k) ∈ SetCovering ↔ (⟨S, k⟩ : SetCoverInstance) ∈ SetCover := by
+  obtain ⟨g, F⟩ := S
+  simp only [SetCovering, Set.mem_ofPred_eq, mem_SetCover_iff, SetSystem.IsCover] at h ⊢
+  simp only [h]
 
-@[fun_prop] theorem computableInPolyTime_groundIsUnionBool :
-    ComputableInPolyTime groundIsUnionBool encSetSystem encBool := by
-  fun_prop [groundIsUnionBool]
-
-end SetSystem
-
-/-- The instances of Karp's form are decidable in polynomial time. -/
-theorem setOf_groundIsUnion_mem_P :
-    {x : SetCoverInstance | x.system.GroundIsUnion} ∈ P encSetCover :=
-  ⟨fun x => x.system.groundIsUnionBool, by fun_prop,
-    fun x => (x.system.groundIsUnionBool_eq_true_iff).symm⟩
+/-- Karp's instances reduce to `SetCover` by adding the union of the family as ground list. -/
+theorem polyTimeReducible_SetCovering_SetCover :
+    PolyTimeReducible encSetCovering encSetCover SetCovering SetCover :=
+  ⟨fun p => ⟨⟨p.1.flatten, p.1⟩, p.2⟩, by fun_prop, fun _ => Iff.rfl⟩
 
 namespace HittingSet
 
@@ -112,57 +109,52 @@ theorem mem_ground_toSetCover {x : HittingSetInstance} {A : List ℕ}
   obtain ⟨v, -, rfl⟩ := hA
   exact List.mem_of_mem_filter hj
 
-/-- **The reduction to Karp's form**: the incidence dual `toSetCover x` when every element to
-cover lies in a candidate set, and otherwise the instance with ground list `[0]`, the single set
-`[0]` and budget `0`, which has no cover. -/
-@[expose] def toUnionSetCover (x : HittingSetInstance) : SetCoverInstance :=
-  if (toSetCover x).system.coverableBool then toSetCover x else ⟨⟨[0], [[0]]⟩, 0⟩
+/-- **The reduction to Karp's `SET COVERING`**: the family of the incidence dual `toSetCover x`
+with the same budget when every element to cover lies in one of its sets, and otherwise the family
+`[[0]]` with `k = 0`, which has no cover. -/
+@[expose] def toSetCovering (x : HittingSetInstance) : List (List ℕ) × ℕ :=
+  if (toSetCover x).system.coverableBool then ((toSetCover x).system.sets, x.k) else ([[0]], 0)
 
-/-- The reduction `toUnionSetCover` is polynomial-time. -/
+/-- The reduction `toSetCovering` is polynomial-time. -/
 @[fun_prop]
-theorem computableInPolyTime_toUnionSetCover :
-    ComputableInPolyTime toUnionSetCover encHittingSet encSetCover := by
-  fun_prop [toUnionSetCover]
+theorem computableInPolyTime_toSetCovering :
+    ComputableInPolyTime toSetCovering encHittingSet encSetCovering := by
+  fun_prop [toSetCovering]
 
-/-- The reduction `toUnionSetCover` produces only instances of Karp's form. -/
-theorem groundIsUnion_toUnionSetCover (x : HittingSetInstance) :
-    (toUnionSetCover x).system.GroundIsUnion := by
-  unfold toUnionSetCover
+/-- `toSetCovering` preserves membership: `x` has a hitting set within budget exactly when at
+most that many members of the image family have its union as union. -/
+theorem toSetCovering_mem_iff (x : HittingSetInstance) :
+    toSetCovering x ∈ SetCovering ↔ x ∈ HittingSet := by
+  unfold toSetCovering
+  rw [← toSetCover_mem_iff x]
   split_ifs with h
-  · intro u
-    refine ⟨fun hu => ?_, fun ⟨A, hA, hu⟩ => mem_ground_toSetCover hA hu⟩
-    obtain ⟨C, hC⟩ := (SetSystem.coverableBool_eq_true_iff _).1 h
-    obtain ⟨i, -, hui⟩ := hC u hu
-    exact ⟨_, List.getElem_mem i.isLt, hui⟩
-  · intro u
-    simp
-
-/-- `toUnionSetCover` preserves membership: `x` has a hitting set within budget exactly when its
-image has a cover within budget. -/
-theorem toUnionSetCover_mem_iff (x : HittingSetInstance) :
-    toUnionSetCover x ∈ SetCover ↔ x ∈ HittingSet := by
-  unfold toUnionSetCover
-  split_ifs with h
-  · exact toSetCover_mem_iff x
-  · rw [← toSetCover_mem_iff x]
-    refine ⟨fun ⟨C, hC, hk⟩ => ?_, fun ⟨C, hC, _⟩ => ?_⟩
-    · obtain rfl : C = ∅ := Finset.card_eq_zero.1 (Nat.le_zero.1 hk)
-      obtain ⟨i, hi, -⟩ := hC 0 (List.mem_singleton_self 0)
+  · refine mem_SetCovering_iff_of_mem_ground_iff x.k fun u => ⟨fun hu => ?_, fun hu => ?_⟩
+    · obtain ⟨C, hC⟩ := (SetSystem.coverableBool_eq_true_iff _).1 h
+      obtain ⟨i, -, hui⟩ := hC u hu
+      exact List.mem_flatten.2 ⟨_, List.getElem_mem i.isLt, hui⟩
+    · obtain ⟨A, hA, huA⟩ := List.mem_flatten.1 hu
+      exact mem_ground_toSetCover hA huA
+  · refine ⟨fun hx => ?_, fun hx => ?_⟩
+    · obtain ⟨C, hC, hk⟩ := mem_SetCover_iff.1 hx
+      obtain rfl : C = ∅ := Finset.card_eq_zero.1 (Nat.le_zero.1 hk)
+      obtain ⟨i, hi, -⟩ := hC 0 (by simp)
       exact absurd hi (Finset.notMem_empty i)
-    · exact absurd ((SetSystem.coverableBool_eq_true_iff _).2 ⟨C, hC⟩) h
+    · obtain ⟨C, hC, -⟩ := mem_SetCover_iff.1 hx
+      exact absurd ((SetSystem.coverableBool_eq_true_iff _).2 ⟨C, hC⟩) h
 
 end HittingSet
 
-/-- **Karp's `SET COVERING` is `NP`-complete** [Karp1972]: Set Cover remains `NP`-complete on the
-instances whose ground list consists of exactly the elements of the listed sets, so that a cover
-covers the union of the family. -/
-theorem SetCover_inter_groundIsUnion_npComplete :
-    NPComplete encSetCover (SetCover ∩ {x | x.system.GroundIsUnion}) :=
-  ⟨inter_mem_NP SetCover_mem_NP (P_subset_NP setOf_groundIsUnion_mem_P),
-    HittingSet_npHard.trans ⟨HittingSet.toUnionSetCover,
-      HittingSet.computableInPolyTime_toUnionSetCover, fun x =>
-        ⟨fun hx => ⟨(HittingSet.toUnionSetCover_mem_iff x).2 hx,
-          HittingSet.groundIsUnion_toUnionSetCover x⟩,
-        fun hx => (HittingSet.toUnionSetCover_mem_iff x).1 hx.1⟩⟩⟩
+/-- `HittingSet` reduces to Karp's `SET COVERING` in polynomial time via
+`HittingSet.toSetCovering`. -/
+theorem polyTimeReducible_HittingSet_SetCovering :
+    PolyTimeReducible encHittingSet encSetCovering HittingSet SetCovering :=
+  ⟨HittingSet.toSetCovering, HittingSet.computableInPolyTime_toSetCovering,
+    fun x => (HittingSet.toSetCovering_mem_iff x).symm⟩
+
+/-- **Karp's `SET COVERING` is `NP`-complete** [Karp1972, Main Theorem, problem 6], with `k` in
+binary and any `k ∈ ℕ`. -/
+theorem SetCovering_npComplete : NPComplete encSetCovering SetCovering :=
+  ⟨polyTimeReducible_SetCovering_SetCover.mem_NP SetCover_mem_NP,
+    HittingSet_npHard.trans polyTimeReducible_HittingSet_SetCovering⟩
 
 end Cslib.Complexity

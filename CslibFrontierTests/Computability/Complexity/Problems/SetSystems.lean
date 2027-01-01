@@ -12,11 +12,11 @@ import CslibFrontier.Computability.Complexity.Problems.SetPacking
 import CslibFrontier.Init
 
 /-!
-# Set Packing and Karp-form Set Cover concrete witnesses
+# Set Packing and Set Covering concrete witnesses
 
 Concrete checks of the packing test `SetPacking.isPacking`, a Set Packing yes-instance, the
-reduction `IndependentSet.toSetPacking`, the Karp-form test `SetSystem.groundIsUnionBool`, and
-both branches of the reduction `HittingSet.toUnionSetCover`.
+reduction `IndependentSet.toSetPacking`, a yes-instance of Karp's `SET COVERING` (`SetCovering`),
+and both branches of the reduction `HittingSet.toSetCovering`.
 -/
 
 set_option linter.privateModule false
@@ -48,23 +48,19 @@ two disjoint ones. -/
 example : (IndependentSet.toSetPacking ⟨⟨[0, 0], []⟩, 2⟩).sets = [[]] := by
   rfl
 
-/-- The ground list `[1, 2, 3]` is the union of `[1, 2]` and `[2, 3]`. It is not in Karp's form
-when it omits `3`, which a listed set contains, or lists `3`, which no listed set contains. -/
-example : SetSystem.groundIsUnionBool ⟨[1, 2, 3], [[1, 2], [2, 3]]⟩ = true ∧
-    SetSystem.groundIsUnionBool ⟨[1, 2], [[1, 2], [2, 3]]⟩ = false ∧
-    SetSystem.groundIsUnionBool ⟨[1, 2, 3], [[1, 2]]⟩ = false := by
-  decide
+/-- In Karp's `SET COVERING`, the members `[1, 2]` and `[2, 3]` of `[[1, 2], [2, 3], [3]]` cover
+its union `{1, 2, 3}`, so `k = 2` is enough. -/
+example : ([[1, 2], [2, 3], [3]], 2) ∈ SetCovering :=
+  ⟨{0, 1}, by unfold SetSystem.IsCover; decide, by decide⟩
 
-/-- Every listed subset meets the ground list `[1, 2]`, so the reduction returns the incidence
-dual: the elements to cover are the positions `0, 1`, and ground element `v` gives the positions
-of the subsets containing `v`. -/
-example : HittingSet.toUnionSetCover ⟨⟨[1, 2], [[1], [1, 2]]⟩, 1⟩ =
-    ⟨⟨[0, 1], [[0, 1], [1]]⟩, 1⟩ := by
+/-- Every listed subset meets the ground list `[1, 2]`, so the reduction returns the family of the
+incidence dual: ground element `v` gives the positions of the subsets containing `v`. -/
+example : HittingSet.toSetCovering ⟨⟨[1, 2], [[1], [1, 2]]⟩, 1⟩ = ([[0, 1], [1]], 1) := by
   rfl
 
 /-- The subset `[2]` meets no ground element, so no hitting set exists, and the reduction returns
-the fixed instance without a cover. -/
-example : HittingSet.toUnionSetCover ⟨⟨[1], [[1], [2]]⟩, 1⟩ = ⟨⟨[0], [[0]]⟩, 0⟩ := by
+the family `[[0]]` with `k = 0`, which has no cover. -/
+example : HittingSet.toSetCovering ⟨⟨[1], [[1], [2]]⟩, 1⟩ = ([[0]], 0) := by
   rfl
 
 end CslibFrontierTests.Computability.Complexity.Problems.SetSystems
