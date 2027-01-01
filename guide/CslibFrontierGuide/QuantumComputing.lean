@@ -550,7 +550,7 @@ example {W : Type}
     0 < T := by
   have h := card_sub_two_le U hψ₀ T hsucc
   by_contra hT
-  have hT0 : T = 0 := by omega
+  have hT0 : T = 0 := Nat.eq_zero_of_not_pos hT
   subst T
   norm_num at h
 ```
