@@ -78,6 +78,23 @@ theorem bendSubdivisionFanRoute_endpoints (D : PeriodicDrawing G) {v : V ⊕ Ben
   exact ⟨hh, by
     simp only [bendSubdivisionFanAnchor, List.getLast?_eq_getLast_of_ne_nil hn, Option.getD_some]⟩
 
+private theorem bendSubdivisionFanAnchor_rectangle_point {D : PeriodicDrawing G}
+    (hD : D.IsPlanar) {v : V} (h : D.bendSubdivisionGraph.degree (Sum.inl v) ≤ 4)
+    (i : D.bendSubdivisionGraph.ProtoEnds (Sum.inl v)) :
+    (D.bendSubdivisionAnchors (Sum.inl v)).points[
+      (D.bendSubdivisionEndsClockwise (Sum.inl v)).idxOf i.val]? =
+      some (D.bendSubdivisionFanAnchor h i) :=
+  (bendSubdivisionRectangleRoute_endpoints hD h i).2.symm.trans
+    (D.bendSubdivisionFanRoute_endpoints h i).2
+
+private theorem bendSubdivisionFanAnchor_bend_port {D : PeriodicDrawing G} {b : Bend D}
+    (h : D.bendSubdivisionGraph.degree (Sum.inr b) ≤ 4)
+    (i : D.bendSubdivisionGraph.ProtoEnds (Sum.inr b)) :
+    D.bendSubdivisionFanAnchor h i = b.fanProfile.port
+      (BendFan.Profile.slot (b.clockwiseRay false) (b.clockwiseRay true) (b.clockwiseSlot i)) :=
+  Option.some.inj ((D.bendSubdivisionFanRoute_endpoints h i).2.symm.trans
+    (BendFan.Profile.endpoints _ _).2)
+
 /-- The ray of a subdivision incidence selects the side of its fan anchor.
 A vertical ray selects the midpoint of the corresponding horizontal side. -/
 theorem bendSubdivisionFanAnchor_side {D : PeriodicDrawing G} (hD : D.IsPlanar)
@@ -90,14 +107,12 @@ theorem bendSubdivisionFanAnchor_side {D : PeriodicDrawing G} (hD : D.IsPlanar)
     | .up => p = (0, 10)
     | .down => p = (0, -10) := by
   let p := D.bendSubdivisionFanAnchor h i
-  have hl := (D.bendSubdivisionFanRoute_endpoints h i).2
   cases v with
   | inl v =>
     let ends := D.bendSubdivisionEndsClockwise (Sum.inl v)
     let n := ends.idxOf i.val
     let A := D.bendSubdivisionAnchors (Sum.inl v)
-    have hp : A.points[n]? = some p :=
-      (bendSubdivisionRectangleRoute_endpoints hD h i).2.symm.trans hl
+    have hp : A.points[n]? = some p := bendSubdivisionFanAnchor_rectangle_point hD h i
     have hn : n < ends.length :=
       List.idxOf_lt_length_iff.mpr (mem_bendSubdivisionEndsClockwise.mpr i.property)
     have hget : ends[n]? = some i.val :=
@@ -123,8 +138,7 @@ theorem bendSubdivisionFanAnchor_side {D : PeriodicDrawing G} (hD : D.IsPlanar)
     let a := b.clockwiseRay false
     let c := b.clockwiseRay true
     let s := BendFan.Profile.slot a c slot
-    have hp : p = b.fanProfile.port s :=
-      Option.some.inj (hl.symm.trans (BendFan.Profile.endpoints b.fanProfile s).2)
+    have hp : p = b.fanProfile.port s := bendSubdivisionFanAnchor_bend_port h i
     have hr : (if slot then c else a) = D.bendSubdivisionProtoRay i.val := by
       rw [← b.clockwiseRay_slot i]
       change (if slot then b.clockwiseRay true else b.clockwiseRay false) = b.clockwiseRay slot
@@ -149,6 +163,125 @@ theorem bendSubdivisionFanAnchor_side {D : PeriodicDrawing G} (hD : D.IsPlanar)
       · simpa [hr, BendFan.RayClass.ofRay, BendFan.RayClass.horizontalSign] using hx
       · have h' := hy (by simp [hr, BendFan.RayClass.ofRay, BendFan.RayClass.horizontalSign])
         simpa [hr, BendFan.RayClass.ofRay, BendFan.RayClass.verticalSign] using h'
+
+private theorem bendSubdivisionFanAnchor_rectangle_height_order {D : PeriodicDrawing G}
+    (hD : D.IsPlanar) {v : V} (h : D.bendSubdivisionGraph.degree (Sum.inl v) ≤ 4)
+    {i j : D.bendSubdivisionGraph.ProtoEnds (Sum.inl v)} (right : Bool) {s t : ℚ}
+    (hi : D.bendSubdivisionProtoRay i.val = if right then .right s else .left s)
+    (hj : D.bendSubdivisionProtoRay j.val = if right then .right t else .left t)
+    (hcode : (D.bendSubdivisionProtoRay j.val).clockwiseCode <
+      (D.bendSubdivisionProtoRay i.val).clockwiseCode) (hne : i ≠ j) :
+    let p := D.bendSubdivisionFanAnchor h i
+    let q := D.bendSubdivisionFanAnchor h j
+    if right then p.2 + 2 ≤ q.2 else q.2 + 2 ≤ p.2 := by
+  let ends := D.bendSubdivisionEndsClockwise (Sum.inl v)
+  let I := ends.idxOf i.val
+  let J := ends.idxOf j.val
+  have hI : I < ends.length := List.idxOf_lt_length_iff.mpr
+    (mem_bendSubdivisionEndsClockwise.mpr i.property)
+  have hJ : J < ends.length := List.idxOf_lt_length_iff.mpr
+    (mem_bendSubdivisionEndsClockwise.mpr j.property)
+  have hIi : ends[I] = i.val := List.getElem_idxOf hI
+  have hJj : ends[J] = j.val := List.getElem_idxOf hJ
+  have hJI : J < I := by
+    by_contra! hIJ
+    rcases hIJ.lt_or_eq with hlt | he
+    · have hrev := List.pairwise_iff_getElem.mp
+        (bendSubdivisionEndsClockwise_ordered hD (Sum.inl v)) I J hI hJ hlt
+      change (D.bendSubdivisionProtoRay ends[I]).clockwiseCode <
+        (D.bendSubdivisionProtoRay ends[J]).clockwiseCode at hrev
+      rw [hIi, hJj] at hrev
+      exact hcode.not_gt hrev
+    · have he' := congrArg (fun k => ends[k]?) he
+      rw [List.getElem?_eq_getElem hI, List.getElem?_eq_getElem hJ, hIi, hJj] at he'
+      exact hne (Subtype.ext (Option.some.inj he'))
+  obtain ⟨hI', hpi⟩ := List.getElem?_eq_some_iff.mp
+    (bendSubdivisionFanAnchor_rectangle_point hD h i)
+  obtain ⟨hJ', hpj⟩ := List.getElem?_eq_some_iff.mp
+    (bendSubdivisionFanAnchor_rectangle_point hD h j)
+  have hb := List.pairwise_iff_getElem.mp
+    (D.bendSubdivisionAnchors (Sum.inl v)).points_height_order J I hJ' hI' hJI
+  rw [hpi, hpj] at hb
+  have hsi := bendSubdivisionFanAnchor_side hD h i
+  have hsj := bendSubdivisionFanAnchor_side hD h j
+  dsimp only at hsi hsj
+  rw [hi] at hsi
+  rw [hj] at hsj
+  cases right
+  · exact hb.2 ⟨hsj, hsi⟩
+  · exact hb.1 ⟨hsj, hsi⟩
+private theorem bendSubdivisionFanAnchor_bend_height_order {D : PeriodicDrawing G}
+    {b : Bend D} (h : D.bendSubdivisionGraph.degree (Sum.inr b) ≤ 4)
+    {i j : D.bendSubdivisionGraph.ProtoEnds (Sum.inr b)} (right : Bool) {s t : ℚ} (hst : s < t)
+    (hi : D.bendSubdivisionProtoRay i.val = if right then .right s else .left s)
+    (hj : D.bendSubdivisionProtoRay j.val = if right then .right t else .left t)
+    (hne : i ≠ j) :
+    let p := D.bendSubdivisionFanAnchor h i
+    let q := D.bendSubdivisionFanAnchor h j
+    if right then p.2 + 2 ≤ q.2 else q.2 + 2 ≤ p.2 := by
+  let a := b.clockwiseRay false
+  let c := b.clockwiseRay true
+  have hslot {u v : D.bendSubdivisionGraph.ProtoEnds (Sum.inr b)} (hne : u ≠ v) :
+      b.clockwiseSlot v = !b.clockwiseSlot u :=
+    Bool.eq_not_of_ne (b.clockwiseSlot_injective.ne hne.symm)
+  have hai := (b.clockwiseRay_slot i).trans hi
+  have haj := (b.clockwiseRay_slot j).trans hj
+  have hsign (u : ℚ) :
+      (BendFan.RayClass.ofRay (if right then .right u else .left u)).horizontalSign =
+        if right then 1 else -1 := by
+    cases right <;> simp only [Bool.false_eq_true, ite_false, ite_true, BendFan.RayClass.ofRay] <;>
+      split_ifs <;> rfl
+  have hside : (BendFan.Profile.ofRays a c).sameSide := by
+    rw [BendFan.Profile.ofRays_sameSide_iff]
+    rw [hslot hne] at haj
+    cases hs : b.clockwiseSlot i
+    · have ha : a = if right then .right s else .left s := by simpa only [a, hs] using hai
+      have hc : c = if right then .right t else .left t := by
+        simpa only [c, hs, Bool.not_false] using haj
+      rw [ha, hc, hsign, hsign]
+      cases right <;> decide
+    · have ha : a = if right then .right t else .left t := by
+        simpa only [a, hs, Bool.not_true] using haj
+      have hc : c = if right then .right s else .left s := by simpa only [c, hs] using hai
+      rw [ha, hc, hsign, hsign]
+      cases right <;> decide
+  have portOrder {u v : D.bendSubdivisionGraph.ProtoEnds (Sum.inr b)} (hne : u ≠ v)
+      (hlt : BendFan.Profile.outwardHeight (D.bendSubdivisionProtoRay u.val) <
+        BendFan.Profile.outwardHeight (D.bendSubdivisionProtoRay v.val)) :
+      (D.bendSubdivisionFanAnchor h u).2 + 2 ≤ (D.bendSubdivisionFanAnchor h v).2 := by
+    rw [bendSubdivisionFanAnchor_bend_port h u, bendSubdivisionFanAnchor_bend_port h v,
+      hslot hne]
+    apply BendFan.Profile.port_height_order hside
+    rw [← b.clockwiseRay_slot u, ← b.clockwiseRay_slot v, hslot hne] at hlt
+    cases hs : b.clockwiseSlot u <;> simpa [a, c, hs] using hlt
+  cases right
+  · exact portOrder hne.symm (by simpa [hi, hj, BendFan.Profile.outwardHeight] using neg_lt_neg hst)
+  · exact portOrder hne (by simpa [hi, hj, BendFan.Profile.outwardHeight] using hst)
+
+/-- The vertical order of two anchors on a shared vertical side follows the two outgoing
+rays. Increasing slope raises a right-side anchor and lowers a left-side anchor, with a
+gap of at least two units. -/
+theorem bendSubdivisionFanAnchor_height_order {D : PeriodicDrawing G} (hD : D.IsPlanar)
+    {v : V ⊕ Bend D} (h : D.bendSubdivisionGraph.degree v ≤ 4)
+    {i j : D.bendSubdivisionGraph.ProtoEnds v} (right : Bool) {s t : ℚ} (hst : s < t)
+    (hi : D.bendSubdivisionProtoRay i.val = if right then .right s else .left s)
+    (hj : D.bendSubdivisionProtoRay j.val = if right then .right t else .left t) :
+    let p := D.bendSubdivisionFanAnchor h i
+    let q := D.bendSubdivisionFanAnchor h j
+    if right then p.2 + 2 ≤ q.2 else q.2 + 2 ≤ p.2 := by
+  have hcode : (D.bendSubdivisionProtoRay j.val).clockwiseCode <
+      (D.bendSubdivisionProtoRay i.val).clockwiseCode := by
+    rw [hi, hj]
+    cases right
+    · change (toLex (2, -t) : Fin 4 ×ₗ ℚ) < toLex (2, -s)
+      exact Prod.Lex.right _ (neg_lt_neg hst)
+    · change (toLex (0, -t) : Fin 4 ×ₗ ℚ) < toLex (0, -s)
+      exact Prod.Lex.right _ (neg_lt_neg hst)
+  have hne : i ≠ j := fun he => hcode.ne (congrArg (fun k : D.bendSubdivisionGraph.ProtoEnds v =>
+    (D.bendSubdivisionProtoRay k.val).clockwiseCode) he.symm)
+  cases v with
+  | inl v => exact bendSubdivisionFanAnchor_rectangle_height_order hD h right hi hj hcode hne
+  | inr b => exact bendSubdivisionFanAnchor_bend_height_order h right hst hi hj hne
 
 /-- Each local fan route consists of proper orthogonal segments. -/
 theorem bendSubdivisionFanRoute_orthogonal {D : PeriodicDrawing G}
@@ -221,6 +354,19 @@ theorem bendSubdivisionFanAnchor_bounds (D : PeriodicDrawing G) {v : V ⊕ Bend 
   let h := hd _ (i.vertex_mem (D.bendSubdivisionGraph_wellFormed hG))
   D.bendSubdivisionFanAnchor h j + k • D.bendSubdivisionDrawing.liftPoint i.vertexCopy
 
+omit [DecidableEq V] in
+private theorem bendSubdivisionProtoRay_at_incidence (D : PeriodicDrawing G)
+    (i : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy)
+    (v : PeriodicGraph.VertexCopy (V ⊕ Bend D) d) (hv : i.vertexCopy = v) :
+    D.bendSubdivisionProtoRay ((D.bendSubdivisionGraph.incidenceEquiv v).symm ⟨i, hv⟩).val =
+      D.bendSubdivisionRay i := by
+  let H := D.bendSubdivisionGraph
+  let j := (H.incidenceEquiv v).symm ⟨i, hv⟩
+  have hj : H.liftIncidence j.val v.cell = i :=
+    congrArg Subtype.val ((H.incidenceEquiv v).apply_symm_apply ⟨i, hv⟩)
+  exact (D.bendSubdivisionRay_liftIncidence j.val v.cell).symm.trans
+    (congrArg D.bendSubdivisionRay hj)
+
 /-- The outward ray at a lifted incidence determines the anchor's offset from its vertex. -/
 theorem bendSubdivisionLiftedAnchor_side {D : PeriodicDrawing G} (hD : D.IsPlanar)
     (hG : G.IsWellFormed) (hd : D.bendSubdivisionGraph.DegreeAtMost 4) (k : ℕ)
@@ -234,16 +380,51 @@ theorem bendSubdivisionLiftedAnchor_side {D : PeriodicDrawing G} (hD : D.IsPlana
     | .down => δ = (0, -10) := by
   let H := D.bendSubdivisionGraph
   let j := (H.incidenceEquiv i.vertexCopy).symm ⟨i, rfl⟩
-  have hj : H.liftIncidence j.val i.vertexCopy.cell = i :=
-    congrArg Subtype.val ((H.incidenceEquiv i.vertexCopy).apply_symm_apply ⟨i, rfl⟩)
   have hr : D.bendSubdivisionProtoRay j.val = D.bendSubdivisionRay i :=
-    (D.bendSubdivisionRay_liftIncidence j.val i.vertexCopy.cell).symm.trans
-      (congrArg D.bendSubdivisionRay hj)
+    D.bendSubdivisionProtoRay_at_incidence i i.vertexCopy rfl
   have ha := bendSubdivisionFanAnchor_side hD
     (hd _ (i.vertex_mem (D.bendSubdivisionGraph_wellFormed hG))) j
   dsimp only at ha
   rw [hr] at ha
   simpa only [bendSubdivisionLiftedAnchor, add_sub_cancel_right] using ha
+
+/-- The height gap between anchors on a shared vertical side is preserved at every lifted
+vertex copy. -/
+theorem bendSubdivisionLiftedAnchor_height_order {D : PeriodicDrawing G} (hD : D.IsPlanar)
+    (hG : G.IsWellFormed) (hd : D.bendSubdivisionGraph.DegreeAtMost 4) (k : ℕ)
+    {i j : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy}
+    (hv : i.vertexCopy = j.vertexCopy) (right : Bool) {s t : ℚ} (hst : s < t)
+    (hi : D.bendSubdivisionRay i = if right then .right s else .left s)
+    (hj : D.bendSubdivisionRay j = if right then .right t else .left t) :
+    let p := D.bendSubdivisionLiftedAnchor hG hd k i
+    let q := D.bendSubdivisionLiftedAnchor hG hd k j
+    if right then p.2 + 2 ≤ q.2 else q.2 + 2 ≤ p.2 := by
+  let H := D.bendSubdivisionGraph
+  let v := i.vertexCopy
+  let h := hd _ (i.vertex_mem (D.bendSubdivisionGraph_wellFormed hG))
+  let I := (H.incidenceEquiv v).symm ⟨i, rfl⟩
+  let J := (H.incidenceEquiv v).symm ⟨j, hv.symm⟩
+  have hi' : D.bendSubdivisionProtoRay I.val = if right then .right s else .left s :=
+    (D.bendSubdivisionProtoRay_at_incidence i v rfl).trans hi
+  have hj' : D.bendSubdivisionProtoRay J.val = if right then .right t else .left t :=
+    (D.bendSubdivisionProtoRay_at_incidence j v hv.symm).trans hj
+  have hg := bendSubdivisionFanAnchor_height_order hD h right hst hi' hj'
+  have hplace (l : PeriodicGraph.Incidence H.EdgeCopy) (w : PeriodicGraph.VertexCopy _ d)
+      (hl : l.vertexCopy = w) (h : H.degree w.vertex ≤ 4) :
+      D.bendSubdivisionLiftedAnchor hG hd k l =
+        D.bendSubdivisionFanAnchor h ((H.incidenceEquiv w).symm ⟨l, hl⟩) +
+          k • D.bendSubdivisionDrawing.liftPoint w := by
+    subst w
+    rfl
+  dsimp only at hg ⊢
+  rw [hplace i v rfl h, hplace j v hv.symm h]
+  let P := D.bendSubdivisionFanAnchor h I
+  let Q := D.bendSubdivisionFanAnchor h J
+  let z := k • D.bendSubdivisionDrawing.liftPoint v
+  change (if right then P.2 + 2 ≤ Q.2 else Q.2 + 2 ≤ P.2) at hg
+  change if right then (P + z).2 + 2 ≤ (Q + z).2 else (Q + z).2 + 2 ≤ (P + z).2
+  cases right <;>
+    simp only [Bool.false_eq_true, ite_false, ite_true, Prod.snd_add] at hg ⊢ <;> omega
 
 private theorem bendSubdivisionLiftedAnchor_x {D : PeriodicDrawing G} (hD : D.IsPlanar)
     (hG : G.IsWellFormed) (hd : D.bendSubdivisionGraph.DegreeAtMost 4) (k : ℕ)
@@ -402,6 +583,27 @@ theorem bendSubdivisionLiftedAnchor_offset (D : PeriodicDrawing G) (hG : G.IsWel
     |δ.1| ≤ 5 ∧ |δ.2| ≤ 10 := by
   simp only [bendSubdivisionLiftedAnchor, add_sub_cancel_right]
   exact D.bendSubdivisionFanAnchor_bounds _ _
+
+private theorem bendSubdivisionLiftedAnchor_displacement_error (D : PeriodicDrawing G)
+    (hG : G.IsWellFormed) (hd : D.bendSubdivisionGraph.DegreeAtMost 4) (k : ℕ)
+    (i : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy) :
+    let j : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy := ⟨i.edge, !i.atTarget⟩
+    let a := D.bendSubdivisionDrawing.liftPoint i.vertexCopy
+    let b := D.bendSubdivisionDrawing.liftPoint j.vertexCopy
+    let A := D.bendSubdivisionLiftedAnchor hG hd k i
+    let B := D.bendSubdivisionLiftedAnchor hG hd k j
+    let δ := B - A - k • (b - a)
+    |δ.1| ≤ 10 ∧ |δ.2| ≤ 20 := by
+  let j : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy := ⟨i.edge, !i.atTarget⟩
+  let a := D.bendSubdivisionDrawing.liftPoint i.vertexCopy
+  let b := D.bendSubdivisionDrawing.liftPoint j.vertexCopy
+  let A := D.bendSubdivisionLiftedAnchor hG hd k i
+  let B := D.bendSubdivisionLiftedAnchor hG hd k j
+  change |(B - A - k • (b - a)).1| ≤ 10 ∧ |(B - A - k • (b - a)).2| ≤ 20
+  rw [show B - A - k • (b - a) = (B - k • b) - (A - k • a) by rw [smul_sub]; abel]
+  obtain ⟨hax, hay⟩ := D.bendSubdivisionLiftedAnchor_offset hG hd k i
+  obtain ⟨hbx, hby⟩ := D.bendSubdivisionLiftedAnchor_offset hG hd k j
+  exact ⟨(abs_sub _ _).trans (add_le_add hbx hax), (abs_sub _ _).trans (add_le_add hby hay)⟩
 
 /-- Rasterize between a lifted edge's anchors after a second dilation by `m`, reserving
 horizontal endpoint steps when there are at least two columns between the anchors. -/
