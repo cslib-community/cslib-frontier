@@ -43,9 +43,9 @@ register_result "airom-salted-ae-int-ctxt" where
   scope := "Library-original proof of ciphertext integrity (INT-CTXT) for salted random-oracle \
     Encrypt-then-MAC in CslibFrontier.Crypto.Models.AIROM.SaltedAE.IntCtxt. By planting an \
     independent uniform slice f on (a, k) whenever (a, k) avoids O.fixed and bounding key-hit \
-    probability via flagKeyOracle, bfrom_saltedAE_intCtxt_le proves the concrete BF-ROM bound \
-    P / (|Salt| * |K|) + q * T / |K| + q / 2 ^ n. Lifting via airom_to_bfrom_search_of_le yields \
-    airom_saltedAE_intCtxt_le (valid unconditionally for all real slack) and the asymptotic \
+    probability via saltedAEFlagKeyOracle, bfrom_saltedAE_intCtxt_le proves the concrete BF-ROM \
+    bound P / (|Salt| * |K|) + q * T / |K| + q / 2 ^ n. Lifting via airom_to_bfrom_search_of_le \
+    yields airom_saltedAE_intCtxt_le (valid unconditionally for all real slack) and the asymptotic \
     corollary negligible_airom_saltedAE_intCtxt."
 
 register_result "airom-salted-ae-ind-cpa-cca" where
