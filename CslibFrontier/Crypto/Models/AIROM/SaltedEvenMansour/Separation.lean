@@ -7,7 +7,9 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedEvenMansour.Bounds
+public import CslibFrontier.Crypto.Models.AIROM.SaltedEvenMansour.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedEvenMansour.Bounds
+import CslibFrontier.Crypto.Models.AIROM.SaltedEvenMansour.Engine
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.UniformEval
@@ -54,10 +56,6 @@ open scoped NNReal Probability
 
 private def diffStep {m : ℕ} : BitString m :=
   fun i => decide (i.val = 0)
-
-private theorem uniformOfFintype_unit : PMF.uniformOfFintype Unit = PMF.pure () := by
-  ext ⟨⟩
-  simp [PMF.uniformOfFintype_apply]
 
 private theorem diffStep_ne_zero {m : ℕ} (hm : 1 ≤ m) : diffStep (m := m) ≠ 0 := by
   intro h
@@ -166,7 +164,7 @@ theorem succProbability_unsaltedEMReal_eq_one {m S : ℕ} (hS : 2 ^ m ≤ S) :
     unfold saltedEMRealGame airomGame saltedEMRealExp
     simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
     drop_uniform with H
-    rw [uniformOfFintype_unit, PMF.pure_bind]
+    rw [Probability.PMF.uniformOfFintype_unit, PMF.pure_bind]
     drop_uniform with k
     rw [run_unsaltedEMDiff_eq hS H (evalM () k) (eval H () k) (fun x => run_evalM H () k x),
       ProbComp.eval_pure]
@@ -177,10 +175,10 @@ theorem succProbability_unsaltedEMReal_eq_one {m S : ℕ} (hS : 2 ^ m ≤ S) :
   rw [hgame]
   simp [Game.succProbability]
 
-private theorem prob_sum_mem_le_half {m : ℕ} (hm : 1 ≤ m) {s : Finset (BitString m)}
-    (hs : 2 * s.card ≤ 2 ^ m) :
+private theorem prob_sum_mem_eq {m : ℕ} (hm : 1 ≤ m) (s : Finset (BitString m)) :
     Pr[(PMF.uniformOfFintype (BitString m → BitString m)).bind
-        fun f => PMF.pure (decide (f 0 + f diffStep ∈ s))] ≤ 1 / 2 := by
+        fun f => PMF.pure (decide (f 0 + f diffStep ∈ s))] =
+      (s.card : ℝ) / (2 : ℝ) ^ m := by
   have hne : (diffStep (m := m)) ≠ 0 := diffStep_ne_zero hm
   have hupd : (PMF.uniformOfFintype (BitString m → BitString m)).bind
         (fun f => PMF.pure (decide (f 0 + f diffStep ∈ s))) =
@@ -204,7 +202,12 @@ private theorem prob_sum_mem_le_half {m : ℕ} (hm : 1 ≤ m) {s : Finset (BitSt
       refine Finset.sum_congr rfl fun y _ => by by_cases hy : y ∈ s <;> simp [hy, div_eq_inv_mul]
     · simp
   simp_rw [hinner, ← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
-  rw [div_le_div_iff₀ (by positivity) (by norm_num)]
+
+private theorem prob_sum_mem_le_half {m : ℕ} (hm : 1 ≤ m) {s : Finset (BitString m)}
+    (hs : 2 * s.card ≤ 2 ^ m) :
+    Pr[(PMF.uniformOfFintype (BitString m → BitString m)).bind
+        fun f => PMF.pure (decide (f 0 + f diffStep ∈ s))] ≤ 1 / 2 := by
+  rw [prob_sum_mem_eq hm s, div_le_div_iff₀ (by positivity) (by norm_num)]
   have hs' : 2 * (s.card : ℝ) ≤ (2 : ℝ) ^ m := by cast_linarith
   linarith
 
@@ -223,7 +226,7 @@ theorem succProbability_unsaltedEMIdeal_le_half {m S : ℕ} (hm : 1 ≤ m) (hS :
         refine Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
         unfold saltedEMIdealExp
         simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform,
-          uniformOfFintype_unit, PMF.pure_bind]
+          Probability.PMF.uniformOfFintype_unit, PMF.pure_bind]
         have heq (f : BitString m → BitString m) :
             ProbComp.eval ((emLoop () (fun x => pure (f x)) ((unsaltedEMDiffAdversary hS).online
               ((unsaltedEMDiffAdversary hS).preprocess H)) 2 none).run fun q => pure (H q)) =
@@ -345,7 +348,7 @@ private example :
     rw [bfromGame, evalAgainstOracle, hO, PMF.pure_bind]
     simp only [saltedEMIdealExp, B, emLoop, run_bind, run_sample, run_pure, pure_bind,
       ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-      uniformOfFintype_unit, PMF.pure_bind]
+      Probability.PMF.uniformOfFintype_unit, PMF.pure_bind]
     have hiff (f : BitString 1 → BitString 1) :
         (f 0 = f diffStep) ↔ (f 0 + f diffStep ∈ ({0} : Finset (BitString 1))) := by
       simp only [Finset.mem_singleton]
@@ -355,31 +358,8 @@ private example :
           simp only [BitString.add_cancel_left, add_zero] at this
           exact this.symm⟩
     simp_rw [hiff]
-    have hupd : (PMF.uniformOfFintype (BitString 1 → BitString 1)).bind
-          (fun f => PMF.pure (decide (f 0 + f diffStep ∈ ({0} : Finset (BitString 1))))) =
-        (PMF.uniformOfFintype (BitString 1 → BitString 1)).bind fun f =>
-          (PMF.uniformOfFintype (BitString 1)).bind fun y =>
-            PMF.pure (decide (f 0 + y = 0)) := by
-      conv_lhs => rw [← Probability.PMF.uniformOfFintype_update (diffStep (m := 1))]
-      simp only [pmf_norm, Function.comp_def,
-        Function.update_of_ne (diffStep_ne_zero (m := 1) (by norm_num)).symm,
-        Function.update_self, Finset.mem_singleton]
-      rw [PMF.bind_comm]
-    rw [hupd, Probability.PMF.bind_apply_toReal]
-    have hin (f : BitString 1 → BitString 1) :
-        Pr[(PMF.uniformOfFintype (BitString 1)).bind fun y => PMF.pure (decide (f 0 + y = 0))] =
-          1 / 2 := by
-      rw [Probability.PMF.uniformOfFintype_bind_add_left (f 0) fun y => PMF.pure (decide (y = 0)),
-        Probability.PMF.bind_apply_toReal]
-      simp only [PMF.pure_apply, Probability.PMF.uniformOfFintype_apply_toReal,
-        BitString.card, pow_one, Nat.cast_ofNat]
-      rw [Finset.sum_eq_single (0 : BitString 1)]
-      · simp
-      · intro b _ hb
-        simp [hb]
-      · intro h
-        exact absurd (Finset.mem_univ _) h
-    simp_rw [hin, ← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
+    rw [prob_sum_mem_eq (by norm_num) ({0} : Finset (BitString 1))]
+    norm_num
   rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability, hreal, hideal]
   simp only [PMF.pure_apply, ↓reduceIte, ENNReal.toReal_one]
   norm_num

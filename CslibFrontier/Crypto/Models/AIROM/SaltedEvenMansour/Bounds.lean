@@ -7,7 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedEvenMansour.Engine
+public import CslibFrontier.Crypto.Models.AIROM.SaltedEvenMansour.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedEvenMansour.Engine
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.LinarithCast
@@ -127,6 +128,22 @@ theorem airom_saltedEM_sqrt_le {Salt State : Type} [Fintype Salt] [Nonempty Salt
 
 /-! ### Two-Key Salted Even-Mansour Reduction -/
 
+/-- Output-masking adversary wrapper that XORs every previous encryption reply with `c`. -/
+private def shiftAdv {Salt State : Type} {m : ℕ} (c : BitString m)
+    (B : Salt × Option (State × BitString m) →
+      ProbOracleComp (fun _ : Salt × BitString m => BitString m) ((BitString m × State) ⊕ Bool)) :
+    Salt × Option (State × BitString m) →
+      ProbOracleComp (fun _ : Salt × BitString m => BitString m) ((BitString m × State) ⊕ Bool) :=
+  fun p => B (p.1, p.2.map fun sy : State × BitString m => (sy.1, sy.2 + c))
+
+/-- `shiftAdv` preserves per-round query bounds. -/
+private theorem isQueryBounded_shiftAdv {Salt State : Type} {m T : ℕ} (c : BitString m)
+    {B : Salt × Option (State × BitString m) →
+      ProbOracleComp (fun _ : Salt × BitString m => BitString m) ((BitString m × State) ⊕ Bool)}
+    (hB : ∀ p, (B p).IsQueryBounded T) :
+    ∀ p, (shiftAdv c B p).IsQueryBounded T :=
+  fun p => hB (p.1, p.2.map fun sy : State × BitString m => (sy.1, sy.2 + c))
+
 private theorem emLoop_shiftAdv {Salt State : Type} {m : ℕ} (c : BitString m)
     (a : Salt)
     (reply : BitString m →
@@ -240,33 +257,6 @@ theorem airom_saltedTwoKeyEM_le {Salt State : Type} [Fintype Salt] [Nonempty Sal
 
 /-! ### Asymptotic `Negligible` Corollaries -/
 
-private theorem negligible_inv_two_pow_half :
-    Negligible (fun n => ((2 : ℝ≥0) ^ (n / 2))⁻¹) := by
-  have hsq : Negligible (fun n => (2 : ℝ≥0) / (2 : ℝ≥0) ^ n) := by
-    let poly : ℕ → ℕ := fun _ => 2
-    have hpoly : PolynomiallyBounded poly := .const 2
-    negligible
-  rw [negligible_iff] at hsq ⊢
-  intro k δ hδ
-  obtain ⟨m, hm⟩ := hsq (2 * k) (δ ^ 2) (by positivity)
-  refine ⟨m, fun n hn => ?_⟩
-  have hpow : (2 : ℝ≥0) ^ n ≤ 2 * ((2 : ℝ≥0) ^ (n / 2)) ^ 2 := by
-    rw [← pow_mul, ← pow_succ']
-    exact pow_le_pow_right₀ (by norm_num) (by omega)
-  have hlt : ((n : ℝ≥0) ^ k * ((2 : ℝ≥0) ^ (n / 2))⁻¹) ^ 2 < δ ^ 2 := by
-    calc ((n : ℝ≥0) ^ k * ((2 : ℝ≥0) ^ (n / 2))⁻¹) ^ 2
-        = (n : ℝ≥0) ^ (2 * k) * (((2 : ℝ≥0) ^ (n / 2)) ^ 2)⁻¹ := by
-          rw [mul_pow, ← pow_mul, inv_pow, mul_comm k 2]
-      _ ≤ (n : ℝ≥0) ^ (2 * k) * (2 / (2 : ℝ≥0) ^ n) := by
-          gcongr
-          rw [div_eq_mul_inv, inv_le_iff_one_le_mul₀' (by positivity)]
-          calc (1 : ℝ≥0) = (2 : ℝ≥0) ^ n * ((2 : ℝ≥0) ^ n)⁻¹ :=
-                (mul_inv_cancel₀ (by positivity)).symm
-            _ ≤ (2 * ((2 : ℝ≥0) ^ (n / 2)) ^ 2) * ((2 : ℝ≥0) ^ n)⁻¹ := by gcongr
-            _ = ((2 : ℝ≥0) ^ (n / 2)) ^ 2 * (2 * ((2 : ℝ≥0) ^ n)⁻¹) := by ring
-      _ < δ ^ 2 := hm n hn
-  exact lt_of_pow_lt_pow_left₀ 2 (by positivity) hlt
-
 private theorem negligible_airom_em_step {Salt : Type} {m S q T n : ℕ}
     [Fintype Salt] [Nonempty Salt]
     (hSmn : (S + n + 1) * 2 ^ n ≤ Fintype.card Salt * 2 ^ m) (hmn : n ≤ m) :
@@ -349,7 +339,7 @@ private theorem negligible_airom_em_of_bfrom {Salt : ℕ → Type} {m S q T : �
     ((hq.mul (((hq.mul (hT.add (.const 1))).add hT).add (.const 1))).add
       (hq.mul ((hq.add (.const 1)).mul hT))).add (.const 3)
   have hnn : Negligible (fun n => (poly n : ℝ≥0) * ((2 : ℝ≥0) ^ (n / 2))⁻¹) :=
-    negligible_inv_two_pow_half.polynomiallyBounded_mul hpoly
+    (Cslib.Crypto.negligible_inv_two_pow.div_const (by norm_num)).polynomiallyBounded_mul hpoly
   rw [negligible_iff] at hnn ⊢
   intro k δ hδ
   obtain ⟨m₀, hm₀⟩ := hnn k δ hδ

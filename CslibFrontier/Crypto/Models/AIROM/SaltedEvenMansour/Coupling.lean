@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedEvenMansour.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Tactic.FieldSimp
 
 /-!
@@ -144,18 +144,6 @@ consistent with `(J_enc, z_enc)`. -/
           cylinderAcc O.toPMF J_ro z_ro (prog f)
       else 0
 
-theorem cylinderAcc_congr_vals [Fintype Salt] [DecidableEq Salt]
-    (μ : PMF (Salt × BitString m → BitString m))
-    (J : Finset (Salt × BitString m)) {z₁ z₂ : Salt × BitString m → BitString m}
-    (h : ∀ u ∈ J, z₁ u = z₂ u)
-    (prog : ProbOracleComp (fun _ : Salt × BitString m => BitString m) Bool) :
-    cylinderAcc μ J z₁ prog = cylinderAcc μ J z₂ prog := by
-  unfold cylinderAcc
-  refine Finset.sum_congr rfl fun H _ => ?_
-  have heq : (∀ u ∈ J, H u = z₁ u) ↔ (∀ u ∈ J, H u = z₂ u) :=
-    forall₂_congr fun u hu => by rw [h u hu]
-  exact if_congr heq rfl rfl
-
 theorem realCyl_mem_Icc [Fintype Salt] [DecidableEq Salt]
     (O : BitFixingOracle (Salt × BitString m) (BitString m) P) {a : Salt} {k : BitString m}
     {J_ro : Finset (Salt × BitString m)} (z_ro : Salt × BitString m → BitString m)
@@ -171,18 +159,6 @@ theorem realCyl_mem_Icc [Fintype Salt] [DecidableEq Salt]
     BitString.card, Nat.cast_pow, Nat.cast_ofNat] at hle
   refine (mul_le_mul_of_nonneg_left hle (by positivity)).trans_eq ?_
   rw [mul_one_div, div_self (by positivity)]
-
-theorem unif_cylinder_bitString (J : Finset (BitString m)) (z : BitString m → BitString m) :
-    Pr[uniformOracle (BitString m) (BitString m), {f | ∀ x ∈ J, f x = z x}] =
-      1 / ((2 : ℝ) ^ m) ^ J.card := by
-  have hevent : {f : BitString m → BitString m | ∀ x ∈ J, f x = z x} =
-      (fun f : BitString m → BitString m => J.restrict f) ⁻¹' {J.restrict z} := by
-    ext f
-    exact ⟨fun h => funext fun x => h x.val x.property, fun h x hx => congrFun h ⟨x, hx⟩⟩
-  rw [uniformOracle, hevent, ← PMF.toOuterMeasure_map_apply,
-    Probability.PMF.uniformOfFintype_pi_map_restrict, PMF.toOuterMeasure_apply_singleton,
-    PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast, one_div]
-  simp
 
 theorem idealCyl_mem_Icc [Fintype Salt] [DecidableEq Salt]
     (O : BitFixingOracle (Salt × BitString m) (BitString m) P)
@@ -219,7 +195,7 @@ theorem idealCyl_mem_Icc [Fintype Salt] [DecidableEq Salt]
             congr 1
             exact Finset.sum_congr rfl fun f _ => by
               by_cases h : ∀ x ∈ J_enc, f x = z_enc x <;> simp [h]
-      _ = _ := by rw [unif_cylinder_bitString]
+      _ = _ := by rw [uniformOracle_cylinder_toReal, BitString.card, Nat.cast_pow, Nat.cast_ofNat]
   refine (mul_le_mul_of_nonneg_left hsum (by positivity)).trans_eq ?_
   rw [pow_add]
   field_simp
@@ -339,11 +315,6 @@ and encryption query sets. -/
         (PMF.uniformOfFintype (BitString m)).bind fun y =>
           idealTraceProg O next (insert q J_ro) (Function.update z_ro q y) J_enc z_enc (cont y)
 
-theorem idealTraceProg_pure [Fintype Salt] [DecidableEq Salt] {α : Type}
-    (O : BitFixingOracle (Salt × BitString m) (BitString m) P) (next)
-    (J₁ z₁ J₂ z₂) (v : α) :
-    idealTraceProg O next J₁ z₁ J₂ z₂ (pure v) = next v J₁ z₁ J₂ z₂ := rfl
-
 theorem idealTraceProg_query_inl [Fintype Salt] [DecidableEq Salt] {α : Type}
     (O : BitFixingOracle (Salt × BitString m) (BitString m) P) (next)
     (J₁ z₁ J₂ z₂) (d : ℕ) (cont : Fin (d + 1) → ProbOracleComp _ α) :
@@ -442,7 +413,7 @@ theorem idealTraceProg_mono [Fintype Salt] [DecidableEq Salt] {α : Type}
         obtain ⟨h1, h2⟩ := ih y (insert q J₁) (Function.update z₁ q y) J₂ z₂ pair hy
         exact ⟨(Finset.subset_insert q J₁).trans h1, h2⟩
 
-theorem idealTraceProg_card_le [Fintype Salt] [DecidableEq Salt] {α : Type}
+private theorem idealTraceProg_card_le [Fintype Salt] [DecidableEq Salt] {α : Type}
     (O : BitFixingOracle (Salt × BitString m) (BitString m) P) (next)
     {k : ℕ} {p : ProbOracleComp (fun _ : Salt × BitString m => BitString m) α}
     (hp : p.IsQueryBounded k) {C₁ C₂ : ℕ}

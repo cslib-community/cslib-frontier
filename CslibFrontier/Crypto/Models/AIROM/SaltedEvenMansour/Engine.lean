@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedEvenMansour.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedEvenMansour.Coupling
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.FieldSimp
@@ -244,7 +245,10 @@ private theorem abs_loop_base_bool (O : BOracle Salt m P) {a : Salt} {k : BitStr
       have hsum : (∑ f : BitString m → BitString m, if ∀ x ∈ A₂, f x = w₂ x then
             (uniformOracle (BitString m) (BitString m) f).toReal else 0) =
           1 / ((2 : ℝ) ^ m) ^ A₂.card := by
-        rw [← unif_cylinder_bitString A₂ w₂, Probability.PMF.toOuterMeasure_apply_toReal]
+        rw [show (1 : ℝ) / ((2 : ℝ) ^ m) ^ A₂.card =
+              1 / (Fintype.card (BitString m) : ℝ) ^ A₂.card by
+            rw [BitString.card, Nat.cast_pow, Nat.cast_ofNat],
+          ← uniformOracle_cylinder_toReal A₂ w₂, Probability.PMF.toOuterMeasure_apply_toReal]
         exact Finset.sum_congr rfl fun f _ => by by_cases h : ∀ x ∈ A₂, f x = w₂ x <;> simp [h]
       unfold idealCyl
       simp_rw [cylinderAcc_pure_true, O.toPMF_cylinder_toReal hA₁, BitString.card,

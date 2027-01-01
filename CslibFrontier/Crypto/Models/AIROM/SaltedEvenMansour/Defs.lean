@@ -41,8 +41,6 @@ permutation), so `E_{a, k}` and `E_{a, k1, k2}` are modeled and analyzed as pseu
 * `Cslib.Crypto.AIROM.SaltedEvenMansour.saltedEMRealGame`,
   `Cslib.Crypto.AIROM.SaltedEvenMansour.saltedEMIdealGame`,
   `Cslib.Crypto.AIROM.SaltedEvenMansour.saltedTwoKeyEMRealGame`: corresponding `AI-ROM` games.
-* `Cslib.Crypto.AIROM.SaltedEvenMansour.shiftAdv`: output-masking wrapper used to reduce
-  two-key salted Even-Mansour to single-key salted Even-Mansour.
 -/
 
 public section
@@ -175,22 +173,6 @@ random function `f : BitString m -> BitString m`. -/
     (A : AIROMAdversary (Salt × BitString m) (BitString m) S
       (Salt × Option (State × BitString m)) ((BitString m × State) ⊕ Bool)) : Game :=
   airomGame (saltedEMIdealExp q) A
-
-/-- Output-masking adversary wrapper that XORs every previous encryption reply with `c`. -/
-@[expose] def shiftAdv {Salt State : Type} {m : ℕ} (c : BitString m)
-    (B : Salt × Option (State × BitString m) →
-      ProbOracleComp (fun _ : Salt × BitString m => BitString m) ((BitString m × State) ⊕ Bool)) :
-    Salt × Option (State × BitString m) →
-      ProbOracleComp (fun _ : Salt × BitString m => BitString m) ((BitString m × State) ⊕ Bool) :=
-  fun p => B (p.1, p.2.map fun sy : State × BitString m => (sy.1, sy.2 + c))
-
-/-- `shiftAdv` preserves per-round query bounds. -/
-theorem isQueryBounded_shiftAdv {Salt State : Type} {m T : ℕ} (c : BitString m)
-    {B : Salt × Option (State × BitString m) →
-      ProbOracleComp (fun _ : Salt × BitString m => BitString m) ((BitString m × State) ⊕ Bool)}
-    (hB : ∀ p, (B p).IsQueryBounded T) :
-    ∀ p, (shiftAdv c B p).IsQueryBounded T :=
-  fun p => hB (p.1, p.2.map fun sy : State × BitString m => (sy.1, sy.2 + c))
 
 private theorem isQueryBounded_emLoop {Salt State : Type} {m T k : ℕ} (a : Salt)
     (reply : BitString m →
