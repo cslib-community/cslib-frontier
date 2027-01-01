@@ -615,8 +615,8 @@ theorem certificateBlocks_spec (first : Bool) (widths : List ℕ) {tprep tverify
       omega
     obtain ⟨z, hz, hrun⟩ := stepCoins_markers (B := B) (prep := prep)
       (verify := verify) (input := input) (first := first)
-      (last := certificateBlockOwner first (widths.length - 1)) (certificateBlockMarkers first widths)
-      coins hpre
+      (last := certificateBlockOwner first (widths.length - 1))
+      (certificateBlockMarkers first widths) coins hpre
     rw [length_certificateBlockMarkers] at hz hrun
     rw [← List.take_append_drop (3 * widths.sum + 1) coins, MultiTapePTM.stepCoins_append, hrun]
     exact haltsWithin_lift_none (S₁ := S₁) (prep := prep)
