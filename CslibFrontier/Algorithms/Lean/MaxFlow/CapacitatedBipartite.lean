@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.MaxFlow.Basic
-public import CslibFrontier.Foundations.Combinatorics.WeightedCut
 public import Mathlib.Data.Fintype.Sum
+import CslibFrontier.Foundations.Combinatorics.WeightedCut
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -35,14 +35,14 @@ specializes `capacitatedBipartiteNetwork` to `capL := fun _ => 1` and `capR := f
   `BipartiteVertex L R ≃ Bool ⊕ (L ⊕ R)`.
 * `Cslib.Algorithms.Lean.MaxFlow.bipartiteCapacity`: the common source-left-right-sink capacity
   matrix, with arbitrary capacities on all three layers.
-* `Cslib.Algorithms.Lean.MaxFlow.bipartiteCapacity_nonneg`: layerwise nonnegative capacities
-  give a nonnegative capacity matrix.
 * `Cslib.Algorithms.Lean.MaxFlow.capacitatedBipartiteNetwork`: `s`-`t` flow network with arc
   capacities `capL u` on `.source → .left u`, unit capacities on `.left u → .right v` for edges of
   `G`, and `capR v` on `.right v → .sink`.
 
 ## Main results
 
+* `Cslib.Algorithms.Lean.MaxFlow.bipartiteCapacity_nonneg`: layerwise nonnegative capacities
+  give a nonnegative capacity matrix.
 * `Cslib.Algorithms.Lean.MaxFlow.capacitatedBipartiteFlow_value_eq_sum_left`,
   `capacitatedBipartiteFlow_value_eq_sum_right`, `capacitatedBipartiteFlow_left_conserve`,
   `capacitatedBipartiteFlow_right_conserve`: flow value and vertex conservation identities on
@@ -127,32 +127,12 @@ theorem bipartiteCapacity_nonneg {K : Type*} [Preorder K] [Zero K]
     (u v : BipartiteVertex L R) : 0 ≤ bipartiteCapacity capL capM capR u v := by
   rcases u <;> rcases v <;> simp_all [bipartiteCapacity]
 
-/-- Exact cut decomposition for a four-part bipartite capacity matrix. This is purely
-additive: it applies equally to natural, real, and ordered-field capacities and makes no positivity
-assumption. -/
-theorem bipartiteCapacity_cutWeight_eq [Fintype L] [Fintype R]
-    [DecidableEq (BipartiteVertex L R)] {M : Type*} [AddCommMonoid M]
-    (capL : L → M) (capM : L → R → M) (capR : R → M)
-    {S : Finset (BipartiteVertex L R)} (hs : .source ∈ S) (ht : .sink ∉ S) :
-    Cslib.WeightedCut.cutWeight (bipartiteCapacity capL capM capR) S =
-      (∑ u : L, if .left u ∉ S then capL u else 0) +
-        (∑ u : L, ∑ v : R, if .left u ∈ S ∧ .right v ∉ S then capM u v else 0) +
-        (∑ v : R, if .right v ∈ S then capR v else 0) := by
-  rw [Cslib.WeightedCut.cutWeight_eq_sum_ite]
-  simp only [sum_bipartiteVertex, bipartiteCapacity, hs, ht, true_and, false_and,
-    not_false_eq_true, and_true, ite_self, Finset.sum_const_zero, add_zero, zero_add]
-
 /-- Capacitated `s`-`t` flow network for a bipartite graph `G : L × R → Bool` with capacities
 `capL u` on `.source → .left u`, unit capacities on `.left u → .right v` when `G (u, v) = true`,
 and `capR v` on `.right v → .sink`. -/
 @[expose] def capacitatedBipartiteNetwork (G : L × R → Bool)
     (capL : L → ℕ) (capR : R → ℕ) : Network (BipartiteVertex L R) where
-  cap x y :=
-    match x, y with
-    | .source, .left u => capL u
-    | .left u, .right v => if G (u, v) then 1 else 0
-    | .right v, .sink => capR v
-    | _, _ => 0
+  cap := bipartiteCapacity capL (fun u v => if G (u, v) then 1 else 0) capR
   s := .source
   t := .sink
 
@@ -220,7 +200,10 @@ theorem capacitatedBipartiteNetwork_cutCapacity_eq [DecidableEq L] [DecidableEq 
         (∑ v : R, if .right v ∈ S then capR v else 0) := by
   change Cslib.WeightedCut.cutWeight
     (bipartiteCapacity capL (fun u v => if G (u, v) then 1 else 0) capR) S = _
-  simp only [bipartiteCapacity_cutWeight_eq _ _ _ hS.1 hS.2, ← ite_and, and_assoc]
+  rw [Cslib.WeightedCut.cutWeight_eq_sum_ite, sum_bipartiteVertex]
+  simp only [sum_bipartiteVertex, bipartiteCapacity, hS.1, hS.2, true_and, false_and,
+    not_false_eq_true, and_true, ite_self, Finset.sum_const_zero, add_zero, zero_add,
+    ← ite_and, and_assoc]
 
 end FlowAndCutProperties
 
