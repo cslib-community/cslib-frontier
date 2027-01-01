@@ -129,7 +129,7 @@ private theorem cylinderAcc_query_bad_le (J S T E : Finset (BitString m))
     by_cases hv : bad v
     · exact ((cylinderAcc_le_cylinder _ _ _ _).trans_eq (by rw [uniformOracle_cylinder_toReal,
         h2c, hJ'])).trans (div_le_div_of_nonneg_right
-        (by rw [ite_eq_left hv]; linarith [show (0 : ℝ) ≤ e / 2 ^ m by positivity]) (by positivity))
+        (le_add_of_le_of_nonneg (ite_eq_left hv).ge (by positivity)) (by positivity))
     · simpa [hv] using hgood v hv).trans ?_
   rw [← Finset.sum_div, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
     h2c, Finset.sum_boole, pow_succ]
