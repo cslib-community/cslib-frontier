@@ -36,7 +36,7 @@ namespace Cslib.ForMathlib.AddMonoidAlgebra
 variable {M R S : Type*} [Semiring R]
 
 /-- The weighted support sum of a subadditive coefficient weight is subadditive. -/
-theorem sum_add_le_of_subadditive [AddCommMonoid S] [PartialOrder S] [IsOrderedAddMonoid S]
+theorem sum_add_le_of_subadditive [AddCommMonoid S] [Preorder S] [IsOrderedAddMonoid S]
     {ν : R → S} (h0 : ν 0 = 0) (hadd : ∀ a b, ν (a + b) ≤ ν a + ν b)
     (p q : AddMonoidAlgebra R M) :
     ((p + q).coeff.sum fun _ a => ν a) ≤
@@ -54,7 +54,7 @@ theorem sum_add_le_of_subadditive [AddCommMonoid S] [PartialOrder S] [IsOrderedA
 
 /-- The weighted support sum of a subadditive, submultiplicative coefficient weight is
 submultiplicative under convolution. -/
-theorem sum_mul_le_of_submultiplicative [Add M] [NonUnitalNonAssocSemiring S] [PartialOrder S]
+theorem sum_mul_le_of_submultiplicative [Add M] [NonUnitalNonAssocSemiring S] [Preorder S]
     [IsOrderedAddMonoid S]
     {ν : R → S} (h0 : ν 0 = 0) (hadd : ∀ a b, ν (a + b) ≤ ν a + ν b)
     (hmul : ∀ a b, ν (a * b) ≤ ν a * ν b) (p q : AddMonoidAlgebra R M) :
@@ -64,14 +64,9 @@ theorem sum_mul_le_of_submultiplicative [Add M] [NonUnitalNonAssocSemiring S] [P
   let N : AddMonoidAlgebra R M → S := fun r => r.coeff.sum fun _ a => ν a
   have hN0 : N 0 = 0 := by simp [N]
   have hNadd : ∀ r s, N (r + s) ≤ N r + N s := sum_add_le_of_subadditive h0 hadd
-  have hp : ∑ i ∈ p.coeff.support, AddMonoidAlgebra.single i (p.coeff i) = p := by
-    simpa only [Finsupp.sum] using AddMonoidAlgebra.sum_coeff_single p
-  have hq : ∑ i ∈ q.coeff.support, AddMonoidAlgebra.single i (q.coeff i) = q := by
-    simpa only [Finsupp.sum] using AddMonoidAlgebra.sum_coeff_single q
   change N (p * q) ≤ N p * N q
-  conv_lhs => rw [← hp, ← hq]
-  rw [Finset.sum_mul]
-  simp only [Finset.mul_sum, AddMonoidAlgebra.single_mul_single]
+  rw [AddMonoidAlgebra.mul_def]
+  simp only [Finsupp.sum]
   calc
     _ ≤ ∑ i ∈ p.coeff.support, ∑ j ∈ q.coeff.support,
         N (AddMonoidAlgebra.single (i + j) (p.coeff i * q.coeff j)) :=
