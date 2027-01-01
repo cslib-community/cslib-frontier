@@ -7,6 +7,7 @@ Authors: David Golland
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Complexity.AffineDisperser.Li.ShoupIrreducible
 import CslibFrontier.Computability.Complexity.AffineDisperser.Li.ShoupPolyTime
 
 /-! # Shoup's binary odd-prime-power irreducible polynomial construction -/
