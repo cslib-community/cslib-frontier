@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedHKDF.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.UniformEval
@@ -21,7 +20,8 @@ import Mathlib.Tactic.Linarith
 This module proves the two-hop concrete `(P, T)`-`BF-ROM` distinguishing bounds for the salted
 two-stage Extract-then-Expand HKDF defined in `CslibFrontier.Crypto.Models.AIROM.SaltedHKDF.Defs`,
 reusing `bfrom_weighted_resample_le` from `CslibFrontier.Crypto.Models.AIROM.SaltedSlice` and the
-sticky-flag handler lemmas from `CslibFrontier.Languages.Probabilistic.Oracle.Latch`:
+sticky-flag hit helpers (`predHitProb`, `abs_run_agree_sub_le`, `sum_predHitProb_le`) from
+`CslibFrontier.Languages.Probabilistic.Oracle.Latch`:
 
 * Hop 1 (Extract): replacing `prk = H (a, Sum.inl ikm)` (for `ikm <- ikmDist` with pointwise
   probability at most `pmax`) by a uniform `prk : Key` incurs advantage at most
@@ -95,91 +95,6 @@ private theorem sum_uniform_unit_eq {Key : Type} [Fintype Key] [Nonempty Key] (g
   let e : (Unit → Key) ≃ Key := Equiv.funUnique Unit Key
   refine Fintype.sum_equiv e _ _ fun f => ?_
   simp [uniformOracle, e]
-
-private noncomputable def predHitProb {D R : Type}
-    (H : D → R) (pred : D → Bool)
-    (p : ProbOracleComp (fun _ : D => R) Bool) : ℝ :=
-  ((ProbOracleComp.runWith
-    (OracleComp.latchHandler (fun q => PMF.pure (H q)) (fun q _ => pred q)) p
-    false).toOuterMeasure {x | x.2 = true}).toReal
-
-private theorem abs_run_agree_sub_le {D R : Type} (H₁ H₂ : D → R) (pred : D → Bool)
-    (hagree : ∀ q, pred q = false → H₁ q = H₂ q)
-    (p : ProbOracleComp (fun _ : D => R) Bool) :
-    |Pr[p.run fun x => pure (H₁ x)] - Pr[p.run fun x => pure (H₂ x)]| ≤
-      predHitProb H₂ pred p := by
-  have hiub := ProbOracleComp.identicalUntilBad_latchHandler
-    (fun q => PMF.pure (H₁ q)) (fun q => PMF.pure (H₂ q)) (fun q _ => pred q)
-    fun q _ hq => by rw [hagree q hq]
-  have hdiff := hiub.abs_sub_le p false (fun x => PMF.pure x.1) true
-  have hfst (K : D → R) :
-      ((ProbOracleComp.runWith
-          (OracleComp.latchHandler (fun q => PMF.pure (K q)) (fun q _ => pred q)) p
-          false).bind fun x => PMF.pure x.1) = ProbComp.eval (p.run fun q => pure (K q)) := by
-    rw [show ((ProbOracleComp.runWith
-          (OracleComp.latchHandler (fun q => PMF.pure (K q)) (fun q _ => pred q)) p
-          false).bind fun x => PMF.pure x.1) =
-        (ProbOracleComp.runWith
-          (OracleComp.latchHandler (fun q => PMF.pure (K q)) (fun q _ => pred q)) p
-          false).map Prod.fst from rfl,
-      runWith_latchHandler_map_fst, eval_run]
-    simp [OracleComp.interpret]
-  rw [hfst, hfst, hiub.bad_eq p false] at hdiff
-  exact hdiff
-
-private theorem sum_predHitProb_le {D R K : Type} [Fintype K] [DecidableEq K]
-    (H : D → R) (proj : D → Option K)
-    {p : ProbOracleComp (fun _ : D => R) Bool} {T : ℕ} (hp : p.IsQueryBounded T) :
-    ∑ k : K, predHitProb H (fun q => decide (proj q = some k)) p ≤ (T : ℝ) := by
-  let O : D → ProbComp R := fun q => pure (H q)
-  let μ := ProbComp.eval (p.runLog O)
-  let hitKeys (z : Bool × List (D × R)) : Finset K := (z.2.filterMap fun e => proj e.1).toFinset
-  have hterm (k : K) :
-      (ProbOracleComp.runWith
-        (OracleComp.latchHandler (fun q => PMF.pure (H q))
-          (fun q _ => decide (proj q = some k))) p false).toOuterMeasure {x | x.2 = true} =
-        ∑' z, μ z * if k ∈ hitKeys z then 1 else 0 := by
-    have hlog := runWith_latchHandler_eq_eval_runLog O (fun q _ => decide (proj q = some k)) p
-    simp only [O, ProbComp.eval_pure] at hlog
-    rw [hlog, PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply]
-    refine tsum_congr fun z => ?_
-    have hiff : z ∈ (fun x : Bool × List (D × R) =>
-        (x.1, x.2.any fun e => decide (proj e.1 = some k))) ⁻¹' {x | x.2 = true} ↔
-        k ∈ hitKeys z := by
-      simp [hitKeys, List.any_eq_true]
-    by_cases hk : k ∈ hitKeys z
-    · rw [Set.indicator_of_mem (hiff.mpr hk), ite_eq_left hk, mul_one]
-    · rw [Set.indicator_of_notMem (mt hiff.mp hk), ite_eq_right hk, mul_zero]
-  have hsum_enn : ∑ k : K,
-      (ProbOracleComp.runWith
-        (OracleComp.latchHandler (fun q => PMF.pure (H q))
-          (fun q _ => decide (proj q = some k))) p false).toOuterMeasure {x | x.2 = true} ≤
-      (T : ℝ≥0∞) := by
-    simp_rw [hterm]
-    rw [← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
-    calc ∑' z, ∑ k : K, μ z * (if k ∈ hitKeys z then (1 : ℝ≥0∞) else 0)
-        = ∑' z, μ z * ((hitKeys z).card : ℝ≥0∞) :=
-          tsum_congr fun z => by
-            rw [← Finset.mul_sum, Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const,
-              nsmul_eq_mul, mul_one]
-      _ ≤ ∑' z, μ z * (T : ℝ≥0∞) :=
-          tsum_le_tsum fun z => by
-            by_cases hz : z ∈ μ.support
-            · gcongr
-              exact_mod_cast (List.toFinset_card_le _).trans
-                ((List.length_filterMap_le _ _).trans (hp.length_runLog_le O z hz))
-            · simp [(μ.apply_eq_zero_iff z).mpr hz]
-      _ = (T : ℝ≥0∞) := by rw [ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
-  have hfin (k : K) :
-      (ProbOracleComp.runWith
-        (OracleComp.latchHandler (fun q => PMF.pure (H q))
-          (fun q _ => decide (proj q = some k))) p false).toOuterMeasure {x | x.2 = true} ≠ ⊤ :=
-    ne_top_of_le_ne_top ENNReal.one_ne_top <| by
-      rw [PMF.toOuterMeasure_apply]
-      exact (tsum_le_tsum fun z => Set.indicator_le_self _ _ z).trans_eq (PMF.tsum_coe _)
-  simp_rw [predHitProb]
-  rw [← ENNReal.toReal_sum fun k _ => hfin k]
-  exact ENNReal.toReal_le_of_le_ofReal (Nat.cast_nonneg T) (by simpa using hsum_enn)
 
 private theorem card_fiber_biUnion_le {Salt K X R : Type} {P : ℕ}
     [Fintype Salt] [DecidableEq Salt] [DecidableEq K]

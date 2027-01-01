@@ -94,7 +94,7 @@ formalized here.
 * `Cslib.Crypto.AIROM.airom_to_bfrom_pmf_distinguish_exp_of_le`: `PMF`-mixed extension of
   `airom_to_bfrom_distinguish_exp_of_le` averaging the left experiment over an arbitrary finite
   distribution independent of offline preprocessing.
-* `Cslib.Crypto.AIROM.emptyOracle_toPMF_eq_uniform`: a `0`-bit-fixing oracle induces
+* `Cslib.Crypto.AIROM.emptyOracle_toPMF_eq_uniform`: an empty bit-fixing oracle induces
   `uniformOracle`.
 
 ## References
@@ -354,12 +354,12 @@ end ToPMF
 
 end BitFixingOracle
 
-/-- A `0`-bit-fixing oracle induces the uniform random oracle distribution. -/
+/-- An empty bit-fixing oracle induces the uniform random oracle distribution. -/
 theorem emptyOracle_toPMF_eq_uniform {D R : Type} [Fintype D] [DecidableEq D]
-    [Fintype R] [Nonempty R] (vals : D → R) :
-    (⟨∅, le_rfl, vals⟩ : BitFixingOracle D R 0).toPMF = uniformOracle D R := by
+    [Fintype R] [Nonempty R] {P : ℕ} (vals : D → R) :
+    (⟨∅, Nat.zero_le P, vals⟩ : BitFixingOracle D R P).toPMF = uniformOracle D R := by
   ext H
-  have h1 : (⟨∅, le_rfl, vals⟩ : BitFixingOracle D R 0).toPMF H =
+  have h1 : (⟨∅, Nat.zero_le P, vals⟩ : BitFixingOracle D R P).toPMF H =
       ∏ _d : D, (Fintype.card R : ℝ≥0∞)⁻¹ := by
     simp [BitFixingOracle.toPMF, PMF.uniformOfFintype_apply]
   rw [h1, Finset.prod_const, Finset.card_univ, ← ENNReal.inv_pow,

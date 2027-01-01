@@ -69,7 +69,7 @@ public theorem airom_saltedHkdf_zero_advice_le
     ⟨∅, le_rfl, fun _ => Classical.choice ‹Nonempty Key›⟩
   let σ0 : BitString 0 := fun i => Fin.elim0 i
   have hO0 := emptyOracle_toPMF_eq_uniform
-    (D := SaltedHKDFDomain Salt IKM Info Key L) (fun _ => Classical.choice ‹Nonempty Key›)
+    (D := SaltedHKDFDomain Salt IKM Info Key L) (P := 0) (fun _ => Classical.choice ‹Nonempty Key›)
   have hσ (H : SaltedHKDFDomain Salt IKM Info Key L → Key) : A.preprocess H = σ0 := by
     funext i
     exact Fin.elim0 i
