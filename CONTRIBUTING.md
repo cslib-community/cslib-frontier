@@ -29,6 +29,12 @@ Reviewers handle CI evidence, independent review and the merge queue. You can us
 GitHub account without giving anyone access, installing an agent or filling out review forms.
 See [what to expect from reviewers](review/rubrics/_conduct.md).
 
+**Need a hand?** Tell us on the issue or PR what is getting in your way and what you would
+like to do yourself. You can also link the thread from the
+[contributor support rotation](https://github.com/cslib-community/cslib-frontier/issues/23161).
+A coordinator can help find a first theorem, check a definition against an example or prepare
+a fix on a separate branch. You keep the lead unless you ask to hand it over.
+
 A suggestion can start with a result you would like to see and a source or example.
 Agree on a substantial development before implementing it. An issue in this repository, written
 with the [development template](.github/ISSUE_TEMPLATE/development.md), is one good way to
@@ -102,12 +108,9 @@ Mathlib's standard linter set already enforces the mechanical part; reviews enfo
    ([what reviewers check](policy/review.md#review-record)). For proactive maintenance, rank
    existing large proofs in an area with
    `python3 scripts/proof_lengths.py --path CslibFrontier/<Area> --top 30`, run a read-only triage
-   pass to separate substantial incidental length from essential or API-blocked length, and
-   refactor only those long for bad reasons
-   ([targeting long proofs](policy/workflow.md#targeting-long-proofs)); after a batch of
-   improvement PRs lands, review recurring findings and repeated helpers to upstream shared
-   combinators and harden front-door checks
-   ([closing the loop](policy/workflow.md#closing-the-loop-post-mortems-and-front-door-hardening)).
+   pass to separate substantial incidental length from essential or API-blocked length.
+   [Refactor only the former](policy/workflow.md#targeting-long-proofs). After each batch,
+   [share helpers and address recurring errors at their source](policy/workflow.md#closing-the-loop-post-mortems-and-front-door-hardening).
    Do not copy a proof block into another proof. When a proof you add or change needs an
    argument that another proof makes, first look for an existing lemma in this library, CSLib,
    Mathlib or core. If there is none and a lemma would make both proofs clearer, state it once and
@@ -647,6 +650,12 @@ not a decision.
   relativized `evaln` and the jump), not by competing with it; the module docstring records the
   design differences. The prefix-based `evaln`, the use principle and `KleenePost` / `KleenePostJump`
   are what that PR lacks.
+* **Pointwise ergodic theorem.** Upstream `Foundations/Dynamics/BirkhoffSum/Pointwise` by
+  reconciling with
+  [mathlib4#42078](https://github.com/leanprover-community/mathlib4/pull/42078) (pointwise ergodic
+  theorem for normed spaces), not by competing with it; the module docstring records the
+  differences. `L¹` convergence, finite (rather than probability) measures and the ergodic
+  corollary are what that PR lacks.
 * **Withdrawn submissions.** The redos of
   [#1099](https://github.com/leanprover/cslib/pull/1099)–[#1101](https://github.com/leanprover/cslib/pull/1101)
   (`Circuit/Boolean/{PPoly,MachineSimulation,PolynomialTime}`) should answer the review requests

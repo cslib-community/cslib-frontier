@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Computability.Automata.Omega.ParityGameDeterminacy
 public import CslibFrontier.Init
+import CslibFrontier.Foundations.Data.Finset.Recurrent
+import CslibFrontier.Foundations.Data.OmegaSequence.Temporal
 import Mathlib.SetTheory.Cardinal.Order
 
 /-!
@@ -74,54 +76,15 @@ priority `p ≤ d`, so `EvenWinsPlay π ↔ ¬ OddWinsPlay π`. -/
 theorem evenWinsPlay_iff_not_odd_of_prio_le {V : Type*} (G : ParityGame V) {d : ℕ}
     (hd : ∀ v, G.prio v ≤ d) (π : ℕ → V) :
     G.EvenWinsPlay π ↔ ¬ G.OddWinsPlay π := by
-  classical
   refine ⟨fun hE hO => G.not_evenWinsPlay_and_oddWinsPlay π ⟨hE, hO⟩, fun hnotO => ?_⟩
-  let infP : Finset ℕ := (Finset.range (d + 1)).filter fun p => ∀ N, ∃ k ≥ N, G.prio (π k) = p
-  have hfin : ∃ N₀, ∀ k ≥ N₀, G.prio (π k) ∈ infP := by
-    let finP : Finset ℕ := Finset.range (d + 1) \ infP
-    have hex : ∀ p : ℕ, ∃ M : ℕ, p ∈ finP → ∀ k ≥ M, G.prio (π k) ≠ p := by
-      intro p
-      by_cases hp : p ∈ finP
-      · have hnot : ¬ ∀ N, ∃ k ≥ N, G.prio (π k) = p := fun h =>
-          (Finset.mem_sdiff.mp hp).2 (Finset.mem_filter.mpr ⟨(Finset.mem_sdiff.mp hp).1, h⟩)
-        push Not at hnot
-        obtain ⟨M, hM⟩ := hnot
-        exact ⟨M, fun _ => hM⟩
-      · exact ⟨0, fun h => absurd h hp⟩
-    choose bound hbound using hex
-    refine ⟨finP.sup bound, fun k hk => ?_⟩
-    by_contra hnot
-    have hmem : G.prio (π k) ∈ finP :=
-      Finset.mem_sdiff.mpr ⟨Finset.mem_range.mpr (Nat.lt_succ_of_le (hd (π k))), hnot⟩
-    exact hbound (G.prio (π k)) hmem k (le_trans (Finset.le_sup hmem) hk) rfl
-  obtain ⟨N₀, hN₀⟩ := hfin
-  have hne : infP.Nonempty := ⟨G.prio (π N₀), hN₀ N₀ le_rfl⟩
-  obtain ⟨p, hp, hmax⟩ := Finset.exists_mem_eq_sup infP hne id
-  have hinf : ∀ N, ∃ k ≥ N, G.prio (π k) = p := (Finset.mem_filter.mp hp).2
-  have hbd : ∃ N, ∀ k ≥ N, G.prio (π k) ≤ p :=
-    ⟨N₀, fun k hk => le_trans (Finset.le_sup (f := id) (hN₀ k hk)) (le_of_eq hmax)⟩
+  obtain ⟨p, -, hinf, hbd⟩ := Cslib.ForMathlib.Finset.sup_recurrent_spec
+    (Finset.range (d + 1)) (fun k => G.prio (π k)) id
+    ⟨0, fun k _ => Finset.mem_range.mpr (Nat.lt_succ_of_le (hd (π k)))⟩
   rcases Nat.even_or_odd p with hev | hodd
   · exact ⟨p, hev, hinf, hbd⟩
   · exact absurd ⟨p, hodd, hinf, hbd⟩ hnotO
 
 /-! ### Part 2: Unified well-ordering fusion for forcing regions and attractors -/
-
-private theorem wf_stabilizes {ι : Type*} {r : ι → ι → Prop} (hr : WellFounded r)
-    (f : ℕ → ι) (hdec : ∀ k, f (k + 1) = f k ∨ r (f (k + 1)) (f k)) :
-    ∃ k₀ : ℕ, ∀ k ≥ k₀, f k = f k₀ := by
-  obtain ⟨_, ⟨k₀, rfl⟩, hmin⟩ := hr.has_min (Set.range f) ⟨f 0, 0, rfl⟩
-  refine ⟨k₀, fun k hk => ?_⟩
-  obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le hk
-  induction m with
-  | zero => rfl
-  | succ m ih =>
-    have ih' := ih (Nat.le_add_right k₀ m)
-    rcases hdec (k₀ + m) with heq | hlt
-    · rw [← Nat.add_assoc]
-      exact heq.trans ih'
-    · exfalso
-      rw [ih'] at hlt
-      exact hmin (f (k₀ + m + 1)) ⟨k₀ + m + 1, rfl⟩ hlt
 
 private def IsSubarena {V : Type*} (G : ParityGame V) (U : Set V) : Prop :=
   ∀ u ∈ U, ∃ v ∈ U, G.adj u v
@@ -226,14 +189,16 @@ private theorem forcesObj_fusion {V : Type*} (G : ParityGame V) (U : Set V) (plr
     · exact Or.inr hlt
     · exact Or.inl heq
     · exact absurd hmem ((hf_spec (k + 1)).2.2 (f k) hgt)
-  obtain ⟨k₀, hk₀⟩ := wf_stabilizes hr f hdec
-  apply hnoObj
-  refine hshift π k₀ ((f k₀).property.forces (π k₀) (hf_spec k₀).2.1 (fun j => π (k₀ + j)) rfl
-    (fun j => hUπ (k₀ + j)) fun j _ ho => ?_)
-  have hstep : k₀ + (j + 1) = (k₀ + j) + 1 := by omega
-  have hidx : idx (π (k₀ + j)) = some (f k₀) := hk₀ (k₀ + j) (Nat.le_add_right k₀ j) ▸ (hf_spec _).1
-  rw [hstep, hσπ (k₀ + j) ⟨hstay (k₀ + j), hnoX (k₀ + j)⟩ ho]
-  simp only [σ, hidx]
+  obtain ⟨_, _, ⟨⟩⟩ := ωSequence.leadsTo_wf (xs := ⟨f⟩) hr (fun p => {p}) ∅
+    (fun p => ωSequence.leadsTo_of_step_of_exit
+      (fun k ⟨hk, _⟩ => (hdec k).elim (fun h => .inl (h.trans hk))
+        fun h => .inr (.inr ⟨_, (show f k = p from hk) ▸ h, rfl⟩))
+      fun k₀ hk₀ => absurd (hshift π k₀ ((f k₀).property.forces (π k₀) (hf_spec k₀).2.1
+        (fun j => π (k₀ + j)) rfl (fun j => hUπ (k₀ + j)) fun j _ ho => by
+          have hidx : idx (π (k₀ + j)) = some (f k₀) := (hf_spec (k₀ + j)).1.trans
+            (congrArg some ((hk₀ _ (Nat.le_add_right k₀ j)).1.trans (hk₀ k₀ le_rfl).1.symm))
+          rw [← Nat.add_assoc, hσπ (k₀ + j) ⟨hstay (k₀ + j), hnoX (k₀ + j)⟩ ho]
+          simp only [σ, hidx])) hnoObj) 0 ⟨f 0, rfl⟩
 
 /-- One-step closure of a maximal forcing region `S_max`: `X ∩ U ⊆ S_max`, its complement
 `U \ S_max` is a subarena, and `plr` has no edges from `U \ S_max` into `S_max`. -/

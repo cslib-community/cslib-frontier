@@ -46,6 +46,9 @@ exceed the bound.
 * `Cslib.BlumComplexity.BlumMeasure.partrec_cost`: every complexity measure is partial recursive.
 * `Cslib.BlumComplexity.BlumMeasure.computablePred_cost_le`: the predicate `Φ c n ≤ b` is
   decidable. In particular, whether `φ_c n` halts within cost `b` is decidable.
+* `Cslib.BlumComplexity.BlumMeasure.complexityClass_mono`,
+  `Cslib.BlumComplexity.BlumMeasure.notMem_complexityClass_of_forall_lt`: monotonicity and
+  lower-bound exclusion for `C_t`.
 * `Cslib.BlumComplexity.BlumMeasure.computable_of_mem_complexityClass`: complexity classes contain
   only computable functions.
 * `Cslib.BlumComplexity.BlumMeasure.exists_computable_mem_complexityClass`: every computable
@@ -100,14 +103,9 @@ theorem forall_mem_cost_iff_exists_of_total {f : ℕ → ℕ} {c : Code} (hc : �
 
 /-- Every complexity measure is partial recursive: the least `m` with `Φ c n = m` is found by
 unbounded search. -/
-theorem partrec_cost : Partrec₂ Φ.cost := by
-  obtain ⟨b, hb, hpb⟩ := ComputablePred.computable_iff.1 Φ.computablePred_mem_cost
-  have hp : Partrec₂ fun (x : Code × ℕ) (m : ℕ) => Part.some (b (x, m)) := hb.partrec
-  refine (Partrec.rfind hp).of_eq fun ⟨c, n⟩ => Part.ext fun k => Nat.mem_rfind.trans ?_
-  have hbm (m : ℕ) : (b ((c, n), m) = true) = (m ∈ Φ.cost c n) := (congrFun hpb ((c, n), m)).symm
-  simp only [Part.mem_some_iff, eq_comm (a := true), eq_comm (a := false), Bool.eq_false_iff,
-    ne_eq, hbm]
-  exact ⟨fun h => h.1, fun h => ⟨h, fun hj hj' => hj.ne (Part.mem_unique hj' h)⟩⟩
+theorem partrec_cost : Partrec₂ Φ.cost :=
+  ForMathlib.Partrec.of_computablePred_mem
+    (f := fun q : Code × ℕ => Φ.cost q.1 q.2) Φ.computablePred_mem_cost
 
 /-- The predicate `Φ c n ≤ b` is computable. In particular, whether `c` halts on `n` within cost
 `b` is decidable. -/
@@ -140,6 +138,15 @@ theorem complexityClass_mono {t t' : ℕ → ℕ} (h : t ≤ᶠ[atTop] t') :
   refine ⟨c, hc, ?_⟩
   filter_upwards [hev, h] with n hn htn m hm
   exact (hn m hm).trans htn
+
+/-- A function all of whose programs cost more than `t` almost everywhere is not in `C_t`. -/
+theorem notMem_complexityClass_of_forall_lt {t f : ℕ → ℕ}
+    (hf : ∀ c : Code, (∀ n, f n ∈ c.eval n) → ∀ᶠ n in atTop, ∀ m ∈ Φ.cost c n, t n < m) :
+    f ∉ Φ.complexityClass t := fun hmem => by
+  obtain ⟨c, hc, hle⟩ := mem_complexityClass.1 hmem
+  obtain ⟨n, hn, hn'⟩ := ((hf c hc).and hle).exists
+  obtain ⟨m, hm⟩ := Part.dom_iff_mem.1 (Φ.dom_cost_of_total hc n)
+  exact (hn m hm).not_ge (hn' m hm)
 
 /-- Complexity classes contain only computable functions. -/
 theorem computable_of_mem_complexityClass {t f : ℕ → ℕ} (hf : f ∈ Φ.complexityClass t) :

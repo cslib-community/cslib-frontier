@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Primitives.ByteString.Ascii
 public import CslibFrontier.Crypto.Primitives.KDF.HKDF
 public import CslibFrontier.Crypto.Protocols.Handshake.TLS13Core
 public import Mathlib.Data.FinEnum
+import CslibFrontier.Crypto.Primitives.ByteString.Format
 
 /-!
 # TLS 1.3 PQ/T Hybrid Key Exchange (RFC 9954 / RFC 10024) and Role/Identity Context Framing
@@ -90,10 +91,13 @@ or HMAC-SHA-256; computational security reductions live in sibling modules `Hybr
 * `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.HybridNamedGroup.codepoint_injective`,
   `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.decodeClientKeyShare_encodeClientKeyShare`,
   `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.decodeServerKeyShare_encodeServerKeyShare`,
+  `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.decodeClientKeyShare_isSome_iff`,
+  `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.decodeServerKeyShare_isSome_iff`,
   `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.combineSharedSecret_injective`,
   `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.encodeKeyShareEntry_isSome_iff`,
   `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.encodeKeyShareEntry_append_inj`: exact wire
-  round-trips, domain bounds, prefix-free injectivity, and secret-concatenation injectivity.
+  round-trips, exact-length rejection, domain bounds, prefix-free injectivity, and
+  secret-concatenation injectivity.
 * `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.encodeHkdfLabel_append_inj`,
   `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.encodeHkdfLabel_injective`,
   `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.length_tls13DeriveSecretSHA256`: prefix-free
@@ -134,6 +138,7 @@ or HMAC-SHA-256; computational security reductions live in sibling modules `Hybr
 namespace Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid
 
 open Cslib Cslib.Crypto Cslib.Crypto.HKDF Cslib.Crypto.Protocols.Handshake
+open scoped Cslib.Crypto.Format
 
 /-! ### 1. RFC 10024 PQ/T Hybrid Named Groups -/
 
@@ -355,6 +360,24 @@ def combineSharedSecret (g : HybridNamedGroup) (ssPQ ssTrad : List Byte) : List 
     simp [decodeServerKeyShare, encodeServerKeyShare, HybridNamedGroup.serverShareLen,
       h.pqCT_length, h.tradShare_length, hpf, Nat.add_comm]
 
+/-- `decodeClientKeyShare` succeeds iff `bs` has exact RFC 10024 §4.1 length `g.clientShareLen`.
+-/
+@[simp, scoped grind =] theorem decodeClientKeyShare_isSome_iff
+    (g : HybridNamedGroup) (bs : List Byte) :
+    (decodeClientKeyShare g bs).isSome ↔ bs.length = g.clientShareLen := by
+  by_cases h : bs.length = g.clientShareLen
+  · cases hpf : g.pqFirst <;> simp [decodeClientKeyShare, h, hpf]
+  · simp [decodeClientKeyShare, h]
+
+/-- `decodeServerKeyShare` succeeds iff `bs` has exact RFC 10024 §4.2 length `g.serverShareLen`.
+-/
+@[simp, scoped grind =] theorem decodeServerKeyShare_isSome_iff
+    (g : HybridNamedGroup) (bs : List Byte) :
+    (decodeServerKeyShare g bs).isSome ↔ bs.length = g.serverShareLen := by
+  by_cases h : bs.length = g.serverShareLen
+  · cases hpf : g.pqFirst <;> simp [decodeServerKeyShare, h, hpf]
+  · simp [decodeServerKeyShare, h]
+
 /-- Injectivity of `combineSharedSecret` on inputs with matching component lengths. -/
 theorem combineSharedSecret_injective {g : HybridNamedGroup}
     {pq₁ trad₁ pq₂ trad₂ : List Byte}
@@ -366,11 +389,10 @@ theorem combineSharedSecret_injective {g : HybridNamedGroup}
   · exact (List.append_inj heq htrad).symm
   · exact List.append_inj heq hpq
 
-private theorem i2osp_lenPrefix_append_inj {k : ℕ} {l₁ l₂ x₁ x₂ r₁ r₂ : List Byte}
-    (h₁ : i2osp k x₁.length = some l₁) (h₂ : i2osp k x₂.length = some l₂)
-    (heq : l₁ ++ (x₁ ++ r₁) = l₂ ++ (x₂ ++ r₂)) : x₁ = x₂ ∧ r₁ = r₂ :=
-  let ⟨hlen, hrest⟩ := i2osp_append_inj h₁ h₂ heq
-  List.append_inj hrest hlen
+private def groupFmt : Format HybridNamedGroup true :=
+  .enumTag [.x25519MLKEM768, .secP256r1MLKEM768, .secP384r1MLKEM1024]
+    (by rintro (_ | _ | _) <;> decide) HybridNamedGroup.codepointBytes
+    (by rintro (_ | _ | _) (_ | _ | _) h <;> first | exact absurd rfl h | decide)
 
 /-- RFC 8446 §4.2.8 / RFC 9846 §4.3.8 `KeyShareEntry` wire framing
 (`opaque key_exchange<1..2^16-1>`): `NamedGroup (2B) ‖ uint16 length (2B) ‖ share`, returning
@@ -395,17 +417,12 @@ theorem encodeKeyShareEntry_append_inj {g₁ g₂ : HybridNamedGroup}
     {k₁ k₂ f₁ f₂ r₁ r₂ : List Byte}
     (h₁ : encodeKeyShareEntry g₁ k₁ = some f₁) (h₂ : encodeKeyShareEntry g₂ k₂ = some f₂)
     (heq : f₁ ++ r₁ = f₂ ++ r₂) : g₁ = g₂ ∧ k₁ = k₂ ∧ r₁ = r₂ := by
-  simp only [encodeKeyShareEntry] at h₁ h₂
-  split at h₁
-  · split at h₂
-    · obtain ⟨len₁, hlen₁, rfl⟩ := Option.map_eq_some_iff.mp h₁
-      obtain ⟨len₂, hlen₂, rfl⟩ := Option.map_eq_some_iff.mp h₂
-      simp only [List.append_assoc] at heq
-      obtain ⟨hcp, hrest⟩ := List.append_inj heq (by simp)
-      exact ⟨HybridNamedGroup.codepointBytes_injective hcp,
-        i2osp_lenPrefix_append_inj hlen₁ hlen₂ hrest⟩
-    · cases h₂
-  · cases h₁
+  obtain ⟨_, hlt₁⟩ := (encodeKeyShareEntry_isSome_iff g₁ k₁).mp (by simp [h₁])
+  obtain ⟨_, hlt₂⟩ := (encodeKeyShareEntry_isSome_iff g₂ k₂).mp (by simp [h₂])
+  have h := (groupFmt ⧺ Format.lp 2).encode_append_inj (x := (g₁, ⟨k₁, hlt₁⟩))
+    (y := (g₂, ⟨k₂, hlt₂⟩)) (r₁ := r₁) (r₂ := r₂)
+    (by grind [encodeKeyShareEntry, groupFmt, i2osp_eq_natToFixedBytesBE, List.append_assoc])
+  simpa [and_assoc] using h
 
 /-! ### 3. RFC 8446 / RFC 9846 `HkdfLabel` and SHA-256 Hybrid Key Schedule -/
 
@@ -454,19 +471,14 @@ length, label, context, and remaining suffix. -/
 theorem encodeHkdfLabel_append_inj {n₁ n₂ : ℕ} {l₁ l₂ c₁ c₂ f₁ f₂ r₁ r₂ : List Byte}
     (h₁ : encodeHkdfLabel n₁ l₁ c₁ = some f₁) (h₂ : encodeHkdfLabel n₂ l₂ c₂ = some f₂)
     (heq : f₁ ++ r₁ = f₂ ++ r₂) : n₁ = n₂ ∧ l₁ = l₂ ∧ c₁ = c₂ ∧ r₁ = r₂ := by
-  simp only [encodeHkdfLabel] at h₁ h₂
-  split at h₁
-  · split at h₂
-    · simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff] at h₁ h₂
-      obtain ⟨len₁, hlen₁, lbl₁, hlbl₁, ctx₁, hctx₁, rfl⟩ := h₁
-      obtain ⟨len₂, hlen₂, lbl₂, hlbl₂, ctx₂, hctx₂, rfl⟩ := h₂
-      simp only [List.append_assoc] at heq
-      obtain ⟨hn, hrest⟩ := i2osp_append_inj hlen₁ hlen₂ heq
-      rw [← List.append_assoc tls13LabelPrefix l₁, ← List.append_assoc tls13LabelPrefix l₂] at hrest
-      obtain ⟨hfl, hrest⟩ := i2osp_lenPrefix_append_inj hlbl₁ hlbl₂ hrest
-      exact ⟨hn, List.append_cancel_left hfl, i2osp_lenPrefix_append_inj hctx₁ hctx₂ hrest⟩
-    · cases h₂
-  · cases h₁
+  obtain ⟨hn₁, _, _, hc₁⟩ := (encodeHkdfLabel_isSome_iff n₁ l₁ c₁).mp (by simp [h₁])
+  obtain ⟨hn₂, _, _, hc₂⟩ := (encodeHkdfLabel_isSome_iff n₂ l₂ c₂).mp (by simp [h₂])
+  have h := (Format.u16 ⧺ Format.lp 1 ⧺ Format.lp 1).encode_append_inj
+    (x := (⟨n₁, hn₁⟩, ⟨tls13LabelPrefix ++ l₁, by grind⟩, ⟨c₁, hc₁⟩))
+    (y := (⟨n₂, hn₂⟩, ⟨tls13LabelPrefix ++ l₂, by grind⟩, ⟨c₂, hc₂⟩))
+    (r₁ := r₁) (r₂ := r₂)
+    (by grind [encodeHkdfLabel, i2osp_eq_natToFixedBytesBE, List.append_assoc])
+  simpa [and_assoc] using h
 
 /-- `encodeHkdfLabel` is injective on all valid `(outLen, label, context)` triples. -/
 theorem encodeHkdfLabel_injective {n₁ n₂ : ℕ} {l₁ l₂ c₁ c₂ bs : List Byte}
@@ -731,10 +743,14 @@ length 32 bytes, and `none` otherwise. -/
     (tls13HybridKeyScheduleSHA256_lengths h).2.2.2
 
 private example (g : HybridNamedGroup) (k s l c psk ssPQ ssTrad thHs thAp : List Byte)
+    (cBs sBs : List Byte) (hcBs : cBs.length = g.clientShareLen)
+    (hsBs : sBs.length = g.serverShareLen)
     (hk₁ : 1 ≤ k.length) (hk₂ : k.length < 256 ^ 2)
     (hl₁ : 1 ≤ l.length) (hl₂ : l.length < 250) (hc : c.length = 32)
     (hpq : ssPQ.length = g.pqSsLen) (htrad : ssTrad.length = g.tradSsLen)
     (hHs : thHs.length = 32) (hAp : thAp.length = 32) :
+    (decodeClientKeyShare g cBs).isSome ∧
+    (decodeServerKeyShare g sBs).isSome ∧
     (encodeKeyShareEntry g k).isSome ∧
     (tls13DeriveSecretSHA256 s l c).map List.length = some 32 ∧
     (tls13HybridKeyScheduleSHA256 g psk ssPQ ssTrad thHs thAp).map
@@ -848,21 +864,21 @@ def encodeRoleBoundContext (ctx : RoleBoundContext) : Option (List Byte) :=
 theorem encodeRoleBoundContext_append_inj {ctx₁ ctx₂ : RoleBoundContext} {f₁ f₂ r₁ r₂ : List Byte}
     (h₁ : encodeRoleBoundContext ctx₁ = some f₁) (h₂ : encodeRoleBoundContext ctx₂ = some f₂)
     (heq : f₁ ++ r₁ = f₂ ++ r₂) : ctx₁ = ctx₂ ∧ r₁ = r₂ := by
-  simp only [encodeRoleBoundContext, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h₁ h₂
-  obtain ⟨c₁, hc₁, s₁, hs₁, t₁, ht₁, rfl⟩ := h₁
-  obtain ⟨c₂, hc₂, s₂, hs₂, t₂, ht₂, rfl⟩ := h₂
-  simp only [List.append_assoc] at heq
-  obtain ⟨hcid, hrest⟩ := i2osp_lenPrefix_append_inj hc₁ hc₂ heq
-  obtain ⟨hsid, hrest⟩ := i2osp_lenPrefix_append_inj hs₁ hs₂ hrest
-  simp only [List.cons_append, List.cons.injEq, List.append_assoc] at hrest
-  obtain ⟨hroleB, hrest⟩ := hrest
-  obtain ⟨hcp, hrest⟩ := List.append_inj hrest (by simp)
-  obtain ⟨hth, hr⟩ := i2osp_lenPrefix_append_inj ht₁ ht₂ hrest
+  simp only [encodeRoleBoundContext, Option.bind_eq_some_iff, Option.map_eq_some_iff,
+    i2osp_eq_some_iff] at h₁ h₂
+  obtain ⟨_, ⟨hc₁, rfl⟩, _, ⟨hs₁, rfl⟩, _, ⟨ht₁, rfl⟩, rfl⟩ := h₁
+  obtain ⟨_, ⟨hc₂, rfl⟩, _, ⟨hs₂, rfl⟩, _, ⟨ht₂, rfl⟩, rfl⟩ := h₂
+  have h := (Format.lp 2 ⧺ Format.lp 2 ⧺
+      Format.byte.comap EndpointRole.toByte EndpointRole.toByte_injective ⧺
+      groupFmt ⧺ Format.lp 2).encode_append_inj
+    (x := (⟨ctx₁.clientId, hc₁⟩, ⟨ctx₁.serverId, hs₁⟩, ctx₁.role, ctx₁.group,
+      ⟨ctx₁.transcript, ht₁⟩))
+    (y := (⟨ctx₂.clientId, hc₂⟩, ⟨ctx₂.serverId, hs₂⟩, ctx₂.role, ctx₂.group,
+      ⟨ctx₂.transcript, ht₂⟩))
+    (r₁ := r₁) (r₂ := r₂) (by simpa [groupFmt, List.append_assoc] using heq)
   cases ctx₁
   cases ctx₂
-  simp only [RoleBoundContext.mk.injEq]
-  exact ⟨⟨hcid, hsid, EndpointRole.toByte_injective hroleB,
-    HybridNamedGroup.codepointBytes_injective hcp, hth⟩, hr⟩
+  simpa [and_assoc] using h
 
 /-- `encodeRoleBoundContext` is injective on all valid contexts. -/
 theorem encodeRoleBoundContext_injective {ctx₁ ctx₂ : RoleBoundContext} {bs : List Byte}
@@ -906,13 +922,15 @@ theorem encodeExternalPskContext_injective {c₁ s₁ e₁ c₂ s₂ e₂ bs : L
     (h₁ : encodeExternalPskContext c₁ s₁ e₁ = some bs)
     (h₂ : encodeExternalPskContext c₂ s₂ e₂ = some bs) :
     c₁ = c₂ ∧ s₁ = s₂ ∧ e₁ = e₂ := by
-  simp only [encodeExternalPskContext, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h₁ h₂
-  obtain ⟨cl₁, hcl₁, sl₁, hsl₁, el₁, hel₁, rfl⟩ := h₁
-  obtain ⟨cl₂, hcl₂, sl₂, hsl₂, el₂, hel₂, hcat⟩ := h₂
-  simp only [List.append_assoc] at hcat
-  obtain ⟨hc, hrest⟩ := i2osp_lenPrefix_append_inj hcl₁ hcl₂ (List.append_cancel_left hcat.symm)
-  obtain ⟨hs, hrest⟩ := i2osp_lenPrefix_append_inj hsl₁ hsl₂ hrest
-  exact ⟨hc, hs, (i2osp_append_inj hel₁ hel₂ hrest).2⟩
+  simp only [encodeExternalPskContext, Option.bind_eq_some_iff, Option.map_eq_some_iff,
+    i2osp_eq_some_iff] at h₁ h₂
+  obtain ⟨_, ⟨hc₁, rfl⟩, _, ⟨hs₁, rfl⟩, _, ⟨he₁, rfl⟩, rfl⟩ := h₁
+  obtain ⟨_, ⟨hc₂, rfl⟩, _, ⟨hs₂, rfl⟩, _, ⟨he₂, rfl⟩, hcat⟩ := h₂
+  have h := (Format.const (asciiBytes "tls13-ext-psk") ▸⧺
+      Format.lp 2 ⧺ Format.lp 2 ⧺ Format.lp 2).encode_injective
+    (a₁ := (⟨c₁, hc₁⟩, ⟨s₁, hs₁⟩, ⟨e₁, he₁⟩)) (a₂ := (⟨c₂, hc₂⟩, ⟨s₂, hs₂⟩, ⟨e₂, he₂⟩))
+    (by simpa [List.append_assoc] using hcat.symm)
+  simpa using h
 
 /-- Reversing client and server identities in `encodeExternalPskContext` always produces a distinct
 imported-PSK context whenever `clientId ≠ serverId` (blocking symmetric PSK reflection). -/

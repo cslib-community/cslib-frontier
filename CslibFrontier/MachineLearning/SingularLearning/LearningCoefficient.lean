@@ -55,8 +55,12 @@ the pair of power and multiplicity by two-sided bounds on the sublevel volume in
 sufficiently small ball. When the pair exists, it is unique and its power is the local learning
 coefficient. For monomials with positive real exponents on a nonempty finite set of coordinates,
 it proves the asymptotic form above at the origin, including the leading constant. The
-multiplicity counts the coordinates of largest exponent. The identification of the power and
-multiplicity with the location and order of a zeta pole remains open.
+multiplicity counts the coordinates of largest exponent. On sufficiently small balls of finite
+volume, for an almost everywhere measurable loss bounded above almost everywhere and a
+positive power `l`, `HasVolumeOrder.zeta_rightmost` shows that a meromorphic continuation of
+the zeta integral to `-l`, if there is one, has a pole there of order `m` and no singularity
+to the right. Existence of a continuation is a hypothesis. It is proved here only for the
+monomials of `MonomialZeta`.
 
 The values lie in `EReal`. If `K` has a positive lower bound near a point, as when `K` is
 continuous and positive there, then the sublevel sets in small balls are eventually empty and
@@ -74,6 +78,8 @@ the coefficient is `⊤`.
   `b > a`, the volume is eventually below `ε ^ b`.
 * `Cslib.MachineLearning.volumeExponent_le_of_sublevelVolume_le`: comparison of the exponents of
   two functions, possibly on different spaces, by their sublevel volumes.
+* `Cslib.MachineLearning.volumeExponent_le_learningCoeff_of_mem_ball`: a ball exponent is at most
+  the local coefficient at every interior point.
 * `Cslib.MachineLearning.volumeExponent_anti`: the exponent grows as the ball shrinks.
 * `Cslib.MachineLearning.learningCoeff_le_of_le`: if `K ≤ C K'` near `w` then the coefficient of
   `K` is at most that of `K'`.
@@ -261,6 +267,14 @@ theorem volumeExponent_le_learningCoeff (K : E → ℝ) (w : E) {r : ℝ} (hr : 
     volumeExponent K w r ≤ learningCoeff K w :=
   le_iSup (fun r : {r : ℝ // 0 < r} => volumeExponent K w r) ⟨r, hr⟩
 
+/-- A ball exponent is bounded above by the local coefficient at any interior point. -/
+theorem volumeExponent_le_learningCoeff_of_mem_ball (K : E → ℝ) {w x : E} {r : ℝ}
+    (hx : x ∈ Metric.ball w r) :
+    volumeExponent K w r ≤ learningCoeff K x := by
+  obtain ⟨s, hs, hsub⟩ := Metric.mem_nhds_iff.mp (Metric.isOpen_ball.mem_nhds hx)
+  exact (volumeExponent_le_of_ball_subset K hsub).trans
+    (volumeExponent_le_learningCoeff K x hs)
+
 /-- The local learning coefficient is at most `a` exactly when every volume exponent is. -/
 theorem learningCoeff_le_iff {K : E → ℝ} {w : E} {a : EReal} :
     learningCoeff K w ≤ a ↔ ∀ r : ℝ, 0 < r → volumeExponent K w r ≤ a := by
@@ -340,12 +354,8 @@ theorem lowerSemicontinuous_learningCoeff (K : E → ℝ) :
     LowerSemicontinuous (learningCoeff K) := by
   intro w y hy
   obtain ⟨r, hr⟩ := lt_iSup_iff.1 hy
-  have hr2 : 0 < r.val / 2 := half_pos r.property
-  filter_upwards [Metric.ball_mem_nhds w hr2] with w' hw'
-  refine hr.trans_le (le_trans ?_ (volumeExponent_le_learningCoeff K w' hr2))
-  refine volumeExponent_le_of_ball_subset K fun x hx => ?_
-  rw [Metric.mem_ball] at hx hw' ⊢
-  linarith [dist_triangle x w' w]
+  filter_upwards [Metric.ball_mem_nhds w r.property] with w' hw'
+  exact hr.trans_le (volumeExponent_le_learningCoeff_of_mem_ball K hw')
 
 /-- **Attainment.** On a nonempty compact set the smallest local learning coefficient is
 attained. -/

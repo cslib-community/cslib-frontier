@@ -6,10 +6,10 @@ Authors: Samuel Schlesinger, Abdulrahman Diaa
 
 import CslibFrontier.Crypto.Computational.LWE.Basic
 import CslibFrontier.Crypto.Computational.LWE.Module
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Crypto.Computational.LWE.SearchToDecision
 import CslibFrontier.Crypto.Computational.LWE.SearchToDecision.Concrete
 import CslibFrontier.Crypto.Computational.LWE.SearchToDecision.Efficient
+import CslibFrontier.Crypto.Computational.LWE.SearchToDecision.Quantum
 import CslibFrontier.Crypto.Computational.LWE.SearchToDecision.WorstCase
 import CslibFrontier.Crypto.Computational.LWE.Trapdoor.FRD
 import CslibFrontier.Crypto.Computational.LWE.Trapdoor.FRDPolyTime
@@ -72,21 +72,6 @@ example (m d n q : ℕ → ℕ) [∀ κ, NeZero (q κ)] (x : ModuleLWE.Input m d
     ModuleLWE.encInput m d n q x =
       encProd encUnary encBits (x.secParam, ModuleLWE.encodeSample (x.matrix, x.target)) := rfl
 
-/-- With uniform errors the real game is the random game, for every secret law: `A · s + e` is
-uniform and independent of `(A, s)`. -/
-theorem realGame_uniform_error_eq_randomGame {m d n q : ℕ} [NeZero q]
-    (secretLaw : PMF (Fin d → Fin n → ZMod q))
-    (D : Matrix (Fin m) (Fin d) (Fin n → ZMod q) → (Fin m → Fin n → ZMod q) → ProbComp Bool) :
-    ModuleLWE.realGame secretLaw (PMF.uniformOfFintype _) D = ModuleLWE.randomGame D := by
-  simp only [ModuleLWE.realGame, ModuleLWE.randomGame, ModuleLWE.eval_realExperiment,
-    ModuleLWE.eval_randomExperiment, PMF.monad_bind_eq_bind]
-  refine Eq.trans ?_ (PMF.bind_const secretLaw _)
-  congr 1 with s : 1
-  rw [PMF.bind_comm (PMF.uniformOfFintype (Fin m → Fin n → ZMod q))]
-  congr 1 with A : 1
-  exact PMF.uniformOfFintype_bind_equiv (Equiv.addLeft (moduleSISMap A s))
-    fun b => ProbComp.eval (D A b)
-
 /-- **`DecisionModuleLWEWith` is satisfiable**: with uniform errors every distinguisher has
 advantage `0`, whatever the secret law and parameters. -/
 theorem decisionModuleLWEWith_uniform_error (m d n q : ℕ → ℕ) [∀ κ, NeZero (q κ)]
@@ -94,7 +79,7 @@ theorem decisionModuleLWEWith_uniform_error (m d n q : ℕ → ℕ) [∀ κ, NeZ
     DecisionModuleLWEWith m d n q secret
       fun κ => PMF.uniformOfFintype (Fin (m κ) → Fin (n κ) → ZMod (q κ)) := by
   intro D _
-  simp only [realGame_uniform_error_eq_randomGame, Game.advantage_self]
+  simp only [ModuleLWE.realGame_uniform_error_eq_randomGame, Game.advantage_self]
   exact negligible_zero
 
 end CslibFrontierTests.DecisionModuleLWE
@@ -278,6 +263,13 @@ theorem not_primeDecisionLWE_const :
           posGapDistinguisher)) = fun _ => (4⁻¹ : ℝ≥0) := funext hadv
   rw [heq] at hneg
   exact not_negligible_const (by norm_num) hneg
+
+/-- Nonvacuity witness for `QuantumPrimeDecisionLWE`: at fixed dimension `n = 1`, sample count
+`m = 1`, modulus `q = 2`, and zero noise, refutes `QuantumPrimeDecisionLWE` via
+`QuantumPrimeDecisionLWE.toPrimeDecisionLWE` and `not_primeDecisionLWE_const`. -/
+theorem not_quantumPrimeDecisionLWE_const :
+    ¬ QuantumPrimeDecisionLWE (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => PMF.pure 0) :=
+  fun h => not_primeDecisionLWE_const h.toPrimeDecisionLWE
 
 /-- Nonvacuity witness for `PrimeSearchLWE`: for fixed dimension `n = 1` and modulus `q = 2`,
 guessing the constant zero secret vector succeeds with probability `1 / 2`. -/

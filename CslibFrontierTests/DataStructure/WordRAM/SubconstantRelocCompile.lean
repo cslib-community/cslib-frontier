@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RelocCompile
 import CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
+import Mathlib.Tactic.FinCases
+import Mathlib.Tactic.IntervalCases
 
 /-!
 # Native Word-RAM Tests for `RelocCompile`
@@ -28,7 +30,7 @@ open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure Cslib.DataStruc
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
-open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimapReplace
+open Cslib.DataStructure.Succinct
 open CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
 
 private def relocMemInit : ℕ → ℕ := fun a => if a = 50 then 42 else 0
@@ -163,7 +165,8 @@ theorem test_native_relocCompile :
       x.mem 50 = 42 ∧ y.mem 50 = 42 ∧ y.mem ≠ x.mem ∧ y ≠ x := by
   have hft := emitRelocGenProg_framedTriple (e := relocEnv4) (target := relocTarget4)
     relocValid4 relocState0_wf relocMem0_buf relocTarget4_dom
-  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ := runNativeShared realizes_emitRelocGen
+  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ :=
+    runNativeShared realizesBounded_emitRelocGen.toRealizes
   obtain ⟨x, y, _, hsrc, hms, hex, hm, _⟩ := hrun 64 relocEnv4 ⟨relocMem0, 60⟩
     (fun i => by fin_cases i <;> decide) relocState0_wf
     ⟨96, relocTarget4, rfl, relocValid4, relocState0_wf, relocMem0_buf, relocTarget4_dom⟩

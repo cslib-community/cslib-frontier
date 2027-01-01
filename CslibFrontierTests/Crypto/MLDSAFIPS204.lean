@@ -89,15 +89,18 @@ private def secretKeyFingerprint : List Byte := [
 
 private def keyGenVectorCheck : Option Bool := do
   let keys ← keyGen .mlDSA44 fun i => keyGenSeed[i.val]!
+  let sk ← decodePrivate .mlDSA44 keys.secretKey
   return Keccak.shake256 keys.publicKey 32 == publicKeyFingerprint &&
-    Keccak.shake256 keys.secretKey 32 == secretKeyFingerprint
+    Keccak.shake256 keys.secretKey 32 == secretKeyFingerprint &&
+    sk.encode == keys.secretKey
 
 #guard keyGenVectorCheck == some true
 #guard (sign .mlDSA44 [] [] [] (fun _ => 0)).isNone
 
 -- Fast synthetic XOF witnessing positive-path byte-level Algorithm 2/3 signing and verification
--- (exact 255-byte context acceptance vs 256-byte rejection on the same valid secret key,
--- valid-signature `some true`, mismatched-context `some false`, and 256-byte verify `none`).
+-- (exact 255-byte context acceptance vs 256-byte signing `none`, valid-signature `some true`,
+-- mismatched-context `some false`, and 256-byte verify `some false` per the 2026-02-23 NIST
+-- FIPS 204 Section 5.3 Algorithm 3 Step 2 erratum, distinct from XOF exhaustion `none`).
 private def constantStream (value : List Bool → Byte) : ExtendableOutput where
   read x n := List.replicate n (value x)
   length_read _ _ := List.length_replicate
@@ -116,10 +119,14 @@ private def syntheticSignVerifyCheck : Option Bool := do
   let msg := [true, false, true]
   let ctx := List.replicate 255 11
   let σ ← syntheticSigningXofs.sign .mlDSA44 keys.secretKey msg ctx (fun _ => 0)
-  return (syntheticSigningXofs.sign .mlDSA44 keys.secretKey msg (11 :: ctx) (fun _ => 0)).isNone &&
+  let exhausted : Xofs := ⟨constantStream (fun _ => 255), constantStream (fun _ => 255)⟩
+  return ctx.length == 255 && (11 :: ctx).length == 256 &&
+    (syntheticSigningXofs.sign .mlDSA44 keys.secretKey msg (11 :: ctx) (fun _ => 0)).isNone &&
     syntheticSigningXofs.verify .mlDSA44 keys.publicKey msg ctx σ == some true &&
     syntheticSigningXofs.verify .mlDSA44 keys.publicKey msg [11] σ == some false &&
-    (syntheticSigningXofs.verify .mlDSA44 keys.publicKey msg (11 :: ctx) σ).isNone
+    syntheticSigningXofs.verify .mlDSA44 keys.publicKey msg (11 :: ctx) σ == some false &&
+    (exhausted.verify .mlDSA44 keys.publicKey msg ctx σ).isNone &&
+    exhausted.verify .mlDSA44 keys.publicKey msg (11 :: ctx) σ == some false
 
 #guard syntheticSignVerifyCheck == some true
 
@@ -148,7 +155,31 @@ private def digest44 : List Byte := (List.finRange 32).map (fun i => Fin.ofNat 2
 #guard (sigDecode .mlDSA44 (signature digest44 (1 :: List.replicate 83 0))).isNone
 
 #guard verify .mlDSA44 [] [] [] [] == some false
-#guard verify .mlDSA44 [] [] (List.replicate 256 0) [] == none
+#guard verify .mlDSA44 [] [] (List.replicate 256 0) [] == some false
+
+-- Concrete FIPS 202 SHAKE `verify` and `verifyWithExpansion` boundary check at `|ctx| = 255`
+-- vs `|ctx| = 256` across all three FIPS 204 security levels on a well-formed encoded public key
+-- and valid accepting signature (`A = 0, t = 0, z = 0, h = 0`), distinguishing Step 2
+-- overlong-context rejection (`some false`) from Appendix C XOF exhaustion (`none`).
+private def concreteVerifyContextBoundaryCheck (s : Level) : Bool :=
+  let pk := encodePublic s (List.replicate 32 0) (fun _ _ => 0)
+  let msg := [true, false, true, true]
+  let ctx255 := List.replicate 255 0x42
+  let ctx256 := 0x42 :: ctx255
+  let μ := messageRepresentative pk (formatMessage msg ctx255)
+  let d := commitmentDigest s (fun _ _ => 0) μ
+  let sig := encodeSignature s ⟨d, fun _ _ => 0, fun _ _ => false⟩
+  let zeroMatrix : PublicMatrix s := fun _ _ _ => 0
+  ctx255.length == 255 && ctx256.length == 256 &&
+    verifyWithExpansion s (fun _ => some zeroMatrix) pk msg ctx255 sig == some true &&
+    verifyWithExpansion s (fun _ => some zeroMatrix) pk msg ctx256 sig == some false &&
+    (verifyWithExpansion s (fun _ => none) pk msg ctx255 sig).isNone &&
+    verifyWithExpansion s (fun _ => none) pk msg ctx256 sig == some false &&
+    verify s pk msg ctx256 sig == some false
+
+#guard concreteVerifyContextBoundaryCheck .mlDSA44
+#guard concreteVerifyContextBoundaryCheck .mlDSA65
+#guard concreteVerifyContextBoundaryCheck .mlDSA87
 
 -- The ten-bit coefficients 0, 1, 1023 and 2 cross byte boundaries. The first two
 -- distinguish the rounding tie at 4096 from its successor.
@@ -436,7 +467,199 @@ example {α : Type} (H : Xofs) (s : Level) (key : List Byte) (q : SigningQuery)
   simp [Xofs.signDigestQueriesWithMask, Nat.not_le.mpr hq]
 
 example (H : Xofs) (s : Level) (pk : List Byte) (f : Forgery) (hf : 255 < f.context.length) :
-    H.verifyDigestQueries s pk f = pure none := by
+    H.verifyDigestQueries s pk f = pure (some false) := by
   simp [Xofs.verifyDigestQueries, hf]
 
 end DigestSigningQueries
+
+section DecodePrivateRange
+
+open Cslib Cslib.Crypto.MLDSA
+
+private def allFFPrivateKey (s : Level) : List Byte :=
+  let width := (2 * s.params.η).log2 + 1
+  List.replicate
+    (128 + 32 * width * s.params.ℓ + 32 * width * s.params.k + 32 * 13 * s.params.k) 0xFF
+
+#guard (decodePrivate .mlDSA44 (allFFPrivateKey .mlDSA44)).isNone
+#guard (decodePrivate .mlDSA65 (allFFPrivateKey .mlDSA65)).isNone
+#guard (decodePrivate .mlDSA87 (allFFPrivateKey .mlDSA87)).isNone
+
+private theorem bytesToBitsLE_replicate_ff (m : ℕ) :
+    Keccak.bytesToBitsLE (List.replicate m 0xFF) = List.replicate (8 * m) true := by
+  induction m with
+  | zero => rfl
+  | succ m ih =>
+    rw [List.replicate_succ, Keccak.bytesToBitsLE, List.flatMap_cons]
+    change Keccak.byteBitsLE 0xFF ++ Keccak.bytesToBitsLE (List.replicate m 0xFF) = _
+    rw [show Keccak.byteBitsLE 0xFF = List.replicate 8 true by decide, ih, ← List.replicate_add]
+    congr 1
+    omega
+
+private theorem lsbValue_replicate_true (w : ℕ) :
+    BitString.lsbValue (List.replicate w true) = 2 ^ w - 1 := by
+  induction w with
+  | zero => rfl
+  | succ w ih =>
+    rw [List.replicate_succ, BitString.lsbValue, ih]
+    have hpos : 1 ≤ 2 ^ w := Nat.one_le_two_pow
+    simp only [Bool.toNat_true]
+    omega
+
+private theorem unpackSigned_replicate_ff_zero {rows width upper m : ℕ}
+    (hr : 0 < rows) (hm : 32 * width * rows ≤ m) :
+    ((unpackSigned rows width upper (List.replicate m 0xFF)).get ⟨0, hr⟩).get 0 =
+      (upper : ZMod 8380417) - ((2 ^ width - 1 : ℕ) : ZMod 8380417) := by
+  have hget {n : ℕ} {α : Type} (f : Fin n → α) (i : Fin n) : (Vector.ofFn f).get i = f i :=
+    Vector.getElem_ofFn i.isLt
+  unfold unpackSigned
+  dsimp only
+  rw [hget, hget, List.take_replicate, Nat.min_eq_left hm, bytesToBitsLE_replicate_ff]
+  simp only [Fin.val_zero, mul_zero, add_zero, zero_add, Nat.sub_zero, Array.toList_extract,
+    List.toList_toArray, List.extract_eq_take_drop, List.drop_zero, List.take_replicate]
+  have hlen : width ≤ 8 * (32 * width * rows) := by nlinarith
+  rw [Nat.min_eq_left hlen, lsbValue_replicate_true]
+
+-- Exact FIPS 204 Table 2 encoded private-key lengths (2560, 4032, 4896) filled with 0xFF
+-- unpack to out-of-range s1/s2 coefficients (-5 or -11) and must be rejected across all levels.
+example :
+    (allFFPrivateKey .mlDSA44).length = 2560 ∧
+    (allFFPrivateKey .mlDSA65).length = 4032 ∧
+    (allFFPrivateKey .mlDSA87).length = 4896 ∧
+    ∀ s : Level, decodePrivate s (allFFPrivateKey s) = none := by
+  refine ⟨by simp only [allFFPrivateKey, List.length_replicate]; decide,
+    by simp only [allFFPrivateKey, List.length_replicate]; decide,
+    by simp only [allFFPrivateKey, List.length_replicate]; decide, fun s => ?_⟩
+  have h0 : 0 < s.params.ℓ := by cases s <;> decide
+  have hgt : ¬ |(((s.params.η : ZMod 8380417) -
+      ((2 ^ ((2 * s.params.η).log2 + 1) - 1 : ℕ) : ZMod 8380417))).valMinAbs| ≤ s.params.η := by
+    cases s <;> decide
+  let rem := 32 * ((2 * s.params.η).log2 + 1) * s.params.ℓ +
+    32 * ((2 * s.params.η).log2 + 1) * s.params.k + 32 * 13 * s.params.k
+  have hdrop : ((((allFFPrivateKey s).drop 32).drop 32).drop 64) = List.replicate rem 0xFF := by
+    simp only [allFFPrivateKey, List.drop_replicate]
+    exact congrArg (List.replicate · 0xFF) (by dsimp only [rem]; cases s <;> decide)
+  have hm : 32 * ((2 * s.params.η).log2 + 1) * s.params.ℓ ≤ rem := by
+    dsimp only [rem]
+    cases s <;> decide
+  by_contra h
+  obtain ⟨sk, hd⟩ := Option.ne_none_iff_exists'.mp h
+  have hshort := (short_of_decodePrivate hd).1 ⟨0, h0⟩ 0
+  have hsk : sk.s₁ = ringVectorCoeffs (unpackSigned s.params.ℓ ((2 * s.params.η).log2 + 1)
+      s.params.η ((((allFFPrivateKey s).drop 32).drop 32).drop 64)) := by
+    simp only [decodePrivate, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.guard_eq_some',
+      Option.pure_def, Option.some.injEq] at hd
+    obtain ⟨_, _, _, _, rfl⟩ := hd
+    rfl
+  rw [hsk] at hshort
+  change |(((unpackSigned s.params.ℓ ((2 * s.params.η).log2 + 1) s.params.η
+      ((((allFFPrivateKey s).drop 32).drop 32).drop 64)).get ⟨0, h0⟩).get 0).valMinAbs| ≤
+        s.params.η at hshort
+  rw [hdrop, unpackSigned_replicate_ff_zero h0 hm] at hshort
+  exact hgt hshort
+
+private def boundaryValidKey (s : Level) : PrivateKey s where
+  rho := List.replicate 32 0x11
+  key := List.replicate 32 0x22
+  tr := List.replicate 64 0x33
+  s₁ := fun _ j =>
+    if j.val % 2 = 0 then (s.params.η : ZMod 8380417) else -(s.params.η : ZMod 8380417)
+  s₂ := fun _ j =>
+    if j.val % 2 = 0 then -(s.params.η : ZMod 8380417) else (s.params.η : ZMod 8380417)
+  t₀ := fun _ j =>
+    if j.val % 2 = 0 then (-4095 : ZMod 8380417) else (4096 : ZMod 8380417)
+
+private def outOfRangeS1Key (s : Level) : PrivateKey s where
+  rho := List.replicate 32 0
+  key := List.replicate 32 0
+  tr := List.replicate 64 0
+  s₁ := fun i j =>
+    if i.val + 1 = s.params.ℓ ∧ j.val = 255 then -((s.params.η + 1 : ℕ) : ZMod 8380417) else 0
+  s₂ := fun _ _ => 0
+  t₀ := fun _ _ => 0
+
+private def outOfRangeS2Key (s : Level) : PrivateKey s where
+  rho := List.replicate 32 0
+  key := List.replicate 32 0
+  tr := List.replicate 64 0
+  s₁ := fun _ _ => 0
+  s₂ := fun i j =>
+    if i.val + 1 = s.params.k ∧ j.val = 255 then -((s.params.η + 1 : ℕ) : ZMod 8380417) else 0
+  t₀ := fun _ _ => 0
+
+-- Valid boundary keys (+/- eta on s1/s2 and -4095/+4096 on t0) round-trip cleanly and satisfy
+-- short_of_decodePrivate; a single -(eta + 1) slot at the end of s1 or s2 is rejected.
+example (s : Level) :
+    decodePrivate s (boundaryValidKey s).encode = some (boundaryValidKey s) ∧
+    (∀ sk, decodePrivate s (boundaryValidKey s).encode = some sk →
+      (∀ i j, |(sk.s₁ i j).valMinAbs| ≤ s.params.η) ∧
+      (∀ i j, |(sk.s₂ i j).valMinAbs| ≤ s.params.η)) ∧
+    decodePrivate s (outOfRangeS1Key s).encode = none ∧
+    decodePrivate s (outOfRangeS2Key s).encode = none := by
+  refine ⟨?_, fun _ h => short_of_decodePrivate h, ?_, ?_⟩
+  · refine decodePrivate_encode (boundaryValidKey s) List.length_replicate List.length_replicate
+      List.length_replicate (fun _ j => ?_) (fun _ j => ?_) (fun _ j => ?_)
+    · dsimp only [boundaryValidKey]; split_ifs <;> cases s <;> decide
+    · dsimp only [boundaryValidKey]; split_ifs <;> cases s <;> decide
+    · dsimp only [boundaryValidKey]; split_ifs <;> decide
+  · by_contra h
+    obtain ⟨sk, hd⟩ := Option.ne_none_iff_exists'.mp h
+    let ilast : Fin s.params.ℓ := ⟨s.params.ℓ - 1, by cases s <;> decide⟩
+    have hshort := (short_of_decodePrivate hd).1 ilast 255
+    let w := (2 * s.params.η).log2 + 1
+    have hsk : sk.s₁ = ringVectorCoeffs (unpackSigned s.params.ℓ w s.params.η
+        (packSigned w s.params.η (outOfRangeS1Key s).s₁ ++
+          (packSigned w s.params.η (outOfRangeS1Key s).s₂ ++
+            packSigned 13 4096 (outOfRangeS1Key s).t₀))) := by
+      simp only [decodePrivate, Option.bind_eq_bind, Option.bind_eq_some_iff,
+        Option.guard_eq_some', Option.pure_def, Option.some.injEq] at hd
+      obtain ⟨_, _, _, _, rfl⟩ := hd
+      dsimp only [w]
+      rw [PrivateKey.encode,
+        List.drop_left' (by simp only [outOfRangeS1Key, List.length_replicate]),
+        List.drop_left' (by simp only [outOfRangeS1Key, List.length_replicate]),
+        List.drop_left' (by simp only [outOfRangeS1Key, List.length_replicate])]
+    have hunpack : sk.s₁ ilast 255 = (outOfRangeS1Key s).s₁ ilast 255 := by
+      rw [hsk]
+      exact unpackSigned_packSigned _ _ (fun i j => by
+        dsimp only [outOfRangeS1Key, w]
+        split_ifs <;> cases s <;> decide) ilast 255
+    have hval : (outOfRangeS1Key s).s₁ ilast 255 = -((s.params.η + 1 : ℕ) : ZMod 8380417) := by
+      dsimp only [outOfRangeS1Key, ilast]
+      exact ite_eq_left_iff.mpr fun hnot => absurd ⟨by cases s <;> decide, rfl⟩ hnot
+    rw [hunpack, hval] at hshort
+    revert hshort
+    cases s <;> decide
+  · by_contra h
+    obtain ⟨sk, hd⟩ := Option.ne_none_iff_exists'.mp h
+    let ilast : Fin s.params.k := ⟨s.params.k - 1, by cases s <;> decide⟩
+    have hshort := (short_of_decodePrivate hd).2 ilast 255
+    let w := (2 * s.params.η).log2 + 1
+    have hfirst := List.drop_left'
+      (l₂ := packSigned w s.params.η (outOfRangeS2Key s).s₂ ++
+        packSigned 13 4096 (outOfRangeS2Key s).t₀)
+      (length_packSigned w s.params.η (outOfRangeS2Key s).s₁)
+    have hsk : sk.s₂ = ringVectorCoeffs (unpackSigned s.params.k w s.params.η
+        (packSigned w s.params.η (outOfRangeS2Key s).s₂ ++
+          packSigned 13 4096 (outOfRangeS2Key s).t₀)) := by
+      simp only [decodePrivate, Option.bind_eq_bind, Option.bind_eq_some_iff,
+        Option.guard_eq_some', Option.pure_def, Option.some.injEq] at hd
+      obtain ⟨_, _, _, _, rfl⟩ := hd
+      dsimp only [w] at hfirst ⊢
+      rw [PrivateKey.encode,
+        List.drop_left' (by simp only [outOfRangeS2Key, List.length_replicate]),
+        List.drop_left' (by simp only [outOfRangeS2Key, List.length_replicate]),
+        List.drop_left' (by simp only [outOfRangeS2Key, List.length_replicate]), hfirst]
+    have hunpack : sk.s₂ ilast 255 = (outOfRangeS2Key s).s₂ ilast 255 := by
+      rw [hsk]
+      exact unpackSigned_packSigned _ _ (fun i j => by
+        dsimp only [outOfRangeS2Key, w]
+        split_ifs <;> cases s <;> decide) ilast 255
+    have hval : (outOfRangeS2Key s).s₂ ilast 255 = -((s.params.η + 1 : ℕ) : ZMod 8380417) := by
+      dsimp only [outOfRangeS2Key, ilast]
+      exact ite_eq_left_iff.mpr fun hnot => absurd ⟨by cases s <;> decide, rfl⟩ hnot
+    rw [hunpack, hval] at hshort
+    revert hshort
+    cases s <;> decide
+
+end DecodePrivateRange

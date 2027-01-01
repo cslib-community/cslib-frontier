@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation
 public import Mathlib.Data.Matrix.Block
 public import Mathlib.Data.Matrix.ColumnRowPartitioned
-import Mathlib.Analysis.Convex.Combination
+import CslibFrontier.Foundations.Analysis.Convex.TightGenerators
 
 /-!
 # Reductions between extended formulations
@@ -36,9 +36,8 @@ characterizations used in reductions from the correlation polytope
   increase extension complexity.
 * `Cslib.ForMathlib.extensionComplexity_eq_of_linearMaps`: mutual linear projections preserve
   extension complexity.
-* `Cslib.ForMathlib.convexHull_inter_mulVec_eq`,
-  `Cslib.ForMathlib.convexHull_inter_dotProduct_eq`: a valid inequality family `C *ᵥ V j ≤ d` cuts
-  out the convex hull of the tight vertices.
+* `Cslib.ForMathlib.convexHull_inter_dotProduct_eq`: a valid dot-product inequality cuts out the
+  convex hull of its tight generators.
 * `Cslib.ForMathlib.image_affine_convexHull`: affine matrix maps commute with `convexHull`.
 * `Cslib.ForMathlib.nontrivial_convexHull_range_iff`: a finite convex hull is nontrivial iff two
   generators differ.
@@ -178,7 +177,7 @@ end LinearMap
 section ConvexHull
 
 variable {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
-variable {ι ν ρ : Type*}
+variable {ι ν : Type*}
 
 omit [IsStrictOrderedRing K] in
 /-- An affine matrix map commutes with `convexHull`. -/
@@ -201,57 +200,15 @@ theorem nontrivial_convexHull_range_iff {V : ν → ι → K} :
   · rintro ⟨j₁, j₂, hj⟩
     exact ⟨V j₁, subset_convexHull K _ ⟨j₁, rfl⟩, V j₂, subset_convexHull K _ ⟨j₂, rfl⟩, hj⟩
 
-/-- If `C *ᵥ V j ≤ d` holds on all generators `V j`, then intersecting `conv (range V)` with
-the equality subspace `C *ᵥ x = d` cuts out the convex hull of the tight generators. -/
-theorem convexHull_inter_mulVec_eq [Fintype ι] {V : ν → ι → K} {C : Matrix ρ ι K} {d : ρ → K}
-    (hV : ∀ j, C *ᵥ V j ≤ d) :
-    convexHull K (Set.range V) ∩ {x | C *ᵥ x = d} = convexHull K (V '' {j | C *ᵥ V j = d}) := by
-  classical
-  refine le_antisymm ?_ ?_
-  · rintro x ⟨hx, hCx⟩
-    rw [mem_convexHull_iff_exists_fintype] at hx
-    obtain ⟨γ, _, w, z, hw0, hw1, hz, rfl⟩ := hx
-    choose idx hidx using (hz : ∀ k, ∃ j, V j = z k)
-    have hslack : ∀ i : ρ, ∑ k : γ, w k * (d i - C i ⬝ᵥ V (idx k)) = 0 := fun i => by
-      have hCxi := congrFun hCx i
-      simp only [mulVec, dotProduct_sum, dotProduct_smul, smul_eq_mul] at hCxi
-      calc
-        ∑ k : γ, w k * (d i - C i ⬝ᵥ V (idx k))
-            = (∑ k : γ, w k) * d i - ∑ k : γ, w k * (C i ⬝ᵥ z k) := by
-          simp only [mul_sub, Finset.sum_sub_distrib, Finset.sum_mul, hidx]
-        _ = d i - d i := by rw [hw1, one_mul, hCxi]
-        _ = 0 := sub_self _
-    have htight : ∀ k, w k ≠ 0 → C *ᵥ V (idx k) = d := fun k hwk => by
-      ext i
-      have hterm := (Finset.sum_eq_zero_iff_of_nonneg fun k' _ =>
-        mul_nonneg (hw0 k') (sub_nonneg.2 (hV (idx k') i))).1 (hslack i) k (Finset.mem_univ k)
-      exact (sub_eq_zero.1 ((mul_eq_zero.1 hterm).resolve_left hwk)).symm
-    let S : Finset γ := Finset.univ.filter fun k => w k ≠ 0
-    have hSw1 : ∑ k ∈ S, w k = 1 := (Finset.sum_filter_ne_zero _).trans hw1
-    have hSx : S.centerMass w z = ∑ k : γ, w k • z k := by
-      rw [Finset.centerMass_eq_of_sum_1 _ _ hSw1]
-      exact Finset.sum_filter_of_ne fun k _ hnz hwk => hnz (by rw [hwk, zero_smul])
-    rw [← hSx]
-    exact S.centerMass_mem_convexHull (fun k _ => hw0 k) (hSw1 ▸ zero_lt_one)
-      fun k hk => ⟨idx k, htight k (Finset.mem_filter.1 hk).2, hidx k⟩
-  · refine convexHull_min ?_ ((convex_convexHull K _).inter ?_)
-    · rintro _ ⟨j, hj, rfl⟩
-      exact ⟨subset_convexHull K _ ⟨j, rfl⟩, hj⟩
-    · intro x hx y hy a b _ _ hab
-      simp only [Set.mem_ofPred_eq, mulVec_add, mulVec_smul] at hx hy ⊢
-      rw [hx, hy, ← add_smul, hab, one_smul]
-
-/-- Single-hyperplane specialization of `convexHull_inter_mulVec_eq`. -/
+/-- If `c ⬝ᵥ V j ≤ δ` holds on every generator, intersecting the hull with `c ⬝ᵥ x = δ`
+gives the convex hull of the generators attaining `δ`. -/
 theorem convexHull_inter_dotProduct_eq [Fintype ι] {V : ν → ι → K} {c : ι → K} {δ : K}
     (hV : ∀ j, c ⬝ᵥ V j ≤ δ) :
     convexHull K (Set.range V) ∩ {x | c ⬝ᵥ x = δ} = convexHull K (V '' {j | c ⬝ᵥ V j = δ}) := by
-  have hV' : ∀ j, Matrix.of (fun _ : Unit => c) *ᵥ V j ≤ fun _ => δ := fun j _ => hV j
-  have h1 : {x : ι → K | c ⬝ᵥ x = δ} = {x | Matrix.of (fun _ : Unit => c) *ᵥ x = fun _ => δ} :=
-    Set.ext fun _ => ⟨fun h => funext fun _ => h, fun h => congrFun h ()⟩
-  have h2 : {j : ν | c ⬝ᵥ V j = δ} = {j | Matrix.of (fun _ : Unit => c) *ᵥ V j = fun _ => δ} :=
-    Set.ext fun _ => ⟨fun h => funext fun _ => h, fun h => congrFun h ()⟩
-  rw [h1, h2]
-  exact convexHull_inter_mulVec_eq hV'
+  simpa only [Set.inter_ofPred_eq_sep, Set.image_univ, Set.mem_univ, true_and,
+    dotProductBilin_apply_apply]
+    using convexHull_image_linearMap_eq (S := Set.univ) (V := V)
+      (C := dotProductBilin K K c) (d := δ) (fun j _ => hV j)
 
 end ConvexHull
 

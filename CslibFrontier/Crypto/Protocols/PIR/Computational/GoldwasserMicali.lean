@@ -17,7 +17,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Probabilistic.Traverse
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -41,6 +40,7 @@ as a step toward [KushilevitzOstrovsky1997] Sections 3.1–3.2 (tracked under #1
   cPIR protocol on an `r × c` Boolean database and its explicit wire-length bound.
 * `Cslib.Crypto.Protocols.PIR.Computational.multiOneHotBits`,
   `Cslib.Crypto.Protocols.PIR.Computational.gmRecAnswer`,
+  `Cslib.Crypto.Protocols.PIR.Computational.gmRecAnswerWord`,
   `Cslib.Crypto.Protocols.PIR.Computational.gmRecReconstruct`,
   `Cslib.Crypto.Protocols.PIR.Computational.flattenAnswer`,
   `Cslib.Crypto.Protocols.PIR.Computational.unflattenAnswer`,
@@ -104,8 +104,8 @@ as a step toward [KushilevitzOstrovsky1997] Sections 3.1–3.2 (tracked under #1
   `SingleServerCPIRFamily` schemes with honest-party efficiency certificates are tracked as
   follow-up layers under #12909.
 * **Fixed database shape vs. security parameter (#12909)**: The database dimensions `(r, c)` and
-  `(d, s)` are fixed outside the security parameter `n : ℕ`. Under `hsize : n ≤ d.p.size ∧
-  n ≤ d.q.size`, `sizeBound n` grows with `n`, so for any fixed `(r, c)` or `(d, s)` the wire bound
+  `(d, s)` are fixed outside the security parameter `n : ℕ`. For any realistic hard modulus
+  generator, `sizeBound n` grows with `n`, so for any fixed `(r, c)` or `(d, s)` the wire bound
   exceeds the database size as `n → ∞`; strict sublinearity and IT-PIR separation hold pointwise at
   any target security parameter `n₀` once database dimensions exceed the explicit threshold
   (`r ≥ 8 * B + 4` for 2D matrix, `(12 * B + 3) + d * (4 * B + 1) + (2 * B) ^ d < s ^ (d - 1)` for
@@ -272,6 +272,7 @@ theorem decryptNat_gmHomDotNat_oneHot (k : GoldwasserMicali.KeyDesc) {c : ℕ}
 /-! #### Internal Support & Correctness Helpers -/
 
 private theorem support_encryptWord_spec {n N z : ℕ} {es : List Bool} {ct : List Bool}
+    (hvalid : GoldwasserMicali.validPublicKey (encProd encNat encNat (N, z)) = true)
     (hct : ct ∈ (ProbComp.eval
       (GoldwasserMicali.encryptWord n (encProd encNat encNat (N, z)) es)).support) :
     ∃ ctList : List (List Bool),
@@ -282,7 +283,32 @@ private theorem support_encryptWord_spec {n N z : ℕ} {es : List Bool} {ct : Li
   supp_cases hct [GoldwasserMicali.encryptWord, GoldwasserMicali.encryptBits] with
     ⟨ctList, hctList, rfl⟩
   rw [ProbComp.mem_support_mapM_iff] at hctList
-  exact ⟨ctList, rfl, hctList.imp fun _ _ h => GoldwasserMicali.exists_of_mem_support_encrypt rfl h⟩
+  exact ⟨ctList, rfl,
+    hctList.imp fun _ _ h => GoldwasserMicali.exists_of_mem_support_encrypt rfl hvalid h⟩
+
+private theorem support_encryptWord_nil {n : ℕ} {es ct : List Bool}
+    (hct : ct ∈ (ProbComp.eval (GoldwasserMicali.encryptWord n [] es)).support) :
+    ct = encList encBits (List.replicate es.length []) := by
+  supp_cases hct [GoldwasserMicali.encryptWord, GoldwasserMicali.encryptBits] with
+    ⟨ctList, hctList, rfl⟩
+  rw [ProbComp.mem_support_mapM_iff] at hctList
+  congr 1
+  induction hctList with
+  | nil => rfl
+  | cons hhead _ ih =>
+    rw [GoldwasserMicali.encrypt_of_validPublicKey_false _ GoldwasserMicali.validPublicKey_nil,
+      ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hhead
+    simp [hhead, ih, List.replicate_succ]
+
+private theorem gmHomDotNat_zero_le_one :
+    ∀ (bits : List Bool) (cts : List ℕ),
+      (∀ c ∈ cts, c = 0) → gmHomDotNat 0 bits cts ≤ 1
+  | [], _, _ => by simp [gmHomDotNat]
+  | _ :: _, [], _ => by simp [gmHomDotNat]
+  | b :: bs, c :: cs, h0 => by
+    have hc : c = 0 := h0 c List.mem_cons_self
+    have hrest := gmHomDotNat_zero_le_one bs cs fun x hx => h0 x (List.mem_cons_of_mem _ hx)
+    cases b <;> simp [gmHomDotNat, GoldwasserMicali.mulCiphertextsNat, hc, hrest]
 
 private theorem eval_run_eq_pure_of_keyGen {ι : Type} {P : SingleServerCPIR ι Bool}
     {gen : ℕ → ProbComp GoldwasserMicali.KeyDesc} {encode : ι → List Bool}
@@ -354,11 +380,15 @@ private theorem isStatCorrect_of_textbookKeyGen {ι : Type} {P : SingleServerCPI
   exact hne (hdet n x i k hct)
 
 private theorem length_encryptWord_le {n N z B : ℕ} {es ct : List Bool}
-    (hN_pos : 0 < N) (hN_lt : N < 2 ^ (2 * B))
+    (hN_lt : N < 2 ^ (2 * B))
+    (hvalid : GoldwasserMicali.validPublicKey (encProd encNat encNat (N, z)) = true)
     (hct : ct ∈ (ProbComp.eval
       (GoldwasserMicali.encryptWord n (encProd encNat encNat (N, z)) es)).support) :
     ct.length ≤ es.length * (4 * B + 1) := by
-  obtain ⟨ctList, rfl, hfor⟩ := support_encryptWord_spec hct
+  have hN_pos : 0 < N := by
+    have h := decide_eq_true_eq.mp (GoldwasserMicali.validPublicKey_encProd N z ▸ hvalid)
+    omega
+  obtain ⟨ctList, rfl, hfor⟩ := support_encryptWord_spec hvalid hct
   refine (length_encList_le encBits ctList (b := 2 * B) fun w hw => ?_).trans_eq
     (by rw [hfor.length_eq.symm, show 2 * (2 * B) + 1 = 4 * B + 1 by omega])
   obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hw
@@ -375,8 +405,8 @@ private theorem hasCommBound_of_blumKeyGen {ι : Type} {P : SingleServerCPIR ι 
       let keys ← GoldwasserMicali.blumKeyGen gen n
       let ct ← GoldwasserMicali.encryptWord n keys.1 (encode i)
       return (keys.2, encProd encBits encBits (keys.1, ct)))
-    (hwire : ∀ n x i N z {ct : List Bool}, 0 < N → N < 2 ^ (2 * sizeBound n) →
-      (encProd encNat encNat (N, z)).length ≤ 6 * sizeBound n + 1 →
+    (hwire : ∀ n x i N z {ct : List Bool}, N < 2 ^ (2 * sizeBound n) →
+      GoldwasserMicali.validPublicKey (encProd encNat encNat (N, z)) = true →
       ct ∈ (ProbComp.eval
         (GoldwasserMicali.encryptWord n (encProd encNat encNat (N, z)) (encode i))).support →
       let q := encProd encBits encBits (encProd encNat encNat (N, z), ct)
@@ -385,10 +415,10 @@ private theorem hasCommBound_of_blumKeyGen {ι : Type} {P : SingleServerCPIR ι 
   intro n x i sk q hsupp
   supp_cases hsupp [hquery, GoldwasserMicali.blumKeyGen] with ⟨_, ⟨d, hd, rfl⟩, ct, hct, rfl, rfl⟩
   obtain ⟨hp, hq⟩ := hupper n d hd
-  exact hwire n x i (d.p * d.q) (d.p * d.q - 1) (lt_trans Nat.zero_lt_one d.one_lt_mul)
+  exact hwire n x i (d.p * d.q) (d.p * d.q - 1)
     ((Nat.mul_lt_mul'' (Nat.size_le.mp hp) (Nat.size_le.mp hq)).trans_eq
       (by rw [← pow_add, ← two_mul]))
-    (GoldwasserMicali.length_blumPublicKey_le hp hq) hct
+    (GoldwasserMicali.validPublicKey_blum d) hct
 
 private theorem hasCommBound_of_textbookKeyGen {ι : Type} {P : SingleServerCPIR ι Bool}
     {gen : ℕ → ProbComp ModulusDesc} {sizeBound bound : ℕ → ℕ} {encode : ι → List Bool}
@@ -398,23 +428,33 @@ private theorem hasCommBound_of_textbookKeyGen {ι : Type} {P : SingleServerCPIR
       let keys ← GoldwasserMicali.textbookKeyGen gen n
       let ct ← GoldwasserMicali.encryptWord n keys.1 (encode i)
       return (keys.2, encProd encBits encBits (keys.1, ct)))
-    (hwire : ∀ n x i N z {ct : List Bool}, 0 < N → N < 2 ^ (2 * sizeBound n) →
-      (encProd encNat encNat (N, z)).length ≤ 6 * sizeBound n + 1 →
+    (hwire : ∀ n x i N z {ct : List Bool}, N < 2 ^ (2 * sizeBound n) →
+      GoldwasserMicali.validPublicKey (encProd encNat encNat (N, z)) = true →
       ct ∈ (ProbComp.eval
         (GoldwasserMicali.encryptWord n (encProd encNat encNat (N, z)) (encode i))).support →
       let q := encProd encBits encBits (encProd encNat encNat (N, z), ct)
+      q.length + (P.answer n x q).length ≤ bound n)
+    (hwireNil : ∀ n x i, 2 ≤ sizeBound n →
+      let q := encProd encBits encBits ([], encList encBits (List.replicate (encode i).length []))
       q.length + (P.answer n x q).length ≤ bound n) :
     P.HasCommBound bound := by
   intro n x i sk q hsupp
   supp_cases hsupp [hquery] with ⟨keys, hkeys, ct, hct, rfl, rfl⟩
-  obtain ⟨d, hd, z_p, z_q, rfl⟩ := GoldwasserMicali.exists_of_mem_support_textbookKeyGen hkeys
-  obtain ⟨hp, hq⟩ := hupper n d hd
-  exact hwire n x i (d.p * d.q) (crtCombine d.p d.q (z_p % d.p) z_q (BinaryGcd.modInv d.p d.q))
-    (lt_trans Nat.zero_lt_one d.one_lt_mul)
-    ((Nat.mul_lt_mul'' (Nat.size_le.mp hp) (Nat.size_le.mp hq)).trans_eq
-      (by rw [← pow_add, ← two_mul]))
-    (GoldwasserMicali.length_textbookPublicKey_le
-      (lt_trans Nat.zero_lt_two d.two_lt_p) (lt_trans Nat.zero_lt_two d.two_lt_q) hp hq z_p z_q) hct
+  rcases GoldwasserMicali.exists_of_mem_support_textbookKeyGen hkeys with
+    rfl | ⟨d, hd, z_p, z_q, hp_nr, hq_nr, rfl⟩
+  · obtain ⟨d₀, hd₀⟩ := PMF.support_nonempty (ProbComp.eval (gen n))
+    have hd₀p : 2 ^ 1 ≤ d₀.p := by
+      have := d₀.two_lt_p
+      omega
+    have h2 : 2 ≤ sizeBound n := le_trans (Nat.lt_size.mpr hd₀p) (hupper n d₀ hd₀).1
+    rw [support_encryptWord_nil hct]
+    exact hwireNil n x i h2
+  · obtain ⟨hp, hq⟩ := hupper n d hd
+    exact hwire n x i (d.p * d.q)
+      (crtCombine d.p d.q (z_p % d.p) z_q (BinaryGcd.modInv d.p d.q))
+      ((Nat.mul_lt_mul'' (Nat.size_le.mp hp) (Nat.size_le.mp hq)).trans_eq
+        (by rw [← pow_add, ← two_mul]))
+      (GoldwasserMicali.KeyDesc.ofNonresidues d hp_nr hq_nr).validPublicKey hct
 
 /-! ### Part B: Fixed-Shape 2D Matrix Single-Server cPIR -/
 
@@ -440,7 +480,7 @@ bundled honest-party efficiency certificates), parameterized by a Goldwasser–M
     encList encBits (List.ofFn fun a : Fin r =>
       encNat (gmHomDotNat N (List.ofFn fun j : Fin c => x (a, j)) cts))
   reconstruct _ idx sk ans :=
-    GoldwasserMicali.decrypt sk ((frames ans).getD idx.1.val [])
+    (GoldwasserMicali.decrypt sk ((frames ans).getD idx.1.val [])).getD false
 
 /-- Explicit wire-length bound for `gmMatrixCPIR` with prime bit-length cap `B`:
 `(12 * B + 3) + (r + c) * (4 * B + 1)` bits (framed public key plus `c` upload and `r` download
@@ -458,18 +498,33 @@ private theorem gmMatrixCPIR_reconstruct_answer_of_keyDesc
     (gmMatrixCPIR keyGen r c).reconstruct n idx (encProd encNat encNat (k.p, k.q))
       ((gmMatrixCPIR keyGen r c).answer n x
         (encProd encBits encBits (encProd encNat encNat (k.modulus, k.z), ct))) = x idx := by
-  obtain ⟨ctList, rfl, hfor⟩ := support_encryptWord_spec hct
+  obtain ⟨ctList, rfl, hfor⟩ := support_encryptWord_spec k.validPublicKey hct
+  have hrow_ct : ∃ rF : ℕ, rF.Coprime k.modulus ∧
+      gmHomDotNat k.modulus (List.ofFn fun j : Fin c => x (idx.1, j))
+        ((frames (encList encBits ctList)).map ofBits) =
+        GoldwasserMicali.ciphertext k.modulus k.z
+          (boolDot (List.ofFn fun j : Fin c => x (idx.1, j)) (oneHotBits c idx.2)) rF :=
+    gmHomDotNat_eq_ciphertext k _ (oneHotBits c idx.2) _
+      (by simpa [frames_encList] using hfor.length_eq.symm)
+      fun j hj => by
+        obtain ⟨r, hr, hct_j⟩ := (List.forall₂_iff_get.mp hfor).2 j hj
+          (by simpa [hfor.length_eq.symm] using hj)
+        simp only [List.get_eq_getElem] at hct_j
+        exact ⟨r, hr, by simp [frames_encList, hct_j]⟩
+  obtain ⟨rF, hrF, hdot⟩ := hrow_ct
+  have hvc := GoldwasserMicali.validCiphertext_ciphertext k.one_lt_modulus k.coprime_z hrF
+    (boolDot (List.ofFn fun j : Fin c => x (idx.1, j)) (oneHotBits c idx.2))
+  rw [GoldwasserMicali.validCiphertext_encNat, decide_eq_true_eq] at hvc
   simp only [gmMatrixCPIR, undelimit_encProd, dropDelimited_encProd, encBits_apply,
     ofBits_encNat, frames_encList, List.getD_eq_getElem?_getD, List.getElem?_map,
-    List.getElem?_ofFn, idx.1.isLt, dite_true, Option.map_some, Option.getD_some,
-    GoldwasserMicali.decrypt_encProd]
-  simpa [frames_encList] using decryptNat_gmHomDotNat_oneHot k
-    (List.length_ofFn (f := fun j : Fin c => x (idx.1, j))) idx.2
-    (by simpa [frames_encList] using hfor.length_eq.symm) fun j hj => by
-      obtain ⟨r, hr, hct_j⟩ := (List.forall₂_iff_get.mp hfor).2 j (by simp [hj])
-        (by simpa [hfor.length_eq.symm] using hj)
-      simp only [List.get_eq_getElem] at hct_j
-      exact ⟨r, hr, by simp [hct_j]⟩
+    List.getElem?_ofFn, idx.1.isLt, dite_true, Option.map_some, Option.getD_some]
+  rw [show ((ctList.map encBits).map ofBits) = ((frames (encList encBits ctList)).map ofBits) by
+    simp [frames_encList], hdot,
+    GoldwasserMicali.decrypt_encProd (GoldwasserMicali.validSecretKey_modulusDesc k.toModulusDesc)
+      hvc.2.1 hvc.2.2,
+    Option.getD_some, k.decryptNat_ciphertext hrF,
+    boolDot_oneHotBits (List.length_ofFn (f := fun j : Fin c => x (idx.1, j))) idx.2]
+  simp
 
 /-- **Perfect correctness of `gmMatrixCPIR` under `GoldwasserMicali.keyGen`**. -/
 theorem isCorrect_gmMatrixCPIR_keyGen (gen : ℕ → ProbComp GoldwasserMicali.KeyDesc) (r c : ℕ) :
@@ -506,44 +561,50 @@ theorem eval_serverQuery_gmMatrixCPIR
 under `blumKeyGen` (after [KushilevitzOstrovsky1997], Section 3.1; parameterized by a modulus
 generator `gen` under `QuadraticResiduosityHard`, #5293 §3 / #5578; no honest-party efficiency
 certificate): holds for any index encoding `encIdx : (Fin r × Fin c) ↪ List Bool` without any
-prime-size upper bound. -/
+prime-size bounds. -/
 theorem isChosenIndexPrivate_gmMatrixCPIR_blum {gen : ℕ → ProbComp ModulusDesc}
     (hblum : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, IsBlumModulus d.p d.q)
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (hQR : QuadraticResiduosityHard fun n => ProbComp.eval (gen n)) (r c : ℕ)
     (encIdx : (Fin r × Fin c) ↪ List Bool) :
     (gmMatrixCPIR (GoldwasserMicali.blumKeyGen gen) r c).IsChosenIndexPrivate encIdx :=
   indcpaOn_chosenIndexPrivate_of_finite encIdx
-    (GoldwasserMicali.indcpaOn_validBoundedWords_blumGoldwasserMicali hblum hsize hQR (.const c))
+    (GoldwasserMicali.indcpaOn_validBoundedWords_blumGoldwasserMicali hblum hQR (.const c))
     (fun _ _ _ _ => by simp [Encryption.validBoundedWords])
     (eval_serverQuery_gmMatrixCPIR (GoldwasserMicali.blumKeyGen gen) r c)
 
 /-- Fixed-shape adaptive chosen-index computational privacy step toward #12909 for `gmMatrixCPIR`
 under `textbookKeyGen` (after [KushilevitzOstrovsky1997], Section 3.1; parameterized by a modulus
-generator `gen` under `QuadraticResiduosityHard` with no Blum restriction or prime-size upper
-bound, #5293 §3 / #5578; no honest-party efficiency certificate). -/
+generator `gen` under `QuadraticResiduosityHard` with no Blum restriction or prime-size bounds,
+#5293 §3 / #5578; no honest-party efficiency certificate). -/
 theorem isChosenIndexPrivate_gmMatrixCPIR_textbook {gen : ℕ → ProbComp ModulusDesc}
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (hQR : QuadraticResiduosityHard fun n => ProbComp.eval (gen n)) (r c : ℕ)
     (encIdx : (Fin r × Fin c) ↪ List Bool) :
     (gmMatrixCPIR (GoldwasserMicali.textbookKeyGen gen) r c).IsChosenIndexPrivate encIdx :=
   indcpaOn_chosenIndexPrivate_of_finite encIdx
-    (GoldwasserMicali.indcpaOn_validBoundedWords_textbookGoldwasserMicali hsize hQR (.const c))
+    (GoldwasserMicali.indcpaOn_validBoundedWords_textbookGoldwasserMicali hQR (.const c))
     (fun _ _ _ _ => by simp [Encryption.validBoundedWords])
     (eval_serverQuery_gmMatrixCPIR (GoldwasserMicali.textbookKeyGen gen) r c)
 
 private theorem gmMatrixCPIR_wire_le_of_pk
     (keyGen : ℕ → ProbComp (List Bool × List Bool)) (r c n B N z : ℕ)
-    (hN_pos : 0 < N) (hN_lt : N < 2 ^ (2 * B))
-    (hpk_len : (encProd encNat encNat (N, z)).length ≤ 6 * B + 1)
+    (hN_lt : N < 2 ^ (2 * B))
+    (hvalid : GoldwasserMicali.validPublicKey (encProd encNat encNat (N, z)) = true)
     (x : Fin r × Fin c → Bool) (idx : Fin r × Fin c) {ct : List Bool}
     (hct : ct ∈ (ProbComp.eval
       (GoldwasserMicali.encryptWord n (encProd encNat encNat (N, z))
         (oneHotBits c idx.2))).support) :
     let q := encProd encBits encBits (encProd encNat encNat (N, z), ct)
     q.length + ((gmMatrixCPIR keyGen r c).answer n x q).length ≤ gmMatrixWireBound r c B := by
+  have hvalid' := decide_eq_true_eq.mp (GoldwasserMicali.validPublicKey_encProd N z ▸ hvalid)
+  have hN_pos : 0 < N := by omega
+  have hpk_len : (encProd encNat encNat (N, z)).length ≤ 6 * B + 1 := by
+    rw [length_encProd]
+    dsimp only
+    have hN_len := length_encNat_le_of_lt_two_pow hN_lt
+    have hz_len := length_encNat_le_of_lt_two_pow (lt_trans hvalid'.2.1 hN_lt)
+    omega
   have hct_len : ct.length ≤ c * (4 * B + 1) :=
-    length_oneHotBits c idx.2 ▸ length_encryptWord_le hN_pos hN_lt hct
+    length_oneHotBits c idx.2 ▸ length_encryptWord_le hN_lt hvalid hct
   have hans_len :
       ((gmMatrixCPIR keyGen r c).answer n x
         (encProd encBits encBits (encProd encNat encNat (N, z), ct))).length ≤
@@ -558,6 +619,37 @@ private theorem gmMatrixCPIR_wire_le_of_pk
   dsimp only
   omega
 
+private theorem gmMatrixCPIR_wire_le_nil
+    (keyGen : ℕ → ProbComp (List Bool × List Bool)) (r c n B : ℕ) (hB : 2 ≤ B)
+    (x : Fin r × Fin c → Bool) (idx : Fin r × Fin c) :
+    let q := encProd encBits encBits
+      ([], encList encBits (List.replicate (oneHotBits c idx.2).length []))
+    q.length + ((gmMatrixCPIR keyGen r c).answer n x q).length ≤ gmMatrixWireBound r c B := by
+  have hct_len : (encList encBits (List.replicate (oneHotBits c idx.2).length [])).length ≤ c := by
+    simp [length_oneHotBits]
+  have hans_len :
+      ((gmMatrixCPIR keyGen r c).answer n x
+        (encProd encBits encBits
+          ([], encList encBits (List.replicate (oneHotBits c idx.2).length [])))).length ≤
+        r * 3 := by
+    have hzero : ofBits (undelimit []) = 0 := rfl
+    simp only [gmMatrixCPIR, undelimit_encProd, dropDelimited_encProd, encBits_apply,
+      hzero, frames_encList]
+    refine (length_encList_le encBits _ (b := 1) fun _ hw => ?_).trans_eq
+      (by rw [List.length_ofFn])
+    obtain ⟨a, rfl⟩ := List.mem_ofFn.mp hw
+    have hle1 : gmHomDotNat 0 (List.ofFn fun j : Fin c => x (a, j))
+        (((List.replicate (oneHotBits c idx.2).length []).map encBits).map ofBits) ≤ 1 :=
+      gmHomDotNat_zero_le_one _ _ fun v hv => by
+        simp only [List.mem_map] at hv
+        obtain ⟨_, ⟨w, hw, rfl⟩, rfl⟩ := hv
+        rw [List.eq_of_mem_replicate hw]
+        rfl
+    exact length_encNat_le_of_lt_two_pow (by omega : _ < 2 ^ 1)
+  dsimp only
+  rw [length_encProd, encBits_apply, encBits_apply, List.length_nil, gmMatrixWireBound]
+  nlinarith
+
 /-- **Explicit wire-length communication bound for `gmMatrixCPIR` under `blumKeyGen`**: when prime
 sizes are at most `sizeBound n`, total query plus answer wire length is at most
 `gmMatrixWireBound r c (sizeBound n) = (12 * B + 3) + (r + c) * (4 * B + 1)`. -/
@@ -567,8 +659,8 @@ theorem hasCommBound_gmMatrixCPIR_blum {gen : ℕ → ProbComp ModulusDesc}
       d.p.size ≤ sizeBound n ∧ d.q.size ≤ sizeBound n) (r c : ℕ) :
     (gmMatrixCPIR (GoldwasserMicali.blumKeyGen gen) r c).HasCommBound
       (fun n => gmMatrixWireBound r c (sizeBound n)) :=
-  hasCommBound_of_blumKeyGen hupper (fun _ _ => rfl) fun n x idx N z _ hN hlt hpk hct =>
-    gmMatrixCPIR_wire_le_of_pk _ r c n (sizeBound n) N z hN hlt hpk x idx hct
+  hasCommBound_of_blumKeyGen hupper (fun _ _ => rfl) fun n x idx N z _ hlt hv hct =>
+    gmMatrixCPIR_wire_le_of_pk _ r c n (sizeBound n) N z hlt hv x idx hct
 
 /-- **Explicit wire-length communication bound for `gmMatrixCPIR` under `textbookKeyGen`**: holds
 for every supported transcript whenever prime sizes are at most `sizeBound n`. -/
@@ -578,8 +670,10 @@ theorem hasCommBound_gmMatrixCPIR_textbook {gen : ℕ → ProbComp ModulusDesc}
       d.p.size ≤ sizeBound n ∧ d.q.size ≤ sizeBound n) (r c : ℕ) :
     (gmMatrixCPIR (GoldwasserMicali.textbookKeyGen gen) r c).HasCommBound
       (fun n => gmMatrixWireBound r c (sizeBound n)) :=
-  hasCommBound_of_textbookKeyGen hupper (fun _ _ => rfl) fun n x idx N z _ hN hlt hpk hct =>
-    gmMatrixCPIR_wire_le_of_pk _ r c n (sizeBound n) N z hN hlt hpk x idx hct
+  hasCommBound_of_textbookKeyGen hupper (fun _ _ => rfl)
+    (fun n x idx N z _ hlt hv hct =>
+      gmMatrixCPIR_wire_le_of_pk _ r c n (sizeBound n) N z hlt hv x idx hct)
+    (fun n x idx hB => gmMatrixCPIR_wire_le_nil _ r c n (sizeBound n) hB x idx)
 
 /-- **Sublinearity of 2D matrix wire communication**: for any prime bit-length cap `B` and square
 matrix side `r ≥ 8 * B + 4`, total wire communication `gmMatrixWireBound r r B` is strictly less
@@ -640,7 +734,9 @@ theorem getElem_multiOneHotBits {d s : ℕ} (idx : Fin d → Fin s) (k : Fin d) 
 
 /-- Inductive server answer computation for Kushilevitz–Ostrovsky `d`-dimensional recursive cPIR
 over an `s ^ d`-bit hypercube database `x : (Fin d → Fin s) → Bool`, modulus `N`, ciphertext
-bit-width `L`, and per-coordinate encrypted indicator lists `q : Fin d → List ℕ`. -/
+bit-width `L`, and per-coordinate encrypted indicator lists `q : Fin d → List ℕ`. For full
+`L ^ d`-bit answer generation without recomputing `gmHomDotNat` across bit planes, use
+`gmRecAnswerWord` (used by `gmRecursiveCPIR` and `gmRecursiveFamily`). -/
 @[expose] def gmRecAnswer (N L s : ℕ) :
     (d : ℕ) → ((Fin d → Fin s) → Bool) → (Fin d → List ℕ) → ((Fin d → Fin L) → Bool)
   | 0, x, _ => fun _ => x Fin.elim0
@@ -650,6 +746,237 @@ bit-width `L`, and per-coordinate encrypted indicator lists `q : Fin d → List 
     let recAns : Fin L → (Fin d → Fin L) → Bool :=
       fun ℓ => gmRecAnswer N L s d (fun tail => (ct tail).testBit ℓ.val) (Fin.tail q)
     fun f => recAns (f 0) (Fin.tail f)
+
+/-- Fold `count` consecutive `s`-bit chunks of `db` against `q0` via `gmHomDotNat` in a single
+linear pass over `db` (avoiding repeated `List.drop (t * s)` traversals). -/
+private def gmRecFoldRowsGo (N s : ℕ) : ℕ → List Bool → List ℕ → List ℕ → List ℕ
+  | 0, _, _, acc => acc.reverse
+  | count + 1, db, q0, acc =>
+    let (chunk, rest) := db.splitAt s
+    gmRecFoldRowsGo N s count rest q0 (gmHomDotNat N chunk q0 :: acc)
+
+private theorem gmRecFoldRowsGo_eq (N s : ℕ) :
+    ∀ (count : ℕ) (db : List Bool) (q0 acc : List ℕ),
+      gmRecFoldRowsGo N s count db q0 acc =
+        acc.reverse ++ (List.range count).map fun t => gmHomDotNat N ((db.drop (t * s)).take s) q0
+  | 0, _, _, acc => by simp only [gmRecFoldRowsGo, List.range_zero, List.map_nil, List.append_nil]
+  | count + 1, db, q0, acc => by
+    rw [gmRecFoldRowsGo, List.splitAt_eq]
+    dsimp only
+    rw [gmRecFoldRowsGo_eq N s count (db.drop s) q0 _, List.reverse_cons, List.append_assoc,
+      List.singleton_append, List.range_succ_eq_map, List.map_cons, List.map_map]
+    congr 2
+    · simp only [Nat.zero_mul, List.drop_zero]
+    · apply List.map_congr_left
+      intro t _
+      simp only [Function.comp_apply, List.drop_drop, Nat.succ_mul, Nat.add_comm]
+
+/-- Hoisted single-pass word-level recursive server answer on modulus `N`, ciphertext width `L`,
+side `s`, depth `d`, little-endian flat database `db` of length `s ^ d`, and flat ciphertext list
+`cts`: folds the first coordinate homomorphically once in a single linear pass over `db`, then
+recurses on each of the `L` bit planes. -/
+def gmRecAnswerWord (N L s : ℕ) : ℕ → List Bool → List ℕ → List Bool
+  | 0, db, _ => [db.headD false]
+  | 1, db, cts =>
+    let c := gmHomDotNat N (db.take s) (cts.take s)
+    (List.range L).map fun ℓ => c.testBit ℓ
+  | d + 2, db, cts =>
+    let q0 := cts.take s
+    let qRest := cts.drop s
+    let colCts := gmRecFoldRowsGo N s (s ^ (d + 1)) db q0 []
+    (List.range L).flatMap fun ℓ =>
+      gmRecAnswerWord N L s (d + 1) (colCts.map fun c => c.testBit ℓ) qRest
+
+/-- Base equation for `gmRecAnswerWord` at depth `0`. -/
+@[simp] theorem gmRecAnswerWord_zero (N L s : ℕ) (db : List Bool) (cts : List ℕ) :
+    gmRecAnswerWord N L s 0 db cts = [db.headD false] := by rfl
+
+/-- Step equation for `gmRecAnswerWord` at depth `d + 1`. -/
+@[simp] theorem gmRecAnswerWord_succ (N L s d : ℕ) (db : List Bool) (cts : List ℕ) :
+    gmRecAnswerWord N L s (d + 1) db cts =
+      (List.range L).flatMap fun ℓ =>
+        gmRecAnswerWord N L s d
+          ((List.range (s ^ d)).map fun t =>
+            (gmHomDotNat N ((db.drop (t * s)).take s) (cts.take s)).testBit ℓ)
+          (cts.drop s) := by
+  cases d with
+  | zero =>
+    simp only [gmRecAnswerWord, pow_zero, List.range_one, List.map_singleton, Nat.zero_mul,
+      List.drop_zero, List.headD_cons]
+    induction List.range L with
+    | nil => rfl
+    | cons a as ih => simp only [List.map_cons, List.flatMap_cons, List.singleton_append, ih]
+  | succ d =>
+    simp only [gmRecAnswerWord, gmRecFoldRowsGo_eq, List.reverse_nil, List.nil_append,
+      List.map_map, Function.comp_def]
+
+/-- Tail-recursive descending fold over `0, ..., k - 1` (`k ≤ s`), prepending into `acc` so that
+results emerge in ascending order without reversing. -/
+private def foldFinDown {α : Type*} (s : ℕ) (step : Fin s → List α → List α) :
+    (k : ℕ) → k ≤ s → List α → List α
+  | 0, _, acc => acc
+  | k + 1, hk, acc => foldFinDown s step k (Nat.le_of_succ_le hk) (step ⟨k, hk⟩ acc)
+
+private theorem foldFinDown_eq {α : Type*} (s : ℕ) (step : Fin s → List α → List α)
+    (g : Fin s → List α) (hstep : ∀ j acc, step j acc = g j ++ acc) :
+    ∀ (k : ℕ) (hk : k ≤ s) (acc : List α),
+      foldFinDown s step k hk acc =
+        ((List.finRange k).flatMap fun j => g ⟨j.val, Nat.lt_of_lt_of_le j.isLt hk⟩) ++ acc
+  | 0, _, acc => by simp only [foldFinDown, List.finRange_zero, List.flatMap_nil, List.nil_append]
+  | k + 1, hk, acc => by
+    rw [foldFinDown, hstep, foldFinDown_eq s step g hstep k (Nat.le_of_succ_le hk),
+      List.finRange_succ_last, List.flatMap_append, List.flatMap_map, List.flatMap_singleton,
+      List.append_assoc]
+    rfl
+
+/-- Single-accumulator `Array (Fin s)`-backed hypercube traversal: extends the big-endian
+coordinate prefix `coords` (`coords.size + rem = d`) down to `rem = 0` and evaluates `f` via
+`O(1)` indexing `coords[d - 1 - i.val]`, avoiding nested `Fin.cons` closures. -/
+private def collectHypercubeGo {α : Type*} (s d : ℕ) (f : (Fin d → Fin s) → α) :
+    (rem : ℕ) → (coords : Array (Fin s)) → coords.size + rem = d → List α → List α
+  | 0, coords, hlen, acc =>
+    f (fun i => coords[d - 1 - i.val]'(by omega)) :: acc
+  | rem + 1, coords, hlen, acc =>
+    foldFinDown s
+      (fun c acc' =>
+        collectHypercubeGo s d f rem (coords.push c) (by rw [Array.size_push]; omega) acc')
+      s (Nat.le_refl s) acc
+
+/-- Collect `f tail` for every `tail : Fin d → Fin s` in little-endian order (`tail 0` varies
+fastest), backed by an `Array (Fin s)` coordinate buffer and a single output accumulator. -/
+private def collectHypercube {α : Type*} (s d : ℕ) (f : (Fin d → Fin s) → α) : List α :=
+  collectHypercubeGo s d f d #[] (by simp) []
+
+private theorem collectHypercubeGo_acc {α : Type*} (s d : ℕ) (f : (Fin d → Fin s) → α) :
+    ∀ (rem : ℕ) (coords : Array (Fin s)) (hlen : coords.size + rem = d) (acc : List α),
+      collectHypercubeGo s d f rem coords hlen acc =
+        collectHypercubeGo s d f rem coords hlen [] ++ acc
+  | 0, _, _, _ => rfl
+  | rem + 1, coords, hlen, acc => by
+    have hfold (a : List α) :
+        collectHypercubeGo s d f (rem + 1) coords hlen a =
+          ((List.finRange s).flatMap fun c =>
+            collectHypercubeGo s d f rem (coords.push c) (by rw [Array.size_push]; omega) []) ++
+            a := by
+      rw [collectHypercubeGo]
+      exact foldFinDown_eq s
+        (fun c acc' =>
+          collectHypercubeGo s d f rem (coords.push c) (by rw [Array.size_push]; omega) acc')
+        (fun c =>
+          collectHypercubeGo s d f rem (coords.push c) (by rw [Array.size_push]; omega) [])
+        (fun c acc' => collectHypercubeGo_acc s d f rem (coords.push c) _ acc')
+        s (Nat.le_refl s) a
+    rw [hfold acc, hfold [], List.append_nil]
+
+private theorem collectHypercubeGo_succ {α : Type*} (s d : ℕ) (f : (Fin d → Fin s) → α)
+    (rem : ℕ) (coords : Array (Fin s)) (hlen : coords.size + (rem + 1) = d) :
+    collectHypercubeGo s d f (rem + 1) coords hlen [] =
+      (List.finRange s).flatMap fun c =>
+        collectHypercubeGo s d f rem (coords.push c) (by rw [Array.size_push]; omega) [] := by
+  rw [collectHypercubeGo]
+  simpa only [List.append_nil] using foldFinDown_eq s
+    (fun c acc' =>
+      collectHypercubeGo s d f rem (coords.push c) (by rw [Array.size_push]; omega) acc')
+    (fun c =>
+      collectHypercubeGo s d f rem (coords.push c) (by rw [Array.size_push]; omega) [])
+    (fun c acc' => collectHypercubeGo_acc s d f rem (coords.push c) _ acc')
+    s (Nat.le_refl s) []
+
+private theorem flatten_flatMap {α β : Type*} (l : List α) (g : α → List (List β)) :
+    (l.flatMap g).flatten = l.flatMap fun a => (g a).flatten := by
+  induction l with
+  | nil => rfl
+  | cons a as ih => simp only [List.flatMap_cons, List.flatten_append, ih]
+
+private theorem collectHypercubeGo_cons {α : Type*} (s d : ℕ) (f : (Fin (d + 1) → Fin s) → α) :
+    ∀ (rem : ℕ) (coords : Array (Fin s)) (hlen : coords.size + rem = d),
+      collectHypercubeGo s (d + 1) f (rem + 1) coords (by omega) [] =
+        (collectHypercubeGo s d
+          (fun tail => (List.finRange s).map fun j => f (Fin.cons j tail))
+          rem coords hlen []).flatten
+  | 0, coords, hlen => by
+    rw [collectHypercubeGo_succ]
+    simp only [collectHypercubeGo, List.flatten_singleton]
+    have hpt (j : Fin s) :
+        f (fun i => (coords.push j)[d + 1 - 1 - i.val]'(by rw [Array.size_push]; omega)) =
+          f (Fin.cons j fun i => coords[d - 1 - i.val]'(by omega)) := by
+      refine congrArg f (funext fun i => Fin.cases ?_ (fun m => ?_) i)
+      · have hi : d + 1 - 1 - (0 : Fin (d + 1)).val = coords.size := by
+          simp only [Fin.val_zero]
+          omega
+        simp only [Fin.cons_zero, hi, Array.getElem_push_eq]
+      · have hi : d + 1 - 1 - m.succ.val = d - 1 - m.val := by rw [Fin.val_succ]; omega
+        simp only [Fin.cons_succ, hi,
+          Array.getElem_push_lt (by omega : d - 1 - m.val < coords.size)]
+    simp only [hpt]
+    induction List.finRange s with
+    | nil => rfl
+    | cons a as ih => simp only [List.flatMap_cons, List.map_cons, List.singleton_append, ih]
+  | rem + 1, coords, hlen => by
+    rw [collectHypercubeGo_succ, collectHypercubeGo_succ, flatten_flatMap]
+    have hstep (c : Fin s) :
+        collectHypercubeGo s (d + 1) f (rem + 1) (coords.push c)
+            (by rw [Array.size_push]; omega) [] =
+          (collectHypercubeGo s d
+            (fun tail => (List.finRange s).map fun j => f (Fin.cons j tail))
+            rem (coords.push c) (by rw [Array.size_push]; omega) []).flatten :=
+      collectHypercubeGo_cons s d f rem (coords.push c) (by rw [Array.size_push]; omega)
+    simp only [hstep]
+
+private theorem collectHypercube_zero {α : Type*} (s : ℕ) (f : (Fin 0 → Fin s) → α) :
+    collectHypercube s 0 f = [f Fin.elim0] := by
+  simp only [collectHypercube, collectHypercubeGo]
+  congr 2
+  funext i
+  exact i.elim0
+
+private theorem collectHypercube_succ {α : Type*} (s d : ℕ) (f : (Fin (d + 1) → Fin s) → α) :
+    collectHypercube s (d + 1) f =
+      (collectHypercube s d fun tail =>
+        (List.finRange s).map fun j => f (Fin.cons j tail)).flatten :=
+  collectHypercubeGo_cons s d f d #[] (by simp)
+
+private theorem collectHypercube_map {α β : Type*} (s : ℕ) (g : α → β) :
+    ∀ (d : ℕ) (f : (Fin d → Fin s) → α),
+      (collectHypercube s d f).map g = collectHypercube s d (g ∘ f)
+  | 0, f => by simp only [collectHypercube_zero, List.map_singleton, Function.comp_apply]
+  | d + 1, f => by
+    simp only [collectHypercube_succ, List.map_flatten, collectHypercube_map s (List.map g) d,
+      Function.comp_def, List.map_map]
+
+private theorem collectHypercube_const {α : Type*} (s : ℕ) :
+    ∀ (d : ℕ) (a : α), collectHypercube s d (fun _ => a) = List.replicate (s ^ d) a
+  | 0, a => by simp only [collectHypercube_zero, pow_zero, List.replicate_one]
+  | d + 1, a => by
+    simp only [collectHypercube_succ, List.map_const', List.length_finRange,
+      collectHypercube_const s d (List.replicate s a), List.flatten_replicate_replicate, pow_succ]
+
+private theorem length_collectHypercube {α : Type*} (s : ℕ) :
+    ∀ (d : ℕ) (f : (Fin d → Fin s) → α), (collectHypercube s d f).length = s ^ d
+  | 0, f => by simp only [collectHypercube_zero, List.length_singleton, pow_zero]
+  | d + 1, f => by
+    have hmap : ((collectHypercube s d fun tail =>
+          (List.finRange s).map fun j => f (Fin.cons j tail)).map List.length) =
+        List.replicate (s ^ d) s := by
+      rw [collectHypercube_map]
+      simpa only [Function.comp_def, List.length_map, List.length_finRange] using
+        collectHypercube_const s d s
+    simp only [collectHypercube_succ, List.length_flatten, hmap, List.sum_replicate, smul_eq_mul,
+      pow_succ]
+
+private theorem take_drop_flatten_of_length {α : Type*} (k : ℕ) :
+    ∀ (L : List (List α)), (∀ xs ∈ L, xs.length = k) →
+      (List.range L.length).map (fun t => (L.flatten.drop (t * k)).take k) = L
+  | [], _ => rfl
+  | xs :: rest, hlen => by
+    have hxs : xs.length = k := hlen xs List.mem_cons_self
+    have hrest : ∀ ys ∈ rest, ys.length = k := fun ys hy => hlen ys (List.mem_cons_of_mem _ hy)
+    rw [List.length_cons, List.range_succ_eq_map, List.map_cons, List.map_map, List.flatten_cons]
+    congr 1
+    · simp only [Nat.zero_mul, List.drop_zero, List.take_left' hxs]
+    · refine (List.map_congr_left fun t _ => ?_).trans (take_drop_flatten_of_length k rest hrest)
+      simp only [Function.comp_apply, Nat.succ_mul, Nat.add_comm (t * k) k, ← List.drop_drop,
+        List.drop_left' hxs]
 
 /-- Inductive client reconstruction for Kushilevitz–Ostrovsky `d`-dimensional recursive cPIR using
 secret primes `(p, q)` and ciphertext bit-width `L`. -/
@@ -726,14 +1053,81 @@ theorem gmRecReconstruct_gmRecAnswer (k : GoldwasserMicali.KeyDesc) {L s : ℕ}
       (List.length_ofFn (f := fun j : Fin s => x (Fin.cons j (Fin.tail idx))))
       (idx 0) (hq_len 0) (hq_enc 0)
 
+private theorem gmRecAnswerWord_collectHypercube (N L s : ℕ) :
+    ∀ (d : ℕ) (x : (Fin d → Fin s) → Bool) (cts : List ℕ),
+      gmRecAnswerWord N L s d (collectHypercube s d x) cts =
+        flattenAnswer L d (gmRecAnswer N L s d x fun m => (cts.drop (m.val * s)).take s)
+  | 0, x, _ => by
+    simp only [collectHypercube_zero, gmRecAnswerWord_zero, List.headD_cons, flattenAnswer,
+      gmRecAnswer]
+  | d + 1, x, cts => by
+    rw [gmRecAnswerWord_succ, flattenAnswer,
+      show List.range L = (List.finRange L).map Fin.val from
+        List.ext_getElem (by simp) (by simp), List.flatMap_map]
+    congr 1
+    funext ℓ
+    let chunks : List (List Bool) :=
+      collectHypercube s d fun tail => (List.finRange s).map fun j => x (Fin.cons j tail)
+    have hchunks_len : chunks.length = s ^ d := length_collectHypercube s d _
+    have hchunks_mem : ∀ xs ∈ chunks, xs.length = s := by
+      intro xs hxs
+      have hlen_mem : xs.length ∈ chunks.map List.length := List.mem_map_of_mem hxs
+      rw [collectHypercube_map] at hlen_mem
+      simp only [Function.comp_def, List.length_map, List.length_finRange] at hlen_mem
+      rw [collectHypercube_const s d s] at hlen_mem
+      exact List.eq_of_mem_replicate hlen_mem
+    have hslice :
+        ((List.range (s ^ d)).map fun t =>
+          (gmHomDotNat N (((collectHypercube s (d + 1) x).drop (t * s)).take s)
+            (cts.take s)).testBit ℓ.val) =
+        collectHypercube s d fun tail =>
+          (gmHomDotNat N (List.ofFn fun j : Fin s => x (Fin.cons j tail))
+            (cts.take s)).testBit ℓ.val := by
+      have htd := take_drop_flatten_of_length s chunks hchunks_mem
+      rw [hchunks_len] at htd
+      calc ((List.range (s ^ d)).map fun t =>
+              (gmHomDotNat N (((collectHypercube s (d + 1) x).drop (t * s)).take s)
+                (cts.take s)).testBit ℓ.val)
+          = ((List.range (s ^ d)).map fun t => (chunks.flatten.drop (t * s)).take s).map
+              (fun chunk => (gmHomDotNat N chunk (cts.take s)).testBit ℓ.val) := by
+                rw [collectHypercube_succ, List.map_map]; rfl
+        _ = chunks.map (fun chunk => (gmHomDotNat N chunk (cts.take s)).testBit ℓ.val) := by
+              rw [htd]
+        _ = collectHypercube s d fun tail =>
+              (gmHomDotNat N (List.ofFn fun j : Fin s => x (Fin.cons j tail))
+                (cts.take s)).testBit ℓ.val := by
+              rw [collectHypercube_map]
+              simp only [Function.comp_def, List.ofFn_eq_map]
+    rw [hslice, gmRecAnswerWord_collectHypercube N L s d]
+    congr 1
+    funext g
+    simp only [gmRecAnswer, Fin.cons_zero, Fin.tail_cons, Fin.val_zero, zero_mul, List.drop_zero]
+    congr 1
+    funext m
+    simp only [Fin.tail, Fin.val_succ, List.drop_drop, Nat.succ_mul, Nat.add_comm]
+
+/-- Hoisted single-pass recursive server answer over a hypercube database `x : (Fin d → Fin s) →
+Bool` and flat ciphertext list `cts`: flattens `x` once into little-endian order and delegates to
+`gmRecAnswerWord`. -/
+def gmRecAnswerHypercube (N L s : ℕ) (d : ℕ) (x : (Fin d → Fin s) → Bool) (cts : List ℕ) :
+    List Bool :=
+  gmRecAnswerWord N L s d (collectHypercube s d x) cts
+
+/-- `gmRecAnswerHypercube` agrees with `flattenAnswer L d (gmRecAnswer ...)`. -/
+theorem gmRecAnswerHypercube_eq_flattenAnswer (N L s : ℕ) (d : ℕ)
+    (x : (Fin d → Fin s) → Bool) (cts : List ℕ) :
+    gmRecAnswerHypercube N L s d x cts =
+      flattenAnswer L d (gmRecAnswer N L s d x fun m => (cts.drop (m.val * s)).take s) :=
+  gmRecAnswerWord_collectHypercube N L s d x cts
+
 /-- Fixed-shape `d`-dimensional recursive single-server cPIR over an `s ^ d`-bit hypercube database
 `x : (Fin d → Fin s) → Bool` (step toward [KushilevitzOstrovsky1997], Section 3.2, tracked under
 #12909; fixed dimensions outside `n`, no bundled honest-party efficiency certificates),
 parameterized by a Goldwasser–Micali key generator `keyGen`.
 - `query n idx`: sample `(pk, sk) ← keyGen n`, encrypt `multiOneHotBits idx` (length `d * s`) via
   `GoldwasserMicali.encryptWord`, and return `(sk, encProd encBits encBits (pk, ct))`.
-- `answer _ x q`: extract modulus `N`, set `L := N.size`, split the `d * s` ciphertexts into `d`
-  blocks of length `s`, run `gmRecAnswer N L s d`, and flatten to `L ^ d` bits.
+- `answer _ x q`: extract modulus `N`, set `L := N.size`, and run the hoisted single-pass
+  `gmRecAnswerHypercube N L s d` (equal to `flattenAnswer L d (gmRecAnswer ...)`).
 - `reconstruct _ _ sk ans`: extract `(p, q)` from `sk`, set `L := (p * q).size`, unflatten `ans`,
   and run `gmRecReconstruct p q L d`. -/
 @[expose] noncomputable def gmRecursiveCPIR
@@ -747,13 +1141,23 @@ parameterized by a Goldwasser–Micali key generator `keyGen`.
     let N := ofBits (undelimit (undelimit q))
     let L := N.size
     let cts := (frames (dropDelimited q)).map ofBits
-    let blocks : Fin d → List ℕ := fun m => (cts.drop (m.val * s)).take s
-    flattenAnswer L d (gmRecAnswer N L s d x blocks)
+    gmRecAnswerHypercube N L s d x cts
   reconstruct _ _ sk ans :=
     let p := ofBits (undelimit sk)
     let q := ofBits (dropDelimited sk)
     let L := (p * q).size
     gmRecReconstruct p q L d (unflattenAnswer L d ans)
+
+/-- Unfolding equation for `gmRecursiveCPIR.answer`: equals `flattenAnswer L d (gmRecAnswer ...)`
+while executing via the hoisted single-pass `gmRecAnswerHypercube`. -/
+theorem gmRecursiveCPIR_answer_eq (keyGen : ℕ → ProbComp (List Bool × List Bool)) (d s n : ℕ)
+    (x : (Fin d → Fin s) → Bool) (q : List Bool) :
+    (gmRecursiveCPIR keyGen d s).answer n x q =
+      let N := ofBits (undelimit (undelimit q))
+      let L := N.size
+      let cts := (frames (dropDelimited q)).map ofBits
+      flattenAnswer L d (gmRecAnswer N L s d x fun m => (cts.drop (m.val * s)).take s) :=
+  gmRecAnswerHypercube_eq_flattenAnswer _ _ _ d x _
 
 /-- Explicit wire-length bound for `gmRecursiveCPIR` with prime bit-length cap `B`:
 `(12 * B + 3) + d * s * (4 * B + 1) + (2 * B) ^ d` bits (framed public key, `d * s` upload
@@ -771,10 +1175,11 @@ private theorem gmRecursiveCPIR_reconstruct_answer_of_keyDesc
     (gmRecursiveCPIR keyGen d s).reconstruct n idx (encProd encNat encNat (k.p, k.q))
       ((gmRecursiveCPIR keyGen d s).answer n x
         (encProd encBits encBits (encProd encNat encNat (k.modulus, k.z), ct))) = x idx := by
-  obtain ⟨ctList, rfl, hfor⟩ := support_encryptWord_spec hct
+  obtain ⟨ctList, rfl, hfor⟩ := support_encryptWord_spec k.validPublicKey hct
   let cts : List ℕ := (frames (encList encBits ctList)).map ofBits
   have hmul (m : Fin d) : m.val * s + s ≤ d * s := by
     simpa [Nat.add_mul, one_mul] using Nat.mul_le_mul_right s m.isLt
+  rw [gmRecursiveCPIR_answer_eq]
   dsimp only [gmRecursiveCPIR]
   rw [undelimit_encProd, ofBits_encNat, dropDelimited_encProd, ofBits_encNat,
     undelimit_encProd, encBits_apply, undelimit_encProd, ofBits_encNat,
@@ -833,16 +1238,15 @@ theorem eval_serverQuery_gmRecursiveCPIR
 
 /-- Fixed-shape adaptive chosen-index computational privacy step toward #12909 for
 `gmRecursiveCPIR` under `blumKeyGen` (after [KushilevitzOstrovsky1997], Section 3.2; parameterized
-by a modulus generator `gen` under `QuadraticResiduosityHard` with no prime-size upper bound,
+by a modulus generator `gen` under `QuadraticResiduosityHard` with no prime-size bounds,
 #5293 §3 / #5578; no honest-party efficiency certificate). -/
 theorem isChosenIndexPrivate_gmRecursiveCPIR_blum {gen : ℕ → ProbComp ModulusDesc}
     (hblum : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, IsBlumModulus d.p d.q)
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (hQR : QuadraticResiduosityHard fun n => ProbComp.eval (gen n)) (d s : ℕ)
     (encIdx : (Fin d → Fin s) ↪ List Bool) :
     (gmRecursiveCPIR (GoldwasserMicali.blumKeyGen gen) d s).IsChosenIndexPrivate encIdx :=
   indcpaOn_chosenIndexPrivate_of_finite encIdx
-    (GoldwasserMicali.indcpaOn_validBoundedWords_blumGoldwasserMicali hblum hsize hQR
+    (GoldwasserMicali.indcpaOn_validBoundedWords_blumGoldwasserMicali hblum hQR
       (.const (d * s)))
     (fun _ _ _ _ => by simp [Encryption.validBoundedWords])
     (eval_serverQuery_gmRecursiveCPIR (GoldwasserMicali.blumKeyGen gen) d s)
@@ -850,40 +1254,70 @@ theorem isChosenIndexPrivate_gmRecursiveCPIR_blum {gen : ℕ → ProbComp Modulu
 /-- Fixed-shape adaptive chosen-index computational privacy step toward #12909 for
 `gmRecursiveCPIR` under `textbookKeyGen` (after [KushilevitzOstrovsky1997], Section 3.2;
 parameterized by a modulus generator `gen` under `QuadraticResiduosityHard` with no Blum
-restriction or prime-size upper bound, #5293 §3 / #5578; no honest-party efficiency certificate).
+restriction or prime-size bounds, #5293 §3 / #5578; no honest-party efficiency certificate).
 -/
 theorem isChosenIndexPrivate_gmRecursiveCPIR_textbook {gen : ℕ → ProbComp ModulusDesc}
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (hQR : QuadraticResiduosityHard fun n => ProbComp.eval (gen n)) (d s : ℕ)
     (encIdx : (Fin d → Fin s) ↪ List Bool) :
     (gmRecursiveCPIR (GoldwasserMicali.textbookKeyGen gen) d s).IsChosenIndexPrivate encIdx :=
   indcpaOn_chosenIndexPrivate_of_finite encIdx
-    (GoldwasserMicali.indcpaOn_validBoundedWords_textbookGoldwasserMicali hsize hQR
+    (GoldwasserMicali.indcpaOn_validBoundedWords_textbookGoldwasserMicali hQR
       (.const (d * s)))
     (fun _ _ _ _ => by simp [Encryption.validBoundedWords])
     (eval_serverQuery_gmRecursiveCPIR (GoldwasserMicali.textbookKeyGen gen) d s)
 
 private theorem gmRecursiveCPIR_wire_le_of_pk
     (keyGen : ℕ → ProbComp (List Bool × List Bool)) (d s n B N z : ℕ)
-    (hN_pos : 0 < N) (hN_lt : N < 2 ^ (2 * B))
-    (hpk_len : (encProd encNat encNat (N, z)).length ≤ 6 * B + 1)
+    (hN_lt : N < 2 ^ (2 * B))
+    (hvalid : GoldwasserMicali.validPublicKey (encProd encNat encNat (N, z)) = true)
     (x : (Fin d → Fin s) → Bool) (idx : Fin d → Fin s) {ct : List Bool}
     (hct : ct ∈ (ProbComp.eval
       (GoldwasserMicali.encryptWord n (encProd encNat encNat (N, z))
         (multiOneHotBits idx))).support) :
     let q := encProd encBits encBits (encProd encNat encNat (N, z), ct)
     q.length + ((gmRecursiveCPIR keyGen d s).answer n x q).length ≤ gmRecursiveWireBound d s B := by
+  have hvalid' := decide_eq_true_eq.mp (GoldwasserMicali.validPublicKey_encProd N z ▸ hvalid)
+  have hpk_len : (encProd encNat encNat (N, z)).length ≤ 6 * B + 1 := by
+    rw [length_encProd]
+    dsimp only
+    have hN_len := length_encNat_le_of_lt_two_pow hN_lt
+    have hz_len := length_encNat_le_of_lt_two_pow (lt_trans hvalid'.2.1 hN_lt)
+    omega
   have hct_len : ct.length ≤ d * s * (4 * B + 1) :=
-    length_multiOneHotBits idx ▸ length_encryptWord_le hN_pos hN_lt hct
+    length_multiOneHotBits idx ▸ length_encryptWord_le hN_lt hvalid hct
   have hans_len :
       ((gmRecursiveCPIR keyGen d s).answer n x
         (encProd encBits encBits (encProd encNat encNat (N, z), ct))).length ≤ (2 * B) ^ d := by
-    simpa only [gmRecursiveCPIR, undelimit_encProd, encBits_apply, ofBits_encNat,
+    rw [gmRecursiveCPIR_answer_eq]
+    simpa only [undelimit_encProd, encBits_apply, ofBits_encNat,
       length_flattenAnswer] using Nat.pow_le_pow_left (Nat.size_le.mpr hN_lt) d
   dsimp only
   rw [length_encProd, encBits_apply, encBits_apply, gmRecursiveWireBound]
   dsimp only
   omega
+
+private theorem gmRecursiveCPIR_wire_le_nil
+    (keyGen : ℕ → ProbComp (List Bool × List Bool)) (d s n B : ℕ)
+    (x : (Fin d → Fin s) → Bool) (idx : Fin d → Fin s) :
+    let q := encProd encBits encBits
+      ([], encList encBits (List.replicate (multiOneHotBits idx).length []))
+    q.length + ((gmRecursiveCPIR keyGen d s).answer n x q).length ≤
+      gmRecursiveWireBound d s B := by
+  have hct_len : (encList encBits (List.replicate (multiOneHotBits idx).length [])).length ≤
+      d * s := by
+    simp [length_multiOneHotBits]
+  have hans_len :
+      ((gmRecursiveCPIR keyGen d s).answer n x
+        (encProd encBits encBits
+          ([], encList encBits (List.replicate (multiOneHotBits idx).length [])))).length ≤
+        (2 * B) ^ d := by
+    have hzero : ofBits (undelimit []) = 0 := rfl
+    rw [gmRecursiveCPIR_answer_eq]
+    simpa only [undelimit_encProd, encBits_apply, hzero, Nat.size_zero,
+      length_flattenAnswer] using Nat.pow_le_pow_left (Nat.zero_le (2 * B)) d
+  dsimp only
+  rw [length_encProd, encBits_apply, encBits_apply, List.length_nil, gmRecursiveWireBound]
+  nlinarith
 
 /-- **Explicit wire-length communication bound for `gmRecursiveCPIR` under `blumKeyGen`**: when
 prime sizes are at most `sizeBound n`, total wire length is at most
@@ -894,8 +1328,8 @@ theorem hasCommBound_gmRecursiveCPIR_blum {gen : ℕ → ProbComp ModulusDesc}
       d.p.size ≤ sizeBound n ∧ d.q.size ≤ sizeBound n) (d s : ℕ) :
     (gmRecursiveCPIR (GoldwasserMicali.blumKeyGen gen) d s).HasCommBound
       (fun n => gmRecursiveWireBound d s (sizeBound n)) :=
-  hasCommBound_of_blumKeyGen hupper (fun _ _ => rfl) fun n x idx N z _ hN hlt hpk hct =>
-    gmRecursiveCPIR_wire_le_of_pk _ d s n (sizeBound n) N z hN hlt hpk x idx hct
+  hasCommBound_of_blumKeyGen hupper (fun _ _ => rfl) fun n x idx N z _ hlt hv hct =>
+    gmRecursiveCPIR_wire_le_of_pk _ d s n (sizeBound n) N z hlt hv x idx hct
 
 /-- **Explicit wire-length communication bound for `gmRecursiveCPIR` under `textbookKeyGen`**:
 holds for every supported transcript whenever prime sizes are at most `sizeBound n`. -/
@@ -905,8 +1339,10 @@ theorem hasCommBound_gmRecursiveCPIR_textbook {gen : ℕ → ProbComp ModulusDes
       d.p.size ≤ sizeBound n ∧ d.q.size ≤ sizeBound n) (d s : ℕ) :
     (gmRecursiveCPIR (GoldwasserMicali.textbookKeyGen gen) d s).HasCommBound
       (fun n => gmRecursiveWireBound d s (sizeBound n)) :=
-  hasCommBound_of_textbookKeyGen hupper (fun _ _ => rfl) fun n x idx N z _ hN hlt hpk hct =>
-    gmRecursiveCPIR_wire_le_of_pk _ d s n (sizeBound n) N z hN hlt hpk x idx hct
+  hasCommBound_of_textbookKeyGen hupper (fun _ _ => rfl)
+    (fun n x idx N z _ hlt hv hct =>
+      gmRecursiveCPIR_wire_le_of_pk _ d s n (sizeBound n) N z hlt hv x idx hct)
+    (fun n x idx _ => gmRecursiveCPIR_wire_le_nil _ d s n (sizeBound n) x idx)
 
 /-- Sublinearity of the `d`-dimensional recursive wire bound: for `d ≥ 2` and
 `(12 * B + 3) + d * (4 * B + 1) + (2 * B) ^ d < s ^ (d - 1)`, the total wire length

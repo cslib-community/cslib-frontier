@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Basic
 public import CslibFrontier.Computability.WordRAM.Realization.Loop
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimap
+public import CslibFrontier.DataStructure.Succinct.RelocOp
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.Nat.Fields
 import CslibFrontier.Foundations.Data.Nat.Radix
@@ -26,7 +27,8 @@ Intermediate Word-RAM realization step toward `#5349` ([LiLiangYuZhou2024]; [Pat
 sub-table layout (`MinimapReplaceLayout`, `MinimapTransRep`, `MinimapReplaceCtx`), the bounded
 slot-relocation loop (`minimapRelocStepProg`, `minimapRelocLoopProg`), and atomic fixed-capacity
 leaf key replacement (`minimapReplaceGenProg`, realizing `Minimap.replace`) as parameter-free
-(`¬ReadsWidth`) `Memory.Prog` subroutines certified via `Memory.FramedTriple` and `Realizes .exact`.
+(`¬ReadsWidth`) `Memory.Prog` subroutines certified via `Memory.FramedTriple` and
+`RealizesBounded .exact`.
 The full dynamic dictionary tree combining routing layers with leaf minimaps, together with table
 initialization for `MinimapTransRep` from a sampled `DynamicMatching.Scheme`, remains open under
 `#5349`.
@@ -37,8 +39,6 @@ records, and Word-RAM realizations are original formalization infrastructure ove
 
 ## Main definitions
 
-* `evalRelocStep`, `encodeRelocOp`, `decodeRelocOp`, `evalRelocOps`: pure relocation
-  micro-instruction encoding, decoding, and interpreter.
 * `MinimapReplaceLayout`, `MinimapReplaceLayout.Valid`, `MinimapTablesCtx`, `encMinimapTablesCtx`,
   `MinimapTablesCtx.Valid`, `mmTransMetaOff`, `mmRelocOff`, `mmTablesEndOff`, `MinimapTransRep`,
   `MinimapReplaceCtx`: transition/relocation table layout, validity predicates, shared table
@@ -52,17 +52,14 @@ records, and Word-RAM realizations are original formalization infrastructure ove
 
 ## Main results
 
-* `decode_encodeRelocOp`, `encodeRelocOp_lt`, `evalRelocOps_congr_code`,
-  `evalRelocOps_succ_right`, `evalRelocOps_add`, `evalRelocOps_snoc`: relocation bytecode
-  roundtrip, range bound, and `evalRelocOps` composition laws.
 * `MinimapTransRep.congr`: frame congruence for shared transition and relocation tables.
-* `realizes_minimapRelocLoop`, `minimapRelocLoop_framedTriple` (`≤ 14 * numOps`),
-  `iterationSafe_minimapRelocLoop`: relocation loop safety, framing, and uniform `Realizes .exact`
-  certificates.
+* `realizesBounded_minimapRelocStep`, `realizesBounded_minimapRelocLoop`,
+  `minimapRelocLoop_framedTriple` (`≤ 14 * numOps`), `iterationSafe_minimapRelocLoop`: relocation
+  step and loop safety, framing, and uniform `RealizesBounded .exact` certificates.
 * `minimapReplace_framedTriple` (`≤ 112 * rounds + 204`),
-  `minimapReplace_framedTriple_of_notMem` (`≤ 8`), `realizes_minimapReplaceGen`: framed
+  `minimapReplace_framedTriple_of_notMem` (`≤ 8`), `realizesBounded_minimapReplaceGen`: framed
   specifications (including `LeafMinimapRep` refinement, disjoint-bit preservation, and external
-  memory framing) and uniform `Realizes .exact` certificate for atomic leaf key replacement.
+  memory framing) and uniform `RealizesBounded .exact` certificate for atomic leaf key replacement.
 
 ## References
 
@@ -80,51 +77,10 @@ open Cslib.DataStructure.Dictionary Cslib.DataStructure.Dictionary.WordRAM.BitPa
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSpillover
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimap
+open Cslib.DataStructure.Succinct
 open Finset
 
-/-! ### Relocation interpreter and transition-table layout -/
-
-/-- Pure micro-instruction step on `(slots, reg)`: `op = 0` copies `src → dst`, `op = 1` loads
-`reg := slots src`, `op = 2` stores `slots dst := reg`. -/
-@[expose] def evalRelocStep {α : Type*} (op src dst : ℕ) (st : (ℕ → α) × α) : (ℕ → α) × α :=
-  if op = 0 then (Function.update st.1 dst (st.1 src), st.2)
-  else if op = 1 then (st.1, st.1 src) else (Function.update st.1 dst st.2, st.2)
-
-/-- Encoded relocation micro-instruction `op + 4 * (src + n' * dst)`. -/
-@[expose] def encodeRelocOp (n' op src dst : ℕ) : ℕ := op + 4 * (src + n' * dst)
-
-/-- Decodes a relocation micro-instruction `raw` into `(op, src, dst)`. -/
-@[expose] def decodeRelocOp (n' raw : ℕ) : ℕ × ℕ × ℕ :=
-  (raw % 4, (raw / 4) % n', (raw / 4) / n')
-
-/-- `decodeRelocOp` is a left inverse of `encodeRelocOp` for valid `op < 4` and `src < n'`. -/
-theorem decode_encodeRelocOp {n' op src dst : ℕ} (hop : op < 4) (hsrc : src < n') :
-    decodeRelocOp n' (encodeRelocOp n' op src dst) = (op, src, dst) := by
-  have h2 : encodeRelocOp n' op src dst / 4 = src + n' * dst := by
-    dsimp only [encodeRelocOp]
-    omega
-  have hn : 0 < n' := Nat.zero_lt_of_lt hsrc
-  dsimp only [decodeRelocOp]
-  rw [h2, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hsrc, Nat.add_mul_div_left _ _ hn,
-    Nat.div_eq_of_lt hsrc, zero_add]
-  exact Prod.ext (by dsimp only [encodeRelocOp]; omega) rfl
-
-/-- Range bound for `encodeRelocOp` when `op < 4`, `src < n'`, and `dst < n'`. -/
-theorem encodeRelocOp_lt {n' op src dst : ℕ} (hop : op < 4)
-    (hsrc : src < n') (hdst : dst < n') :
-    encodeRelocOp n' op src dst < 4 * n' * n' := by
-  have h1 : src + n' * dst < n' * n' := Nat.add_comm .. ▸ Nat.mul_add_lt_mul_of_lt_of_lt hdst hsrc
-  dsimp only [encodeRelocOp]
-  rw [Nat.mul_assoc]
-  omega
-
-/-- Pure interpreter running `fuel` encoded micro-instructions `op + 4 * (src + n' * dst)`. -/
-@[expose] def evalRelocOps {α : Type*} (n' : ℕ) (code : ℕ → ℕ) :
-    ℕ → ℕ → (ℕ → α) × α → (ℕ → α) × α
-  | 0, _, st => st
-  | fuel + 1, idx, st =>
-    let (op, src, dst) := decodeRelocOp n' (code idx)
-    evalRelocOps n' code fuel (idx + 1) (evalRelocStep op src dst st)
+/-! ### Transition-table layout -/
 
 /-- Bit-width and offset parameters for the shared transition and relocation sub-tables extending
 `MinimapEnv`. -/
@@ -243,55 +199,12 @@ structure MinimapTransRep (e : MinimapEnv) (l : MinimapReplaceLayout)
             slots₀ (DynamicMatching.matching scheme S.val S.property.le
               ⟨a, mem_of_mem_erase ha_er⟩).val)
 
-/-- Two relocation code arrays that agree on `[idx, idx + k)` evaluate identically under
-`evalRelocOps`. -/
-theorem evalRelocOps_congr_code {α : Type*} {n' : ℕ} {c₁ c₂ : ℕ → ℕ} :
-    ∀ (k idx : ℕ) (st : (ℕ → α) × α), (∀ t < k, c₁ (idx + t) = c₂ (idx + t)) →
-      evalRelocOps n' c₁ k idx st = evalRelocOps n' c₂ k idx st
-  | 0, _, _, _ => rfl
-  | k + 1, idx, st, h => by
-    dsimp only [evalRelocOps]
-    rw [show c₁ idx = c₂ idx from by simpa using h 0 (Nat.zero_lt_succ k)]
-    exact evalRelocOps_congr_code k (idx + 1) _ fun t ht => by
-      simpa only [show idx + (t + 1) = (idx + 1) + t by omega] using h (t + 1) (Nat.succ_lt_succ ht)
-
-/-- Running `k₁ + k₂` relocation instructions splits sequentially at `k₁`. -/
-theorem evalRelocOps_add {α : Type*} (n' : ℕ) (code : ℕ → ℕ) :
-    ∀ (k₁ k₂ idx : ℕ) (st : (ℕ → α) × α),
-      evalRelocOps n' code (k₁ + k₂) idx st =
-        evalRelocOps n' code k₂ (idx + k₁) (evalRelocOps n' code k₁ idx st)
-  | 0, k₂, idx, st => by simp [evalRelocOps]
-  | k₁ + 1, k₂, idx, st => by
-    rw [Nat.add_right_comm k₁ 1 k₂]
-    dsimp only [evalRelocOps, decodeRelocOp]
-    rw [evalRelocOps_add n' code k₁ k₂ (idx + 1), Nat.add_right_comm idx 1 k₁, Nat.add_assoc]
-
-/-- Running `k + 1` instructions steps `evalRelocStep` after the first `k` instructions. -/
-theorem evalRelocOps_succ_right {α : Type*} (n' : ℕ) (code : ℕ → ℕ) (k idx : ℕ)
-    (st : (ℕ → α) × α) :
-    evalRelocOps n' code (k + 1) idx st =
-      let (op, src, dst) := decodeRelocOp n' (code (idx + k))
-      evalRelocStep op src dst (evalRelocOps n' code k idx st) := by
-  rw [evalRelocOps_add]
-  rfl
-
-/-- Appending an encoded micro-instruction at index `numOps` applies one `evalRelocStep`. -/
-theorem evalRelocOps_snoc {α : Type*} {n' numOps op src dst : ℕ}
-    (hop : op < 4) (hsrc : src < n') (code : ℕ → ℕ) (st₀ : (ℕ → α) × α) :
-    let code' := Function.update code numOps (encodeRelocOp n' op src dst)
-    evalRelocOps n' code' (numOps + 1) 0 st₀ =
-      evalRelocStep op src dst (evalRelocOps n' code numOps 0 st₀) := by
-  intro code'
-  rw [evalRelocOps_succ_right, zero_add,
-    evalRelocOps_congr_code numOps 0 st₀ (fun t ht => Function.update_of_ne (by omega) _ _)]
-  dsimp only [code']
-  rw [Function.update_self, decode_encodeRelocOp hop hsrc]
-
-/-- `MinimapTransRep` depends only on bits inside `[mmLookupEndOff e, mmTablesEndOff e l)`. -/
+/-- `MinimapTransRep` depends only on `readBitsAt` reads of width `≤ e.w` inside
+`[mmLookupEndOff e, mmTablesEndOff e l)`. -/
 theorem MinimapTransRep.congr {e : MinimapEnv} {l : MinimapReplaceLayout}
     {scheme : DynamicMatching.Scheme e.uLeaf e.nLeaf} {mem mem' : ℕ → ℕ}
     (h : MinimapTransRep e l scheme mem)
-    (heq : ∀ off width, mmLookupEndOff e ≤ off → off + width ≤ mmTablesEndOff e l →
+    (heq : ∀ off width, width ≤ e.w → mmLookupEndOff e ≤ off → off + width ≤ mmTablesEndOff e l →
       readBitsAt e.streamBase off width e.w mem' = readBitsAt e.streamBase off width e.w mem) :
     MinimapTransRep e l scheme mem' := by
   have htab : mmLookupEndOff e + e.uLeaf.choose e.nLeaf * e.nLeaf * e.uLeaf * l.subBits =
@@ -301,12 +214,12 @@ theorem MinimapTransRep.congr {e : MinimapEnv} {l : MinimapReplaceLayout}
       mmRelocOff e l +
           e.uLeaf.choose e.nLeaf * e.nLeaf * e.uLeaf * (2 * e.nLeaf) * (2 + 2 * l.slotBits) =
         mmTablesEndOff e l := ⟨rfl, rfl, rfl⟩
-  have hrd (off₀ width : ℕ) {idx count : ℕ} (h1 : mmLookupEndOff e ≤ off₀) (h2 : idx < count)
-      (h3 : off₀ + count * width ≤ mmTablesEndOff e l) :
+  have hrd (off₀ width : ℕ) {idx count : ℕ} (hw : width ≤ e.w) (h1 : mmLookupEndOff e ≤ off₀)
+      (h2 : idx < count) (h3 : off₀ + count * width ≤ mmTablesEndOff e l) :
       readBitsAt e.streamBase (off₀ + idx * width) width e.w mem' =
         readBitsAt e.streamBase (off₀ + idx * width) width e.w mem := by
     have := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := width) h2
-    exact heq _ _ (by omega) (by omega)
+    exact heq _ _ hw (by omega) (by omega)
   refine { h with trans_eq := fun subIdx rOld xNew hxNew => ?_ }
   have hrow : (subIdx.val * e.nLeaf + rOld.val) * e.uLeaf + xNew.val <
       e.uLeaf.choose e.nLeaf * e.nLeaf * e.uLeaf :=
@@ -315,10 +228,12 @@ theorem MinimapTransRep.congr {e : MinimapEnv} {l : MinimapReplaceLayout}
   have ho1 := h.transSubOff_eq
   have ho2 := h.transMetaOff_eq
   have ho3 := h.relocOff_eq
-  have hts := hrd l.transSubOff l.subBits (by omega) hrow (by omega)
-  have htm := hrd l.transMetaOff (3 * l.slotBits) (by omega) hrow (by omega)
+  have hsl2 : 2 ≤ l.slotBits := h.toValid.two_le_slotBits (Nat.zero_lt_of_lt rOld.isLt)
+  have hsl3 : 3 * l.slotBits ≤ e.w := h.three_slotBits_le_w
+  have hts := hrd l.transSubOff l.subBits h.subBits_le_w (by omega) hrow (by omega)
+  have htm := hrd l.transMetaOff (3 * l.slotBits) hsl3 (by omega) hrow (by omega)
   have hcode (t : ℕ) (ht : t < 2 * e.nLeaf) :=
-    hrd l.relocOff (2 + 2 * l.slotBits) (by omega)
+    hrd l.relocOff (2 + 2 * l.slotBits) (by omega) (by omega)
       (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hrow ht) (by omega)
   obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := h.trans_eq subIdx rOld xNew hxNew
   dsimp only at h1 h2 h3 h4 h5 h6 h7 ⊢
@@ -701,10 +616,13 @@ private theorem reloc_disj_slots {a : RelocArgs} {idx : ℕ} (hidx : idx < 2 * a
   · left
     omega
 
-theorem realizes_minimapRelocStep :
-    Realizes .exact minimapRelocStepProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`minimapRelocStepProg`. -/
+theorem realizesBounded_minimapRelocStep :
+    RealizesBounded .exact minimapRelocStepProg WordEncoding.encode WordEncoding.encode
       MinimapRelocStepPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen, realizes_readLeafSlotGen, realizes_writeLeafSlotGen]
+  realize [realizesBounded_readBitsAtGen, realizesBounded_readLeafSlotGen,
+    realizesBounded_writeLeafSlotGen]
   all_goals
     clear hwords
     rcases d with ⟨a, st⟩
@@ -760,14 +678,15 @@ theorem realizes_minimapRelocStep :
 def minimapRelocLoopProg : (RelocArgs × RelocState) × ℕ → Memory.Prog RelocState
   | ((args, st), numOps) => iterate minimapRelocStepProg args numOps st
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `minimapRelocLoopProg`. -/
-theorem realizes_minimapRelocLoop :
-    Realizes .exact minimapRelocLoopProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`minimapRelocLoopProg`. -/
+theorem realizesBounded_minimapRelocLoop :
+    RealizesBounded .exact minimapRelocLoopProg WordEncoding.encode WordEncoding.encode
       (fun w ((args, st), numOps) s =>
         iterationSafe minimapRelocStepProg MinimapRelocStepPre w args numOps st s)
       (fun _ _ => 0) :=
-  Realizes.iterate₀ (WordEncoding.encode (α := RelocArgs)) (WordEncoding.encode (α := RelocState))
-    realizes_minimapRelocStep fun ⟨a, st⟩ s => by
+  RealizesBounded.iterate₀ (WordEncoding.encode (α := RelocArgs))
+    (WordEncoding.encode (α := RelocState)) realizesBounded_minimapRelocStep fun ⟨a, st⟩ s => by
       dsimp only [minimapRelocStepProg]
       simp only [pure_bind, memoryCost_bind', memoryCost_readBitsAtGenProg]
       omega
@@ -1034,8 +953,8 @@ private theorem add_mul_parts_lt {u p v b : ℕ} (hp : 1 ≤ p) (h : u + p * v <
   let h1 : p * v < b := (Nat.le_add_left _ _).trans_lt h
   ⟨h1, (Nat.le_mul_of_pos_left v hp).trans_lt h1⟩
 
-private theorem realizes_spliceBaseKGen :
-    Realizes .exact spliceBaseKGenProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_spliceBaseKGen :
+    RealizesBounded .exact spliceBaseKGenProg WordEncoding.encode WordEncoding.encode
       SpliceBaseKPre (fun _ _ => 0) := by
   realize
   all_goals
@@ -1169,10 +1088,10 @@ private theorem minimapReadTrans_framedTriple {w totalBits : ℕ} {q : TransQuer
       3 * q.ctx.layout.slotBits, q.ctx.env.w⟩) hew hw htm_lt hfr).call_eq (c₂ := 0) subset_rfl
     (Memory.FramedTriple.pure ⟨rfl, rfl⟩)
 
-private theorem realizes_minimapReadTransGen :
-    Realizes .exact minimapReadTransGenProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_minimapReadTransGen :
+    RealizesBounded .exact minimapReadTransGenProg WordEncoding.encode WordEncoding.encode
       MinimapReadTransPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen]
+  realize [realizesBounded_readBitsAtGen]
   all_goals
     clear hwords
     obtain ⟨totalBits, rfl, hsb1, hsub_w, hslb1, hmeta_w, h2n1,
@@ -1274,10 +1193,10 @@ private theorem minimapUpdateSpill_framedTriple {w totalBits : ℕ} {u : SpillUp
           ((hrt (u.rNew + 1) (by omega)).call_eq (c₂ := 2) subset_rfl
             ((hrt _ (by omega)).call_eq (c₂ := 0) subset_rfl (spliceBaseK_framedTriple _ s)))))
 
-private theorem realizes_minimapUpdateSpillGen :
-    Realizes .exact minimapUpdateSpillGenProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_minimapUpdateSpillGen :
+    RealizesBounded .exact minimapUpdateSpillGenProg WordEncoding.encode WordEncoding.encode
       MinimapUpdateSpillPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen, realizes_spliceBaseKGen]
+  realize [realizesBounded_readBitsAtGen, realizesBounded_spliceBaseKGen]
   all_goals
     clear hwords
     obtain ⟨totalBits, rfl, hKw, hhdr_pos, hhdr_w, hKn_w,
@@ -2155,13 +2074,15 @@ private theorem replace_sub_pres {w totalBits Q V : ℕ} {ctx : MinimapReplaceCt
     Nat.div_le_self _ _, Nat.mod_le _ _,
     Nat.pow_pos (hc.tables_rep.spillRadix_eq ▸ hc.tables_rep.spillRadix_pos)⟩
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `minimapReplaceGenProg`. -/
-theorem realizes_minimapReplaceGen :
-    Realizes .exact minimapReplaceGenProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`minimapReplaceGenProg`. -/
+theorem realizesBounded_minimapReplaceGen :
+    RealizesBounded .exact minimapReplaceGenProg WordEncoding.encode WordEncoding.encode
       MinimapReplacePre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen, realizes_minimapLookupHeaderGen, realizes_minimapReadTransGen,
-    realizes_packLeafSpilloverGen, realizes_minimapUpdateSpillGen, realizes_minimapRelocLoop,
-    realizes_writeLeafSlotGen, realizes_writeBitsAtGen]
+  realize [realizesBounded_readBitsAtGen, realizesBounded_minimapLookupHeaderGen,
+    realizesBounded_minimapReadTransGen, realizesBounded_packLeafSpilloverGen,
+    realizesBounded_minimapUpdateSpillGen, realizesBounded_minimapRelocLoop,
+    realizesBounded_writeLeafSlotGen, realizesBounded_writeBitsAtGen]
   all_goals
     clear hwords
     rcases d with ⟨ctx, xOld, newEntry⟩

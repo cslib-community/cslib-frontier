@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Link
+public import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
 import CslibFrontier.Crypto.Protocols.UC.PPT.Execution
 import CslibFrontier.Tactic.RealizePPT
 
@@ -233,12 +234,7 @@ private theorem isPPTFamily_extendRight {n : ℕ} {ιJ ιI ιE : Type}
             ProbOracleComp.simulate (iJ.lowerQuery p.replyBound) (ProbOracleComp.query q₁) := by
         rintro q₁ q₂ rfl; simp only [hrep]
       exact hprog _ _ (hdec cI w)
-  exact ⟨{
-    codec := cert.codec
-    init := cert.init
-    normalize := cert.normalize
-    growth := cert.growth
-    growth_poly := cert.growth_poly
+  exact ⟨{ cert with
     handle := hstep.ppt
     preserve := fun p req => hstep.preserve p req.1 req.2 }⟩
 
@@ -314,7 +310,9 @@ theorem Machine.IsReplyBounded.passRight {n : ℕ} {ιL ιE ιI : Type}
 
 /-! ### Global adversary lifting (`gLiftAdversary`) -/
 
-private abbrev liftNetWithGPortMap {n : ℕ} {In Out NetQ NetR : Type}
+/-- Port map embedding `(netSpec NetQ NetR ⊕ₒ GSpec)` into
+`(protocolSpec n In Out NetQ NetR ⊕ₒ GSpec)` on the network branch while keeping `GSpec` direct. -/
+abbrev liftNetWithGPortMap {n : ℕ} {In Out NetQ NetR : Type}
     {ιG : Type} {GSpec : ιG → Type}
     (party : WordPort (Fin n × In) (Option Out)) (net : WordPort NetQ NetR)
     (iG : WordInterface GSpec) :
@@ -322,7 +320,8 @@ private abbrev liftNetWithGPortMap {n : ℕ} {In Out NetQ NetR : Type}
       ((WordInterface.protocol party net).sum iG) :=
   (WordInterface.PortMap.inr (WordInterface.net party) (WordInterface.net net)).sumLeft iG
 
-private theorem adapt_liftNetWithGPortMap {n : ℕ} {In Out NetQ NetR α : Type}
+/-- Adapting a program along `liftNetWithGPortMap` equals `liftNetWithG`. -/
+theorem adapt_liftNetWithGPortMap {n : ℕ} {In Out NetQ NetR α : Type}
     {ιG : Type} {GSpec : ιG → Type}
     (party : WordPort (Fin n × In) (Option Out)) (net : WordPort NetQ NetR)
     (iG : WordInterface GSpec)
@@ -367,12 +366,7 @@ theorem GlobalAdversary.IsPPT.gLiftAdversary {n : ℕ} {In Out NetQ NetR AdvQ Ad
       simp only [wordHandle, UC.gLiftAdversary, iIn, iOut, StateT.run, ProbOracleComp.lowerWith,
         id_eq, map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_apply]
       rfl
-  exact ⟨{
-    codec := cert.codec
-    init := cert.init
-    normalize := cert.normalize
-    growth := cert.growth
-    growth_poly := cert.growth_poly
+  exact ⟨{ cert with
     handle := hstep.ppt
     preserve := fun p req => hstep.preserve p req.1 req.2 }⟩
 
@@ -427,7 +421,9 @@ private theorem adapt_liftPartyWithGPortMap {n : ℕ} {SubIn SubOut NQ NR α : T
   exact congrArg (OracleComp.interpret · prog)
     (funext fun | .inl _ => rfl | .inr (.inl _) => id_map _ | .inr (.inr _) => id_map _)
 
-private theorem support_lowerWith_liftPartyWithG {n : ℕ} {SubIn SubOut NQ NR α : Type}
+/-- Lowering `liftPartyWithG prog` through `(WordInterface.protocol subParty nq).sum iG` has the
+same support as lowering `prog` through `(WordInterface.net subParty).sum iG`. -/
+theorem support_lowerWith_liftPartyWithG {n : ℕ} {SubIn SubOut NQ NR α : Type}
     {ιG : Type} {GSpec : ιG → Type}
     (subParty : WordPort (Fin n × SubIn) (Option SubOut)) (nq : WordPort NQ NR)
     (iG : WordInterface GSpec) (limit : ℕ)

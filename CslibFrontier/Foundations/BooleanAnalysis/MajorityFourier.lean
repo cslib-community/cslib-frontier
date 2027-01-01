@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.LevelWeight
 public import CslibFrontier.Foundations.BooleanAnalysis.LongCode
 public import CslibFrontier.Foundations.Data.BitString.Threshold
+import CslibFrontier.Foundations.BooleanAnalysis.ThresholdDerivative
 import CslibFrontier.Foundations.BooleanAnalysis.TransitiveSymmetric
 import CslibFrontier.Foundations.Data.BitString.AgreeExpect
 import CslibFrontier.Foundations.Data.Nat.Choose.Vandermonde
@@ -50,10 +51,10 @@ since `C(m, j) ≤ C(2 m, 2 j)`, and up to size `m` the coefficients decrease in
 (`BitString.fourierCoeff_signVal_majority_singleton`,
 `BitString.abs_fourierCoeff_signVal_majority_le_singleton`,
 `BitString.abs_fourierCoeff_signVal_majority_le_of_card_le`)
-[O'Donnell, Exercise 5.21][ODonnell2014]. The exercise's asymptotic
-`C(2 m, m) / 4 ^ m ∼ √(2 / (n π))` is, squared, the degree-one case `W^1[Maj_n] → 2 / π` of
-`BitString.tendsto_levelWeight_signVal_majority`. The coefficients on sets `S`, `T` with
-`|S| + |T| = n + 1` agree up to the sign `(-1) ^ ((n - 1) / 2)`, so `(n - k + 1) W^{n-k+1} = k W^k`
+[O'Donnell, Exercise 5.21][ODonnell2014]. The asymptotic `C(2 m, m) / 4 ^ m ∼ √(2 / (n π))` follows
+in `MajorityPeres` from the level-one limit `W^1[Maj_n] → 2 / π`.
+The coefficients on sets `S`, `T` with `|S| + |T| = n + 1` agree up to the sign
+`(-1) ^ ((n - 1) / 2)`, so `(n - k + 1) W^{n-k+1} = k W^k`
 (`BitString.fourierCoeff_signVal_majority_of_card_add_card`,
 `BitString.card_mul_levelWeight_signVal_majority`)
 [O'Donnell, Corollary 5.20][ODonnell2014]. The weight `W^k` on each odd level `k` strictly
@@ -172,12 +173,8 @@ the other `2 m` bits are true, that is, that `i` is pivotal
 theorem derivative_signVal_majority (m : ℕ) (i : Fin (2 * m + 1)) (x : Fin (2 * m + 1) → Bool) :
     derivative i (fun x => signVal (majority (2 * m + 1) x)) x =
       if #{l ∈ univ.erase i | x l = true} = m then 1 else 0 := by
-  have ht : weight (update x i true) = weight (update x i false) + 1 := by
-    rw [← weight_update_true (x := update x i false) (i := i) (by simp), update_idem]
-  rw [derivative, card_filter_erase_eq_weight_update_false, majority, threshold_apply,
-    threshold_apply, ht]
-  simp only [signVal, decide_eq_true_eq]
-  split_ifs <;> first | omega | norm_num
+  simpa [majority, show (2 * m + 1 + 1) / 2 = m + 1 by omega] using
+    derivative_signVal_threshold (n := 2 * m + 1) (j := m + 1) (Nat.succ_pos m) i x
 
 /-- **The even Fourier coefficients of majority vanish** [O'Donnell, Theorem 5.19][ODonnell2014]:
 majority of an odd number of bits, read as signs, is odd. -/
@@ -256,8 +253,8 @@ theorem fourierCoeff_signVal_majority_singleton (m : ℕ) (i : Fin (2 * m + 1)) 
 /-- **The largest Fourier coefficients of majority are on singletons**
 [O'Donnell, Exercise 5.21][ODonnell2014]: `‖Maĵ‖_∞ = Maĵ({i})`. Every coefficient of majority of
 `2 m + 1` bits, read as signs, is at most the coefficient `C(2 m, m) / 4 ^ m` on a singleton in
-absolute value, since `C(m, j) ≤ C(2 m, 2 j)`. The exercise's asymptotic `√(2 / (n π))` is not
-formalized. -/
+absolute value, since `C(m, j) ≤ C(2 m, 2 j)`. The asymptotic is proved in
+`BitString.fourierCoeff_signVal_majority_singleton_isEquivalent` in `MajorityPeres`. -/
 theorem abs_fourierCoeff_signVal_majority_le_singleton (m : ℕ) (S : Finset (Fin (2 * m + 1)))
     (i : Fin (2 * m + 1)) :
     |fourierCoeff (fun x => signVal (majority (2 * m + 1) x)) S| ≤

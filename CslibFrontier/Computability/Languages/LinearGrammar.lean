@@ -35,6 +35,10 @@ left-hand side and its right-hand side, with symbols encoded as `T ⊕ ℕ`
   most one nonterminal.
 * `Cslib.Language.ListGrammar`, `Cslib.Language.ListGrammar.toGrammar`: context-free grammars
   over the nonterminals `ℕ` presented by a list of rules, with a `Primcodable` instance.
+* `Cslib.Language.ListGrammar.toCFG`: the same grammar with a computable set of rules, for
+  alphabets with decidable equality (`Cslib.Language.ListGrammar.toCFG_eq_toGrammar`).
+* `Cslib.Language.ListGrammar.linRule`, `Cslib.Language.ListGrammar.termRule`: linear and
+  terminal rules over the nonterminals `ℕ`.
 * `Cslib.Language.ListGrammar.mapHom`: the image of a grammar under a homomorphism.
 
 ## Main results
@@ -44,6 +48,11 @@ left-hand side and its right-hand side, with symbols encoded as `T ⊕ ℕ`
   deriving `x`.
 * `Cslib.Language.ListGrammar.derives_nonterminal_map_terminal_iff`: a nonterminal derives a
   terminal word iff the right-hand side of one of its rules does.
+* `Cslib.Language.ListGrammar.derives_linRule`,
+  `Cslib.Language.ListGrammar.derives_termRule`: terminal derivations from linear and terminal
+  rules.
+* `Cslib.Language.ListGrammar.primrec₂_linRule`, `Cslib.Language.ListGrammar.primrec_termRule`:
+  building linear and terminal rules is primitive recursive.
 * `Cslib.Language.ListGrammar.language_mapHom`, `Cslib.Language.ListGrammar.isLinear_mapHom`,
   `Cslib.Language.ListGrammar.primrec_mapHom`: the image grammar `G.mapHom φ` generates the image
   under `φ` of the language of `G`, is linear when `G` is, and is computed primitive recursively
@@ -151,6 +160,18 @@ noncomputable abbrev toGrammar (G : ListGrammar T) : ContextFreeGrammar T where
   initial := G.initial
   rules := by classical exact G.rules.toFinset
 
+/-- The grammar presented by `G`, with a computable set of rules. -/
+abbrev toCFG [DecidableEq T] (G : ListGrammar T) : ContextFreeGrammar T where
+  NT := ℕ
+  initial := G.initial
+  rules := G.rules.toFinset
+
+/-- The computable presentation `toCFG` is the grammar `toGrammar`. -/
+theorem toCFG_eq_toGrammar [DecidableEq T] (G : ListGrammar T) : G.toCFG = G.toGrammar := by
+  unfold toGrammar
+  congr
+  exact Subsingleton.elim _ _
+
 /-- A nonterminal `A` of `G` derives a terminal word `w` iff the right-hand side of some rule of
 `G` with left-hand side `A` derives `w`. -/
 theorem derives_nonterminal_map_terminal_iff {G : ListGrammar T} {A : ℕ} {w : List T} :
@@ -162,6 +183,26 @@ theorem derives_nonterminal_map_terminal_iff {G : ListGrammar T} {A : ℕ} {w : 
   cases w with
   | nil => simp at h
   | cons => simp at h
+
+/-- The rule `A → u B v`. -/
+@[expose] def linRule (A : ℕ) (u : List T) (B : ℕ) (v : List T) : ContextFreeRule T ℕ :=
+  ⟨A, u.map .terminal ++ .nonterminal B :: v.map .terminal⟩
+
+/-- The rule `A → w`. -/
+@[expose] def termRule (A : ℕ) (w : List T) : ContextFreeRule T ℕ :=
+  ⟨A, w.map .terminal⟩
+
+/-- A linear rule `A → u B v` derives `w` iff `w = u ++ x ++ v` with `B` deriving `x`. -/
+theorem derives_linRule {G : ListGrammar T} {A B : ℕ} {u v w : List T} :
+    G.toGrammar.Derives (linRule A u B v).output (w.map .terminal) ↔
+      ∃ x, w = u ++ x ++ v ∧ G.toGrammar.Derives [.nonterminal B] (x.map .terminal) :=
+  _root_.Cslib.ForMathlib.ContextFreeGrammar.derives_terminal_nonterminal_terminal_iff
+
+/-- A terminal rule `A → u` derives `w` iff `w = u`. -/
+theorem derives_termRule {G : ListGrammar T} {A : ℕ} {u w : List T} :
+    G.toGrammar.Derives (termRule A u).output (w.map .terminal) ↔ w = u :=
+  (_root_.ContextFreeGrammar.derives_map_terminal_iff (w := u)).trans
+    ⟨fun h => List.map_injective_iff.mpr (fun _ _ => Symbol.terminal.inj) h, fun h => h ▸ rfl⟩
 
 /-- Context-free rules as pairs of a left-hand side and a right-hand side. -/
 @[expose] def _root_.Cslib.ForMathlib.ContextFreeRule.equivProd {N : Type*} :
@@ -193,6 +234,19 @@ theorem _root_.Cslib.ForMathlib.ContextFreeRule.primrec₂_mk {N : Type*} [Primc
 /-- Building a grammar from its initial nonterminal and rules is primitive recursive. -/
 theorem primrec₂_mk : Primrec₂ (ListGrammar.mk : ℕ → List (ContextFreeRule T ℕ) → _) :=
   Primrec.of_equiv_symm
+
+/-- Building a linear rule `A → u B v` from `u` and `v` is primitive recursive. -/
+theorem primrec₂_linRule (A B : ℕ) : Primrec₂ fun u v : List T => linRule A u B v :=
+  have ht := (_root_.Cslib.ForMathlib.Symbol.primrec_terminal (N := ℕ) (T := T)).comp Primrec.snd
+  _root_.Cslib.ForMathlib.ContextFreeRule.primrec₂_mk.comp (Primrec.const A)
+    (Primrec.list_append.comp (Primrec.list_map Primrec.fst ht.to₂)
+      (Primrec.list_cons.comp (Primrec.const _) (Primrec.list_map Primrec.snd ht.to₂)))
+
+/-- Building a terminal rule `A → u` from `u` is primitive recursive. -/
+theorem primrec_termRule (A : ℕ) : Primrec fun u : List T => termRule A u :=
+  _root_.Cslib.ForMathlib.ContextFreeRule.primrec₂_mk.comp (Primrec.const A)
+    (Primrec.list_map Primrec.id
+      ((_root_.Cslib.ForMathlib.Symbol.primrec_terminal (N := ℕ)).comp Primrec.snd).to₂)
 
 end Primrec
 

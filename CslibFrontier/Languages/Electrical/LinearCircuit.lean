@@ -100,6 +100,7 @@ decoupling.
 * `Cslib.Electrical.Netlist.check`, `Cslib.Electrical.Probe.check`: well-formedness of a netlist
   and of a probe (1-based nodes, 0-based branch positions).
 * `Cslib.Electrical.Netlist.IsTrajectoryOn`: Kirchhoff semantics.
+* `Cslib.Electrical.Netlist.stored`: the charge of each capacitor and the flux of each inductor.
 * `Cslib.Electrical.Netlist.eRows`, `fRows`, `gRows`, `bList`, `probeRows`: the rational
   modified nodal equations, computed by the kernel; `Netlist.mna` is their real descriptor
   system.
@@ -111,6 +112,7 @@ decoupling.
   `Cslib.Electrical.Netlist.IsTrajectoryOn.isSolutionOn`, holds on every time set.
 * `Cslib.Electrical.Netlist.E_apply`, `F_apply`, `G_apply`, `b_apply`: the entries of `mna` are
   the rational stamps `eEntry`, `fEntry`, `gEntry` and `bEntry`.
+* `Cslib.Electrical.Netlist.mna_E_mulVec_append`: `E z` lists the stored charges and fluxes.
 * `Cslib.Electrical.Netlist.probeRows_mulVec`: the probe rows compute the probed quantities.
 * `Cslib.Electrical.Netlist.isExponentiallyStable_of_decoupling`: exponential stability of every
   trajectory about an operating point, with existence, from any index-one decoupling of the
@@ -292,11 +294,13 @@ theorem G_apply (r : Fin c.size) (q : Fin c.inputs) :
 theorem b_apply (r : Fin c.size) : c.mna.b r = (c.bEntry r : ℝ) := by
   simp [mna, descriptorOfRows, bList, ofList_apply, List.getD_eq_getElem?_getD]
 
-private theorem E_mulVec_castAdd (z : Fin c.size → ℝ) (k : Fin c.nodes) :
+/-- The node rows of `E z` vanish. -/
+theorem E_mulVec_castAdd (z : Fin c.size → ℝ) (k : Fin c.nodes) :
     (c.mna.E *ᵥ z) (Fin.castAdd _ k) = 0 := by
   simp [mulVec, dotProduct, E_apply, eEntry]
 
-private theorem E_mulVec_natAdd (φ : Fin c.nodes → ℝ) (i : Fin c.branches.length → ℝ)
+/-- The branch rows of `E z`: the stamp's combination of the branch voltage and current. -/
+theorem E_mulVec_natAdd (φ : Fin c.nodes → ℝ) (i : Fin c.branches.length → ℝ)
     (b : Fin c.branches.length) :
     (c.mna.E *ᵥ Fin.append φ i) (Fin.natAdd _ b) =
       ((c.branches.get b).elem.stamp.eV : ℝ) *
@@ -307,7 +311,27 @@ private theorem E_mulVec_natAdd (φ : Fin c.nodes → ℝ) (i : Fin c.branches.l
     Rat.cast_add, Rat.cast_mul, add_mul, Finset.sum_add_distrib, mul_assoc,
     ← Finset.mul_sum, sum_vrow, sum_crow]
 
-private theorem F_mulVec_castAdd (φ : Fin c.nodes → ℝ) (i : Fin c.branches.length → ℝ)
+variable (c) in
+/-- **The stored charges and fluxes**: `C v` for a capacitor, `L i` for an inductor, and `0` for
+every other branch, at the potentials `φ` and the branch currents `i`. -/
+@[expose] def stored (φ : Fin c.nodes → ℝ) (i : Fin c.branches.length → ℝ) :
+    Fin c.branches.length → ℝ := fun b =>
+  match (c.branches.get b).elem with
+  | .capacitor C =>
+    C * (potential φ (c.branches.get b).pos - potential φ (c.branches.get b).neg)
+  | .inductor L => L * i b
+  | _ => 0
+
+/-- `E z` lists the stored charges and fluxes, after a zero for each node equation. -/
+theorem mna_E_mulVec_append (φ : Fin c.nodes → ℝ) (i : Fin c.branches.length → ℝ) :
+    c.mna.E *ᵥ Fin.append φ i = Fin.append 0 (c.stored φ i) := by
+  refine funext ((Fin.forall_fin_add _).2 ⟨fun k => ?_, fun b => ?_⟩)
+  · rw [E_mulVec_castAdd, Fin.append_left, Pi.zero_apply]
+  · rw [E_mulVec_natAdd, Fin.append_right, stored]
+    cases (c.branches.get b).elem <;> simp [Element.stamp]
+
+/-- The node rows of `F z`: minus the currents leaving the node. -/
+theorem F_mulVec_castAdd (φ : Fin c.nodes → ℝ) (i : Fin c.branches.length → ℝ)
     (k : Fin c.nodes) :
     (c.mna.F *ᵥ Fin.append φ i) (Fin.castAdd _ k) =
       -∑ b, ((c.branches.get b).incidence (k + 1) : ℝ) * i b := by
@@ -316,7 +340,9 @@ private theorem F_mulVec_castAdd (φ : Fin c.nodes → ℝ) (i : Fin c.branches.
     zero_add, ← Finset.sum_neg_distrib]
   simp [F_apply, fEntry, branch_eq]
 
-private theorem F_mulVec_natAdd (φ : Fin c.nodes → ℝ) (i : Fin c.branches.length → ℝ)
+/-- The branch rows of `F z`: the stamp's combination of the branch voltage, the branch current and
+the control voltage. -/
+theorem F_mulVec_natAdd (φ : Fin c.nodes → ℝ) (i : Fin c.branches.length → ℝ)
     (b : Fin c.branches.length) :
     (c.mna.F *ᵥ Fin.append φ i) (Fin.natAdd _ b) =
       ((c.branches.get b).elem.stamp.fV : ℝ) *
@@ -330,11 +356,13 @@ private theorem F_mulVec_natAdd (φ : Fin c.nodes → ℝ) (i : Fin c.branches.l
     Rat.cast_add, Rat.cast_mul, add_mul, Finset.sum_add_distrib, mul_assoc,
     ← Finset.mul_sum, sum_vrow, sum_crow]
 
-private theorem G_mulVec_castAdd (w : Fin c.inputs → ℝ) (k : Fin c.nodes) :
+/-- The node rows of `G w` vanish. -/
+theorem G_mulVec_castAdd (w : Fin c.inputs → ℝ) (k : Fin c.nodes) :
     (c.mna.G *ᵥ w) (Fin.castAdd _ k) = 0 := by
   simp [mulVec, dotProduct, G_apply, gEntry]
 
-private theorem G_mulVec_natAdd (w : Fin c.inputs → ℝ) (b : Fin c.branches.length) :
+/-- The branch rows of `G w`: the input of the branch. -/
+theorem G_mulVec_natAdd (w : Fin c.inputs → ℝ) (b : Fin c.branches.length) :
     (c.mna.G *ᵥ w) (Fin.natAdd _ b) = inputValue w (c.branches.get b).elem.stamp.input := by
   simp only [mulVec, dotProduct, G_apply, gEntry, Fin.val_natAdd,
     show ¬ (c.nodes + b.val < c.nodes) by omega, ↓reduceIte, Nat.add_sub_cancel_left, branch_eq]
@@ -349,10 +377,12 @@ private theorem G_mulVec_natAdd (w : Fin c.inputs → ℝ) (b : Fin c.branches.l
         Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
     · exact Finset.sum_eq_zero fun j _ => by simp [show q ≠ j.val by omega]
 
-private theorem b_castAdd (k : Fin c.nodes) : c.mna.b (Fin.castAdd _ k) = 0 := by
+/-- The node entries of `b` vanish. -/
+theorem b_castAdd (k : Fin c.nodes) : c.mna.b (Fin.castAdd _ k) = 0 := by
   simp [b_apply, bEntry]
 
-private theorem b_natAdd (b : Fin c.branches.length) :
+/-- The branch entries of `b`: the source values. -/
+theorem b_natAdd (b : Fin c.branches.length) :
     c.mna.b (Fin.natAdd _ b) = ((c.branches.get b).elem.stamp.src : ℝ) := by
   simp [b_apply, bEntry, branch_eq]
 
@@ -439,6 +469,35 @@ theorem isTrajectoryOn_iff (hc : c.check = true) {s : Set ℝ} (hs : UniqueDiffO
       (hs t ht)]
     simpa only [Pi.add_apply, E_mulVec_natAdd, F_mulVec_natAdd, G_mulVec_natAdd, b_natAdd]
       using (hrow t ht).2 b
+
+/-- The charges and fluxes agree exactly when the terms under the derivative of the nodal equations
+do. -/
+theorem stored_eq_iff {φ φ' : Fin c.nodes → ℝ}
+    {i i' : Fin c.branches.length → ℝ} :
+    c.stored φ i = c.stored φ' i' ↔
+      c.mna.E *ᵥ Fin.append φ i = c.mna.E *ᵥ Fin.append φ' i' := by
+  rw [mna_E_mulVec_append, mna_E_mulVec_append]
+  exact ⟨fun h => h ▸ rfl, fun h => funext fun b => by
+    simpa using congrFun h (Fin.natAdd c.nodes b)⟩
+
+/-- A solution of the nodal equations is a trajectory. -/
+theorem isTrajectoryOn_of_isSolutionOn (hc : c.check = true) {s : Set ℝ}
+    (hs : UniqueDiffOn ℝ s) {v : ℝ → Fin c.inputs → ℝ} {z : ℝ → Fin c.size → ℝ}
+    (hz : c.mna.IsSolutionOn v z s) :
+    c.IsTrajectoryOn v (fun t j => z t (Fin.castAdd _ j)) (fun t b => z t (Fin.natAdd _ b)) s := by
+  refine (isTrajectoryOn_iff hc hs).2 ?_
+  simpa only [Fin.append_castAdd_natAdd] using hz
+
+/-- The charges and fluxes of the reconstructed unknowns are those of the state. -/
+theorem stored_reconstruct {κ ρ : Type*} [Fintype κ] [Fintype ρ] [DecidableEq κ]
+    [DecidableEq ρ] (D : c.mna.IndexOneDecoupling κ ρ) (φ₀ : Fin c.nodes → ℝ)
+    (i₀ : Fin c.branches.length → ℝ) (v : Fin c.inputs → ℝ) {z : Fin c.size → ℝ}
+    (hz : z = D.reconstruct (D.Q₁' *ᵥ (Fin.append φ₀ i₀ : Fin c.size → ℝ)) v) :
+    c.stored (fun j => z (Fin.castAdd _ j)) (fun b => z (Fin.natAdd _ b)) = c.stored φ₀ i₀ := by
+  refine stored_eq_iff.2 ?_
+  rw [Fin.append_castAdd_natAdd, hz]
+  conv_lhs => rw [D.E_eq_mul_Q₁_mul_Q₁', ← mulVec_mulVec, D.Q₁'_mulVec_reconstruct]
+  conv_rhs => rw [D.E_eq_mul_Q₁_mul_Q₁', ← mulVec_mulVec]
 
 /-- The probe rows compute the probed quantities. -/
 theorem probeRows_mulVec (probes : List Probe) (φ : Fin c.nodes → ℝ)

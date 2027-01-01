@@ -122,7 +122,8 @@ private theorem test_native_initElem :
   obtain ⟨hwf₀, hfr₀, hch₀, hdisj₀⟩ := hch_ft.post
   have hv₀ : testElemEnv.Valid 2 s₀.frontier := hfr₀.symm ▸ testElemValid
   have hft := initElemProg_framedTriple (X := 2) (env := testElemEnv) (s := s₀) hv₀ hwf₀ hch₀
-  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ := runNativeShared realizes_initElem
+  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ :=
+    runNativeShared realizesBounded_initElem.toRealizes
   obtain ⟨x, y, _, hsrc, hms, hex, hm, _⟩ := hrun 64 testElemEnv s₀
     (fun i => by fin_cases i <;> decide) hwf₀ ⟨2, rfl, hv₀, hwf₀, hch₀⟩ hft.validHistory
   have hmy : y.mem = ((Memory.spec 64).clientState s₀ (initElemProg testElemEnv)).mem :=

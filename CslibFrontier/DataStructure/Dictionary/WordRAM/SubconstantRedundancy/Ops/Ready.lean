@@ -35,12 +35,17 @@ preconditions and readiness certificates needed by downstream Word-RAM dictionar
 ## Main results
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.idBits_anti_of_le`,
-  `two_mul_two_pow_idBits_lt_univ`, `two_mul_routerRightUniv_zero_lt_univ`,
-  `two_mul_quotUniv_lt_univ`: schedule monotonicity and per-level universe/right-factor bounds.
+  `canonical_two_mul_clmulChunkBits_lt_w`, `canonical_numNodes_le_n`,
+  `canonical_branchBits_le_log`, `two_mul_two_pow_idBits_lt_univ`,
+  `two_mul_routerRightUniv_zero_lt_univ`, `two_mul_quotUniv_lt_univ`, `canonical_descBase_le`:
+  schedule monotonicity, carryless-multiplication chunk-width, node-count, branching-bit,
+  descriptor-table end, and per-level universe/right-factor bounds.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.canonical_seedEvalReady`,
   `canonical_seedEvalReady_forest`, `canonical_rootForestEnvValid`, `canonical_levelDescFieldsLt`,
-  `canonical_dfsProbePre`: canonical Word-RAM readiness certificates over `canonicalSchedule h`
-  and `canonicalTreeLayout`.
+  `canonical_dfs_bit_bounds`, `canonical_dfsProbePre`: canonical Word-RAM readiness certificates
+  and level-3 DFS bit/offset bounds over `canonicalSchedule h` and `canonicalTreeLayout`.
+* `canonical_two_mul_clmulChunkBits_lt_w`, `canonical_numNodes_le_n`: carryless-multiplication
+  chunk-width and per-level node-count bounds.
 
 ## References
 
@@ -91,7 +96,9 @@ private theorem canonical_sixteen_mul_param_log_lt_univ {U V n R p_min q_min p_m
         ring
     _ ≤ U := validRegime_poly_mul_n_le_univ h
 
-private theorem canonical_two_mul_clmulChunkBits_lt_w {U V n R p_min q_min p_max q_max w : ℕ}
+/-- Twice the canonical carryless-multiplication chunk width is strictly below `w` whenever
+`U ≤ 2 ^ w`. -/
+theorem canonical_two_mul_clmulChunkBits_lt_w {U V n R p_min q_min p_max q_max w : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w) :
     2 * clmulChunkBits (canonicalSchedule h).cap < w := by
   have hn2 := h.two_le_n
@@ -104,13 +111,15 @@ private theorem canonical_two_mul_clmulChunkBits_lt_w {U V n R p_min q_min p_max
   rw [canonicalSchedule_cap h]
   omega
 
-private theorem canonical_numNodes_le_n {U V n R p_min q_min p_max q_max ℓ : ℕ}
+/-- Every canonical tree level `ℓ ≤ depth` has at most `n` nodes. -/
+theorem canonical_numNodes_le_n {U V n R p_min q_min p_max q_max ℓ : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max)
     (hℓ : ℓ ≤ (canonicalSchedule h).depth) :
     (canonicalSchedule h).numNodes ℓ ≤ n :=
   ((canonicalSchedule h).numNodes_le_cap hℓ).trans_eq (canonicalSchedule_cap h)
 
-private theorem canonical_branchBits_le_log {U V n R p_min q_min p_max q_max ℓ : ℕ}
+/-- Every canonical internal level `ℓ < depth` has branching width at most `Nat.log 2 n`. -/
+theorem canonical_branchBits_le_log {U V n R p_min q_min p_max q_max ℓ : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max)
     (hℓ : ℓ < (canonicalSchedule h).depth) :
     (canonicalSchedule h).branchBits ℓ ≤ Nat.log 2 n := by
@@ -121,29 +130,6 @@ private theorem canonical_branchBits_le_log {U V n R p_min q_min p_max q_max ℓ
     exact hB.trans (canonical_numNodes_le_n h hℓ)
   have hn2 := h.two_le_n
   exact (Nat.le_log_iff_pow_le Nat.one_lt_two (by omega)).mpr h2pow
-
-private theorem idCompRightUniv_le_paddedUniv (P : TreeSchedule) {ℓ : ℕ}
-    (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth) :
-    P.idCompRightUniv ℓ ≤ P.paddedUniv := by
-  dsimp only [TreeSchedule.idCompRightUniv]
-  by_cases hle1 : ℓ ≤ 1
-  · obtain rfl : ℓ = 1 := by omega
-    rw [ite_eq_left le_rfl]
-    have heq := P.numNodes_mul_idUniv_mul_quotUniv le_rfl hℓ
-    dsimp only [TreeSchedule.quotUniv] at heq
-    have hpos : 1 ≤ P.numNodes 1 * 2 ^ P.idBits 1 :=
-      Nat.mul_pos (P.numNodes_pos 1) (Nat.two_pow_pos _)
-    exact heq ▸ Nat.le_mul_of_pos_left _ hpos
-  · rw [ite_eq_right hle1]
-    have h2pow : 2 ^ P.remBits (ℓ - 1) ≤ P.quotUniv ℓ := by
-      have hq := P.quotUniv_succ_of_pos (by omega : 1 ≤ ℓ - 1)
-      rw [show ℓ - 1 + 1 = ℓ by omega] at hq
-      rw [hq]
-      exact Nat.le_mul_of_pos_left _ (P.quotUniv_pos _)
-    have heq := P.numNodes_mul_idUniv_mul_quotUniv h1 hℓ
-    have hpos : 1 ≤ P.numNodes ℓ * 2 ^ P.idBits ℓ :=
-      Nat.mul_pos (P.numNodes_pos ℓ) (Nat.two_pow_pos _)
-    exact h2pow.trans (heq ▸ Nat.le_mul_of_pos_left _ hpos)
 
 private theorem canonical_four_mul_idUniv1_le_univ {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) :
@@ -292,6 +278,16 @@ private theorem leafSub2BaseOffOf_le_forestBitOffOf (P : TreeSchedule) :
   dsimp only [workTmpHdrOffOf, leafSpillHdrBaseOffOf] at hw
   omega
 
+/-- The canonical level-descriptor table fits inside the pre-forest prefix `forestBitOffOf P`. -/
+theorem canonical_descBase_le {U V n R p_min q_min p_max q_max : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) :
+    let P := canonicalSchedule h
+    descBaseOffOf P + (P.depth + 1) * (24 * descFieldBits P) ≤ forestBitOffOf P := by
+  refine le_trans ?_ (leafSub2BaseOffOf_le_forestBitOffOf (canonicalSchedule h))
+  dsimp only [leafSub2BaseOffOf, sub3BaseOffOf, metaRegionOffOf, waitRegionOffOf,
+    altSeedRegionOffOf, seedRegionOffOf, dfsTabOffOf, dfsScratchOffOf]
+  omega
+
 private theorem canonical_region_bounds (P : TreeSchedule) {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) :
     P.nodeHashSeedBits ℓ ≤ levelSeedSliceBits P ℓ ∧
     seedBaseOffOf P ℓ + levelSeedSliceBits P ℓ ≤ altSeedRegionOffOf P ∧
@@ -409,7 +405,7 @@ private theorem canonical_idTri_bounds {U V n R p_min q_min p_max q_max ℓ : �
             (canonicalSchedule h).quotUniv ℓ := by ring
       _ = (canonicalSchedule h).paddedUniv := hc
   exact canonical_trinomial_bounds h
-    (idCompRightUniv_le_paddedUniv (canonicalSchedule h) h1 hℓ) hid_pow
+    ((canonicalSchedule h).idCompRightUniv_le_paddedUniv hℓ) hid_pow
 
 private theorem canonical_rtTri_bounds {U V n R p_min q_min p_max q_max ℓ : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max)
@@ -434,7 +430,7 @@ private theorem canonical_rtTri_bounds {U V n R p_min q_min p_max q_max ℓ : �
             (canonicalSchedule h).quotUniv (ℓ + 1) := by ring
       _ = (canonicalSchedule h).paddedUniv := hc
   exact canonical_trinomial_bounds h
-    (routerRightUniv_le_paddedUniv (canonicalSchedule h) hlt.le) hbr_pow
+    ((canonicalSchedule h).routerRightUniv_le_paddedUniv hlt.le) hbr_pow
 
 private theorem canonical_scratchSafeAt {U V n R p_min q_min p_max q_max w base t_step : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) {s : Memory.State}
@@ -789,7 +785,10 @@ private theorem canonical_log_add_log_log_lt_w {U V n R p_min q_min p_max q_max 
   exact (Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp
     ((hpow.trans_le (validRegime_poly_mul_n_le_univ h)).trans_le hU)
 
-private theorem canonical_dfs_bit_bounds {U V n R p_min q_min p_max q_max w base : ℕ}
+/-- Canonical level-3 DFS tag-width positivity, strict `tagBits + idBits 3 < w` entry-width bound,
+and `forestBitOffOf` upper bounds for the level-descriptor, `sub3`, and DFS lookup tables on
+`(canonicalTreeLayout h w base).dfs` when `U ≤ 2 ^ w` and `3 ≤ depth`. -/
+theorem canonical_dfs_bit_bounds {U V n R p_min q_min p_max q_max w base : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w)
     (h3 : 3 ≤ (canonicalSchedule h).depth) :
     0 < (canonicalTreeLayout h w base).dfs.tagBits ∧
@@ -875,7 +874,7 @@ theorem canonical_dfsProbePre {U V n R p_min q_min p_max q_max w base padCard : 
     canonical_dfs_bit_bounds h hU (base := base) h3
   set M := readBitsAt tl.dfs.sc.streamBase (tl.dfs.sub3BaseOff + u₃.val * tl.dfs.sub3TotalBits)
     tl.dfs.sub3TotalBits w s.mem
-  have htag_bd := (hrep.dfsTabRep h3 M (readBitsAt_lt _ _ _ _ _) id₃).1
+  have htag_bd := ((hrep.dfsTabRep h3).2.2 M (readBitsAt_lt _ _ _ _ _) id₃).2.1
   have hfb_le : tl.dfs.descFieldBits ≤ w := by
     dsimp only [tl, canonicalTreeLayout, mkCanonicalDfsEnv, descFieldBits]
     rw [canonicalSchedule_univ h]

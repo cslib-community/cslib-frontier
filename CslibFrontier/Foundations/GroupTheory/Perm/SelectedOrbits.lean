@@ -8,6 +8,7 @@ module
 -- upstream: candidate (Mathlib GroupTheory/Perm/Cycle)
 
 public import CslibFrontier.Foundations.GroupTheory.Perm.CycleSurgery
+import CslibFrontier.Foundations.GroupTheory.Perm.SameCycle
 import Mathlib.Logic.Embedding.Set
 
 /-!
@@ -166,7 +167,7 @@ theorem unselected_splice_permCongr [DecidableEq α] (f : Perm α) (p : α → P
 
 /-- Faces in every component disjoint from the corners are unchanged, including singleton
 faces and the empty set of dart faces at a declared point component. -/
-theorem card_orbitOn_splice_unselected [Finite α] [DecidableEq α] (f : Perm α)
+theorem card_orbitOn_splice_unselected [DecidableEq α] (f : Perm α)
     (p : α → Prop) (hp : ∀ a, p (f a) ↔ p a) (h k : α) (hh : ¬ p h) (hk : ¬ p k) :
     Nat.card (OrbitOn (splice f h k) (extendedPredicate p False)) =
       Nat.card (OrbitOn f p) := by
@@ -190,7 +191,7 @@ theorem card_orbitOn_splice [Finite α] [DecidableEq α] (f : Perm α)
       card_orbitOn_splice_unselected f p hp h k hh (fun hk => hh (hm.mpr hk))
 
 /-- Coordinate transport preserves the selected original orbit classes. -/
-noncomputable def orbitOnEquiv {β : Type*} [Finite α] [Finite β]
+noncomputable def orbitOnEquiv {β : Type*}
     (e : α ≃ β) (f : Perm α) (g : Perm β) (hm : ∀ a, e (f a) = g (e a))
     (p : α → Prop) (q : β → Prop) (hp : ∀ a, p a ↔ q (e a)) :
     OrbitOn f p ≃ OrbitOn g q :=
@@ -214,8 +215,7 @@ component, and retains every selected orbit outside that component. -/
 theorem card_orbitOn_swap_mul (f : Perm α) (p : α → Prop) (hp : ∀ a, p (f a) ↔ p a)
     (h k : α) (hne : h ≠ k) (hc : f.SameCycle h k) :
     Nat.card (OrbitOn (swap h k * f) p) = Nat.card (OrbitOn f p) + if p h then 1 else 0 := by
-  have hm : p h ↔ p k := Iff.of_eq (Perm.sameCycle_one.mp (hc.map_of_semiconj
-    (show Function.Semiconj p f (1 : Perm Prop) from fun a => propext (hp a))))
+  have hm : p h ↔ p k := Cslib.ForMathlib.Equiv.Perm.SameCycle.iff_of_forall_apply_iff hp hc
   let hp' : ∀ a, p ((swap h k * f) a) ↔ p a := fun a =>
     (Equiv.predicate_swap p h k hm (f a)).trans (hp a)
   rw [← Nat.card_congr (subtypeOrbitEquiv (swap h k * f) p hp')]
@@ -245,7 +245,7 @@ open Equiv CycleSurgery
 
 /-- The complete orbits selected by disjoint predicates, the first invariant, are exactly
 the disjoint sum of the two selected orbit sets, including singleton cycles. -/
-noncomputable def orbitOnUnionEquiv {α : Type*} [Finite α] (f : Perm α) (p q : α → Prop)
+noncomputable def orbitOnUnionEquiv {α : Type*} (f : Perm α) (p q : α → Prop)
     (hp : ∀ a, p (f a) ↔ p a) (hd : _root_.Disjoint p q) :
     OrbitOn f (fun a => p a ∨ q a) ≃ OrbitOn f p ⊕ OrbitOn f q :=
   open Classical in
@@ -255,9 +255,8 @@ noncomputable def orbitOnUnionEquiv {α : Type*} [Finite α] (f : Perm α) (p q 
     obtain ⟨a, ha, he⟩ := ht z hz
     obtain ⟨b, hb, he'⟩ := hs z hz
     have hcycle := (Quotient.exact (he.trans he'.symm) : f.SameCycle a b)
-    have hm : Function.Semiconj p f (1 : Perm Prop) := fun a => propext (hp a)
-    have hab := Perm.sameCycle_one.mp (hcycle.map_of_semiconj hm)
-    exact hd.le_bot b ⟨hab ▸ ha, hb⟩
+    exact hd.le_bot b
+      ⟨(Cslib.ForMathlib.Equiv.Perm.SameCycle.iff_of_forall_apply_iff hp hcycle).1 ha, hb⟩
   (Equiv.subtypeEquivRight fun z =>
     ⟨fun ⟨a, ha, he⟩ => ha.elim (fun h => Or.inl ⟨a, h, he⟩) (fun h => Or.inr ⟨a, h, he⟩),
      fun h => h.elim (fun ⟨a, ha, he⟩ => ⟨a, Or.inl ha, he⟩)
@@ -336,7 +335,7 @@ theorem card_orbitOn_mul_swap_of_not_sameCycle {α : Type*} [Finite α] [Decidab
 
 /-- Disjoint-sum coordinates split all selected complete orbits into their source blocks.
 No invariance is needed: selections mean the full orbits meeting the given predicates. -/
-noncomputable def orbitOnSumEquiv {α β : Type*} [Finite α] [Finite β]
+noncomputable def orbitOnSumEquiv {α β : Type*}
     (f : Perm α) (g : Perm β) (p : α → Prop) (q : β → Prop) :
     OrbitOn (Equiv.sumCongr f g) (Sum.elim p q) ≃ OrbitOn f p ⊕ OrbitOn g q :=
   let selected : Quotient (Perm.SameCycle.setoid f) ⊕

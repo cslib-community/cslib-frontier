@@ -7,18 +7,35 @@ Authors: Erik Demaine
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Complexity.Classes.Space.TM2
-import CslibFrontier.Computability.Machines.Turing.TM2.PolyTime
-import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Transfer
+import CslibFrontier.Computability.Machines.Turing.TM2.Computable
+-- The PSPACE examples below use `mem_PSPACE_iff_tm2` in both directions.
+import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Transfer -- shake: keep
 import Mathlib.Logic.Equiv.Bool
 
-/-! # Regression checks for Mathlib TM2 polynomial-time, reverse, and polynomial-space bridges -/
+/-! # Regression checks for Mathlib TM2 computability, time, reverse, and space bridges -/
 
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.MathlibTM2
 
 open Turing Turing.MultiTapeTM
+
+-- A halting empty output is distinct from divergence.
+example :
+    ∃ (k : ℕ) (State : Type) (_ : Finite State) (tm : MultiTapeTM k Bool State),
+      tm.Computes (encNat 0) [] ∧ tm.Computes (encNat 2) (encNat 2) ∧ ¬tm.Halts (encNat 1) := by
+  have heven : Partrec (fun n : ℕ => cond n.bodd Part.none (Part.some n)) :=
+    Partrec.cond Computable.nat_bodd Partrec.none Partrec.some
+  obtain ⟨k, State, hState, tm, htm⟩ := exists_computes_iff_mem_map_encNat_of_partrec heven
+  refine ⟨k, State, hState, tm, ?_, ?_, ?_⟩
+  · have hzero := (htm 0 (encNat 0)).2 (Part.mem_map encNat (Part.mem_some 0))
+    simpa only [encNat_apply, Nat.zero_bits] using hzero
+  · exact (htm 2 (encNat 2)).2 (Part.mem_map encNat (Part.mem_some 2))
+  · rw [halts_iff_exists_computes]
+    rintro ⟨w, hw⟩
+    have hn : w ∈ (Part.none : Part ℕ).map encNat := (htm 1 w).1 hw
+    rw [Part.map_none] at hn
+    exact Part.notMem_none w hn
 
 private def prependMachine : FinTM2 :=
   { idComputer Bool with m := fun _ => .push () (fun _ => false) .halt }
@@ -34,7 +51,6 @@ private noncomputable def prependComputer :
 -- An infinite input domain and order-sensitive output; this includes the empty word.
 example : ComputableInPolyTime (fun w : List Bool => false :: w)
     (encList (encFinEnum Bool)) (encList (encFinEnum Bool)) := by
-  let : ∀ k, Finite (prependComputer.tm.Γ k) := fun _ => inferInstanceAs (Finite Bool)
   exact prependComputer.computableInPolyTime_encList Function.injective_id Function.injective_id
 
 example : TM2.stepTotal prependMachine.m (initList prependMachine [true, true]) =
@@ -55,7 +71,6 @@ private noncomputable def flippedComputer :
 
 example : ComputableInPolyTime (fun w : List Bool => true :: w)
     (encList (encFinEnum Bool)) (encList (encFinEnum Bool)) := by
-  let : ∀ k, Finite (flippedComputer.tm.Γ k) := fun _ => inferInstanceAs (Finite Bool)
   exact flippedComputer.computableInPolyTime_encList Function.injective_id Function.injective_id
 
 -- Register changes, peeking without popping, and a jump to a different label.
@@ -152,17 +167,48 @@ private noncomputable def constantComputer :
 -- Independent input/output alphabets and a runtime that grows with the input length.
 example : ComputableInPolyTime (fun _ : List (Fin 4) => [(0 : Fin 1)])
     (encList (encFinEnum (Fin 4))) (encList (encFinEnum (Fin 1))) := by
-  let : ∀ k, Finite (constantComputer.tm.Γ k) := fun k => by
-    change Finite (constantMachine.Γ k)
-    cases k <;> infer_instance
   exact constantComputer.computableInPolyTime_encList Function.injective_id Function.injective_id
 
 -- Empty alphabets require no default symbol.
 example : ComputableInPolyTime (id : List Empty → List Empty)
     (encList (encFinEnum Empty)) (encList (encFinEnum Empty)) := by
   let computer := idComputableInPolyTime (id : List Empty → List Empty)
-  let : ∀ k, Finite (computer.tm.Γ k) := fun _ => inferInstanceAs (Finite Empty)
   exact computer.computableInPolyTime_encList Function.injective_id Function.injective_id
+
+/-- Push a natural number onto a work stack and pop it again, returning the input unchanged. -/
+private abbrev scratchMachine : FinTM2 where
+  K := Bool
+  k₀ := false
+  k₁ := false
+  Γ k := match k with
+    | false => Bool
+    | true => ℕ
+  Λ := Unit
+  main := ()
+  σ := Unit
+  initialState := ()
+  m _ := .push true (fun _ => 7) (.pop true (fun v _ => v) .halt)
+
+/-- A polynomial source certificate with an infinite work stack alphabet. -/
+private noncomputable def scratchComputer :
+    TM2ComputableInPolyTime id id (id : List Bool → List Bool) where
+  tm := scratchMachine
+  inputAlphabet := Equiv.refl _
+  outputAlphabet := Equiv.refl _
+  time := 1
+  outputsFun xs := by
+    refine ⟨⟨1, ?_⟩, by simp⟩
+    apply congrArg some
+    change TM2.Cfg.mk _ _ _ = TM2.Cfg.mk _ _ _
+    congr 1 with k : 1
+    cases k <;> rfl
+
+example : Infinite (scratchComputer.tm.Γ true) := inferInstanceAs (Infinite ℕ)
+
+-- An infinite work stack alphabet: the bridge restricts it to the symbols the machine pushes.
+example : ComputableInPolyTime (id : List Bool → List Bool)
+    (encList (encFinEnum Bool)) (encList (encFinEnum Bool)) :=
+  scratchComputer.computableInPolyTime_encList Function.injective_id Function.injective_id
 
 -- A structured infinite source type is retained, rather than replacing the function by a word map.
 private def naturalWord : ℕ ↪ List Bool :=
@@ -172,7 +218,6 @@ example : ComputableInPolyTime (id : ℕ → ℕ)
     (naturalWord.trans (encList (encFinEnum Bool)))
     (naturalWord.trans (encList (encFinEnum Bool))) := by
   let computer := idComputableInPolyTime Computability.encodeNat
-  let : ∀ k, Finite (computer.tm.Γ k) := fun _ => inferInstanceAs (Finite Bool)
   exact computer.computableInPolyTime_encList
     Computability.encodingNatBool.encode_injective Computability.encodingNatBool.encode_injective
 
@@ -534,45 +579,57 @@ private noncomputable abbrev emptyComputer :
     simp only [Option.bind_some, empty_init]
     exact hrun xs xs.isEmpty false
 
-private theorem empty_bound (xs : List Bool) (i : ℕ) (k : Bool) :
-    (((TM2.stepTotal emptyMachine.m)^[i] (initList emptyMachine xs)).stk k).length ≤
-      xs.length + 1 := by
-  have hrun (i : ℕ) (xs : List Bool) (answer v : Bool) :
-      (((TM2.stepTotal emptyMachine.m)^[i] (emptyCfg xs answer v)).stk k).length ≤
-        xs.length + 1 := by
-    induction i generalizing xs v with
-    | zero => cases k <;> simp [emptyCfg]
-    | succ i ih =>
-      have hstep : TM2.stepTotal emptyMachine.m (emptyCfg xs answer v) =
-          (match xs with
-          | [] => haltList emptyMachine [answer]
-          | _ :: xs => emptyCfg xs answer true) := by
-        exact (TM2.stepTotal_of_step emptyMachine.m (emptyCfg xs answer v)).trans
-          (congrArg (fun cfg : Option emptyMachine.Cfg => cfg.getD (emptyCfg xs answer v))
-            (empty_step xs answer v))
-      have heq := (Function.iterate_succ_apply (TM2.stepTotal emptyMachine.m) i
-        (emptyCfg xs answer v)).trans (congrArg ((TM2.stepTotal emptyMachine.m)^[i]) hstep)
-      have hlength := (congrArg (fun cfg : emptyMachine.Cfg => (cfg.stk k).length) heq).le
-      cases xs with
-      | nil =>
-        have hfixed := Function.iterate_fixed (show TM2.stepTotal emptyMachine.m
-          (haltList emptyMachine [answer]) = haltList emptyMachine [answer] from rfl) i
-        exact hlength.trans
-          ((congrArg (fun cfg : emptyMachine.Cfg => (cfg.stk k).length) hfixed).le.trans
-            (by cases k <;> simp [haltList]))
-      | cons a xs => exact hlength.trans ((ih xs true).trans (by simp))
-  cases i with
-  | zero => cases k <;> simp [initList]
-  | succ i =>
-    have hstep : TM2.stepTotal emptyMachine.m (initList emptyMachine xs) =
-        emptyCfg xs xs.isEmpty false := by
-      exact (TM2.stepTotal_of_step emptyMachine.m (initList emptyMachine xs)).trans
-        (congrArg (fun cfg : Option emptyMachine.Cfg => cfg.getD (initList emptyMachine xs))
-          (empty_init xs))
-    have heq := (Function.iterate_succ_apply (TM2.stepTotal emptyMachine.m) i
-      (initList emptyMachine xs)).trans (congrArg ((TM2.stepTotal emptyMachine.m)^[i]) hstep)
-    exact (congrArg (fun cfg : emptyMachine.Cfg => (cfg.stk k).length) heq).le.trans
-      (hrun i xs xs.isEmpty false)
+-- A zero-step path already visits the input stack, even when the output will be empty.
+example : ¬ clearComputer.StacksBounded (fun _ => 0) := by
+  intro h
+  have bound := (clearComputer.stacksBounded_iff_reaches _).mp h
+  exact Nat.not_succ_le_zero 0 (bound [true] _ Relation.ReflTransGen.refl false)
+
+-- The halted output also counts. On the empty word the machine pushes one symbol.
+example : ¬ prependComputer.StacksBounded List.length := by
+  intro h
+  have bound := (prependComputer.stacksBounded_iff_reaches _).mp h
+  exact Nat.not_succ_le_zero 0
+    (bound [] (haltList prependMachine [false]) (Relation.ReflTransGen.single rfl) ())
+
+-- After the first step the machine only consumes input, keeping its one-bit answer.
+private theorem empty_stacksBounded :
+    emptyComputer.StacksBounded (fun xs => xs.length + 1) := by
+  apply (emptyComputer.stacksBounded_iff_reaches _).mpr
+  intro xs cfg hr
+  change TM2.Reaches emptyMachine.m (initList emptyMachine (List.map id xs)) cfg at hr
+  rw [List.map_id] at hr
+  rcases Relation.ReflTransGen.cases_head hr with rfl | ⟨start, hs, rest⟩
+  · intro k
+    cases k <;> simp [initList]
+  clear hr
+  change emptyMachine.step (initList emptyMachine xs) = some start at hs
+  rw [empty_init] at hs
+  cases Option.some.inj hs
+  have inv : (∃ ys v, List.length ys ≤ xs.length ∧ cfg = emptyCfg ys xs.isEmpty v) ∨
+      cfg = haltList emptyMachine [xs.isEmpty] := by
+    induction rest with
+    | refl => exact .inl ⟨xs, false, le_rfl, rfl⟩
+    | @tail a b _ step ih =>
+      change emptyMachine.step a = some b at step
+      rcases ih with ⟨ys, v, hle, rfl⟩ | rfl
+      · rw [empty_step] at step
+        cases ys with
+        | nil => exact .inr (Option.some.inj step).symm
+        | cons y ys =>
+          exact .inl ⟨ys, true, (Nat.le_succ _).trans hle, (Option.some.inj step).symm⟩
+      contradiction
+  intro k
+  rcases inv with ⟨ys, v, hle, rfl⟩ | rfl
+  · cases k <;> simp [emptyCfg, hle.trans (Nat.le_succ _)]
+  cases k <;> simp [haltList]
+
+-- The same stack invariant gives PSPACE membership on the original binary word.
+example : {xs : List Bool | xs = []} ∈ Cslib.Complexity.PSPACE encBits := by
+  refine Cslib.Complexity.mem_PSPACE_iff_tm2.mpr
+    ⟨List.isEmpty, emptyComputer, fun _ => inferInstanceAs (Finite Bool),
+      ⟨_, PolyBounded.self.add (.const 1), empty_stacksBounded⟩, ?_⟩
+  simp
 
 -- Empty alphabets, independent input/output alphabets, and Boolean deciders in `PSPACE`.
 example :
@@ -607,10 +664,8 @@ example :
     exact hbound.trans ((List.length_map boolComputer.inputAlphabet.symm).le.trans
       (show (encodeBool b).length ≤ 1 from le_rfl))
   · let : ∀ k, Finite (emptyComputer.tm.Γ k) := fun _ => inferInstanceAs (Finite Bool)
-    apply Cslib.Complexity.mem_PSPACE_of_tm2 emptyComputer Function.injective_id
+    exact Cslib.Complexity.mem_PSPACE_of_tm2 emptyComputer Function.injective_id
       encodingBoolBool.encode_injective (space := fun xs => xs.length + 1)
-      (PolyBounded.self.add (.const 1)) ?_ (by simp)
-    intro xs i k
-    simpa only [Equiv.refl_symm, Equiv.coe_refl, id_eq, List.map_id] using empty_bound xs i k
+      (PolyBounded.self.add (.const 1)) empty_stacksBounded (by simp)
 
 end CslibFrontierTests.MathlibTM2Space

@@ -30,15 +30,18 @@ TFHE LWE ciphertexts and `(bk, ksk)` evaluation keys
    (`lwePairToCtEquiv`, `lweCtLaw_eq_moduleLWE_map`, `encodeLWECt`, `shiftWord_encodeLWECt`).
 2. **TFHE evaluation-key encodings and simulator**: packages `TFHEEvalKey d n q ℓ ℓ_ks` (`bk`,
    `ksk`) with flat row-major residue encodings (`encodeTFHEEvalKey`, `encodeEvalAndWord`),
-   distribution laws (`tfheEvalKeyLaw`, `uniformTFHEEvalKeyLaw`), and the `ProbComp.sampleModNat`
+   distribution laws (`tfheEvalKeyLaw`, `uniformTFHEEvalKeyLaw`), the `ProbComp.sampleModNat`
    word simulator `sampleApproxEvalKeyWord` (`isPPTOn_sampleApproxEvalKeyWord`,
-   `closeTo_uniformTFHEEvalKey_sampleApproxEvalKeyWord`).
+   `closeTo_uniformTFHEEvalKey_sampleApproxEvalKeyWord`), and the RLWE-paired 2-cycle
+   circular-security base ensembles and assumption (`tfheRlweKeyRealBaseEnsemble`,
+   `tfheRlweKeyHybridBaseEnsemble`, `RlweCircularSecure`).
 
 ## Scope
 
-Purely structural definitions, canonical encodings, distribution identities, and finite-precision
-sampler bounds supporting `TFHE.Noise` and `TFHE.Concrete`. No security claims or primary-source
-locators are stated here.
+Purely structural definitions, canonical encodings, distribution identities, finite-precision
+sampler bounds, and the `RlweCircularSecure` assumption definition supporting `TFHE.Noise`,
+`TFHE.Concrete`, and `PublicKey.TFHE`. No security theorems or primary-source locators are
+stated here.
 
 ## Main definitions
 
@@ -47,9 +50,14 @@ locators are stated here.
   `Cslib.Crypto.RLWE.TFHE.encodeLWECt`: scalar LWE encryption and rank-`n`, degree-`1` `ModuleLWE`
   correspondence.
 * `Cslib.Crypto.RLWE.TFHE.TFHEEvalKey`, `Cslib.Crypto.RLWE.TFHE.encodeTFHEEvalKey`,
-  `Cslib.Crypto.RLWE.TFHE.tfheEvalKeyLaw`, `Cslib.Crypto.RLWE.TFHE.uniformTFHEEvalKeyLaw`,
+  `Cslib.Crypto.RLWE.TFHE.rgswVecLaw`, `Cslib.Crypto.RLWE.TFHE.tfheEvalKeyLaw`,
+  `Cslib.Crypto.RLWE.TFHE.uniformTFHEEvalKeyLaw`,
   `Cslib.Crypto.RLWE.TFHE.sampleApproxEvalKeyWord`: evaluation-key structure, canonical residue
   encoding, sampling laws, and bounded-error word simulator.
+* `Cslib.Crypto.RLWE.TFHE.tfheRlweKeyRealBaseEnsemble`,
+  `Cslib.Crypto.RLWE.TFHE.tfheRlweKeyHybridBaseEnsemble`,
+  `Cslib.Crypto.RLWE.TFHE.RlweCircularSecure`: RLWE-paired 2-cycle TFHE circular-security base
+  ensembles and explicit novel assumption.
 
 ## Main results
 
@@ -331,17 +339,24 @@ theorem encodeTFHEEvalKey_injective {d n q ℓ ℓ_ks : ℕ} [NeZero q] :
     (funext fun i => ZMod.val_injective q (congrFun (List.ofFn_injective h.1) i))
     (funext fun i => ZMod.val_injective q (congrFun (List.ofFn_injective h.2) i))
 
-/-- Bootstrapping-key sampling distribution under RLWE secret `S` and binary LWE secret `s_in`,
-drawing uniform masks `(a₀, a₁)` and RGSW error `(e₀, e₁)` from `bkErrLaw`. -/
-@[expose] noncomputable def bkLaw {d q ℓ n : ℕ} [NeZero q] (b_g : ℕ)
-    (S : Negacyclic (ZMod q) d) (s_in : Fin n → Bool)
+/-- Vector RGSW encryption distribution under RLWE secret `S`, plaintexts `msgs`, uniform masks
+`(a₀, a₁)`, and RGSW error `(e₀, e₁)` drawn from `bkErrLaw`. -/
+@[expose] noncomputable def rgswVecLaw {d q ℓ n : ℕ} [NeZero q] (b_g : ℕ)
+    (S : Negacyclic (ZMod q) d) (msgs : Fin n → Negacyclic (ZMod q) d)
     (bkErrLaw : PMF ((Fin n → Fin ℓ → Negacyclic ℤ d) × (Fin n → Fin ℓ → Negacyclic ℤ d))) :
     PMF (Fin n → RGSWCiphertext d q ℓ) := do
   let a₀ ← PMF.uniformOfFintype (Fin n → Fin ℓ → Negacyclic (ZMod q) d)
   let a₁ ← PMF.uniformOfFintype (Fin n → Fin ℓ → Negacyclic (ZMod q) d)
   let err ← bkErrLaw
-  pure fun i =>
-    rgswEncrypt b_g S (if s_in i then 1 else 0) (a₀ i) (a₁ i) (err.1 i) (err.2 i)
+  pure fun i => rgswEncrypt b_g S (msgs i) (a₀ i) (a₁ i) (err.1 i) (err.2 i)
+
+/-- Bootstrapping-key sampling distribution under RLWE secret `S` and binary LWE secret `s_in`,
+drawing uniform masks `(a₀, a₁)` and RGSW error `(e₀, e₁)` from `bkErrLaw`. -/
+@[expose] noncomputable def bkLaw {d q ℓ n : ℕ} [NeZero q] (b_g : ℕ)
+    (S : Negacyclic (ZMod q) d) (s_in : Fin n → Bool)
+    (bkErrLaw : PMF ((Fin n → Fin ℓ → Negacyclic ℤ d) × (Fin n → Fin ℓ → Negacyclic ℤ d))) :
+    PMF (Fin n → RGSWCiphertext d q ℓ) :=
+  rgswVecLaw b_g S (fun i => if s_in i then 1 else 0) bkErrLaw
 
 /-- LWE key-switching-key sampling distribution encrypting `S.coeffs` under `s_out`, drawing
 uniform masks `a` and scalar errors from `kskErrLaw`. -/
@@ -442,5 +457,63 @@ theorem closeTo_uniformTFHEEvalKey_sampleApproxEvalKeyWord (d n q ℓ ℓ_ks pre
       encProd (encList encNat) (encList encNat) (bkRes, kskRes)
   simp only [PMF.bind_map, PMF.map_comp, Function.comp_def] at hpair
   exact hpair.mono (by simp only [evalKeyResidueCount, Nat.cast_add, add_mul, le_rfl])
+
+/-- Key-decoupling base law pairing real `TFHEEvalKey` (from `tfheEvalKeyLaw`) with raw rank-`1`,
+degree-`d` `ModuleLWE` sample `(A, A · S + e_rlwe)`. -/
+@[expose] noncomputable def tfheRlweKeyRealBaseEnsemble (d q ℓ ℓ_ks n b_g b_ks : ℕ → ℕ)
+    [∀ κ, NeZero (q κ)]
+    (sInLaw : (κ : ℕ) → PMF (Fin (n κ) → Bool))
+    (sRLWELaw : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
+    (bkErrLaw : (κ : ℕ) →
+      PMF ((Fin (n κ) → Fin (ℓ κ) → Negacyclic ℤ (d κ)) ×
+        (Fin (n κ) → Fin (ℓ κ) → Negacyclic ℤ (d κ))))
+    (kskErrLaw : (κ : ℕ) → PMF (Fin (d κ) → Fin (ℓ_ks κ) → ℤ))
+    (rlweErrLaw : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ))) (κ : ℕ) : PMF (List Bool) :=
+  (do
+    let s_in ← sInLaw κ
+    let s_vec ← sRLWELaw κ
+    let S := Negacyclic.ofCoeffs (s_vec 0)
+    let ek ← tfheEvalKeyLaw (b_g κ) (b_ks κ) S s_in (bkErrLaw κ) (kskErrLaw κ)
+    let A ← PMF.uniformOfFintype (Matrix (Fin 1) (Fin 1) (Fin (d κ) → ZMod (q κ)))
+    let e ← rlweErrLaw κ
+    pure (encodeEvalAndWord ek (ModuleLWE.encodeSample (A, ModuleLWE.sample A s_vec e))))
+
+/-- Hybrid key-decoupling base law pairing `uniformTFHEEvalKeyLaw` with raw rank-`1`, degree-`d`
+`ModuleLWE` sample `(A, A · S + e_rlwe)`. -/
+@[expose] noncomputable def tfheRlweKeyHybridBaseEnsemble (d q ℓ ℓ_ks n : ℕ → ℕ)
+    [∀ κ, NeZero (q κ)]
+    (sRLWELaw : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
+    (rlweErrLaw : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ))) (κ : ℕ) : PMF (List Bool) :=
+  (uniformTFHEEvalKeyLaw (d κ) (n κ) (q κ) (ℓ κ) (ℓ_ks κ)).bind fun ek =>
+    (ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1) d q sRLWELaw rlweErrLaw κ).map
+      fun ctWord => encodeEvalAndWord ek ctWord
+
+/-- Explicit TFHE 2-cycle circular-security assumption paired with rank-`1` RLWE: states
+`ComputationallyIndistinguishable` between `tfheRlweKeyRealBaseEnsemble` (a TFHE evaluation key
+`(bk(s_in → S), ksk(S → binarySecret q s_in))` together with a real rank-`1`, degree-`d`
+`ModuleLWE` sample `(A, A · S + e_rlwe)`) and `tfheRlweKeyHybridBaseEnsemble` (an independent
+`uniformTFHEEvalKeyLaw` paired with the same real rank-`1` `ModuleLWE` sample), against uniform
+strict-PPT word distinguishers.
+
+This assumption is novel to this library. It captures the RLWE-paired 2-cycle circular-security
+assumption analogous to `LweCircularSecure` (distinct from `Encryption.CircularSecure` and
+`BGV.CircularSecure` / `InspiRING.AutomorphCircularSecure`). Because the rank-`1` `ModuleLWE` sample
+remains real in the hybrid ensemble, neither `RlweCircularSecure` nor rank-`1`
+`DecisionModuleLWEWith` implies the other. It is parameterized over arbitrary secret laws (`sInLaw`,
+`sRLWELaw`) and arbitrary joint, possibly correlated error laws (`bkErrLaw`, `kskErrLaw`,
+`rlweErrLaw`); plausibility rests on standard LWE/RLWE circular security for nondegenerate growing
+parameters and nonzero errors, and zero-noise degenerate parameters violate it directly. -/
+@[expose] def RlweCircularSecure (d q ℓ ℓ_ks n b_g b_ks : ℕ → ℕ) [∀ κ, NeZero (q κ)]
+    (sInLaw : (κ : ℕ) → PMF (Fin (n κ) → Bool))
+    (sRLWELaw : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
+    (bkErrLaw : (κ : ℕ) →
+      PMF ((Fin (n κ) → Fin (ℓ κ) → Negacyclic ℤ (d κ)) ×
+        (Fin (n κ) → Fin (ℓ κ) → Negacyclic ℤ (d κ))))
+    (kskErrLaw : (κ : ℕ) → PMF (Fin (d κ) → Fin (ℓ_ks κ) → ℤ))
+    (rlweErrLaw : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ))) : Prop :=
+  ComputationallyIndistinguishable
+    (tfheRlweKeyRealBaseEnsemble d q ℓ ℓ_ks n b_g b_ks sInLaw sRLWELaw bkErrLaw kskErrLaw
+      rlweErrLaw)
+    (tfheRlweKeyHybridBaseEnsemble d q ℓ ℓ_ks n sRLWELaw rlweErrLaw)
 
 end Cslib.Crypto.RLWE.TFHE

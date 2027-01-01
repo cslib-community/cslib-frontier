@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.PCP.Approximation.MaxThreeSAT
 public import CslibFrontier.Computability.Complexity.Problems.ExactThreeSAT
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+public import CslibFrontier.Computability.Complexity.Problems.MaxExactThreeSAT
 
 /-!
 # MAX-E3SAT: NP-hardness of approximation and the `7 / 8` random-assignment bound
@@ -55,6 +55,9 @@ some assignment falsifies at most `1 / 8` of the clauses
 * `Cslib.Complexity.GapExactThreeSAT_notMem_PromiseP`: unless `P = NP`, no polynomial-time
   algorithm separates its gap problem.
 
+The public adapter `Cslib.Complexity.GapMaxExactThreeSAT.mapsTo_gapExactThreeSAT` forgets
+distinctness at perfect completeness and preserves membership in both promise sides.
+
 ## References
 
 * [S. Arora, C. Lund, R. Motwani, M. Sudan, M. Szegedy, *Proof verification and the hardness of
@@ -92,6 +95,22 @@ theorem mem_no_GapExactThreeSAT (hs : s < 1) :
   simp only [GapExactThreeSAT, PromiseProblem.no_restrict, Set.mem_inter_iff,
     mem_no_GapThreeSAT hs, Set.mem_ofPred_eq]
   exact ⟨fun ⟨⟨_, h⟩, h3⟩ => ⟨h3, h⟩, fun ⟨h3, h⟩ => ⟨⟨fun c hc => (h3 c hc).le, h⟩, h3⟩⟩
+
+/-- Forgetting distinctness of the three variables in each clause preserves both sides of the
+perfect-completeness promise. -/
+theorem GapMaxExactThreeSAT.mapsTo_gapExactThreeSAT {s : ℝ} :
+    Set.MapsTo id (GapMaxExactThreeSAT 1 s).yes (GapExactThreeSAT s).yes ∧
+    Set.MapsTo id (GapMaxExactThreeSAT 1 s).no (GapExactThreeSAT s).no := by
+  refine ⟨?_, ?_⟩
+  · intro φ hφ
+    obtain ⟨hdist, hsat⟩ := mem_yes_GapMaxExactThreeSAT_one.1 hφ
+    exact yes_GapExactThreeSAT ▸ ⟨fun c hc => (hdist c hc).length_eq, hsat⟩
+  · intro φ hφ
+    obtain ⟨⟨hval, hs⟩, hdist⟩ : (1 - φ.unsatVal ≤ s ∧ s < 1) ∧ φ.IsExactThreeDistinct := by
+      simpa only [GapMaxExactThreeSAT, PromiseProblem.no_restrict, Set.mem_inter_iff,
+        PromiseProblem.mem_no_gapMax, Set.mem_ofPred_eq] using hφ
+    change φ ∈ (GapExactThreeSAT s).no
+    exact (mem_no_GapExactThreeSAT hs).2 ⟨fun c hc => (hdist c hc).length_eq, by linarith⟩
 
 namespace GapExactThreeSAT
 
@@ -137,11 +156,14 @@ end GapExactThreeSAT
 
 open GapExactThreeSAT
 
-/-- **MAX-3SAT reduces to MAX-E3SAT with the same gap**, repeated literals allowed, for every
-soundness `1 / 2 ≤ s < 1`, by `GapExactThreeSAT.reduce`. -/
-theorem polyTimeReducible_GapThreeSAT_GapExactThreeSAT (hs : 1 / 2 ≤ s) (hs1 : s < 1) :
-    PromiseProblem.PolyTimeReducible encCNF encCNF (GapThreeSAT s) (GapExactThreeSAT s) := by
-  refine ⟨reduce, computableInPolyTime_reduce, fun φ hφ => ?_, fun φ hφ => ?_⟩
+/-- The gap-preserving reduction to exact width three adds at most two clauses. The additive
+term covers the fixed contradiction used on formulas containing an empty clause. -/
+theorem exists_linear_clause_reduction_GapThreeSAT_GapExactThreeSAT (hs : 1 / 2 ≤ s) (hs1 : s < 1) :
+    ∃ f : CNF ℕ → CNF ℕ, ComputableInPolyTime f encCNF encCNF ∧
+      Set.MapsTo f (GapThreeSAT s).yes (GapExactThreeSAT s).yes ∧
+      Set.MapsTo f (GapThreeSAT s).no (GapExactThreeSAT s).no ∧
+      ∀ φ, (f φ).length ≤ φ.length + 2 := by
+  refine ⟨reduce, computableInPolyTime_reduce, fun φ hφ => ?_, fun φ hφ => ?_, ?_⟩
   · rw [yes_GapThreeSAT] at hφ
     have hne : φ.any List.isEmpty = false := by
       rw [Bool.eq_false_iff, ne_eq, List.any_eq_true]
@@ -160,6 +182,16 @@ theorem polyTimeReducible_GapThreeSAT_GapExactThreeSAT (hs : 1 / 2 ≤ s) (hs1 :
       obtain ⟨d, hd, rfl⟩ := List.mem_map.1 hc
       exact ExactThreeSAT.length_padClause
         (fun h0 => he (List.any_eq_true.2 ⟨d, hd, by simp [h0]⟩)) (hφ.1 d hd)
+  · intro φ
+    unfold reduce
+    split_ifs <;> simp [contradiction, toExactThreeSAT]
+
+/-- **MAX-3SAT reduces to MAX-E3SAT with the same gap**, repeated literals allowed, for every
+soundness `1 / 2 ≤ s < 1`, by `GapExactThreeSAT.reduce`. -/
+theorem polyTimeReducible_GapThreeSAT_GapExactThreeSAT (hs : 1 / 2 ≤ s) (hs1 : s < 1) :
+    PromiseProblem.PolyTimeReducible encCNF encCNF (GapThreeSAT s) (GapExactThreeSAT s) := by
+  obtain ⟨f, hf, hy, hn, _⟩ := exists_linear_clause_reduction_GapThreeSAT_GapExactThreeSAT hs hs1
+  exact ⟨f, hf, hy, hn⟩
 
 /-- **MAX-E3SAT is NP-hard to approximate** [AroraLundMotwaniSudanSzegedy1998]: distinguishing
 satisfiable formulas with exactly three, not necessarily distinct, literals per clause from those in

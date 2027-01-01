@@ -33,10 +33,17 @@ an approximation of its value. This is a pure specification; no procedure comput
 
 ## Main results
 
-* `Cslib.SignedDigitStream.NumExpr.streamVal_digits`: the digits of a normalized expression
-  represent its value.
+* `Cslib.SignedDigitStream.NumExpr.streamVal_digits`,
+  `Cslib.SignedDigitStream.NumExpr.abs_streamVal_digits_le`: the digits of a normalized expression
+  represent its value, in `[-1, 1]`.
 * `Cslib.SignedDigitStream.streamVal_rankDigits`, `Cslib.SignedDigitStream.rankDigits_spec`: the
   rank digits represent the order statistic.
+* `Cslib.SignedDigitStream.abs_streamVal_zeroDig`, `Cslib.SignedDigitStream.abs_streamVal_elim_le`,
+  `Cslib.SignedDigitStream.abs_streamVal_rankDigits_le`: zero digits, optional reads with the zero
+  fallback and rank digits of normalized operands are normalized.
+* `Cslib.SignedDigitStream.rankDigits_zero`: the rank of zero operands is zero.
+* `Cslib.SignedDigitStream.diffDigit_rankApprox_eq`: for operands at most `1`, the rank digits are
+  the difference digits of the zero-padded rank approximation.
 * `Cslib.SignedDigitStream.mul_streamVal_shiftClipDigit`: shifting and clipping changes the unit.
 * `Cslib.SignedDigitStream.streamVal_unitBitDigit`, `Cslib.SignedDigitStream.streamVal_delayDigits`:
   the values of a single bit and of delayed digits.
@@ -47,6 +54,11 @@ an approximation of its value. This is a pure specification; no procedure comput
 * `Cslib.SignedDigitStream.NumExpr.digits_neg_val`,
   `Cslib.SignedDigitStream.NumExpr.digits_mul_const_val`: the digits of a negation and of a
   constant times an expression.
+* `Cslib.SignedDigitStream.NumExpr.digits_add_val`: the digits of a scaled sum of two normalized
+  expressions.
+* `Cslib.SignedDigitStream.NumExpr.digits_bind`: the digits of a substitution.
+* `Cslib.SignedDigitStream.NumExpr.digits_congr`: the digits of a plain expression read only its
+  leaves.
 -/
 
 public section
@@ -83,6 +95,18 @@ theorem streamVal_ofApprox {z : ℝ} {N : ℕ → ℤ} (hz : |z| ≤ 1) (hN : Is
 /-- The digit zero. -/
 @[expose] def zeroDig : Dig := ⟨0, by decide⟩
 
+/-- The zero digits are normalized. -/
+theorem abs_streamVal_zeroDig : |streamVal fun _ : ℕ => (zeroDig.val : ℤ)| ≤ 1 := by
+  simp [streamVal, zeroDig]
+
+/-- An optional read with the zero fallback of normalized digits is normalized. -/
+theorem abs_streamVal_elim_le {α : Type*} {o : Option α} {f : α → ℕ → Dig}
+    (hf : ∀ y, |streamVal fun t => (f y t).val| ≤ 1) :
+    |streamVal fun t => (o.elim (fun _ => zeroDig) f t).val| ≤ 1 := by
+  cases o
+  · exact abs_streamVal_zeroDig
+  · exact hf _
+
 /-- The digits of the `k`-th largest of the first `n` operand streams, padded with zeros. -/
 @[expose] def rankDigits (k n : ℕ) (x : ℕ → ℕ → Dig) : ℕ → Dig :=
   ofApprox (zeroPaddedRankApprox k (Finset.range n) fun i j => (x i j).val)
@@ -99,6 +123,13 @@ theorem streamVal_rankDigits (k n : ℕ) (x : ℕ → ℕ → Dig)
   exact streamVal_ofApprox hbound
     (zeroPaddedRankApprox_isScaledApprox k _ fun i _ => isSignedStream_val (x i))
 
+/-- The rank digits of operands at most one are normalized. -/
+theorem abs_streamVal_rankDigits_le (k n : ℕ) (x : ℕ → ℕ → Dig)
+    (hx : ∀ i < n, (streamVal fun t => (x i t).val) ≤ 1) :
+    |streamVal fun t => (rankDigits k n x t).val| ≤ 1 := by
+  rw [streamVal_rankDigits k n x hx, abs_of_nonneg Finset.kthLargest_nonneg]
+  exact Finset.kthLargest_le (by norm_num) fun i hi => hx i (Finset.mem_range.mp hi)
+
 /-- **The rank digits in a unit.** If the operand streams have value at most one and represent
 `value` in the unit `U ≥ 0`, the rank digits are normalized and represent the zero-padded order
 statistic of `value` in the same unit. -/
@@ -109,13 +140,33 @@ theorem rankDigits_spec {U : ℝ} (hU : 0 ≤ U) (k count : ℕ)
     |streamVal (fun t => (rankDigits k count operand t).val)| ≤ 1 ∧
       U * streamVal (fun t => (rankDigits k count operand t).val) =
         Finset.kthLargest k (Finset.range count) value := by
-  rw [streamVal_rankDigits k count operand hnorm]
-  constructor
-  · rw [abs_of_nonneg Finset.kthLargest_nonneg]
-    exact Finset.kthLargest_le (by norm_num) fun i hi => hnorm i (Finset.mem_range.mp hi)
-  · rw [← Cslib.ForMathlib.Finset.kthLargest_map_zero (f := (U * ·))
-      (fun a b hab => mul_le_mul_of_nonneg_left hab hU) (mul_zero U)]
-    exact Finset.kthLargest_congr fun i hi => hval i (Finset.mem_range.mp hi)
+  refine ⟨abs_streamVal_rankDigits_le k count operand hnorm, ?_⟩
+  rw [streamVal_rankDigits k count operand hnorm,
+    ← Cslib.ForMathlib.Finset.kthLargest_map_zero (f := (U * ·))
+    (fun a b hab => mul_le_mul_of_nonneg_left hab hU) (mul_zero U)]
+  exact Finset.kthLargest_congr fun i hi => hval i (Finset.mem_range.mp hi)
+
+/-- The rank of zero operands is zero. -/
+theorem rankDigits_zero (k n : ℕ) :
+    rankDigits k n (fun _ _ => zeroDig) = fun _ => zeroDig := by
+  have hp : ∀ K, intPrefix (fun _ => (0 : ℤ)) K = 0 := fun K => by simp [intPrefix]
+  have hk : Finset.kthLargest k (Finset.range n) (fun _ => (0 : ℤ)) = 0 :=
+    le_antisymm (Finset.kthLargest_le le_rfl fun _ _ => le_rfl) Finset.kthLargest_nonneg
+  funext t
+  cases t <;> simp [rankDigits, ofApprox, zeroPaddedRankApprox, zeroDig, hp, hk, diffDigit, toDig]
+
+/-- **The rank digits of operands at most `1`** are the difference digits of the zero-padded rank
+approximation. -/
+theorem diffDigit_rankApprox_eq {k n : ℕ} {x : ℕ → ℕ → Dig}
+    (hx : ∀ a < n, streamVal (fun t => (x a t).val) ≤ 1) :
+    diffDigit (zeroPaddedRankApprox k (Finset.range n) fun a t => (x a t).val) =
+      fun t => (rankDigits k n x t).val := by
+  funext t
+  rw [rankDigits, ofApprox]
+  refine (toDig_val (diffDigit_isSignedStream ?_ (zeroPaddedRankApprox_isScaledApprox _ _
+    fun i _ => isSignedStream_val _) t)).symm
+  rw [abs_of_nonneg Finset.kthLargest_nonneg]
+  exact Finset.kthLargest_le zero_le_one fun i hi => hx i (Finset.mem_range.mp hi)
 
 /-- The digits of a stream scaled by `2 ^ v` and clipped to `[-1, 1]`. -/
 @[expose] def shiftClipDigit (v : ℕ) (x : ℕ → Dig) : ℕ → Dig :=
@@ -226,6 +277,88 @@ theorem digits_mul_const_val (x : ι → ℕ → Dig) {p q : ℕ} (hpq : p ≤ q
   exact toDig_val (diffDigit_isSignedStream h1
     (mulApprox_isScaledApprox (ratStream_isSignedStream hr) (isSignedStream_val _)) t)
 
+/-- The digits of a scaled sum of two normalized expressions are the difference digits of the
+shift and clip of the difference digits of the average. -/
+theorem digits_add_val (x : ι → ℕ → Dig) (v r : ℕ) {a b : NumExpr ι}
+    (ha : |streamVal fun j => (a.digits x j).val| ≤ 1)
+    (hb : |streamVal fun j => (b.digits x j).val| ≤ 1) (t : ℕ) :
+    ((NumExpr.add v r a b).digits x t).val =
+      diffDigit (shiftClipApprox ((v : ℤ) + 1 - r) (diffDigit (pairAvgApprox
+        (fun j => (a.digits x j).val) (fun j => (b.digits x j).val)))) t := by
+  have hsig := isSignedStream_diffDigit_pairAvgApprox (isSignedStream_val _)
+    (isSignedStream_val _) ha hb
+  have hin : (fun j => (ofApprox (pairAvgApprox (fun j => (a.digits x j).val)
+      (fun j => (b.digits x j).val)) j).val) =
+      diffDigit (pairAvgApprox (fun j => (a.digits x j).val) (fun j => (b.digits x j).val)) :=
+    funext fun j => toDig_val (hsig j)
+  have hd : (NumExpr.add v r a b).digits x t = ofApprox (shiftClipApprox ((v : ℤ) + 1 - r)
+      fun j => (ofApprox (pairAvgApprox (fun j => (a.digits x j).val)
+        (fun j => (b.digits x j).val)) j).val) t := rfl
+  rw [hd, hin]
+  exact toDig_val (diffDigit_isSignedStream (abs_shiftClipVal_le_one _ _)
+    (shiftClipApprox_isScaledApprox _ hsig) t)
+
+/-- The digits of a scaled sum are normalized. -/
+theorem abs_streamVal_digits_add_le (x : ι → ℕ → Dig) (v r : ℕ) (a b : NumExpr ι) :
+    |streamVal fun t => ((NumExpr.add v r a b).digits x t).val| ≤ 1 := by
+  simp only [NumExpr.digits]
+  rw [streamVal_ofApprox (abs_shiftClipVal_le_one _ _)
+    (shiftClipApprox_isScaledApprox _ (isSignedStream_val _))]
+  exact abs_shiftClipVal_le_one _ _
+
+/-- **The digits of a product of streams in `[-1, 1]`** are in `[-1, 1]`, whatever the operands
+are as expressions. -/
+theorem abs_streamVal_digits_mul_le (x : ι → ℕ → Dig) {a b : NumExpr ι}
+    (ha : |streamVal fun t => (a.digits x t).val| ≤ 1)
+    (hb : |streamVal fun t => (b.digits x t).val| ≤ 1) :
+    |streamVal fun t => ((NumExpr.mul a b).digits x t).val| ≤ 1 := by
+  have hab : |(streamVal fun t => (a.digits x t).val) * streamVal fun t => (b.digits x t).val| ≤
+      1 := by
+    rw [abs_mul]
+    exact (mul_le_mul ha hb (abs_nonneg _) zero_le_one).trans_eq (one_mul 1)
+  simp only [NumExpr.digits]
+  rw [streamVal_ofApprox hab (mulApprox_isScaledApprox (isSignedStream_val _)
+    (isSignedStream_val _))]
+  exact hab
+
+/-- **The digits of a substitution** are the digits of the expression over the digits of the
+substituted expressions. -/
+theorem digits_bind {ι κ : Type _} (x : κ → ℕ → Dig) (f : ι → NumExpr κ) :
+    ∀ e : NumExpr ι, digits x (e.bind f) = digits (fun i => digits x (f i)) e
+  | leaf _ => rfl
+  | const _ _ => rfl
+  | neg e => by rw [bind, digits, digits, digits_bind x f e]
+  | add _ _ a b => by rw [bind, digits, digits, digits_bind x f a, digits_bind x f b]
+  | mul a b => by rw [bind, digits, digits, digits_bind x f a, digits_bind x f b]
+  | maximum a b => by rw [bind, digits, digits, digits_bind x f a, digits_bind x f b]
+  | minimum a b => by rw [bind, digits, digits, digits_bind x f a, digits_bind x f b]
+  | recip e => by rw [bind, digits, digits, digits_bind x f e]
+
+/-- **The digits of a plain expression read only its leaves**: streams that agree at the leaves
+of `p` give the same digits. -/
+theorem digits_congr {x y : ι → ℕ → Dig} {p : ι → Prop} (h : ∀ i, p i → x i = y i) :
+    ∀ {e : NumExpr ι}, e.Plain p → e.digits x = e.digits y
+  | leaf i, he => h i he
+  | const _ _, _ => rfl
+  | neg e, he => by rw [digits, digits, digits_congr h (e := e) he]
+  | add _ _ a b, he => by rw [digits, digits, digits_congr h (e := a) he.2.1,
+    digits_congr h (e := b) he.2.2]
+  | mul a b, he => by rw [digits, digits, digits_congr h (e := a) he.1,
+    digits_congr h (e := b) he.2]
+  | maximum a b, he => by rw [digits, digits, digits_congr h (e := a) he.1,
+    digits_congr h (e := b) he.2]
+  | minimum a b, he => by rw [digits, digits, digits_congr h (e := a) he.1,
+    digits_congr h (e := b) he.2]
+
+/-- The digits of the constant zero are zero. -/
+theorem digits_const_zero (x : ι → ℕ → Dig) (t : ℕ) :
+    ((const 0 1 : NumExpr ι).digits x t).val = 0 := by
+  have h : ratApprox ((0 : ℕ) / (1 : ℕ) : ℚ) = fun _ => 0 := by
+    funext t
+    simp [ratApprox]
+  simp only [NumExpr.digits, ofApprox, h]
+  cases t <;> simp [diffDigit, toDig]
+
 /-- **The digits of a normalized expression represent its value.** -/
 theorem streamVal_digits (x : ι → ℕ → Dig) {e : NumExpr ι}
     (he : e.Valid fun i => streamVal fun j => (x i j).val) :
@@ -280,6 +413,12 @@ theorem streamVal_digits (x : ι → ℕ → Dig) {e : NumExpr ι}
     rw [ihu hu] at h
     rw [digits, streamVal_ofApprox (abs_eval_le_one (e := recip u) ⟨hu, hmem⟩) h]
 
+/-- The digits of a valid expression have a value in `[-1, 1]`. -/
+theorem abs_streamVal_digits_le {x : ι → ℕ → Dig} {e : NumExpr ι}
+    (h : e.Valid fun i => streamVal fun j => (x i j).val) :
+    |streamVal fun j => (e.digits x j).val| ≤ 1 := by
+  rw [streamVal_digits _ h]
+  exact abs_eval_le_one h
 
 /-- The average of the leaves `s, …, s + 2 ^ w - 1`, where the leaves from `n` on are zero. -/
 @[expose] def halfSum (n : ℕ) : ℕ → ℕ → NumExpr ℕ
@@ -304,9 +443,60 @@ private theorem halfSum_spec {a : ℕ → ℝ} {n : ℕ} (ha : ∀ i < n, |a i| 
     field_simp
     ring
 
-/-- The sum of the first `n` leaves, for `n ≤ 2 ^ (w + 1)`, scaled by `2 ^ v / 2 ^ (w + 1)`. -/
+/-- The expression `e` doubled `k` times. Each doubling is the scaled sum `add 1 1` of two copies,
+so its digits are the shifted average of the digits of the copy, with a shift by one place that
+does not depend on `k`. -/
+@[expose] def doubled (e : NumExpr ι) : ℕ → NumExpr ι
+  | 0 => e
+  | k + 1 => let d := doubled e k; add 1 1 d d
+
+/-- A doubled expression is normalized if `e` is and the last doubling is, with the value of `e`
+times `2 ^ k`. -/
+theorem doubled_spec {a : ι → ℝ} {e : NumExpr ι} (he : e.Valid a) {k : ℕ}
+    (hk : |(2 : ℝ) ^ k * e.eval a| ≤ 1) :
+    (doubled e k).Valid a ∧ (doubled e k).eval a = 2 ^ k * e.eval a := by
+  induction k with
+  | zero => simpa [doubled] using he
+  | succ k ih =>
+    have hk' : |(2 : ℝ) ^ k * e.eval a| ≤ 1 := by
+      refine le_trans ?_ hk
+      rw [abs_mul, abs_mul, abs_of_pos (by positivity : (0 : ℝ) < 2 ^ k),
+        abs_of_pos (by positivity : (0 : ℝ) < 2 ^ (k + 1))]
+      exact mul_le_mul_of_nonneg_right (pow_le_pow_right₀ (by norm_num) (Nat.le_succ k))
+        (abs_nonneg _)
+    obtain ⟨hv, he'⟩ := ih hk'
+    have hval : (doubled e (k + 1)).eval a = 2 ^ (k + 1) * e.eval a := by
+      simp only [doubled, eval, he']
+      ring
+    refine ⟨⟨hv, hv, le_rfl, ?_⟩, hval⟩
+    rw [← eval, ← doubled, hval]
+    exact hk
+
+/-- The digits of a node of the average tree are normalized if the leaves are. -/
+theorem abs_streamVal_halfSum_le {n : ℕ} {y : ℕ → ℕ → Dig}
+    (hy : ∀ i < n, |streamVal fun j => (y i j).val| ≤ 1) :
+    ∀ w s, |streamVal fun j => ((NumExpr.halfSum n w s).digits y j).val| ≤ 1
+  | 0, s => by
+    by_cases hs : s < n
+    · simpa [NumExpr.halfSum, hs, NumExpr.digits] using hy s hs
+    · simp only [NumExpr.halfSum, hs, ↓reduceIte, digits_const_zero]
+      simp [streamVal]
+  | w + 1, s => by
+    simpa only [NumExpr.halfSum] using abs_streamVal_digits_add_le y 0 1 _ _
+
+/-- The digits of a doubled expression are normalized if those of the expression are. -/
+theorem abs_streamVal_doubled_le (x : ι → ℕ → Dig) {e : NumExpr ι}
+    (he : |streamVal fun j => (e.digits x j).val| ≤ 1) :
+    ∀ k, |streamVal fun j => ((e.doubled k).digits x j).val| ≤ 1
+  | 0 => by simpa [NumExpr.doubled] using he
+  | k + 1 => by simpa only [NumExpr.doubled] using abs_streamVal_digits_add_le x 1 1 _ _
+
+/-- The sum of the first `n` leaves, for `n ≤ 2 ^ (w + 1)`, scaled by `2 ^ v / 2 ^ (w + 1)`: the
+average of the leaves `0, …, 2 ^ (w + 1) - 1` (`halfSum`) doubled `v` times. Every node shifts
+by a constant number of places, so a digit procedure needs the depths `v` and `w` only as counters
+in global registers. -/
 @[expose] def scaledSumExpr (v n w : ℕ) : NumExpr ℕ :=
-  add v 1 (halfSum n w 0) (halfSum n w (2 ^ w))
+  doubled (halfSum n (w + 1) 0) v
 
 /-- **A scaled sum of normalized leaves** with a normalized value is normalized, with the value
 of the scaled sum. -/
@@ -315,28 +505,23 @@ theorem scaledSumExpr_spec {a : ℕ → ℝ} {v n w : ℕ} (hn : n ≤ 2 ^ (w + 
     (hsum : |(2 : ℝ) ^ v / 2 ^ (w + 1) * ∑ i ∈ Finset.range n, a i| ≤ 1) :
     (scaledSumExpr v n w).Valid a ∧
       (scaledSumExpr v n w).eval a = (2 : ℝ) ^ v / 2 ^ (w + 1) * ∑ i ∈ Finset.range n, a i := by
-  obtain ⟨hl, hlv⟩ := halfSum_spec ha w 0
-  obtain ⟨hr, hrv⟩ := halfSum_spec ha w (2 ^ w)
-  have hval : (scaledSumExpr v n w).eval a =
-      (2 : ℝ) ^ v / 2 ^ (w + 1) * ∑ i ∈ Finset.range n, a i := by
-    rw [scaledSumExpr, eval, hlv, hrv]
-    have hsplit : ∑ i ∈ Finset.range (2 ^ (w + 1)), (if i < n then a i else 0) =
-        ∑ i ∈ Finset.range n, a i := by
-      rw [← Finset.sum_filter]
-      congr 1
-      ext i
-      simp only [Finset.mem_filter, Finset.mem_range]
-      omega
-    have h2 : (2 : ℕ) ^ (w + 1) = 2 ^ w + 2 ^ w := by ring
-    rw [← hsplit, h2, Finset.sum_range_add]
+  obtain ⟨hh, hhv⟩ := halfSum_spec ha (w + 1) 0
+  have hsplit : ∑ i ∈ Finset.range (2 ^ (w + 1)), (if 0 + i < n then a (0 + i) else 0) =
+      ∑ i ∈ Finset.range n, a i := by
     simp only [zero_add]
-    field_simp
+    rw [← Finset.sum_filter]
+    congr 1
+    ext i
+    simp only [Finset.mem_filter, Finset.mem_range]
+    omega
+  have heq : (2 : ℝ) ^ v * (halfSum n (w + 1) 0).eval a =
+      (2 : ℝ) ^ v / 2 ^ (w + 1) * ∑ i ∈ Finset.range n, a i := by
+    rw [hhv, hsplit]
     ring
-  refine ⟨⟨hl, hr, le_rfl, ?_⟩, hval⟩
-  rw [← eval, ← scaledSumExpr, hval]
-  exact hsum
+  obtain ⟨hv, hval⟩ := doubled_spec hh (k := v) (by rw [heq]; exact hsum)
+  exact ⟨hv, hval.trans heq⟩
 
-/-- The sum of the first `n` leaves, for `n ≤ 2 ^ (w + 1)`: twice the scaled sum of two halves. -/
+/-- The sum of the first `n` leaves, for `n ≤ 2 ^ (w + 1)`: their average doubled `w + 1` times. -/
 @[expose] def sumExpr (n w : ℕ) : NumExpr ℕ :=
   scaledSumExpr (w + 1) n w
 

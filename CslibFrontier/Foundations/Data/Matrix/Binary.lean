@@ -38,9 +38,13 @@ bits with `false` and ignores excess bits, including when a dimension or the wid
 
 * `Cslib.Matrix.ofBinary_toBinary`: decoding a matrix's word recovers the matrix.
 * `Cslib.Matrix.length_toBinary`: the exact complete output length is `rows * cols * w`.
+* `Cslib.Matrix.binaryEntry_eq_sum_of_bits`, `Cslib.Matrix.binaryEntry_buildBinary`: bit-sum
+  expansion of `binaryEntry` and recovery of in-bounds `buildBinary` entries.
 * `Cslib.Matrix.length_buildBinary`, `Cslib.Matrix.ofBinary_buildBinary`,
   `Cslib.Matrix.ofBinary_addBinary`, `Cslib.Matrix.ofBinary_mulBinary`: exact bit length and
   matrix semantics for `buildBinary`, `addBinary`, and `mulBinary`.
+* `Cslib.Matrix.any_toBinary_eq_decide_ne_zero`: a serialized matrix word contains a `true` bit if
+  and only if the matrix is nonzero.
 -/
 
 @[expose] public section
@@ -48,6 +52,7 @@ bits with `false` and ignores excess bits, including when a dimension or the wid
 namespace Cslib.Matrix
 
 open Cslib.BitString
+open scoped BigOperators
 
 /-- Fixed-width row-major encoding; the digits of each residue are least significant first. -/
 def toBinary {rows cols w : ℕ} (A : Matrix (Fin rows) (Fin cols) (ZMod (2 ^ w))) : List Bool :=
@@ -71,6 +76,18 @@ theorem binaryEntry_lt (cols w : ℕ) (word : List Bool) (i j : ℕ) :
     binaryEntry cols w word i j < 2 ^ w := by
   have h := Nat.foldr_bit_lt (listRow w (i * cols + j) word)
   rwa [length_listRow] at h
+
+/-- Expanding `binaryEntry` as a weighted sum over its `w` low-order-first bits. -/
+theorem binaryEntry_eq_sum_of_bits (cols w : ℕ) (word : List Bool) (i j : ℕ) :
+    binaryEntry cols w word i j =
+      ∑ l : Fin w, (word.getD ((i * cols + j) * w + l.val) false).toNat * 2 ^ l.val := by
+  unfold binaryEntry
+  have hrow : listRow w (i * cols + j) word =
+      List.ofFn (fun l : Fin w => word.getD ((i * cols + j) * w + l.val) false) := by
+    rw [listRow_eq_ofFn w (⟨i * cols + j, Nat.lt_succ_self _⟩ : Fin (i * cols + j + 1)) word]
+    refine congrArg List.ofFn (funext fun l => ?_)
+    simp [block, ofList, finProdFinEquiv, Nat.add_comm, Nat.mul_comm]
+  rw [hrow, Nat.foldr_bit_ofFn]
 
 /-- List slicing and the finite matrix decoder use the same coordinates. -/
 theorem ofBinary_apply (rows cols w : ℕ) (word : List Bool) (i : Fin rows) (j : Fin cols) :
@@ -195,6 +212,19 @@ open Cslib.BitString
       lowBits_eq_ofFn_val]
   rw [hto, ofBinary_toBinary]
 
+/-- Reading an in-bounds entry of `buildBinary` recovers `entry i j` whenever it fits in `w`
+bits. -/
+theorem binaryEntry_buildBinary {rows cols w : ℕ} (entry : ℕ → ℕ → ℕ)
+    (i : Fin rows) (j : Fin cols) (h : entry i.val j.val < 2 ^ w) :
+    binaryEntry cols w (buildBinary rows cols w entry) i.val j.val = entry i.val j.val := by
+  have h1 := ofBinary_buildBinary rows cols w entry
+  have h2 := congrFun (congrFun h1 i) j
+  rw [ofBinary_apply, Matrix.of_apply] at h2
+  have hval := congrArg ZMod.val h2
+  rw [ZMod.val_natCast, ZMod.val_natCast,
+    Nat.mod_eq_of_lt (binaryEntry_lt cols w _ i.val j.val), Nat.mod_eq_of_lt h] at hval
+  exact hval
+
 /-- Decoding `addBinary` equals matrix addition modulo `2 ^ w`. -/
 @[simp] theorem ofBinary_addBinary (rows cols w : ℕ) (A B : List Bool) :
     ofBinary rows cols w (addBinary rows cols w A B) =
@@ -212,5 +242,40 @@ open Cslib.BitString
     List.map_range_eq_ofFn, List.sum_ofFn, Nat.cast_sum]
   refine Finset.sum_congr rfl fun k _ => ?_
   simp [ofBinary_apply]
+
+private theorem toBinary_zero_matrix (rows cols w : ℕ) :
+    toBinary (0 : Matrix (Fin rows) (Fin cols) (ZMod (2 ^ w))) =
+      List.replicate (rows * cols * w) false := by
+  have hrep : buildBinary rows cols w (fun _ _ => 0) =
+      List.replicate (rows * cols * w) false := by
+    rw [List.eq_replicate_iff]
+    refine ⟨length_buildBinary rows cols w _, fun b hb => ?_⟩
+    simp only [buildBinary, lowBits, Nat.zero_testBit, List.mem_flatMap,
+      List.mem_map] at hb
+    rcases hb with ⟨_, _, _, _, _, _, rfl⟩
+    rfl
+  have hof : ofBinary rows cols w (List.replicate (rows * cols * w) false) =
+      (0 : Matrix (Fin rows) (Fin cols) (ZMod (2 ^ w))) := by
+    rw [← hrep, ofBinary_buildBinary]
+    ext
+    simp
+  rw [← hof]
+  exact toBinary_ofBinary List.length_replicate
+
+/-- A serialized matrix word contains a `true` bit if and only if the matrix is nonzero. -/
+theorem any_toBinary_eq_decide_ne_zero {rows cols w : ℕ}
+    (A : Matrix (Fin rows) (Fin cols) (ZMod (2 ^ w))) [Decidable (A ≠ 0)] :
+    (toBinary A).any id = decide (A ≠ 0) := by
+  by_cases hA : A = 0
+  · subst hA
+    rw [toBinary_zero_matrix]
+    simp
+  · simp only [ne_eq, hA, not_false_eq_true, decide_true]
+    by_contra hany
+    simp only [Bool.not_eq_true, List.any_eq_false, id_eq] at hany
+    have hrep : toBinary A = List.replicate (rows * cols * w) false :=
+      List.eq_replicate_iff.mpr ⟨length_toBinary A, hany⟩
+    rw [← toBinary_zero_matrix rows cols w] at hrep
+    exact hA (Function.LeftInverse.injective ofBinary_toBinary hrep)
 
 end Cslib.Matrix

@@ -208,6 +208,28 @@ jobs:
           set -e
           BASE=$(bash scripts/ci/comparison_base.sh)
           python3 -B scripts/check_foundations_layering.py --base "$BASE"
+      # Enforce single-definition correspondence between `results/standards-*.md` test vectors and
+      # canonical `CslibFrontier/` declarations on touched standards or Lean files (#18209).
+      # Sources only: no Lean.
+      - name: "Single-definition standards vectors ratchet"
+        if: github.event_name == 'pull_request'
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -e
+          BASE=$(bash scripts/ci/comparison_base.sh)
+          python3 -B scripts/check_single_def_vectors.py --base "$BASE"
+      # Keep public `CslibFrontier/Crypto/` signatures on canonical `ℝ≥0` / `Pr[...]` /
+      # `Game.advantage` spelling without leaking `ENNReal`, raw `ProbComp.eval ... true`, or
+      # `StateT.lift` on newly introduced declarations (#18209). Sources only: no Lean.
+      - name: "Crypto game spelling ratchet"
+        if: github.event_name == 'pull_request'
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -e
+          BASE=$(bash scripts/ci/comparison_base.sh)
+          python3 -B scripts/check_game_spelling.py --base "$BASE"
       # The API documentation (docbuild/) and the guide (guide/) are separate Lake projects that
       # share the library's toolchain and `.lake/packages`, so their lockfiles must follow the root
       # pins. Checking here makes a root cslib or Mathlib bump without matching lockfile updates
@@ -342,7 +364,7 @@ jobs:
       snapshot-key: ${{ steps.save-build.outcome == 'success' && steps.lake-cache.outputs.cache-primary-key || '' }}
     permissions:
       contents: read
-      # Each consumer reads only successful main merge-group build artifacts.
+      # Only validated merge-group handoffs and successful main or bump publications.
       actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -682,6 +704,31 @@ jobs:
         run: |
           echo "::error title=Unconfirmed cache process shutdown::The bump-cache download may still be running; rerun the job."
           exit 125
+      # Landing jobs use the dedicated lookup above. The daily branch and its repair
+      # PRs try the bump bucket in remote-cache. Require an explicit miss either way.
+      # Keep GitHub credentials out of the network reader. Exit 125 stops the job.
+      - name: Recover a missed bump cache from the verified Actions publication
+        id: bump-publication
+        if: >-
+          ((steps.bump-cache.outcome == 'success' && steps.bump-cache.outputs.bump-miss == 'true') ||
+           (steps.remote-cache.outcome == 'success' && steps.remote-cache.outputs.bump-miss == 'true' &&
+            vars.BUMP_CACHE_BUCKET != '' &&
+            steps.lake-cache.outputs.cache-matched-key == '' &&
+            steps.legacy-lake-cache.outputs.cache-matched-key == '' &&
+            steps.lake-cache-fallback.outputs.cache-matched-key == '' &&
+            ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next') ||
+             (github.event_name == 'pull_request' && github.base_ref == 'bump/next' &&
+              github.event.pull_request.head.repo.full_name == github.repository)))) &&
+          steps.remote-cache.outputs.restored != 'true' && steps.pr-publication.outputs.restored != 'true' &&
+          steps.lake-volume.outputs.hit != 'true' && steps.packages-cache.outputs.cache-hit != 'true' &&
+          vars.DISABLE_BUILD_HANDOFF != 'true' && vars.DISABLE_BUILD_HANDOFF != '1' &&
+          (github.event_name != 'pull_request' ||
+            (vars.DISABLE_PR_BUILD_HANDOFF != 'true' && vars.DISABLE_PR_BUILD_HANDOFF != '1'))
+        timeout-minutes: 15
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+        run: python3 -B scripts/cache_handoff.py restore --bump-publication
       # Preserve the main-targeting bump path on package misses. Upper layers can still
       # carry pre-bump pins and miss *both* caches (#17412, #17413).
       - name: Fail fast on total PR cache miss
@@ -944,7 +991,7 @@ jobs:
           command -v lake
           command -v lean
           test -d .lake/packages
-          TIDY_USAGE_NATIVE=1 python3 -B scripts/ci/run_python_tests.py --workers 4 --modules scripts/test_check_tidy_surface.py scripts/test_check_security_premises.py scripts/test_check_reduction_witnesses.py scripts/test_check_hardness_assumptions.py scripts/test_parallel_defs.py scripts/test_check_init_imports.py scripts/test_check_axioms.py scripts/test_barrel_gen.py scripts/test_run_linter.py scripts/test_frontier_lint.py scripts/test_lint_style.py scripts/test_lean_outputs.py scripts/test_tidy_usage.py scripts/test_check_sig_unchanged.py scripts/test_sig_fastlane.py
+          TIDY_USAGE_NATIVE=1 python3 -B scripts/ci/run_python_tests.py --workers 4 --modules scripts/test_check_tidy_surface.py scripts/test_check_security_premises.py scripts/test_check_reduction_witnesses.py scripts/test_check_hardness_assumptions.py scripts/test_parallel_defs.py scripts/test_check_init_imports.py scripts/test_check_axioms.py scripts/test_barrel_gen.py scripts/test_run_linter.py scripts/test_frontier_lint.py scripts/test_frontier_cli.py scripts/test_lint_style.py scripts/test_lean_outputs.py scripts/test_tidy_usage.py scripts/test_check_sig_unchanged.py scripts/test_sig_fastlane.py
       # The source-only job skips live tests without binaries. Require all five before unittest.
       - name: Test command-line tools
         if: needs.select-checks.outputs.tooling == 'true'
@@ -1111,6 +1158,7 @@ jobs:
           always() && steps.mathlib-cache.outcome != 'failure' &&
           steps.ancestor-handoff.outputs.exit-status != '125' &&
           steps.remote-cache.outputs.exit-status != '125' && steps.bump-cache.outputs.exit-status != '125' &&
+          steps.bump-publication.outcome != 'failure' &&
           steps.lake-volume.outputs.attached == 'true'
         continue-on-error: true
         run: python3 -B scripts/ci/lake_volume.py detach
@@ -1119,6 +1167,7 @@ jobs:
           !cancelled() && steps.mathlib-cache.outcome != 'failure' &&
           steps.ancestor-handoff.outputs.exit-status != '125' &&
           steps.remote-cache.outputs.exit-status != '125' && steps.bump-cache.outputs.exit-status != '125' &&
+          steps.bump-publication.outcome != 'failure' &&
           steps.disk-sample.outcome == 'success'
         continue-on-error: true
         run: python3 -B scripts/ci/runner_disk.py report
@@ -1335,6 +1384,16 @@ jobs:
         run: |
           BASE=$(bash scripts/ci/comparison_base.sh)
           python3 -B scripts/check_hub_impact.py --base "$BASE" --github
+      # Advisory only: deterministic pure-Python semantic faithfulness checks on newly added or
+      # modified Lean declarations (exit 0 by default; --strict opt-in).
+      - name: "Semantic faithfulness notices (advisory)"
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          BASE=$(bash scripts/ci/comparison_base.sh)
+          python3 -B scripts/check_semantic_advisory.py --base "$BASE" --github
       # Advisory only: backticked Lean names in the PR description that the checked-out merge
       # commit does not declare (`--fetch-deps` shallow-fetches package and core sources only when
       # local sources leave unresolved tokens).
@@ -1356,6 +1415,16 @@ jobs:
         run: |
           BASE=$(bash scripts/ci/comparison_base.sh)
           python3 -B scripts/check_quality_pass.py --event "$GITHUB_EVENT_PATH" --base "$BASE" --github
+      # Advisory only: flag newly added public `CslibFrontier/Crypto/` security games lacking a
+      # checked negative witness or documented exemption (#18209). Sources only: no Lean.
+      - name: "Negative witness coverage (advisory)"
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          BASE=$(bash scripts/ci/comparison_base.sh)
+          python3 -B scripts/check_negative_witnesses.py --base "$BASE" --advisory
       # Not advisory: a title outside the `AGENTS.md` format fails this job, which `ci-checks` does
       # not need. Reads the current title through the API, since a re-run reuses the original event
       # payload. `pr-title.yml` runs the same check when a title is edited (#13766).

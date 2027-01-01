@@ -11,7 +11,6 @@ import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.FNPPSI.Concrete
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -150,7 +149,7 @@ private noncomputable def breakFNP35 : AdversaryOf (List ℕ) where
   choose _ _ := pure { msg₀ := [1], msg₁ := [2], state := [] }
   guess _ _ ct :=
     pure (decide (Paillier.decrypt sk35 (((Decoder.list Decoder.bits).decode ct).headD []) =
-      encNat 33))
+      some (encNat 33)))
 
 private theorem isPPT_breakFNP35 : breakFNP35.IsPPT (encList encNat) := by
   have harg : ComputableInPolyTime
@@ -161,7 +160,7 @@ private theorem isPPT_breakFNP35 : breakFNP35.IsPPT (encList encNat) := by
   have hdec : ComputableInPolyTime
       (fun x : ℕ × List Bool × List Bool =>
         Paillier.decrypt sk35 (((Decoder.list Decoder.bits).decode x.2.2).headD []))
-      encGuessInput encBits := by
+      encGuessInput (encSilentOption encBits) := by
     simpa only [Function.comp_def] using Paillier.computableInPolyTime_decrypt.comp harg
   constructor
   · realize_ppt [breakFNP35]
@@ -201,13 +200,13 @@ example :
     | cons c cs =>
       rw [hlist, hof35, List.map_cons] at hdec
       cases b
-      · have h34 : Paillier.decrypt sk35 c = encNat 34 := by
+      · have h34 : Paillier.decrypt sk35 c = some (encNat 34) := by
           simpa [show fnpRootCoeffs 35 2 [1] = [34, 1, 0] by decide] using
-            congrArg (·.headD []) hdec
+            congrArg (·.headD none) hdec
         simp [h34]
-      · have h33 : Paillier.decrypt sk35 c = encNat 33 := by
+      · have h33 : Paillier.decrypt sk35 c = some (encNat 33) := by
           simpa [show fnpRootCoeffs 35 2 [2] = [33, 1, 0] by decide] using
-            congrArg (·.headD []) hdec
+            congrArg (·.headD none) hdec
         simp [h33]
   have hadv : (fun n => Encryption.advantage (gameOn (fnpValidClientSets fun _ => 2)
       (Paillier.keyGen fun _ => pure desc35) (fnpWordClientMsg fun _ => 2) breakFNP35) n) =
@@ -223,7 +222,7 @@ open Turing.MultiTapeTM Encoding BalancedModulus Encryption
 open scoped ENNReal NNReal
 
 private def desc35 : Desc :=
-  ⟨Paillier.balancedFallback, Paillier.valid_balancedFallback⟩
+  ⟨(5, 7), ⟨by norm_num, by norm_num, by decide, by norm_num, by norm_num, by decide⟩⟩
 
 example : fnpCorrectnessError 1 1 15 = (1 : ℝ≥0) / 15 ∧ fnpCorrectnessError 1 1 15 < 1 ∧
     ¬ fnpCorrectnessError 3 5 15 < 1 := by
@@ -341,19 +340,37 @@ example :
   exact ⟨ovC, ovG, B, ovC.polynomiallyBounded_profile hBc, ovG.polynomiallyBounded_profile hBg,
     fun n => hlift n breakFNP35 B (hwB n)⟩
 
+private theorem two_mul_dyadic_two_mul_inv24_le :
+    2 * (Probability.dyadicSize (1 + 1) : ℝ≥0) * (1 / 24) ≤ 1 / 2 := by
+  have hdy : (Probability.dyadicSize (1 + 1) : ℝ≥0) ≤ 6 := by
+    exact_mod_cast Probability.dyadicSize_le (1 + 1)
+  exact (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hdy (by norm_num))
+    (by norm_num)).trans_eq (by norm_num)
+
+private theorem two_mul_dyadic_two_mul_native_lt_two_pow {n : ℕ} (hn : 16 ≤ n) :
+    2 * Probability.dyadicSize (1 + 1) * (12 * n ^ 2 + 12 * n + 14) < 2 ^ n := by
+  have h12 : 12 * (12 * n ^ 2 + 12 * n + 14) < 2 ^ n := by
+    induction n, hn using Nat.le_induction with
+    | base => decide
+    | succ k hk ih =>
+      have hk2 : 16 * k ≤ k ^ 2 := by
+        rw [sq]
+        exact Nat.mul_le_mul_right k hk
+      have hexp : 12 * (12 * (k + 1) ^ 2 + 12 * (k + 1) + 14) =
+          144 * k ^ 2 + 432 * k + 456 := by ring
+      have hpow : 2 ^ (k + 1) = 2 * 2 ^ k := by ring
+      omega
+  have hdy : 2 * Probability.dyadicSize (1 + 1) ≤ 12 :=
+    (Nat.mul_le_mul_left 2 (Probability.dyadicSize_le (1 + 1)))
+  exact (Nat.mul_le_mul_right _ hdy).trans_lt h12
+
 example :
     fnpConcreteClientError 1 (1 / 24) 7 < 1 ∧
-    fnpNativeConcreteClientError 1 (1 / 24) 16 < 1 := by
-  have hdy : Probability.dyadicSize (1 + 1) ≤ 6 := Probability.dyadicSize_le (1 + 1)
-  have hε : 2 * (Probability.dyadicSize (1 + 1) : ℝ≥0) * (1 / 24) ≤ 1 / 2 := by
-    have hle : (Probability.dyadicSize (1 + 1) : ℝ≥0) ≤ 6 := by exact_mod_cast hdy
-    calc 2 * (Probability.dyadicSize (1 + 1) : ℝ≥0) * (1 / 24)
-        ≤ 2 * 6 * (1 / 24) :=
-          mul_le_mul_of_nonneg_right
-            (mul_le_mul_of_nonneg_left hle (by norm_num)) (by norm_num)
-      _ = 1 / 2 := by norm_num
-  refine ⟨fnpConcreteClientError_lt_one_of_bounds hε (by omega),
-    fnpNativeConcreteClientError_lt_one_of_bounds hε (by omega)⟩
+    fnpNativeConcreteClientError 1 (1 / 24) 16 < 1 :=
+  ⟨fnpConcreteClientError_lt_one_of_bounds two_mul_dyadic_two_mul_inv24_le
+    ((Nat.mul_le_mul_left 20 (Probability.dyadicSize_le (1 + 1))).trans_lt (by decide)),
+   fnpNativeConcreteClientError_lt_one_of_bounds two_mul_dyadic_two_mul_inv24_le
+    (two_mul_dyadic_two_mul_native_lt_two_pow le_rfl)⟩
 
 example :
     ¬ Game.IndistinguishableWithin
@@ -375,39 +392,50 @@ example :
     advantage_fnpWordClientGame_totientCPAAdv_eq_one (nX := fun _ => 1) desc35 hpk le_rfl
   simpa only [Encryption.advantage, mul_zero] using zero_lt_one.trans_eq h1.symm
 
+-- Positive hoisted-quantifier and capped-budget witness for
+-- `fnpWordClient_indcpaControlWithin_nativePaillier` over the full non-vacuous regime `16 ≤ n`:
+-- a single `(ovC, ovG, kGlue, sGlue, c, d)` precedes `(n, B, δ)`, preserves
+-- `PolynomiallyBounded W.profile`, and yields
+-- `advantage ≤ fnpNativeConcreteClientError 1 δ n < 1` for every `WithinStageControl` adversary
+-- whenever `16 ≤ n` and `δ ≤ 1 / 24`.
+open scoped Classical in
 example :
-    ∃ (ovC ovG : SampleKeepStageOverhead) (kGlue sGlue c d : ℕ) (B : StageControlProfile),
-      PolynomiallyBounded B.choose.profile ∧
-      PolynomiallyBounded B.guess.profile ∧
-      (∀ n, WithinStageControl (encList encNat) n B breakFNP35) ∧
-      ∀ {εDCR : ℕ → ControlProfile → ℝ≥0},
+    ∃ (ovC ovG : SampleKeepStageOverhead) (kGlue sGlue c d : ℕ),
+      ∀ (n : ℕ) (B : StageControlProfile) (δ : ℝ≥0),
+        16 ≤ n →
+        PolynomiallyBounded B.choose.profile →
+        PolynomiallyBounded B.guess.profile →
+        δ ≤ 1 / 24 →
+        let W := twoStageWrapperControlProfile kGlue sGlue c d
+          ⟨ovC.controlProfile B.choose, ovG.controlProfile B.guess⟩
+        let εCap : ℕ → ControlProfile → ℝ≥0 := fun k b =>
+          if k = n ∧ b.tapes ≤ W.tapes ∧ b.states ≤ W.states ∧
+              ∀ m, b.profile m ≤ W.profile m then δ else 1
         Game.IndistinguishableWithin (dcrRealGame Paillier.balancedModulusSetup)
-          (dcrRandomGame Paillier.balancedModulusSetup) Paillier.WithinDCRControl εDCR →
-        εDCR 16 (twoStageWrapperControlProfile kGlue sGlue c d
-          ⟨ovC.controlProfile B.choose, ovG.controlProfile B.guess⟩) ≤ 1 / 24 →
-        Encryption.advantage (gameOn (fnpValidClientSets fun _ => 1) Paillier.nativeKeyGen
-          (fnpWordClientMsg fun _ => 1) breakFNP35) 16 < 1 := by
+          (dcrRandomGame Paillier.balancedModulusSetup) Paillier.WithinDCRControl εCap →
+        PolynomiallyBounded W.profile ∧
+          ∀ adv, WithinStageControl (encList encNat) n B adv →
+            Encryption.advantage (optGameOn (fnpValidClientSets fun _ => 1) Paillier.nativeKeyGen
+              (fnpWordClientMsg fun _ => 1) adv) n ≤ fnpNativeConcreteClientError 1 δ n ∧
+            Encryption.advantage (optGameOn (fnpValidClientSets fun _ => 1) Paillier.nativeKeyGen
+              (fnpWordClientMsg fun _ => 1) adv) n < 1 := by
   have hnX : ComputableInPolyTime (fun _ : ℕ => 1) encUnary encUnary := by realize_ppt
   obtain ⟨ovC, ovG, kGlue, sGlue, c, d, hconc⟩ :=
     fnpWordClient_indcpaControlWithin_nativePaillier hnX
-  obtain ⟨B, hBc, hBg, hwB⟩ := isPPT_breakFNP35.exists_withinStageControl
-  refine ⟨ovC, ovG, kGlue, sGlue, c, d, B, hBc, hBg, hwB, fun {εDCR} hDCR hε16 => ?_⟩
-  have hdy : Probability.dyadicSize (1 + 1) ≤ 6 := Probability.dyadicSize_le (1 + 1)
-  have hε : 2 * (Probability.dyadicSize (1 + 1) : ℝ≥0) * (1 / 24) ≤ 1 / 2 := by
-    have hle : (Probability.dyadicSize (1 + 1) : ℝ≥0) ≤ 6 := by exact_mod_cast hdy
-    calc 2 * (Probability.dyadicSize (1 + 1) : ℝ≥0) * (1 / 24)
-        ≤ 2 * 6 * (1 / 24) :=
-          mul_le_mul_of_nonneg_right
-            (mul_le_mul_of_nonneg_left hle (by norm_num)) (by norm_num)
-      _ = 1 / 2 := by norm_num
-  have hmono :
-      fnpNativeConcreteClientError 1 (εDCR 16 (twoStageWrapperControlProfile kGlue sGlue c d
-        ⟨ovC.controlProfile B.choose, ovG.controlProfile B.guess⟩)) 16 ≤
-      fnpNativeConcreteClientError 1 (1 / 24) 16 := by
-    unfold fnpNativeConcreteClientError
-    gcongr
-  exact (hconc hDCR 16 B breakFNP35 (hwB 16)).trans_lt
-    (hmono.trans_lt (fnpNativeConcreteClientError_lt_one_of_bounds hε (by omega)))
+  refine ⟨ovC, ovG, kGlue, sGlue, c, d, ?_⟩
+  intro n B δ hn hBc hBg hδ W εCap hDCR
+  refine ⟨polynomiallyBounded_twoStageWrapperSteps (ovC.polynomiallyBounded_profile hBc)
+    (ovG.polynomiallyBounded_profile hBg), fun adv hA => ?_⟩
+  have hle : Encryption.advantage (optGameOn (fnpValidClientSets fun _ => 1) Paillier.nativeKeyGen
+      (fnpWordClientMsg fun _ => 1) adv) n ≤ fnpNativeConcreteClientError 1 (εCap n W) n :=
+    hconc hDCR n B adv hA
+  have hcap : εCap n W = δ :=
+    ite_eq_left_iff.mpr fun h => absurd ⟨rfl, le_rfl, le_rfl, fun _ => le_rfl⟩ h
+  rw [hcap] at hle
+  have hε : 2 * (Probability.dyadicSize (1 + 1) : ℝ≥0) * δ ≤ 1 / 2 :=
+    (mul_le_mul_of_nonneg_left hδ zero_le).trans two_mul_dyadic_two_mul_inv24_le
+  exact ⟨hle, hle.trans_lt (fnpNativeConcreteClientError_lt_one_of_bounds hε
+    (two_mul_dyadic_two_mul_native_lt_two_pow hn))⟩
 
 example :
     ∃ B : StageControlProfile,
@@ -430,28 +458,110 @@ example :
   simpa only [Encryption.advantage] using
     hε.trans_eq (advantage_fnpWordClientGame_totientCPAAdv_eq_one desc35 hpk le_rfl).symm
 
+example (A : AdversaryOf (List ℕ)) {n : ℕ} (hn : n < 3) :
+    Encryption.advantage
+      (optGameOn (fnpValidClientSets fun _ => 1) Paillier.nativeKeyGen
+        (fnpWordClientMsg fun _ => 1) A) n = 0 := by
+  have hnk : ProbComp.eval (Paillier.nativeKeyGen n) = PMF.pure none := by
+    simp only [Paillier.nativeKeyGen, ProbComp.eval_bind, ProbComp.eval_pure,
+      Paillier.eval_genBalancedModulus_lt_three hn, PMF.pure_bind, Option.map_none]
+  simp only [Encryption.advantage, optGameOn, ProbComp.eval_bind, hnk, PMF.pure_bind,
+    ProbComp.eval_pure, Game.advantage_self]
+
+-- Positive hoisted-quantifier and capped-budget witness for the idealized infallible-generator
+-- step `fnpWordClient_indcpaControlWithin_paillier`: a single `(ovC, ovG, kGlue, sGlue, c, d)`
+-- precedes `(gen, n, B, δ)`, preserves `PolynomiallyBounded W.profile`, and yields
+-- `advantage ≤ fnpConcreteClientError 1 δ n < 1` whenever `7 ≤ n` and `δ ≤ 1 / 24`.
+open scoped Classical in
 example :
-    ∃ B : StageControlProfile,
+    ∃ (ovC ovG : SampleKeepStageOverhead) (kGlue sGlue c d : ℕ),
+      ∀ (gen : ℕ → ProbComp Desc) (n : ℕ) (B : StageControlProfile) (δ : ℝ≥0),
+        7 ≤ n →
+        PolynomiallyBounded B.choose.profile →
+        PolynomiallyBounded B.guess.profile →
+        δ ≤ 1 / 24 →
+        (∀ k, ∀ desc ∈ (ProbComp.eval (gen k)).support, k ≤ desc.p.size ∧ k ≤ desc.q.size) →
+        let W := twoStageWrapperControlProfile kGlue sGlue c d
+          ⟨ovC.controlProfile B.choose, ovG.controlProfile B.guess⟩
+        let εCap : ℕ → ControlProfile → ℝ≥0 := fun k b =>
+          if k = n ∧ b.tapes ≤ W.tapes ∧ b.states ≤ W.states ∧
+              ∀ m, b.profile m ≤ W.profile m then δ else 1
+        Game.IndistinguishableWithin (dcrRealGame fun k => ProbComp.eval (gen k))
+          (dcrRandomGame fun k => ProbComp.eval (gen k)) Paillier.WithinDCRControl εCap →
+        PolynomiallyBounded W.profile ∧
+          ∀ adv, WithinStageControl (encList encNat) n B adv →
+            Encryption.advantage (gameOn (fnpValidClientSets fun _ => 1) (Paillier.keyGen gen)
+              (fnpWordClientMsg fun _ => 1) adv) n ≤ fnpConcreteClientError 1 δ n ∧
+            Encryption.advantage (gameOn (fnpValidClientSets fun _ => 1) (Paillier.keyGen gen)
+              (fnpWordClientMsg fun _ => 1) adv) n < 1 := by
+  have hnX : ComputableInPolyTime (fun _ : ℕ => 1) encUnary encUnary := by realize_ppt
+  obtain ⟨ovC, ovG, kGlue, sGlue, c, d, hconc⟩ := fnpWordClient_indcpaControlWithin_paillier hnX
+  refine ⟨ovC, ovG, kGlue, sGlue, c, d, ?_⟩
+  intro gen n B δ hn hBc hBg hδ hsize W εCap hDCR
+  refine ⟨polynomiallyBounded_twoStageWrapperSteps (ovC.polynomiallyBounded_profile hBc)
+    (ovG.polynomiallyBounded_profile hBg), fun adv hA => ?_⟩
+  have hle : Encryption.advantage (gameOn (fnpValidClientSets fun _ => 1) (Paillier.keyGen gen)
+      (fnpWordClientMsg fun _ => 1) adv) n ≤ fnpConcreteClientError 1 (εCap n W) n :=
+    hconc hsize hDCR n B adv hA
+  have hcap : εCap n W = δ :=
+    ite_eq_left_iff.mpr fun h => absurd ⟨rfl, le_rfl, le_rfl, fun _ => le_rfl⟩ h
+  rw [hcap] at hle
+  have hε : 2 * (Probability.dyadicSize (1 + 1) : ℝ≥0) * δ ≤ 1 / 2 :=
+    (mul_le_mul_of_nonneg_left hδ zero_le).trans two_mul_dyadic_two_mul_inv24_le
+  have hpow : 20 * Probability.dyadicSize (1 + 1) < 2 ^ n :=
+    (Nat.mul_le_mul_left 20 (Probability.dyadicSize_le (1 + 1))).trans_lt
+      ((by decide : 20 * 6 < 2 ^ 7).trans_le (Nat.pow_le_pow_right (by decide) hn))
+  exact ⟨hle, hle.trans_lt (fnpConcreteClientError_lt_one_of_bounds hε hpow)⟩
+
+-- Negative capped-budget refutation witness for `fnpWordClient_indcpaControlWithin_paillier`: on
+-- the deterministic `hsize`-valid generator `pickGen` at `n = 7`, `fnpTotientCPAAdv` achieves
+-- advantage `1`, refuting any `WithinDCRControl` error surface capped at `1 / 24` on the
+-- polynomially bounded wrapper profile `W`.
+open scoped Classical in
+example :
+    ∃ (ovC ovG : SampleKeepStageOverhead) (kGlue sGlue c d : ℕ) (B : StageControlProfile),
       PolynomiallyBounded B.choose.profile ∧
       PolynomiallyBounded B.guess.profile ∧
-      (∀ m, WithinStageControl (encList encNat) m B (fnpTotientCPAAdv 5 7)) ∧
-      ∀ {ε : ℕ → StageControlProfile → ℝ≥0}, (ε 0 B < 1 ∨ ε 2 B < 1) →
-        ¬ Game.IndistinguishableWithin
-          (fun A m => ProbComp.eval (gameOn (fnpValidClientSets fun _ => 1)
-            Paillier.nativeKeyGen (fnpWordClientMsg fun _ => 1) A false m))
-          (fun A m => ProbComp.eval (gameOn (fnpValidClientSets fun _ => 1)
-            Paillier.nativeKeyGen (fnpWordClientMsg fun _ => 1) A true m))
-          (WithinStageControl (encList encNat)) ε := by
-  obtain ⟨B, hBc, hBg, hw⟩ := (isPPT_fnpTotientCPAAdv 5 7).exists_withinStageControl
-  refine ⟨B, hBc, hBg, hw, fun hε => ?_⟩
-  rcases hε with h0 | h2
-  · refine Game.IndistinguishableWithin.not_of_lt 0 B (fnpTotientCPAAdv 5 7) (hw 0) ?_
-    simpa only [Encryption.advantage] using
-      h0.trans_eq (advantage_nativeFNPWordClientGame_totientCPAAdv_lt_three (by decide : 0 < 3)
-        le_rfl).symm
-  · refine Game.IndistinguishableWithin.not_of_lt 2 B (fnpTotientCPAAdv 5 7) (hw 2) ?_
-    simpa only [Encryption.advantage] using
-      h2.trans_eq (advantage_nativeFNPWordClientGame_totientCPAAdv_lt_three (by decide : 2 < 3)
-        le_rfl).symm
+      let W := twoStageWrapperControlProfile kGlue sGlue c d
+        ⟨ovC.controlProfile B.choose, ovG.controlProfile B.guess⟩
+      let pickGen : ℕ → ProbComp Desc := fun k =>
+        pure (Paillier.balancedModulusSetup k).support_nonempty.some
+      let εCap : ℕ → ControlProfile → ℝ≥0 := fun k b =>
+        if k = 7 ∧ b.tapes ≤ W.tapes ∧ b.states ≤ W.states ∧
+            ∀ m, b.profile m ≤ W.profile m then (1 / 24 : ℝ≥0) else 1
+      (∀ k, ∀ desc ∈ (ProbComp.eval (pickGen k)).support, k ≤ desc.p.size ∧ k ≤ desc.q.size) ∧
+        PolynomiallyBounded W.profile ∧
+        ¬ Game.IndistinguishableWithin (dcrRealGame fun k => ProbComp.eval (pickGen k))
+          (dcrRandomGame fun k => ProbComp.eval (pickGen k)) Paillier.WithinDCRControl εCap := by
+  have hnX : ComputableInPolyTime (fun _ : ℕ => 1) encUnary encUnary := by realize_ppt
+  obtain ⟨ovC, ovG, kGlue, sGlue, c, d, hconc⟩ := fnpWordClient_indcpaControlWithin_paillier hnX
+  let d7 : Desc := (Paillier.balancedModulusSetup 7).support_nonempty.some
+  obtain ⟨B, hBc, hBg, hwB⟩ := (isPPT_fnpTotientCPAAdv d7.p d7.q).exists_withinStageControl
+  refine ⟨ovC, ovG, kGlue, sGlue, c, d, B, hBc, hBg, ?_⟩
+  intro W pickGen εCap
+  have hsize : ∀ k, ∀ desc ∈ (ProbComp.eval (pickGen k)).support,
+      k ≤ desc.p.size ∧ k ≤ desc.q.size := fun k desc hd => by
+    simp only [pickGen, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
+    subst hd
+    exact Paillier.mem_support_balancedModulusSetup_size k _
+      (Paillier.balancedModulusSetup k).support_nonempty.some_mem
+  refine ⟨hsize, polynomiallyBounded_twoStageWrapperSteps (ovC.polynomiallyBounded_profile hBc)
+    (ovG.polynomiallyBounded_profile hBg), fun hDCR => ?_⟩
+  have hle : Encryption.advantage (gameOn (fnpValidClientSets fun _ => 1) (Paillier.keyGen pickGen)
+      (fnpWordClientMsg fun _ => 1) (fnpTotientCPAAdv d7.p d7.q)) 7 ≤
+      fnpConcreteClientError 1 (εCap 7 W) 7 :=
+    hconc hsize hDCR 7 B (fnpTotientCPAAdv d7.p d7.q) (hwB 7)
+  have hcap : εCap 7 W = 1 / 24 :=
+    ite_eq_left_iff.mpr fun h => absurd ⟨rfl, le_rfl, le_rfl, fun _ => le_rfl⟩ h
+  rw [hcap] at hle
+  have hlt : Encryption.advantage (gameOn (fnpValidClientSets fun _ => 1) (Paillier.keyGen pickGen)
+      (fnpWordClientMsg fun _ => 1) (fnpTotientCPAAdv d7.p d7.q)) 7 < 1 :=
+    hle.trans_lt (fnpConcreteClientError_lt_one_of_bounds two_mul_dyadic_two_mul_inv24_le
+      ((Nat.mul_le_mul_left 20 (Probability.dyadicSize_le (1 + 1))).trans_lt (by decide)))
+  have hpk : (ProbComp.eval (Paillier.keyGen pickGen 7)).map Prod.fst =
+      PMF.pure (encNat d7.modulus) := by
+    simp [Paillier.keyGen, pickGen, d7, ProbComp.eval_pure]
+  rw [advantage_fnpWordClientGame_totientCPAAdv_eq_one d7 hpk le_rfl] at hlt
+  exact lt_irrefl 1 hlt
 
 end ConcreteTests

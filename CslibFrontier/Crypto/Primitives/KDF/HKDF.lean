@@ -14,10 +14,10 @@ public import CslibFrontier.Crypto.Primitives.KDF.ByteInterface
 public import Mathlib.Algebra.Order.Floor.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -820,20 +820,11 @@ private theorem run_iterate_expandOracleStep {valid : List Bool → Bool}
     have hlenNext : ((prf prk (st.prev ++ info ++ counterByteBits (st.ctr + 1))).take
         blockBits).length = blockBits := by
       rw [List.length_take, hlen _ hv0, Nat.min_self]
-    rw [OracleComp.iterate_succ_bind, ProbOracleComp.run_bind]
-    have hstep :
-        ProbOracleComp.run (expandOracleStep info blockBits st)
-          (fun req => pure (prfOracleOn valid prf prk req.2)) =
-        pure (expandBitsStep prf prk info blockBits st) := by
-      simp only [expandOracleStep, expandBitsStep, prfOracleOn, ProbOracleComp.run_bind,
-        ProbOracleComp.run_map, ProbOracleComp.run_query, ProbOracleComp.run_pure, map_pure,
-        pure_bind, ite_eq_left hv0]
-    rw [hstep, pure_bind, Function.iterate_succ_apply]
-    refine ih (expandBitsStep prf prk info blockBits st)
-      (Or.inr ⟨Nat.succ_pos _, hlenNext⟩) fun prev ctr hp hlo hhi => ?_
-    change st.ctr + 1 ≤ ctr at hlo
-    change ctr < st.ctr + 1 + m at hhi
-    exact hvalid prev ctr hp (by omega) (by omega)
+    rw [OracleComp.iterate_succ_bind, Function.iterate_succ_apply]
+    simp only [expandOracleStep, prfOracleOn, ite_eq_left hv0, rhl_inline]
+    refine ih ⟨st.ctr + 1, _, _⟩ (Or.inr ⟨Nat.succ_pos _, hlenNext⟩) fun prev ctr hp hlo hhi =>
+      hvalid prev ctr hp (Nat.le_of_succ_le hlo)
+        (hhi.trans_eq (Nat.succ_add_eq_add_succ st.ctr m))
 
 /-- Step 2 (real PRF world): whenever `sampleInfo` matches `(source n).map sideInfo` and every
 counter-feedback query is valid, `hkdfHybridGame` equals `prfRealGameOn` on `expandPRFReduction`. -/
@@ -851,13 +842,12 @@ theorem eval_prfRealGameOn_expandPRFReduction {S X : Type}
     ProbComp.eval
       (prfRealGameOn valid prf (expandPRFReduction sampleInfo ctxOf blocks outLen outBits D) n) =
       hkdfHybridGame source sideInfo prf ctxOf blocks outLen outBits D n := by
-  simp only [prfRealGameOn, expandPRFReduction, hkdfHybridGame, ProbComp.eval_bind,
-    BitString.eval_sampleList, ProbOracleComp.run_bind, ProbOracleComp.run_sample]
-  rw [PMF.bind_comm (source n)]
+  simp only [prfRealGameOn, expandPRFReduction, hkdfHybridGame, BitString.eval_sampleList,
+    hsample, rhl_inline]
+  rhl_swap right prk to_front
   apply PMF.bind_congr_on_support
   intro prk hprk
   have hprkLen : prk.length = n := BitString.length_of_mem_support_uniformList hprk
-  simp only [hsample, PMF.bind_map, Function.comp_def]
   apply PMF.bind_congr_on_support
   intro s hs
   have hx : sideInfo s ∈ (ProbComp.eval (sampleInfo n)).support := by
@@ -869,7 +859,7 @@ theorem eval_prfRealGameOn_expandPRFReduction {S X : Type}
     (fun q hq => by simpa [hprkLen] using hlength prk q (by simpa [hprkLen] using hq))
     (blocks n) ⟨0, [], []⟩ (Or.inl ⟨rfl, rfl⟩)
     (fun prev ctr hp _ hhi => hvalid (sideInfo s) hx prev ctr hp (by simpa using hhi))
-  simp [expandOraclePrefix, hkdfExpandBits, hrun]
+  simp only [expandOraclePrefix, hkdfExpandBits, hrun, rhl_inline]
 
 private theorem eval_runState_iterate_expandOracleStep_ideal
     (valid : List Bool → Bool) (info : List Bool) (blockBits : ℕ)
@@ -887,7 +877,8 @@ private theorem eval_runState_iterate_expandOracleStep_ideal
         (fun res => res.1.acc) =
     (BitString.uniformList (m * blockBits)).map (st.acc ++ ·) := by
   induction m generalizing st cache with
-  | zero => simp [ProbOracleComp.runState_pure]
+  | zero => simp only [OracleComp.iterate_zero, rhl_inline, Nat.zero_mul,
+      BitString.uniformList_zero, List.append_nil]
   | succ m ih =>
     let q := st.prev ++ info ++ counterByteBits (st.ctr + 1)
     have hv0 : valid (st.prev ++ info ++ counterByteBits (st.ctr + 1)) = true :=
@@ -896,13 +887,11 @@ private theorem eval_runState_iterate_expandOracleStep_ideal
       List.lookup_eq_none_iff.2 fun entry hentry =>
         bne_iff_ne.2 (hcache entry hentry (st.ctr + 1) (Nat.lt_succ_self _) (by omega)
           (st.prev ++ info)).symm
-    simp only [OracleComp.iterate_succ_bind, expandOracleStep, ProbOracleComp.runState_bind,
-      ProbOracleComp.runState_map, ProbOracleComp.runState_query, ProbOracleComp.runState_pure,
-      StateT.run_bind, StateT.run_map, StateT.run_pure, cachedRandomFunctionOracle, pmf_norm]
+    simp only [OracleComp.iterate_succ_bind, expandOracleStep, cachedRandomFunctionOracle,
+      rhl_inline]
     simp only [StateT.run, cachedSamplerOracle, ite_eq_left hv0, Cslib.memoize, hmiss,
-      BitString.eval_sampleList, pmf_norm]
-    rw [show (m + 1) * blockBits = blockBits + m * blockBits by rw [Nat.add_mul, Nat.one_mul,
-      Nat.add_comm], BitString.uniformList_add, PMF.map_bind]
+      BitString.eval_sampleList, rhl_inline]
+    simp only [Nat.succ_mul, Nat.add_comm (m * blockBits), BitString.uniformList_add, rhl_inline]
     apply PMF.bind_congr_on_support
     intro next hnext
     have hlen : next.length = blockBits := BitString.length_of_mem_support_uniformList hnext
@@ -916,7 +905,7 @@ private theorem eval_runState_iterate_expandOracleStep_ideal
         rcases List.mem_cons.mp hentry with rfl | hmem
         · exact append_counterByteBits_ne (by omega) (by omega) (by omega)
         · exact hcache entry hmem c (by omega) (by omega) u
-    simpa only [q, StateT.run, List.take_of_length_le hlen.le, pmf_norm, List.append_assoc]
+    simpa only [q, StateT.run, List.take_of_length_le hlen.le, rhl_inline, List.append_assoc]
       using hrec
 
 /-- Step 2 (ideal PRF world): because the RFC 5869 counter bytes `1..blocks n` (`blocks n ≤ 255`)
@@ -937,15 +926,9 @@ theorem eval_prfIdealGameOn_expandPRFReduction {S X : Type}
       (prfIdealGameOn valid outLen
         (expandPRFReduction sampleInfo ctxOf blocks outLen outBits D) n) =
       hkdfIdealGame source sideInfo outBits D n := by
-  have hlift {α : Type} (m : ProbComp α) (s : List (List Bool × List Bool)) :
-      ProbComp.eval ((StateT.lift m).run s) = (ProbComp.eval m).map (·, s) := by
-    simp [StateT.lift, StateT.run, PMF.map]
-  have hmapId {α : Type} (p : PMF α) : p.map (fun x => x) = p := PMF.map_id p
   rw [prfIdealGameOn, ← ProbOracleComp.runState]
-  simp only [expandPRFReduction, expandOraclePrefix, hkdfIdealGame,
-    KeyDerivation.idealGame, KeyDerivation.idealOutput, ProbOracleComp.runState_bind,
-    ProbOracleComp.runState_sample, ProbOracleComp.runState_pure, StateT.run_bind, StateT.run_pure,
-    hlift, hsample, pmf_norm, hmapId]
+  simp only [expandPRFReduction, expandOraclePrefix, hkdfIdealGame, KeyDerivation.idealGame,
+    KeyDerivation.idealOutput, hsample, rhl_inline, ← PMF.bind_pure_comp]
   apply PMF.bind_congr_on_support
   intro s hs
   have hx : sideInfo s ∈ (ProbComp.eval (sampleInfo n)).support := by
@@ -955,10 +938,8 @@ theorem eval_prfIdealGameOn_expandPRFReduction {S X : Type}
     (outLen n) (blocks n) ⟨0, [], []⟩ [] (by simpa using hblocks) (Or.inl ⟨rfl, rfl⟩)
     (fun prev ctr hp _ hhi => hvalid (sideInfo s) hx prev ctr hp (by simpa using hhi))
     (fun _ h => nomatch h)
-  have hcongr :=
+  simpa only [← BitString.uniformList_take houtBits, List.nil_append, rhl_inline] using
     congrArg (·.bind fun acc => ProbComp.eval (D n (sideInfo s) (acc.take (outBits n)))) hiter
-  rw [← BitString.uniformList_take houtBits]
-  simpa only [List.nil_append, PMF.bind_map, Function.comp_def] using hcongr
 
 /-- Single-session, fixed-length, non-adaptive hybrid `ℝ≥0` advantage step toward
 [Krawczyk2010], Section 5, Theorem 2 (not the full multi-session adaptive cited theorem, which

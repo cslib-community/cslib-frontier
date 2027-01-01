@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Complexity.Classes.NP.Projection
 import CslibFrontier.Computability.Complexity.Classes.Time.Subexp
 import CslibFrontier.Computability.Complexity.Problems.CircuitSAT
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue
+import CslibFrontier.Computability.Complexity.Problems.CircuitValue.BasisDeletion
 import CslibFrontier.Computability.Complexity.Problems.Permanent.ZeroOne
 import CslibFrontier.Computability.MCSP.NP
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
@@ -108,6 +109,25 @@ example :
   ⟨mem_CircuitValue.2 (by decide), fun h => absurd (mem_CircuitValue.1 h) (by decide),
     by decide⟩
 
+/-- Select the input directly, leaving one gate unused. For every choice of the
+two operations, the unused gate still matters, but its value does not. -/
+example (op ban : Op) (b : Bool) :
+    ({ arity := 1, input := fun _ => b,
+       circuit := ⟨.gate .empty ⟨op, fun _ => .input 0⟩, fun _ => .input 0⟩ } :
+        CircuitValueInstance) ∈ CircuitValueWithout ban ↔ b = true ∧ op ≠ ban := by
+  simp [CircuitValueWithout, Circuit.code, Line.code, Circuit.eval]
+
+/-- The assignment uses both bits but the circuit uses neither constant gate.
+Removing AND or NOT rules it out; removing OR still requires a true output. -/
+example :
+    let yes : CircuitValueInstance := ⟨2, andNot, ![true, false]⟩
+    yes ∈ CircuitValueWithout (.const true) ∧ yes ∈ CircuitValueWithout (.const false) ∧
+      yes ∉ CircuitValueWithout .and ∧ yes ∉ CircuitValueWithout .not ∧
+      yes ∈ CircuitValueWithout .or ∧
+      (⟨2, andNot, ![true, true]⟩ : CircuitValueInstance) ∉ CircuitValueWithout .or := by
+  simp only [CircuitValueWithout, Set.mem_ofPred_eq, mem_CircuitValue]
+  decide
+
 /-! ### Circuit satisfiability -/
 
 example : (⟨2, andNot⟩ : Σ n, Circuit signature n 1) ∈ CircuitSAT := ⟨![true, false], by decide⟩
@@ -181,6 +201,37 @@ example : [true, false] ∈ (GapMCSP (fun _ => 0) (fun _ => 0) fun _ => le_rfl).
   · revert hu; decide
   · have := hV []; revert this; cases b <;> decide
   · simp [certLength, MCSP.budget] at hu
+
+-- `MCSP.tableVerifier` enforces `T.length = 2 ^ n`, rejecting non-power-of-two bit lists (even when
+-- the `2 ^ n`-bit prefix matches a small circuit) and the empty bit list, while accepting valid
+-- power-of-two truth tables (`2 ^ 0 = 1` and `2 ^ 1 = 2`).
+example :
+    MCSP.tableVerifier (([false, false, true], 1), certificate 1 1 [(.const false, [])] 1) = false ∧
+      MCSP.tableVerifier (([], 1), certificate 0 1 [(.const false, [])] 0) = false ∧
+      MCSP.tableVerifier (([false], 1), certificate 0 1 [(.const false, [])] 0) = true ∧
+      MCSP.tableVerifier (([false, true], 0), certificate 1 0 [] 0) = true ∧
+      MCSP.checkCertificateOn [([false], false), ([true], true)] Prod.fst
+        (fun p out => out == p.2) 1 0 (certificate 1 0 [] 0) = true ∧
+      MCSP.checkCertificateOn [([false], false), ([true], false)] Prod.fst
+        (fun p out => out == p.2) 1 0 (certificate 1 0 [] 0) = false := by
+  decide
+
+-- Universal rejection of empty and non-power-of-two truth tables, and unconditional soundness of
+-- `MCSP.tableVerifier` on arbitrary bit lists.
+example (s : ℕ) (w : List Bool) : MCSP.tableVerifier (([], s), w) = false := by
+  simp [MCSP.tableVerifier]
+
+example (T : List Bool) (s : ℕ) (w : List Bool) (h : ∀ m, T.length ≠ 2 ^ m) :
+    MCSP.tableVerifier ((T, s), w) = false := by
+  simp [MCSP.tableVerifier, h (Nat.log 2 T.length)]
+
+example (T : List Bool) (s : ℕ) (w : List Bool) (h : MCSP.tableVerifier ((T, s), w) = true) :
+    ∃ m, T.length = 2 ^ m ∧
+      complexity interpretation (single (MCSP.tableFunction m T)) ≤ s := by
+  have hlen : T.length = 2 ^ Nat.log 2 T.length := by
+    simp only [MCSP.tableVerifier, Bool.and_eq_true, decide_eq_true_eq] at h
+    exact h.1
+  exact ⟨Nat.log 2 T.length, hlen, MCSP.complexity_le_of_tableVerifier hlen h⟩
 
 /-! ### Axioms -/
 

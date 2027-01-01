@@ -9,10 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
+public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Crypto.Game.AttackReplay
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
-import CslibFrontier.Crypto.Protocols.UC.MachineClosenessConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
@@ -29,7 +30,7 @@ step-level `CloseTo` transfers, and minimal-query sharpness separations built on
 ## Model and scope
 
 All bounds operate in `cslib-frontier`'s statistical, unbounded-local-computation, call-bounded,
-static-corruption, pull-only UC port model (#6043, #11047): `OracleComp.IsQueryBounded` /
+static-corruption, pull-only UC port model (#11047): `OracleComp.IsQueryBounded` /
 `Machine.IsBounded` / `ucWithinCalls` count both external oracle queries and private coin draws,
 whereas `ProbOracleComp.IsQueryBounded` counts external oracle queries only.
 
@@ -48,10 +49,15 @@ whereas `ProbOracleComp.IsQueryBounded` counts external oracle queries only.
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.Machine.isExtQueryBounded_liftRightProgram`,
+  `Cslib.Crypto.Protocols.UC.isExtQueryBounded_absorbHybrid`,
+  `Cslib.Crypto.Protocols.UC.isCostBounded_comp_run`,
+  `Cslib.Crypto.Protocols.UC.isCostBounded_liftSubNet_of_cost`,
+  `Cslib.Crypto.Protocols.UC.isExtQueryBounded_liftSubNet`,
+  `Cslib.Crypto.Protocols.UC.hybridSim_isExtQueryBounded`,
   `Cslib.Crypto.Protocols.UC.isQueryBounded_routedStep`,
   `Cslib.Crypto.Protocols.UC.isBounded_toProtocol`: pointwise query/call budgets for
-  `Machine.liftRightProgram`, `IdealFunctionality.routedStep`, and
-  `IdealFunctionality.toProtocol`.
+  `Machine.liftRightProgram`, `absorbHybrid`, `liftSubNet`, `hybridSim`,
+  `IdealFunctionality.routedStep`, and `IdealFunctionality.toProtocol`.
 * `Cslib.Crypto.Protocols.UC.corruptRouter_party_exact_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.UC.corruptRouter_party_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.UC.corruptRouter_net_exact_indistinguishableWithin`,
@@ -100,6 +106,105 @@ theorem Machine.isExtQueryBounded_liftRightProgram {ιL ιR : Type} (L : ιL →
   h.interpret fun
     | .inl _ => OracleComp.IsCostBounded.query _
     | .inr _ => OracleComp.IsCostBounded.query _
+
+/-- If a hybrid protocol makes at most `qρ` external calls per activation, then absorbing it into a
+`q`-query environment yields at most `max qρ 1 * q` external calls (forwarded subroutine-network
+queries cost `1`, so the bound specializes to `q` at `qρ = 1`). Private coins, including
+initialization, are not counted. -/
+theorem isExtQueryBounded_absorbHybrid
+    {ρ : HybridProtocol n In Out NetQ NetR SubIn SubOut} {κ qρ q : ℕ} {C : Finset (Fin n)}
+    (hρ : (ρ κ C).IsExtQueryBounded qρ)
+    {Z : Environment n In Out (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ))
+      (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR))} {z : List Bool}
+    (hq : ProbOracleComp.IsQueryBounded (Z κ z) q) :
+    ProbOracleComp.IsQueryBounded (absorbHybrid C ρ Z κ z) (max qρ 1 * q) := by
+  let P := hybridWrap (NQ := RoutedNetQ n SubIn NQ) (NR := RoutedNetR SubOut NR) (ρ κ C)
+  have hlift {β : Type} {p : ProbOracleComp (partySpec n SubIn SubOut) β}
+      (hp : ProbOracleComp.IsQueryBounded p qρ) : ProbOracleComp.IsQueryBounded
+        (liftParty (NetQ := RoutedNetQ n SubIn NQ) (NetR := RoutedNetR SubOut NR) p)
+        (max qρ 1) :=
+    (Machine.isExtQueryBounded_liftLeftProgram _ hp).mono (le_max_left qρ 1)
+  have hP : P.IsExtQueryBounded (max qρ 1) := by
+    rintro (p | oq | sq) s
+    · exact (hybridWrap_handle_inl _ p s).symm ▸ hlift (hρ (.inl p) s)
+    · exact (hybridWrap_handle_inr_inl _ oq s).symm ▸
+        (OracleComp.isCostBounded_map_iff _ _ _).mpr (hlift (hρ (.inr oq) s))
+    · exact (hybridWrap_handle_inr_inr _ sq s).symm ▸
+        (OracleComp.isCostBounded_map_iff _ _ _).mpr
+          ((ProbOracleComp.IsQueryBounded.query _).mono (le_max_right qρ 1))
+  have hM : (routeCorrupt C P).IsExtQueryBounded (max qρ 1) := by
+    rintro (⟨i, x⟩ | ⟨i, x⟩ | nq) s
+    · refine (routeCorrupt_handle_inl C P i x s).symm ▸ ?_
+      split_ifs
+      exacts [.pure _ _, hP (.inl (i, x)) s]
+    · refine (routeCorrupt_handle_inr_inl C P i x s).symm ▸ ?_
+      split_ifs
+      exacts [(OracleComp.isCostBounded_map_iff _ _ _).mpr (hP (.inl (i, x)) s), .pure _ _]
+    · exact (routeCorrupt_handle_inr_inr C P nq s).symm ▸
+        (OracleComp.isCostBounded_map_iff _ _ _).mpr (hP (.inr nq) s)
+  exact Machine.isExtQueryBounded_link hM hq
+
+/-- Running a stateful activation `p` against `M` and reassociating the resulting state pair (the
+activation body of `Machine.comp`) preserves any external-only weighted cost budget that charges
+private samples `0` and each query `q` of `S₁` by an upper bound `c₁ q` on `M.handle q` under
+`c₂`. -/
+theorem isCostBounded_comp_run {ι₁ ι₂ : Type} {S₁ : ι₁ → Type} {S₂ : ι₂ → Type}
+    {σ₁ : Type} {c₁ : ι₁ → ℕ} {c₂ : ι₂ → ℕ} {b : ℕ} {M : Machine S₂ S₁}
+    (hM : ∀ q s, OracleComp.IsCostBounded (Sum.elim (fun _ => 0) c₂) ((M.handle q).run s) (c₁ q))
+    {p : ProbOracleComp S₁ (α × σ₁)}
+    (hp : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) c₁) p b) (s₂ : M.State) :
+    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) c₂)
+      (Equiv.prodAssoc α σ₁ M.State <$> M.runFrom p s₂) b :=
+  (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsCostBounded.run_interpret hM hp s₂)
+
+/-- Lifting a subroutine-network program through `liftSubNet` preserves any external-only weighted
+cost budget whenever each lifted query `.inr (.inr q)` costs at most `c₁ q` under `c₂` (private
+samples cost `0` on both sides). -/
+theorem isCostBounded_liftSubNet_of_cost
+    {c₁ : RoutedNetQ n SubIn NQ → ℕ} {c₂ : RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ) → ℕ}
+    (hc : ∀ q, c₂ (.inr (.inr q)) ≤ c₁ q)
+    {program : ProbOracleComp (netSpec (RoutedNetQ n SubIn NQ) (RoutedNetR SubOut NR)) α}
+    {b : ℕ} (h : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) c₁) program b) :
+    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) c₂)
+      (liftSubNet (n := n) (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) program) b :=
+  h.interpret fun
+    | .inl k => OracleComp.IsCostBounded.query (Sum.inl k)
+    | .inr q => (OracleComp.isCostBounded_map_iff _ _ _).mpr
+        ((ProbOracleComp.isCostBounded_query c₂ (Sum.inr (Sum.inr q))).mono (hc q))
+
+/-- Lifting a subroutine-network program through `liftSubNet` preserves its external-only
+`ProbOracleComp.IsQueryBounded` query budget with zero overhead. -/
+theorem isExtQueryBounded_liftSubNet
+    {program : ProbOracleComp (netSpec (RoutedNetQ n SubIn NQ) (RoutedNetR SubOut NR)) α}
+    {t : ℕ} (h : ProbOracleComp.IsQueryBounded program t) :
+    ProbOracleComp.IsQueryBounded
+      (liftSubNet (n := n) (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) program) t :=
+  isCostBounded_liftSubNet_of_cost (fun _ => le_rfl) h
+
+/-- Wrapping a subroutine simulator `S` in `hybridSim` preserves external-only query bounds up to
+`max tS 1` (forwarded outer-party and outer-network queries each issue `1` external query). -/
+theorem hybridSim_isExtQueryBounded {NQ₁ NR₁ NQ₂ NR₂ : Type}
+    {S : Adversary n (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁)
+      (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂)}
+    {κ tS : ℕ} {C : Finset (Fin n)} (hS : (S κ C).IsExtQueryBounded tS) :
+    (hybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) S κ C).IsExtQueryBounded
+      (max tS 1) := by
+  intro q s
+  match q with
+  | .inl _ | .inr (.inl _) =>
+    dsimp only [hybridSim, hybridSimMachine, StateT.run, StateT.lift, queryNet]
+    simp only [bind_pure_comp, Functor.map_map]
+    refine ((OracleComp.isCostBounded_map_iff _ _ _).mpr ?_).mono (le_max_right tS 1)
+    exact OracleComp.IsCostBounded.query (Sum.inr _)
+  | .inr (.inr q) =>
+    let sS : (S κ C).State := s
+    let f : RoutedNetR SubOut NR₁ → RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₁) :=
+      fun r => Sum.inr (Sum.inr r)
+    change ProbOracleComp.IsQueryBounded (liftSubNet ((f <$> (S κ C).handle q).run sS)) (max tS 1)
+    have hinner : ((f <$> (S κ C).handle q).run sS).IsQueryBounded tS := by
+      rw [StateT.run_map]
+      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (hS q sS)
+    exact (isExtQueryBounded_liftSubNet hinner).mono (le_max_left tS 1)
 
 /-- Total coin-draw budget for `IdealFunctionality.routedStep G C`: `t` whenever `G.onInput` (on
 corrupted parties `i ∈ C`) and `G.onBackdoor` make at most `t` draws per activation. -/
@@ -807,28 +912,6 @@ theorem isQueryBounded_batchQueryDist {qs : List Unit} (hne : qs ≠ []) :
     ((isQueryBounded_queryNetAll (R := Bool) qs.tail).bind fun _ =>
       OracleComp.IsCostBounded.query (cost := fun _ => 1) _)
 
-private theorem eval_thresholdNetProto_batchQueryDist {qs : List Unit} (hne : qs ≠ []) (κ : ℕ)
-    (C : Finset (Fin 1)) :
-    ((thresholdNetProto qs.length κ C).run (batchQueryDist qs)).eval = PMF.pure true := by
-  let M : Machine OracleSpec.empty (protocolSpec 1 Unit Bool Unit Bool) :=
-    { State := ℕ, init := pure 0
-      handle | .inl _ => fun s => pure (none, s)
-             | .inr _ => fun s => pure (decide (qs.length ≤ s + 1), s + 1) }
-  have hbatch : M.runFrom (liftNet (queryNetAll (R := Bool) qs.tail)) 0 =
-      pure ((), qs.tail.length) :=
-    (runFrom_liftNet_queryNetAll M
-      (fun _ s => (decide (qs.length ≤ s + 1), s + 1)) (fun _ _ => rfl) qs.tail 0).trans <|
-      congrArg (fun k => pure ((), k)) (by
-        rw [← List.foldl_map (f := fun _ => (1 : ℕ)) (g := (· + ·))]
-        simp [← List.sum_eq_foldl])
-  have hlen : qs.length ≤ qs.tail.length + 1 := by
-    cases qs <;> simp_all
-  change (M.run (batchQueryDist qs)).eval = PMF.pure true
-  rw [Machine.eval_run_eq_bind_closeEval]
-  uc_norm [show M.init = pure 0 from rfl]
-  rw [batchQueryDist, runFrom_liftNet_bind_of_pure M _ hbatch]
-  uc_norm [M, liftNet, queryNet, StateT.run, decide_eq_true hlen]
-
 /-- **`queryNetAll` batching `= 1` separation:** at `k = qs.length` (`qs ≠ []`), `batchQueryDist
 qs` (`qs.length` queries) separates `zeroNetProto` and `thresholdNetProto qs.length` with exact
 `Game.advantage = 1`. -/
@@ -837,13 +920,29 @@ theorem advantage_batchQueryDist_eq_one {qs : List Unit} (hne : qs ≠ []) (κ :
     Game.advantage
       ((zeroNetProto κ C).run (batchQueryDist qs)).eval
       ((thresholdNetProto qs.length κ C).run (batchQueryDist qs)).eval = 1 := by
-  have hzero : ((zeroNetProto κ C).run (batchQueryDist qs)).eval = PMF.pure false := by
-    have hinit : (zeroNetProto κ C).init = pure () := rfl
-    rw [Machine.eval_run_eq_bind_closeEval]
-    uc_norm [hinit, batchQueryDist, liftNet, queryNet, zeroNetProto, StateT.run]
-    exact PMF.bind_const _ _
-  rw [hzero, eval_thresholdNetProto_batchQueryDist hne κ C]
-  simp [Game.advantage, Game.succProbability]
+  refine Game.advantage_eq_one_of_support Bool.false_ne_true (fun b hb => ?_) (fun b hb => ?_)
+  · rw [Machine.eval_run_eq_bind_closeEval] at hb
+    uc_norm [show (zeroNetProto κ C).init = pure () from rfl, batchQueryDist, liftNet, queryNet,
+      zeroNetProto, StateT.run] at hb
+    simpa using hb
+  · let M : Machine OracleSpec.empty (protocolSpec 1 Unit Bool Unit Bool) :=
+      { State := ℕ, init := pure 0
+        handle | .inl _ => fun s => pure (none, s)
+               | .inr _ => fun s => pure (decide (qs.length ≤ s + 1), s + 1) }
+    have hbatch : M.runFrom (liftNet (queryNetAll (R := Bool) qs.tail)) 0 =
+        pure ((), qs.tail.length) :=
+      (runFrom_liftNet_queryNetAll M
+        (fun _ s => (decide (qs.length ≤ s + 1), s + 1)) (fun _ _ => rfl) qs.tail 0).trans <|
+        congrArg (fun k => pure ((), k)) (by
+          rw [← List.foldl_map (f := fun _ => (1 : ℕ)) (g := (· + ·))]
+          simp [← List.sum_eq_foldl])
+    have hlen : qs.length ≤ qs.tail.length + 1 := by cases qs <;> simp_all
+    change b ∈ (M.run (batchQueryDist qs)).eval.support at hb
+    rw [Machine.eval_run_eq_bind_closeEval] at hb
+    uc_norm [show M.init = pure 0 from rfl] at hb
+    rw [batchQueryDist, runFrom_liftNet_bind_of_pure M _ hbatch] at hb
+    uc_norm [M, liftNet, queryNet, StateT.run, decide_eq_true hlen] at hb
+    simpa using hb
 
 /-- Stateless `2`-party ideal functionality returning `some false` on every party input. -/
 @[expose] def zeroIdealFunc : IdealFunctionality 2 Unit Bool Unit Unit where
@@ -860,18 +959,6 @@ party `1`. -/
   onInput i _ := pure (some (decide (i = 0)))
   onBackdoor _ := pure ()
 
-private theorem advantage_party0_eq_one_of_eval {C : Finset (Fin 2)} (κ : ℕ)
-    (prog : ProbOracleComp (protocolSpec 2 Unit Bool (RoutedNetQ 2 Unit Unit)
-      (RoutedNetR Bool Unit)) Bool)
-    (heval : ∀ (F : IdealFunctionality 2 Unit Bool Unit Unit) (s0 : F.State),
-      F.init κ C = pure s0 → ∀ b, (F.onInput 0 ()).run s0 = pure (some b, s0) →
-        ((corruptRouter C (F.toProtocol κ C)).run prog).eval = PMF.pure b) :
-    Game.advantage
-      ((corruptRouter C (zeroIdealFunc.toProtocol κ C)).run prog).eval
-      ((corruptRouter C (partyZeroBitFunc.toProtocol κ C)).run prog).eval = 1 := by
-  rw [heval zeroIdealFunc () rfl false rfl, heval partyZeroBitFunc () rfl true rfl]
-  simp [Game.advantage, Game.succProbability]
-
 /-- **Corrupt-routing `= 1` separation on the adversary-routed net port:** when `0 ∈ C`, `1` query
 `.inl (0, ())` on `liftNet` distinguishes `zeroIdealFunc` from `partyZeroBitFunc` with exact
 `Game.advantage = 1` (whereas when `0 ∉ C`, they are `0`-error indistinguishable on the entire
@@ -885,13 +972,13 @@ theorem advantage_party0_mem_eq_one {C : Finset (Fin 2)} (hC : (0 : Fin 2) ∈ C
         return match r with | .inl (some b) => b | _ => false)
     Game.advantage
       ((corruptRouter C (zeroIdealFunc.toProtocol κ C)).run prog).eval
-      ((corruptRouter C (partyZeroBitFunc.toProtocol κ C)).run prog).eval = 1 :=
-  advantage_party0_eq_one_of_eval κ _ fun F s0 hs b hres => by
-    rw [Machine.eval_run_eq_bind_closeEval]
-    uc_norm! [show (corruptRouter C (F.toProtocol κ C)).init = pure s0 from hs, liftNet, queryNet,
-      corruptRouter_handle_inr_inl_of_mem C _ hC,
-      show (((F.toProtocol κ C).handle (.inl (0, ()))).run s0) =
-        ProbOracleComp.sample (pure (some b, s0)) from congrArg ProbOracleComp.sample hres]
+      ((corruptRouter C (partyZeroBitFunc.toProtocol κ C)).run prog).eval = 1 := by
+  refine Game.advantage_eq_one_of_support Bool.false_ne_true ?_ ?_ <;>
+  · intro b hb
+    rw [Machine.eval_run_eq_bind_closeEval] at hb
+    uc_norm! [corruptRouter, routeNet, IdealFunctionality.toProtocol, zeroIdealFunc,
+      partyZeroBitFunc, liftNet, queryNet, hC, ↓reduceIte] at hb
+    simpa [StateT.run, Machine.closeEval_pure] using hb
 
 /-- **Honest-party `= 1` separation on `corruptRouter`:** when `0 ∉ C`, `1` query `queryParty 0
 ()` separates `zeroIdealFunc` from `partyZeroBitFunc` with exact `Game.advantage = 1` (whereas when
@@ -902,13 +989,13 @@ theorem advantage_party0_notMem_eq_one {C : Finset (Fin 2)} (hC : (0 : Fin 2) �
       queryParty 0 () >>= fun r => pure (r.getD false)
     Game.advantage
       ((corruptRouter C (zeroIdealFunc.toProtocol κ C)).run prog).eval
-      ((corruptRouter C (partyZeroBitFunc.toProtocol κ C)).run prog).eval = 1 :=
-  advantage_party0_eq_one_of_eval κ _ fun F s0 hs b hres => by
-    rw [Machine.eval_run_eq_bind_closeEval]
-    uc_norm! [show (corruptRouter C (F.toProtocol κ C)).init = pure s0 from hs, queryParty,
-      corruptRouter_handle_inl_of_notMem C _ hC,
-      show (((F.toProtocol κ C).handle (.inl (0, ()))).run s0) =
-        ProbOracleComp.sample (pure (some b, s0)) from congrArg ProbOracleComp.sample hres]
+      ((corruptRouter C (partyZeroBitFunc.toProtocol κ C)).run prog).eval = 1 := by
+  refine Game.advantage_eq_one_of_support Bool.false_ne_true ?_ ?_ <;>
+  · intro b hb
+    rw [Machine.eval_run_eq_bind_closeEval] at hb
+    uc_norm! [corruptRouter, IdealFunctionality.toProtocol, zeroIdealFunc, partyZeroBitFunc,
+      queryParty, hC, ↓reduceIte] at hb
+    simpa [StateT.run, Machine.closeEval_pure] using hb
 
 end Sharpness
 

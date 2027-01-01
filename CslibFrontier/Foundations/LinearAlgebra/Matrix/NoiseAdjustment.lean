@@ -72,7 +72,7 @@ tracked in #16720):
   specialization, and uniqueness of the symmetric first-order operator `Θ`.
 * `Matrix.unitSum_comm`, `Matrix.dotProduct_unitSum_self_le`, `Matrix.quad_unitSum`,
   `Matrix.isSymm_symmEstimator`, `Matrix.quad_symmEstimator_unitSum`,
-  `Matrix.abs_entry_le_of_quad_unitSum`, `Matrix.abs_quad_le_of_abs_entry`,
+  `Matrix.abs_entry_le_of_quad_unitSum`,
   `Matrix.HasFirstOrderExpansion.opNorm_symmEstimator_sub_le`: coordinate-pair polarization
   identity, entrywise-to-quadratic bounds, and finite-difference operator-norm recovery step.
 * `Matrix.IsSymm.smul_one_le_of_opNorm_sub_le`,
@@ -275,7 +275,7 @@ theorem HasFirstOrderExpansion.opNorm_symmEstimator_sub_le {ι : Type*} [Fintype
   have hquad (i j : ι) (hij : i ≤ j) :
       |unitSum i j ⬝ᵥ ((Θhat - Θ) *ᵥ unitSum i j)| ≤ 4 * C * δ + 4 * ε / δ := by
     have hC : 0 ≤ C := @HasFirstOrderExpansion.nonneg_const _ _ ⟨i⟩ _ _ _ hB
-    rw [sub_mulVec, dotProduct_sub, quad_symmEstimator_unitSum _ hij, div_sub' hδ.ne',
+    rw [sub_mulVec, dotProduct_sub, quad_symmEstimator_unitSum _ hij, div_sub hδ.ne',
       abs_div, abs_of_pos hδ]
     have hCsq : C * (δ * (unitSum i j ⬝ᵥ unitSum i j)) ^ 2 ≤ C * (δ * 2) ^ 2 :=
       mul_le_mul_of_nonneg_left (pow_le_pow_left₀
@@ -300,16 +300,6 @@ end FirstOrderRecovery
 /-! ### 2. Spectral Definiteness, Flat-Direction Existence, and Noise-Step Drift -/
 
 section SpectralAndFlat
-
-/-- Entrywise bound to quadratic-form bound: if `|E i j| ≤ b` for all `i, j`, then
-`|z ⬝ᵥ (E *ᵥ z)| ≤ |ι| * b * (z ⬝ᵥ z)`. -/
-theorem abs_quad_le_of_abs_entry {ι : Type*} [Fintype ι]
-    {E : Matrix ι ι ℝ} {b : ℝ} (h : ∀ i j : ι, |E i j| ≤ b) (z : ι → ℝ) :
-    |z ⬝ᵥ (E *ᵥ z)| ≤ (Fintype.card ι : ℝ) * b * (z ⬝ᵥ z) :=
-  open scoped Classical in
-  (abs_quad_le_opNorm_mul_dotProduct E z).trans
-    (mul_le_mul_of_nonneg_right (opNorm_toEuclideanCLM_le_of_abs_entry h)
-      (Finset.sum_nonneg fun _ _ => mul_self_nonneg _))
 
 /-- Extract the Rayleigh-quotient lower bound `α * (z ⬝ᵥ z) ≤ z ⬝ᵥ (M *ᵥ z)` from `α • 1 ≤ M`. -/
 private theorem smul_dotProduct_le_of_smul_one_le {ι : Type*} [Fintype ι] [DecidableEq ι]

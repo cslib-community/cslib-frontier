@@ -141,6 +141,7 @@ private theorem inv_party_bank_update {n : ℕ} {κ c : ℕ} {C : Finset (Fin n)
     (hcap : bk'.cap = (sF.bank i).cap) (hcomDel : bk'.comDelivered = (sF.bank i).comDelivered)
     (hopDel : bk'.openDelivered = (sF.bank i).openDelivered)
     (hab : bk'.aborted = (sF.bank i).aborted)
+    (hcanAb : bk'.canAbort = (sF.bank i).canAbort)
     (hidealOpen : ∀ ids v, bk'.opened ids = some v →
       bk'.allCommitted ids = true ∧ v = xorBits bk'.bits ids)
     (hidealComDel : ∀ r id, bk'.comDelivered (id, r) = true → (bk'.bits id).isSome = true)
@@ -156,6 +157,7 @@ private theorem inv_party_bank_update {n : ℕ} {κ c : ℕ} {C : Finset (Fin n)
     MultiHComInv κ c C s { bank := Function.update sF.bank i bk' } :=
   { hInv with
     capF := fun j => by grind [Function.update_apply, hInv.capF]
+    canAbortF := fun j => by grind [Function.update_apply, hInv.canAbortF]
     idealOpen := fun j ids v hv => by grind [Function.update_apply, hInv.idealOpen]
     idealComDel := fun j r id hc => by grind [Function.update_apply, hInv.idealComDel]
     idealOpenDel := fun j r ids ho => by grind [Function.update_apply, hInv.idealOpenDel]
@@ -293,7 +295,7 @@ private theorem closeTo_step_party_honest_bank_upd {n : ℕ} {β : Type} (cap : 
     let ⟨b, hb⟩ := Option.isSome_iff_exists.mp hs
     Option.isSome_iff_exists.mpr ⟨b, h a b hb⟩
   closeTo_step_party_honest cap κ C hi x (sF' := ⟨Function.update sF.bank i bk'⟩) (r := none)
-    (inv_party_bank_update hInv hi rfl rfl rfl rfl hidealOpen
+    (inv_party_bank_update hInv hi rfl rfl rfl rfl rfl hidealOpen
       (fun r id hc => isSomeMono hbitsMono (hInv.idealComDel i r id hc))
       (fun r ids ho => isSomeMono hopMono (hInv.idealOpenDel i r ids ho))
       (fun id hdc =>
@@ -428,8 +430,9 @@ theorem stepSender_preserves_bank (bk : HComState) (x : HComInput) :
       ∀ sl, bk'.comDelivered sl = true → (bk'.bits sl).isSome = true) ∧
     ((∀ ids, bk.openDelivered ids = true → (bk.opened ids).isSome = true) →
       ∀ ids, bk'.openDelivered ids = true → (bk'.opened ids).isSome = true) := by
+  refine ⟨HComState.stepSender_cap bk x, ?_⟩
   cases x with
-  | queryCommit _ | queryOpen _ => exact ⟨rfl, fun _ _ h => h, id, id, id⟩
+  | queryCommit _ | queryOpen _ => exact ⟨fun _ _ h => h, id, id, id⟩
   | commit sl b =>
     dsimp only [HComState.stepSender]
     split_ifs with hc
@@ -440,18 +443,18 @@ theorem stepSender_preserves_bank (bk : HComState) (x : HComInput) :
         · subst he
           simp [hb] at hnb
         · simp [he, hb]
-      exact ⟨rfl, hmono, fun hop slots v hv =>
+      exact ⟨hmono, fun hop slots v hv =>
           have h0 := hop slots v hv
           ⟨allCommitted_update_of_allCommitted h0.1,
             by simpa [xorBits_update_of_allCommitted h0.1 hnb] using h0.2⟩,
         fun hcd sl' hc' => by
           rcases Option.isSome_iff_exists.mp (hcd sl' hc') with ⟨b', hb'⟩
           simp [hmono sl' b' hb'], id⟩
-    · exact ⟨rfl, fun _ _ h => h, id, id, id⟩
+    · exact ⟨fun _ _ h => h, id, id, id⟩
   | openLin ids0 =>
     dsimp only [HComState.stepSender]
     split_ifs with hc
-    · exact ⟨rfl, fun _ _ h => h,
+    · exact ⟨fun _ _ h => h,
         fun hop slots v hv => by
           by_cases h : slots = ids0
           · subst h
@@ -461,7 +464,7 @@ theorem stepSender_preserves_bank (bk : HComState) (x : HComInput) :
           by_cases h : ids' = ids0
           · simp [h]
           · simp [h, hod ids' ho']⟩
-    · exact ⟨rfl, fun _ _ h => h, id, id, id⟩
+    · exact ⟨fun _ _ h => h, id, id, id⟩
 
 private theorem stepBackdoor_preserves_del (bk : HComState) (cmd : HComBackdoor) :
     let bk' := (bk.stepBackdoor cmd).2

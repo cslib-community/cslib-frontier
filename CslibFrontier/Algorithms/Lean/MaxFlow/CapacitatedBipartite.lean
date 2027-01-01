@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.MaxFlow.Basic
 public import Mathlib.Data.Fintype.Sum
+import CslibFrontier.Foundations.Combinatorics.WeightedCut
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -133,21 +134,8 @@ total flow leaving `.source` into left vertices. -/
 theorem capacitatedBipartiteFlow_value_eq_sum_left
     (f : (capacitatedBipartiteNetwork G capL capR).Flow) :
     f.value = ∑ u : L, (f .source (.left u) : ℤ) := by
-  unfold Network.Flow.value Network.Flow.netOut
-  change (∑ y : BipartiteVertex L R, (f .source y : ℤ)) -
-      (∑ x : BipartiteVertex L R, (f x .source : ℤ)) = _
-  have hin : (∑ x : BipartiteVertex L R, (f x .source : ℤ)) = 0 :=
-    Finset.sum_eq_zero fun x _ => by
-      have h := f.le_cap x .source
-      cases x <;> simp only [capacitatedBipartiteNetwork] at h <;> omega
-  have hout : (∑ y : BipartiteVertex L R, f .source y) = ∑ u : L, f .source (.left u) := by
-    rw [sum_bipartiteVertex]
-    have hs : f .source .source = 0 := Nat.eq_zero_of_le_zero (f.le_cap .source .source)
-    have ht : f .source .sink = 0 := Nat.eq_zero_of_le_zero (f.le_cap .source .sink)
-    have hr : (∑ v : R, f .source (.right v)) = 0 :=
-      Finset.sum_eq_zero fun v _ => Nat.eq_zero_of_le_zero (f.le_cap .source (.right v))
-    omega
-  rw [hin, sub_zero, ← Nat.cast_sum, hout, Nat.cast_sum]
+  rw [Network.Flow.value, Network.Flow.netOut_eq_sum_sub]
+  simp [sum_bipartiteVertex, f.eq_zero_of_cap_eq_zero, capacitatedBipartiteNetwork.eq_def]
 
 /-- Conservation at a left vertex `.left u`: total flow leaving `.left u` into right vertices
 equals the flow entering `.left u` from `.source`. -/
@@ -156,17 +144,8 @@ theorem capacitatedBipartiteFlow_left_conserve
     (∑ v : R, f (.left u) (.right v)) = f .source (.left u) := by
   have hcons := f.conserve (.left u) (by simp [capacitatedBipartiteNetwork])
     (by simp [capacitatedBipartiteNetwork])
-  rw [sum_bipartiteVertex, sum_bipartiteVertex] at hcons
-  have h_out_s : f (.left u) .source = 0 := Nat.eq_zero_of_le_zero (f.le_cap (.left u) .source)
-  have h_out_t : f (.left u) .sink = 0 := Nat.eq_zero_of_le_zero (f.le_cap (.left u) .sink)
-  have h_out_l : (∑ u' : L, f (.left u) (.left u')) = 0 :=
-    Finset.sum_eq_zero fun u' _ => Nat.eq_zero_of_le_zero (f.le_cap (.left u) (.left u'))
-  have h_in_t : f .sink (.left u) = 0 := Nat.eq_zero_of_le_zero (f.le_cap .sink (.left u))
-  have h_in_l : (∑ u' : L, f (.left u') (.left u)) = 0 :=
-    Finset.sum_eq_zero fun u' _ => Nat.eq_zero_of_le_zero (f.le_cap (.left u') (.left u))
-  have h_in_r : (∑ v : R, f (.right v) (.left u)) = 0 :=
-    Finset.sum_eq_zero fun v _ => Nat.eq_zero_of_le_zero (f.le_cap (.right v) (.left u))
-  omega
+  simpa [sum_bipartiteVertex, f.eq_zero_of_cap_eq_zero, capacitatedBipartiteNetwork.eq_def]
+    using hcons.symm
 
 /-- Conservation at a right vertex `.right v`: total flow entering `.right v` from left vertices
 equals the flow leaving `.right v` into `.sink`. -/
@@ -175,17 +154,8 @@ theorem capacitatedBipartiteFlow_right_conserve
     (∑ u : L, f (.left u) (.right v)) = f (.right v) .sink := by
   have hcons := f.conserve (.right v) (by simp [capacitatedBipartiteNetwork])
     (by simp [capacitatedBipartiteNetwork])
-  rw [sum_bipartiteVertex, sum_bipartiteVertex] at hcons
-  have h_out_s : f (.right v) .source = 0 := Nat.eq_zero_of_le_zero (f.le_cap (.right v) .source)
-  have h_out_l : (∑ u : L, f (.right v) (.left u)) = 0 :=
-    Finset.sum_eq_zero fun u _ => Nat.eq_zero_of_le_zero (f.le_cap (.right v) (.left u))
-  have h_out_r : (∑ v' : R, f (.right v) (.right v')) = 0 :=
-    Finset.sum_eq_zero fun v' _ => Nat.eq_zero_of_le_zero (f.le_cap (.right v) (.right v'))
-  have h_in_s : f .source (.right v) = 0 := Nat.eq_zero_of_le_zero (f.le_cap .source (.right v))
-  have h_in_t : f .sink (.right v) = 0 := Nat.eq_zero_of_le_zero (f.le_cap .sink (.right v))
-  have h_in_r : (∑ v' : R, f (.right v') (.right v)) = 0 :=
-    Finset.sum_eq_zero fun v' _ => Nat.eq_zero_of_le_zero (f.le_cap (.right v') (.right v))
-  omega
+  simpa [sum_bipartiteVertex, f.eq_zero_of_cap_eq_zero, capacitatedBipartiteNetwork.eq_def]
+    using hcons
 
 /-- The net value of any feasible flow on `capacitatedBipartiteNetwork G capL capR` equals the
 total flow entering `.sink` from right vertices. -/
@@ -213,17 +183,8 @@ theorem capacitatedBipartiteNetwork_cutCapacity_eq [DecidableEq L] [DecidableEq 
         (∑ v : R, if .right v ∈ S then capR v else 0) := by
   have hs : BipartiteVertex.source ∈ S := hS.1
   have ht : BipartiteVertex.sink ∉ S := hS.2
-  have hexpand :
-      (capacitatedBipartiteNetwork G capL capR).cutCapacity S =
-        ∑ x : BipartiteVertex L R, ∑ y : BipartiteVertex L R,
-          if x ∈ S ∧ y ∉ S then (capacitatedBipartiteNetwork G capL capR).cap x y else 0 := by
-    conv_lhs => rw [Network.cutCapacity, ← Finset.univ_inter S, ← Finset.sum_ite_mem]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    by_cases hx : x ∈ S
-    · simp only [hx, true_and, ↓reduceIte, Finset.sdiff_eq_filter, Finset.sum_filter,
-        Finset.univ_inter]
-    · simp [hx]
-  rw [hexpand, sum_bipartiteVertex]
+  change Cslib.WeightedCut.cutWeight (capacitatedBipartiteNetwork G capL capR).cap S = _
+  rw [Cslib.WeightedCut.cutWeight_eq_sum_ite, sum_bipartiteVertex]
   simp only [sum_bipartiteVertex, capacitatedBipartiteNetwork, hs, ht, true_and,
     not_false_eq_true, and_true, ite_self, Finset.sum_const_zero, add_zero, zero_add,
     ← ite_and, and_assoc]

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 public import Mathlib.InformationTheory.KullbackLeibler.KLFun
 import CslibFrontier.Foundations.Combinatorics.BinomialTail
 import CslibFrontier.Foundations.Probability.BinaryEntropy
@@ -32,11 +33,16 @@ there, so Jensen's inequality is stated for pairs with `q = p` wherever `p ∈ {
 * `Cslib.Probability.binaryKL_nonneg`, `Cslib.Probability.binaryKL_self`: nonnegativity and
   vanishing on the diagonal.
 * `Cslib.Probability.binaryKL_eq_mul_log`: the closed form for `p ∈ (0, 1)`.
+* `Cslib.Probability.binaryKL_complement`: symmetry under exchanging the two outcomes.
 * `Cslib.Probability.hasDerivAt_binaryKL_left`: the `q`-derivative on `(0, 1)`.
+* `Cslib.Probability.binaryKL_tangent_lt`: strict convexity in tangent form.
 * `Cslib.Probability.convexOn_binaryKL`, `Cslib.Probability.convexOn_exp_mul_binaryKL`: for fixed
   `p ∈ [0, 1]`, `binaryKL · p` and `exp (t binaryKL · p)` with `t ≥ 0` are convex on `[0, 1]`.
 * `Cslib.Probability.choose_mul_pow_mul_exp_binaryKL_le_one`: a binomial probability is at most
   `exp (-m binaryKL (k / m) p)`.
+* `Cslib.Probability.sum_filter_le_choose_mul_pow_le_exp_binaryKL`,
+  `Cslib.Probability.sum_filter_le_choose_mul_pow_le_exp_binaryKL'`: the binomial lower and
+  upper tails are at most `exp (-n binaryKL θ p)` [Roth2006], Lemma 4.13.
 * `Cslib.Probability.mul_klFun_integral_div_integral_le`: the log-sum inequality in integral form.
 * `Cslib.Probability.binaryKL_integral_le_integral`: Jensen's inequality for `binaryKL`.
 * `Cslib.Probability.two_mul_sq_le_binaryKL`: Bernoulli Pinsker inequality
@@ -52,6 +58,7 @@ there, so Jensen's inequality is stated for pairs with `q = p` wherever `p ∈ {
 ## References
 
 * [T. M. Cover, J. A. Thomas, *Elements of Information Theory*][CoverThomas2006]
+* [R. M. Roth, *Introduction to Coding Theory*][Roth2006], §4.6
 * [I. O. Tolstikhin, Y. Seldin, *PAC-Bayes-Empirical-Bernstein Inequality*][TolstikhinSeldin2013]
   (locator unverified)
 -/
@@ -97,6 +104,22 @@ theorem binaryKL_eq_mul_log {q p : ℝ} (hp0 : 0 < p) (hp1 : p < 1) :
   have : 1 - p ≠ 0 := (sub_pos.2 hp1).ne'
   rw [binaryKL_def, klFun_apply, klFun_apply]
   field_simp
+  ring
+
+/-- Exchanging the two outcomes in both parameters leaves the relative entropy unchanged. -/
+theorem binaryKL_complement (q p : ℝ) : binaryKL (1 - q) (1 - p) = binaryKL q p := by
+  simp only [binaryKL, sub_sub_cancel, add_comm]
+
+/-- Relative entropy is cross-entropy minus Shannon entropy for interior reference parameters. -/
+theorem binaryKL_eq_neg_binEntropy_sub {q p : ℝ} (hp0 : 0 < p) (hp1 : p < 1) :
+    binaryKL q p = -Real.binEntropy q - q * Real.log p - (1 - q) * Real.log (1 - p) := by
+  rw [binaryKL_eq_mul_log hp0 hp1, Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub]
+  have hlog_div {a b : ℝ} (hb : b ≠ 0) :
+      a * Real.log (a / b) = -Real.negMulLog a - a * Real.log b := by
+    rcases eq_or_ne a 0 with rfl | ha
+    · simp
+    · rw [Real.log_div ha hb, Real.negMulLog]; ring
+  rw [hlog_div hp0.ne', hlog_div (sub_pos.mpr hp1).ne']
   ring
 
 private theorem exp_mul_log_eq_pow {y : ℝ} {n : ℕ} (h : 0 < y ∨ n = 0) :
@@ -273,6 +296,18 @@ theorem hasDerivAt_binaryKL_left {q p : ℝ} (hq0 : 0 < q) (hq1 : q < 1)
   field_simp [hp0.ne', h1p.ne']
   ring
 
+/-- The binary relative entropy graph is strictly above any interior tangent at every other
+point of the probability interval [Roth2006], Problem 4.31(3), p. 133. -/
+theorem binaryKL_tangent_lt {p θ x : ℝ} (hp : p ∈ Set.Ioo 0 1) (hθ : θ ∈ Set.Ioo 0 1)
+    (hx : x ∈ Set.Icc 0 1) (hne : x ≠ θ) :
+    binaryKL θ p + deriv (fun z => binaryKL z p) θ * (x - θ) < binaryKL x p := by
+  have h := qaryEntropy_lt_tangent (q := 2) hθ hx hne
+  rw [qaryEntropy_two, deriv_binEntropy] at h
+  rw [(hasDerivAt_binaryKL_left hθ.1 hθ.2 hp.1 hp.2).deriv,
+    log_div hθ.1.ne' hp.1.ne', log_div (sub_pos.mpr hθ.2).ne' (sub_pos.mpr hp.2).ne']
+  nlinarith [binaryKL_eq_neg_binEntropy_sub (q := x) hp.1 hp.2,
+    binaryKL_eq_neg_binEntropy_sub (q := θ) hp.1 hp.2]
+
 /-- The `p`-derivative of `binaryKL q p` on `(0, 1)` is `(p - q) / (p * (1 - p))`. -/
 private theorem hasDerivAt_binaryKL_right {q p : ℝ} (hq0 : 0 < q) (hq1 : q < 1)
     (hp0 : 0 < p) (hp1 : p < 1) :
@@ -372,5 +407,104 @@ theorem le_one_sub_exp_neg_of_binaryKL_zero_le {p c : ℝ} (hp0 : 0 ≤ p) (hp1 
     linarith [exp_log (sub_pos.mpr hp1) ▸ exp_le_exp.mpr (show -c ≤ log (1 - p) by linarith)]
 
 end LowerBounds
+
+section BinomialTails
+
+open Finset Real
+
+/-- **The binomial lower tail** (the Chernoff bound in relative-entropy form): for
+`0 ≤ θ ≤ p < 1`, at most `θ n` successes in `n` independent trials of success probability `p`
+occur with probability at most `exp (-n binaryKL θ p)`. This is the binomial core of
+[Roth2006], Lemma 4.13 (i) (p. 112). The proof tilts each term by `z ^ (i - θ n)` with
+`z = θ (1 - p) / (p (1 - θ)) ≤ 1`, as in the source. -/
+theorem sum_filter_le_choose_mul_pow_le_exp_binaryKL {n : ℕ} {θ p : ℝ} (hθ : 0 ≤ θ)
+    (hθp : θ ≤ p) (hp1 : p < 1) :
+    ∑ i ∈ range (n + 1) with ((i : ℕ) : ℝ) ≤ θ * n, (n.choose i : ℝ) * p ^ i * (1 - p) ^ (n - i) ≤
+      exp (-(n * binaryKL θ p)) := by
+  have hq := sub_pos.2 hp1
+  rcases hθ.eq_or_lt with rfl | hθ0
+  · -- At `θ = 0` only the term without successes remains.
+    have hfilter : ((range (n + 1)).filter fun i : ℕ => (i : ℝ) ≤ 0 * n) = {0} := by
+      ext i
+      simp only [Finset.mem_filter, Finset.mem_range, zero_mul, Nat.cast_nonpos,
+        Finset.mem_singleton]
+      omega
+    rw [hfilter, sum_singleton]
+    rcases hθp.eq_or_lt with rfl | hp0
+    · simp [binaryKL_self]
+    rw [binaryKL_eq_mul_log hp0 hp1]
+    simp only [Nat.choose_zero_right, Nat.cast_one, pow_zero, one_mul, Nat.sub_zero, zero_mul,
+      sub_zero, zero_add, one_div, log_inv]
+    rw [← exp_log (pow_pos hq n), exp_le_exp, log_pow]
+    linarith
+  have hp0 := hθ0.trans_le hθp
+  have hθ1 := sub_pos.2 (hθp.trans_lt hp1)
+  set z := θ * (1 - p) / (p * (1 - θ))
+  have hz0 : 0 < z := by positivity
+  have hz1 : z ≤ 1 := by
+    rw [div_le_one (by positivity)]
+    nlinarith
+  set s := log z
+  have hs : s ≤ 0 := log_nonpos hz0.le hz1
+  have hterm (i : ℕ) : 0 ≤ (n.choose i : ℝ) * p ^ i * (1 - p) ^ (n - i) := by positivity
+  calc ∑ i ∈ range (n + 1) with ((i : ℕ) : ℝ) ≤ θ * n, (n.choose i : ℝ) * p ^ i * (1 - p) ^ (n - i)
+      ≤ ∑ i ∈ range (n + 1) with ((i : ℕ) : ℝ) ≤ θ * n,
+          (n.choose i : ℝ) * p ^ i * (1 - p) ^ (n - i) * exp (s * (i - θ * n)) := by
+        refine sum_le_sum fun i hi => le_mul_of_one_le_right (hterm i) (one_le_exp ?_)
+        exact mul_nonneg_of_nonpos_of_nonpos hs (sub_nonpos.2 (mem_filter.1 hi).2)
+    _ ≤ ∑ i ∈ range (n + 1),
+          (n.choose i : ℝ) * p ^ i * (1 - p) ^ (n - i) * exp (s * (i - θ * n)) :=
+        sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun i _ _ => by positivity
+    _ = exp (-(s * θ * n)) * (p * z + (1 - p)) ^ n := by
+        rw [add_pow, mul_sum]
+        refine sum_congr rfl fun i _ => ?_
+        rw [show s * (i - θ * n) = i * s + -(s * θ * n) by ring, exp_add, exp_natCast_mul,
+          exp_log hz0]
+        ring_nf
+    _ = exp (-(n * binaryKL θ p)) := by
+        have hsum : p * z + (1 - p) = (1 - p) / (1 - θ) := by
+          simp only [z]
+          field_simp
+          ring
+        rw [hsum, ← exp_log (show 0 < (1 - p) / (1 - θ) by positivity), ← exp_natCast_mul,
+          ← exp_add, binaryKL_eq_mul_log hp0 hp1]
+        congr 1
+        simp only [s, z]
+        rw [log_div (by positivity) (by positivity), log_mul hθ0.ne' hq.ne',
+          log_mul hp0.ne' hθ1.ne', log_div hθ1.ne' hq.ne', log_div hθ0.ne' hp0.ne',
+          log_div hq.ne' hθ1.ne']
+        ring
+
+/-- **The binomial upper tail** (the Chernoff bound in relative-entropy form): for
+`0 < p ≤ θ ≤ 1`, at least `θ n` successes in `n` independent trials of success probability `p`
+occur with probability at most `exp (-n binaryKL θ p)`. This is the binomial core of
+[Roth2006], Lemma 4.13 (ii) (p. 112), obtained from the lower tail by exchanging successes and
+failures. -/
+theorem sum_filter_le_choose_mul_pow_le_exp_binaryKL' {n : ℕ} {θ p : ℝ} (hp0 : 0 < p)
+    (hpθ : p ≤ θ) (hθ1 : θ ≤ 1) :
+    ∑ i ∈ range (n + 1) with θ * n ≤ ((i : ℕ) : ℝ), (n.choose i : ℝ) * p ^ i * (1 - p) ^ (n - i) ≤
+      exp (-(n * binaryKL θ p)) := by
+  rcases (hpθ.trans hθ1).eq_or_lt with rfl | hp1
+  · -- At `p = 1` all trials succeed.
+    obtain rfl : θ = 1 := le_antisymm hθ1 hpθ
+    rw [binaryKL_self, mul_zero, neg_zero, exp_zero]
+    refine (sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun i _ _ => by positivity).trans ?_
+    exact (sum_choose_mul_pow_eq_one n 1).le
+  have h := sum_filter_le_choose_mul_pow_le_exp_binaryKL (n := n) (θ := 1 - θ) (p := 1 - p)
+    (sub_nonneg.2 hθ1) (by linarith) (by linarith)
+  have hkl : binaryKL (1 - θ) (1 - p) = binaryKL θ p := by
+    rw [binaryKL_eq_mul_log (by linarith) (by linarith), binaryKL_eq_mul_log hp0 hp1]
+    ring_nf
+  rw [hkl] at h
+  refine le_of_eq_of_le ?_ h
+  rw [sum_filter, sum_filter, ← sum_range_reflect]
+  refine sum_congr rfl fun j hj => ?_
+  have hj := Nat.lt_succ_iff.1 (Finset.mem_range.1 hj)
+  rw [show n + 1 - 1 - j = n - j by omega, Nat.choose_symm hj, Nat.sub_sub_self hj,
+    Nat.cast_sub hj, sub_sub_cancel]
+  simp only [show θ * n ≤ (n : ℝ) - j ↔ (j : ℝ) ≤ (1 - θ) * n by constructor <;> intro <;> linarith]
+  split_ifs <;> ring
+
+end BinomialTails
 
 end Cslib.Probability

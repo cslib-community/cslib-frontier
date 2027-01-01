@@ -42,7 +42,13 @@ private def intervalAsym : Matrix (Fin 3) (Fin 4) ℤ :=
   !![1, 1, 1, 0; 0, 1, 1, 1; 1, 1, 0, 0]
 
 private theorem signedC3_tu : IsTotallyUnimodular signedC3 :=
-  canonical_tu_families_poincare_bipartite_interval_and_c3.left ![(0, 2), (1, 0), (2, 1)]
+  digraphIncMatrix_tu ![(0, 2), (1, 0), (2, 1)]
+
+-- A loop cancels, parallel columns add, and a reverse arc contributes the opposite sign.
+example :
+    let B : Matrix (Fin 2) (Fin 4) ℤ := digraphIncMatrix ![(0, 0), (0, 1), (0, 1), (1, 0)]
+    (B.mulVec ![11, 3, 5, 2]) 0 = 6 ∧ (B.mulVec ![11, 3, 5, 2]) 1 = -6 := by
+  decide
 
 private theorem hadamard2_not_tu : ¬ IsTotallyUnimodular hadamard2 := by
   intro htu
@@ -198,7 +204,7 @@ example :
     (∀ (l u c d : Fin 2 → ℤ) (x : Fin 2 → ℚ),
       IsBoxPolyhedronExtremePt tuBoxMat l u c d x → IsIntegralVec x) ∧
     (∃ z : Fin 2 → ℤ,
-      inRatBoxPolyhedron tuBoxMat ![0, 0] ![1, 1] ![1, 0] ![2, 1] (fun j => (z j : ℚ))) := by
+      inBoxPolyhedron tuBoxMat ![0, 0] ![1, 1] ![1, 0] ![2, 1] (fun j => (z j : ℚ))) := by
   have hk := hoffman_kruskal_integral_polyhedra_iff tuBoxMat
   refine ⟨hk.left.mp tuBoxMat_tu, hk.right.left.mp tuBoxMat_tu,
     hk.right.right tuBoxMat_tu ![0, 0] ![1, 1] ![1, 0] ![2, 1] ?_⟩

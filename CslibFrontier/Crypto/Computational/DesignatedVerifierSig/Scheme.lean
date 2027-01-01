@@ -7,6 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
+public import CslibFrontier.Crypto.Computational.DiscreteLog.CanonicalMembership
 public import CslibFrontier.Crypto.Computational.DiscreteLog.WordArithmetic
 public import CslibFrontier.Crypto.Computational.SchnorrProtocol
 public import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle
@@ -36,36 +38,54 @@ defined algebraically in `CslibFrontier.Crypto.Protocols.DesignatedVerifierSig`.
   encodings (`encDVSPublicKey`, `encDVSSecretKey`, `encDVSSigWord`, `encDVSHashQuery`) and total
   polynomial-time decoders (`dvsPKDecoder`, `dvsSKDecoder`, `dvsSigWordDecoder`).
 * `Cslib.Crypto.PrimeOrderGroupFamily.dvsNativeKeyGen`, `dvsIdealKeyGen`: fair-coin `sampleExp`
-  and ideal uniform key generators producing `(encDVSPublicKey ⟨pkS, pkV⟩, encDVSSecretKey ...)`.
-* `Cslib.Crypto.PrimeOrderGroupFamily.dvsROMSign`, `dvsROMSimSign`, `dvsROMVerify`: native
-  signing (using `skS`), designated-verifier simulation (using `skV`), and verification against
-  a shared `BitString w`-valued random oracle on `encDVSHashQuery`.
-* `Cslib.Crypto.PrimeOrderGroupFamily.dvsEncodedROMScheme`, `dvsNativeROMScheme`,
-  `dvsSimSignIdeal`: `ROMSignature.Scheme` realizations and ideal verifier-simulation oracle
-  program matching the native signing and verification algorithms.
+  and ideal uniform key generators producing
+  `(encDVSPublicKey ⟨F.encDesc d, pkS, pkV⟩, encDVSSecretKey ...)`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.dvsSigWordValid`,
+  `dvsVerifyBits`, `dvsSampledRand`, `dvsSignIdeal`, `dvsSimSignIdeal`: canonical signature-word
+  validation, pure verification arithmetic, nonzero-nonce signing randomness sampling, and ideal
+  signing/simulation oracle programs against a shared `BitString w`-valued random oracle on
+  `encDVSHashQuery`.
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.dvsPublicKeyValid`, `dvsSecretKeyValid`,
+  `dvsSimSignKeyValid`, `dvsROMSign`, `dvsROMSimSign`, `dvsROMVerify`, `dvsVerifyIdeal`,
+  `dvsEncodedROMScheme`, `dvsNativeROMScheme`: canonical public-key, secret-key, and
+  verifier-simulation key validation (enforcing canonical framing, `pk.descWord == F.encDesc d`,
+  canonical reduced scalars via `PrimeOrderGroupFamily.isScalarWord`, key consistency
+  `pk == F.schnorrCommitBits (d, sk)`, and `F.isElem` subgroup checks), fail-closed nonzero-nonce
+  ROM signing and simulation (`Option (List Bool)`), hardened ROM verification, and
+  `ROMSignature.Scheme` realizations.
 * `Cslib.Crypto.PrimeOrderGroupFamily.DVSCommitWord`, `dvsHashPoint`, `dvsWordSigma`,
   `dvsIdealWitnessKeyGen`, `dvsWordROMScheme`, `dvsSimulateWords`, `dvsWordSimulate`,
-  `dvsSampledSimulate`, `dvsDecodedForger`: word-level Sigma protocol, Fiat–Shamir ROM realization,
+  `dvsSampledSimulate`, `dvsDecodedForger`: word-level Sigma protocol, Fiat-Shamir ROM realization,
   witness-free simulators, and decoded forger adapter for the EUF-CMA reduction.
 
 ## Main results
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_dvsNativeKeyGen`,
-  `isOraclePPTOn_dvsROMSign`, `isOraclePPTOn_dvsROMSimSign`, `isOraclePPTOn_dvsROMVerify`:
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.isOraclePPTOn_dvsROMSign`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.isOraclePPTOn_dvsROMSimSign`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.isOraclePPTOn_dvsROMVerify`:
   uniform strict-PPT certificates for all algorithms.
-* `Cslib.Crypto.PrimeOrderGroupFamily.dvsNativeROMScheme_correct`, `dvsROMSimSign_correct`:
-  completeness of both honest signing and verifier simulation under `dvsROMVerify`, proved via
-  `DesignatedVerifierSig.verify_sign` and `DesignatedVerifierSig.verify_simSign`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.r_ne_zero_of_mem_support_dvsSampledRand`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.closeTo_dvsSampledRand`:
+  nonzero commitment-nonce support guarantee (`rand.r ≠ 0`) and `(F.order d)⁻¹ + 3 / 2 ^ n`
+  closeness to uniform `Rand (F.order d)`.
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.dvsNativeROMScheme_correct`,
+  `dvsROMSign_correct`, `dvsROMSimSign_correct`:
+  completeness of honest signing and verifier simulation under `dvsROMVerify`, proved via
+  `DesignatedVerifierSig.verify_sign`, `DesignatedVerifierSig.verify_simSign`, and
+  `DecodablePrimeOrderGroupFamily.isElem_encode`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.runWith_dvsSign_ideal_eq_simSign_ideal`: exact interactive
   shared-ROM non-transferability for ideal uniform randomness (`signDist_eq_simSignDist` lifted
   to arbitrary starting random-oracle caches).
-* `Cslib.Crypto.PrimeOrderGroupFamily.closeTo_runWith_dvsROMSign_dvsROMSimSign`: statistical
-  interactive non-transferability of the fair-coin `dvsROMSign` and `dvsROMSimSign` within
-  statistical distance `6 / 2 ^ n` per query across any stateful oracle reply handler.
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.closeTo_runWith_dvsROMSign_dvsROMSimSign`:
+  statistical interactive non-transferability of the nonzero-nonce `dvsROMSign` and `dvsROMSimSign`
+  within statistical distance `2 * (F.order d)⁻¹ + 6 / 2 ^ n` per query across any stateful oracle
+  reply handler.
 * `Cslib.Crypto.PrimeOrderGroupFamily.dvsWordSigma_specialHVZK`,
   `dvsWordSigma_commit_map_fst_le`, `closeTo_simulateConversation_dvsSampledSimulate`,
-  `callBounded_dvsDecodedForger`, `eufCmaGame_dvsEncoded_eq_wordROMScheme`: special HVZK,
-  commitment unpredictability, sampled-simulator closeness, and exact game equivalence for
+  `callBounded_dvsDecodedForger`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.eufCmaGame_dvsEncoded_eq_wordROMScheme`: special
+  HVZK, commitment unpredictability, sampled-simulator closeness, and exact game equivalence for
   `dvsWordSigma`.
 
 ## References
@@ -86,16 +106,19 @@ open scoped ENNReal NNReal
 
 /-! ### 1. Word structures, `enc_structure` encodings, and total decoders -/
 
-/-- Word-level DVS public key `(pkSWord, pkVWord)`. -/
+/-- Word-level DVS public key `(descWord, pkSWord, pkVWord)` carrying the encoded public group
+parameters `F.encDesc d` alongside the signer and designated-verifier public keys. -/
 @[ext] structure DVSPublicKey where
+  /-- Encoded public group parameters `F.encDesc d`. -/
+  descWord : List Bool
   /-- Encoded signer public key `pkS`. -/
   pkSWord : List Bool
   /-- Encoded designated-verifier public key `pkV`. -/
   pkVWord : List Bool
 
-/-- Encoding of `DVSPublicKey` as framed `(pkSWord, pkVWord)`. -/
+/-- Encoding of `DVSPublicKey` as framed `(descWord, pkSWord, pkVWord)`. -/
 enc_structure encDVSPublicKey : DVSPublicKey where
-  pkSWord : encBits, pkVWord : encBits
+  descWord : encBits, pkSWord : encBits, pkVWord : encBits
 
 /-- Word-level DVS signing secret key `(skSWord, pkSWord, pkVWord)`. -/
 @[ext] structure DVSSecretKey where
@@ -125,8 +148,12 @@ enc_structure encDVSSecretKey : DVSSecretKey where
 enc_structure encDVSSigWord : DVSSigWord where
   c1Word : encBits, s1Word : encBits, c2Word : encBits, s2Word : encBits
 
-/-- Random-oracle query payload `(pkSWord, pkVWord, r1Word, r2Word, message)`. -/
+/-- Random-oracle query payload `(descWord, pkSWord, pkVWord, r1Word, r2Word, message)` binding
+the encoded public group parameters `F.encDesc d` alongside the public keys, commitments, and
+message. -/
 @[ext] structure DVSHashQuery where
+  /-- Encoded public group parameters `F.encDesc d`. -/
+  descWord : List Bool
   /-- Encoded signer public key `pkS`. -/
   pkSWord : List Bool
   /-- Encoded designated-verifier public key `pkV`. -/
@@ -138,17 +165,19 @@ enc_structure encDVSSigWord : DVSSigWord where
   /-- Signed message word `m`. -/
   message : List Bool
 
-/-- Encoding of `DVSHashQuery` as framed `(pkSWord, pkVWord, r1Word, r2Word, message)`. -/
+/-- Encoding of `DVSHashQuery` as framed
+`(descWord, pkSWord, pkVWord, r1Word, r2Word, message)`. -/
 enc_structure encDVSHashQuery : DVSHashQuery where
-  pkSWord : encBits, pkVWord : encBits, r1Word : encBits, r2Word : encBits, message : encBits
+  descWord : encBits, pkSWord : encBits, pkVWord : encBits, r1Word : encBits, r2Word : encBits,
+  message : encBits
 
 /-- Total polynomial-time decoder for `encDVSPublicKey`. -/
 def dvsPKDecoder : Decoder encDVSPublicKey :=
-  (Decoder.bits.pair Decoder.bits).map
-    (fun (pkS, pkV) => ⟨pkS, pkV⟩)
-    (fun pk => (pk.pkSWord, pk.pkVWord))
-    (fun ⟨_, _⟩ => rfl)
-    (fun ⟨_, _⟩ => rfl)
+  (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).map
+    (fun (desc, pkS, pkV) => ⟨desc, pkS, pkV⟩)
+    (fun pk => (pk.descWord, pk.pkSWord, pk.pkVWord))
+    (fun ⟨_, _, _⟩ => rfl)
+    (fun ⟨_, _, _⟩ => rfl)
 
 /-- Total polynomial-time decoder for `encDVSSecretKey`. -/
 def dvsSKDecoder : Decoder encDVSSecretKey :=
@@ -231,7 +260,8 @@ theorem computableInPolyTime_dvsCommitWords {α : Type} {enc : α ↪ List Bool}
 /-! ### 3. Key generation, signing, verifier simulation, and verification -/
 
 /-- Fair-coin DVS key generation at parameter `n` and description `d`: draws `skS, skV` via
-`F.sampleExp n d`, normalizes modulo `q`, and returns `(encDVSPublicKey, encDVSSecretKey)`. -/
+`F.sampleExp n d`, normalizes modulo `q`, and returns `(encDVSPublicKey, encDVSSecretKey)` with
+`F.encDesc d` embedded in `DVSPublicKey.descWord`. -/
 noncomputable def dvsNativeKeyGen (n : ℕ) (d : F.Desc) : ProbComp (List Bool × List Bool) := do
   let skS ← F.sampleExp n d
   let skV ← F.sampleExp n d
@@ -239,25 +269,27 @@ noncomputable def dvsNativeKeyGen (n : ℕ) (d : F.Desc) : ProbComp (List Bool �
   let skV' := (skV % F.order d).bits
   let pkS := F.schnorrCommitBits (d, skS')
   let pkV := F.schnorrCommitBits (d, skV')
-  return (encDVSPublicKey ⟨pkS, pkV⟩, encDVSSecretKey ⟨skS', pkS, pkV⟩)
+  return (encDVSPublicKey ⟨F.encDesc d, pkS, pkV⟩, encDVSSecretKey ⟨skS', pkS, pkV⟩)
 
 /-- Ideal uniform DVS key generation for description `d`: samples uniform `(skS, skV) : (ZMod q)²`
-and outputs the encoded `(pkWord, skWord)` pair. -/
+and outputs the encoded `(pkWord, skWord)` pair with `F.encDesc d` embedded in
+`DVSPublicKey.descWord`. -/
 @[expose] noncomputable def dvsIdealKeyGen (d : F.Desc) : PMF (List Bool × List Bool) :=
   (PMF.uniformOfFintype (ZMod (F.order d))).bind fun skS =>
     (PMF.uniformOfFintype (ZMod (F.order d))).map fun skV =>
       let pkS := F.encode d (skS • F.generator d)
       let pkV := F.encode d (skV • F.generator d)
-      (encDVSPublicKey ⟨pkS, pkV⟩, encDVSSecretKey ⟨F.encScalar d skS, pkS, pkV⟩)
+      (encDVSPublicKey ⟨F.encDesc d, pkS, pkV⟩, encDVSSecretKey ⟨F.encScalar d skS, pkS, pkV⟩)
 
 /-- Output distribution of `dvsNativeKeyGen` in terms of `F.sampleExp n d`. -/
-private theorem eval_dvsNativeKeyGen (n : ℕ) (d : F.Desc) :
+theorem eval_dvsNativeKeyGen (n : ℕ) (d : F.Desc) :
     ProbComp.eval (F.dvsNativeKeyGen n d) =
       ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).bind fun skS =>
         ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).map fun skV =>
           let pkS := F.encode d (skS • F.generator d)
           let pkV := F.encode d (skV • F.generator d)
-          (encDVSPublicKey ⟨pkS, pkV⟩, encDVSSecretKey ⟨F.encScalar d skS, pkS, pkV⟩) := by
+          (encDVSPublicKey ⟨F.encDesc d, pkS, pkV⟩,
+            encDVSSecretKey ⟨F.encScalar d skS, pkS, pkV⟩) := by
   have hbits (k : ℕ) : (k % F.order d).bits = F.encScalar d (k : ZMod (F.order d)) := by
     simp [encScalar, ZMod.val_natCast]
   simp only [dvsNativeKeyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_map, PMF.map_comp,
@@ -266,6 +298,16 @@ private theorem eval_dvsNativeKeyGen (n : ℕ) (d : F.Desc) :
   rw [← PMF.bind_pure_comp]
   rfl
 
+/-- Every public key emitted by `dvsNativeKeyGen n d` embeds `F.encDesc d` in `descWord`. -/
+theorem descWord_of_mem_support_dvsNativeKeyGen {n : ℕ} {d : F.Desc}
+    {keys : List Bool × List Bool}
+    (hkeys : keys ∈ (ProbComp.eval (F.dvsNativeKeyGen n d)).support) :
+    (dvsPKDecoder.decode keys.1).descWord = F.encDesc d := by
+  rw [eval_dvsNativeKeyGen] at hkeys
+  simp only [PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hkeys
+  rcases hkeys with ⟨_, _, _, _, rfl⟩
+  rw [dvsPKDecoder.decode_enc]
+
 /-- `dvsNativeKeyGen n d` is within statistical distance `2 / 2 ^ n` of `dvsIdealKeyGen d`. -/
 theorem closeTo_dvsNativeKeyGen (n : ℕ) (d : F.Desc) :
     CloseTo (F.dvsIdealKeyGen d) (ProbComp.eval (F.dvsNativeKeyGen n d)) (2 / 2 ^ n : ℝ≥0) := by
@@ -273,11 +315,13 @@ theorem closeTo_dvsNativeKeyGen (n : ℕ) (d : F.Desc) :
   have h1 := F.closeTo_uniform_sampleExp n d
   have h2 : ∀ skS : ZMod (F.order d), CloseTo
       ((PMF.uniformOfFintype (ZMod (F.order d))).map fun skV =>
-        (encDVSPublicKey ⟨F.encode d (skS • F.generator d), F.encode d (skV • F.generator d)⟩,
+        (encDVSPublicKey ⟨F.encDesc d, F.encode d (skS • F.generator d),
+            F.encode d (skV • F.generator d)⟩,
           encDVSSecretKey ⟨F.encScalar d skS, F.encode d (skS • F.generator d),
             F.encode d (skV • F.generator d)⟩))
       (((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).map fun skV =>
-        (encDVSPublicKey ⟨F.encode d (skS • F.generator d), F.encode d (skV • F.generator d)⟩,
+        (encDVSPublicKey ⟨F.encDesc d, F.encode d (skS • F.generator d),
+            F.encode d (skV • F.generator d)⟩,
           encDVSSecretKey ⟨F.encScalar d skS, F.encode d (skS • F.generator d),
             F.encode d (skV • F.generator d)⟩))
       (1 / 2 ^ n : ℝ≥0) := fun skS => h1.map _
@@ -315,10 +359,10 @@ theorem isPPTOn_dvsNativeKeyGen :
 /-- On canonical keys `skS, pkS = skS • g, pkV`, `dvsSignWords` decodes to
 `DesignatedVerifierSig.sign`. -/
 private theorem dvsSigOfWords_dvsSignWords (d : F.Desc) (skS : ZMod (F.order d))
-    (pkV : F.Carrier d) (msg : List Bool) (rand : Rand (F.order d)) (roOut : List Bool) :
+    (pkV : F.Carrier d) {pkSWord pkVWord : List Bool} (msg : List Bool) (rand : Rand (F.order d))
+    (roOut : List Bool) :
     dvsSigOfWords (F.order d)
-        (dvsSigWordDecoder.decode (F.dvsSignWords d
-          ⟨F.encScalar d skS, F.encode d (skS • F.generator d), F.encode d pkV⟩
+        (dvsSigWordDecoder.decode (F.dvsSignWords d ⟨F.encScalar d skS, pkSWord, pkVWord⟩
           rand roOut)) =
       sign (F.generator d) (fun _ _ _ _ _ => (ofBits roOut : ZMod (F.order d)))
         skS pkV msg rand := by
@@ -346,125 +390,76 @@ private theorem dvsSigOfWords_dvsSimSignWords (d : F.Desc) (pkS : F.Carrier d)
     schnorrRespondBits_encScalar]
   ext <;> simp [encScalar, ofBits_bits]
 
-private def dvsROMSignQuery (d : F.Desc) (pkS pkV msg : List Bool) (r cSim sSim : ℕ) :
-    List Bool :=
-  let r' := (r % F.order d).bits
-  let cSim' := (cSim % F.order d).bits
-  let sSim' := (sSim % F.order d).bits
-  let r1 := F.schnorrCommitBits (d, r')
-  let r2 := F.schnorrRecoverCommitBits (d, pkV, cSim', sSim')
-  encDVSHashQuery ⟨pkS, pkV, r1, r2, msg⟩
+/-- Boolean validity check for an encoded `DVSSigWord`: requires canonical wire framing
+`encDVSSigWord sw == sigWord` and canonical reduced scalar encodings
+`ofBits x < F.order d && (ofBits x).bits == x` for all four fields `sw.c1Word`, `sw.s1Word`,
+`sw.c2Word`, and `sw.s2Word`. -/
+@[expose] def dvsSigWordValid (d : F.Desc) (sigWord : List Bool) : Bool :=
+  let sw := dvsSigWordDecoder.decode sigWord
+  (encDVSSigWord sw == sigWord) &&
+    (decide (ofBits sw.c1Word < F.order d) && ((ofBits sw.c1Word).bits == sw.c1Word)) &&
+    (decide (ofBits sw.s1Word < F.order d) && ((ofBits sw.s1Word).bits == sw.s1Word)) &&
+    (decide (ofBits sw.c2Word < F.order d) && ((ofBits sw.c2Word).bits == sw.c2Word)) &&
+    (decide (ofBits sw.s2Word < F.order d) && ((ofBits sw.s2Word).bits == sw.s2Word))
 
-@[local fun_prop]
-private theorem computableInPolyTime_dvsROMSignQuery {α : Type} {enc : α ↪ List Bool}
-    {d : α → F.Desc} {pkS pkV msg : α → List Bool} {r cSim sSim : α → ℕ}
+/-- A framed `encDVSSigWord sw` satisfies `dvsSigWordValid` iff all four scalar fields satisfy
+`ofBits x < F.order d` and `(ofBits x).bits == x`. -/
+theorem dvsSigWordValid_encDVSSigWord (d : F.Desc) (sw : DVSSigWord) :
+    F.dvsSigWordValid d (encDVSSigWord sw) =
+      ((decide (ofBits sw.c1Word < F.order d) && ((ofBits sw.c1Word).bits == sw.c1Word)) &&
+       (decide (ofBits sw.s1Word < F.order d) && ((ofBits sw.s1Word).bits == sw.s1Word)) &&
+       (decide (ofBits sw.c2Word < F.order d) && ((ofBits sw.c2Word).bits == sw.c2Word)) &&
+       (decide (ofBits sw.s2Word < F.order d) && ((ofBits sw.s2Word).bits == sw.s2Word))) := by
+  simp only [dvsSigWordValid, dvsSigWordDecoder.decode_enc, beq_self_eq_true, Bool.true_and]
+
+/-- Every signature word produced by `dvsSignWords` is canonically framed and scalar-reduced. -/
+@[simp] theorem dvsSigWordValid_dvsSignWords (d : F.Desc) (sk : DVSSecretKey)
+    (rand : Rand (F.order d)) (roOut : List Bool) :
+    F.dvsSigWordValid d (F.dvsSignWords d sk rand roOut) = true := by
+  have hpos := (F.prime_order d).pos
+  rw [dvsSignWords, dvsSigWordValid_encDVSSigWord]
+  simp [subModNat, schnorrRespondBits, encScalar, ofBits_bits, Nat.mod_lt _ hpos,
+    rand.cSim.val_lt, rand.sSim.val_lt]
+
+/-- Every signature word produced by `dvsSimSignWords` is canonically framed and scalar-reduced. -/
+@[simp] theorem dvsSigWordValid_dvsSimSignWords (d : F.Desc) (skVWord : List Bool)
+    (rand : Rand (F.order d)) (roOut : List Bool) :
+    F.dvsSigWordValid d (F.dvsSimSignWords d skVWord rand roOut) = true := by
+  have hpos := (F.prime_order d).pos
+  rw [dvsSimSignWords, dvsSigWordValid_encDVSSigWord]
+  simp [subModNat, schnorrRespondBits, encScalar, ofBits_bits, Nat.mod_lt _ hpos,
+    rand.cSim.val_lt, rand.sSim.val_lt]
+
+/-- `dvsSigWordValid` is computable in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_dvsSigWordValid {α : Type} {enc : α ↪ List Bool}
+    {d : α → F.Desc} {sigWord : α → List Bool}
     (hd : ComputableInPolyTime d enc F.encDesc)
-    (hpkS : ComputableInPolyTime pkS enc encBits)
-    (hpkV : ComputableInPolyTime pkV enc encBits)
-    (hmsg : ComputableInPolyTime msg enc encBits)
-    (hr : ComputableInPolyTime r enc encNat)
-    (hcSim : ComputableInPolyTime cSim enc encNat)
-    (hsSim : ComputableInPolyTime sSim enc encNat) :
-    ComputableInPolyTime (fun a => F.dvsROMSignQuery (d a) (pkS a) (pkV a) (msg a)
-        (r a) (cSim a) (sSim a)) enc encBits := by
-  unfold dvsROMSignQuery
-  fun_prop
+    (hsig : ComputableInPolyTime sigWord enc encBits) :
+    ComputableInPolyTime (fun a => F.dvsSigWordValid (d a) (sigWord a)) enc encBool := by
+  have : ComputableInPolyTime Nat.bits encNat encBits := ComputableInPolyTime.of_eq fun _ => rfl
+  have hswEnc : ComputableInPolyTime
+      (fun a => encDVSSigWord (dvsSigWordDecoder.decode (sigWord a))) enc encBits :=
+    (computableInPolyTime_dvsSigWordDecode hsig).encoding_comp
+  have hq : ComputableInPolyTime (fun a => F.order (d a)) enc encNat :=
+    F.computableInPolyTime_order.comp hd
+  have hofBits {f : α → List Bool} (hf : ComputableInPolyTime f enc encBits) :
+      ComputableInPolyTime (fun a => ofBits (f a)) enc encNat :=
+    ComputableInPolyTime.bitsToNat.comp hf
+  have hc1 := hofBits (f := fun a => (dvsSigWordDecoder.decode (sigWord a)).c1Word) (by fun_prop)
+  have hs1 := hofBits (f := fun a => (dvsSigWordDecoder.decode (sigWord a)).s1Word) (by fun_prop)
+  have hc2 := hofBits (f := fun a => (dvsSigWordDecoder.decode (sigWord a)).c2Word) (by fun_prop)
+  have hs2 := hofBits (f := fun a => (dvsSigWordDecoder.decode (sigWord a)).s2Word) (by fun_prop)
+  unfold dvsSigWordValid
+  realize_ppt
 
-private def dvsROMSimSignQuery (d : F.Desc) (pkS pkV msg : List Bool) (r cSim sSim : ℕ) :
-    List Bool :=
-  let r' := (r % F.order d).bits
-  let cSim' := (cSim % F.order d).bits
-  let sSim' := (sSim % F.order d).bits
-  let r1 := F.schnorrRecoverCommitBits (d, pkS, cSim', sSim')
-  let r2 := F.schnorrCommitBits (d, r')
-  encDVSHashQuery ⟨pkS, pkV, r1, r2, msg⟩
-
-@[local fun_prop]
-private theorem computableInPolyTime_dvsROMSimSignQuery {α : Type} {enc : α ↪ List Bool}
-    {d : α → F.Desc} {pkS pkV msg : α → List Bool} {r cSim sSim : α → ℕ}
-    (hd : ComputableInPolyTime d enc F.encDesc)
-    (hpkS : ComputableInPolyTime pkS enc encBits)
-    (hpkV : ComputableInPolyTime pkV enc encBits)
-    (hmsg : ComputableInPolyTime msg enc encBits)
-    (hr : ComputableInPolyTime r enc encNat)
-    (hcSim : ComputableInPolyTime cSim enc encNat)
-    (hsSim : ComputableInPolyTime sSim enc encNat) :
-    ComputableInPolyTime (fun a => F.dvsROMSimSignQuery (d a) (pkS a) (pkV a) (msg a)
-        (r a) (cSim a) (sSim a)) enc encBits := by
-  unfold dvsROMSimSignQuery
-  fun_prop
-
-private def dvsROMSigFinish (d : F.Desc) (skWord c : List Bool) (r cSim sSim : ℕ) : List Bool :=
-  let r' := (r % F.order d).bits
-  let cSim' := (cSim % F.order d).bits
-  let sSim' := (sSim % F.order d).bits
-  let c1 := (subModNat (F.order d) (ofBits c) (ofBits cSim')).bits
-  let s1 := F.schnorrRespondBits (d, skWord, r', c1)
-  encDVSSigWord ⟨c1, s1, cSim', sSim'⟩
-
-@[local fun_prop]
-private theorem computableInPolyTime_dvsROMSigFinish {α : Type} {enc : α ↪ List Bool}
-    {d : α → F.Desc} {skWord c : α → List Bool} {r cSim sSim : α → ℕ}
-    (hd : ComputableInPolyTime d enc F.encDesc)
-    (hsk : ComputableInPolyTime skWord enc encBits)
-    (hc : ComputableInPolyTime c enc encBits)
-    (hr : ComputableInPolyTime r enc encNat)
-    (hcSim : ComputableInPolyTime cSim enc encNat)
-    (hsSim : ComputableInPolyTime sSim enc encNat) :
-    ComputableInPolyTime (fun a => F.dvsROMSigFinish (d a) (skWord a) (c a)
-        (r a) (cSim a) (sSim a)) enc encBits := by
-  unfold dvsROMSigFinish
-  fun_prop
-
-private def dvsROMSimFinish (d : F.Desc) (skVWord c : List Bool) (r cSim sSim : ℕ) : List Bool :=
-  let r' := (r % F.order d).bits
-  let cSim' := (cSim % F.order d).bits
-  let sSim' := (sSim % F.order d).bits
-  let c2 := (subModNat (F.order d) (ofBits c) (ofBits cSim')).bits
-  let s2 := F.schnorrRespondBits (d, skVWord, r', c2)
-  encDVSSigWord ⟨cSim', sSim', c2, s2⟩
-
-@[local fun_prop]
-private theorem computableInPolyTime_dvsROMSimFinish {α : Type} {enc : α ↪ List Bool}
-    {d : α → F.Desc} {skVWord c : α → List Bool} {r cSim sSim : α → ℕ}
-    (hd : ComputableInPolyTime d enc F.encDesc)
-    (hskV : ComputableInPolyTime skVWord enc encBits)
-    (hc : ComputableInPolyTime c enc encBits)
-    (hr : ComputableInPolyTime r enc encNat)
-    (hcSim : ComputableInPolyTime cSim enc encNat)
-    (hsSim : ComputableInPolyTime sSim enc encNat) :
-    ComputableInPolyTime (fun a => F.dvsROMSimFinish (d a) (skVWord a) (c a)
-        (r a) (cSim a) (sSim a)) enc encBits := by
-  unfold dvsROMSimFinish
-  fun_prop
-
-/-- Native DVS signing against the shared hash oracle (channel `()`). Reads at most `w` bits of
-the oracle reply. -/
-noncomputable def dvsROMSign (n : ℕ) (d : F.Desc) (w : ℕ) (skWord msg : List Bool) :
-    FunctionOracleComp Unit (List Bool) := do
-  let sk := dvsSKDecoder.decode skWord
-  let r ← ProbOracleComp.sample (F.sampleExp n d)
-  let cSim ← ProbOracleComp.sample (F.sampleExp n d)
-  let sSim ← ProbOracleComp.sample (F.sampleExp n d)
-  let c ← List.take w <$>
-    ProbOracleComp.query ((), F.dvsROMSignQuery d sk.pkSWord sk.pkVWord msg r cSim sSim)
-  return F.dvsROMSigFinish d sk.skSWord c r cSim sSim
-
-/-- Native designated-verifier simulation using `skVWord` and `pkWord` (without `skS`). -/
-noncomputable def dvsROMSimSign (n : ℕ) (d : F.Desc) (w : ℕ) (skVWord pkWord msg : List Bool) :
-    FunctionOracleComp Unit (List Bool) := do
-  let pk := dvsPKDecoder.decode pkWord
-  let r ← ProbOracleComp.sample (F.sampleExp n d)
-  let cSim ← ProbOracleComp.sample (F.sampleExp n d)
-  let sSim ← ProbOracleComp.sample (F.sampleExp n d)
-  let c ← List.take w <$>
-    ProbOracleComp.query ((), F.dvsROMSimSignQuery d pk.pkSWord pk.pkVWord msg r cSim sSim)
-  return F.dvsROMSimFinish d skVWord c r cSim sSim
-
-/-- Pure word verification arithmetic after receiving the random-oracle challenge `roOut`. -/
+/-- Pure word verification check after receiving the random-oracle challenge `roOut`: enforces
+`dvsSigWordValid` (canonical wire framing and canonical reduced scalars `< F.order d`) and checks
+`(c₁ + c₂) mod q = H(…) mod q`. -/
 @[expose] def dvsVerifyBits (d : F.Desc) (sigWord roOut : List Bool) : Bool :=
   let sw := dvsSigWordDecoder.decode sigWord
-  (ofBits sw.c1Word + ofBits sw.c2Word) % F.order d == ofBits roOut % F.order d
+  F.dvsSigWordValid d sigWord &&
+    ((ofBits sw.c1Word + ofBits sw.c2Word) % F.order d == ofBits roOut % F.order d)
 
 /-- `dvsVerifyBits` is computable in polynomial time. -/
 @[fun_prop]
@@ -474,7 +469,8 @@ theorem computableInPolyTime_dvsVerifyBits {α : Type} {enc : α ↪ List Bool}
     (hsig : ComputableInPolyTime sigWord enc encBits)
     (hro : ComputableInPolyTime roOut enc encBits) :
     ComputableInPolyTime (fun a => F.dvsVerifyBits (d a) (sigWord a) (roOut a)) enc encBool := by
-  unfold dvsVerifyBits
+  have hvalid : ComputableInPolyTime (fun a => F.dvsSigWordValid (d a) (sigWord a)) enc encBool :=
+    F.computableInPolyTime_dvsSigWordValid hd hsig
   have hq : ComputableInPolyTime (fun a => F.order (d a)) enc encNat :=
     F.computableInPolyTime_order.comp hd
   have hc1 : ComputableInPolyTime (fun a => ofBits (dvsSigWordDecoder.decode (sigWord a)).c1Word)
@@ -483,53 +479,26 @@ theorem computableInPolyTime_dvsVerifyBits {α : Type} {enc : α ↪ List Bool}
       enc encNat := ComputableInPolyTime.bitsToNat.comp (by fun_prop)
   have hro' : ComputableInPolyTime (fun a => ofBits (roOut a)) enc encNat :=
     ComputableInPolyTime.bitsToNat.comp hro
+  unfold dvsVerifyBits
   realize_ppt
-
-/-- Native DVS verification against the shared hash oracle (channel `()`). -/
-def dvsROMVerify (d : F.Desc) (w : ℕ) (pkWord msg sigWord : List Bool) :
-    FunctionOracleComp Unit Bool := do
-  let pk := dvsPKDecoder.decode pkWord
-  let sw := dvsSigWordDecoder.decode sigWord
-  let r := F.dvsCommitWords d pk.pkSWord pk.pkVWord sw
-  let c ← List.take w <$>
-    ProbOracleComp.query ((), encDVSHashQuery ⟨pk.pkSWord, pk.pkVWord, r.1, r.2, msg⟩)
-  return F.dvsVerifyBits d sigWord c
-
-/-- `dvsROMSign` is uniformly strict oracle-PPT in `(n, d, w, skWord, msg)`. -/
-theorem isOraclePPTOn_dvsROMSign :
-    IsOraclePPTOn
-      (encProd encUnary (encProd F.encDesc (encProd encUnary (encProd encBits encBits)))) encBits
-      (fun (n, d, w, skWord, msg) => F.dvsROMSign n d w skWord msg) := by
-  change IsOraclePPTOn _ _ (fun p : ℕ × F.Desc × ℕ × List Bool × List Bool =>
-    F.dvsROMSign p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
-  ppt [PrimeOrderGroupFamily.dvsROMSign]
-
-/-- `dvsROMSimSign` is uniformly strict oracle-PPT in `(n, d, w, skVWord, pkWord, msg)`. -/
-theorem isOraclePPTOn_dvsROMSimSign :
-    IsOraclePPTOn
-      (encProd encUnary (encProd F.encDesc
-        (encProd encUnary (encProd encBits (encProd encBits encBits))))) encBits
-      (fun (n, d, w, skVWord, pkWord, msg) =>
-        F.dvsROMSimSign n d w skVWord pkWord msg) := by
-  change IsOraclePPTOn _ _ (fun p : ℕ × F.Desc × ℕ × List Bool × List Bool × List Bool =>
-    F.dvsROMSimSign p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2)
-  ppt [PrimeOrderGroupFamily.dvsROMSimSign]
-
-/-- `dvsROMVerify` is uniformly strict oracle-PPT in `(d, w, pkWord, msg, sigWord)`. -/
-theorem isOraclePPTOn_dvsROMVerify :
-    IsOraclePPTOn
-      (encProd F.encDesc (encProd encUnary (encProd encBits (encProd encBits encBits)))) encBool
-      (fun (d, w, pkWord, msg, sigWord) => F.dvsROMVerify d w pkWord msg sigWord) := by
-  ppt [PrimeOrderGroupFamily.dvsROMVerify]
 
 /-! ### 4. `ROMSignature.Scheme` realizations, completeness, and non-transferability -/
 
-/-- Sample `Rand q` from three independent `F.sampleExp n d` draws modulo `F.order d`. -/
+/-- Sample `Rand q` with a nonzero commitment nonce `r ← F.sampleNonzeroExp n d` and independent
+simulated branch scalars `cSim, sSim ← F.sampleExp n d` modulo `F.order d`. -/
 @[expose] noncomputable def dvsSampledRand (n : ℕ) (d : F.Desc) : PMF (Rand (F.order d)) :=
-  ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).bind fun r =>
+  ((ProbComp.eval (F.sampleNonzeroExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).bind fun r =>
     ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).bind fun cSim =>
       ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).map fun sSim =>
         ⟨r, cSim, sSim⟩
+
+/-- Every signing randomness triple in the support of `dvsSampledRand n d` has a nonzero
+commitment nonce `rand.r ≠ 0`, preventing zero-nonce secret-key extraction. -/
+theorem r_ne_zero_of_mem_support_dvsSampledRand (n : ℕ) (d : F.Desc)
+    {rand : Rand (F.order d)} (hrand : rand ∈ (F.dvsSampledRand n d).support) :
+    rand.r ≠ 0 := by
+  supp_cases hrand [dvsSampledRand] with ⟨r, ⟨a, ha, rfl⟩, _, -, _, -, rfl⟩
+  exact F.natCast_ne_zero_of_mem_sampleNonzeroExp n d ha
 
 private theorem uniformOfFintype_rand_eq {q : ℕ} [NeZero q] :
     PMF.uniformOfFintype (Rand q) =
@@ -543,41 +512,29 @@ private theorem uniformOfFintype_rand_eq {q : ℕ} [NeZero q] :
       right_inv := fun ⟨_, _, _⟩ => rfl }
   relabel_uniform e
 
-/-- `dvsSampledRand n d` is within statistical distance `3 / 2 ^ n` of uniform `Rand q`. -/
+/-- `dvsSampledRand n d` is within statistical distance `(F.order d)⁻¹ + 3 / 2 ^ n` of uniform
+`Rand q`. -/
 theorem closeTo_dvsSampledRand (n : ℕ) (d : F.Desc) :
     CloseTo (PMF.uniformOfFintype (Rand (F.order d))) (F.dvsSampledRand n d)
-      (3 / 2 ^ n : ℝ≥0) := by
+      ((F.order d : ℝ≥0)⁻¹ + 3 / 2 ^ n : ℝ≥0) := by
   rw [uniformOfFintype_rand_eq, dvsSampledRand]
+  have hr := F.closeTo_sampleNonzeroExp_uniform n d
   have h1 := F.closeTo_uniform_sampleExp n d
-  simpa only [← ENNReal.coe_add, ← add_div, show (1 : ℝ≥0) + (1 + 1) = 3 by norm_num] using
-    h1.bind fun _ _ => h1.bind fun _ _ => h1.map _
+  have hsum : ((F.order d : ℝ≥0)⁻¹ + 1 / 2 ^ n) + (1 / 2 ^ n + 1 / 2 ^ n) =
+      (F.order d : ℝ≥0)⁻¹ + 3 / 2 ^ n := by
+    ring
+  simpa only [← ENNReal.coe_add, hsum] using
+    hr.bind fun _ _ => h1.bind fun _ _ => h1.map _
 
-/-- Word-level DVS `ROMSignature.Scheme` parameterized by explicit key and randomness laws. -/
-@[expose] noncomputable def dvsEncodedROMScheme (d : F.Desc) (w : ℕ)
-    (keyLaw : PMF (List Bool × List Bool)) (randLaw : PMF (Rand (F.order d))) :
-    Scheme (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (BitString w) where
-  keyGen := keyLaw
-  SignCoins := Rand (F.order d)
-  signCoins _ _ := randLaw
-  sign skWord msg rand :=
-    let sk := dvsSKDecoder.decode skWord
-    let r1 := F.schnorrCommitBits (d, F.encScalar d rand.r)
-    let r2 := F.schnorrRecoverCommitBits (d, sk.pkVWord, F.encScalar d rand.cSim,
-      F.encScalar d rand.sSim)
-    (fun c => F.dvsSignWords d sk rand (List.ofFn c)) <$>
-      OracleComp.query (encDVSHashQuery ⟨sk.pkSWord, sk.pkVWord, r1, r2, msg⟩)
-  verify pkWord msg sigWord :=
-    let pk := dvsPKDecoder.decode pkWord
-    let sw := dvsSigWordDecoder.decode sigWord
-    let r := F.dvsCommitWords d pk.pkSWord pk.pkVWord sw
-    (fun c => F.dvsVerifyBits d sigWord (List.ofFn c)) <$>
-      OracleComp.query (encDVSHashQuery ⟨pk.pkSWord, pk.pkVWord, r.1, r.2, msg⟩)
-
-/-- **The native DVS signature scheme in the random-oracle model**: keys come from `dvsNativeKeyGen`
-and signing coins come from `dvsSampledRand`. -/
-@[expose] noncomputable def dvsNativeROMScheme (n : ℕ) (d : F.Desc) (w : ℕ) :
-    Scheme (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (BitString w) :=
-  F.dvsEncodedROMScheme d w (ProbComp.eval (F.dvsNativeKeyGen n d)) (F.dvsSampledRand n d)
+/-- Ideal-randomness signing algorithm matching `dvsROMSign` on canonical keys. -/
+@[expose] noncomputable def dvsSignIdeal (d : F.Desc) (w : ℕ) (skWord msg : List Bool)
+    (rand : Rand (F.order d)) : OracleComp (fun _ : List Bool => BitString w) (List Bool) :=
+  let sk := dvsSKDecoder.decode skWord
+  let r1 := F.schnorrCommitBits (d, F.encScalar d rand.r)
+  let r2 := F.schnorrRecoverCommitBits (d, sk.pkVWord, F.encScalar d rand.cSim,
+    F.encScalar d rand.sSim)
+  (fun c => F.dvsSignWords d sk rand (List.ofFn c)) <$>
+    OracleComp.query (encDVSHashQuery ⟨F.encDesc d, sk.pkSWord, sk.pkVWord, r1, r2, msg⟩)
 
 private theorem runWith_dvsSampled_query (n : ℕ) (d : F.Desc) (w : ℕ) {Store : Type}
     (reply : List Bool → StateT Store PMF (BitString w)) (state : Store)
@@ -586,20 +543,20 @@ private theorem runWith_dvsSampled_query (n : ℕ) (d : F.Desc) (w : ℕ) {Store
     ProbOracleComp.runWith
         (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map List.ofFn id))
         (do
-          let r ← ProbOracleComp.sample (F.sampleExp n d)
+          let r ← ProbOracleComp.sample (F.sampleNonzeroExp n d)
           let cSim ← ProbOracleComp.sample (F.sampleExp n d)
           let sSim ← ProbOracleComp.sample (F.sampleExp n d)
           let r' := (r % F.order d).bits
           let cSim' := (cSim % F.order d).bits
           let sSim' := (sSim % F.order d).bits
           let c ← List.take w <$> ProbOracleComp.query ((), mkQuery r' cSim' sSim')
-          return mkSig r' cSim' sSim' c) state =
+          return some (mkSig r' cSim' sSim' c)) state =
       (F.dvsSampledRand n d).bind fun rand =>
-        OracleComp.runWith reply
+        (OracleComp.runWith reply
           ((fun c => mkSig (F.encScalar d rand.r) (F.encScalar d rand.cSim)
               (F.encScalar d rand.sSim) (List.ofFn c)) <$>
             OracleComp.query (mkQuery (F.encScalar d rand.r) (F.encScalar d rand.cSim)
-              (F.encScalar d rand.sSim))) state := by
+              (F.encScalar d rand.sSim))) state).map (Prod.map some id) := by
   unfold dvsSampledRand
   simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, pmf_norm,
     Function.comp_def]
@@ -614,48 +571,6 @@ private theorem runWith_dvsSampled_query (n : ℕ) (d : F.Desc) (w : ℕ) {Store
   have htake : (List.ofFn c).take w = List.ofFn c := List.take_of_length_le (by simp)
   simp [htake, Prod.map_apply]
 
-/-- Exact realization of `dvsROMSign` under any stateful `BitString w` hash handler. -/
-theorem runWith_dvsROMSign (n : ℕ) (d : F.Desc) (w : ℕ) (keyLaw : PMF (List Bool × List Bool))
-    (skWord msg : List Bool) {Store : Type} (reply : List Bool → StateT Store PMF (BitString w))
-    (state : Store) :
-    ProbOracleComp.runWith
-        (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map List.ofFn id))
-        (F.dvsROMSign n d w skWord msg) state =
-      (F.dvsSampledRand n d).bind fun rand =>
-        OracleComp.runWith reply
-          ((F.dvsEncodedROMScheme d w keyLaw (F.dvsSampledRand n d)).sign skWord msg rand)
-          state := by
-  let sk := dvsSKDecoder.decode skWord
-  simp only [dvsROMSign, dvsROMSignQuery, dvsROMSigFinish]
-  rw [F.runWith_dvsSampled_query n d w reply state
-    (fun r' cSim' sSim' => encDVSHashQuery
-      ⟨sk.pkSWord, sk.pkVWord, F.schnorrCommitBits (d, r'),
-        F.schnorrRecoverCommitBits (d, sk.pkVWord, cSim', sSim'), msg⟩)
-    (fun r' cSim' sSim' c =>
-      let c1 := (subModNat (F.order d) (ofBits c) (ofBits cSim')).bits
-      encDVSSigWord ⟨c1, F.schnorrRespondBits (d, sk.skSWord, r', c1), cSim', sSim'⟩)]
-  refine congrArg (PMF.bind _) (funext fun rand => ?_)
-  have hcSimVal : ofBits (F.encScalar d rand.cSim) = rand.cSim.val := by
-    simp [encScalar, ofBits_bits]
-  simp only [dvsEncodedROMScheme, dvsSignWords, sk, hcSimVal]
-
-/-- Exact realization of `dvsROMVerify` under any stateful `BitString w` hash handler. -/
-theorem runWith_dvsROMVerify (d : F.Desc) (w : ℕ) (keyLaw : PMF (List Bool × List Bool))
-    (randLaw : PMF (Rand (F.order d))) (pkWord msg sigWord : List Bool) {Store : Type}
-    (reply : List Bool → StateT Store PMF (BitString w)) (state : Store) :
-    ProbOracleComp.runWith
-        (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map List.ofFn id))
-        (F.dvsROMVerify d w pkWord msg sigWord) state =
-      OracleComp.runWith reply
-        ((F.dvsEncodedROMScheme d w keyLaw randLaw).verify pkWord msg sigWord) state := by
-  simp only [dvsROMVerify, dvsEncodedROMScheme, Function.comp_def, ProbOracleComp.runWith_bind,
-    ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-    PMF.bind_map, PMF.map_comp, OracleComp.runWith_map, OracleComp.runWith_query]
-  congr 1 with ans : 1
-  rcases ans with ⟨c, st⟩
-  have htake : (List.ofFn c).take w = List.ofFn c := List.take_of_length_le (by simp)
-  simp [htake, Prod.map_apply]
-
 /-- Ideal-randomness simulation algorithm matching `dvsROMSimSign` on canonical keys. -/
 @[expose] noncomputable def dvsSimSignIdeal (d : F.Desc) (w : ℕ) (skVWord pkWord msg : List Bool)
     (rand : Rand (F.order d)) : OracleComp (fun _ : List Bool => BitString w) (List Bool) :=
@@ -664,136 +579,67 @@ theorem runWith_dvsROMVerify (d : F.Desc) (w : ℕ) (keyLaw : PMF (List Bool × 
     F.encScalar d rand.sSim)
   let r2 := F.schnorrCommitBits (d, F.encScalar d rand.r)
   (fun c => F.dvsSimSignWords d skVWord rand (List.ofFn c)) <$>
-    OracleComp.query (encDVSHashQuery ⟨pk.pkSWord, pk.pkVWord, r1, r2, msg⟩)
+    OracleComp.query (encDVSHashQuery ⟨F.encDesc d, pk.pkSWord, pk.pkVWord, r1, r2, msg⟩)
 
-/-- Exact realization of `dvsROMSimSign` in terms of `dvsSimSignIdeal` and `dvsSampledRand`. -/
-theorem runWith_dvsROMSimSign (n : ℕ) (d : F.Desc) (w : ℕ) (skVWord pkWord msg : List Bool)
-    {Store : Type} (reply : List Bool → StateT Store PMF (BitString w)) (state : Store) :
-    ProbOracleComp.runWith
-        (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map List.ofFn id))
-        (F.dvsROMSimSign n d w skVWord pkWord msg) state =
-      (F.dvsSampledRand n d).bind fun rand =>
-        OracleComp.runWith reply (F.dvsSimSignIdeal d w skVWord pkWord msg rand) state := by
-  let pk := dvsPKDecoder.decode pkWord
-  simp only [dvsROMSimSign, dvsROMSimSignQuery, dvsROMSimFinish]
-  rw [F.runWith_dvsSampled_query n d w reply state
-    (fun r' cSim' sSim' => encDVSHashQuery
-      ⟨pk.pkSWord, pk.pkVWord, F.schnorrRecoverCommitBits (d, pk.pkSWord, cSim', sSim'),
-        F.schnorrCommitBits (d, r'), msg⟩)
-    (fun r' cSim' sSim' c =>
-      let c2 := (subModNat (F.order d) (ofBits c) (ofBits cSim')).bits
-      encDVSSigWord ⟨cSim', sSim', c2, F.schnorrRespondBits (d, skVWord, r', c2)⟩)]
-  refine congrArg (PMF.bind _) (funext fun rand => ?_)
-  have hcSimVal : ofBits (F.encScalar d rand.cSim) = rand.cSim.val := by
-    simp [encScalar, ofBits_bits]
-  simp only [dvsSimSignIdeal, dvsSimSignWords, pk, hcSimVal]
-
-/-- On canonical keys, verification in the shared oracle agrees with
+/-- On canonical keys, `dvsVerifyBits` equals `dvsSigWordValid` conjoined with
 `DesignatedVerifierSig.verify`. -/
 theorem dvsVerifyBits_eq_verify (d : F.Desc) (pkS pkV : F.Carrier d) (msg sigWord : List Bool)
     (roOut : List Bool) :
     F.dvsVerifyBits d sigWord roOut =
-      decide (verify (F.generator d) (fun _ _ _ _ _ => (ofBits roOut : ZMod (F.order d)))
-        pkS pkV msg (dvsSigOfWords (F.order d) (dvsSigWordDecoder.decode sigWord))) := by
+      (F.dvsSigWordValid d sigWord &&
+        decide (verify (F.generator d) (fun _ _ _ _ _ => (ofBits roOut : ZMod (F.order d)))
+          pkS pkV msg (dvsSigOfWords (F.order d) (dvsSigWordDecoder.decode sigWord)))) := by
   simp only [dvsVerifyBits, verify, dvsSigOfWords, beq_eq_decide]
-  congr 1
+  congr 2
   rw [propext_iff]
   simp only [← ZMod.natCast_eq_natCast_iff', Nat.cast_add]
 
-/-- **Completeness of `dvsNativeROMScheme`**: every honest signature emitted by
-`dvsNativeROMScheme` verifies with probability `1` in the shared random oracle, via
-`DesignatedVerifierSig.verify_sign`. -/
-theorem dvsNativeROMScheme_correct (n : ℕ) (d : F.Desc) (w : ℕ) :
-    (F.dvsNativeROMScheme n d w).Correct := by
-  rintro ⟨pkWord, skWord⟩ hkeys msg rand _ cache ⟨sig₁, st₁⟩ hsigned ⟨v, st₂⟩ hverified
-  supp_cases hkeys [dvsNativeROMScheme, dvsEncodedROMScheme, eval_dvsNativeKeyGen]
-    with ⟨skS, -, skV, -, rfl, rfl⟩
-  simp only [← OracleComp.runWith_eq_run_interpret, dvsNativeROMScheme, dvsEncodedROMScheme,
-    dvsSKDecoder.decode_enc, dvsPKDecoder.decode_enc, OracleComp.runWith_map,
-    OracleComp.runWith_query] at hsigned hverified
-  supp_cases hsigned with ⟨⟨c₁, st₁'⟩, hc₁, rfl, rfl⟩
-  supp_cases hverified with ⟨⟨c₂, st₂'⟩, hc₂, rfl, rfl⟩
-  have hsig : dvsSigOfWords (F.order d) (dvsSigWordDecoder.decode
-      (F.dvsSignWords d ⟨F.encScalar d skS, F.encode d (skS • F.generator d),
-        F.encode d (skV • F.generator d)⟩ rand (List.ofFn c₁))) =
-      sign (F.generator d) (fun _ _ _ _ _ => (ofBits (List.ofFn c₁) : ZMod (F.order d)))
-        skS (skV • F.generator d) msg rand :=
-    F.dvsSigOfWords_dvsSignWords d skS (skV • F.generator d) msg rand (List.ofFn c₁)
-  change (c₂, st₂') ∈ (oracle (BitString w) _ st₁').support at hc₂
-  have hcEq : c₂ = c₁ := by
-    have hcomm := commitOfSig_sign (F.generator d)
-      (fun _ _ _ _ _ => (ofBits (List.ofFn c₁) : ZMod (F.order d)))
-      skS (skV • F.generator d) msg rand
-    rw [dvsCommitWords_encode, hsig] at hc₂
-    dsimp only at hc₂
-    rw [hcomm] at hc₂
-    have hr1 : F.schnorrCommitBits (d, F.encScalar d rand.r) =
-        F.encode d (rand.r • F.generator d) :=
-      schnorrCommitBits_encScalar F d rand.r
-    have hr2 : F.schnorrRecoverCommitBits (d, F.encode d (skV • F.generator d),
-        F.encScalar d rand.cSim, F.encScalar d rand.sSim) =
-        F.encode d (rand.sSim • F.generator d - rand.cSim • (skV • F.generator d)) := by
-      simp [schnorrRecoverCommitBits_encode, encScalar, ofBits_bits]
-    rw [hr1, hr2] at hc₁
-    dsimp only [oracle] at hc₁
-    have hl :=
-      (@RandomOracle.mem_support_memoize_lookup _ _ instBEqOfDecidableEq _ _ _ _ _ _ hc₁).1
-    change (c₂, st₂') ∈ ((oracle (BitString w) _).run st₁').support at hc₂
-    rw [run_oracle_of_lookup_eq_some hl, PMF.mem_support_pure_iff, Prod.mk.injEq] at hc₂
-    exact hc₂.1
-  subst hcEq
-  dsimp only
-  rw [F.dvsVerifyBits_eq_verify d (skS • F.generator d) (skV • F.generator d) msg, hsig]
-  exact decide_eq_true (verify_sign (F.generator d) _ skS (skV • F.generator d) msg rand)
+/-- Word-level commitment recovery on an honest `dvsSignWords` output recovers the exact hash-query
+commitment words `(R₁, R₂)`. -/
+private theorem dvsCommitWords_dvsSignWords (d : F.Desc) (skS : ZMod (F.order d))
+    (pkV : F.Carrier d) {pkSWord pkVWord : List Bool} (rand : Rand (F.order d))
+    (roOut : List Bool) :
+    F.dvsCommitWords d (F.encode d (skS • F.generator d)) (F.encode d pkV)
+        (dvsSigWordDecoder.decode
+          (F.dvsSignWords d ⟨F.encScalar d skS, pkSWord, pkVWord⟩ rand roOut)) =
+      (F.schnorrCommitBits (d, F.encScalar d rand.r),
+        F.schnorrRecoverCommitBits (d, F.encode d pkV, F.encScalar d rand.cSim,
+          F.encScalar d rand.sSim)) := by
+  rw [F.dvsCommitWords_encode, F.dvsSigOfWords_dvsSignWords d skS pkV [] rand roOut,
+    commitOfSig_sign]
+  exact Prod.ext (F.schnorrCommitBits_encScalar d rand.r).symm
+    (by simp [schnorrRecoverCommitBits_encode, encScalar, ofBits_bits])
 
-/-- **Completeness of verifier simulation (`dvsROMSimSign`)**: under canonical `(pkS, skV)`,
-a simulated signature followed by `dvsROMVerify` passes with probability `1`. -/
-theorem dvsROMSimSign_correct (n : ℕ) (d : F.Desc) (w : ℕ) (pkS : F.Carrier d)
-    (skV : ZMod (F.order d)) (msg : List Bool) (state : List (List Bool × BitString w)) :
-    (ProbOracleComp.runWith
-      (fun (q : Unit × List Bool) st => (oracle (BitString w) q.2 st).map (Prod.map List.ofFn id))
-      (do
-        let sig ← F.dvsROMSimSign n d w (F.encScalar d skV)
-          (encDVSPublicKey ⟨F.encode d pkS, F.encode d (skV • F.generator d)⟩) msg
-        F.dvsROMVerify d w
-          (encDVSPublicKey ⟨F.encode d pkS, F.encode d (skV • F.generator d)⟩) msg sig)
-      state).bind (fun res => PMF.pure res.1) true = 1 := by
-  rw [ProbOracleComp.runWith_bind, runWith_dvsROMSimSign]
-  simp only [PMF.bind_bind]
-  refine le_antisymm (PMF.coe_le_one _ _)
-    (Probability.PMF.le_bind_apply_on_support _ fun rand _ => ?_)
-  rw [dvsSimSignIdeal]
-  dsimp only
-  rw [OracleComp.runWith_map, OracleComp.runWith_query, PMF.bind_map]
-  refine Probability.PMF.le_bind_apply_on_support _ fun ⟨c₁, st₁⟩ hc₁ => ?_
-  simp only [Function.comp_def, Prod.map, dvsPKDecoder.decode_enc] at hc₁ ⊢
-  rw [runWith_dvsROMVerify (keyLaw := PMF.pure ([], [])) (randLaw := PMF.pure rand)]
-  simp only [dvsEncodedROMScheme, dvsPKDecoder.decode_enc, OracleComp.runWith_map,
-    OracleComp.runWith_query, PMF.bind_map, Function.comp_def]
-  refine Probability.PMF.le_bind_apply_on_support _ fun ⟨c₂, st₂⟩ hc₂ => ?_
-  simp only [PMF.pure_apply, Prod.map]
-  have hcomm := commitOfSig_simSign (F.generator d)
-    (fun _ _ _ _ _ => (ofBits (List.ofFn c₁) : ZMod (F.order d))) pkS skV msg rand
-  rw [← dvsSigOfWords_dvsSimSignWords F d pkS skV msg rand (List.ofFn c₁)] at hcomm
-  have hr : F.dvsCommitWords d (F.encode d pkS) (F.encode d (skV • F.generator d))
-      (dvsSigWordDecoder.decode (F.dvsSimSignWords d (F.encScalar d skV) rand (List.ofFn c₁))) =
+/-- Every honest `dvsSignWords` output passes `dvsVerifyBits` against the same `roOut`. -/
+private theorem dvsVerifyBits_dvsSignWords (d : F.Desc) (skS : ZMod (F.order d))
+    {pkSWord pkVWord : List Bool} (rand : Rand (F.order d)) (roOut : List Bool) :
+    F.dvsVerifyBits d
+        (F.dvsSignWords d ⟨F.encScalar d skS, pkSWord, pkVWord⟩ rand roOut) roOut = true := by
+  rw [F.dvsVerifyBits_eq_verify d (skS • F.generator d) 0 [], F.dvsSigWordValid_dvsSignWords,
+    Bool.true_and, F.dvsSigOfWords_dvsSignWords d skS 0 [] rand roOut]
+  exact decide_eq_true (verify_sign (F.generator d) _ skS 0 [] rand)
+
+/-- Word-level commitment recovery on a simulated `dvsSimSignWords` output recovers the exact
+hash-query commitment words `(R₁, R₂)`. -/
+private theorem dvsCommitWords_dvsSimSignWords (d : F.Desc) (pkS : F.Carrier d)
+    (skV : ZMod (F.order d)) (rand : Rand (F.order d)) (roOut : List Bool) :
+    F.dvsCommitWords d (F.encode d pkS) (F.encode d (skV • F.generator d))
+        (dvsSigWordDecoder.decode (F.dvsSimSignWords d (F.encScalar d skV) rand roOut)) =
       (F.schnorrRecoverCommitBits (d, F.encode d pkS, F.encScalar d rand.cSim,
-        F.encScalar d rand.sSim), F.schnorrCommitBits (d, F.encScalar d rand.r)) := by
-    rw [dvsCommitWords_encode, hcomm]
-    dsimp only
-    exact Prod.ext (by simp [schnorrRecoverCommitBits_encode, encScalar, ofBits_bits])
-      (F.schnorrCommitBits_encScalar d rand.r).symm
-  change (c₂, st₂) ∈ ((oracle (BitString w) _).run st₁).support at hc₂
-  rw [hr] at hc₂
-  dsimp only [oracle] at hc₁
-  have hl :=
-    (@RandomOracle.mem_support_memoize_lookup _ _ instBEqOfDecidableEq _ _ _ _ _ _ hc₁).1
-  rw [run_oracle_of_lookup_eq_some hl, PMF.mem_support_pure_iff, Prod.mk.injEq] at hc₂
-  have hcEq : c₂ = c₁ := hc₂.1
-  subst hcEq
-  rw [F.dvsVerifyBits_eq_verify d pkS (skV • F.generator d) msg,
-    F.dvsSigOfWords_dvsSimSignWords d pkS skV msg rand]
-  simp [verify_simSign]
+          F.encScalar d rand.sSim),
+        F.schnorrCommitBits (d, F.encScalar d rand.r)) := by
+  rw [F.dvsCommitWords_encode, F.dvsSigOfWords_dvsSimSignWords d pkS skV [] rand roOut,
+    commitOfSig_simSign]
+  exact Prod.ext (by simp [schnorrRecoverCommitBits_encode, encScalar, ofBits_bits])
+    (F.schnorrCommitBits_encScalar d rand.r).symm
+
+/-- Every simulated `dvsSimSignWords` output passes `dvsVerifyBits` against the same `roOut`. -/
+private theorem dvsVerifyBits_dvsSimSignWords (d : F.Desc)
+    (skV : ZMod (F.order d)) (rand : Rand (F.order d)) (roOut : List Bool) :
+    F.dvsVerifyBits d (F.dvsSimSignWords d (F.encScalar d skV) rand roOut) roOut = true := by
+  rw [F.dvsVerifyBits_eq_verify d 0 (skV • F.generator d) [], F.dvsSigWordValid_dvsSimSignWords,
+    Bool.true_and, F.dvsSigOfWords_dvsSimSignWords d 0 skV [] rand roOut]
+  exact decide_eq_true (verify_simSign (F.generator d) _ 0 skV [] rand)
 
 /-- Change of variables inside the shared random oracle: ideal real signing (`skS`) equals ideal
 verifier simulation (`skV`) identically across all starting oracle caches. -/
@@ -802,18 +648,19 @@ theorem runWith_dvsSign_ideal_eq_simSign_ideal (d : F.Desc) (w : ℕ)
     (reply : List Bool → StateT Store PMF (BitString w)) (state : Store) :
     ((PMF.uniformOfFintype (Rand (F.order d))).bind fun rand =>
         OracleComp.runWith reply
-          ((F.dvsEncodedROMScheme d w (PMF.pure ([], [])) (PMF.uniformOfFintype _)).sign
+          (F.dvsSignIdeal d w
             (encDVSSecretKey ⟨F.encScalar d skS, F.encode d (skS • F.generator d),
               F.encode d (skV • F.generator d)⟩) msg rand) state) =
       ((PMF.uniformOfFintype (Rand (F.order d))).bind fun rand =>
         OracleComp.runWith reply
           (F.dvsSimSignIdeal d w (F.encScalar d skV)
-            (encDVSPublicKey ⟨F.encode d (skS • F.generator d), F.encode d (skV • F.generator d)⟩)
+            (encDVSPublicKey ⟨F.encDesc d, F.encode d (skS • F.generator d),
+              F.encode d (skV • F.generator d)⟩)
             msg rand) state) := by
   let pkSWord := F.encode d (skS • F.generator d)
   let pkVWord := F.encode d (skV • F.generator d)
   let skWord := encDVSSecretKey ⟨F.encScalar d skS, pkSWord, pkVWord⟩
-  let pkWord := encDVSPublicKey ⟨pkSWord, pkVWord⟩
+  let pkWord := encDVSPublicKey ⟨F.encDesc d, pkSWord, pkVWord⟩
   let eL : (ZMod (F.order d) × ZMod (F.order d)) × ZMod (F.order d) ≃ Rand (F.order d) :=
     { toFun := fun ((r₁, r₂), cSim) => ⟨r₁, cSim, r₂ + cSim * skV⟩
       invFun := fun rand => ((rand.r, rand.sSim - rand.cSim * skV), rand.cSim)
@@ -826,14 +673,10 @@ theorem runWith_dvsSign_ideal_eq_simSign_ideal (d : F.Desc) (w : ℕ)
       right_inv := fun ⟨_, _, _⟩ => by simp }
   have hL :
       ((PMF.uniformOfFintype (Rand (F.order d))).bind fun rand =>
-        OracleComp.runWith reply
-          ((F.dvsEncodedROMScheme d w (PMF.pure ([], [])) (PMF.uniformOfFintype _)).sign
-            skWord msg rand) state) =
+        OracleComp.runWith reply (F.dvsSignIdeal d w skWord msg rand) state) =
       (PMF.uniformOfFintype (ZMod (F.order d) × ZMod (F.order d))).bind fun p =>
         (PMF.uniformOfFintype (ZMod (F.order d))).bind fun cSim =>
-          OracleComp.runWith reply
-            ((F.dvsEncodedROMScheme d w (PMF.pure ([], [])) (PMF.uniformOfFintype _)).sign
-              skWord msg (eL (p, cSim))) state := by
+          OracleComp.runWith reply (F.dvsSignIdeal d w skWord msg (eL (p, cSim))) state := by
     relabel_uniform eL
   have hR :
       ((PMF.uniformOfFintype (Rand (F.order d))).bind fun rand =>
@@ -850,7 +693,7 @@ theorem runWith_dvsSign_ideal_eq_simSign_ideal (d : F.Desc) (w : ℕ)
       F.schnorrRecoverCommitBits (d, F.encode d (s • F.generator d), F.encScalar d c,
         F.encScalar d (r + c * s)) = F.encode d (r • F.generator d) := fun s c r => by
     simp [schnorrRecoverCommitBits_encode, encScalar, ofBits_bits, add_smul, mul_smul]
-  simp only [dvsEncodedROMScheme, dvsSimSignIdeal, skWord, pkWord, pkSWord, pkVWord,
+  simp only [dvsSignIdeal, dvsSimSignIdeal, skWord, pkWord, pkSWord, pkVWord,
     dvsSKDecoder.decode_enc, dvsPKDecoder.decode_enc, eL, eR, Equiv.coe_fn_mk,
     hpt skV, hpt skS, schnorrCommitBits_encScalar, OracleComp.runWith_map,
     OracleComp.runWith_query]
@@ -870,53 +713,6 @@ theorem runWith_dvsSign_ideal_eq_simSign_ideal (d : F.Desc) (w : ℕ)
   simp only [dvsSignWords, dvsSimSignWords, Equiv.subLeft_apply, hsub,
     sub_sub_cancel, hof, schnorrRespondBits_encScalar, mul_comm]
 
-/-- **Statistical interactive non-transferability**: under any stateful `BitString w` hash handler
-and any starting cache `state`, native signing (`dvsROMSign` with `skS`) and native verifier
-simulation (`dvsROMSimSign` with `skV`) are within statistical distance `6 / 2 ^ n`. -/
-theorem closeTo_runWith_dvsROMSign_dvsROMSimSign (n : ℕ) (d : F.Desc) (w : ℕ)
-    (skS skV : ZMod (F.order d)) (msg : List Bool) {Store : Type}
-    (reply : List Bool → StateT Store PMF (BitString w)) (state : Store) :
-    CloseTo
-      (ProbOracleComp.runWith
-        (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map List.ofFn id))
-        (F.dvsROMSign n d w (encDVSSecretKey ⟨F.encScalar d skS,
-          F.encode d (skS • F.generator d), F.encode d (skV • F.generator d)⟩) msg) state)
-      (ProbOracleComp.runWith
-        (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map List.ofFn id))
-        (F.dvsROMSimSign n d w (F.encScalar d skV)
-          (encDVSPublicKey ⟨F.encode d (skS • F.generator d),
-            F.encode d (skV • F.generator d)⟩) msg) state)
-      (6 / 2 ^ n : ℝ≥0) := by
-  rw [F.runWith_dvsROMSign n d w (PMF.pure ([], [])), F.runWith_dvsROMSimSign]
-  have hL : CloseTo
-      ((PMF.uniformOfFintype (Rand (F.order d))).bind fun rand =>
-        OracleComp.runWith reply
-          ((F.dvsEncodedROMScheme d w (PMF.pure ([], [])) (PMF.uniformOfFintype _)).sign
-            (encDVSSecretKey ⟨F.encScalar d skS, F.encode d (skS • F.generator d),
-              F.encode d (skV • F.generator d)⟩) msg rand) state)
-      ((F.dvsSampledRand n d).bind fun rand =>
-        OracleComp.runWith reply
-          ((F.dvsEncodedROMScheme d w (PMF.pure ([], [])) (F.dvsSampledRand n d)).sign
-            (encDVSSecretKey ⟨F.encScalar d skS, F.encode d (skS • F.generator d),
-              F.encode d (skV • F.generator d)⟩) msg rand) state)
-      (3 / 2 ^ n : ℝ≥0) := (F.closeTo_dvsSampledRand n d).bind_left _
-  have hR : CloseTo
-      ((PMF.uniformOfFintype (Rand (F.order d))).bind fun rand =>
-        OracleComp.runWith reply
-          (F.dvsSimSignIdeal d w (F.encScalar d skV)
-            (encDVSPublicKey ⟨F.encode d (skS • F.generator d),
-              F.encode d (skV • F.generator d)⟩) msg rand) state)
-      ((F.dvsSampledRand n d).bind fun rand =>
-        OracleComp.runWith reply
-          (F.dvsSimSignIdeal d w (F.encScalar d skV)
-            (encDVSPublicKey ⟨F.encode d (skS • F.generator d),
-              F.encode d (skV • F.generator d)⟩) msg rand) state)
-      (3 / 2 ^ n : ℝ≥0) := (F.closeTo_dvsSampledRand n d).bind_left _
-  rw [← F.runWith_dvsSign_ideal_eq_simSign_ideal d w skS skV msg reply state] at hR
-  have hsum : (3 / 2 ^ n : ℝ≥0) + 3 / 2 ^ n = 6 / 2 ^ n := by
-    rw [← add_div]; norm_num
-  simpa only [← ENNReal.coe_add, hsum] using hL.symm.trans hR
-
 /-! ### 5. Word Sigma protocol and Fiat–Shamir ROM equivalence -/
 
 open Protocols.SigmaProtocol
@@ -934,9 +730,10 @@ open Protocols.SigmaProtocol
   deriving DecidableEq, Inhabited
 
 /-- Injective ROM hash embedding mapping `(msg, t)` to
-`encDVSHashQuery ⟨t.pkSWord, t.pkVWord, t.r1Word, t.r2Word, msg⟩`. -/
-@[expose] def dvsHashPoint : (List Bool × DVSCommitWord) ↪ List Bool where
-  toFun := fun (msg, t) => encDVSHashQuery ⟨t.pkSWord, t.pkVWord, t.r1Word, t.r2Word, msg⟩
+`encDVSHashQuery ⟨F.encDesc d, t.pkSWord, t.pkVWord, t.r1Word, t.r2Word, msg⟩`. -/
+@[expose] def dvsHashPoint (d : F.Desc) : (List Bool × DVSCommitWord) ↪ List Bool where
+  toFun := fun (msg, t) =>
+    encDVSHashQuery ⟨F.encDesc d, t.pkSWord, t.pkVWord, t.r1Word, t.r2Word, msg⟩
   inj' := fun ⟨msg₁, pkS₁, pkV₁, r1₁, r2₁⟩ ⟨msg₂, pkS₂, pkV₂, r1₂, r2₂⟩ h => by
     cases encDVSHashQuery.injective h
     rfl
@@ -970,11 +767,11 @@ challenges reduced modulo `F.order d`. -/
     (PMF.uniformOfFintype (ZMod (F.order d))).map fun skV =>
       (skS, (skS • F.generator d, skV • F.generator d))
 
-/-- Fiat–Shamir ROM signature scheme obtained from `dvsWordSigma` and `dvsIdealWitnessKeyGen`. -/
+/-- Fiat-Shamir ROM signature scheme obtained from `dvsWordSigma` and `dvsIdealWitnessKeyGen`. -/
 @[expose] noncomputable def dvsWordROMScheme (d : F.Desc) (w : ℕ) :
     Scheme (F.Carrier d × F.Carrier d) (ZMod (F.order d) × (F.Carrier d × F.Carrier d))
       (List Bool) (DVSCommitWord × List Bool) (List Bool) (BitString w) :=
-  fiatShamir dvsHashPoint (F.dvsWordSigma d w) (F.dvsIdealWitnessKeyGen d)
+  fiatShamir (F.dvsHashPoint d) (F.dvsWordSigma d w) (F.dvsIdealWitnessKeyGen d)
 
 /-- Deterministic witness-free HVZK transcript map shared by `dvsWordSimulate` and
 `dvsSampledSimulate`. -/
@@ -1000,7 +797,10 @@ challenges reduced modulo `F.order d`. -/
 /-- Fair-coin `F.sampleExp`-backed witness-free simulator for `dvsWordSigma`. -/
 @[expose] noncomputable def dvsSampledSimulate (n : ℕ) (d : F.Desc) (w : ℕ)
     (y : F.Carrier d × F.Carrier d) (c : BitString w) : PMF (DVSCommitWord × List Bool) :=
-  (F.dvsSampledRand n d).map (F.dvsSimulateWords d w y c)
+  ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).bind fun c1 =>
+    ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).bind fun s1 =>
+      ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).map fun s2 =>
+        F.dvsSimulateWords d w y c ⟨c1, s1, s2⟩
 
 /-- `dvsWordSigma` satisfies exact `SpecialHVZK` with `dvsWordSimulate`. -/
 theorem dvsWordSigma_specialHVZK (d : F.Desc) (w : ℕ) :
@@ -1010,8 +810,9 @@ theorem dvsWordSigma_specialHVZK (d : F.Desc) (w : ℕ) :
     have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
     supp_cases hmem [dvsWordSimulate, dvsSimulateWords]
     simp only [SigmaProtocol.Accepts, dvsWordSigma, dvsSigWordDecoder.decode_enc,
-      dvsCommitWords, dvsVerifyBits, encScalar, beq_self_eq_true, Bool.true_and,
-      beq_iff_eq, ← ZMod.val_natCast (n := F.order d)]
+      dvsCommitWords, dvsVerifyBits, dvsSigWordValid_encDVSSigWord, encScalar,
+      Function.Embedding.coeFn_mk, encNat_apply, ofBits_bits, ZMod.val_lt, decide_true,
+      beq_self_eq_true, Bool.true_and, beq_iff_eq, ← ZMod.val_natCast (n := F.order d)]
     congr 1; simp
   transcript_eq skS y hrel c := by
     have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
@@ -1079,9 +880,32 @@ theorem closeTo_simulateConversation_dvsSampledSimulate (n : ℕ) (d : F.Desc) (
     (y : F.Carrier d × F.Carrier d) :
     CloseTo (simulateConversation (F.dvsWordSimulate d w) y)
       (simulateConversation (F.dvsSampledSimulate n d w) y) (3 / 2 ^ n : ℝ≥0) := by
+  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
+  have h1 := F.closeTo_uniform_sampleExp n d
+  have hsum : (1 / 2 ^ n : ℝ≥0) + (1 / 2 ^ n + 1 / 2 ^ n) = 3 / 2 ^ n := by
+    ring
+  have hrand : CloseTo (PMF.uniformOfFintype (Rand (F.order d)))
+      (((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).bind fun c1 =>
+        ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).bind fun s1 =>
+          ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).map fun s2 =>
+            (⟨c1, s1, s2⟩ : Rand (F.order d)))
+      (3 / 2 ^ n : ℝ≥0) := by
+    rw [uniformOfFintype_rand_eq]
+    simpa only [← ENNReal.coe_add, hsum] using h1.bind fun _ _ => h1.bind fun _ _ => h1.map _
   simp only [simulateConversation, dvsWordSimulate, dvsSampledSimulate, PMF.monad_bind_eq_bind,
     PMF.monad_pure_eq_pure]
-  exact CloseTo.bind_right _ fun c _ => ((F.closeTo_dvsSampledRand n d).map _).map _
+  refine CloseTo.bind_right _ fun c _ => ?_
+  have hsim : (((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).bind
+      fun c1 => ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).bind
+        fun s1 => ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).map
+          fun s2 => F.dvsSimulateWords d w y c ⟨c1, s1, s2⟩) =
+      ((((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).bind fun c1 =>
+        ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).bind fun s1 =>
+          ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).map fun s2 =>
+            (⟨c1, s1, s2⟩ : Rand (F.order d))).map (F.dvsSimulateWords d w y c)) := by
+    simp [PMF.map_bind, PMF.map_comp, Function.comp_def]
+  rw [hsim]
+  exact (hrand.map _).map _
 
 /-- Adapt a native DVS word forger `A` to `dvsWordROMScheme`: signing queries drop the commitment
 prefix via `Prod.snd`, and the forged signature word is paired with its decoded `DVSCommitWord`. -/
@@ -1094,7 +918,7 @@ prefix via `Prod.snd`, and the forged signature word is paired with its decoded 
   forge y coins :=
     let pkSWord := F.encode d y.1
     let pkVWord := F.encode d y.2
-    let raw := A.forge (encDVSPublicKey ⟨pkSWord, pkVWord⟩) coins
+    let raw := A.forge (encDVSPublicKey ⟨F.encDesc d, pkSWord, pkVWord⟩) coins
     Prod.map id (fun sigWord =>
       let r := F.dvsCommitWords d pkSWord pkVWord (dvsSigWordDecoder.decode sigWord)
       (⟨pkSWord, pkVWord, r.1, r.2⟩, sigWord)) <$>
@@ -1118,42 +942,709 @@ theorem callBounded_dvsDecodedForger (d : F.Desc) {Digest : Type}
     cases q with
     | inl _ => exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
     | inr _ => exact OracleComp.IsCostBounded.query _
-  let pk := encDVSPublicKey ⟨F.encode d y.1, F.encode d y.2⟩
+  let pk := encDVSPublicKey ⟨F.encDesc d, F.encode d y.1, F.encode d y.2⟩
   exact ⟨(OracleComp.isCostBounded_map_iff _ _ _).mpr
       (OracleComp.IsCostBounded.interpret (hroute signingCost) (hA pk coins).1),
     (OracleComp.isCostBounded_map_iff _ _ _).mpr
       (OracleComp.IsCostBounded.interpret (hroute hashCost) (hA pk coins).2)⟩
 
+end Cslib.Crypto.PrimeOrderGroupFamily
+
+/-! ### 6. Subgroup-validated ROM verification and `ROMSignature.Scheme` over
+`DecodablePrimeOrderGroupFamily` -/
+
+namespace Cslib.Crypto.DecodablePrimeOrderGroupFamily
+
+open Probability Turing.MultiTapeTM Protocols Protocols.ROMSignature
+  Protocols.DesignatedVerifierSig Protocols.SigmaProtocol Interactive PrimeOrderGroupFamily
+open scoped ENNReal NNReal
+
+variable (F : DecodablePrimeOrderGroupFamily)
+
+/-- Boolean validity check for an encoded `DVSPublicKey` under group description `d`: requires
+canonical wire framing `encDVSPublicKey pk == pkWord`, matching encoded group parameters
+`pk.descWord == F.encDesc d`, and canonical subgroup membership `F.isElem` for both `pk.pkSWord`
+and `pk.pkVWord`. The identity element `F.encode d 0` (`sk = 0`) remains accepted as a member of
+`F.Carrier d` (consistent with `dvsNativeKeyGen` and `dvsZeroKeyForger`). -/
+@[expose] def dvsPublicKeyValid (d : F.Desc) (pkWord : List Bool) : Bool :=
+  let pk := dvsPKDecoder.decode pkWord
+  (encDVSPublicKey pk == pkWord) && (pk.descWord == F.encDesc d) &&
+    F.isElem (d, pk.pkSWord) && F.isElem (d, pk.pkVWord)
+
+/-- A framed `encDVSPublicKey pk` satisfies `dvsPublicKeyValid` iff `pk.descWord == F.encDesc d`
+and both `pk.pkSWord` and `pk.pkVWord` pass `F.isElem`. -/
+theorem dvsPublicKeyValid_encDVSPublicKey (d : F.Desc) (pk : DVSPublicKey) :
+    F.dvsPublicKeyValid d (encDVSPublicKey pk) =
+      ((pk.descWord == F.encDesc d) && F.isElem (d, pk.pkSWord) && F.isElem (d, pk.pkVWord)) := by
+  simp only [dvsPublicKeyValid, dvsPKDecoder.decode_enc, beq_self_eq_true, Bool.true_and]
+
+/-- `dvsPublicKeyValid` is computable in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_dvsPublicKeyValid {α : Type} {enc : α ↪ List Bool}
+    {d : α → F.Desc} {pkWord : α → List Bool}
+    (hd : ComputableInPolyTime d enc F.encDesc)
+    (hpk : ComputableInPolyTime pkWord enc encBits) :
+    ComputableInPolyTime (fun a => F.dvsPublicKeyValid (d a) (pkWord a)) enc encBool := by
+  have hpkEnc : ComputableInPolyTime
+      (fun a => encDVSPublicKey (dvsPKDecoder.decode (pkWord a))) enc encBits :=
+    (computableInPolyTime_dvsPKDecode hpk).encoding_comp
+  have hdescEnc : ComputableInPolyTime (fun a => F.encDesc (d a)) enc encBits :=
+    hd.encoding_comp
+  unfold dvsPublicKeyValid
+  realize_ppt
+
+/-- Boolean validity check for an encoded `DVSSecretKey` under group description `d`: requires
+canonical wire framing `encDVSSecretKey sk == skWord`, canonical reduced scalar
+`F.isScalarWord d sk.skSWord`, signer key consistency
+`sk.pkSWord == F.schnorrCommitBits (d, sk.skSWord)` (which guarantees `F.isElem (d, sk.pkSWord)`),
+and canonical subgroup membership `F.isElem (d, sk.pkVWord)`. The identity element `F.encode d 0`
+(`skS = 0`) remains accepted in `F.Carrier d` (consistent with `dvsNativeKeyGen` and
+`dvsPublicKeyValid`). -/
+@[expose] def dvsSecretKeyValid (d : F.Desc) (skWord : List Bool) : Bool :=
+  let sk := dvsSKDecoder.decode skWord
+  (encDVSSecretKey sk == skWord) && F.isScalarWord d sk.skSWord &&
+    (sk.pkSWord == F.schnorrCommitBits (d, sk.skSWord)) && F.isElem (d, sk.pkVWord)
+
+/-- A framed `encDVSSecretKey sk` satisfies `dvsSecretKeyValid` iff `sk.skSWord` passes
+`F.isScalarWord d`, `sk.pkSWord == F.schnorrCommitBits (d, sk.skSWord)`, and `sk.pkVWord` passes
+`F.isElem`. -/
+theorem dvsSecretKeyValid_encDVSSecretKey (d : F.Desc) (sk : DVSSecretKey) :
+    F.dvsSecretKeyValid d (encDVSSecretKey sk) =
+      (F.isScalarWord d sk.skSWord && (sk.pkSWord == F.schnorrCommitBits (d, sk.skSWord)) &&
+        F.isElem (d, sk.pkVWord)) := by
+  simp only [dvsSecretKeyValid, dvsSKDecoder.decode_enc, beq_self_eq_true, Bool.true_and]
+
+/-- Every canonically encoded honest secret key `(skS, skS • g, pkV)` passes
+`dvsSecretKeyValid`. -/
+theorem dvsSecretKeyValid_encode (d : F.Desc) (skS : ZMod (F.order d)) (pkV : F.Carrier d) :
+    F.dvsSecretKeyValid d
+      (encDVSSecretKey ⟨F.toPrimeOrderGroupFamily.encScalar d skS,
+        F.encode d (skS • F.generator d), F.encode d pkV⟩) = true := by
+  rw [F.dvsSecretKeyValid_encDVSSecretKey]
+  simp [F.isScalarWord_encScalar, F.schnorrCommitBits_encScalar, F.isElem_encode]
+
+/-- `dvsSecretKeyValid` is computable in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_dvsSecretKeyValid {α : Type} {enc : α ↪ List Bool}
+    {d : α → F.Desc} {skWord : α → List Bool}
+    (hd : ComputableInPolyTime d enc F.encDesc)
+    (hsk : ComputableInPolyTime skWord enc encBits) :
+    ComputableInPolyTime (fun a => F.dvsSecretKeyValid (d a) (skWord a)) enc encBool := by
+  have hskEnc : ComputableInPolyTime
+      (fun a => encDVSSecretKey (dvsSKDecoder.decode (skWord a))) enc encBits :=
+    (computableInPolyTime_dvsSKDecode hsk).encoding_comp
+  unfold dvsSecretKeyValid
+  realize_ppt
+
+/-- Boolean validity check for verifier simulation inputs `(skVWord, pkWord)` under group
+description `d`: requires `F.dvsPublicKeyValid d pkWord`, canonical reduced scalar
+`F.isScalarWord d skVWord`, and verifier key consistency
+`(dvsPKDecoder.decode pkWord).pkVWord == F.schnorrCommitBits (d, skVWord)`. -/
+@[expose] def dvsSimSignKeyValid (d : F.Desc) (skVWord pkWord : List Bool) : Bool :=
+  let pk := dvsPKDecoder.decode pkWord
+  F.dvsPublicKeyValid d pkWord && F.isScalarWord d skVWord &&
+    (pk.pkVWord == F.schnorrCommitBits (d, skVWord))
+
+/-- On a framed `encDVSPublicKey pk`, `dvsSimSignKeyValid` reduces to `dvsPublicKeyValid`,
+`isScalarWord d skVWord`, and `pk.pkVWord == F.schnorrCommitBits (d, skVWord)`. -/
+theorem dvsSimSignKeyValid_encDVSPublicKey (d : F.Desc) (skVWord : List Bool)
+    (pk : DVSPublicKey) :
+    F.dvsSimSignKeyValid d skVWord (encDVSPublicKey pk) =
+      ((pk.descWord == F.encDesc d) && F.isElem (d, pk.pkSWord) && F.isElem (d, pk.pkVWord) &&
+        F.isScalarWord d skVWord && (pk.pkVWord == F.schnorrCommitBits (d, skVWord))) := by
+  simp only [dvsSimSignKeyValid, F.dvsPublicKeyValid_encDVSPublicKey, dvsPKDecoder.decode_enc]
+
+/-- Every canonically encoded honest verifier simulation pair `(skV, (desc, pkS, skV • g))` passes
+`dvsSimSignKeyValid`. -/
+theorem dvsSimSignKeyValid_encode (d : F.Desc) (pkS : F.Carrier d) (skV : ZMod (F.order d)) :
+    F.dvsSimSignKeyValid d (F.toPrimeOrderGroupFamily.encScalar d skV)
+      (encDVSPublicKey ⟨F.encDesc d, F.encode d pkS, F.encode d (skV • F.generator d)⟩) = true := by
+  rw [F.dvsSimSignKeyValid_encDVSPublicKey]
+  simp [F.isElem_encode, F.isScalarWord_encScalar, F.schnorrCommitBits_encScalar]
+
+/-- `dvsSimSignKeyValid` is computable in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_dvsSimSignKeyValid {α : Type} {enc : α ↪ List Bool}
+    {d : α → F.Desc} {skVWord pkWord : α → List Bool}
+    (hd : ComputableInPolyTime d enc F.encDesc)
+    (hskV : ComputableInPolyTime skVWord enc encBits)
+    (hpk : ComputableInPolyTime pkWord enc encBits) :
+    ComputableInPolyTime (fun a => F.dvsSimSignKeyValid (d a) (skVWord a) (pkWord a))
+      enc encBool := by
+  unfold dvsSimSignKeyValid
+  realize_ppt
+
+private def dvsROMSignQuery (d : F.Desc) (pkS pkV msg : List Bool) (r cSim sSim : ℕ) :
+    List Bool :=
+  let r' := (r % F.order d).bits
+  let cSim' := (cSim % F.order d).bits
+  let sSim' := (sSim % F.order d).bits
+  let r1 := F.schnorrCommitBits (d, r')
+  let r2 := F.schnorrRecoverCommitBits (d, pkV, cSim', sSim')
+  encDVSHashQuery ⟨F.encDesc d, pkS, pkV, r1, r2, msg⟩
+
+@[local fun_prop]
+private theorem computableInPolyTime_dvsROMSignQuery {α : Type} {enc : α ↪ List Bool}
+    {d : α → F.Desc} {pkS pkV msg : α → List Bool} {r cSim sSim : α → ℕ}
+    (hd : ComputableInPolyTime d enc F.encDesc)
+    (hpkS : ComputableInPolyTime pkS enc encBits)
+    (hpkV : ComputableInPolyTime pkV enc encBits)
+    (hmsg : ComputableInPolyTime msg enc encBits)
+    (hr : ComputableInPolyTime r enc encNat)
+    (hcSim : ComputableInPolyTime cSim enc encNat)
+    (hsSim : ComputableInPolyTime sSim enc encNat) :
+    ComputableInPolyTime (fun a => F.dvsROMSignQuery (d a) (pkS a) (pkV a) (msg a)
+        (r a) (cSim a) (sSim a)) enc encBits := by
+  have := hd.encoding_comp
+  unfold dvsROMSignQuery
+  fun_prop
+
+private def dvsROMSimSignQuery (d : F.Desc) (pkS pkV msg : List Bool) (r cSim sSim : ℕ) :
+    List Bool :=
+  let r' := (r % F.order d).bits
+  let cSim' := (cSim % F.order d).bits
+  let sSim' := (sSim % F.order d).bits
+  let r1 := F.schnorrRecoverCommitBits (d, pkS, cSim', sSim')
+  let r2 := F.schnorrCommitBits (d, r')
+  encDVSHashQuery ⟨F.encDesc d, pkS, pkV, r1, r2, msg⟩
+
+@[local fun_prop]
+private theorem computableInPolyTime_dvsROMSimSignQuery {α : Type} {enc : α ↪ List Bool}
+    {d : α → F.Desc} {pkS pkV msg : α → List Bool} {r cSim sSim : α → ℕ}
+    (hd : ComputableInPolyTime d enc F.encDesc)
+    (hpkS : ComputableInPolyTime pkS enc encBits)
+    (hpkV : ComputableInPolyTime pkV enc encBits)
+    (hmsg : ComputableInPolyTime msg enc encBits)
+    (hr : ComputableInPolyTime r enc encNat)
+    (hcSim : ComputableInPolyTime cSim enc encNat)
+    (hsSim : ComputableInPolyTime sSim enc encNat) :
+    ComputableInPolyTime (fun a => F.dvsROMSimSignQuery (d a) (pkS a) (pkV a) (msg a)
+        (r a) (cSim a) (sSim a)) enc encBits := by
+  have := hd.encoding_comp
+  unfold dvsROMSimSignQuery
+  fun_prop
+
+private def dvsROMSigFinish (d : F.Desc) (skWord c : List Bool) (r cSim sSim : ℕ) : List Bool :=
+  let r' := (r % F.order d).bits
+  let cSim' := (cSim % F.order d).bits
+  let sSim' := (sSim % F.order d).bits
+  let c1 := (subModNat (F.order d) (ofBits c) (ofBits cSim')).bits
+  let s1 := F.schnorrRespondBits (d, skWord, r', c1)
+  encDVSSigWord ⟨c1, s1, cSim', sSim'⟩
+
+@[local fun_prop]
+private theorem computableInPolyTime_dvsROMSigFinish {α : Type} {enc : α ↪ List Bool}
+    {d : α → F.Desc} {skWord c : α → List Bool} {r cSim sSim : α → ℕ}
+    (hd : ComputableInPolyTime d enc F.encDesc)
+    (hsk : ComputableInPolyTime skWord enc encBits)
+    (hc : ComputableInPolyTime c enc encBits)
+    (hr : ComputableInPolyTime r enc encNat)
+    (hcSim : ComputableInPolyTime cSim enc encNat)
+    (hsSim : ComputableInPolyTime sSim enc encNat) :
+    ComputableInPolyTime (fun a => F.dvsROMSigFinish (d a) (skWord a) (c a)
+        (r a) (cSim a) (sSim a)) enc encBits := by
+  unfold dvsROMSigFinish
+  fun_prop
+
+private def dvsROMSimFinish (d : F.Desc) (skVWord c : List Bool) (r cSim sSim : ℕ) : List Bool :=
+  let r' := (r % F.order d).bits
+  let cSim' := (cSim % F.order d).bits
+  let sSim' := (sSim % F.order d).bits
+  let c2 := (subModNat (F.order d) (ofBits c) (ofBits cSim')).bits
+  let s2 := F.schnorrRespondBits (d, skVWord, r', c2)
+  encDVSSigWord ⟨cSim', sSim', c2, s2⟩
+
+@[local fun_prop]
+private theorem computableInPolyTime_dvsROMSimFinish {α : Type} {enc : α ↪ List Bool}
+    {d : α → F.Desc} {skVWord c : α → List Bool} {r cSim sSim : α → ℕ}
+    (hd : ComputableInPolyTime d enc F.encDesc)
+    (hskV : ComputableInPolyTime skVWord enc encBits)
+    (hc : ComputableInPolyTime c enc encBits)
+    (hr : ComputableInPolyTime r enc encNat)
+    (hcSim : ComputableInPolyTime cSim enc encNat)
+    (hsSim : ComputableInPolyTime sSim enc encNat) :
+    ComputableInPolyTime (fun a => F.dvsROMSimFinish (d a) (skVWord a) (c a)
+        (r a) (cSim a) (sSim a)) enc encBits := by
+  unfold dvsROMSimFinish
+  fun_prop
+
+/-- Native DVS signing against the shared hash oracle (channel `()`). Rejects malformed,
+non-canonical, off-subgroup, or inconsistent secret keys (`!F.dvsSecretKeyValid d skWord`) with
+`pure none` before sampling randomness or querying the oracle, and draws a nonzero commitment nonce
+via `F.sampleNonzeroExp n d`. Reads at most `w` bits of the oracle reply. -/
+noncomputable def dvsROMSign (n : ℕ) (d : F.Desc) (w : ℕ) (skWord msg : List Bool) :
+    FunctionOracleComp Unit (Option (List Bool)) := do
+  if !F.dvsSecretKeyValid d skWord then
+    return none
+  else
+    let sk := dvsSKDecoder.decode skWord
+    let r ← ProbOracleComp.sample (F.sampleNonzeroExp n d)
+    let cSim ← ProbOracleComp.sample (F.sampleExp n d)
+    let sSim ← ProbOracleComp.sample (F.sampleExp n d)
+    let c ← List.take w <$>
+      ProbOracleComp.query ((), F.dvsROMSignQuery d sk.pkSWord sk.pkVWord msg r cSim sSim)
+    return some (F.dvsROMSigFinish d sk.skSWord c r cSim sSim)
+
+/-- Native designated-verifier simulation using `skVWord` and `pkWord` (without `skS`). Rejects
+malformed, non-canonical, off-subgroup, cross-group, or inconsistent key inputs
+(`!F.dvsSimSignKeyValid d skVWord pkWord`) with `pure none` before sampling randomness or querying
+the oracle, and draws a nonzero commitment nonce via `F.sampleNonzeroExp n d`. -/
+noncomputable def dvsROMSimSign (n : ℕ) (d : F.Desc) (w : ℕ) (skVWord pkWord msg : List Bool) :
+    FunctionOracleComp Unit (Option (List Bool)) := do
+  if !F.dvsSimSignKeyValid d skVWord pkWord then
+    return none
+  else
+    let pk := dvsPKDecoder.decode pkWord
+    let r ← ProbOracleComp.sample (F.sampleNonzeroExp n d)
+    let cSim ← ProbOracleComp.sample (F.sampleExp n d)
+    let sSim ← ProbOracleComp.sample (F.sampleExp n d)
+    let c ← List.take w <$>
+      ProbOracleComp.query ((), F.dvsROMSimSignQuery d pk.pkSWord pk.pkVWord msg r cSim sSim)
+    return some (F.dvsROMSimFinish d skVWord c r cSim sSim)
+
+/-- `dvsROMSign` fails closed with `pure none` on any invalid secret-key encoding (without
+sampling randomness or querying the random oracle). -/
+theorem dvsROMSign_eq_pure_none_of_invalid (n : ℕ) (d : F.Desc) (w : ℕ) (skWord msg : List Bool)
+    (h : F.dvsSecretKeyValid d skWord = false) :
+    F.dvsROMSign n d w skWord msg = pure none := by
+  dsimp only [dvsROMSign]
+  rw [h]
+  rfl
+
+/-- `dvsROMSimSign` fails closed with `pure none` on any invalid `(skVWord, pkWord)` pair (without
+sampling randomness or querying the random oracle). -/
+theorem dvsROMSimSign_eq_pure_none_of_invalid (n : ℕ) (d : F.Desc) (w : ℕ)
+    (skVWord pkWord msg : List Bool) (h : F.dvsSimSignKeyValid d skVWord pkWord = false) :
+    F.dvsROMSimSign n d w skVWord pkWord msg = pure none := by
+  dsimp only [dvsROMSimSign]
+  rw [h]
+  rfl
+
+/-- `dvsROMSign` is uniformly strict oracle-PPT in `(n, d, w, skWord, msg)`. -/
+theorem isOraclePPTOn_dvsROMSign :
+    IsOraclePPTOn
+      (encProd encUnary (encProd F.encDesc (encProd encUnary (encProd encBits encBits))))
+      (encSilentOption encBits)
+      (fun (n, d, w, skWord, msg) => F.dvsROMSign n d w skWord msg) := by
+  change IsOraclePPTOn _ _ (fun p : ℕ × F.Desc × ℕ × List Bool × List Bool =>
+    F.dvsROMSign p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
+  realize_ppt [DecodablePrimeOrderGroupFamily.dvsROMSign]
+
+/-- `dvsROMSimSign` is uniformly strict oracle-PPT in `(n, d, w, skVWord, pkWord, msg)`. -/
+theorem isOraclePPTOn_dvsROMSimSign :
+    IsOraclePPTOn
+      (encProd encUnary (encProd F.encDesc
+        (encProd encUnary (encProd encBits (encProd encBits encBits)))))
+      (encSilentOption encBits)
+      (fun (n, d, w, skVWord, pkWord, msg) =>
+        F.dvsROMSimSign n d w skVWord pkWord msg) := by
+  change IsOraclePPTOn _ _ (fun p : ℕ × F.Desc × ℕ × List Bool × List Bool × List Bool =>
+    F.dvsROMSimSign p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2)
+  realize_ppt [DecodablePrimeOrderGroupFamily.dvsROMSimSign]
+
+/-- Exact realization of `dvsROMSign` in terms of `dvsSecretKeyValid`, `dvsSignIdeal`, and
+`dvsSampledRand`. -/
+theorem runWith_dvsROMSign (n : ℕ) (d : F.Desc) (w : ℕ)
+    (skWord msg : List Bool) {Store : Type} (reply : List Bool → StateT Store PMF (BitString w))
+    (state : Store) :
+    ProbOracleComp.runWith
+        (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map List.ofFn id))
+        (F.dvsROMSign n d w skWord msg) state =
+      if F.dvsSecretKeyValid d skWord then
+        (F.dvsSampledRand n d).bind fun rand =>
+          (OracleComp.runWith reply (F.dvsSignIdeal d w skWord msg rand) state).map
+            (Prod.map some id)
+      else
+        PMF.pure (none, state) := by
+  let sk := dvsSKDecoder.decode skWord
+  by_cases hvalid : F.dvsSecretKeyValid d skWord
+  · dsimp only [dvsROMSign]
+    simp only [hvalid, Bool.not_true, Bool.false_eq_true, ↓reduceIte, dvsROMSignQuery,
+      dvsROMSigFinish]
+    rw [F.toPrimeOrderGroupFamily.runWith_dvsSampled_query n d w reply state
+      (fun r' cSim' sSim' => encDVSHashQuery
+        ⟨F.encDesc d, sk.pkSWord, sk.pkVWord, F.schnorrCommitBits (d, r'),
+          F.schnorrRecoverCommitBits (d, sk.pkVWord, cSim', sSim'), msg⟩)
+      (fun r' cSim' sSim' c =>
+        let c1 := (subModNat (F.order d) (ofBits c) (ofBits cSim')).bits
+        encDVSSigWord ⟨c1, F.schnorrRespondBits (d, sk.skSWord, r', c1), cSim', sSim'⟩)]
+    refine congrArg (PMF.bind _) (funext fun rand => ?_)
+    have hcSimVal : ofBits (F.toPrimeOrderGroupFamily.encScalar d rand.cSim) = rand.cSim.val := by
+      simp [encScalar, ofBits_bits]
+    simp only [dvsSignIdeal, dvsSignWords, sk, hcSimVal]
+  · rw [F.dvsROMSign_eq_pure_none_of_invalid n d w skWord msg (Bool.eq_false_iff.mpr hvalid),
+      ProbOracleComp.runWith_pure]
+    simp [hvalid]
+
+/-- Exact realization of `dvsROMSimSign` in terms of `dvsSimSignKeyValid`, `dvsSimSignIdeal`, and
+`dvsSampledRand`. -/
+theorem runWith_dvsROMSimSign (n : ℕ) (d : F.Desc) (w : ℕ) (skVWord pkWord msg : List Bool)
+    {Store : Type} (reply : List Bool → StateT Store PMF (BitString w)) (state : Store) :
+    ProbOracleComp.runWith
+        (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map List.ofFn id))
+        (F.dvsROMSimSign n d w skVWord pkWord msg) state =
+      if F.dvsSimSignKeyValid d skVWord pkWord then
+        (F.dvsSampledRand n d).bind fun rand =>
+          (OracleComp.runWith reply (F.dvsSimSignIdeal d w skVWord pkWord msg rand) state).map
+            (Prod.map some id)
+      else
+        PMF.pure (none, state) := by
+  let pk := dvsPKDecoder.decode pkWord
+  by_cases hvalid : F.dvsSimSignKeyValid d skVWord pkWord
+  · dsimp only [dvsROMSimSign]
+    simp only [hvalid, Bool.not_true, Bool.false_eq_true, ↓reduceIte, dvsROMSimSignQuery,
+      dvsROMSimFinish]
+    rw [F.toPrimeOrderGroupFamily.runWith_dvsSampled_query n d w reply state
+      (fun r' cSim' sSim' => encDVSHashQuery
+        ⟨F.encDesc d, pk.pkSWord, pk.pkVWord,
+          F.schnorrRecoverCommitBits (d, pk.pkSWord, cSim', sSim'),
+          F.schnorrCommitBits (d, r'), msg⟩)
+      (fun r' cSim' sSim' c =>
+        let c2 := (subModNat (F.order d) (ofBits c) (ofBits cSim')).bits
+        encDVSSigWord ⟨cSim', sSim', c2, F.schnorrRespondBits (d, skVWord, r', c2)⟩)]
+    refine congrArg (PMF.bind _) (funext fun rand => ?_)
+    have hcSimVal : ofBits (F.toPrimeOrderGroupFamily.encScalar d rand.cSim) = rand.cSim.val := by
+      simp [encScalar, ofBits_bits]
+    simp only [dvsSimSignIdeal, dvsSimSignWords, pk, hcSimVal]
+  · rw [F.dvsROMSimSign_eq_pure_none_of_invalid n d w skVWord pkWord msg
+      (Bool.eq_false_iff.mpr hvalid), ProbOracleComp.runWith_pure]
+    simp [hvalid]
+
+/-- **Statistical interactive non-transferability**: under any stateful `BitString w` hash handler
+and any starting cache `state`, native signing (`dvsROMSign` with `skS`) and native verifier
+simulation (`dvsROMSimSign` with `skV`) are within statistical distance
+`2 * (F.order d)⁻¹ + 6 / 2 ^ n`. -/
+theorem closeTo_runWith_dvsROMSign_dvsROMSimSign (n : ℕ) (d : F.Desc) (w : ℕ)
+    (skS skV : ZMod (F.order d)) (msg : List Bool) {Store : Type}
+    (reply : List Bool → StateT Store PMF (BitString w)) (state : Store) :
+    CloseTo
+      (ProbOracleComp.runWith
+        (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map List.ofFn id))
+        (F.dvsROMSign n d w (encDVSSecretKey ⟨F.toPrimeOrderGroupFamily.encScalar d skS,
+          F.encode d (skS • F.generator d), F.encode d (skV • F.generator d)⟩) msg) state)
+      (ProbOracleComp.runWith
+        (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map List.ofFn id))
+        (F.dvsROMSimSign n d w (F.toPrimeOrderGroupFamily.encScalar d skV)
+          (encDVSPublicKey ⟨F.encDesc d, F.encode d (skS • F.generator d),
+            F.encode d (skV • F.generator d)⟩) msg) state)
+      (2 * (F.order d : ℝ≥0)⁻¹ + 6 / 2 ^ n : ℝ≥0) := by
+  let G := F.toPrimeOrderGroupFamily
+  rw [F.runWith_dvsROMSign n d w, F.runWith_dvsROMSimSign,
+    F.dvsSecretKeyValid_encode, F.dvsSimSignKeyValid_encode]
+  simp only [↓reduceIte]
+  have hL : CloseTo
+      ((PMF.uniformOfFintype (Rand (F.order d))).bind fun rand =>
+        (OracleComp.runWith reply
+          (G.dvsSignIdeal d w
+            (encDVSSecretKey ⟨G.encScalar d skS, F.encode d (skS • F.generator d),
+              F.encode d (skV • F.generator d)⟩) msg rand) state).map (Prod.map some id))
+      ((G.dvsSampledRand n d).bind fun rand =>
+        (OracleComp.runWith reply
+          (G.dvsSignIdeal d w
+            (encDVSSecretKey ⟨G.encScalar d skS, F.encode d (skS • F.generator d),
+              F.encode d (skV • F.generator d)⟩) msg rand) state).map (Prod.map some id))
+      ((F.order d : ℝ≥0)⁻¹ + 3 / 2 ^ n : ℝ≥0) := (G.closeTo_dvsSampledRand n d).bind_left _
+  have hR : CloseTo
+      ((PMF.uniformOfFintype (Rand (F.order d))).bind fun rand =>
+        (OracleComp.runWith reply
+          (G.dvsSimSignIdeal d w (G.encScalar d skV)
+            (encDVSPublicKey ⟨F.encDesc d, F.encode d (skS • F.generator d),
+              F.encode d (skV • F.generator d)⟩) msg rand) state).map (Prod.map some id))
+      ((G.dvsSampledRand n d).bind fun rand =>
+        (OracleComp.runWith reply
+          (G.dvsSimSignIdeal d w (G.encScalar d skV)
+            (encDVSPublicKey ⟨F.encDesc d, F.encode d (skS • F.generator d),
+              F.encode d (skV • F.generator d)⟩) msg rand) state).map (Prod.map some id))
+      ((F.order d : ℝ≥0)⁻¹ + 3 / 2 ^ n : ℝ≥0) := (G.closeTo_dvsSampledRand n d).bind_left _
+  have hEq :
+      ((PMF.uniformOfFintype (Rand (F.order d))).bind fun rand =>
+        (OracleComp.runWith reply
+          (G.dvsSignIdeal d w
+            (encDVSSecretKey ⟨G.encScalar d skS, F.encode d (skS • F.generator d),
+              F.encode d (skV • F.generator d)⟩) msg rand) state).map (Prod.map some id)) =
+      ((PMF.uniformOfFintype (Rand (F.order d))).bind fun rand =>
+        (OracleComp.runWith reply
+          (G.dvsSimSignIdeal d w (G.encScalar d skV)
+            (encDVSPublicKey ⟨F.encDesc d, F.encode d (skS • F.generator d),
+              F.encode d (skV • F.generator d)⟩) msg rand) state).map (Prod.map some id)) := by
+    simpa only [PMF.map_bind] using
+      congrArg (fun μ => μ.map (Prod.map some id))
+        (G.runWith_dvsSign_ideal_eq_simSign_ideal d w skS skV msg reply state)
+  rw [← hEq] at hR
+  have hsum : ((F.order d : ℝ≥0)⁻¹ + 3 / 2 ^ n) + ((F.order d : ℝ≥0)⁻¹ + 3 / 2 ^ n) =
+      2 * (F.order d : ℝ≥0)⁻¹ + 6 / 2 ^ n := by
+    ring
+  simpa only [← ENNReal.coe_add, hsum] using hL.symm.trans hR
+
+/-- Native DVS verification against the shared hash oracle (channel `()`). Rejects malformed public
+keys (`!F.dvsPublicKeyValid d pkWord`) and malformed signature words
+(`!F.dvsSigWordValid d sigWord`) before querying the random oracle. -/
+@[expose] def dvsROMVerify (d : F.Desc) (w : ℕ) (pkWord msg sigWord : List Bool) :
+    FunctionOracleComp Unit Bool := do
+  if !(F.dvsPublicKeyValid d pkWord && F.dvsSigWordValid d sigWord) then
+    return false
+  else
+    let pk := dvsPKDecoder.decode pkWord
+    let sw := dvsSigWordDecoder.decode sigWord
+    let r := F.dvsCommitWords d pk.pkSWord pk.pkVWord sw
+    let c ← List.take w <$>
+      ProbOracleComp.query
+        ((), encDVSHashQuery ⟨F.encDesc d, pk.pkSWord, pk.pkVWord, r.1, r.2, msg⟩)
+    return F.dvsVerifyBits d sigWord c
+
+/-- `dvsROMVerify` is uniformly strict oracle-PPT in `(d, w, pkWord, msg, sigWord)`. -/
+theorem isOraclePPTOn_dvsROMVerify :
+    IsOraclePPTOn
+      (encProd F.encDesc (encProd encUnary (encProd encBits (encProd encBits encBits)))) encBool
+      (fun (d, w, pkWord, msg, sigWord) => F.dvsROMVerify d w pkWord msg sigWord) := by
+  change IsOraclePPTOn _ _ (fun p : F.Desc × ℕ × List Bool × List Bool × List Bool =>
+    F.dvsROMVerify p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
+  have hdesc : ComputableInPolyTime
+      (fun p : F.Desc × ℕ × List Bool × List Bool × List Bool => F.encDesc p.1)
+      (encProd F.encDesc (encProd encUnary (encProd encBits (encProd encBits encBits))))
+      encBits :=
+    (ComputableInPolyTime.fst F.encDesc _).encoding_comp
+  unfold dvsROMVerify
+  realize_ppt
+
+/-- Pure `OracleComp` verification program underlying `dvsROMVerify` and `dvsEncodedROMScheme`,
+enforcing `dvsPublicKeyValid` and `dvsSigWordValid` prior to querying the random oracle. -/
+@[expose] noncomputable def dvsVerifyIdeal (d : F.Desc) (w : ℕ)
+    (pkWord msg sigWord : List Bool) : OracleComp (fun _ : List Bool => BitString w) Bool :=
+  if !(F.dvsPublicKeyValid d pkWord && F.dvsSigWordValid d sigWord) then
+    pure false
+  else
+    let pk := dvsPKDecoder.decode pkWord
+    let sw := dvsSigWordDecoder.decode sigWord
+    let r := F.dvsCommitWords d pk.pkSWord pk.pkVWord sw
+    (fun c => F.dvsVerifyBits d sigWord (List.ofFn c)) <$>
+      OracleComp.query (encDVSHashQuery ⟨F.encDesc d, pk.pkSWord, pk.pkVWord, r.1, r.2, msg⟩)
+
+/-- Word-level DVS `ROMSignature.Scheme` parameterized by explicit key and randomness laws over a
+`DecodablePrimeOrderGroupFamily`, enforcing `dvsPublicKeyValid` and `dvsSigWordValid` prior to
+oracle evaluation. -/
+@[expose] noncomputable def dvsEncodedROMScheme (d : F.Desc) (w : ℕ)
+    (keyLaw : PMF (List Bool × List Bool)) (randLaw : PMF (Rand (F.order d))) :
+    Scheme (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (BitString w) where
+  keyGen := keyLaw
+  SignCoins := Rand (F.order d)
+  signCoins _ _ := randLaw
+  sign := F.dvsSignIdeal d w
+  verify := F.dvsVerifyIdeal d w
+
+/-- **The native DVS signature scheme in the random-oracle model**: keys come from `dvsNativeKeyGen`
+and signing coins come from `dvsSampledRand`. -/
+@[expose] noncomputable def dvsNativeROMScheme (n : ℕ) (d : F.Desc) (w : ℕ) :
+    Scheme (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (BitString w) :=
+  F.dvsEncodedROMScheme d w (ProbComp.eval (F.dvsNativeKeyGen n d)) (F.dvsSampledRand n d)
+
+/-- On canonical encoded public keys and any valid `sigWord`, `dvsVerifyIdeal` passes its
+pre-oracle guard and queries the shared random oracle at the decoded commitments. -/
+theorem dvsVerifyIdeal_encode (d : F.Desc) (w : ℕ) (pkS pkV : F.Carrier d) (msg : List Bool)
+    {sigWord : List Bool} (hsig : F.dvsSigWordValid d sigWord = true) :
+    F.dvsVerifyIdeal d w (encDVSPublicKey ⟨F.encDesc d, F.encode d pkS, F.encode d pkV⟩)
+        msg sigWord =
+      let r := F.dvsCommitWords d (F.encode d pkS) (F.encode d pkV)
+        (dvsSigWordDecoder.decode sigWord)
+      (fun c => F.dvsVerifyBits d sigWord (List.ofFn c)) <$>
+        OracleComp.query (encDVSHashQuery
+          ⟨F.encDesc d, F.encode d pkS, F.encode d pkV, r.1, r.2, msg⟩) := by
+  dsimp only [dvsVerifyIdeal]
+  rw [F.dvsPublicKeyValid_encDVSPublicKey, hsig, beq_self_eq_true, F.isElem_encode,
+    F.isElem_encode]
+  simp only [Bool.and_self, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+    dvsPKDecoder.decode_enc]
+
+/-- Exact realization of `dvsROMVerify` under any stateful `BitString w` hash handler. -/
+theorem runWith_dvsROMVerify (d : F.Desc) (w : ℕ) (keyLaw : PMF (List Bool × List Bool))
+    (randLaw : PMF (Rand (F.order d))) (pkWord msg sigWord : List Bool) {Store : Type}
+    (reply : List Bool → StateT Store PMF (BitString w)) (state : Store) :
+    ProbOracleComp.runWith
+        (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map List.ofFn id))
+        (F.dvsROMVerify d w pkWord msg sigWord) state =
+      OracleComp.runWith reply
+        ((F.dvsEncodedROMScheme d w keyLaw randLaw).verify pkWord msg sigWord) state := by
+  dsimp only [dvsROMVerify, dvsEncodedROMScheme, dvsVerifyIdeal]
+  by_cases hvalid : F.dvsPublicKeyValid d pkWord && F.dvsSigWordValid d sigWord
+  · simp only [hvalid, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Function.comp_def,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
+      ProbOracleComp.runWith_pure, PMF.bind_map, PMF.map_comp, OracleComp.runWith_map,
+      OracleComp.runWith_query]
+    congr 1 with ans : 1
+    rcases ans with ⟨c, st⟩
+    have htake : (List.ofFn c).take w = List.ofFn c := List.take_of_length_le (by simp)
+    simp [htake, Prod.map_apply]
+  · simp [hvalid, ProbOracleComp.runWith_pure, OracleComp.runWith_pure]
+
+/-- **Completeness of `dvsNativeROMScheme`**: every honest signature emitted by
+`dvsNativeROMScheme` verifies with probability `1` in the shared random oracle, via
+`DesignatedVerifierSig.verify_sign` and `F.isElem_encode`. -/
+theorem dvsNativeROMScheme_correct (n : ℕ) (d : F.Desc) (w : ℕ) :
+    (F.dvsNativeROMScheme n d w).Correct := by
+  unfold Scheme.Correct dvsNativeROMScheme
+  intro keys hkeys msg (rand : Rand (F.order d)) _ cache signed hsigned verified hverified
+  supp_cases hkeys [dvsEncodedROMScheme, eval_dvsNativeKeyGen] with ⟨skS, -, skV, -, rfl⟩
+  simp only [← OracleComp.runWith_eq_run_interpret, dvsEncodedROMScheme, dvsSignIdeal,
+    dvsSKDecoder.decode_enc, OracleComp.runWith_map, OracleComp.runWith_query] at hsigned
+  supp_cases hsigned with ⟨⟨c₁, st₁'⟩, hc₁, rfl⟩
+  simp only [← OracleComp.runWith_eq_run_interpret, dvsEncodedROMScheme, Prod.map_apply, id_eq]
+    at hverified
+  rw [F.dvsVerifyIdeal_encode d w _ _ msg
+      (F.dvsSigWordValid_dvsSignWords d _ rand (List.ofFn c₁)),
+    OracleComp.runWith_map, OracleComp.runWith_query] at hverified
+  supp_cases hverified with ⟨⟨c₂, st₂'⟩, hc₂, rfl⟩
+  have hr := F.toPrimeOrderGroupFamily.dvsCommitWords_dvsSignWords d skS (skV • F.generator d)
+    (pkSWord := F.encode d (skS • F.generator d)) (pkVWord := F.encode d (skV • F.generator d))
+    rand (List.ofFn c₁)
+  obtain ⟨hr1, hr2⟩ :
+      _ = F.schnorrCommitBits (d, F.toPrimeOrderGroupFamily.encScalar d rand.r) ∧
+      _ = F.schnorrRecoverCommitBits
+        (d, F.encode d (skV • F.generator d), F.toPrimeOrderGroupFamily.encScalar d rand.cSim,
+          F.toPrimeOrderGroupFamily.encScalar d rand.sSim) := Prod.ext_iff.mp hr
+  change (c₂, st₂') ∈ ((oracle (BitString w) _).run st₁').support at hc₂
+  rw [hr1, hr2] at hc₂
+  dsimp only [oracle] at hc₁
+  have hl :=
+    (@RandomOracle.mem_support_memoize_lookup _ _ instBEqOfDecidableEq _ _ _ _ _ _ hc₁).1
+  rw [run_oracle_of_lookup_eq_some hl, PMF.mem_support_pure_iff, Prod.mk.injEq] at hc₂
+  rcases hc₂ with ⟨rfl, -⟩
+  simp only [Prod.map_apply, F.toPrimeOrderGroupFamily.dvsVerifyBits_dvsSignWords]
+
+private theorem dvsROMVerify_after_query_eq_one (d : F.Desc) (w : ℕ)
+    (pkS pkV : F.Carrier d) (msg r1 r2 : List Bool) (mkSig : BitString w → List Bool)
+    (state : List (List Bool × BitString w))
+    (hcom : ∀ c, F.dvsCommitWords d (F.encode d pkS) (F.encode d pkV)
+      (dvsSigWordDecoder.decode (mkSig c)) = (r1, r2))
+    (hver : ∀ c, F.dvsVerifyBits d (mkSig c) (List.ofFn c) = true) :
+    (1 : ℝ≥0∞) ≤
+      (((OracleComp.runWith (oracle (BitString w))
+          (mkSig <$> OracleComp.query
+            (encDVSHashQuery ⟨F.encDesc d, F.encode d pkS, F.encode d pkV, r1, r2, msg⟩))
+          state).map (Prod.map some id)).bind fun a =>
+        (ProbOracleComp.runWith
+          (fun (q : Unit × List Bool) st =>
+            (oracle (BitString w) q.2 st).map (Prod.map List.ofFn id))
+          (match a.1 with
+          | none => pure false
+          | some sig =>
+            F.dvsROMVerify d w
+              (encDVSPublicKey ⟨F.encDesc d, F.encode d pkS, F.encode d pkV⟩) msg sig)
+          a.2).bind fun res => PMF.pure res.1) true := by
+  rw [OracleComp.runWith_map, OracleComp.runWith_query, PMF.map_comp, PMF.bind_map]
+  refine Probability.PMF.le_bind_apply_on_support _ fun ⟨c₁, st₁⟩ hc₁ => ?_
+  simp only [Function.comp_def, Prod.map, id_eq] at hc₁ ⊢
+  rw [F.runWith_dvsROMVerify (keyLaw := PMF.pure ([], [])) (randLaw := PMF.pure ⟨0, 0, 0⟩),
+    show (F.dvsEncodedROMScheme d w (PMF.pure ([], [])) (PMF.pure ⟨0, 0, 0⟩)).verify =
+      F.dvsVerifyIdeal d w from rfl,
+    F.dvsVerifyIdeal_encode d w pkS pkV msg ((Bool.and_eq_true _ _).mp (hver c₁)).1]
+  simp only [OracleComp.runWith_map, OracleComp.runWith_query, PMF.bind_map, Function.comp_def]
+  refine Probability.PMF.le_bind_apply_on_support _ fun ⟨c₂, st₂⟩ hc₂ => ?_
+  simp only [PMF.pure_apply, Prod.map]
+  obtain ⟨hr1, hr2⟩ := Prod.ext_iff.mp (hcom c₁)
+  change (c₂, st₂) ∈ ((oracle (BitString w) _).run st₁).support at hc₂
+  rw [hr1, hr2] at hc₂
+  dsimp only [oracle] at hc₁
+  have hl :=
+    (@RandomOracle.mem_support_memoize_lookup _ _ instBEqOfDecidableEq _ _ _ _ _ _ hc₁).1
+  rw [run_oracle_of_lookup_eq_some hl, PMF.mem_support_pure_iff, Prod.mk.injEq] at hc₂
+  rcases hc₂ with ⟨rfl, -⟩
+  rw [hver c₂]
+  simp
+
+/-- **Completeness of native signing (`dvsROMSign`)**: under canonical `(skS, pkV)`, a signature
+emitted by `dvsROMSign` followed by `dvsROMVerify` passes with probability `1`. -/
+theorem dvsROMSign_correct (n : ℕ) (d : F.Desc) (w : ℕ) (skS : ZMod (F.order d))
+    (pkV : F.Carrier d) (msg : List Bool) (state : List (List Bool × BitString w)) :
+    (ProbOracleComp.runWith
+      (fun (q : Unit × List Bool) st => (oracle (BitString w) q.2 st).map (Prod.map List.ofFn id))
+      (do
+        match ← F.dvsROMSign n d w
+            (encDVSSecretKey ⟨F.toPrimeOrderGroupFamily.encScalar d skS,
+              F.encode d (skS • F.generator d), F.encode d pkV⟩) msg with
+        | none => return false
+        | some sig =>
+          F.dvsROMVerify d w
+            (encDVSPublicKey ⟨F.encDesc d, F.encode d (skS • F.generator d),
+              F.encode d pkV⟩) msg sig)
+      state).bind (fun res => PMF.pure res.1) true = 1 := by
+  let G := F.toPrimeOrderGroupFamily
+  rw [ProbOracleComp.runWith_bind, F.runWith_dvsROMSign, F.dvsSecretKeyValid_encode]
+  simp only [↓reduceIte, PMF.bind_bind]
+  refine le_antisymm (PMF.coe_le_one _ _)
+    (Probability.PMF.le_bind_apply_on_support _ fun rand _ => ?_)
+  simp only [dvsSignIdeal, dvsSKDecoder.decode_enc]
+  exact F.dvsROMVerify_after_query_eq_one d w (skS • F.generator d) pkV msg
+    (G.schnorrCommitBits (d, G.encScalar d rand.r))
+    (G.schnorrRecoverCommitBits
+      (d, G.encode d pkV, G.encScalar d rand.cSim, G.encScalar d rand.sSim))
+    (fun c => G.dvsSignWords d ⟨G.encScalar d skS, F.encode d (skS • F.generator d),
+      F.encode d pkV⟩ rand (List.ofFn c))
+    state
+    (fun c => G.dvsCommitWords_dvsSignWords d skS pkV rand (List.ofFn c))
+    (fun c => G.dvsVerifyBits_dvsSignWords d skS rand (List.ofFn c))
+
+/-- **Completeness of verifier simulation (`dvsROMSimSign`)**: under canonical `(pkS, skV)`,
+a simulated signature followed by `dvsROMVerify` passes with probability `1`. -/
+theorem dvsROMSimSign_correct (n : ℕ) (d : F.Desc) (w : ℕ) (pkS : F.Carrier d)
+    (skV : ZMod (F.order d)) (msg : List Bool) (state : List (List Bool × BitString w)) :
+    (ProbOracleComp.runWith
+      (fun (q : Unit × List Bool) st => (oracle (BitString w) q.2 st).map (Prod.map List.ofFn id))
+      (do
+        match ← F.dvsROMSimSign n d w (F.toPrimeOrderGroupFamily.encScalar d skV)
+            (encDVSPublicKey ⟨F.encDesc d, F.encode d pkS, F.encode d (skV • F.generator d)⟩)
+            msg with
+        | none => return false
+        | some sig =>
+          F.dvsROMVerify d w
+            (encDVSPublicKey ⟨F.encDesc d, F.encode d pkS,
+              F.encode d (skV • F.generator d)⟩) msg sig)
+      state).bind (fun res => PMF.pure res.1) true = 1 := by
+  let G := F.toPrimeOrderGroupFamily
+  rw [ProbOracleComp.runWith_bind, F.runWith_dvsROMSimSign, F.dvsSimSignKeyValid_encode]
+  simp only [↓reduceIte, PMF.bind_bind]
+  refine le_antisymm (PMF.coe_le_one _ _)
+    (Probability.PMF.le_bind_apply_on_support _ fun rand _ => ?_)
+  simp only [dvsSimSignIdeal, dvsPKDecoder.decode_enc]
+  exact F.dvsROMVerify_after_query_eq_one d w pkS (skV • F.generator d) msg
+    (G.schnorrRecoverCommitBits
+      (d, G.encode d pkS, G.encScalar d rand.cSim, G.encScalar d rand.sSim))
+    (G.schnorrCommitBits (d, G.encScalar d rand.r))
+    (fun c => G.dvsSimSignWords d (G.encScalar d skV) rand (List.ofFn c))
+    state
+    (fun c => G.dvsCommitWords_dvsSimSignWords d pkS skV rand (List.ofFn c))
+    (fun c => G.dvsVerifyBits_dvsSimSignWords d skV rand (List.ofFn c))
+
 /-- Exact equality between the ideal-key/ideal-randomness `dvsEncodedROMScheme` EUF-CMA game and
-the Fiat–Shamir `dvsWordROMScheme` EUF-CMA game for `dvsDecodedForger`. -/
+the Fiat-Shamir `dvsWordROMScheme` EUF-CMA game for `dvsDecodedForger`. -/
 theorem eufCmaGame_dvsEncoded_eq_wordROMScheme (d : F.Desc) (w : ℕ)
     (A : Forger (List Bool) (List Bool) (List Bool) (List Bool) (BitString w)) :
     eufCmaGame (F.dvsEncodedROMScheme d w (F.dvsIdealKeyGen d) (PMF.uniformOfFintype _)) A =
       eufCmaGame (F.dvsWordROMScheme d w) (F.dvsDecodedForger d A) := by
   have hkg : (F.dvsEncodedROMScheme d w (F.dvsIdealKeyGen d) (PMF.uniformOfFintype _)).keyGen =
       (F.dvsWordROMScheme d w).keyGen.map fun (y, skS, _) =>
-        (encDVSPublicKey ⟨F.encode d y.1, F.encode d y.2⟩,
-          encDVSSecretKey ⟨F.encScalar d skS, F.encode d y.1, F.encode d y.2⟩) := by
+        (encDVSPublicKey ⟨F.encDesc d, F.encode d y.1, F.encode d y.2⟩,
+          encDVSSecretKey
+            ⟨F.toPrimeOrderGroupFamily.encScalar d skS, F.encode d y.1, F.encode d y.2⟩) := by
     simp only [dvsEncodedROMScheme, dvsIdealKeyGen, dvsWordROMScheme, fiatShamir,
       dvsIdealWitnessKeyGen, PMF.map_bind, PMF.map_comp, Function.comp_def]
   unfold eufCmaGame
   rw [hkg]
   simp only [PMF.monad_bind_eq_bind, PMF.bind_map]
-  refine PMF.bind_congr_on_support _ _ _ fun keys hkeys =>
+  refine PMF.bind_congr_on_support _ _ _ fun ⟨y, skS, y'⟩ hkeys =>
     PMF.bind_congr_on_support _ _ _ fun coins _ => ?_
-  rcases keys with ⟨y, skS, y'⟩
   have hy' : y' = y := by
     simp only [dvsWordROMScheme, fiatShamir, PMF.mem_support_map_iff] at hkeys
-    rcases hkeys with ⟨⟨_, _⟩, -, h⟩
-    cases h
+    rcases hkeys with ⟨⟨_, _⟩, -, ⟨⟩⟩
     rfl
   subst y'
   have hrun : OracleComp.runWith (handler (F.dvsWordROMScheme d w) (skS, y))
       ((F.dvsDecodedForger d A).forge y coins) ([], []) =
       (OracleComp.runWith
         (handler (F.dvsEncodedROMScheme d w (F.dvsIdealKeyGen d) (PMF.uniformOfFintype _))
-          (encDVSSecretKey ⟨F.encScalar d skS, F.encode d y.1, F.encode d y.2⟩))
-        (A.forge (encDVSPublicKey ⟨F.encode d y.1, F.encode d y.2⟩) coins) ([], [])).map
+          (encDVSSecretKey
+            ⟨F.toPrimeOrderGroupFamily.encScalar d skS, F.encode d y.1, F.encode d y.2⟩))
+        (A.forge (encDVSPublicKey ⟨F.encDesc d, F.encode d y.1, F.encode d y.2⟩) coins)
+          ([], [])).map
         (Prod.map (Prod.map id fun sigWord =>
           let r := F.dvsCommitWords d (F.encode d y.1) (F.encode d y.2)
             (dvsSigWordDecoder.decode sigWord)
@@ -1162,23 +1653,32 @@ theorem eufCmaGame_dvsEncoded_eq_wordROMScheme (d : F.Desc) (w : ℕ)
     rw [OracleComp.runWith_map]
     congr 1
     rw [← OracleComp.substitute_eq_interpret, OracleComp.runWith_substitute]
-    congr 2 with q : 1
-    cases q with
-    | inl msg =>
-      funext st
+    congr 2 with (msg | word) : 1
+    · funext st
       change ((Prod.snd <$> handler (F.dvsWordROMScheme d w) (skS, y) (Sum.inl msg)).run st) = _
       rw [StateT.run_map]
       simp only [handler, dvsWordROMScheme, fiatShamir, dvsWordSigma, dvsEncodedROMScheme,
-        dvsHashPoint, dvsSKDecoder.decode_enc, OracleComp.interpret_map, StateT.run_map]
+        dvsSignIdeal, dvsHashPoint, dvsSKDecoder.decode_enc, OracleComp.interpret_map,
+        StateT.run_map]
       simp only [StateT.run, pmf_norm, Function.comp_def]
       rfl
-    | inr word => simp [OracleComp.sumHandler, handler]
+    · simp [OracleComp.sumHandler, handler]
   dsimp only
   simp_rw [← OracleComp.runWith_eq_run_interpret]
   rw [hrun, PMF.bind_map]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨msg, sigWord⟩, cache, signed⟩ _ => ?_
-  simp only [Function.comp_def, Prod.map, id_eq, dvsWordROMScheme, dvsEncodedROMScheme, fiatShamir,
-    dvsWordSigma, dvsHashPoint, dvsPKDecoder.decode_enc, beq_self_eq_true, Bool.true_and]
-  rfl
+  dsimp only [Function.comp_def, Prod.map, id_eq]
+  by_cases hsig : F.dvsSigWordValid d sigWord
+  · rw [show (F.dvsEncodedROMScheme d w (F.dvsIdealKeyGen d)
+        (PMF.uniformOfFintype _)).verify = F.dvsVerifyIdeal d w from rfl,
+      F.dvsVerifyIdeal_encode d w y.1 y.2 msg hsig]
+    simp only [dvsWordROMScheme, fiatShamir, dvsWordSigma, dvsHashPoint, beq_self_eq_true,
+      Bool.true_and]
+    rfl
+  · have hsigF : F.dvsSigWordValid d sigWord = false := Bool.eq_false_iff.mpr hsig
+    simp only [dvsWordROMScheme, dvsEncodedROMScheme, dvsVerifyIdeal, fiatShamir, dvsWordSigma,
+      dvsVerifyBits, hsigF, Bool.and_false, Bool.false_and, Bool.not_false, ↓reduceIte,
+      OracleComp.runWith_pure, OracleComp.runWith_map, OracleComp.runWith_query, PMF.pure_bind,
+      PMF.bind_map, Function.comp_def, Prod.map, PMF.bind_const]
 
-end Cslib.Crypto.PrimeOrderGroupFamily
+end Cslib.Crypto.DecodablePrimeOrderGroupFamily

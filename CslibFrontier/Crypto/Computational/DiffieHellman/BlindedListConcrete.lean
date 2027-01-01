@@ -73,9 +73,9 @@ the `2 / 2 ^ n` or `1 / 2 ^ n` fair-coin sampling losses of the reductions in `B
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], Section 11.5.1 (Theorem 11.4, pp. 446–448), Section 21.11.4
-  (p. 908), and Section 21.11.5 (Lemmas 21.7 and 21.8, pp. 910–911), for the underlying
-  List-CDH and Blinded-CDH experiments.
+  Version 0.6][BonehShoup2023], Section 11.5.1 (Theorem 11.4, pp. 446-448), Section 21.11.4
+  (pp. 907-909; PAKE1 guessing reduction on p. 908), and Section 21.11.5 (Lemmas 21.7 and 21.8,
+  pp. 910-911), for the underlying List-CDH and Blinded-CDH experiments.
 -/
 
 public section
@@ -183,8 +183,7 @@ theorem succProbability_blindedCDHExperiment_zero {G : Type} [AddCommGroup G] [D
       have hiff : ((0 : G) = (x * y) • g) ↔ (x = 0 ∨ y = 0) := by
         rw [eq_comm, hg.eq_iff' (zero_smul (ZMod q) g), mul_eq_zero]
       exact Bool.eq_iff_iff.mpr (by simp only [decide_eq_true_eq, hiff])
-    simp only [blindedCDHExperiment, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
-      PMF.pure_bind, heq, PMF.bind_const]
+    simp only [blindedCDHExperiment, ProbComp.eval_uniform, rhl_inline, heq, PMF.bind_const]
   rw [Experiment.succProbability, hgame, Game.succProbability,
     PMF.uniformOfFintype_bind_decide_or_eq_apply_true_toNNReal (0 : ZMod q) (0 : ZMod q),
     ZMod.card]
@@ -248,9 +247,8 @@ theorem succProbability_blindedCDHPairExperiment_zero {G : Type} [AddCommGroup G
   have hgame : ProbComp.eval (blindedCDHPairExperiment q g fun _ _ _ => pure ⟨0, 1, 0, 0, 0⟩) =
       (PMF.uniformOfFintype (ZMod q)).bind fun x =>
         (PMF.uniformOfFintype (ZMod q)).bind fun y => PMF.pure (decide (x = 0 ∨ y = 0)) := by
-    simp only [blindedCDHPairExperiment, ProbComp.eval_bind, ProbComp.eval_pure,
-      ProbComp.eval_uniform, PMF.pure_bind, heq]
-    conv_rhs => rw [PMF.bind_comm]
+    simp only [blindedCDHPairExperiment, ProbComp.eval_uniform, rhl_inline, heq]
+    rhl_swap right y to_front
     rhl_prob_le
     rhl_bind left with α
     rhl_step
@@ -425,12 +423,8 @@ theorem succProbability_listCDHGame_enumList_ge (F : PrimeOrderGroupFamily)
           (List.ofFn fun i : Fin (L n) => (i.val : ZMod (F.order d)) • F.generator d).take (Q n) :=
       mem_enumList_take_of_val_lt (F.order d) (F.generator d) hLQ
         ((ZMod.val_lt _).trans (Nat.lt_of_not_ge hLq))
-    have hone : ProbComp.eval (listCDHExperiment (F.order d) (F.generator d) (Q n)
-        (F.enumListAdversary L n d)) = PMF.pure true := by
-      simp only [listCDHExperiment, enumListAdversary, hall, decide_true, ProbComp.eval_bind,
-        ProbComp.eval_pure, ProbComp.eval_uniform, PMF.pure_bind, PMF.bind_const]
-    have hsucc : Game.succProbability (PMF.pure true) = 1 := by simp [Game.succProbability]
-    rw [hone, hsucc]
+    simp only [listCDHExperiment, enumListAdversary, hall, decide_true, rhl_inline,
+      PMF.bind_const, Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
     exact div_le_one_of_le₀ (Nat.cast_le.mpr hLB) zero_le
 
 end Cslib.Crypto.PrimeOrderGroupFamily

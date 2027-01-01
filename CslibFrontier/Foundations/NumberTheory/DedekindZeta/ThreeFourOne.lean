@@ -24,9 +24,8 @@ Builds on `CslibFrontier.Foundations.NumberTheory.DedekindZeta.LogDeriv` to prov
 real-part logarithmic-derivative and magnitude `3-4-1` trigonometric positivity inequalities for
 `NumberField.dedekindZeta K` on `1 < σ`, together with a conditional boundary non-vanishing step on
 `s.re = 1` for any extension `Z` of `NumberField.dedekindZeta K` that is complex differentiable at
-`s` and continuous at `2 * s - 1` (while `#18907`'s `zetaContinuation` is merged on `main` in
-`CslibFrontier.Foundations.NumberTheory.DedekindZeta.HolomorphicContinuation`, applying this step
-to `zetaContinuation` and handling the `s = 1` pole separately remains open in `#19306`).
+`s` and continuous at `2 * s - 1` (applied unconditionally to `zetaContinuation` in
+`CslibFrontier.Foundations.NumberTheory.DedekindZeta.Nonvanishing`).
 
 ## Main results
 
@@ -45,8 +44,8 @@ to `zetaContinuation` and handling the `s = 1` pole separately remains open in `
 * `Cslib.ForMathlib.NumberTheory.DedekindZeta.dedekindZeta_extension_ne_zero_of_re_eq_one`:
   conditional intermediate step toward `Re(s) = 1` non-vanishing (`[Landau1903]`, Part II,
   Introduction, fact 2, p. 666) for any extension matching `dedekindZeta K` on `1 < z.re` that is
-  differentiable at `s` (`s.re = 1`) and continuous at `2 * s - 1` (applying this conditional step
-  to `zetaContinuation` and handling the pole separately remains open in `#19306`).
+  differentiable at `s` (`s.re = 1`) and continuous at `2 * s - 1` (applied unconditionally to
+  `zetaContinuation` in `CslibFrontier.Foundations.NumberTheory.DedekindZeta.Nonvanishing`).
 
 ## References
 
@@ -270,10 +269,9 @@ theorem norm_dedekindZeta_three_four_one (K : Type*) [Field K] [NumberField K]
   simpa only [hP0, hP1, hP2, ← add_assoc] using hcomb
 
 /-- Conditional intermediate step toward `[Landau1903]` (Part II, Introduction, fact 2, p. 666),
-not the unconditional non-vanishing theorem for `NumberField.dedekindZeta` (while `#18907`'s
-`zetaContinuation` in `CslibFrontier.Foundations.NumberTheory.DedekindZeta.HolomorphicContinuation`
-is already merged on `main`, applying this conditional step to `zetaContinuation` and handling the
-pole at `s = 1` separately to record the unconditional endpoint remains open in `#19306`). For any
+not by itself the unconditional non-vanishing theorem for `NumberField.dedekindZeta`; it is
+applied unconditionally to `zetaContinuation` in
+`CslibFrontier.Foundations.NumberTheory.DedekindZeta.Nonvanishing`. For any
 function `Z : ℂ → ℂ` that agrees with `NumberField.dedekindZeta K` on `1 < z.re`, is complex
 differentiable at `s` (with `s.re = 1`), and is continuous at `2 * s - 1` (`= 1 + 2 * s.im * I`),
 we have `Z s ≠ 0` (the `IsBigO` boundary contradiction adapts
@@ -294,7 +292,7 @@ theorem dedekindZeta_extension_ne_zero_of_re_eq_one
   let t : ℝ := s.im
   have hs_eq : s = 1 + (t : ℂ) * I := Complex.ext (by simp [hs]) (by simp [t])
   have h_pole_x : Tendsto (fun x : ℝ ↦ (x : ℂ) * Z (1 + (x : ℂ))) (𝓝[>] 0)
-      (𝓝 (dedekindZeta_residue K : ℂ)) := by
+      (𝓝 (dedekindZetaResidue K : ℂ)) := by
     have hmap : Tendsto (fun x : ℝ ↦ (1 : ℝ) + x) (𝓝[>] 0) (𝓝[>] 1) := by
       refine tendsto_nhdsWithin_iff.mpr ⟨?_, ?_⟩
       · have hc : Continuous (fun x : ℝ ↦ (1 : ℝ) + x) := by fun_prop
@@ -346,19 +344,19 @@ end TrigonometricPositivityAndNonvanishing
 section Examples
 
 private lemma absNorm_map_ringOfIntegersEquiv (I : Ideal (𝓞 ℚ)) :
-    Ideal.absNorm (I.map (Rat.ringOfIntegersEquiv : 𝓞 ℚ →+* ℤ)) = Ideal.absNorm I := by
+    Ideal.absNorm (I.map Rat.ringOfIntegersEquiv.toRingHom) = Ideal.absNorm I := by
   by_cases hI : I = ⊥
   · subst hI
     simp
-  have hmap : I.map (Rat.ringOfIntegersEquiv : 𝓞 ℚ →+* ℤ) ≠ ⊥ := by
+  have hmap : I.map Rat.ringOfIntegersEquiv.toRingHom ≠ ⊥ := by
     intro h0
     apply hI
-    have := congrArg (Ideal.map (Rat.ringOfIntegersEquiv.symm : ℤ →+* 𝓞 ℚ)) h0
+    have := congrArg (Ideal.map Rat.ringOfIntegersEquiv.symm.toRingHom) h0
     simpa [Ideal.map_map] using this
   rw [Ideal.absNorm_of_ne_bot hmap, Ideal.absNorm_of_ne_bot hI, Submodule.cardQuot_apply,
     Submodule.cardQuot_apply]
-  let e : (𝓞 ℚ ⧸ I) ≃+* (ℤ ⧸ I.map (Rat.ringOfIntegersEquiv : 𝓞 ℚ →+* ℤ)) :=
-    Ideal.quotientEquiv I (I.map (Rat.ringOfIntegersEquiv : 𝓞 ℚ →+* ℤ)) Rat.ringOfIntegersEquiv rfl
+  let e : (𝓞 ℚ ⧸ I) ≃+* (ℤ ⧸ I.map Rat.ringOfIntegersEquiv.toRingHom) :=
+    Ideal.quotientEquiv I (I.map Rat.ringOfIntegersEquiv.toRingHom) Rat.ringOfIntegersEquiv rfl
   exact (Nat.card_congr e.toEquiv).symm
 
 private lemma dedekindZeta_rat_eq_riemannZeta {s : ℂ} (hs : 1 < s.re) :
@@ -367,11 +365,11 @@ private lemma dedekindZeta_rat_eq_riemannZeta {s : ℂ} (hs : 1 < s.re) :
   refine LSeries_congr (fun {n} _ ↦ ?_) s
   have hcard : Nat.card {I : Ideal (𝓞 ℚ) // Ideal.absNorm I = n} = 1 := by
     let e : {I : Ideal (𝓞 ℚ) // Ideal.absNorm I = n} ≃ {J : Ideal ℤ // Ideal.absNorm J = n} :=
-      { toFun := fun I ↦ ⟨I.val.map (Rat.ringOfIntegersEquiv : 𝓞 ℚ →+* ℤ),
+      { toFun := fun I ↦ ⟨I.val.map Rat.ringOfIntegersEquiv.toRingHom,
           (absNorm_map_ringOfIntegersEquiv I.val).trans I.property⟩
-        invFun := fun J ↦ ⟨J.val.map (Rat.ringOfIntegersEquiv.symm : ℤ →+* 𝓞 ℚ), by
-          have hinv : (J.val.map (Rat.ringOfIntegersEquiv.symm : ℤ →+* 𝓞 ℚ)).map
-              (Rat.ringOfIntegersEquiv : 𝓞 ℚ →+* ℤ) = J.val := by
+        invFun := fun J ↦ ⟨J.val.map Rat.ringOfIntegersEquiv.symm.toRingHom, by
+          have hinv : (J.val.map Rat.ringOfIntegersEquiv.symm.toRingHom).map
+              Rat.ringOfIntegersEquiv.toRingHom = J.val := by
             simpa [RingEquiv.symm_symm] using
               (Ideal.map_of_equiv (I := J.val) Rat.ringOfIntegersEquiv.symm)
           rw [← absNorm_map_ringOfIntegersEquiv, hinv]

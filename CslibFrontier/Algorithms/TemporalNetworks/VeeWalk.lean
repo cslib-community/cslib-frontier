@@ -8,7 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.TemporalNetworks.Dispatchability
-import CslibFrontier.Algorithms.TemporalNetworks.MinimalNetwork
+import CslibFrontier.Algorithms.ShortestPaths.DistancePotential
+import Mathlib.Algebra.Order.Ring.Defs -- shake: keep (instances for `grind`)
+import Mathlib.Data.Fintype.EquivFin
+import Mathlib.Data.Fintype.Prod
 
 /-!
 # Vee-paths with weights
@@ -247,22 +250,60 @@ theorem HasVees.of_not_hasVees (h : HasVees C d) (hc : C i j = c) (hd : IsDistan
     have hb : 0 ≤ b := by exact_mod_cast hb
     rw [hv', show v = c by grind]
 
-/-- Vee-paths remain if entries get smaller, but not less than the distances. -/
-theorem HasVees.mono (h : HasVees C d) (hd : IsDistanceMatrix d) (hC : ∀ i j, C' i j ≤ C i j)
-    (hC' : ∀ i j, d i j ≤ C' i j) : HasVees C' d := by
-  intro x y w hw
-  obtain ⟨z, a, b, ha, hb, hab⟩ := h x y w hw
+/-- A shortest vee-path stays one if entries get smaller, but not less than the distances. -/
+private theorem Vee.mono (h : Vee C x y w) (hd : IsDistanceMatrix d) (hC : ∀ i j, C' i j ≤ C i j)
+    (hC' : ∀ i j, d i j ≤ C' i j) (hw : (w : WithTop G) ≤ d x y) : Vee C' x y w := by
+  obtain ⟨z, a, b, ha, hb, hab⟩ := h
   have hdC := fun i j => (hC' i j).trans (hC i j)
   have da := ha.le hd hdC
   have db := hb.le hd.flip fun i j => hdC j i
   obtain ⟨u, hu, hua⟩ := WithTop.le_coe_iff.mp da
   obtain ⟨v, hv, hvb⟩ := WithTop.le_coe_iff.mp db
-  have := hd.le_add hu.le hv.le
-  rw [hw] at this
+  have := hw.trans (hd.le_add hu.le hv.le)
   have : w ≤ u + v := by exact_mod_cast this
   exact ⟨z, a, b, ha.mono hd hC hC' (by rw [hu]; exact_mod_cast (by grind : a ≤ u)),
     hb.mono (C' := fun i j => C' j i) hd.flip (fun i j => hC j i) (fun i j => hC' j i)
       (by rw [show d z y = v from hv]; exact_mod_cast (by grind : b ≤ v)), hab⟩
+
+/-- Vee-paths remain if entries get smaller, but not less than the distances. -/
+theorem HasVees.mono (h : HasVees C d) (hd : IsDistanceMatrix d) (hC : ∀ i j, C' i j ≤ C i j)
+    (hC' : ∀ i j, d i j ≤ C' i j) : HasVees C' d := fun x y w hw =>
+  (h x y w hw).mono hd hC hC' hw.ge
+
+/-- **Many arcs can change at once** if a vee-path of the new matrix does the work of every old
+arc. -/
+theorem HasVees.of_vees [Finite V] (h : HasVees C d) (hd : IsDistanceMatrix d)
+    (hC : ∀ i j, d i j ≤ C i j) (hC' : ∀ i j, d i j ≤ C' i j)
+    (hv : ∀ i j c, C i j = (c : G) → Vee C' i j c) : HasVees C' d := by
+  classical
+  have := Fintype.ofFinite V
+  let E (s : Finset (V × V)) (i j : V) : WithTop G := if (i, j) ∈ s then C' i j else C i j ⊓ C' i j
+  have hE s i j : d i j ≤ E s i j := by
+    dsimp only [E]; split_ifs; exacts [hC' i j, le_inf (hC i j) (hC' i j)]
+  have hE' s i j : E s i j ≤ C' i j := by
+    dsimp only [E]; split_ifs; exacts [le_rfl, inf_le_right]
+  have key s : HasVees (E s) d := by
+    induction s using Finset.induction_on with
+    | empty => exact h.mono hd (fun i j => by simp [E]) (hE ∅)
+    | insert q s hq ih =>
+      obtain ⟨i, j⟩ := q
+      have hne x y (hxy : ¬ (x = i ∧ y = j)) : E (insert (i, j) s) x y = E s x y := by
+        simp [E, hxy]
+      have hEi : E s i j = C i j ⊓ C' i j := ite_eq_right hq
+      by_cases hle : C' i j ≤ C i j
+      · refine ih.mono hd (fun x y => ?_) (hE _)
+        by_cases hxy : x = i ∧ y = j
+        · obtain ⟨rfl, rfl⟩ := hxy
+          rw [hEi, inf_eq_right.mpr hle]
+          exact hE' _ _ _
+        · exact (hne x y hxy).le
+      · obtain ⟨c, hc⟩ := WithTop.ne_top_iff_exists.mp (ne_top_of_lt (not_le.mp hle))
+        have hEc : E s i j = c := by rw [hEi, inf_eq_left.mpr (le_of_not_ge hle), hc]
+        by_contra hn
+        obtain ⟨h₁, h₂⟩ := ih.of_not_hasVees hEc hd (hE s) hne (hE _) hn
+        exact h₂ ((hv i j c hc.symm).mono hd (hE' _) (hE _) h₁.ge)
+  have : E Finset.univ = C' := funext₂ fun i j => by simp [E]
+  exact this ▸ key Finset.univ
 
 /-! ### Changing one duration -/
 
@@ -400,10 +441,8 @@ theorem HasVees.meets_iff (hle : ∀ i j, d i j ≤ D i j) (h : HasVees D d) {s 
 
 omit [IsOrderedAddMonoid G] in
 /-- A dispatchable network has finitely many time-points, because executing it ends. -/
-theorem finite_of_isDispatchable (h : IsDispatchable D) : Finite V := by
-  obtain ⟨s, l, -, -, hl⟩ :=
-    h (fun _ => 0) [] ⟨⟨by simp, by simp, by simp, by simp⟩, by simp⟩
-  exact Set.finite_univ_iff.mp ((List.finite_toSet l).subset fun v _ => hl v)
+theorem finite_of_isDispatchable (h : IsDispatchable D) : Finite V :=
+  h.isStronglyDispatchable.finite
 
 /-- A dispatchable network has shortest distances. They are below every matrix that all its
 schedules respect. -/
@@ -411,34 +450,19 @@ theorem exists_isDistanceMatrix [Nontrivial G] (h : IsDispatchable D) : ∃ d, I
     (∀ i j, d i j ≤ D i j) ∧ HasVees D d ∧ ∀ E : V → V → WithTop G,
       (∀ s : V → G, (∀ i j, (s j : WithTop G) ≤ s i + D i j) →
         ∀ i j, (s j : WithTop G) ≤ s i + E i j) → ∀ i j, d i j ≤ E i j := by
-  classical
   have := finite_of_isDispatchable h
-  obtain ⟨s, l, -, hs, hl⟩ := h (fun _ => 0) [] ⟨⟨by simp, by simp, by simp, by simp⟩, by simp⟩
-  have hs : ∀ i j, (s j : WithTop G) ≤ s i + D i j := fun i j => hs.le_add i (hl i) j (hl j)
-  obtain ⟨d, hd⟩ := exists_isShortestDistanceMatrix hs
+  obtain ⟨s, hs⟩ := h.exists_schedule
+  obtain ⟨d, hd⟩ := exists_isShortestDistanceMatrix_iff.mpr
+    ⟨s, isFeasiblePotential_distanceGraph_iff.mpr hs⟩
   refine ⟨d, hd.toIsDistanceMatrix, hd.le, fun x y w hw => ?_, fun E hE i j => ?_⟩
   · obtain ⟨r, hr, rfl⟩ := hd.walk x y w hw
     obtain ⟨p, q, hpq, hp, hq, hmin⟩ := isDispatchable_iff_hasVeePaths.mp h x y ⟨r, hr⟩
     obtain ⟨z, h₁, h₂⟩ := ArcGraph.isWalk_append.mp hpq
     exact ⟨z, _, _, (walk_of_arcs (R := (· < 0)) h₁ hp).1, (walk_of_arcs (R := (0 ≤ ·)) h₂ hq).2,
       by rw [← ArcGraph.walkWeight_append]; exact hmin r hr⟩
-  · by_cases hij : i = j
-    · subst hij
-      rw [hd.self]
-      exact WithTop.le_of_add_le_add_left (WithTop.coe_ne_top (a := s i))
-        (by simpa using hE s hs i i)
-    have := Fintype.ofFinite V
-    have hks : ∀ v, v ∈ (Finset.univ : Finset V).toList := by simp
-    obtain ⟨D', hD'⟩ := (exists_isFeasiblePotential_iff_close_eq_inr hks).mp
-      ⟨s, isFeasiblePotential_distanceGraph_iff.mpr hs⟩
-    refine le_trans ?_ (le_of_forall_isFeasiblePotential_of_close_eq_inr hks hD' (fun s hs =>
-      isFeasiblePotential_distanceGraph_iff.mpr
-        (hE s (isFeasiblePotential_distanceGraph_iff.mp hs))) hij)
-    cases hw : D' i j with
-    | top => exact le_top
-    | coe w =>
-      obtain ⟨p, hp, rfl⟩ := exists_isWalk_walkWeight_eq_of_close_eq_inr hD' hw
-      exact hd.le_walkWeight hp
+  · exact hd.toIsDistanceMatrix.le_of_forall (fun s hs =>
+      isFeasiblePotential_distanceGraph_iff.mpr (hE s (isFeasiblePotential_distanceGraph_iff.mp
+        (hd.isFeasiblePotential_iff.mpr hs)))) i j
 
 end Dispatchable
 

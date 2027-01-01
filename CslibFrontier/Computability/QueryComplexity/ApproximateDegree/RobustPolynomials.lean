@@ -21,7 +21,8 @@ import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import CslibFrontier.Foundations.Data.MvPolynomial.HessianChainRule
 import CslibFrontier.Foundations.Data.MvPolynomial.IndividualDegreeEval
 import CslibFrontier.Foundations.Data.MvPolynomial.PolynomialEvaluationBounds
-import CslibFrontier.Foundations.Data.Polynomial.CoeffNorm1
+import CslibFrontier.Foundations.Data.Polynomial.Chebyshev
+import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.TotalDegree
@@ -31,7 +32,6 @@ import Mathlib.Algebra.MvPolynomial.Basic
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.MvPolynomial.Eval
 import Mathlib.Algebra.Polynomial.Eval.Coeff
-import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.Basic
@@ -48,8 +48,6 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import Mathlib.Topology.Algebra.Polynomial
-import Mathlib.Topology.Order.IntermediateValue
 
 /-!
 # Sherstov's Noise-Robust Polynomials and Log-Free Approximate-Degree Composition
@@ -61,8 +59,8 @@ eliminating the logarithmic overhead of naive bit-by-bit error reduction.
 
 1. **Chebyshev extremal growth and multivariate coefficient bounds (internal):**
    - Any univariate real polynomial `h` of degree at most `d` bounded by `1` on `[-1, 1]`
-     satisfies `|h(x)| ≤ T_d(x)` for all `x ≥ 1` (by sign alternations at Chebyshev extrema and
-     the Intermediate Value Theorem), with `T_d(5 / 4) ≤ 2 ^ d`.
+     satisfies `|h(x)| ≤ T_d(x)` for all `x ≥ 1` (by alternating Lagrange comparisons at the
+     Chebyshev extrema), with `T_d(5 / 4) ≤ 2 ^ d`.
    - Expanding in the tensor Chebyshev basis and applying discrete cosine orthogonality on
      `2 d + 2` angles bounds every monomial coefficient of an `L`-variate degree-`d` polynomial
      `F` with `|F| ≤ M` on `∏ [-R_j, R_j]` by `|coeff a F| · ∏ R_j ^ (a j) ≤ M · 2^(L+d) · 6^d`.
@@ -151,152 +149,45 @@ private theorem eval_T_five_fourths_le (d : ℕ) :
     eval_T_half_add_inv d (by norm_num)]
   linarith [pow_le_pow_left₀ (by positivity) (by norm_num : (2 : ℝ)⁻¹ ≤ 2) d]
 
-/-- If a real polynomial `r` strictly alternates sign on `d + 1` strictly increasing points `pts`,
-then `r` has `d` strictly increasing roots `z i ∈ (pts i.castSucc, pts i.succ)`. -/
-private theorem exists_strictMono_roots_of_sign_alternation {d : ℕ} {r : ℝ[X]}
-    {pts : Fin (d + 1) → ℝ} (hpts : StrictMono pts)
-    (hsign : ∀ k : Fin (d + 1), 0 < (-1 : ℝ) ^ (d - k.val) * r.eval (pts k)) :
-    ∃ z : Fin d → ℝ, StrictMono z ∧
-      (∀ i : Fin d, z i ∈ Set.Ioo (pts i.castSucc) (pts i.succ)) ∧
-      (∀ i : Fin d, r.eval (z i) = 0) := by
-  have hex (i : Fin d) : ∃ z ∈ Set.Ioo (pts i.castSucc) (pts i.succ), r.eval z = 0 := by
-    have hlt : pts i.castSucc < pts i.succ := hpts Fin.castSucc_lt_succ
-    have h1 := hsign i.castSucc
-    have h2 := hsign i.succ
-    rw [show d - i.castSucc.val = d - i.succ.val + 1 by fin_index, pow_succ] at h1
-    rcases neg_one_pow_eq_or ℝ (d - i.succ.val) with h | h <;> rw [h] at h1 h2
-    · exact intermediate_value_Ioo hlt.le r.continuous.continuousOn ⟨by linarith, by linarith⟩
-    · exact intermediate_value_Ioo' hlt.le r.continuous.continuousOn ⟨by linarith, by linarith⟩
-  choose z hzIoo hzroot using hex
-  exact ⟨z, fun i j hij =>
-    ((hzIoo i).2.trans_le (hpts.monotone (by fin_index : i.succ ≤ j.castSucc))).trans (hzIoo j).1,
-    hzIoo, hzroot⟩
-
-/-- **Chebyshev extremal growth inequality**: if `h : ℝ[X]` has degree at most `d` and satisfies
-`|h(t)| ≤ 1` on `[-1, 1]`, then `|h(x)| ≤ T_d(x)` for every `x ≥ 1`. -/
+/-- Chebyshev extremal growth follows by comparing both signs at the extrema of `T_d`. -/
 private theorem abs_eval_le_eval_T_of_abs_eval_le_one {d : ℕ} {h : ℝ[X]} (hdeg : h.natDegree ≤ d)
     (hbd : ∀ t ∈ Set.Icc (-1 : ℝ) 1, |h.eval t| ≤ 1) {x : ℝ} (hx : 1 ≤ x) :
     |h.eval x| ≤ (Polynomial.Chebyshev.T ℝ d).eval x := by
-  have hT_ge : 1 ≤ (Polynomial.Chebyshev.T ℝ d).eval x :=
-    Polynomial.Chebyshev.one_le_eval_T_real d hx
-  rcases Nat.eq_zero_or_pos d with rfl | hd_pos
+  rcases Nat.eq_zero_or_pos d with rfl | hd
   · rw [eq_C_of_natDegree_eq_zero (Nat.le_zero.mp hdeg)] at hbd ⊢
-    simpa only [eval_C] using (hbd 0 ⟨by norm_num, by norm_num⟩).trans hT_ge
-  rcases hx.eq_or_lt with rfl | hx_gt
-  · exact (hbd 1 ⟨by norm_num, le_rfl⟩).trans hT_ge
-  suffices ∀ g : ℝ[X], g.natDegree ≤ d → (∀ t ∈ Set.Icc (-1 : ℝ) 1, |g.eval t| ≤ 1) →
-      g.eval x ≤ (Polynomial.Chebyshev.T ℝ d).eval x from
-    abs_le.mpr ⟨neg_le.mp (by
-        simpa only [eval_neg] using
-          this (-h) (by simpa using hdeg) fun t ht => by simpa using hbd t ht),
-      this h hdeg hbd⟩
-  intro g hg_deg hg_bd
-  by_contra! hgt
-  have hgx_pos : 0 < g.eval x := by linarith
-  let α : ℝ := (Polynomial.Chebyshev.T ℝ d).eval x / g.eval x
-  have hα_pos : 0 < α := div_pos (by linarith) hgx_pos
-  have hα_lt : α < 1 := (div_lt_one hgx_pos).mpr hgt
-  let r : ℝ[X] := Polynomial.Chebyshev.T ℝ d - C α * g
-  have hTdeg : (Polynomial.Chebyshev.T ℝ d).natDegree = d := by
+    simpa using hbd 0 ⟨by norm_num, by norm_num⟩
+  let θ : Fin (d + 1) → ℝ := fun i => i.val * Real.pi / d
+  have hθ (i : Fin (d + 1)) : θ i ∈ Set.Icc 0 Real.pi :=
+    ⟨by positivity, (div_le_iff₀ (Nat.cast_pos.mpr hd)).mpr <|
+      (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (Nat.le_of_lt_succ i.isLt))
+        Real.pi_pos.le).trans_eq (mul_comm _ _)⟩
+  have hw : StrictAnti (fun i => Real.cos (θ i)) := fun i j hij =>
+    Real.strictAntiOn_cos (hθ i) (hθ j) <| div_lt_div_of_pos_right
+      (mul_lt_mul_of_pos_right (Nat.cast_lt.mpr hij) Real.pi_pos) (Nat.cast_pos.mpr hd)
+  have hT : (Polynomial.Chebyshev.T ℝ d).natDegree ≤ d := by
     rw [Polynomial.Chebyshev.natDegree_T, Int.natAbs_natCast]
-  have hr_deg : r.natDegree ≤ d := by
-    dsimp only [r]
-    nat_degree
-  let θ : Fin (d + 1) → ℝ := fun k => ((d - k.val : ℕ) : ℝ) * Real.pi / d
-  have hθ_mem (k : Fin (d + 1)) : θ k ∈ Set.Icc 0 Real.pi :=
-    ⟨by positivity, (div_le_iff₀ (Nat.cast_pos.mpr hd_pos)).mpr <|
-      (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (Nat.sub_le d k.val)) Real.pi_pos.le).trans_eq
-        (mul_comm _ _)⟩
-  have hpts_mono : StrictMono (fun k => Real.cos (θ k)) := fun i j hij =>
-    Real.strictAntiOn_cos (hθ_mem j) (hθ_mem i) <|
-      div_lt_div_of_pos_right (mul_lt_mul_of_pos_right
-        (Nat.cast_lt.mpr (by fin_index)) Real.pi_pos)
-        (Nat.cast_pos.mpr hd_pos)
-  have hr_sign (k : Fin (d + 1)) : 0 < (-1 : ℝ) ^ (d - k.val) * r.eval (Real.cos (θ k)) := by
-    have hTval : (Polynomial.Chebyshev.T ℝ d).eval (Real.cos (θ k)) = (-1 : ℝ) ^ (d - k.val) := by
+  have bound (g : ℝ[X]) (hg : g.natDegree ≤ d) (hb : ∀ t ∈ Set.Icc (-1 : ℝ) 1, |g.eval t| ≤ 1) :
+      g.eval x ≤ (Polynomial.Chebyshev.T ℝ d).eval x := by
+    refine Cslib.ForMathlib.Lagrange.eval_le_of_alternating hw hg hT (fun i => ?_)
+      ((Real.cos_le_one _).trans hx)
+    have he : (Polynomial.Chebyshev.T ℝ d).eval (Real.cos (θ i)) = (-1 : ℝ) ^ i.val := by
       simpa only [θ, Int.cast_negOnePow_natCast] using
-        Polynomial.Chebyshev.eval_T_real_cos_int_mul_pi_div (k := d - k.val) (n := d) hd_pos.ne'
-    have hgb := abs_le.mp (hg_bd (Real.cos (θ k)) (Real.cos_mem_Icc _))
-    simp only [r, eval_sub, eval_mul, eval_C, hTval]
-    rcases neg_one_pow_eq_or ℝ (d - k.val) with h | h <;> rw [h] <;> nlinarith
-  have hr_ne : r ≠ 0 := fun h0 => by simpa [h0] using hr_sign ⟨0, Nat.succ_pos d⟩
-  obtain ⟨z, hz_mono, hzIoo, hzroot⟩ :=
-    exists_strictMono_roots_of_sign_alternation hpts_mono hr_sign
-  have hx_not_mem : x ∉ Finset.univ.image z := by
-    intro hx_mem
-    obtain ⟨i, _, rfl⟩ := mem_image.mp hx_mem
-    linarith [(hzIoo i).2, Real.cos_le_one (θ i.succ)]
-  have hsub : insert x (Finset.univ.image z) ⊆ r.roots.toFinset :=
-    insert_subset (Multiset.mem_toFinset.mpr ((Polynomial.mem_roots hr_ne).mpr <| by
-        simp only [Polynomial.IsRoot, r, α, eval_sub, eval_mul, eval_C,
-          div_mul_cancel₀ _ hgx_pos.ne', sub_self]))
-      (image_subset_iff.mpr fun i _ =>
-        Multiset.mem_toFinset.mpr ((Polynomial.mem_roots hr_ne).mpr (hzroot i)))
-  have hcard := (card_le_card hsub).trans
-    ((Multiset.toFinset_card_le _).trans (Polynomial.card_roots' r))
-  rw [card_insert_of_notMem hx_not_mem, card_image_of_injective _ hz_mono.injective,
-    card_univ, Fintype.card_fin] at hcard
-  omega
-
-/-- `ℓ₁` coefficient norm of the integer Chebyshev polynomial `T_r` is at most `3 ^ r`. -/
-private theorem coeffNorm1_T_le : ∀ r : ℕ, (Polynomial.Chebyshev.T ℤ r).coeffNorm1 ≤ 3 ^ r
-  | 0 => by simp [Polynomial.coeffNorm1_one]
-  | 1 => by
-    rw [Nat.cast_one, Polynomial.Chebyshev.T_one, ← mul_one (X : ℤ[X]),
-      Polynomial.coeffNorm1_X_mul, Polynomial.coeffNorm1_one]
-    omega
-  | m + 2 => by
-    rw [Nat.cast_add, Nat.cast_ofNat, Polynomial.Chebyshev.T_add_two, ← Nat.cast_succ,
-      show (2 : ℤ[X]) * X * Polynomial.Chebyshev.T ℤ ((m + 1 : ℕ) : ℤ) =
-        C 2 * (X * Polynomial.Chebyshev.T ℤ ((m + 1 : ℕ) : ℤ)) by rw [map_ofNat, mul_assoc]]
-    refine (Polynomial.coeffNorm1_sub_le _ _).trans ?_
-    have h1 := Polynomial.coeffNorm1_C_mul_le (2 : ℤ)
-      (X * Polynomial.Chebyshev.T ℤ ((m + 1 : ℕ) : ℤ))
-    rw [Polynomial.coeffNorm1_X_mul] at h1
-    change _ ≤ 2 * _ at h1
-    have := coeffNorm1_T_le (m + 1)
-    have := coeffNorm1_T_le m
-    have : 3 ^ (m + 2) = 3 * 3 ^ (m + 1) := pow_succ' 3 (m + 1)
-    have : 3 ^ m ≤ 3 ^ (m + 1) := Nat.pow_le_pow_right (by omega) (Nat.le_succ m)
-    omega
-
-private theorem abs_coeff_T_le (r k : ℕ) :
-    |(Polynomial.Chebyshev.T ℝ r).coeff k| ≤ (3 : ℝ) ^ r := by
-  rw [← Polynomial.Chebyshev.map_T (Int.castRingHom ℝ) r, Polynomial.coeff_map, Int.coe_castRingHom]
-  simpa only [Nat.cast_natAbs, Int.cast_abs, Nat.cast_pow, Nat.cast_ofNat] using
-    (Nat.cast_le (α := ℝ)).mpr
-      ((Polynomial.natAbs_coeff_le_coeffNorm1 _ k).trans (coeffNorm1_T_le r))
+        Polynomial.Chebyshev.eval_T_real_cos_int_mul_pi_div (k := i.val) (n := d) hd.ne'
+    rw [he]
+    have ha := abs_le.mp (hb _ (Real.cos_mem_Icc (θ i)))
+    rcases neg_one_pow_eq_or ℝ i.val with hi | hi <;> rw [hi] <;> linarith
+  exact abs_le.mpr ⟨neg_le.mp (by
+      simpa only [eval_neg] using bound (-h) (by simpa using hdeg) fun t ht => by
+        simpa using hbd t ht), bound h hdeg hbd⟩
 
 /-- Every real polynomial of degree at most `k` is a real linear combination of `T_0, …, T_k`. -/
-private theorem exists_chebyshev_expansion_poly :
-    ∀ k : ℕ, ∀ p : ℝ[X], p.natDegree ≤ k →
-      ∃ w : ℕ → ℝ, p = ∑ r ∈ range (k + 1), C (w r) * Polynomial.Chebyshev.T ℝ r
-  | 0, p, hp =>
-    ⟨fun _ => p.coeff 0, by simpa using Polynomial.eq_C_of_natDegree_le_zero hp⟩
-  | k + 1, p, hp => by
-    have hTdeg : (Polynomial.Chebyshev.T ℝ (k + 1 : ℕ)).natDegree = k + 1 := by
-      rw [Polynomial.Chebyshev.natDegree_T, Int.natAbs_natCast]
-    have hTlc : (Polynomial.Chebyshev.T ℝ (k + 1 : ℕ)).coeff (k + 1) ≠ 0 := by
-      have hlc := Polynomial.Chebyshev.leadingCoeff_T (R := ℝ) ((k + 1 : ℕ) : ℤ)
-      rw [Polynomial.leadingCoeff, hTdeg] at hlc
-      rw [hlc]
-      positivity
-    let a : ℝ := p.coeff (k + 1) / (Polynomial.Chebyshev.T ℝ (k + 1 : ℕ)).coeff (k + 1)
-    let q : ℝ[X] := p - C a * Polynomial.Chebyshev.T ℝ (k + 1 : ℕ)
-    have hq_deg : q.natDegree ≤ k :=
-      Polynomial.natDegree_le_iff_coeff_eq_zero.mpr fun j hj => by
-        simp only [q, coeff_sub, coeff_C_mul]
-        rcases eq_or_lt_of_le (Nat.succ_le_of_lt hj) with rfl | hgt
-        · rw [div_mul_cancel₀ _ hTlc, sub_self]
-        · rw [Polynomial.coeff_eq_zero_of_natDegree_lt (hp.trans_lt hgt),
-            Polynomial.coeff_eq_zero_of_natDegree_lt (by omega :
-              (Polynomial.Chebyshev.T ℝ (k + 1 : ℕ)).natDegree < j), mul_zero, sub_self]
-    obtain ⟨w, hw⟩ := exists_chebyshev_expansion_poly k q hq_deg
-    refine ⟨Function.update w (k + 1) a, ?_⟩
-    rw [Finset.sum_range_succ, Function.update_self,
-      sum_congr rfl fun r hr => by rw [Function.update_of_ne (mem_range.mp hr).ne], ← hw]
-    dsimp only [q]
-    ring
+private theorem exists_chebyshev_expansion_poly (k : ℕ) (p : ℝ[X]) (hp : p.natDegree ≤ k) :
+    ∃ w : ℕ → ℝ, p = ∑ r ∈ range (k + 1), C (w r) * Polynomial.Chebyshev.T ℝ r := by
+  obtain ⟨c, hc⟩ := Cslib.ForMathlib.Polynomial.Chebyshev.exists_chebSum_of_coeff_eq_zero
+    (k + 1) p (fun n hn => Polynomial.coeff_eq_zero_of_natDegree_lt (hp.trans_lt hn))
+  refine ⟨fun r => if h : r < k + 1 then c ⟨r, h⟩ else 0, ?_⟩
+  rw [← hc, ← Fin.sum_univ_eq_sum_range]
+  exact Finset.sum_congr rfl fun i _ => by simp [i.isLt, Polynomial.smul_eq_C_mul]
 
 /-- Every monomial `X ^ k` is a real linear combination of Chebyshev polynomials `T_0, …, T_k`. -/
 private theorem exists_chebyshev_expansion_pow (k : ℕ) :
@@ -563,7 +454,8 @@ private theorem abs_coeff_tensorChebyshev_le {L d : ℕ} {b : Fin L → Fin (d +
   rw [hcoeff_eq, Finset.abs_prod]
   calc ∏ j : Fin L, |(Polynomial.Chebyshev.T ℝ (b j).val).coeff (a j)|
       ≤ ∏ j : Fin L, (3 : ℝ) ^ (b j).val :=
-        prod_le_prod₀ (fun _ _ => abs_nonneg _) fun j _ => abs_coeff_T_le _ _
+        prod_le_prod₀ (fun _ _ => abs_nonneg _) fun j _ =>
+          Cslib.ForMathlib.Polynomial.Chebyshev.abs_coeff_T_le _ _
     _ = (3 : ℝ) ^ ∑ j : Fin L, (b j).val := Finset.prod_pow_eq_pow_sum _ _ _
     _ ≤ (3 : ℝ) ^ d := pow_le_pow_right₀ (by norm_num) hb
 

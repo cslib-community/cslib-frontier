@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import Mathlib.Data.Finset.Piecewise
 import Mathlib.Tactic.Ring
+import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.ExpectResample
 
 /-!
@@ -35,10 +36,14 @@ distance from `f` the weight of `f` outside the subsets of `J`
 ## Main results
 
 * `Cslib.BitString.fourierCoeff_piecewise`: the coefficients of a restriction.
+* `Cslib.BitString.fourierCoeff_cons_split`: splitting Fourier coefficients on `Fin (n + 1) → Bool`
+  along coordinate `0`.
 * `Cslib.BitString.expect_sum_fourierCoeff_piecewise_sq`: the expected weight of a restriction
   above a degree.
 * `Cslib.BitString.fourierCoeff_expect_piecewise`, `Cslib.BitString.expect_piecewise_eq_sum`: the
   average over the coordinates outside a set.
+* `Cslib.BitString.exists_le_abs_fourierCoeff_of_piecewise` bounds a coefficient from below
+  when the function is constant on a subcube.
 * `Cslib.BitString.expect_sub_expect_piecewise_sq`: the mean square distance of a function from
   that average is its Fourier weight outside the subsets of the set.
 * `Cslib.BitString.expect_expect_sub_piecewise_sq`,
@@ -104,36 +109,34 @@ theorem expect_fourierCoeff_piecewise_sq (f : (ι → Bool) → ℝ) (J S : Fins
       rw [← sdiff_union_inter V J, ← sdiff_union_inter U J, h, hU.2, hV.2])
     simp [hne]
 
+/-- Averaging the weight of any family of sets after fixing the coordinates outside
+`J` gives the weight of the sets whose intersection with `J` lies in that family. -/
+theorem expect_sum_fourierCoeff_piecewise_sq_filter (f : (ι → Bool) → ℝ) (J : Finset ι)
+    (P : Finset ι → Prop) [DecidablePred P] :
+    𝔼 z, ∑ S with P S, fourierCoeff (fun x => f (J.piecewise x z)) S ^ 2 =
+      ∑ U with P (U ∩ J), fourierCoeff f U ^ 2 := by
+  rw [expect_sum_comm]
+  simp only [expect_fourierCoeff_piecewise_sq]
+  simp_rw [sum_filter (p := fun U => U ∩ J = _)]
+  rw [sum_comm, sum_filter]
+  exact sum_congr rfl fun U _ => by rw [sum_ite_eq]; simp
+
 /-- **The expected weight of a restriction above a degree**: averaged over the fixed bits, the
 Fourier weight of the restriction on sets of at least `m` coordinates is the weight of `f` on the
 sets meeting `J` in at least `m` coordinates. -/
 theorem expect_sum_fourierCoeff_piecewise_sq (f : (ι → Bool) → ℝ) (J : Finset ι) (m : ℕ) :
     𝔼 z, ∑ S with m ≤ #S, fourierCoeff (fun x => f (J.piecewise x z)) S ^ 2 =
-      ∑ U with m ≤ #(U ∩ J), fourierCoeff f U ^ 2 := by
-  rw [expect_sum_comm]
-  simp only [expect_fourierCoeff_piecewise_sq]
-  calc ∑ S with m ≤ #S, ∑ U with U ∩ J = S, fourierCoeff f U ^ 2
-      = ∑ S with m ≤ #S, ∑ U, if U ∩ J = S then fourierCoeff f U ^ 2 else 0 := by
-        simp only [sum_filter]
-    _ = ∑ U, ∑ S with m ≤ #S, if U ∩ J = S then fourierCoeff f U ^ 2 else 0 := sum_comm
-    _ = ∑ U with m ≤ #(U ∩ J), fourierCoeff f U ^ 2 := by
-        rw [sum_filter]
-        refine sum_congr rfl fun U _ => ?_
-        rw [sum_ite_eq]
-        simp
+      ∑ U with m ≤ #(U ∩ J), fourierCoeff f U ^ 2 :=
+  expect_sum_fourierCoeff_piecewise_sq_filter f J (fun S => m ≤ #S)
 
 /-! ### Averaging out the coordinates outside a set -/
 
-/-- **The Fourier coefficients of the average over the coordinates outside `J`**: averaging keeps
-the coefficients on the subsets of `J` and kills the others. -/
-theorem fourierCoeff_expect_piecewise (f : (ι → Bool) → ℝ) (J S : Finset ι) :
-    fourierCoeff (fun x => 𝔼 z, f (J.piecewise x z)) S =
+/-- Averaging a restriction's coefficient over the fixed bits keeps precisely
+the coefficients supported on free coordinates. -/
+theorem expect_fourierCoeff_piecewise (f : (ι → Bool) → ℝ) (J S : Finset ι) :
+    𝔼 z, fourierCoeff (fun x => f (J.piecewise x z)) S =
       if S ⊆ J then fourierCoeff f S else 0 := by
-  have h : fourierCoeff (fun x => 𝔼 z, f (J.piecewise x z)) S =
-      𝔼 z, fourierCoeff (fun x => f (J.piecewise x z)) S := by
-    simp only [fourierCoeff, expect_mul]
-    exact expect_comm _ _ _
-  simp only [h, fourierCoeff_piecewise, expect_sum_comm, ← mul_expect, expect_chi,
+  simp only [fourierCoeff_piecewise, expect_sum_comm, ← mul_expect, expect_chi,
     sdiff_eq_empty_iff_subset, mul_ite, mul_one, mul_zero]
   split_ifs with hS
   · rw [sum_eq_single_of_mem S (mem_filter (p := (· ∩ J = S)).2 ⟨mem_univ S, inter_eq_left.2 hS⟩)
@@ -144,6 +147,15 @@ theorem fourierCoeff_expect_piecewise (f : (ι → Bool) → ℝ) (J S : Finset 
   · exact sum_eq_zero fun U hU => ite_eq_right fun hUJ =>
       hS ((mem_filter.1 hU).2 ▸ inter_subset_right)
 
+/-- **The Fourier coefficients of the average over the coordinates outside `J`**: averaging keeps
+the coefficients on the subsets of `J` and kills the others. -/
+theorem fourierCoeff_expect_piecewise (f : (ι → Bool) → ℝ) (J S : Finset ι) :
+    fourierCoeff (fun x => 𝔼 z, f (J.piecewise x z)) S =
+      if S ⊆ J then fourierCoeff f S else 0 := by
+  rw [← expect_fourierCoeff_piecewise]
+  simp only [fourierCoeff, expect_mul]
+  exact expect_comm _ _ _
+
 /-- **The average over the coordinates outside `J`** is the part of the Fourier expansion on the
 subsets of `J`. -/
 theorem expect_piecewise_eq_sum (f : (ι → Bool) → ℝ) (J : Finset ι) (x : ι → Bool) :
@@ -152,6 +164,25 @@ theorem expect_piecewise_eq_sum (f : (ι → Bool) → ℝ) (J : Finset ι) (x :
   refine sum_congr rfl fun S _ => ?_
   rw [fourierCoeff_expect_piecewise]
   split_ifs <;> simp
+
+/-- A constant restriction on a subcube of codimension `#J` forces a Fourier
+coefficient supported on `J` of magnitude at least the absolute constant
+divided by `2 ^ #J`. -/
+theorem exists_le_abs_fourierCoeff_of_piecewise (f : (ι → Bool) → ℝ) (J : Finset ι) (x : ι → Bool)
+    (he : ∀ z, f (J.piecewise x z) = f x) :
+    ∃ S ⊆ J, |f x| / 2 ^ #J ≤ |fourierCoeff f S| := by
+  have hs := expect_piecewise_eq_sum f J x
+  simp only [he, Fintype.expect_const, filter_subset_univ] at hs
+  obtain ⟨S, hS, hmax⟩ := J.powerset.exists_max_image (fun T => |fourierCoeff f T|)
+    ⟨∅, mem_powerset.mpr (empty_subset _)⟩
+  refine ⟨S, mem_powerset.mp hS, (div_le_iff₀ (by positivity)).mpr ?_⟩
+  calc
+    |f x| ≤ ∑ T ∈ J.powerset, |fourierCoeff f T| := by
+      rw [hs]
+      exact abs_sum_mul_chi_le J.powerset (fourierCoeff f) x
+    _ ≤ ∑ _T ∈ J.powerset, |fourierCoeff f S| := sum_le_sum hmax
+    _ = _ := by
+      rw [sum_const, card_powerset, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat, mul_comm]
 
 /-- The mean square distance from `f` to its average over the coordinates outside `J` is the
 Fourier weight of `f` outside the subsets of `J`. -/
@@ -209,5 +240,30 @@ theorem expect_expect_piecewise_ne (f : (ι → Bool) → Bool) (J : Finset ι) 
   simp only [h, ← expect_div]
   rw [expect_expect_sub_piecewise_sq (fun x => signVal (f x)) J]
   ring
+
+/-- Splitting Fourier coefficients of `f : (Fin (n + 1) → Bool) → ℝ` along coordinate `0`. -/
+theorem fourierCoeff_cons_split {n : ℕ} (f : (Fin (n + 1) → Bool) → ℝ) :
+    let g₀ : (Fin n → Bool) → ℝ := fun y => (f (Fin.cons false y) + f (Fin.cons true y)) / 2
+    let g₁ : (Fin n → Bool) → ℝ := fun y => (f (Fin.cons false y) - f (Fin.cons true y)) / 2
+    (∀ S : Finset (Fin n), fourierCoeff f (S.map (Fin.succEmb n)) = fourierCoeff g₀ S) ∧
+    (∀ S : Finset (Fin n),
+      fourierCoeff f (insert 0 (S.map (Fin.succEmb n))) = fourierCoeff g₁ S) := by
+  intro g₀ g₁
+  have hchi0 (S : Finset (Fin n)) (b : Bool) (y : Fin n → Bool) :
+      chi ℝ (S.map (Fin.succEmb n)) (Fin.cons b y) = chi ℝ S y := by
+    simp [chi, prod_map]
+  refine ⟨fun S => ?_, fun S => ?_⟩
+  · rw [fourierCoeff, Fin.expect_univ_cons_bool]
+    simp only [hchi0, fourierCoeff, g₀, ← expect_add_distrib, expect_div]
+    exact expect_congr rfl fun y _ => by ring
+  · have hchi1 (b : Bool) (y : Fin n → Bool) :
+        chi ℝ (insert 0 (S.map (Fin.succEmb n))) (Fin.cons b y) =
+          (-1 : ℝ) ^ b.toNat * chi ℝ S y := by
+      rw [chi, prod_insert (by simp), Fin.cons_zero]
+      exact congrArg _ (hchi0 S b y)
+    rw [fourierCoeff, Fin.expect_univ_cons_bool]
+    simp only [hchi1, Bool.toNat_false, pow_zero, one_mul, Bool.toNat_true, pow_one,
+      fourierCoeff, g₁, ← expect_add_distrib, expect_div]
+    exact expect_congr rfl fun y _ => by ring
 
 end Cslib.BitString

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.StateComplexity
+public import CslibFrontier.Foundations.Computability.DFAStar
 public import Mathlib.Data.Fintype.Card
 import Mathlib.Tactic.FinCases
 import CslibFrontier.Foundations.Data.Nat.Div
@@ -15,9 +16,10 @@ import CslibFrontier.Foundations.Data.Nat.Div
 /-!
 # State Complexity of the Kleene Star
 
-Yu [Yu1997, §5.1.2] shows that the star of a language accepted by an `n`-state complete DFA,
-`n ≥ 2`, is accepted by a DFA with `2^(n-1) + 2^(n-2)` states (Corollary 5.1), and that this
-bound is attained (Theorem 5.5).
+Yu [Yu1997, §5.1.2] shows that the star of a language accepted by an `n`-state complete DFA
+with `k` accepting states other than the start state is accepted by a DFA with
+`2^(n-1) + 2^(n-k-1)` states (Theorem 5.4), hence for `n ≥ 2` by one with `2^(n-1) + 2^(n-2)`
+states (Corollary 5.1), and that this bound is attained (Theorem 5.5).
 
 Yu's proof builds a subset automaton. Here the same subsets appear as the sets
 `DFA.starStates M x` of states that `M` can be in after reading `x`, given that the word read
@@ -31,17 +33,19 @@ some word (part (I) of the proof of Theorem 5.5, by induction on the size of the
 of `a` separate the corresponding quotients (part (II)). For `n = 2` the chapter uses the words
 with an odd number of `a`s.
 
-## Main definitions
-
-* `DFA.starStates`: the star states of a word, the states of Yu's subset automaton for `L∗`.
+The star states `DFA.starStates` and their one-letter step `DFA.mem_starStates_append_singleton`
+are defined in `CslibFrontier.Foundations.Computability.DFAStar`, together with the computable
+subset automaton `Cslib.ForMathlib.DFA.starDFA`.
 
 ## Main results
 
-* `DFA.leftQuotient_kstar_eq`, `DFA.mem_starStates_append_singleton`: the left quotients of
-  `L∗` in terms of star states, and the one-letter step of the subset automaton.
+* `DFA.leftQuotient_kstar_eq`: the left quotients of `L∗` in terms of star states.
+* `Cslib.ForMathlib.DFA.stateComplexity_accepts_kstar_le_ncard`: if a language is accepted by a
+  complete DFA with `n` states, `k` of them accepting and different from the start state, its
+  star has state complexity at most `2^(n-1) + 2^(n-k-1)` [Yu1997, §5.1.2, Theorem 5.4].
 * `DFA.stateComplexity_accepts_kstar_le`: if a language is accepted by a complete DFA with
   `n ≥ 2` states, its star has state complexity at most `2^(n-1) + 2^(n-2)`
-  [Yu1997, §5.1.2, Corollary 5.1, via the proof of Theorem 5.4].
+  [Yu1997, §5.1.2, Corollary 5.1].
 * `Language.stateComplexity_kstar_le`: the same bound in terms of the state complexity of the
   language.
 * `Language.exists_stateComplexity_kstar_eq`: over any alphabet with two distinct letters and for
@@ -59,55 +63,13 @@ open scoped Computability
 
 universe u v
 
-namespace Language
-
-variable {α : Type u} {L : Language α}
-
-private theorem append_mem_kstar {x y : List α} (hx : x ∈ L∗) (hy : y ∈ L∗) : x ++ y ∈ L∗ :=
-  kstar_mul_kstar L ▸ mem_mul.mpr ⟨x, hx, y, hy, rfl⟩
-
-private theorem mem_kstar_of_mem {x : List α} (hx : x ∈ L) : x ∈ L∗ :=
-  (le_kstar : L ≤ L∗) hx
-
-/-- A word `x ++ y ∈ L∗` with `x ≠ []` splits as `u ++ v ++ z ++ y'`, where `u ∈ L∗`, the factor
-`v ++ z ∈ L` starts inside `x` with `v ≠ []`, and `y = z ++ y'` with `y' ∈ L∗`. -/
-private theorem exists_split_of_append_mem_kstar {x y : List α} (hx : x ≠ []) (h : x ++ y ∈ L∗) :
-    ∃ u v z y', u ++ v = x ∧ u ∈ L∗ ∧ v ≠ [] ∧ v ++ z ∈ L ∧ z ++ y' = y ∧ y' ∈ L∗ := by
-  obtain ⟨S, hS, hSL⟩ := mem_kstar_iff_exists_nonempty.mp h
-  clear h
-  induction S generalizing x with
-  | nil => exact absurd (List.append_eq_nil_iff.mp hS).1 hx
-  | cons w S ih =>
-    have hw := hSL w List.mem_cons_self
-    have hS' : S.flatten ∈ L∗ := join_mem_kstar fun y hy => (hSL y (List.mem_cons_of_mem _ hy)).1
-    rw [List.flatten_cons] at hS
-    rcases List.append_eq_append_iff.mp hS with ⟨c, rfl, rfl⟩ | ⟨c, rfl, hc⟩
-    · exact ⟨[], x, c, S.flatten, rfl, nil_mem_kstar _, hx, hw.1, rfl, hS'⟩
-    · rcases eq_or_ne c [] with rfl | hc0
-      · simp only [List.append_nil, List.nil_append] at hc ⊢
-        exact ⟨[], w, [], y, rfl, nil_mem_kstar _, hw.2, by simpa using hw.1, by simp, hc ▸ hS'⟩
-      · obtain ⟨u, v, z, y', rfl, hu, hv, hvz, rfl, hy'⟩ :=
-          ih hc0 hc.symm fun y hy => hSL y (List.mem_cons_of_mem _ hy)
-        exact ⟨w ++ u, v, z, y', by simp, append_mem_kstar (mem_kstar_of_mem hw.1) hu, hv, hvz,
-          rfl, hy'⟩
-
-end Language
+open Cslib.ForMathlib.Language
 
 namespace DFA
 
 open Language
 
-variable {α : Type u} {σ : Type v} (M : DFA α σ)
-
-/-- The states that `M` can be in after reading `x`, given that `x` splits into a prefix in
-`M.accepts∗` and a nonempty started factor, together with the start state when
-`x ∈ M.accepts∗`. These are the states of Yu's subset automaton for the star
-[Yu1997, §5.1.2, proof of Theorem 5.4]. -/
-def starStates (x : List α) : Set σ :=
-  {q | ∃ u v, u ++ v = x ∧ u ∈ M.accepts∗ ∧ v ≠ [] ∧ M.eval v = q} ∪
-    {q | q = M.start ∧ x ∈ M.accepts∗}
-
-variable {M}
+variable {α : Type u} {σ : Type v} {M : DFA α σ}
 
 theorem eval_mem_starStates (x : List α) : M.eval x ∈ M.starStates x := by
   rcases eq_or_ne x [] with rfl | hx
@@ -197,58 +159,86 @@ private theorem le_pow_add_pow {n : ℕ} (hn : 1 ≤ n) : n ≤ 2 ^ (n - 1) + 2 
   exact (show n ≤ 2 ^ (n - 1) by omega).trans (Nat.le_add_right _ _)
 
 /-- The index type of the star bound: subsets containing a fixed state `s`, and subsets avoiding
-`s` and another state `f`. -/
-private theorem card_set_sum [Fintype σ] {s f : σ} (hsf : s ≠ f) :
-    ENat.card (Set {q // q ≠ s} ⊕ Set {q // q ≠ s ∧ q ≠ f}) =
-      2 ^ (Fintype.card σ - 1) + 2 ^ (Fintype.card σ - 2) := by
+`s` and a set `F` of states. -/
+private theorem card_set_sum [Fintype σ] (s : σ) (F : Set σ) :
+    ENat.card (Set {q // q ≠ s} ⊕ Set {q // q ≠ s ∧ q ∉ F}) =
+      2 ^ (Fintype.card σ - 1) + 2 ^ (Fintype.card σ - (F \ {s}).ncard - 1) := by
   classical
-  have hB : Fintype.card {q // q ≠ s ∧ q ≠ f} = Fintype.card σ - 2 := by
-    rw [Fintype.card_subtype]
-    have : (Finset.univ.filter fun q => q ≠ s ∧ q ≠ f) = Finset.univ \ {s, f} := by
+  have hB : Fintype.card {q // q ≠ s ∧ q ∉ F} = Fintype.card σ - (F \ {s}).ncard - 1 := by
+    have h : ({q | q ≠ s ∧ q ∉ F} : Set σ) = (insert s (F \ {s}))ᶜ := by
       ext q
-      simp
-    rw [this, Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_univ,
-      Finset.card_pair hsf]
+      by_cases hq : q = s <;> simp [hq]
+    rw [Fintype.card_eq_nat_card, show Nat.card {q // q ≠ s ∧ q ∉ F} =
+      ({q | q ≠ s ∧ q ∉ F} : Set σ).ncard from rfl, h, Set.ncard_compl,
+      Set.ncard_insert_of_notMem (by simp), Nat.card_eq_fintype_card, Nat.sub_sub, add_comm]
   simp [ENat.card_eq_coe_fintype_card, Fintype.card_set, Fintype.card_subtype_compl, hB]
 
-/-- **State complexity of the star** [Yu1997, §5.1.2, Corollary 5.1, via the proof of
-Theorem 5.4]: if `L` is accepted by a complete DFA with `n ≥ 2` states, then `L∗` is accepted by
-a DFA with at most `2^(n-1) + 2^(n-2)` states. -/
+end DFA
+
+namespace Cslib.ForMathlib.DFA
+
+open _root_.DFA _root_.Language
+
+variable {α : Type u} {σ : Type v} {M : _root_.DFA α σ}
+
+/-- **State complexity of the star, by accepting states** [Yu1997, §5.1.2, Theorem 5.4]: if `L`
+is accepted by a complete DFA with `n` states, `k` of which are accepting and different from the
+start state, then `L∗` is accepted by a DFA with at most `2^(n-1) + 2^(n-k-1)` states.
+
+Yu assumes `k ≥ 1` and `n > 1`; the bound holds without these hypotheses (for `k = 0` it reads
+`2^n`). -/
+theorem stateComplexity_accepts_kstar_le_ncard [Fintype σ] :
+    (M.accepts∗).stateComplexity ≤
+      2 ^ (Fintype.card σ - 1) + 2 ^ (Fintype.card σ - (M.accept \ {M.start}).ncard - 1) := by
+  classical
+  let F : Set σ → Language α := fun S => ⨆ q ∈ S, M.acceptsFrom q * M.accepts∗
+  let g : Set {q // q ≠ M.start} ⊕ Set {q // q ≠ M.start ∧ q ∉ M.accept} → Language α
+    | .inl T => F (insert M.start (Subtype.val '' T))
+    | .inr T => if T = ∅ then M.accepts∗ else F (Subtype.val '' T)
+  refine (stateComplexity_le_of_forall_exists g fun x => ?_).trans (le_of_eq (DFA.card_set_sum _ _))
+  rcases eq_or_ne x [] with rfl | hx
+  · exact ⟨.inr ∅, by simp [g]⟩
+  by_cases hs : M.start ∈ M.starStates x
+  · refine ⟨.inl (Subtype.val ⁻¹' M.starStates x), ?_⟩
+    rw [leftQuotient_kstar_eq hx]
+    simp only [g, F]
+    congr 1
+    ext q
+    by_cases hq : q = M.start
+    · subst hq
+      simp [hs]
+    · simp [hq]
+  · have hS : ∀ q ∈ M.starStates x, q ≠ M.start ∧ q ∉ M.accept := fun q hq =>
+      ⟨fun h => hs (h ▸ hq), fun h => hs (start_mem_starStates hq h)⟩
+    have hne : (Subtype.val ⁻¹' M.starStates x : Set {q // q ≠ M.start ∧ q ∉ M.accept}) ≠ ∅ :=
+      Set.ne_empty_iff_nonempty.mpr
+        ⟨⟨M.eval x, hS _ (eval_mem_starStates x)⟩, eval_mem_starStates x⟩
+    have himg : Subtype.val '' (Subtype.val ⁻¹' M.starStates x :
+        Set {q // q ≠ M.start ∧ q ∉ M.accept}) = M.starStates x := by
+      ext q
+      exact ⟨by rintro ⟨q, hq, rfl⟩; exact hq, fun hq => ⟨⟨q, hS q hq⟩, hq, rfl⟩⟩
+    refine ⟨.inr (Subtype.val ⁻¹' M.starStates x), ?_⟩
+    rw [leftQuotient_kstar_eq hx]
+    simp only [g, F, hne, ↓reduceIte, himg]
+
+end Cslib.ForMathlib.DFA
+
+namespace DFA
+
+open Language
+
+variable {α : Type u} {σ : Type v} {M : DFA α σ}
+
+/-- **State complexity of the star** [Yu1997, §5.1.2, Corollary 5.1]: if `L` is accepted by a
+complete DFA with `n ≥ 2` states, then `L∗` is accepted by a DFA with at most
+`2^(n-1) + 2^(n-2)` states. -/
 theorem stateComplexity_accepts_kstar_le [Fintype σ] (hn : 2 ≤ Fintype.card σ) :
     (M.accepts∗).stateComplexity ≤ 2 ^ (Fintype.card σ - 1) + 2 ^ (Fintype.card σ - 2) := by
-  classical
   by_cases hf : ∃ f ∈ M.accept, f ≠ M.start
   · obtain ⟨f, hfacc, hfs⟩ := hf
-    let F : Set σ → Language α := fun S => ⨆ q ∈ S, M.acceptsFrom q * M.accepts∗
-    let g : Set {q // q ≠ M.start} ⊕ Set {q // q ≠ M.start ∧ q ≠ f} → Language α
-      | .inl T => F (insert M.start (Subtype.val '' T))
-      | .inr T => if T = ∅ then M.accepts∗ else F (Subtype.val '' T)
-    refine (stateComplexity_le_of_forall_exists g fun x => ?_).trans (le_of_eq ?_)
-    · rcases eq_or_ne x [] with rfl | hx
-      · exact ⟨.inr ∅, by simp [g]⟩
-      by_cases hs : M.start ∈ M.starStates x
-      · refine ⟨.inl (Subtype.val ⁻¹' M.starStates x), ?_⟩
-        rw [leftQuotient_kstar_eq hx]
-        simp only [g, F]
-        congr 1
-        ext q
-        by_cases hq : q = M.start
-        · subst hq
-          simp [hs]
-        · simp [hq]
-      · have hS : ∀ q ∈ M.starStates x, q ≠ M.start ∧ q ≠ f := fun q hq =>
-          ⟨fun h => hs (h ▸ hq), fun h => hs (start_mem_starStates hq (h ▸ hfacc))⟩
-        have hne : (Subtype.val ⁻¹' M.starStates x : Set {q // q ≠ M.start ∧ q ≠ f}) ≠ ∅ :=
-          Set.ne_empty_iff_nonempty.mpr
-            ⟨⟨M.eval x, hS _ (eval_mem_starStates x)⟩, eval_mem_starStates x⟩
-        have himg : Subtype.val '' (Subtype.val ⁻¹' M.starStates x :
-            Set {q // q ≠ M.start ∧ q ≠ f}) = M.starStates x := by
-          ext q
-          exact ⟨by rintro ⟨q, hq, rfl⟩; exact hq, fun hq => ⟨⟨q, hS q hq⟩, hq, rfl⟩⟩
-        refine ⟨.inr (Subtype.val ⁻¹' M.starStates x), ?_⟩
-        rw [leftQuotient_kstar_eq hx]
-        simp only [g, F, hne, ↓reduceIte, himg]
-    · exact card_set_sum hfs.symm
+    have hk : 0 < (M.accept \ {M.start}).ncard := (Set.ncard_pos).mpr ⟨f, hfacc, hfs⟩
+    refine Cslib.ForMathlib.DFA.stateComplexity_accepts_kstar_le_ncard.trans (add_le_add le_rfl ?_)
+    exact pow_le_pow_right₀ (by norm_num) (by omega)
   · push Not at hf
     by_cases hst : M.start ∈ M.accept
     · rw [kstar_accepts_eq_of_accept_subset hst hf]
@@ -299,65 +289,6 @@ theorem stateComplexity_kstar_le {n : ℕ} (hL : L.stateComplexity ≤ n) (hn : 
   simpa only [hM, hMcard] using this
 
 end Language
-
-namespace DFA
-
-open Language
-
-variable {α : Type u} {σ : Type v} {M : DFA α σ}
-
-theorem starStates_nil : M.starStates [] = {M.start} := by
-  ext q
-  simp only [starStates, Set.mem_union, Set.mem_ofPred_eq, Set.mem_singleton_iff]
-  constructor
-  · rintro (⟨u, v, h, -, hv, -⟩ | ⟨rfl, -⟩)
-    · exact absurd (List.append_eq_nil_iff.mp h).2 hv
-    · rfl
-  · rintro rfl
-    exact Or.inr ⟨rfl, nil_mem_kstar _⟩
-
-/-- One step of Yu's subset automaton for the star [Yu1997, §5.1.2, proof of Theorem 5.4]:
-move every state, and add the start state when an accepting state is reached. -/
-theorem mem_starStates_append_singleton {x : List α} {c : α} {q : σ} :
-    q ∈ M.starStates (x ++ [c]) ↔
-      (∃ p ∈ M.starStates x, M.step p c = q) ∨
-        (q = M.start ∧ ∃ p ∈ M.starStates x, M.step p c ∈ M.accept) := by
-  have hsplit : ∀ {u v : List α}, u ++ v = x ++ [c] → v ≠ [] → u ∈ M.accepts∗ →
-      ∃ p ∈ M.starStates x, M.step p c = M.eval v := by
-    intro u v h hv hu
-    obtain ⟨v', c', rfl⟩ := (List.eq_nil_or_concat' v).resolve_left hv
-    rw [← List.append_assoc] at h
-    obtain ⟨rfl, hc⟩ := List.append_inj' h rfl
-    obtain rfl : c' = c := by simpa using hc
-    rw [eval_append_singleton]
-    rcases eq_or_ne v' [] with rfl | hv'
-    · exact ⟨M.start, Or.inr ⟨rfl, by simpa using hu⟩, rfl⟩
-    · exact ⟨M.eval v', Or.inl ⟨u, v', rfl, hu, hv', rfl⟩, rfl⟩
-  have hback : ∀ p ∈ M.starStates x, ∃ u v, u ++ v = x ++ [c] ∧ u ∈ M.accepts∗ ∧ v ≠ [] ∧
-      M.eval v = M.step p c := by
-    rintro p (⟨u, v, rfl, hu, hv, rfl⟩ | ⟨rfl, hx⟩)
-    · exact ⟨u, v ++ [c], by simp, hu, by simp, eval_append_singleton _ _ _⟩
-    · exact ⟨x, [c], rfl, hx, by simp, rfl⟩
-  constructor
-  · rintro (⟨u, v, h, hu, hv, rfl⟩ | ⟨rfl, hx⟩)
-    · exact Or.inl (hsplit h hv hu)
-    · refine Or.inr ⟨rfl, ?_⟩
-      obtain ⟨u, v, z, y', huv, hu, hv, hvz, hzy, -⟩ :=
-        exists_split_of_append_mem_kstar (x := x ++ [c]) (y := []) (by simp) (by simpa using hx)
-      obtain ⟨rfl, rfl⟩ := List.append_eq_nil_iff.mp hzy
-      rw [List.append_nil] at hvz
-      obtain ⟨p, hp, hpv⟩ := hsplit huv hv hu
-      exact ⟨p, hp, hpv ▸ hvz⟩
-  · rintro (⟨p, hp, rfl⟩ | ⟨rfl, p, hp, hacc⟩)
-    · obtain ⟨u, v, h, hu, hv, he⟩ := hback p hp
-      exact Or.inl ⟨u, v, h, hu, hv, he⟩
-    · obtain ⟨u, v, h, hu, hv, he⟩ := hback p hp
-      refine Or.inr ⟨rfl, h ▸ append_mem_kstar hu (mem_kstar_of_mem ?_)⟩
-      change M.eval v ∈ M.accept
-      rw [he]
-      exact hacc
-
-end DFA
 
 /-! ### Tightness of the star bound -/
 
@@ -687,7 +618,7 @@ private theorem exists_realizes_of_zero_mem (h3 : 3 ≤ n) {b : α} (hab : b ≠
       · omega
       · have := hA _ hv
         omega)
-    (Set.mem_insert _ _) (Set.mem_insert_of_mem _ (Set.mem_insert _ _))
+    (Set.mem_insert_self _ _) (Set.mem_insert_of_mem _ (Set.mem_insert_self _ _))
   -- After `a`: `{0, 1} ∪ {v ≥ 2 | v + d - 1 ∈ A}`.
   have h2 := (h1.append_a (by omega)).congr (B := {v | v = 0 ∨ v = 1 ∨
       (2 ≤ v ∧ ∃ p ∈ A, p + 1 = v + d)}) fun v hv => by
@@ -892,7 +823,7 @@ private theorem stateComplexity_kstar_dfa (h3 : 3 ≤ n) {b : α} (hab : b ≠ a
     | .inr T => if T = ∅ then (dfa n hn a).accepts∗
         else starQuot (hn := hn) (a := a) (Subtype.val '' T)
   have hgoodl : ∀ T : Set {q // q ≠ z}, Good (insert z (Subtype.val '' T)) :=
-    fun T => ⟨⟨z, Set.mem_insert _ _⟩, fun _ => Set.mem_insert _ _⟩
+    fun T => ⟨⟨z, Set.mem_insert_self _ _⟩, fun _ => Set.mem_insert_self _ _⟩
   have hgoodr : ∀ T : Set {q // q ≠ z ∧ q ≠ l}, T ≠ ∅ → Good (Subtype.val '' T) := by
     intro T hT
     obtain ⟨q, hq⟩ := Set.ne_empty_iff_nonempty.mp hT
@@ -929,13 +860,13 @@ private theorem stateComplexity_kstar_dfa (h3 : 3 ≤ n) {b : α} (hab : b ≠ a
         exact absurd h.symm (kstar_ne_starQuot h3)
       · simp only [Ψ, hT', ↓reduceIte] at h
         have := eq_of_starQuot_eq (hgood (hgoodl T)) (hgood (hgoodr T' hT')) h
-        exact absurd (this ▸ Set.mem_insert z _) (hzT' T')
+        exact absurd (this ▸ Set.mem_insert_self z _) (hzT' T')
     · by_cases hT : T = ∅
       · simp only [Ψ, hT, ↓reduceIte] at h
         exact absurd h (kstar_ne_starQuot h3)
       · simp only [Ψ, hT, ↓reduceIte] at h
         have := eq_of_starQuot_eq (hgood (hgoodr T hT)) (hgood (hgoodl T')) h
-        exact absurd (this.symm ▸ Set.mem_insert z _) (hzT' T)
+        exact absurd (this.symm ▸ Set.mem_insert_self z _) (hzT' T)
     · by_cases hT : T = ∅ <;> by_cases hT' : T' = ∅
       · rw [hT, hT']
       · simp only [Ψ, hT, hT', ↓reduceIte] at h
@@ -948,7 +879,11 @@ private theorem stateComplexity_kstar_dfa (h3 : 3 ≤ n) {b : α} (hab : b ≠ a
     (fun i => Classical.choose (hex i)) fun i j h => hinj (by
       simpa only [Function.comp_apply, Classical.choose_spec (hex i),
         Classical.choose_spec (hex j)] using h)
-  rwa [card_set_sum hzl, Fintype.card_fin] at this
+  have hcard : ENat.card (Set {q // q ≠ z} ⊕ Set {q // q ≠ z ∧ q ≠ l}) =
+      2 ^ (n - 1) + 2 ^ (n - 2) := by
+    have h := card_set_sum z ({l} : Set (Fin n))
+    rwa [Set.sdiff_singleton_eq_self hzl, Set.ncard_singleton, Fintype.card_fin, Nat.sub_sub] at h
+  rwa [hcard] at this
 
 end DFA.StarWitness
 

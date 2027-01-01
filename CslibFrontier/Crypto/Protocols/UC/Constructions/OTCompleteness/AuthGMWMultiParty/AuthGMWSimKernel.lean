@@ -813,10 +813,10 @@ to `false` if uncomputed. -/
 
 /-- `mkRealSnap` maps the initial ideal state to the initial real snapshot for every `ω`. -/
 theorem mkRealSnap_init (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n) (ω : Coins n κ c) :
-    mkRealSnap κ c C h₀ (initState n κ c C) { cap := c } ω =
+    mkRealSnap κ c C h₀ (initState n κ c C) { cap := c, canAbort := decide C.Nonempty } ω =
       ⟨{}, (initState n κ c C).mh, (initState n κ c C).hm⟩ := by
   let s0 := initState n κ c C
-  let sF0 : AuthGMWState n := { cap := c }
+  let sF0 : AuthGMWState n := { cap := c, canAbort := decide C.Nonempty }
   refine RealSnap.ext (AuthGMWHybridState.ext (funext fun i => ?_) rfl) ?_ (funext fun e => ?_)
   · dsimp only [mkRealSnap, mkRealParty]
     by_cases hi : i ∈ C
@@ -832,7 +832,7 @@ theorem mkRealSnap_init (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n) (ω : C
     by_cases hk : k = h₀
     · subst hk
       rw [Function.update_self]
-      exact MultiHComBank.ext rfl (funext fun _ => rfl) rfl rfl rfl rfl
+      exact MultiHComBank.ext rfl (funext fun _ => rfl) rfl rfl rfl rfl rfl
     · exact Function.update_of_ne hk _ _
   · dsimp only [mkRealSnap, mkRealHMEdge, liftEdge]
     cases pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) h₀ with
@@ -904,6 +904,12 @@ theorem mkRealMH_meta (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
       bk.opened = (s.mh.bank k).opened ∧ bk.openDelivered = (s.mh.bank k).openDelivered ∧
       bk.aborted = (s.mh.bank k).aborted :=
   liftMH_meta κ c C h₀ s sF ω s.mh k
+
+/-- `mkRealMH` preserves `canAbort` on every bank. -/
+theorem mkRealMH_canAbort (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
+    (s : AuthGMWSimState n) (sF : AuthGMWState n) (ω : Coins n κ c) (k : Fin n) :
+    ((mkRealMH κ c C h₀ s sF ω).bank k).canAbort = (s.mh.bank k).canAbort := by
+  by_cases hk : k = h₀ <;> simp [mkRealMH, liftMH, hk]
 
 /-- `mhReply` on `mkRealMH` equals `mhReply` on `s.mh` for every input. -/
 theorem mhReply_mkRealMH (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
@@ -1201,17 +1207,8 @@ theorem checkPeerWirePure_mkReal (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n
 /-- `authGMWAllOpenStarted` is preserved by `mkRealSnap`. -/
 theorem allOpenStarted_mkReal (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
     (s : AuthGMWSimState n) (sF : AuthGMWState n) (ω : Coins n κ c) (w : ℕ) (r : Fin n) :
-    authGMWAllOpenStarted C (mkRealSnap κ c C h₀ s sF ω).st w r =
-      authGMWAllOpenStarted C s.st w r := by
-  dsimp only [authGMWAllOpenStarted, mkRealSnap, mkRealParty]
-  congr 1
-  funext k
-  by_cases hk : k ∈ C
-  · simp [hk]
-  · by_cases h0 : k = h₀
-    · subst h0
-      simp [hk]
-    · simp [hk, h0]
+    authGMWAllOpenStarted (mkRealSnap κ c C h₀ s sF ω).st.pub w r =
+      authGMWAllOpenStarted s.st.pub w r := rfl
 
 /-- `authGMWSyncLocalBit` of `mkRealParty ... h₀` equals `realSyncLocalBit0`. -/
 theorem syncLocalBit_mkRealParty_pivot (κ c : ℕ) {C : Finset (Fin n)} {h₀ : Fin n} (hh0 : h₀ ∉ C)

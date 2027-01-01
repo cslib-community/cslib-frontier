@@ -26,8 +26,12 @@ theorems without `isElem`, `hisElem`, or `hmem` parameters.
 
 ## Main definitions
 
-* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.cramerShoupValid`: challenge-pair group-membership
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.cramerShoupValid`: public-key and challenge-pair
   admissibility using `F.isElem`.
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.isWellFormedCramerShoupPublicKey`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.cramerShoupADEncryptProb`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.cramerShoupEncryptProb`: public-key validation and
+  keyed Cramer-Shoup encryption validating public keys and plaintexts using `F.isElem`.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.decodeCramerShoup`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.cramerShoupADDecryptOpt`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.cramerShoupDecryptOpt`: Cramer–Shoup decryption
@@ -60,13 +64,19 @@ theorems without `isElem`, `hisElem`, or `hmem` parameters.
   $\mathcal{D}$ is open (#5293).
   [CramerShoup2003], Theorem 1 (Section 6.2), needs only target collision resistance, which is
   weaker, so these theorems use a stronger hash assumption than the original paper.
+* **Hardened variant (deviation from Exercise 12.27)**: as documented under "Hardened
+  non-degenerate sampling and non-identity validation" in
+  `CslibFrontier.Crypto.Computational.CramerShoup`, the scheme conditions `a`, the projected
+  public-key elements, and `b` to be nonzero/non-identity, returns `[]` on malformed,
+  non-subgroup, or degenerate public keys or out-of-group plaintexts, and rejects `v = 0` or
+  `w = 0` (and malformed or degenerate `skBits`) in decryption.
 
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
   Version 0.6][BonehShoup2023], Section 12.1 (Attack Game 12.1 and Theorem 12.1, printed
-  pp. 467–469), Section 12.5 (Theorem 12.9, printed pp. 489–490) and Exercise 12.27 (printed
-  pp. 521–522).
+  pp. 467-469), Section 12.5 (pp. 484-493; Section 12.5.3, Theorem 12.9, statement pp. 489-490,
+  proof pp. 490-493), and Exercise 12.27 (printed pp. 521-522).
 * [R. Cramer, V. Shoup, *Design and Analysis of Practical Public-Key Encryption Schemes Secure
   against Adaptive Chosen Ciphertext Attack*][CramerShoup2003], Sections 6.1–6.2.
 -/
@@ -80,10 +90,27 @@ open scoped NNReal
 
 variable (F : DecodablePrimeOrderGroupFamily)
 
-/-- Challenge-pair group-membership admissibility predicate for native Cramer–Shoup CCA games over
+/-- Public-key and challenge-pair admissibility predicate for native Cramer-Shoup CCA games over
 a decodable family. -/
 abbrev cramerShoupValid (d : ℕ → F.Desc) : ℕ → List Bool → List Bool → List Bool → Bool :=
   F.toPrimeOrderGroupFamily.cramerShoupValid F.isElem d
+
+/-- Public-key well-formedness check for keyed Cramer-Shoup using `F.isElem`. -/
+abbrev isWellFormedCramerShoupPublicKey (d : F.Desc) (pk : List Bool) : Bool :=
+  F.toPrimeOrderGroupFamily.isWellFormedCramerShoupPublicKey F.isElem d pk
+
+/-- Probabilistic polynomial-time Cramer-Shoup encryption with associated data and a keyed hash,
+validating public keys and plaintexts with `F.isElem`. -/
+noncomputable abbrev cramerShoupADEncryptProb {AD : Type} (encAD : AD ↪ List Bool)
+    (H : F.withKey.Desc × List Bool → List Bool) (d : ℕ → F.Desc)
+    (n : ℕ) (pk m : List Bool) (ad : AD) : ProbComp (List Bool) :=
+  F.toPrimeOrderGroupFamily.cramerShoupADEncryptProb encAD H F.isElem d n pk m ad
+
+/-- Probabilistic polynomial-time Cramer-Shoup encryption with a keyed hash, validating public keys
+and plaintexts with `F.isElem`. -/
+noncomputable abbrev cramerShoupEncryptProb (H : F.withKey.Desc × List Bool → List Bool)
+    (d : ℕ → F.Desc) (n : ℕ) (pk m : List Bool) : ProbComp (List Bool) :=
+  F.toPrimeOrderGroupFamily.cramerShoupEncryptProb H F.isElem d n pk m
 
 /-- Word-level Cramer–Shoup decryption with associated data using `F.isElem`. -/
 abbrev decodeCramerShoup (H : F.Desc × List Bool → List Bool) (d : F.Desc)
@@ -109,7 +136,12 @@ hashes whatever associated-data word it is given. A general space $\mathcal{D}$ 
 it needs decryption to reject associated data outside $\mathcal{D}$. This is
 `PrimeOrderGroupFamily.DDH.indcca2ADOn_cramerShoup_bitStringAD` over a
 `DecodablePrimeOrderGroupFamily`, whose `F.isElem` supplies the group-membership test (no external
-`isElem`, `hisElem`, or `hmem` parameters). -/
+`isElem`, `hisElem`, or `hmem` parameters). For the hardened-variant deviations from
+Exercise 12.27 (nonzero `a`, projected public keys, and `b`, `[]` on malformed, non-subgroup, or
+degenerate public keys or out-of-group plaintexts, and non-identity `v`, `w` and `skBits` checks in
+decryption), see
+"Hardened non-degenerate sampling and non-identity validation" in
+`CslibFrontier.Crypto.Computational.CramerShoup`. -/
 theorem DDH.indcca2ADOn_cramerShoup_bitStringAD
     {F : DecodablePrimeOrderGroupFamily}
     {H : (F.Desc × List Bool) × List Bool → List Bool}
@@ -137,7 +169,11 @@ under DDH and collision resistance of $H'$ on its well-formed inputs
 $\mathbb{G}^3 \times \mathcal{D}$, here with $\mathcal{D} = \{[]\}$:
 `PrimeOrderGroupFamily.DDH.indcca2On_cramerShoup` over a `DecodablePrimeOrderGroupFamily`, whose
 `F.isElem` supplies the group-membership test (no external `isElem`, `hisElem`, or `hmem`
-parameters). -/
+parameters). For the hardened-variant deviations from Exercise 12.27 (nonzero `a`, projected
+public keys, and `b`, `[]` on malformed, non-subgroup, or degenerate public keys or out-of-group
+plaintexts, and non-identity `v`, `w` and `skBits` checks in decryption), see "Hardened
+non-degenerate sampling and
+non-identity validation" in `CslibFrontier.Crypto.Computational.CramerShoup`. -/
 theorem DDH.indcca2On_cramerShoup
     {F : DecodablePrimeOrderGroupFamily}
     {H : (F.Desc × List Bool) × List Bool → List Bool}
@@ -159,12 +195,16 @@ theorem DDH.indcca2On_cramerShoup
   hDDH.indcca2On_cramerShoup hH F.computableInPolyTime_isElem hd hkeyLen F.isElem_eq_true_iff hCR
     hm0 hm hinv
 
-/-- **Multiplicative Cramer–Shoup is CCA secure** ([BonehShoup2023], Exercise 12.27, printed
-pp. 521–522, in the fully adaptive multi-challenge Attack Game 12.1, printed p. 467, proved by the
-method of Theorem 12.9, printed pp. 489–493, and Theorem 12.1, printed p. 468) under DDH and
+/-- **Multiplicative Cramer-Shoup is CCA secure** ([BonehShoup2023], Exercise 12.27, printed
+pp. 521-522, in the fully adaptive multi-challenge Attack Game 12.1, printed pp. 467-468, proved by
+the method of Theorem 12.9, printed pp. 489-493, and Theorem 12.1, printed p. 468) under DDH and
 collision resistance of $H'$ on its well-formed inputs $\mathbb{G}^3 \times \mathcal{D}$, here with
 $\mathcal{D} = \{[]\}$: `PrimeOrderGroupFamily.DDH.indcca2InterleavedOn_cramerShoup` over a
-`DecodablePrimeOrderGroupFamily`. -/
+`DecodablePrimeOrderGroupFamily`. For the hardened-variant deviations from Exercise 12.27
+(nonzero `a`, projected public keys, and `b`, `[]` on malformed, non-subgroup, or degenerate public
+keys or out-of-group plaintexts, and non-identity `v`, `w` and `skBits` checks in decryption), see
+"Hardened non-degenerate sampling and non-identity validation" in
+`CslibFrontier.Crypto.Computational.CramerShoup`. -/
 theorem DDH.indcca2InterleavedOn_cramerShoup
     {F : DecodablePrimeOrderGroupFamily}
     {H : (F.Desc × List Bool) × List Bool → List Bool}

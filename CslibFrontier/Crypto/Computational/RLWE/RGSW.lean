@@ -10,6 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.RLWE.KeySwitch
 
+import CslibFrontier.Crypto.Computational.RLWE.KeySwitch.Vec
+import CslibFrontier.Foundations.Data.Fin.FoldSum
+
 /-!
 # RGSW Ciphertexts, External Product, and Homomorphic CMux
 
@@ -40,13 +43,18 @@ distinguishing reduction), primary-source internal PDF section/theorem locators,
 * `Cslib.Crypto.RLWE.RGSWCiphertext`, `Cslib.Crypto.RLWE.IsRGSW`,
   `Cslib.Crypto.RLWE.rgswEncrypt`: structured RGSW ciphertext `(maskPart, bodyPart)`, phase
   validity predicate, and deterministic RGSW encryption.
-* `Cslib.Crypto.RLWE.rgswExternalProduct`, `Cslib.Crypto.RLWE.rgswExtNoise`,
-  `Cslib.Crypto.RLWE.rgswCMux`: base-`2^b` RGSW external product `C ⊡ ct`, integer external-product
-  noise polynomial, and homomorphic CMux gate.
+* `Cslib.Crypto.RLWE.rgswExternalProduct`, `Cslib.Crypto.RLWE.rgswExternalProductImpl`,
+  `Cslib.Crypto.RLWE.rgswExtNoise`, `Cslib.Crypto.RLWE.rgswCMux`, `Cslib.Crypto.RLWE.rgswCMuxImpl`,
+  `Cslib.Crypto.RLWE.rgswCMuxBatch`: base-`2^b` RGSW external product `C ⊡ ct`, integer
+  external-product noise polynomial, homomorphic CMux gate, and their `Vector`-materialized
+  compiler backends.
 
 ## Main results
 
 * `Cslib.Crypto.RLWE.isRGSW_rgswEncrypt`: unconditional phase validity of `rgswEncrypt`.
+* `Cslib.Crypto.RLWE.rgswExternalProduct_eq_rgswExternalProductImpl`,
+  `Cslib.Crypto.RLWE.rgswCMux_eq_rgswCMuxImpl`, `Cslib.Crypto.RLWE.rgswCMuxBatch_getElem`:
+  `@[csimp]` compiler-replacement equalities and batch CMux indexing equation.
 * `Cslib.Crypto.RLWE.phase_rgswExternalProduct`, `Cslib.Crypto.RLWE.abs_rgswExtNoise_le`: exact
   external-product phase identity and sharp `ℓ_∞` bound `≤ 2 * ℓ * d * (2 ^ b - 1) * B_rgsw`.
 * `Cslib.Crypto.RLWE.phase_rgswCMux`, `Cslib.Crypto.RLWE.phase_rgswCMux_bool`: general and
@@ -137,6 +145,68 @@ def rgswExternalProduct {d q : ℕ} (b ℓ : ℕ) (C : RGSWCiphertext d q ℓ)
     body := ∑ j : Fin ℓ, castPoly (u₀ j) * (C.maskPart j).body +
       ∑ j : Fin ℓ, castPoly (u₁ j) * (C.bodyPart j).body }
 
+private def materializeRGSW {d q ℓ : ℕ} (C : RGSWCiphertext d q ℓ) :
+    Vector (CtVec d q × CtVec d q) ℓ :=
+  Vector.ofFn fun j => (ctToVec (C.maskPart j), ctToVec (C.bodyPart j))
+
+private def rgswExternalProductVec {d q ℓ : ℕ} (b : ℕ)
+    (entries : Vector (CtVec d q × CtVec d q) ℓ)
+    (ctMask ctBody : Vector (ZMod q) d) : CtVec d q :=
+  Fin.foldl ℓ (fun acc j =>
+    let shift := j.val * b
+    let u₀ := polyDigitVec b shift ctMask
+    let u₁ := polyDigitVec b shift ctBody
+    let entry := entries[j.val]
+    ctVecMulAdd (ctVecMulAdd acc u₀ entry.1) u₁ entry.2)
+    (ctVecZero d q)
+
+private theorem rgswExternalProductVec_eq {d q ℓ : ℕ} (b : ℕ)
+    (C : RGSWCiphertext d q ℓ) (ctMask ctBody : Vector (ZMod q) d) :
+    vecToCt (rgswExternalProductVec b (materializeRGSW C) ctMask ctBody) =
+      rgswExternalProduct b ℓ C (vecToCt (ctMask, ctBody)) := by
+  have hfold := Cslib.ForMathlib.Fin.map_foldl_add
+    (M := Negacyclic (ZMod q) d × Negacyclic (ZMod q) d)
+    (fun c : CtVec d q => ((vecToCt c).mask, (vecToCt c).body))
+    (fun acc j =>
+      let entry := (materializeRGSW C)[j.val]
+      ctVecMulAdd (ctVecMulAdd acc (polyDigitVec b (j.val * b) ctMask) entry.1)
+        (polyDigitVec b (j.val * b) ctBody) entry.2)
+    (fun j =>
+      (castPoly (polyDecomp b ℓ (vecToPoly ctMask) j) * (C.maskPart j).mask +
+        castPoly (polyDecomp b ℓ (vecToPoly ctBody) j) * (C.bodyPart j).mask,
+       castPoly (polyDecomp b ℓ (vecToPoly ctMask) j) * (C.maskPart j).body +
+        castPoly (polyDecomp b ℓ (vecToPoly ctBody) j) * (C.bodyPart j).body))
+    (fun acc j => by
+      dsimp only
+      rw [vecToCt_ctVecMulAdd, vecToCt_ctVecMulAdd]
+      simp only [materializeRGSW, Vector.getElem_ofFn, Fin.eta, vecToCt_ctToVec,
+        vecToPoly_polyDigitVec, Ciphertext.mask_add, Ciphertext.body_add, Ciphertext.mulConst,
+        Prod.mk_add_mk, add_assoc])
+    (ctVecZero d q)
+  rw [vecToCt_ctVecZero] at hfold
+  apply Ciphertext.ext
+  · simpa only [rgswExternalProductVec, rgswExternalProduct, vecToCt,
+      Ciphertext.mask_zero, Prod.fst_add, Prod.fst_sum, zero_add, Finset.sum_add_distrib] using
+      congrArg Prod.fst hfold
+  · simpa only [rgswExternalProductVec, rgswExternalProduct, vecToCt,
+      Ciphertext.body_zero, Prod.snd_add, Prod.snd_sum, zero_add, Finset.sum_add_distrib] using
+      congrArg Prod.snd hfold
+
+/-- Materialized `Vector`-backed compiler implementation of `rgswExternalProduct`, evaluating
+`ct.mask`, `ct.body`, the base-`2^b` gadget digits `u₀`, `u₁`, the RGSW entries, and the output
+`(mask, body)` polynomials into flat `Vector (ZMod q) d` buffers once per call. -/
+def rgswExternalProductImpl {d q : ℕ} (b ℓ : ℕ) (C : RGSWCiphertext d q ℓ)
+    (ct : Ciphertext d q) : Ciphertext d q :=
+  vecToCt (rgswExternalProductVec b (materializeRGSW C) (polyToVec ct.mask) (polyToVec ct.body))
+
+/-- Compiled code replaces `rgswExternalProduct` with `rgswExternalProductImpl`, preventing
+exponential `Negacyclic` and `polyDecomp` closure blowup across chained external products. -/
+@[csimp] theorem rgswExternalProduct_eq_rgswExternalProductImpl :
+    @rgswExternalProduct = @rgswExternalProductImpl := by
+  funext d q b ℓ C ct
+  have h := rgswExternalProductVec_eq b C (polyToVec ct.mask) (polyToVec ct.body)
+  simpa only [rgswExternalProductImpl, vecToCt, vecToPoly_polyToVec] using h.symm
+
 theorem rgswExternalProduct_eq {d q : ℕ} (b ℓ : ℕ) (C : RGSWCiphertext d q ℓ)
     (ct : Ciphertext d q) :
     rgswExternalProduct b ℓ C ct =
@@ -192,6 +262,54 @@ theorem abs_rgswExtNoise_le {d q : ℕ} (b ℓ B_rgsw : ℕ) (ct : Ciphertext d 
 def rgswCMux {d q : ℕ} (b ℓ : ℕ) (C : RGSWCiphertext d q ℓ)
     (ct₀ ct₁ : Ciphertext d q) : Ciphertext d q :=
   ct₀ + rgswExternalProduct b ℓ C (ct₁ - ct₀)
+
+private def rgswCMuxVec {d q ℓ : ℕ} (b : ℕ)
+    (entries : Vector (CtVec d q × CtVec d q) ℓ)
+    (ct₀ ct₁ : Ciphertext d q) : Ciphertext d q :=
+  let c₀ := ctToVec ct₀
+  let c₁ := ctToVec ct₁
+  let dm : Vector (ZMod q) d := Vector.ofFn fun i : Fin d => c₁.1[i.val] - c₀.1[i.val]
+  let db : Vector (ZMod q) d := Vector.ofFn fun i : Fin d => c₁.2[i.val] - c₀.2[i.val]
+  vecToCt (ctVecAdd c₀ (rgswExternalProductVec b entries dm db))
+
+private theorem rgswCMuxVec_eq {d q ℓ : ℕ} (b : ℕ) (C : RGSWCiphertext d q ℓ)
+    (ct₀ ct₁ : Ciphertext d q) :
+    rgswCMuxVec b (materializeRGSW C) ct₀ ct₁ = rgswCMux b ℓ C ct₀ ct₁ := by
+  simp only [rgswCMuxVec, rgswCMux, vecToCt_ctVecAdd, vecToCt_ctToVec,
+    rgswExternalProductVec_eq]
+  congr 2
+  ext i <;> simp only [vecToCt, vecToPoly, ctToVec, polyToVec, vecGetFn_apply,
+    Vector.getElem_ofFn, Negacyclic.coeffs_ofCoeffs, Ciphertext.mask_sub, Ciphertext.body_sub,
+    Negacyclic.coeffs_sub, Pi.sub_apply]
+
+/-- Materialized `Vector`-backed compiler implementation of `rgswCMux`, evaluating `ct₀`, `ct₁`,
+`C`, and the output ciphertext polynomials into flat `Vector (ZMod q) d` buffers once per call. -/
+def rgswCMuxImpl {d q : ℕ} (b ℓ : ℕ) (C : RGSWCiphertext d q ℓ)
+    (ct₀ ct₁ : Ciphertext d q) : Ciphertext d q :=
+  rgswCMuxVec b (materializeRGSW C) ct₀ ct₁
+
+/-- Compiled code replaces `rgswCMux` with `rgswCMuxImpl`, materializing intermediate difference
+and output polynomials into flat `Vector (ZMod q) d` buffers. -/
+@[csimp] theorem rgswCMux_eq_rgswCMuxImpl : @rgswCMux = @rgswCMuxImpl := by
+  funext d q b ℓ C ct₀ ct₁
+  exact (rgswCMuxVec_eq b C ct₀ ct₁).symm
+
+/-- Materialize selector `C` once into `Vector (ZMod q) d` buffers and evaluate `rgswCMux` across
+a layer of `n` ciphertext pairs into a `Vector (Ciphertext d q) n` of `Vector`-backed
+ciphertexts. -/
+def rgswCMuxBatch {d q ℓ n : ℕ} (b : ℕ) (C : RGSWCiphertext d q ℓ)
+    (pairs : Fin n → Ciphertext d q × Ciphertext d q) : Vector (Ciphertext d q) n :=
+  let entries := materializeRGSW C
+  Vector.ofFn fun j : Fin n =>
+    let p := pairs j
+    rgswCMuxVec b entries p.1 p.2
+
+/-- Every entry of `rgswCMuxBatch` equals `rgswCMux` on the corresponding pair. -/
+theorem rgswCMuxBatch_getElem {d q ℓ n : ℕ} (b : ℕ) (C : RGSWCiphertext d q ℓ)
+    (pairs : Fin n → Ciphertext d q × Ciphertext d q) (j : Fin n) :
+    (rgswCMuxBatch b C pairs)[j.val] = rgswCMux b ℓ C (pairs j).1 (pairs j).2 := by
+  simpa only [rgswCMuxBatch, Vector.getElem_ofFn] using
+    rgswCMuxVec_eq b C (pairs j).1 (pairs j).2
 
 theorem rgswCMux_eq {d q : ℕ} (b ℓ : ℕ) (C : RGSWCiphertext d q ℓ)
     (ct₀ ct₁ : Ciphertext d q) :

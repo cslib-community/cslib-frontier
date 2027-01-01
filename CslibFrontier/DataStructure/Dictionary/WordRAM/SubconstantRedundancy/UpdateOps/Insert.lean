@@ -28,10 +28,11 @@ Section 5.3). Composes `Ops.RouteZero`, `RootStorage.Insert`, `Ops.StepCoord`,
    coordinate, inserts `(id_1, quot_1, val)` into the level-1 root storage forest, and runs a
    bounded `depth - 1` loop pushing `(id_ℓ, id_{ℓ - 1})` onto the waiting list of each visited node
    across levels `2` through `depth` (`0` `rand` calls).
-2. **Realizability and canonical specification (`realizes_insertNormalGen`, `InsertNormalPost`,
-   `insertNormal_spec`)**: certifies uniform parameter-free `Realizes .exact` (`work = 0`) and a
-   `Memory.FramedTriple` under strict `Fits w U` (required by top-level routing) and weak
-   `V ≤ 2 ^ w`, confining writes to the trinomial scratch buffer and the canonical bitstream
+2. **Realizability and canonical specification (`realizesBounded_insertNormalGen`,
+   `InsertNormalPost`, `insertNormal_spec`)**: certifies uniform parameter-free
+   `RealizesBounded .exact` (`work = 0`) and a `Memory.FramedTriple` under strict `Fits w U`
+   (required by top-level routing, with no separate `V` bound beyond `TreeMemRep.val_le_two_pow`),
+   confining writes to the trinomial scratch buffer and the canonical bitstream
    (leaving the `clmul` lookup table outside the frame), with worst-case cost
    `insertNormalCost P (2362 * P.tableCap 1 + 46 * P.rootSlabSize + 2440)` and amortized cost
    `insertNormalCost P 5100` against `rootForestPot`.
@@ -49,8 +50,8 @@ Section 5.3). Composes `Ops.RouteZero`, `RootStorage.Insert`, `Ops.StepCoord`,
 
 ## Main results
 
-* `UpdateOps.realizes_insertNormalGen`: uniform parameter-free `Realizes .exact` (`work = 0`)
-  certificate for `insertNormalGenProg`.
+* `UpdateOps.realizesBounded_insertNormalGen`: uniform parameter-free `RealizesBounded .exact`
+  (`work = 0`) certificate for `insertNormalGenProg`.
 * `UpdateOps.insertNormal_spec`: canonical `InsertNormalPre` and `Memory.FramedTriple`
   specification refining `TreeSchedule.TreeState.normalInsertFresh`.
 
@@ -69,7 +70,6 @@ open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.SubconstantRedundancy
 open Cslib.DataStructure.Dictionary.SubconstantRedundancy.TreeSchedule.TreeState
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
-open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ClmulTabProg
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsCoordSpec
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.InnerStorageWait
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout
@@ -106,9 +106,6 @@ for the worst-case bound). -/
       (96 + (routerRoundCostBound P (k + 1) P.cap +
         idCompressorCostBound P (k + 2) P.cap) + 162))
 
-private abbrev waitParamsOfSub (ns : NodeSubEnv) : WaitEnvParams :=
-  ⟨ns.ls.mm.streamBase, ns.ls.mm.w, ns.ip.descBaseOff, ns.ip.descFieldBits, ns.ls.depth⟩
-
 private structure InsertWaitState where
   level : ℕ
   coord : LevelCoordWord
@@ -143,12 +140,13 @@ private structure InsertWaitStepPre (w : ℕ) (p : SubQueryEnv × InsertWaitStat
       (buildNodeWaitEnvGenProg ((waitParamsOfSub p.1.ns, p.2.level + 1), cNext.node))
     WaitPushPre w (we, (cNext.id, p.2.coord.id)) s₁
 
-private theorem realizes_insertWaitStepGen :
-    Realizes .exact insertWaitStepGenProg
+private theorem realizesBounded_insertWaitStepGen :
+    RealizesBounded .exact insertWaitStepGenProg
       (WordEncoding.encode (α := SubQueryEnv × InsertWaitState))
       (WordEncoding.encode (α := InsertWaitState))
       InsertWaitStepPre (fun _ _ => 0) := by
-  realize [realizes_stepGlobalCoordFwdGen, realizes_buildNodeWaitEnvGen, realizes_waitPushGen]
+  realize [realizesBounded_stepGlobalCoordFwdGen, realizesBounded_buildNodeWaitEnvGen,
+    realizesBounded_waitPushGen]
   all_goals
     rcases d with ⟨env, st⟩
     have ⟨⟨⟨_, _, hfb_pos, _, _, hfit_off, _⟩, _, _⟩, _⟩ := h.step_pre
@@ -166,15 +164,15 @@ private def insertWaitLoopGenProg :
     (SubQueryEnv × InsertWaitState) × ℕ → Memory.Prog InsertWaitState :=
   fun ((env, st₀), fuel) => iterate insertWaitStepGenProg env fuel st₀
 
-private theorem realizes_insertWaitLoopGen :
-    Realizes .exact insertWaitLoopGenProg
+private theorem realizesBounded_insertWaitLoopGen :
+    RealizesBounded .exact insertWaitLoopGenProg
       (WordEncoding.encode (α := (SubQueryEnv × InsertWaitState) × ℕ))
       (WordEncoding.encode (α := InsertWaitState))
       (fun w ((env, st₀), fuel) s =>
         iterationSafe insertWaitStepGenProg InsertWaitStepPre w env fuel st₀ s)
       (fun _ _ => 0) :=
-  Realizes.iterate₀ (WordEncoding.encode (α := SubQueryEnv))
-    (WordEncoding.encode (α := InsertWaitState)) realizes_insertWaitStepGen
+  RealizesBounded.iterate₀ (WordEncoding.encode (α := SubQueryEnv))
+    (WordEncoding.encode (α := InsertWaitState)) realizesBounded_insertWaitStepGen
     fun ⟨env, st⟩ s => by
       let ps := stepGlobalCoordFwdGenProg ⟨env.descEnv, st.level, st.coord⟩
       have ⟨_, hmc, _⟩ := buildNodeWaitEnv_state_and_cost (waitParamsOfSub env.ns)
@@ -218,12 +216,13 @@ steps. -/
 def InsertNormalPre (w : ℕ) (a : InsertNormalArgs) (s : Memory.State) : Prop :=
   InsertNormalPreBody w a s
 
-/-- Uniform parameter-free `Realizes .exact` certificate (`work = 0`) for
+/-- Uniform parameter-free `RealizesBounded .exact` certificate (`work = 0`) for
 `insertNormalGenProg`. -/
-theorem realizes_insertNormalGen :
-    Realizes .exact insertNormalGenProg WordEncoding.encode WordEncoding.encode
+theorem realizesBounded_insertNormalGen :
+    RealizesBounded .exact insertNormalGenProg WordEncoding.encode WordEncoding.encode
       InsertNormalPre (fun _ _ => 0) := by
-  realize [realizes_routeKeyToCoordOneGen, realizes_rootInsertGen, realizes_insertWaitLoopGen]
+  realize [realizesBounded_routeKeyToCoordOneGen, realizesBounded_rootInsertGen,
+    realizesBounded_insertWaitLoopGen]
   all_goals
     obtain ⟨hd1, hr, hri, hl⟩ := h
     have ⟨_, ⟨_, _, hw1, _⟩, _⟩ := hr
@@ -314,21 +313,6 @@ private theorem partialInsertState_props {P : TreeSchedule}
   · exact st.nodeWait_normalInsertFresh_of_ne hwf x v hx_fresh hgood' h2 hj hu
   · rfl
 
-private theorem clmul_of_stream_modifies {U V n R p_min q_min p_max q_max w base : ℕ}
-    {h : ValidRegime U V n R p_min q_min p_max q_max} {s t : Memory.State}
-    (hU : U ≤ 2 ^ w) (hfr : base + totalSpaceWords h w ≤ s.frontier)
-    (hcl : ClmulTabRep (canonicalTreeLayout h w base).dfs.sc.clmulBase
-      (clmulChunkBits (canonicalSchedule h).cap) w s.mem)
-    (hmod : Memory.Modifies
-      (Set.Ico (canonicalTreeLayout h w base).mm.streamBase
-        ((canonicalTreeLayout h w base).mm.streamBase + packedWords (layoutTotalBits h) 1 w))
-      s t) :
-    ClmulTabRep (canonicalTreeLayout h w base).dfs.sc.clmulBase
-      (clmulChunkBits (canonicalSchedule h).cap) w t.mem :=
-  let hrdy := canonical_seedEvalReady_forest h hU hfr hcl
-  hcl.congr (Nat.zero_lt_of_lt hrdy.h2bTri_lt) fun a _ ha2 =>
-    hmod.2 a (ha2.trans_le hrdy.hfr_cl) fun hs => Nat.not_le.mpr ha2 hs.1
-
 private def waitStepCost (P : TreeSchedule) (k : ℕ) : ℕ :=
   96 + (routerRoundCostBound P (k + 1) P.cap + idCompressorCostBound P (k + 2) P.cap) + 162
 
@@ -368,7 +352,7 @@ private theorem insertWaitStep_spec
     {st : (canonicalSchedule h).TreeState} {d : (canonicalSchedule h).PaddedDict}
     {storeLvl : Fin (canonicalSchedule h).paddedUniv → ℕ} {s₂ sm : Memory.State}
     {a : InsertWaitState}
-    (hU : U ≤ 2 ^ w) (hV : V ≤ 2 ^ w) (hfr2 : base + totalSpaceWords h w ≤ s₂.frontier)
+    (hU : U ≤ 2 ^ w) (hfr2 : base + totalSpaceWords h w ≤ s₂.frontier)
     (hwfp : st.WellFormedPadded scheme d storeLvl)
     (x : Fin (canonicalSchedule h).paddedUniv) (v : Fin (canonicalSchedule h).valBound)
     (hx_fresh : x ∉ (canonicalSchedule h).paddedDom d)
@@ -400,7 +384,7 @@ private theorem insertWaitStep_spec
   obtain ⟨_, _, _, hsr, hfr1, hw1, hr1, hp1⟩ := framedTriple_iff_realization.mp hsft
   rw [hcn, st.seeds.levelCoordEquiv_node (Nat.succ_pos (k + 1)) hk_lt x] at hsr
   have hfra := hfr2.trans_eq (hfr1.trans hft).symm
-  have hrdy := canonical_seedEvalReady h hU hV hfra hr1.clmulRep
+  have hrdy := canonical_seedEvalReady h hU hrep.val_le_two_pow hfra hr1.clmulRep
   obtain ⟨hbp, hbs, hbv, hbm, hbr, hbb⟩ := buildNodeWaitEnv_canonical_spec hU hfra hr1 h2 hk_lt un
   have hbd := (hbb.trans_le (Nat.le_add_right _ _)).trans
     ((canonical_workTmpHdr_bounds h).1.trans (canonical_workTmpHdr_bounds h).2)
@@ -459,9 +443,9 @@ structure InsertNormalPost {U V n R p_min q_min p_max q_max : ℕ}
 /-- Canonical `InsertNormalPre` and `Memory.FramedTriple` specification for `insertNormalGenProg`
 ([LiLiangYuZhou2024, Section 5.3]): inserts a fresh internal key `x` (`tag = 0` for
 real key `idx < U`, or `tag = 1` for sentinel key `U + idx` with `idx < n`) with value `v`,
-refining `st.normalInsertFresh hwfp x v hfresh hgood'` under strict `Fits w U` and weak
-`V ≤ 2 ^ w`, modifying only the trinomial scratch buffer and the canonical bitstream (excluding the
-`clmul` lookup table), with worst-case cost
+refining `st.normalInsertFresh hwfp x v hfresh hgood'` under strict `Fits w U` (no separate `V`
+bound beyond `TreeMemRep.val_le_two_pow`), modifying only the trinomial scratch buffer and the
+canonical bitstream (excluding the `clmul` lookup table), with worst-case cost
 `insertNormalCost P (2362 * P.tableCap 1 + 46 * P.rootSlabSize + 2440)` and amortized cost
 `insertNormalCost P 5100` against `rootForestPot`. -/
 theorem insertNormal_spec
@@ -472,7 +456,7 @@ theorem insertNormal_spec
       ((canonicalSchedule h).nLow (canonicalSchedule h).depth)}
     {st : (canonicalSchedule h).TreeState} {d : (canonicalSchedule h).PaddedDict}
     {storeLvl : Fin (canonicalSchedule h).paddedUniv → ℕ} {s : Memory.State}
-    (hfitU : Fits w U) (hV : V ≤ 2 ^ w)
+    (hfitU : Fits w U)
     (hfr : base + totalSpaceWords h w ≤ s.frontier)
     (hwf : Memory.WellFormed w s)
     (hrep : TreeMemRep h w base scheme st padCard s.mem)
@@ -509,7 +493,7 @@ theorem insertNormal_spec
   have hrn := st.normalInsertFresh_root_notMem hwfp x hfresh hgood'
   have hpool := le_of_eq_of_le (st.rootKeyCount_normalInsertFresh hwfp x v hfresh hgood').symm
     (rootKeyCount_le_rootValPoolCap (st.wellFormedPadded_normalInsertFresh hwfp x v hfresh hgood'))
-  have hv := canonical_rootForestEnvValid h hfitU.le hV hfr1
+  have hv := canonical_rootForestEnvValid h hfitU.le hrep.val_le_two_pow hfr1
   have hift := rootInsertGenProg_framedTriple hv hrwf hr1.rootRep u₁ id₁ (q₁, v) hrc hrn hpool
   obtain ⟨_, _, himod, hiwf, hifr, hiam, hirep, hifrm⟩ := framedTriple_iff_realization.mp hift
   let rn₁ : P.RootNode := ⟨(st.roots u₁).seed, (st.roots u₁).table.insert id₁ (q₁, v) hrc hrn⟩
@@ -523,7 +507,7 @@ theorem insertNormal_spec
     (safe := InsertWaitStepPre) (d := subQueryEnvOf tl) (n := P.depth - 1) (a₀ := a₀) (s := s₂)
     (waitStepCost P) (InsertWaitInv h w base padCard scheme st st' x s₂)
     ⟨h1d, ⟨waitStateAt_eq_nodeAt le_rfl h1d, rfl, hiwf, hp1.symm ▸ hr2, rfl⟩⟩
-    (fun k hk _ _ hi _ => insertWaitStep_spec hfitU.le hV (hfr1.trans_eq hifr.symm) hwfp x v
+    (fun k hk _ _ hi _ => insertWaitStep_spec hfitU.le (hfr1.trans_eq hifr.symm) hwfp x v
       hfresh hgood' (show k + 1 < P.depth by omega) hi) (fun _ _ hi _ => hi)
   obtain ⟨_, hlmc, _, _, ⟨_, hlfr, hlwf, hlrep, hlpot⟩⟩ := framedTriple_iff_realization.mp hlft
   rw [Nat.sub_add_cancel h1d, partialInsertState,
@@ -536,7 +520,7 @@ theorem insertNormal_spec
     rfl
   refine ⟨?_, hrft.seq Set.subset_union_left ?_⟩
   · refine ⟨h1d, hrp, ?_, ?_⟩ <;> dsimp only [arg] <;> rw [hrz, hrr]
-    · exact rootInsertPre_of_rep hv hr1.rootRep u₁ id₁ (q₁, v) hrc hpool
+    · exact rootInsertPre_of_rep hv hr1.rootRep u₁ id₁ (q₁, v) hrc hrn hpool
     · exact hls
   · rw [hrr]
     refine hift.seq Set.subset_union_right ?_
@@ -550,13 +534,13 @@ theorem insertNormal_spec
 
 /-- Canonical `ValidRegime` instantiation witness (reusing `Ops.exists_validRegime_three_le_depth`)
 certifying unconditionally that `Fits w U`, `V ≤ 2 ^ w`, `3 ≤ (canonicalSchedule h).depth`, and
-`realizes_insertNormalGen` hold with concrete real and sentinel keys, and instantiating
+`realizesBounded_insertNormalGen` hold with concrete real and sentinel keys, and instantiating
 `insertNormal_spec` on both `tag = 0` (`embedReal 0`) and `tag = 1` (`sentinelKey 0`) with value
 `0`. The `insertNormal_spec` conclusions are conditional on a pre-state satisfying the frontier
 bound, `Memory.WellFormed`, `TreeMemRep`, `WellFormedPadded`, key freshness, and post-insertion
 `AllGoodSeeds`, since full `TreeMemRep` initialization is not constructed in this module. -/
 private example :
-    Realizes .exact insertNormalGenProg WordEncoding.encode WordEncoding.encode
+    RealizesBounded .exact insertNormalGenProg WordEncoding.encode WordEncoding.encode
       InsertNormalPre (fun _ _ => 0) ∧
     ∃ (U V n R w base : ℕ) (h : ValidRegime U V n R 1 1 1 1),
       let P := canonicalSchedule h
@@ -599,12 +583,12 @@ private example :
   let xs : Fin P.paddedUniv :=
     P.sentinelKey ⟨0, (Nat.two_pow_pos L).trans_eq (canonicalSchedule_cap h).symm⟩
   let v : Fin P.valBound := ⟨0, Nat.two_pos.trans_eq (canonicalSchedule_valBound h).symm⟩
-  exact ⟨realizes_insertNormalGen, 2 ^ (2 * L), 2, 2 ^ L, 2 ^ L, 2 * L + 1, 0, h, h3, hfitU, hV,
-    xr, xs, v, rfl, canonicalSchedule_univ h,
+  exact ⟨realizesBounded_insertNormalGen, 2 ^ (2 * L), 2, 2 ^ L, 2 ^ L, 2 * L + 1, 0, h, h3, hfitU,
+    hV, xr, xs, v, rfl, canonicalSchedule_univ h,
     fun _ _ _ _ _ _ hfr hwf hrep hwfp =>
-      ⟨insertNormal_spec hfitU hV hfr hwf hrep hwfp xr
+      ⟨insertNormal_spec hfitU hfr hwf hrep hwfp xr
           (Or.inl ⟨rfl, Nat.two_pow_pos _, rfl⟩) v,
-        insertNormal_spec hfitU hV hfr hwf hrep hwfp xs
+        insertNormal_spec hfitU hfr hwf hrep hwfp xs
           (Or.inr ⟨rfl, Nat.two_pow_pos _, canonicalSchedule_univ h⟩) v⟩⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.UpdateOps

@@ -12,18 +12,22 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import CslibFrontier.Crypto.Computational.AdvancedEnc.FunctionalEncryption
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
+public import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 public import CslibFrontier.Crypto.Computational.DiffieHellman.PowerTable
+public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
+public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Computational.DiscreteLog.WordArithmetic
 public import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
+import CslibFrontier.Crypto.Game.AttackReplay
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
+meta import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -36,9 +40,15 @@ directly on the selective functional-encryption games in
 
 ## Main definitions & results
 
-* `IPFEMpk`, `IPFEMsk`, `IPFESk`, `IPFECiphertext`, `ipfeSetup`, `ipfeKeyGen`, `ipfeEncrypt`,
-  `ipfeDecryptWord`, `ipfeFE`, `ipfeFunctionality`, `ipfeFE_correct`: strict-PPT scheme algorithms
-  and exact algebraic correctness recovering `⟨y, x⟩ • g`.
+* `IPFEMpk`, `IPFEMsk`, `IPFESk`, `IPFECiphertext`, `decodeIPFEVec`, `ipfeSetup`, `ipfeKeyGen`,
+  `ipfeKeyGen_eq_some_iff`, `ipfeEncryptWith`, `ipfeEncryptWith_eq_some_iff`, `ipfeEncrypt`,
+  `ipfeDecryptWord`, `ipfeDecryptWord_eq_some_iff`, `ipfeFE`, `ipfeFunctionality`,
+  `ipfeFE_correct`: strict-PPT scheme algorithms with nonzero exponent and randomness sampling
+  (`sampleNonzeroExp`), exact vector-length and canonical `< F.order d` range validation in
+  `decodeIPFEVec`, `ipfeKeyGen`, `ipfeEncryptWith`, `ipfeValidPair`, and `ipfeSelectiveKeyOracle`,
+  validated word-level decryption over `DecodablePrimeOrderGroupFamily` rejecting length mismatches
+  and non-subgroup words with `none`, and exact algebraic correctness recovering
+  `some (F.encode d (⟨y, x⟩ • g))`.
 * `ipfeSelectiveGame`, `IPFESelectiveINDCPA`: selective IND-CPA game over `PrimeOrderGroupFamily`.
 * `ipfeToDDHDistinguisher`, `isPPT_ipfeToDDHDistinguisher`, `advantage_ipfeSelectiveGame_le`,
   `DDH.ipfe_selectiveINDCPA`: concrete and asymptotic uniform strict-PPT selective IND-CPA
@@ -60,7 +70,7 @@ public section
 namespace Cslib.Crypto.AdvancedEnc
 
 open Probability Turing.MultiTapeTM
-open scoped NNReal PrimeOrderGroupFamily
+open scoped ENNReal NNReal PrimeOrderGroupFamily
 
 /-! ### Inner-Product Functional Encryption (`IPFE`) over `PrimeOrderGroupFamily` -/
 
@@ -118,18 +128,20 @@ enc_structure encIPFECiphertext : IPFECiphertext where
   c0Word : encBits,
   cWords : (encList encBits)
 
-/-- Decode a canonical `List ℕ` vector word of exact length `ℓ`. -/
-@[expose] def decodeIPFEVec (ℓ : ℕ) (w : List Bool) : Option (List ℕ) :=
+/-- Decode a canonical `List ℕ` vector word of exact length `ℓ` with all coordinates `< q`. -/
+@[expose] def decodeIPFEVec (q ℓ : ℕ) (w : List Bool) : Option (List ℕ) :=
   ((PartialDecoder.list (PartialDecoder.ofDecoder Decoder.nat)).decode w).elim none fun v =>
-    if decide (v.length = ℓ) then some v else none
+    if v.length == ℓ && v.all (fun vi => decide (vi < q)) then some v else none
 
-/-- Characterization of `decodeIPFEVec ℓ w = some v`. -/
+/-- Characterization of `decodeIPFEVec q ℓ w = some v`. -/
 @[scoped grind =]
-theorem decodeIPFEVec_eq_some_iff {ℓ : ℕ} {w : List Bool} {v : List ℕ} :
-    decodeIPFEVec ℓ w = some v ↔ encList encNat v = w ∧ v.length = ℓ := by
+theorem decodeIPFEVec_eq_some_iff {q ℓ : ℕ} {w : List Bool} {v : List ℕ} :
+    decodeIPFEVec q ℓ w = some v ↔
+      encList encNat v = w ∧ v.length = ℓ ∧ ∀ vi ∈ v, vi < q := by
   let dec : PartialDecoder (encList encNat) :=
     PartialDecoder.list (PartialDecoder.ofDecoder Decoder.nat)
-  change (dec.decode w).elim none (fun u => if decide (u.length = ℓ) then some u else none) =
+  change (dec.decode w).elim none
+      (fun u => if u.length == ℓ && u.all (fun ui => decide (ui < q)) then some u else none) =
     some v ↔ _
   cases h : dec.decode w with
   | none =>
@@ -140,41 +152,39 @@ theorem decodeIPFEVec_eq_some_iff {ℓ : ℕ} {w : List Bool} {v : List ℕ} :
   | some u =>
     have hu : encList encNat u = w := (dec.decode_eq_some_iff w u).mp h
     simp only [Option.elim_some]
-    split_ifs with hlen
-    · simp only [decide_eq_true_eq] at hlen
+    split_ifs with hcond
+    · simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, decide_eq_true_eq] at hcond
       exact ⟨fun hv => by
         cases hv
-        exact ⟨hu, hlen⟩,
-        fun ⟨hw, _⟩ => congrArg some ((encList encNat).injective (hu.trans hw.symm))⟩
+        exact ⟨hu, hcond.1, hcond.2⟩,
+        fun ⟨hw, _, _⟩ => congrArg some ((encList encNat).injective (hu.trans hw.symm))⟩
     · simp only [false_iff]
-      rintro ⟨hw, hvl⟩
+      rintro ⟨hw, hvl, hlt⟩
       have hueq : u = v := (encList encNat).injective (hu.trans hw.symm)
-      exact hlen (decide_eq_true (hueq ▸ hvl))
+      subst hueq
+      exact hcond (by
+        simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, decide_eq_true_eq]
+        exact ⟨hvl, hlt⟩)
 
-/-- Round-trip of `decodeIPFEVec` on a valid vector of length `ℓ`. -/
+/-- Round-trip of `decodeIPFEVec` on a valid canonical vector of length `ℓ` modulo `q`. -/
 @[simp, scoped grind =]
-theorem decodeIPFEVec_encList {ℓ : ℕ} {v : List ℕ} (hv : v.length = ℓ) :
-    decodeIPFEVec ℓ (encList encNat v) = some v :=
-  decodeIPFEVec_eq_some_iff.mpr ⟨rfl, hv⟩
+theorem decodeIPFEVec_encList {q ℓ : ℕ} {v : List ℕ} (hv : v.length = ℓ)
+    (hlt : ∀ vi ∈ v, vi < q) :
+    decodeIPFEVec q ℓ (encList encNat v) = some v :=
+  decodeIPFEVec_eq_some_iff.mpr ⟨rfl, hv, hlt⟩
 
-/-- `decodeIPFEVec` is computable in polynomial time (unary `ℓ`). -/
+/-- `decodeIPFEVec` is computable in polynomial time (binary `q`, unary `ℓ`). -/
 @[fun_prop] theorem computableInPolyTime_decodeIPFEVec {γ : Type} {encIn : γ ↪ List Bool}
-    {ℓ : γ → ℕ} {w : γ → List Bool}
+    {q ℓ : γ → ℕ} {w : γ → List Bool}
+    (hq : ComputableInPolyTime q encIn encNat)
     (hℓ : ComputableInPolyTime ℓ encIn encUnary)
     (hw : ComputableInPolyTime w encIn encBits) :
-    ComputableInPolyTime (fun a => decodeIPFEVec (ℓ a) (w a))
+    ComputableInPolyTime (fun a => decodeIPFEVec (q a) (ℓ a) (w a))
       encIn (encSilentOption (encList encNat)) := by
   have hdec := (PartialDecoder.list (PartialDecoder.ofDecoder Decoder.nat)).computable.comp hw
-  have hcond : ComputableInPolyTime (fun p : γ × List ℕ => decide (p.2.length = ℓ p.1))
-      (encProd encIn (encList encNat)) encBool :=
-    ComputableInPolyTime.of_enc_eq
-      (by realize_ppt : ComputableInPolyTime
-        (fun p : γ × List ℕ => decide (p.2.length ≤ ℓ p.1) && decide (ℓ p.1 ≤ p.2.length))
-        (encProd encIn (encList encNat)) encBool)
-      fun p => congrArg encBool (Bool.eq_iff_iff.mpr (by simp; omega))
   unfold decodeIPFEVec
   exact hdec.optionElimWithInput (.const none)
-    (ComputableInPolyTime.ite hcond (by realize_ppt) (.const none))
+    (ComputableInPolyTime.ite (by fun_prop) (by realize_ppt) (.const none))
 
 private theorem length_of_mem_support_replicate {α : Type} {k : ℕ} {p : ProbComp α} {l : List α}
     (hl : l ∈ (ProbComp.eval (OracleComp.replicate k p)).support) : l.length = k :=
@@ -200,11 +210,12 @@ exponent list `skExps`. -/
       (encProd F.encDesc encNat) encBits := by realize_ppt
   exact encIPFEMpk_mk_polyTime F hd hℓ (ComputableInPolyTime.mapWith hstep hd hs)
 
-/-- Strict-PPT IPFE setup sampling `ℓ` exponents via `F.sampleExp (n + ℓ) d` (total statistical
-distance at most `1 / 2 ^ n` from exact uniform on `Fin ℓ → ZMod q`). -/
+/-- Strict-PPT IPFE setup sampling `ℓ` nonzero exponents in `{1, ..., F.order d - 1}` via
+`F.sampleNonzeroExp (n + ℓ) d`, excluding `0` at every coordinate so no public-key slot collapses
+to the identity element. -/
 @[expose] noncomputable def ipfeSetup (F : PrimeOrderGroupFamily) (d : F.Desc) (ℓ n : ℕ) :
     ProbComp (IPFEMpk F × IPFEMsk) := do
-  let skExps ← OracleComp.replicate ℓ (F.sampleExp (n + ℓ) d)
+  let skExps ← OracleComp.replicate ℓ (F.sampleNonzeroExp (n + ℓ) d)
   return (ipfeMpkOf F d ℓ skExps, ⟨ℓ, skExps⟩)
 
 /-- `ipfeSetup` is uniform strict PPT. -/
@@ -215,15 +226,40 @@ theorem isPPTOn_ipfeSetup (F : PrimeOrderGroupFamily) {γ : Type} {encIn : γ �
     (hn : ComputableInPolyTime n encIn encUnary) :
     IsPPTOn encIn (encProd (encIPFEMpk F) encIPFEMsk)
       (fun a => ipfeSetup F (d a) (ℓ a) (n a)) :=
-  (((F.isPPTOn_sampleExp (hn.unary_add' hℓ) hd).replicate hℓ).map_with
+  (((F.isPPTOn_sampleNonzeroExp (hn.unary_add' hℓ) hd).replicate hℓ).map_with
     (f := fun a s => (ipfeMpkOf F (d a) (ℓ a) s, (⟨ℓ a, s⟩ : IPFEMsk))) (by fun_prop)).congr
     fun _ => by simp [ipfeSetup, bind_pure_comp]
 
-/-- Deterministic IPFE key generation returning `⟨y, dotProductNat (F.order d) y msk.skExps⟩`. -/
+/-- Validated deterministic IPFE key generation: checks exact vector length
+(`y.length = msk.dim = msk.skExps.length`) and canonical coordinate range
+(`∀ yi ∈ y, yi < F.order d`), failing closed with `none` on mismatched or unreduced vectors and
+returning `some ⟨y, dotProductNat (F.order d) y msk.skExps⟩` otherwise. -/
 @[expose] def ipfeKeyGen (F : PrimeOrderGroupFamily) (d : F.Desc) (msk : IPFEMsk)
-    (y : List ℕ) : IPFESk where
-  vec := y
-  skScalar := PrimeOrderGroupFamily.dotProductNat (F.order d) y msk.skExps
+    (y : List ℕ) : Option IPFESk :=
+  if y.length == msk.dim && msk.skExps.length == msk.dim &&
+      y.all (fun yi => decide (yi < F.order d)) then
+    some ⟨y, PrimeOrderGroupFamily.dotProductNat (F.order d) y msk.skExps⟩
+  else
+    none
+
+/-- Characterization of `ipfeKeyGen F d msk y = some sk`. -/
+@[scoped grind =]
+theorem ipfeKeyGen_eq_some_iff (F : PrimeOrderGroupFamily) (d : F.Desc) (msk : IPFEMsk)
+    (y : List ℕ) (sk : IPFESk) :
+    ipfeKeyGen F d msk y = some sk ↔
+      y.length = msk.dim ∧ msk.skExps.length = msk.dim ∧
+        (∀ yi ∈ y, yi < F.order d) ∧
+        sk = ⟨y, PrimeOrderGroupFamily.dotProductNat (F.order d) y msk.skExps⟩ := by
+  unfold ipfeKeyGen
+  split_ifs with hcond
+  · simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, decide_eq_true_eq] at hcond
+    exact ⟨fun h => ⟨hcond.1.1, hcond.1.2, hcond.2, (Option.some.inj h).symm⟩,
+      fun ⟨_, _, _, hsk⟩ => congrArg some hsk.symm⟩
+  · simp only [false_iff]
+    rintro ⟨hy, hs, hlt, _⟩
+    exact hcond (by
+      simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, decide_eq_true_eq]
+      exact ⟨⟨hy, hs⟩, hlt⟩)
 
 /-- `ipfeKeyGen` is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_ipfeKeyGen (F : PrimeOrderGroupFamily)
@@ -231,17 +267,62 @@ theorem isPPTOn_ipfeSetup (F : PrimeOrderGroupFamily) {γ : Type} {encIn : γ �
     (hd : ComputableInPolyTime d encIn F.encDesc)
     (hmsk : ComputableInPolyTime msk encIn encIPFEMsk)
     (hy : ComputableInPolyTime y encIn (encList encNat)) :
-    ComputableInPolyTime (fun a => ipfeKeyGen F (d a) (msk a) (y a)) encIn encIPFESk :=
-  encIPFESk_mk_polyTime hy (F.computableInPolyTime_dotProductNat hd hy (by fun_prop))
+    ComputableInPolyTime (fun a => ipfeKeyGen F (d a) (msk a) (y a))
+      encIn (encSilentOption encIPFESk) := by
+  realize_ppt [ipfeKeyGen]
 
-/-- Deterministic IPFE encryption given randomness `r`: `c0 = r • g`,
-`c_i = r • mpk_i + x_i • g`. -/
-@[expose] def ipfeEncryptWith (F : PrimeOrderGroupFamily) (mpk : IPFEMpk F)
+-- Raw unguarded IPFE ciphertext algebra shared by `ipfeEncryptWith` and the DDH reduction proofs.
+private def ipfeEncryptRaw (F : PrimeOrderGroupFamily) (mpk : IPFEMpk F)
     (x : List ℕ) (r : ℕ) : IPFECiphertext where
   c0Word := F.smul (mpk.desc, r, F.encode mpk.desc (F.generator mpk.desc))
   cWords := (mpk.pkWords.zip x).map fun p =>
     F.add (mpk.desc, F.smul (mpk.desc, r, p.1),
       F.smul (mpk.desc, p.2, F.encode mpk.desc (F.generator mpk.desc)))
+
+/-- Validated deterministic IPFE encryption given randomness `r`: checks exact vector length
+(`x.length = mpk.dim = mpk.pkWords.length`), canonical message coordinates (`< F.order mpk.desc`),
+non-identity public-key slots (`w ≠ F.encode mpk.desc 0`), and canonical nonzero randomness
+(`1 ≤ r ∧ r < F.order mpk.desc`), failing closed with `none` on invalid inputs and returning
+`some ⟨r • g, [r • mpk_i + x_i • g]⟩` otherwise. -/
+@[expose] def ipfeEncryptWith (F : PrimeOrderGroupFamily) (mpk : IPFEMpk F)
+    (x : List ℕ) (r : ℕ) : Option IPFECiphertext :=
+  if x.length == mpk.dim && mpk.pkWords.length == mpk.dim &&
+      x.all (fun xi => decide (xi < F.order mpk.desc)) &&
+      mpk.pkWords.all (fun w => w != F.encode mpk.desc 0) &&
+      decide (1 ≤ r) && decide (r < F.order mpk.desc) then
+    some
+      { c0Word := F.smul (mpk.desc, r, F.encode mpk.desc (F.generator mpk.desc))
+        cWords := (mpk.pkWords.zip x).map fun p =>
+          F.add (mpk.desc, F.smul (mpk.desc, r, p.1),
+            F.smul (mpk.desc, p.2, F.encode mpk.desc (F.generator mpk.desc))) }
+  else
+    none
+
+/-- Characterization of `ipfeEncryptWith F mpk x r = some ct`. -/
+@[scoped grind =]
+theorem ipfeEncryptWith_eq_some_iff (F : PrimeOrderGroupFamily) (mpk : IPFEMpk F)
+    (x : List ℕ) (r : ℕ) (ct : IPFECiphertext) :
+    ipfeEncryptWith F mpk x r = some ct ↔
+      x.length = mpk.dim ∧ mpk.pkWords.length = mpk.dim ∧
+        (∀ xi ∈ x, xi < F.order mpk.desc) ∧
+        (∀ w ∈ mpk.pkWords, w ≠ F.encode mpk.desc 0) ∧
+        1 ≤ r ∧ r < F.order mpk.desc ∧
+        ct = ⟨F.smul (mpk.desc, r, F.encode mpk.desc (F.generator mpk.desc)),
+          (mpk.pkWords.zip x).map fun p =>
+            F.add (mpk.desc, F.smul (mpk.desc, r, p.1),
+              F.smul (mpk.desc, p.2, F.encode mpk.desc (F.generator mpk.desc)))⟩ := by
+  unfold ipfeEncryptWith
+  split_ifs with hcond
+  · simp only [Bool.and_eq_true, beq_iff_eq, bne_iff_ne, List.all_eq_true,
+      decide_eq_true_eq] at hcond
+    rcases hcond with ⟨⟨⟨⟨⟨hx, hpk⟩, hxlt⟩, hnz⟩, hr₁⟩, hr₂⟩
+    exact ⟨fun h => ⟨hx, hpk, hxlt, hnz, hr₁, hr₂, (Option.some.inj h).symm⟩,
+      fun ⟨_, _, _, _, _, _, hct⟩ => congrArg some hct.symm⟩
+  · simp only [false_iff]
+    rintro ⟨hx, hpk, hxlt, hnz, hr₁, hr₂, _⟩
+    exact hcond (by
+      simp only [Bool.and_eq_true, beq_iff_eq, bne_iff_ne, List.all_eq_true, decide_eq_true_eq]
+      exact ⟨⟨⟨⟨⟨hx, hpk⟩, hxlt⟩, hnz⟩, hr₁⟩, hr₂⟩)
 
 /-- `ipfeEncryptWith` is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_ipfeEncryptWith (F : PrimeOrderGroupFamily)
@@ -251,29 +332,14 @@ theorem isPPTOn_ipfeSetup (F : PrimeOrderGroupFamily) {γ : Type} {encIn : γ �
     (hx : ComputableInPolyTime x encIn (encList encNat))
     (hr : ComputableInPolyTime r encIn encNat) :
     ComputableInPolyTime (fun a => ipfeEncryptWith F (mpk a) (x a) (r a))
-      encIn encIPFECiphertext := by
-  have hstep : ComputableInPolyTime
-      (fun p : (F.Desc × ℕ) × (List Bool × ℕ) =>
-        let ctx := p.1
-        let d := ctx.1
-        let entry := p.2
-        F.add (d, F.smul (d, ctx.2, entry.1),
-          F.smul (d, entry.2, F.encode d (F.generator d))))
-      (encProd (encProd F.encDesc encNat) (encProd encBits encNat)) encBits := by realize_ppt
-  have hdesc : ComputableInPolyTime (fun a => (mpk a).desc) encIn F.encDesc := by fun_prop
-  have hzip : ComputableInPolyTime (fun a => (mpk a).pkWords.zip (x a)) encIn
-      (encList (encProd encBits encNat)) := by realize_ppt
-  have hc0 : ComputableInPolyTime
-      (fun a => F.smul ((mpk a).desc, r a, F.encode (mpk a).desc (F.generator (mpk a).desc)))
-      encIn encBits :=
-    F.computableInPolyTime_smul_comp hdesc hr (F.computableInPolyTime_encode_generator hdesc)
-  exact encIPFECiphertext_mk_polyTime hc0
-    (ComputableInPolyTime.mapWith hstep (hdesc.prod hr) hzip)
+      encIn (encSilentOption encIPFECiphertext) := by
+  realize_ppt [ipfeEncryptWith]
 
-/-- Strict-PPT IPFE encryption sampling `r ← F.sampleExp n mpk.desc`. -/
+/-- Strict-PPT IPFE encryption sampling nonzero randomness `r ← F.sampleNonzeroExp n mpk.desc`
+and delegating validation and ciphertext construction to `ipfeEncryptWith`. -/
 @[expose] noncomputable def ipfeEncrypt (F : PrimeOrderGroupFamily) (n : ℕ)
-    (mpk : IPFEMpk F) (x : List ℕ) : ProbComp IPFECiphertext := do
-  let r ← F.sampleExp n mpk.desc
+    (mpk : IPFEMpk F) (x : List ℕ) : ProbComp (Option IPFECiphertext) := do
+  let r ← F.sampleNonzeroExp n mpk.desc
   return ipfeEncryptWith F mpk x r
 
 /-- `ipfeEncrypt` is uniform strict PPT. -/
@@ -282,27 +348,50 @@ theorem isPPTOn_ipfeEncrypt (F : PrimeOrderGroupFamily) {γ : Type} {encIn : γ 
     (hn : ComputableInPolyTime n encIn encUnary)
     (hmpk : ComputableInPolyTime mpk encIn (encIPFEMpk F))
     (hx : ComputableInPolyTime x encIn (encList encNat)) :
-    IsPPTOn encIn encIPFECiphertext (fun a => ipfeEncrypt F (n a) (mpk a) (x a)) :=
-  ((F.isPPTOn_sampleExp hn (encIPFEMpk_desc_polyTime F hmpk)).map_with
+    IsPPTOn encIn (encSilentOption encIPFECiphertext)
+      (fun a => ipfeEncrypt F (n a) (mpk a) (x a)) :=
+  ((F.isPPTOn_sampleNonzeroExp hn (encIPFEMpk_desc_polyTime F hmpk)).map_with
     (f := fun a r => ipfeEncryptWith F (mpk a) (x a) r) (by fun_prop)).congr
     fun _ => by simp [ipfeEncrypt, bind_pure_comp]
 
-/-- Deterministic word-level IPFE decryption recovering `F.encode d (⟨y, x⟩ • g)` via
-`cappedAddFold` and `wordSub`, unconditionally polynomial-time on all inputs. -/
-@[expose] noncomputable def ipfeDecryptWord (F : PrimeOrderGroupFamily) (d : F.Desc)
-    (sk : IPFESk) (ct : IPFECiphertext) : List Bool :=
-  let terms := (sk.vec.zip ct.cWords).map fun p => F.smul (d, p.1, p.2)
-  let acc := F.cappedAddFold (F.elemLenBound d) d (F.encode d 0) terms
-  F.wordSub d acc (F.smul (d, sk.skScalar, ct.c0Word))
+/-- Deterministic word-level IPFE decryption over a `DecodablePrimeOrderGroupFamily`: checks that
+`ct.cWords.length == sk.vec.length` and that `ct.c0Word` and every word in `ct.cWords` are
+canonical elements of `F.Carrier d` (`F.isElem`), returning `none` on malformed inputs and
+`some (F.encode d (⟨y, x⟩ • g))` on honest ciphertexts via `cappedAddFold` and `wordSub`. -/
+@[expose] noncomputable def ipfeDecryptWord (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (sk : IPFESk) (ct : IPFECiphertext) : Option (List Bool) :=
+  if ct.cWords.length == sk.vec.length && F.isElem (d, ct.c0Word) &&
+      ct.cWords.all (fun w => F.isElem (d, w)) then
+    let terms := (sk.vec.zip ct.cWords).map fun p => F.smul (d, p.1, p.2)
+    let acc := F.cappedAddFold (F.elemLenBound d) d (F.encode d 0) terms
+    some (F.wordSub d acc (F.smul (d, sk.skScalar, ct.c0Word)))
+  else
+    none
 
 /-- `ipfeDecryptWord` is computable in polynomial time on all inputs. -/
-@[fun_prop] theorem computableInPolyTime_ipfeDecryptWord (F : PrimeOrderGroupFamily)
+@[fun_prop] theorem computableInPolyTime_ipfeDecryptWord (F : DecodablePrimeOrderGroupFamily)
     {γ : Type} {encIn : γ ↪ List Bool}
     {d : γ → F.Desc} {sk : γ → IPFESk} {ct : γ → IPFECiphertext}
     (hd : ComputableInPolyTime d encIn F.encDesc)
     (hsk : ComputableInPolyTime sk encIn encIPFESk)
     (hct : ComputableInPolyTime ct encIn encIPFECiphertext) :
-    ComputableInPolyTime (fun a => ipfeDecryptWord F (d a) (sk a) (ct a)) encIn encBits := by
+    ComputableInPolyTime (fun a => ipfeDecryptWord F (d a) (sk a) (ct a))
+      encIn (encSilentOption encBits) := by
+  have hlen : ComputableInPolyTime (fun a => (ct a).cWords.length == (sk a).vec.length)
+      encIn encBool := by
+    have hc : ComputableInPolyTime (fun a => (ct a).cWords.length) encIn encUnary :=
+      ComputableInPolyTime.length_list' (encA := encBits) (by fun_prop)
+    have hv : ComputableInPolyTime (fun a => (sk a).vec.length) encIn encUnary :=
+      ComputableInPolyTime.length_list' (encA := encNat) (by fun_prop)
+    exact (hc.decide_eq' hv).of_enc_eq fun _ =>
+      congrArg encBool (Bool.eq_iff_iff.mpr (by simp))
+  have hall : ComputableInPolyTime (fun a => (ct a).cWords.all fun w => F.isElem (d a, w))
+      encIn encBool :=
+    ComputableInPolyTime.allWith F.computableInPolyTime_isElem hd (by fun_prop)
+  have hcond : ComputableInPolyTime
+      (fun a => (ct a).cWords.length == (sk a).vec.length && F.isElem (d a, (ct a).c0Word) &&
+        (ct a).cWords.all fun w => F.isElem (d a, w)) encIn encBool :=
+    (hlen.bool_and' (by fun_prop)).bool_and' hall
   have hstep : ComputableInPolyTime (fun p : F.Desc × (ℕ × List Bool) =>
       let entry := p.2
       F.smul (p.1, entry.1, entry.2))
@@ -312,9 +401,70 @@ theorem isPPTOn_ipfeEncrypt (F : PrimeOrderGroupFamily) {γ : Type} {encIn : γ 
   have hterms := ComputableInPolyTime.mapWith hstep hd hzip
   have hacc := F.computableInPolyTime_cappedAddFold (F.computableInPolyTime_elemLenBound hd) hd
     (F.computableInPolyTime_encode_zero hd) hterms
+  have hsmul : ComputableInPolyTime (fun a => F.smul (d a, (sk a).skScalar, (ct a).c0Word))
+      encIn encBits :=
+    F.computableInPolyTime_smul_comp hd (by fun_prop) (by fun_prop)
   unfold ipfeDecryptWord
-  exact F.computableInPolyTime_wordSub hd hacc
-    (F.computableInPolyTime_smul_comp hd (by fun_prop) (by fun_prop))
+  exact ComputableInPolyTime.ite hcond
+    ((ComputableInPolyTime.optionSome encBits).comp
+      (F.computableInPolyTime_wordSub hd hacc hsmul))
+    (.const none)
+
+/-- Exact acceptance characterization of `ipfeDecryptWord`: decryption yields `some out` if and
+only if `ct.cWords.length = sk.vec.length` and all ciphertext components are canonical encodings
+`ct.c0Word = F.encode d c0` and `ct.cWords = cs.map (F.encode d)`, in which case `out` is the
+canonical encoding of `∑ (y_i • c_i) - sk.skScalar • c0`. -/
+theorem ipfeDecryptWord_eq_some_iff (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (sk : IPFESk) (ct : IPFECiphertext) (out : List Bool) :
+    ipfeDecryptWord F d sk ct = some out ↔
+      ct.cWords.length = sk.vec.length ∧
+        ∃ (c0 : F.Carrier d) (cs : List (F.Carrier d)),
+          ct.c0Word = F.encode d c0 ∧
+          ct.cWords = cs.map (F.encode d) ∧
+          out = F.encode d
+            ((((sk.vec.zip cs).map fun p => (p.1 : ZMod (F.order d)) • p.2).sum) -
+              (sk.skScalar : ZMod (F.order d)) • c0) := by
+  have hcalc : ∀ (c0 : F.Carrier d) (cs : List (F.Carrier d)),
+      F.wordSub d
+        (F.cappedAddFold (F.elemLenBound d) d (F.encode d 0)
+          ((sk.vec.zip (cs.map (F.encode d))).map fun p => F.smul (d, p.1, p.2)))
+        (F.smul (d, sk.skScalar, F.encode d c0)) =
+      F.encode d
+        ((((sk.vec.zip cs).map fun p => (p.1 : ZMod (F.order d)) • p.2).sum) -
+          (sk.skScalar : ZMod (F.order d)) • c0) := fun c0 cs => by
+    have hterms : ((sk.vec.zip (cs.map (F.encode d))).map fun p => F.smul (d, p.1, p.2)) =
+        ((sk.vec.zip cs).map fun p => (p.1 : ZMod (F.order d)) • p.2).map (F.encode d) := by
+      rw [List.zip_map_right, List.map_map, List.map_map]
+      refine List.map_congr_left fun p _ => ?_
+      simp only [Function.comp_apply, Prod.map_fst, Prod.map_snd, id_eq, F.smul_encode]
+    rw [hterms,
+      F.cappedAddFold_eq_encode (F.elemLenBound d) d (F.length_encode_le_elemLenBound d) 0,
+      zero_add, F.smul_encode, F.wordSub_encode]
+  unfold ipfeDecryptWord
+  constructor
+  · intro h
+    split_ifs at h with hcond
+    simp only [Option.some.injEq] at h
+    simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at hcond
+    rcases hcond with ⟨⟨hlen, hc0⟩, hall⟩
+    obtain ⟨c0, _, hc0_eq⟩ := F.exists_decode_eq_some_of_isElem hc0
+    let cs : List (F.Carrier d) := ct.cWords.map fun w => (F.decode d w).getD 0
+    have hcs : ct.cWords = cs.map (F.encode d) := by
+      simp only [cs, List.map_map, Function.comp_def, F.encode_decode_getD]
+      exact ((List.map_congr_left fun w hw => by simp [hall w hw]).trans (List.map_id _)).symm
+    refine ⟨hlen, c0, cs, hc0_eq.symm, hcs, ?_⟩
+    rw [← h, ← hc0_eq, hcs, hcalc c0 cs]
+  · rintro ⟨hlen, c0, cs, hc0, hcs, rfl⟩
+    have hcond : (ct.cWords.length == sk.vec.length && F.isElem (d, ct.c0Word) &&
+        ct.cWords.all fun w => F.isElem (d, w)) = true := by
+      simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, hlen, hc0, F.isElem_encode,
+        true_and]
+      intro w hw
+      rw [hcs, List.mem_map] at hw
+      rcases hw with ⟨c, _, rfl⟩
+      exact F.isElem_encode d c
+    simp only [hcond, ↓reduceIte]
+    rw [hc0, hcs, hcalc c0 cs]
 
 private theorem ipfe_sum_identity (F : PrimeOrderGroupFamily) (d : F.Desc) (r : ℕ) :
     ∀ (s x y : List ℕ), s.length = x.length → x.length = y.length →
@@ -333,90 +483,128 @@ private theorem ipfe_sum_identity (F : PrimeOrderGroupFamily) (d : F.Desc) (r : 
     congr 1
     ring
 
-/-- **Exact algebraic correctness of DDH-IPFE**: for every secret vector `s`, message `x`, query
-vector `y` of common length `ℓ`, and randomness `r`, `ipfeDecryptWord` recovers
-`F.encode d (⟨y, x⟩ • g)`. -/
-theorem ipfeDecryptWord_ipfeEncryptWith (F : PrimeOrderGroupFamily) (d : F.Desc) {ℓ : ℕ}
-    {s x y : List ℕ} (hs : s.length = ℓ) (hx : x.length = ℓ) (hy : y.length = ℓ) (r : ℕ) :
-    ipfeDecryptWord F d (ipfeKeyGen F d ⟨ℓ, s⟩ y)
-        (ipfeEncryptWith F (ipfeMpkOf F d ℓ s) x r) =
-      F.encode d ((PrimeOrderGroupFamily.dotProductNat (F.order d) y x : ZMod (F.order d)) •
-        F.generator d) := by
+private theorem pkWords_ne_zero_of_natCast_ne_zero (F : PrimeOrderGroupFamily) (d : F.Desc) (ℓ : ℕ)
+    {s : List ℕ} (hs : ∀ si ∈ s, (si : ZMod (F.order d)) ≠ 0) :
+    ∀ w ∈ (ipfeMpkOf F d ℓ s).pkWords, w ≠ F.encode d 0 := by
+  intro w hw
+  rcases List.mem_map.mp hw with ⟨si, hsi, rfl⟩
+  rw [F.smul_encode, (F.encode_injective d).ne_iff]
+  intro h0
+  exact hs si hsi (F.smul_generator_injective d (by simpa using h0))
+
+/-- **Exact algebraic correctness of DDH-IPFE**: for every nonzero secret vector `s`, canonical
+message `x`, canonical query vector `y` of common length `ℓ`, and canonical nonzero randomness `r`,
+`ipfeKeyGen` and `ipfeEncryptWith` succeed and `ipfeDecryptWord` recovers
+`some (F.encode d (⟨y, x⟩ • g))`. -/
+theorem ipfeDecryptWord_ipfeEncryptWith (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) {ℓ : ℕ}
+    {s x y : List ℕ} (hs : s.length = ℓ) (hx : x.length = ℓ) (hy : y.length = ℓ)
+    (hs_nz : ∀ si ∈ s, (si : ZMod (F.order d)) ≠ 0)
+    (hx_lt : ∀ xi ∈ x, xi < F.order d) (hy_lt : ∀ yi ∈ y, yi < F.order d)
+    {r : ℕ} (hr₁ : 1 ≤ r) (hr₂ : r < F.order d) :
+    (ipfeKeyGen F.toPrimeOrderGroupFamily d ⟨ℓ, s⟩ y).bind (fun sk =>
+      (ipfeEncryptWith F.toPrimeOrderGroupFamily
+        (ipfeMpkOf F.toPrimeOrderGroupFamily d ℓ s) x r).bind (fun ct =>
+          ipfeDecryptWord F d sk ct)) =
+      some (F.encode d ((PrimeOrderGroupFamily.dotProductNat (F.order d) y x : ZMod (F.order d)) •
+        F.generator d)) := by
+  have hsk : ipfeKeyGen F.toPrimeOrderGroupFamily d ⟨ℓ, s⟩ y =
+      some ⟨y, PrimeOrderGroupFamily.dotProductNat (F.order d) y s⟩ :=
+    (ipfeKeyGen_eq_some_iff _ _ _ _ _).mpr ⟨hy, hs, hy_lt, rfl⟩
+  have hct : ipfeEncryptWith F.toPrimeOrderGroupFamily
+      (ipfeMpkOf F.toPrimeOrderGroupFamily d ℓ s) x r =
+      some (ipfeEncryptRaw F.toPrimeOrderGroupFamily
+        (ipfeMpkOf F.toPrimeOrderGroupFamily d ℓ s) x r) :=
+    (ipfeEncryptWith_eq_some_iff _ _ _ _ _).mpr
+      ⟨hx, by simp [ipfeMpkOf, hs], hx_lt,
+        pkWords_ne_zero_of_natCast_ne_zero F.toPrimeOrderGroupFamily d ℓ hs_nz, hr₁, hr₂, rfl⟩
+  rw [hsk, Option.bind_some, hct, Option.bind_some]
   let elems : List (F.Carrier d) :=
     (s.zip x).map fun p =>
       ((r : ZMod (F.order d)) * (p.1 : ZMod (F.order d)) + (p.2 : ZMod (F.order d))) •
         F.generator d
-  have hcWords : (ipfeEncryptWith F (ipfeMpkOf F d ℓ s) x r).cWords = elems.map (F.encode d) := by
-    simp only [ipfeEncryptWith, ipfeMpkOf, elems, List.zip_map_left, List.map_map]
+  have hcWords : (ipfeEncryptRaw F.toPrimeOrderGroupFamily
+      (ipfeMpkOf F.toPrimeOrderGroupFamily d ℓ s) x r).cWords = elems.map (F.encode d) := by
+    simp only [ipfeEncryptRaw, ipfeMpkOf, elems, List.zip_map_left, List.map_map]
     refine List.map_congr_left fun p _ => ?_
     simp only [Function.comp_apply, Prod.map_fst, Prod.map_snd, id_eq, F.smul_encode, F.add_encode,
       smul_smul, ← add_smul]
-  have hterms : (y.zip (ipfeEncryptWith F (ipfeMpkOf F d ℓ s) x r).cWords).map
-      (fun p => F.smul (d, p.1, p.2)) =
-      ((y.zip elems).map fun p => (p.1 : ZMod (F.order d)) • p.2).map (F.encode d) := by
-    rw [hcWords, List.zip_map_right, List.map_map, List.map_map]
-    refine List.map_congr_left fun p _ => ?_
-    simp only [Function.comp_apply, Prod.map_fst, Prod.map_snd, id_eq, F.smul_encode]
-  unfold ipfeDecryptWord
-  simp only [ipfeKeyGen, hterms]
-  rw [F.cappedAddFold_eq_encode (F.elemLenBound d) d (F.length_encode_le_elemLenBound d) 0,
-    zero_add, ipfe_sum_identity F d r s x y (hs.trans hx.symm) (hx.trans hy.symm)]
-  simp only [ipfeEncryptWith, ipfeMpkOf, F.smul_encode, F.wordSub_encode, smul_smul, ← sub_smul,
+  rw [ipfeDecryptWord_eq_some_iff]
+  refine ⟨by simp [hcWords, elems, hs, hx, hy], (r : ZMod (F.order d)) • F.generator d,
+    elems, by simp [ipfeEncryptRaw, ipfeMpkOf, F.smul_encode], hcWords, ?_⟩
+  simp only [elems, ipfe_sum_identity F.toPrimeOrderGroupFamily d r s x y
+    (hs.trans hx.symm) (hx.trans hy.symm), smul_smul, ← sub_smul,
     PrimeOrderGroupFamily.dotProductNat_cast]
   congr 2
   ring
 
 /-- Inner-product functionality for `F` at group parameters `d` and dimension `ℓ`: the null
-identifier is the zero vector `List.replicate ℓ 0`, and any vector `y` of length `ℓ` maps `x` of
-length `ℓ` to `some (F.encode d (⟨y, x⟩ • g))`. -/
+identifier is the zero vector `List.replicate ℓ 0`, and any canonical vectors `y, x` of length `ℓ`
+with coordinates `< F.order d` map to `some (F.encode d (⟨y, x⟩ • g))`. -/
 @[expose] def ipfeFunctionality (F : PrimeOrderGroupFamily) (d : F.Desc) (ℓ : ℕ) :
     FE.Functionality (List ℕ) (List ℕ) (List Bool) where
   eval y x :=
-    if y.length == ℓ && x.length == ℓ then
+    if y.length == ℓ && x.length == ℓ &&
+        y.all (fun yi => decide (yi < F.order d)) &&
+        x.all (fun xi => decide (xi < F.order d)) then
       some (F.encode d ((PrimeOrderGroupFamily.dotProductNat (F.order d) y x :
         ZMod (F.order d)) • F.generator d))
     else
       none
   null := List.replicate ℓ 0
 
-/-- The typed DDH-IPFE scheme bundled as a `Cslib.Crypto.FE` record. -/
-@[expose] noncomputable def ipfeFE (F : PrimeOrderGroupFamily) (d : F.Desc) (ℓ n : ℕ) :
-    FE (IPFEMpk F) IPFEMsk (List ℕ) IPFESk (List ℕ) IPFECiphertext (List Bool) where
-  setup := ipfeSetup F d ℓ n
-  keyGen msk y := pure (ipfeKeyGen F d msk y)
-  encrypt mpk x := ipfeEncrypt F n mpk x
-  decrypt sk ct := some (ipfeDecryptWord F d sk ct)
+/-- The typed DDH-IPFE scheme over a `DecodablePrimeOrderGroupFamily`, bundled as a
+`Cslib.Crypto.FE` record whose key generation, encryption, and decryption all validate dimensions,
+canonical scalar ranges, non-identity public keys, and subgroup membership. -/
+@[expose] noncomputable def ipfeFE (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (ℓ n : ℕ) :
+    FE (IPFEMpk F.toPrimeOrderGroupFamily) IPFEMsk (List ℕ) (Option IPFESk) (List ℕ)
+      (Option IPFECiphertext) (List Bool) where
+  setup := ipfeSetup F.toPrimeOrderGroupFamily d ℓ n
+  keyGen msk y := pure (ipfeKeyGen F.toPrimeOrderGroupFamily d msk y)
+  encrypt mpk x := ipfeEncrypt F.toPrimeOrderGroupFamily n mpk x
+  decrypt sk? ct? := sk?.bind fun sk => ct?.bind fun ct => ipfeDecryptWord F d sk ct
 
-/-- **Correctness of `ipfeFE`** for `ipfeFunctionality F d ℓ`. -/
-theorem ipfeFE_correct (F : PrimeOrderGroupFamily) (d : F.Desc) (ℓ n : ℕ) :
-    (ipfeFE F d ℓ n).Correct (ipfeFunctionality F d ℓ) := by
+/-- **Correctness of `ipfeFE`** for `ipfeFunctionality F.toPrimeOrderGroupFamily d ℓ`. -/
+theorem ipfeFE_correct (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (ℓ n : ℕ) :
+    (ipfeFE F d ℓ n).Correct (ipfeFunctionality F.toPrimeOrderGroupFamily d ℓ) := by
   intro keys hkeys y x out hout sk hsk ct hct
   simp only [ipfeFunctionality] at hout
-  split_ifs at hout with hlen
-  simp only [Bool.and_eq_true, beq_iff_eq] at hlen
+  split_ifs at hout with hcond
+  simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, decide_eq_true_eq] at hcond
+  rcases hcond with ⟨⟨⟨hylen, hxlen⟩, hylt⟩, hxlt⟩
   simp only [Option.some.injEq] at hout
   supp_cases hkeys [ipfeFE, ipfeSetup] with ⟨skExps, hrep, rfl⟩
   supp_cases hsk [ipfeFE] with rfl
-  supp_cases hct [ipfeFE, ipfeEncrypt] with ⟨r, _, rfl⟩
-  simp only [ipfeFE, Option.some.injEq, ← hout]
-  exact ipfeDecryptWord_ipfeEncryptWith F d (length_of_mem_support_replicate hrep) hlen.2 hlen.1 r
+  supp_cases hct [ipfeFE, ipfeEncrypt] with ⟨r, hr, rfl⟩
+  have hrep' := (ProbComp.mem_support_replicate_iff _ _ _).mp hrep
+  have hr_bd := F.toPrimeOrderGroupFamily.mem_support_sampleNonzeroExp n d hr
+  simp only [ipfeFE, ← hout]
+  exact ipfeDecryptWord_ipfeEncryptWith F d hrep'.1 hxlen hylen
+    (fun si hsi => F.toPrimeOrderGroupFamily.natCast_ne_zero_of_mem_sampleNonzeroExp (n + ℓ) d
+      (hrep'.2 si hsi))
+    hxlt hylt hr_bd.1 hr_bd.2
 
 /-! ### Selective IND-CPA game and ABDP15 DDH reduction for IPFE -/
 
-/-- Guarded key-generation oracle for IPFE selective IND-CPA. -/
+/-- Guarded key-generation oracle for IPFE selective IND-CPA: decodes a canonical length-`ℓ` query
+vector with coordinates `< F.order d`, checks inner-product admissibility on `pair`, and returns
+`encIPFESk sk` from `ipfeKeyGen` (failing closed to `[]` on malformed, out-of-range, or
+inadmissible queries). -/
 @[expose] def ipfeSelectiveKeyOracle (F : PrimeOrderGroupFamily) (d : F.Desc) (ℓ : ℕ)
     (skExps : List ℕ) (pair : MessagePair (List ℕ)) (req : Unit × List Bool) :
     ProbComp (List Bool) :=
-  (decodeIPFEVec ℓ req.2).elim (pure []) fun y =>
+  (decodeIPFEVec (F.order d) ℓ req.2).elim (pure []) fun y =>
     if decide (PrimeOrderGroupFamily.dotProductNat (F.order d) y pair.msg₀ =
         PrimeOrderGroupFamily.dotProductNat (F.order d) y pair.msg₁) then
-      pure (encIPFESk (ipfeKeyGen F d ⟨ℓ, skExps⟩ y))
+      pure ((ipfeKeyGen F d ⟨ℓ, skExps⟩ y).elim [] encIPFESk)
     else
       pure []
 
-/-- Challenge-pair validity predicate for IPFE at dimension `ℓ`: both messages have length `ℓ`. -/
-@[expose] def ipfeValidPair (ℓ : ℕ) (pair : MessagePair (List ℕ)) : Bool :=
-  decide (pair.msg₀.length = ℓ) && decide (pair.msg₁.length = ℓ)
+/-- Challenge-pair validity predicate for IPFE at modulus `q` and dimension `ℓ`: both messages
+have exact length `ℓ` and canonical coordinates `< q`. -/
+@[expose] def ipfeValidPair (q ℓ : ℕ) (pair : MessagePair (List ℕ)) : Bool :=
+  pair.msg₀.length == ℓ && pair.msg₁.length == ℓ &&
+    pair.msg₀.all (fun xi => decide (xi < q)) &&
+    pair.msg₁.all (fun xi => decide (xi < q))
 
 /-- Concrete selective IND-CPA game for strict-PPT DDH-IPFE over an arbitrary group setup law
 `setup : ℕ → PMF F.Desc` and dimension schedule `ℓ : ℕ → ℕ`. -/
@@ -426,13 +614,13 @@ theorem ipfeFE_correct (F : PrimeOrderGroupFamily) (d : F.Desc) (ℓ n : ℕ) :
   let d ← setup n
   ProbComp.eval do
     let (pair, st₀) ← A.commit n
-    if ipfeValidPair (ℓ n) pair then
+    if ipfeValidPair (F.order d) (ℓ n) pair then
       let (mpk, msk) ← ipfeSetup F d (ℓ n) n
-      let skNull := encIPFESk (ipfeKeyGen F d msk (List.replicate (ℓ n) 0))
+      let skNull := (ipfeKeyGen F d msk (List.replicate (ℓ n) 0)).elim [] encIPFESk
       let oracle := ipfeSelectiveKeyOracle F d (ℓ n) msk.skExps pair
       let st₁ ← (A.preQuery n st₀ (encIPFEMpk F mpk) skNull).run oracle
-      let ct ← ipfeEncrypt F n mpk (pair.select bit)
-      (A.guess n st₁ (encIPFECiphertext ct)).run oracle
+      let ct? ← ipfeEncrypt F n mpk (pair.select bit)
+      (A.guess n st₁ (ct?.elim [] encIPFECiphertext)).run oracle
     else
       return false
 
@@ -499,7 +687,7 @@ private enc_structure encIPFESimCaller (F : PrimeOrderGroupFamily) : IPFESimCall
     (beta : List ℕ) : ProbComp Bool := do
   let delta := ipfeDelta (F.order d) pair
   let mpk := ipfeSimMpk F d ℓ (F.encode d u) delta beta
-  let skNull := encIPFESk (ipfeKeyGen F d ⟨ℓ, beta⟩ (List.replicate ℓ 0))
+  let skNull := (ipfeKeyGen F d ⟨ℓ, beta⟩ (List.replicate ℓ 0)).elim [] encIPFESk
   let oracle := ipfeSimKeyOracle F ⟨n, d, ℓ, pair, beta⟩
   let st₁ ← (A.preQuery n st₀ (encIPFEMpk F mpk) skNull).run oracle
   let ct := ipfeSimCiphertext F d (F.encode d v) (F.encode d w) delta beta (pair.select bit)
@@ -510,7 +698,7 @@ private enc_structure encIPFESimCaller (F : PrimeOrderGroupFamily) : IPFESimCall
     (A : SelectiveFEAdversaryOf (List ℕ)) (bit : Bool) : F.DDHDistinguisher :=
   fun n d u v w => do
     let (pair, st₀) ← A.commit n
-    if ipfeValidPair (ℓ n) pair then
+    if ipfeValidPair (F.order d) (ℓ n) pair then
       let beta ← OracleComp.replicate (ℓ n) (F.sampleExp (n + ℓ n) d)
       ipfeSimBody F (ℓ n) A bit n d u v w pair st₀ beta
     else
@@ -520,17 +708,12 @@ private enc_structure encIPFESimCaller (F : PrimeOrderGroupFamily) : IPFESimCall
 
 @[local fun_prop]
 private theorem computableInPolyTime_ipfeValidPair {γ : Type} {encIn : γ ↪ List Bool}
-    {ℓ : γ → ℕ} {pair : γ → MessagePair (List ℕ)}
+    {q ℓ : γ → ℕ} {pair : γ → MessagePair (List ℕ)}
+    (hq : ComputableInPolyTime q encIn encNat)
     (hℓ : ComputableInPolyTime ℓ encIn encUnary)
     (hpair : ComputableInPolyTime pair encIn (encMessagePair (encList encNat))) :
-    ComputableInPolyTime (fun a => ipfeValidPair (ℓ a) (pair a)) encIn encBool :=
-  ComputableInPolyTime.of_enc_eq
-    (by realize_ppt : ComputableInPolyTime
-      (fun a =>
-        (decide ((pair a).msg₀.length ≤ ℓ a) && decide (ℓ a ≤ (pair a).msg₀.length)) &&
-          (decide ((pair a).msg₁.length ≤ ℓ a) && decide (ℓ a ≤ (pair a).msg₁.length)))
-      encIn encBool)
-    fun a => congrArg encBool (Bool.eq_iff_iff.mpr (by simp [ipfeValidPair]; omega))
+    ComputableInPolyTime (fun a => ipfeValidPair (q a) (ℓ a) (pair a)) encIn encBool := by
+  realize_ppt [ipfeValidPair]
 
 @[local fun_prop]
 private theorem computableInPolyTime_ipfeDelta (F : PrimeOrderGroupFamily)
@@ -627,23 +810,22 @@ private theorem isPPTOn_ipfeSimKeyOracle (F : PrimeOrderGroupFamily) :
   have hdec : ComputableInPolyTime
       (fun p : IPFESimCaller F × (Unit × List Bool) =>
         let req := p.2
-        decodeIPFEVec p.1.dim req.2)
+        decodeIPFEVec (F.order p.1.desc) p.1.dim req.2)
       encP (encSilentOption (encList encNat)) := by realize_ppt
   have hsk : ComputableInPolyTime
       (fun q : (IPFESimCaller F × (Unit × List Bool)) × List ℕ =>
-        encIPFESk (ipfeKeyGen F q.1.1.desc ⟨q.1.1.dim, q.1.1.beta⟩ q.2))
-      (encProd encP (encList encNat)) encBits :=
-    ComputableInPolyTime.of_enc_eq (by realize_ppt) fun _ => rfl
+        (ipfeKeyGen F q.1.1.desc ⟨q.1.1.dim, q.1.1.beta⟩ q.2).elim [] encIPFESk)
+      (encProd encP (encList encNat)) encBits := by realize_ppt
   have hdet := hdec.optionElimWithInput
     (body := fun p y =>
       if decide (PrimeOrderGroupFamily.dotProductNat (F.order p.1.desc) y p.1.pair.msg₀ =
           PrimeOrderGroupFamily.dotProductNat (F.order p.1.desc) y p.1.pair.msg₁) then
-        encIPFESk (ipfeKeyGen F p.1.desc ⟨p.1.dim, p.1.beta⟩ y) else [])
+        (ipfeKeyGen F p.1.desc ⟨p.1.dim, p.1.beta⟩ y).elim [] encIPFESk else [])
     (.const []) (ComputableInPolyTime.ite (by realize_ppt) hsk (.const []))
   refine hdet.isPPTOn.congr fun p => ?_
   unfold ipfeSimKeyOracle ipfeSelectiveKeyOracle
   dsimp only [Function.comp_def]
-  cases decodeIPFEVec p.1.dim p.2.2 with
+  cases decodeIPFEVec (F.order p.1.desc) p.1.dim p.2.2 with
   | none => rfl
   | some y =>
     dsimp only [Option.elim_some]
@@ -672,8 +854,8 @@ private theorem isPPTOn_ipfeSimPre (F : PrimeOrderGroupFamily) {ℓ : ℕ → �
         (encIPFEMpk F (ipfeSimMpk F c.ddh.groupParameters (ℓ c.ddh.secParam)
           (F.encode c.ddh.groupParameters c.ddh.leftPublic)
           (ipfeDelta (F.order c.ddh.groupParameters) c.pair) c.beta))
-        (encIPFESk (ipfeKeyGen F c.ddh.groupParameters ⟨ℓ c.ddh.secParam, c.beta⟩
-          (List.replicate (ℓ c.ddh.secParam) 0)))).run
+        ((ipfeKeyGen F c.ddh.groupParameters ⟨ℓ c.ddh.secParam, c.beta⟩
+          (List.replicate (ℓ c.ddh.secParam) 0)).elim [] encIPFESk)).run
         (ipfeSimKeyOracle F ⟨c.ddh.secParam, c.ddh.groupParameters, ℓ c.ddh.secParam,
           c.pair, c.beta⟩) := by
   let encC := encIPFESimCtx F A.State₀ A.encState₀
@@ -685,9 +867,8 @@ private theorem isPPTOn_ipfeSimPre (F : PrimeOrderGroupFamily) {ℓ : ℕ → �
     ComputableInPolyTime.of_enc_eq (by realize_ppt) fun _ => rfl
   have hskNull : ComputableInPolyTime
       (fun c : IPFESimCtx F A.State₀ =>
-        encIPFESk (ipfeKeyGen F c.ddh.groupParameters ⟨ℓ c.ddh.secParam, c.beta⟩
-          (List.replicate (ℓ c.ddh.secParam) 0))) encC encBits :=
-    ComputableInPolyTime.of_enc_eq (by realize_ppt) fun _ => rfl
+        (ipfeKeyGen F c.ddh.groupParameters ⟨ℓ c.ddh.secParam, c.beta⟩
+          (List.replicate (ℓ c.ddh.secParam) 0)).elim [] encIPFESk) encC encBits := by realize_ppt
   exact hA.preQuery.isPPTOn_run (operationEncoding := encUnit)
     (encFESelectivePreInput_mk_polyTime A.State₀ A.encState₀ (by fun_prop) (by fun_prop) hmpkW
       hskNull)
@@ -748,7 +929,7 @@ theorem isPPT_ipfeToDDHDistinguisher (F : PrimeOrderGroupFamily) {ℓ : ℕ → 
         (⟨p.1.ddh, p.1.pair, p.1.state₀, p.2⟩ : IPFESimCtx F A.State₀))
       (by fun_prop)).congr fun _ => rfl
   exact (hcommit.bind (second := fun k : IPFESimCommit F A.State₀ =>
-      if ipfeValidPair (ℓ k.ddh.secParam) k.pair then
+      if ipfeValidPair (F.order k.ddh.groupParameters) (ℓ k.ddh.secParam) k.pair then
         do
           let beta ← OracleComp.replicate (ℓ k.ddh.secParam)
             (F.sampleExp (k.ddh.secParam + ℓ k.ddh.secParam) k.ddh.groupParameters)
@@ -783,12 +964,11 @@ private theorem ipfeSimMpk_eq_ipfeMpkOf (F : PrimeOrderGroupFamily) (d : F.Desc)
         (List.ofFn fun i => (β i).val) =
       ipfeMpkOf F d ℓ
         (List.ofFn fun i => (a * ipfeDeltaFin (q := F.order d) pair h₀ h₁ i + β i).val) := by
-  unfold ipfeSimMpk ipfeMpkOf
   refine congrArg (IPFEMpk.mk d ℓ) (List.ext_getElem (by simp [length_ipfeDelta h₀ h₁])
     fun i hi₁ _ => ?_)
-  have hi : i < ℓ := by simpa [length_ipfeDelta h₀ h₁] using hi₁
   simp only [List.getElem_map, List.getElem_zip, List.getElem_ofFn, F.smul_encode, F.add_encode,
-    smul_smul, ← add_smul, ZMod.natCast_zmod_val, ipfeDelta_getElem_cast h₀ h₁ hi, mul_comm]
+    smul_smul, ← add_smul, ZMod.natCast_zmod_val,
+    ipfeDelta_getElem_cast h₀ h₁ (by simpa [length_ipfeDelta h₀ h₁] using hi₁), mul_comm]
 
 private theorem dotProductNat_eq_sum_fin {q ℓ : ℕ} (y v : List ℕ)
     (hy : y.length = ℓ) (hv : v.length = ℓ) :
@@ -805,7 +985,7 @@ private theorem dotProductNat_eq_sum_fin {q ℓ : ℕ} (y v : List ℕ)
 
 private theorem ipfeKeyGen_shift_of_admissible (F : PrimeOrderGroupFamily) (d : F.Desc) {ℓ : ℕ}
     {pair : MessagePair (List ℕ)} (h₀ : pair.msg₀.length = ℓ) (h₁ : pair.msg₁.length = ℓ)
-    (a : ZMod (F.order d)) (β : Fin ℓ → ZMod (F.order d)) {y : List ℕ} (hy : y.length = ℓ)
+    (a : ZMod (F.order d)) (β : Fin ℓ → ZMod (F.order d)) {y : List ℕ}
     (hadm : PrimeOrderGroupFamily.dotProductNat (F.order d) y pair.msg₀ =
       PrimeOrderGroupFamily.dotProductNat (F.order d) y pair.msg₁) :
     ipfeKeyGen F d
@@ -814,50 +994,77 @@ private theorem ipfeKeyGen_shift_of_admissible (F : PrimeOrderGroupFamily) (d : 
   let q := F.order d
   let Δ := ipfeDeltaFin (q := q) pair h₀ h₁
   unfold ipfeKeyGen
-  congr 1
-  have hlt₁ := PrimeOrderGroupFamily.dotProductNat_lt (F.prime_order d).pos y
-    (List.ofFn fun i => (a * Δ i + β i).val)
-  have hlt₂ := PrimeOrderGroupFamily.dotProductNat_lt (F.prime_order d).pos y
-    (List.ofFn fun i => (β i).val)
-  suffices hcast :
-      (PrimeOrderGroupFamily.dotProductNat q y (List.ofFn fun i => (a * Δ i + β i).val) : ZMod q) =
-        (PrimeOrderGroupFamily.dotProductNat q y (List.ofFn fun i => (β i).val) : ZMod q) by
-    have hv := congrArg ZMod.val hcast
-    rwa [ZMod.val_natCast_of_lt hlt₁, ZMod.val_natCast_of_lt hlt₂] at hv
-  have hΔ0 : ∑ i : Fin ℓ, (y[i.val]'(hy ▸ i.isLt) : ZMod q) * Δ i = 0 := by
-    have hadm' : (PrimeOrderGroupFamily.dotProductNat q y pair.msg₀ : ZMod q) =
-        (PrimeOrderGroupFamily.dotProductNat q y pair.msg₁ : ZMod q) := congrArg Nat.cast hadm
-    rw [dotProductNat_eq_sum_fin y pair.msg₀ hy h₀,
-      dotProductNat_eq_sum_fin y pair.msg₁ hy h₁] at hadm'
-    simp only [Δ, ipfeDeltaFin, mul_sub, Finset.sum_sub_distrib, hadm', sub_self]
-  rw [dotProductNat_eq_sum_fin _ _ hy (by simp), dotProductNat_eq_sum_fin _ _ hy (by simp)]
-  simp only [List.getElem_ofFn, ZMod.natCast_zmod_val]
-  calc ∑ i : Fin ℓ, (y[i.val]'(hy ▸ i.isLt) : ZMod q) * (a * Δ i + β i)
-      = a * (∑ i : Fin ℓ, (y[i.val]'(hy ▸ i.isLt) : ZMod q) * Δ i) +
-          ∑ i : Fin ℓ, (y[i.val]'(hy ▸ i.isLt) : ZMod q) * β i := by
-        rw [Finset.mul_sum, ← Finset.sum_add_distrib]
-        exact Finset.sum_congr rfl fun _ _ => by ring
-    _ = ∑ i : Fin ℓ, (y[i.val]'(hy ▸ i.isLt) : ZMod q) * β i := by rw [hΔ0, mul_zero, zero_add]
+  simp only [List.length_ofFn, beq_self_eq_true, Bool.and_true]
+  split_ifs with hcond
+  · have hy : y.length = ℓ := by
+      simp only [Bool.and_eq_true, beq_iff_eq] at hcond
+      exact hcond.1
+    congr 2
+    have hlt₁ := PrimeOrderGroupFamily.dotProductNat_lt (F.prime_order d).pos y
+      (List.ofFn fun i => (a * Δ i + β i).val)
+    have hlt₂ := PrimeOrderGroupFamily.dotProductNat_lt (F.prime_order d).pos y
+      (List.ofFn fun i => (β i).val)
+    suffices hcast :
+        (PrimeOrderGroupFamily.dotProductNat q y
+            (List.ofFn fun i => (a * Δ i + β i).val) : ZMod q) =
+          (PrimeOrderGroupFamily.dotProductNat q y (List.ofFn fun i => (β i).val) : ZMod q) by
+      have hv := congrArg ZMod.val hcast
+      rwa [ZMod.val_natCast_of_lt hlt₁, ZMod.val_natCast_of_lt hlt₂] at hv
+    have hΔ0 : ∑ i : Fin ℓ, (y[i.val]'(hy ▸ i.isLt) : ZMod q) * Δ i = 0 := by
+      have hadm' : (PrimeOrderGroupFamily.dotProductNat q y pair.msg₀ : ZMod q) =
+          (PrimeOrderGroupFamily.dotProductNat q y pair.msg₁ : ZMod q) := congrArg Nat.cast hadm
+      rw [dotProductNat_eq_sum_fin y pair.msg₀ hy h₀,
+        dotProductNat_eq_sum_fin y pair.msg₁ hy h₁] at hadm'
+      simp only [Δ, ipfeDeltaFin, mul_sub, Finset.sum_sub_distrib, hadm', sub_self]
+    rw [dotProductNat_eq_sum_fin _ _ hy (by simp), dotProductNat_eq_sum_fin _ _ hy (by simp)]
+    simp only [List.getElem_ofFn, ZMod.natCast_zmod_val]
+    calc ∑ i : Fin ℓ, (y[i.val]'(hy ▸ i.isLt) : ZMod q) * (a * Δ i + β i)
+        = a * (∑ i : Fin ℓ, (y[i.val]'(hy ▸ i.isLt) : ZMod q) * Δ i) +
+            ∑ i : Fin ℓ, (y[i.val]'(hy ▸ i.isLt) : ZMod q) * β i := by
+          rw [Finset.mul_sum, ← Finset.sum_add_distrib]
+          exact Finset.sum_congr rfl fun _ _ => by ring
+      _ = ∑ i : Fin ℓ, (y[i.val]'(hy ▸ i.isLt) : ZMod q) * β i := by
+          rw [hΔ0, mul_zero, zero_add]
+  · rfl
 
-private theorem ipfeSimCiphertext_real_eq_encryptWith (F : PrimeOrderGroupFamily) (d : F.Desc)
+private theorem ipfeValidPair_eq_true_iff {q ℓ : ℕ} {pair : MessagePair (List ℕ)} :
+    ipfeValidPair q ℓ pair = true ↔
+      pair.msg₀.length = ℓ ∧ pair.msg₁.length = ℓ ∧
+        (∀ xi ∈ pair.msg₀, xi < q) ∧ (∀ xi ∈ pair.msg₁, xi < q) := by
+  simp only [ipfeValidPair, Bool.and_eq_true, beq_iff_eq, List.all_eq_true, decide_eq_true_eq]
+  tauto
+
+private theorem ipfeEncryptWith_of_mem_support_setup (F : PrimeOrderGroupFamily) (d : F.Desc)
+    {ℓ n : ℕ} {s : List ℕ} {pair : MessagePair (List ℕ)} {r : ℕ}
+    (hs : s ∈ (ProbComp.eval (OracleComp.replicate ℓ (F.sampleNonzeroExp (n + ℓ) d))).support)
+    (hr : r ∈ (ProbComp.eval (F.sampleNonzeroExp n d)).support)
+    (hv : ipfeValidPair (F.order d) ℓ pair = true) (bit : Bool) :
+    ipfeEncryptWith F (ipfeMpkOf F d ℓ s) (pair.select bit) r =
+      some (ipfeEncryptRaw F (ipfeMpkOf F d ℓ s) (pair.select bit) r) := by
+  obtain ⟨h₀, h₁, hlt₀, hlt₁⟩ := ipfeValidPair_eq_true_iff.mp hv
+  have hsRep := (ProbComp.mem_support_replicate_iff _ _ _).mp hs
+  have hrb := F.mem_support_sampleNonzeroExp n d hr
+  have hnz := pkWords_ne_zero_of_natCast_ne_zero F d ℓ fun si hsi =>
+    F.natCast_ne_zero_of_mem_sampleNonzeroExp (n + ℓ) d (hsRep.2 si hsi)
+  exact (ipfeEncryptWith_eq_some_iff _ _ _ _ _).mpr ⟨by cases bit <;> assumption,
+    by simp [ipfeMpkOf, hsRep.1], by cases bit <;> assumption, hnz, hrb.1, hrb.2, rfl⟩
+
+private theorem ipfeSimCiphertext_real_eq_encryptRaw (F : PrimeOrderGroupFamily) (d : F.Desc)
     {ℓ : ℕ} {pair : MessagePair (List ℕ)} (h₀ : pair.msg₀.length = ℓ) (h₁ : pair.msg₁.length = ℓ)
     (a b : ZMod (F.order d)) (β : Fin ℓ → ZMod (F.order d)) (bit : Bool) :
     ipfeSimCiphertext F d (F.encode d (b • F.generator d)) (F.encode d ((a * b) • F.generator d))
         (ipfeDelta (F.order d) pair) (List.ofFn fun i => (β i).val) (pair.select bit) =
-      ipfeEncryptWith F
+      ipfeEncryptRaw F
         (ipfeMpkOf F d ℓ
           (List.ofFn fun i => (a * ipfeDeltaFin (q := F.order d) pair h₀ h₁ i + β i).val))
         (pair.select bit) b.val := by
   have hsel : (pair.select bit).length = ℓ := by cases bit <;> simp [h₀, h₁]
-  unfold ipfeSimCiphertext ipfeEncryptWith ipfeMpkOf
-  congr 1
-  · simp [F.smul_encode]
-  · refine List.ext_getElem (by simp [length_ipfeDelta h₀ h₁, hsel]) fun i hi₁ _ => ?_
-    have hi : i < ℓ := by simpa [length_ipfeDelta h₀ h₁, hsel] using hi₁
-    simp only [List.getElem_map, List.getElem_zip, List.getElem_ofFn, F.smul_encode, F.add_encode,
-      smul_smul, ← add_smul, ZMod.natCast_zmod_val, ipfeDelta_getElem_cast h₀ h₁ hi]
-    congr 2
-    ring
+  refine congrArg₂ IPFECiphertext.mk (by simp [ipfeMpkOf, F.smul_encode])
+    (List.ext_getElem (by simp [ipfeMpkOf, length_ipfeDelta h₀ h₁, hsel]) fun i hi₁ _ => by
+      simpa only [ipfeMpkOf, List.getElem_map, List.getElem_zip, List.getElem_ofFn, F.smul_encode,
+        F.add_encode, smul_smul, ← add_smul, ZMod.natCast_zmod_val, ipfeDelta_getElem_cast h₀ h₁
+          (by simpa [length_ipfeDelta h₀ h₁, hsel] using hi₁)] using
+        congrArg (F.encode d <| · • F.generator d) (by ring))
 
 private theorem ipfeSimCiphertext_random_shift (F : PrimeOrderGroupFamily) (d : F.Desc) {ℓ : ℕ}
     {pair : MessagePair (List ℕ)} (h₀ : pair.msg₀.length = ℓ) (h₁ : pair.msg₁.length = ℓ)
@@ -891,26 +1098,25 @@ theorem ddhRandomGame_ipfeToDDHDistinguisher_false_eq_true (F : PrimeOrderGroupF
   relabel_uniform ← (Equiv.addRight (1 : ZMod (F.order d))) with c
   peel_binds commit
   rcases commit with ⟨pair, st₀⟩
-  by_cases hv : ipfeValidPair (ℓ n) pair = true
-  · have hlen := Bool.and_eq_true_iff.mp hv
+  by_cases hv : ipfeValidPair (F.order d) (ℓ n) pair = true
+  · obtain ⟨h₀, h₁, _, _⟩ := ipfeValidPair_eq_true_iff.mp hv
     simp only [hv, ↓reduceIte, MessagePair.select_false, MessagePair.select_true]
     peel_binds beta st₁
     exact congrArg (fun ct => ProbComp.eval ((A.guess n st₁ (encIPFECiphertext ct)).run _))
-      (ipfeSimCiphertext_random_shift F d (of_decide_eq_true hlen.1) (of_decide_eq_true hlen.2)
-        b c beta (length_of_mem_support_replicate beta_mem))
+      (ipfeSimCiphertext_random_shift F d h₀ h₁ b c beta (length_of_mem_support_replicate beta_mem))
   · simp only [hv, Bool.false_eq_true, ↓reduceIte]
 
 private noncomputable def ipfeSelectiveOn (F : PrimeOrderGroupFamily) (d : F.Desc) (ℓ : ℕ)
     (A : SelectiveFEAdversaryOf (List ℕ)) (bit : Bool) (n : ℕ) : Game :=
   ProbComp.eval do
     let (pair, st₀) ← A.commit n
-    if ipfeValidPair ℓ pair then
+    if ipfeValidPair (F.order d) ℓ pair then
       let (mpk, msk) ← ipfeSetup F d ℓ n
-      let skNull := encIPFESk (ipfeKeyGen F d msk (List.replicate ℓ 0))
+      let skNull := (ipfeKeyGen F d msk (List.replicate ℓ 0)).elim [] encIPFESk
       let oracle := ipfeSelectiveKeyOracle F d ℓ msk.skExps pair
       let st₁ ← (A.preQuery n st₀ (encIPFEMpk F mpk) skNull).run oracle
-      let ct ← ipfeEncrypt F n mpk (pair.select bit)
-      (A.guess n st₁ (encIPFECiphertext ct)).run oracle
+      let ct? ← ipfeEncrypt F n mpk (pair.select bit)
+      (A.guess n st₁ (ct?.elim [] encIPFECiphertext)).run oracle
     else
       return false
 
@@ -918,56 +1124,76 @@ private noncomputable def ipfeRealBody (F : PrimeOrderGroupFamily) (d : F.Desc) 
     (A : SelectiveFEAdversaryOf (List ℕ)) (bit : Bool) (n : ℕ)
     (pair : MessagePair (List ℕ)) (st₀ : A.State₀) (sList : List ℕ) (r : ℕ) : Game :=
   let mpk := ipfeMpkOf F d ℓ sList
-  let skNull := encIPFESk (ipfeKeyGen F d ⟨ℓ, sList⟩ (List.replicate ℓ 0))
+  let skNull := (ipfeKeyGen F d ⟨ℓ, sList⟩ (List.replicate ℓ 0)).elim [] encIPFESk
   let oracle := ipfeSelectiveKeyOracle F d ℓ sList pair
   (ProbComp.eval ((A.preQuery n st₀ (encIPFEMpk F mpk) skNull).run oracle)).bind fun st₁ =>
     ProbComp.eval ((A.guess n st₁ (encIPFECiphertext
-      (ipfeEncryptWith F mpk (pair.select bit) r))).run oracle)
+      (ipfeEncryptRaw F mpk (pair.select bit) r))).run oracle)
 
 private noncomputable def ipfeSelectiveIdealOn (F : PrimeOrderGroupFamily) (d : F.Desc) (ℓ : ℕ)
     (A : SelectiveFEAdversaryOf (List ℕ)) (bit : Bool) (n : ℕ) : Game :=
   (ProbComp.eval (A.commit n)).bind fun ⟨pair, st₀⟩ =>
-    if ipfeValidPair ℓ pair then
+    if ipfeValidPair (F.order d) ℓ pair then
       (PMF.uniformOfFintype (Fin ℓ → ZMod (F.order d))).bind fun s =>
         (PMF.uniformOfFintype (ZMod (F.order d))).bind fun r =>
           ipfeRealBody F d ℓ A bit n pair st₀ (List.ofFn fun i => (s i).val) r.val
     else
       PMF.pure false
 
-private theorem ipfeEncryptWith_natCast_val (F : PrimeOrderGroupFamily) (d : F.Desc) (ℓ : ℕ)
+private theorem ipfeEncryptRaw_natCast_val (F : PrimeOrderGroupFamily) (d : F.Desc) (ℓ : ℕ)
     (sList x : List ℕ) (r : ℕ) :
-    ipfeEncryptWith F (ipfeMpkOf F d ℓ sList) x r =
-      ipfeEncryptWith F (ipfeMpkOf F d ℓ sList) x (r : ZMod (F.order d)).val := by
-  simp only [ipfeEncryptWith, ipfeMpkOf, List.zip_map_left, List.map_map, Function.comp_def,
+    ipfeEncryptRaw F (ipfeMpkOf F d ℓ sList) x r =
+      ipfeEncryptRaw F (ipfeMpkOf F d ℓ sList) x (r : ZMod (F.order d)).val := by
+  simp only [ipfeEncryptRaw, ipfeMpkOf, List.zip_map_left, List.map_map, Function.comp_def,
     Prod.map_fst, Prod.map_snd, id_eq, F.smul_encode, ZMod.natCast_zmod_val]
+
+private theorem closeTo_replicate_sampleNonzeroExp_uniform (F : PrimeOrderGroupFamily)
+    (n ℓ : ℕ) (d : F.Desc) :
+    CloseTo (ProbComp.eval (OracleComp.replicate ℓ (F.sampleNonzeroExp (n + ℓ) d)))
+      ((PMF.uniformOfFintype (Fin ℓ → ZMod (F.order d))).map fun σ =>
+        List.ofFn fun j => (σ j).val)
+      (((ℓ : ℝ≥0) * (F.order d : ℝ≥0)⁻¹ + 1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
+  refine CloseTo.mono (by
+    convert ((F.closeTo_replicateFin_sampleNonzeroExp (n + ℓ) d ℓ).symm).map
+      (fun σ => List.ofFn fun j => (σ j).val) using 1
+    rw [← OracleComp.map_ofFn_replicateFin, ProbComp.eval_map, PMF.map_comp]
+    exact (PMF.map_congr_on_support _ _ _ fun v hv => List.ext_getElem (by simp) fun i hi _ => by
+      simp only [Function.comp_apply, List.getElem_ofFn, ZMod.val_natCast, Nat.mod_eq_of_lt
+        (F.mem_support_sampleNonzeroExp (n + ℓ) d
+          ((ProbComp.mem_support_replicateFin_iff _ _ _).mp hv ⟨i, by simpa using hi⟩)).2]).symm)
+    (ENNReal.coe_le_coe.mpr <| by
+      rw [mul_add, mul_one_div, add_comm n ℓ, pow_add, ← div_div]
+      exact add_le_add le_rfl (div_le_div_of_nonneg_right ((div_le_one (by positivity)).mpr
+        (by exact_mod_cast (Nat.lt_two_pow_self (n := ℓ)).le)) (by positivity)))
 
 private theorem advantage_ipfeSelective_ideal_le (F : PrimeOrderGroupFamily) (d : F.Desc) (ℓ : ℕ)
     (A : SelectiveFEAdversaryOf (List ℕ)) (bit : Bool) (n : ℕ) :
     Game.advantage (ipfeSelectiveOn F d ℓ A bit n) (ipfeSelectiveIdealOn F d ℓ A bit n) ≤
-      2 / 2 ^ n := by
+      2 / 2 ^ n + ((ℓ + 1 : ℕ) : ℝ≥0) * (F.order d : ℝ≥0)⁻¹ := by
   simp only [ipfeSelectiveOn, ipfeSelectiveIdealOn, ipfeSetup, ipfeEncrypt, bind_assoc, pure_bind,
     ProbComp.eval_bind, apply_ite ProbComp.eval, ProbComp.eval_pure]
-  peel_binds commit
-  rcases commit with ⟨pair, st₀⟩
-  by_cases hv : ipfeValidPair ℓ pair = true
-  · simp only [hv, ↓reduceIte]
-    let kReal (sList : List ℕ) : Game :=
-      (ProbComp.eval (F.sampleExp n d)).bind fun r => ipfeRealBody F d ℓ A bit n pair st₀ sList r
-    refine (congrArg (Game.advantage · _) (?_ : _ =
-      (ProbComp.eval (OracleComp.replicate ℓ (F.sampleExp (n + ℓ) d))).bind kReal)).trans_le ?_
-    · peel_binds sList
-      dsimp only [kReal, ipfeRealBody]
-      pmf_swap
-    · game_trans [(PMF.uniformOfFintype (Fin ℓ → ZMod (F.order d))).bind
-        fun s => kReal (List.ofFn fun i => (s i).val)]
-      · simpa only [PMF.bind_map, Function.comp_def] using
-          Game.advantage_bind_le_of_closeTo (F.closeTo_replicate_sampleExp n ℓ d) kReal
-      · peel_binds s
-        simpa only [kReal, ipfeRealBody, ipfeEncryptWith_natCast_val, ZMod.natCast_zmod_val] using
-          F.advantage_bind_sampleExp_le n d fun r : ZMod (F.order d) =>
-            ipfeRealBody F d ℓ A bit n pair st₀ (List.ofFn fun i => (s i).val) r.val
-      · rw [← add_div, one_add_one_eq_two]
-  · simp [hv]
+  refine Game.advantage_bind_le_nnreal _ _ _ fun ⟨pair, st₀⟩ => ?_
+  cases hv : ipfeValidPair (F.order d) ℓ pair with
+  | false => simp
+  | true =>
+    let kReal s := (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun r =>
+      ipfeRealBody F d ℓ A bit n pair st₀ s r
+    simp only [↓reduceIte]
+    refine (congrArg (Game.advantage · _) (PMF.bind_congr_on_support _ _ _ fun s hs =>
+      (PMF.bind_comm _ _ _).trans <| PMF.bind_congr_on_support _ _ _ fun r hr => by
+        rw [ipfeEncryptWith_of_mem_support_setup F d hs hr hv bit]
+        rfl : _ = (ProbComp.eval (OracleComp.replicate ℓ
+          (F.sampleNonzeroExp (n + ℓ) d))).bind kReal)).trans_le ?_
+    game_trans [(PMF.uniformOfFintype (Fin ℓ → ZMod (F.order d))).bind
+      fun s => kReal (List.ofFn fun i => (s i).val)]
+    · simpa only [PMF.bind_map, Function.comp_def] using Game.advantage_bind_le_of_closeTo
+        (closeTo_replicate_sampleNonzeroExp_uniform F n ℓ d) kReal
+    · peel_binds s
+      simpa only [kReal, ipfeRealBody, ipfeEncryptRaw_natCast_val, ZMod.natCast_zmod_val] using
+        F.advantage_bind_sampleNonzeroExp_le n d fun r : ZMod (F.order d) =>
+          ipfeRealBody F d ℓ A bit n pair st₀ (List.ofFn fun i => (s i).val) r.val
+    · rw [Nat.cast_add, Nat.cast_one]
+      exact le_of_eq (by ring)
 
 private theorem dotProductNat_replicate_zero (q ℓ : ℕ) (v : List ℕ) :
     PrimeOrderGroupFamily.dotProductNat q (List.replicate ℓ 0) v = 0 := by
@@ -984,24 +1210,21 @@ private theorem ipfeSimBody_real_eq_realBody (F : PrimeOrderGroupFamily) (d : F.
         ((a * b) • F.generator d) pair st₀ (List.ofFn fun i => (β i).val)) =
       ipfeRealBody F d ℓ A bit n pair st₀
         (List.ofFn fun i => (a * ipfeDeltaFin (q := F.order d) pair h₀ h₁ i + β i).val) b.val := by
-  have horacle : ipfeSimKeyOracle F ⟨n, d, ℓ, pair, List.ofFn fun i => (β i).val⟩ =
-      ipfeSelectiveKeyOracle F d ℓ
-        (List.ofFn fun i => (a * ipfeDeltaFin (q := F.order d) pair h₀ h₁ i + β i).val) pair := by
-    funext req
-    unfold ipfeSimKeyOracle ipfeSelectiveKeyOracle
-    cases hdec : decodeIPFEVec ℓ req.2 with
-    | none => rfl
-    | some y =>
-      simp only [Option.elim_some]
-      split_ifs with hadm
-      · rw [ipfeKeyGen_shift_of_admissible F d h₀ h₁ a β
-          (decodeIPFEVec_eq_some_iff.mp hdec).2 (of_decide_eq_true hadm)]
-      · rfl
-  simp only [ipfeSimBody, ipfeRealBody, ProbComp.eval_bind,
-    ipfeSimMpk_eq_ipfeMpkOf F d h₀ h₁ a β,
-    ipfeSimCiphertext_real_eq_encryptWith F d h₀ h₁ a b β bit,
-    ← ipfeKeyGen_shift_of_admissible F d h₀ h₁ a β List.length_replicate
-      (by rw [dotProductNat_replicate_zero, dotProductNat_replicate_zero]), horacle]
+  simp only [ipfeSimBody, ipfeRealBody, ProbComp.eval_bind, ipfeSimMpk_eq_ipfeMpkOf F d h₀ h₁ a β,
+    ipfeSimCiphertext_real_eq_encryptRaw F d h₀ h₁ a b β bit,
+    ← ipfeKeyGen_shift_of_admissible F d h₀ h₁ a β (y := List.replicate ℓ 0)
+      (by rw [dotProductNat_replicate_zero, dotProductNat_replicate_zero]),
+    show ipfeSimKeyOracle F ⟨n, d, ℓ, pair, List.ofFn fun i => (β i).val⟩ =
+        ipfeSelectiveKeyOracle F d ℓ
+          (List.ofFn fun i => (a * ipfeDeltaFin (q := F.order d) pair h₀ h₁ i + β i).val) pair
+      from funext fun req => by
+        unfold ipfeSimKeyOracle ipfeSelectiveKeyOracle
+        cases decodeIPFEVec (F.order d) ℓ req.2 with
+        | none => rfl
+        | some y =>
+          exact ite_congr rfl (fun hadm => congrArg (fun o => pure (o.elim [] encIPFESk))
+            (ipfeKeyGen_shift_of_admissible F d h₀ h₁ a β (of_decide_eq_true hadm)).symm)
+            fun _ => rfl]
 
 private theorem advantage_ddhReal_ipfeIdeal_le (F : PrimeOrderGroupFamily) (d : F.Desc) (ℓ : ℕ)
     (A : SelectiveFEAdversaryOf (List ℕ)) (bit : Bool) (n : ℕ) :
@@ -1013,33 +1236,27 @@ private theorem advantage_ddhReal_ipfeIdeal_le (F : PrimeOrderGroupFamily) (d : 
     ProbComp.eval_bind, apply_ite ProbComp.eval, ProbComp.eval_pure]
   peel_binds commit
   rcases commit with ⟨pair, st₀⟩
-  by_cases hv : ipfeValidPair ℓ pair = true
-  · obtain ⟨h₀, h₁⟩ : pair.msg₀.length = ℓ ∧ pair.msg₁.length = ℓ := by
-      simpa [ipfeValidPair] using hv
-    simp only [hv, ↓reduceIte]
-    let sim (a b : ZMod (F.order d)) (beta : List ℕ) : Game :=
-      ProbComp.eval (ipfeSimBody F ℓ A bit n d (a • F.generator d) (b • F.generator d)
-        ((a * b) • F.generator d) pair st₀ beta)
-    refine (congrArg (Game.advantage _) (?_ : _ =
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
-          (PMF.uniformOfFintype (Fin ℓ → ZMod (F.order d))).bind fun β =>
-            sim a b (List.ofFn fun i => (β i).val))).trans_le ?_
-    · symm
-      drop_uniform with a
-      peel_binds r
-      simp_rw [sim, ipfeSimBody_real_eq_realBody F d A bit n h₀ h₁ st₀ a r]
-      relabel_uniform (Equiv.addLeft fun i => a * ipfeDeltaFin (q := F.order d) pair h₀ h₁ i)
-    · peel_binds a b
-      simpa only [PMF.bind_map, Function.comp_def] using
-        Game.advantage_bind_le_of_closeTo (F.closeTo_replicate_sampleExp n ℓ d) (sim a b)
-  · simp [hv, PMF.bind_const]
+  cases hv : ipfeValidPair (F.order d) ℓ pair with
+  | false => simp [PMF.bind_const]
+  | true =>
+    obtain ⟨h₀, h₁, _, _⟩ := ipfeValidPair_eq_true_iff.mp hv
+    simp only [↓reduceIte]
+    rw [← PMF.bind_const (PMF.uniformOfFintype (ZMod (F.order d)))
+      ((PMF.uniformOfFintype (Fin ℓ → ZMod (F.order d))).bind _)]
+    peel_binds a
+    rw [PMF.bind_comm (PMF.uniformOfFintype (Fin ℓ → ZMod (F.order d)))]
+    peel_binds b
+    convert Game.advantage_bind_le_of_closeTo (F.closeTo_replicate_sampleExp n ℓ d) _ using 2
+    relabel_uniform ← (Equiv.addLeft fun i =>
+      a * ipfeDeltaFin (q := F.order d) pair h₀ h₁ i) with β
+    exact (ipfeSimBody_real_eq_realBody F d A bit n h₀ h₁ st₀ a b β).symm
 
 /-- **Concrete ABDP15 DDH-to-IPFE advantage bound**: for any group setup law `setup`, any
 dimension schedule `ℓ`, any selective adversary `A`, and every security parameter `n`, the
-selective IND-CPA advantage of `A` against strict-PPT DDH-IPFE is bounded by the sum of the DDH
-advantages of `ipfeToDDHDistinguisher ... false` and `ipfeToDDHDistinguisher ... true` plus the
-explicit `sampleExp` sampling slack `6 / 2 ^ n` (strictly `< 1` for all `n ≥ 3`). -/
+selective IND-CPA advantage of `A` against strict-PPT DDH-IPFE is bounded by the DDH advantages of
+`ipfeToDDHDistinguisher ... false` and `ipfeToDDHDistinguisher ... true`, the nonzero-exponent
+rejection term `4 * (ℓ n + 1)` times the DDH advantage of `ddhZeroDistinguisher`, and the explicit
+sampling slack `6 / 2 ^ n` (strictly `< 1` for all `n ≥ 3`). -/
 theorem advantage_ipfeSelectiveGame_le (F : PrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) (ℓ : ℕ → ℕ)
     (A : SelectiveFEAdversaryOf (List ℕ)) (n : ℕ) :
@@ -1051,18 +1268,26 @@ theorem advantage_ipfeSelectiveGame_le (F : PrimeOrderGroupFamily)
         Game.advantage
           (F.ddhRealGame setup (ipfeToDDHDistinguisher F ℓ A true) n)
           (F.ddhRandomGame setup (ipfeToDDHDistinguisher F ℓ A true) n) +
+        4 * ((ℓ n + 1 : ℕ) : ℝ≥0) *
+          Game.advantage
+            (F.ddhRealGame setup (PrimeOrderGroupFamily.ddhZeroDistinguisher F) n)
+            (F.ddhRandomGame setup (PrimeOrderGroupFamily.ddhZeroDistinguisher F) n) +
         6 / 2 ^ n := by
-  have hreal : ∀ bit : Bool,
-      Game.advantage (ipfeSelectiveGame F setup ℓ A bit n)
-        (F.ddhRealGame setup (ipfeToDDHDistinguisher F ℓ A bit) n) ≤ 3 / 2 ^ n := fun bit => by
-    simp only [ipfeSelectiveGame, PrimeOrderGroupFamily.ddhRealGame_eq, Game.withSetup,
-      PMF.monad_bind_eq_bind]
-    peel_binds d
-    change Game.advantage (ipfeSelectiveOn F d (ℓ n) A bit n)
-      (ProbComp.eval (ddhRealExperiment (F.order d) (F.generator d)
-        (ipfeToDDHDistinguisher F (fun _ => ℓ n) A bit n d))) ≤ _
-    game_trans using [advantage_ipfeSelective_ideal_le F d (ℓ n) A bit n,
-      advantage_ddhReal_ipfeIdeal_le F d (ℓ n) A bit n]
+  have hreal (bit : Bool) : Game.advantage (ipfeSelectiveGame F setup ℓ A bit n)
+      (F.ddhRealGame setup (ipfeToDDHDistinguisher F ℓ A bit) n) ≤
+      3 / 2 ^ n + ((ℓ n + 1 : ℕ) : ℝ≥0) * (2 * Game.advantage
+        (F.ddhRealGame setup F.ddhZeroDistinguisher n)
+        (F.ddhRandomGame setup F.ddhZeroDistinguisher n)) := by
+    rw [ipfeSelectiveGame, F.ddhRealGame_eq]
+    exact (F.advantage_bind_le_add_mul_expected_inv_order (setup n) (3 / 2 ^ n)
+      ((ℓ n + 1 : ℕ) : ℝ≥0) (fun d => ipfeSelectiveOn F d (ℓ n) A bit n)
+      (fun d => ProbComp.eval (ddhRealExperiment (F.order d) (F.generator d)
+        (ipfeToDDHDistinguisher F (fun _ => ℓ n) A bit n d)))
+      fun d _ => by
+        game_trans using [advantage_ipfeSelective_ideal_le F d (ℓ n) A bit n,
+          advantage_ddhReal_ipfeIdeal_le F d (ℓ n) A bit n]).trans
+      (add_le_add le_rfl (mul_le_mul_of_nonneg_left
+        (F.expected_inv_order_le_two_mul_advantage_ddh setup n) (by positivity)))
   game_trans using [hreal false, le_rfl,
     ddhRandomGame_ipfeToDDHDistinguisher_false_eq_true F setup ℓ A n, le_rfl, hreal true]
 
@@ -1076,6 +1301,7 @@ theorem DDH.ipfe_selectiveINDCPA {F : PrimeOrderGroupFamily} {setup : ℕ → PM
   intro A hA
   have h₀ := hDDH _ (isPPT_ipfeToDDHDistinguisher F hℓ hA false)
   have h₁ := hDDH _ (isPPT_ipfeToDDHDistinguisher F hℓ hA true)
+  have hz := hDDH _ (PrimeOrderGroupFamily.isPPT_ddhZeroDistinguisher F)
   negligible using fun n => advantage_ipfeSelectiveGame_le F setup ℓ A n
 
 
@@ -1171,52 +1397,63 @@ private theorem decodeIPFEPkHead_enc (F : PrimeOrderGroupFamily) (mpk : IPFEMpk 
   let d ← setup n
   ProbComp.eval do
     let (pair, st₀) ← A.commit n
-    if ipfeValidPair (ℓ n) pair then
+    if ipfeValidPair (F.order d) (ℓ n) pair then
       let (mpk, msk) ← ipfeSetup F d (ℓ n) n
       let leakedMpk := encProd (encIPFEMpk F) encIPFEMsk (mpk, msk)
-      let skNull := encIPFESk (ipfeKeyGen F d msk (List.replicate (ℓ n) 0))
+      let skNull := (ipfeKeyGen F d msk (List.replicate (ℓ n) 0)).elim [] encIPFESk
       let oracle := ipfeSelectiveKeyOracle F d (ℓ n) msk.skExps pair
       let st₁ ← (A.preQuery n st₀ leakedMpk skNull).run oracle
-      let ct ← ipfeEncrypt F n mpk (pair.select bit)
-      (A.guess n st₁ (encIPFECiphertext ct)).run oracle
+      let ct? ← ipfeEncrypt F n mpk (pair.select bit)
+      (A.guess n st₁ (ct?.elim [] encIPFECiphertext)).run oracle
     else
       return false
 
-/-- Selective adversary attacking `leakyIPFESelectiveGame` on `x₀ = [1, 2]`, `x₁ = [2, 0]`
-(`ℓ = 2`): queries the non-zero admissible key `y = [2, 1]` and uses the leaked `msk` to decrypt
-coordinate `[1, 0]`. -/
+private theorem wordSub_ipfeEncryptRaw_headD (F : PrimeOrderGroupFamily) (d : F.Desc) (ℓ : ℕ)
+    (s₀ : ℕ) (ss : List ℕ) (x₀ : ℕ) (xs : List ℕ) (r : ℕ) :
+    let ct := ipfeEncryptRaw F (ipfeMpkOf F d ℓ (s₀ :: ss)) (x₀ :: xs) r
+    F.wordSub d (ct.cWords.headD []) (F.smul (d, s₀, ct.c0Word)) =
+      F.encode d ((x₀ : ZMod (F.order d)) • F.generator d) := by
+  simp only [ipfeEncryptRaw, ipfeMpkOf, List.map_cons, List.zip_cons_cons, List.headD_cons,
+    F.smul_encode, F.add_encode, F.wordSub_encode, smul_smul, ← add_smul, ← sub_smul]
+  congr 2
+  ring
+
+/-- Selective adversary attacking `leakyIPFESelectiveGame` on canonical `x₀ = [0, 1]`,
+`x₁ = [1, 0]` (`ℓ = 2`): queries the non-zero admissible key `y = [1, 1]` and uses the leaked
+`msk` to decrypt coordinate `[1, 0]`. -/
 noncomputable def leakyIPFEAdversary (F : PrimeOrderGroupFamily) (d : F.Desc) :
     SelectiveFEAdversaryOf (List ℕ) where
   State₀ := Unit
   encState₀ := encUnit
   State₁ := List Bool
   encState₁ := encBits
-  commit _ := pure (⟨[1, 2], [2, 0]⟩, ())
+  commit _ := pure (⟨[0, 1], [1, 0]⟩, ())
   preQuery _ _ leakedMpk _ := do
-    let _ ← ProbOracleComp.query ((), encList encNat [2, 1])
+    let _ ← ProbOracleComp.query ((), encList encNat [1, 1])
     return leakedMpk
   guess _ leakedMpk ctWord :=
-    let decWord :=
-      ipfeDecryptWord F d (ipfeKeyGen F d ⟨2, decodeIPFELeakedMskExps leakedMpk⟩ [1, 0])
-        (decodeIPFECt ctWord)
-    pure (decide (decWord = F.encode d ((2 : ZMod (F.order d)) • F.generator d)))
+    let ct := decodeIPFECt ctWord
+    let s₀ := (decodeIPFELeakedMskExps leakedMpk).headD 0
+    let decWord := F.wordSub d (ct.cWords.headD []) (F.smul (d, s₀, ct.c0Word))
+    pure (decide (decWord = F.encode d (F.generator d)))
 
 /-- Uniform strict (oracle) PPT certificate for `leakyIPFEAdversary F d` (input-reading,
 oracle-querying `SelectiveFEAdversaryOf.IsPPT (encList encNat)` witness). -/
 theorem isPPT_leakyIPFEAdversary (F : PrimeOrderGroupFamily) (d : F.Desc) :
     (leakyIPFEAdversary F d).IsPPT (encList encNat) where
   commit := by realize_ppt [leakyIPFEAdversary]
-  preQuery := isOraclePPTOn_constQuery_ignore (encList encNat [2, 1])
+  preQuery := isOraclePPTOn_constQuery_ignore (encList encNat [1, 1])
     (by fun_prop : ComputableInPolyTime (fun x : FESelectivePreInput Unit => x.mpk)
       (encFESelectivePreInput Unit encUnit) encBits)
   guess := by
     let encG := encFEGuessInput (List Bool) encBits
     have hdec : ComputableInPolyTime
         (fun x : FEGuessInput (List Bool) =>
-          ipfeDecryptWord F d (ipfeKeyGen F d ⟨2, decodeIPFELeakedMskExps x.state⟩ [1, 0])
-            (decodeIPFECt x.ct))
-        encG encBits := by fun_prop
-    have hcmp := hdec.decide_eq' (.const (F.encode d ((2 : ZMod (F.order d)) • F.generator d)))
+          let ct := decodeIPFECt x.ct
+          F.wordSub d (ct.cWords.headD [])
+            (F.smul (d, (decodeIPFELeakedMskExps x.state).headD 0, ct.c0Word)))
+        encG encBits := by realize_ppt
+    have hcmp := hdec.decide_eq' (.const (F.encode d (F.generator d)))
     exact (hcmp.isOraclePPTOn (Operation := Unit)).congr fun _ _ _ _ => rfl
 
 /-- **Negative attack witness for broken (key-leaking) IPFE**: on any prime-order group `d`,
@@ -1227,40 +1464,18 @@ theorem leakyIPFE_selective_advantage_eq_one (F : PrimeOrderGroupFamily) (d : F.
         (leakyIPFEAdversary F d) false n)
       (leakyIPFESelectiveGame F (fun _ => PMF.pure d) (fun _ => 2)
         (leakyIPFEAdversary F d) true n) = 1 := by
-  have h12 : F.generator d ≠ ((2 : ZMod (F.order d)) • F.generator d) := by
-    intro h
-    have h12' : (1 : ZMod (F.order d)) = 2 := F.smul_generator_injective d (by simpa using h)
-    exact one_ne_zero (by linear_combination -h12' : (1 : ZMod (F.order d)) = 0)
-  have heval : ∀ bit : Bool,
-      leakyIPFESelectiveGame F (fun _ => PMF.pure d) (fun _ => 2)
-        (leakyIPFEAdversary F d) bit n = PMF.pure bit := by
-    intro bit
-    simp only [leakyIPFESelectiveGame, leakyIPFEAdversary, ipfeValidPair, ipfeSetup, ipfeEncrypt,
-      PMF.monad_bind_eq_bind, PMF.pure_bind, ProbComp.eval_bind, ProbComp.eval_pure,
-      List.length_cons, List.length_nil, decide_true, Bool.and_self, ↓reduceIte,
-      ProbOracleComp.run_bind, ProbOracleComp.run_query, ProbOracleComp.run_pure, bind_assoc,
-      pure_bind]
-    refine (Cslib.Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure bit)
-      fun s hs => ?_).trans (PMF.bind_const _ _)
-    refine (Cslib.Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure bit)
-      fun _ _ => ?_).trans (PMF.bind_const _ _)
-    refine (Cslib.Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure bit)
-      fun r _ => ?_).trans (PMF.bind_const _ _)
-    have hslen : s.length = 2 := length_of_mem_support_replicate hs
-    have hct := ipfeDecryptWord_ipfeEncryptWith F d hslen
-      (by cases bit <;> rfl : ((⟨[1, 2], [2, 0]⟩ : MessagePair _).select bit).length = 2)
-      (y := [1, 0]) rfl r
-    have hdot : (PrimeOrderGroupFamily.dotProductNat (F.order d) [1, 0]
-        ((⟨[1, 2], [2, 0]⟩ : MessagePair _).select bit) : ZMod (F.order d)) =
-        if bit then 2 else 1 := by
-      cases bit <;> simp [PrimeOrderGroupFamily.dotProductNat_cast]
-    simp only [decodeIPFELeakedMskExps_enc, decodeIPFECt_enc, hct, hdot,
-      (F.encode_injective d).eq_iff]
-    cases bit
-    · simp [h12]
-    · simp
-  rw [heval false, heval true]
-  simp [Game.succProbability]
+  have hval : ipfeValidPair (F.order d) 2 ⟨[0, 1], [1, 0]⟩ = true := by
+    simp [ipfeValidPair, (F.prime_order d).pos, (F.prime_order d).one_lt]
+  refine Game.advantage_eq_one_of_support Bool.false_ne_true ?_ ?_ <;>
+    (intro b hb
+     supp_cases hb [leakyIPFESelectiveGame, leakyIPFEAdversary, hval, ipfeSetup, ipfeEncrypt,
+       ProbOracleComp.run_bind, ProbOracleComp.run_query, ProbOracleComp.run_pure, bind_assoc,
+       pure_bind] with ⟨s, hs, _, _, r, hr, rfl⟩
+     rw [ipfeEncryptWith_of_mem_support_setup F d hs hr hval _]
+     rcases List.length_eq_two.mp (length_of_mem_support_replicate hs) with ⟨s₀, s₁, rfl⟩
+     simp only [Option.elim_some, decodeIPFELeakedMskExps_enc, decodeIPFECt_enc, List.headD_cons,
+       MessagePair.select_false, MessagePair.select_true, wordSub_ipfeEncryptRaw_headD]
+     simp [(F.encode_injective d).eq_iff, (F.generator_ne_zero d).symm])
 
 private noncomputable def ipfeConstGroupTable (F : PrimeOrderGroupFamily) (d : F.Desc) :
     List (ℕ × List Bool) :=
@@ -1283,7 +1498,8 @@ noncomputable def ipfeConstGroupAdversary (F : PrimeOrderGroupFamily) (d : F.Des
     let found := (ipfeConstGroupTable F d).find? fun entry => entry.2 == pk₀
     return found.elim 0 Prod.fst
   guess _ s₀ ctWord :=
-    let decWord := ipfeDecryptWord F d (ipfeKeyGen F d ⟨1, [s₀]⟩ [1]) (decodeIPFECt ctWord)
+    let ct := decodeIPFECt ctWord
+    let decWord := F.wordSub d (ct.cWords.headD []) (F.smul (d, s₀, ct.c0Word))
     pure (decide (decWord = F.encode d (F.generator d)))
 
 /-- Uniform strict (oracle) PPT certificate for `ipfeConstGroupAdversary F d`. -/
@@ -1313,7 +1529,8 @@ theorem isPPT_ipfeConstGroupAdversary (F : PrimeOrderGroupFamily) (d : F.Desc) :
     let encG := encFEGuessInput ℕ encNat
     have hdec : ComputableInPolyTime
         (fun x : FEGuessInput ℕ =>
-          ipfeDecryptWord F d (ipfeKeyGen F d ⟨1, [x.state]⟩ [1]) (decodeIPFECt x.ct))
+          let ct := decodeIPFECt x.ct
+          F.wordSub d (ct.cWords.headD []) (F.smul (d, x.state, ct.c0Word)))
         encG encBits := by realize_ppt
     have hcmp := hdec.decide_eq' (.const (F.encode d (F.generator d)))
     exact (hcmp.isOraclePPTOn (Operation := Unit)).congr fun _ _ _ _ => rfl
@@ -1345,41 +1562,31 @@ theorem ipfeConstGroup_advantage_eq_one (F : PrimeOrderGroupFamily) (d : F.Desc)
         (ipfeConstGroupAdversary F d) false n)
       (ipfeSelectiveGame F (fun _ => PMF.pure d) (fun _ => 1)
         (ipfeConstGroupAdversary F d) true n) = 1 := by
-  have heval : ∀ bit : Bool,
-      ipfeSelectiveGame F (fun _ => PMF.pure d) (fun _ => 1)
-        (ipfeConstGroupAdversary F d) bit n = PMF.pure bit := by
-    intro bit
-    simp only [ipfeSelectiveGame, ipfeConstGroupAdversary, ipfeValidPair, ipfeSetup, ipfeEncrypt,
-      PMF.monad_bind_eq_bind, PMF.pure_bind, ProbComp.eval_bind, ProbComp.eval_pure,
-      List.length_cons, List.length_nil, decide_true, Bool.and_self, ↓reduceIte,
-      ProbOracleComp.run_bind, ProbOracleComp.run_query, ProbOracleComp.run_pure, bind_assoc,
-      pure_bind]
-    refine (Cslib.Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure bit)
-      fun s hs => ?_).trans (PMF.bind_const _ _)
-    refine (Cslib.Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure bit)
-      fun _ _ => ?_).trans (PMF.bind_const _ _)
-    refine (Cslib.Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure bit)
-      fun r _ => ?_).trans (PMF.bind_const _ _)
-    rcases List.length_eq_one_iff.mp (length_of_mem_support_replicate hs) with ⟨s₀, rfl⟩
-    rcases find_ipfeConstGroupTable_smul F d s₀ with ⟨s₀', w, hfind, hmpk_eq⟩
-    simp only [decodeIPFEPkHead_enc, decodeIPFECt_enc, ipfeMpkOf, List.map_cons, List.headD_cons]
-    change PMF.pure (decide (ipfeDecryptWord F d
-      (ipfeKeyGen F d ⟨1, [((ipfeConstGroupTable F d).find? fun entry =>
-        entry.2 == F.smul (d, s₀, F.encode d (F.generator d))).elim 0 Prod.fst]⟩ [1])
-      (ipfeEncryptWith F (ipfeMpkOf F d 1 [s₀]) ((⟨[0], [1]⟩ : MessagePair _).select bit) r) =
-      F.encode d (F.generator d))) = PMF.pure bit
-    rw [hfind, Option.elim_some, hmpk_eq]
-    have hct := ipfeDecryptWord_ipfeEncryptWith F d (ℓ := 1) (s := [s₀'])
-      (x := (⟨[0], [1]⟩ : MessagePair _).select bit) (y := [1]) rfl (by cases bit <;> rfl) rfl r
-    have hdot : (PrimeOrderGroupFamily.dotProductNat (F.order d) [1]
-        ((⟨[0], [1]⟩ : MessagePair _).select bit) : ZMod (F.order d)) = if bit then 1 else 0 := by
-      cases bit <;> simp [PrimeOrderGroupFamily.dotProductNat_cast]
-    simp only [hct, hdot, (F.encode_injective d).eq_iff]
-    cases bit
-    · simp [zero_smul, (F.generator_ne_zero d).symm]
-    · simp
-  rw [heval false, heval true]
-  simp [Game.succProbability]
+  have hval : ipfeValidPair (F.order d) 1 ⟨[0], [1]⟩ = true := by
+    simp [ipfeValidPair, (F.prime_order d).pos, (F.prime_order d).one_lt]
+  suffices h : ∀ bit : Bool, ∀ b ∈ (ipfeSelectiveGame F (fun _ => PMF.pure d) (fun _ => 1)
+      (ipfeConstGroupAdversary F d) bit n).support, b = bit from
+    Game.advantage_eq_one_of_support Bool.false_ne_true (h false) (h true)
+  intro bit b hb
+  supp_cases hb [ipfeSelectiveGame, ipfeConstGroupAdversary, hval, ipfeSetup, ipfeEncrypt,
+    ProbOracleComp.run_bind, ProbOracleComp.run_query, ProbOracleComp.run_pure, bind_assoc,
+    pure_bind] with ⟨s, hs, _, _, r, hr, rfl⟩
+  rw [ipfeEncryptWith_of_mem_support_setup F d hs hr hval bit]
+  rcases List.length_eq_one_iff.mp (length_of_mem_support_replicate hs) with ⟨s₀, rfl⟩
+  rcases find_ipfeConstGroupTable_smul F d s₀ with ⟨s₀', w, hfind, hmpk_eq⟩
+  simp only [Option.elim_some, decodeIPFEPkHead_enc, decodeIPFECt_enc, ipfeMpkOf,
+    List.map_cons, List.headD_cons]
+  change decide (
+    let ct := ipfeEncryptRaw F (ipfeMpkOf F d 1 [s₀])
+      ((⟨[0], [1]⟩ : MessagePair _).select bit) r
+    F.wordSub d (ct.cWords.headD [])
+      (F.smul (d, ((ipfeConstGroupTable F d).find? fun entry =>
+        entry.2 == F.smul (d, s₀, F.encode d (F.generator d))).elim 0 Prod.fst, ct.c0Word)) =
+    F.encode d (F.generator d)) = bit
+  rw [hfind, Option.elim_some, hmpk_eq]
+  cases bit <;> simp only [MessagePair.select_false, MessagePair.select_true,
+    wordSub_ipfeEncryptRaw_headD] <;>
+    simp [(F.encode_injective d).eq_iff, (F.generator_ne_zero d).symm]
 
 /-- **Direct refutation of `IPFESelectiveINDCPA` on a constant group**: `IPFESelectiveINDCPA`
 fails for any constant prime-order group setup `fun _ => PMF.pure d` at `ℓ = 1`. -/

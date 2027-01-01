@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.ShortestPaths.TransitiveReduction
-import CslibFrontier.Algorithms.TemporalNetworks.Dispatchability
-import CslibFrontier.Algorithms.TemporalNetworks.MinimalNetwork
+import CslibFrontier.Algorithms.ShortestPaths.DistancePotential
 
 /-!
 # The fewest constraints with the same schedules
@@ -25,13 +24,16 @@ network with a schedule has shortest distances, so the results on weighted graph
   every network with the same schedules contains its constraints
   (`isGreatest_linkMatrix_of_isFeasiblePotential_iff`).
 * In general, the fewest constraints are one for each time-point at a fixed distance from another
-  one, and one for each pair of linked classes (`isLeast_ncard_of_isFeasiblePotential_iff`).
+  one, and one for each pair of linked classes (`isLeast_ncard_of_isFeasiblePotential_iff`). The
+  networks with the fewest constraints are the cyclic expansions
+  (`isFeasiblePotential_iff_and_ncard_le_iff`).
 
 These networks need not be dispatchable. The smallest dispatchable networks are the subject of
 `CslibFrontier.Algorithms.TemporalNetworks.MinimalDispatchability`.
 
 There are finitely many time-points, and times lie in a nontrivial linearly ordered commutative
-group.
+group. A constraint `D i j` says `s j ≤ s i + D i j`. In [Sou2017] the inequality is
+`x i - x j ≤ c i j`, which is the same for `s = -x`.
 
 ## References
 
@@ -48,57 +50,7 @@ open Cslib.Algorithms.ShortestPaths
 variable {V G : Type*} [Finite V] [AddCommGroup G] [LinearOrder G] [IsOrderedAddMonoid G]
   {B D d : V → V → WithTop G}
 
-omit [Finite V] in
-/-- A schedule meets the shortest distances. -/
-private theorem isFeasiblePotential_iff_of_isShortestDistanceMatrix
-    (hd : IsShortestDistanceMatrix B d) {s : V → G} :
-    (distanceGraph B).IsFeasiblePotential (fun _ => True) s ↔
-      (distanceGraph d).IsFeasiblePotential (fun _ => True) s := by
-  refine ⟨fun hs => isFeasiblePotential_distanceGraph_iff.mpr fun i j => ?_, fun hs =>
-    isFeasiblePotential_distanceGraph_iff.mpr fun i j =>
-      (isFeasiblePotential_distanceGraph_iff.mp hs i j).trans (add_le_add_right (hd.le i j) _)⟩
-  cases h : d i j with
-  | top => simp
-  | coe w =>
-    obtain ⟨p, hp, rfl⟩ := hd.walk i j w h
-    exact_mod_cast hs.le_add_walkWeight hp
-
 variable [Nontrivial G]
-
-/-- Distances with the same schedules are the same. -/
-private theorem le_of_forall_isFeasiblePotential {e : V → V → WithTop G} (hd : IsDistanceMatrix d)
-    (he : IsDistanceMatrix e) (h : ∀ s, (distanceGraph d).IsFeasiblePotential (fun _ => True) s →
-      (distanceGraph e).IsFeasiblePotential (fun _ => True) s) (i j : V) : d i j ≤ e i j := by
-  classical
-  have := Fintype.ofFinite V
-  by_cases hij : i = j
-  · rw [hij, hd.self, he.self]
-  · exact le_of_forall_isFeasiblePotential_of_close_eq_inr (ks := Finset.univ.toList) (by simp)
-      (close_eq_inr_self hd.tri _) h hij
-
-/-- **Networks have the same schedules if and only if they have the same shortest distances.** This
-is for networks with a schedule: `D` has one, because it has shortest distances. -/
-theorem isFeasiblePotential_iff_iff_isShortestDistanceMatrix (hd : IsShortestDistanceMatrix D d) :
-    (∀ s, (distanceGraph B).IsFeasiblePotential (fun _ => True) s ↔
-      (distanceGraph D).IsFeasiblePotential (fun _ => True) s) ↔ IsShortestDistanceMatrix B d := by
-  refine ⟨fun h => ?_, fun h s => (isFeasiblePotential_iff_of_isShortestDistanceMatrix h).trans
-    (isFeasiblePotential_iff_of_isShortestDistanceMatrix hd).symm⟩
-  classical
-  have := Fintype.ofFinite V
-  obtain ⟨s, hs, -⟩ := exists_isFeasiblePotential_eqOn_of_close_eq_inr
-    (ks := Finset.univ.toList) (by simp) (close_eq_inr_self hd.tri _) (S := ∅) (t := 0) (by simp)
-  obtain ⟨e, he⟩ := exists_isShortestDistanceMatrix (isFeasiblePotential_distanceGraph_iff.mp
-    ((h s).mpr ((isFeasiblePotential_iff_of_isShortestDistanceMatrix hd).mpr hs)))
-  have h' : ∀ s, (distanceGraph e).IsFeasiblePotential (fun _ => True) s ↔
-      (distanceGraph d).IsFeasiblePotential (fun _ => True) s := fun s =>
-    (isFeasiblePotential_iff_of_isShortestDistanceMatrix he).symm.trans
-      ((h s).trans (isFeasiblePotential_iff_of_isShortestDistanceMatrix hd))
-  obtain rfl : e = d := funext₂ fun i j => le_antisymm
-    (le_of_forall_isFeasiblePotential he.toIsDistanceMatrix hd.toIsDistanceMatrix
-      (fun s => (h' s).mp) i j)
-    (le_of_forall_isFeasiblePotential hd.toIsDistanceMatrix he.toIsDistanceMatrix
-      (fun s => (h' s).mpr) i j)
-  exact he
 
 /-- **The smallest network is unique if no two time-points are at a fixed distance.** It consists of
 the links between the shortest distances `d` of `D`. Its entries are the greatest: every network
@@ -121,6 +73,20 @@ theorem isLeast_ncard_of_isFeasiblePotential_iff (hd : IsShortestDistanceMatrix 
   simpa only [isFeasiblePotential_iff_iff_isShortestDistanceMatrix hd] using
     isLeast_ncard_isShortestDistanceMatrix hd.toIsDistanceMatrix
 
+/-- **All smallest networks with the same schedules**: a network has the schedules of `D`, and the
+fewest constraints among all networks that do, if and only if it is a cyclic expansion for the
+shortest distances `d` of `D`. Its constraints are the shortest distances along one cycle through
+each class of time-points at fixed distances, and one for each pair of linked classes. -/
+theorem isFeasiblePotential_iff_and_ncard_le_iff (hd : IsShortestDistanceMatrix D d) :
+    ((∀ s, (distanceGraph B).IsFeasiblePotential (fun _ => True) s ↔
+        (distanceGraph D).IsFeasiblePotential (fun _ => True) s) ∧
+      ∀ B' : V → V → WithTop G, (∀ s, (distanceGraph B').IsFeasiblePotential (fun _ => True) s ↔
+          (distanceGraph D).IsFeasiblePotential (fun _ => True) s) →
+        {e : V × V | B e.1 e.2 ≠ ⊤}.ncard ≤ {e : V × V | B' e.1 e.2 ≠ ⊤}.ncard) ↔
+      IsCyclicExpansion hd.toIsDistanceMatrix B := by
+  simpa only [isFeasiblePotential_iff_iff_isShortestDistanceMatrix hd] using
+    isShortestDistanceMatrix_and_ncard_le_iff hd.toIsDistanceMatrix
+
 /-! ### Example -/
 
 section Example
@@ -137,6 +103,11 @@ private theorem isShortestDistanceMatrix_zero :
 private theorem atFixedDistance_zero (i j : Fin 3) :
     AtFixedDistance (fun _ _ => (0 : WithTop ℤ)) i j := by simp [AtFixedDistance]
 
+private theorem classLinks_zero :
+    classLinks isShortestDistanceMatrix_zero.toIsDistanceMatrix = ∅ :=
+  Set.eq_empty_of_forall_notMem fun _ ⟨i, j, hl, _⟩ =>
+    hl.not_atFixedDistance (atFixedDistance_zero i j)
+
 /-- Three constraints are enough for them, and fewer are not. -/
 private example : IsLeast ((fun B : Fin 3 → Fin 3 → WithTop ℤ =>
       {e : Fin 3 × Fin 3 | B e.1 e.2 ≠ ⊤}.ncard) ''
@@ -147,10 +118,27 @@ private example : IsLeast ((fun B : Fin 3 → Fin 3 → WithTop ℤ =>
     Set.eq_univ_of_forall fun i => by
       obtain ⟨j, hj⟩ := exists_ne i
       exact ⟨j, hj, atFixedDistance_zero i j⟩
-  have h₂ : classLinks isShortestDistanceMatrix_zero.toIsDistanceMatrix = ∅ :=
-    Set.eq_empty_of_forall_notMem fun _ ⟨i, j, hl, _⟩ =>
-      hl.not_atFixedDistance (atFixedDistance_zero i j)
-  rwa [h₁, h₂, Set.ncard_univ, Nat.card_fin, Set.ncard_empty] at h
+  rwa [h₁, classLinks_zero, Set.ncard_univ, Nat.card_fin, Set.ncard_empty] at h
+
+/-- The cycles in both directions are smallest networks, so there can be several. -/
+private example (k : Fin 3) (hk : k ≠ 0) :
+    IsCyclicExpansion isShortestDistanceMatrix_zero.toIsDistanceMatrix
+      fun i j => if i + k = j then (0 : WithTop ℤ) else ⊤ := by
+  let σ := Equiv.addRight k
+  have h : (∀ i j, ∃ n : Fin 3, (σ ^ n.val) i = j) ∧ ∀ i, σ i ≠ i := by
+    revert k
+    decide
+  refine ⟨fun i j hij => ite_eq_left (ite_ne_right_iff.mp hij).1, ⟨σ, fun i j =>
+    iff_of_true ?_ (atFixedDistance_zero i j), fun i j _ => ?_⟩, ?_⟩
+  · obtain ⟨n, hn⟩ := h.1 i j
+    exact ⟨n.val, by simpa using hn⟩
+  · simp only [ne_eq, ite_eq_right_iff, WithTop.zero_ne_top, imp_false, not_not]
+    exact ⟨fun hs => ⟨fun he => h.2 i (hs.trans he.symm), hs⟩, And.right⟩
+  · have h₂ : {e : Fin 3 × Fin 3 | (if e.1 + k = e.2 then (0 : WithTop ℤ) else ⊤) ≠ ⊤ ∧
+        ¬ AtFixedDistance (fun _ _ => (0 : WithTop ℤ)) e.1 e.2} = ∅ :=
+      Set.eq_empty_of_forall_notMem fun e he => he.2 (atFixedDistance_zero _ _)
+    rw [classLinks_zero, h₂]
+    exact Set.bijOn_empty _
 
 /-- Then the network of all links has no constraints, so `isGreatest_linkMatrix` needs its
 condition. -/

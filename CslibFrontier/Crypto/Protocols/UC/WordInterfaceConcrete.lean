@@ -11,10 +11,13 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Crypto.Game.AttackReplay
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
+import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete query-count and reply-length-cap security for UC `WordInterface`
@@ -60,6 +63,8 @@ reply-length caps `limit : ℕ → ℕ`, fixed `n`-party static corruption, pull
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.isQueryBounded_wordRunFrom`: external-query product budget `qM * qZ`
+  of `wordRunFrom`.
 * `Cslib.ProbOracleComp.runWith_encodeOracle_lowerWith`,
   `Cslib.ProbOracleComp.runWith_functionOracle_lowerWith`,
   `Cslib.ProbOracleComp.closeTo_runWith_lowerWith_of_inv`,
@@ -94,6 +99,35 @@ namespace Cslib
 
 open Cslib.Crypto Cslib.Probability
 open scoped ENNReal NNReal
+
+section QueryBudget
+
+namespace Crypto.Protocols.UC
+
+/-- Word-level execution multiplies external-query budgets: a machine making at most `qM` queries
+per activation, run by an environment making at most `qZ` queries, makes at most `qM * qZ`. -/
+theorem isQueryBounded_wordRunFrom {n : ℕ} {ιI : Type} {I : ιI → Type} {In Out AdvQ AdvR : Type}
+    (M : ℕ → Finset (Fin n) → Machine I (execSpec n In Out AdvQ AdvR))
+    (iI : WordInterface I) (party : WordPort (Fin n × In) (Option Out))
+    (adv : WordPort AdvQ AdvR) (codec : StateCodec M) (Z : Environment n In Out AdvQ AdvR)
+    (param : EnvParam → PPTParam n) (envParam : EnvParam → EnvParam) (e : EnvParam) {qM qZ : ℕ}
+    (hM : ∀ q s, (((M (param e).secParam (param e).corrupted).handle q).run s).IsQueryBounded qM)
+    (hZ : (Z (envParam e).secParam (envParam e).aux).IsQueryBounded qZ) (state : List Bool) :
+    (wordRunFrom M iI party adv codec Z param envParam e state).IsQueryBounded (qM * qZ) :=
+  ProbOracleComp.IsCostBounded.run_interpret (fun req st =>
+    (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      (WordInterface.isQueryBounded_lowerWith iI (param e).replyBound (hM _ _)))
+    (by
+      rw [Nat.mul_comm]
+      exact (WordInterface.isQueryBounded_lowerWith (WordInterface.exec party adv)
+        (envParam e).replyBound hZ).mul_of_le
+        (cost' := Sum.elim (fun _ : ℕ => 0)
+          fun _ : (WordInterface.exec party adv).Channel × List Bool => qM)
+        fun q => by cases q <;> simp) state
+
+end Crypto.Protocols.UC
+
+end QueryBudget
 
 section Truncation
 
@@ -773,31 +807,6 @@ private theorem sharpnessEnv_totalCallsBounded (L κ : ℕ) (aux : List Bool) :
   exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
     (OracleComp.IsCostBounded.query (Sum.inr ()))
 
-private theorem typedOracleGame_sharpnessEnv (L κ : ℕ) (aux : List Bool) :
-    typedOracleGame (fun _ => sharpnessOracle L) (fun _ => PMF.pure PUnit.unit) aux
-        (sharpnessEnv L) κ =
-      PMF.pure true := by
-  simp [typedOracleGame, sharpnessEnv, sharpnessOracle, ProbOracleComp.runWith_map,
-    ProbOracleComp.runWith_query]
-
-private theorem wordInterfaceLoweredGame_sharpnessEnv_eq_false (L : ℕ) {limit : ℕ}
-    (hlim : limit ≤ L) (κ : ℕ) (aux : List Bool) :
-    wordInterfaceLoweredGame (WordInterface.net sharpnessPort)
-        (fun _ => (WordInterface.net sharpnessPort).encodeOracle (sharpnessOracle L))
-        (fun _ => PMF.pure PUnit.unit) (fun _ => limit) aux (sharpnessEnv L) κ =
-      PMF.pure false := by
-  unfold wordInterfaceLoweredGame sharpnessEnv
-  simp only [PMF.pure_bind]
-  rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate_map, ProbOracleComp.simulate_query,
-    ProbOracleComp.runWith_map, runWith_encodeOracle_lowerQuery, truncOracle]
-  simp only [sharpnessOracle, WordInterface.net, sharpnessPort,
-    Turing.MultiTapeTM.encBits_apply, List.take_replicate, PMF.pure_map]
-  have hdec : Turing.MultiTapeTM.Decoder.bits.decode (List.replicate (min limit (L + 1)) true) =
-      List.replicate (min limit (L + 1)) true :=
-    Turing.MultiTapeTM.Decoder.bits.decode_enc _
-  have hne : min limit (L + 1) ≠ L + 1 := by omega
-  simp [hdec, hne]
-
 private theorem advantage_sharpnessEnv (L : ℕ) {limit : ℕ} (hlim : limit ≤ L)
     (κ : ℕ) (aux : List Bool) :
     Game.advantage
@@ -807,8 +816,19 @@ private theorem advantage_sharpnessEnv (L : ℕ) {limit : ℕ} (hlim : limit ≤
         (fun _ => (WordInterface.net sharpnessPort).encodeOracle (sharpnessOracle L))
         (fun _ => PMF.pure PUnit.unit) (fun _ => limit) aux (sharpnessEnv L) κ) =
       1 := by
-  rw [typedOracleGame_sharpnessEnv, wordInterfaceLoweredGame_sharpnessEnv_eq_false L hlim]
-  simp [Game.advantage, Game.succProbability, NNReal.nnDist_eq]
+  refine Game.advantage_eq_one_of_support Bool.false_ne_true.symm (fun b hb => ?_)
+    (fun b hb => ?_)
+  · supp_cases hb [typedOracleGame, sharpnessEnv, sharpnessOracle, ProbOracleComp.runWith_map,
+      ProbOracleComp.runWith_query]
+    simp
+  · supp_cases hb [wordInterfaceLoweredGame, sharpnessEnv, ProbOracleComp.lowerWith,
+      ProbOracleComp.simulate_map, ProbOracleComp.simulate_query, ProbOracleComp.runWith_map,
+      runWith_encodeOracle_lowerQuery, truncOracle, sharpnessOracle]
+    have hdec : Turing.MultiTapeTM.Decoder.bits.decode (List.replicate (min limit (L + 1)) true) =
+        List.replicate (min limit (L + 1)) true :=
+      Turing.MultiTapeTM.Decoder.bits.decode_enc _
+    simp [WordInterface.net, sharpnessPort, Turing.MultiTapeTM.encBits_apply, List.take_replicate,
+      hdec, show min limit (L + 1) ≠ L + 1 by omega]
 
 private theorem sharpnessOracle_reply_le (L : ℕ) (q : Unit) (s : PUnit)
     (x : List Bool × PUnit) (hx : x ∈ (sharpnessOracle L q s).support) :
@@ -892,49 +912,6 @@ private theorem sharpnessUcTest_ucWithinCalls (L κ : ℕ) (C : Finset (Fin 1)) 
   exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
     (OracleComp.IsCostBounded.query (Sum.inr (Sum.inr ())))
 
-private theorem sharpnessUc_bind_map {β : Type} (L κ : ℕ) (C : Finset (Fin 1))
-    (f : List Bool → β) :
-    ((execMachine (sharpnessUcProtocol L) sharpnessUcAdv κ C).init.eval.bind fun s =>
-      (execOracle (sharpnessUcProtocol L) sharpnessUcAdv κ C (.inr ()) s).map
-        (fun p => f p.1)) =
-      PMF.pure (f (List.replicate (L + 1) true)) := by
-  let s0 : (execMachine (sharpnessUcProtocol L) sharpnessUcAdv κ C).State :=
-    (PUnit.unit, PUnit.unit)
-  have hinit : (execMachine (sharpnessUcProtocol L) sharpnessUcAdv κ C).init.eval =
-      PMF.pure s0 := rfl
-  have hstep : ∀ s : (execMachine (sharpnessUcProtocol L) sharpnessUcAdv κ C).State,
-      execOracle (sharpnessUcProtocol L) sharpnessUcAdv κ C (.inr ()) s =
-        PMF.pure (List.replicate (L + 1) true, s) := fun ⟨⟨⟩, ⟨⟩⟩ => rfl
-  rw [hinit, PMF.pure_bind, hstep s0, PMF.pure_map]
-
-private theorem ucGame_sharpnessUcTest (L κ : ℕ) (C : Finset (Fin 1)) (aux : List Bool) :
-    ucGame (sharpnessUcProtocol L) sharpnessUcAdv (sharpnessUcTest L C aux) κ = PMF.pure true := by
-  rw [ucGame_eq_bind_execOracle]
-  simp only [sharpnessUcTest, queryAdv, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-    PMF.map_comp, Function.comp_def, Prod.map]
-  refine (sharpnessUc_bind_map L κ C (fun r => decide (r.length = L + 1))).trans ?_
-  simp
-
-private theorem ucWordGame_sharpnessUcTest_eq_false (L : ℕ) {limit : ℕ} (hlim : limit ≤ L) (κ : ℕ)
-    (C : Finset (Fin 1)) (aux : List Bool) :
-    ucWordGame (WordPort.party (n := 1) sharpnessBoolPort) sharpnessPort (fun _ => limit)
-      (sharpnessUcProtocol L) sharpnessUcAdv (sharpnessUcTest L C aux) κ = PMF.pure false := by
-  unfold ucWordGame sharpnessUcTest queryAdv
-  dsimp only
-  rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate_map, ProbOracleComp.simulate_query]
-  simp only [ProbOracleComp.runWith_map, runWith_encodeOracle_lowerQuery, truncOracle,
-    PMF.map_comp, Function.comp_def, Prod.map]
-  refine (sharpnessUc_bind_map L κ C (fun r => decide (((WordInterface.exec
-    (WordPort.party (n := 1) sharpnessBoolPort) sharpnessPort).decodeReply (.inr ())
-      (((WordInterface.exec (WordPort.party (n := 1) sharpnessBoolPort) sharpnessPort).reply
-        (.inr ()) r).take limit)).length = L + 1))).trans ?_
-  have hdec : Turing.MultiTapeTM.Decoder.bits.decode (List.replicate (min limit (L + 1)) true) =
-      List.replicate (min limit (L + 1)) true :=
-    Turing.MultiTapeTM.Decoder.bits.decode_enc _
-  have hne : min limit (L + 1) ≠ L + 1 := by omega
-  simp [WordInterface.exec, WordInterface.sum, WordInterface.net, sharpnessPort,
-    Turing.MultiTapeTM.encBits_apply, List.take_replicate, hdec, hne]
-
 private theorem advantage_uc_sharpnessEnv (L : ℕ) {limit : ℕ} (hlim : limit ≤ L) (κ : ℕ)
     (C : Finset (Fin 1)) (aux : List Bool) :
     Game.advantage
@@ -942,8 +919,24 @@ private theorem advantage_uc_sharpnessEnv (L : ℕ) {limit : ℕ} (hlim : limit 
       (ucWordGame (WordPort.party (n := 1) sharpnessBoolPort) sharpnessPort (fun _ => limit)
         (sharpnessUcProtocol L) sharpnessUcAdv (sharpnessUcTest L C aux) κ) =
       1 := by
-  rw [ucGame_sharpnessUcTest, ucWordGame_sharpnessUcTest_eq_false L hlim]
-  simp [Game.advantage, Game.succProbability, NNReal.nnDist_eq]
+  have hstep : ∀ s : (execMachine (sharpnessUcProtocol L) sharpnessUcAdv κ C).State,
+      Machine.closeEval
+        (((execMachine (sharpnessUcProtocol L) sharpnessUcAdv κ C).handle (.inr ())).run s) =
+        PMF.pure (List.replicate (L + 1) true, s) := fun ⟨⟨⟩, ⟨⟩⟩ => rfl
+  refine Game.advantage_eq_one_of_support Bool.false_ne_true.symm (fun b hb => ?_)
+    (fun b hb => ?_)
+  · supp_cases hb [ucGame_eq_bind_execOracle, execOracle, sharpnessUcTest, queryAdv,
+      ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, hstep]
+    simp
+  · supp_cases hb [ucWordGame, sharpnessUcTest, queryAdv, ProbOracleComp.lowerWith,
+      ProbOracleComp.simulate_map, ProbOracleComp.simulate_query, ProbOracleComp.runWith_map,
+      runWith_encodeOracle_lowerQuery, truncOracle, hstep]
+    have hdec : Turing.MultiTapeTM.Decoder.bits.decode (List.replicate (min limit (L + 1)) true) =
+        List.replicate (min limit (L + 1)) true :=
+      Turing.MultiTapeTM.Decoder.bits.decode_enc _
+    simp [WordInterface.exec, WordInterface.sum, WordInterface.net, sharpnessPort,
+      Turing.MultiTapeTM.encBits_apply, List.take_replicate, hdec,
+      show min limit (L + 1) ≠ L + 1 by omega]
 
 private theorem sharpnessUc_reply_le (L κ : ℕ) (C : Finset (Fin 1))
     (q : (Fin 1 × Unit) ⊕ Unit)

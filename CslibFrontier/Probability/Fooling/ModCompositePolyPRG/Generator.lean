@@ -279,7 +279,7 @@ theorem modulus_reduction_foolsPhase {m p m' : ℕ} [NeZero m] [NeZero p] [NeZer
       rw [Complex.star_def, ← AddChar.map_neg_eq_conj, ← AddChar.map_add_eq_mul, ← sub_eq_add_neg]
       congr 1
       simp only [iterAddDeriv_succ, Fin.cons_zero, Fin.cons_succ, fwdDiff, add_right_comm]
-    have hY0 : ∀ G ∈ ℱ 0, FoolsPhase Y (16 * lam) G := by
+    have hY0 : ∀ G ∈ ℱ 0, FoolsPhase Y ((4 : ℝ) ^ 2 * lam) G := by
       rintro _ ⟨k, hk, y, z, rfl⟩
       obtain rfl : k = d := by simpa using hk
       obtain ⟨c, R, hR, hReq⟩ := iterDeriv_eq_const_add_mul_modLowDegree hm hp hmp hP y z
@@ -300,11 +300,11 @@ theorem modulus_reduction_foolsPhase {m p m' : ℕ} [NeZero m] [NeZero p] [NeZer
         exact congrArg₂ (· - ·) (sum_congr rfl fun _ _ => by ring) rfl
       rw [hpull, norm_mul, AddChar.norm_apply, one_mul]
       exact (hY R hR).trans (by dsimp only [lam]; linarith [show (0 : ℝ) ≤ lam by positivity])
-    have hres := viola_iter_foolsPhase d ℱ hnorm hshift hderiv Y S hY0 hS _
+    have hres := viola_iter_foolsPhase 4 (by norm_num) d ℱ hnorm hshift hderiv Y S hY0 hS _
       ⟨0, by simp, Fin.elim0, 0, funext fun x => by rw [iterAddDeriv_zero, add_zero]⟩
     refine hres.mono (le_of_eq ?_)
     dsimp only [lam]
-    rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
+    rw [show (4 : ℝ) ^ 2 = 16 by norm_num, ← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
     have hexp : (((K + 4) * 2 ^ d : ℕ) : ℝ) * (1 / 2 : ℝ) ^ d = (K + 4 : ℕ) := by
       push_cast
       rw [mul_assoc, ← mul_pow]
@@ -546,7 +546,16 @@ theorem domain_reduction_foolsPhase {m p r : ℕ} [NeZero m] [NeZero p] [NeZero 
       omega
     have hFG : ∀ k, 1 ≤ k →
         levelL1 (fun x => ZMod.stdAddChar (P x)) k ≤ ((2 : ℝ) ^ (2 * m ^ 2 * d)) ^ k :=
-      fun k _ => levelOneNorm_modLowDegree_le hm hr (hp ▸ hrp) hP k
+      fun k _ => by
+        have hrm : (r : ℝ) ≤ m := by exact_mod_cast hrp.trans (hp ▸ Nat.minFac_le (by omega))
+        have hr1 : (1 : ℝ) ≤ r := by exact_mod_cast (by omega : 1 ≤ r)
+        have hratio : ((r : ℝ) - 1) / (m : ℝ) ≤ 1 :=
+          (div_le_one (by exact_mod_cast (by omega : 0 < m))).2 (by linarith)
+        refine (levelOneNorm_modLowDegree_le hP k).trans
+          (pow_le_pow_left₀ (mul_nonneg (div_nonneg (by linarith) (by positivity)) (by positivity))
+            ?_ k)
+        exact (mul_le_of_le_one_left (by positivity) hratio).trans
+          (pow_le_pow_right₀ (by norm_num) (Nat.mul_le_mul_right d (by omega)))
     have hnoise := smallBias_add_truncNoise_foolsPhase (p := p) (r := r) hrp (by positivity) hD hFG
     have hhyb := hybrid_truncMod_le (m := m) (p := p) (r := r) hp (by positivity) hX t D P hP
     have ht_le : (t : ℝ) * (1 / 2 : ℝ) ^ (K + 1 + Nat.clog 2 (t + 1)) ≤ (1 / 2 : ℝ) ^ (K + 1) := by

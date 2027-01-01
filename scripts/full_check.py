@@ -68,6 +68,10 @@ STEPS = (
          ('python3 -B scripts/check_reduction_witnesses.py --check-gap-ratchet --base "$BASE"',)),
     Step("Foundations layering ratchet",
          ('python3 -B scripts/check_foundations_layering.py --base "$BASE"',)),
+    Step("Single-definition standards vectors ratchet",
+         ('python3 -B scripts/check_single_def_vectors.py --base "$BASE"',)),
+    Step("Crypto game spelling ratchet",
+         ('python3 -B scripts/check_game_spelling.py --base "$BASE"',)),
     Step("Documentation pins", ("python3 -B scripts/check_docs.py --config-only",)),
     Step("Playground Lean declaration links",
          ("python3 -B -m unittest discover -s tools/playground -p 'test_*.py'",)),
@@ -100,7 +104,7 @@ STEPS = (
           "scripts/test_check_reduction_witnesses.py scripts/test_check_hardness_assumptions.py "
           "scripts/test_parallel_defs.py scripts/test_check_init_imports.py "
           "scripts/test_check_axioms.py scripts/test_barrel_gen.py scripts/test_run_linter.py "
-          "scripts/test_frontier_lint.py scripts/test_lint_style.py scripts/test_lean_outputs.py "
+          "scripts/test_frontier_lint.py scripts/test_frontier_cli.py scripts/test_lint_style.py scripts/test_lean_outputs.py "
           "scripts/test_tidy_usage.py scripts/test_check_sig_unchanged.py "
           "scripts/test_sig_fastlane.py")),
     Step("Test command-line tools",
@@ -157,6 +161,8 @@ CI_ONLY = {
         "advisory; never fails the job. Run `scripts/frontier_lint.py tactics --base REF` to see it",
     "High-fan-in module impact (advisory)":
         "advisory; never fails the job. Run `scripts/check_hub_impact.py --base REF` to see it",
+    "Semantic faithfulness notices (advisory)":
+        "advisory; never fails the job. Run `scripts/check_semantic_advisory.py --base REF` to see it",
     "lake lint (affected modules)":
         "pull requests only (#5163); local full_check runs whole-library `lake lint` above",
     "lake build (merge group, fail fast)":
@@ -190,6 +196,8 @@ CI_ONLY = {
         "main-targeting PRs only; restores the merge-group artifact for the checked-out base parent",
     "Recover a cold PR from the main publication":
         "optional GitHub Actions publication on a hosted PR after the remote cache missed",
+    "Recover a missed bump cache from the verified Actions publication":
+        "optional GitHub Actions publication after a matching bump bucket lookup missed",
     "Fail fast on total PR cache miss":
         "same-repo hosted PRs only; stops before an unintended cold build when all caches miss",
     "Prepare SigSnapshot refactor fast-lane":
@@ -219,6 +227,8 @@ CI_ONLY = {
         "advisory; reads the pull request event in `pr-notices`. Run `scripts/check_pr_names.py --pr N`",
     "Quality pass notice (advisory)":
         "advisory; reads the pull request event in `pr-notices`. Run `scripts/check_quality_pass.py --pr N`",
+    "Negative witness coverage (advisory)":
+        "advisory; never fails the job. Run `scripts/check_negative_witnesses.py --base REF --advisory` to see it",
     "PR title":
         "pull requests only; reads the pull request title through the GitHub API in `pr-notices`",
     "Unused private and pure-lemma imports (advisory)":
@@ -259,6 +269,11 @@ ADVISORY_STEPS = (
         ('python3 -B scripts/check_hub_impact.py --base "$BASE"',),
     ),
     AdvisoryStep(
+        "Semantic faithfulness notices",
+        "Semantic faithfulness notices (advisory)",
+        ('python3 -B scripts/check_semantic_advisory.py --base "$BASE"',),
+    ),
+    AdvisoryStep(
         "Parallel-definition notice",
         "Parallel-definition and duplicate-statement notices (advisory)",
         ('python3 -B scripts/parallel_defs.py --base "$BASE" --no-build-check',),
@@ -295,6 +310,11 @@ ADVISORY_STEPS = (
         ('python3 -B scripts/check_quality_pass.py --file "$PR_BODY" --base "$BASE"',),
         requires="pr_body",
         pr_commands=('python3 -B scripts/check_quality_pass.py --pr "$PR_NUMBER" --base "$BASE"',),
+    ),
+    AdvisoryStep(
+        "Negative witness coverage",
+        "Negative witness coverage (advisory)",
+        ('python3 -B scripts/check_negative_witnesses.py --base "$BASE" --advisory',),
     ),
 )
 

@@ -18,7 +18,7 @@ import CslibFrontier.Foundations.Data.Nat.Log
 
 Constructor publication and component labeling both scatter minima by
 sorting pairs of targets and candidates. The two sorts reuse the same
-workspace. The supplied program may overwrite the input.
+workspace. The original source rows remain available.
 The bounds cover execution on validated, scope-resolved rows. They exclude
 parsing, validation, scope resolution, program generation and storage, and
 expansion of the result graph into trees.
@@ -27,7 +27,7 @@ expansion of the result graph into trees.
 
 * `crewSolver` supplies `ClosedSolver.spec` and `ClosedSolver.of_principalDepth` on
   at most `224 * (n + 1)` processors by `crewWorkers_le`. At joint depth *D*, time is at most
-  `262344 * (D + 1) * clog₂(n + 2)²`, hence `O(D log² n)`.
+  `131368 * (D + 1) * clog₂(n + 2)²`, hence `O(D log² n)`.
 * `crewWorkspaceWords_le` and `crewWidth` give sufficient shared space and word
   width, respectively `O(n)` and `O(log n)`. With `341 * (n + 1)` shared words,
   `ClosedSolver.limit` bounds peak storage by `2133 * (n + 1)` words including registers.
@@ -108,7 +108,8 @@ private theorem crewKernels_limits (fit : crewWorkspaceWords n ≤ M)
   simp only [publicationLimit, crewAnchorSortLimit, Usage.le_iff]
   omega
 
-private theorem sortLive {slots : ℕ} (h : slots ≤ 8 * n) :
+/-- Any two-field publication sort within the proposal capacity fits the same live bound. -/
+theorem crewRecordLimit_space {slots : ℕ} (h : slots ≤ 8 * n) :
     (Cole.recordLimit slots 2 M 11 3).liveWords ≤ M + 1792 * (n + 1) := by
   have padded := padded_le h
   apply Cole.recordLimit_space
@@ -141,7 +142,7 @@ theorem crewWidth (n : ℕ) :
   width := (le_max_left _ _).trans width
   capacity := le_max_left _ _
   kernels := crewKernels fit width
-  spanFactor := 262344
+  spanFactor := 131368
   spaceFactor := 1792
   bounds d := by
     obtain ⟨pub, label⟩ := crewKernels_limits fit width
@@ -162,13 +163,20 @@ theorem crewWidth (n : ℕ) :
       omega
     have span := inferenceLimits_time n M d _ _ descTime scatterTime
     have desc : (crewAnchorSortLimit n M).liveWords ≤ M + 1792 * (n + 1) :=
-      sortLive (by omega)
+      crewRecordLimit_space (by omega)
     have scatter : (crewScatterLimit n M).liveWords ≤ M + 1792 * (n + 1) := by
       change max (Cole.recordLimit slots 2 M 11 3).liveWords (M + slots * 2) ≤ _
-      exact max_le (sortLive len) (by omega)
+      exact max_le (crewRecordLimit_space len) (by omega)
     have components : (crewComponentLimit n M).liveWords ≤ M + 1792 * (n + 1) := by
       rw [crewComponentLimit, labelingLimit, labelingLimitWithin_space]
       exact max_le (by omega) scatter
     exact ⟨used.1.trans span, used.2.2.trans (max_le (by omega) (max_le components desc))⟩
+
+/-- Scratch storage lies after the fixed source and compiler columns. -/
+theorem crewSolver_scratch (fit : crewWorkspaceWords n ≤ M)
+    (width : crewWordBound n M ≤ 2 ^ w) {a : Fin M}
+    (h : a ∈ (crewSolver fit width).kernels.scratch) : tableBase n ≤ a.val := by
+  dsimp only [crewSolver, crewKernels] at h
+  exact RoundLayout.crewKernels_scratch _ _ _ _ _ _ h
 
 end Cslib.LambdaCalculus.LocallyNameless.Stlc.IndexedTypeGraph

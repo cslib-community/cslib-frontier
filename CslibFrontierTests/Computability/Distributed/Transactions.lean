@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Distributed.Transactions.Basic
+meta import CslibFrontier.Computability.Distributed.Transactions.History
 import CslibFrontier.Foundations.Semantics.LTS.PartialStep
 
 /-! Concrete kernel-checked witnesses for `Cslib.Distributed.Transactions`:
@@ -21,17 +22,22 @@ import CslibFrontier.Foundations.Semantics.LTS.PartialStep
    intra-transaction `ReadYourOwnWrites` violations (both stale `.init` self-read and overwritten
    self-write) refuting `IsReadCommitted`, `IsSnapshotIsolation`, `IsSerializable`,
    `IsStrictSerializable`, and `IsS2PL` while remaining `WellFormed`.
-3. Concrete Serializable Snapshot Isolation (`SSI`) traces — including a strictly serial
+3. Concrete dangerous-structure-free Snapshot Isolation traces (including a strictly serial
    3-transaction chain with two consecutive direct `RWEdge`s that does not trigger
-   `HasDangerousStructure` — discharging item-level `IsSerializable` via
-   `ssi_implies_serializable`.
+   `HasDangerousStructure`) discharging item-level `IsSerializable` via
+   `IsSnapshotIsolation.isSerializable_of_not_hasDangerousStructure`.
 4. Concrete 2-shard, 3-transaction global-commit-coupled `DistributedTwoPCS2PL` trace with
    `LTS.foldlM_eq_some_iff_mTr`-verified `TwoPCReachable` snapshots, exercising
    `DistributedTwoPCS2PL.uniformAgreement`, `DistributedTwoPCS2PL.not_committed_of_vote_no`,
    `DistributedTwoPCS2PL.toIsS2PL`, `isStrictSerializable_of_globalCommitCoupledShardSS2PL`,
    `nonempty_distributedTwoPCS2PL_iff_isS2PL`, and a crash-resurrection / uncoupled-abort
-   boundary witness. -/
+   boundary witness.
+5. Equivalence and compiled runtime regression tests for `checkReadYourOwnWritesImpl` and
+   `checkReadYourOwnWrites_eq_checkReadYourOwnWritesImpl` across empty traces, missing prior
+   writes, repeated and overwritten self-writes, interleaved aborted or committed foreign writes,
+   and 700-event single-pass traces. -/
 set_option linter.privateModule false
+set_option linter.hashCommand false
 
 namespace CslibFrontierTests.Distributed.Transactions
 
@@ -232,7 +238,7 @@ example :
     fun hss => hnoRYOW hss.1,
     fun hs2pl => hnoRYOW hs2pl.read_own_write⟩
 
-/-! ### 3. Serializable Snapshot Isolation (`SSI`) traces -/
+/-! ### 3. Dangerous-structure-free Snapshot Isolation traces -/
 
 private def ssiHistory : TxnHistory (Fin 2) (Fin 2) ℕ where
   events :=
@@ -326,7 +332,7 @@ example :
       simpa using List.all_eq_true.mp honly (.read t₂ k₂ ver₂ v₂) (List.mem_of_getElem? hr₂)
     exact hne₁₂ (ht₁.trans ht₂.symm)
   exact ⟨hwf, ssiHistory_snapshotIsolation, hrw10, hnoDang,
-    ssi_implies_serializable hwf ssiHistory_snapshotIsolation hnoDang⟩
+    ssiHistory_snapshotIsolation.isSerializable_of_not_hasDangerousStructure hwf hnoDang⟩
 
 /-- Concurrent blind writes on the same key with overlapping execution intervals `[0, 2]` and
 `[1, 3]`: well-formed, yet rejected by `IsSnapshotIsolation` because `snap_le_event` pins
@@ -372,8 +378,8 @@ example :
 
 /-- Strictly serial 3-transaction trace (`0 ; 1 ; 2`) exhibiting two consecutive direct `RWEdge`s
 (`0 —rw→ 1 —rw→ 2`) with `commitPos 0 < commitPos 1 < commitPos 2`: excluded from
-`HasDangerousStructure` by the commit-order guard `c₃ < c₂`, so `ssi_implies_serializable`
-applies directly. -/
+`HasDangerousStructure` by the commit-order guard `c₃ < c₂`, so
+`IsSnapshotIsolation.isSerializable_of_not_hasDangerousStructure` applies directly. -/
 private def serialRWChainHistory : TxnHistory (Fin 3) (Fin 2) ℕ where
   events :=
     [ .read 0 0 .init 0,
@@ -495,7 +501,7 @@ example :
     rw [commitRank_of_commitPos hc₂, commitRank_of_commitPos hc₃] at hlt₂₃
     omega
   exact ⟨hwf, serialRWChain_snapshotIsolation, hrw01, hrw12, hnoDang,
-    ssi_implies_serializable hwf serialRWChain_snapshotIsolation hnoDang⟩
+    serialRWChain_snapshotIsolation.isSerializable_of_not_hasDangerousStructure hwf hnoDang⟩
 
 /-! ### 4. Global-commit-coupled `DistributedTwoPCS2PL` trace and interface boundary witnesses -/
 
@@ -783,5 +789,60 @@ example :
     (show (1 : Fin 2) ∉ (crashResurrectStateOf 0).alive by decide),
     (show (1 : Fin 2) ∈ (crashResurrectStateOf 1).alive by decide),
     ⟨8, rfl⟩, fun _ => rfl, rfl⟩
+
+/-! ### 5. Single-pass `checkReadYourOwnWritesImpl` equivalence and runtime regression tests -/
+
+example {T K V : Type*} [DecidableEq T] [DecidableEq K] [DecidableEq V]
+    (ev : List (TxnEvent T K V)) :
+    checkReadYourOwnWritesImpl ev = checkReadYourOwnWrites ev := by
+  rw [checkReadYourOwnWrites_eq_checkReadYourOwnWritesImpl]
+
+private def rywEdgeCasesPass : List (List (TxnEvent ℕ ℕ ℕ)) :=
+  [ [],
+    [.read 0 0 .init 42, .commit 0],
+    [.write 1 0 7, .commit 1, .read 0 0 (.written 1) 7, .commit 0],
+    [.read 0 0 .init 0, .write 0 0 5, .read 0 0 (.written 0) 5, .commit 0],
+    [.write 0 0 9, .write 0 0 9, .write 0 0 9, .read 0 0 (.written 0) 9, .commit 0],
+    [.write 0 0 1, .write 0 0 2, .write 0 0 3, .read 0 0 (.written 0) 3, .commit 0],
+    [.write 0 0 1, .write 0 0 2, .write 0 0 1, .read 0 0 (.written 0) 1, .commit 0],
+    [.write 0 0 10, .write 1 0 99, .abort 1, .read 0 0 (.written 0) 10, .commit 0],
+    [.write 0 0 10, .read 0 0 (.written 0) 10, .abort 0],
+    [.write 0 0 10, .write 0 1 20, .write 0 0 30, .read 0 1 (.written 0) 20,
+      .read 0 0 (.written 0) 30, .commit 0] ]
+
+private def rywEdgeCasesFail : List (List (TxnEvent ℕ ℕ ℕ)) :=
+  [ [.write 0 0 1, .read 0 0 .init 1, .commit 0],
+    [.write 0 0 1, .write 0 0 2, .read 0 0 (.written 0) 1, .commit 0],
+    [.write 0 0 1, .write 0 0 2, .write 0 0 1, .read 0 0 (.written 0) 2, .commit 0],
+    [.write 0 0 10, .write 1 0 99, .commit 1, .read 0 0 (.written 1) 99, .commit 0],
+    [.write 0 0 10, .read 0 0 .init 0, .abort 0],
+    [.write 0 0 1, .read 0 0 .init 0, .write 0 1 2, .read 0 1 (.written 0) 2, .commit 0] ]
+
+example :
+    rywEdgeCasesPass.all checkReadYourOwnWrites = true ∧
+    rywEdgeCasesFail.all (fun ev => !checkReadYourOwnWrites ev) = true := by
+  decide
+
+#guard rywEdgeCasesPass.all checkReadYourOwnWritesImpl
+#guard rywEdgeCasesFail.all (fun ev => !checkReadYourOwnWritesImpl ev)
+
+private def mkLargeRYWTrace (half : ℕ) : List (TxnEvent ℕ ℕ ℕ) :=
+  ((List.range half).map fun i => TxnEvent.write 0 0 i) ++
+    List.replicate half (TxnEvent.read 0 0 (.written 0) (half - 1))
+
+private def mkLargeStaleRYWTrace (half : ℕ) : List (TxnEvent ℕ ℕ ℕ) :=
+  ((List.range half).map fun i => TxnEvent.write 0 0 i) ++
+    List.replicate half (TxnEvent.read 0 0 (.written 0) 0)
+
+private def mkLargeMultiKeyRYWTrace (n : ℕ) : List (TxnEvent ℕ ℕ ℕ) :=
+  ((List.range n).flatMap fun i =>
+    [TxnEvent.write (i % 8) (i % 16) i, TxnEvent.read (i % 8) (i % 16) (.written (i % 8)) i])
+
+#guard checkReadYourOwnWrites (mkLargeRYWTrace 350) == true
+#guard checkReadYourOwnWritesImpl (mkLargeRYWTrace 350) == true
+#guard checkReadYourOwnWrites (mkLargeStaleRYWTrace 350) == false
+#guard checkReadYourOwnWritesImpl (mkLargeStaleRYWTrace 350) == false
+#guard checkReadYourOwnWrites (mkLargeMultiKeyRYWTrace 200) == true
+#guard checkReadYourOwnWritesImpl (mkLargeMultiKeyRYWTrace 200) == true
 
 end CslibFrontierTests.Distributed.Transactions

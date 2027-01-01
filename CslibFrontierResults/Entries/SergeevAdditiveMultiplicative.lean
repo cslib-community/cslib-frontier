@@ -22,13 +22,21 @@ register_result "sergeev-2013-lemma-1-additive-matrix" where
     Cslib.Circuits.Additive.exists_circuit_matrix_le_bound,
     Cslib.Circuits.Additive.exists_circuit_matrix_le
   ]
+  review := .recorded
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    Sergeev2013AdditiveMultiplicative (arXiv:1303.4177v1, \
+    https://igorssergeev.github.io/papers/1303.4177e.pdf, 4 pp., SHA-256 58b0aa108d9d, Lemma 1 pp. \
+    2-3). Verified activeSquare, matrixBound, exists_circuit_matrix_le_bound, and \
+    exists_circuit_matrix_le: all 6 points match."
   scope := "Unconditional over any additive commutative monoid G ([AddCommMonoid G]), using \
     Cslib.Circuits.Additive.signature ({0, +}) and Matrix.activeSquare A (entries within \
     horizontal distance Nat.log 2 m of a true entry in the same row, equivalent to Real.logb 2 m \
     for integer column distances when 1 ≤ m; [AddCommMonoid G] supplies 0 for all-zero rows on \
     total output wires, whereas Sergeev's p. 2 footnote 4 states a commutative semigroup (G, +) \
-    and exists_circuit_matrix_le_bound emits zero Op.zero gates whenever every row of A is \
-    nonzero). Proves both the explicit (s, p) gate bound \
+    and both exists_circuit_matrix_le_bound and exists_circuit_matrix_le certify in their theorem \
+    types that c.program.cost Additive.zeroCost = 0 whenever every row of A is nonzero). Proves \
+    both the explicit (s, p) gate bound \
     (n * 2 ^ s) / s + A.activeSquare / (2 * s) + m * p + (m ⌈/⌉ p) * 2 ^ s * (n ⌈/⌉ s) for all \
     0 < s ≤ Nat.log 2 m + 1 and 0 < p (exists_circuit_matrix_le_bound) and the asymptotic \
     A.activeSquare / (2 * Real.logb 2 m) + ε * ((m + n) ^ 2 / Real.logb 2 m) form for all 2 ≤ m \
@@ -48,6 +56,14 @@ register_result "sergeev-2013-theorem-1-zhegalkin-complexity" where
     Cslib.Circuits.Boolean.Zhegalkin.exists_circuit_of_andCost_le,
     Cslib.Circuits.Boolean.Zhegalkin.complexity_le_of_multiplicativeComplexity_le
   ]
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    Sergeev2013AdditiveMultiplicative (arXiv:1303.4177v1, \
+    https://igorssergeev.github.io/papers/1303.4177e.pdf, 4 pp., SHA-256 58b0aa108d9d, Theorem 1 \
+    upper bound pp. 1, 3). Verified Zhegalkin basis/complexity definitions and all 3 theorems in \
+    UpperBound.lean: all 6 points match (and strengthen the M = Omega(n) threshold to uniform M >= \
+    M_0 across all n, with asymptotic optimality properly excluded)."
   scope := "Proves the constructive upper bound of Theorem 1: constructs an acyclic straight-line \
     circuit over Cslib.Circuits.Boolean.Zhegalkin ({⊕, ∧, 1}) using no more conjunction gates \
     than the input circuit (c'.program.cost andCost ≤ c.program.cost andCost) and at most \

@@ -8,6 +8,7 @@ module
 -- upstream: candidate (Mathlib, `Mathlib/Probability/Distributions/Gaussian/Real.lean`)
 
 public import CslibFrontier.Init
+public import Mathlib.Analysis.SpecialFunctions.Gamma.Basic
 public import Mathlib.Probability.Distributions.Gaussian.Real
 import CslibFrontier.Foundations.MeasureTheory.Integral.CauchySchwarz
 import CslibFrontier.Foundations.Probability.Gaussian.Stein
@@ -53,6 +54,50 @@ public section
 open MeasureTheory Real Set Filter Topology
 open scoped NNReal
 
+open ProbabilityTheory in
+/-- The standard Gaussian density tends to zero at positive infinity. -/
+theorem Cslib.ForMathlib.ProbabilityTheory.tendsto_gaussianPDFReal_atTop :
+    Tendsto (gaussianPDFReal 0 1) atTop (𝓝 0) := by
+  have h : Tendsto (fun z : ℝ => -(1 / 2) * z ^ 2) atTop atBot :=
+    (tendsto_pow_atTop two_ne_zero).const_mul_atTop_of_neg (by norm_num)
+  have h' := (tendsto_exp_atBot.comp h).const_mul (√(2 * Real.pi))⁻¹
+  rw [mul_zero] at h'
+  refine h'.congr fun z => ?_
+  simp only [gaussianPDFReal_def, Function.comp_apply, NNReal.coe_one, mul_one, sub_zero]
+  rw [show -(1 / 2 : ℝ) * z ^ 2 = -z ^ 2 / 2 by ring]
+
+open ProbabilityTheory in
+/-- Exact even moments of the standard real Gaussian `N(0, 1)`:
+`∫ t, t ^ (2 * m) ∂(gaussianReal 0 1) = 2 ^ m * Γ(m + 1 / 2) / Γ(1 / 2)`. -/
+theorem Cslib.ForMathlib.ProbabilityTheory.gaussianReal_integral_pow_even (m : ℕ) :
+    ∫ t : ℝ, t ^ (2 * m) ∂(gaussianReal 0 1) =
+      (2 : ℝ) ^ m * Real.Gamma ((m : ℝ) + 1 / 2) / Real.Gamma (1 / 2) := by
+  have hG0 : Real.Gamma (1 / 2 : ℝ) ≠ 0 := (Real.Gamma_pos_of_pos (by norm_num)).ne'
+  induction m with
+  | zero =>
+    simp only [mul_zero, pow_zero, integral_const, probReal_univ, one_smul, Nat.cast_zero,
+      zero_add, one_mul, div_self hG0]
+  | succ m ih =>
+    have hstein := integral_sub_mul_eval_gaussianReal (μ := 0) (v := 1)
+      (Polynomial.X ^ (2 * m + 1))
+    simp only [sub_zero, Polynomial.eval_pow, Polynomial.eval_X, NNReal.coe_one, one_mul,
+      Polynomial.derivative_X_pow, Polynomial.eval_mul, Polynomial.eval_C,
+      integral_const_mul] at hstein
+    have hpow : (fun x : ℝ => x * x ^ (2 * m + 1)) = fun x => x ^ (2 * (m + 1)) := by
+      ext x
+      rw [show 2 * (m + 1) = 2 * m + 2 by omega]
+      ring
+    rw [hpow, show 2 * m + 1 - 1 = 2 * m by omega] at hstein
+    rw [hstein, ih]
+    have hpos : (m : ℝ) + 1 / 2 ≠ 0 := by positivity
+    have hsucc : ((m + 1 : ℕ) : ℝ) + 1 / 2 = ((m : ℝ) + 1 / 2) + 1 := by
+      push_cast
+      ring
+    rw [hsucc, Real.Gamma_add_one hpos]
+    push_cast
+    rw [pow_succ]
+    field_simp [hG0]
+
 namespace ProbabilityTheory
 
 /-- Differentiating `p t · exp (t ^ 2 / 2)`. -/
@@ -80,14 +125,6 @@ private theorem iteratedDeriv_three_exp_half_sq :
     fun t => by simpa using ((hasDerivAt_pow 2 t).const_add 1)]
   funext t; ring
 
-private theorem iteratedDeriv_four_exp_half_sq :
-    iteratedDeriv 4 (fun t => exp (t ^ 2 / 2)) =
-      fun t => (3 + 6 * t ^ 2 + t ^ 4) * exp (t ^ 2 / 2) := by
-  rw [iteratedDeriv_succ, iteratedDeriv_three_exp_half_sq,
-    deriv_mul_exp_half_sq (p' := fun t => 3 + 3 * t ^ 2) fun t => by
-      convert ((hasDerivAt_id' t).const_mul 3).add (hasDerivAt_pow 3 t) using 1; norm_num]
-  funext t; ring
-
 /-- The `n`th moment of the standard Gaussian is the `n`th derivative of its moment generating
 function `t ↦ exp (t ^ 2 / 2)` at `0`. -/
 theorem integral_pow_gaussianReal_eq_iteratedDeriv (n : ℕ) :
@@ -99,10 +136,10 @@ theorem integral_pow_gaussianReal_eq_iteratedDeriv (n : ℕ) :
 
 /-- The second moment of the standard Gaussian is `1`. -/
 theorem integral_sq_gaussianReal : ∫ x, x ^ 2 ∂gaussianReal 0 1 = 1 := by
-  have h := variance_id_gaussianReal (μ := 0) (v := 1)
-  rw [variance_of_integral_eq_zero (memLp_id_gaussianReal 2).aemeasurable
-    integral_id_gaussianReal] at h
-  simpa using h
+  have h := Cslib.ForMathlib.ProbabilityTheory.gaussianReal_integral_pow_even 1
+  have hG0 : Real.Gamma (1 / 2 : ℝ) ≠ 0 := (Real.Gamma_pos_of_pos (by norm_num)).ne'
+  rw [show (1 : ℕ) + 1 / 2 = (1 / 2 : ℝ) + 1 by norm_num, Real.Gamma_add_one (by norm_num)] at h
+  simpa [mul_one, pow_one] using h.trans (by field_simp [hG0])
 
 /-- The third moment of the standard Gaussian is `0`. -/
 theorem integral_pow_three_gaussianReal : ∫ x, x ^ 3 ∂gaussianReal 0 1 = 0 := by
@@ -110,7 +147,13 @@ theorem integral_pow_three_gaussianReal : ∫ x, x ^ 3 ∂gaussianReal 0 1 = 0 :
 
 /-- The fourth moment of the standard Gaussian is `3`. -/
 theorem integral_pow_four_gaussianReal : ∫ x, x ^ 4 ∂gaussianReal 0 1 = 3 := by
-  rw [integral_pow_gaussianReal_eq_iteratedDeriv, iteratedDeriv_four_exp_half_sq]; simp
+  have h := Cslib.ForMathlib.ProbabilityTheory.gaussianReal_integral_pow_even 2
+  have hG0 : Real.Gamma (1 / 2 : ℝ) ≠ 0 := (Real.Gamma_pos_of_pos (by norm_num)).ne'
+  rw [show (2 : ℕ) + 1 / 2 = ((1 / 2 : ℝ) + 1) + 1 by norm_num,
+    Real.Gamma_add_one (by norm_num), Real.Gamma_add_one (by norm_num)] at h
+  simpa using h.trans <| by
+    field_simp [hG0]
+    ring
 
 /-- The third absolute moment of the standard Gaussian is at most `2`: by Cauchy–Schwarz,
 `(E|z|³)² ≤ E[z²] E[z⁴] = 3`. (Its exact value is `2 √(2/π)`.) -/
@@ -132,16 +175,9 @@ theorem setIntegral_Ioi_id_gaussianReal (t : ℝ) :
   have hint : Integrable (fun z => z * gaussianPDFReal 0 1 z) := by
     simpa only [id, mul_comm] using (integrable_gaussianReal_iff_integrable_mul_gaussianPDFReal
       one_ne_zero).1 ((memLp_id_gaussianReal 1).integrable le_rfl)
-  -- TODO: use `tendsto_gaussianPDFReal_atTop` (Gaussian isoperimetric function branch) once it
-  -- lands.
   have hlim : Tendsto (fun z => -gaussianPDFReal 0 1 z) atTop (𝓝 0) := by
-    have h : Tendsto (fun z : ℝ => -(1 / 2) * z ^ 2) atTop atBot :=
-      (tendsto_pow_atTop two_ne_zero).const_mul_atTop_of_neg (by norm_num)
-    have h' := ((tendsto_exp_atBot.comp h).const_mul (√(2 * π))⁻¹).neg
-    rw [mul_zero, neg_zero] at h'
-    refine h'.congr fun z => ?_
-    simp only [gaussianPDFReal_def, Function.comp_apply, NNReal.coe_one, mul_one, sub_zero]
-    rw [show -(1 / 2 : ℝ) * z ^ 2 = -z ^ 2 / 2 by ring]
+    simpa only [neg_zero] using
+      Cslib.ForMathlib.ProbabilityTheory.tendsto_gaussianPDFReal_atTop.neg
   rw [← integral_indicator measurableSet_Ioi, integral_gaussianReal_eq_integral_smul one_ne_zero]
   have hind : (fun z => gaussianPDFReal 0 1 z • (Ioi t).indicator (fun z => z) z) =
       (Ioi t).indicator fun z => z * gaussianPDFReal 0 1 z := by

@@ -13,6 +13,7 @@ public import Mathlib.Probability.Distributions.Gaussian.Real
 public import Mathlib.RingTheory.Polynomial.Hermite.Basic
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRootSign
 import CslibFrontier.Foundations.Probability.Gaussian.Hermite
+import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Foundations.Probability.Gaussian.Stein
 import CslibFrontier.Foundations.RingTheory.Polynomial.Hermite
 import CslibFrontier.Tactic.NatDegree
@@ -1419,17 +1420,6 @@ private theorem integrable_and_integral_eval_eq_of_moment_eq {ν μ : Measure �
   rcases Nat.eq_zero_or_pos j with rfl | hpos
   · simp
   · rw [hmom j hpos (Nat.lt_succ_iff.mp (Finset.mem_range.mp hj))]
-
-private theorem gaussianReal_eq_map_affine (μ : ℝ) {v : NNReal} :
-    Measure.map (fun x : ℝ => Real.sqrt (v : ℝ) * x + μ) (gaussianReal 0 1) =
-      gaussianReal μ v := by
-  change Measure.map ((fun y : ℝ => y + μ) ∘ (fun x : ℝ => Real.sqrt (v : ℝ) * x))
-      (gaussianReal 0 1) = gaussianReal μ v
-  rw [← Measure.map_map (by fun_prop) (by fun_prop), gaussianReal_map_const_mul,
-    gaussianReal_map_add_const]
-  simp only [mul_zero, zero_add, mul_one]
-  congr 1
-  exact NNReal.eq (Real.sq_sqrt (NNReal.coe_nonneg v))
 
 private theorem integral_comp_affine_gaussianReal (μ : ℝ) {v : NNReal} (hv : v ≠ 0) (p : ℝ[X]) :
     ∫ x, (p.comp (C (Real.sqrt (v : ℝ))⁻¹ * (X - C μ))).eval x ∂gaussianReal μ v =

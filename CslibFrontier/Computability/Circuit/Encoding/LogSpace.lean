@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Balanced
+public import CslibFrontier.Computability.Circuit.Encoding.AppendFamily
 public import CslibFrontier.Computability.Circuit.Encoding.Basic
 public import CslibFrontier.Computability.Circuit.Formula
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
@@ -50,9 +51,9 @@ polynomially bounded size is logspace-uniform (`LinearSpaceCode.computableInLogS
 
 ## Main definitions
 
-* `Cslib.Circuits.Circuit.appendFamily`: bundle `k` shared-input circuits of `m` outputs into one
-  `k * m`-output circuit.
-* `Cslib.Circuits.Circuit.stepChain`: sequential composition of `t` indexed endomorphism circuits.
+* `Cslib.Circuits.Circuit.stepChain`: sequential composition of `t` indexed endomorphism circuits
+  (`Cslib.Circuits.Circuit.appendFamily` is re-exported from
+  `CslibFrontier.Computability.Circuit.Encoding.AppendFamily`).
 * `Cslib.Circuits.Circuit.GateOutputs`: predicate stating that every output wire is produced by a
   gate (no direct input-to-output pass-through).
 * `Cslib.Circuits.Circuit.LinearSpaceCodeOn`, `Cslib.Circuits.Circuit.LinearSpaceCode`:
@@ -60,9 +61,6 @@ polynomially bounded size is logspace-uniform (`LinearSpaceCode.computableInLogS
 
 ## Main results
 
-* `Cslib.Circuits.Circuit.block_eval_appendFamily`, `Cslib.Circuits.Circuit.size_appendFamily`,
-  `Cslib.Circuits.Circuit.size_appendFamily_uniform`,
-  `Cslib.Circuits.Circuit.depth_appendFamily_le`: semantics, size, and depth of `appendFamily`.
 * `Cslib.Circuits.Circuit.eval_stepChain_zero`, `Cslib.Circuits.Circuit.eval_stepChain_succ`,
   `Cslib.Circuits.Circuit.size_stepChain`, `Cslib.Circuits.Circuit.depth_stepChain_le`:
   semantics, size, and depth of `stepChain`.
@@ -81,6 +79,12 @@ polynomially bounded size is logspace-uniform (`LinearSpaceCode.computableInLogS
   `Cslib.Circuits.Circuit.flatten_unaryOpSlotChunks`,
   `Cslib.Circuits.Circuit.computableInLogSpace_encCircuit_of_unaryOp_slots`: logspace uniformity
   bridges to `Circuit.encCircuit`.
+
+## References
+
+* Builds on in-repo `Computability.Circuit.Encoding.FamilyLookup` (Vincent Liew) and
+  `Computability.Machines.Turing.MultiTape.Universal.InPlace`, `InSpace.NatSize`, `Tactic.EncLen`,
+  and `Tactic.Space` (Christian Reitwiessner, Samuel Schlesinger).
 -/
 
 public section
@@ -92,73 +96,11 @@ open Cslib.Complexity.CircuitValue
 
 namespace Circuit
 
-/-! ### Typed combinators: `appendFamily` and `stepChain` -/
+/-! ### Typed combinators: `stepChain` and `GateOutputs` -/
 
 section Combinators
 
 variable {σ : Signature} {U : Type*}
-
-/-- Bundle `k` shared-input circuits of `m` outputs each into a single `k * m`-output circuit. -/
-def appendFamily {n m : ℕ} : {k : ℕ} → (Fin k → Circuit σ n m) → Circuit σ n (k * m)
-  | 0, _ => wiring σ (fun i => Fin.elim0 (Fin.cast (Nat.zero_mul m) i))
-  | k + 1, cs =>
-    (wiring σ (Fin.cast (Nat.succ_mul k m))).comp
-      ((appendFamily (fun j => cs j.castSucc)).append (cs (Fin.last k)))
-
-/-- Block `j` of `appendFamily cs` evaluates to `(cs j).eval I x`. -/
-theorem block_eval_appendFamily (I : Interpretation σ U) {n m k : ℕ}
-    (cs : Fin k → Circuit σ n m) (x : Fin n → U) (j : Fin k) :
-    BitString.block ((appendFamily cs).eval I x) j = (cs j).eval I x := by
-  induction k with
-  | zero => exact j.elim0
-  | succ k ih =>
-    funext i
-    simp only [BitString.block_apply, appendFamily, eval_comp, eval_wiring, eval_append,
-      Function.comp_apply]
-    refine j.lastCases ?_ fun j' => ?_
-    · rw [show Fin.cast (Nat.succ_mul k m) (finProdFinEquiv (Fin.last k, i)) =
-          Fin.natAdd (k * m) i from Fin.ext (by simp [finProdFinEquiv, Nat.mul_comm, Nat.add_comm]),
-        Fin.append_right]
-    · rw [show Fin.cast (Nat.succ_mul k m) (finProdFinEquiv (j'.castSucc, i)) =
-          Fin.castAdd m (finProdFinEquiv (j', i)) from Fin.ext (by simp [finProdFinEquiv]),
-        Fin.append_left]
-      exact congrFun (ih (fun t => cs t.castSucc) j') i
-
-/-- The gate count of `appendFamily cs` is the sum of the component gate counts. -/
-theorem size_appendFamily {n m k : ℕ} (cs : Fin k → Circuit σ n m) :
-    (appendFamily cs).size = ∑ j : Fin k, (cs j).size := by
-  induction k with
-  | zero => simp [appendFamily]
-  | succ k ih =>
-    simp only [appendFamily, size_comp, size_wiring, size_append, add_zero,
-      ih (fun j => cs j.castSucc), Fin.sum_univ_castSucc]
-
-/-- When every component has size `s`, `appendFamily cs` has `k * s` gates. -/
-theorem size_appendFamily_uniform {n m k s : ℕ} (cs : Fin k → Circuit σ n m)
-    (hs : ∀ j, (cs j).size = s) : (appendFamily cs).size = k * s := by
-  simp [size_appendFamily, hs]
-
-/-- The depth of `appendFamily cs` is bounded by any uniform bound on its components. -/
-theorem depth_appendFamily_le {n m k D : ℕ} (cs : Fin k → Circuit σ n m)
-    (hD : ∀ j, (cs j).depth ≤ D) : (appendFamily cs).depth ≤ D :=
-  match k, cs, hD with
-  | 0, _, _ => by simp [appendFamily]
-  | k + 1, cs, hD => (depth_comp_le _ _).trans <| by
-      simpa [depth_wiring] using (depth_append_le _ _).trans
-        (max_le (depth_appendFamily_le (fun j => cs j.castSucc) fun j => hD j.castSucc)
-          (hD (Fin.last k)))
-
-private theorem code_appendFamily {n m k : ℕ} (cs : Fin k → Circuit σ n m) :
-    (appendFamily cs).code = appendCodes n (List.ofFn fun j => (cs j).code) := by
-  induction k with
-  | zero => simp [appendFamily, code_wiring]
-  | succ k ih =>
-    rw [appendFamily, code_comp,
-      show (wiring σ (Fin.cast (Nat.succ_mul k m))).code = ([], List.range ((k + 1) * m)) by
-        simpa using code_wiring_eq_map (σ := σ) (f := Fin.cast (Nat.succ_mul k m))
-          (g := _root_.id) fun _ => rfl,
-      compCode_range_left n ((k + 1) * m) _ (by simp [Circuit.code, Nat.succ_mul]),
-      code_append, ih (fun j => cs j.castSucc), List.ofFn_succ_last, appendCodes_append_singleton]
 
 /-- Compose `t` indexed endomorphism circuits `step 0, …, step (t - 1)` in sequence. -/
 @[expose] def stepChain {m : ℕ} (step : ℕ → Circuit σ m m) : ℕ → Circuit σ m m
@@ -1194,7 +1136,6 @@ theorem balanced {K : ℕ} (hArity : ∀ op : σ.Op, σ.Arity op ≤ K)
         balTreeSize (lS0 a) (opS a) (k a) := by
     simpa [hsub0 a h] using size_balanced_slice (op a h) (unit a h) (leaf a h) (hsize' a h)
       (hopSeq a h).symm (start := 0) (len := k a) hkpos (by omega)
-  have hsh0 (a : α) : shiftCodeWire (n a) 0 = _root_.id := funext fun _ => by simp [shiftCodeWire]
   refine ⟨hn, hr,
     ⟨fun a => balTreeSize (lS0 a) (opS a) (k a), by space [balTreeSize],
       fun a h => (htot a h.1 (Nat.pos_of_ne_zero (by simpa using h.2))).symm⟩,
@@ -1206,7 +1147,7 @@ theorem balanced {K : ℕ} (hArity : ∀ op : σ.Op, σ.Arity op ≤ K)
         have hkpos : 0 < k a := Nat.pos_of_ne_zero (by simpa using h.2)
         dsimp only
         split_ifs with hi
-        · simpa [hsub0 a h.1, hsh0 a] using
+        · simpa [hsub0 a h.1, shiftCodeWire_zero] using
             balNavStep_spec hArity a (op a h.1) (unit a h.1) (leaf a h.1) (hsize' a h.1)
               (hopSeq a h.1).symm (hop_gate a h.1) (fun s hs => hgLeafEq (a, s) ⟨h.1, hs⟩)
               (hgOpEq a h.1) (fun s hs => hoLeafEq (a, s) ⟨h.1, hs⟩) (hoOpEq a h.1)
@@ -1219,7 +1160,7 @@ theorem balanced {K : ℕ} (hArity : ∀ op : σ.Op, σ.Arity op ≤ K)
       by space [balSubOut, balTreeSize, shiftCodeWire], fun a h i => by
         dsimp only
         split_ifs with hi
-        · simpa [hsub0 a h.1, hsh0 a] using
+        · simpa [hsub0 a h.1, shiftCodeWire_zero] using
             balSubOut_spec (op a h.1) (unit a h.1) (leaf a h.1) (hsize' a h.1) (hopSeq a h.1).symm
               (hop_gate a h.1) (fun q => oLeaf ((a, q.1), q.2)) (fun u => oOp (a, u))
               (fun s hs u => hoLeafEq (a, s) ⟨h.1, hs⟩ u) (hoOpEq a h.1)

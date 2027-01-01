@@ -30,6 +30,7 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimap
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimapReplace
+open Cslib.DataStructure.Succinct
 open CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
 open CslibFrontierTests.DataStructure.WordRAM.SubconstantMinimapPowChoose
 
@@ -277,7 +278,8 @@ private theorem test_native_clearSubAct :
       y.mem 80 = 42 ∧ y.mem ≠ x.mem ∧ y ≠ x := by
   have hft := clearSubActProg_ft (X := 2) (subIdx := 0) (env := testScanEnv)
     (s := ⟨dirtyActMem, 90⟩) testScanValid dirtyActMem_wf (by decide)
-  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ := runNativeShared realizes_clearSubAct
+  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ :=
+    runNativeShared realizesBounded_clearSubAct.toRealizes
   obtain ⟨x, y, _, hsrc, hms, hex, hm, _⟩ := hrun testScanEnv.elem.base.ctx.env.w
     (testScanEnv, 0) ⟨dirtyActMem, 90⟩
     (fits_prod testScanEnv_fits (fits_nat (by decide)))
@@ -322,7 +324,8 @@ private theorem test_native_setActBins :
       y.mem 80 = 42 ∧ y.mem ≠ x.mem ∧ y ≠ x := by
   have hft := setActBinsProg_ft (X := 2) (env := testScanEnv) (s := ⟨scanMem0, 90⟩)
     testScanValid scanMem0_wf
-  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ := runNativeShared realizes_setActBins
+  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ :=
+    runNativeShared realizesBounded_setActBins.toRealizes
   obtain ⟨x, y, _, hsrc, hms, hex, hm, _⟩ := hrun testScanEnv.elem.base.ctx.env.w
     testScanEnv ⟨scanMem0, 90⟩ testScanEnv_fits
     scanMem0_wf ⟨2, rfl, testScanValid, scanMem0_wf⟩ hft.validHistory
@@ -369,7 +372,8 @@ private theorem test_native_setActBalls :
   have hft := setActBallsProg_ft (X := 2) (subIdx := 0) (env := testScanEnv)
     (s := ⟨scanMem0, 90⟩) testScanValid scanMem0_wf (by decide) scanMem0_elemTabRep
     scanMem0_act_zero
-  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ := runNativeShared realizes_setActBalls
+  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ :=
+    runNativeShared realizesBounded_setActBalls.toRealizes
   obtain ⟨x, y, _, hsrc, hms, hex, hm, _⟩ := hrun testScanEnv.elem.base.ctx.env.w
     (testScanEnv, 0) ⟨scanMem0, 90⟩
     (fits_prod testScanEnv_fits (fits_nat (by decide)))
@@ -491,7 +495,8 @@ private theorem test_native_scanCircleNext :
       y.mem = x.mem ∧ y.mem 80 = 42 := by
   have hft := scanCircleNextProg_ft (X := 2) (roundIdx := 0) (pa := 1) (env := testScanEnv)
     (s := ⟨scanCircleMem, 90⟩) testScanValid (by decide) (by decide)
-  obtain ⟨r, C, frontier, src, res, c, hnw, hrun⟩ := runNativeShared realizes_scanCircleNext
+  obtain ⟨r, C, frontier, src, res, c, hnw, hrun⟩ :=
+    runNativeShared realizesBounded_scanCircleNext.toRealizes
   obtain ⟨x, y, _, hsrc, hms, hex, hm, hres⟩ := hrun testScanEnv.elem.base.ctx.env.w
     (testScanEnv, 0, 1) ⟨scanCircleMem, 90⟩ (fun i => by
       fin_cases i
@@ -504,7 +509,11 @@ private theorem test_native_scanCircleNext :
   have hsp := scanCircleStepPure_spec (Equiv.refl (Fin 6)) {1} {1} 1 (by decide)
     (fun z => readBitsAt 5 (3300 + z) 1 64 scanCircleMem)
     (fun z => readBitsAt 5 (3584 + z * 3) 3 64 scanCircleMem)
-    (round_act_mem_iff {1} {1} scanCircleMem_actA scanCircleMem_actB) scanCircleMem_perm
+    (round_act_mem_iff (U' := 4) (n' := 2) {1} {1}
+      (act := fun z => readBitsAt 5 (3300 + z) 1 64 scanCircleMem)
+      scanCircleMem_actA fun (b : Fin 2) => by
+        rw [← Nat.add_assoc]
+        exact scanCircleMem_actB b) scanCircleMem_perm
   rw [scanCircleMem_roundMatch] at hsp
   dsimp only at hsp
   have hcong : ∀ (actF permF : ℕ → ℕ),

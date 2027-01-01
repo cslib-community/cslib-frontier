@@ -148,6 +148,10 @@ register_result "fkn-private-simultaneous-messages-and-barrington-nc1" where
     theorem. General deterministic BranchingProgram DAGs from Ishai–Kushilevitz (1997) are not \
     formalized here (only MonoidProgram / S₅ via Barrington)."
   review := .recorded
+  reviewNote := "Source unavailable: primary PDFs for FeigeKilianNaor1994 (Weizmann host timed \
+    out; ACM DL doi:10.1145/195058.195408 paywalled), Barrington1989 (Elsevier JCSS \
+    doi:10.1016/0022-0000(89)90037-8 paywalled), and IshaiKushilevitz1997 (IEEE ISTCS \
+    doi:10.1109/ISTCS.1997.595170 paywalled) could not be retrieved. Not yet verified."
 
 register_result "iknp-oblivious-transfer-extension-semi-honest" where
   title := "Semi-honest IKNP oblivious-transfer extension from correlation robustness"
@@ -165,12 +169,14 @@ register_result "iknp-oblivious-transfer-extension-semi-honest" where
   ]
   scope := "Asymptotic uniform strict-PPT semi-honest security (ProtocolFamily.SemiHonestSecure \
     against corrupted sender {0} and corrupted receiver {1}) of the IKNP bit-transfer extension \
-    family iknpFamily hash m in the ideal batchOTSpec hybrid model (n base transfers of \
-    (m n)-bit strings extending to m n bit transfers, ℓ = 1, for any PolynomiallyBounded m) \
-    under standard CorrelationRobust hash, with certified PPT simulators and reduction \
-    (perfect sender simulation; exact game equality to CorrelationRobust against receiver). \
-    Static single-party semi-honest corruption only; malicious security (Theorems 2–3) and \
-    OT-hybrid composition remain open."
+    family iknpFamily hash in the ideal batchOTSpec hybrid model (n base transfers of d-bit \
+    strings extending to d bit transfers with public batch-size parameter Desc := ℕ encoded in \
+    unary via encUnary and deterministic setup fun n => PMF.pure (m n), ℓ = 1, for any \
+    PolynomiallyBounded m, keeping Environment.IsPPT inhabited even for non-computable m) under \
+    standard CorrelationRobust hash, with certified PPT simulators and reduction (perfect sender \
+    simulation; exact game equality to CorrelationRobust against receiver). Static single-party \
+    semi-honest corruption only; malicious security (Theorems 2-3) and OT-hybrid composition \
+    remain open."
   review := .recorded
 
 end
@@ -204,21 +210,18 @@ register_result "bellare-micali-ot-concrete-finite-control-bounds" where
   scope := "Library-original standalone concrete finite-control (ControlProfile / \
     StageControlBudgets) security reductions with explicit wrapper resource formulas and F-only \
     existential glue constants in Prop (hoisted before setup, maxLen, and ε), asymptotic \
-    recoveries, and fixed-group zero-key/zero-CRS tightness refutations for word-level CRS \
-    Bellare–Micali 1-out-of-2 OT with independent per-branch sender exponents (r₀, r₁) (inspired \
-    by Bellare–Micali CRYPTO 1989): semi-honest sender privacy from DDH (with 5 / 2 ^ n fair-coin \
-    slack) and malicious-receiver simultaneous-recovery security for independent uniform random \
-    group-element messages from CDH/WordCDH (with expected inverse-order slack plus 8 / 2 ^ n \
-    fair-coin slack; full malicious-receiver simulation for arbitrary chosen messages is not \
-    proved). Primary asymptotic security theorems live in BellareMicaliOT.Security \
+    recoveries, and odd prime-order (2 < F.order d) fixed-group generator-based tightness \
+    refutations (bmOTDoubleGenReceiver and bmOTGenCRSEnv) for word-level CRS Bellare-Micali \
+    1-out-of-2 OT with canonical subgroup/non-identity validation, nonzero setup/key/nonce \
+    sampling, and independent per-branch sender exponents (r₀, r₁) (inspired by Bellare-Micali \
+    CRYPTO 1989): semi-honest sender privacy from DDH (with 4 * expected_inv_order \
+    nonzero-exponent slack plus 5 / 2 ^ n fair-coin slack) and malicious-receiver \
+    simultaneous-recovery security for independent uniform random group-element messages from \
+    CDH/WordCDH (with expected inverse-order slack plus 8 / 2 ^ n fair-coin slack; full \
+    malicious-receiver simulation for arbitrary chosen messages is not proved). Primary \
+    asymptotic security theorems live in BellareMicaliOT.Security \
     (DDH.bmOTSemiHonestSenderSecure and CDH.bmOTMaliciousBothRandomMessagesSecure)."
-  review := .agentReviewed
-  reviewNote := "Reviewed by reviewer-assure-d05 (Gemini separate-context agent check; 0 human \
-    reviews; not human review) on 2026-12-23 at commit aac324fae6 of library-original (original := \
-    true; no external source locators claimed) concrete finite-control Bellare–Micali 1-out-of-2 \
-    OT security reductions and fixed-group tightness refutations (all eleven registered theorems) \
-    in CslibFrontier.Crypto.Computational.BellareMicaliOT.Concrete. Title and scope accurately \
-    disclose finite-control resource profiles, fair-coin slacks, and random-message scope."
+  review := .recorded
 
 end
 
@@ -289,9 +292,15 @@ register_result "shamir-secret-sharing-homomorphisms-and-marginal-uniformity" wh
   title := "Shamir secret-sharing linear/multiplicative homomorphisms and marginal uniformity"
   topic := "cryptography"
   sources := [
-    { paper := Shamir1979, theorem := unverified, locator := unverified },
-    { paper := BenOrGoldwasserWigderson1988, theorem := unverified, locator := unverified },
-    { paper := AsharovLindell2017, theorem := "Claim 3.2", locator := "Section 3.2" }
+    { paper := Shamir1979,
+      theorem := "Polynomial interpolation secret sharing (perfect secrecy / privacy)",
+      locator := "CACM 22(11) (1979), Section 2, pp. 612-613" },
+    { paper := BenOrGoldwasserWigderson1988,
+      theorem := "Proof of Theorem 1: linear and multiplicative properties of Shamir shares",
+      locator := "STOC 1988, pp. 3-4 ('The Computation Stage', 'The multiplication step')" },
+    { paper := AsharovLindell2017,
+      theorem := "Claim 3.2 (uniform distribution of any t shares)",
+      locator := "IACR ePrint 2011/136 (full version of JoC 2017), Section 3.2" }
   ]
   theorems := [
     reconstruct_share_add,
@@ -305,7 +314,22 @@ register_result "shamir-secret-sharing-homomorphisms-and-marginal-uniformity" wh
     the threshold hypothesis 2 * params.threshold < Fintype.card Party, i.e., 2 * t < n), and \
     exact marginal uniformity of share vectors restricted to any unauthorized coalition \
     (|I| ≤ t)."
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Shamir1979 \
+    (https://web.mit.edu/6.857/OldStuff/Fall03/ref/Shamir-HowToShareASecret.pdf, CACM 22(11), \
+    1979, pp. 612-613, SHA-256 \
+    d26af0bacb935dbd8bc66b138c2d512837c6fc08e67960d3981d469dd2af7498, Section 2 pp. 612-613), \
+    BenOrGoldwasserWigderson1988 \
+    (https://www.math.ias.edu/~avi/PUBLICATIONS/MYPAPERS/GBW88/GBW88.pdf, STOC 1988, pp. 1-10, \
+    SHA-256 014eafb0d413219cdbd3596d08f05223580d7053dd6845376554edd6b280d1fb, Proof of Theorem 1, \
+    'The Computation Stage' and 'The multiplication step', pp. 3-4), and AsharovLindell2017 \
+    (Wayback archive https://web.archive.org/web/2024/https://eprint.iacr.org/2011/136.pdf, \
+    IACR ePrint 2011/136 full version of JoC 2017, SHA-256 \
+    27f2b37875216ed81678b8d386b4335224df84b2c7b4047a016302a47c1eee85, Section 3.2 Claim 3.2; \
+    published JoC 30(1) 2017 pagination not separately inspected): verified all 5 theorems in \
+    Shamir/Linear.lean and populated the previously unverified theorem and locator fields for \
+    Shamir1979 and BenOrGoldwasserWigderson1988."
 
 register_result "shamir-robust-reconstruction-and-welch-berlekamp" where
   title := "Robust Shamir secret reconstruction via noncomputable Reed-Solomon Welch-Berlekamp \
@@ -369,7 +393,12 @@ register_result "fnp-psi-word-level-client-privacy-from-paillier" where
   title := "Certified word-level client-message privacy for FNP PSI under Paillier IND-CPA/DCR"
   topic := "cryptography"
   sources := [
-    { paper := FreedmanNissimPinkas2004, theorem := unverified, locator := unverified }
+    { paper := FreedmanNissimPinkas2004,
+      theorem := "Protocol PM-Semi-Honest Step 1 (client encrypted root-polynomial coefficients) \
+        and Lemma 2 (client privacy)",
+      locator := "EUROCRYPT 2004 author PDF (FNP04.pdf, 18 pp.), Section 3.2-3.3 (PDF p. 4), \
+        Section 4.1 Protocol PM-Semi-Honest Step 1 (PDF pp. 5-6), and Section 4.3 Lemma 2 (PDF p. \
+        8)" }
   ]
   theorems := [
     Cslib.Crypto.Protocols.FNPPSI.isPPTOn_fnpWordClientMsg,
@@ -385,7 +414,14 @@ register_result "fnp-psi-word-level-client-privacy-from-paillier" where
     polytime client set-size schedule nX; server privacy, malicious security, and full \
     two-party protocol security remain open) under Paillier IND-CPA and DCR (with \
     DCR.fnpWordClientPrivate inheriting the prime-size hypothesis hsize on gen)."
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    FreedmanNissimPinkas2004 (https://www.pinkas.net/PAPERS/FNP04.pdf, EUROCRYPT 2004 author PDF, \
+    18 pp., SHA-256 f65d0290c61e): verified all 5 theorems in FNPPSI/Security.lean against \
+    Sections 3.2-3.3 (PDF p. 4), Section 4.1 Protocol PM-Semi-Honest Step 1 (PDF pp. 5-6), and \
+    Section 4.3 Lemma 2 (PDF p. 8), with scope cleanly restricted to semi-honest client-message \
+    privacy."
 
 register_result "circuit-psi-semi-honest-opprf-eq-hybrid" where
   title := "Concrete semi-honest Circuit-PSI correctness and simulation bounds in the \
@@ -415,8 +451,11 @@ register_result "dh-oprf-rom-pseudorandomness-from-cdh" where
     bound"
   topic := "cryptography"
   sources := [
-    { paper := BonehShoup2023, theorem := "Equation (11.21) and Exercise 11.3",
-      locator := "Section 11.6.3, printed pp. 454-456 & 458" }
+    { paper := BonehShoup2023,
+      theorem := "Equation (11.21), Protocol OPRF2 deviating-sender analysis (unnumbered), and \
+        Exercise 11.3",
+      locator := "Section 11.6.3, printed pp. 454-456 (PDF pp. 470-472); Section 11.8, Exercise \
+        11.3, printed p. 458 (PDF p. 474)" }
   ]
   theorems := [
     Cslib.Crypto.Protocols.OPRF.isPPTOn_oprfToCDHWord,
@@ -442,7 +481,17 @@ register_result "dh-oprf-rom-pseudorandomness-from-cdh" where
     hdev : ∀ v, dev v ≠ 0 and a pre-v fixed H' cache (non-adaptive; no post-v adaptive queries), \
     bounds only the marginal output H'(x, uWord) (dropping v and the updated RO state) within \
     cache.length / (F.order d - 1) + 2 / 2 ^ n of BitString.uniformList outLen."
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    BonehShoup2023 (https://crypto.stanford.edu/~dabo/cryptobook/BonehShoup_0_6.pdf, v0.6, Jan \
+    2023, SHA-256 67bc4507f7558c99f0ecc331651da224f0a73b2453fdd8ff5e67c8d4e56cc7dd; Section \
+    11.6.3 printed pp. 454-456 / PDF pp. 470-472 with Equation (11.21) on p. 454 and unnumbered \
+    Protocol OPRF2 deviating-sender analysis on p. 456; Section 11.8 Exercise 11.3 printed p. \
+    458 / PDF p. 474): verified all 4 theorems and opened definitions in OPRF/Security.lean; \
+    corrected the locator section attribution for Exercise 11.3 (Section 11.8 rather than \
+    Section 11.6.3) and added the unnumbered Protocol OPRF2 deviating-sender analysis to \
+    sources."
 
 register_result "okvs-opprf-table-layer-ideal-oprf-hybrid" where
   title := "Concrete programmed-query OKVS-based OPPRF table-layer correctness and key-leaking \

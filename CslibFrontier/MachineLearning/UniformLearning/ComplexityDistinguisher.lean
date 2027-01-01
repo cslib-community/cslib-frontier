@@ -11,9 +11,8 @@ public import CslibFrontier.Computability.Circuit.Boolean.Decoding
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Exponential.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.RunsWords
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time.Basic
-public import CslibFrontier.Foundations.Data.BitString.List
-public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.MachineLearning.UniformLearning.Basic
+public import CslibFrontier.MachineLearning.UniformLearning.MembershipOracle
 public import Mathlib.Algebra.BigOperators.Expect
 import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Exponential
@@ -79,7 +78,6 @@ p. 18:12) makes this point about `BPP`-natural properties.
 
 ## Main definitions
 
-* `Cslib.MachineLearning.UniformLearning.membershipOracle`: membership queries as word requests.
 * `Cslib.MachineLearning.UniformLearning.HasOracleLearner`: `(ε, δ)`-learners running in time `T`.
 * `Cslib.MachineLearning.UniformLearning.HasNontrivialLearner`: non-trivial learners.
 * `Cslib.MachineLearning.UniformLearning.IsComplexityDistinguisher`: complexity distinguishers.
@@ -106,12 +104,6 @@ open Filter Finset
 open scoped BigOperators ENNReal
 
 variable {n : ℕ}
-
-/-- The membership oracle of `f`: a request word `w` is answered by the one-bit word `[f x]`,
-where `x` is `w` truncated or padded with `false` to `n` bits. -/
-@[expose] def membershipOracle (f : BooleanFunction n) (request : Unit × List Bool) :
-    ProbComp (List Bool) :=
-  pure [f (BitString.ofList n request.2)]
 
 /-- **Learners** [OliveiraSanthanam2017, Definition 1]. The class `C` has `(ε, δ)`-learners running
 in time `T` when some finite multi-tape fair-coin oracle machine satisfies, for all large enough
@@ -419,23 +411,14 @@ private theorem card_filter_exists_agree_le (T : ℕ) {t : ℝ} (ht : 0 ≤ t)
         (2 : ℝ) ^ n / 2 + t ≤ #{x | H w x = g x}} : ℝ) ≤
       2 ^ (T + 1) * (2 ^ 2 ^ n * Real.exp (-(2 * t ^ 2 / 2 ^ n))) := by
   classical
-  have hunion : #{g : BooleanFunction n | ∃ w ∈ BitString.shortWords T,
-        (2 : ℝ) ^ n / 2 + t ≤ #{x | H w x = g x}} ≤
-      ∑ w ∈ BitString.shortWords T,
-        #{g : BooleanFunction n | (2 : ℝ) ^ n / 2 + t ≤ #{x | H w x = g x}} := by
-    refine (card_le_card fun g hg => ?_).trans card_biUnion_le
-    simpa using hg
-  calc _ ≤ ∑ w ∈ BitString.shortWords T,
-        (#{g : BooleanFunction n | (2 : ℝ) ^ n / 2 + t ≤ #{x | H w x = g x}} : ℝ) := by
-        exact_mod_cast hunion
-    _ ≤ ∑ _w ∈ BitString.shortWords T, 2 ^ 2 ^ n * Real.exp (-(2 * t ^ 2 / 2 ^ n)) :=
-        sum_le_sum fun w _ => by
-          simpa only [BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-            Nat.cast_pow, Nat.cast_ofNat] using BitString.card_filter_add_le_card_agree_le (H w) ht
-    _ ≤ 2 ^ (T + 1) * (2 ^ 2 ^ n * Real.exp (-(2 * t ^ 2 / 2 ^ n))) := by
-        rw [sum_const, nsmul_eq_mul]
-        gcongr
-        exact_mod_cast (BitString.card_shortWords_lt T).le
+  let A : Finset (BooleanFunction n) :=
+    {g | ∃ w ∈ BitString.shortWords T, (2 : ℝ) ^ n / 2 + t ≤ #{x | H w x = g x}}
+  have h := BitString.card_le_of_agreement_cover (BitString.shortWords T) H ht (A := A)
+  simp only [BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
+    Nat.cast_pow, Nat.cast_ofNat] at h
+  refine (h fun _ hg => (mem_filter.mp hg).2).trans ?_
+  gcongr
+  exact_mod_cast (BitString.card_shortWords_lt T).le
 
 /-- **A random function agrees well with no short description.** If `T n ^ (2 k) ≤ 2 ^ n` and
 `3 n ^ (2 k) ≤ 2 ^ n`, then at most a third of the functions on `n` bits agree on at least a

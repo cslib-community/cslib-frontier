@@ -10,11 +10,13 @@ module
 public import CslibFrontier.Algorithms.ShortestPaths.DistanceMatrix
 public import CslibFrontier.Algorithms.TemporalNetworks.Dispatchability
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Reduction
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
+public import CslibFrontier.Computability.Complexity.Problems.MinimumEquivalentDigraph
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import Mathlib.Data.List.MinMax
 public import Mathlib.Data.Set.Card
-import CslibFrontier.Computability.Complexity.Problems.MinimumEquivalentDigraph
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -61,7 +63,8 @@ part, by the same reduction from graphs. Differences:
 * It also shows that the smallest part can be found in polynomial time if no cycle has weight zero,
   and that this is always possible if new constraints can be added. This is not formalized here.
 
-Nothing is proved here about membership in `NP`, or about approximation.
+The two decision problems are also in `NP`, see `Problems.SmallestTemporalNetwork.NPComplete`.
+Nothing is proved here about approximation.
 
 The result does not contradict those that find dispatchable networks with the fewest entries. In
 `Algorithms.TemporalNetworks.MinimalDispatchability` no two time-points are simultaneous, and
@@ -78,12 +81,18 @@ constraints.
 * `Cslib.Complexity.TemporalNetwork.IsEquivalentPart`: some of the entries, with the same schedules.
 * `Cslib.Complexity.TemporalNetwork.numEntries`: the number of entries.
 * `Cslib.Complexity.TemporalNetwork.smallestPart`: the promise problem.
+* `Cslib.Complexity.TemporalNetwork.matrixTable` and `Cslib.Complexity.TemporalNetwork.matrixImpl`:
+  single-pass `Std.HashMap` table and closure-sharing `@[csimp]` implementation of `matrix`.
 
 ## Main results
 
 * `Cslib.Complexity.TemporalNetwork.smallestPart_npHard`: the promise problem is `NP`-hard.
 * `Cslib.Complexity.TemporalNetwork.dispatchablePart_npHard` and
   `Cslib.Complexity.TemporalNetwork.equivalentPart_npHard`: so are the two decision problems.
+* `Cslib.Complexity.TemporalNetwork.minimumEquivalentDigraph_polyTimeReducible_equivalentPart`: the
+  reduction, for parts with the same schedules.
+* `Cslib.Complexity.TemporalNetwork.matrix_eq_matrixImpl`: unconditional `@[csimp]` equivalence
+  between `matrix` and `matrixImpl`.
 
 ## References
 
@@ -108,8 +117,12 @@ structure TemporalConstraint where
   deriving DecidableEq, Repr
 
 /-- Two numbers, and the bound in signed binary. -/
-enc_structure encTemporalConstraint : TemporalConstraint where
-  source : encNat, target : encNat, bound : encIntBin
+dec_structure encTemporalConstraint decTemporalConstraint : TemporalConstraint where
+  source : Decoder.nat, target : Decoder.nat, bound : Decoder.intBin
+
+private example (c : TemporalConstraint) : encTemporalConstraint c =
+    encProd encNat (encProd encNat encIntBin) (c.source, c.target, c.bound) :=
+  rfl
 
 attribute [local fun_prop] encTemporalConstraint_mk_polyTime
 
@@ -152,6 +165,115 @@ Constraints on numbers that are not time-points are ignored. -/
   ((N.constraints.filter fun c => c.source = i.val ∧ c.target = j.val).map
     fun c => (c.bound : K)).minimum
 
+section Matrix
+
+variable {K : Type*} [IntCast K] [LinearOrder K] {N : TemporalNetwork}
+  {i j : {v // v ∈ N.points}}
+
+/-- An entry of the matrix is at most the bound of each constraint for it. -/
+theorem matrix_le {c : TemporalConstraint} (hc : c ∈ N.constraints) (hi : c.source = i.val)
+    (hj : c.target = j.val) : N.matrix K i j ≤ ((c.bound : K) : WithTop K) :=
+  List.minimum_le_of_mem' (List.mem_map_of_mem (List.mem_filter.mpr ⟨hc, by simp [hi, hj]⟩))
+
+/-- A number is at most an entry of the matrix exactly when it is at most the bound of each
+constraint for it. -/
+theorem coe_le_matrix_iff {a : K} : (a : WithTop K) ≤ N.matrix K i j ↔
+    ∀ c ∈ N.constraints, c.source = i.val → c.target = j.val → a ≤ c.bound := by
+  refine ⟨fun h c hc hi hj => WithTop.coe_le_coe.mp (h.trans (matrix_le hc hi hj)), fun h =>
+    List.le_minimum_of_forall_le ?_⟩
+  simp only [List.mem_map, List.mem_filter, decide_eq_true_eq]
+  rintro _ ⟨c, ⟨hc, hi, hj⟩, rfl⟩
+  exact WithTop.coe_le_coe.mpr (h c hc hi hj)
+
+/-- An entry without constraints is `⊤`. -/
+theorem matrix_eq_top (h : ∀ c ∈ N.constraints, ¬ (c.source = i.val ∧ c.target = j.val)) :
+    N.matrix K i j = ⊤ := by
+  rw [matrix, List.minimum_eq_top, List.map_eq_nil_iff, List.filter_eq_nil_iff]
+  simpa using h
+
+end Matrix
+
+private def matrixTableLoop (K : Type*) [IntCast K] [LinearOrder K]
+    (acc : Std.HashMap (ℕ × ℕ) K) : List TemporalConstraint → Std.HashMap (ℕ × ℕ) K
+  | [] => acc
+  | c :: cs =>
+    let k := (c.source, c.target)
+    let b : K := c.bound
+    let acc' := match acc[k]? with
+      | none => acc.insert k b
+      | some prev => if b < prev then acc.insert k b else acc
+    matrixTableLoop K acc' cs
+
+/-- Single-pass `Std.HashMap` table mapping each constraint pair `(source, target)` to its minimum
+cast bound in `K`. Built in one pass over `N.constraints` via `Std.HashMap.emptyWithCapacity` so
+compiled queries to `TemporalNetwork.matrix` avoid rescanning `N.constraints`. Kept unexposed
+(opaque to `rfl` across strict `module` boundaries) and `@[noinline]` so partially applied calls
+evaluate the table once. -/
+@[noinline] def matrixTable (K : Type*) [IntCast K] [LinearOrder K] (N : TemporalNetwork) :
+    Std.HashMap (ℕ × ℕ) K :=
+  matrixTableLoop K (Std.HashMap.emptyWithCapacity N.constraints.length) N.constraints
+
+/-- Closure-sharing `Std.HashMap`-backed implementation of `TemporalNetwork.matrix` (wired via
+`@[csimp]`). Binds `N.matrixTable K` once before serving `(i, j)` lookups in expected `O(1)` time
+under `Std.HashMap` hashing. Across strict `module` boundaries, this `@[expose, macro_inline]`
+wrapper unfolds by `rfl` only to `fun i j => match (N.matrixTable K)[(i.val, j.val)]? with ...`,
+while `matrixTable` remains unexposed and opaque to `rfl`. -/
+@[expose, macro_inline] def matrixImpl (K : Type*) [IntCast K] [LinearOrder K]
+    (N : TemporalNetwork) : {v // v ∈ N.points} → {v // v ∈ N.points} → WithTop K :=
+  have tbl := N.matrixTable K
+  fun i j =>
+    match tbl[(i.val, j.val)]? with
+    | some b => (b : WithTop K)
+    | none => ⊤
+
+private theorem matrixTableLoop_getElem? {K : Type*} [IntCast K] [LinearOrder K] (p : ℕ × ℕ) :
+    ∀ (acc : Std.HashMap (ℕ × ℕ) K) (cs : List TemporalConstraint),
+      (match (matrixTableLoop K acc cs)[p]? with | some b => (b : WithTop K) | none => ⊤) =
+        min (match acc[p]? with | some b => (b : WithTop K) | none => ⊤)
+          ((cs.filter fun c => c.source = p.1 ∧ c.target = p.2).map
+            fun c => (c.bound : K)).minimum
+  | acc, [] => by
+    simp only [matrixTableLoop, List.filter_nil, List.map_nil, List.minimum_nil,
+      min_eq_left le_top]
+  | acc, c :: cs => by
+    rw [matrixTableLoop, matrixTableLoop_getElem?]
+    by_cases h : c.source = p.1 ∧ c.target = p.2
+    · have hp : (c.source, c.target) = p := Prod.ext h.1 h.2
+      simp only [List.filter_cons, decide_eq_true h, ↓reduceIte, List.map_cons,
+        List.minimum_cons, ← min_assoc]
+      congr 1
+      rw [← hp]
+      cases hacc : acc[(c.source, c.target)]? with
+      | none =>
+        simp only [Std.HashMap.getElem?_insert, beq_self_eq_true, ↓reduceIte,
+          min_eq_right le_top]
+      | some prev =>
+        by_cases hlt : (c.bound : K) < prev
+        · simp only [hlt, ↓reduceIte, Std.HashMap.getElem?_insert, beq_self_eq_true,
+            ← WithTop.coe_min, min_eq_right hlt.le]
+        · simp only [hlt, ↓reduceIte, hacc, ← WithTop.coe_min, min_eq_left (not_lt.mp hlt)]
+    · have hne : (c.source, c.target) ≠ p := fun heq =>
+        h ⟨congrArg Prod.fst heq, congrArg Prod.snd heq⟩
+      have hbeq : ((c.source, c.target) == p) = false := beq_false_of_ne hne
+      simp only [List.filter_cons, decide_eq_false h, Bool.false_eq_true, ↓reduceIte]
+      congr 1
+      cases acc[(c.source, c.target)]? with
+      | none =>
+        simp only [Std.HashMap.getElem?_insert, hbeq, Bool.false_eq_true, ↓reduceIte]
+      | some prev =>
+        by_cases hlt : (c.bound : K) < prev
+        · simp only [hlt, ↓reduceIte, Std.HashMap.getElem?_insert, hbeq, Bool.false_eq_true]
+        · simp only [hlt, ↓reduceIte]
+
+/-- Unconditional `@[csimp]` equivalence replacing `TemporalNetwork.matrix` with its
+closure-sharing `Std.HashMap` implementation `TemporalNetwork.matrixImpl`. -/
+@[csimp] theorem matrix_eq_matrixImpl : @matrix = @matrixImpl := by
+  funext K _ _ N i j
+  have h := matrixTableLoop_getElem? (K := K) (i.val, j.val)
+    (Std.HashMap.emptyWithCapacity N.constraints.length) N.constraints
+  simpa only [matrixImpl, matrixTable, Std.HashMap.getElem?_emptyWithCapacity,
+    min_eq_right le_top, matrix] using h.symm
+
 section Part
 
 variable {V K : Type*}
@@ -191,20 +313,9 @@ private theorem isFeasiblePotential_zeros_iff {A : V → V → Prop} {s : V → 
   unfold zeros
   split_ifs with h <;> simp [h]
 
-/-- With zeros only, every path is a vee-path of weight `0`. -/
 private theorem isDispatchable_zeros [IsOrderedAddMonoid K] [Finite V] (A : V → V → Prop) :
-    IsDispatchable (zeros A : V → V → WithTop K) := by
-  have hw : ∀ a, (distanceGraph (zeros A : V → V → WithTop K)).weight a = 0 := fun a => by
-    have h := coe_distanceGraph_weight _ a
-    have ha : A a.val.1 a.val.2 := not_not.mp fun h => a.property (zeros_eq_top_iff.mpr h)
-    simp only [zeros, ha, ite_true] at h
-    exact_mod_cast h
-  have hz : ∀ p, (distanceGraph (zeros A : V → V → WithTop K)).walkWeight p = 0 := fun p => by
-    induction p with
-    | nil => rfl
-    | cons a p ih => rw [Cslib.Algorithms.ShortestPaths.ArcGraph.walkWeight_cons, hw, ih, add_zero]
-  exact isDispatchable_iff_hasVeePaths.mpr fun i j ⟨p, hp⟩ =>
-    ⟨[], p, hp, by simp, fun a _ => (hw a).ge, fun r _ => by rw [hz, hz]⟩
+    IsDispatchable (zeros A : V → V → WithTop K) :=
+  isDispatchable_of_nonneg fun i j => by unfold zeros; split_ifs <;> simp
 
 omit [LinearOrder K] in
 private theorem numEntries_zeros (A : V → V → Prop) :
@@ -277,8 +388,8 @@ private theorem matrix_ofGraph (G : Graph) : (ofGraph G).matrix K = zeros G.toDi
   · refine le_antisymm (List.minimum_le_of_mem' ?_)
       (List.le_minimum_of_forall_le fun w hw => by simp [h0 w hw])
     simpa [ofGraph] using show (i.val, j.val) ∈ G.edges from h
-  · rw [List.minimum_eq_top, List.map_eq_nil_iff, List.filter_eq_nil_iff]
-    simp only [ofGraph, List.mem_map, forall_exists_index, and_imp, decide_eq_true_eq]
+  · refine matrix_eq_top ?_
+    simp only [ofGraph, List.mem_map, forall_exists_index, and_imp]
     rintro _ e he rfl ⟨hi, hj⟩
     exact h (show (i.val, j.val) ∈ G.edges from hi ▸ hj ▸ he)
 
@@ -297,6 +408,21 @@ private theorem computableInPolyTime_reduce :
 variable [IsStrictOrderedRing K]
 
 variable (K)
+
+/-- The minimum equivalent digraph problem reduces to the problem for networks. -/
+theorem minimumEquivalentDigraph_polyTimeReducible_equivalentPart :
+    PolyTimeReducible encMinimumEquivalentDigraph encPart minimumEquivalentDigraph
+      {I : PartInstance | ∃ E, IsEquivalentPart E (I.network.matrix K) ∧
+        numEntries E ≤ I.bound} := by
+  refine ⟨reduce, computableInPolyTime_reduce, fun x => ?_⟩
+  have hm : (reduce x).network.matrix K = zeros x.graph.toDigraph.Adj := matrix_ofGraph x.graph
+  constructor
+  · rintro ⟨B, hB, hn⟩
+    exact ⟨zeros B, hm ▸ isEquivalentPart_zeros_iff.mpr ⟨B, hB, rfl⟩,
+      (numEntries_zeros B).trans_le hn⟩
+  · rintro ⟨E, hE, hn⟩
+    obtain ⟨B, hB, rfl⟩ := isEquivalentPart_zeros_iff.mp (hm ▸ hE)
+    exact ⟨B, hB, (numEntries_zeros B).symm.trans_le hn⟩
 
 /-- **Finding a smallest part of a dispatchable network.** Given a dispatchable network and a number
 `bound`, the answer has to be *yes* if at most `bound` of its constraints form a dispatchable
@@ -336,8 +462,8 @@ theorem dispatchablePart_npHard : NPHard encPart
 schedules.** -/
 theorem equivalentPart_npHard : NPHard encPart
     {I : PartInstance | ∃ E, IsEquivalentPart E (I.network.matrix K) ∧ numEntries E ≤ I.bound} :=
-  (smallestPart_npHard K).npHard_of_subset (fun _ ⟨_, E, hE, _, h⟩ => ⟨E, hE, h⟩)
-    (Set.disjoint_left.mpr fun _ ⟨E, hE, h⟩ h' => (h'.2 E hE).not_ge h)
+  minimumEquivalentDigraph_npHard.trans
+    (minimumEquivalentDigraph_polyTimeReducible_equivalentPart K)
 
 /-! ### Examples -/
 

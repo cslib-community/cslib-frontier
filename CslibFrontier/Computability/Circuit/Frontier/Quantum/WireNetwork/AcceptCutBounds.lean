@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.ActiveSplit
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.Observables
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Data.Fintype.Sum
 
 /-!
 # Single-cut acceptance-probability, correlation, and sign-rank bounds
@@ -59,131 +58,43 @@ private theorem exists_quantumAcceptProb_affine_mul {n N : ℕ}
   classical
   intro X
   let Ecut : Set E_fin := G.edgeCut P
-  let q_act : ↥A := ⟨q_out, hqA⟩
-  have hprob_act (x : Fin n → Bool) :
-      quantumAcceptProb C q_out e x₀ x =
-        ∑ yA : ↥A → Bool, (if yA q_act = true then (1 : ℝ) else 0) *
-          ‖(evalAct L : Matrix _ _ ℂ) yA (A.domRestrict (Quantum.glue e x x₀))‖ ^ 2 := by
-    have hfilt_sum : (∑ y ∈ Finset.univ.filter (fun y : Fin N → Bool => y q_out = true),
-        ‖(C.run (Quantum.glue e x x₀)).ofLp y‖ ^ 2) =
-        ∑ y : Fin N → Bool, (if y q_out = true then (1 : ℝ) else 0) *
-          ‖(C.matrix : Matrix _ _ ℂ) y (Quantum.glue e x x₀)‖ ^ 2 := by
-      rw [Finset.sum_filter]
-      refine Finset.sum_congr rfl fun y _ => ?_
-      rw [Quantum.Circuit.run, Quantum.Circuit.eval_ket_apply]
-      split_ifs <;> ring
-    rw [quantumAcceptProb, Quantum.measureProb, hfilt_sum]
-    simp_rw [hsplit _ (Quantum.glue e x x₀), norm_mul, mul_pow]
-    have hsum_split : (∑ y : Fin N → Bool,
-        (if y q_out = true then (1 : ℝ) else 0) *
-          (‖(evalAct L : Matrix _ _ ℂ) (A.domRestrict y)
-              (A.domRestrict (Quantum.glue e x x₀))‖ ^ 2 *
-            ‖∏ q : {q : Fin N // q ∉ A},
-              (inactU q : Matrix Bool Bool ℂ) (y q.val) (Quantum.glue e x x₀ q.val)‖ ^ 2)) =
-        (∑ yA : ↥A → Bool, (if yA q_act = true then (1 : ℝ) else 0) *
-          ‖(evalAct L : Matrix _ _ ℂ) yA (A.domRestrict (Quantum.glue e x x₀))‖ ^ 2) *
-        ∑ yAc : {q : Fin N // q ∉ A} → Bool,
-          ∏ q : {q : Fin N // q ∉ A},
-            ‖(inactU q : Matrix Bool Bool ℂ) (yAc q) (x₀ q.val)‖ ^ 2 := by
-      let fA (yA : ↥A → Bool) : ℝ :=
-        (if yA q_act = true then (1 : ℝ) else 0) *
-          ‖(evalAct L : Matrix _ _ ℂ) yA (A.domRestrict (Quantum.glue e x x₀))‖ ^ 2
-      let fAc (yAc : {q : Fin N // q ∉ A} → Bool) : ℝ :=
-        ∏ q : {q : Fin N // q ∉ A}, ‖(inactU q : Matrix Bool Bool ℂ) (yAc q) (x₀ q.val)‖ ^ 2
-      let eqvN : (Fin N → Bool) ≃ (↥A → Bool) × ({q : Fin N // q ∉ A} → Bool) :=
-        Equiv.piEquivPiSubtypeProd (· ∈ A) fun _ => Bool
-      refine (Fintype.sum_equiv eqvN _ (fun p => fA p.1 * fAc p.2) fun y => ?_).trans
-        (by rw [Fintype.sum_prod_type, ← Finset.sum_mul_sum])
-      have heq_p : (∏ q : {q : Fin N // q ∉ A},
-            (inactU q : Matrix Bool Bool ℂ) (y q.val) (Quantum.glue e x x₀ q.val)) =
-          ∏ q : {q : Fin N // q ∉ A}, (inactU q : Matrix Bool Bool ℂ) (y q.val) (x₀ q.val) :=
-        Finset.prod_congr (M := ℂ) rfl fun q _ =>
-          congrArg _ (Quantum.glue_of_not e x x₀ fun i hi => q.property (heA ⟨i, hi⟩))
-      have heqv1 : (eqvN y).1 = A.domRestrict y := rfl
-      have heqv2 : (eqvN y).2 = fun q => y q.val := rfl
-      have hyq : y q_out = (A.domRestrict y) q_act := rfl
-      dsimp only [fA, fAc]
-      rw [heqv1, heqv2, hyq, heq_p, norm_prod, Finset.prod_pow]
-      ring
-    have hinact_one : (∑ yAc : {q : Fin N // q ∉ A} → Bool,
-        ∏ q : {q : Fin N // q ∉ A},
-          ‖(inactU q : Matrix Bool Bool ℂ) (yAc q) (x₀ q.val)‖ ^ 2) = 1 := by
-      refine (Fintype.prod_sum fun q b =>
-        ‖(inactU q : Matrix Bool Bool ℂ) b (x₀ q.val)‖ ^ 2).symm.trans
-        (Finset.prod_eq_one fun q _ => ?_)
-      have hcol := congrArg Complex.re
-        (congrFun (congrFun (Matrix.mem_unitaryGroup_iff'.mp (inactU q).property)
-          (x₀ q.val)) (x₀ q.val))
-      rw [Matrix.mul_apply, Matrix.one_apply] at hcol
-      simp only [↓reduceIte, Complex.one_re, Fintype.sum_bool] at hcol
-      have hnorm_re (b : Bool) : ‖(inactU q : Matrix Bool Bool ℂ) b (x₀ q.val)‖ ^ 2 =
-          (star ((inactU q : Matrix Bool Bool ℂ)) (x₀ q.val) b *
-            (inactU q : Matrix Bool Bool ℂ) b (x₀ q.val)).re := by
-        simp only [Matrix.star_apply, RCLike.star_def]
-        rw [mul_comm, Complex.mul_conj, Complex.normSq_eq_norm_sq, Complex.ofReal_re]
-      rw [Fintype.sum_bool, hnorm_re false, hnorm_re true, ← Complex.add_re, hcol]
-    rw [hsum_split, hinact_one, mul_one]
-  obtain ⟨Φ, Ψ, hamp⟩ := amplitude_cut_factorization G inVert outVert F
-    hcontract hloc_in hloc_out hloc_edge P
-  let XP : Set ↥A := {q | inVert q ∈ P}
-  let YP : Set ↥A := {q | outVert q ∈ P}
+  let Y : Set (Fin N) := {q | ∀ h : q ∈ A, outVert ⟨q, h⟩ ∈ P}
   let glueX := (Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => Bool).symm
-  obtain ⟨liftXP, liftXPc, hdom_XP', hdom_XPc'⟩ := exists_lift_domRestrict_glue e x₀ heA XP
-  have hdom_XP (a : X → Bool) (b : ↥Xᶜ → Bool) :
-      {q | inVert q ∈ P}.domRestrict (A.domRestrict (Quantum.glue e (glueX (a, b)) x₀)) =
-        liftXP a := hdom_XP' a b
-  have hdom_XPc (a : X → Bool) (b : ↥Xᶜ → Bool) :
-      {q | inVert q ∈ P}ᶜ.domRestrict (A.domRestrict (Quantum.glue e (glueX (a, b)) x₀)) =
-        liftXPc b := hdom_XPc' a b
-  let wYP (yP : YP → Bool) : ℝ :=
-    if hq : q_act ∈ YP then (if yP ⟨q_act, hq⟩ = true then 1 else 0) else 1
-  let wYPc (yPc : ↥YPᶜ → Bool) : ℝ :=
-    if hq : q_act ∈ YPᶜ then (if yPc ⟨q_act, hq⟩ = true then 1 else 0) else 1
-  have hw_prod (yA : ↥A → Bool) :
-      (if yA q_act = true then (1 : ℝ) else 0) =
-        wYP (YP.domRestrict yA) * wYPc (YPᶜ.domRestrict yA) := by
-    by_cases hqP : q_act ∈ YP
-    · have hnotPc : q_act ∉ YPᶜ := fun h => h hqP
-      simp only [wYP, wYPc, hqP, hnotPc, ↓reduceDIte, Set.domRestrict_apply, mul_one]
-      by_cases hy : yA q_act = true <;> simp only [hy, Bool.false_eq_true, ↓reduceIte]
-    · have hPc : q_act ∈ YPᶜ := hqP
-      simp only [wYP, wYPc, hqP, hPc, ↓reduceDIte, Set.domRestrict_apply, one_mul]
-      by_cases hy : yA q_act = true <;> simp only [hy, Bool.false_eq_true, ↓reduceIte]
+  obtain ⟨Φ, Ψ, hamp⟩ := exists_run_glue_cut_factorization
+    (inactM := fun q => (inactU q : Matrix Bool Bool ℂ)) x₀ heA hsplit G inVert outVert F
+    hcontract hloc_in hloc_out hloc_edge P
+  -- Only the side containing the measured qubit filters its outputs.
+  let weight (T : Set (Fin N)) (y : T → Bool) : ℝ :=
+    if h : q_out ∈ T then (if y ⟨q_out, h⟩ then 1 else 0) else 1
+  have hw (y : Fin N → Bool) (t : ℝ) :
+      (if y q_out then t else 0) =
+        weight Y (Y.domRestrict y) * weight Yᶜ (Yᶜ.domRestrict y) * t := by
+    by_cases hq : outVert ⟨q_out, hqA⟩ ∈ P
+    · have h : q_out ∈ Y := fun _ => hq
+      cases hy : y q_out <;> simp [weight, h, hy]
+    · have h : q_out ∉ Y := fun h => hq (h hqA)
+      cases hy : y q_out <;> simp [weight, h, hy]
   let A_pair (a : X → Bool) (p : (Ecut → Bool) × (Ecut → Bool)) : ℂ :=
-    ∑ yP : YP → Bool, (wYP yP : ℂ) * Φ (liftXP a) yP p.1 * star (Φ (liftXP a) yP p.2)
+    ∑ y : Y → Bool, (weight Y y : ℂ) * Φ a y p.1 * star (Φ a y p.2)
   let B_pair (b : ↥Xᶜ → Bool) (p : (Ecut → Bool) × (Ecut → Bool)) : ℂ :=
-    ∑ yPc : ↥YPᶜ → Bool, (wYPc yPc : ℂ) * Ψ (liftXPc b) yPc p.1 * star (Ψ (liftXPc b) yPc p.2)
+    ∑ y : ↥Yᶜ → Bool, (weight Yᶜ y : ℂ) * Ψ b y p.1 * star (Ψ b y p.2)
   have hprob_re (a : X → Bool) (b : ↥Xᶜ → Bool) :
       quantumAcceptProb C q_out e x₀ (glueX (a, b)) =
         (∑ p : (Ecut → Bool) × (Ecut → Bool), A_pair a p * B_pair b p).re := by
-    rw [hprob_act]
-    have hstep1 : (∑ yA : ↥A → Bool,
-        (if yA q_act = true then (1 : ℝ) else 0) *
-          ‖(evalAct L : Matrix _ _ ℂ) yA (A.domRestrict (Quantum.glue e (glueX (a, b)) x₀))‖ ^ 2) =
-        ∑ yA : ↥A → Bool,
-          (∑ p : (Ecut → Bool) × (Ecut → Bool),
-            ((wYP (YP.domRestrict yA) : ℂ) * Φ (liftXP a) (YP.domRestrict yA) p.1 *
-                star (Φ (liftXP a) (YP.domRestrict yA) p.2)) *
-            ((wYPc (YPᶜ.domRestrict yA) : ℂ) * Ψ (liftXPc b) (YPᶜ.domRestrict yA) p.1 *
-                star (Ψ (liftXPc b) (YPᶜ.domRestrict yA) p.2))).re := by
-      refine Finset.sum_congr rfl fun yA _ => ?_
-      have h1 := hamp (A.domRestrict (Quantum.glue e (glueX (a, b)) x₀)) yA
-      rw [hdom_XP a b, hdom_XPc a b] at h1
-      set z_amp : ℂ :=
-        (evalAct L : Matrix _ _ ℂ) yA (A.domRestrict (Quantum.glue e (glueX (a, b)) x₀))
-      have hnorm_sq : ‖z_amp‖ ^ 2 = (z_amp * star z_amp).re := by
-        rw [RCLike.star_def, Complex.mul_conj, Complex.normSq_eq_norm_sq, Complex.ofReal_re]
-      rw [hw_prod yA, hnorm_sq, h1, ← Complex.re_ofReal_mul]
-      congr 1
-      dsimp only [YP, Ecut]
-      sum_ring [star_sum, Fintype.sum_prod_type, Complex.ofReal_mul, star_mul']
-    rw [hstep1]
-    simp_rw [← Complex.re_sum]
-    rw [Finset.sum_comm, Complex.re_sum, Complex.re_sum]
-    refine Finset.sum_congr rfl fun p _ => congrArg Complex.re ?_
+    have hnorm (z : ℂ) : ‖z‖ ^ 2 = (z * star z).re := by
+      rw [RCLike.star_def, Complex.mul_conj, Complex.normSq_eq_norm_sq, Complex.ofReal_re]
+    rw [quantumAcceptProb, Quantum.measureProb, Finset.sum_filter]
     dsimp only [A_pair, B_pair]
-    rw [Finset.sum_mul_sum, ← Fintype.sum_prod_type']
-    exact Fintype.sum_equiv (Equiv.piEquivPiSubtypeProd (· ∈ YP) fun _ => Bool) _ _ fun _ => rfl
+    simp_rw [Finset.sum_mul_sum,
+      Finset.sum_comm (s := (Finset.univ : Finset ((Ecut → Bool) × (Ecut → Bool))))]
+    rw [← Fintype.sum_prod_type', Complex.re_sum]
+    refine Fintype.sum_equiv (Equiv.piEquivPiSubtypeProd (· ∈ Y) fun _ => Bool) _ _ fun y => ?_
+    rw [hw, hamp a b y, hnorm, ← Complex.re_ofReal_mul]
+    congr 1
+    rw [show (Equiv.piEquivPiSubtypeProd (· ∈ Y) fun _ => Bool) y =
+      (Y.domRestrict y, Yᶜ.domRestrict y) from rfl]
+    dsimp only [Y, Ecut]
+    sum_ring [star_sum, Fintype.sum_prod_type, Complex.ofReal_mul, star_mul']
   let κ := (((Ecut → Bool) × (Ecut → Bool)) × Bool) ⊕ Unit
   let U_mat : Matrix (X → Bool) κ ℝ := fun a idx => match idx with
     | .inl p => α_coef * realCutLeft A_pair a p
@@ -192,13 +103,12 @@ private theorem exists_quantumAcceptProb_affine_mul {n N : ℕ}
     | .inl p => realCutRight B_pair p b
     | .inr () => 1
   refine ⟨κ, inferInstance, U_mat, V_mat, ?_, fun a b => ?_⟩
-  · have hE : Fintype.card Ecut = (G.edgeCut P).ncard := by
-      rw [← Nat.card_eq_fintype_card, Nat.card_coe_set_eq]
-    have hc : Fintype.card κ = 2 * 4 ^ (G.edgeCut P).ncard + 1 := by
+  · have hc : Fintype.card κ = 2 * 4 ^ Ecut.ncard + 1 := by
       simp only [κ, Fintype.card_sum, Fintype.card_prod, Fintype.card_fun, Fintype.card_bool,
-        Fintype.card_unit, hE]
+        Fintype.card_unit, Set.fintypeCard_eq_ncard]
       rw [← pow_add, ← two_mul, pow_mul]; ring
-    have := Nat.one_le_pow (G.edgeCut P).ncard 4 (by norm_num)
+    change Fintype.card κ ≤ 3 * 4 ^ Ecut.ncard
+    have := Nat.one_le_pow Ecut.ncard 4 (by norm_num)
     omega
   · rw [Matrix.mul_apply, Fintype.sum_sum_type]
     simp only [Fintype.sum_unique, U_mat, V_mat, mul_one]
@@ -296,8 +206,7 @@ theorem signRank_uqp_le_of_capped {n N : ℕ}
     (hloc_out : ∀ v x y₁ y₂ γ, (∀ q, outVert q = v → y₁ q = y₂ q) → F v x y₁ γ = F v x y₂ γ)
     (hloc_edge : ∀ v x y γ₁ γ₂, Set.EqOn γ₁ γ₂ (G.incidenceSet v) → F v x y γ₁ = F v x y γ₂)
     {f : (Fin n → Bool) → Bool} {θ : ℝ}
-    (huqp : ∀ x, (if f x then θ < quantumAcceptProb C q_out e x₀ x
-      else quantumAcceptProb C q_out e x₀ x < θ))
+    (huqp : ∀ x, θ < quantumAcceptProb C q_out e x₀ x ↔ f x = true)
     (P : Set V_fin) :
     let X : Set (Fin n) := {i | inVert ⟨e i, heA ⟨i, rfl⟩⟩ ∈ P}
     Communication.signRank (fun (a : X → Bool) (b : ↥Xᶜ → Bool) =>
@@ -306,16 +215,97 @@ theorem signRank_uqp_le_of_capped {n N : ℕ}
   classical
   intro X
   let glueX := (Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => Bool).symm
+  let S : Finset (Fin n → Bool) := Finset.univ.filter fun x => f x = true
+  let θ' : ℝ := if hS : S.Nonempty then
+    (θ + S.inf' hS (quantumAcceptProb C q_out e x₀)) / 2 else θ + 1
+  have hstrict (x : Fin n → Bool) :
+      if f x then θ' < quantumAcceptProb C q_out e x₀ x
+      else quantumAcceptProb C q_out e x₀ x < θ' := by
+    cases hf : f x
+    · have hle : quantumAcceptProb C q_out e x₀ x ≤ θ :=
+        not_lt.mp fun hlt => by simp [(huqp x).mp hlt] at hf
+      simp only [Bool.false_eq_true, ↓reduceIte, θ']
+      split_ifs with hS
+      · have hlt_inf : θ < S.inf' hS (quantumAcceptProb C q_out e x₀) :=
+          (Finset.lt_inf'_iff hS).mpr fun y hy => (huqp y).mpr (Finset.mem_filter.mp hy).2
+        linarith
+      · linarith
+    · have hxS : x ∈ S := Finset.mem_filter.mpr ⟨Finset.mem_univ x, hf⟩
+      have hS : S.Nonempty := ⟨x, hxS⟩
+      have hlt_inf : θ < S.inf' hS (quantumAcceptProb C q_out e x₀) :=
+        (Finset.lt_inf'_iff hS).mpr fun y hy => (huqp y).mpr (Finset.mem_filter.mp hy).2
+      have hinf_le :
+          S.inf' hS (quantumAcceptProb C q_out e x₀) ≤ quantumAcceptProb C q_out e x₀ x :=
+        Finset.inf'_le _ hxS
+      simp only [↓reduceIte, θ', hS, ↓reduceDIte]
+      linarith
   obtain ⟨κ, _, U_sr, V_sr, hcard_κ, hUV⟩ := exists_quantumAcceptProb_affine_mul x₀ heA hqA
-    hsplit G inVert outVert F hcontract hloc_in hloc_out hloc_edge P (-1) θ
+    hsplit G inVert outVert F hcontract hloc_in hloc_out hloc_edge P (-1) θ'
   have hrep : Communication.SignRepresents (U_sr * V_sr) (fun a b => f (glueX (a, b))) := by
     refine Communication.SignRepresents.iff_lt.mpr fun a b => ?_
     rw [hUV a b]
-    have hu := huqp (glueX (a, b))
+    have hu := hstrict (glueX (a, b))
     cases hf_ab : f (glueX (a, b))
-    · simp only [hf_ab, Bool.false_eq_true, ↓reduceIte] at hu ⊢; linarith
-    · simp only [hf_ab, ↓reduceIte] at hu ⊢; linarith
+    · simp only [hf_ab, Bool.false_eq_true, ↓reduceIte] at hu ⊢
+      linarith
+    · simp only [hf_ab, ↓reduceIte] at hu ⊢
+      linarith
   exact (Communication.signRank_le_card_of_mul hrep).trans hcard_κ
 
+/-- Positive and negative `UQP` threshold-tie witness: a single controlled-Hadamard gate on
+`(0, 1)` with ancilla `|1⟩` achieves `quantumAcceptProb = 1 > 1 / 2` on `x 0 = false` and exact
+tie `quantumAcceptProb = 1 / 2` on `x 0 = true`, satisfying the standard asymmetric threshold
+condition `1 / 2 < prob x ↔ !x 0 = true` while failing strict `< 1 / 2` on the `false` input. -/
+private example :
+    let e : Fin 1 ↪ Fin 2 := ⟨fun _ => 0, fun a b _ => Subsingleton.elim a b⟩
+    let x₀ : Fin 2 → Bool := fun _ => true
+    let ch : Quantum.PlacedGate 2 :=
+      ⟨2, Quantum.Gate.controlled Quantum.Gate.hadamard, ⟨![0, 1], by decide⟩⟩
+    let C : Quantum.Circuit 2 := [ch]
+    let f : (Fin 1 → Bool) → Bool := fun x => !x 0
+    AllBondRankTwo C ∧
+      (∀ x, (1 / 2 : ℝ) < quantumAcceptProb C 1 e x₀ x ↔ f x = true) ∧
+      quantumAcceptProb C 1 e x₀ (fun _ => true) = 1 / 2 ∧
+      ¬ (∀ x, if f x then (1 / 2 : ℝ) < quantumAcceptProb C 1 e x₀ x
+        else quantumAcceptProb C 1 e x₀ x < 1 / 2) := by
+  intro e x₀ ch C f
+  have hamp (x : Fin 1 → Bool) (y : Fin 2 → Bool) :
+      (C.run (Quantum.glue e x x₀)).ofLp y =
+        (Quantum.Gate.controlled Quantum.Gate.hadamard : Matrix _ _ ℂ)
+          (fun i => y (![0, 1] i)) (fun i => Quantum.glue e x x₀ (![0, 1] i)) := by
+    simp only [C, Quantum.Circuit.run, Quantum.Circuit.eval_cons, Quantum.Circuit.eval_nil,
+      Quantum.PlacedGate.eval_ket_apply, Quantum.PlacedGate.matrix_apply, ch]
+    rw [ite_eq_left]
+    · rfl
+    · intro j hj
+      fin_cases j
+      · exact absurd ⟨0, rfl⟩ hj
+      · exact absurd ⟨1, rfl⟩ hj
+  have hprob (x : Fin 1 → Bool) :
+      quantumAcceptProb C 1 e x₀ x = if x 0 then 1 / 2 else 1 := by
+    have h0 : Quantum.glue e x x₀ 0 = x 0 := Quantum.glue_apply_emb e x x₀ 0
+    have h1 : Quantum.glue e x x₀ 1 = true := Quantum.glue_of_not e x x₀ (by decide)
+    rw [quantumAcceptProb, Quantum.measureProb, Finset.sum_filter,
+      Fintype.sum_eq_single (![x 0, true] : Fin 2 → Bool)]
+    · simp only [Matrix.cons_val_one, Matrix.cons_val_zero, ↓reduceIte, hamp,
+        Quantum.Gate.controlled_apply]
+      cases hx : x 0 <;>
+        simp [h0, h1, hx, Quantum.Gate.hadamard, Quantum.Gate.hadamardMatrix, norm_inv,
+          Complex.norm_real, Real.norm_of_nonneg (Real.sqrt_nonneg 2),
+          Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2)]
+    · intro y hy
+      by_cases hy1 : y 1 = true
+      · have hy0 : y 0 ≠ x 0 := fun h => hy (funext fun i => by fin_cases i <;> simp [h, hy1])
+        simp [hy1, hamp, Quantum.Gate.controlled_apply, h0, hy0]
+      · simp [hy1]
+  have hbond : AllBondRankTwo C := fun g hg => by
+    simp only [C, List.mem_cons, List.not_mem_nil, or_false] at hg
+    subst hg
+    exact ⟨by decide, fun _ => controlled_hasBondRankTwo _⟩
+  refine ⟨hbond, fun x => ?_, by simp [hprob], fun hstrict => ?_⟩
+  · cases hx : x 0 <;> simp [hprob, f, hx]
+    norm_num
+  · have hbad := hstrict (fun _ => true)
+    simp [f, hprob] at hbad
 
 end Cslib.Circuits.Frontier

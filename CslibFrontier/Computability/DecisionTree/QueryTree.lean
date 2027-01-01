@@ -26,17 +26,20 @@ and ensures `Finite (QueryTree ι α β q)` whenever `ι`, `α`, and `β` are fi
 ## Main definitions
 
 * `Cslib.QueryTree`: deterministic adaptive query trees making at most `q` queries to `ι → α`.
-* `Cslib.QueryTree.eval`, `Cslib.QueryTree.path`, `Cslib.QueryTree.queries`,
-  `Cslib.QueryTree.pathQueries`, `Cslib.QueryTree.weaken`.
+* `Cslib.QueryTree.eval`, `Cslib.QueryTree.path`, `Cslib.QueryTree.queryList`,
+  `Cslib.QueryTree.queries`, `Cslib.QueryTree.pathQueries`, `Cslib.QueryTree.weaken`.
 
 ## Main results
 
+* `Cslib.QueryTree.length_queryList_le`, `Cslib.QueryTree.toFinset_queryList`: a depth-`q` query
+  tree makes at most `q` queries in order, whose underlying set is `queries`.
 * `Cslib.QueryTree.card_queries_le`: a depth-`q` query tree queries at most `q` distinct positions.
-* `Cslib.QueryTree.eval_weaken`: weakening the query budget preserves evaluation.
+* `Cslib.QueryTree.eval_weaken`, `Cslib.QueryTree.queryList_weaken`: weakening the query budget
+  preserves evaluation and the query list.
 * `Cslib.QueryTree.pathQueries_path`: `pathQueries` along `path x` recovers `queries x`.
 * `Cslib.QueryTree.eval_eq_of_forall_mem_queries`,
-  `Cslib.QueryTree.path_eq_of_forall_mem_queries`: agreement on queried coordinates determines the
-  output and answer path.
+  `Cslib.QueryTree.path_eq_of_forall_mem_queries`, `Cslib.QueryTree.agree_of_path_eq`:
+  agreement on queried coordinates determines the output and characterizes the answer path.
 -/
 
 @[expose] public section
@@ -85,6 +88,32 @@ def path : {q : ℕ} → QueryTree ι α β q → (ι → α) → List α
     (x : ι → α) :
     (query i next).path x = x i :: (next (x i)).path x := rfl
 
+/-- Ordered list of coordinates queried along the root-to-leaf path on input `x`, preserving
+multiplicity when a coordinate is queried more than once. -/
+def queryList : {q : ℕ} → QueryTree ι α β q → (ι → α) → List ι
+  | _, .ret _, _ => []
+  | _, .query i next, x => i :: (next (x i)).queryList x
+
+/-- A leaf makes no queries in order. -/
+@[simp, scoped grind =] theorem queryList_ret {q : ℕ} (out : β) (x : ι → α) :
+    (ret out : QueryTree ι α β q).queryList x = [] := rfl
+
+/-- A query node records `i` followed by the ordered queries of the selected subtree. -/
+@[simp, scoped grind =] theorem queryList_query {q : ℕ} (i : ι) (next : α → QueryTree ι α β q)
+    (x : ι → α) :
+    (query i next).queryList x = i :: (next (x i)).queryList x := rfl
+
+/-- A depth-`q` query tree makes at most `q` queries in order on every oracle. -/
+theorem length_queryList_le {q : ℕ} (t : QueryTree ι α β q) (x : ι → α) :
+    (t.queryList x).length ≤ q := by
+  induction t with
+  | ret _ => simp
+  | query i next ih =>
+    simp only [queryList_query, List.length_cons]
+    exact Nat.add_le_add_right (ih (x i)) 1
+
+scoped grind_pattern length_queryList_le => (t.queryList x).length
+
 /-- Finite set of coordinates queried along the root-to-leaf path on input `x`. -/
 def queries [DecidableEq ι] : {q : ℕ} → QueryTree ι α β q → (ι → α) → Finset ι
   | _, .ret _, _ => ∅
@@ -98,6 +127,14 @@ def queries [DecidableEq ι] : {q : ℕ} → QueryTree ι α β q → (ι → α
 @[simp, scoped grind =] theorem queries_query [DecidableEq ι] {q : ℕ} (i : ι)
     (next : α → QueryTree ι α β q) (x : ι → α) :
     (query i next).queries x = insert i ((next (x i)).queries x) := rfl
+
+/-- Deduplicating `queryList x` recovers the queried coordinate set `queries x`. -/
+@[simp, scoped grind =] theorem toFinset_queryList [DecidableEq ι] {q : ℕ}
+    (t : QueryTree ι α β q) (x : ι → α) :
+    (t.queryList x).toFinset = t.queries x := by
+  induction t with
+  | ret _ => simp
+  | query i next ih => simp [ih (x i)]
 
 /-- Finite set of coordinates queried along the path determined by answer list `as`. -/
 def pathQueries [DecidableEq ι] : {q : ℕ} → QueryTree ι α β q → List α → Finset ι
@@ -153,6 +190,16 @@ def weaken : {q₁ q₂ : ℕ} → QueryTree ι α β q₁ → q₁ ≤ q₂ →
     | zero => omega
     | succ q₂ => exact ih (x i) (Nat.le_of_succ_le_succ h)
 
+/-- Weakening the query budget of a query tree does not change its ordered query list. -/
+@[simp, scoped grind =] theorem queryList_weaken {q₁ q₂ : ℕ} (t : QueryTree ι α β q₁)
+    (h : q₁ ≤ q₂) (x : ι → α) : (t.weaken h).queryList x = t.queryList x := by
+  induction t generalizing q₂ with
+  | ret _ => simp only [weaken, queryList]
+  | query i next ih =>
+    cases q₂ with
+    | zero => omega
+    | succ q₂ => exact congrArg (i :: ·) (ih (x i) (Nat.le_of_succ_le_succ h))
+
 private theorem agree_of_forall_mem_queries [DecidableEq ι] {q : ℕ}
     (t : QueryTree ι α β q) {w x : ι → α} (h : ∀ u ∈ t.queries x, w u = x u) :
     t.eval w = t.eval x ∧ t.queries w = t.queries x ∧ t.path w = t.path x := by
@@ -175,6 +222,18 @@ theorem path_eq_of_forall_mem_queries [DecidableEq ι] {q : ℕ}
     (t : QueryTree ι α β q) {w x : ι → α} (h : ∀ u ∈ t.queries x, w u = x u) :
     t.path w = t.path x :=
   (agree_of_forall_mem_queries t h).2.2
+
+/-- Oracles that observe the same answer path agree on every coordinate queried along it. -/
+theorem agree_of_path_eq [DecidableEq ι] {q : ℕ}
+    (t : QueryTree ι α β q) {w x : ι → α} (h : t.path w = t.path x) :
+    ∀ u ∈ t.queries x, w u = x u := by
+  induction t with
+  | ret _ => exact fun _ hu => absurd hu (Finset.notMem_empty _)
+  | query i next ih =>
+    simp only [path_query, List.cons.injEq] at h
+    obtain ⟨hi, hrest⟩ := h
+    rw [hi] at hrest
+    exact fun u hu => (Finset.mem_insert.mp hu).elim (fun h' => h' ▸ hi) (ih (x i) hrest u)
 
 instance instFinite [Finite ι] [Finite α] [Finite β] :
     ∀ {q : ℕ}, Finite (QueryTree ι α β q)

@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.SemiCircuit.OfCircuit
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Complexity
 public import CslibFrontier.Computability.MCSP.Restrictions
 public import Mathlib.LinearAlgebra.Dimension.Finrank
-import CslibFrontier.Computability.Circuit.Boolean.MajorityNonlinear
+import CslibFrontier.Computability.Circuit.Boolean.NonlinearCost.Zhegalkin
 import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -276,7 +276,7 @@ private theorem exists_request_cover (F : Type*) [DivisionRing F] {α : Type*} [
     let ⟨k, _, hk⟩ := hv i; ⟨k, hk⟩
   refine ⟨univ.image idx, Finset.card_image_le.trans (by simp), fun k hk a ha => ?_⟩
   by_contra hmiss
-  have hzero : row k a = 0 := Submodule.span_induction (p := fun w _ => w a = 0)
+  have hzero : row k a = 0 := Submodule.span_induction (motive := fun w _ => w a = 0)
     (fun _ hi => by
       obtain ⟨i, rfl⟩ := hi
       rw [← hidx i]

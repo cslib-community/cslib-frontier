@@ -19,7 +19,6 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.H
 import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.Realize
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Polynomial
 
 /-!
 # End-to-End Unconditional UC Realizations of `fHCom`, `fHCom2`, and `fHComAnd` from Bit OT
@@ -35,9 +34,9 @@ UC realizations in this library's call-bounded static-corruption port model:
    `fHCom_embedPair_swap` (`(fHCom 0 cap).embedPair 1 0 _ = fHCom 1 cap`), and
    `realizes_hCom2_of_fotFixedLen` pairs both directions into `fHCom2 cap` via the stateless exact
    `0`-error wrapper `hCom2Hybrid`. Neither requires a polynomial bound on `cap`.
-2. **Both commitment directions and `fHComAnd` from bidirectional 1-out-of-2 bit OT (polynomially
-   bounded `cap`):**
-   `realizes_hCom_of_fot`, `realizes_hCom2_of_fot`, and `realizes_hComAnd_of_fot` replace the
+2. **Both commitment directions and `fHComAnd` from bidirectional 1-out-of-2 bit OT:**
+   `realizes_hCom_of_fot` and `realizes_hCom2_of_fot` (for arbitrary `cap : ℕ → ℕ`) and
+   `realizes_hComAnd_of_fot` (for polynomially bounded `cap`) replace the
    dynamic `fotFixedLen (hComOTLen cap)` subroutines with `stringOTProtocol (hComOTLen cap)` (via
    `Realizes.composeDyn_trans`) and replace `fHCom2 (extCap cap)` inside `comAndHybrid cap` with
    `hCom2ProtocolOfFot (extCap cap)` (via `Realizes.compose_trans`).
@@ -79,16 +78,17 @@ UC realizations in this library's call-bounded static-corruption port model:
   `(fHCom 0 cap).embedPair 1 0 _ = fHCom 1 cap`.
 * `Cslib.Crypto.Protocols.UC.realizes_hCom_of_fotFixedLen`: unconditional
   `Realizes (hComProtocolOfFotFixedLen sender cap) (fHCom sender cap)`.
-* `Cslib.Crypto.Protocols.UC.exists_dummy_hCom2_of_fHCom`,
+* `Cslib.Crypto.Protocols.UC.hCom2Sim_isBounded`,
+  `Cslib.Crypto.Protocols.UC.exists_dummy_hCom2_of_fHCom`,
   `Cslib.Crypto.Protocols.UC.realizesWithin_hCom2_of_fHCom`,
-  `Cslib.Crypto.Protocols.UC.realizes_hCom2_of_fHCom`: exact `0`-error realization of `fHCom2 cap`
-  from two directional `fHCom` sessions.
+  `Cslib.Crypto.Protocols.UC.realizes_hCom2_of_fHCom`: `1`-call bound for `hCom2Sim` and exact
+  `0`-error realization of `fHCom2 cap` from two directional `fHCom` sessions.
 * `Cslib.Crypto.Protocols.UC.realizes_hCom2_of_fotFixedLen`: unconditional
   `Realizes (hCom2ProtocolOfFotFixedLen cap) (fHCom2 cap)`.
 * `Cslib.Crypto.Protocols.UC.realizes_hCom_of_fot`: unconditional
-  `Realizes (hComProtocolOfFot sender cap) (fHCom sender cap)` for `PolynomiallyBounded cap`.
+  `Realizes (hComProtocolOfFot sender cap) (fHCom sender cap)` for arbitrary `cap : ℕ → ℕ`.
 * `Cslib.Crypto.Protocols.UC.realizes_hCom2_of_fot`: unconditional
-  `Realizes (hCom2ProtocolOfFot cap) (fHCom2 cap)` for `PolynomiallyBounded cap`.
+  `Realizes (hCom2ProtocolOfFot cap) (fHCom2 cap)` for arbitrary `cap : ℕ → ℕ`.
 * `Cslib.Crypto.Protocols.UC.realizes_hComAnd_of_fot`: unconditional
   `Realizes (hComAndProtocolOfFot cap) (fHComAnd cap)` for `PolynomiallyBounded cap`.
 
@@ -177,13 +177,14 @@ theorem hCom2Hybrid_polyBounded : hCom2Hybrid.PolyBounded 1 := by
       exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
   · exact Empty.elim e
 
-private def hComInputIsSender : HComInput → Bool
+/-- Returns `true` iff `x : HComInput` arrives on the sender party port (`commit` or `openLin`). -/
+@[expose] def hComInputIsSender : HComInput → Bool
   | .commit _ _ | .openLin _ => true
   | .queryCommit _ | .queryOpen _ => false
 
 /-- Exact `0`-error stateless simulator reducing `composeFamily hCom2Hybrid (fHCom · cap)` to
 `fHCom2 cap`. -/
-private def hCom2Sim :
+@[expose] def hCom2Sim :
     Adversary 2
       (RoutedNetQ 2 HComInput (MultiNetQ 2 Empty (RoutedNetQ 2 HComInput HComBackdoor)))
       (RoutedNetR HComOutput (Empty ⊕ RoutedNetR HComOutput (Option HComOutput)))
@@ -215,7 +216,8 @@ private def hCom2Sim :
           | .inr out => return (.inr (.inr (.inr out)), ())
           | .inl _ => return (.inr (.inr (.inr none)), ()) }
 
-private theorem hCom2Sim_isBounded : ∀ κ C, (hCom2Sim κ C).IsBounded 1 := fun _ _ =>
+/-- `hCom2Sim` makes at most `1` ideal-network call per activation. -/
+theorem hCom2Sim_isBounded : ∀ κ C, (hCom2Sim κ C).IsBounded 1 := fun _ _ =>
   ⟨.pure _ _, fun q _ => by
     rcases q with _ | e | ⟨_, ⟨_, _⟩ | _⟩
     · exact .pure _ _
@@ -265,7 +267,9 @@ private theorem closeEval_hCom2_subNet (cap : ℕ → ℕ) (κ : ℕ) (C : Finse
   uc_norm! [closeEval_corruptRouter_inr_inr, Machine.closeEval_comp_handle,
     multiHybridWrap_handle_inr_sub, SSP.parFinDep_handle, hs]
 
-private theorem eval_exec_hCom2_dummy_eq (cap : ℕ → ℕ) (C : Finset (Fin 2))
+/-- Exact `0`-error dummy-adversary execution equivalence equating `composeFamily hCom2Hybrid`
+over `(fHCom · cap).toProtocol` with `(fHCom2 cap).toProtocol` under `hCom2Sim`. -/
+theorem eval_exec_hCom2_dummy_eq (cap : ℕ → ℕ) (C : Finset (Fin 2))
     (Z : Environment 2 HComInput HComOutput
       (RoutedNetQ 2 HComInput (MultiNetQ 2 Empty (RoutedNetQ 2 HComInput HComBackdoor)))
       (RoutedNetR HComOutput (Empty ⊕ RoutedNetR HComOutput (Option HComOutput))))
@@ -410,34 +414,29 @@ theorem realizes_hCom2_of_fotFixedLen (cap : ℕ → ℕ) :
   | 1 => (composeDyn (hComHybrid0 cap) (stringOTProtocol (hComOTLen cap))).embedPair
       (1 : Fin 2) (0 : Fin 2) (by decide)
 
-/-- Polynomial call-budget bound for `hComProtocolOfFot sender cap` when `cap κ ≤ pCap.eval κ`. -/
-theorem hComProtocolOfFot_polyBounded (sender : Fin 2) {cap : ℕ → ℕ} {pCap : Polynomial ℕ}
-    (hcap : ∀ κ, cap κ ≤ pCap.eval κ) :
-    (hComProtocolOfFot sender cap).PolyBounded
-      ((8 * Polynomial.X + 3) * (16 * pCap + 22 * Polynomial.X + 13)) := by
+/-- Capacity-independent polynomial call-budget bound for `hComProtocolOfFot sender cap`. -/
+theorem hComProtocolOfFot_polyBounded (sender : Fin 2) (cap : ℕ → ℕ) :
+    (hComProtocolOfFot sender cap).PolyBounded (40 * Polynomial.X + 14) := by
   have h0 : (composeDyn (hComHybrid0 cap) (stringOTProtocol (hComOTLen cap))).PolyBounded
-      ((8 * Polynomial.X + 3) * (16 * pCap + 22 * Polynomial.X + 13)) :=
+      (40 * Polynomial.X + 14) :=
     (composeDyn_polyBounded (hComHybrid0_polyBounded cap)
-      (stringOTProtocol_polyBounded (pLen := pCap + Polynomial.X) fun κ => by
-        simpa [hComOTLen] using Nat.add_le_add_right (hcap κ) κ)).mono fun κ => by
-          simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat,
-            Polynomial.eval_X, Polynomial.eval_one]
-          nlinarith
+      (stringOTProtocol_polyBounded (hComOTLen cap))).mono fun κ => by
+        simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat,
+          Polynomial.eval_X, Polynomial.eval_one]
+        omega
   fin_cases sender
   · exact h0
   · exact h0.embedPair (1 : Fin 2) (0 : Fin 2) (by decide)
 
 /-- Unconditional UC realization of `fHCom sender cap` from 1-out-of-2 bit OT (`fot Bool` for
 `sender = 0` and `(fot Bool).embedPair 1 0 _` for `sender = 1`), with authenticated-channel wire
-guards on the outer network ports, whenever `cap` is polynomially bounded. -/
-theorem realizes_hCom_of_fot (sender : Fin 2) {cap : ℕ → ℕ} (hcap : PolynomiallyBounded cap) :
+guards on the outer network ports, for every capacity schedule `cap : ℕ → ℕ`. -/
+theorem realizes_hCom_of_fot (sender : Fin 2) (cap : ℕ → ℕ) :
     Realizes (hComProtocolOfFot sender cap) (fHCom sender cap) := by
-  obtain ⟨pCap, hpCap⟩ := hcap.exists_polynomial_le
   have h0 : Realizes (composeDyn (hComHybrid0 cap) (stringOTProtocol (hComOTLen cap)))
       (fHCom 0 cap) :=
     Realizes.composeDyn_trans (hComHybrid0_polyBounded cap)
-      (stringOTProtocol_polyBounded (pLen := pCap + Polynomial.X) fun κ => by
-        simpa [hComOTLen] using Nat.add_le_add_right (hpCap κ).2 κ)
+      (stringOTProtocol_polyBounded (hComOTLen cap))
       (fotFixedLen_polyBounded (hComOTLen cap)) (realizes_stringOT (hComOTLen cap))
       (realizes_hCom0_of_fotFixedLen cap)
   fin_cases sender
@@ -449,28 +448,25 @@ bit-OT-hybrid commitment protocols behind `hCom2Hybrid`. -/
 abbrev hCom2ProtocolOfFot (cap : ℕ → ℕ) :=
   composeFamily hCom2Hybrid fun s => hComProtocolOfFot s cap
 
-/-- Polynomial call-budget bound for `hCom2ProtocolOfFot cap` when `cap κ ≤ pCap.eval κ`. -/
-theorem hCom2ProtocolOfFot_polyBounded {cap : ℕ → ℕ} {pCap : Polynomial ℕ}
-    (hcap : ∀ κ, cap κ ≤ pCap.eval κ) :
-    (hCom2ProtocolOfFot cap).PolyBounded
-      (6 * ((8 * Polynomial.X + 3) * (16 * pCap + 22 * Polynomial.X + 13)) + 2) :=
+/-- Capacity-independent polynomial call-budget bound for `hCom2ProtocolOfFot cap`. -/
+theorem hCom2ProtocolOfFot_polyBounded (cap : ℕ → ℕ) :
+    (hCom2ProtocolOfFot cap).PolyBounded (240 * Polynomial.X + 86) :=
   (composeFamily_polyBounded hCom2Hybrid_polyBounded
-    (fun s => hComProtocolOfFot_polyBounded s hcap)).mono fun κ => by
+    (fun s => hComProtocolOfFot_polyBounded s cap)).mono fun κ => by
       simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat,
         Polynomial.eval_X, Polynomial.eval_one, Polynomial.eval_C]
-      nlinarith
+      omega
 
 /-- Unconditional UC realization of `fHCom2 cap` from bidirectional 1-out-of-2 bit OT (`fot Bool`
 and `(fot Bool).embedPair 1 0 _`), with authenticated-channel wire guards on the outer network
-ports, whenever `cap` is polynomially bounded. -/
-theorem realizes_hCom2_of_fot {cap : ℕ → ℕ} (hcap : PolynomiallyBounded cap) :
-    Realizes (hCom2ProtocolOfFot cap) (fHCom2 cap) := by
-  obtain ⟨pCap, hpCap⟩ := hcap.exists_polynomial_le
-  exact Emulates.trans
+ports, for every capacity schedule `cap : ℕ → ℕ`. -/
+theorem realizes_hCom2_of_fot (cap : ℕ → ℕ) :
+    Realizes (hCom2ProtocolOfFot cap) (fHCom2 cap) :=
+  Emulates.trans
     (Emulates.composeFamily hCom2Hybrid_polyBounded
-      (fun s => hComProtocolOfFot_polyBounded s fun κ => (hpCap κ).2)
+      (fun s => hComProtocolOfFot_polyBounded s cap)
       (fun s => fHCom_polyBounded s cap)
-      (fun s => realizes_hCom_of_fot s hcap))
+      (fun s => realizes_hCom_of_fot s cap))
     (realizes_hCom2_of_fHCom cap)
 
 /-- End-to-end bit-OT-hybrid protocol realizing `fHComAnd cap` by instantiating `comAndHybrid cap`'s
@@ -478,19 +474,13 @@ theorem realizes_hCom2_of_fot {cap : ℕ → ℕ} (hcap : PolynomiallyBounded ca
 abbrev hComAndProtocolOfFot (cap : ℕ → ℕ) :=
   compose (comAndHybrid cap) (hCom2ProtocolOfFot (extCap cap))
 
-/-- Polynomial call-budget bound for `hComAndProtocolOfFot cap` when `cap κ ≤ pCap.eval κ`. -/
-theorem hComAndProtocolOfFot_polyBounded {cap : ℕ → ℕ} {pCap : Polynomial ℕ}
-    (hcap : ∀ κ, cap κ ≤ pCap.eval κ) :
-    let pHCom2 :=
-      6 * ((8 * Polynomial.X + 3) * (16 * ((2 * Polynomial.X + 1) * pCap) + 22 * Polynomial.X + 13))
-        + 2
+/-- Capacity-independent polynomial call-budget bound for `hComAndProtocolOfFot cap`. -/
+theorem hComAndProtocolOfFot_polyBounded (cap : ℕ → ℕ) :
+    let pHCom2 : Polynomial ℕ := 240 * Polynomial.X + 86
     (hComAndProtocolOfFot cap).PolyBounded ((3 * Polynomial.X + 5) * (pHCom2 + 1) + pHCom2) :=
   (compose_polyBounded (comAndHybrid_polyBounded cap)
-    (hCom2ProtocolOfFot_polyBounded (pCap := (2 * Polynomial.X + 1) * pCap) fun κ => by
-      simp only [extCap, Polynomial.eval_mul, Polynomial.eval_add, Polynomial.eval_ofNat,
-        Polynomial.eval_X, Polynomial.eval_one]
-      nlinarith [hcap κ])).mono fun κ => by
-        simp
+    (hCom2ProtocolOfFot_polyBounded (extCap cap))).mono fun κ => by
+      simp
 
 /-- Unconditional UC realization of `fHComAnd cap` (bidirectional XOR-homomorphic bit commitment
 with committed-AND proofs) from bidirectional 1-out-of-2 bit OT (`fot Bool` and
@@ -499,9 +489,7 @@ whenever `cap` is polynomially bounded, with zero computational assumptions. -/
 theorem realizes_hComAnd_of_fot {cap : ℕ → ℕ} (hcap : PolynomiallyBounded cap) :
     Realizes (hComAndProtocolOfFot cap) (fHComAnd cap) :=
   Realizes.compose_trans (comAndHybrid_polyBounded cap)
-    (realizes_hCom2_of_fot (by
-      unfold extCap
-      fun_prop))
+    (realizes_hCom2_of_fot (extCap cap))
     (realizes_comAnd hcap)
 
 /-! ### Checked boundary and instantiation witnesses -/
@@ -519,6 +507,6 @@ private example :
     Realizes (hCom2ProtocolOfFot (fun κ => κ + 4)) (fHCom2 (fun κ => κ + 4)) ∧
     Realizes (hComAndProtocolOfFot (fun κ => κ + 4)) (fHComAnd (fun κ => κ + 4)) := by
   have hpb : PolynomiallyBounded (fun κ => κ + 4) := by fun_prop
-  exact ⟨realizes_hCom_of_fot 1 hpb, realizes_hCom2_of_fot hpb, realizes_hComAnd_of_fot hpb⟩
+  exact ⟨realizes_hCom_of_fot 1 _, realizes_hCom2_of_fot _, realizes_hComAnd_of_fot hpb⟩
 
 end Cslib.Crypto.Protocols.UC

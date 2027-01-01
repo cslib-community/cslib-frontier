@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
+import CslibFrontier.Foundations.Data.List.GetElemSet
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Foundations.Data.List.ZipIdxFind
 
 /-!
@@ -192,6 +194,8 @@ guarantee.
   (`totalSpent + totalOutstanding = totalGranted`), separate `(V4)` range preservation on every
   live note, unique note handles, and immediate single-use consumption + conflicting-spend
   resolution at issuer acceptance across all transitions and static corruption sets `C`.
+* `Cslib.Crypto.Protocols.UC.ACTState.noteOf_eq_some_iff`: exact characterization of
+  `ACTState.noteOf` under unique note handles.
 * `Cslib.Crypto.Protocols.UC.factOnBackdoor_poll_mapSpendPrivate`,
   `Cslib.Crypto.Protocols.UC.factOnInput_zero_pollPendingSpend_mapSpendPrivate`,
   `Cslib.Crypto.Protocols.UC.factOnInput_zero_spendRefund_none_mapSpendPrivate`,
@@ -442,6 +446,25 @@ when no matching live credential exists, distinguishing absence from a zero-bala
     (ctx : List Bool) : Option (ACTNote n) :=
   (findACTNoteIdx s.notes noteId (actOwnerOf s.corrupt i) ctx).map Prod.fst
 
+/-- Under unique note handles, `ACTState.noteOf` returns `some note` iff `note` is a delivered
+member of `s.notes` matching `noteId`, `actOwnerOf s.corrupt i`, and `ctx`. -/
+theorem ACTState.noteOf_eq_some_iff {n : ℕ} {s : ACTState n} (hnd : (s.notes.map ACTNote.id).Nodup)
+    {i : Fin (n + 1)} {noteId : ℕ} {ctx : List Bool} {note : ACTNote n} :
+    s.noteOf i noteId ctx = some note ↔ note ∈ s.notes ∧ note.delivered = true ∧
+      note.id = noteId ∧ note.owner = actOwnerOf s.corrupt i ∧ note.ctx = ctx := by
+  refine ⟨fun h => ?_, fun ⟨hmem, hdel, hid, hown, hctx⟩ => ?_⟩
+  · obtain ⟨⟨_, _⟩, hf, rfl⟩ := Option.map_eq_some_iff.mp h
+    obtain ⟨hget, hdel, hid, hown, hctx⟩ := findACTNoteIdx_eq_some_spec hf
+    exact ⟨List.mem_of_getElem? hget, hdel, hid, hown, hctx⟩
+  · obtain ⟨_, _, hf, -⟩ := Cslib.List.exists_find?_zipIdx_of_any s.notes
+      (fun x => x.delivered && x.id == noteId && x.owner == actOwnerOf s.corrupt i &&
+        x.ctx == ctx)
+      (List.any_eq_true.mpr ⟨note, hmem, by simp [hdel, hid, hown, hctx]⟩)
+    obtain ⟨hget, -, hid', -, -⟩ := findACTNoteIdx_eq_some_spec hf
+    have hEq :=
+      List.inj_on_of_nodup_map hnd (List.mem_of_getElem? hget) hmem (hid'.trans hid.symm)
+    exact congrArg (Option.map Prod.fst) (hEq ▸ hf)
+
 /-- Total outstanding credit (`credit + refund`) across all notes (including undelivered change
 notes awaiting `deliverSpend`), matching `Credit.Ledger.outstanding`. -/
 @[expose] def ACTState.totalOutstanding {n : ℕ} (s : ACTState n) : ℕ :=
@@ -656,22 +679,6 @@ theorem fact_polyBounded (n : ℕ) (maxCredit ctxBound : ℕ → ℕ) :
 
 /-! ### Credit conservation, `(V4)` range, and single-use consumption invariant -/
 
-private theorem sum_map_set {α : Type} (f : α → ℕ) (l : List α) {idx : ℕ} {old new : α}
-    (h : l[idx]? = some old) :
-    ((l.set idx new).map f).sum + f old = (l.map f).sum + f new := by
-  induction l generalizing idx with
-  | nil => simp at h
-  | cons a rest ih =>
-    cases idx with
-    | zero =>
-      obtain rfl : a = old := Option.some.inj h
-      simp only [List.set_cons_zero, List.map_cons, List.sum_cons]
-      omega
-    | succ idx =>
-      have := ih h
-      simp only [List.set_cons_succ, List.map_cons, List.sum_cons]
-      omega
-
 private theorem not_mem_set_of_nodup {α : Type} {l : List α} {idx : ℕ} {old new : α}
     (hnd : l.Nodup) (hget : l[idx]? = some old) (hne : new ≠ old) :
     old ∉ l.set idx new := by
@@ -683,11 +690,6 @@ private theorem not_mem_set_of_nodup {α : Type} {l : List α} {idx : ℕ} {old 
   · exact hne (by simpa [hlt] using hjeq)
   · rw [List.getElem_set_ne (Ne.symm hji)] at hjeq
     exact hji ((List.Nodup.getElem_inj_iff hnd).mp hjeq)
-
-private theorem getElem?_append_of_eq_some {α : Type} {l xs : List α} {idx : ℕ} {e : α}
-    (h : l[idx]? = some e) : (l ++ xs)[idx]? = some e := by
-  rw [List.getElem?_append_left (List.getElem?_eq_some_iff.mp h).1]
-  exact h
 
 private theorem entry_prop_preserved_of_set {α : Type*} {P : α → Prop} {l : List α} {idx k : ℕ}
     {e₀ e₁ : α} (hget : l[idx]? = some e₀) (hnot : ¬ P e₀)
@@ -922,7 +924,7 @@ theorem ACTState.Inv.onInput {n : ℕ} {maxCredit ctxBound : ℕ → ℕ} {s : A
       fun r' hr' => (List.mem_or_eq_of_mem_set (List.map_set ▸ hr')).elim
         (h.issuedFinalized r')
         (fun heq => absurd (show 2 * r' = 2 * sid + 1 from heq) (by omega)), ?_⟩
-    · have hsum := sum_map_set ACTNote.balance s.notes (new :=
+    · have hsum := Cslib.ForMathlib.List.sum_map_set (f := ACTNote.balance) (new :=
         { id := 2 * sid + 1, owner := actOwnerOf s.corrupt cl,
           credit := old.balance - d, refund := r, ctx, delivered := false })
         (findACTNoteIdx_eq_some_spec hf).1
@@ -948,10 +950,10 @@ theorem ACTState.Inv.onInput {n : ℕ} {maxCredit ctxBound : ℕ → ℕ} {s : A
   · exact hs.symm ▸ inv_set_pendingSpend h he ⟨nid, ctx, d, rfl⟩
   · exact hs.symm ▸ ⟨h.conserves, h.bounded, h.nodupIds,
       fun r hr => let ⟨e, nid?, he, hph⟩ := h.issuedFinalized r hr
-        ⟨e, nid?, getElem?_append_of_eq_some he, hph⟩, h.changeNotPending⟩
+        ⟨e, nid?, Cslib.ForMathlib.List.getElem?_append_of_eq_some he, hph⟩, h.changeNotPending⟩
   · exact hs.symm ▸ ⟨h.conserves, h.bounded, h.nodupIds, h.issuedFinalized,
       fun sid hsid => let ⟨e, he, hnp⟩ := h.changeNotPending sid hsid
-        ⟨e, getElem?_append_of_eq_some he, hnp⟩⟩
+        ⟨e, Cslib.ForMathlib.List.getElem?_append_of_eq_some he, hnp⟩⟩
 
 /-- Marking a note at index `idx` delivered preserves `notes.map ACTNote.id`. -/
 theorem ACTNote.map_id_set_delivered {n : ℕ} {notes : List (ACTNote n)} {idx : ℕ} {chg : ACTNote n}
@@ -1007,7 +1009,8 @@ theorem ACTState.Inv.onBackdoor {n : ℕ} {maxCredit : ℕ → ℕ} {s : ACTStat
     have hmapId := ACTNote.map_id_set_delivered hget
     have hlt := (List.getElem?_eq_some_iff.mp he).1
     refine ⟨?_, ?_, hmapId ▸ h.nodupIds, hmapId ▸ h.issuedFinalized, fun sid' hsid' => ?_⟩
-    · have hsum := sum_map_set ACTNote.balance s.notes (new := { chg with delivered := true }) hget
+    · have hsum := Cslib.ForMathlib.List.sum_map_set (f := ACTNote.balance)
+        (new := { chg with delivered := true }) hget
       have hcon := h.conserves
       dsimp only [ACTState.totalOutstanding, ACTNote.balance] at hcon hsum ⊢
       omega

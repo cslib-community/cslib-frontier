@@ -20,7 +20,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.ENNRealToReal
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.Linarith
 
@@ -40,10 +40,11 @@ certification and asymptotic plain-public-key unforgeability step live in
 `isPPT_bdnForkCoCDHAdversary`, `CoCDH.plainWordEufCma_bdn`).
 
 In `eufCmaGame`, the adversary receives `pk* = α • g₁` and queries three shared oracles:
-`Sign(m) = α • H₀(m)`, the message hash `H₀ : {0,1}* → G₀`, and the key-aggregation hash
-`H₁ : List G₁ → (G₁ → ZMod q)` (giving weights `a(pk, L) = H₁(L)(pk)`). The adversary wins when
-it outputs a duplicate-free key list `L ∋ pk*`, a fresh message `m* ∉ signed`, and a valid
-multi-signature `σ` (`Wins`).
+`Sign(m) = α • H₀(m)`, the message hash `H₀ : {0,1}* → G₀`, and the ordered-list key-aggregation
+hash `H₁ : List G₁ → (G₁ → ZMod q)` (giving full `ZMod q` weights `a(pk, L) = H₁(L)(pk)`,
+including `0`). The adversary wins when it outputs a key list `L ∋ pk*`, a fresh message
+`m* ∉ signed`, and a multi-signature `σ` accepted by `plainMultiVerify` (which enforces `L ≠ []`,
+`L.Nodup`, and `multiVerify`; `Wins`).
 
 ## Main definitions
 
@@ -162,18 +163,19 @@ structure RunOutput where
   let w ← OracleComp.query (spec := Spec P d) (.inr (.inr forged.pks))
   return ⟨forged, h, w⟩
 
-/-- Winning condition for challenge key `pk` and signed messages `signed`: `forged.pks` is
-duplicate-free and contains `pk`, `forged.msg` was never signed, and `forged.sig` verifies on
-`msgHash` under weights `weights`. -/
+/-- Winning condition for challenge key `pk` and signed messages `signed`: `forged.pks` contains
+`pk`, `forged.msg` was never signed, and `plainMultiVerify` accepts `(forged.pks, msgHash,
+forged.sig)` under weights `weights` (enforcing `forged.pks ≠ []`, `forged.pks.Nodup`, and
+`multiVerify`). -/
 @[expose] def Wins (pk : P.G₁.Carrier d) (out : RunOutput P d) (signed : List (List Bool)) :
     Prop :=
-  out.forged.pks.Nodup ∧ pk ∈ out.forged.pks ∧ out.forged.msg ∉ signed ∧
-    multiVerify (P.pair d) (P.G₁.generator d) (fun pk' _ => out.weights pk')
+  pk ∈ out.forged.pks ∧ out.forged.msg ∉ signed ∧
+    plainMultiVerify (P.pair d) (P.G₁.generator d) (fun pk' _ => out.weights pk')
       out.forged.pks out.msgHash out.forged.sig
 
 instance (pk : P.G₁.Carrier d) (out : RunOutput P d) (signed : List (List Bool)) :
     Decidable (Wins pk out signed) :=
-  inferInstanceAs (Decidable (_ ∧ _ ∧ _ ∧ _))
+  inferInstanceAs (Decidable (_ ∧ _ ∧ _))
 
 variable (P d) in
 /-- State of the plain-public-key BDN ROM game: `H₀` table, `H₁` table, and signed-message log. -/
@@ -892,7 +894,7 @@ private theorem named_data (A : Forger P d) (u₀ : P.G₀.Carrier d) (u₁ : P.
   rw [he] at he'
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj he')
   rw [htab] at hw
-  obtain ⟨hn, hm, -, hv⟩ := hwin
+  obtain ⟨hm, -, -, hn, hv⟩ := hwin
   refine ⟨_, w, e.exp, R.1.1, hq, rfl, Option.some.inj hw, hn, hm, hr, ?_, ?_⟩
   · rw [← hev, hh]; exact hv
   · rw [ho, Option.some.inj hw]; simp
@@ -959,11 +961,10 @@ private theorem fork_le_bdnCoCdhGame [Fintype (P.G₁.Carrier d)] (A : Forger P 
         (PMF.uniformOfFintype (Scalar P d)).bind fun β =>
           Forking.fork (firstIn P d A K coin) (forkingAlgorithm (H := Scalar P d) 0 Q
             fun cx => progS A (α, β, cx.1, cx.2)) := by
-    simp only [Forking.fork, firstS, pmf_norm]
+    simp only [Forking.fork, firstS, rhl_inline]
     rfl
   rw [hfs]
-  simp only [bdnCoCdhGame, Probability.PMF.monad_bind_eq_bind,
-    Probability.PMF.monad_pure_eq_pure, PMF.map_bind]
+  simp only [bdnCoCdhGame, rhl_inline]
   refine Probability.PMF.bind_apply_mono_on_support _ _ fun α _ =>
     Probability.PMF.bind_apply_mono_on_support _ _ fun β _ => ?_
   by_cases hβ : β = 0
@@ -1057,7 +1058,7 @@ private theorem lazyStep_represent_H₀ (α : Scalar P d) (isSign : Bool) (m : L
          rw [lookup_represent, hl]
          rfl
        rw [ROMSignature.run_oracle_of_lookup_eq_some hr, PMF.pure_bind]
-       simp only [interp_norm, pmf_norm, forkEntryOf, forkInsert₀, hl, Option.getD_some]
+       simp only [interp_norm, rhl_inline, forkEntryOf, forkInsert₀, hl, Option.getD_some]
        rw [PMF.bind_const]
        have he : e.1.sig = α • e.1.hash := hs _ (List.mem_of_lookup_eq_some hl)
        simp [represent, he]
@@ -1066,7 +1067,7 @@ private theorem lazyStep_represent_H₀ (α : Scalar P d) (isSign : Bool) (m : L
          rw [lookup_represent, hl]
          rfl
        rw [ROMSignature.run_oracle_of_lookup_eq_none hr]
-       simp only [interp_norm, pmf_norm, forkEntryOf, forkInsert₀, hl, Option.getD_none, unifPair]
+       simp only [interp_norm, rhl_inline, forkEntryOf, forkInsert₀, hl, Option.getD_none, unifPair]
        refine congrArg _ (funext fun h => ?_)
        simp [represent, idealEntry, PMF.bind_const])
 
@@ -1077,15 +1078,14 @@ private theorem lazyStep_represent (α : Scalar P d) (q : Query P d) (s : ForkCo
   rcases q with m | m | L
   · exact lazyStep_represent_H₀ α true m s hs
   · exact lazyStep_represent_H₀ α false m s hs
-  · simp only [lazyStep, countStep, forkCoreStep, gameHandler,
-      PMF.monad_bind_eq_bind, PMF.monad_map_eq_map, PMF.monad_pure_eq_pure]
+  · simp only [lazyStep, countStep, forkCoreStep, gameHandler, rhl_inline]
     cases hl : s.1.tab₁.lookup L with
     | some w =>
       have hr : @List.lookup _ _ instBEqOfDecidableEq L (represent s).tab₁ = some w := by
         rw [List.lookup_beq_congr instBEqOfDecidableEq _]
         exact hl
       rw [ROMSignature.run_oracle_of_lookup_eq_some hr, PMF.pure_bind]
-      simp only [interp_norm, pmf_norm, PMF.bind_const]
+      simp only [interp_norm, rhl_inline, PMF.bind_const]
       simp [represent]
     | none =>
       have hr : @List.lookup _ _ instBEqOfDecidableEq L (represent s).tab₁ = none := by
@@ -1093,14 +1093,14 @@ private theorem lazyStep_represent (α : Scalar P d) (q : Query P d) (s : ForkCo
         exact hl
       rw [ROMSignature.run_oracle_of_lookup_eq_none hr]
       by_cases hpk : α • P.G₁.generator d ∈ L
-      · simp only [hpk, ↓reduceIte, interp_norm, pmf_norm, unifPair, idealEntry]
+      · simp only [hpk, ↓reduceIte, interp_norm, rhl_inline, unifPair, idealEntry]
         rw [PMF.bind_const]
         conv_rhs =>
           rw [← Cslib.Probability.PMF.uniformOfFintype_bind_bind_adaptiveUpdate
             (fun _ => α • P.G₁.generator d) (fun _ _ => rfl)]
         refine congrArg _ (funext fun w => ?_)
-        simp [cu, countingUniform, StateT.run, pmf_norm, represent, PMF.map]
-      · simp only [hpk, ↓reduceIte, interp_norm, pmf_norm, unifPair, idealEntry]
+        simp [cu, countingUniform, StateT.run, rhl_inline, represent, PMF.map]
+      · simp only [hpk, ↓reduceIte, interp_norm, rhl_inline, unifPair, idealEntry]
         rw [PMF.bind_const]
         simp [represent]
 
@@ -1112,21 +1112,21 @@ private theorem idealRows_preserve (pk : P.G₁.Carrier d) (α : Scalar P d) (q 
   have hrow : ∀ m, ∀ x ∈ forkInsert₀ s.1 m (idealEntry α hw.1 hw.2), x.2.1.sig = α • x.2.1.hash :=
     fun m x hx => (mem_insert₀_iff hx).elim (hs x) fun heq => heq ▸ rfl
   rcases q with m | m | L
-  · simp only [countStep, forkCoreStep, interp_norm, pmf_norm, PMF.support_pure,
+  · simp only [countStep, forkCoreStep, interp_norm, rhl_inline, PMF.support_pure,
       Set.mem_singleton_iff] at hv
     exact (Prod.mk.inj hv).2 ▸ hrow m
-  · simp only [countStep, forkCoreStep, interp_norm, pmf_norm, PMF.support_pure,
+  · simp only [countStep, forkCoreStep, interp_norm, rhl_inline, PMF.support_pure,
       Set.mem_singleton_iff] at hv
     exact (Prod.mk.inj hv).2 ▸ hrow m
   · simp only [countStep, forkCoreStep] at hv
     split at hv
-    · simp only [interp_norm, pmf_norm, PMF.support_pure, Set.mem_singleton_iff] at hv
+    · simp only [interp_norm, rhl_inline, PMF.support_pure, Set.mem_singleton_iff] at hv
       exact (Prod.mk.inj hv).2 ▸ hs
     · split_ifs at hv
-      · simp only [interp_norm, pmf_norm, cu, PMF.support_map, Set.mem_image] at hv
+      · simp only [interp_norm, rhl_inline, cu, PMF.support_map, Set.mem_image] at hv
         obtain ⟨_, -, hx⟩ := hv
         exact (Prod.mk.inj hx).2 ▸ hs
-      · simp only [interp_norm, pmf_norm, PMF.support_pure, Set.mem_singleton_iff] at hv
+      · simp only [interp_norm, rhl_inline, PMF.support_pure, Set.mem_singleton_iff] at hv
         exact (Prod.mk.inj hv).2 ▸ hs
 
 private theorem ideal_eq_game (α : Scalar P d) (A : Forger P d) (c : A.Coins) {K : ℕ}
@@ -1378,7 +1378,7 @@ private theorem named_of_good (A : Forger P d) (α : Scalar P d) (v₀ : P.G₀.
   have hr0 : eP.exp ≠ 0 := fun h0 => hne (by rw [← hE.1, hr, h0, zero_smul])
   obtain ⟨-, htab⟩ := runAns_bdnRun_final A pk c (ForkCoreState.init, tP) ans
   obtain ⟨-, hlogI, htabI⟩ := logInv_runAns pk (bdnRun A pk c) tP ans
-  obtain ⟨j, hj⟩ := Option.isSome_iff_exists.mp (htabI _ hwin.2.1 (by rw [htab]; rfl))
+  obtain ⟨j, hj⟩ := Option.isSome_iff_exists.mp (htabI _ hwin.1 (by rw [htab]; rfl))
   obtain ⟨w, hqj, -⟩ := hlogI _ _ hj
   change R.1.2.1.log.lookup R.1.1.forged.pks = some j at hj
   change R.2[j]? = some (R.1.1.forged.pks, w) at hqj
@@ -1418,7 +1418,7 @@ private theorem coron_le (pk : P.G₁.Carrier d) {K Qs : ℕ} (coin : PMF Bool) 
     obtain ⟨m, hm, ⟨e', j⟩, hl', rfl⟩ := hmem
     have hm_eq : m = out.forged.msg :=
       hinj _ (List.mem_of_lookup_eq_some hl') _ (List.mem_of_lookup_eq_some hl) rfl
-    exact hW.2.2.1 (hm_eq ▸ hm)
+    exact hW.2.1 (hm_eq ▸ hm)
   have hsub : {v : Fin K → Bool | v ⟨i, hiK⟩ = true ∧ ∀ j ∈ R, v j = false} ⊆
       {cs | Good pk (csF cs) out s.1} := by
     rintro v ⟨hv, hR'⟩
@@ -1662,7 +1662,8 @@ private theorem game_le_acc (A : Forger P d) {Qs Q₀ Q₁ : ℕ} (hA : A.CallBo
         (PMF.iid coin K).map fun cs => decide (Gd cs hw h)) =
       (PMF.iid coin K).bind fun cs => (PMF.iid (unifPair P d) K).bind fun hw =>
         (PMF.uniformOfFintype (Fin (Q₁ + 1) → Scalar P d)).map fun h => decide (Gd cs hw h) := by
-    pmf_swap
+    rhl_swap left cs to_front
+    rfl
   rw [hswap, ← raw_reparam hβ coin]
   refine Probability.PMF.bind_apply_mono_on_support _ _ fun x _ => ?_
   rw [acc_eq A _ _ _ hA (c, x), ← PMF.bind_pure_comp, ← PMF.bind_pure_comp]
@@ -1702,7 +1703,7 @@ private theorem game_le_accS (A : Forger P d) {Qs Q₀ Q₁ : ℕ} (hA : A.CallB
     rw [← ENNReal.ofReal_one]
     exact ENNReal.ofReal_le_ofReal (by nlinarith [(Nat.cast_nonneg Qs : (0 : ℝ) ≤ Qs)])
   unfold eufCmaGame firstS firstIn
-  simp only [pmf_norm]
+  simp only [rhl_inline]
   refine bind_le_mul_add _ _ _ true true _ _ fun α => ?_
   rw [← PMF.bind_const (PMF.uniformOfFintype (Scalar P d)) (A.coins.bind _)]
   refine bind_le_mul_add _ _ _ true true _ _ fun β =>

@@ -62,8 +62,10 @@ printed p. 151 / PDF p. 167, and Proposition 11.4, printed pp. 151–152 / PDF p
 
 ## References
 
-* [D. A. Levin, Y. Peres, *Markov Chains and Mixing Times*, 2nd ed., Section 10.2 (p. 129) and
-  Sections 11.1–11.2, Theorem 11.2 (p. 151) and Proposition 11.4 (pp. 151–152)][LevinPeres2017]
+* [D. A. Levin, Y. Peres, *Markov Chains and Mixing Times*, 2nd ed., Section 10.2 (pp. 129-131 /
+  PDF pp. 145-147; eq. (10.6) on p. 129 / PDF p. 145) and Sections 11.1-11.2 (pp. 150-152 / PDF
+  pp. 166-168: eq. (11.1) on p. 150 / PDF p. 166, Theorem 11.2 on p. 151 / PDF p. 167, and
+  Proposition 11.4 on pp. 151-152 / PDF pp. 167-168)][LevinPeres2017]
 -/
 
 public section
@@ -461,7 +463,7 @@ private theorem visitTime_eq_one_add_of_notMem (P : MarkovChain V) {A : Finset V
   have her : A.erase x = A := erase_eq_of_notMem hx
   calc visitTime P A x
       = visitSurvival P A 0 x + ∑' t, visitSurvival P A (t + 1) x :=
-        tsum_eq_zero_add' CompleteLattice.summable
+        tsum_eq_zero_add CompleteLattice.summable
     _ = 1 + ∑' t, ∑ z, P x z * visitSurvival P A t z := by
         simp [visitSurvival, her, hne.ne_empty]
     _ = 1 + ∑ z, P x z * visitTime P A z := by

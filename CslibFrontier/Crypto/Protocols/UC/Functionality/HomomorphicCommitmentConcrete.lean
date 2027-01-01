@@ -38,8 +38,10 @@ bit-commitment functionalities `fHCom`, `fHCom2`, and `fHComAnd` in
    `openLin ids` is restricted to even parity `(ids.count id₀ + ids.count id₁) % 2 = 0`
    (`fHCom_xorOpen_indistinguishableWithin`).
 4. **Committed-AND integrity and soundness (`fHComAnd`):** reachable-state invariant
-   (`execMachine_fHComAnd_inv`) and `0`-error concrete AND soundness
-   (`fHComAnd_andSound_succWithin`) ensuring any verified AND triple satisfies `d = a && b`.
+   (`HComAndInv`, `hcomAndInv_init`, `hcomAndStepInput_inv`, `hcomAndStepBackdoor_inv`,
+   `HComAndInv.bits_lt`, `HComAndInv.and_lt`, `execMachine_fHComAnd_inv`) and `0`-error concrete
+   AND soundness (`fHComAnd_andSound_succWithin`) ensuring any verified AND triple satisfies
+   `d = a && b`.
 5. **Sharpness and separation witnesses:** explicit low-query `dummyAdversary` witnesses achieving
    advantage or success probability `1` (refuting any `< 1` bound) at the capacity boundary
    (`hcomCapBoundaryEnv`), on odd-parity openings (`hcomOddOpenAttack`), and against an unchecked
@@ -986,10 +988,24 @@ structure HComAndInv (cap : ℕ) (s : HComAndState) : Prop where
     (s.andSlots sender idD = .pending idA idB ∨ s.andSlots sender idD = .verified idA idB) →
     s.andHolds sender idA idB idD = true
 
-private theorem hcomAndInv_init (cap : ℕ) :
-    HComAndInv cap { hcom := { bank := fun _ => { cap := cap } } } where
+/-- Initial `HComAndState.init cap` satisfies `HComAndInv cap`. -/
+theorem hcomAndInv_init (cap : ℕ) : HComAndInv cap (HComAndState.init cap) where
   bank_inv _ := hcomInv_init cap
-  andSlots_spec _ _ _ _ h := by rcases h with h | h <;> simp at h
+  andSlots_spec _ _ _ _ h := by rcases h with h | h <;> cases h
+
+/-- Every committed bit slot in bank `i` under `HComAndInv cap s` lies below `cap`. -/
+theorem HComAndInv.bits_lt {cap : ℕ} {s : HComAndState} (h : HComAndInv cap s) (i : Fin 2)
+    {id : ℕ} {b : Bool} (hb : (s.hcom.bank i).bits id = some b) : id < cap :=
+  Nat.lt_of_not_le fun hle => by cases ((h.bank_inv i).bits_none_of_le id hle).symm.trans hb
+
+/-- Every operand slot of a `.pending` or `.verified` AND entry under `HComAndInv cap s` lies
+below `cap`. -/
+theorem HComAndInv.and_lt {cap : ℕ} {s : HComAndState} (h : HComAndInv cap s) (i : Fin 2)
+    {idD idA idB : ℕ}
+    (hslot : s.andSlots i idD = .pending idA idB ∨ s.andSlots i idD = .verified idA idB) :
+    idA < cap ∧ idB < cap := by
+  obtain ⟨a, b, ha, hb, _⟩ := exists_bits_of_bitsAndHolds (h.andSlots_spec i idD idA idB hslot)
+  exact ⟨h.bits_lt i ha, h.bits_lt i hb⟩
 
 private theorem HComAndInv.update_bank {cap : ℕ} {s : HComAndState} {i : Fin 2}
     {b' : HComState} (hinv : HComAndInv cap s)
@@ -1019,7 +1035,8 @@ private theorem HComAndInv.setAnd {cap : ℕ} {s : HComAndState} {i : Fin 2} {id
       · exact hinv.andSlots_spec _ _ _ _ (by simpa [hd] using hslot)
     · exact hinv.andSlots_spec _ _ _ _ (by simpa [hs] using hslot)⟩
 
-private theorem hcomAndStepInput_inv {cap : ℕ} (s : HComAndState) (i : Fin 2)
+/-- Party-input steps on `HComAndState` preserve `HComAndInv cap`. -/
+theorem hcomAndStepInput_inv {cap : ℕ} (s : HComAndState) (i : Fin 2)
     (x : HComAndInput) (hinv : HComAndInv cap s) : HComAndInv cap (s.stepInput i x).2 := by
   cases x with
   | commit id b => exact hinv.update_bank (hcomStepSender_stepRel _ (.commit id b))
@@ -1037,7 +1054,8 @@ private theorem hcomAndStepInput_inv {cap : ℕ} (s : HComAndState) (i : Fin 2)
     dsimp only [HComAndState.stepInput]
     cases s.andSlots (1 - i) _ <;> dsimp only <;> first | exact hinv | (split_ifs <;> exact hinv)
 
-private theorem hcomAndStepBackdoor_inv {cap : ℕ} (s : HComAndState) (q : HComAndBackdoor)
+/-- Backdoor steps on `HComAndState` preserve `HComAndInv cap`. -/
+theorem hcomAndStepBackdoor_inv {cap : ℕ} (s : HComAndState) (q : HComAndBackdoor)
     (hinv : HComAndInv cap s) : HComAndInv cap (s.stepBackdoor q).2 := by
   cases q with
   | hcom q' => exact hinv.update_bank (hcomStepBackdoor_stepRel _ q'.cmd)

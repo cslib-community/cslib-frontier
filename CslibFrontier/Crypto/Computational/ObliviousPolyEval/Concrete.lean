@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Crypto.Computational.DiffieHellman.WithKey.ControlConcrete
 public import CslibFrontier.Crypto.Computational.Encryption.StageControl
 public import CslibFrontier.Crypto.Computational.ObliviousPolyEval.Security
+import CslibFrontier.Crypto.Game.AttackReplay
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Mixture
-import CslibFrontier.Crypto.Game.UniformGuess
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.PMF.Union
@@ -21,6 +22,8 @@ import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Concrete security, finite-control reduction bounds, and sharpness for Naor–Pinkas OPE
@@ -62,7 +65,7 @@ certified concrete sharpness separations across all protocol layers of
      `1 - (t ^ (k + 1) - 1) / q - ((t - 1) * (k + 1)) / 2 ^ n`.
    * `advantage_opeExpSenderGame_zeroBranch_ge` and
      `not_opeExpSender_indistinguishableWithin_const` certify a concrete fixed-group
-     `WithinOPEExpControl` attacker achieving advantage at least `(q - 1) / q ^ 2 - 3 / 2 ^ n`.
+     `WithinOPEExpControl` attacker achieving advantage at least `q⁻¹ - 3 / 2 ^ n`.
 
 These theorems are original standalone concrete-security, finite-control reduction, and sharpness
 formalizations in this library's `PrimeOrderGroupFamily` / `Game.IndistinguishableWithin`
@@ -213,35 +216,24 @@ theorem opeLocalReceiverPrivacy_indistinguishableWithin (F : PrimeOrderGroupFami
 @[expose] noncomputable def opeExpReceiverKeysConcreteError (m n : ℕ) : ℝ≥0 :=
   ((2 * m : ℕ) : ℝ≥0) / 2 ^ n
 
-private theorem closeTo_opeExpReceiverKeys_len (F : PrimeOrderGroupFamily) (n : ℕ)
-    (d : F.Desc) (u : F.Carrier d) (choices : List ℕ) {ℓ : ℕ} (hc : choices.length = ℓ) :
-    CloseTo
-      ((ProbComp.eval (OracleComp.replicate ℓ (F.sampleExp n d))).map
-        (opeExpReceiverKeys F d (F.encode d u) choices))
-      ((PMF.uniformOfFintype (Fin ℓ → ZMod (F.order d))).map fun r =>
-        List.ofFn fun i : Fin ℓ => F.encode d (r i • F.generator d))
-      (((ℓ : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-  subst hc
-  exact closeTo_opeExpReceiverKeys_uniform F n d u choices
-
 /-- **Concrete unconditional OT choice-index privacy for plain-model OPE:** an original standalone
-concrete bound in this library's framework following Naor–Pinkas (STOC 1999; SICOMP 2006), without
+concrete bound in this library's framework following Naor-Pinkas (STOC 1999; SICOMP 2006), without
 claiming a cited theorem locator. Against arbitrary (unbounded) distinguishers `D`, the receiver's
 Round-2 key vectors `(u, pk₀)` for any two choice-index vectors `choices₀, choices₁` of length
 `m n` on `(setup n).support` are concretely indistinguishable within error
 `opeExpReceiverKeysConcreteError (m n) n = (2 * m n : ℝ≥0) / 2 ^ n`. -/
-theorem opeExpReceiverKeysPrivacy_indistinguishableWithin (F : PrimeOrderGroupFamily)
+theorem opeExpReceiverKeysPrivacy_indistinguishableWithin (F : DecodablePrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) (m : ℕ → ℕ) (choices₀ choices₁ : ℕ → F.Desc → List ℕ)
     (hc0 : ∀ n, ∀ d ∈ (setup n).support, (choices₀ n d).length = m n)
     (hc1 : ∀ n, ∀ d ∈ (setup n).support, (choices₁ n d).length = m n) :
     Game.IndistinguishableWithin
-      (fun (D : ℕ → (d : F.Desc) → List Bool × List (List Bool) → Game) n =>
+      (fun (D : ℕ → (d : F.Desc) → List Bool × Option (List (List Bool)) → Game) n =>
         (setup n).bind fun d =>
           (ProbComp.eval (F.sampleExp n d)).bind fun a =>
             let uWord := F.encode d ((a : ZMod (F.order d)) • F.generator d)
             (ProbComp.eval (OracleComp.replicate (m n) (F.sampleExp n d))).bind fun coins =>
               D n d (uWord, opeExpReceiverKeys F d uWord (choices₀ n d) coins))
-      (fun (D : ℕ → (d : F.Desc) → List Bool × List (List Bool) → Game) n =>
+      (fun (D : ℕ → (d : F.Desc) → List Bool × Option (List (List Bool)) → Game) n =>
         (setup n).bind fun d =>
           (ProbComp.eval (F.sampleExp n d)).bind fun a =>
             let uWord := F.encode d ((a : ZMod (F.order d)) • F.generator d)
@@ -250,34 +242,13 @@ theorem opeExpReceiverKeysPrivacy_indistinguishableWithin (F : PrimeOrderGroupFa
       (fun (_ : ℕ) (_ : Unit) _ => True)
       (fun n _ => opeExpReceiverKeysConcreteError (m n) n) := by
   intro n _ D _
-  let mid : Game :=
-    (setup n).bind fun d =>
-      (ProbComp.eval (F.sampleExp n d)).bind fun a =>
-        let uWord := F.encode d ((a : ZMod (F.order d)) • F.generator d)
-        (PMF.uniformOfFintype (Fin (m n) → ZMod (F.order d))).bind fun r =>
-          D n d (uWord, List.ofFn fun i : Fin (m n) => F.encode d (r i • F.generator d))
-  have hhop (choices : F.Desc → List ℕ) (hc : ∀ d ∈ (setup n).support, (choices d).length = m n) :
-      Game.advantage
-        ((setup n).bind fun d =>
-          (ProbComp.eval (F.sampleExp n d)).bind fun a =>
-            let uWord := F.encode d ((a : ZMod (F.order d)) • F.generator d)
-            (ProbComp.eval (OracleComp.replicate (m n) (F.sampleExp n d))).bind fun coins =>
-              D n d (uWord, opeExpReceiverKeys F d uWord (choices d) coins))
-        mid ≤ ((m n : ℝ≥0) / 2 ^ n) := by
-    refine Game.advantage_bind_le_of_support (setup n) _ _ fun d hd => ?_
-    peel_binds
-    let u := (a : ZMod (F.order d)) • F.generator d
-    have hcl := Game.advantage_bind_le_of_closeTo
-      (closeTo_opeExpReceiverKeys_len F n d u (choices d) (hc d hd))
-      (fun pk0s => D n d (F.encode d u, pk0s))
-    simpa [PMF.bind_map, Function.comp_def, u] using hcl
-  game_trans mid using [hhop (choices₀ n) (hc0 n), hhop (choices₁ n) (hc1 n)]
-  refine le_of_eq ?_
-  rw [← add_div]
-  unfold opeExpReceiverKeysConcreteError
-  congr 1
-  push_cast
-  ring
+  refine Game.advantage_bind_le_of_support (setup n) _ _ fun d hd => ?_
+  peel_binds a
+  let uWord := F.encode d ((a : ZMod (F.order d)) • F.generator d)
+  simpa only [opeExpReceiverKeysConcreteError, PMF.bind_map, Function.comp_def] using
+    Game.advantage_bind_le_of_closeTo
+      (closeTo_opeExpReceiverKeys_word F n d uWord (hc0 n d hd) (hc1 n d hd))
+      (fun pk0s => D n d (uWord, pk0s))
 
 /-! ### Section 2: Plain-model finite-control reduction bounds and asymptotic recovery -/
 
@@ -307,31 +278,35 @@ expected inverse group order `invOrderExp`, row count `m`, row width `t`, mask d
 security parameter `n`. -/
 @[expose] noncomputable def opeExpConcreteError (εDDH invOrderExp : ℝ≥0)
     (m t dR n : ℕ) : ℝ≥0 :=
-  εDDH + ((t + 1 : ℕ) : ℝ≥0) * invOrderExp +
+  εDDH + ((3 + 2 * (m * (t - 1)) : ℕ) : ℝ≥0) * invOrderExp +
     ((2 + 7 * (m * (t - 1)) + 2 * dR : ℕ) : ℝ≥0) / 2 ^ n
 
 /-- Order-bounded concrete plain-model `OPEExpSenderPrivacy` advantage bound using minimum group
-order `qMin` (with `t ≤ qMin`) in place of an expected-inverse-order `tsum`. -/
+order `qMin` in place of an expected-inverse-order `tsum`. -/
 @[expose] noncomputable def opeExpOrderConcreteError (εDDH : ℝ≥0) (qMin m t dR n : ℕ) : ℝ≥0 :=
-  εDDH + (qMin : ℝ≥0)⁻¹ + ((2 + 7 * (m * (t - 1)) + 2 * dR : ℕ) : ℝ≥0) / 2 ^ n
+  εDDH + ((3 + 2 * (m * (t - 1)) : ℕ) : ℝ≥0) * (qMin : ℝ≥0)⁻¹ +
+    ((2 + 7 * (m * (t - 1)) + 2 * dR : ℕ) : ℝ≥0) / 2 ^ n
 
 /-- Sufficient parameter-regime condition ensuring
-`opeExpOrderConcreteError εDDH qMin m t dR n < 1`: `4 ≤ qMin`, `εDDH ≤ 1 / 2`, and
-`4 * (2 + 7 * (m * (t - 1)) + 2 * dR) < 2 ^ n`. -/
+`opeExpOrderConcreteError εDDH qMin m t dR n < 1`: `4 * (3 + 2 * (m * (t - 1))) ≤ qMin`,
+`εDDH ≤ 1 / 2`, and `4 * (2 + 7 * (m * (t - 1)) + 2 * dR) < 2 ^ n`. -/
 theorem opeExpOrderConcreteError_lt_one_of_bounds {εDDH : ℝ≥0} {qMin m t dR n : ℕ}
-    (hq : 4 ≤ qMin) (hε : εDDH ≤ 1 / 2)
+    (hq : 4 * (3 + 2 * (m * (t - 1))) ≤ qMin) (hε : εDDH ≤ 1 / 2)
     (hpow : 4 * (2 + 7 * (m * (t - 1)) + 2 * dR) < 2 ^ n) :
     opeExpOrderConcreteError εDDH qMin m t dR n < 1 := by
-  have hinv : (qMin : ℝ≥0)⁻¹ ≤ 1 / 4 := by
-    rw [one_div, inv_le_inv₀ (by positivity) (by positivity)]
-    exact_mod_cast hq
+  have hqPos : (0 : ℝ≥0) < qMin := Nat.cast_pos.mpr (by omega)
+  have hinv : ((3 + 2 * (m * (t - 1)) : ℕ) : ℝ≥0) * (qMin : ℝ≥0)⁻¹ ≤ 1 / 4 := by
+    rw [← div_eq_mul_inv, div_le_div_iff₀ hqPos (by norm_num)]
+    simpa [mul_one, mul_comm] using (by exact_mod_cast hq :
+      (4 : ℝ≥0) * ((3 + 2 * (m * (t - 1)) : ℕ) : ℝ≥0) ≤ (qMin : ℝ≥0))
   have hsamp : ((2 + 7 * (m * (t - 1)) + 2 * dR : ℕ) : ℝ≥0) / 2 ^ n < 1 / 4 := by
     rw [div_lt_div_iff₀ (pow_pos (by norm_num) n) (by norm_num)]
     simpa [mul_one, mul_comm] using (by exact_mod_cast hpow :
       (4 : ℝ≥0) * ((2 + 7 * (m * (t - 1)) + 2 * dR : ℕ) : ℝ≥0) < (2 : ℝ≥0) ^ n)
   unfold opeExpOrderConcreteError
   calc
-    εDDH + (qMin : ℝ≥0)⁻¹ + ((2 + 7 * (m * (t - 1)) + 2 * dR : ℕ) : ℝ≥0) / 2 ^ n
+    εDDH + ((3 + 2 * (m * (t - 1)) : ℕ) : ℝ≥0) * (qMin : ℝ≥0)⁻¹ +
+        ((2 + 7 * (m * (t - 1)) + 2 * dR : ℕ) : ℝ≥0) / 2 ^ n
       < 1 / 2 + 1 / 4 + 1 / 4 := add_lt_add_of_le_of_lt (add_le_add hε hinv) hsamp
     _ = 1 := by norm_num
 
@@ -357,7 +332,8 @@ private noncomputable def opeExpSampPre (F : PrimeOrderGroupFamily) (dR m t : �
     (F.ddhFixedURerandomizeComp x.secParam x.groupParameters
       x.leftPublic x.rightPublic x.candidateShared)
   let rTail ← OracleComp.replicate (dR x.secParam) (F.sampleExp x.secParam x.groupParameters)
-  let tChosen ← OracleComp.replicate (m x.secParam) (F.sampleExp x.secParam x.groupParameters)
+  let tChosen ← OracleComp.replicate (m x.secParam)
+    (F.sampleNonzeroExp x.secParam x.groupParameters)
   let ddhWords := ddhPairs.map fun p =>
     (F.encode x.groupParameters p.1, F.encode x.groupParameters p.2)
   return ⟨ddhWords, rTail, tChosen⟩
@@ -373,14 +349,19 @@ private theorem eval_opeExpToDDHDistinguisher_eq (F : PrimeOrderGroupFamily)
           pre.tChosen pre.ddhWords
         let bit ← A.guess x.secParam x.groupParameters ch.state
           (F.encode x.groupParameters x.leftPublic) ctRows
-        return OPEExpValid (dP x.secParam) (k x.secParam) (m x.secParam) (t x.secParam) ch &&
+        return (OPEExpValid (F.order x.groupParameters) (dP x.secParam) (k x.secParam)
+          (m x.secParam) (t x.secParam) ch &&
+          (F.encode x.groupParameters x.leftPublic != F.encode x.groupParameters 0)) &&
           bit) := by
   unfold opeExpToDDHDistinguisher opeExpToSingleSecretMultiDDH
     PrimeOrderGroupFamily.singleSecretMultiDDHToDDHDistinguisher opeExpSampPre
   simp only [ProbComp.eval_bind]
   pmf_swap with ch
   peel_binds
-  by_cases hv : OPEExpValid (dP x.secParam) (k x.secParam) (m x.secParam) (t x.secParam) ch
+  by_cases hv :
+      (OPEExpValid (F.order x.groupParameters) (dP x.secParam) (k x.secParam) (m x.secParam)
+          (t x.secParam) ch &&
+        (F.encode x.groupParameters x.leftPublic != F.encode x.groupParameters 0))
   · simp only [hv, Bool.true_and, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
       PMF.bind_bind, PMF.pure_bind, PMF.bind_pure]
   · simp only [hv, Bool.false_eq_true, Bool.false_and, ↓reduceIte, ProbComp.eval_pure,
@@ -417,7 +398,8 @@ theorem exists_withinControlProfile_opeExpToDDHDistinguisher (F : PrimeOrderGrou
           F.ddhFixedURerandomizeComp x.secParam x.groupParameters
             x.leftPublic x.rightPublic x.candidateShared)
       let rTail ← OracleComp.replicate (dR x.secParam) (F.sampleExp x.secParam x.groupParameters)
-      let tChosen ← OracleComp.replicate (m x.secParam) (F.sampleExp x.secParam x.groupParameters)
+      let tChosen ← OracleComp.replicate (m x.secParam)
+        (F.sampleNonzeroExp x.secParam x.groupParameters)
       return ⟨ddhWords, rTail, tChosen⟩) := by
     realize_ppt
   have hsamp : IsPPTOn F.encDDHInput encOPEExpPreData (opeExpSampPre F dR m t) :=
@@ -438,8 +420,10 @@ theorem exists_withinControlProfile_opeExpToDDHDistinguisher (F : PrimeOrderGrou
            w.2.rTail w.2.tChosen w.2.ddhWords } : OPEExpSenderGuessIn F))
     (by realize_ppt)
     (post := fun w : ((F.DDHInput × OPEExpSenderChoice) × OPEExpPreData) × Bool =>
-      OPEExpValid (dP w.1.1.1.secParam) (k w.1.1.1.secParam) (m w.1.1.1.secParam)
-        (t w.1.1.1.secParam) w.1.1.2 && w.2)
+      (OPEExpValid (F.order w.1.1.1.groupParameters) (dP w.1.1.1.secParam) (k w.1.1.1.secParam)
+        (m w.1.1.1.secParam) (t w.1.1.1.secParam) w.1.1.2 &&
+        (F.encode w.1.1.1.groupParameters w.1.1.1.leftPublic !=
+          F.encode w.1.1.1.groupParameters 0)) && w.2)
     (by realize_ppt)
   refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B A ⟨hchoose, hguess⟩ => ?_⟩
   exact (hwrap n B (fun p => A.choose p.1 p.2)
@@ -455,7 +439,7 @@ a cited theorem locator. There exist constants `(kGlue, sGlue, c, d)` (independe
 adversary has advantage at most
 `opeExpConcreteError (εDDH n (Encryption.twoStageWrapperControlProfile kGlue sGlue c d B))
 (∑' desc, setup n desc * (F.order desc : ℝ≥0∞)⁻¹).toNNReal (m n) (t n) (dR n) n`. -/
-theorem opeExpSender_indistinguishableWithin_of_control (F : PrimeOrderGroupFamily)
+theorem opeExpSender_indistinguishableWithin_of_control (F : DecodablePrimeOrderGroupFamily)
     (dP k dR m t : ℕ → ℕ)
     (hdP : ComputableInPolyTime dP encUnary encUnary)
     (hk : ComputableInPolyTime k encUnary encUnary)
@@ -466,7 +450,7 @@ theorem opeExpSender_indistinguishableWithin_of_control (F : PrimeOrderGroupFami
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       ∀ {setup : ℕ → PMF F.Desc} {εDDH : ℕ → ControlProfile → ℝ≥0},
         Game.IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
-          (PrimeOrderGroupFamily.WithinDDHControl F) εDDH →
+          (PrimeOrderGroupFamily.WithinDDHControl F.toPrimeOrderGroupFamily) εDDH →
         Game.IndistinguishableWithin
           (opeExpSenderRealGame F setup dP k dR m t)
           (opeExpSenderIdealGame F setup dP k dR m t)
@@ -476,21 +460,21 @@ theorem opeExpSender_indistinguishableWithin_of_control (F : PrimeOrderGroupFami
             (∑' desc, setup n desc * (F.order desc : ℝ≥0∞)⁻¹).toNNReal
             (m n) (t n) (dR n) n) := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hmap⟩ :=
-    exists_withinControlProfile_opeExpToDDHDistinguisher F hdP hk hdR hm ht
+    exists_withinControlProfile_opeExpToDDHDistinguisher F.toPrimeOrderGroupFamily hdP hk hdR hm ht
   refine ⟨kGlue, sGlue, c, d, hc, hd, fun {setup εDDH} hDDH n B A hA => ?_⟩
   have h1 := advantage_opeExpSenderPrivacy_le F setup dP k dR m t A n (hdeg n)
   have h2 := hDDH n (Encryption.twoStageWrapperControlProfile kGlue sGlue c d B)
-    (opeExpToDDHDistinguisher F dP k dR m t A) (hmap n B A hA)
+    (opeExpToDDHDistinguisher F.toPrimeOrderGroupFamily dP k dR m t A) (hmap n B A hA)
   exact h1.trans (add_le_add (add_le_add h2 le_rfl) le_rfl)
 
 /-- **Concrete plain-model exponent-domain semi-honest OPE sender privacy (order-bounded setup):**
-an original standalone formalization in this library's framework following Naor–Pinkas (STOC 1999;
+an original standalone formalization in this library's framework following Naor-Pinkas (STOC 1999;
 SICOMP 2006), without claiming a cited theorem locator. Replaces the expected-inverse-order `tsum`
 by `(qMin n)⁻¹` (`opeExpOrderConcreteError`) whenever all descriptors in `(setup n).support` have
-order at least `qMin n` with `0 < qMin n` and `t n ≤ qMin n`, with reduction constants
-`(kGlue, sGlue, c, d)` hoisted outside `setup`, `qMin`, and `εDDH`. -/
-theorem opeExpSender_indistinguishableWithin_of_control_of_order_ge (F : PrimeOrderGroupFamily)
-    (dP k dR m t : ℕ → ℕ)
+order at least `qMin n` with `0 < qMin n`, with reduction constants `(kGlue, sGlue, c, d)` hoisted
+outside `setup`, `qMin`, and `εDDH`. -/
+theorem opeExpSender_indistinguishableWithin_of_control_of_order_ge
+    (F : DecodablePrimeOrderGroupFamily) (dP k dR m t : ℕ → ℕ)
     (hdP : ComputableInPolyTime dP encUnary encUnary)
     (hk : ComputableInPolyTime k encUnary encUnary)
     (hdR : ComputableInPolyTime dR encUnary encUnary)
@@ -499,11 +483,11 @@ theorem opeExpSender_indistinguishableWithin_of_control_of_order_ge (F : PrimeOr
     (hdeg : ∀ n, dP n * k n ≤ dR n) :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       ∀ {setup : ℕ → PMF F.Desc} (qMin : ℕ → ℕ)
-        (_hq : ∀ n, 0 < qMin n) (_htq : ∀ n, t n ≤ qMin n)
+        (_hq : ∀ n, 0 < qMin n)
         (_hge : ∀ n, ∀ desc ∈ (setup n).support, qMin n ≤ F.order desc)
         {εDDH : ℕ → ControlProfile → ℝ≥0},
         Game.IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
-          (PrimeOrderGroupFamily.WithinDDHControl F) εDDH →
+          (PrimeOrderGroupFamily.WithinDDHControl F.toPrimeOrderGroupFamily) εDDH →
         Game.IndistinguishableWithin
           (opeExpSenderRealGame F setup dP k dR m t)
           (opeExpSenderIdealGame F setup dP k dR m t)
@@ -512,31 +496,25 @@ theorem opeExpSender_indistinguishableWithin_of_control_of_order_ge (F : PrimeOr
             (εDDH n (Encryption.twoStageWrapperControlProfile kGlue sGlue c d B))
             (qMin n) (m n) (t n) (dR n) n) := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hmap⟩ :=
-    exists_withinControlProfile_opeExpToDDHDistinguisher F hdP hk hdR hm ht
-  refine ⟨kGlue, sGlue, c, d, hc, hd, fun {setup} qMin hq htq hge {εDDH} hDDH n B A hA => ?_⟩
-  have h1 := advantage_opeExpSenderPrivacy_le_of_le F setup dP k dR m t A n (hdeg n)
-    fun desc hmem => (htq n).trans (hge n desc hmem)
+    exists_withinControlProfile_opeExpToDDHDistinguisher F.toPrimeOrderGroupFamily hdP hk hdR hm ht
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun {setup} qMin hq hge {εDDH} hDDH n B A hA => ?_⟩
+  have h1 := advantage_opeExpSenderPrivacy_le F setup dP k dR m t A n (hdeg n)
   have h2 := hDDH n (Encryption.twoStageWrapperControlProfile kGlue sGlue c d B)
-    (opeExpToDDHDistinguisher F dP k dR m t A) (hmap n B A hA)
-  have hord : (∑' desc, setup n desc * (F.order desc : ℝ≥0∞)⁻¹).toNNReal ≤ (qMin n : ℝ≥0)⁻¹ := by
-    have _ := hq n
-    have htsum : ∑' desc, setup n desc * (F.order desc : ℝ≥0∞)⁻¹ ≤ (qMin n : ℝ≥0∞)⁻¹ :=
-      Cslib.Probability.PMF.tsum_mul_le_of_support (setup n) fun desc hmem => by
-        gcongr
-        exact_mod_cast hge n desc hmem
-    ennreal_to_nnreal using htsum
-  exact h1.trans (add_le_add (add_le_add h2 hord) le_rfl)
+    (opeExpToDDHDistinguisher F.toPrimeOrderGroupFamily dP k dR m t A) (hmap n B A hA)
+  have hord : (∑' desc, setup n desc * (F.order desc : ℝ≥0∞)⁻¹).toNNReal ≤ (qMin n : ℝ≥0)⁻¹ :=
+    F.expected_inv_order_le_inv_of_le (setup n) (hq n) (hge n)
+  exact h1.trans (add_le_add (add_le_add h2 (mul_le_mul_of_nonneg_left hord zero_le)) le_rfl)
 
 /-- **Concrete-to-asymptotic recovery for plain-model semi-honest OPE sender privacy:** an original
-standalone formalization in this library's framework following Naor–Pinkas (STOC 1999; SICOMP
+standalone formalization in this library's framework following Naor-Pinkas (STOC 1999; SICOMP
 2006), without claiming a cited theorem locator. Single-stage finite-control `DDH` security
-(`PrimeOrderGroupFamily.WithinDDHControl F`) that is negligible for every polynomially bounded
-single-stage `ControlProfile` implies full asymptotic semi-honest `OPEExpSenderPrivacy`
-(`DDH.opeExpSenderPrivacy`). -/
-theorem ddh_opeExpSenderPrivacy_of_controlWithin {F : PrimeOrderGroupFamily}
+(`PrimeOrderGroupFamily.WithinDDHControl F.toPrimeOrderGroupFamily`) that is negligible for every
+polynomially bounded single-stage `ControlProfile` implies full asymptotic semi-honest
+`OPEExpSenderPrivacy` (`DDH.opeExpSenderPrivacy`). -/
+theorem ddh_opeExpSenderPrivacy_of_controlWithin {F : DecodablePrimeOrderGroupFamily}
     {setup : ℕ → PMF F.Desc} {dP k dR m t : ℕ → ℕ} {εDDH : ℕ → ControlProfile → ℝ≥0}
     (hDDH : Game.IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
-      (PrimeOrderGroupFamily.WithinDDHControl F) εDDH)
+      (PrimeOrderGroupFamily.WithinDDHControl F.toPrimeOrderGroupFamily) εDDH)
     (hneg : ∀ b : ControlProfile, PolynomiallyBounded b.profile → Negligible fun n => εDDH n b)
     (hdP : ComputableInPolyTime dP encUnary encUnary)
     (hk : ComputableInPolyTime k encUnary encUnary)
@@ -568,30 +546,16 @@ theorem advantage_opeOTHybridLowDeg_eq_one (F : PrimeOrderGroupFamily) (n : ℕ)
       ((ProbComp.eval (opeSimEvalView F n d 0 [1, 2]
         (opePolyEvalNat (F.order d) [0, 1] α))).bind opeOTHybridLowDegDistinguisher) = 1 := by
   have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-  let q := F.order d
-  have hreal_eq : ProbComp.eval (opeOTHybridReceiverView F n d 0 [0, 1] α [1] [1, 2] [[0], [0]]
-        [0, 0]) =
-      PMF.pure [opePolyEvalNat q (α :: [1]) 1, opePolyEvalNat q (α :: [1]) 2] := by
-    simp [opeOTHybridReceiverView, opeSenderRespond, opeBuildChaffRows, opeSenderEvalRows,
-      opeSelectOT, opeEvalPointNat, opePolyEvalNat, q]
-  have hsim_eq :
-      ProbComp.eval (opeSimEvalView F n d 0 [1, 2] (opePolyEvalNat q [0, 1] α)) =
-        PMF.pure [opePolyEvalNat q [opePolyEvalNat q [0, 1] α] 1,
-          opePolyEvalNat q [opePolyEvalNat q [0, 1] α] 2] := by
-    simp [opeSimEvalView, q]
-  have hne : opePolyEvalNat q (α :: [1]) 1 ≠ opePolyEvalNat q (α :: [1]) 2 := by
+  refine Game.advantage_eq_one_of_support Bool.false_ne_true (fun b hb => ?_) (fun b hb => ?_)
+  · supp_cases hb [opeOTHybridReceiverView, opeSenderRespond, opeBuildChaffRows, opeSenderEvalRows,
+      opeSelectOT, opeEvalPointNat, opeOTHybridLowDegDistinguisher, OracleComp.replicate_zero]
+    rw [decide_eq_false_iff_not]
     intro heq
-    have hcast := congrArg (Nat.cast : ℕ → ZMod q) heq
-    simp only [opePolyEvalNat_cast_eq, opePolyOfList, Polynomial.eval_add, Polynomial.eval_C,
-      Polynomial.eval_mul, Polynomial.eval_X, Nat.cast_one, Nat.cast_ofNat, mul_one, mul_zero,
-      add_zero] at hcast
-    have h10 : (1 : ZMod q) = 0 := by linear_combination -hcast
-    exact one_ne_zero h10
-  have heq_sim : opePolyEvalNat q [opePolyEvalNat q [0, 1] α] 1 =
-      opePolyEvalNat q [opePolyEvalNat q [0, 1] α] 2 := by
+    have hcast : (α : ZMod (F.order d)) + 1 = (α : ZMod (F.order d)) + 2 := by
+      simpa [opePolyEvalNat] using congrArg (Nat.cast : ℕ → ZMod (F.order d)) heq
+    exact one_ne_zero (by linear_combination -hcast : (1 : ZMod (F.order d)) = 0)
+  · supp_cases hb [opeSimEvalView, opeOTHybridLowDegDistinguisher, OracleComp.replicate_zero]
     simp [opePolyEvalNat]
-  rw [hreal_eq, hsim_eq]
-  simp [opeOTHybridLowDegDistinguisher, Game.advantage, Game.succProbability, hne, heq_sim]
 
 /-- Refutes concrete semi-honest OT-hybrid `IndistinguishableWithin` at `dR = 0 < dP * k = 1 * 1`
 for every error bound `< 1`. -/
@@ -828,11 +792,10 @@ theorem advantage_opeChaffTable_full_ge (F : PrimeOrderGroupFamily) (n : ℕ) (d
     simp only [f, pmf_norm, Function.comp_def]
     rfl
   have h0 : Game.succProbability (g α₀) = 1 := by
-    rw [hdecomp α₀]
-    refine (congrArg Game.succProbability ((PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true)
-      fun s hs => by simp only [f, opeLagrangePolyTest_self hcard hpts s
-        ((ProbComp.mem_support_replicate_iff _ _ _).mp hs).1, PMF.bind_const]).trans
-      (PMF.bind_const _ _))).trans (by simp [Game.succProbability])
+    refine Game.succProbability_eq_one_of_support fun b hb => ?_
+    supp_cases hb [hdecomp α₀, f] with ⟨s, hs, _, _, _, _, rfl⟩
+    exact opeLagrangePolyTest_self hcard hpts s
+      ((ProbComp.mem_support_replicate_iff _ _ _).mp hs).1 _ _
   have h1 : Game.succProbability (g α₁) ≤
       (((w + 1) ^ (k + 1) - 1 : ℕ) : ℝ≥0) / q + ((w * (k + 1) : ℕ) : ℝ≥0) / 2 ^ n := by
     refine (Game.succProbability_le_add_of_advantage_le (g₁ :=
@@ -899,14 +862,15 @@ m = 1, t = 2`): `P(y) = y`, `α = 0`, `pts = [1]`, `chaffRows = [[1]]`, `choices
     state := [] }
 
 /-- Concrete uniform finite-control adversary for fixed-group non-vacuity: outputs
-`opeExpZeroBranchChoice` and checks `uWord = F.encode d 0` and
-`((ctRows.headD []).getD 1 ⟨[], []⟩).body = F.encode d (F.generator d)`. -/
+`opeExpZeroBranchChoice` and checks whether the Round-1 base word equals the generator and slot 1
+of row 0 satisfies `body = g + ephem`. -/
 @[expose] noncomputable def opeExpZeroBranchDistinguisher (F : PrimeOrderGroupFamily) :
     OPEExpSenderAdversary F :=
   { choose := fun _ _ => pure opeExpZeroBranchChoice
     guess := fun _ d _ uWord ctRows =>
-      pure (decide (uWord = F.encode d 0) &&
-        decide (((ctRows.headD []).getD 1 ⟨[], []⟩).body = F.encode d (F.generator d))) }
+      let ct₁ := (ctRows.headD []).getD 1 ⟨[], []⟩
+      let gW := F.encode d (F.generator d)
+      pure <| decide (uWord = gW) && decide (ct₁.body = F.add (d, gW, ct₁.ephem)) }
 
 /-- `opeExpZeroBranchDistinguisher` is uniform strict PPT. -/
 theorem isPPT_opeExpZeroBranchDistinguisher (F : PrimeOrderGroupFamily) :
@@ -931,99 +895,141 @@ theorem exists_withinOPEExpControl_opeExpZeroBranchDistinguisher (F : PrimeOrder
       ∀ n, WithinOPEExpControl n B (opeExpZeroBranchDistinguisher F) :=
   (isPPT_opeExpZeroBranchDistinguisher F).exists_withinOPEExpControl
 
-private theorem eval_opeExpSenderRealGame_zeroBranch (F : PrimeOrderGroupFamily) (d : F.Desc)
-    (n : ℕ) :
-    opeExpSenderRealGame F (fun _ => PMF.pure d) (fun _ => 1) (fun _ => 0) (fun _ => 0)
-        (fun _ => 1) (fun _ => 2) (opeExpZeroBranchDistinguisher F) n =
-      (ProbComp.eval (F.sampleExp n d)).bind fun a : ℕ =>
-        PMF.pure (decide ((a : ZMod (F.order d)) = 0)) := by
-  have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-  unfold opeExpSenderRealGame opeExpZeroBranchDistinguisher opeExpSenderReply
-    opeExpSenderReplyWithCoins opeExpReceiverKeys opeBuildChaffRows opeSenderEvalRows
-    opeEvalPointNat opePolyEvalNat opeExpEncryptBranch OPEExpValid
-  simp only [PMF.monad_bind_eq_bind, PMF.pure_bind, ProbComp.eval_pure, ProbComp.eval_bind,
-    opeExpZeroBranchChoice, List.length_cons, List.length_nil,
-    OracleComp.replicate_zero, OracleComp.replicate_succ, ProbComp.eval_map, PMF.pure_map,
-    PMF.bind_bind, List.zip_cons_cons, List.zip_nil_right,
-    List.map_cons, List.map_nil, List.all_cons, List.all_nil, List.take_zero, List.drop_zero,
-    List.nil_append, List.foldl_cons, List.foldl_nil, Nat.zero_mod, Nat.one_mul, Nat.mul_one,
-    Nat.mod_eq_of_lt (F.prime_order d).one_lt, List.headD_cons, List.getD_eq_getElem?_getD,
-    F.smul_encode, F.add_encode, F.wordSub_encode, Nat.cast_zero, zero_smul, sub_zero, zero_add,
-    decide_true, Bool.and_true]
-  refine congrArg (PMF.bind _) (funext fun a => ?_)
-  simp only [(F.encode_injective d).eq_iff, smul_eq_zero, F.generator_ne_zero d, or_false]
-  by_cases ha : (a : ZMod (F.order d)) = 0 <;> simp [ha, PMF.bind_const]
+private theorem smul_generator_eq_one_iff (F : PrimeOrderGroupFamily) (d : F.Desc)
+    (a : ZMod (F.order d)) :
+    a • F.generator d = F.generator d ↔ a = 1 := by
+  simpa only [one_smul] using (F.smul_generator_injective d).eq_iff (a := a) (b := 1)
 
-private theorem eval_opeExpSenderIdealGame_zeroBranch (F : PrimeOrderGroupFamily) (d : F.Desc)
-    (n : ℕ) :
+private theorem eval_opeExpSenderRealGame_zeroBranch (F : DecodablePrimeOrderGroupFamily)
+    (d : F.Desc) (n : ℕ) :
+    opeExpSenderRealGame F (fun _ => PMF.pure d) (fun _ => 1) (fun _ => 0) (fun _ => 0)
+        (fun _ => 1) (fun _ => 2) (opeExpZeroBranchDistinguisher F.toPrimeOrderGroupFamily) n =
+      (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun a : ℕ =>
+        PMF.pure (decide ((a : ZMod (F.order d)) = 1)) := by
+  simp only [opeExpSenderRealGame, opeExpZeroBranchDistinguisher, pmf_norm,
+    (by simp [OPEExpValid, opeExpZeroBranchChoice, (F.prime_order d).two_le] :
+      OPEExpValid (F.order d) 1 0 1 2 opeExpZeroBranchChoice = true), ↓reduceIte]
+  peel_binds a
+  have hu : (a : ZMod (F.order d)) • F.generator d ≠ 0 := mt smul_eq_zero.mp (not_or.mpr
+    ⟨F.natCast_ne_zero_of_mem_sampleNonzeroExp n d a_mem, F.generator_ne_zero d⟩)
+  simp only [opeExpZeroBranchChoice, opeExpReceiverKeys, F.isElem_encode,
+    bne_iff_ne.mpr ((F.encode_injective d).ne hu), List.length_cons, Nat.zero_lt_succ, decide_true,
+    Bool.and_self, ↓reduceIte]
+  rw [eval_opeExpSenderReply_of_receiverKeys F n d hu (by omega) (F.prime_order d).two_le
+    (by simp) (by simp [opeBuildChaffRows]) (by simp) (by simp) (by simp [opeBuildChaffRows])]
+  by_cases ha1 : (a : ZMod (F.order d)) = 1 <;>
+    simp [opeBuildChaffRows, opeSenderEvalRows, opeEvalPointNat, opePolyEvalNat,
+      OracleComp.replicate_succ, OracleComp.replicate_zero, F.smul_encode, F.wordSub_encode,
+      Nat.mod_eq_of_lt (F.prime_order d).one_lt, F.add_encode, (F.encode_injective d).eq_iff, ha1,
+      smul_generator_eq_one_iff, smul_smul, List.getD_eq_getElem?_getD, pmf_norm, PMF.bind_const]
+
+private theorem eval_opeExpSenderIdealGame_zeroBranch (F : DecodablePrimeOrderGroupFamily)
+    (d : F.Desc) (n : ℕ) :
     opeExpSenderIdealGame F (fun _ => PMF.pure d) (fun _ => 1) (fun _ => 0) (fun _ => 0)
-        (fun _ => 1) (fun _ => 2) (opeExpZeroBranchDistinguisher F) n =
-      (ProbComp.eval (F.sampleExp n d)).bind fun a : ℕ =>
-        (ProbComp.eval (F.sampleExp n d)).bind fun zU : ℕ =>
-          PMF.pure
-            (decide ((a : ZMod (F.order d)) = 0) && decide ((zU : ZMod (F.order d)) = 1)) := by
-  unfold opeExpSenderIdealGame opeExpZeroBranchDistinguisher opeExpSimCiphertexts
-    opeExpSimCiphertextsWithCoins OPEExpValid
-  simp only [PMF.monad_bind_eq_bind, PMF.pure_bind, ProbComp.eval_pure, ProbComp.eval_bind,
-    opeExpZeroBranchChoice, List.length_cons, List.length_nil, Nat.zero_add,
-    OracleComp.replicate_zero, OracleComp.replicate_succ, ProbComp.eval_map, PMF.pure_map,
-    PMF.bind_bind, List.zip_cons_cons, List.zip_nil_right, List.map_cons, List.map_nil,
-    List.all_cons, List.all_nil, List.take_zero, List.drop_zero, List.nil_append,
-    List.headD_cons, List.getD_eq_getElem?_getD, List.getElem?_cons_succ, List.getElem?_cons_zero,
-    Option.getD_some, F.smul_encode, (F.encode_injective d).eq_iff, smul_eq_zero,
-    F.generator_ne_zero d, or_false, PMF.bind_const, decide_true, Bool.and_true]
-  refine congrArg (PMF.bind _) (funext fun a => congrArg (PMF.bind _) (funext fun zU => ?_))
-  have h1 : ((zU : ZMod (F.order d)) • F.generator d = F.generator d) ↔
-      (zU : ZMod (F.order d)) = 1 := by
-    simpa only [one_smul] using (F.smul_generator_injective d).eq_iff (a := (zU : ZMod (F.order d)))
-      (b := 1)
-  simp only [h1]
+        (fun _ => 1) (fun _ => 2) (opeExpZeroBranchDistinguisher F.toPrimeOrderGroupFamily) n =
+      (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun tU : ℕ =>
+        (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun a : ℕ =>
+          (ProbComp.eval (F.sampleExp n d)).bind fun zU : ℕ =>
+            PMF.pure (decide ((a : ZMod (F.order d)) = 1) &&
+              decide ((zU : ZMod (F.order d)) = 1 + (tU : ZMod (F.order d)))) := by
+  have hval : OPEExpValid (F.order d) 1 0 1 2 opeExpZeroBranchChoice = true := by
+    simp [OPEExpValid, opeExpZeroBranchChoice, (F.prime_order d).two_le]
+  rw [PMF.bind_comm]
+  simp only [opeExpSenderIdealGame, opeExpZeroBranchDistinguisher, pmf_norm, hval, ↓reduceIte]
+  simp only [opeExpSimCiphertexts, opeExpSimCiphertextsWithCoins, opeExpZeroBranchChoice, pmf_norm,
+    List.length_cons, List.length_nil, Nat.zero_add, OracleComp.replicate_zero,
+    OracleComp.replicate_succ, List.map_cons, List.zip_cons_cons, List.zip_nil_right, List.map_nil,
+    List.take_zero, List.drop_zero, List.nil_append, List.headD_cons, List.getD_eq_getElem?_getD,
+    List.getElem?_cons_succ, List.getElem?_cons_zero, Option.getD_some, F.smul_encode, F.add_encode,
+    PMF.bind_const]
+  peel_binds a tU zU
+  have h1 : F.generator d + (tU : ZMod (F.order d)) • F.generator d =
+      (1 + (tU : ZMod (F.order d))) • F.generator d := by rw [add_smul, one_smul]
+  simp [h1, (F.encode_injective d).eq_iff, smul_generator_eq_one_iff,
+    (F.smul_generator_injective d).eq_iff]
 
 /-- **Quantitative concrete fixed-group separation for plain-model semi-honest OPE
 (`WithinOPEExpControl`):** an original standalone concrete bound in this library's framework.
-Against the constant-group setup `fun _ => PMF.pure d`, `opeExpZeroBranchDistinguisher F` achieves
-distinguishing advantage at least `(F.order d - 1) / (F.order d) ^ 2 - 3 / 2 ^ n` at every
-security parameter `n`. -/
-theorem advantage_opeExpSenderGame_zeroBranch_ge (F : PrimeOrderGroupFamily) (d : F.Desc)
+Against the constant-group setup `fun _ => PMF.pure d`, `opeExpZeroBranchDistinguisher` achieves
+distinguishing advantage at least `(F.order d)⁻¹ - 3 / 2 ^ n` at every security parameter `n`. -/
+theorem advantage_opeExpSenderGame_zeroBranch_ge (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (n : ℕ) :
-    ((F.order d - 1 : ℕ) : ℝ≥0) / (F.order d : ℝ≥0) ^ 2 - (3 : ℝ≥0) / 2 ^ n ≤
+    (F.order d : ℝ≥0)⁻¹ - (3 : ℝ≥0) / 2 ^ n ≤
       Game.advantage
         (opeExpSenderRealGame F (fun _ => PMF.pure d) (fun _ => 1) (fun _ => 0) (fun _ => 0)
-          (fun _ => 1) (fun _ => 2) (opeExpZeroBranchDistinguisher F) n)
+          (fun _ => 1) (fun _ => 2) (opeExpZeroBranchDistinguisher F.toPrimeOrderGroupFamily) n)
         (opeExpSenderIdealGame F (fun _ => PMF.pure d) (fun _ => 1) (fun _ => 0) (fun _ => 0)
-          (fun _ => 1) (fun _ => 2) (opeExpZeroBranchDistinguisher F) n) := by
+          (fun _ => 1) (fun _ => 2)
+          (opeExpZeroBranchDistinguisher F.toPrimeOrderGroupFamily) n) := by
   let q := F.order d
-  have : NeZero q := ⟨(F.prime_order d).ne_zero⟩
+  have : Fact q.Prime := ⟨F.prime_order d⟩
   set GReal := opeExpSenderRealGame F (fun _ => PMF.pure d) (fun _ => 1) (fun _ => 0) (fun _ => 0)
-    (fun _ => 1) (fun _ => 2) (opeExpZeroBranchDistinguisher F) n
-  set GIdeal := opeExpSenderIdealGame F (fun _ => PMF.pure d) (fun _ => 1) (fun _ => 0)
-    (fun _ => 0) (fun _ => 1) (fun _ => 2) (opeExpZeroBranchDistinguisher F) n
-  let uReal : Game := (PMF.uniformOfFintype (ZMod q)).map fun a => decide (a = 0)
-  let uIdeal : Game := (PMF.uniformOfFintype (ZMod q)).bind fun a =>
-    (PMF.uniformOfFintype (ZMod q)).map fun zU => decide (a = 0) && decide (zU = 1)
+    (fun _ => 1) (fun _ => 2) (opeExpZeroBranchDistinguisher F.toPrimeOrderGroupFamily) n
+  set GIdeal := opeExpSenderIdealGame F (fun _ => PMF.pure d) (fun _ => 1) (fun _ => 0) (fun _ => 0)
+    (fun _ => 1) (fun _ => 2) (opeExpZeroBranchDistinguisher F.toPrimeOrderGroupFamily) n
+  let uReal : Game := (PMF.uniformOfFintype (ZMod q)ˣ).map fun a => decide (a = 1)
+  let uIdeal : Game := (PMF.uniformOfFintype (ZMod q)ˣ).bind fun a =>
+    (PMF.uniformOfFintype (ZMod q)).map fun zU => decide (a = 1) && decide (zU = 1)
   have hr : Game.advantage uReal GReal ≤ (1 : ℝ≥0) / 2 ^ n := by
     rw [show GReal = _ from eval_opeExpSenderRealGame_zeroBranch F d n, Game.advantage_comm]
-    exact F.advantage_bind_sampleExp_le n d fun a => PMF.pure (decide (a = 0))
+    simpa only [uReal, PMF.map, Function.comp_def, Units.val_eq_one] using
+      F.advantage_bind_sampleNonzeroExp_units_le n d fun a => PMF.pure (decide (a = 1))
   have hi : Game.advantage GIdeal uIdeal ≤ (2 : ℝ≥0) / 2 ^ n := by
-    rw [show GIdeal = _ from eval_opeExpSenderIdealGame_zeroBranch F d n]
-    exact F.advantage_bind_sampleExp_pair_le n d fun a zU =>
-      PMF.pure (decide (a = 0) && decide (zU = 1))
+    rw [show GIdeal = _ from eval_opeExpSenderIdealGame_zeroBranch F d n,
+      ← PMF.bind_const (ProbComp.eval (F.sampleNonzeroExp n d)) uIdeal]
+    refine Game.advantage_bind_le_nnreal _ _ _ fun tU => ?_
+    have hu : ((PMF.uniformOfFintype (ZMod q)ˣ).bind fun a =>
+        (PMF.uniformOfFintype (ZMod q)).bind fun zU =>
+          PMF.pure (decide ((a : ZMod q) = 1) && decide (zU = 1 + (tU : ZMod q)))) = uIdeal := by
+      simp only [uIdeal, PMF.map, Function.comp_def, Units.val_eq_one]
+      peel_binds a
+      relabel_uniform ← (Equiv.addRight (tU : ZMod q)) with zU
+      simp
+    let body (x : ZMod q) := (ProbComp.eval (F.sampleExp n d)).bind fun zU =>
+      PMF.pure (decide (x = 1) && decide ((zU : ZMod q) = 1 + (tU : ZMod q)))
+    have h2 : Game.advantage ((PMF.uniformOfFintype (ZMod q)ˣ).bind fun a => body a) uIdeal ≤
+        (1 : ℝ≥0) / 2 ^ n := by
+      rw [← hu]
+      exact Game.advantage_bind_le_nnreal _ _ _ fun a =>
+        F.advantage_bind_sampleExp_le n d fun zU =>
+          PMF.pure (decide ((a : ZMod q) = 1) && decide (zU = 1 + (tU : ZMod q)))
+    exact (Game.advantage_triangle _ _ _).trans
+      ((add_le_add (F.advantage_bind_sampleNonzeroExp_units_le n d body) h2).trans_eq
+        (by rw [← add_div, one_add_one_eq_two]))
   have htri : Game.advantage uReal uIdeal ≤
       (1 : ℝ≥0) / 2 ^ n + Game.advantage GReal GIdeal + (2 : ℝ≥0) / 2 ^ n := by
     game_trans GReal, GIdeal using [hr, le_rfl, hi]
-  rw [Game.advantage_uniformOfFintype_single_vs_pair_eq, ZMod.card] at htri
-  refine tsub_le_iff_right.mpr (htri.trans_eq ?_)
+  have hcardU := (ZMod.card_units_eq_totient q).trans (Nat.totient_prime (F.prime_order d))
+  have hdiff : Game.advantage uReal uIdeal = (q : ℝ≥0)⁻¹ := by
+    have h1 : Game.succProbability uReal = ((q - 1 : ℕ) : ℝ≥0)⁻¹ := by
+      rw [Game.succProbability, Cslib.Probability.PMF.map_decide_eq_apply_true,
+        PMF.uniformOfFintype_apply, hcardU, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+    have h2 : Game.succProbability uIdeal = ((q - 1 : ℕ) : ℝ≥0)⁻¹ * (q : ℝ≥0)⁻¹ := by
+      have h := Cslib.Probability.PMF.bind_bind_pure_decide_eq_and_decide_eq_apply_true
+        (PMF.uniformOfFintype (ZMod q)ˣ) (PMF.uniformOfFintype (ZMod q)) 1 1
+      simp only [PMF.uniformOfFintype_apply, hcardU, ZMod.card] at h
+      ennreal_to_nnreal [Game.succProbability, uIdeal, PMF.map] using h
+    rw [Game.advantage, h1, h2]
+    apply NNReal.coe_injective
+    have hq2 : (2 : ℝ) ≤ q := by exact_mod_cast (F.prime_order d).two_le
+    have hle : (((q - 1 : ℕ) : ℝ)⁻¹ * (q : ℝ)⁻¹) ≤ ((q - 1 : ℕ) : ℝ)⁻¹ :=
+      mul_le_of_le_one_right (by positivity) (inv_le_one_of_one_le₀ (by linarith))
+    rw [coe_nnDist, NNReal.dist_eq, NNReal.coe_mul, NNReal.coe_inv, NNReal.coe_inv,
+      NNReal.coe_natCast, NNReal.coe_natCast, abs_of_nonneg (sub_nonneg.mpr hle),
+      Nat.cast_sub (show 1 ≤ q from (F.prime_order d).one_le), Nat.cast_one]
+    field_simp [(by linarith : (q : ℝ) ≠ 0), (by linarith : (q : ℝ) - 1 ≠ 0)]
+  refine tsub_le_iff_right.mpr ((hdiff ▸ htri).trans_eq ?_)
   rw [add_right_comm, ← add_div, add_comm]
   norm_num
 
 /-- Concrete single-parameter refutation of fixed-group `IndistinguishableWithin` for
-plain-model semi-honest OPE whenever `ε n B < (F.order d - 1) / (F.order d) ^ 2 - 3 / 2 ^ n` at a
-certified profile `B` of `opeExpZeroBranchDistinguisher`. -/
-theorem not_opeExpSender_indistinguishableWithin_const_at (F : PrimeOrderGroupFamily) (d : F.Desc)
-    {ε : ℕ → Encryption.StageControlProfile → ℝ≥0}
+plain-model semi-honest OPE whenever `ε n B < (F.order d)⁻¹ - 3 / 2 ^ n` at a certified profile
+`B` of `opeExpZeroBranchDistinguisher`. -/
+theorem not_opeExpSender_indistinguishableWithin_const_at (F : DecodablePrimeOrderGroupFamily)
+    (d : F.Desc) {ε : ℕ → Encryption.StageControlProfile → ℝ≥0}
     (hneg : ∃ B : Encryption.StageControlProfile, ∃ n,
-      WithinOPEExpControl n B (opeExpZeroBranchDistinguisher F) ∧
-        ε n B < ((F.order d - 1 : ℕ) : ℝ≥0) / (F.order d : ℝ≥0) ^ 2 - (3 : ℝ≥0) / 2 ^ n) :
+      WithinOPEExpControl n B (opeExpZeroBranchDistinguisher F.toPrimeOrderGroupFamily) ∧
+        ε n B < (F.order d : ℝ≥0)⁻¹ - (3 : ℝ≥0) / 2 ^ n) :
     ¬ Game.IndistinguishableWithin
       (opeExpSenderRealGame F (fun _ => PMF.pure d) (fun _ => 1) (fun _ => 0) (fun _ => 0)
         (fun _ => 1) (fun _ => 2))
@@ -1031,14 +1037,15 @@ theorem not_opeExpSender_indistinguishableWithin_const_at (F : PrimeOrderGroupFa
         (fun _ => 1) (fun _ => 2))
       WithinOPEExpControl ε := by
   obtain ⟨B, n, hw, hlt⟩ := hneg
-  exact Game.IndistinguishableWithin.not_of_lt n B (opeExpZeroBranchDistinguisher F) hw
+  exact Game.IndistinguishableWithin.not_of_lt n B
+    (opeExpZeroBranchDistinguisher F.toPrimeOrderGroupFamily) hw
     (hlt.trans_le (advantage_opeExpSenderGame_zeroBranch_ge F d n))
 
 /-- Concrete asymptotic refutation: no error surface `ε` that is negligible for polynomially
 bounded `Encryption.StageControlProfile`s can witness `IndistinguishableWithin` on a fixed group
 `PMF.pure d` (showing that the computational `DDH` hardness assumption is load-bearing). -/
-theorem not_opeExpSender_indistinguishableWithin_const (F : PrimeOrderGroupFamily) (d : F.Desc)
-    {ε : ℕ → Encryption.StageControlProfile → ℝ≥0}
+theorem not_opeExpSender_indistinguishableWithin_const (F : DecodablePrimeOrderGroupFamily)
+    (d : F.Desc) {ε : ℕ → Encryption.StageControlProfile → ℝ≥0}
     (hneg : ∀ B : Encryption.StageControlProfile, PolynomiallyBounded B.choose.profile →
       PolynomiallyBounded B.guess.profile → Negligible fun n => ε n B) :
     ¬ Game.IndistinguishableWithin
@@ -1047,19 +1054,17 @@ theorem not_opeExpSender_indistinguishableWithin_const (F : PrimeOrderGroupFamil
       (opeExpSenderIdealGame F (fun _ => PMF.pure d) (fun _ => 1) (fun _ => 0) (fun _ => 0)
         (fun _ => 1) (fun _ => 2))
       WithinOPEExpControl ε := by
-  obtain ⟨B, hBc, hBg, hw⟩ := exists_withinOPEExpControl_opeExpZeroBranchDistinguisher F
+  obtain ⟨B, hBc, hBg, hw⟩ :=
+    exists_withinOPEExpControl_opeExpZeroBranchDistinguisher F.toPrimeOrderGroupFamily
   intro hind
   have hε := hneg B hBc hBg
-  have hconst : Negligible fun _ : ℕ =>
-      ((F.order d - 1 : ℕ) : ℝ≥0) / (F.order d : ℝ≥0) ^ 2 := by
-    have hle : ∀ n, ((F.order d - 1 : ℕ) : ℝ≥0) / (F.order d : ℝ≥0) ^ 2 ≤
-        ε n B + (3 : ℝ≥0) / 2 ^ n := fun n =>
+  have hconst : Negligible fun _ : ℕ => (F.order d : ℝ≥0)⁻¹ := by
+    have hle : ∀ n, (F.order d : ℝ≥0)⁻¹ ≤ ε n B + (3 : ℝ≥0) / 2 ^ n := fun n =>
       tsub_le_iff_right.mp ((advantage_opeExpSenderGame_zeroBranch_ge F d n).trans
-        (hind n B (opeExpZeroBranchDistinguisher F) (hw n)))
+        (hind n B (opeExpZeroBranchDistinguisher F.toPrimeOrderGroupFamily) (hw n)))
     negligible using hle
-  refine not_negligible_const (div_ne_zero ?_ ?_) hconst
-  · exact_mod_cast Nat.sub_ne_zero_of_lt (F.prime_order d).one_lt
-  · exact pow_ne_zero 2 (Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero)
+  exact not_negligible_const
+    (inv_ne_zero (Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero)) hconst
 
 end
 

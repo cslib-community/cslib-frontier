@@ -52,7 +52,8 @@ point queries simultaneously within error `7 * log (2 / δ) / (ε n)` except wit
   via independent two-coordinate composition [Vadhan2016, §3.3, Theorem 3.5].
 * `Cslib.Privacy.stabilityHistogram_accuracy`: universe-independent `ℓ∞` accuracy bound depending
   only on the number of populated bins.
-* `Cslib.Privacy.stabilityPointQueries_accuracy` and
+* `Cslib.Privacy.stabilityPointQueries_error_le_vadhan`,
+  `Cslib.Privacy.stabilityPointQueries_accuracy`, and
   `Cslib.Privacy.stabilityPointQueries_accuracy_vadhan`: universe-independent
   `O(log (1 / δ) / (ε n))` point-query accuracy [Vadhan2016, §3.3, Theorem 3.5].
 
@@ -267,12 +268,6 @@ private theorem hockeyStick_piFintype_le {E α : Type*} [Fintype E]
     (hockeyStick_piFin_le (fun i => μ (σ i)) (fun i => ν (σ i)) (fun i => ε (σ i))
       (fun i => δ (σ i)) fun i => h (σ i))
 
-private theorem piFintype_map_eval {E α : Type*} [Fintype E] (μ : E → PMF α) (y : E) :
-    (Probability.PMF.piFintype μ).map (fun w => w y) = μ y := by
-  let σ : Fin (Fintype.card E) ≃ E := (Fintype.equivFin E).symm
-  rw [Probability.PMF.piFintype_eq_map_piFin μ σ, PMF.map_comp]
-  simpa [Function.comp_def] using Probability.PMF.piFin_map_eval (fun i => μ (σ i)) (σ.symm y)
-
 end ProductHelpers
 
 section Mechanism
@@ -375,27 +370,6 @@ theorem differentiallyPrivate_stabilityHistogram_rowCount {ι X : Type*}
     rw [Probability.PMF.hockeyStick_self hone]
     exact zero_le
   · obtain ⟨i, hxi⟩ := Function.ne_iff.mp hxy
-    have hrc (b : X) :
-        rowCount x b = ((Finset.univ.erase i).filter (fun j => x j = b)).card +
-          (if x i = b then 1 else 0) ∧
-        rowCount y b = ((Finset.univ.erase i).filter (fun j => x j = b)).card +
-          (if y i = b then 1 else 0) := by
-      have hcount (z : ι → X) :
-          rowCount z b = ((Finset.univ.erase i).filter (fun j => z j = b)).card +
-            (if z i = b then 1 else 0) := by
-        rw [rowCount_apply]
-        nth_rw 1 [← Finset.insert_erase (Finset.mem_univ i)]
-        rw [Finset.filter_insert]
-        by_cases hzb : z i = b
-        · simp only [hzb, ↓reduceIte, Finset.card_insert_of_notMem
-            (fun h => Finset.notMem_erase i Finset.univ (Finset.mem_filter.mp h).1)]
-        · simp [hzb]
-      have herase : ((Finset.univ.erase i).filter (fun j => y j = b)).card =
-          ((Finset.univ.erase i).filter (fun j => x j = b)).card := by
-        congr 1
-        exact Finset.filter_congr fun j hj => by
-          rw [hadj.eq_of_ne hxi (Finset.mem_erase.mp hj).1]
-      exact ⟨hcount x, herase ▸ hcount y⟩
     have hhs := hockeyStick_piFintype_le
       (fun b => thresholdedDiscreteLaplace (2 / ε) (by positivity)
         (1 + (2 / ε) * Real.log (2 / δ)) (rowCount x b))
@@ -404,12 +378,9 @@ theorem differentiallyPrivate_stabilityHistogram_rowCount {ι X : Type*}
       (fun b => if b = x i ∨ b = y i then ε / 2 else 0)
       (fun b => if b = x i ∨ b = y i then ENNReal.ofReal (δ / 2) else 0)
       (fun b => by
-        obtain ⟨hcx, hcy⟩ := hrc b
         by_cases hb : b = x i ∨ b = y i
         · simp only [hb, ↓reduceIte]
-          have hdist : Nat.dist (rowCount x b) (rowCount y b) ≤ 1 := by
-            rw [hcx, hcy]
-            split_ifs <;> simp [Nat.dist]
+          have hdist := natDist_rowCount_le_one_of_hammingAdjacent hadj b
           have hstep := hockeyStick_thresholdedDiscreteLaplace_le
             (t := 2 / ε) (by positivity) (1 + (2 / ε) * Real.log (2 / δ)) hdist
           have he1 : 1 / (2 / ε) = ε / 2 := by field_simp
@@ -418,9 +389,7 @@ theorem differentiallyPrivate_stabilityHistogram_rowCount {ι X : Type*}
               ← Real.log_inv, inv_div]
           rwa [he1, hd1, Real.exp_log (by positivity)] at hstep
         · push Not at hb
-          have hbx : ¬ x i = b := Ne.symm hb.1
-          have hby : ¬ y i = b := Ne.symm hb.2
-          have hsame : rowCount x b = rowCount y b := by simp [hcx, hcy, hbx, hby]
+          have hsame := rowCount_eq_of_ne_of_hammingAdjacent hadj hxi hb.1 hb.2
           simp only [hb.1, hb.2, or_self, ↓reduceIte, hsame, Real.exp_zero, ENNReal.ofReal_one,
             Probability.PMF.hockeyStick_self le_rfl, le_refl])
     have hset : Finset.univ.filter (fun b : X => b = x i ∨ b = y i) = {x i, y i} := by
@@ -550,7 +519,8 @@ theorem stabilityHistogram_accuracy {X : Type*} [Fintype X]
                 {a : X → ℤ | r < |(a y : ℝ) - (h y : ℝ)|} =
               (thresholdedDiscreteLaplace t ht τ (h y)).toOuterMeasure
                 {z : ℤ | r < |(z : ℝ) - (h y : ℝ)|} := by
-            rw [← piFintype_map_eval (fun b => thresholdedDiscreteLaplace t ht τ (h b)) y,
+            rw [← Probability.PMF.piFintype_map_eval
+              (fun b => thresholdedDiscreteLaplace t ht τ (h b)) y,
               PMF.toOuterMeasure_map_apply]
             rfl
           rw [hmarg]
@@ -606,6 +576,53 @@ theorem stabilityPointQueries_accuracy {ι X : Type*}
   rw [hsub, div_lt_div_iff_of_pos_right hn_pos] at hy
   exact hy
 
+/-- **Vadhan-regime algebraic error bound for `stabilityPointQueries`:** whenever `0 < ε`,
+`0 < δ ≤ 1 / n` (which forces `0 < n`), `ε ≤ log (2 / δ)`, and `δ ≤ β`, the raw point-query error
+bound `(1 + (2 / ε) * log (2 / δ) + (2 / ε) * log (2 n / β)) / n` is at most
+`7 * log (2 / δ) / (ε * n)`. -/
+theorem stabilityPointQueries_error_le_vadhan {n : ℕ} {ε δ β : ℝ}
+    (hε : 0 < ε) (hδ0 : 0 < δ) (hδn : δ ≤ 1 / (n : ℝ)) (hε_le : ε ≤ Real.log (2 / δ))
+    (hβδ : δ ≤ β) :
+    (1 + (2 / ε) * Real.log (2 / δ) + (2 / ε) * Real.log (2 * (n : ℝ) / β)) / (n : ℝ) ≤
+      7 * Real.log (2 / δ) / (ε * (n : ℝ)) := by
+  have hβ0 : 0 < β := hδ0.trans_le hβδ
+  have hn_pos : (0 : ℝ) < (n : ℝ) := by
+    by_contra hle
+    have hn0 : n = 0 := by exact_mod_cast le_antisymm (not_lt.mp hle) (Nat.cast_nonneg n)
+    simp only [hn0, Nat.cast_zero, div_zero] at hδn
+    linarith
+  have h2n_le : 2 * (n : ℝ) / β ≤ (2 / δ) ^ 2 := by
+    have hn_le : (n : ℝ) ≤ 1 / δ := (le_div_iff₀ hδ0).mpr
+      (by rwa [le_div_iff₀ hn_pos, mul_comm] at hδn)
+    calc 2 * (n : ℝ) / β
+        ≤ 2 * (n : ℝ) / δ := by gcongr
+      _ ≤ 2 * (1 / δ) / δ := by gcongr
+      _ = 2 / δ ^ 2 := by ring
+      _ ≤ 4 / δ ^ 2 := by
+        gcongr
+        norm_num
+      _ = (2 / δ) ^ 2 := by ring
+  have hlog_le : Real.log (2 * (n : ℝ) / β) ≤ 2 * Real.log (2 / δ) := by
+    calc Real.log (2 * (n : ℝ) / β)
+        ≤ Real.log ((2 / δ) ^ 2) := Real.log_le_log (by positivity) h2n_le
+      _ = 2 * Real.log (2 / δ) := by
+        rw [Real.log_pow]
+        norm_num
+  have h1_le : 1 ≤ Real.log (2 / δ) / ε := (one_le_div hε).mpr hε_le
+  have hnum :
+      1 + (2 / ε) * Real.log (2 / δ) + (2 / ε) * Real.log (2 * (n : ℝ) / β) ≤
+        7 * Real.log (2 / δ) / ε := by
+    have hmul : (2 / ε) * Real.log (2 * (n : ℝ) / β) ≤
+        (2 / ε) * (2 * Real.log (2 / δ)) :=
+      mul_le_mul_of_nonneg_left hlog_le (by positivity)
+    linarith [show (2 / ε) * Real.log (2 / δ) + (2 / ε) * (2 * Real.log (2 / δ)) =
+      6 * Real.log (2 / δ) / ε by ring,
+      show Real.log (2 / δ) / ε + 6 * Real.log (2 / δ) / ε = 7 * Real.log (2 / δ) / ε by ring]
+  calc (1 + (2 / ε) * Real.log (2 / δ) + (2 / ε) * Real.log (2 * (n : ℝ) / β)) / (n : ℝ)
+      ≤ (7 * Real.log (2 / δ) / ε) / (n : ℝ) :=
+        div_le_div_of_nonneg_right hnum hn_pos.le
+    _ = 7 * Real.log (2 / δ) / (ε * (n : ℝ)) := by rw [div_div]
+
 /-- **Vadhan Theorem 3.5 headline regime** [Vadhan2016, §3.3, Theorem 3.5]: whenever
 `0 < δ ≤ 1 / |ι|` and `0 < ε ≤ log (2 / δ)` (which includes `ε ∈ (0, log |ι|)` and
 `δ ∈ (0, 1 / |ι|)`), `stabilityPointQueries ε δ hε x` answers all point queries in `X`
@@ -622,40 +639,13 @@ theorem stabilityPointQueries_accuracy_vadhan {ι X : Type*}
       ENNReal.ofReal δ := by
   have hn_pos : (0 : ℝ) < (Fintype.card ι : ℝ) := by exact_mod_cast Fintype.card_pos (α := ι)
   have hn1 : (1 : ℝ) ≤ (Fintype.card ι : ℝ) := by exact_mod_cast Fintype.card_pos (α := ι)
-  have hδ1 : δ ≤ 1 := hδn.trans (div_le_one_of_le₀ hn1 hn_pos.le)
-  have hδ2 : δ ≤ 2 := by linarith
+  have hδ2 : δ ≤ 2 := (hδn.trans (div_le_one_of_le₀ hn1 hn_pos.le)).trans (by norm_num)
   refine ((stabilityPointQueries ε δ hε x).toOuterMeasure.mono fun a ha => ?_).trans
     (stabilityPointQueries_accuracy hε hδ0 hδ2 hδ0 x)
   simp only [Set.mem_ofPred_eq] at ha ⊢
   obtain ⟨y, hy⟩ := ha
-  refine ⟨y, lt_of_le_of_lt ?_ hy⟩
-  have h2n_le : 2 * (Fintype.card ι : ℝ) / δ ≤ (2 / δ) ^ 2 := by
-    have hn_le : (Fintype.card ι : ℝ) ≤ 1 / δ := (le_div_iff₀ hδ0).mpr
-      (by rwa [le_div_iff₀ hn_pos, mul_comm] at hδn)
-    calc 2 * (Fintype.card ι : ℝ) / δ
-        ≤ 2 * (1 / δ) / δ := by gcongr
-      _ = 2 / δ ^ 2 := by ring
-      _ ≤ 4 / δ ^ 2 := by gcongr; norm_num
-      _ = (2 / δ) ^ 2 := by ring
-  have hlog_le : Real.log (2 * (Fintype.card ι : ℝ) / δ) ≤ 2 * Real.log (2 / δ) := by
-    calc Real.log (2 * (Fintype.card ι : ℝ) / δ)
-        ≤ Real.log ((2 / δ) ^ 2) := Real.log_le_log (by positivity) h2n_le
-      _ = 2 * Real.log (2 / δ) := by rw [Real.log_pow]; norm_num
-  have h1_le : 1 ≤ Real.log (2 / δ) / ε := (one_le_div hε).mpr hε_le
-  have hnum :
-      1 + (2 / ε) * Real.log (2 / δ) + (2 / ε) * Real.log (2 * (Fintype.card ι : ℝ) / δ) ≤
-        7 * Real.log (2 / δ) / ε := by
-    have hmul : (2 / ε) * Real.log (2 * (Fintype.card ι : ℝ) / δ) ≤
-        (2 / ε) * (2 * Real.log (2 / δ)) :=
-      mul_le_mul_of_nonneg_left hlog_le (by positivity)
-    linarith [show (2 / ε) * Real.log (2 / δ) + (2 / ε) * (2 * Real.log (2 / δ)) =
-      6 * Real.log (2 / δ) / ε by ring,
-      show Real.log (2 / δ) / ε + 6 * Real.log (2 / δ) / ε = 7 * Real.log (2 / δ) / ε by ring]
-  calc (1 + (2 / ε) * Real.log (2 / δ) + (2 / ε) * Real.log (2 * (Fintype.card ι : ℝ) / δ)) /
-          (Fintype.card ι : ℝ)
-      ≤ (7 * Real.log (2 / δ) / ε) / (Fintype.card ι : ℝ) :=
-        div_le_div_of_nonneg_right hnum hn_pos.le
-    _ = 7 * Real.log (2 / δ) / (ε * (Fintype.card ι : ℝ)) := by rw [div_div]
+  exact ⟨y, lt_of_le_of_lt
+    (stabilityPointQueries_error_le_vadhan hε hδ0 hδn hε_le le_rfl) hy⟩
 
 end Accuracy
 

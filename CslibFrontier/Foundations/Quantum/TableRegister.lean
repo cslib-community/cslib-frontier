@@ -227,6 +227,21 @@ theorem slice_ctrl (K : Table W → Matrix D D ℂ) (φ : EuclideanSpace ℂ (D 
   rw [slice_apply, Matrix.ofLp_toLpLin, ctrl_mulVec, Matrix.ofLp_toLpLin]
   rfl
 
+/-- A table-controlled operator preserves any support predicate on the table register. -/
+theorem support_ctrl_of_support (K : Table W → Matrix D D ℂ)
+    (φ : EuclideanSpace ℂ (D × Table W)) (Q : Table W → Prop)
+    (hφ : ∀ p, φ.ofLp p ≠ 0 → Q p.2) :
+    ∀ p, ((ctrl K).toEuclideanLin φ).ofLp p ≠ 0 → Q p.2 := by
+  intro ⟨d, T⟩ h
+  by_contra hQ
+  apply h
+  have hslice : slice φ T = 0 := by
+    ext d'
+    by_contra hd'
+    exact hQ (hφ (d', T) hd')
+  rw [← slice_apply, slice_ctrl, hslice, map_zero]
+  rfl
+
 end Ctrl
 
 section Device

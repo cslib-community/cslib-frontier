@@ -23,7 +23,7 @@ Schnorr signatures, interleaved CCA equivalence, and Rabin/square-root factoring
 -/
 
 register_result "boneh-franklin-basicident-selective-rom-security" where
-  title := "Selective-ID ROM security of target-group Boneh–Franklin BasicIdent from Decision BDH"
+  title := "Selective-ID ROM security of target-group Boneh-Franklin BasicIdent from Decision BDH"
   topic := "cryptography"
   original := true
   sources := []
@@ -33,17 +33,17 @@ register_result "boneh-franklin-basicident-selective-rom-security" where
   ]
   review := .recorded
   scope := "Library-original selective-ID, target-group-message variant of word-level \
-    Boneh–Franklin BasicIdent over any PairingGroupFamily P, polynomial-time canonical \
+    Boneh-Franklin BasicIdent over any BiDecodablePairingGroupFamily P, polynomial-time canonical \
     target-group membership predicate cm : CanonicalElemMembership P.GT.toFamily, and \
     group-parameter generator setupGen : ℕ → ProbComp P.G₀.Desc. Proves \
-    BFSelectiveROMSecure P cm setupGen (pre-setup target commitment, single exact lazy oracle \
-    H₁ : ID → G₁, canonical target-group message admissibility without an equal-word-length \
-    restriction, and P.G₀.sampleExp exponent sampling) directly under \
-    PairingGroupFamily.DecisionBDH via certified uniform strict-PPT reduction \
-    bfDBDHDistinguisher; concrete bound advantage_bfSelectiveROMGame_dbdhReal_le gives \
-    (B + 2) / 2 ^ n whenever Q₁ (n + L) + Q₂ (n + L) ≤ B * 2 ^ L. Distinct from \
-    Boneh–Franklin (2003) §4.1 Theorem 4.1 (adaptive IND-ID-CPA under CBDH with two ROs) and \
-    Boneh–Shoup (v0.6) Theorem 15.6."
+    BFSelectiveROMSecure P cm setupGen (pre-setup target commitment, single exact lazy nonzero \
+    oracle H₁ : ID → G₁ \\ {0}, canonical G₀/G₁/GT subgroup, non-identity, and pair-framing \
+    validation without an equal-word-length restriction, and P.G₀.sampleNonzeroExp nonzero \
+    master-secret and encryption-coin sampling) directly under PairingGroupFamily.DecisionBDH via \
+    certified uniform strict-PPT reduction bfDBDHDistinguisher; concrete bound \
+    advantage_bfSelectiveROMGame_dbdhReal_le gives (B + 2) / 2 ^ n + 3 * E[1 / q] whenever \
+    Q₁ (n + L) + Q₂ (n + L) ≤ B * 2 ^ L. Distinct from Boneh-Franklin (2003) §4.1 Theorem 4.1 \
+    (adaptive IND-ID-CPA under CBDH with two ROs) and Boneh-Shoup (v0.6) Theorem 15.6."
 
 section
 open Cslib.Crypto.PrimeOrderGroupFamily
@@ -61,7 +61,14 @@ register_result "schnorr-signature-rom-euf-cma" where
     DiscreteLog.eufCma_schnorrNativeROMScheme,
     DiscreteLog.schnorrSetupEufCma
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    BonehShoup2023 v0.6 (https://crypto.stanford.edu/~dabo/cryptobook/BonehShoup_0_6.pdf, Jan. \
+    2023, SHA-256 67bc4507f755, Section 19.2.2, Theorem 19.7, Lemma 19.8, eq. (19.10), printed \
+    pp. 764 and 768-769): verified schnorrNativeROMScheme against uniform strict oracle-PPT \
+    forgers via certified forking reduction schnorrForkingAdversary, with deterministic setup \
+    scope disclosed."
   scope := "Proves setup-aware adaptive EUF-CMA security (SchnorrSetupEUFCMA, combining \
     Boneh–Shoup Attack Game 13.1 / Definition 13.2, pp. 529–530, in the ROM of Section 8.10.2 \
     with Definition 10.9's efficient group-family parameterization, p. 413, whenever setup is \
@@ -105,7 +112,14 @@ register_result "rabin-inversion-factoring-equivalence" where
     Cslib.Crypto.factoringHard_of_rabinOneWay,
     Cslib.Crypto.rabinOneWay_iff_factoringHard
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    GoldwasserBellare2008 (https://cseweb.ucsd.edu/~mihir/papers/gb.pdf, July 2008, SHA-256 \
+    51f3fa54d874, Section 2.3.4 Theorem 2.38, Lemma 2.43, Prop. 2.44, Def. 2.45, pp. 29-32) and \
+    Rabin1979 (https://publications.csail.mit.edu/lcs/pubs/pdf/MIT-LCS-TR-212.pdf, Jan. 1979, \
+    SHA-256 e8b37a44d25a, Section 4 Theorems 1-2, printed pp. 11-14): verified all 3 theorems \
+    with dyadic preimage sampling and BlumGen parameterization disclosed in scope."
   scope := "For any arbitrary Blum modulus generator gen : BlumGen (N = p * q with distinct \
     primes p ≡ q ≡ 3 mod 4; generator-parameterized Blum factoring follows \
     Hofheinz–Kiltz–Shoup 2013 Definition 3 and Section 6), constructs certified uniform \
@@ -134,15 +148,20 @@ register_result "elgamal-multi-user-adaptive-ind-cpa" where
   scope := "Over any DecodablePrimeOrderGroupFamily with deterministic group-description \
     schedule d : ℕ → F.Desc, proves tight adaptive left-or-right oracle multi-user, \
     multi-challenge IND-CPA security for executable ProbComp multiplicative group-element \
-    ElGamal (messages validated by F.isElem; keys and ciphertexts via F.sampleExp and \
-    F.elGamalEncryptProb) under F.DDH (PMF.pure ∘ d) against uniform IsOraclePPT adversaries \
-    (motivated by Bellare–Boldyreva–Micali 2000 via Boneh–Shoup Exercises 10.8, 10.9, and \
-    10.11). DDH.multiUserAdaptiveProb_indcpa assumes unary polytime users and challenges; \
-    DDH.multiUserAdaptiveUncappedProb_indcpa assumes unary polytime users and \
-    PolynomiallyBounded (fun n => (F.encDesc (d n)).length). Concrete bound \
-    advantage_multiUserAdaptiveProbGame_le_ddh achieves factor-2 two-world advantage without \
-    users * challenges hybrid loss plus additive 2 * (1 / q + 2 * users * (1 + 2 * challenges) \
-    / 2 ^ n) + 2 * (users + challenges) / 2 ^ n sampling slack."
+    ElGamal (messages validated by F.isElem; user keys generated via F.sampleNonzeroExp and \
+    ciphertexts via F.elGamalEncryptProb F.isElem) under F.DDH (PMF.pure ∘ d) against uniform \
+    IsOraclePPT adversaries (motivated by Bellare-Boldyreva-Micali 2000 via Boneh-Shoup \
+    Exercises 10.8, 10.9, and 10.11). The oracle adaptiveElGamalProbReply looks up \
+    pks[qry.userIdx]? and fails closed with pure [] whenever pks.length ≤ qry.userIdx or \
+    pk = 0 (pk ≠ 0 guard, with non-empty ciphertext decryption verified by \
+    elGamalDecryptDet_adaptiveElGamalProbReply). DDH.multiUserAdaptiveProb_indcpa assumes \
+    unary polytime users and challenges; DDH.multiUserAdaptiveUncappedProb_indcpa assumes \
+    unary polytime users and PolynomiallyBounded (fun n => (F.encDesc (d n)).length). \
+    Concrete bound advantage_multiUserAdaptiveProbGame_le_ddh achieves factor-2 two-world \
+    advantage without users * challenges hybrid loss plus additive \
+    2 * (1 / q + 2 * users * (1 + 2 * challenges) / 2 ^ n) + \
+    2 * ((users + challenges) / q + (users + challenges) / 2 ^ n) sampling slack \
+    (q = F.order (d n))."
 
 register_result "bbs-linear-encryption-dlin-ind-cpa" where
   title := "Boneh–Boyen–Shacham Linear Encryption achieves IND-CPA security under DLIN"
@@ -161,14 +180,19 @@ register_result "bbs-linear-encryption-dlin-ind-cpa" where
   ]
   review := .recorded
   scope := "Proves concrete and asymptotic chosen-plaintext security (group-element INDCPAOn, \
-    single-bit INDCPA, multi-bit WordINDCPA, and oracle WordINDCPAOracle) for \
-    Boneh–Boyen–Shacham Linear Encryption over a deterministic PrimeOrderGroupFamily schedule \
+    single-bit INDCPA, multi-bit WordINDCPA, and oracle WordINDCPAOracle) for hardened \
+    Boneh–Boyen–Shacham Linear Encryption (non-degenerate key generation via \
+    PrimeOrderGroupFamily.sampleNonzeroExp, non-cancelling encryption coins via \
+    sampleLinearCoins, and canonical public-key/plaintext subgroup validation via \
+    isWellFormedLinearPublicKey and isElem) over a deterministic PrimeOrderGroupFamily schedule \
     d : ℕ → F.Desc under DLIN F (fun n => PMF.pure (d n)) via certified 1-call uniform \
     strict-PPT reduction cpaToDLINDistinguisher. Concrete bound advantage_cpa_dlin_le incurs \
-    additive slack 10 / 2 ^ n + 7 / F.order (d n) under message-encoding soundness hsound; \
-    indcpaOn_linearEncryptGroupProb additionally requires polytime valid and encodeMsg; \
+    additive slack 10 / 2 ^ n + 13 / F.order (d n) under subgroup-membership soundness hmem \
+    (∀ d w, isElem (d, w) = true ↔ w ∈ Set.range (F.encode d)) and message-encoding soundness \
+    hsound; indcpaOn_linearEncryptGroupProb additionally requires polytime valid and encodeMsg; \
     wordINDCPA_linearWordEncryptProb and wordINDCPAOracle_linearWordEncryptProb additionally \
-    require ComputableInPolyTime d encUnary F.encDesc."
+    require ComputableInPolyTime isElem (encProd F.encDesc encBits) encBool (hisElem) and \
+    ComputableInPolyTime d encUnary F.encDesc."
 
 register_result "interleaved-multi-challenge-cca-equivalence" where
   title := "Equivalence of single-challenge 1CCA and interleaved multi-challenge CCA security"
@@ -184,7 +208,13 @@ register_result "interleaved-multi-challenge-cca-equivalence" where
     Cslib.Crypto.Encryption.INDCCA2.indcca2Interleaved,
     Cslib.Crypto.Encryption.WordINDCCA2.wordINDCCA2Interleaved
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    BonehShoup2023 v0.6 (https://crypto.stanford.edu/~dabo/cryptobook/BonehShoup_0_6.pdf, Jan. \
+    2023, SHA-256 67bc4507f755, Section 12.1, Attack Game 12.1, Defs. 12.1-12.2, Theorem 12.1, \
+    printed pp. 467-469): verified InterleavedCCA2AdversaryOf, interleavedCca2GameOn, \
+    INDCCA2On.indcca2InterleavedOn, indcca2InterleavedOn_iff_indcca2On, and Bool/Word corollaries."
   scope := "Proves that single-challenge adaptive chosen-ciphertext security (INDCCA2On, \
     INDCCA2, WordINDCCA2; Boneh–Shoup Attack Game 12.1 and Definition 12.2, printed pp. \
     467–468) is equivalent to fully adaptive interleaved-query multi-challenge CCA security \
@@ -205,7 +235,14 @@ register_result "nontrivial-sqrt-one-factors-modulus" where
     Cslib.Crypto.gcd_sub_one_proper_of_sq_modEq_one,
     Cslib.Crypto.gcd_add_one_proper_of_sq_modEq_one
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against AroraBarak07 \
+    (https://theory.cs.princeton.edu/complexity/book.pdf, web draft 2007-01-08, SHA-256 \
+    da0881782a35, Lemma 20.24, printed p. 428) and BonehShoup2023 v0.6 \
+    (https://crypto.stanford.edu/~dabo/cryptobook/BonehShoup_0_6.pdf, SHA-256 67bc4507f755, \
+    Section 16.4.1, printed p. 697): verified gcd_sub_one_proper_of_sq_modEq_one and \
+    gcd_add_one_proper_of_sq_modEq_one match the nontrivial square-root factoring congruences."
   scope := "For any natural numbers N and y satisfying y ^ 2 ≡ 1 [MOD N], y ≢ 1 [MOD N], and \
     y + 1 ≢ 0 [MOD N], proves 1 < Nat.gcd (y - 1) N < N and 1 < Nat.gcd (y + 1) N < N, derived \
     from the general square-congruence factoring lemmas gcd_sub_proper_of_sq_modEq and \

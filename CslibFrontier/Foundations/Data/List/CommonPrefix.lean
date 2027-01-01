@@ -22,11 +22,16 @@ string algorithms use it as a specification: suffix and LCP arrays
 ## Main definitions
 
 * `Cslib.ForMathlib.List.lcpLen`: length of the longest common prefix of two lists.
+* `Cslib.ForMathlib.List.splitCommonPrefix`: split two lists into their longest common prefix and
+  remainders with distinct leading elements.
 
 ## Main results
 
 * `Cslib.ForMathlib.List.le_lcpLen_iff`: `k ≤ lcpLen u v` iff both lists have length at least `k`
   and agree on their first `k` entries.
+* `Cslib.ForMathlib.List.splitCommonPrefix_spec`: specification of `splitCommonPrefix`.
+* `Cslib.ForMathlib.List.findIdx_zip_eq_lcpLen` and `splitCommonPrefix_eq_findIdx`: expressing
+  `lcpLen` and `splitCommonPrefix` via `(u.zip v).findIdx (fun p => decide (p.1 ≠ p.2))`.
 * `Cslib.ForMathlib.List.lcpLen_eq_add_lcpLen_drop`: a known common prefix of length `h` splits
   off.
 * `Cslib.ForMathlib.List.min_lcpLen_eq_of_take_eq`: lists that agree on their first `m` entries
@@ -36,6 +41,8 @@ string algorithms use it as a specification: suffix and LCP arrays
 * `Cslib.ForMathlib.List.lcpLen_le_lcpLen_of_le_of_le_left` and
   `Cslib.ForMathlib.List.lcpLen_le_lcpLen_of_le_of_le_right`: a list lexicographically between two
   others shares their longest common prefix.
+* `Cslib.ForMathlib.List.eq_take_or_eq_take_append_cons_of_not_prefix`: a list that does not start
+  with `c` is a proper prefix of `c` or leaves `c` at some position.
 -/
 
 public section
@@ -175,6 +182,52 @@ theorem length_le_lcpLen_append_iff {u x v : List α} :
   have := congrArg length h
   rw [length_take] at this; omega
 
+/-- Split `u` and `v` into `(common, rem₁, rem₂)` along their longest common prefix, so that
+`rem₁` and `rem₂` do not start with the same element. -/
+def splitCommonPrefix (u v : List α) : List α × List α × List α :=
+  let k := lcpLen u v
+  (u.take k, u.drop k, v.drop k)
+
+/-- Specification of `splitCommonPrefix`: the common prefix reassembles both inputs and the two
+remainders do not share a leading element. -/
+theorem splitCommonPrefix_spec (u v : List α) :
+    let (common, rem₁, rem₂) := splitCommonPrefix u v
+    common ++ rem₁ = u ∧ common ++ rem₂ = v ∧
+    (∀ a t₁ b t₂, rem₁ = a :: t₁ → rem₂ = b :: t₂ → a ≠ b) := by
+  unfold splitCommonPrefix
+  dsimp only
+  set k := lcpLen u v
+  have htake : u.take k = v.take k := (le_lcpLen_iff.mp le_rfl).2.2
+  refine ⟨take_append_drop k u, htake ▸ take_append_drop k v, fun a t₁ b t₂ h1 h2 hab => ?_⟩
+  subst hab
+  have hdrop := lcpLen_eq_add_lcpLen_drop (u := u) (v := v) (h := k) le_rfl
+  rw [h1, h2, lcpLen_cons_cons_self] at hdrop
+  omega
+
+/-- `lcpLen u v` equals the first mismatch index in `u.zip v`. -/
+theorem findIdx_zip_eq_lcpLen (u v : List α) :
+    (u.zip v).findIdx (fun p => decide (p.1 ≠ p.2)) = lcpLen u v := by
+  induction u generalizing v with
+  | nil => simp
+  | cons a u ih =>
+    cases v with
+    | nil => simp
+    | cons b v =>
+      by_cases h : a = b
+      · subst h
+        rw [zip_cons_cons, findIdx_cons, lcpLen_cons_cons_self, ih v]
+        simp
+      · rw [zip_cons_cons, findIdx_cons, lcpLen_cons_cons]
+        simp [h]
+
+/-- `splitCommonPrefix u v` splits both lists at
+`(u.zip v).findIdx (fun p => decide (p.1 ≠ p.2))`. -/
+theorem splitCommonPrefix_eq_findIdx (u v : List α) :
+    splitCommonPrefix u v =
+      let k := (u.zip v).findIdx fun p => decide (p.1 ≠ p.2)
+      (u.take k, u.drop k, v.drop k) := by
+  rw [splitCommonPrefix, findIdx_zip_eq_lcpLen]
+
 end lcp
 
 section order
@@ -201,5 +254,23 @@ theorem lcpLen_le_lcpLen_of_le_of_le_right {u v x : List α} (huv : u ≤ v) (hv
   exact le_lcpLen_iff.mpr ⟨hkv, hkx, huv'.symm.trans hux⟩
 
 end order
+
+/-- If `c` is not a prefix of `v`, then `v` is a proper prefix of `c` or `v` leaves `c` at some
+position `j < |c|` with a letter `b ≠ c[j]`. -/
+theorem eq_take_or_eq_take_append_cons_of_not_prefix {c v : List α} (h : ¬c <+: v) :
+    (∃ j < c.length, v = c.take j) ∨
+      ∃ j, ∃ hj : j < c.length, ∃ b v', b ≠ c[j] ∧ v = c.take j ++ b :: v' := by
+  induction c generalizing v with
+  | nil => exact absurd (List.nil_prefix) h
+  | cons a c ih =>
+    rcases v with _ | ⟨b, v⟩
+    · exact .inl ⟨0, by simp, rfl⟩
+    by_cases hab : b = a
+    · subst hab
+      rcases ih (fun h' => h (List.cons_prefix_cons.2 ⟨rfl, h'⟩)) with ⟨j, hj, rfl⟩ |
+          ⟨j, hj, b', v', hb', rfl⟩
+      · exact .inl ⟨j + 1, by simpa using hj, rfl⟩
+      · exact .inr ⟨j + 1, by simpa using hj, b', v', by simpa using hb', rfl⟩
+    · exact .inr ⟨0, by simp, b, v, hab, rfl⟩
 
 end Cslib.ForMathlib.List

@@ -174,14 +174,6 @@ private theorem stkN_succ_mod {b s₀ : ℕ} {z : σ × κ} {k : ℕ} (hd : digi
     Nat.mod_eq_of_lt hd], ?_⟩
   rw [Nat.add_comm, Nat.add_mul_div_right _ _ hb, Nat.div_eq_of_lt hd, Nat.zero_add]
 
-/-- A run of `k` steps is at most `N` long if a run of `N` steps ends without a step. -/
-private theorem le_of_stepN {z y ye : σ × κ} {k N : ℕ} (h : t.stepN k z = some y)
-    (hN : t.stepN N z = some ye) (he : t.step ye = none) : k ≤ N := by
-  by_contra hlt
-  rw [show k = N + (k - N - 1 + 1) by omega, stepN_add, hN, Option.bind_some, stepN_succ', he]
-    at h
-  simp at h
-
 private theorem stepN_succ_some {z y : σ × κ} {k : ℕ} (h : t.stepN (k + 1) z = some y) :
     ∃ x, t.stepN k z = some x ∧ t.step x = some y := by
   simpa only [Tour.stepN, Option.bind_eq_some_iff] using h
@@ -381,12 +373,12 @@ private theorem fwd_push {s : ℕ} {θ : Θ} {z₀ y y' : σ × κ} {k : ℕ} {g
     (by rw [hval]; exact h.fits hR₃ hy' hs')
   rw [hval] at hpush
   refine Triple.seq hpush ?_
-  refine Triple.call_of_small_of_call hW8 hn (by simp [hr.2.2.1]) (h.stop_call hR₃ hy' hs')
-    (h.fits hR₃ hy' hs') hr.1 (by omega) fun g₄ v₄ ⟨hg₄, hv₄⟩ => ?_
+  refine Triple.call_of_call hW8 hn (by simp [hr.2.2.1]) (h.stop_call hR₃ hy' hs') hr.1
+    (by omega) fun g₄ v₄ ⟨hg₄, hv₄⟩ _ => ?_
   subst hg₄ hv₄
   have hbit := (Bool.toNat_le (stop y')).trans_lt (show 1 < 2 ^ sL by
     have := h.base_pos; omega)
-  refine ⟨h.fits hR₃ hy' hs', hbit, fun _ => ⟨⟨k + 1, y', hk', hno', hR₃,
+  refine ⟨hbit, fun _ => ⟨⟨k + 1, y', hk', hno', hR₃,
     hr.write (i := 3) le_rfl (by omega) hbit, getD_write_self .., .inl ?_⟩, ?_⟩⟩
   · rw [getD_write_ne (by omega), h5]
   · dsimp only
@@ -706,12 +698,12 @@ theorem visit_triple {S : Spec} {P : WithCalls} {w : List Bool} {W G : ℕ} {t :
   have hr₂ := hr₁.write (i := 5) (by omega) (by omega) (show 1 < 2 ^ sL by omega)
   refine Triple.assign_seq_of_small hW8 hg₁ hr₁.1 (i := 5) (e := .const 1) (by omega)
     (by simp only [Expr.eval_const]; omega) fun _ => ?_
-  refine Triple.seq (Triple.call_of_small_of_call (i := 3) (args := [.reg 0]) hW8 hn
-    (by simp [getD_write_ne, hr₁.2.2.1]) (h.stop_call hR₁ hz₀ hs₀) hg₁ hr₂.1 (by omega)
+  refine Triple.seq (Triple.call_of_call (i := 3) (args := [.reg 0]) hW8 hn
+    (by simp [getD_write_ne, hr₁.2.2.1]) (h.stop_call hR₁ hz₀ hs₀) hr₂.1 (by omega)
     (Q := FwdInv (t := t) (R := R) (stop := stop) sL m a₁ a₂ b (s * b) θ z₀)
-    fun g₂ v₂ ⟨hg₂, hv₂⟩ => ?_) (Triple.seq (fwd_loop h hW hsV hVs hb hn hz₀ hlt) ?_)
+    fun g₂ v₂ ⟨hg₂, hv₂⟩ _ => ?_) (Triple.seq (fwd_loop h hW hsV hVs hb hn hz₀ hlt) ?_)
   · subst hg₂ hv₂
-    refine ⟨hg₁, (Bool.toNat_le _).trans_lt (by omega), fun _ => ⟨0, z₀, rfl, by simp, hR₁,
+    refine ⟨(Bool.toNat_le _).trans_lt (by omega), fun _ => ⟨0, z₀, rfl, by simp, hR₁,
       hr₂.write (i := 3) le_rfl (by omega) ((Bool.toNat_le _).trans_lt (by omega)),
       getD_write_self .., .inl ?_⟩⟩
     rw [getD_write_ne (by omega), getD_write_self]

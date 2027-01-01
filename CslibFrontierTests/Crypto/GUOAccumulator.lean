@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.GUOAccumulator
 import Mathlib.Tactic.NormNum.Prime
 import CslibFrontier.Crypto.Computational.GUOAccumulator.Security
 import CslibFrontier.Crypto.Negligible.Basic
@@ -50,7 +49,7 @@ example : guoVerifySubset 35 8 3 32 = true ∧ guoVerifySubset 35 8 5 8 = true :
 
 example : guoVerifySubset 35 (guoCommit 35 2 testH {0, 1}) (testH 0)
     (guoSubsetWitness 35 2 testH {0, 1} {0}) = true :=
-  guoVerifySubset_singleton 35 2 testH (by decide)
+  guoVerifySubset_singleton 35 2 testH (by decide) (by decide) (by decide) (by decide)
 
 /-- Inserting `2` raises the commitment to the power `7`: `8 ^ 7 ≡ 22`. -/
 example : guoCommit 35 2 testH (insert 2 {0, 1}) = powMod 35 (guoCommit 35 2 testH {0, 1}) 7 :=
@@ -86,7 +85,7 @@ example : guoVerifyNonMem 35 2 8 7 2 (-6) = true := by decide
 example : guoVerifyNonMem 35 2 (guoCommit 35 2 testH {0, 1}) (testH 2)
     (guoNonMemWitness 35 2 (testH 2) (guoExponent testH {0, 1}))
     (-(guoNonMemCoeff (testH 2) (guoExponent testH {0, 1}) : ℤ)) = true :=
-  guoVerifyNonMem_guoCommit 35 2 (by decide) (by norm_num [testH])
+  guoVerifyNonMem_guoCommit 35 2 (by decide) (by decide) (by norm_num [testH])
     (by simp [testH]; norm_num) (by simp [testH])
 
 example : guoNonMemCoeff 7 15 < 7 := guoNonMemCoeff_lt (by norm_num) 15
@@ -109,60 +108,84 @@ example : commonRoot 35 3 5 18 22 = 23 ∧ guoSubsetWitness 35 2 testH {0, 1, 2}
   decide
 
 example : guoVerifySubset 35 22 (3 * 5) (commonRoot 35 3 5 18 22) = true :=
-  guoVerifySubset_commonRoot (by decide) (by decide) (by decide) (by decide)
+  guoVerifySubset_commonRoot (by decide) (by decide) (by decide)
 
 example : guoVerifySubset 35 (guoCommit 35 2 testH {0, 1, 2}) (testH 0 * testH 1)
     (guoSubsetWitness 35 2 testH {0, 1, 2} {0, 1}) = true :=
-  guoVerifySubset_pair 35 2 testH (by decide) (by decide) (by decide)
+  guoVerifySubset_pair 35 2 testH (by decide) (by decide) (by decide) (by decide) (by decide)
+    (by decide)
 
 example : guoVerifySubset 35 (guoCommit 35 2 testH {0, 1, 2}) (guoExponent testH {0, 1})
     (guoSubsetWitness 35 2 testH {0, 1, 2} {0, 1}) = true :=
-  guoVerifySubset_subsetWitness 35 2 testH (by decide)
+  guoVerifySubset_subsetWitness 35 2 testH (by decide) (by decide) (by decide) (by decide)
 
 /-- The aggregate splits: `23 ^ 5 ≡ 18`, the membership proof of `0`. -/
 example : powMod 35 23 5 = 18 ∧ guoVerifySubset 35 22 3 (powMod 35 23 5) = true :=
-  ⟨by decide, guoVerifySubset_split (f := 5) (by decide)⟩
+  ⟨by decide, guoVerifySubset_split (f := 5) (by decide) (by decide)⟩
 
-/- ### The hypotheses are needed -/
+/- ### Boundary validation and rejection witnesses -/
 
-/-- Aggregation needs a unit commitment: modulo `6`, `2` passes Bob's check against `c = 2`, which
-is not a unit, with the exponents `3` and `5`, but Shamir's trick returns `4`, which fails with
-`15`. -/
-example : guoVerifySubset 6 2 3 2 = true ∧ guoVerifySubset 6 2 5 2 = true ∧
-    commonRoot 6 3 5 2 2 = 4 ∧ guoVerifySubset 6 2 15 (commonRoot 6 3 5 2 2) = false := by
-  unfold commonRoot BinaryGcd.modInv
+/-- Non-unit commitments (`c = 2` modulo `6`, `c = 0` modulo `35`) are rejected by both verifiers,
+even when the raw congruence `b ^ e ≡ c [MOD N]` holds. -/
+example : powMod 6 2 3 = 2 ∧ guoVerifySubset 6 2 3 2 = false ∧
+    guoVerifySubset 35 0 3 0 = false ∧ guoVerifyNonMem 35 2 0 3 0 (-1) = false := by
   decide
 
-/-- Alice's non-membership proof needs a unit base: for `(N, g, h, E) = (15, 3, 5, 6)` the
-commitment `3 ^ 6 ≡ 9` is not a unit. -/
+/-- Alice's non-membership proof needs a unit base: for `(N, g, h, E) = (15, 3, 5, 6)`, both `g`
+and `3 ^ 6 ≡ 9` fail coprimality, so `guoVerifyNonMem` rejects it. -/
 example : guoVerifyNonMem 15 3 (powMod 15 3 6) 5 (guoNonMemWitness 15 3 5 6)
     (-(guoNonMemCoeff 5 6 : ℤ)) = false := by
   unfold guoNonMemWitness guoNonMemCoeff BinaryGcd.modInv
   decide
 
-/-- `guoVerifyNonMem_witness` needs `0 < h`: even though `Nat.Coprime 0 1` holds for
-`(N, g, h, E) = (3, 2, 0, 1)`, Alice's executable formula
-`(guoNonMemWitness 3 2 0 1, -(guoNonMemCoeff 0 1 : ℤ))` fails via `ℕ` junk defaults at `h = 0`
-(`1 % 0 = 1`, truncating `0 - 1 = 0`, `BinaryGcd.modInv 0 0 = 0`, and `_ / 0 = 0`, returning
-`(b, γ) = (1, 0)`). -/
-example : guoNonMemCoeff 0 1 = 0 ∧ guoNonMemWitness 3 2 0 1 = 1 ∧
-    guoVerifyNonMem 3 2 (powMod 3 2 1) 0 (guoNonMemWitness 3 2 0 1)
-      (-(guoNonMemCoeff 0 1 : ℤ)) = false := by
-  unfold guoNonMemWitness guoNonMemCoeff BinaryGcd.modInv
-  decide
+/-- Exponents `e ∈ {0, 1}` are rejected universally by `guoVerifySubset` and `guoVerifyNonMem`,
+blocking trivial `h = 1` simultaneous forgeries and arbitrary-`b` `h = 0` forgeries. -/
+example (N g c b : ℕ) (γ : ℤ) :
+    guoVerifySubset N c 0 b = false ∧ guoVerifySubset N c 1 b = false ∧
+      guoVerifyNonMem N g c 0 b γ = false ∧ guoVerifyNonMem N g c 1 b γ = false := by
+  simp [guoVerifySubset, guoVerifyNonMem]
 
-/-- By contrast, valid non-membership witnesses for `(N, g, h, E) = (3, 2, 0, 1)` (with
-`c = powMod 3 2 1 = 2`) pass `guoVerifyNonMem`: both `(b, γ) = (1, 1)` (`1 * 2 % 3 = 2 % 3`) and
-`(b, γ) = (1, -1)` (`1 = 2 * 2 % 3`). -/
-example : Nat.Coprime 0 1 ∧
-    guoVerifyNonMem 3 2 (powMod 3 2 1) 0 1 1 = true ∧
-    guoVerifyNonMem 3 2 (powMod 3 2 1) 0 1 (-1) = true := by
-  decide
+/-- Degenerate moduli `N ∈ {0, 1}` and zero commitment `c = 0` are rejected universally. -/
+example (N g c e b : ℕ) (γ : ℤ) :
+    guoVerifySubset 0 c e b = false ∧ guoVerifySubset 1 c e b = false ∧
+      guoVerifyNonMem 0 g c e b γ = false ∧ guoVerifyNonMem 1 g c e b γ = false ∧
+      guoVerifySubset N 0 e b = false ∧ guoVerifyNonMem N g 0 e b γ = false := by
+  refine ⟨by simp [guoVerifySubset], by simp [guoVerifySubset],
+    by simp [guoVerifyNonMem], by simp [guoVerifyNonMem], ?_, ?_⟩
+  · refine Bool.eq_false_iff.mpr fun h => ?_
+    obtain ⟨hN, _, hc, _⟩ := guoVerifySubset_eq_true_iff.mp h
+    have : N = 1 := (Nat.coprime_zero_left N).mp hc
+    omega
+  · refine Bool.eq_false_iff.mpr fun h => ?_
+    obtain ⟨hN, _, _, hc, _⟩ := guoVerifyNonMem_eq_true_iff.mp h
+    have : N = 1 := (Nat.coprime_zero_left N).mp hc
+    omega
 
-/-- `guoVerifyNonMem_witness` holds for `h = 1`, so its hypothesis is `0 < h`, not `1 < h`. -/
-example : guoVerifyNonMem 35 2 (powMod 35 2 15) 1 (guoNonMemWitness 35 2 1 15)
-    (-(guoNonMemCoeff 1 15 : ℤ)) = true :=
-  guoVerifyNonMem_witness (by decide) (by norm_num) (by decide)
+/-- Non-unit bases `g` are rejected universally by `guoVerifyNonMem`. -/
+example (N g c h b : ℕ) (γ : ℤ) (hng : ¬ Nat.Coprime g N) :
+    guoVerifyNonMem N g c h b γ = false :=
+  Bool.eq_false_iff.mpr fun hv => hng (guoVerifyNonMem_eq_true_iff.mp hv).2.2.1
+
+/-- Non-canonical shifted proofs `b + k * N` and commitments `c + k * N` (`1 ≤ k`) are rejected
+universally, preventing proof and commitment malleability. -/
+example (N g c e b k : ℕ) (γ : ℤ) (hk : 1 ≤ k) :
+    guoVerifySubset N c e (b + k * N) = false ∧
+      guoVerifySubset N (c + k * N) e b = false ∧
+      guoVerifyNonMem N g c e (b + k * N) γ = false ∧
+      guoVerifyNonMem N g (c + k * N) e b γ = false := by
+  have hle : N ≤ k * N := Nat.le_mul_of_pos_left N (by omega)
+  refine ⟨Bool.eq_false_iff.mpr fun h => ?_, Bool.eq_false_iff.mpr fun h => ?_,
+    Bool.eq_false_iff.mpr fun h => ?_, Bool.eq_false_iff.mpr fun h => ?_⟩
+  · obtain ⟨_, _, _, hlt, _⟩ := guoVerifySubset_eq_true_iff.mp h
+    omega
+  · obtain ⟨hN, _, _, _, hpow⟩ := guoVerifySubset_eq_true_iff.mp h
+    rw [powMod_of_ne_zero (by omega)] at hpow
+    have hlt : b ^ e % N < N := Nat.mod_lt _ (by omega)
+    omega
+  · obtain ⟨_, _, _, _, _, hlt, _⟩ := guoVerifyNonMem_eq_true_iff.mp h
+    omega
+  · obtain ⟨_, _, _, _, hlt, _, _⟩ := guoVerifyNonMem_eq_true_iff.mp h
+    omega
 
 /-- Primality: the hashes `4` and `2` are distinct and not coprime, in either order. -/
 example : ¬ Nat.Coprime 4 (guoExponent (fun _ : ℕ => 2) {0}) ∧
@@ -175,12 +198,6 @@ example : ∃ y ∈ ({0} : Finset ℕ), y ≠ 1 ∧ (fun _ : ℕ => 3) y = (fun 
 
 example : Nat.Coprime (testH 2) (guoExponent testH {0, 1}) :=
   coprime_guoExponent (by norm_num [testH]) (by simp [testH]; norm_num) (by simp [testH])
-
-/-- The unit check on `c` is needed: `(c, a, b, γ) = (0, 0, 0, -1)` passes the membership check
-and the equation of the non-membership check modulo `35`, for the hash `3`, but `0` is not a unit,
-so `guoVerifyNonMem` rejects it. -/
-example : guoVerifySubset 35 0 3 0 = true ∧ (powMod 35 0 3 == 2 * powMod 35 0 1 % 35) = true ∧
-    guoVerifyNonMem 35 2 0 3 0 (-1) = false := by decide
 
 /- ### The root from a membership and a non-membership proof -/
 
@@ -287,21 +304,20 @@ example : ¬ StrongRSA fun _ => PMF.pure ⟨15, 2⟩ := by
   intro hS
   have hA : GUOForger.IsPPT fun _ _ => pure ⟨8, [], 2, 8, 0⟩ :=
     (ComputableInPolyTime.const _).isPPTOn
-  have hneg := hS.negligible_guoAccumulatorGame (H := fun _ => 3) (by simp)
+  have hneg := hS.negligible_guoAccumulatorGame (H := fun _ => 3)
     (ComputableInPolyTime.const _) hA
   simp only [guoAccumulatorGame_const] at hneg
   exact not_negligible_const (by simp [Game.succProbability]) hneg
 
-/- ### `H x ≠ 1` is needed -/
+/- ### Degenerate exponents and moduli are rejected by `GUOForgery.isValid` -/
 
-/-- With `H = 1`, the forgery `(c, x, a, (b, γ)) = (1, [], 1, (2, 0))` wins with probability `1` at
-`(N, g) = (4, 2)`, where the strong RSA assumption holds (`strongRSA_const_four_two` in
-`CslibFrontierTests/Crypto/StrongRSA.lean`). -/
-example (n : ℕ) :
-    guoAccumulatorGame (fun _ => PMF.pure ⟨4, 2⟩) (fun _ => 1)
-      (fun _ _ => pure ⟨1, [], 1, 2, 0⟩) n = PMF.pure true := by
-  have h : GUOForgery.isValid (fun _ => 1) ⟨4, 2⟩ ⟨1, [], 1, 2, 0⟩ = true := by decide
-  simp [guoAccumulatorGame, h]
+/-- Even on an honest RSA modulus `1 < N` with unit base and commitment, `H x = 1` cannot win
+`GUOForgery.isValid`, and degenerate moduli `N ∈ {0, 1}` are universally rejected. -/
+example (H : List Bool → ℕ) (p : GUOParams) (f : GUOForgery) (g : ℕ) :
+    GUOForgery.isValid (fun _ => 1) p f = false ∧
+      GUOForgery.isValid H ⟨0, g⟩ f = false ∧
+      GUOForgery.isValid H ⟨1, g⟩ f = false := by
+  simp [GUOForgery.isValid, guoVerifySubset]
 
 end CslibFrontierTests.Crypto.GUOAccumulatorSecurity
 
@@ -408,6 +424,55 @@ private noncomputable def exactSubVC :
   openSubvector _ _ _ := ()
   verifySubvector _ C I vals _ := decide (∀ i ∈ I, C i = vals i)
 
+private noncomputable def twoSlotSubVC :
+    SubvectorCommitment Unit 2 Bool ((Fin 2 → Bool) × (Fin 2 → Bool)) Unit Unit Unit where
+  setup := PMF.pure ()
+  commit _ m := (m, m)
+  openAt _ _ _ := ()
+  verify _ C i mi _ := decide (C.1 i = mi)
+  updateCommit _ C _ j _ v := (Function.update C.1 j v, Function.update C.2 j v)
+  updateOpen _ _ _ _ _ _ _ := ()
+  openSubvector _ _ _ := ()
+  verifySubvector _ C I vals _ :=
+    decide (∀ i ∈ I, (if I.card = 1 then C.1 i else C.2 i) = vals i)
+
+private noncomputable def nonLocalSubVC :
+    SubvectorCommitment Unit 2 Bool (Fin 2 → Bool) Unit Unit Unit where
+  toVectorCommitment := exactVecTopVC
+  openSubvector _ _ _ := ()
+  verifySubvector _ C _ vals _ := decide (C = vals)
+
+private def merkleDomIdx (x : List Bool) : ℕ :=
+  if x.length == 1 then (x.headD false).toNat
+  else 2 + 2 * ((undelimit x).headD false).toNat + ((dropDelimited x).headD false).toNat
+
+private theorem mem_merkleDom_one {x : List Bool}
+    (hx : merkleHashDomain (fun _ w => w.length == 1) 1 x = true) :
+    x = [false] ∨ x = [true] ∨
+      ∃ a b : Bool, x = encProd encBits encBits ([a], [b]) := by
+  simp only [merkleHashDomain, Bool.or_eq_true, beq_iff_eq, isDigestPair_eq_true_iff] at hx
+  rcases hx with hlen | ⟨l, r, hl, hr, rfl⟩
+  · rcases x with _ | ⟨b, _ | _⟩
+    · simp at hlen
+    · cases b <;> simp
+    · simp at hlen
+  · rcases l with _ | ⟨a, _ | _⟩
+    · simp at hl
+    · rcases r with _ | ⟨b, _ | _⟩
+      · simp at hr
+      · exact Or.inr (Or.inr ⟨a, b, rfl⟩)
+      · simp at hr
+    · simp at hl
+
+private theorem merkleDomIdx_lt_and_inj {x y : List Bool}
+    (hx : merkleHashDomain (fun _ w => w.length == 1) 1 x = true)
+    (hy : merkleHashDomain (fun _ w => w.length == 1) 1 y = true) (hne : x ≠ y) :
+    merkleDomIdx x < 6 ∧ merkleDomIdx x ≠ merkleDomIdx y := by
+  rcases mem_merkleDom_one hx with rfl | rfl | ⟨a₁, b₁, rfl⟩ <;>
+    rcases mem_merkleDom_one hy with rfl | rfl | ⟨a₂, b₂, rfl⟩ <;>
+    (try cases a₁) <;> (try cases b₁) <;> (try cases a₂) <;> (try cases b₂) <;>
+    first | exact absurd rfl hne | simp [merkleDomIdx, encProd_apply, delimit]
+
 private noncomputable def trivialBitVC : VectorCommitment Unit 2 Bool Unit Unit Unit where
   setup := PMF.pure ()
   commit _ _ := ()
@@ -416,7 +481,9 @@ private noncomputable def trivialBitVC : VectorCommitment Unit 2 Bool Unit Unit 
   updateCommit _ _ _ _ _ _ := ()
   updateOpen _ _ _ _ _ _ _ := ()
 
--- Unconditional Strong-RSA concrete bounds and `H = 1` / collision separations on `(4, 2)`.
+-- Unconditional Strong-RSA concrete bounds (including `H` taking value `1`) and collision break.
+-- `guoFourTwoSetup` emits `(4, 2)` as a non-unit unconditional Strong-RSA fixture, so zero win
+-- probability is expected.
 example :
     let Hprime : ℕ → Bool → ℕ := fun _ b => if b then 3 else 5
     Game.SuccWithin
@@ -430,49 +497,44 @@ example :
   intro Hprime
   refine ⟨?_, ?_⟩
   · exact succWithin_guoUniversalAccumulator_universalSoundness_of_strongRSA
-      guoFourTwoSetup Hprime (fun _ b => by cases b <;> decide)
-      (strongRSA_succWithin_four_two fun _ _ _ => True)
+      guoFourTwoSetup Hprime (strongRSA_succWithin_four_two fun _ _ _ => True)
   · exact succWithin_guoUniversalAccumulator_nonMemSoundness_of_strongRSA
-      guoFourTwoSetup Hprime (fun _ b => by cases b <;> decide)
-      (strongRSA_succWithin_four_two fun _ _ _ => True)
+      guoFourTwoSetup Hprime (strongRSA_succWithin_four_two fun _ _ _ => True)
 
 example :
     let Hone : ℕ → Bool → ℕ := fun _ b => if b then 3 else 1
-    ¬ Game.SuccWithin
+    Game.SuccWithin
         (fun (adv : ℕ → GUOParams → ProbComp (UniversalForgery Bool ℕ ℕ GUONonMemProof)) n =>
           (guoUniversalAccumulator (guoFourTwoSetup n) (Hone n)).universalSoundnessGame (adv n))
-        (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (1 : ℝ≥0) / 2) := by
+        (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => 0) := by
   intro Hone
-  refine not_succWithin_guoUniversalAccumulator_universalSoundness_of_hash_one
-    guoFourTwoSetup Hone (fun _ _ _ => True) (fun _ _ => (1 : ℝ≥0) / 2)
-    (n₀ := 0) (r₀ := ()) false rfl
-    (fun p hp => by
-      rw [guoFourTwoSetup, PMF.mem_support_pure_iff] at hp
-      subst hp
-      decide)
-    (fun _ p => pure ⟨1, false, 1, ⟨p.base % p.modulus, 0⟩⟩)
-    (fun _ _ => ProbComp.eval_pure _) trivial (by norm_num)
+  exact succWithin_guoUniversalAccumulator_universalSoundness_of_strongRSA
+    guoFourTwoSetup Hone (strongRSA_succWithin_four_two fun _ _ _ => True)
 
 example :
     let Hcol : ℕ → Bool → ℕ := fun _ _ => 3
+    let unitSetup : ℕ → PMF GUOParams := fun _ => PMF.pure ⟨15, 2⟩
     Game.SuccWithin
         (fun (adv : ℕ → GUOParams → ProbComp (NonMemForgery Bool GUONonMemProof)) n =>
           (guoUniversalAccumulator (guoFourTwoSetup n) (Hcol n)).nonMemSoundnessGame (adv n))
         (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => 0) ∧
       ¬ Game.SuccWithin
         (fun (adv : ℕ → GUOParams → ProbComp (MemForgery Bool ℕ)) n =>
-          (guoUniversalAccumulator (guoFourTwoSetup n)
+          (guoUniversalAccumulator (unitSetup n)
             (Hcol n)).toDynamicAccumulator.memSoundnessGame (adv n))
         (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (1 : ℝ≥0) / 2) := by
-  intro Hcol
+  intro Hcol unitSetup
   refine ⟨?_, ?_⟩
   · exact succWithin_guoUniversalAccumulator_nonMemSoundness_of_strongRSA
-      guoFourTwoSetup Hcol (fun _ _ => by decide)
-      (strongRSA_succWithin_four_two fun _ _ _ => True)
+      guoFourTwoSetup Hcol (strongRSA_succWithin_four_two fun _ _ _ => True)
   · exact not_succWithin_guoUniversalAccumulator_memSoundness_of_hash_collision
-      guoFourTwoSetup Hcol (fun _ _ _ => True) (fun _ _ => (1 : ℝ≥0) / 2)
-      (n₀ := 0) (r₀ := ()) (by decide : (false : Bool) ≠ true) rfl
-      (fun _ p => pure ⟨{false}, true, p.base⟩)
+      unitSetup Hcol (fun _ _ _ => True) (fun _ _ => (1 : ℝ≥0) / 2)
+      (n₀ := 0) (r₀ := ()) (by decide : (false : Bool) ≠ true) rfl (by decide)
+      (fun p hp => by
+        rw [PMF.mem_support_pure_iff] at hp
+        subst hp
+        exact ⟨by decide, by decide⟩)
+      (fun _ p => pure ⟨{false}, true, p.base % p.modulus⟩)
       (fun _ _ => ProbComp.eval_pure _) trivial (by norm_num)
 
 -- Known-order universal and non-membership probability-1 breaks at `(N, g) = (15, 2)`.
@@ -490,21 +552,21 @@ example :
   intro setup H
   let u : GUOParams → ℕ := fun _ => 4
   have hord : ∀ p ∈ (setup 0).support,
-      1 < p.modulus ∧ 0 < u p ∧ p.base ^ u p ≡ 1 [MOD p.modulus] ∧
+      1 < p.modulus ∧ p.base ^ u p ≡ 1 [MOD p.modulus] ∧
         Nat.Coprime (H 0 ()) (u p) := by
     intro p hp
     rw [PMF.mem_support_pure_iff] at hp
     subst hp
-    refine ⟨by decide, by decide, ?_, by decide⟩
+    refine ⟨by decide, ?_, by decide⟩
     decide
   refine ⟨?_, ?_⟩
   · exact not_succWithin_guoUniversalAccumulator_universalSoundness_of_knownOrder
-      setup H (fun _ _ _ => True) (fun _ _ => (1 : ℝ≥0) / 2) (n₀ := 0) (r₀ := ()) () u hord
-      (fun _ p => pure ⟨1, (), 1, ⟨knownOrderRoot p.modulus (u p) (H 0 ()) p.base, 0⟩⟩)
+      setup H (fun _ _ _ => True) (fun _ _ => (1 : ℝ≥0) / 2) (n₀ := 0) (r₀ := ()) () u (by decide)
+      hord (fun _ p => pure ⟨1, (), 1, ⟨knownOrderRoot p.modulus (u p) (H 0 ()) p.base, 0⟩⟩)
       (fun _ _ => ProbComp.eval_pure _) trivial (by norm_num)
   · exact not_succWithin_guoUniversalAccumulator_nonMemSoundness_of_knownOrder
-      setup H (fun _ _ _ => True) (fun _ _ => (1 : ℝ≥0) / 2) (n₀ := 0) (r₀ := ()) () u hord
-      (fun _ p => pure ⟨{()}, (), ⟨knownOrderRoot p.modulus (u p) (H 0 ()) p.base, 0⟩⟩)
+      setup H (fun _ _ _ => True) (fun _ _ => (1 : ℝ≥0) / 2) (n₀ := 0) (r₀ := ()) () u (by decide)
+      hord (fun _ p => pure ⟨{()}, (), ⟨knownOrderRoot p.modulus (u p) (H 0 ()) p.base, 0⟩⟩)
       (fun _ _ => ProbComp.eval_pure _) trivial (by norm_num)
 
 -- Non-vacuous exact (`ε = 0`) vs trivial (`= 1`) accumulator and VC / Verkle separations.
@@ -573,7 +635,8 @@ example :
     fun n _ adv _ => (SubvectorCommitment.succProbability_subvectorBindingGame_eq_zero
       (svc := exactSubVC) (fun _ _ eqv ⟨⟨i, hi, hne⟩, hv₁, hv₂⟩ => by
         simp only [exactSubVC, exactVecTopVC, decide_eq_true_eq] at hv₁ hv₂
-        exact hne ((hv₁ i hi).symm.trans (hv₂ i hi))) (adv n)).le
+        obtain ⟨hi₁, hi₂⟩ := Finset.mem_inter.mp hi
+        exact hne ((hv₁ i hi₁).symm.trans (hv₂ i hi₂))) (adv n)).le
   have hhomog : Game.SuccWithin
       (fun (adv : ℕ → Unit → ProbComp (PositionEquivocation 1 Bool Bool Unit)) n =>
         exactHomogVC.positionBindingGame (adv n))
@@ -610,7 +673,8 @@ example :
 -- Colliding-hash probability-1 sharpness on `merkleDynamicAccumulator` and `merkleVC`.
 example :
     let keyDist : ℕ → PMF (List Bool) := fun _ => PMF.pure []
-    let Hconst : List Bool → List Bool → List Bool := fun _ _ => []
+    let Hconst : List Bool → List Bool → List Bool := fun _ _ => [false]
+    let leafValid : ℕ → List Bool → Bool := fun _ x => x.length == 1
     let enc : ∀ _ : ℕ, Bool ↪ List Bool := fun _ => ⟨fun b => [b], fun _ _ h => by simpa using h⟩
     ¬ Game.SuccWithin
         (fun (adv : ℕ → List Bool → ProbComp (MemForgery Bool MerkleMemWitness)) n =>
@@ -619,26 +683,32 @@ example :
       ¬ Game.SuccWithin
         (fun (adv : ℕ → List Bool →
             ProbComp (PositionEquivocation 1 (List Bool) (List Bool) (List (List Bool)))) n =>
-          (merkleVC (keyDist n) Hconst 1).positionBindingGame (adv n))
+          (merkleVC (keyDist n) Hconst (leafValid n) 1 1).positionBindingGame (adv n))
         (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (1 : ℝ≥0) / 2) := by
-  intro keyDist Hconst enc
+  intro keyDist Hconst leafValid enc
   refine ⟨?_, ?_⟩
   · exact not_succWithin_merkleDynamicAccumulator_memSoundness_of_collision keyDist Hconst enc
       (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (1 : ℝ≥0) / 2)
       (n₀ := 0) (r₀ := ()) (by decide : (false : Bool) ≠ true) (fun _ _ => rfl)
       (fun _ _ => pure ⟨{false}, true, ⟨0, []⟩⟩)
       (fun _ _ => ProbComp.eval_pure _) trivial (by norm_num)
-  · exact not_succWithin_merkleVC_positionBinding_of_collision keyDist Hconst (fun _ => 1)
-      (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (1 : ℝ≥0) / 2)
-      (n₀ := 0) (r₀ := ()) rfl (by decide : ([] : List Bool) ≠ [true]) (fun _ _ => rfl)
-      (fun _ k => pure ⟨Hconst k [], 0, [], [true], [], []⟩)
+  · exact not_succWithin_merkleVC_positionBinding_of_collision keyDist Hconst leafValid
+      (fun _ => 1) (fun _ => 1) (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (1 : ℝ≥0) / 2)
+      (n₀ := 0) (r₀ := ()) rfl (by decide : ([false] : List Bool) ≠ [true]) rfl rfl
+      (fun _ _ => rfl) (fun _ _ => rfl)
+      (fun _ k => pure ⟨Hconst k [false], 0, [false], [true], [], []⟩)
       (fun _ _ => ProbComp.eval_pure _) trivial (by norm_num)
 
--- Non-vacuous Merkle concrete `Game.SuccWithin` with injective `H k x = x`.
+-- Non-vacuous Merkle concrete `Game.SuccWithin` bounds: `merkleDynamicAccumulator` with injective
+-- `Hinj` and domain-restricted fixed-length `merkleVC` (`ℓ = 1`) under uniform `Fin 6` keys.
 example :
     let keyDist : ℕ → PMF (List Bool) := fun _ => PMF.pure []
     let Hinj : List Bool → List Bool → List Bool := fun _ x => x
     let enc : ∀ _ : ℕ, Bool ↪ List Bool := fun _ => ⟨fun b => [b], fun _ _ h => by simpa using h⟩
+    let vcKeyDist : ℕ → PMF (List Bool) :=
+      fun _ => (PMF.uniformOfFintype (Fin 6)).map (fun r => List.replicate r.val false)
+    let Hvc : List Bool → List Bool → List Bool := fun k x => [decide (k.length = merkleDomIdx x)]
+    let leafSpace : ℕ → List Bool → Bool := fun _ x => x.length == 1
     Game.SuccWithin
         (fun (adv : ℕ → List Bool → ProbComp (MemForgery Bool MerkleMemWitness)) n =>
           (merkleDynamicAccumulator (keyDist n) Hinj (enc n)).memSoundnessGame (adv n))
@@ -646,9 +716,11 @@ example :
       Game.SuccWithin
         (fun (adv : ℕ → List Bool →
             ProbComp (PositionEquivocation 2 (List Bool) (List Bool) (List (List Bool)))) n =>
-          (merkleVC (keyDist n) Hinj 2).positionBindingGame (adv n))
-        (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => 0) := by
-  intro keyDist Hinj enc
+          (merkleVC (vcKeyDist n) Hvc (leafSpace 1) 1 2).positionBindingGame (adv n))
+        (fun n (_ : Unit) adv => ∃ p, ∀ k,
+          ProbComp.eval (merkleVCExtractCollision Hvc k <$> adv n k) = PMF.pure p)
+        (fun _ _ => (5 : ℝ≥0) / 6) := by
+  intro keyDist Hinj enc vcKeyDist Hvc leafSpace
   have hCR : Game.SuccWithin (collisionGameFor keyDist Hinj (fun _ _ _ => true))
       (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => 0) := by
     intro n _ adv _
@@ -660,8 +732,52 @@ example :
           simp [isCollisionFor, Hinj] at h)
         (adv n)
     exact h0.le
-  exact ⟨succWithin_merkleDynamicAccumulator_memSoundness_of_collision keyDist Hinj enc hCR,
-    succWithin_merkleVC_positionBinding_of_collision keyDist Hinj (fun _ => 2) hCR⟩
+  refine ⟨succWithin_merkleDynamicAccumulator_memSoundness_of_collision keyDist Hinj enc hCR, ?_⟩
+  refine succWithin_merkleVC_positionBinding_of_collision vcKeyDist Hvc leafSpace
+    (fun _ => 1) (fun _ => 2) (fun _ _ _ _ => rfl)
+    (Within := fun n (_ : Unit) adv => ∃ p, ∀ k, ProbComp.eval (adv n k) = PMF.pure p)
+    (ε := fun _ _ => (5 : ℝ≥0) / 6) ?_
+  intro n _ adv ⟨p, hp⟩
+  rw [collisionGameFor, Game.withSetup, Game.succProbability]
+  simp_rw [collisionExperiment, ProbComp.eval_bind, ProbComp.eval_pure, hp, PMF.pure_bind]
+  dsimp only [vcKeyDist]
+  rw [PMF.bind_map, PMF.bind_apply]
+  classical
+  simp only [Function.comp_def, PMF.pure_apply, mul_ite, mul_one, mul_zero, eq_comm (a := true),
+    isCollisionFor_eq_true_iff]
+  by_cases hdom : merkleHashDomain leafSpace 1 p.1 = true ∧
+      merkleHashDomain leafSpace 1 p.2 = true ∧ p.1 ≠ p.2
+  · obtain ⟨hlt, hneIdx⟩ := merkleDomIdx_lt_and_inj hdom.1 hdom.2.1 hdom.2.2
+    let r₀ : Fin 6 := ⟨merkleDomIdx p.1, hlt⟩
+    have hle :
+        ∑' r : Fin 6, (if merkleHashDomain leafSpace 1 p.1 = true ∧
+            merkleHashDomain leafSpace 1 p.2 = true ∧ p.1 ≠ p.2 ∧
+            Hvc (List.replicate r.val false) p.1 = Hvc (List.replicate r.val false) p.2
+          then PMF.uniformOfFintype (Fin 6) r else 0) ≤ (((5 : ℝ≥0) / 6 : ℝ≥0) : ℝ≥0∞) := by
+      calc _ ≤ ∑' r : Fin 6, (if r = r₀ then 0 else (6 : ℝ≥0∞)⁻¹) := by
+            refine tsum_le_tsum fun r => ?_
+            split_ifs with h1 h2 h2
+            · subst h2
+              simp [Hvc, r₀, hneIdx] at h1
+            · rw [PMF.uniformOfFintype_apply, Fintype.card_fin]
+              norm_num
+            · exact zero_le
+            · exact zero_le
+        _ = (((5 : ℝ≥0) / 6 : ℝ≥0) : ℝ≥0∞) := by
+            rw [tsum_fintype, Finset.sum_ite, Finset.sum_const_zero, zero_add, Finset.sum_const,
+              Finset.filter_ne', Finset.card_erase_of_mem (Finset.mem_univ r₀), Finset.card_univ,
+              Fintype.card_fin]
+            simp [div_eq_mul_inv]
+    exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top hle).trans_eq (ENNReal.toNNReal_coe _)
+  · have hzero :
+        ∑' r : Fin 6, (if merkleHashDomain leafSpace 1 p.1 = true ∧
+            merkleHashDomain leafSpace 1 p.2 = true ∧ p.1 ≠ p.2 ∧
+            Hvc (List.replicate r.val false) p.1 = Hvc (List.replicate r.val false) p.2
+          then PMF.uniformOfFintype (Fin 6) r else 0) = 0 := by
+      rw [tsum_fintype,
+        Finset.sum_eq_zero fun _ _ => ite_eq_right fun h => hdom ⟨h.1, h.2.1, h.2.2.1⟩]
+    rw [hzero]
+    simp
 
 -- Non-vacuous Catalano–Fiore concrete `Game.SuccWithin` over `ℤˣ` (`-1` has no square root).
 example :
@@ -772,19 +888,25 @@ example :
       _ = (((1 : ℝ≥0) / 5 : ℝ≥0) : ℝ≥0∞) := by simp
   exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top hle).trans_eq (ENNReal.toNNReal_coe _)
 
--- Positive boundary witness: honest full-vector KZG subvector opening at `d = 2, q = 2` accepts.
+-- Positive boundary witness: honest KZG subvector opening at `d = 2, q = 2` accepts both on
+-- `Finset.univ` and on `{0}` with a padded vector differing off `{0}`.
 example (τ : ZMod 5) :
     let desc5 : PrimeFieldGroups.PrimeDesc := ⟨5, by norm_num⟩
     let ω : Fin 2 → ZMod (Pairing.primePairing.G₀.order desc5) := fun i => (i : ZMod 5)
     let vc := kzgSubvectorVC Pairing.primePairing desc5 2 (PMF.pure τ) ω
     let srs := KZGSRS.setup Pairing.primePairing desc5 2 τ
     let m : Fin 2 → ZMod (Pairing.primePairing.G₀.order desc5) := ![3, 1]
+    let vals : Fin 2 → ZMod (Pairing.primePairing.G₀.order desc5) := ![3, 4]
     vc.verifySubvector srs (vc.commit srs m) Finset.univ m
-      (vc.openSubvector srs m Finset.univ) = true := by
-  intro desc5 ω vc srs m
+        (vc.openSubvector srs m Finset.univ) = true ∧
+      vc.verifySubvector srs (vc.commit srs m) {0} vals (vc.openSubvector srs m {0}) = true := by
+  intro desc5 ω vc srs m vals
   have hω : Function.Injective ω := by decide
-  exact kzgSubvectorVC_subvectorCorrect (PMF.pure τ) hω le_rfl srs ⟨τ, rfl⟩ m
-    (fun _ => trivial) Finset.univ
+  have hcorr := (kzgSubvectorVC_subvectorCorrect (PMF.pure τ) hω le_rfl).2
+  refine ⟨hcorr srs ⟨τ, rfl⟩ m (fun _ => trivial) Finset.univ m (fun _ _ => rfl),
+    hcorr srs ⟨τ, rfl⟩ m (fun _ => trivial) {0} vals fun i hi => ?_⟩
+  rcases Finset.mem_singleton.mp hi with rfl
+  rfl
 
 -- Negative in-regime witness: at `d = 2, q = 2` (`τ = 2`), a false subvector opening `![0, 1]`
 -- with proof `0` against commitment `0` is rejected.
@@ -798,8 +920,11 @@ example :
   have h2ne : (2 : ZMod 5) ≠ 0 := by decide
   have : Fact (Nat.Prime 5) := ⟨desc5.property⟩
   have hω : Function.Injective ω := by decide
+  have hωI : Function.Injective (fun i : (Finset.univ : Finset (Fin 2)) => ω i.val) :=
+    hω.comp Subtype.val_injective
   have hinterp : _root_.Lagrange.interpolate (Finset.univ.image ω) id
-      (Function.extend ω (![0, 1] : Fin 2 → ZMod 5) (fun _ => 0)) = Polynomial.X := by
+      (Function.extend (fun i : (Finset.univ : Finset (Fin 2)) => ω i.val)
+        (fun i => (![0, 1] : Fin 2 → ZMod 5) i.val) (fun _ => 0)) = Polynomial.X := by
     have hdeg : (Polynomial.X : Polynomial (ZMod 5)).degree < (Finset.univ.image ω).card := by
       rw [Polynomial.degree_X, Finset.card_image_of_injective _ hω, Finset.card_univ,
         Fintype.card_fin]
@@ -807,9 +932,12 @@ example :
     have heq := (_root_.Lagrange.eq_interpolate (f := (Polynomial.X : Polynomial (ZMod 5)))
       (s := Finset.univ.image ω) (v := id) Function.injective_id.injOn hdeg).symm
     refine (_root_.Lagrange.interpolate_eq_of_values_eq_on _ _ fun z hz => ?_).trans heq
-    obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp hz
-    rw [hω.extend_apply, Polynomial.eval_X]
-    rcases i with ⟨_ | _ | _, hi⟩
+    obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp hz
+    have hext := hωI.extend_apply
+      (fun j : (Finset.univ : Finset (Fin 2)) => (![0, 1] : Fin 2 → ZMod 5) j.val)
+      (fun _ => 0) ⟨i, hi⟩
+    rw [hext, Polynomial.eval_X]
+    rcases i with ⟨_ | _ | _, hlt⟩
     · rfl
     · rfl
     · omega
@@ -829,7 +957,8 @@ example :
   exact h2ne hpair
 
 -- Negative boundary witness: the forged `q = d + 1` subvector equivocation
--- `⟨0, univ, ![0, 0], ![0, 1], 0, g₀⟩` is rejected for every `τ` and wins with probability `0`.
+-- `⟨0, univ, univ, ![0, 0], ![0, 1], 0, g₀⟩` is rejected for every `τ` and wins with probability
+-- `0`.
 example (τDist : PMF (ZMod 5)) (τ : ZMod 5) :
     let desc5 : PrimeFieldGroups.PrimeDesc := ⟨5, by norm_num⟩
     let ω : Fin 2 → ZMod (Pairing.primePairing.G₀.order desc5) := fun i => (i : ZMod 5)
@@ -837,7 +966,7 @@ example (τDist : PMF (ZMod 5)) (τ : ZMod 5) :
     let srs := KZGSRS.setup Pairing.primePairing desc5 1 τ
     let eqv : SubvectorEquivocation 2 (ZMod (Pairing.primePairing.G₀.order desc5))
         (Pairing.primePairing.G₀.Carrier desc5) (Pairing.primePairing.G₀.Carrier desc5) :=
-      ⟨0, Finset.univ, ![0, 0], ![0, 1], 0, Pairing.primePairing.G₀.generator desc5⟩
+      ⟨0, Finset.univ, Finset.univ, ![0, 0], ![0, 1], 0, Pairing.primePairing.G₀.generator desc5⟩
     vc.verifySubvector srs 0 Finset.univ ![0, 1] (Pairing.primePairing.G₀.generator desc5) = false ∧
       Game.succProbability (vc.subvectorBindingGame (fun _ => pure eqv)) = 0 := by
   intro desc5 ω vc srs eqv
@@ -905,6 +1034,67 @@ example (τ : ZMod 5) :
   have hcard : (Finset.univ.image ω).card = 3 := by
     rw [Finset.card_image_of_injective _ hω, Finset.card_univ, Fintype.card_fin]
   have hle := ((kzgVerifyMulti_eq_true_iff ..).mp hv).1
+  omega
+
+-- Regression witness: the two-slot scheme satisfies `CorrectOn`, `SubvectorCorrectOn`, and
+-- `PerfectPositionBinding`, yet fails `PerfectSubvectorBinding` and loses `subvectorBindingGame`
+-- with probability `1` on overlapping subsets `I₁ = {0}` and `I₂ = {0, 1}`.
+example :
+    let eqv : SubvectorEquivocation 2 Bool ((Fin 2 → Bool) × (Fin 2 → Bool)) Unit :=
+      ⟨(fun _ => false, fun _ => true), {0}, {0, 1}, fun _ => false, fun _ => true, (), ()⟩
+    twoSlotSubVC.toVectorCommitment.CorrectOn (fun _ => True) (fun _ _ _ => True) ∧
+      twoSlotSubVC.SubvectorCorrectOn (fun _ => True) (fun _ _ _ => True) ∧
+      twoSlotSubVC.toVectorCommitment.PerfectPositionBinding ∧
+      ¬ twoSlotSubVC.PerfectSubvectorBinding ∧
+      Game.succProbability (twoSlotSubVC.subvectorBindingGame (fun _ => pure eqv)) = 1 := by
+  intro eqv
+  have heqv : twoSlotSubVC.IsSubvectorEquivocation () eqv := by
+    refine ⟨⟨0, by decide, by decide⟩, by decide, by decide⟩
+  have hgame : twoSlotSubVC.subvectorBindingGame (fun _ => pure eqv) = PMF.pure true :=
+    Game.witnessSearch_eq_pure_true (fun _ => eqv)
+      (fun pp _ => (twoSlotSubVC.isSubvectorEquivocation_eq_true_iff pp eqv).mpr heqv)
+      (fun _ _ => ProbComp.eval_pure _)
+  refine ⟨fun _ _ _ _ _ => decide_eq_true rfl,
+    ⟨fun _ _ C I vals₁ vals₂ _ hvals =>
+      decide_eq_decide.mpr (forall₂_congr fun i hi => by rw [hvals i hi]),
+     fun _ _ m _ I vals hvals => decide_eq_true fun i hi => by
+      simp [twoSlotSubVC, hvals i hi]⟩,
+    fun _ _ e ⟨hne, hv₁, hv₂⟩ => by
+      simp only [twoSlotSubVC, decide_eq_true_eq] at hv₁ hv₂
+      exact hne (hv₁.symm.trans hv₂),
+    fun hbind => hbind () ((PMF.mem_support_pure_iff ..).mpr rfl) eqv heqv,
+    by simp [hgame, Game.succProbability]⟩
+
+-- Regression witness: a non-local verifier `verifySubvector _ C _ vals _ = decide (C = vals)`
+-- fails `SubvectorCorrectOn` even though `verifySubvector` accepts when handed the full vector `m`.
+example :
+    ¬ nonLocalSubVC.SubvectorCorrectOn (fun _ => True) (fun _ _ _ => True) := by
+  intro hcorr
+  have hacc := hcorr.2 () trivial ![false, true] (fun _ => trivial) {0} ![false, false] (by decide)
+  have hrej : nonLocalSubVC.verifySubvector () (nonLocalSubVC.commit () ![false, true])
+      {0} ![false, false] (nonLocalSubVC.openSubvector () ![false, true] {0}) = false := by
+    decide
+  exact Bool.false_ne_true (hrej.symm.trans hacc)
+
+-- Regression witness: `merkleVC` accepts honest fixed-digest openings and rejects out-of-domain
+-- oversized siblings `[List.replicate (ℓ + 1) false]` and out-of-domain leaves.
+example (H : List Bool → List Bool → List Bool) (leafValid : List Bool → Bool) (ℓ : ℕ)
+    (k C msg badMsg : List Bool) (path : List (List Bool)) (hbad : leafValid badMsg = false) :
+    let Hfixed : List Bool → List Bool → List Bool := fun _ x => [x.headD false]
+    let vcHonest := merkleVC (PMF.pure []) Hfixed (fun x => x.length == 1) 1 2
+    let m : Fin 2 → List Bool := ![[false], [true]]
+    vcHonest.verify [] (vcHonest.commit [] m) 0 (m 0) (vcHonest.openAt [] m 0) = true ∧
+      (merkleVC (PMF.pure []) H leafValid ℓ 2).verify k C 0 msg
+        [List.replicate (ℓ + 1) false] = false ∧
+      (merkleVC (PMF.pure []) H leafValid ℓ 2).verify k C 0 badMsg path = false := by
+  intro Hfixed vcHonest m
+  refine ⟨merkleVC_correct (PMF.pure []) Hfixed (fun x => x.length == 1) 1 2 [] (fun _ => rfl)
+      m (fun i => by fin_cases i <;> rfl) 0,
+    Bool.eq_false_iff.mpr fun hv => ?_,
+    by simp [merkleVC, hbad]⟩
+  simp only [merkleVC, Bool.and_eq_true, beq_iff_eq, merkleVerify_eq_true_iff] at hv
+  have hlen := hv.2.2.2.1 (List.replicate (ℓ + 1) false) List.mem_cons_self
+  rw [List.length_replicate, hv.1.2] at hlen
   omega
 
 end CslibFrontierTests.Crypto.AccumulatorConcrete
