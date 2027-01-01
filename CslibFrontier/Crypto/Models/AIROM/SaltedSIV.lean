@@ -19,13 +19,15 @@ Umbrella module re-exporting the salted deterministic Synthetic IV (SIV) formali
 
 * `CslibFrontier.Crypto.Models.AIROM.SaltedSIV.Defs`: domain-separated random oracle SIV
   primitives, `NonceCipher` instance, correctness/tidiness, query-bounded oracle implementations,
-  and INT-CTXT and real-or-random MRAE / DAE experiments.
+  and INT-CTXT and real-or-random MRAE (nonce-free DAE) experiments.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedSIV.IntCtxt`: concrete `(P, T)`-`BF-ROM`,
   `(S, T)`-`AI-ROM`, and asymptotic `Negligible` INT-CTXT forgery bounds.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedSIV.MRAE`: concrete `(P, T)`-`BF-ROM`,
-  `(S, T)`-`AI-ROM`, and asymptotic `Negligible` MRAE and nonce-free DAE (`qd = 0`) bounds.
+  `(S, T)`-`AI-ROM`, and asymptotic `Negligible` MRAE (nonce-free DAE) bounds, with `qd = 0`
+  specializing to encryption-only deterministic `IND$-CPA`.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedSIV.Separation`: unsalted zero-RO-query INT-CTXT and
-  DAE attacks, concrete salted-vs-unsalted separation witness, and zero-query sharpness witness.
+  encryption-only deterministic `IND$-CPA` (`qd = 0`) attacks, concrete salted-vs-unsalted
+  separation witness, and zero-query sharpness witness.
 
 Internal planting and lazy-conditioning helpers live in
 `CslibFrontier.Crypto.Models.AIROM.SaltedSIV.Planting` (not re-exported).

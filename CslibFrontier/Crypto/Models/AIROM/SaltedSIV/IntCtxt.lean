@@ -361,65 +361,79 @@ public theorem airom_saltedSivIntCtxt_le_two {Salt K AD State : Type} {ivLen msg
       (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) + 1 / (2 : ℝ) ^ ivLen) by positivity]
 
 /-- **Asymptotic `AI-ROM` Salted SIV INT-CTXT Authenticity.** For polynomially bounded `(q, T)`
-and any advice schedule `S` eventually satisfying `(S n + n + 1) * 2 ^ n <= |Salt n| * |K n|`
-together with `2 ^ n <= |K n|` and `n <= ivLen n` (in particular canonical `Salt n = K n =
-BitString n`, `ivLen n = n` for any polynomially bounded `S`), every `(S n, T n)`-`AI-ROM`
-adversary family has negligible forgery probability. -/
+and any advice schedule `S` eventually satisfying `S n * 2 ^ n <= |Salt n| * |K n|` together with
+`2 ^ n <= |K n|` and `n <= ivLen n` (in particular canonical `Salt n = K n = BitString n`,
+`ivLen n = n` for any polynomially bounded `S`), every eventually `(S n, T n)`-`AI-ROM` adversary
+family has negligible forgery probability. -/
 public theorem negligible_airom_saltedSivIntCtxt
     {Salt K AD State : ℕ → Type} {ivLen msgLen : ℕ → ℕ}
     [∀ n, Fintype (Salt n)] [∀ n, Nonempty (Salt n)]
     [∀ n, Fintype (K n)] [∀ n, Nonempty (K n)]
     [∀ n, Fintype (AD n)] [∀ n, DecidableEq (AD n)]
     {S q T : ℕ → ℕ} (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
-    (hSK : ∀ᶠ n in Filter.atTop,
-      (S n + n + 1) * 2 ^ n ≤ Fintype.card (Salt n) * Fintype.card (K n))
+    (hSK : ∀ᶠ n in Filter.atTop, S n * 2 ^ n ≤ Fintype.card (Salt n) * Fintype.card (K n))
     (hK : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (K n))
     (hIV : ∀ᶠ n in Filter.atTop, n ≤ ivLen n)
     (A : ∀ n, AIROMAdversary (SivDomain (Salt n) (K n) (AD n) (ivLen n) (msgLen n))
       (SivCiphertext (ivLen n) (msgLen n)) (S n)
       (Salt n × Option (State n × SivCiphertext (ivLen n) (msgLen n)))
       (SivIntCtxtAction (AD n) (ivLen n) (msgLen n) (State n)))
-    (hA : ∀ n, (A n).IsQueryBounded (T n)) :
+    (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n)) :
     Negligible (fun n => Game.succProbability (saltedSivIntCtxtGame (q n) (A n))) := by
-  let poly : ℕ → ℕ := fun n => 2 * (2 * ((q n + 1) * (T n + 2)) + 1)
+  let poly : ℕ → ℕ := fun n => 2 * ((n + 3) * ((q n + 1) * (T n + 2)) + 1)
   have hpoly : PolynomiallyBounded poly :=
     (PolynomiallyBounded.const 2).mul
-      (((PolynomiallyBounded.const 2).mul ((hq.add (.const 1)).mul (hT.add (.const 2)))).add
-        (.const 1))
+      (((PolynomiallyBounded.id.add (.const 3)).mul
+        ((hq.add (.const 1)).mul (hT.add (.const 2)))).add (.const 1))
   have hle : ∀ᶠ n in Filter.atTop,
       (Game.succProbability (saltedSivIntCtxtGame (q n) (A n)) : ℝ) ≤
         (poly n : ℝ) / (2 : ℝ) ^ n + ((2 : ℝ) ^ (n + 1))⁻¹ := by
-    filter_upwards [hSK, hK, hIV] with n hSKn hKn hIVn
-    set P : ℕ := (S n + (n + 1)) * ((q n + 1) * (T n + 2))
-    have hb := airom_saltedSivIntCtxt_le_two (q := q n) (P := P) (A n) (hA n) ((n + 1 : ℕ) : ℝ)
+    filter_upwards [hSK, hK, hIV, hA] with n hSKn hKn hIVn hAn
+    set tExp : ℕ := (q n + 1) * (T n + 2)
+    set P : ℕ := (S n + (n + 1)) * tExp
+    have hb := airom_saltedSivIntCtxt_le_two (q := q n) (P := P) (A n) hAn ((n + 1 : ℕ) : ℝ)
       (by
-        dsimp only [P]
+        dsimp only [P, tExp]
         cast_linarith)
-    have hSK' : ((S n + (n + 1) : ℕ) : ℝ) * (2 : ℝ) ^ n ≤
-        (Fintype.card (Salt n) : ℝ) * (Fintype.card (K n) : ℝ) := by
-      rw [add_assoc] at hSKn
-      exact_mod_cast hSKn
+    have hSK' : (S n : ℝ) * (2 : ℝ) ^ n ≤
+        (Fintype.card (Salt n) : ℝ) * (Fintype.card (K n) : ℝ) := by exact_mod_cast hSKn
     have hK' : (2 : ℝ) ^ n ≤ (Fintype.card (K n) : ℝ) := by exact_mod_cast hKn
+    have hSalt1 : (1 : ℝ) ≤ (Fintype.card (Salt n) : ℝ) := by
+      exact_mod_cast Fintype.card_pos (α := Salt n)
     have hIV' : (2 : ℝ) ^ n ≤ (2 : ℝ) ^ ivLen n := pow_le_pow_right₀ (by norm_num) hIVn
     have ht1 : (P : ℝ) / ((Fintype.card (Salt n) : ℝ) * (Fintype.card (K n) : ℝ)) ≤
-        (((q n + 1) * (T n + 2) : ℕ) : ℝ) / (2 : ℝ) ^ n := by
-      rw [div_le_div_iff₀ (by positivity) (by positivity)]
-      have hmul : (P : ℝ) * (2 : ℝ) ^ n =
-          (((q n + 1) * (T n + 2) : ℕ) : ℝ) * (((S n + (n + 1) : ℕ) : ℝ) * (2 : ℝ) ^ n) := by
+        (((n + 2) * tExp : ℕ) : ℝ) / (2 : ℝ) ^ n := by
+      have h1 : (S n * tExp : ℝ) / ((Fintype.card (Salt n) : ℝ) * (Fintype.card (K n) : ℝ)) ≤
+          (tExp : ℝ) / (2 : ℝ) ^ n := by
+        rw [div_le_div_iff₀ (by positivity) (by positivity)]
+        nlinarith [Nat.cast_nonneg (α := ℝ) tExp]
+      have h2 : (((n + 1 : ℕ) : ℝ) * tExp) /
+          ((Fintype.card (Salt n) : ℝ) * (Fintype.card (K n) : ℝ)) ≤
+          (((n + 1 : ℕ) : ℝ) * tExp) / (2 : ℝ) ^ n :=
+        div_le_div_of_nonneg_left (by positivity) (by positivity) (by nlinarith)
+      have hsplit : (P : ℝ) / ((Fintype.card (Salt n) : ℝ) * (Fintype.card (K n) : ℝ)) =
+          (S n * tExp : ℝ) / ((Fintype.card (Salt n) : ℝ) * (Fintype.card (K n) : ℝ)) +
+            (((n + 1 : ℕ) : ℝ) * tExp) /
+              ((Fintype.card (Salt n) : ℝ) * (Fintype.card (K n) : ℝ)) := by
         dsimp only [P]
         push_cast
         ring
-      exact hmul.trans_le (by gcongr)
+      have hsum : (tExp : ℝ) / (2 : ℝ) ^ n + (((n + 1 : ℕ) : ℝ) * tExp) / (2 : ℝ) ^ n =
+          (((n + 2) * tExp : ℕ) : ℝ) / (2 : ℝ) ^ n := by
+        push_cast
+        ring
+      linarith
     have ht2 : (((q n + 1) * T n : ℕ) : ℝ) / (Fintype.card (K n) : ℝ) ≤
-        (((q n + 1) * (T n + 2) : ℕ) : ℝ) / (2 : ℝ) ^ n :=
-      have hle_num : (((q n + 1) * T n : ℕ) : ℝ) ≤ (((q n + 1) * (T n + 2) : ℕ) : ℝ) := by
+        (tExp : ℝ) / (2 : ℝ) ^ n :=
+      have hle_num : (((q n + 1) * T n : ℕ) : ℝ) ≤ (tExp : ℝ) := by
+        dsimp only [tExp]
         exact_mod_cast Nat.mul_le_mul_left (q n + 1) (Nat.le_add_right (T n) 2)
       (div_le_div_of_nonneg_right hle_num (by positivity)).trans (by gcongr)
     have ht3 : 1 / (2 : ℝ) ^ ivLen n ≤ 1 / (2 : ℝ) ^ n := by gcongr
-    have hrhs : 2 * ((((q n + 1) * (T n + 2) : ℕ) : ℝ) / (2 : ℝ) ^ n +
-        (((q n + 1) * (T n + 2) : ℕ) : ℝ) / (2 : ℝ) ^ n + 1 / (2 : ℝ) ^ n) =
+    have hrhs : 2 * ((((n + 2) * tExp : ℕ) : ℝ) / (2 : ℝ) ^ n +
+        (tExp : ℝ) / (2 : ℝ) ^ n + 1 / (2 : ℝ) ^ n) =
         (poly n : ℝ) / (2 : ℝ) ^ n := by
-      dsimp only [poly]
+      dsimp only [poly, tExp]
       push_cast
       ring
     rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb

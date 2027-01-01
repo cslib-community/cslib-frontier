@@ -17,24 +17,22 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
-# Salted Deterministic SIV MRAE and DAE Security in `BF-ROM` and `AI-ROM`
+# Salted Deterministic SIV MRAE Security in `BF-ROM` and `AI-ROM`
 
 This module proves concrete and asymptotic real-or-random misuse-resistant authenticated
-encryption (MRAE) distinguishing bounds for salted deterministic SIV in the bit-fixing and
-auxiliary-input random oracle models, together with the `qd = 0` nonce-free DAE confidentiality
-specializations.
+encryption (MRAE / nonce-free DAE) distinguishing bounds for salted deterministic SIV in the
+bit-fixing and auxiliary-input random oracle models. The games `saltedSivMraeRealGame qe qd` and
+`saltedSivMraeIdealGame qe qd` already model nonce-free DAE; setting `qd = 0` gives the
+encryption-only deterministic `IND$-CPA` specialization.
 
 ## Main results
 
 * `Cslib.Crypto.AIROM.SaltedSIV.bfrom_saltedSivMrae_le`: concrete `(P, T)`-`BF-ROM` bound
   `P / (|Salt| * |K|) + (qe + qd + 1) * T / |K| + qe * (qe - 1) / (2 * 2 ^ ivLen) + qd / 2 ^ ivLen`
   (valid for all `P, qe, qd, T : Nat`).
-* `Cslib.Crypto.AIROM.SaltedSIV.bfrom_saltedSivDae_le`: `qd = 0` DAE confidentiality bound.
-* `Cslib.Crypto.AIROM.SaltedSIV.airom_saltedSivMrae_le`,
-  `Cslib.Crypto.AIROM.SaltedSIV.airom_saltedSivDae_le`: concrete `(S, T)`-`AI-ROM` bounds
+* `Cslib.Crypto.AIROM.SaltedSIV.airom_saltedSivMrae_le`: concrete `(S, T)`-`AI-ROM` bound
   (valid for all `1 <= P` and `0 <= slack`).
-* `Cslib.Crypto.AIROM.SaltedSIV.negligible_airom_saltedSivMrae`,
-  `Cslib.Crypto.AIROM.SaltedSIV.negligible_airom_saltedSivDae`: asymptotic `Negligible` security
+* `Cslib.Crypto.AIROM.SaltedSIV.negligible_airom_saltedSivMrae`: asymptotic `Negligible` security
   under `Filter.Eventually` bounds accepting canonical `Salt n = K n = BitString n`, `ivLen n = n`.
 -/
 
@@ -43,7 +41,7 @@ namespace Cslib.Crypto.AIROM.SaltedSIV
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal ENNReal Probability
 
-/-! ### Main `BF-ROM` and `AI-ROM` MRAE / DAE Bounds -/
+/-! ### Main `BF-ROM` and `AI-ROM` MRAE Bounds -/
 
 private theorem mrae_blind_sub_ideal_le {Salt K AD State : Type} {ivLen msgLen : ℕ}
     [Fintype AD] [DecidableEq AD]
@@ -186,23 +184,6 @@ public theorem bfrom_saltedSivMrae_le {Salt K AD State : Type} {ivLen msgLen P q
         (fun _ _ _ _ h => h) (fun H _ => ⟨H, by simp, rfl⟩) fun H _ => ?_)))
   exact congrArg (fun μ => (μ H).toReal * _) (toPMF_decEq_eq _ _ O)
 
-/-- **BF-ROM Salted SIV DAE Confidentiality Bound (`qd = 0`).** Pseudorandom ciphertexts on up to
-`qe` distinct `(ad, m)` pairs with no external nonce. -/
-public theorem bfrom_saltedSivDae_le {Salt K AD State : Type} {ivLen msgLen P qe T : ℕ}
-    [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K] [Fintype AD] [DecidableEq AD]
-    (O : BitFixingOracle (SivDomain Salt K AD ivLen msgLen) (SivCiphertext ivLen msgLen) P)
-    (B : Salt × Option (State × SivMraeReply ivLen msgLen) →
-      ProbOracleComp (fun _ : SivDomain Salt K AD ivLen msgLen => SivCiphertext ivLen msgLen)
-        (SivMraeAction AD ivLen msgLen State))
-    (hB : ∀ c, (B c).IsQueryBounded T) :
-    open scoped Classical in
-    (Game.advantage (bfromGame O (saltedSivMraeRealExp qe 0) B)
-      (bfromGame O (saltedSivMraeIdealExp qe 0) B) : ℝ) ≤
-      (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) +
-        (((qe + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
-        ((qe : ℝ) * ((qe : ℝ) - 1)) / (2 * (2 : ℝ) ^ ivLen) := by
-  simpa only [add_zero, Nat.cast_zero, zero_div] using bfrom_saltedSivMrae_le (qd := 0) O B hB
-
 /-- **AI-ROM Salted SIV MRAE Bound.** Valid for all `1 <= P` and `0 <= slack` (at `slack = 0`,
 `2 ^ (-0) = 1` closes the bound via `Game.advantage_le_one`). -/
 public theorem airom_saltedSivMrae_le {Salt K AD State : Type} {ivLen msgLen S qe qd T P : ℕ}
@@ -242,24 +223,6 @@ public theorem airom_saltedSivMrae_le {Salt K AD State : Type} {ivLen msgLen S q
       (fun _ hB => isQueryBounded_saltedSivMraeRealExp hB)
       (fun _ hB => isQueryBounded_saltedSivMraeIdealExp hB)
       A hA hP hpos fun O σ => bfrom_saltedSivMrae_le O (A.online σ) (hA.online_bounded σ)
-
-/-- **AI-ROM Salted SIV DAE Confidentiality Bound (`qd = 0`).** Valid for all `1 <= P` and
-`0 <= slack`. -/
-public theorem airom_saltedSivDae_le {Salt K AD State : Type} {ivLen msgLen S qe T P : ℕ}
-    [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K]
-    [Fintype AD] [DecidableEq AD]
-    (A : AIROMAdversary (SivDomain Salt K AD ivLen msgLen) (SivCiphertext ivLen msgLen) S
-      (Salt × Option (State × SivMraeReply ivLen msgLen))
-      (SivMraeAction AD ivLen msgLen State))
-    (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack : ℝ} (hslack : 0 ≤ slack) :
-    (Game.advantage (saltedSivMraeRealGame qe 0 A) (saltedSivMraeIdealGame qe 0 A) : ℝ) ≤
-      (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) +
-        (((qe + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
-        ((qe : ℝ) * ((qe : ℝ) - 1)) / (2 * (2 : ℝ) ^ ivLen) +
-        2 * Real.log 2 * ((S : ℝ) + slack) * (((qe + 1) * (T + 2) : ℕ) : ℝ) / (P : ℝ) +
-        (2 : ℝ) ^ (-slack) := by
-  simpa only [add_zero, Nat.cast_zero, zero_div] using
-    airom_saltedSivMrae_le (qd := 0) A hA hP hslack
 
 private theorem airom_mrae_terms_le {n cardSK cardK iv s qe qd t : ℕ}
     (hSK : 2 ^ (2 * n) ≤ cardSK) (hK : 2 ^ n ≤ cardK) (hIV : n ≤ iv) :
@@ -313,7 +276,7 @@ private theorem airom_mrae_terms_le {n cardSK cardK iv s qe qd t : ℕ}
 /-- **Asymptotic `AI-ROM` Salted SIV MRAE Security.** For polynomially bounded `(S, qe, qd, T)`
 and `Filter.Eventually` bounds `2 ^ (2 * n) <= |Salt n| * |K n|`, `2 ^ n <= |K n|`, and
 `n <= ivLen n` (accepting canonical `Salt n = K n = BitString n`, `ivLen n = n` directly), every
-`(S n, T n)`-`AI-ROM` adversary family has negligible MRAE distinguishing advantage. -/
+eventually `(S n, T n)`-`AI-ROM` adversary family has negligible MRAE distinguishing advantage. -/
 public theorem negligible_airom_saltedSivMrae
     {Salt K AD State : ℕ → Type} {ivLen msgLen : ℕ → ℕ}
     [∀ n, Fintype (Salt n)] [∀ n, Nonempty (Salt n)]
@@ -329,7 +292,7 @@ public theorem negligible_airom_saltedSivMrae
       (SivCiphertext (ivLen n) (msgLen n)) (S n)
       (Salt n × Option (State n × SivMraeReply (ivLen n) (msgLen n)))
       (SivMraeAction (AD n) (ivLen n) (msgLen n) (State n)))
-    (hA : ∀ n, (A n).IsQueryBounded (T n)) :
+    (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n)) :
     Negligible (fun n => Game.advantage (saltedSivMraeRealGame (qe n) (qd n) (A n))
       (saltedSivMraeIdealGame (qe n) (qd n) (A n))) := by
   let tExp : ℕ → ℕ := fun n => (qe n + qd n + 1) * (T n + 2)
@@ -344,13 +307,13 @@ public theorem negligible_airom_saltedSivMrae
       (Game.advantage (saltedSivMraeRealGame (qe n) (qd n) (A n))
         (saltedSivMraeIdealGame (qe n) (qd n) (A n)) : ℝ) ≤
         (poly n : ℝ) / (2 : ℝ) ^ n + ((2 : ℝ) ^ (n + 1))⁻¹ := by
-    filter_upwards [hSK, hK, hIV] with n hSKn hKn hIVn
+    filter_upwards [hSK, hK, hIV, hA] with n hSKn hKn hIVn hAn
     set P : ℕ := (S n + n + 1) * tExp n * 2 ^ n
     have hP : 1 ≤ P := Nat.mul_pos (Nat.mul_pos (by omega) (by
         dsimp only [tExp]
         positivity))
       (Nat.two_pow_pos n)
-    have hb := airom_saltedSivMrae_le (qe := qe n) (qd := qd n) (A n) (hA n) hP
+    have hb := airom_saltedSivMrae_le (qe := qe n) (qd := qd n) (A n) hAn hP
       (slack := ((n + 1 : ℕ) : ℝ)) (by positivity)
     rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
     have hterms := airom_mrae_terms_le (s := S n) (qe := qe n) (qd := qd n) (t := T n)
@@ -359,26 +322,5 @@ public theorem negligible_airom_saltedSivMrae
     push_cast at hb hterms ⊢
     linarith
   negligible eventually hle
-
-/-- **Asymptotic `AI-ROM` Salted SIV DAE Confidentiality (`qd = 0`).** Accepts canonical
-`Salt n = K n = BitString n`, `ivLen n = n` directly. -/
-public theorem negligible_airom_saltedSivDae
-    {Salt K AD State : ℕ → Type} {ivLen msgLen : ℕ → ℕ}
-    [∀ n, Fintype (Salt n)] [∀ n, Nonempty (Salt n)]
-    [∀ n, Fintype (K n)] [∀ n, Nonempty (K n)]
-    [∀ n, Fintype (AD n)] [∀ n, DecidableEq (AD n)]
-    {S qe T : ℕ → ℕ}
-    (hS : PolynomiallyBounded S) (hqe : PolynomiallyBounded qe) (hT : PolynomiallyBounded T)
-    (hSK : ∀ᶠ n in Filter.atTop, 2 ^ (2 * n) ≤ Fintype.card (Salt n) * Fintype.card (K n))
-    (hK : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (K n))
-    (hIV : ∀ᶠ n in Filter.atTop, n ≤ ivLen n)
-    (A : ∀ n, AIROMAdversary (SivDomain (Salt n) (K n) (AD n) (ivLen n) (msgLen n))
-      (SivCiphertext (ivLen n) (msgLen n)) (S n)
-      (Salt n × Option (State n × SivMraeReply (ivLen n) (msgLen n)))
-      (SivMraeAction (AD n) (ivLen n) (msgLen n) (State n)))
-    (hA : ∀ n, (A n).IsQueryBounded (T n)) :
-    Negligible (fun n => Game.advantage (saltedSivMraeRealGame (qe n) 0 (A n))
-      (saltedSivMraeIdealGame (qe n) 0 (A n))) :=
-  negligible_airom_saltedSivMrae hS hqe (.const 0) hT hSK hK hIV A hA
 
 end Cslib.Crypto.AIROM.SaltedSIV

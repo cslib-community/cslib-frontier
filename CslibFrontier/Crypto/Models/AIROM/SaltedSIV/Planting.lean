@@ -33,12 +33,12 @@ Provides:
 * splitting a uniform SIV slice oracle into independent `(f0, f1)` tables
   (`sivH0_plantOracle`, `sivH1_plantOracle`, `sivEncPair`, `sivDecPair`,
   `sum_uniformOracle_sivSplit`);
-* lazy single-coordinate conditioning (`fixPoint`, `fixPoint_support_eq`, `toPMF_sum_fresh`,
+* lazy single-coordinate conditioning (`fixPoint`, `toPMF_sum_fresh`,
   `toPMF_emptyOracle`, `toPMF_decEq_eq`) on `BitFixingOracle`;
 * the shared SIV cache invariant (`SivCacheInv`) and forgery-check bound (`sivDec_hit_prob_le`);
 * pure oracle-run bind induction helpers (`sum_run_pure_bind_le`, `abs_sum_run_pure_bind_sub_le`,
-  `abs_run_pure_bind_sub_le`) and fresh-encryption expectation helpers (`sum_mul_comm`,
-  `sum_sivEnc_swap`, `sum_sivEnc_fresh_eq`, `sum_sivEnc_expect_le`).
+  `abs_run_pure_bind_sub_le`) and fresh-encryption expectation helpers (`sum_sivEnc_swap`,
+  `sum_sivEnc_fresh_eq`, `sum_sivEnc_expect_le`).
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedSIV
@@ -137,7 +137,7 @@ public theorem sum_uniformOracle_sivSplit {AD IV M : Type}
   vals := Function.update O.vals x r
 
 /-- Every oracle in the support of `(fixPoint O x r).toPMF` maps `x` to `r`. -/
-public theorem fixPoint_support_eq {D R : Type} [Fintype D] [DecidableEq D]
+private theorem fixPoint_support_eq {D R : Type} [Fintype D] [DecidableEq D]
     [Fintype R] [Nonempty R] {P : ℕ} (O : BitFixingOracle D R P) (x : D) (r : R)
     {f : D → R} (hf : f ∈ (fixPoint O x r).toPMF.support) : f x = r := by
   simpa [fixPoint] using ((fixPoint O x r).mem_support_toPMF_iff f).mp hf x
@@ -517,14 +517,6 @@ public theorem abs_run_pure_bind_sub_le {D R α : Type}
 
 /-! ### Fresh-Encryption Expectation Helpers -/
 
-/-- Swap two weighted finite sums `sum i, a i * sum j, b j * g i j`. -/
-public theorem sum_mul_comm {ι κ : Type} [Fintype ι] [Fintype κ]
-    (a : ι → ℝ) (b : κ → ℝ) (g : ι → κ → ℝ) :
-    ∑ i, a i * ∑ j, b j * g i j = ∑ j, b j * ∑ i, a i * g i j := by
-  simp_rw [Finset.mul_sum]
-  exact Finset.sum_comm.trans (Finset.sum_congr rfl fun _ _ =>
-    Finset.sum_congr rfl fun _ _ => mul_left_comm _ _ _)
-
 /-- Replace `sivEncPair f0 f1 ad m` with `(iv, m + pad)` inside a `(O0, O1)` expectation when
 `O0` fixes `(ad, m)` to `iv` and `O1` fixes `iv` to `pad`. -/
 public theorem sum_sivEnc_swap {AD : Type} {ivLen msgLen P0 P1 : ℕ}
@@ -559,10 +551,15 @@ public theorem sum_sivEnc_fresh_eq {AD : Type} {ivLen msgLen P0 P1 : ℕ}
       ((2 : ℝ) ^ msgLen)⁻¹ * ∑ pad : BitString msgLen,
         ∑ f0, ((fixPoint O0 (ad, m) iv).toPMF f0).toReal *
           ∑ f1, ((fixPoint O1 iv pad).toPMF f1).toReal * g f0 f1 (iv, m + pad) := by
-  rw [sum_mul_comm, toPMF_sum_fresh O1 hiv,
+  simp_rw [Finset.mul_sum]
+  rw [Finset.sum_comm]
+  simp_rw [mul_left_comm ((fixPoint O0 (ad, m) iv).toPMF _).toReal, ← Finset.mul_sum]
+  rw [toPMF_sum_fresh O1 hiv,
     show (Fintype.card (BitString msgLen) : ℝ) = (2 : ℝ) ^ msgLen by simp [BitString]]
   refine congrArg (((2 : ℝ) ^ msgLen)⁻¹ * ·) (Finset.sum_congr rfl fun pad _ => ?_)
-  rw [sum_mul_comm]
+  simp_rw [Finset.mul_sum]
+  rw [Finset.sum_comm]
+  simp_rw [mul_left_comm ((fixPoint O1 iv pad).toPMF _).toReal, ← Finset.mul_sum]
   exact sum_sivEnc_swap (fixPoint O0 (ad, m) iv) (fixPoint O1 iv pad) ad m iv pad
     (fun _ hs => fixPoint_support_eq O0 (ad, m) iv hs)
     (fun _ hs => fixPoint_support_eq O1 iv pad hs) g

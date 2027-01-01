@@ -49,8 +49,8 @@ Here `+` is coordinatewise XOR on `Cslib.BitString`.
   `Cslib.Crypto.AIROM.SaltedSIV.saltedSivMraeRealExp`,
   `Cslib.Crypto.AIROM.SaltedSIV.saltedSivMraeIdealExp`,
   `Cslib.Crypto.AIROM.SaltedSIV.saltedSivMraeRealGame`,
-  `Cslib.Crypto.AIROM.SaltedSIV.saltedSivMraeIdealGame`: adaptive real-or-random MRAE games
-  (with `qd = 0` capturing nonce-free DAE confidentiality).
+  `Cslib.Crypto.AIROM.SaltedSIV.saltedSivMraeIdealGame`: adaptive real-or-random MRAE / nonce-free
+  DAE games (with `qd = 0` giving encryption-only deterministic `IND$-CPA` confidentiality).
 
 ## Main results
 
@@ -308,7 +308,7 @@ public theorem isQueryBounded_saltedSivIntCtxtExp {Salt K AD State : Type} {ivLe
     (IsQueryBounded.sample ($ᵗ K)).bind fun k =>
       isQueryBounded_saltedSivIntCtxtLoop a k hB q [] none
 
-/-! ### Real-or-Random MRAE / DAE Experiments -/
+/-! ### Real-or-Random MRAE Experiments -/
 
 /-- Query issued by an adaptive salted SIV MRAE adversary. -/
 public inductive SivMraeQuery (AD : Type) (ivLen msgLen : ℕ) where
@@ -333,8 +333,8 @@ public inductive SivMraeAction (AD : Type) (ivLen msgLen : ℕ) (State : Type) w
 
 /-- Adaptive real MRAE loop for salted SIV with remaining budgets `qe` (encryption) and `qd`
 (decryption). Duplicate `(ad, m)` encryption queries, logged `(ad, ct)` decryption queries, and
-over-budget queries terminate with `false` identically in real and ideal worlds. Setting `qd = 0`
-yields nonce-free DAE confidentiality. -/
+over-budget queries terminate with `false` identically in real and ideal worlds. General `qd`
+models nonce-free DAE, while `qd = 0` gives encryption-only deterministic `IND$-CPA`. -/
 @[expose] public noncomputable def saltedSivMraeRealLoop {Salt K AD State : Type}
     {ivLen msgLen : ℕ} [DecidableEq AD] (a : Salt) (k : K)
     (B : Salt × Option (State × SivMraeReply ivLen msgLen) →
