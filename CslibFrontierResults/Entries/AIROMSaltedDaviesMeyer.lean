@@ -88,8 +88,8 @@ register_result "airom-salted-davies-meyer-collision" where
     P / |Salt| + (T + 1)^2 / 2^n (including P = 0 and T = 0), concrete (S, T)-AI-ROM lifts \
     (general slack with 1 <= P and factor-2 regime (S + slack) * (T + 2) <= P), fixed-IV \
     specializations, length-strengthened iterated Merkle-Damgard collision bounds \
-    P / |Salt| + (T + 2 * (L + 1) + 1)^2 / 2^n for a length encoding pad injective on lengths \
-    <= L, and an asymptotic Negligible corollary for polynomially bounded T, \
+    P / |Salt| + (T + 2 * (L + 1) + 1)^2 / 2^n for arbitrary pad : Nat -> Msg, and an \
+    asymptotic Negligible corollary for polynomially bounded T, \
     Negligible (S / |Salt|), and eventually n <= m n."
 
 register_result "airom-salted-davies-meyer-separation" where

@@ -286,14 +286,9 @@ private example :
     (Game.succProbability (bfromGame
       ({ fixed := ∅, card_le := by simp, vals := fun _ => 0 } :
         BitFixingOracle (Fin 4 × Bool × BitString 6) (BitString 6) 0)
-      (saltedDMMDCollisionExp (0 : BitString 6) 1 (fun k => decide (k = 1)))
-      fun _ => pure ([false], [true])) : ℝ) ≤ 25 / 64 := by
-  have hpad : Set.InjOn (fun k => decide (k = 1)) (Set.Iic 1) := fun a ha b hb hab => by
-    simp only [Set.mem_Iic] at ha hb
-    by_cases ha1 : a = 1 <;> by_cases hb1 : b = 1 <;> simp_all
-    omega
-  exact (bfrom_saltedDMMDCollision_le (L := 1) 0 hpad _ _ fun _ => .pure _ 0).trans_eq
-    (by simp; norm_num)
+      (saltedDMMDCollisionExp (0 : BitString 6) 2 (fun _ => false))
+      fun _ => pure ([false, true], [false])) : ℝ) ≤ 49 / 64 :=
+  (bfrom_saltedDMMDCollision_le (L := 2) 0 _ _ _ fun _ => .pure _ 0).trans_eq (by simp; norm_num)
 
 private example :
     let H : Unit × Bool × BitString 2 → BitString 2 := fun q => q.2.2

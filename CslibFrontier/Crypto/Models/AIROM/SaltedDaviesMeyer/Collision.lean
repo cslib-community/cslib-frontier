@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedDaviesMeyer.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedCollision
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -276,10 +276,9 @@ theorem airom_saltedDMFixedIVCollision_le_two [Fintype Salt] [Nonempty Salt] [De
 
 /-! ### Length-Strengthened Iterated Merkle-Damgard Collision Variant -/
 
-/-- Length-strengthened Merkle-Damgard collision experiment over `dmCompress`: given a length
-block encoding `pad : Nat -> Msg` (intended to be injective on lengths `<= L`), accept distinct
-block lists of length at most `L` whose padded hashes `dmIter H a iv (ms ++ [pad ms.length])`
-agree. -/
+/-- Length-strengthened Merkle-Damgard collision experiment over `dmCompress`: given any block
+encoding `pad : Nat -> Msg`, accept distinct block lists of length at most `L` whose padded hashes
+`dmIter H a iv (ms ++ [pad ms.length])` agree. -/
 @[expose] noncomputable def saltedDMMDCollisionExp [Fintype Salt] [Nonempty Salt] [DecidableEq Msg]
     (iv : BitString n) (L : ℕ) (pad : ℕ → Msg)
     (B : Salt → ProbOracleComp (fun _ : Salt × Msg × BitString n => BitString n)
@@ -320,241 +319,389 @@ theorem isQueryBounded_saltedDMMDCollisionExp [Fintype Salt] [Nonempty Salt] [De
   · rw [ite_eq_right h]
     exact .pure false (2 * (L + 1))
 
-private def extractEqAux [DecidableEq Msg]
-    (H : Salt × Msg × BitString n → BitString n) (a : Salt) :
-    BitString n → BitString n → List Msg → List Msg →
-      Option ((BitString n × Msg) × (BitString n × Msg)) →
-      Option ((BitString n × Msg) × (BitString n × Msg))
-  | h₁, h₂, m₁ :: r₁, m₂ :: r₂, found =>
-    let y₁ := dmCompress H a (h₁, m₁)
-    let y₂ := dmCompress H a (h₂, m₂)
-    let found' := match found with
-      | some q => some q
-      | none => if (h₁, m₁) ≠ (h₂, m₂) ∧ y₁ = y₂ then some ((h₁, m₁), (h₂, m₂)) else none
-    extractEqAux H a y₁ y₂ r₁ r₂ found'
-  | _, _, _, _, found => found
+private def roIter (G : Salt × Msg × BitString n → BitString n) (a : Salt) (iv : BitString n)
+    (ms : List Msg) : BitString n :=
+  ms.foldl (fun h m => G (a, m, h)) iv
 
-private noncomputable def extractEqAuxM [DecidableEq Msg] (a : Salt) :
-    BitString n → BitString n → List Msg → List Msg →
-      Option ((BitString n × Msg) × (BitString n × Msg)) →
-      ProbOracleComp (fun _ : Salt × Msg × BitString n => BitString n)
-        (Option ((BitString n × Msg) × (BitString n × Msg)))
-  | h₁, h₂, m₁ :: r₁, m₂ :: r₂, found => do
-    let z₁ ← ProbOracleComp.query (a, m₁, h₁)
-    let z₂ ← ProbOracleComp.query (a, m₂, h₂)
-    let y₁ := z₁ + h₁
-    let y₂ := z₂ + h₂
-    let found' := match found with
-      | some q => some q
-      | none => if (h₁, m₁) ≠ (h₂, m₂) ∧ y₁ = y₂ then some ((h₁, m₁), (h₂, m₂)) else none
-    extractEqAuxM a y₁ y₂ r₁ r₂ found'
-  | _, _, _, _, found => pure found
+@[simp] private theorem roIter_nil (G : Salt × Msg × BitString n → BitString n) (a : Salt)
+    (iv : BitString n) : roIter G a iv [] = iv := rfl
 
-private theorem isQueryBounded_extractEqAuxM [DecidableEq Msg] (a : Salt)
-    (h₁ h₂ : BitString n) (ms₁ ms₂ : List Msg)
-    (found : Option ((BitString n × Msg) × (BitString n × Msg))) :
-    (extractEqAuxM a h₁ h₂ ms₁ ms₂ found).IsQueryBounded (2 * ms₁.length) := by
-  induction ms₁ generalizing h₁ h₂ ms₂ found with
-  | nil => exact .pure found 0
-  | cons m₁ r₁ ih =>
-    cases ms₂ with
-    | nil => exact (OracleComp.IsCostBounded.pure found 0).mono (by simp)
-    | cons m₂ r₂ =>
-      unfold extractEqAuxM
-      refine ((IsQueryBounded.query (a, m₁, h₁)).bind fun _ =>
-        (IsQueryBounded.query (a, m₂, h₂)).bind fun _ => ih _ _ r₂ _).mono (by simp; omega)
+@[simp] private theorem roIter_cons (G : Salt × Msg × BitString n → BitString n) (a : Salt)
+    (iv : BitString n) (m : Msg) (ms : List Msg) :
+    roIter G a iv (m :: ms) = roIter G a (G (a, m, iv)) ms := rfl
 
-private theorem run_extractEqAuxM [DecidableEq Msg]
-    (H : Salt × Msg × BitString n → BitString n) (a : Salt)
-    (h₁ h₂ : BitString n) (ms₁ ms₂ : List Msg)
-    (found : Option ((BitString n × Msg) × (BitString n × Msg))) :
-    (extractEqAuxM a h₁ h₂ ms₁ ms₂ found).run (fun q => pure (H q)) =
-      pure (extractEqAux H a h₁ h₂ ms₁ ms₂ found) := by
-  induction ms₁ generalizing h₁ h₂ ms₂ found with
-  | nil => simp [extractEqAuxM, extractEqAux]
-  | cons m₁ r₁ ih =>
-    cases ms₂ with
-    | nil => simp [extractEqAuxM, extractEqAux]
-    | cons m₂ r₂ => simp [extractEqAuxM, extractEqAux, dmCompress, ih]
+private theorem roIter_append (G : Salt × Msg × BitString n → BitString n) (a : Salt)
+    (iv : BitString n) (ms₁ ms₂ : List Msg) :
+    roIter G a iv (ms₁ ++ ms₂) = roIter G a (roIter G a iv ms₁) ms₂ :=
+  List.foldl_append
 
-private theorem extractEqAux_valid [DecidableEq Msg]
-    (H : Salt × Msg × BitString n → BitString n) (a : Salt)
-    (h₁ h₂ : BitString n) (ms₁ ms₂ : List Msg)
-    (found : Option ((BitString n × Msg) × (BitString n × Msg)))
-    (hfound : ∀ u v, found = some (u, v) → u ≠ v ∧ dmCompress H a u = dmCompress H a v)
-    {u v : BitString n × Msg} (h : extractEqAux H a h₁ h₂ ms₁ ms₂ found = some (u, v)) :
-    u ≠ v ∧ dmCompress H a u = dmCompress H a v := by
-  induction ms₁ generalizing h₁ h₂ ms₂ found with
-  | nil => exact hfound u v h
-  | cons m₁ r₁ ih =>
-    cases ms₂ with
-    | nil => exact hfound u v h
-    | cons m₂ r₂ =>
-      simp only [extractEqAux] at h
-      refine ih _ _ r₂ _ (fun u' v' h' => ?_) h
-      cases found with
-      | some q => exact hfound u' v' h'
-      | none =>
-        split_ifs at h' with hc
-        cases h'
-        exact hc
+private noncomputable def roIterM (a : Salt) (iv : BitString n) :
+    List Msg → ProbOracleComp (fun _ : Salt × Msg × BitString n => BitString n) (BitString n)
+  | [] => pure iv
+  | m :: ms => do
+    let h ← ProbOracleComp.query (a, m, iv)
+    roIterM a h ms
 
-private theorem extractEqAux_isSome_of_isSome [DecidableEq Msg]
-    (H : Salt × Msg × BitString n → BitString n) (a : Salt)
-    (h₁ h₂ : BitString n) (ms₁ ms₂ : List Msg)
-    {found : Option ((BitString n × Msg) × (BitString n × Msg))} (hf : found.isSome) :
-    (extractEqAux H a h₁ h₂ ms₁ ms₂ found).isSome := by
-  induction ms₁ generalizing h₁ h₂ ms₂ found with
-  | nil => exact hf
-  | cons m₁ r₁ ih =>
-    cases ms₂ with
-    | nil => exact hf
-    | cons m₂ r₂ =>
-      obtain ⟨q, rfl⟩ := Option.isSome_iff_exists.mp hf
-      exact ih _ _ r₂ rfl
+private theorem dmSim_dmIterM (a : Salt) (iv : BitString n) (ms : List Msg) :
+    dmSim (dmIterM a iv ms) = roIterM a iv ms := by
+  induction ms generalizing iv with
+  | nil => simp [dmSim, dmIterM, roIterM]
+  | cons m ms ih =>
+    unfold dmIterM roIterM
+    rw [dmSim, simulate_bind, simulate_query, bind_map_left]
+    congr 1
+    funext x
+    rw [BitString.add_cancel_right]
+    exact ih x
 
-private theorem extractEqAux_isSome [DecidableEq Msg]
-    (H : Salt × Msg × BitString n → BitString n) (a : Salt)
-    (h₁ h₂ : BitString n) (ms₁ ms₂ : List Msg)
-    (hlen : ms₁.length = ms₂.length) (hdiff : h₁ ≠ h₂ ∨ ms₁ ≠ ms₂)
-    (hcol : dmIter H a h₁ ms₁ = dmIter H a h₂ ms₂) :
-    (extractEqAux H a h₁ h₂ ms₁ ms₂ none).isSome := by
-  induction ms₁ generalizing h₁ h₂ ms₂ with
+private noncomputable def roMDCollCheck [DecidableEq Msg] (iv : BitString n) (L : ℕ)
+    (pad : ℕ → Msg) (a : Salt)
+    (p : ProbOracleComp (fun _ : Salt × Msg × BitString n => BitString n) (List Msg × List Msg)) :
+    ProbOracleComp (fun _ : Salt × Msg × BitString n => BitString n) Bool := do
+  let ps ← p
+  if ps.1 ≠ ps.2 ∧ ps.1.length ≤ L ∧ ps.2.length ≤ L then
+    let r₁ ← roIterM a iv (ps.1 ++ [pad ps.1.length])
+    let r₂ ← roIterM a iv (ps.2 ++ [pad ps.2.length])
+    return decide (r₁ = r₂)
+  else
+    return false
+
+private theorem roMDCollCheck_bind [DecidableEq Msg] {α : Type} (iv : BitString n) (L : ℕ)
+    (pad : ℕ → Msg) (a : Salt)
+    (p : ProbOracleComp (fun _ : Salt × Msg × BitString n => BitString n) α)
+    (cont : α → ProbOracleComp (fun _ : Salt × Msg × BitString n => BitString n)
+      (List Msg × List Msg)) :
+    roMDCollCheck iv L pad a (p >>= cont) = p >>= fun b => roMDCollCheck iv L pad a (cont b) := by
+  simp [roMDCollCheck, bind_assoc]
+
+private theorem dmSim_saltedDMMDCollisionExp [Fintype Salt] [Nonempty Salt] [DecidableEq Msg]
+    (iv : BitString n) (L : ℕ) (pad : ℕ → Msg)
+    (B : Salt → ProbOracleComp (fun _ : Salt × Msg × BitString n => BitString n)
+      (List Msg × List Msg)) :
+    dmSim (saltedDMMDCollisionExp iv L pad B) =
+      ProbOracleComp.sample ($ᵗ Salt) >>= fun a => roMDCollCheck iv L pad a (dmSim (B a)) := by
+  unfold saltedDMMDCollisionExp roMDCollCheck
+  rw [dmSim, simulate_bind, simulate_sample]
+  refine congrArg (ProbOracleComp.sample ($ᵗ Salt) >>= ·) (funext fun a => ?_)
+  rw [simulate_bind]
+  refine congrArg (dmSim (B a) >>= ·) (funext fun p => ?_)
+  split_ifs with h
+  · simp only [simulate_bind, simulate_pure]
+    change (dmSim (dmIterM a iv (p.1 ++ [pad p.1.length])) >>= fun r₁ =>
+      dmSim (dmIterM a iv (p.2 ++ [pad p.2.length])) >>= fun r₂ =>
+        pure (decide (r₁ = r₂))) = _
+    simp only [dmSim_dmIterM]
+  · simp [simulate_pure]
+
+private def DMInv (a : Salt) (iv : BitString n) (J : Finset (Salt × Msg × BitString n))
+    (z : Salt × Msg × BitString n → BitString n) : Prop :=
+  (∀ u ∈ J, ∀ v ∈ J, u.1 = a → v.1 = a → u ≠ v → z u ≠ z v) ∧
+    (∀ u ∈ J, u.1 = a → z u ≠ iv)
+
+private theorem dmInv_insert [DecidableEq Salt] [DecidableEq Msg] {a : Salt} {iv : BitString n}
+    {J : Finset (Salt × Msg × BitString n)} {z : Salt × Msg × BitString n → BitString n}
+    (hz : DMInv a iv J z) {q : Salt × Msg × BitString n} (hqJ : q ∉ J) {r : BitString n}
+    (hr : r ∉ insert iv ((J.filter fun u => u.1 = a).image z)) :
+    DMInv a iv (insert q J) (Function.update z q r) := by
+  have hne {w} (hw : w ∈ J) : w ≠ q := fun h => hqJ (h ▸ hw)
+  have hne_iv : r ≠ iv := by
+    intro h
+    subst h
+    exact hr (Finset.mem_insert_self _ _)
+  have hbad {w} (hw : w ∈ J) (ha : w.1 = a) (h : z w = r) :=
+    hr (Finset.mem_insert_of_mem (Finset.mem_image.mpr ⟨w, Finset.mem_filter.mpr ⟨hw, ha⟩, h⟩))
+  refine ⟨fun u hu v hv hua hva huv => ?_, fun u hu hua => ?_⟩
+  · rcases Finset.mem_insert.mp hu with rfl | hu' <;>
+      rcases Finset.mem_insert.mp hv with rfl | hv'
+    · exact absurd rfl huv
+    · simpa [Function.update_of_ne (hne hv')] using fun h => hbad hv' hva h.symm
+    · simpa [Function.update_of_ne (hne hu')] using hbad hu' hua
+    · simpa [Function.update_of_ne (hne hu'), Function.update_of_ne (hne hv')] using
+        hz.1 u hu' v hv' hua hva huv
+  · rcases Finset.mem_insert.mp hu with rfl | hu'
+    · simpa using hne_iv
+    · simpa [Function.update_of_ne (hne hu')] using hz.2 u hu' hua
+
+private def IterIn (a : Salt) (J : Finset (Salt × Msg × BitString n))
+    (z : Salt × Msg × BitString n → BitString n) : BitString n → List Msg → Prop
+  | _, [] => True
+  | h, m :: ms => (a, m, h) ∈ J ∧ IterIn a J z (z (a, m, h)) ms
+
+private theorem iterIn_mono {a : Salt} {J J' : Finset (Salt × Msg × BitString n)}
+    {z z' : Salt × Msg × BitString n → BitString n} (hsub : J ⊆ J')
+    (hag : ∀ u ∈ J, z' u = z u) :
+    ∀ {h : BitString n} {ms : List Msg}, IterIn a J z h ms →
+      IterIn a J' z' h ms ∧ roIter z' a h ms = roIter z a h ms
+  | _, [], _ => ⟨trivial, rfl⟩
+  | h, m :: ms, ⟨hm, hrest⟩ => by
+    have hzeq : z' (a, m, h) = z (a, m, h) := hag _ hm
+    obtain ⟨hi', hro⟩ := iterIn_mono hsub hag hrest
+    exact ⟨⟨hsub hm, hzeq ▸ hi'⟩, by simpa [roIter_cons, hzeq] using hro⟩
+
+private theorem iterIn_append_singleton {a : Salt} {J : Finset (Salt × Msg × BitString n)}
+    {z : Salt × Msg × BitString n → BitString n} {h : BitString n} {ms : List Msg} {m : Msg} :
+    IterIn a J z h (ms ++ [m]) → IterIn a J z h ms ∧ (a, m, roIter z a h ms) ∈ J := by
+  induction ms generalizing h with
+  | nil => exact fun ⟨hm, _⟩ => ⟨trivial, hm⟩
+  | cons x xs ih =>
+    intro ⟨hx, hrest⟩
+    obtain ⟨hxs, hm⟩ := ih hrest
+    exact ⟨⟨hx, hxs⟩, hm⟩
+
+private theorem roIter_ne_of_dmInv {a : Salt} {iv : BitString n}
+    {J : Finset (Salt × Msg × BitString n)} {z : Salt × Msg × BitString n → BitString n}
+    (hz : DMInv a iv J z) :
+    ∀ {k : ℕ} {xs₁ xs₂ : List Msg}, xs₁.length ≤ k →
+      xs₁ ≠ [] → xs₂ ≠ [] → xs₁ ≠ xs₂ →
+      IterIn a J z iv xs₁ → IterIn a J z iv xs₂ →
+      roIter z a iv xs₁ ≠ roIter z a iv xs₂
+  | 0, xs₁, _, hlen, hne₁, _, _, _, _ =>
+    absurd (List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_le_zero hlen)) hne₁
+  | k + 1, xs₁, xs₂, hlen, hne₁, hne₂, hne, hi₁, hi₂ => by
+    have h₁ : xs₁.dropLast ++ [xs₁.getLast hne₁] = xs₁ := List.dropLast_append_getLast hne₁
+    have h₂ : xs₂.dropLast ++ [xs₂.getLast hne₂] = xs₂ := List.dropLast_append_getLast hne₂
+    obtain ⟨hi₁', hm₁⟩ := iterIn_append_singleton (h₁ ▸ hi₁)
+    obtain ⟨hi₂', hm₂⟩ := iterIn_append_singleton (h₂ ▸ hi₂)
+    intro hcol
+    have heq : z (a, xs₁.getLast hne₁, roIter z a iv xs₁.dropLast) =
+        z (a, xs₂.getLast hne₂, roIter z a iv xs₂.dropLast) := by
+      have hcol' := hcol
+      rw [← h₁, roIter_append, roIter_cons, roIter_nil] at hcol'
+      rw [← h₂, roIter_append, roIter_cons, roIter_nil] at hcol'
+      exact hcol'
+    have hpt : (a, xs₁.getLast hne₁, roIter z a iv xs₁.dropLast) =
+        (a, xs₂.getLast hne₂, roIter z a iv xs₂.dropLast) :=
+      by_contra fun hpt_ne => hz.1 _ hm₁ _ hm₂ rfl rfl hpt_ne heq
+    have hlast : xs₁.getLast hne₁ = xs₂.getLast hne₂ := congrArg (fun p => p.2.1) hpt
+    have hprev : roIter z a iv xs₁.dropLast = roIter z a iv xs₂.dropLast :=
+      congrArg (fun p => p.2.2) hpt
+    have hdl_ne : xs₁.dropLast ≠ xs₂.dropLast := fun hdl =>
+      hne (by rw [← h₁, ← h₂, hdl, hlast])
+    by_cases hd₁ : xs₁.dropLast = []
+    · have hd₂ : xs₂.dropLast ≠ [] := fun h => hdl_ne (hd₁.trans h.symm)
+      have h₂' : xs₂.dropLast.dropLast ++ [xs₂.dropLast.getLast hd₂] = xs₂.dropLast :=
+        List.dropLast_append_getLast hd₂
+      obtain ⟨_, hm₂'⟩ := iterIn_append_singleton (h₂' ▸ hi₂')
+      have hbad := hprev.symm
+      rw [hd₁, roIter_nil, ← h₂', roIter_append, roIter_cons, roIter_nil] at hbad
+      exact hz.2 _ hm₂' rfl hbad
+    · by_cases hd₂ : xs₂.dropLast = []
+      · have h₁' : xs₁.dropLast.dropLast ++ [xs₁.dropLast.getLast hd₁] = xs₁.dropLast :=
+          List.dropLast_append_getLast hd₁
+        obtain ⟨_, hm₁'⟩ := iterIn_append_singleton (h₁' ▸ hi₁')
+        have hbad := hprev
+        rw [hd₂, roIter_nil, ← h₁', roIter_append, roIter_cons, roIter_nil] at hbad
+        exact hz.2 _ hm₁' rfl hbad
+      · exact roIter_ne_of_dmInv hz (List.length_dropLast ▸ Nat.sub_le_of_le_add hlen) hd₁ hd₂
+          hdl_ne hi₁' hi₂' hprev
+
+private theorem cylinderAcc_query_dmInv_le [Fintype Salt] [DecidableEq Salt]
+    [Fintype Msg] [DecidableEq Msg] {P : ℕ}
+    (O : BitFixingOracle (Salt × Msg × BitString n) (BitString n) P)
+    {a : Salt} {iv : BitString n} {m : ℕ} {J : Finset (Salt × Msg × BitString n)}
+    (hJI : Disjoint J O.fixed) {z : Salt × Msg × BitString n → BitString n} (hz : DMInv a iv J z)
+    {q : Salt × Msg × BitString n} (hqI : q ∉ O.fixed)
+    (f : BitString n → ProbOracleComp (fun _ : Salt × Msg × BitString n => BitString n) Bool)
+    (ih : ∀ r, ∀ J' : Finset (Salt × Msg × BitString n), Disjoint J' O.fixed →
+      ∀ z', DMInv a iv J' z' → J ⊆ J' → q ∈ J' → z' q = r → (∀ u ∈ J, z' u = z u) →
+      cylinderAcc O.toPMF J' z' (f r) ≤
+        ((m : ℝ) * (2 * (J'.card : ℝ) + m + 1) / 2) /
+          (Fintype.card (BitString n) : ℝ) ^ (J'.card + 1)) :
+    cylinderAcc O.toPMF J z (OracleComp.query (Sum.inr q) >>= f) ≤
+      (((m + 1 : ℕ) : ℝ) * (2 * (J.card : ℝ) + (m + 1 : ℕ) + 1) / 2) /
+        (Fintype.card (BitString n) : ℝ) ^ (J.card + 1) := by
+  have hN : (0 : ℝ) < Fintype.card (BitString n) := by exact_mod_cast Fintype.card_pos
+  by_cases hqJ : q ∈ J
+  · rw [cylinderAcc_query_inr_mem O.toPMF z hqJ]
+    refine (ih (z q) J hJI z hz Finset.Subset.rfl hqJ rfl fun _ _ => rfl).trans
+      (div_le_div_of_nonneg_right (by
+        push_cast; nlinarith [Nat.cast_nonneg (α := ℝ) m, Nat.cast_nonneg (α := ℝ) J.card])
+        (by positivity))
+  have hJI' : Disjoint (insert q J) O.fixed := Finset.disjoint_insert_left.mpr ⟨hqI, hJI⟩
+  have hcard : (insert q J).card = J.card + 1 := Finset.card_insert_of_notMem hqJ
+  set Bad := insert iv ((J.filter fun u => u.1 = a).image z)
+  have hBad : (Bad.card : ℝ) ≤ J.card + 1 := by
+    exact_mod_cast (Finset.card_insert_le _ _).trans
+      (Nat.succ_le_succ (Finset.card_image_le.trans (Finset.card_filter_le _ _)))
+  set M : ℝ := (m : ℝ) * (2 * (J.card : ℝ) + m + 3) / 2
+  rw [cylinderAcc_split_coord O.toPMF z hqJ]
+  have hterm (r : BitString n) :
+      cylinderAcc O.toPMF (insert q J) (Function.update z q r) (f r) ≤
+        (if r ∈ Bad then 1 / (Fintype.card (BitString n) : ℝ) ^ (J.card + 1) else 0) +
+          M / (Fintype.card (BitString n) : ℝ) ^ (J.card + 1 + 1) := by
+    by_cases hr : r ∈ Bad
+    · have h := cylinderAcc_le_cylinder O.toPMF (insert q J) (Function.update z q r) (f r)
+      rw [O.toPMF_cylinder_toReal hJI', hcard] at h
+      exact (ite_eq_left hr).symm ▸ le_add_of_le_of_nonneg h (by positivity)
+    · rw [ite_eq_right hr, zero_add]
+      have h := ih r (insert q J) hJI' _ (dmInv_insert hz hqJ hr) (Finset.subset_insert _ _)
+        (Finset.mem_insert_self _ _) (Function.update_self _ _ _)
+        fun u hu => Function.update_of_ne (ne_of_mem_of_not_mem hu hqJ) _ _
+      rwa [hcard, show (m : ℝ) * (2 * ((J.card + 1 : ℕ) : ℝ) + m + 1) / 2 = M by
+        simp only [M]; push_cast; ring] at h
+  refine (Finset.sum_le_sum fun r _ => hterm r).trans ?_
+  rw [Finset.sum_add_distrib, Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const,
+    Finset.sum_const, Finset.card_univ, nsmul_eq_mul, nsmul_eq_mul,
+    show (Bad.card : ℝ) * (1 / (Fintype.card (BitString n) : ℝ) ^ (J.card + 1)) +
+      (Fintype.card (BitString n) : ℝ) * (M / (Fintype.card (BitString n) : ℝ) ^ (J.card + 1 + 1)) =
+      ((Bad.card : ℝ) + M) / (Fintype.card (BitString n) : ℝ) ^ (J.card + 1) by
+        rw [pow_succ _ (J.card + 1)]; field_simp]
+  gcongr
+  linarith [show (J.card : ℝ) + 1 + M =
+    (((m + 1 : ℕ) : ℝ) * (2 * (J.card : ℝ) + (m + 1 : ℕ) + 1) / 2) by
+      simp only [M]; push_cast; ring]
+
+private theorem cylinderAcc_roIterM_le [Fintype Salt] [DecidableEq Salt]
+    [Fintype Msg] [DecidableEq Msg] {P : ℕ}
+    (O : BitFixingOracle (Salt × Msg × BitString n) (BitString n) P)
+    {a : Salt} (hfa : ∀ u ∈ O.fixed, u.1 ≠ a) {iv : BitString n} (xs : List Msg) :
+    ∀ {m : ℕ} {h : BitString n} {J : Finset (Salt × Msg × BitString n)},
+      Disjoint J O.fixed → ∀ {z : Salt × Msg × BitString n → BitString n}, DMInv a iv J z →
+      ∀ (cont : BitString n →
+        ProbOracleComp (fun _ : Salt × Msg × BitString n => BitString n) Bool),
+      (∀ r, ∀ J' : Finset (Salt × Msg × BitString n), Disjoint J' O.fixed →
+        ∀ z', DMInv a iv J' z' → J ⊆ J' → (∀ u ∈ J, z' u = z u) →
+        IterIn a J' z' h xs → r = roIter z' a h xs →
+        cylinderAcc O.toPMF J' z' (cont r) ≤
+          ((m : ℝ) * (2 * (J'.card : ℝ) + m + 1) / 2) /
+            (Fintype.card (BitString n) : ℝ) ^ (J'.card + 1)) →
+      cylinderAcc O.toPMF J z (roIterM a h xs >>= cont) ≤
+        (((m + xs.length : ℕ) : ℝ) * (2 * (J.card : ℝ) + (m + xs.length : ℕ) + 1) / 2) /
+          (Fintype.card (BitString n) : ℝ) ^ (J.card + 1) := by
+  induction xs with
   | nil =>
-    cases ms₂ with
-    | nil =>
-      rcases hdiff with h | h
-      · exact absurd hcol h
-      · exact absurd rfl h
-    | cons _ _ => simp at hlen
-  | cons m₁ r₁ ih =>
-    cases ms₂ with
-    | nil => simp at hlen
-    | cons m₂ r₂ =>
-      simp only [extractEqAux, dmIter_cons] at hcol ⊢
-      by_cases hpair : (h₁, m₁) ≠ (h₂, m₂) ∧
-          dmCompress H a (h₁, m₁) = dmCompress H a (h₂, m₂)
-      · rw [ite_eq_left hpair]
-        exact extractEqAux_isSome_of_isSome H a _ _ r₁ r₂ rfl
-      · have hdiff' : dmCompress H a (h₁, m₁) ≠ dmCompress H a (h₂, m₂) ∨ r₁ ≠ r₂ := by
-          by_cases hy : dmCompress H a (h₁, m₁) = dmCompress H a (h₂, m₂)
-          · right
-            have heq : (h₁, m₁) = (h₂, m₂) := by_contra fun hne => hpair ⟨hne, hy⟩
-            obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
-            rcases hdiff with h | h
-            · exact absurd rfl h
-            · exact fun hr => h (congrArg (m₁ :: ·) hr)
-          · exact Or.inl hy
-        rw [ite_eq_right hpair]
-        exact ih _ _ r₂ (by simpa using hlen) hdiff' hcol
+    intro m h J hJI z hz cont ih
+    exact ih h J hJI z hz Finset.Subset.rfl (fun _ _ => rfl) trivial rfl
+  | cons msg rest ih_rest =>
+    intro m h J hJI z hz cont ih
+    have hqI : (a, msg, h) ∉ O.fixed := fun hmem => hfa _ hmem rfl
+    rw [show roIterM a h (msg :: rest) >>= cont =
+        OracleComp.query (Sum.inr (a, msg, h)) >>= fun r => roIterM a r rest >>= cont by
+      simp [roIterM, ProbOracleComp.query, bind_assoc]]
+    rw [show m + (msg :: rest).length = (m + rest.length) + 1 by simp; omega]
+    refine cylinderAcc_query_dmInv_le O hJI hz hqI _ fun r J₁ hJ₁ z₁ hz₁ hJsub h1m h1z hag₁ => ?_
+    refine ih_rest hJ₁ hz₁ cont fun r' J₂ hJ₂ z₂ hz₂ hJ₁₂ hag₂ hi_rest hr' => ?_
+    have hz_eq : z₂ (a, msg, h) = r := by rw [hag₂ _ h1m, h1z]
+    exact ih r' J₂ hJ₂ z₂ hz₂ (hJsub.trans hJ₁₂)
+      (fun u hu => (hag₂ u (hJsub hu)).trans (hag₁ u hu))
+      ⟨hJ₁₂ h1m, hz_eq ▸ hi_rest⟩ (by simpa [roIter_cons, hz_eq] using hr')
 
-private noncomputable def extractMDM [DecidableEq Msg] (iv : BitString n)
-    (pad : ℕ → Msg) (a : Salt) (ms₁ ms₂ : List Msg) :
-    ProbOracleComp (fun _ : Salt × Msg × BitString n => BitString n)
-      ((BitString n × Msg) × (BitString n × Msg)) :=
-  let m₀ : Msg := pad 0
-  if ms₁.length = ms₂.length then
-    (fun o => o.getD ((iv, m₀), (iv, m₀))) <$>
-      extractEqAuxM a iv iv (ms₁ ++ [pad ms₁.length]) (ms₂ ++ [pad ms₂.length]) none
-  else do
-    let h₁ ← dmIterM a iv ms₁
-    let h₂ ← dmIterM a iv ms₂
-    return ((h₁, pad ms₁.length), (h₂, pad ms₂.length))
+private theorem cylinderAcc_roMDCollCheck_le [Fintype Salt] [DecidableEq Salt]
+    [Fintype Msg] [DecidableEq Msg] {P : ℕ}
+    (O : BitFixingOracle (Salt × Msg × BitString n) (BitString n) P)
+    {a : Salt} (hfa : ∀ u ∈ O.fixed, u.1 ≠ a) (iv : BitString n) (L : ℕ) (pad : ℕ → Msg)
+    {p : ProbOracleComp (fun _ : Salt × Msg × BitString n => BitString n) (List Msg × List Msg)}
+    {k : ℕ} (hp : p.IsQueryBounded k) :
+    ∀ J : Finset (Salt × Msg × BitString n), Disjoint J O.fixed →
+      ∀ z : Salt × Msg × BitString n → BitString n, DMInv a iv J z →
+      cylinderAcc O.toPMF J z (roMDCollCheck iv L pad a p) ≤
+        (((k + 2 * (L + 1) : ℕ) : ℝ) *
+          (2 * (J.card : ℝ) + (k + 2 * (L + 1) : ℕ) + 1) / 2) /
+          (Fintype.card (BitString n) : ℝ) ^ (J.card + 1) := by
+  induction hp with
+  | pure ps t =>
+    intro J hJI z hz
+    by_cases h : ps.1 ≠ ps.2 ∧ ps.1.length ≤ L ∧ ps.2.length ≤ L
+    · rw [show roMDCollCheck iv L pad a (pure ps) =
+          roIterM a iv (ps.1 ++ [pad ps.1.length]) >>= fun r₁ =>
+            roIterM a iv (ps.2 ++ [pad ps.2.length]) >>= fun r₂ => pure (decide (r₁ = r₂)) by
+        simp [roMDCollCheck, h]]
+      set xs₁ := ps.1 ++ [pad ps.1.length]
+      set xs₂ := ps.2 ++ [pad ps.2.length]
+      have hne : xs₁ ≠ xs₂ := fun heq => h.1 (by simpa [xs₁, xs₂] using congrArg List.dropLast heq)
+      have hlen : xs₂.length + xs₁.length ≤ t + 2 * (L + 1) := by simp [xs₁, xs₂]; omega
+      refine (cylinderAcc_roIterM_le O hfa xs₁ hJI hz _ fun r₁ J₁ hJ₁ z₁ hz₁ _ _ hi₁ hr₁ =>
+        cylinderAcc_roIterM_le (m := 0) O hfa xs₂ hJ₁ hz₁ _
+          fun r₂ J₂ _ z₂ hz₂ hJ₁₂ hag₂ hi₂ hr₂ => ?_).trans
+          (div_le_div_of_nonneg_right (by
+            have hle : ((0 + xs₂.length + xs₁.length : ℕ) : ℝ) ≤ (t + 2 * (L + 1) : ℕ) := by
+              exact_mod_cast (by simpa using hlen :
+                0 + xs₂.length + xs₁.length ≤ t + 2 * (L + 1))
+            push_cast at hle ⊢
+            nlinarith [Nat.cast_nonneg (α := ℝ) J.card]) (by positivity))
+      obtain ⟨hi₁', hr₁'⟩ := iterIn_mono hJ₁₂ hag₂ hi₁
+      have hcol_ne : r₁ ≠ r₂ := by
+        rw [hr₁, ← hr₁', hr₂]
+        exact roIter_ne_of_dmInv hz₂ le_rfl (by simp [xs₁]) (by simp [xs₂]) hne hi₁' hi₂
+      rw [decide_eq_false hcol_ne, cylinderAcc_pure_false]; simp
+    · simp only [roMDCollCheck, pure_bind, ite_eq_right h, cylinderAcc_pure_false]; positivity
+  | liftBind q cont t _ ih =>
+    intro J hJI z hz; rw [roMDCollCheck_bind]
+    cases q with
+    | inl m =>
+      rw [cylinderAcc_query_inl]; simp only [Sum.elim_inl, add_zero]
+      exact (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i _ => ih i J hJI z hz)
+        (by positivity)).trans_eq (by simp; field_simp)
+    | inr q =>
+      simp only [Sum.elim_inr]
+      by_cases hqI : q ∈ O.fixed
+      · have hs := fun H hH => (O.mem_support_toPMF_iff H).mp hH
+        rw [cylinderAcc_query_inr_fixed O.toPMF J z hs hqI]
+        exact (ih _ J hJI z hz).trans (div_le_div_of_nonneg_right (by
+          push_cast; nlinarith [Nat.cast_nonneg (α := ℝ) t, Nat.cast_nonneg (α := ℝ) L,
+            Nat.cast_nonneg (α := ℝ) J.card]) (by positivity))
+      · rw [show t + 1 + 2 * (L + 1) = (t + 2 * (L + 1)) + 1 by omega]
+        exact cylinderAcc_query_dmInv_le O hJI hz hqI _ fun r J' hJ' z' hz' _ _ _ _ =>
+          ih r J' hJ' z' hz'
 
-private theorem prob_md_col_step_le [DecidableEq Msg] {L : ℕ}
-    (iv : BitString n) {pad : ℕ → Msg} (hpad : Set.InjOn pad (Set.Iic L))
-    (H : Salt × Msg × BitString n → BitString n) (a : Salt) (p : List Msg × List Msg) :
-    let m₀ : Msg := pad 0
-    ProbComp.eval ((if p.1 ≠ p.2 ∧ p.1.length ≤ L ∧ p.2.length ≤ L then
-        dmIterM a iv (p.1 ++ [pad p.1.length]) >>= fun r₁ =>
-          dmIterM a iv (p.2 ++ [pad p.2.length]) >>= fun r₂ => pure (decide (r₁ = r₂))
-      else pure false).run fun q => pure (H q)) true ≤
-      ((ProbComp.eval ((if p.1 ≠ p.2 ∧ p.1.length ≤ L ∧ p.2.length ≤ L then
-          extractMDM iv pad a p.1 p.2
-        else pure ((iv, m₀), (iv, m₀))).run fun q => pure (H q))).bind fun ps =>
-        ProbComp.eval ((ProbOracleComp.query (a, ps.1.2, ps.1.1) >>= fun z₁ =>
-          ProbOracleComp.query (a, ps.2.2, ps.2.1) >>= fun z₂ =>
-            pure (decide (ps.1 ≠ ps.2 ∧ z₁ + ps.1.1 = z₂ + ps.2.1))).run fun q => pure (H q)))
-        true := by
-  intro m₀
-  by_cases h : p.1 ≠ p.2 ∧ p.1.length ≤ L ∧ p.2.length ≤ L
-  · rw [ite_eq_left h, ite_eq_left h]
-    unfold extractMDM
-    by_cases hlen : p.1.length = p.2.length
-    · rw [ite_eq_left hlen]
-      have hne_pad : p.1 ++ [pad p.1.length] ≠ p.2 ++ [pad p.2.length] := by
-        rw [hlen]
-        exact fun heq => h.1 (List.append_cancel_right heq)
-      simp only [run_bind, run_dmIterM, run_pure, run_map, run_extractEqAuxM, pure_bind,
-        ProbComp.eval_pure, ProbComp.eval_map, PMF.pure_bind, PMF.pure_map, run_query]
-      by_cases hcol : dmIter H a iv (p.1 ++ [pad p.1.length]) =
-          dmIter H a iv (p.2 ++ [pad p.2.length])
-      · obtain ⟨⟨u, v⟩, huv⟩ := Option.isSome_iff_exists.mp
-          (extractEqAux_isSome H a iv iv _ _ (by simp [hlen]) (Or.inr hne_pad) hcol)
-        obtain ⟨hne, heq⟩ := extractEqAux_valid H a iv iv _ _ none
-          (fun _ _ hc => by cases hc) huv
-        rw [huv]
-        unfold dmCompress at heq
-        simp [hne, heq, hcol]
-      · simp [hcol]
-    · rw [ite_eq_right hlen]
-      have hne : (dmIter H a iv p.1, pad p.1.length) ≠ (dmIter H a iv p.2, pad p.2.length) :=
-        fun heq => hlen (hpad h.2.1 h.2.2 (Prod.mk.inj heq).2)
-      simp only [run_bind, run_dmIterM, run_pure, run_query, pure_bind,
-        ProbComp.eval_pure, PMF.pure_bind, dmIter_append, dmIter_cons, dmIter_nil, dmCompress,
-        hne, ne_eq, not_false_eq_true, true_and, le_rfl]
-  · rw [ite_eq_right h, ite_eq_right h]
-    simp [run_pure, ProbComp.eval_pure]
-
-/-- **BF-ROM Length-Strengthened Merkle-Damgard Collision Bound.** Reduces any collision between
-distinct padded messages of length at most `L` to a compression collision using at most
+/-- **BF-ROM Length-Strengthened Merkle-Damgard Collision Bound.** Bounds any collision between
+distinct padded messages of length at most `L` for any `pad : Nat -> Msg`, using at most
 `2 * (L + 1)` extra oracle queries. -/
 theorem bfrom_saltedDMMDCollision_le [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
-    [Fintype Msg] [DecidableEq Msg] {P T L : ℕ} (iv : BitString n)
-    {pad : ℕ → Msg} (hpad : Set.InjOn pad (Set.Iic L))
+    [Fintype Msg] [DecidableEq Msg] {P T L : ℕ} (iv : BitString n) (pad : ℕ → Msg)
     (O : BitFixingOracle (Salt × Msg × BitString n) (BitString n) P)
     (B : Salt → ProbOracleComp (fun _ : Salt × Msg × BitString n => BitString n)
       (List Msg × List Msg))
     (hB : ∀ a, (B a).IsQueryBounded T) :
     (Game.succProbability (bfromGame O (saltedDMMDCollisionExp iv L pad) B) : ℝ) ≤
       (P : ℝ) / (Fintype.card Salt : ℝ) + ((T + 2 * (L + 1) + 1 : ℝ) ^ 2) / (2 : ℝ) ^ n := by
-  let m₀ : Msg := pad 0
-  let B' : Salt → ProbOracleComp (fun _ : Salt × Msg × BitString n => BitString n)
-      ((BitString n × Msg) × (BitString n × Msg)) := fun a => do
-    let p ← B a
-    if p.1 ≠ p.2 ∧ p.1.length ≤ L ∧ p.2.length ≤ L then extractMDM iv pad a p.1 p.2
-    else return ((iv, m₀), (iv, m₀))
-  have hB' : ∀ a, (B' a).IsQueryBounded (T + 2 * (L + 1)) := fun a => (hB a).bind fun p => by
-    by_cases h : p.1 ≠ p.2 ∧ p.1.length ≤ L ∧ p.2.length ≤ L
-    · rw [ite_eq_left h]
-      unfold extractMDM
-      split_ifs
-      · exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-          (isQueryBounded_extractEqAuxM a iv iv _ _ none)).mono (by simp; omega)
-      · exact ((isQueryBounded_dmIterM a iv p.1).bind fun _ =>
-          (isQueryBounded_dmIterM a iv p.2).bind fun _ => .pure _ 0).mono (by omega)
-    · rw [ite_eq_right h]
-      exact .pure _ (2 * (L + 1))
-  have hle : (Game.succProbability (bfromGame O (saltedDMMDCollisionExp iv L pad) B) : ℝ) ≤
-      (Game.succProbability (bfromGame O saltedDMCollisionExp B') : ℝ) := by
-    simp only [Game.coe_succProbability, bfromGame_eq, evalAgainstOracle,
-      Probability.PMF.bind_apply_toReal]
-    refine Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-    unfold saltedDMMDCollisionExp saltedDMCollisionExp
-    rw [run_bind, run_sample, ProbComp.probability_bind,
-      run_bind, run_sample, ProbComp.probability_bind]
-    refine Finset.sum_le_sum fun a _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-    rw [run_bind, run_bind]
-    refine ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_
-    simp only [B', run_bind, ProbComp.eval_bind, PMF.bind_bind]
-    exact Probability.PMF.bind_apply_mono_on_support _ true fun p _ => by
-      simpa only [run_bind, ProbComp.eval_bind] using prob_md_col_step_le (L := L) iv hpad H a p
-  exact hle.trans (by simpa [add_assoc] using bfrom_saltedDMCollision_le O B' hB')
+  have hK : (0 : ℝ) < Fintype.card Salt := by exact_mod_cast Fintype.card_pos
+  have hcard : (Fintype.card (BitString n) : ℝ) = (2 : ℝ) ^ n := by
+    exact_mod_cast BitString.card (n := n)
+  let O' := dmShiftOracle O
+  have havg : (Game.succProbability (bfromGame O (saltedDMMDCollisionExp iv L pad) B) : ℝ) =
+      (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt,
+        Pr[evalAgainstOracle O'.toPMF (roMDCollCheck iv L pad a (dmSim (B a)))] := by
+    rw [Game.coe_succProbability, bfromGame_eq, evalAgainstOracle_dmShift,
+      dmSim_saltedDMMDCollisionExp]
+    simp only [evalAgainstOracle, Probability.PMF.bind_apply_toReal, run_bind, run_sample,
+      ProbComp.probability_bind, ProbComp.eval_uniform,
+      Probability.PMF.uniformOfFintype_apply_toReal, Finset.mul_sum]
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun H _ => by ring
+  let img : Finset Salt := O'.fixed.image Prod.fst
+  rw [havg]
+  calc (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt,
+        Pr[evalAgainstOracle O'.toPMF (roMDCollCheck iv L pad a (dmSim (B a)))]
+      ≤ (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt,
+          ((if a ∈ img then (1 : ℝ) else 0) + ((T + 2 * (L + 1) + 1 : ℝ) ^ 2) / (2 : ℝ) ^ n) := by
+        gcongr with a
+        by_cases ha : a ∈ img
+        · rw [ite_eq_left ha]
+          exact (Probability.PMF.toReal_apply_le_one _ _).trans
+            (le_add_of_nonneg_right (by positivity))
+        · rw [ite_eq_right ha, zero_add]
+          have hfa : ∀ u ∈ O'.fixed, u.1 ≠ a := fun u hu h => ha (Finset.mem_image.mpr ⟨u, hu, h⟩)
+          have h0 := cylinderAcc_roMDCollCheck_le O' hfa iv L pad (isQueryBounded_dmSim (hB a))
+            ∅ (Finset.disjoint_empty_left _) O'.vals
+            ⟨fun _ h => absurd h (Finset.notMem_empty _),
+             fun _ h => absurd h (Finset.notMem_empty _)⟩
+          rw [cylinderAcc_empty, Finset.card_empty, zero_add, pow_one, hcard] at h0
+          exact h0.trans (div_le_div_of_nonneg_right (by
+            push_cast; nlinarith [Nat.cast_nonneg (α := ℝ) T, Nat.cast_nonneg (α := ℝ) L])
+            (by positivity))
+    _ = (img.card : ℝ) / (Fintype.card Salt : ℝ) +
+          ((T + 2 * (L + 1) + 1 : ℝ) ^ 2) / (2 : ℝ) ^ n := by
+        rw [Finset.sum_add_distrib, Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const,
+          nsmul_eq_mul, mul_one, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_add,
+          ← mul_assoc, inv_mul_cancel₀ hK.ne', one_mul, inv_mul_eq_div]
+    _ ≤ _ := by
+        gcongr
+        exact_mod_cast Finset.card_image_le.trans O'.card_le
 
 /-- **AI-ROM Length-Strengthened Merkle-Damgard Collision Bound.** -/
 theorem airom_saltedDMMDCollision_le [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
-    [Fintype Msg] [DecidableEq Msg] {S T L P : ℕ} (iv : BitString n)
-    {pad : ℕ → Msg} (hpad : Set.InjOn pad (Set.Iic L))
+    [Fintype Msg] [DecidableEq Msg] {S T L P : ℕ} (iv : BitString n) (pad : ℕ → Msg)
     (A : AIROMAdversary (Salt × Msg × BitString n) (BitString n) S Salt
       (List Msg × List Msg))
     (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack : ℝ} (hslack : 0 < slack) :
@@ -567,13 +714,12 @@ theorem airom_saltedDMMDCollision_le [Fintype Salt] [Nonempty Salt] [DecidableEq
   exact airom_to_bfrom_search_of_le (saltedDMMDCollisionExp iv L pad)
     (fun _ hB => isQueryBounded_saltedDMMDCollisionExp iv L pad hB) A hA hP hslack fun O σ => by
       simpa only [Game.coe_succProbability] using
-        bfrom_saltedDMMDCollision_le iv hpad O (A.online σ) (hA.online_bounded σ)
+        bfrom_saltedDMMDCollision_le iv pad O (A.online σ) (hA.online_bounded σ)
 
 /-- **AI-ROM Length-Strengthened Merkle-Damgard Collision Bound
 (`(S + slack) * (T + 2 * (L + 1)) <= P`).** -/
 theorem airom_saltedDMMDCollision_le_two [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
-    [Fintype Msg] [DecidableEq Msg] {S T L P : ℕ} (iv : BitString n)
-    {pad : ℕ → Msg} (hpad : Set.InjOn pad (Set.Iic L))
+    [Fintype Msg] [DecidableEq Msg] {S T L P : ℕ} (iv : BitString n) (pad : ℕ → Msg)
     (A : AIROMAdversary (Salt × Msg × BitString n) (BitString n) S Salt
       (List Msg × List Msg))
     (hA : A.IsQueryBounded T) {slack : ℝ} (hslack : 0 < slack)
@@ -590,7 +736,7 @@ theorem airom_saltedDMMDCollision_le_two [Fintype Salt] [Nonempty Salt] [Decidab
     have hle : bfromMaxSucc (Salt × Msg × BitString n) (BitString n) P T
         (saltedDMMDCollisionExp iv L pad) ≤ bound := bfromMaxSucc_le fun O B hB => by
       rw [← NNReal.coe_le_coe]
-      simpa [bound] using bfrom_saltedDMMDCollision_le iv hpad O B hB
+      simpa [bound] using bfrom_saltedDMMDCollision_le iv pad O B hB
     simpa [bound] using NNReal.coe_le_coe.mpr hle
   unfold saltedDMMDCollisionGame
   exact (airom_to_bfrom_search_two (saltedDMMDCollisionExp iv L pad)
