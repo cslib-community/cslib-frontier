@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSponge.Defs
 import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
@@ -33,8 +34,8 @@ the salted ideal-transformation sponge construction with public salt `(a, c0) <-
 * `Cslib.Crypto.AIROM.SaltedSponge.airom_saltedSpongeCollision_le`: concrete `(S, T)`-`AI-ROM`
   presampling lift for arbitrary `slack : Real` and `1 <= P`.
 * `Cslib.Crypto.AIROM.SaltedSponge.airom_saltedSpongeCollision_le_two`: specialization in the
-  regime `(S + slack) * (T + 2 * (L + k)) <= P`, valid for arbitrary `slack : Real` (including
-  `slack <= 0`) and `T = 0, L = 0, k = 0, P = 0`.
+  regime `(S + slack) * (T + 2 * L) <= P`, valid for arbitrary `slack : Real` (including
+  `slack <= 0`) and `T = 0, L = 0, P = 0`.
 * `Cslib.Crypto.AIROM.SaltedSponge.negligible_airom_saltedSpongeCollision`: asymptotic
   `Negligible` corollary with eventual hypotheses including
   `S lam * 2 ^ lam <= |Salt lam| * |C lam|`, covering both `S = 0` and `S = 2 ^ lam` at
@@ -339,7 +340,7 @@ private theorem cylinderAcc_two_saltedSpongeHashM_le [Nonempty C] {P : ℕ}
         saltedSpongeHash H a c0 pad (k + 1) m2
     · simp only [h, show (absorbFrom (fun x => H (a, x)) (0, c0) (pad m1)).1 =
           (absorbFrom (fun x => H (a, x)) (0, c0) (pad m2)).1 by
-        simpa [saltedSpongeHash, head?_squeeze] using congrArg List.head? h,
+        simpa [saltedSpongeHash, squeeze] using congrArg List.head? h,
         decide_true, ↓reduceIte, le_rfl]
     · simp only [h, decide_false, Bool.true_eq_false, ↓reduceIte, ENNReal.toReal_zero,
         ENNReal.toReal_nonneg]
@@ -509,6 +510,34 @@ variable {Salt R C M : Type}
   [AddGroup R] [Fintype R] [DecidableEq R]
   [Fintype C] [Nonempty C] [DecidableEq C] [DecidableEq M]
 
+private theorem saltedSpongeCollisionGame_le_zero {S L k : ℕ}
+    (pad : M → List R)
+    (A : AIROMAdversary (Salt × (R × C)) (R × C) S (Salt × C) (M × M)) :
+    (Game.succProbability (saltedSpongeCollisionGame pad L k A) : ℝ) ≤
+      (Game.succProbability (saltedSpongeCollisionGame pad L 0 A) : ℝ) := by
+  have hle_enn : saltedSpongeCollisionGame pad L k A true ≤
+      saltedSpongeCollisionGame pad L 0 A true := by
+    refine Probability.PMF.bind_apply_mono_on_support _ true fun H _ => ?_
+    unfold saltedSpongeCollisionExp spongeCollCheck
+    simp only [run_bind, run_sample, ProbComp.eval_bind]
+    refine Probability.PMF.bind_apply_mono_on_support _ true fun a _ =>
+      Probability.PMF.bind_apply_mono_on_support _ true fun c0 _ =>
+        Probability.PMF.bind_apply_mono_on_support _ true fun ms _ => ?_
+    split_ifs with hcond
+    · simp only [run_bind, run_saltedSpongeHashM, pure_bind, run_pure, ProbComp.eval_pure,
+        PMF.pure_apply]
+      by_cases h : saltedSpongeHash H a c0 pad (k + 1) ms.1 =
+          saltedSpongeHash H a c0 pad (k + 1) ms.2
+      · have h1 : saltedSpongeHash H a c0 pad 1 ms.1 = saltedSpongeHash H a c0 pad 1 ms.2 := by
+          have hhd := congrArg List.head? h
+          simp only [saltedSpongeHash, squeeze, List.head?_cons, Option.some.injEq] at hhd
+          simp [saltedSpongeHash, squeeze, hhd]
+        simp [h, h1]
+      · simp [h]
+    · exact le_rfl
+  rw [Game.coe_succProbability, Game.coe_succProbability]
+  exact ENNReal.toReal_mono (PMF.apply_ne_top _ _) hle_enn
+
 /-- **AI-ROM Salted Sponge Collision Bound.** Valid for arbitrary `slack : Real` (including
 `slack <= 0`) and `1 <= P`. -/
 theorem airom_saltedSpongeCollision_le {S T L k P : ℕ}
@@ -517,16 +546,19 @@ theorem airom_saltedSpongeCollision_le {S T L k P : ℕ}
     (hA : A.IsQueryBounded T) (hP : 1 ≤ P) (slack : ℝ) :
     let q := T + 2 * L
     (Game.succProbability (saltedSpongeCollisionGame pad L k A) : ℝ) ≤
-      Real.exp (Real.log 2 * ((S : ℝ) + slack) * ((T + 2 * (L + k) : ℕ) : ℝ) / (P : ℝ)) *
+      Real.exp (Real.log 2 * ((S : ℝ) + slack) * (q : ℝ) / (P : ℝ)) *
           (((q + 1 : ℕ) : ℝ) * (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card C : ℝ)) +
             ((q * (q - 1) : ℕ) : ℝ) / (2 * (Fintype.card R : ℝ)) +
             ((q * (q + 1) : ℕ) : ℝ) / (2 * (Fintype.card C : ℝ))) +
         (2 : ℝ) ^ (-slack) := by
   intro q
   by_cases hslack : 0 < slack
-  · unfold saltedSpongeCollisionGame
-    exact airom_to_bfrom_search_of_le (saltedSpongeCollisionExp pad L k)
-      (fun _ hB => isQueryBounded_saltedSpongeCollisionExp pad L k hB) A hA hP hslack fun O σ => by
+  · refine (saltedSpongeCollisionGame_le_zero pad A).trans ?_
+    unfold saltedSpongeCollisionGame
+    exact airom_to_bfrom_search_of_le (saltedSpongeCollisionExp pad L 0)
+      (fun _ hB => by
+        simpa [Nat.add_zero] using isQueryBounded_saltedSpongeCollisionExp pad L 0 hB)
+      A hA hP hslack fun O σ => by
         simpa only [Game.coe_succProbability] using
           bfrom_saltedSpongeCollision_le O hpad_ne hpad_inj (A.online σ)
             (hA.online_bounded σ)
@@ -535,20 +567,20 @@ theorem airom_saltedSpongeCollision_le {S T L k P : ℕ}
     have h2 : (1 : ℝ) ≤ (2 : ℝ) ^ (-slack) :=
       Real.one_le_rpow (by norm_num) (by linarith)
     have h3 : 0 ≤ Real.exp
-          (Real.log 2 * ((S : ℝ) + slack) * ((T + 2 * (L + k) : ℕ) : ℝ) / (P : ℝ)) *
+          (Real.log 2 * ((S : ℝ) + slack) * (q : ℝ) / (P : ℝ)) *
         (((q + 1 : ℕ) : ℝ) * (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card C : ℝ)) +
           ((q * (q - 1) : ℕ) : ℝ) / (2 * (Fintype.card R : ℝ)) +
           ((q * (q + 1) : ℕ) : ℝ) / (2 * (Fintype.card C : ℝ))) := by positivity
     linarith
 
 /-- **AI-ROM Salted Sponge Collision Bound in the Standard Regime
-`(S + slack) * (T + 2 * (L + k)) <= P`.** Valid for arbitrary `slack : Real` (including
-`slack <= 0`) and at `T = 0, L = 0, k = 0, P = 0`. -/
+`(S + slack) * (T + 2 * L) <= P`.** Valid for arbitrary `slack : Real` (including `slack <= 0`)
+and at `T = 0, L = 0, P = 0`. -/
 theorem airom_saltedSpongeCollision_le_two {S T L k P : ℕ}
     {pad : M → List R} (hpad_ne : ∀ m, pad m ≠ []) (hpad_inj : Function.Injective pad)
     (A : AIROMAdversary (Salt × (R × C)) (R × C) S (Salt × C) (M × M))
     (hA : A.IsQueryBounded T) (slack : ℝ)
-    (hregime : ((S : ℝ) + slack) * ((T + 2 * (L + k) : ℕ) : ℝ) ≤ (P : ℝ)) :
+    (hregime : ((S : ℝ) + slack) * ((T + 2 * L : ℕ) : ℝ) ≤ (P : ℝ)) :
     let q := T + 2 * L
     (Game.succProbability (saltedSpongeCollisionGame pad L k A) : ℝ) ≤
       2 * (((q + 1 : ℕ) : ℝ) * (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card C : ℝ)) +
@@ -568,16 +600,19 @@ theorem airom_saltedSpongeCollision_le_two {S T L k P : ℕ}
       simp only [bound, NNReal.coe_add, NNReal.coe_div, NNReal.coe_mul,
         NNReal.coe_natCast, NNReal.coe_ofNat]
     have hbf : (bfromMaxSucc (Salt × (R × C)) (R × C) P T
-        (saltedSpongeCollisionExp pad L k) : ℝ) ≤ (bound : ℝ) := by
+        (saltedSpongeCollisionExp pad L 0) : ℝ) ≤ (bound : ℝ) := by
       have hle : bfromMaxSucc (Salt × (R × C)) (R × C) P T
-          (saltedSpongeCollisionExp pad L k) ≤ bound :=
+          (saltedSpongeCollisionExp pad L 0) ≤ bound :=
         bfromMaxSucc_le fun O B hB => by
           rw [← NNReal.coe_le_coe, hcoe]
-          exact bfrom_saltedSpongeCollision_le (k := k) O hpad_ne hpad_inj B hB
+          exact bfrom_saltedSpongeCollision_le (k := 0) O hpad_ne hpad_inj B hB
       exact NNReal.coe_le_coe.mpr hle
+    refine (saltedSpongeCollisionGame_le_zero pad A).trans ?_
     unfold saltedSpongeCollisionGame
-    refine (airom_to_bfrom_search_two (saltedSpongeCollisionExp pad L k)
-      (fun _ hB => isQueryBounded_saltedSpongeCollisionExp pad L k hB) A hA hslack hregime).trans ?_
+    refine (airom_to_bfrom_search_two (saltedSpongeCollisionExp pad L 0)
+      (fun _ hB => by
+        simpa [Nat.add_zero] using isQueryBounded_saltedSpongeCollisionExp pad L 0 hB)
+      A hA hslack hregime).trans ?_
     rw [← hcoe]
     exact add_le_add_left (mul_le_mul_of_nonneg_left hbf zero_le_two) ((2 : ℝ) ^ (-slack))
   · have h1 : (Game.succProbability (saltedSpongeCollisionGame pad L k A) : ℝ) ≤ 1 :=
@@ -593,11 +628,11 @@ theorem airom_saltedSpongeCollision_le_two {S T L k P : ℕ}
 end AIROM
 
 /-- **Asymptotic `AI-ROM` Salted Sponge Collision Resistance.** For polynomially bounded message
-length `L`, squeeze blocks `k`, and online query budget `T`, and any advice schedule `S` eventually
-satisfying `S lam * 2 ^ lam <= |Salt lam| * |C lam|` together with `2 ^ lam <= |R lam|` and
-`2 ^ lam <= |C lam|`, every eventually `T`-query-bounded adversary family has negligible collision
-probability. In particular, canonical `lam`-bit salt and capacity work at both `S = 0` and
-`S = 2 ^ lam`. -/
+length `L` and online query budget `T` (for arbitrary output block count `k + 1`), and any advice
+schedule `S` eventually satisfying `S lam * 2 ^ lam <= |Salt lam| * |C lam|` together with
+`2 ^ lam <= |R lam|` and `2 ^ lam <= |C lam|`, every eventually `T`-query-bounded adversary family
+has negligible collision probability. In particular, canonical `lam`-bit salt and capacity work at
+both `S = 0` and `S = 2 ^ lam`. -/
 theorem negligible_airom_saltedSpongeCollision
     {Salt R C M : ℕ → Type}
     [∀ lam, Fintype (Salt lam)] [∀ lam, Nonempty (Salt lam)] [∀ lam, DecidableEq (Salt lam)]
@@ -607,7 +642,7 @@ theorem negligible_airom_saltedSpongeCollision
     (pad : ∀ lam, M lam → List (R lam)) {S T L k : ℕ → ℕ}
     (hpad_ne : ∀ᶠ lam in Filter.atTop, ∀ m, pad lam m ≠ [])
     (hpad_inj : ∀ᶠ lam in Filter.atTop, Function.Injective (pad lam))
-    (hT : PolynomiallyBounded T) (hL : PolynomiallyBounded L) (hk : PolynomiallyBounded k)
+    (hT : PolynomiallyBounded T) (hL : PolynomiallyBounded L)
     (hcardR : ∀ᶠ lam in Filter.atTop, 2 ^ lam ≤ Fintype.card (R lam))
     (hcardC : ∀ᶠ lam in Filter.atTop, 2 ^ lam ≤ Fintype.card (C lam))
     (hSC : ∀ᶠ lam in Filter.atTop,
@@ -618,22 +653,20 @@ theorem negligible_airom_saltedSpongeCollision
     Negligible (fun lam =>
       Game.succProbability (saltedSpongeCollisionGame (pad lam) (L lam) (k lam) (A lam))) := by
   let q : ℕ → ℕ := fun lam => T lam + 2 * L lam
-  let qExp : ℕ → ℕ := fun lam => T lam + 2 * (L lam + k lam)
-  let poly : ℕ → ℕ := fun lam => 2 * ((q lam + 1) * qExp lam * (lam + 2) + q lam * q lam)
+  let poly : ℕ → ℕ := fun lam => 2 * ((q lam + 1) * q lam * (lam + 2) + q lam * q lam)
   have hq : PolynomiallyBounded q := hT.add ((PolynomiallyBounded.const 2).mul hL)
   have hpoly : PolynomiallyBounded poly := (PolynomiallyBounded.const 2).mul
-    (((hq.add (.const 1)).mul (hT.add ((PolynomiallyBounded.const 2).mul (hL.add hk)))).mul
-      (PolynomiallyBounded.id.add (.const 2)) |>.add (hq.mul hq))
+    (((hq.add (.const 1)).mul hq).mul (PolynomiallyBounded.id.add (.const 2)) |>.add (hq.mul hq))
   have hle : ∀ᶠ lam in Filter.atTop,
       (Game.succProbability (saltedSpongeCollisionGame (pad lam) (L lam) (k lam) (A lam)) : ℝ) ≤
         (poly lam : ℝ) / (2 : ℝ) ^ lam + ((2 : ℝ) ^ (lam + 1))⁻¹ := by
     filter_upwards [hpad_ne, hpad_inj, hcardR, hcardC, hSC, hA] with
       lam hpadn hpadi hRn hCn hSCn hAn
-    set P : ℕ := (S lam + (lam + 1)) * qExp lam
+    set P : ℕ := (S lam + (lam + 1)) * q lam
     have hb := airom_saltedSpongeCollision_le_two (P := P) (L := L lam) (k := k lam) hpadn
       hpadi (A lam) hAn ((lam + 1 : ℕ) : ℝ)
       (le_of_eq (by
-        simp only [P, qExp, Nat.cast_mul, Nat.cast_add, Nat.cast_ofNat, Nat.cast_one]))
+        simp only [P, q, Nat.cast_mul, Nat.cast_add, Nat.cast_ofNat, Nat.cast_one]))
     rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
     have hR' : (2 : ℝ) ^ lam ≤ (Fintype.card (R lam) : ℝ) := by exact_mod_cast hRn
     have hC' : (2 : ℝ) ^ lam ≤ (Fintype.card (C lam) : ℝ) := by exact_mod_cast hCn
@@ -641,7 +674,7 @@ theorem negligible_airom_saltedSpongeCollision
         (Fintype.card (Salt lam) : ℝ) * (Fintype.card (C lam) : ℝ) := by exact_mod_cast hSCn
     have ht1 : ((q lam + 1 : ℕ) : ℝ) * (P : ℝ) /
           ((Fintype.card (Salt lam) : ℝ) * (Fintype.card (C lam) : ℝ)) ≤
-        ((q lam + 1 : ℕ) : ℝ) * (qExp lam : ℝ) * ((lam + 2 : ℕ) : ℝ) / (2 : ℝ) ^ lam := by
+        ((q lam + 1 : ℕ) : ℝ) * (q lam : ℝ) * ((lam + 2 : ℕ) : ℝ) / (2 : ℝ) ^ lam := by
       rw [div_le_div_iff₀ (by positivity) (by positivity)]
       have h2 := mul_le_mul_of_nonneg_left (hC'.trans (le_mul_of_one_le_left (by positivity)
         (Nat.one_le_cast.mpr (Fintype.card_pos (α := Salt lam)))))
@@ -649,7 +682,7 @@ theorem negligible_airom_saltedSpongeCollision
       have h3 : ((S lam : ℝ) + ((lam + 1 : ℕ) : ℝ)) * (2 : ℝ) ^ lam ≤ ((lam + 2 : ℕ) : ℝ) *
           ((Fintype.card (Salt lam) : ℝ) * (Fintype.card (C lam) : ℝ)) := by cast_linarith
       calc ((q lam + 1 : ℕ) : ℝ) * (P : ℝ) * (2 : ℝ) ^ lam
-          = ((q lam + 1 : ℕ) : ℝ) * (qExp lam : ℝ) *
+          = ((q lam + 1 : ℕ) : ℝ) * (q lam : ℝ) *
               (((S lam : ℝ) + ((lam + 1 : ℕ) : ℝ)) * (2 : ℝ) ^ lam) := by
             simp only [P, Nat.cast_mul, Nat.cast_add, Nat.cast_one]
             ring
@@ -658,13 +691,12 @@ theorem negligible_airom_saltedSpongeCollision
         ((q lam * (q lam - 1) : ℕ) : ℝ) / (2 * (2 : ℝ) ^ lam) := by gcongr
     have ht3 : ((q lam * (q lam + 1) : ℕ) : ℝ) / (2 * (Fintype.card (C lam) : ℝ)) ≤
         ((q lam * (q lam + 1) : ℕ) : ℝ) / (2 * (2 : ℝ) ^ lam) := by gcongr
-    have hfinal : 2 * (((q lam + 1 : ℕ) : ℝ) * (qExp lam : ℝ) * ((lam + 2 : ℕ) : ℝ) /
+    have hfinal : 2 * (((q lam + 1 : ℕ) : ℝ) * (q lam : ℝ) * ((lam + 2 : ℕ) : ℝ) /
           (2 : ℝ) ^ lam + ((q lam * (q lam - 1) : ℕ) : ℝ) / (2 * (2 : ℝ) ^ lam) +
           ((q lam * (q lam + 1) : ℕ) : ℝ) / (2 * (2 : ℝ) ^ lam)) =
         (poly lam : ℝ) / (2 : ℝ) ^ lam := by
       rcases hq0 : q lam with _ | m
       · simp [poly, hq0]
-        ring
       · rw [Nat.add_sub_cancel]
         simp only [poly, hq0, Nat.cast_mul, Nat.cast_add, Nat.cast_ofNat, Nat.cast_one]
         field_simp [pow_ne_zero lam two_ne_zero]

@@ -24,10 +24,10 @@ This module defines the salted ideal-transformation sponge construction over a r
 * The salted sponge collision and random-target preimage experiments and `AI-ROM` games
   (`saltedSpongeCollisionExp`, `saltedSpongeCollisionGame`, `saltedSpongePreimageExp`,
   `saltedSpongePreimageGame`).
-* A deterministic Claim 7.8 generalization (`badEvent_of_absorbFrom_rate_eq`) showing that any
-  collision in the first rate output block between distinct nonempty block sequences from `(0, c0)`
-  triggers a rate collision, a hit on the initial capacity `c0`, or a capacity collision among the
-  evaluated inputs.
+* A deterministic Claim 7.8 generalization ([KatzLindell2020], Section 7.3.3)
+  (`badEvent_of_absorbFrom_rate_eq`) showing that any collision in the first rate output block
+  between distinct nonempty block sequences from `(0, c0)` triggers a rate collision, a hit on the
+  initial capacity `c0`, or a capacity collision among the evaluated inputs.
 -/
 
 public section
@@ -65,19 +65,12 @@ theorem absorbFrom_concat {R C : Type} [AddGroup R] (f : R × C → R × C) (iv 
     absorbFrom f iv (a ++ [m]) = f ((absorbFrom f iv a).1 + m, (absorbFrom f iv a).2) := by
   simp [absorbFrom_append]
 
-theorem absorbFrom_zero_eq_absorb {R C : Type} [AddGroup R] [Zero C] (f : R × C → R × C)
-    (ms : List R) :
-    absorbFrom f 0 ms = absorb f ms := rfl
-
 /-- Salted sponge hash of `m` under oracle `H : Salt x (R x C) -> R x C`, public salt `a`,
 public initial capacity `c0`, padding `pad`, and `k` squeezing rate blocks. -/
 @[expose] def saltedSpongeHash {Salt R C M : Type} [AddGroup R]
     (H : Salt × (R × C) → R × C) (a : Salt) (c0 : C) (pad : M → List R) (k : ℕ) (m : M) :
     List R :=
   squeeze (fun x => H (a, x)) Prod.fst k (absorbFrom (fun x => H (a, x)) (0, c0) (pad m))
-
-theorem head?_squeeze {R C : Type} (f : R × C → R × C) (k : ℕ) (st : R × C) :
-    (squeeze f Prod.fst (k + 1) st).head? = some st.1 := rfl
 
 theorem length_saltedSpongeHash {Salt R C M : Type} [AddGroup R]
     (H : Salt × (R × C) → R × C) (a : Salt) (c0 : C) (pad : M → List R) (k : ℕ) (m : M) :
@@ -284,79 +277,10 @@ theorem IsInputFrom.tail {R C : Type} [AddGroup R] {f : R × C → R × C} {iv :
   obtain ⟨a, m', b, rfl, rfl⟩ := hx
   exact ⟨m :: a, m', b, rfl, rfl⟩
 
-private theorem isInputFrom_prefix {R C : Type} [AddGroup R] {f : R × C → R × C} {iv : R × C}
-    {a b : List R} {x : R × C} (hx : IsInputFrom f iv a x) :
-    IsInputFrom f iv (a ++ b) x := by
-  obtain ⟨p, m, q, rfl, rfl⟩ := hx
-  exact ⟨p, m, q ++ b, by simp [List.append_assoc], rfl⟩
-
-private theorem isInputFrom_last {R C : Type} [AddGroup R] (f : R × C → R × C) (iv : R × C)
-    (a : List R) (m : R) :
-    IsInputFrom f iv (a ++ [m]) ((absorbFrom f iv a).1 + m, (absorbFrom f iv a).2) :=
-  ⟨a, m, [], rfl, rfl⟩
-
-private theorem list_eq_nil_or_append_singleton {α : Type} (l : List α) :
-    l = [] ∨ ∃ a m, l = a ++ [m] := by
-  cases l using List.reverseRecOn with
-  | nil => exact Or.inl rfl
-  | append_singleton a m _ => exact Or.inr ⟨a, m, rfl⟩
-
-private theorem absorbFrom_eq_of_input_eq {R C : Type} [AddGroup R]
-    (f : R × C → R × C) (c0 : C)
-    {ms ms' : List R}
-    (hcap : ∀ x, IsInputFrom f (0, c0) ms x → (f x).2 ≠ c0)
-    (hcap' : ∀ x, IsInputFrom f (0, c0) ms' x → (f x).2 ≠ c0)
-    (hcc : ∀ x x', (IsInputFrom f (0, c0) ms x ∨ IsInputFrom f (0, c0) ms' x) →
-      (IsInputFrom f (0, c0) ms x' ∨ IsInputFrom f (0, c0) ms' x') →
-      x ≠ x' → (f x).2 ≠ (f x').2) :
-    ∀ {a a' : List R} {m m' : R},
-      (∀ x, IsInputFrom f (0, c0) a x → IsInputFrom f (0, c0) ms x) →
-      (∀ x, IsInputFrom f (0, c0) a' x → IsInputFrom f (0, c0) ms' x) →
-      ((absorbFrom f (0, c0) a).1 + m, (absorbFrom f (0, c0) a).2) =
-        ((absorbFrom f (0, c0) a').1 + m', (absorbFrom f (0, c0) a').2) →
-      a ++ [m] = a' ++ [m'] := by
-  intro a a' m m' ha ha' hinp
-  induction hlen : a.length + a'.length using Nat.strong_induction_on
-      generalizing a a' m m' with
-  | ind n ih =>
-    obtain ⟨hr, hc⟩ := Prod.mk.inj hinp
-    rcases list_eq_nil_or_append_singleton a with rfl | ⟨b, u, rfl⟩
-    · rcases list_eq_nil_or_append_singleton a' with rfl | ⟨b', u', rfl⟩
-      · have hm : m = m' := by simpa using hr
-        simp [hm]
-      · have hx' := ha' _ (isInputFrom_last f (0, c0) b' u')
-        have heq : (f ((absorbFrom f (0, c0) b').1 + u', (absorbFrom f (0, c0) b').2)).2 = c0 := by
-          simpa [absorbFrom_concat] using hc.symm
-        exact absurd heq (hcap' _ hx')
-    · rcases list_eq_nil_or_append_singleton a' with rfl | ⟨b', u', rfl⟩
-      · have hx := ha _ (isInputFrom_last f (0, c0) b u)
-        have heq : (f ((absorbFrom f (0, c0) b).1 + u, (absorbFrom f (0, c0) b).2)).2 = c0 := by
-          simpa [absorbFrom_concat] using hc
-        exact absurd heq (hcap _ hx)
-      · have hx := ha _ (isInputFrom_last f (0, c0) b u)
-        have hx' := ha' _ (isInputFrom_last f (0, c0) b' u')
-        have hfc : (f ((absorbFrom f (0, c0) b).1 + u, (absorbFrom f (0, c0) b).2)).2 =
-            (f ((absorbFrom f (0, c0) b').1 + u', (absorbFrom f (0, c0) b').2)).2 := by
-          simpa [absorbFrom_concat] using hc
-        have hxy : ((absorbFrom f (0, c0) b).1 + u, (absorbFrom f (0, c0) b).2) =
-            ((absorbFrom f (0, c0) b').1 + u', (absorbFrom f (0, c0) b').2) :=
-          by_contra fun hne => hcc _ _ (Or.inl hx) (Or.inr hx') hne hfc
-        have hfr : (absorbFrom f (0, c0) (b ++ [u])).1 = (absorbFrom f (0, c0) (b' ++ [u'])).1 :=
-          by simp [absorbFrom_concat, hxy]
-        have hm : m = m' := add_left_cancel (hfr ▸ hr)
-        have hlt : b.length + b'.length < n := by
-          simp only [List.length_append, List.length_singleton] at hlen
-          omega
-        have hpre := ih _ hlt
-          (fun x h => ha x (isInputFrom_prefix h))
-          (fun x h => ha' x (isInputFrom_prefix h))
-          hxy rfl
-        simp [hpre, hm]
-
-/-- **Generalized Claim 7.8 for `absorbFrom (0, c0)`.** If two distinct nonempty block sequences
-produce the same rate part after absorbing from `(0, c0)`, then among the inputs evaluated while
-absorbing them either two distinct inputs collide in rate, some input outputs capacity `c0`, or
-two distinct inputs collide in capacity. -/
+/-- **Generalized Claim 7.8 for `absorbFrom (0, c0)`** ([KatzLindell2020], Section 7.3.3). If two
+distinct nonempty block sequences produce the same rate part after absorbing from `(0, c0)`, then
+among the inputs evaluated while absorbing them either two distinct inputs collide in rate, some
+input outputs capacity `c0`, or two distinct inputs collide in capacity. -/
 theorem badEvent_of_absorbFrom_rate_eq {R C : Type} [AddGroup R]
     (f : R × C → R × C) (c0 : C) {ms ms' : List R}
     (hne : ms ≠ []) (hne' : ms' ≠ []) (hdiff : ms ≠ ms')
@@ -365,27 +289,11 @@ theorem badEvent_of_absorbFrom_rate_eq {R C : Type} [AddGroup R]
       (IsInputFrom f (0, c0) ms x' ∨ IsInputFrom f (0, c0) ms' x') ∧
       x ≠ x' ∧ ((f x).1 = (f x').1 ∨ (f x).2 = (f x').2)) ∨
     (∃ x, (IsInputFrom f (0, c0) ms x ∨ IsInputFrom f (0, c0) ms' x) ∧ (f x).2 = c0) := by
-  by_contra h
-  push Not at h
-  obtain ⟨hnocoll, hnoc0⟩ := h
-  rcases list_eq_nil_or_append_singleton ms with rfl | ⟨a, m, rfl⟩
-  · exact hne rfl
-  rcases list_eq_nil_or_append_singleton ms' with rfl | ⟨a', m', rfl⟩
-  · exact hne' rfl
-  have hx := isInputFrom_last f (0, c0) a m
-  have hx' := isInputFrom_last f (0, c0) a' m'
-  have hfr : (f ((absorbFrom f (0, c0) a).1 + m, (absorbFrom f (0, c0) a).2)).1 =
-      (f ((absorbFrom f (0, c0) a').1 + m', (absorbFrom f (0, c0) a').2)).1 := by
-    simpa [absorbFrom_concat] using heq
-  have hinp : ((absorbFrom f (0, c0) a).1 + m, (absorbFrom f (0, c0) a).2) =
-      ((absorbFrom f (0, c0) a').1 + m', (absorbFrom f (0, c0) a').2) :=
-    by_contra fun hne' => (hnocoll _ _ (Or.inl hx) (Or.inr hx') hne').1 hfr
-  exact hdiff (absorbFrom_eq_of_input_eq f c0
-    (fun x hx => hnoc0 x (Or.inl hx))
-    (fun x hx => hnoc0 x (Or.inr hx))
-    (fun x x' hx hx' hne' => (hnocoll x x' hx hx' hne').2)
-    (fun x h => isInputFrom_prefix h)
-    (fun x h => isInputFrom_prefix h)
-    hinp)
+  let : Zero C := ⟨c0⟩
+  rcases Sponge.badEvent_of_out_eq f Prod.fst hne hne' hdiff heq with
+    ⟨x, x', hx, hx', hxx', hcol⟩ | ⟨x, hx, h0⟩ | ⟨x, x', hx, hx', hxx', hcol⟩
+  · exact Or.inl ⟨x, x', hx, hx', hxx', Or.inl hcol⟩
+  · exact Or.inr ⟨x, hx, h0⟩
+  · exact Or.inl ⟨x, x', hx, hx', hxx', Or.inr hcol⟩
 
 end Cslib.Crypto.AIROM.SaltedSponge

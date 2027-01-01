@@ -7,9 +7,10 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedSponge.Collision
-public import CslibFrontier.Crypto.Models.AIROM.SaltedSponge.Preimage
+public import CslibFrontier.Crypto.Models.AIROM.SaltedSponge.Defs
 public import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.SpongeBasic
+import CslibFrontier.Crypto.Models.AIROM.SaltedSponge.Collision
+import CslibFrontier.Crypto.Models.AIROM.SaltedSponge.Preimage
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Foundations.Data.Finset.Sampling
@@ -330,9 +331,6 @@ theorem half_le_succProbability_unsaltedSpongePreimage {R C : Type}
 @[expose] def sepPad (p : Bool × BitString 8) : List (BitString 8) :=
   [p.2, fun i => if p.1 then true else decide (i = 0)]
 
-theorem sepPad_length_le (p : Bool × BitString 8) : (sepPad p).length ≤ 2 := by
-  simp [sepPad]
-
 theorem isSpongePadding_sepPad : IsSpongePadding sepPad where
   ne_nil p := by simp [sepPad]
   injective := by
@@ -392,7 +390,8 @@ theorem salted_vs_unsalted_sponge_separation :
       intro H c0 _
       have hcard : Fintype.card (BitString 8) ^ (0 + 1) <
           Fintype.card {m : Bool × BitString 8 // (sepPad m).length ≤ 2} := by
-        rw [Fintype.card_congr (Equiv.subtypeUnivEquiv fun m => sepPad_length_le m),
+        rw [Fintype.card_congr (Equiv.subtypeUnivEquiv fun m => show (sepPad m).length ≤ 2 by
+            simp [sepPad]),
           Fintype.card_prod, Fintype.card_bool, BitString.card]
         norm_num
       obtain ⟨m1, m2, hne, hl1, hl2, heq⟩ :=
@@ -469,12 +468,10 @@ private example :
   have hcard : ∀ᶠ lam in Filter.atTop, 2 ^ lam ≤ Fintype.card (BitString lam) :=
     Filter.Eventually.of_forall fun lam => by simp
   refine ⟨fun A hA => negligible_airom_saltedSpongeCollision pad hne hinj
-      PolynomiallyBounded.id (PolynomiallyBounded.const 1)
-      (PolynomiallyBounded.const 0) hcard hcard
+      PolynomiallyBounded.id (PolynomiallyBounded.const 1) hcard hcard
       (Filter.Eventually.of_forall fun _ => by simp) A hA,
     fun A hA => negligible_airom_saltedSpongeCollision pad hne hinj
-      PolynomiallyBounded.id (PolynomiallyBounded.const 1)
-      (PolynomiallyBounded.const 0) hcard hcard
+      PolynomiallyBounded.id (PolynomiallyBounded.const 1) hcard hcard
       (Filter.Eventually.of_forall fun lam => by simp) A hA⟩
 
 /-- Asymptotic preimage satisfiability witness at canonical `lam`-bit salt, rate, and capacity
@@ -492,7 +489,7 @@ private example :
     Filter.Eventually.of_forall fun lam => by simp
   exact negligible_airom_saltedSpongePreimage pad
     (Filter.Eventually.of_forall fun _ _ => by simp [pad]) PolynomiallyBounded.id
-    (PolynomiallyBounded.const 1) (PolynomiallyBounded.const 0) hcard
+    (PolynomiallyBounded.const 1) hcard
     (Filter.Eventually.of_forall fun lam => by simp) A hA
 
 end Cslib.Crypto.AIROM.SaltedSponge

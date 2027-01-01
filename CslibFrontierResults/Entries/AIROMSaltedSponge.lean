@@ -32,9 +32,11 @@ register_result "airom-salted-sponge-collision" where
     public salt (a, c0) in Salt x C and initial state (0, c0), proves the unconditional \
     (P, T)-BF-ROM collision bound \
     (q + 1) * P / (|Salt| * |C|) + q * (q - 1) / (2 * |R|) + q * (q + 1) / (2 * |C|) \
-    (q = T + 2 * L) via a generalized Claim 7.8 reduction and cylinder-level bad-event analysis. \
-    Lifts to (S, T)-AI-ROM adversaries for arbitrary real slack (including slack <= 0) and \
-    establishes an asymptotic Negligible corollary under eventual query-bound hypotheses and \
+    (q = T + 2 * L) via a generalized Claim 7.8 ([KatzLindell2020], Section 7.3.3) reduction \
+    and cylinder-level bad-event analysis. Reduces pointwise to the first output block before \
+    presampling so the AI-ROM bounds depend only on T + 2 * L (independent of k) and lifts to \
+    (S, T)-AI-ROM adversaries for arbitrary real slack (including slack <= 0). Establishes an \
+    asymptotic Negligible corollary requiring polynomially bounded (T, L) (no k bound) and \
     S lam * 2 ^ lam <= |Salt lam| * |C lam|, admitting canonical lam-bit salt and capacity at \
     both S = 0 and S = 2 ^ lam."
 
@@ -54,10 +56,11 @@ register_result "airom-salted-sponge-preimage" where
     ideal-transformation sponge hash over rate R, capacity C, and public salt Salt under oracle \
     H : Salt x (R x C) -> R x C with uniform public salt (a, c0) in Salt x C and uniform \
     (k + 1)-block target y. Proves the unconditional (P, T)-BF-ROM bound \
-    P / (|Salt| * |R|) + (T + L) / |R| (holding even for trivial C), lifts to (S, T)-AI-ROM \
-    adversaries for arbitrary real slack (including slack <= 0), and proves an asymptotic \
-    Negligible corollary under eventual query-bound hypotheses and \
-    S lam * 2 ^ lam <= |Salt lam| * |R lam|."
+    P / (|Salt| * |R|) + (T + L) / |R| (holding even for trivial C), reduces pointwise to the \
+    first output block before presampling so the AI-ROM bounds depend only on T + L (independent \
+    of k), lifts to (S, T)-AI-ROM adversaries for arbitrary real slack (including slack <= 0), \
+    and proves an asymptotic Negligible corollary requiring polynomially bounded (T, L) (no k \
+    bound) and S lam * 2 ^ lam <= |Salt lam| * |R lam|."
 
 register_result "airom-salted-sponge-separation" where
   title := "Unsalted preprocessing attacks and concrete separation for the salted sponge"
