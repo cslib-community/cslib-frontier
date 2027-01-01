@@ -346,13 +346,13 @@ private theorem certificateBlockMarkers_prefixRanks (first : Bool) (widths : Lis
     · intro p q hpq
       by_cases hp : p ≤ n
       · simp [rankAt, hp]
-      · simp only [rankAt, if_neg hp, if_neg (show ¬ q ≤ n by omega)]
+      · simp only [rankAt, ite_eq_right hp, ite_eq_right (show ¬ q ≤ n by omega)]
         exact min_le_min_left _ (Nat.succ_le_succ (hmono (Nat.sub_le_sub_right hpq n)))
     · intro p
       change rankAt p ≤ ns.length
       by_cases hp : p ≤ n
       · simp [rankAt, hp]
-      · simpa only [rankAt, if_neg hp] using min_le_left ns.length (tail (p - n) + 1)
+      · simpa only [rankAt, ite_eq_right hp] using min_le_left ns.length (tail (p - n) + 1)
     · intro p hp
       change p ≤ (List.replicate n first ++ ms).length at hp
       change ((List.replicate n first ++ ms).take p).getLastD first =
@@ -360,10 +360,12 @@ private theorem certificateBlockMarkers_prefixRanks (first : Bool) (widths : Lis
       rw [List.take_append, List.length_replicate]
       by_cases hl : p ≤ n
       · simp only [List.take_replicate, Nat.min_eq_left hl, Nat.sub_eq_zero_of_le hl,
-          List.take_zero, List.append_nil, rankAt, if_pos hl, certificateBlockOwner]
+          List.take_zero, List.append_nil, rankAt, ite_eq_left hl, certificateBlockOwner]
         cases p with
         | zero => rfl
-        | succ p => rw [List.getLastD_eq_getElem _ _ (by simp), List.getElem_replicate]
+        | succ p =>
+          rw [List.getLastD_eq_getElem (List.replicate (p + 1) first) first (by simp),
+            List.getElem_replicate]
       · have hsize : p - n ≤ ms.length := by
           simp only [List.length_append, List.length_replicate] at hp
           omega
@@ -382,7 +384,7 @@ private theorem certificateBlockMarkers_prefixRanks (first : Bool) (widths : Lis
           have := hcap (p - n)
           omega
         rw [List.getLastD_append]
-        simp only [rankAt, if_neg hl, Nat.min_eq_right hcap', certificateBlockOwner]
+        simp only [rankAt, ite_eq_right hl, Nat.min_eq_right hcap', certificateBlockOwner]
         have ht := howner (p - n) hsize
         rw [List.getLastD_eq_getElem _ _ htake] at ht ⊢
         exact ht

@@ -310,7 +310,8 @@ private theorem certificateBlockPhases (first : Bool) (ps : List (Polynomial ℕ
   change PolyBounded (fun a => (enc a).length) (fun a =>
     (cg * (tg (enc a).length + 1) + (g a).length + 2) +
       (5 * L a + 3 + (cv * (tvBound a + 1) + 4)))
-  growth_poly [PolyBounded.of_polynomiallyBounded _ htg]
+  growth_poly [PolyBounded.of_polynomiallyBounded _ htg,
+    (PolyBounded.of_forall_le (size := id) C d fun _ => le_rfl).comp hgLen]
 
 /-- Compile fixed polynomial-width certificate blocks and a polynomial-time verifier to one
 native alternating machine. Its initial owner is `first` (`true` for universal), and its
