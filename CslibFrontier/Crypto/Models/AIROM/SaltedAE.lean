@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedAE.IndCpa
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -99,9 +100,9 @@ private noncomputable def unsaltedAETable {K N : Type} {n : ℕ}
     (H : SaltedAEDomain Unit K N n → BitString n) : N × BitString n → BitString n :=
   open scoped Classical in
   fun rc =>
-    if h : ∃ k : K, H ((), k, .inl rc.1) = rc.2 then
-      H ((), Classical.choose h, .inr (rc.1, rc.2 + (fun _ : Fin n => true)))
-    else fun _ : Fin n => false
+    Function.extend (fun k : K => H ((), k, .inl rc.1))
+      (fun k => H ((), k, .inr (rc.1, rc.2 + (fun _ : Fin n => true))))
+      (fun _ => fun _ : Fin n => false) rc.2
 
 /-- Zero-RO-query, two-query (`enc`, then `dec`) preprocessing adversary against the unsalted
 (`Salt = Unit`) Encrypt-then-MAC scheme. -/
@@ -183,7 +184,8 @@ private theorem unsaltedAE_img_card_le {K N : Type} {n : ℕ}
   have hval : (if H ((), Classical.choose hex,
           .inr (r, H ((), Classical.choose hex, .inl r) + (fun _ : Fin n => true))) =
         unsaltedAETable H (r, H ((), Classical.choose hex, .inl r)) then (1 : ℝ) else 0) = 1 := by
-    simp only [Classical.choose_spec hex, unsaltedAETable, dite_eq_left hex, ↓reduceIte]
+    simp only [Classical.choose_spec hex, unsaltedAETable, Function.extend_def, dite_eq_left hex,
+      ↓reduceIte]
   calc (1 : ℝ) = if H ((), Classical.choose hex,
           .inr (r, H ((), Classical.choose hex, .inl r) + (fun _ : Fin n => true))) =
         unsaltedAETable H (r, H ((), Classical.choose hex, .inl r)) then (1 : ℝ) else 0 :=
@@ -252,7 +254,7 @@ private theorem body_add_ones_ne {n : ℕ} (hn : 0 < n) (c : BitString n) :
 
 /-- **Unsalted AE Fixed-Advice Break (`INT-CTXT`).** -/
 public theorem succProbability_unsaltedAE_intCtxt_ge {K N : Type} {n S : ℕ} (hn : 0 < n)
-    [Fintype K] [Nonempty K] [Fintype N] [Nonempty N] [DecidableEq N]
+    [Fintype K] [Nonempty K] [Fintype N] [Nonempty N]
     (hS : Fintype.card N * n * 2 ^ n ≤ S) :
     ((2 ^ n : ℝ) / (Fintype.card K : ℝ)) * (1 - (1 - 1 / (2 ^ n : ℝ)) ^ Fintype.card K) ≤
       (Game.succProbability (saltedAEIntCtxtGame (Salt := Unit) 2
@@ -300,7 +302,7 @@ public theorem succProbability_unsaltedAE_intCtxt_ge {K N : Type} {n S : ℕ} (h
   exact unsaltedAE_avg_table_hit_ge (K := K) (N := N) (n := n)
 
 private theorem unsaltedAE_ccaReal_win {K N : Type} {n S : ℕ} (hn : 0 < n)
-    [Fintype K] [Nonempty K] [Fintype N] [Nonempty N] [DecidableEq N]
+    [Fintype K] [Nonempty K] [Fintype N] [Nonempty N]
     (hS : Fintype.card N * n * 2 ^ n ≤ S) (H : SaltedAEDomain Unit K N n → BitString n) :
     Pr[(saltedAECcaRealExp 2 ((unsaltedAETableAdversary (K := K) (N := N) (n := n) hS).online
       ((unsaltedAETableAdversary (K := K) (N := N) (n := n) hS).preprocess H))).run
@@ -308,15 +310,17 @@ private theorem unsaltedAE_ccaReal_win {K N : Type} {n S : ℕ} (hn : 0 < n)
       (Fintype.card N : ℝ)⁻¹ * ∑ r : N, (Fintype.card K : ℝ)⁻¹ * ∑ k : K,
         if H ((), k, .inr (r, H ((), k, .inl r) + (fun _ : Fin n => true))) =
             unsaltedAETable H (r, H ((), k, .inl r)) then (1 : ℝ) else 0 := by
-  let adv := unsaltedAETableAdversary (K := K) (N := N) (n := n) hS
+  classical
   have hrun (k : K) :
-      Pr[(saltedAECcaRealLoop () k (adv.online (adv.preprocess H)) 2 [] none).run
+      Pr[(saltedAECcaRealLoop () k
+        ((unsaltedAETableAdversary (K := K) (N := N) (n := n) hS).online
+          ((unsaltedAETableAdversary (K := K) (N := N) (n := n) hS).preprocess H)) 2 [] none).run
         fun x => pure (H x)] =
         (Fintype.card N : ℝ)⁻¹ * ∑ r : N,
           if H ((), k, .inr (r, H ((), k, .inl r) + (fun _ : Fin n => true))) =
               unsaltedAETable H (r, H ((), k, .inl r)) then (1 : ℝ) else 0 := by
     rw [saltedAECcaRealLoop]
-    simp only [adv, unsaltedAETableAdversary, run_bind, pure_bind, run_sample, run_query,
+    simp only [unsaltedAETableAdversary, run_bind, pure_bind, run_sample, run_query,
       saltedAE_prob_unif_bind]
     congr 1
     refine Finset.sum_congr rfl fun (r : N) _ => ?_
@@ -330,27 +334,14 @@ private theorem unsaltedAE_ccaReal_win {K N : Type} {n S : ℕ} (hn : 0 < n)
       simp [h, h0, h1ne0, saltedAECcaRealLoop]
   unfold saltedAECcaRealExp
   simp only [run_bind, run_sample, saltedAE_prob_unif_bind, Fintype.card_unique, Nat.cast_one,
-    inv_one, one_mul, Finset.univ_unique, PUnit.default_eq_unit, Finset.sum_singleton,
+    inv_one, one_mul, Finset.univ_unique, PUnit.default_eq_unit, Finset.sum_singleton, hrun,
     Finset.mul_sum]
-  calc ∑ k : K, (Fintype.card K : ℝ)⁻¹ *
-          Pr[(saltedAECcaRealLoop () k ((unsaltedAETableAdversary hS).online
-            ((unsaltedAETableAdversary hS).preprocess H)) 2 [] none).run fun x => pure (H x)]
-      = ∑ k : K, ∑ r : N, (Fintype.card N : ℝ)⁻¹ * ((Fintype.card K : ℝ)⁻¹ *
-          if H ((), k, .inr (r, H ((), k, .inl r) + (fun _ : Fin n => true))) =
-            unsaltedAETable H (r, H ((), k, .inl r)) then (1 : ℝ) else 0) :=
-        Finset.sum_congr rfl fun k _ => by
-          rw [show saltedAECcaRealLoop () k ((unsaltedAETableAdversary hS).online
-                ((unsaltedAETableAdversary hS).preprocess H)) 2 [] none =
-              saltedAECcaRealLoop () k (adv.online (adv.preprocess H)) 2 [] none from rfl,
-            hrun k, Finset.mul_sum, Finset.mul_sum]
-          exact Finset.sum_congr rfl fun _ _ => by ring
-    _ = ∑ r : N, ∑ k : K, (Fintype.card N : ℝ)⁻¹ * ((Fintype.card K : ℝ)⁻¹ *
-          if H ((), k, .inr (r, H ((), k, .inl r) + (fun _ : Fin n => true))) =
-            unsaltedAETable H (r, H ((), k, .inl r)) then (1 : ℝ) else 0) := Finset.sum_comm
+  rw [Finset.sum_comm]
+  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
 
 /-- **Unsalted AE Fixed-Advice Break (`IND-CCA`).** -/
 public theorem advantage_unsaltedAE_indCca_ge {K N : Type} {n S : ℕ} (hn : 0 < n)
-    [Fintype K] [Nonempty K] [Fintype N] [Nonempty N] [DecidableEq N]
+    [Fintype K] [Nonempty K] [Fintype N] [Nonempty N]
     (hS : Fintype.card N * n * 2 ^ n ≤ S) :
     ((2 ^ n : ℝ) / (Fintype.card K : ℝ)) * (1 - (1 - 1 / (2 ^ n : ℝ)) ^ Fintype.card K) ≤
       (Game.advantage
@@ -435,9 +426,9 @@ public theorem salted_vs_unsalted_ae_separation :
       rw [hSalt, hK, h2pow] at hb
       have hterm : 2 * Real.log 2 * ((1280 : ℝ) + 8) * (((2 + 1) * (0 + 2) : ℕ) : ℝ) /
           ((2 ^ 20 : ℕ) : ℝ) ≤ 2 * 1 * (1280 + 8) * 6 / (2 ^ 20 : ℝ) := by
-        push_cast
-        linarith [mul_le_mul_of_nonneg_left hlog2
-          (by positivity : (0 : ℝ) ≤ 2 * ((1280 : ℝ) + 8) * 6 / (2 ^ 20 : ℝ))]
+        have hmul := mul_le_mul_of_nonneg_left hlog2
+          (by positivity : (0 : ℝ) ≤ 2 * ((1280 : ℝ) + 8) * 6 / (2 ^ 20 : ℝ))
+        cast_linarith
       have hnum : ((2 ^ 20 : ℕ) : ℝ) / (((2 ^ 30 : ℕ) : ℝ) * ((8 : ℕ) : ℝ)) +
           (((2 + 1) * 0 : ℕ) : ℝ) / ((8 : ℕ) : ℝ) + ((2 : ℕ) : ℝ) / (2 ^ 5 : ℝ) +
           ((Nat.choose 2 2 : ℕ) : ℝ) / ((8 : ℕ) : ℝ) +
@@ -448,16 +439,14 @@ public theorem salted_vs_unsalted_ae_separation :
 /-! ### Non-vacuity witnesses -/
 
 private example :
-    letI : DecidableEq (BitString 10) := Classical.decEq _
-    letI : DecidableEq (BitString 4) := Classical.decEq _
+    letI : DecidableEq (BitString 10) := inferInstance
+    letI : DecidableEq (BitString 4) := inferInstance
     (Game.succProbability (bfromGame
       ({ fixed := ∅, card_le := Nat.zero_le 2,
          vals := fun _ => (fun _ : Fin 6 => false : BitString 6) } :
         BitFixingOracle (SaltedAEDomain (BitString 10) (BitString 4) (BitString 4) 6)
           (BitString 6) 2)
       (saltedAEIntCtxtExp (State := Unit) 2) fun _ => pure (.inr false)) : ℝ) ≤ 1 / 16 := by
-  let : DecidableEq (BitString 10) := Classical.decEq _
-  let : DecidableEq (BitString 4) := Classical.decEq _
   have h10 : Fintype.card (BitString 10) = 1024 := by
     rw [BitString.card]
     norm_num
@@ -476,8 +465,8 @@ private example :
   norm_num
 
 private example :
-    letI : DecidableEq (BitString 10) := Classical.decEq _
-    letI : DecidableEq (BitString 4) := Classical.decEq _
+    letI : DecidableEq (BitString 10) := inferInstance
+    letI : DecidableEq (BitString 4) := inferInstance
     (Game.advantage
       (bfromGame
         ({ fixed := ∅, card_le := Nat.zero_le 2,
@@ -491,8 +480,6 @@ private example :
           BitFixingOracle (SaltedAEDomain (BitString 10) (BitString 4) (BitString 4) 6)
             (BitString 6) 2)
         (saltedAECcaIdealExp (State := Unit) 2) fun _ => pure (.inr true)) : ℝ) ≤ 1 / 8 := by
-  let : DecidableEq (BitString 10) := Classical.decEq _
-  let : DecidableEq (BitString 4) := Classical.decEq _
   have h10 : Fintype.card (BitString 10) = 1024 := by
     rw [BitString.card]
     norm_num

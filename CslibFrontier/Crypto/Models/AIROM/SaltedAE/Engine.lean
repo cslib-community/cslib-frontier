@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedAE.Defs
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -141,8 +142,8 @@ section SliceEngine
 
 variable {Salt K X R : Type}
 
-private def plantSlice [DecidableEq Salt] [DecidableEq K] (a : Salt) (k : K) (s : Finset X)
-    [DecidablePred (· ∈ s)] (H : Salt × K × X → R) (f : X → R) : Salt × K × X → R :=
+private def plantSlice [DecidableEq Salt] [DecidableEq K] [DecidableEq X] (a : Salt) (k : K)
+    (s : Finset X) (H : Salt × K × X → R) (f : X → R) : Salt × K × X → R :=
   fun (a', k', x') => if a' = a ∧ k' = k ∧ x' ∈ s then f x' else H (a', k', x')
 
 /-- Replace the `(a, k)`-slice of `H` with `f`. -/
@@ -169,7 +170,7 @@ private theorem plantSlice_insert_comm [DecidableEq Salt] [DecidableEq K] [Decid
       simp [h2, h1]
 
 /-- Re-sampling the unfixed `(a, k)`-slice preserves `O.toPMF`. -/
-public theorem toPMF_bind_plantOracle
+public theorem saltedAE_toPMF_bind_plantOracle
     [Fintype Salt] [DecidableEq Salt] [Fintype K] [DecidableEq K]
     [Fintype X] [DecidableEq X] [Fintype R] [Nonempty R]
     {P : ℕ} (O : BitFixingOracle (Salt × K × X) R P) (a : Salt) (k : K)
@@ -342,19 +343,18 @@ public theorem saltedAE_sum_evalFlag_le {α : Type} [Fintype K] [DecidableEq Sal
           (Finset.sum_congr rfl fun k hk => by
             simp only [Ne.symm (Finset.ne_of_mem_erase hk), and_false, ↓reduceIte]).trans_le <|
             (Finset.sum_le_univ_sum_of_nonneg fun _ => ENNReal.toReal_nonneg).trans (ih (H q))
-        push_cast
-        linarith
+        cast_linarith
       · have hrest : ∑ k : K,
             (if q.1 = a ∧ q.2.1 = k then (1 : ℝ) else
               Pr[saltedAEEvalFlag H a k false (cont (H q)) (next k)]) =
             ∑ k : K, Pr[saltedAEEvalFlag H a k false (cont (H q)) (next k)] :=
           Finset.sum_congr rfl fun k _ => by simp only [ha, false_and, ↓reduceIte]
         rw [hrest]
-        push_cast
-        linarith [ih (H q)]
+        have ihq := ih (H q)
+        cast_linarith
 
 /-- Expectation invariance under re-sampling an unfixed `(a, k)`-slice of `O.toPMF`. -/
-public theorem sum_toReal_plantOracle_eq
+public theorem saltedAE_sum_toReal_plantOracle_eq
     [Fintype Salt] [DecidableEq Salt] [Fintype K] [DecidableEq K]
     [Fintype X] [DecidableEq X] [Fintype R] [Nonempty R]
     {P : ℕ} (O : BitFixingOracle (Salt × K × X) R P) (a : Salt) (k : K)
@@ -363,7 +363,7 @@ public theorem sum_toReal_plantOracle_eq
       ∑ H, (O.toPMF H).toReal *
         ∑ f : X → R, (uniformOracle X R f).toReal * g (saltedAEPlantOracle a k H f) := by
   classical
-  conv_lhs => rw [← toPMF_bind_plantOracle O a k hfree]
+  conv_lhs => rw [← saltedAE_toPMF_bind_plantOracle O a k hfree]
   simp only [Probability.PMF.bind_apply_toReal, PMF.map_apply, tsum_fintype]
   simp_rw [Finset.sum_mul]
   rw [Finset.sum_comm]
@@ -423,7 +423,7 @@ private theorem bfrom_slice_term_le
       (hblind a (fun _ => Classical.choice ‹Nonempty R›))
     linarith
   · rw [ite_eq_right hk, zero_add]
-    have hrew := sum_toReal_plantOracle_eq O a k
+    have hrew := saltedAE_sum_toReal_plantOracle_eq O a k
       (fun x hx => hk (Finset.mem_image.mpr ⟨(a, k, x), Finset.mem_filter.mpr ⟨hx, rfl⟩, rfl⟩))
       (realRun a k)
     rw [show ∑ H, (O.toPMF H).toReal * (realRun a k H - idealRun a H) =

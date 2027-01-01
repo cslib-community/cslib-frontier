@@ -57,6 +57,16 @@ private noncomputable def hitAELoop [Fintype N] [Nonempty N] [DecidableEq Salt] 
         hitAELoop H f a k B r' (some (st', .inl ⟨r, m + f (.inl r), f (.inr (r, m + f (.inl r)))⟩))
       | .inl (.dec _ st') => hitAELoop H f a k B r' (some (st', .inr none))
 
+private noncomputable def hitAEStep [Fintype N] [Nonempty N] [DecidableEq Salt] [DecidableEq K]
+    (H : SaltedAEDomain Salt K N n → BitString n) (f : SaltedAEInput N n → BitString n)
+    (a : Salt) (k : K) (B : SaltedAEOnline Salt K N State n) (r' : ℕ) :
+    SaltedAEQuery N n State ⊕ Bool → ProbComp Bool
+  | .inr _ => pure false
+  | .inl (.enc m st') => ($ᵗ N) >>= fun r =>
+      hitAELoop H f a k B r'
+        (some (st', .inl ⟨r, m + f (.inl r), f (.inr (r, m + f (.inl r)))⟩))
+  | .inl (.dec _ st') => hitAELoop H f a k B r' (some (st', .inr none))
+
 private theorem sum_hitAELoop_le [Fintype K] [Fintype N] [Nonempty N]
     [DecidableEq Salt] [DecidableEq K] {T : ℕ}
     (H : SaltedAEDomain Salt K N n → BitString n) (f : SaltedAEInput N n → BitString n)
@@ -65,25 +75,19 @@ private theorem sum_hitAELoop_le [Fintype K] [Fintype N] [Nonempty N]
       ∑ k : K, Pr[hitAELoop H f a k B r st] ≤ ((r * T : ℕ) : ℝ)
   | 0, _ => by simp [hitAELoop]
   | r' + 1, st => by
-    refine (saltedAE_sum_evalFlag_le H a (hB (a, st))
-      (fun k resp => match resp with
-        | .inr _ => pure false
-        | .inl (.enc m st') => ($ᵗ N) >>= fun r =>
-            hitAELoop H f a k B r'
-              (some (st', .inl ⟨r, m + f (.inl r), f (.inr (r, m + f (.inl r)))⟩))
-        | .inl (.dec _ st') => hitAELoop H f a k B r' (some (st', .inr none)))
+    refine (saltedAE_sum_evalFlag_le H a (hB (a, st)) (fun k => hitAEStep H f a k B r')
       (C := ((r' * T : ℕ) : ℝ)) fun resp => ?_).trans_eq (by
         push_cast
         ring)
     cases resp with
     | inr _ =>
-      simp only [ProbComp.eval_pure, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
+      simp only [hitAEStep, ProbComp.eval_pure, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
         ENNReal.toReal_zero, Finset.sum_const_zero]
       positivity
     | inl qry => cases qry with
       | dec _ _ => exact sum_hitAELoop_le H f a hB r' _
       | enc m st' =>
-        simp_rw [saltedAE_prob_unif_bind]
+        simp_rw [hitAEStep, saltedAE_prob_unif_bind]
         rw [← Finset.mul_sum, Finset.sum_comm]
         exact (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun r _ =>
           sum_hitAELoop_le H f a hB r' _) (by positivity)).trans_eq (by
@@ -92,7 +96,7 @@ private theorem sum_hitAELoop_le [Fintype K] [Fintype N] [Nonempty N]
 
 /-- Blind `INT-CTXT` loop replacing the `(a, k)`-slice by an independent function `f`. -/
 @[expose] public noncomputable def saltedAEBlindIntCtxtRawLoop
-    [Fintype N] [Nonempty N] [DecidableEq N]
+    [Fintype N] [Nonempty N]
     (H : SaltedAEDomain Salt K N n → BitString n) (f : SaltedAEInput N n → BitString n)
     (a : Salt) (B : SaltedAEOnline Salt K N State n) :
     ℕ → List (SaltedAECiphertext N n) → Option (State × SaltedAEReply N n) → Bool → ProbComp Bool
@@ -106,9 +110,10 @@ private theorem sum_hitAELoop_le [Fintype K] [Fintype N] [Nonempty N]
       saltedAEBlindIntCtxtRawLoop H f a B r' (ct :: log) (some (st', .inl ct)) won
     | .inl (.dec ct st') =>
       saltedAEBlindIntCtxtRawLoop H f a B r' log (some (st', .inr none))
-        (won || decide (ct ∉ log ∧ f (.inr (ct.nonce, ct.body)) = ct.tag))
+        (won ||
+          (open scoped Classical in decide (ct ∉ log ∧ f (.inr (ct.nonce, ct.body)) = ct.tag)))
 
-private noncomputable def intCtxtRealStep [Fintype N] [Nonempty N] [DecidableEq N]
+private noncomputable def intCtxtRealStep [Fintype N] [Nonempty N]
     (a : Salt) (k : K) (B : SaltedAEOnline Salt K N State n) (r' : ℕ)
     (log : List (SaltedAECiphertext N n)) (won : Bool) :
     SaltedAEQuery N n State ⊕ Bool →
@@ -122,9 +127,9 @@ private noncomputable def intCtxtRealStep [Fintype N] [Nonempty N] [DecidableEq 
   | .inl (.dec ct st') => do
       let t' ← ProbOracleComp.query (a, k, Sum.inr (ct.nonce, ct.body))
       saltedAEIntCtxtLoop a k B r' log (some (st', .inr none))
-        (won || decide (ct ∉ log ∧ t' = ct.tag))
+        (won || (open scoped Classical in decide (ct ∉ log ∧ t' = ct.tag)))
 
-private noncomputable def intCtxtBlindStep [Fintype N] [Nonempty N] [DecidableEq N]
+private noncomputable def intCtxtBlindStep [Fintype N] [Nonempty N]
     (H : SaltedAEDomain Salt K N n → BitString n) (f : SaltedAEInput N n → BitString n)
     (a : Salt) (B : SaltedAEOnline Salt K N State n) (r' : ℕ)
     (log : List (SaltedAECiphertext N n)) (won : Bool) :
@@ -136,10 +141,11 @@ private noncomputable def intCtxtBlindStep [Fintype N] [Nonempty N] [DecidableEq
       saltedAEBlindIntCtxtRawLoop H f a B r' (ct :: log) (some (st', .inl ct)) won
   | .inl (.dec ct st') => ProbOracleComp.sample <|
       saltedAEBlindIntCtxtRawLoop H f a B r' log (some (st', .inr none))
-        (won || decide (ct ∉ log ∧ f (.inr (ct.nonce, ct.body)) = ct.tag))
+        (won ||
+          (open scoped Classical in decide (ct ∉ log ∧ f (.inr (ct.nonce, ct.body)) = ct.tag)))
 
 private theorem abs_saltedAEIntCtxtLoop_plant_sub_blind_le
-    [Fintype N] [Nonempty N] [DecidableEq Salt] [DecidableEq K] [DecidableEq N]
+    [Fintype N] [Nonempty N] [DecidableEq Salt] [DecidableEq K]
     (H : SaltedAEDomain Salt K N n → BitString n) (f : SaltedAEInput N n → BitString n)
     (a : Salt) (k : K) (B : SaltedAEOnline Salt K N State n) :
     ∀ (r : ℕ) (log : List (SaltedAECiphertext N n))
@@ -149,12 +155,6 @@ private theorem abs_saltedAEIntCtxtLoop_plant_sub_blind_le
         Pr[saltedAEBlindIntCtxtRawLoop H f a B r log st won]| ≤ Pr[hitAELoop H f a k B r st]
   | 0, _, _, won => by simp [saltedAEIntCtxtLoop, saltedAEBlindIntCtxtRawLoop, hitAELoop]
   | r' + 1, log, st, won => by
-    let h : SaltedAEQuery N n State ⊕ Bool → ProbComp Bool
-      | .inr _ => pure false
-      | .inl (.enc m st') => ($ᵗ N) >>= fun r =>
-          hitAELoop H f a k B r'
-            (some (st', .inl ⟨r, m + f (.inl r), f (.inr (r, m + f (.inl r)))⟩))
-      | .inl (.dec _ st') => hitAELoop H f a k B r' (some (st', .inr none))
     have ha : saltedAEIntCtxtLoop a k B (r' + 1) log st won =
         B (a, st) >>= intCtxtRealStep a k B r' log won := by
       rw [saltedAEIntCtxtLoop]
@@ -170,16 +170,16 @@ private theorem abs_saltedAEIntCtxtLoop_plant_sub_blind_le
       | inr _ => simp [intCtxtBlindStep]
       | inl qry => cases qry <;> simp [intCtxtBlindStep]
     rw [ha, hb]
-    refine saltedAE_abs_plant_step_le H f a k _ _ h fun resp => ?_
+    refine saltedAE_abs_plant_step_le H f a k _ _ (hitAEStep H f a k B r') fun resp => ?_
     cases resp with
-    | inr _ => simp [intCtxtRealStep, intCtxtBlindStep, h]
+    | inr _ => simp [intCtxtRealStep, intCtxtBlindStep, hitAEStep]
     | inl qry => cases qry with
       | dec ct st' =>
-        simpa [intCtxtRealStep, intCtxtBlindStep, h, saltedAEPlantOracle] using
+        simpa [intCtxtRealStep, intCtxtBlindStep, hitAEStep, saltedAEPlantOracle] using
           abs_saltedAEIntCtxtLoop_plant_sub_blind_le H f a k B r' log _ _
       | enc m st' =>
-        simp only [intCtxtRealStep, intCtxtBlindStep, h, saltedAEPlantOracle, run_bind, run_sample,
-          run_query, and_self, ↓reduceIte, saltedAE_prob_unif_bind, ← mul_sub, abs_mul,
+        simp only [intCtxtRealStep, intCtxtBlindStep, hitAEStep, saltedAEPlantOracle, run_bind,
+          run_sample, run_query, and_self, ↓reduceIte, saltedAE_prob_unif_bind, ← mul_sub, abs_mul,
           abs_of_nonneg (by positivity : (0 : ℝ) ≤ (Fintype.card N : ℝ)⁻¹),
           ← Finset.sum_sub_distrib]
         exact mul_le_mul_of_nonneg_left ((Finset.abs_sum_le_sum_abs _ _).trans
@@ -200,10 +200,11 @@ private noncomputable def blindTagIntCtxtLoop [Fintype N] [Nonempty N] [Decidabl
       let t ← ProbOracleComp.query (r, m + fPad r)
       blindTagIntCtxtLoop H fPad a B r' (⟨r, m + fPad r, t⟩ :: log)
         (some (st', .inl ⟨r, m + fPad r, t⟩))
-    | .inl (.dec ct st') => do
-      let t' ← ProbOracleComp.query (ct.nonce, ct.body)
-      let later ← blindTagIntCtxtLoop H fPad a B r' log (some (st', .inr none))
-      pure (decide (ct ∉ log ∧ t' = ct.tag) || later)
+    | .inl (.dec ct st') =>
+      (ProbOracleComp.query (ct.nonce, ct.body) >>= fun t' =>
+        pure (decide (ct ∉ log ∧ t' = ct.tag))) >>= fun b₁ =>
+          blindTagIntCtxtLoop H fPad a B r' log (some (st', .inr none)) >>= fun b₂ =>
+            pure (b₁ || b₂)
 
 private theorem blindIntCtxtRawLoop_le_tagLoop [Fintype N] [Nonempty N] [DecidableEq N]
     (H : SaltedAEDomain Salt K N n → BitString n) (fPad : N → BitString n)
@@ -216,8 +217,10 @@ private theorem blindIntCtxtRawLoop_le_tagLoop [Fintype N] [Nonempty N] [Decidab
   | 0, _, _, won => by cases won <;> simp [saltedAEBlindIntCtxtRawLoop, blindTagIntCtxtLoop]
   | r' + 1, log, st, true => by
     simp only [↓reduceIte]
-    linarith [saltedAE_prob_real_le_one
-        (saltedAEBlindIntCtxtRawLoop H (Sum.elim fPad fTag) a B (r' + 1) log st true),
+    linarith [Probability.PMF.toReal_apply_le_one
+        (ProbComp.eval
+          (saltedAEBlindIntCtxtRawLoop H (Sum.elim fPad fTag) a B (r' + 1) log st true))
+        true,
       ENNReal.toReal_nonneg (a := ProbComp.eval
         ((blindTagIntCtxtLoop H fPad a B (r' + 1) log st).run fun x => pure (fTag x)) true)]
   | r' + 1, log, st, false => by
@@ -233,11 +236,11 @@ private theorem blindIntCtxtRawLoop_le_tagLoop [Fintype N] [Nonempty N] [Decidab
         exact mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun r _ => by
           simpa using blindIntCtxtRawLoop_le_tagLoop H fPad fTag a B r' _ _ false) (by positivity)
       | dec ct st' =>
-        simp only [Sum.elim_inr, Bool.false_or, run_bind, run_query, pure_bind]
+        simp only [Sum.elim_inr, Bool.false_or, run_bind, run_query, pure_bind, bind_assoc]
         by_cases hb : ct ∉ log ∧ fTag (ct.nonce, ct.body) = ct.tag
         · simp only [hb]
           have h1 : Pr[saltedAEBlindIntCtxtRawLoop H (Sum.elim fPad fTag) a B r' log
-              (some (st', .inr none)) true] ≤ 1 := saltedAE_prob_real_le_one _
+              (some (st', .inr none)) true] ≤ 1 := Probability.PMF.toReal_apply_le_one _ _
           have h2 : Pr[(blindTagIntCtxtLoop H fPad a B r' log (some (st', .inr none))).run
               (fun x => pure (fTag x)) >>= fun _ => pure true] = 1 :=
             saltedAE_prob_bind_eq_const _ _ fun _ => by simp
@@ -253,24 +256,20 @@ private theorem cylinderAcc_tagDec_head_le [Fintype N] [DecidableEq N]
         pure (decide (ct ∉ log ∧ t' = ct.tag))) ≤
       (1 / (2 ^ n : ℝ)) * (1 / (2 ^ n : ℝ) ^ J.card) := by
   have hcardR : (Fintype.card (BitString n) : ℝ) = (2 ^ n : ℝ) := by simp [BitString]
-  have hRpos : (0 : ℝ) < (2 ^ n : ℝ) := by positivity
   change cylinderAcc _ _ _ (OracleComp.query (Sum.inr (ct.nonce, ct.body)) >>= _) ≤ _
   by_cases hp : (ct.nonce, ct.body) ∈ J
   · rw [cylinderAcc_query_inr_mem _ z hp]
     have hf : ¬ (ct ∉ log ∧ z (ct.nonce, ct.body) = ct.tag) := fun ⟨hn, he⟩ =>
       hn (by simpa [he] using hinv _ hp)
     simp [hf, cylinderAcc_pure_false]
-  · rw [cylinderAcc_split_coord _ z hp, Finset.sum_eq_single ct.tag]
+  · rw [cylinderAcc_split_coord _ z hp, Finset.sum_eq_single_of_mem ct.tag (Finset.mem_univ _)]
     · by_cases hnot : ct ∉ log
       · simp only [hnot, not_false_eq_true, true_and, decide_true, cylinderAcc_pure_true,
           saltedAE_cylinderAcc_uniform_eq, hcardR, Finset.card_insert_of_notMem hp, pow_succ]
-        field_simp [hRpos.ne']
-        exact le_rfl
+        rw [div_mul_div_comm, one_mul, mul_comm ((2 ^ n : ℝ) ^ J.card)]
       · simp [hnot, cylinderAcc_pure_false]
     · intro y _ hne
       simp [hne, cylinderAcc_pure_false]
-    · intro h
-      exact absurd (Finset.mem_univ _) h
 
 private theorem cylinderAcc_tagEnc_step_le [Fintype N] [DecidableEq N]
     {r' : ℕ} {log : List (SaltedAECiphertext N n)} {m : BitString n} {st' : State}
@@ -278,10 +277,8 @@ private theorem cylinderAcc_tagEnc_step_le [Fintype N] [DecidableEq N]
     {cont : List (SaltedAECiphertext N n) → Option (State × SaltedAEReply N n) →
       ProbOracleComp (fun _ : N × BitString n => BitString n) Bool}
     (hinv : ∀ p ∈ J, (⟨p.1, p.2, z p⟩ : SaltedAECiphertext N n) ∈ log)
-    (ih : ∀ (log1 : List (SaltedAECiphertext N n)) (st1 : Option (State × SaltedAEReply N n))
-      (J1 : Finset (N × BitString n)) (z1 : N × BitString n → BitString n),
-      (∀ p ∈ J1, (⟨p.1, p.2, z1 p⟩ : SaltedAECiphertext N n) ∈ log1) →
-      cylinderAcc (uniformOracle (N × BitString n) (BitString n)) J1 z1 (cont log1 st1) ≤
+    (ih : ∀ l s J1 z1, (∀ p ∈ J1, (⟨p.1, p.2, z1 p⟩ : SaltedAECiphertext N n) ∈ l) →
+      cylinderAcc (uniformOracle (N × BitString n) (BitString n)) J1 z1 (cont l s) ≤
         ((r' : ℝ) / (2 ^ n : ℝ)) * (1 / (2 ^ n : ℝ) ^ J1.card)) (r : N) :
     cylinderAcc (uniformOracle (N × BitString n) (BitString n)) J z
       (ProbOracleComp.query (r, m + fPad r) >>= fun t =>
@@ -306,14 +303,12 @@ private theorem cylinderAcc_tagEnc_step_le [Fintype N] [DecidableEq N]
           · rw [Function.update_of_ne (ne_of_mem_of_not_mem hqJ hp)]
             exact List.mem_cons_of_mem _ (hinv q hqJ)
       rwa [Finset.card_insert_of_notMem hp] at hs
-    · rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, hcardR, pow_succ]
-      have hle : (r' : ℝ) ≤ ((r' + 1 : ℕ) : ℝ) := by exact_mod_cast Nat.le_succ r'
-      have hcalc : (2 ^ n : ℝ) * (((r' : ℝ) / (2 ^ n : ℝ)) *
+    · rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, hcardR, pow_succ,
+        show (2 ^ n : ℝ) * (((r' : ℝ) / (2 ^ n : ℝ)) *
           (1 / ((2 ^ n : ℝ) ^ J.card * (2 ^ n : ℝ)))) =
-          ((r' : ℝ) / (2 ^ n : ℝ)) * (1 / (2 ^ n : ℝ) ^ J.card) := by
-        field_simp [hRpos.ne']
-      rw [hcalc]
+          ((r' : ℝ) / (2 ^ n : ℝ)) * (1 / (2 ^ n : ℝ) ^ J.card) by field_simp [hRpos.ne']]
       gcongr
+      exact_mod_cast Nat.le_succ r'
 
 private theorem cylinderAcc_blindTagIntCtxtLoop_le [Fintype N] [Nonempty N] [DecidableEq N]
     (H : SaltedAEDomain Salt K N n → BitString n) (fPad : N → BitString n)
@@ -341,17 +336,6 @@ private theorem cylinderAcc_blindTagIntCtxtLoop_le [Fintype N] [Nonempty N] [Dec
           (by positivity)).trans_eq ?_
         rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, inv_mul_cancel_left₀ hNne]
       | dec ct st' =>
-        dsimp only
-        have hrew : (do
-            let t' ← ProbOracleComp.query (ct.nonce, ct.body)
-            let later ← blindTagIntCtxtLoop H fPad a B r' log (some (st', .inr none))
-            pure (decide (ct ∉ log ∧ t' = ct.tag) || later)) =
-          ((ProbOracleComp.query (ct.nonce, ct.body) >>= fun t' =>
-              pure (decide (ct ∉ log ∧ t' = ct.tag))) >>= fun b₁ =>
-            blindTagIntCtxtLoop H fPad a B r' log (some (st', .inr none)) >>= fun b₂ =>
-              pure (b₁ || b₂)) := by
-          simp only [bind_assoc, pure_bind]
-        rw [hrew]
         refine (saltedAE_cylinderAcc_or_le (uniformOracle (N × BitString n) (BitString n)) J z
           _ _).trans ?_
         linarith [cylinderAcc_tagDec_head_le log J z ct hinv,
@@ -414,7 +398,6 @@ public theorem bfrom_saltedAE_intCtxt_le {Salt K N State : Type} {n P q T : ℕ}
     (Game.succProbability (bfromGame O (saltedAEIntCtxtExp q) B) : ℝ) ≤
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) +
         ((q * T : ℕ) : ℝ) / (Fintype.card K : ℝ) + (q : ℝ) / (2 ^ n : ℝ) := by
-  classical
   let : Fintype (SaltedAEDomain Salt K N n → BitString n) := Pi.instFintype
   have hsplit : (Game.succProbability (bfromGame O (saltedAEIntCtxtExp q) B) : ℝ) =
       (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ k : K,
@@ -432,7 +415,7 @@ public theorem bfrom_saltedAE_intCtxt_le {Salt K N State : Type} {n P q T : ℕ}
     (fun a H f => Pr[saltedAEBlindIntCtxtRawLoop H f a B q [] none false])
     (fun a k H f => Pr[hitAELoop H f a k B q none])
     (fun _ _ => 0)
-    (fun _ _ _ => ⟨ENNReal.toReal_nonneg, saltedAE_prob_real_le_one _⟩)
+    (fun _ _ _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)
     (fun _ _ => ⟨le_rfl, zero_le_one⟩)
     (fun a k H f => abs_saltedAEIntCtxtLoop_plant_sub_blind_le H f a k B q [] none false)
     (fun a H f => sum_hitAELoop_le H f a hB q none)
@@ -444,7 +427,7 @@ public theorem bfrom_saltedAE_intCtxt_le {Salt K N State : Type} {n P q T : ℕ}
 /-- **AI-ROM Salted AE `INT-CTXT` Bound.** Valid unconditionally for all real `slack`. -/
 public theorem airom_saltedAE_intCtxt_le {Salt K N State : Type} {n S q T P : ℕ}
     [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K]
-    [Fintype N] [Nonempty N] [DecidableEq N]
+    [Fintype N] [Nonempty N]
     (A : SaltedAEAdversary Salt K N State n S)
     (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack : ℝ} :
     (Game.succProbability (saltedAEIntCtxtGame q A) : ℝ) ≤
@@ -471,22 +454,22 @@ public theorem negligible_airom_saltedAE_intCtxt
     {Salt K N State : ℕ → Type} {len S q T : ℕ → ℕ}
     [∀ lam, Fintype (Salt lam)] [∀ lam, Nonempty (Salt lam)]
     [∀ lam, Fintype (K lam)] [∀ lam, Nonempty (K lam)]
-    [∀ lam, Fintype (N lam)] [∀ lam, Nonempty (N lam)] [∀ lam, DecidableEq (N lam)]
+    [∀ lam, Fintype (N lam)] [∀ lam, Nonempty (N lam)]
     (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
     (hSK : ∀ᶠ lam in Filter.atTop,
-      (S lam + lam + 1) * 2 ^ lam ≤ Fintype.card (Salt lam) * Fintype.card (K lam))
+      S lam * 2 ^ lam ≤ Fintype.card (Salt lam) * Fintype.card (K lam))
     (hK : ∀ᶠ lam in Filter.atTop, 2 ^ lam ≤ Fintype.card (K lam))
     (hLen : ∀ᶠ lam in Filter.atTop, lam ≤ len lam)
     (A : ∀ lam, SaltedAEAdversary (Salt lam) (K lam) (N lam) (State lam) (len lam) (S lam))
-    (hA : ∀ lam, (A lam).IsQueryBounded (T lam)) :
+    (hA : ∀ᶠ lam in Filter.atTop, (A lam).IsQueryBounded (T lam)) :
     Negligible (fun lam => Game.succProbability (saltedAEIntCtxtGame (q lam) (A lam))) := by
-  let poly : ℕ → ℕ := fun lam => 2 * (q lam * (T lam + 2) + q lam * T lam + q lam)
-  have hpoly : PolynomiallyBounded poly :=
-    (PolynomiallyBounded.const 2).mul (((hq.mul (hT.add (.const 2))).add (hq.mul hT)).add hq)
+  let poly : ℕ → ℕ := fun lam =>
+    2 * ((lam + 2) * (q lam * (T lam + 2)) + q lam * T lam + q lam)
+  have hpoly : PolynomiallyBounded poly := by fun_prop
   have hle : ∀ᶠ lam in Filter.atTop,
       (Game.succProbability (saltedAEIntCtxtGame (q lam) (A lam)) : ℝ) ≤
         (poly lam : ℝ) / (2 : ℝ) ^ lam + ((2 : ℝ) ^ (lam + 1))⁻¹ := by
-    filter_upwards [hSK, hK, hLen] with lam hSKn hKn hLenn
+    filter_upwards [hSK, hK, hLen, hA] with lam hSKn hKn hLenn hAn
     by_cases hq0 : q lam = 0
     · rw [hq0, show Game.succProbability (saltedAEIntCtxtGame 0 (A lam)) = 0 by
         simp [saltedAEIntCtxtGame, airomGame, saltedAEIntCtxtExp, saltedAEIntCtxtLoop,
@@ -497,44 +480,42 @@ public theorem negligible_airom_saltedAE_intCtxt
       have hP_pos : 1 ≤ P := Nat.mul_pos (Nat.add_pos_right _ (Nat.succ_pos _))
         (Nat.mul_pos (Nat.pos_of_ne_zero hq0) (Nat.succ_pos _))
       have hb := airom_saltedAE_intCtxt_le (q := q lam) (P := P) (slack := ((lam + 1 : ℕ) : ℝ))
-        (A lam) (hA lam) hP_pos
+        (A lam) hAn hP_pos
       have hexp : Real.exp (Real.log 2 * ((S lam : ℝ) + ((lam + 1 : ℕ) : ℝ)) *
           ((q lam * (T lam + 2) : ℕ) : ℝ) / (P : ℝ)) ≤ 2 :=
         (Real.exp_le_exp.mpr <| (div_le_iff₀ (by exact_mod_cast hP_pos)).mpr <|
           le_of_eq (by
-            dsimp only [P]
+            dsimp [P]
             push_cast
             ring)).trans_eq (Real.exp_log two_pos)
-      have hSK' : ((S lam + (lam + 1) : ℕ) : ℝ) * (2 : ℝ) ^ lam ≤
-          (Fintype.card (Salt lam) : ℝ) * (Fintype.card (K lam) : ℝ) := by
-        rw [add_assoc] at hSKn
-        exact_mod_cast hSKn
+      have hpow_le : 2 ^ lam ≤ Fintype.card (Salt lam) * Fintype.card (K lam) :=
+        hKn.trans (Nat.le_mul_of_pos_left _ Fintype.card_pos)
+      have hSK_nat : (S lam + (lam + 1)) * 2 ^ lam ≤
+          (lam + 2) * (Fintype.card (Salt lam) * Fintype.card (K lam)) := by nlinarith
       have ht1 : (P : ℝ) / ((Fintype.card (Salt lam) : ℝ) * (Fintype.card (K lam) : ℝ)) ≤
-          ((q lam * (T lam + 2) : ℕ) : ℝ) / (2 : ℝ) ^ lam := by
+          (((lam + 2) * (q lam * (T lam + 2)) : ℕ) : ℝ) / (2 : ℝ) ^ lam := by
         rw [div_le_div_iff₀ (by positivity) (by positivity)]
-        exact (show (P : ℝ) * (2 : ℝ) ^ lam = ((q lam * (T lam + 2) : ℕ) : ℝ) *
-            (((S lam + (lam + 1) : ℕ) : ℝ) * (2 : ℝ) ^ lam) by
-          dsimp only [P]
-          push_cast
-          ring).trans_le (by gcongr)
+        exact_mod_cast (Nat.mul_le_mul_left (q lam * (T lam + 2)) hSK_nat).trans_eq' (by
+          dsimp [P]
+          ring) |>.trans_eq (by ring)
       have ht2 : ((q lam * T lam : ℕ) : ℝ) / (Fintype.card (K lam) : ℝ) ≤
-          ((q lam * T lam : ℕ) : ℝ) / (2 : ℝ) ^ lam := by
-        gcongr
-        exact_mod_cast hKn
+          ((q lam * T lam : ℕ) : ℝ) / (2 : ℝ) ^ lam :=
+        div_le_div_of_nonneg_left (Nat.cast_nonneg _) (by positivity) (by exact_mod_cast hKn)
       have ht3 : (q lam : ℝ) / (2 ^ len lam : ℝ) ≤ (q lam : ℝ) / (2 : ℝ) ^ lam :=
         div_le_div_of_nonneg_left (Nat.cast_nonneg _) (by positivity)
           (by exact_mod_cast Nat.pow_le_pow_right two_pos hLenn)
       rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
       refine hb.trans ?_
-      have hrhs : 2 * (((q lam * (T lam + 2) : ℕ) : ℝ) / (2 : ℝ) ^ lam +
+      have hrhs : 2 * ((((lam + 2) * (q lam * (T lam + 2)) : ℕ) : ℝ) / (2 : ℝ) ^ lam +
           ((q lam * T lam : ℕ) : ℝ) / (2 : ℝ) ^ lam + (q lam : ℝ) / (2 : ℝ) ^ lam) =
           (poly lam : ℝ) / (2 : ℝ) ^ lam := by
-        dsimp only [poly]
+        dsimp [poly]
         push_cast
         ring
-      nlinarith [show 0 ≤ (P : ℝ) / ((Fintype.card (Salt lam) : ℝ) * (Fintype.card (K lam) : ℝ)) +
-          ((q lam * T lam : ℕ) : ℝ) / (Fintype.card (K lam) : ℝ) + (q lam : ℝ) / (2 ^ len lam : ℝ)
-        by positivity]
+      have hnn : 0 ≤ (P : ℝ) / ((Fintype.card (Salt lam) : ℝ) * (Fintype.card (K lam) : ℝ)) +
+          ((q lam * T lam : ℕ) : ℝ) / (Fintype.card (K lam) : ℝ) +
+          (q lam : ℝ) / (2 ^ len lam : ℝ) := by positivity
+      nlinarith
   negligible eventually hle
 
 end Cslib.Crypto.AIROM

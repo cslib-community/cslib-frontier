@@ -65,9 +65,11 @@ register_result "airom-salted-ae-ind-cpa-cca" where
     Encrypt-then-MAC in CslibFrontier.Crypto.Models.AIROM.SaltedAE.IndCpa. Bridging blind \
     IND-CCA to blind IND$-CPA through saltedAE_blindIntCtxt_avg_le and bounding blind IND$-CPA by \
     the nonce-collision probability q.choose 2 / |N| yields concrete BF-ROM bounds \
-    (bfrom_saltedAE_indCpa_le, bfrom_saltedAE_indCca_le), AI-ROM lifts via \
-    airom_to_bfrom_distinguish_of_le (airom_saltedAE_indCpa_le, airom_saltedAE_indCca_le, for \
-    0 < slack), and asymptotic IND-CCA security (negligible_airom_saltedAE_indCca)."
+    P / (|Salt| * |K|) + (q + 1) * T / |K| + q.choose 2 / |N| (bfrom_saltedAE_indCpa_le) and \
+    P / (|Salt| * |K|) + (q + 1) * T / |K| + q / 2 ^ n + q.choose 2 / |N| \
+    (bfrom_saltedAE_indCca_le), AI-ROM lifts via airom_to_bfrom_distinguish_of_le \
+    (airom_saltedAE_indCpa_le, airom_saltedAE_indCca_le, for 0 < slack), and asymptotic IND-CCA \
+    security (negligible_airom_saltedAE_indCca)."
 
 register_result "airom-salted-ae-separation" where
   title := "Salted vs. unsalted AI-ROM separation for random-oracle Encrypt-then-MAC AE"
