@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
 public import CslibFrontier.Foundations.Data.BitString.Basic
+public import CslibFrontier.Probability.HashFamily
 
 /-!
 # Salted Random-Oracle GCM-Style Nonce-Based AEAD: Definitions and Query Bounds
@@ -25,16 +26,18 @@ domain-separated primitives under public salt `a` and secret key `k`:
 * `H (a, k, Sum.inr (false, iv))` derives the CTR encryption pad for nonce `iv`.
 * `H (a, k, Sum.inr (true, iv))` derives the one-time tag mask for nonce `iv`.
 
-Given an `epsilon`-AXU hash family `hash : BitString mLen -> AD x BitString mLen -> BitString mLen`,
+Given an `epsilon`-Δ-universal (`epsilon`-AXU) hash family
+`hash : BitString mLen -> AD x BitString mLen -> BitString mLen` satisfying
+`Cslib.Probability.IsDeltaUniversalHash (PMF.uniformOfFintype (BitString mLen)) hash ε`,
 encryption outputs `c = m + pad` and `tag = hash kh (ad, c) + mask` (bitwise XOR on
 `BitString mLen`). Decryption verifies `tag` before returning `some (c + pad)`.
 
 ## Main definitions
 
 * `Cslib.Crypto.AIROM.SaltedGCMInput`, `Cslib.Crypto.AIROM.SaltedGCMDomain`,
-  `Cslib.Crypto.AIROM.SaltedGCMCiphertext`, `Cslib.Crypto.AIROM.IsBitStringAXU`,
+  `Cslib.Crypto.AIROM.SaltedGCMCiphertext`,
   `Cslib.Crypto.AIROM.saltedGCMEnc`, `Cslib.Crypto.AIROM.saltedGCMDec`: GCM-style salted AEAD
-  scheme and AXU property.
+  scheme.
 * `Cslib.Crypto.AIROM.SaltedGCMQuery`, `Cslib.Crypto.AIROM.SaltedGCMReply`,
   `Cslib.Crypto.AIROM.SaltedGCMOnline`, `Cslib.Crypto.AIROM.SaltedGCMAdversary`,
   `Cslib.Crypto.AIROM.SaltedGCMCpaOnline`, `Cslib.Crypto.AIROM.SaltedGCMCpaAdversary`:
@@ -49,6 +52,7 @@ encryption outputs `c = m + pad` and `tag = hash kh (ad, c) + mask` (bitwise XOR
 
 ## Main results
 
+* `Cslib.Crypto.AIROM.bitFixingOracle_empty_toPMF`: a zero-budget bit-fixing oracle is uniform.
 * `Cslib.Crypto.AIROM.saltedGCM_dec_enc`: honest decryption always recovers the encrypted message.
 * `Cslib.Crypto.AIROM.isQueryBounded_saltedGCMIntCtxtExp`,
   `Cslib.Crypto.AIROM.isQueryBounded_saltedGCMCpaRealExp`,
@@ -82,15 +86,22 @@ public structure SaltedGCMCiphertext (N AD : Type) (mLen : ℕ) where
   tag : BitString mLen
   deriving DecidableEq
 
-/-- An `ε`-almost-XOR-universal (`ε`-AXU) hash family under a uniform key: for all distinct inputs
-`x ≠ y` and every difference `d`, at most an `ε`-fraction of keys satisfy
-`hash kh x + hash kh y = d`. -/
-@[expose] public def IsBitStringAXU {KH X : Type} {mLen : ℕ} [Fintype KH]
-    (hash : KH → X → BitString mLen) (ε : ℝ) : Prop :=
-  open scoped Classical in
-  ∀ x y : X, x ≠ y → ∀ d : BitString mLen,
-    ((Finset.univ.filter fun kh : KH => hash kh x + hash kh y = d).card : ℝ) /
-      (Fintype.card KH : ℝ) ≤ ε
+/-- A zero-budget bit-fixing oracle induces the uniform random oracle. -/
+public theorem bitFixingOracle_empty_toPMF {D R : Type} [Fintype D] [DecidableEq D]
+    [Fintype R] [Nonempty R] (O : BitFixingOracle D R 0) :
+    O.toPMF = uniformOracle D R := by
+  classical
+  have hfixed : O.fixed = ∅ := Finset.card_eq_zero.mp (Nat.eq_zero_of_le_zero O.card_le)
+  ext H
+  have h1 := O.toPMF_cylinder_toReal (J := Finset.univ) (by simp [hfixed]) H
+  have hset : {f : D → R | ∀ x ∈ Finset.univ, f x = H x} = {H} :=
+    Set.ext fun f => ⟨fun h => funext fun x => h x (Finset.mem_univ _),
+      fun h _ _ => congrFun h _⟩
+  rw [hset] at h1
+  have htoR : (O.toPMF H).toReal = (uniformOracle D R H).toReal := by
+    simpa [PMF.toOuterMeasure_apply, tsum_fintype, Finset.sum_eq_single H,
+      uniformOracle, PMF.uniformOfFintype_apply] using h1
+  exact (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp htoR
 
 /-- Salted GCM-style encryption with nonce `iv`, associated data `ad`, and message `m`. -/
 @[expose] public def saltedGCMEnc {Salt K N AD : Type} {mLen : ℕ}

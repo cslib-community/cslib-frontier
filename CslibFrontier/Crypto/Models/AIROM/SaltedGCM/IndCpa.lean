@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedGCM.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.FieldSimp
@@ -288,19 +289,6 @@ private theorem abs_cylinderAcc_blindCpa_sub_ideal_eq [Fintype N] [DecidableEq N
             simp only [Finset.mem_insert, Prod.mk.injEq, List.mem_cons, hinv]
             cases b <;> simp
 
-private theorem prob_eval_eq_of_toReal_eq {q1 q2 : ProbComp Bool} (h : Pr[q1] = Pr[q2]) :
-    ProbComp.eval q1 = ProbComp.eval q2 := by
-  have ht : ProbComp.eval q1 true = ProbComp.eval q2 true :=
-    (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp h
-  have hf : ProbComp.eval q1 false = ProbComp.eval q2 false := by
-    have h1 := (ProbComp.eval q1).tsum_coe
-    have h2 := (ProbComp.eval q2).tsum_coe
-    rw [tsum_bool] at h1 h2
-    exact (ENNReal.add_left_inj (PMF.apply_ne_top (ProbComp.eval q1) true)).mp
-      (ht ▸ h1.trans h2.symm)
-  ext b
-  cases b <;> assumption
-
 private theorem blindCpaRealLoop_eq_oracleLoop
     (hash : BitString mLen → AD × BitString mLen → BitString mLen)
     (H : SaltedGCMDomain Salt K N → BitString mLen) (a : Salt)
@@ -324,10 +312,13 @@ private theorem blindCpaRealLoop_eq_oracleLoop
       rcases p with ⟨iv, ad, m, st'⟩
       dsimp only
       split_ifs
-      · exact prob_eval_eq_of_toReal_eq (blindCpaRealLoop_eq_oracleLoop hash H a B f r' used _)
-      · exact prob_eval_eq_of_toReal_eq (by
-          simpa only [cpaCt, run_bind, run_query, pure_bind] using
-            blindCpaRealLoop_eq_oracleLoop hash H a B f r' (iv :: used) _)
+      · exact Probability.PMF.ext_bool
+          ((ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
+            (blindCpaRealLoop_eq_oracleLoop hash H a B f r' used _))
+      · exact Probability.PMF.ext_bool
+          ((ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp (by
+            simpa only [cpaCt, run_bind, run_query, pure_bind] using
+              blindCpaRealLoop_eq_oracleLoop hash H a B f r' (iv :: used) _))
 
 private theorem blindCpa_avg_eq_ideal [Fintype N] [DecidableEq N]
     (hash : BitString mLen → AD × BitString mLen → BitString mLen)
@@ -507,19 +498,8 @@ public theorem rom_saltedGCM_indCpa_le {Salt K N AD State : Type} {mLen q T : �
   classical
   let O0 : BitFixingOracle (SaltedGCMDomain Salt K N) (BitString mLen) 0 :=
     { fixed := ∅, card_le := le_rfl, vals := fun _ => 0 }
-  have hO0 : O0.toPMF = uniformOracle (SaltedGCMDomain Salt K N) (BitString mLen) := by
-    ext H
-    have h1 := O0.toPMF_cylinder_toReal (J := Finset.univ) (by simp [O0]) H
-    have hset : {f : SaltedGCMDomain Salt K N → BitString mLen |
-        ∀ x ∈ Finset.univ, f x = H x} = {H} :=
-      Set.ext fun f => ⟨fun h => funext fun x => h x (Finset.mem_univ _),
-        fun h _ _ => congrFun h _⟩
-    rw [hset] at h1
-    have htoR : (O0.toPMF H).toReal =
-        (uniformOracle (SaltedGCMDomain Salt K N) (BitString mLen) H).toReal := by
-      simpa [PMF.toOuterMeasure_apply, tsum_fintype, Finset.sum_eq_single H,
-        uniformOracle, PMF.uniformOfFintype_apply] using h1
-    exact (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp htoR
+  have hO0 : O0.toPMF = uniformOracle (SaltedGCMDomain Salt K N) (BitString mLen) :=
+    bitFixingOracle_empty_toPMF O0
   have hconst : ∀ H, A.preprocess H = fun _ => false := fun _ => funext fun i => i.elim0
   have hr : saltedGCMCpaRealGame hash q A =
       bfromGame O0 (saltedGCMCpaRealExp hash q) (A.online fun _ => false) := by

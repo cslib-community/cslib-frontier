@@ -25,23 +25,22 @@ register_result "airom-salted-gcm-int-ctxt" where
   ]
   corollaries := [
     Cslib.Crypto.AIROM.rom_saltedGCM_intCtxt_le,
-    Cslib.Crypto.AIROM.saltedGCM_dec_enc,
-    Cslib.Crypto.AIROM.isBitStringAXU_twoBlockGHash
+    Cslib.Crypto.AIROM.saltedGCM_dec_enc
   ]
   review := .recorded
   scope := "Library-original formulation and nonce-respecting ciphertext-integrity (INT-CTXT) \
-    proof for domain-separated, salted random-oracle CTR + epsilon-AXU hash AEAD (GCM-style) in \
-    CslibFrontier.Crypto.Models.AIROM.SaltedGCM.{Defs,GHash,IntCtxt}. A single salted random \
-    oracle H : Salt x K x (Unit + (Bool x N)) -> BitString mLen supplies the universal-hash key \
-    kh = H(a, k, inl ()), the CTR pad H(a, k, inr (false, iv)), and the tag mask \
-    H(a, k, inr (true, iv)) (saltedGCM_dec_enc). Averaging cylinderAcc over uniform kh while \
-    re-indexing enc replies by ciphertext tags yields the concrete BF-ROM bound \
-    P / (|Salt| * |K|) + q * T / |K| + q * max eps (1 / 2 ^ mLen) for all P, q, T : Nat \
-    (bfrom_saltedGCM_intCtxt_le), the AI-ROM bound for 1 <= P and all real slack \
+    proof for domain-separated, salted random-oracle CTR + delta-universal (AXU) hash AEAD \
+    (GCM-style) in CslibFrontier.Crypto.Models.AIROM.SaltedGCM.{Defs,IntCtxt}. A single salted \
+    random oracle H : Salt x K x (Unit + (Bool x N)) -> BitString mLen supplies the universal-hash \
+    key kh = H(a, k, inl ()), the CTR pad H(a, k, inr (false, iv)), and the tag mask \
+    H(a, k, inr (true, iv)) (saltedGCM_dec_enc). Parameterized directly over \
+    Cslib.Probability.IsDeltaUniversalHash (PMF.uniformOfFintype (BitString mLen)) hash eps, \
+    averaging cylinderAcc over uniform kh while re-indexing enc replies by ciphertext tags yields \
+    the concrete BF-ROM bound P / (|Salt| * |K|) + q * T / |K| + q * max eps (1 / 2 ^ mLen) for \
+    all P, q, T : Nat (bfrom_saltedGCM_intCtxt_le), the AI-ROM bound for 1 <= P and all real slack \
     (airom_saltedGCM_intCtxt_le), the pure-ROM S = 0 corollary without P or slack parameters \
     (rom_saltedGCM_intCtxt_le), and the asymptotic corollary negligible_airom_saltedGCM_intCtxt \
-    (without redundant salt- or nonce-size assumptions). GHash.lean instantiates this with \
-    twoBlockGHash over GaloisField 2 n (isBitStringAXU_twoBlockGHash)."
+    (without redundant salt- or nonce-size assumptions)."
 
 register_result "airom-salted-gcm-ind-cpa" where
   title := "BF-ROM and AI-ROM IND$-CPA security of salted random-oracle GCM-style AEAD"
@@ -81,7 +80,7 @@ register_result "airom-salted-gcm-separation" where
     preprocessing adversaries unsaltedGCMIntCtxtAdversary (q = 2) and unsaltedGCMCpaAdversary \
     (q = 1), which make zero online RO queries, break the unsalted Salt = Unit scheme whenever \
     mLen * 2 ^ mLen <= S (succProbability_unsaltedGCM_intCtxt_ge, \
-    advantage_unsaltedGCM_indCpa_ge), yielding salted_vs_unsalted_gcm_separation on \
-    twoBlockGHash 6 with K = BitString 6, N = BitString 3, AD = BitString 6, mLen = 6, S = 384, \
-    and T = 1 (>= 1/2 unsalted vs < 1/4 salted with Salt = BitString 30 for both INT-CTXT and \
-    IND$-CPA)."
+    advantage_unsaltedGCM_indCpa_ge), yielding salted_vs_unsalted_gcm_separation using \
+    ghashBits (BinaryField.equivBits (by decide : 6 != 0)) on two-block inputs with \
+    K = BitString 6, N = BitString 3, AD = BitString 6, mLen = 6, S = 384, and T = 1 (>= 1/2 \
+    unsalted vs < 1/4 salted with Salt = BitString 30 for both INT-CTXT and IND$-CPA)."

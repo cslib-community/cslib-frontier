@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedGCM.Defs
-public import CslibFrontier.Crypto.Models.AIROM.SaltedGCM.GHash
 public import CslibFrontier.Crypto.Models.AIROM.SaltedGCM.IntCtxt
 public import CslibFrontier.Crypto.Models.AIROM.SaltedGCM.IndCpa
+public import CslibFrontier.Crypto.Protocols.MAC.GHASH
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.LinarithCast
@@ -23,13 +23,14 @@ import Mathlib.Tactic.Positivity
 # Salted Random-Oracle GCM-Style AEAD in `BF-ROM` and `AI-ROM`
 
 This umbrella module re-exports the nonce-based, domain-separated, salted random-oracle CTR +
-almost-XOR-universal (`AXU`) hash AEAD scheme (GCM-style), the concrete two-block `GHASH` instance
-over `GaloisField 2 n`, and the `BF-ROM`, `AI-ROM`, and asymptotic `INT-CTXT` and `IND$-CPA`
-security bounds from `CslibFrontier.Crypto.Models.AIROM.SaltedGCM.{Defs,GHash,IntCtxt,IndCpa}`.
+Δ-universal (`AXU`) hash AEAD scheme (GCM-style) and the `BF-ROM`, `AI-ROM`, and asymptotic
+`INT-CTXT` and `IND$-CPA` security bounds from
+`CslibFrontier.Crypto.Models.AIROM.SaltedGCM.{Defs,IntCtxt,IndCpa}`.
 
 It also proves that salting is necessary against large preprocessing advice via zero-RO-query
 table-lookup adversaries breaking both `INT-CTXT` and `IND$-CPA` of the unsalted (`Salt = Unit`)
-scheme, together with a concrete `T = 1` separation witness on `twoBlockGHash 6` and non-vacuity
+scheme, together with a concrete `T = 1` separation witness instantiated directly on
+`Cslib.Crypto.ghashBits (Cslib.BinaryField.equivBits (by decide : 6 ≠ 0))` and non-vacuity
 witnesses including boundary cases (`P = 0, T = 0, q = 0`) and `T = 1`.
 
 ## Main definitions
@@ -44,9 +45,9 @@ witnesses including boundary cases (`P = 0, T = 0, q = 0`) and `T = 1`.
 * `Cslib.Crypto.AIROM.succProbability_unsaltedGCM_intCtxt_ge`: unsalted `INT-CTXT` table break.
 * `Cslib.Crypto.AIROM.advantage_unsaltedGCM_indCpa_ge`: unsalted `IND$-CPA` table break.
 * `Cslib.Crypto.AIROM.salted_vs_unsalted_gcm_separation`: concrete separation witness using
-  `twoBlockGHash 6` on `K = BitString 6`, `N = BitString 3`, `AD = BitString 6`, `mLen = 6`,
-  `S = 384`, `T = 1` (`>= 1/2` unsalted vs `< 1/4` salted with `Salt = BitString 30` for both
-  `INT-CTXT` and `IND$-CPA`).
+  `ghashBits (BinaryField.equivBits (by decide : 6 ≠ 0))` on `K = BitString 6`, `N = BitString 3`,
+  `AD = BitString 6`, `mLen = 6`, `S = 384`, `T = 1` (`>= 1/2` unsalted vs `< 1/4` salted with
+  `Salt = BitString 30` for both `INT-CTXT` and `IND$-CPA`).
 -/
 
 namespace Cslib.Crypto.AIROM
@@ -362,37 +363,50 @@ public theorem advantage_unsaltedGCM_indCpa_ge {K N AD : Type} {mLen S : ℕ}
   rw [Game.coe_advantage, hre, hie]
   exact (sub_le_sub_right (unsaltedGCM_avg_table_hit_ge hash iv0 ad0 0) _).trans (le_abs_self _)
 
-/-- **Salted vs. Unsalted GCM-Style Separation Witness.** Using `twoBlockGHash 6` on
-`K = BitString 6`, `N = BitString 3`, `AD = BitString 6`, `mLen = 6`, `S = 384`, and `T = 1`:
-unsalted (`Salt = Unit`) GCM-style AEAD is broken with `INT-CTXT` (`q = 2`) probability and
-`IND$-CPA` (`q = 1`) advantage at least `1 / 2`, whereas every `(384, 1)`-`AI-ROM` adversary
-against the salted scheme with `Salt = BitString 30` achieves both strictly below `1 / 4`. -/
+private theorem isDeltaUniversalHash_ghashBits_two6 :
+    IsDeltaUniversalHash (PMF.uniformOfFintype (BitString 6))
+      (fun kh (x : BitString 6 × BitString 6) =>
+        ghashBits (BinaryField.equivBits (by decide : 6 ≠ 0)) kh [x.1, x.2])
+      (1 / 32 : ℝ≥0) := by
+  have h := isDeltaUniversalHash_ghashBits (ℓ := 2)
+    (BinaryField.equivBits (by decide : 6 ≠ 0))
+    (fun x : BitString 6 × BitString 6 => [x.1, x.2])
+    (fun ⟨_, _⟩ ⟨_, _⟩ h => by simpa using h)
+    (fun _ _ _ => rfl) (fun _ => le_rfl)
+  exact h.mono (le_of_eq (by
+    rw [show (1 / 32 : ℝ≥0) = (2 : ℝ≥0) / (2 : ℝ≥0) ^ 6 by norm_num,
+      ENNReal.coe_div (by norm_num), ENNReal.coe_pow, ENNReal.coe_ofNat, Nat.cast_ofNat]))
+
+/-- **Salted vs. Unsalted GCM-Style Separation Witness.** Using
+`ghashBits (BinaryField.equivBits (by decide : 6 ≠ 0))` on two-block inputs with `K = BitString 6`,
+`N = BitString 3`, `AD = BitString 6`, `mLen = 6`, `S = 384`, and `T = 1`: unsalted (`Salt = Unit`)
+GCM-style AEAD is broken with `INT-CTXT` (`q = 2`) probability and `IND$-CPA` (`q = 1`) advantage at
+least `1 / 2`, whereas every `(384, 1)`-`AI-ROM` adversary against the salted scheme with
+`Salt = BitString 30` achieves both strictly below `1 / 4`. -/
 public theorem salted_vs_unsalted_gcm_separation :
+    let gh : BitString 6 → BitString 6 × BitString 6 → BitString 6 :=
+      fun kh x => ghashBits (BinaryField.equivBits (by decide : 6 ≠ 0)) kh [x.1, x.2]
     (∃ (hS : 6 * 2 ^ 6 ≤ 384),
-      (unsaltedGCMIntCtxtAdversary (K := BitString 6) (N := BitString 3)
-        (twoBlockGHash 6) 0 0 hS).IsQueryBounded 1 ∧
-      (unsaltedGCMCpaAdversary (K := BitString 6) (N := BitString 3)
-        (twoBlockGHash 6) 0 0 hS).IsQueryBounded 1 ∧
-      (1 / 2 : ℝ) ≤ (Game.succProbability (saltedGCMIntCtxtGame (Salt := Unit)
-        (twoBlockGHash 6) 2
-        (unsaltedGCMIntCtxtAdversary (K := BitString 6) (N := BitString 3)
-          (twoBlockGHash 6) 0 0 hS)) : ℝ) ∧
+      (unsaltedGCMIntCtxtAdversary (K := BitString 6) (N := BitString 3) gh 0 0 hS).IsQueryBounded
+        1 ∧
+      (unsaltedGCMCpaAdversary (K := BitString 6) (N := BitString 3) gh 0 0 hS).IsQueryBounded 1 ∧
+      (1 / 2 : ℝ) ≤ (Game.succProbability (saltedGCMIntCtxtGame (Salt := Unit) gh 2
+        (unsaltedGCMIntCtxtAdversary (K := BitString 6) (N := BitString 3) gh 0 0 hS)) : ℝ) ∧
       (1 / 2 : ℝ) ≤ (Game.advantage
-        (saltedGCMCpaRealGame (Salt := Unit) (twoBlockGHash 6) 1
-          (unsaltedGCMCpaAdversary (K := BitString 6) (N := BitString 3)
-            (twoBlockGHash 6) 0 0 hS))
+        (saltedGCMCpaRealGame (Salt := Unit) gh 1
+          (unsaltedGCMCpaAdversary (K := BitString 6) (N := BitString 3) gh 0 0 hS))
         (saltedGCMCpaIdealGame (Salt := Unit) 1
-          (unsaltedGCMCpaAdversary (K := BitString 6) (N := BitString 3)
-            (twoBlockGHash 6) 0 0 hS)) : ℝ)) ∧
+          (unsaltedGCMCpaAdversary (K := BitString 6) (N := BitString 3) gh 0 0 hS)) : ℝ)) ∧
     (∀ {State : Type}
       (A₁ : SaltedGCMAdversary (BitString 30) (BitString 6) (BitString 3) (BitString 6)
         State 6 384)
       (A₂ : SaltedGCMCpaAdversary (BitString 30) (BitString 6) (BitString 3) (BitString 6)
         State 6 384),
       A₁.IsQueryBounded 1 → A₂.IsQueryBounded 1 →
-      (Game.succProbability (saltedGCMIntCtxtGame (twoBlockGHash 6) 2 A₁) : ℝ) < 1 / 4 ∧
-      (Game.advantage (saltedGCMCpaRealGame (twoBlockGHash 6) 1 A₂)
+      (Game.succProbability (saltedGCMIntCtxtGame gh 2 A₁) : ℝ) < 1 / 4 ∧
+      (Game.advantage (saltedGCMCpaRealGame gh 1 A₂)
         (saltedGCMCpaIdealGame 1 A₂) : ℝ) < 1 / 4) := by
+  intro gh
   have hSalt : Fintype.card (BitString 30) = 2 ^ 30 := by rw [BitString.card]
   have hK : Fintype.card (BitString 6) = 64 := by norm_num [BitString.card]
   have h2pow : (2 : ℝ) ^ (-(8 : ℝ)) = 1 / 256 := by norm_num [Real.rpow_neg zero_le_two]
@@ -407,39 +421,39 @@ public theorem salted_vs_unsalted_gcm_separation :
   · have hS : 6 * 2 ^ 6 ≤ 384 := by norm_num
     refine ⟨hS,
       AIROMAdversary.isQueryBounded_of_forall fun σ c =>
-        ((unsaltedGCMIntCtxtAdversary_isQueryBounded (K := BitString 6) (twoBlockGHash 6)
-          0 0 hS).online_bounded σ c).mono (Nat.zero_le 1),
+        ((unsaltedGCMIntCtxtAdversary_isQueryBounded (K := BitString 6) gh 0 0 hS).online_bounded
+          σ c).mono (Nat.zero_le 1),
       AIROMAdversary.isQueryBounded_of_forall fun σ c =>
-        ((unsaltedGCMCpaAdversary_isQueryBounded (K := BitString 6) (twoBlockGHash 6)
-          0 0 hS).online_bounded σ c).mono (Nat.zero_le 1),
+        ((unsaltedGCMCpaAdversary_isQueryBounded (K := BitString 6) gh 0 0 hS).online_bounded
+          σ c).mono (Nat.zero_le 1),
       (by linarith [show (2 ^ 6 / 64 : ℝ) = 1 by norm_num] :
           (1 / 2 : ℝ) ≤ (2 ^ 6 / 64 : ℝ) * (1 - (1 - 1 / 2 ^ 6) ^ 64)).trans
         (by
           simpa only [hK, Nat.cast_ofNat, one_div] using
             succProbability_unsaltedGCM_intCtxt_ge (K := BitString 6) (N := BitString 3)
-              (mLen := 6) (by norm_num) (twoBlockGHash 6) 0 0 hS),
+              (mLen := 6) (by norm_num) gh 0 0 hS),
       (by linarith [show (2 ^ 6 / 64 : ℝ) = 1 by norm_num,
         show (1 / 2 ^ 6 : ℝ) = 1 / 64 by norm_num] :
           (1 / 2 : ℝ) ≤ (2 ^ 6 / 64 : ℝ) * (1 - (1 - 1 / 2 ^ 6) ^ 64) - 1 / 2 ^ 6).trans
         (by
           simpa only [hK, Nat.cast_ofNat, one_div] using
             advantage_unsaltedGCM_indCpa_ge (K := BitString 6) (N := BitString 3)
-              (mLen := 6) (twoBlockGHash 6) 0 0 hS)⟩
+              (mLen := 6) gh 0 0 hS)⟩
   · intro State A₁ A₂ hA₁ hA₂
     have h2_30 : (2 : ℝ) ^ 30 = 1024 ^ 3 := by norm_num
     constructor
-    · have hb := airom_saltedGCM_intCtxt_le (isBitStringAXU_twoBlockGHash 6)
+    · have hb := airom_saltedGCM_intCtxt_le isDeltaUniversalHash_ghashBits_two6
         (q := 2) (T := 1) (P := 3136) (slack := 8) A₁ hA₁ (by norm_num)
       have hexp : Real.exp (Real.log 2 * ((384 : ℝ) + 8) * ((2 * (1 + 3) : ℕ) : ℝ) / 3136) ≤ 2 :=
         (Real.exp_le_exp.mpr (le_of_eq (by ring_nf))).trans_eq (Real.exp_log two_pos)
       rw [hSalt, hK, h2pow,
-        show max ((2 : ℝ) / 2 ^ 6) (1 / (2 ^ 6 : ℝ)) = 1 / 32 by norm_num] at hb
+        show max ((1 / 32 : ℝ≥0) : ℝ) (1 / (2 ^ 6 : ℝ)) = 1 / 32 by norm_num] at hb
       have hmul := mul_le_mul_of_nonneg_right hexp
         (by positivity : 0 ≤ ((3136 : ℕ) : ℝ) / (((2 ^ 30 : ℕ) : ℝ) * ((64 : ℕ) : ℝ)) +
           ((2 * 1 : ℕ) : ℝ) / ((64 : ℕ) : ℝ) + ((2 : ℕ) : ℝ) * (1 / 32))
       norm_num [Nat.cast_pow, h2_30] at hb hmul ⊢
       linarith
-    · have hb := airom_saltedGCM_indCpa_le (twoBlockGHash 6)
+    · have hb := airom_saltedGCM_indCpa_le gh
         (q := 1) (T := 1) (P := 2 ^ 20) (slack := 8) A₂ hA₂ (by norm_num) (by norm_num)
       rw [hSalt, hK, h2pow] at hb
       have hmul := mul_le_mul_of_nonneg_left
@@ -455,83 +469,95 @@ public theorem salted_vs_unsalted_gcm_separation :
 /-! ### Non-vacuity witnesses (boundaries and `T = 1`) -/
 
 private example :
+    let gh : BitString 6 → BitString 6 × BitString 6 → BitString 6 :=
+      fun kh x => ghashBits (BinaryField.equivBits (by decide : 6 ≠ 0)) kh [x.1, x.2]
     let O0 : BitFixingOracle
         (SaltedGCMDomain (BitString 4) (BitString 4) (BitString 4)) (BitString 6) 0 :=
       { fixed := ∅, card_le := le_rfl, vals := fun _ => 0 }
     (Game.succProbability (bfromGame O0
-      (saltedGCMIntCtxtExp (State := Unit) (twoBlockGHash 6) 0) fun _ => pure (.inr false)) : ℝ) <
+      (saltedGCMIntCtxtExp (State := Unit) gh 0) fun _ => pure (.inr false)) : ℝ) <
       1 := by
-  intro O0
-  have hb := bfrom_saltedGCM_intCtxt_le (isBitStringAXU_twoBlockGHash 6)
+  intro gh O0
+  have hb := bfrom_saltedGCM_intCtxt_le isDeltaUniversalHash_ghashBits_two6
     (State := Unit) (q := 0) (T := 0) O0 (fun _ => pure (.inr false)) (fun _ => .pure _ 0)
   exact hb.trans_lt (by norm_num)
 
 private example :
+    let gh : BitString 6 → BitString 6 × BitString 6 → BitString 6 :=
+      fun kh x => ghashBits (BinaryField.equivBits (by decide : 6 ≠ 0)) kh [x.1, x.2]
     let O0 : BitFixingOracle
         (SaltedGCMDomain (BitString 4) (BitString 4) (BitString 4)) (BitString 6) 0 :=
       { fixed := ∅, card_le := le_rfl, vals := fun _ => 0 }
     (Game.advantage
-      (bfromGame O0 (saltedGCMCpaRealExp (State := Unit) (twoBlockGHash 6) 0)
+      (bfromGame O0 (saltedGCMCpaRealExp (State := Unit) gh 0)
         fun _ => pure (.inr true))
       (bfromGame O0 (saltedGCMCpaIdealExp (AD := BitString 6) (State := Unit) 0)
         fun _ => pure (.inr true)) : ℝ) <
       1 := by
-  intro O0
-  have hb := bfrom_saltedGCM_indCpa_le (twoBlockGHash 6)
+  intro gh O0
+  have hb := bfrom_saltedGCM_indCpa_le gh
     (State := Unit) (q := 0) (T := 0) O0 (fun _ => pure (.inr true)) (fun _ => .pure _ 0)
   exact hb.trans_lt (by norm_num)
 
 private example :
+    let gh : BitString 6 → BitString 6 × BitString 6 → BitString 6 :=
+      fun kh x => ghashBits (BinaryField.equivBits (by decide : 6 ≠ 0)) kh [x.1, x.2]
     let A0 : SaltedGCMAdversary (BitString 4) (BitString 4) (BitString 4) (BitString 6) Unit 6 0 :=
       { preprocess := fun _ => fun _ => false, online := fun _ _ => pure (.inr false) }
-    (Game.succProbability (saltedGCMIntCtxtGame (twoBlockGHash 6) 0 A0) : ℝ) < 1 := by
-  intro A0
-  have hb := rom_saltedGCM_intCtxt_le (isBitStringAXU_twoBlockGHash 6) (q := 0) (T := 0)
+    (Game.succProbability (saltedGCMIntCtxtGame gh 0 A0) : ℝ) < 1 := by
+  intro gh A0
+  have hb := rom_saltedGCM_intCtxt_le isDeltaUniversalHash_ghashBits_two6 (q := 0) (T := 0)
     A0 (AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0)
   exact hb.trans_lt (by norm_num)
 
 private example :
+    let gh : BitString 6 → BitString 6 × BitString 6 → BitString 6 :=
+      fun kh x => ghashBits (BinaryField.equivBits (by decide : 6 ≠ 0)) kh [x.1, x.2]
     let A0 : SaltedGCMCpaAdversary (BitString 4) (BitString 4) (BitString 4) (BitString 6)
         Unit 6 0 :=
       { preprocess := fun _ => fun _ => false, online := fun _ _ => pure (.inr true) }
-    (Game.advantage (saltedGCMCpaRealGame (twoBlockGHash 6) 0 A0)
+    (Game.advantage (saltedGCMCpaRealGame gh 0 A0)
       (saltedGCMCpaIdealGame 0 A0) : ℝ) < 1 := by
-  intro A0
-  have hb := rom_saltedGCM_indCpa_le (twoBlockGHash 6) (q := 0) (T := 0)
+  intro gh A0
+  have hb := rom_saltedGCM_indCpa_le gh (q := 0) (T := 0)
     A0 (AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0)
   exact hb.trans_lt (by norm_num)
 
 private example :
+    let gh : BitString 6 → BitString 6 × BitString 6 → BitString 6 :=
+      fun kh x => ghashBits (BinaryField.equivBits (by decide : 6 ≠ 0)) kh [x.1, x.2]
     let O : BitFixingOracle
         (SaltedGCMDomain (BitString 10) (BitString 4) (BitString 4)) (BitString 6) 2 :=
       { fixed := ∅, card_le := Nat.zero_le 2, vals := fun _ => 0 }
     let B : SaltedGCMOnline (BitString 10) (BitString 4) (BitString 4) (BitString 6) Unit 6 :=
       fun c => ProbOracleComp.query (c.1, 0, Sum.inl ()) >>= fun _ => pure (.inr false)
-    (Game.succProbability (bfromGame O (saltedGCMIntCtxtExp (twoBlockGHash 6) 1) B) : ℝ) < 1 := by
-  intro O B
+    (Game.succProbability (bfromGame O (saltedGCMIntCtxtExp gh 1) B) : ℝ) < 1 := by
+  intro gh O B
   have h10 : Fintype.card (BitString 10) = 1024 := by norm_num [BitString.card]
   have h4 : Fintype.card (BitString 4) = 16 := by norm_num [BitString.card]
   have hB : ∀ c, (B c).IsQueryBounded 1 := fun c =>
     (IsQueryBounded.query (c.1, 0, Sum.inl ())).bind fun _ => .pure _ 0
-  have hb := bfrom_saltedGCM_intCtxt_le (isBitStringAXU_twoBlockGHash 6) O B hB (q := 1)
+  have hb := bfrom_saltedGCM_intCtxt_le isDeltaUniversalHash_ghashBits_two6 O B hB (q := 1)
   rw [h10, h4] at hb
   exact hb.trans_lt (by norm_num)
 
 private example :
+    let gh : BitString 6 → BitString 6 × BitString 6 → BitString 6 :=
+      fun kh x => ghashBits (BinaryField.equivBits (by decide : 6 ≠ 0)) kh [x.1, x.2]
     let A : SaltedGCMCpaAdversary (BitString 10) (BitString 4) (BitString 4) (BitString 6)
         Unit 6 1 :=
       { preprocess := fun _ => 0
         online := fun _ c =>
           ProbOracleComp.query (c.1, 0, Sum.inl ()) >>= fun _ => pure (.inr true) }
-    (Game.advantage (saltedGCMCpaRealGame (twoBlockGHash 6) 1 A)
+    (Game.advantage (saltedGCMCpaRealGame gh 1 A)
       (saltedGCMCpaIdealGame 1 A) : ℝ) < 1 := by
-  intro A
+  intro gh A
   have h10 : Fintype.card (BitString 10) = 1024 := by norm_num [BitString.card]
   have h4 : Fintype.card (BitString 4) = 16 := by norm_num [BitString.card]
   have hlog2 : Real.log 2 ≤ 1 := (Real.log_le_sub_one_of_pos two_pos).trans_eq (by norm_num)
   have hA : A.IsQueryBounded 1 := AIROMAdversary.isQueryBounded_of_forall fun _ c =>
     (IsQueryBounded.query (c.1, 0, Sum.inl ())).bind fun _ => .pure _ 0
-  have hb := airom_saltedGCM_indCpa_le (twoBlockGHash 6) (P := 1000) (q := 1) (T := 1)
+  have hb := airom_saltedGCM_indCpa_le gh (P := 1000) (q := 1) (T := 1)
     (slack := 4) A hA (by norm_num) (by norm_num)
   rw [h10, h4] at hb
   have hterm : 2 * Real.log 2 * ((1 : ℝ) + 4) * (((1 + 1) * (1 + 3) : ℕ) : ℝ) / 1000 ≤

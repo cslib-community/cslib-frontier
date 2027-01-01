@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedGCM.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.FieldSimp
@@ -311,14 +312,15 @@ private theorem zero_le_max_inv_pow (ε : ℝ) (mLen : ℕ) :
   le_trans (by positivity) (le_max_right _ _)
 
 private theorem avgCyl_dec_head_le [Fintype N] [DecidableEq N]
-    (hash : BitString mLen → AD × BitString mLen → BitString mLen) {ε : ℝ}
-    (hAXU : IsBitStringAXU hash ε) (log : List (SaltedGCMCiphertext N AD mLen))
+    (hash : BitString mLen → AD × BitString mLen → BitString mLen) {ε : ℝ≥0}
+    (hAXU : IsDeltaUniversalHash (PMF.uniformOfFintype (BitString mLen)) hash ε)
+    (log : List (SaltedGCMCiphertext N AD mLen))
     (ct : SaltedGCMCiphertext N AD mLen) :
     open scoped Classical in
     avgCyl hash log (fun kh =>
       ProbOracleComp.query ct.nonce >>= fun mask =>
         pure (decide (ct ∉ log ∧ ct.tag = hash kh (ct.ad, ct.body) + mask))) ≤
-      max ε (1 / (2 ^ mLen : ℝ)) *
+      max (ε : ℝ) (1 / (2 ^ mLen : ℝ)) *
         (1 / (2 ^ mLen : ℝ) ^ (log.map SaltedGCMCiphertext.nonce).toFinset.card) := by
   classical
   set J := (log.map SaltedGCMCiphertext.nonce).toFinset
@@ -355,7 +357,11 @@ private theorem avgCyl_dec_head_le [Fintype N] [DecidableEq N]
         refine mul_le_mul_of_nonneg_right ?_ (by positivity)
         by_cases hpair : (ct.ad, ct.body) = (e'.ad, e'.body)
         · simp [hpair]
-        · simpa [hpair] using (hAXU _ _ hpair (ct.tag + e'.tag)).trans (le_max_left _ _)
+        · have hneg (v : BitString mLen) : -v = v :=
+            neg_eq_iff_add_eq_zero.mpr (BitString.add_self v)
+          have hb := ENNReal.toReal_mono ENNReal.coe_ne_top (hAXU _ _ hpair (ct.tag + e'.tag))
+          rw [Probability.PMF.toOuterMeasure_uniformOfFintype_toReal, ENNReal.coe_toReal] at hb
+          simpa [hpair, sub_eq_add_neg, hneg] using hb.trans (le_max_left _ _)
   · refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum (g := fun _ =>
         (1 / (2 ^ mLen : ℝ)) * (1 / (2 ^ mLen : ℝ) ^ J.card)) fun kh _ => le_of_eq ?_)
       (by positivity)).trans ?_
@@ -417,14 +423,14 @@ private theorem avgCyl_enc_fresh_eq [Fintype N] [DecidableEq N]
   by_cases hx : x = iv <;> simp [zKey, hx, Ne.symm, add_comm]
 
 private theorem avgCyl_blindTagLoop_le [Fintype N] [DecidableEq N]
-    (hash : BitString mLen → AD × BitString mLen → BitString mLen) {ε : ℝ}
-    (hAXU : IsBitStringAXU hash ε)
+    (hash : BitString mLen → AD × BitString mLen → BitString mLen) {ε : ℝ≥0}
+    (hAXU : IsDeltaUniversalHash (PMF.uniformOfFintype (BitString mLen)) hash ε)
     (H : SaltedGCMDomain Salt K N → BitString mLen) (fEnc : N → BitString mLen)
     (a : Salt) (B : SaltedGCMOnline Salt K N AD State mLen) :
     ∀ (r : ℕ) (log : List (SaltedGCMCiphertext N AD mLen))
       (st : Option (State × SaltedGCMReply N AD mLen)),
       avgCyl hash log (fun kh => blindTagLoop hash H fEnc kh a B r log st) ≤
-        ((r : ℝ) * max ε (1 / (2 ^ mLen : ℝ))) *
+        ((r : ℝ) * max (ε : ℝ) (1 / (2 ^ mLen : ℝ))) *
           (1 / (2 ^ mLen : ℝ) ^ (log.map SaltedGCMCiphertext.nonce).toFinset.card)
   | 0, _, _ => by simp [avgCyl, blindTagLoop, cylinderAcc_pure_false]
   | r' + 1, log, st => by
@@ -450,9 +456,10 @@ private theorem avgCyl_blindTagLoop_le [Fintype N] [DecidableEq N]
           convert cylinderAcc_or_le _ _ _ _ _) ENNReal.toReal_nonneg).trans_eq (mul_add ..)
       | enc iv ad m st' =>
         set J := (log.map SaltedGCMCiphertext.nonce).toFinset
-        have hle : ((r' : ℝ) * max ε (1 / (2 ^ mLen : ℝ))) * (1 / (2 ^ mLen : ℝ) ^ J.card) ≤ _ :=
+        have hle : ((r' : ℝ) * max (ε : ℝ) (1 / (2 ^ mLen : ℝ))) * (1 / (2 ^ mLen : ℝ) ^ J.card) ≤
+            _ :=
           mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right
-            (Nat.cast_le.mpr (Nat.le_succ r')) (zero_le_max_inv_pow ε mLen)) (by positivity)
+            (Nat.cast_le.mpr (Nat.le_succ r')) (zero_le_max_inv_pow (ε : ℝ) mLen)) (by positivity)
         dsimp only [blindTagStep]
         split_ifs with hmem
         · exact (avgCyl_blindTagLoop_le hash hAXU H fEnc a B r' log _).trans hle
@@ -467,13 +474,14 @@ private theorem avgCyl_blindTagLoop_le [Fintype N] [DecidableEq N]
           exact (le_of_eq (by field_simp [pow_ne_zero mLen (two_ne_zero (α := ℝ))])).trans hle
 
 private theorem saltedGCM_blindIntCtxt_avg_le [Fintype N] [DecidableEq N]
-    (hash : BitString mLen → AD × BitString mLen → BitString mLen) {ε : ℝ}
-    (hAXU : IsBitStringAXU hash ε) (H : SaltedGCMDomain Salt K N → BitString mLen) (a : Salt)
+    (hash : BitString mLen → AD × BitString mLen → BitString mLen) {ε : ℝ≥0}
+    (hAXU : IsDeltaUniversalHash (PMF.uniformOfFintype (BitString mLen)) hash ε)
+    (H : SaltedGCMDomain Salt K N → BitString mLen) (a : Salt)
     (B : SaltedGCMOnline Salt K N AD State mLen) (q : ℕ) :
     ∑ f : SaltedGCMInput N → BitString mLen,
       (uniformOracle (SaltedGCMInput N) (BitString mLen) f).toReal *
         Pr[blindIntCtxtRawLoop hash H f a B q [] none false] ≤
-      (q : ℝ) * max ε (1 / (2 ^ mLen : ℝ)) := by
+      (q : ℝ) * max (ε : ℝ) (1 / (2 ^ mLen : ℝ)) := by
   classical
   let e3 : (Bool × N → BitString mLen) ≃ (N → BitString mLen) × (N → BitString mLen) :=
     { toFun := fun g => (fun iv => g (false, iv), fun iv => g (true, iv))
@@ -533,14 +541,14 @@ public theorem bfrom_saltedGCM_intCtxt_le {Salt K N AD State : Type} {mLen P q T
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [Fintype K] [Nonempty K] [DecidableEq K]
     [Fintype N] [DecidableEq N]
-    {hash : BitString mLen → AD × BitString mLen → BitString mLen} {ε : ℝ}
-    (hAXU : IsBitStringAXU hash ε)
+    {hash : BitString mLen → AD × BitString mLen → BitString mLen} {ε : ℝ≥0}
+    (hAXU : IsDeltaUniversalHash (PMF.uniformOfFintype (BitString mLen)) hash ε)
     (O : BitFixingOracle (SaltedGCMDomain Salt K N) (BitString mLen) P)
     (B : SaltedGCMOnline Salt K N AD State mLen) (hB : ∀ c, (B c).IsQueryBounded T) :
     (Game.succProbability (bfromGame O (saltedGCMIntCtxtExp hash q) B) : ℝ) ≤
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) +
         ((q * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
-        (q : ℝ) * max ε (1 / (2 ^ mLen : ℝ)) := by
+        (q : ℝ) * max (ε : ℝ) (1 / (2 ^ mLen : ℝ)) := by
   let : Fintype (SaltedGCMDomain Salt K N → BitString mLen) := Pi.instFintype
   have hsplit : (Game.succProbability (bfromGame O (saltedGCMIntCtxtExp hash q) B) : ℝ) =
       (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ k : K,
@@ -572,15 +580,15 @@ public theorem bfrom_saltedGCM_intCtxt_le {Salt K N AD State : Type} {mLen P q T
 `slack`. -/
 public theorem airom_saltedGCM_intCtxt_le {Salt K N AD State : Type} {mLen S q T P : ℕ}
     [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K] [Fintype N]
-    {hash : BitString mLen → AD × BitString mLen → BitString mLen} {ε : ℝ}
-    (hAXU : IsBitStringAXU hash ε)
+    {hash : BitString mLen → AD × BitString mLen → BitString mLen} {ε : ℝ≥0}
+    (hAXU : IsDeltaUniversalHash (PMF.uniformOfFintype (BitString mLen)) hash ε)
     (A : SaltedGCMAdversary Salt K N AD State mLen S)
     (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack : ℝ} :
     (Game.succProbability (saltedGCMIntCtxtGame hash q A) : ℝ) ≤
       Real.exp (Real.log 2 * ((S : ℝ) + slack) * ((q * (T + 3) : ℕ) : ℝ) / (P : ℝ)) *
           ((P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) +
             ((q * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
-            (q : ℝ) * max ε (1 / (2 ^ mLen : ℝ))) +
+            (q : ℝ) * max (ε : ℝ) (1 / (2 ^ mLen : ℝ))) +
         (2 : ℝ) ^ (-slack) := by
   classical
   by_cases hslack : 0 < slack
@@ -588,7 +596,7 @@ public theorem airom_saltedGCM_intCtxt_le {Salt K N AD State : Type} {mLen S q T
       (fun _ hB => isQueryBounded_saltedGCMIntCtxtExp hash hB) A hA hP hslack fun O σ => by
         simpa only [Game.coe_succProbability] using
           bfrom_saltedGCM_intCtxt_le hAXU O (A.online σ) (hA.online_bounded σ)
-  · have hmax := zero_le_max_inv_pow ε mLen
+  · have hmax := zero_le_max_inv_pow (ε : ℝ) mLen
     have h1 : (Game.succProbability (saltedGCMIntCtxtGame hash q A) : ℝ) ≤ 1 :=
       NNReal.coe_le_one.mpr (Game.succProbability_le_one _)
     have h2 : (1 : ℝ) ≤ (2 : ℝ) ^ (-slack) :=
@@ -596,34 +604,23 @@ public theorem airom_saltedGCM_intCtxt_le {Salt K N AD State : Type} {mLen S q T
     linarith [show 0 ≤ Real.exp (Real.log 2 * ((S : ℝ) + slack) * ((q * (T + 3) : ℕ) : ℝ) /
         (P : ℝ)) * ((P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) +
           ((q * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
-          (q : ℝ) * max ε (1 / (2 ^ mLen : ℝ))) by positivity]
+          (q : ℝ) * max (ε : ℝ) (1 / (2 ^ mLen : ℝ))) by positivity]
 
 /-- **Pure-ROM Salted GCM-Style `INT-CTXT` Bound.** Specialized to `S = 0` with no `P` or `slack`
 parameters. -/
 public theorem rom_saltedGCM_intCtxt_le {Salt K N AD State : Type} {mLen q T : ℕ}
     [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K] [Fintype N]
-    {hash : BitString mLen → AD × BitString mLen → BitString mLen} {ε : ℝ}
-    (hAXU : IsBitStringAXU hash ε)
+    {hash : BitString mLen → AD × BitString mLen → BitString mLen} {ε : ℝ≥0}
+    (hAXU : IsDeltaUniversalHash (PMF.uniformOfFintype (BitString mLen)) hash ε)
     (A : SaltedGCMAdversary Salt K N AD State mLen 0)
     (hA : A.IsQueryBounded T) :
     (Game.succProbability (saltedGCMIntCtxtGame hash q A) : ℝ) ≤
-      ((q * T : ℕ) : ℝ) / (Fintype.card K : ℝ) + (q : ℝ) * max ε (1 / (2 ^ mLen : ℝ)) := by
+      ((q * T : ℕ) : ℝ) / (Fintype.card K : ℝ) + (q : ℝ) * max (ε : ℝ) (1 / (2 ^ mLen : ℝ)) := by
   classical
   let O0 : BitFixingOracle (SaltedGCMDomain Salt K N) (BitString mLen) 0 :=
     { fixed := ∅, card_le := le_rfl, vals := fun _ => 0 }
-  have hO0 : O0.toPMF = uniformOracle (SaltedGCMDomain Salt K N) (BitString mLen) := by
-    ext H
-    have h1 := O0.toPMF_cylinder_toReal (J := Finset.univ) (by simp [O0]) H
-    have hset : {f : SaltedGCMDomain Salt K N → BitString mLen |
-        ∀ x ∈ Finset.univ, f x = H x} = {H} :=
-      Set.ext fun f => ⟨fun h => funext fun x => h x (Finset.mem_univ _),
-        fun h _ _ => congrFun h _⟩
-    rw [hset] at h1
-    have htoR : (O0.toPMF H).toReal =
-        (uniformOracle (SaltedGCMDomain Salt K N) (BitString mLen) H).toReal := by
-      simpa [PMF.toOuterMeasure_apply, tsum_fintype, Finset.sum_eq_single H,
-        uniformOracle, PMF.uniformOfFintype_apply] using h1
-    exact (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp htoR
+  have hO0 : O0.toPMF = uniformOracle (SaltedGCMDomain Salt K N) (BitString mLen) :=
+    bitFixingOracle_empty_toPMF O0
   have hgame : saltedGCMIntCtxtGame hash q A =
       bfromGame O0 (saltedGCMIntCtxtExp hash q) (A.online fun _ => false) := by
     unfold saltedGCMIntCtxtGame airomGame bfromGame
@@ -647,7 +644,8 @@ public theorem negligible_airom_saltedGCM_intCtxt
     (hK : ∀ᶠ lam in Filter.atTop, 2 ^ lam ≤ Fintype.card (K lam))
     (hLen : ∀ᶠ lam in Filter.atTop, lam ≤ len lam)
     (hε : Negligible ε)
-    (hAXU : ∀ᶠ lam in Filter.atTop, IsBitStringAXU (hash lam) (ε lam : ℝ))
+    (hAXU : ∀ᶠ lam in Filter.atTop,
+      IsDeltaUniversalHash (PMF.uniformOfFintype (BitString (len lam))) (hash lam) (ε lam))
     (A : ∀ lam, SaltedGCMAdversary (Salt lam) (K lam) (N lam) (AD lam) (State lam)
       (len lam) (S lam))
     (hA : ∀ᶠ lam in Filter.atTop, (A lam).IsQueryBounded (T lam)) :
