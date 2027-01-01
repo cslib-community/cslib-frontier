@@ -278,10 +278,12 @@ namespace Turing.G3TapeWindow
 
 open Cslib.Turing
 
+/-- Read slot `j` of the radius-`r` window centered at the work-tape head. -/
 @[expose] public def capture {α : Type*} (tape : BiTape α) (r : ℕ) (j : Fin (2 * r + 1)) :
     Option α :=
   tape.read ((j.val : ℤ) - r)
 
+/-- Convert a head-relative offset to a window slot, if the offset is inside the window. -/
 @[expose] public def offsetSlot (r : ℕ) (z : ℤ) : Option (Fin (2 * r + 1)) :=
   if h : -(r : ℤ) ≤ z ∧ z ≤ (r : ℤ) then
     some ⟨((r : ℤ) + z).toNat, by omega⟩
@@ -327,6 +329,7 @@ private def afterWrite {α : Type*} (cells : ℤ → Option α)
     (write : Option (Option α)) (z : ℤ) : Option α :=
   write.elim (cells z) (fun symbol => if z = 0 then symbol else cells z)
 
+/-- A work-cell value supplied by a constant symbol or copied from the old tape window. -/
 public inductive WorkCellSource (α : Type*) (r : ℕ)
   | constant (symbol : Option α)
   | copy (slot : Fin (2 * r + 1))
@@ -337,6 +340,7 @@ private def WorkCellSource.eval {α : Type*} {r : ℕ}
   | .constant symbol => symbol
   | .copy i => cells i
 
+/-- Select the source of the cell at offset `z` after writing at the old head. -/
 @[expose] public def workCellSource {α : Type*} (r : ℕ) (write : Option (Option α)) (z : ℤ) :
     WorkCellSource α r :=
   let old := (offsetSlot r z).elim (.constant none) .copy

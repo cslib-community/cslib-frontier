@@ -430,6 +430,7 @@ private theorem illDNF_eq_flatMap_template (second : Bool) (n : ℕ) :
   intro i _
   exact relabel_illAt_eq_template second i
 
+/-- Emit the chosen owner's clock-loss DNF using numbered variables and indexed term templates. -/
 public def emitClock (second : Bool) : ℕ → DNF ℕ :=
   emitDNF (· + 3) (termCount second) (termSize second) (literalName second) (literalPolarity second)
 
@@ -625,9 +626,11 @@ private theorem split3_eq_range {V : Type*} (fresh : ℕ → V) (c : Clause V) :
     rw [← List.getElem?_eq_getElem hi, getElem?_split3 _ _ _ _ hb,
       List.getElem_map, List.getElem_range]
 
+/-- Read the unsplit clause at index `q`, defaulting to the empty clause outside the formula. -/
 @[expose] public def rawAt {V : Type*} (φ : CNF V) (q : ℕ) : Clause V :=
   φ.getD q []
 
+/-- Emit the 3-CNF clauses for one input clause, naming fresh variables by clause and slot. -/
 public def splitAt {V : Type*} (φ : CNF V) (q : ℕ) : List (Clause (V ⊕ (ℕ × ℕ))) :=
   let c := rawAt φ q
   (List.range (max 1 (c.length - 2))).map
@@ -685,6 +688,7 @@ private theorem guardName_logSpace {α : Type} {enc : α ↪ List Bool} (second 
   · exact blockName_logSpace hp (hm.unaryAdd (.const 1)) hl (.const false)
   · exact blockName_logSpace hp (htwo.unaryAdd (.const 3)) hl (.const true)
 
+/-- Emit the numbered frontier test at the end of the selected owner's write block. -/
 public def guardTerms (second : Bool) (m : ℕ) : DNF ℕ :=
   (frontierRows false).map (templateTerm (guardName second m))
 
