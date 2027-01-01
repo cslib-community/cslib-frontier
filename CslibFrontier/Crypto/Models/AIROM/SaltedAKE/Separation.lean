@@ -23,7 +23,7 @@ first bit of `H((), ctx, CDH(pkA, Y), CDH(X, pkB), CDH(X, Y))` indexed by the pu
 (requiring no `Function.Injective` hypothesis on `k |-> k smul g`). It achieves exact session-key
 advantage `1 / 2`.
 
-Combined with `airom_saltedAKE_le` at `T = 0`, this yields the concrete separation witness
+Combined with `airom_saltedAKE_le_of_cdh_le` at `T = 0`, this yields the concrete separation witness
 `salted_vs_unsalted_ake_separation` at `q = 3`, `G = ZMod 3`, `g = 1`, one-bit keys, `S = 81`,
 `T = 0`, and `Salt = BitString 10`: `1 / 2` unsalted versus `< 1 / 4` salted. Closed `T = 1`
 non-vacuity witnesses (`< 1`) cover the `BF-ROM`, `AI-ROM`, and pure-ROM bounds.
@@ -70,7 +70,7 @@ private theorem cdhOf_smul {q : ℕ} [Module (ZMod q) G] (g : G) (u v : ZMod q) 
 private noncomputable def keyBit (q : ℕ) [Module (ZMod q) G] {kLen : ℕ} (g : G) (idA idB : Pid)
     (H : SaltedAKEDomain Unit Pid G → BitString (kLen + 1)) : G × G × G × G → Bool
   | (pkA, pkB, X, Y) =>
-    H ((), (idA, idB, pkA, pkB, X, Y), cdhOf q g pkA Y, cdhOf q g X pkB, cdhOf q g X Y) 0
+    H ((), ⟨idA, idB, pkA, pkB, X, Y⟩, cdhOf q g pkA Y, cdhOf q g X pkB, cdhOf q g X Y) 0
 
 private noncomputable def tableAdvice [Fintype G] (q : ℕ) [Module (ZMod q) G] {kLen S : ℕ}
     (g : G) (idA idB : Pid) (H : SaltedAKEDomain Unit Pid G → BitString (kLen + 1)) :
@@ -87,8 +87,8 @@ public noncomputable def unsaltedAKETableAdversary [Fintype G] (q : ℕ) [Module
     {kLen S : ℕ} (g : G) (idA idB : Pid) (hS : Fintype.card (G × G × G × G) ≤ S) :
     SaltedAKEAdversary Unit Pid G q (kLen + 1) S where
   preprocess H := tableAdvice q g idA idB H
-  online σ := fun ((_, (_, _, pkA, pkB, X, Y), _), K) =>
-    let idx := Fintype.equivFin (G × G × G × G) (pkA, pkB, X, Y)
+  online σ := fun ((_, ctx, _), K) =>
+    let idx := Fintype.equivFin (G × G × G × G) (ctx.pkA, ctx.pkB, ctx.X, ctx.Y)
     pure (K 0 == σ ⟨idx.val, lt_of_lt_of_le idx.isLt hS⟩)
 
 /-- `unsaltedAKETableAdversary` makes zero online random-oracle queries. -/
@@ -203,7 +203,7 @@ public theorem salted_vs_unsalted_ake_separation (rev : AKEReveal) :
     simp [Fintype.card_prod, ZMod.card]
   refine ⟨⟨hS, isQueryBounded_unsaltedAKETableAdversary _ _ _ _ hS,
     advantage_unsaltedAKETableAdversary_eq _ rev _ _ hS⟩, fun A hA => ?_⟩
-  have h := airom_saltedAKE_le (1 : ZMod 3) (injective_smul_one_zmod 3) rev () () A hA
+  have h := airom_saltedAKE_le_of_cdh_le (1 : ZMod 3) (injective_smul_one_zmod 3) rev () () A hA
     (P := 2048) (by norm_num) (slack := 4) (by norm_num) (ε := 1) fun _ _ =>
       NNReal.coe_le_one.mpr (Game.succProbability_le_one _)
   have hSalt : Fintype.card (BitString 10) = 2 ^ 10 := by simp [BitString]
@@ -293,7 +293,7 @@ private theorem succ_cdh_const_one {Salt : Type} [Fintype Salt] [Nonempty Salt] 
 
 private example (rev : AKEReveal) :
     let O : BitFixingOracle (SaltedAKEDomain (BitString 4) Unit (ZMod 2)) (BitString 2) 4 :=
-      { fixed := {(fun _ => false, ((), (), 0, 0, 0, 0), 0, 0, 0)}, card_le := by simp,
+      { fixed := {(fun _ => false, ⟨(), (), 0, 0, 0, 0⟩, 0, 0, 0)}, card_le := by simp,
         vals := fun _ _ => false }
     (Game.advantage (bfromGame O (saltedAKERealExp 2 (1 : ZMod 2) rev () ()) probeB)
       (bfromGame O (saltedAKERandExp 2 (1 : ZMod 2) rev () ()) probeB) : ℝ) < 1 := by
@@ -313,7 +313,7 @@ private example (rev : AKEReveal) :
     (Game.advantage (saltedAKERealGame 2 (1 : ZMod 2) rev () () A)
       (saltedAKERandGame 2 (1 : ZMod 2) rev () () A) : ℝ) < 1 := by
   intro A
-  have hbd := airom_saltedAKE_le (1 : ZMod 2) (injective_smul_one_zmod 2) rev () () A
+  have hbd := airom_saltedAKE_le_of_cdh_le (1 : ZMod 2) (injective_smul_one_zmod 2) rev () () A
     (AIROMAdversary.isQueryBounded_of_forall fun _ c => isQueryBounded_probeB c) (P := 1024)
     (by norm_num) (slack := 4) (by norm_num) (ε := 1 / 4) fun O _ =>
       (succ_cdh_const_one O.toPMF _ fun c H =>
@@ -335,10 +335,10 @@ private example (rev : AKEReveal) :
     (Game.advantage (saltedAKERealGame 2 (1 : ZMod 2) rev () () A)
       (saltedAKERandGame 2 (1 : ZMod 2) rev () () A) : ℝ) < 1 := by
   intro A
-  have hbd := rom_saltedAKE_le (1 : ZMod 2) (injective_smul_one_zmod 2) rev () () A
+  have hbd := rom_saltedAKE_le (1 : ZMod 2) rev () () A
     (AIROMAdversary.isQueryBounded_of_forall fun _ c => isQueryBounded_probeB c)
-    (ε := 1 / 4)
-    (succ_cdh_const_one _ _ fun c H => eval_akeToCDH_probeB rev c H).le
+  rw [saltedAKEExtractCDHExperiment,
+    succ_cdh_const_one _ _ fun c H => eval_akeToCDH_probeB rev c H] at hbd
   refine hbd.trans_lt ?_
   norm_num
 

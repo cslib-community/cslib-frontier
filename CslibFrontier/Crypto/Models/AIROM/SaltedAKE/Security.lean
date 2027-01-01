@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedAKE.Defs
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Mixture
+import CslibFrontier.Crypto.Models.AIROM.Transport
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.DensityBounds
@@ -40,10 +41,11 @@ reduction `akeToCDH g rev idA idB T (A.online sigma)` for a computationally unbo
 ## Main results
 
 * `Cslib.Crypto.AIROM.SaltedAKE.bfrom_saltedAKE_le`: concrete `(P, T)`-`BF-ROM` bound.
-* `Cslib.Crypto.AIROM.SaltedAKE.airom_saltedAKE_le_exp`,
-  `Cslib.Crypto.AIROM.SaltedAKE.airom_saltedAKE_le`: concrete `(S, T)`-`AI-ROM` reduction steps
-  (exponential and linear presampling forms) for `1 <= P` and `0 < slack`.
-* `Cslib.Crypto.AIROM.SaltedAKE.rom_saltedAKE_le`: zero-advice (`S = 0`) pure-ROM bound `T * eps`.
+* `Cslib.Crypto.AIROM.SaltedAKE.airom_saltedAKE_le_exp_of_cdh_le`,
+  `Cslib.Crypto.AIROM.SaltedAKE.airom_saltedAKE_le_of_cdh_le`: concrete `(S, T)`-`AI-ROM` reduction
+  steps (exponential and linear presampling forms) for `1 <= P` and `0 < slack`.
+* `Cslib.Crypto.AIROM.SaltedAKE.rom_saltedAKE_le`: zero-advice (`S = 0`) pure-ROM bound
+  `T * Pr[CDH on akeToCDH]`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedAKE
@@ -63,19 +65,6 @@ private abbrev queryTrace (Salt Pid G : Type) (kLen : ℕ) :=
     (fun d _ => [d])
 
 omit [AddCommGroup G] in
-private theorem eval_run_trace {α : Type} (H : SaltedAKEDomain Salt Pid G → BitString kLen)
-    (p : ProbOracleComp (fun _ : SaltedAKEDomain Salt Pid G => BitString kLen) α)
-    (init : List (SaltedAKEDomain Salt Pid G)) :
-    ProbComp.eval
-        (((ProbOracleComp.simulateState (queryTrace Salt Pid G kLen) p).run init).run
-          fun d => pure (H d)) =
-      ProbOracleComp.runWith
-        (OracleComp.traceHandler (fun d => PMF.pure (H d)) (fun d _ => [d])) p init := by
-  rw [← ProbOracleComp.interpret_pure_eq_eval_run,
-    ProbOracleComp.interpret_simulateState_traceHandler]
-  simp only [ProbOracleComp.query, OracleComp.interpret_query]
-
-omit [AddCommGroup G] in
 private theorem length_le_of_mem_akeQueryLog {T : ℕ} (v : AKEView Salt Pid G q)
     (H : SaltedAKEDomain Salt Pid G → BitString kLen) {B : SaltedAKEOnline Salt Pid G q kLen}
     (hB : ∀ c, (B c).IsQueryBounded T) {l : List (SaltedAKEDomain Salt Pid G)}
@@ -85,7 +74,7 @@ private theorem length_le_of_mem_akeQueryLog {T : ℕ} (v : AKEView Salt Pid G q
   obtain ⟨K, _, hl⟩ := hl
   rw [run_map, ProbComp.eval_map, PMF.mem_support_map_iff] at hl
   obtain ⟨⟨_, l'⟩, h1, rfl⟩ := hl
-  rw [eval_run_trace] at h1
+  rw [ProbOracleComp.eval_run_simulateState_traceHandler] at h1
   simpa only [List.length_nil, zero_add] using
     length_le_of_mem_support_runWith_traceHandler (hB (v, K)) _ _ (fun _ _ => le_rfl) h1
 
@@ -179,7 +168,8 @@ private theorem advantage_keyLoops_le_hit {P : ℕ}
     have hc1 := hc.map Prod.fst
     have hc' := hc1.symm
     simp only [runWith_traceHandler_map_fst, interpret_pure_eq_eval_run] at hc'
-    rw [← eval_run_trace H (B (v, y)) []] at hc'
+    rw [← ProbOracleComp.eval_run_simulateState_traceHandler
+      H (fun d _ => [d]) (B (v, y)) []] at hc'
     exact Game.closeTo_iff_coe_advantage_le.mp hc'
   · simp only [akeQueryLog, run_bind, run_sample, run_map, ProbComp.eval_bind,
       ProbComp.eval_uniform, ProbComp.eval_map, PMF.toOuterMeasure_bind_apply,
@@ -190,23 +180,6 @@ end Resampling
 
 /-! ### Averaging over Salts and Secrets -/
 
-private theorem evalAgainstOracle_sample_bind {D R α : Type} [Fintype α] [Nonempty α]
-    (μ : PMF (D → R)) (f : α → ProbOracleComp (fun _ : D => R) Bool) :
-    evalAgainstOracle μ (ProbOracleComp.sample ($ᵗ α) >>= f) =
-      (PMF.uniformOfFintype α).bind fun a => evalAgainstOracle μ (f a) := by
-  simp only [evalAgainstOracle, run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
-  exact PMF.bind_comm ..
-
-private theorem evalAgainstOracle_sample_pair {D R α β : Type} [Fintype α] [Nonempty α]
-    [Fintype β] [Nonempty β] (μ : PMF (D → R))
-    (f : α → β → ProbOracleComp (fun _ : D => R) Bool) :
-    evalAgainstOracle μ
-        (ProbOracleComp.sample ($ᵗ α) >>= fun a => ProbOracleComp.sample ($ᵗ β) >>= f a) =
-      (PMF.uniformOfFintype (α × β)).bind fun (a, b) => evalAgainstOracle μ (f a b) := by
-  simp only [evalAgainstOracle_sample_bind]
-  exact Probability.PMF.uniformOfFintype_bind_bind_equiv (Equiv.refl _)
-    fun (a, b) => evalAgainstOracle μ (f a b)
-
 section Averaging
 
 variable {Salt Pid G : Type} {q kLen : ℕ} [AddCommGroup G] [Module (ZMod q) G]
@@ -214,7 +187,8 @@ variable {Salt Pid G : Type} {q kLen : ℕ} [AddCommGroup G] [Module (ZMod q) G]
 private theorem sessionView_split_symm (g : G) (rev : AKEReveal) (salt : Salt) (idA idB : Pid)
     (u v : ZMod q) (r : ZMod q × ZMod q) :
     sessionView g rev salt idA idB ((rev.split q).symm ((u, v), r)) =
-      (salt, (idA, idB, rev.pubs g (u • g) (v • g) r), r) := by
+      let p := rev.pubs g (u • g) (v • g) r
+      (salt, ⟨idA, idB, p.1, p.2.1, p.2.2.1, p.2.2.2⟩, r) := by
   obtain ⟨r₁, r₂⟩ := r
   cases rev with
   | bothStatic => rfl
@@ -285,7 +259,7 @@ private theorem card_sessionInput_fixed_le [NeZero q] {P : ℕ} (g : G)
     (fun t : Salt × AKESecrets q => sessionInput g t.1 idA idB t.2)
     (fun _ ht => (Finset.mem_filter.mp ht).2) ?_).trans O.card_le
   rintro ⟨salt, skA, skB, x, y⟩ - ⟨salt', skA', skB', x', y'⟩ - h
-  simp only [sessionInput, initInput, Prod.mk.injEq] at h
+  simp only [sessionInput, initInput, Prod.mk.injEq, AKECtx.mk.injEq] at h
   obtain ⟨rfl, ⟨-, -, ha, hb, hx, hy⟩, -⟩ := h
   rw [hg ha, hg hb, hg hx, hg hy]
 
@@ -347,7 +321,7 @@ security theorem. The hypothesis `hcdh` directly bounds the salted `CDH` experim
 proof-built reduction `akeToCDH g rev idA idB T (A.online sigma)` against every `P`-bit-fixing
 oracle `O` and advice string `sigma`, for a computationally unbounded `AIROMAdversary` with no
 efficiency class or reduction efficiency certificate. -/
-public theorem airom_saltedAKE_le_exp {S T P : ℕ} (g : G)
+public theorem airom_saltedAKE_le_exp_of_cdh_le {S T P : ℕ} (g : G)
     (hg : Function.Injective (fun k : ZMod q => k • g)) (rev : AKEReveal) (idA idB : Pid)
     (A : SaltedAKEAdversary Salt Pid G q kLen S) (hA : A.IsQueryBounded T) (hP : 1 ≤ P)
     {slack ε : ℝ} (hslack : 0 < slack)
@@ -370,8 +344,8 @@ public theorem airom_saltedAKE_le_exp {S T P : ℕ} (g : G)
 
 /-- **AI-ROM Salted AKE Session-Key Reduction Step (linear form).** Linearizes
 `1 - exp(-x) <= x` via `airom_to_bfrom_distinguish_of_le`, for any `1 <= P` and `0 < slack`, with
-the same scope disclosure as `airom_saltedAKE_le_exp`. -/
-public theorem airom_saltedAKE_le {S T P : ℕ} (g : G)
+the same scope disclosure as `airom_saltedAKE_le_exp_of_cdh_le`. -/
+public theorem airom_saltedAKE_le_of_cdh_le {S T P : ℕ} (g : G)
     (hg : Function.Injective (fun k : ZMod q => k • g)) (rev : AKEReveal) (idA idB : Pid)
     (A : SaltedAKEAdversary Salt Pid G q kLen S) (hA : A.IsQueryBounded T) (hP : 1 ≤ P)
     {slack ε : ℝ} (hslack : 0 < slack)
@@ -392,25 +366,33 @@ public theorem airom_saltedAKE_le {S T P : ℕ} (g : G)
         (add_le_add le_rfl (mul_le_mul_of_nonneg_left (hcdh O σ) (Nat.cast_nonneg _)))
 
 /-- **Pure-ROM (`S = 0`) Salted AKE Session-Key Bound.** Without advice, the real and random
-test-session games differ by at most `T` times the success probability `eps` of the salted `CDH`
-experiment on `akeToCDH` against a uniform random oracle; no `P`, `slack`, or salt-size term. -/
-public theorem rom_saltedAKE_le {T : ℕ} (g : G)
-    (hg : Function.Injective (fun k : ZMod q => k • g)) (rev : AKEReveal) (idA idB : Pid)
-    (A : SaltedAKEAdversary Salt Pid G q kLen 0) (hA : A.IsQueryBounded T) {ε : ℝ}
-    (hcdh : (Game.succProbability (evalAgainstOracle
-      (uniformOracle (SaltedAKEDomain Salt Pid G) (BitString kLen))
-      (saltedAKEExtractCDHExperiment q g rev idA idB T (A.online fun _ => false))) : ℝ) ≤ ε) :
+test-session games differ by at most `T` times the success probability of
+`saltedAKEExtractCDHExperiment` on `akeToCDH` against a uniform random oracle; requires no `hg`
+(injectivity of `k |-> k smul g`), `P`, `slack`, or salt-size term. -/
+public theorem rom_saltedAKE_le {T : ℕ} (g : G) (rev : AKEReveal) (idA idB : Pid)
+    (A : SaltedAKEAdversary Salt Pid G q kLen 0) (hA : A.IsQueryBounded T) :
     (Game.advantage (saltedAKERealGame q g rev idA idB A)
-      (saltedAKERandGame q g rev idA idB A) : ℝ) ≤ (T : ℝ) * ε := by
+      (saltedAKERandGame q g rev idA idB A) : ℝ) ≤
+      (T : ℝ) * (Game.succProbability (evalAgainstOracle
+        (uniformOracle (SaltedAKEDomain Salt Pid G) (BitString kLen))
+        (saltedAKEExtractCDHExperiment q g rev idA idB T (A.online fun _ => false))) : ℝ) := by
   let v₀ : SaltedAKEDomain Salt Pid G → BitString kLen := fun _ _ => false
-  have hb := bfrom_saltedAKE_le g hg rev idA idB (⟨∅, le_rfl, v₀⟩ : BitFixingOracle _ _ 0)
-    (A.online fun _ => false) (hA.online_bounded _)
+  let O : BitFixingOracle (SaltedAKEDomain Salt Pid G) (BitString kLen) 0 :=
+    ⟨∅, Nat.zero_le 0, v₀⟩
+  have hO : O.toPMF = uniformOracle (SaltedAKEDomain Salt Pid G) (BitString kLen) :=
+    toPMF_emptyOracle O rfl
   rw [saltedAKERealGame, saltedAKERandGame,
     airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false),
-    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false)]
-  simp only [BitFixingOracle.toPMF_empty_eq_uniformOracle, Nat.cast_zero, zero_div, zero_add]
-    at hb
-  exact hb.trans (mul_le_mul_of_nonneg_left hcdh (Nat.cast_nonneg _))
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false),
+    bfromGame_eq, bfromGame_eq, saltedAKERealExp, saltedAKERandExp,
+    evalAgainstOracle_sample_pair, evalAgainstOracle_sample_pair, Game.coe_succProbability,
+    ← hO, evalAgainstOracle_cdh_eq, Probability.PMF.uniformOfFintype_bind_apply_toReal]
+  refine (NNReal.coe_le_coe.mpr (Game.advantage_bind_uniformOfFintype_le_avg _ _)).trans ?_
+  rw [NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_sum, ← mul_div_assoc]
+  refine div_le_div_of_nonneg_right ?_ (Nat.cast_nonneg _)
+  rw [Finset.mul_sum]
+  exact Finset.sum_le_sum fun ⟨salt, s⟩ _ =>
+    advantage_loops_le_guess O g rev idA idB salt s (Finset.notMem_empty _) (hA.online_bounded _)
 
 end Bounds
 

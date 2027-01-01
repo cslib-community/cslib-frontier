@@ -62,18 +62,34 @@ open scoped NNReal Probability
 /-! ### Domain, Key Derivation, and Correctness -/
 
 /-- Session context `(idA, idB, pkA, pkB, X, Y)` bound into the session key. -/
-public abbrev AKECtx (Pid G : Type) : Type := Pid × Pid × G × G × G × G
+@[ext]
+public structure AKECtx (Pid G : Type) : Type where
+  /-- Initiator identity. -/
+  idA : Pid
+  /-- Responder identity. -/
+  idB : Pid
+  /-- Initiator long-term public key. -/
+  pkA : G
+  /-- Responder long-term public key. -/
+  pkB : G
+  /-- Initiator ephemeral public key. -/
+  X : G
+  /-- Responder ephemeral public key. -/
+  Y : G
+  deriving DecidableEq
 
-/-- Named `DecidableEq` instance on `AKECtx`, keeping instance search on the nine-component
-oracle domain `SaltedAKEDomain` within the default size budget. -/
-public instance instDecidableEqAKECtx {Pid G : Type} [DecidableEq Pid] [DecidableEq G] :
-    DecidableEq (AKECtx Pid G) :=
-  inferInstance
+/-- Equivalence between `AKECtx Pid G` and `Pid × Pid × G × G × G × G`. -/
+@[expose] public def AKECtx.equivProd (Pid G : Type) :
+    AKECtx Pid G ≃ Pid × Pid × G × G × G × G where
+  toFun c := (c.idA, c.idB, c.pkA, c.pkB, c.X, c.Y)
+  invFun | (idA, idB, pkA, pkB, X, Y) => ⟨idA, idB, pkA, pkB, X, Y⟩
+  left_inv _ := rfl
+  right_inv _ := rfl
 
-/-- Named `Fintype` instance on `AKECtx` (see `instDecidableEqAKECtx`). -/
+/-- `Fintype` instance on `AKECtx` via `AKECtx.equivProd`. -/
 public instance instFintypeAKECtx {Pid G : Type} [Fintype Pid] [Fintype G] :
     Fintype (AKECtx Pid G) :=
-  inferInstance
+  Fintype.ofEquiv _ (AKECtx.equivProd Pid G).symm
 
 /-- Random-oracle domain `Salt x AKECtx Pid G x G x G x G` of `K = H(salt, ctx, dh1, dh2, dh3)`. -/
 public abbrev SaltedAKEDomain (Salt Pid G : Type) : Type := Salt × AKECtx Pid G × G × G × G
@@ -88,12 +104,12 @@ variable {Salt Pid G : Type} {q : ℕ} [AddCommGroup G] [Module (ZMod q) G]
 /-- Initiator key-derivation input `(salt, ctx, skA smul Y, x smul pkB, x smul Y)`. -/
 @[expose] public def initInput (salt : Salt) (idA idB : Pid) (skA x : ZMod q) (pkA pkB X Y : G) :
     SaltedAKEDomain Salt Pid G :=
-  (salt, (idA, idB, pkA, pkB, X, Y), skA • Y, x • pkB, x • Y)
+  (salt, ⟨idA, idB, pkA, pkB, X, Y⟩, skA • Y, x • pkB, x • Y)
 
 /-- Responder key-derivation input `(salt, ctx, y smul pkA, skB smul X, y smul X)`. -/
 @[expose] public def respInput (salt : Salt) (idA idB : Pid) (skB y : ZMod q) (pkA pkB X Y : G) :
     SaltedAKEDomain Salt Pid G :=
-  (salt, (idA, idB, pkA, pkB, X, Y), y • pkA, skB • X, y • X)
+  (salt, ⟨idA, idB, pkA, pkB, X, Y⟩, y • pkA, skB • X, y • X)
 
 /-- **Exact session-key agreement.** Initiator and responder derive identical oracle inputs, hence
 identical session keys `H(...)` for every oracle `H`. -/
@@ -172,7 +188,7 @@ variable {Salt Pid G : Type} {q kLen : ℕ} [AddCommGroup G] [Module (ZMod q) G]
 @[expose] public def sessionView (g : G) (rev : AKEReveal) (salt : Salt) (idA idB : Pid) :
     AKESecrets q → AKEView Salt Pid G q
   | (skA, skB, x, y) =>
-    (salt, (idA, idB, skA • g, skB • g, x • g, y • g), (rev.split q (skA, skB, x, y)).2)
+    (salt, ⟨idA, idB, skA • g, skB • g, x • g, y • g⟩, (rev.split q (skA, skB, x, y)).2)
 
 /-- Real test session: the adversary receives the true session key. -/
 @[expose] public def saltedAKERealLoop (g : G) (rev : AKEReveal) (idA idB : Pid) (salt : Salt)
@@ -274,7 +290,8 @@ logging its queries, and output the `AKEReveal.pick` coordinate of a uniformly g
     (B : SaltedAKEOnline Salt Pid G q kLen) :
     Salt × G × G → ProbOracleComp (fun _ : SaltedAKEDomain Salt Pid G => BitString kLen) G :=
   fun (salt, U, V) => ProbOracleComp.sample ($ᵗ (ZMod q × ZMod q)) >>= fun r =>
-    akeQueryLog (salt, (idA, idB, rev.pubs g U V r), r) B >>= akeGuess rev T
+    let (pkA, pkB, X, Y) := rev.pubs g U V r
+    akeQueryLog (salt, ⟨idA, idB, pkA, pkB, X, Y⟩, r) B >>= akeGuess rev T
 
 /-- `akeToCDH` makes at most `T` random-oracle queries when `B` is `T`-query bounded. -/
 public theorem isQueryBounded_akeToCDH {T : ℕ} (g : G) (rev : AKEReveal) (idA idB : Pid)
@@ -300,7 +317,9 @@ public theorem isQueryBounded_akeToCDH {T : ℕ} (g : G) (rev : AKEReveal) (idA 
     exact ((simulateState_isQueryBounded trace htrace (hB (v, K)) []).bind fun _ => .pure _ 0).mono
       (by omega)
   refine ((IsQueryBounded.sample _).bind (m := T) fun r => ?_).mono (Nat.zero_add _).le
-  exact ((hlog (salt, (idA, idB, rev.pubs g U V r), r)).bind hguess).mono (Nat.add_zero _).le
+  let p := rev.pubs g U V r
+  exact ((hlog (salt, ⟨idA, idB, p.1, p.2.1, p.2.2.1, p.2.2.2⟩, r)).bind hguess).mono
+    (Nat.add_zero _).le
 
 /-- The salted `CDH` experiment run on the black-box reduction `akeToCDH g rev idA idB T B`. -/
 @[expose] public noncomputable def saltedAKEExtractCDHExperiment [DecidableEq G] [Fintype Salt]

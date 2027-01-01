@@ -24,9 +24,9 @@ Umbrella module re-exporting:
   the black-box `T`-query reduction `akeToCDH`, and query bounds.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedAKE.Security`: the concrete `(P, T)`-`BF-ROM` bound
   `P / (|Salt| * q ^ 4) + T * Pr[CDH on akeToCDH]`, intermediate `(S, T)`-`AI-ROM` reduction steps
-  for `1 <= P` and `0 < slack`, and the zero-advice pure-ROM bound.
-* `CslibFrontier.Crypto.Models.AIROM.SaltedAKE.Asymptotic`: `Negligible` lifts with explicit
-  sufficient hypotheses.
+  for `1 <= P` and `0 < slack`, and the zero-advice pure-ROM bound (without `hg`).
+* `CslibFrontier.Crypto.Models.AIROM.SaltedAKE.Asymptotic`: `Negligible` intermediate reduction
+  steps with explicit sufficient hypotheses.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedAKE.Separation`: zero-RO-query unsalted
   (`Salt = Unit`) preprocessing attack with exact advantage `1 / 2`, the concrete separation witness
   against `Salt = BitString 10` (`< 1 / 4`), and closed `T = 1` non-vacuity witnesses (`< 1`).
