@@ -32,7 +32,7 @@ over `(Salt x K x X -> R)` random oracles:
 
 * `cylinderAcc` and `uniformOracle` helpers (`cylinderAcc_sample_le`,
   `abs_cylinderAcc_sample_sub_le`, `abs_cylinderAcc_sample_sub_tsum_le`, `cylinderAcc_or_le`,
-  `cylinderAcc_sample_unif_eq`, `uniformOracle_cylinder_toReal`, `sum_uniformOracle_sumElim`,
+  `uniformOracle_cylinder_toReal`, `sum_uniformOracle_sumElim`,
   `blindMacLoop`, `cylinderAcc_verify_le`, `cylinderAcc_blindMacLoop_le`).
 * Presampling balance and asymptotic step helpers (`airom_sqrt_of_exp_le`,
   `airom_sqrt_of_two_mul_le`, `airom_asymp_step`).
@@ -45,8 +45,8 @@ over `(Salt x K x X -> R)` random oracles:
   (`tableEmb`, `prob_uniformOracle_apply_eq`, `prob_uniformOracle_exists_eq`,
   `expected_image_card_uniformOracle`, `image_card_le_sum_extend`,
   `prob_uniformOracle_majBit_agree`, `one_sub_inv_pow_le_two_fifths`,
-  `negligible_bitString_two_pow`).
-* Shared uniform-average and first-bit helpers (`avg_mem_unit`, `pmf_uniform_first_bit_beq`).
+  `negligible_bitString_two_pow`, `bind_comm_triple`, `pmf_uniform_first_bit_beq`).
+* Shared uniform-average helper (`avg_mem_unit`).
 -/
 
 namespace Cslib.Crypto.AIROM
@@ -170,26 +170,6 @@ public theorem cylinderAcc_or_le {D R : Type} [Fintype D] [DecidableEq D] [Finty
       ENNReal.toReal_nonneg (a := ProbComp.eval (p₂.run fun x => pure (H x)) true),
       ENNReal.toReal_nonneg (a := ProbComp.eval (p₂.run fun x => pure (H x)) false)]
   · rw [ite_eq_right hJ, ite_eq_right hJ, ite_eq_right hJ, add_zero]
-
-/-- Pull a uniform `Fintype` sample outside `cylinderAcc`. -/
-public theorem cylinderAcc_sample_unif_eq {D R α : Type} [Fintype D] [DecidableEq D]
-    [Fintype R] [DecidableEq R] [Fintype α] [Nonempty α] (μ : PMF (D → R)) (J : Finset D)
-    (z : D → R) (cont : α → ProbOracleComp (fun _ : D => R) Bool) :
-    cylinderAcc μ J z (ProbOracleComp.sample ($ᵗ α) >>= cont) =
-      (Fintype.card α : ℝ)⁻¹ * ∑ a : α, cylinderAcc μ J z (cont a) := by
-  unfold cylinderAcc
-  simp_rw [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
-    Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun H _ => ?_
-  by_cases hJ : ∀ x ∈ J, H x = z x
-  · rw [ite_eq_left hJ]
-    exact Finset.sum_congr rfl fun a _ => by
-      rw [ite_eq_left hJ]
-      ring
-  · rw [ite_eq_right hJ]
-    exact (Finset.sum_eq_zero fun a _ => by
-      rw [ite_eq_right hJ, mul_zero]).symm
 
 /-- Exact probability of a cylinder event under the uniform random oracle. -/
 public theorem uniformOracle_cylinder_toReal {D R : Type} [Fintype D] [DecidableEq D]
@@ -1135,7 +1115,7 @@ public theorem prob_uniformOracle_majBit_agree {D : Type} [Fintype D] [Decidable
   rw [hm]
   cases b0 <;> norm_num
 
-/-! ### Uniform-Average and First-Bit Helpers -/
+/-! ### Uniform-Average Helper -/
 
 /-- A uniform average of `[0, 1]`-valued scores over a nonempty finite type lies in `[0, 1]`. -/
 public theorem avg_mem_unit {K : Type*} [Fintype K] [Nonempty K]
@@ -1145,16 +1125,6 @@ public theorem avg_mem_unit {K : Type*} [Fintype K] [Nonempty K]
   refine ⟨mul_nonneg (by positivity) (Finset.sum_nonneg fun k _ => (hx k).1),
     (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun k _ => (hx k).2)
       (by positivity)).trans_eq (by simp [hK_pos.ne'])⟩
-
-/-- Under a uniform `BitString (mLen + 1)`, the first bit equals `b` with probability `1 / 2`. -/
-public theorem pmf_uniform_first_bit_beq {mLen : ℕ} (b : Bool) :
-    ((PMF.uniformOfFintype (BitString (mLen + 1))).bind
-      fun ct => PMF.pure (ct 0 == b)) true = 2⁻¹ := by
-  have hm := Probability.PMF.uniformOfFintype_pi_map_eval (π := fun _ : Fin (mLen + 1) => Bool) 0
-  have hcomp : (fun ct : BitString (mLen + 1) => PMF.pure (ct 0 == b)) =
-      (fun x : Bool => PMF.pure (x == b)) ∘ (fun ct => ct 0) := rfl
-  rw [hcomp, ← PMF.bind_map, hm, PMF.bind_apply, tsum_bool]
-  cases b <;> simp [PMF.uniformOfFintype_apply]
 
 /-! ### Separation Numerical and Asymptotic Helpers -/
 
@@ -1191,5 +1161,26 @@ public theorem negligible_bitString_two_pow :
     exact le_of_eq (by field_simp)
   have hp : PolynomiallyBounded (fun _ : ℕ => 1) := .const 1
   negligible eventually hle
+
+/-- Commute an outer `PMF.bind` past three nested `PMF.bind` calls. -/
+public theorem bind_comm_triple {α β γ δ ε : Type}
+    (μ : PMF α) (ν₁ : PMF β) (ν₂ : PMF γ) (ν₃ : PMF δ) (k : α → β → γ → δ → PMF ε) :
+    (μ.bind fun h => ν₁.bind fun a => ν₂.bind fun b => ν₃.bind fun c => k h a b c) =
+      ν₁.bind fun a => ν₂.bind fun b => ν₃.bind fun c => μ.bind fun h => k h a b c := by
+  rw [PMF.bind_comm]
+  refine congrArg (PMF.bind ν₁) (funext fun _ => ?_)
+  rw [PMF.bind_comm]
+  exact congrArg (PMF.bind ν₂) (funext fun _ => PMF.bind_comm ..)
+
+/-- Under a uniform `BitString (mLen + 1)` distribution, bit `0` equals any fixed `b : Bool`
+with probability `2⁻¹`. -/
+public theorem pmf_uniform_first_bit_beq {mLen : ℕ} (b : Bool) :
+    ((PMF.uniformOfFintype (BitString (mLen + 1))).bind
+      fun u => PMF.pure (u 0 == b)) true = 2⁻¹ := by
+  have hm := Probability.PMF.uniformOfFintype_pi_map_eval (π := fun _ : Fin (mLen + 1) => Bool) 0
+  have hcomp : (fun u : BitString (mLen + 1) => PMF.pure (u 0 == b)) =
+      (fun x : Bool => PMF.pure (x == b)) ∘ fun u => u 0 := rfl
+  rw [hcomp, ← PMF.bind_map, hm, PMF.bind_apply, tsum_bool]
+  cases b <;> simp [PMF.uniformOfFintype_apply]
 
 end Cslib.Crypto.AIROM
