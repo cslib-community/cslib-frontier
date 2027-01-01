@@ -7,12 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-public import CslibFrontier.Foundations.Data.BitString.WordCount
 public import CslibFrontier.Probability.BitString.AffineHash.Word
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Probabilistic.LinearHash
+import CslibFrontier.Foundations.Data.BitString.WordCount
 import Mathlib.Algebra.BigOperators.Ring.Nat
 
 /-!
@@ -23,11 +19,10 @@ The randomized step of Toda's theorem [Toda][Toda1991], [Arora and Barak, Sectio
 predicate given by the parities of numbers `c x` of witnesses, becomes, with high probability, the
 parity of a single number of witnesses.
 
-The Valiant–Vazirani test (`Cslib.Complexity.Toda.hashesToZero`) reads `k` random parity
-equations `A x = b` from a seed and tests whether `x` satisfies them; on bit strings it is the
-affine hash `Cslib.BitString.LinearHash.affineHash` of the seed's coefficients and offsets hitting
-`0` (`Cslib.Complexity.Toda.hashesToZero_ofFn_iff`). For a nonempty set `S` of strings of length
-`M`, with `k = log₂ #S + 2` equations, exactly one element of `S` passes the test for at least
+The Valiant–Vazirani test (`Cslib.BitString.LinearHash.hashZero`) reads `k` random parity
+equations `A x = b` from a seed and tests whether `x` satisfies them. Equivalently, the affine
+hash given by the seed's coefficients and offsets sends `x` to `0`. For a nonempty set `S` of
+strings of length `M`, with `k = log₂ #S + 2` equations, exactly one element of `S` passes for at least
 `3 / 16` of the seeds of length `B ≥ (M + 2) (M + 1)`
 (`Cslib.Complexity.Toda.three_mul_two_pow_le_card_filter_card_eq_one`), by the Valiant–Vazirani
 lemma `Cslib.BitString.LinearHash.three_mul_two_pow_le_card_isolatingSeed`.
@@ -45,13 +40,8 @@ first failure has probability at most `2 ^ M * 2 ^ (-(E + M + 1))`, the second a
 `(13 / 16) ^ (4 (E + 1)) ≤ 2 ^ (-(E + 1))`, so the result is wrong with probability at most
 `2 ^ (-E)`.
 
-## Main definitions
-
-* `Cslib.Complexity.Toda.hashesToZero`: the Valiant–Vazirani test on words.
-
 ## Main results
 
-* `Cslib.Complexity.Toda.hashesToZero_ofFn_iff`: the test is the affine hash hitting `0`.
 * `Cslib.Complexity.Toda.three_mul_two_pow_le_card_filter_card_eq_one`: isolation with
   probability at least `3 / 16`.
 * `Cslib.Complexity.Toda.two_pow_mul_card_filter_not_odd_iff_le`: the isolation step errs with
@@ -69,46 +59,8 @@ first failure has probability at most `2 ^ M * 2 ^ (-(E + M + 1))`, the second a
 
 namespace Cslib.Complexity.Toda
 
-open Finset BitString Turing.MultiTapeTM
+open Finset BitString BitString.LinearHash
 
-/-! ### The Valiant–Vazirani test -/
-
-/-- **The Valiant–Vazirani test**: `w` satisfies the `k` parity equations read from `seed`, whose
-coefficients are `k` rows of `w.length` bits and whose offsets are the next `k` bits, missing
-bits being `false`. -/
-def hashesToZero (k : ℕ) (seed w : List Bool) : Bool :=
-  BitString.LinearHash.wordHash k seed w == BitString.listRow k w.length seed
-
-/-- The test is polynomial-time, with all its arguments computed. -/
-@[fun_prop]
-theorem computableInPolyTime_hashesToZero {γ : Type} {input : γ ↪ List Bool} {k : γ → ℕ}
-    {seed w : γ → List Bool}
-    (hk : ComputableInPolyTime k input encUnary)
-    (hseed : ComputableInPolyTime seed input encBits)
-    (hw : ComputableInPolyTime w input encBits) :
-    ComputableInPolyTime (fun x => hashesToZero (k x) (seed x) (w x)) input encBool := by
-  unfold hashesToZero
-  fun_prop
-
-open BitString.LinearHash in
-/-- On a bit string, the test is the affine hash of the coefficients and offsets read from the
-seed hitting `0`. -/
-theorem hashesToZero_ofFn_iff {k M : ℕ} (seed : List Bool) (x : BitString M) :
-    hashesToZero k seed (List.ofFn x) = true ↔
-      affineHash (unpackAffineSeed k M seed) x = 0 := by
-  have hoff : listRow k M seed = List.ofFn (unpackAffineSeed k M seed).2 := by
-    rw [ofFn_unpackAffineSeed_snd]
-    simp only [listRow, Nat.mul_comm M k, Nat.zero_mul, List.drop_zero]
-  rw [hashesToZero, beq_iff_eq, wordHash_eq_ofFn, List.length_ofFn, hoff, List.ofFn_inj,
-    affineHash, unpackAffineSeed_eq_ofList]
-  simp only [funext_iff, Pi.add_apply, Pi.zero_apply]
-  refine forall_congr' fun i => ?_
-  generalize hash _ x i = a
-  generalize ofList k (seed.drop (k * M)) i = b
-  revert a b
-  decide
-
-open BitString.LinearHash in
 /-- **Isolation with probability `3 / 16`**: for a nonempty set `S` of strings of length `M`, with
 `k = log₂ #S + 2` equations, exactly one element of `S` passes the test for at least `3 / 16` of
 the seeds of any length `B ≥ k M + k`. -/
@@ -116,9 +68,9 @@ theorem three_mul_two_pow_le_card_filter_card_eq_one {M B : ℕ} {S : Finset (Bi
     (hS : S.Nonempty)
     (hB : (Nat.log 2 #S + 2) * M + (Nat.log 2 #S + 2) ≤ B) :
     3 * 2 ^ B ≤ 16 * (univ.filter fun σ : Fin B → Bool =>
-      #{x ∈ S | hashesToZero (Nat.log 2 #S + 2) (List.ofFn σ) (List.ofFn x)} = 1).card := by
+      #{x ∈ S | hashZero (Nat.log 2 #S + 2) M (List.ofFn σ) (List.ofFn x)} = 1).card := by
   classical
-  simp only [hashesToZero_ofFn_iff]
+  simp only [hashZero_eq_true_iff, ofList_ofFn]
   have hlo := Nat.pow_log_le_self 2 hS.card_pos.ne'
   have hhi := Nat.lt_pow_succ_log_self (b := 2) Nat.one_lt_two #S
   rw [pow_succ] at hhi
@@ -141,16 +93,16 @@ combined product has odd parity if and only if `S` is nonempty. -/
 private theorem odd_one_add_prod_trials_iff {M T B : ℕ} (c : (Fin M → Bool) → ℕ)
     (S : Finset (Fin M → Bool)) (s : Fin T → BitString B) (hgood : ∀ x, Odd (c x) ↔ x ∈ S)
     (hiso : S.Nonempty → ∃ j : Fin T,
-      #{x ∈ S | hashesToZero ((j : ℕ) % (M + 3)) (List.ofFn (s j)) (List.ofFn x)} = 1) :
+      #{x ∈ S | hashZero ((j : ℕ) % (M + 3)) M (List.ofFn (s j)) (List.ofFn x)} = 1) :
     Odd (1 + ∏ j : Fin T, (1 + ∑ x with
-      hashesToZero ((j : ℕ) % (M + 3)) (List.ofFn (s j)) (List.ofFn x) = true, c x)) ↔
+      hashZero ((j : ℕ) % (M + 3)) M (List.ofFn (s j)) (List.ofFn x) = true, c x)) ↔
       S.Nonempty := by
   classical
   -- the good randomness
   rw [odd_one_add_prod_one_add]
   have hpar (j : Fin T) : Odd (∑ x with
-      hashesToZero ((j : ℕ) % (M + 3)) (List.ofFn (s j)) (List.ofFn x) = true, c x) ↔
-      Odd #{x ∈ S | hashesToZero ((j : ℕ) % (M + 3)) (List.ofFn (s j)) (List.ofFn x)} := by
+      hashZero ((j : ℕ) % (M + 3)) M (List.ofFn (s j)) (List.ofFn x) = true, c x) ↔
+      Odd #{x ∈ S | hashZero ((j : ℕ) % (M + 3)) M (List.ofFn (s j)) (List.ofFn x)} := by
     rw [Finset.odd_sum_iff_odd_card_odd, Finset.filter_filter]
     exact iff_of_eq (congrArg (Odd ∘ Finset.card) (Finset.ext fun x => by
       simp only [mem_filter, mem_univ, true_and, hgood x, and_comm]))
@@ -167,7 +119,7 @@ private theorem sixteen_mul_card_filter_ne_one_le {M B : ℕ} {S : Finset (Fin M
     (hS : S.Nonempty) (hB : (M + 2) * (M + 1) ≤ B) :
     Nat.log 2 #S + 2 ≤ M + 2 ∧
       16 * (univ.filter fun σ : Fin B → Bool =>
-        ¬#{x ∈ S | hashesToZero (Nat.log 2 #S + 2) (List.ofFn σ) (List.ofFn x)} = 1).card ≤
+        ¬#{x ∈ S | hashZero (Nat.log 2 #S + 2) M (List.ofFn σ) (List.ofFn x)} = 1).card ≤
         13 * 2 ^ B := by
   classical
   set k₀ := Nat.log 2 #S + 2 with hk₀
@@ -177,7 +129,7 @@ private theorem sixteen_mul_card_filter_ne_one_le {M B : ℕ} {S : Finset (Fin M
   have hgood := three_mul_two_pow_le_card_filter_card_eq_one (B := B) hS (by nlinarith)
   rw [← hk₀] at hgood
   have hsplit := Finset.card_filter_add_card_filter_not (s := (univ : Finset (Fin B → Bool)))
-    (fun σ => #{x ∈ S | hashesToZero k₀ (List.ofFn σ) (List.ofFn x)} = 1)
+    (fun σ => #{x ∈ S | hashZero k₀ M (List.ofFn σ) (List.ofFn x)} = 1)
   simp only [card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at hsplit
   exact ⟨hk₀M, by omega⟩
 
@@ -186,7 +138,7 @@ every trial is at most `(13 / 16) ^ t` of all seed tuples. -/
 private theorem sixteen_pow_mul_card_filter_no_isolation_le {M t B : ℕ} {S : Finset (Fin M → Bool)}
     (hS : S.Nonempty) (hB : (M + 2) * (M + 1) ≤ B) :
     16 ^ t * (univ.filter fun s : Fin (t * (M + 3)) → BitString B => ∀ j : Fin (t * (M + 3)),
-      ¬#{x ∈ S | hashesToZero ((j : ℕ) % (M + 3)) (List.ofFn (s j)) (List.ofFn x)} = 1).card ≤
+      ¬#{x ∈ S | hashZero ((j : ℕ) % (M + 3)) M (List.ofFn (s j)) (List.ofFn x)} = 1).card ≤
       13 ^ t * (2 ^ B) ^ (t * (M + 3)) := by
   classical
   -- no isolation in any round has probability at most `(13 / 16) ^ t`
@@ -194,7 +146,7 @@ private theorem sixteen_pow_mul_card_filter_no_isolation_le {M t B : ℕ} {S : F
   set k₀ := Nat.log 2 #S + 2
   obtain ⟨hk₀M, hF⟩ := sixteen_mul_card_filter_ne_one_le hS hB
   set Fbad := univ.filter fun σ : Fin B → Bool =>
-    ¬#{x ∈ S | hashesToZero k₀ (List.ofFn σ) (List.ofFn x)} = 1 with hFbad
+    ¬#{x ∈ S | hashZero k₀ M (List.ofFn σ) (List.ofFn x)} = 1 with hFbad
   -- the rounds use the level `k₀` at the indices `i * (M + 3) + k₀`
   let idx : Fin t → Fin T := fun i => ⟨i * (M + 3) + k₀, by
     calc i * (M + 3) + k₀ < i * (M + 3) + (M + 3) := by omega
@@ -208,7 +160,7 @@ private theorem sixteen_pow_mul_card_filter_no_isolation_le {M t B : ℕ} {S : F
     simp only [idx]
     rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt (by omega)]
   have hsub : (univ.filter fun s : Fin T → BitString B => ∀ j : Fin T,
-      ¬#{x ∈ S | hashesToZero ((j : ℕ) % (M + 3)) (List.ofFn (s j)) (List.ofFn x)} = 1) ⊆
+      ¬#{x ∈ S | hashZero ((j : ℕ) % (M + 3)) M (List.ofFn (s j)) (List.ofFn x)} = 1) ⊆
       univ.filter fun s : Fin T → BitString B => ∀ i, s (idx i) ∈ Fbad :=
     fun s hs => mem_filter.2 ⟨mem_univ _, fun i => by
       simpa only [hFbad, mem_filter, mem_univ, true_and, hmod i] using (mem_filter.1 hs).2 (idx i)⟩
@@ -227,13 +179,13 @@ private theorem two_pow_mul_card_filter_no_isolation_le {M E B : ℕ} {S : Finse
     (hS : S.Nonempty) (hB : (M + 2) * (M + 1) ≤ B) :
     2 ^ (E + 1) * (univ.filter fun s : Fin (4 * (E + 1) * (M + 3)) → BitString B =>
       ∀ j : Fin (4 * (E + 1) * (M + 3)),
-        ¬#{x ∈ S | hashesToZero ((j : ℕ) % (M + 3)) (List.ofFn (s j)) (List.ofFn x)} = 1).card ≤
+        ¬#{x ∈ S | hashZero ((j : ℕ) % (M + 3)) M (List.ofFn (s j)) (List.ofFn x)} = 1).card ≤
       (2 ^ B) ^ (4 * (E + 1) * (M + 3)) := by
   classical
   set t := 4 * (E + 1)
   set T := t * (M + 3)
   set Bc := univ.filter fun s : Fin T → BitString B => ∀ j : Fin T,
-    ¬#{x ∈ S | hashesToZero ((j : ℕ) % (M + 3)) (List.ofFn (s j)) (List.ofFn x)} = 1
+    ¬#{x ∈ S | hashZero ((j : ℕ) % (M + 3)) M (List.ofFn (s j)) (List.ofFn x)} = 1
   have h2 : 16 ^ t * (2 ^ (E + 1) * #Bc) ≤ 16 ^ t * (2 ^ B) ^ T :=
     calc 16 ^ t * (2 ^ (E + 1) * #Bc) = 2 ^ (E + 1) * (16 ^ t * #Bc) := by ring
       _ ≤ 2 ^ (E + 1) * (13 ^ t * (2 ^ B) ^ T) :=
@@ -269,17 +221,17 @@ theorem two_pow_mul_card_filter_not_odd_iff_le {R M E e' B : ℕ}
     (he : E + M + 1 ≤ e') (hB : (M + 2) * (M + 1) ≤ B) :
     2 ^ E * (univ.filter fun p : (Fin R → Bool) × (Fin (4 * (E + 1) * (M + 3)) → BitString B) =>
       ¬(Odd (1 + ∏ j : Fin (4 * (E + 1) * (M + 3)), (1 + ∑ x with
-        hashesToZero ((j : ℕ) % (M + 3)) (List.ofFn (p.2 j)) (List.ofFn x) = true, c p.1 x)) ↔
+        hashZero ((j : ℕ) % (M + 3)) M (List.ofFn (p.2 j)) (List.ofFn x) = true, c p.1 x)) ↔
         S.Nonempty)).card ≤ 2 ^ R * 2 ^ (4 * (E + 1) * (M + 3) * B) := by
   classical
   set T := 4 * (E + 1) * (M + 3)
   set A := (univ.filter fun r : Fin R → Bool => ∃ x, ¬(Odd (c r x) ↔ x ∈ S)) with hA
   set Bc := (univ.filter fun s : Fin T → BitString B => ∀ j : Fin T,
-    ¬#{x ∈ S | hashesToZero ((j : ℕ) % (M + 3)) (List.ofFn (s j)) (List.ofFn x)} = 1) with hBc
+    ¬#{x ∈ S | hashZero ((j : ℕ) % (M + 3)) M (List.ofFn (s j)) (List.ofFn x)} = 1) with hBc
   -- the bad event is covered
   have hcover : (univ.filter fun p : (Fin R → Bool) × (Fin T → BitString B) =>
       ¬(Odd (1 + ∏ j : Fin T, (1 + ∑ x with
-        hashesToZero ((j : ℕ) % (M + 3)) (List.ofFn (p.2 j)) (List.ofFn x) = true, c p.1 x)) ↔
+        hashZero ((j : ℕ) % (M + 3)) M (List.ofFn (p.2 j)) (List.ofFn x) = true, c p.1 x)) ↔
         S.Nonempty)) ⊆ (A ×ˢ univ) ∪ (univ ×ˢ Bc).filter fun _ => S.Nonempty := by
     intro p hp
     simp only [mem_filter, mem_univ, true_and] at hp
