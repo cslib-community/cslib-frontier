@@ -56,8 +56,8 @@ register_result "airom-salted-tweak-hash-preimage" where
     m, P, T : Nat, AI-ROM presampling lifts (general form for 1 <= P and 0 < slack; factor-two \
     form in the regime (S + slack) * (T + 1) <= P), and the S = 0 pure-ROM bound (T + 1) / |R|. \
     The asymptotic lift proves the success probability Negligible assuming: tw n injective for \
-    every n, T polynomially bounded, S n / (|Salt n| * |R n|) Negligible, and 2^n <= |R n| \
-    eventually. The target count m is unrestricted, and S and |Salt n| are constrained only \
+    every n, T polynomially bounded, S n / (|Salt n| * |R n|) Negligible, and 1 / |R n| \
+    Negligible. The target count m is unrestricted, and S and |Salt n| are constrained only \
     through the stated ratio."
 
 register_result "airom-salted-tweak-hash-second-preimage-bfrom" where
@@ -102,10 +102,10 @@ register_result "airom-salted-tweak-hash-second-preimage" where
     the regime (S + slack) * (T + 2) <= P without digests and (S + slack) * (T + m + 1) <= P with \
     digests; and the S = 0 pure-ROM bound (T + 1) / |R| for both. The asymptotic lifts prove the \
     success probability Negligible assuming: tw n injective for every n, T polynomially bounded, \
-    S n / (|Salt n| * |X n|) and S n / (|Salt n| * |R n|) both Negligible, and 2^n <= |X n| and \
-    2^n <= |R n| eventually; the with-digests lift additionally assumes m polynomially bounded, \
-    while m is unrestricted without digests. S and |Salt n| are constrained only through the \
-    stated ratios."
+    S n / (|Salt n| * |X n|) and S n / (|Salt n| * |R n|) both Negligible, and 1 / |R n| \
+    Negligible; the with-digests lift additionally assumes m polynomially bounded, \
+    while m is unrestricted without digests. S, |Salt n|, and |X n| are constrained only through \
+    the stated ratios."
 
 register_result "airom-salted-tweak-hash-separation" where
   title := "Tweak-independence and salted-vs-unsalted separations for tweakable hashing"

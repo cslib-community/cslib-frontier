@@ -425,7 +425,7 @@ end CylinderTargetHit
 /-- **Asymptotic `AI-ROM` Salted Tweakable Multi-Target Preimage Resistance.** Holds for any
 target-count sequence `m` (not even required to be polynomially bounded), any advice schedule `S`
 with `Negligible (S n / (|Salt n| * |R n|))`, polynomially bounded query budget `T`, and
-eventually `2 ^ n ≤ |R n|`, with no redundant `2 ^ n ≤ |Salt n|` assumption. -/
+negligible `|R n|⁻¹`, with no redundant `2 ^ n ≤ |Salt n|` assumption. -/
 public theorem negligible_airom_saltedTweakMtPreimage {Salt Tweak X R : ℕ → Type}
     [∀ n, Fintype (Salt n)] [∀ n, Nonempty (Salt n)] [∀ n, DecidableEq (Salt n)]
     [∀ n, Fintype (Tweak n)] [∀ n, DecidableEq (Tweak n)]
@@ -436,58 +436,68 @@ public theorem negligible_airom_saltedTweakMtPreimage {Salt Tweak X R : ℕ → 
     (hT : PolynomiallyBounded T)
     (hSR : Negligible (fun n =>
       (S n : ℝ≥0) / ((Fintype.card (Salt n) : ℝ≥0) * (Fintype.card (R n) : ℝ≥0))))
-    (hR : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (R n))
+    (hR : Negligible (fun n => (Fintype.card (R n) : ℝ≥0)⁻¹))
     (A : ∀ n, AIROMAdversary (Salt n × Tweak n × X n) (R n) (S n)
       (Salt n × (Fin (m n) → R n)) (Option (Fin (m n) × X n)))
     (hA : ∀ n, (A n).IsQueryBounded (T n)) :
     Negligible (fun n => Game.succProbability (saltedTweakMtPreimageGame (tw n) (A n))) := by
-  let polyS : ℕ → ℕ := fun n => 2 * (T n + 1)
-  let polyR : ℕ → ℕ := fun n => 2 * (n + 2) * (T n + 1)
+  let polyS : ℕ → ℕ := fun n => 2 * (n + 2) * (T n + 1)
+  let polyR : ℕ → ℕ := fun n => 2 * (T n + 1)
   have hTexp : PolynomiallyBounded (fun n => T n + 1) := hT.add (.const 1)
-  have hpolyS : PolynomiallyBounded polyS := (PolynomiallyBounded.const 2).mul hTexp
-  have hpolyR : PolynomiallyBounded polyR :=
+  have hpolyS : PolynomiallyBounded polyS :=
     ((PolynomiallyBounded.const 2).mul (PolynomiallyBounded.id.add (.const 2))).mul hTexp
+  have hpolyR : PolynomiallyBounded polyR := (PolynomiallyBounded.const 2).mul hTexp
   have hneg : Negligible (fun n =>
       (polyS n : ℝ≥0) * ((S n : ℝ≥0) /
           ((Fintype.card (Salt n) : ℝ≥0) * (Fintype.card (R n) : ℝ≥0))) +
-        (polyR n : ℝ≥0) / (2 : ℝ≥0) ^ n + ((2 : ℝ≥0) ^ (n + 1))⁻¹) :=
-    ((hSR.polynomiallyBounded_mul hpolyS).add (by negligible)).add (by negligible)
-  refine negligible_of_eventually_le hneg ?_
-  filter_upwards [hR] with n hRn
-  let P : ℕ := (S n + (n + 1)) * (T n + 1)
-  have hb := airom_saltedTweakMtPreimage_le_two (htw n) (A n) (hA n) (P := P)
-    (slack := ((n + 1 : ℕ) : ℝ)) (by positivity)
-    (le_of_eq (by
-      simp only [P]
-      push_cast
-      ring))
-  rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
-  have hS1 : (1 : ℝ) ≤ (Fintype.card (Salt n) : ℝ) := by
-    exact_mod_cast Fintype.card_pos (α := Salt n)
-  have hRn' : (2 : ℝ) ^ n ≤ (Fintype.card (R n) : ℝ) := by exact_mod_cast hRn
-  have hSR_ge : (2 : ℝ) ^ n ≤ (Fintype.card (Salt n) : ℝ) * (Fintype.card (R n) : ℝ) := by
-    nlinarith
-  have hPsplit : 2 * ((P : ℝ) / ((Fintype.card (Salt n) : ℝ) * (Fintype.card (R n) : ℝ))) =
-      (polyS n : ℝ) * ((S n : ℝ) / ((Fintype.card (Salt n) : ℝ) * (Fintype.card (R n) : ℝ))) +
-        2 * ((n + 1 : ℕ) : ℝ) * ((T n + 1 : ℕ) : ℝ) /
-          ((Fintype.card (Salt n) : ℝ) * (Fintype.card (R n) : ℝ)) := by
-    simp only [P, polyS]
-    push_cast
-    ring
-  have hrest :
-      2 * ((n + 1 : ℕ) : ℝ) * ((T n + 1 : ℕ) : ℝ) /
-          ((Fintype.card (Salt n) : ℝ) * (Fintype.card (R n) : ℝ)) +
-        2 * (((T n + 1 : ℕ) : ℝ) / (Fintype.card (R n) : ℝ)) ≤
-      (polyR n : ℝ) / (2 : ℝ) ^ n := by
-    calc _ ≤ 2 * ((n + 1 : ℕ) : ℝ) * ((T n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n +
-              2 * (((T n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n) := by gcongr
-      _ = (polyR n : ℝ) / (2 : ℝ) ^ n := by
-            dsimp only [polyR]
-            push_cast
-            ring
+        (polyR n : ℝ≥0) * (Fintype.card (R n) : ℝ≥0)⁻¹ + ((2 : ℝ≥0) ^ (n + 1))⁻¹) :=
+    ((hSR.polynomiallyBounded_mul hpolyS).add (hR.polynomiallyBounded_mul hpolyR)).add
+      (by negligible)
+  refine negligible_of_eventually_le hneg (Filter.Eventually.of_forall fun n => ?_)
   rw [← NNReal.coe_le_coe]
   simp only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_inv, NNReal.coe_pow,
     NNReal.coe_natCast, NNReal.coe_ofNat]
-  linarith
+  have hpolyR_eq : 2 * (((T n + 1 : ℕ) : ℝ) / (Fintype.card (R n) : ℝ)) =
+      (polyR n : ℝ) * (Fintype.card (R n) : ℝ)⁻¹ := by
+    rw [div_eq_mul_inv]
+    dsimp only [polyR]
+    push_cast
+    ring
+  by_cases hS0 : S n = 0
+  · have hzero : ∀ s (B : AIROMAdversary (Salt n × Tweak n × X n) (R n) s
+        (Salt n × (Fin (m n) → R n)) (Option (Fin (m n) × X n))),
+        B.IsQueryBounded (T n) → s = 0 →
+        (Game.succProbability (saltedTweakMtPreimageGame (tw n) B) : ℝ) ≤
+          ((T n + 1 : ℕ) : ℝ) / (Fintype.card (R n) : ℝ) := by
+      rintro _ B hB rfl
+      exact airom_saltedTweakMtPreimage_zero_advice (htw n) B hB
+    have hb := hzero (S n) (A n) (hA n) hS0
+    have hnonneg :
+        0 ≤ ((T n + 1 : ℕ) : ℝ) / (Fintype.card (R n) : ℝ) ∧
+        0 ≤ (polyS n : ℝ) * ((S n : ℝ) /
+          ((Fintype.card (Salt n) : ℝ) * (Fintype.card (R n) : ℝ))) ∧
+        0 ≤ ((2 : ℝ) ^ (n + 1))⁻¹ :=
+      ⟨by positivity, by positivity, by positivity⟩
+    linarith
+  · let P : ℕ := (S n + (n + 1)) * (T n + 1)
+    have hb := airom_saltedTweakMtPreimage_le_two (htw n) (A n) (hA n) (P := P)
+      (slack := ((n + 1 : ℕ) : ℝ)) (by positivity)
+      (le_of_eq (by
+        simp only [P]
+        push_cast
+        ring))
+    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
+    have hS1 : 1 ≤ S n := Nat.pos_of_ne_zero hS0
+    have hscale : 2 * (P : ℝ) ≤ (polyS n : ℝ) * (S n : ℝ) := by
+      have hsum : S n + (n + 1) ≤ (n + 2) * S n := by nlinarith
+      exact_mod_cast (calc 2 * P
+          = 2 * ((S n + (n + 1)) * (T n + 1)) := rfl
+        _ ≤ 2 * (((n + 2) * S n) * (T n + 1)) := by gcongr
+        _ = polyS n * S n := by dsimp only [polyS]; ring)
+    have hP_le : 2 * ((P : ℝ) / ((Fintype.card (Salt n) : ℝ) * (Fintype.card (R n) : ℝ))) ≤
+        (polyS n : ℝ) * ((S n : ℝ) / ((Fintype.card (Salt n) : ℝ) * (Fintype.card (R n) : ℝ))) := by
+      rw [← mul_div_assoc, ← mul_div_assoc]
+      exact div_le_div_of_nonneg_right hscale (by positivity)
+    linarith
 
 end Cslib.Crypto.AIROM.SaltedTweakHash

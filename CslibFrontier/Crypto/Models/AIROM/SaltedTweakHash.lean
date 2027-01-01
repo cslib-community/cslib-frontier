@@ -25,7 +25,7 @@ Umbrella module re-exporting:
   `(P, T)`-`BF-ROM` bound `P / (|Salt| * |R|) + (T + 1) / |R|` (and exact `0` at `m = 0`),
   `(S, T)`-`AI-ROM` presampling bounds (`hP : 1 ≤ P` and standard regime), junk-free `S = 0`
   pure-ROM corollary, and asymptotic `Negligible` lift for polynomially bounded `T`, negligible
-  `S n / (|Salt n| * |R n|)`, and eventually `2 ^ n ≤ |R n|`.
+  `S n / (|Salt n| * |R n|)`, and negligible `|R n|⁻¹`.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedTweakHash.SecondPreimageBFROM`: `m`-free concrete
   `(P, T)`-`BF-ROM` second-preimage bounds
   `P / (|Salt| * |X|) + P / (|Salt| * |R|) + (T + 1) / |R|` (and exact `0` at `m = 0`) for both
