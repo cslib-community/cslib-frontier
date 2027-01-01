@@ -5,23 +5,87 @@
 package main
 
 import (
+	"bufio"
 	"fmt"
+	"io"
 	"io/fs"
+	"os"
 	"path"
 	"sort"
 	"strings"
 	"time"
 )
 
+const maxPinFile = 1 << 20
+
 type gcReport struct {
 	ExpiredMappings []string `json:"expired_mappings"`
+	PinnedMappings  []string `json:"pinned_mappings,omitempty"`
 	DeleteArtifacts []string `json:"delete_artifacts"`
 	DeleteStaging   []string `json:"delete_staging"`
 	DeletedBytes    int64    `json:"deleted_bytes"`
 	Applied         bool     `json:"applied"`
 }
 
+func parsePinnedRevisions(r io.Reader) (map[string]bool, error) {
+	pinned := map[string]bool{}
+	limited := io.LimitReader(r, maxPinFile+1)
+	data, err := io.ReadAll(limited)
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxPinFile {
+		return nil, fmt.Errorf("pin file exceeds %d bytes", maxPinFile)
+	}
+	scanner := bufio.NewScanner(strings.NewReader(string(data)))
+	for lineNo := 1; scanner.Scan(); lineNo++ {
+		line := scanner.Text()
+		if cut := strings.IndexByte(line, '#'); cut >= 0 {
+			line = line[:cut]
+		}
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		if !revisionID.MatchString(line) {
+			return nil, fmt.Errorf("pin file line %d: invalid commit revision %q", lineNo, line)
+		}
+		pinned[line] = true
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+	return pinned, nil
+}
+
+func loadPinnedRevisions(pinPath string) (map[string]bool, error) {
+	info, err := os.Lstat(pinPath)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("pin file %q must be a regular file", pinPath)
+	}
+	if info.Size() > maxPinFile {
+		return nil, fmt.Errorf("pin file %q exceeds %d bytes", pinPath, maxPinFile)
+	}
+	f, err := os.Open(pinPath)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return parsePinnedRevisions(f)
+}
+
+func mappingRevision(key string) string {
+	return strings.TrimSuffix(path.Base(key), ".jsonl")
+}
+
 func (s *store) collect(retain time.Duration, apply bool, lockWait time.Duration) (gcReport, error) {
+	return s.collectPinned(retain, apply, lockWait, nil)
+}
+
+func (s *store) collectPinned(retain time.Duration, apply bool, lockWait time.Duration, pinnedRevs map[string]bool) (gcReport, error) {
 	report := gcReport{Applied: apply}
 	if retain <= 0 {
 		return report, fmt.Errorf("retention must be positive")
@@ -81,7 +145,8 @@ func (s *store) collect(retain time.Duration, apply bool, lockWait time.Duration
 		if err != nil {
 			return report, fmt.Errorf("%s: %w", key, err)
 		}
-		expired := key != latest && s.now().Sub(modified) >= retain
+		pinned := len(pinnedRevs) > 0 && pinnedRevs[mappingRevision(key)]
+		expired := key != latest && !pinned && s.now().Sub(modified) >= retain
 		for ref := range refs {
 			if _, ok := objects[ref]; !ok {
 				return report, fmt.Errorf("missing artifact %s", ref)
@@ -89,6 +154,9 @@ func (s *store) collect(retain time.Duration, apply bool, lockWait time.Duration
 			if !expired {
 				marked[ref] = true
 			}
+		}
+		if pinned {
+			report.PinnedMappings = append(report.PinnedMappings, key)
 		}
 		if expired {
 			report.ExpiredMappings = append(report.ExpiredMappings, key)
@@ -100,6 +168,7 @@ func (s *store) collect(retain time.Duration, apply bool, lockWait time.Duration
 		}
 	}
 	sort.Strings(report.ExpiredMappings)
+	sort.Strings(report.PinnedMappings)
 	sort.Strings(report.DeleteArtifacts)
 	if !apply {
 		return report, nil

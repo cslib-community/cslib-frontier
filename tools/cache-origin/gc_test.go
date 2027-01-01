@@ -385,3 +385,155 @@ func TestGCRejectsFutureMappingBeforeDeleting(t *testing.T) {
 		t.Fatal("future mapping caused writes or deletion")
 	}
 }
+
+func TestGCPinnedRevisionsSurviveRetentionAndKeepArtifactsLive(t *testing.T) {
+	s, dir, now := gcStore(t)
+	old := now.Add(-30 * gcDay)
+	for _, n := range []int{1, 2, 3, 4} {
+		gcPut(t, s, dir, gcArtifact(n), []byte{byte(n)}, old)
+	}
+	pinnedOld := gcMapping("tc-v4.37.0", 1)
+	unpinnedOld := gcMapping("tc-v4.37.0", 2)
+	current := gcMapping("tc-v4.38.0-rc2", 3)
+	// Artifact 4 is shared between the pinned release and the unpinned superseded mapping.
+	gcPut(t, s, dir, pinnedOld, gcMappingBytes(1, 4), old)
+	gcPut(t, s, dir, unpinnedOld, gcMappingBytes(2, 4), old)
+	gcPut(t, s, dir, current, gcMappingBytes(3), now)
+
+	pinned := map[string]bool{
+		fmt.Sprintf("%040x", 1): true,
+		fmt.Sprintf("%040x", 9): true, // absent revision is tolerated cleanly
+	}
+	report, err := s.collectPinned(2*gcDay, true, 0, pinned)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(report.PinnedMappings, []string{pinnedOld}) {
+		t.Fatalf("expected pinned mapping %s, got %+v", pinnedOld, report.PinnedMappings)
+	}
+	if !reflect.DeepEqual(report.ExpiredMappings, []string{unpinnedOld}) {
+		t.Fatalf("expected only unpinned old mapping to expire, got %+v", report.ExpiredMappings)
+	}
+	if !reflect.DeepEqual(report.DeleteArtifacts, []string{gcArtifact(2)}) {
+		t.Fatalf("expected only unreferenced artifact 2 to be deleted, got %+v", report.DeleteArtifacts)
+	}
+	gcMustExist(t, s, pinnedOld, true)
+	gcMustExist(t, s, gcArtifact(1), true)
+	gcMustExist(t, s, gcArtifact(4), true)
+	gcMustExist(t, s, unpinnedOld, false)
+	gcMustExist(t, s, gcArtifact(2), false)
+	gcMustExist(t, s, current, true)
+	gcMustExist(t, s, gcArtifact(3), true)
+}
+
+func TestGCPinnedMappingWithMissingArtifactFailsClosed(t *testing.T) {
+	s, dir, now := gcStore(t)
+	old := now.Add(-10 * gcDay)
+	gcPut(t, s, dir, gcArtifact(2), []byte("collectible"), old)
+	gcPut(t, s, dir, gcMapping("tc-v4.37.0", 1), gcMappingBytes(999), old)
+	gcPut(t, s, dir, gcMapping("tc-v4.38.0-rc2", 2), gcMappingBytes(2), now)
+	before := gcSnapshot(t, dir)
+
+	pinned := map[string]bool{fmt.Sprintf("%040x", 1): true}
+	if _, err := s.collectPinned(2*gcDay, true, 0, pinned); err == nil {
+		t.Fatal("pinned mapping with missing artifact did not fail closed")
+	}
+	if !reflect.DeepEqual(before, gcSnapshot(t, dir)) {
+		t.Fatal("failed pinned collection mutated store")
+	}
+}
+
+func TestLoadPinnedRevisionsValidatesAndRejectsBadInputs(t *testing.T) {
+	dir := t.TempDir()
+	rev1 := fmt.Sprintf("%040x", 0xabcdef)
+	rev2 := fmt.Sprintf("%040x", 2)
+	goodPath := filepath.Join(dir, "pins.txt")
+	content := fmt.Sprintf("# release pins\n\n%s # v4.37.0\n  %s\n%s # duplicate\n", rev1, rev2, rev1)
+	if err := os.WriteFile(goodPath, []byte(content), 0644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := loadPinnedRevisions(goodPath)
+	if err != nil {
+		t.Fatalf("unexpected error on valid pin file: %v", err)
+	}
+	want := map[string]bool{rev1: true, rev2: true}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+
+	for name, body := range map[string]string{
+		"short-sha":     "deadbeef\n",
+		"uppercase-sha": strings.ToUpper(rev1) + "\n",
+		"extra-token":   rev1 + " extra\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := filepath.Join(dir, name+".txt")
+			if err := os.WriteFile(p, []byte(body), 0644); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := loadPinnedRevisions(p); err == nil {
+				t.Fatalf("expected error for %s", name)
+			}
+		})
+	}
+
+	if _, err := loadPinnedRevisions(filepath.Join(dir, "missing.txt")); err == nil {
+		t.Fatal("missing pin file did not fail")
+	}
+	linkPath := filepath.Join(dir, "link.txt")
+	if err := os.Symlink(goodPath, linkPath); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadPinnedRevisions(linkPath); err == nil {
+		t.Fatal("symlink pin file did not fail")
+	}
+	bigPath := filepath.Join(dir, "big.txt")
+	if err := os.WriteFile(bigPath, bytes.Repeat([]byte("a"), maxPinFile+1), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadPinnedRevisions(bigPath); err == nil {
+		t.Fatal("oversized pin file did not fail")
+	}
+}
+
+func TestRunGCWithPinFileFlag(t *testing.T) {
+	s, dir, _ := gcStore(t)
+	now := time.Now().UTC().Add(-time.Minute)
+	old := now.Add(-10 * gcDay)
+	gcPut(t, s, dir, gcArtifact(1), []byte("pinned"), old)
+	gcPut(t, s, dir, gcArtifact(2), []byte("expired"), old)
+	gcPut(t, s, dir, gcArtifact(3), []byte("latest"), now)
+	pinnedKey := gcMapping("tc-v4.37.0", 1)
+	expiredKey := gcMapping("tc-v4.37.0", 2)
+	latestKey := gcMapping("tc-v4.38.0-rc2", 3)
+	gcPut(t, s, dir, pinnedKey, gcMappingBytes(1), old)
+	gcPut(t, s, dir, expiredKey, gcMappingBytes(2), old)
+	gcPut(t, s, dir, latestKey, gcMappingBytes(3), now)
+
+	pinDir := t.TempDir()
+	badPins := filepath.Join(pinDir, "bad.txt")
+	if err := os.WriteFile(badPins, []byte("not-a-sha\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	before := gcSnapshot(t, dir)
+	if err := run([]string{"gc", "--root", dir, "--retain", "48h", "--pin-file", badPins, "--apply"}); err == nil {
+		t.Fatal("run gc accepted malformed pin file")
+	}
+	if !reflect.DeepEqual(before, gcSnapshot(t, dir)) {
+		t.Fatal("malformed pin file caused store mutation")
+	}
+
+	goodPins := filepath.Join(pinDir, "pins.txt")
+	if err := os.WriteFile(goodPins, []byte(fmt.Sprintf("%040x # v4.37.0\n", 1)), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"gc", "--root", dir, "--retain", "48h", "--pin-file", goodPins, "--apply"}); err != nil {
+		t.Fatalf("run gc with valid pin file failed: %v", err)
+	}
+	gcMustExist(t, s, pinnedKey, true)
+	gcMustExist(t, s, gcArtifact(1), true)
+	gcMustExist(t, s, expiredKey, false)
+	gcMustExist(t, s, gcArtifact(2), false)
+	gcMustExist(t, s, latestKey, true)
+	gcMustExist(t, s, gcArtifact(3), true)
+}
