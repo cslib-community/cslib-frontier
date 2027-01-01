@@ -19,6 +19,9 @@ letter images of a word morphism `h` on a finite alphabet `Σ`: if `h` has no bo
 `p(h(Σ)) < ‖Σ‖`. Theorem 4.6 (p. 368), that every elementary morphism has bounded delay, follows,
 because `d(h(Σ)) ≤ p(h(Σ))` and `h` is elementary iff `d(h(Σ)) = ‖Σ‖`.
 
+Bounded delay is `HasBoundedDelay`, the chapter's definition in Section 2.4 (p. 339): it requires
+`|u| ≥ p` where the source requires `u ∈ Σ^p`, which is equivalent.
+
 The source proves Corollary 4.4 through its Procedure P (p. 357). Our proof runs one step of it
 on morphisms, by induction on `∑ₐ |h(a)|`. If `h(a)` is a proper prefix of `h(b)` with `a ≠ b`,
 replace `h(b) = h(a)t` by `t`. This gives a morphism `h'` with `h = h' ∘ e`, where `e` is the
@@ -63,12 +66,10 @@ private theorem expandLetter_cons [DecidableEq α] (a b c : α) (w : List α) :
   · simp [expandLetter, lift_eq_flatMap, Function.update_of_ne hc]
 
 private theorem length_le_expandLetter [DecidableEq α] (a b : α) (w : List α) :
-    w.length ≤ (expandLetter a b w).length := by
-  induction w with
-  | nil => simp
-  | cons c w ih =>
+    w.length ≤ (expandLetter a b w).length :=
+  IsPropagating.length_le (fun c => by
     rw [expandLetter_cons]
-    split_ifs <;> simp <;> omega
+    split_ifs <;> exact List.cons_ne_nil _ _) w
 
 /-- The image of a nonempty word under `b ↦ ab` starts with a letter other than `b`. -/
 private theorem exists_cons_expandLetter [DecidableEq α] {a b : α} (hab : a ≠ b) (y : α)
@@ -131,33 +132,6 @@ private theorem not_hasBoundedDelay_of_expandLetter {h g : Hom α β} {a b : α}
     · exact hca (H c a _ _ (by omega) hpre)
   · exact hcd (H c d _ _ (by omega) hpre)
 
-/-- Replacing `h(b) = h(a)t` by `t` does not change the prefix hull of the letter images. -/
-private theorem prefixHull_range_update [DecidableEq α] {f : α → List β} {a b : α}
-    (hab : a ≠ b) {t : List β} (ht : f b = f a ++ t) :
-    prefixHull (Set.range (Function.update f b t)) = prefixHull (Set.range f) := by
-  have hmem (g : α → List β) (c : α) : g c ∈ prefixHull (Set.range g) :=
-    subset_prefixHull _ (Set.mem_range_self c)
-  have hfa : Function.update f b t a = f a := Function.update_of_ne hab _ _
-  refine Set.Subset.antisymm (prefixHull_subset (isWordSubmonoid_prefixHull _)
-    (isRightUnitary_prefixHull _) ?_) (prefixHull_subset (isWordSubmonoid_prefixHull _)
-    (isRightUnitary_prefixHull _) ?_)
-  · rintro _ ⟨c, rfl⟩
-    by_cases hc : c = b
-    · rw [hc, Function.update_self]
-      exact isRightUnitary_prefixHull _ (f a) t (hmem f a) (ht ▸ hmem f b)
-    · rw [Function.update_of_ne hc]
-      exact hmem f c
-  · rintro _ ⟨c, rfl⟩
-    by_cases hc : c = b
-    · have hb := hmem (Function.update f b t) b
-      have ha := hmem (Function.update f b t) a
-      rw [Function.update_self] at hb
-      rw [hfa] at ha
-      rw [hc, ht]
-      exact (isWordSubmonoid_prefixHull _).2 _ ha _ hb
-    · have hc' := hmem (Function.update f b t) c
-      rwa [Function.update_of_ne hc] at hc'
-
 /-- **Corollary 4.4 for morphisms** ([ChoffrutKarhumaki1997], Section 4.2, p. 359): if a word
 morphism `h` on a finite alphabet `α` has no bounded delay (from left to right), then the prefix
 rank of its letter images is `p(h(α)) < ‖α‖`. -/
@@ -198,7 +172,16 @@ theorem prefixRank_lt_card_of_forall_not_hasBoundedDelay [Fintype α] [Decidable
     refine (prefixRank_eq_card ?_).symm
     rw [hB]
     simp only [X, Finset.coe_image, Finset.coe_univ, Set.image_univ, h'c]
-    exact congrArg submonoidBase (prefixHull_range_update hab ht.symm).symm
+    refine congrArg submonoidBase (prefixHull_eq_of_append_eq (X := Set.range fun c => h [c])
+      (Y := Set.range (Function.update (fun c => h [c]) b t)) (Set.mem_range_self b)
+      (Set.mem_range_self a) ⟨a, Function.update_of_ne hab _ _⟩ ⟨b, Function.update_self ..⟩
+      ht ?_ ?_).symm
+    · rintro _ ⟨c, rfl⟩ hne
+      have hcb : c ≠ b := by rintro rfl; exact hne rfl
+      exact ⟨c, Function.update_of_ne hcb t (fun c => h [c])⟩
+    · rintro _ ⟨c, rfl⟩ hne
+      have hcb : c ≠ b := fun hcb => hne (hcb ▸ Function.update_self ..)
+      exact ⟨c, (Function.update_of_ne hcb t (fun c => h [c])).symm⟩
   rw [hrank]
   refine ih _ ?_ h' (not_hasBoundedDelay_of_expandLetter hab ht.symm htne hgb hgc hd) rfl
   rw [← hn]

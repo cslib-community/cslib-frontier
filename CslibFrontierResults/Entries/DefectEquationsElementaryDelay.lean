@@ -30,9 +30,10 @@ register_result "defect-theorem-equations-solutions" where
   ]
   scope := "A constant-free word equation E over a finite set of unknowns Ξ is a pair of words \
     lhs, rhs over Ξ, and a solution is a word morphism h : Ξ* → β* with h lhs = h rhs (any \
-    target alphabet; erasing solutions are allowed, while the source takes h : Ξ⁺ → Σ⁺). If \
-    lhs ≠ rhs, then the free rank, the prefix rank and the combinatorial rank of \
-    h(Ξ) = {h(x) | x ∈ Ξ} are all < ‖Ξ‖. The source defines the rank r(E) of the equation as \
+    target alphabet; erasing solutions are allowed, while the source takes h : Ξ⁺ → Σ⁺). The \
+    source does not define a nontrivial equation; we read it as lhs ≠ rhs. If lhs ≠ rhs, then \
+    the free rank, the prefix rank and the combinatorial rank of h(Ξ) = {h(x) | x ∈ Ξ} are \
+    all < ‖Ξ‖. The source defines the rank r(E) of the equation as \
     the largest rank of a solution and uses Theorem 4.4 (p. 367, not formalized) to see that \
     it does not depend on which rank is used. Neither r(E) nor the u-rank is defined in Lean; \
     the bound is stated for each solution and for each of the three ranks separately, which \
@@ -51,14 +52,15 @@ register_result "unbounded-delay-prefix-rank-defect" where
     Cslib.ForMathlib.Language.Hom.prefixRank_lt_card_of_forall_not_hasBoundedDelay
   ]
   scope := "For a word morphism h : Σ* → β* on a finite alphabet Σ that has no bounded delay \
-    from left to right (no p with HasBoundedDelay h p), the prefix rank of \
-    h(Σ) = {h(a) | a ∈ Σ} is < ‖Σ‖. The source states this for a finite set X ⊆ Σ⁺ without \
-    bounded delay, with ‖X(p)‖ < ‖X‖; that is the case of the morphism whose letters are the \
-    words of X. The Lean statement also allows erasing morphisms and morphisms that identify \
-    letters. The source's proof refers to Procedure P (p. 357), which is not formalized; the \
-    Lean proof runs one step of it on morphisms (h(b) = h(a)t is replaced by t, which keeps \
-    the prefix hull and unbounded delay) by induction on the total length of the letter \
-    images."
+    from left to right (no p with HasBoundedDelay h p; bounded delay p is the definition \
+    of the source's Section 2.4, p. 339, with |u| ≥ p in place of the equivalent u ∈ Σ^p), \
+    the prefix rank of h(Σ) = {h(a) | a ∈ Σ} is < ‖Σ‖. The source states this for a finite \
+    set X ⊆ Σ⁺ without bounded delay, with ‖X(p)‖ < ‖X‖; that is the case of the morphism \
+    whose letters are the words of X. The Lean statement also allows erasing morphisms and \
+    morphisms that identify letters. The source's proof refers to Procedure P (p. 357), which \
+    is not formalized; the Lean proof runs one step of it on morphisms (h(b) = h(a)t is \
+    replaced by t, which keeps the prefix hull and unbounded delay) by induction on the total \
+    length of the letter images."
   review := .recorded
 
 register_result "elementary-morphism-bounded-delay" where
@@ -72,8 +74,9 @@ register_result "elementary-morphism-bounded-delay" where
   theorems := [Cslib.Combinatorics.Words.IsElementary.exists_hasBoundedDelay]
   scope := "For a word morphism h on a finite alphabet, IsElementary h (h does not factor \
     through a free monoid over fewer letters) implies HasBoundedDelay h p for some p (bounded \
-    delay from left to right). As in the source, the proof combines Corollary 4.4 (p. 359, \
-    here prefixRank_lt_card_of_forall_not_hasBoundedDelay) with d(X) ≤ p(X) and the \
+    delay from left to right, as defined in the source's Section 2.4, p. 339, with |u| ≥ p \
+    in place of the equivalent u ∈ Σ^p). As in the source, the proof combines Corollary 4.4 \
+    (p. 359, here prefixRank_lt_card_of_forall_not_hasBoundedDelay) with d(X) ≤ p(X) and the \
     characterization of elementary morphisms by d(h(Σ)) = ‖Σ‖."
   review := .recorded
 
