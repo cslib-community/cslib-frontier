@@ -5,24 +5,23 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: candidate (Mathlib, `Mathlib/Data/Finset/Max.lean`)
+-- upstream: candidate (Mathlib, `Mathlib/Data/Finset/DenselyOrdered.lean`)
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.Order.Field.Basic
-public import Mathlib.Data.Finset.Max
-import Mathlib.Tactic.Linarith
+
+import Mathlib.Data.Finset.DenselyOrdered
 
 /-!
 # A common point between finite mixed bounds
 
 A finite family of lower and upper bounds has a common point when every lower bound is
 compatible with every upper bound. Each endpoint can be open or closed. A strict endpoint on
-either side makes the corresponding pairwise compatibility strict; when two extremal endpoints
-coincide, pairwise compatibility therefore forces both endpoints to be closed.
+either side makes the corresponding pairwise compatibility strict; when two endpoints coincide,
+pairwise compatibility therefore forces both endpoints to be closed.
 
-The empty-family cases use the absence of endpoints in a linearly ordered field. This statement is
-the common order-theoretic step behind matrix Fourier–Motzkin elimination and the executable
-rational Fourier–Motzkin procedure.
+The empty-family cases use the absence of endpoints in an inhabited dense linear order. This
+statement is the common order-theoretic step behind matrix Fourier–Motzkin elimination and the
+executable rational Fourier–Motzkin procedure.
 -/
 
 public section
@@ -34,50 +33,40 @@ open scoped Classical in
 
 Pairwise compatibility must be strict exactly when at least one of the two endpoints is strict.
 The statement includes empty lower or upper families. -/
-theorem exists_between_of_pairwise_mixed {α β K : Type*} [Field K] [LinearOrder K]
-    [IsStrictOrderedRing K] (L : Finset α) (U : Finset β) (lo : α → K) (hi : β → K)
-    (lowerStrict : α → Bool) (upperStrict : β → Bool)
+theorem exists_between_of_pairwise_mixed {α β K : Type*} [LinearOrder K] [DenselyOrdered K]
+    [NoMaxOrder K] [NoMinOrder K] [Nonempty K] (L : Finset α) (U : Finset β)
+    (lo : α → K) (hi : β → K) (lowerStrict : α → Bool) (upperStrict : β → Bool)
     (hpair : ∀ l ∈ L, ∀ u ∈ U,
       if lowerStrict l || upperStrict u then lo l < hi u else lo l ≤ hi u) :
     ∃ x, (∀ l ∈ L, if lowerStrict l then lo l < x else lo l ≤ x) ∧
       ∀ u ∈ U, if upperStrict u then x < hi u else x ≤ hi u := by
+  have pair_le {l : α} (hl : l ∈ L) {u : β} (hu : u ∈ U) : lo l ≤ hi u := by
+    have h := hpair l hl u hu
+    split at h
+    · exact h.le
+    · exact h
   have of_lt {s : Bool} {a b : K} (h : a < b) : if s then a < b else a ≤ b := by
     cases s <;> simp [h, h.le]
-  by_cases hL : L.Nonempty
-  · obtain ⟨l₀, hl₀L, hl₀_max⟩ := Finset.exists_max_image L lo hL
-    by_cases hU : U.Nonempty
-    · obtain ⟨u₀, hu₀U, hu₀_min⟩ := Finset.exists_min_image U hi hU
-      by_cases hlt : lo l₀ < hi u₀
-      · refine ⟨(lo l₀ + hi u₀) / 2, fun l hl => of_lt ?_,
-          fun u hu => of_lt ?_⟩
-        · linarith [hl₀_max l hl]
-        · linarith [hu₀_min u hu]
-      · have hle : lo l₀ ≤ hi u₀ := by
-          have hp := hpair l₀ hl₀L u₀ hu₀U
-          cases hs : lowerStrict l₀ || upperStrict u₀
-          · simpa [hs] using hp
-          · have hp' : lo l₀ < hi u₀ := by simpa [hs] using hp
-            exact hp'.le
-        have heq : lo l₀ = hi u₀ := le_antisymm hle (not_lt.mp hlt)
-        refine ⟨lo l₀, fun l hl => ?_, fun u hu => ?_⟩
-        · cases hls : lowerStrict l
-          · simpa [hls] using hl₀_max l hl
-          · have hp := hpair l hl u₀ hu₀U
-            simpa [hls, heq] using hp
-        · cases hus : upperStrict u
-          · simpa [hus] using heq.le.trans (hu₀_min u hu)
-          · have hp := hpair l₀ hl₀L u hu
-            simpa [hus] using hp
-    · rw [Finset.not_nonempty_iff_eq_empty] at hU
-      refine ⟨lo l₀ + 1, fun l hl => of_lt (by linarith [hl₀_max l hl]),
-        fun u hu => (Finset.notMem_empty u (hU ▸ hu)).elim⟩
-  · rw [Finset.not_nonempty_iff_eq_empty] at hL
-    by_cases hU : U.Nonempty
-    · obtain ⟨u₀, hu₀U, hu₀_min⟩ := Finset.exists_min_image U hi hU
-      refine ⟨hi u₀ - 1, fun l hl => (Finset.notMem_empty l (hL ▸ hl)).elim,
-        fun u hu => of_lt (by linarith [hu₀_min u hu])⟩
-    · rw [Finset.not_nonempty_iff_eq_empty] at hU
-      exact ⟨0, fun l hl => (Finset.notMem_empty l (hL ▸ hl)).elim,
-        fun u hu => (Finset.notMem_empty u (hU ▸ hu)).elim⟩
+  by_cases heq : ∃ l ∈ L, ∃ u ∈ U, lo l = hi u
+  · obtain ⟨l₀, hl₀, u₀, hu₀, hlu⟩ := heq
+    refine ⟨lo l₀, fun l hl => ?_, fun u hu => ?_⟩
+    · cases hls : lowerStrict l
+      · simpa [hls, hlu] using pair_le hl hu₀
+      · have h := hpair l hl u₀ hu₀
+        simpa [hls, hlu] using h
+    · cases hus : upperStrict u
+      · simpa [hus, hlu] using pair_le hl₀ hu
+      · have h := hpair l₀ hl₀ u hu
+        simpa [hus, hlu] using h
+  · have hstrict : ∀ l ∈ L, ∀ u ∈ U, lo l < hi u := by
+      intro l hl u hu
+      exact lt_of_le_of_ne (pair_le hl hu) fun h => heq ⟨l, hl, u, hu, h⟩
+    obtain ⟨x, hlo, hhi⟩ := (L.image lo).exists_between' (U.image hi) (by
+      intro a ha b hb
+      obtain ⟨l, hl, rfl⟩ := Finset.mem_image.mp ha
+      obtain ⟨u, hu, rfl⟩ := Finset.mem_image.mp hb
+      exact hstrict l hl u hu)
+    exact ⟨x, fun l hl => of_lt (hlo (lo l) (Finset.mem_image.mpr ⟨l, hl, rfl⟩)),
+      fun u hu => of_lt (hhi (hi u) (Finset.mem_image.mpr ⟨u, hu, rfl⟩))⟩
 
 end Cslib.ForMathlib.Finset
