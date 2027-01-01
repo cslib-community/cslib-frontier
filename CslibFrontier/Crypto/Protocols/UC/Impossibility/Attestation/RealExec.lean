@@ -178,12 +178,12 @@ private noncomputable def keyGenHostMass (P : PlainAttestProtocol S0 S1 Msg) (κ
     (rParams : Option AttestOutput) (s0' : S0) : ℝ≥0∞ :=
   ∑' s0, (P.init0 κ).eval s0 *
     ∑' p : Option AttestOutput × S0, (P.onInput0 κ .keyGen s0).eval p *
-      ∑' s0Mid, party0TraceProb P κ keyGenSched τ p.2 s0Mid *
+      ∑' s0Mid, (party0TraceProb P κ keyGenSched τ p.2 s0Mid : ℝ≥0∞) *
         (P.onInput0 κ .pollParams s0Mid).eval (rParams, s0')
 
 private noncomputable def keyGenVerifierMass (P : PlainAttestProtocol S0 S1 Msg) (κ : ℕ)
     (keyGenSched : List AttestRelayDir) (τ : List (Option Msg)) (s1' : S1) : ℝ≥0∞ :=
-  ∑' s1, (P.init1 κ).eval s1 * party1TraceProb P κ keyGenSched τ s1 s1'
+  ∑' s1, (P.init1 κ).eval s1 * (party1TraceProb P κ keyGenSched τ s1 s1' : ℝ≥0∞)
 
 private theorem eval_keyGenPrefixComp_eq_mul (P : PlainAttestProtocol S0 S1 Msg) (κ : ℕ)
     (keyGenSched : List AttestRelayDir) (τ : List (Option Msg)) (rParams : Option AttestOutput)
@@ -196,14 +196,15 @@ private theorem eval_keyGenPrefixComp_eq_mul (P : PlainAttestProtocol S0 S1 Msg)
       ((runDirectSchedTrace P κ keyGenSched s0 s1).eval.bind fun q =>
         (P.onInput0 κ .pollParams q.2.1).eval.bind fun r =>
           PMF.pure (q.1, r.1, r.2, q.2.2)) (τ, rParams, s0', s1') =
-        (∑' s0Mid, party0TraceProb P κ keyGenSched τ s0 s0Mid *
+        (∑' s0Mid, (party0TraceProb P κ keyGenSched τ s0 s0Mid : ℝ≥0∞) *
           (P.onInput0 κ .pollParams s0Mid).eval (rParams, s0')) *
-          party1TraceProb P κ keyGenSched τ s1 s1' := by
+          (party1TraceProb P κ keyGenSched τ s1 s1' : ℝ≥0∞) := by
     rw [PMF.bind_apply, tsum_prod', tsum_eq_single τ]
     · rw [tsum_prod']
       refine (tsum_congr fun s0Mid => ?_).trans (ENNReal.tsum_mul_right ..)
       rw [tsum_eq_single s1']
-      · rw [eval_runDirectSchedTrace_eq_mul, PMF.bind_apply, tsum_eq_single (rParams, s0')]
+      · rw [← ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), eval_runDirectSchedTrace_eq_mul,
+          ENNReal.coe_mul, PMF.bind_apply, tsum_eq_single (rParams, s0')]
         · simp [PMF.pure_apply, mul_assoc, mul_comm, mul_left_comm]
         · rintro ⟨r1, r2⟩ hr
           simp [PMF.pure_apply, show (τ, rParams, s0', s1') ≠ (τ, r1, r2, s1') from
@@ -227,8 +228,8 @@ private theorem eval_keyGenPrefixComp_eq_mul (P : PlainAttestProtocol S0 S1 Msg)
   simp_rw [← mul_assoc, ENNReal.tsum_mul_right]
   rw [← ENNReal.tsum_mul_left]
   refine tsum_congr fun s1 => ?_
-  rw [mul_comm ((P.init1 κ).eval s1), mul_assoc, mul_comm _ (party1TraceProb _ _ _ _ _ _),
-    ← mul_assoc]
+  rw [mul_comm ((P.init1 κ).eval s1), mul_assoc,
+    mul_comm _ ((party1TraceProb _ _ _ _ _ _ : ℝ≥0∞)), ← mul_assoc]
 
 private noncomputable def forgeHostScore (P : PlainAttestProtocol S0 S1 Msg) (κ : ℕ)
     (keyGenSched attestSched verifySched : List AttestRelayDir)

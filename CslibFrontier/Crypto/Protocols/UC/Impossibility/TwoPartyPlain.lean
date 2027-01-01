@@ -40,7 +40,7 @@ UC impossibility proofs.
 * `Cslib.Crypto.Protocols.UC.plainSt`: typed alias for `corruptRouter empty (P.toProtocol kappa
   empty)` states.
 * `Cslib.Crypto.Protocols.UC.party0TraceProb`, `party1TraceProb`: per-party transcript transition
-  masses over `ENNReal`.
+  probabilities in `ℝ≥0`.
 
 ## Main results
 
@@ -63,7 +63,7 @@ UC impossibility proofs.
 namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Crypto Cslib.Probability
-open scoped ENNReal
+open scoped NNReal ENNReal
 
 /-! ### Generic plain-model two-party unauthenticated-network protocol -/
 
@@ -810,32 +810,44 @@ public theorem runFrom_runVirtual0Sched {In Out S0 S1 Msg α : Type}
 /-! ### Generic two-party transcript factorization -/
 
 open Classical in
-/-- Party-`0` transition mass of observing transcript `tau` along `sched` from `s0` to `s0'`. -/
-public noncomputable def party0TraceProb {In Out S0 S1 Msg : Type}
+private noncomputable def party0TraceMass {In Out S0 S1 Msg : Type}
     (P : TwoPartyPlainProtocol In Out S0 S1 Msg) (κ : ℕ) :
     List TwoPartyRelayDir → List (Option Msg) → S0 → S0 → ℝ≥0∞
   | [], [], s0, s0' => if s0' = s0 then 1 else 0
   | .toParty1 :: rest, m? :: τ, s0, s0' =>
-    ∑' s0Mid, (P.send0 κ s0).eval (m?, s0Mid) * party0TraceProb P κ rest τ s0Mid s0'
+    ∑' s0Mid, (P.send0 κ s0).eval (m?, s0Mid) * party0TraceMass P κ rest τ s0Mid s0'
   | .toParty0 :: rest, none :: τ, s0, s0' =>
-    party0TraceProb P κ rest τ s0 s0'
+    party0TraceMass P κ rest τ s0 s0'
   | .toParty0 :: rest, some m :: τ, s0, s0' =>
-    ∑' s0Mid, (P.recv0 κ m s0).eval s0Mid * party0TraceProb P κ rest τ s0Mid s0'
+    ∑' s0Mid, (P.recv0 κ m s0).eval s0Mid * party0TraceMass P κ rest τ s0Mid s0'
   | _, _, _, _ => 0
 
 open Classical in
-/-- Party-`1` transition mass of observing transcript `tau` along `sched` from `s1` to `s1'`. -/
-public noncomputable def party1TraceProb {In Out S0 S1 Msg : Type}
+private noncomputable def party1TraceMass {In Out S0 S1 Msg : Type}
     (P : TwoPartyPlainProtocol In Out S0 S1 Msg) (κ : ℕ) :
     List TwoPartyRelayDir → List (Option Msg) → S1 → S1 → ℝ≥0∞
   | [], [], s1, s1' => if s1' = s1 then 1 else 0
   | .toParty1 :: rest, none :: τ, s1, s1' =>
-    party1TraceProb P κ rest τ s1 s1'
+    party1TraceMass P κ rest τ s1 s1'
   | .toParty1 :: rest, some m :: τ, s1, s1' =>
-    ∑' s1Mid, (P.recv1 κ m s1).eval s1Mid * party1TraceProb P κ rest τ s1Mid s1'
+    ∑' s1Mid, (P.recv1 κ m s1).eval s1Mid * party1TraceMass P κ rest τ s1Mid s1'
   | .toParty0 :: rest, m? :: τ, s1, s1' =>
-    ∑' s1Mid, (P.send1 κ s1).eval (m?, s1Mid) * party1TraceProb P κ rest τ s1Mid s1'
+    ∑' s1Mid, (P.send1 κ s1).eval (m?, s1Mid) * party1TraceMass P κ rest τ s1Mid s1'
   | _, _, _, _ => 0
+
+/-- Party-`0` transition probability of observing transcript `tau` along `sched` from `s0` to
+`s0'`. -/
+public noncomputable def party0TraceProb {In Out S0 S1 Msg : Type}
+    (P : TwoPartyPlainProtocol In Out S0 S1 Msg) (κ : ℕ)
+    (sched : List TwoPartyRelayDir) (τ : List (Option Msg)) (s0 s0' : S0) : ℝ≥0 :=
+  (party0TraceMass P κ sched τ s0 s0').toNNReal
+
+/-- Party-`1` transition probability of observing transcript `tau` along `sched` from `s1` to
+`s1'`. -/
+public noncomputable def party1TraceProb {In Out S0 S1 Msg : Type}
+    (P : TwoPartyPlainProtocol In Out S0 S1 Msg) (κ : ℕ)
+    (sched : List TwoPartyRelayDir) (τ : List (Option Msg)) (s1 s1' : S1) : ℝ≥0 :=
+  (party1TraceMass P κ sched τ s1 s1').toNNReal
 
 open Classical in
 private theorem eval_cons_trace {α β Msg : Type} (c : ProbComp (List (Option Msg) × α × β))
@@ -899,41 +911,50 @@ private theorem eval_relayStep_eq_mul {A B A' B' Msg : Type}
       refine tsum_eq_zero_iff.mpr fun _ => ?_
       cases m? <;> simp [ProbComp.eval_bind, PMF.bind_apply, hm?.symm]
 
-/-- **Two-party transcript factorization:** the joint probability mass of `(tau, s0', s1')`
-produced by `runDirectSchedTrace` factors as `party0TraceProb * party1TraceProb`. -/
-public theorem eval_runDirectSchedTrace_eq_mul {In Out S0 S1 Msg : Type}
+private theorem eval_runDirectSchedTrace_eq_mul_mass {In Out S0 S1 Msg : Type}
     (P : TwoPartyPlainProtocol In Out S0 S1 Msg) (κ : ℕ)
     (sched : List TwoPartyRelayDir) (s0 : S0) (s1 : S1)
     (τ : List (Option Msg)) (s0' : S0) (s1' : S1) :
     (runDirectSchedTrace P κ sched s0 s1).eval (τ, s0', s1') =
-      party0TraceProb P κ sched τ s0 s0' * party1TraceProb P κ sched τ s1 s1' := by
+      party0TraceMass P κ sched τ s0 s0' * party1TraceMass P κ sched τ s1 s1' := by
   classical
   induction sched generalizing s0 s1 τ with
   | nil =>
     cases τ with
     | nil =>
       simp only [runDirectSchedTrace, ProbComp.eval_pure, PMF.pure_apply, Prod.mk.injEq,
-        true_and, party0TraceProb, party1TraceProb]
+        true_and, party0TraceMass, party1TraceMass]
       by_cases h0 : s0' = s0 <;> by_cases h1 : s1' = s1 <;> simp [h0, h1]
     | cons _ _ =>
-      simp [runDirectSchedTrace, PMF.pure_apply, party0TraceProb, party1TraceProb]
+      simp [runDirectSchedTrace, PMF.pure_apply, party0TraceMass, party1TraceMass]
   | cons dir rest ih =>
     cases dir with
     | toParty1 =>
       refine (eval_relayStep_eq_mul (P.send0 κ) (P.recv1 κ) (runDirectSchedTrace P κ rest)
-        (fun τ a => party0TraceProb P κ rest τ a s0')
-        (fun τ b => party1TraceProb P κ rest τ b s1') s0 s1 τ s0' s1' ih).trans ?_
+        (fun τ a => party0TraceMass P κ rest τ a s0')
+        (fun τ b => party1TraceMass P κ rest τ b s1') s0 s1 τ s0' s1' ih).trans ?_
       cases τ with
-      | nil => simp [party0TraceProb, party1TraceProb]
+      | nil => simp [party0TraceMass, party1TraceMass]
       | cons m0 τ' => cases m0 <;> rfl
     | toParty0 =>
       refine (eval_relayStep_eq_mul (P.send1 κ) (P.recv0 κ)
         (fun a b => runDirectSchedTrace P κ rest b a)
-        (fun τ a => party1TraceProb P κ rest τ a s1')
-        (fun τ b => party0TraceProb P κ rest τ b s0') s1 s0 τ s0' s1'
+        (fun τ a => party1TraceMass P κ rest τ a s1')
+        (fun τ b => party0TraceMass P κ rest τ b s0') s1 s0 τ s0' s1'
         (fun a b τ => (ih b a τ).trans (mul_comm _ _))).trans ?_
       cases τ with
-      | nil => simp [party0TraceProb, party1TraceProb]
-      | cons m0 τ' => cases m0 <;> simp [party0TraceProb, party1TraceProb, mul_comm]
+      | nil => simp [party0TraceMass, party1TraceMass]
+      | cons m0 τ' => cases m0 <;> simp [party0TraceMass, party1TraceMass, mul_comm]
+
+/-- **Two-party transcript factorization:** the joint probability of `(tau, s0', s1')` produced by
+`runDirectSchedTrace` factors as `party0TraceProb * party1TraceProb`. -/
+public theorem eval_runDirectSchedTrace_eq_mul {In Out S0 S1 Msg : Type}
+    (P : TwoPartyPlainProtocol In Out S0 S1 Msg) (κ : ℕ)
+    (sched : List TwoPartyRelayDir) (s0 : S0) (s1 : S1)
+    (τ : List (Option Msg)) (s0' : S0) (s1' : S1) :
+    ((runDirectSchedTrace P κ sched s0 s1).eval (τ, s0', s1')).toNNReal =
+      party0TraceProb P κ sched τ s0 s0' * party1TraceProb P κ sched τ s1 s1' := by
+  rw [eval_runDirectSchedTrace_eq_mul_mass, ENNReal.toNNReal_mul]
+  rfl
 
 end Cslib.Crypto.Protocols.UC
