@@ -639,8 +639,8 @@ theorem cylinderAcc_query_inl_le (μ : PMF (D → R)) (J : Finset D) (z : D → 
   rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_assoc,
     inv_mul_cancel₀ (by positivity), one_mul]
 
-/-- Unfold a uniform sample `ProbOracleComp.sample ($ᵗ α)` inside `cylinderAcc`. -/
-theorem cylinderAcc_sample_uniform {α : Type} [Fintype α] [Nonempty α]
+/-- Pull a uniform `Fintype` sample outside `cylinderAcc`. -/
+theorem cylinderAcc_sample_unif_eq {α : Type} [Fintype α] [Nonempty α]
     (μ : PMF (D → R)) (J : Finset D) (z : D → R)
     (cont : α → ProbOracleComp (fun _ : D => R) Bool) :
     cylinderAcc μ J z (ProbOracleComp.sample ($ᵗ α) >>= cont) =

@@ -436,7 +436,7 @@ private theorem cylinderAcc_tcrStage1_le [Nonempty K] {P T₁ T₂ : ℕ}
       let bad : Finset K := (O.fixed ∪ J).image Prod.fst
       have hbad : bad.card ≤ O.fixed.card + J.card + n :=
         (Finset.card_image_le.trans (Finset.card_union_le _ _)).trans (Nat.le_add_right _ _)
-      rw [tcrStage1Prog, pure_bind, cylinderAcc_sample_uniform]
+      rw [tcrStage1Prog, pure_bind, cylinderAcc_sample_unif_eq]
       refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum (g := fun a : K =>
           ((if a ∈ bad then (1 : ℝ) else 0) + ((T₂ + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ)) /
             (Fintype.card R : ℝ) ^ J.card) fun a _ => ?_) (by positivity)).trans ?_
@@ -530,13 +530,13 @@ public theorem bfrom_saltedSpr_le [Nonempty X] {P T : ℕ} (O : BitFixingOracle 
           ring)
   rw [Game.coe_succProbability, bfromGame, ← cylinderAcc_empty O.toPMF O.vals]
   unfold saltedSprExp
-  rw [cylinderAcc_sample_uniform]
+  rw [cylinderAcc_sample_unif_eq]
   have hinner (a : K) : cylinderAcc O.toPMF ∅ O.vals
       (ProbOracleComp.sample ($ᵗ X) >>= fun x => tcrCheck a x (B (a, x))) ≤
       (Fintype.card X : ℝ)⁻¹ * ∑ x : X, (if (a, x) ∈ O.fixed then (1 : ℝ) else 0) +
         ((saltPts a O.fixed).card : ℝ) / (Fintype.card R : ℝ) +
         ((T + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ) := by
-    rw [cylinderAcc_sample_uniform]
+    rw [cylinderAcc_sample_unif_eq]
     refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun x _ => hterm a x)
       (by positivity)).trans_eq ?_
     simp_rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
