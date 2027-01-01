@@ -35,6 +35,8 @@ specializes `capacitatedBipartiteNetwork` to `capL := fun _ => 1` and `capR := f
   `BipartiteVertex L R ≃ Bool ⊕ (L ⊕ R)`.
 * `Cslib.Algorithms.Lean.MaxFlow.bipartiteCapacity`: the common source-left-right-sink capacity
   matrix, with arbitrary capacities on all three layers.
+* `Cslib.Algorithms.Lean.MaxFlow.bipartiteCapacity_nonneg`: layerwise nonnegative capacities
+  give a nonnegative capacity matrix.
 * `Cslib.Algorithms.Lean.MaxFlow.capacitatedBipartiteNetwork`: `s`-`t` flow network with arc
   capacities `capL u` on `.source → .left u`, unit capacities on `.left u → .right v` for edges of
   `G`, and `capR v` on `.right v → .sink`.
@@ -117,6 +119,13 @@ capacity functions, so it also covers fractional transport and market-flow netwo
   | .left u, .right v => capM u v
   | .right v, .sink => capR v
   | _, _ => 0
+
+/-- A bipartite capacity matrix is nonnegative when each layer's capacities are nonnegative. -/
+theorem bipartiteCapacity_nonneg {K : Type*} [Preorder K] [Zero K]
+    (capL : L → K) (capM : L → R → K) (capR : R → K)
+    (hL : ∀ u, 0 ≤ capL u) (hM : ∀ u v, 0 ≤ capM u v) (hR : ∀ v, 0 ≤ capR v)
+    (u v : BipartiteVertex L R) : 0 ≤ bipartiteCapacity capL capM capR u v := by
+  rcases u <;> rcases v <;> simp_all [bipartiteCapacity]
 
 /-- Exact cut decomposition for a four-part bipartite capacity matrix. This is purely
 additive: it applies equally to natural, real, and ordered-field capacities and makes no positivity
