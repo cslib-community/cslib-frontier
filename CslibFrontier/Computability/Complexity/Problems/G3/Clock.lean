@@ -28,7 +28,16 @@ import Mathlib.Tactic.SplitIfs
 
 Boundary flags force forward motion and keep the two players one flip apart. Two half-laps form
 the write blocks. The last data flip of each block checks the proposed successor bank.
-`initialPosition_mem_iff` relates the finite winning game to repeated bank updates.
+
+## Main definitions
+
+* `Cslib.Complexity.G3ClockDNF.illDNF`: the losing patterns for one player's clock.
+* `Cslib.Complexity.G3WriteBlock.initialPosition`: the starting position with a given old bank.
+
+## Main results
+
+* `Cslib.Complexity.G3WriteBlock.initialPosition_valid`: bounded-width checks give a valid game.
+* `Cslib.Complexity.G3WriteBlock.initialPosition_mem_iff`: wins agree with the bank-update game.
 
 ## References
 
@@ -42,13 +51,13 @@ The paper numbers the ring from 1 to `2m+2`; the implementation uses zero-based 
 In particular, the negated edge is the one entering zero. The actual width is an instance
 with `n = 2m - 1` for `m ≥ 1`. A move flips exactly one of the two bits in one owned pair.
 
-## Main definitions
+### Clock notation
 
 * `pairParity` and `signedFrontier`: the paper's parity bits and boundary flags.
 * `iIll` and `iiIll` are the two disjunctions of local clock tests, before compilation to DNF.
 * `IToMove` and `IIToMove` give the aligned and offset one-hot phases.
 
-## Main results
+### Clock correctness
 
 * `frontier_flipPairBit` specifies the two changed frontier positions, including at the seam.
 * `i_clock_iff` and `ii_clock_iff` single out the forward pair for either choice of its bit.
@@ -331,12 +340,12 @@ of the adjacency and synchronization checks, over two and three four-slot blocks
 name the same global variable; their literal occurrences still count. Only the seam flags
 and desired truth values affect the fixed-width local tables, not the global names of the slots.
 
-## Main definitions
+### Compilation
 
 * `compileLocal`: turn a Boolean slot test and slot map into a DNF.
 * `illDNF`: assemble the two local clock disjuncts at every ring index.
 
-## Main results
+### Correctness and size
 
 * `eval_compileLocal`, `length_of_mem_compileLocal`: substitution semantics and exact term length.
 * `eval_iIll_iff`, `eval_iiIll_iff`: the two clock DNFs detect the corresponding flag violations.
@@ -1277,6 +1286,10 @@ private theorem opposite_guard_inactive {r : ℕ} (second : Bool) (i : Fin (r + 
 private def bank {r : ℕ} (second : Bool) (x : PairBits (2 * r + 1)) : BitString (r + 1) :=
   fun i => dataBits x (bankIndex second i)
 
+private abbrev ownerBank {r : ℕ} (second : Bool) (x y : PairBits (2 * r + 1)) :
+    BitString (r + 1) :=
+  if second then bank true y else bank false x
+
 /-- Read old-bank variables from the other owner and new-bank variables from the writer. -/
 @[expose] public def guardVar {r : ℕ} (second : Bool) :
     Fin (r + 1) ⊕ Fin (r + 1) → ClockVar (2 * r + 1)
@@ -1342,8 +1355,7 @@ private theorem pair_clock_keep_bank {r : ℕ} (second : Bool) (i : Fin r)
     let x' := flipPairBit x (bankIndex second i.castSucc) b
     let y' := flipPairBit y (bankIndex second i.castSucc) c
     IToMove x' y' (bankIndex second i.succ) ∧
-      (if second then bank false x' else bank true y') =
-        (if second then bank false x else bank true y) := by
+      ownerBank (!second) x' y' = ownerBank (!second) x y := by
   dsimp only
   refine ⟨(next_bankIndex second i) ▸ pair_clock hclock b c, ?_⟩
   cases second
@@ -1434,38 +1446,31 @@ private theorem second_pair_write_iff {r : ℕ} (g : Guards (2 * r + 1))
     rw [bank_write_eq_update] at hv ⊢
     exact h _ hv
 
-private theorem first_next_write_iff {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fin (r + 1)))
+private theorem next_write_iff {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fin (r + 1))) (second : Bool)
     (x y : PairBits (2 * r + 1)) (i : Fin (r + 1)) (budget : ℕ)
-    (hclock : IToMove x y (bankIndex false i)) (carry : BitString (r + 1) → Prop)
-    (hcarry : ∀ b c, ((nextGuards step).position false (flipPairBit x (bankIndex false i) b)
-      (flipPairBit y (bankIndex false i) c)).WinsWithin budget ↔
-      carry (bank false (flipPairBit x (bankIndex false i) b))) :
+    (hclock : IToMove x y (bankIndex second i)) (carry : BitString (r + 1) → Prop)
+    (hcarry : ∀ b c, ((nextGuards step).position false (flipPairBit x (bankIndex second i) b)
+      (flipPairBit y (bankIndex second i) c)).WinsWithin budget ↔
+      carry (ownerBank second (flipPairBit x (bankIndex second i) b)
+        (flipPairBit y (bankIndex second i) c))) :
     ((nextGuards step).position false x y).WinsWithin (budget + 2) ↔
-      ∃ value, let written := Function.update (bank false x) i value
-        (i = Fin.last r → step.eval (Sum.elim (bank true y) written) = true) ∧ carry written :=
-  first_pair_write_iff (nextGuards step) x y i budget hclock (opposite_guard_inactive false i)
-    (fun w => i = Fin.last r → step.eval (Sum.elim (bank true y) w) = true) carry
-    (fun b => guard_at_write_iff false step (flipPairBit x (bankIndex false i) b) y i) hcarry
-
-private theorem second_next_write_iff {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fin (r + 1)))
-    (x y : PairBits (2 * r + 1)) (i : Fin (r + 1)) (budget : ℕ)
-    (hclock : IToMove x y (bankIndex true i)) (carry : BitString (r + 1) → Prop)
-    (hcarry : ∀ b c, ((nextGuards step).position false (flipPairBit x (bankIndex true i) b)
-      (flipPairBit y (bankIndex true i) c)).WinsWithin budget ↔
-      carry (bank true (flipPairBit y (bankIndex true i) c))) :
-    ((nextGuards step).position false x y).WinsWithin (budget + 2) ↔
-      ∀ value, let written := Function.update (bank true y) i value
-        (i = Fin.last r → step.eval (Sum.elim (bank false x) written) = true) → carry written := by
-  refine second_pair_write_iff (nextGuards step) x y i budget hclock
-    (opposite_guard_inactive true i)
-    (fun w => i = Fin.last r → step.eval (Sum.elim (bank false x) w) = true) carry ?_ hcarry
-  intro b c
-  have hg := guard_at_write_iff true step (flipPairBit x (bankIndex true i) b)
-    (flipPairBit y (bankIndex true i) c) i
-  have hkeep : bank false (flipPairBit x (bankIndex true i) b) = bank false x :=
-    bank_ignore_other false x i b
-  rw [hkeep] at hg
-  exact hg
+      let written := Function.update (ownerBank second x y) i
+      let legal w := i = Fin.last r → step.eval (Sum.elim (ownerBank (!second) x y) w) = true
+      if second then ∀ value, legal (written value) → carry (written value)
+      else ∃ value, legal (written value) ∧ carry (written value) := by
+  cases second
+  · exact first_pair_write_iff (nextGuards step) x y i budget hclock
+      (opposite_guard_inactive false i)
+      (fun w => i = Fin.last r → step.eval (Sum.elim (bank true y) w) = true) carry
+      (fun b => guard_at_write_iff false step (flipPairBit x (bankIndex false i) b) y i) hcarry
+  · refine second_pair_write_iff (nextGuards step) x y i budget hclock
+      (opposite_guard_inactive true i)
+      (fun w => i = Fin.last r → step.eval (Sum.elim (bank false x) w) = true) carry ?_ hcarry
+    intro b c
+    have hg := guard_at_write_iff true step (flipPairBit x (bankIndex true i) b)
+      (flipPairBit y (bankIndex true i) c) i
+    rw [bank_ignore_other false x i b] at hg
+    exact hg
 
 private theorem dummy_pair_iff {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fin (r + 1)))
     (second : Bool) (x y : PairBits (2 * r + 1)) (budget : ℕ)
@@ -1593,39 +1598,39 @@ private theorem writeWin_second_iff (r : ℕ) (legal win : BitString r → Prop)
     rw [Fin.forall_fin_succ_pi]
     exact forall_congr' fun _ => ih _ _
 
-private theorem first_suffix_iff {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fin (r + 1)))
+private theorem suffix_iff {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fin (r + 1))) (second : Bool)
     (budget : ℕ) (win : BitString (r + 1) → Prop)
-    (hwin : ∀ x' y', IToMove x' y' (bankIndex true (0 : Fin (r + 1))) →
-      (((nextGuards step).position false x' y').WinsWithin budget ↔ win (bank false x')))
+    (hwin : ∀ x' y', IToMove x' y' (bankIndex (!second) (0 : Fin (r + 1))) →
+      (((nextGuards step).position false x' y').WinsWithin budget ↔ win (ownerBank second x' y')))
     (k start : ℕ) (fits : start + (k + 1) = r + 1)
     (x y : PairBits (2 * r + 1))
-    (hclock : IToMove x y (bankIndex false ⟨start, by omega⟩)) :
+    (hclock : IToMove x y (bankIndex second ⟨start, by omega⟩)) :
     ((nextGuards step).position false x y).WinsWithin (budget + 2 * (k + 2)) ↔
-      writeWin false (k + 1)
-        (fun w => step.eval (Sum.elim (bank true y) (overwriteFrom start fits (bank false x) w)) =
-          true)
-        (fun w => win (overwriteFrom start fits (bank false x) w)) := by
+      writeWin second (k + 1)
+        (fun w => step.eval (Sum.elim (ownerBank (!second) x y)
+          (overwriteFrom start fits (ownerBank second x y) w)) = true)
+        (fun w => win (overwriteFrom start fits (ownerBank second x y) w)) := by
   induction k generalizing start x y with
   | zero =>
     let i : Fin (r + 1) := ⟨start, by omega⟩
     have hi : i = Fin.last r := Fin.ext (by change start = r; omega)
     have hcarry (b c : Bool) :
-        ((nextGuards step).position false (flipPairBit x (bankIndex false i) b)
-          (flipPairBit y (bankIndex false i) c)).WinsWithin (budget + 2) ↔
-          win (bank false (flipPairBit x (bankIndex false i) b)) := by
+        ((nextGuards step).position false (flipPairBit x (bankIndex second i) b)
+          (flipPairBit y (bankIndex second i) c)).WinsWithin (budget + 2) ↔
+          win (ownerBank second (flipPairBit x (bankIndex second i) b)
+            (flipPairBit y (bankIndex second i) c)) := by
       have hnext := pair_clock hclock b c
-      rw [(enables_guard_iff false i).mpr hi] at hnext
-      exact dummy_pair_iff step false _ _ budget hnext (fun u _ => win u) hwin
+      rw [(enables_guard_iff second i).mpr hi] at hnext
+      exact dummy_pair_iff step second _ _ budget hnext (fun u v => win (if second then v else u))
+        hwin
     rw [show budget + 2 * (0 + 2) = budget + 2 + 2 by omega,
-      first_next_write_iff step x y i (budget + 2) hclock win hcarry,
-      writeWin_overwriteFrom_step false fits (bank false x)
-        (fun w => step.eval (Sum.elim (bank true y) w) = true) win]
-    change (∃ value, let written := Function.update (bank false x) i value
-      (i = Fin.last r → step.eval (Sum.elim (bank true y) written) = true) ∧ win written) ↔
-      ∃ value, let written := overwriteStep fits (bank false x) value finZeroElim
-        step.eval (Sum.elim (bank true y) written) = true ∧ win written
-    simp only [overwriteStep, overwriteFrom_empty]
-    exact exists_congr fun _ => and_congr ⟨fun h => h hi, fun h _ => h⟩ Iff.rfl
+      next_write_iff step second x y i (budget + 2) hclock win hcarry,
+      writeWin_overwriteFrom_step second fits (ownerBank second x y)
+        (fun w => step.eval (Sum.elim (ownerBank (!second) x y) w) = true) win]
+    simp only [writeWin, Function.comp_apply, overwriteStep, overwriteFrom_empty]
+    cases second
+    · exact exists_congr fun _ => and_congr ⟨fun h => h hi, fun h _ => h⟩ Iff.rfl
+    · exact forall_congr' fun _ => imp_congr ⟨fun h => h hi, fun h _ => h⟩ Iff.rfl
   | succ k ih =>
     let i : Fin (r + 1) := ⟨start, by omega⟩
     have hnotlast : i ≠ Fin.last r := by
@@ -1634,87 +1639,27 @@ private theorem first_suffix_iff {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fin (r +
       change start = r at hv
       omega
     let carry (current : BitString (r + 1)) :=
-      writeWin false (k + 1)
-        (fun w => step.eval (Sum.elim (bank true y)
+      writeWin second (k + 1)
+        (fun w => step.eval (Sum.elim (ownerBank (!second) x y)
           (overwriteFrom (start + 1) (by omega) current w)) = true)
         (fun w => win (overwriteFrom (start + 1) (by omega) current w))
     have hcarry (b c : Bool) :
-        ((nextGuards step).position false (flipPairBit x (bankIndex false i) b)
-          (flipPairBit y (bankIndex false i) c)).WinsWithin (budget + 2 * (k + 2)) ↔
-          carry (bank false (flipPairBit x (bankIndex false i) b)) := by
-      obtain ⟨hnext, hkeep⟩ := pair_clock_keep_bank false (⟨start, by omega⟩ : Fin r) hclock b c
-      change IToMove (flipPairBit x (bankIndex false i) b) (flipPairBit y (bankIndex false i) c)
-        (bankIndex false ⟨start + 1, by omega⟩) at hnext
-      change bank true (flipPairBit y (bankIndex false i) c) = bank true y at hkeep
+        ((nextGuards step).position false (flipPairBit x (bankIndex second i) b)
+          (flipPairBit y (bankIndex second i) c)).WinsWithin (budget + 2 * (k + 2)) ↔
+          carry (ownerBank second (flipPairBit x (bankIndex second i) b)
+            (flipPairBit y (bankIndex second i) c)) := by
+      obtain ⟨hnext, hkeep⟩ := pair_clock_keep_bank second (⟨start, by omega⟩ : Fin r) hclock b c
+      change IToMove (flipPairBit x (bankIndex second i) b) (flipPairBit y (bankIndex second i) c)
+        (bankIndex second ⟨start + 1, by omega⟩) at hnext
       unfold carry
       rw [ih (start + 1) (by omega) _ _ hnext, hkeep]
     rw [show budget + 2 * (k + 1 + 2) = budget + 2 * (k + 2) + 2 by omega,
-      first_next_write_iff step x y i (budget + 2 * (k + 2)) hclock carry hcarry,
-      writeWin_overwriteFrom_step false fits (bank false x)
-        (fun w => step.eval (Sum.elim (bank true y) w) = true) win]
-    exact exists_congr fun _ => and_iff_right (fun he => (hnotlast he).elim)
-
-private theorem second_suffix_iff {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fin (r + 1)))
-    (budget : ℕ) (win : BitString (r + 1) → Prop)
-    (hwin : ∀ x' y', IToMove x' y' (bankIndex false (0 : Fin (r + 1))) →
-      (((nextGuards step).position false x' y').WinsWithin budget ↔ win (bank true y')))
-    (k start : ℕ) (fits : start + (k + 1) = r + 1)
-    (x y : PairBits (2 * r + 1))
-    (hclock : IToMove x y (bankIndex true ⟨start, by omega⟩)) :
-    ((nextGuards step).position false x y).WinsWithin (budget + 2 * (k + 2)) ↔
-      writeWin true (k + 1)
-        (fun w => step.eval (Sum.elim (bank false x) (overwriteFrom start fits (bank true y) w)) =
-          true)
-        (fun w => win (overwriteFrom start fits (bank true y) w)) := by
-  induction k generalizing start x y with
-  | zero =>
-    let i : Fin (r + 1) := ⟨start, by omega⟩
-    have hi : i = Fin.last r := Fin.ext (by change start = r; omega)
-    have hcarry (b c : Bool) :
-        ((nextGuards step).position false (flipPairBit x (bankIndex true i) b)
-          (flipPairBit y (bankIndex true i) c)).WinsWithin (budget + 2) ↔
-          win (bank true (flipPairBit y (bankIndex true i) c)) := by
-      have hnext := pair_clock hclock b c
-      rw [(enables_guard_iff true i).mpr hi] at hnext
-      exact dummy_pair_iff step true _ _ budget hnext (fun _ v => win v) hwin
-    rw [show budget + 2 * (0 + 2) = budget + 2 + 2 by omega,
-      second_next_write_iff step x y i (budget + 2) hclock win hcarry,
-      writeWin_overwriteFrom_step true fits (bank true y)
-        (fun w => step.eval (Sum.elim (bank false x) w) = true) win]
-    change (∀ value, let written := Function.update (bank true y) i value
-      (i = Fin.last r → step.eval (Sum.elim (bank false x) written) = true) → win written) ↔
-      ∀ value, let written := overwriteStep fits (bank true y) value finZeroElim
-        step.eval (Sum.elim (bank false x) written) = true → win written
-    simp only [overwriteStep, overwriteFrom_empty]
-    exact forall_congr' fun _ =>
-      ⟨fun h hlegal => h (fun _ => hlegal), fun h hlegal => h (hlegal hi)⟩
-  | succ k ih =>
-    let i : Fin (r + 1) := ⟨start, by omega⟩
-    have hnotlast : i ≠ Fin.last r := by
-      intro he
-      have hv := congrArg Fin.val he
-      change start = r at hv
-      omega
-    let carry (current : BitString (r + 1)) :=
-      writeWin true (k + 1)
-        (fun w => step.eval (Sum.elim (bank false x)
-          (overwriteFrom (start + 1) (by omega) current w)) = true)
-        (fun w => win (overwriteFrom (start + 1) (by omega) current w))
-    have hcarry (b c : Bool) :
-        ((nextGuards step).position false (flipPairBit x (bankIndex true i) b)
-          (flipPairBit y (bankIndex true i) c)).WinsWithin (budget + 2 * (k + 2)) ↔
-          carry (bank true (flipPairBit y (bankIndex true i) c)) := by
-      obtain ⟨hnext, hkeep⟩ := pair_clock_keep_bank true (⟨start, by omega⟩ : Fin r) hclock b c
-      change IToMove (flipPairBit x (bankIndex true i) b) (flipPairBit y (bankIndex true i) c)
-        (bankIndex true ⟨start + 1, by omega⟩) at hnext
-      change bank false (flipPairBit x (bankIndex true i) b) = bank false x at hkeep
-      unfold carry
-      rw [ih (start + 1) (by omega) _ _ hnext, hkeep]
-    rw [show budget + 2 * (k + 1 + 2) = budget + 2 * (k + 2) + 2 by omega,
-      second_next_write_iff step x y i (budget + 2 * (k + 2)) hclock carry hcarry,
-      writeWin_overwriteFrom_step true fits (bank true y)
-        (fun w => step.eval (Sum.elim (bank false x) w) = true) win]
-    exact forall_congr' fun _ => imp_iff_right (fun he => (hnotlast he).elim)
+      next_write_iff step second x y i (budget + 2 * (k + 2)) hclock carry hcarry,
+      writeWin_overwriteFrom_step second fits (ownerBank second x y)
+        (fun w => step.eval (Sum.elim (ownerBank (!second) x y) w) = true) win]
+    cases second
+    · exact exists_congr fun _ => and_iff_right (fun he => (hnotlast he).elim)
+    · exact forall_congr' fun _ => imp_iff_right (fun he => (hnotlast he).elim)
 
 private theorem first_half_iff {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fin (r + 1)))
     (budget : ℕ) (win : BitString (r + 1) → Prop)
@@ -1723,7 +1668,7 @@ private theorem first_half_iff {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fin (r + 1
     (x y : PairBits (2 * r + 1)) (hclock : IToMove x y (bankIndex false (0 : Fin (r + 1)))) :
     ((nextGuards step).position false x y).WinsWithin (budget + 2 * (r + 2)) ↔
       ∃ w, step.eval (Sum.elim (bank true y) w) = true ∧ win w := by
-  rw [first_suffix_iff step budget win hwin r 0 (Nat.zero_add (r + 1)) x y hclock]
+  rw [suffix_iff step false budget win hwin r 0 (Nat.zero_add (r + 1)) x y hclock]
   simpa only [overwriteFrom_zero] using
     writeWin_first_iff (r + 1) (fun w => step.eval (Sum.elim (bank true y) w) = true) win
 
@@ -1734,7 +1679,7 @@ private theorem second_half_iff {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fin (r + 
     (x y : PairBits (2 * r + 1)) (hclock : IToMove x y (bankIndex true (0 : Fin (r + 1)))) :
     ((nextGuards step).position false x y).WinsWithin (budget + 2 * (r + 2)) ↔
       ∀ w, step.eval (Sum.elim (bank false x) w) = true → win w := by
-  rw [second_suffix_iff step budget win hwin r 0 (Nat.zero_add (r + 1)) x y hclock]
+  rw [suffix_iff step true budget win hwin r 0 (Nat.zero_add (r + 1)) x y hclock]
   simpa only [overwriteFrom_zero] using
     writeWin_second_iff (r + 1) (fun w => step.eval (Sum.elim (bank false x) w) = true) win
 

@@ -35,4 +35,10 @@ register_result "stockmeyer-chandra-g3-logspace-e-complete" where
     and a source-language-dependent C. No exact identification with (3.1)–(3.2), behavior on \
     arbitrary malformed words, or sharper solver from Lemma 3.1 is claimed. This entry \
     records the native formulation and leaves the paper's exact size conventions open."
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent AI reviewer g3-final-primary-source passed the six-point native-scope \
+    source check at audited head 0c923bfc36398f1c690e4243e97762d9e8b542a1: \
+    https://github.com/cslib-community/cslib-frontier/pull/25721#issuecomment-8288981362. \
+    The registered signatures and native scope are unchanged. This check neither identifies \
+    the native encoding with the paper's exact sizing and encoding conventions nor reviews \
+    later proof edits."

@@ -25,6 +25,15 @@ import Mathlib.Tactic.FinCases
 Binary names identify the bits in the two banks. The writer emits compiled clock tests and
 short guarded clauses in the order of the game's binary encoding.
 
+## Main definitions
+
+* `Cslib.Complexity.G3ClockEmitter.emitClock`: the indexed clock terms with numeric variable names.
+
+## Main results
+
+* `Cslib.Complexity.G3Framing.position_logSpace`: framing preserves logspace computability.
+* `Cslib.Complexity.G3Framing.length_valid_position_le`: a framed length bound for valid games.
+
 ## References
 
 * [Stockmeyer and Chandra, *Provably Difficult Combinatorial Games*][StockmeyerChandra1979]
@@ -218,14 +227,8 @@ The tables are the resident fixed-width truth tables; only the endpoint seam fla
 Quotient and remainder by four select the frontier check and the slot within that check.
 Every occurrence is emitted, including those that share a variable name.
 
-## Main definitions
-
-* `termCount`, `termSize`, `literalName`, `literalPolarity`: the framing callbacks.
-
-## Main results
-
-* `emitClock_eq_illDNF`: exact list order with the clock position's numeric naming.
-* `illDNF_logSpace`: binary DNF output from a unary ring parameter, for either fixed owner.
+The callbacks `termCount`, `termSize`, `literalName`, and `literalPolarity` specify the indexed
+terms. `emitClock_eq_illDNF` checks their order and `illDNF_logSpace` gives the logspace writer.
 
 ## References
 

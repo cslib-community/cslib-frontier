@@ -8,11 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.G3.Clock
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.Views
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Basic
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.CNF.ExactlyOne
 public import CslibFrontier.Logics.Propositional.CNF.ThreeCNF
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.Views
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.BitsGetElem
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Equality
 import CslibFrontier.Foundations.Order.InflationaryIteration
@@ -23,7 +24,16 @@ import CslibFrontier.Foundations.Order.InflationaryIteration
 A paced machine view records whose turn it is separately from the owner of the current state.
 The two banks store the previous and proposed machine configurations. A selected transition row
 checks the old configuration and determines all fields of the new one.
-`instanceFromView_mem_iff` relates the machine's acceptance to a game win.
+
+## Main definitions
+
+* `Turing.MultiTapeATM.G3PacedViews.Position`: a finite view and the actual turn of play.
+* `Turing.MultiTapeATM.G3NativeGame.instanceFromView`: the game for a machine and its input.
+
+## Main results
+
+* `Turing.MultiTapeATM.G3NativeGame.instanceFromView_mem_iff`: a win in the constructed game
+  agrees with the space-bounded machine's acceptance.
 
 ## References
 
