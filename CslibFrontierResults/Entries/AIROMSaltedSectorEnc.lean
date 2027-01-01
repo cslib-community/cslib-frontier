@@ -56,7 +56,7 @@ register_result "airom-salted-sector-enc-bounds" where
   scope := "Original formalization (original := true, sources := []) proving concrete \
     (P, T)-BF-ROM and (S, T)-AI-ROM IND$-CPA and left-vs-right IND-CPA bounds for distinct-tweak \
     salted RO sector-tweakable stream encryption using the shared salted-slice engine \
-    (bfrom_slice_avg_le, bfrom_slice_lr_avg_le, airom_sqrt_of_exp_le, airom_asymp_step) in \
+    (bfrom_slice_avg_le, bfrom_slice_avg_diff_le, airom_sqrt_of_exp_le, airom_asymp_step) in \
     CslibFrontier.Crypto.Models.AIROM.SaltedSlice. Yields zero tweak-collision error and zero \
     dependence on sector length L: P / (|Salt| * |K|) + ((q + 1) * T) / |K| (IND$-CPA) and \
     P / (|Salt| * |K|) + 2 * ((q + 1) * T) / |K| (LR IND-CPA), valid for all P, q, T, L. \

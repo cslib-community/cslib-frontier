@@ -21,7 +21,7 @@ import Mathlib.Tactic.Positivity
 This internal module proves oracle-parameterized `(P, T)`-`BF-ROM` `IND$-CPA` and left-vs-right
 `IND-CPA` bounds (`bfrom_sectorRealRand_le`, `bfrom_sectorLR_le`) once over any slice `(X, R)`
 equipped with an equivalence `e : (X -> R) ≃ (Tweak -> Sector L m)` and a mask-evaluation routine
-`queryMask`, reusing `bfrom_slice_avg_le` and `bfrom_slice_lr_avg_le` from
+`queryMask`, reusing `bfrom_slice_avg_le` and `bfrom_slice_avg_diff_le` from
 `CslibFrontier.Crypto.Models.AIROM.SaltedSlice`.
 
 Both the uncurried block-level `BF-ROM` bounds (`X = Tweak × Fin L`, `R = BitString m`) and the
@@ -421,24 +421,25 @@ public theorem bfrom_sectorLR_le
     bfrom_sectorReal_eq_avg queryMask O Prod.snd B,
     ← mul_sub, ← Finset.sum_sub_distrib]
   simp_rw [← mul_sub, ← Finset.sum_sub_distrib, ← mul_sub]
-  exact bfrom_slice_lr_avg_le O
-    (fun a k H => Pr[(sectorRealLoop queryMask Prod.fst a k B q ∅ none).run fun x => pure (H x)])
-    (fun a k H => Pr[(sectorRealLoop queryMask Prod.snd a k B q ∅ none).run fun x => pure (H x)])
-    (fun a H f => Pr[(blindSectorLoop Prod.fst (fun c => (B (a, c)).run fun x => pure (H x))
-      q ∅ none).run fun tw => pure (e f tw)])
-    (fun a H f => Pr[(blindSectorLoop Prod.snd (fun c => (B (a, c)).run fun x => pure (H x))
-      q ∅ none).run fun tw => pure (e f tw)])
-    (fun a k H f => Pr[hitLoop e Prod.fst H a k f B q ∅ none])
-    (fun a k H f => Pr[hitLoop e Prod.snd H a k f B q ∅ none])
-    (fun a H => Pr[idealSectorProbLoop (fun c => (B (a, c)).run fun x => pure (H x)) q ∅ none])
-    (fun _ _ _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)
-    (fun _ _ _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)
-    (fun a k H f => abs_sectorRealLoop_plant_sub_blind queryMask e hrun Prod.fst H f a k B q ∅ none)
-    (fun a k H f => abs_sectorRealLoop_plant_sub_blind queryMask e hrun Prod.snd H f a k B q ∅ none)
-    (fun a H f => sum_hitLoop_le e Prod.fst H a f hB q ∅ none)
-    (fun a H f => sum_hitLoop_le e Prod.snd H a f hB q ∅ none)
-    (fun a H => blindSector_avg_map_eq_ideal e Prod.fst _ q)
-    (fun a H => blindSector_avg_map_eq_ideal e Prod.snd _ q)
+  simpa only [add_zero, Bool.false_eq_true, ↓reduceIte] using bfrom_slice_avg_diff_le O
+    (fun side a k H => Pr[(sectorRealLoop queryMask (if side then Prod.snd else Prod.fst)
+      a k B q ∅ none).run fun x => pure (H x)])
+    (fun side a _ H f => Pr[(blindSectorLoop (if side then Prod.snd else Prod.fst)
+      (fun c => (B (a, c)).run fun x => pure (H x)) q ∅ none).run fun tw => pure (e f tw)])
+    (fun side a k H f => Pr[hitLoop e (if side then Prod.snd else Prod.fst) H a k f B q ∅ none])
+    (fun _ _ _ _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)
+    (fun side a k H f => abs_sectorRealLoop_plant_sub_blind queryMask e hrun
+      (if side then Prod.snd else Prod.fst) H f a k B q ∅ none)
+    (budget := 2 * (((q + 1) * T : ℕ) : ℝ))
+    (fun a H f => by
+      rw [Finset.sum_add_distrib]
+      have hL := sum_hitLoop_le e Prod.fst H a f hB q ∅ none
+      have hR := sum_hitLoop_le e Prod.snd H a f hB q ∅ none
+      exact (add_le_add hL hR).trans_eq (two_mul _).symm)
+    (err := 0) (fun a _ H => by
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      rw [blindSector_avg_map_eq_ideal e Prod.fst _ q,
+        blindSector_avg_map_eq_ideal e Prod.snd _ q, sub_self, abs_zero])
 
 end ParameterizedBFROM
 
