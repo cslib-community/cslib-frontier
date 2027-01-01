@@ -32,16 +32,22 @@ private def help := "Frontier · choose where to start
   ./frontier opportunities [WORDS]          Search the local roadmap, e.g. matching
   ./frontier opportunities --open [WORDS]   Show entries linked to open issues
   ./frontier issues [WORDS]                 Search all open issue titles
-  ./frontier status NUMBER                  Inspect an issue or pull request
+  ./frontier status NUMBER [--thread]       Inspect ownership, comments and submitted reviews
   ./frontier conflicts PATH ...             Look for open PRs touching files or directories
   ./frontier maintenance [WORDS]            Find PRs needing a closer look
                                             Add --author LOGIN for one contributor
-  ./frontier claim NUMBER SESSION SCOPE     Draft a message about work you plan to do
-  ./frontier handoff NUMBER SESSION NEXT    Draft a handoff with your branch and revision
+  ./frontier claim NUMBER SESSION SCOPE     Draft an issue ownership message
+  ./frontier handoff NUMBER SESSION NEXT    Draft a progress note without releasing work
+  ./frontier release PR SESSION REASON      Draft the author’s RELEASED record
   ./frontier evaluate < cases.json          Compare reviews on the same labelled cases
 
+  From trusted main with write access
+  ./frontier tender --actions [--pr PR]     Get the full coordinator report, including holds
+  ./frontier tender --help                  All tender_report.py options and native output
+
 Add --json for machine-readable results. Live GitHub lookups use gh.
-All commands are read-only. Check live discussions before taking work.
+All commands are read-only. Check live discussions and inline reviews before taking work.
+For local checks see scripts/pr_coach.py --check and scripts/pr_preflight.py --help.
 See manual/workflows/contributing.md for examples and the JSON contract."
 
 private def run (cmd : String) (args : Array String) : IO String := do
@@ -79,7 +85,7 @@ private def doctor (json : Bool) : IO UInt32 := do
   if !ok then lines := lines.push "Check your elan override before building proofs."
   let mut tools := #[]
   for (name, purpose) in [("git", "branches and handoffs"), ("lake", "building proofs"),
-      ("gh", "live GitHub lookups"), ("python3", "repository checks")] do
+      ("gh", "live GitHub lookups"), ("python3", "tender reports and repository checks")] do
     let version ← try pure <| ((← run name #["--version"]).splitOn "\n").head?
                   catch _ => pure none
     tools := tools.push (name, toJson version)
@@ -172,20 +178,25 @@ private def opportunities (json : Bool) (terms : List String) (live : Bool) : IO
     if !path.endsWith ".md" then continue
     let before := rows.size
     let mut sectionName := ""
+    let mut nextLine := 0
     let src := ((← IO.FS.readFile path).splitOn "\n").toArray
     for i in [:src.size] do
+      if i < nextLine then continue
       let line := src[i]!
       if line.startsWith "#" then
         sectionName := (line.dropWhile (· == '#')).trimAscii.toString
-      if !line.startsWith "- **" then continue
+      let bullet := line.startsWith "- **"
+      if !bullet && !line.contains (repo ++ "/issues/") then continue
       -- Roadmap entries have one sentence per line. Issue links can be on later lines.
       let mut parts := #[line]
       for j in [i + 1:src.size] do
-        if !src[j]!.startsWith "  " then break
+        if !bullet || !src[j]!.startsWith "  " then break
         parts := parts.push src[j]!.trimAscii.toString
+      nextLine := i + parts.size
       let description := String.intercalate " " parts.toList
       let raw := ((description.drop 4).toString.splitOn "**").headD ""
-      let title := (raw.dropSuffix ":").toString
+      let heading := (sectionName.splitOn " ([#").headD sectionName
+      let title := if bullet then (raw.dropSuffix ":").toString else heading
       if !matchesAll terms s!"{path} {sectionName} {description}" then continue
       let linked := ((description.splitOn (repo ++ "/issues/")).drop 1).filterMap fun part =>
         (part.takeWhile Char.isDigit).toString.toNat?
@@ -193,15 +204,15 @@ private def opportunities (json : Bool) (terms : List String) (live : Bool) : IO
       if live && issues.isEmpty then continue
       let location := s!"{path}:{i + 1}"
       let entry := Json.mkObj [("file", toJson path), ("line", toJson (i + 1)),
-        ("section", toJson sectionName), ("title", toJson title),
+        ("section", toJson sectionName), ("title", toJson title), ("reference", toJson (!bullet)),
         ("description", toJson description), ("issues", toJson issues)]
       rows := rows.push entry
       if !overview && lines.size < 10 then
         let links := issues.map fun n => s!" · #{n}"
-        lines := lines.push
-          s!"  {clean title}{String.join links}\n    {location} · {clean sectionName}"
+        let context := if bullet then clean heading else "related issue"
+        lines := lines.push s!"  {clean title}{String.join links}\n    {location} · {context}"
     if overview && rows.size > before then
-      lines := lines.push s!"  {path} · {rows.size - before} directions"
+      lines := lines.push s!"  {path} · {rows.size - before} entries"
   let message := if live then "Open issues linked from the roadmap. Check claims and PRs first."
     else "Local roadmap directions. Linked issues may be closed. Try --open for a live check."
   let tail := if overview then "\nTry ./frontier opportunities matching"
@@ -218,24 +229,64 @@ private def number (s : String) : IO Nat := do
   unless 0 < n && n < 2147483648 do throw <| IO.userError "Invalid GitHub number."
   return n
 
+private def discussionFields := "id createdAt url body bodyText author { login }"
+private def reviewFields := discussionFields ++ " state submittedAt commit { oid }"
+private def itemFields := "title state url updatedAt body bodyText author { login }
+  assignees(first:100) { totalCount nodes { login } }
+  comments(first:100) { totalCount nodes { " ++ discussionFields ++ " } }"
+
 private def itemQuery := "query($number:Int!) {
   repository(owner:\"cslib-community\",name:\"cslib-frontier\") {
     issueOrPullRequest(number:$number) {
       __typename
-      ... on Issue {
-        title state url bodyText
-        comments(last:3) { totalCount nodes { url bodyText author { login } } }
+      ... on Issue { " ++ itemFields ++ "
         closedByPullRequestsReferences(first:10) { totalCount nodes { url state } }
       }
-      ... on PullRequest {
-        title state url bodyText headRefOid baseRefName isDraft
-        comments(last:3) { totalCount nodes { url bodyText author { login } } }
+      ... on PullRequest { " ++ itemFields ++ "
+        headRefOid headRefName baseRefName baseRefOid isDraft
+        reviews(first:100) { totalCount nodes { " ++ reviewFields ++ " } }
       }
     }
   }
 }"
 
-private def status (json : Bool) (n : Nat) : IO Unit := do
+/-- Page one connection at a time. Avoid mixing a new PR head with an old discussion. -/
+private def discussion (item : Json) (n : Nat) (key : String) : IO (Array Json) := do
+  let first : Json ← field item key
+  let count : Nat ← field first "totalCount"
+  let nodes : Array Json ← field first "nodes"
+  if nodes.size == count then return nodes
+  let isPR := (← field item "__typename" : String) == "PullRequest"
+  let kind := if isPR then "pullRequest" else "issue"
+  let fields := if key == "reviews" then reviewFields else discussionFields
+  let response ← query ("query($number:Int!, $endCursor:String) {
+    repository(owner:\"cslib-community\",name:\"cslib-frontier\") { " ++ kind ++
+      "(number:$number) { updatedAt " ++ (if isPR then "headRefOid " else "") ++ key ++
+        "(first:100,after:$endCursor) { pageInfo { hasNextPage endCursor }
+          nodes { " ++ fields ++ " }
+        }
+      }
+    }
+  }") #["-F", s!"number={n}", "--paginate", "--slurp"]
+  let mut entries := #[]
+  let mut seen : Std.HashSet String := {}
+  for page in ← IO.ofExcept response.getArr? do
+    let row : Json ← field (← repository page) kind
+    if row.getObjValD "updatedAt" != item.getObjValD "updatedAt" ||
+        row.getObjValD "headRefOid" != item.getObjValD "headRefOid" then
+      throw <| IO.userError s!"#{n} changed during pagination. Retry the lookup."
+    let conn : Json ← field row key
+    for entry in (← field conn "nodes" : Array Json) do
+      seen := seen.insert (← field entry "id" : String)
+      entries := entries.push entry
+  if seen.size != count || entries.size != count then
+    throw <| IO.userError s!"Incomplete {key} for #{n}. Retry the lookup."
+  return entries
+
+private def loginOf (j : Json) : String :=
+  (j.getObjValAs? String "login").toOption.getD "unknown"
+
+private def status (json : Bool) (n : Nat) (thread : Bool) : IO Unit := do
   let root ← repository (← query itemQuery #["-F", s!"number={n}"])
   let item : Json ← field root "issueOrPullRequest"
   if item == .null then throw <| IO.userError s!"Cannot find #{n}."
@@ -243,15 +294,20 @@ private def status (json : Bool) (n : Nat) : IO Unit := do
   let state : String ← field item "state"
   let url : String ← field item "url"
   let description : String ← field item "bodyText"
-  let comments : Json ← field item "comments"
-  let count : Nat ← field comments "totalCount"
-  let nodes : Array Json ← field comments "nodes"
-  let mut lines := #[s!"#{n} · {state} · {clean title}", url, excerpt description 480]
-  if (← field item "__typename" : String) == "PullRequest" then
+  let author := loginOf (← field item "author")
+  let assigned : Json ← field item "assignees"
+  let users : Array Json ← field assigned "nodes"
+  let names := String.intercalate ", " (users.toList.map (clean ∘ loginOf))
+  let mut lines := #[s!"#{n} · {state} · {clean title}", url,
+    s!"Opened by {clean author} · assigned to {if users.isEmpty then "nobody" else names}",
+    if thread then clean description else excerpt description 480]
+  let pr := (← field item "__typename" : String) == "PullRequest"
+  if pr then
     let base : String ← field item "baseRefName"
     let sha : String ← field item "headRefOid"
     let draft : Bool ← field item "isDraft"
-    lines := lines.push s!"Base {clean base} · head {sha} · draft {draft}"
+    let branch : String ← field item "headRefName"
+    lines := lines.push s!"{clean branch} → {clean base} · head {sha} · draft {draft}"
   else
     let refs : Json ← field item "closedByPullRequestsReferences"
     let total : Nat ← field refs "totalCount"
@@ -261,15 +317,28 @@ private def status (json : Bool) (n : Nat) : IO Unit := do
       let link : String ← field pr "url"
       let prState : String ← field pr "state"
       lines := lines.push s!"  {prState} {link}"
-  lines := lines.push s!"Recent conversation ({nodes.size} of {count} comments)"
-  for comment in nodes do
-    let text : String ← field comment "bodyText"
-    let link : String ← field comment "url"
-    let author : Json ← field comment "author"
-    let login := (author.getObjValAs? String "login").toOption.getD "unknown"
-    lines := lines.push s!"  {clean login} · {excerpt text 160}\n  {link}"
-  lines := lines.push "Read the entire thread for ownership, reviews and dependencies."
-  emit json "status" item (String.intercalate "\n" lines.toList)
+  let mut result := item
+  for key in (if pr then ["comments", "reviews"] else ["comments"]) do
+    let nodes ← discussion item n key
+    let visible := if thread then nodes else nodes.extract (nodes.size - 3) nodes.size
+    lines := lines.push s!"{key} · {visible.size} of {nodes.size}"
+    for entry in visible do
+      let text : String ← field entry "bodyText"
+      let link : String ← field entry "url"
+      let user := loginOf (← field entry "author")
+      let time : String ← field entry "createdAt"
+      let mut label := ""
+      if key == "reviews" then
+        let decision : String ← field entry "state"
+        let commit : Json ← field entry "commit"
+        let oid := (commit.getObjValAs? String "oid").toOption.getD "unknown commit"
+        label := s!" · {decision} at {oid}"
+      let body := if thread then clean text else excerpt text 160
+      lines := lines.push s!"  {time} · {clean user}{label} · {body}\n  {link}"
+    result := result.setObjVal! key <| .mkObj [
+      ("totalCount", toJson nodes.size), ("nodes", .arr nodes)]
+  lines := lines.push "Check live discussion, inline threads and dependencies before acting."
+  emit json "status" result (String.intercalate "\n" lines.toList)
 
 private def openQuery (withFiles : Bool) : String :=
   "query($endCursor:String) {
@@ -396,12 +465,13 @@ private def draftMessage (json : Bool) (cmd : String) (n : Nat) (session scope :
     throw <| IO.userError "Use a 4–80 character worker ID and a one-line description."
   let branch ← run "git" #["branch", "--show-current"]
   if branch.isEmpty || branch == "main" then
-    throw <| IO.userError "Use your task branch to draft a claim or handoff."
+    throw <| IO.userError "Use your task branch to draft a message."
   let head ← run "git" #["rev-parse", "HEAD"]
   let message := s!"Worker ID: {session}\n" ++ if cmd == "claim" then
-      s!"I’m working on {scope} on branch `{branch}`."
+      s!"Owner: `{session}`\nI’m working on {scope} on branch `{branch}`."
+    else if cmd == "release" then s!"RELEASED by={session} reason={scope}"
     else s!"Handoff on `{branch}` at `{head}`. Next step: {scope}"
-  let url := s!"{repo}/issues/{n}"
+  let url := if cmd == "release" then s!"{repo}/pull/{n}" else s!"{repo}/issues/{n}"
   emit json cmd (.mkObj [("url", toJson url), ("branch", toJson branch), ("head", toJson head),
     ("draft", toJson message), ("posted", toJson false)])
     s!"Draft only · review the thread and edit before posting.\n{url}\n\n{message}"
@@ -471,7 +541,18 @@ open Frontier in
 public def main (args : List String) : IO UInt32 := do
   let json := args.contains "--json"
   try
+    -- Preserve the trusted coordinator tool's full interface, JSON, stderr and exit status.
+    let forwarded := if args.head? == some "--json" then args.drop 1 ++ ["--json"] else args
+    if let "tender" :: options := forwarded then
+      let child ← IO.Process.spawn {
+        cmd := "python3"
+        args := #["-B", "scripts/tender_report.py"] ++ options.toArray }
+      return ← child.wait
     let rest := args.erase "--json"
+    if let "status" :: options := rest then
+      let [n] := options.erase "--thread" | throw <| IO.userError "Use status NUMBER [--thread]."
+      status json (← number n) (options.contains "--thread")
+      return 0
     if let "opportunities" :: words := rest then
       let terms := words.erase "--open"
       if terms.any (·.startsWith "--") then
@@ -489,11 +570,11 @@ public def main (args : List String) : IO UInt32 := do
     | ["doctor"] => return ← doctor json
     | ["evaluate"] => evaluate json
     | "issues" :: words => issues json words
-    | ["status", n] => status json (← number n)
     | "conflicts" :: p :: ps => return ← inspectOpen json "conflicts" (p :: ps)
     | "maintenance" :: words => return ← inspectOpen json "maintenance" words
     | [cmd, n, session, scope] =>
-      if cmd != "claim" && cmd != "handoff" then throw <| IO.userError "Unknown command."
+      unless ["claim", "handoff", "release"].contains cmd do
+        throw <| IO.userError "Unknown command."
       draftMessage json cmd (← number n) session scope
     | _ => throw <| IO.userError "Check the arguments with ./frontier --help."
     return 0

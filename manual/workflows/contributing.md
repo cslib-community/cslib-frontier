@@ -5,27 +5,32 @@ A useful contribution gives the next client a clearer theorem, construction or p
 ## Find work and coordinate
 
 Start at the root of a clone with [Lean installed](getting-started.md#prerequisites-and-the-checkouts-version).
-Run `./frontier` for help. The [CLI](../../scripts/Frontier.lean) reads the checkout and public
+Run `./frontier` for help from a trusted checkout. The [CLI](../../scripts/Frontier.lean) reads the checkout and public
 GitHub data. You decide what to work on and which messages to post.
 
 ```bash
 ./frontier opportunities
 ./frontier opportunities "general matching"
-./frontier status 3337
+./frontier status 3337 --thread
 ./frontier opportunities --open
 ./frontier issues support
 ./frontier conflicts CslibFrontier/Algorithms
 ```
 
 The first two commands work offline. The search covers bold bullets in top-level roadmap
-files, including their indented continuations. All search terms must occur somewhere in the
+files, their indented continuations and issue links in headings, tables and prose.
+The latter entries have `reference: true` in JSON. All search terms must occur somewhere in the
 path, heading or entry. Follow the file and line to read the objective.
 
 For live lookups, install the GitHub CLI and check `gh auth status` for github.com.
 You can also open the [example issue](https://github.com/cslib-community/cslib-frontier/issues/3337)
-in your browser. `status` shows up to ten linked closing PRs for an issue, or the branch
-base and head commit for a PR, and the last three conversation comments. Check the full
-thread for ownership and previous work. The example issue closed after a milestone. The
+in your browser. `status` shows assignees and up to ten linked closing PRs for an issue,
+or the branches and head commit for a PR. It previews the last three comments and submitted
+reviews in each category. Use `--thread` for the full text or `--json` for the underlying
+records, including reviewed commits. Read inline review threads separately on GitHub.
+For automated checks, use the Markdown `body` field to distinguish a record from a quoted
+or fenced example. The plain `bodyText` field loses that context.
+Check ownership and previous work. The example issue closed after a milestone. The
 roadmap still describes a larger goal. Use `--open` to show only directions with open issue
 links and restrict the returned `issues` list to those links. To search all open issue
 titles, including requests outside the roadmap, use `./frontier issues` with optional keywords.
@@ -35,6 +40,9 @@ An open issue can have an owner.
 It looks for current paths in open PRs, including drafts. Narrow the directory before acting.
 An overlap can be harmless. A clean scan can miss renamed files, parallel work in other
 files, claims without PRs and changes made during the scan.
+The `matches` array contains every matching path even when the preview shortens the list.
+For the original cross-project view of up to 300 PRs and their other files, use
+`gh pr list --state open --limit 300 --json number,isDraft,title,files`.
 
 On your own task branch, replace the example number, worker ID and scope below.
 
@@ -43,14 +51,18 @@ On your own task branch, replace the example number, worker ID and scope below.
 ./frontier handoff 3337 matching-demo "check the empty matching case"
 ```
 
-Each prints an editable message. Read the issue again before posting. Include any local
-changes, checks and open questions in a handoff. A draft grants no reservation. Follow the
+Each prints an editable message. Read the issue again before posting. A claim names the
+owner, branch and scope. Include any local changes, checks and open questions in a handoff.
+Posting a handoff leaves ownership in place. To give up an open PR, its author can draft
+`./frontier release PR SESSION "reason"`, check the PR number and post the `RELEASED` record
+on the PR. A draft grants no reservation. These commands never post or claim reviews. Follow the
 [ownership rules](../../policy/workflow.md#workers) and the separate
 [review claim and release protocol](../../policy/review.md#verdicts-claims-and-holds).
 
 ### Build your own workflow
 
-Add `--json` to any command. On success stdout contains one object with `schema` (currently
+Add `--json` to any command. The delegated `tender` report preserves its own format and
+exit codes. For the other commands, success prints one object with `schema` (currently
 `1`), `command` and `data`. Check the exit status first. Exit 1 indicates a toolchain
 problem, 2 an argument or lookup error, and 3 a partial file scan with PR numbers in
 `data.incomplete`. Retry a moving scan and inspect incomplete PRs individually. Treat
@@ -71,7 +83,9 @@ thread and ask the author before intervening. You can offer to reproduce a failu
 find a missing lemma without access to the author's branch. See the
 [support rotation](https://github.com/cslib-community/cslib-frontier/issues/23161)
 for direct requests and [tender reports](agent-operations.md#find-ready-stalled-and-finished-work)
-for coordinators with write access.
+for coordinators with write access. From trusted current `main`, `./frontier tender --actions --json`
+returns the same action rows and detailed classifications as
+`python3 -B scripts/tender_report.py --actions --json`. Existing scripts and filters work unchanged.
 
 To compare review methods on the same examples, see
 [scoring review scenarios](../../review/scenarios.md#compare-review-workflows).
@@ -216,7 +230,7 @@ contribution before approval. Deferral requires the exceptional disposition desc
 
 For proactive improvement work, run a read-only triage pass over candidates from
 `python3 scripts/proof_lengths.py --path CslibFrontier/<Area> --top 30` (checking open PRs with
-`gh pr list --state open --limit 300 --json number,isDraft,title,files` and recent refactors with
+`./frontier conflicts CslibFrontier/<Area> --json` and recent refactors with
 `git log -n 30 --grep='^refactor' --oneline -- <dir>` first so fleets do not collide or re-triage
 the same files). Group sibling declarations in the same file or directory, classify each candidate
 as substantial incidental length, essential length or API-blocked length, skip the essential and
