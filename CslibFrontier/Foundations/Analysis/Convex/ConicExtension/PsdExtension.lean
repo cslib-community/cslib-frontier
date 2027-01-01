@@ -32,39 +32,45 @@ symmetric positive semidefinite cone family `psdProperCone r` (`S^r_+`), formali
   semidefinite extension complexity in `ℕ∞`.
 * `Cslib.ForMathlib.ConicExtension.OneWayQuantumProtocol`, `HasOneWayQuantumProtocol`: real
   one-way quantum communication protocols computing a matrix in expectation
-  [FioriniMassarPokuttaTiwaryDeWolf2015, Section 5.1, p. 17].
+  [FioriniMassarPokuttaTiwaryDeWolf2015, Section 5 (footnote 7) and Section 5.1, p. 17]
+  (the pinned preprint likewise restricts to real entries in Section 5, per footnote 7).
 
 ## Main results
 
 * **PSD Yannakakis and cone-rank theorems:** `hasKFactorization_psdProperCone_iff`,
   `psdExtensionComplexity_eq_realPsdRank_slackOperator`
-  [GouveiaParriloThomas2013, Theorem 4.4, p. 13],
+  [GouveiaParriloThomas2013, Section 4.1, Theorem 4.4, p. 13],
   `hasPsdExtension_iff_hasRealPsdFactorization_slackMatrix`,
   `psdExtensionComplexity_eq_realPsdRank_slackMatrix`
-  [FioriniMassarPokuttaTiwaryDeWolf2015, Corollary 16, p. 16],
+  [FioriniMassarPokuttaTiwaryDeWolf2015, Section 4, Corollary 16, p. 16],
   `realPsdRank_slackMatrix_le_psdExtensionComplexity_of_forall_le`,
-  `realPsdRank_slackMatrix_eq_of_eq` [FioriniMassarPokuttaTiwaryDeWolf2015, Lemma 15, p. 15],
+  `realPsdRank_slackMatrix_eq_of_eq`
+  [FioriniMassarPokuttaTiwaryDeWolf2015, Section 4, Lemma 15, pp. 15-16],
   and `psdExtensionComplexity_le_extensionComplexity`.
 * **Geometric stability:** linear images, hyperplane sections, exposed faces, affine images,
-  products, Minkowski sums, and polar duality (`psdExtensionComplexity_realPolar`).
+  products, Minkowski sums, and polar duality (`psdExtensionComplexity_realPolar`)
+  [GouveiaParriloThomas2013, Section 2, Propositions 2.8 and 2.9, pp. 6-7].
 * **Entrywise-square, 0/1-slack, and orthant-corner bounds:** `realPsdRank_entrywiseSq_le_rank`,
-  `realPsdRank_le_rank_of_zero_one` [GouveiaParriloThomas2013, Proposition 4.8, p. 14],
+  `realPsdRank_le_rank_of_zero_one` [GouveiaParriloThomas2013, Section 4.1, Proposition 4.8, p. 14],
   `realPsdRank_one_sub_dotProduct_sq_le`
-  [FioriniMassarPokuttaTiwaryDeWolf2015, Theorem 21 and Corollary 22, pp. 18-19],
+  [FioriniMassarPokuttaTiwaryDeWolf2015, Section 5.3, explicit rank-`(n + 1)` shifted-square
+  factorization immediately following Corollary 22, p. 19; PSD rank upper-bound ingredient for
+  Theorem 21 and Corollary 22, pp. 18-19],
   `psdExtensionComplexity_le_finrank_add_one_of_zero_one_slack`
-  [GouveiaParriloThomas2013, Remark 5.3(3), p. 19] (sharpening
-  [FioriniMassarPokuttaTiwaryDeWolf2015, Corollary 20, p. 18]),
+  [GouveiaParriloThomas2013, Section 5.1, Remark 5.3(3), p. 19] (sharpening
+  [FioriniMassarPokuttaTiwaryDeWolf2015, Section 5.2, Corollary 20, p. 18]),
   `card_add_one_le_realPsdRank_of_orthantBlock`, and
   `card_add_one_le_psdExtensionComplexity_of_orthantCorner`
-  [GouveiaParriloThomas2013, Theorem 5.2 and Remark 5.3(1), p. 19].
+  [GouveiaParriloThomas2013, Section 5.1, Theorem 5.2 and Remark 5.3(1), p. 19].
 * **Quantum communication equivalence:** `OneWayQuantumProtocol.toRealPsdFactorization`,
   `hasOneWayQuantumProtocol_succ_of_factorization`
-  [FioriniMassarPokuttaTiwaryDeWolf2015, Theorem 17, p. 17],
+  [FioriniMassarPokuttaTiwaryDeWolf2015, Section 5.1, Theorem 17, p. 17],
   `HasPsdExtension.hasOneWayQuantumProtocol_slackMatrix_succ`,
   `HasOneWayQuantumProtocol.hasPsdExtension_of_slackMatrix`
-  [FioriniMassarPokuttaTiwaryDeWolf2015, Corollary 18, pp. 17-18], and
+  [FioriniMassarPokuttaTiwaryDeWolf2015, Section 5.1, Corollary 18, pp. 17-18], and
   `hasOneWayQuantumProtocol_entrywiseSq_of_rank`
-  [FioriniMassarPokuttaTiwaryDeWolf2015, Theorem 19, p. 18].
+  [FioriniMassarPokuttaTiwaryDeWolf2015, Section 5.2, Theorem 19, p. 18] (dimension bound for
+  general density matrices; pure-state message property still open).
 
 ## Attribution
 
@@ -75,12 +81,14 @@ Reuses `ConicExtension.Basic`, `ConicExtension.PsdCone`, `RealPsdRank`, `PosSemi
 
 ## References
 
-* [GouveiaParriloThomas2013], Sections 2-5 (arXiv:1111.3164v2, Propositions 2.8-2.9 pp. 6-7,
-  Theorem 3.3 p. 9, Definition 4.3 & Theorem 4.4 p. 13, Proposition 4.8 p. 14, Theorem 5.2 &
-  Remark 5.3 p. 19)
-* [FioriniMassarPokuttaTiwaryDeWolf2015], Sections 4-5 (arXiv:1111.0837v4, Lemma 15 p. 15,
-  Corollary 16 p. 16, Theorem 17 & Corollary 18 pp. 17-18, Theorem 19 & Corollary 20 p. 18,
-  Theorem 21 & Corollary 22 pp. 18-19)
+* [GouveiaParriloThomas2013], Sections 2, 3, 4.1, and 5.1 (arXiv:1111.3164v2, Propositions 2.8 and
+  2.9 on pp. 6-7, Theorem 3.3 on p. 9, Definition 4.3 & Theorem 4.4 on p. 13, Proposition 4.8 on
+  p. 14, Theorem 5.2 & Remark 5.3 on p. 19)
+* [FioriniMassarPokuttaTiwaryDeWolf2015], Sections 4 and 5.1-5.3 (arXiv:1111.0837v4, Section 4
+  Lemma 15 pp. 15-16 & Corollary 16 p. 16; Section 5 footnote 7 p. 17 restricting to real entries;
+  Section 5.1 Theorem 17 p. 17 & Corollary 18 pp. 17-18; Section 5.2 Theorem 19 & Corollary 20
+  p. 18; Section 5.3 Theorem 21 pp. 18-19, Corollary 22 p. 19, and the explicit rank-`(n + 1)`
+  shifted-square factorization immediately following Corollary 22 on p. 19)
 * `CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonalOrder` (Christian Reitwiessner)
 -/
 
@@ -245,8 +253,8 @@ theorem realPsdRank_slackMatrix_le_psdExtensionComplexity_of_forall_le {P : Set 
   exact (hasKFactorization_psdProperCone_iff.mp hfac).realPsdRank_le
 
 /-- **Slack-matrix independence of real PSD rank**
-[FioriniMassarPokuttaTiwaryDeWolf2015, Lemma 15, p. 15]: any two H/V descriptions of the same
-nontrivial polytope `P` yield slack matrices of equal real PSD rank. -/
+[FioriniMassarPokuttaTiwaryDeWolf2015, Section 4, Lemma 15, pp. 15-16]: any two H/V descriptions
+of the same nontrivial polytope `P` yield slack matrices of equal real PSD rank. -/
 theorem realPsdRank_slackMatrix_eq_of_eq {μ₁ μ₂ ν₁ ν₂ : Type*} [Finite ν₁] [Finite ν₂]
     {P : Set (ι → ℝ)}
     {A₁ : Matrix μ₁ ι ℝ} {b₁ : μ₁ → ℝ} {V₁ : ν₁ → ι → ℝ}
@@ -366,7 +374,7 @@ theorem psdExtensionComplexity_exposedFace_le {E : Type*}
     HasPsdExtension.psdExtensionComplexity_le (L.exposedFace hF)
 
 /-- Affine images preserve PSD extension complexity on compact nontrivial sets
-[GouveiaParriloThomas2013, Proposition 2.9, p. 7]. -/
+[GouveiaParriloThomas2013, Section 2, Proposition 2.9, pp. 6-7]. -/
 theorem psdExtensionComplexity_image_affine_le {E₁ E₂ : Type*}
     [NormedAddCommGroup E₁] [NormedSpace ℝ E₁] [AddCommGroup E₂] [Module ℝ E₂]
     {C : Set E₁} (hC_comp : IsCompact C) (hC_nt : C.Nontrivial) (P : E₁ →ₗ[ℝ] E₂) (b : E₂) :
@@ -407,7 +415,10 @@ theorem psdExtensionComplexity_add_le {E : Type*} [AddCommGroup E] [Module ℝ E
     (LinearMap.fst ℝ E E + LinearMap.snd ℝ E E)).trans (psdExtensionComplexity_prod_le C₁ C₂)
 
 /-- Polarity preserves PSD extension complexity of convex bodies in finite dimensions
-[GouveiaParriloThomas2013, Proposition 2.8(2), p. 6]. -/
+[GouveiaParriloThomas2013, Section 2, Proposition 2.8(2) and the following self-duality remark,
+p. 6]: since `S^r_+` is self-dual (`innerDual_psdProperCone`) and nice
+(`isNiceCone_psdProperCone`), a convex body `C` and its polar `realPolar C` (`C°`) have the same
+PSD extension complexity. -/
 theorem psdExtensionComplexity_realPolar {E : Type*} [NormedAddCommGroup E]
     [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] {C : Set E} (hC : IsConvexBody C) :
     psdExtensionComplexity (realPolar C) = psdExtensionComplexity C := by
@@ -428,10 +439,10 @@ end Stability
 
 section RankBounds
 
-/-- **Entrywise-square PSD rank bound** [GouveiaParriloThomas2013, Proposition 4.8, p. 14];
-[FioriniMassarPokuttaTiwaryDeWolf2015, proof of Theorem 19, p. 18]: squaring every entry of a
-matrix `N : Matrix m n ℝ` (`[Finite n]`, preventing the infinite-dimensional `finrank = 0` junk
-value) gives a matrix of real PSD rank at most `N.rank`. -/
+/-- **Entrywise-square PSD rank bound** [GouveiaParriloThomas2013, Section 4.1, Proposition 4.8,
+p. 14]; [FioriniMassarPokuttaTiwaryDeWolf2015, Section 5.2, proof of Theorem 19, p. 18]: squaring
+every entry of a matrix `N : Matrix m n ℝ` (`[Finite n]`, preventing the infinite-dimensional
+`finrank = 0` junk value) gives a matrix of real PSD rank at most `N.rank`. -/
 theorem realPsdRank_entrywiseSq_le_rank {m n : Type*} [Finite n] (N : Matrix m n ℝ) :
     realPsdRank (Matrix.of fun i j => (N i j) ^ 2) ≤ (N.rank : ℕ∞) := by
   let S : Submodule ℝ (m → ℝ) := Submodule.span ℝ (Set.range N.col)
@@ -452,7 +463,7 @@ theorem realPsdRank_entrywiseSq_le_rank {m n : Type*} [Finite n] (N : Matrix m n
     simp only [v, LinearEquiv.symm_apply_apply, Matrix.col_apply]
   rw [Matrix.of_apply, ← hev, hval]
 
-/-- **0/1-matrix PSD rank bound** [GouveiaParriloThomas2013, Proposition 4.8, p. 14]:
+/-- **0/1-matrix PSD rank bound** [GouveiaParriloThomas2013, Section 4.1, Proposition 4.8, p. 14]:
 every 0/1-valued matrix `M : Matrix m n ℝ` (`[Finite n]`) satisfies `realPsdRank M ≤ M.rank`. -/
 theorem realPsdRank_le_rank_of_zero_one {m n : Type*} [Finite n] {M : Matrix m n ℝ}
     (h01 : ∀ i j, M i j = 0 ∨ M i j = 1) :
@@ -464,9 +475,12 @@ theorem realPsdRank_le_rank_of_zero_one {m n : Type*} [Finite n] {M : Matrix m n
   exact realPsdRank_entrywiseSq_le_rank M
 
 /-- **Shifted squared inner-product PSD rank bound**
-[FioriniMassarPokuttaTiwaryDeWolf2015, Theorem 21 and Corollary 22, pp. 18-19]:
-for any families `x : m → α → ℝ` and `y : n → α → ℝ`, the matrix `M i j = (1 - x i ⬝ᵥ y j) ^ 2`
-has real PSD rank at most `|α| + 1`. -/
+[FioriniMassarPokuttaTiwaryDeWolf2015, Section 5.3, explicit rank-`(n + 1)` factorization
+immediately following Corollary 22, p. 19; the PSD rank upper-bound ingredient of Theorem 21 and
+Corollary 22, pp. 18-19]: for any families `x : m → α → ℝ` and `y : n → α → ℝ` over a finite index
+type `α`, the matrix `M i j = (1 - x i ⬝ᵥ y j) ^ 2` has real PSD rank at most `|α| + 1`
+(generalizing the `{0, 1}^n` construction on p. 19; the exponential nonnegative-rank lower bound of
+Theorem 21 and Corollary 22 is not formalized in this module). -/
 theorem realPsdRank_one_sub_dotProduct_sq_le {α m n : Type*} [Fintype α]
     (x : m → α → ℝ) (y : n → α → ℝ) :
     realPsdRank (Matrix.of fun i j => (1 - x i ⬝ᵥ y j) ^ 2) ≤ (Fintype.card α + 1 : ℕ) := by
@@ -480,8 +494,9 @@ theorem realPsdRank_one_sub_dotProduct_sq_le {α m n : Type*} [Fintype α]
     mul_one, neg_mul, Finset.sum_neg_distrib, ← sub_eq_add_neg]
   rw [Equiv.sum_comp e.symm (fun a => x i a * y j a)]
 
-/-- **0/1-slack polytope PSD bound** [GouveiaParriloThomas2013, Remark 5.3(3), p. 19] (sharpening
-[FioriniMassarPokuttaTiwaryDeWolf2015, Corollary 20, p. 18] from `dim(P) + 2` to `dim(P) + 1`):
+/-- **0/1-slack polytope PSD bound** [GouveiaParriloThomas2013, Section 5.1, Remark 5.3(3), p. 19]
+(sharpening [FioriniMassarPokuttaTiwaryDeWolf2015, Section 5.2, Corollary 20, p. 18] from
+`dim(P) + 2` to `dim(P) + 1`, matching the normalization remark immediately above Corollary 20):
 every polytope `P = {x | A *ᵥ x ≤ b} = conv(range V)` with a 0/1-valued slack matrix satisfies
 `psdExtensionComplexity P ≤ finrank ℝ (vectorSpan ℝ P) + 1` (hence `≤ Fintype.card ι + 1`). -/
 theorem psdExtensionComplexity_le_finrank_add_one_of_zero_one_slack {ι μ ν : Type*}
@@ -532,7 +547,8 @@ theorem psdExtensionComplexity_le_finrank_add_one_of_zero_one_slack {ι μ ν : 
     rw [hlin]
     rcases h01 i j with h | h <;> simp only [h, zero_pow two_ne_zero, one_pow]
 
-/-- **Orthant-block PSD rank lower bound** [GouveiaParriloThomas2013, proof of Theorem 5.2, p. 19]:
+/-- **Orthant-block PSD rank lower bound**
+[GouveiaParriloThomas2013, Section 5.1, proof of Theorem 5.2, p. 19]:
 any matrix `M : Matrix (Option ι) (Option ι) ℝ` with `M none none ≠ 0`, `M none (some i) = 0`,
 `M (some i) (some i) ≠ 0`, and `M (some i) (some j) = 0` for `i ≠ j` satisfies
 `Fintype.card ι + 1 ≤ realPsdRank M`. -/
@@ -598,10 +614,10 @@ theorem card_add_one_le_realPsdRank_of_orthantBlock {ι : Type*} [Fintype ι]
   omega
 
 /-- **Orthant-corner PSD extension complexity lower bound**
-[GouveiaParriloThomas2013, Remark 5.3(1), p. 19]: any polytope `P = conv(range V) ⊆ ι → ℝ`
-(`[Nonempty ι]`, necessary since `{0} ⊆ Fin 0 → ℝ` has complexity `0 < 1`) lying in the
-nonnegative orthant and containing `0` and all standard basis vectors `Pi.single i 1` satisfies
-`Fintype.card ι + 1 ≤ psdExtensionComplexity P`. -/
+[GouveiaParriloThomas2013, Section 5.1, Remark 5.3(1), p. 19]: any polytope
+`P = conv(range V) ⊆ ι → ℝ` (`[Nonempty ι]`, necessary since `{0} ⊆ Fin 0 → ℝ` has complexity
+`0 < 1`) lying in the nonnegative orthant and containing `0` and all standard basis vectors
+`Pi.single i 1` satisfies `Fintype.card ι + 1 ≤ psdExtensionComplexity P`. -/
 theorem card_add_one_le_psdExtensionComplexity_of_orthantCorner {ι ν : Type*}
     [Fintype ι] [DecidableEq ι] [Nonempty ι] [Finite ν] {P : Set (ι → ℝ)} {V : ν → ι → ℝ}
     (hV : P = convexHull ℝ (Set.range V)) (h0 : (0 : ι → ℝ) ∈ P)
@@ -652,17 +668,19 @@ theorem card_add_one_le_psdExtensionComplexity_of_orthantCorner {ι ν : Type*}
 
 end RankBounds
 
-/-! ### 4. One-way real quantum protocols ([FioriniMassarPokuttaTiwaryDeWolf2015, §5]) -/
+/-! ### 4. One-way real quantum protocols ([FioriniMassarPokuttaTiwaryDeWolf2015, §§5.1-5.2]) -/
 
 section QuantumProtocols
 
 variable {m n : Type*}
 
 /-- A **one-way real quantum communication protocol** of message dimension `r` computing a matrix
-`M : Matrix m n ℝ` in expectation [FioriniMassarPokuttaTiwaryDeWolf2015, Section 5.1, p. 17]:
-on input `i`, Alice sends a real `r × r` density matrix `state i`; on input `j`, Bob applies a
-finite POVM `(effect j k)` with nonnegative real outcomes `(outcome j k)` whose expected output
-equals `M i j`. -/
+`M : Matrix m n ℝ` in expectation
+[FioriniMassarPokuttaTiwaryDeWolf2015, Section 5 (footnote 7) and Section 5.1, p. 17]:
+matching the pinned preprint's restriction to real entries (footnote 7, p. 17), on input `i`
+Alice sends a real symmetric `r × r` density matrix `state i` (PSD, unit trace), and on input `j`
+Bob applies a finite POVM `(effect j k)` with nonnegative real outcomes `(outcome j k)` whose
+expected output equals `M i j`. -/
 structure OneWayQuantumProtocol (M : Matrix m n ℝ) (r : ℕ) where
   /-- Alice's `r × r` real density matrix for input `i`. -/
   state : m → Matrix (Fin r) (Fin r) ℝ
@@ -701,8 +719,9 @@ theorem OneWayQuantumProtocol.hasOneWayQuantumProtocol {M : Matrix m n ℝ} {r :
     (P : OneWayQuantumProtocol M r) : HasOneWayQuantumProtocol M r :=
   ⟨P⟩
 
-/-- **[FioriniMassarPokuttaTiwaryDeWolf2015, Theorem 17(i), p. 17]**: an `r`-dimensional one-way
-quantum protocol computing `M` in expectation yields a size-`r` real PSD factorization of `M`. -/
+/-- **[FioriniMassarPokuttaTiwaryDeWolf2015, Section 5.1, Theorem 17(i), p. 17]**: an
+`r`-dimensional one-way real quantum protocol computing `M` in expectation yields a size-`r` real
+PSD factorization of `M`. -/
 def OneWayQuantumProtocol.toRealPsdFactorization {M : Matrix m n ℝ} {r : ℕ}
     (P : OneWayQuantumProtocol M r) : RealPsdFactorization M r where
   left := P.state
@@ -730,8 +749,9 @@ theorem OneWayQuantumProtocol.toRealPsdFactorization_right {M : Matrix m n ℝ} 
     P.toRealPsdFactorization.right j = ∑ k, P.outcome j k • P.effect j k := by
   rfl
 
-/-- Existence of an `r`-dimensional one-way quantum protocol implies `HasRealPsdFactorization M r`
-[FioriniMassarPokuttaTiwaryDeWolf2015, Theorem 17(i), p. 17]. -/
+/-- Existence of an `r`-dimensional one-way real quantum protocol implies
+`HasRealPsdFactorization M r`
+[FioriniMassarPokuttaTiwaryDeWolf2015, Section 5.1, Theorem 17(i), p. 17]. -/
 theorem HasOneWayQuantumProtocol.hasRealPsdFactorization {M : Matrix m n ℝ} {r : ℕ}
     (h : HasOneWayQuantumProtocol M r) : HasRealPsdFactorization M r :=
   let ⟨P⟩ := h
@@ -797,9 +817,9 @@ private theorem padScalar_add_eq_one {r : ℕ} (X : Matrix (Fin r) (Fin r) ℝ) 
         rw [Matrix.fromBlocks_add, sub_add_cancel, add_zero, add_zero, h1, Matrix.fromBlocks_one,
           Matrix.submatrix_one_equiv]
 
-/-- **[FioriniMassarPokuttaTiwaryDeWolf2015, Theorem 17(ii), p. 17]**: every size-`r` real PSD
-factorization of `M : Matrix m n ℝ` (`[Finite m]`, needed because unit-trace states force bounded
-columns) yields an `(r + 1)`-dimensional one-way real quantum protocol computing `M` in
+/-- **[FioriniMassarPokuttaTiwaryDeWolf2015, Section 5.1, Theorem 17(ii), p. 17]**: every size-`r`
+real PSD factorization of `M : Matrix m n ℝ` (`[Finite m]`, needed because unit-trace states force
+bounded columns) yields an `(r + 1)`-dimensional one-way real quantum protocol computing `M` in
 expectation. -/
 theorem hasOneWayQuantumProtocol_succ_of_factorization [Finite m] {M : Matrix m n ℝ} {r : ℕ}
     (F : RealPsdFactorization M r) : HasOneWayQuantumProtocol M (r + 1) := by
@@ -851,16 +871,16 @@ theorem hasOneWayQuantumProtocol_succ_of_factorization [Finite m] {M : Matrix m 
       have h2 : lam j ≠ 0 := (hlam_pos j).ne'
       field_simp [h1, h2] }⟩
 
-/-- Existence of a size-`r` real PSD factorization implies an `(r + 1)`-dimensional one-way
-quantum protocol [FioriniMassarPokuttaTiwaryDeWolf2015, Theorem 17(ii), p. 17]. -/
+/-- Existence of a size-`r` real PSD factorization implies an `(r + 1)`-dimensional one-way real
+quantum protocol [FioriniMassarPokuttaTiwaryDeWolf2015, Section 5.1, Theorem 17(ii), p. 17]. -/
 theorem hasOneWayQuantumProtocol_succ_of_hasRealPsdFactorization [Finite m] {M : Matrix m n ℝ}
     {r : ℕ} (h : HasRealPsdFactorization M r) : HasOneWayQuantumProtocol M (r + 1) :=
   let ⟨F⟩ := hasRealPsdFactorization_iff.mp h
   hasOneWayQuantumProtocol_succ_of_factorization F
 
-/-- **[FioriniMassarPokuttaTiwaryDeWolf2015, Corollary 18, (i) ⇒ (iii), pp. 17-18]**: a size-`r`
-PSD extension of a nontrivial polytope gives an `(r + 1)`-dimensional one-way quantum protocol for
-its slack matrix. -/
+/-- **[FioriniMassarPokuttaTiwaryDeWolf2015, Section 5.1, Corollary 18, (i) ⇒ (iii), pp. 17-18]**:
+a size-`r` PSD extension of a nontrivial polytope gives an `(r + 1)`-dimensional one-way real
+quantum protocol for its slack matrix. -/
 theorem HasPsdExtension.hasOneWayQuantumProtocol_slackMatrix_succ {ι μ ν : Type*}
     [Fintype ι] [Finite μ] [Finite ν] {P : Set (ι → ℝ)} {A : Matrix μ ι ℝ} {b : μ → ℝ}
     {V : ν → ι → ℝ} (hH : P = {x | A *ᵥ x ≤ b}) (hV : P = convexHull ℝ (Set.range V))
@@ -869,9 +889,9 @@ theorem HasPsdExtension.hasOneWayQuantumProtocol_slackMatrix_succ {ι μ ν : Ty
   hasOneWayQuantumProtocol_succ_of_hasRealPsdFactorization
     ((hasPsdExtension_iff_hasRealPsdFactorization_slackMatrix hH hV hP_nt).mp hP)
 
-/-- **[FioriniMassarPokuttaTiwaryDeWolf2015, Corollary 18, (iii) ⇒ (i), pp. 17-18]**: an
-`r`-dimensional one-way quantum protocol for the slack matrix of a nontrivial polytope gives a
-size-`r` PSD extension. -/
+/-- **[FioriniMassarPokuttaTiwaryDeWolf2015, Section 5.1, Corollary 18, (iii) ⇒ (i), pp. 17-18]**:
+an `r`-dimensional one-way real quantum protocol for the slack matrix of a nontrivial polytope
+gives a size-`r` PSD extension. -/
 theorem HasOneWayQuantumProtocol.hasPsdExtension_of_slackMatrix {ι μ ν : Type*}
     [Fintype ι] [Finite ν] {P : Set (ι → ℝ)} {A : Matrix μ ι ℝ} {b : μ → ℝ}
     {V : ν → ι → ℝ} (hH : P = {x | A *ᵥ x ≤ b}) (hV : P = convexHull ℝ (Set.range V))
@@ -881,9 +901,14 @@ theorem HasOneWayQuantumProtocol.hasPsdExtension_of_slackMatrix {ι μ ν : Type
   (hasPsdExtension_iff_hasRealPsdFactorization_slackMatrix hH hV hP_nt).mpr
     hQ.hasRealPsdFactorization
 
-/-- **[FioriniMassarPokuttaTiwaryDeWolf2015, Theorem 19, p. 18]**: the entrywise square of a
-matrix `N : Matrix m n ℝ` (`[Finite m] [Finite n]`) is computed in expectation by an
-`(N.rank + 1)`-dimensional one-way quantum protocol. -/
+/-- **Dimension bound of [FioriniMassarPokuttaTiwaryDeWolf2015, Section 5.2, Theorem 19, p. 18]
+(general density matrices; pure-state property still open)**: the entrywise square of a matrix
+`N : Matrix m n ℝ` (`[Finite m] [Finite n]`) is computed in expectation by an
+`(N.rank + 1)`-dimensional one-way real quantum protocol (`HasOneWayQuantumProtocol`).
+Theorem 19 in `arXiv:1111.0837v4` specifies pure-state (rank-1) messages, whereas this theorem
+passes through `hasOneWayQuantumProtocol_succ_of_hasRealPsdFactorization` and records the
+`(N.rank + 1)` dimension bound for general density matrices with the pure-state property still
+open. -/
 theorem hasOneWayQuantumProtocol_entrywiseSq_of_rank [Finite m] [Finite n] (N : Matrix m n ℝ) :
     HasOneWayQuantumProtocol (Matrix.of fun i j => (N i j) ^ 2) (N.rank + 1) :=
   hasOneWayQuantumProtocol_succ_of_hasRealPsdFactorization

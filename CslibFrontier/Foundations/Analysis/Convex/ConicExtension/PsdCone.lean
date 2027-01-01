@@ -20,9 +20,9 @@ import Mathlib.Tactic.Ring
 Constructs the Euclidean space `symMatrixSpace r` of `r × r` real symmetric matrices equipped with
 the Frobenius inner product `⟪A, B⟫_ℝ = Tr(A * B)` and the proper cone `psdProperCone r` (`S^r_+`)
 of real symmetric positive semidefinite matrices, establishing the cone-theoretic properties needed
-for PSD extension complexity [GouveiaParriloThomas2013, arXiv:1111.3164v2, Example 4.2(2) and
-Section 4.1, pp. 12-13]; [FioriniMassarPokuttaTiwaryDeWolf2015, arXiv:1111.0837v4, Section 4,
-p. 16].
+for PSD extension complexity [GouveiaParriloThomas2013, arXiv:1111.3164v2, Section 2 p. 5 and
+Section 4.1 Example 4.2(2) p. 12]; [FioriniMassarPokuttaTiwaryDeWolf2015, arXiv:1111.0837v4,
+Section 4, p. 16].
 
 ## Main definitions
 
@@ -47,7 +47,9 @@ p. 16].
   orthogonally congruent to `S^k_+` for some `k ≤ r`
   [GouveiaParriloThomas2013, Example 4.2(2), p. 12].
 * `Cslib.ForMathlib.ConicExtension.isNiceCone_psdProperCone`: `S^r_+` is a nice cone
-  [GouveiaParriloThomas2013, Corollary 2.6 and Section 4.1].
+  [GouveiaParriloThomas2013, Section 2, paragraph immediately after Corollary 2.6, p. 5]
+  (Corollary 2.6 derives cone factorizations from niceness; Example 4.2(2), Section 4.1, p. 12
+  supports the face-family classification).
 
 ## Attribution
 
@@ -58,8 +60,9 @@ diagonalization from `CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral` (
 
 ## References
 
-* [GouveiaParriloThomas2013], Sections 2 and 4.1 (arXiv:1111.3164v2, Corollary 2.6 p. 5,
-  Definition 4.1 & Example 4.2(2) p. 12)
+* [GouveiaParriloThomas2013], Sections 2 and 4.1 (arXiv:1111.3164v2, Definition 2.5,
+  Corollary 2.6, and the paragraph immediately after Corollary 2.6 on p. 5; Definition 4.1 and
+  Example 4.2(2) on p. 12)
 * [FioriniMassarPokuttaTiwaryDeWolf2015], Section 4 (arXiv:1111.0837v4, p. 16)
 -/
 
@@ -564,7 +567,7 @@ theorem embedBlockDiag_mem_psdProperCone_iff (r₁ r₂ : ℕ)
 
 end BlockEmbeddings
 
-/-! ### 3. Facial structure and niceness of `S^r_+` ([GouveiaParriloThomas2013, Ex. 4.2(2)]) -/
+/-! ### 3. Facial structure and niceness of `S^r_+` ([GouveiaParriloThomas2013, §2 & Ex. 4.2(2)]) -/
 
 section PsdFaces
 
@@ -881,7 +884,11 @@ private theorem projTopLeft_eq_zero_of_orth_embedTopLeft {k r : ℕ} (hk : k ≤
   simp only [symMatrixToMatrix_apply, ZeroMemClass.coe_zero, PiLp.zero_apply]
   linarith
 
-/-- **Niceness of `S^r_+`** [GouveiaParriloThomas2013, Corollary 2.6 and Section 4.1]:
+/-- **Niceness of `S^r_+`**
+[GouveiaParriloThomas2013, Section 2, paragraph immediately after Corollary 2.6, p. 5]
+(note that Corollary 2.6 itself derives cone factorizations from niceness, while the paragraph
+immediately following Corollary 2.6 records that `S^r_+` is nice, and Example 4.2(2) on
+Section 4.1, p. 12 classifies the faces of `S^r_+` used in the proof):
 `psdProperCone r` is a nice proper cone (`S^r_+ + (span F)ᗮ` is closed for every face `F`). -/
 theorem isNiceCone_psdProperCone (r : ℕ) : IsNiceCone (psdProperCone r) := by
   rw [isNiceCone_iff]
