@@ -50,18 +50,25 @@ unavoidability in both directions (`LeftSimpStep.isUnavoidableSet_iff`,
   unavoidable case of Proposition 7.3): every simplification chain from an unavoidable set that
   ends in a left- or right-simple set ends in `{1}`.
 * `Cslib.Combinatorics.Words.isUnavoidableSet_diff_nil_of_wellQuasiOrdered` (one direction of
-  Proposition 7.1, corrected): if `≺_X` is a well-quasi-order then `X - {1}` is unavoidable.
+  Proposition 7.1, strengthened): if `≺_X` is a well-quasi-order then `X - {1}` is unavoidable.
 * `Cslib.Combinatorics.Words.IsUnavoidableSet.exists_finite_subset`: over a finite alphabet every
   unavoidable set has a finite unavoidable subset (p. 396).
 
+## Restrictions
+
+Proposition 7.2 is stated in the source's setting: `X` finite (Section 7 works over `Σ*` and
+its finite subsets, p. 390, and p. 396 reduces the study to finite unavoidable sets) and a
+nonempty alphabet.
+Both are needed: each step changes one word, so an infinite set such as the unavoidable
+`Set.univ` never reaches `{1}`, and over the empty alphabet `∅` is unavoidable but admits no step.
+Private examples below check both boundaries. A finite alphabet is not needed.
+
 ## Corrections to the printed statements
 
-* Proposition 7.1 can fail as printed when `1 ∈ X`: for `X = {1}` the order `≺_X` is equality,
-  which is not a well-quasi-order on `Σ*`, while `{1}` is unavoidable (a private example below).
-  The proved direction concludes that `X - {1}` is unavoidable.
-* Proposition 7.2 needs `X` finite (each step changes one word, so an infinite set never reaches
-  `{1}`; `Set.univ` is unavoidable) and a nonempty alphabet (over the empty alphabet `∅` is
-  unavoidable and admits no step). Private examples below check both boundaries.
+* The printed equivalence of Proposition 7.1 can fail when `1 ∈ X`: for `X = {1}` the order
+  `≺_X` is equality, which is not a well-quasi-order on `Σ*`, while `{1}` is unavoidable (a
+  private example below). Only the converse direction fails there; the proved direction holds
+  as printed and is strengthened to conclude that `X - {1}` is unavoidable.
 
 ## References
 
@@ -145,11 +152,11 @@ private lemma eq_or_exists_infix_of_reflTransGen {X : Set (List α)} {u v : List
       simpa using ih
     · exact Or.inr ⟨x, ⟨hx, hx0⟩, List.infix_append _ _ _⟩
 
-/-- **One direction of Proposition 7.1 (Ehrenfeucht–Haussler–Rozenberg), corrected.** If the
+/-- **One direction of Proposition 7.1 (Ehrenfeucht–Haussler–Rozenberg), strengthened.** If the
 insertion order `≺_X` is a well-quasi-order, then `X - {1}` is unavoidable
-[ChoffrutKarhumaki1997, Section 7.4, p. 396]. The printed statement concludes that `X` is
-unavoidable and claims the converse; the converse is not proved here, and with `1 ∈ X` the printed
-equivalence can fail (`X = {1}` is unavoidable while `≺_{1}` is equality). -/
+[ChoffrutKarhumaki1997, Section 7.4, p. 396]. This direction holds as printed (which concludes
+that `X` is unavoidable) and is strengthened here. The converse is not proved here; as printed it
+fails, for example for `X = {1}`, which is unavoidable while `≺_{1}` is equality. -/
 theorem isUnavoidableSet_diff_nil_of_wellQuasiOrdered {X : Set (List α)}
     (h : WellQuasiOrdered (Relation.ReflTransGen (InsertionStep X))) :
     IsUnavoidableSet (X \ {[]}) := by
@@ -437,8 +444,9 @@ private lemma reflTransGen_leftSimpStep_of_finite [Nonempty α] {X : Set (List �
 
 /-- **Proposition 7.2 (Rosaz), for finite sets.** Over a nonempty alphabet a finite set `X` of
 words is unavoidable iff it simplifies, iff it left-simplifies, iff it right-simplifies to the set
-`{1}` consisting of the empty word only [ChoffrutKarhumaki1997, Section 7.4, p. 397]. The printed
-statement does not say "finite"; for infinite `X` it fails (see the module docstring). -/
+`{1}` consisting of the empty word only [ChoffrutKarhumaki1997, Section 7.4, p. 397]. Finite `X`
+is the source's setting (pp. 390, 396), and both finiteness and a nonempty alphabet are needed
+(see the module docstring); the alphabet need not be finite. -/
 theorem isUnavoidableSet_tfae [Nonempty α] {X : Set (List α)} (hX : X.Finite) :
     List.TFAE [IsUnavoidableSet X, Relation.ReflTransGen SimpStep X {[]},
       Relation.ReflTransGen LeftSimpStep X {[]}, Relation.ReflTransGen RightSimpStep X {[]}] := by

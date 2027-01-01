@@ -20,7 +20,7 @@ register_result "unavoidable-sets-simplification" where
   original := true
   sources := [
     { paper := ChoffrutKarhumaki1997,
-      theorem := "Proposition 7.2 (corrected variant)",
+      theorem := "Proposition 7.2 (finite X, nonempty alphabet)",
       locator := "Section 7.4, p. 397; simplification defined on p. 396, unavoidable sets on \
         p. 395" }
   ]
@@ -28,17 +28,18 @@ register_result "unavoidable-sets-simplification" where
     Cslib.Combinatorics.Words.isUnavoidableSet_tfae
   ]
   review := .recorded
-  scope := "Source corrected. Proposition 7.2 is printed for an arbitrary subset X. It needs X \
-    finite: every simplification step removes or shortens one word, so an infinite set never \
-    reaches {1}, while Set.univ is unavoidable; it also needs a nonempty alphabet (over the \
-    empty alphabet ∅ is unavoidable and admits no step). The text before the proposition \
-    (p. 396) reduces the study to finite sets, and private examples in the module check both \
-    boundaries. The registered statement assumes X finite and the alphabet nonempty, but not \
-    the alphabet finite. Unavoidability is the finite-word definition of p. 395 (some k such \
-    that every word of length k has a factor in X); the equivalences with avoiding all one-way \
-    or two-way infinite words stated on p. 396 are not formalized. The proof that an \
-    unavoidable set other than {1} admits a left-simplification (via a longest word avoiding \
-    X) is original; the source cites Rosaz and Duval for the proof and gives none."
+  scope := "Restricted to the source's setting: X finite (implicit, pp. 390, 396–397) and a \
+    nonempty alphabet (the usual convention). Both restrictions are needed for the statement \
+    read literally for every subset X: each simplification step removes or shortens one word, \
+    so an infinite set never reaches {1}, while Set.univ is unavoidable; over the empty \
+    alphabet ∅ is unavoidable and admits no step. Private examples in the module check both \
+    boundaries. original := true because the registered statement drops the chapter's \
+    finite-alphabet requirement (any nonempty alphabet is allowed) and the proof is original: \
+    the source cites Rosaz and Duval and gives none. The proof that an unavoidable set other \
+    than {1} admits a left-simplification goes via a longest word avoiding X. Unavoidability \
+    is the finite-word definition of p. 395 (some k such that every word of length k has a \
+    factor in X); the equivalences with avoiding all one-way or two-way infinite words stated \
+    on p. 396 are not formalized."
 
 register_result "unavoidable-sets-simple-set-unavoidable-case" where
   title := "For an unavoidable set X every maximal simplification chain ends in {1}: \
@@ -64,24 +65,26 @@ register_result "unavoidable-sets-simple-set-unavoidable-case" where
 
 register_result "insertion-order-wqo-unavoidable-direction" where
   title := "If the insertion order ≺_X is a well-quasi-order, then X − {1} is unavoidable \
-    (one direction of Proposition 7.1, corrected)"
+    (one direction of Proposition 7.1, strengthened)"
   topic := "combinatorics on words"
   original := true
   sources := [
     { paper := ChoffrutKarhumaki1997,
-      theorem := "Proposition 7.1 (one direction, corrected variant)",
+      theorem := "Proposition 7.1 (one direction, strengthened)",
       locator := "Section 7.4, p. 396" }
   ]
   theorems := [
     Cslib.Combinatorics.Words.isUnavoidableSet_diff_nil_of_wellQuasiOrdered
   ]
   review := .recorded
-  scope := "Source corrected; partial. Proposition 7.1 (Ehrenfeucht–Haussler–Rozenberg) states \
-    that ≺_X, the reflexive-transitive closure of u₁u₂ ↦ u₁xu₂ with x ∈ X, is a \
-    well-ordering iff X is unavoidable. As printed it can fail when the empty word 1 is in X: \
-    for X = {1} the order ≺_X is equality, not a well-quasi-order on Σ*, while {1} is \
-    unavoidable (private example in the module). The registered direction concludes that \
-    X − {1} is unavoidable, with well-ordering read as well-quasi-order (Mathlib \
-    WellQuasiOrdered). The converse (X ⊆ Σ⁺ unavoidable implies ≺_X is a well-quasi-order, \
-    the generalization of Higman's lemma proved in [EHR]) is not covered. The proof (an \
-    infinite antichain of words avoiding X − {1}) is original; the source gives none."
+  scope := "Partial; the registered direction is true as printed and strengthened. \
+    Proposition 7.1 (Ehrenfeucht–Haussler–Rozenberg) states that ≺_X, the \
+    reflexive-transitive closure of u₁u₂ ↦ u₁xu₂ with x ∈ X, is a well-ordering iff X is \
+    unavoidable. The registered direction concludes that X − {1} is unavoidable, which implies \
+    the printed conclusion that X is unavoidable; well-ordering is read as well-quasi-order \
+    (Mathlib WellQuasiOrdered). The printed equivalence fails only in the converse direction, \
+    for example for X = {1}: the order ≺_X is equality, not a well-quasi-order on Σ*, while {1} is \
+    unavoidable (private example in the module). The converse for X ⊆ Σ⁺ (X unavoidable \
+    implies ≺_X is a well-quasi-order, the generalization of Higman's lemma proved in [EHR]) \
+    is not covered. The proof (an infinite antichain of words avoiding X − {1}) is original; \
+    the source gives none."
