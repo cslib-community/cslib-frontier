@@ -105,12 +105,7 @@ and recovers `some key`. -/
       some (saltedKEMCCAEncaps f H a pk x).key := by
   simp [saltedKEMCCADecaps, saltedKEMCCAEncaps]
 
-/-! ### Logging and Forward-Only Preimage Extraction Helpers -/
-
-/-- Stateful handler forwarding every oracle query while appending `(query, reply)` to the log. -/
-@[expose] public def saltedKEMLogHandler {Q M : Type} :
-    Q → StateT (List (Q × M)) (ProbOracleComp (fun _ : Q => M)) M :=
-  fun q log => ProbOracleComp.query q >>= fun r => pure (r, log ++ [(q, r)])
+/-! ### Forward-Only Preimage Extraction Helpers -/
 
 /-- Find a logged key-branch query `(a, Sum.inl (pk, x'))` whose forward image matches `y`. -/
 @[expose] public def saltedKEMFindKeyPreimage {Salt PK X : Type} {kLen : ℕ}
@@ -209,7 +204,7 @@ on `(f pk x, u)`. -/
   let pk ← ProbOracleComp.sample pkGen
   let x ← ProbOracleComp.sample ($ᵗ X)
   let u ← ProbOracleComp.sample ($ᵗ BitString kLen)
-  let (_, log) ← (simulateState saltedKEMLogHandler (B ⟨a, pk, f pk x, u⟩)).run []
+  let (_, log) ← (simulateState logHandler (B ⟨a, pk, f pk x, u⟩)).run []
   return log.any fun (q, _) => decide (q = (a, Sum.inl (pk, x)))
 
 /-- Forward-only trapdoor-free OWF preimage-extraction experiment for IND-CPA KEM: given `(pk, y)`
@@ -223,7 +218,7 @@ with `y = fFwd pk x`, run `B` on `(a, pk, y, u)` and extract `x'` with `fFwd pk 
   let y := fFwd pk x
   let a ← ProbOracleComp.sample ($ᵗ Salt)
   let u ← ProbOracleComp.sample ($ᵗ BitString kLen)
-  let (_, log) ← (simulateState saltedKEMLogHandler (B ⟨a, pk, y, u⟩)).run []
+  let (_, log) ← (simulateState logHandler (B ⟨a, pk, y, u⟩)).run []
   match saltedKEMFindKeyPreimage fFwd a pk y log with
   | some x' => pure (decide (fFwd pk x' = y))
   | none => pure false
@@ -325,7 +320,7 @@ queries solely from previously logged tag queries via forward evaluations `fFwd 
     | .inr b => pure b
     | .inl _ => pure false
   | r + 1, log, prev => do
-    let (resp, log') ← (simulateState saltedKEMLogHandler (B ⟨a, pk, ctStar, kStar, prev⟩)).run log
+    let (resp, log') ← (simulateState logHandler (B ⟨a, pk, ctStar, kStar, prev⟩)).run log
     match resp with
     | .inr b => pure b
     | .inl (ct, st') =>
@@ -400,7 +395,7 @@ the simulated execution queries `(a, Sum.inl (pk, x))` or `(a, Sum.inr (pk, x))`
   let x ← ProbOracleComp.sample ($ᵗ X)
   let t ← ProbOracleComp.sample ($ᵗ BitString kLen)
   let u ← ProbOracleComp.sample ($ᵗ BitString kLen)
-  let (_, log) ← (simulateState saltedKEMLogHandler
+  let (_, log) ← (simulateState logHandler
     (saltedKEMCCASimLoop (fun pk => f pk) a pk ⟨f pk x, t⟩ u B q [] none)).run []
   return log.any fun (q', _) => decide (q' = (a, Sum.inl (pk, x)) ∨ q' = (a, Sum.inr (pk, x)))
 
@@ -418,7 +413,7 @@ simulated decapsulation loop `saltedKEMCCASimLoop`, and extract `x'` with `fFwd 
   let a ← ProbOracleComp.sample ($ᵗ Salt)
   let t ← ProbOracleComp.sample ($ᵗ BitString kLen)
   let u ← ProbOracleComp.sample ($ᵗ BitString kLen)
-  let (_, log) ← (simulateState saltedKEMLogHandler
+  let (_, log) ← (simulateState logHandler
     (saltedKEMCCASimLoop fFwd a pk ⟨y, t⟩ u B q [] none)).run []
   match saltedKEMFindAnyPreimage fFwd a pk y log with
   | some x' => pure (decide (fFwd pk x' = y))
@@ -461,12 +456,6 @@ private theorem isQueryBounded_kemQuery (q : SaltedKEMDomain Salt PK X) :
       q).IsQueryBounded 1 :=
   IsQueryBounded.query q
 
-private theorem isQueryBounded_logHandler {Q M : Type} (q : Q) (log : List (Q × M)) :
-    (saltedKEMLogHandler q log).IsQueryBounded 1 := by
-  unfold saltedKEMLogHandler
-  exact ((IsQueryBounded.query (spec := fun _ : Q => M) q).bind (m := 0) fun _ => .pure _ 0).mono
-    (by omega)
-
 /-- `saltedKEMCPARealExperiment` lifts a `T`-query adversary to `T + 1` queries. -/
 public theorem isQueryBounded_saltedKEMCPARealExperiment
     [Fintype Salt] [Nonempty Salt] [Fintype X] [Nonempty X] {T : ℕ}
@@ -508,7 +497,7 @@ public theorem isQueryBounded_saltedKEMCPAOWFExperiment
     (saltedKEMCPAOWFExperiment pkGen fFwd B).IsQueryBounded T :=
   ((IsQueryBounded.sample pkGen).bind fun pk => (IsQueryBounded.sample ($ᵗ X)).bind fun x =>
     (IsQueryBounded.sample ($ᵗ Salt)).bind fun a => (IsQueryBounded.sample ($ᵗ BitString kLen)).bind
-      fun u => (simulateState_isQueryBounded saltedKEMLogHandler isQueryBounded_logHandler
+      fun u => (simulateState_isQueryBounded logHandler isQueryBounded_logHandler
         (hB ⟨a, pk, fFwd pk x, u⟩) []).bind (m := 0) fun ⟨_, log⟩ => by
           dsimp only
           cases saltedKEMFindKeyPreimage fFwd a pk (fFwd pk x) log <;> exact .pure _ 0).mono
@@ -558,7 +547,7 @@ private theorem isQueryBounded_ccaSimLoop
     ((hB ⟨a, pk, ctStar, kStar, prev⟩).bind (m := 0) fun resp => by
       cases resp <;> exact .pure _ 0).mono (by omega)
   | r + 1, log, prev => by
-    have hlog := (simulateState_isQueryBounded saltedKEMLogHandler isQueryBounded_logHandler
+    have hlog := (simulateState_isQueryBounded logHandler isQueryBounded_logHandler
       (hB ⟨a, pk, ctStar, kStar, prev⟩) log).mono (by omega : 1 * T ≤ T)
     refine (hlog.bind (m := 2 + (r * (T + 2) + T)) fun ⟨resp, log'⟩ => ?_).mono
       (by rw [Nat.add_mul, Nat.one_mul]; omega)
@@ -635,7 +624,7 @@ public theorem isQueryBounded_saltedKEMCCAOWFExperiment
   ((IsQueryBounded.sample pkGen).bind fun pk => (IsQueryBounded.sample ($ᵗ X)).bind fun x =>
     (IsQueryBounded.sample ($ᵗ Salt)).bind fun a => (IsQueryBounded.sample ($ᵗ BitString kLen)).bind
       fun t => (IsQueryBounded.sample ($ᵗ BitString kLen)).bind fun u =>
-        (simulateState_isQueryBounded saltedKEMLogHandler isQueryBounded_logHandler
+        (simulateState_isQueryBounded logHandler isQueryBounded_logHandler
           (isQueryBounded_ccaSimLoop fFwd a pk ⟨fFwd pk x, t⟩ u hB q [] none) []).bind (m := 0)
           fun ⟨_, log⟩ => by
             dsimp only

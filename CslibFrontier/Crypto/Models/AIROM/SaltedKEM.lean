@@ -408,12 +408,12 @@ private theorem succProb_constQuery_cpa_owf_le {Salt X : Type} {kLen P : ℕ}
   intro B
   have hsim (H : SaltedKEMDomain Salt Unit X → BitString kLen) (a : Salt) (x : X)
       (u : BitString kLen) :
-      ((simulateState saltedKEMLogHandler (B ⟨a, (), x, u⟩)).run []).run (fun q => pure (H q)) =
+      ((simulateState logHandler (B ⟨a, (), x, u⟩)).run []).run (fun q => pure (H q)) =
         pure (false, [((a, Sum.inl ((), x₀)), H (a, Sum.inl ((), x₀)))]) := by
     rw [show B ⟨a, (), x, u⟩ =
       ProbOracleComp.query (a, Sum.inl ((), x₀)) >>= fun _ => pure false from rfl,
       simulateState_bind, simulateState_query, StateT.run_bind,
-      show (saltedKEMLogHandler (a, Sum.inl ((), x₀))).run [] =
+      show (logHandler (a, Sum.inl ((), x₀))).run [] =
         ProbOracleComp.query (a, Sum.inl ((), x₀)) >>= fun r =>
           pure (r, [((a, Sum.inl ((), x₀)), r)]) from rfl]
     simp [simulateState_pure, StateT.run_pure, run_query]
@@ -460,7 +460,7 @@ private theorem succProb_constQuery_cca_owf_le {Salt X : Type} {kLen P : ℕ}
   intro B
   let step (H : SaltedKEMDomain Salt Unit X → BitString kLen) (x : X) (a : Salt)
       (t u : BitString kLen) : ℝ≥0∞ :=
-    (ProbComp.eval (((simulateState saltedKEMLogHandler
+    (ProbComp.eval (((simulateState logHandler
       (saltedKEMCCASimLoop (fun _ y => y) a () ⟨x, t⟩ u B 1 [] none)).run []).run
       fun q => pure (H q)) >>= fun z =>
       ProbComp.eval ((match saltedKEMFindAnyPreimage (fun _ y => y) a () x z.2 with
@@ -477,9 +477,9 @@ private theorem succProb_constQuery_cca_owf_le {Salt X : Type} {kLen P : ℕ}
         hx (SaltedKEMCCACiphertext.mk.inj h).1.symm
       have hlog (q : SaltedKEMDomain Salt Unit X)
           (l : List (SaltedKEMDomain Salt Unit X × BitString kLen)) :
-          (saltedKEMLogHandler q).run l =
+          (logHandler q).run l =
             ProbOracleComp.query q >>= fun r => pure (r, l ++ [(q, r)]) := rfl
-      have hsim_none : ((simulateState saltedKEMLogHandler
+      have hsim_none : ((simulateState logHandler
           (saltedKEMCCASimLoop (fun _ y => y) a () ⟨x, t⟩ u B 1 [] none)).run []).run
           (fun q => pure (H q)) = pure (false,
             let qR := ((a, Sum.inr ((), x₀)), H (a, Sum.inr ((), x₀)))
@@ -628,16 +628,22 @@ private example :
     negligible using hle
 
 /-- Non-vacuity check: CPA and explicit-rejection CCA decapsulation correctness on the identity
-bijection. -/
+bijection, plus explicit rejection (`none`) on a tampered tag. -/
 private example (H : SaltedKEMDomain (BitString 4) Bool (BitString 2) → BitString 3)
     (a : BitString 4) (pk : Bool) (x : BitString 2) :
+    let ct := (saltedKEMCCAEncaps (fun _ => Equiv.refl _) H a pk x).ct
     saltedKEMCPADecaps (fun _ => Equiv.refl _) H a pk
         (saltedKEMCPAEncaps (fun _ => Equiv.refl _) H a pk x).ct =
       (saltedKEMCPAEncaps (fun _ => Equiv.refl _) H a pk x).key ∧
+    saltedKEMCCADecaps (fun _ => Equiv.refl _) H a pk ct =
+      some (saltedKEMCCAEncaps (fun _ => Equiv.refl _) H a pk x).key ∧
     saltedKEMCCADecaps (fun _ => Equiv.refl _) H a pk
-        (saltedKEMCCAEncaps (fun _ => Equiv.refl _) H a pk x).ct =
-      some (saltedKEMCCAEncaps (fun _ => Equiv.refl _) H a pk x).key :=
-  ⟨saltedKEMCPADecaps_encaps (fun _ => Equiv.refl _) H a pk x,
-    saltedKEMCCADecaps_encaps (fun _ => Equiv.refl _) H a pk x⟩
+        ⟨ct.head, fun i => !ct.tag i⟩ = none := by
+  refine ⟨saltedKEMCPADecaps_encaps (fun _ => Equiv.refl _) H a pk x,
+    saltedKEMCCADecaps_encaps (fun _ => Equiv.refl _) H a pk x, ?_⟩
+  simp only [saltedKEMCCADecaps, saltedKEMCCAEncaps, Equiv.refl_symm, Equiv.refl_apply]
+  refine ite_eq_right fun h => ?_
+  have := congrFun h 0
+  simp at this
 
 end Cslib.Crypto.AIROM

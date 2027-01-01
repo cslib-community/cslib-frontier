@@ -39,13 +39,6 @@ section SliceCylinder
 
 variable {Salt PK X State : Type} {kLen : ℕ}
 
-private theorem ennreal_tsum_finset_sum {α ι : Type*} (s : Finset ι) (f : α → ι → ℝ≥0∞) :
-    (∑' a, ∑ i ∈ s, f a i) = ∑ i ∈ s, ∑' a, f a i := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert i s hi ih => simp [Finset.sum_insert hi, tsum_add, ih]
-
 private def plantSalt [DecidableEq Salt] (a : Salt)
     (H : SaltedKEMDomain Salt PK X → BitString kLen)
     (h : (PK × X) ⊕ (PK × X) → BitString kLen) :
@@ -207,7 +200,7 @@ private theorem cylinderAcc_simulate_log_le
       TagInv a pk xStar ctStar J z log →
       cylinderAcc (uniformOracle ((PK × X) ⊕ (PK × X)) (BitString kLen)) J z
         (ProbOracleComp.simulate (sliceHandler a H)
-          ((simulateState saltedKEMLogHandler p).run log) >>= cont) ≤
+          ((simulateState logHandler p).run log) >>= cont) ≤
         C * (1 / (Fintype.card (BitString kLen) : ℝ) ^ J.card) := by
   induction p using OracleComp.induction with
   | pure v =>
@@ -219,12 +212,12 @@ private theorem cylinderAcc_simulate_log_le
     cases q with
     | inl m =>
       have hrew : ProbOracleComp.simulate (sliceHandler a H)
-          ((simulateState saltedKEMLogHandler
+          ((simulateState logHandler
             (PFunctor.FreeM.bind (OracleComp.query (Sum.inl m)) contP)).run log) >>= cont =
           OracleComp.query (Sum.inl m) >>= fun c => ProbOracleComp.simulate (sliceHandler a H)
-            ((simulateState saltedKEMLogHandler (contP c)).run log) >>= cont := by
+            ((simulateState logHandler (contP c)).run log) >>= cont := by
         change ProbOracleComp.simulate (sliceHandler a H)
-          ((simulateState saltedKEMLogHandler
+          ((simulateState logHandler
             (ProbOracleComp.sample (ProbComp.unifFin m) >>= contP)).run log) >>= cont = _
         simp only [simulateState_bind, simulateState_sample, StateT.run_bind, StateT.run_lift,
           ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample, bind_assoc, pure_bind]
@@ -237,16 +230,16 @@ private theorem cylinderAcc_simulate_log_le
     | inr q =>
       rcases q with ⟨a', q'⟩
       have hrew : ProbOracleComp.simulate (sliceHandler a H)
-          ((simulateState saltedKEMLogHandler
+          ((simulateState logHandler
             (PFunctor.FreeM.bind (OracleComp.query (Sum.inr (a', q'))) contP)).run log) >>= cont =
           sliceHandler a H (a', q') >>= fun y => ProbOracleComp.simulate (sliceHandler a H)
-            ((simulateState saltedKEMLogHandler (contP y)).run
+            ((simulateState logHandler (contP y)).run
               (log ++ [((a', q'), y)])) >>= cont := by
         change ProbOracleComp.simulate (sliceHandler a H)
-          ((simulateState saltedKEMLogHandler
+          ((simulateState logHandler
             (ProbOracleComp.query (a', q') >>= contP)).run log) >>= cont = _
         rw [simulateState_bind, simulateState_query, StateT.run_bind,
-          show (saltedKEMLogHandler (a', q')).run log =
+          show (logHandler (a', q')).run log =
             ProbOracleComp.query (a', q') >>= fun r => pure (r, log ++ [((a', q'), r)]) from rfl]
         simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, bind_assoc,
           pure_bind]
@@ -426,7 +419,7 @@ private theorem adv_bind_sum_le {α : Type} {q : ℕ} (μ : PMF α) (g₁ g₂ :
     (Game.advantage (μ.bind g₁) (μ.bind g₂) : ℝ≥0∞) ≤
       ∑ i ∈ Finset.range q, (μ.bind (b i)) true := by
   refine (Game.coe_advantage_bind_le_tsum μ _ _).trans ?_
-  simp_rw [PMF.bind_apply, ← ennreal_tsum_finset_sum]
+  simp_rw [PMF.bind_apply, ← Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
   refine tsum_le_tsum fun v => ?_
   rw [← Finset.mul_sum]
   exact mul_le_mul_of_nonneg_left (h v) zero_le

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedKEM.Defs
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Mixture
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 import CslibFrontier.Probability.PMF.Bind
 
@@ -49,13 +50,6 @@ open scoped NNReal ENNReal Probability
 section Helpers
 
 variable {Salt PK X : Type} {kLen : ℕ}
-
-private theorem run_simulateState_log {Q M α : Type}
-    (p : ProbOracleComp (fun _ : Q => M) α) (H : Q → M) :
-    ((simulateState saltedKEMLogHandler p).run []).run (fun x => pure (H x)) =
-      p.runLog fun x => pure (H x) := by
-  rw [run_simulateState, runLog]
-  rfl
 
 private theorem adv_cpa_update_le [DecidableEq Salt] [DecidableEq PK] [DecidableEq X]
     (f : PK → X ≃ X) (B : SaltedKEMCPAOnline Salt PK X kLen)
@@ -158,15 +152,6 @@ private theorem bad_fixed_key_mass_le [Fintype Salt] [Nonempty Salt] [DecidableE
         ((P : ℝ≥0∞) / ((Fintype.card Salt : ℝ≥0∞) * (Fintype.card X : ℝ≥0∞))) :=
         tsum_le_tsum fun pk => mul_le_mul_of_nonneg_left (hpk_le pk) zero_le
     _ = _ := by rw [ENNReal.tsum_mul_right, (ProbComp.eval pkGen).tsum_coe, one_mul]
-
-private theorem bind_comm_triple {α β γ δ ε : Type}
-    (μ : PMF α) (ν₁ : PMF β) (ν₂ : PMF γ) (ν₃ : PMF δ) (k : α → β → γ → δ → PMF ε) :
-    (μ.bind fun h => ν₁.bind fun a => ν₂.bind fun b => ν₃.bind fun c => k h a b c) =
-      ν₁.bind fun a => ν₂.bind fun b => ν₃.bind fun c => μ.bind fun h => k h a b c := by
-  rw [PMF.bind_comm]
-  refine congrArg (PMF.bind ν₁) (funext fun _ => ?_)
-  rw [PMF.bind_comm]
-  exact congrArg (PMF.bind ν₂) (funext fun _ => PMF.bind_comm ..)
 
 private theorem findKeyPreimage_eq_any
     [DecidableEq Salt] [DecidableEq PK] [DecidableEq X]

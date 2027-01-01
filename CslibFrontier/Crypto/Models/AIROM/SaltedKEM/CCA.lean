@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedKEM.Defs
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Models.AIROM.SaltedKEM.CCASim
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 import CslibFrontier.Probability.PMF.Bind
 
@@ -47,13 +48,6 @@ open scoped NNReal ENNReal Probability
 section ReprogramHops
 
 variable {Salt PK X State : Type} {kLen : ℕ}
-
-private theorem run_simulateState_log {Q M α : Type}
-    (p : ProbOracleComp (fun _ : Q => M) α) (H : Q → M) :
-    ((simulateState saltedKEMLogHandler p).run []).run (fun x => pure (H x)) =
-      p.runLog fun x => pure (H x) := by
-  rw [run_simulateState, runLog]
-  rfl
 
 private theorem adv_simLoop_reprogram_le [DecidableEq Salt] [DecidableEq PK] [DecidableEq X]
     (fFwd : PK → X → X) (a : Salt) (pk : PK) (x : X)
@@ -201,7 +195,7 @@ private theorem eval_ccaHit_eq_map
     evalAgainstOracle O.toPMF
       (ProbOracleComp.sample ($ᵗ BitString kLen) >>= fun t =>
         ProbOracleComp.sample ($ᵗ BitString kLen) >>= fun u =>
-          (simulateState saltedKEMLogHandler
+          (simulateState logHandler
             (saltedKEMCCASimLoop (fun pk => f pk) a pk ⟨f pk x, t⟩ u B q [] none)).run [] >>=
             fun (_, log) => pure (log.any fun (q', _) =>
               decide (q' = (a, Sum.inl (pk, x)) ∨ q' = (a, Sum.inr (pk, x))))) =
@@ -230,7 +224,7 @@ private theorem adv_unfixed_ccaReal_blind_le
     let gHit : Game := evalAgainstOracle O.toPMF
       (ProbOracleComp.sample ($ᵗ BitString kLen) >>= fun t =>
         ProbOracleComp.sample ($ᵗ BitString kLen) >>= fun u =>
-          (simulateState saltedKEMLogHandler
+          (simulateState logHandler
             (saltedKEMCCASimLoop (fun pk => f pk) a pk ⟨f pk x, t⟩ u B q [] none)).run [] >>=
             fun (_, log) => pure (log.any fun (q', _) =>
               decide (q' = (a, Sum.inl (pk, x)) ∨ q' = (a, Sum.inr (pk, x)))))
@@ -280,7 +274,7 @@ private theorem adv_unfixed_ccaReal_ideal_le
     let gHit : Game := evalAgainstOracle O.toPMF
       (ProbOracleComp.sample ($ᵗ BitString kLen) >>= fun t =>
         ProbOracleComp.sample ($ᵗ BitString kLen) >>= fun u =>
-          (simulateState saltedKEMLogHandler
+          (simulateState logHandler
             (saltedKEMCCASimLoop (fun pk => f pk) a pk ⟨f pk x, t⟩ u B q [] none)).run [] >>=
             fun (_, log) => pure (log.any fun (q', _) =>
               decide (q' = (a, Sum.inl (pk, x)) ∨ q' = (a, Sum.inr (pk, x)))))
@@ -330,15 +324,6 @@ end ReprogramHops
 section MainCCA
 
 variable {Salt PK X State : Type} {kLen : ℕ}
-
-private theorem bind_comm_triple {α β γ δ ε : Type}
-    (μ : PMF α) (ν₁ : PMF β) (ν₂ : PMF γ) (ν₃ : PMF δ) (k : α → β → γ → δ → PMF ε) :
-    (μ.bind fun h => ν₁.bind fun a => ν₂.bind fun b => ν₃.bind fun c => k h a b c) =
-      ν₁.bind fun a => ν₂.bind fun b => ν₃.bind fun c => μ.bind fun h => k h a b c := by
-  rw [PMF.bind_comm]
-  refine congrArg (PMF.bind ν₁) (funext fun _ => ?_)
-  rw [PMF.bind_comm]
-  exact congrArg (PMF.bind ν₂) (funext fun _ => PMF.bind_comm ..)
 
 private theorem findAnyPreimage_eq_any [DecidableEq Salt] [DecidableEq PK] [DecidableEq X]
     (f : PK → X ≃ X) (a : Salt) (pk : PK) (x : X)
@@ -569,7 +554,7 @@ private theorem isQueryBounded_ccaSimLoop_zero (fFwd : PK → X → X) (a : Salt
         (cont : α × List (SaltedKEMDomain Salt PK X × BitString kLen) →
           ProbOracleComp (fun _ : SaltedKEMDomain Salt PK X => BitString kLen) Bool),
         (∀ v, (cont (v, [])).IsQueryBounded 0) →
-        ((simulateState saltedKEMLogHandler p).run [] >>= cont).IsQueryBounded 0 := by
+        ((simulateState logHandler p).run [] >>= cont).IsQueryBounded 0 := by
       intro α n p hp hn cont hcont
       induction hp with
       | pure v m => simpa [simulateState_pure, StateT.run_pure, pure_bind] using hcont v

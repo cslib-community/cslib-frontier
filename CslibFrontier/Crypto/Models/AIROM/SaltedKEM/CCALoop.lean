@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedKEM.Defs
 import CslibFrontier.Crypto.Game.Mixture
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 
 /-!
 # Pointwise Real-vs-Simulated Decapsulation Loop Bound for Salted Explicit-Rejection KEM
@@ -93,20 +92,12 @@ and checks at round `i` whether an unlogged decapsulation query has the valid ta
       Option (State × Option (BitString kLen)) →
       ProbOracleComp (fun _ : SaltedKEMDomain Salt PK X => BitString kLen) Bool
   | 0, log, prev =>
-    (simulateState saltedKEMLogHandler (B ⟨a, pk, ctStar, kStar, prev⟩)).run log >>= fun z =>
+    (simulateState logHandler (B ⟨a, pk, ctStar, kStar, prev⟩)).run log >>= fun z =>
       saltedKEMCCASimBadZeroStep f a pk ctStar z.1 z.2
   | i + 1, log, prev =>
-    (simulateState saltedKEMLogHandler (B ⟨a, pk, ctStar, kStar, prev⟩)).run log >>= fun z =>
+    (simulateState logHandler (B ⟨a, pk, ctStar, kStar, prev⟩)).run log >>= fun z =>
       saltedKEMCCASimDecapsCont (fun pk => f pk) a pk ctStar
         (saltedKEMCCASimBadAtExperiment f a pk ctStar kStar B i) z.1 z.2
-
-private theorem map_fst_eval_run_simulateState_log {Q M α : Type}
-    (p : ProbOracleComp (fun _ : Q => M) α) (log : List (Q × M)) (H : Q → M) :
-    (ProbComp.eval (((simulateState saltedKEMLogHandler p).run log).run
-      fun x => pure (H x))).map Prod.fst = ProbComp.eval (p.run fun x => pure (H x)) := by
-  rw [run_simulateState, eval_runState, eval_run, ← OracleComp.evalWith_eq_interpret]
-  exact runWith_map_fst_of_reply _ (fun x => ProbComp.eval (pure (H x)))
-    (fun q s => by dsimp only [StateT.run, saltedKEMLogHandler]; simp) p log
 
 /-- Any preimage found by `saltedKEMFindTagPreimage` equals `(f pk).symm c` and was logged. -/
 public theorem findTagPreimage_some_spec [DecidableEq Salt] [DecidableEq PK] [DecidableEq X]
@@ -143,14 +134,15 @@ private theorem adv_realLoop_simLoop_le_ennreal
     rw [Finset.sum_range_succ']
     simp only [saltedKEMCCARealLoop, saltedKEMCCASimLoop, saltedKEMCCASimBadAtExperiment, run_bind,
       ProbComp.eval_bind]
-    let μ := ProbComp.eval (((simulateState saltedKEMLogHandler
+    let μ := ProbComp.eval (((simulateState logHandler
       (B ⟨a, pk, ctStar, kStar, prev⟩)).run log).run fun q => pure (H q))
     let gCont i (z : ((SaltedKEMCCACiphertext X kLen × State) ⊕ Bool) × _) :=
       ProbComp.eval ((saltedKEMCCASimDecapsCont (fun pk => f pk) a pk ctStar
         (saltedKEMCCASimBadAtExperiment f a pk ctStar kStar B i) z.1 z.2).run fun q => pure (H q))
     let gZero (z : ((SaltedKEMCCACiphertext X kLen × State) ⊕ Bool) × _) :=
       ProbComp.eval ((saltedKEMCCASimBadZeroStep f a pk ctStar z.1 z.2).run fun q => pure (H q))
-    rw [← map_fst_eval_run_simulateState_log (B ⟨a, pk, ctStar, kStar, prev⟩) log H, PMF.bind_map]
+    rw [← map_fst_eval_run_simulateState_log (B ⟨a, pk, ctStar, kStar, prev⟩) log
+      (fun q => pure (H q)), PMF.bind_map]
     have hrhs :
         (∑ i ∈ Finset.range r, (μ.bind (gCont i)) true) + (μ.bind gZero) true =
           ∑' z, μ z * ((∑ i ∈ Finset.range r, gCont i z true) + gZero z true) := by
