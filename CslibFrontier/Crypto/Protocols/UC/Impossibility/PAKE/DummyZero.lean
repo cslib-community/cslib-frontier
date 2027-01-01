@@ -195,10 +195,10 @@ private theorem dummy0Step_other_eqMod {β : Type} (sampleKey : ℕ → ProbComp
     (htp : ∀ g, q ≠ .inr (.testPwd sid 1 g))
     (hn0 : ∀ c, q ≠ .inr (.newKey sid 0 c)) (hn1 : ∀ c, q ≠ .inr (.newKey sid 1 c))
     {s₁ s₂ : PAKEState Key} (h : EqModPwKey1 sid s₁ s₂) (hsec : s₁.secParam = κ)
-    (hc0 : s₁.corrupt0 = true) (hc1 : s₁.corrupt1 = false) (fg : Option (List Bool))
+    (hc0 : s₁.corrupt0 = true) (fg : Option (List Bool))
     (k_cont : RoutedNetR (PAKEOutput Key) PAKEBackR → PAKEState Key → Option (List Bool) → PMF β)
     (hcont : ∀ r fg' a b, EqModPwKey1 sid a b →
-      a.secParam = κ → a.corrupt0 = true → a.corrupt1 = false →
+      a.secParam = κ → a.corrupt0 = true →
       ((hydrate1 sampleKey κ sid a).bind fun t => k_cont r t fg') =
       ((hydrate1 sampleKey κ sid b).bind fun t => k_cont r t fg')) :
     ((hydrate1 sampleKey κ sid s₁).bind fun t =>
@@ -240,8 +240,8 @@ private theorem dummy0Step_other_eqMod {β : Type} (sampleKey : ℕ → ProbComp
   rw [hside s₁ hc0, hside s₂ (h.2.1.symm.trans hc0),
     fpakeNet0Action_eq_of_eqMod sampleKey sid q htp hn0 hn1 h]
   exact PMF.bind_congr_on_support _ _ _ fun
-    | (r, none), _ => hcont r fg s₁ s₂ h hsec hc0 hc1
-    | (r, some (p, sid', r')), _ => hcont r fg _ _ (eqMod_setRecord sid h p sid' r') hsec hc0 hc1
+    | (r, none), _ => hcont r fg s₁ s₂ h hsec hc0
+    | (r, some (p, sid', r')), _ => hcont r fg _ _ (eqMod_setRecord sid h p sid' r') hsec hc0
 
 /-- Multi-step `EqModPwKey1` view-equivalence of `dummy0Step` under `hydrate1`. -/
 public theorem runWith_dummy0_eqMod {α β : Type} (sampleKey : ℕ → ProbComp Key) (κ : ℕ)
@@ -253,7 +253,7 @@ public theorem runWith_dummy0_eqMod {α β : Type} (sampleKey : ℕ → ProbComp
       ((hydrate1 sampleKey κ sid s₁).bind fun t => k_cont a t fg) =
       ((hydrate1 sampleKey κ sid s₂).bind fun t => k_cont a t fg))
     {s₁ s₂ : PAKEState Key} (h : EqModPwKey1 sid s₁ s₂)
-    (hsec : s₁.secParam = κ) (hc0 : s₁.corrupt0 = true) (hc1 : s₁.corrupt1 = false)
+    (hsec : s₁.secParam = κ) (hc0 : s₁.corrupt0 = true)
     (fg : Option (List Bool)) :
     ((hydrate1 sampleKey κ sid s₁).bind fun t =>
       (ProbOracleComp.runWith (dummy0Step sampleKey sid) prog (t, fg)).bind fun (a, y) =>
@@ -266,30 +266,30 @@ public theorem runWith_dummy0_eqMod {α β : Type} (sampleKey : ℕ → ProbComp
   | sample_bind _ _ ih =>
     simp only [ProbOracleComp.runWith_sample_bind, PMF.bind_bind]
     pmf_swap
-    exact ih _ h hsec hc0 hc1 fg
+    exact ih _ h hsec hc0 fg
   | query_bind q cont ih =>
     simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.bind_bind]
     let kc r a fg' := (ProbOracleComp.runWith (dummy0Step sampleKey sid) (cont r) (a, fg')).bind
       fun (a', y') => k_cont a' y'.1 y'.2
     have hih : ∀ r fg' a b, EqModPwKey1 sid a b →
-        a.secParam = κ → a.corrupt0 = true → a.corrupt1 = false →
+        a.secParam = κ → a.corrupt0 = true →
         ((hydrate1 sampleKey κ sid a).bind fun t => kc r t fg') =
         ((hydrate1 sampleKey κ sid b).bind fun t => kc r t fg') :=
-      fun r fg' _ _ hab ha hb hc => ih r hab ha hb hc fg'
+      fun r fg' _ _ hab ha hb => ih r hab ha hb fg'
     by_cases ht : ∃ g, q = .inr (.testPwd sid 1 g)
     · rcases ht with ⟨g, rfl⟩
-      exact dummy0Step_testPwd1_eqMod sampleKey κ sid g h fg kc fun r fg' a b hab ha hb hc =>
-        hih r fg' a b hab (ha.trans hsec) (hb.trans hc0) (hc.trans hc1)
+      exact dummy0Step_testPwd1_eqMod sampleKey κ sid g h fg kc fun r fg' a b hab ha hb _ =>
+        hih r fg' a b hab (ha.trans hsec) (hb.trans hc0)
     by_cases h0 : ∃ c, q = .inr (.newKey sid 0 c)
     · rcases h0 with ⟨c, rfl⟩
-      exact dummy0Step_newKey0_eqMod sampleKey κ sid c h hsec fg kc fun r a b hab ha hb hc =>
-        hih r fg a b hab ha (hb.trans hc0) (hc.trans hc1)
+      exact dummy0Step_newKey0_eqMod sampleKey κ sid c h hsec fg kc fun r a b hab ha hb _ =>
+        hih r fg a b hab ha (hb.trans hc0)
     by_cases h1 : ∃ c, q = .inr (.newKey sid 1 c)
     · rcases h1 with ⟨c, rfl⟩
-      exact dummy0Step_newKey1_eqMod sampleKey κ sid c h hsec fg kc fun r a b hab ha hb hc =>
-        hih r fg a b hab ha (hb.trans hc0) (hc.trans hc1)
+      exact dummy0Step_newKey1_eqMod sampleKey κ sid c h hsec fg kc fun r a b hab ha hb _ =>
+        hih r fg a b hab ha (hb.trans hc0)
     exact dummy0Step_other_eqMod sampleKey κ sid q (fun g hg => ht ⟨g, hg⟩)
-      (fun c hc => h0 ⟨c, hc⟩) (fun c hc => h1 ⟨c, hc⟩) h hsec hc0 hc1 fg kc hih
+      (fun c hc => h0 ⟨c, hc⟩) (fun c hc => h1 ⟨c, hc⟩) h hsec hc0 fg kc hih
 
 private theorem fpakeNet0_step_preserves (sampleKey : ℕ → ProbComp Key) (sid : PAKESessionId)
     (pw : List Bool) (q : RoutedNetQ 2 PAKEInput (PAKEBackQ Key)) {s : PAKEState Key}
@@ -444,7 +444,7 @@ public theorem exists_dummy0_guess_pair (sampleKey : ℕ → ProbComp Key) (κ :
         simp only [s0, PAKEState.getRecord, List.lookup]
         rw [beq_false_of_ne fun he =>
           hne ⟨congrArg PAKESessionKey.party he, congrArg PAKESessionKey.sid he⟩],
-      by simp [s0, PAKEState.getRecord]⟩ rfl rfl rfl none
+      by simp [s0, PAKEState.getRecord]⟩ rfl rfl none
   simp only [hydrate1, s0, PAKEState.getRecord, List.lookup, beq_self_eq_true,
     Option.isSome_none, Bool.false_and, Bool.false_eq_true, ↓reduceIte, PMF.pure_bind] at hm
   refine h1.trans (le_of_eq (by
