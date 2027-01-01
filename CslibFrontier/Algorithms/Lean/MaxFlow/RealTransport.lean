@@ -109,8 +109,9 @@ private theorem le_cutWeight_network [DecidableEq (BipartiteVertex L R)] (ha : �
     have hSTsum : ∑ j ∈ S.biUnion N, b j ≤ ∑ j ∈ T, b j :=
       sum_le_sum_of_subset_of_nonneg hST fun j _ _ => hb j
     rw [show (∑ i, if .left i ∉ X then a i else 0) = ∑ i ∈ Sᶜ, a i by
-      rw [← Finset.sum_filter] <;> simp [S], show (∑ j, if .right j ∈ X then b j else 0) =
-        ∑ j ∈ T, b j by rw [← Finset.sum_filter] <;> simp [T]]
+      rw [← Finset.sum_filter]
+      simp [S], show (∑ j, if .right j ∈ X then b j else 0) =
+        ∑ j ∈ T, b j by rw [← Finset.sum_filter]]
     have hmiddle : 0 ≤ ∑ i, ∑ j,
         if .left i ∈ X ∧ .right j ∉ X then
           (if j ∈ N i then ∑ i, a i else 0) else 0 :=
