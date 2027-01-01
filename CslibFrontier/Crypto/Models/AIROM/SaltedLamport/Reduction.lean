@@ -105,26 +105,24 @@ private theorem planted_body_term_le
         ((if ∃ u ∈ O.fixed, u.1 = a ∧ O.vals u = y u.2.1 then (1 : ℝ) else 0) +
           (∑ H, (O.toPMF H).toReal * Pr[badKeyProg hL a sk y H B]) +
           (if ∀ u ∈ O.fixed, u.1 = a → O.vals u ≠ y u.2.1 then
-            Pr[evalAgainstOracle O.toPMF (blindWin hL a sk y B)] else 0)) :=
-      mul_nonneg (by positivity) (Finset.sum_nonneg fun _ _ => add_nonneg
-        (add_nonneg (by positivity)
-          (Finset.sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg))
-        (by split_ifs <;> [exact ENNReal.toReal_nonneg; exact le_rfl]))
+            Pr[evalAgainstOracle O.toPMF (blindWin hL a sk y B)] else 0)) := by
+      refine mul_nonneg (by positivity) (Finset.sum_nonneg fun _ _ => add_nonneg (add_nonneg
+        (by positivity) (Finset.sum_nonneg fun _ _ => by positivity)) ?_)
+      split_ifs <;> positivity
     linarith [h1 fun H => (saltedLamportBody a sk B).run fun x => pure (H x)]
   · rw [ite_eq_right hbad, zero_add]
     push Not at hbad
     rw [sum_toReal_plantAll_eq O a sk hbad]
     simp_rw [uniformOracle, Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum]
-    have hrew : (∑ H, (O.toPMF H).toReal * ((Fintype.card (LamportPK L R) : ℝ)⁻¹ *
+    rw [show (∑ H, (O.toPMF H).toReal * ((Fintype.card (LamportPK L R) : ℝ)⁻¹ *
         ∑ y : LamportPK L R,
           Pr[(saltedLamportBody a sk B).run fun x => pure (plantAll a sk H y x)])) =
         (Fintype.card (LamportPK L R) : ℝ)⁻¹ * ∑ y : LamportPK L R, ∑ H,
           (O.toPMF H).toReal *
-            Pr[(saltedLamportBody a sk B).run fun x => pure (plantAll a sk H y x)] := by
+            Pr[(saltedLamportBody a sk B).run fun x => pure (plantAll a sk H y x)] by
       simp_rw [Finset.mul_sum]
-      rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
-    rw [hrew]
+      exact Finset.sum_comm.trans
+        (Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring)]
     refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun y _ => ?_) (by positivity)
     by_cases hy : ∀ u ∈ O.fixed, u.1 = a → O.vals u ≠ y u.2.1
     · rw [ite_eq_left hy, ite_eq_right (by push Not; exact hy), zero_add]
@@ -132,10 +130,9 @@ private theorem planted_body_term_le
         ← mul_add]
       exact Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left
         (real_le_badKey_add_blindWin hL a sk H y B) ENNReal.toReal_nonneg
-    · have hy' : ∃ u ∈ O.fixed, u.1 = a ∧ O.vals u = y u.2.1 := by push Not at hy; exact hy
-      rw [ite_eq_right hy, ite_eq_left hy', add_zero]
+    · rw [ite_eq_right hy, ite_eq_left (by push Not at hy; exact hy), add_zero]
       have hnn : 0 ≤ ∑ H, (O.toPMF H).toReal * Pr[badKeyProg hL a sk y H B] :=
-        Finset.sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg
+        Finset.sum_nonneg fun _ _ => by positivity
       linarith [h1 fun H => (saltedLamportBody a sk B).run fun x => pure (plantAll a sk H y x)]
 
 end Helpers
@@ -181,31 +178,27 @@ private theorem bfrom_saltedLamport_le_of_pos {Salt K R State : Type} {L P T : �
       mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun sk _ =>
         mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun y _ => by
           split_ifs with hy
-          · exact prob_blindWin_le O hL a sk y hy B hB
+          · exact prob_blindWin_le O hL a sk y (fun a' ib k hu ha => hy (a', ib, k) hu ha) B hB
           · positivity) (by positivity)) (by positivity)) (by positivity)).trans_eq (by
       simp_rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
         inv_mul_cancel_left₀ hPK_pos.ne', inv_mul_cancel_left₀ hSK_pos.ne',
         inv_mul_cancel_left₀ hSalt_pos.ne'])
-  have hbadSK : (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card (LamportSK L K) : ℝ)⁻¹ *
-      ∑ sk : LamportSK L K, (if ∃ ib, (a, ib, sk ib) ∈ O.fixed then (1 : ℝ) else 0) ≤
-      (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) := by
-    have hiff (a : Salt) (sk : LamportSK L K) :
-        (∃ ib, (a, ib, sk ib) ∈ O.fixed) ↔ ∃ u ∈ O.fixed, u.1 = a ∧ u.2.2 = sk u.2.1 :=
-      ⟨fun ⟨ib, h⟩ => ⟨(a, ib, sk ib), h, rfl, rfl⟩,
-       fun ⟨⟨_, ib', _⟩, hu, h1, h2⟩ =>
-         ⟨ib', by rcases h1 with rfl; dsimp only at h2 ⊢; rwa [← h2]⟩⟩
-    simp_rw [hiff]
-    exact (avg_exists_fixed_eq_le O.fixed Prod.fst (fun u => u.2.1) (fun u => u.2.2)).trans
-      (by gcongr; exact_mod_cast O.card_le)
-  have hbadY : (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card (LamportPK L R) : ℝ)⁻¹ *
-      ∑ y : LamportPK L R, (if ∃ u ∈ O.fixed, u.1 = a ∧ O.vals u = y u.2.1 then (1 : ℝ) else 0) ≤
-      (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card R : ℝ)) :=
-    (avg_exists_fixed_eq_le O.fixed Prod.fst (fun u => u.2.1) O.vals).trans
-      (by gcongr; exact_mod_cast O.card_le)
+  have hiff (a : Salt) (sk : LamportSK L K) :
+      (∃ ib, (a, ib, sk ib) ∈ O.fixed) ↔ ∃ u ∈ O.fixed, u.1 = a ∧ u.2.2 = sk u.2.1 :=
+    ⟨fun ⟨ib, h⟩ => ⟨(a, ib, sk ib), h, rfl, rfl⟩,
+     fun ⟨⟨_, ib', _⟩, hu, h1, h2⟩ => ⟨ib', by rcases h1 with rfl; dsimp only at h2 ⊢; rwa [← h2]⟩⟩
+  have hbadSK := (avg_exists_fixed_eq_le O.fixed Prod.fst (fun u => u.2.1) (fun u => u.2.2)).trans
+    (show (O.fixed.card : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) ≤
+      (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) by
+      gcongr; exact_mod_cast O.card_le)
+  simp_rw [← hiff] at hbadSK
+  have hbadY := (avg_exists_fixed_eq_le O.fixed Prod.fst (fun u => u.2.1) O.vals).trans
+    (show (O.fixed.card : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card R : ℝ)) ≤
+      (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card R : ℝ)) by
+      gcongr; exact_mod_cast O.card_le)
   have hsum_all := mul_le_mul_of_nonneg_left (Finset.sum_le_sum (s := Finset.univ) fun a _ =>
     mul_le_mul_of_nonneg_left (Finset.sum_le_sum (s := Finset.univ) fun sk _ =>
-      planted_body_term_le O hL a sk B)
-      (inv_nonneg.mpr hSK_pos.le)) (inv_nonneg.mpr hSalt_pos.le)
+      planted_body_term_le O hL a sk B) (inv_nonneg.mpr hSK_pos.le)) (inv_nonneg.mpr hSalt_pos.le)
   rw [← havg_eq] at hsum_all
   simp only [Finset.sum_add_distrib, mul_add] at hsum_all
   simp_rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, inv_mul_cancel_left₀ hSK_pos.ne']

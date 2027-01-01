@@ -156,7 +156,7 @@ private theorem real_stage2_le_blind [DecidableEq Salt] [DecidableEq K]
               else pure false).run fun x => pure (H x)] := by
   intro skRev
   have hc2 : ProbOracleComp.run (interceptComp a m0 skRev y (B ⟨a, y, some (st, skRev)⟩) >>=
-      fun resp2 => match resp2 with
+      fun
         | .sign _ _ => pure false
         | .forge m sig =>
           if m ≠ m0 then
@@ -164,8 +164,7 @@ private theorem real_stage2_le_blind [DecidableEq Salt] [DecidableEq K]
             ProbOracleComp.query (a, (i0, m i0), sig i0) >>= fun r =>
               pure (decide (r = y (i0, m i0)))
           else pure false) (fun x => pure (H x)) =
-      ProbOracleComp.run (B ⟨a, y, some (st, skRev)⟩ >>= fun resp2 =>
-        match resp2 with
+      ProbOracleComp.run (B ⟨a, y, some (st, skRev)⟩ >>= fun
         | .sign _ _ => pure false
         | .forge m sig =>
           if m ≠ m0 then
@@ -174,14 +173,13 @@ private theorem real_stage2_le_blind [DecidableEq Salt] [DecidableEq K]
               pure (decide (r = y (i0, m i0)))
           else pure false) fun x => pure (plantRevSq a m0 skRev H y x) := by
     rw [run_bind, run_bind, run_interceptComp]
-    refine congrArg (_ >>= ·) (funext fun resp2 => ?_)
-    cases resp2 with
-    | sign _ _ => rfl
-    | forge m sig =>
-      by_cases hne : m ≠ m0
-      · simp only [ite_eq_left hne, run_bind, run_query, run_pure, pure_bind, plantRevSq,
-          firstDiff_spec hL hne, false_and, and_false, ↓reduceIte]
-      · simp [ite_eq_right hne]
+    refine congrArg (_ >>= ·) (funext fun
+      | .sign _ _ => rfl
+      | .forge m sig => by
+        by_cases hne : m ≠ m0
+        · simp only [ite_eq_left hne, run_bind, run_query, run_pure, pure_bind, plantRevSq,
+            firstDiff_spec hL hne, false_and, and_false, ↓reduceIte]
+        · simp [ite_eq_right hne])
   rw [hc2]
   refine run_plant_le_evalLatch (plantAll a sk H y) (plantRevSq a m0 skRev H y)
     (fun q => decide (q.1 = a ∧ q.2.1.2 ≠ m0 q.2.1.1 ∧ q.2.2 = sk q.2.1))
@@ -190,24 +188,22 @@ private theorem real_stage2_le_blind [DecidableEq Salt] [DecidableEq K]
       by_cases h1 : q.1 = a ∧ q.2.2 = sk q.2.1
       · have hm : q.2.1.2 = m0 q.2.1.1 := by_contra fun hn => hnot ⟨h1.1, hn, h1.2⟩
         have hib : q.2.1 = (q.2.1.1, m0 q.2.1.1) := Prod.ext rfl hm
-        have hsk' : sk q.2.1 = skRev q.2.1.1 := by
-          simpa [skRev, lamportSign] using congrArg sk hib
+        have hsk' : sk q.2.1 = skRev q.2.1.1 := by simpa [skRev, lamportSign] using congrArg sk hib
         simp only [plantAll, plantRevSq, h1.1, h1.2, hm, hsk', and_self, ↓reduceIte]
         exact congrArg y hib
       · have h2 : ¬ (q.1 = a ∧ q.2.1.2 = m0 q.2.1.1 ∧ q.2.2 = skRev q.2.1.1) := fun hx =>
-          h1 ⟨hx.1, by
-            have hib : (q.2.1.1, m0 q.2.1.1) = q.2.1 := Prod.ext rfl hx.2.1.symm
-            simpa [skRev, lamportSign, hib] using hx.2.2⟩
+          h1 ⟨hx.1, by simpa [skRev, lamportSign,
+            (Prod.ext rfl hx.2.1.symm : (q.2.1.1, m0 q.2.1.1) = q.2.1)] using hx.2.2⟩
         simp [plantAll, plantRevSq, h1, h2])
-    (p := B ⟨a, y, some (st, skRev)⟩) _ _ _ fun resp2 => ?_
-  cases resp2 with
-  | sign _ _ => simp [run_pure]
-  | forge m sig =>
-    by_cases hne : m ≠ m0
-    · simp only [decide_eq_true hne, Bool.true_and, ite_eq_left hne, run_bind, run_query,
-        run_pure, pure_bind, plantRevSq, firstDiff_spec hL hne, false_and, and_false, ↓reduceIte]
-      exact verify_split_le a sk H y m sig (firstDiff hL m m0)
-    · simp [hne, run_pure]
+    (p := B ⟨a, y, some (st, skRev)⟩) _ _ _ fun
+      | .sign _ _ => by simp [run_pure]
+      | .forge m sig => by
+        by_cases hne : m ≠ m0
+        · simp only [decide_eq_true hne, Bool.true_and, ite_eq_left hne, run_bind, run_query,
+            run_pure, pure_bind, plantRevSq, firstDiff_spec hL hne, false_and, and_false,
+            ↓reduceIte]
+          exact verify_split_le a sk H y m sig (firstDiff hL m m0)
+        · simp [hne, run_pure]
 
 /-- Pointwise separation of a planted execution into `badKeyProg` and `blindWin`. -/
 public theorem real_le_badKey_add_blindWin [DecidableEq Salt] [DecidableEq K]
@@ -242,23 +238,19 @@ public theorem real_le_badKey_add_blindWin [DecidableEq Salt] [DecidableEq K]
               sig (firstDiff hL m m0)) >>= fun r =>
                 pure (decide (r = y (firstDiff hL m m0, m (firstDiff hL m m0))))
           else pure false
-  have hlhs : ((B ⟨a, y, none⟩).run (fun x => pure (plantAll a sk H y x)) >>= fun resp =>
-      match resp with
+  have hlhs : ((B ⟨a, y, none⟩).run (fun x => pure (plantAll a sk H y x)) >>= fun
       | .forge m sig => pure (lamportVerify y a (plantAll a sk H y) m sig)
       | .sign m0 st =>
-        (B ⟨a, y, some (st, lamportSign sk m0)⟩).run (fun x => pure (plantAll a sk H y x)) >>=
-          fun
+        (B ⟨a, y, some (st, lamportSign sk m0)⟩).run (fun x => pure (plantAll a sk H y x)) >>= fun
             | .sign _ _ => pure false
             | .forge m sig =>
               pure (decide (m ≠ m0) && lamportVerify y a (plantAll a sk H y) m sig)) =
       (B ⟨a, y, none⟩ >>= c₁).run fun x => pure (plantAll a sk H y x) := by
     rw [run_bind]
-    refine congrArg (_ >>= ·) (funext fun
+    exact congrArg (_ >>= ·) (funext fun
       | .forge _ _ => rfl
-      | .sign _ _ => by
-        dsimp only [c₁]
-        rw [run_bind]
-        exact congrArg (_ >>= ·) (funext fun r => by cases r <;> rfl))
+      | .sign _ _ => (congrArg (_ >>= ·) (funext fun r => by cases r <;> rfl)).trans
+          (run_bind ..).symm)
   refine (congrArg (fun p : ProbComp Bool => Pr[p]) hlhs).trans_le ?_
   refine (run_plant_le_evalLatch (plantAll a sk H y) H
     (fun q => decide (q.1 = a ∧ q.2.2 = sk q.2.1))
@@ -321,16 +313,15 @@ private theorem avg_badKeyStage2_le [Fintype K] [Nonempty K] [DecidableEq K]
       decide (q.1 = a ∧ q.2.1.2 ≠ m0 q.2.1.1 ∧ q.2.2 = splitSKEquiv m0 (skRev, skU) q.2.1) =
       decide (q.1 = a ∧ q.2.1.2 ≠ m0 q.2.1.1 ∧ q.2.2 = skU q.2.1.1) := by
     by_cases hm : q.2.1.2 = m0 q.2.1.1 <;> simp [splitSKEquiv, mergeSK, hm]
-  have hnext (skU : LamportSig L K) (resp2 : SaltedLamportQuery L K State) :
+  have hnext (skU : LamportSig L K) : ∀ resp2 : SaltedLamportQuery L K State,
       (match resp2 with
         | .sign _ _ => pure false
         | .forge m sig =>
           if m ≠ m0 then pure (decide (sig (firstDiff hL m m0) =
             splitSKEquiv m0 (skRev, skU) (firstDiff hL m m0, m (firstDiff hL m m0))))
-          else pure false) = next2 skU resp2 := by
-    cases resp2 with
-    | sign _ _ => rfl
-    | forge m sig =>
+          else pure false) = next2 skU resp2
+    | .sign _ _ => rfl
+    | .forge m sig => by
       dsimp only [next2]
       by_cases hne : m ≠ m0
       · simp only [ite_eq_left hne, splitSKEquiv, Equiv.coe_fn_mk, mergeSK,
@@ -348,10 +339,9 @@ private theorem avg_badKeyStage2_le [Fintype K] [Nonempty K] [DecidableEq K]
             from fun _ => decide_eq_false fun hx => hc ⟨hx.1, hx.2.1⟩,
           Bool.false_eq_true, ↓reduceIte, Finset.sum_const_zero, mul_zero]
         positivity)
-    (fun resp2 => by
-      cases resp2 with
-      | sign _ _ => simp [next2, ProbComp.eval_pure, PMF.pure_apply]
-      | forge m sig =>
+    (fun
+      | .sign _ _ => by simp [next2, ProbComp.eval_pure, PMF.pure_apply]
+      | .forge m sig => by
         dsimp only [next2]
         by_cases hne : m ≠ m0
         · simp only [ite_eq_left hne]
@@ -540,12 +530,14 @@ public theorem prob_blindWin_le
     [Fintype R] [Nonempty R] [DecidableEq R] {P T : ℕ}
     (O : BitFixingOracle (LamportOracleDom Salt L K) R P)
     (hL : 0 < L) (a : Salt) (sk : LamportSK L K) (y : LamportPK L R)
-    (hyI : ∀ u ∈ O.fixed, u.1 = a → O.vals u ≠ y u.2.1)
+    (hyI : ∀ a' ib k, (a', ib, k) ∈ O.fixed → a' = a → O.vals (a', ib, k) ≠ y ib)
     (B : SaltedLamportChallenge Salt L K R State →
       ProbOracleComp (fun _ : LamportOracleDom Salt L K => R) (SaltedLamportQuery L K State))
     (hB : ∀ c, (B c).IsQueryBounded T) :
     Pr[evalAgainstOracle O.toPMF (blindWin hL a sk y B)] ≤
       ((2 * T + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ) := by
+  have hyI' : ∀ u ∈ O.fixed, u.1 = a → O.vals u ≠ y u.2.1 :=
+    fun ⟨a', ib, k⟩ hu ha => hyI a' ib k hu ha
   have hfinal (ib : Fin L × Bool) (k : K) (J : Finset (LamportOracleDom Salt L K))
       (z : LamportOracleDom Salt L K → R) (hJI : Disjoint J O.fixed)
       (hyJ : ∀ u ∈ J, u.1 = a → z u ≠ y u.2.1) :
@@ -553,7 +545,7 @@ public theorem prob_blindWin_le
         (ProbOracleComp.query (a, ib, k) >>= fun r => pure (decide (r = y ib))) ≤
           (1 : ℝ) / (Fintype.card R : ℝ) ^ (J.card + 1) := by
     simpa only [ProbOracleComp.query, zero_add, Nat.cast_one] using
-      cylinderAcc_query_hitTargets_le (m := 0) O hyI hJI hyJ
+      cylinderAcc_query_hitTargets_le (m := 0) O hyI' hJI hyJ
         (q := (a, ib, k)) (fun r => pure (decide (r = y ib))) fun _ _ r _ _ hr => by
           rw [decide_eq_false (hr rfl), cylinderAcc_pure_false]
           simp
@@ -584,7 +576,7 @@ public theorem prob_blindWin_le
           (sig (firstDiff hL m m0)) J' z' hJ' hyJ'
       · rw [ite_eq_right hne, cylinderAcc_pure_false]
         positivity
-  have h0 := cylinderAcc_bind_hitTargets_le (k := T) (m := T + 1) O hyI (hB ⟨a, y, none⟩)
+  have h0 := cylinderAcc_bind_hitTargets_le (k := T) (m := T + 1) O hyI' (hB ⟨a, y, none⟩)
     (fun resp => match resp with
       | .forge m sig =>
         let i0 : Fin L := ⟨0, hL⟩
@@ -599,7 +591,7 @@ public theorem prob_blindWin_le
         exact (hfinal (⟨0, hL⟩, m ⟨0, hL⟩) (sig ⟨0, hL⟩) J z hJI hyJ).trans
           (div_le_div_of_nonneg_right (by exact_mod_cast Nat.succ_pos T) (by positivity))
       | sign m0 st =>
-        exact cylinderAcc_bind_hitTargets_le (k := T) (m := 1) O hyI
+        exact cylinderAcc_bind_hitTargets_le (k := T) (m := 1) O hyI'
           (isQueryBounded_interceptComp a m0 (lamportSign sk m0) y (hB ⟨a, y, some (st, _)⟩))
           (c2 m0) (hcont2 m0) J z hJI hyJ)
     ∅ O.vals (Finset.disjoint_empty_left _) (by simp)
