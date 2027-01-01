@@ -213,14 +213,14 @@ theorem isMatching_flowToMatching (f : (bipartiteNetwork G).Flow) :
       eq_of_sum_le_one (g := fun u => f (.left u) (.right v))
         (capacitatedBipartiteFlow_right_conserve f v ▸ f.le_cap (.right v) .sink) hu₁ hu₂⟩
   have hcap := f.le_cap (.left u) (.right v)
-  cases hG : G (u, v) <;> simp_all [capacitatedBipartiteNetwork, bipartiteCapacity]
+  cases hG : G (u, v) <;> simp_all [capacitatedBipartiteNetwork]
 
 theorem card_flowToMatching_coe (f : (bipartiteNetwork G).Flow) :
     ((flowToMatching f).card : ℤ) = f.value := by
   have h01 (u : L) (v : R) :
       (if 0 < f (.left u) (.right v) then 1 else 0) = f (.left u) (.right v) := by
     have hcap := f.le_cap (.left u) (.right v)
-    simp only [capacitatedBipartiteNetwork, bipartiteCapacity] at hcap
+    simp only [capacitatedBipartiteNetwork] at hcap
     split_ifs at hcap ⊢ <;> omega
   rw [capacitatedBipartiteFlow_value_eq_sum_left, ← Nat.cast_sum, Nat.cast_inj,
     flowToMatching, Finset.card_filter, ← Finset.univ_product_univ, Finset.sum_product]
@@ -238,8 +238,7 @@ private abbrev matchingToFlowFn [DecidableEq L] [DecidableEq R] (M : Finset (L �
 private theorem matchingToFlow_le_cap [DecidableEq L] [DecidableEq R] {M : Finset (L × R)}
     (hM : IsMatching G M) (x y : BipartiteVertex L R) :
     matchingToFlowFn M x y ≤ (bipartiteNetwork G).cap x y := by
-  cases x <;> cases y <;>
-    simp only [matchingToFlowFn, capacitatedBipartiteNetwork, bipartiteCapacity]
+  cases x <;> cases y <;> simp only [matchingToFlowFn, capacitatedBipartiteNetwork]
   all_goals try exact Nat.zero_le _
   · split_ifs <;> omega
   · rename_i u v
