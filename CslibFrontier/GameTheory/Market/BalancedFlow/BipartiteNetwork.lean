@@ -123,7 +123,7 @@ theorem bipCap_nonneg {A : Finset G} {B : Finset I} {a : G → ℝ} {b : I → �
     {E : G → I → Prop} (ha : ∀ g ∈ A, 0 ≤ a g) (hb : ∀ i ∈ B, 0 ≤ b i)
     (u v : FlowVertex I G) : 0 ≤ bipCap A B a b E u v := by
   have hM := bigM_nonneg ha hb
-  cases u <;> cases v <;> simp only [bipCap] <;> try exact le_rfl
+  cases u <;> cases v <;> simp only [bipCap, reindexBipartiteCapacity, flowVertexEquiv, bipartiteCapacity] <;> try exact le_rfl
   all_goals split_ifs with h <;> try exact le_rfl
   · exact ha _ h
   · exact hM
@@ -315,7 +315,7 @@ private theorem cutWeight_bipCap {A : Finset G} {B : Finset I} {a : G → ℝ} {
       (∑ i ∈ cutBuyers B X, b i) := by
   classical
   rw [reindexBipartiteCapacity_cutWeight_eq (flowVertexEquiv I G) _ _ _ hs ht]
-  simp only [bipCap, flowVertexEquiv, Equiv.coe_fn_symm_mk]
+  simp only [bipCap, reindexBipartiteCapacity, flowVertexEquiv, bipartiteCapacity, Equiv.coe_fn_symm_mk]
   congr 1
   · congr 1
     · rw [← Finset.univ_inter (A \ cutGoods A X), ← Finset.sum_ite_mem]
@@ -532,7 +532,7 @@ theorem isFeasibleRealFlow_toRealFlow {A : Finset G} {B : Finset I}
     · exact Finset.sum_nonneg fun i _ => hf.1 _ i
     · exact hf.1 _ _
     · exact Finset.sum_nonneg fun g _ => hf.1 g _
-  · cases u <;> cases v <;> simp only [toRealFlow, bipCap] <;> try exact le_rfl
+  · cases u <;> cases v <;> simp only [toRealFlow, bipCap, reindexBipartiteCapacity, flowVertexEquiv, bipartiteCapacity] <;> try exact le_rfl
     · split_ifs with hgA
       · exact (hf.sum_buyers_of_subset (Finset.subset_univ B) _).trans_le (hf.2.2.1 _ hgA)
       · exact (Finset.sum_eq_zero fun i _ => hf.eq_zero_of_notMem_goods hgA i).le
@@ -608,7 +608,7 @@ theorem exists_nat_bipFlow [Finite I] [Finite G] {A : Finset G} {B : Finset I}
     | .buyer i, .sink => if i ∈ B then b i else 0
     | _, _ => 0
   have hW (u v : FlowVertex I G) : (W u v : ℝ) = bipCap A B (a ·) (b ·) E u v := by
-    cases u <;> cases v <;> simp only [W, bipCap, bigM, Nat.cast_zero] <;>
+    cases u <;> cases v <;> simp only [W, bipCap, reindexBipartiteCapacity, flowVertexEquiv, bipartiteCapacity, bigM, Nat.cast_zero] <;>
       split_ifs <;> simp only [Nat.cast_zero, Nat.cast_add, Nat.cast_sum, Nat.cast_one]
   obtain ⟨f, X, -, hX, hval⟩ := (Network.mk W .source .sink).exists_maxFlow_eq_minCut (by simp)
   obtain ⟨hbip, -, -, hnet⟩ := isBipFlow_ofRealFlow (A := A) (B := B) (a := (a ·)) (b := (b ·))
@@ -687,7 +687,7 @@ theorem residual_bipCap_good_iff (ha : ∀ g ∈ A, 0 ≤ a g) (hb : ∀ i ∈ B
   classical
   refine ⟨fun hres => ?_, fun ⟨i, hw, hg, hi, hE⟩ => Or.inl <| by
     subst hw
-    simp only [bipCap, hg, hi, hE, and_self, ↓reduceIte]
+    simp only [bipCap, reindexBipartiteCapacity, flowVertexEquiv, bipartiteCapacity, hg, hi, hE, and_self, ↓reduceIte]
     exact (isBipFlow_ofRealFlow hF).1.lt_bigM ha hb hg hi⟩
   cases w with
   | source => exact absurd rfl hw
