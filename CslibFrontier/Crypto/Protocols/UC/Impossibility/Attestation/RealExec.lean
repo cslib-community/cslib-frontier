@@ -227,7 +227,7 @@ private theorem runFrom_runForgeSched {α : Type} (P : PlainAttestProtocol S0 S1
         exact congrArg (PMF.bind _) (funext fun s0' => ih s0' s1')
 
 private theorem eval_exec_keyGenPrefix (P : PlainAttestProtocol S0 S1 Msg) (κ : ℕ)
-    (keyGenSched : List AttestRelayDir)
+    (keyGenSched : List AttestRelayDir) (z : List Bool)
     (k : List (Option Msg) → Option AttestOutput →
       ProbOracleComp (PlainAttestExecSpec Msg) Bool) :
     (exec P.toProtocol (dummyAdversary 2 _ _) ∅
@@ -235,7 +235,7 @@ private theorem eval_exec_keyGenPrefix (P : PlainAttestProtocol S0 S1 Msg) (κ :
           let _ ← queryParty 0 .keyGen
           let τ ← runHonestSchedTrace Msg keyGenSched
           let rParams ← queryParty 0 .pollParams
-          k τ rParams) κ []).eval =
+          k τ rParams) κ z).eval =
       (keyGenPrefixComp P κ keyGenSched).eval.bind fun q =>
         (Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom
           (k q.1 q.2.1) (plainAttestSt P κ q.2.2.1 q.2.2.2))).map Prod.fst := by
@@ -262,12 +262,8 @@ public theorem eval_exec_real_honestAttestEnv (P : PlainAttestProtocol S0 S1 Msg
         (honestAttestEnv Msg keyGenSched attestSched verifySched eid prog inp out) κ z).eval =
       P.acceptGame κ (keyGenSched κ) (attestSched κ) (verifySched κ)
         (eid κ) (prog κ) (inp κ) (out κ) := by
-  have hz : (exec P.toProtocol (dummyAdversary 2 _ _) ∅
-        (honestAttestEnv Msg keyGenSched attestSched verifySched eid prog inp out) κ z).eval =
-      (exec P.toProtocol (dummyAdversary 2 _ _) ∅
-        (honestAttestEnv Msg keyGenSched attestSched verifySched eid prog inp out) κ []).eval := rfl
-  rw [hz, PlainAttestProtocol.acceptGame, ProbComp.eval_bind]
-  refine (eval_exec_keyGenPrefix P κ (keyGenSched κ) _).trans ?_
+  rw [PlainAttestProtocol.acceptGame, ProbComp.eval_bind]
+  refine (eval_exec_keyGenPrefix P κ (keyGenSched κ) z _).trans ?_
   refine congrArg (PMF.bind _) (funext fun ⟨_, rParams, s0, s1⟩ => ?_)
   rcases rParams with _ | o
   · simp [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
@@ -313,14 +309,8 @@ public theorem eval_exec_real_forgeAttestEnv (P : PlainAttestProtocol S0 S1 Msg)
         κ z).eval =
       P.forgeGame κ (keyGenSched κ) (attestSched κ) (verifySched κ)
         (eid κ) (prog κ) (inp κ) (out κ) (chooseHost κ) := by
-  have hz : (exec P.toProtocol (dummyAdversary 2 _ _) ∅
-        (forgeAttestEnv P keyGenSched attestSched verifySched eid prog inp out chooseHost)
-        κ z).eval =
-      (exec P.toProtocol (dummyAdversary 2 _ _) ∅
-        (forgeAttestEnv P keyGenSched attestSched verifySched eid prog inp out chooseHost)
-        κ []).eval := rfl
-  rw [hz, PlainAttestProtocol.forgeGame, ProbComp.eval_bind]
-  refine (eval_exec_keyGenPrefix P κ (keyGenSched κ) _).trans ?_
+  rw [PlainAttestProtocol.forgeGame, ProbComp.eval_bind]
+  refine (eval_exec_keyGenPrefix P κ (keyGenSched κ) z _).trans ?_
   refine congrArg (PMF.bind _) (funext fun ⟨τ, rParams, s0Unused, s1⟩ => ?_)
   rcases rParams with _ | o
   · simp [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
@@ -419,104 +409,52 @@ private theorem eval_cons_trace {α β : Type} (c : ProbComp (List (Option Msg) 
           rcases h with ⟨⟨_, rfl⟩, rfl, rfl⟩
           rfl
         simp [PMF.pure_apply, hne]
-    · simp only [hm, ↓reduceIte]
-      refine tsum_eq_zero_iff.mpr fun x => ?_
-      have hne : (m :: τ', a, b) ≠ (m0 :: x.1, x.2.1, x.2.2) := by
-        intro h
-        exact hm (List.cons.inj (Prod.mk.inj h).1).1
-      simp [PMF.pure_apply, hne]
+    · simp [hm, PMF.pure_apply]
 
-private theorem trace_step_toVerifier (P : PlainAttestProtocol S0 S1 Msg) (κ : ℕ)
-    (rest : List AttestRelayDir) (s0 : S0) (s1 : S1) (τ : List (Option Msg))
-    (s0' : S0) (s1' : S1)
-    (ih : ∀ s0 s1 τ, (runDirectSchedTrace P κ rest s0 s1).eval (τ, s0', s1') =
-      hostTraceProb P κ rest τ s0 s0' * verifierTraceProb P κ rest τ s1 s1') :
-    (runDirectSchedTrace P κ (.toVerifier :: rest) s0 s1).eval (τ, s0', s1') =
-      hostTraceProb P κ (.toVerifier :: rest) τ s0 s0' *
-        verifierTraceProb P κ (.toVerifier :: rest) τ s1 s1' := by
+private theorem eval_relayStep_eq_mul {A B A' B' Msg : Type}
+    (send : A → ProbComp (Option Msg × A)) (recv : Msg → B → ProbComp B)
+    (cont : A → B → ProbComp (List (Option Msg) × A' × B'))
+    (fA : List (Option Msg) → A → ℝ≥0∞) (fB : List (Option Msg) → B → ℝ≥0∞)
+    (a : A) (b : B) (τ : List (Option Msg)) (a' : A') (b' : B')
+    (ih : ∀ a b τ, (cont a b).eval (τ, a', b') = fA τ a * fB τ b) :
+    (send a >>= fun (m?, aMid) =>
+      match m? with
+      | some m => recv m b >>= fun bMid => cont aMid bMid >>= fun x =>
+          pure (some m :: x.1, x.2.1, x.2.2)
+      | none => cont aMid b >>= fun x =>
+          pure (none :: x.1, x.2.1, x.2.2)).eval (τ, a', b') =
+      match τ with
+      | [] => 0
+      | none :: τ' => (∑' aMid, (send a).eval (none, aMid) * fA τ' aMid) * fB τ' b
+      | some m :: τ' => (∑' aMid, (send a).eval (some m, aMid) * fA τ' aMid) *
+          (∑' bMid, (recv m b).eval bMid * fB τ' bMid) := by
   classical
   cases τ with
   | nil =>
-    simp only [runDirectSchedTrace, ProbComp.eval_bind, PMF.bind_apply, hostTraceProb,
-      verifierTraceProb, mul_zero]
-    refine tsum_eq_zero_iff.mpr fun ⟨m?, s0Mid⟩ => ?_
+    simp only [ProbComp.eval_bind, PMF.bind_apply]
+    refine tsum_eq_zero_iff.mpr fun ⟨m?, aMid⟩ => ?_
     cases m? with
     | none => simp
     | some m =>
       rw [ProbComp.eval_bind, PMF.bind_apply]
       simp
   | cons m0 τ' =>
-    simp only [runDirectSchedTrace, ProbComp.eval_bind, PMF.bind_apply, hostTraceProb]
+    simp only [ProbComp.eval_bind, PMF.bind_apply]
     rw [tsum_prod', tsum_eq_single m0]
     · cases m0 with
       | none =>
-        simp only [verifierTraceProb, eval_cons_trace, ↓reduceIte, ih, ← mul_assoc,
-          ← ENNReal.tsum_mul_right]
+        simp only [eval_cons_trace, ↓reduceIte, ih, ← mul_assoc, ← ENNReal.tsum_mul_right]
       | some m =>
-        simp only [verifierTraceProb]
-        have hstep (s0Mid : S0) :
-            (P.recv1 κ m s1 >>= fun s1Mid =>
-              runDirectSchedTrace P κ rest s0Mid s1Mid >>= fun x =>
-                pure (some m :: x.1, x.2.1, x.2.2)).eval (some m :: τ', s0', s1') =
-            hostTraceProb P κ rest τ' s0Mid s0' *
-              ∑' s1Mid, (P.recv1 κ m s1).eval s1Mid * verifierTraceProb P κ rest τ' s1Mid s1' := by
+        have hstep (aMid : A) :
+            (recv m b >>= fun bMid => cont aMid bMid >>= fun x =>
+              pure (some m :: x.1, x.2.1, x.2.2)).eval (some m :: τ', a', b') =
+            fA τ' aMid * ∑' bMid, (recv m b).eval bMid * fB τ' bMid := by
           rw [ProbComp.eval_bind, PMF.bind_apply]
           simp only [eval_cons_trace, ↓reduceIte, ih]
-          simp_rw [← mul_assoc, mul_comm _ (hostTraceProb P κ rest τ' s0Mid s0'), mul_assoc,
-            ENNReal.tsum_mul_left]
+          simp_rw [← mul_assoc, mul_comm _ (fA τ' aMid), mul_assoc, ENNReal.tsum_mul_left]
         simp_rw [hstep, ← mul_assoc, ENNReal.tsum_mul_right]
     · intro m? hm?
-      refine tsum_eq_zero_iff.mpr fun s0Mid => ?_
-      cases m? with
-      | none => simp [hm?.symm]
-      | some m =>
-        rw [ProbComp.eval_bind, PMF.bind_apply]
-        simp [hm?.symm]
-
-private theorem trace_step_toHost (P : PlainAttestProtocol S0 S1 Msg) (κ : ℕ)
-    (rest : List AttestRelayDir) (s0 : S0) (s1 : S1) (τ : List (Option Msg))
-    (s0' : S0) (s1' : S1)
-    (ih : ∀ s0 s1 τ, (runDirectSchedTrace P κ rest s0 s1).eval (τ, s0', s1') =
-      hostTraceProb P κ rest τ s0 s0' * verifierTraceProb P κ rest τ s1 s1') :
-    (runDirectSchedTrace P κ (.toHost :: rest) s0 s1).eval (τ, s0', s1') =
-      hostTraceProb P κ (.toHost :: rest) τ s0 s0' *
-        verifierTraceProb P κ (.toHost :: rest) τ s1 s1' := by
-  classical
-  cases τ with
-  | nil =>
-    simp only [runDirectSchedTrace, ProbComp.eval_bind, PMF.bind_apply, hostTraceProb,
-      verifierTraceProb, mul_zero]
-    refine tsum_eq_zero_iff.mpr fun ⟨m?, s1Mid⟩ => ?_
-    cases m? with
-    | none => simp
-    | some m =>
-      rw [ProbComp.eval_bind, PMF.bind_apply]
-      simp
-  | cons m0 τ' =>
-    simp only [runDirectSchedTrace, ProbComp.eval_bind, PMF.bind_apply, verifierTraceProb]
-    rw [tsum_prod', tsum_eq_single m0]
-    · cases m0 with
-      | none =>
-        simp only [hostTraceProb, eval_cons_trace, ↓reduceIte, ih]
-        simp_rw [← mul_assoc, mul_comm _ (hostTraceProb P κ rest τ' s0 s0'), mul_assoc,
-          ENNReal.tsum_mul_left]
-      | some m =>
-        simp only [hostTraceProb]
-        have hstep (s1Mid : S1) :
-            (P.recv0 κ m s0 >>= fun s0Mid =>
-              runDirectSchedTrace P κ rest s0Mid s1Mid >>= fun x =>
-                pure (some m :: x.1, x.2.1, x.2.2)).eval (some m :: τ', s0', s1') =
-            (∑' s0Mid, (P.recv0 κ m s0).eval s0Mid * hostTraceProb P κ rest τ' s0Mid s0') *
-              verifierTraceProb P κ rest τ' s1Mid s1' := by
-          rw [ProbComp.eval_bind, PMF.bind_apply]
-          simp only [eval_cons_trace, ↓reduceIte, ih]
-          simp_rw [← mul_assoc, ENNReal.tsum_mul_right]
-        simp_rw [hstep, ← mul_assoc, mul_comm ((P.send1 κ s1).eval (some m, _)), mul_assoc,
-          ENNReal.tsum_mul_left]
-        congr 1
-        exact tsum_congr fun s1Mid => mul_comm _ _
-    · intro m? hm?
-      refine tsum_eq_zero_iff.mpr fun s1Mid => ?_
+      refine tsum_eq_zero_iff.mpr fun aMid => ?_
       cases m? with
       | none => simp [hm?.symm]
       | some m =>
@@ -540,8 +478,22 @@ private theorem eval_runDirectSchedTrace_eq_mul (P : PlainAttestProtocol S0 S1 M
       simp [runDirectSchedTrace, PMF.pure_apply, hostTraceProb, verifierTraceProb]
   | cons dir rest ih =>
     cases dir with
-    | toVerifier => exact trace_step_toVerifier P κ rest s0 s1 τ s0' s1' ih
-    | toHost => exact trace_step_toHost P κ rest s0 s1 τ s0' s1' ih
+    | toVerifier =>
+      refine (eval_relayStep_eq_mul (P.send0 κ) (P.recv1 κ) (runDirectSchedTrace P κ rest)
+        (fun τ a => hostTraceProb P κ rest τ a s0')
+        (fun τ b => verifierTraceProb P κ rest τ b s1') s0 s1 τ s0' s1' ih).trans ?_
+      cases τ with
+      | nil => simp [hostTraceProb, verifierTraceProb]
+      | cons m0 τ' => cases m0 <;> rfl
+    | toHost =>
+      refine (eval_relayStep_eq_mul (P.send1 κ) (P.recv0 κ)
+        (fun a b => runDirectSchedTrace P κ rest b a)
+        (fun τ a => verifierTraceProb P κ rest τ a s1')
+        (fun τ b => hostTraceProb P κ rest τ b s0') s1 s0 τ s0' s1'
+        (fun a b τ => (ih b a τ).trans (mul_comm _ _))).trans ?_
+      cases τ with
+      | nil => simp [hostTraceProb, verifierTraceProb]
+      | cons m0 τ' => cases m0 <;> simp [hostTraceProb, verifierTraceProb, mul_comm]
 
 /-- **Two-party transcript factorization (`NNReal`):** the joint probability mass of
 `(tau, s0', s1')` produced by `runDirectSchedTrace` factors as
