@@ -24,8 +24,8 @@ Formalizes the spectral local-to-global correlation theory and iterative column-
 vector approximation of [BarakRaghavendraSteurer2011, Sections 4, 6, and 7, pp. 10, 16--19]:
 
 - Threshold rank `thresholdRank hA τ` of a real symmetric matrix `A`, with antitone monotonicity,
-  diagonal spectrum evaluation, and spectral bound `|λ_i| ≤ 1` for symmetric row-stochastic
-  normalized adjacency matrices.
+  diagonal spectrum evaluation, and spectral bound `|λ_i| ≤ M` when every row has `L¹` norm `≤ M`
+  (in particular `|λ_i| ≤ 1` for symmetric row-stochastic normalized adjacency matrices).
 - Master PSD trace local-to-global inequality (`sq_max_zero_trace_mul_sub_le` and vector form
   `sq_max_zero_edgeCorr_sub_le`), yielding sharp forms of **BRS11 Lemma 6.1** (p. 16) and
   **BRS11 Lemma 4.1** (pp. 10, 16), together with the converse **Lemma 6.2** (p. 17) and the
@@ -57,8 +57,8 @@ Note on primary-source corrections against `arXiv:1104.4680v1`:
 
 ## Main results
 
-* `Cslib.Algorithms.Optimization.SDP.Cardinality.abs_eigenvalues_le_one_of_rowStochastic`:
-  every eigenvalue of a symmetric row-stochastic matrix lies in `[-1, 1]`.
+* `Cslib.Algorithms.Optimization.SDP.Cardinality.abs_eigenvalues_le_of_rowAbsSum_le`:
+  every eigenvalue of a symmetric matrix with row `L¹` sums `≤ M` satisfies `|λ_k| ≤ M`.
 * `Cslib.Algorithms.Optimization.SDP.Cardinality.sq_max_zero_trace_mul_sub_le`,
   `sq_max_zero_edgeCorr_sub_le`: master division-free local-to-global spectral inequality.
 * `Cslib.Algorithms.Optimization.SDP.Cardinality.thresholdRank_ge_of_local_global_corr`:
@@ -151,43 +151,38 @@ theorem thresholdRank_diagonal (d : V → ℝ) (τ : ℝ) :
   simpa only [thresholdRank_def, Finset.card_def, Finset.filter_val, Multiset.filter_map,
     Multiset.card_map, Function.comp_def] using hfilt.symm
 
-/-- Every eigenvalue of a real symmetric row-stochastic matrix lies in `[-1, 1]`
-[BarakRaghavendraSteurer2011, Section 6, p. 16]. -/
-theorem abs_eigenvalues_le_one_of_rowStochastic {A : Matrix V V ℝ} (hA : A.IsHermitian)
-    (hnn : ∀ i j : V, 0 ≤ A i j) (hrow : ∀ i : V, ∑ j : V, A i j = 1) (k : V) :
-    |hA.eigenvalues k| ≤ 1 := by
+/-- Every eigenvalue of a real symmetric matrix with row `L¹` norms at most `M` satisfies
+`|λ_k| ≤ M` [BarakRaghavendraSteurer2011, Section 6, p. 16] (specializing to `[-1, 1]` at `M = 1`
+for symmetric row-stochastic matrices). -/
+theorem abs_eigenvalues_le_of_rowAbsSum_le {A : Matrix V V ℝ} (hA : A.IsHermitian) {M : ℝ}
+    (hrow : ∀ i : V, ∑ j : V, |A i j| ≤ M) (k : V) :
+    |hA.eigenvalues k| ≤ M := by
   let u : V → ℝ := ⇑(hA.eigenvectorBasis k)
   have hu_ne : u ≠ 0 := by
     intro h0
     have hnorm := hA.eigenvectorBasis.orthonormal.1 k
     have hzero : ‖hA.eigenvectorBasis k‖ = 0 := by
-      rw [EuclideanSpace.norm_eq]; simp [u, h0]
+      rw [EuclideanSpace.norm_eq]
+      simp [u, h0]
     linarith
-  have hne : Nonempty V := by
-    by_contra h
-    exact hu_ne (funext fun i => (not_nonempty_iff.mp h).elim i)
+  have : Nonempty V := ⟨k⟩
   obtain ⟨i₀, _, hi₀⟩ := exists_max_image univ (fun i => |u i|) univ_nonempty
   have hi₀_pos : 0 < |u i₀| := by
     obtain ⟨j, hj⟩ := Function.ne_iff.mp hu_ne
     exact (abs_pos.mpr hj).trans_le (hi₀ j (mem_univ j))
   have heig : (A *ᵥ u) i₀ = hA.eigenvalues k * u i₀ := by
     simpa [u] using congrFun (hA.mulVec_eigenvectorBasis k) i₀
-  have hbound : |hA.eigenvalues k| * |u i₀| ≤ 1 * |u i₀| := by
+  have hbound : |hA.eigenvalues k| * |u i₀| ≤ M * |u i₀| := by
     calc |hA.eigenvalues k| * |u i₀|
         = |hA.eigenvalues k * u i₀| := (abs_mul ..).symm
       _ = |∑ j : V, A i₀ j * u j| := by rw [← heig]; rfl
       _ ≤ ∑ j : V, |A i₀ j * u j| := abs_sum_le_sum_abs _ _
-      _ ≤ ∑ j : V, A i₀ j * |u i₀| := sum_le_sum fun j _ => by
-          rw [abs_mul, abs_of_nonneg (hnn i₀ j)]
-          exact mul_le_mul_of_nonneg_left (hi₀ j (mem_univ j)) (hnn i₀ j)
-      _ = 1 * |u i₀| := by rw [← sum_mul, hrow i₀]
+      _ ≤ ∑ j : V, |A i₀ j| * |u i₀| := sum_le_sum fun j _ => by
+          rw [abs_mul]
+          exact mul_le_mul_of_nonneg_left (hi₀ j (mem_univ j)) (abs_nonneg _)
+      _ = (∑ j : V, |A i₀ j|) * |u i₀| := (sum_mul ..).symm
+      _ ≤ M * |u i₀| := mul_le_mul_of_nonneg_right (hrow i₀) hi₀_pos.le
   exact le_of_mul_le_mul_right hbound hi₀_pos
-
-/-- Every eigenvalue of a real symmetric row-stochastic matrix is at most `1`. -/
-theorem eigenvalues_le_one_of_rowStochastic {A : Matrix V V ℝ} (hA : A.IsHermitian)
-    (hnn : ∀ i j : V, 0 ≤ A i j) (hrow : ∀ i : V, ∑ j : V, A i j = 1) (k : V) :
-    hA.eigenvalues k ≤ 1 :=
-  (le_abs_self _).trans (abs_eigenvalues_le_one_of_rowStochastic hA hnn hrow k)
 
 end ThresholdRank
 
@@ -354,32 +349,6 @@ end ScaledGram
 
 variable {V : Type*} [Fintype V] [DecidableEq V]
 
-private theorem trace_eigenbasis_identities {A X : Matrix V V ℝ} (hA : A.IsHermitian) :
-    let Y := (hA.eigenvectorUnitary : Matrix V V ℝ)ᵀ * X * hA.eigenvectorUnitary
-    Y.trace = X.trace ∧ (Y * Y).trace = (X * X).trace ∧
-      (A * X).trace = ∑ r : V, hA.eigenvalues r * Y r r := by
-  let U : Matrix V V ℝ := hA.eigenvectorUnitary
-  have hUUt : U * Uᵀ = 1 :=
-    Cslib.ForMathlib.Matrix.IsHermitian.eigenvectorUnitary_mul_transpose_self hA
-  refine ⟨?_, ?_, ?_⟩
-  · calc (Uᵀ * X * U).trace = (U * (Uᵀ * X)).trace := Matrix.trace_mul_comm ..
-      _ = X.trace := by rw [← Matrix.mul_assoc, hUUt, Matrix.one_mul]
-  · have hYY : Uᵀ * X * U * (Uᵀ * X * U) = Uᵀ * (X * X) * U := by
-      simp only [Matrix.mul_assoc]
-      rw [← Matrix.mul_assoc U Uᵀ, hUUt, Matrix.one_mul]
-    calc (Uᵀ * X * U * (Uᵀ * X * U)).trace = (U * (Uᵀ * (X * X))).trace := by
-          rw [hYY, Matrix.trace_mul_comm]
-      _ = (X * X).trace := by rw [← Matrix.mul_assoc, hUUt, Matrix.one_mul]
-  · calc (A * X).trace
-        = (U * Matrix.diagonal hA.eigenvalues * Uᵀ * X).trace := by
-          rw [← Cslib.ForMathlib.Matrix.IsHermitian.eq_mul_diagonal_mul_transpose hA]
-      _ = (Matrix.diagonal hA.eigenvalues * (Uᵀ * X * U)).trace := by
-          simp only [Matrix.mul_assoc]
-          rw [Matrix.trace_mul_comm U]
-          simp only [Matrix.mul_assoc]
-      _ = ∑ r : V, hA.eigenvalues r * (Uᵀ * X * U) r r := by
-          simp [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, Matrix.diagonal_apply]
-
 /-- Master PSD trace local-to-global spectral inequality: for symmetric `A` with eigenvalues
 `≤ 1`, PSD `X`, and any threshold `τ : ℝ`,
 `(max 0 (Tr(A X) - τ Tr(X)))² ≤ (1 - τ)² * thresholdRank hA τ * Tr(X²)`. -/
@@ -391,7 +360,23 @@ theorem sq_max_zero_trace_mul_sub_le {A X : Matrix V V ℝ} (hA : A.IsHermitian)
   let Y : Matrix V V ℝ := Uᵀ * X * U
   have hY : Y.PosSemidef := by
     simpa [Y, Matrix.conjTranspose_eq_transpose_of_trivial] using hX.conjTranspose_mul_mul_same U
-  obtain ⟨htrY, htrY2, htrAX⟩ := trace_eigenbasis_identities (X := X) hA
+  have hUt : (Uᵀ)ᴴ * Uᵀ = 1 := by
+    simpa only [Matrix.conjTranspose_eq_transpose_of_trivial, Matrix.transpose_transpose] using
+      Cslib.ForMathlib.Matrix.IsHermitian.eigenvectorUnitary_mul_transpose_self hA
+  have hYeq : Y = Uᵀ * X * (Uᵀ)ᴴ := by
+    simp only [Y, Matrix.conjTranspose_eq_transpose_of_trivial, Matrix.transpose_transpose]
+  have htrY : Y.trace = X.trace := hYeq ▸ Matrix.trace_isometry_mul_conjTranspose hUt X
+  have htrY2 : (Y * Y).trace = (X * X).trace := by
+    rw [hYeq, Matrix.isometry_mul_conjTranspose_mul hUt,
+      Matrix.trace_isometry_mul_conjTranspose hUt]
+  have htrAX : (A * X).trace = ∑ r : V, hA.eigenvalues r * Y r r := by
+    conv_lhs => rw [Cslib.ForMathlib.Matrix.IsHermitian.eq_mul_diagonal_mul_transpose hA]
+    rw [show (U * Matrix.diagonal hA.eigenvalues * Uᵀ * X).trace =
+        (Matrix.diagonal hA.eigenvalues * Y).trace by
+      simp only [Y, Matrix.mul_assoc]
+      rw [Matrix.trace_mul_comm U]
+      simp only [Matrix.mul_assoc]]
+    simp [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, Matrix.diagonal_apply]
   have hp_nonneg (r : V) : 0 ≤ Y r r := hY.diag_nonneg
   let S := univ.filter fun r : V => τ ≤ hA.eigenvalues r
   set q := ∑ r ∈ S, Y r r
@@ -854,19 +839,9 @@ private example :
         (∀ i, ‖v i‖ ≤ 1) → (1 / 2 : ℝ) ≤ edgeCorr A v →
           (1 / 2 : ℝ) ^ 2 / (4 * (thresholdRank hA (1 / 4) : ℝ)) ≤ globalAbsCorr v := by
   let d : Fin 2 → ℝ := ![(1 : ℝ), 0]
-  have heig : ∀ i : Fin 2, (Matrix.isHermitian_diagonal d).eigenvalues i ≤ 1 := by
-    intro i
-    by_contra hgt
-    push Not at hgt
-    have h0 : thresholdRank (Matrix.isHermitian_diagonal d)
-        ((Matrix.isHermitian_diagonal d).eigenvalues i) = 0 := by
-      rw [thresholdRank_diagonal, card_eq_zero, filter_eq_empty_iff]
-      intro j _; fin_cases j <;> simp [d] <;> linarith
-    have hpos : 0 < thresholdRank (Matrix.isHermitian_diagonal d)
-        ((Matrix.isHermitian_diagonal d).eigenvalues i) := by
-      rw [thresholdRank_def, card_pos]
-      exact ⟨i, mem_filter.mpr ⟨mem_univ i, le_rfl⟩⟩
-    omega
+  have heig : ∀ i : Fin 2, (Matrix.isHermitian_diagonal d).eigenvalues i ≤ 1 := fun i =>
+    (le_abs_self _).trans <| abs_eigenvalues_le_of_rowAbsSum_le (Matrix.isHermitian_diagonal d)
+      (fun r => by fin_cases r <;> simp [d, Fin.sum_univ_two]) i
   refine ⟨?_, fun v hv hloc => by
     have hq : (1 / 2 : ℝ) / 2 = 1 / 4 := by norm_num
     rw [← hq]

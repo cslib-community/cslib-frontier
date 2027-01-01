@@ -11,12 +11,14 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Optimization.SDP.Cardinality.InformationConditioning
 public import CslibFrontier.Algorithms.Optimization.SDP.Cardinality.LocalToGlobalSpectral
 public import CslibFrontier.Probability.Product
+import CslibFrontier.Foundations.Algebra.BigOperators.OneSubProd
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Probability.PMF.Chebyshev
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.Product.Estimator
 import CslibFrontier.Probability.StatisticalDistance
+import CslibFrontier.Probability.StatisticalDistance.Event
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -39,6 +41,19 @@ Formalizes the covariance tensor embedding, variance-drop bound, Propagation Sam
 `expected_labelWeight_indepMarginalPMF`, `variance_labelWeight_indepMarginalPMF`,
 `prob_not_isEpsBalanced_indepMarginalPMF_le`, `exists_epsBalanced_eval_ge_of_indepMarginalPMF`).
 
+Scope and deviations relative to [BarakRaghavendraSteurer2011] (`arXiv:1104.4680v1`):
+- `propagationSamplingPMF` is a `noncomputable` `PMF`, formalizing the distributional and
+  integrality-gap core from a caller-supplied Lasserre solution; SDP solving and polynomial-time
+  sampling/rounding runtime remain open (matching `InformationConditioning.lean`).
+- Theorems 5.7 and 1.1 restrict to regular 2-CSPs (`WeightedGCSP.IsRegular2CSP`) rather than
+  general non-regular 2-CSPs.
+- The `ε⁴ / (4 * |D|⁴ * thresholdRank)` variance drop in Lemma 5.4 and `4 * |D|⁴ * thresholdRank /
+  ε⁴` round bound in Theorems 5.6, 5.7, and 1.1 reflect the corrected quadratic Lemma 4.1 factor
+  from `LocalToGlobalSpectral.lean` (rather than the paper's dropped-square rate).
+- `WeightedGCSP.lasserreOpt` maximizes over local-moment `LasserreSolution` (relaxing the full
+  Lasserre moment hierarchy and thereby strengthening the upper bound in
+  `WeightedGCSP.lasserreOpt_le_integralOpt_add`).
+
 ## References
 
 * [B. Barak, P. Raghavendra, D. Steurer, *Rounding Semidefinite Programming Hierarchies via Global
@@ -47,13 +62,16 @@ Formalizes the covariance tensor embedding, variance-drop bound, Propagation Sam
 Built atop `CslibFrontier` foundations by Samuel Schlesinger (`BasicCSP`, `Lasserre`,
 `InformationConditioning`, `Spectral`, `Probability.Conditioning`, `Probability.Product`,
 `Probability.Product.Estimator`, `Probability.StatisticalDistance`,
-`Probability.PMF.{Chebyshev, Expect, ToReal}`, `Tactic.ENNRealToReal`), Abdulrahman Diaa
-(`Spectral`, `Probability.Product.Estimator`), Brandon Weeks (`Probability.Product.Estimator`),
+`Probability.StatisticalDistance.Event`, `Probability.PMF.{Chebyshev, Expect, ToReal}`,
+`Tactic.ENNRealToReal`), Abdulrahman Diaa (`Spectral`, `Probability.Product.Estimator`,
+`Probability.StatisticalDistance.Event`), Brandon Weeks (`Probability.Product.Estimator`),
 Christian Reitwiessner (`Probability.Conditioning`, `Probability.StatisticalDistance`,
-`Probability.Product.Estimator`, `Probability.PMF.Expect`), Matthew Doty
-(`Probability.StatisticalDistance`), Karn Seth (`Probability.Product`), Phillipp Schoppmann
-(`Probability.Product`, `Probability.PMF.Expect`), Renfei Zhou (`Probability.PMF.Expect`), and
-Vincent Liew (`Probability.PMF.Expect`), together with upstream `Cslib.Probability.PMF` and
+`Probability.StatisticalDistance.Event`, `Probability.Product.Estimator`,
+`Probability.PMF.Expect`), Matthew Doty (`Foundations.Algebra.BigOperators.OneSubProd`,
+`Probability.StatisticalDistance`), Richard Dodson (`Foundations.Algebra.BigOperators.OneSubProd`),
+Karn Seth (`Probability.Product`), Phillipp Schoppmann (`Probability.Product`,
+`Probability.PMF.Expect`), Renfei Zhou (`Probability.PMF.Expect`), and Vincent Liew
+(`Probability.PMF.Expect`), together with upstream `Cslib.Probability.PMF` and
 `Cslib.Probability.StatisticalDistance`.
 -/
 
@@ -342,26 +360,24 @@ theorem sq_max_zero_edgeL1Dist_sq_div_sub_le {A : Matrix V V ℝ} (hA : A.IsHerm
     have hglob : globalSqCorr w ≤ sol.avgVarCatVar (by omega) - sol.avgExpectedCondCatVar h2 := by
       let v (k : V) (a : D) : ℝ := sol.varProb (by omega) k a * (1 - sol.varProb (by omega) k a)
       have hsq_le : globalSqCorr w ≤ ((Fintype.card V : ℝ) ^ 2)⁻¹ * ∑ i : V, ∑ j : V, ⟪w i, w j⟫ :=
-        (globalSqCorr_le_globalAbsCorr hball).trans <| by
-          rw [globalAbsCorr_def]
-          exact mul_le_mul_of_nonneg_left (sum_le_sum fun i _ => sum_le_sum fun j _ =>
+        (globalSqCorr_le_globalAbsCorr hball).trans <| (globalAbsCorr_def w).trans_le <|
+          mul_le_mul_of_nonneg_left (sum_le_sum fun i _ => sum_le_sum fun j _ =>
             (abs_of_nonneg ((mul_nonneg (by positivity) (sq_nonneg _)).trans (hsand i j).1)).le)
             (inv_nonneg.mpr (sq_nonneg _))
       have hswap : ∑ i : V, ∑ j : V, ∑ a : D, ∑ b : D, sol.pairCov h2 i a j b ^ 2 / v i a =
           ∑ i : V, ∑ j : V, ∑ a : D, ∑ b : D, sol.pairCov h2 i a j b ^ 2 / v j b :=
         sum_comm.trans <| sum_congr rfl fun _ _ => sum_congr rfl fun _ _ =>
-          sum_comm.trans <| sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by
-            rw [sol.pairCov_symm h2]
+          sum_comm.trans <| sum_congr rfl fun _ _ => sum_congr rfl fun _ _ =>
+            congrArg (· ^ 2 / _) (sol.pairCov_symm h2 ..)
       rw [sol.avgVarCatVar_sub_avgExpectedCondCatVar h2 hV]
       refine hsq_le.trans (mul_le_mul_of_nonneg_left ?_ (inv_nonneg.mpr (sq_nonneg _)))
       have hsym : ∑ i : V, ∑ j : V, ⟪w i, w j⟫ ≤ (1 / (Fintype.card D : ℝ)) *
           ∑ i : V, ∑ j : V, ∑ a : D, ∑ b : D, sol.pairCov h2 i a j b ^ 2 / v j b := by
-        refine (sum_le_sum fun i _ => sum_le_sum fun j _ =>
-            show ⟪w i, w j⟫ ≤ (1 / (Fintype.card D : ℝ)) * ∑ a : D, ∑ b : D,
-              (1 / 2 : ℝ) * (1 / v i a + 1 / v j b) * sol.pairCov h2 i a j b ^ 2 from
-              (hsand i j).2).trans_eq ?_
+        refine (sum_le_sum fun i _ => sum_le_sum fun j _ => (hsand i j).2).trans_eq ?_
         simp_rw [← mul_sum]
         congr 1
+        change ∑ i : V, ∑ j : V, ∑ a : D, ∑ b : D,
+            (1 / 2 : ℝ) * (1 / v i a + 1 / v j b) * sol.pairCov h2 i a j b ^ 2 = _
         simp_rw [show ∀ i j a b, (1 / 2 : ℝ) * (1 / v i a + 1 / v j b) *
               sol.pairCov h2 i a j b ^ 2 =
             (1 / 2 : ℝ) * (sol.pairCov h2 i a j b ^ 2 / v i a) +
@@ -369,12 +385,14 @@ theorem sq_max_zero_edgeL1Dist_sq_div_sub_le {A : Matrix V V ℝ} (hA : A.IsHerm
             fun _ _ _ _ => by ring, sum_add_distrib, ← mul_sum, hswap]
         ring
       rw [mul_sum] at hsym
-      exact hsym.trans (sum_le_sum fun i _ => by
-        rw [mul_sum]
-        exact sum_le_sum fun j _ => sol.varCatVar_sub_expectedCondCatVar_ge h2 i j)
+      exact hsym.trans (sum_le_sum fun i _ =>
+        (mul_sum (s := univ) _ (a := 1 / (Fintype.card D : ℝ))).trans_le <|
+          sum_le_sum fun j _ => sol.varCatVar_sub_expectedCondCatVar_ge h2 i j)
     exact (pow_le_pow_left₀ (le_max_left _ _)
       (max_le_max_left 0 (by nlinarith [avgNormSq_le_one_of_norm_le_one hball])) 2).trans
-      ((sq_max_zero_edgeCorr_sub_le hA (eigenvalues_le_one_of_rowStochastic hA hA0 hA1) w τ).trans
+      ((sq_max_zero_edgeCorr_sub_le hA (fun i => (le_abs_self _).trans <|
+        abs_eigenvalues_le_of_rowAbsSum_le hA
+          (fun r => by simpa only [abs_of_nonneg (hA0 r _)] using (hA1 r).le) i) w τ).trans
         (mul_le_mul_of_nonneg_left hglob (by positivity)))
 private theorem edgeL1Dist_sq_div_le_one {A : Matrix V V ℝ} (hA : A.IsHermitian)
     (hA0 : ∀ i j : V, 0 ≤ A i j) (hA1 : ∀ i : V, ∑ j : V, A i j = 1) (h2 : 2 ≤ r) :
@@ -383,9 +401,11 @@ private theorem edgeL1Dist_sq_div_le_one {A : Matrix V V ℝ} (hA : A.IsHermitia
   simp only [sub_self, zero_pow two_ne_zero, zero_mul] at h1
   linarith [sq_eq_zero_iff.mp (le_antisymm h1 (sq_nonneg _)),
     le_max_right 0 (sol.edgeL1Dist A h2 ^ 2 / (Fintype.card D : ℝ) ^ 2 - 1)]
-/-- **BRS11 Lemma 5.4** (explicit sharp form) [BarakRaghavendraSteurer2011, p. 13]: conditioning on
-a random vertex drops average categorical variance by at least
-`ε⁴ / (4 * |D|⁴ * thresholdRank hA (ε² / (2 * |D|²)))`. -/
+/-- **BRS11 Lemma 5.4** (corrected explicit sharp form) [BarakRaghavendraSteurer2011, p. 13]:
+conditioning a local-moment `LasserreSolution` on a random vertex drops average categorical
+variance by at least `ε⁴ / (4 * |D|⁴ * thresholdRank hA (ε² / (2 * |D|²)))` (reflecting the
+corrected quadratic Lemma 4.1 factor from `LocalToGlobalSpectral.lean` rather than the paper's
+dropped-square rate). -/
 theorem avgExpectedCondCatVar_le_avgVarCatVar_sub {A : Matrix V V ℝ} (hA : A.IsHermitian)
     (hA0 : ∀ i j : V, 0 ≤ A i j) (hA1 : ∀ i : V, ∑ j : V, A i j = 1) (h2 : 2 ≤ r) :
     let ε := sol.edgeL1Dist A h2
@@ -810,9 +830,10 @@ theorem sum_iterConditionExpect_avgVarCatVar_drop_le_one
         iterConditionExpect_nonneg (fun _ => by positivity) 1 (t + 1) (sol.restrict (by omega))
           fun s => s.avgVarCatVar_nonneg le_rfl
     linarith
-/-- **BRS11 Theorem 5.6** [BarakRaghavendraSteurer2011, p. 14]: for symmetric row-stochastic `A`
-and `t + 2 ≤ r` with `t ≥ 4 * |D|⁴ * thresholdRank hA (ε² / (2 * |D|²)) / ε⁴`, average edge `L¹`
-statistical distance of `propagationSamplingPMF` is at most `ε`. -/
+/-- **BRS11 Theorem 5.6** (distributional core) [BarakRaghavendraSteurer2011, p. 14]: for symmetric
+row-stochastic `A`, local-moment `LasserreSolution`, and `t ≥ 4 * |D|⁴ * thresholdRank / ε⁴`
+(corrected quadratic Lemma 4.1 factor), `noncomputable` `propagationSamplingPMF` has average edge
+`L¹` statistical distance `≤ ε` (sampling runtime left open). -/
 theorem edge_dist_propagationSamplingPMF_le [Nonempty V] (sol : LasserreSolution V D r E)
     {A : Matrix V V ℝ} (hA : A.IsHermitian) (hA0 : ∀ i j : V, 0 ≤ A i j)
     (hA1 : ∀ i : V, ∑ j : V, A i j = 1) {ε : ℝ} (hε : 0 < ε) {t : ℕ} (ht : 0 < t)
@@ -839,7 +860,9 @@ theorem edge_dist_propagationSamplingPMF_le [Nonempty V] (sol : LasserreSolution
     · nlinarith [show (1 - τ) ^ 2 ≤ 1 by nlinarith [show 0 ≤ τ by positivity],
         Nat.cast_nonneg (α := ℝ) (thresholdRank hA τ)]
     · rw [thresholdRank_eq_zero_of_lt hA fun i =>
-        (eigenvalues_le_one_of_rowStochastic hA hA0 hA1 i).trans_lt (not_le.mp hτ1)]
+        ((le_abs_self _).trans <| abs_eigenvalues_le_of_rowAbsSum_le hA
+          (fun r => by simpa only [abs_of_nonneg (hA0 r _)] using (hA1 r).le) i).trans_lt
+          (not_le.mp hτ1)]
       simp
   have hjen : max 0 (avg ^ 2 / D2 - τ) ^ 2 ≤ (thresholdRank hA τ : ℝ) / (t : ℝ) := by
     refine (show max 0 (avg ^ 2 / D2 - τ) ^ 2 ≤ (t : ℝ)⁻¹ * ∑ m : Fin t,
@@ -974,22 +997,6 @@ namespace LasserreSolution
 section Rounding2CSP
 variable {V D : Type*} [Fintype V] [DecidableEq V] [Fintype D] {r : ℕ}
   {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
-private theorem dist_map_equiv {α β : Type*} [Fintype α] [Fintype β]
-    (p q : PMF α) (e : α ≃ β) : dist (p.map e) (q.map e) = dist p q :=
-  le_antisymm (dist_map_le p q e) <| by
-    simpa only [PMF.map_comp, ← Function.comp_assoc,
-      show ((e.symm : β → α) ∘ e) = id from funext e.symm_apply_apply, Function.id_comp,
-      PMF.map_id] using dist_map_le (p.map e) (q.map e) e.symm
-private theorem abs_sum_mul_sub_le_dist_of_unit {α : Type*} [Fintype α] (p q : PMF α)
-    (f : α → ℝ) (hf : ∀ x, 0 ≤ f x ∧ f x ≤ 1) :
-    |(∑ x, (p x).toReal * f x) - ∑ x, (q x).toReal * f x| ≤ dist p q := by
-  rw [show (∑ x, (p x).toReal * f x) - ∑ x, (q x).toReal * f x =
-      (∑ x, (p x).toReal * (f x - 1 / 2)) - ∑ x, (q x).toReal * (f x - 1 / 2) by
-      simp_rw [mul_sub, sum_sub_distrib, ← sum_mul, sum_toReal]
-      ring]
-  simpa only [show 2 * (1 / 2 : ℝ) = 1 by norm_num, one_mul] using
-    abs_sum_mul_sub_le p q (bound := 1 / 2) (fun x => f x - 1 / 2) fun x =>
-      abs_le.mpr ⟨by linarith [hf x], by linarith [hf x]⟩
 omit [Fintype D] in
 private theorem sum_pairWeight_mul_eq_constraintGraphMatrix (I : WeightedGCSP V D 2)
     {f : V → V → ℝ} (hf : ∀ i j, f j i = f i j) :
@@ -1045,17 +1052,18 @@ theorem abs_expected_eval_sub_obj_le (h2 : 2 ≤ r) (hw : I.NonnegWeights)
     have h2' : (μ.map fun x => (x (cj.scope 0), x (cj.scope 1))) = (μ.map (sc c)).map e := by
       rw [PMF.map_comp]
       rfl
-    refine (abs_sum_mul_sub_le_dist_of_unit _ _ cj.payoff
-      ((I.payoffBounded_iff_get 0 1).mp hb c)).trans_eq ?_
+    have hbc := (I.payoffBounded_iff_get 0 1).mp hb c
+    refine (abs_sum_mul_sub_le_of_nonneg _ _ cj.payoff (bound := 1)
+      (fun x => (hbc x).1) (fun x => (hbc x).2)).trans_eq ?_
     dsimp only [d]
-    rw [← h1, h2', dist_map_equiv, dist_comm]
+    rw [one_mul, ← h1, h2', dist_map_of_injective _ _ e.injective, dist_comm]
   have hsym (i j : V) : d j i = d i j := by
     dsimp only [d]
     have hsw : (μ.map fun x => (x j, x i)) = (μ.map fun x => (x i, x j)).map Prod.swap := by
       rw [PMF.map_comp]
       rfl
     rw [← sol.pairDist_swap h2 i j, hsw]
-    exact dist_map_equiv _ _ (Equiv.prodComm D D)
+    exact dist_map_of_injective _ _ (Equiv.prodComm D D).injective
   rw [← sum_pairWeight_mul_eq_constraintGraphMatrix I hsym, heval, obj_def, ← sum_sub_distrib]
   refine ((abs_sum_le_sum_abs _ _).trans (sum_le_sum (g := fun c => (I.constraints.get c).weight *
       d ((I.constraints.get c).scope 0) ((I.constraints.get c).scope 1)) fun c _ => by
@@ -1069,8 +1077,12 @@ theorem abs_expected_eval_sub_obj_le (h2 : 2 ≤ r) (hw : I.NonnegWeights)
     (by simp), sum_eq_single ((I.constraints.get c).scope 1)
     (fun j _ hj => by rw [ite_eq_right fun h => hj h.2.symm, zero_mul]) (by simp),
     ite_eq_left ⟨rfl, rfl⟩]
-/-- **BRS11 Theorem 5.7** [BarakRaghavendraSteurer2011, p. 14]: Propagation Sampling achieves
-expected value at least `sol.obj I - ε / 2` (hence `≥ sol.obj I - ε`). -/
+/-- **BRS11 Theorem 5.7** (distributional core on regular 2-CSPs)
+[BarakRaghavendraSteurer2011, p. 14]: for a regular `[0, 1]`-payoff 2-CSP (`IsRegular2CSP`) and a
+local-moment `LasserreSolution` with `t ≥ 4 * |D|⁴ * thresholdRank / ε⁴` (reflecting the corrected
+quadratic Lemma 4.1 factor from `LocalToGlobalSpectral.lean`), the `noncomputable` `PMF`
+`propagationSamplingPMF` achieves expected value at least `sol.obj I - ε / 2` (general non-regular
+2-CSPs, SDP solving, and polynomial-time sampling/rounding remain open). -/
 theorem expected_eval_propagationSamplingPMF_ge [Nonempty V] (hw : I.NonnegWeights)
     (hb : I.PayoffBounded 0 1) (hreg : I.IsRegular2CSP) {ε : ℝ} (hε : 0 < ε) {t : ℕ} (ht : 0 < t)
     (htr : t + 2 ≤ r)
@@ -1083,8 +1095,12 @@ theorem expected_eval_propagationSamplingPMF_ge [Nonempty V] (hw : I.NonnegWeigh
       (sol.propagationSamplingPMF t ht (by omega)))).1,
     sol.edge_dist_propagationSamplingPMF_le I.constraintGraphMatrix_isHermitian
       (I.constraintGraphMatrix_nonneg hw) hreg hε ht htr ht_ge]
-/-- **BRS11 Theorem 1.1** (solution form) [BarakRaghavendraSteurer2011, p. 2]: every `(t + 2)`-round
-Lasserre solution on a regular `[0, 1]`-payoff 2-CSP rounds within additive error `ε / 2`. -/
+/-- **BRS11 Theorem 1.1** (existential rounding core on regular 2-CSPs)
+[BarakRaghavendraSteurer2011, p. 2]: every `(t + 2)`-round local-moment `LasserreSolution` on a
+regular `[0, 1]`-payoff 2-CSP (`IsRegular2CSP`) with `t ≥ 4 * |D|⁴ * thresholdRank / ε⁴`
+(corrected quadratic Lemma 4.1 factor from `LocalToGlobalSpectral.lean`) rounds via `noncomputable`
+`PMF` averaging within additive error `ε / 2` (general non-regular 2-CSPs, SDP solving, and
+polynomial-time rounding remain open). -/
 theorem exists_eval_ge_obj_sub (hw : I.NonnegWeights) (hb : I.PayoffBounded 0 1)
     (hreg : I.IsRegular2CSP) {ε : ℝ} (hε : 0 < ε) {t : ℕ} (htr : t + 2 ≤ r)
     (ht_ge : 4 * (Fintype.card D : ℝ) ^ 4 *
@@ -1153,8 +1169,12 @@ end Cslib.Algorithms.Optimization.SDP.Cardinality
 
 namespace Cslib.Algorithms.Optimization.SDP.WeightedGCSP
 open Cslib.Algorithms.Optimization.SDP.Cardinality
-/-- **BRS11 Theorem 1.1** (integrality-gap form) [BarakRaghavendraSteurer2011, p. 2]:
-`I.lasserreOpt r ≤ I.integralOpt + ε / 2` on regular low threshold-rank 2-CSPs. -/
+/-- **BRS11 Theorem 1.1** (integrality-gap core on regular 2-CSPs)
+[BarakRaghavendraSteurer2011, p. 2]: `I.lasserreOpt r ≤ I.integralOpt + ε / 2` on regular
+`[0, 1]`-payoff 2-CSPs (`IsRegular2CSP`) with `t ≥ 4 * |D|⁴ * thresholdRank / ε⁴` (corrected
+quadratic Lemma 4.1 factor from `LocalToGlobalSpectral.lean`), proved via the `noncomputable`
+`PMF` rounding core over local-moment `LasserreSolution` (strengthening the upper bound; general
+non-regular 2-CSPs, SDP solving, and polynomial-time rounding remain open). -/
 theorem lasserreOpt_le_integralOpt_add
     {V D : Type*} [Fintype V] [DecidableEq V] [Fintype D] [Nonempty D]
     (I : WeightedGCSP V D 2) (hw : I.NonnegWeights) (hb : I.PayoffBounded 0 1)
@@ -1230,16 +1250,6 @@ theorem dist_localDist_indepMarginalPMF_le (h1 : 1 ≤ r) (T : Finset V) (hT : T
     simp only [f, v.property, ↓reduceDIte]
     rw [sum_eq_single (β v) (fun _ _ ha => by simp [ha]) (by simp)]
     simp [varProb_def]
-  have h1sub : ∀ (s : Finset ↥T) (u : ↥T → ℝ), (∀ v ∈ s, 0 ≤ u v ∧ u v ≤ 1) →
-      1 - ∏ v ∈ s, u v ≤ ∑ v ∈ s, (1 - u v) := fun s u => by
-    induction s using Finset.induction_on with
-    | empty => intro _; simp
-    | @insert w s hw ih =>
-      intro hu
-      rw [prod_insert hw, sum_insert hw]
-      have hs := fun v hv => hu v (mem_insert_of_mem hv)
-      nlinarith [ih hs, hu w (mem_insert_self w s), prod_nonneg fun v hv => (hs v hv).1,
-        Finset.prod_le_one₀ (fun v hv => (hs v hv).1) (fun v hv => (hs v hv).2)]
   rw [dist_eq_sum_max_sub_zero]
   refine (sum_le_sum (g := fun β =>
       (sol.localDist T hT β).toReal * ∑ v : ↥T, (1 - sol.varProb h1 v.val (β v)))
@@ -1252,7 +1262,8 @@ theorem dist_localDist_indepMarginalPMF_le (h1 : 1 ≤ r) (T : Finset V) (hT : T
     exact (max_le (by nlinarith [toReal_apply_le_one (sol.localDist T hT) β])
       (mul_nonneg ENNReal.toReal_nonneg (sub_nonneg.mpr hpr_le))).trans
       (mul_le_mul_of_nonneg_left
-        (h1sub univ _ fun v _ => ⟨sol.varProb_nonneg .., sol.varProb_le_one ..⟩)
+        (Finset.one_sub_prod_le_sum_one_sub univ
+          (fun v _ => sol.varProb_nonneg ..) (fun v _ => sol.varProb_le_one ..))
         ENNReal.toReal_nonneg)
   · simp_rw [mul_sum]
     rw [sum_comm, ← sum_coe_sort T]
