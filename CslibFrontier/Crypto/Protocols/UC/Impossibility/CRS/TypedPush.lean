@@ -217,16 +217,6 @@ private def coinCRSProtocol : PlainCRSProtocol Bool Bool Bool where
     step := fun _ (b, _) prev => pure (b, (b, prev.map (b ^^ ·)))
     output := fun _ (_, o) => o }
 
-private theorem maxAtom_unifBool : maxAtom unifBool.eval = (1 / 2 : ℝ≥0) := by
-  refine le_antisymm ?_ ?_
-  · refine ciSup_le fun b => ?_
-    rw [eval_unifBool_apply, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat, one_div]
-  · refine (le_ciSup ⟨1, by
-      rintro _ ⟨x, rfl⟩
-      rw [← ENNReal.coe_le_coe, ENNReal.coe_toNNReal (PMF.apply_ne_top _ x), ENNReal.coe_one]
-      exact PMF.coe_le_one _ x⟩ false).trans_eq' ?_
-    rw [eval_unifBool_apply, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat, one_div]
-
 -- Honest-run completion on `constCRSProtocol` (`r = 0`, `fuelR = 9 = ucPullBridgeFuel 2 1`).
 private example :
     (run (ucTypedPushSystem constCRSProtocol.toProtocol (dummyAdversary 2 _ _) ∅
@@ -250,13 +240,14 @@ private example
           (ucTypedPushGame (fcrs 2 fun _ => unifBool).toProtocol S fuelI)
           (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 16 : ℝ≥0)) :=
   ⟨by
-    rw [maxAtom_unifBool]
+    rw [maxAtom_eq_of_forall_eq (p := (1 / 2 : ℝ≥0)) fun _ => by simp [one_div]]
     norm_num, by
-    rw [maxAtom_unifBool]
+    rw [maxAtom_eq_of_forall_eq (p := (1 / 2 : ℝ≥0)) fun _ => by simp [one_div]]
     norm_num,
    not_plainCRS_typedPush_indistinguishableWithin_of_lt coinCRSProtocol (fun _ => unifBool)
      (fun _ => 2) S (κ := 0) (res := ()) (z := []) (fun _ => trivial) trivial (by decide) (by
-       rw [maxAtom_unifBool, ← NNReal.coe_lt_coe, NNReal.coe_sub (by norm_num)]
+       rw [maxAtom_eq_of_forall_eq (p := (1 / 2 : ℝ≥0)) fun _ => by simp [one_div],
+         ← NNReal.coe_lt_coe, NNReal.coe_sub (by norm_num)]
        norm_num)⟩
 
 end Cslib.Crypto.Protocols.UC.TypedPush

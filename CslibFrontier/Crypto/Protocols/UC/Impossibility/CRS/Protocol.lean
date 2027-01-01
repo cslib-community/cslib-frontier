@@ -39,6 +39,8 @@ quantitative lower bounds, impossibility theorems against `fcrs 2 sample`, and c
 * `Cslib.Crypto.Protocols.UC.PlainCRSProtocol.toProtocol_isBounded`,
   `Cslib.Crypto.Protocols.UC.PlainCRSProtocol.toProtocol_polyBounded`:
   per-activation and polynomial call budgets of `PlainCRSProtocol.toProtocol`.
+* `Cslib.Crypto.Protocols.UC.maxAtom_eq_of_forall_eq`:
+  exact `maxAtom` evaluation for uniform distributions.
 
 ## References
 
@@ -173,6 +175,14 @@ noncomputable def honestMarg1 {Msg0 Msg1 CRS : Type} (P : PlainCRSProtocol Msg0 
 /-- Maximum point mass `sup_c rho(c)` of a distribution `rho : PMF CRS`, in `NNReal`. -/
 noncomputable def maxAtom {CRS : Type} (ρ : PMF CRS) : ℝ≥0 :=
   ⨆ c : CRS, (ρ c).toNNReal
+
+/-- For a uniform distribution `rho` assigning mass `p` (in `NNReal`) to every outcome,
+`maxAtom rho` equals `p`. -/
+theorem maxAtom_eq_of_forall_eq {CRS : Type} {ρ : PMF CRS} {p : ℝ≥0}
+    (hp : ∀ c, ρ c = p) : maxAtom ρ = p := by
+  obtain ⟨c₀, _⟩ := ρ.support_nonempty
+  have : Nonempty CRS := ⟨c₀⟩
+  simp only [maxAtom, hp, ENNReal.toNNReal_coe, ciSup_const]
 
 /-- Probability that an `Option CRS` draw is `some _`, in `NNReal`. -/
 noncomputable def someProb {CRS : Type} (μ : PMF (Option CRS)) : ℝ≥0 :=

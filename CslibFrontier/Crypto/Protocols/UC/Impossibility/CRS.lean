@@ -15,7 +15,6 @@ import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Protocols.UC.Functionality.CoinTossing
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.Option
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 
 /-!
@@ -880,12 +879,6 @@ private def localCoinCRSProtocol : PlainCRSProtocol Unit Unit Bool :=
     ⟨Bool, fun _ => unifBool, fun _ b _ => pure ((), b), fun _ b => some b⟩
   ⟨p, p⟩
 
-private theorem maxAtom_unifBool : maxAtom unifBool.eval = (1 / 2 : ℝ≥0) := by
-  refine le_antisymm (ciSup_le fun _ => by
-      rw [eval_unifBool_apply, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat, one_div])
-    ((toNNReal_apply_le_maxAtom unifBool.eval false).trans_eq' <| by
-      rw [eval_unifBool_apply, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat, one_div])
-
 private theorem disagreeProb_uniform_bool :
     disagreeProb (unifBool.eval.map some) (unifBool.eval.map some) = (1 / 2 : ℝ≥0) := by
   rw [disagreeProb, Game.succProbability, ← ENNReal.coe_inj,
@@ -942,8 +935,9 @@ private example :
   · exact not_realizes_fcrs coinCRSProtocol (fun _ => unifBool) fun h => by
       obtain ⟨m, hm⟩ := (negligible_iff _).mp h 0 (1 / 2 : ℝ≥0) (by norm_num)
       have hle := hm m le_rfl
-      rw [pow_zero, one_mul, maxAtom_unifBool, ← NNReal.coe_lt_coe,
-        NNReal.coe_sub (by norm_num)] at hle
+      rw [pow_zero, one_mul,
+        maxAtom_eq_of_forall_eq (p := (1 / 2 : ℝ≥0)) fun _ => by simp [one_div],
+        ← NNReal.coe_lt_coe, NNReal.coe_sub (by norm_num)] at hle
       norm_num at hle
 
 -- Witness 3: zero-round `localCoinCRSProtocol` achieves exact `disagreeProb = 1/2`.
