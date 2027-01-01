@@ -14,7 +14,8 @@ import CslibFrontier.Computability.Complexity.ProofSystem.Interpolation
 
 Boundary witnesses exercising `SplitCNFInstance.SharedBounded` (positive and negative), binary
 `encSplitCNF` encoding length on sparse indices `2 ^ m`, `SplitCNFInstance.toCNF` satisfiability,
-and `PartitionedCNF` on sparse-index and arbitrary-layout (interleaved, `{4 * v + 1}`) formulas.
+`PartitionedCNF` on sparse-index and arbitrary-layout (interleaved, `{4 * v + 1}`) formulas, and
+the `PartitionedCNF.IsInterpolant` shared-variable dependence boundary.
 -/
 
 namespace CslibFrontierTests.ProofSystemInterpolation
@@ -156,5 +157,74 @@ example :
     cases h1 : σ 1 <;> cases h5 : σ 5 <;> cases h9 : σ 9 <;>
       simp [P, PartitionedCNF.left, PartitionedCNF.right, CNF.eval, Clause.eval, Literal.eval,
         h1, h5, h9] at hL hR
+
+/-- Shared-variable dependence boundary for `PartitionedCNF.IsInterpolant`: on the unsatisfiable
+partition `P = ((y ∨ x) ∧ ¬y, ¬x)` with left-private `y = 0` and shared `x = 1`
+(`P.sharedVars = [1]`), `fun a => a ⟨0, _⟩` is a valid interpolant (while constant functions are
+not), and no function on `Fin P.sharedVars.length → Bool` can represent `P.left.eval` (which reads
+the `P.left`-private variable `0`). Likewise, on `Q = (y, z)` with `Q.sharedVars = []`, models of
+`Q.left` and `Q.right` agreeing on `Q.sharedVars` (even when disagreeing on private variables)
+preclude any `PartitionedCNF.IsInterpolant`. -/
+example :
+    let P : PartitionedCNF :=
+      ⟨[([(0, true), (1, true)], true), ([(0, false)], true), ([(1, false)], false)]⟩
+    let Q : PartitionedCNF :=
+      ⟨[([(0, true)], true), ([(1, true)], false)]⟩
+    P.sharedVars = [1] ∧
+    P.toCNF ∈ UNSAT ∧
+    (∀ h : 0 < P.sharedVars.length, P.IsInterpolant (fun a => a ⟨0, h⟩)) ∧
+    ¬ P.IsInterpolant (fun _ => true) ∧
+    ¬ P.IsInterpolant (fun _ => false) ∧
+    (¬ ∃ f : (Fin P.sharedVars.length → Bool) → Bool,
+      ∀ σ, f (fun i => σ P.sharedVars[i]) = P.left.eval σ) ∧
+    ¬ ∃ f, Q.IsInterpolant f := by
+  intro P Q
+  have hshP : P.sharedVars = [1] := by decide
+  have hshQ : Q.sharedVars = [] := by decide
+  have hidx (h : 0 < P.sharedVars.length) : P.sharedVars[0]'h = 1 :=
+    (List.getElem_eq_iff h).2 (by simp [hshP])
+  refine ⟨hshP, ?_, fun h => ⟨fun σ hL => ?_, fun σ hR => ?_⟩, ?_, ?_, ?_, ?_⟩
+  · intro hsat
+    obtain ⟨σ, hL, hR⟩ := P.toCNF_mem_SAT_iff.1 hsat
+    cases h0 : σ 0 <;> cases h1 : σ 1 <;>
+      simp [P, PartitionedCNF.left, PartitionedCNF.right, CNF.eval, Clause.eval, Literal.eval,
+        h0, h1] at hL hR
+  · dsimp only
+    rw [Fin.getElem_fin, hidx h]
+    cases h0 : σ 0 <;> cases h1 : σ 1 <;>
+      simp [P, PartitionedCNF.left, CNF.eval, Clause.eval, Literal.eval, h0, h1] at hL ⊢
+  · dsimp only
+    rw [Fin.getElem_fin, hidx h]
+    cases h1 : σ 1 <;>
+      simp [P, PartitionedCNF.right, CNF.eval, Clause.eval, Literal.eval, h1] at hR ⊢
+  · intro h
+    exact Bool.noConfusion (h.2 (fun _ => false) (by decide))
+  · intro h
+    exact Bool.noConfusion (h.1 (fun v => decide (v = 1)) (by decide))
+  · rintro ⟨f, hf⟩
+    let σ₁ : ℕ → Bool := fun _ => true
+    let σ₂ : ℕ → Bool := fun v => decide (v = 1)
+    have hagree : (fun i : Fin P.sharedVars.length => σ₁ P.sharedVars[i]) =
+        fun i => σ₂ P.sharedVars[i] := by
+      funext ⟨i, hi⟩
+      have hi0 : i = 0 := by
+        have : i < 1 := by simpa [hshP] using hi
+        omega
+      subst hi0
+      simp [hidx hi, σ₁, σ₂]
+    have heq := (hf σ₁).symm.trans ((congrArg f hagree).trans (hf σ₂))
+    have h1 : P.left.eval σ₁ = false := by decide
+    have h2 : P.left.eval σ₂ = true := by decide
+    exact Bool.noConfusion (h1.symm.trans (heq.trans h2))
+  · rintro ⟨f, hf⟩
+    let τ₁ : ℕ → Bool := fun v => decide (v = 0)
+    let τ₂ : ℕ → Bool := fun v => decide (v = 1)
+    have hagree : (fun i : Fin Q.sharedVars.length => τ₁ Q.sharedVars[i]) =
+        fun i => τ₂ Q.sharedVars[i] := by
+      funext ⟨i, hi⟩
+      simp [hshQ] at hi
+    have h1 : f (fun i => τ₁ Q.sharedVars[i]) = true := hf.1 τ₁ (by decide)
+    have h2 : f (fun i => τ₂ Q.sharedVars[i]) = false := hf.2 τ₂ (by decide)
+    exact Bool.noConfusion (h1.symm.trans ((congrArg f hagree).trans h2))
 
 end CslibFrontierTests.ProofSystemInterpolation

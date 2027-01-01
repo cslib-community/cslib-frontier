@@ -492,8 +492,8 @@ example :
     (∃ p : Polynomial ℕ,
       ∃ C : Cslib.Circuits.Circuit Cslib.Circuits.Boolean.signature P.sharedVars.length 1,
         C.size ≤ p.eval ((Cslib.Complexity.encCNF P.toCNF).length + (encProofCert cert).length) ∧
-        P.IsInterpolant fun σ =>
-          C.eval Cslib.Circuits.Boolean.interpretation (fun i => σ P.sharedVars[i]) 0) := by
+        P.IsInterpolant fun a =>
+          C.eval Cslib.Circuits.Boolean.interpretation a 0) := by
   intro P cert
   have hck : checkCert cert = true := by decide
   obtain ⟨C, hC, hsz, hint⟩ := ofCode_certInterpolantCode (P := P) (cert := cert) hck rfl

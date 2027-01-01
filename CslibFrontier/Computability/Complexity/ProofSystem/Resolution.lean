@@ -841,7 +841,7 @@ theorem ofCode_certInterpolantCode {P : PartitionedCNF} {cert : ProofCert}
     ∃ C : Circuit Boolean.signature P.sharedVars.length 1,
       Circuit.ofCode P.sharedVars.length 1 (certInterpolantCode P cert) = some C ∧
       C.size = 4 * cert.lines.length ∧
-      P.IsInterpolant fun σ => C.eval Boolean.interpretation (fun i => σ P.sharedVars[i]) 0 := by
+      P.IsInterpolant fun a => C.eval Boolean.interpretation a 0 := by
   let I := Boolean.interpretation
   let side (ψ : CNF ℕ) v := if decide (v ∈ ψ.vars) then .inl (P.sharedVars.idxOf v) else Sum.inr v
   have hrel (ψ : CNF ℕ) {c : Clause ℕ} (g : ℕ ⊕ ℕ → ℕ ⊕ (ℕ ⊕ ℕ))

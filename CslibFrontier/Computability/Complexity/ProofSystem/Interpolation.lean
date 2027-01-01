@@ -259,11 +259,14 @@ first occurrence in `P.left`. -/
 @[expose] def sharedVars (P : PartitionedCNF) : List ℕ :=
   P.left.distinctVars.filter fun v => decide (v ∈ P.right.vars)
 
-/-- A Boolean function `f : (ℕ → Bool) → Bool` is a Craig interpolant of `P` when it outputs `true`
-on every assignment satisfying `P.left` and `false` on every assignment satisfying `P.right`. -/
-@[expose] def IsInterpolant (P : PartitionedCNF) (f : (ℕ → Bool) → Bool) : Prop :=
-  (∀ σ : ℕ → Bool, P.left.eval σ = true → f σ = true) ∧
-    ∀ σ : ℕ → Bool, P.right.eval σ = true → f σ = false
+/-- A Boolean function `f : (Fin P.sharedVars.length → Bool) → Bool` of the shared variables
+`P.sharedVars` is a Craig interpolant of `P` when it outputs `true` on the shared-variable
+restriction `fun i => σ P.sharedVars[i]` of every assignment `σ` satisfying `P.left` and `false`
+on that of every assignment `σ` satisfying `P.right`. -/
+@[expose] def IsInterpolant (P : PartitionedCNF)
+    (f : (Fin P.sharedVars.length → Bool) → Bool) : Prop :=
+  (∀ σ : ℕ → Bool, P.left.eval σ = true → f (fun i => σ P.sharedVars[i]) = true) ∧
+    ∀ σ : ℕ → Bool, P.right.eval σ = true → f (fun i => σ P.sharedVars[i]) = false
 
 /-- Injective classification of variables `v : ℕ` into shared indices (`< P.sharedVars.length`),
 `P.left`-private variables, and `P.right`-private (or unused) variables. -/
@@ -476,8 +479,7 @@ circuit over the occurring shared variables `P.sharedVars` of gate count at most
     S π = P.toCNF →
       ∃ C : Circuit Boolean.signature P.sharedVars.length 1,
         C.size ≤ p.eval ((encCNF P.toCNF).length + π.length) ∧
-          P.IsInterpolant fun σ =>
-            C.eval Boolean.interpretation (fun i => σ P.sharedVars[i]) 0
+          P.IsInterpolant fun a => C.eval Boolean.interpretation a 0
 
 /-- A Cook-Reckhow refutation system `S` for `UNSAT` has **polynomial-time interpolation**
 [Krajicek1997], [BonetPitassiRaz2000] if a polynomial-time procedure extracts from `(P, π)` (under
@@ -491,8 +493,7 @@ a Craig interpolant of `P.left` and `P.right` whenever `S π = P.toCNF`. -/
         S π = P.toCNF →
           ∃ C : Circuit Boolean.signature P.sharedVars.length 1,
             Circuit.ofCode P.sharedVars.length 1 (extract (P, π)) = some C ∧
-              P.IsInterpolant fun σ =>
-                C.eval Boolean.interpretation (fun i => σ P.sharedVars[i]) 0
+              P.IsInterpolant fun a => C.eval Boolean.interpretation a 0
 
 /-- Polynomial-time interpolation implies non-uniform feasible interpolation: a polynomial-time
 extractor emits circuit codes of polynomial bit-length, bounding gate count `C.size` in
