@@ -20,8 +20,8 @@ register_result "channel-all-schemata-synchronization" where
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,
-      theorem := "Definitions 4.2, 4.3 (η = ω, −ω, ζ, ≤−ω, ≤ζ) and Theorem 4.3 (η = ≤−ω; \
-        η = ≤ζ: (b) ⇒ (a), and (a) ⇒ (b) for stationary length-preserving channels)",
+      theorem := "Definitions 4.2, 4.3 (generic; spelled out for η = ≤−ω, ≤ζ) and Theorem 4.3 \
+        (η = ≤−ω; η = ≤ζ: (b) ⇒ (a), and (a) ⇒ (b) for stationary length-preserving channels)",
       locator := "Section 2, pp. 516–518 (concatenation); Section 3, p. 523 (Definition 3.2, \
         𝒫₁, 𝒫₃) and p. 525 (η-messages); Section 4, pp. 535–537" }
   ]
@@ -29,13 +29,13 @@ register_result "channel-all-schemata-synchronization" where
     Cslib.Language.FullChannel.exists_isUniformlySynchronousLeNegOmega_iff,
     Cslib.Language.FullChannel.HasSynchronizingPairsOn.isUniformlySynchronousOn,
     Cslib.Language.FullChannel.HasSynchronizingPairsLeZeta.isUniformlySynchronousLeZeta,
-    Cslib.Language.FullChannel.exists_isUniformlySynchronousLeZeta_iff
+    Cslib.Language.FullChannel.exists_isUniformlySynchronousLeZeta_iff_of_length_eq
   ]
   corollaries := [
-    Cslib.Language.FullChannel.IsUniformlySynchronousOn.hasSynchronizingPairsOn,
+    Cslib.Language.FullChannel.IsUniformlySynchronousOn.hasSynchronizingPairsOn_of_regroupsRight,
     Cslib.Language.FullChannel.IsUniformlySynchronousLeNegOmega.hasSynchronizingPairsLeNegOmega,
     Cslib.Language.FullChannel.HasSynchronizingPairsLeNegOmega.isUniformlySynchronousLeNegOmega,
-    Cslib.Language.FullChannel.IsUniformlySynchronousLeZeta.hasSynchronizingPairsLeZeta,
+    Cslib.Language.FullChannel.IsUniformlySynchronousLeZeta.hasSynchronizingPairs_of_length_eq,
     Cslib.Language.FullChannel.isContextPair_leNegOmega,
     Cslib.Language.FullChannel.isContextPair_leZeta,
     Cslib.Language.FullChannel.regroupsRight_of_fin,
@@ -50,9 +50,12 @@ register_result "channel-all-schemata-synchronization" where
   review := .recorded
   scope := "On the channel model of channel-all-schemata-proposition-4-1 (FullChannel on word \
     schemata of all index sets), Definitions 4.2 (uniformly (γ, η)-synchronous codes with delay \
-    n) and 4.3 ((γ, η)-synchronizing pairs) for the index sets η ∈ {ω, −ω, ζ, ≤−ω, ≤ζ} that \
-    channel-synchronization-decodability (η = *) and channel-synchronization-le-omega (η = ≤ω) do \
-    not cover; both definitions list all seven index sets (pp. 535–536). The received word u w' v \
+    n) and 4.3 ((γ, η)-synchronizing pairs) for given contexts and messages \
+    (IsUniformlySynchronousOn, IsSynchronizingPairOn), which give them for the index sets η ∈ {ω, \
+    −ω, ζ, ≤−ω, ≤ζ} that channel-synchronization-decodability (η = *) and \
+    channel-synchronization-le-omega (η = ≤ω) do not cover; both definitions list all seven index \
+    sets (pp. 535–536). Definition 4.2 and statement (b) of Theorem 4.3 are spelled out for η = \
+    ≤−ω and η = ≤ζ, the cases of Theorem 4.3 treated here. The received word u w' v \
     and the input z₁ w z₂ must be defined, so by the table of p. 516 the left contexts are in \
     X^{≤−ω} ∩ X^{≤η} and the right ones in X^{≤ω} ∩ X^{≤η}; z₁ w and w z₂ range over S(K^{≤η}) \
     and u w' v, z₁ w z₂ over S(K^η) (for ω: S(K^{≤ω}) and S(K^ω)). The concatenation u a v is \
@@ -78,9 +81,9 @@ register_result "channel-all-schemata-synchronization" where
     When the two shifts agree, stationarity repairs this: for stationary channels with 𝒫₀ whose \
     outputs on finite words have the length of the input, the step holds (regroupsRight_leZeta, \
     which applies to the noiseless channel) and the equivalence for ≤ζ follows \
-    (exists_isUniformlySynchronousLeZeta_iff). Not covered: (a) ⇒ (b) for η = ≤ζ over general \
-    P-channels, where |y| ≠ |w₂| is possible and the source's argument does not transfer as \
-    printed, even for stationary channels; no counterexample is known, so this is a gap in \
-    transferring the proof, not a disproof. Theorem 4.4 and Definition 4.4 are stated only for η \
-    ∈ {*, ≤ω} (pp. 538–539) and are channel-synchronization-decodability and \
+    (exists_isUniformlySynchronousLeZeta_iff_of_length_eq). Not covered: (a) ⇒ (b) for η = ≤ζ \
+    over general P-channels, where |y| ≠ |w₂| is possible and the source's argument does not \
+    transfer as printed, even for stationary channels; no counterexample is known, so this is a \
+    gap in transferring the proof, not a disproof. Theorem 4.4 and Definition 4.4 are stated only \
+    for η ∈ {*, ≤ω} (pp. 538–539) and are channel-synchronization-decodability and \
     channel-synchronization-le-omega."
