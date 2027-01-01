@@ -37,8 +37,8 @@ register_result "airom-salted-kdf-pseudorandomness" where
     to q derivation queries (j, info) (answered with H(a j, ikm j, info) in saltedKdfRealExp q or \
     an independent uniform function f j info in saltedKdfIdealExp q) and up to T random-oracle \
     queries per round. Resampling all unfixed slices simultaneously via \
-    uniformOfFintype_bind_bind_extend and applying an identical-until-bad hop with latchHandler \
-    and runLog gives the concrete (P, T)-BF-ROM bound \
+    BitFixingOracle.toPMF_bind_bind_extend and applying an identical-until-bad hop with \
+    latchHandler and runLog gives the concrete (P, T)-BF-ROM bound \
     |U| * P / (|Salt| * |IKM|) + |U| * (|U| - 1) / (2 * |Salt| * |IKM|) + \
     |U| * (q + 1) * T / |IKM| (bfrom_saltedKdf_le; the collision term vanishes when U = Unit). \
     Lifting through airom_to_bfrom_distinguish_exp_of_le and airom_to_bfrom_distinguish_of_le \

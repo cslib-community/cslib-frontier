@@ -74,7 +74,7 @@ or an independent uniform `f j info`), and makes up to `T` random-oracle queries
 ## Implementation notes
 
 The `BF-ROM` proof resamples all `|U|` unfixed user slices simultaneously via
-`Cslib.Crypto.AIROM.BitFixingOracle.toPMF_bind_extend` (after guarding against hitting
+`Cslib.Crypto.AIROM.BitFixingOracle.toPMF_bind_bind_extend` (after guarding against hitting
 `O.fixed` or colliding `(a j, ikm j)` pairs, bounded via `prob_not_injective_uniform_le`), then
 compares the planted real and ideal games per round via `OracleComp.latchHandler`,
 `ProbOracleComp.identicalUntilBad_latchHandler`, and `runWith_latchHandler_eq_eval_runLog`.
@@ -224,6 +224,7 @@ private theorem toPMF_bind_plantMulti
     [Fintype IKM] [DecidableEq IKM] [Fintype Info] [DecidableEq Info]
     [Fintype Out] [Nonempty Out]
     {P : ℕ} (O : BitFixingOracle (Salt × IKM × Info) Out P) (a : U → Salt) (ikm : U → IKM)
+    (hinj : Function.Injective fun j : U => (a j, ikm j))
     (hfree : ∀ (j : U) (info : Info), (a j, ikm j, info) ∉ O.fixed)
     (g : (Salt × IKM × Info → Out) → PMF Bool) :
     (O.toPMF.bind fun H => (PMF.uniformOfFintype (U → Info → Out)).bind fun f =>
@@ -239,7 +240,7 @@ private theorem toPMF_bind_plantMulti
     rw [← heq, PMF.bind_map]
     rfl
   simp_rw [hpull]
-  exact O.toPMF_bind_extend (sliceEmbed a ikm) (fun p => hfree p.1 p.2) g
+  exact O.toPMF_bind_bind_extend (sliceEmbed_injective hinj) (fun p => hfree p.1 p.2) g
 
 private def isBadKdfQuery [Fintype U] [DecidableEq Salt] [DecidableEq IKM]
     (a : U → Salt) (ikm : U → IKM) (q : Salt × IKM × Info) : Bool :=
@@ -646,7 +647,7 @@ private theorem bfrom_saltedKdf_pt (a : U → Salt) (ikm : U → IKM) :
         fun f => ProbComp.eval ((saltedKdfLoop (fun j info =>
           ProbOracleComp.query (a j, ikm j, info)) a B q none).run fun x =>
           pure (Function.extend (sliceEmbed a ikm) (Function.uncurry f) H x))) true :=
-      congrArg (· true) (toPMF_bind_plantMulti O a ikm hbad.1 fun H => ProbComp.eval
+      congrArg (· true) (toPMF_bind_plantMulti O a ikm hbad.2 hbad.1 fun H => ProbComp.eval
         ((saltedKdfLoop (fun j info => ProbOracleComp.query (a j, ikm j, info)) a B q none).run
           (pure ∘ H))).symm
     have hside (X Y : (Salt × IKM × Info → Out) → (U → Info → Out) → ℝ≥0∞)
