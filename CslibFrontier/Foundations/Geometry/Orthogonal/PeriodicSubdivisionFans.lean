@@ -95,12 +95,14 @@ theorem bendSubdivisionFanAnchor_side {D : PeriodicDrawing G} (hD : D.IsPlanar)
     let A := D.bendSubdivisionAnchors (Sum.inl v)
     have hp : A.points[n]? = some p :=
       (bendSubdivisionRectangleRoute_endpoints hD h i).2.symm.trans hl
-    have hn := List.idxOf_lt_length_iff.mpr (mem_bendSubdivisionEndsClockwise.mpr i.property)
+    have hn : n < ends.length :=
+      List.idxOf_lt_length_iff.mpr (mem_bendSubdivisionEndsClockwise.mpr i.property)
+    have hget : ends[n]? = some i.val :=
+      (List.getElem?_eq_getElem hn).trans (congrArg some (List.getElem_idxOf hn))
     have hs := congrArg (fun sides : List (Fin 4) => sides[n]?) (bendSubdivisionAnchors_sides hD h)
     change (A.points.map RectangleAnchors.sideOfPoint)[n]? =
       (ends.map (fun j => (D.bendSubdivisionProtoRay j).boundarySide))[n]? at hs
-    simp only [List.getElem?_map, hp, List.getElem?_eq_getElem hn, List.getElem_idxOf hn,
-      Option.map_some] at hs
+    simp only [List.getElem?_map, hp, hget, Option.map_some] at hs
     have hside := Option.some.inj hs
     have ⟨hx, hy₀, hy₁⟩ := A.points_side_coordinates p (List.mem_of_getElem? hp)
     rw [hside] at hx hy₀ hy₁
