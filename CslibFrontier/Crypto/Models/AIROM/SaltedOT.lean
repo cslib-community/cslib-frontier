@@ -14,7 +14,6 @@ import CslibFrontier.Foundations.Data.BitString.Threshold
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.Uniform.Translate
-import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -248,7 +247,7 @@ private example :
           | .inr _ => pure (.inr false) }
     Negligible (fun n => Game.advantage (saltedOTSenderGame false (A n))
       (saltedOTSenderGame true (A n))) :=
-  negligible_airom_saltedOTSender (T := fun _ => 0) (by fun_prop) (by simp)
+  negligible_airom_saltedOTSender (T := fun _ => 0) ⟨0, .of_forall fun _ => Nat.zero_le _⟩ (by simp)
     (.of_forall fun n => by simp [BitString]) _
     fun _ => AIROMAdversary.isQueryBounded_of_forall fun _ c => by cases c <;> exact .pure _ 0
 
