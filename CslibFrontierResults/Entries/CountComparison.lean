@@ -25,6 +25,10 @@ register_result "tc0-count-comparison" where
       locator := "Author PDF fmt.pdf, printed p. 155 / PDF p. 167; Definitions 6.2–6.3, pp. 89–90" }
   ]
   theorems := [Cslib.Circuits.Boolean.mem_TC0_iff_countComparison]
+  review := .agentReviewed
+  reviewNote := "Non-author AI agent pt-balance-source-d91 checked the statement at \
+    commit d91dccc27178 against Libkin (2004), author PDF of February 7, 2012: \
+    https://github.com/cslib-community/cslib-frontier/pull/25806#issuecomment-8292024660"
   scope := "The comparison gate tests whether the first row has at least as many ones as \
     the second. We read k and n in the gate description as the same positive row length. \
     Count all vertices, including inputs; labels may repeat, but incoming suppliers at a \
