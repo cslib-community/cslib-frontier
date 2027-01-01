@@ -13658,9 +13658,6 @@ Victor Shoup.
 The locators here use its pagination, not the journal's.
 [ShoupIrreducible.lean](../CslibFrontier/Computability/Complexity/AffineDisperser/Li/ShoupIrreducible.lean) adapts Theorem 2.1, Step 1, Case 1 and Lemma 2.2 (Section 2, pages 4–5), with the coefficient-field setup from Theorem 3.1 (Section 3, page 8).
 The formalization covers odd prime-power degrees in characteristic two, using the same trace but checking one coefficient to rule out smaller degrees and using binary row reduction to recover the minimal polynomial.
-[Coprime.lean](../CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/BinaryIrreducible/Coprime.lean) adapts Lemma 2.4 and the pairwise combination in Theorem 2.1, Step 2 (Section 2, page 7).
-For two given binary irreducibles of coprime degrees, it computes the minimal polynomial of the sum of their roots by binary row reduction rather than multiplying the conjugate factors.
-It certifies deterministic multitape time polynomial in the actual coefficient list lengths, not Shoup's operation count or the iteration over all prime-power factors.
 
 <a id="shpilkavolkovich2015"></a>
 ## shpilkavolkovich2015
