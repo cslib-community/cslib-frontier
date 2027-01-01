@@ -174,94 +174,14 @@ public theorem bfrom_saltedDhke_le_hit (hg : Function.Injective fun c : ZMod q =
     ENNReal.toReal_pow, ENNReal.toReal_natCast] using
     ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨hdiv, PMF.apply_ne_top _ _⟩) henn
 
-private theorem length_captureQueries_le {D R α : Type} {n : ℕ}
-    {p : ProbOracleComp (fun _ : D => R) α} (hp : p.IsQueryBounded n) (H : D → R) :
-    ∀ z ∈ (ProbComp.eval ((captureQueries p).run fun x => pure (H x))).support,
-      z.2.length ≤ n := by
-  intro z hz
-  rw [eval_captureQueries_run, PMF.mem_support_map_iff] at hz
-  obtain ⟨w, hw, rfl⟩ := hz
-  simpa using hp.length_runLog_le (fun x => pure (H x)) w hw
-
-omit [Fintype Salt] [Nonempty Salt] [Fintype G] [Fintype R] [Nonempty R] [NeZero q] in
-private theorem saltedDhkeHit_point_le_mul_cdh {T' : ℕ}
-    (B : SaltedDhkeChallenge Salt G R →
-      ProbOracleComp (fun _ : SaltedDhkeDomain Salt G => R) Bool)
-    (hB : ∀ c, (B c).IsQueryBounded (T' + 1))
-    (H : SaltedDhkeDomain Salt G → R) (a : Salt) (x y : ZMod q) (k : R) :
-    (ProbComp.eval (((captureQueries (B ((a, x • g, y • g), k))).run
-      fun pt => pure (H pt)) >>= fun z =>
-        pure (decide ((a, (x • g, y • g), (x * y) • g) ∈ z.2)))) true ≤
-    ((T' + 1 : ℕ) : ℝ≥0∞) *
-      (ProbComp.eval (((captureQueries (B ((a, x • g, y • g), k))).run
-        fun pt => pure (H pt)) >>= fun z =>
-          $ᵗ Fin (T' + 1) >>= fun i =>
-            pure (decide ((z.2.getD i.val (a, (x • g, y • g), 0)).2.2 = (x * y) • g)))) true := by
-  let ν := ProbComp.eval ((captureQueries (B ((a, x • g, y • g), k))).run
-    fun pt => pure (H pt))
-  let tgt : SaltedDhkeDomain Salt G := (a, (x • g, y • g), (x * y) • g)
-  rw [ProbComp.eval_bind, ProbComp.eval_bind]
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform]
-  change (ν.bind fun z => PMF.pure (decide (tgt ∈ z.2))) true ≤
-    ((T' + 1 : ℕ) : ℝ≥0∞) *
-      (ν.bind fun z => (PMF.uniformOfFintype (Fin (T' + 1))).bind fun i =>
-        PMF.pure (decide ((z.2.getD i.val (a, (x • g, y • g), 0)).2.2 = (x * y) • g))) true
+private theorem pmf_bind_le_mul {α β : Type} (p : PMF α) (f g : α → PMF β) (c : ℝ≥0∞) (b : β)
+    (h : ∀ x ∈ p.support, f x b ≤ c * g x b) : p.bind f b ≤ c * p.bind g b := by
   rw [PMF.bind_apply, PMF.bind_apply, ← ENNReal.tsum_mul_left]
-  refine tsum_le_tsum fun z => ?_
-  by_cases hz : z ∈ ν.support
-  · rw [← mul_assoc, mul_comm ((T' + 1 : ℕ) : ℝ≥0∞), mul_assoc]
-    refine mul_le_mul_of_nonneg_left ?_ zero_le
-    by_cases hmem : tgt ∈ z.2
-    · obtain ⟨j, hjlt, hj⟩ := List.mem_iff_getElem.mp hmem
-      have hjb : j < T' + 1 :=
-        hjlt.trans_le (length_captureQueries_le (hB ((a, x • g, y • g), k)) H z hz)
-      have hterm : ((T' + 1 : ℕ) : ℝ≥0∞)⁻¹ ≤
-          ∑ i : Fin (T' + 1), PMF.uniformOfFintype (Fin (T' + 1)) i *
-            PMF.pure (decide ((z.2.getD i.val (a, (x • g, y • g), 0)).2.2 = (x * y) • g))
-              true :=
-        (by rw [Probability.PMF.uniformOfFintype_apply, Fintype.card_fin,
-              List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hjlt, Option.getD_some, hj]
-            simp [tgt] : _ = _).trans_le
-          (Finset.single_le_sum (fun _ _ => zero_le) (Finset.mem_univ (⟨j, hjb⟩ : Fin (T' + 1))))
-      rw [PMF.bind_apply, tsum_fintype]
-      simp only [hmem, decide_true, PMF.pure_apply, ↓reduceIte]
-      exact (ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr (Nat.succ_ne_zero T'))
-        (ENNReal.natCast_ne_top _)).symm.le.trans (mul_le_mul_of_nonneg_left hterm zero_le)
-    · simp [hmem]
-  · simp [(PMF.apply_eq_zero_iff ν z).mpr hz]
-
-omit [Fintype G] in
-private theorem saltedDhkeHit_zero_eq_zero
-    (μ : PMF (SaltedDhkeDomain Salt G → R))
-    (B : SaltedDhkeChallenge Salt G R →
-      ProbOracleComp (fun _ : SaltedDhkeDomain Salt G => R) Bool)
-    (hB : ∀ c, (B c).IsQueryBounded 0) :
-    Game.succProbability (evalAgainstOracle μ (saltedDhkeHitExp q g B)) = 0 := by
-  have henn : evalAgainstOracle μ (saltedDhkeHitExp q g B) true = 0 := by
-    rw [evalAgainstOracle, PMF.bind_apply, tsum_eq_zero_iff]
-    intro H
-    refine mul_eq_zero_of_right _ ?_
-    rw [eval_saltedDhkeHitExp_run, PMF.bind_apply, tsum_eq_zero_iff]
-    intro a
-    refine mul_eq_zero_of_right _ ?_
-    rw [PMF.bind_apply, tsum_eq_zero_iff]
-    intro x
-    refine mul_eq_zero_of_right _ ?_
-    rw [PMF.bind_apply, tsum_eq_zero_iff]
-    intro y
-    refine mul_eq_zero_of_right _ ?_
-    rw [PMF.bind_apply, tsum_eq_zero_iff]
-    intro k
-    refine mul_eq_zero_of_right _ ?_
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_apply]
-    rw [tsum_eq_zero_iff]
-    intro z
-    by_cases hz : z ∈ (ProbComp.eval ((captureQueries (B ((a, x • g, y • g), k))).run
-        fun pt => pure (H pt))).support
-    · have hlen := length_captureQueries_le (hB ((a, x • g, y • g), k)) H z hz
-      simp [List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_le_zero hlen)]
-    · simp [(PMF.apply_eq_zero_iff _ z).mpr hz]
-  rw [← NNReal.coe_eq_zero, Game.coe_succProbability, henn, ENNReal.toReal_zero]
+  refine tsum_le_tsum fun x => ?_
+  by_cases hx : x ∈ p.support
+  · rw [← mul_assoc, mul_comm c, mul_assoc]
+    exact mul_le_mul_of_nonneg_left (h x hx) zero_le
+  · simp [(PMF.apply_eq_zero_iff p x).mpr hx]
 
 omit [Fintype G] in
 /-- Query-extraction bound: the DH-hitting probability under any oracle distribution `mu` is at most
@@ -274,48 +194,54 @@ public theorem saltedDhkeHit_le_mul_cdh
     (Game.succProbability (evalAgainstOracle μ (saltedDhkeHitExp q g B)) : ℝ) ≤
       (T : ℝ) * (Game.succProbability
         (evalAgainstOracle μ (saltedDhkeCdhExp q g (saltedDhkeToCdh T B))) : ℝ) := by
-  cases T with
-  | zero => simp [saltedDhkeHit_zero_eq_zero g μ B hB]
-  | succ T' =>
-    have henn :
-        evalAgainstOracle μ (saltedDhkeHitExp q g B) true ≤
-        ((T' + 1 : ℕ) : ℝ≥0∞) *
-          evalAgainstOracle μ (saltedDhkeCdhExp q g (saltedDhkeToCdh (T' + 1) B)) true := by
-      rw [evalAgainstOracle, evalAgainstOracle, PMF.bind_apply, PMF.bind_apply,
-        ← ENNReal.tsum_mul_left]
-      refine tsum_le_tsum fun H => ?_
-      rw [← mul_assoc, mul_comm ((T' + 1 : ℕ) : ℝ≥0∞), mul_assoc]
-      refine mul_le_mul_of_nonneg_left ?_ zero_le
-      rw [eval_saltedDhkeHitExp_run, eval_saltedDhkeCdhExp_run, PMF.bind_apply, PMF.bind_apply,
-        ← ENNReal.tsum_mul_left]
-      refine tsum_le_tsum fun a => ?_
-      rw [← mul_assoc, mul_comm ((T' + 1 : ℕ) : ℝ≥0∞), mul_assoc]
-      refine mul_le_mul_of_nonneg_left ?_ zero_le
-      rw [PMF.bind_apply, PMF.bind_apply, ← ENNReal.tsum_mul_left]
-      refine tsum_le_tsum fun x => ?_
-      rw [← mul_assoc, mul_comm ((T' + 1 : ℕ) : ℝ≥0∞), mul_assoc]
-      refine mul_le_mul_of_nonneg_left ?_ zero_le
-      rw [PMF.bind_apply, PMF.bind_apply, ← ENNReal.tsum_mul_left]
-      refine tsum_le_tsum fun y => ?_
-      rw [← mul_assoc, mul_comm ((T' + 1 : ℕ) : ℝ≥0∞), mul_assoc]
-      refine mul_le_mul_of_nonneg_left ?_ zero_le
-      have hcdh :
-          (ProbComp.eval ((saltedDhkeToCdh (T' + 1) B (a, x • g, y • g)).run
-            (fun pt => pure (H pt)) >>= fun z => pure (decide (z = (x * y) • g)))) true =
-          ((PMF.uniformOfFintype R).bind fun k =>
+  have henn : evalAgainstOracle μ (saltedDhkeHitExp q g B) true ≤
+      (T : ℝ≥0∞) * evalAgainstOracle μ (saltedDhkeCdhExp q g (saltedDhkeToCdh T B)) true := by
+    rw [evalAgainstOracle, evalAgainstOracle]
+    refine pmf_bind_le_mul μ _ _ T true fun H _ => ?_
+    rw [eval_saltedDhkeHitExp_run, eval_saltedDhkeCdhExp_run]
+    refine pmf_bind_le_mul _ _ _ T true fun a _ =>
+      pmf_bind_le_mul _ _ _ T true fun x _ =>
+      pmf_bind_le_mul _ _ _ T true fun y _ => ?_
+    cases T with
+    | zero =>
+      refine (pmf_bind_le_mul _ _ (fun _ => PMF.pure false) 0 true fun k _ => ?_).trans (by simp)
+      simp only [ProbComp.eval_bind, ProbComp.eval_pure]
+      refine (pmf_bind_le_mul _ _ (fun _ => PMF.pure false) 0 true fun z hz => ?_).trans (by simp)
+      rw [eval_captureQueries_run, PMF.mem_support_map_iff] at hz
+      obtain ⟨w, hw, rfl⟩ := hz
+      have hlen := (hB ((a, x • g, y • g), k)).length_runLog_le (fun pt => pure (H pt)) w hw
+      simp [List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_le_zero (by simpa using hlen))]
+    | succ T' =>
+      have hcdh : ProbComp.eval ((saltedDhkeToCdh (T' + 1) B (a, x • g, y • g)).run
+            (fun pt => pure (H pt)) >>= fun z => pure (decide (z = (x * y) • g))) =
+          (PMF.uniformOfFintype R).bind fun k =>
             ProbComp.eval ((captureQueries (B ((a, x • g, y • g), k))).run
               (fun pt => pure (H pt)) >>= fun z => $ᵗ Fin (T' + 1) >>= fun i =>
-                pure (decide ((z.2.getD i.val (a, (x • g, y • g), 0)).2.2 =
-                  (x * y) • g)))) true := by
+                pure (decide ((z.2.getD i.val (a, (x • g, y • g), 0)).2.2 = (x * y) • g))) := by
         simp only [saltedDhkeToCdh, run_bind, run_sample, run_pure, bind_assoc,
           ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.pure_bind]
-      rw [hcdh, PMF.bind_apply, PMF.bind_apply, ← ENNReal.tsum_mul_left]
-      refine tsum_le_tsum fun k => ?_
-      rw [← mul_assoc, mul_comm ((T' + 1 : ℕ) : ℝ≥0∞), mul_assoc]
-      exact mul_le_mul_of_nonneg_left (saltedDhkeHit_point_le_mul_cdh g B hB H a x y k) zero_le
-    have hr := ENNReal.toReal_mono (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
-      (PMF.apply_ne_top _ _)) henn
-    simpa only [Game.coe_succProbability, ENNReal.toReal_mul, ENNReal.toReal_natCast] using hr
+      rw [hcdh]
+      refine pmf_bind_le_mul _ _ _ ((T' + 1 : ℕ) : ℝ≥0∞) true fun k _ => ?_
+      simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform]
+      refine pmf_bind_le_mul _ _ _ ((T' + 1 : ℕ) : ℝ≥0∞) true fun z hz => ?_
+      by_cases hmem : (a, (x • g, y • g), (x * y) • g) ∈ z.2
+      · rw [eval_captureQueries_run, PMF.mem_support_map_iff] at hz
+        obtain ⟨w, hw, rfl⟩ := hz
+        obtain ⟨j, hjlt, hj⟩ := List.mem_iff_getElem.mp hmem
+        have hlen := (hB ((a, x • g, y • g), k)).length_runLog_le (fun pt => pure (H pt)) w hw
+        have hjb : j < T' + 1 := hjlt.trans_le (by simpa using hlen)
+        rw [PMF.bind_apply, tsum_fintype]
+        simp only [hmem, decide_true, PMF.pure_apply, ↓reduceIte]
+        refine (ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr (Nat.succ_ne_zero T'))
+          (ENNReal.natCast_ne_top _)).symm.le.trans (mul_le_mul_of_nonneg_left ?_ zero_le)
+        refine (?_ : ((T' + 1 : ℕ) : ℝ≥0∞)⁻¹ = _).trans_le
+          (Finset.single_le_sum (fun _ _ => zero_le) (Finset.mem_univ (⟨j, hjb⟩ : Fin (T' + 1))))
+        rw [Probability.PMF.uniformOfFintype_apply, Fintype.card_fin,
+          List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hjlt, Option.getD_some, hj]
+        simp
+      · simp [hmem]
+  simpa only [Game.coe_succProbability, ENNReal.toReal_mul, ENNReal.toReal_natCast] using
+    ENNReal.toReal_mono (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (PMF.apply_ne_top _ _)) henn
 
 /-- **Concrete `(P, T)`-`BF-ROM` Salted Hashed-DH Bound (CDH form).** -/
 public theorem bfrom_saltedDhke_le_cdh
