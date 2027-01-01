@@ -13,15 +13,13 @@ public import Mathlib.Analysis.Calculus.Gradient.Basic
 public import Mathlib.Analysis.InnerProductSpace.Adjoint
 public import Mathlib.LinearAlgebra.FiniteDimensional.Defs
 public import Mathlib.Topology.MetricSpace.Lipschitz
-import CslibFrontier.Foundations.Analysis.InnerProductSpace.MetricProjection
 import CslibFrontier.Foundations.Analysis.ODE.Autonomous
+import CslibFrontier.Foundations.Analysis.ODE.ForwardExistence
+import CslibFrontier.Foundations.Analysis.ODE.HilbertForwardExistence
 import CslibFrontier.Foundations.MeasureTheory.Integral.CauchySchwarz
-import CslibFrontier.Foundations.Topology.FirstContact
-import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.Calculus.Deriv.Pow
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.InnerProductSpace.Calculus
-import Mathlib.Analysis.ODE.ExistUnique
 import Mathlib.Analysis.ODE.Gronwall
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 import Mathlib.Tactic.Abel
@@ -46,19 +44,25 @@ locator claimed).
 * `Cslib.MachineLearning.LazyTraining.linModel`, `scaledObj`, `linScaledObj`: tangent model
   `h̄(w) = h(w₀) + Dh(w₀)(w - w₀)` and rescaled objectives `α⁻² R(α h(w))`, `α⁻² R(α h̄(w))`.
 * `Cslib.MachineLearning.LazyTraining.tangentKernel`, `flowVel`, `linFlowVel`: tangent kernel
-  `Dh(w) ∘ Dh(w)*` and negative gradient fields of `scaledObj` and `linScaledObj`.
-* `Cslib.MachineLearning.LazyTraining.BasicAssumptions`, `IsFlowOn`, `IsFlow`, `IsLinFlowOn`,
-  `IsLinFlow`: standing regularity assumptions and gradient-flow predicates on `[0, T]` / `[0, ∞)`.
+  `Dh(w) ∘ Dh(w)*` and vector fields built from Lean's totalized `fderiv` and `gradient` (agreeing
+  with `-∇(scaledObj)` and `-∇(linScaledObj)` where `h` and `R` are differentiable).
+* `Cslib.MachineLearning.LazyTraining.BasicAssumptions`, `IsFlowOn`, `IsFlow`, `IsLinFlow`:
+  standing regularity assumptions and flow predicates on `[0, T]` / `[0, ∞)` for `flowVel` and
+  `linFlowVel`.
 
 ## Main results
 
-* `Cslib.MachineLearning.LazyTraining.kappa_smul`, `kappa_posHomog`: scaling laws for `kappa`.
+* `Cslib.MachineLearning.LazyTraining.kappa_smul`, `kappa_posHomog`: unconditional scaling laws
+  for `kappa`.
 * `Cslib.MachineLearning.LazyTraining.scaledObj_hasGradientAt`, `linScaledObj_hasGradientAt`,
-  `output_hasDerivWithinAt`, `lin_output_hasDerivWithinAt`, `energy_hasDerivWithinAt`,
-  `flow_displacement_le_sqrt`: differential and energy-dissipation identities.
+  `tangentKernel_norm_eq`, `output_hasDerivWithinAt`, `lin_output_hasDerivWithinAt`,
+  `energy_hasDerivWithinAt`, `flow_displacement_le_sqrt`: differential, spectral-norm, and
+  energy-dissipation identities (with explicit differentiability hypotheses where gradients are
+  asserted).
 * `Cslib.MachineLearning.LazyTraining.flow_existsUnique_Icc`, `flow_existsUnique`,
-  `linFlow_existsUnique`, `linFlow_renorm_invariant`: global existence, uniqueness, and
-  `α`-invariance of the renormalized linearized flow.
+  `linFlow_existsUnique`, `linFlow_renorm_invariant`: global existence, uniqueness (for `flowVel`
+  under `BasicAssumptions`, and for the specified vector field `linFlowVel` under global
+  Lipschitzness of `gradient R`), and `α`-invariance of the renormalized linearized flow.
 
 ## References
 
@@ -90,16 +94,6 @@ theorem kappa_def (h : E → F) (ystar : F) (w₀ : E) :
     kappa h ystar w₀ = ‖h w₀ - ystar‖ * ‖fderiv ℝ (fderiv ℝ h) w₀‖ / ‖fderiv ℝ h w₀‖ ^ 2 := by
   rw [kappa]
 
-private theorem norm_smul_clm {G : Type*} [NormedAddCommGroup G] [NormedSpace ℝ G]
-    (c : ℝ) (T : E →L[ℝ] G) : ‖c • T‖ = |c| * ‖T‖ := by
-  by_cases hc : c = 0
-  · simp [hc]
-  · refine le_antisymm (by simpa [Real.norm_eq_abs] using T.opNorm_smul_le c) ?_
-    have h := (c • T).opNorm_smul_le c⁻¹
-    rw [inv_smul_smul₀ hc, Real.norm_eq_abs, abs_inv] at h
-    calc |c| * ‖T‖ ≤ |c| * (|c|⁻¹ * ‖c • T‖) := mul_le_mul_of_nonneg_left h (abs_nonneg _)
-      _ = ‖c • T‖ := by field_simp [abs_ne_zero.mpr hc]
-
 /-- Output-rescaling identity for `kappa`: for `α ≥ 0`,
 `kappa (fun w => α • h w) y* w₀ = (1 / α) * ‖α • h w₀ - y*‖ * (‖D²h(w₀)‖ / ‖Dh(w₀)‖²)`.
 At `α = 0`, both sides evaluate to `0`. -/
@@ -115,56 +109,59 @@ theorem kappa_smul (h : E → F) (ystar : F) (w₀ : E) {α : ℝ} (hα : 0 ≤ 
   unfold kappa
   rw [hd1, hd2]
   dsimp only
-  rw [norm_smul_clm, norm_smul_clm, abs_of_nonneg hα]
+  rw [@norm_smul ℝ (E →L[ℝ] E →L[ℝ] F) _ _ _
+    (@NormedSpace.toNormSMulClass ℝ (E →L[ℝ] E →L[ℝ] F) _ _ _), norm_smul,
+    Real.norm_of_nonneg hα]
   by_cases h0 : ‖fderiv ℝ h w₀‖ = 0
   · simp [h0]
   · field_simp [hαpos.ne', h0]
 
-/-- Positive-homogeneity scaling identity for `kappa`: if `lam > 0`, `h (lam • w) = lam ^ q • h w`,
-`h` is differentiable near `w₀`, and `fderiv ℝ h` is differentiable at `w₀`, then
-`kappa h y* (lam • w₀) = (1 / lam ^ q) * ‖lam ^ q • h w₀ - y*‖ * (‖D²h(w₀)‖ / ‖Dh(w₀)‖²)`. -/
+private theorem fderiv_comp_smul_eq {G H : Type*} [NormedAddCommGroup G] [NormedSpace ℝ G]
+    [NormedAddCommGroup H] [NormedSpace ℝ H] {f : G → H} {lam c : ℝ}
+    (hlam : lam ≠ 0) (hc : c ≠ 0) (hhom : ∀ w : G, f (lam • w) = c • f w) (w : G) :
+    fderiv ℝ f (lam • w) = (c / lam) • fderiv ℝ f w := by
+  have heq : (fun y : G => c • f (lam⁻¹ • y)) = f := funext fun y => by
+    rw [← hhom (lam⁻¹ • y), smul_inv_smul₀ hlam]
+  by_cases hdw : DifferentiableAt ℝ f w
+  · have hs := (hasFDerivAt_id (𝕜 := ℝ) (lam • w)).const_smul lam⁻¹
+    have hdw' : HasFDerivAt f (fderiv ℝ f w) (lam⁻¹ • (lam • w)) := by
+      simpa only [inv_smul_smul₀ hlam] using hdw.hasFDerivAt
+    have hcomp := (hdw'.comp (lam • w) hs).const_smul c
+    change HasFDerivAt (fun y : G => c • f (lam⁻¹ • y)) _ (lam • w) at hcomp
+    rw [heq] at hcomp
+    refine (hcomp.congr_fderiv ?_).fderiv
+    ext v
+    simp [smul_smul, div_eq_mul_inv]
+  · have hnd : ¬ DifferentiableAt ℝ f (lam • w) := fun hdl => by
+      have h1 : DifferentiableAt ℝ (fun y : G => c⁻¹ • f (lam • y)) w :=
+        (hdl.comp w ((differentiableAt_id (𝕜 := ℝ)).const_smul lam)).const_smul c⁻¹
+      have hf_eq : (fun y : G => c⁻¹ • f (lam • y)) = f := funext fun y => by
+        rw [hhom y, inv_smul_smul₀ hc]
+      rw [hf_eq] at h1
+      exact hdw h1
+    rw [fderiv_zero_of_not_differentiableAt hdw, fderiv_zero_of_not_differentiableAt hnd, smul_zero]
+
+/-- Positive-homogeneity scaling identity for `kappa`: if `lam > 0` and
+`h (lam • w) = lam ^ q • h w` for all `w`, then
+`kappa h y* (lam • w₀) = (1 / lam ^ q) * ‖lam ^ q • h w₀ - y*‖ * (‖D²h(w₀)‖ / ‖Dh(w₀)‖²)`.
+Holds unconditionally without differentiability hypotheses (both sides vanish where `fderiv` is
+zero). -/
 theorem kappa_posHomog {h : E → F} (ystar : F) (w₀ : E) {q lam : ℝ} (hlam : 0 < lam)
-    (hhom : ∀ w : E, h (lam • w) = lam ^ q • h w)
-    (hd1 : ∀ᶠ w in 𝓝 w₀, DifferentiableAt ℝ h w)
-    (hd2 : DifferentiableAt ℝ (fderiv ℝ h) w₀) :
+    (hhom : ∀ w : E, h (lam • w) = lam ^ q • h w) :
     kappa h ystar (lam • w₀) =
       (1 / lam ^ q) * ‖lam ^ q • h w₀ - ystar‖ *
         (‖fderiv ℝ (fderiv ℝ h) w₀‖ / ‖fderiv ℝ h w₀‖ ^ 2) := by
-  have hfd1_ev : ∀ᶠ w in 𝓝 w₀, fderiv ℝ h (lam • w) = (lam ^ q / lam) • fderiv ℝ h w := by
-    refine hd1.mono fun w hdw => ?_
-    have hs := (hasFDerivAt_id (𝕜 := ℝ) (lam • w)).const_smul lam⁻¹
-    have hdw' : HasFDerivAt h (fderiv ℝ h w) (lam⁻¹ • (lam • w)) := by
-      simpa only [inv_smul_smul₀ hlam.ne'] using hdw.hasFDerivAt
-    have hc := (hdw'.comp (lam • w) hs).const_smul (lam ^ q)
-    have heq : (fun y : E => lam ^ q • h (lam⁻¹ • y)) = h := funext fun y => by
-      rw [← hhom (lam⁻¹ • y), smul_inv_smul₀ hlam.ne']
-    change HasFDerivAt (fun y : E => lam ^ q • h (lam⁻¹ • y)) _ (lam • w) at hc
-    rw [heq] at hc
-    refine (hc.congr_fderiv ?_).fderiv
-    ext v
-    simp [smul_smul, div_eq_mul_inv]
-  have hfd2 : fderiv ℝ (fderiv ℝ h) (lam • w₀) =
-      (lam ^ q / lam ^ 2) • fderiv ℝ (fderiv ℝ h) w₀ := by
-    have hinv_tend : Tendsto (fun y : E => lam⁻¹ • y) (𝓝 (lam • w₀)) (𝓝 w₀) := by
-      simpa only [inv_smul_smul₀ hlam.ne'] using (continuous_const_smul lam⁻¹).tendsto (lam • w₀)
-    have hev : fderiv ℝ h =ᶠ[𝓝 (lam • w₀)]
-        fun y : E => (lam ^ q / lam) • fderiv ℝ h (lam⁻¹ • y) :=
-      (hinv_tend.eventually hfd1_ev).mono fun y hy => by
-        simpa only [smul_inv_smul₀ hlam.ne'] using hy
-    have hd2' : HasFDerivAt (fderiv ℝ h) (fderiv ℝ (fderiv ℝ h) w₀) (lam⁻¹ • (lam • w₀)) := by
-      simpa only [inv_smul_smul₀ hlam.ne'] using hd2.hasFDerivAt
-    have hc := ((hd2'.comp (lam • w₀)
-        ((hasFDerivAt_id (𝕜 := ℝ) (lam • w₀)).const_smul lam⁻¹)).const_smul
-      (lam ^ q / lam)).congr_of_eventuallyEq hev
-    have hcoeff : lam ^ q / lam * lam⁻¹ = lam ^ q / lam ^ 2 := by
-      field_simp [hlam.ne']
-    refine (hc.congr_fderiv ?_).fderiv
-    ext v
-    simp [smul_smul, hcoeff]
   have hqpos : 0 < lam ^ q := Real.rpow_pos_of_pos hlam q
+  have hfd1 : ∀ w : E, fderiv ℝ h (lam • w) = (lam ^ q / lam) • fderiv ℝ h w :=
+    fderiv_comp_smul_eq hlam.ne' hqpos.ne' hhom
+  have hfd2 : fderiv ℝ (fderiv ℝ h) (lam • w₀) =
+      (lam ^ q / lam / lam) • fderiv ℝ (fderiv ℝ h) w₀ :=
+    fderiv_comp_smul_eq hlam.ne' (div_pos hqpos hlam).ne' hfd1 w₀
   unfold kappa
-  rw [hhom w₀, hfd1_ev.self_of_nhds, hfd2, norm_smul_clm, norm_smul_clm,
-    abs_of_nonneg (by positivity), abs_of_nonneg (by positivity)]
+  rw [hhom w₀, hfd1 w₀, hfd2,
+    @norm_smul ℝ (E →L[ℝ] E →L[ℝ] F) _ _ _
+      (@NormedSpace.toNormSMulClass ℝ (E →L[ℝ] E →L[ℝ] F) _ _ _), norm_smul,
+    Real.norm_of_nonneg (by positivity), Real.norm_of_nonneg (by positivity)]
   by_cases h0 : ‖fderiv ℝ h w₀‖ = 0
   · simp [h0]
   · field_simp [hlam.ne', hqpos.ne', h0]
@@ -226,11 +223,15 @@ variable {E F : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [Complet
 def tangentKernel (h : E → F) (w : E) : F →L[ℝ] F :=
   (fderiv ℝ h w).comp (ContinuousLinearMap.adjoint (fderiv ℝ h w))
 
-/-- Negative gradient vector field `-α⁻¹ Dh(w)* ∇R(α h(w))` of the rescaled objective `F_α`. -/
+/-- Vector field `-α⁻¹ Dh(w)* ∇R(α h(w))` defined via Lean's totalized `fderiv` and `gradient`.
+Equals `-∇(scaledObj R h α)(w)` whenever `h` is differentiable at `w` and `R` is differentiable at
+`α • h w` (see `scaledObj_hasGradientAt`). -/
 def flowVel (R : F → ℝ) (h : E → F) (α : ℝ) (w : E) : E :=
   -(α⁻¹ • ContinuousLinearMap.adjoint (fderiv ℝ h w) (gradient R (α • h w)))
 
-/-- Negative gradient vector field `-α⁻¹ Dh(w₀)* ∇R(α h̄(w))` of the linearized objective `F̄_α`. -/
+/-- Vector field `-α⁻¹ Dh(w₀)* ∇R(α h̄(w))` defined via Lean's totalized `fderiv` and `gradient`.
+Equals `-∇(linScaledObj R h w₀ α)(w)` whenever `R` is differentiable at `α • linModel h w₀ w`
+(see `linScaledObj_hasGradientAt`). -/
 def linFlowVel (R : F → ℝ) (h : E → F) (w₀ : E) (α : ℝ) (w : E) : E :=
   -(α⁻¹ • ContinuousLinearMap.adjoint (fderiv ℝ h w₀) (gradient R (α • linModel h w₀ w)))
 
@@ -266,20 +267,15 @@ structure BasicAssumptions {E F : Type*} [NormedAddCommGroup E] [NormedSpace ℝ
   /-- `gradient R` is globally Lipschitz. -/
   R_grad_lip : ∃ L : ℝ≥0, LipschitzWith L (gradient R)
 
-/-- `w` solves the rescaled gradient flow `w' = flowVel R h α w` on `[0, T]` with `w 0 = w₀`. -/
+/-- `w` solves the ODE `w' = flowVel R h α w` on `[0, T]` with `w 0 = w₀`. -/
 def IsFlowOn (R : F → ℝ) (h : E → F) (w₀ : E) (α T : ℝ) (w : ℝ → E) : Prop :=
   w 0 = w₀ ∧ ∀ t ∈ Icc (0 : ℝ) T, HasDerivWithinAt w (flowVel R h α (w t)) (Icc 0 T) t
 
-/-- `w` solves the rescaled gradient flow `w' = flowVel R h α w` on `[0, ∞)` with `w 0 = w₀`. -/
+/-- `w` solves the ODE `w' = flowVel R h α w` on `[0, ∞)` with `w 0 = w₀`. -/
 def IsFlow (R : F → ℝ) (h : E → F) (w₀ : E) (α : ℝ) (w : ℝ → E) : Prop :=
   w 0 = w₀ ∧ ∀ t ∈ Ici (0 : ℝ), HasDerivWithinAt w (flowVel R h α (w t)) (Ici 0) t
 
-/-- `wbar` solves the linearized gradient flow on `[0, T]` with `wbar 0 = w₀`. -/
-def IsLinFlowOn (R : F → ℝ) (h : E → F) (w₀ : E) (α T : ℝ) (wbar : ℝ → E) : Prop :=
-  wbar 0 = w₀ ∧ ∀ t ∈ Icc (0 : ℝ) T,
-    HasDerivWithinAt wbar (linFlowVel R h w₀ α (wbar t)) (Icc 0 T) t
-
-/-- `wbar` solves the linearized gradient flow on `[0, ∞)` with `wbar 0 = w₀`. -/
+/-- `wbar` solves the ODE `wbar' = linFlowVel R h w₀ α wbar` on `[0, ∞)` with `wbar 0 = w₀`. -/
 def IsLinFlow (R : F → ℝ) (h : E → F) (w₀ : E) (α : ℝ) (wbar : ℝ → E) : Prop :=
   wbar 0 = w₀ ∧ ∀ t ∈ Ici (0 : ℝ),
     HasDerivWithinAt wbar (linFlowVel R h w₀ α (wbar t)) (Ici 0) t
@@ -294,12 +290,6 @@ theorem isFlow_iff (R : F → ℝ) (h : E → F) (w₀ : E) (α : ℝ) (w : ℝ 
       w 0 = w₀ ∧ ∀ t ∈ Ici (0 : ℝ), HasDerivWithinAt w (flowVel R h α (w t)) (Ici 0) t := by
   rw [IsFlow]
 
-theorem isLinFlowOn_iff (R : F → ℝ) (h : E → F) (w₀ : E) (α T : ℝ) (wbar : ℝ → E) :
-    IsLinFlowOn R h w₀ α T wbar ↔
-      wbar 0 = w₀ ∧ ∀ t ∈ Icc (0 : ℝ) T,
-        HasDerivWithinAt wbar (linFlowVel R h w₀ α (wbar t)) (Icc 0 T) t := by
-  rw [IsLinFlowOn]
-
 theorem isLinFlow_iff (R : F → ℝ) (h : E → F) (w₀ : E) (α : ℝ) (wbar : ℝ → E) :
     IsLinFlow R h w₀ α wbar ↔
       wbar 0 = w₀ ∧ ∀ t ∈ Ici (0 : ℝ),
@@ -309,11 +299,6 @@ theorem isLinFlow_iff (R : F → ℝ) (h : E → F) (w₀ : E) (α : ℝ) (wbar 
 /-- Restricting a global rescaled gradient flow to `[0, T]`. -/
 theorem IsFlow.on_Icc {R : F → ℝ} {h : E → F} {w₀ : E} {α : ℝ} {w : ℝ → E}
     (hw : IsFlow R h w₀ α w) (T : ℝ) : IsFlowOn R h w₀ α T w :=
-  ⟨hw.1, fun t ht => (hw.2 t ht.1).mono Icc_subset_Ici_self⟩
-
-/-- Restricting a global linearized gradient flow to `[0, T]`. -/
-theorem IsLinFlow.on_Icc {R : F → ℝ} {h : E → F} {w₀ : E} {α : ℝ} {wbar : ℝ → E}
-    (hw : IsLinFlow R h w₀ α wbar) (T : ℝ) : IsLinFlowOn R h w₀ α T wbar :=
   ⟨hw.1, fun t ht => (hw.2 t ht.1).mono Icc_subset_Ici_self⟩
 
 /-- `linFlowVel` agrees with `flowVel` applied to `linModel h w₀`. -/
@@ -366,14 +351,29 @@ theorem tangentKernel_inner_self (h : E → F) (w : E) (v : F) :
   rw [tangentKernel, ContinuousLinearMap.comp_apply,
     ← ContinuousLinearMap.adjoint_inner_right, real_inner_self_eq_norm_sq]
 
-/-- Operator norm bound `‖Σ(w)‖ ≤ ‖Dh(w)‖²`. -/
-theorem tangentKernel_norm_le (h : E → F) (w : E) :
-    ‖tangentKernel h w‖ ≤ ‖fderiv ℝ h w‖ ^ 2 := by
-  calc ‖tangentKernel h w‖
-      ≤ ‖fderiv ℝ h w‖ * ‖ContinuousLinearMap.adjoint (fderiv ℝ h w)‖ :=
-        ContinuousLinearMap.opNorm_comp_le _ _
-    _ = ‖fderiv ℝ h w‖ ^ 2 := by
-        rw [LinearIsometryEquiv.norm_map, sq]
+/-- Exact operator norm `‖Σ(w)‖ = ‖Dh(w)‖²` of the tangent kernel. -/
+theorem tangentKernel_norm_eq (h : E → F) (w : E) :
+    ‖tangentKernel h w‖ = ‖fderiv ℝ h w‖ ^ 2 := by
+  refine le_antisymm ?_ ?_
+  · calc ‖tangentKernel h w‖
+        ≤ ‖fderiv ℝ h w‖ * ‖ContinuousLinearMap.adjoint (fderiv ℝ h w)‖ :=
+          ContinuousLinearMap.opNorm_comp_le _ _
+      _ = ‖fderiv ℝ h w‖ ^ 2 := by
+          rw [LinearIsometryEquiv.norm_map, sq]
+  · have hle : ‖ContinuousLinearMap.adjoint (fderiv ℝ h w)‖ ≤ Real.sqrt ‖tangentKernel h w‖ := by
+      refine ContinuousLinearMap.opNorm_le_bound _ (Real.sqrt_nonneg _) fun v => ?_
+      have hsq : ‖ContinuousLinearMap.adjoint (fderiv ℝ h w) v‖ ^ 2 ≤
+          ‖tangentKernel h w‖ * ‖v‖ ^ 2 := by
+        rw [← tangentKernel_inner_self h w v]
+        calc ⟪tangentKernel h w v, v⟫_ℝ
+            ≤ ‖tangentKernel h w v‖ * ‖v‖ := real_inner_le_norm _ _
+          _ ≤ (‖tangentKernel h w‖ * ‖v‖) * ‖v‖ :=
+              mul_le_mul_of_nonneg_right ((tangentKernel h w).le_opNorm v) (norm_nonneg v)
+          _ = ‖tangentKernel h w‖ * ‖v‖ ^ 2 := by ring
+      exact (Real.le_sqrt_of_sq_le hsq).trans_eq
+        (by rw [Real.sqrt_mul (norm_nonneg _), Real.sqrt_sq (norm_nonneg v)])
+    rw [LinearIsometryEquiv.norm_map] at hle
+    exact (pow_le_pow_left₀ (norm_nonneg _) hle 2).trans_eq (Real.sq_sqrt (norm_nonneg _))
 
 /-- Perturbation bound `‖Σ(w₁) - Σ(w₂)‖ ≤ (‖Dh(w₁)‖ + ‖Dh(w₂)‖) * ‖Dh(w₁) - Dh(w₂)‖`. -/
 theorem tangentKernel_norm_sub_le (h : E → F) (w₁ w₂ : E) :
@@ -532,17 +532,18 @@ theorem linFlowVel_lipschitz {R : F → ℝ} (h : E → F) (w₀ : E) (α : ℝ)
   change |α|⁻¹ * (‖A‖ * ((LR : ℝ) * (|α| * (‖A‖ * ‖x - y‖)))) = (‖A‖ ^ 2 * (LR : ℝ)) * ‖x - y‖
   field_simp [hαabs]
 
-/-- Extract uniform derivative and Lipschitz bounds on `closedBall w₀ r` from
-`BasicAssumptions` in a finite-dimensional parameter space. -/
-theorem ball_bounds_of_basic {E F : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
-    [FiniteDimensional ℝ E] [NormedAddCommGroup F] [InnerProductSpace ℝ F] [CompleteSpace F]
-    {R : F → ℝ} {h : E → F} (hA : BasicAssumptions R h) (w₀ : E) {r : ℝ} (hr : 0 ≤ r) :
+/-- Extract uniform derivative and Lipschitz bounds on `closedBall w₀ r` in a finite-dimensional
+domain from differentiability of `h` and local Lipschitzness of `fderiv ℝ h`. -/
+private theorem ball_bounds_of_locLip {E F : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    [FiniteDimensional ℝ E] [NormedAddCommGroup F] [NormedSpace ℝ F]
+    {h : E → F} (hh : Differentiable ℝ h) (hDh : LocallyLipschitz (fderiv ℝ h))
+    (w₀ : E) {r : ℝ} (hr : 0 ≤ r) :
     ∃ Lh LDh : ℝ, 0 ≤ Lh ∧ 0 ≤ LDh ∧
       (∀ x ∈ closedBall w₀ r, ‖fderiv ℝ h x‖ ≤ Lh) ∧
       (∀ x ∈ closedBall w₀ r, ∀ y ∈ closedBall w₀ r, ‖h x - h y‖ ≤ Lh * ‖x - y‖) ∧
       (∀ x ∈ closedBall w₀ r, ∀ y ∈ closedBall w₀ r,
         ‖fderiv ℝ h x - fderiv ℝ h y‖ ≤ LDh * ‖x - y‖) := by
-  obtain ⟨K, hK⟩ := hA.h_fderiv_locLip.locallyLipschitzOn.exists_lipschitzOnWith_of_compact
+  obtain ⟨K, hK⟩ := hDh.locallyLipschitzOn.exists_lipschitzOnWith_of_compact
     (isCompact_closedBall w₀ r)
   let Lh : ℝ := ‖fderiv ℝ h w₀‖ + (K : ℝ) * r
   have hDhlip : ∀ x ∈ closedBall w₀ r, ∀ y ∈ closedBall w₀ r,
@@ -554,7 +555,7 @@ theorem ball_bounds_of_basic {E F : Type*} [NormedAddCommGroup E] [NormedSpace �
     nlinarith [norm_le_norm_sub_add (fderiv ℝ h x) (fderiv ℝ h w₀), K.coe_nonneg]
   exact ⟨Lh, K, by positivity, K.coe_nonneg, hDhbdd,
     fun x hx y hy => (convex_closedBall w₀ r).norm_image_sub_le_of_norm_fderiv_le
-      (fun z _ => hA.h_diff z) hDhbdd hy hx, hDhlip⟩
+      (fun z _ => hh z) hDhbdd hy hx, hDhlip⟩
 
 end Setup
 
@@ -564,120 +565,6 @@ section ExistenceUniqueness
 
 variable {E F : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [CompleteSpace E]
   [NormedAddCommGroup F] [InnerProductSpace ℝ F] [CompleteSpace F]
-
-/-- Shared existence helper on `[0, T]` for an autonomous ODE on a real Hilbert space that is
-Lipschitz on `closedBall w₀ r` with strict a priori confinement `‖w s - w₀‖ < r`. -/
-private theorem exists_Icc_of_lipschitzOn_closedBall {G : E → E} {w₀ : E} {r T : ℝ} {K : ℝ≥0}
-    (hr : 0 < r) (hT : 0 ≤ T) (hGlip : LipschitzOnWith K G (closedBall w₀ r))
-    (hbound : ∀ s ∈ Icc (0 : ℝ) T, ∀ w : ℝ → E, w 0 = w₀ →
-      (∀ u ∈ Icc 0 s, HasDerivWithinAt w (G (w u)) (Icc 0 s) u) → ‖w s - w₀‖ < r) :
-    ∃ w : ℝ → E, w 0 = w₀ ∧ ∀ t ∈ Icc (0 : ℝ) T, HasDerivWithinAt w (G (w t)) (Icc 0 T) t := by
-  have hne : (closedBall w₀ r).Nonempty := ⟨w₀, mem_closedBall_self hr.le⟩
-  have hcomp : IsComplete (closedBall w₀ r) := isClosed_closedBall.isComplete
-  have hconv : Convex ℝ (closedBall w₀ r) := convex_closedBall w₀ r
-  let P : E → E := Cslib.metricProjection (closedBall w₀ r)
-  let Gc : E → E := fun x => G (P x)
-  have hGc_lip : LipschitzWith K Gc := by
-    refine LipschitzWith.of_dist_le_mul fun x y => ?_
-    have h1 := hGlip.dist_le_mul (P x) (Cslib.metricProjection_mem hne hcomp hconv x)
-      (P y) (Cslib.metricProjection_mem hne hcomp hconv y)
-    have h2 := (Cslib.lipschitzWith_metricProjection hne hcomp hconv).dist_le_mul x y
-    rw [NNReal.coe_one, one_mul] at h2
-    exact h1.trans (mul_le_mul_of_nonneg_left h2 K.coe_nonneg)
-  let L : ℝ≥0 := ⟨‖G w₀‖ + (K : ℝ) * r, by positivity⟩
-  have hGc_bdd : ∀ x : E, ‖Gc x‖ ≤ L := fun x => by
-    have hPx : P x ∈ closedBall w₀ r := Cslib.metricProjection_mem hne hcomp hconv x
-    have h1 := hGlip.dist_le_mul (P x) hPx w₀ (mem_closedBall_self hr.le)
-    rw [dist_eq_norm] at h1
-    have hmul : (K : ℝ) * dist (P x) w₀ ≤ (K : ℝ) * r :=
-      mul_le_mul_of_nonneg_left (mem_closedBall.mp hPx) K.coe_nonneg
-    have hL : (L : ℝ) = ‖G w₀‖ + (K : ℝ) * r := rfl
-    change ‖G (P x)‖ ≤ (L : ℝ)
-    linarith [norm_le_norm_sub_add (G (P x)) (G w₀)]
-  obtain ⟨w, hw0, hwd⟩ := exists_isIntegralCurve_of_norm_le_of_lipschitzWith hGc_bdd hGc_lip w₀
-  have hwc : Continuous w := continuous_iff_continuousAt.mpr fun t => (hwd t).continuousAt
-  have hlt : ∀ t ∈ Icc (0 : ℝ) T, ‖w t - w₀‖ < r := fun t ht => by
-    have h := ContinuousOn.lt_of_firstExit (f := fun s => ‖w (min s T) - w₀‖) (δ := r)
-      ((hwc.comp (continuous_id.min continuous_const)).sub continuous_const).norm.continuousOn
-      (by simpa [min_eq_left hT, hw0] using hr.le)
-      (fun u hu hle => by
-        refine hbound (min u T) ⟨le_min hu hT, min_le_right _ _⟩ w hw0 fun s hs => ?_
-        have hs' : ‖w s - w₀‖ ≤ r := by
-          have := hle s ⟨hs.1, hs.2.trans (min_le_left _ _)⟩
-          rwa [min_eq_left (hs.2.trans (min_le_right _ _))] at this
-        have hmem : w s ∈ closedBall w₀ r := by
-          rwa [mem_closedBall, dist_eq_norm]
-        simpa only [Gc, P, Cslib.metricProjection_eq_self hcomp hconv hmem] using
-          (hwd s).hasDerivWithinAt) ht.1
-    simpa [min_eq_left ht.2] using h
-  refine ⟨w, hw0, fun t ht => ?_⟩
-  have hmem : w t ∈ closedBall w₀ r := by
-    rw [mem_closedBall, dist_eq_norm]
-    exact (hlt t ht).le
-  simpa only [Gc, P, Cslib.metricProjection_eq_self hcomp hconv hmem] using
-    (hwd t).hasDerivWithinAt
-
-omit [CompleteSpace E] in
-/-- Shared uniqueness helper on `[0, T]` via `ODE_solution_unique_of_mem_Icc_right`. -/
-private theorem unique_Icc_of_lipschitzOn {G : E → E} {s : Set E} {K : ℝ≥0} {T : ℝ}
-    (hGlip : LipschitzOnWith K G s) {w₁ w₂ : ℝ → E} (h0 : w₁ 0 = w₂ 0)
-    (hm₁ : ∀ t ∈ Icc (0 : ℝ) T, w₁ t ∈ s) (hm₂ : ∀ t ∈ Icc (0 : ℝ) T, w₂ t ∈ s)
-    (hd₁ : ∀ t ∈ Icc (0 : ℝ) T, HasDerivWithinAt w₁ (G (w₁ t)) (Icc 0 T) t)
-    (hd₂ : ∀ t ∈ Icc (0 : ℝ) T, HasDerivWithinAt w₂ (G (w₂ t)) (Icc 0 T) t) :
-    ∀ t ∈ Icc (0 : ℝ) T, w₁ t = w₂ t :=
-  ODE_solution_unique_of_mem_Icc_right (s := fun _ => s) (fun _ _ => hGlip)
-    (fun t ht => (hd₁ t ht).continuousWithinAt)
-    (fun t ht => (hd₁ t (Ico_subset_Icc_self ht)).mono_of_mem_nhdsWithin (Icc_mem_nhdsGE_of_mem ht))
-    (fun t ht => hm₁ t (Ico_subset_Icc_self ht))
-    (fun t ht => (hd₂ t ht).continuousWithinAt)
-    (fun t ht => (hd₂ t (Ico_subset_Icc_self ht)).mono_of_mem_nhdsWithin (Icc_mem_nhdsGE_of_mem ht))
-    (fun t ht => hm₂ t (Ico_subset_Icc_self ht)) h0
-
-omit [CompleteSpace E] in
-/-- Glues unique `[0, T]` ODE solutions onto `[0, ∞)`. -/
-private theorem glue_Ici_of_Icc {G : E → E} {w₀ : E}
-    (hIcc : ∀ T : ℝ, 0 ≤ T →
-      (∃ w : ℝ → E, w 0 = w₀ ∧ ∀ t ∈ Icc (0 : ℝ) T, HasDerivWithinAt w (G (w t)) (Icc 0 T) t) ∧
-      (∀ w₁ w₂ : ℝ → E,
-        (w₁ 0 = w₀ ∧ ∀ t ∈ Icc (0 : ℝ) T, HasDerivWithinAt w₁ (G (w₁ t)) (Icc 0 T) t) →
-        (w₂ 0 = w₀ ∧ ∀ t ∈ Icc (0 : ℝ) T, HasDerivWithinAt w₂ (G (w₂ t)) (Icc 0 T) t) →
-        ∀ t ∈ Icc (0 : ℝ) T, w₁ t = w₂ t)) :
-    (∃ w : ℝ → E, w 0 = w₀ ∧ ∀ t ∈ Ici (0 : ℝ), HasDerivWithinAt w (G (w t)) (Ici 0) t) ∧
-    (∀ w₁ w₂ : ℝ → E,
-      (w₁ 0 = w₀ ∧ ∀ t ∈ Ici (0 : ℝ), HasDerivWithinAt w₁ (G (w₁ t)) (Ici 0) t) →
-      (w₂ 0 = w₀ ∧ ∀ t ∈ Ici (0 : ℝ), HasDerivWithinAt w₂ (G (w₂ t)) (Ici 0) t) →
-      ∀ t ∈ Ici (0 : ℝ), w₁ t = w₂ t) := by
-  choose wn hwn using fun n : ℕ => (hIcc n (Nat.cast_nonneg n)).1
-  have hagree : ∀ m n : ℕ, m ≤ n → ∀ t ∈ Icc (0 : ℝ) m, wn m t = wn n t := fun m n hmn =>
-    (hIcc m (Nat.cast_nonneg m)).2 (wn m) (wn n) (hwn m)
-      ⟨(hwn n).1, fun s hs => ((hwn n).2 s ⟨hs.1, hs.2.trans (Nat.cast_le.mpr hmn)⟩).mono
-        (Icc_subset_Icc_right (Nat.cast_le.mpr hmn))⟩
-  let w : ℝ → E := fun t => wn (Nat.ceil t + 1) t
-  have hw_eq : ∀ (n : ℕ) {t : ℝ}, t ∈ Icc (0 : ℝ) n → w t = wn n t := fun n t ht => by
-    let k := max (Nat.ceil t + 1) n
-    have h1 : t ≤ (Nat.ceil t + 1 : ℕ) := by
-      push_cast
-      linarith [Nat.le_ceil t]
-    exact (hagree _ k (le_max_left _ _) t ⟨ht.1, h1⟩).trans
-      (hagree _ k (le_max_right _ _) t ht).symm
-  refine ⟨⟨w, ?_, fun t ht => ?_⟩, fun w₁ w₂ hw₁ hw₂ t ht => ?_⟩
-  · rw [hw_eq 1 ⟨le_rfl, by norm_num⟩, (hwn 1).1]
-  · let n : ℕ := Nat.ceil t + 1
-    have htn : t < (n : ℝ) := by
-      dsimp only [n]
-      push_cast
-      linarith [Nat.le_ceil t]
-    have htmem : t ∈ Icc (0 : ℝ) n := ⟨ht, htn.le⟩
-    have hd : HasDerivWithinAt w (G (w t)) (Icc 0 (n : ℝ)) t := by
-      rw [hw_eq n htmem]
-      exact ((hwn n).2 t htmem).congr (fun s hs => hw_eq n hs) (hw_eq n htmem)
-    have hnhds : Icc (0 : ℝ) n =ᶠ[𝓝 t] Ici 0 := by
-      filter_upwards [Iio_mem_nhds htn] with s hs
-      exact ⟨fun h => h.1, fun h => ⟨h, le_of_lt hs⟩⟩
-    exact hd.congr_set hnhds
-  · exact (hIcc t ht).2 w₁ w₂
-      ⟨hw₁.1, fun s hs => (hw₁.2 s hs.1).mono Icc_subset_Ici_self⟩
-      ⟨hw₂.1, fun s hs => (hw₂.2 s hs.1).mono Icc_subset_Ici_self⟩ t (right_mem_Icc.mpr ht)
 
 private theorem flowVel_lipschitzOn_closedBall {R : F → ℝ} {h : E → F} {w₀ : E} {r Lh LDh : ℝ}
     {LR : ℝ≥0} (α : ℝ) (hLh : 0 ≤ Lh) (hLDh : 0 ≤ LDh)
@@ -756,7 +643,8 @@ theorem flow_existsUnique_Icc [FiniteDimensional ℝ E] {R : F → ℝ} {h : E �
   obtain ⟨LR, hRlip⟩ := hA.R_grad_lip
   let r : ℝ := Real.sqrt (T * scaledObj R h α w₀) + 1
   have hr : 0 < r := by positivity
-  obtain ⟨Lh, LDh, hLh, hLDh, hDhbdd, hhlip, hDhlip⟩ := ball_bounds_of_basic hA w₀ hr.le
+  obtain ⟨Lh, LDh, hLh, hLDh, hDhbdd, hhlip, hDhlip⟩ :=
+    ball_bounds_of_locLip hA.h_diff hA.h_fderiv_locLip w₀ hr.le
   obtain ⟨K, hK⟩ := flowVel_lipschitzOn_closedBall α hLh hLDh hhlip hDhbdd hDhlip hRlip
   have hF0 : 0 ≤ scaledObj R h α w₀ := mul_nonneg (inv_nonneg.mpr (sq_nonneg α)) (hA.R_nonneg _)
   have hconf : ∀ s ∈ Icc (0 : ℝ) T, ∀ w : ℝ → E, IsFlowOn R h w₀ α s w →
@@ -766,15 +654,19 @@ theorem flow_existsUnique_Icc [FiniteDimensional ℝ E] {R : F → ℝ} {h : E �
     have hsq := Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_right hs.2 hF0)
     dsimp only [r]
     linarith
-  refine ⟨exists_Icc_of_lipschitzOn_closedBall hr hT hK fun s hs w hw0 hwd =>
-      hconf s hs w ⟨hw0, hwd⟩, fun w₁ w₂ hw₁ hw₂ => ?_⟩
-  have hmem : ∀ w, IsFlowOn R h w₀ α T w → ∀ t ∈ Icc 0 T, w t ∈ closedBall w₀ r :=
-    fun w hw t ht => by
-      rw [mem_closedBall, dist_eq_norm]
-      have hsub : Icc (0 : ℝ) t ⊆ Icc 0 T := Icc_subset_Icc_right ht.2
-      exact (hconf t ht w ⟨hw.1, fun s hs => (hw.2 s (hsub hs)).mono hsub⟩).le
-  exact unique_Icc_of_lipschitzOn hK (hw₁.1.trans hw₂.1.symm)
-    (hmem w₁ hw₁) (hmem w₂ hw₂) hw₁.2 hw₂.2
+  refine ⟨Cslib.ForMathlib.exists_hasDerivWithinAt_Icc_of_lipschitzOn_closedBall hr hT hK
+      fun s hs w hw0 hwd => hconf s hs w ⟨hw0, hwd⟩, fun w₁ w₂ hw₁ hw₂ => ?_⟩
+  have hloc : ∀ R₀ : ℝ, ∃ K₀ : ℝ≥0, ∀ _t ∈ Icc (0 : ℝ) R₀,
+      LipschitzOnWith K₀ (flowVel R h α) (closedBall (0 : E) R₀) := fun R₀ => by
+    have hR0 : 0 ≤ max R₀ 0 + ‖w₀‖ := by positivity
+    obtain ⟨Lh', LDh', hLh', hLDh', hDhbdd', hhlip', hDhlip'⟩ :=
+      ball_bounds_of_locLip hA.h_diff hA.h_fderiv_locLip w₀ hR0
+    obtain ⟨K₀, hK₀⟩ := flowVel_lipschitzOn_closedBall α hLh' hLDh' hhlip' hDhbdd' hDhlip' hRlip
+    refine ⟨K₀, fun _ _ => hK₀.mono fun x hx => ?_⟩
+    rw [mem_closedBall, dist_eq_norm]
+    have hx0 : ‖x‖ ≤ R₀ := mem_closedBall_zero_iff.mp hx
+    linarith [norm_sub_le x w₀, le_max_left R₀ 0]
+  exact Cslib.ForMathlib.eqOn_Icc_of_hasDerivWithinAt hloc hw₁.2 hw₂.2 (hw₁.1.trans hw₂.1.symm)
 
 /-- Global existence and uniqueness on `[0, ∞)` of the rescaled gradient flow under
 `BasicAssumptions`, for any finite-dimensional parameter space `E` and any `α : ℝ`. -/
@@ -783,10 +675,13 @@ theorem flow_existsUnique [FiniteDimensional ℝ E] {R : F → ℝ} {h : E → F
     (∃ w : ℝ → E, IsFlow R h w₀ α w) ∧
     (∀ w₁ w₂ : ℝ → E, IsFlow R h w₀ α w₁ → IsFlow R h w₀ α w₂ →
       ∀ t ∈ Ici (0 : ℝ), w₁ t = w₂ t) :=
-  glue_Ici_of_Icc fun _ hT => flow_existsUnique_Icc hA w₀ α hT
+  Cslib.ForMathlib.existsUnique_hasDerivWithinAt_Ici_of_Icc fun _ hT =>
+    flow_existsUnique_Icc hA w₀ α hT
 
-/-- Global existence and uniqueness on `[0, ∞)` of the linearized gradient flow on any real
-Hilbert space `E`, whenever `gradient R` is globally Lipschitz, for all `α : ℝ`. -/
+/-- Global existence and uniqueness on `[0, ∞)` for the specified vector field `linFlowVel` on any
+real Hilbert space `E`, whenever the totalized `gradient R` is globally Lipschitz, for all `α : ℝ`.
+(When `R` is differentiable everywhere, `linFlowVel` agrees with `-∇(linScaledObj R h w₀ α)` by
+`linScaledObj_hasGradientAt`.) -/
 theorem linFlow_existsUnique {R : F → ℝ} (h : E → F) (w₀ : E) (α : ℝ) {LR : ℝ≥0}
     (hRlip : LipschitzWith LR (gradient R)) :
     (∃ wbar : ℝ → E, IsLinFlow R h w₀ α wbar) ∧
@@ -794,9 +689,13 @@ theorem linFlow_existsUnique {R : F → ℝ} (h : E → F) (w₀ : E) (α : ℝ)
       ∀ t ∈ Ici (0 : ℝ), w₁ t = w₂ t) := by
   have hGlip := linFlowVel_lipschitz h w₀ α hRlip
   set K : ℝ≥0 := ⟨‖fderiv ℝ h w₀‖ ^ 2, sq_nonneg _⟩ * LR
-  refine glue_Ici_of_Icc fun T hT => ⟨?_, fun w₁ w₂ hw₁ hw₂ =>
-    unique_Icc_of_lipschitzOn hGlip.lipschitzOnWith (hw₁.1.trans hw₂.1.symm)
-      (fun _ _ => mem_univ _) (fun _ _ => mem_univ _) hw₁.2 hw₂.2⟩
+  have huniq : ∀ w₁ w₂ : ℝ → E, IsLinFlow R h w₀ α w₁ → IsLinFlow R h w₀ α w₂ →
+      ∀ t ∈ Ici (0 : ℝ), w₁ t = w₂ t := fun w₁ w₂ hw₁ hw₂ =>
+    IsIntegralCurveOn.eqOn_Ici hGlip hw₁.2 hw₂.2 (hw₁.1.trans hw₂.1.symm)
+  refine ⟨(Cslib.ForMathlib.existsUnique_hasDerivWithinAt_Ici_of_Icc fun T hT => ⟨?_,
+      fun w₁ w₂ hw₁ hw₂ => Cslib.ForMathlib.eqOn_Icc_of_hasDerivWithinAt
+        (fun _ => ⟨K, fun _ _ => hGlip.lipschitzOnWith⟩) hw₁.2 hw₂.2
+        (hw₁.1.trans hw₂.1.symm)⟩).1, huniq⟩
   let r : ℝ := gronwallBound 0 (K : ℝ) ‖linFlowVel R h w₀ α w₀‖ T + 1
   have hr_nn : 0 ≤ gronwallBound 0 (K : ℝ) ‖linFlowVel R h w₀ α w₀‖ T := by
     simpa only [gronwallBound_x0] using
@@ -804,7 +703,8 @@ theorem linFlow_existsUnique {R : F → ℝ} (h : E → F) (w₀ : E) (α : ℝ)
   have hr : 0 < r := by
     dsimp only [r]
     linarith
-  refine exists_Icc_of_lipschitzOn_closedBall hr hT hGlip.lipschitzOnWith fun s hs w hw0 hwd => ?_
+  refine Cslib.ForMathlib.exists_hasDerivWithinAt_Icc_of_lipschitzOn_closedBall hr hT
+    hGlip.lipschitzOnWith fun s hs w hw0 hwd => ?_
   have hgr := norm_le_gronwallBound_of_norm_deriv_right_le (f := fun u => w u - w₀)
     (f' := fun u => linFlowVel R h w₀ α (w u)) (δ := 0) (K := (K : ℝ))
     (ε := ‖linFlowVel R h w₀ α w₀‖) (a := 0) (b := s)
