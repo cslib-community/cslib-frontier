@@ -393,7 +393,7 @@ private theorem prob_exists_leaf_image {Elem Out : Type}
 
 private theorem unsaltedTargetMem_hrun {Elem Out : Type}
     [Fintype Elem] [Nonempty Elem] [LinearOrder Elem]
-    [Nonempty Out] [DecidableEq Out]
+    [DecidableEq Out]
     (H : Unit × AccInput Elem Out → Out) (y : Out) :
     Pr[(verifyMemBoundedComp 0 () y
       (unsaltedTargetTable H y) ⟨↑(unsaltedTargetTable (Elem := Elem) H y), ⊤, []⟩).run
@@ -503,7 +503,7 @@ theorem isQueryBounded_unsaltedAccSetMemEmptyAdversary {Elem Out : Type}
 
 private theorem unsaltedSetMemEmpty_hrun {Elem Out : Type}
     [Fintype Elem] [Nonempty Elem] [LinearOrder Elem]
-    [Nonempty Out] [DecidableEq Out] {S : ℕ}
+    [DecidableEq Out] {S : ℕ}
     (hS : Fintype.card Elem ≤ 2 ^ S) (H : Unit × AccInput Elem Out → Out) :
     Pr[(saltedAccSetMemExp (∅ : Finset Elem) 0
       ((unsaltedAccSetMemEmptyAdversary (Out := Out) hS).online
