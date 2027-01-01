@@ -10,12 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.CountingSAT
 public import CslibFrontier.Computability.Complexity.Problems.SharpFormula
-import CslibFrontier.Computability.Complexity.Classes.SharpP.Closure
 import CslibFrontier.Computability.Complexity.CookLevin.Counting
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Probabilistic.AffineHash
 import CslibFrontier.Foundations.Data.BitString.BinaryOrder
-import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Probability.UniformNat
 import CslibFrontier.Tactic.PolyTime
 
