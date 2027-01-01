@@ -10,7 +10,7 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Foundations.Quantum.LiebRobinson
 
 /-!
-# Collected results: Lieb–Robinson commutator bounds and BHV local-evolution truncation
+# Collected results: Lieb-Robinson commutator bounds and local-evolution truncation
 -/
 
 register_result "lieb-robinson-commutator-bound" where
@@ -49,11 +49,14 @@ register_result "lieb-robinson-commutator-bound" where
     Hamiltonians (BravyiHastingsVerstraete2006)."
 
 register_result "bhv-local-evolution-truncation" where
-  title := "Bravyi-Hastings-Verstraete local-evolution truncation bound for Heisenberg dynamics"
+  title := "Restricted-Hamiltonian graph-ball local-evolution truncation bound for Heisenberg \
+    dynamics"
   topic := "quantum information"
+  original := true
   sources := [
     { paper := BravyiHastingsVerstraete2006,
-      theorem := "Eq. (2) (local light-cone approximation of time-evolved observables)",
+      theorem := "Eq. (2) (background context: local light-cone approximation via normalized \
+        partial trace / Haar average)",
       locator := "arXiv:quant-ph/0603121v1 (14 Mar 2006, SHA-256 06a2512c), pp. 2-3, Eq. (2)" }
   ]
   theorems := [
@@ -61,14 +64,17 @@ register_result "bhv-local-evolution-truncation" where
     Cslib.Quantum.bhv_local_evolution_truncation_velocity
   ]
   review := .recorded
-  scope := "For any finite-range Hermitian LocalInteraction G q r J N_site on a finite simple \
-    graph G of maximum degree at most Δ, observable A supported on X, ball radius ℓ : ℕ, \
-    decay parameter μ ≥ 0, and real time t, proves ‖τ_t(A) - τ_t^{loc}(A)‖ ≤ \
-    ‖A‖ |X| exp(r_BHV |t| - μ ℓ), where τ_t^{loc} evolves under the restricted interaction \
-    H.restrict (graphBall G X ℓ) and r_BHV = bhvRate Δ r J N_site μ = \
-    2 J (Δ + 1)^(2 r) N_site e^{μ r} is the temporal growth rate; for μ > 0, \
-    bhv_local_evolution_truncation_velocity rewrites the exponent to μ (v_BHV |t| - ℓ) with \
-    effective light-cone velocity v_BHV = bhvVelocity Δ r J N_site μ = r_BHV / μ, decaying \
-    exponentially in ℓ. Approximates τ_t(A) directly by truncated-Hamiltonian Heisenberg \
-    evolution via Duhamel interpolation rather than by Haar-averaging / partial trace outside \
-    distance ℓ as in BravyiHastingsVerstraete2006 Eq. (2)."
+  scope := "Independent restricted-Hamiltonian graph-ball result (not claiming the normalized \
+    partial trace / Haar-average approximant endpoint of BravyiHastingsVerstraete2006 Eq. (2), \
+    which is credited as background context only). For any finite-range Hermitian \
+    LocalInteraction G q r J N_site on a finite simple graph G of maximum degree at most Δ, \
+    observable A supported on X, ball radius ℓ : ℕ, decay parameter μ ≥ 0, and real time t, \
+    proves ‖τ_t(A) - τ_t^{loc}(A)‖ ≤ ‖A‖ |X| exp(r_BHV |t| - μ ℓ), where τ_t^{loc} evolves \
+    under the restricted interaction H.restrict (graphBall G X ℓ) and \
+    r_BHV = bhvRate Δ r J N_site μ = 2 J (Δ + 1)^(2 r) N_site e^{μ r} is the temporal growth \
+    rate; for μ > 0, bhv_local_evolution_truncation_velocity rewrites the exponent to \
+    μ (v_BHV |t| - ℓ) with single-ball truncation velocity v_BHV = bhvVelocity Δ r J N_site μ = \
+    r_BHV / μ, decaying exponentially in ℓ. Approximates τ_t(A) directly by \
+    restricted-Hamiltonian Heisenberg evolution on graphBall G X ℓ via Duhamel interpolation \
+    rather than by normalized partial trace (equivalently Haar averaging) outside distance ℓ as \
+    in BravyiHastingsVerstraete2006 Eq. (2); no bridge to that approximant is claimed."

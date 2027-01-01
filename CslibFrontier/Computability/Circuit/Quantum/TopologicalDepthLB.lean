@@ -852,7 +852,9 @@ Hamiltonian `H` (`e^{-i t H}`, specializing time-dependent `H(t)` and finite cor
 `χ` in the paper) on a graph of maximum degree at most `Δ` for time `t` generates connected
 correlations between regions `X, Y` at distance `L ≥ 1` bounded by
 `2 ‖A‖ ‖B‖ (|X| + |Y|) exp(r_BHV |t| - μ ⌊(L - 1) / 2⌋)` with growth rate
-`r_BHV = bhvRate Δ r J N_site μ` (effective light-cone velocity `r_BHV / μ` for `μ > 0`). -/
+`r_BHV = bhvRate Δ r J N_site μ`. For `μ > 0`, `v = r_BHV / μ` (`bhvVelocity`) is the single-ball
+truncation velocity; because the bound uses two balls of radius `⌊(L - 1) / 2⌋`, the separation
+front advances at `2 v` up to integer rounding (matching BHV's `L - 2 v t`). -/
 theorem bhv_connectedCorr_le {n q Δ r N_site : ℕ} {J : ℝ}
     {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
     (hΔ : ∀ v, G.degree v ≤ Δ) (H : LocalInteraction G q r J N_site)
@@ -903,7 +905,9 @@ case)** ([Bravyi, Hastings, and Verstraete][BravyiHastingsVerstraete2006],
 `arXiv:quant-ph/0603121v1`, pp. 2–3): preparing a target unit state `ψ_target` up to fidelity
 `1 - ε` from a product state (`χ = 0`) under a time-independent finite-range local Hermitian
 Hamiltonian `H` (`e^{-i t H}`) requires evolution time `|t|` bounded below logarithmically in the
-support prefactor and linearly in the correlation separation `L`. -/
+support prefactor and linearly in the correlation separation `L`. For `μ > 0`, `v = bhvRate / μ`
+is the single-ball truncation velocity, so the two-ball radius `⌊(L - 1) / 2⌋` gives a separation
+front advancing at `2 v` up to integer rounding (matching BHV's `L - 2 v t`). -/
 theorem bhv_state_prep_time_lower_bound {n q Δ r N_site : ℕ} {J : ℝ}
     {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
     (hΔ : ∀ v, G.degree v ≤ Δ) (H : LocalInteraction G q r J N_site)
@@ -991,7 +995,10 @@ theorem bhv_state_prep_time_linear_lb {n q Δ r N_site : ℕ} {J : ℝ}
 state under a time-independent finite-range local Hermitian Hamiltonian `H` (`e^{-i t H}`) on
 `SimpleGraph.pathGraph n` (`n ≥ 2`) to fidelity `1 - ε` (`6 √(2 ε) < 1`) with `ghzState n` requires
 `(μ * ⌊(n - 2) / 2⌋ - log(4 / (1 - 6 √(2 ε)))) / r_BHV(2, r, J, N_site, μ) ≤ |t|` with growth rate
-`r_BHV = bhvRate 2 r J N_site μ` (effective light-cone velocity `r_BHV / μ` for `μ > 0`). -/
+`r_BHV = bhvRate 2 r J N_site μ`. For `μ > 0`, `v = r_BHV / μ` (`bhvVelocity`) is the single-ball
+truncation velocity; because the bound uses two balls of radius `⌊(n - 2) / 2⌋ = ⌊(L - 1) / 2⌋`
+around the endpoints at distance `L = n - 1`, the separation front advances at `2 v` up to integer
+rounding (matching BHV's `L - 2 v t`). -/
 theorem bhv_ghz_time_lower_bound {n r N_site : ℕ} {J : ℝ} (hn : 2 ≤ n)
     (H : LocalInteraction (SimpleGraph.pathGraph n) 2 r J N_site)
     {φ : Fin n → EuclideanSpace ℂ (Fin 2)} (hφ : ∀ i, ‖φ i‖ = 1)

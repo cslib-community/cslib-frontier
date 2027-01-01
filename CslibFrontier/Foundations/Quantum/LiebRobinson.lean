@@ -24,7 +24,9 @@ import Mathlib.Tactic.Ring
 This module formalizes continuous-time Heisenberg dynamics on finite-dimensional qudit spin
 systems over a finite simple graph `G : SimpleGraph (Fin n)` of maximum degree at most `Δ`,
 proving the exponential **Lieb-Robinson (1972) / Nachtergaele-Sims (2006)** commutator bound
-and the **Bravyi-Hastings-Verstraete (2006)** local-evolution truncation bound.
+and an independent restricted-Hamiltonian graph-ball local-evolution truncation bound (context:
+[Bravyi, Hastings, and Verstraete][BravyiHastingsVerstraete2006], Eq. (2), which instead bounds a
+normalized partial trace / Haar-average approximant).
 
 Given a finite family of Hermitian local interaction terms `H : LocalInteraction G q r J N_site`
 whose supports have graph diameter at most `r`, operator norm at most `J`, and at most `N_site`
@@ -38,13 +40,16 @@ with velocity `v_LR = r_LR / μ` (`lrVelocity`):
    observables `A` supported on `X` and `B` supported on `Y` at graph distance at least `L`,
    `‖[τ_t(A), B]‖ ≤ 2 ‖A‖ ‖B‖ |X| exp(r_LR |t| - μ L)`, and for `μ > 0` equivalently
    `2 ‖A‖ ‖B‖ |X| exp(μ (v_LR |t| - L))`.
-2. **BHV local-evolution truncation** (`bhv_local_evolution_truncation`,
+2. **Restricted-Hamiltonian local-evolution truncation** (`bhv_local_evolution_truncation`,
    `bhv_local_evolution_truncation_velocity`): restricting `H` to the closed graph ball `B(X, ℓ)`
    around `X` approximates `τ_t(A)` up to error
    `‖τ_t(A) - τ_t^{loc}(A)‖ ≤ ‖A‖ |X| exp(r_BHV |t| - μ ℓ)`, where
    `r_BHV = lrRate Δ r J N_site (μ + log(Δ + 1))` (`bhvRate`), and for `μ > 0` equivalently
-   `‖A‖ |X| exp(μ (v_BHV |t| - ℓ))` with effective light-cone velocity `v_BHV = r_BHV / μ`
-   (`bhvVelocity`), decaying exponentially in `ℓ`.
+   `‖A‖ |X| exp(μ (v_BHV |t| - ℓ))` with single-ball truncation velocity `v_BHV = r_BHV / μ`
+   (`bhvVelocity`), decaying exponentially in `ℓ`. This is an independent restricted-Hamiltonian
+   graph-ball result proved via Duhamel interpolation rather than the normalized partial trace /
+   Haar-average approximant of [Bravyi, Hastings, and Verstraete][BravyiHastingsVerstraete2006],
+   Eq. (2) (credited as context only).
 
 The differential estimates are proved directly from elementary real-analysis comparison lemmas
 (`norm_sub_le_of_norm_hasDerivAt_le`, `vector_norm_le_of_deriv_le`) without Bochner integration.
@@ -57,10 +62,10 @@ The differential estimates are proved directly from elementary real-analysis com
 * `Cslib.Quantum.LocalInteraction`: finite local Hermitian interaction on `G` with range `r`,
   strength `J`, and per-site incidence bound `N_site`, together with `.hamiltonian`, `.neg`,
   and `.restrict`.
-* `Cslib.Quantum.lrRate`, `Cslib.Quantum.bhvRate`: Lieb-Robinson and BHV exponential growth rates
-  (units of inverse time; valid for all `μ ≥ 0`).
-* `Cslib.Quantum.lrVelocity`, `Cslib.Quantum.bhvVelocity`: effective Lieb-Robinson and BHV
-  light-cone velocities `lrRate / μ` and `bhvRate / μ` for `μ > 0`.
+* `Cslib.Quantum.lrRate`, `Cslib.Quantum.bhvRate`: Lieb-Robinson and graph-ball truncation
+  exponential growth rates (units of inverse time; valid for all `μ ≥ 0`).
+* `Cslib.Quantum.lrVelocity`, `Cslib.Quantum.bhvVelocity`: effective Lieb-Robinson light-cone
+  velocity `lrRate / μ` and single-ball truncation velocity `bhvRate / μ` for `μ > 0`.
 
 ## Main results
 
@@ -73,9 +78,9 @@ The differential estimates are proved directly from elementary real-analysis com
   bounds in rate (`μ ≥ 0`) and velocity (`μ > 0`) forms
   ([Lieb and Robinson][LiebRobinson1972]; [Nachtergaele and Sims][NachtergaeleSims2006]).
 * `Cslib.Quantum.bhv_local_evolution_truncation`,
-  `Cslib.Quantum.bhv_local_evolution_truncation_velocity`: exponential local-evolution truncation
-  bounds in rate (`μ ≥ 0`) and velocity (`μ > 0`) forms
-  ([Bravyi, Hastings, and Verstraete][BravyiHastingsVerstraete2006]).
+  `Cslib.Quantum.bhv_local_evolution_truncation_velocity`: independent restricted-Hamiltonian
+  graph-ball local-evolution truncation bounds in rate (`μ ≥ 0`) and velocity (`μ > 0`) forms
+  (context: [Bravyi, Hastings, and Verstraete][BravyiHastingsVerstraete2006], Eq. (2)).
 
 ## References
 
@@ -447,8 +452,8 @@ matching the light-cone boundary `lrRate * |t| = μ * L`. -/
 @[expose] noncomputable def lrVelocity (Δ r : ℕ) (J : ℝ) (N_site : ℕ) (μ : ℝ) : ℝ :=
   lrRate Δ r J N_site μ / μ
 
-/-- BHV truncation temporal exponential growth rate `r_BHV = lrRate Δ r J N_site (μ + log(Δ + 1))`.
-For `μ > 0`, the effective truncation light-cone velocity is
+/-- Graph-ball truncation temporal exponential growth rate
+`r_BHV = lrRate Δ r J N_site (μ + log(Δ + 1))`. For `μ > 0`, the single-ball truncation velocity is
 `bhvVelocity Δ r J N_site μ = bhvRate Δ r J N_site μ / μ`. -/
 @[expose] noncomputable def bhvRate (Δ r : ℕ) (J : ℝ) (N_site : ℕ) (μ : ℝ) : ℝ :=
   lrRate Δ r J N_site (μ + Real.log (Δ + 1 : ℝ))
@@ -457,8 +462,8 @@ theorem bhvRate_nonneg (Δ r : ℕ) {J : ℝ} (hJ : 0 ≤ J) (N_site : ℕ) (μ 
     0 ≤ bhvRate Δ r J N_site μ :=
   lrRate_nonneg Δ r hJ N_site _
 
-/-- Effective BHV truncation light-cone velocity `v_BHV = bhvRate Δ r J N_site μ / μ` for `μ > 0`,
-matching the truncation light-cone boundary `bhvRate * |t| = μ * ℓ`. -/
+/-- Single-ball truncation light-cone velocity `v_BHV = bhvRate Δ r J N_site μ / μ` for `μ > 0`,
+matching the single-ball truncation boundary `bhvRate * |t| = μ * ℓ`. -/
 @[expose] noncomputable def bhvVelocity (Δ r : ℕ) (J : ℝ) (N_site : ℕ) (μ : ℝ) : ℝ :=
   bhvRate Δ r J N_site μ / μ
 
@@ -1054,13 +1059,15 @@ private theorem bhv_local_evolution_truncation_nonneg
   simp only [sub_zero, sub_self, heisenbergEvol_zero, norm_sub_rev] at hcomp
   linarith [show 0 ≤ g 0 from mul_nonneg (by positivity) (Real.exp_pos _).le]
 
-/-- **Bravyi-Hastings-Verstraete (2006) local-evolution truncation bound**
-([Bravyi, Hastings, and Verstraete][BravyiHastingsVerstraete2006]): restricting a local
-Hamiltonian `H` to the closed graph ball `graphBall G X ℓ` around the support `X` of `A`
-approximates `heisenbergEvol H.hamiltonian t A` up to
+/-- **Restricted-Hamiltonian graph-ball local-evolution truncation bound** (independent
+restricted-Hamiltonian formulation; context:
+[Bravyi, Hastings, and Verstraete][BravyiHastingsVerstraete2006], Eq. (2), which bounds a
+normalized partial trace / Haar-average approximant rather than restricted-Hamiltonian evolution):
+restricting a local Hamiltonian `H` to the closed graph ball `graphBall G X ℓ` around the support
+`X` of `A` approximates `heisenbergEvol H.hamiltonian t A` up to
 `‖τ_t(A) - τ_t^{loc}(A)‖ ≤ ‖A‖ |X| exp(r_BHV |t| - μ ℓ)` with growth rate
-`r_BHV = bhvRate Δ r J N_site μ`; for `μ > 0`, this decays exponentially in `ℓ` with effective
-light-cone velocity `r_BHV / μ` (`bhvVelocity`). -/
+`r_BHV = bhvRate Δ r J N_site μ`; for `μ > 0`, this decays exponentially in `ℓ` with single-ball
+truncation velocity `r_BHV / μ` (`bhvVelocity`). -/
 theorem bhv_local_evolution_truncation
     {G : SimpleGraph (Fin n)} [DecidableRel G.Adj] {Δ r N_site : ℕ} {J : ℝ}
     (hΔ : ∀ v, G.degree v ≤ Δ) (H : LocalInteraction G q r J N_site)
@@ -1076,9 +1083,11 @@ theorem bhv_local_evolution_truncation
       heisenbergEvol_neg_hamiltonian, neg_neg] using
       bhv_local_evolution_truncation_nonneg hΔ H.neg hA ℓ hμ (neg_nonneg.mpr ht)
 
-/-- **BHV local-evolution truncation bound (explicit light-cone velocity form)**
-([Bravyi, Hastings, and Verstraete][BravyiHastingsVerstraete2006]): for strictly positive decay
-rate `μ > 0`, rewriting the exponent of `bhv_local_evolution_truncation` in terms of the effective
+/-- **Restricted-Hamiltonian graph-ball local-evolution truncation bound (velocity form)**
+(independent restricted-Hamiltonian formulation; context:
+[Bravyi, Hastings, and Verstraete][BravyiHastingsVerstraete2006], Eq. (2), which bounds a
+normalized partial trace / Haar-average approximant): for strictly positive decay rate `μ > 0`,
+rewriting the exponent of `bhv_local_evolution_truncation` in terms of the single-ball truncation
 velocity `bhvVelocity = bhvRate / μ` yields
 `‖τ_t(A) - τ_t^{loc}(A)‖ ≤ ‖A‖ |X| exp(μ (v_BHV |t| - ℓ))`, decaying exponentially in `ℓ`. -/
 theorem bhv_local_evolution_truncation_velocity

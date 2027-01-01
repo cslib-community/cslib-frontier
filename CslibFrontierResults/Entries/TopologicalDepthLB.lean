@@ -40,11 +40,15 @@ register_result "bhv-correlation-decay-and-state-prep-time" where
     parameter μ ≥ 0, and arbitrary normalized product state piProdState φ, proves \
     connected-correlation decay \
     |C_{U(t)|φ⟩}(A, B)| ≤ 2 ‖A‖ ‖B‖ (|X| + |Y|) exp(r_BHV |t| - μ ⌊(L - 1) / 2⌋) with temporal \
-    growth rate r_BHV = bhvRate Δ r J N_site μ (effective light-cone velocity r_BHV / μ for \
-    μ > 0) (bhv_connectedCorr_le), the fidelity-tolerant preparation time lower bound \
-    (bhv_state_prep_time_lower_bound), the explicit linear-in-L regime \
-    (bhv_state_prep_time_linear_lb), and the 1D n-qubit GHZ instantiation \
-    (bhv_ghz_time_lower_bound). Specialized to time-independent finite-range graph Hamiltonians \
+    growth rate r_BHV = bhvRate Δ r J N_site μ (for μ > 0, v = r_BHV / μ = \
+    bhvVelocity Δ r J N_site μ is the single-ball truncation velocity; because the bound uses \
+    two balls of radius ⌊(L - 1) / 2⌋, the separation front advances at 2 v up to integer \
+    rounding, matching BHV's L - 2 v t) (bhv_connectedCorr_le), the fidelity-tolerant \
+    preparation time lower bound (bhv_state_prep_time_lower_bound), the explicit linear-in-L \
+    regime (bhv_state_prep_time_linear_lb), and the 1D n-qubit GHZ instantiation \
+    (bhv_ghz_time_lower_bound, with endpoint distance L = n - 1 and two balls of radius \
+    ⌊(n - 2) / 2⌋, likewise advancing at separation front speed 2 v up to integer rounding). \
+    Specialized to time-independent finite-range graph Hamiltonians \
     e^{-i t H} (rather than time-dependent nearest-neighbor Hamiltonians H(t)) and product \
     initial states (correlation length χ = 0, rather than finite correlation length χ > 0) \
     compared to the unnumbered connected-correlation bound on pp. 2-3 of \
