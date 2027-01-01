@@ -624,7 +624,7 @@ theorem exists_nat_bipFlow [Finite I] [Finite G] {A : Finset G} {B : Finset I}
     cases u <;> cases v <;>
       simp only [W, bipCap, reindexBipartiteCapacity, flowVertexEquiv, Equiv.coe_fn_mk,
         bipartiteCapacity, bigM, Nat.cast_zero] <;>
-      (try split_ifs) <;> simp only [Nat.cast_zero, Nat.cast_add, Nat.cast_sum, Nat.cast_one]
+      split_ifs <;> simp only [Nat.cast_zero, Nat.cast_add, Nat.cast_sum, Nat.cast_one]
   obtain ⟨f, X, -, hX, hval⟩ := (Network.mk W .source .sink).exists_maxFlow_eq_minCut (by simp)
   obtain ⟨hbip, -, -, hnet⟩ := isBipFlow_ofRealFlow (A := A) (B := B) (a := (a ·)) (b := (b ·))
     (E := E) (F := fun e => (f e.1 e.2 : ℝ))
