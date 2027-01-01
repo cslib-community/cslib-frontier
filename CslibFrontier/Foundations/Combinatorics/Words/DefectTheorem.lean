@@ -994,8 +994,8 @@ private theorem isUniquelyDecodable_of_isPrefixFree_reverse {α : Type u} {X : S
       ← List.reverse_flatten, ← List.reverse_flatten, hflat])
   exact List.reverse_injective (List.map_injective_iff.mpr List.reverse_injective hmap)
 
-/-- Helper: if `X ⊆ F∗` with `F.card ≤ 1`, then every two words in `X` commute. -/
-private theorem comm_of_subset_kstar_card_le_one {α : Type u} {X F : Finset (List α)}
+/-- If `X ⊆ F∗` with `F.card ≤ 1`, then every two words in `X` commute. -/
+theorem comm_of_subset_kstar_card_le_one {α : Type u} {X F : Finset (List α)}
     (hXF : (X : Set (List α)) ⊆ KStar.kstar (α := Language α) (F : Set (List α)))
     (hcard : F.card ≤ 1) {u v : List α} (hu : u ∈ X) (hv : v ∈ X) : u ++ v = v ++ u := by
   rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hcard with h0 | h1
