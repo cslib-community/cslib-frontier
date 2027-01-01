@@ -198,10 +198,12 @@ theorem capacitatedBipartiteNetwork_cutCapacity_eq [DecidableEq L] [DecidableEq 
         (∑ u : L, ∑ v : R,
           if .left u ∈ S ∧ .right v ∉ S ∧ G (u, v) = true then 1 else 0) +
         (∑ v : R, if .right v ∈ S then capR v else 0) := by
+  have hs : BipartiteVertex.source ∈ S := hS.1
+  have ht : BipartiteVertex.sink ∉ S := hS.2
   change Cslib.WeightedCut.cutWeight
     (bipartiteCapacity capL (fun u v => if G (u, v) then 1 else 0) capR) S = _
   rw [Cslib.WeightedCut.cutWeight_eq_sum_ite, sum_bipartiteVertex]
-  simp only [sum_bipartiteVertex, bipartiteCapacity, hS.1, hS.2, true_and, false_and,
+  simp only [sum_bipartiteVertex, bipartiteCapacity, hs, ht, true_and, false_and,
     not_false_eq_true, and_true, ite_self, Finset.sum_const_zero, add_zero, zero_add,
     ← ite_and, and_assoc]
 
@@ -292,7 +294,7 @@ theorem exists_capacitated_subgraph_iff {L R : Type*} [Fintype L] [DecidableEq L
     have h01 (u : L) (v : R₀) :
         (if 0 < f (.left u) (.right v) then 1 else 0) = f (.left u) (.right v) := by
       have hcap := f.le_cap (.left u) (.right v)
-      simp only [N, capacitatedBipartiteNetwork] at hcap
+      simp only [N, capacitatedBipartiteNetwork, bipartiteCapacity] at hcap
       split_ifs at hcap ⊢ <;> omega
     let M₀ : Finset (L × R₀) :=
       Finset.univ.filter fun p : L × R₀ => 0 < f (.left p.1) (.right p.2)
@@ -303,7 +305,7 @@ theorem exists_capacitated_subgraph_iff {L R : Type*} [Fintype L] [DecidableEq L
       rcases Finset.mem_image.mp hq with ⟨⟨u, v⟩, hp, rfl⟩
       have hpos : 0 < f (.left u) (.right v) := (Finset.mem_filter.mp hp).2
       have hcap := f.le_cap (.left u) (.right v)
-      simp only [N, capacitatedBipartiteNetwork, G₀] at hcap
+      simp only [N, capacitatedBipartiteNetwork, bipartiteCapacity, G₀] at hcap
       split_ifs at hcap with h
       · exact of_decide_eq_true h
       · omega
