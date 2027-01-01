@@ -385,21 +385,21 @@ private example :
             (ucTypedPushGame coinRelayTP.toProtocol (dummyAdversary 2 _ _) (fun _ _ => 25))
             (ucTypedPushGame (fsyncSig 2 0 1 ℕ).toProtocol Sim fuelI)
             (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 4 : ℝ≥0)) :=
-  ⟨by rw [coinRelayTP_acceptProb]; norm_num,
-   by rw [coinRelayTP_acceptProb]; norm_num,
+  ⟨by norm_num [coinRelayTP_acceptProb],
+   by norm_num [coinRelayTP_acceptProb],
    fun Sim fuelI =>
      ⟨not_plainSyncSig_typedPush_indistinguishableWithin_of_lt 0 1 coinRelayTP (recv := 1)
         (by decide)
         (fun _ => [.partyInput 0 (.sendRound 0 {{ msg := 1, signers := [0] }}), .relay 0 1])
         (fun _ => 1) Sim (C := ∅) (Finset.notMem_empty 0) (Finset.notMem_empty 1)
         (κ := 0) (r := ()) (z := []) trivial (by decide)
-        (by rw [coinRelayTP_acceptProb]; norm_num),
+        (by norm_num [coinRelayTP_acceptProb]),
       not_plainSyncSig_mitm_typedPush_indistinguishableWithin_of_lt 0 1 coinRelayTP (recv := 1)
         (by decide)
         (fun _ => [.partyInput 0 (.sendRound 0 {{ msg := 1, signers := [0] }}), .relay 0 1])
         (fun _ => 0) (fun _ => 1) Sim (C := ∅) (Finset.notMem_empty 0) (Finset.notMem_empty 1)
         (κ := 0) (r := ()) (z := []) (by decide) trivial (by decide)
-        (by rw [coinRelayTP_acceptProb]; norm_num)⟩⟩
+        (by norm_num [coinRelayTP_acceptProb])⟩⟩
 
 -- Closed asymptotic `ucTypedPushGame` impossibility witness exercising
 -- `not_plainSyncSig_typedPush_negligible`.
@@ -422,7 +422,9 @@ private example
   not_plainSyncSig_typedPush_negligible 0 1 coinRelayTP (recv := 1) (by decide)
     (fun _ => [.partyInput 0 (.sendRound 0 {{ msg := 1, signers := [0] }}), .relay 0 1])
     (fun _ => 1) 0 1 2
-    (fun _ _ _ => by rw [Polynomial.eval_zero]; exact OracleComp.IsCostBounded.pure _ 0)
+    (fun _ _ _ => by
+      rw [Polynomial.eval_zero]
+      exact OracleComp.IsCostBounded.pure _ 0)
     (fun _ _ _ x s => by
       rw [Polynomial.eval_one]
       cases x <;> dsimp [coinRelayTP]
@@ -432,7 +434,9 @@ private example
       rw [Polynomial.eval_one]
       exact (ProbComp.isQueryBounded_uniform Bool).bind fun _ =>
         OracleComp.IsCostBounded.pure _ 0)
-    (fun _ _ _ _ _ _ => by rw [Polynomial.eval_one]; exact OracleComp.IsCostBounded.pure _ 1)
+    (fun _ _ _ _ _ _ => by
+      rw [Polynomial.eval_one]
+      exact OracleComp.IsCostBounded.pure _ 1)
     (fun _ => by simp) (fun _ _ => 21) fuelI (z := [])
     (Filter.Eventually.of_forall fun _ => by decide)
     (fun hneg => by

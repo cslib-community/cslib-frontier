@@ -668,13 +668,17 @@ private example :
     (fun κ => [.partyInput 0 (.sendRound 0 {{ msg := κ, signers := [0] }}),
       .relay 0 1, .relay 1 2])
     (fun κ => κ) (0 : Polynomial ℕ) (0 : Polynomial ℕ) (3 : Polynomial ℕ)
-    (fun _ _ _ => by rw [Polynomial.eval_zero]; exact OracleComp.IsCostBounded.pure _ 0)
+    (fun _ _ _ => by
+      rw [Polynomial.eval_zero]
+      exact OracleComp.IsCostBounded.pure _ 0)
     (fun _ _ _ x _ => by
       rw [Polynomial.eval_zero]
       cases x <;> dsimp [plainRelayProtocol] <;>
         first | (split_ifs <;> exact OracleComp.IsCostBounded.pure _ 0) |
           (cases ‹Option _› <;> exact OracleComp.IsCostBounded.pure _ 0))
-    (fun _ _ _ _ _ => by rw [Polynomial.eval_zero]; exact OracleComp.IsCostBounded.pure _ 0)
+    (fun _ _ _ _ _ => by
+      rw [Polynomial.eval_zero]
+      exact OracleComp.IsCostBounded.pure _ 0)
     (fun _ _ _ _ _ _ => by
       rw [Polynomial.eval_zero]
       dsimp [plainRelayProtocol]
@@ -716,8 +720,8 @@ private example :
             (fun _ => [.partyInput 0 (.sendRound 0 {{ msg := 1, signers := [0] }}),
               .partyInput 1 (.sendRound 0 ∅), .relay 0 1])
             (fun _ => 0) (fun _ => 1)) 0 [] = (1 / 2 : ℝ≥0) :=
-  ⟨by rw [halfBroadcastProtocol_acceptProb]; norm_num,
-   by rw [halfBroadcastProtocol_acceptProb]; norm_num,
+  ⟨by norm_num [halfBroadcastProtocol_acceptProb],
+   by norm_num [halfBroadcastProtocol_acceptProb],
    not_emulatesDummyWithin_fsyncSig (sender := 0) 1 halfBroadcastProtocol (recv := 1) (by decide)
      [.partyInput 0 (.sendRound 0 {{ msg := 1, signers := [0] }}),
        .partyInput 1 (.sendRound 0 ∅), .relay 0 1] 1
@@ -731,7 +735,7 @@ private example :
        OracleComp.IsCostBounded.pure _ 0)
      (fun _ _ _ _ _ => OracleComp.IsCostBounded.pure _ 1)
      (by simp)
-     (by rw [halfBroadcastProtocol_acceptProb]; norm_num),
+     (by norm_num [halfBroadcastProtocol_acceptProb]),
    fun Sim => by
      rw [advantage_mitmSyncSigEnv_eq_acceptProb 0 1 halfBroadcastProtocol (by decide) _ _ _ Sim
        (Finset.notMem_empty 0) (Finset.notMem_empty 1) 0 [] (by decide),
@@ -756,7 +760,9 @@ private example :
     (fun κ => [.relay 0 1, .relay 1 0, .relay 1 1,
       .partyInput 0 (.sendRound 0 {{ msg := κ, signers := [0] }}), .relay 0 1])
     (fun κ => κ) (0 : Polynomial ℕ) (1 : Polynomial ℕ) (5 : Polynomial ℕ)
-    (fun _ _ _ => by rw [Polynomial.eval_zero]; exact OracleComp.IsCostBounded.pure _ 0)
+    (fun _ _ _ => by
+      rw [Polynomial.eval_zero]
+      exact OracleComp.IsCostBounded.pure _ 0)
     (fun _ _ _ x s => by
       rw [Polynomial.eval_one]
       cases x <;> dsimp [handshakeSelfRelayProtocol]

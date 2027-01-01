@@ -486,12 +486,16 @@ private theorem totalQB_runForgeSched_relay {n : ℕ} {M S Msg : Type}
       (2 * rest.length * (tStep + 1))) :
     OracleComp.IsQueryBounded (runForgeSched P κ recv (.relay src dst :: rest) localSt)
       (2 * (rest.length + 1) * (tStep + 1)) := by
+  have hstep : 2 * (rest.length + 1) * (tStep + 1) =
+      2 * rest.length * (tStep + 1) + 2 * (tStep + 1) := by
+    simp only [Nat.mul_add, Nat.add_mul]
+    omega
   dsimp only [runForgeSched]
   by_cases hsrc : src = recv
   · simp only [hsrc, ↓reduceIte]
     refine ((totalQB_queryAdv (.inr (.step recv dst))).bind
       (m := tStep + 1 + 2 * rest.length * (tStep + 1)) fun r => ?_).mono
-      (by simp only [Nat.mul_add, Nat.add_mul]; omega)
+      (by omega)
     rcases r with _ | (_ | m)
     · exact (ih localSt).mono (by omega)
     · exact (ih localSt).mono (by omega)
@@ -507,12 +511,12 @@ private theorem totalQB_runForgeSched_relay {n : ℕ} {M S Msg : Type}
             ih (localSt.set dst (some sDst'))).mono (by omega)
   · simp only [hsrc, ↓reduceIte]
     cases h : localSt[src] with
-    | none => exact (ih localSt).mono (by simp only [Nat.mul_add, Nat.add_mul]; omega)
+    | none => exact (ih localSt).mono (by omega)
     | some sSrc =>
       have hs := Machine.isQueryBounded_sample (I := SyncSigExecSpec n M Msg)
         (hSend src hsrc dst sSrc)
       refine (hs.bind (m := tStep + 1 + 2 * rest.length * (tStep + 1)) fun ⟨m?, sSrc'⟩ => ?_).mono
-        (by simp only [Nat.mul_add, Nat.add_mul]; omega)
+        (by omega)
       cases m? with
       | none => exact (ih (localSt.set src (some sSrc'))).mono (by omega)
       | some m =>
@@ -542,17 +546,21 @@ private theorem totalQB_runForgeSched {n : ℕ} {M S Msg : Type}
     cases step with
     | partyInput i x =>
       dsimp only [runForgeSched, List.length_cons]
+      have hstep : 2 * (rest.length + 1) * (tStep + 1) =
+          2 * rest.length * (tStep + 1) + 2 * (tStep + 1) := by
+        simp only [Nat.mul_add, Nat.add_mul]
+        omega
       by_cases hi : i = recv
       · simp only [hi, ↓reduceIte]
         exact ((totalQB_queryParty recv x).bind fun _ => ih localSt).mono
-          (by simp only [Nat.mul_add, Nat.add_mul]; omega)
+          (by omega)
       · simp only [hi, ↓reduceIte]
         cases h : localSt[i] with
-        | none => exact (ih localSt).mono (by simp only [Nat.mul_add, Nat.add_mul]; omega)
+        | none => exact (ih localSt).mono (by omega)
         | some s =>
           exact ((Machine.isQueryBounded_sample (hIn i hi x s)).bind fun p =>
             ih (localSt.set i (some p.2))).mono
-              (by simp only [Nat.mul_add, Nat.add_mul]; omega)
+              (by omega)
     | relay src dst =>
       exact totalQB_runForgeSched_relay P κ recv src dst hSend hRecv rest localSt ih
 
