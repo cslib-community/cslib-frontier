@@ -43,6 +43,30 @@ derivative and sin-substitution identities for bivariate correlated standard Gau
 (Plackett 1954), Gaussian HGR maximal correlation and positive-correlation SDP domination, and
 Raghavendra--Tan (SODA 2012, arXiv:1110.1064v1, Appendix A, Lemmas A.1, A.4, A.5 and Lemma 5.4).
 
+## Main definitions
+
+In `namespace Cslib.ForMathlib.ProbabilityTheory`:
+
+* `quadrantCutProb`: threshold cut probability parameterized by marginal probabilities `p₁, p₂` and
+  correlation `ρ`.
+* `thresholdCutProb`: threshold cut probability parameterized by thresholds `t₁, t₂` and
+  correlation `ρ`.
+* `plackettIntegrand`: nonsingular sin-substitution integrand for Plackett's bivariate Gaussian
+  quadrant identity.
+
+## Main results
+
+* `continuousOn_measureReal_correlatedGaussian_setOf_le_and_le`,
+  `hasDerivAt_measureReal_correlatedGaussian_setOf_le_and_le_rho`,
+  `measureReal_correlatedGaussian_sin_setOf_le_and_le`: continuity, Plackett's derivative identity,
+  and sin-substitution integral for bivariate correlated Gaussian quadrants.
+* `abs_cov_correlatedGaussian_le`, `abs_gaussianQuadrant_sub_mul_le`,
+  `quadrantCutProb_ge_sdp_of_nonneg`: 1D Gaussian HGR maximal correlation and positive-correlation
+  SDP domination.
+* `millsRatio_le_komatsu`, `one_sub_cdf_le_komatsu`, `thresholdCutProb_self_le_arccos`,
+  `quadrantCutProb_self_le_sqrt_two_mul_sqrt`, `quadrantCutProb_le_of_bias_corr`: Raghavendra--Tan
+  Appendix A bounds (Lemmas A.1, A.4, A.5 and Lemma 5.4).
+
 ## Attribution
 
 Clean-room formalization building read-only on merged `CslibFrontier` Gaussian foundation modules
@@ -617,18 +641,17 @@ theorem millsRatio_le_komatsu {t : ℝ} (ht : 0 ≤ t) :
   linarith [sub_nonneg.1 hnonneg,
     show 2 / (t + √(t ^ 2 + c)) * φ t = 2 * φ t / (t + √(t ^ 2 + c)) by ring]
 
-private theorem two_mul_inv_sqrt_two_pi : 2 * (√(2 * π))⁻¹ = √(2 / π) := by
-  rw [← div_eq_mul_inv, div_eq_iff (sqrt_pos.2 two_pi_pos).ne', ← sqrt_mul (by positivity),
-    show 2 / π * (2 * π) = 2 ^ 2 by field_simp [pi_ne_zero], sqrt_sq (by norm_num)]
-
 /-- **Komatsu's Gaussian tail bound** (Raghavendra--Tan 2012, Lemma A.1). -/
 theorem one_sub_cdf_le_komatsu {t : ℝ} (ht : 0 ≤ t) :
     1 - Φ t ≤ √(2 / π) * exp (-t ^ 2 / 2) / (t + √(t ^ 2 + 8 / π)) := by
   refine ((div_le_iff₀ (gaussianPDFReal_pos 0 1 t one_ne_zero)).1
     (millsRatio_le_komatsu ht)).trans_eq ?_
   rw [gaussianPDFReal_def]
-  simp only [sub_zero, NNReal.coe_one, mul_one, neg_div, ← two_mul_inv_sqrt_two_pi]
-  ring
+  simp only [sub_zero, NNReal.coe_one, mul_one, neg_div]
+  rw [Real.sqrt_div' 2 pi_pos.le, Real.sqrt_mul zero_le_two]
+  have hden : 0 < t + √(t ^ 2 + 8 / π) := by positivity
+  field_simp [hden.ne']
+  nlinarith [sq_sqrt zero_le_two]
 
 private theorem exp_neg_sq_le_one_sub_bias_sq (t : ℝ) :
     exp (-t ^ 2) ≤ 1 - (2 * Φ t - 1) ^ 2 := by

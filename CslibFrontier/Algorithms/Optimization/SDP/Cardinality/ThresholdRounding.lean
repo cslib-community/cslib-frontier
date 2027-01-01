@@ -10,19 +10,20 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Optimization.SDP.BasicCSP
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut
-public import CslibFrontier.Foundations.Probability.Gaussian.Correlated
 public import CslibFrontier.Foundations.Probability.Gaussian.Quantile
 public import CslibFrontier.Foundations.Probability.Gaussian.ThresholdCut
 public import CslibFrontier.Probability.MutualInformation
 public import CslibFrontier.Probability.MutualInformation.Measure
+public import Mathlib.Probability.Distributions.Gaussian.Multivariate
 public import Mathlib.Probability.Moments.Variance
+import CslibFrontier.Foundations.Probability.BinaryEntropy
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
-import CslibFrontier.Probability.Divergence
+import CslibFrontier.Probability.Entropy.Fano
 import CslibFrontier.Probability.MutualInformation.DataProcessing
+import CslibFrontier.Probability.MutualInformation.Extended
 import CslibFrontier.Probability.MutualInformation.Gaussian
 import CslibFrontier.Probability.PMF.ToMeasure
 import CslibFrontier.Probability.Pinsker
-import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Convex.SpecificFunctions.Pow
@@ -56,11 +57,12 @@ Formalizes Raghavendra and Tan (SODA 2012, arXiv:1110.1064v1, Section 5):
 ## Attribution
 
 Clean-room formalization building on merged Apache-2.0 `CslibFrontier` modules by Vincent Liew
-(`Quantile`, `Correlated`), Samuel Schlesinger (`BasicCSP`, `ThresholdCut`, `WeightedCut`,
-`Multivariate`, `Divergence`, `Entropy`, `MutualInformation`, `MutualInformation.DataProcessing`,
-`MutualInformation.Gaussian`, `Pinsker`, `PMF.ToMeasure`, `Product`, `FinsetCard`), Renfei Zhou
-(`WeightedCut`), Brandon Weeks (`Divergence`, `MutualInformation.Measure`), and Christian
-Reitwiessner (`MutualInformation.DataProcessing`, `PMF.ToMeasure`).
+(`Quantile`, `Correlated`), Samuel Schlesinger (`BasicCSP`, `BinaryEntropy`, `ThresholdCut`,
+`WeightedCut`, `Multivariate`, `Entropy`, `Entropy.Fano`, `MutualInformation`,
+`MutualInformation.DataProcessing`, `MutualInformation.Gaussian`, `Pinsker`, `PMF.ToMeasure`,
+`FinsetCard`), Renfei Zhou (`WeightedCut`), Brandon Weeks (`MutualInformation.Extended`,
+`MutualInformation.Measure`), and Christian Reitwiessner (`MutualInformation.DataProcessing`,
+`PMF.ToMeasure`).
 
 ## References
 
@@ -390,33 +392,6 @@ end Algorithm53
 
 section Lemma55
 
-private theorem log_two_mul_entropy_bool_le (p : PMF Bool) :
-    Real.log 2 * Cslib.Probability.PMF.entropy p ≤
-      4 * √((p true).toReal * (1 - (p true).toReal)) := by
-  have hfa : (p false).toReal = 1 - (p true).toReal := by
-    rw [← Cslib.Probability.PMF.measureReal_toMeasure_singleton,
-      show ({false} : Set Bool) = {true}ᶜ by ext b; cases b <;> simp,
-      probReal_compl_eq_one_sub (measurableSet_singleton true),
-      Cslib.Probability.PMF.measureReal_toMeasure_singleton]
-  have hterm {x : ℝ} (hx0 : 0 ≤ x) (hx1 : x ≤ 1) : -x * Real.log x ≤ 2 * √(x * (1 - x)) := by
-    rcases hx0.eq_or_lt with rfl | hxpos
-    · simp
-    have hlog := Real.log_le_sub_one_of_pos (inv_pos.2 (sqrt_pos.2 hxpos))
-    rw [Real.log_inv, Real.log_sqrt hx0] at hlog
-    have hmul := mul_le_mul_of_nonneg_left hlog (by positivity : 0 ≤ 2 * x)
-    have hinv : x * (√x)⁻¹ = √x := by
-      rw [← div_eq_mul_inv, div_eq_iff (sqrt_pos.2 hxpos).ne', mul_self_sqrt hx0]
-    nlinarith [hmul, hinv, sq_sqrt hx0, sq_sqrt (mul_nonneg hx0 (sub_nonneg.2 hx1)), sqrt_nonneg x,
-      sqrt_nonneg (x * (1 - x)),
-      mul_nonneg hx0 (show 0 ≤ √x - x by nlinarith [sq_sqrt hx0, sqrt_nonneg x])]
-  rw [Cslib.Probability.PMF.entropy_eq_sum, mul_div_cancel₀ _ (Real.log_pos one_lt_two).ne',
-    Fintype.sum_bool, hfa, Real.negMulLog, Real.negMulLog]
-  have hb := hterm (show 0 ≤ 1 - (p true).toReal by linarith [ENNReal.toReal_nonneg (a := p false)])
-    (by linarith [ENNReal.toReal_nonneg (a := p true)])
-  rw [show (1 - (p true).toReal) * (1 - (1 - (p true).toReal)) =
-    (p true).toReal * (1 - (p true).toReal) by ring] at hb
-  linarith [hterm ENNReal.toReal_nonneg (by linarith [ENNReal.toReal_nonneg (a := p false)]), hb]
-
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
   [MeasurableSpace E]
 
@@ -461,32 +436,17 @@ noncomputable def jointRoundPMF (I u v : E) : PMF (Bool × Bool) :=
     (jointRoundPMF I u v).toMeasure = jointRoundLaw I u v :=
   Measure.ext_of_singleton fun b => by
     rw [Cslib.Probability.PMF.toMeasure_singleton, jointRoundPMF_apply]
-private theorem measureMutualInfo_eq_ofReal_log_two_mul_pmf (P : PMF (Bool × Bool)) :
-    measureMutualInfo P.toMeasure =
-      ENNReal.ofReal (Real.log 2 * Cslib.Probability.PMF.mutualInfo P) := by
-  have hmi : Cslib.Probability.PMF.mutualInfo P =
-      Cslib.Probability.PMF.entropy (P.map Prod.fst) +
-        Cslib.Probability.PMF.entropy (P.map Prod.snd) - Cslib.Probability.PMF.entropy P := by
-    have hid : P.map (fun ab : Bool × Bool => (ab.1, ab.2)) = P := PMF.map_id P
-    simpa only [hid] using Cslib.Probability.PMF.mutualInfo_map P Prod.fst Prod.snd
-  have hne : klDiv P.toMeasure
-      ((P.map Prod.fst).toMeasure.prod (P.map Prod.snd).toMeasure) ≠ ⊤ := by
-    rw [← Cslib.Probability.PMF.toMeasure_bind_pair]
-    exact Cslib.Probability.PMF.klDiv_toMeasure_ne_top_iff.2
-      (Cslib.Probability.PMF.support_subset_bind_map_prodMk P)
-  rw [measureMutualInfo, Measure.fst, PMF.toMeasure_map _ _ measurable_fst,
-    Measure.snd, PMF.toMeasure_map _ _ measurable_snd, ← ENNReal.ofReal_toReal hne]
-  congr 1
-  rw [hmi, Cslib.Probability.PMF.entropy_map_fst_add_entropy_map_snd_sub_entropy P,
-    mul_div_cancel₀ _ (Real.log_pos one_lt_two).ne']
 private theorem measureMutualInfo_jointRoundLaw_le_two_mul_norm {I u v : E} (hI : ‖I‖ = 1)
     (hu : ‖u‖ = 1) :
     measureMutualInfo (jointRoundLaw I u v) ≤ ENNReal.ofReal (2 * ‖orthComponent I u‖) := by
-  rw [← toMeasure_jointRoundPMF, measureMutualInfo_eq_ofReal_log_two_mul_pmf]
+  rw [← toMeasure_jointRoundPMF, Cslib.Probability.PMF.measureMutualInfo_toMeasure]
   refine ENNReal.ofReal_le_ofReal ?_
-  have hle := (mul_le_mul_of_nonneg_left
+  have hle := ((mul_le_mul_of_nonneg_left
     (Cslib.Probability.PMF.mutualInfo_le_entropy_map_fst (jointRoundPMF I u v))
-    (Real.log_pos one_lt_two).le).trans (log_two_mul_entropy_bool_le _)
+    (Real.log_pos one_lt_two).le).trans_eq (by
+      rw [Cslib.Probability.PMF.entropy_bool,
+        mul_div_cancel₀ _ (Real.log_pos one_lt_two).ne'])).trans
+    (Cslib.Probability.binEntropy_le_four_mul_sqrt_mul_one_sub _)
   have hp : (((jointRoundPMF I u v).map Prod.fst) true).toReal = (⟪u, I⟫ + 1) / 2 := by
     rw [← Cslib.Probability.PMF.measureReal_toMeasure_singleton,
       ← PMF.toMeasure_map _ _ measurable_fst, toMeasure_jointRoundPMF,
@@ -589,7 +549,7 @@ theorem mutualInfo_jointRoundPMF_le {I u v : E} (hI : ‖I‖ = 1) (hu : ‖u‖
     Cslib.Probability.PMF.mutualInfo (jointRoundPMF I u v) ≤ 5 * ζ ^ ((1 : ℝ) / 3) := by
   have hζ : 0 ≤ ζ := (abs_nonneg _).trans hinner
   have h := measureMutualInfo_jointRoundLaw_le hI hu hv hinner
-  rw [← toMeasure_jointRoundPMF, measureMutualInfo_eq_ofReal_log_two_mul_pmf,
+  rw [← toMeasure_jointRoundPMF, Cslib.Probability.PMF.measureMutualInfo_toMeasure,
     ENNReal.ofReal_le_ofReal_iff (by positivity)] at h
   nlinarith [Real.log_two_gt_d9, Real.rpow_nonneg hζ ((1 : ℝ) / 3)]
 
