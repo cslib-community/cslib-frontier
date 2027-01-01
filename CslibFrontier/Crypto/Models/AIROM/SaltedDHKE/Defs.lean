@@ -28,9 +28,10 @@ with `CslibFrontier.Crypto.Models.AIROM.SaltedSlice`. The module provides:
 * A query-capturing wrapper `captureQueries` relating oracle query lists to
   `ProbOracleComp.runLog`.
 * The tight DH-hitting experiment (`saltedDhkeHitExp`, `saltedDhkeHitGame`), the `AI-ROM` CDH
-  experiment (`saltedDhkeCdhExp`, `saltedDhkeCdhGame`), the query-extraction reduction
-  `saltedDhkeToCdh`, and its oracle-free counterpart `saltedDhkeToFiniteCdh` targeting
-  `Cslib.Crypto.cdhExperiment`.
+  experiment (`saltedDhkeCdhExperiment`, `saltedDhkeCdhGame`), the query-extraction reduction
+  `saltedDhkeToCdh` (packaged as `saltedDhkeExtractCdhExperiment`), and its oracle-free counterpart
+  `saltedDhkeToFiniteCdh` targeting `Cslib.Crypto.cdhExperiment` (packaged as
+  `saltedDhkeFiniteCdhExperiment`).
 * Query-bound and `PMF`-level unfolding lemmas for all experiments.
 -/
 
@@ -233,7 +234,7 @@ variable {Salt G R : Type}
   return decide ((a, (x • g, y • g), (x * y) • g) ∈ z.2)
 
 /-- Oracle-aided CDH experiment on a salted transcript `(a, x * g, y * g)`. -/
-@[expose] public noncomputable def saltedDhkeCdhExp
+@[expose] public noncomputable def saltedDhkeCdhExperiment
     (C : (Salt × G × G) → ProbOracleComp (fun _ : SaltedDhkeDomain Salt G => R) G) :
     ProbOracleComp (fun _ : SaltedDhkeDomain Salt G => R) Bool := do
   let a ← ProbOracleComp.sample ($ᵗ Salt)
@@ -273,7 +274,7 @@ variable {Salt G R : Type}
 /-- `AI-ROM` CDH game on salted Diffie-Hellman transcripts. -/
 @[expose] public noncomputable def saltedDhkeCdhGame
     (A : AIROMAdversary (SaltedDhkeDomain Salt G) R S (Salt × G × G) G) : Game :=
-  airomGame (saltedDhkeCdhExp q g) A
+  airomGame (saltedDhkeCdhExperiment q g) A
 
 end Games
 
@@ -293,7 +294,8 @@ chosen query index (or `0` when `T = 0`). -/
     let k ← ProbOracleComp.sample ($ᵗ R)
     let z ← captureQueries (B ((a, u, v), k))
     let i ← ProbOracleComp.sample ($ᵗ Fin (T' + 1))
-    return (z.2.getD i.val (a, (u, v), 0)).2.2
+    match z.2.getD i.val (a, (u, v), 0) with
+    | (_, _, w) => return w
 
 /-- Oracle-free CDH adversary targeting `Cslib.Crypto.cdhExperiment`, obtained by fixing the oracle
 table `H`, salt `a`, and session key `k` inside `saltedDhkeToCdh`. -/
@@ -307,7 +309,29 @@ table `H`, salt `a`, and session key `k` inside `saltedDhkeToCdh`. -/
   | T' + 1 => fun u v => do
     let z ← (captureQueries (B ((a, u, v), k))).run fun pt => pure (H pt)
     let i ← $ᵗ Fin (T' + 1)
-    return (z.2.getD i.val (a, (u, v), 0)).2.2
+    match z.2.getD i.val (a, (u, v), 0) with
+    | (_, _, w) => return w
+
+/-- Query-extraction CDH experiment running `saltedDhkeCdhExperiment q g` on
+`saltedDhkeToCdh T B`. -/
+@[expose] public noncomputable def saltedDhkeExtractCdhExperiment {Salt G R : Type}
+    [Fintype Salt] [Nonempty Salt] [AddCommGroup G] [DecidableEq G] [Fintype R] [Nonempty R]
+    (q : ℕ) [NeZero q] [Module (ZMod q) G] (g : G) (T : ℕ)
+    (B : SaltedDhkeChallenge Salt G R →
+      ProbOracleComp (fun _ : SaltedDhkeDomain Salt G => R) Bool) :
+    ProbOracleComp (fun _ : SaltedDhkeDomain Salt G => R) Bool :=
+  saltedDhkeCdhExperiment q g (saltedDhkeToCdh T B)
+
+/-- Oracle-free CDH game evaluating `Cslib.Crypto.cdhExperiment q g` on
+`saltedDhkeToFiniteCdh T B H a k`; its `Game.succProbability` equals
+`Cslib.Crypto.cdhAdvantage q g (saltedDhkeToFiniteCdh T B H a k)` definitionally. -/
+@[expose] public noncomputable def saltedDhkeFiniteCdhExperiment {Salt G R : Type}
+    [AddCommGroup G] [DecidableEq G]
+    (q : ℕ) [NeZero q] [Module (ZMod q) G] (g : G) (T : ℕ)
+    (B : SaltedDhkeChallenge Salt G R →
+      ProbOracleComp (fun _ : SaltedDhkeDomain Salt G => R) Bool)
+    (H : SaltedDhkeDomain Salt G → R) (a : Salt) (k : R) : Game :=
+  ProbComp.eval (cdhExperiment q g (saltedDhkeToFiniteCdh T B H a k))
 
 /-! ### Query Bounds -/
 
@@ -357,12 +381,12 @@ public theorem isQueryBounded_saltedDhkeHitExp [DecidableEq Salt] [DecidableEq G
         (IsQueryBounded.sample ($ᵗ R)).bind fun k =>
           (isQueryBounded_captureQueries (hB ((a, x • g, y • g), k))).bind fun _ => .pure _ 0
 
-/-- `saltedDhkeCdhExp` makes at most `T` oracle queries when `C` makes at most `T`. -/
-public theorem isQueryBounded_saltedDhkeCdhExp [DecidableEq G]
+/-- `saltedDhkeCdhExperiment` makes at most `T` oracle queries when `C` makes at most `T`. -/
+public theorem isQueryBounded_saltedDhkeCdhExperiment [DecidableEq G]
     {C : (Salt × G × G) → ProbOracleComp (fun _ : SaltedDhkeDomain Salt G => R) G}
     (hC : ∀ c, (C c).IsQueryBounded T) :
-    (saltedDhkeCdhExp q g C).IsQueryBounded T := by
-  unfold saltedDhkeCdhExp
+    (saltedDhkeCdhExperiment q g C).IsQueryBounded T := by
+  unfold saltedDhkeCdhExperiment
   simpa using (IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
     (IsQueryBounded.sample ($ᵗ ZMod q)).bind fun x =>
       (IsQueryBounded.sample ($ᵗ ZMod q)).bind fun y =>
@@ -437,31 +461,32 @@ public theorem eval_saltedDhkeHitExp_run [DecidableEq Salt] [DecidableEq G]
   simp only [saltedDhkeHitExp, run_bind, run_sample, run_pure,
     ProbComp.eval_bind, ProbComp.eval_uniform]
 
-/-- `PMF` evaluation of `saltedDhkeCdhExp` against a fixed oracle `H`. -/
-public theorem eval_saltedDhkeCdhExp_run [DecidableEq G]
+/-- `PMF` evaluation of `saltedDhkeCdhExperiment` against a fixed oracle `H`. -/
+public theorem eval_saltedDhkeCdhExperiment_run [DecidableEq G]
     (H : SaltedDhkeDomain Salt G → R)
     (C : (Salt × G × G) → ProbOracleComp (fun _ : SaltedDhkeDomain Salt G => R) G) :
-    ProbComp.eval ((saltedDhkeCdhExp q g C).run fun x => pure (H x)) =
+    ProbComp.eval ((saltedDhkeCdhExperiment q g C).run fun x => pure (H x)) =
       (PMF.uniformOfFintype Salt).bind fun a =>
         (PMF.uniformOfFintype (ZMod q)).bind fun x =>
           (PMF.uniformOfFintype (ZMod q)).bind fun y =>
             ProbComp.eval ((C (a, x • g, y • g)).run (fun pt => pure (H pt)) >>= fun z =>
               pure (decide (z = (x * y) • g))) := by
-  simp only [saltedDhkeCdhExp, run_bind, run_sample, run_pure,
+  simp only [saltedDhkeCdhExperiment, run_bind, run_sample, run_pure,
     ProbComp.eval_bind, ProbComp.eval_uniform]
 
-/-- Running `saltedDhkeCdhExp` on `saltedDhkeToCdh T B` against a fixed oracle `H` equals the
-average of `Cslib.Crypto.cdhExperiment` over `a` and `k` on `saltedDhkeToFiniteCdh T B H a k`. -/
-public theorem eval_saltedDhkeCdhExp_toCdh_eq_finite [DecidableEq G]
+/-- Running `saltedDhkeCdhExperiment` on `saltedDhkeToCdh T B` against a fixed oracle `H` equals
+the average of `Cslib.Crypto.cdhExperiment` over `a` and `k` on
+`saltedDhkeToFiniteCdh T B H a k`. -/
+public theorem eval_saltedDhkeCdhExperiment_toCdh_eq_finite [DecidableEq G]
     [Fintype R] [Nonempty R] (T : ℕ)
     (H : SaltedDhkeDomain Salt G → R)
     (B : SaltedDhkeChallenge Salt G R →
       ProbOracleComp (fun _ : SaltedDhkeDomain Salt G => R) Bool) :
-    ProbComp.eval ((saltedDhkeCdhExp q g (saltedDhkeToCdh T B)).run fun x => pure (H x)) =
+    ProbComp.eval ((saltedDhkeCdhExperiment q g (saltedDhkeToCdh T B)).run fun x => pure (H x)) =
       (PMF.uniformOfFintype Salt).bind fun a =>
         (PMF.uniformOfFintype R).bind fun k =>
           ProbComp.eval (cdhExperiment q g (saltedDhkeToFiniteCdh T B H a k)) := by
-  rw [eval_saltedDhkeCdhExp_run]
+  rw [eval_saltedDhkeCdhExperiment_run]
   refine congrArg (PMF.bind _) (funext fun a => ?_)
   cases T with
   | zero =>

@@ -79,7 +79,8 @@ public noncomputable def unsaltedDhkeTableAdversary {G R : Type}
   preprocess H := unsaltedDhkeEmb hS (unsaltedDhkeTable q g H)
   online σ c :=
     let table := Function.invFun (unsaltedDhkeEmb hS) σ
-    pure (decide (c.2 = table (c.1.2.1, c.1.2.2)))
+    match c with
+    | ((_, u, v), k) => pure (decide (k = table (u, v)))
 
 /-- `unsaltedDhkeTableAdversary` makes zero online random-oracle queries. -/
 public theorem isQueryBounded_unsaltedDhkeTableAdversary {G R : Type}

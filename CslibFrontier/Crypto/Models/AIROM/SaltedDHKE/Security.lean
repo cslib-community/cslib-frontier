@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedDHKE.Defs
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Languages.Probabilistic.Oracle.Latch
+import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.Negligible
@@ -29,8 +30,9 @@ When `c |-> c * g` is injective on `ZMod q`, each fixed point in a `P`-bit-fixin
 matches at most one triple `(a, x, y) in Salt x ZMod q x ZMod q`, giving the bad-tuple term
 `P / (|Salt| * q ^ 2)`. On remaining triples, resampling `(a, (x * g, y * g), (x * y) * g)`
 preserves `O.toPMF`, and `ProbOracleComp.identicalUntilBad_latchHandler` bounds the distinguishing
-gap by `saltedDhkeHitExp`, or by `T` times `saltedDhkeCdhExp` / averaged
-`Cslib.Crypto.cdhAdvantage`.
+gap by `saltedDhkeHitExp`, or by `T` times `saltedDhkeExtractCdhExperiment` (running
+`saltedDhkeCdhExperiment` on `saltedDhkeToCdh`) / averaged `saltedDhkeFiniteCdhExperiment`
+(definitionally `Cslib.Crypto.cdhAdvantage` on `saltedDhkeToFiniteCdh`).
 
 ## Main results
 
@@ -174,18 +176,10 @@ public theorem bfrom_saltedDhke_le_hit (hg : Function.Injective fun c : ZMod q =
     ENNReal.toReal_pow, ENNReal.toReal_natCast] using
     ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨hdiv, PMF.apply_ne_top _ _⟩) henn
 
-private theorem pmf_bind_le_mul {α β : Type} (p : PMF α) (f g : α → PMF β) (c : ℝ≥0∞) (b : β)
-    (h : ∀ x ∈ p.support, f x b ≤ c * g x b) : p.bind f b ≤ c * p.bind g b := by
-  rw [PMF.bind_apply, PMF.bind_apply, ← ENNReal.tsum_mul_left]
-  refine tsum_le_tsum fun x => ?_
-  by_cases hx : x ∈ p.support
-  · rw [← mul_assoc, mul_comm c, mul_assoc]
-    exact mul_le_mul_of_nonneg_left (h x hx) zero_le
-  · simp [(PMF.apply_eq_zero_iff p x).mpr hx]
-
 omit [Fintype G] in
 /-- Query-extraction bound: the DH-hitting probability under any oracle distribution `mu` is at most
-`T` times the CDH success probability of `saltedDhkeToCdh T B`. -/
+`T` times the CDH success probability of `saltedDhkeExtractCdhExperiment q g T B` (running
+`saltedDhkeCdhExperiment q g` on `saltedDhkeToCdh T B`). -/
 public theorem saltedDhkeHit_le_mul_cdh
     (μ : PMF (SaltedDhkeDomain Salt G → R))
     (B : SaltedDhkeChallenge Salt G R →
@@ -193,20 +187,22 @@ public theorem saltedDhkeHit_le_mul_cdh
     (hB : ∀ c, (B c).IsQueryBounded T) :
     (Game.succProbability (evalAgainstOracle μ (saltedDhkeHitExp q g B)) : ℝ) ≤
       (T : ℝ) * (Game.succProbability
-        (evalAgainstOracle μ (saltedDhkeCdhExp q g (saltedDhkeToCdh T B))) : ℝ) := by
+        (evalAgainstOracle μ (saltedDhkeExtractCdhExperiment q g T B)) : ℝ) := by
   have henn : evalAgainstOracle μ (saltedDhkeHitExp q g B) true ≤
-      (T : ℝ≥0∞) * evalAgainstOracle μ (saltedDhkeCdhExp q g (saltedDhkeToCdh T B)) true := by
-    rw [evalAgainstOracle, evalAgainstOracle]
-    refine pmf_bind_le_mul μ _ _ T true fun H _ => ?_
-    rw [eval_saltedDhkeHitExp_run, eval_saltedDhkeCdhExp_run]
-    refine pmf_bind_le_mul _ _ _ T true fun a _ =>
-      pmf_bind_le_mul _ _ _ T true fun x _ =>
-      pmf_bind_le_mul _ _ _ T true fun y _ => ?_
+      (T : ℝ≥0∞) * evalAgainstOracle μ (saltedDhkeExtractCdhExperiment q g T B) true := by
+    rw [evalAgainstOracle, evalAgainstOracle, saltedDhkeExtractCdhExperiment]
+    refine Probability.PMF.bind_apply_le_mul_bind_apply_on_support μ fun H _ => ?_
+    rw [eval_saltedDhkeHitExp_run, eval_saltedDhkeCdhExperiment_run]
+    refine Probability.PMF.bind_apply_le_mul_bind_apply_on_support _ fun a _ =>
+      Probability.PMF.bind_apply_le_mul_bind_apply_on_support _ fun x _ =>
+      Probability.PMF.bind_apply_le_mul_bind_apply_on_support _ fun y _ => ?_
     cases T with
     | zero =>
-      refine (pmf_bind_le_mul _ _ (fun _ => PMF.pure false) 0 true fun k _ => ?_).trans (by simp)
+      refine (Probability.PMF.bind_apply_le_mul_bind_apply_on_support _
+        (g := fun _ => PMF.pure false) (c := 0) fun k _ => ?_).trans (by simp)
       simp only [ProbComp.eval_bind, ProbComp.eval_pure]
-      refine (pmf_bind_le_mul _ _ (fun _ => PMF.pure false) 0 true fun z hz => ?_).trans (by simp)
+      refine (Probability.PMF.bind_apply_le_mul_bind_apply_on_support _
+        (g := fun _ => PMF.pure false) (c := 0) fun z hz => ?_).trans (by simp)
       rw [eval_captureQueries_run, PMF.mem_support_map_iff] at hz
       obtain ⟨w, hw, rfl⟩ := hz
       have hlen := (hB ((a, x • g, y • g), k)).length_runLog_le (fun pt => pure (H pt)) w hw
@@ -217,13 +213,14 @@ public theorem saltedDhkeHit_le_mul_cdh
           (PMF.uniformOfFintype R).bind fun k =>
             ProbComp.eval ((captureQueries (B ((a, x • g, y • g), k))).run
               (fun pt => pure (H pt)) >>= fun z => $ᵗ Fin (T' + 1) >>= fun i =>
-                pure (decide ((z.2.getD i.val (a, (x • g, y • g), 0)).2.2 = (x * y) • g))) := by
+                match z.2.getD i.val (a, (x • g, y • g), 0) with
+                | (_, _, w) => pure (decide (w = (x * y) • g))) := by
         simp only [saltedDhkeToCdh, run_bind, run_sample, run_pure, bind_assoc,
           ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.pure_bind]
       rw [hcdh]
-      refine pmf_bind_le_mul _ _ _ ((T' + 1 : ℕ) : ℝ≥0∞) true fun k _ => ?_
+      refine Probability.PMF.bind_apply_le_mul_bind_apply_on_support _ fun k _ => ?_
       simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform]
-      refine pmf_bind_le_mul _ _ _ ((T' + 1 : ℕ) : ℝ≥0∞) true fun z hz => ?_
+      refine Probability.PMF.bind_apply_le_mul_bind_apply_on_support _ fun z hz => ?_
       by_cases hmem : (a, (x • g, y • g), (x * y) • g) ∈ z.2
       · rw [eval_captureQueries_run, PMF.mem_support_map_iff] at hz
         obtain ⟨w, hw, rfl⟩ := hz
@@ -254,7 +251,7 @@ public theorem bfrom_saltedDhke_le_cdh
       (bfromGame O (saltedDhkeIdealExp q g) B) : ℝ) ≤
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
         (T : ℝ) * (Game.succProbability
-          (bfromGame O (saltedDhkeCdhExp q g) (saltedDhkeToCdh T B)) : ℝ) :=
+          (evalAgainstOracle O.toPMF (saltedDhkeExtractCdhExperiment q g T B)) : ℝ) :=
   (bfrom_saltedDhke_le_hit g hg O B).trans
     (add_le_add (le_refl _) (saltedDhkeHit_le_mul_cdh (q := q) g O.toPMF B hB))
 
@@ -270,12 +267,12 @@ public theorem bfrom_saltedDhke_le_finiteCdh
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
         (T : ℝ) * ∑ H : SaltedDhkeDomain Salt G → R, (O.toPMF H).toReal *
           ((Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card R : ℝ)⁻¹ * ∑ k : R,
-            (cdhAdvantage q g (saltedDhkeToFiniteCdh T B H a k) : ℝ)) := by
+            (Game.succProbability (saltedDhkeFiniteCdhExperiment q g T B H a k) : ℝ)) := by
   refine (bfrom_saltedDhke_le_cdh g hg O B hB).trans_eq ?_
   congr 2
-  rw [Game.coe_succProbability, bfromGame, evalAgainstOracle, Probability.PMF.bind_apply_toReal]
+  rw [Game.coe_succProbability, evalAgainstOracle, Probability.PMF.bind_apply_toReal]
   refine Finset.sum_congr rfl fun H _ => congrArg _ ?_
-  rw [eval_saltedDhkeCdhExp_toCdh_eq_finite]
+  rw [saltedDhkeExtractCdhExperiment, eval_saltedDhkeCdhExperiment_toCdh_eq_finite]
   simp_rw [Probability.PMF.bind_apply_toReal,
     Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum]
   rfl
@@ -329,16 +326,17 @@ public theorem airom_saltedDhke_le_hit
 
 private theorem bfromMaxSucc_hit_le_cdh (q P T : ℕ) [NeZero q] [Module (ZMod q) G] (g : G) :
     (bfromMaxSucc (SaltedDhkeDomain Salt G) R P T (saltedDhkeHitExp q g) : ℝ) ≤
-      (T : ℝ) * (bfromMaxSucc (SaltedDhkeDomain Salt G) R P T (saltedDhkeCdhExp q g) : ℝ) := by
+      (T : ℝ) *
+        (bfromMaxSucc (SaltedDhkeDomain Salt G) R P T (saltedDhkeCdhExperiment q g) : ℝ) := by
   have hmax : bfromMaxSucc (SaltedDhkeDomain Salt G) R P T (saltedDhkeHitExp q g) ≤
-      (T : ℝ≥0) * bfromMaxSucc (SaltedDhkeDomain Salt G) R P T (saltedDhkeCdhExp q g) :=
+      (T : ℝ≥0) * bfromMaxSucc (SaltedDhkeDomain Salt G) R P T (saltedDhkeCdhExperiment q g) :=
     bfromMaxSucc_le fun O B hB => by
       rw [← NNReal.coe_le_coe]
       have h1 := saltedDhkeHit_le_mul_cdh (q := q) g O.toPMF B hB
       have h2 : (Game.succProbability
-          (evalAgainstOracle O.toPMF (saltedDhkeCdhExp q g (saltedDhkeToCdh T B))) : ℝ) ≤
-          (bfromMaxSucc (SaltedDhkeDomain Salt G) R P T (saltedDhkeCdhExp q g) : ℝ) :=
-        NNReal.coe_le_coe.mpr (le_bfromMaxSucc O (saltedDhkeCdhExp q g)
+          (evalAgainstOracle O.toPMF (saltedDhkeExtractCdhExperiment q g T B)) : ℝ) ≤
+          (bfromMaxSucc (SaltedDhkeDomain Salt G) R P T (saltedDhkeCdhExperiment q g) : ℝ) :=
+        NNReal.coe_le_coe.mpr (le_bfromMaxSucc O (saltedDhkeCdhExperiment q g)
           (saltedDhkeToCdh T B) (isQueryBounded_saltedDhkeToCdh hB))
       exact h1.trans (by simpa only [NNReal.coe_mul, NNReal.coe_natCast] using
         mul_le_mul_of_nonneg_left h2 (Nat.cast_nonneg T))
@@ -351,7 +349,7 @@ public theorem airom_saltedDhke_le_cdh
     (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack : ℝ} (hslack : 0 < slack) :
     (Game.advantage (saltedDhkeRealGame q g A) (saltedDhkeIdealGame q g A) : ℝ) ≤
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
-      (T : ℝ) * (bfromMaxSucc (SaltedDhkeDomain Salt G) R P T (saltedDhkeCdhExp q g) : ℝ) +
+      (T : ℝ) * (bfromMaxSucc (SaltedDhkeDomain Salt G) R P T (saltedDhkeCdhExperiment q g) : ℝ) +
       2 * Real.log 2 * ((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) / (P : ℝ) +
       (2 : ℝ) ^ (-slack) :=
   (airom_saltedDhke_le_hit g hg A hA hP hslack).trans
@@ -420,7 +418,7 @@ public theorem airom_saltedDhke_le_cdh_sqrt
     (Game.advantage (saltedDhkeRealGame q g A) (saltedDhkeIdealGame q g A) : ℝ) ≤
       (1 + 2 * Real.log 2) * Real.sqrt (((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) / D) +
         1 / D +
-        (T : ℝ) * (bfromMaxSucc (SaltedDhkeDomain Salt G) R P T (saltedDhkeCdhExp q g) : ℝ) +
+        (T : ℝ) * (bfromMaxSucc (SaltedDhkeDomain Salt G) R P T (saltedDhkeCdhExperiment q g) : ℝ) +
         (2 : ℝ) ^ (-slack) := by
   intro D P
   linarith [airom_saltedDhke_le_hit_sqrt g hg A hA hslack,
@@ -541,7 +539,7 @@ public theorem negligible_airom_saltedDhke_of_cdh
     (hCdh : Negligible (fun n =>
       bfromMaxSucc (SaltedDhkeDomain (Salt n) (G n)) (R n)
         (saltedDhkeOptP (S n) (T n) (Fintype.card (Salt n)) (q n) (n + 1))
-        (T n) (saltedDhkeCdhExp (q n) (g n))))
+        (T n) (saltedDhkeCdhExperiment (q n) (g n))))
     (A : ∀ n, AIROMAdversary (SaltedDhkeDomain (Salt n) (G n)) (R n) (S n)
       (SaltedDhkeChallenge (Salt n) (G n) (R n)) Bool)
     (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n)) :
@@ -558,7 +556,7 @@ public theorem negligible_airom_saltedDhke_of_cdh
           (T n) (saltedDhkeHitExp (q n) (g n)) : ℝ) ≤
         (T n : ℝ) * (bfromMaxSucc (SaltedDhkeDomain (Salt n) (G n)) (R n)
           (saltedDhkeOptP (S n) (T n) (Fintype.card (Salt n)) (q n) (n + 1))
-          (T n) (saltedDhkeCdhExp (q n) (g n)) : ℝ) :=
+          (T n) (saltedDhkeCdhExperiment (q n) (g n)) : ℝ) :=
       .of_forall fun n =>
         bfromMaxSucc_hit_le_cdh (Salt := Salt n) (G := G n) (R := R n) (q n) _ (T n) (g n)
     negligible eventually hle

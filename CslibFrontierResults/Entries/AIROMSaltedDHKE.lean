@@ -40,8 +40,10 @@ register_result "airom-salted-dhke-security" where
     Salt x (G x G) x G and resampling the unfixed challenge coordinate via \
     BitFixingOracle.toPMF_bind_update_uniform and identicalUntilBad_latchHandler yields the tight \
     (P, T)-BF-ROM bound P / (|Salt| * q^2) + Pr[saltedDhkeHitExp] (bfrom_saltedDhke_le_hit) and \
-    the query-extraction reduction saltedDhkeHit_le_mul_cdh to saltedDhkeCdhExp and averaged \
-    Cslib.Crypto.cdhAdvantage (bfrom_saltedDhke_le_cdh, bfrom_saltedDhke_le_finiteCdh). Lifting \
+    the query-extraction reduction saltedDhkeHit_le_mul_cdh to saltedDhkeExtractCdhExperiment \
+    (running saltedDhkeCdhExperiment on saltedDhkeToCdh) and averaged \
+    saltedDhkeFiniteCdhExperiment (definitionally Cslib.Crypto.cdhAdvantage on \
+    saltedDhkeToFiniteCdh) (bfrom_saltedDhke_le_cdh, bfrom_saltedDhke_le_finiteCdh). Lifting \
     through airom_to_bfrom_distinguish_exp_of_le yields linear and balanced square-root \
     (S, T)-AI-ROM bounds and asymptotic Negligible corollaries without any lower-bound hypothesis \
     on |Salt n|."
