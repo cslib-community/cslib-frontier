@@ -1016,7 +1016,7 @@ private theorem complete (hc : Cubic H) (hn : ¬ ∃ x, Cover H x) (P : Term I b
     choose z hz using ex
     obtain ⟨T, ht, hit⟩ := row_term hc z (fun h => hn ⟨_, h⟩)
     refine ⟨_, .publish (C := ∅) (.pcr (K := ℚ) (G := [1]) (ls := [1]) ?_
-      (.mem .nil List.mem_cons_self) List.mem_cons_self) (.stop (Set.mem_insert _ _))⟩
+      (.mem .nil List.mem_cons_self) List.mem_cons_self) (.stop (Set.mem_insert_self _ _))⟩
     intro f hf
     obtain rfl := List.mem_singleton.mp hf
     refine .inr ⟨T, ht, 1, fun y path _ => ?_⟩

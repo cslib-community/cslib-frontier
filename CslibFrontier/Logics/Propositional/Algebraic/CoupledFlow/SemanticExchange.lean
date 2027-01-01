@@ -493,7 +493,7 @@ public theorem guarded_check_cost {d t : ℕ} (h : Survives H d) (hc : Cubic H)
     exact (input p hp').resolve_left (of_decide_eq_true ne')
   have ticket := Ticket.pcr allowed joined (List.mem_append_left _ one)
   have large := selector_size h hc hd hr i a
-    (.publish ticket (.stop (Set.mem_insert _ _)))
+    (.publish ticket (.stop (Set.mem_insert_self _ _)))
   rw [PC.size_append] at large
   exact large.trans (Nat.mul_le_mul_right _ (Nat.add_le_add_right (Nat.add_le_add_left cost _) _))
 open MvPolynomial BitString
