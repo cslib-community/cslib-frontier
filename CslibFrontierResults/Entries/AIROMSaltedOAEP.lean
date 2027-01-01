@@ -60,7 +60,7 @@ register_result "airom-salted-oaep-airom" where
     Cslib.Crypto.AIROM.negligible_airom_saltedOAEPLR_of_owf_le
   ]
   review := .recorded
-  scope := "Intermediate rule-2 reduction steps (not standalone computational security theorems) \
+  scope := "Intermediate reduction steps (not standalone computational security theorems) \
     in CslibFrontier.Crypto.Models.AIROM.SaltedOAEP.AIROM lifting the BF-ROM OAEP bounds through \
     airom_to_bfrom_distinguish_of_le (experiment query budget 2 * T + 2) for every 1 <= P and \
     0 < slack, plus junk-free pure-ROM S = 0 corollaries without P or slack, and asymptotic \

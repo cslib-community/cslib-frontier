@@ -31,7 +31,7 @@ with two domain-separated random oracles `G(a, Sum.inl (pk, r))` and `H(a, Sum.i
   `bfrom_saltedOAEPLR_le`, `rom_saltedOAEPRealUniform_le`, `rom_saltedOAEPLR_le`) explicitly
   exporting `saltedOAEPInverter`.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedOAEP.AIROM`: junk-free pure-ROM (`S = 0`) corollaries
-  and concrete `(S, T)`-`AI-ROM` / asymptotic `Negligible` rule-2 reduction steps
+  and concrete `(S, T)`-`AI-ROM` / asymptotic `Negligible` intermediate reduction steps
   (`airom_saltedOAEPRealUniform_le_of_owf_le`, `airom_saltedOAEPLR_le_of_owf_le`,
   `negligible_airom_saltedOAEPRealUniform_of_owf_le`, `negligible_airom_saltedOAEPLR_of_owf_le`)
   conditioned on `saltedOAEPInverter` without an efficiency certificate (`AIROMAdversary` is

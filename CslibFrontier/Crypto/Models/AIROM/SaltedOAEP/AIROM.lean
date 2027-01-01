@@ -20,7 +20,7 @@ This module lifts the `(P, T)`-`BF-ROM` IND$-CPA and left-vs-right IND-CPA reduc
 `CslibFrontier.Crypto.Models.AIROM.SaltedOAEP.BFROM` to `(S, T)`-`AI-ROM` adversaries via
 `Cslib.Crypto.AIROM.airom_to_bfrom_distinguish_of_le`.
 
-**Scope and honesty note (rule-2 reduction steps, not standalone computational security):**
+**Scope and honesty note (intermediate reduction steps, not standalone computational security):**
 `AIROMAdversary` is computationally unbounded (query-bounded only). Every concrete `(S, T)`-`AI-ROM`
 and asymptotic `Negligible` theorem below (`..._of_owf_le`) is an intermediate reduction step
 conditioned directly on the success probability of the proof-built inverter

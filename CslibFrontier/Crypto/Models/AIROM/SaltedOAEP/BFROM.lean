@@ -218,22 +218,23 @@ private theorem avg_salt_pk_r_split_fixed_G
   have havg (h : Salt → PK → BitString k0 → Game) :
       avg h = μ.bind fun ⟨a, pk, r⟩ => h a pk r := by
     simp only [avg, μ, PMF.bind_bind, PMF.pure_bind]
-  have hpt : ∀ p : Salt × PK × BitString k0,
-      (Game.advantage (g₁ p.1 p.2.1 p.2.2) (g₂ p.1 p.2.1 p.2.2) : ℝ≥0∞) ≤
-        PMF.pure (decide ((p.1, Sum.inl (p.2.1, p.2.2)) ∈ O.fixed)) true +
-          c * hit p.1 p.2.1 p.2.2 true
-    | ⟨a, pk, r⟩ => by
-      by_cases hp : (a, Sum.inl (pk, r)) ∈ O.fixed
-      · simp only [hp, decide_true, PMF.pure_apply_self]
-        exact (ENNReal.coe_le_one_iff.mpr (Game.advantage_le_one _ _)).trans le_self_add
-      · simp only [hp, decide_false, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_add]
-        exact hfree a pk r hp
+  have hpt (a : Salt) (pk : PK) (r : BitString k0) :
+      (Game.advantage (g₁ a pk r) (g₂ a pk r) : ℝ≥0∞) ≤
+        PMF.pure (decide ((a, Sum.inl (pk, r)) ∈ O.fixed)) true +
+          c * hit a pk r true := by
+    by_cases hp : (a, Sum.inl (pk, r)) ∈ O.fixed
+    · simp only [hp, decide_true, PMF.pure_apply_self]
+      exact (ENNReal.coe_le_one_iff.mpr (Game.advantage_le_one _ _)).trans le_self_add
+    · simp only [hp, decide_false, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_add]
+      exact hfree a pk r hp
   let badG : Game := μ.bind fun ⟨a, pk, r⟩ => PMF.pure (decide ((a, Sum.inl (pk, r)) ∈ O.fixed))
   have hbd : (Game.advantage (avg g₁) (avg g₂) : ℝ≥0∞) ≤ badG true + c * avg hit true := by
     rw [havg g₁, havg g₂, havg hit]
     refine (Game.coe_advantage_bind_le_tsum μ _ _).trans ?_
-    refine (tsum_le_tsum fun p =>
-      (mul_le_mul_of_nonneg_left (hpt p) zero_le).trans_eq (mul_add ..)).trans ?_
+    refine (tsum_le_tsum (g := fun ⟨a, pk, r⟩ =>
+        μ (a, pk, r) * PMF.pure (decide ((a, Sum.inl (pk, r)) ∈ O.fixed)) true +
+          μ (a, pk, r) * (c * hit a pk r true)) fun ⟨a, pk, r⟩ =>
+      (mul_le_mul_of_nonneg_left (hpt a pk r) zero_le).trans_eq (mul_add ..)).trans ?_
     rw [tsum_add, ← PMF.bind_apply]
     refine add_le_add le_rfl ?_
     rw [PMF.bind_apply, ← ENNReal.tsum_mul_left]
@@ -342,7 +343,7 @@ public theorem bfrom_saltedOAEPRealSel_le {P T : ℕ}
           fun z => saltedOAEPHitGPred a pk r z.2)
     (c := 1) ENNReal.one_ne_top fun a pk r hf => by
       simpa only [one_mul] using adv_unfixed_G_realSel_le O f sel B a pk r hf
-  have h2 := saltedOAEPHitG_total_le O pkGen f hB
+  have h2 := saltedOAEPHitG_total_le O pkGen (fun pk => f pk) hB
   simp only [ENNReal.toReal_one, one_mul] at h1
   linarith
 
@@ -403,7 +404,7 @@ public theorem bfrom_saltedOAEPLR_le {P T : ℕ}
       refine (ENNReal.coe_le_coe.mpr (Game.advantage_triangle _ mid _)).trans ?_
       rw [ENNReal.coe_add, two_mul]
       exact add_le_add hL hR
-  have h2 := saltedOAEPHitG_total_le O pkGen f hB
+  have h2 := saltedOAEPHitG_total_le O pkGen (fun pk => f pk) hB
   simp only [ENNReal.toReal_ofNat] at h1
   linarith
 
