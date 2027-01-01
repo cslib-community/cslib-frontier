@@ -292,8 +292,11 @@ theorem computableInPolyTime_extendAssignment {A : Type}
     (hφ : ComputableInPolyTime φ input (encCNFOver enc))
     (hσ : ComputableInPolyTime (fun p : A × V => σ p.1 p.2) (encProd input enc) encBool) :
     ComputableInPolyTime (fun p : A × Variable V => extendAssignment (φ p.1) (σ p.1) p.2)
-      (encProd input (encVariable enc)) encBool :=
-  computableInPolyTime_positiveExtend ((FromSAT.computableInPolyTime_formula enc).comp hφ)
+      (encProd input (encVariable enc)) encBool := by
+  unfold extendAssignment encVariable
+  exact computableInPolyTime_positiveExtend
+    (σ := fun a => FromSAT.assignment (φ a) (σ a))
+    ((FromSAT.computableInPolyTime_formula enc).comp hφ)
     (computableInPolyTime_fromSATAssignment hφ hσ)
 
 /-- Compact output labels are computed as bounded unary ranks, then encoded in binary. -/

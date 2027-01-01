@@ -117,7 +117,8 @@ theorem modelWitness_toPlanarPositiveWitness {φ : CNF ℕ} {w : List Bool}
 /-- Every canonical exact-one word of the compiled formula reads back to a valid source word.
 Neither a width assumption on the original input nor a supplied drawing is needed. -/
 theorem modelWitness_ofPlanarPositiveWitness {φ : CNF ℕ} {w : List Bool}
-    (h : PositiveOneInExactThreeSATThree.modelWitness (toPlanarPositiveOneInExactThreeSATThree φ) w) :
+    (h : PositiveOneInExactThreeSATThree.modelWitness
+      (toPlanarPositiveOneInExactThreeSATThree φ) w) :
     ThreeSAT.modelWitness φ (ofPlanarPositiveWitness (φ, w)) := by
   let ψ := toPlanarThreeSAT φ
   let τ := readAssignment (rawFormula ψ).distinctVars w
@@ -157,7 +158,8 @@ private theorem computableInPolyTime_positiveWord :
   refine ComputableInPolyTime.mapToBitsWithInput
     ((CNF.computableInPolyTime_distinctVars (encVariable encNat)).comp
       ((CNF.PositiveExactOneCompile.computableInPolyTime_rawFormula encNat).comp hφ)) ?_
-  refine CNF.PositiveExactOneCompile.computableInPolyTime_extendAssignment hφ ?_
+  refine CNF.PositiveExactOneCompile.computableInPolyTime_extendAssignment
+    (σ := fun x => readAssignment x.1.distinctVars x.2) hφ ?_
   exact computableInPolyTime_readAssignment
     ((CNF.computableInPolyTime_distinctVars encNat).comp (hφ.comp (.fst _ _)))
     ((ComputableInPolyTime.snd encCNF encBits).comp (.fst _ _)) (.snd _ _)

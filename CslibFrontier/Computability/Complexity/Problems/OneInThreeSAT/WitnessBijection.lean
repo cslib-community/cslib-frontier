@@ -265,6 +265,7 @@ private theorem computableInPolyTime_toPositiveWitness :
   · exact (CNF.computableInPolyTime_distinctVars _).comp
       (computableInPolyTime_compiledRaw.comp (.fst _ _))
   · refine CNF.PositiveExactOneCompile.computableInPolyTime_extendAssignment
+      (σ := fun x => extendCopies x.1 (readAssignment x.1.distinctVars x.2))
       (computableInPolyTime_toThreeSATThree.comp (.fst _ _)) ?_
     refine ThreeSATThree.computableInPolyTime_extendCopies (by fun_prop) (.snd _ _) ?_
     exact computableInPolyTime_readAssignment
