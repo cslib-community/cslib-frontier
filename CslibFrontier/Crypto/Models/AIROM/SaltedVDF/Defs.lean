@@ -458,7 +458,7 @@ independent uniform challenge `lStar <- Chall`, runs `claim <- resume lStar`, ex
 `w = claim.proof * (vdfProve s.x (steps s.time) (lOf lStar))^-1`, and accepts iff
 `u != 1 /\ w ^ (lOf lStar) = u`. -/
 @[expose] public noncomputable def vdfRootStage2 {G Time Chall : Type}
-    [CommGroup G] [DecidableEq G] [Fintype Chall] [Nonempty Chall]
+    [Group G] [DecidableEq G] [Fintype Chall] [Nonempty Chall]
     (steps : Time → ℕ) (lOf : Chall → ℕ)
     (out : Option (VdfStatement G Time × (Chall → ProbComp (VdfClaim G Time)))) :
     ProbComp Bool :=
