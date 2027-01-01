@@ -167,7 +167,7 @@ end
 minimal polynomial of the sum of two algebraic elements of coprime degrees has degree equal
 to the product of the degrees. The ambient field need not be finite; a transcendental element
 has minimal polynomial zero by convention. -/
-theorem natDegree_minpoly_add_of_coprime {F E : Type*} [Field F] [Fintype F]
+theorem natDegree_minpoly_add_of_coprime {F E : Type*} [Field F] [Finite F]
     [Field E] [Algebra F E] {x y : E}
     (hcop : Nat.Coprime (minpoly F x).natDegree (minpoly F y).natDegree) :
     (minpoly F (x + y)).natDegree = (minpoly F x).natDegree * (minpoly F y).natDegree := by
@@ -186,6 +186,7 @@ theorem natDegree_minpoly_add_of_coprime {F E : Type*} [Field F] [Fintype F]
   · simpa only [add_comm y x, Nat.mul_comm (minpoly F y).natDegree] using hnonint hy hcop.symm
   replace hx := not_not.mp hx
   replace hy := not_not.mp hy
+  let _ : Fintype F := Fintype.ofFinite F
   let σ := FiniteField.frobeniusAlgHom F E
   have hperiod {z : E} (hz : IsIntegral F z) {n : ℕ} :
       IsPeriodicPt σ n z ↔ (minpoly F z).natDegree ∣ n := by
