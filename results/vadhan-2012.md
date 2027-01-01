@@ -29,6 +29,17 @@ Expository introduction outlining the survey, prerequisites, and notational conv
 
 ## Chapter 2: The Power of Randomness
 
+**Proposition 2.22 source check.** The independent agent `vadhan-222-source-check` compared the
+three declarations now linked in the
+[registry entry](../CslibFrontierResults/Entries/BPPErrorAmplification.lean) (library snapshot
+`7bcee7f990`) with the published PDF, pp. 17–23 (PDF pp. 20–26). The same language and
+worst-case polynomial-time verifier model are used throughout, with uniform fair bits split
+into independent blocks for repetitions. The quantifiers allow a different verifier for each
+exponent and take the inverse-gap polynomial to be positive. Lean uses natural-coefficient
+polynomials, allows the weak bound to start at a finite cutoff, and proves the equivalence in
+two stages rather than verifying the printed single-stage repetition count. The converse
+uses the admissible constant $q=6$, not equality for every positive $q$.
+
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
 | 2.1, Computational Problem 2.1 (Polynomial Identity Testing) | Definition | 10 / 13 | **Not located.** Formalized Schwartz–Zippel exists, but the arithmetic-circuit / black-box PIT decision problem language is not packaged as a complexity-class problem in `CslibFrontier/Computability/Complexity/Problems/`. |
