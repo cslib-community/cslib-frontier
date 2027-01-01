@@ -45,7 +45,7 @@ register_result "lempel-weinberger-binary-self-dual-normal-basis" where
     Cslib.exists_isSelfDualNormalElem_of_two_mul_odd,
     Cslib.not_exists_isSelfDualNormalElem_of_four_dvd
   ]
-  review := .recorded
+  review := .externalAgentReviewed
   reviewNote := "Verified directly against open-access arXiv:1007.4899v2 (6 May 2011, 22 pages, \
     SHA-256 d9cbe7f12327eb21ac2ec93a2cd080481787033f92892ad58dcfe5bdcd5ae003, published in Finite \
     Fields Appl. 18(2):458-472, 2012): normal basis definition p. 1, self-dual normal basis \

@@ -632,7 +632,7 @@ private theorem charTwo_deg4_trace_mul_sq {F : Type*} [CommRing F] [CharP F 2] {
       pow_zero, pow_one, show (2 : ℕ) ^ 2 = 4 by decide, show (2 : ℕ) ^ 3 = 8 by decide, add_assoc]
   rw [hsum4] at hu_sum ⊢
   let w : F := u + u ^ 4
-  have hw_sq : w ^ 2 = u ^ 2 + u ^ 8 := (add_pow_char u (u ^ 4) 2).trans (by rw [← pow_mul])
+  have hw_sq : w ^ 2 = u ^ 2 + u ^ 8 := (add_pow_char 2 u (u ^ 4)).trans (by rw [← pow_mul])
   have hw_sum : w + w ^ 2 = 1 := by
     rw [hw_sq]
     linear_combination hu_sum
