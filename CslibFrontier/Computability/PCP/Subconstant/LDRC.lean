@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.Expander.Basic
-public import CslibFrontier.Foundations.Combinatorics.Expander.GabberGalil
-public import CslibFrontier.Foundations.Combinatorics.Expander.Power
 public import CslibFrontier.Foundations.Data.Code.ReedMuller
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Combinatorics.Expander.Mixing -- shake: keep
@@ -33,7 +31,7 @@ four Reed–Muller reader types (`RMLeftReader`, `RMLeftPointReader`, `TreeConst
   and completeness/soundness preservation on `RMLeftReader` and `RMLeftPointReader`.
 * **Right degree reduction (Sec. 13 / Lemma 8.5)**: `GenericLDRC.rightDegreeReduce`,
   `rightDegreeReduceIncEquiv`, `expander_lightMatches_le`, `badEdge_lightRight_le`,
-  `hasListDecoding_rightDegreeReduce`, `gabberGalilPow`, and lifts on all four reader types.
+  `hasListDecoding_rightDegreeReduce`, and lifts on all four reader types.
 * **Sunflowers / switching sides (Sec. 14 / Lemma 8.6)**: `RMLeftReader.toSunflowers` and
   `RMLeftPointReader.toSunflowers` (Props. 14.1/14.3, Lemmas 14.2/14.4).
 
@@ -41,7 +39,7 @@ four Reed–Muller reader types (`RMLeftReader`, `RMLeftPointReader`, `TreeConst
 
 * D. Moshkovitz and R. Raz, *Two-query PCP with subconstant error*, J. ACM 57(5), 2010
   (ECCC TR08-071, 2008), Secs. 6–8 and 12–14.
-* [Reed][Reed1954]; [Muller][Muller1954]; [Gabber–Galil][GabberGalil1981];
+* [Reed][Reed1954]; [Muller][Muller1954];
   [Reingold–Vadhan–Wigderson][ReingoldVadhanWigderson2002];
   [Hoory–Linial–Wigderson][HooryLinialWigderson2006]; [Arora–Barak][AroraBarak09].
 
@@ -49,11 +47,9 @@ four Reed–Muller reader types (`RMLeftReader`, `RMLeftPointReader`, `TreeConst
 
 Reuses read-only modules from `CslibFrontier` authored by Samuel Schlesinger
 (`CslibFrontier/Foundations/Data/Code/ReedMuller.lean`,
-`CslibFrontier/Tactic/TotalDegree.lean`), Bolton Bailey and Samuel
-Schlesinger (`CslibFrontier/Foundations/Combinatorics/Expander/Basic.lean`,
-`CslibFrontier/Foundations/Combinatorics/Expander/Power.lean`,
-`CslibFrontier/Foundations/Combinatorics/Expander/Mixing.lean`), and Edward Lockhart and Samuel
-Schlesinger (`CslibFrontier/Foundations/Combinatorics/Expander/GabberGalil.lean`).
+`CslibFrontier/Tactic/TotalDegree.lean`) and Bolton Bailey and Samuel Schlesinger
+(`CslibFrontier/Foundations/Combinatorics/Expander/Basic.lean`,
+`CslibFrontier/Foundations/Combinatorics/Expander/Mixing.lean`).
 -/
 
 public section
@@ -297,7 +293,7 @@ theorem mem_heavyBadEdges (L : GenericLDRC D R A B E Ω LA LB) [Fintype E]
   classical simp [heavyBadEdges]
 
 /-- **Union list decoding over per-vertex heavy label sets** (TR08-071 Prop. 6.11 & Lemma 13.3). -/
-theorem exists_list_of_heavyLabels [Fintype E] [Nonempty E] [Nonempty LB]
+theorem exists_list_of_heavyLabels [Fintype E] [Nonempty E]
     {L : GenericLDRC D R A B E Ω LA LB} {δmin errMul : ℝ} {lmax : ℝ → ℕ}
     (hL : L.HasListDecoding δmin errMul lmax) (hMul : 0 ≤ errMul)
     (heavy : B → Finset LB) {δ : ℝ} (hδ0 : 0 < δ) (hδmin : δmin ≤ δ ^ 2) (hδ1 : δ < 1)
@@ -306,7 +302,12 @@ theorem exists_list_of_heavyLabels [Fintype E] [Nonempty E] [Nonempty LB]
       list.card ≤ ⌊1 / δ⌋₊ * lmax (δ ^ 2) ∧
       ∀ CA : A → LA, (#(L.heavyBadEdges heavy CA list) : ℝ) ≤ errMul * δ * Fintype.card E := by
   classical
-  obtain ⟨σ₀⟩ := ‹Nonempty LB›
+  rcases isEmpty_or_nonempty LB with hEmpty | ⟨⟨σ₀⟩⟩
+  · refine ⟨∅, by simp, by simp, fun CA => ?_⟩
+    have h0 : L.heavyBadEdges heavy CA ∅ = ∅ := by
+      ext e; simp only [L.mem_heavyBadEdges, notMem_empty, iff_false, not_exists]
+      exact fun σ => hEmpty.elim σ
+    rw [h0, card_empty, Nat.cast_zero]; positivity
   set s := ⌊1 / δ⌋₊
   let CBj (j : Fin s) (b : B) : LB := (heavy b).toList.getD j.val σ₀
   choose listj hlistj_dec hlistj_card hlistj_err using fun j => hL (CBj j) hδmin (by nlinarith)
@@ -336,18 +337,20 @@ theorem exists_list_of_heavyLabels [Fintype E] [Nonempty E] [Nonempty LB]
     _ = errMul * δ * Fintype.card E := by field_simp [hδ0.ne']
 
 /-- **List decoding from a left-side assignment** (TR08-071 Prop. 6.11). -/
-theorem HasListDecoding.of_leftAssignment [Finite B] [Fintype E] [Nonempty E]
+theorem HasListDecoding.of_leftAssignment [Fintype E] [Nonempty E]
     {L : GenericLDRC D R A B E Ω LA LB} {δmin errMul : ℝ} {lmax : ℝ → ℕ}
-    (hL : L.HasListDecoding δmin errMul lmax) (hMul : 0 ≤ errMul)
+    (hL : L.HasListDecoding δmin errMul lmax)
     (CA : A → LA) {δ : ℝ} (hδ0 : 0 < δ) (hδmin : δmin ≤ δ ^ 2) (hδ1 : δ < 1) :
     ∃ list : Finset (D → R), (∀ f ∈ list, f ∈ L.domain.dec) ∧
       list.card ≤ ⌊1 / δ⌋₊ * lmax (δ ^ 2) ∧
       ∀ CB : B → LB, L.badEdgeFrac CA CB list ≤ (errMul + 1) * δ := by
   classical
-  have : Fintype B := Fintype.ofFinite B
-  rcases isEmpty_or_nonempty LB with hEmpty | _
+  rcases isEmpty_or_nonempty LB with hEmpty | ⟨⟨σ₀⟩⟩
   · exact ⟨∅, by simp, by simp, fun CB =>
       (hEmpty.false (CB (L.graph.dst (Classical.arbitrary E)))).elim⟩
+  obtain ⟨list₀, _, _, herr₀⟩ := hL (fun _ => σ₀) hδmin (by nlinarith)
+  have hMul : 0 ≤ errMul := nonneg_of_mul_nonneg_left
+    ((div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)).trans (herr₀ CA)) (sq_pos_of_pos hδ0)
   let inE (b : B) : Finset E := univ.filter fun e => L.graph.dst e = b
   let vote (e : E) : LB := L.graph.proj (L.graph.src e) (CA (L.graph.src e)) (L.graph.label e)
   let heavy (b : B) : Finset LB := heavyVotes (inE b) vote δ
@@ -369,11 +372,12 @@ theorem HasListDecoding.of_leftAssignment [Finite B] [Fintype E] [Nonempty E]
           obtain ⟨hb, hd⟩ := mem_filter.mp he
           exact mem_filter.mpr ⟨mem_filter.mpr ⟨mem_univ _, hd⟩,
             by simpa [vote, hd] using (mem_filter.mp hb).2.1.2⟩) hlt.le
-    have hsumE : ∑ b : B, (#(inE b) : ℝ) = Fintype.card E := by
+    let imgB : Finset B := univ.image L.graph.dst
+    have hsumE : ∑ b ∈ imgB, (#(inE b) : ℝ) = Fintype.card E := by
       simpa [inE] using congrArg (Nat.cast (R := ℝ)) (card_eq_sum_card_fiberwise (f := L.graph.dst)
-        (t := univ) (s := univ) (fun _ _ => mem_univ _)).symm
-    rw [card_eq_sum_card_fiberwise (f := L.graph.dst) (t := univ) (fun _ _ => mem_univ _),
-      Nat.cast_sum]
+        (t := imgB) (s := univ) (fun e _ => mem_image.mpr ⟨e, mem_univ _, rfl⟩)).symm
+    rw [card_eq_sum_card_fiberwise (f := L.graph.dst) (t := imgB)
+      (fun e _ => mem_image.mpr ⟨e, mem_univ _, rfl⟩), Nat.cast_sum]
     exact (sum_le_sum fun b _ => hfib b).trans (by rw [← mul_sum, hsumE])
   have hcnt : (#(L.badEdges CA CB list) : ℝ) ≤
       (#bad1 : ℝ) + (#(L.heavyBadEdges heavy CA list) : ℝ) := by
@@ -387,10 +391,10 @@ theorem HasListDecoding.of_leftAssignment [Finite B] [Fintype E] [Nonempty E]
 
 /-- Side-swapped list decoding from a projection pulling back left assignments of `L'` to right
 assignments of `L`. -/
-theorem HasListDecoding.of_sideSwap [Finite B] [Fintype E] [Nonempty E] {A' Ω' LA' : Type*}
+theorem HasListDecoding.of_sideSwap [Fintype E] [Nonempty E] {A' Ω' LA' : Type*}
     {L : GenericLDRC D R A B E Ω LA LB} {L' : GenericLDRC D R A' A E Ω' LA' LA}
     {δmin errMul : ℝ} {lmax : ℝ → ℕ} (hL : L.HasListDecoding δmin errMul lmax)
-    (hδmin : 0 < δmin) (hMul : 0 ≤ errMul) (hdom : L'.domain.dec = L.domain.dec)
+    (hδmin : 0 < δmin) (hdom : L'.domain.dec = L.domain.dec)
     (hproj : ∀ (CA' : A' → LA'), ∃ CB : B → LB,
       ∀ (CB' : A → LA) (list : Finset (D → R)),
         L'.badEdges CA' CB' list ⊆ L.badEdges CB' CB list) :
@@ -400,7 +404,7 @@ theorem HasListDecoding.of_sideSwap [Finite B] [Fintype E] [Nonempty E] {A' Ω' 
   have hδsq : δmin ≤ δ ^ 2 := by
     have := mul_self_le_mul_self (Real.sqrt_nonneg δmin) hδmin'
     rwa [Real.mul_self_sqrt hδmin.le, ← sq] at this
-  obtain ⟨list, hdec, hcard, herr⟩ := hL.of_leftAssignment hMul CB' hδ0 hδsq hδ1
+  obtain ⟨list, hdec, hcard, herr⟩ := hL.of_leftAssignment CB' hδ0 hδsq hδ1
   refine ⟨list, fun f hf => hdom ▸ hdec f hf, hcard, fun CA' => ?_⟩
   obtain ⟨CB, hsub⟩ := hproj CA'
   exact (div_le_div_of_nonneg_right (Nat.cast_le.mpr (card_le_card (hsub CB' list)))
@@ -965,7 +969,7 @@ theorem expander_lightMatches_le {V : Type*} [Fintype V] [Fintype D_H] [Decidabl
     _ = (δ + lam) * Fintype.card D_H * Fintype.card V := by ring
 
 /-- Global light-label edge bound on `G.rightDegreeReduce H` (summing TR08-071 Prop. 13.1). -/
-theorem badEdge_lightRight_le [Finite B] [Fintype E] [Fintype D_H] [DecidableEq B] [DecidableEq LB]
+theorem badEdge_lightRight_le [Fintype E] [Fintype D_H] [DecidableEq B] [DecidableEq LB]
     (G : BipartiteConstraintGraph A B E Ω LA LB) (H : (b : B) → RotationMap (InEdge G b) D_H)
     (CA : A → LA) (CB' : ((b : B) × InEdge G b) → LB) {δ lam : ℝ} (hδ : 0 ≤ δ)
     (hspec : ∀ b : B, (H b).spectralExpansion ≤ lam) :
@@ -976,27 +980,27 @@ theorem badEdge_lightRight_le [Finite B] [Fintype E] [Fintype D_H] [DecidableEq 
               (fun v => CB' ⟨G.dst p.1, v⟩) δ} : ℝ)) ≤
       (δ + lam) * Fintype.card D_H * Fintype.card E := by
   classical
-  have : Fintype B := Fintype.ofFinite B
+  let imgB : Finset B := univ.image G.dst
   let heavy (b : B) := GenericLDRC.heavyVotes (univ : Finset (InEdge G b)) (fun v => CB' ⟨b, v⟩) δ
   let bad1 : Finset (E × D_H) := univ.filter fun p =>
     (G.rightDegreeReduce H).SatisfiesEdge CA CB' p ∧
       CB' ((G.rightDegreeReduce H).dst p) ∉ heavy (G.dst p.1)
-  have hpart : #bad1 ≤ ∑ b : B, #{q : InEdge G b × D_H |
+  have hpart : #bad1 ≤ ∑ b ∈ imgB, #{q : InEdge G b × D_H |
       G.proj (G.src q.1.val) (CA (G.src q.1.val)) (G.label q.1.val) =
         CB' ⟨b, (H b).neighbor q.1 q.2⟩ ∧ CB' ⟨b, (H b).neighbor q.1 q.2⟩ ∉ heavy b} := by
-    rw [card_eq_sum_card_fiberwise (f := fun p : E × D_H => G.dst p.1) (t := univ)
-      (fun _ _ => mem_univ _)]
+    rw [card_eq_sum_card_fiberwise (f := fun p : E × D_H => G.dst p.1) (t := imgB)
+      (fun p _ => mem_image.mpr ⟨p.1, mem_univ _, rfl⟩)]
     refine sum_le_sum fun b _ =>
       Finset.card_le_card_of_surjOn (fun q : InEdge G b × D_H => (q.1.val, q.2)) fun p hp => ?_
     obtain ⟨hp1, hdb⟩ := mem_filter.mp hp; obtain ⟨hsat, hnh⟩ := (mem_filter.mp hp1).2
     refine ⟨(⟨p.1, hdb⟩, p.2), mem_filter.mpr ⟨mem_univ _, ?_, ?_⟩, rfl⟩
     · cases hdb; simpa [BipartiteConstraintGraph.rightDegreeReduce] using hsat.2
     · cases hdb; simpa [BipartiteConstraintGraph.rightDegreeReduce] using hnh
-  have hsumV : ∑ b : B, (Fintype.card (InEdge G b) : ℝ) = Fintype.card E := by
+  have hsumV : ∑ b ∈ imgB, (Fintype.card (InEdge G b) : ℝ) = Fintype.card E := by
     simpa [Fintype.card_subtype] using congrArg (Nat.cast (R := ℝ))
-      (card_eq_sum_card_fiberwise (f := G.dst) (t := univ) (s := univ)
-        (fun _ _ => mem_univ _)).symm
-  have hpartR : (#bad1 : ℝ) ≤ ∑ b : B, (#{q : InEdge G b × D_H |
+      (card_eq_sum_card_fiberwise (f := G.dst) (t := imgB) (s := univ)
+        (fun e _ => mem_image.mpr ⟨e, mem_univ _, rfl⟩)).symm
+  have hpartR : (#bad1 : ℝ) ≤ ∑ b ∈ imgB, (#{q : InEdge G b × D_H |
       G.proj (G.src q.1.val) (CA (G.src q.1.val)) (G.label q.1.val) =
         CB' ⟨b, (H b).neighbor q.1 q.2⟩ ∧ CB' ⟨b, (H b).neighbor q.1 q.2⟩ ∉ heavy b} : ℝ) := by
     exact_mod_cast hpart
@@ -1005,12 +1009,11 @@ theorem badEdge_lightRight_le [Finite B] [Fintype E] [Fintype D_H] [DecidableEq 
     (fun v => CB' ⟨b, v⟩) hδ (hspec b)).trans_eq (by rw [← mul_sum, hsumV]) using 2
 
 /-- **List-decoding preservation under right degree reduction** (TR08-071 Lemma 13.3). -/
-theorem hasListDecoding_rightDegreeReduce [Finite B] [Fintype E] [Nonempty E] [Fintype D_H]
-    [Nonempty D_H] [DecidableEq B] (L : GenericLDRC D R A B E Ω LA LB)
-    (H : (b : B) → RotationMap (InEdge L.graph b) D_H)
+theorem hasListDecoding_rightDegreeReduce [Fintype E] [Nonempty E] [Fintype D_H] [Nonempty D_H]
+    (L : GenericLDRC D R A B E Ω LA LB) (H : (b : B) → RotationMap (InEdge L.graph b) D_H)
     {δmin errMul lam : ℝ} {lmax : ℝ → ℕ}
-    (hL : L.HasListDecoding δmin errMul lmax) (hδmin : 0 < δmin) (hMul : 0 ≤ errMul)
-    (hspec : ∀ b : B, (H b).spectralExpansion ≤ lam) :
+    (hL : L.HasListDecoding δmin errMul lmax) (hδmin : 0 < δmin)
+    (hspec : open Classical in ∀ b : B, (H b).spectralExpansion ≤ lam) :
     (L.rightDegreeReduce H).HasListDecoding (max (Real.sqrt δmin) lam) (errMul + 2)
       (fun δ => ⌊1 / δ⌋₊ * lmax (δ ^ 2)) := by
   classical
@@ -1021,7 +1024,12 @@ theorem hasListDecoding_rightDegreeReduce [Finite B] [Fintype E] [Nonempty E] [F
   have hδsq : δmin ≤ δ ^ 2 := by
     have := mul_self_le_mul_self (Real.sqrt_nonneg δmin) hsqrt
     rwa [Real.mul_self_sqrt hδmin.le, ← sq] at this
-  have : Nonempty LB := ⟨CB' ⟨L.graph.dst (Classical.arbitrary E), ⟨Classical.arbitrary E, rfl⟩⟩⟩
+  rcases isEmpty_or_nonempty (A → LA) with hEmpty | ⟨⟨CA₀⟩⟩
+  · exact ⟨∅, by simp, by simp, fun CA => (hEmpty.false CA).elim⟩
+  let σ₀ : LB := CB' ⟨L.graph.dst (Classical.arbitrary E), ⟨Classical.arbitrary E, rfl⟩⟩
+  obtain ⟨list₀, _, _, herr₀⟩ := hL (fun _ => σ₀) hδsq (by nlinarith)
+  have hMul : 0 ≤ errMul := nonneg_of_mul_nonneg_left
+    ((div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)).trans (herr₀ CA₀)) (sq_pos_of_pos hδ0)
   let heavy (b : B) :=
     GenericLDRC.heavyVotes (univ : Finset (InEdge L.graph b)) (fun v => CB' ⟨b, v⟩) δ
   obtain ⟨list, hdec, hcard, hheavyErr⟩ := GenericLDRC.exists_list_of_heavyLabels hL hMul heavy
@@ -1048,29 +1056,6 @@ theorem hasListDecoding_rightDegreeReduce [Finite B] [Fintype E] [Nonempty E] [F
   rw [GenericLDRC.badEdgeFrac, Fintype.card_prod, Nat.cast_mul, div_le_iff₀ (by positivity)]
   have hbad2D := mul_le_mul_of_nonneg_right (hheavyErr CA) hDposR.le
   nlinarith [mul_pos hDposR hEposR, hlam]
-
-/-! #### Explicit `gabberGalil` expander powers -/
-
-/-- The `r`-th power of `gabberGalil s` (degree `8 ^ r`, expansion `≤ (23 / 24) ^ r`). -/
-def gabberGalilPow (s r : ℕ) : RotationMap (ZMod s × ZMod s) (Fin r → Fin 4 × Bool) :=
-  (gabberGalil s).pow r
-
-/-- Defining equation for `gabberGalilPow`. -/
-@[scoped grind =]
-theorem gabberGalilPow_def (s r : ℕ) : gabberGalilPow s r = (gabberGalil s).pow r := by rfl
-
-/-- Spectral expansion of `gabberGalilPow s r` is at most `(23 / 24) ^ r` for every `s ≥ 1`. -/
-theorem spectralExpansion_gabberGalilPow_le (s r : ℕ) [NeZero s] :
-    (gabberGalilPow s r).spectralExpansion ≤ (23 / 24 : ℝ) ^ r :=
-  ((gabberGalil s).spectralExpansion_pow_le r).trans
-    (pow_le_pow_left₀ (gabberGalil s).spectralExpansion_nonneg
-      (spectralExpansion_gabberGalil_le s) r)
-
-/-- For every `lam > 0`, some power `r` of `gabberGalil` has expansion `≤ lam` for all `s ≥ 1`. -/
-theorem exists_gabberGalilPow_spectralExpansion_le {lam : ℝ} (hlam : 0 < lam) :
-    ∃ r : ℕ, ∀ (s : ℕ) [NeZero s], (gabberGalilPow s r).spectralExpansion ≤ lam := by
-  obtain ⟨r, hr⟩ := exists_pow_lt_of_lt_one hlam (show (23 / 24 : ℝ) < 1 by norm_num)
-  exact ⟨r, fun s _ => (spectralExpansion_gabberGalilPow_le s r).trans hr.le⟩
 
 /-! #### Right degree reduction lifts on all four Reed–Muller reader types -/
 
@@ -1221,14 +1206,14 @@ theorem RMLeftReader.hasCompleteEncoding_toSunflowers (G : RMLeftReader F p q k 
 
 /-- **TR08-071 Lemma 14.2 / Lemma 8.6(1)**: switching sides preserves list-decoding soundness of
 `RMLeftReader`. -/
-theorem RMLeftReader.hasListDecoding_toSunflowers [Finite B] [Fintype E] [Nonempty E] [Nonempty Ω]
+theorem RMLeftReader.hasListDecoding_toSunflowers [Fintype E] [Nonempty E]
     (G : RMLeftReader F p q k A B E) (inc : B × Ω ≃ E) (hinc : ∀ b ξ, G.dst (inc (b, ξ)) = b)
     {δmin errMul : ℝ} {lmax : ℝ → ℕ} (hL : G.toGenericLDRC.HasListDecoding δmin errMul lmax)
-    (hδmin : 0 < δmin) (hMul : 0 ≤ errMul) :
+    (hδmin : 0 < δmin) :
     (G.toSunflowers inc).toGenericLDRC.HasListDecoding (Real.sqrt δmin) (errMul + 1)
       (fun δ => ⌊1 / δ⌋₊ * lmax (δ ^ 2)) := by
-  obtain ⟨ξ₀⟩ := ‹Nonempty Ω›
-  refine hL.of_sideSwap hδmin hMul rfl fun CA' =>
+  let ξ₀ : Ω := (inc.symm (Classical.arbitrary E)).2
+  refine hL.of_sideSwap hδmin rfl fun CA' =>
     ⟨G.sunflowerProj inc ξ₀ CA', fun CB' list e he => ?_⟩
   obtain ⟨hsat, hno⟩ := ((G.toSunflowers inc).toGenericLDRC.mem_badEdges ..).mp he
   exact (G.toGenericLDRC.mem_badEdges ..).mpr
@@ -1256,13 +1241,13 @@ theorem RMLeftPointReader.hasCompleteEncoding_toSunflowers (G : RMLeftPointReade
 
 /-- **TR08-071 Lemma 14.4 / Lemma 8.6(2)**: switching sides preserves list-decoding soundness of
 `RMLeftPointReader`. -/
-theorem RMLeftPointReader.hasListDecoding_toSunflowers [Finite B] [Fintype E] [Nonempty E]
+theorem RMLeftPointReader.hasListDecoding_toSunflowers [Fintype E] [Nonempty E]
     (G : RMLeftPointReader F p q k A B E) (inc : B × Ω ≃ E)
     (hinc : ∀ b ξ, G.base.dst (inc (b, ξ)) = b) (ξ₀ : Ω) {δmin errMul : ℝ} {lmax : ℝ → ℕ}
-    (hL : G.toGenericLDRC.HasListDecoding δmin errMul lmax) (hδmin : 0 < δmin) (hMul : 0 ≤ errMul) :
+    (hL : G.toGenericLDRC.HasListDecoding δmin errMul lmax) (hδmin : 0 < δmin) :
     (G.toSunflowers inc ξ₀).toGenericLDRC.HasListDecoding (Real.sqrt δmin) (errMul + 1)
       (fun δ => ⌊1 / δ⌋₊ * lmax (δ ^ 2)) := by
-  refine hL.of_sideSwap hδmin hMul rfl fun CA' =>
+  refine hL.of_sideSwap hδmin rfl fun CA' =>
     ⟨G.base.sunflowerProj inc ξ₀ CA', fun CB' list e he => ?_⟩
   obtain ⟨hsat, hno⟩ := ((G.toSunflowers inc ξ₀).toGenericLDRC.mem_badEdges ..).mp he
   exact (G.toGenericLDRC.mem_badEdges ..).mpr
@@ -1275,7 +1260,83 @@ end Sunflowers
 private example : powerBits 0 = 0 ∧ powerBits 1 = 1 ∧ powerBits 5 = 3 := by
   simp only [powerBits_def]; decide
 
-private example : (gabberGalilPow 3 2).spectralExpansion ≤ (23 / 24 : ℝ) ^ 2 :=
-  spectralExpansion_gabberGalilPow_le 3 2
+private example :
+    let p : RMParams := ⟨1, 0, 0, le_rfl⟩
+    let q : RMParams := ⟨1, 2, 4, by decide⟩
+    let G : RMLeftReader ℚ p q 1 (Fin 2) ℕ (Fin 2) :=
+      { src := id, dst := fun _ => 0, label := fun _ _ => 0
+        tup := fun _ _ _ => 0, evalPts := fun _ _ => 0 }
+    let σ (c : ℚ) : RMCodeword ℚ 1 4 :=
+      ⟨fun _ => c, mem_reedMuller.mpr ⟨C c, by simp, funext fun _ => by simp⟩⟩
+    G.toGenericLDRC.HasCompleteEncoding ∧
+      G.toGenericLDRC.HasListDecoding (1 / 16) 1 (fun _ => 1) ∧
+      (1 : ℝ) * (1 / 4) < 1 ∧
+      (0 : ℝ) < G.toGenericLDRC.badEdgeFrac (fun a => if a = 0 then σ 1 else σ 0)
+        (fun _ => 1) {fun _ => 0} := by
+  intro p q G σ
+  have hconst (d : ℕ) (c : ℚ) : (fun _ : Fin 1 → ℚ => c) ∈ reedMuller ℚ 1 d :=
+    mem_reedMuller.mpr ⟨C c, by simp, funext fun _ => by simp⟩
+  refine ⟨fun f _ => ⟨fun _ => σ (f (fun _ => 0)), fun _ => f (fun _ => 0),
+      fun _ => hconst 2 _, fun _ => trivial, fun _ => ⟨⟨trivial, rfl⟩, fun _ => rfl⟩⟩,
+    fun CB δ hδmin _ => ⟨{fun _ => CB 0},
+      fun f hf => mem_singleton.mp hf ▸ hconst 0 _, by simp, fun CA => ?_⟩,
+    by norm_num, ?_⟩
+  · have h0 : G.toGenericLDRC.badEdges CA CB {fun _ => CB 0} = ∅ := by
+      rw [eq_empty_iff_forall_notMem]
+      intro e he
+      obtain ⟨hsat, hno⟩ := (G.toGenericLDRC.mem_badEdges ..).mp he
+      exact hno _ (mem_singleton_self _) fun _ => (G.satisfiesEdge_toGenericLDRC ..).mp hsat
+    rw [GenericLDRC.badEdgeFrac, h0, card_empty, Nat.cast_zero, zero_div]; linarith
+  · have hmem : (0 : Fin 2) ∈ G.toGenericLDRC.badEdges
+        (fun a => if a = 0 then σ 1 else σ 0) (fun _ => 1) {fun _ => 0} := by
+      rw [GenericLDRC.mem_badEdges]
+      refine ⟨(G.satisfiesEdge_toGenericLDRC ..).mpr (by simp [G, σ]), fun f hf hread => ?_⟩
+      rw [mem_singleton.mp hf] at hread
+      have h10 := hread 0
+      simp [G, σ, RMLeftReader.toGenericLDRC] at h10
+    have hpos : 0 < #(G.toGenericLDRC.badEdges
+        (fun a => if a = 0 then σ 1 else σ 0) (fun _ => 1) {fun _ => 0}) :=
+      Finset.card_pos.mpr ⟨0, hmem⟩
+    rw [GenericLDRC.badEdgeFrac]; positivity
+
+private example :
+    let p : RMParams := ⟨1, 0, 0, le_rfl⟩
+    let q : RMParams := ⟨1, 2, 4, by decide⟩
+    let G : RMLeftReader ℚ p q 1 (Fin 2) Unit (Fin 2) :=
+      { src := id, dst := fun _ => (), label := fun _ _ => 0
+        tup := fun _ _ _ => 0, evalPts := fun _ _ => 0 }
+    let hdw₂ : q.dim * powerBits q.encDeg ≤ 2 := by simp only [q, powerBits_def]; decide
+    let inc : Unit × Fin 2 ≃ Fin 2 := Equiv.punitProd (Fin 2)
+    (G.powerReduce hdw₂).toGenericLDRC.HasCompleteEncoding ∧
+      (G.powerReduce hdw₂).toGenericLDRC.HasListDecoding (1 / 16) 1 (fun _ => 1) ∧
+      (G.toSunflowers inc).toGenericLDRC.graph.IsLeftRegular 2 ∧
+      (G.toSunflowers inc).toGenericLDRC.HasCompleteEncoding ∧
+      (G.toSunflowers inc).toGenericLDRC.HasListDecoding (Real.sqrt (1 / 16)) (1 + 1)
+        (fun δ => ⌊1 / δ⌋₊ * 1) ∧
+      eval (powerEmbed 1 2 (fun _ => (3 : ℚ)))
+        (powerReducePoly 1 2 ((X 0 : MvPolynomial (Fin 1) ℚ) ^ 2)) = 9 := by
+  intro p q G hdw₂ inc
+  have hc (d : ℕ) (c : ℚ) : (fun _ : Fin 1 → ℚ => c) ∈ reedMuller ℚ 1 d :=
+    mem_reedMuller.mpr ⟨C c, by simp, funext fun _ => by simp⟩
+  have hC : G.toGenericLDRC.HasCompleteEncoding := fun f _ =>
+    ⟨fun _ => ⟨fun _ => f (fun _ => 0), hc 4 _⟩, fun _ => f (fun _ => 0),
+      fun _ => hc 2 _, fun _ => trivial, fun _ => ⟨⟨trivial, rfl⟩, fun _ => rfl⟩⟩
+  have hL : G.toGenericLDRC.HasListDecoding (1 / 16) 1 (fun _ => 1) := by
+    intro CB δ hδmin _
+    refine ⟨{fun _ => CB ()}, fun f hf => mem_singleton.mp hf ▸ hc 0 _, by simp, fun CA => ?_⟩
+    have h0 : G.toGenericLDRC.badEdges CA CB {fun _ => CB ()} = ∅ := by
+      ext e
+      simp only [GenericLDRC.mem_badEdges, notMem_empty, iff_false]
+      rintro ⟨hsat, hno⟩
+      exact hno _ (mem_singleton_self _) fun _ => (G.satisfiesEdge_toGenericLDRC ..).mp hsat
+    rw [GenericLDRC.badEdgeFrac, h0, card_empty, Nat.cast_zero, zero_div]; linarith
+  refine ⟨G.hasCompleteEncoding_powerReduce hdw₂ hC,
+    G.hasListDecoding_powerReduce hdw₂ (by decide) hL,
+    G.isLeftRegular_toSunflowers inc (fun _ _ => rfl),
+    G.hasCompleteEncoding_toSunflowers inc (fun _ _ => rfl) hC,
+    G.hasListDecoding_toSunflowers inc (fun _ _ => rfl) hL (by norm_num), ?_⟩
+  rw [eval_powerReducePoly 1 2
+    ((by total_degree : ((X 0 : MvPolynomial (Fin 1) ℚ) ^ 2).totalDegree ≤ 2).trans_lt (by decide))]
+  norm_num
 
 end Cslib.PCP.Subconstant

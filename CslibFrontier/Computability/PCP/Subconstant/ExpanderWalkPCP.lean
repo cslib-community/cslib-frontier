@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Computability.PCP.Approximation.MaxCSP
 public import CslibFrontier.Foundations.Combinatorics.Expander.GabberGalil
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log -- shake: keep
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Search
 import CslibFrontier.Foundations.Combinatorics.Expander.Hitting
@@ -51,8 +52,8 @@ Reuses read-only modules from `CslibFrontier` authored by Bolton Bailey and Samu
 (`CslibFrontier/Computability/PCP/Encoded/Basic.lean`,
 `CslibFrontier/Computability/PCP/Encoded/GapTheorem.lean`), Edward Lockhart and Samuel Schlesinger
 (`CslibFrontier/Foundations/Combinatorics/Expander/GabberGalil.lean`), Christian Reitwiessner
-(`CslibFrontier/Foundations/Algebra/Shear.lean`, `CslibFrontier/Tactic/EncLen.lean`), Anton
-Kovsharov and Samuel Schlesinger
+and Samuel Schlesinger (`CslibFrontier/Tactic/EncLen.lean`), Christian Reitwiessner
+(`CslibFrontier/Foundations/Algebra/Shear.lean`), Anton Kovsharov and Samuel Schlesinger
 (`CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/Nat/Max.lean`), and
 Samuel Schlesinger (`CslibFrontier/Computability/PCP/Approximation/MaxCSP.lean`,
 `CslibFrontier/Foundations/Combinatorics/Expander/Hitting.lean`, and
@@ -653,12 +654,12 @@ variable {C α : Type}
 /-- Edge assigned to grid vertex `(x, y)` on the `s × s` padded grid (dummy loop `⟨0, 0, truth⟩`
 for padded slots `x * s + y ≥ g.edges.length`). -/
 def paddedEdge (truth : C) (g : Graph C) (s : ℕ) (v : ℕ × ℕ) : Edge C :=
-  g.edges.getD (v.1 * s + v.2) ⟨0, 0, truth⟩
+  g.edgeAt truth (v.1 * s + v.2)
 
 /-- Defining equation for `paddedEdge`. -/
 @[scoped grind =]
 theorem paddedEdge_def (truth : C) (g : Graph C) (s : ℕ) (v : ℕ × ℕ) :
-    paddedEdge truth g s v = g.edges.getD (v.1 * s + v.2) ⟨0, 0, truth⟩ := by rfl
+    paddedEdge truth g s v = g.edgeAt truth (v.1 * s + v.2) := by rfl
 
 /-- Build the length-`(ds.length + 1)` walk test for starting vertex `v` and step list `ds`. -/
 def mkWalkTest (truth : C) (g : Graph C) (s : ℕ) (v : ℕ × ℕ) (ds : List (Fin 4 × Bool)) :
@@ -720,7 +721,7 @@ theorem wellFormed_expanderWalkCSP (truth : C) (steps : ℕ) {g : Graph C} (hg :
   intro t ht e he
   obtain ⟨⟨v, ds⟩, _, rfl⟩ := List.mem_map.mp ht
   obtain ⟨w, _, rfl⟩ := List.mem_map.mp he
-  unfold paddedEdge
+  unfold paddedEdge Graph.edgeAt
   by_cases hlt : w.1 * gridSide g.edges.length + w.2 < g.edges.length
   · rw [List.getD_eq_getElem _ _ hlt]
     have h := hg _ (List.getElem_mem hlt)
@@ -756,13 +757,13 @@ theorem satisfiable_expanderWalkCSP_iff (eval : C → α → α → Bool) (truth
         (mkWalkTest truth g s (i.val / s, i.val % s) (List.replicate steps (0, false))).edges :=
       List.mem_map.mpr ⟨(i.val / s, i.val % s),
         by cases steps <;> simp [List.replicate_succ], rfl⟩
-    simpa [s, paddedEdge, hidx, List.getD_eq_getElem _ _ i.isLt, ConstraintGraph.Satisfies,
-      Graph.toGraph] using hσ _ ht_mem _ hhead
+    simpa [s, paddedEdge, Graph.edgeAt, hidx, List.getD_eq_getElem _ _ i.isLt,
+      ConstraintGraph.Satisfies, Graph.toGraph] using hσ _ ht_mem _ hhead
   · rintro ⟨σ, hσ⟩
     refine ⟨σ, fun t ht e he => ?_⟩
     obtain ⟨⟨v, ds⟩, _, rfl⟩ := List.mem_map.mp ht
     obtain ⟨w, _, rfl⟩ := List.mem_map.mp he
-    unfold paddedEdge
+    unfold paddedEdge Graph.edgeAt
     by_cases hlt : w.1 * gridSide g.edges.length + w.2 < g.edges.length
     · rw [List.getD_eq_getElem _ _ hlt]
       simpa [ConstraintGraph.Satisfies, Graph.toGraph] using hσ ⟨_, hlt⟩
@@ -839,7 +840,8 @@ theorem dens_satGridVertices_le (eval : C → α → α → Bool) (truth : C) (g
       (fun i hi => ?_) (fun i _ j _ hij => ?_)
     · obtain ⟨hdiv, hmod, hidx⟩ := edgeGridCoords_spec i
       simp only [Finset.mem_coe, mem_compl, mem_satGridVertices, s, ZMod.val_natCast_of_lt hdiv,
-        ZMod.val_natCast_of_lt hmod, paddedEdge, hidx, List.getD_eq_getElem _ _ i.isLt, B]
+        ZMod.val_natCast_of_lt hmod, paddedEdge, Graph.edgeAt, hidx,
+        List.getD_eq_getElem _ _ i.isLt, B]
       simpa [ConstraintGraph.mem_unsatEdges, ConstraintGraph.Satisfies, Graph.toGraph] using hi
     · obtain ⟨hd_i, hm_i, hidx_i⟩ := edgeGridCoords_spec i
       obtain ⟨hd_j, hm_j, hidx_j⟩ := edgeGridCoords_spec j
@@ -980,14 +982,8 @@ theorem isPolyTime_expanderWalkCSP_of_le_log {Input : Type} {enc : C ↪ List Bo
     have hpad : ComputableInPolyTime
         (fun r : (Input × ((ℕ × ℕ) × List (Fin 4 × Bool))) × (ℕ × ℕ) =>
           paddedEdge truth (graph r.1.1) (gridSide (graph r.1.1).edges.length) r.2)
-        (encProd (encProd input encPair) encV) (Edge.encoding enc) := by
-      unfold paddedEdge
-      exact (ComputableInPolyTime.listGetD (encA := Edge.encoding enc)
-        (encL := encList (Edge.encoding enc)) ⟨0, 0, truth⟩).comp (by polytime :
-          ComputableInPolyTime
-            (fun r : (Input × ((ℕ × ℕ) × List (Fin 4 × Bool))) × (ℕ × ℕ) =>
-              ((graph r.1.1).edges, r.2.1 * gridSide (graph r.1.1).edges.length + r.2.2))
-            (encProd (encProd input encPair) encV) (encProd (encList (Edge.encoding enc)) encUnary))
+        (encProd (encProd input encPair) encV) (Edge.encoding enc) :=
+      Graph.isPolyTime_edgeAt (by polytime) (by polytime) truth
     exact WalkTest.encoding_mk_polyTime enc (ComputableInPolyTime.mapWithInput hwalk hpad)
   exact WalkCSP.encoding_mk_polyTime enc
     (ComputableInPolyTime.unary_max' (by polytime) (.const 1))
@@ -1021,46 +1017,57 @@ namespace Cslib.Complexity
 
 open Cslib.Logic.PL Cslib.PCP Cslib.PCP.Encoded Cslib.PCP.Subconstant Turing.MultiTapeTM
 
-/-- The gap problem of **multi-edge walk CSP** with perfect completeness and soundness `s`. -/
-@[expose] noncomputable def GapWalkCSP (α : Type) (s : ℝ) :
+/-- The gap problem of **bounded-arity multi-edge walk CSP** with at least one test, at most `q`
+edges per test, perfect completeness, and soundness `s`. -/
+@[expose] noncomputable def GapWalkCSP (α : Type) (q : ℕ) (s : ℝ) :
     PromiseProblem (WalkCSP (α → α → Bool)) :=
-  PromiseProblem.gapMax (fun W => W.val id) (fun _ => 1) (fun _ => s)
+  (PromiseProblem.gapMax (fun W => W.val id) (fun _ => 1) (fun _ => s)).restrict
+    {W | 0 < W.tests.length ∧ ∀ t ∈ W.tests, t.edges.length ≤ q}
 
-/-- `GapWalkCSP` yes-instances have acceptance value `1`. -/
+/-- `GapWalkCSP` yes-instances are nonempty `q`-bounded walk CSPs of acceptance value `1`. -/
 @[simp]
-theorem mem_yes_GapWalkCSP {α : Type} {s : ℝ} {W : WalkCSP (α → α → Bool)} :
-    W ∈ (GapWalkCSP α s).yes ↔ 1 ≤ W.val id := PromiseProblem.mem_yes_gapMax
+theorem mem_yes_GapWalkCSP {α : Type} {q : ℕ} {s : ℝ} {W : WalkCSP (α → α → Bool)} :
+    W ∈ (GapWalkCSP α q s).yes ↔
+      1 ≤ W.val id ∧ 0 < W.tests.length ∧ ∀ t ∈ W.tests, t.edges.length ≤ q := by
+  simp [GapWalkCSP]
 
-/-- For `s < 1`, `GapWalkCSP` no-instances have acceptance value at most `s`. -/
+/-- For `s < 1`, `GapWalkCSP` no-instances are nonempty `q`-bounded walk CSPs of acceptance value
+at most `s`. -/
 @[simp]
-theorem mem_no_GapWalkCSP {α : Type} {s : ℝ} {W : WalkCSP (α → α → Bool)} (hs : s < 1) :
-    W ∈ (GapWalkCSP α s).no ↔ W.val id ≤ s := PromiseProblem.mem_no_gapMax_of_lt hs
+theorem mem_no_GapWalkCSP {α : Type} {q : ℕ} {s : ℝ} {W : WalkCSP (α → α → Bool)} (hs : s < 1) :
+    W ∈ (GapWalkCSP α q s).no ↔
+      W.val id ≤ s ∧ 0 < W.tests.length ∧ ∀ t ∈ W.tests, t.edges.length ≤ q := by
+  simp [GapWalkCSP, PromiseProblem.mem_no_gapMax_of_lt (c := fun _ => (1 : ℝ)) (s := fun _ => s) hs]
 
-/-- `GapTwoCSP` reduces in polynomial time to `GapWalkCSP` with soundness
+/-- `GapTwoCSP` reduces in polynomial time to `(steps + 1)`-edge `GapWalkCSP` with soundness
 `(1 - δ / 96) ^ (steps + 1)`. -/
 theorem polyTimeReducible_GapTwoCSP_GapWalkCSP {α : Type} [Fintype α]
     {δ : ℝ} (hδ : 0 < δ) (hδ1 : δ ≤ 1) (steps : ℕ) :
     PromiseProblem.PolyTimeReducible (Graph.encoding encConstraintTable)
       (WalkCSP.encoding encConstraintTable)
-      (GapTwoCSP α (1 - δ)) (GapWalkCSP α ((1 - δ / 96) ^ (steps + 1))) := by
+      (GapTwoCSP α (1 - δ)) (GapWalkCSP α (steps + 1) ((1 - δ / 96) ^ (steps + 1))) := by
   refine ⟨expanderWalkCSP (fun _ _ => true) steps,
     isPolyTime_expanderWalkCSP encConstraintTable (fun _ _ => true) steps, fun g hg => ?_,
     fun g hg => ?_⟩
   · rw [mem_yes_GapWalkCSP]
     have hsat := (satisfiable_expanderWalkCSP_iff id (fun _ _ => true) (fun _ _ => rfl)
       steps g).mpr (mem_yes_GapTwoCSP.mp hg)
+    refine ⟨?_, length_tests_expanderWalkCSP_pos _ _ _,
+      fun t ht => (length_edges_mem_expanderWalkCSP _ _ _ ht).le⟩
     rw [WalkCSP.val_eq_one_of_satisfiable (length_tests_expanderWalkCSP_pos _ _ _) hsat]
   · have hs1 : (1 - δ / 96) ^ (steps + 1) < 1 :=
       pow_lt_one₀ (by linarith) (by linarith) (Nat.succ_ne_zero steps)
     rw [mem_no_GapWalkCSP hs1]
-    exact val_expanderWalkCSP_le id (fun _ _ => true) steps g hδ
-      (by linarith [(mem_no_GapTwoCSP (by linarith)).mp hg])
+    exact ⟨val_expanderWalkCSP_le id (fun _ _ => true) steps g hδ
+        (by linarith [(mem_no_GapTwoCSP (by linarith)).mp hg]),
+      length_tests_expanderWalkCSP_pos _ _ _,
+      fun t ht => (length_edges_mem_expanderWalkCSP _ _ _ ht).le⟩
 
-/-- **Walk CSP is NP-hard at arbitrarily small soundness `ε ∈ (0, 1)`**. -/
+/-- **Bounded-arity walk CSP is NP-hard at arbitrarily small soundness `ε ∈ (0, 1)`**. -/
 theorem exists_GapWalkCSP_npHard {ε : ℝ} (hε : 0 < ε) (hε1 : ε < 1) :
     ∃ steps : ℕ,
       PromiseProblem.NPHard (WalkCSP.encoding encConstraintTable)
-        (GapWalkCSP SelectedAlphabet ε) ∧
+        (GapWalkCSP SelectedAlphabet (steps + 1) ε) ∧
         (1 - (1 / (2 : ℝ) ^ 61) / 96) ^ (steps + 1) ≤ ε := by
   have hδ : (0 : ℝ) < 1 / 2 ^ 61 := by positivity
   have hδ1 : (1 / (2 : ℝ) ^ 61) ≤ 1 := by norm_num
@@ -1074,7 +1081,8 @@ theorem exists_GapWalkCSP_npHard {ε : ℝ} (hε : 0 < ε) (hε1 : ε < 1) :
   refine hred.mono (fun _ h => h) fun W hW => ?_
   have hs1 : (1 - (1 / (2 : ℝ) ^ 61) / 96) ^ (steps + 1) < 1 :=
     pow_lt_one₀ (by linarith) (by linarith) (Nat.succ_ne_zero steps)
-  exact (mem_no_GapWalkCSP hε1).mpr (((mem_no_GapWalkCSP hs1).mp hW).trans hbound)
+  obtain ⟨hval, hpos, hlen⟩ := (mem_no_GapWalkCSP hs1).mp hW
+  exact (mem_no_GapWalkCSP hε1).mpr ⟨hval.trans hbound, hpos, hlen⟩
 
 /-- Fixed number of `gabberGalil` walk steps per bit of soundness reduction on `gapGraph`. -/
 @[expose] def gapGraphStepsPerBit : ℕ := 96 * 2 ^ 61
@@ -1087,15 +1095,16 @@ theorem gapGraphStepsPerBit_eq_ceil :
   rw [gapGraphStepsPerBit, h, Nat.ceil_natCast]
 
 /-- **Uniform polynomial-time subconstant-soundness base PCP from SAT**: for any polynomial-time
-bit schedule `k` with `gapGraphStepsPerBit * k φ ≤ c * log₂ (|E(gapGraph φ)| + 1) + d`,
-composing `gapGraph` with `expanderWalkCSP` runs in polynomial time, preserves satisfiability,
-and drives unsatisfiable formulas to acceptance value at most `(1 / 2) ^ (k φ)`. -/
+bit schedule `k` (with binary `encCNF` input and unary output) satisfying
+`gapGraphStepsPerBit * k φ ≤ c * log₂ (|E(gapGraph φ)| + 1) + d`, composing `gapGraph` with
+`expanderWalkCSP` runs in polynomial time, preserves satisfiability, and drives unsatisfiable
+formulas to acceptance value at most `(1 / 2) ^ (k φ)`. -/
 theorem subconstantWalkCSP_of_gapGraph {k : CNF ℕ → ℕ} (c d : ℕ)
-    (hk : ComputableInPolyTime k (encCNFOver encUnary) encUnary)
+    (hk : ComputableInPolyTime k encCNF encUnary)
     (hle : ∀ φ, gapGraphStepsPerBit * k φ ≤ c * Nat.log 2 ((gapGraph φ).edges.length + 1) + d) :
     let reduce (φ : CNF ℕ) : WalkCSP (SelectedAlphabet → SelectedAlphabet → Bool) :=
       expanderWalkCSP (fun _ _ => true) (gapGraphStepsPerBit * k φ) (gapGraph φ)
-    ComputableInPolyTime reduce (encCNFOver encUnary) (WalkCSP.encoding encConstraintTable) ∧
+    ComputableInPolyTime reduce encCNF (WalkCSP.encoding encConstraintTable) ∧
       (∀ φ, (reduce φ).WellFormed) ∧
       (∀ φ, (reduce φ).Satisfiable id ↔ φ.Satisfiable) ∧
       (∀ φ, ¬ φ.Satisfiable → (reduce φ).val id ≤ (1 / 2 : ℝ) ^ k φ) ∧
@@ -1114,5 +1123,70 @@ theorem subconstantWalkCSP_of_gapGraph {k : CNF ℕ → ℕ} (c d : ℕ)
   rw [← gapGraphStepsPerBit_eq_ceil] at hdecay
   exact (val_expanderWalkCSP_le id (fun _ _ => true) (gapGraphStepsPerBit * k φ)
     (gapGraph φ) (by positivity) hgap).trans hdecay
+
+/-! ### Bounded-arity `GapWalkCSP` and growing-schedule SAT witnesses -/
+
+private example :
+    let eTrue : Edge (Bool → Bool → Bool) := ⟨0, 0, fun _ _ => true⟩
+    let eFalse : Edge (Bool → Bool → Bool) := ⟨0, 0, fun _ _ => false⟩
+    WalkCSP.mk 1 [⟨[eTrue]⟩] ∈ (GapWalkCSP Bool 1 (1 / 2)).yes ∧
+      WalkCSP.mk 1 [⟨[eFalse]⟩] ∈ (GapWalkCSP Bool 1 (1 / 2)).no ∧
+      WalkCSP.mk 1 [] ∉ (GapWalkCSP Bool 1 (1 / 2)).yes ∧
+      WalkCSP.mk 1 [] ∉ (GapWalkCSP Bool 1 (1 / 2)).no ∧
+      WalkCSP.mk 1 [⟨[eTrue, eTrue]⟩] ∉ (GapWalkCSP Bool 1 (1 / 2)).yes := by
+  intro eTrue eFalse
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · rw [mem_yes_GapWalkCSP]
+    refine ⟨?_, by simp, by simp⟩
+    rw [WalkCSP.val_eq_one_of_satisfiable (by simp)
+      ⟨fun _ => false, by simp [WalkTest.Satisfies, eTrue]⟩]
+  · rw [mem_no_GapWalkCSP (by norm_num)]
+    refine ⟨WalkCSP.val_le_of_forall (by norm_num) id _ fun σ => ?_, by simp, by simp⟩
+    simp [WalkCSP.satFrac, WalkTest.checkFn, eFalse]
+  · simp [mem_yes_GapWalkCSP]
+  · rw [mem_no_GapWalkCSP (by norm_num)]; simp
+  · simp [mem_yes_GapWalkCSP]
+
+private example :
+    let k (φ : CNF ℕ) : ℕ := Nat.log 2 ((gapGraph φ).edges.length + 1)
+    let reduce (φ : CNF ℕ) : WalkCSP (SelectedAlphabet → SelectedAlphabet → Bool) :=
+      expanderWalkCSP (fun _ _ => true) (gapGraphStepsPerBit * k φ) (gapGraph φ)
+    ComputableInPolyTime reduce encCNF (WalkCSP.encoding encConstraintTable) ∧
+      (∀ φ, (reduce φ).Satisfiable id ↔ φ.Satisfiable) ∧
+      (∀ φ, ¬ φ.Satisfiable → (reduce φ).val id ≤ (1 / 2 : ℝ) ^ k φ) ∧
+      (∀ N : ℕ, ∃ φ : CNF ℕ, N ≤ k φ) := by
+  intro k reduce
+  have hk : ComputableInPolyTime k encCNF encUnary :=
+    ComputableInPolyTime.unary_log_two.comp
+      (by polytime : ComputableInPolyTime (fun φ : CNF ℕ => (gapGraph φ).edges.length + 1)
+        encCNF encUnary)
+  have hsub :=
+    subconstantWalkCSP_of_gapGraph (k := k) gapGraphStepsPerBit 0 hk (fun _ => by simp [k])
+  refine ⟨hsub.1, hsub.2.2.1, hsub.2.2.2.1, fun N => ?_⟩
+  let φ : CNF ℕ := List.replicate (2 ^ N) []
+  refine ⟨φ, ?_⟩
+  have hlen3 : φ.to3CNF.length = 2 ^ N := by simp [φ, CNF.length_to3CNF]
+  have hg : 2 ^ N ≤ ((Graph.ofCompactCNF φ.to3CNF).composeSelectedEnumerated).edges.length := by
+    rw [Graph.length_edges_composeSelectedEnumerated, Graph.length_edges_ofCompactCNF, hlen3,
+      Nat.mul_assoc, Nat.mul_assoc]
+    exact Nat.le_mul_of_pos_right _ (by
+      have := Fintype.card_pos (α := Fin 5 × Cslib.PCP.HadamardTester.Rand (Fin 3 → Bool))
+      positivity)
+  have hamp : 2 ^ N ≤ (gapGraph φ).edges.length := by
+    rw [gapGraph]; unfold Graph.arithmeticAmplify
+    rw [@Graph.length_edges_amplifyIter]
+    have ha : 0 < Graph.amplifyEdgeFactor SelectedAlphabet
+        (Cslib.RotationMap.AffinePlaneFamilyLabel (ZMod 257) 257)
+        Cslib.PCP.ConstraintGraph.Amplification.Arithmetic.walkLength
+        Cslib.PCP.ConstraintGraph.Amplification.Arithmetic.killRate := by
+      classical
+      have := Fintype.ofFinite (Graph.PowerAlphabet
+        (Cslib.RotationMap.AffinePlaneFamilyLabel (ZMod 257) 257) SelectedAlphabet
+        Cslib.PCP.ConstraintGraph.Amplification.Arithmetic.walkLength)
+      unfold Graph.amplifyEdgeFactor
+      exact Nat.mul_pos (Nat.mul_pos (Nat.mul_pos (by decide) Nat.card_pos) Nat.card_pos)
+        (by decide)
+    exact hg.trans (Nat.le_mul_of_pos_left _ (Nat.pow_pos ha))
+  exact Nat.le_log_of_pow_le (by decide : 1 < 2) (hamp.trans (Nat.le_succ _))
 
 end Cslib.Complexity
