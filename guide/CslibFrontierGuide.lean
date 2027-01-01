@@ -5,8 +5,8 @@ Authors: Samuel Schlesinger
 -/
 import VersoManual
 import CslibFrontierGuide.FirstSteps
-import CslibFrontierGuide.Automata
 import CslibFrontierGuide.Probability
+import CslibFrontierGuide.Automata
 import CslibFrontierGuide.NPCompleteness
 import CslibFrontierGuide.ComplexityClasses
 import CslibFrontierGuide.Reachability
@@ -96,9 +96,9 @@ type, docstring and source. Other entry points:
 
 {include 1 CslibFrontierGuide.FirstSteps}
 
-{include 1 CslibFrontierGuide.Automata}
-
 {include 1 CslibFrontierGuide.Probability}
+
+{include 1 CslibFrontierGuide.Automata}
 
 {include 1 CslibFrontierGuide.NPCompleteness}
 
