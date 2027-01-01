@@ -24,9 +24,10 @@ runs) and derives the uniform efficiency certificates used by
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.MPC.familyIsOraclePPT_gmwOT14RandomizedProtocol`: the joint word-level
-  runner of `gmwOT14RandomizedProtocol` is uniformly oracle-PPT
-  (`Protocol.Family.IsOraclePPT`).
+* `Cslib.Crypto.Protocols.MPC.familyIsJointRunnerOraclePPT_gmwOT14RandomizedProtocol`: the
+  centralized joint word-level runner of `gmwOT14RandomizedProtocol` is uniformly oracle-PPT under
+  injective view and output embeddings (`Protocol.Family.IsJointRunnerOraclePPT`), falling short
+  of separate per-party local PPT strategies.
 * `Cslib.Crypto.Protocols.MPC.familyIsPPT_gmwOT14RandomizedSim`: for every coalition `I`, the
   simulator family `gmwOT14RandomizedSim` is uniformly PPT (`CoalitionSimulator.Family.IsPPT`).
 
@@ -1316,18 +1317,20 @@ open Turing.MultiTapeTM Cslib.Circuits
 
 /-- Uniform oracle-PPT certificate for the centralized joint word-level runner `Protocol.runEncoded`
 applied to the `m`-party $\text{OT}_1^4$-hybrid GMW protocol family `gmwOT14RandomizedProtocol`
-(certifying the joint word-level execution across all `m` parties over `encFamilyRunInput enc m n`
-rather than separate per-party local PPT strategies). -/
-theorem familyIsOraclePPT_gmwOT14RandomizedProtocol {α : Type} {enc : α ↪ List Bool}
+under the injective view and output embeddings `encGMWPartyViewEmb` and `List.ofFn`
+(certifying only the centralized joint runner over `encFamilyRunInput enc m n` and falling short
+of separate per-party local PPT strategies). -/
+theorem familyIsJointRunnerOraclePPT_gmwOT14RandomizedProtocol {α : Type} {enc : α ↪ List Bool}
     (m : ℕ) [NeZero m] {coins n k : α → ℕ}
     {C : (a : α) → Circuit Boolean.signature (m * n a + coins a) (m * k a)}
     (hcoins : ComputableInPolyTime coins enc encUnary)
     (hn : ComputableInPolyTime n enc encUnary)
     (hk : ComputableInPolyTime k enc encUnary)
     (hC : ComputableInPolyTime (fun a => (C a).code) enc Boolean.encCode) :
-    Protocol.Family.IsOraclePPT enc m n
+    Protocol.Family.IsJointRunnerOraclePPT enc m n
       (fun a => gmwOT14RandomizedProtocol m (coins a) (n a) (k a) (C a))
-      (fun a => encGMWPartyView m (coins a) (n a) (k a) (C a)) (fun _ _ y => List.ofFn y) := by
+      (fun a => encGMWPartyViewEmb m (coins a) (n a) (k a) (C a))
+      (fun _ _ => ⟨List.ofFn, List.ofFn_injective⟩) := by
   have hD := computableInPolyTime_code_comp_xorPreludeCircuit m hn hcoins hC
   exact (PolyTimeRunner.isOraclePPTOn_realRunWord m hcoins hn hk hD).congr
     (fun inp _ oracle s =>
