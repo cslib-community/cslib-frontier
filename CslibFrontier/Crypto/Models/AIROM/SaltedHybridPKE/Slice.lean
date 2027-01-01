@@ -43,13 +43,9 @@ section InternalHelpers
 
 variable {Salt PK X State Req β : Type} {n : ℕ}
 
-private abbrev logHandler {Q R : Type} :
-    Q → StateT (List (Q × R)) (ProbOracleComp (fun _ : Q => R)) R :=
-  fun q s => ProbOracleComp.query q >>= fun r => pure (r, s ++ [(q, r)])
-
 private theorem run_simulateState_logHandler {Q R α : Type} (H : Q → R)
     (p : ProbOracleComp (fun _ : Q => R) α) (log : List (Q × R)) :
-    ((ProbOracleComp.simulateState logHandler p).run log).run (fun x => pure (H x)) =
+    ((ProbOracleComp.simulateState ProbOracleComp.logHandler p).run log).run (fun x => pure (H x)) =
       (p.runState fun q s => (fun r => (r, s ++ [(q, r)])) <$> (pure (H q) : ProbComp R)).run
         log := by
   rw [ProbOracleComp.run_simulateState]

@@ -8,12 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedHybridPKE.Defs
+import CslibFrontier.Crypto.Models.AIROM.PolyLift
 import CslibFrontier.Crypto.Models.AIROM.SaltedHybridPKE.Security
 import CslibFrontier.Crypto.Models.AIROM.SaltedHybridPKE.Slice
-import CslibFrontier.Crypto.Negligible.InversePolynomial
+import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Probability.PMF.UniformEval
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -31,7 +30,7 @@ reduction `hybridInvRed (T n) ((A n).online (σ n))` without an adversary effici
 security remains open. Note also that `saltedHybridPKERandExp` keeps honest `fwd pk x` in `ct.kem`,
 so full ciphertext pseudorandomness requires bijective `fwd pk`.
 
-For each target inverse-polynomial exponent `d : Nat` in `negligible_iff_eventually_le_inv_pow`, the
+For each target inverse-polynomial exponent `d : Nat` in `negligible_of_airom_poly`, the
 presampling budget family is `Q_d n := if S n = 0 then 0 else P_d n` where
 `P_d n := (n + 1) ^ (d + 1) * (S n + n + 1) * (2 * T n + 2)`, which stays polynomially bounded
 whenever `S` and `T` are polynomially bounded and lets the salt hypothesis relax to
@@ -79,100 +78,6 @@ private theorem exists_max_bfrom_advice {D R : Type} [Finite D] [Finite R] [None
     Finset (BitFixingOracle D R P × BitString S)) (fun p => score p.1 p.2) Finset.univ_nonempty
   exact ⟨O, σ, fun O' σ' => hmax (O', σ') (Finset.mem_univ _)⟩
 
-private theorem eventually_poly_budget_salt_le {Salt : ℕ → Type}
-    [∀ n, Fintype (Salt n)] {S T : ℕ → ℕ} (hT : PolynomiallyBounded T)
-    (hSalt : Negligible (fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)))
-    (d : ℕ) :
-    let P_d n := (n + 1) ^ (d + 1) * (S n + n + 1) * (2 * T n + 2)
-    ∀ᶠ n in Filter.atTop,
-      1 ≤ S n → (P_d n : ℝ) / (Fintype.card (Salt n) : ℝ) ≤ (1 / 4 : ℝ) / (n : ℝ) ^ d := by
-  intro P_d
-  let mult : ℕ → ℕ := fun n => 4 * (n + 1) ^ (d + 1) * (n + 2) * (2 * T n + 2)
-  have hmult : PolynomiallyBounded mult := by fun_prop
-  have hneg : Negligible (fun n =>
-      (mult n : ℝ≥0) * ((S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))) :=
-    hSalt.polynomiallyBounded_mul hmult
-  filter_upwards [negligible_iff_eventually_le_inv_pow.mp hneg d] with n hn hS1
-  have hnat : 4 * P_d n ≤ mult n * S n := by
-    have h1 : S n + n + 1 ≤ (n + 2) * S n := by nlinarith
-    calc 4 * P_d n
-        = 4 * (n + 1) ^ (d + 1) * (2 * T n + 2) * (S n + n + 1) := by
-            dsimp only [P_d]
-            ring
-      _ ≤ 4 * (n + 1) ^ (d + 1) * (2 * T n + 2) * ((n + 2) * S n) :=
-            Nat.mul_le_mul_left _ h1
-      _ = mult n * S n := by
-            dsimp only [mult]
-            ring
-  have h1 : (4 : ℝ) * ((P_d n : ℝ) / (Fintype.card (Salt n) : ℝ)) ≤
-      (mult n : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) := by
-    rw [show (4 : ℝ) * ((P_d n : ℝ) / (Fintype.card (Salt n) : ℝ)) =
-        ((4 * P_d n : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) by
-      push_cast
-      ring,
-      mul_div_assoc']
-    exact div_le_div_of_nonneg_right (by exact_mod_cast hnat) (by positivity)
-  have h2 : (mult n : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) ≤
-      1 / (n : ℝ) ^ d := by exact_mod_cast hn
-  have heq : (1 / 4 : ℝ) / (n : ℝ) ^ d = (1 / (n : ℝ) ^ d) / 4 := by ring
-  linarith
-
-private theorem eventually_presample_term_le {S T : ℕ → ℕ} (d : ℕ) :
-    let P_d n := (n + 1) ^ (d + 1) * (S n + n + 1) * (2 * T n + 2)
-    ∀ᶠ n in Filter.atTop,
-      2 * Real.log 2 * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((2 * T n + 2 : ℕ) : ℝ) /
-        (P_d n : ℝ) ≤ (1 / 4 : ℝ) / (n : ℝ) ^ d := by
-  intro P_d
-  filter_upwards [Filter.eventually_ge_atTop 7] with n hn
-  have hlog : Real.log 2 ≤ 1 := by linarith [Real.log_le_sub_one_of_pos two_pos]
-  have hSpos : (0 : ℝ) < (S n : ℝ) + ((n + 1 : ℕ) : ℝ) := by positivity
-  have hTpos : (0 : ℝ) < ((2 * T n + 2 : ℕ) : ℝ) := by positivity
-  have hPeq : (P_d n : ℝ) = ((n + 1 : ℕ) : ℝ) ^ (d + 1) *
-      ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((2 * T n + 2 : ℕ) : ℝ) := by
-    dsimp only [P_d]
-    push_cast
-    ring
-  rw [hPeq, show 2 * Real.log 2 * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) *
-      ((2 * T n + 2 : ℕ) : ℝ) /
-      (((n + 1 : ℕ) : ℝ) ^ (d + 1) * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) *
-        ((2 * T n + 2 : ℕ) : ℝ)) =
-      2 * Real.log 2 / ((n + 1 : ℕ) : ℝ) ^ (d + 1) by
-    field_simp [hSpos.ne', hTpos.ne', (by positivity : (0 : ℝ) < ((n + 1 : ℕ) : ℝ)).ne']]
-  refine ((div_le_div_of_nonneg_right (by linarith) (by positivity)) : _ ≤
-      2 / ((n + 1 : ℕ) : ℝ) ^ (d + 1)).trans ?_
-  rw [pow_succ, div_le_div_iff₀ (by positivity) (by positivity)]
-  have hn_le : (n : ℝ) ^ d ≤ ((n + 1 : ℕ) : ℝ) ^ d :=
-    pow_le_pow_left₀ (by positivity) (by
-      push_cast
-      linarith) d
-  have h8 : (8 : ℝ) ≤ ((n + 1 : ℕ) : ℝ) := by exact_mod_cast (by omega : 8 ≤ n + 1)
-  nlinarith [pow_nonneg (Nat.cast_nonneg (α := ℝ) n) d]
-
-private theorem eventually_slack_term_le (d : ℕ) :
-    ∀ᶠ n in Filter.atTop, (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ)) ≤ (1 / 4 : ℝ) / (n : ℝ) ^ d := by
-  have hneg : Negligible (fun n => (4 : ℝ≥0) * ((2 : ℝ≥0) ^ (n + 1))⁻¹) :=
-    (negligible_of_le negligible_inv_two_pow fun n => by
-      rw [pow_succ]
-      exact inv_anti₀ (pow_pos (by norm_num : (0 : ℝ≥0) < 2) n)
-        (le_mul_of_one_le_right zero_le (by norm_num))
-    ).polynomiallyBounded_mul (PolynomiallyBounded.const 4)
-  filter_upwards [negligible_iff_eventually_le_inv_pow.mp hneg d] with n hn
-  rw [Real.rpow_neg zero_le_two, Real.rpow_natCast]
-  have h2 : (4 : ℝ) * ((2 : ℝ) ^ (n + 1))⁻¹ ≤ 1 / (n : ℝ) ^ d := by exact_mod_cast hn
-  have heq : (1 / 4 : ℝ) / (n : ℝ) ^ d = (1 / (n : ℝ) ^ d) / 4 := by ring
-  linarith
-
-private theorem eventually_mul_owf_le {T : ℕ → ℕ} {c : ℕ} {ε : ℕ → ℝ≥0}
-    (hT : PolynomiallyBounded T) (hε : Negligible ε) (d : ℕ) :
-    ∀ᶠ n in Filter.atTop, (c * T n : ℝ) * (ε n : ℝ) ≤ (1 / 4 : ℝ) / (n : ℝ) ^ d := by
-  have hneg : Negligible (fun n => ((4 * c * T n : ℕ) : ℝ≥0) * ε n) :=
-    hε.polynomiallyBounded_mul (by fun_prop)
-  filter_upwards [negligible_iff_eventually_le_inv_pow.mp hneg d] with n hn
-  have h2 : (((4 * c * T n : ℕ) : ℝ≥0) * ε n : ℝ) ≤ 1 / (n : ℝ) ^ d := by exact_mod_cast hn
-  push_cast at h2
-  have heq : (1 / 4 : ℝ) / (n : ℝ) ^ d = (1 / (n : ℝ) ^ d) / 4 := by ring
-  linarith
-
 private theorem negligible_max_of_owf_hyp {Salt PK X : ℕ → Type} {mLen S P : ℕ → ℕ}
     [∀ n, Fintype (Salt n)] [∀ n, Nonempty (Salt n)] [∀ n, DecidableEq (Salt n)]
     [∀ n, Fintype (PK n)] [∀ n, DecidableEq (PK n)]
@@ -203,18 +108,6 @@ private theorem negligible_max_of_owf_hyp {Salt PK X : ℕ → Type} {mLen S P :
       (bfromGame (O_star n) (saltedOWFInvExperiment (pkGen n) (fwd n)) (inv n (σ_star n))),
     hOWF P hP O_star σ_star,
     fun n O σ => (hmax n).choose_spec.choose_spec O σ⟩
-
-private theorem negligible_of_four_terms {adv : ℕ → ℝ≥0}
-    (h : ∀ d : ℕ, ∀ᶠ n in Filter.atTop,
-      (adv n : ℝ) ≤ (1 / 4 : ℝ) / (n : ℝ) ^ d + (1 / 4 : ℝ) / (n : ℝ) ^ d +
-        (1 / 4 : ℝ) / (n : ℝ) ^ d + (1 / 4 : ℝ) / (n : ℝ) ^ d) :
-    Negligible adv :=
-  negligible_iff_eventually_le_inv_pow.mpr fun d => (h d).mono fun n hn => by
-    apply NNReal.coe_le_coe.mp
-    push_cast
-    have heq : (1 / 4 : ℝ) / (n : ℝ) ^ d + (1 / 4 : ℝ) / (n : ℝ) ^ d +
-        (1 / 4 : ℝ) / (n : ℝ) ^ d + (1 / 4 : ℝ) / (n : ℝ) ^ d = 1 / (n : ℝ) ^ d := by ring
-    linarith
 
 end Helpers
 
@@ -255,15 +148,6 @@ private theorem zero_advice_step_le {Salt PK X State Req : Type} {mLen s T q : �
   simp only [Nat.cast_zero, zero_div, zero_add] at hb
   exact hb.trans (mul_le_mul_of_nonneg_left (hε O₀ (fun _ => false)) hc)
 
-private theorem bfromGame_cast_bound {D R γ α : Type} [Fintype D] [DecidableEq D]
-    [Fintype R] [Nonempty R] {q₁ q₂ : ℕ} (hq : q₁ = q₂)
-    (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
-    (B : γ → ProbOracleComp (fun _ : D => R) α) (O : BitFixingOracle D R q₂) :
-    bfromGame (⟨O.fixed, hq ▸ O.card_le, O.vals⟩ : BitFixingOracle D R q₁) exp B =
-      bfromGame O exp B := by
-  subst hq
-  rfl
-
 /-- **Asymptotic `AI-ROM` `IND$-CPA` Reduction Step (Conditioned on `hybridInvRed`).**
 Intermediate rule-2 reduction step, not a standalone security theorem: `AIROMAdversary` is
 computationally unbounded, `hOWF` assumes a `Negligible` bound directly on the proof-built
@@ -287,47 +171,45 @@ public theorem negligible_airom_saltedHybridPKERealRand_of_hybridInv_le
     Negligible (fun n =>
       Game.advantage (saltedHybridPKERealGame (pkGen n) (fwd n) (A n))
         (saltedHybridPKERandGame (pkGen n) (fwd n) (A n))) := by
-  refine negligible_of_four_terms fun d => ?_
-  let P_d : ℕ → ℕ := fun n => (n + 1) ^ (d + 1) * (S n + n + 1) * (2 * T n + 2)
-  let Q_d : ℕ → ℕ := fun n => if S n = 0 then 0 else P_d n
-  have hPd : PolynomiallyBounded P_d := by fun_prop
-  have hQd : PolynomiallyBounded Q_d := by
-    obtain ⟨C, hC⟩ := hPd
+  let P_d (d n : ℕ) : ℕ := (n + 1) ^ (d + 1) * (S n + n + 1) * (2 * T n + 2)
+  let Q_d (d n : ℕ) : ℕ := if S n = 0 then 0 else P_d d n
+  have hQd (d : ℕ) : PolynomiallyBounded (Q_d d) := by
+    obtain ⟨C, hC⟩ := (by fun_prop : PolynomiallyBounded (P_d d))
     exact ⟨C, hC.mono fun n hn => by
       dsimp only [Q_d]
       split_ifs
       · exact Nat.zero_le _
       · exact hn⟩
-  obtain ⟨ε, hε_neg, hε_le⟩ := negligible_max_of_owf_hyp pkGen fwd
-    (fun n σ => hybridInvRed (T n) ((A n).online σ)) hOWF hQd
-  filter_upwards [eventually_poly_budget_salt_le hT hSalt d,
-    eventually_mul_owf_le (c := 2) hT hε_neg d,
-    eventually_presample_term_le (S := S) (T := T) d,
-    eventually_slack_term_le d] with n h1 h2 h3 h4
-  push_cast at h2
-  by_cases hS0 : S n = 0
-  · have hQ0 : Q_d n = 0 := ite_eq_left hS0
+  choose ε₀ hε₀_neg hε₀_le using fun d =>
+    negligible_max_of_owf_hyp pkGen fwd (fun n σ => hybridInvRed (T n) ((A n).online σ))
+      hOWF (hQd d)
+  refine negligible_of_airom_poly (T_exp := fun n => 2 * T n + 2) (c := 2)
+    (ε := fun d n => (T n : ℝ≥0) * ε₀ d n)
+    (by fun_prop) (fun _ => Nat.succ_pos _) hSalt (fun d => (hε₀_neg d).polynomiallyBounded_mul hT)
+    (fun d => Filter.Eventually.of_forall fun n hS0 => ?_)
+    (fun d => Filter.Eventually.of_forall fun n hS1 => ?_)
+  · have hQ0 : Q_d d n = 0 := ite_eq_left hS0
     have hbd := zero_advice_step_le (saltedHybridPKERealExp (pkGen n) (fwd n))
       (saltedHybridPKERandExp (pkGen n) (fwd n)) (pkGen n) (fwd n) (A n) hS0 hQ0
-      (c := (2 * T n : ℝ)) (ε := (ε n : ℝ)) (by positivity)
+      (c := (2 * T n : ℝ)) (ε := (ε₀ d n : ℝ)) (by positivity)
       (fun O => bfrom_saltedHybridPKERealRand_le (pkGen n) (fwd n) _
         ((hA n).online_bounded _) O)
-      (fun O σ => by exact_mod_cast hε_le n O σ)
-    have hnn1 : (0 : ℝ) ≤ (1 / 4 : ℝ) / (n : ℝ) ^ d := by positivity
+      (fun O σ => by exact_mod_cast hε₀_le d n O σ)
     dsimp only [saltedHybridPKERealGame, saltedHybridPKERandGame]
     exact (le_of_eq (congrArg NNReal.toReal (congrArg₂ Game.advantage
       (airomGame_congr_decEq _ _ _ _) (airomGame_congr_decEq _ _ _ _)))).trans
-      (hbd.trans (by linarith))
-  · have hQP : Q_d n = P_d n := ite_eq_right hS0
-    have hP_pos : 1 ≤ P_d n := Nat.mul_pos (Nat.mul_pos (Nat.pow_pos (Nat.succ_pos n))
+      (by simpa [mul_assoc] using hbd)
+  · have hQP : Q_d d n = P_d d n := ite_eq_right (Nat.ne_of_gt hS1)
+    have hP_pos : 1 ≤ P_d d n := Nat.mul_pos (Nat.mul_pos (Nat.pow_pos (Nat.succ_pos n))
       (by omega)) (by omega)
     have hb := airom_saltedHybridPKERealRand_le_of_hybridInv_le (pkGen n) (fwd n) (A n) (hA n)
-      (P_d n) hP_pos ((n + 1 : ℕ) : ℝ) (by positivity) (ε n : ℝ)
-      fun O σ => by
-        rw [← bfromGame_cast_bound hQP (saltedOWFInvExperiment (pkGen n) (fwd n))
-          (hybridInvRed (T n) ((A n).online σ)) O]
-        exact_mod_cast hε_le n ⟨O.fixed, hQP.symm ▸ O.card_le, O.vals⟩ σ
-    linarith [h1 (Nat.pos_of_ne_zero hS0)]
+      (P_d d n) hP_pos ((n + 1 : ℕ) : ℝ) (by positivity) (ε₀ d n : ℝ) fun O σ => by
+        have hO : ∀ {q : ℕ} (hq : q = P_d d n),
+            (⟨O.fixed, hq.symm ▸ O.card_le, O.vals⟩ : BitFixingOracle _ _ q).toPMF = O.toPMF := by
+          rintro _ rfl; rfl
+        simpa only [bfromGame_eq, evalAgainstOracle, hO hQP] using
+          NNReal.coe_le_coe.mpr (hε₀_le d n ⟨O.fixed, hQP.symm ▸ O.card_le, O.vals⟩ σ)
+    simpa [P_d, mul_assoc] using hb
 
 /-- **Asymptotic `AI-ROM` Left-vs-Right `IND-CPA` Reduction Step (Conditioned on `hybridInvRed`).**
 Intermediate rule-2 reduction step, not a standalone security theorem: `AIROMAdversary` is
@@ -352,47 +234,45 @@ public theorem negligible_airom_saltedHybridPKELR_of_hybridInv_le
     Negligible (fun n =>
       Game.advantage (saltedHybridPKELRGame (pkGen n) (fwd n) false (A n))
         (saltedHybridPKELRGame (pkGen n) (fwd n) true (A n))) := by
-  refine negligible_of_four_terms fun d => ?_
-  let P_d : ℕ → ℕ := fun n => (n + 1) ^ (d + 1) * (S n + n + 1) * (2 * T n + 2)
-  let Q_d : ℕ → ℕ := fun n => if S n = 0 then 0 else P_d n
-  have hPd : PolynomiallyBounded P_d := by fun_prop
-  have hQd : PolynomiallyBounded Q_d := by
-    obtain ⟨C, hC⟩ := hPd
+  let P_d (d n : ℕ) : ℕ := (n + 1) ^ (d + 1) * (S n + n + 1) * (2 * T n + 2)
+  let Q_d (d n : ℕ) : ℕ := if S n = 0 then 0 else P_d d n
+  have hQd (d : ℕ) : PolynomiallyBounded (Q_d d) := by
+    obtain ⟨C, hC⟩ := (by fun_prop : PolynomiallyBounded (P_d d))
     exact ⟨C, hC.mono fun n hn => by
       dsimp only [Q_d]
       split_ifs
       · exact Nat.zero_le _
       · exact hn⟩
-  obtain ⟨ε, hε_neg, hε_le⟩ := negligible_max_of_owf_hyp pkGen fwd
-    (fun n σ => hybridInvRed (T n) ((A n).online σ)) hOWF hQd
-  filter_upwards [eventually_poly_budget_salt_le hT hSalt d,
-    eventually_mul_owf_le (c := 4) hT hε_neg d,
-    eventually_presample_term_le (S := S) (T := T) d,
-    eventually_slack_term_le d] with n h1 h2 h3 h4
-  push_cast at h2
-  by_cases hS0 : S n = 0
-  · have hQ0 : Q_d n = 0 := ite_eq_left hS0
+  choose ε₀ hε₀_neg hε₀_le using fun d =>
+    negligible_max_of_owf_hyp pkGen fwd (fun n σ => hybridInvRed (T n) ((A n).online σ))
+      hOWF (hQd d)
+  refine negligible_of_airom_poly (T_exp := fun n => 2 * T n + 2) (c := 4)
+    (ε := fun d n => (T n : ℝ≥0) * ε₀ d n)
+    (by fun_prop) (fun _ => Nat.succ_pos _) hSalt (fun d => (hε₀_neg d).polynomiallyBounded_mul hT)
+    (fun d => Filter.Eventually.of_forall fun n hS0 => ?_)
+    (fun d => Filter.Eventually.of_forall fun n hS1 => ?_)
+  · have hQ0 : Q_d d n = 0 := ite_eq_left hS0
     have hbd := zero_advice_step_le (saltedHybridPKELRExp (pkGen n) (fwd n) false)
       (saltedHybridPKELRExp (pkGen n) (fwd n) true) (pkGen n) (fwd n) (A n) hS0 hQ0
-      (c := (4 * T n : ℝ)) (ε := (ε n : ℝ)) (by positivity)
+      (c := (4 * T n : ℝ)) (ε := (ε₀ d n : ℝ)) (by positivity)
       (fun O => bfrom_saltedHybridPKELR_le (pkGen n) (fwd n) _
         ((hA n).online_bounded _) O)
-      (fun O σ => by exact_mod_cast hε_le n O σ)
-    have hnn1 : (0 : ℝ) ≤ (1 / 4 : ℝ) / (n : ℝ) ^ d := by positivity
+      (fun O σ => by exact_mod_cast hε₀_le d n O σ)
     dsimp only [saltedHybridPKELRGame]
     exact (le_of_eq (congrArg NNReal.toReal (congrArg₂ Game.advantage
       (airomGame_congr_decEq _ _ _ _) (airomGame_congr_decEq _ _ _ _)))).trans
-      (hbd.trans (by linarith))
-  · have hQP : Q_d n = P_d n := ite_eq_right hS0
-    have hP_pos : 1 ≤ P_d n := Nat.mul_pos (Nat.mul_pos (Nat.pow_pos (Nat.succ_pos n))
+      (by simpa [mul_assoc] using hbd)
+  · have hQP : Q_d d n = P_d d n := ite_eq_right (Nat.ne_of_gt hS1)
+    have hP_pos : 1 ≤ P_d d n := Nat.mul_pos (Nat.mul_pos (Nat.pow_pos (Nat.succ_pos n))
       (by omega)) (by omega)
     have hb := airom_saltedHybridPKELR_le_of_hybridInv_le (pkGen n) (fwd n) (A n) (hA n)
-      (P_d n) hP_pos ((n + 1 : ℕ) : ℝ) (by positivity) (ε n : ℝ)
-      fun O σ => by
-        rw [← bfromGame_cast_bound hQP (saltedOWFInvExperiment (pkGen n) (fwd n))
-          (hybridInvRed (T n) ((A n).online σ)) O]
-        exact_mod_cast hε_le n ⟨O.fixed, hQP.symm ▸ O.card_le, O.vals⟩ σ
-    linarith [h1 (Nat.pos_of_ne_zero hS0)]
+      (P_d d n) hP_pos ((n + 1 : ℕ) : ℝ) (by positivity) (ε₀ d n : ℝ) fun O σ => by
+        have hO : ∀ {q : ℕ} (hq : q = P_d d n),
+            (⟨O.fixed, hq.symm ▸ O.card_le, O.vals⟩ : BitFixingOracle _ _ q).toPMF = O.toPMF := by
+          rintro _ rfl; rfl
+        simpa only [bfromGame_eq, evalAgainstOracle, hO hQP] using
+          NNReal.coe_le_coe.mpr (hε₀_le d n ⟨O.fixed, hQP.symm ▸ O.card_le, O.vals⟩ σ)
+    simpa [P_d, mul_assoc] using hb
 
 end Asymptotic
 

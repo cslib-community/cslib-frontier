@@ -321,14 +321,6 @@ section Reduction
 
 variable {Salt PK X State Req β : Type} {n : ℕ}
 
-private abbrev logHandler {Q R : Type} :
-    Q → StateT (List (Q × R)) (ProbOracleComp (fun _ : Q => R)) R :=
-  fun q s => ProbOracleComp.query q >>= fun r => pure (r, s ++ [(q, r)])
-
-private theorem isQueryBounded_logHandler {Q R : Type} (q : Q) (s : List (Q × R)) :
-    (logHandler q s).IsQueryBounded 1 :=
-  (IsQueryBounded.query q).bind fun r => .pure (r, s ++ [(q, r)]) 0
-
 /-- Extract the seed component of the `i`-th logged query on slice `(a, pk)`. -/
 @[expose] public noncomputable def extractCand [Nonempty X] [DecidableEq Salt] [DecidableEq PK]
     (a : Salt) (pk : PK)
@@ -344,16 +336,14 @@ independent of `P`, `O`, advice, message selector, and trapdoor `sk`. -/
     (T : ℕ) (B : SaltedHybridOnline Salt PK X State Req β n) :
     Salt × PK × X → ProbOracleComp (fun _ : SaltedHybridDomain Salt PK X n => BitString n) X :=
   fun (a, pk, y) =>
-    (ProbOracleComp.simulateState
-      (fun q s => ProbOracleComp.query q >>= fun r => pure (r, s ++ [(q, r)]))
+    (ProbOracleComp.simulateState ProbOracleComp.logHandler
       (B (a, pk, none))).run [] >>= fun (resp, log₁) =>
       (match resp with
         | .inr _ => pure log₁
         | .inl (_, st) =>
           ProbOracleComp.sample ($ᵗ BitString n) >>= fun c₁ =>
             ProbOracleComp.sample ($ᵗ BitString n) >>= fun tag =>
-              (ProbOracleComp.simulateState
-                (fun q s => ProbOracleComp.query q >>= fun r => pure (r, s ++ [(q, r)]))
+              (ProbOracleComp.simulateState ProbOracleComp.logHandler
                 (B (a, pk, some (st, ⟨y, c₁, tag⟩)))).run [] >>= fun (_, log₂) =>
                 pure (log₁ ++ log₂)) >>= fun log =>
         match T with
@@ -367,17 +357,19 @@ public theorem isQueryBounded_hybridInvRed [Nonempty X] [DecidableEq Salt] [Deci
     {T : ℕ} {B : SaltedHybridOnline Salt PK X State Req β n} (hB : ∀ c, (B c).IsQueryBounded T) :
     ∀ c, (hybridInvRed T B c).IsQueryBounded (2 * T) := fun (a, pk, y) => by
   unfold hybridInvRed
-  have hlog : ∀ c, ((ProbOracleComp.simulateState logHandler (B c)).run []).IsQueryBounded T :=
+  have hlog : ∀ c,
+      ((ProbOracleComp.simulateState ProbOracleComp.logHandler (B c)).run []).IsQueryBounded T :=
     fun c => by
       simpa only [one_mul] using
-        ProbOracleComp.simulateState_isQueryBounded logHandler isQueryBounded_logHandler (hB c) []
+        ProbOracleComp.simulateState_isQueryBounded ProbOracleComp.logHandler
+          ProbOracleComp.isQueryBounded_logHandler (hB c) []
   refine ((hlog (a, pk, none)).bind (m := T) fun (resp, log₁) => ?_).mono (by omega)
   have hmid : (match resp with
       | .inr _ => pure log₁
       | .inl (_, st) =>
         ProbOracleComp.sample ($ᵗ BitString n) >>= fun c₁ =>
           ProbOracleComp.sample ($ᵗ BitString n) >>= fun tag =>
-            (ProbOracleComp.simulateState logHandler
+            (ProbOracleComp.simulateState ProbOracleComp.logHandler
               (B (a, pk, some (st, ⟨y, c₁, tag⟩)))).run [] >>= fun (_, log₂) =>
               pure (log₁ ++ log₂) :
       ProbOracleComp (fun _ : SaltedHybridDomain Salt PK X n => BitString n) _).IsQueryBounded T :=
