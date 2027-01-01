@@ -56,6 +56,8 @@ agrees with `p` on a domain `D`, and find the point in `D`.
 * `rePred_iff_exists_code`: r.e. predicates are the domains of codes.
 * `REPred.exists_computablePred`: an r.e. predicate is the projection of a computable relation.
 * `Partrec.rePred_mem`: the graph of a partial computable function is r.e.
+* `Cslib.ForMathlib.Partrec.of_computablePred_mem`: a partial function with a computable graph is
+  partial recursive.
 * `Cslib.ForMathlib.Computable.of_isLeast`: the least witness of a computable relation is a
   computable function of the parameter (unbounded search).
 * `Cslib.ForMathlib.Nat.Partrec.Code.exists_computable_eval_eq`: programs for a uniformly partial
@@ -322,6 +324,37 @@ theorem Partrec.rePred_mem {α σ : Type*} [Primcodable α] [Primcodable σ] {f 
       simp [hne] at hc
     exact of_decide_eq_true hdec ▸ Part.get_mem hd
   · simp [Part.get_eq_of_mem hq]
+
+namespace Cslib.ForMathlib.Partrec
+
+/-- A partial function with computable graph is partial recursive: search valid output encodings
+for its unique value, diverging if there is none. -/
+theorem of_computablePred_mem {α β : Type*} [Primcodable α] [Primcodable β] {f : α →. β}
+    (hf : ComputablePred fun q : α × β => q.2 ∈ f q.1) : Partrec f := by
+  obtain ⟨b, hb, hpb⟩ := ComputablePred.computable_iff.1 hf
+  let step (a : α) (n : ℕ) : Option β :=
+    (Encodable.decode₂ β n).bind fun y => bif b (a, y) then some y else none
+  have hstep : Computable₂ step :=
+    Computable.option_bind (Primrec.decode₂.to_comp.comp Computable.snd)
+      (Computable.cond (hb.comp ((Computable.fst.comp Computable.fst).pair Computable.snd))
+        (Computable.option_some.comp Computable.snd) (Computable.const none)).to₂
+  have sound {a n y} (hy : y ∈ step a n) : y ∈ f a := by
+    obtain ⟨w, -, hw⟩ := Option.bind_eq_some_iff.1 (Option.mem_def.1 hy)
+    cases hbw : b (a, w) with
+    | false => simp [hbw] at hw
+    | true =>
+      rw [hbw, Bool.cond_true, Option.some.injEq] at hw
+      exact hw ▸ (congrFun hpb (a, w)).to_iff.2 hbw
+  refine (Partrec.rfindOpt hstep).of_eq fun a => Part.ext fun y => ⟨?_, ?_⟩
+  · exact fun hy => (Nat.rfindOpt_spec hy).elim fun _ hw => sound hw
+  · intro hy
+    have hs : y ∈ step a (Encodable.encode y) := by
+      simp [step, Encodable.decode₂_encode, (congrFun hpb (a, y)).to_iff.1 hy]
+    obtain ⟨w, hw⟩ := Part.dom_iff_mem.1 (Nat.rfindOpt_dom.2 ⟨_, y, hs⟩)
+    obtain ⟨_, hs'⟩ := Nat.rfindOpt_spec hw
+    exact Part.mem_unique (sound hs') hy ▸ hw
+
+end Cslib.ForMathlib.Partrec
 
 namespace Cslib.ForMathlib.Computable
 
