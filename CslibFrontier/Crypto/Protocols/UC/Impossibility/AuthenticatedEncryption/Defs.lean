@@ -16,10 +16,10 @@ import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 
 This module specializes the shared plain-model two-party unauthenticated-network protocol stack
 (`CslibFrontier.Crypto.Protocols.UC.Impossibility.TwoPartyPlain`) to the `(AEInput, AEOutput)`
-interface (`PlainAEProtocol`, `PlainAENetQ`, `AERelayDir`,
-`TwoPartyPlainProtocol.toProtocol`), and defines the AE honest delivery game (`acceptGame`,
-`acceptProb`), distinguishing environments (`honestAEEnv`, `forgeAEEnv`), and call/query budgets
-supporting `CslibFrontier.Crypto.Protocols.UC.Impossibility.AuthenticatedEncryption`.
+interface (`PlainAEProtocol`, `PlainAENetQ`, `AERelayDir`, `TwoPartyPlainProtocol.toProtocol`),
+and defines the AE honest delivery game (`acceptGame`, `acceptProb`), distinguishing environments
+(`honestAEEnv`, `forgeAEEnv`), and call/query budgets supporting
+`CslibFrontier.Crypto.Protocols.UC.Impossibility.AuthenticatedEncryption`.
 
 ## Main definitions
 

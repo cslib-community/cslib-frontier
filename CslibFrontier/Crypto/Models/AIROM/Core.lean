@@ -169,6 +169,15 @@ random oracle `H`, compute `σ := A.preprocess H`, and execute `exp (A.online σ
   (uniformOracle D R).bind fun H =>
     ProbComp.eval ((exp (A.online (A.preprocess H))).run fun x => pure (H x))
 
+/-- `airomGame` is independent of the choice of `DecidableEq D` instance. -/
+theorem airomGame_congr_decEq {D R γ α : Type} [Fintype D] [Fintype R] [Nonempty R]
+    {S : ℕ} (d₁ d₂ : DecidableEq D)
+    (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
+    (A : AIROMAdversary D R S γ α) :
+    @airomGame D R γ α _ d₁ _ _ S exp A = @airomGame D R γ α _ d₂ _ _ S exp A := by
+  cases Subsingleton.elim d₁ d₂
+  rfl
+
 /-! ### Bit-Fixing Random Oracle Model (`BF-ROM`) -/
 
 /-- A `P`-bit-fixing random oracle specification on `D → R`: fixes at most `P` coordinates
@@ -304,6 +313,37 @@ theorem toPMF_bind_update_uniform {P : ℕ} (O : BitFixingOracle D R P) {x : D}
   refine (Probability.PMF.pi_bind_update_coord p x fun _ => PMF.uniformOfFintype R).trans ?_
   congr 1
   exact Function.update_eq_self_iff.mpr (by simp [p, hx, PMF.bind_const])
+
+/-- Resampling all coordinates in the range of an injection `e : N → D` whose image is disjoint
+from `O.fixed` with an independent uniform oracle `f ← uniformOracle N R` preserves `O.toPMF`. -/
+theorem toPMF_bind_bind_extend {N ε : Type} [Fintype N] [DecidableEq N] {P : ℕ}
+    (O : BitFixingOracle D R P) {e : N → D} (he : Function.Injective e)
+    (hfree : ∀ r : N, e r ∉ O.fixed) (g : (D → R) → PMF ε) :
+    (O.toPMF.bind fun H => (uniformOracle N R).bind fun f => g (Function.extend e f H)) =
+      O.toPMF.bind g := by
+  classical
+  have ho (H : D → R) (f : N → R) : O.toPMF (Function.extend e f H) = O.toPMF H := by
+    simp only [toPMF, Probability.PMF.pi_apply]
+    refine Finset.prod_congr rfl fun d _ => ?_
+    by_cases hd : d ∈ O.fixed
+    · have hnot : ¬ ∃ r : N, e r = d := fun ⟨r, hr⟩ => hfree r (hr ▸ hd)
+      simp [hd, Function.extend_apply' _ _ _ hnot]
+    · simp [hd, PMF.uniformOfFintype_apply]
+  let swap : (D → R) × (N → R) → (D → R) × (N → R) := fun (H, f) =>
+    (Function.extend e f H, H ∘ e)
+  have hinv : Function.Involutive swap := fun (H, f) => Prod.ext (funext fun x =>
+    if hx : ∃ r, e r = x then
+      hx.choose_spec ▸ he.extend_apply (H ∘ e) (Function.extend e f H) hx.choose
+    else by simp [swap, Function.extend_apply' _ _ _ hx]) (Function.extend_comp he f H)
+  ext x
+  simp only [PMF.bind_apply, tsum_fintype, uniformOracle, PMF.uniformOfFintype_apply,
+    Finset.mul_sum]
+  rw [← Fintype.sum_prod_type', Fintype.sum_equiv hinv.toPerm _ (fun p => O.toPMF p.1 *
+      ((Fintype.card (N → R) : ℝ≥0∞)⁻¹ * g p.1 x)) fun p => by simp [swap, ho],
+    Fintype.sum_prod_type]
+  simp_rw [← Finset.mul_sum, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+    ENNReal.inv_mul_cancel_left (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
+      (ENNReal.natCast_ne_top _)]
 
 end ToPMF
 
