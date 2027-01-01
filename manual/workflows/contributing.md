@@ -45,6 +45,9 @@ For the original cross-project view of up to 300 PRs and their other files, use
 `gh pr list --state open --limit 300 --json number,isDraft,title,files`.
 
 On your own task branch, replace the example number, worker ID and scope below.
+Use a distinct worker ID of 4–80 letters, digits, underscores or hyphens starting with a
+letter or digit. Avoid status words such as `active` and `done`, which the
+[claim scanner](../../scripts/stale_notices.py) ignores.
 
 ```bash
 ./frontier claim 3337 matching-demo "a worked example of an augmenting path"

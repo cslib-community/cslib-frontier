@@ -11,6 +11,7 @@ Pages embed their payload, so they work from a static host and from a local file
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from collections import Counter, defaultdict
 import datetime as dt
 from pathlib import Path
@@ -132,26 +133,27 @@ def daily(H: h.History, on_snapshot=None) -> dict:
     return {"dates": dates, "rows": rows}
 
 
-def audit_daily(H: h.History, dates: list[str]) -> dict[str, list[int]]:
+def audit_daily(H: h.History, dates: list[str]) -> dict[str, list[int] | int]:
     """Covered audit rows per book at the end of each date (carried forward), and under the
     key `"<book>@<window>"` the count 24 hours and 7 days before the head commit."""
     out = {}
-    end = H.commits[-1].time
+    head = H.commits[-1]
     for book in audits.available_books(H.repo):
         by_day: dict[str, int] = {}
         at = {"1": 0, "7": 0}
-        for ct, n in audits.covered_history(H.repo, book):
+        # HEAD may include documentation changes later on the same UTC day.
+        for ct, n in audits.covered_history(H.repo, book, ref=head.sha):
             day = dt.datetime.fromtimestamp(ct, dt.timezone.utc).date().isoformat()
             by_day[day] = n
             for k, span in (("1", DAY), ("7", 7 * DAY)):
-                if ct <= end - span:
+                if ct <= head.time - span:
                     at[k] = n
         out[f"{book.key}@1"], out[f"{book.key}@7"] = at["1"], at["7"]
-        series, last = [], 0
-        for d in dates:
-            last = by_day.get(d, last)
-            series.append(last)
-        out[book.key] = series
+        # The chart has a row only for days with Lean changes. Carry intervening audits
+        # forward even when their dates have no corresponding chart row.
+        days = sorted(by_day)
+        counts = [0] + [by_day[d] for d in days]
+        out[book.key] = [counts[bisect_right(days, d)] for d in dates]
     return out
 
 

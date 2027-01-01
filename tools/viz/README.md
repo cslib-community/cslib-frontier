@@ -142,8 +142,9 @@ history. All times are Unix seconds. Keep each snapshot's observation times when
 - **Fixes.** Over seven days ending at that same event, count merged PRs titled `fix:` or
   `fix(scope):`, distinct authors and the largest author's share of attributed PRs.
   Count missing authors separately. Accounts may run fleets and other titles can hide repairs.
-- **Textbook coverage.** Compare covered items per book at the history head and seven days
-  earlier. The audit includes source corrections. A new audit, a split item or a
+- **Textbook coverage.** Compare covered items per book at the latest commit touching Lean
+  files and seven days earlier. Audit changes on days without a Lean commit appear at the
+  next Lean snapshot. The audit includes source corrections. A new audit, a split item or a
   reclassification can move the total independently of theorems proved.
 - **Review follow-up.** Among observed merges with a submitted change request in the review
   report, count those with a later approval on a different known commit from the first request.
