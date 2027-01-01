@@ -74,6 +74,8 @@ Private examples below check both boundaries. A finite alphabet is not needed.
 
 * [C. Choffrut, J. Karhumäki, *Combinatorics of Words*][ChoffrutKarhumaki1997], Section 7.4,
   pp. 395–397.
+* [L. Rosaz, *Unavoidable languages, cuts and innocent sets of words*][Rosaz1995],
+  Proposition 5.9 and Theorem 5.10.
 -/
 
 public section
@@ -321,7 +323,8 @@ private lemma isUnavoidableSet_singleton_nil : IsUnavoidableSet ({[]} : Set (Lis
 /-- The combinatorial core of Proposition 7.2: if `X` is unavoidable and `1 ∉ X`, a shortening
 left-simplification applies. A longest word `u` avoiding `X` exists; for each letter `c` the word
 `uc` has a suffix `t_c c ∈ X`; a letter `a` with `t_a` longest works, since every `t_b` is then a
-suffix of `t_a`. -/
+suffix of `t_a`. This is Rosaz's argument [Rosaz1995, Proposition 5.9]; choosing `a` among
+arbitrarily many letters works since every `t_c` is a suffix of `u`. -/
 private lemma exists_shorten [Nonempty α] {X : Set (List α)} (hX : IsUnavoidableSet X)
     (h0 : [] ∉ X) :
     ∃ (w : List α) (a : α), w ++ [a] ∈ X ∧ ∀ b, b ≠ a → ∃ y ∈ X \ {w ++ [a]}, y <:+ w ++ [b] := by
@@ -446,7 +449,8 @@ private lemma reflTransGen_leftSimpStep_of_finite [Nonempty α] {X : Set (List �
 words is unavoidable iff it simplifies, iff it left-simplifies, iff it right-simplifies to the set
 `{1}` consisting of the empty word only [ChoffrutKarhumaki1997, Section 7.4, p. 397]. Finite `X`
 is the source's setting (pp. 390, 396), and both finiteness and a nonempty alphabet are needed
-(see the module docstring); the alphabet need not be finite. -/
+(see the module docstring); the alphabet need not be finite. The proof follows Rosaz
+[Rosaz1995, Proposition 5.9 and Theorem 5.10], who works over a finite alphabet. -/
 theorem isUnavoidableSet_tfae [Nonempty α] {X : Set (List α)} (hX : X.Finite) :
     List.TFAE [IsUnavoidableSet X, Relation.ReflTransGen SimpStep X {[]},
       Relation.ReflTransGen LeftSimpStep X {[]}, Relation.ReflTransGen RightSimpStep X {[]}] := by

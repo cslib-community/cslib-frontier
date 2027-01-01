@@ -33,10 +33,14 @@ register_result "unavoidable-sets-simplification" where
     read literally for every subset X: each simplification step removes or shortens one word, \
     so an infinite set never reaches {1}, while Set.univ is unavoidable; over the empty \
     alphabet ∅ is unavoidable and admits no step. Private examples in the module check both \
-    boundaries. original := true because the registered statement drops the chapter's \
-    finite-alphabet requirement (any nonempty alphabet is allowed) and the proof is original: \
-    the source cites Rosaz and Duval and gives none. The proof that an unavoidable set other \
-    than {1} admits a left-simplification goes via a longest word avoiding X. Unavoidability \
+    boundaries. The source gives no proof and cites Rosaz [Ros2] and Duval. The Lean proof \
+    follows Rosaz's argument [Rosaz1995, Proposition 5.9, pp. 353–354, and Theorem 5.10, \
+    pp. 354–355]: for X ≠ {1} take a longest word u avoiding X; for each letter b the word ub \
+    has a suffix u_b b ∈ X; for a letter a with u_a longest, replacing u_a a by u_a is a \
+    simplification; induction on the total length of X then reaches {1}. Rosaz states this for \
+    a finite alphabet. original := true only because the registered statement extends it to an \
+    arbitrary nonempty alphabet (the maximum over letters exists since every u_b is a suffix \
+    of u); it makes no claim that the argument is new. Unavoidability \
     is the finite-word definition of p. 395 (some k such that every word of length k has a \
     factor in X); the equivalences with avoiding all one-way or two-way infinite words stated \
     on p. 396 are not formalized."
