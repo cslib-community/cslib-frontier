@@ -205,8 +205,8 @@ private theorem normalizeGuessVerifyPhases {g : α → List Bool} {L : α → �
       (fun a => cg * (tg a + 1) + (g a).length + 2) (fun a => cv * (tvBound a + 1) + 4)) := by
   obtain ⟨cg, _, k₁, S₁, hfin₁, Tg, hTg⟩ := Internal.NormalForm.exactBounds hTg
   obtain ⟨cv, _, k₂, S₂, hfin₂, Tv, hTv⟩ := Internal.NormalForm.exactBounds hTv
-  letI : Finite S₁ := hfin₁
-  letI : Finite S₂ := hfin₂
+  let : Finite S₁ := hfin₁
+  let : Finite S₂ := hfin₂
   have hk₁ : k₁ + 1 ≤ k₁ + 1 + (k₂ + 2) := by omega
   have hk₂ : k₂ + 2 ≤ k₁ + 1 + (k₂ + 2) := by omega
   let B : Fin (k₁ + 1 + (k₂ + 2)) := ⟨0, by omega⟩
@@ -252,8 +252,8 @@ private theorem decidableInTime_guessVerify {L : α → ℕ} {W : List Bool × �
     ∃ C, MultiTapeATM.DecidableInTime A enc fun a =>
       C * (tg a + (enc a).length + L a + tvBound a + 1) := by
   obtain ⟨cg, cv, ⟨phases⟩⟩ := normalizeGuessVerifyPhases hTg hTv htv
-  letI : Finite phases.PrepState := phases.prepFinite
-  letI : Finite phases.VerifyState := phases.verifyFinite
+  let : Finite phases.PrepState := phases.prepFinite
+  let : Finite phases.VerifyState := phases.verifyFinite
   let atm := MultiTapeATM.guessVerify phases.tape phases.prep phases.verify
   refine ⟨cg + cv + 10, phases.tapeCount, _, inferInstance, atm, fun a => ?_⟩
   obtain ⟨T, hT, hhalt, hacc⟩ :=
@@ -300,14 +300,16 @@ private theorem certificateBlockPhases (first : Bool) (ps : List (Polynomial ℕ
   obtain ⟨tv, sv, htv, -, hTv⟩ := hV'
   obtain ⟨C, d, htvLe⟩ := polynomiallyBounded_iff_le.mp htv
   let tvBound (a : α) := C * ((g a).length + 1) ^ d
-  have hcap (a : α) (z : List Bool) (hz : z.length = L a) : tv (z, a) ≤ tvBound a := by
+  have hcap (a : α) (z : List Bool) (hz : z.length = L a) :
+      tv (encProd encBits enc (z, a)).length ≤ tvBound a := by
     have hsize : (encProd encBits enc (z, a)).length = (g a).length := by
       rw [length_encProd, encBits_apply, hlen, hz]
-    simpa only [tvBound, hsize] using htvLe (z, a)
+    simpa only [tvBound, hsize] using htvLe (encProd encBits enc (z, a)).length
   obtain ⟨cg, cv, phases⟩ := normalizeGuessVerifyPhases hTg hTv hcap
   refine ⟨_, _, ?_, phases⟩
   change PolyBounded (fun a => (enc a).length) (fun a =>
-    (cg * (tg a + 1) + (g a).length + 2) + (5 * L a + 3 + (cv * (tvBound a + 1) + 4)))
+    (cg * (tg (enc a).length + 1) + (g a).length + 2) +
+      (5 * L a + 3 + (cv * (tvBound a + 1) + 4)))
   growth_poly [PolyBounded.of_polynomiallyBounded _ htg]
 
 /-- Compile fixed polynomial-width certificate blocks and a polynomial-time verifier to one
@@ -327,8 +329,8 @@ theorem exists_certificateBlockATM (first : Bool) (ps : List (Polynomial ℕ))
   dsimp only
   let widths (a : α) := ps.map fun p => p.eval (enc a).length
   obtain ⟨tprep, tverify, ⟨T, hT, hclock⟩, ⟨phases⟩⟩ := certificateBlockPhases first ps hV
-  letI : Finite phases.PrepState := phases.prepFinite
-  letI : Finite phases.VerifyState := phases.verifyFinite
+  let : Finite phases.PrepState := phases.prepFinite
+  let : Finite phases.VerifyState := phases.verifyFinite
   let atm := MultiTapeATM.guessVerify phases.tape phases.prep phases.verify
     (.markers first (MultiTapeATM.certificateBlockOwner first (ps.length - 1)))
   refine ⟨T, hT, phases.tapeCount, _, inferInstance, atm, rfl, ?_⟩
