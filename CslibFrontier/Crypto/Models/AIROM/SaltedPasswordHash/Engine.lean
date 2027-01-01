@@ -44,100 +44,19 @@ section Helpers
 
 variable {U K PW Out : Type}
 
-private noncomputable def plantFinset (s : Finset U) (a : U → K) (pw : U → PW) (y : U → Out)
+private noncomputable def plantVec (a : U → K) (pw : U → PW) (y : U → Out)
     (H : K × PW → Out) : K × PW → Out :=
-  open Classical in
-  fun x => if h : ∃ j ∈ s, x = (a j, pw j) then y (Classical.choose h) else H x
+  Function.extend (fun j : U => (a j, pw j)) y H
 
-private noncomputable def plantVec [Fintype U] (a : U → K) (pw : U → PW) (y : U → Out)
-    (H : K × PW → Out) : K × PW → Out := plantFinset Finset.univ a pw y H
-
-private theorem plantVec_apply_pair [Fintype U] {a : U → K} (hinj : Function.Injective a)
+private theorem plantVec_apply_pair {a : U → K} (hinj : Function.Injective a)
     (pw : U → PW) (y : U → Out) (H : K × PW → Out) (j : U) :
-    plantVec a pw y H (a j, pw j) = y j := by
-  classical
-  have hex : ∃ i ∈ Finset.univ, (a j, pw j) = (a i, pw i) := ⟨j, Finset.mem_univ j, rfl⟩
-  simp only [plantVec, plantFinset, dite_eq_left hex]
-  exact congrArg y (hinj (congrArg Prod.fst (Classical.choose_spec hex).2).symm)
+    plantVec a pw y H (a j, pw j) = y j :=
+  Function.Injective.extend_apply (fun _ _ h => hinj (congrArg Prod.fst h)) y H j
 
-private theorem plantVec_of_not_exists [Fintype U] (a : U → K) (pw : U → PW) (y : U → Out)
+private theorem plantVec_of_not_exists (a : U → K) (pw : U → PW) (y : U → Out)
     (H : K × PW → Out) {q : K × PW} (hq : ¬ ∃ j : U, q = (a j, pw j)) :
-    plantVec a pw y H q = H q := by
-  classical
-  have hnot : ¬ ∃ j ∈ (Finset.univ : Finset U), q = (a j, pw j) := by simpa using hq
-  simp only [plantVec, plantFinset, dite_eq_right hnot]
-
-private theorem plantFinset_insert_update [DecidableEq U] [DecidableEq K] [DecidableEq PW]
-    {a : U → K} (hinj : Function.Injective a)
-    {j : U} {s : Finset U} (hj : j ∉ s) (pw : U → PW) (y : U → Out) (r : Out)
-    (H : K × PW → Out) :
-    plantFinset (insert j s) a pw (Function.update y j r) H =
-      plantFinset s a pw y (Function.update H (a j, pw j) r) := by
-  funext x
-  by_cases h0 : x = (a j, pw j)
-  · subst h0
-    have h1 : ∃ i ∈ insert j s, (a j, pw j) = (a i, pw i) := ⟨j, Finset.mem_insert_self j s, rfl⟩
-    have h2 : ¬ ∃ i ∈ s, (a j, pw j) = (a i, pw i) := fun ⟨i, hi, e⟩ =>
-      hj ((hinj (congrArg Prod.fst e)) ▸ hi)
-    have hch : Classical.choose h1 = j :=
-      hinj (congrArg Prod.fst (Classical.choose_spec h1).2).symm
-    simp only [plantFinset, dite_eq_left h1, dite_eq_right h2, hch, Function.update_self]
-  · by_cases h2 : ∃ i ∈ s, x = (a i, pw i)
-    · have h1 : ∃ i ∈ insert j s, x = (a i, pw i) :=
-        let ⟨i, hi, e⟩ := h2
-        ⟨i, Finset.mem_insert_of_mem hi, e⟩
-      have hne : Classical.choose h1 ≠ j := fun he =>
-        h0 ((Classical.choose_spec h1).2.trans (by rw [he]))
-      have hc : Classical.choose h1 = Classical.choose h2 :=
-        hinj (congrArg Prod.fst
-          ((Classical.choose_spec h1).2.symm.trans (Classical.choose_spec h2).2))
-      have hne2 : Classical.choose h2 ≠ j := hc ▸ hne
-      simp only [plantFinset, dite_eq_left h1, dite_eq_left h2, hc, Function.update_of_ne hne2]
-    · have h1 : ¬ ∃ i ∈ insert j s, x = (a i, pw i) := fun ⟨i, hi, e⟩ =>
-        (Finset.mem_insert.mp hi).elim (fun h => h0 (h ▸ e)) fun his => h2 ⟨i, his, e⟩
-      simp only [plantFinset, dite_eq_right h1, dite_eq_right h2, Function.update_of_ne h0]
-
-private theorem toPMF_bind_plantFinset [Fintype U] [DecidableEq U] [Fintype K] [Fintype PW]
-    [DecidableEq K] [DecidableEq PW]
-    [Fintype Out] [Nonempty Out] {P : ℕ} (O : BitFixingOracle (K × PW) Out P)
-    {a : U → K} (hinj : Function.Injective a) (pw : U → PW) :
-    ∀ (s : Finset U), (∀ j ∈ s, (a j, pw j) ∉ O.fixed) →
-      (O.toPMF.bind fun H => (PMF.uniformOfFintype (U → Out)).map fun y =>
-        plantFinset s a pw y H) = O.toPMF := by
-  classical
-  intro s
-  induction s using Finset.induction with
-  | empty =>
-    intro _
-    have h0 (H : K × PW → Out) :
-        ((PMF.uniformOfFintype (U → Out)).map fun y => plantFinset ∅ a pw y H) = PMF.pure H := by
-      have heq : (fun y : U → Out => plantFinset ∅ a pw y H) = fun _ => H :=
-        funext fun _ => funext fun _ => by simp [plantFinset]
-      rw [heq]
-      exact PMF.map_const (PMF.uniformOfFintype (U → Out)) H
-    exact (congrArg (O.toPMF.bind ·) (funext h0)).trans (PMF.bind_pure _)
-  | @insert j s hjs ih =>
-    intro hdisj
-    have hstep (H : K × PW → Out) :
-        ((PMF.uniformOfFintype (U → Out)).map fun y => plantFinset (insert j s) a pw y H) =
-          (PMF.uniformOfFintype Out).bind fun r => (PMF.uniformOfFintype (U → Out)).map fun y =>
-            plantFinset s a pw y (Function.update H (a j, pw j) r) := by
-      conv_lhs => rw [← Probability.PMF.uniformOfFintype_update j]
-      simp only [PMF.map, PMF.bind_bind, Function.comp_def, PMF.pure_bind,
-        plantFinset_insert_update hinj hjs]
-    calc (O.toPMF.bind fun H => (PMF.uniformOfFintype (U → Out)).map fun y =>
-            plantFinset (insert j s) a pw y H)
-        = (O.toPMF.bind fun H => (PMF.uniformOfFintype Out).bind fun r =>
-            (PMF.uniformOfFintype (U → Out)).map fun y =>
-              plantFinset s a pw y (Function.update H (a j, pw j) r)) :=
-          congrArg (O.toPMF.bind ·) (funext hstep)
-      _ = ((O.toPMF.bind fun H => (PMF.uniformOfFintype Out).map fun r =>
-            Function.update H (a j, pw j) r).bind fun H =>
-              (PMF.uniformOfFintype (U → Out)).map fun y => plantFinset s a pw y H) := by
-          simp only [PMF.map, PMF.bind_bind, Function.comp_def, PMF.pure_bind]
-      _ = O.toPMF := by
-          rw [O.toPMF_bind_update_uniform (hdisj j (Finset.mem_insert_self j s)),
-            ih fun i hi => hdisj i (Finset.mem_insert_of_mem hi)]
+    plantVec a pw y H q = H q :=
+  Function.extend_apply' y H q fun ⟨j, hj⟩ => hq ⟨j, hj.symm⟩
 
 private theorem sum_plantVec_eq [Fintype U] [DecidableEq U] [Fintype K] [Fintype PW]
     [DecidableEq K] [DecidableEq PW]
@@ -150,12 +69,13 @@ private theorem sum_plantVec_eq [Fintype U] [DecidableEq U] [Fintype K] [Fintype
       ∑ H : K × PW → Out, (O.toPMF H).toReal *
         ∑ y : U → Out, ((PMF.uniformOfFintype (U → Out)) y).toReal *
           Pr[(k fun j => (a j, y j)).run fun x => pure (plantVec a pw y H x)] := by
-  have hp := toPMF_bind_plantFinset O hinj pw Finset.univ fun j _ hm => hfree j _ hm rfl
-  have hsub := congrArg (fun ν : PMF (K × PW → Out) =>
-    Pr[ν.bind fun H => ProbComp.eval ((buildPwdFile a pw >>= k).run fun x => pure (H x))]) hp.symm
-  rw [PMF.bind_bind] at hsub
-  simp only [PMF.bind_map, Function.comp_def, Probability.PMF.bind_apply_toReal] at hsub
-  refine hsub.trans (Finset.sum_congr rfl fun H _ => congrArg _ (Finset.sum_congr rfl fun y _ =>
+  have hp := congrArg (fun ν : PMF Bool => (ν true).toReal)
+    (O.toPMF_bind_bind_extend (e := fun j : U => (a j, pw j))
+      (fun _ _ h => hinj (congrArg Prod.fst h))
+      (fun j hm => hfree j _ hm rfl)
+      fun H => ProbComp.eval ((buildPwdFile a pw >>= k).run fun x => pure (H x))).symm
+  simp only [uniformOracle, Probability.PMF.bind_apply_toReal] at hp
+  refine hp.trans (Finset.sum_congr rfl fun H _ => congrArg _ (Finset.sum_congr rfl fun y _ =>
     congrArg _ ?_))
   rw [run_bind, run_buildPwdFile, pure_bind]
   change Pr[(k fun j => (a j, plantVec a pw y H (a j, pw j))).run
@@ -371,7 +291,7 @@ private theorem prob_hitPreimg_inr (a : U → K) (y : U → Out) (H : K × PW �
   rw [hap, hitPreimgProg_inr, prob_run_query_inr]
   split_ifs <;> simp
 
-private theorem plant_preimg_pure_le [Fintype U] (a : U → K) (pw : U → PW) (y : U → Out)
+private theorem plant_preimg_pure_le (a : U → K) (pw : U → PW) (y : U → Out)
     (H : K × PW → Out) (check : U × PW → Bool) (res : U × PW) :
     Pr[(preimgCheck a y (pure res)).run fun x => pure (plantVec a pw y H x)] ≤
       Pr[evalHitExact a pw H false (appendCheckQuery a (pure res)) check] +
@@ -406,7 +326,7 @@ private theorem plant_preimg_pure_le [Fintype U] (a : U → K) (pw : U → PW) (
     rw [plantVec_of_not_exists a pw y H he]
     split_ifs with hy hhit <;> first | linarith | exact absurd ⟨res.1, rfl, hy⟩ hhit
 
-private theorem plant_le_evalHit [Fintype U] (a : U → K) (pw : U → PW) (y : U → Out)
+private theorem plant_le_evalHit (a : U → K) (pw : U → PW) (y : U → Out)
     (H : K × PW → Out) (check : U × PW → Bool) (isPreimg : Bool)
     (p : ProbOracleComp (fun _ : K × PW => Out) (U × PW)) :
     Pr[(if isPreimg then preimgCheck a y p else p >>= fun res => pure (check res)).run
