@@ -40,8 +40,8 @@ public theorem prob_badKey_le {Salt K R : Type} {t P : ℕ}
       (if ∃ i : Fin t, (a, i, sk i) ∈ O.fixed then (1 : ℝ) else 0) ≤
         ∑ i : Fin t, if (a, i, sk i) ∈ O.fixed then (1 : ℝ) else 0 := by
     simpa only [Finset.mem_univ, true_and] using
-      Finset.ite_exists_le_sum (Finset.univ : Finset (Fin t)) (fun i => (a, i, sk i) ∈ O.fixed)
-        zero_le_one
+      Cslib.ForMathlib.Finset.ite_exists_le_sum (Finset.univ : Finset (Fin t))
+        (fun i => (a, i, sk i) ∈ O.fixed) zero_le_one
   have hinner (a : Salt) (i : Fin t) :
       ∑ sk : Fin t → K, (uniformOracle (Fin t) K sk).toReal *
         (if (a, i, sk i) ∈ O.fixed then (1 : ℝ) else 0) =
@@ -116,7 +116,7 @@ public theorem prob_badY_le {Salt K R : Type} {t P : ℕ}
               if (match u with | (ua, ui, ux) => ua = a ∧ O.vals (ua, ui, ux) = y ui)
               then (1 : ℝ) else 0 := by
           gcongr with a _ y _
-          exact Finset.ite_exists_le_sum O.fixed
+          exact Cslib.ForMathlib.Finset.ite_exists_le_sum O.fixed
             (fun u => match u with | (ua, ui, ux) => ua = a ∧ O.vals (ua, ui, ux) = y ui)
             zero_le_one
     _ = (Fintype.card Salt : ℝ)⁻¹ * ∑ u ∈ O.fixed, ∑ y : Fin t → R,

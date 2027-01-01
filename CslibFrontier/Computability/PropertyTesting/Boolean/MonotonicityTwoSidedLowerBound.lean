@@ -737,7 +737,7 @@ private theorem pair_collision_prob_le_pow {n r : ℕ} (hn_pos : 0 < n) (x y : B
           if (∀ j : Fin r, x (T k j) = true) ∧ (∀ j : Fin r, y (T k j) = true)
           then (1 : ℝ) else 0 := Finset.expect_le_expect fun T _ => by
             simpa only [mem_univ, true_and] using
-              Finset.ite_exists_le_sum (univ : Finset (Fin (2 ^ r)))
+              Cslib.ForMathlib.Finset.ite_exists_le_sum (univ : Finset (Fin (2 ^ r)))
                 (fun k => (∀ j : Fin r, x (T k j) = true) ∧ (∀ j : Fin r, y (T k j) = true))
                 zero_le_one
     _ = ∑ k : Fin (2 ^ r), 𝔼 T : Fin (2 ^ r) → Fin r → Fin n,
@@ -863,7 +863,8 @@ private theorem far_collision_prob_le {n q' : ℕ} (hn : 2 ^ 62 ≤ n) (hq' : 1 
           if ∃ k : Fin (2 ^ r),
             (∀ j : Fin r, p.1 (T k j) = true) ∧ (∀ j : Fin r, p.2 (T k j) = true)
           then (1 : ℝ) else 0 := Finset.expect_le_expect fun T _ => by
-            simpa only [hhas_iff T] using Finset.ite_exists_le_sum FarPairs (fun p =>
+            simpa only [hhas_iff T] using
+              Cslib.ForMathlib.Finset.ite_exists_le_sum FarPairs (fun p =>
               ∃ k : Fin (2 ^ r),
                 (∀ j : Fin r, p.1 (T k j) = true) ∧ (∀ j : Fin r, p.2 (T k j) = true))
               zero_le_one
