@@ -8,14 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedPMAC.Defs
-import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Models.AIROM.SaltedPMAC.Composition
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Latch
-import CslibFrontier.Probability.PMF.UniformBound
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -53,54 +51,143 @@ section BFROM
 
 variable {Salt K State : Type} {m L : ℕ}
 
-private def pmacEmb (a : Salt) (k : K) :
-    (BitString m × Fin L) ⊕ BitString m → PMACDomain Salt K m L
-  | Sum.inl (b, i) => (a, Sum.inl (k, i, b))
-  | Sum.inr d => (a, Sum.inr (k, d))
+private def pmacEquiv :
+    Salt × K × ((BitString m × Fin L) ⊕ BitString m) ≃ PMACDomain Salt K m L where
+  toFun
+    | (a, k, .inl (b, i)) => (a, .inl (k, i, b))
+    | (a, k, .inr d) => (a, .inr (k, d))
+  invFun
+    | (a, .inl (k, i, b)) => (a, k, .inl (b, i))
+    | (a, .inr (k, d)) => (a, k, .inr d)
+  left_inv := by rintro ⟨_, _, ⟨_, _⟩ | _⟩ <;> rfl
+  right_inv := by rintro ⟨_, ⟨_, _, _⟩ | ⟨_, _⟩⟩ <;> rfl
 
-private theorem pmacEmb_injective (a : Salt) (k : K) :
-    Function.Injective (pmacEmb (m := m) (L := L) a k) := by
-  rintro (⟨b₁, i₁⟩ | d₁) (⟨b₂, i₂⟩ | d₂) h <;> cases h <;> rfl
+private abbrev pmacSliceF (f : (BitString m × Fin L) ⊕ BitString m → BitString m)
+    (msg : PMACMsg m L) : BitString m :=
+  f (.inr (UHF.xorHash (fun p => f (.inl p)) msg))
 
-private def keyOf : PMACDomain Salt K m L → Salt × K
-  | (a, Sum.inl (k, _, _)) => (a, k)
-  | (a, Sum.inr (k, _)) => (a, k)
+private abbrev pmacSliceSpec (Salt K : Type) (m L : ℕ) :=
+  fun _ : Salt × K × ((BitString m × Fin L) ⊕ BitString m) => BitString m
 
-private theorem eval_realLoop_extend_eq_pure (a : Salt) (k : K)
-    (H₀ : PMACDomain Salt K m L → BitString m)
-    (f : (BitString m × Fin L) ⊕ BitString m → BitString m)
+private abbrev pmacSim {α : Type}
+    (p : ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m) α) :
+    ProbOracleComp (pmacSliceSpec Salt K m L) α :=
+  ProbOracleComp.simulate (fun q => ProbOracleComp.query (pmacEquiv.symm q)) p
+
+private theorem toPMF_toReal_eq {D R : Type} [Fintype D] [DecidableEq D]
+    [Fintype R] [DecidableEq R] [Nonempty R] {P : ℕ} (O : BitFixingOracle D R P) (H : D → R) :
+    (O.toPMF H).toReal = if ∀ x ∈ O.fixed, H x = O.vals x then
+      1 / (Fintype.card R : ℝ) ^ (O.fixedᶜ : Finset D).card else 0 := by
+  have hzero {G : D → R} (hG : ¬ ∀ x ∈ O.fixed, G x = O.vals x) : O.toPMF G = 0 :=
+    not_not.mp ((PMF.mem_support_iff _ _).not.mp (mt (O.mem_support_toPMF_iff G).mp hG))
+  by_cases hH : ∀ x ∈ O.fixed, H x = O.vals x
+  · have hcyl := O.toPMF_cylinder_toReal (disjoint_compl_left (a := O.fixed)) H
+    have heq : O.toPMF.toOuterMeasure {G | ∀ x ∈ O.fixedᶜ, G x = H x} = O.toPMF H := by
+      rw [PMF.toOuterMeasure_apply, tsum_eq_single H]
+      · simp
+      · exact fun G hne => Set.indicator_apply_eq_zero.mpr fun hG => hzero fun hf =>
+          hne <| funext fun x => if hx : x ∈ O.fixed then (hf x hx).trans (hH x hx).symm
+            else hG x (Finset.mem_compl.mpr hx)
+    rw [ite_eq_left hH, show (O.toPMF H).toReal =
+      (O.toPMF.toOuterMeasure {G | ∀ x ∈ O.fixedᶜ, G x = H x}).toReal from congrArg _ heq.symm]
+    exact hcyl
+  · simp [hH, hzero hH]
+
+private theorem saltedPmacEval_plant [DecidableEq Salt] [DecidableEq K] (a : Salt) (k : K)
+    (H : Salt × K × ((BitString m × Fin L) ⊕ BitString m) → BitString m)
+    (f : (BitString m × Fin L) ⊕ BitString m → BitString m) (msg : PMACMsg m L) :
+    saltedPmacEval (fun x => plantOracle a k H f (pmacEquiv.symm x)) a k msg =
+      pmacSliceF f msg := by
+  unfold saltedPmacEval pmacDigest pmacSliceF UHF.xorHash
+  simp [pmacEquiv, plantOracle]
+
+private noncomputable def hitPmacLoop [DecidableEq Salt] [DecidableEq K]
+    (H : Salt × K × ((BitString m × Fin L) ⊕ BitString m) → BitString m)
+    (f : (BitString m × Fin L) ⊕ BitString m → BitString m) (a : Salt) (k : K)
+    (B : Salt × Option (State × BitString m) →
+      ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m)
+        ((PMACMsg m L × State) ⊕ Bool)) :
+    ℕ → Option (State × BitString m) → ProbComp Bool
+  | 0, st => evalFlag H a k false (pmacSim (B (a, st))) fun _ => pure false
+  | r' + 1, st =>
+    evalFlag H a k false (pmacSim (B (a, st))) fun resp =>
+      match resp with
+      | .inr _ => pure false
+      | .inl p => hitPmacLoop H f a k B r' (some (p.2, pmacSliceF f p.1))
+
+private theorem abs_pmacReal_plant_sub_blind_le [DecidableEq Salt] [DecidableEq K]
+    (H : Salt × K × ((BitString m × Fin L) ⊕ BitString m) → BitString m)
+    (f : (BitString m × Fin L) ⊕ BitString m → BitString m) (a : Salt) (k : K)
     (B : Salt × Option (State × BitString m) →
       ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m)
         ((PMACMsg m L × State) ⊕ Bool)) :
     ∀ (r : ℕ) (st : Option (State × BitString m)),
-      let H := Function.extend (pmacEmb a k) f H₀
-      ProbComp.eval ((saltedPmacRealLoop a k B r st).run fun x => pure (H x)) =
-        ProbComp.eval ((pmacLoop a (fun msg =>
-          pure (f (Sum.inr (UHF.xorHash (fun p => f (Sum.inl p)) msg)))) B r st).run
-          fun x => pure (H x))
-  | 0, _ => by rw [saltedPmacRealLoop, pmacLoop, pmacLoop]
+      |Pr[(saltedPmacRealLoop a k B r st).run
+          fun x => pure (plantOracle a k H f (pmacEquiv.symm x))] -
+        Pr[(pmacLoop a (fun msg => pure (pmacSliceF f msg)) B r st).run
+          fun x => pure (H (pmacEquiv.symm x))]| ≤ Pr[hitPmacLoop H f a k B r st]
+  | 0, st => by
+    let c : (PMACMsg m L × State) ⊕ Bool → ProbOracleComp (pmacSliceSpec Salt K m L) Bool
+      | .inr b => pure b
+      | .inl _ => pure false
+    have hrun (G : _ → BitString m) g : (pmacLoop a g B 0 st).run
+        (fun x => pure (G (pmacEquiv.symm x))) =
+        (pmacSim (B (a, st)) >>= c).run (fun x => pure (G x)) := by
+      rw [pmacLoop, run_bind, run_bind, run_simulate]
+      exact congrArg (_ >>= ·) (funext fun resp => by cases resp <;> simp [c, run_pure])
+    rw [saltedPmacRealLoop, hrun, hrun, hitPmacLoop]
+    exact abs_plant_step_le H f a k c c _ fun resp => by cases resp <;> simp [c, run_pure]
   | r' + 1, st => by
-    have hf := (pmacEmb_injective (m := m) (L := L) a k).extend_apply f H₀
-    dsimp only
-    rw [saltedPmacRealLoop, pmacLoop, pmacLoop]
-    simp only [run_bind, ProbComp.eval_bind]
-    refine congrArg (PMF.bind _) (funext fun resp => ?_)
-    cases resp with
-    | inr _ => rfl
-    | inl p =>
-      have heval : saltedPmacEval (Function.extend (pmacEmb a k) f H₀) a k p.1 =
-          f (Sum.inr (UHF.xorHash (fun q => f (Sum.inl q)) p.1)) := by
-        unfold saltedPmacEval pmacDigest
-        have hdig : UHF.xorHash
-            (fun q => Function.extend (pmacEmb a k) f H₀ (a, Sum.inl (k, q.2, q.1))) p.1 =
-            UHF.xorHash (fun q => f (Sum.inl q)) p.1 := by
-          unfold UHF.xorHash
-          exact Finset.sum_congr rfl fun i _ => hf (Sum.inl _)
-        rw [hdig]
-        exact hf (Sum.inr _)
-      simp only [run_bind, run_saltedPmacEvalM_pure, heval, pure_bind]
-      exact eval_realLoop_extend_eq_pure a k H₀ f B r'
-        (some (p.2, f (Sum.inr (UHF.xorHash (fun q => f (Sum.inl q)) p.1))))
+    let c₁ : (PMACMsg m L × State) ⊕ Bool → ProbOracleComp (pmacSliceSpec Salt K m L) Bool
+      | .inr b => pure b
+      | .inl p => pmacSim (saltedPmacEvalM a k p.1 >>= fun t =>
+          saltedPmacRealLoop a k B r' (some (p.2, t)))
+    let c₂ : (PMACMsg m L × State) ⊕ Bool → ProbOracleComp (pmacSliceSpec Salt K m L) Bool
+      | .inr b => pure b
+      | .inl p => pmacSim (pmacLoop a (fun msg => pure (pmacSliceF f msg)) B r'
+          (some (p.2, pmacSliceF f p.1)))
+    rw [show (saltedPmacRealLoop a k B (r' + 1) st).run
+          (fun x => pure (plantOracle a k H f (pmacEquiv.symm x))) =
+        (pmacSim (B (a, st)) >>= c₁).run (fun x => pure (plantOracle a k H f x)) by
+      rw [saltedPmacRealLoop, pmacLoop, run_bind, run_bind, run_simulate]
+      exact congrArg (_ >>= ·) (funext fun resp => by
+        cases resp <;> simp [c₁, pmacSim, run_pure, run_simulate, saltedPmacRealLoop]),
+      show (pmacLoop a (fun msg => pure (pmacSliceF f msg)) B (r' + 1) st).run
+          (fun x => pure (H (pmacEquiv.symm x))) =
+        (pmacSim (B (a, st)) >>= c₂).run (fun x => pure (H x)) by
+      rw [pmacLoop, run_bind, run_bind, run_simulate]
+      exact congrArg (_ >>= ·) (funext fun resp => by
+        cases resp <;> simp [c₂, pmacSim, run_pure, pure_bind, run_simulate]), hitPmacLoop]
+    refine abs_plant_step_le H f a k c₁ c₂ _ fun
+      | .inr _ => by simp [c₁, c₂, run_pure]
+      | .inl p => by
+        simpa only [c₁, c₂, pmacSim, run_simulate, run_query, run_bind, run_saltedPmacEvalM_pure,
+          saltedPmacEval_plant, pure_bind] using
+          abs_pmacReal_plant_sub_blind_le H f a k B r' (some (p.2, pmacSliceF f p.1))
+
+private theorem sum_hitPmacLoop_le [Fintype K] [DecidableEq Salt] [DecidableEq K] {T : ℕ}
+    (H : Salt × K × ((BitString m × Fin L) ⊕ BitString m) → BitString m)
+    (f : (BitString m × Fin L) ⊕ BitString m → BitString m) (a : Salt)
+    {B : Salt × Option (State × BitString m) →
+      ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m)
+        ((PMACMsg m L × State) ⊕ Bool)}
+    (hB : ∀ c, (B c).IsQueryBounded T) :
+    ∀ (r : ℕ) (st : Option (State × BitString m)),
+      ∑ k : K, Pr[hitPmacLoop H f a k B r st] ≤ (((r + 1) * T : ℕ) : ℝ)
+  | 0, st => by
+    simpa [hitPmacLoop] using
+      sum_evalFlag_le H a ((hB (a, st)).simulate fun q => .query (pmacEquiv.symm q))
+        (fun _ _ => pure false) (C := 0) (by simp)
+  | r' + 1, st => by
+    refine (sum_evalFlag_le H a ((hB (a, st)).simulate fun q => .query (pmacEquiv.symm q))
+      (fun k => fun
+        | .inr _ => pure false
+        | .inl p => hitPmacLoop H f a k B r' (some (p.2, pmacSliceF f p.1)))
+      (C := (((r' + 1) * T : ℕ) : ℝ)) fun
+        | .inr _ => (Finset.sum_eq_zero fun _ _ => by simp).trans_le (by positivity)
+        | .inl p => sum_hitPmacLoop_le H f a hB r' (some (p.2, pmacSliceF f p.1))).trans_eq ?_
+    push_cast
+    ring
 
 private noncomputable def compileLoop (H₀ : PMACDomain Salt K m L → BitString m) (a : Salt)
     (B : Salt × Option (State × BitString m) →
@@ -132,135 +219,13 @@ private theorem compileLoop_spec (H₀ : PMACDomain Salt K m L → BitString m) 
     · match resp, r with
       | .inr b, _ => exact .pure b _
       | .inl _, 0 => exact .pure false 0
-      | .inl p, r' + 1 =>
-        exact ((IsQueryBounded.query p.1).bind (m := r') fun t =>
+      | .inl p, r' + 1 => exact ((IsQueryBounded.query p.1).bind (m := r') fun t =>
           (compileLoop_spec H₀ a B r' (some (p.2, t))).1).mono (Nat.add_comm 1 r').le
     · simp only [run_bind, run_sample, ProbComp.eval_bind]
-      refine congrArg (PMF.bind _) (funext fun resp => ?_)
-      match resp, r with
-      | .inr _, _ => rfl
-      | .inl _, 0 => rfl
-      | .inl p, r' + 1 => simpa using (compileLoop_spec H₀ a B r' (some (p.2, g p.1))).2 g
-
-private theorem adv_pmac_extend_pw_le [DecidableEq Salt] [DecidableEq K]
-    (a : Salt) (k : K) (H₀ : PMACDomain Salt K m L → BitString m)
-    (f : (BitString m × Fin L) ⊕ BitString m → BitString m)
-    (prog : ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m) Bool) :
-    let bad (x : PMACDomain Salt K m L) (_ : BitString m) : Bool := decide (keyOf x = (a, k))
-    (Game.advantage
-      (ProbComp.eval (prog.run fun x => pure (Function.extend (pmacEmb a k) f H₀ x)))
-      (ProbComp.eval (prog.run fun x => pure (H₀ x))) : ℝ≥0∞) ≤
-      ((ProbComp.eval (prog.runLog fun x => pure (H₀ x))).map
-        fun z => z.2.any fun p => bad p.1 p.2) true := by
-  intro bad
-  have hclose := ((ProbOracleComp.identicalUntilBad_latchHandler (fun x => PMF.pure (H₀ x))
-    (fun x => PMF.pure (Function.extend (pmacEmb a k) f H₀ x)) bad fun x _ hx => by
-      rw [Function.extend_apply' _ _ _ fun ⟨y, hy⟩ => by
-        cases y <;> subst hy <;> simp [pmacEmb, keyOf, bad] at hx]).closeTo_run prog false).map
-    Prod.fst
-  rw [ProbOracleComp.runWith_latchHandler_map_fst, ProbOracleComp.runWith_latchHandler_map_fst,
-    interpret_pure_eq_eval_run, interpret_pure_eq_eval_run,
-    show (fun x => PMF.pure (H₀ x)) = fun x => ProbComp.eval (pure (H₀ x)) from rfl,
-    Game.closeTo_iff_coe_advantage_le, Game.advantage_comm,
-    ProbOracleComp.runWith_latchHandler_eq_eval_runLog (fun x => pure (H₀ x)) bad prog,
-    PMF.toOuterMeasure_map_apply] at hclose
-  rwa [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-
-private theorem avg_adv_pmac_extend_le [Fintype K] [Nonempty K] {q T : ℕ}
-    (a : Salt) (H₀ : PMACDomain Salt K m L → BitString m)
-    (f : (BitString m × Fin L) ⊕ BitString m → BitString m)
-    {B : Salt × Option (State × BitString m) →
-      ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m)
-        ((PMACMsg m L × State) ⊕ Bool)}
-    (hB : ∀ c, (B c).IsQueryBounded T) :
-    (∑ k : K, (PMF.uniformOfFintype K) k *
-      (Game.advantage
-        (ProbComp.eval ((saltedPmacRealLoop a k B q none).run
-          fun x => pure (Function.extend (pmacEmb a k) f H₀ x)))
-        (ProbComp.eval ((pmacLoop a (fun msg =>
-          pure (f (Sum.inr (UHF.xorHash (fun p => f (Sum.inl p)) msg)))) B q none).run
-          fun x => pure (H₀ x))) : ℝ≥0∞)) ≤
-      (((q + 1) * T : ℕ) : ℝ≥0∞) / (Fintype.card K : ℝ≥0∞) := by
-  classical
-  let prog := pmacLoop a (fun msg =>
-    pure (f (Sum.inr (UHF.xorHash (fun p => f (Sum.inl p)) msg)))) B q none
-  have hq : prog.IsQueryBounded ((q + 1) * T) := by
-    simpa using isQueryBounded_pmacLoop (cf := 0) a (fun _ => .pure _ 0) hB q none
-  refine (Finset.sum_le_sum fun k _ => mul_le_mul_of_nonneg_left
-    (eval_realLoop_extend_eq_pure a k H₀ f B q none ▸
-      adv_pmac_extend_pw_le a k H₀ f prog) zero_le).trans ?_
-  rw [← (tsum_fintype _ : (∑' k : K, _) = _), ← PMF.bind_apply]
-  refine (Probability.PMF.bind_uniformOfFintype_map_true_le
-    (ProbComp.eval (prog.runLog fun x => pure (H₀ x))) _ _ fun z hz =>
-    (MeasureTheory.measure_mono fun k hk => by
-      obtain ⟨p, hp, hkey⟩ : ∃ p ∈ z.2, keyOf p.1 = (a, k) := by simpa using hk
-      exact List.mem_filterMap.mpr ⟨p, hp, by simp [hkey]⟩).trans
-    ((Probability.PMF.toOuterMeasure_uniformOfFintype_mem_list_le
-      (z.2.filterMap fun p => if (keyOf p.1).1 = a then some (keyOf p.1).2 else none)).trans
-      (mul_le_mul_left (Nat.cast_le.mpr
-        ((List.length_filterMap_le ..).trans (hq.length_runLog_le _ z hz))) _))).trans_eq
-    (by simp [div_eq_mul_inv])
-
-private theorem avg_decouple_salt_le {P q T : ℕ}
-    [Fintype Salt] [Fintype K] [Nonempty K]
-    (O : BitFixingOracle (PMACDomain Salt K m L) (BitString m) P) (a : Salt)
-    (B : Salt × Option (State × BitString m) →
-      ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m)
-        ((PMACMsg m L × State) ⊕ Bool))
-    (hB : ∀ c, (B c).IsQueryBounded T) :
-    open scoped Classical in
-    Game.advantage
-      ((PMF.uniformOfFintype K).bind fun k => O.toPMF.bind fun H =>
-        ProbComp.eval ((saltedPmacRealLoop a k B q none).run fun x => pure (H x)))
-      (O.toPMF.bind fun H₀ =>
-        (uniformOracle ((BitString m × Fin L) ⊕ BitString m) (BitString m)).bind fun f =>
-          ProbComp.eval ((pmacLoop a (fun msg =>
-            pure (f (Sum.inr (UHF.xorHash (fun p => f (Sum.inl p)) msg)))) B q none).run
-            fun x => pure (H₀ x))) ≤
-      (((O.fixed.filter fun x => (keyOf x).1 = a).image fun x => (keyOf x).2).card : ℝ≥0) /
-          Fintype.card K +
-        (((q + 1) * T : ℕ) : ℝ≥0) / Fintype.card K := by
-  classical
-  let μ := O.toPMF.bind fun H₀ =>
-    (uniformOracle ((BitString m × Fin L) ⊕ BitString m) (BitString m)).map fun f => (H₀, f)
-  let g0 (p : (PMACDomain Salt K m L → BitString m) ×
-      ((BitString m × Fin L) ⊕ BitString m → BitString m)) (k : K) : Game :=
-    ProbComp.eval ((saltedPmacRealLoop a k B q none).run fun x =>
-      pure (Function.extend (pmacEmb a k) p.2 p.1 x))
-  let g1p (p : (PMACDomain Salt K m L → BitString m) ×
-      ((BitString m × Fin L) ⊕ BitString m → BitString m)) : Game :=
-    ProbComp.eval ((pmacLoop a (fun msg =>
-      pure (p.2 (Sum.inr (UHF.xorHash (fun q => p.2 (Sum.inl q)) msg)))) B q none).run
-      fun x => pure (p.1 x))
-  simp only [← ENNReal.coe_le_coe, ENNReal.coe_add, ENNReal.coe_natCast,
-    ENNReal.coe_div (by exact_mod_cast Fintype.card_ne_zero : (Fintype.card K : ℝ≥0) ≠ 0)]
-  rw [← PMF.bind_const (PMF.uniformOfFintype K) (O.toPMF.bind _)]
-  refine ((Game.coe_advantage_bind_le_tsum _ _ _).trans_eq (tsum_fintype _)).trans ?_
-  rw [← Finset.sum_sdiff (Finset.subset_univ
-    ((O.fixed.filter fun x => (keyOf x).1 = a).image fun x => (keyOf x).2)), add_comm]
-  refine add_le_add ((Finset.sum_le_sum fun _ _ => mul_le_mul_of_nonneg_left
-    (ENNReal.coe_le_one_iff.mpr (Game.advantage_le_one _ _)) zero_le).trans_eq
-      (by simp [PMF.uniformOfFintype_apply, div_eq_mul_inv])) ?_
-  refine (Finset.sum_le_sum (g := fun k => (PMF.uniformOfFintype K) k *
-      ∑ p, μ p * (Game.advantage (g0 p k) (g1p p) : ℝ≥0∞)) fun k hk =>
-    mul_le_mul_of_nonneg_left (by
-      rw [← O.toPMF_bind_bind_extend (e := pmacEmb a k) (pmacEmb_injective a k) fun r hr =>
-        (Finset.mem_sdiff.mp hk).2 <| by
-          cases r <;> exact Finset.mem_image.mpr ⟨_, Finset.mem_filter.mpr ⟨hr, rfl⟩, rfl⟩,
-        show O.toPMF.bind (fun H₀ =>
-            (uniformOracle ((BitString m × Fin L) ⊕ BitString m) (BitString m)).bind
-              fun f => g0 (H₀, f) k) = μ.bind fun p => g0 p k by simp [μ, pmf_norm],
-        show O.toPMF.bind (fun H₀ =>
-            (uniformOracle ((BitString m × Fin L) ⊕ BitString m) (BitString m)).bind
-              fun f => g1p (H₀, f)) = μ.bind g1p by simp [μ, pmf_norm]]
-      exact (Game.coe_advantage_bind_le_tsum μ _ _).trans_eq (tsum_fintype _)) zero_le).trans
-    ((Finset.sum_le_univ_sum_of_nonneg fun _ => zero_le).trans ?_)
-  simp_rw [Finset.mul_sum]
-  rw [Finset.sum_comm]
-  exact (Finset.sum_le_sum fun p _ => by
-    simp_rw [mul_left_comm ((PMF.uniformOfFintype K) _) (μ p), ← Finset.mul_sum]
-    exact mul_le_mul_of_nonneg_left (avg_adv_pmac_extend_le a p.1 p.2 hB) zero_le).trans_eq
-    (by rw [← Finset.sum_mul, (tsum_fintype μ).symm.trans μ.tsum_coe, one_mul])
+      exact congrArg (PMF.bind _) (funext fun resp => by
+        match resp, r with
+        | .inr _, _ | .inl _, 0 => rfl
+        | .inl p, r' + 1 => simpa using (compileLoop_spec H₀ a B r' (some (p.2, g p.1))).2 g)
 
 private theorem uniformOracle_sum_split {ε : Type}
     (g : ((BitString m × Fin L) ⊕ BitString m → BitString m) → PMF ε) :
@@ -272,6 +237,76 @@ private theorem uniformOracle_sum_split {ε : Type}
     PMF.bind_map, ← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
   simp only [PMF.bind_map, Function.comp_def]
   rfl
+
+private theorem bfrom_pmac_adv_eq
+    [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K] {P q : ℕ}
+    (O : BitFixingOracle (PMACDomain Salt K m L) (BitString m) P)
+    (B : Salt × Option (State × BitString m) →
+      ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m)
+        ((PMACMsg m L × State) ⊕ Bool)) :
+    open scoped Classical in
+    let O' : BitFixingOracle (Salt × K × ((BitString m × Fin L) ⊕ BitString m)) (BitString m) P :=
+      ⟨O.fixed.map pmacEquiv.symm.toEmbedding, by simpa using O.card_le, O.vals ∘ pmacEquiv⟩
+    let _ : Fintype (Salt × K × ((BitString m × Fin L) ⊕ BitString m) → BitString m) :=
+      Pi.instFintype
+    (Game.advantage (bfromGame O (saltedPmacRealExp q) B)
+      (bfromGame O (saltedPmacRandExp q) B) : ℝ) =
+      |(Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ k : K,
+        ∑ H', (O'.toPMF H').toReal *
+          (Pr[(saltedPmacRealLoop a k B q none).run fun x => pure (H' (pmacEquiv.symm x))] -
+            Pr[(uniformOracle (PMACMsg m L) (BitString m)).bind fun rf =>
+              ProbComp.eval ((saltedPmacRandLoop a rf B q none).run
+                fun x => pure (H' (pmacEquiv.symm x)))])| := by
+  classical
+  intro O' _
+  have hsumO (g : (PMACDomain Salt K m L → BitString m) → ℝ) :
+      ∑ H, (O.toPMF H).toReal * g H = ∑ H', (O'.toPMF H').toReal * g (H' ∘ pmacEquiv.symm) :=
+    (Fintype.sum_equiv (Equiv.arrowCongr pmacEquiv (Equiv.refl (BitString m))) _ _ fun H' => by
+      have hcard : Fintype.card (Salt × K × ((BitString m × Fin L) ⊕ BitString m)) -
+          O'.fixed.card = Fintype.card (PMACDomain Salt K m L) - O.fixed.card := by
+        simp [O', Fintype.card_congr pmacEquiv]
+      rw [toPMF_toReal_eq, toPMF_toReal_eq]
+      simp only [Finset.card_compl, hcard, Equiv.arrowCongr, Equiv.coe_fn_mk, Equiv.refl_symm,
+        Equiv.refl_apply, Function.comp_apply]
+      exact congrArg (· * _) <| if_congr
+        ⟨fun h x hx => by simpa [O'] using h (pmacEquiv.symm x) (Finset.mem_map.mpr ⟨x, hx, rfl⟩),
+         fun h x hx => by
+           obtain ⟨y, hy, rfl⟩ := Finset.mem_map.mp hx
+           simpa [O'] using h y hy⟩ rfl rfl).symm
+  have heval {Y : Type} [Fintype Y] [Nonempty Y] (loop : Salt → Y → _) :
+      (Game.succProbability (evalAgainstOracle O.toPMF
+        (ProbOracleComp.sample ($ᵗ Salt) >>= fun a =>
+          ProbOracleComp.sample ($ᵗ Y) >>= fun y => loop a y)) : ℝ) =
+        (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card Y : ℝ)⁻¹ * ∑ y : Y,
+          ∑ H', (O'.toPMF H').toReal *
+            Pr[(loop a y).run fun x => pure (H' (pmacEquiv.symm x))] := by
+    rw [Game.coe_succProbability, evalAgainstOracle, Probability.PMF.bind_apply_toReal, hsumO]
+    simp_rw [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
+      Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul, Finset.mul_sum]
+    refine Finset.sum_comm.trans (Finset.sum_congr rfl fun a _ => Finset.sum_comm.trans
+      (Finset.sum_congr rfl fun y _ => Finset.sum_congr rfl fun H' _ => by
+        dsimp only [Function.comp_apply]
+        ring))
+  rw [Game.coe_advantage, bfromGame_eq, bfromGame_eq, saltedPmacRealExp, saltedPmacRandExp,
+    heval (fun a k => saltedPmacRealLoop a k B q none),
+    heval (fun a rf => saltedPmacRandLoop a rf B q none), ← mul_sub, ← Finset.sum_sub_distrib]
+  refine congrArg abs (congrArg _ (Finset.sum_congr rfl fun a _ => ?_))
+  rw [show (Fintype.card (PMACMsg m L → BitString m) : ℝ)⁻¹ * ∑ rf, ∑ H', (O'.toPMF H').toReal *
+        Pr[(saltedPmacRandLoop a rf B q none).run fun x => pure (H' (pmacEquiv.symm x))] =
+      (Fintype.card K : ℝ)⁻¹ * ∑ _k : K, ∑ H', (O'.toPMF H').toReal *
+        Pr[(uniformOracle (PMACMsg m L) (BitString m)).bind fun rf =>
+          ProbComp.eval ((saltedPmacRandLoop a rf B q none).run
+            fun x => pure (H' (pmacEquiv.symm x)))] by
+    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+      inv_mul_cancel_left₀ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), Finset.sum_comm,
+      Finset.mul_sum]
+    refine Finset.sum_congr rfl fun H' _ => ?_
+    rw [Finset.mul_sum, Probability.PMF.bind_apply_toReal, uniformOracle,
+      Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul,
+      Finset.mul_sum, Finset.mul_sum]
+    exact Finset.sum_congr rfl fun _ _ => by ring,
+    ← mul_sub, ← Finset.sum_sub_distrib]
+  simp_rw [← Finset.sum_sub_distrib, ← mul_sub]
 
 /-- **BF-ROM Salted RO PMAC PRF Bound.** Holds unconditionally for all `P, q, T, m, L : Nat`
 (including `P = 0`, `q = 0`, `T = 0`, `m = 0`, and `L = 0`). -/
@@ -289,42 +324,46 @@ public theorem bfrom_saltedPmacPRF_le
         (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
         (q.choose 2 : ℝ) / (2 : ℝ) ^ m := by
   classical
-  let gHyb : Game := (PMF.uniformOfFintype Salt).bind fun a => O.toPMF.bind fun H₀ =>
-    (uniformOracle ((BitString m × Fin L) ⊕ BitString m) (BitString m)).bind fun f =>
-      ProbComp.eval ((pmacLoop a (fun msg =>
-        pure (f (Sum.inr (UHF.xorHash (fun p => f (Sum.inl p)) msg)))) B q none).run
-        fun x => pure (H₀ x))
-  refine (NNReal.coe_le_coe.mpr (Game.advantage_triangle _ gHyb _)).trans ?_
-  rw [NNReal.coe_add]
-  refine add_le_add ?_ ?_
-  · rw [show bfromGame O (saltedPmacRealExp q) B = (PMF.uniformOfFintype Salt).bind fun a =>
-        (PMF.uniformOfFintype K).bind fun k => O.toPMF.bind fun H =>
-          ProbComp.eval ((saltedPmacRealLoop a k B q none).run fun x => pure (H x)) by
-      simp only [saltedPmacRealExp, bfromGame, evalAgainstOracle, run_bind, run_sample,
-        ProbComp.eval_bind, ProbComp.eval_uniform]
-      exact (PMF.bind_comm ..).trans (congrArg (PMF.bind _) (funext fun _ => PMF.bind_comm ..))]
-    refine (NNReal.coe_le_coe.mpr ((Game.advantage_bind_uniformOfFintype_le_avg _ _).trans
-      (div_le_div_of_nonneg_right (Finset.sum_le_sum fun a _ =>
-        avg_decouple_salt_le (q := q) O a B hB) zero_le))).trans ?_
-    push_cast
-    rw [Finset.sum_add_distrib, ← Finset.sum_div, Finset.sum_const, Finset.card_univ,
-      nsmul_eq_mul, add_div, div_div, mul_comm (Fintype.card K : ℝ),
-      mul_div_cancel_left₀ _ (by exact_mod_cast Fintype.card_ne_zero (α := Salt))]
-    gcongr
-    exact_mod_cast ((Finset.sum_le_sum fun _ _ => Finset.card_image_le).trans_eq
-      (Finset.card_eq_sum_card_fiberwise fun _ _ => Finset.mem_univ _).symm).trans O.card_le
-  · rw [show bfromGame O (saltedPmacRandExp q) B = (PMF.uniformOfFintype Salt).bind fun a =>
-        O.toPMF.bind fun H₀ => (uniformOracle (PMACMsg m L) (BitString m)).bind fun rf =>
-          ProbComp.eval ((saltedPmacRandLoop a rf B q none).run fun x => pure (H₀ x)) by
-      simp only [saltedPmacRandExp, bfromGame, evalAgainstOracle, uniformOracle, run_bind,
-        run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
-      exact PMF.bind_comm ..]
-    refine Game.advantage_bind_le (PMF.uniformOfFintype Salt) _ _ fun a =>
-      Game.advantage_bind_le O.toPMF _ _ fun H₀ => ?_
-    rw [uniformOracle_sum_split]
-    have hspec := compileLoop_spec H₀ a B q none
-    simp_rw [Sum.elim_inl, Sum.elim_inr, saltedPmacRandLoop, hspec.2]
-    exact advantage_compose_xorHash_le _ hspec.1
+  let O' : BitFixingOracle (Salt × K × ((BitString m × Fin L) ⊕ BitString m)) (BitString m) P :=
+    ⟨O.fixed.map pmacEquiv.symm.toEmbedding, by simpa using O.card_le, O.vals ∘ pmacEquiv⟩
+  rw [bfrom_pmac_adv_eq O B]
+  convert bfrom_slice_avg_le O'
+    (fun a k H' => Pr[(saltedPmacRealLoop a k B q none).run fun x => pure (H' (pmacEquiv.symm x))])
+    (fun a H' f => Pr[(pmacLoop a (fun msg => pure (pmacSliceF f msg)) B q none).run
+      fun x => pure (H' (pmacEquiv.symm x))])
+    (fun a k H' f => Pr[hitPmacLoop H' f a k B q none])
+    (fun a H' => Pr[(uniformOracle (PMACMsg m L) (BitString m)).bind fun rf =>
+      ProbComp.eval ((saltedPmacRandLoop a rf B q none).run fun x => pure (H' (pmacEquiv.symm x)))])
+    (fun _ _ _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)
+    (fun _ _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)
+    (fun a k H' f => abs_pmacReal_plant_sub_blind_le H' f a k B q none)
+    (fun a H' f => sum_hitPmacLoop_le H' f a hB q none)
+    (err := (q.choose 2 : ℝ) / (2 : ℝ) ^ m) fun a H' => ?_
+  have hspec := compileLoop_spec (H' ∘ pmacEquiv.symm) a B q none
+  have hsp := uniformOracle_sum_split (m := m) (L := L) (fun f =>
+    ProbComp.eval ((compileLoop (H' ∘ pmacEquiv.symm) a B q none).run
+      fun msg => pure (pmacSliceF f msg)))
+  simp only [pmacSliceF, Sum.elim_inl, Sum.elim_inr] at hsp
+  rw [show ∑ f, (uniformOracle ((BitString m × Fin L) ⊕ BitString m) (BitString m) f).toReal *
+        Pr[(pmacLoop a (fun msg => pure (pmacSliceF f msg)) B q none).run
+          fun x => pure (H' (pmacEquiv.symm x))] =
+        (Game.succProbability ((uniformOracle (BitString m × Fin L) (BitString m)).bind fun fIn =>
+          (uniformOracle (BitString m) (BitString m)).bind fun fOut =>
+            ProbComp.eval ((compileLoop (H' ∘ pmacEquiv.symm) a B q none).run
+              fun msg => pure (fOut (UHF.xorHash fIn msg)))) : ℝ) by
+      rw [Game.coe_succProbability, ← hsp, Probability.PMF.bind_apply_toReal]
+      exact Finset.sum_congr rfl fun f _ => congrArg
+        ((uniformOracle ((BitString m × Fin L) ⊕ BitString m) (BitString m) f).toReal * ·)
+        (congrArg (fun μ => (μ true).toReal) (hspec.2 (pmacSliceF f))),
+    show Pr[(uniformOracle (PMACMsg m L) (BitString m)).bind fun rf =>
+          ProbComp.eval ((saltedPmacRandLoop a rf B q none).run
+            fun x => pure (H' (pmacEquiv.symm x)))] =
+        (Game.succProbability ((uniformOracle (PMACMsg m L) (BitString m)).bind fun rf =>
+          ProbComp.eval ((compileLoop (H' ∘ pmacEquiv.symm) a B q none).run
+            fun msg => pure (rf msg))) : ℝ) from
+      congrArg (fun μ => (μ true).toReal) (congrArg (PMF.bind _) (funext fun rf => hspec.2 rf)),
+    ← Game.coe_advantage]
+  exact advantage_compose_xorHash_le _ hspec.1
 
 end BFROM
 
