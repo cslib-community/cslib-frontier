@@ -104,7 +104,7 @@ STEPS = (
           "scripts/test_check_reduction_witnesses.py scripts/test_check_hardness_assumptions.py "
           "scripts/test_parallel_defs.py scripts/test_check_init_imports.py "
           "scripts/test_check_axioms.py scripts/test_barrel_gen.py scripts/test_run_linter.py "
-          "scripts/test_frontier_lint.py scripts/test_lint_style.py scripts/test_lean_outputs.py "
+          "scripts/test_frontier_lint.py scripts/test_frontier_cli.py scripts/test_lint_style.py scripts/test_lean_outputs.py "
           "scripts/test_tidy_usage.py scripts/test_check_sig_unchanged.py "
           "scripts/test_sig_fastlane.py")),
     Step("Test command-line tools",
@@ -196,6 +196,8 @@ CI_ONLY = {
         "main-targeting PRs only; restores the merge-group artifact for the checked-out base parent",
     "Recover a cold PR from the main publication":
         "optional GitHub Actions publication on a hosted PR after the remote cache missed",
+    "Recover a missed bump cache from the verified Actions publication":
+        "optional GitHub Actions publication after a matching bump bucket lookup missed",
     "Fail fast on total PR cache miss":
         "same-repo hosted PRs only; stops before an unintended cold build when all caches miss",
     "Prepare SigSnapshot refactor fast-lane":
