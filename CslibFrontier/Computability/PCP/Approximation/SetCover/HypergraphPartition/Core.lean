@@ -8,11 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Problems.SetCover
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Foundations.Data.Nat.Radix.Digit
+public import Mathlib.Data.ZMod.Defs
 import CslibFrontier.Foundations.Combinatorics.FiniteCover
+import CslibFrontier.Foundations.Data.Nat.Totient
 import CslibFrontier.Foundations.NumberTheory.PrimeCounting
 import CslibFrontier.Probability.KWiseIndependent.Concentration
 import CslibFrontier.Probability.KWiseIndependent.Polynomial
@@ -73,8 +74,8 @@ polynomial-time certificates and asymptotic logarithmic universe bounds.
 
 Reuses in-repo libraries by Christian Reitwiessner, Samuel Schlesinger, Erik Demaine, Renfei Zhou,
 Uladzislau Artsemyeu, Karn Seth, Phillipp Schoppmann, Rasoul, and Anthropic, PBC
-(`PartitionGadget.lean`, `SetCover.lean`, `Concentration.lean`, `Polynomial.lean`,
-`PrimeCounting.lean`, `FiniteCover.lean`, `Digit.lean`, `Prime.lean`, `Structure.lean`).
+(`PartitionGadget.lean`, `Concentration.lean`, `Polynomial.lean`, `PrimeCounting.lean`,
+`Totient.lean`, `FiniteCover.lean`, `Digit.lean`, `Prime.lean`, `Structure.lean`).
 
 * [U. Feige, *A threshold of ln n for approximating set cover*][Feige1998]
 * [I. Dinur, D. Steurer, *Analytical approach to parallel repetition*][DinurSteurer2014]
@@ -144,39 +145,6 @@ theorem exists_same_partition_of_covers {P : HypergraphPartitionSystem} {ℓ : �
     simp only [f, hex, ↓reduceDIte]
     exact hno hex.choose hex.choose_spec.1 p hp hex.choose_spec.2
   exact hmiss p.1 (Finset.mem_image_of_mem _ hp) (hpx.trans hfp.symm)
-
-/-- Materialize `P` as a `Cslib.Complexity.SetSystem` with ground `[0, P.size)` and blocks
-`{x < P.size | P.part x i = j}` for `i < P.numPartitions`, `j < P.numParts`. -/
-def toSetSystem (P : HypergraphPartitionSystem) : Cslib.Complexity.SetSystem :=
-  ⟨List.range P.size,
-    (List.range P.numPartitions).flatMap fun i =>
-      (List.range P.numParts).map fun j =>
-        (List.range P.size).filter fun x => decide (P.part x i = j)⟩
-
-/-- Defining equation for `HypergraphPartitionSystem.toSetSystem`. -/
-theorem toSetSystem_eq (P : HypergraphPartitionSystem) :
-    P.toSetSystem =
-      ⟨List.range P.size,
-        (List.range P.numPartitions).flatMap fun i =>
-          (List.range P.numParts).map fun j =>
-            (List.range P.size).filter fun x => decide (P.part x i = j)⟩ := by rfl
-
-/-- The ground list of `P.toSetSystem` is `List.range P.size`. -/
-@[simp, scoped grind =]
-theorem toSetSystem_ground (P : HypergraphPartitionSystem) :
-    P.toSetSystem.ground = List.range P.size := by rfl
-
-/-- The ground universe length of `P.toSetSystem` equals `P.size`. -/
-@[scoped grind =]
-theorem toSetSystem_ground_length (P : HypergraphPartitionSystem) :
-    P.toSetSystem.ground.length = P.size := by simp [toSetSystem_ground]
-
-/-- The number of candidate sets in `P.toSetSystem` equals `P.numPartitions * P.numParts`. -/
-@[simp, scoped grind =]
-theorem toSetSystem_sets_length (P : HypergraphPartitionSystem) :
-    P.toSetSystem.sets.length = P.numPartitions * P.numParts := by
-  rw [toSetSystem_eq]
-  simp [List.length_flatMap, List.map_const', List.sum_replicate]
 
 end HypergraphPartitionSystem
 
@@ -254,18 +222,6 @@ theorem nodup_stage1Primes (L ℓ : ℕ) : (stage1Primes L ℓ).Nodup := by
   rw [stage1Primes_eq]
   exact (List.nodup_range.filter _).take
 
-private theorem card_primeFactors_le_clog {d L : ℕ} (hd : 0 < d) (hL : d < L) :
-    d.primeFactors.card ≤ Nat.clog 2 L := by
-  have hpow : 2 ^ d.primeFactors.card ≤ d :=
-    calc 2 ^ d.primeFactors.card = ∏ _p ∈ d.primeFactors, 2 := by simp
-      _ ≤ ∏ p ∈ d.primeFactors, p :=
-          Finset.prod_le_prod fun p hp => (Nat.prime_of_mem_primeFactors hp).two_le
-      _ ≤ d := Nat.le_of_dvd hd (Nat.prod_primeFactors_dvd d)
-  by_contra hlt
-  have hgt : 2 ^ Nat.clog 2 L < 2 ^ d.primeFactors.card :=
-    Nat.pow_lt_pow_right (by decide) (Nat.lt_of_not_ge hlt)
-  exact absurd (hpow.trans_lt (hL.trans_le (Nat.le_pow_clog (by decide) L))) (not_lt_of_ge hgt.le)
-
 /-- **Stage 1 injectivity**: for every `I ⊆ [0, L)` of size at most `ℓ`, some prime `q` in
 `stage1Primes L ℓ` makes `i ↦ i % q` injective on `I`. -/
 theorem exists_prime_injOn {L ℓ : ℕ} (I : Finset ℕ) (hI : ∀ i ∈ I, i < L) (hcard : I.card ≤ ℓ) :
@@ -279,8 +235,10 @@ theorem exists_prime_injOn {L ℓ : ℕ} (I : Finset ℕ) (hI : ∀ i ∈ I, i <
       refine Finset.card_biUnion_le.trans ((Finset.sum_le_card_nsmul _ _ (Nat.clog 2 L + 1)
         fun p hp => ?_).trans_eq (smul_eq_mul _ _))
       split_ifs with hlt
-      · exact (card_primeFactors_le_clog (Nat.sub_pos_of_lt hlt)
-          ((Nat.sub_le _ _).trans_lt (hI p.2 (Finset.mem_product.1 hp).2))).trans (Nat.le_succ _)
+      · exact (((Nat.card_primeFactors_le_log (p.2 - p.1)).trans
+          (Nat.log_mono_right ((Nat.sub_le _ _).trans
+            (hI p.2 (Finset.mem_product.1 hp).2).le))).trans
+          (Nat.log_le_clog 2 L)).trans (Nat.le_succ _)
       · simp
     rw [Finset.card_product] at hle
     exact hle.trans_lt (Nat.lt_succ_of_le (Nat.mul_le_mul_right _ (Nat.mul_le_mul hcard hcard)))
@@ -428,7 +386,7 @@ private theorem dens_heavyBucket_polynomialHash_le {P b m ℓ t : ℕ} [Fact P.P
 /-- **Stage 2 bucket splitting**: for `P = stage2Prime r b` and `2m`-wise independent polynomial
 hashing over `ZMod P`, any `ℓ`-subset `S ⊆ [0, r)` admits a seed `s < P ^ (2 * m)` placing at most
 `t` elements in every bucket modulo `b`, provided the Bellare–Rompel tail union bound is `< 1`. -/
-theorem exists_hash_bucketLoad_le {r b m ℓ t : ℕ} (hb : 1 ≤ b) (hm : 1 ≤ m)
+theorem exists_hash_bucketLoad_le {r b m ℓ t : ℕ}
     (S : Finset ℕ) (hS : ∀ y ∈ S, y < r) (hcard : S.card ≤ ℓ)
     {μ a : ℝ} (hμ : (ℓ : ℝ) * (1 / (b : ℝ) + 1 / (stage2Prime r b : ℝ)) ≤ μ)
     (hmμ : 2 * (m : ℝ) ≤ 3 * μ) (ha : 0 < a) (hgap : μ + a ≤ (t : ℝ) + 1)
@@ -436,6 +394,13 @@ theorem exists_hash_bucketLoad_le {r b m ℓ t : ℕ} (hb : 1 ≤ b) (hm : 1 ≤
     ∃ s < stage2Prime r b ^ (2 * m),
       ∀ j < b, #(S.filter fun y => bucketOf (stage2Prime r b) b (2 * m) s y = j) ≤ t := by
   classical
+  rcases Nat.eq_zero_or_pos b with rfl | hb
+  · exact ⟨0, Nat.pow_pos (stage2Prime_spec r 0).1.pos, fun _ h => (Nat.not_lt_zero _ h).elim⟩
+  have hm : 1 ≤ m := Nat.one_le_iff_ne_zero.2 fun hm0 => by
+    subst hm0
+    have h1 : (1 : ℝ) ≤ b := Nat.one_le_cast.2 hb
+    simp only [pow_zero, mul_one] at htail
+    linarith
   set P := stage2Prime r b
   have hspec := stage2Prime_spec r b
   have : Fact P.Prime := ⟨hspec.1⟩
@@ -654,44 +619,31 @@ theorem greedyNextVec_eq (r D : ℕ) (rem : List (List (ℕ × ℕ))) :
     greedyNextVec r D rem =
       (List.range r).foldl (fun v _ => v ++ [pickBestColor D rem v]) [] := by rfl
 
+private theorem greedyNextVec_length_and_lt {r D : ℕ} (hD : 0 < D) (rem : List (List (ℕ × ℕ))) :
+    (greedyNextVec r D rem).length = r ∧ ∀ c ∈ greedyNextVec r D rem, c < D := by
+  rw [greedyNextVec_eq]
+  induction r with
+  | zero => simp
+  | succ k ih =>
+    rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    refine ⟨by simp [ih.1], fun c hc => ?_⟩
+    rcases List.mem_append.1 hc with hc | hc
+    exacts [ih.2 c hc, (List.mem_singleton.1 hc).symm ▸ (pickBestColor_spec hD rem _).1]
+
 /-- `greedyNextVec r D rem` always has length `r` and entries at most `D`. -/
 theorem greedyNextVec_length_and_le (r D : ℕ) (rem : List (List (ℕ × ℕ))) :
     (greedyNextVec r D rem).length = r ∧ ∀ c ∈ greedyNextVec r D rem, c ≤ D := by
-  suffices ∀ (k : ℕ) (v : List ℕ), (∀ c ∈ v, c ≤ D) →
-      let res := (List.range k).foldl (fun w _ => w ++ [pickBestColor D rem w]) v
-      res.length = v.length + k ∧ ∀ c ∈ res, c ≤ D by
-    simpa [greedyNextVec_eq] using this r [] (by simp)
-  intro k
-  induction k with
-  | zero => intro v hv; exact ⟨rfl, hv⟩
-  | succ k ih =>
-    intro v hv
-    rw [List.range_succ_eq_map, List.foldl_cons, List.foldl_map]
-    have hpick : pickBestColor D rem v ≤ D := by
-      rcases Nat.eq_zero_or_pos D with rfl | hpos
-      · rw [pickBestColor_eq]; simp
-      · exact (pickBestColor_spec hpos rem v).1.le
-    obtain ⟨h1, h2⟩ := ih (v ++ [pickBestColor D rem v]) fun c hc => by
+  rcases Nat.eq_zero_or_pos D with rfl | hD
+  · rw [greedyNextVec_eq]
+    induction r with
+    | zero => simp
+    | succ k ih =>
+      rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      refine ⟨by simp [ih.1], fun c hc => ?_⟩
       rcases List.mem_append.1 hc with hc | hc
-      exacts [hv c hc, (List.mem_singleton.1 hc).symm ▸ hpick]
-    exact ⟨by simp [h1]; omega, h2⟩
-
-private theorem greedyNextVec_length_and_lt {r D : ℕ} (hD : 0 < D) (rem : List (List (ℕ × ℕ))) :
-    (greedyNextVec r D rem).length = r ∧ ∀ c ∈ greedyNextVec r D rem, c < D := by
-  suffices ∀ (k : ℕ) (v : List ℕ), (∀ c ∈ v, c < D) →
-      let res := (List.range k).foldl (fun w _ => w ++ [pickBestColor D rem w]) v
-      res.length = v.length + k ∧ ∀ c ∈ res, c < D by
-    simpa [greedyNextVec_eq] using this r [] (by simp)
-  intro k
-  induction k with
-  | zero => intro v hv; exact ⟨rfl, hv⟩
-  | succ k ih =>
-    intro v hv
-    rw [List.range_succ_eq_map, List.foldl_cons, List.foldl_map]
-    obtain ⟨h1, h2⟩ := ih (v ++ [pickBestColor D rem v]) fun c hc => by
-      rcases List.mem_append.1 hc with hc | hc
-      exacts [hv c hc, (List.mem_singleton.1 hc).symm ▸ (pickBestColor_spec hD rem v).1]
-    exact ⟨by simp [h1]; omega, h2⟩
+      exacts [ih.2 c hc, by rw [List.mem_singleton.1 hc, pickBestColor_eq]; simp]
+  · exact ⟨(greedyNextVec_length_and_lt hD rem).1,
+      fun c hc => ((greedyNextVec_length_and_lt hD rem).2 c hc).le⟩
 
 private theorem greedyNextVec_score_ge {r D t : ℕ} (hD : 1 ≤ D) {rem : List (List (ℕ × ℕ))}
     (hrem : ∀ ts ∈ rem, IsValidTuple r D t ts) :
@@ -728,10 +680,17 @@ private theorem greedyNextVec_score_ge {r D t : ℕ} (hD : 1 ≤ D) {rem : List 
 
 /-- **One-round reduction lemma**: removing tuples missed by `greedyNextVec r D rem` shrinks `rem`
 by at least a factor `1 - ((D - 1) / D) ^ t`. -/
-theorem greedyNextVec_remaining_le {r D t : ℕ} (hD : 1 ≤ D) {rem : List (List (ℕ × ℕ))}
+theorem greedyNextVec_remaining_le {r D t : ℕ} {rem : List (List (ℕ × ℕ))}
     (hrem : ∀ ts ∈ rem, IsValidTuple r D t ts) :
     D ^ t * (rem.filter (vecHitsTuple D (greedyNextVec r D rem))).length ≤
       (D ^ t - (D - 1) ^ t) * rem.length := by
+  rcases Nat.eq_zero_or_pos D with rfl | hD
+  · rcases Nat.eq_zero_or_pos t with rfl | ht
+    · have hnil : rem.filter (vecHitsTuple 0 (greedyNextVec r 0 rem)) = [] :=
+        List.filter_eq_nil_iff.2 fun ts hts => by
+          simp [List.eq_nil_of_length_eq_zero (hrem ts hts).1, vecHitsTuple]
+      simp [hnil]
+    · simp [Nat.zero_pow ht]
   set v := greedyNextVec r D rem
   have hvlen : v.length = r := (greedyNextVec_length_and_le r D rem).1
   have hsc := greedyNextVec_score_ge hD hrem
@@ -777,11 +736,11 @@ theorem greedyNextVec_remaining_le {r D t : ℕ} (hD : 1 ≤ D) {rem : List (Lis
       cases vecHitsTuple D v x
       · simp only [Bool.false_eq_true, ↓reduceIte, mul_add, mul_one]; omega
       · simp only [↓reduceIte, List.length_cons, zero_add, mul_add, mul_one]; omega
-  have hsub : (D - 1) ^ t ≤ D ^ t := Nat.pow_le_pow_left (Nat.sub_le D 1) t
-  have hsc' : rem.length * (D - 1) ^ t ≤ totalCondScore D rem v := by rwa [hinit] at hsc
+  have hle1 : (D - 1) ^ t * rem.length ≤ D ^ t * rem.length :=
+    Nat.mul_le_mul_right _ (Nat.pow_le_pow_left (Nat.sub_le D 1) t)
+  have hsc' : (D - 1) ^ t * rem.length ≤ totalCondScore D rem v := by
+    rw [hinit, mul_comm] at hsc; exact hsc
   rw [Nat.sub_mul]
-  have hle1 : (D - 1) ^ t * rem.length ≤ D ^ t * rem.length := Nat.mul_le_mul_right _ hsub
-  have hcm : rem.length * (D - 1) ^ t = (D - 1) ^ t * rem.length := mul_comm _ _
   omega
 
 /-- Executable check that a list of `(coord, color)` pairs has pairwise distinct coordinates. -/
@@ -941,7 +900,7 @@ private theorem antiUniversalTable_fold_inv {r D t' M : ℕ} (hr : 0 < r) (hD : 
         fun ⟨w, hw, hm⟩ => Or.inr ⟨w, List.mem_append_left _ hw, hm⟩,
       by
         rw [pow_succ, pow_succ']
-        nlinarith [Nat.mul_le_mul_left ((D ^ t') ^ k) (greedyNextVec_remaining_le (by omega) ih.1),
+        nlinarith [Nat.mul_le_mul_left ((D ^ t') ^ k) (greedyNextVec_remaining_le ih.1),
           Nat.mul_le_mul_left (D ^ t' - (D - 1) ^ t') ih.2.2]⟩
 
 /-- Length of `antiUniversalTable r D t` equals `stage3Size r D t`. -/
@@ -1188,7 +1147,7 @@ private theorem triple_encode_decode {T₁ H₂ U₃ idx₁ s aTuple : ℕ}
 /-- **Combined separation theorem**: whenever the Stage 2 Bellare–Rompel tail bound is `< 1`,
 `explicitPartitionSystem p hD` separates up to `p.target` partitions. -/
 theorem explicitPartitionSystem_separates (p : PartitionParams) (hD : 2 ≤ p.numParts)
-    (hb : 1 ≤ p.buckets) (hm : 1 ≤ p.halfIndep) {μ a : ℝ}
+    (hb : 1 ≤ p.buckets) {μ a : ℝ}
     (hμ : (p.target : ℝ) * (1 / (p.buckets : ℝ) +
       1 / (stage2Prime (stage1Bound p.numPartitions p.target) p.buckets : ℝ)) ≤ μ)
     (hmμ : 2 * (p.halfIndep : ℝ) ≤ 3 * μ) (ha : 0 < a)
@@ -1212,7 +1171,7 @@ theorem explicitPartitionSystem_separates (p : PartitionParams) (hD : 2 ≤ p.nu
   have hS_lt : ∀ y ∈ S, y < r := fun y hy => by
     obtain ⟨i, _, rfl⟩ := Finset.mem_image.1 hy
     exact (Nat.mod_lt i hq_spec.1.pos).trans_le hq_spec.2
-  obtain ⟨s, hs_lt, hs_load⟩ := exists_hash_bucketLoad_le hb hm S hS_lt
+  obtain ⟨s, hs_lt, hs_load⟩ := exists_hash_bucketLoad_le S hS_lt
     (Finset.card_image_le.trans hcard) hμ hmμ ha hgap htail
   let fS (y : ℕ) : ℕ := if h : ∃ i ∈ I, i % q = y then f h.choose else 0
   have hbucket (k : Fin p.buckets) :
@@ -1259,11 +1218,23 @@ private example :
   ⟨by rw [length_antiUniversalTable]; exact stage3Size_pos (by decide) 1,
     fun _ hv => mem_antiUniversalTable (by decide) 1 hv⟩
 
--- Non-vacuity check: `explicitPartitionSystem` produces a valid 3-part partition system.
+-- Non-vacuity check: `explicitPartitionSystem_separates` applies with
+-- `bucketCap < target < numPartitions`.
 private example :
-    let p : PartitionParams := ⟨4, 3, 2, 1, 1, 1⟩
-    let P := explicitPartitionSystem p (by decide)
-    P.numPartitions = 4 ∧ P.numParts = 3 ∧ 0 < P.size :=
-  ⟨rfl, rfl, explicitSize_pos (by decide)⟩
+    let p : PartitionParams := ⟨200, 3, 4, 50, 4, 100⟩
+    p.bucketCap < p.target ∧ p.target < p.numPartitions ∧
+      (explicitPartitionSystem p (by decide)).Separates p.target := by
+  refine ⟨by decide, by decide,
+    explicitPartitionSystem_separates (μ := 26) (a := 25) _ (by decide) (by decide)
+      ?_ (by norm_num) (by norm_num) (by norm_num) (by norm_num)⟩
+  have hP : (100 : ℝ) ≤ stage2Prime (stage1Bound 200 100) 4 := by
+    have hT : 100 ≤ stage1Count 200 100 := by rw [stage1Count_eq]; nlinarith
+    have hr : 100 ≤ stage1Bound 200 100 := by rw [stage1Bound_eq]; nlinarith
+    have hgt := (stage2Prime_spec (stage1Bound 200 100) 4).2.1
+    have hP_nat : 100 ≤ stage2Prime (stage1Bound 200 100) 4 := by omega
+    exact_mod_cast hP_nat
+  have hinv : 1 / (stage2Prime (stage1Bound 200 100) 4 : ℝ) ≤ 1 / 100 :=
+    one_div_le_one_div_of_le (by norm_num) hP
+  nlinarith
 
 end Cslib.PCP
