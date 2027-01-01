@@ -273,25 +273,6 @@ variable {Salt M Rnd Out State : Type}
   [Fintype Rnd] [Nonempty Rnd] [DecidableEq Rnd]
   [Fintype Out] [Nonempty Out] [DecidableEq Out]
 
-private theorem cylinderAcc_sample_uniform {D R α : Type}
-    [Fintype D] [DecidableEq D] [Fintype R] [DecidableEq R] [Fintype α] [Nonempty α]
-    (μ : PMF (D → R)) (J : Finset D) (z : D → R)
-    (cont : α → ProbOracleComp (fun _ : D => R) Bool) :
-    cylinderAcc μ J z (ProbOracleComp.sample ($ᵗ α) >>= cont) =
-      (Fintype.card α : ℝ)⁻¹ * ∑ a : α, cylinderAcc μ J z (cont a) := by
-  unfold cylinderAcc
-  rw [Finset.mul_sum]
-  trans ∑ H : D → R, ∑ a : α, (Fintype.card α : ℝ)⁻¹ * if ∀ x ∈ J, H x = z x then
-      (μ H).toReal * Pr[(cont a).run fun x => pure (H x)] else 0
-  · refine Finset.sum_congr rfl fun H _ => ?_
-    by_cases hJ : ∀ x ∈ J, H x = z x
-    · simp only [ite_eq_left hJ, run_bind, run_sample, ProbComp.probability_bind,
-        ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal, Finset.mul_sum]
-      exact Finset.sum_congr rfl fun _ _ => by ring
-    · simp [hJ]
-  · rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun _ _ => (Finset.mul_sum _ _ _).symm
-
 private theorem abs_sub_le_of_mem_Icc {x y B : ℝ} (hx0 : 0 ≤ x) (hxB : x ≤ B)
     (hy0 : 0 ≤ y) (hyB : y ≤ B) : |x - y| ≤ B :=
   abs_le.mpr ⟨by linarith, by linarith⟩

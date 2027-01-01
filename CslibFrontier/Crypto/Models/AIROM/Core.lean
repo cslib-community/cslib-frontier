@@ -1467,12 +1467,6 @@ theorem airom_to_bfrom_search_two {S T T_exp P : ℕ}
   airom_to_bfrom_search_two_of_le exp hexp A hA hslack hregime fun O σ => by
     exact_mod_cast le_bfromMaxSucc O exp (A.online σ) (hA σ)
 
-/-- Canonical injection from a finite type of cardinality at most `2 ^ S` into `BitString S`. -/
-noncomputable def embBitString {α : Type} [Fintype α] {S : ℕ}
-    (hS : Fintype.card α ≤ 2 ^ S) : α ↪ BitString S :=
-  open scoped Classical in
-  Classical.choice (Function.Embedding.nonempty_of_card_le (by simpa [BitString] using hS))
-
 private theorem sum_pmf_eval_of_decomp {D R ι : Type} [Fintype D] [DecidableEq D] [Fintype R]
     [Fintype ι] {P : ℕ} {δ : ℝ} (X : PMF (D → R)) (w : PMF ι)
     (pieces : List (DenseComponent D R P δ)) (rem : (D → R) → ℝ)

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
+import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
@@ -756,10 +757,10 @@ public noncomputable def unsaltedTcrAdversary [Fintype X] [Nonempty X] {S : ℕ}
   let coll (H : Unit × X → R) : X × X :=
     if h : ∃ p : X × X, p.1 ≠ p.2 ∧ H ((), p.1) = H ((), p.2) then Classical.choose h
     else Classical.arbitrary _
-  { preprocess := fun H => embBitString hS (coll H)
+  { preprocess := fun H => BitString.fintypeEncodingOfCardLe (X × X) hS (coll H)
     online := fun σ c =>
       match c with
-      | none => pure (Sum.inl (Function.invFun (embBitString hS) σ))
+      | none => pure (Sum.inl (Function.invFun (BitString.fintypeEncodingOfCardLe (X × X) hS) σ))
       | some (_, x') => pure (Sum.inr x') }
 
 /-- `unsaltedTcrAdversary` makes zero online oracle queries. -/
@@ -787,7 +788,8 @@ public theorem succProbability_unsaltedTcr_eq_one [Fintype X] [Nonempty X] [Deci
     obtain ⟨x, y, hxy, hH⟩ := Fintype.exists_ne_map_eq_of_card_lt (fun x => H ((), x)) hXR
     have hex : ∃ p : X × X, p.1 ≠ p.2 ∧ H ((), p.1) = H ((), p.2) := ⟨(x, y), hxy, hH⟩
     obtain ⟨h1, h2⟩ := Classical.choose_spec hex
-    rw [Function.leftInverse_invFun (embBitString hS).injective, dite_eq_left hex]
+    rw [Function.leftInverse_invFun (BitString.fintypeEncodingOfCardLe (X × X) hS).injective,
+      dite_eq_left hex]
     refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun u _ => ?_).trans
       (PMF.bind_const _ _)
     cases u
