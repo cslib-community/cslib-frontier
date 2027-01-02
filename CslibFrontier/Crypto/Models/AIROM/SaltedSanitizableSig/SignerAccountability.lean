@@ -8,10 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.TargetGames
+import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Bounds -- shake: keep
 import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Reduction
 import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.SigAccCham
 import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.SigAccTagHit
 import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -258,15 +260,12 @@ public theorem airom_sigAcc_le_of_targetInvert_le {S q T P : ℕ}
             ((1 + q * (q * (T + 3) + (q + 1) * T + 1) : ℕ) : ℝ) / (Fintype.card R : ℝ) +
             ((2 * ((q + 1) * T + 2 * q) : ℕ) : ℝ) * eps_inv) +
         (2 : ℝ) ^ (-slack) :=
-  airom_targetInvert_le (sigAccExp fSig fSan q)
-    (fun _ hB => isQueryBounded_sigAccExp fSig fSan hB)
-    (fun O B => sigAccTargetInvertGame (fun pk => fSig pk) (fun pk => fSan pk) q T O B)
-    (fun e => (if q = 0 then (P : ℝ) / (Fintype.card Salt : ℝ)
-        else 2 * (P : ℝ) / (Fintype.card Salt : ℝ)) +
-      ((1 + q * (q * (T + 3) + (q + 1) * T + 1) : ℕ) : ℝ) / (Fintype.card R : ℝ) +
-      ((2 * ((q + 1) * T + 2 * q) : ℕ) : ℝ) * e)
-    (fun _ _ h => add_le_add le_rfl (mul_le_mul_of_nonneg_left h (Nat.cast_nonneg _)))
-    A hA hP hslack (fun O B hB => bfrom_sigAcc_le (q := q) fSig fSan O B hB) hInv
+  airom_to_bfrom_search_of_le (sigAccExp fSig fSan q)
+    (fun _ hB => isQueryBounded_sigAccExp fSig fSan hB) A hA hP hslack fun O σ => by
+      rw [← Game.coe_succProbability]
+      refine (bfrom_sigAcc_le (q := q) fSig fSan O (A.online σ) (hA.online_bounded σ)).trans ?_
+      have h := hInv O σ
+      gcongr
 
 /-- Intermediate reduction step (not a standalone computational security theorem): specializes
 `airom_sigAcc_le_of_targetInvert_le` to `(S + slack) * ((q + 1) * (T + 3) + 3) <= P`. -/
@@ -285,9 +284,12 @@ public theorem airom_sigAcc_le_two_of_targetInvert_le {S q T P : ℕ}
             ((1 + q * (q * (T + 3) + (q + 1) * T + 1) : ℕ) : ℝ) / (Fintype.card R : ℝ) +
             ((2 * ((q + 1) * T + 2 * q) : ℕ) : ℝ) * eps_inv) +
         (2 : ℝ) ^ (-slack) :=
-  airom_targetInvert_le_two hslack (by positivity : 0 < (q + 1) * (T + 3) + 3) hregime
-    (hInv ⟨∅, Nat.zero_le P, fun _ => 0⟩ (fun _ => false)) (fun _ => by split_ifs <;> positivity)
-    fun hP => airom_sigAcc_le_of_targetInvert_le fSig fSan A hA hP hslack hInv
+  airom_to_bfrom_search_two_of_le (sigAccExp fSig fSan q)
+    (fun _ hB => isQueryBounded_sigAccExp fSig fSan hB) A hA hslack hregime fun O σ => by
+      rw [← Game.coe_succProbability]
+      refine (bfrom_sigAcc_le (q := q) fSig fSan O (A.online σ) (hA.online_bounded σ)).trans ?_
+      have h := hInv O σ
+      gcongr
 
 /-- Intermediate reduction step (not a standalone computational security theorem): junk-free
 pure-ROM (`S = 0`) signer-accountability bound with no presampling budget `P` or `slack`. -/
@@ -299,17 +301,14 @@ public theorem airom_sigAcc_zero_le_of_targetInvert_le {q T : ℕ}
         q T ⟨∅, le_rfl, fun _ => 0⟩ (A.online Fin.elim0)) : ℝ) ≤ eps_inv) :
     (Game.succProbability (sigAccGame fSig fSan q A) : ℝ) ≤
       ((1 + q * (q * (T + 3) + (q + 1) * T + 1) : ℕ) : ℝ) / (Fintype.card R : ℝ) +
-        ((2 * ((q + 1) * T + 2 * q) : ℕ) : ℝ) * eps_inv :=
-  airom_targetInvert_zero_le (sigAccExp fSig fSan q)
-    (fun O B => sigAccTargetInvertGame (fun pk => fSig pk) (fun pk => fSan pk) q T O B)
-    (fun e => ((1 + q * (q * (T + 3) + (q + 1) * T + 1) : ℕ) : ℝ) / (Fintype.card R : ℝ) +
-      ((2 * ((q + 1) * T + 2 * q) : ℕ) : ℝ) * e)
-    (fun _ _ h => add_le_add le_rfl (mul_le_mul_of_nonneg_left h (Nat.cast_nonneg _)))
-    A hA
-    (fun O B hB => by
-      simpa only [Nat.cast_zero, mul_zero, zero_div, ite_self, zero_add] using
-        bfrom_sigAcc_le (P := 0) (q := q) fSig fSan O B hB)
-    hInv
+        ((2 * ((q + 1) * T + 2 * q) : ℕ) : ℝ) * eps_inv := by
+  rw [sigAccGame, airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ => 0) Fin.elim0]
+  have h := bfrom_sigAcc_le (P := 0) (q := q) fSig fSan ⟨∅, le_rfl, fun _ => 0⟩
+    (A.online Fin.elim0) (hA.online_bounded Fin.elim0)
+  have hm := mul_le_mul_of_nonneg_left hInv
+    (by positivity : (0 : ℝ) ≤ ((2 * ((q + 1) * T + 2 * q) : ℕ) : ℝ))
+  simp only [Nat.cast_zero, mul_zero, zero_div, ite_self, zero_add] at h
+  exact h.trans (add_le_add le_rfl hm)
 
 end ConcreteAIROM
 
@@ -360,13 +359,14 @@ public theorem negligible_airom_sigAcc_of_targetInvert_le {S q T : ℕ → ℕ} 
       dsimp only [epsEff]
       gcongr
     negligible eventually hle
-  refine negligible_airom_targetInvert_of_le (Salt := Salt) (R := R) (S := S)
-    (Bq := fun n => (q n + 1) * (T n + 3) + 3) (polyQ := polyQ) (by fun_prop)
-    hSaltS hSalt hR hEpsEff hInvBound
-    (fun n hInvn _ hslack hreg =>
-      airom_sigAcc_le_two_of_targetInvert_le (fSig n) (fSan n) (A n) (hA n) hslack hreg hInvn)
-    fun n => ?_
+  refine negligible_of_airom_fdh_bound (Salt := Salt) (X := R) (S := S)
+    (polyQ := polyQ) (by fun_prop) hSaltS hSalt hR hEpsEff ?_
+  filter_upwards [hInvBound] with n hInvn
   set Bq : ℕ := (q n + 1) * (T n + 3) + 3
+  have hb := airom_sigAcc_le_two_of_targetInvert_le (fSig n) (fSan n) (A n) (hA n)
+    (by positivity : (0 : ℝ) < ((n + 1 : ℕ) : ℝ))
+    (by cast_linarith : ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * (Bq : ℝ) ≤
+      (((S n + (n + 1)) * Bq : ℕ) : ℝ)) hInvn
   have hSaltTerm : (if q n = 0 then (((S n + (n + 1)) * Bq : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ)
         else 2 * (((S n + (n + 1)) * Bq : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ)) ≤
       (((S n + (n + 1)) * polyQ n : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) := by
@@ -397,6 +397,7 @@ public theorem negligible_airom_sigAcc_of_targetInvert_le {S q T : ℕ → ℕ} 
   have hm2 := mul_le_mul_of_nonneg_right h1le
     (by positivity : (0 : ℝ) ≤ (errPoly n : ℝ) / (Fintype.card (R n) : ℝ))
   simp only [epsEff, NNReal.coe_add, NNReal.coe_div, NNReal.coe_natCast] at *
+  change (Game.succProbability (sigAccGame (fSig n) (fSan n) (q n) (A n)) : ℝ) ≤ _
   linarith
 
 end Asymptotic

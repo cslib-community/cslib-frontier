@@ -14,8 +14,8 @@ import CslibFrontier.Probability.PMF.UniformEval
 /-!
 # Programmed Signer-Accountability Modes and Case-2b Salted-FDH Reduction
 
-Internal proof scaffolding for `SignerAccountability.lean` (not re-exported by the umbrella
-module). Defines `sigAccProgModeLoop`, proves the Case-2a / Case-2b event split
+Internal proof scaffolding for `SignerAccountability.lean`. Defines `sigAccProgModeLoop`, proves
+the Case-2a / Case-2b event split
 `prob_sigAccProg_full_le_split`, proves the query bound `isQueryBounded_sigAccProgToFdh`,
 provides `simulateState` support and sampling helpers (`run_simulateState_prog_const`,
 `prob_run_simulateState_sample`), and reduces Case 2b (`.freshColl`) pointwise to 1-query

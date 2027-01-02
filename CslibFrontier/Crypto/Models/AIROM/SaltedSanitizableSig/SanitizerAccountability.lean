@@ -8,9 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.TargetGames
+import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Bounds -- shake: keep
 import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.SanAccHit
 import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.ZeroQuery
 import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -191,17 +193,12 @@ public theorem airom_sanAcc_le_of_targetInvert_le {S q T P : ℕ}
               (((q + 1) * T + 4 * (q - 1) : ℕ) : ℝ) / (Fintype.card Nonce : ℝ) +
               1 / (Fintype.card R : ℝ))) +
         (2 : ℝ) ^ (-slack) :=
-  airom_targetInvert_le (sanAccExp fSig fSan q)
-    (fun _ hB => isQueryBounded_sanAccExp fSig fSan hB)
-    (fun O B => sanitSignTargetInvertGame (fun pk => fSig pk) (fun pk => fSan pk) q T O B)
-    (fun e => (P : ℝ) / (Fintype.card Salt : ℝ) + 1 / (Fintype.card R : ℝ) +
-      (((q + 1) * (4 * T) : ℕ) : ℝ) * e +
-      (q : ℝ) * ((P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card Nonce : ℝ)) +
-        (((q + 1) * T + 4 * (q - 1) : ℕ) : ℝ) / (Fintype.card Nonce : ℝ) +
-        1 / (Fintype.card R : ℝ)))
-    (fun _ _ h => add_le_add (add_le_add le_rfl (mul_le_mul_of_nonneg_left h (Nat.cast_nonneg _)))
-      le_rfl)
-    A hA hP hslack (fun O B hB => bfrom_sanAcc_le (q := q) fSig fSan O B hB) hInv
+  airom_to_bfrom_search_of_le (sanAccExp fSig fSan q)
+    (fun _ hB => isQueryBounded_sanAccExp fSig fSan hB) A hA hP hslack fun O σ => by
+      rw [← Game.coe_succProbability]
+      refine (bfrom_sanAcc_le (q := q) fSig fSan O (A.online σ) (hA.online_bounded σ)).trans ?_
+      have h := hInv O σ
+      gcongr
 
 /-- Intermediate reduction step (not a standalone computational security theorem): specializes
 `airom_sanAcc_le_of_targetInvert_le` to `(S + slack) * ((q + 1) * (T + 4) + 2) <= P`. -/
@@ -222,9 +219,12 @@ public theorem airom_sanAcc_le_two_of_targetInvert_le {S q T P : ℕ}
               (((q + 1) * T + 4 * (q - 1) : ℕ) : ℝ) / (Fintype.card Nonce : ℝ) +
               1 / (Fintype.card R : ℝ))) +
         (2 : ℝ) ^ (-slack) :=
-  airom_targetInvert_le_two hslack (by positivity : 0 < (q + 1) * (T + 4) + 2) hregime
-    (hInv ⟨∅, Nat.zero_le P, fun _ => 0⟩ (fun _ => false)) (fun _ => by positivity)
-    fun hP => airom_sanAcc_le_of_targetInvert_le fSig fSan A hA hP hslack hInv
+  airom_to_bfrom_search_two_of_le (sanAccExp fSig fSan q)
+    (fun _ hB => isQueryBounded_sanAccExp fSig fSan hB) A hA hslack hregime fun O σ => by
+      rw [← Game.coe_succProbability]
+      refine (bfrom_sanAcc_le (q := q) fSig fSan O (A.online σ) (hA.online_bounded σ)).trans ?_
+      have h := hInv O σ
+      gcongr
 
 /-- Intermediate reduction step (not a standalone computational security theorem): junk-free
 pure-ROM (`S = 0`) sanitizer-accountability bound with no presampling budget `P` or `slack`. -/
@@ -238,19 +238,14 @@ public theorem airom_sanAcc_zero_le_of_targetInvert_le {q T : ℕ}
       1 / (Fintype.card R : ℝ) +
         (((q + 1) * (4 * T) : ℕ) : ℝ) * eps_inv +
         (q : ℝ) * ((((q + 1) * T + 4 * (q - 1) : ℕ) : ℝ) / (Fintype.card Nonce : ℝ) +
-          1 / (Fintype.card R : ℝ)) :=
-  airom_targetInvert_zero_le (sanAccExp fSig fSan q)
-    (fun O B => sanitSignTargetInvertGame (fun pk => fSig pk) (fun pk => fSan pk) q T O B)
-    (fun e => 1 / (Fintype.card R : ℝ) + (((q + 1) * (4 * T) : ℕ) : ℝ) * e +
-      (q : ℝ) * ((((q + 1) * T + 4 * (q - 1) : ℕ) : ℝ) / (Fintype.card Nonce : ℝ) +
-        1 / (Fintype.card R : ℝ)))
-    (fun _ _ h => add_le_add (add_le_add le_rfl (mul_le_mul_of_nonneg_left h (Nat.cast_nonneg _)))
-      le_rfl)
-    A hA
-    (fun O B hB => by
-      simpa only [Nat.cast_zero, zero_div, zero_add] using
-        bfrom_sanAcc_le (P := 0) (q := q) fSig fSan O B hB)
-    hInv
+          1 / (Fintype.card R : ℝ)) := by
+  rw [sanAccGame, airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ => 0) Fin.elim0]
+  have h := bfrom_sanAcc_le (P := 0) (q := q) fSig fSan ⟨∅, le_rfl, fun _ => 0⟩
+    (A.online Fin.elim0) (hA.online_bounded Fin.elim0)
+  have hm := mul_le_mul_of_nonneg_left hInv
+    (by positivity : (0 : ℝ) ≤ (((q + 1) * (4 * T) : ℕ) : ℝ))
+  simp only [Nat.cast_zero, zero_div, zero_add] at h
+  exact h.trans (add_le_add (add_le_add le_rfl hm) le_rfl)
 
 end ConcreteAIROM
 
@@ -304,13 +299,14 @@ public theorem negligible_airom_sanAcc_of_targetInvert_le {S q T : ℕ → ℕ} 
       dsimp only [epsEff]
       gcongr
     negligible eventually hle
-  refine negligible_airom_targetInvert_of_le (Salt := Salt) (R := R) (S := S)
-    (Bq := fun n => (q n + 1) * (T n + 4) + 2) (polyQ := polyQ) (by fun_prop)
-    hSaltS hSalt hR hEpsEff hInvBound
-    (fun n hInvn _ hslack hreg =>
-      airom_sanAcc_le_two_of_targetInvert_le (fSig n) (fSan n) (A n) (hA n) hslack hreg hInvn)
-    fun n => ?_
+  refine negligible_of_airom_fdh_bound (Salt := Salt) (X := R) (S := S)
+    (polyQ := polyQ) (by fun_prop) hSaltS hSalt hR hEpsEff ?_
+  filter_upwards [hInvBound] with n hInvn
   set Bq : ℕ := (q n + 1) * (T n + 4) + 2
+  have hb := airom_sanAcc_le_two_of_targetInvert_le (fSig n) (fSan n) (A n) (hA n)
+    (by positivity : (0 : ℝ) < ((n + 1 : ℕ) : ℝ))
+    (by cast_linarith : ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * (Bq : ℝ) ≤
+      (((S n + (n + 1)) * Bq : ℕ) : ℝ)) hInvn
   have hSaltTerm : (((S n + (n + 1)) * Bq : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) +
         (q n : ℝ) * ((((S n + (n + 1)) * Bq : ℕ) : ℝ) /
           ((Fintype.card (Salt n) : ℝ) * (Fintype.card (Nonce n) : ℝ))) ≤

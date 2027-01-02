@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.TargetGames
+import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Bounds -- shake: keep
 import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.ZeroQuery
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -184,13 +186,11 @@ public theorem airom_immut_le_of_targetInvert_le {S q T P : ℕ}
             1 / (Fintype.card R : ℝ) +
             (((q + 1) * (4 * T) : ℕ) : ℝ) * eps_inv) +
         (2 : ℝ) ^ (-slack) :=
-  airom_targetInvert_le (immutExp fSig fSan q)
-    (fun _ hB => isQueryBounded_immutExp fSig fSan hB)
-    (fun O B => sanitSignTargetInvertGame (fun pk => fSig pk) (fun pk => fSan pk) q T O B)
-    (fun e => (P : ℝ) / (Fintype.card Salt : ℝ) + 1 / (Fintype.card R : ℝ) +
-      (((q + 1) * (4 * T) : ℕ) : ℝ) * e)
-    (fun _ _ h => add_le_add le_rfl (mul_le_mul_of_nonneg_left h (Nat.cast_nonneg _)))
-    A hA hP hslack (fun O B hB => bfrom_immut_le fSig fSan O B hB) hInv
+  airom_to_bfrom_search_of_le (immutExp fSig fSan q)
+    (fun _ hB => isQueryBounded_immutExp fSig fSan hB) A hA hP hslack fun O σ => by
+      rw [← Game.coe_succProbability]
+      exact (bfrom_immut_le fSig fSan O (A.online σ) (hA.online_bounded σ)).trans
+        (add_le_add_right (mul_le_mul_of_nonneg_left (hInv O σ) (by positivity)) _)
 
 /-- Intermediate reduction step (not a standalone computational security theorem): specializes
 `airom_immut_le_of_targetInvert_le` to `(S + slack) * ((q + 1) * (T + 4)) <= P`. -/
@@ -208,9 +208,11 @@ public theorem airom_immut_le_two_of_targetInvert_le {S q T P : ℕ}
             1 / (Fintype.card R : ℝ) +
             (((q + 1) * (4 * T) : ℕ) : ℝ) * eps_inv) +
         (2 : ℝ) ^ (-slack) :=
-  airom_targetInvert_le_two hslack (Nat.mul_pos (Nat.succ_pos q) (by omega)) hregime
-    (hInv ⟨∅, Nat.zero_le P, fun _ => 0⟩ (fun _ => false)) (fun _ => by positivity)
-    fun hP => airom_immut_le_of_targetInvert_le fSig fSan A hA hP hslack hInv
+  airom_to_bfrom_search_two_of_le (immutExp fSig fSan q)
+    (fun _ hB => isQueryBounded_immutExp fSig fSan hB) A hA hslack hregime fun O σ => by
+      rw [← Game.coe_succProbability]
+      exact (bfrom_immut_le fSig fSan O (A.online σ) (hA.online_bounded σ)).trans
+        (add_le_add_right (mul_le_mul_of_nonneg_left (hInv O σ) (by positivity)) _)
 
 /-- Intermediate reduction step (not a standalone computational security theorem): junk-free
 pure-ROM (`S = 0`) immutability bound with no presampling budget `P` or failure `slack`. -/
@@ -221,15 +223,14 @@ public theorem airom_immut_zero_le_of_targetInvert_le {q T : ℕ}
     (hInv : (Game.succProbability (sanitSignTargetInvertGame (fun pk => fSig pk) (fun pk => fSan pk)
         q T ⟨∅, le_rfl, fun _ => 0⟩ (A.online Fin.elim0)) : ℝ) ≤ eps_inv) :
     (Game.succProbability (immutGame fSig fSan q A) : ℝ) ≤
-      1 / (Fintype.card R : ℝ) + (((q + 1) * (4 * T) : ℕ) : ℝ) * eps_inv :=
-  airom_targetInvert_zero_le (immutExp fSig fSan q)
-    (fun O B => sanitSignTargetInvertGame (fun pk => fSig pk) (fun pk => fSan pk) q T O B)
-    (fun e => 1 / (Fintype.card R : ℝ) + (((q + 1) * (4 * T) : ℕ) : ℝ) * e)
-    (fun _ _ h => add_le_add le_rfl (mul_le_mul_of_nonneg_left h (Nat.cast_nonneg _)))
-    A hA
-    (fun O B hB => by
-      simpa only [Nat.cast_zero, zero_div, zero_add] using bfrom_immut_le (P := 0) fSig fSan O B hB)
-    hInv
+      1 / (Fintype.card R : ℝ) + (((q + 1) * (4 * T) : ℕ) : ℝ) * eps_inv := by
+  rw [immutGame, airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ => 0) Fin.elim0]
+  have h := bfrom_immut_le (P := 0) (q := q) fSig fSan ⟨∅, le_rfl, fun _ => 0⟩ (A.online Fin.elim0)
+    (hA.online_bounded Fin.elim0)
+  have hm := mul_le_mul_of_nonneg_left hInv
+    (by positivity : (0 : ℝ) ≤ (((q + 1) * (4 * T) : ℕ) : ℝ))
+  simp only [Nat.cast_zero, zero_div, zero_add] at h
+  exact h.trans (add_le_add le_rfl hm)
 
 end ConcreteAIROM
 
@@ -270,12 +271,14 @@ public theorem negligible_airom_immut_of_targetInvert_le {S q T : ℕ → ℕ} {
   have hInv4 : Negligible (fun n => 4 * eps_inv n) := by
     have hle : ∀ n, 4 * eps_inv n ≤ 4 * eps_inv n := fun _ => le_rfl
     negligible using hle
-  refine negligible_airom_targetInvert_of_le (Salt := Salt) (R := R) (S := S)
-    (Bq := fun n => (q n + 1) * (T n + 4)) (polyQ := fun n => (q n + 1) * (T n + 4))
-    ((hq.add (.const 1)).mul (hT.add (.const 4))) hSaltS hSalt hR hInv4 hInvBound
-    (fun n hInvn _ hslack hreg =>
-      airom_immut_le_two_of_targetInvert_le (fSig n) (fSan n) (A n) (hA n) hslack hreg hInvn)
-    fun n => ?_
+  refine negligible_of_airom_fdh_bound (Salt := Salt) (X := R) (S := S)
+    (polyQ := fun n => (q n + 1) * (T n + 4)) ((hq.add (.const 1)).mul (hT.add (.const 4)))
+    hSaltS hSalt hR hInv4 ?_
+  filter_upwards [hInvBound] with n hInvn
+  have hb := airom_immut_le_two_of_targetInvert_le (fSig n) (fSan n) (A n) (hA n)
+    (by positivity : (0 : ℝ) < ((n + 1 : ℕ) : ℝ))
+    (by cast_linarith : ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * (((q n + 1) * (T n + 4) : ℕ) : ℝ) ≤
+      (((S n + (n + 1)) * ((q n + 1) * (T n + 4)) : ℕ) : ℝ)) hInvn
   have ht3 : (((q n + 1) * (4 * T n) : ℕ) : ℝ) * (eps_inv n : ℝ) ≤
       (((q n + 1) * (T n + 4) : ℕ) : ℝ) * ((4 * eps_inv n : ℝ≥0) : ℝ) := by
     have hnat : (q n + 1) * (4 * T n) ≤ 4 * ((q n + 1) * (T n + 4)) := by

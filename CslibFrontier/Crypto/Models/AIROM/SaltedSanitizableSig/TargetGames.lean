@@ -10,18 +10,13 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.Games
 public import CslibFrontier.Languages.Probabilistic.Oracle.SimulateState
-import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Bounds
-import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
-import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Tactic.Positivity
 
 /-!
 # Trapdoor-Free Target-Inversion Games for Salted Sanitizable Signatures
 
 Defines the two trapdoor-free Bellare-Rogaway target-inversion games used as conditional reduction
-targets by Immutability, Sanitizer-Accountability, and Signer-Accountability, proves exact
-`1 / |R|` constant-adversary sanity theorems witnessing that neither game is vacuous or trivial,
-and provides the shared `BF-ROM` → `AI-ROM` → `Negligible` target-inversion lift helpers:
+targets by Immutability, Sanitizer-Accountability, and Signer-Accountability, and proves exact
+`1 / |R|` constant-adversary sanity theorems witnessing that neither game is vacuous or trivial:
 
 * `Cslib.Crypto.AIROM.SaltedSanitizableSig.sanitSignTargetInvertGame`: embeds `sanitSignToFdh`
   using only forward maps `fwdSig` and `fwdSan` (no inverses); shared by Immutability and
@@ -29,19 +24,13 @@ and provides the shared `BF-ROM` → `AI-ROM` → `Negligible` target-inversion 
 * `Cslib.Crypto.AIROM.SaltedSanitizableSig.sigAccTargetInvertGame`: embeds lazy trapdoor-free
   `Sanit` programming (`sigAccProgLoop` via `ProbOracleComp.simulateState`) and `sigAccProgToFdh`
   using only forward maps `fwdSig` and `fwdSan`; used by Signer-Accountability.
-* `Cslib.Crypto.AIROM.SaltedSanitizableSig.airom_targetInvert_le`,
-  `Cslib.Crypto.AIROM.SaltedSanitizableSig.airom_targetInvert_le_two`,
-  `Cslib.Crypto.AIROM.SaltedSanitizableSig.airom_targetInvert_zero_le`,
-  `Cslib.Crypto.AIROM.SaltedSanitizableSig.negligible_airom_targetInvert_of_le`: shared concrete,
-  pure-ROM, and asymptotic `Negligible` lifts consumed by `Immutability`,
-  `SanitizerAccountability`, and `SignerAccountability`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedSanitizableSig
 
 open Cslib.Probability Cslib.ProbOracleComp
 open Cslib.Crypto.AIROM.SaltedFDH
-open scoped NNReal Probability
+open scoped Probability
 
 section TargetGames
 
@@ -363,93 +352,5 @@ public theorem succProbability_sigAccTargetInvertGame_const [AddCommGroup R]
   rw [Game.coe_succProbability, heq, ENNReal.toReal_inv, ENNReal.toReal_natCast, one_div]
 
 end TargetGames
-
-/-! ### Shared `BF-ROM` → `AI-ROM` → `Negligible` Target-Inversion Lifts -/
-
-section TargetInvertLifts
-
-/-- Shared `(S, T)`-`AI-ROM` presampling lift from a `(P, T)`-`BF-ROM` bound `bound` monotone in
-the target-inversion success probability. -/
-public theorem airom_targetInvert_le {D R γ α : Type} [Fintype D] [DecidableEq D]
-    [Fintype R] [Nonempty R] {S T T_exp P : ℕ}
-    (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
-    (hExp : ∀ B, (∀ c, (B c).IsQueryBounded T) → (exp B).IsQueryBounded T_exp)
-    (target : BitFixingOracle D R P → (γ → ProbOracleComp (fun _ : D => R) α) → Game)
-    (bound : ℝ → ℝ) (hmono : ∀ ⦃x y : ℝ⦄, x ≤ y → bound x ≤ bound y)
-    (A : AIROMAdversary D R S γ α) (hA : A.IsQueryBounded T) (hP : 1 ≤ P)
-    {slack eps_inv : ℝ} (hslack : 0 < slack)
-    (hbf : ∀ (O : BitFixingOracle D R P) (B : γ → ProbOracleComp (fun _ : D => R) α),
-      (∀ c, (B c).IsQueryBounded T) →
-      (Game.succProbability (bfromGame O exp B) : ℝ) ≤
-        bound (Game.succProbability (target O B) : ℝ))
-    (hInv : ∀ (O : BitFixingOracle D R P) (σ : BitString S),
-      (Game.succProbability (target O (A.online σ)) : ℝ) ≤ eps_inv) :
-    (Game.succProbability (airomGame exp A) : ℝ) ≤
-      Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ)) *
-        bound eps_inv + (2 : ℝ) ^ (-slack) :=
-  airom_to_bfrom_search_of_le exp hExp A hA hP hslack fun O σ => by
-    rw [← Game.coe_succProbability]
-    exact (hbf O (A.online σ) (hA.online_bounded σ)).trans (hmono (hInv O σ))
-
-/-- Shared standard-regime (`(S + slack) * T_exp ≤ P`) specialization replacing the exponential
-presampling factor with `2`. -/
-public theorem airom_targetInvert_le_two {S T_exp P : ℕ} {G G_inv : Game}
-    {slack eps_inv bound : ℝ} (hslack : 0 < slack) (hTexp : 0 < T_exp)
-    (hregime : ((S : ℝ) + slack) * (T_exp : ℝ) ≤ (P : ℝ))
-    (hInv0 : (Game.succProbability G_inv : ℝ) ≤ eps_inv)
-    (hnn : 0 ≤ eps_inv → 0 ≤ bound)
-    (hAirom : 1 ≤ P → (Game.succProbability G : ℝ) ≤
-      Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ)) * bound +
-        (2 : ℝ) ^ (-slack)) :
-    (Game.succProbability G : ℝ) ≤ 2 * bound + (2 : ℝ) ^ (-slack) := by
-  have ⟨hP, hexp⟩ := exp_log_two_le_two hslack hTexp hregime
-  have hε : 0 ≤ eps_inv := le_trans (NNReal.coe_nonneg _) hInv0
-  exact (hAirom hP).trans (add_le_add (mul_le_mul_of_nonneg_right hexp (hnn hε)) le_rfl)
-
-/-- Shared junk-free pure-ROM (`S = 0`) specialization from a `P = 0` `BF-ROM` bound. -/
-public theorem airom_targetInvert_zero_le {D R γ α : Type} [Fintype D] [DecidableEq D]
-    [Fintype R] [Nonempty R] [Zero R] {T : ℕ}
-    (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
-    (target : BitFixingOracle D R 0 → (γ → ProbOracleComp (fun _ : D => R) α) → Game)
-    (bound : ℝ → ℝ) (hmono : ∀ ⦃x y : ℝ⦄, x ≤ y → bound x ≤ bound y)
-    (A : AIROMAdversary D R 0 γ α) (hA : A.IsQueryBounded T) {eps_inv : ℝ}
-    (hbf : ∀ (O : BitFixingOracle D R 0) (B : γ → ProbOracleComp (fun _ : D => R) α),
-      (∀ c, (B c).IsQueryBounded T) →
-      (Game.succProbability (bfromGame O exp B) : ℝ) ≤
-        bound (Game.succProbability (target O B) : ℝ))
-    (hInv : (Game.succProbability (target ⟨∅, le_rfl, fun _ => 0⟩
-      (A.online Fin.elim0)) : ℝ) ≤ eps_inv) :
-    (Game.succProbability (airomGame exp A) : ℝ) ≤ bound eps_inv := by
-  rw [airomGame_zero_advice_eq_bfromGame (P := 0) exp A (fun _ => 0) Fin.elim0]
-  exact (hbf ⟨∅, le_rfl, fun _ => 0⟩ (A.online Fin.elim0)
-    (hA.online_bounded Fin.elim0)).trans (hmono hInv)
-
-/-- Shared sharp `Filter.Eventually` `Negligible` lift from a balanced-budget
-`airom_targetInvert_le_two` family via `SaltedFDH.negligible_of_airom_fdh_bound`. -/
-public theorem negligible_airom_targetInvert_of_le {Salt R : ℕ → Type}
-    [∀ n, Fintype (Salt n)] [∀ n, Fintype (R n)]
-    {S Bq polyQ : ℕ → ℕ} {epsEff : ℕ → ℝ≥0} {G : ℕ → Game} {body : ℕ → ℝ}
-    {P_inv : ℕ → Prop}
-    (hpolyQ : PolynomiallyBounded polyQ)
-    (hSaltS : Negligible (fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)))
-    (hSalt : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (Salt n))
-    (hR : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (R n))
-    (hEpsEff : Negligible epsEff)
-    (hInvBound : ∀ᶠ n in Filter.atTop, P_inv n)
-    (hAirom : ∀ n, P_inv n →
-      ∀ {slack : ℝ}, 0 < slack →
-        ((S n : ℝ) + slack) * (Bq n : ℝ) ≤ (((S n + (n + 1)) * Bq n : ℕ) : ℝ) →
-        (Game.succProbability (G n) : ℝ) ≤ 2 * body n + (2 : ℝ) ^ (-slack))
-    (hbody : ∀ n, body n ≤
-      (((S n + (n + 1)) * polyQ n : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) +
-        1 / (Fintype.card (R n) : ℝ) + (polyQ n : ℝ) * (epsEff n : ℝ)) :
-    Negligible (fun n => Game.succProbability (G n)) := by
-  refine negligible_of_airom_fdh_bound (Salt := Salt) (X := R) (S := S)
-    (polyQ := polyQ) hpolyQ hSaltS hSalt hR hEpsEff ?_
-  filter_upwards [hInvBound] with n hInvn
-  have hb := hAirom n hInvn (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) (by cast_linarith)
-  exact hb.trans (add_le_add (mul_le_mul_of_nonneg_left (hbody n) zero_le_two) le_rfl)
-
-end TargetInvertLifts
 
 end Cslib.Crypto.AIROM.SaltedSanitizableSig
