@@ -84,18 +84,21 @@ instance instExQuantTagModTwoQuant : ExQuantTag ModTwoQuant where
   exQuant := .ex
 
 /-- Extensional semantics of `ModTwoQuant` on any finite domain `M`
-(`modTwo p ↔ Odd (Nat.card {c // p c})`, which reduces to `Odd #(Finset.univ.filter ...)` on
-`Fintype`s). Restricted to `[Finite M]` because `Nat.card` returns `0` on infinite types. -/
+(`modTwo p ↔ Odd (@Fintype.card {c : M // p c} (Fintype.ofFinite _))`, which agrees with
+`Odd (Nat.card {c // p c})` and `Odd #(Finset.univ.filter ...)` on `Fintype`s). Restricted to
+`[Finite M]` so the parity count enumerates a genuinely finite subtype. -/
 instance instQuantifierModTwoQuant (M : Type*) [Finite M] : Quantifier ModTwoQuant M where
   eval
     | .ex, p => ∃ c, p c
-    | .modTwo, p => Odd (Nat.card {c : M // p c})
+    | .modTwo, p => Odd (@Fintype.card {c : M // p c} (Fintype.ofFinite {c : M // p c}))
   eval_congr q {p p'} h := by
     cases q with
     | ex => exact exists_congr h
     | modTwo =>
-      change Odd (Nat.card {c : M // p c}) ↔ Odd (Nat.card {c : M // p' c})
-      rw [Nat.card_congr (Equiv.subtypeEquivRight h)]
+      change Odd (@Fintype.card {c : M // p c} (Fintype.ofFinite _)) ↔
+        Odd (@Fintype.card {c : M // p' c} (Fintype.ofFinite _))
+      rw [@Fintype.card_congr _ _ (Fintype.ofFinite _) (Fintype.ofFinite _)
+        (Equiv.subtypeEquivRight h)]
 
 /-- Lawfulness of the existential tag `ModTwoQuant.ex` on finite domains. -/
 instance instLawfulExQuantModTwoQuant (M : Type*) [Finite M] : LawfulExQuant ModTwoQuant M where
@@ -999,8 +1002,11 @@ private theorem quant_step_apexMatch {n r s₁ e₁ s₂ e₂ v : ℕ}
       exists_apexMatch_five_parts_iff n s₂ e₂ (pebbledOther i b) pH]
     exact or_congr hex1 (or_congr hex2 (or_congr hex3 (or_congr hex4 hex5)))
   | modTwo =>
-    change Odd (Nat.card {c : Fin n // pG c}) ↔ Odd (Nat.card {d : Fin n // pH d})
-    rw [card_subtype_apexMatch_five_parts n s₁ e₁ (pebbledOther i a) pG,
+    change Odd (@Fintype.card {c : Fin n // pG c} (Fintype.ofFinite _)) ↔
+      Odd (@Fintype.card {d : Fin n // pH d} (Fintype.ofFinite _))
+    rw [← @Nat.card_eq_fintype_card _ (Fintype.ofFinite _),
+      ← @Nat.card_eq_fintype_card _ (Fintype.ofFinite _),
+      card_subtype_apexMatch_five_parts n s₁ e₁ (pebbledOther i a) pG,
       card_subtype_apexMatch_five_parts n s₂ e₂ (pebbledOther i b) pH, Nat.odd_iff, Nat.odd_iff]
     omega
 
