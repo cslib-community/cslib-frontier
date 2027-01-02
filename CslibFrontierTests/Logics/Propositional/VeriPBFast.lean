@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Text
 public meta import CslibFrontier.Logics.Propositional.PseudoBoolean.Text
+import CslibFrontier.Logics.Propositional.PseudoBoolean.OfLRAT
+meta import CslibFrontier.Logics.Propositional.PseudoBoolean.OfLRAT
 
 /-! # Shared VeriPB text fixtures and compiled-checker agreement tests -/
 
@@ -981,6 +983,139 @@ def mixed (n : ℕ) : List TopStep :=
 #guard agree (chain 3) none none ⟨[.deld [1, 2, 1]], .noClaim⟩
 #guard checkRedFast (chain 40) none ⟨mixed 40, .noClaim⟩ ==
   (runTop (chain 40) none (State.init (chain 40) none none) (mixed 40)).isSome
+
+/-! ### Compiled `PBConstr` and `CNF.toVeriPB` backend regressions -/
+
+private def sampleDupConstr : PBConstr :=
+  ⟨[(3, (1, true)), (2, (2, false)), (5, (1, false)), (4, (3, true)),
+    (2, (2, true)), (1, (4, false)), (3, (4, true))], 5⟩
+
+#guard PBConstr.toLinear sampleDupConstr.terms ==
+  PBConstr.toLinearImpl sampleDupConstr.terms
+#guard PBConstr.toLinear sampleDupConstr.terms == [(4, 2), (2, 0), (3, 4), (1, -2)]
+#guard sampleDupConstr.normalize == sampleDupConstr.normalizeImpl
+#guard sampleDupConstr.normalize ==
+  ⟨[(2, (4, true)), (4, (3, true)), (2, (1, false))], 0⟩
+#guard sampleDupConstr.add sampleDupConstr == sampleDupConstr.addImpl sampleDupConstr
+#guard sampleDupConstr.mul 0 == sampleDupConstr.mulImpl 0
+#guard sampleDupConstr.mul 0 == ⟨[], 0⟩
+#guard sampleDupConstr.mul 3 == sampleDupConstr.mulImpl 3
+#guard sampleDupConstr.div 0 == sampleDupConstr.divImpl 0
+#guard sampleDupConstr.div 0 == ⟨[], 0⟩
+#guard sampleDupConstr.div 2 == sampleDupConstr.divImpl 2
+#guard sampleDupConstr.saturate == sampleDupConstr.saturateImpl
+#guard (⟨[(5, (1, true)), (2, (2, false))], 1⟩ : PBConstr).saturate ==
+  (⟨[(5, (1, true)), (2, (2, false))], 1⟩ : PBConstr).saturateImpl
+#guard sampleDupConstr.weaken 3 == sampleDupConstr.weakenImpl 3
+#guard sampleDupConstr.weaken 99 == sampleDupConstr.weakenImpl 99
+#guard sampleDupConstr.negate == sampleDupConstr.negateImpl
+
+private def bigOverlapConstr (n : ℕ) : PBConstr :=
+  let t1 := (List.range n).map fun i => (i + 3, (i, true))
+  let t2 := (List.range n).map fun i => (2, (i, false))
+  let t3 := (List.range n).map fun i => (1, (i + n, false))
+  ⟨t1 ++ t2 ++ t3, 5 * n⟩
+
+private def bigConstrBenchOk (n : ℕ) : Bool :=
+  let c := bigOverlapConstr n
+  let norm := c.normalize
+  let added := c.add c
+  let scaled := c.mul 3
+  let halved := scaled.div 2
+  let sat := halved.saturate
+  let wk := sat.weaken 0
+  let neg := wk.negate
+  norm == c.normalizeImpl &&
+    norm.terms.length == 2 * n &&
+    norm.degree == 3 * n &&
+    added == c.addImpl c &&
+    added.terms.length == 2 * n &&
+    scaled == c.mulImpl 3 &&
+    halved == scaled.divImpl 2 &&
+    halved.terms.length == 2 * n &&
+    sat == halved.saturateImpl &&
+    sat.terms.length == 2 * n &&
+    wk == sat.weakenImpl 0 &&
+    wk.terms.length == 2 * n - 1 &&
+    neg == wk.negateImpl &&
+    c.div 0 == ⟨[], 0⟩ &&
+    c.mul 0 == ⟨[], 0⟩ &&
+    (⟨norm.terms, 0⟩ : PBConstr).saturate == ⟨[], 0⟩
+
+#guard bigConstrBenchOk 600
+
+mutual
+
+private def stepEq : Step → Step → Bool
+  | .pol ops₁, .pol ops₂ => ops₁ == ops₂
+  | .rup c₁ h₁, .rup c₂ h₂ => c₁ == c₂ && h₁ == h₂
+  | .rupSearch c₁, .rupSearch c₂ => c₁ == c₂
+  | .pbc c₁ s₁ q₁, .pbc c₂ s₂ q₂ => c₁ == c₂ && stepsEq s₁ s₂ && q₁ == q₂
+  | .del d₁, .del d₂ => d₁ == d₂
+  | _, _ => false
+
+private def stepsEq : List Step → List Step → Bool
+  | [], [] => true
+  | s₁ :: t₁, s₂ :: t₂ => stepEq s₁ s₂ && stepsEq t₁ t₂
+  | _, _ => false
+
+end
+
+private def proofEq (p₁ p₂ : Proof) : Bool :=
+  stepsEq p₁.steps p₂.steps && p₁.conclusion == p₂.conclusion
+
+private def lratEdgeCasesOk : Bool :=
+  let shadowCert : List Std.Tactic.BVDecide.LRAT.IntAction :=
+    [.addRup 5 #[1] #[5, 99],
+     .del #[7, 5, 7, 42],
+     .addRup 8 #[-1] #[3],
+     .addEmpty 9 #[8, 5]]
+  let shadowRen : List (ℕ × ℕ) := [(5, 10), (3, 9), (5, 2), (7, 1)]
+  let shadowP := CNF.toVeriPBAux shadowRen 11 shadowCert
+  let ratCert : List Std.Tactic.BVDecide.LRAT.IntAction :=
+    [.addRup 4 #[1] #[1],
+     .addRat 5 #[2] (1, true) #[1] #[],
+     .addEmpty 6 #[4]]
+  let ratP := CNF.toVeriPBAux [(1, 1)] 2 ratCert
+  proofEq shadowP (CNF.toVeriPBAuxImpl shadowRen 11 shadowCert) &&
+    stepsEq shadowP.steps
+      [.rup (Clause.toPB [(0, true)]) [.neg, .id 10, .id 0],
+       .del [11, 10, 2, 1],
+       .rup (Clause.toPB [(0, false)]) [.neg, .id 9],
+       .rup (Clause.toPB []) [.id 12, .id 0]] &&
+    shadowP.conclusion == 13 &&
+    proofEq ratP (CNF.toVeriPBAuxImpl [(1, 1)] 2 ratCert) &&
+    proofEq ratP ⟨[.rup (Clause.toPB [(0, true)]) [.neg, .id 1]], 0⟩
+
+#guard lratEdgeCasesOk
+
+private def chainLrupFormula (n : ℕ) : CNF ℕ :=
+  [(0, true)] ::
+    ((List.range n).map fun i => [(i, false), (i + 1, true)]) ++
+    [[(n, false)]]
+
+private def chainLrupCert (n : ℕ) : Array Std.Tactic.BVDecide.LRAT.IntAction :=
+  let baseId := n + 3
+  let rupSteps : List Std.Tactic.BVDecide.LRAT.IntAction := (List.range n).flatMap fun i =>
+    let prevId := if i == 0 then 1 else baseId + i - 1
+    let impId := i + 2
+    let newId := baseId + i
+    let step : Std.Tactic.BVDecide.LRAT.IntAction :=
+      .addRup newId #[(i + 1 : Int) + 1] #[impId, prevId]
+    if i > 0 then [step, .del #[prevId, impId]] else [step]
+  let lastUnit := if n == 0 then 1 else baseId + n - 1
+  (rupSteps ++ [Std.Tactic.BVDecide.LRAT.Action.addEmpty (baseId + n) #[lastUnit, n + 2]]).toArray
+
+private def lrupBenchOk (n : ℕ) : Bool :=
+  let φ := chainLrupFormula n
+  let cert := chainLrupCert n
+  let P := φ.toVeriPB cert
+  proofEq P (φ.toVeriPBImpl cert) &&
+    P.steps.length == cert.size &&
+    VeriPB.check (φ.map Clause.toPB) P
+
+#guard lrupBenchOk 30
+#guard lrupBenchOk 400
 
 end CslibFrontierTests.Logics.Propositional.VeriPBFast
 end
