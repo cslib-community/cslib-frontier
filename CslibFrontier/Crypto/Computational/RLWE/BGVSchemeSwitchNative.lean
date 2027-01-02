@@ -172,16 +172,6 @@ private theorem ctScalarMulResidues_dvd {q t : ℕ} (hdvd : q ∣ t) (ct : List 
       rfl
   exact Prod.ext (hmap ct.1) (hmap ct.2)
 
-private theorem fullLinear_zero_ct {m q b ℓ n₁ n₂ : ℕ}
-    (babyKeys : Fin n₁ → KeySwitchKey (2 ^ m) q ℓ)
-    (giantKeys : Fin n₂ → KeySwitchKey (2 ^ m) q ℓ)
-    (swapKey : KeySwitchKey (2 ^ m) q ℓ)
-    (diagSame diagCross : Fin n₂ → Fin n₁ → Negacyclic ℤ (2 ^ m)) :
-    fullLinear b ℓ n₁ n₂ babyKeys giantKeys swapKey diagSame diagCross ⟨0, 0⟩ = ⟨0, 0⟩ := by
-  apply Ciphertext.ext <;>
-    simp [fullLinear, bsgsDiag, rotStep, automorphKeySwitch, keySwitch, keySwitchWith,
-      Ciphertext.mapAut, Ciphertext.mulConst]
-
 private theorem sampleExtractAtResidues_zero_ct (d q r l₁ l₂ : ℕ) :
     sampleExtractAtResidues d q r (List.replicate l₁ 0, List.replicate l₂ 0) =
       (List.replicate d 0, 0) := by
@@ -189,96 +179,6 @@ private theorem sampleExtractAtResidues_zero_ct (d q r l₁ l₂ : ℕ) :
   · refine List.ext_getElem (by simp [sampleExtractAtResidues]) fun j _ _ => ?_
     simp [sampleExtractAtResidues, List.getElem?_getD_replicate_default_eq]
   · simp [sampleExtractAtResidues, List.getElem?_getD_replicate_default_eq]
-
-private theorem negacyclicMulResidues_zero_of_or (d q n : ℕ) (a b : List ℕ)
-    (h : a = List.replicate n 0 ∨ b = List.replicate n 0) :
-    negacyclicMulResidues d q a b = List.replicate d 0 := by
-  have hz : mulZJet (2 * d) ((a.take d).map Int.ofNat) ((b.take d).map Int.ofNat) =
-      List.replicate (2 * d) 0 :=
-    List.ext_getElem (by simp [mulZJet, ForMathlib.Polynomial.CoeffList.mulJet]) fun _ _ _ => by
-      rcases h with rfl | rfl <;>
-        simp [mulZJet, ForMathlib.Polynomial.CoeffList.mulJet,
-          ForMathlib.Polynomial.CoeffList.cauchyCoeff, List.take_replicate,
-          List.getElem?_getD_replicate_default_eq]
-  unfold negacyclicMulResidues
-  dsimp only
-  rw [hz]
-  exact List.ext_getElem (by simp) fun _ _ _ => by
-    simp [List.getElem?_getD_replicate_default_eq]
-
-private theorem automorphKeySwitchResidues_zero_ct (d q b ℓ k l₁ l₂ : ℕ)
-    (ksk : List (List ℕ × List ℕ)) :
-    automorphKeySwitchResidues d q b ℓ k ksk (List.replicate l₁ 0, List.replicate l₂ 0) =
-      (List.replicate d 0, List.replicate d 0) := by
-  have hgal (k' n : ℕ) :
-      galoisAutomorphResidues d q k' (List.replicate n 0) = List.replicate d 0 :=
-    List.ext_getElem (by simp [galoisAutomorphResidues]) fun _ _ _ => by
-      simp [galoisAutomorphResidues, List.getElem?_getD_replicate_default_eq]
-  have hinner (rs : List (List ℕ)) (n : ℕ) :
-      negacyclicInnerResidues d q (polyDecompResidues d q b n (List.replicate d 0)) rs =
-        List.replicate d 0 :=
-    List.ext_getElem (by simp [negacyclicInnerResidues]) fun _ _ _ => by
-      simp only [negacyclicInnerResidues, List.getElem_map, List.getElem_range,
-        List.getElem_replicate]
-      refine Nat.eq_zero_of_le_zero ((Nat.mod_le _ _).trans ?_)
-      refine le_of_eq (List.sum_eq_zero fun _ hx => ?_)
-      obtain ⟨_, hy, rfl⟩ := List.mem_map.mp hx
-      obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hy
-      obtain ⟨_, _, hpu⟩ := List.mem_map.mp (List.of_mem_zip hp).1
-      have hp1 : p.1 = List.replicate d 0 :=
-        hpu.symm.trans <| List.ext_getElem (by simp) fun _ _ _ => by
-          simp [List.getElem?_getD_replicate_default_eq]
-      rw [negacyclicMulResidues_zero_of_or d q d p.1 p.2 (Or.inl hp1)]
-      simp [List.getElem?_getD_replicate_default_eq]
-  have hpad (n : ℕ) : padResidues d q (List.replicate n 0) = List.replicate d 0 :=
-    List.ext_getElem (by simp [padResidues]) fun _ _ _ => by
-      simp [padResidues, List.getElem?_getD_replicate_default_eq]
-  have hsub : subResidues q (List.replicate d 0) (List.replicate d 0) = List.replicate d 0 :=
-    List.ext_getElem (by simp [subResidues]) fun _ _ _ => by simp [subResidues]
-  simp [automorphKeySwitchResidues, keySwitchResidues, keySwitchWithResidues, hgal, hinner,
-    hpad, hsub]
-
-private theorem fullLinearResidues_zero_ct (d q b ℓ l₁ l₂ : ℕ)
-    (babyKeys giantKeys : List (List (List ℕ × List ℕ)))
-    (swapKey : List (List ℕ × List ℕ)) (diagSame diagCross : List (List (List ℤ))) :
-    fullLinearResidues d q b ℓ babyKeys giantKeys swapKey diagSame diagCross
-        (List.replicate l₁ 0, List.replicate l₂ 0) =
-      (List.replicate d 0, List.replicate d 0) := by
-  have hfproj (xs : List (List ℕ × List ℕ))
-      (hxs : ∀ p ∈ xs, p = (List.replicate d 0, List.replicate d 0)) :
-      ((xs.map Prod.fst).foldl (addResidues q) (List.replicate d 0),
-       (xs.map Prod.snd).foldl (addResidues q) (List.replicate d 0)) =
-        (List.replicate d 0, List.replicate d 0) :=
-    Prod.ext
-      (foldl_addResidues_replicate_zero d q _ fun _ hx => by
-        obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hx
-        simp [hxs p hp])
-      (foldl_addResidues_replicate_zero d q _ fun _ hx => by
-        obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hx
-        simp [hxs p hp])
-  have hrot (j n₁ n₂ : ℕ) (k : List (List ℕ × List ℕ)) :
-      rotStepResidues d q b ℓ j k (List.replicate n₁ 0, List.replicate n₂ 0) =
-        (if j = 0 then (List.replicate n₁ 0, List.replicate n₂ 0)
-         else (List.replicate d 0, List.replicate d 0)) := by
-    by_cases hj : j = 0 <;> simp [rotStepResidues, hj, automorphKeySwitchResidues_zero_ct]
-  have hbsgs (diag : List (List (List ℤ))) (n₁ n₂ : ℕ) :
-      bsgsDiagResidues d q b ℓ babyKeys giantKeys diag (List.replicate n₁ 0, List.replicate n₂ 0) =
-        (List.replicate d 0, List.replicate d 0) :=
-    hfproj _ fun _ hx => by
-      obtain ⟨i, _, rfl⟩ := List.mem_map.mp hx
-      dsimp only
-      rw [hfproj _ fun _ hy => by
-        obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hy
-        rw [List.getD_eq_getElem?_getD (l := List.map _ _),
-          List.getElem?_eq_getElem (by simpa using List.mem_range.mp hj), Option.getD_some,
-          List.getElem_map, List.getElem_range, hrot]
-        simp only [ctMulConstResidues]
-        split_ifs <;>
-          exact Prod.ext (negacyclicMulResidues_zero_of_or _ _ _ _ _ (Or.inr rfl))
-            (negacyclicMulResidues_zero_of_or _ _ _ _ _ (Or.inr rfl))]
-      simp [hrot]
-  simp [fullLinearResidues, hbsgs, automorphKeySwitchResidues_zero_ct, ctAddResidues,
-    addResidues_replicate_zero]
 
 /-- `bgvSlotsToLWEResidues` agrees with `bgvSlotsToLWE` unconditionally for all `m, t, q, b, ℓ,
 n₁, n₂ : ℕ` (at `q = 0`, `q / t = 0` collapses both sides to all-zero LWE ciphertexts; when
@@ -290,8 +190,8 @@ theorem bgvSlotsToLWEResidues_eq {m t q ℓ n₁ n₂ : ℕ} (b : ℕ)
     (diagSame diagCross : Fin n₂ → Fin n₁ → Negacyclic ℤ (2 ^ m))
     (ct : Ciphertext (2 ^ m) q) :
     bgvSlotsToLWEResidues (2 ^ m) t q b ℓ
-        (List.ofFn fun j => kskResidues (babyKeys j))
-        (List.ofFn fun i => kskResidues (giantKeys i))
+        (kskFamilyResidues babyKeys)
+        (kskFamilyResidues giantKeys)
         (kskResidues swapKey)
         (List.ofFn fun i => List.ofFn fun j => List.ofFn (diagSame i j).coeffs)
         (List.ofFn fun i => List.ofFn fun j => List.ofFn (diagCross i j).coeffs)
@@ -344,8 +244,8 @@ theorem lweToBGVSlotsResidues_eq {m t q ℓ_pk ℓ n₁ n₂ : ℕ} (b_pk b : �
     (cts : Vector (LWECiphertext (2 ^ m) q) (2 ^ m)) :
     lweToBGVSlotsResidues (2 ^ m) t q b_pk b ℓ_pk ℓ
         (expandKeyResidues expKeys)
-        (List.ofFn fun j => kskResidues (babyKeys j))
-        (List.ofFn fun i => kskResidues (giantKeys i))
+        (kskFamilyResidues babyKeys)
+        (kskFamilyResidues giantKeys)
         (kskResidues swapKey)
         (List.ofFn fun i => List.ofFn fun j => List.ofFn (diagSame i j).coeffs)
         (List.ofFn fun i => List.ofFn fun j => List.ofFn (diagCross i j).coeffs)
@@ -358,7 +258,8 @@ theorem lweToBGVSlotsResidues_eq {m t q ℓ_pk ℓ n₁ n₂ : ℕ} (b_pk b : �
       rcases h0 with rfl | rfl <;> apply Ciphertext.ext <;> simp [fullLinear, bsgsDiag]
     rw [lweToBGVSlotsResidues, lweToBGVSlots, materializeCiphertext_eq, hlin]
     dsimp only
-    rw [fullLinearResidues_zero (by rcases h0 with rfl | rfl <;> simp), ctResidues]
+    rw [fullLinearResidues_zero (by rcases h0 with rfl | rfl <;> simp [kskFamilyResidues]),
+      ctResidues]
     exact Prod.ext polyResidues_zero.symm polyResidues_zero.symm
   · obtain ⟨hn₁, hn₂⟩ := not_or.mp h0
     by_cases hdvd : q ∣ t
@@ -379,7 +280,7 @@ theorem lweToBGVSlotsResidues_eq {m t q ℓ_pk ℓ n₁ n₂ : ℕ} (b_pk b : �
       rw [lweToBGVSlotsResidues, lweToBGVSlots, materializeCiphertext_eq, BGV.bgvScalarMul,
         materializeCiphertext_eq]
       dsimp only
-      rw [expandKeyResidues, hpk, ctScalarMulResidues_eq]
+      rw [hpk, ctScalarMulResidues_eq]
       exact fullLinearResidues_eq b (fun _ _ => hqpos) babyKeys giantKeys swapKey
         diagSame diagCross _
 
@@ -400,8 +301,8 @@ theorem bgvEvalLUTResidues_eq {m t q ℓ n₁ n₂ ℓ_g ℓ_ks ℓ_pk n : ℕ} 
     (diagSameC2S diagCrossC2S : Fin n₂ → Fin n₁ → Negacyclic ℤ (2 ^ m))
     (ct : Ciphertext (2 ^ m) q) :
     bgvEvalLUTResidues (2 ^ m) t q b b_g b_ks b_pk ℓ ℓ_g ℓ_ks ℓ_pk
-        (List.ofFn fun j => kskResidues (babyKeys j))
-        (List.ofFn fun i => kskResidues (giantKeys i))
+        (kskFamilyResidues babyKeys)
+        (kskFamilyResidues giantKeys)
         (kskResidues swapKey)
         (List.ofFn fun i => List.ofFn fun j => List.ofFn (diagSameS2C i j).coeffs)
         (List.ofFn fun i => List.ofFn fun j => List.ofFn (diagCrossS2C i j).coeffs)
@@ -413,24 +314,16 @@ theorem bgvEvalLUTResidues_eq {m t q ℓ n₁ n₂ ℓ_g ℓ_ks ℓ_pk n : ℕ} 
       ctResidues (bgvEvalLUT t b b_g b_ks b_pk babyKeys giantKeys swapKey diagSameS2C diagCrossS2C
         bk ksk f expKeys diagSameC2S diagCrossC2S ct) := by
   by_cases h0 : n₁ = 0 ∨ n₂ = 0
-  · have hlin (c : Ciphertext (2 ^ m) q) :
-        fullLinear b ℓ n₁ n₂ babyKeys giantKeys swapKey diagSameC2S diagCrossC2S c = ⟨0, 0⟩ := by
-      rcases h0 with rfl | rfl <;> apply Ciphertext.ext <;> simp [fullLinear, bsgsDiag]
-    rw [bgvEvalLUTResidues, bgvEvalLUT, lweToBGVSlots, materializeCiphertext_eq, hlin]
-    dsimp only [lweToBGVSlotsResidues]
-    rw [fullLinearResidues_zero (by rcases h0 with rfl | rfl <;> simp), ctResidues]
-    exact Prod.ext polyResidues_zero.symm polyResidues_zero.symm
+  · rw [bgvEvalLUT_eq_zero b b_g b_ks b_pk babyKeys giantKeys swapKey diagSameS2C diagCrossS2C
+      bk ksk f expKeys diagSameC2S diagCrossC2S ct (h0.imp_right Or.inl), ctResidues_zero]
+    dsimp only [bgvEvalLUTResidues, lweToBGVSlotsResidues]
+    rw [fullLinearResidues_zero (by rcases h0 with rfl | rfl <;> simp [kskFamilyResidues])]
   · obtain ⟨hn₁, hn₂⟩ := not_or.mp h0
     by_cases hdvd : q ∣ t
-    · have ht0 : (t : ZMod q) = 0 := (ZMod.natCast_eq_zero_iff t q).mpr hdvd
-      rw [bgvEvalLUTResidues, bgvEvalLUT, lweToBGVSlots, materializeCiphertext_eq, BGV.bgvScalarMul,
-        materializeCiphertext_eq, Int.cast_natCast, ht0,
-        show ∀ c : Ciphertext (2 ^ m) q, (0 : ZMod q) • c = ⟨0, 0⟩ from fun _ =>
-          Ciphertext.ext (by simp) (by simp),
-        fullLinear_zero_ct]
-      dsimp only [lweToBGVSlotsResidues]
-      rw [ctScalarMulResidues_dvd hdvd, fullLinearResidues_zero_ct, ctResidues]
-      exact Prod.ext polyResidues_zero.symm polyResidues_zero.symm
+    · rw [bgvEvalLUT_eq_zero b b_g b_ks b_pk babyKeys giantKeys swapKey diagSameS2C diagCrossS2C
+        bk ksk f expKeys diagSameC2S diagCrossC2S ct (Or.inr (Or.inr hdvd)), ctResidues_zero]
+      dsimp only [bgvEvalLUTResidues, lweToBGVSlotsResidues]
+      rw [ctScalarMulResidues_dvd hdvd, fullLinearResidues_zero_ct]
     · have htne : t ≠ 0 := fun h => hdvd (h ▸ dvd_zero q)
       have : NeZero (2 ^ m) := ⟨(Nat.two_pow_pos m).ne'⟩
       have hqpos : 0 < q := hq hn₁ hn₂ htne
@@ -453,8 +346,8 @@ theorem bgvEvalLUTResidues_eq {m t q ℓ n₁ n₂ ℓ_g ℓ_ks ℓ_pk n : ℕ} 
           exact lweEvalLUTResidues_eq hqpos b_g b_ks bk ksk f _
       simpa only [Function.comp_def] using
         (congrArg (lweToBGVSlotsResidues (2 ^ m) t q b_pk b ℓ_pk ℓ (expandKeyResidues expKeys)
-          (List.ofFn fun j => kskResidues (babyKeys j))
-          (List.ofFn fun i => kskResidues (giantKeys i))
+          (kskFamilyResidues babyKeys)
+          (kskFamilyResidues giantKeys)
           (kskResidues swapKey)
           (List.ofFn fun i => List.ofFn fun j => List.ofFn (diagSameC2S i j).coeffs)
           (List.ofFn fun i => List.ofFn fun j => List.ofFn (diagCrossC2S i j).coeffs)) hmap).trans
@@ -570,8 +463,8 @@ private example :
       ⟨![![⟨![1], 2⟩, ⟨![3], 4⟩], ![⟨![5], 6⟩, ⟨![7], 8⟩]]⟩
     let f : ZMod (2 * 2 ^ 1) → ZMod 17 := ![3, 6, 14, 11]
     let tv := polyResidues (testPoly f).coeffs
-    let bR := List.ofFn fun j => kskResidues (baby j)
-    let gR := List.ofFn fun i => kskResidues (giant i)
+    let bR := kskFamilyResidues baby
+    let gR := kskFamilyResidues giant
     let dSR := List.ofFn fun i => List.ofFn fun j => List.ofFn (dS i j).coeffs
     let dCR := List.ofFn fun i => List.ofFn fun j => List.ofFn (dC i j).coeffs
     (bgvSlotsToLWEResidues (2 ^ 1) 3 17 3 2 bR gR (kskResidues ksk0) dSR dCR (ctResidues ct) =
@@ -670,48 +563,50 @@ private example :
           (fun _ => (1 : ZMod 0)) expZ dZ0 dZ0 ctZ) := by
   intro k0 exp0 d0 cts0 bk0 lk0 ct0 k2 exp2 d2 cts2 bk2 lk2 ct2 kZ expZ dZ dZ0 dZ1 ctsZ bkZ lkZ ctZ
   exact ⟨by
-      simpa only [Nat.pow_zero, expandKeyResidues, d0, Negacyclic.coeffs_zero, List.ofFn_succ,
-        List.ofFn_zero, Matrix.cons_val_zero, Pi.zero_apply] using
+      simpa only [Nat.pow_zero, expandKeyResidues, kskFamilyResidues, d0, Negacyclic.coeffs_zero,
+        List.ofFn_succ, List.ofFn_zero, Matrix.cons_val_zero, Pi.zero_apply] using
         lweToBGVSlotsResidues_eq (m := 0) (t := 1) 0 0 (fun _ _ _ => by decide)
           (fun _ _ h _ => absurd rfl h) exp0 ![k0] ![k0] k0 d0 d0 cts0,
     by
-      simpa only [Nat.pow_zero, expandKeyResidues, d0, Negacyclic.coeffs_zero, List.ofFn_succ,
-        List.ofFn_zero, Matrix.cons_val_zero, Pi.zero_apply] using
+      simpa only [Nat.pow_zero, expandKeyResidues, kskFamilyResidues, d0, Negacyclic.coeffs_zero,
+        List.ofFn_succ, List.ofFn_zero, Matrix.cons_val_zero, Pi.zero_apply] using
         bgvEvalLUTResidues_eq (m := 0) (t := 1) 0 0 0 0 (fun _ _ _ => by decide)
           (fun _ _ h _ => absurd rfl h) ![k0] ![k0] k0 d0 d0 bk0 lk0 (fun _ => (1 : ZMod 2))
           exp0 d0 d0 ct0,
     by
-      simpa only [pow_one, d2, Negacyclic.coeffs_zero, List.ofFn_succ, List.ofFn_zero,
-        Matrix.cons_val_zero, Pi.zero_apply] using
+      simpa only [pow_one, kskFamilyResidues, d2, Negacyclic.coeffs_zero, List.ofFn_succ,
+        List.ofFn_zero, Matrix.cons_val_zero, Pi.zero_apply] using
         lweToBGVSlotsResidues_eq (m := 1) (t := 2) 0 0 (fun _ _ _ => by decide)
           (fun _ _ _ h => absurd (dvd_refl 2) h) exp2 ![k2] ![k2] k2 d2 d2 cts2,
     by
-      simpa only [pow_one, d2, Negacyclic.coeffs_zero, List.ofFn_succ, List.ofFn_zero,
-        Matrix.cons_val_zero, Pi.zero_apply] using
+      simpa only [pow_one, kskFamilyResidues, d2, Negacyclic.coeffs_zero, List.ofFn_succ,
+        List.ofFn_zero, Matrix.cons_val_zero, Pi.zero_apply] using
         bgvEvalLUTResidues_eq (m := 1) (t := 2) 0 0 0 0 (fun _ _ _ => by decide)
           (fun _ _ _ h => absurd (dvd_refl 2) h) ![k2] ![k2] k2 d2 d2 bk2 lk2
           (fun _ => (1 : ZMod 2)) exp2 d2 d2 ct2,
     by
-      simpa only [pow_one, dZ, Negacyclic.coeffs_zero, List.ofFn_succ, List.ofFn_zero,
-        Matrix.cons_val_zero, Pi.zero_apply] using
+      simpa only [pow_one, kskFamilyResidues, dZ, Negacyclic.coeffs_zero, List.ofFn_succ,
+        List.ofFn_zero, Matrix.cons_val_zero, Pi.zero_apply] using
         bgvSlotsToLWEResidues_eq (m := 1) (t := 3) 0 ![kZ] ![kZ] kZ dZ dZ ctZ,
     by
-      simpa only [pow_one, dZ, Negacyclic.coeffs_zero, List.ofFn_succ, List.ofFn_zero,
-        Matrix.cons_val_zero, Pi.zero_apply] using
+      simpa only [pow_one, kskFamilyResidues, dZ, Negacyclic.coeffs_zero, List.ofFn_succ,
+        List.ofFn_zero, Matrix.cons_val_zero, Pi.zero_apply] using
         lweToBGVSlotsResidues_eq (m := 1) (t := 0) 0 0 (fun _ _ h => absurd rfl h)
           (fun _ _ _ h => absurd (dvd_zero 0) h) expZ ![kZ] ![kZ] kZ dZ dZ ctsZ,
     by
-      simpa only [pow_one, dZ, Negacyclic.coeffs_zero, List.ofFn_succ, List.ofFn_zero,
-        Matrix.cons_val_zero, Pi.zero_apply] using
+      simpa only [pow_one, kskFamilyResidues, dZ, Negacyclic.coeffs_zero, List.ofFn_succ,
+        List.ofFn_zero, Matrix.cons_val_zero, Pi.zero_apply] using
         bgvEvalLUTResidues_eq (m := 1) (t := 0) 0 0 0 0 (fun _ _ h => absurd rfl h)
           (fun _ _ _ h => absurd (dvd_zero 0) h) ![kZ] ![kZ] kZ dZ dZ bkZ lkZ
           (fun _ => (1 : ZMod 0)) expZ dZ dZ ctZ,
     by
-      simpa only [pow_one, dZ1, List.ofFn_succ, List.ofFn_zero, Matrix.cons_val_zero] using
+      simpa only [pow_one, kskFamilyResidues, dZ1, List.ofFn_succ, List.ofFn_zero,
+        Matrix.cons_val_zero] using
         lweToBGVSlotsResidues_eq (m := 1) (t := 1) 0 0 (fun _ h _ => absurd rfl h)
           (fun _ h _ _ => absurd rfl h) expZ ![kZ] Fin.elim0 kZ dZ1 dZ1 ctsZ,
     by
-      simpa only [pow_one, dZ0, List.ofFn_succ, List.ofFn_zero, Matrix.cons_val_zero] using
+      simpa only [pow_one, kskFamilyResidues, dZ0, List.ofFn_succ, List.ofFn_zero,
+        Matrix.cons_val_zero] using
         bgvEvalLUTResidues_eq (m := 1) (t := 1) 0 0 0 0 (fun h _ _ => absurd rfl h)
           (fun h _ _ _ => absurd rfl h) Fin.elim0 ![kZ] kZ dZ0 dZ0 bkZ lkZ
           (fun _ => (1 : ZMod 0)) expZ dZ0 dZ0 ctZ⟩
