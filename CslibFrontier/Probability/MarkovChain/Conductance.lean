@@ -882,6 +882,15 @@ theorem ofSymmetricWeights_apply_of_pos [DecidableEq S]
       ENNReal.ofReal ((c x y + if y = x then w x - ∑ z, c x z else 0) / w x) := by
   simp only [ofSymmetricWeights, dite_eq_left hx, PMF.ofFintype_apply]
 
+/-- A state with zero vertex weight stays put. -/
+theorem ofSymmetricWeights_apply_of_zero [DecidableEq S]
+    (c : S → S → ℝ) (w : S → ℝ) (hc_nn : ∀ x y, 0 ≤ c x y) (hw : ∀ x, ∑ y, c x y ≤ w x)
+    {x : S} (hx : w x = 0) (y : S) :
+    ofSymmetricWeights c w hc_nn hw x y = if y = x then 1 else 0 := by
+  have h0 : ¬ 0 < w x := by rw [hx]; exact lt_irrefl _
+  by_cases hy : y = x <;>
+    simp only [ofSymmetricWeights, dite_eq_right h0, PMF.pure_apply, hy, ↓reduceIte]
+
 private theorem toReal_mul_ofSymmetricWeights_of_ne [DecidableEq S]
     (c : S → S → ℝ) (w : S → ℝ) (hc_nn : ∀ x y, 0 ≤ c x y)
     (hw : ∀ x, ∑ y, c x y ≤ w x) (hW : 0 < ∑ x, w x) {x y : S} (hxy : x ≠ y) :
