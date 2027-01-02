@@ -353,6 +353,16 @@ stage 1: latches the first queried branch and consistently returns its programme
       else if x = q1 then pure (pad1, some true)
       else ProbOracleComp.query x >>= fun r => pure (r, none)
 
+/-- Stage-2 bad-query predicate for the neither-queried branch: triggers when `q1` is queried after
+`q0` was already extracted, or `q0` is queried after `q1` was already extracted. -/
+@[expose] public def coOtStage2Bad [DecidableEq Salt] [DecidableEq G]
+    (q0 q1 : SaltedCoOtDomain Salt G) (extracted : Option Bool)
+    (x : SaltedCoOtDomain Salt G) : Bool :=
+  match extracted with
+  | some false => decide (x = q1)
+  | some true => decide (x = q0)
+  | none => false
+
 /-- `coOtSimStage2Handler` makes at most one outer random-oracle query per call. -/
 public theorem isQueryBounded_coOtSimStage2Handler [DecidableEq Salt] [DecidableEq G]
     (q0 q1 : SaltedCoOtDomain Salt G) (pad0 pad1 : BitString mLen)

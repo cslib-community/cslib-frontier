@@ -30,8 +30,8 @@ formalization over a `ZMod q`-module `G`:
 * `IdealOT`: message-independent single-query Ideal-OT simulator factorization (`<= 1` OT query).
 * `Simulator`: concrete `(P, T)`-`BF-ROM` and junk-free `S = 0` pure-ROM real-vs-simulator
   sender-security reductions to `saltedCoOtSimSqDHGame` via the 5-mode `2 * T`-query extractor
-  `coOtSimToSqDH` (backed by `SimulatorResample`, `SimulatorCoupling`, `SimulatorExtractDefs`, and
-  `SimulatorExtract`).
+  `coOtSimToSqDH` (backed by `SimulatorResample`, `SimulatorCoupling`, `SimulatorExtractDefs`,
+  `SimulatorIntercept`, and `SimulatorExtract`).
 * `Bounds`: concrete `(S, T)`-`AI-ROM` presampling lifts (general, factor-2, balanced square-root)
   and sharp `Filter.Eventually` `Negligible` lifts.
 * `Separation`: unconditional `T = 0` unsalted-vs-salted `AI-ROM` separation witnesses for both

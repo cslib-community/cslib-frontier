@@ -34,9 +34,9 @@ intermediate reduction step, NOT a standalone computational CDH/Square-DH securi
 assumes a bound (`hCdh` / `hCdhBound`) directly on the proof-built Square-DH target game
 (`saltedCoOtBothKeysSqDHGame` or `saltedCoOtSimSqDHGame`) applied to an unbounded `AIROMAdversary`,
 without an adversary efficiency class or reduction efficiency certificate; standalone computational
-CDH/Square-DH security of salted Chou-Orlandi OT remains open. Moreover, for `T >= 1`, `hCdh` /
-`hCdhBound` requires `P < q` (at `P >= q`, a bit-fixing oracle can embed precomputed Square-DH
-answers on an auxiliary salt).
+CDH/Square-DH security of salted Chou-Orlandi OT remains open (tracked in #25914). Moreover, for
+`T >= 1`, `hCdh` / `hCdhBound` requires `P < q` (at `P >= q`, a bit-fixing oracle can embed
+precomputed Square-DH answers on an auxiliary salt).
 
 ## Main results
 
@@ -57,7 +57,6 @@ answers on an auxiliary salt).
 
 namespace Cslib.Crypto.AIROM.SaltedChouOrlandiOT
 
-open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal
 
 /-! ### Concrete `AI-ROM` Presampling Reduction Steps -/
@@ -82,8 +81,8 @@ private theorem exp_log_two_le_two {S T_exp P : ℕ} {slack : ℝ} (hslack : 0 <
 `bfrom_saltedCoOtBothKeys_le`, lifts the `(P, T)`-`BF-ROM` both-key recovery reduction through
 bit-fixing presampling for any `1 <= P` and `0 < slack`, assuming `hCdh` directly on
 `saltedCoOtBothKeysSqDHGame` (no adversary efficiency class or reduction efficiency certificate;
-standalone computational Square-DH security remains open; for `T >= 1`, `hCdh` requires `P < q`).
--/
+standalone computational Square-DH security remains open, tracked in #25914; for `T >= 1`, `hCdh`
+requires `P < q`). -/
 public theorem airom_saltedCoOtBothKeys_le_of_cdh_le [NeZero q] [Fintype Salt] [Nonempty Salt]
     [DecidableEq Salt] [AddCommGroup G] [Module (ZMod q) G] [Fintype G] [DecidableEq G]
     (g : G) (hg : Function.Injective fun k : ZMod q => k • g)
@@ -144,7 +143,9 @@ private theorem balanced_presample_bounds {SK num : ℝ} (hSK : 0 < SK) (hnum : 
 /-- Intermediate reduction step (not a standalone computational security theorem): balanced
 square-root `AI-ROM` both-key recovery bound optimizing the presampling budget at
 `P_bal = max 1 (ceil (sqrt ((S + slack) * (T + 2) * |Salt| * q)))`, assuming `hCdh` only at
-`P_bal`. Standalone computational Square-DH security remains open. -/
+`P_bal`. Standalone computational Square-DH security remains open (tracked in #25914). For
+`T >= 1`, `P_bal < q` requires `(S + slack) * (T + 2) * |Salt| < q` (in particular
+`|Salt| < q`). -/
 public theorem airom_saltedCoOtBothKeys_le_sqrt_of_cdh_le [NeZero q] [Fintype Salt] [Nonempty Salt]
     [DecidableEq Salt] [AddCommGroup G] [Module (ZMod q) G] [Fintype G] [DecidableEq G]
     (g : G) (hg : Function.Injective fun k : ZMod q => k • g)
@@ -212,7 +213,8 @@ public theorem airom_saltedCoOtRealSim_le_exp_of_cdh_le [NeZero q] [Fintype Salt
 /-- Intermediate reduction step (not a standalone computational security theorem): linearized
 `(S, T)`-`AI-ROM` real-vs-simulator distinguishing reduction step with presampling loss
 `2 * log 2 * (S + slack) * (2 * T + 2) / P + 2 ^ (-slack)`, assuming `hCdh` directly on
-`saltedCoOtSimSqDHGame`. Standalone computational Square-DH security remains open. -/
+`saltedCoOtSimSqDHGame`. Standalone computational Square-DH security remains open (tracked in
+#25914); for `T >= 1`, `hCdh` requires `P < q`. -/
 public theorem airom_saltedCoOtRealSim_le_of_cdh_le [NeZero q] [Fintype Salt] [Nonempty Salt]
     [DecidableEq Salt] [AddCommGroup G] [Module (ZMod q) G] [Fintype G] [DecidableEq G]
     (g : G) (hg : Function.Injective fun k : ZMod q => k • g) (m0 m1 : BitString mLen)
@@ -235,7 +237,9 @@ public theorem airom_saltedCoOtRealSim_le_of_cdh_le [NeZero q] [Fintype Salt] [N
 /-- Intermediate reduction step (not a standalone computational security theorem): balanced
 square-root `(S, T)`-`AI-ROM` real-vs-simulator distinguishing bound optimizing the presampling
 budget at `P_bal = max 1 (ceil (sqrt ((S + slack) * (2 * T + 2) * |Salt| * q)))`, assuming `hCdh`
-only at `P_bal`. Standalone computational Square-DH security remains open. -/
+only at `P_bal`. Standalone computational Square-DH security remains open (tracked in #25914). For
+`T >= 1`, `P_bal < q` requires `(S + slack) * (2 * T + 2) * |Salt| < q` (in particular
+`|Salt| < q`). -/
 public theorem airom_saltedCoOtRealSim_le_sqrt_of_cdh_le [NeZero q] [Fintype Salt] [Nonempty Salt]
     [DecidableEq Salt] [AddCommGroup G] [Module (ZMod q) G] [Fintype G] [DecidableEq G]
     (g : G) (hg : Function.Injective fun k : ZMod q => k • g) (m0 m1 : BitString mLen)
@@ -257,14 +261,7 @@ public theorem airom_saltedCoOtRealSim_le_sqrt_of_cdh_le [NeZero q] [Fintype Sal
   have hSK : 0 < SK := mul_pos (Nat.cast_pos.mpr Fintype.card_pos) (Nat.cast_pos.mpr (NeZero.pos q))
   have hnum_pos : 0 < num := mul_pos (by positivity) (by positivity)
   obtain ⟨hP1, hP_ge, hterm1⟩ := balanced_presample_bounds hSK hnum_pos.le
-  have hbd := airom_saltedCoOtRealSim_le_exp_of_cdh_le (P := Pbal) g hg m0 m1 A hA hP1 hslack hCdh
-  have harg : Real.log 2 * ((S : ℝ) + slack) * ((2 * T + 2 : ℕ) : ℝ) / (Pbal : ℝ) =
-      Real.log 2 * (num / (Pbal : ℝ)) := by
-    dsimp only [num]
-    ring
-  have hlin : 1 - Real.exp (-(Real.log 2 * (num / (Pbal : ℝ)))) ≤
-      Real.log 2 * (num / (Pbal : ℝ)) := by
-    linarith [Real.add_one_le_exp (-(Real.log 2 * (num / (Pbal : ℝ))))]
+  have hbd := airom_saltedCoOtRealSim_le_of_cdh_le (P := Pbal) g hg m0 m1 A hA hP1 hslack hCdh
   have hdiv : num / (Pbal : ℝ) ≤ Real.sqrt (num / SK) :=
     (div_le_div_of_nonneg_left hnum_pos.le (Real.sqrt_pos.mpr (mul_pos hnum_pos hSK))
       hP_ge).trans_eq <| by
@@ -272,10 +269,12 @@ public theorem airom_saltedCoOtRealSim_le_sqrt_of_cdh_le [NeZero q] [Fintype Sal
       field_simp [(Real.sqrt_pos.mpr hnum_pos).ne', (Real.sqrt_pos.mpr hSK).ne']
       rw [Real.sq_sqrt hnum_pos.le]
   have hlog_nn : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-  have hterm2 : 2 * (Real.log 2 * (num / (Pbal : ℝ))) ≤ 2 * Real.log 2 * Real.sqrt (num / SK) := by
-    nlinarith
-  rw [harg] at hbd
-  linarith
+  have hlin_eq : 2 * Real.log 2 * ((S : ℝ) + slack) * ((2 * T + 2 : ℕ) : ℝ) / (Pbal : ℝ) =
+      2 * Real.log 2 * (num / (Pbal : ℝ)) := by
+    dsimp only [num]
+    ring
+  rw [hlin_eq] at hbd
+  nlinarith
 
 end ConcreteAIROM
 
@@ -285,11 +284,23 @@ section Asymptotic
 
 variable {Salt G State : ℕ → Type} {q mLen S T : ℕ → ℕ}
 
+private theorem succProbability_bothKeys_cast_zero {Salt G : Type} {q mLen s : ℕ}
+    [NeZero q] [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    [Sub G] [SMul (ZMod q) G] [Fintype G] [DecidableEq G]
+    (g : G) (A : SaltedCoOtBothKeysAdversary Salt G mLen s) (hs : s = 0) :
+    Game.succProbability (saltedCoOtBothKeysGame q g A) =
+      Game.succProbability (saltedCoOtBothKeysGame q g
+        { preprocess := fun H => hs ▸ A.preprocess H
+          online := fun σ => A.online (hs.symm ▸ σ) }) := by
+  subst hs
+  rfl
+
 /-- Intermediate reduction step (not a standalone computational security theorem): sharp
 `Filter.Eventually` `Negligible` lift for `(S, T)`-`AI-ROM` both-key recovery along
-`P n = (S n + n + 1) * (T n + 2)`, assuming `hCdhBound` directly on `saltedCoOtBothKeysSqDHGame`.
-Standalone computational Square-DH security remains open; for `T n >= 1`, `hCdhBound` requires
-`P n < q n`. -/
+`P n = if S n = 0 then 0 else (S n + n + 1) * (T n + 2)`, assuming `hCdhBound` directly on
+`saltedCoOtBothKeysSqDHGame` (no exponential lower bound on `|Salt n| * q n` is needed).
+Standalone computational Square-DH security remains open (tracked in #25914); for `T n >= 1`,
+`hCdhBound` requires `P n < q n`. -/
 public theorem negligible_airom_saltedCoOtBothKeys_of_cdh_le
     [∀ n, NeZero (q n)] [∀ n, Fintype (Salt n)] [∀ n, Nonempty (Salt n)]
     [∀ n, DecidableEq (Salt n)] [∀ n, AddCommGroup (G n)]
@@ -297,68 +308,77 @@ public theorem negligible_airom_saltedCoOtBothKeys_of_cdh_le
     {eps_cdh : ℕ → ℝ≥0} (hT : PolynomiallyBounded T)
     (hSaltS : Negligible fun n =>
       (S n : ℝ≥0) / ((Fintype.card (Salt n) : ℝ≥0) * (q n : ℝ≥0)))
-    (hSaltQ : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (Salt n) * q n)
-    (hM : ∀ᶠ n in Filter.atTop, n ≤ mLen n)
+    (hM : Negligible fun n => (1 : ℝ≥0) / (2 : ℝ≥0) ^ (mLen n))
     (hCdh : Negligible eps_cdh)
     (g : ∀ n, G n) (hg : ∀ n, Function.Injective fun k : ZMod (q n) => k • g n)
     (A : ∀ n, SaltedCoOtBothKeysAdversary (Salt n) (G n) (mLen n) (S n))
     (hA : ∀ n, (A n).IsQueryBounded (T n))
     (hCdhBound : ∀ᶠ n in Filter.atTop,
-      ∀ (O : BitFixingOracle (SaltedCoOtDomain (Salt n) (G n)) (BitString (mLen n))
-          ((S n + (n + 1)) * (T n + 2)))
+      let P : ℕ := if S n = 0 then 0 else (S n + (n + 1)) * (T n + 2)
+      ∀ (O : BitFixingOracle (SaltedCoOtDomain (Salt n) (G n)) (BitString (mLen n)) P)
         (σ : BitString (S n)),
         (Game.succProbability
           (saltedCoOtBothKeysSqDHGame (q n) (g n) (T n) O ((A n).online σ)) : ℝ) ≤
           (eps_cdh n : ℝ)) :
     Negligible fun n => Game.succProbability (saltedCoOtBothKeysGame (q n) (g n) (A n)) := by
   have h1 : Negligible fun n =>
-      2 * ((T n + 2 : ℕ) : ℝ≥0) *
+      2 * ((n + 2 : ℕ) : ℝ≥0) * ((T n + 2 : ℕ) : ℝ≥0) *
         ((S n : ℝ≥0) / ((Fintype.card (Salt n) : ℝ≥0) * (q n : ℝ≥0))) := by
-    have hpoly : PolynomiallyBounded fun n => 2 * (T n + 2) :=
-      (PolynomiallyBounded.const 2).mul (hT.add (.const 2))
-    simpa [Nat.cast_mul, Nat.cast_add, mul_assoc] using hSaltS.polynomiallyBounded_mul hpoly
-  have h2 : Negligible fun n =>
-      ((2 * ((n + 1) * (T n + 2)) + 3 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ n := by
-    have hpoly : PolynomiallyBounded fun n => 2 * ((n + 1) * (T n + 2)) + 3 :=
-      ((PolynomiallyBounded.const 2).mul ((PolynomiallyBounded.id.add (.const 1)).mul
-        (hT.add (.const 2)))).add (.const 3)
-    have hle : ∀ n, ((2 * ((n + 1) * (T n + 2)) + 3 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ n ≤
-        ((2 * ((n + 1) * (T n + 2)) + 3 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ n := fun _ => le_rfl
-    negligible using hle
+    simpa [Nat.cast_mul, Nat.cast_add, mul_assoc] using hSaltS.polynomiallyBounded_mul
+      (((PolynomiallyBounded.const 2).mul (PolynomiallyBounded.id.add (.const 2))).mul
+        (hT.add (.const 2)))
+  have h2 : Negligible fun n => (1 : ℝ≥0) / (2 : ℝ≥0) ^ n := by
+    negligible using (fun _ => le_rfl)
+  have h3 : Negligible fun n => 2 * ((1 : ℝ≥0) / (2 : ℝ≥0) ^ (mLen n)) := by
+    simpa [Nat.cast_ofNat] using hM.polynomiallyBounded_mul (PolynomiallyBounded.const 2)
   have h4 : Negligible fun n => 2 * ((T n : ℝ≥0) ^ 2) * eps_cdh n := by
-    have hpoly : PolynomiallyBounded fun n => 2 * (T n * T n) :=
-      (PolynomiallyBounded.const 2).mul (hT.mul hT)
-    simpa [sq, Nat.cast_mul, mul_assoc] using hCdh.polynomiallyBounded_mul hpoly
-  refine negligible_of_eventually_le ((h1.add h2).add h4) ?_
-  filter_upwards [hSaltQ, hM, hCdhBound] with n hSQn hMn hCdhn
-  have hb := airom_saltedCoOtBothKeys_le_two_of_cdh_le (g n) (hg n) (A n) (hA n)
-    (by positivity : (0 : ℝ) < ((n + 1 : ℕ) : ℝ))
-    (by cast_linarith : ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((T n + 2 : ℕ) : ℝ) ≤
-      (((S n + (n + 1)) * (T n + 2) : ℕ) : ℝ)) hCdhn
-  have hSK_ge : (2 : ℝ) ^ n ≤ (Fintype.card (Salt n) : ℝ) * (q n : ℝ) := by exact_mod_cast hSQn
-  have ht1 : (((S n + (n + 1)) * (T n + 2) : ℕ) : ℝ) /
-      ((Fintype.card (Salt n) : ℝ) * (q n : ℝ)) ≤
-      ((T n + 2 : ℕ) : ℝ) * ((S n : ℝ) / ((Fintype.card (Salt n) : ℝ) * (q n : ℝ))) +
-        (((n + 1) * (T n + 2) : ℕ) : ℝ) / (2 : ℝ) ^ n := by
-    rw [show (((S n + (n + 1)) * (T n + 2) : ℕ) : ℝ) / ((Fintype.card (Salt n) : ℝ) * (q n : ℝ)) =
-        ((T n + 2 : ℕ) : ℝ) * ((S n : ℝ) / ((Fintype.card (Salt n) : ℝ) * (q n : ℝ))) +
-          (((n + 1) * (T n + 2) : ℕ) : ℝ) / ((Fintype.card (Salt n) : ℝ) * (q n : ℝ)) by
-        push_cast
-        ring]
-    exact add_le_add le_rfl (div_le_div_of_nonneg_left (by positivity) (by positivity) hSK_ge)
-  have htM : (1 : ℝ) / (2 : ℝ) ^ (mLen n) ≤ (1 : ℝ) / (2 : ℝ) ^ n :=
-    div_le_div_of_nonneg_left zero_le_one (by positivity) (pow_le_pow_right₀ (by norm_num) hMn)
-  have hpow : (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ)) ≤ (1 : ℝ) / (2 : ℝ) ^ n := by
-    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast, ← one_div]
-    exact div_le_div_of_nonneg_left zero_le_one (by positivity)
-      (pow_le_pow_right₀ (by norm_num) (Nat.le_succ n))
-  refine NNReal.coe_le_coe.mp (hb.trans ?_)
-  dsimp only [Pi.add_apply]
-  push_cast at ht1 hpow ⊢
-  have hring : 2 * (((n : ℝ) + 1) * (↑(T n) + 2) / (2 : ℝ) ^ n) + 2 * (1 / (2 : ℝ) ^ n) +
-      1 / (2 : ℝ) ^ n = (2 * (((n : ℝ) + 1) * (↑(T n) + 2)) + 3) / (2 : ℝ) ^ n := by
-    ring
-  linarith
+    simpa [sq, Nat.cast_mul, mul_assoc] using hCdh.polynomiallyBounded_mul
+      ((PolynomiallyBounded.const 2).mul (hT.mul hT))
+  refine negligible_of_eventually_le (((h1.add h2).add h3).add h4) ?_
+  filter_upwards [hCdhBound] with n hCdhn
+  dsimp only at hCdhn
+  have hεnn : 0 ≤ (eps_cdh n : ℝ) := NNReal.coe_nonneg _
+  by_cases hS0 : S n = 0
+  · rw [ite_eq_left hS0] at hCdhn
+    let A0 : SaltedCoOtBothKeysAdversary (Salt n) (G n) (mLen n) 0 :=
+      { preprocess := fun H => hS0 ▸ (A n).preprocess H
+        online := fun σ => (A n).online (hS0.symm ▸ σ) }
+    have hrom := rom_saltedCoOtBothKeys_le (q := q n) (g n) A0
+      (AIROMAdversary.isQueryBounded_of_forall fun σ c => (hA n).online_bounded (hS0.symm ▸ σ) c)
+    have hcdh0 := hCdhn ⟨∅, Nat.zero_le 0, fun _ => 0⟩ (hS0.symm ▸ fun _ => false)
+    refine NNReal.coe_le_coe.mp ?_
+    rw [succProbability_bothKeys_cast_zero (q := q n) (g n) (A n) hS0]
+    refine hrom.trans ?_
+    dsimp only [A0, Pi.add_apply] at hcdh0 ⊢
+    push_cast at hcdh0 ⊢
+    nlinarith [sq_nonneg (T n : ℝ), (show (0 : ℝ) ≤ (1 : ℝ) / (2 : ℝ) ^ (mLen n) by positivity),
+      (show (0 : ℝ) ≤ (1 : ℝ) / (2 : ℝ) ^ n by positivity),
+      (show (0 : ℝ) ≤ 2 * ((n : ℝ) + 2) * ((T n : ℝ) + 2) *
+        ((S n : ℝ) / ((Fintype.card (Salt n) : ℝ) * (q n : ℝ))) by positivity)]
+  · rw [ite_eq_right hS0] at hCdhn
+    have hb := airom_saltedCoOtBothKeys_le_two_of_cdh_le (g n) (hg n) (A n) (hA n)
+      (by positivity : (0 : ℝ) < ((n + 1 : ℕ) : ℝ))
+      (by cast_linarith : ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((T n + 2 : ℕ) : ℝ) ≤
+        (((S n + (n + 1)) * (T n + 2) : ℕ) : ℝ)) hCdhn
+    have hS1 : (1 : ℝ) ≤ (S n : ℝ) := by exact_mod_cast Nat.pos_of_ne_zero hS0
+    have ht1 : (((S n + (n + 1)) * (T n + 2) : ℕ) : ℝ) /
+        ((Fintype.card (Salt n) : ℝ) * (q n : ℝ)) ≤
+        ((n + 2 : ℕ) : ℝ) * ((T n + 2 : ℕ) : ℝ) *
+          ((S n : ℝ) / ((Fintype.card (Salt n) : ℝ) * (q n : ℝ))) := by
+      rw [mul_div_assoc']
+      refine div_le_div_of_nonneg_right ?_ (by positivity)
+      push_cast
+      exact (mul_le_mul_of_nonneg_right
+        (show (S n : ℝ) + ((n : ℝ) + 1) ≤ ((n : ℝ) + 2) * (S n : ℝ) by nlinarith)
+        (by positivity : (0 : ℝ) ≤ (T n : ℝ) + 2)).trans_eq (by ring)
+    have hpow : (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ)) ≤ (1 : ℝ) / (2 : ℝ) ^ n := by
+      rw [Real.rpow_neg zero_le_two, Real.rpow_natCast, ← one_div]
+      exact div_le_div_of_nonneg_left zero_le_one (by positivity)
+        (pow_le_pow_right₀ (by norm_num) (Nat.le_succ n))
+    refine NNReal.coe_le_coe.mp (hb.trans ?_)
+    dsimp only [Pi.add_apply]
+    push_cast at ht1 hpow ⊢
+    linarith
 
 /-- Intermediate reduction step (not a standalone computational security theorem): junk-free
 `S = 0` pure-ROM asymptotic `Negligible` lift for both-key recovery (no `hg`, no `Salt`/`q` size
@@ -368,7 +388,7 @@ public theorem negligible_rom_saltedCoOtBothKeys_of_cdh_le
     [∀ n, DecidableEq (Salt n)] [∀ n, AddCommGroup (G n)]
     [∀ n, Module (ZMod (q n)) (G n)] [∀ n, Fintype (G n)] [∀ n, DecidableEq (G n)]
     {eps_cdh : ℕ → ℝ≥0} (hT : PolynomiallyBounded T)
-    (hM : ∀ᶠ n in Filter.atTop, n ≤ mLen n) (hCdh : Negligible eps_cdh)
+    (hM : Negligible fun n => (1 : ℝ≥0) / (2 : ℝ≥0) ^ (mLen n)) (hCdh : Negligible eps_cdh)
     (g : ∀ n, G n) (A : ∀ n, SaltedCoOtBothKeysAdversary (Salt n) (G n) (mLen n) 0)
     (hA : ∀ n, (A n).IsQueryBounded (T n))
     (hCdhBound : ∀ᶠ n in Filter.atTop,
@@ -377,23 +397,17 @@ public theorem negligible_rom_saltedCoOtBothKeys_of_cdh_le
           BitFixingOracle (SaltedCoOtDomain (Salt n) (G n)) (BitString (mLen n)) 0)
         ((A n).online fun _ => false)) : ℝ) ≤ (eps_cdh n : ℝ)) :
     Negligible fun n => Game.succProbability (saltedCoOtBothKeysGame (q n) (g n) (A n)) := by
-  have h1 : Negligible fun n => (1 : ℝ≥0) / (2 : ℝ≥0) ^ n := by
-    have hle : ∀ n, (1 : ℝ≥0) / (2 : ℝ≥0) ^ n ≤ (1 : ℝ≥0) / (2 : ℝ≥0) ^ n := fun _ => le_rfl
-    negligible using hle
   have h2 : Negligible fun n => ((T n : ℝ≥0) ^ 2) * eps_cdh n := by
     simpa [sq, Nat.cast_mul] using hCdh.polynomiallyBounded_mul (hT.mul hT)
-  refine negligible_of_eventually_le (h1.add h2) ?_
-  filter_upwards [hM, hCdhBound] with n hMn hCdhn
+  refine negligible_of_eventually_le (hM.add h2) ?_
+  filter_upwards [hCdhBound] with n hCdhn
   have hb := rom_saltedCoOtBothKeys_le (q := q n) (g n) (A n) (hA n)
-  have htM : (1 : ℝ) / (2 : ℝ) ^ (mLen n) ≤ (1 : ℝ) / (2 : ℝ) ^ n :=
-    div_le_div_of_nonneg_left zero_le_one (by positivity)
-      (pow_le_pow_right₀ (by norm_num) hMn)
   have htC : (T n : ℝ) ^ 2 * (Game.succProbability (saltedCoOtBothKeysSqDHGame (q n) (g n) (T n)
       (⟨∅, Nat.zero_le 0, fun _ => 0⟩ :
         BitFixingOracle (SaltedCoOtDomain (Salt n) (G n)) (BitString (mLen n)) 0)
       ((A n).online fun _ => false)) : ℝ) ≤ (T n : ℝ) ^ 2 * (eps_cdh n : ℝ) :=
     mul_le_mul_of_nonneg_left hCdhn (by positivity)
-  refine NNReal.coe_le_coe.mp (hb.trans ((add_le_add htM htC).trans ?_))
+  refine NNReal.coe_le_coe.mp (hb.trans ((add_le_add le_rfl htC).trans ?_))
   dsimp only [Pi.add_apply]
   push_cast
   exact le_rfl
@@ -418,7 +432,8 @@ private theorem advantage_realSim_cast_zero {Salt G State : Type} {q mLen s : �
 `Filter.Eventually` `Negligible` lift for prime-order `(S, T)`-`AI-ROM` real-vs-simulator sender
 security via `AIROM.PolyLift.negligible_of_airom_poly`, assuming `hCdhBound` directly on
 `saltedCoOtSimSqDHGame` along `P_d(n) = (n + 1) ^ (d + 1) * (S n + n + 1) * (2 * T n + 2)` (and
-`P = 0` when `S n = 0`). Standalone computational Square-DH security remains open. -/
+`P = 0` when `S n = 0`). Standalone computational Square-DH security remains open (tracked in
+#25914); for `T n >= 1`, `hCdhBound` requires `P_d(n) < q n`. -/
 public theorem negligible_airom_saltedCoOtRealSim_of_cdh_le
     [∀ n, Fact (q n).Prime] [∀ n, Fintype (Salt n)] [∀ n, Nonempty (Salt n)]
     [∀ n, DecidableEq (Salt n)] [∀ n, AddCommGroup (G n)]
@@ -426,7 +441,7 @@ public theorem negligible_airom_saltedCoOtRealSim_of_cdh_le
     {eps_cdh : ℕ → ℕ → ℝ≥0} (hT : PolynomiallyBounded T)
     (hSaltS : Negligible fun n =>
       (S n : ℝ≥0) / ((Fintype.card (Salt n) : ℝ≥0) * (q n : ℝ≥0)))
-    (hq : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ q n)
+    (hinvq : Negligible fun n => (1 : ℝ≥0) / (q n : ℝ≥0))
     (hCdh : ∀ d, Negligible (eps_cdh d))
     (g : ∀ n, G n) (hg : ∀ n, Function.Injective fun k : ZMod (q n) => k • g n)
     (m0 m1 : ∀ n, BitString (mLen n))
@@ -444,13 +459,6 @@ public theorem negligible_airom_saltedCoOtRealSim_of_cdh_le
         (saltedCoOtSimGame (q n) (g n) (m0 n) (m1 n) (A n)) := by
   have hTexp : PolynomiallyBounded fun n => 2 * T n + 2 :=
     ((PolynomiallyBounded.const 2).mul hT).add (.const 2)
-  have hinvq : Negligible fun n => (1 : ℝ≥0) / (q n : ℝ≥0) := by
-    have h1 : Negligible fun n => (1 : ℝ≥0) / (2 : ℝ≥0) ^ n := by
-      have hle : ∀ n, (1 : ℝ≥0) / (2 : ℝ≥0) ^ n ≤ (1 : ℝ≥0) / (2 : ℝ≥0) ^ n := fun _ => le_rfl
-      negligible using hle
-    refine negligible_of_eventually_le h1 ?_
-    filter_upwards [hq] with n hqn
-    exact div_le_div_of_nonneg_left zero_le_one (by positivity) (by exact_mod_cast hqn)
   have hε (d : ℕ) : Negligible fun n =>
       (1 : ℝ≥0) / (q n : ℝ≥0) + 5 * ((T n : ℝ≥0) ^ 2) * eps_cdh d n := by
     have h2 : Negligible fun n => 5 * ((T n : ℝ≥0) ^ 2) * eps_cdh d n := by
@@ -505,7 +513,7 @@ public theorem negligible_rom_saltedCoOtRealSim_of_cdh_le
     [∀ n, DecidableEq (Salt n)] [∀ n, AddCommGroup (G n)]
     [∀ n, Module (ZMod (q n)) (G n)] [∀ n, Fintype (G n)] [∀ n, DecidableEq (G n)]
     {eps_cdh : ℕ → ℝ≥0} (hT : PolynomiallyBounded T)
-    (hq : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ q n) (hCdh : Negligible eps_cdh)
+    (hinvq : Negligible fun n => (1 : ℝ≥0) / (q n : ℝ≥0)) (hCdh : Negligible eps_cdh)
     (g : ∀ n, G n) (hg : ∀ n, Function.Injective fun k : ZMod (q n) => k • g n)
     (m0 m1 : ∀ n, BitString (mLen n))
     (A : ∀ n, SaltedCoOtAdversary (Salt n) (G n) (State n) (mLen n) 0)
@@ -518,24 +526,19 @@ public theorem negligible_rom_saltedCoOtRealSim_of_cdh_le
     Negligible fun n =>
       Game.advantage (saltedCoOtRealGame (q n) (g n) (m0 n) (m1 n) (A n))
         (saltedCoOtSimGame (q n) (g n) (m0 n) (m1 n) (A n)) := by
-  have h1 : Negligible fun n => (1 : ℝ≥0) / (2 : ℝ≥0) ^ n := by
-    have hle : ∀ n, (1 : ℝ≥0) / (2 : ℝ≥0) ^ n ≤ (1 : ℝ≥0) / (2 : ℝ≥0) ^ n := fun _ => le_rfl
-    negligible using hle
   have h2 : Negligible fun n => 5 * ((T n : ℝ≥0) ^ 2) * eps_cdh n := by
     have hpoly : PolynomiallyBounded fun n => 5 * (T n * T n) :=
       (PolynomiallyBounded.const 5).mul (hT.mul hT)
     simpa [sq, Nat.cast_mul, mul_assoc] using hCdh.polynomiallyBounded_mul hpoly
-  refine negligible_of_eventually_le (h1.add h2) ?_
-  filter_upwards [hq, hCdhBound] with n hqn hCdhn
+  refine negligible_of_eventually_le (hinvq.add h2) ?_
+  filter_upwards [hCdhBound] with n hCdhn
   have hb := rom_saltedCoOtRealSim_le_of_prime (g n) (hg n) (m0 n) (m1 n) (A n) (hA n)
-  have htq : (1 : ℝ) / (q n : ℝ) ≤ (1 : ℝ) / (2 : ℝ) ^ n :=
-    div_le_div_of_nonneg_left zero_le_one (by positivity) (by exact_mod_cast hqn)
   have htC : 5 * (T n : ℝ) ^ 2 * (Game.succProbability (saltedCoOtSimSqDHGame (q n) (g n) (T n)
       (m0 n) (m1 n) (⟨∅, Nat.zero_le 0, fun _ => 0⟩ :
         BitFixingOracle (SaltedCoOtDomain (Salt n) (G n)) (BitString (mLen n)) 0)
       ((A n).online fun _ => false)) : ℝ) ≤ 5 * (T n : ℝ) ^ 2 * (eps_cdh n : ℝ) :=
     mul_le_mul_of_nonneg_left hCdhn (by positivity)
-  refine NNReal.coe_le_coe.mp (hb.trans ((add_le_add htq htC).trans ?_))
+  refine NNReal.coe_le_coe.mp (hb.trans ((add_le_add le_rfl htC).trans ?_))
   dsimp only [Pi.add_apply]
   push_cast
   exact le_rfl

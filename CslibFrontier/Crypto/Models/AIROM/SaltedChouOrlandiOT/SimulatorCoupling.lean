@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedChouOrlandiOT.Defs
-public import CslibFrontier.Crypto.Models.AIROM.SaltedChouOrlandiOT.SimulatorResample
+public import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 import CslibFrontier.Crypto.Models.AIROM.SaltedChouOrlandiOT.Helpers
+import CslibFrontier.Crypto.Models.AIROM.SaltedChouOrlandiOT.SimulatorResample
 import CslibFrontier.Probability.PMF.Bind
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -42,6 +43,43 @@ section Coupling
 
 variable {Salt G State : Type} {q mLen P : ℕ}
 
+/-- Stage-2 bad-event continuation shared between `saltedCoOtBadSimLoop` and
+`SimulatorExtract.lean`. -/
+@[expose] public noncomputable def saltedCoOtBadSimLeaf [DecidableEq Salt] [Sub G]
+    [SMul (ZMod q) G] [DecidableEq G] (g : G) (m0 m1 : BitString mLen) (s : Salt) (a : ZMod q)
+    (B : SaltedCoOtOnline Salt G State mLen) (out1 : SaltedCoOtStage1Out G State)
+    (log1 : List (SaltedCoOtDomain Salt G)) :
+    ProbOracleComp (fun _ : SaltedCoOtDomain Salt G => BitString mLen) Bool :=
+  let A := saltedCoOtSenderMsg g a
+  let q0 := saltedCoOtKey0Input s a A out1.recvMsg
+  let q1 := saltedCoOtKey1Input s a A out1.recvMsg
+  if q0 ∈ log1 then
+    if q1 ∈ log1 then pure true
+    else
+      ProbOracleComp.query q0 >>= fun k0 =>
+        ProbOracleComp.sample ($ᵗ BitString mLen) >>= fun ct1 =>
+          (ProbOracleComp.simulateState
+            (OracleComp.latchHandler
+              (ProbOracleComp.query (spec := fun _ : SaltedCoOtDomain Salt G => BitString mLen))
+              (fun x _ => decide (x = q1)))
+            (B (Sum.inr ⟨s, A, out1.state, ⟨m0 + k0, ct1⟩⟩))).run false >>= fun (_, bad) => pure bad
+  else if q1 ∈ log1 then
+    ProbOracleComp.sample ($ᵗ BitString mLen) >>= fun ct0 =>
+      ProbOracleComp.query q1 >>= fun k1 =>
+        (ProbOracleComp.simulateState
+          (OracleComp.latchHandler
+            (ProbOracleComp.query (spec := fun _ : SaltedCoOtDomain Salt G => BitString mLen))
+            (fun x _ => decide (x = q0)))
+          (B (Sum.inr ⟨s, A, out1.state, ⟨ct0, m1 + k1⟩⟩))).run false >>= fun (_, bad) => pure bad
+  else
+    ProbOracleComp.sample ($ᵗ BitString mLen) >>= fun ct0 =>
+      ProbOracleComp.sample ($ᵗ BitString mLen) >>= fun ct1 =>
+        (ProbOracleComp.simulateState
+          (OracleComp.withLatch (coOtSimStage2Handler q0 q1 (ct0 + m0) (ct1 + m1))
+            (fun extracted x _ _ => coOtStage2Bad q0 q1 extracted x))
+          (B (Sum.inr ⟨s, A, out1.state, ⟨ct0, ct1⟩⟩))).run (none, false) >>=
+            fun (_, (_, bad)) => pure bad
+
 /-- Bad-event experiment matching `saltedCoOtSimLoop`: returns `true` iff both `q0` and `q1` are
 queried across stage 1 and stage 2 in the simulator execution. -/
 @[expose] public noncomputable def saltedCoOtBadSimLoop [DecidableEq Salt] [Sub G]
@@ -52,38 +90,7 @@ queried across stage 1 and stage 2 in the simulator execution. -/
   let (r1, log1) ← (ProbOracleComp.simulateState coOtTrace (B (Sum.inl (s, A)))).run []
   match r1 with
   | Sum.inr _ => return false
-  | Sum.inl out1 =>
-    let q0 := saltedCoOtKey0Input s a A out1.recvMsg
-    let q1 := saltedCoOtKey1Input s a A out1.recvMsg
-    if q0 ∈ log1 then
-      if q1 ∈ log1 then return true
-      else
-        let k0 ← ProbOracleComp.query q0
-        let ct1 ← ProbOracleComp.sample ($ᵗ BitString mLen)
-        let latch1 := OracleComp.latchHandler
-          (ProbOracleComp.query (spec := fun _ : SaltedCoOtDomain Salt G => BitString mLen))
-          (fun x _ => decide (x = q1))
-        let (_, bad) ← (ProbOracleComp.simulateState latch1
-          (B (Sum.inr ⟨s, A, out1.state, ⟨m0 + k0, ct1⟩⟩))).run false
-        return bad
-    else if q1 ∈ log1 then
-      let ct0 ← ProbOracleComp.sample ($ᵗ BitString mLen)
-      let k1 ← ProbOracleComp.query q1
-      let latch0 := OracleComp.latchHandler
-        (ProbOracleComp.query (spec := fun _ : SaltedCoOtDomain Salt G => BitString mLen))
-        (fun x _ => decide (x = q0))
-      let (_, bad) ← (ProbOracleComp.simulateState latch0
-        (B (Sum.inr ⟨s, A, out1.state, ⟨ct0, m1 + k1⟩⟩))).run false
-      return bad
-    else
-      let ct0 ← ProbOracleComp.sample ($ᵗ BitString mLen)
-      let ct1 ← ProbOracleComp.sample ($ᵗ BitString mLen)
-      let hbad := OracleComp.withLatch
-        (coOtSimStage2Handler q0 q1 (ct0 + m0) (ct1 + m1))
-        (fun extracted x _ _ => coOtStage2Bad q0 q1 extracted x)
-      let (_, (_, bad)) ← (ProbOracleComp.simulateState hbad
-        (B (Sum.inr ⟨s, A, out1.state, ⟨ct0, ct1⟩⟩))).run (none, false)
-      return bad
+  | Sum.inl out1 => saltedCoOtBadSimLeaf g m0 m1 s a B out1 log1
 
 private noncomputable def coOtRealCont [Sub G] [SMul (ZMod q) G]
     (g : G) (m0 m1 : BitString mLen) (s : Salt) (a : ZMod q)
@@ -383,8 +390,22 @@ public theorem abs_realLoop_sub_simLoop_le_badSim [Fintype Salt] [DecidableEq Sa
       exact abs_realSim_leaf_le O hJI z log hlog g m0 m1 s a hgood hsq B r1)
     (B (Sum.inl (s, saltedCoOtSenderMsg g a))) ∅ (fun _ => 0) []
     (Finset.disjoint_empty_left _) (fun _ _ => by simp)
+  have hreal : saltedCoOtRealLoop g m0 m1 s a B =
+      B (Sum.inl (s, saltedCoOtSenderMsg g a)) >>= coOtRealCont g m0 m1 s a B := by
+    unfold saltedCoOtRealLoop
+    exact congrArg (_ >>= ·) (funext fun r1 => by cases r1 <;> rfl)
+  have hsim : saltedCoOtSimLoop g m0 m1 s a B =
+      (ProbOracleComp.simulateState coOtTrace (B (Sum.inl (s, saltedCoOtSenderMsg g a)))).run []
+        >>= fun (r1, log1) => coOtSimCont g m0 m1 s a B r1 log1 := by
+    unfold saltedCoOtSimLoop
+    exact congrArg (_ >>= ·) (funext fun ⟨r1, log1⟩ => by cases r1 <;> rfl)
+  have hbad : saltedCoOtBadSimLoop g m0 m1 s a B =
+      (ProbOracleComp.simulateState coOtTrace (B (Sum.inl (s, saltedCoOtSenderMsg g a)))).run []
+        >>= fun (r1, log1) => coOtBadCont g m0 m1 s a B r1 log1 := by
+    unfold saltedCoOtBadSimLoop
+    exact congrArg (_ >>= ·) (funext fun ⟨r1, log1⟩ => by cases r1 <;> rfl)
   rw [cylinderAcc_empty, cylinderAcc_empty, cylinderAcc_empty, zero_mul, zero_add] at hind
-  exact hind
+  rwa [hreal, hsim, hbad]
 
 end Coupling
 

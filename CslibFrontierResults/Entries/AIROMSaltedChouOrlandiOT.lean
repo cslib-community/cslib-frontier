@@ -131,9 +131,11 @@ register_result "airom-salted-chou-orlandi-ot-airom-bounds" where
     assumes hCdh / hCdhBound directly on the proof-built Square-DH target game \
     (saltedCoOtBothKeysSqDHGame or saltedCoOtSimSqDHGame) applied to an unbounded AIROMAdversary \
     without an adversary efficiency class or reduction efficiency certificate; standalone \
-    computational CDH/Square-DH security remains open, and for T >= 1 hCdhBound requires P < q. \
-    Closed T = 1 concrete (ZMod 257) and asymptotic prime-order genuine 1-query non-vacuity \
-    witnesses appear in Separation.lean."
+    computational CDH/Square-DH security remains open (tracked in #25914), and for T >= 1 \
+    hCdhBound requires P < q. The asymptotic lifts drop unnecessary exponential lower bounds \
+    on |Salt n| * q n (both-key recovery) and use sharp Negligible parameter hypotheses on \
+    1 / 2 ^ mLen n and 1 / q n. Closed T = 1 concrete (ZMod 257) and asymptotic prime-order \
+    genuine 1-query non-vacuity witnesses appear in Separation.lean."
 
 register_result "airom-salted-chou-orlandi-ot-unsalted-separation" where
   title := "Unconditional unsalted-vs-salted AI-ROM separations for Chou-Orlandi OT"

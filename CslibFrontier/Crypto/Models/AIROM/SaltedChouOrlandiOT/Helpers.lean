@@ -23,6 +23,8 @@ real-vs-ideal simulator reduction (`Simulator.lean`):
 * `Cslib.Crypto.AIROM.SaltedChouOrlandiOT.extendBitFixingOracle`,
   `Cslib.Crypto.AIROM.SaltedChouOrlandiOT.cylinderAcc_eq_scaled_bfrom`: exact identity expressing
   `cylinderAcc O.toPMF J z prog` as `(1 / |R| ^ |J|) * Pr[evalAgainstOracle O'.toPMF prog]`.
+* `Cslib.Crypto.AIROM.SaltedChouOrlandiOT.bitFixingOracle_toPMF_double_resample`: domain-agnostic
+  two-coordinate resampling identity for `BitFixingOracle.toPMF` under range equivalences.
 * `Cslib.Crypto.AIROM.SaltedChouOrlandiOT.card_saltedCoOt_fixed_le`: at most `P` challenge pairs
   `(s, a)` hit any fixed coordinate `(s, <a smul g, _, _>)` in `O.fixed` under injective
   `k |-> k smul g`.
@@ -93,6 +95,34 @@ public theorem cylinderAcc_eq_scaled_bfrom {D R : Type}
       simpa only [extendBitFixingOracle, hxNotF, ↓reduceIte] using
         h x (Finset.mem_union_right O.fixed hx)
     rw [ite_eq_right hJ, ite_eq_right hnotU, zero_mul, mul_zero]
+
+/-- Domain-agnostic two-coordinate resampling identity for `BitFixingOracle.toPMF`: updating two
+unfixed coordinates `q0, q1` via independent uniform samples mapped through range equivalences
+`e0, e1` preserves `O'.toPMF`. -/
+public theorem bitFixingOracle_toPMF_double_resample {D R : Type}
+    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] {P' : ℕ}
+    (O' : BitFixingOracle D R P') {q0 q1 : D} (hq0 : q0 ∉ O'.fixed) (hq1 : q1 ∉ O'.fixed)
+    (e0 e1 : R ≃ R) :
+    O'.toPMF = PMF.bind O'.toPMF fun H =>
+      (PMF.uniformOfFintype R).bind fun y0 =>
+        (PMF.uniformOfFintype R).map fun y1 =>
+          Function.update (Function.update H q1 (e1 y1)) q0 (e0 y0) := by
+  classical
+  conv_lhs => rw [← O'.toPMF_bind_update_uniform hq0, ← O'.toPMF_bind_update_uniform hq1]
+  rw [PMF.bind_bind]
+  refine congrArg (PMF.bind O'.toPMF) (funext fun H => ?_)
+  rw [PMF.bind_map]
+  conv_lhs =>
+    arg 1
+    rw [← Probability.PMF.uniformOfFintype_map_equiv e1]
+  rw [PMF.bind_map]
+  conv_lhs =>
+    arg 2
+    ext y1
+    rw [Function.comp_apply, Function.comp_apply,
+      ← Probability.PMF.uniformOfFintype_map_equiv e0, PMF.map_comp]
+  exact PMF.bind_comm _ _ fun y1 y0 =>
+    PMF.pure (Function.update (Function.update H q1 (e1 y1)) q0 (e0 y0))
 
 /-- Under injective `k |-> k smul g`, at most `P` challenge pairs `(s, a)` hit any fixed coordinate
 `(s, <a smul g, _, _>)` in `O.fixed`. -/

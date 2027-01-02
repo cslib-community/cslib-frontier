@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedChouOrlandiOT.Defs
 public import CslibFrontier.Languages.Probabilistic.Oracle.Latch
+import CslibFrontier.Crypto.Models.AIROM.SaltedChouOrlandiOT.Helpers
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
+import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Single-Branch and Two-Branch Resampling Lemmas for Salted Chou-Orlandi OT
@@ -41,15 +43,31 @@ section Resample
 
 variable {Salt G : Type} {mLen : ℕ}
 
-/-- Stage-2 bad-query predicate for the neither-queried branch: triggers when `q1` is queried after
-`q0` was already extracted, or `q0` is queried after `q1` was already extracted. -/
-@[expose] public def coOtStage2Bad [DecidableEq Salt] [DecidableEq G]
-    (q0 q1 : SaltedCoOtDomain Salt G) (extracted : Option Bool)
-    (x : SaltedCoOtDomain Salt G) : Bool :=
-  match extracted with
-  | some false => decide (x = q1)
-  | some true => decide (x = q0)
-  | none => false
+private theorem eval_simulateState_flag_eq_toOuterMeasure {σ : Type}
+    (H : SaltedCoOtDomain Salt G → BitString mLen)
+    (h : SaltedCoOtDomain Salt G →
+      StateT σ (ProbOracleComp (fun _ : SaltedCoOtDomain Salt G => BitString mLen))
+        (BitString mLen))
+    (o : SaltedCoOtDomain Salt G → StateT σ PMF (BitString mLen))
+    (hstep : ∀ x st, ProbComp.eval ((h x st).run fun u => pure (H u)) = o x st)
+    (flagOf : σ → Bool) (s0 : σ)
+    (prog : ProbOracleComp (fun _ : SaltedCoOtDomain Salt G => BitString mLen) Bool) :
+    ProbComp.eval (((ProbOracleComp.simulateState h prog).run s0 >>=
+        fun (_, st) => pure (flagOf st)).run fun x => pure (H x)) true =
+      (ProbOracleComp.runWith o prog s0).toOuterMeasure {x | flagOf x.2 = true} := by
+  have hrun : ProbComp.eval (((ProbOracleComp.simulateState h prog).run s0).run
+        fun x => pure (H x)) = ProbOracleComp.runWith o prog s0 := by
+    rw [run_simulateState, eval_runState]
+    congr 1
+    funext x st
+    exact hstep x st
+  rw [run_bind, ProbComp.eval_bind, hrun, PMF.bind_apply, PMF.toOuterMeasure_apply]
+  refine tsum_congr fun ⟨_, st⟩ => ?_
+  simp only [run_pure, ProbComp.eval_pure, PMF.pure_apply, Set.indicator_apply, Set.mem_ofPred_eq]
+  by_cases hf : flagOf st = true
+  · simp [hf]
+  · have hff : flagOf st = false := Bool.eq_false_iff.mpr hf
+    simp [hff]
 
 private theorem eval_latch_eq_predHitProb [DecidableEq Salt] [DecidableEq G]
     (H : SaltedCoOtDomain Salt G → BitString mLen) (qTarget : SaltedCoOtDomain Salt G)
@@ -61,42 +79,30 @@ private theorem eval_latch_eq_predHitProb [DecidableEq Salt] [DecidableEq G]
         fun x => pure (H x)] =
       predHitProb H (fun x => decide (x = qTarget)) prog := by
   intro latch
-  have hrun : ProbComp.eval (((ProbOracleComp.simulateState latch prog).run false).run
-        fun x => pure (H x)) =
-      ProbOracleComp.runWith
-        (OracleComp.latchHandler (fun x => PMF.pure (H x)) (fun x _ => decide (x = qTarget)))
-        prog false := by
-    rw [run_simulateState, eval_runState]
-    congr 1
-    funext x b
-    simp only [latch, OracleComp.latchHandler_apply, StateT.run, map_eq_pure_bind,
-      run_bind, run_query, run_pure, pure_bind, ProbComp.eval_pure]
-    exact (PMF.pure_bind (H x) fun r => PMF.pure (r, b || decide (x = qTarget))).symm
-  rw [run_bind, ProbComp.eval_bind, hrun, predHitProb]
-  have hmap : ((ProbOracleComp.runWith
-      (OracleComp.latchHandler (fun x => PMF.pure (H x)) (fun x _ => decide (x = qTarget)))
-      prog false).bind fun x => ProbComp.eval ((pure x.2 : ProbOracleComp _ Bool).run
-        fun u => pure (H u))) true =
-      (ProbOracleComp.runWith
-        (OracleComp.latchHandler (fun x => PMF.pure (H x)) (fun x _ => decide (x = qTarget)))
-        prog false).toOuterMeasure {x | x.2 = true} := by
-    rw [PMF.bind_apply, PMF.toOuterMeasure_apply]
-    refine tsum_congr fun ⟨a, b⟩ => ?_
-    simp only [run_pure, ProbComp.eval_pure, PMF.pure_apply, Set.indicator_apply, Set.mem_ofPred_eq]
-    cases b with
-    | false => simp only [Bool.true_eq_false, Bool.false_eq_true, ↓reduceIte, mul_zero]
-    | true => simp only [↓reduceIte, mul_one]
-  rw [hmap]
+  rw [predHitProb]
+  exact congrArg ENNReal.toReal (eval_simulateState_flag_eq_toOuterMeasure H latch _
+    (fun x b => by
+      simp only [latch, OracleComp.latchHandler_apply, map_eq_pure_bind,
+        run_bind, run_query, run_pure, pure_bind, ProbComp.eval_pure]
+      exact (PMF.pure_bind (H x) fun r => PMF.pure (r, b || decide (x = qTarget))).symm)
+    id false prog)
 
-private theorem abs_pmf_bind_sub_le {α : Type} [Finite α] (μ : PMF α) (f g b : α → PMF Bool)
+private theorem abs_pmf_bind_sub_le {α : Type} (μ : PMF α) (f g b : α → PMF Bool)
     (h : ∀ a, |Pr[f a] - Pr[g a]| ≤ Pr[b a]) :
     |Pr[μ.bind f] - Pr[μ.bind g]| ≤ Pr[μ.bind b] := by
-  let _ : Fintype α := Fintype.ofFinite α
-  simp_rw [Probability.PMF.bind_apply_toReal]
-  rw [← Finset.sum_sub_distrib]
-  refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun a _ => ?_)
-  rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-  exact mul_le_mul_of_nonneg_left (h a) ENNReal.toReal_nonneg
+  have hdir (p q : α → PMF Bool) (hpq : ∀ a, Pr[p a] ≤ Pr[q a] + Pr[b a]) :
+      Pr[μ.bind p] ≤ Pr[μ.bind q] + Pr[μ.bind b] := by
+    have henn := Probability.PMF.bind_apply_le_add_on_support μ true fun a _ => by
+      have ha := hpq a
+      rw [← ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)] at ha
+      exact (ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _)
+        (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩)).mp ha
+    have htr := ENNReal.toReal_mono
+      (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩) henn
+    rwa [ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)] at htr
+  exact abs_sub_le_iff.mpr
+    ⟨sub_le_iff_le_add'.mpr (hdir f g fun a => by linarith [(abs_le.mp (h a)).2]),
+     sub_le_iff_le_add'.mpr (hdir g f fun a => by linarith [(abs_le.mp (h a)).1])⟩
 
 /-- Resampling one unfixed coordinate `qFree` not in `O'.fixed` couples querying `qFree` against
 uniform ciphertext replacement within the latch probability of querying `qFree`. -/
@@ -141,41 +147,38 @@ public theorem abs_single_branch_resample_le [Fintype Salt] [DecidableEq Salt] [
     (fun x => decide (x = qFree))
     (fun x hx => Function.update_of_ne (of_decide_eq_false hx) _ H) (cont ct)
 
+private noncomputable def coOtRealHandler [DecidableEq Salt] [DecidableEq G]
+    (q0 q1 : SaltedCoOtDomain Salt G) (pad0 pad1 : BitString mLen)
+    (H : SaltedCoOtDomain Salt G → BitString mLen) :
+    SaltedCoOtDomain Salt G → StateT (Option Bool) PMF (BitString mLen) :=
+  let H' := Function.update (Function.update H q1 pad1) q0 pad0
+  fun x extracted => PMF.pure (H' x, match extracted with
+    | none => if x = q0 then some false else if x = q1 then some true else none
+    | some c => some c)
+
+private noncomputable def coOtSimPMFHandler [DecidableEq Salt] [DecidableEq G]
+    (q0 q1 : SaltedCoOtDomain Salt G) (pad0 pad1 : BitString mLen)
+    (H : SaltedCoOtDomain Salt G → BitString mLen) :
+    SaltedCoOtDomain Salt G → StateT (Option Bool) PMF (BitString mLen) :=
+  fun x extracted => ProbComp.eval
+    ((coOtSimStage2Handler q0 q1 pad0 pad1 x extracted).run fun u => pure (H u))
+
 private theorem two_branch_agree [DecidableEq Salt] [DecidableEq G]
     (q0 q1 : SaltedCoOtDomain Salt G) (hne : q0 ≠ q1)
-    (pad0 pad1 : BitString mLen) (H : SaltedCoOtDomain Salt G → BitString mLen) :
-    let H' := Function.update (Function.update H q1 pad1) q0 pad0
-    let nextSt : Option Bool → SaltedCoOtDomain Salt G → Option Bool := fun extracted x =>
-      match extracted with
-      | none => if x = q0 then some false else if x = q1 then some true else none
-      | some c => some c
-    let oReal : SaltedCoOtDomain Salt G → StateT (Option Bool) PMF (BitString mLen) :=
-      fun x extracted => PMF.pure (H' x, nextSt extracted x)
-    let oSim : SaltedCoOtDomain Salt G → StateT (Option Bool) PMF (BitString mLen) :=
-      fun x extracted => ProbComp.eval
-        ((coOtSimStage2Handler q0 q1 pad0 pad1 x extracted).run fun u => pure (H u))
-    ∀ x s r s', coOtStage2Bad q0 q1 s x = false → oReal x s (r, s') = oSim x s (r, s') := by
-  intro H' nextSt oReal oSim x s r s' hnb
-  suffices hEq : oReal x s = oSim x s by rw [hEq]
+    (pad0 pad1 : BitString mLen) (H : SaltedCoOtDomain Salt G → BitString mLen)
+    (x : SaltedCoOtDomain Salt G) (s : Option Bool) (r : BitString mLen) (s' : Option Bool)
+    (hnb : coOtStage2Bad q0 q1 s x = false) :
+    coOtRealHandler q0 q1 pad0 pad1 H x s (r, s') =
+      coOtSimPMFHandler q0 q1 pad0 pad1 H x s (r, s') := by
+  suffices hEq : coOtRealHandler q0 q1 pad0 pad1 H x s =
+      coOtSimPMFHandler q0 q1 pad0 pad1 H x s by rw [hEq]
   cases s with
   | none =>
-    dsimp only [oReal, oSim, nextSt, coOtSimStage2Handler, H']
-    split_ifs with h0 h1
-    · simp [h0]
-    · simp [h1, hne.symm]
-    · simp [h0, h1]
+    dsimp only [coOtRealHandler, coOtSimPMFHandler, coOtSimStage2Handler]
+    split_ifs <;> simp_all [hne.symm]
   | some c =>
-    cases c with
-    | false =>
-      dsimp only [oReal, oSim, nextSt, coOtSimStage2Handler, H']
-      split_ifs with h0
-      · simp [h0]
-      · simp [h0, of_decide_eq_false hnb]
-    | true =>
-      dsimp only [oReal, oSim, nextSt, coOtSimStage2Handler, H']
-      split_ifs with h1
-      · simp [h1, hne.symm]
-      · simp [of_decide_eq_false hnb, h1]
+    cases c <;> (dsimp only [coOtRealHandler, coOtSimPMFHandler, coOtSimStage2Handler]
+                 split_ifs <;> simp_all [hne.symm, of_decide_eq_false hnb])
 
 private theorem abs_two_branch_pointwise_le [DecidableEq Salt] [DecidableEq G]
     (q0 q1 : SaltedCoOtDomain Salt G) (hne : q0 ≠ q1)
@@ -190,15 +193,8 @@ private theorem abs_two_branch_pointwise_le [DecidableEq Salt] [DecidableEq G]
       Pr[((ProbOracleComp.simulateState hbad prog).run (none, false) >>=
         fun (_, (_, bad)) => pure bad).run fun x => pure (H x)] := by
   intro H' hbad
-  let nextSt : Option Bool → SaltedCoOtDomain Salt G → Option Bool := fun extracted x =>
-    match extracted with
-    | none => if x = q0 then some false else if x = q1 then some true else none
-    | some c => some c
-  let oReal : SaltedCoOtDomain Salt G → StateT (Option Bool) PMF (BitString mLen) :=
-    fun x extracted => PMF.pure (H' x, nextSt extracted x)
-  let oSim : SaltedCoOtDomain Salt G → StateT (Option Bool) PMF (BitString mLen) :=
-    fun x extracted => ProbComp.eval
-      ((coOtSimStage2Handler q0 q1 pad0 pad1 x extracted).run fun u => pure (H u))
+  let oReal := coOtRealHandler q0 q1 pad0 pad1 H
+  let oSim := coOtSimPMFHandler q0 q1 pad0 pad1 H
   let badPred : Option Bool → SaltedCoOtDomain Salt G → BitString mLen → Option Bool → Bool :=
     fun extracted x _ _ => coOtStage2Bad q0 q1 extracted x
   have hiub := identicalUntilBad_withLatch oReal oSim badPred
@@ -210,7 +206,7 @@ private theorem abs_two_branch_pointwise_le [DecidableEq Salt] [DecidableEq G]
     change (ProbOracleComp.runWith _ prog _).map (Prod.fst ∘ Prod.map id Prod.fst) = _
     rw [← PMF.map_comp, runWith_withLatch_map_fst, eval_run, ← OracleComp.evalWith_eq_interpret]
     exact runWith_map_fst_of_reply oReal (fun x => PMF.pure (H' x))
-      (fun x _ => by simp [oReal, PMF.map]) prog none
+      (fun x _ => by simp [oReal, coOtRealHandler, H', PMF.map]) prog none
   have hfstS : ((ProbOracleComp.runWith (OracleComp.withLatch oSim badPred) prog
         (none, false)).bind fun x => PMF.pure x.1) =
       ProbComp.eval (((ProbOracleComp.simulateState (coOtSimStage2Handler q0 q1 pad0 pad1)
@@ -222,44 +218,14 @@ private theorem abs_two_branch_pointwise_le [DecidableEq Salt] [DecidableEq G]
   have hbadEq : (ProbOracleComp.runWith (OracleComp.withLatch oSim badPred) prog
         (none, false)).toOuterMeasure {x | OracleComp.FlagBad x.2} =
       ProbComp.eval (((ProbOracleComp.simulateState hbad prog).run (none, false) >>=
-        fun (_, (_, bad)) => pure bad).run fun x => pure (H x)) true := by
-    have hrunB : ProbComp.eval (((ProbOracleComp.simulateState hbad prog).run (none, false)).run
-          fun x => pure (H x)) =
-        ProbOracleComp.runWith (OracleComp.withLatch oSim badPred) prog (none, false) := by
-      rw [run_simulateState, eval_runState]
-      exact congrArg (fun f => ProbOracleComp.runWith f prog (none, false)) (funext fun x =>
-        funext fun ⟨s, b⟩ => by
-          simp only [hbad, OracleComp.withLatch_apply, StateT.run, map_eq_pure_bind, run_bind,
-            run_pure, ProbComp.eval_bind, ProbComp.eval_pure, oSim, badPred]
-          rfl)
-    rw [run_bind, ProbComp.eval_bind, hrunB, PMF.toOuterMeasure_apply, PMF.bind_apply]
-    exact tsum_congr fun ⟨_, ⟨_, b⟩⟩ => by cases b with
-      | false => simp [OracleComp.FlagBad] | true => simp [OracleComp.FlagBad]
+        fun (_, (_, bad)) => pure bad).run fun x => pure (H x)) true :=
+    (eval_simulateState_flag_eq_toOuterMeasure H hbad (OracleComp.withLatch oSim badPred)
+      (fun x ⟨s, b⟩ => by
+        simp only [hbad, OracleComp.withLatch_apply, map_eq_pure_bind, run_bind,
+          run_pure, ProbComp.eval_bind, ProbComp.eval_pure, oSim, coOtSimPMFHandler, badPred]
+        rfl)
+      Prod.snd (none, false) prog).symm
   rwa [hfstR, hfstS, hiub.bad_eq prog (none, false), hbadEq] at hdiff
-
-private theorem toPMF_double_resample [Fintype Salt] [DecidableEq Salt] [Fintype G]
-    [DecidableEq G] {P' : ℕ}
-    (O' : BitFixingOracle (SaltedCoOtDomain Salt G) (BitString mLen) P')
-    {q0 q1 : SaltedCoOtDomain Salt G} (hq0 : q0 ∉ O'.fixed) (hq1 : q1 ∉ O'.fixed)
-    (m0 m1 : BitString mLen) :
-    O'.toPMF = PMF.bind O'.toPMF fun H =>
-      (PMF.uniformOfFintype (BitString mLen)).bind fun ct0 =>
-        (PMF.uniformOfFintype (BitString mLen)).map fun ct1 =>
-          Function.update (Function.update H q1 (ct1 + m1)) q0 (ct0 + m0) := by
-  conv_lhs => rw [← O'.toPMF_bind_update_uniform hq0, ← O'.toPMF_bind_update_uniform hq1]
-  rw [PMF.bind_bind]
-  refine congrArg (PMF.bind O'.toPMF) (funext fun H => ?_)
-  rw [PMF.bind_map]
-  conv_lhs => arg 1
-              rw [← Probability.PMF.uniformOfFintype_map_equiv (Equiv.addRight m1)]
-  rw [PMF.bind_map]
-  conv_lhs =>
-    arg 2
-    ext ct1
-    rw [Function.comp_apply, Function.comp_apply, Equiv.coe_addRight,
-      ← Probability.PMF.uniformOfFintype_map_equiv (Equiv.addRight m0), PMF.map_comp]
-  exact PMF.bind_comm _ _ fun ct1 ct0 =>
-    PMF.pure (Function.update (Function.update H q1 (ct1 + m1)) q0 (ct0 + m0))
 
 /-- Resampling two distinct unfixed coordinates `q0, q1` not in `O'.fixed` couples querying both
 keys against uniform ciphertexts with `coOtSimStage2Handler`, bounded by the `withLatch` both-key
@@ -294,15 +260,11 @@ public theorem abs_two_branch_resample_le [Fintype Salt] [DecidableEq Salt] [Fin
           ProbComp.eval ((cont ⟨ct0, ct1⟩).run fun x =>
             pure (Function.update (Function.update H q1 (ct1 + m1)) q0 (ct0 + m0) x)) := by
     rw [evalAgainstOracle]
-    conv_lhs => rw [toPMF_double_resample O' hq0 hq1 m0 m1]
-    rw [PMF.bind_bind]
-    refine congrArg (PMF.bind O'.toPMF) (funext fun H => ?_)
-    rw [PMF.bind_bind]
-    refine congrArg ((PMF.uniformOfFintype (BitString mLen)).bind ·) (funext fun ct0 => ?_)
-    rw [PMF.bind_map]
-    refine congrArg ((PMF.uniformOfFintype (BitString mLen)).bind ·) (funext fun ct1 => ?_)
-    simp only [Function.comp_apply, run_bind, run_query, pure_bind, Function.update_self,
-      Function.update_of_ne hne.symm, add_comm m0, add_comm m1, BitString.add_cancel_right]
+    conv_lhs =>
+      rw [bitFixingOracle_toPMF_double_resample O' hq0 hq1 (Equiv.addRight m0) (Equiv.addRight m1)]
+    simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def, Equiv.coe_addRight,
+      run_bind, run_query, pure_bind, Function.update_self, Function.update_of_ne hne.symm,
+      add_comm m0, add_comm m1, BitString.add_cancel_right]
   rw [hreal]
   simp only [evalAgainstOracle, run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
   refine abs_pmf_bind_sub_le O'.toPMF _ _ _ fun H =>

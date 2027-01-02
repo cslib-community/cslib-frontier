@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedChouOrlandiOT.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedChouOrlandiOT.SimulatorExtractDefs
 import CslibFrontier.Crypto.Models.AIROM.SaltedChouOrlandiOT.Helpers
+import CslibFrontier.Crypto.Models.AIROM.SaltedChouOrlandiOT.SimulatorCoupling
 import CslibFrontier.Crypto.Models.AIROM.SaltedChouOrlandiOT.SimulatorExtract
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity

@@ -196,6 +196,20 @@ private example :
   intro y
   exact ⟨y, by simp [smul_eq_mul]⟩
 
+/-- Winning witness confirming `saltedCoOtReceiverGame` is satisfiable (`succProbability = 1`). -/
+private example :
+    let A : SaltedCoOtReceiverAdversary (BitString 4) (ZMod 17) (ZMod 17) 8 4 :=
+      { preprocess := fun _ _ => false
+        online := fun _ _ => pure (Sum.inr true) }
+    Game.succProbability (saltedCoOtReceiverGame 17 (1 : ZMod 17) false A) = 1 := by
+  intro A
+  have hg : saltedCoOtReceiverGame 17 (1 : ZMod 17) false A = PMF.pure true := by
+    unfold saltedCoOtReceiverGame airomGame saltedCoOtReceiverExp A
+    simp only [run_bind, run_sample, run_pure, pure_bind, ProbComp.eval_bind,
+      ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_const]
+  rw [hg]
+  simp [Game.succProbability]
+
 end ReceiverPrivacy
 
 end Cslib.Crypto.AIROM.SaltedChouOrlandiOT

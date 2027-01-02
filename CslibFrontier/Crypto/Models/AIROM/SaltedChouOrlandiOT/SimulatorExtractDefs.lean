@@ -38,7 +38,7 @@ open scoped Probability
 
 section ExtractorDefs
 
-variable {Salt G State : Type} {q mLen T : ℕ}
+variable {Salt G State : Type} {mLen T : ℕ}
 
 /-- Extract the DH element from a domain query without chained projections. -/
 @[expose] public def coOtDomDhElem (x : SaltedCoOtDomain Salt G) : G :=
@@ -77,8 +77,9 @@ public structure CoOtInterceptState (Salt G : Type) where
   second : Option (SaltedCoOtDomain Salt G)
 
 /-- Stage-2 adaptive interception handler: intercepts the `i`-th query with `pad` (consistently
-replaying `pad` on repeats of that query without querying the oracle) and records the `j`-th
-distinct query in `second`. Makes at most `1` outer oracle query per call. -/
+replaying `pad` on repeats of that query without querying the oracle) and records the query at step
+index `j` (if distinct from the intercepted query `qF`) in `second`. Makes at most `1` outer oracle
+query per call. -/
 @[expose] public noncomputable def coOtInterceptHandler [DecidableEq Salt] [DecidableEq G]
     (i j : ℕ) (pad : BitString mLen) :
     SaltedCoOtDomain Salt G →
@@ -261,6 +262,49 @@ section Identities
 
 variable {Salt G : Type} {mLen : ℕ}
 
+private theorem run_simulateState_map_trace {α σ : Type}
+    (H : SaltedCoOtDomain Salt G → BitString mLen)
+    (h : SaltedCoOtDomain Salt G →
+      StateT σ (ProbOracleComp (fun _ : SaltedCoOtDomain Salt G => BitString mLen))
+        (BitString mLen))
+    (proj : List (SaltedCoOtDomain Salt G) → σ)
+    (hstep : ∀ x log,
+      (h x (proj log)).run (fun u => pure (H u)) = pure (H x, proj (x :: log)))
+    (p : ProbOracleComp (fun _ : SaltedCoOtDomain Salt G => BitString mLen) α)
+    (log : List (SaltedCoOtDomain Salt G)) :
+    ((ProbOracleComp.simulateState h p).run (proj log)).run (fun x => pure (H x)) =
+      (fun (a, l) => (a, proj l)) <$>
+        ((ProbOracleComp.simulateState coOtTrace p).run log).run (fun x => pure (H x)) := by
+  induction p using OracleComp.induction generalizing log with
+  | pure a =>
+    simp only [simulateState_pure, StateT.run_pure, run_pure, map_pure]
+  | query_bind qx cont ih =>
+    cases qx with
+    | inl m =>
+      change ((ProbOracleComp.simulateState h
+          (ProbOracleComp.sample (ProbComp.unifFin m) >>= cont)).run _).run _ =
+        (fun (a, l) => (a, proj l)) <$>
+          ((ProbOracleComp.simulateState coOtTrace
+            (ProbOracleComp.sample (ProbComp.unifFin m) >>= cont)).run log).run _
+      simp only [simulateState_bind, simulateState_sample, StateT.run_bind, StateT.run_lift,
+        run_bind, run_sample, bind_assoc, pure_bind]
+      exact congrArg (ProbComp.unifFin m >>= ·) (funext fun a => ih a log)
+    | inr x =>
+      change ((ProbOracleComp.simulateState h
+          (ProbOracleComp.query (spec := fun _ : SaltedCoOtDomain Salt G => BitString mLen) x >>=
+            cont)).run _).run _ =
+        (fun (a, l) => (a, proj l)) <$>
+          ((ProbOracleComp.simulateState coOtTrace
+            (ProbOracleComp.query (spec := fun _ : SaltedCoOtDomain Salt G => BitString mLen) x >>=
+              cont)).run log).run _
+      rw [simulateState_bind, simulateState_query, StateT.run_bind,
+        simulateState_bind, simulateState_query, StateT.run_bind, run_bind, run_bind]
+      dsimp only [StateT.run]
+      rw [hstep]
+      simp only [coOtTrace, OracleComp.traceHandler_apply, map_eq_pure_bind,
+        run_bind, run_query, run_pure, pure_bind, List.singleton_append]
+      simpa only [StateT.run, coOtTrace, map_eq_pure_bind] using ih (H x) (x :: log)
+
 /-- Running `coOtKeyLog` against deterministic oracle `H` maps each entry of `coOtTrace` to
 `(x, H x)`. -/
 public theorem run_coOtKeyLog_eq_map_trace {α : Type}
@@ -270,35 +314,10 @@ public theorem run_coOtKeyLog_eq_map_trace {α : Type}
     ((ProbOracleComp.simulateState coOtKeyLog p).run (log.map fun x => (x, H x))).run
         (fun x => pure (H x)) =
       (fun (a, l) => (a, l.map fun x => (x, H x))) <$>
-        ((ProbOracleComp.simulateState coOtTrace p).run log).run (fun x => pure (H x)) := by
-  induction p using OracleComp.induction generalizing log with
-  | pure a =>
-    simp only [simulateState_pure, StateT.run_pure, run_pure, map_pure]
-  | query_bind qx cont ih =>
-    cases qx with
-    | inl m =>
-      change ((ProbOracleComp.simulateState coOtKeyLog
-          (ProbOracleComp.sample (ProbComp.unifFin m) >>= cont)).run _).run _ =
-        (fun (a, l) => (a, l.map fun x => (x, H x))) <$>
-          ((ProbOracleComp.simulateState coOtTrace
-            (ProbOracleComp.sample (ProbComp.unifFin m) >>= cont)).run log).run _
-      simp only [simulateState_bind, simulateState_sample, StateT.run_bind, StateT.run_lift,
-        run_bind, run_sample, bind_assoc, pure_bind]
-      exact congrArg (ProbComp.unifFin m >>= ·) (funext fun a => ih a log)
-    | inr x =>
-      change ((ProbOracleComp.simulateState coOtKeyLog
-          (ProbOracleComp.query (spec := fun _ : SaltedCoOtDomain Salt G => BitString mLen) x >>=
-            cont)).run _).run _ =
-        (fun (a, l) => (a, l.map fun x => (x, H x))) <$>
-          ((ProbOracleComp.simulateState coOtTrace
-            (ProbOracleComp.query (spec := fun _ : SaltedCoOtDomain Salt G => BitString mLen) x >>=
-              cont)).run log).run _
-      rw [simulateState_bind, simulateState_query, StateT.run_bind,
-        simulateState_bind, simulateState_query, StateT.run_bind, run_bind, run_bind]
-      simp only [coOtKeyLog, coOtTrace, StateT.run, OracleComp.traceHandler_apply,
-        map_eq_pure_bind, run_bind, run_query, run_pure, pure_bind, List.singleton_append]
-      simpa only [StateT.run, coOtKeyLog, coOtTrace, map_eq_pure_bind, List.map_cons] using
-        ih (H x) (x :: log)
+        ((ProbOracleComp.simulateState coOtTrace p).run log).run (fun x => pure (H x)) :=
+  run_simulateState_map_trace H coOtKeyLog (List.map fun x => (x, H x)) (fun x log => by
+    simp only [coOtKeyLog, OracleComp.traceHandler_apply, map_eq_pure_bind, run_bind, run_query,
+      run_pure, pure_bind, List.singleton_append, List.map_cons]) p log
 
 /-- Running a single-point `latchHandler` against deterministic oracle `H` projects `coOtTrace`
 via `decide (q0 in log)`. -/
@@ -312,43 +331,16 @@ public theorem run_latch_eq_map_trace [DecidableEq Salt] [DecidableEq G] {α : T
         (fun x _ => decide (x = q0)))
       p).run (decide (q0 ∈ log))).run (fun x => pure (H x)) =
       (fun (a, l) => (a, decide (q0 ∈ l))) <$>
-        ((ProbOracleComp.simulateState coOtTrace p).run log).run (fun x => pure (H x)) := by
-  induction p using OracleComp.induction generalizing log with
-  | pure a =>
-    simp only [simulateState_pure, StateT.run_pure, run_pure, map_pure]
-  | query_bind qx cont ih =>
-    cases qx with
-    | inl m =>
-      change ((ProbOracleComp.simulateState _
-          (ProbOracleComp.sample (ProbComp.unifFin m) >>= cont)).run _).run _ =
-        (fun (a, l) => (a, decide (q0 ∈ l))) <$>
-          ((ProbOracleComp.simulateState coOtTrace
-            (ProbOracleComp.sample (ProbComp.unifFin m) >>= cont)).run log).run _
-      simp only [simulateState_bind, simulateState_sample, StateT.run_bind, StateT.run_lift,
-        run_bind, run_sample, bind_assoc, pure_bind]
-      exact congrArg (ProbComp.unifFin m >>= ·) (funext fun a => ih a log)
-    | inr x =>
-      change ((ProbOracleComp.simulateState _
-          (ProbOracleComp.query (spec := fun _ : SaltedCoOtDomain Salt G => BitString mLen) x >>=
-            cont)).run _).run _ =
-        (fun (a, l) => (a, decide (q0 ∈ l))) <$>
-          ((ProbOracleComp.simulateState coOtTrace
-            (ProbOracleComp.query (spec := fun _ : SaltedCoOtDomain Salt G => BitString mLen) x >>=
-              cont)).run log).run _
-      rw [simulateState_bind, simulateState_query, StateT.run_bind,
-        simulateState_bind, simulateState_query, StateT.run_bind, run_bind, run_bind]
-      simp only [OracleComp.latchHandler_apply, coOtTrace, StateT.run,
-        OracleComp.traceHandler_apply, map_eq_pure_bind, run_bind, run_query, run_pure, pure_bind,
-        List.singleton_append]
-      have hmem : (decide (q0 ∈ log) || decide (x = q0)) = decide (q0 ∈ x :: log) := by
-        by_cases h1 : q0 ∈ log
-        · simp [h1]
-        · by_cases h2 : x = q0
-          · simp [h1, h2]
-          · have h2' : q0 ≠ x := Ne.symm h2
-            simp [h1, h2, h2']
-      rw [hmem]
-      simpa only [StateT.run, coOtTrace, map_eq_pure_bind] using ih (H x) (x :: log)
+        ((ProbOracleComp.simulateState coOtTrace p).run log).run (fun x => pure (H x)) :=
+  run_simulateState_map_trace H _ (fun l => decide (q0 ∈ l)) (fun x log => by
+    have hmem : (decide (q0 ∈ log) || decide (x = q0)) = decide (q0 ∈ x :: log) := by
+      by_cases h1 : q0 ∈ log
+      · simp [h1]
+      · by_cases h2 : x = q0
+        · simp [h1, h2]
+        · simp [h1, h2, Ne.symm h2]
+    simp only [OracleComp.latchHandler_apply, map_eq_pure_bind, run_bind, run_query, run_pure,
+      pure_bind, hmem]) p log
 
 /-- Once `coOtInterceptHandler` has recorded `(some qF, some qS)` and `step > j`, both recorded
 queries are preserved on every execution path. -/
