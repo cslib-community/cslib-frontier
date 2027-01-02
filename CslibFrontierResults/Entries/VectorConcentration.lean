@@ -29,5 +29,5 @@ register_result "subgaussian-vector-norm" where
   reviewNote := "Independent AI agent codex-pw-source2 rechecked commit \
     b6057ac2748a743420db6f7236e954d69e0ac781 \
     (https://github.com/cslib-community/cslib-frontier/pull/26396#independent-source-check)."
-  scope := "Finite Euclidean dimension and positive semidefinite proxy, including singular \
-    matrices."
+  scope := "Finite Euclidean dimension. General directional moment bound. Gaussian \
+    covariance is positive semidefinite, possibly singular."
