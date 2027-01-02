@@ -27,8 +27,6 @@ of the whole experiment.
 
 * `Cslib.Crypto.AIROM.advantage_airomGame_le_of_advice_eq_zero`: with no advice, a `BF-ROM`
   reduction to a hitting experiment transfers to the `AI-ROM` without any presampling loss.
-* `Cslib.Crypto.AIROM.exp_log_two_le_two`: turns the regime `(S + slack) * T_exp <= P` into `1 <= P`
-  and bounds the presampling penalty factor `exp (log 2 * (S + slack) * T_exp / P)` by `2`.
 * `Cslib.Crypto.AIROM.negligible_of_airom_poly`: concrete `AI-ROM` bounds along `P_d` give a
   negligible advantage whenever `T_exp` is polynomially bounded and `S n / denom n` is negligible.
 * `Cslib.Crypto.AIROM.negligible_of_airom_inv_bound`: optimized salt-collision `AI-ROM` bounds with
@@ -63,20 +61,6 @@ public theorem advantage_airomGame_le_of_advice_eq_zero {D M γ α : Type} [Fint
     ← airomGame_zero_advice_eq_bfromGame (P := 0) hit A v₀ (fun _ => false)] at hb
   rw [← airomGame_zero_advice_eq_bfromGame (P := P) hit A v₀ (fun _ => false)] at hh
   exact hb.trans (mul_le_mul_of_nonneg_left (NNReal.coe_le_coe.mpr hh) c.coe_nonneg)
-
-/-- For positive `slack` and `T_exp`, the regime `(S + slack) * T_exp <= P` forces `1 <= P` and
-bounds the `AI-ROM` presampling penalty factor `exp (log 2 * (S + slack) * T_exp / P)` by `2`. -/
-public theorem exp_log_two_le_two {S T_exp P : ℕ} {slack : ℝ} (hslack : 0 < slack)
-    (hT : 0 < T_exp) (hregime : ((S : ℝ) + slack) * (T_exp : ℝ) ≤ (P : ℝ)) :
-    1 ≤ P ∧ Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ)) ≤ 2 := by
-  have hT_pos : (0 : ℝ) < (T_exp : ℝ) := by exact_mod_cast hT
-  have hP_pos : (0 : ℝ) < (P : ℝ) := lt_of_lt_of_le (mul_pos (by positivity) hT_pos) hregime
-  have hP : 1 ≤ P := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hP_pos
-  have hlog : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-  refine ⟨hP, ?_⟩
-  calc Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ))
-      ≤ Real.exp (Real.log 2) := Real.exp_le_exp.mpr ((div_le_iff₀ hP_pos).mpr (by nlinarith))
-    _ = 2 := Real.exp_log two_pos
 
 /-- **Asymptotic `AI-ROM` lift along the polynomial-factor budget family.** If for every `d` the
 advantage satisfies the concrete `AI-ROM` bound with `P_d(n)` presampled points, slack `n + 1`, and

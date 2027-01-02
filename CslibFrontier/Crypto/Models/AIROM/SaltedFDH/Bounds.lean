@@ -8,12 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Defs
-import CslibFrontier.Crypto.Models.AIROM.PolyLift
 import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Reduction
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
+import CslibFrontier.Crypto.Models.AIROM.PolyLift
 
 /-!
 # Concrete and Asymptotic `AI-ROM` Presampling Reduction Steps for Salted FDH
@@ -63,8 +63,15 @@ variable {PK Salt M X State : Type}
 `1 <= P` and `exp (log 2 * (S + slack) * T_exp / P) <= 2`. -/
 public theorem exp_log_two_le_two {S T_exp P : ℕ} {slack : ℝ} (hslack : 0 < slack)
     (hT : 0 < T_exp) (hregime : ((S : ℝ) + slack) * (T_exp : ℝ) ≤ (P : ℝ)) :
-    1 ≤ P ∧ Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ)) ≤ 2 :=
-  Cslib.Crypto.AIROM.exp_log_two_le_two hslack hT hregime
+    1 ≤ P ∧ Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ)) ≤ 2 := by
+  have hT_pos : (0 : ℝ) < (T_exp : ℝ) := by exact_mod_cast hT
+  have hP_pos : (0 : ℝ) < (P : ℝ) := lt_of_lt_of_le (mul_pos (by positivity) hT_pos) hregime
+  have hP : 1 ≤ P := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hP_pos
+  have hlog : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
+  refine ⟨hP, ?_⟩
+  calc Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ))
+      ≤ Real.exp (Real.log 2) := Real.exp_le_exp.mpr ((div_le_iff₀ hP_pos).mpr (by nlinarith))
+    _ = 2 := Real.exp_log two_pos
 
 /-- Reduction step (not a standalone security theorem): after `bfrom_saltedFdh_le`, lifts the
 `(P, T)`-`BF-ROM` Bellare-Rogaway reduction through bit-fixing presampling assuming `hInv` directly

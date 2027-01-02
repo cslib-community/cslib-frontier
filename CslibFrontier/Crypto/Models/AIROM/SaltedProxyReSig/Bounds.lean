@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedProxyReSig.ProxyUnforge
 import CslibFrontier.Crypto.Models.AIROM.PolyLift
 import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Bounds
 import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Reduction
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice -- shake: keep
 import CslibFrontier.Foundations.Data.BitString.Basic -- shake: keep
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
