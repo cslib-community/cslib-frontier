@@ -360,6 +360,119 @@ the first message with b and the next one with z and z XOR b. Either second mask
 alone is fresh. Seeing both replies gives their parity b and hence the first
 message. The client proves the two privacy judgements with `private_iff_count`.
 
+### Reuse a simulator across UC protocols
+
+Suppose you have proved a protocol secure for every setting of a parameter.
+Could those proofs have given the simulator the parameter for free?
+
+[UniformEmulates](../../CslibFrontier/Crypto/Protocols/UC/Uniform.lean)
+takes a real and an ideal protocol indexed by the same type W. A selection
+`w : ℕ → W` fixes the member at each security parameter k. The choice `w k`
+persists throughout one execution. It can affect the caller and the subroutine.
+There is no selection port. The simulator can still learn through its usual
+interface. For each allowed adversary choose a simulator **before** quantifying
+over selections. Distinguish these two goals.
+
+| Goal | When the simulator is chosen |
+| --- | --- |
+| Every selected protocol emulates the selected ideal | After the selection |
+| The family satisfies `UniformEmulates` | Before the selection |
+
+Take W to be `Unit`. The equivalences `uniformEmulates_const` and
+[`uniformEmulatesOn_const`](../../CslibFrontier/Crypto/Protocols/UC/UniformComputational.lean)
+recover Frontier's `UC.Emulates` and `Computational.EmulatesOn` exactly. The first
+bounds calls and leaves local computation unrestricted. The second keeps the
+same strict-PPT profiles, tester restrictions and auxiliary-input samplers.
+Check honest efficiency separately for `Computational.Realizes`. See the
+[UC audit](uc-tcb-audit.md) for the differences from
+[Canetti, Definition 9](https://par.nsf.gov/servlets/purl/10256860).
+Both results use Frontier's static corruption and typed ports. A hidden index
+can select arbitrary code at each k. The theorem gives no efficiency certificate
+for the selected family. For an external service shared with other protocols
+see [Canetti, Dodis, Pass and Walfish](https://cs.nyu.edu/~dodis/ps/uc-global.pdf)
+on global setup. The index carries no shared mutable state.
+
+For a **fixed** ideal F, use `uniformEmulates_iff_anchor`.
+
+1. Pick one member and prove its ordinary UC emulation of F.
+2. Compare each real member with that reference using the forwarding adversary
+   on both sides. One negligible error per environment budget must work across
+   all members. This comparison no longer involves F or a simulator.
+
+Both steps are necessary. An alternative is `uniformEmulates_iff_reference`.
+Jointly simulate each selection with a reference selection. Each pair may have
+its own simulator and polynomial bound. Any two valid simulators for the
+reference give indistinguishable results there, so one of them works throughout.
+This is the same [difunctional relation](../../CslibFrontier/Crypto/Protocols/Simulation.lean)
+argument as `Disclosure.serves_iff_reference`. For the classical rectangle law
+see [Backhouse and Oliveira, equation 24](https://people.cs.nott.ac.uk/psarb2/MPC/OnDifunctions.pdf#page=7).
+The computational version `uniformEmulatesOn_iff_anchor` compares real executions
+for each eligible adversary and admitted test, retaining the original samplers.
+It does not assume a computational dummy-adversary theorem.
+
+To replace a subroutine, use `UniformEmulates.compose` with a common polynomial
+call bound on the callers. In the [AND example](../../CslibFrontierTests/Crypto/Protocols/Disclosure.lean),
+compose a family realizing bit oblivious transfer (OT) with `ReceiverAnd.inOT`.
+Apply `UniformEmulates.trans` with the existing
+[`realizes_receiverAnd`](../../CslibFrontier/Crypto/Protocols/UC/Constructions/ReceiverAnd.lean)
+lifted by `uniformEmulates_const`. The outer simulator works for all choices
+of OT implementation. A family proof for the OT implementations is a premise.
+For strict-PPT profiles, `UniformEmulatesOn.oneChild` still requires the
+simulator eligibility and test admission proofs of the one-child rule.
+
+### Test the quantifiers on one network bit
+
+The [flag service](../../CslibFrontier/Crypto/Protocols/UC/UniformExamples.lean)
+returns a bit on every network request and stays silent on the party port.
+Against a fixed ideal flag, any one sequence of bits can be replayed perfectly
+by a simulator that knows the sequence. In contrast, a single simulator for
+the two constant sequences would force a one-query reader to see the same bit
+in both worlds.
+
+* **Infinite families.** Member i raises its flag only at k = i. Every finite
+  subfamily shares a simulator. Selecting i = k defeats any bound uniform in i.
+  `pulse_iff` gives the exact boundedness criterion. This explains the use of
+  arbitrary selections in `execClose_along_iff`. Picking a near-worst member at
+  each k turns bounds for all selections into one uniform bound.
+* **Least disclosure.** A label can select an entire simulator before execution,
+  including its call bound. This is a mathematical choice with no algorithmic
+  cost claim. If every selection can emulate a fixed ideal, a label suffices
+  exactly when the real dummy executions within each label are indistinguishable.
+  For the flag it is enough and necessary to know the sequence up to finitely
+  many positions. This statement concerns an advance label on the entire
+  selection, distinct from the online releases in `Disclosure.seq`.
+* **Varying ideals.** Consider (real, ideal) flag pairs (0,0), (1,1), (1,0).
+  One label reveals the real bit. Another just says whether the bits match,
+  allowing forwarding on a match and replay of 1 otherwise. A label coarser
+  than both must identify all three. The same ideal 0 would then need to
+  simulate both real bits. `no_least_release` proves the obstruction for
+  arbitrary sequence pairs by using these constants.
+
+### Turn a finite privacy check into a UC theorem
+
+The [fresh service](../../CslibFrontier/Crypto/Protocols/Disclosure/UC.lean)
+takes a whole plan and returns a transcript in one activation. Requests
+may depend on earlier replies. Every request draws fresh coins. Equality of
+one-request laws implies equality of all these executions by a state kernel.
+Conversely, a test for any one transcript at the honest port detects a fixed
+difference forever, regardless of the simulator.
+
+For a nonempty family of samplable sources, `serves_iff_uniformEmulates`
+therefore characterizes `Serves` by emulation of one such sampler whose
+reply law matches a single legal strategy on every plan. A real sampler
+for any one source can implement the common law. The ideal sampler sees
+the plan. Its **law** has to match the online strategy. The implementation
+does not acquire the strategy's information restrictions.
+
+For one sampler, rewrite ordinary realization of some such ideal by
+`← private_iff_realizes`, then use `private_iff_count`. The
+[checked example](../../CslibFrontierTests/Crypto/Protocols/Disclosure.lean)
+reduces the criterion for **every** wiring from two uniform bits to
+`factorCount wire ≤ 4`. Parity gives 4 and projection gives 8. The conclusion
+allows arbitrary bounded UC interaction between requests. Interruptions inside
+a plan, reused coins across requests and the delivery of a particular intended
+functionality require separate proofs.
+
 ### Eliminate a suffix from the proof
 
 For a suffix Q, prove perfect privacy at a reference source ρ. Then construct a

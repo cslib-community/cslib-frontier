@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.Disclosure.Cost
+public import CslibFrontier.Crypto.Protocols.Simulation
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Filter
@@ -131,7 +132,18 @@ seeing public history j and reply w. Ignore histories of probability zero. -/
 /-- One perfect strategy for a whole family of source laws. The strategy is
 chosen before both the source and the client plan. -/
 @[expose] def Serves (P : Disclosure X R V H) (laws : Set (PMF R)) : Prop :=
-  ∃ s : P.Strategy, ∀ p ∈ laws, ∀ x, p.map (P.view x) = P.ideal s x
+  Simulation.Uniform fun (p : laws) (s : P.Strategy) =>
+    ∀ x, p.val.map (P.view x) = P.ideal s x
+
+/-- When a simulator works for two source laws, the real views under those
+laws agree on every plan. No trace-completeness assumption is needed. -/
+theorem serves_iff_reference {laws : Set (PMF R)} (p : laws) :
+    P.Serves laws ↔ ∀ q : laws, ∃ s : P.Strategy,
+      (∀ x, p.val.map (P.view x) = P.ideal s x) ∧
+      ∀ x, q.val.map (P.view x) = P.ideal s x :=
+  Simulation.Difunctional.uniform_iff
+    (works := fun (q : laws) (s : P.Strategy) => ∀ x, q.val.map (P.view x) = P.ideal s x)
+    (fun ⦃_ _ _ _⦄ hs hy ht x => (hy x).trans ((hs x).symm.trans (ht x))) p
 
 /-- A common simulator for every pair already supplies a common simulator for
 the entire family. Empty families are allowed because trace completeness
@@ -140,14 +152,15 @@ theorem serves_iff [TraceComplete P] {laws : Set (PMF R)} :
     P.Serves laws ↔ ∀ p ∈ laws, ∀ q ∈ laws, P.Compatible p q := by
   constructor
   · rintro ⟨s, hs⟩ p hp q hq
-    exact compatible_iff_common.mpr ⟨s, fun x => ⟨hs p hp x, hs q hq x⟩⟩
+    exact compatible_iff_common.mpr ⟨s, fun x => ⟨hs ⟨p, hp⟩ x, hs ⟨q, hq⟩ x⟩⟩
   · intro h
     rcases laws.eq_empty_or_nonempty with rfl | ⟨p, hp⟩
     · obtain ⟨s, _⟩ := TraceComplete.cover (P := P) (fun _ _ => 0)
-      exact ⟨s, fun q hq => (Set.notMem_empty q hq).elim⟩
-    obtain ⟨s, hs⟩ := compatible_iff_common.mp (h p hp p hp)
-    refine ⟨s, fun q hq x => ?_⟩
-    exact (PMF.ext fun v => compatible_iff.mp (h q hq p hp) x x v rfl).trans (hs x).1
+      exact ⟨s, fun q => (Set.notMem_empty q.val q.property).elim⟩
+    apply (serves_iff_reference ⟨p, hp⟩).mpr
+    rintro ⟨q, hq⟩
+    obtain ⟨s, hs⟩ := compatible_iff_common.mp (h p hp q hq)
+    exact ⟨s, fun x => (hs x).1, fun x => (hs x).2⟩
 
 private theorem scale_eq {π : PMF (T × R)} {p : PMF R} {A : Set T} {c : ℝ≥0∞}
     (h : ∀ B : Set R, π.toOuterMeasure (A ×ˢ B) = c * p.toOuterMeasure B) :
@@ -175,7 +188,7 @@ private theorem private_seq_of_serves {π : PMF (T × R)}
   simp only [seq, bind_map_prodMk_apply, he, ← e]
   by_cases hc : c = 0
   · simp [hc]
-  · have et := h (Q.release y w) w p ⟨y, rfl, c, hc, he⟩ (g w)
+  · have et := h (Q.release y w) w ⟨p, y, rfl, c, hc, he⟩ (g w)
     rw [← map_apply_eq_toOuterMeasure, et]
 
 /-- At perfect privacy an arbitrary prefix exports exactly a family of remaining
@@ -193,7 +206,7 @@ theorem private_seq_zero_iff [Nonempty X] {π : PMF (T × R)} :
   refine ⟨⟨s.1, fun y => by rw [fst, ENNReal.coe_zero, closeTo_zero_iff]⟩, ?_⟩
   rintro j w
   refine ⟨s.2 j w, ?_⟩
-  rintro p ⟨y, rfl, c, hc, he⟩ x
+  rintro ⟨p, y, rfl, c, hc, he⟩ x
   have e : c = Q.ideal s.1 y w := by
     rw [scale_eq he, ← map_apply_eq_toOuterMeasure, fst]
   ext v

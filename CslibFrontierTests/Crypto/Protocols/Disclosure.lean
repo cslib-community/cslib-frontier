@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.Disclosure.Choice
+public import CslibFrontier.Crypto.Protocols.Disclosure.UC
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd
 meta import CslibFrontier.Crypto.Protocols.Disclosure.Choice
 
 /-!
@@ -18,6 +20,10 @@ A uniform pair of bits supplies both masks. The client sees a bit, publicly
 chooses a mask and privately chooses a message bit. Disclosing parity preserves
 perfect privacy. Revealing the first mask instead preserves both marginal source
 laws but changes the optimal multiplicative factor from one to two.
+
+We translate the count into a UC realization criterion for all wirings.
+The last example checks the manual's UC family composition rule against
+the existing proof of receiver-output AND from bit oblivious transfer.
 -/
 
 public section
@@ -119,5 +125,29 @@ example : ¬ both.Refines chooseBit := by
     rw [private_iff_count]
     decide +kernel
   exact fun h => no (h.private_after yes)
+
+open Cslib Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.ReceiverAnd
+
+-- Decide the existence of a legal ideal reply law for repeated adaptive
+-- requests. One request takes a whole plan and returns both replies.
+example (wire : Bool × Bool → Bool × Bool × Bool) :
+    let P := showBit.seq chooseBit
+    let draw := wire <$> ProbComp.uniform (Bool × Bool)
+    (∃ (s : P.Strategy) (g : Unit × (Bool → Bool × Bool) → ProbComp (Bool × Bool)),
+      (∀ x, (g x).eval = P.ideal s x) ∧
+        Realizes (fresh (fun x => P.view x <$> draw)).toProtocol (fresh g)) ↔
+      P.factorCount wire ≤ 4 := by
+  dsimp only
+  rw [← private_iff_realizes, ProbComp.eval_map, ProbComp.eval_uniform, private_iff_count]
+  rfl
+
+-- Keep the same simulator across a family of OT implementations even after
+-- plugging them into the existing receiver-output AND protocol.
+example {W NQ NR : Type} [Nonempty W]
+    {π : W → Protocol 2 (OTInput Bool) (OTOutput Bool) NQ NR}
+    (hπ : UniformEmulates π (fun _ => (fot Bool).toProtocol)) :
+    UniformEmulates (fun i => compose inOT (π i)) (fun _ => functionality.toProtocol) :=
+  (hπ.compose (fun _ => inOT) (fun _ => inOT_polyBounded)).trans
+    ((uniformEmulates_const _ _).mpr realizes_receiverAnd)
 
 end CslibFrontierTests.Crypto.Disclosure

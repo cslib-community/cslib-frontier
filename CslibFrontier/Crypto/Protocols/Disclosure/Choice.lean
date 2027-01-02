@@ -125,10 +125,10 @@ theorem serves_offer (S : Set (PMF R)) :
     (offer F).Serves S ↔ ∀ i, (F i).Serves S := by
   constructor
   · rintro ⟨s, hs⟩ i
-    exact ⟨s i, fun p hp x => hs p hp (i, x)⟩
+    exact ⟨s i, fun p x => hs p (i, x)⟩
   · intro h
     choose s hs using h
-    exact ⟨s, fun p hp x => hs x.1 p hp x.2⟩
+    exact ⟨s, fun p x => hs x.1 p x.2⟩
 
 /-- After an arbitrary prefix, perfect privacy of each fixed branch suffices
 even for adaptive public choices with correlated coins. A nonempty menu
