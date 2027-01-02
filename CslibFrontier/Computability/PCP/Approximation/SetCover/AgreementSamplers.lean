@@ -27,25 +27,24 @@ This module constructs concrete instantiations of `Cslib.PCP.AgreementSampler` f
 1. **Affine-line agreement samplers** ([Moshkovitz2015], Lemma 4.3): a unified finite-field
    construction powering both `affineLineSamplerField F m` (arbitrary finite field `F`, `n = |F|^m`)
    and the executable prime-field realization `affineLineSampler p m` over `(ZMod p)^m` packed via
-   `Cslib.Radix.baseDigits` and `ofDigitsList`, together with the fuel-capped tuple generator
+   `Cslib.Radix.baseDigits` and `Nat.ofDigits`, together with the fuel-capped tuple generator
    `affineLineTuplesCapped`.
 2. **Unrestricted bi-regular injective `D`-tuple sampler** (`injTuples`, `injectiveTupleSampler`):
-   works for arbitrary `2 ≤ D ≤ n` with zero prime-power restriction on `n`, matching the
+   works for arbitrary `D ≤ n` with zero prime-power restriction on `n`, matching the
    uniformly-random `D`-subset collision density bound.
 
 ## Main definitions
 
 * `Cslib.PCP.affineLineSamplerField`: affine-line sampler over an arbitrary finite field `F`.
-* `Cslib.PCP.ofDigitsList`, `Cslib.PCP.affineLinePoint`, `Cslib.PCP.affineLineTuples`,
-  `Cslib.PCP.affineLineTuplesCapped`, `Cslib.PCP.affineLineSampler`: executable prime-field
-  affine-line sampler over `(ZMod p)^m`.
+* `Cslib.PCP.affineLinePoint`, `Cslib.PCP.affineLineTuples`, `Cslib.PCP.affineLineTuplesCapped`,
+  `Cslib.PCP.affineLineSampler`: executable prime-field affine-line sampler over `(ZMod p)^m`.
 * `Cslib.PCP.injTuples`, `Cslib.PCP.injectiveTupleSampler`: unrestricted executable injective
-  `D`-tuple agreement sampler for arbitrary `2 ≤ D ≤ n`.
+  `D`-tuple agreement sampler for arbitrary `D ≤ n`.
 
 ## Main results
 
-* `Cslib.PCP.affineLineSamplerField_tuples_length`, `Cslib.PCP.affineLineSamplerField_leftDeg`,
-  `Cslib.PCP.affineLineSamplerField_pairDeg`: interface equations for `affineLineSamplerField`.
+* `Cslib.PCP.affineLineSamplerField_tuples_length`: tuple-count equation for
+  `affineLineSamplerField`.
 * `Cslib.PCP.affineLineTuplesCapped_eq_uncapped`, `Cslib.PCP.length_affineLineTuples`: exact
   uncapped equality and length for executable prime-field affine-line tuples.
 * `Cslib.PCP.mem_injTuples_iff`, `Cslib.PCP.nodup_injTuples`, `Cslib.PCP.length_injTuples`,
@@ -228,8 +227,9 @@ private def affineLineSamplerOf {F : Type*} [Field F] [Fintype F] [DecidableEq F
 /-- General finite-field affine-line agreement sampler ([Moshkovitz2015], Lemma 4.3): over any
 finite field `F` of size `D = |F|` and dimension `m ≥ 1` (`n = D^m`), all `n (n - 1)` affine lines
 form an `AgreementSampler n D`. -/
-noncomputable def affineLineSamplerField (F : Type*) [Field F] [Fintype F] [DecidableEq F]
+noncomputable def affineLineSamplerField (F : Type*) [Field F] [Fintype F]
     (m : ℕ) (hm : 1 ≤ m) : AgreementSampler (Fintype.card (Fin m → F)) (Fintype.card F) :=
+  open Classical in
   affineLineSamplerOf hm (Fintype.equivFin (Fin m → F))
     (Finset.univ : Finset F).toList
     (Finset.univ : Finset (Fin m → F)).toList
@@ -240,59 +240,41 @@ noncomputable def affineLineSamplerField (F : Type*) [Field F] [Fintype F] [Deci
 
 /-- Tuple count of `affineLineSamplerField F m hm` equals `|F^m| * (|F^m| - 1)`. -/
 @[simp, scoped grind =]
-theorem affineLineSamplerField_tuples_length (F : Type*) [Field F] [Fintype F] [DecidableEq F]
+theorem affineLineSamplerField_tuples_length (F : Type*) [Field F] [Fintype F]
     (m : ℕ) (hm : 1 ≤ m) :
     (affineLineSamplerField F m hm).tuples.length =
-      Fintype.card (Fin m → F) * (Fintype.card (Fin m → F) - 1) :=
-  affineLineTuplesOf_length _ _ _ _
+      Fintype.card (Fin m → F) * (Fintype.card (Fin m → F) - 1) := by
+  classical
+  exact affineLineTuplesOf_length _ _ _ _
     ⟨Finset.nodup_toList _, fun x => Finset.mem_toList.2 (Finset.mem_univ x)⟩
     ⟨Finset.nodup_toList _, fun v => by simp⟩
 
 /-- Single-element degree of `affineLineSamplerField F m hm`. -/
 @[simp, scoped grind =]
-theorem affineLineSamplerField_leftDeg (F : Type*) [Field F] [Fintype F] [DecidableEq F]
+theorem affineLineSamplerField_leftDeg (F : Type*) [Field F] [Fintype F]
     (m : ℕ) (hm : 1 ≤ m) :
     (affineLineSamplerField F m hm).leftDeg =
       Fintype.card F * (Fintype.card (Fin m → F) - 1) := by rfl
 
 /-- Pair-collision degree of `affineLineSamplerField F m hm`. -/
 @[simp, scoped grind =]
-theorem affineLineSamplerField_pairDeg (F : Type*) [Field F] [Fintype F] [DecidableEq F]
+theorem affineLineSamplerField_pairDeg (F : Type*) [Field F] [Fintype F]
     (m : ℕ) (hm : 1 ≤ m) :
     (affineLineSamplerField F m hm).pairDeg =
       Fintype.card F * (Fintype.card F - 1) := by rfl
 
 /-! ### Executable prime-field affine-line sampler over `(ZMod p)^m` -/
 
-/-- Little-endian base-`B` digit assembly matching `Nat.ofDigits` via `List.foldl`. -/
-def ofDigitsList (B : ℕ) (ds : List ℕ) : ℕ :=
-  ds.reverse.foldl (fun acc d => acc * B + d) 0
-
-/-- Defining equation for `ofDigitsList`. -/
-@[scoped grind =]
-theorem ofDigitsList_eq (B : ℕ) (ds : List ℕ) :
-    ofDigitsList B ds = ds.reverse.foldl (fun acc d => acc * B + d) 0 := by rfl
-
-/-- `ofDigitsList B ds` agrees with Mathlib's `Nat.ofDigits B ds`. -/
-theorem ofDigitsList_eq_ofDigits (B : ℕ) (ds : List ℕ) :
-    ofDigitsList B ds = Nat.ofDigits B ds := by
-  induction ds with
-  | nil => simp [ofDigitsList_eq]
-  | cons d ds ih =>
-    rw [ofDigitsList_eq, List.reverse_cons, List.foldl_concat, Nat.ofDigits_cons,
-      ← ofDigitsList_eq, ih]
-    ring
-
 /-- Executable affine-line evaluation `x + t * v` in `(ZMod p)^m` packed in base `p`. -/
 def affineLinePoint (p m x v t : ℕ) : ℕ :=
-  ofDigitsList p
+  Nat.ofDigits p
     (((Cslib.Radix.baseDigits p m x).zip (Cslib.Radix.baseDigits p m v)).map fun q =>
       (q.1 + t * q.2) % p)
 
 /-- Defining equation for `affineLinePoint`. -/
 theorem affineLinePoint_eq (p m x v t : ℕ) :
     affineLinePoint p m x v t =
-      ofDigitsList p
+      Nat.ofDigits p
         (((Cslib.Radix.baseDigits p m x).zip (Cslib.Radix.baseDigits p m v)).map fun q =>
           (q.1 + t * q.2) % p) := by rfl
 
@@ -333,7 +315,7 @@ theorem length_affineLineTuples (p m : ℕ) :
 
 private theorem affineLinePoint_lt {p : ℕ} (hp : 0 < p) (m x v t : ℕ) :
     affineLinePoint p m x v t < p ^ m := by
-  rw [affineLinePoint_eq, ofDigitsList_eq_ofDigits]
+  rw [affineLinePoint_eq]
   let ds := ((Cslib.Radix.baseDigits p m x).zip (Cslib.Radix.baseDigits p m v)).map fun q =>
     (q.1 + t * q.2) % p
   have hlen : ds.length = m := by simp [ds]
@@ -343,12 +325,14 @@ private theorem affineLinePoint_lt {p : ℕ} (hp : 0 < p) (m x v t : ℕ) :
   rwa [hlen] at hlt
 
 /-- `affineLineTuplesCapped p m M` agrees with `affineLineTuples p m` whenever `p ^ m ≤ M`. -/
-theorem affineLineTuplesCapped_eq_uncapped {p m M : ℕ} (hp : 0 < p) (hM : p ^ m ≤ M) :
+theorem affineLineTuplesCapped_eq_uncapped {p m M : ℕ} (hM : p ^ m ≤ M) :
     affineLineTuplesCapped p m M = affineLineTuples p m := by
-  rw [affineLineTuplesCapped_eq, affineLineTuples_eq, Nat.min_eq_right hM]
-  refine List.flatMap_congr fun x _ => List.map_congr_left fun v _ =>
-    List.map_congr_left fun t _ =>
-      Nat.min_eq_right ((affineLinePoint_lt hp m x (v + 1) t).le.trans hM)
+  rcases Nat.eq_zero_or_pos p with rfl | hp
+  · simp [affineLineTuplesCapped_eq, affineLineTuples_eq, Nat.min_eq_right hM]
+  · rw [affineLineTuplesCapped_eq, affineLineTuples_eq, Nat.min_eq_right hM]
+    refine List.flatMap_congr fun x _ => List.map_congr_left fun v _ =>
+      List.map_congr_left fun t _ =>
+        Nat.min_eq_right ((affineLinePoint_lt hp m x (v + 1) t).le.trans hM)
 
 private def vecEquivFin (p m : ℕ) [NeZero p] : (Fin m → ZMod p) ≃ Fin (p ^ m) where
   toFun v := ⟨Nat.ofDigits p (List.ofFn fun i => (v i).val),
@@ -375,7 +359,7 @@ private theorem affineLineTuplesOf_zmod_eq (p m : ℕ) [Fact p.Prime] :
     Function.comp_def]
   refine List.flatMap_congr fun x _ => List.map_congr_left fun v _ =>
     List.map_congr_left fun t _ => ?_
-  simp only [vecEquivFin, Equiv.coe_fn_mk, affineLinePoint_eq, ofDigitsList_eq_ofDigits]
+  simp only [vecEquivFin, Equiv.coe_fn_mk, affineLinePoint_eq]
   congr 1
   refine List.ext_getElem (by simp) fun i hi _ => ?_
   have hi' : i < m := by simpa using hi
@@ -549,20 +533,6 @@ theorem length_injTuples (n k : ℕ) : (injTuples n k).length = Nat.descFactoria
         List.toFinset_card_of_nodup hnd, hlen]
     rw [List.map_congr_left hmap, List.map_const', List.sum_replicate, smul_eq_mul]
 
-private theorem descFactorial_eq_mul_pred {n k : ℕ} (hk : 1 ≤ k) (hkn : k ≤ n) :
-    Nat.descFactorial n k = n * Nat.descFactorial (n - 1) (k - 1) := by
-  obtain ⟨k', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : k ≠ 0)
-  obtain ⟨n', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : n ≠ 0)
-  simp only [Nat.add_one_sub_one]
-  clear hk
-  induction k' with
-  | zero => simp
-  | succ k' ih =>
-    rw [Nat.descFactorial_succ (n' + 1) (k' + 1), Nat.descFactorial_succ n' k', ih (by omega)]
-    have : n' + 1 - (k' + 1) = n' - k' := by omega
-    rw [this]
-    ring
-
 private theorem countP_injTuples_perm {n k : ℕ} (σ : Equiv.Perm ℕ)
     (hσ : ∀ x, x < n ↔ σ x < n) (p : List ℕ → Bool) :
     (injTuples n k).countP (fun ts => p (ts.map σ)) = (injTuples n k).countP p := by
@@ -633,7 +603,8 @@ theorem countP_mem_injTuples {n D i : ℕ} (hi : i < n) :
       rw [Finset.sum_congr rfl h2, Finset.sum_const,
         List.toFinset_card_of_nodup (nodup_injTuples n D), smul_eq_mul, mul_comm]
     rw [Finset.sum_congr rfl fun j hj => hconst j (Finset.mem_range.1 hj), Finset.sum_const,
-      Finset.card_range, smul_eq_mul, length_injTuples, descFactorial_eq_mul_pred hD hDn] at hsum
+      Finset.card_range, smul_eq_mul, length_injTuples,
+      ← Nat.descFactorial_mul_descFactorial (k := 1) hD, Nat.descFactorial_one] at hsum
     exact Nat.eq_of_mul_eq_mul_left (by omega : 0 < n) (by linarith)
   · have hnil : injTuples n D = [] :=
       List.eq_nil_of_length_eq_zero (by rw [length_injTuples, Nat.descFactorial_of_lt (by omega)])
@@ -713,9 +684,7 @@ theorem countP_pair_injTuples {n D i j : ℕ}
         Finset.sum_const, Finset.offDiag_card, Finset.card_range, smul_eq_mul,
         length_injTuples] at hsum
       have hdesc : Nat.descFactorial n D = n * (n - 1) * Nat.descFactorial (n - 2) (D - 2) := by
-        rw [descFactorial_eq_mul_pred (by omega) hDn,
-          descFactorial_eq_mul_pred (by omega) (by omega), show n - 1 - 1 = n - 2 by omega,
-          show D - 1 - 1 = D - 2 by omega]
+        rw [← Nat.descFactorial_mul_descFactorial hD, Nat.descFactorial_succ, Nat.descFactorial_one]
         ring
       rw [(Nat.mul_sub_one n n).symm, hdesc] at hsum
       rw [countP_pair_injTuples_const (by omega) hi hj hij]
@@ -736,9 +705,9 @@ theorem countP_pair_injTuples {n D i j : ℕ}
     · simp at hlen
       omega
 
-/-- Unrestricted bi-regular injective `D`-tuple agreement sampler on `[0, n)` for any `2 ≤ D ≤ n`.
+/-- Unrestricted bi-regular injective `D`-tuple agreement sampler on `[0, n)` for any `D ≤ n`.
 Works for arbitrary `n` without requiring `n` to be a prime power `D^m`. -/
-def injectiveTupleSampler (n D : ℕ) (hD : 2 ≤ D) (hDn : D ≤ n) : AgreementSampler n D where
+def injectiveTupleSampler (n D : ℕ) (hDn : D ≤ n) : AgreementSampler n D where
   tuples := injTuples n D
   leftDeg := D * Nat.descFactorial (n - 1) (D - 1)
   pairDeg := D * (D - 1) * Nat.descFactorial (n - 2) (D - 2)
@@ -749,28 +718,27 @@ def injectiveTupleSampler (n D : ℕ) (hD : 2 ≤ D) (hDn : D ≤ n) : Agreement
   leftDeg_spec := fun _ hi => countP_mem_injTuples hi
   pairDeg_spec := fun _ hi _ hj hij => (countP_pair_injTuples hi hj hij).le
   pairDeg_mul_le := by
-    have hdesc : Nat.descFactorial n D = n * (n - 1) * Nat.descFactorial (n - 2) (D - 2) := by
-      rw [descFactorial_eq_mul_pred (by omega) hDn,
-        descFactorial_eq_mul_pred (by omega) (by omega), show n - 1 - 1 = n - 2 by omega,
-        show D - 1 - 1 = D - 2 by omega]
-      ring
-    rw [length_injTuples, hdesc]
-    exact le_of_eq (by ring)
+    by_cases hD : 2 ≤ D
+    · rw [length_injTuples, ← Nat.descFactorial_mul_descFactorial hD, Nat.descFactorial_succ,
+        Nat.descFactorial_one]
+      exact le_of_eq (by ring)
+    · have h0 : D * (D - 1) = 0 := by rcases D with _ | _ | _ <;> simp at hD ⊢
+      simp [h0]
 
-/-- Defining equation for `(injectiveTupleSampler n D hD hDn).tuples`. -/
+/-- Defining equation for `(injectiveTupleSampler n D hDn).tuples`. -/
 @[simp, scoped grind =]
-theorem injectiveTupleSampler_tuples (n D : ℕ) (hD : 2 ≤ D) (hDn : D ≤ n) :
-    (injectiveTupleSampler n D hD hDn).tuples = injTuples n D := by rfl
+theorem injectiveTupleSampler_tuples (n D : ℕ) (hDn : D ≤ n) :
+    (injectiveTupleSampler n D hDn).tuples = injTuples n D := by rfl
 
-/-- Single-element degree of `injectiveTupleSampler n D hD hDn`. -/
+/-- Single-element degree of `injectiveTupleSampler n D hDn`. -/
 @[simp, scoped grind =]
-theorem injectiveTupleSampler_leftDeg (n D : ℕ) (hD : 2 ≤ D) (hDn : D ≤ n) :
-    (injectiveTupleSampler n D hD hDn).leftDeg = D * Nat.descFactorial (n - 1) (D - 1) := by rfl
+theorem injectiveTupleSampler_leftDeg (n D : ℕ) (hDn : D ≤ n) :
+    (injectiveTupleSampler n D hDn).leftDeg = D * Nat.descFactorial (n - 1) (D - 1) := by rfl
 
-/-- Pair-collision degree of `injectiveTupleSampler n D hD hDn`. -/
+/-- Pair-collision degree of `injectiveTupleSampler n D hDn`. -/
 @[simp, scoped grind =]
-theorem injectiveTupleSampler_pairDeg (n D : ℕ) (hD : 2 ≤ D) (hDn : D ≤ n) :
-    (injectiveTupleSampler n D hD hDn).pairDeg =
+theorem injectiveTupleSampler_pairDeg (n D : ℕ) (hDn : D ≤ n) :
+    (injectiveTupleSampler n D hDn).pairDeg =
       D * (D - 1) * Nat.descFactorial (n - 2) (D - 2) := by rfl
 
 end Cslib.PCP
@@ -790,12 +758,16 @@ private example :
   · rw [affineLineSampler_leftDeg]; rfl
   · rw [affineLineSampler_pairDeg]
 
--- Non-vacuity check: unrestricted injective-tuple sampler on `n = 3, D = 2` (non-prime-power `n`).
+-- Non-vacuity check: unrestricted injective-tuple sampler on `n = 3, D ∈ {0, 1, 2}`
+-- (including non-prime-power `n` and degenerate `D = 0, 1`).
 private example :
-    let H := injectiveTupleSampler 3 2 (by decide) (by decide)
-    H.tuples.length = 6 ∧ H.leftDeg = 4 ∧ H.pairDeg = 2 := by
-  refine ⟨?_, rfl, rfl⟩
-  rw [injectiveTupleSampler_tuples]
-  decide
+    let H := injectiveTupleSampler 3 2 (by decide)
+    H.tuples.length = 6 ∧ H.leftDeg = 4 ∧ H.pairDeg = 2 ∧
+      (injectiveTupleSampler 3 1 (by decide)).tuples.length = 3 ∧
+      (injectiveTupleSampler 3 0 (by decide)).tuples.length = 1 := by
+  refine ⟨?_, rfl, rfl, ?_, ?_⟩
+  · rw [injectiveTupleSampler_tuples]; decide
+  · rw [injectiveTupleSampler_tuples]; decide
+  · rw [injectiveTupleSampler_tuples]; decide
 
 end Cslib.PCP

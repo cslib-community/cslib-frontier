@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Positivity
@@ -50,25 +51,26 @@ satisfiability while achieving agreement soundness `η / ε + ε * D * (D - 1) /
   identities `dL * |A| = |E| = dR * |B|`.
 * `Cslib.PCP.listAgreementSoundness_of_agreementSoundness`: list agreement soundness with `ℓ² δ`
   error ([Moshkovitz2015], Lemma 4.7).
-* `Cslib.PCP.boostProjGame_wellFormed`, `Cslib.PCP.boostProjGame_isBiRegular`,
-  `Cslib.PCP.boostProjGame_isSimple`, `Cslib.PCP.boostProjGame_satisfiable`: structural
-  preservation lemmas for `boostProjGame`.
-* `Cslib.PCP.card_collPairs_le`, `Cslib.PCP.boostProjGame_light_bad_le`,
-  `Cslib.PCP.boostProjGame_heavy_card_le`, `Cslib.PCP.boostProjGame_agreementSoundness`:
-  collision-pair counting, light/heavy right-vertex bounds, and agreement soundness
-  `η / ε + ε * D * (D - 1) / 2` from projection-game soundness `η` ([Moshkovitz2015], Lemma 4.4).
+* `Cslib.PCP.boostProjGame_wellFormed`, `Cslib.PCP.boostProjGame_isRightRegular`,
+  `Cslib.PCP.boostProjGame_isBiRegular`, `Cslib.PCP.boostProjGame_isSimple`,
+  `Cslib.PCP.boostProjGame_satisfiable`: structural preservation lemmas for `boostProjGame`.
+* `Cslib.PCP.AgreementSampler.countP_colliding_le`, `Cslib.PCP.boostProjGame_agreementSoundness`:
+  partition-collision bound on `AgreementSampler` ([Moshkovitz2015], Lemma 4.3) and agreement
+  soundness `η / ε + ε * D * (D - 1) / 2` from projection-game soundness `η`
+  ([Moshkovitz2015], Lemma 4.4).
 
 ## References
 
-Reuses in-repo encoding and tactic infrastructure by Christian Reitwiessner and Samuel Schlesinger
+Reuses in-repo encoding, list-counting, and tactic infrastructure by Christian Reitwiessner,
+OpenAI, Karn Seth, and Samuel Schlesinger
 (`CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure`,
-`CslibFrontier.Tactic.LinarithCast`).
+`CslibFrontier.Foundations.Data.List.OfFn`, `CslibFrontier.Tactic.LinarithCast`).
 
 * [I. Dinur, D. Steurer, *Analytical approach to parallel repetition*][DinurSteurer2014]
   (arXiv:1305.1979v3, Section 6.2; bi-regular identity corrected from p. 29)
 * [D. Moshkovitz, *The projection games conjecture and the NP-hardness of ln n-approximating
   set-cover*][Moshkovitz2015] (ToC 11(7):221–235, Section 4.1, Definitions 4.1–4.2 & 4.5–4.6,
-  Lemmas 4.4 & 4.7)
+  Lemmas 4.3, 4.4 & 4.7)
 -/
 
 public section
@@ -606,16 +608,9 @@ theorem incEdges_boostProjGameByTuples (G : ProjGameInstance) (tuples : List (Li
 
 private theorem countP_eq_card_filter_range {α : Type*} (l : List α) (d : α) (p : α → Bool) :
     l.countP p = ((Finset.range l.length).filter fun i => p (l.getD i d)).card := by
-  rw [List.countP_eq_length_filter]
-  conv_lhs =>
-    rw [show l = (List.range l.length).map (fun i => l.getD i d) from
-      List.ext_getElem (by simp) fun j hj _ => by
-        rw [List.getElem_map, List.getElem_range, List.getD_eq_getElem _ _ hj]]
-  rw [List.filter_map, List.length_map,
-    ← List.toFinset_card_of_nodup (List.nodup_range.filter _)]
-  congr 1
-  ext i
-  simp [Finset.mem_filter, Finset.mem_range]
+  rw [List.countP_eq_card_filter_getElem, Finset.card_filter, Finset.card_filter,
+    ← Fin.sum_univ_eq_sum_range]
+  exact Finset.sum_congr rfl fun i _ => by simp
 
 private theorem mem_boostProjGameByTuples_edges {G : ProjGameInstance} {tuples : List (List ℕ)}
     {e : ProjEdge} (he : e ∈ (boostProjGameByTuples G tuples).edges) :
@@ -725,38 +720,43 @@ private theorem sum_range_mul {A B : ℕ} (hB : 0 < B) (f : ℕ → ℕ) :
       by dsimp only; rw [mul_comm]; exact Nat.div_add_mod k B⟩)
     (fun _ _ => rfl)
 
+/-- `boostProjGame` produces a `D`-right-regular projection game for any `AgreementSampler n D`. -/
+theorem boostProjGame_isRightRegular {G : ProjGameInstance} {n D : ℕ}
+    (H : AgreementSampler n D) : (boostProjGame G H).IsRightRegular D := by
+  have hM : 0 < H.tuples.length := H.tuples_nonempty
+  intro b' hb'
+  have hb : b' / H.tuples.length < G.numRight := (Nat.div_lt_iff_lt_mul hM).2 hb'
+  have hidx : b' % H.tuples.length < H.tuples.length := Nat.mod_lt b' hM
+  have hdecomp : b' / H.tuples.length * H.tuples.length + b' % H.tuples.length = b' := by
+    rw [mul_comm]
+    exact Nat.div_add_mod b' H.tuples.length
+  rw [ProjGameInstance.degR_eq, ← hdecomp, boostProjGame_eq,
+    incEdges_boostProjGameByTuples G H.tuples hb hidx, List.length_map]
+  exact H.tuple_length _ (List.getElem_mem hidx)
+
 /-- `boostProjGame` preserves bi-regularity with left degree `dL * H.leftDeg` and right degree
 `D`. -/
 theorem boostProjGame_isBiRegular {G : ProjGameInstance} {dL n D : ℕ}
     (hWF : G.WellFormed) (hBi : G.IsBiRegular dL n) (H : AgreementSampler n D) :
     (boostProjGame G H).IsBiRegular (dL * H.leftDeg) D := by
   have hM : 0 < H.tuples.length := H.tuples_nonempty
-  refine ⟨fun a ha => ?_, fun b' hb' => ?_⟩
-  · rw [ProjGameInstance.degL_eq, ProjGameInstance.leftEdges_eq, ← List.countP_eq_length_filter,
-      ProjGameInstance.countP_edges_eq_sum_incEdges
-        (boostProjGame_wellFormed hWF hBi.isRightRegular H),
-      boostProjGame_eq, boostProjGameByTuples_numRight, ← boostProjGame_eq,
-      sum_range_mul hM]
-    rw [Finset.sum_congr rfl fun b hb =>
-        boostProjGame_countP_incEdges hBi.isRightRegular H (Finset.mem_range.1 hb),
-      ← Finset.sum_mul, ← ProjGameInstance.countP_edges_eq_sum_incEdges hWF,
-      List.countP_eq_length_filter, ← ProjGameInstance.leftEdges_eq, ← ProjGameInstance.degL_eq,
-      hBi.1 a ha]
-  · have hb : b' / H.tuples.length < G.numRight := (Nat.div_lt_iff_lt_mul hM).2 hb'
-    have hidx : b' % H.tuples.length < H.tuples.length := Nat.mod_lt b' hM
-    have hdecomp : b' / H.tuples.length * H.tuples.length + b' % H.tuples.length = b' := by
-      rw [mul_comm]
-      exact Nat.div_add_mod b' H.tuples.length
-    rw [ProjGameInstance.degR_eq, ← hdecomp, boostProjGame_eq,
-      incEdges_boostProjGameByTuples G H.tuples hb hidx, List.length_map]
-    exact H.tuple_length _ (List.getElem_mem hidx)
+  refine ⟨fun a ha => ?_, boostProjGame_isRightRegular H⟩
+  rw [ProjGameInstance.degL_eq, ProjGameInstance.leftEdges_eq, ← List.countP_eq_length_filter,
+    ProjGameInstance.countP_edges_eq_sum_incEdges
+      (boostProjGame_wellFormed hWF hBi.isRightRegular H),
+    boostProjGame_eq, boostProjGameByTuples_numRight, ← boostProjGame_eq,
+    sum_range_mul hM]
+  rw [Finset.sum_congr rfl fun b hb =>
+      boostProjGame_countP_incEdges hBi.isRightRegular H (Finset.mem_range.1 hb),
+    ← Finset.sum_mul, ← ProjGameInstance.countP_edges_eq_sum_incEdges hWF,
+    List.countP_eq_length_filter, ← ProjGameInstance.leftEdges_eq, ← ProjGameInstance.degL_eq,
+    hBi.1 a ha]
 
 /-- `boostProjGame` preserves simplicity on any `n`-right-regular projection game. -/
 theorem boostProjGame_isSimple {G : ProjGameInstance} {n D : ℕ}
-    (hWF : G.WellFormed) (hR : G.IsRightRegular n) (hSimp : G.IsSimple)
+    (hR : G.IsRightRegular n) (hSimp : G.IsSimple)
     (H : AgreementSampler n D) : (boostProjGame G H).IsSimple := by
   have hM : 0 < H.tuples.length := H.tuples_nonempty
-  have hWF' := boostProjGame_wellFormed hWF hR H
   rw [ProjGameInstance.IsSimple, List.nodup_iff_count_le_one]
   intro ⟨a, b'⟩
   by_cases hb' : b' < (boostProjGame G H).numRight
@@ -792,7 +792,12 @@ theorem boostProjGame_isSimple {G : ProjGameInstance} {n D : ℕ}
       rw [List.count_eq_zero]
       intro hmem
       obtain ⟨e, he, hpair⟩ := List.mem_map.1 hmem
-      exact hb' ((Prod.mk.inj hpair).2 ▸ (hWF'.2.2 e he).2.1)
+      obtain ⟨b, idx, hidx, _, hb, _, rfl⟩ :=
+        mem_boostProjGameByTuples_edges (by simpa [boostProjGame_eq] using he)
+      have hlt : b * H.tuples.length + idx < (boostProjGame G H).numRight := by
+        rw [boostProjGame_eq, boostProjGameByTuples_numRight]
+        nlinarith
+      exact hb' ((Prod.mk.inj hpair).2 ▸ hlt)
     omega
 
 /-- `boostProjGame` preserves satisfiability on any `n`-right-regular projection game. -/
@@ -818,85 +823,75 @@ theorem boostProjGame_satisfiable {G : ProjGameInstance} {n D : ℕ}
   rw [mul_comm b _, Nat.mul_add_div hM, Nat.div_eq_of_lt hidx, add_zero]
   exact hrhs
 
-private theorem sum_mul_pred_le_max_mul_pred {s : Finset ℕ} {c : ℕ → ℕ} {M n : ℕ}
-    (hmax : ∀ β ∈ s, c β ≤ M) (hsum : ∑ β ∈ s, c β = n) (hn : 1 ≤ n) :
+private theorem sum_mul_pred_le_max_mul_pred {α : Type*} {s : Finset α}
+    {c : α → ℕ} {M n : ℕ} (hmax : ∀ β ∈ s, c β ≤ M) (hsum : ∑ β ∈ s, c β = n) :
     ∑ β ∈ s, c β * (c β - 1) ≤ M * (n - 1) := by
-  have hex : ∃ β₀ ∈ s, 1 ≤ c β₀ := by
+  classical
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · exact (Finset.sum_eq_zero fun β hβ => by
+      simp [Finset.sum_eq_zero_iff.1 hsum β hβ]).trans_le (Nat.zero_le _)
+  obtain ⟨β₀, hβ₀, hc₀⟩ : ∃ β₀ ∈ s, 1 ≤ c β₀ := by
     by_contra h
     push Not at h
-    have : ∑ β ∈ s, c β = 0 := Finset.sum_eq_zero fun β hβ => by have := h β hβ; omega
-    omega
-  obtain ⟨β₀, hβ₀, hc₀⟩ := hex
+    exact absurd (Finset.sum_eq_zero fun β hβ => Nat.lt_one_iff.1 (h β hβ)) (by omega)
   have hsub : ∑ β ∈ s, (c β - 1) ≤ n - 1 := by
-    have h1 : ∑ β ∈ s, (c β - 1) + 1 ≤ ∑ β ∈ s, c β := by
-      rw [← Finset.add_sum_erase _ _ hβ₀, ← Finset.add_sum_erase _ _ hβ₀]
-      have hrest : ∑ β ∈ s.erase β₀, (c β - 1) ≤ ∑ β ∈ s.erase β₀, c β :=
-        Finset.sum_le_sum fun β _ => Nat.sub_le _ _
-      omega
+    have hrest := Finset.sum_le_sum fun (β : α) (_ : β ∈ s.erase β₀) => Nat.sub_le (c β) 1
+    rw [← Finset.add_sum_erase _ _ hβ₀] at hsum ⊢
     omega
-  calc ∑ β ∈ s, c β * (c β - 1)
-      ≤ ∑ β ∈ s, M * (c β - 1) := Finset.sum_le_sum fun β hβ => Nat.mul_le_mul_right _ (hmax β hβ)
-    _ = M * ∑ β ∈ s, (c β - 1) := (Finset.mul_sum ..).symm
-    _ ≤ M * (n - 1) := Nat.mul_le_mul_left M hsub
+  exact (Finset.sum_le_sum fun β hβ => Nat.mul_le_mul_right _ (hmax β hβ)).trans
+    ((Finset.mul_sum ..).symm.le.trans (Nat.mul_le_mul_left M hsub))
 
-private theorem boostProjGame_bad_double_le {G : ProjGameInstance} {n D : ℕ}
-    (H : AgreementSampler n D) (φA : ℕ → ℕ) {b : ℕ} (hb : b < G.numRight) :
-    let lbl : ℕ → ℕ := fun t =>
-      ((G.incEdges b).getD t defaultProjEdge).proj.getD
-        (φA ((G.incEdges b).getD t defaultProjEdge).left) 0
+private theorem card_collPairs_le {α : Type*} [DecidableEq α] {n : ℕ} (lbl : ℕ → α) :
+    let S := (Finset.range n).image lbl
+    let cnt := fun β => ((Finset.range n).filter fun t => lbl t = β).card
+    ((Finset.range n ×ˢ Finset.range n).filter fun p => p.1 ≠ p.2 ∧ lbl p.1 = lbl p.2).card ≤
+      S.sup cnt * (n - 1) := by
+  set S := (Finset.range n).image lbl
+  set cnt := fun β => ((Finset.range n).filter fun t => lbl t = β).card
+  have hsum : ∑ β ∈ S, cnt β = n := by
+    simpa [cnt] using (Finset.card_eq_sum_card_fiberwise (f := lbl) (s := Finset.range n)
+      (t := S) fun _ ht => Finset.mem_image_of_mem lbl ht).symm
+  rw [Finset.card_eq_sum_card_fiberwise (f := fun p : ℕ × ℕ => lbl p.1) (t := S)
+    fun _ hp => Finset.mem_image_of_mem lbl (Finset.mem_product.1 (Finset.mem_filter.1 hp).1).1]
+  have hfib (β : α) : ((Finset.range n ×ˢ Finset.range n).filter
+      fun p => p.1 ≠ p.2 ∧ lbl p.1 = lbl p.2).filter (fun p => lbl p.1 = β) =
+      ((Finset.range n).filter fun t => lbl t = β).offDiag := by
+    ext ⟨t₁, t₂⟩
+    simp only [Finset.mem_filter, Finset.mem_product, Finset.mem_offDiag]
+    grind
+  rw [Finset.sum_congr rfl fun β _ => by rw [hfib β, Finset.offDiag_card, ← Nat.mul_sub_one]]
+  exact sum_mul_pred_le_max_mul_pred (fun _ hβ => Finset.le_sup (f := cnt) hβ) hsum
+
+private theorem AgreementSampler.two_mul_countP_colliding_le {α : Type*} [DecidableEq α]
+    {n D : ℕ} (H : AgreementSampler n D) (lbl : ℕ → α) :
     let collPairs := (Finset.range n ×ˢ Finset.range n).filter fun p =>
       p.1 ≠ p.2 ∧ lbl p.1 = lbl p.2
-    open Classical in
-    2 * (Finset.univ.filter fun idx : Fin H.tuples.length =>
-      ¬ (boostProjGame G H).TotallyDisagrees φA (b * H.tuples.length + idx.val)).card ≤
+    2 * H.tuples.countP (fun T => decide (∃ t₁ ∈ T, ∃ t₂ ∈ T, t₁ ≠ t₂ ∧ lbl t₁ = lbl t₂)) ≤
       collPairs.card * H.pairDeg := by
-  classical
   dsimp only
   set collPairs := (Finset.range n ×ˢ Finset.range n).filter fun p =>
-    p.1 ≠ p.2 ∧
-      ((G.incEdges b).getD p.1 defaultProjEdge).proj.getD
-          (φA ((G.incEdges b).getD p.1 defaultProjEdge).left) 0 =
-        ((G.incEdges b).getD p.2 defaultProjEdge).proj.getD
-          (φA ((G.incEdges b).getD p.2 defaultProjEdge).left) 0
-  have h1 : ∀ idx : Fin H.tuples.length,
-      ¬ (boostProjGame G H).TotallyDisagrees φA (b * H.tuples.length + idx.val) →
+    p.1 ≠ p.2 ∧ lbl p.1 = lbl p.2
+  let bad : List ℕ → Bool := fun T => decide (∃ t₁ ∈ T, ∃ t₂ ∈ T, t₁ ≠ t₂ ∧ lbl t₁ = lbl t₂)
+  have h1 : ∀ idx : Fin H.tuples.length, bad H.tuples[idx.val] = true →
       2 ≤ (collPairs.filter fun p => p.1 ∈ H.tuples[idx.val] ∧ p.2 ∈ H.tuples[idx.val]).card := by
     intro idx hbad
-    simp only [ProjGameInstance.TotallyDisagrees, boostProjGame_eq,
-      incEdges_boostProjGameByTuples G H.tuples hb idx.isLt, not_forall, Classical.not_not,
-      List.mem_map] at hbad
-    obtain ⟨_, ⟨t₁, ht₁, rfl⟩, _, ⟨t₂, ht₂, rfl⟩, hneL, heq⟩ := hbad
-    have htne : t₁ ≠ t₂ := fun h => hneL (by rw [h])
-    have h1lt := H.tuple_lt _ (List.getElem_mem idx.isLt) t₁ ht₁
-    have h2lt := H.tuple_lt _ (List.getElem_mem idx.isLt) t₂ ht₂
-    dsimp only at heq
-    have hpair : ({(t₁, t₂), (t₂, t₁)} : Finset (ℕ × ℕ)) ⊆
-        collPairs.filter fun p => p.1 ∈ H.tuples[idx.val] ∧ p.2 ∈ H.tuples[idx.val] :=
-      Finset.insert_subset_iff.2
-        ⟨by simpa [collPairs, h1lt, h2lt, htne, ht₁, ht₂] using heq,
-         by simpa [collPairs, h1lt, h2lt, htne.symm, ht₁, ht₂] using heq.symm⟩
-    exact (Finset.card_pair fun h => htne (Prod.mk.inj h).1).symm.trans_le
-      (Finset.card_le_card hpair)
-  calc 2 * (Finset.univ.filter fun idx : Fin H.tuples.length =>
-          ¬ (boostProjGame G H).TotallyDisagrees φA (b * H.tuples.length + idx.val)).card
-      = ∑ _idx ∈ Finset.univ.filter (fun idx : Fin H.tuples.length =>
-          ¬ (boostProjGame G H).TotallyDisagrees φA (b * H.tuples.length + idx.val)), 2 := by
-        simp [mul_comm]
-    _ ≤ ∑ idx : Fin H.tuples.length,
-          (collPairs.filter fun p => p.1 ∈ H.tuples[idx.val] ∧ p.2 ∈ H.tuples[idx.val]).card :=
-        (Finset.sum_le_sum fun idx hidx => h1 idx (Finset.mem_filter.1 hidx).2).trans
+    obtain ⟨t₁, ht₁, t₂, ht₂, htne, heq⟩ := of_decide_eq_true hbad
+    have hlt := H.tuple_lt _ (List.getElem_mem idx.isLt)
+    refine (Finset.card_pair fun h => htne (Prod.mk.inj h).1).symm.trans_le
+      (Finset.card_le_card (s := {(t₁, t₂), (t₂, t₁)}) (Finset.insert_subset_iff.2
+        ⟨by simpa [collPairs, hlt t₁ ht₁, hlt t₂ ht₂, htne, ht₁, ht₂] using heq,
+         by simpa [collPairs, hlt t₁ ht₁, hlt t₂ ht₂, htne.symm, ht₁, ht₂] using heq.symm⟩))
+  rw [List.countP_eq_card_filter_getElem]
+  calc 2 * (Finset.univ.filter fun idx : Fin H.tuples.length => bad H.tuples[idx.val] = true).card
+      ≤ ∑ idx : Fin H.tuples.length,
+          (collPairs.filter fun p => p.1 ∈ H.tuples[idx.val] ∧ p.2 ∈ H.tuples[idx.val]).card := by
+        rw [mul_comm, ← smul_eq_mul, ← Finset.sum_const]
+        exact (Finset.sum_le_sum fun idx hidx => h1 idx (Finset.mem_filter.1 hidx).2).trans
           (Finset.sum_le_sum_of_subset fun _ _ => Finset.mem_univ _)
-    _ = ∑ p ∈ collPairs, (Finset.univ.filter fun idx : Fin H.tuples.length =>
-          p.1 ∈ H.tuples[idx.val] ∧ p.2 ∈ H.tuples[idx.val]).card := by
+    _ = ∑ p ∈ collPairs, H.tuples.countP (fun T => decide (p.1 ∈ T ∧ p.2 ∈ T)) := by
         simp only [Finset.card_filter]
-        exact Finset.sum_comm
-    _ = ∑ p ∈ collPairs, H.tuples.countP (fun T => decide (p.1 ∈ T ∧ p.2 ∈ T)) :=
-        Finset.sum_congr rfl fun p _ => by
-          rw [countP_eq_card_filter_range H.tuples [], Finset.card_filter, Finset.card_filter,
-            ← Fin.sum_univ_eq_sum_range]
-          refine Finset.sum_congr rfl fun idx _ => by
-            rw [List.getD_eq_getElem _ _ idx.isLt]
-            simp
+        rw [Finset.sum_comm]
+        exact Finset.sum_congr rfl fun p _ => by simp [List.countP_eq_card_filter_getElem]
     _ ≤ collPairs.card * H.pairDeg :=
         (Finset.sum_le_sum fun p hp => by
           obtain ⟨hprod, hne, _⟩ := Finset.mem_filter.1 hp
@@ -904,55 +899,54 @@ private theorem boostProjGame_bad_double_le {G : ProjGameInstance} {n D : ℕ}
           exact H.pairDeg_spec p.1 (Finset.mem_range.1 h1) p.2 (Finset.mem_range.1 h2) hne).trans_eq
           (by simp only [Finset.sum_const, smul_eq_mul])
 
-/-- Ordered collision-pair counting bound: if every color `β < R` appears at most `M` times
-among `lbl 0, …, lbl (n - 1)`, then the number of ordered colliding pairs `t₁ ≠ t₂` is at most
-`M * (n - 1)`. -/
-theorem card_collPairs_le {n R : ℕ} (lbl : ℕ → ℕ) (hlbl : ∀ t < n, lbl t < R)
-    (hn : 1 ≤ n) :
-    let cnt := fun β => ((Finset.range n).filter fun t => lbl t = β).card
-    ((Finset.range n ×ˢ Finset.range n).filter fun p => p.1 ≠ p.2 ∧ lbl p.1 = lbl p.2).card ≤
-      ((Finset.range R).sup cnt) * (n - 1) := by
-  dsimp only
-  let cnt := fun β => ((Finset.range n).filter fun t => lbl t = β).card
-  have hsum : ∑ β ∈ Finset.range R, cnt β = n := by
-    have hpart : Finset.range n = (Finset.range R).biUnion
-        (fun β => (Finset.range n).filter fun t => lbl t = β) := by
-      ext t
-      simp only [Finset.mem_biUnion, Finset.mem_filter, Finset.mem_range]
-      exact ⟨fun ht => ⟨lbl t, hlbl t ht, ht, rfl⟩, fun ⟨_, _, ht, _⟩ => ht⟩
-    have hdisj : Set.PairwiseDisjoint (↑(Finset.range R))
-        (fun β => (Finset.range n).filter fun t => lbl t = β) := fun _ _ _ _ hne =>
-      Finset.disjoint_left.2 fun t h1 h2 => hne
-        ((Finset.mem_filter.1 h1).2.symm.trans (Finset.mem_filter.1 h2).2)
-    have hc := congrArg Finset.card hpart
-    rw [Finset.card_range, Finset.card_biUnion hdisj] at hc
-    exact hc.symm
-  have hcoll : ((Finset.range n ×ˢ Finset.range n).filter
-      fun p => p.1 ≠ p.2 ∧ lbl p.1 = lbl p.2).card =
-      ∑ β ∈ Finset.range R, cnt β * (cnt β - 1) := by
-    let fib := fun β => ((Finset.range n).filter fun t => lbl t = β).offDiag
-    have hpart : ((Finset.range n ×ˢ Finset.range n).filter
-        fun p => p.1 ≠ p.2 ∧ lbl p.1 = lbl p.2) =
-        (Finset.range R).biUnion fib := by
-      ext ⟨t₁, t₂⟩
-      simp only [fib, Finset.mem_biUnion, Finset.mem_offDiag, Finset.mem_filter, Finset.mem_product,
-        Finset.mem_range]
-      exact ⟨fun ⟨⟨h1, h2⟩, hne, heq⟩ => ⟨lbl t₁, hlbl t₁ h1, ⟨h1, rfl⟩, ⟨h2, heq.symm⟩, hne⟩,
-        fun ⟨_, _, ⟨h1, e1⟩, ⟨h2, e2⟩, hne⟩ => ⟨⟨h1, h2⟩, hne, e1.trans e2.symm⟩⟩
-    have hdisj : Set.PairwiseDisjoint (↑(Finset.range R)) fib := fun _ _ _ _ hne =>
-      Finset.disjoint_left.2 fun p h1 h2 => hne
-        ((Finset.mem_filter.1 (Finset.mem_offDiag.1 h1).1).2.symm.trans
-          (Finset.mem_filter.1 (Finset.mem_offDiag.1 h2).1).2)
-    rw [hpart, Finset.card_biUnion hdisj]
-    refine Finset.sum_congr rfl fun β _ => by rw [Finset.offDiag_card, Nat.mul_sub_one]
-  rw [hcoll]
-  exact sum_mul_pred_le_max_mul_pred (fun β hβ => Finset.le_sup hβ) hsum hn
+/-- **[Moshkovitz2015], Lemma 4.3 (partition-collision bound)**: for any `AgreementSampler n D`
+and coloring `lbl : ℕ → α` whose color classes in `[0, n)` each have size at most `ε * n`, at
+most an `ε * D * (D - 1) / 2` fraction of sampler tuples contain two distinct coordinates of the
+same color. -/
+theorem AgreementSampler.countP_colliding_le {α : Type*} [DecidableEq α] {n D : ℕ}
+    (H : AgreementSampler n D) (lbl : ℕ → α) {ε : ℝ}
+    (hmax : ∀ t < n, (((Finset.range n).filter fun s => lbl s = lbl t).card : ℝ) ≤ ε * (n : ℝ)) :
+    ((H.tuples.countP fun T =>
+        decide (∃ t₁ ∈ T, ∃ t₂ ∈ T, t₁ ≠ t₂ ∧ lbl t₁ = lbl t₂) : ℕ) : ℝ) ≤
+      (ε * (D : ℝ) * ((D - 1 : ℕ) : ℝ) / 2) * (H.tuples.length : ℝ) := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · have hD0 : D = 0 := by
+      have hnil : H.tuples[0]'H.tuples_nonempty = [] :=
+        List.eq_nil_iff_forall_not_mem.2 fun x hx =>
+          Nat.not_lt_zero _ (H.tuple_lt _ (List.getElem_mem H.tuples_nonempty) x hx)
+      simpa [hnil] using (H.tuple_length _ (List.getElem_mem H.tuples_nonempty)).symm
+    have hcnt0 : H.tuples.countP (fun T =>
+        decide (∃ t₁ ∈ T, ∃ t₂ ∈ T, t₁ ≠ t₂ ∧ lbl t₁ = lbl t₂)) = 0 :=
+      List.countP_eq_zero.2 fun T hT h =>
+        let ⟨t₁, ht₁, _⟩ := of_decide_eq_true h
+        Nat.not_lt_zero _ (H.tuple_lt T hT t₁ ht₁)
+    simp [hD0, hcnt0]
+  set S := (Finset.range n).image lbl
+  set cnt : α → ℕ := fun β => ((Finset.range n).filter fun s => lbl s = β).card
+  let M : ℕ := S.sup cnt
+  obtain ⟨β₀, hβ₀, hsup⟩ := Finset.exists_mem_eq_sup S
+    ((Finset.nonempty_range_iff.2 hn.ne').image lbl) cnt
+  obtain ⟨t₀, ht₀, rfl⟩ := Finset.mem_image.1 hβ₀
+  have hM_le : (M : ℝ) ≤ ε * (n : ℝ) :=
+    (show M = cnt (lbl t₀) from hsup) ▸ hmax t₀ (Finset.mem_range.1 ht₀)
+  have h2bad : 2 * ((H.tuples.countP fun T =>
+        decide (∃ t₁ ∈ T, ∃ t₂ ∈ T, t₁ ≠ t₂ ∧ lbl t₁ = lbl t₂) : ℕ) : ℝ) ≤
+      (M : ℝ) * ((n - 1 : ℕ) : ℝ) * (H.pairDeg : ℝ) := by
+    exact_mod_cast (H.two_mul_countP_colliding_le lbl).trans
+      (Nat.mul_le_mul_right _ (card_collPairs_le lbl))
+  have hpd : (H.pairDeg : ℝ) * (n : ℝ) * ((n - 1 : ℕ) : ℝ) ≤
+      (D : ℝ) * ((D - 1 : ℕ) : ℝ) * (H.tuples.length : ℝ) := by exact_mod_cast H.pairDeg_mul_le
+  have hε : 0 ≤ ε := by cast_nlinarith
+  have hstep : (M : ℝ) * ((n - 1 : ℕ) : ℝ) * (H.pairDeg : ℝ) ≤
+      ε * ((D : ℝ) * ((D - 1 : ℕ) : ℝ) * (H.tuples.length : ℝ)) :=
+    (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right hM_le (by positivity))
+      (by positivity)).trans
+      ((by ring : _ = ε * ((H.pairDeg : ℝ) * (n : ℝ) * ((n - 1 : ℕ) : ℝ))).le.trans
+        (mul_le_mul_of_nonneg_left hpd hε))
+  linarith
 
-/-- Light right-vertex bound for `boostProjGame`: at any right vertex `b` where every right label
-`β` agrees with at most an `ε`-fraction of incident edges, at most an `ε * D * (D - 1) / 2`
-fraction of boosted tuples fail `TotallyDisagrees`. -/
-theorem boostProjGame_light_bad_le {G : ProjGameInstance} {n D : ℕ} {ε : ℝ}
-    (hWF : G.WellFormed) (hR : G.IsRightRegular n) (hn : 1 ≤ n) (H : AgreementSampler n D)
+private theorem boostProjGame_light_bad_le {G : ProjGameInstance} {n D : ℕ} {ε : ℝ}
+    (hWF : G.WellFormed) (hR : G.IsRightRegular n) (H : AgreementSampler n D)
     {φA : ℕ → ℕ} (hφA : ∀ a < G.numLeft, φA a < G.leftAlphabet) {b : ℕ} (hb : b < G.numRight)
     (hlight : ∀ β < G.rightAlphabet,
       (((G.incEdges b).countP fun e => decide (e.proj.getD (φA e.left) 0 = β) : ℕ) : ℝ) ≤
@@ -962,44 +956,29 @@ theorem boostProjGame_light_bad_le {G : ProjGameInstance} {n D : ℕ} {ε : ℝ}
       ¬ (boostProjGame G H).TotallyDisagrees φA (b * H.tuples.length + idx.val)).card : ℝ) ≤
       (ε * (D : ℝ) * ((D - 1 : ℕ) : ℝ) / 2) * (H.tuples.length : ℝ) := by
   classical
-  set inc := G.incEdges b
-  have hinc_len : inc.length = n := by simpa [ProjGameInstance.degR_eq] using hR b hb
+  have hinc_len : (G.incEdges b).length = n := by simpa [ProjGameInstance.degR_eq] using hR b hb
   let lbl : ℕ → ℕ := fun t =>
-    (inc.getD t defaultProjEdge).proj.getD (φA (inc.getD t defaultProjEdge).left) 0
-  let cnt : ℕ → ℕ := fun β => ((Finset.range n).filter fun t => lbl t = β).card
-  have hlbl_lt : ∀ t < n, lbl t < G.rightAlphabet := fun t ht => by
-    have ht' : t < inc.length := hinc_len.symm ▸ ht
-    have he : inc.getD t defaultProjEdge ∈ G.edges := by
-      rw [List.getD_eq_getElem _ _ ht']
-      exact (ProjGameInstance.mem_incEdges_iff.1 (List.getElem_mem ht')).1
-    exact (hWF.2.2 _ he).2.2 _ (hφA _ (hWF.2.2 _ he).1)
-  have hcnt_eq (β : ℕ) : cnt β = inc.countP (fun e => decide (e.proj.getD (φA e.left) 0 = β)) := by
-    rw [countP_eq_card_filter_range inc defaultProjEdge, hinc_len]
-    simp [cnt, lbl]
-  let M := (Finset.range G.rightAlphabet).sup cnt
-  have hM_le : (M : ℝ) ≤ ε * (n : ℝ) := by
-    obtain ⟨β₀, hβ₀, hsup⟩ := Finset.exists_mem_eq_sup _
-      (Finset.nonempty_range_iff.2 hWF.2.1.ne') cnt
-    rw [show M = cnt β₀ from hsup, hcnt_eq]
-    exact hlight β₀ (Finset.mem_range.1 hβ₀)
-  have h2bad : 2 * ((Finset.univ.filter fun idx : Fin H.tuples.length =>
-      ¬ (boostProjGame G H).TotallyDisagrees φA (b * H.tuples.length + idx.val)).card : ℝ) ≤
-      (M : ℝ) * ((n - 1 : ℕ) : ℝ) * (H.pairDeg : ℝ) := by
-    exact_mod_cast (boostProjGame_bad_double_le H φA hb).trans
-      (Nat.mul_le_mul_right _ (card_collPairs_le lbl hlbl_lt hn))
-  have hpd : (H.pairDeg : ℝ) * (n : ℝ) * ((n - 1 : ℕ) : ℝ) ≤
-      (D : ℝ) * ((D - 1 : ℕ) : ℝ) * (H.tuples.length : ℝ) := by exact_mod_cast H.pairDeg_mul_le
-  have hε : 0 ≤ ε := by cast_nlinarith
-  have hstep : (M : ℝ) * ((n - 1 : ℕ) : ℝ) * (H.pairDeg : ℝ) ≤
-      ε * ((D : ℝ) * ((D - 1 : ℕ) : ℝ) * (H.tuples.length : ℝ)) :=
-    calc (M : ℝ) * ((n - 1 : ℕ) : ℝ) * (H.pairDeg : ℝ)
-        ≤ (ε * (n : ℝ)) * ((n - 1 : ℕ) : ℝ) * (H.pairDeg : ℝ) :=
-          mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right hM_le (by positivity))
-            (by positivity)
-      _ = ε * ((H.pairDeg : ℝ) * (n : ℝ) * ((n - 1 : ℕ) : ℝ)) := by ring
-      _ ≤ ε * ((D : ℝ) * ((D - 1 : ℕ) : ℝ) * (H.tuples.length : ℝ)) :=
-          mul_le_mul_of_nonneg_left hpd hε
-  linarith
+    ((G.incEdges b).getD t defaultProjEdge).proj.getD
+      (φA ((G.incEdges b).getD t defaultProjEdge).left) 0
+  have hcard_le : (Finset.univ.filter fun idx : Fin H.tuples.length =>
+      ¬ (boostProjGame G H).TotallyDisagrees φA (b * H.tuples.length + idx.val)).card ≤
+      H.tuples.countP (fun T => decide (∃ t₁ ∈ T, ∃ t₂ ∈ T, t₁ ≠ t₂ ∧ lbl t₁ = lbl t₂)) := by
+    rw [List.countP_eq_card_filter_getElem]
+    refine Finset.card_le_card fun idx hidx => ?_
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, ProjGameInstance.TotallyDisagrees,
+      boostProjGame_eq, incEdges_boostProjGameByTuples G H.tuples hb idx.isLt, not_forall,
+      Classical.not_not, List.mem_map, decide_eq_true_eq] at hidx ⊢
+    obtain ⟨_, ⟨t₁, ht₁, rfl⟩, _, ⟨t₂, ht₂, rfl⟩, hneL, heq⟩ := hidx
+    exact ⟨t₁, ht₁, t₂, ht₂, fun h => hneL (by rw [h]), heq⟩
+  refine (Nat.cast_le.2 hcard_le).trans (H.countP_colliding_le lbl fun t ht => ?_)
+  have he : (G.incEdges b).getD t defaultProjEdge ∈ G.edges := by
+    rw [List.getD_eq_getElem _ _ (hinc_len.symm ▸ ht)]
+    exact (ProjGameInstance.mem_incEdges_iff.1 (List.getElem_mem (hinc_len.symm ▸ ht))).1
+  rw [show ((Finset.range n).filter fun s => lbl s = lbl t).card =
+      (G.incEdges b).countP (fun e => decide (e.proj.getD (φA e.left) 0 = lbl t)) by
+    rw [countP_eq_card_filter_range (G.incEdges b) defaultProjEdge, hinc_len]
+    simp [lbl]]
+  exact hlight (lbl t) ((hWF.2.2 _ he).2.2 _ (hφA _ (hWF.2.2 _ he).1))
 
 private theorem boostProjGame_bad_split {G : ProjGameInstance} {n D : ℕ}
     (H : AgreementSampler n D) (φA : ℕ → ℕ) :
@@ -1010,20 +989,15 @@ private theorem boostProjGame_bad_split {G : ProjGameInstance} {n D : ℕ}
       (Finset.univ.filter fun idx : Fin H.tuples.length =>
         ¬ (boostProjGame G H).TotallyDisagrees φA (b * H.tuples.length + idx.val)).card := by
   classical
-  have hM : 0 < H.tuples.length := H.tuples_nonempty
-  rw [Finset.card_filter,
-    Fin.sum_univ_eq_sum_range (fun b' =>
+  rw [Finset.card_filter, Fin.sum_univ_eq_sum_range (fun b' =>
       if ¬ (boostProjGame G H).TotallyDisagrees φA b' then 1 else 0),
-    boostProjGame_eq, boostProjGameByTuples_numRight, ← boostProjGame_eq, sum_range_mul hM]
+    boostProjGame_eq, boostProjGameByTuples_numRight, ← boostProjGame_eq,
+    sum_range_mul H.tuples_nonempty]
   refine Finset.sum_congr rfl fun b _ => ?_
-  rw [Finset.card_filter,
-    Fin.sum_univ_eq_sum_range (fun idx =>
-      if ¬ (boostProjGame G H).TotallyDisagrees φA (b * H.tuples.length + idx) then 1 else 0)]
+  rw [Finset.card_filter, Fin.sum_univ_eq_sum_range (fun idx =>
+    if ¬ (boostProjGame G H).TotallyDisagrees φA (b * H.tuples.length + idx) then 1 else 0)]
 
-/-- Heavy right-vertex Markov bound for an `n`-right-regular projection game with value at most
-`η`: at most an `η / ε` fraction of right vertices have a label agreeing with strictly more than
-an `ε` fraction of incident edges. -/
-theorem boostProjGame_heavy_card_le {G : ProjGameInstance} {n : ℕ} {η ε : ℝ}
+private theorem boostProjGame_heavy_card_le {G : ProjGameInstance} {n : ℕ} {η ε : ℝ}
     (hWF : G.WellFormed) (hR : G.IsRightRegular n) (hn : 1 ≤ n) (hVal : G.ValueLe η) (hε : 0 < ε)
     {φA φB : ℕ → ℕ} (hφA : ∀ a < G.numLeft, φA a < G.leftAlphabet)
     (hφB : ∀ b < G.numRight, φB b < G.rightAlphabet) :
@@ -1031,27 +1005,19 @@ theorem boostProjGame_heavy_card_le {G : ProjGameInstance} {n : ℕ} {η ε : �
       (G.incEdges b).countP fun e => decide (e.proj.getD (φA e.left) 0 = β)
     (((Finset.range G.numRight).filter fun b => ε * (n : ℝ) < (cnt b (φB b) : ℝ)).card : ℝ) ≤
       (η / ε) * (G.numRight : ℝ) := by
-  dsimp only
   let cnt : ℕ → ℕ → ℕ := fun b β =>
     (G.incEdges b).countP fun e => decide (e.proj.getD (φA e.left) 0 = β)
   let Heavy := (Finset.range G.numRight).filter fun b => ε * (n : ℝ) < (cnt b (φB b) : ℝ)
   have hval := hVal φA φB hφA hφB
-  rw [ProjGameInstance.countP_edges_eq_sum_incEdges hWF,
-    G.card_edges_of_rightRegular hWF hR] at hval
-  have hsum_eq : ∑ b ∈ Finset.range G.numRight,
-      (G.incEdges b).countP (fun e => decide (e.proj.getD (φA e.left) 0 = φB e.right)) =
-      ∑ b ∈ Finset.range G.numRight, cnt b (φB b) :=
+  rw [ProjGameInstance.countP_edges_eq_sum_incEdges hWF, G.card_edges_of_rightRegular hWF hR,
     Finset.sum_congr rfl fun b _ => List.countP_congr fun e he => by
-      rw [(ProjGameInstance.mem_incEdges_iff.1 he).2]
-  rw [hsum_eq] at hval
+      rw [(ProjGameInstance.mem_incEdges_iff.1 he).2]] at hval
   have hlb : (Heavy.card : ℝ) * (ε * (n : ℝ)) ≤
-      ∑ b ∈ Finset.range G.numRight, (cnt b (φB b) : ℝ) := by
-    calc (Heavy.card : ℝ) * (ε * (n : ℝ)) = ∑ _b ∈ Heavy, (ε * (n : ℝ)) := by simp
-      _ ≤ ∑ b ∈ Heavy, (cnt b (φB b) : ℝ) :=
-          Finset.sum_le_sum fun b hb => (Finset.mem_filter.1 hb).2.le
-      _ ≤ ∑ b ∈ Finset.range G.numRight, (cnt b (φB b) : ℝ) :=
-          Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _) fun _ _ _ =>
-            Nat.cast_nonneg _
+      ∑ b ∈ Finset.range G.numRight, (cnt b (φB b) : ℝ) :=
+    ((by simp : (Heavy.card : ℝ) * (ε * (n : ℝ)) = ∑ _b ∈ Heavy, (ε * (n : ℝ))).trans_le
+      (Finset.sum_le_sum fun _ hb => (Finset.mem_filter.1 hb).2.le)).trans
+      (Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _) fun _ _ _ =>
+        Nat.cast_nonneg _)
   have hle : (Heavy.card : ℝ) * (ε * (n : ℝ)) ≤ η * ((n : ℝ) * (G.numRight : ℝ)) := by
     push_cast at hval
     exact hlb.trans hval
@@ -1069,18 +1035,13 @@ theorem boostProjGame_agreementSoundness {G : ProjGameInstance} {n D : ℕ} {η 
   intro φA hφA
   let cnt : ℕ → ℕ → ℕ := fun b β =>
     (G.incEdges b).countP fun e => decide (e.proj.getD (φA e.left) 0 = β)
-  have hbest : ∀ b < G.numRight, ∃ β < G.rightAlphabet,
-      ∀ β' < G.rightAlphabet, cnt b β' ≤ cnt b β := fun b _ => by
-    obtain ⟨β, hβ, hsup⟩ := Finset.exists_mem_eq_sup _
-      (Finset.nonempty_range_iff.2 hWF.2.1.ne') (cnt b)
-    exact ⟨β, Finset.mem_range.1 hβ, fun β' hβ' => hsup ▸ Finset.le_sup (Finset.mem_range.2 hβ')⟩
-  choose φB hφB_lt hφB_max using hbest
+  choose φB hφB using fun b (_ : b < G.numRight) =>
+    Finset.exists_mem_eq_sup _ (Finset.nonempty_range_iff.2 hWF.2.1.ne') (cnt b)
   let φB' : ℕ → ℕ := fun b => if h : b < G.numRight then φB b h else 0
   let Heavy := (Finset.range G.numRight).filter fun b => ε * (n : ℝ) < (cnt b (φB' b) : ℝ)
   have hHeavy : (Heavy.card : ℝ) ≤ (η / ε) * (G.numRight : ℝ) :=
     boostProjGame_heavy_card_le hWF hR hn hVal hε hφA fun b hb => by
-      simp only [φB', hb, ↓reduceDIte]
-      exact hφB_lt b hb
+      simpa only [φB', hb, ↓reduceDIte] using Finset.mem_range.1 (hφB b hb).1
   rw [boostProjGame_bad_split H φA, Nat.cast_sum]
   have hterm : ∀ b ∈ Finset.range G.numRight,
       ((Finset.univ.filter fun idx : Fin H.tuples.length =>
@@ -1090,20 +1051,18 @@ theorem boostProjGame_agreementSoundness {G : ProjGameInstance} {n D : ℕ} {η 
     intro b hb
     by_cases hH : b ∈ Heavy
     · simp only [hH, ↓reduceIte]
-      have hcard : ((Finset.univ.filter fun idx : Fin H.tuples.length =>
+      refine (show ((Finset.univ.filter fun idx : Fin H.tuples.length =>
           ¬ (boostProjGame G H).TotallyDisagrees φA (b * H.tuples.length + idx.val)).card : ℝ) ≤
-          (H.tuples.length : ℝ) := by exact_mod_cast (Finset.card_filter_le _ _).trans_eq (by simp)
-      have hnn : 0 ≤ (ε * (D : ℝ) * ((D - 1 : ℕ) : ℝ) / 2) * (H.tuples.length : ℝ) := by positivity
-      linarith
+          (H.tuples.length : ℝ) by
+            exact_mod_cast (Finset.card_filter_le _ _).trans_eq (by simp)).trans
+        (le_add_of_nonneg_right (by positivity))
     · simp only [hH, ↓reduceIte, zero_add]
-      refine boostProjGame_light_bad_le hWF hR hn H hφA (Finset.mem_range.1 hb) fun β hβ => ?_
-      have hnot : (cnt b (φB' b) : ℝ) ≤ ε * (n : ℝ) := by
-        simp only [Heavy, Finset.mem_filter, hb, true_and, not_lt] at hH
-        exact hH
+      refine boostProjGame_light_bad_le hWF hR H hφA (Finset.mem_range.1 hb) fun β hβ => ?_
       have hle : cnt b β ≤ cnt b (φB' b) := by
-        simp only [φB', Finset.mem_range.1 hb, ↓reduceDIte]
-        exact hφB_max b (Finset.mem_range.1 hb) β hβ
-      exact (Nat.cast_le.2 hle).trans hnot
+        simpa only [φB', Finset.mem_range.1 hb, ↓reduceDIte] using
+          (hφB b (Finset.mem_range.1 hb)).2 ▸ Finset.le_sup (Finset.mem_range.2 hβ)
+      exact (Nat.cast_le.2 hle).trans
+        (by simpa only [Heavy, Finset.mem_filter, hb, true_and, not_lt] using hH)
   calc ∑ b ∈ Finset.range G.numRight, _
       ≤ ∑ b ∈ Finset.range G.numRight,
           ((if b ∈ Heavy then (H.tuples.length : ℝ) else 0) +
@@ -1111,18 +1070,14 @@ theorem boostProjGame_agreementSoundness {G : ProjGameInstance} {n D : ℕ} {η 
         Finset.sum_le_sum hterm
     _ = (Heavy.card : ℝ) * (H.tuples.length : ℝ) +
           (G.numRight : ℝ) * ((ε * (D : ℝ) * ((D - 1 : ℕ) : ℝ) / 2) * (H.tuples.length : ℝ)) := by
-        rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_range, nsmul_eq_mul]
-        congr 1
-        rw [← Finset.sum_filter, show (Finset.range G.numRight).filter (· ∈ Heavy) = Heavy from
-          Finset.filter_mem_eq_inter.trans (Finset.inter_eq_right.2 (Finset.filter_subset _ _)),
+        rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_range, nsmul_eq_mul,
+          Finset.sum_ite_mem, Finset.inter_eq_right.2 (Finset.filter_subset _ _),
           Finset.sum_const, nsmul_eq_mul]
-    _ ≤ ((η / ε) * (G.numRight : ℝ)) * (H.tuples.length : ℝ) +
-          (G.numRight : ℝ) * ((ε * (D : ℝ) * ((D - 1 : ℕ) : ℝ) / 2) * (H.tuples.length : ℝ)) :=
-        add_le_add_left (mul_le_mul_of_nonneg_right hHeavy (Nat.cast_nonneg _)) _
-    _ = (η / ε + ε * (D : ℝ) * ((D - 1 : ℕ) : ℝ) / 2) * ((boostProjGame G H).numRight : ℝ) := by
-        rw [boostProjGame_eq, boostProjGameByTuples_numRight]
-        push_cast
-        ring
+    _ ≤ (η / ε + ε * (D : ℝ) * ((D - 1 : ℕ) : ℝ) / 2) * ((boostProjGame G H).numRight : ℝ) :=
+        (add_le_add_left (mul_le_mul_of_nonneg_right hHeavy (Nat.cast_nonneg _)) _).trans_eq (by
+          rw [boostProjGame_eq, boostProjGameByTuples_numRight]
+          push_cast
+          ring)
 
 end Cslib.PCP
 
@@ -1132,8 +1087,182 @@ end
 
 namespace Cslib.PCP
 
--- Non-vacuity check: `(2, 1)`-bi-regular projection game with 1 left and 2 right vertices obeys
--- `biRegular_card_edges` (`2 * 1 = 2 = 1 * 2`).
+-- Non-vacuity check (i): 2-left-vertex `WellFormed` game witnessing both passing and failing
+-- `TotallyDisagrees` and both passing (`1 / 2`) and failing (`1 / 4`) `AgreementSoundness`.
+private example :
+    let G : ProjGameInstance :=
+      ⟨2, 2, 2, 2, [⟨0, 0, [0, 1]⟩, ⟨1, 0, [0, 1]⟩, ⟨0, 1, [0, 1]⟩, ⟨1, 1, [1, 0]⟩]⟩
+    let φA : ℕ → ℕ := fun a => if a = 0 then 0 else 1
+    G.WellFormed ∧ G.TotallyDisagrees φA 0 ∧ ¬ G.TotallyDisagrees φA 1 ∧
+      G.AgreementSoundness (1 / 2) ∧ ¬ G.AgreementSoundness (1 / 4) := by
+  classical
+  let G : ProjGameInstance :=
+    ⟨2, 2, 2, 2, [⟨0, 0, [0, 1]⟩, ⟨1, 0, [0, 1]⟩, ⟨0, 1, [0, 1]⟩, ⟨1, 1, [1, 0]⟩]⟩
+  have hinc0 : G.incEdges 0 = [⟨0, 0, [0, 1]⟩, ⟨1, 0, [0, 1]⟩] := by
+    rw [ProjGameInstance.incEdges_eq]; decide
+  have hinc1 : G.incEdges 1 = [⟨0, 1, [0, 1]⟩, ⟨1, 1, [1, 0]⟩] := by
+    rw [ProjGameInstance.incEdges_eq]; decide
+  have htd0 : ∀ φ, φ 0 < 2 → φ 1 < 2 → φ 0 ≠ φ 1 → G.TotallyDisagrees φ 0 := fun φ h0 h1 hne => by
+    intro e₁ he₁ e₂ he₂ hl
+    simp only [hinc0, List.mem_cons, List.not_mem_nil, or_false] at he₁ he₂
+    have h0' : φ 0 = 0 ∨ φ 0 = 1 := by omega
+    have h1' : φ 1 = 0 ∨ φ 1 = 1 := by omega
+    rcases he₁ with rfl | rfl <;> rcases he₂ with rfl | rfl <;>
+      rcases h0' with h0' | h0' <;> rcases h1' with h1' | h1' <;> simp_all
+  have htd1 : ∀ φ, φ 0 < 2 → φ 0 = φ 1 → G.TotallyDisagrees φ 1 := fun φ h0 heq => by
+    intro e₁ he₁ e₂ he₂ hl
+    simp only [hinc1, List.mem_cons, List.not_mem_nil, or_false] at he₁ he₂
+    have h0' : φ 0 = 0 ∨ φ 0 = 1 := by omega
+    rcases he₁ with rfl | rfl <;> rcases he₂ with rfl | rfl <;>
+      first | exact absurd rfl hl | (rcases h0' with h0' | h0' <;> simp [← heq, h0'])
+  refine ⟨⟨by decide, by decide, fun e he => ?_⟩, htd0 _ (by decide) (by decide) (by decide),
+    fun htd => htd ⟨0, 1, [0, 1]⟩ (by rw [hinc1]; simp) ⟨1, 1, [1, 0]⟩ (by rw [hinc1]; simp)
+      (by decide) rfl, ?_, ?_⟩
+  · simp only [List.mem_cons, List.not_mem_nil, or_false] at he
+    rcases he with rfl | rfl | rfl | rfl <;>
+      exact ⟨by decide, by decide, fun σ hσ => by
+        dsimp only at hσ
+        rcases σ with _ | _ | _ <;> first | decide | omega⟩
+  · intro φ hφ
+    have h0 := hφ 0 (by decide)
+    have h1 := hφ 1 (by decide)
+    have ⟨b₀, hb₀⟩ : ∃ b₀ : Fin 2, G.TotallyDisagrees φ b₀.val :=
+      if h01 : φ 0 = φ 1 then ⟨⟨1, by decide⟩, htd1 φ h0 h01⟩
+      else ⟨⟨0, by decide⟩, htd0 φ h0 h1 h01⟩
+    have hsub : (Finset.univ.filter fun b : Fin 2 => ¬ G.TotallyDisagrees φ b.val) ⊆
+        Finset.univ.erase b₀ := fun _ hb =>
+      Finset.mem_erase.2 ⟨fun h => (Finset.mem_filter.1 hb).2 (h ▸ hb₀), Finset.mem_univ _⟩
+    have hcard : (Finset.univ.filter fun b : Fin 2 => ¬ G.TotallyDisagrees φ b.val).card ≤ 1 :=
+      (Finset.card_le_card hsub).trans (by simp)
+    have hcr : ((Finset.univ.filter fun b : Fin G.numRight =>
+        ¬ G.TotallyDisagrees φ b.val).card : ℝ) ≤ 1 := by exact_mod_cast hcard
+    have hnr : (G.numRight : ℝ) = 2 := by simp [G]
+    linarith
+  · intro hAS
+    have hle := hAS (fun _ => 0) fun _ _ => by decide
+    have hfail : ¬ G.TotallyDisagrees (fun _ => 0) 0 := fun htd =>
+      htd ⟨0, 0, [0, 1]⟩ (by simp [hinc0]) ⟨1, 0, [0, 1]⟩ (by simp [hinc0]) (by decide) rfl
+    have h1 : 1 ≤ (Finset.univ.filter fun b : Fin G.numRight =>
+        ¬ G.TotallyDisagrees (fun _ => 0) b.val).card :=
+      Finset.card_pos.2 ⟨⟨0, by decide⟩, Finset.mem_filter.2 ⟨Finset.mem_univ _, hfail⟩⟩
+    have h1r : (1 : ℝ) ≤ ((Finset.univ.filter fun b : Fin G.numRight =>
+        ¬ G.TotallyDisagrees (fun _ => 0) b.val).card : ℝ) := by exact_mod_cast h1
+    have hnr : (G.numRight : ℝ) = 2 := by simp [G]
+    linarith
+
+-- Concrete ordered-pair `AgreementSampler 100 2` reused across the quantitative non-vacuity checks.
+private noncomputable def witnessPairSampler100 : AgreementSampler 100 2 :=
+  let S := (Finset.range 100).offDiag
+  have hS : S.card = 100 * 99 := by rw [Finset.offDiag_card, Finset.card_range]
+  have hcnt (P : List ℕ → Bool) :
+      (S.toList.map fun q => [q.1, q.2]).countP P =
+        (S.filter fun q => P [q.1, q.2] = true).card := by
+    rw [List.countP_map, List.countP_eq_length_filter,
+      ← List.toFinset_card_of_nodup ((Finset.nodup_toList S).filter _)]
+    congr 1; ext q; simp
+  { tuples := S.toList.map fun p => [p.1, p.2]
+    leftDeg := 2 * 99
+    pairDeg := 2
+    tuples_nonempty := by simp [hS]
+    tuple_length := fun _ hT => by obtain ⟨_, _, rfl⟩ := List.mem_map.1 hT; rfl
+    tuple_nodup := fun _ hT => by
+      obtain ⟨_, hp, rfl⟩ := List.mem_map.1 hT
+      simp [(Finset.mem_offDiag.1 (Finset.mem_toList.1 hp)).2.2]
+    tuple_lt := fun _ hT i hi => by
+      obtain ⟨_, hp, rfl⟩ := List.mem_map.1 hT
+      have hp' := Finset.mem_offDiag.1 (Finset.mem_toList.1 hp)
+      rcases List.mem_cons.1 hi with rfl | hi
+      exacts [Finset.mem_range.1 hp'.1, Finset.mem_range.1 (List.mem_singleton.1 hi ▸ hp'.2.1)]
+    leftDeg_spec := fun i hi => by
+      rw [hcnt]
+      have heq : (S.filter fun q => decide (i ∈ [q.1, q.2]) = true) =
+          ({i} ×ˢ (Finset.range 100).erase i) ∪ ((Finset.range 100).erase i ×ˢ {i}) := by
+        ext ⟨a, b⟩
+        simp only [S, Finset.mem_filter, Finset.mem_offDiag, decide_eq_true_eq, List.mem_cons,
+          List.not_mem_nil, or_false, Finset.mem_union, Finset.mem_product, Finset.mem_singleton,
+          Finset.mem_erase, Finset.mem_range]
+        grind
+      have hdisj : Disjoint ({i} ×ˢ (Finset.range 100).erase i)
+          ((Finset.range 100).erase i ×ˢ {i}) :=
+        Finset.disjoint_left.2 fun _ h1 h2 => by
+          simp only [Finset.mem_product, Finset.mem_erase, Finset.mem_singleton] at h1 h2
+          grind
+      rw [heq, Finset.card_union_of_disjoint hdisj, Finset.card_product, Finset.card_product,
+        Finset.card_singleton, Finset.card_erase_of_mem (Finset.mem_range.2 hi),
+        Finset.card_range]
+    pairDeg_spec := fun i _ j _ hij => by
+      rw [hcnt]
+      refine (Finset.card_le_card (t := {(i, j), (j, i)}) fun q hq => ?_).trans
+        (Finset.card_pair fun h => hij (Prod.mk.inj h).1).le
+      simp only [Finset.mem_filter, decide_eq_true_eq, List.mem_cons, List.not_mem_nil,
+        or_false, Finset.mem_insert, Finset.mem_singleton, Prod.ext_iff] at hq ⊢
+      grind
+    pairDeg_mul_le := by simp [hS] }
+
+-- Non-vacuity check (ii): concrete `< 1` evaluation of `AgreementSampler.countP_colliding_le`
+-- (`ε = 1 / 100`, bound `1 / 100 < 1`) on `witnessPairSampler100`.
+private example :
+    ((witnessPairSampler100.tuples.countP fun T =>
+        decide (∃ t₁ ∈ T, ∃ t₂ ∈ T, t₁ ≠ t₂ ∧ id t₁ = id t₂) : ℕ) : ℝ) ≤
+      (1 / 100 : ℝ) * (witnessPairSampler100.tuples.length : ℝ) ∧ (1 / 100 : ℝ) < 1 := by
+  have h := witnessPairSampler100.countP_colliding_le id (ε := 1 / 100) fun t ht => by
+    have hcard : ((Finset.range 100).filter fun s => s = t).card ≤ 1 :=
+      (Finset.card_le_card (t := {t}) fun _ hs => by simpa using (Finset.mem_filter.1 hs).2).trans
+        (by simp)
+    have hcr : (((Finset.range 100).filter fun s => id s = id t).card : ℝ) ≤ 1 := by
+      exact_mod_cast hcard
+    linarith
+  refine ⟨?_, by linarith⟩
+  convert h using 1
+  simp only [Nat.reduceSub, Nat.cast_one, Nat.cast_ofNat]
+  ring
+
+-- Non-vacuity check (iii): concrete `< 1` evaluation of `boostProjGame_agreementSoundness`
+-- (`δ = 1 / 5 < 1`) and `listAgreementSoundness_of_agreementSoundness` (`ℓ = 2`, `4 / 5 < 1`)
+-- on a 100-left-vertex `WellFormed` right-regular simple game with value `1 / 100`.
+private example :
+    ∃ (G : ProjGameInstance) (H : AgreementSampler 100 2),
+      G.WellFormed ∧ G.IsRightRegular 100 ∧ G.IsSimple ∧ G.ValueLe (1 / 100) ∧
+      (boostProjGame G H).AgreementSoundness (1 / 5) ∧
+      (boostProjGame G H).ListAgreementSoundness 2 (4 / 5) ∧
+      (1 / 5 : ℝ) < 1 ∧ (4 / 5 : ℝ) < 1 := by
+  let G : ProjGameInstance := ⟨100, 1, 1, 100, (List.range 100).map fun a => ⟨a, 0, [a]⟩⟩
+  let H := witnessPairSampler100
+  have hWF : G.WellFormed := ⟨by decide, by decide, fun _ he => by
+    obtain ⟨_, ha, rfl⟩ := List.mem_map.1 he
+    exact ⟨List.mem_range.1 ha, Nat.zero_lt_one, fun _ hσ => by
+      simpa [Nat.lt_one_iff.1 hσ] using List.mem_range.1 ha⟩⟩
+  have hR : G.IsRightRegular 100 := fun _ hb => by
+    rw [Nat.lt_one_iff.1 hb, ProjGameInstance.degR_eq, ProjGameInstance.incEdges_eq]
+    simp [G, List.filter_map, Function.comp_def]
+  have hSimp : G.IsSimple := by
+    simpa [ProjGameInstance.IsSimple, G, List.map_map, Function.comp_def] using
+      List.nodup_range.map (f := fun a => (a, 0)) fun _ _ h => (Prod.mk.inj h).1
+  have hVal : G.ValueLe (1 / 100) := fun φA φB hA _ => by
+    have hcnt : G.edges.countP (fun e => decide (e.proj.getD (φA e.left) 0 = φB e.right)) ≤ 1 := by
+      rw [show G.edges.countP (fun e => decide (e.proj.getD (φA e.left) 0 = φB e.right)) =
+          (List.range 100).countP (fun a => decide (a = φB 0)) by
+        simpa [G, List.countP_map] using List.countP_congr fun a ha => by
+          simp [Nat.lt_one_iff.1 (hA a (List.mem_range.1 ha))]]
+      rw [List.countP_eq_length_filter, ← List.toFinset_card_of_nodup (List.nodup_range.filter _)]
+      exact (Finset.card_le_card (t := {φB 0}) fun _ ha => by
+        simpa using (List.mem_filter.1 (List.mem_toFinset.1 ha)).2).trans (by simp)
+    have hcr : ((G.edges.countP fun e =>
+        decide (e.proj.getD (φA e.left) 0 = φB e.right) : ℕ) : ℝ) ≤ 1 := by exact_mod_cast hcnt
+    have hlen : (G.edges.length : ℝ) = 100 := by simp [G]
+    linarith
+  have hAS : (boostProjGame G H).AgreementSoundness (1 / 5) := by
+    convert boostProjGame_agreementSoundness hWF hR (by decide) H hVal (ε := 1 / 10) (by linarith)
+      using 1
+    simp only [Nat.reduceSub, Nat.cast_one]; ring
+  have hLAS : (boostProjGame G H).ListAgreementSoundness 2 (4 / 5) := by
+    convert listAgreementSoundness_of_agreementSoundness (ℓ := 2)
+      (boostProjGame_wellFormed hWF hR H) hAS using 1
+    simp only [Nat.cast_ofNat]; ring
+  exact ⟨G, H, hWF, hR, hSimp, hVal, hAS, hLAS, by linarith, by linarith⟩
+
+-- Non-vacuity check (iv): `(2, 1)`-bi-regular projection game with 1 left and 2 right vertices
+-- obeys `biRegular_card_edges` (`2 * 1 = 2 = 1 * 2`).
 private example :
     let G : ProjGameInstance := ⟨1, 2, 2, 2, [⟨0, 0, [0, 1]⟩, ⟨0, 1, [0, 1]⟩]⟩
     G.edges.length = 2 ∧ G.degL 0 = 2 ∧ G.degR 0 = 1 ∧ G.degR 1 = 1 := by
