@@ -298,14 +298,18 @@ theorem filter_strictMono_indices {α : Type*} (l : List α) (pred : α → Bool
   | cons a rest ih =>
     obtain ⟨idx', hval', hmono'⟩ := ih
     by_cases hpa : pred a = true
-    · simp only [List.filter_cons_of_pos hpa]
+    · generalize hflt : (a :: rest).filter pred = flt
+      rw [List.filter_cons_of_pos hpa] at hflt
+      subst hflt
       refine ⟨Fin.cases ⟨0, Nat.zero_lt_succ _⟩ (fun i' => (idx' i').succ), ?_, ?_⟩
       · refine Fin.cases rfl fun i' => ?_
         simpa only [Fin.cases_succ, Fin.val_succ, List.getElem_cons_succ] using hval' i'
       · refine Fin.cases (Fin.cases (by simp) fun _ _ => Nat.zero_lt_succ _) fun i' =>
           Fin.cases (by simp) fun j' hij => ?_
         exact Nat.succ_lt_succ (hmono' i' j' (Nat.lt_of_succ_lt_succ hij))
-    · simp only [List.filter_cons_of_neg hpa]
+    · generalize hflt : (a :: rest).filter pred = flt
+      rw [List.filter_cons_of_neg hpa] at hflt
+      subst hflt
       refine ⟨fun i => (idx' i).succ, fun i => ?_,
         fun i j hij => Nat.succ_lt_succ (hmono' i j hij)⟩
       simpa only [Fin.val_succ, List.getElem_cons_succ] using hval' i
