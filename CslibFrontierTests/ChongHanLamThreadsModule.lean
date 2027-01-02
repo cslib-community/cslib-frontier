@@ -7,13 +7,15 @@ Authors: Win Wang
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Algorithms.PRAM.ComponentLabeling.DyadicTables
+import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ChongHanLam.Packed
+import CslibFrontier.Algorithms.PRAM.MinimumSpanningForest
 import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ThreadTables
 import CslibFrontier.Foundations.GroupTheory.Perm.SameCycle
 
 /-! Clients of the Chong–Han–Lam threads, of the merging of circular lists, of the lists
 of a thread stored as circular lists, of the cyclic successor, of a phase on tables, and
-of the tables of a thread, under module encapsulation. -/
+of the tables of a thread, under module encapsulation. The last two examples exercise
+the packed multigraph and incremental labeling machines. -/
 
 set_option linter.privateModule false
 
@@ -284,3 +286,123 @@ example :
   decide
 
 end PhaseTables
+
+namespace CslibFrontierTests.CHL
+
+open Cslib.PRAM Cslib.PRAM.ComponentLabeling
+open MinimumSpanningForest
+
+-- A height-two schedule with a triangle, a reversed parallel edge, a loop
+-- and an isolated vertex. The heaviest possible word labels a bridge
+-- whose endpoints both have a lighter incident edge.
+private def src (i : Fin 7) : Fin 6 :=
+  if i = 6 then 3 else if i = 0 ∨ i = 2 ∨ i = 4 then 1 else 0
+
+private def dst (i : Fin 7) : Fin 6 :=
+  if i = 6 then 4 else if i = 0 then 3 else if i = 3 then 1 else if i ≥ 4 then 2 else 0
+
+private def wt (i : Fin 7) : Word (Ranked.bits 6 7) :=
+  ⟨if i = 0 then 2 ^ Ranked.bits 6 7 - 1 else if i = 1 then 0 else
+    if i = 2 then 17 else if i = 3 then 16 else if i = 4 then 32 else if i = 5 then 48 else 1, by
+    split_ifs <;> decide⟩
+
+private def graph (i : Fin 7) := s(src i, dst i)
+
+private theorem chosen :
+    msf graph (fun i => (wt i).val) Finset.univ = {0, 3, 4, 6} := by
+  let value := fun i => (wt i).val
+  have yes (e : Fin 7) (h : e = 0 ∨ e = 3 ∨ e = 4 ∨ e = 6) :
+      e ∈ msf graph value Finset.univ := by
+    let side (j : Fin 7) (v : Fin 6) := if j = 0 then 3 ≤ v else v = dst j
+    have crosses : ∀ j, j = 0 ∨ j = 3 ∨ j = 4 ∨ j = 6 →
+        side j (dst j) ∧ ¬side j (src j) := by unfold side; decide
+    have light : ∀ j i, j = 0 ∨ j = 3 ∨ j = 4 ∨ j = 6 →
+        value i < value j → (side j (src i) ↔ side j (dst i)) := by
+      unfold side value
+      decide
+    refine mem_msf_of_mem_edgeCut value (P := {v | side e v}) (Finset.mem_univ e)
+      (Graph.mem_edgeCut_iff.2 ⟨dst e, src e, Sym2.eq_swap, crosses e h⟩) ?_
+    intro i _ hi
+    obtain ⟨x, y, ends, hx, hy⟩ := Graph.mem_edgeCut_iff.1 hi
+    by_contra! lt
+    rcases Sym2.eq_iff.1 (show s(src i, dst i) = s(x, y) from ends) with
+      ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    · exact hy ((light e i h lt).mp hx)
+    · exact hy ((light e i h lt).mpr hx)
+  have loop : (1 : Fin 7) ∉ msf graph value Finset.univ :=
+    notMem_msf_of_isDiag value (by decide)
+  have par : (2 : Fin 7) ∉ msf graph value Finset.univ := by
+    intro bad
+    have no := ((mem_msf_iff value (show graph 2 = s(1, 0) from rfl)).mp bad).2
+    apply no
+    apply Joins.symm
+    exact Joins.of_mem (e := 3) ⟨Finset.mem_univ _, by unfold value; decide⟩ rfl
+  have chord : (5 : Fin 7) ∉ msf graph value Finset.univ := by
+    intro bad
+    apply ((mem_msf_iff value (show graph 5 = s(0, 2) from rfl)).mp bad).2
+    refine (Joins.of_mem (e := 3) ?_ (show graph 3 = s(0, 1) from rfl)).trans
+      (Joins.of_mem (e := 4) ?_ rfl) <;> exact ⟨Finset.mem_univ _, by unfold value; decide⟩
+  change msf graph value Finset.univ = _
+  ext i
+  simp only [Finset.mem_insert, Finset.mem_singleton]
+  exact ⟨fun h => by
+    have : i ≠ 1 := fun e => loop (e ▸ h)
+    have : i ≠ 2 := fun e => par (e ▸ h)
+    have : i ≠ 5 := fun e => chord (e ▸ h)
+    omega, yes i⟩
+
+example (other : Store 6 7) :
+    ∃ out, (program 6 7).run .crew (encode src dst wt other) = some out ∧
+      Costs 6 7 out.usage ∧
+      ((layout 6 7).block .mark).Has out.memory
+        (fun i : Fin 7 => if i = 0 ∨ i = 3 ∨ i = 4 ∨ i = 6 then 1 else 0) ∧
+      ∃ label : Fin 6 → Fin 6,
+        ((layout 6 7).block .label).Has out.memory (fun i => (label i).val) ∧
+        label 0 = label 3 ∧ label 5 = 5 := by
+  have inj : Function.Injective wt := by unfold Function.Injective; decide
+  obtain ⟨out, run, cost, _, ⟨marks, label, read, flat, eq⟩, _⟩ :=
+    program_spec (ends := graph) (fun _ => rfl) (encode_input src dst wt inj other)
+  refine ⟨out, run, cost, ?_, label, read, (eq 0 3).mpr ?_, ?_⟩
+  · simpa only [chosen, Finset.mem_insert, Finset.mem_singleton] using marks
+  · refine (Joins.of_mem (e := 3) ?_ (show graph 3 = s(0, 1) from rfl)).trans
+      (Joins.of_mem (e := 0) ?_ rfl) <;> exact Finset.mem_univ _
+  · by_contra ne
+    obtain ⟨i, _, incident⟩ := ((eq 5 (label 5)).mp (flat 5).symm).exists_mem_of_ne (Ne.symm ne)
+    exact (show ∀ e, (5 : Fin 6) ∉ graph e by decide) i incident
+
+open ChongHanLam Relation
+
+-- The enabled edges (0,2) and (2,4) become parallel after projection onto
+-- the old representatives. Only the disabled edge (2,3) touches vertex 3.
+private def initial (i : Fin 5) : Fin 5 := if i = 0 ∨ i = 4 then 1 else i
+
+private def records : Memory (shared 5 3) (Ranked.bits 5 3) :=
+  let data := #[1, 1, 2, 3, 1, 0, 2, 2, 2, 4, 3, 1, 1, 0]
+  fun i => ⟨(data[i.val]?.getD 3) % _, Nat.mod_lt _ (Nat.two_pow_pos _)⟩
+
+private theorem separate_three {x y : Fin 5}
+    (h : EqvGen (fun i j => initial i = j ∨ (packed 5 3).EnabledEdge records i j) x y) :
+    x = 3 ↔ y = 3 := by
+  induction h with
+  | rel a b step =>
+    have safe : ∀ i j, initial i = j ∨ (packed 5 3).EnabledEdge records i j →
+        (i = 3 ↔ j = 3) := by unfold Layout.EnabledEdge; decide
+    exact safe a b step
+  | refl => rfl
+  | symm _ _ _ ih => exact ih.symm
+  | trans _ _ _ _ _ ha hb => exact ha.trans hb
+
+example : ∃ out, (machine 5 3).code.run .crew records = some out ∧
+    ∃ label, (packed 5 3).ReadsFlatLabels out.memory label ∧
+      label 1 = label 2 ∧ label 2 ≠ label 3 := by
+  have flat : (packed 5 3).ReadsFlatLabels records initial := ⟨by decide, by decide⟩
+  have valid : (packed 5 3).ValidEdges records := by unfold Layout.ValidEdges; decide
+  obtain ⟨out, run, _, _, _, _, _, _, label, read, eq⟩ := machine_spec flat valid
+  have same (i j) : label i = label j ↔
+      EqvGen (fun a b => initial a = b ∨ (packed 5 3).EnabledEdge records a b) i j :=
+    Setoid.ext_iff.mp eq i j
+  refine ⟨out, run, label, read, (same 1 2).mpr ?_, fun e => ?_⟩
+  · exact .trans _ 0 _ (.symm _ _ (.rel _ _ (.inl rfl))) (.rel _ _ (.inr ⟨0, rfl, rfl, rfl⟩))
+  · exact (by decide : (2 : Fin 5) ≠ 3) ((separate_three ((same 2 3).mp e)).mpr rfl)
+
+end CslibFrontierTests.CHL

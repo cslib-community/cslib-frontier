@@ -55,9 +55,6 @@ private theorem hardBounds_iff (henum : ∀ v, v ∈ events) {s : Option V → �
   simp only [hardBounds, List.all_eq_true, decide_eq_true_eq]
   exact ⟨fun h i j => h i (hall i) j (hall j), fun h i _ j _ => h i j⟩
 
-private def integerCost (s : Option V → ℤ) : ℤ :=
-  ∑ i, penalty i (s (dst i) - s (src i))
-
 /-- A common signed displacement of a list of free events. -/
 private structure SignedMove (V : Type*) where
   /-- The events to move, with membership ignoring multiplicity. -/
@@ -65,40 +62,26 @@ private structure SignedMove (V : Type*) where
   /-- The displacement, either `1` or `-1` for enumerated moves. -/
   sign : ℤ
 
-private def SignedMove.moves (move : SignedMove V) (v : Option V) : Bool :=
-  v.elim false (fun a => decide (a ∈ move.subset))
+private def SignedMove.selected (move : SignedMove V) (v : V) : Bool :=
+  decide (v ∈ move.subset)
 
 private def SignedMove.apply (move : SignedMove V) (s : Option V → ℤ) (v : Option V) : ℤ :=
-  s v + if move.moves v then move.sign else 0
+  anchoredScheduleMove move.selected move.sign s v
 
 private def candidates : List (SignedMove V) :=
   events.sublists.flatMap fun subset => [⟨subset, 1⟩, ⟨subset, -1⟩]
 
-private def crossingScore (s : Option V → ℤ) (move : SignedMove V) : ℤ :=
-  ∑ i,
-    let movesDst := move.moves (dst i)
-    if move.moves (src i) = movesDst then 0 else
-      let z := s (dst i) - s (src i)
-      let shift := if movesDst then move.sign else -move.sign
-      penalty i (z + shift) - penalty i z
-
-private theorem crossingScore_eq_sub (s : Option V → ℤ) (move : SignedMove V) :
-    crossingScore src dst penalty s move =
-      integerCost src dst penalty (move.apply s) - integerCost src dst penalty s := by
-  rw [crossingScore, integerCost, integerCost, ← Finset.sum_sub_distrib]
-  apply Finset.sum_congr rfl
-  intro i _
-  simp only [SignedMove.apply, add_sub_add_comm]
-  cases hs : move.moves (src i) <;> cases hd : move.moves (dst i) <;> simp [*]
-
 private def improves (s : Option V → ℤ) (move : SignedMove V) : Bool :=
-  hardBounds events D (move.apply s) && decide (crossingScore src dst penalty s move < 0)
+  hardBounds events D (move.apply s) &&
+    decide (anchoredMoveScore src dst penalty move.selected move.sign s < 0)
 
 private theorem improves_eq_fullCost (s : Option V → ℤ) (move : SignedMove V) :
     improves events D src dst penalty s move =
       (hardBounds events D (move.apply s) &&
-        decide (integerCost src dst penalty (move.apply s) < integerCost src dst penalty s)) := by
-  simp [improves, crossingScore_eq_sub, sub_neg]
+        decide (integerDifferenceCost src dst penalty (move.apply s) <
+          integerDifferenceCost src dst penalty s)) := by
+  simp only [improves, anchoredMoveScore_eq_sub, sub_neg]
+  rfl
 
 private def descend : ℕ → (Option V → ℤ) → (Option V → ℤ)
   | 0, s => s
@@ -126,7 +109,8 @@ private theorem descend_stops (henum : ∀ v, v ∈ events)
     (n : ℕ) (s : Option V → ℤ) (ha : s none = 0)
     (hs : (distanceGraph D).IsFeasiblePotential (fun _ => True) s)
     (hn : (box.filter (fun t => hardBounds events D t = true ∧
-      integerCost src dst penalty t < integerCost src dst penalty s)).card < n) :
+      integerDifferenceCost src dst penalty t <
+        integerDifferenceCost src dst penalty s)).card < n) :
     let t := descend events D src dst penalty n s
     t none = 0 ∧ (distanceGraph D).IsFeasiblePotential (fun _ => True) t ∧
       (candidates events).find? (improves events D src dst penalty t) = none := by
@@ -142,12 +126,12 @@ private theorem descend_stops (henum : ∀ v, v ∈ events)
       simp only [improves_eq_fullCost, Bool.and_eq_true, decide_eq_true_eq] at hi
       have ht : (distanceGraph D).IsFeasiblePotential (fun _ => True) t :=
         (hardBounds_iff events D henum).mp hi.1
-      have hat : t none = 0 := by simpa [t, SignedMove.apply, SignedMove.moves] using ha
+      have hat : t none = 0 := ha
       apply ih t hat ht
       have hr := Finset.card_lt_card (s := box.filter (fun u => hardBounds events D u = true ∧
-          integerCost src dst penalty u < integerCost src dst penalty t))
+          integerDifferenceCost src dst penalty u < integerDifferenceCost src dst penalty t))
         (t := box.filter (fun u => hardBounds events D u = true ∧
-          integerCost src dst penalty u < integerCost src dst penalty s))
+          integerDifferenceCost src dst penalty u < integerDifferenceCost src dst penalty s))
         ((Finset.ssubset_iff_of_subset ?_).mpr ?_)
       · omega
       · simp only [Finset.subset_iff, Finset.mem_filter]
@@ -164,7 +148,8 @@ private theorem exists_candidate_unitMove (henum : ∀ v, v ∈ events) (s : Opt
     ?_⟩, ?_⟩
   · rcases hSign with rfl | rfl <;> simp
   · funext v
-    cases v <;> simp [SignedMove.apply, SignedMove.moves, subset, hS, henum]
+    cases v <;>
+      simp [SignedMove.apply, SignedMove.selected, anchoredScheduleMove, subset, hS, henum]
 
 open Classical in
 private theorem cost_le_of_no_improvement (henum : ∀ v, v ∈ events)
@@ -212,7 +197,7 @@ theorem minimizeDifferenceCost_spec (lo hi : V → ℤ) (henum : ∀ v, v ∈ ev
       Int.card_Icc]
     rfl
   have hn := Finset.card_filter_le (s := box) (p := fun t => hardBounds events D t = true ∧
-    integerCost src dst penalty t < integerCost src dst penalty s)
+    integerDifferenceCost src dst penalty t < integerDifferenceCost src dst penalty s)
   rw [hcard] at hn
   obtain ⟨ha', hf, hstop⟩ :=
     descend_stops events D src dst penalty henum box hbox _ s ha hs (Nat.lt_succ_of_le hn)
@@ -254,8 +239,8 @@ private example : ∀ start : Fin 3,
     let result := solveTied 1 start.val
     hardBounds [false, true] tiedBounds result = true ∧
     ∀ x y : Fin 3, hardBounds [false, true] tiedBounds (pairSchedule x.val y.val) = true →
-      integerCost (fun _ => none) (fun _ => some false) (preferred 1) result ≤
-        integerCost (fun _ => none) (fun _ => some false) (preferred 1)
+      integerDifferenceCost (fun _ => none) (fun _ => some false) (preferred 1) result ≤
+        integerDifferenceCost (fun _ => none) (fun _ => some false) (preferred 1)
           (pairSchedule x.val y.val) := by
   decide
 
@@ -278,16 +263,18 @@ section BoundaryFiltering
 
 -- Both outward joint moves are cheaper. Only the reference bounds reject them.
 private example :
-    integerCost (fun _ => none) (fun _ => some false) (preferred (-1)) (pairSchedule (-1) (-1)) <
-      integerCost (fun _ => none) (fun _ => some false) (preferred (-1)) (pairSchedule 0 0) ∧
-    integerCost (fun _ => none) (fun _ => some false) (preferred 3) (pairSchedule 3 3) <
-      integerCost (fun _ => none) (fun _ => some false) (preferred 3) (pairSchedule 2 2) ∧
+    integerDifferenceCost (fun _ => none) (fun _ => some false) (preferred (-1))
+      (pairSchedule (-1) (-1)) <
+      integerDifferenceCost (fun _ => none) (fun _ => some false) (preferred (-1))
+        (pairSchedule 0 0) ∧
+    integerDifferenceCost (fun _ => none) (fun _ => some false) (preferred 3) (pairSchedule 3 3) <
+      integerDifferenceCost (fun _ => none) (fun _ => some false) (preferred 3) (pairSchedule 2 2) ∧
     hardBounds [false, true] tiedBounds (pairSchedule (-1) (-1)) = false ∧
     hardBounds [false, true] tiedBounds (pairSchedule 3 3) = false ∧
-    crossingScore (fun _ => none) (fun _ => some false) (preferred (-1))
-      (pairSchedule 0 0) ⟨[false, true], -1⟩ = -1 ∧
-    crossingScore (fun _ => none) (fun _ => some false) (preferred 3)
-      (pairSchedule 2 2) ⟨[false, true], 1⟩ = -1 ∧
+    anchoredMoveScore (fun _ => none) (fun _ => some false) (preferred (-1))
+      (fun _ => true) (-1) (pairSchedule 0 0) = -1 ∧
+    anchoredMoveScore (fun _ => none) (fun _ => some false) (preferred 3)
+      (fun _ => true) 1 (pairSchedule 2 2) = -1 ∧
     (∀ b : Bool, solveTied (-1) 0 (some b) = 0 ∧ solveTied 3 2 (some b) = 2) := by
   decide
 
@@ -309,9 +296,12 @@ private def crossingDst (i : Fin 5) : Option Bool :=
 private def crossingPenalty (i : Fin 5) (z : ℤ) : ℤ := 2 ^ i.val * z
 
 private example :
-    let score := crossingScore crossingSrc crossingDst crossingPenalty (pairSchedule 0 0)
-    [score ⟨[], 1⟩, score ⟨[], -1⟩, score ⟨[false], 1⟩, score ⟨[false], -1⟩,
-      score ⟨[false, true], 1⟩, score ⟨[false, true], -1⟩, score ⟨[false, false], 1⟩] =
+    let score (subset : List Bool) (q : ℤ) :=
+      let move : SignedMove Bool := ⟨subset, q⟩
+      anchoredMoveScore crossingSrc crossingDst crossingPenalty move.selected move.sign
+        (pairSchedule 0 0)
+    [score [] 1, score [] (-1), score [false] 1, score [false] (-1),
+      score [false, true] 1, score [false, true] (-1), score [false, false] 1] =
       [0, 0, -17, 17, -1, 1, -17] ∧
     let events := [false, false, true]
     let s := pairSchedule 0 0
@@ -330,8 +320,8 @@ private example :
     let s := pairSchedule 0 0
     let move : SignedMove Bool := ⟨[false, true], 1⟩
     hardBounds [false, true] tiedBounds (move.apply s) = true ∧
-    crossingScore (fun _ => none) (fun _ => some false) penalty s move = 0 ∧
-    crossingScore (fun _ => none) (fun _ => some false) penalty s ⟨[true], 1⟩ = 0 ∧
+    anchoredMoveScore (fun _ => none) (fun _ => some false) penalty move.selected move.sign s = 0 ∧
+    anchoredMoveScore (fun _ => none) (fun _ => some false) penalty id 1 s = 0 ∧
     improves [false, true] tiedBounds (fun _ => none) (fun _ => some false) penalty s move =
       false := by
   decide
