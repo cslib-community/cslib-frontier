@@ -340,15 +340,59 @@ theorem OwnerWinsAt.mono_win (hW : Monotone W) {p : Side} {F M₁ M₂ : Finset 
     (fun N _ hN => hW (Finset.union_subset_union_right hM) hN) (by simpa using hw)
   simpa using this
 
+private theorem ownerWinsAt_mono_aux (hW : Monotone W) :
+    ∀ k : ℕ,
+      (∀ p (F M : Finset C) x, F.card = k → x ∈ F → OwnerWinsAt W p F M →
+        OwnerWinsAt W p (F.erase x) (insert x M)) ∧
+      (∀ (F M : Finset C), F.card = k → OwnerWinsAt W .opponent F M →
+        OwnerWinsAt W .owner F M) := by
+  intro k
+  induction k using Nat.strong_induction_on with
+  | _ k ih =>
+    have hextra : ∀ p (F M : Finset C) x, F.card = k → x ∈ F → OwnerWinsAt W p F M →
+        OwnerWinsAt W p (F.erase x) (insert x M) := by
+      intro p F M x hcard hx hw
+      cases hw with
+      | done hF _ => simp [hF] at hx
+      | owner y hy hw' =>
+        have hlt : (F.erase y).card < k := hcard ▸ Finset.card_erase_lt_of_mem hy
+        by_cases hyx : y = x
+        · subst hyx
+          exact (ih _ hlt).2 (F.erase y) (insert y M) rfl hw'
+        · refine .owner y (Finset.mem_erase.2 ⟨hyx, hy⟩) ?_
+          have := (ih _ hlt).1 .opponent (F.erase y) (insert y M) x rfl
+            (Finset.mem_erase.2 ⟨Ne.symm hyx, hx⟩) hw'
+          rwa [Finset.erase_right_comm, Finset.insert_comm] at this
+      | opponent _ h =>
+        rcases (F.erase x).eq_empty_or_nonempty with hFx | hne
+        · have hx' := h x hx
+          rw [hFx] at hx'
+          cases hx' with
+          | done _ hWM => exact .done hFx (hW (Finset.subset_insert x M) hWM)
+          | owner _ hy => simp at hy
+        · refine .opponent hne fun y hy => ?_
+          obtain ⟨hyx, hyF⟩ := Finset.mem_erase.1 hy
+          have hlt : (F.erase y).card < k := hcard ▸ Finset.card_erase_lt_of_mem hyF
+          have := (ih _ hlt).1 .owner (F.erase y) M x rfl
+            (Finset.mem_erase.2 ⟨Ne.symm hyx, hx⟩) (h y hyF)
+          rwa [Finset.erase_right_comm] at this
+    refine ⟨hextra, fun F M hcard hw => ?_⟩
+    cases hw with
+    | done hF hWM => exact .done hF hWM
+    | opponent hne h =>
+      obtain ⟨x, hx⟩ := hne
+      exact .owner x hx (hextra .opponent F M x hcard hx (.opponent ⟨x, hx⟩ h))
+
+/-- If `W` is monotone, awarding `owner` a free cell `x ∈ F` never hurts `owner`. -/
+theorem OwnerWinsAt.of_extra_cell (hW : Monotone W) {p : Side} {F M : Finset C} {x : C}
+    (hx : x ∈ F) (hw : OwnerWinsAt W p F M) : OwnerWinsAt W p (F.erase x) (insert x M) :=
+  (ownerWinsAt_mono_aux hW F.card).1 p F M x rfl hx hw
+
 /-- If `W` is monotone, moving first is an advantage for `owner`: winning with `opponent` to move
 implies winning with `owner` to move. -/
 theorem OwnerWinsAt.of_opponent_turn (hW : Monotone W) {F M : Finset C}
-    (hw : OwnerWinsAt W .opponent F M) : OwnerWinsAt W .owner F M := by
-  cases hw with
-  | done hF hWM => exact .done hF hWM
-  | opponent hne h =>
-    obtain ⟨x, hx⟩ := hne
-    exact .owner x hx ((h x hx).mono_win hW (Finset.subset_insert x M))
+    (hw : OwnerWinsAt W .opponent F M) : OwnerWinsAt W .owner F M :=
+  (ownerWinsAt_mono_aux hW F.card).2 F M rfl hw
 
 /-- If `W` is monotone and `W M` already holds, `owner` wins regardless of remaining free cells. -/
 theorem OwnerWinsAt.of_done (hW : Monotone W) {p : Side} {F M : Finset C} (hM : W M) :

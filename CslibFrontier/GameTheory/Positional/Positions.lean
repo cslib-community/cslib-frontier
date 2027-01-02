@@ -138,7 +138,7 @@ theorem boardWins_opponent_iff (hB : ∃ x ∈ cells, B x = none) :
 
 /-- The positional game with winning rule `W` as a game of perfect information, where `first`
 moves first. -/
-@[expose] def boardGame [DecidablePred W] (cells : Finset C) (W : Board P C → Prop)
+@[expose] def boardGame (cells : Finset C) (W : Board P C → Prop) [DecidablePred W]
     (owner opponent : P) (first : Side) : PerfectInfoGame C :=
   game cells (first.choose owner opponent) (first.other.choose owner opponent)
     fun B => decide (W B) == (first == .owner)
@@ -189,63 +189,54 @@ theorem boardWins_iff_canWin [DecidablePred W] (first : Side) :
   induction k with
   | zero =>
     intro x hx hk
-    rw [boardWins_iff_of_full (ofHistory_ne_none (mem_of_card_le hx (by omega))),
-      ← winner_boardGame]
-    rfl
+    rw [boardWins_iff_of_full (ofHistory_ne_none (mem_of_card_le hx (by omega)))]
+    exact (winner_boardGame (cells := cells) (W := W) (owner := owner) (opponent := opponent)
+      (first := first) x).symm
   | succ k ih =>
     intro x hx hk
     by_cases hall : ∀ a ∈ cells, a ∈ x
     · have hO : (boardGame cells W owner opponent first).IsOver x := (isOver_game_iff hx).2 hall
       rw [PerfectInfoGame.canWin_iff_of_isOver hO, boardWins_iff_of_full (ofHistory_ne_none hall),
         winner_boardGame]
-    have hO : ¬ (boardGame cells W owner opponent first).IsOver x := fun h =>
-      hall ((isOver_game_iff hx).1 h)
+    have hO : ¬ (boardGame cells W owner opponent first).IsOver x :=
+      fun h => hall ((isOver_game_iff hx).1 h)
     obtain ⟨c, hc, hcx⟩ : ∃ c ∈ cells, c ∉ x := by simpa using hall
-    have hfree : ∃ c ∈ cells,
-        Board.ofHistory (first.choose owner opponent) (first.other.choose owner opponent) x c =
-          none :=
+    have hfree : ∃ c ∈ cells, Board.ofHistory (first.choose owner opponent)
+        (first.other.choose owner opponent) x c = none :=
       ⟨c, hc, Board.ofHistory_eq_none_iff.2 hcx⟩
     have hstep : ∀ a ∈ cells, a ∉ x →
         (BoardWins cells W owner opponent (first.turn x.length).other
-            ((Board.ofHistory (first.choose owner opponent) (first.other.choose owner opponent) x).claim
+            ((Board.ofHistory (first.choose owner opponent)
+                (first.other.choose owner opponent) x).claim
               a ((first.turn x.length).choose owner opponent)) ↔
           (boardGame cells W owner opponent first).CanWin (first == .owner) k (x ++ [a])) :=
       fun a ha hax => by
-        have hlen : cells.card ≤ (x ++ [a]).length + k := by
-          rw [List.length_append, List.length_singleton]
-          omega
-        have := ih (x ++ [a]) ((hnext hx).2 ⟨ha, hax⟩) hlen
+        have := ih (x ++ [a]) ((hnext hx).2 ⟨ha, hax⟩) (by rw [List.length_append]; simp; omega)
         rwa [List.length_append, List.length_singleton, Side.turn_succ,
           Board.ofHistory_append_singleton _ _ hax, choose_turn] at this
     have hturn := turn_boardGame_iff (cells := cells) (W := W) (owner := owner)
       (opponent := opponent) (first := first) x
-    simp only [PerfectInfoGame.CanWin, hO, false_implies, true_and, not_false_eq_true,
-      forall_const]
+    simp only [PerfectInfoGame.CanWin, hO, false_implies, true_and, not_false_eq_true, forall_const]
     cases hrole : first.turn x.length with
     | owner =>
       rw [ite_eq_left (hturn.2 hrole), boardWins_owner_iff hfree]
-      constructor
-      · rintro ⟨a, ha, hfa, hw⟩
-        have hax := Board.ofHistory_eq_none_iff.1 hfa
-        refine ⟨a, (hnext hx).2 ⟨ha, hax⟩, (hstep a ha hax).1 ?_⟩
-        simpa only [hrole, Side.other, Side.choose] using hw
-      · rintro ⟨a, hm, hw⟩
-        obtain ⟨ha, hax⟩ := (hnext hx).1 hm
-        refine ⟨a, ha, Board.ofHistory_eq_none_iff.2 hax, ?_⟩
-        have := (hstep a ha hax).2 hw
-        simpa only [hrole, Side.other, Side.choose] using this
+      refine ⟨fun ⟨a, ha, hfa, hw⟩ => ?_, fun ⟨a, hm, hw⟩ => ?_⟩
+      · have hax := Board.ofHistory_eq_none_iff.1 hfa
+        exact ⟨a, (hnext hx).2 ⟨ha, hax⟩,
+          (hstep a ha hax).1 (by simpa only [hrole, Side.other, Side.choose] using hw)⟩
+      · obtain ⟨ha, hax⟩ := (hnext hx).1 hm
+        exact ⟨a, ha, Board.ofHistory_eq_none_iff.2 hax,
+          by simpa only [hrole, Side.other, Side.choose] using (hstep a ha hax).2 hw⟩
     | opponent =>
       rw [ite_eq_right (fun h => by simp [hturn.1 h] at hrole), boardWins_opponent_iff hfree]
-      constructor
-      · intro hw a hm
-        obtain ⟨ha, hax⟩ := (hnext hx).1 hm
-        refine (hstep a ha hax).1 ?_
+      refine ⟨fun hw a hm => ?_, fun hw a ha hfa => ?_⟩
+      · obtain ⟨ha, hax⟩ := (hnext hx).1 hm
+        exact (hstep a ha hax).1 (by
+          simpa only [hrole, Side.other, Side.choose] using
+            hw a ha (Board.ofHistory_eq_none_iff.2 hax))
+      · have hax := Board.ofHistory_eq_none_iff.1 hfa
         simpa only [hrole, Side.other, Side.choose] using
-          hw a ha (Board.ofHistory_eq_none_iff.2 hax)
-      · intro hw a ha hfa
-        have hax := Board.ofHistory_eq_none_iff.1 hfa
-        have := (hstep a ha hax).2 (hw a ((hnext hx).2 ⟨ha, hax⟩))
-        simpa only [hrole, Side.other, Side.choose] using this
+          (hstep a ha hax).2 (hw a ((hnext hx).2 ⟨ha, hax⟩))
 
 /-- `owner` can force a win from the empty board iff they have a winning strategy in `boardGame`. -/
 theorem boardWins_iff_exists_isWinning [DecidablePred W] (first : Side) :
@@ -424,7 +415,7 @@ theorem boardWins_iff_ownerWinsAt [DecidableEq P] {W : Board P C → Prop} {W' :
     (hW : ∀ B, (∀ x, B x = some owner → x ∈ cells) → (W B ↔ W' (claimedCells cells owner B)))
     {p : Side} :
     BoardWins cells W owner opponent p (fun _ => none) ↔ OwnerWinsAt W' p cells ∅ := by
-  rw [boardWins_iff_ownerWinsAt_board hne hW nofun]
+  rw [boardWins_iff_ownerWinsAt_board hne hW (B := fun _ => none) (fun _ h => nomatch h)]
   have hF : freeCells cells (fun _ : C => (none : Option P)) = cells := by simp [freeCells]
   have hM : claimedCells cells owner (fun _ : C => (none : Option P)) = ∅ := by
     simp [claimedCells]
@@ -554,8 +545,10 @@ theorem OwnerWinsAt.transfer {p : Side} {F M : Finset C}
 theorem OpponentWinsAt.transfer {p : Side} {F M : Finset C}
     (h : ∀ N ⊆ M ∪ F, W₁ (N ∪ S) → W₂ (N ∪ S'))
     (hw : OpponentWinsAt W₁ p F (M ∪ S)) : OpponentWinsAt W₂ p F (M ∪ S') := by
-  refine not_opponentWinsAt_iff.not_left.1 fun h₂ => (not_opponentWinsAt_iff.2 ?_) hw
-  exact OwnerWinsAt.transfer (fun N hN hW₂ hW₁ => hW₂ (h N hN hW₁)) h₂
+  by_contra h₂
+  exact not_opponentWinsAt_iff.2
+    (OwnerWinsAt.transfer (fun N hN hW₂ hW₁ => hW₂ (h N hN hW₁))
+      (not_opponentWinsAt_iff.1 h₂)) hw
 
 /-- Monotonicity of `OwnerWinsAt` in the winning predicate. -/
 theorem OwnerWinsAt.of_win (h : ∀ M, W₁ M → W₂ M) {p : Side} {F M : Finset C}

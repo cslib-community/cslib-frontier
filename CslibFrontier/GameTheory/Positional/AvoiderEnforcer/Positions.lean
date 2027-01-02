@@ -22,7 +22,8 @@ agrees with `Cslib.GameTheory.Positional.AvoiderWins`.
 `Cslib.GameTheory.Positional.EnforcerWinsAt A p F M` is the same for the enforcer. The game is
 determined: exactly one of the two players can force a win
 (`Cslib.GameTheory.Positional.not_avoiderWinsAt_iff`). Both predicates delegate their determinacy
-and transfer theorems to the generic positional-game layer (`Cslib.GameTheory.Positional.Positions`).
+and transfer theorems to the generic positional-game layer
+(`Cslib.GameTheory.Positional.Positions`).
 
 ## Main definitions
 
