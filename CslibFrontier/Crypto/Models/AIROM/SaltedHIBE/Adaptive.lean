@@ -47,7 +47,7 @@ prefix of `target`) and continues with post-challenge non-prefix extractions.
 namespace Cslib.Crypto.AIROM.SaltedHIBE
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped Probability
 
 /-! ### Adaptive-ID Adversary Interface -/
 
@@ -165,7 +165,7 @@ private theorem isQueryBounded_hibeAdaptPreLoop [DecidableEq Id] {T : ℕ}
     ∀ (rem : ℕ) (prev : Option (State × SaltedHibeReply G₁ G₂ mLen)) (queried : List (HibeId L Id)),
       (hibeAdaptPreLoop pair g₁ sel? a msk r B rem prev queried).IsQueryBounded
         (hibeExpQueryBound L rem T)
-  | 0, _, queried =>
+  | 0, _, _ =>
     ((hB _).bind (m := T + (L + 1) + 1) fun
       | .halt b => .pure b _
       | .extract _ _ => .pure false _
@@ -178,7 +178,7 @@ private theorem isQueryBounded_hibeAdaptPreLoop [DecidableEq Id] {T : ℕ}
               fun _ => isQueryBounded_hibeAdaptPostLoop g₁ target a msk hB 0 _).mono (by
       unfold hibeExpQueryBound
       linarith)
-  | rem + 1, _, queried =>
+  | rem + 1, _, _ =>
     ((hB _).bind (m := (rem + 2) * T + (rem + 2) * (L + 1) + 1) fun
       | .halt b => .pure b _
       | .extract id _ => isQueryBounded_hibePreExtractStep g₁ a msk id fun _ =>

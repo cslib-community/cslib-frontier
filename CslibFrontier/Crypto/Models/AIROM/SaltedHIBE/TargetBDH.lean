@@ -44,15 +44,20 @@ or `c`) and extracts a uniformly chosen logged `H2` query against `(a_sk * b * c
 namespace Cslib.Crypto.AIROM.SaltedHIBE
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped ENNReal Probability
+
+/-- Extract the `i`-th logged salt-`a` `H2` query (`Sum.inr gt`) from an execution trace. -/
+@[expose] public def hibeExtractTargetGt {L : ℕ} {Salt Id Gₜ : Type} [DecidableEq Salt] (a : Salt)
+    (log : List (SaltedHibeDomain L Salt Id Gₜ)) (i : ℕ) : Option Gₜ :=
+  match log[i]? with
+  | some (a', Sum.inr gt) => if a' = a then some gt else none
+  | _ => none
 
 section TargetBDH
 
 variable {L mLen : ℕ} {F G₁ G₂ Gₜ Salt Id State Req : Type}
   [Field F]
-  [AddCommGroup G₁] [Module F G₁]
   [AddCommGroup G₂] [Module F G₂]
-  [AddCommGroup Gₜ] [Module F Gₜ]
 
 /-- Programmed `H1` value on salt `a` for selective target `idStar`: sets `(0, idStar.root) |-> B2`,
 on-path components `(j, idStar.path[j - 1]) |-> x * g2`, and off-path components `|-> x * g2 - B2`.
@@ -75,6 +80,17 @@ leaving all other salts, `H2` (`Sum.inr`) entries, and unused projections untouc
     else H0 (a', Sum.inl p)
   | (a', Sum.inr gt) => H0 (a', Sum.inr gt)
 
+/-- Trapdoor-free simulated challenge ciphertext for `idStar` built from `(C1, C2)` and `v`. -/
+@[expose] public def hibeSimChallengeCT (idStar : HibeId L Id) (x : Fin (L + 1) × Id → F)
+    (C₁ : G₁) (C₂ : G₂) (v : BitString mLen) : HibeCT G₁ G₂ mLen where
+  u0 := C₁
+  us := List.ofFn fun j : Fin idStar.path.length =>
+    x (⟨j.val + 1, Nat.succ_lt_succ (lt_of_lt_of_le j.isLt idStar.depth_le)⟩, idStar.path[j]) •
+      C₂
+  v := v
+
+variable [AddCommGroup G₁] [Module F G₁]
+
 /-- Trapdoor-free simulated secret key for any `id` not a prefix of `idStar`, built solely from
 `(A1, A2, B2) = (a * g1, a * g2, b * g2)`, scalar table `x`, and delegation scalars `ts`. -/
 @[expose] public def hibeSimKey [DecidableEq Id] (g₁ : G₁) (g₂ : G₂)
@@ -83,31 +99,16 @@ leaving all other salts, `H2` (`Sum.inr`) entries, and unused projections untouc
   let extSum : G₂ :=
     ∑ j : Fin id.path.length,
       ts j • hibeProgramH1Val idStar g₂ B₂ x
-        (⟨j.val + 1, by have := j.isLt; have := id.depth_le; omega⟩, id.path[j])
+        (⟨j.val + 1, Nat.succ_lt_succ (lt_of_lt_of_le j.isLt id.depth_le)⟩, id.path[j])
   if id.root ≠ idStar.root then
     ⟨x (⟨0, Nat.zero_lt_succ L⟩, id.root) • A₂ + extSum, List.ofFn fun j => ts j • g₁⟩
   else
     match HibeId.firstDiverge idStar id with
     | none => ⟨0, []⟩
     | some jStar =>
-      ⟨x (⟨jStar.val + 1, by have := jStar.isLt; have := id.depth_le; omega⟩, id.path[jStar]) • A₂ +
-        extSum,
+      ⟨x (⟨jStar.val + 1, Nat.succ_lt_succ (lt_of_lt_of_le jStar.isLt id.depth_le)⟩,
+          id.path[jStar]) • A₂ + extSum,
         List.ofFn fun j => if j = jStar then A₁ + ts j • g₁ else ts j • g₁⟩
-
-/-- Trapdoor-free simulated challenge ciphertext for `idStar` built from `(C1, C2)` and `v`. -/
-@[expose] public def hibeSimChallengeCT (idStar : HibeId L Id) (x : Fin (L + 1) × Id → F)
-    (C₁ : G₁) (C₂ : G₂) (v : BitString mLen) : HibeCT G₁ G₂ mLen where
-  u0 := C₁
-  us := List.ofFn fun j : Fin idStar.path.length =>
-    x (⟨j.val + 1, by have := j.isLt; have := idStar.depth_le; omega⟩, idStar.path[j]) • C₂
-  v := v
-
-/-- Extract the `i`-th logged salt-`a` `H2` query (`Sum.inr gt`) from an execution trace. -/
-@[expose] public def hibeExtractTargetGt [DecidableEq Salt] (a : Salt)
-    (log : List (SaltedHibeDomain L Salt Id Gₜ)) (i : ℕ) : Option Gₜ :=
-  match log[i]? with
-  | some (a', Sum.inr gt) => if a' = a then some gt else none
-  | _ => none
 
 variable [Fintype F] [DecidableEq Id]
 
@@ -180,6 +181,8 @@ the challenge with a uniform random pad `vRand`. -/
       let vRand ← ProbOracleComp.sample ($ᵗ BitString mLen)
       let ct := hibeSimChallengeCT idStar x C₁ C₂ vRand
       hibeBDHSimPostLoop g₁ g₂ A₁ A₂ B₂ idStar a x B (rem + 1) (some (st', .challengeCT ct)) log'
+
+variable [AddCommGroup Gₜ] [Module F Gₜ]
 
 /-- Fixed-salt trapdoor-free selective-ID `BDH` target game at salt `a`: samples uniform
 `a_sk, b, c <- F`, base oracle `H0 <- O.toPMF`, scalar table `x`, and index `idx`, runs

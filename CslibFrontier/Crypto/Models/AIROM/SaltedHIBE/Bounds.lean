@@ -34,7 +34,7 @@ security of salted HIBE remains open.
 
 namespace Cslib.Crypto.AIROM.SaltedHIBE
 
-open Cslib.Probability Cslib.ProbOracleComp
+open Cslib.ProbOracleComp
 
 private theorem airom_zero_advice_adv_le {D R Salt γ α : Type}
     [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] [Fintype Salt]

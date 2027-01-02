@@ -32,7 +32,6 @@ Connects the `runLog` hitting event of `hibeSimPreLoop` (averaged over a uniform
 namespace Cslib.Crypto.AIROM.SaltedHIBE
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped Probability
 
 private theorem eval_trace_step {L mLen : ℕ} {G₂ Gₜ Salt Id α : Type}
     (H : SaltedHibeDomain L Salt Id Gₜ → SaltedHibeRange G₂ mLen)
@@ -70,11 +69,15 @@ private theorem runLog_bind_eq {Q R α β : Type} (A : ProbOracleComp (fun _ : Q
   rw [runState_log_append, map_eq_bind_pure_comp]
   rfl
 
-private theorem any_flatMap_append_eq {α β : Type} [DecidableEq α]
-    (l : List (α × β)) (init : List α) (qStar : α) :
-    ((l.reverse.flatMap fun p => [p.1]) ++ init).any (fun d => decide (d = qStar)) =
-      (init.any (fun d => decide (d = qStar)) || l.any (fun p => decide (p.1 = qStar))) := by
-  simp [List.any_append, List.any_flatMap, Bool.or_comm]
+private theorem map_hit_step {α D R : Type} [DecidableEq D] (qStar : D)
+    (z1 : List (D × R)) (init : List D) (μ : PMF (α × List (D × R))) :
+    (μ.map fun z2 =>
+        ((z1.reverse.flatMap fun p => [p.1]) ++ init).any (fun d => decide (d = qStar)) ||
+          z2.2.any (fun p => decide (p.1 = qStar))) =
+      μ.bind fun z2 => PMF.pure (init.any (fun d => decide (d = qStar)) ||
+        (z1 ++ z2.2).any (fun p => decide (p.1 = qStar))) := by
+  refine congrArg (PMF.bind μ) (funext fun z2 => congrArg PMF.pure ?_)
+  simp [List.any_append, List.any_flatMap, Bool.or_comm, Bool.or_assoc]
 
 section TraceEquiv
 
@@ -84,7 +87,9 @@ variable {L mLen : ℕ} {F G₁ G₂ Gₜ Salt Id State Req : Type}
   [AddCommGroup G₂] [Module F G₂]
   [DecidableEq Salt] [DecidableEq Id] [DecidableEq Gₜ]
 
-private theorem simPostLoop_runLog_eq_trace (g₁ : G₁) (g₂ : G₂)
+/-- Averaging/trace equivalence for `hibeSimPostLoop` `runLog` hitting events against
+`hibeBDHSimPostLoop`. -/
+public theorem simPostLoop_runLog_eq_trace (g₁ : G₁) (g₂ : G₂)
     (A₁ : G₁) (A₂ B₂ : G₂) (idStar : HibeId L Id) (a : Salt) (x : Fin (L + 1) × Id → F)
     (H : SaltedHibeDomain L Salt Id Gₜ → SaltedHibeRange G₂ mLen)
     (B : SaltedHibeOnline L Salt G₁ G₂ Gₜ Id State Req mLen)
@@ -111,22 +116,16 @@ private theorem simPostLoop_runLog_eq_trace (g₁ : G₁) (g₂ : G₂)
       simp [runLog_pure, run_pure, PMF.pure_map, Bool.or_comm]
     | extract id st' =>
       by_cases hpref : id.isPrefixOf idStar = true
-      · simp only [hpref, ↓reduceIte]
-        rw [← simPostLoop_runLog_eq_trace g₁ g₂ A₁ A₂ B₂ idStar a x H B qStar rem _
-          ((z.2.reverse.flatMap fun p => [p.1]) ++ init)]
-        simp only [any_flatMap_append_eq, PMF.map, PMF.pure_bind, Function.comp_def]
-        exact congrArg (PMF.bind _) (funext fun z2 =>
-          congrArg PMF.pure (by simp [List.any_append, Bool.or_assoc]))
+      · simp only [hpref, ↓reduceIte, PMF.pure_map]
+        exact (map_hit_step qStar z.2 init _).symm.trans
+          (simPostLoop_runLog_eq_trace g₁ g₂ A₁ A₂ B₂ idStar a x H B qStar rem _ _)
       · simp only [hpref, Bool.false_eq_true, ↓reduceIte, runLog_bind_eq, runLog_sample, run_bind,
           run_sample, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
           ProbComp.eval_uniform, PMF.bind_map, PMF.bind_bind, PMF.pure_bind, PMF.map_bind,
           PMF.pure_map, List.nil_append, Function.comp_def]
         refine congrArg (PMF.bind _) (funext fun ts => ?_)
-        rw [← simPostLoop_runLog_eq_trace g₁ g₂ A₁ A₂ B₂ idStar a x H B qStar rem _
-          ((z.2.reverse.flatMap fun p => [p.1]) ++ init)]
-        simp only [any_flatMap_append_eq, PMF.map, Function.comp_def]
-        exact congrArg (PMF.bind _) (funext fun z2 =>
-          congrArg PMF.pure (by simp [List.any_append, Bool.or_assoc]))
+        exact (map_hit_step qStar z.2 init _).symm.trans
+          (simPostLoop_runLog_eq_trace g₁ g₂ A₁ A₂ B₂ idStar a x H B qStar rem _ _)
 
 private theorem challenge_runLog_eq_trace (g₁ : G₁) (g₂ : G₂)
     (A₁ : G₁) (A₂ B₂ : G₂) (C₁ : G₁) (C₂ : G₂) (sel : Req → BitString mLen)
@@ -155,12 +154,8 @@ private theorem challenge_runLog_eq_trace (g₁ : G₁) (g₂ : G₂)
           (z2 ++ z3.2).any (fun p => decide (p.1 = qStar)))
   refine (Probability.PMF.uniformOfFintype_bind_equiv (Equiv.addLeft (sel req)) f).trans
     (congrArg (PMF.bind _) (funext fun v => ?_))
-  refine (?_ : f v = _).trans (simPostLoop_runLog_eq_trace g₁ g₂ A₁ A₂ B₂ idStar a x H B qStar k
-    (some (st', .challengeCT (hibeSimChallengeCT idStar x C₁ C₂ v)))
-    ((z2.reverse.flatMap fun p => [p.1]) ++ init))
-  simp only [f, PMF.map, any_flatMap_append_eq, Function.comp_def]
-  exact congrArg (PMF.bind _) (funext fun z3 =>
-    congrArg PMF.pure (by simp [List.any_append, Bool.or_assoc]))
+  exact (map_hit_step qStar z2 init _).symm.trans (simPostLoop_runLog_eq_trace g₁ g₂ A₁ A₂ B₂
+    idStar a x H B qStar k _ ((z2.reverse.flatMap fun p => [p.1]) ++ init))
 
 /-- Averaging the `runLog` hitting event of `hibeSimPreLoop (some sel) u` over uniform `u` equals
 the hitting event on `hibeBDHSimPreLoop`'s trace log. -/
@@ -189,7 +184,7 @@ public theorem bind_unif_hibeSimPreLoop_runLog_eq_trace (g₁ : G₁) (g₂ : G�
     | challenge req st' =>
       simpa only [runLog_bind_eq, runLog_pure, run_bind, run_sample, ProbComp.eval_bind,
         ProbComp.eval_pure, ProbComp.eval_uniform, PMF.bind_bind, PMF.pure_bind, PMF.map_bind,
-        PMF.pure_map, List.nil_append] using
+        PMF.pure_map, List.nil_append, Function.comp_def] using
         challenge_runLog_eq_trace g₁ g₂ A₁ A₂ B₂ C₁ C₂ sel idStar a x H B qStar 0 req st' z.2 init
   | rem + 1, prev, init => by
     simp only [hibeSimPreLoop, hibeBDHSimPreLoop, runLog_bind_eq, run_bind, ProbComp.eval_bind,
@@ -200,14 +195,10 @@ public theorem bind_unif_hibeSimPreLoop_runLog_eq_trace (g₁ : G₁) (g₂ : G�
     | halt _ => simp [runLog_pure, run_pure, PMF.pure_map, PMF.bind_const, Bool.or_comm]
     | extract id st' =>
       by_cases hpref : id.isPrefixOf idStar = true
-      · simp only [hpref, ↓reduceIte]
+      · simp only [hpref, ↓reduceIte, PMF.pure_map]
         rw [← bind_unif_hibeSimPreLoop_runLog_eq_trace g₁ g₂ A₁ A₂ B₂ C₁ C₂ sel idStar a x H B
           qStar rem _ ((z.2.reverse.flatMap fun p => [p.1]) ++ init)]
-        simp only [any_flatMap_append_eq]
-        refine congrArg (PMF.bind _) (funext fun u => ?_)
-        simp only [PMF.map, PMF.pure_bind, Function.comp_def]
-        exact congrArg (PMF.bind _) (funext fun z2 =>
-          congrArg PMF.pure (by simp [List.any_append, Bool.or_assoc]))
+        exact congrArg (PMF.bind _) (funext fun u => (map_hit_step qStar z.2 init _).symm)
       · simp only [hpref, Bool.false_eq_true, ↓reduceIte, runLog_bind_eq, runLog_sample, run_bind,
           run_sample, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
           ProbComp.eval_uniform, PMF.bind_map, PMF.bind_bind, PMF.pure_bind, PMF.map_bind,
@@ -216,15 +207,11 @@ public theorem bind_unif_hibeSimPreLoop_runLog_eq_trace (g₁ : G₁) (g₂ : G�
         refine congrArg (PMF.bind _) (funext fun ts => ?_)
         rw [← bind_unif_hibeSimPreLoop_runLog_eq_trace g₁ g₂ A₁ A₂ B₂ C₁ C₂ sel idStar a x H B
           qStar rem _ ((z.2.reverse.flatMap fun p => [p.1]) ++ init)]
-        simp only [any_flatMap_append_eq]
-        refine congrArg (PMF.bind _) (funext fun u => ?_)
-        simp only [PMF.map, Function.comp_def]
-        exact congrArg (PMF.bind _) (funext fun z2 =>
-          congrArg PMF.pure (by simp [List.any_append, Bool.or_assoc]))
+        exact congrArg (PMF.bind _) (funext fun u => (map_hit_step qStar z.2 init _).symm)
     | challenge req st' =>
       simpa only [runLog_bind_eq, runLog_pure, run_bind, run_sample, ProbComp.eval_bind,
         ProbComp.eval_pure, ProbComp.eval_uniform, PMF.bind_bind, PMF.pure_bind, PMF.map_bind,
-        PMF.pure_map, List.nil_append] using
+        PMF.pure_map, List.nil_append, Function.comp_def] using
         challenge_runLog_eq_trace g₁ g₂ A₁ A₂ B₂ C₁ C₂ sel idStar a x H B qStar (rem + 1)
           req st' z.2 init
 
@@ -297,7 +284,7 @@ public theorem length_hibeBDHSimPreLoop_le {T : ℕ} (g₁ : G₁) (g₂ : G₂)
       simp only [run_pure, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at h2
       subst h2
       nlinarith
-    | challenge _ st' =>
+    | challenge _ _ =>
       simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform,
         PMF.mem_support_bind_iff] at h2
       obtain ⟨_, _, h3⟩ := h2
@@ -323,7 +310,7 @@ public theorem length_hibeBDHSimPreLoop_le {T : ℕ} (g₁ : G₁) (g₂ : G₂)
         obtain ⟨_, _, h3⟩ := h2
         have hl2 := length_hibeBDHSimPreLoop_le g₁ g₂ A₁ A₂ B₂ C₁ C₂ idStar a x H hB rem _ l1 l h3
         nlinarith
-    | challenge _ st' =>
+    | challenge _ _ =>
       simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform,
         PMF.mem_support_bind_iff] at h2
       obtain ⟨_, _, h3⟩ := h2

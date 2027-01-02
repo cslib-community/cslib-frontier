@@ -63,4 +63,9 @@ pairing-output mask `H2(a, e(...))`:
   (`Salt = Unit`) preprocessing distinguishers (selective and adaptive), concrete depth-`2`
   salted-vs-unsalted separation witness (`salted_vs_unsalted_hibe_separation`), and closed negative
   witnesses for all public security games.
+
+**Scope disclosure (intermediate reduction steps, #25914):** Every positive computational theorem
+in this hierarchy is conditioned directly on `saltedHibeBDHGame` or `saltedHibeAdaptBDHGame` without
+an adversary efficiency class or reduction efficiency certificate; standalone computational BDH
+security of salted HIBE remains open.
 -/

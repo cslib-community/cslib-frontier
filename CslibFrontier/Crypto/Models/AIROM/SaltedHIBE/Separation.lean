@@ -37,7 +37,7 @@ for all four `BDH` target games (`saltedHibeBDHGameAt`, `saltedHibeBDHGame`,
 namespace Cslib.Crypto.AIROM.SaltedHIBE
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped Probability
 
 /-! ### Unsalted `|F|`-Bit Preprocessing Distinguishers (No Injectivity Hypothesis) -/
 
@@ -443,6 +443,12 @@ public theorem salted_vs_unsalted_hibe_separation :
     (∃ (hS : Fintype.card (ZMod 3) ≤ 3),
       (unsaltedHibeTableAdversary (L := 2) (mLen := 0) pair (1 : ZMod 3) (0 : Fin 2)
         (fun _ : Fin 1 => false) hS).IsQueryBounded 0 ∧
+      (unsaltedHibeTableAdversary (L := 2) (mLen := 0) pair (1 : ZMod 3) (0 : Fin 2)
+        ((fun _ : Fin 1 => false), (fun _ : Fin 1 => true)) hS).IsQueryBounded 0 ∧
+      (unsaltedHibeAdaptTableAdversary (L := 2) (mLen := 0) pair (1 : ZMod 3) idStar
+        (fun _ : Fin 1 => false) hS).IsQueryBounded 0 ∧
+      (unsaltedHibeAdaptTableAdversary (L := 2) (mLen := 0) pair (1 : ZMod 3) idStar
+        ((fun _ : Fin 1 => false), (fun _ : Fin 1 => true)) hS).IsQueryBounded 0 ∧
       (Game.advantage
         (saltedHibeRealGame (Salt := Unit) pair (1 : ZMod 3) idStar 1
           (unsaltedHibeTableAdversary (L := 2) (mLen := 0) pair (1 : ZMod 3) (0 : Fin 2)
@@ -501,6 +507,9 @@ public theorem salted_vs_unsalted_hibe_separation :
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · have hS : Fintype.card (ZMod 3) ≤ 3 := by rw [ZMod.card 3]
     exact ⟨hS, isQueryBounded_unsaltedHibeTableAdversary pair (1 : ZMod 3) (0 : Fin 2) _ hS,
+      isQueryBounded_unsaltedHibeTableAdversary pair (1 : ZMod 3) (0 : Fin 2) _ hS,
+      isQueryBounded_unsaltedHibeAdaptTableAdversary pair (1 : ZMod 3) idStar _ hS,
+      isQueryBounded_unsaltedHibeAdaptTableAdversary pair (1 : ZMod 3) idStar _ hS,
       advantage_unsaltedHibeTableAdversary_realRand_eq pair (1 : ZMod 3) idStar 1 hS,
       advantage_unsaltedHibeTableAdversary_lr_eq pair (1 : ZMod 3) idStar 1 hS,
       advantage_unsaltedHibeAdaptTableAdversary_realRand_eq pair (1 : ZMod 3) idStar 1 hS,

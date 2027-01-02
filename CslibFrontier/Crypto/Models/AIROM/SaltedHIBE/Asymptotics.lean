@@ -101,7 +101,7 @@ private theorem airom_zero_eq_step {D R γ α : Type} {S' T' P' : ℕ}
       (Game.advantage (airomGame exp₀ A0) (airomGame exp₁ A0) : ℝ) ≤ bound) :
     (Game.advantage (airomGame exp₀ A) (airomGame exp₁ A) : ℝ) ≤ bound := by
   subst hS0
-  exact hzero A hA (by rw [hbdh_eq]; exact hBdh ⟨∅, Nat.zero_le P', v₀⟩ Fin.elim0)
+  exact hzero A hA (hbdh_eq _ ▸ hBdh ⟨∅, Nat.zero_le P', v₀⟩ Fin.elim0)
 
 omit [∀ n, Nonempty (Salt n)] [∀ n, DecidableEq (Salt n)] in
 private theorem negligible_airom_hibe_of_steps {adv : ℕ → ℝ≥0} {mult : ℕ → ℕ}
@@ -425,8 +425,8 @@ private theorem neg_n_div_card_bitString :
   negligible using hle
 
 private theorem neg_inv_two_pow : Negligible fun n : ℕ => (1 : ℝ≥0) / (2 : ℝ≥0) ^ n := by
-  have hle : ∀ n : ℕ, (1 : ℝ≥0) / (2 : ℝ≥0) ^ n ≤ (1 : ℝ≥0) / (2 : ℝ≥0) ^ n := fun _ => le_rfl
-  negligible using hle
+  simp only [one_div]
+  negligible
 
 /-- Closed `T = 1` concrete selective-ID `AI-ROM` non-vacuity witness on depth-`2` `ZMod 2053`
 (`S = 4`, `q = 1`, `T = 1`, `P = 1024 < 2053`, `slack = 4`, `Salt = BitString 16`, `< 1 / 4`). -/

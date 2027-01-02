@@ -107,10 +107,6 @@ public abbrev SaltedHibeRange (G₂ : Type) (mLen : ℕ) : Type :=
 
 namespace HibeId
 
-/-- Depth `0 .. L` of a hierarchical identity. -/
-@[expose] public def depth {L : ℕ} {Id : Type} (id : HibeId L Id) : ℕ :=
-  id.path.length
-
 /-- Depth-0 (root-level) hierarchical identity with empty delegation path. -/
 @[expose] public def ofRoot (L : ℕ) {Id : Type} (root : Id) : HibeId L Id :=
   ⟨root, [], Nat.zero_le L⟩
@@ -247,6 +243,39 @@ ephemeral points `us : List G2` of length `k`, and masked message `v : BitString
   v : BitString mLen
   deriving DecidableEq
 
+/-- Level-0 identity hash point `H1(a, (0, id.root))` in `G2`. -/
+@[expose] public def hibeRootPoint {L : ℕ} {G₂ Salt Id : Type}
+    (H₁ : Salt × (Fin (L + 1) × Id) → G₂) (a : Salt) (id : HibeId L Id) : G₂ :=
+  H₁ (a, (⟨0, Nat.zero_lt_succ L⟩, id.root))
+
+/-- Level-`(j + 1)` identity hash point `H1(a, (j + 1, id.path[j]))` in `G2`. -/
+@[expose] public def hibeExtPoint {L : ℕ} {G₂ Salt Id : Type}
+    (H₁ : Salt × (Fin (L + 1) × Id) → G₂) (a : Salt) (id : HibeId L Id)
+    (j : Fin id.path.length) : G₂ :=
+  H₁ (a, (⟨j.val + 1, Nat.succ_lt_succ (lt_of_lt_of_le j.isLt id.depth_le)⟩, id.path[j]))
+
+/-- Appended scalar vector for single-step delegation from length `n` to length `m = n + 1`. -/
+@[expose] public def snocScalar {α : Type} {n m : ℕ} (ts : Fin n → α) (t : α) : Fin m → α :=
+  fun j => if hj : j.val < n then ts ⟨j.val, hj⟩ else t
+
+private def snocScalarEquiv {α : Type} {n m : ℕ} (h : m = n + 1) :
+    (Fin n → α) × α ≃ (Fin m → α) where
+  toFun p := snocScalar p.1 p.2
+  invFun f := (fun j => f ⟨j.val, by omega⟩, f ⟨n, by omega⟩)
+  left_inv p := by
+    apply Prod.ext
+    · funext j
+      simp [snocScalar, j.isLt]
+    · simp [snocScalar]
+  right_inv f := by
+    funext j
+    simp only [snocScalar]
+    by_cases hj : j.val < n
+    · simp [hj]
+    · have hjlt := j.isLt
+      have hjeq : j = ⟨n, by omega⟩ := Fin.ext (by dsimp only; omega)
+      simp [hjeq]
+
 section SchemeCore
 
 variable {L mLen : ℕ} {F G₁ G₂ Gₜ Salt Id : Type}
@@ -254,16 +283,6 @@ variable {L mLen : ℕ} {F G₁ G₂ Gₜ Salt Id : Type}
   [AddCommGroup G₁] [Module F G₁]
   [AddCommGroup G₂] [Module F G₂]
   [AddCommGroup Gₜ] [Module F Gₜ]
-
-/-- Level-0 identity hash point `H1(a, (0, id.root))` in `G2`. -/
-@[expose] public def hibeRootPoint (H₁ : Salt × (Fin (L + 1) × Id) → G₂) (a : Salt)
-    (id : HibeId L Id) : G₂ :=
-  H₁ (a, (⟨0, Nat.zero_lt_succ L⟩, id.root))
-
-/-- Level-`(j + 1)` identity hash point `H1(a, (j + 1, id.path[j]))` in `G2`. -/
-@[expose] public def hibeExtPoint (H₁ : Salt × (Fin (L + 1) × Id) → G₂) (a : Salt)
-    (id : HibeId L Id) (j : Fin id.path.length) : G₂ :=
-  H₁ (a, (⟨j.val + 1, by have := j.isLt; have := id.depth_le; omega⟩, id.path[j]))
 
 /-- Root secret-key extraction for `id` with master secret `msk` and per-level delegation scalars
 `ts : Fin id.path.length -> F`. -/
@@ -309,10 +328,6 @@ variable {L mLen : ℕ} {F G₁ G₂ Gₜ Salt Id : Type}
     (H₂ : Salt × Gₜ → BitString mLen) (a : Salt)
     (sk : HibeSK G₁ G₂) (ct : HibeCT G₁ G₂ mLen) : BitString mLen :=
   ct.v + H₂ (a, pair ct.u0 sk.key - (List.zipWith (fun q u => pair q u) sk.comms ct.us).sum)
-
-/-- Appended scalar vector for single-step delegation from length `n` to length `m = n + 1`. -/
-@[expose] public def snocScalar {n m : ℕ} (ts : Fin n → F) (t : F) : Fin m → F :=
-  fun j => if hj : j.val < n then ts ⟨j.val, hj⟩ else t
 
 /-- Single-step delegation of a root-extracted key equals root extraction for the extended
 identity with appended scalar `snocScalar`. -/
@@ -484,23 +499,6 @@ variable [Fintype F]
     let sk' ← hibeDelegateComp (F := F) g₁ H₁ a id hlt sk next
     hibeDelegateChainComp F g₁ H₁ a (id.extend next hlt) rest hrest sk'
 
-private def snocScalarEquiv {n m : ℕ} (h : m = n + 1) : (Fin n → F) × F ≃ (Fin m → F) where
-  toFun p := snocScalar p.1 p.2
-  invFun f := (fun j => f ⟨j.val, by omega⟩, f ⟨n, by omega⟩)
-  left_inv p := by
-    apply Prod.ext
-    · funext j
-      simp [snocScalar, j.isLt]
-    · simp [snocScalar]
-  right_inv f := by
-    funext j
-    simp only [snocScalar]
-    by_cases hj : j.val < n
-    · simp [hj]
-    · have hjlt := j.isLt
-      have hjeq : j = ⟨n, by omega⟩ := Fin.ext (by dsimp only; omega)
-      simp [hjeq]
-
 /-- **Single-Step Delegation Indistinguishability.** Extracting a key for `id` and running
 `hibeDelegateComp` produces the exact same distribution as root-extracting for
 `id.extend next hlt`. -/
@@ -514,12 +512,12 @@ public theorem eval_hibeDelegateComp_extract_eq (g₁ : G₁)
   simp only [hibeExtractComp, hibeDelegateComp, ProbComp.eval_bind, ProbComp.eval_uniform,
     ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, hibeDelegate_extract]
   rw [← Probability.PMF.bind_uniformOfFintype_comp_prod
-    (Probability.PMF.uniformOfFintype_map_equiv (snocScalarEquiv (F := F) hlen).symm)
+    (Probability.PMF.uniformOfFintype_map_equiv (snocScalarEquiv (α := F) hlen).symm)
     (fun ts t => PMF.pure (hibeExtract g₁ H₁ a msk (id.extend next hlt) (snocScalar ts t)))]
   refine congrArg (PMF.bind _) (funext fun ts' => ?_)
-  have heq : snocScalar ((snocScalarEquiv (F := F) hlen).symm ts').1
-      ((snocScalarEquiv (F := F) hlen).symm ts').2 = ts' :=
-    (snocScalarEquiv (F := F) hlen).apply_symm_apply ts'
+  have heq : snocScalar ((snocScalarEquiv (α := F) hlen).symm ts').1
+      ((snocScalarEquiv (α := F) hlen).symm ts').2 = ts' :=
+    (snocScalarEquiv (α := F) hlen).apply_symm_apply ts'
   rw [heq]
 
 /-- **Multi-Hop Delegation Indistinguishability across Depths `0 .. L`.** Root-extracting for

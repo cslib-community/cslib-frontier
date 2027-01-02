@@ -44,57 +44,33 @@ variable {L mLen : ℕ} {F G₂ Gₜ Salt Id : Type}
 private def hibeIsOnPath (idStar : HibeId L Id) (p : Fin (L + 1) × Id) : Bool :=
   if p.1.val = 0 then true else decide (idStar.path[p.1.val - 1]? = some p.2)
 
-private noncomputable def hibeTableEquiv (idStar : HibeId L Id) (g₂ : G₂)
-    (hg₂ : Function.Bijective fun k : F => k • g₂) :
-    (Fin (L + 1) × Id → F) ≃ (Fin (L + 1) × Id → G₂) :=
-  let e₂ : F ≃ G₂ := Equiv.ofBijective (fun k : F => k • g₂) hg₂
-  let pStar : Fin (L + 1) × Id := (0, idStar.root)
-  { toFun := fun y p => hibeProgramH1Val idStar g₂ (y pStar • g₂) y p
-    invFun := fun h p =>
-      if p = pStar then e₂.symm (h pStar)
-      else if hibeIsOnPath idStar p then e₂.symm (h p)
-      else e₂.symm (h p + h pStar)
-    left_inv := fun y => by
-      funext p
-      have he₂ (k : F) : e₂.symm (k • g₂) = k := e₂.symm_apply_apply k
-      by_cases hp : p = pStar
-      · subst hp
-        simp [pStar, hibeProgramH1Val, he₂]
-      · simp only [hp, ↓reduceIte, hibeIsOnPath, hibeProgramH1Val]
-        by_cases h0 : p.1.val = 0
-        · have hr : p.2 ≠ idStar.root := fun h => hp (Prod.ext (Fin.ext h0) h)
-          simp [h0, hr, he₂]
-        · by_cases hon : idStar.path[p.1.val - 1]? = some p.2
-          · simp [h0, hon, he₂]
-          · simp [pStar, h0, hon, sub_add_cancel, he₂]
-    right_inv := fun h => by
-      funext p
-      have he₂ (v : G₂) : e₂.symm v • g₂ = v := e₂.apply_symm_apply v
-      by_cases hp : p = pStar
-      · subst hp
-        simp [pStar, hibeProgramH1Val, he₂]
-      · simp only [hibeProgramH1Val, ↓reduceIte, he₂]
-        by_cases h0 : p.1.val = 0
-        · have hr : p.2 ≠ idStar.root := fun h => hp (Prod.ext (Fin.ext h0) h)
-          simp [hp, h0, hr, hibeIsOnPath, he₂]
-        · by_cases hon : idStar.path[p.1.val - 1]? = some p.2
-          · simp [hp, h0, hon, hibeIsOnPath, he₂]
-          · simp [hp, h0, hon, hibeIsOnPath, he₂, add_sub_cancel_right] }
+private def hibeShiftEquiv (idStar : HibeId L Id) :
+    (Fin (L + 1) × Id → G₂) ≃ (Fin (L + 1) × Id → G₂) where
+  toFun h p := if hibeIsOnPath idStar p then h p else h p - h (0, idStar.root)
+  invFun h p := if hibeIsOnPath idStar p then h p else h p + h (0, idStar.root)
+  left_inv h := funext fun p => by
+    have h0 : hibeIsOnPath idStar (0, idStar.root) = true := by simp [hibeIsOnPath]
+    by_cases hp : hibeIsOnPath idStar p = true <;> simp [hp, h0]
+  right_inv h := funext fun p => by
+    have h0 : hibeIsOnPath idStar (0, idStar.root) = true := by simp [hibeIsOnPath]
+    by_cases hp : hibeIsOnPath idStar p = true <;> simp [hp, h0]
 
-private theorem hibeProgramH1Val_eq_tableEquiv (idStar : HibeId L Id) (g₂ : G₂)
-    (hg₂ : Function.Bijective fun k : F => k • g₂) (b : F) (x : Fin (L + 1) × Id → F) :
+private theorem hibeProgramH1Val_eq_shift (idStar : HibeId L Id) (g₂ : G₂) (b : F)
+    (x : Fin (L + 1) × Id → F) :
     hibeProgramH1Val idStar g₂ (b • g₂) x =
-      hibeTableEquiv idStar g₂ hg₂ (Function.update x (0, idStar.root) b) := by
+      hibeShiftEquiv idStar (fun p => Function.update x (0, idStar.root) b p • g₂) := by
   funext p
-  simp only [hibeTableEquiv, Equiv.coe_fn_mk, Function.update_self, hibeProgramH1Val]
+  simp only [hibeProgramH1Val, hibeShiftEquiv, Equiv.coe_fn_mk, hibeIsOnPath]
   by_cases h0 : p.1.val = 0
   · by_cases hr : p.2 = idStar.root
-    · simp [h0, hr]
+    · have hp : p = (0, idStar.root) := Prod.ext (Fin.ext h0) hr
+      simp [hp]
     · have hne : p ≠ (0, idStar.root) := fun h => hr (congrArg Prod.snd h)
       simp [h0, hr, Function.update_of_ne hne]
   · have hne : p ≠ (0, idStar.root) := fun h =>
       h0 (congrArg (fun q : Fin (L + 1) × Id => q.1.val) h)
-    simp [h0, Function.update_of_ne hne]
+    by_cases hon : idStar.path[p.1.val - 1]? = some p.2 <;>
+      simp [h0, hon, Function.update_of_ne hne]
 
 private theorem bind_update_uniform {ι α β : Type} [Fintype ι] [DecidableEq ι]
     [Fintype α] [Nonempty α] (i : ι) (k : (ι → α) → PMF β) :
@@ -162,6 +138,9 @@ public theorem bind_hibeProgramH1_eq [Fintype F] [Fintype G₂] [Fintype Salt] [
     rw [uniformOracle, ← hmap, hprod, PMF.bind_map, PMF.bind_bind]
     refine congrArg (PMF.bind _) (funext fun f₁ => ?_)
     simp [PMF.bind_map, Function.comp_def, eqP]
+  let eqT : (N → F) ≃ (N → G₂) :=
+    (Equiv.piCongrRight fun _ => Equiv.ofBijective (fun k : F => k • g₂) hg₂).trans
+      (hibeShiftEquiv idStar)
   rw [← O.toPMF_bind_bind_extend he hfreeE]
   refine (congrArg (PMF.bind O.toPMF) (funext fun H0 => ?_)).trans
     (O.toPMF_bind_bind_extend he hfreeE g)
@@ -171,14 +150,14 @@ public theorem bind_hibeProgramH1_eq [Fintype F] [Fintype G₂] [Fintype Salt] [
   · refine congrArg (PMF.bind _) (funext fun f => ?_)
     have hre (b : F) (x : N → F) :
         hibeProgramH1 a idStar g₂ (b • g₂) x (Function.extend e f H0) =
-          Function.extend e (fun p =>
-            (hibeTableEquiv idStar g₂ hg₂ (Function.update x (0, idStar.root) b) p, (f p).2))
-            H0 := by
-      rw [hibeProgramH1_extend, hibeProgramH1Val_eq_tableEquiv idStar g₂ hg₂ b x]
+          Function.extend e
+            (fun p => (eqT (Function.update x (0, idStar.root) b) p, (f p).2)) H0 := by
+      rw [hibeProgramH1_extend, hibeProgramH1Val_eq_shift]
+      rfl
     simp_rw [hre]
     rw [bind_update_uniform (0, idStar.root)
-      (fun y => g (Function.extend e (fun p => (hibeTableEquiv idStar g₂ hg₂ y p, (f p).2)) H0)),
-      ← Probability.PMF.uniformOfFintype_map_equiv (hibeTableEquiv idStar g₂ hg₂), PMF.bind_map]
+      (fun y => g (Function.extend e (fun p => (eqT y p, (f p).2)) H0)),
+      ← Probability.PMF.uniformOfFintype_map_equiv eqT, PMF.bind_map]
     rfl
   · rw [hsplit (fun _ f₂ => (PMF.uniformOfFintype (N → G₂)).bind fun h₁ =>
         g (Function.extend e (fun p => (h₁ p, f₂ p)) H0)),
@@ -331,35 +310,32 @@ private theorem hibeExtract_programH1_shift (g₁ : G₁) (g₂ : G₂)
     hibeExtract g₁ (hibeHash1 H) a a_sk id (shiftCoordEquiv jStar a_sk ts) =
       hibeSimKey g₁ g₂ (a_sk • g₁) (a_sk • g₂) (b • g₂) idStar x id ts := by
   intro H
-  have hP0 : hibeRootPoint (hibeHash1 H) a id = b • g₂ := by
-    simp [hibeRootPoint, hibeHash1, H, hibeProgramH1, hibeProgramH1Val, hroot]
-  have hPj (j : Fin id.path.length) :
-      hibeExtPoint (hibeHash1 H) a id j =
-        hibeProgramH1Val idStar g₂ (b • g₂) x
-          (⟨j.val + 1, Nat.succ_lt_succ (lt_of_lt_of_le j.isLt id.depth_le)⟩, id.path[j]) := by
-    simp [hibeExtPoint, hibeHash1, H, hibeProgramH1]
-  have hPstar : hibeProgramH1Val idStar g₂ (b • g₂) x
-      (⟨jStar.val + 1, Nat.succ_lt_succ (lt_of_lt_of_le jStar.isLt id.depth_le)⟩,
-        id.path[jStar]) =
-      x (⟨jStar.val + 1, Nat.succ_lt_succ (lt_of_lt_of_le jStar.isLt id.depth_le)⟩,
-        id.path[jStar]) • g₂ - b • g₂ := by
-    simp only [hibeProgramH1Val, Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte,
+  let idx (j : Fin id.path.length) : Fin (L + 1) × Id :=
+    (⟨j.val + 1, Nat.succ_lt_succ (lt_of_lt_of_le j.isLt id.depth_le)⟩, id.path[j])
+  have hPstar :
+      hibeProgramH1Val idStar g₂ (b • g₂) x (idx jStar) = x (idx jStar) • g₂ - b • g₂ := by
+    simp only [idx, hibeProgramH1Val, Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte,
       Nat.add_sub_cancel]
     exact ite_eq_right hoff
+  have hP0 : hibeProgramH1Val idStar g₂ (b • g₂) x (⟨0, Nat.zero_lt_succ L⟩, idStar.root) =
+      b • g₂ := by
+    simp [hibeProgramH1Val]
   apply HibeSK.ext
-  · simp only [hibeExtract, hibeSimKey, hroot, ne_eq, not_true_eq_false, ↓reduceIte, hdiv, hP0,
-      hPj, shiftCoordEquiv, Equiv.coe_fn_mk]
+  · simp only [hibeExtract, hibeSimKey, hroot, ne_eq, not_true_eq_false, ↓reduceIte, hdiv,
+      hibeRootPoint, hibeExtPoint, hibeHash1, H, hibeProgramH1, hP0, shiftCoordEquiv,
+      Equiv.coe_fn_mk]
+    change a_sk • b • g₂ + ∑ j : Fin id.path.length,
+        Function.update ts jStar (a_sk + ts jStar) j •
+          hibeProgramH1Val idStar g₂ (b • g₂) x (idx j) =
+      x (idx jStar) • a_sk • g₂ +
+        ∑ j : Fin id.path.length, ts j • hibeProgramH1Val idStar g₂ (b • g₂) x (idx j)
     rw [← Finset.add_sum_erase _ _ (Finset.mem_univ jStar),
       ← Finset.add_sum_erase _ _ (Finset.mem_univ jStar)]
     have hrest : ∑ j ∈ Finset.univ.erase jStar,
         Function.update ts jStar (a_sk + ts jStar) j •
-          hibeProgramH1Val idStar g₂ (b • g₂) x
-            (⟨j.val + 1, Nat.succ_lt_succ (lt_of_lt_of_le j.isLt id.depth_le)⟩, id.path[j]) =
-        ∑ j ∈ Finset.univ.erase jStar,
-          ts j • hibeProgramH1Val idStar g₂ (b • g₂) x
-            (⟨j.val + 1, Nat.succ_lt_succ (lt_of_lt_of_le j.isLt id.depth_le)⟩, id.path[j]) :=
-      Finset.sum_congr rfl fun j hj => by
-        rw [Function.update_of_ne (Finset.ne_of_mem_erase hj)]
+          hibeProgramH1Val idStar g₂ (b • g₂) x (idx j) =
+        ∑ j ∈ Finset.univ.erase jStar, ts j • hibeProgramH1Val idStar g₂ (b • g₂) x (idx j) :=
+      Finset.sum_congr rfl fun j hj => by rw [Function.update_of_ne (Finset.ne_of_mem_erase hj)]
     rw [Function.update_self, hrest, add_smul, ← add_assoc, ← add_assoc, ← add_assoc]
     congr 1
     rw [hPstar, smul_sub, ← mul_smul a_sk (x _), mul_comm a_sk (x _), mul_smul]
@@ -367,13 +343,14 @@ private theorem hibeExtract_programH1_shift (g₁ : G₁) (g₂ : G₂)
   · refine List.ext_getElem (by simp [hibeExtract, hibeSimKey, hroot, hdiv]) fun i hi _ => ?_
     simp only [hibeExtract, hibeSimKey, hroot, ne_eq, not_true_eq_false, ↓reduceIte, hdiv,
       List.getElem_ofFn, shiftCoordEquiv, Equiv.coe_fn_mk]
-    by_cases hjeq : (⟨i, by simpa [hibeExtract] using hi⟩ : Fin id.path.length) = jStar
-    · simp [hjeq, add_smul]
-    · simp [hjeq]
+    by_cases hjeq : (⟨i, by simpa [hibeExtract] using hi⟩ : Fin id.path.length) = jStar <;>
+      simp [hjeq, add_smul]
 
 variable [Fintype F]
 
-private theorem eval_hibeOracleExtract_eq_simKey (g₁ : G₁) (g₂ : G₂)
+/-- Against `hibeProgramH1`, `hibeOracleExtract` matches `hibeSimKey` over uniform delegation
+scalars `ts`. -/
+public theorem eval_hibeOracleExtract_eq_simKey (g₁ : G₁) (g₂ : G₂)
     (a_sk b : F) (idStar id : HibeId L Id) (hnot : ¬ id.IsPrefix idStar)
     (x : Fin (L + 1) × Id → F) (a : Salt)
     (H0 : SaltedHibeDomain L Salt Id Gₜ → SaltedHibeRange G₂ mLen) :
@@ -388,11 +365,9 @@ private theorem eval_hibeOracleExtract_eq_simKey (g₁ : G₁) (g₂ : G₂)
     simp only [hibeOracleExtract, run_bind, run_query, run_sample, run_pure, pure_bind,
       ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, eval_hibeQueryExtList_run,
       PMF.pure_bind, PMF.map, Function.comp_def]
-    refine congrArg (PMF.bind _) (funext fun ts => congrArg PMF.pure ?_)
-    apply HibeSK.ext
-    · rw [sum_zipWith_smul_ofFn]
-      simp [hibeExtract, hibeRootPoint, hibeExtPoint, hibeHash1]
-    · rfl
+    refine congrArg (PMF.bind _) (funext fun ts => congrArg PMF.pure (HibeSK.ext ?_ rfl))
+    rw [sum_zipWith_smul_ofFn]
+    simp [hibeExtract, hibeRootPoint, hibeExtPoint, hibeHash1]
   rw [heval]
   by_cases hroot : id.root = idStar.root
   · obtain ⟨jStar, hdiv, hoff⟩ := HibeId.firstDiverge_isSome_of_not_isPrefix hroot hnot
@@ -400,15 +375,15 @@ private theorem eval_hibeOracleExtract_eq_simKey (g₁ : G₁) (g₂ : G₂)
       rw [← Probability.PMF.uniformOfFintype_map_equiv (shiftCoordEquiv jStar a_sk), PMF.map_comp]
     exact congrArg (PMF.map · _) (funext fun ts =>
       hibeExtract_programH1_shift g₁ g₂ a_sk b idStar id hroot x a H0 hdiv hoff ts)
-  · refine congrArg (PMF.map · _) (funext fun ts => ?_)
-    apply HibeSK.ext
+  · refine congrArg (PMF.map · _) (funext fun ts => HibeSK.ext ?_ ?_)
     · simp only [hibeExtract, hibeSimKey, hroot, ne_eq, not_false_eq_true, ↓reduceIte,
         hibeRootPoint, hibeExtPoint, hibeHash1, H, hibeProgramH1, hibeProgramH1Val]
       congr 1
       rw [← mul_smul, mul_comm, mul_smul]
     · simp [hibeExtract, hibeSimKey, hroot]
 
-private theorem eval_hibePostLoop_eq_simPost (g₁ : G₁) (g₂ : G₂)
+/-- Against `hibeProgramH1`, `hibePostLoop` evaluates identically to `hibeSimPostLoop`. -/
+public theorem eval_hibePostLoop_eq_simPost (g₁ : G₁) (g₂ : G₂)
     (a_sk b : F) (idStar : HibeId L Id) (a : Salt) (x : Fin (L + 1) × Id → F)
     (H0 : SaltedHibeDomain L Salt Id Gₜ → SaltedHibeRange G₂ mLen)
     (B : SaltedHibeOnline L Salt G₁ G₂ Gₜ Id State Req mLen) :
@@ -440,7 +415,8 @@ private theorem eval_hibePostLoop_eq_simPost (g₁ : G₁) (g₂ : G₂)
 variable [AddCommGroup Gₜ] [Module F Gₜ]
 
 omit [Fintype F] in
-private theorem eval_hibeOracleChallenge_eq_simCT (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂)
+/-- Against `hibeProgramH1`, `hibeOracleChallenge` matches `hibeSimChallengeCT`. -/
+public theorem eval_hibeOracleChallenge_eq_simCT (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂)
     (a_sk b c : F) (sel? : Option (Req → BitString mLen)) (idStar : HibeId L Id) (req : Req)
     (x : Fin (L + 1) × Id → F) (a : Salt)
     (H0 : SaltedHibeDomain L Salt Id Gₜ → SaltedHibeRange G₂ mLen) :
@@ -459,11 +435,13 @@ private theorem eval_hibeOracleChallenge_eq_simCT (pair : G₁ →ₗ[F] G₂ �
     congr 1
     ring
   have hus : (List.ofFn fun j : Fin idStar.path.length =>
-      hibeHash1 H (a, (⟨0 + j.val + 1, by have := j.isLt; have := idStar.depth_le; omega⟩,
+      hibeHash1 H (a, (⟨0 + j.val + 1,
+        Eq.mpr (congrArg (fun k => k + 1 < L + 1) (Nat.zero_add j.val))
+          (Nat.succ_lt_succ (lt_of_lt_of_le j.isLt idStar.depth_le))⟩,
         idStar.path[j]))).map (c • ·) =
       List.ofFn fun j : Fin idStar.path.length =>
-        x (⟨j.val + 1, by have := j.isLt; have := idStar.depth_le; omega⟩, idStar.path[j]) •
-          (c • g₂) := by
+        x (⟨j.val + 1, Nat.succ_lt_succ (lt_of_lt_of_le j.isLt idStar.depth_le)⟩,
+          idStar.path[j]) • (c • g₂) := by
     refine List.ext_getElem (by simp) fun i hi _ => ?_
     have hi' : i < idStar.path.length := by simpa using hi
     simp only [List.getElem_map, List.getElem_ofFn, hibeHash1, H, hibeProgramH1, ↓reduceIte,
