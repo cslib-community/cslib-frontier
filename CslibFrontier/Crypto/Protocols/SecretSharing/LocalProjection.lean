@@ -257,7 +257,7 @@ theorem pow_card_le_of_maskedSupport [Fintype K] {Reply : Type*} [Fintype Reply]
     Fintype.card_le_of_surjective extract hsurj
 
 /-- Assign distinct coordinates to the active trustees with one prescribed assignment. -/
-private theorem existsSlot [Fintype κ] (r : κ) (hi : i ∈ T) (ht : T.card ≤ Fintype.card κ) :
+private theorem existsSlot [Fintype κ] (r : κ) (ht : T.card ≤ Fintype.card κ) :
     ∃ slot : ι → κ, slot i = r ∧ Set.InjOn slot ↑T := by
   classical
   have hle : Fintype.card T ≤ Fintype.card κ := by
@@ -310,7 +310,7 @@ theorem threshold_pow_choose_le_of_maskedSupport [Fintype ι] [Fintype κ] [Fint
       refine (Finset.card_insert_le i (B \ S)).trans ?_
       rw [Finset.card_sdiff_of_subset hSB, hB, hs]
       omega
-    obtain ⟨f, hf, hinj⟩ := existsSlot r hiU hU
+    obtain ⟨f, hf, hinj⟩ := existsSlot (i := i) r hU
     refine ⟨U, f, Finset.insert_subset (hSB hi) Finset.sdiff_subset, hiU, hf, hinj, ?_⟩
     intro C hc hne' hsub
     obtain ⟨hC, hSC⟩ := spec C hc
