@@ -315,6 +315,54 @@ class MainTests(unittest.TestCase):
             self.run_main({}, "--scan-output", str(wrong_mode))
         self.assertIn("invalid SecurityPremises scan output", str(raised.exception.code))
 
+    def test_scoped_scan_output_skips_elsewhere_and_fails_closed(self) -> None:
+        scoped_file = self.baseline.parent / "scoped_premises.jsonl"
+        schnorr_row = OUTPUT.splitlines()[0]
+        scoped_file.write_text(
+            schnorr_row + "\n"
+            + json.dumps({
+                "theorems": 1,
+                "modules": 1,
+                "missing": [],
+                "scoped": True,
+                "scope_modules": ["CslibFrontier.Crypto.Schnorr"],
+            }) + "\n",
+            encoding="utf-8",
+        )
+        # Baseline has an untouched module entry (HELPER): scoped scan must not report it as stale
+        # in `elsewhere`, while still reporting differences in the touched module (SCHNORR).
+        baseline = {HELPER: entry(HELPER_PATH, ["hε"])}
+        with mock.patch.object(c, "scan", side_effect=AssertionError("Lean scan must not run")):
+            code, out, err = self.run_main(
+                baseline, "--advisory", "--scan-output", str(scoped_file)
+            )
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn(SCHNORR, out)
+        self.assertNotIn("more difference(s) in modules this change does not touch", out)
+
+        with mock.patch.object(c, "scan", side_effect=AssertionError("Lean scan must not run")):
+            code, out, err = self.run_main(
+                {SCHNORR: entry(SCHNORR_PATH, ["hDL"]), HELPER: entry(HELPER_PATH, ["hε"])},
+                "--scan-output", str(scoped_file),
+            )
+        self.assertEqual((code, err), (0, ""))
+        self.assertNotIn("Not enforced", out)
+
+        # Whole-library modes (`--all`, `--report`, `--list`, `--update-baseline`, checker edit)
+        # must fail closed when handed a scoped scan.
+        for extra in (("--all",), ("--report",), ("--list",), ("--update-baseline",)):
+            with mock.patch.object(c, "scan", side_effect=AssertionError("Lean scan must not run")), \
+                    self.assertRaises(SystemExit) as raised:
+                self.run_main(baseline, *extra, "--scan-output", str(scoped_file))
+            self.assertIn("whole-library", str(raised.exception.code))
+
+        # Missing changed module in `scope_modules` must fail closed.
+        with mock.patch.object(c, "scan", side_effect=AssertionError("Lean scan must not run")), \
+                mock.patch.object(c.cer, "touched_modules", return_value={SCHNORR_PATH, HELPER_PATH}), \
+                self.assertRaises(SystemExit) as raised:
+            self.run_main(baseline, "--scan-output", str(scoped_file))
+        self.assertIn("omits 1 changed module(s)", str(raised.exception.code))
+
     def test_run_lean_scan_forwards_args_and_fails_closed(self) -> None:
         ok = subprocess.CompletedProcess([], 0, stdout=OUTPUT + "\n", stderr="")
         with mock.patch.object(c, "resolve_security_premises",
@@ -347,6 +395,7 @@ class MainTests(unittest.TestCase):
             root = pathlib.Path(tmp)
             src = root / c.TOOL
             binary = root / c.BINARY_REL
+            (root / "lakefile.toml").touch()
             src.parent.mkdir(parents=True)
             binary.parent.mkdir(parents=True)
             src.write_text("-- source\n", encoding="utf-8")
@@ -366,13 +415,26 @@ class MainTests(unittest.TestCase):
             binary.chmod(0o755)
             src_mtime = src.stat().st_mtime
             c.os.utime(binary, (src_mtime + 10.0, src_mtime + 10.0))
-            self.assertEqual(c.resolve_security_premises(root), [str(binary)])
-            # Stale binary (older than scripts/SecurityPremises.lean) -> interpreted fallback.
+            with mock.patch.object(c.subprocess, "run") as query:
+                self.assertEqual(c.resolve_security_premises(root), [str(binary)])
+                query.assert_not_called()
+
+            # A restored executable can predate checkout even when the target is current.
             c.os.utime(binary, (src_mtime - 10.0, src_mtime - 10.0))
-            self.assertEqual(
-                c.resolve_security_premises(root),
-                ["lake", "env", "lean", "--run", c.TOOL],
-            )
+            current = subprocess.CompletedProcess([], 0, stdout=f"{binary}\n")
+            with mock.patch.object(c.subprocess, "run", return_value=current) as query:
+                self.assertEqual(c.resolve_security_premises(root), [str(binary)])
+                self.assertEqual(query.call_args.args[0],
+                                 ["lake", "query", "--no-build", "@/security_premises"])
+                self.assertEqual(query.call_args.kwargs["cwd"], root)
+
+            for result in (subprocess.CompletedProcess([], 1, stdout=f"{binary}\n"),
+                           subprocess.CompletedProcess([], 0, stdout=f"{binary}.other\n"),
+                           FileNotFoundError(), subprocess.TimeoutExpired("lake", 30)):
+                with self.subTest(result=result), \
+                        mock.patch.object(c.subprocess, "run", side_effect=[result]):
+                    self.assertEqual(c.resolve_security_premises(root),
+                                     ["lake", "env", "lean", "--run", c.TOOL])
 
     def test_update_then_justify(self) -> None:
         self.assertEqual(self.run_main({}, "--update-baseline")[0], 0)
@@ -703,6 +765,47 @@ class CompiledFixtureTests(unittest.TestCase):
         self.assertEqual(len(self.flagged), 22)
         self.assertEqual(self.summary["missing"], [])
 
+    def test_scoped_mode_on_compiled_fixture(self) -> None:
+        empty = subprocess.run(
+            c.security_premises_command(c.ROOT, str(self.build)),
+            cwd=c.ROOT,
+            input="CslibFrontier.Crypto.Fixture\nscope_mode\t1\n",
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        empty_hits, empty_summary = c.parse(empty.stdout)
+        self.assertEqual(empty_hits, {})
+        self.assertEqual(
+            empty_summary,
+            {"theorems": 0, "modules": 0, "missing": [], "scoped": True, "scope_modules": []},
+        )
+
+        scoped = subprocess.run(
+            c.security_premises_command(c.ROOT, str(self.build)),
+            cwd=c.ROOT,
+            input="CslibFrontier.Crypto.Fixture\nscope_mode\t1\nscope\tCslibFrontier.Crypto.Fixture\n",
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        scoped_hits, scoped_summary = c.parse(scoped.stdout)
+        scoped_flagged = {
+            name.removeprefix("Cslib.Crypto.Fixture."): hit.premises
+            for name, hit in scoped_hits.items()
+        }
+        self.assertEqual(scoped_flagged, self.flagged)
+        self.assertEqual(
+            scoped_summary,
+            {
+                "theorems": self.summary["theorems"],
+                "modules": 1,
+                "missing": [],
+                "scoped": True,
+                "scope_modules": ["CslibFrontier.Crypto.Fixture"],
+            },
+        )
+
     def test_incomplete_split_outputs_fail_closed_across_all_modes(self) -> None:
         # Dropping `.olean.private`, `.olean.server`, or both must fail closed rather than
         # silently reading the exported `.olean` (where theorems appear as axioms) with 0 hits.
@@ -833,6 +936,441 @@ end Cslib.Crypto.RefChain
                 "n": prefix + "midPublicWrapper",
                 "m": "CslibFrontier.Crypto.RefMid",
             }])
+
+    def test_semantic_rules_and_bundle_parity(self) -> None:
+        semantic_src = """module
+public import Init
+public section
+
+structure PMF (α : Type) where
+  weight : α → Nat
+
+structure Function.Embedding (α β : Type) where
+  toFun : α → β
+
+structure Real where
+  val : Nat
+
+structure ENNReal where
+  val : Nat
+
+structure ENat where
+  val : Nat
+
+def Real.log (_x : Real) : Real := ⟨0⟩
+def ENNReal.ofReal (_x : Real) : ENNReal := ⟨0⟩
+def ENNReal.toReal (_x : ENNReal) : Real := ⟨0⟩
+def abs {α : Type} (_x : α) : α := _x
+def InfSet.sInf (α : Type) (_s : α → Prop) : α := by
+  exact (Classical.choice (sorry))
+def tsum (α β : Type) (_f : β → α) : α := by
+  exact (Classical.choice (sorry))
+
+namespace Turing.MultiTapeTM
+def encUnit : Function.Embedding Unit (List Bool) := ⟨fun _ => []⟩
+def encBool : Function.Embedding Bool (List Bool) := ⟨fun b => [b]⟩
+def encUnary : Function.Embedding Nat (List Bool) := ⟨fun _ => []⟩
+def encBits : Function.Embedding (List Bool) (List Bool) := ⟨id⟩
+def encBitVec (n : Nat) : Function.Embedding (BitVec n) (List Bool) := ⟨fun _ => []⟩
+def encProd {α β : Type} (_a : Function.Embedding α (List Bool))
+    (_b : Function.Embedding β (List Bool)) : Function.Embedding (α × β) (List Bool) :=
+  ⟨fun _ => []⟩
+def encSum {α β : Type} (_a : Function.Embedding α (List Bool))
+    (_b : Function.Embedding β (List Bool)) : Function.Embedding (α ⊕ β) (List Bool) :=
+  ⟨fun _ => []⟩
+end Turing.MultiTapeTM
+
+namespace Cslib.Probability
+def IsPPTOn {α β : Type} (_input : Function.Embedding α (List Bool))
+    (_output : Function.Embedding β (List Bool)) (_prog : α → PMF β) : Prop := True
+def IsOraclePPTOn {Operation α β : Type} [DecidableEq Operation]
+    (_input : Function.Embedding α (List Bool))
+    (_output : Function.Embedding β (List Bool)) (_prog : α → PMF β) : Prop := True
+end Cslib.Probability
+
+namespace Cslib.Crypto.SemFixture
+
+open Turing.MultiTapeTM Cslib.Probability
+
+def Negligible (f : Nat → Nat) : Prop := ∀ n, f n = 0
+structure Adversary where
+  run : Nat → PMF Bool
+def advantage (_A : Adversary) (n : Nat) : Nat := n
+
+-- Rule 1: frozen-domain-ppt
+abbrev Tag : Type := Unit
+def encTag : Function.Embedding Tag (List Bool) := ⟨fun _ => []⟩
+
+inductive Channel where
+  | send
+  | recv
+def encChannel : Function.Embedding Channel (List Bool) := ⟨fun _ => []⟩
+
+structure SmallTag where
+  flag : Bool
+  chan : Channel
+def encSmallTag : Function.Embedding SmallTag (List Bool) := ⟨fun _ => []⟩
+
+abbrev encChan2 : Function.Embedding (Unit ⊕ Unit) (List Bool) := encSum encUnit encUnit
+
+structure Wire where
+  Channel : Type
+@[expose] def pkeWire : Wire := ⟨Unit ⊕ Unit⟩
+abbrev encWireChan : Function.Embedding pkeWire.Channel (List Bool) := encSum encUnit encUnit
+
+axiom OpaqueFin : Type
+def encOpaqueFin : Function.Embedding OpaqueFin (List Bool) := ⟨fun _ => []⟩
+
+inductive VarList where
+  | nil
+  | cons (x : Bool) (xs : VarList)
+def encVarList : Function.Embedding VarList (List Bool) := ⟨fun _ => []⟩
+
+theorem frozenPptUnit : IsPPTOn encUnit encBits (fun _ => ⟨fun _ => 0⟩) := trivial
+theorem frozenOraclePptBool :
+    IsOraclePPTOn (Operation := Unit) encBool encBits (fun _ => ⟨fun _ => 0⟩) := trivial
+theorem frozenPptBitVec : IsPPTOn (encBitVec 8) encBits (fun _ => ⟨fun _ => 0⟩) := trivial
+def FrozenPptPropDef : Prop := IsPPTOn encUnit encBits (fun _ => ⟨fun _ => 0⟩)
+theorem synonymDomainFrozen : IsPPTOn encTag encBits (fun _ => ⟨fun _ => 0⟩) := trivial
+theorem namedDomainFrozen : IsPPTOn encChannel encBits (fun _ => ⟨fun _ => 0⟩) := trivial
+theorem finiteStructFrozen : IsPPTOn encSmallTag encBits (fun _ => ⟨fun _ => 0⟩) := trivial
+theorem inlineSumFrozen : IsPPTOn encChan2 encBits (fun _ => ⟨fun _ => 0⟩) := trivial
+theorem namedWireEncFrozen : IsPPTOn encWireChan encBits (fun _ => ⟨fun _ => 0⟩) := trivial
+theorem safePptUnary : IsPPTOn encUnary encBits (fun _ => ⟨fun _ => 0⟩) := trivial
+theorem safeOracleUnitOpBitsIn :
+    IsOraclePPTOn (Operation := Unit) encBits encBits (fun _ => ⟨fun _ => 0⟩) := trivial
+theorem safeCompoundNonFrozen :
+    IsPPTOn (encProd encUnit encBits) encBits (fun _ => ⟨fun _ => 0⟩) := trivial
+theorem opaqueDomainUnflagged : IsPPTOn encOpaqueFin encBits (fun _ => ⟨fun _ => 0⟩) := trivial
+theorem recursiveDomainUnflagged : IsPPTOn encVarList encBits (fun _ => ⟨fun _ => 0⟩) := trivial
+
+-- Rule 2: fixed-digest-asymptotic-crhf
+def CollisionResistantForOn {Param : Type} {Digest : Param → Type}
+    (_encParam : Function.Embedding Param (List Bool))
+    (_H : (d : Param) → List Bool → Digest d) : Prop := True
+abbrev CollisionResistantOn (H : List Bool → List Bool → List Bool) : Prop :=
+  CollisionResistantForOn (Param := List Bool) (Digest := fun _ => List Bool) encBits H
+namespace CustomCrhf
+def CollisionResistantOn {Param : Type} (_H : Param → List Bool → List Bool) : Prop := True
+end CustomCrhf
+
+theorem crhfFrozenParam (H : Unit → List Bool → List Bool)
+    (_h : CollisionResistantForOn encUnit H) : True := trivial
+theorem crhfCustomNamedFrozenParam (H : Unit → List Bool → List Bool)
+    (_h : CustomCrhf.CollisionResistantOn H) : True := trivial
+theorem crhfConstBitVecDigest (H : List Bool → List Bool → BitVec 16)
+    (_h : CollisionResistantForOn (Digest := fun _ => BitVec 16) encBits H) : True := trivial
+theorem crhfConstTypeVarDigest {D : Type} (H : List Bool → List Bool → D)
+    (_h : CollisionResistantForOn (Digest := fun _ => D) encBits H) : True := trivial
+theorem crhfSafeListBool (H : List Bool → List Bool → List Bool)
+    (_h : CollisionResistantOn H) : True := trivial
+theorem crhfSafePolyDigest {Param : Type} {Digest : Param → Type}
+    (encP : Function.Embedding Param (List Bool)) (H : (d : Param) → List Bool → Digest d)
+    (_h : CollisionResistantForOn encP H) : True := trivial
+theorem crhfNegatedRefutation (H : Unit → List Bool → List Bool) :
+    ¬ CollisionResistantForOn encUnit H → True := fun _ => trivial
+
+-- Rule 3: post-adversary-exists
+theorem postAdvExists (A : Adversary) : ∃ sim : Adversary, sim = A := ⟨A, rfl⟩
+theorem preAdvExists : ∃ _sim : Adversary, ∀ _A : Adversary, True := ⟨⟨fun _ => ⟨fun _ => 0⟩⟩, fun _ => trivial⟩
+theorem antecedentExistsOnly (_A : Adversary) (_h : ∃ n : Nat, n = 0) : True := trivial
+theorem unpack_helper (_A : Adversary) : ∃ n : Nat, n = 0 := ⟨0, rfl⟩
+
+-- Rule 4: unguarded-junk-op-in-prop
+theorem unguardedIntToNat (z : Int) : Int.toNat z = Int.toNat z := rfl
+theorem conclusionGuardDoesNotCount (z : Int) : Int.toNat z = Int.toNat z ∨ (0 : Int) ≤ z :=
+  Or.inl rfl
+theorem unguardedSInfReal (s : Real → Prop) : InfSet.sInf Real s = InfSet.sInf Real s := rfl
+theorem safeSInfENat (s : ENat → Prop) : InfSet.sInf ENat s = InfSet.sInf ENat s := rfl
+theorem unguardedTsumReal (f : Nat → Real) : tsum Real Nat f = tsum Real Nat f := rfl
+theorem safeTsumENNReal (f : Nat → ENNReal) : tsum ENNReal Nat f = tsum ENNReal Nat f := rfl
+theorem guardedIntToNat (z : Int) (_h : (0 : Int) ≤ z) : Int.toNat z = Int.toNat z := rfl
+theorem safeBitVecToNat (b : BitVec 8) : BitVec.toNat b = BitVec.toNat b := rfl
+theorem unguardedLog (x : Real) : Real.log x = Real.log x := rfl
+theorem unguardedOfReal (x : Real) : ENNReal.ofReal x = ENNReal.ofReal x := rfl
+theorem safeOfRealAbs (x : Real) : ENNReal.ofReal (abs x) = ENNReal.ofReal (abs x) := rfl
+
+-- Rule 5: toy-nonvacuity-witness
+theorem empty_domain_nonvacuity : Empty → True := fun _ => trivial
+theorem toy_list_nonvacuity : ∃ xs : List Bool, xs = [] := ⟨[], rfl⟩
+theorem nontrivial_nonvacuity : ∃ xs : List Bool, xs = [true] := ⟨[true], rfl⟩
+theorem param_nonempty (x : Nat) : Nonempty Nat := ⟨x⟩
+
+-- Rule 6: unread-structure-field
+structure BaseStruct where
+  baseVal : Nat
+  deriving DecidableEq
+
+structure RichStruct extends BaseStruct where
+  depLen : Nat
+  vec : BitVec depLen
+  constRead : Nat
+  projRead : Nat
+  casesRead : Nat
+  deadField : Nat
+
+structure DerivedStruct where
+  usedField : Nat
+  deadDerivedField : Nat
+  deriving DecidableEq, Repr
+
+class IgnoredClass where
+  clsField : Nat
+
+structure IgnoredPropStruct : Prop where
+  proofField : True
+
+def readConst (r : RichStruct) : Nat := RichStruct.constRead r
+def readProj (r : RichStruct) : Nat := r.projRead
+def readCases (r : RichStruct) : Nat :=
+  RichStruct.casesOn r fun _ _ _ _ _ c _ => c
+def readBase (b : BaseStruct) : Nat := b.baseVal
+def readDerived (d : DerivedStruct) : Nat := d.usedField
+
+-- Rule 7: ideal-headline-standin
+theorem lonely_security_ideal (A : Adversary) : Negligible (advantage A) → True := fun _ => trivial
+theorem lonely_claim_ideal (A : Adversary) : Negligible (advantage A) := fun _ => by sorry
+theorem paired_claim_ideal (A : Adversary) : Negligible (advantage A) := fun _ => by sorry
+theorem paired_claim (A : Adversary) : Negligible (advantage A) := fun _ => by sorry
+theorem eval_helper_ideal : True := trivial
+theorem bridge_of_ideal (A : Adversary) : Negligible (advantage A) := fun _ => by sorry
+
+end Cslib.Crypto.SemFixture
+"""
+        import check_elaborated_semantics as sem_cli
+
+        # Replace `sorry` with safe non-sorry definitions so `--wfail` / clean compile works.
+        clean_src = (
+            semantic_src
+            .replace("def InfSet.sInf (α : Type) (_s : α → Prop) : α := by\n  exact (Classical.choice (sorry))",
+                     "axiom InfSet.sInf (α : Type) (_s : α → Prop) : α")
+            .replace("def tsum (α β : Type) (_f : β → α) : α := by\n  exact (Classical.choice (sorry))",
+                     "axiom tsum (α β : Type) (_f : β → α) : α")
+            .replace("def advantage (_A : Adversary) (n : Nat) : Nat := n",
+                     "def advantage (_A : Adversary) (_n : Nat) : Nat := 0")
+            .replace("theorem lonely_claim_ideal (A : Adversary) : Negligible (advantage A) := fun _ => by sorry",
+                     "theorem lonely_claim_ideal (A : Adversary) : Negligible (advantage A) := fun _ => rfl")
+            .replace("theorem paired_claim_ideal (A : Adversary) : Negligible (advantage A) := fun _ => by sorry",
+                     "theorem paired_claim_ideal (A : Adversary) : Negligible (advantage A) := fun _ => rfl")
+            .replace("theorem paired_claim (A : Adversary) : Negligible (advantage A) := fun _ => by sorry",
+                     "theorem paired_claim (A : Adversary) : Negligible (advantage A) := fun _ => rfl")
+            .replace("theorem bridge_of_ideal (A : Adversary) : Negligible (advantage A) := fun _ => by sorry",
+                     "theorem bridge_of_ideal (A : Adversary) : Negligible (advantage A) := fun _ => rfl")
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            mod = "CslibFrontier.Crypto.SemFixture"
+            src = root / "src" / c.module_path(mod)
+            build = root / "build"
+            olean = (build / c.module_path(mod)).with_suffix(".olean")
+            src.parent.mkdir(parents=True, exist_ok=True)
+            olean.parent.mkdir(parents=True, exist_ok=True)
+            src.write_text(clean_src, encoding="utf-8")
+            subprocess.run(
+                ["lake", "env", "lean", f"--root={root / 'src'}", "-o", str(olean), str(src)],
+                cwd=c.ROOT, check=True, capture_output=True, text=True,
+            )
+            stdin = mod + "\n"
+            # Standalone runs for all 4 modes.
+            solo_p = subprocess.run(
+                c.security_premises_command(c.ROOT, str(build)),
+                cwd=c.ROOT, input=stdin, capture_output=True, text=True, check=True,
+            ).stdout
+            solo_a = subprocess.run(
+                c.security_premises_command(c.ROOT, str(build), "--assumptions"),
+                cwd=c.ROOT, input=stdin, capture_output=True, text=True, check=True,
+            ).stdout
+            solo_r = subprocess.run(
+                c.security_premises_command(c.ROOT, str(build), "--reductions"),
+                cwd=c.ROOT, input=stdin, capture_output=True, text=True, check=True,
+            ).stdout
+            solo_s = subprocess.run(
+                c.security_premises_command(c.ROOT, str(build), "--semantic"),
+                cwd=c.ROOT, input=stdin, capture_output=True, text=True, check=True,
+            ).stdout
+
+            # 3-arg bundle parity (backward compatibility).
+            p3, a3, r3 = root / "p3.jsonl", root / "a3.jsonl", root / "r3.jsonl"
+            subprocess.run(
+                c.security_premises_command(
+                    c.ROOT, str(build), "--bundle", str(p3), str(a3), str(r3)
+                ),
+                cwd=c.ROOT, input=stdin, capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(p3.read_text(encoding="utf-8"), solo_p)
+            self.assertEqual(a3.read_text(encoding="utf-8"), solo_a)
+            self.assertEqual(r3.read_text(encoding="utf-8"), solo_r)
+
+            # 4-arg bundle parity (shared single-pass with --semantic).
+            p4, a4, r4, s4 = (
+                root / "p4.jsonl", root / "a4.jsonl", root / "r4.jsonl", root / "s4.jsonl"
+            )
+            subprocess.run(
+                c.security_premises_command(
+                    c.ROOT, str(build), "--bundle", str(p4), str(a4), str(r4), str(s4)
+                ),
+                cwd=c.ROOT, input=stdin, capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(p4.read_text(encoding="utf-8"), solo_p)
+            self.assertEqual(a4.read_text(encoding="utf-8"), solo_a)
+            self.assertEqual(r4.read_text(encoding="utf-8"), solo_r)
+            self.assertEqual(s4.read_text(encoding="utf-8"), solo_s)
+
+            # 4-arg bundle with "-" skipping premises/assumptions/reductions.
+            s_only = root / "s_only.jsonl"
+            subprocess.run(
+                c.security_premises_command(
+                    c.ROOT, str(build), "--bundle", "-", "-", "-", str(s_only)
+                ),
+                cwd=c.ROOT, input=stdin, capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(s_only.read_text(encoding="utf-8"), solo_s)
+
+            # Scoped 4-arg bundle (non-empty and empty scope) keeps assumptions and semantic
+            # whole-library and byte-identical while scoping premises and reductions.
+            ps, as_, rs, ss = (
+                root / "ps.jsonl", root / "as.jsonl", root / "rs.jsonl", root / "ss.jsonl"
+            )
+            subprocess.run(
+                c.security_premises_command(
+                    c.ROOT, str(build), "--bundle", str(ps), str(as_), str(rs), str(ss)
+                ),
+                cwd=c.ROOT,
+                input=f"{mod}\nscope_mode\t1\nscope\t{mod}\n",
+                capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(as_.read_text(encoding="utf-8"), solo_a)
+            self.assertEqual(ss.read_text(encoding="utf-8"), solo_s)
+            _, ps_summary = c.parse(ps.read_text(encoding="utf-8"))
+            self.assertTrue(ps_summary.get("scoped"))
+            self.assertEqual(ps_summary.get("scope_modules"), [mod])
+            rs_summary = json.loads(rs.read_text(encoding="utf-8").splitlines()[-1])
+            self.assertTrue(rs_summary.get("scoped"))
+            self.assertEqual(rs_summary.get("scope_modules"), [mod])
+
+            pe, ae, re_, se = (
+                root / "pe.jsonl", root / "ae.jsonl", root / "re.jsonl", root / "se.jsonl"
+            )
+            subprocess.run(
+                c.security_premises_command(
+                    c.ROOT, str(build), "--bundle", str(pe), str(ae), str(re_), str(se)
+                ),
+                cwd=c.ROOT,
+                input=f"{mod}\nscope_mode\t1\n",
+                capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(ae.read_text(encoding="utf-8"), solo_a)
+            self.assertEqual(se.read_text(encoding="utf-8"), solo_s)
+            pe_hits, pe_summary = c.parse(pe.read_text(encoding="utf-8"))
+            self.assertEqual(pe_hits, {})
+            self.assertEqual(
+                pe_summary,
+                {"theorems": 0, "modules": 0, "missing": [], "scoped": True, "scope_modules": []},
+            )
+            re_summary = json.loads(re_.read_text(encoding="utf-8").splitlines()[-1])
+            self.assertTrue(re_summary.get("scoped"))
+            self.assertEqual(re_summary.get("scope_modules"), [])
+
+            hits, summary = sem_cli.parse(solo_s)
+            self.assertEqual(summary["missing"], [])
+            self.assertEqual(summary["modules"], 1)
+            by_rule: dict[str, set[str]] = {}
+            prefix = "Cslib.Crypto.SemFixture."
+            for h in hits:
+                by_rule.setdefault(h.rule, set()).add(h.name.removeprefix(prefix))
+
+            # Rule 1: frozen-domain-ppt (including alias, finite-enum, finite-struct, and boundary cases)
+            self.assertTrue(
+                {
+                    "frozenPptUnit",
+                    "frozenOraclePptBool",
+                    "frozenPptBitVec",
+                    "FrozenPptPropDef",
+                    "synonymDomainFrozen",
+                    "namedDomainFrozen",
+                    "finiteStructFrozen",
+                    "inlineSumFrozen",
+                    "namedWireEncFrozen",
+                }
+                <= by_rule.get("frozen-domain-ppt", set())
+            )
+            for safe in (
+                "safePptUnary",
+                "safeOracleUnitOpBitsIn",
+                "safeCompoundNonFrozen",
+                "opaqueDomainUnflagged",
+                "recursiveDomainUnflagged",
+            ):
+                self.assertNotIn(safe, by_rule.get("frozen-domain-ppt", set()))
+
+            # Rule 2: fixed-digest-asymptotic-crhf
+            self.assertTrue(
+                {
+                    "crhfFrozenParam",
+                    "crhfCustomNamedFrozenParam",
+                    "crhfConstBitVecDigest",
+                    "crhfConstTypeVarDigest",
+                }
+                <= by_rule.get("fixed-digest-asymptotic-crhf", set())
+            )
+            for safe in ("crhfSafeListBool", "crhfSafePolyDigest", "crhfNegatedRefutation"):
+                self.assertNotIn(safe, by_rule.get("fixed-digest-asymptotic-crhf", set()))
+
+            # Rule 3: post-adversary-exists
+            self.assertIn("postAdvExists", by_rule.get("post-adversary-exists", set()))
+            for safe in ("preAdvExists", "antecedentExistsOnly", "unpack_helper"):
+                self.assertNotIn(safe, by_rule.get("post-adversary-exists", set()))
+
+            # Rule 4: unguarded-junk-op-in-prop
+            self.assertTrue(
+                {
+                    "unguardedIntToNat",
+                    "conclusionGuardDoesNotCount",
+                    "unguardedLog",
+                    "unguardedOfReal",
+                    "unguardedSInfReal",
+                    "unguardedTsumReal",
+                }
+                <= by_rule.get("unguarded-junk-op-in-prop", set())
+            )
+            for safe in (
+                "guardedIntToNat",
+                "safeBitVecToNat",
+                "safeOfRealAbs",
+                "safeSInfENat",
+                "safeTsumENNReal",
+            ):
+                self.assertNotIn(safe, by_rule.get("unguarded-junk-op-in-prop", set()))
+
+            # Rule 5: toy-nonvacuity-witness
+            self.assertTrue(
+                {"empty_domain_nonvacuity", "toy_list_nonvacuity"}
+                <= by_rule.get("toy-nonvacuity-witness", set())
+            )
+            for safe in ("nontrivial_nonvacuity", "param_nonempty"):
+                self.assertNotIn(safe, by_rule.get("toy-nonvacuity-witness", set()))
+
+            # Rule 6: unread-structure-field
+            unread = by_rule.get("unread-structure-field", set())
+            self.assertIn("RichStruct.deadField", unread)
+            self.assertIn("DerivedStruct.deadDerivedField", unread)
+            for safe in (
+                "RichStruct.constRead",
+                "RichStruct.projRead",
+                "RichStruct.casesRead",
+                "RichStruct.depLen",
+                "RichStruct.toBaseStruct",
+                "BaseStruct.baseVal",
+                "DerivedStruct.usedField",
+                "IgnoredClass.clsField",
+                "IgnoredPropStruct.proofField",
+            ):
+                self.assertNotIn(safe, unread)
+
+            # Rule 7: ideal-headline-standin
+            self.assertIn("lonely_claim_ideal", by_rule.get("ideal-headline-standin", set()))
+            for safe in ("paired_claim_ideal", "eval_helper_ideal", "bridge_of_ideal"):
+                self.assertNotIn(safe, by_rule.get("ideal-headline-standin", set()))
 
 
 class CommittedFilesTests(unittest.TestCase):

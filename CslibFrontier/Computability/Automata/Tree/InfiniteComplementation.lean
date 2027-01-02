@@ -62,16 +62,16 @@ existential guessing of `f : Choice n` define the computable complement automato
   `(A.inter B).language = A.language ∩ B.language`.
 * `Cslib.Automata.Tree.isParityTreeRegular_iff_isRabinTreeRegular`,
   `Cslib.Automata.Tree.isParityTreeRegular_iff_isMullerTreeRegular`: equivalence of finite parity,
-  Rabin, and Muller infinite-tree automata, reusing `DA.Muller.toParity_language_eq`
-  ([GurevichHarrington1982], [Thomas1997] §6.1).
+  Rabin, and Muller infinite-tree automata. The Muller-to-parity direction uses
+  `DA.Muller.toParity_language_eq` on every branch (cf. [Thomas1996Kiel, §6.1, Theorem 6.5]).
 * `Cslib.Automata.Tree.IsParityTreeRegular.compl`, `IsRabinTreeRegular.compl`, and full Boolean and
   projection closure (`IsParityTreeRegular.{union, inter, map, empty, univ}`).
 
 ## References
 
 * [Rabin1969]
-* [GurevichHarrington1982]
 * [Piterman2006]
+* [Thomas1996Kiel]
 * [Thomas1997]
 -/
 
@@ -929,10 +929,9 @@ private theorem IsRabinTreeRegular.toMuller {α : Type u} {L : Set (InfTree α)}
       simp only [← Filter.not_frequently, ωSequence.frequently_mem_iff_infOcc_inter,
         Set.disjoint_iff_inter_eq_empty, ← Set.not_nonempty_iff_eq_empty])⟩
 
-/-- Every Muller-tree regular language is parity-tree regular, by running the Gurevich–Harrington
-Latest Appearance Record automaton `DA.Muller.toParity`
-(`CslibFrontier.Computability.Automata.Omega.LAR`) deterministically along every branch
-([GurevichHarrington1982], [Thomas1997] §6.1). -/
+/-- Every Muller-tree regular language is parity-tree regular. Run `DA.Muller.toParity` on
+each branch's state sequence and use `DA.Muller.toParity_language_eq` to preserve acceptance.
+Compare the tree construction in [Thomas1996Kiel, §6.1, Theorem 6.5]. -/
 private theorem IsMullerTreeRegular.toParity {α : Type u} {L : Set (InfTree α)}
     (h : IsMullerTreeRegular L) : IsParityTreeRegular L := by
   classical

@@ -368,7 +368,9 @@ theorem jekyllSpike_notMem_interval {H : ℕ → ℕ} (hInc : StrictMono H) (i j
 /-- Sparse-spike ("Jekyll-and-Hyde") separation language for `H`: coincides with
 `timeDiagonal (2 ^ ·)` on the isolated diagonal spikes `jekyllSpike H j` and is empty on all other
 lengths (in particular on every massive interval
-`[H (jekyllAnchor H j), H (H (jekyllAnchor H j))]`). -/
+`[H (jekyllAnchor H j), H (H (jekyllAnchor H j))]`). This is a library-original synthetic diagonal
+construction (not from Aaronson 2003, §5, whose sole uniform remark on p. 15 concerns `SAT` on
+infinitely many long stretches, and not from Ben-David and Halevi 1992). -/
 @[expose] def jekyllHydeLanguage (H : ℕ → ℕ) : Set (List Bool) :=
   {x | (∃ j, x.length = jekyllSpike H j) ∧ timeDiagonal (fun n => 2 ^ n) x = true}
 
@@ -426,11 +428,14 @@ theorem jekyllHydeLanguage_notMem_DTIME {H : ℕ → ℕ} (hInc : StrictMono H) 
 /-- Unconditional separation `BlockInfinitelyOften encBits H (P encBits) \ DTIME(2 ^ (n / 4))`:
 for every strictly increasing `H : ℕ → ℕ`, `jekyllHydeLanguage H` belongs to
 `BlockInfinitelyOften encBits H (P encBits)` yet lies outside
-`DTIME encBits (fun n => 2 ^ (n / 4))`. Note that `jekyllHydeLanguage H` is a synthetic diagonal
-language (not `NP`-complete and not `SAT`), and membership in `EXP encBits` is proved below only
-for the linear schedule `H n = 2 * n + 1` (`jekyllHydeLanguage_linear_mem_EXP`); this refutes the
-class inclusion `BlockInfinitelyOften encBits H (P encBits) ⊆ DTIME encBits (fun n => 2 ^ (n / 4))`,
-not a complexity bound for `SAT`. -/
+`DTIME encBits (fun n => 2 ^ (n / 4))`. This is a library-original synthetic diagonal separation
+(not attributed to Aaronson 2003, §5, which contains neither `jekyllHydeLanguage` nor this
+separation, only an informal uniform remark on p. 15 about `SAT` on infinitely many long
+stretches). Note that `jekyllHydeLanguage H` is not `NP`-complete and not `SAT`, and membership in
+`EXP encBits` is proved below only for the linear schedule `H n = 2 * n + 1`
+(`jekyllHydeLanguage_linear_mem_EXP`); this refutes the class inclusion
+`BlockInfinitelyOften encBits H (P encBits) ⊆ DTIME encBits (fun n => 2 ^ (n / 4))`, not a
+complexity bound for `SAT`. -/
 theorem exists_blockIO_P_notMem_DTIME (H : ℕ → ℕ) (hInc : StrictMono H) :
     ∃ L : Set (List Bool),
       L ∈ BlockInfinitelyOften encBits H (P encBits) ∧

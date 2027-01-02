@@ -9,8 +9,11 @@ module
 
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Computational.SchnorrNIZK.Security
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.Nat.Bits
+import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontierTests.Crypto.PrimeFieldGroups
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.NormNum.Prime
@@ -179,6 +182,180 @@ example (G : PrimeOrderGroupFamily) (desc : ℕ → G.Desc)
   hDL.eufCma_schnorrNativeROMScheme hsize (width := fun n => n)
     (by fun_prop) horder negligible_one_div_two_pow
 
+/-! ### Setup-aware EUF-CMA boundary witnesses (negative and positive) -/
+
+section SetupBoundary
+
+/-- A `d`-reading uniform oracle-PPT forger on the insecure additive group family `primeFields`:
+given `(n, d, pk)` where `pk = α.val.bits = primeFields.encScalar d α`, it computes the commitment
+`t = schnorrCommitBits (d, [true])`, queries the shared random oracle at `([], t)`, and outputs the
+valid Schnorr signature computed by `schnorrSignCoins (d, pk, [], [true], c)` with no signing
+queries. -/
+private def primeFieldsForger (width : ℕ → ℕ) (n : ℕ)
+    (input : primeFields.Desc × List Bool) :
+    FunctionOracleComp Bool (List Bool × List Bool) := do
+  let (d, pk) := input
+  let t := primeFields.schnorrCommitBits (d, [true])
+  let c ← List.take (width n) <$> ProbOracleComp.query (true, encProd encBits encBits ([], t))
+  return ([], encProd encBits encBits (primeFields.schnorrSignCoins (d, pk, [], [true], c)))
+
+private theorem primeFieldsForger_isOraclePPT {width : ℕ → ℕ}
+    (hwidth : ComputableInPolyTime width encUnary encUnary) :
+    IsOraclePPTOn primeFields.encDiscreteLogInput (encProd encBits encBits)
+      (fun input => primeFieldsForger width input.1 input.2) := by
+  unfold primeFieldsForger
+  realize_ppt
+
+/-- On `primeFields`, the `d`-reading forger wins `schnorrSetupWordEufCmaGame` with probability `1`
+for every group-parameter setup (computable, uncomputable, or randomized) and every challenge
+width. -/
+private theorem succProbability_primeFieldsForger_eq_one (setup : ℕ → PMF primeFields.Desc)
+    (width : ℕ → ℕ) (n : ℕ) :
+    Game.succProbability
+      (primeFields.schnorrSetupWordEufCmaGame setup width (primeFieldsForger width) n) = 1 := by
+  rw [Game.succProbability_eq_one_iff]
+  unfold PrimeOrderGroupFamily.schnorrSetupWordEufCmaGame
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun d _ => ?_
+  rw [wordEufCmaGame_eq_handler_bind]
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun keys hkeys => ?_
+  change keys ∈ (ProbComp.eval (primeFields.schnorrSigKeyGen n d)).support at hkeys
+  rw [primeFields.eval_schnorrSigKeyGen, PMF.mem_support_map_iff] at hkeys
+  obtain ⟨α, -, rfl⟩ := hkeys
+  set pk := primeFields.encode d (α • primeFields.generator d) with hpk_def
+  have hpk : pk = primeFields.encScalar d α := by
+    have : NeZero d.val := ⟨d.property.ne_zero⟩
+    change (α • (1 : ZMod d.val)).val.bits = α.val.bits
+    simp only [smul_eq_mul, mul_one]
+  have hone : ([true] : List Bool) = primeFields.encScalar d (1 : ZMod (primeFields.order d)) := by
+    have : Fact d.val.Prime := ⟨d.property⟩
+    have h1 : (1 : ZMod d.val).val = 1 := ZMod.val_one d.val
+    change [true] = (1 : ZMod d.val).val.bits
+    rw [h1]
+    rfl
+  dsimp only
+  rw [run_interpret_routeWordProgram]
+  simp only [primeFieldsForger, wordQuery, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+    ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, OracleComp.interpret_map,
+    OracleComp.interpret_query]
+  simp only [Functor.map, StateT.map, StateT.run, ROMSignature.handler, ROMSignature.oracle,
+    memoize, List.lookup, encBitString, Function.Embedding.coeFn_mk, Prod.map, id_eq, pmf_norm]
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun c _ => ?_
+  have htake : (List.ofFn c).take (width n) = List.ofFn c :=
+    List.take_of_length_le (by simp)
+  have hsig1 :
+      (primeFields.schnorrSignCoins (d, pk, [], [true], List.ofFn c)).1 =
+        primeFields.schnorrCommitBits (d, [true]) := rfl
+  simp only [htake, PrimeOrderGroupFamily.schnorrNativeROMScheme,
+    PrimeOrderGroupFamily.schnorrEncodedROMScheme, Decoder.decode_enc, hsig1,
+    OracleComp.interpret_map, OracleComp.interpret_query, ROMSignature.oracle,
+    List.contains_nil, Bool.not_false, Bool.and_true]
+  simp only [Functor.map, StateT.map, memoize, List.lookup, beq_self_eq_true, pmf_norm]
+  congr 1
+  have h := primeFields.schnorrSigVerifyBits_schnorrSignCoins d α 1 [] (List.ofFn c)
+  rwa [← hpk_def, ← hpk, ← hone] at h
+
+/-- Negative / falsification witness: `primeFields` fails `SchnorrSetupEUFCMA` for every setup
+distribution and every polynomial-time challenge width. -/
+private theorem not_schnorrSetupEUFCMA_primeFields (setup : ℕ → PMF primeFields.Desc)
+    {width : ℕ → ℕ} (hwidth : ComputableInPolyTime width encUnary encUnary) :
+    ¬ primeFields.SchnorrSetupEUFCMA setup width := fun h =>
+  not_negligible_const one_ne_zero
+    (negligible_of_le (h (primeFieldsForger width) (primeFieldsForger_isOraclePPT hwidth))
+      fun n => (succProbability_primeFieldsForger_eq_one setup width n).ge)
+
+private def p11 : primeFields.Desc := ⟨11, by decide⟩
+
+-- Negative boundary on a computable prime schedule: falsifies both `SchnorrSetupEUFCMA` and
+-- `ROMSignature.EUFCMA` (the two coincide on computable schedules).
+example : ¬ primeFields.SchnorrSetupEUFCMA (fun _ => PMF.pure p11) (fun n => n) ∧
+    ¬ ROMSignature.EUFCMA (fun n => encBitString n)
+      (fun n => primeFields.schnorrNativeROMScheme n p11 n) := by
+  have hnot := not_schnorrSetupEUFCMA_primeFields (fun _ => PMF.pure p11) (width := fun n => n)
+    (by fun_prop)
+  have hcomp : ComputableInPolyTime (fun _ : ℕ => p11) encUnary primeFields.encDesc :=
+    ComputableInPolyTime.const p11
+  exact ⟨hnot, fun h => hnot ((primeFields.schnorrSetupEUFCMA_pure_iff_eufCma hcomp _).mpr h)⟩
+
+-- Negative boundary on the `noncomputable` Bertrand prime schedule (`2 ^ n < p ≤ 2 ^ (n + 1)`),
+-- chosen via `Classical.choose` without an algorithm: both `hsetup` and `hwq` hold, while
+-- `d`-aware `SchnorrSetupEUFCMA` is still falsified with probability 1.
+example : (PolynomiallyBounded fun n => (primeFields.encDesc (bertrandPrime n)).length) ∧
+    (∀ n, 2 ^ n ≤ primeFields.order (bertrandPrime n)) ∧
+    ¬ primeFields.SchnorrSetupEUFCMA (fun n => PMF.pure (bertrandPrime n)) (fun n => n) :=
+  ⟨polynomiallyBounded_bertrandPrime, two_pow_le_order_bertrandPrime,
+    not_schnorrSetupEUFCMA_primeFields (fun n => PMF.pure (bertrandPrime n)) (by fun_prop)⟩
+
+/-- A nontrivial `d`-reading oracle-PPT forger used for positive instantiations: it reads `d` to
+form the generator commitment word, makes a signing query on the empty message and a hash query on
+that generator word, and outputs the resulting digest paired with the signature. -/
+private def descReadingForger (F : PrimeOrderGroupFamily) (_ : ℕ)
+    (input : F.Desc × List Bool) : FunctionOracleComp Bool (List Bool × List Bool) := do
+  let (d, _) := input
+  let gWord := F.encode d (F.generator d)
+  let sig ← List.take 1 <$> ProbOracleComp.query (false, [])
+  let digest ← List.take 3 <$> ProbOracleComp.query (true, gWord)
+  return (digest, sig)
+
+private theorem descReadingForger_isOraclePPT (F : PrimeOrderGroupFamily) :
+    IsOraclePPTOn F.encDiscreteLogInput (encProd encBits encBits)
+      (fun input => descReadingForger F input.1 input.2) := by
+  unfold descReadingForger
+  realize_ppt
+
+-- Positive concrete computable-schedule witness: on the constant computable schedule
+-- `fun _ => d23`, `SchnorrSetupEUFCMA` and `ROMSignature.EUFCMA` are unconditionally equivalent.
+example : schnorrGroups.SchnorrSetupEUFCMA (fun _ => PMF.pure d23) (fun n => n) ↔
+    ROMSignature.EUFCMA (fun n => encBitString n)
+      (fun n => schnorrGroups.schnorrNativeROMScheme n d23 n) :=
+  schnorrGroups.schnorrSetupEUFCMA_pure_iff_eufCma (ComputableInPolyTime.const d23) (fun n => n)
+
+-- Positive computable-schedule instantiation: any `ComputableInPolyTime` Schnorr group schedule
+-- with `2 ^ n ≤ q` and `DiscreteLog` satisfies both `SchnorrSetupEUFCMA` and `ROMSignature.EUFCMA`,
+-- and bounds the `d`-reading forger above.
+example (description : ℕ → schnorrGroups.Desc)
+    (hdesc : ComputableInPolyTime description encUnary schnorrGroups.encDesc)
+    (hwq : ∀ n, 2 ^ n ≤ schnorrGroups.order (description n))
+    (hDL : schnorrGroups.DiscreteLog fun n => PMF.pure (description n)) :
+    schnorrGroups.SchnorrSetupEUFCMA (fun n => PMF.pure (description n)) (fun n => n) ∧
+    ROMSignature.EUFCMA (fun n => encBitString n)
+      (fun n => schnorrGroups.schnorrNativeROMScheme n (description n) n) ∧
+    Negligible fun n => Game.succProbability
+      (schnorrGroups.schnorrSetupWordEufCmaGame (fun n => PMF.pure (description n)) (fun n => n)
+        (descReadingForger schnorrGroups) n) := by
+  have hlen : PolynomiallyBounded fun n => (schnorrGroups.encDesc (description n)).length :=
+    ((ComputableInPolyTime.encoding_length schnorrGroups.encDesc).comp hdesc).polynomiallyBounded
+  have hsetup :
+      schnorrGroups.SchnorrSetupEUFCMA (fun n => PMF.pure (description n)) (fun n => n) :=
+    hDL.schnorrSetupEufCma
+      ⟨fun n => (schnorrGroups.encDesc (description n)).length, hlen,
+        fun n d hd => by
+          simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+          rw [hd]⟩
+      (by fun_prop)
+      (fun n d hd => by
+        simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+        rw [hd]
+        exact hwq n)
+      negligible_one_div_two_pow
+  exact ⟨hsetup,
+    (schnorrGroups.schnorrSetupEUFCMA_pure_iff_eufCma hdesc (fun n => n)).mp hsetup,
+    hsetup (descReadingForger schnorrGroups) (descReadingForger_isOraclePPT schnorrGroups)⟩
+
+-- Positive randomized-setup instantiation: `DiscreteLog.schnorrSetupEufCma` covers arbitrary
+-- randomized setups `setup : ℕ → PMF schnorrGroups.Desc` with polynomially bounded descriptions.
+example (setup : ℕ → PMF schnorrGroups.Desc)
+    (hsetup : ∃ B : ℕ → ℕ, PolynomiallyBounded B ∧
+      ∀ n, ∀ d ∈ (setup n).support, (schnorrGroups.encDesc d).length ≤ B n)
+    (hwq : ∀ n, ∀ d ∈ (setup n).support, 2 ^ n ≤ schnorrGroups.order d)
+    (hDL : schnorrGroups.DiscreteLog setup) :
+    Negligible fun n => Game.succProbability
+      (schnorrGroups.schnorrSetupWordEufCmaGame setup (fun n => n)
+        (descReadingForger schnorrGroups) n) :=
+  (hDL.schnorrSetupEufCma hsetup (by fun_prop) hwq negligible_one_div_two_pow)
+    (descReadingForger schnorrGroups) (descReadingForger_isOraclePPT schnorrGroups)
+
+end SetupBoundary
+
 /-! ### Schnorr Fiat–Shamir NIZK adaptive extraction clients -/
 
 -- An adaptive prover that asks the witness-free simulator oracle directly for a simulated proof on
@@ -238,7 +415,153 @@ example (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (m : ℕ)
   · have hne : ((ofBits ([] : List Bool) : ZMod (F.order d)) • F.generator d) ≠ F.generator d := by
       simpa [ofBits] using (F.generator_ne_zero d).symm
     simp only [DecodablePrimeOrderGroupFamily.schnorrNIZKRealHandler, gW, g, Decoder.decode_enc,
-      F.decode_encode, hne, decide_false, Bool.false_eq_true, ↓reduceIte]
+      beq_self_eq_true, PrimeOrderGroupFamily.isScalarWord_nil, Bool.and_self, ↓reduceIte,
+      F.decode_encode, hne, decide_false, Bool.false_eq_true]
+
+private theorem ofBits_all_false : ∀ l : List Bool, (∀ b ∈ l, b = false) → ofBits l = 0
+  | [], _ => rfl
+  | b :: l, hl => by
+    have hb : b = false := hl b (List.mem_cons_self ..)
+    have ht : ofBits l = 0 := ofBits_all_false l fun x hx => hl x (List.mem_cons_of_mem _ hx)
+    simp only [ofBits, List.foldr_cons, hb]
+    simpa [ofBits] using ht
+
+-- Regression: for every `DecodablePrimeOrderGroupFamily`, `schnorrNIZKRealHandler` rejects
+-- malformed pair framing (`[true]`), trailing-`false` witness padding (`[true, false]`), and
+-- mod-`q` lifted witnesses (`(1 + F.order d).bits`) even when the underlying witness satisfies
+-- `1 • g = g`, while accepting the canonical witness `[true]` for `g`.
+example (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (m : ℕ)
+    (nonceLaw : PMF (ZMod (F.order d)))
+    (cache : List ((F.Carrier d × Option (F.Carrier d)) × BitString m))
+    (proved : List (F.Carrier d × Option (F.Carrier d))) :
+    let g := F.generator d
+    let gW := F.encode d g
+    let z0 : BitString m := fun _ => false
+    let cache0 := ((g, some 0), z0) :: cache
+    F.schnorrNIZKRealHandler d m nonceLaw (false, [true]) (cache, proved) =
+        PMF.pure ([], (cache, proved)) ∧
+      F.schnorrNIZKRealHandler d m nonceLaw
+          (false, encProd encBits encBits ([true, false], gW)) (cache, proved) =
+        PMF.pure ([], (cache, proved)) ∧
+      F.schnorrNIZKRealHandler d m nonceLaw
+          (false, encProd encBits encBits ((1 + F.order d).bits, gW)) (cache, proved) =
+        PMF.pure ([], (cache, proved)) ∧
+      F.schnorrNIZKRealHandler d m (PMF.pure 0)
+          (false, encProd encBits encBits ([true], gW)) (cache0, proved) =
+        PMF.pure (true :: encProd encBits encBits (F.encode d 0, F.encScalar d 0),
+          (cache0, (g, some 0) :: proved)) := by
+  intro g gW z0 cache0
+  have hmal : (encProd encBits encBits ((Decoder.bits.pair Decoder.bits).decode [true]) ==
+      [true]) = false := by decide
+  have hsc1 : F.isScalarWord d [true] = true :=
+    (PrimeOrderGroupFamily.isScalarWord_eq_true_iff_ofBits _ _ _).mpr
+      ⟨by simpa [ofBits] using Nat.lt_of_lt_of_le (by decide) (F.prime_order d).two_le, by decide⟩
+  have hscPad : F.isScalarWord d [true, false] = false :=
+    PrimeOrderGroupFamily.isScalarWord_append_false F.toPrimeOrderGroupFamily d [true]
+  have hscLift : F.isScalarWord d (1 + F.order d).bits = false :=
+    PrimeOrderGroupFamily.isScalarWord_of_le_ofBits F.toPrimeOrderGroupFamily d
+      (by simp only [ofBits, Nat.foldr_bit_bits]; omega)
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · simp only [DecodablePrimeOrderGroupFamily.schnorrNIZKRealHandler, hmal, Bool.false_and,
+      Bool.false_eq_true, ↓reduceIte]
+  · simp only [DecodablePrimeOrderGroupFamily.schnorrNIZKRealHandler, Decoder.decode_enc, hscPad,
+      Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+  · simp only [DecodablePrimeOrderGroupFamily.schnorrNIZKRealHandler, Decoder.decode_enc, hscLift,
+      Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+  · have hof0 : ofBits (List.ofFn z0) = 0 := ofBits_all_false _ (by simp [z0])
+    simp only [DecodablePrimeOrderGroupFamily.schnorrNIZKRealHandler, gW, g, Decoder.decode_enc,
+      beq_self_eq_true, hsc1, Bool.and_self, ↓reduceIte, F.decode_encode,
+      show (ofBits [true] : ZMod (F.order d)) = 1 by simp [ofBits], one_smul, decide_true,
+      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind, zero_smul, oracle, memoize]
+    simp [cache0, g, hof0]
+
+-- Regression: for every `DecodablePrimeOrderGroupFamily`, `schnorrNativeNIZKPost` rejects the
+-- trivial identity statement `F.encode d 0`, non-canonical outer framing (`[true]`),
+-- trailing-`false` responses (`[true, false]`), and mod-`q` lifted responses
+-- (`(1 + F.order d).bits`) in both `decodeOuter = false` and `decodeOuter = true`, while accepting
+-- the canonical proof for `g` with cached zero challenge.
+example (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (m : ℕ)
+    (cache : List ((F.Carrier d × Option (F.Carrier d)) × BitString m)) :
+    let g := F.generator d
+    let gW := F.encode d g
+    let idW := F.encode d 0
+    let z0 : BitString m := fun _ => false
+    let cacheG := ((g, some g), z0) :: cache
+    F.schnorrNativeNIZKPost d false idW ((idW, []), (cache, [])) = PMF.pure false ∧
+      F.schnorrNativeNIZKPost d true idW
+          ((idW, encProd encBits encBits (idW, [])), (cache, [])) = PMF.pure false ∧
+      F.schnorrNativeNIZKPost d true gW ((gW, [true]), (cacheG, [])) = PMF.pure false ∧
+      F.schnorrNativeNIZKPost d false gW ((gW, [true, false]), (cacheG, [])) = PMF.pure false ∧
+      F.schnorrNativeNIZKPost d false gW
+          ((gW, (1 + F.order d).bits), (cacheG, [])) = PMF.pure false ∧
+      F.schnorrNativeNIZKPost d true gW
+          ((gW, encProd encBits encBits (gW, [true, false])), (cacheG, [])) = PMF.pure false ∧
+      F.schnorrNativeNIZKPost d true gW
+          ((gW, encProd encBits encBits (gW, (1 + F.order d).bits)), (cacheG, [])) =
+        PMF.pure false ∧
+      F.schnorrNativeNIZKPost d false gW ((gW, [true]), (cacheG, [])) = PMF.pure true ∧
+      F.schnorrNativeNIZKPost d true gW
+          ((gW, encProd encBits encBits (gW, [true])), (cacheG, [])) = PMF.pure true := by
+  intro g gW idW z0 cacheG
+  have hgne : F.encode d g ≠ F.encode d 0 := fun h => F.generator_ne_zero d (F.encode_injective d h)
+  have hmal : (encProd encBits encBits ((Decoder.bits.pair Decoder.bits).decode [true]) ==
+      [true]) = false := by decide
+  have hsc1 : F.isScalarWord d [true] = true :=
+    (PrimeOrderGroupFamily.isScalarWord_eq_true_iff_ofBits _ _ _).mpr
+      ⟨by simpa [ofBits] using Nat.lt_of_lt_of_le (by decide) (F.prime_order d).two_le, by decide⟩
+  have hscPad : F.isScalarWord d [true, false] = false :=
+    PrimeOrderGroupFamily.isScalarWord_append_false F.toPrimeOrderGroupFamily d [true]
+  have hscLift : F.isScalarWord d (1 + F.order d).bits = false :=
+    PrimeOrderGroupFamily.isScalarWord_of_le_ofBits F.toPrimeOrderGroupFamily d
+      (by simp only [ofBits, Nat.foldr_bit_bits]; omega)
+  have hof0 : ofBits (List.ofFn z0) = 0 := ofBits_all_false _ (by simp [z0])
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp [DecodablePrimeOrderGroupFamily.schnorrNativeNIZKPost, idW]
+  · simp [DecodablePrimeOrderGroupFamily.schnorrNativeNIZKPost, idW]
+  · simp only [DecodablePrimeOrderGroupFamily.schnorrNativeNIZKPost, ↓reduceIte, hmal,
+      Bool.and_false, Bool.false_and, Bool.false_eq_true]
+  · simp only [DecodablePrimeOrderGroupFamily.schnorrNativeNIZKPost, Bool.false_eq_true,
+      ↓reduceIte, hscPad, Bool.and_false]
+  · simp only [DecodablePrimeOrderGroupFamily.schnorrNativeNIZKPost, Bool.false_eq_true,
+      ↓reduceIte, hscLift, Bool.and_false]
+  · simp only [DecodablePrimeOrderGroupFamily.schnorrNativeNIZKPost, ↓reduceIte,
+      Decoder.decode_enc, hscPad, Bool.and_false, Bool.false_eq_true]
+  · simp only [DecodablePrimeOrderGroupFamily.schnorrNativeNIZKPost, ↓reduceIte,
+      Decoder.decode_enc, hscLift, Bool.and_false, Bool.false_eq_true]
+  · simp only [DecodablePrimeOrderGroupFamily.schnorrNativeNIZKPost, Bool.false_eq_true,
+      ↓reduceIte, gW, bne_iff_ne.mpr hgne, hsc1, Bool.and_self, F.decode_encode, oracle, memoize]
+    simp [cacheG, g, hof0, show ofBits [true] = 1 from rfl]
+  · simp only [DecodablePrimeOrderGroupFamily.schnorrNativeNIZKPost, ↓reduceIte,
+      Decoder.decode_enc, gW, bne_iff_ne.mpr hgne, beq_self_eq_true, hsc1, Bool.and_self,
+      F.decode_encode, oracle, memoize]
+    simp [cacheG, g, hof0, show ofBits [true] = 1 from rfl]
+
+-- Regression: for every `DecodablePrimeOrderGroupFamily`, `nonzeroSigKeyGen` excludes the identity
+-- key `(F.encode d 0, [])`, and both native `*ExtGameOn` games return `PMF.pure false` against the
+-- constant 0-query prover outputting `(F.encode d 0, encProd encBits encBits (F.encode d 0, []))`.
+example (F : DecodablePrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) (m : ℕ) :
+    let idW := F.encode d 0
+    (idW, []) ∉ (ProbComp.eval (F.nonzeroSigKeyGen n d)).support ∧
+      F.schnorrNativeNIZKRealExtGameOn n d m
+          (fun _ => pure (idW, encProd encBits encBits (idW, []))) = PMF.pure false ∧
+      F.schnorrNativeNIZKSimExtGameOn n d m
+          (fun _ => pure (idW, encProd encBits encBits (idW, []))) = PMF.pure false := by
+  intro idW
+  refine ⟨?_, ?_, ?_⟩
+  · intro hmem
+    obtain ⟨α, hαne, hpk, -⟩ :=
+      F.toPrimeOrderGroupFamily.mem_support_eval_nonzeroSigKeyGen n d hmem
+    exact hαne (F.smul_generator_injective d (by simpa using (F.encode_injective d hpk).symm))
+  · simp only [DecodablePrimeOrderGroupFamily.schnorrNativeNIZKRealExtGameOn,
+      ProbOracleComp.runWith_pure, PMF.pure_bind,
+      DecodablePrimeOrderGroupFamily.schnorrNativeNIZKPost, idW, ↓reduceIte, bne_self_eq_false,
+      Bool.false_and]
+    exact PMF.bind_const _ _
+  · simp only [DecodablePrimeOrderGroupFamily.schnorrNativeNIZKSimExtGameOn,
+      ProbOracleComp.runWith_pure, PMF.pure_bind,
+      DecodablePrimeOrderGroupFamily.schnorrNativeNIZKPost, idW, ↓reduceIte, bne_self_eq_false,
+      Bool.false_and]
+    exact PMF.bind_const _ _
 
 -- Over decodable Schnorr groups, both witness-gated real-prove extraction and witness-free
 -- adaptive simulation-extractability asymptotic steps apply in `module` mode.

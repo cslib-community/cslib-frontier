@@ -159,6 +159,12 @@ theorem exists_mem_edgeCut {P : Set V} (h : Joins ends S u v) (hu : u ∈ P) (hv
       exact ⟨e, he, Graph.mem_edgeCut_iff.2 ⟨b, c, hbc, hb, hv⟩⟩
     · exact ih hb
 
+/-- A walk between different vertices uses an edge at the first. -/
+theorem exists_mem_of_ne (h : Joins ends S u v) (hne : u ≠ v) : ∃ e ∈ S, u ∈ ends e := by
+  obtain ⟨e, he, hcut⟩ := h.exists_mem_edgeCut (P := {u}) rfl fun hv => hne hv.symm
+  obtain ⟨x, y, hxy, rfl, -⟩ := Graph.mem_edgeCut_iff.1 hcut
+  exact ⟨e, he, (show ends e = s(x, y) from hxy) ▸ Sym2.mem_mk_left x y⟩
+
 end Joins
 
 /-- No edges join only each vertex to itself. -/
@@ -190,7 +196,7 @@ theorem joins_insert_iff {S : Set E} {e : E} {u v : V} :
   · rintro (h | ⟨x, y, hxy, hux, hyv⟩)
     · exact h.mono (Set.subset_insert _ _)
     · exact (hux.mono (Set.subset_insert _ _)).trans
-        ((Joins.of_mem (Set.mem_insert _ _) hxy).trans (hyv.mono (Set.subset_insert _ _)))
+        ((Joins.of_mem (Set.mem_insert_self _ _) hxy).trans (hyv.mono (Set.subset_insert _ _)))
 
 /-- **`Joins` is reachability**: `u` and `v` are joined by edges of `S` exactly when they are
 reachable from each other in the simple graph underlying the multigraph restricted to `S`. -/
@@ -390,10 +396,8 @@ theorem joins_msf_lt_iff {k : W} {u v : V} :
 omit [LinearOrder W] in
 /-- Distinct vertices are joined by a set of edges only if the set is nonempty. -/
 theorem nonempty_of_joins {T : Finset E} {u v : V} (huv : u ≠ v)
-    (h : Joins ends (T : Set E) u v) : T.Nonempty := by
-  rcases Relation.ReflTransGen.cases_tail h with rfl | ⟨b, -, e, he, -⟩
-  · exact absurd rfl huv
-  · exact ⟨e, he⟩
+    (h : Joins ends (T : Set E) u v) : T.Nonempty :=
+  (h.exists_mem_of_ne huv).imp fun _ he => he.1
 
 variable {w} in
 /-- **Bottleneck edges.** Distinct vertices joined by a finite set `F` of edges have a

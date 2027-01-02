@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.PrefixFre
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.UntilBad.Quadratic
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -63,28 +64,7 @@ namespace Cslib.Crypto
 open Cslib Cslib.OracleComp Cslib.Probability Cslib.Crypto.PRF
 open scoped ENNReal
 
-/-! ### Internal partial table walks, touched values, and coupled state -/
-
-/-- Follow a sequence of compression calls along recorded table `T` from chaining value `h`. -/
-@[expose] def mdIndiffWalk {H B : Type} [DecidableEq H] [DecidableEq B]
-    (T : List ((H × B) × H)) : H → List B → Option H
-  | h, [] => some h
-  | h, b :: bs => (T.lookup (h, b)).bind fun h' => mdIndiffWalk T h' bs
-
-private theorem mdIndiffWalk_append {H B : Type} [DecidableEq H] [DecidableEq B]
-    (T : List ((H × B) × H)) (h : H) (a b : List B) :
-    mdIndiffWalk T h (a ++ b) = (mdIndiffWalk T h a).bind fun h' => mdIndiffWalk T h' b := by
-  induction a generalizing h with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [List.cons_append, mdIndiffWalk]
-    cases T.lookup (h, x) <;> simp [ih]
-
-private theorem mdIndiffWalk_concat {H B : Type} [DecidableEq H] [DecidableEq B]
-    (T : List ((H × B) × H)) (h : H) (a : List B) (b : B) :
-    mdIndiffWalk T h (a ++ [b]) = (mdIndiffWalk T h a).bind fun h' => T.lookup (h', b) := by
-  rw [mdIndiffWalk_append]
-  cases mdIndiffWalk T h a <;> simp [mdIndiffWalk]
+/-! ### Internal touched values and coupled state -/
 
 /-- Chaining values already touched by `iv` or any domain/range entry of `T`. -/
 @[expose] def mdIndiffTouched {H B : Type} (iv : H) (T : List ((H × B) × H)) (y : H) : Prop :=
@@ -100,43 +80,10 @@ theorem mdIndiffTouchedBool_eq_true_iff {H B : Type} [DecidableEq H]
     mdIndiffTouchedBool iv T y = true ↔ mdIndiffTouched iv T y := by
   simp [mdIndiffTouchedBool, mdIndiffTouched]
 
-/-- Two-phase coupled state for prefix-free Merkle–Damgård indifferentiability. -/
-structure MDIndiffCoupledState (M H B : Type) where
-  /-- Lazy cache for the ideal random oracle `F`. -/
-  cacheF : List (M × H)
-  /-- Messages queried by `D` to `H`, completed in Phase 2. -/
-  hQueries : List M
-  /-- Recorded compression input-output pairs `((h, b), h')`. -/
-  table : List ((H × B) × H)
-  /-- Partial tree map assigning block paths to reachable non-leaf chaining values. -/
-  tree : H → Option (List B)
-  /-- Collision bad-event flag. -/
-  bad : Bool
-
 /-- Initial coupled state with `iv` mapped to `[]`. -/
 @[expose] def mdIndiffCoupledInit {M H B : Type} [DecidableEq H] (iv : H) :
     MDIndiffCoupledState M H B :=
   ⟨[], [], [], fun h => if h = iv then some [] else none, false⟩
-
-/-- Update `tree` upon recording a fresh transition from `p` to `y`. -/
-@[expose] def mdIndiffUpdateTree {H B : Type} [DecidableEq H]
-    (tree : H → Option (List B)) (p : H × B) (y : H) : H → Option (List B) :=
-  match tree p.1 with
-  | some pref =>
-    match tree y with
-    | some _ => tree
-    | none => Function.update tree y (some (pref ++ [p.2]))
-  | none => tree
-
-/-- Coupled state update after an uncached `H(m)` query returning `z`. -/
-@[expose] def mdIndiffStepHMiss {M H B : Type} (st : MDIndiffCoupledState M H B) (m : M) (z : H) :
-    MDIndiffCoupledState M H B :=
-  { st with cacheF := (m, z) :: st.cacheF, hQueries := m :: st.hQueries }
-
-/-- Coupled state update on a fresh leaf compression call `p` decoding to uncached `m`. -/
-@[expose] def mdIndiffStepLeafMiss {M H B : Type} (st : MDIndiffCoupledState M H B)
-    (p : H × B) (m : M) (y : H) : MDIndiffCoupledState M H B :=
-  { st with cacheF := (m, y) :: st.cacheF, table := (p, y) :: st.table }
 
 /-- Coupled state update on a fresh non-leaf compression call `p` returning `y`. -/
 @[expose] def mdIndiffStepNonLeaf {M H B : Type} [DecidableEq H] (iv : H)
@@ -214,8 +161,7 @@ private theorem mdIndiffPhase2All_eq_foldlM {M H B : Type} [DecidableEq M]
   induction ms generalizing st with
   | nil => rfl
   | cons m ms ih =>
-    simp only [mdIndiffPhase2All, List.foldlM_cons, StateT.run_bind, StateT.run_map, pmf_norm]
-    exact congrArg (PMF.bind _) (funext fun y => ih y.2)
+    simp only [mdIndiffPhase2All, List.foldlM_cons, rhl_inline, ih]
 
 /-- Two-phase coupled execution starting from state `st`. -/
 @[expose] noncomputable def mdIndiffCoupledFrom {M H B : Type} [DecidableEq M]
@@ -295,34 +241,27 @@ private theorem mdIndiffPhase1_map_state_P {M H B : Type} [DecidableEq M]
   unfold mdIndiffPhase1Handler simPrefixFreeMD
   dsimp only
   cases ht : st.table.lookup p with
-  | some y => simp [PMF.pure_map]
+  | some y => simp only [interp_norm, rhl_inline]
   | none =>
     cases htr : st.tree p.1 with
     | none =>
       simp only [mdIndiffStepNonLeaf, mdIndiffUpdateTree, htr, interp_norm,
-        ProbComp.eval_uniform, pmf_norm]
-      rfl
+        ProbComp.eval_uniform, PMF.map, rhl_inline]
     | some pref =>
       cases hinv : pfInv (pref ++ [p.2]) with
       | none =>
         simp only [mdIndiffStepNonLeaf, mdIndiffUpdateTree, htr, hinv, interp_norm,
-          ProbComp.eval_uniform, pmf_norm]
+          ProbComp.eval_uniform, PMF.map, rhl_inline]
         rfl
       | some m =>
-        simp only [hinv, interp_norm, pmf_norm]
+        simp only [hinv, interp_norm, rhl_inline]
         cases hc : st.cacheF.lookup m with
         | some y =>
-          dsimp only [StateT.run]
-          rw [RandomOracle.answer_of_some (fun _ => PMF.uniformOfFintype H)
-            (RandomOracle.ofList st.cacheF) m y hc]
-          simp only [pmf_norm]
+          simp only [StateT.run, RandomOracle.answer_of_some _ (RandomOracle.ofList st.cacheF) m y
+            hc, rhl_inline]
         | none =>
-          dsimp only [StateT.run]
-          rw [RandomOracle.answer_of_none (fun _ => PMF.uniformOfFintype H)
-            (RandomOracle.ofList st.cacheF) m hc]
-          simp only [mdIndiffStepLeafMiss, pmf_norm]
-          congr 1 with y : 1
-          exact Prod.ext rfl (Prod.ext (RandomOracle.ofList_cons st.cacheF m y) rfl)
+          simp only [StateT.run, RandomOracle.answer_of_none _ (RandomOracle.ofList st.cacheF) m hc,
+            mdIndiffStepLeafMiss, RandomOracle.ofList_cons, PMF.map, rhl_inline]
 
 private theorem mdIndiffPhase1_map_state {M H B : Type} [DecidableEq M]
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
@@ -338,22 +277,18 @@ private theorem mdIndiffPhase1_map_state {M H B : Type} [DecidableEq M]
     (fun q st => ?_) D (mdIndiffCoupledInit iv)
   rcases q with n | (m | p)
   · simp only [mdIndiffPhase1Handler, indiffIdealHandler, sumHandler, StateT.lift, PMF.map,
-      pmf_norm]
+      rhl_inline]
     rfl
   · unfold mdIndiffPhase1Handler indiffIdealHandler
     dsimp only [sumHandler, indiffLazyUniformRO]
     cases hc : st.cacheF.lookup m with
     | some z =>
-      rw [RandomOracle.answer_of_some (fun _ => PMF.uniformOfFintype H)
-        (RandomOracle.ofList st.cacheF) m z hc]
-      simp only [pmf_norm]
+      simp only [RandomOracle.answer_of_some _ (RandomOracle.ofList st.cacheF) m z hc, rhl_inline]
       rfl
     | none =>
-      rw [RandomOracle.answer_of_none (fun _ => PMF.uniformOfFintype H)
-        (RandomOracle.ofList st.cacheF) m hc]
-      simp only [mdIndiffStepHMiss, pmf_norm]
-      congr 1 with z : 1
-      exact Prod.ext rfl (Prod.ext (RandomOracle.ofList_cons st.cacheF m z) rfl)
+      simp only [RandomOracle.answer_of_none _ (RandomOracle.ofList st.cacheF) m hc,
+        mdIndiffStepHMiss, RandomOracle.ofList_cons, PMF.map, rhl_inline]
+      rfl
   · exact mdIndiffPhase1_map_state_P iv pfInv p st
 
 theorem mdIndiffCoupledRun_map_fst {M H B : Type} [DecidableEq M]
@@ -364,8 +299,8 @@ theorem mdIndiffCoupledRun_map_fst {M H B : Type} [DecidableEq M]
       indiffIdealGame (indiffLazyUniformRO M H) (simPrefixFreeMD iv pfInv) D := by
   unfold mdIndiffCoupledRun mdIndiffCoupledFrom indiffIdealGame
   rw [indiffCoupledFrom_map_fst _ fun st₁ => (mdIndiffPhase2All iv pf pfInv st₁.hQueries).run st₁]
-  have h := congrArg (PMF.map Prod.fst) (mdIndiffPhase1_map_state iv pfInv D)
-  simpa only [indiffLazyUniformRO, pmf_norm] using h
+  simpa only [indiffLazyUniformRO, rhl_inline] using
+    congrArg (PMF.map Prod.fst) (mdIndiffPhase1_map_state iv pfInv D)
 
 /-! ### Quadratic bad-event bound for Phase 1 + Phase 2 -/
 
@@ -638,43 +573,6 @@ theorem mdIndiffGoodInv_init {M H B : Type} [DecidableEq M] [DecidableEq H] [Dec
   pending_in_hQueries _ hc _ := by simp [mdIndiffCoupledInit] at hc
   hQueries_in_cache _ hm := by simp [mdIndiffCoupledInit] at hm
 
-theorem mdIndiffWalk_mono_of_sub {H B : Type} [DecidableEq H] [DecidableEq B]
-    {T₁ T₂ : List ((H × B) × H)} (hsub : ∀ e ∈ T₁, e ∈ T₂)
-    (hnd : T₂.Pairwise (fun a b => a.1 ≠ b.1))
-    {h v : H} {bs : List B} (hw : mdIndiffWalk T₁ h bs = some v) :
-    mdIndiffWalk T₂ h bs = some v := by
-  induction bs generalizing h with
-  | nil => exact hw
-  | cons b bs ih =>
-    simp only [mdIndiffWalk, Option.bind_eq_some_iff] at hw ⊢
-    obtain ⟨h', hl, hrest⟩ := hw
-    exact ⟨h', (List.lookup_eq_some_iff_mem
-      (List.nodup_iff_pairwise_ne.mpr (List.pairwise_map.mpr hnd))).mpr
-        (hsub _ (List.mem_of_lookup_eq_some hl)), ih hrest⟩
-
-theorem mdIndiffWalk_eq_some_mdEval {H B : Type} [DecidableEq H] [DecidableEq B]
-    {f : H × B → H} {T : List ((H × B) × H)} (hf : ∀ p ∈ T, f p.1 = p.2)
-    {h v : H} {bs : List B} (hw : mdIndiffWalk T h bs = some v) : mdEval f h bs = v := by
-  induction bs generalizing h with
-  | nil => exact Option.some.inj hw
-  | cons b bs ih =>
-    simp only [mdIndiffWalk, Option.bind_eq_some_iff] at hw
-    obtain ⟨h', hl, hrest⟩ := hw
-    rw [mdEval_cons, hf _ (List.mem_of_lookup_eq_some hl)]
-    exact ih hrest
-
-private theorem mdIndiffWalk_cons_preserve {H B : Type} [DecidableEq H] [DecidableEq B]
-    {T : List ((H × B) × H)} {p : H × B} {y : H}
-    (hp : T.lookup p = none) {h v : H} {bs : List B} (hw : mdIndiffWalk T h bs = some v) :
-    mdIndiffWalk ((p, y) :: T) h bs = some v := by
-  induction bs generalizing h with
-  | nil => exact hw
-  | cons b bs ih =>
-    simp only [mdIndiffWalk, Option.bind_eq_some_iff] at hw ⊢
-    obtain ⟨h', hl, hrest⟩ := hw
-    have hne : (h, b) ≠ p := fun heq => by rw [heq, hp] at hl; cases hl
-    exact ⟨h', by rw [List.lookup_cons_of_ne hne, hl], ih hrest⟩
-
 private theorem mdIndiffGoodInv_walk_tree {M H B : Type} [DecidableEq M] [DecidableEq H]
     [DecidableEq B] {iv : H} {pf : M → List B} {st : MDIndiffCoupledState M H B}
     (hinv : MDIndiffGoodInv iv pf st) {blks : List B} {v : H}
@@ -715,18 +613,6 @@ private theorem mdIndiffFresh_tree_none {M H B : Type} [DecidableEq M] [Decidabl
     rcases hinv.tree_dom y (by simp [h]) with rfl | ⟨q, hq, rfl⟩
     · exact absurd (Or.inl rfl) hfresh
     · exact absurd (Or.inr ⟨q, hq, Or.inr rfl⟩) hfresh
-
-private theorem mdIndiffUpdateTree_eq_some_iff {H B : Type} [DecidableEq H]
-    {tree : H → Option (List B)} {p : H × B} {y : H} (hy : tree y = none)
-    {v : H} {blks : List B} :
-    mdIndiffUpdateTree tree p y v = some blks ↔
-      tree v = some blks ∨ (v = y ∧ ∃ pref, tree p.1 = some pref ∧ blks = pref ++ [p.2]) := by
-  unfold mdIndiffUpdateTree
-  cases htp : tree p.1 with
-  | none => simp
-  | some pref =>
-    simp only [hy]
-    by_cases hvy : v = y <;> simp [hvy, Function.update_of_ne, hy, eq_comm]
 
 private theorem mdIndiffWalk_cons_nonleaf_prefix {M H B : Type}
     [DecidableEq M] [DecidableEq H] [DecidableEq B]

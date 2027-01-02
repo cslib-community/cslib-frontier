@@ -20,8 +20,10 @@ import CslibFrontier.Foundations.BooleanAnalysis.KhintchineKahane
 import CslibFrontier.Foundations.BooleanAnalysis.Majority
 import CslibFrontier.Foundations.BooleanAnalysis.MajorityFourier
 import CslibFrontier.Foundations.BooleanAnalysis.NoiseSensitivityInfluence
+import CslibFrontier.Foundations.BooleanAnalysis.ThresholdDerivative
 import CslibFrontier.Foundations.BooleanAnalysis.Unate
 import CslibFrontier.Foundations.Data.BitString.AgreeExpect
+import CslibFrontier.Foundations.Data.BitString.SortAlong
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -80,36 +82,11 @@ open scoped BigOperators
 
 section Helpers
 
-private theorem monotone_of_forall_update_false_le_true {ι : Type*} [Finite ι] [DecidableEq ι]
-    {h : (ι → Bool) → Bool} (hh : ∀ x i, h (update x i false) ≤ h (update x i true)) :
-    Monotone h := by
-  cases nonempty_fintype ι
-  intro x y hxy
-  suffices ∀ (S : Finset ι) (u : ι → Bool), u ≤ y → (∀ i ∉ S, u i = y i) → h u ≤ h y from
-    this univ x hxy fun _ hi => absurd (mem_univ _) hi
-  intro S
-  induction S using Finset.induction_on with
-  | empty => exact fun u _ hS => (funext fun i => hS i (notMem_empty i)) ▸ le_rfl
-  | insert i S _ ih =>
-    intro u huy hS
-    have hstep : h u ≤ h (update u i (y i)) := by
-      cases hu : u i <;> cases hy : y i
-      · rw [← hu, update_eq_self]
-      · simpa only [← hu, update_eq_self] using hh u i
-      · have := huy i
-        simp_all [Bool.le_iff_imp]
-      · rw [← hu, update_eq_self]
-    exact hstep.trans <| ih (update u i (y i))
-      (fun j => by by_cases hji : j = i <;> simp [hji, huy j]) fun j hj => by
-        by_cases hji : j = i
-        · simp [hji]
-        · simp [hji, hS j (by simp [hji, hj])]
-
 private theorem IsUnate.exists_monotone_comp_add {ι : Type*} [Finite ι] [DecidableEq ι]
     {g : (ι → Bool) → Bool} (hg : IsUnate g) : ∃ z : ι → Bool, Monotone fun x => g (x + z) := by
   classical
   let z : ι → Bool := fun i => decide (¬ ∀ x, g (update x i false) ≤ g (update x i true))
-  refine ⟨z, monotone_of_forall_update_false_le_true fun x i => ?_⟩
+  refine ⟨z, monotone_iff_forall_update_le.2 fun x i => ?_⟩
   have hupd (b : Bool) : update x i b + z = update (x + z) i (b ^^ z i) := funext fun j => by
     by_cases hji : j = i <;> simp [hji, Bool.add_eq_xor]
   rw [hupd false, hupd true]
@@ -183,12 +160,8 @@ theorem totalInfluence_majority_eq_card_mul_centralBinom (m : ℕ) :
       have hderiv (i : Fin (2 * (s + 1))) (x : BitString (2 * (s + 1))) :
           derivative i (fun y => signVal (majority (2 * (s + 1)) y)) x =
             if #{l ∈ univ.erase i | x l = true} = s then 1 else 0 := by
-        have ht : weight (update x i true) = weight (update x i false) + 1 := by
-          rw [← weight_update_true (x := update x i false) (i := i) (by simp), update_idem]
-        rw [derivative, card_filter_erase_eq_weight_update_false, majority, threshold_apply,
-          threshold_apply, ht, show (2 * (s + 1) + 1) / 2 = s + 1 by omega]
-        simp only [signVal, decide_eq_true_eq]
-        split_ifs <;> first | omega | norm_num
+        simpa [majority, show (2 * (s + 1) + 1) / 2 = s + 1 by omega] using
+          derivative_signVal_threshold (n := 2 * (s + 1)) (j := s + 1) (Nat.succ_pos s) i x
       simp only [fourierCoeff_singleton_eq_expect_derivative, hderiv, expect_ite_card_filter_eq,
         card_erase_of_mem (mem_univ _), card_univ, Fintype.card_fin,
         show 2 * (s + 1) - 1 = 2 * s + 1 by omega, choose_two_mul_sub_one_div_pow,

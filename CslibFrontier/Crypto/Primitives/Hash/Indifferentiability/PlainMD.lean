@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.Basic
 
+import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -57,6 +58,10 @@ for a singleton block space. The lower bound against every `qS`-query simulator 
 ## Main definitions
 
 * `Cslib.Crypto.mdIter`, `Cslib.Crypto.mdEval`: oracle and functional Merkle–Damgård iteration.
+* `Cslib.Crypto.MDIndiffSimState`, `Cslib.Crypto.MDIndiffCoupledState`,
+  `Cslib.Crypto.mdIndiffUpdateTree`, `Cslib.Crypto.mdIndiffStepHMiss`,
+  `Cslib.Crypto.mdIndiffStepLeafMiss`, `Cslib.Crypto.mdIndiffWalk`: shared tree-tracking simulation
+  and partial table-walk helpers for Merkle–Damgård indifferentiability proofs.
 * `Cslib.Crypto.mdIndiffLenExtDistinguisher`: randomized length-extension distinguisher.
 
 ## Main results
@@ -110,7 +115,7 @@ theorem interpret_mdIter_pure {H B : Type} (f : H × B → H) (iv : H) (bs : Lis
   induction bs generalizing iv with
   | nil => rfl
   | cons b bs ih =>
-    simp only [mdIter, mdEval_cons, interp_norm, pmf_norm, ih]
+    simp only [mdIter, mdEval_cons, interp_norm, rhl_inline, ih]
 
 /-! ### Plain Merkle–Damgård Length-Extension Attack -/
 
@@ -170,9 +175,8 @@ theorem mdIndiffLenExt_real_eq_pure_true {H B : Type}
   have hfixed (f : H × B → H) :
       indiffRealFixed (mdIter iv) f (mdIndiffLenExtDistinguisher m₂) = PMF.pure true := by
     simp only [indiffRealFixed, mdIndiffLenExtDistinguisher, indiffQueryH, indiffQueryP,
-      interp_norm, pmf_norm, interpret_mdIter_pure, ProbComp.eval_uniform, mdEval,
-      List.foldl_cons, List.foldl_nil, decide_true]
-    exact PMF.bind_const _ _
+      interp_norm, rhl_inline, interpret_mdIter_pure, ProbComp.eval_uniform, mdEval,
+      List.foldl_cons, List.foldl_nil, decide_true, PMF.bind_const]
   simp [hfixed]
 
 section PlainMDLowerBound
@@ -201,15 +205,13 @@ private theorem lenExtH1_map_state {H B α : Type} [Fintype H] [Nonempty H] [Dec
     (fun q ⟨c, b⟩ => ?_) prog _
   by_cases hq : q = [m₁]
   · subst hq
-    simp [withLatch_apply, lenExtBase1, RandomOracle.answer, PMF.pure_map]
-  · simp only [withLatch_apply, PMF.monad_map_eq_map, lenExtBase1, hq, ↓reduceIte,
-      RandomOracle.answer, Function.update_of_ne hq]
+    simp only [withLatch_apply, lenExtBase1, ↓reduceIte, RandomOracle.answer,
+      Function.update_self, rhl_inline]
+  · simp only [withLatch_apply, lenExtBase1, hq, ↓reduceIte, RandomOracle.answer,
+      Function.update_of_ne hq, rhl_inline]
     cases hc : c q with
-    | none =>
-      simp only [PMF.map_comp, Function.comp_def]
-      congr 1 with y : 1
-      exact Prod.ext rfl (Function.update_comm hq _ _ c)
-    | some y => simp [PMF.pure_map]
+    | none => simp only [rhl_inline, Function.update_comm hq]
+    | some y => simp only [rhl_inline]
 
 private def lenExtTranscriptHit {H B : Type} [DecidableEq B] (m₁ m₂ : B)
     (tr : Transcript (fun _ : List B => H)) : Bool :=
@@ -234,8 +236,7 @@ private theorem lenExt_avg_bad_le {H B α : Type} [Fintype H] [Nonempty H]
     have htr := ProbOracleComp.runWith_withTranscript_map_withLatch ro
       (fun q _ => lenExtBad m₁ m₂ q) prog (fun _ => none) []
     rw [List.any_nil] at htr
-    rw [← htr, PMF.map_comp]
-    rfl
+    simp only [← htr, rhl_inline, runT, lenExtTranscriptHit]
   simp_rw [hmap]
   refine Probability.PMF.bind_uniformOfFintype_map_true_le runT
     (fun m₁ (_, (_, tr)) => lenExtTranscriptHit m₁ m₂ tr) _ fun ⟨_, _, tr⟩ hmem => ?_
@@ -352,5 +353,119 @@ theorem le_indiffAdvantage_mdIter {H B : Type} [Fintype H] [Nonempty H] [Decidab
   linarith
 
 end PlainMDLowerBound
+
+/-! ### Shared Merkle–Damgård tree-tracking simulation helpers -/
+
+/-- State of a tree-tracking Merkle–Damgård simulator: recorded compression table `table` and
+partial path map `tree` assigning block sequences to reachable inner chaining values. -/
+structure MDIndiffSimState (H B : Type) where
+  /-- Recorded compression input-output pairs. -/
+  table : List ((H × B) × H)
+  /-- Path label for each non-leaf node reachable from the root. -/
+  tree : H → Option (List B)
+
+/-- Two-phase coupled state for Merkle–Damgård indifferentiability. -/
+structure MDIndiffCoupledState (M H B : Type) where
+  /-- Lazy cache for the ideal random oracle `F`. -/
+  cacheF : List (M × H)
+  /-- Messages queried by `D` to `H`, completed in Phase 2. -/
+  hQueries : List M
+  /-- Recorded compression input-output pairs `((h, b), h')`. -/
+  table : List ((H × B) × H)
+  /-- Partial tree map assigning block paths to reachable inner chaining values. -/
+  tree : H → Option (List B)
+  /-- Collision bad-event flag. -/
+  bad : Bool
+
+/-- Update `tree` upon recording a fresh transition from `p` to `y`. -/
+@[expose] def mdIndiffUpdateTree {H B : Type} [DecidableEq H]
+    (tree : H → Option (List B)) (p : H × B) (y : H) : H → Option (List B) :=
+  match tree p.1 with
+  | some pref =>
+    match tree y with
+    | some _ => tree
+    | none => Function.update tree y (some (pref ++ [p.2]))
+  | none => tree
+
+/-- Characterization of `mdIndiffUpdateTree` at a fresh target node `y` (`tree y = none`). -/
+theorem mdIndiffUpdateTree_eq_some_iff {H B : Type} [DecidableEq H]
+    {tree : H → Option (List B)} {p : H × B} {y : H} (hy : tree y = none)
+    {v : H} {blks : List B} :
+    mdIndiffUpdateTree tree p y v = some blks ↔
+      tree v = some blks ∨ (v = y ∧ ∃ pref, tree p.1 = some pref ∧ blks = pref ++ [p.2]) := by
+  unfold mdIndiffUpdateTree
+  cases htp : tree p.1 with
+  | none => simp
+  | some pref =>
+    simp only [hy]
+    by_cases hvy : v = y <;> simp [hvy, Function.update_of_ne, hy, eq_comm]
+
+/-- Coupled state update after an uncached `H(m)` query returning `z`. -/
+@[expose] def mdIndiffStepHMiss {M H B : Type} (st : MDIndiffCoupledState M H B) (m : M) (z : H) :
+    MDIndiffCoupledState M H B :=
+  { st with cacheF := (m, z) :: st.cacheF, hQueries := m :: st.hQueries }
+
+/-- Coupled state update on a fresh leaf compression call `p` decoding to uncached `m`. -/
+@[expose] def mdIndiffStepLeafMiss {M H B : Type} (st : MDIndiffCoupledState M H B)
+    (p : H × B) (m : M) (y : H) : MDIndiffCoupledState M H B :=
+  { st with cacheF := (m, y) :: st.cacheF, table := (p, y) :: st.table }
+
+/-- Follow a sequence of compression calls along recorded table `T` from chaining value `h`. -/
+@[expose] def mdIndiffWalk {H B : Type} [DecidableEq H] [DecidableEq B]
+    (T : List ((H × B) × H)) : H → List B → Option H
+  | h, [] => some h
+  | h, b :: bs => (T.lookup (h, b)).bind fun h' => mdIndiffWalk T h' bs
+
+theorem mdIndiffWalk_append {H B : Type} [DecidableEq H] [DecidableEq B]
+    (T : List ((H × B) × H)) (h : H) (a b : List B) :
+    mdIndiffWalk T h (a ++ b) = (mdIndiffWalk T h a).bind fun h' => mdIndiffWalk T h' b := by
+  induction a generalizing h with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [List.cons_append, mdIndiffWalk]
+    cases T.lookup (h, x) <;> simp [ih]
+
+theorem mdIndiffWalk_concat {H B : Type} [DecidableEq H] [DecidableEq B]
+    (T : List ((H × B) × H)) (h : H) (a : List B) (b : B) :
+    mdIndiffWalk T h (a ++ [b]) = (mdIndiffWalk T h a).bind fun h' => T.lookup (h', b) := by
+  rw [mdIndiffWalk_append]
+  cases mdIndiffWalk T h a <;> simp [mdIndiffWalk]
+
+theorem mdIndiffWalk_mono_of_sub {H B : Type} [DecidableEq H] [DecidableEq B]
+    {T₁ T₂ : List ((H × B) × H)} (hsub : ∀ e ∈ T₁, e ∈ T₂)
+    (hnd : T₂.Pairwise (fun a b => a.1 ≠ b.1))
+    {h v : H} {bs : List B} (hw : mdIndiffWalk T₁ h bs = some v) :
+    mdIndiffWalk T₂ h bs = some v := by
+  induction bs generalizing h with
+  | nil => exact hw
+  | cons b bs ih =>
+    simp only [mdIndiffWalk, Option.bind_eq_some_iff] at hw ⊢
+    obtain ⟨h', hl, hrest⟩ := hw
+    exact ⟨h', (List.lookup_eq_some_iff_mem
+      (List.nodup_iff_pairwise_ne.mpr (List.pairwise_map.mpr hnd))).mpr
+        (hsub _ (List.mem_of_lookup_eq_some hl)), ih hrest⟩
+
+theorem mdIndiffWalk_eq_some_mdEval {H B : Type} [DecidableEq H] [DecidableEq B]
+    {f : H × B → H} {T : List ((H × B) × H)} (hf : ∀ p ∈ T, f p.1 = p.2)
+    {h v : H} {bs : List B} (hw : mdIndiffWalk T h bs = some v) : mdEval f h bs = v := by
+  induction bs generalizing h with
+  | nil => exact Option.some.inj hw
+  | cons b bs ih =>
+    simp only [mdIndiffWalk, Option.bind_eq_some_iff] at hw
+    obtain ⟨h', hl, hrest⟩ := hw
+    rw [mdEval_cons, hf _ (List.mem_of_lookup_eq_some hl)]
+    exact ih hrest
+
+theorem mdIndiffWalk_cons_preserve {H B : Type} [DecidableEq H] [DecidableEq B]
+    {T : List ((H × B) × H)} {p : H × B} {y : H}
+    (hp : T.lookup p = none) {h v : H} {bs : List B} (hw : mdIndiffWalk T h bs = some v) :
+    mdIndiffWalk ((p, y) :: T) h bs = some v := by
+  induction bs generalizing h with
+  | nil => exact hw
+  | cons b bs ih =>
+    simp only [mdIndiffWalk, Option.bind_eq_some_iff] at hw ⊢
+    obtain ⟨h', hl, hrest⟩ := hw
+    have hne : (h, b) ≠ p := fun heq => by rw [heq, hp] at hl; cases hl
+    exact ⟨h', by rw [List.lookup_cons_of_ne hne, hl], ih hrest⟩
 
 end Cslib.Crypto

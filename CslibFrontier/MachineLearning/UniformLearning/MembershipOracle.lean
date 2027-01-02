@@ -21,6 +21,11 @@ the oracle on arbitrary words.
 
 * `Cslib.MachineLearning.UniformLearning.membershipOracle`: membership queries as word requests.
 
+## Main results
+
+* `Cslib.MachineLearning.UniformLearning.run_mapM_membership`: querying a membership oracle on a
+  list of request words returns the corresponding one-bit answers.
+
 ## References
 
 * [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014], §3.4.
@@ -39,5 +44,15 @@ where `x` is `w` truncated or padded with `false` to `n` bits. -/
 @[expose] def membershipOracle (f : BooleanFunction n) (request : Unit × List Bool) :
     ProbComp (List Bool) :=
   pure [f (BitString.ofList n request.2)]
+
+/-- Querying the membership oracle of `f` on a list of request words returns the corresponding
+one-bit answers in order. -/
+theorem run_mapM_membership (f : BooleanFunction n) (xs : List (List Bool)) :
+    ProbOracleComp.run (xs.mapM fun x => List.take 1 <$>
+        ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), x))
+      (membershipOracle f) = pure (xs.map fun x => [f (BitString.ofList n x)]) := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih => simp [List.mapM_cons, ih, membershipOracle]
 
 end Cslib.MachineLearning.UniformLearning

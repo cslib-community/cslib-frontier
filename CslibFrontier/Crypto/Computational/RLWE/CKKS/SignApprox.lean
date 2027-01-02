@@ -39,10 +39,9 @@ homomorphic sign, comparison, and ReLU (background: [CheonKimKimSong2017],
 ## Scope
 
 All bounds are deterministic worst-case canonical-embedding `ℓ_∞` bounds; slot inputs are real and
-lie in `[-1, 1]` (for comparison, `|a j - b j| ≤ 1`). `ckksIterSign`, `ckksCompare`, and `ckksRelu`
-are kept unexposed (matching `ckksChebBSGS`), while the error bounds `ckksIterSignErr`,
-`ckksCompareErr`, and `ckksReluErr` are `@[expose]` so ordinary `module` clients can unfold them to
-evaluate concrete budgets (`ckksDropLevels` and `dropLevelsErr` are reused from
+lie in `[-1, 1]` (for comparison, `|a j - b j| ≤ 1`). `ckksIterSign`, `ckksCompare`, `ckksRelu`,
+and the error bounds `ckksIterSignErr`, `ckksCompareErr`, and `ckksReluErr` are `@[expose]` so
+ordinary `module` clients can unfold them (`ckksDropLevels` and `dropLevelsErr` are reused from
 `CslibFrontier/Crypto/Computational/RLWE/CKKS/Chebyshev.lean`). The comparison and sign bounds
 require a gap `δ ≤ |x j|`; ReLU needs no gap. Minimax or composite-polynomial sign approximations,
 adaptive step counts, and lazy rescaling are out of scope.
@@ -166,11 +165,25 @@ theorem abs_reluApprox_sub_max_le {k₁ k₂ : ℕ} {δ x : ℝ}
 
 /-- `k` homomorphic steps of the cubic sign iteration, each a `ckksChebBSGS` evaluation of
 `signStepCoeffs` consuming three levels (from level `ℓ + 3 * k` to level `ℓ`). -/
-noncomputable def ckksIterSign {m : ℕ} (P : LeveledParams m)
+@[expose] noncomputable def ckksIterSign {m : ℕ} (P : LeveledParams m)
     (rlk : (k : ℕ) → KeySwitchKey (2 ^ m) (P.q k) (P.ksLen k)) :
     (k ℓ : ℕ) → Ciphertext (2 ^ m) (P.q (ℓ + 3 * k)) → Ciphertext (2 ^ m) (P.q ℓ)
   | 0, _, ct => ct
   | k + 1, ℓ, ct => ckksIterSign P rlk k ℓ (ckksChebBSGS P rlk 1 1 (ℓ + 3 * k) signStepCoeffs ct)
+
+/-- `ckksIterSign` depends on `rlk` only at active levels `[ℓ + 1, ℓ + 3 * k]`. -/
+theorem ckksIterSign_congr_rlk {m : ℕ} (P : LeveledParams m)
+    {rlk₁ rlk₂ : (k : ℕ) → KeySwitchKey (2 ^ m) (P.q k) (P.ksLen k)}
+    (k ℓ : ℕ) (ct : Ciphertext (2 ^ m) (P.q (ℓ + 3 * k)))
+    (h : ∀ j, ℓ + 1 ≤ j → j ≤ ℓ + 3 * k → rlk₁ j = rlk₂ j) :
+    ckksIterSign P rlk₁ k ℓ ct = ckksIterSign P rlk₂ k ℓ ct := by
+  induction k with
+  | zero => rfl
+  | succ k ih =>
+    simp only [ckksIterSign,
+      ckksChebBSGS_congr_rlk P 1 1 (ℓ + 3 * k) signStepCoeffs ct fun j hlo hhi _ =>
+        h j (by omega) (by omega)]
+    exact ih _ fun j hlo hhi => h j hlo (by omega)
 
 /-- Canonical-embedding error bound tracked along `ckksIterSign` from input error `E`. -/
 @[expose] noncomputable def ckksIterSignErr {m : ℕ} (P : LeveledParams m) : ℕ → ℕ → ℝ → ℝ
@@ -237,11 +250,21 @@ theorem decrypt_ckksIterSign_error_le {m : ℕ} (P : LeveledParams m)
 
 /-- Homomorphic comparison: `k` steps of `signStepCoeffs` followed by one step of
 `compStepCoeffs` on `ct_a - ct_b`, from level `ℓ + 3 * (k + 1)` to level `ℓ`. -/
-noncomputable def ckksCompare {m : ℕ} (P : LeveledParams m)
+@[expose] noncomputable def ckksCompare {m : ℕ} (P : LeveledParams m)
     (rlk : (k : ℕ) → KeySwitchKey (2 ^ m) (P.q k) (P.ksLen k)) (k ℓ : ℕ)
     (ct_a ct_b : Ciphertext (2 ^ m) (P.q (ℓ + 3 * (k + 1)))) : Ciphertext (2 ^ m) (P.q ℓ) :=
   ckksChebBSGS P rlk 1 1 ℓ compStepCoeffs (ckksIterSign P rlk k (ℓ + 3)
     (congrArg P.q (show ℓ + 3 * (k + 1) = ℓ + 3 + 3 * k by ring) ▸ (ct_a - ct_b)))
+
+/-- `ckksCompare` depends on `rlk` only at active levels `[ℓ + 1, ℓ + 3 * (k + 1)]`. -/
+theorem ckksCompare_congr_rlk {m : ℕ} (P : LeveledParams m)
+    {rlk₁ rlk₂ : (k : ℕ) → KeySwitchKey (2 ^ m) (P.q k) (P.ksLen k)} (k ℓ : ℕ)
+    (ct_a ct_b : Ciphertext (2 ^ m) (P.q (ℓ + 3 * (k + 1))))
+    (h : ∀ j, ℓ + 1 ≤ j → j ≤ ℓ + 3 * (k + 1) → rlk₁ j = rlk₂ j) :
+    ckksCompare P rlk₁ k ℓ ct_a ct_b = ckksCompare P rlk₂ k ℓ ct_a ct_b := by
+  simp only [ckksCompare,
+    ckksIterSign_congr_rlk P k (ℓ + 3) _ fun j hlo hhi => h j (by omega) (by omega)]
+  exact ckksChebBSGS_congr_rlk P 1 1 ℓ compStepCoeffs _ fun j hlo hhi _ => h j hlo (by omega)
 
 /-- Canonical-embedding error bound tracked along `ckksCompare` from input error `E`. -/
 @[expose] noncomputable def ckksCompareErr {m : ℕ} (P : LeveledParams m) (k ℓ : ℕ) (E : ℝ) : ℝ :=
@@ -331,10 +354,19 @@ theorem decrypt_ckksCompare_error_le {m : ℕ} (P : LeveledParams m)
 /-- Homomorphic ReLU on `[-1, 1]`: the indicator `(1 + cubicSignStep^[k + 1] x) / 2` computed by
 `ckksCompare` against the zero ciphertext, multiplied (with relinearization and rescaling) by the
 input dropped to the same level; from level `ℓ + 1 + 3 * (k + 1)` to level `ℓ`. -/
-noncomputable def ckksRelu {m : ℕ} (P : LeveledParams m)
+@[expose] noncomputable def ckksRelu {m : ℕ} (P : LeveledParams m)
     (rlk : (k : ℕ) → KeySwitchKey (2 ^ m) (P.q k) (P.ksLen k)) (k ℓ : ℕ)
     (ct : Ciphertext (2 ^ m) (P.q (ℓ + 1 + 3 * (k + 1)))) : Ciphertext (2 ^ m) (P.q ℓ) :=
   mulRescale P rlk ℓ (ckksDropLevels P (3 * (k + 1)) (ℓ + 1) ct) (ckksCompare P rlk k (ℓ + 1) ct 0)
+
+/-- `ckksRelu` depends on `rlk` only at active levels `[ℓ + 1, ℓ + 1 + 3 * (k + 1)]`. -/
+theorem ckksRelu_congr_rlk {m : ℕ} (P : LeveledParams m)
+    {rlk₁ rlk₂ : (k : ℕ) → KeySwitchKey (2 ^ m) (P.q k) (P.ksLen k)} (k ℓ : ℕ)
+    (ct : Ciphertext (2 ^ m) (P.q (ℓ + 1 + 3 * (k + 1))))
+    (h : ∀ j, ℓ + 1 ≤ j → j ≤ ℓ + 1 + 3 * (k + 1) → rlk₁ j = rlk₂ j) :
+    ckksRelu P rlk₁ k ℓ ct = ckksRelu P rlk₂ k ℓ ct := by
+  simp only [ckksRelu, mulRescale, h (ℓ + 1) le_rfl (by omega),
+    ckksCompare_congr_rlk P k (ℓ + 1) ct 0 fun j hlo hhi => h j (by omega) (by omega)]
 
 /-- Canonical-embedding error bound tracked along `ckksRelu` from input error `E`. -/
 @[expose] noncomputable def ckksReluErr {m : ℕ} (P : LeveledParams m) (k ℓ : ℕ) (E : ℝ) : ℝ :=
