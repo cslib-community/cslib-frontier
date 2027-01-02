@@ -25,7 +25,20 @@ register_result "regular-intercode-some-index-decidability" where
   theorems := [
     Cslib.Language.exists_isIntercode_iff_isBiprefix_isUniformlySynchronous
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check (0 human reviews) by orbitingflea at \
+    commit c7da6a3627, the merged head of #26149 (merge commit 34c5e03fc7), against \
+    JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8; scan SHA-256 10c9ada5…a83bab), \
+    printed pp. xiv, 516, 522, 535–536, 554–555, 575–576 and 603, with pp. 522, 554, 555 and 576 \
+    read from rendered page images: SOURCE PASS \
+    (https://github.com/cslib-community/cslib-frontier/pull/26149#issuecomment-8303847821). \
+    Separate-context authoring-fleet check (Claude Code) by claude-source-t91 at commit \
+    c7da6a3627, printed pp. 522 and 552–554 and 575–577 read from rendered page images: PASS \
+    (https://github.com/cslib-community/cslib-frontier/pull/26149#issuecomment-8303767717). \
+    Reference [61] was not consulted by either check. This entry file and the modules it imports \
+    are byte-identical between commit c7da6a3627 and main at commit e1f62b7762, except for a new \
+    lemma and a rewrapped docstring in OmegaSequence/Flatten.lean, with no existing statement \
+    changed."
   scope := "For any Mathlib DFA M over a finite alphabet with finitely many states, decidable \
     state equality and decidable acceptance, the computable definition \
     Cslib.Language.decidableExistsIsIntercodeAccepts decides ∃ n, IsIntercode n M.accepts \
