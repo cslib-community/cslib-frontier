@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableDelayEnc.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableDelayEnc.BFROMStage
+import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
@@ -38,7 +39,6 @@ private theorem idealSaltProb_eq_saltExp_avg [Fintype X] [Nonempty X]
       (Fintype.card (BitString mLen) : ℝ)⁻¹ * ∑ m : BitString mLen,
         saltExpProb (fun _ => m) B H a := by
   have hM : (0 : ℝ) < Fintype.card (BitString mLen) := by exact_mod_cast Fintype.card_pos
-  have hX : (0 : ℝ) < Fintype.card X := by exact_mod_cast Fintype.card_pos (α := X)
   have hI := eval_match_sample_eq_avg H B fun p x0 => do
     let r ← ProbOracleComp.sample ($ᵗ BitString mLen)
     saltedVdeStage2 B p.2 ⟨a, x0, r⟩
@@ -64,7 +64,8 @@ private theorem idealSaltProb_eq_saltExp_avg [Fintype X] [Nonempty X]
   let μ₁ := ProbComp.eval ((B none).run fun q => pure (H q))
   rw [Probability.PMF.bind_apply_toReal_tsum]
   simp_rw [Probability.PMF.bind_apply_toReal_tsum]
-  rw [tsum_pmf_mul_sum (C := 1) μ₁ _ fun _ _ => ⟨ENNReal.toReal_nonneg, pmf_toReal_le_one _ _⟩,
+  rw [tsum_pmf_mul_sum (C := 1) μ₁ _ fun _ _ =>
+      ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩,
     ← tsum_mul_left]
   refine tsum_congr fun r => ?_
   cases r with
@@ -115,18 +116,19 @@ private theorem prob_bfrom_real_eq {Salt X State : Type} {mLen d P : ℕ}
     Pr[bfromGame O (saltedVdeLRExp side d) B] =
       (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, ∑ H, (O.toPMF H).toReal *
         realSaltProb side B H a := by
-  have h := prob_bfrom_match_eq O B fun p a => do
-    let x0 ← ProbOracleComp.sample ($ᵗ X)
-    let ct ← vdeEncryptM a x0 (if side then p.1.2 else p.1.1)
-    saltedVdeStage2 B p.2 ct
+  let f : ((BitString mLen × BitString mLen) × State) → Salt →
+      ProbOracleComp (fun _ : VdeDomain Salt X d => VdeRange X mLen) Bool :=
+    fun ((m0, m1), st) a => do
+      let x0 ← ProbOracleComp.sample ($ᵗ X)
+      let ct ← vdeEncryptM a x0 (if side then m1 else m0)
+      saltedVdeStage2 B st ct
+  have h := prob_bfrom_match_eq O B f
   have hmatch : saltedVdeLRExp side d B = (do
       match ← B none with
       | .inr b => pure b
-      | .inl p => do
+      | .inl p =>
         let a ← ProbOracleComp.sample ($ᵗ Salt)
-        let x0 ← ProbOracleComp.sample ($ᵗ X)
-        let ct ← vdeEncryptM a x0 (if side then p.1.2 else p.1.1)
-        saltedVdeStage2 B p.2 ct) :=
+        f p a) :=
     congrArg (B none >>= ·) (funext fun r => by rcases r with ⟨⟨_, _⟩, _⟩ | _ <;> rfl)
   rw [bfromGame] at h ⊢
   rw [hmatch]
@@ -136,7 +138,7 @@ private theorem prob_bfrom_real_eq {Salt X State : Type} {mLen d P : ℕ}
   rw [run_bind, ProbComp.eval_bind]
   exact congrArg (fun μ : PMF Bool => (μ true).toReal)
     (congrArg (PMF.bind _) (funext fun r => by rcases r with ⟨⟨_, _⟩, _⟩ | _ <;>
-      simp [run_pure, ProbComp.eval_pure]))
+      simp [f, run_pure, ProbComp.eval_pure]))
 
 private theorem prob_bfrom_ideal_eq {Salt X State : Type} {mLen d P : ℕ}
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
@@ -189,7 +191,7 @@ public theorem bfrom_saltedVdeLR_le {Salt X State : Type} {mLen d P T₁ T₂ : 
     prob_bfrom_real_eq O false B, prob_bfrom_real_eq O true B, ← mul_sub, ← Finset.sum_sub_distrib]
   simp_rw [← Finset.sum_sub_distrib, ← mul_sub]
   exact bfrom_saltedVde_avg_bound O B hB hTd (realSaltProb true B)
-    (fun _ _ => ⟨ENNReal.toReal_nonneg, pmf_toReal_le_one _ _⟩)
+    (fun _ _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)
     (fun _ ha => abs_avg_realSalt_sub_stubMid_le O true B hB.2 hTd ha)
 
 /-- **Unconditional `(P, T1, T2)`-`BF-ROM` real-vs-ideal IND$-CPA bound.** For any stage-1 budget
@@ -208,7 +210,7 @@ public theorem bfrom_saltedVdeRealIdeal_le {Salt X State : Type} {mLen d P T₁ 
     prob_bfrom_real_eq O false B, prob_bfrom_ideal_eq O B, ← mul_sub, ← Finset.sum_sub_distrib]
   simp_rw [← Finset.sum_sub_distrib, ← mul_sub]
   exact bfrom_saltedVde_avg_bound O B hB hTd (idealSaltProb B)
-    (fun _ _ => ⟨ENNReal.toReal_nonneg, pmf_toReal_le_one _ _⟩)
+    (fun _ _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)
     (fun _ ha => abs_avg_idealSalt_sub_stubMid_le O B hB.2 hTd ha)
 
 end Cslib.Crypto.AIROM.SaltedVerifiableDelayEnc

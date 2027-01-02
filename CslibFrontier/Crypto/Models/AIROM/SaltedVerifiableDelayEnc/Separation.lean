@@ -24,7 +24,7 @@ Establishes three kinds of witnesses for salted random-oracle verifiable delay e
 1. **Unsalted (`Salt = Unit`) preprocessing attacks** using zero online random-oracle queries:
    `unsaltedVdeLRAdversary` stores `x0 |-> H2((), x_d)` in `S` bits whenever `2 ^ (|X| * mLen) <=
    2 ^ S` and achieves exact left-vs-right advantage `1` and real-vs-ideal advantage
-   `1 - 1 / 2 ^ mLen`; `unsaltedVdeSolveAdversary` stores `x0 |-> x_d` whenever
+   `1 / 2`; `unsaltedVdeSolveAdversary` stores `x0 |-> x_d` whenever
    `|X| ^ |X| <= 2 ^ S` and wins `saltedVdeSolveGame` with exact probability `1`.
 2. **Concrete salted-vs-unsalted separations** with non-zero online queries (`d = 2`, `T = 1`):
    `salted_vs_unsalted_vde_lr_separation` (`= 1` unsalted vs `< 1 / 4` salted) and
@@ -148,7 +148,7 @@ public theorem advantage_unsaltedVdeRealIdeal_eq {X : Type} [Fintype X] [Nonempt
       let p : PMF Bool := (PMF.uniformOfFintype (BitString mLen)).bind fun r =>
         PMF.pure ((r + tbl x0) ⟨0, hm⟩)
       have hsym : p true = p false := by
-        dsimp only [p]; simp only [PMF.bind_apply]
+        simp only [p, PMF.bind_apply]
         let mask : BitString mLen := fun i => decide (i.val = 0)
         rw [← Equiv.tsum_eq (Equiv.addRight mask)]
         refine tsum_congr fun r => ?_
@@ -169,8 +169,10 @@ public theorem advantage_unsaltedVdeRealIdeal_eq {X : Type} [Fintype X] [Nonempt
       exact PMF.ext fun b => by
         change p b = PMF.uniformOfFintype Bool b
         cases b
-        · rw [← hsym, hpt]; simp [PMF.uniformOfFintype_apply]
-        · rw [hpt]; simp [PMF.uniformOfFintype_apply]
+        · rw [← hsym, hpt]
+          simp [PMF.uniformOfFintype_apply]
+        · rw [hpt]
+          simp [PMF.uniformOfFintype_apply]
     rw [Game.succProbability, hpmf]
     simp [PMF.uniformOfFintype_apply, ENNReal.toNNReal_ofNat]
   apply NNReal.coe_injective
@@ -416,7 +418,7 @@ public theorem succProbability_saltedVdeSeqKey_eq_one {Salt X : Type}
   rw [hgame]
   simp [Game.succProbability]
 
-/-! ### Closed `T = 1` Non-Vacuity and Negative Witnesses -/
+/-! ### Closed `T = 1` and Asymptotic Non-Vacuity Witnesses -/
 
 private example :
     let O : BitFixingOracle (VdeDomain (BitString 8) (BitString 8) 2)
@@ -503,7 +505,7 @@ private example :
           | some (_, _) => pure (.inr false)⟩ :
           VdeAdversary (BitString n) (BitString n) Unit n (n + 1) 0)))) :=
   negligible_airom_saltedVdeLR (T₁ := fun _ => 0) (T₂ := fun _ => 0)
-    (.const 0) (.const 0) ((PolynomiallyBounded.id).add (.const 1))
+    (.const 0) ((PolynomiallyBounded.id).add (.const 1))
     (by simpa only [Nat.cast_zero, zero_div] using negligible_zero)
     (.of_forall fun n => by simp [BitString])
     (.of_forall fun n => by simp [BitString])

@@ -181,7 +181,7 @@ public theorem vdeVerify_eq_true_iff {Salt X : Type} [DecidableEq X] {mLen d : �
         proof ⟨k, Nat.lt_succ_of_le hk⟩ = vdeChain H a x0 k hk := by
       intro k
       induction k with
-      | zero => intro _; exact h0
+      | zero => exact fun _ => h0
       | succ k ih =>
         intro hk
         calc proof ⟨k + 1, Nat.lt_succ_of_le hk⟩
@@ -396,13 +396,12 @@ public theorem isQueryBounded_saltedVdeLRExp {Salt X State : Type} {mLen d T : �
         let x0 ← ProbOracleComp.sample ($ᵗ X)
         let ct ← vdeEncryptM a x0 (if side then m1 else m0)
         saltedVdeStage2 B st ct).IsQueryBounded (T + d + 1) := fun r => by
-    cases r with
-    | inr b => exact .pure b (T + d + 1)
-    | inl p =>
-      exact ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
+    rcases r with ⟨⟨m0, m1⟩, st⟩ | b
+    · exact ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
         (IsQueryBounded.sample ($ᵗ X)).bind fun x0 =>
-          (isQueryBounded_vdeEncryptM a x0 (if side then p.1.2 else p.1.1)).bind fun ct =>
-            isQueryBounded_saltedVdeStage2 (hB (some (p.2, ct)))).mono (by omega)
+          (isQueryBounded_vdeEncryptM a x0 (if side then m1 else m0)).bind fun ct =>
+            isQueryBounded_saltedVdeStage2 (hB (some (st, ct)))).mono (by omega)
+    · exact .pure b (T + d + 1)
   exact ((hB none).bind hcont).mono (by omega)
 
 /-- `saltedVdeIdealExp` maps any uniformly `T`-bounded adversary to a `(2 * T + d + 1)`-query
@@ -419,13 +418,12 @@ public theorem isQueryBounded_saltedVdeIdealExp {Salt X State : Type} {mLen d T 
         let x0 ← ProbOracleComp.sample ($ᵗ X)
         let pad ← ProbOracleComp.sample ($ᵗ BitString mLen)
         saltedVdeStage2 B st ⟨a, x0, pad⟩).IsQueryBounded (T + d + 1) := fun r => by
-    cases r with
-    | inr b => exact .pure b (T + d + 1)
-    | inl p =>
-      exact ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
+    rcases r with ⟨_, st⟩ | b
+    · exact ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
         (IsQueryBounded.sample ($ᵗ X)).bind fun x0 =>
           (IsQueryBounded.sample ($ᵗ BitString mLen)).bind fun pad =>
-            isQueryBounded_saltedVdeStage2 (hB (some (p.2, ⟨a, x0, pad⟩)))).mono (by omega)
+            isQueryBounded_saltedVdeStage2 (hB (some (st, ⟨a, x0, pad⟩)))).mono (by omega)
+    · exact .pure b (T + d + 1)
   exact ((hB none).bind hcont).mono (by omega)
 
 /-- `saltedVdeSolveExp` maps any `T`-bounded adversary to a `(T + d)`-query experiment. -/

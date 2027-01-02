@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableDelayEnc.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableDelayEnc.LazyUnlock
+import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
@@ -107,11 +108,21 @@ public theorem sum_stage1HitProb_le [Fintype Salt] [DecidableEq Salt]
     (hp.bind fun _ => .pure false 0).mono (by omega)
   have hpred : ∀ a : Salt,
       (fun q : VdeDomain Salt X d => decide ((some q.1 : Option Salt) = some a)) =
-        fun q => decide (q.1 = a) := fun a => by funext q; simp
+        fun q => decide (q.1 = a) := fun a => funext fun q => by simp
   simpa only [stage1HitProb, pBool, hpred] using sum_predHitProb_le H (fun q => some q.1) hpBool
 
-public theorem pmf_toReal_le_one {α : Type} (μ : PMF α) (a : α) : (μ a).toReal ≤ 1 :=
-  ENNReal.toReal_le_of_le_ofReal zero_le_one (by simpa using μ.coe_le_one a)
+/-- Uniform average of a constant over a nonempty finite type equals that constant. -/
+public theorem avg_const {α : Type} [Fintype α] [Nonempty α] (c : ℝ) :
+    (Fintype.card α : ℝ)⁻¹ * ∑ _ : α, c = c := by
+  have hA : (0 : ℝ) < Fintype.card α := by exact_mod_cast Fintype.card_pos (α := α)
+  rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, inv_mul_cancel_left₀ hA.ne']
+
+/-- Swaps summation order across a weighted double finite sum. -/
+public theorem sum_weighted_swap {α β : Type} [Fintype α] [Fintype β]
+    (w : α → ℝ) (g : α → β → ℝ) :
+    ∑ a : α, w a * ∑ b : β, g a b = ∑ b : β, ∑ a : α, w a * g a b := by
+  simp_rw [Finset.mul_sum]
+  exact Finset.sum_comm
 
 public theorem tsum_pmf_mul_sum {α β : Type} [Fintype β] (μ : PMF α) (f : α → β → ℝ) {C : ℝ}
     (hf : ∀ a b, 0 ≤ f a b ∧ f a b ≤ C) :
@@ -122,17 +133,6 @@ public theorem tsum_pmf_mul_sum {α β : Type} [Fintype β] (μ : PMF α) (f : �
       ((Probability.PMF.summable_toReal μ).mul_right C)
   rw [← Summable.tsum_finsetSum fun b _ => hsum b]
   exact tsum_congr fun a => (Finset.mul_sum _ _ _).symm
-
-public theorem tsum_pmf_mul_le {α : Type} (μ : PMF α) (f : α → ℝ) {C : ℝ}
-    (hf : ∀ a, 0 ≤ f a ∧ f a ≤ C) :
-    ∑' a : α, (μ a).toReal * f a ≤ C := by
-  have hs1 : Summable fun a : α => (μ a).toReal * f a :=
-    Summable.of_nonneg_of_le (fun a => mul_nonneg ENNReal.toReal_nonneg (hf a).1)
-      (fun a => mul_le_mul_of_nonneg_left (hf a).2 ENNReal.toReal_nonneg)
-      ((Probability.PMF.summable_toReal μ).mul_right C)
-  exact (hs1.tsum_le_tsum (fun a => mul_le_mul_of_nonneg_left (hf a).2 ENNReal.toReal_nonneg)
-    ((Probability.PMF.summable_toReal μ).mul_right C)).trans_eq <| by
-    rw [tsum_mul_right, Probability.PMF.tsum_toReal, one_mul]
 
 public theorem abs_tsum_pmf_sub_le {α : Type} (μ : PMF α) (f g : α → ℝ) {C : ℝ}
     (hf : ∀ a, 0 ≤ f a ∧ f a ≤ 1) (hg : ∀ a, 0 ≤ g a ∧ g a ≤ 1)
@@ -217,7 +217,7 @@ public theorem eval_match_sample_eq_avg {γ : Type} [Fintype γ] [Nonempty γ]
   have hrew : ∀ r : ((BitString mLen × BitString mLen) × State) ⊕ Bool,
       (((match r with
           | Sum.inr b => pure b
-          | Sum.inl p => do let g ← ProbOracleComp.sample ($ᵗ γ); f p g).run
+          | Sum.inl p => ProbOracleComp.sample ($ᵗ γ) >>= f p).run
             fun q => pure (H q)).eval true).toReal =
         (Fintype.card γ : ℝ)⁻¹ * ∑ g : γ,
           ((match r with
@@ -236,8 +236,10 @@ public theorem eval_match_sample_eq_avg {γ : Type} [Fintype γ] [Nonempty γ]
     (hrew r)).trans ?_
   rw [show (∑' r, _ * ((Fintype.card γ : ℝ)⁻¹ * _)) =
       (Fintype.card γ : ℝ)⁻¹ * ∑' r, _ * ∑ g : γ, _ from by
-    rw [← tsum_mul_left]; exact tsum_congr fun _ => by ring]
-  rw [← tsum_pmf_mul_sum (C := 1) _ _ fun _ _ => ⟨ENNReal.toReal_nonneg, pmf_toReal_le_one _ _⟩]
+    rw [← tsum_mul_left]
+    exact tsum_congr fun _ => by ring]
+  rw [← tsum_pmf_mul_sum (C := 1) _ _ fun _ _ =>
+    ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩]
   exact congrArg ((Fintype.card γ : ℝ)⁻¹ * ·)
     (Finset.sum_congr rfl fun _ _ => (Probability.PMF.bind_apply_toReal_tsum _ _ _).symm)
 
@@ -251,7 +253,7 @@ public theorem prob_bfrom_match_eq [Fintype Salt] [Nonempty Salt] [DecidableEq S
     Pr[bfromGame O (fun B' => do
       match ← B' none with
       | .inr b => pure b
-      | .inl p => let a ← ProbOracleComp.sample ($ᵗ Salt); f p a) B] =
+      | .inl p => ProbOracleComp.sample ($ᵗ Salt) >>= f p) B] =
       (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, ∑ H, (O.toPMF H).toReal *
         (((ProbComp.eval ((B none).run fun q => pure (H q))).bind fun r =>
           match r with
@@ -260,7 +262,7 @@ public theorem prob_bfrom_match_eq [Fintype Salt] [Nonempty Salt] [DecidableEq S
   rw [bfromGame, evalAgainstOracle, Probability.PMF.bind_apply_toReal]
   simp_rw [eval_match_sample_eq_avg _ B f,
     mul_left_comm (O.toPMF _).toReal (Fintype.card Salt : ℝ)⁻¹, ← Finset.mul_sum]
-  exact congrArg _ (by simp_rw [Finset.mul_sum]; exact Finset.sum_comm)
+  exact congrArg _ (sum_weighted_swap (fun H => (O.toPMF H).toReal) _)
 
 /-- Rearranges the `sum_toReal_plantChain_eq` sum to average over `H` outside `(y, tail)`. -/
 public theorem sum_plantChain_swap [Fintype Salt] [DecidableEq Salt]
@@ -287,7 +289,9 @@ public theorem sum_plantChain_swap [Fintype Salt] [DecidableEq Salt]
       rw [Finset.mul_sum]
       exact Finset.sum_congr rfl fun _ _ => (Finset.mul_sum ..).symm
   rw [hcast, hswap, Finset.mul_sum]
-  exact Finset.sum_congr rfl fun H _ => by simp_rw [← Finset.mul_sum]; ring
+  refine Finset.sum_congr rfl fun H _ => ?_
+  simp_rw [← Finset.mul_sum]
+  ring
 
 /-- Rewrites a `O.toPMF`-weighted expectation on an unfixed salt to average over `(y, tail)`. -/
 public theorem sum_toReal_plantChain_avg_eq [Fintype Salt] [DecidableEq Salt]
@@ -316,7 +320,8 @@ public theorem avg2_tsum_pmf_mul {α β γ : Type} [Fintype β] [Fintype γ]
   simp_rw [hinner]
   have hmid : ∀ b, (Fintype.card γ : ℝ)⁻¹ * ∑' a : α, (μ a).toReal * ∑ c : γ, g a b c =
       ∑' a : α, (μ a).toReal * ((Fintype.card γ : ℝ)⁻¹ * ∑ c : γ, g a b c) := fun b => by
-    rw [← tsum_mul_left]; exact tsum_congr fun _ => by ring
+    rw [← tsum_mul_left]
+    exact tsum_congr fun _ => by ring
   simp_rw [hmid]
   rw [tsum_pmf_mul_sum (C := (Fintype.card γ : ℝ)⁻¹ * (Fintype.card γ : ℝ)) μ
     (fun a b => (Fintype.card γ : ℝ)⁻¹ * ∑ c : γ, g a b c)
