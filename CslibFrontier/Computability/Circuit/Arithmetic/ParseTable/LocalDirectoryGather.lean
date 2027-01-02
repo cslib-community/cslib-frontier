@@ -273,6 +273,73 @@ def stepEmitRecv : Code .exact 48 :=
   .seq prepRecv1 (.seq prepRecv2 (.seq (GatherRecv.code.rename (callee (by decide)))
     storeRecvAdvance))
 
+/-! ### Registers read before a write -/
+
+private theorem callee_injective {k : ℕ} (h : k ≤ 34) : Function.Injective (callee h) :=
+  fun _ _ e => Fin.ext (Nat.add_left_cancel (congrArg Fin.val e))
+
+/-- Initialization reads only the header address and layout index. -/
+theorem regFlow_stepInit : stepInit.regFlow =
+    ⟨{hdrBase, basePtr}, {basePtr, bRem, laneCount, curRec, idxCur, arenaPtr, zero, one, t0}⟩ := by
+  decide +kernel
+
+/-- Successful checked additions bound both inputs, before the load that replaces `basePtr`. -/
+theorem stepInit_inputs_fit {w T : ℕ} {x y : Data 48} (run : ExecWithin w stepInit x y T) :
+    Fits w (x.regs hdrBase) ∧ Fits w (x.regs basePtr) := by
+  have step {o : Op .exact 48} {c : Code .exact 48} {s : Data 48} :
+      ExecWithin w (.seq (.op o) c) s y T → ∃ t, o.eval w s = some t ∧ ExecWithin w c t y T :=
+    fun ⟨_, ht, Cslib.Program.Exec.seq (Cslib.Program.Exec.op ho) h⟩ =>
+      ⟨_, ho, _, (Nat.le_add_left _ _).trans ht, h⟩
+  iterate 4
+    obtain ⟨_, hPut, run⟩ := step run
+    obtain ⟨-, rfl⟩ := Data.put_eq_some.mp hPut
+  obtain ⟨_, hH, run⟩ := step run
+  obtain ⟨fitHeader, rfl⟩ := Data.put_eq_some.mp hH
+  obtain ⟨_, hLoad, run⟩ := step run
+  cases hLoad
+  obtain ⟨_, hB, -⟩ := step run
+  obtain ⟨fitBase, -⟩ := Data.put_eq_some.mp hB
+  change Fits w (x.regs hdrBase + 15) at fitHeader
+  change Fits w (x.mem (x.regs hdrBase + 15) + x.regs basePtr) at fitBase
+  constructor <;> fits
+
+/-- Each call to the lane writer receives fresh arguments. The end cursor in `c9` is then
+available to `stepCopyPre`. -/
+theorem regFlow_stepEmitLane : stepEmitLane.regFlow =
+    ⟨{hdrBase, basePtr, sCur},
+      {t0, 14, 15, 16, 17, 18, 19, 20, 21, 22, c9, 24, 25, 26, 27, 28, 29, 30}⟩ := by
+  simp only [stepEmitLane, Code.regFlow, Code.regFlow_rename (callee_injective _),
+    WriteLocalJobLane.regFlow_code]
+  decide +kernel
+
+/-- The copies use the lane end and produce the endpoints `t0` and `c1` of `pre`. -/
+theorem regFlow_stepCopyPre : stepCopyPre.regFlow =
+    ⟨{hdrBase, basePtr, arenaPtr, one, c9}, {t0, 11, 12, 13, 14, c1, 16, 17, 18, 20}⟩ := by
+  simp only [stepCopyPre, Code.regFlow, Code.regFlow_rename (callee_injective _),
+    CopyDelimitedBits.regFlow_code]
+  decide +kernel
+
+/-- The record stores read both endpoints of `pre`. -/
+theorem regFlow_stepEmitPreRec : stepEmitPreRec.regFlow =
+    ⟨{hdrBase, curRec, idxCur, one, t0, c1}, {arenaPtr, 12, 13, 14, c1}⟩ := by
+  decide +kernel
+
+/-- The halo call needs no input from the scratch or callee bank. -/
+theorem regFlow_stepEmitHalo : stepEmitHalo.regFlow =
+    ⟨{hdrBase, basePtr, sCur, curRec, arenaPtr, one},
+      {arenaPtr, t0, 12, 14, 15, 16, 17, 18, 19, 20}⟩ := by
+  simp only [stepEmitHalo, Code.regFlow, Code.regFlow_rename (callee_injective _),
+    GatherHalo.regFlow_code]
+  decide +kernel
+
+/-- Receiving blocks also reads the job index, which it advances. -/
+theorem regFlow_stepEmitRecv : stepEmitRecv.regFlow =
+    ⟨{hdrBase, basePtr, sCur, curRec, idxCur, arenaPtr, one},
+      {sCur, curRec, idxCur, arenaPtr, t0, 12, 14, 15, 16, 17, 18, 19, 20, 21, 22, c9}⟩ := by
+  simp only [stepEmitRecv, Code.regFlow, Code.regFlow_rename (callee_injective _),
+    GatherRecv.regFlow_code]
+  decide +kernel
+
 /-! ### Register frames
 
 Of the loop-state registers `0` to `9`, each phase keeps those it does not write, so that a

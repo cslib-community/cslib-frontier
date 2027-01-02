@@ -103,19 +103,10 @@ private theorem mem_freshInitial_rules {G : PhraseStructureGrammar T}
       d = ⟨[.nonterminal none], [.nonterminal (some G.initial)]⟩ ∨
       ∃ d₀ ∈ G.rules, d₀.top.length ≤ d₀.bottom.length ∧
         d₀.map (mapNT Option.some) = d := by
-  unfold freshInitial
-  simp only [Finset.mem_union, Finset.mem_insert, Finset.mem_image, Finset.mem_filter]
-  constructor
-  · rintro (heps | rfl | ⟨d₀, ⟨hd₀, hlen⟩, rfl⟩)
-    · split_ifs at heps with h
-      · exact Or.inl ⟨Finset.mem_singleton.mp heps, h⟩
-      · simp at heps
-    · exact Or.inr (Or.inl rfl)
-    · exact Or.inr (Or.inr ⟨d₀, hd₀, hlen, rfl⟩)
-  · rintro (⟨rfl, h⟩ | rfl | ⟨d₀, hd₀, hlen, rfl⟩)
-    · exact Or.inl (by simp [h])
-    · exact Or.inr (Or.inl rfl)
-    · exact Or.inr (Or.inr ⟨d₀, ⟨hd₀, hlen⟩, rfl⟩)
+  simp only [freshInitial, Finset.mem_union, Finset.mem_insert, Finset.mem_image,
+    Finset.mem_filter, and_assoc]
+  refine or_congr ?_ Iff.rfl
+  split <;> simp_all only [Finset.mem_singleton, and_true, Finset.notMem_empty, and_false]
 
 private theorem freshInitial_startIsolated (G : PhraseStructureGrammar T) :
     StartIsolated (freshInitial G) := by
@@ -698,20 +689,10 @@ private theorem mem_splitOneGrammar_rules {G : PhraseStructureGrammar T}
            .nonterminal (.inr 2) :: rhsRest.map (mapNT Sum.inl)⟩ ∨
       d = ⟨[.nonterminal (.inr 0), .nonterminal (.inr 2)],
            [mapNT Sum.inl y₁, mapNT Sum.inl y₂]⟩ := by
-  unfold splitOneGrammar
-  simp only [Finset.mem_union, Finset.mem_image, Finset.mem_erase, Finset.mem_insert,
-    Finset.mem_singleton]
-  constructor
-  · rintro (⟨d', ⟨hne, hd'⟩, rfl⟩ | h | h | h)
-    · exact Or.inl ⟨d', hd', hne, rfl⟩
-    · exact Or.inr (Or.inl h)
-    · exact Or.inr (Or.inr (Or.inl h))
-    · exact Or.inr (Or.inr (Or.inr h))
-  · rintro (⟨d', hd', hne, rfl⟩ | h | h | h)
-    · exact Or.inl ⟨d', ⟨hne, hd'⟩, rfl⟩
-    · exact Or.inr (Or.inl h)
-    · exact Or.inr (Or.inr (Or.inl h))
-    · exact Or.inr (Or.inr (Or.inr h))
+  simp only [splitOneGrammar, Finset.mem_union, Finset.mem_image, Finset.mem_erase,
+    Finset.mem_insert, Finset.mem_singleton]
+  refine or_congr (exists_congr fun _ => ?_) Iff.rfl
+  exact (and_congr and_comm Iff.rfl).trans and_assoc
 
 private theorem splitOneGrammar_termIsolated {G : PhraseStructureGrammar T}
     (hG : TermIsolated G) {x₁ x₂ y₁ y₂ : Symbol T G.NT} {rest rhsRest : List (Symbol T G.NT)}
@@ -719,28 +700,28 @@ private theorem splitOneGrammar_termIsolated {G : PhraseStructureGrammar T}
     (hlen : rest.length ≤ rhsRest.length) (hnt : ∃ n, x₁ = .nonterminal n) :
     TermIsolated (splitOneGrammar G x₁ x₂ y₁ y₂ rest rhsRest hnt) := by
   have htop_len : 2 ≤ (x₁ :: x₂ :: rest).length := by simp
+  have hmem (xs : List (Symbol T G.NT)) :
+      Symbol.nonterminal (.inl G.initial) ∈ xs.map (mapNT (Sum.inl : G.NT → G.NT ⊕ Fin 3)) ↔
+        Symbol.nonterminal G.initial ∈ xs :=
+    List.mem_map_of_injective (a := Symbol.nonterminal G.initial)
+      (mapNT_injective Sum.inl_injective)
+  have heq (x : Symbol T G.NT) :
+      Symbol.nonterminal (.inl G.initial) = mapNT (Sum.inl : G.NT → G.NT ⊕ Fin 3) x ↔
+        Symbol.nonterminal G.initial = x :=
+    ⟨fun h => mapNT_injective Sum.inl_injective h, fun h => h ▸ rfl⟩
+  have htop := hG.noInitLong _ hd₀ htop_len
+  have hbot := hG.noInitRhs _ hd₀
+  simp only [List.mem_cons, not_or] at htop hbot
+  obtain ⟨hx₁, hx₂, hrest⟩ := htop
+  obtain ⟨hy₁, hy₂, hrhs⟩ := hbot
   have hnoRhs : ∀ d ∈ (splitOneGrammar G x₁ x₂ y₁ y₂ rest rhsRest hnt).rules,
       Symbol.nonterminal (.inl G.initial) ∉ d.bottom := by
     intro d hd
     rcases mem_splitOneGrammar_rules.mp hd with ⟨d', hd', -, rfl⟩ | rfl | rfl | rfl
-    · intro hmem
-      obtain ⟨x, hx, hxEq⟩ := List.mem_map.mp hmem
-      have : x = .nonterminal G.initial := mapNT_injective Sum.inl_injective hxEq
-      exact hG.noInitRhs d' hd' (this ▸ hx)
+    · exact fun h => hG.noInitRhs _ hd' ((hmem _).mp h)
     · simp
-    · intro hmem
-      simp only [List.mem_cons, List.mem_map] at hmem
-      rcases hmem with h0 | ⟨x, hx, hxEq⟩
-      · cases h0
-      · have : x = .nonterminal G.initial := mapNT_injective Sum.inl_injective hxEq
-        exact hG.noInitRhs _ hd₀ (by simp [this ▸ hx])
-    · intro hmem
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
-      rcases hmem with h1 | h2
-      · have : y₁ = .nonterminal G.initial := mapNT_injective Sum.inl_injective h1.symm
-        exact hG.noInitRhs _ hd₀ (by simp [this])
-      · have : y₂ = .nonterminal G.initial := mapNT_injective Sum.inl_injective h2.symm
-        exact hG.noInitRhs _ hd₀ (by simp [this])
+    · simp [hmem, hrhs]
+    · simp [heq, hy₁, hy₂]
   refine ⟨⟨⟨?_, fun _ => hnoRhs⟩, hnoRhs, ?_⟩, ?_⟩
   · intro d hd
     rcases mem_splitOneGrammar_rules.mp hd with ⟨d', hd', -, rfl⟩ | rfl | rfl | rfl
@@ -750,23 +731,12 @@ private theorem splitOneGrammar_termIsolated {G : PhraseStructureGrammar T}
     · exact Or.inl le_rfl
     · exact Or.inl (by simp; omega)
     · exact Or.inl le_rfl
-  · intro d hd hl hmem
+  · intro d hd hl
     rcases mem_splitOneGrammar_rules.mp hd with ⟨d', hd', -, rfl⟩ | rfl | rfl | rfl
-    · obtain ⟨x, hx, hxEq⟩ := List.mem_map.mp hmem
-      have : x = .nonterminal G.initial := mapNT_injective Sum.inl_injective hxEq
-      exact hG.noInitLong d' hd' (by simpa [Domino.map] using hl) (this ▸ hx)
-    · simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
-      rcases hmem with h1 | h2
-      · have : x₁ = .nonterminal G.initial := mapNT_injective Sum.inl_injective h1.symm
-        exact hG.noInitLong _ hd₀ htop_len (by simp [this])
-      · have : x₂ = .nonterminal G.initial := mapNT_injective Sum.inl_injective h2.symm
-        exact hG.noInitLong _ hd₀ htop_len (by simp [this])
-    · simp only [List.mem_cons, List.mem_map] at hmem
-      rcases hmem with h0 | ⟨x, hx, hxEq⟩
-      · cases h0
-      · have : x = .nonterminal G.initial := mapNT_injective Sum.inl_injective hxEq
-        exact hG.noInitLong _ hd₀ htop_len (by simp [this ▸ hx])
-    · simp [splitOneGrammar] at hmem
+    · exact fun h => hG.noInitLong _ hd' (by simpa [Domino.map] using hl) ((hmem _).mp h)
+    · simp [splitOneGrammar, heq, hx₁, hx₂]
+    · simp [splitOneGrammar, hmem, hrest]
+    · simp [splitOneGrammar]
   · intro d hd hl x hx
     rcases mem_splitOneGrammar_rules.mp hd with ⟨d', hd', -, rfl⟩ | rfl | rfl | rfl
     · obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
@@ -1124,61 +1094,23 @@ private theorem decodeCS_append {G : PhraseStructureGrammar T} :
       decodeCS G (p ++ w) = decodeCS G p ++ decodeCS G w
   | [], _, _ => rfl
   | [x], w, hw => by
-    cases x with
-    | terminal _ => simp [decodeCS]
-    | nonterminal n =>
-      rcases n with _ | ⟨r, k⟩
-      · simp [decodeCS]
-      · cases k with
-        | p2 => simp [decodeCS]
-        | p1 | q1 =>
-          cases w with
-          | nil => simp [decodeCS]
-          | cons y ys =>
-            cases y with
-            | terminal _ => simp [decodeCS]
-            | nonterminal m =>
-              rcases m with _ | ⟨r', k'⟩
-              · simp [decodeCS]
-              · cases k' with
-                | p1 | q1 => simp [decodeCS]
-                | p2 => exact absurd hw id
+    rcases x with a | (n | ⟨r, _ | _ | _⟩) <;>
+      simp only [decodeCS, List.append_nil, List.cons_append, List.nil_append]
+    -- Only a final P₁ or Q₁ can pair across the boundary, and w cannot begin with P₂.
+    all_goals
+      rcases w with _ | ⟨a | (n | ⟨r', _ | _ | _⟩), ys⟩ <;>
+        simp [notStartsWithP2, decodeCS] at hw ⊢
   | x :: y :: ys, w, hw => by
-    have ih1 := decodeCS_append (y :: ys) w hw
-    have ih2 := decodeCS_append ys w hw
-    rw [List.cons_append] at ih1
-    cases x with
-    | terminal _ =>
-      simp only [List.cons_append, decodeCS]
-      rw [ih1]
-    | nonterminal n =>
-      rcases n with _ | ⟨r, k⟩
-      · simp only [List.cons_append, decodeCS]
-        rw [ih1]
-      · cases k with
-        | p2 =>
-          simp only [List.cons_append, decodeCS, List.append_assoc]
-          rw [ih1]
-        | p1 | q1 =>
-          cases y with
-          | terminal _ =>
-            simp only [List.cons_append, decodeCS, List.append_assoc] at ih1 ⊢
-            rw [ih1]
-          | nonterminal m =>
-            rcases m with _ | ⟨r', k'⟩
-            · simp only [List.cons_append, decodeCS, List.append_assoc] at ih1 ⊢
-              rw [ih1]
-            · cases k' with
-              | p1 | q1 =>
-                simp only [List.cons_append, decodeCS, List.append_assoc]
-                rw [ih1]
-              | p2 =>
-                by_cases hrr : r = r'
-                · subst hrr
-                  simp only [List.cons_append, decodeCS, ↓reduceIte, List.append_assoc]
-                  rw [ih2]
-                · simp only [List.cons_append, decodeCS, hrr, ↓reduceIte, List.append_assoc]
-                  rw [ih2]
+    have ih := decodeCS_append (y :: ys) w hw
+    have ih' := decodeCS_append ys w hw
+    rw [List.cons_append] at ih
+    rcases x with a | (n | ⟨r, _ | _ | _⟩) <;>
+      simp only [List.cons_append, decodeCS, List.append_assoc, ih]
+    -- A pair consumes both symbols. Otherwise use the induction hypothesis starting at y.
+    all_goals
+      rcases y with b | (m | ⟨r', _ | _ | _⟩) <;>
+        simp only [List.cons_append, decodeCS, List.append_assoc, ih, ih']
+    all_goals split <;> simp only [List.append_assoc]
 
 private theorem decodeCS_map_inl (G : PhraseStructureGrammar T) (u : List (Symbol T G.NT))
     (s : List (Symbol T (G.NT ⊕ (Fin G.rules.card × CSStage)))) :

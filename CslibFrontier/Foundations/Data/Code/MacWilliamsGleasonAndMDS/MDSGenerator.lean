@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Data.Code.Basic
 public import CslibFrontier.Foundations.Data.Code.MacWilliamsGleasonAndMDS.MDS
 import CslibFrontier.Foundations.Data.Code.Linear
 import CslibFrontier.Foundations.Data.Code.Singleton
@@ -26,6 +27,19 @@ namespace Cslib.Code.MacWilliamsGleason
 
 open Finset Matrix
 
+/-- A linear code is MDS exactly when its minimum distance is at least `n - k + 1`, where `k` is its
+dimension. -/
+theorem isMDSCode_iff_le_minDist {F : Type*} [Field F] [DecidableEq F] {n : ℕ}
+    {C : Submodule F (Fin n → F)} :
+    IsMDSCode C ↔ ((n - Module.finrank F C + 1 : ℕ) : ℕ∞) ≤ minDist (C : Set (Fin n → F)) := by
+  have hk : Module.finrank F C ≤ n :=
+    (Submodule.finrank_le C).trans_eq (Module.finrank_fin_fun F)
+  rw [le_minDist_iff_hammingNorm]
+  refine forall₃_congr fun x _ _ => ?_
+  rw [Nat.cast_le]
+  change n + 1 ≤ _ + hammingNorm x ↔ _
+  omega
+
 /-- An MDS code is determined by the letters on any set of coordinates of
 size equal to its dimension. Conversely, injectivity on every such set implies
 the MDS distance bound. -/
@@ -35,14 +49,7 @@ theorem isMDSCode_iff_injOn_restrict {F : Type*} [Field F] [DecidableEq F]
       (C : Set (Fin n → F)).InjOn S.restrict := by
   have hk : Module.finrank F C ≤ n :=
     (Submodule.finrank_le C).trans_eq (Module.finrank_fin_fun F)
-  have hd : IsMDSCode C ↔
-      ((n - Module.finrank F C + 1 : ℕ) : ℕ∞) ≤ minDist (C : Set (Fin n → F)) := by
-    rw [le_minDist_iff_hammingNorm]
-    refine forall₃_congr fun x _ _ => ?_
-    rw [Nat.cast_le]
-    change n + 1 ≤ _ + hammingNorm x ↔ _
-    omega
-  rw [hd, le_minDist_iff_injOn_restrict]
+  rw [isMDSCode_iff_le_minDist, le_minDist_iff_injOn_restrict]
   simp only [Fintype.card_fin]
   refine ⟨fun h S hS => h S (by omega), fun h S hS => ?_⟩
   obtain ⟨T, hTS, hT⟩ := exists_subset_card_eq (s := S) (n := Module.finrank F C) (by omega)

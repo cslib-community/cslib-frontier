@@ -581,6 +581,326 @@ theorem card_risingWires (h : D.isWDDL = true) {u : BitString D.netlist.inputs}
   rw [Finset.card_eq_sum_ones, sum_risingWires h hu hx]
   simp
 
+/-! ### Linear-time compiler implementation of `isWDDL` -/
+
+private def insertRail {n : ℕ} (p : RailPair) (w : ℕ) (tab : Vector (Option RailPair) n) :
+    Option (Vector (Option RailPair) n) :=
+  if hw : w < n then
+    if tab[w].isSome then none else some (tab.set w (some p))
+  else none
+
+/-- Populate a rail-to-pair table of size `n` in one pass, returning `none` if any rail is at
+least `n` or appears more than once. -/
+private def buildPairTab (n : ℕ) :
+    List RailPair → Vector (Option RailPair) n → Option (Vector (Option RailPair) n)
+  | [], tab => some tab
+  | p :: ps, tab =>
+    match insertRail p p.t tab with
+    | none => none
+    | some tab₁ =>
+      match insertRail p p.f tab₁ with
+      | none => none
+      | some tab₂ => buildPairTab n ps tab₂
+
+private def pairOfFast {n : ℕ} (pairTab : Vector (Option RailPair) n) (a : ℕ) : Option RailPair :=
+  if h : a < n then pairTab[a] else none
+
+private def isRailPairFast {n : ℕ} (pairTab : Vector (Option RailPair) n) (a b : ℕ) : Bool :=
+  match pairOfFast pairTab a with
+  | some q => (q.t == a && q.f == b) || (q.t == b && q.f == a)
+  | none => false
+
+private def isPairOKFast {n : ℕ} (inputs s : ℕ) (gatesArr : Array (Op × List ℕ))
+    (nextArr : Array ℕ) (pairTab : Vector (Option RailPair) n) (p : RailPair) : Bool :=
+  (p.t < inputs && p.f < inputs) ||
+  (inputs ≤ p.t && inputs ≤ p.f && p.t < s && p.f < s &&
+    isRailPairFast pairTab (nextArr.getD (p.t - inputs) 0) (nextArr.getD (p.f - inputs) 0)) ||
+  (s ≤ p.t && s ≤ p.f &&
+    match gatesArr[p.t - s]?, gatesArr[p.f - s]? with
+    | some g, some g' =>
+      compoundOK (isRailPairFast pairTab) g g' ||
+        lutPairOK (pairOfFast pairTab) (max p.t p.f) g g'
+    | _, _ => false)
+
+private def isWDDLCore (D : DualRailNetlist) (nextArr : Array ℕ)
+    (gatesArr : Array (Op × List ℕ)) (s n : ℕ) : Bool :=
+  let N := D.netlist
+  if Circuits.codeCheck signature s N.gates && N.next.all (· < n) && N.isPositive &&
+      decide (2 * D.pairs.length = n) then
+    match buildPairTab n D.pairs (Vector.replicate n none) with
+    | none => false
+    | some pairTab =>
+      pairTab.all Option.isSome &&
+        D.pairs.all (isPairOKFast N.inputs s gatesArr nextArr pairTab)
+  else false
+
+/-- Linear-time compiler implementation of `Cslib.Digital.DualRailNetlist.isWDDL` pre-indexing
+gates, flip-flop inputs, and a size-`signalCount` rail-to-pair table once per netlist. -/
+@[no_expose] def isWDDLImpl (D : DualRailNetlist) : Bool :=
+  let N := D.netlist
+  let nextArr := N.next.toArray
+  let gatesArr := N.gates.toArray
+  let s := N.inputs + nextArr.size
+  isWDDLCore D nextArr gatesArr s (s + gatesArr.size)
+
+private theorem insertRail_eq_some_iff {n : ℕ} {p : RailPair} {w : ℕ}
+    {tab tab' : Vector (Option RailPair) n} :
+    insertRail p w tab = some tab' ↔
+      ∃ hw : w < n, tab[w] = none ∧ tab' = tab.set w (some p) := by
+  unfold insertRail
+  split_ifs with hw hs
+  · obtain ⟨q, hq⟩ := Option.isSome_iff_exists.1 hs
+    simp [hq]
+  · simp [hw, Option.not_isSome_iff_eq_none.1 hs, eq_comm]
+  · simp [hw]
+
+private theorem buildPairTab_eq_some (n : ℕ) :
+    ∀ (ps : List RailPair) (tab res : Vector (Option RailPair) n),
+      buildPairTab n ps tab = some res →
+      (ps.flatMap fun p => [p.t, p.f]).Nodup ∧
+        (∀ w ∈ ps.flatMap fun p => [p.t, p.f], w < n) ∧
+        (∀ w (hw : w < n), w ∈ (ps.flatMap fun p => [p.t, p.f]) → tab[w] = none) ∧
+        (∀ w (hw : w < n), res[w] = tab[w].or (ps.find? fun q => q.t == w || q.f == w))
+  | [], tab, res, h => by
+    simp only [buildPairTab, Option.some.injEq] at h
+    subst h
+    exact ⟨List.nodup_nil, by simp, by simp, fun _ _ => by simp⟩
+  | p :: ps, tab, res, h => by
+    simp only [buildPairTab] at h
+    cases h1 : insertRail p p.t tab with
+    | none => simp [h1] at h
+    | some tab₁ =>
+      simp only [h1] at h
+      cases h2 : insertRail p p.f tab₁ with
+      | none => simp [h2] at h
+      | some tab₂ =>
+        simp only [h2] at h
+        obtain ⟨ht, htp, rfl⟩ := insertRail_eq_some_iff.1 h1
+        obtain ⟨hf, hfp, rfl⟩ := insertRail_eq_some_iff.1 h2
+        have hneq : p.t ≠ p.f := fun he => by simp [he] at hfp
+        have hfn : tab[p.f] = none := by simpa [hneq] using hfp
+        obtain ⟨hnd, hlt, hnone, hget⟩ := buildPairTab_eq_some n ps _ res h
+        have hmt : p.t ∉ ps.flatMap fun q => [q.t, q.f] := fun hm => by
+          have := hnone p.t ht hm
+          simp [Ne.symm hneq] at this
+        have hmf : p.f ∉ ps.flatMap fun q => [q.t, q.f] := fun hm => by
+          have := hnone p.f hf hm
+          simp at this
+        refine ⟨by simp [hneq, hmt, hmf, hnd], ?_, ?_, fun w hw => ?_⟩
+        · intro w hw
+          simp only [List.flatMap_cons, List.cons_append, List.nil_append, List.mem_cons] at hw
+          rcases hw with rfl | rfl | hw
+          · exact ht
+          · exact hf
+          · exact hlt w hw
+        · intro w hw hm
+          simp only [List.flatMap_cons, List.cons_append, List.nil_append, List.mem_cons] at hm
+          rcases hm with rfl | rfl | hm
+          · exact htp
+          · exact hfn
+          · have hwf : p.f ≠ w := fun he => hmf (he ▸ hm)
+            have hwt : p.t ≠ w := fun he => hmt (he ▸ hm)
+            simpa [hwf, hwt] using hnone w hw hm
+        · rw [hget w hw]
+          by_cases hwf : w = p.f
+          · subst hwf
+            simp [hfn]
+          · by_cases hwt : w = p.t
+            · subst hwt
+              simp [htp, Ne.symm hwf]
+            · simp [Ne.symm hwf, Ne.symm hwt]
+
+private theorem buildPairTab_of_nodup (n : ℕ) :
+    ∀ (ps : List RailPair) (tab : Vector (Option RailPair) n),
+      (ps.flatMap fun p => [p.t, p.f]).Nodup →
+      (∀ w ∈ ps.flatMap fun p => [p.t, p.f], w < n) →
+      (∀ w (hw : w < n), w ∈ (ps.flatMap fun p => [p.t, p.f]) → tab[w] = none) →
+      ∃ res, buildPairTab n ps tab = some res
+  | [], tab, _, _, _ => ⟨tab, rfl⟩
+  | p :: ps, tab, hnd, hlt, hnone => by
+    simp only [List.flatMap_cons, List.cons_append, List.nil_append, List.nodup_cons,
+      List.mem_cons, not_or, forall_eq_or_imp] at hnd hlt
+    obtain ⟨⟨hneq, hmt⟩, hmf, hnd'⟩ := hnd
+    obtain ⟨ht, hf, hlt'⟩ := hlt
+    have h1 : insertRail p p.t tab = some (tab.set p.t (some p)) :=
+      insertRail_eq_some_iff.2 ⟨ht, hnone p.t ht (by simp), rfl⟩
+    have h2 : insertRail p p.f (tab.set p.t (some p)) =
+        some ((tab.set p.t (some p)).set p.f (some p)) :=
+      insertRail_eq_some_iff.2 ⟨hf, by simp [hneq, hnone p.f hf (by simp)], rfl⟩
+    simp only [buildPairTab, h1, h2]
+    refine buildPairTab_of_nodup n ps _ hnd' hlt' fun w hw hm => ?_
+    have hwf : p.f ≠ w := fun he => hmf (he ▸ hm)
+    have hwt : p.t ≠ w := fun he => hmt (he ▸ hm)
+    simp [hwf, hwt, hnone w hw (by simp [hm])]
+
+private theorem eq_of_mem_pairs_of_nodup_rails {ps : List RailPair}
+    (hnd : (ps.flatMap fun p => [p.t, p.f]).Nodup) {p q : RailPair} {a : ℕ}
+    (hp : p ∈ ps) (hq : q ∈ ps) (hpa : p.t = a ∨ p.f = a) (hqa : q.t = a ∨ q.f = a) :
+    p = q := by
+  induction ps with
+  | nil => cases hp
+  | cons r rs ih =>
+    simp only [List.flatMap_cons, List.cons_append, List.nil_append, List.nodup_cons,
+      List.mem_cons, not_or] at hnd
+    obtain ⟨⟨_, hrt⟩, hrf, hnd'⟩ := hnd
+    have hmem {s : RailPair} (hs : s ∈ rs) (hsa : s.t = a ∨ s.f = a) :
+        a ∈ rs.flatMap fun u => [u.t, u.f] :=
+      List.mem_flatMap.2 ⟨s, hs, by rcases hsa with rfl | rfl <;> simp⟩
+    rcases List.mem_cons.1 hp with hpr | hp' <;> rcases List.mem_cons.1 hq with hqr | hq'
+    · exact hpr.trans hqr.symm
+    · subst hpr
+      rcases hpa with rfl | rfl <;> exact absurd (hmem hq' hqa) (by assumption)
+    · subst hqr
+      rcases hqa with rfl | rfl <;> exact absurd (hmem hp' hpa) (by assumption)
+    · exact ih hnd' hp' hq'
+
+private theorem pairOfFast_eq {n : ℕ} {tab : Vector (Option RailPair) n}
+    (hlt : ∀ w ∈ D.rails, w < n) (htab : ∀ w (hw : w < n), tab[w] = D.pairOf w) :
+    pairOfFast tab = D.pairOf := by
+  funext a
+  unfold pairOfFast
+  split_ifs with ha
+  · exact htab a ha
+  · symm
+    rw [pairOf, List.find?_eq_none]
+    intro q hq hqa
+    simp only [Bool.or_eq_true, beq_iff_eq] at hqa
+    exact ha (hlt a (List.mem_flatMap.2 ⟨q, hq, by rcases hqa with rfl | rfl <;> simp⟩))
+
+private theorem isRailPairFast_eq {n : ℕ} {tab : Vector (Option RailPair) n}
+    (hnd : D.rails.Nodup) (hlt : ∀ w ∈ D.rails, w < n)
+    (htab : ∀ w (hw : w < n), tab[w] = D.pairOf w) :
+    isRailPairFast tab = D.isRailPair := by
+  have hpo_mem {a : ℕ} {p : RailPair} (hp : p ∈ D.pairs) (hpa : p.t = a ∨ p.f = a) :
+      D.pairOf a = some p := by
+    cases hpo : D.pairOf a with
+    | none =>
+      exfalso
+      have hne := (List.find?_eq_none.1 hpo) p hp
+      rcases hpa with rfl | rfl <;> simp at hne
+    | some q =>
+      have hqa := List.find?_some hpo
+      simp only [Bool.or_eq_true, beq_iff_eq] at hqa
+      rw [eq_of_mem_pairs_of_nodup_rails hnd (List.mem_of_find?_eq_some hpo) hp hqa hpa]
+  funext a b
+  rw [Bool.eq_iff_iff, isRailPairFast, pairOfFast_eq hlt htab]
+  simp only [isRailPair, Bool.or_eq_true, List.contains_iff_mem]
+  constructor
+  · intro h
+    cases hpo : D.pairOf a with
+    | none => simp [hpo] at h
+    | some q =>
+      rw [hpo] at h
+      simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq] at h
+      have hqm : q ∈ D.pairs := List.mem_of_find?_eq_some hpo
+      rcases h with ⟨ht, hf⟩ | ⟨ht, hf⟩
+      · exact .inl (by cases q; simp_all)
+      · exact .inr (by cases q; simp_all)
+  · rintro (hab | hba)
+    · simp [hpo_mem hab (.inl rfl)]
+    · simp [hpo_mem hba (.inr rfl)]
+
+private theorem isPairOKFast_eq {n : ℕ} {tab : Vector (Option RailPair) n}
+    (hnd : D.rails.Nodup) (hlt : ∀ w ∈ D.rails, w < n)
+    (htab : ∀ w (hw : w < n), tab[w] = D.pairOf w) (p : RailPair) :
+    isPairOKFast D.netlist.inputs (D.netlist.inputs + D.netlist.next.toArray.size)
+        D.netlist.gates.toArray D.netlist.next.toArray tab p =
+      D.isPairOK p := by
+  have hnext : ∀ i, D.netlist.next.toArray.getD i 0 = D.netlist.next.getD i 0 := fun i => by
+    simp only [Array.getD_eq_getD_getElem?, List.getD_eq_getElem?_getD, List.getElem?_toArray]
+  simp only [isPairOKFast, isPairOK, isCompound, isLutPair, List.size_toArray,
+    isRailPairFast_eq hnd hlt htab, pairOfFast_eq hlt htab, hnext, List.getElem?_toArray]
+  cases D.netlist.gates[p.t - (D.netlist.inputs + D.netlist.regs)]? <;>
+    cases D.netlist.gates[p.f - (D.netlist.inputs + D.netlist.regs)]? <;>
+    simp
+
+private theorem pairTab_all_isSome_iff {n : ℕ} {tab : Vector (Option RailPair) n}
+    (htab : ∀ w (hw : w < n), tab[w] = D.pairOf w) :
+    tab.all Option.isSome = true ↔ (List.range n).all D.rails.contains = true := by
+  simp only [Vector.all_eq_true, List.all_eq_true, List.mem_range, List.contains_iff_mem,
+    Option.isSome_iff_exists]
+  refine ⟨fun h w hw => ?_, fun h w hw => ?_⟩
+  · obtain ⟨q, hq⟩ := h w hw
+    rw [htab w hw] at hq
+    have hqa := List.find?_some hq
+    simp only [Bool.or_eq_true, beq_iff_eq] at hqa
+    exact List.mem_flatMap.2 ⟨q, List.mem_of_find?_eq_some hq,
+      by rcases hqa with rfl | rfl <;> simp⟩
+  · rw [htab w hw]
+    obtain ⟨q, hq, hqw⟩ := List.mem_flatMap.1 (h w hw)
+    cases hpo : D.pairOf w with
+    | some q' => exact ⟨q', rfl⟩
+    | none =>
+      exfalso
+      have hne := (List.find?_eq_none.1 hpo) q hq
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hqw
+      rcases hqw with rfl | rfl <;> simp at hne
+
+private theorem isWDDLCore_eq (D : DualRailNetlist) :
+    isWDDLCore D D.netlist.next.toArray D.netlist.gates.toArray
+        (D.netlist.inputs + D.netlist.regs) D.netlist.signalCount =
+      D.isWDDL := by
+  have hs : D.netlist.inputs + D.netlist.next.toArray.size = D.netlist.inputs + D.netlist.regs := by
+    simp [Netlist.regs]
+  rw [Bool.eq_iff_iff]
+  constructor
+  · intro h
+    simp only [isWDDLCore] at h
+    split_ifs at h with hpre
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hpre
+    obtain ⟨⟨⟨hcc, hnx⟩, hpos⟩, -⟩ := hpre
+    cases hres : buildPairTab D.netlist.signalCount D.pairs
+        (Vector.replicate D.netlist.signalCount none) with
+    | none => simp [hres] at h
+    | some res =>
+      simp only [hres, Bool.and_eq_true] at h
+      obtain ⟨hnd, hlt, -, hget⟩ := buildPairTab_eq_some _ _ _ _ hres
+      have htab : ∀ w (hw : w < D.netlist.signalCount), res[w] = D.pairOf w := fun w hw => by
+        simpa [pairOf] using hget w hw
+      have hcov := (pairTab_all_isSome_iff htab).1 h.1
+      have hok : ∀ p ∈ D.pairs, D.isPairOK p = true := fun p hp => by
+        rw [← isPairOKFast_eq hnd hlt htab, hs]
+        exact List.all_eq_true.1 h.2 p hp
+      simp only [isWDDL, Netlist.WellFormed, Bool.and_eq_true, decide_eq_true_eq,
+        List.all_eq_true] at hcov hnx ⊢
+      exact ⟨⟨⟨⟨⟨⟨hcc, hnx⟩, hpos⟩, hnd⟩, hlt⟩, hcov⟩, hok⟩
+  · intro h
+    have hlen : 2 * D.pairs.length = D.netlist.signalCount := by
+      obtain ⟨hnd, hfs⟩ := rails_toFinset h
+      have hcard := List.toFinset_card_of_nodup hnd
+      rw [hfs, Finset.card_range] at hcard
+      simpa [rails, List.length_flatMap, Nat.mul_comm] using hcard.symm
+    simp only [isWDDL, Netlist.WellFormed, Bool.and_eq_true, decide_eq_true_eq,
+      List.all_eq_true] at h
+    obtain ⟨⟨⟨⟨⟨⟨hcc, hnx⟩, hpos⟩, hnd⟩, hlt⟩, hcov⟩, hok⟩ := h
+    obtain ⟨res, hres⟩ := buildPairTab_of_nodup D.netlist.signalCount D.pairs
+      (Vector.replicate D.netlist.signalCount none) hnd hlt (fun _ _ _ => by simp)
+    obtain ⟨-, -, -, hget⟩ := buildPairTab_eq_some _ _ _ _ hres
+    have htab : ∀ w (hw : w < D.netlist.signalCount), res[w] = D.pairOf w := fun w hw => by
+      simpa [pairOf] using hget w hw
+    have hpre : (Circuits.codeCheck signature (D.netlist.inputs + D.netlist.regs) D.netlist.gates &&
+        D.netlist.next.all (· < D.netlist.signalCount) && D.netlist.isPositive &&
+        decide (2 * D.pairs.length = D.netlist.signalCount)) = true := by
+      simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq]
+      exact ⟨⟨⟨hcc, hnx⟩, hpos⟩, hlen⟩
+    simp only [isWDDLCore, hpre, ite_true, hres, Bool.and_eq_true]
+    refine ⟨(pairTab_all_isSome_iff htab).2 (List.all_eq_true.2 hcov),
+      List.all_eq_true.2 fun p hp => ?_⟩
+    rw [← hs, isPairOKFast_eq hnd hlt htab]
+    exact hok p hp
+
+/-- Proved compiler replacement of `Cslib.Digital.DualRailNetlist.isWDDL` by
+`Cslib.Digital.DualRailNetlist.isWDDLImpl`. -/
+@[csimp] theorem isWDDL_eq_isWDDLImpl :
+    @DualRailNetlist.isWDDL = @DualRailNetlist.isWDDLImpl := by
+  funext D
+  have hs : D.netlist.inputs + D.netlist.next.toArray.size = D.netlist.inputs + D.netlist.regs := by
+    simp [Netlist.regs]
+  have hn : D.netlist.inputs + D.netlist.regs + D.netlist.gates.toArray.size =
+      D.netlist.signalCount := by
+    simp [Netlist.signalCount, Netlist.regs]
+  simp only [isWDDLImpl, hs, hn, isWDDLCore_eq]
+
 end DualRailNetlist
 
 end Cslib.Digital

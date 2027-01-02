@@ -9,8 +9,10 @@ module
 
 import CslibFrontier.Crypto.Computational.RLWE.BFV.CompareNoise
 import CslibFrontier.Crypto.Computational.RLWE.BFV.Concrete
+import CslibFrontier.Crypto.Computational.RLWE.BFV.LeveledNative
 import CslibFrontier.Crypto.Computational.RLWE.KeySwitch.Noise
 import CslibFrontier.Crypto.Computational.RLWE.MultiKey.Basic
+import CslibFrontier.Crypto.Computational.RLWE.MultiKey.BootstrapIndCPAD
 import CslibFrontier.Crypto.Computational.RLWE.PublicKey.SlotBatching
 import CslibFrontier.Crypto.Computational.RLWE.SlotBatching.BitonicSort
 import CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Concrete
@@ -51,6 +53,10 @@ External-module witnesses for `CslibFrontier.Crypto.Computational.RLWE.BFV`:
 7. **Canonical public-key word decryption** (`section PublicKeyCanonicalDecryptTests`): positive
    and fail-closed negative witnesses for `phaseWordResidues`, `bfvDecryptWord`, `bgvDecryptWord`,
    `bfvSlotDecryptWord`, and `bgvSlotDecryptWord`.
+8. **Native leveled BFV DAG circuit evaluation** (`section BFVLeveledNativeTests`): active
+   multi-output shared-DAG witness exercising all four gate types (`add`, `mul`, `const`,
+   `automorph`) with fan-out at least 2, boundary cases (`d = 0`, `q = 0`, `q = 1`, `t = 0`,
+   `t = 1`, `m = 0`, `g = 0`, `o = 0`, `n = 0`), and closed `≠` guard-separation witnesses.
 -/
 
 set_option linter.privateModule false
@@ -1530,5 +1536,540 @@ example :
     rfl
 
 end PublicKeyCanonicalDecryptTests
+
+section BFVLeveledNativeTests
+
+open Cslib.Circuits
+
+/-- Shared 5-gate 3-output DAG over `d = 2`, `t = 3`, `m = 1`:
+gate 0: `p = x₀ * x₁` (fan-out 3: read by gate 2, gate 4, and output 2);
+gate 1: `c = 1`;
+gate 2: `s = p + c`;
+gate 3: `τ₃(s)` (output 0, separating `-X ≢ X` modulo `3`);
+gate 4: `p + p` (output 1, live duplicate-operand fan-out). -/
+private def leveledSharedDag : Circuit (circuitSignature 2 3 1) 2 3 :=
+  let p0 := Program.empty.gate ⟨CircuitOp.arith .mul, ![Wire.input 0, Wire.input 1]⟩
+  let p1 := p0.gate ⟨CircuitOp.arith (.const 1), Fin.elim0⟩
+  let p2 := p1.gate ⟨CircuitOp.arith .add, ![Wire.gate 0, Wire.gate 1]⟩
+  let p3 := p2.gate ⟨CircuitOp.automorph 0, ![Wire.gate 2]⟩
+  let p4 := p3.gate ⟨CircuitOp.arith .add, ![Wire.gate 0, Wire.gate 0]⟩
+  ⟨p4, ![Wire.gate 3, Wire.gate 4, Wire.gate 0]⟩
+
+/-- Active shared-DAG multi-output witness exercising `add`, `mul`, `const`, and `automorph` with
+distinct non-identity inputs `x₀ = 1 + X`, `x₁ = 2 + 2 X` and all 5 gates live at `d = 2`, `t = 3`,
+`q = 4096` (`4096 % 3 = 1 ≠ 0`), `b = 4`, `ksLen = 3`, pinned to distinct nonzero residue outputs
+`[[1, 2], [0, 2], [0, 1]]` via `bfvEvalCircuitResidues_eq`,
+`bfvEvalCircuitDecryptResidues_eq_plain`, and `bfvEncryptEvalDecryptCircuitResidues_eq_plain`. -/
+example :
+    let P : LeveledParams 4096 := ⟨4, 3, 1, 1, by norm_num⟩
+    let auts : Fin 1 → {k : ℕ // Odd k ∧ k.Coprime 2} := fun _ => ⟨3, by decide, by decide⟩
+    let s : Negacyclic ℤ 2 := Negacyclic.ofCoeffs ![1, -1]
+    let sq : Negacyclic (ZMod 4096) 2 := castPoly s
+    let keyA : Fin 3 → Negacyclic (ZMod 4096) 2 := fun _ => Negacyclic.ofCoeffs ![5, 7]
+    let keyE : Fin 3 → Negacyclic ℤ 2 := fun _ => Negacyclic.ofCoeffs ![1, -1]
+    let rlk : KeySwitchKey 2 4096 3 := kskEncrypt 4 sq (sq ^ 2) keyA keyE
+    let autk : Fin 1 → KeySwitchKey 2 4096 3 := fun _ =>
+      kskEncrypt 4 sq (galoisAutomorph 3 (by decide) sq) keyA keyE
+    let aIn : Fin 2 → Negacyclic (ZMod 4096) 2 := fun _ => Negacyclic.ofCoeffs ![11, 13]
+    let vIn : Fin 2 → Negacyclic ℤ 2 := fun _ => Negacyclic.ofCoeffs ![1, -1]
+    let inputs : Fin 2 → Negacyclic (ZMod 3) 2 :=
+      ![Negacyclic.ofCoeffs ![1, 1], Negacyclic.ofCoeffs ![2, 2]]
+    let cts : Fin 2 → Ciphertext 2 4096 := fun i => encrypt 3 sq (aIn i) (vIn i) (inputs i)
+    let keys := bfvLeveledEvalKeysResidues P auts rlk autk
+    let circ := bfvCircuitResidues leveledSharedDag
+    bfvEvalCircuitResidues 2 3 4096 keys circ (List.ofFn fun i => ctResidues (cts i)) =
+        List.ofFn (fun j => ctResidues (leveledSharedDag.eval
+          (ctInterpretation P auts rlk autk) cts j)) ∧
+      bfvEvalCircuitDecryptResidues 2 3 4096 keys circ (polyResidues sq.coeffs)
+          (List.ofFn fun i => ctResidues (cts i)) = [[1, 2], [0, 2], [0, 1]] ∧
+      bfvEncryptEvalDecryptCircuitResidues 2 3 4096 keys circ (polyResidues sq.coeffs)
+          (List.ofFn fun i => polyResidues (aIn i).coeffs)
+          (List.ofFn fun i => List.ofFn (vIn i).coeffs)
+          (List.ofFn fun i => polyResidues (inputs i).coeffs) = [[1, 2], [0, 2], [0, 1]] := by
+  intro P auts s sq keyA keyE rlk autk aIn vIn inputs cts keys circ
+  have hkeys : (3 : ℕ) ≠ 0 → (2 : ℕ) ≠ 0 → (3 : ℕ) ≠ 1 →
+      P.ValidKeys auts s rlk keyE autk (fun _ => keyE) := fun _ _ _ =>
+    ⟨fun i => by fin_cases i <;> decide, isKSK_kskEncrypt _ _ _ _ _,
+      fun _ i => by fin_cases i <;> decide,
+      fun _ => isKSK_kskEncrypt _ _ _ _ _,
+      fun _ _ i => by fin_cases i <;> decide⟩
+  have hdec : (3 : ℕ) ≠ 0 → (2 : ℕ) ≠ 0 → (3 : ℕ) ≠ 1 →
+      ∀ j : Fin 3,
+        2 * (3 * leveledSharedDag.eval (noiseInterpretation P) (fun _ => 1) j +
+          (4096 % 3) * (3 - 1)) < 4096 := fun _ _ _ j => by fin_cases j <;> decide +kernel
+  have hplain : List.ofFn (fun j =>
+      polyResidues (leveledSharedDag.eval (plainInterpretation auts) inputs j).coeffs) =
+      [[1, 2], [0, 2], [0, 1]] := by decide +kernel
+  have heq_ct := bfvEvalCircuitResidues_eq P auts rlk autk leveledSharedDag cts
+    (fun _ _ _ => by decide)
+  have heq_dec : bfvEvalCircuitDecryptResidues 2 3 4096 keys circ (polyResidues sq.coeffs)
+      (List.ofFn fun i => ctResidues (cts i)) = [[1, 2], [0, 2], [0, 1]] := by
+    rw [bfvEvalCircuitDecryptResidues_eq_plain P auts hkeys
+      (fun _ _ _ idx => ⟨vIn idx, phase_encrypt 3 sq (aIn idx) (vIn idx) (inputs idx),
+        fun i => by fin_cases i <;> decide⟩) leveledSharedDag (fun _ _ => by decide) hdec, hplain]
+  have heq_e2e : bfvEncryptEvalDecryptCircuitResidues 2 3 4096 keys circ (polyResidues sq.coeffs)
+      (List.ofFn fun i => polyResidues (aIn i).coeffs)
+      (List.ofFn fun i => List.ofFn (vIn i).coeffs)
+      (List.ofFn fun i => polyResidues (inputs i).coeffs) = [[1, 2], [0, 2], [0, 1]] := by
+    rw [bfvEncryptEvalDecryptCircuitResidues_eq_plain P auts hkeys aIn vIn inputs
+      (fun _ => 1) (fun _ _ _ _ i => by fin_cases i <;> decide) leveledSharedDag
+      (fun _ _ => by decide) hdec, hplain]
+  exact ⟨heq_ct, heq_dec, heq_e2e⟩
+
+/-- Direct kernel evaluation of `bfvEvalCircuitDecryptResidues` on `leveledSharedDag` without
+rewriting through the equivalence theorems. -/
+example :
+    let P : LeveledParams 4096 := ⟨4, 3, 1, 1, by norm_num⟩
+    let auts : Fin 1 → {k : ℕ // Odd k ∧ k.Coprime 2} := fun _ => ⟨3, by decide, by decide⟩
+    let sq : Negacyclic (ZMod 4096) 2 := castPoly (Negacyclic.ofCoeffs ![1, -1])
+    let keyA : Fin 3 → Negacyclic (ZMod 4096) 2 := fun _ => Negacyclic.ofCoeffs ![5, 7]
+    let keyE : Fin 3 → Negacyclic ℤ 2 := fun _ => Negacyclic.ofCoeffs ![1, -1]
+    let rlk : KeySwitchKey 2 4096 3 := kskEncrypt 4 sq (sq ^ 2) keyA keyE
+    let autk : Fin 1 → KeySwitchKey 2 4096 3 := fun _ =>
+      kskEncrypt 4 sq (galoisAutomorph 3 (by decide) sq) keyA keyE
+    let aIn : Fin 2 → Negacyclic (ZMod 4096) 2 := fun _ => Negacyclic.ofCoeffs ![11, 13]
+    let vIn : Fin 2 → Negacyclic ℤ 2 := fun _ => Negacyclic.ofCoeffs ![1, -1]
+    let inputs : Fin 2 → Negacyclic (ZMod 3) 2 :=
+      ![Negacyclic.ofCoeffs ![1, 1], Negacyclic.ofCoeffs ![2, 2]]
+    let cts : Fin 2 → Ciphertext 2 4096 := fun i => encrypt 3 sq (aIn i) (vIn i) (inputs i)
+    bfvEvalCircuitDecryptResidues 2 3 4096 (bfvLeveledEvalKeysResidues P auts rlk autk)
+      (bfvCircuitResidues leveledSharedDag) (polyResidues sq.coeffs)
+      (List.ofFn fun i => ctResidues (cts i)) = [[1, 2], [0, 2], [0, 1]] := by
+  decide +kernel
+
+/-- Boundary checks covering `d = 0`, `q = 0`, `q = 1`, `t = 0`, `t = 1`, `m = 0`, `g = 0`,
+`o = 0`, `n = 0`, and `tag ≥ 3` with missing `auts`/`autk` entries defaulting to `(1, [])`. -/
+example :
+    let zKeys : BFVLeveledEvalKeysResidues := ⟨1, 1, [([0], [0])], [], []⟩
+    let emptyCirc : BFVCircuitResidues := ⟨[], []⟩
+    let idCirc : BFVCircuitResidues := ⟨[], [0]⟩
+    bfvEvalCircuitDecryptResidues 0 2 17 ⟨0, 0, [], [], []⟩ idCirc [] [([], [])] = [[]] ∧
+      bfvEvalCircuitDecryptResidues 1 2 0 zKeys idCirc [0] [([0], [1])] = [[0]] ∧
+      bfvEvalCircuitDecryptResidues 1 2 1 zKeys idCirc [0] [([0], [0])] = [[0]] ∧
+      bfvEvalCircuitDecryptResidues 1 0 17 zKeys idCirc [0] [([0], [5])] = [[0]] ∧
+      bfvEvalCircuitDecryptResidues 1 1 17 zKeys idCirc [0] [([0], [5])] = [[0]] ∧
+      bfvEvalCircuitDecryptResidues 1 2 17 zKeys emptyCirc [0] [] = [] ∧
+      bfvEvalCircuitDecryptResidues 1 2 17 zKeys idCirc [0] [] = [[0]] ∧
+      bfvEvalGateResidues 1 3 17 zKeys [([2], [3])] ⟨9, 0, 0, 5, []⟩ = ([0], [3]) := by
+  decide
+
+/-- Guard separation witnesses (`≠`):
+1. `q = 0` on an `add` gate separates `bfvEvalCircuitResidues` from `ctInterpretation`;
+2. `q = 0` on an `automorph` gate separates `bfvEvalCircuitResidues` from `ctInterpretation`;
+3. `t = 0` with `d = 1, o = 1, q = 2` satisfies `hdec` yet separates decrypt from plaintext;
+4. violating `hdec` (`d = 1, o = 1, t = 2, q = 8, B = 3`) separates decrypt from plaintext. -/
+example :
+    let P0 : LeveledParams 0 := ⟨0, 0, 0, 0, by decide⟩
+    let auts : Fin 1 → {k : ℕ // Odd k ∧ k.Coprime 1} := fun _ => ⟨1, by decide, by decide⟩
+    let rlk0 : KeySwitchKey 1 0 0 := ⟨Fin.elim0⟩
+    let autk0 : Fin 1 → KeySwitchKey 1 0 0 := fun _ => ⟨Fin.elim0⟩
+    let addC : Circuit (circuitSignature 1 2 1) 2 1 :=
+      ⟨Program.empty.gate ⟨CircuitOp.arith .add, ![Wire.input 0, Wire.input 1]⟩,
+        fun _ => Wire.gate 0⟩
+    let autC : Circuit (circuitSignature 1 2 1) 1 1 :=
+      ⟨Program.empty.gate ⟨CircuitOp.automorph 0, ![Wire.input 0]⟩, fun _ => Wire.gate 0⟩
+    let cts2 : Fin 2 → Ciphertext 1 0 := fun _ => ⟨0, 1⟩
+    let cts1 : Fin 1 → Ciphertext 1 0 := fun _ => ⟨0, 1⟩
+    let P2 : LeveledParams 2 := ⟨1, 1, 0, 0, by decide⟩
+    let P8 : LeveledParams 8 := ⟨1, 3, 0, 0, by decide⟩
+    let idT0 : Circuit (circuitSignature 1 0 0) 1 1 := Circuit.wiring _ id
+    let idT2 : Circuit (circuitSignature 1 2 0) 1 1 := Circuit.wiring _ id
+    let inT0 : Fin 1 → Negacyclic (ZMod 0) 1 := fun _ => 1
+    let ctT0 : Fin 1 → Ciphertext 1 2 := fun _ => encrypt 0 0 0 0 1
+    let ctT2 : Fin 1 → Ciphertext 1 8 := fun _ => encrypt 2 0 0 (Negacyclic.ofCoeffs fun _ => 3) 0
+    bfvEvalCircuitResidues 1 2 0 (bfvLeveledEvalKeysResidues P0 auts rlk0 autk0)
+        (bfvCircuitResidues addC) (List.ofFn fun i => ctResidues (cts2 i)) ≠
+      List.ofFn (fun j => ctResidues (addC.eval (ctInterpretation P0 auts rlk0 autk0) cts2 j)) ∧
+    bfvEvalCircuitResidues 1 2 0 (bfvLeveledEvalKeysResidues P0 auts rlk0 autk0)
+        (bfvCircuitResidues autC) (List.ofFn fun i => ctResidues (cts1 i)) ≠
+      List.ofFn (fun j => ctResidues (autC.eval (ctInterpretation P0 auts rlk0 autk0) cts1 j)) ∧
+    (2 * (0 * idT0.eval (noiseInterpretation P2) (fun _ => 0) 0 + (2 % 0) * (0 - 1)) < 2 ∧
+      bfvEvalCircuitDecryptResidues 1 0 2
+          (bfvLeveledEvalKeysResidues (d := 1) P2 Fin.elim0 ⟨fun _ => ⟨0, 0⟩⟩ Fin.elim0)
+          (bfvCircuitResidues idT0) (polyResidues (0 : Negacyclic (ZMod 2) 1).coeffs)
+          (List.ofFn fun i => ctResidues (ctT0 i)) ≠
+        List.ofFn (fun j =>
+          polyResidues (idT0.eval (plainInterpretation Fin.elim0) inT0 j).coeffs)) ∧
+    (¬ 2 * (2 * 3 + (8 % 2) * (2 - 1)) < 8 ∧
+      bfvEvalCircuitDecryptResidues 1 2 8
+          (bfvLeveledEvalKeysResidues (d := 1) P8 Fin.elim0 ⟨fun _ => ⟨0, 0⟩⟩ Fin.elim0)
+          (bfvCircuitResidues idT2) (polyResidues (0 : Negacyclic (ZMod 8) 1).coeffs)
+          (List.ofFn fun i => ctResidues (ctT2 i)) ≠
+        List.ofFn (fun j =>
+          polyResidues (idT2.eval (plainInterpretation Fin.elim0) (fun _ => 0) j).coeffs)) := by
+  decide +kernel
+
+end BFVLeveledNativeTests
+
+section MultiKeyBootstrapIndCPADTests
+
+open Cslib.Crypto.RLWE.CKKSAndTFHE Cslib.Crypto.RLWE.MultiKey Cslib.Crypto.RLWE.ThresholdFHE
+open scoped NNReal
+
+private def mkBGVWitP : MKBGVFloodParams 2 2 3 0 where
+  moduli := fun _ => 2 ^ 30
+  ht := by decide
+  moduli_pos := fun _ => by norm_num
+  moduli_mod := fun ℓ => ℓ.elim0
+  moduli_coprime := fun _ => by decide
+  b := 6
+  ksLen := 5
+  q_le_gadget := fun _ => by norm_num
+  secretBd := 1
+  auxBd := 1
+  freshErrBd := 1
+  kskBd := 1
+  maxErrBd := 100
+  smudgeBd := 100000
+
+private def mkBGVWitM0 : MKBGVRefreshMsg mkBGVWitP 100000 :=
+  ⟨⟨0, 5⟩, Negacyclic.ofCoeffs ![1, 2], by decide⟩
+
+private def mkBGVWitM1 : MKBGVRefreshMsg mkBGVWitP 100000 :=
+  ⟨⟨0, 5⟩, Negacyclic.ofCoeffs ![1, 1], by decide⟩
+
+private def mkBFVWitP : MKBFVFloodParams 2 2 3 (2 ^ 32) where
+  hq := by norm_num
+  ht := by decide
+  b := 8
+  ksLen := 4
+  q_le_gadget := by norm_num
+  secretBd := 1
+  auxBd := 1
+  freshErrBd := 1
+  kskBd := 1
+  maxErrBd := 100
+  smudgeBd := 100000
+
+private def mkBFVWitM0 : MKBFVRefreshMsg mkBFVWitP :=
+  ⟨9, Negacyclic.ofCoeffs ![1, 2], by decide⟩
+
+private def mkBFVWitM1 : MKBFVRefreshMsg mkBFVWitP :=
+  ⟨9, Negacyclic.ofCoeffs ![1, 1], by decide⟩
+
+private def mkCKKSWitP : MKCKKSFloodParams 2 1 0 where
+  moduli := fun _ => 2 ^ 24
+  moduli_pos := fun _ => by norm_num
+  b := 6
+  ksLen := 4
+  q_le_gadget := fun _ => by norm_num
+  secretBd := 1
+  auxBd := 1
+  freshErrBd := 1
+  kskBd := 1
+  freshMsgBd := 10
+  maxErrBd := 100
+  smudgeBd := 100000
+
+private def mkCKKSWitM0 : MKCKKSRefreshMsg mkCKKSWitP 100000 :=
+  ⟨⟨0, 10, 2⟩, Negacyclic.ofCoeffs ![0, 1], fun i => by fin_cases i <;> decide, by decide⟩
+
+private def mkCKKSWitM1 : MKCKKSRefreshMsg mkCKKSWitP 100000 :=
+  ⟨⟨0, 10, 2⟩, Negacyclic.ofCoeffs ![10, 1], fun i => by fin_cases i <;> decide, by decide⟩
+
+-- Multi-key BGV collective refresh (`n = 2`, composite `q = 2 ^ 30`, `t = 3`, `C = {0}`):
+-- non-vacuous `1`-query `IND-CPA^D` bound (`slack < 1`), refresh correctness, and `C = univ` `= 1`.
+private example :
+    let law := polyUniformPMF 2 1
+    let s : Fin 2 → Negacyclic ℤ 2 := ![Negacyclic.ofCoeffs ![1, -1], Negacyclic.ofCoeffs ![0, 1]]
+    let a : Fin 2 → Negacyclic (ZMod (2 ^ 30)) 2 :=
+      ![Negacyclic.ofCoeffs ![2, 1], Negacyclic.ofCoeffs ![1, 3]]
+    let e : Negacyclic ℤ 2 := Negacyclic.ofCoeffs ![1, -1]
+    let lct : MKBGVLeveledCt 2 2 0 mkBGVWitP.moduli :=
+      ⟨⟨0, 5⟩, ⟨a, ∑ i, a i * castPoly (s i) +
+        castPoly (BFV.plainLift mkBGVWitM0.msg + (3 : ℤ) • e)⟩⟩
+    let A₁ : INDCPADAdversary (Option (MKBGVRefreshMsg mkBGVWitP 100000))
+        (Option (MKBGVLeveledCt 2 2 0 mkBGVWitP.moduli))
+        (MKLeveledPublicKey 2 2 0 5 mkBGVWitP.moduli {0}) MKBGVOp
+        (Option (Σ ℓ : Fin 1, MKRefreshModQDecOut 2 2 (mkBGVWitP.moduli ℓ) (Negacyclic ℤ 2) {0})) :=
+      fun _ => do
+        let _ ← ProbOracleComp.query (.enc (some mkBGVWitM0) (some mkBGVWitM0))
+        let _ ← ProbOracleComp.query (.dec 0)
+        return true
+    ¬ Nat.Prime (2 ^ 30) ∧ (2 ^ 21 : ℕ) ≠ 2 ^ 30 ∧
+    (let ct' := mkRefreshCombine lct.ct
+        (![Negacyclic.ofCoeffs ![5, 7], Negacyclic.ofCoeffs ![3, 2]] :
+          Fin 2 → Negacyclic (ZMod (2 ^ 21)) 2)
+        (fun i => mkRefreshShare0 3 lct.ct i (castPoly (s i)) e e)
+        (fun i => refreshShare1 3 (![Negacyclic.ofCoeffs ![5, 7], Negacyclic.ofCoeffs ![3, 2]] i)
+          (castPoly (s i)) e e)
+     bgvDecrypt 3 ct' (fun i => mkPartial 3 ct' i (castPoly (s i)) e) = mkBGVWitM0.msg) ∧
+    2 * (1 : ℝ≥0) * (((2 : ℝ≥0) * (3 * mkBGVWitP.maxErrBd : ℕ)) / (2 * 100000 + 1 : ℝ≥0)) < 1 ∧
+    indCPADAdvantage (mkBGVRefreshScheme mkBGVWitP 100000 {0} law law law) A₁ ≤
+      indCPADSimAdvantage (mkBGVRefreshScheme mkBGVWitP 100000 {0} law law law)
+        (mkBGVRefreshIdealDec mkBGVWitP 100000 {0}) A₁ +
+      2 * (1 : ℝ≥0) * (((2 : ℝ≥0) * (3 * mkBGVWitP.maxErrBd : ℕ)) / (2 * 100000 + 1 : ℝ≥0)) ∧
+    indCPADAdvantage (mkBGVRefreshScheme mkBGVWitP 100000 Finset.univ law law law)
+      (mkBGVRefreshFullCoalitionDistinguisher mkBGVWitP Finset.univ rfl mkBGVWitM0 mkBGVWitM1) =
+        1 := by
+  intro law s a e lct A₁
+  have hlaw : ∀ p ∈ law.support, ∀ l : Fin 2, |p.coeffs l| ≤ (1 : ℤ) :=
+    fun p hp => (mem_support_polyUniformPMF 2 1 p).mp hp
+  have he : ∀ l : Fin 2, |e.coeffs l| ≤ (1 : ℤ) := fun l => by fin_cases l <;> decide
+  have hq₁ : DecQueryBounded A₁ 1 := fun _ =>
+    (ProbOracleComp.isCostBounded_query decQueryCost
+      (INDCPADQuery.enc (some mkBGVWitM0) (some mkBGVWitM0))).bind fun _ =>
+      (ProbOracleComp.isCostBounded_query decQueryCost (INDCPADQuery.dec 0)).bind fun _ =>
+        OracleComp.IsCostBounded.pure true 0
+  have hnotp : ¬ Nat.Prime (2 ^ 30) := fun hp =>
+    absurd (hp.eq_one_or_self_of_dvd 2 (dvd_pow_self 2 (by decide))) (by decide)
+  have hdec := (mkBGVRefresh_phase_and_noise_le (Q := 2 ^ 21) (B₁ := 1) (B_sm := 1) mkBGVWitP s
+    (fun i => castPoly (s i)) ![Negacyclic.ofCoeffs ![5, 7], Negacyclic.ofCoeffs ![3, 2]]
+    mkBGVWitM0 lct (fun _ _ => rfl) e (fun _ => e) (fun _ => e) (fun _ => e) (fun _ => e)
+    (fun _ => add_sub_cancel_left (∑ i, a i * castPoly (s i)) _)
+    (fun l => (he l).trans (by decide)) (fun _ _ l => (he l).trans (by decide))
+    (fun _ l => (he l).trans (by decide)) (fun _ => he) (fun _ _ => he)
+    (fun _ _ => by decide)).2.2
+  have hsec := (indCPADAdvantage_mkBGVRefreshScheme_le mkBGVWitP {0} (fun _ _ => by decide)
+    law law law (fun _ => hlaw) (fun _ => hlaw) (fun _ => hlaw) (fun _ => hlaw) A₁ hq₁).1
+  exact ⟨hnotp, by decide, hdec, by norm_num [mkBGVWitP],
+    by simpa only [Nat.cast_one, Nat.cast_mul, Nat.cast_ofNat] using hsec,
+    indCPADAdvantage_mkBGVRefresh_fullCoalition_eq_one mkBGVWitP Finset.univ rfl law law law
+      hlaw mkBGVWitM0 mkBGVWitM1 (by decide)⟩
+
+-- Multi-key BFV collective refresh (`n = 2`, composite `q = 2 ^ 32`, `Q = 2 ^ 16`, `t = 3`):
+-- depth-independent noise reset `9 -> 4`, `1`-query `IND-CPA^D` bound `< 1`, and `C = univ` `= 1`.
+private example :
+    let law := polyUniformPMF 2 1
+    let s : Fin 2 → Negacyclic ℤ 2 := ![Negacyclic.ofCoeffs ![1, -1], Negacyclic.ofCoeffs ![0, 1]]
+    let s' : Fin 2 → Negacyclic (ZMod (2 ^ 16)) 2 := fun i => castPoly (s i)
+    let a : Fin 2 → Negacyclic (ZMod (2 ^ 32)) 2 :=
+      ![Negacyclic.ofCoeffs ![2, 1], Negacyclic.ofCoeffs ![1, 3]]
+    let a' : Fin 2 → Negacyclic (ZMod (2 ^ 16)) 2 :=
+      ![Negacyclic.ofCoeffs ![5, 7], Negacyclic.ofCoeffs ![3, 2]]
+    let u : Fin 2 → Negacyclic (ZMod 3) 2 :=
+      ![Negacyclic.ofCoeffs ![1, 2], Negacyclic.ofCoeffs ![2, 0]]
+    let e : Negacyclic ℤ 2 := Negacyclic.ofCoeffs ![1, -1]
+    let lct : MKCiphertext 2 2 (2 ^ 32) :=
+      ⟨a, ∑ i, a i * castPoly (s i) + castPoly ((BFV.delta (2 ^ 32) 3 : ℤ) •
+        BFV.plainLift mkBFVWitM0.msg + e)⟩
+    let A₁ : INDCPADAdversary (Option (MKBFVRefreshMsg mkBFVWitP))
+        (Option (ℕ × MKCiphertext 2 2 (2 ^ 32))) (MKBFVPublicKey 2 2 (2 ^ 32) 4 {0}) MKBFVOp
+        (Option (MKRefreshModQDecOut 2 2 (2 ^ 32) (Negacyclic (ZMod 3) 2) {0})) :=
+      fun _ => do
+        let _ ← ProbOracleComp.query (.enc (some mkBFVWitM0) (some mkBFVWitM0))
+        let _ ← ProbOracleComp.query (.dec 0)
+        return true
+    ¬ Nat.Prime (2 ^ 32) ∧
+    bfvRefreshNoiseBound 3 (2 ^ 16) 2 1 = 4 ∧ bfvRefreshNoiseBound 3 (2 ^ 16) 2 1 < 9 ∧
+    (let ct' := mkBfvRefreshCombine 3 lct a'
+        (fun i => mkBfvRefreshShare0 3 lct i (castPoly (s i)) (u i) e)
+        (fun i => bfvRefreshShare1 3 (a' i) (s' i) (u i) e)
+     bfvDecrypt 3 ct' (fun i => mkPartial 1 ct' i (s' i) e) = mkBFVWitM0.msg) ∧
+    2 * (1 : ℝ≥0) * (((2 : ℝ≥0) * (mkBFVWitP.maxErrBd + 2 ^ 32 % 3 : ℕ)) /
+      (2 * mkBFVWitP.smudgeBd + 1 : ℝ≥0)) < 1 ∧
+    indCPADAdvantage (mkBFVRefreshScheme mkBFVWitP {0} law law law) A₁ ≤
+      indCPADSimAdvantage (mkBFVRefreshScheme mkBFVWitP {0} law law law)
+        (mkBFVRefreshIdealDec mkBFVWitP {0}) A₁ +
+      2 * (1 : ℝ≥0) * (((2 : ℝ≥0) * (mkBFVWitP.maxErrBd + 2 ^ 32 % 3 : ℕ)) /
+        (2 * mkBFVWitP.smudgeBd + 1 : ℝ≥0)) ∧
+    indCPADAdvantage (mkBFVRefreshScheme mkBFVWitP Finset.univ law law law)
+      (mkBFVRefreshFullCoalitionDistinguisher mkBFVWitP Finset.univ rfl mkBFVWitM0 mkBFVWitM1) =
+        1 := by
+  intro law s s' a a' u e lct A₁
+  have hlaw : ∀ p ∈ law.support, ∀ l : Fin 2, |p.coeffs l| ≤ (1 : ℤ) :=
+    fun p hp => (mem_support_polyUniformPMF 2 1 p).mp hp
+  have he : ∀ l : Fin 2, |e.coeffs l| ≤ (1 : ℤ) := fun l => by fin_cases l <;> decide
+  have hq₁ : DecQueryBounded A₁ 1 := fun _ =>
+    (ProbOracleComp.isCostBounded_query decQueryCost
+      (INDCPADQuery.enc (some mkBFVWitM0) (some mkBFVWitM0))).bind fun _ =>
+      (ProbOracleComp.isCostBounded_query decQueryCost (INDCPADQuery.dec 0)).bind fun _ =>
+        OracleComp.IsCostBounded.pure true 0
+  have hnotp : ¬ Nat.Prime (2 ^ 32) := fun hp =>
+    absurd (hp.eq_one_or_self_of_dvd 2 (dvd_pow_self 2 (by decide))) (by decide)
+  have hdec := (mkBFVRefresh_noiseReset_decrypt_eq (Q := 2 ^ 16) (B₁ := 1) (B_sm := 1) mkBFVWitP s
+    s' a' mkBFVWitM0 lct e u (fun _ => e) (fun _ => e) (fun _ => e)
+    (fun _ => add_sub_cancel_left (∑ i, a i * castPoly (s i)) _)
+    (fun _ l => (he l).trans (by decide)) (fun _ _ l => (he l).trans (by decide))
+    (fun _ _ => he) (fun _ _ => he) (fun _ _ => by decide)).2
+  have hsec := indCPADAdvantage_mkBFVRefreshScheme_le mkBFVWitP {0} (fun _ _ => by decide)
+    law law law (fun _ => hlaw) (fun _ => hlaw) (fun _ => hlaw) (fun _ => hlaw) A₁ hq₁
+  exact ⟨hnotp, by decide, by decide, hdec, by norm_num [mkBFVWitP],
+    by simpa only [Nat.cast_one, Nat.cast_mul, Nat.cast_ofNat] using hsec,
+    indCPADAdvantage_mkBFVRefresh_fullCoalition_eq_one mkBFVWitP Finset.univ rfl law law law
+      hlaw mkBFVWitM0 mkBFVWitM1 (by decide)⟩
+
+-- Multi-key CKKS collective refresh (`n = 2`, composite `q = 2 ^ 24`, `C = {0}`):
+-- slot-error control, `1`-query `IND-CPA^D` bound `< 1`, and `C = univ` separation `= 1`.
+private example :
+    let law := polyUniformPMF 2 1
+    let s : Fin 2 → Negacyclic ℤ 2 := ![Negacyclic.ofCoeffs ![1, -1], Negacyclic.ofCoeffs ![0, 1]]
+    let a : Fin 2 → Negacyclic (ZMod (2 ^ 24)) 2 :=
+      ![Negacyclic.ofCoeffs ![2, 1], Negacyclic.ofCoeffs ![1, 3]]
+    let e : Negacyclic ℤ 2 := Negacyclic.ofCoeffs ![1, -1]
+    let lct : MKLeveledCt 2 2 0 mkCKKSWitP.moduli :=
+      ⟨⟨0, 10, 2⟩, ⟨a, ∑ i, a i * castPoly (s i) + castPoly (mkCKKSWitM0.poly + e)⟩⟩
+    let A₁ : INDCPADAdversary (Option (MKCKKSRefreshMsg mkCKKSWitP 100000))
+        (Option (MKLeveledCt 2 2 0 mkCKKSWitP.moduli))
+        (MKLeveledPublicKey 2 2 0 4 mkCKKSWitP.moduli {0}) MKCKKSOp
+        (Option (Σ ℓ : Fin 1,
+          MKRefreshModQDecOut 2 2 (mkCKKSWitP.moduli ℓ) (Negacyclic ℤ 2) {0})) := fun _ => do
+      let _ ← ProbOracleComp.query (.enc (some mkCKKSWitM0) (some mkCKKSWitM0))
+      let _ ← ProbOracleComp.query (.dec 0)
+      return true
+    ¬ Nat.Prime (2 ^ 24) ∧
+    (∃ v' : Negacyclic ℤ 2,
+      (mkRefreshCombine lct.ct
+        (![Negacyclic.ofCoeffs ![5, 7], Negacyclic.ofCoeffs ![3, 2]] :
+          Fin 2 → Negacyclic (ZMod (2 ^ 24)) 2)
+        (fun i => mkRefreshShare0 1 lct.ct i (castPoly (s i)) e e)
+        (fun i => refreshShare1 1 (![Negacyclic.ofCoeffs ![5, 7], Negacyclic.ofCoeffs ![3, 2]] i)
+          (castPoly (s i)) e e)).phase (fun i => castPoly (s i)) = castPoly v' ∧
+      (∀ p, |v'.coeffs p| ≤ refreshNoiseBound 1 2 12 100000 1) ∧
+      ‖CKKS.embedInt (pow_ne_zero 1 two_ne_zero) v' ⟨0, by decide⟩ -
+        CKKS.embedInt (pow_ne_zero 1 two_ne_zero) (mkCKKSWitM0.poly + e) ⟨0, by decide⟩‖ ≤
+        400004) ∧
+    2 * (1 : ℝ≥0) * (((2 ^ 1 : ℝ≥0) * mkCKKSWitP.maxErrBd) / (2 * 100000 + 1 : ℝ≥0)) < 1 ∧
+    indCPADAdvantage (mkCKKSRefreshScheme mkCKKSWitP 100000 {0} law law law) A₁ ≤
+      indCPADSimAdvantage (mkCKKSRefreshScheme mkCKKSWitP 100000 {0} law law law)
+        (mkCKKSRefreshIdealDec mkCKKSWitP 100000 {0}) A₁ +
+      2 * (1 : ℝ≥0) * (((2 ^ 1 : ℝ≥0) * mkCKKSWitP.maxErrBd) / (2 * 100000 + 1 : ℝ≥0)) ∧
+    indCPADAdvantage (mkCKKSRefreshScheme mkCKKSWitP 100000 Finset.univ law law law)
+      (mkCKKSRefreshFullCoalitionDistinguisher mkCKKSWitP Finset.univ rfl 0 5
+        mkCKKSWitM0 mkCKKSWitM1) = 1 := by
+  intro law s a e lct A₁
+  have hlaw : ∀ p ∈ law.support, ∀ l : Fin 2, |p.coeffs l| ≤ (1 : ℤ) :=
+    fun p hp => (mem_support_polyUniformPMF 2 1 p).mp hp
+  have he : ∀ l : Fin 2, |e.coeffs l| ≤ (1 : ℤ) := fun l => by fin_cases l <;> decide
+  have hq₁ : DecQueryBounded A₁ 1 := fun _ =>
+    (ProbOracleComp.isCostBounded_query decQueryCost
+      (INDCPADQuery.enc (some mkCKKSWitM0) (some mkCKKSWitM0))).bind fun _ =>
+      (ProbOracleComp.isCostBounded_query decQueryCost (INDCPADQuery.dec 0)).bind fun _ =>
+        OracleComp.IsCostBounded.pure true 0
+  obtain ⟨v', hph', hbd', hsl'⟩ := mkCKKSRefresh_slot_error_le (Q := 2 ^ 24) (B₁ := 1) mkCKKSWitP s
+    (fun i => castPoly (s i)) ![Negacyclic.ofCoeffs ![5, 7], Negacyclic.ofCoeffs ![3, 2]]
+    mkCKKSWitM0 lct (fun _ => rfl) e (fun _ => e) (fun _ => e) (fun _ => e) ⟨0, by decide⟩
+    (CKKS.embedInt (pow_ne_zero 1 two_ne_zero) (mkCKKSWitM0.poly + e) ⟨0, by decide⟩) 0
+    (fun _ => add_sub_cancel_left (∑ i, a i * castPoly (s i)) _)
+    (fun l => (he l).trans (by decide)) (fun _ _ l => (he l).trans (by decide))
+    (fun _ _ l => (he l).trans (by decide)) (fun _ _ => he) (by simp)
+  exact ⟨fun hp => absurd (hp.eq_one_or_self_of_dvd 2 (dvd_pow_self 2 (by decide))) (by decide),
+    ⟨v', hph', hbd', hsl'.trans_eq (by norm_num [mkCKKSWitP])⟩, by norm_num [mkCKKSWitP],
+    by simpa only [Nat.cast_one, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] using
+      indCPADAdvantage_mkCKKSRefreshScheme_le mkCKKSWitP {0} (fun _ => by decide) law law law
+        (fun _ => hlaw) (fun _ => hlaw) (fun _ => hlaw) (fun _ => hlaw) A₁ hq₁,
+    indCPADAdvantage_mkCKKSRefresh_fullCoalition_eq_one mkCKKSWitP Finset.univ rfl law law law
+      hlaw 0 5 mkCKKSWitM0 mkCKKSWitM1 (by decide) (by decide)⟩
+
+-- Boundary regimes (`d = 0`, `q = 1`, `n = 0`) and `t = 3` BFV admissibility rejection at `q = 1`.
+private example :
+    let P_q1 : MKBFVFloodParams 2 2 3 1 :=
+      ⟨by norm_num, by decide, 1, 1, by norm_num, 0, 0, 0, 0, 0, 0⟩
+    let P_d0 : MKBGVFloodParams 2 0 3 0 :=
+      ⟨fun _ => 2 ^ 30, by decide, fun _ => by norm_num, fun ℓ => ℓ.elim0, fun _ => by decide,
+        6, 5, fun _ => by norm_num, 0, 0, 0, 0, 0, 0⟩
+    let P_n0 : MKBFVFloodParams 0 2 3 (2 ^ 30) :=
+      ⟨by norm_num, by decide, 6, 5, by norm_num, 0, 0, 1, 0, 1, 0⟩
+    let gm0 : MKBGVRefreshMsg P_d0 0 := ⟨⟨0, 0⟩, 0, by decide⟩
+    let bm0 : MKBFVRefreshMsg P_n0 := ⟨1, Negacyclic.ofCoeffs ![0, 0], by decide⟩
+    let bm1 : MKBFVRefreshMsg P_n0 := ⟨1, Negacyclic.ofCoeffs ![1, 0], by decide⟩
+    let law0 := polyUniformPMF 0 1
+    let law2 := polyUniformPMF 2 1
+    mkBFVRefreshAdmissible P_q1 0 = false ∧
+    (∀ (s : Fin 2 → Negacyclic ℤ 0) (s' a' : Fin 2 → Negacyclic (ZMod (2 ^ 30)) 0)
+        (lct : MKBGVLeveledCt 2 0 0 P_d0.moduli) (u e₀ e₁ e_sm : Fin 2 → Negacyclic ℤ 0),
+      let ct' := mkRefreshCombine lct.ct a'
+        (fun i => mkRefreshShare0 3 lct.ct i (castPoly (s i)) (u i) (e₀ i))
+        (fun i => refreshShare1 3 (a' i) (s' i) (u i) (e₁ i))
+      bgvDecrypt 3 ct' (fun i => mkPartial 3 ct' i (s' i) (e_sm i)) = gm0.msg) ∧
+    (∀ (A : INDCPADAdversary (Option (MKBFVRefreshMsg P_q1))
+          (Option (ℕ × MKCiphertext 2 2 1)) (MKBFVPublicKey 2 2 1 1 {0}) MKBFVOp
+          (Option (MKRefreshModQDecOut 2 2 1 (Negacyclic (ZMod 3) 2) {0}))),
+      DecQueryBounded A 0 →
+      indCPADAdvantage (mkBFVRefreshScheme P_q1 {0} law2 law2 law2) A ≤
+        indCPADSimAdvantage (mkBFVRefreshScheme P_q1 {0} law2 law2 law2)
+          (mkBFVRefreshIdealDec P_q1 {0}) A) ∧
+    indCPADAdvantage (mkBFVRefreshScheme P_n0 Finset.univ law2 law2 law2)
+      (mkBFVRefreshFullCoalitionDistinguisher P_n0 Finset.univ rfl bm0 bm1) = 1 ∧
+    (∀ (A : INDCPADAdversary (Option (MKBGVRefreshMsg P_d0 0))
+          (Option (MKBGVLeveledCt 2 0 0 P_d0.moduli))
+          (MKLeveledPublicKey 2 0 0 5 P_d0.moduli {0}) MKBGVOp
+          (Option (Σ ℓ : Fin 1, MKRefreshModQDecOut 2 0 (P_d0.moduli ℓ) (Negacyclic ℤ 0) {0}))),
+      DecQueryBounded A 1 →
+      indCPADAdvantage (mkBGVRefreshScheme P_d0 0 {0} law0 law0 law0) A ≤
+        indCPADSimAdvantage (mkBGVRefreshScheme P_d0 0 {0} law0 law0 law0)
+          (mkBGVRefreshIdealDec P_d0 0 {0}) A) := by
+  intro P_q1 P_d0 P_n0 gm0 bm0 bm1 law0 law2
+  have hlaw2 : ∀ p ∈ law2.support, ∀ l : Fin 2, |p.coeffs l| ≤ (1 : ℤ) :=
+    fun p hp => (mem_support_polyUniformPMF 2 1 p).mp hp
+  refine ⟨by decide, fun s s' a' lct u e₀ e₁ e_sm =>
+    (mkBGVRefresh_phase_and_noise_le (Q := 2 ^ 30) (B₁ := 0) (B_sm := 0) P_d0 s s' a' gm0 lct
+      (fun h _ => absurd rfl h) 0 u e₀ e₁ e_sm (fun _ => Negacyclic.ext (funext fun l => l.elim0))
+      (fun l => l.elim0) (fun _ _ l => l.elim0) (fun _ l => l.elim0) (fun _ l => l.elim0)
+      (fun _ _ l => l.elim0) (fun h _ => absurd rfl h)).2.2,
+    fun A hA => (by
+      simpa only [Nat.cast_zero, zero_mul, mul_zero, add_zero] using
+        indCPADAdvantage_mkBFVRefreshScheme_le P_q1 {0} (fun _ h => absurd rfl h) law2 law2 law2
+          (fun h => absurd rfl h) (fun h => absurd rfl h) (fun h => absurd rfl h)
+          (fun h => absurd rfl h) A hA),
+    indCPADAdvantage_mkBFVRefresh_fullCoalition_eq_one P_n0 Finset.univ rfl law2 law2 law2
+      hlaw2 bm0 bm1 (by decide),
+    fun A hA => (by
+      simpa only [Nat.cast_zero, zero_mul, zero_div, mul_zero, add_zero] using
+        (indCPADAdvantage_mkBGVRefreshScheme_le P_d0 {0} (fun h _ => absurd rfl h) law0 law0 law0
+          (fun _ _ _ l => l.elim0) (fun _ _ _ l => l.elim0) (fun _ _ _ l => l.elim0)
+          (fun _ _ _ l => l.elim0) A hA).1)⟩
+
+-- Trivial-modulus (`moduli = 1`, `C = Finset.univ`, `0`-bounds) and `t = 1` / `Q = 1` guards.
+private example :
+    let P_bgv1 : MKBGVFloodParams 1 2 1 0 :=
+      ⟨fun _ => 1, by decide, fun _ => by norm_num, fun ℓ => ℓ.elim0, fun _ => by decide,
+        1, 1, by norm_num, 0, 0, 0, 0, 0, 0⟩
+    let P_ckks1 : MKCKKSFloodParams 1 1 0 :=
+      ⟨fun _ => 1, fun _ => by norm_num, 1, 1, by norm_num, 0, 0, 0, 0, 0, 0, 0⟩
+    let P_bfv1 : MKBFVFloodParams 1 2 1 1 :=
+      ⟨by norm_num, by decide, 1, 1, by norm_num, 0, 0, 0, 0, 0, 0⟩
+    let P_bfv_t1 : MKBFVFloodParams 1 2 1 (2 ^ 30) :=
+      ⟨by norm_num, by decide, 2, 30, by norm_num, 0, 0, 0, 0, 0, 0⟩
+    let law := polyUniformPMF 2 1
+    let mt1 : MKBFVRefreshMsg P_bfv_t1 := ⟨0, 0, by decide⟩
+    (∀ A, DecQueryBounded A 1 →
+      indCPADAdvantage (mkBGVRefreshScheme P_bgv1 0 Finset.univ law law law) A ≤
+        indCPADSimAdvantage (mkBGVRefreshScheme P_bgv1 0 Finset.univ law law law)
+          (mkBGVRefreshIdealDec P_bgv1 0 Finset.univ) A) ∧
+    (∀ A, DecQueryBounded A 1 →
+      indCPADAdvantage (mkCKKSRefreshScheme P_ckks1 0 Finset.univ law law law) A ≤
+        indCPADSimAdvantage (mkCKKSRefreshScheme P_ckks1 0 Finset.univ law law law)
+          (mkCKKSRefreshIdealDec P_ckks1 0 Finset.univ) A) ∧
+    (∀ A, DecQueryBounded A 1 →
+      indCPADAdvantage (mkBFVRefreshScheme P_bfv1 Finset.univ law law law) A ≤
+        indCPADSimAdvantage (mkBFVRefreshScheme P_bfv1 Finset.univ law law law)
+          (mkBFVRefreshIdealDec P_bfv1 Finset.univ) A) ∧
+    (∀ (s : Fin 1 → Negacyclic ℤ 2) (s' a' : Fin 1 → Negacyclic (ZMod (2 ^ 30)) 2)
+        (lct : MKCiphertext 1 2 (2 ^ 30)) (u : Fin 1 → Negacyclic (ZMod 1) 2)
+        (e₀ e₁ e_sm : Fin 1 → Negacyclic ℤ 2),
+      (∀ i p, |(e₁ i).coeffs p| ≤ (0 : ℤ)) →
+      let ct' := mkBfvRefreshCombine 1 lct a'
+        (fun i => mkBfvRefreshShare0 1 lct i (castPoly (s i)) (u i) (e₀ i))
+        (fun i => bfvRefreshShare1 1 (a' i) (s' i) (u i) (e₁ i))
+      (∃ e' : Negacyclic ℤ 2,
+        ct'.phase s' = castPoly ((BFV.delta (2 ^ 30) 1 : ℤ) • BFV.plainLift mt1.msg + e') ∧
+        ∀ p, |e'.coeffs p| ≤ bfvRefreshNoiseBound 1 (2 ^ 30) 1 0) ∧
+      bfvDecrypt 1 ct' (fun i => mkPartial 1 ct' i (s' i) (e_sm i)) = mt1.msg) := by
+  intro P_bgv1 P_ckks1 P_bfv1 P_bfv_t1 law mt1
+  refine ⟨fun A hA => by
+      simpa only [P_bgv1, Nat.cast_zero, zero_mul, mul_zero, zero_div, add_zero] using
+        (indCPADAdvantage_mkBGVRefreshScheme_le P_bgv1 Finset.univ
+          (fun _ ⟨_, hℓ⟩ => absurd rfl hℓ) law law law
+          (fun ⟨_, hℓ⟩ => absurd rfl hℓ) (fun ⟨_, hℓ⟩ => absurd rfl hℓ)
+          (fun ⟨_, hℓ⟩ => absurd rfl hℓ) (fun ⟨_, hℓ⟩ => absurd rfl hℓ) A hA).1,
+    fun A hA => by
+      simpa only [P_ckks1, Nat.cast_zero, zero_mul, mul_zero, zero_div, add_zero] using
+        indCPADAdvantage_mkCKKSRefreshScheme_le P_ckks1 Finset.univ
+          (fun ⟨_, hℓ⟩ => absurd rfl hℓ) law law law
+          (fun ⟨_, hℓ⟩ => absurd rfl hℓ) (fun ⟨_, hℓ⟩ => absurd rfl hℓ)
+          (fun ⟨_, hℓ⟩ => absurd rfl hℓ) (fun ⟨_, hℓ⟩ => absurd rfl hℓ) A hA,
+    fun A hA => by
+      simpa only [P_bfv1, Nat.mod_self, Nat.cast_zero, zero_mul, mul_zero, zero_div,
+        add_zero] using
+        indCPADAdvantage_mkBFVRefreshScheme_le P_bfv1 Finset.univ (fun _ h => absurd rfl h)
+          law law law (fun h => absurd rfl h) (fun h => absurd rfl h)
+          (fun h => absurd rfl h) (fun h => absurd rfl h) A hA,
+    fun s s' a' lct u e₀ e₁ e_sm he₁ =>
+      mkBFVRefresh_noiseReset_decrypt_eq (Q := 2 ^ 30) (B₁ := 0) (B_sm := 0) P_bfv_t1 s s' a' mt1
+        lct 0 u e₀ e₁ e_sm (fun h => absurd rfl h) (fun h => absurd rfl h)
+        (fun h => absurd rfl h) (fun _ => he₁) (fun h => absurd rfl h) (fun _ h => absurd rfl h)⟩
+
+end MultiKeyBootstrapIndCPADTests
 
 end CslibFrontierTests.Crypto.BFV

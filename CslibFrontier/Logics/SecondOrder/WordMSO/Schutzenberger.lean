@@ -721,16 +721,11 @@ private theorem pow_eq_pow_succ_of_card_le {M : Type} [Monoid M] [Finite M]
       omega)
   wlog hlt : i < j generalizing i j
   · exact this j i hij.symm heq.symm (lt_of_le_of_ne (not_lt.1 hlt) hij.symm)
-  have hper (p : ℕ) : m ^ ((i : ℕ) + p * ((j : ℕ) - i)) = m ^ (i : ℕ) := by
-    induction p with
-    | zero => rw [zero_mul, add_zero]
-    | succ p ih =>
-      rw [show (i : ℕ) + (p + 1) * ((j : ℕ) - i) = (j : ℕ) + p * ((j : ℕ) - i) by
-        rw [Nat.succ_mul]
-        omega, pow_add, ← heq, ← pow_add, ih]
+  rw [← Nat.add_sub_of_le (show (i : ℕ) ≤ j from hlt.le)] at heq
   obtain ⟨t, ht⟩ := hM m
+  have hper := pow_add_mul_eq_of_pow_add_eq heq le_rfl t
   have hit : m ^ (i : ℕ) = m ^ t :=
-    (hper t).symm.trans (pow_eq_of_pow_succ_eq ht _
+    hper.symm.trans (pow_eq_of_pow_succ_eq ht _
       (Nat.le_add_left_of_le (Nat.le_mul_of_pos_right t (Nat.sub_pos_of_lt hlt))))
   have hi : m ^ ((i : ℕ) + 1) = m ^ (i : ℕ) := by rw [pow_succ', hit, ← pow_succ', ht]
   have his : (i : ℕ) ≤ s := Nat.lt_succ_iff.1 i.isLt

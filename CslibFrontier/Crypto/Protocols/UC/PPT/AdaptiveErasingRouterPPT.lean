@@ -33,6 +33,8 @@ relay so `absorbAdaptiveMachine_isPPT`, `AdaptiveProtocol.IsPPT.adaptiveRouter`,
   `Computational.adaptiveAdversaryCap_of_requestCost`,
   `Computational.adaptiveParentCap_of_requestCost`,
   `Computational.adaptiveProtocolCap_of_requestCost`.
+* `Computational.isPPT_run_adaptiveRouter_of_erasingRouter_requestCost`: closed `IsPPT encBool`
+  execution law for `adaptiveRouter` under a request-cost bound.
 
 ## References
 
@@ -611,6 +613,20 @@ theorem adaptiveProtocolCap_of_requestCost (mode : CorruptionMode) (dV : Decoder
     AdaptiveProtocolCap mode party net dV P A Z :=
   let ⟨_, hM, _, hiff⟩ := exists_ppt_sim_router mode hAinit dV hparty hP
   (hiff _).mpr (hM.replyCapOn_of_cost ∅ _ hZ)
+
+/-- Running `adaptiveRouter mode P` for an `IsErasingRouterPPT` protocol `P` against a strict-PPT
+environment with polynomial request cost is strict PPT in `(1^κ, z)`, with no `P.IsPPT`. -/
+theorem isPPT_run_adaptiveRouter_of_erasingRouter_requestCost (mode : CorruptionMode)
+    (dV : Decoder encV) (hC₀ : ComputableInPolyTime C₀ encUnary (encFinite (Finset (Fin n))))
+    (hparty : ComputableInPolyTime (fun w => (party.queryDecoder.decode w).1)
+      encBits (encFinite (Fin n))) (hP : P.IsErasingRouterPPT party net encV)
+    {Z' : AdaptiveEnvironment n In Out (AdaptiveNetQ n In NetQ) (AdaptiveNetR Out NetR Viewρ)}
+    (hZ : Z'.IsPPT party (party.adaptiveNet net dV))
+    (hrc : AdaptiveHasPolyRequestCost party (party.adaptiveNet net dV) Z') :
+    IsPPT encBool (fun κ z => (adaptiveRouter mode P κ (C₀ κ)).run (Z' κ z)) :=
+  let ⟨_, hM, hlink, _⟩ := exists_ppt_sim_router mode hC₀ dV hparty hP
+  (Machine.isPPT_run_of_reachable hZ hM ∅ (hM.replyCapOn_of_cost ∅ Z' hrc)).congr fun κ z => by
+    rw [Machine.run, Machine.run, hlink]
 
 end Computational
 end ErasingRouterAPI

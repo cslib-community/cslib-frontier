@@ -11,6 +11,8 @@ public import CslibFrontierTests.Crypto.FRI
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.RingTheory.RootsOfUnity.Principal
 import Mathlib.Tactic.NormNum
+meta import CslibFrontier.Crypto.Protocols.FRI.BatchProtocol
+meta import CslibFrontierTests.Crypto.FRI
 
 /-!
 # Concrete Nonvacuous Tests for Smooth `2^{sᵢ}`-to-1 FRI & Batched FRI Protocol
@@ -45,6 +47,11 @@ coset (`d = 5`, `ω = 15` primitive `32`-nd root of unity since `15 ^ 16 ≡ -1 
    shared code-parameterized language / ceiling / floor threshold bridges
    (`mem_friBatchProximityLang_zero_iff`, `friBatchCorrAgreeLang_eq_proximityLang`,
    `friBatchCeilThreshold_bounds`, `friBatchFloorThreshold_bounds`).
+5. **Compiled `@[csimp]` runtime regressions (`#guard`):**
+   Exercises array-materialized `foldFiber`, `foldWord`, `foldArray`, `friSmoothHonestWord`, and
+   `friSmoothIOP` on `params257Fold4x4`, `params257Fold8x2`, edge cases (`g = 0`, `ω = 0`, `a = 0`,
+   `N = 0`, and `char F ∣ a`), and `256`-point multi-round smooth FRI schedules (`d = 8`, `ω = 3`
+   in `ZMod 257`, `![2, 2, 2, 1]`, `![2, 2, 2, 2]`, and 7-round binary `FRISmoothParams.binary`).
 -/
 
 namespace CslibFrontierTests.Crypto.FRISmooth
@@ -742,5 +749,215 @@ example :
       (B : ℝ) / (2 ^ 5 : ℝ) ≤ (3 / 4 : ℝ) ∧ (e : ℝ) / (2 ^ 5 : ℝ) < 1 - (3 / 4 : ℝ) :=
   friBatchFloorThreshold_bounds params257Fold4x4.initialCode 2 badBatchStmt32
     (by norm_num) (by norm_num)
+
+/-! ### Part 5: Compiled `@[csimp]` Materialization, Edge-Case & Multi-Round Scaling Regressions -/
+
+-- Client checks exercising all `@[csimp]` theorems and array-backed helpers.
+example : @foldFiber = @foldFiberImpl := foldFiber_eq_foldFiberImpl
+example : @foldWord = @foldWordImpl := foldWord_eq_foldWordImpl
+example : @friSmoothHonestWord = @friSmoothHonestWordImpl :=
+  friSmoothHonestWord_eq_friSmoothHonestWordImpl
+
+/-- `3` is a primitive `256`-th (`2 ^ 8`-th) root of unity in `ZMod 257` (`3 ^ 128 = -1`). -/
+private theorem isPrimitiveRoot_three_256 : IsPrimitiveRoot (3 : ZMod 257) (2 ^ 8) := by
+  refine IsPrimitiveRoot.mk (by decide : (3 : ZMod 257) ^ 2 ^ 8 = 1) fun l hl => ?_
+  have hdvd : orderOf (3 : ZMod 257) ∣ 2 ^ 8 :=
+    orderOf_dvd_of_pow_eq_one (by decide : (3 : ZMod 257) ^ 2 ^ 8 = 1)
+  obtain ⟨k, hk_le, hk_eq⟩ := (Nat.dvd_prime_pow Nat.prime_two).mp hdvd
+  have hk8 : k = 8 := by
+    by_contra hne
+    have hdiv : 2 ^ k ∣ 2 ^ 7 := Nat.pow_dvd_pow 2 (by omega)
+    have h128 : (3 : ZMod 257) ^ 2 ^ 7 = 1 :=
+      orderOf_dvd_iff_pow_eq_one.mp (hk_eq ▸ hdiv)
+    exact absurd h128 (by decide)
+  exact (hk_eq.trans (by rw [hk8])) ▸ orderOf_dvd_of_pow_eq_one hl
+
+/-- 4-round smooth FRI parameters on the `256`-point coset `⟨3⟩ ⊆ (ZMod 257)ˣ`:
+`stepLog = ![2, 2, 2, 1]` (`256 -> 64 -> 16 -> 4 -> 2`, `kFinal = 1`, `q = 6`). -/
+private def params257Scale4 : FRISmoothParams (ZMod 257) where
+  d := 8
+  m := 4
+  stepLog := ![2, 2, 2, 1]
+  kFinal := 1
+  q := 6
+  g := 1
+  ω := 3
+  hstepPos := fun i => by fin_cases i <;> decide
+  htotal := by decide
+  hkPos := by decide
+  hkLe := by decide
+  hg := one_ne_zero
+  h2 := by decide
+  hω := isPrimitiveRoot_three_256
+
+/-- 4-round pure 4-to-1 smooth FRI parameters on the `256`-point coset:
+`stepLog = ![2, 2, 2, 2]` (`256 -> 64 -> 16 -> 4 -> 1`, `kFinal = 1`, `q = 4`). -/
+private def params257Scale4x4 : FRISmoothParams (ZMod 257) where
+  d := 8
+  m := 4
+  stepLog := ![2, 2, 2, 2]
+  kFinal := 1
+  q := 4
+  g := 1
+  ω := 3
+  hstepPos := fun i => by fin_cases i <;> decide
+  htotal := by decide
+  hkPos := by decide
+  hkLe := by decide
+  hg := one_ne_zero
+  h2 := by decide
+  hω := isPrimitiveRoot_three_256
+
+/-- 7-round binary 2-to-1 FRI parameters on the `256`-point coset (`256 -> ... -> 2`). -/
+private def params257ScaleBin : FRISmoothParams (ZMod 257) :=
+  FRISmoothParams.binary (d := 8) (m := 7) (kFinal := 1) (q := 6) (g := 1) (ω := 3)
+    (hm := by decide) (hkPos := by decide) (hkLe := by decide)
+    (hg := one_ne_zero) (h2 := by decide) (hω := isPrimitiveRoot_three_256)
+
+/-- Honest degree-`< 128` codeword on the `256`-point coset `⟨3⟩ ⊆ (ZMod 257)ˣ`. -/
+private def honestWord256 : OracleTable 8 (ZMod 257) :=
+  fun idx =>
+    let x := cosetEval (1 : ZMod 257) 3 8 0 idx
+    3 + 5 * x + 11 * x ^ 17 + 7 * x ^ 63 + 2 * x ^ 127
+
+/-- Far non-codeword evaluating `X ^ 128` on the `256`-point coset (alternating `1, -1, ...`). -/
+private def farWord256 : OracleTable 8 (ZMod 257) :=
+  fun idx => (cosetEval (1 : ZMod 257) 3 8 0 idx) ^ 128
+
+/-- Concrete challenge vector for the 5 IOP rounds of `params257Scale4`. -/
+private def sampleChals256 : Fin 5 → FRIChal (ZMod 257) 8 6 :=
+  fun r =>
+    ⟨((r.val * 17 + 11) : ZMod 257),
+      fun a => ⟨(a.val * 37 + 1) % 256, Nat.mod_lt _ (by omega)⟩⟩
+
+/-- Concrete challenge vector for the 8 IOP rounds of `params257ScaleBin`. -/
+private def sampleChals256Bin : Fin 8 → FRIChal (ZMod 257) 8 6 :=
+  fun r =>
+    ⟨((r.val * 13 + 7) : ZMod 257),
+      fun a => ⟨(a.val * 29 + 1) % 256, Nat.mod_lt _ (by omega)⟩⟩
+
+-- (a1) Exact agreement on existing `params257Fold4x4` and `params257Fold8x2` fixtures against
+-- the unoptimized `foldFiberComp` spec sum, `fold2Fiber`, `friSmoothHonestWordArray`, `iopVerify`,
+-- and deterministic `bcsVerify`/`bcsProve`.
+set_option linter.hashCommand false in
+#guard
+  let specFoldFiber {a N : ℕ} (g ω : ZMod 257) (ys : Fin a → ZMod 257) (j : Fin N)
+      (z : ZMod 257) : ZMod 257 :=
+    ∑ r : Fin a, z ^ r.val * foldFiberComp g ω ys r j
+  let w4_1 := friSmoothHonestWord params257Fold4x4 honestWord32 1 (by decide) (fun _ => 11)
+  let w4_2 := friSmoothHonestWord params257Fold4x4 honestWord32 2 le_rfl ![11, 19]
+  let a4_2 := friSmoothHonestWordArray params257Fold4x4 honestWord32 2 le_rfl ![11, 19]
+  let w8_1 := friSmoothHonestWord params257Fold8x2 honestWord32 1 (by decide) (fun _ => 11)
+  let w8_2 := friSmoothHonestWord params257Fold8x2 honestWord32 2 le_rfl ![11, 19]
+  let ok4_1 := (List.finRange 8).all fun j =>
+    w4_1 j == specFoldFiber (a := 4) (N := 8) 1 15
+      (fun t : Fin 4 => honestWord32 ⟨j.val + t.val * 8, by omega⟩) j 11
+  let ok4_2 := (List.finRange 2).all fun j =>
+    w4_2 j == a4_2.val[j.val]'(by rw [a4_2.property]; exact j.isLt) &&
+    w4_2 j == specFoldFiber (a := 4) (N := 2) (1 ^ 4) (15 ^ 4)
+      (fun t : Fin 4 => w4_1 ⟨j.val + t.val * 2, by change j.val + t.val * 2 < 8; omega⟩) j 19
+  let ok8_1 := (List.finRange 4).all fun j =>
+    w8_1 j == specFoldFiber (a := 8) (N := 4) 1 15
+      (fun t : Fin 8 => honestWord32 ⟨j.val + t.val * 4, by omega⟩) j 11
+  let ok8_2 := (List.finRange 2).all fun j =>
+    w8_2 j == fold2Fiber
+      (w8_1 ⟨j.val, by change j.val < 4; omega⟩)
+      (w8_1 ⟨j.val + 2, by change j.val + 2 < 4; omega⟩)
+      (cosetPoint (1 ^ 8) (15 ^ 8) 4 ⟨j.val, by omega⟩) 19
+  let v4Honest := iopVerify (friSmoothIOP params257Fold4x4) honestWord32 sampleChals32
+    (iopProverOracles (friSmoothIOP params257Fold4x4) honestWord32 () sampleChals32)
+  let v4Far := iopVerify (friSmoothIOP params257Fold4x4) farWord32 sampleChals32
+    (iopProverOracles (friSmoothIOP params257Fold4x4) farWord32 () sampleChals32)
+  let v8Honest := iopVerify (friSmoothIOP params257Fold8x2) honestWord32 sampleChals32
+    (iopProverOracles (friSmoothIOP params257Fold8x2) honestWord32 () sampleChals32)
+  let v8Far := iopVerify (friSmoothIOP params257Fold8x2) farWord32 sampleChals32
+    (iopProverOracles (friSmoothIOP params257Fold8x2) farWord32 () sampleChals32)
+  let bcs4 := bcsVerify (friSmoothIOP params257Fold4x4) (fun _ => idHash) [] (encZMod (p := 257))
+    constSmoothFS honestWord32
+    (bcsProve (friSmoothIOP params257Fold4x4) (fun _ => idHash) [] (encZMod (p := 257))
+      constSmoothFS honestWord32 ())
+  ok4_1 && ok4_2 && ok8_1 && ok8_2 && v4Honest && !v4Far && v8Honest && !v8Far && bcs4
+
+-- (a2) Unconditional edge cases (`g = 0`, `ω = 0`, `a = 0`, `N = 0`, and `char F ∣ a`) comparing
+-- compiled `foldFiber` / `foldWord` / `foldArray` against the unoptimized `foldFiberComp` spec.
+set_option linter.hashCommand false in
+#guard
+  let specFoldFiber {F : Type} [Field F] {a N : ℕ} (g ω : F) (ys : Fin a → F) (j : Fin N)
+      (z : F) : F :=
+    ∑ r : Fin a, z ^ r.val * foldFiberComp g ω ys r j
+  let ys4 : Fin 4 → ZMod 257 := ![5, 11, 17, 23]
+  let f8 : Fin (4 * 2) → ZMod 257 := fun i => ((3 * i.val + 5) : ZMod 257)
+  -- `g = 0`: only the `r = 0` term survives (`4⁻¹ * (5 + 11 + 17 + 23) = 14`).
+  let okG0Fiber := (List.finRange 2).all fun j =>
+    foldFiber (0 : ZMod 257) 15 ys4 j 7 == (14 : ZMod 257) &&
+    foldFiberImpl (0 : ZMod 257) 15 ys4 j 7 == specFoldFiber (0 : ZMod 257) 15 ys4 j 7
+  let wG0 := foldWord (0 : ZMod 257) 15 f8 7
+  let okG0Word := (List.finRange 2).all fun j =>
+    wG0 j == specFoldFiber (0 : ZMod 257) 15 (fun t => f8 (fiberIdx j t)) j 7
+  -- `ω = 0`: `j = 0` has `g * 0^0 = 3` (nonzero) while `j = 1` has `g * 0^1 = 0`.
+  let okW0Fiber := (List.finRange 2).all fun j =>
+    foldFiber (3 : ZMod 257) 0 ys4 j 7 == specFoldFiber (3 : ZMod 257) 0 ys4 j 7
+  let wW0 := foldWord (3 : ZMod 257) 0 f8 7
+  let okW0Word := (List.finRange 2).all fun j =>
+    wW0 j == specFoldFiber (3 : ZMod 257) 0 (fun t => f8 (fiberIdx j t)) j 7
+  -- `a = 0` and `N = 0` empty-dimension edge cases.
+  let okA0 := foldFiber (1 : ZMod 257) 15 (a := 0) (N := 4) Fin.elim0 ⟨2, by decide⟩ 7 == 0 &&
+    List.ofFn (foldWord (1 : ZMod 257) 15 (a := 0) (N := 4) Fin.elim0 7) == [0, 0, 0, 0]
+  let okN0 := List.ofFn (foldWord (1 : ZMod 257) 15 (a := 4) (N := 0) Fin.elim0 7) == [] &&
+    (foldArray (1 : ZMod 257) 15 4 0 #[] rfl 7).val.size == 0
+  -- Characteristic dividing arity (`a = 2` in `ZMod 2`).
+  let okChar :=
+    foldFiber (1 : ZMod 2) 1 (a := 2) (N := 2) ![1, 1] ⟨0, by decide⟩ 1 == 0 &&
+    List.ofFn (foldWord (1 : ZMod 2) 1 (a := 2) (N := 2) (fun _ => 1) 1) == [0, 0]
+  okG0Fiber && okG0Word && okW0Fiber && okW0Word && okA0 && okN0 && okChar
+
+-- (b1) Multi-round scaling test on the `256`-point coset (`d = 8`, `ω = 3`, `![2, 2, 2, 1]` and
+-- `![2, 2, 2, 2]`): evaluates `friSmoothHonestWord` across all rounds and verifies `iopVerify`.
+set_option linter.hashCommand false in
+#guard
+  let zs4 : Fin 4 → ZMod 257 := ![11, 19, 23, 29]
+  let w0 := friSmoothHonestWord params257Scale4 honestWord256 0 (by decide) Fin.elim0
+  let w1 := friSmoothHonestWord params257Scale4 honestWord256 1 (by decide) ![11]
+  let w2 := friSmoothHonestWord params257Scale4 honestWord256 2 (by decide) ![11, 19]
+  let w3 := friSmoothHonestWord params257Scale4 honestWord256 3 (by decide) ![11, 19, 23]
+  let w4 := friSmoothHonestWord params257Scale4 honestWord256 4 le_rfl zs4
+  let okStep1 := (List.finRange 64).all fun j =>
+    w1 j == foldFiber (a := 4) (N := 64) (1 : ZMod 257) 3
+      (fun t : Fin 4 => w0 ⟨j.val + t.val * 64, by change j.val + t.val * 64 < 256; omega⟩) j 11
+  let okStep2 := (List.finRange 16).all fun j =>
+    w2 j == foldFiber (a := 4) (N := 16) (1 : ZMod 257) (3 ^ 4)
+      (fun t : Fin 4 => w1 ⟨j.val + t.val * 16, by change j.val + t.val * 16 < 64; omega⟩) j 19
+  let okStep3 := (List.finRange 4).all fun j =>
+    w3 j == foldFiber (a := 4) (N := 4) (1 : ZMod 257) (3 ^ 16)
+      (fun t : Fin 4 => w2 ⟨j.val + t.val * 4, by change j.val + t.val * 4 < 16; omega⟩) j 23
+  let okStep4 := (List.finRange 2).all fun j =>
+    w4 j == foldFiber (a := 2) (N := 2) (1 : ZMod 257) (3 ^ 64)
+      (fun t : Fin 2 => w3 ⟨j.val + t.val * 2, by change j.val + t.val * 2 < 4; omega⟩) j 29
+  -- Round-4 `![2, 2, 2, 2]` word (would take `16 ^ 4 = 65,536` leaf evals per lookup unmemoized).
+  let w4x4 := friSmoothHonestWord params257Scale4x4 honestWord256 4 le_rfl zs4
+  let w4x4Direct := foldFiber (a := 4) (N := 1) (1 : ZMod 257) (3 ^ 64)
+    (fun t : Fin 4 => w3 ⟨t.val, by change t.val < 4; omega⟩) ⟨0, by decide⟩ 29
+  let ok4x4 := w4x4 ⟨0, by decide⟩ == w4x4Direct
+  -- End-to-end `iopVerify` acceptance on `honestWord256` and rejection on `farWord256`.
+  let vHonest := iopVerify (friSmoothIOP params257Scale4) honestWord256 sampleChals256
+    (iopProverOracles (friSmoothIOP params257Scale4) honestWord256 () sampleChals256)
+  let vFar := iopVerify (friSmoothIOP params257Scale4) farWord256 sampleChals256
+    (iopProverOracles (friSmoothIOP params257Scale4) farWord256 () sampleChals256)
+  okStep1 && okStep2 && okStep3 && okStep4 && ok4x4 && vHonest && !vFar
+
+-- (b2) 7-round binary 2-to-1 scaling test on the `256`-point coset (`256 -> ... -> 2`):
+-- unmemoized recursion would expand `4 ^ 7 = 16,384` closures per final-round lookup.
+set_option linter.hashCommand false in
+#guard
+  let zs7 : Fin 7 → ZMod 257 := fun i => ((i.val * 13 + 7) : ZMod 257)
+  let w7 := friSmoothHonestWord params257ScaleBin honestWord256 7 le_rfl zs7
+  let arr7 := friSmoothHonestWordArray params257ScaleBin honestWord256 7 le_rfl zs7
+  let okArr := (List.finRange 2).all fun j =>
+    w7 j == arr7.val[j.val]'(by rw [arr7.property]; exact j.isLt)
+  let vHonest := iopVerify (friSmoothIOP params257ScaleBin) honestWord256 sampleChals256Bin
+    (iopProverOracles (friSmoothIOP params257ScaleBin) honestWord256 () sampleChals256Bin)
+  let vFar := iopVerify (friSmoothIOP params257ScaleBin) farWord256 sampleChals256Bin
+    (iopProverOracles (friSmoothIOP params257ScaleBin) farWord256 () sampleChals256Bin)
+  okArr && vHonest && !vFar
 
 end CslibFrontierTests.Crypto.FRISmooth

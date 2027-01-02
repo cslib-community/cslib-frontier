@@ -22,6 +22,9 @@ cylinder intersections are exactly the view cylinders (`ViewProtocol.IsViewCylin
 the NOF observation map (`NOF.isCylinderIntersection_iff_isViewCylinder`,
 `NOF.isCylinderIntersection_iff`).
 
+Equivalently, cylinder intersections are the sets that contain the centers of all strict stars
+whose arms they contain (`NOF.isStarClosed_iff_isViewCylinder`).
+
 Accordingly, `NOF.cylinderIntersection` and `NOF.discrepancy`
 [Jukna, Section 5.5, p. 143][Jukna2012] are reducible abbreviations for
 `ViewProtocol.viewCylinder NOF.view` and `ViewProtocol.discrepancy NOF.view`, so the
@@ -33,6 +36,7 @@ directly without wrapper re-exports.
 
 * `Cslib.Communication.NOF.IsCylinder`, `Cslib.Communication.NOF.IsCylinderIntersection`:
   cylinders and cylinder intersections.
+* `Cslib.Communication.NOF.IsStarClosed`: closure under taking the centers of strict stars.
 * `Cslib.Communication.NOF.cylinderIntersection`: reducible shorthand for
   `ViewProtocol.viewCylinder NOF.view`.
 * `Cslib.Communication.NOF.discrepancy`: reducible shorthand for
@@ -43,6 +47,8 @@ directly without wrapper re-exports.
 * `Cslib.Communication.NOF.isCylinderIntersection_iff_isViewCylinder`,
   `Cslib.Communication.NOF.isCylinderIntersection_iff`: cylinder intersections are exactly the NOF
   view cylinders `cylinderIntersection φ`.
+* `Cslib.Communication.NOF.isStarClosed_iff_isViewCylinder`: Jukna's star-closure characterization
+  of cylinder intersections.
 * `Cslib.Communication.NOF.Protocol.isCylinderIntersection_leaf`: the inputs reaching a leaf of a
   protocol form a cylinder intersection.
 
@@ -101,6 +107,89 @@ theorem isCylinderIntersection_iff_isViewCylinder [DecidableEq ι] {C : Set (∀
 theorem isCylinderIntersection_iff [DecidableEq ι] {C : Set (∀ j, X j)} :
     IsCylinderIntersection C ↔ ∃ φ : ∀ i, View X i → Bool, C = cylinderIntersection φ :=
   isCylinderIntersection_iff_isViewCylinder.trans ViewProtocol.isViewCylinder_iff
+
+/-- A set is *star-closed* when it contains the center `x` of every strict star whose arms it
+contains. An arm for player `i` agrees with `x` on that player's view and differs at coordinate
+`i`. -/
+@[expose] def IsStarClosed (C : Set (∀ j, X j)) : Prop :=
+  ∀ x, (∀ i, ∃ y ∈ C, view i y = view i x ∧ y i ≠ x i) → x ∈ C
+
+/-- **Jukna, Proposition 5.8** [Jukna2012]
+([author draft](https://web.vu.lt/mif/s.jukna/boolean/bool-V7.pdf), §5.4, printed pp. 138–140 /
+PDF pp. 145–147): a set is star-closed if and only if it is a cylinder intersection, expressed
+as a view cylinder via `isCylinderIntersection_iff_isViewCylinder`. This formulation also allows
+infinitely many players and arbitrary coordinate types. -/
+theorem isStarClosed_iff_isViewCylinder {C : Set (∀ j, X j)} :
+    IsStarClosed C ↔ ViewProtocol.IsViewCylinder view C := by
+  constructor
+  · intro hC
+    refine ⟨fun i => view i '' C, Set.ext fun x => ?_⟩
+    change x ∈ C ↔ ∀ i, view i x ∈ view i '' C
+    refine ⟨fun hx i => Set.mem_image_of_mem (view i) hx, fun hx => ?_⟩
+    classical
+    by_cases hxC : x ∈ C
+    · exact hxC
+    · refine hC x fun i => ?_
+      obtain ⟨y, hy, hview⟩ := hx i
+      refine ⟨y, hy, hview, fun hi => hxC ?_⟩
+      have hyx : y = x := by
+        funext j
+        by_cases hji : j = i
+        · subst j
+          exact hi
+        · exact congrFun hview ⟨j, hji⟩
+      exact hyx ▸ hy
+  · rintro ⟨S, rfl⟩ x hx i
+    obtain ⟨y, hy, hview, -⟩ := hx i
+    rw [← hview]
+    exact hy i
+
+-- Player 0 rejects when both visible bits are true; each single flip from zero passes.
+private example :
+    let C : Set (Fin 3 → Bool) := {x | ¬ (x 1 = true ∧ x 2 = true)}
+    IsCylinderIntersection C ∧ (fun _ => true) ∉ C ∧
+      ∃ x ∈ C, ∀ i, ∃ y ∈ C, view i y = view i x ∧ y i ≠ x i := by
+  intro C
+  have hViews : ViewProtocol.IsViewCylinder view C := by
+    refine ⟨fun i => {v | ∀ (h₁ : (1 : Fin 3) ≠ i) (h₂ : (2 : Fin 3) ≠ i),
+      ¬ (v ⟨1, h₁⟩ = true ∧ v ⟨2, h₂⟩ = true)}, Set.ext fun x => ?_⟩
+    exact ⟨fun hx _ _ _ => hx, fun hx => hx 0 (by decide) (by decide)⟩
+  let center : Fin 3 → Bool := fun _ => false
+  have hStar (i : Fin 3) : ∃ y ∈ C, view i y = view i center ∧ y i ≠ center i := by
+    refine ⟨Function.update center i true, ?_, view_update_self i center true, ?_⟩
+    · change ¬ (Function.update center i true 1 = true ∧ Function.update center i true 2 = true)
+      rintro ⟨h₁, h₂⟩
+      by_cases hi : (1 : Fin 3) = i
+      · subst i
+        rw [Function.update_of_ne (show (2 : Fin 3) ≠ 1 by decide)] at h₂
+        exact Bool.false_ne_true h₂
+      · rw [Function.update_of_ne hi] at h₁
+        exact Bool.false_ne_true h₁
+    · rw [Function.update_self]
+      exact Ne.symm Bool.false_ne_true
+  exact ⟨isCylinderIntersection_iff_isViewCylinder.mpr hViews, fun h => h ⟨rfl, rfl⟩,
+    center, isStarClosed_iff_isViewCylinder.mpr hViews center hStar, hStar⟩
+
+-- The two off-diagonal arms lie in the set, but their center (false, false) does not.
+private example : ¬ IsCylinderIntersection {x : Bool → Bool | x false ≠ x true} := by
+  intro hC
+  have hClosed :=
+    isStarClosed_iff_isViewCylinder.mpr (isCylinderIntersection_iff_isViewCylinder.mp hC)
+  let center : Bool → Bool := fun _ => false
+  have hcenter : center ∈ {x : Bool → Bool | x false ≠ x true} := by
+    refine hClosed center fun i =>
+      ⟨Function.update center i true, ?_, view_update_self i center true, ?_⟩
+    · change Function.update center i true false ≠ Function.update center i true true
+      cases i with
+      | false =>
+        simpa only [Function.update_self, Function.update_of_ne (Ne.symm Bool.false_ne_true),
+          center] using Ne.symm Bool.false_ne_true
+      | true =>
+        simpa only [Function.update_self, Function.update_of_ne Bool.false_ne_true, center]
+          using Bool.false_ne_true
+    · rw [Function.update_self]
+      exact Ne.symm Bool.false_ne_true
+  exact hcenter rfl
 
 /-- **Leaves are cylinder intersections**: the inputs reaching a given leaf form a cylinder
 intersection. -/

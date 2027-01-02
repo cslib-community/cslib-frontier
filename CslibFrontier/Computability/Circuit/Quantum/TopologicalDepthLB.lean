@@ -23,11 +23,33 @@ import Mathlib.Tactic.Ring
 /-!
 # Topological and correlation-based quantum state-preparation depth lower bounds
 
-This module proves unconditional depth and continuous-time lower bounds for preparing long-range
-correlated states and quantum error-correcting code states from arbitrary product states (with or
-without distance-preserving product ancillas), building on the continuous-time Lieb-Robinson / BHV
-machinery in `CslibFrontier.Foundations.Quantum.LiebRobinson` and the exact discrete causal light
-cones in `CslibFrontier.Computability.Circuit.Quantum.LocalLightCone`.
+This module proves unconditional depth and continuous-time lower bounds in three distinct regimes,
+building on the continuous-time Lieb-Robinson / BHV machinery in
+`CslibFrontier.Foundations.Quantum.LiebRobinson` and the exact discrete causal light cones in
+`CslibFrontier.Computability.Circuit.Quantum.LocalLightCone`:
+
+1. **Connected-correlation decay and 1D GHZ state preparation** (discrete and continuous time;
+   covers correlation decay and GHZ states, not general QECCs): fidelity-tolerant discrete depth
+   lower bounds from long-range connected correlations with or without distance-preserving product
+   ancillas, the 1D `n`-qubit GHZ instantiation on `SimpleGraph.pathGraph n`, and continuous-time
+   BHV correlation-decay and GHZ state-preparation time lower bounds for time-independent local
+   Hamiltonians starting from product states (`χ = 0`).
+2. **Exact, ancilla-free Hamming-weight `HasDistance` QECC depth lower bounds**: exact-only
+   (zero approximation error), ancilla-free (no `DistancePreservingExt`) ball-volume,
+   bounded-degree, and 1D `pathGraph` depth lower bounds for preparing any code state of a qubit
+   QECC `P : QuditOp n 2` with Hamming-weight distance `HasDistance P d` (`2 ≤ codeDim P`).
+3. **Exact bipartite QECC pair-depth lower bound with product ancillas**:
+   `Cslib.Quantum.code_state_bipartite_depth_lb` is exact-only, permits arbitrary
+   distance-preserving product ancillas (`DistancePreservingExt`), and bounds
+   `max C₁.depth C₂.depth` for a pair of code states `(ψ₁, ψ₂)` given a distinguishing product
+   observable `A * B` supported on `X, Y` with `X.card < d`, `Y.card < d`, and
+   `(L : ℕ∞) ≤ setEdist G X Y`. On `G`-local Pauli stabilizer codes whose generators have graph
+   diameter `≤ w`, any two regions `X, Y` with `|X|, |Y| < d` and `setEdist G X Y > w` are
+   decoupled and hence have correctable union `X ∪ Y` by the Bravyi-Poulin-Terhal Union Lemma
+   (`Cslib.Quantum.StabilizerCode.isCorrectable_union_of_decoupled`), forcing identical expectation
+   values on all code states; thus `code_state_bipartite_depth_lb` is vacuous at `L > w` on
+   `G`-local Pauli stabilizer codes of generator diameter `≤ w` and is non-vacuous only at `L ≤ w`
+   or on non-local codes (such as `[[4, 2, 2]]` on `SimpleGraph.pathGraph 4` at `L = 3`).
 
 ## Main definitions
 
@@ -48,22 +70,27 @@ cones in `CslibFrontier.Computability.Circuit.Quantum.LocalLightCone`.
 * `Cslib.Quantum.layeredLocalCircuit_depth_lb_of_connectedCorr`,
   `Cslib.Quantum.layeredLocalCircuit_ext_depth_lb_of_connectedCorr`: unconditional discrete depth
   lower bounds `L ≤ 2 r · depth` from long-range connected correlations, including approximate
-  fidelity and arbitrary distance-preserving product ancillas.
+  fidelity and arbitrary distance-preserving product ancillas (correlation-decay regime, not
+  general QECCs).
 * `Cslib.Quantum.ghz_depth_lower_bound`, `Cslib.Quantum.ghz_ext_depth_lower_bound`: unconditional
   fidelity-tolerant `n - 1 ≤ 2 r · depth` depth lower bounds for the infinite `n`-qubit 1D GHZ
-  family on `SimpleGraph.pathGraph n` (`n ≥ 1`, with or without product ancillas).
+  family on `SimpleGraph.pathGraph n` (`n ≥ 1`, with or without product ancillas; GHZ states, not
+  general QECCs).
 * `Cslib.Quantum.code_state_prep_exists_ball_card_ge_distance`,
   `Cslib.Quantum.code_state_prep_degree_depth_lb`,
-  `Cslib.Quantum.code_state_prep_pathGraph_depth_lb`,
-  `Cslib.Quantum.code_state_bipartite_depth_lb`: unconditional ball-volume, bounded-degree, 1D
-  linear, and bipartite depth lower bounds for preparing any code state of a distance-`d` QECC
-  with `2 ≤ codeDim P`.
+  `Cslib.Quantum.code_state_prep_pathGraph_depth_lb`: exact-only, ancilla-free ball-volume,
+  bounded-degree, and 1D linear depth lower bounds for preparing any code state of a qubit QECC
+  with Hamming-weight distance `HasDistance P d` (`2 ≤ codeDim P`).
+* `Cslib.Quantum.code_state_bipartite_depth_lb`: exact-only bipartite pair-depth lower bound
+  `L ≤ 2 r · max C₁.depth C₂.depth` with distance-preserving product ancillas given two code states
+  distinguished by `A * B` on regions `|X|, |Y| < d` at distance `≥ L` (vacuous at `L > w` on
+  `G`-local Pauli stabilizer codes of generator diameter `≤ w`; non-vacuous on non-local codes).
 * `Cslib.Quantum.bhv_connectedCorr_le`, `Cslib.Quantum.bhv_state_prep_time_lower_bound`,
   `Cslib.Quantum.bhv_state_prep_time_linear_lb`, `Cslib.Quantum.bhv_ghz_time_lower_bound`:
-  continuous-time correlation-decay and linear state-preparation time lower bounds for
-  time-independent finite-range local Hermitian Hamiltonians `e^{-i t H}` starting from product
+  continuous-time correlation-decay and GHZ state-preparation time lower bounds (not general QECCs)
+  for time-independent finite-range local Hermitian Hamiltonians `e^{-i t H}` starting from product
   states (`χ = 0`), specializing the unnumbered connected-correlation bound following Eq. (2) and
-  the GHZ state-preparation application on pp. 2–3 of
+  the GHZ state-preparation application on pp. 2-3 of
   [Bravyi, Hastings, and Verstraete][BravyiHastingsVerstraete2006] (`arXiv:quant-ph/0603121v1`),
   which treats time-dependent local Hamiltonians `H(t)` and finite correlation length `χ`.
 
@@ -71,7 +98,7 @@ cones in `CslibFrontier.Computability.Circuit.Quantum.LocalLightCone`.
 
 * [S. Bravyi, M. B. Hastings, and F. Verstraete, *Lieb-Robinson bounds and the generation of
   correlations and topological quantum order*][BravyiHastingsVerstraete2006],
-  Phys. Rev. Lett. 97 (2006), 050401 (`arXiv:quant-ph/0603121v1`, pp. 2–3).
+  Phys. Rev. Lett. 97 (2006), 050401 (`arXiv:quant-ph/0603121v1`, pp. 2-3).
 * [E. H. Lieb and D. W. Robinson, *The finite group velocity of quantum spin
   systems*][LiebRobinson1972], Commun. Math. Phys. 28 (1972), 251-257.
 * [B. Nachtergaele and R. Sims, *Lieb-Robinson bounds and the exponential clustering
@@ -614,7 +641,7 @@ theorem ghz_ext_depth_lower_bound {n N r : ℕ} (hn : 1 ≤ n)
 
 end GHZFamily
 
-/-! ### Application 2: Distance-`d` QECC state-preparation depth lower bounds -/
+/-! ### Application 2a: Exact ancilla-free Hamming-weight `HasDistance` QECC depth lower bounds -/
 
 section QECDepthLB
 
@@ -688,10 +715,11 @@ private theorem eq_smul_piProdState_of_forall_pureState_mulVec {n : ℕ}
   exact Finset.sum_congr rfl fun x _ => by
     linear_combination star ((piProdState φ).ofLp x) * hcross x y
 
-/-- **Unconditional ball-volume lower bound for preparing QECC states**: if a layered `r`-local
-circuit `C` on `G` prepares any code state of a distance-`d` quantum error-correcting code `P`
-with `2 ≤ codeDim P` from an arbitrary product state, then at least one site `i : Fin n` has its
-`r · C.depth`-ball containing at least `d` vertices. -/
+/-- **Exact ancilla-free ball-volume lower bound for Hamming-weight `HasDistance` QECC state
+preparation**: if an ancilla-free layered `r`-local circuit `C` on `G` exactly prepares a code
+state of a qubit QECC `P` satisfying `HasDistance P d` (which enforces `2 ≤ codeDim P`) from an
+arbitrary product state, then at least one site `i : Fin n` has its `r · C.depth`-ball containing
+at least `d` vertices. This theorem is exact-only and ancilla-free. -/
 theorem code_state_prep_exists_ball_card_ge_distance {n r d : ℕ}
     {P : QuditOp n 2} (hd : HasDistance P d)
     {G : SimpleGraph (Fin n)} (C : LayeredLocalCircuit G r)
@@ -749,9 +777,10 @@ theorem code_state_prep_exists_ball_card_ge_distance {n r d : ℕ}
   simpa only [one_pow, map_one, mul_one, norm_mul, RCLike.norm_conj, hnorm, norm_zero,
     one_ne_zero] using congrArg norm hinner
 
-/-- **Bounded-degree logarithmic depth lower bound for distance-`d` QECC state preparation**:
-on any graph of maximum degree at most `Δ`, preparing a code state of a distance-`d` QECC with
-`2 ≤ codeDim P` from a product state requires `d ≤ (Δ + 1) ^ (r * C.depth)`. -/
+/-- **Exact ancilla-free bounded-degree logarithmic depth lower bound for `HasDistance` QECC state
+preparation**: on any graph of maximum degree at most `Δ`, exact ancilla-free preparation of a code
+state of a qubit QECC `P` satisfying `HasDistance P d` (`2 ≤ codeDim P`) from a product state
+requires `d ≤ (Δ + 1) ^ (r * C.depth)`. -/
 theorem code_state_prep_degree_depth_lb {n r d Δ : ℕ}
     {P : QuditOp n 2} (hd : HasDistance P d)
     {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
@@ -764,9 +793,10 @@ theorem code_state_prep_degree_depth_lb {n r d Δ : ℕ}
   simpa only [Finset.card_singleton, one_mul] using
     hi.trans (card_graphBall_le G hΔ {i} (r * C.depth))
 
-/-- **Unconditional 1D linear depth lower bound for distance-`d` QECC state preparation**:
-on `SimpleGraph.pathGraph n`, preparing any code state of a distance-`d` QECC with `2 ≤ codeDim P`
-from an arbitrary product state requires `d - 1 ≤ 2 * r * C.depth`. -/
+/-- **Exact ancilla-free 1D linear depth lower bound for `HasDistance` QECC state preparation**:
+on `SimpleGraph.pathGraph n`, exact ancilla-free preparation of any code state of a qubit QECC `P`
+satisfying `HasDistance P d` (`2 ≤ codeDim P`) from an arbitrary product state requires
+`d - 1 ≤ 2 * r * C.depth`. -/
 theorem code_state_prep_pathGraph_depth_lb {n r d : ℕ}
     {P : QuditOp n 2} (hd : HasDistance P d)
     (C : LayeredLocalCircuit (SimpleGraph.pathGraph n) r)
@@ -779,12 +809,25 @@ theorem code_state_prep_pathGraph_depth_lb {n r d : ℕ}
   rw [← Nat.mul_assoc] at h1
   omega
 
-/-- **Bipartite QECC state-preparation depth lower bound with arbitrary product ancillas**:
-if a distance-`d` code `P` has two code states `ψ₁, ψ₂` distinguished by a bipartite observable
-`A * B` with `QubitSupportedOn X A`, `QubitSupportedOn Y B`, `X.card < d`, `Y.card < d`, and
-`(L : ℕ∞) ≤ setEdist G X Y`, then preparing `|ψ₁⟩ ⊗ |ψ_anc₁⟩` and `|ψ₂⟩ ⊗ |ψ_anc₂⟩` from product
-states on any distance-preserving ancilla extension `ext` requires
-`L ≤ 2 * r * max C₁.depth C₂.depth`. -/
+/-! ### Application 2b: Exact bipartite QECC pair-depth lower bound with product ancillas -/
+
+/-- **Exact bipartite QECC pair-depth lower bound with arbitrary product ancillas**:
+if a qubit QECC `P` satisfying `HasDistance P d` has two code states `ψ₁, ψ₂` distinguished by a
+bipartite observable `A * B` with `QubitSupportedOn X A`, `QubitSupportedOn Y B`, `X.card < d`,
+`Y.card < d`, and `(L : ℕ∞) ≤ setEdist G X Y`, then exact preparation of `|ψ₁⟩ ⊗ |ψ_anc₁⟩` and
+`|ψ₂⟩ ⊗ |ψ_anc₂⟩` from product states on any distance-preserving ancilla extension `ext` requires
+`L ≤ 2 * r * max C₁.depth C₂.depth`.
+
+Scope and vacuity: this theorem is exact-only and bounds `max C₁.depth C₂.depth` over the pair
+`(C₁, C₂)` rather than the depth of a single code state. Moreover, on any `G`-local Pauli
+stabilizer code whose generators have graph diameter at most `w`, any two regions `X, Y` with
+`X.card < d`, `Y.card < d`, and `w < L ≤ setEdist G X Y` are decoupled and therefore have
+correctable union `X ∪ Y` by the Bravyi-Poulin-Terhal Union Lemma
+(`Cslib.Quantum.StabilizerCode.isCorrectable_union_of_decoupled`), forcing
+`expectVal ψ₁ (A * B) = expectVal ψ₂ (A * B)` for all code states; hence `hdiff` is vacuous at
+`L > w` on `G`-local Pauli stabilizer codes of generator diameter `≤ w`. The bound is non-vacuous
+at `L ≤ w` and on non-local codes (witnessed on `[[4, 2, 2]]` over `SimpleGraph.pathGraph 4` at
+`L = 3` in `CslibFrontierTests.Computability.Circuit.Quantum.LocalLightCone`). -/
 theorem code_state_bipartite_depth_lb {n N r d L : ℕ}
     {P : QuditOp n 2} (hd : HasDistance P d)
     {G : SimpleGraph (Fin n)} (ext : DistancePreservingExt G N)
@@ -840,21 +883,21 @@ theorem code_state_bipartite_depth_lb {n N r d L : ℕ}
 
 end QECDepthLB
 
-/-! ### Application 3: Continuous-time BHV (2006) lower bounds (time-independent, `χ = 0`) -/
+/-! ### Application 3: Continuous-time BHV (2006) correlation-decay and GHZ bounds (`χ = 0`) -/
 
 section ContinuousTimeBHV
 
 /-- **BHV (2006) exponential connected-correlation decay bound (time-independent, product-state
 case)** ([Bravyi, Hastings, and Verstraete][BravyiHastingsVerstraete2006],
-`arXiv:quant-ph/0603121v1`, pp. 2–3, unnumbered connected-correlation bound following Eq. (2)):
-evolving a normalized product state (`χ = 0`) under a time-independent finite-range local Hermitian
-Hamiltonian `H` (`e^{-i t H}`, specializing time-dependent `H(t)` and finite correlation length
-`χ` in the paper) on a graph of maximum degree at most `Δ` for time `t` generates connected
-correlations between regions `X, Y` at distance `L ≥ 1` bounded by
-`2 ‖A‖ ‖B‖ (|X| + |Y|) exp(r_BHV |t| - μ ⌊(L - 1) / 2⌋)` with growth rate
-`r_BHV = bhvRate Δ r J N_site μ`. For `μ > 0`, `v = r_BHV / μ` (`bhvVelocity`) is the single-ball
-truncation velocity; because the bound uses two balls of radius `⌊(L - 1) / 2⌋`, the separation
-front advances at `2 v` up to integer rounding (matching BHV's `L - 2 v t`). -/
+`arXiv:quant-ph/0603121v1`, pp. 2-3, unnumbered connected-correlation bound following Eq. (2)):
+covers connected-correlation decay (not general QECCs). Evolving a normalized product state
+(`χ = 0`) under a time-independent finite-range local Hermitian Hamiltonian `H` (`e^{-i t H}`,
+specializing time-dependent `H(t)` and finite correlation length `χ` in the paper) on a graph of
+maximum degree at most `Δ` for time `t` generates connected correlations between regions `X, Y` at
+distance `L ≥ 1` bounded by `2 ‖A‖ ‖B‖ (|X| + |Y|) exp(r_BHV |t| - μ ⌊(L - 1) / 2⌋)` with growth
+rate `r_BHV = bhvRate Δ r J N_site μ`. For `μ > 0`, `v = r_BHV / μ` (`bhvVelocity`) is the
+single-ball truncation velocity; because the bound uses two balls of radius `⌊(L - 1) / 2⌋`, the
+separation front advances at `2 v` up to integer rounding (matching BHV's `L - 2 v t`). -/
 theorem bhv_connectedCorr_le {n q Δ r N_site : ℕ} {J : ℝ}
     {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
     (hΔ : ∀ v, G.degree v ≤ Δ) (H : LocalInteraction G q r J N_site)
@@ -902,12 +945,13 @@ theorem bhv_connectedCorr_le {n q Δ r N_site : ℕ} {J : ℝ}
 
 /-- **BHV (2006) continuous-time state-preparation lower bound (time-independent, product-state
 case)** ([Bravyi, Hastings, and Verstraete][BravyiHastingsVerstraete2006],
-`arXiv:quant-ph/0603121v1`, pp. 2–3): preparing a target unit state `ψ_target` up to fidelity
-`1 - ε` from a product state (`χ = 0`) under a time-independent finite-range local Hermitian
-Hamiltonian `H` (`e^{-i t H}`) requires evolution time `|t|` bounded below logarithmically in the
-support prefactor and linearly in the correlation separation `L`. For `μ > 0`, `v = bhvRate / μ`
-is the single-ball truncation velocity, so the two-ball radius `⌊(L - 1) / 2⌋` gives a separation
-front advancing at `2 v` up to integer rounding (matching BHV's `L - 2 v t`). -/
+`arXiv:quant-ph/0603121v1`, pp. 2-3): covers connected-correlation-based state-preparation time
+lower bounds (not general QECCs). Preparing a target unit state `ψ_target` up to fidelity `1 - ε`
+from a product state (`χ = 0`) under a time-independent finite-range local Hermitian Hamiltonian
+`H` (`e^{-i t H}`) requires evolution time `|t|` bounded below logarithmically in the support
+prefactor and linearly in the correlation separation `L`. For `μ > 0`, `v = bhvRate / μ` is the
+single-ball truncation velocity, so the two-ball radius `⌊(L - 1) / 2⌋` gives a separation front
+advancing at `2 v` up to integer rounding (matching BHV's `L - 2 v t`). -/
 theorem bhv_state_prep_time_lower_bound {n q Δ r N_site : ℕ} {J : ℝ}
     {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
     (hΔ : ∀ v, G.degree v ≤ Δ) (H : LocalInteraction G q r J N_site)

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Computability.RE
+import Mathlib.Computability.Halting
 
 /-!
 # Closure properties of computable predicates
@@ -54,6 +55,8 @@ agrees with `p` on a domain `D`, and find the point in `D`.
   `ComputablePred.exists_forall_not_of_not_exists_rePred_iff`: a decidable proof relation that is
   sound for a non-r.e. predicate is incomplete.
 * `rePred_iff_exists_code`: r.e. predicates are the domains of codes.
+* `Cslib.ForMathlib.ComputablePred.not_computablePred_setOf_dom`: Rice's theorem for r.e. sets
+  given by codes.
 * `REPred.exists_computablePred`: an r.e. predicate is the projection of a computable relation.
 * `Partrec.rePred_mem`: the graph of a partial computable function is r.e.
 * `Cslib.ForMathlib.Partrec.of_computablePred_mem`: a partial function with a computable graph is
@@ -291,6 +294,26 @@ theorem rePred_iff_exists_code {α : Type*} [Primcodable α] {p : α → Prop} :
     exact ⟨c, fun a => by simp [hc, Encodable.encodek, Part.assert]⟩
   · exact ((Nat.Partrec.Code.eval_part.comp (Computable.const c) Computable.encode).dom_re).of_eq
       fun a => (hc a).symm
+
+/-- **Rice's theorem for r.e. sets.** A property `P` of sets that holds for one r.e. set and fails
+for another cannot be decided from a code `c` of the set `{a | c halts on encode a}`. -/
+theorem Cslib.ForMathlib.ComputablePred.not_computablePred_setOf_dom {α : Type*} [Primcodable α]
+    {P : Set α → Prop} {s t : Set α} (hs : REPred (· ∈ s)) (ht : REPred (· ∈ t))
+    (hPs : P s) (hPt : ¬P t) :
+    ¬ComputablePred fun c : Nat.Partrec.Code => P {a | (c.eval (Encodable.encode a)).Dom} := by
+  intro h
+  obtain ⟨cs, hcs⟩ := rePred_iff_exists_code.mp hs
+  obtain ⟨ct, hct⟩ := rePred_iff_exists_code.mp ht
+  have hset {c : Nat.Partrec.Code} {u : Set α}
+      (hc : ∀ a, a ∈ u ↔ (c.eval (Encodable.encode a)).Dom) :
+      {a | (c.eval (Encodable.encode a)).Dom} = u :=
+    Set.ext fun a => (hc a).symm
+  refine hPt ?_
+  have := ComputablePred.rice {f | P {a | (f (Encodable.encode a)).Dom}} h
+    (Nat.Partrec.Code.exists_code.mpr ⟨cs, rfl⟩)
+    (Nat.Partrec.Code.exists_code.mpr ⟨ct, rfl⟩)
+    (by simpa only [Set.mem_ofPred_eq, hset hcs] using hPs)
+  simpa only [Set.mem_ofPred_eq, hset hct] using this
 
 /-- **Normal form of r.e. predicates.** An r.e. predicate is the projection of a computable
 relation: `p a` holds iff `R a k` for some `k`. Here `R a k` says that `evaln` with fuel `k`

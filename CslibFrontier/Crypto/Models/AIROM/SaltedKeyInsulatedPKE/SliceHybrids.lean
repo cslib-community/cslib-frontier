@@ -1,0 +1,407 @@
+/-
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Phillipp Schoppmann
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Crypto.Models.AIROM.SaltedKeyInsulatedPKE.Defs
+public import CslibFrontier.Languages.Probabilistic.Oracle.Latch
+import CslibFrontier.Crypto.Models.AIROM.SaltedKeyInsulatedPKE.QueryBounds
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
+import CslibFrontier.Languages.Probabilistic.Oracle.RunLogAgree
+import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.Uniform
+
+/-!
+# Internal Slice-Resampling Helpers for Salted Key-Insulated PKE
+
+Internal proof scaffolding shared by `CslibFrontier.Crypto.Models.AIROM.SaltedKeyInsulatedPKE.BFROM`
+and not re-exported by the umbrella module.
+-/
+
+namespace Cslib.Crypto.AIROM.SaltedKeyInsulatedPKE
+
+open Cslib.Probability Cslib.ProbOracleComp
+open scoped Probability
+
+/-! ### Fixed-Pad Body, Slice Embeddings, and Domain-Partition Helpers -/
+
+/-- Variant of `kiRealBody` taking the challenge pad from a pure lookup function `padOf`,
+leaving total oracle query count `(q + 2) * T`. -/
+public noncomputable def kiFixedPadBody {Salt K Period PKt R C State Req : Type} {kLen mLen : ℕ}
+    [DecidableEq Period]
+    (f : PKt → R → C) (hm : mLen ≤ kLen) (sel : Req → BitString mLen)
+    (padOf : Period → PKt → BitString kLen) (g : Period → BitString kLen)
+    (B : KIOnline Salt K Period PKt R C State Req kLen mLen)
+    (q : ℕ) (a : Salt) (pk : Period → PKt) (r : R) :
+    ProbOracleComp (fun _ : KIDomain Salt K Period PKt R => BitString kLen) Bool := do
+  match ← kiPreLoop (fun t => pure (g t)) B a pk q ∅ none with
+  | Sum.inl b => pure b
+  | Sum.inr (qRem, tStar, req, st) =>
+    let ct : KICiphertext Period C mLen :=
+      ⟨tStar, f (pk tStar) r, sel req + truncBits hm (padOf tStar (pk tStar))⟩
+    kiPostLoop (fun t => pure (g t)) B a pk tStar qRem (some (st, Sum.inr ct))
+
+/-- `kiFixedPadBody` makes at most `(q + 2) * T` oracle queries. -/
+public theorem isQueryBounded_kiFixedPadBody {Salt K Period PKt R C State Req : Type}
+    {kLen mLen T : ℕ} [DecidableEq Period]
+    (f : PKt → R → C) (hm : mLen ≤ kLen) (sel : Req → BitString mLen)
+    (padOf : Period → PKt → BitString kLen) (g : Period → BitString kLen)
+    {B : KIOnline Salt K Period PKt R C State Req kLen mLen}
+    (hB : ∀ obs, (B obs).IsQueryBounded T)
+    (q : ℕ) (a : Salt) (pk : Period → PKt) (r : R) :
+    (kiFixedPadBody f hm sel padOf g B q a pk r).IsQueryBounded ((q + 2) * T) :=
+  (isQueryBounded_kiTwoPhase (c := 0) (extra := 0) (fun _ => .pure _ 0) hB a pk
+    pure (fun b => .pure b 0)
+    (fun qRem tStar req st =>
+      kiPostLoop (fun t => pure (g t)) B a pk tStar qRem
+        (some (st, Sum.inr
+          ⟨tStar, f (pk tStar) r, sel req + truncBits hm (padOf tStar (pk tStar))⟩)))
+    (fun qRem tStar _ _ =>
+      (isQueryBounded_kiPostLoop (fun _ => .pure _ 0) hB a pk tStar qRem _).mono (by omega))
+    q ∅ none).mono (by omega)
+
+private theorem run_kiRealBody_eq_fixedPad {Salt K Period PKt R C State Req : Type}
+    {kLen mLen : ℕ} [DecidableEq Period]
+    (f : PKt → R → C) (hm : mLen ≤ kLen) (sel : Req → BitString mLen)
+    (g : Period → BitString kLen)
+    (B : KIOnline Salt K Period PKt R C State Req kLen mLen)
+    (q : ℕ) (a : Salt) (pk : Period → PKt) (r : R)
+    (H : KIDomain Salt K Period PKt R → BitString kLen) :
+    (kiRealBody f hm sel (fun t => pure (g t)) B q a pk r).run (fun x => pure (H x)) =
+      (kiFixedPadBody f hm sel (fun t pk' => H (Sum.inr (a, t, pk', r))) g B q a pk r).run
+        (fun x => pure (H x)) := by
+  simp only [kiRealBody, kiFixedPadBody, run_bind]
+  refine congrArg (_ >>= ·) (funext fun res => by
+    cases res with
+    | inl _ => rfl
+    | inr p =>
+      rcases p with ⟨qRem, tStar, req, st⟩
+      simp [run_query])
+
+/-- Project a `Sum.inl (a', sk, _)` query with `a' = a` to `some sk`. -/
+@[expose] public def keyProj {Salt K Period PKt R : Type} [DecidableEq Salt] (a : Salt) :
+    KIDomain Salt K Period PKt R → Option K
+  | Sum.inl (a', sk, _) => if a' = a then some sk else none
+  | Sum.inr _ => none
+
+/-- Predicate matching the `(a, sk)` key-derivation slice. -/
+@[expose] public def keyPred {Salt K Period PKt R : Type} [DecidableEq Salt] [DecidableEq K]
+    (a : Salt) (sk : K) : KIDomain Salt K Period PKt R → Bool :=
+  fun x => decide (keyProj a x = some sk)
+
+/-- Predicate matching all encryption-pad queries with salt `a` and seed `r`. -/
+@[expose] public def padPred {Salt K Period PKt R : Type} [DecidableEq Salt] [DecidableEq R]
+    (a : Salt) (r : R) : KIDomain Salt K Period PKt R → Bool
+  | Sum.inl _ => false
+  | Sum.inr (a', _, _, r') => decide (a' = a ∧ r' = r)
+
+private noncomputable def plantKeyO {Salt K Period PKt R : Type} {kLen : ℕ}
+    (a : Salt) (sk : K) (H : KIDomain Salt K Period PKt R → BitString kLen)
+    (g : Period → BitString kLen) : KIDomain Salt K Period PKt R → BitString kLen :=
+  Function.extend (fun t : Period => (Sum.inl (a, sk, t) : KIDomain Salt K Period PKt R)) g H
+
+private theorem run_kiPreLoop_corruptM_eq {Salt K Period PKt R C State Req : Type}
+    {kLen mLen : ℕ} [DecidableEq Period] (B : KIOnline Salt K Period PKt R C State Req kLen mLen)
+    (a : Salt) (sk : K) (pk : Period → PKt) (H : KIDomain Salt K Period PKt R → BitString kLen)
+    (g : Period → BitString kLen) : ∀ n corr last,
+      (kiPreLoop (kiCorruptM a sk) B a pk n corr last).run (fun x => pure (plantKeyO a sk H g x)) =
+        (kiPreLoop (fun t => pure (g t)) B a pk n corr last).run
+          (fun x => pure (plantKeyO a sk H g x))
+  | 0, _, _ => by simp only [kiPreLoop, run_bind]
+  | n' + 1, corr, last => by
+    rw [kiPreLoop, kiPreLoop, run_bind, run_bind]
+    exact congrArg (_ >>= ·) (funext fun
+      | .corrupt t _ => by
+        have hinj : Function.Injective (fun u : Period =>
+            (Sum.inl (a, sk, u) : KIDomain Salt K Period PKt R)) := fun _ _ h => by simpa using h
+        simp only [kiCorruptM, run_bind, run_query, pure_bind, plantKeyO, hinj.extend_apply]
+        exact run_kiPreLoop_corruptM_eq B a sk pk H g n' (insert t corr) _
+      | .guess _ | .challenge _ _ _ => rfl)
+
+private theorem run_kiPostLoop_corruptM_eq {Salt K Period PKt R C State Req : Type}
+    {kLen mLen : ℕ} [DecidableEq Period] (B : KIOnline Salt K Period PKt R C State Req kLen mLen)
+    (a : Salt) (sk : K) (pk : Period → PKt) (tStar : Period)
+    (H : KIDomain Salt K Period PKt R → BitString kLen) (g : Period → BitString kLen) : ∀ n last,
+      (kiPostLoop (kiCorruptM a sk) B a pk tStar n last).run
+        (fun x => pure (plantKeyO a sk H g x)) =
+        (kiPostLoop (fun t => pure (g t)) B a pk tStar n last).run
+          (fun x => pure (plantKeyO a sk H g x))
+  | 0, _ => by simp only [kiPostLoop, run_bind]
+  | n' + 1, last => by
+    rw [kiPostLoop, kiPostLoop, run_bind, run_bind]
+    exact congrArg (_ >>= ·) (funext fun
+      | .corrupt t _ => by
+        dsimp only
+        split_ifs
+        · exact run_kiPostLoop_corruptM_eq B a sk pk tStar H g n' _
+        · have hinj : Function.Injective (fun u : Period =>
+              (Sum.inl (a, sk, u) : KIDomain Salt K Period PKt R)) := fun _ _ h => by simpa using h
+          simp only [kiCorruptM, run_bind, run_query, pure_bind, plantKeyO, hinj.extend_apply]
+          exact run_kiPostLoop_corruptM_eq B a sk pk tStar H g n' _
+      | .guess _ | .challenge _ _ _ => rfl)
+
+private theorem run_kiRealBody_plantKeyO_eq {Salt K Period PKt R C State Req : Type}
+    {kLen mLen : ℕ} [Fintype Period] [DecidableEq Period] (derivePK : BitString kLen → PKt)
+    (f : PKt → R → C) (hm : mLen ≤ kLen) (sel : Req → BitString mLen)
+    (B : KIOnline Salt K Period PKt R C State Req kLen mLen) (q : ℕ) (a : Salt) (sk : K) (r : R)
+    (H : KIDomain Salt K Period PKt R → BitString kLen) (g : Period → BitString kLen) :
+    (kiPublicKeyM derivePK a sk >>= fun pk => kiRealBody f hm sel (kiCorruptM a sk) B q a pk r).run
+        (fun x => pure (plantKeyO a sk H g x)) =
+      (kiFixedPadBody f hm sel (fun t pk' => H (Sum.inr (a, t, pk', r))) g B q a
+        (fun t => derivePK (g t)) r).run (fun x => pure (plantKeyO a sk H g x)) := by
+  have he : Function.Injective (fun t : Period =>
+      (Sum.inl (a, sk, t) : KIDomain Salt K Period PKt R)) := fun _ _ h => by simpa using h
+  have hpk : kiPublicKey derivePK (plantKeyO a sk H g) a sk = fun t => derivePK (g t) :=
+    funext fun t => by simp [kiPublicKey, kiEpochKey, plantKeyO, he.extend_apply]
+  have hpad (t : Period) (pk' : PKt) :
+      plantKeyO a sk H g (Sum.inr (a, t, pk', r)) = H (Sum.inr (a, t, pk', r)) :=
+    Function.extend_apply' g H _ fun ⟨_, h⟩ => nomatch h
+  simp only [run_bind, run_kiPublicKeyM, pure_bind, hpk, kiRealBody, kiFixedPadBody,
+    run_kiPreLoop_corruptM_eq]
+  exact congrArg (_ >>= ·) (funext fun
+    | .inl _ => rfl
+    | .inr _ => by rw [run_bind, run_query, pure_bind, hpad, run_kiPostLoop_corruptM_eq])
+
+private def isKeyAtSalt {Salt K Period PKt R : Type} [DecidableEq Salt]
+    (a : Salt) (x : KIDomain Salt K Period PKt R) : Bool :=
+  match x with
+  | Sum.inl (a', _, _) => decide (a' = a)
+  | Sum.inr _ => false
+
+private def isPadAtSalt {Salt K Period PKt R : Type} [DecidableEq Salt]
+    (a : Salt) (x : KIDomain Salt K Period PKt R) : Bool :=
+  match x with
+  | Sum.inl _ => false
+  | Sum.inr (a', _, _, _) => decide (a' = a)
+
+/-- Master keys `sk` fixed by `O` in some `Sum.inl (a, sk, t)` coordinate. -/
+public def badKeysOfO {Salt K Period PKt R : Type} {kLen P : ℕ}
+    [DecidableEq Salt] [DecidableEq K]
+    (O : BitFixingOracle (KIDomain Salt K Period PKt R) (BitString kLen) P) (a : Salt) : Finset K :=
+  (O.fixed.filter fun x => isKeyAtSalt a x = true).biUnion fun x => match x with
+    | Sum.inl (_, sk, _) => {sk}
+    | Sum.inr _ => ∅
+
+/-- Seeds `r` fixed by `O` in some `Sum.inr (a, t, pk', r)` coordinate. -/
+public def badSeedsOfO {Salt K Period PKt R : Type} {kLen P : ℕ}
+    [DecidableEq Salt] [DecidableEq R]
+    (O : BitFixingOracle (KIDomain Salt K Period PKt R) (BitString kLen) P) (a : Salt) : Finset R :=
+  (O.fixed.filter fun x => isPadAtSalt a x = true).biUnion fun x => match x with
+    | Sum.inl _ => ∅
+    | Sum.inr (_, _, _, r) => {r}
+
+private theorem sum_card_salt_fiber_le {Salt K Period PKt R α : Type} {kLen P : ℕ}
+    [Fintype Salt] [DecidableEq α]
+    (O : BitFixingOracle (KIDomain Salt K Period PKt R) (BitString kLen) P)
+    (keep : Salt → KIDomain Salt K Period PKt R → Bool)
+    (proj : KIDomain Salt K Period PKt R → Finset α)
+    (hcard : ∀ x, (proj x).card ≤ 1)
+    (hsalt : ∀ a x, keep a x = true →
+      (match x with | Sum.inl (a', _, _) => a' | Sum.inr (a', _, _, _) => a') = a) :
+    ∑ a : Salt, ((O.fixed.filter fun x => keep a x = true).biUnion proj).card ≤ P := by
+  classical
+  let saltOf : KIDomain Salt K Period PKt R → Salt := fun
+    | Sum.inl (a, _, _) => a
+    | Sum.inr (a, _, _, _) => a
+  refine (Finset.sum_le_sum fun a _ =>
+    (Finset.card_biUnion_le.trans <|
+      (Finset.sum_le_sum fun x _ => hcard x).trans_eq (by simp)).trans <|
+      Finset.card_le_card (s := O.fixed.filter fun x => keep a x = true)
+        (t := O.fixed.filter fun x => saltOf x = a) fun x hx => by
+          simp only [Finset.mem_filter] at hx ⊢
+          exact ⟨hx.1, hsalt a x hx.2⟩).trans <|
+    (Finset.card_eq_sum_card_fiberwise (f := saltOf) (s := O.fixed) (t := Finset.univ)
+      fun _ _ => Finset.mem_univ _).symm.trans_le O.card_le
+
+/-- The total number of bad master keys across all salts is at most `P`. -/
+public theorem sum_card_badKeys_le {Salt K Period PKt R : Type} {kLen P : ℕ}
+    [Fintype Salt] [DecidableEq Salt] [DecidableEq K]
+    (O : BitFixingOracle (KIDomain Salt K Period PKt R) (BitString kLen) P) :
+    ∑ a : Salt, (badKeysOfO O a).card ≤ P :=
+  sum_card_salt_fiber_le O isKeyAtSalt
+    (fun x => match x with | Sum.inl (_, sk, _) => {sk} | Sum.inr _ => ∅)
+    (fun x => by cases x <;> simp)
+    (fun a x hx => by cases x with | inl _ => simpa [isKeyAtSalt] using hx | inr _ =>
+      simp [isKeyAtSalt] at hx)
+
+/-- The total number of bad encryption seeds across all salts is at most `P`. -/
+public theorem sum_card_badSeeds_le {Salt K Period PKt R : Type} {kLen P : ℕ}
+    [Fintype Salt] [DecidableEq Salt] [DecidableEq R]
+    (O : BitFixingOracle (KIDomain Salt K Period PKt R) (BitString kLen) P) :
+    ∑ a : Salt, (badSeedsOfO O a).card ≤ P :=
+  sum_card_salt_fiber_le O isPadAtSalt
+    (fun x => match x with | Sum.inl _ => ∅ | Sum.inr (_, _, _, r) => {r})
+    (fun x => by cases x <;> simp)
+    (fun a x hx => by cases x with | inl _ => simp [isPadAtSalt] at hx | inr _ =>
+      simpa [isPadAtSalt] using hx)
+
+private theorem not_mem_fixed_of_bad {Salt K Period PKt R α : Type} {kLen P : ℕ}
+    [DecidableEq α]
+    (O : BitFixingOracle (KIDomain Salt K Period PKt R) (BitString kLen) P)
+    (keep : Salt → KIDomain Salt K Period PKt R → Bool)
+    (proj : KIDomain Salt K Period PKt R → Finset α)
+    {a : Salt} {x : KIDomain Salt K Period PKt R} {v : α}
+    (h : v ∉ (O.fixed.filter fun y => keep a y = true).biUnion proj)
+    (hk : keep a x = true) (hv : v ∈ proj x) : x ∉ O.fixed := fun hx =>
+  h <| Finset.mem_biUnion.mpr ⟨x, Finset.mem_filter.mpr ⟨hx, hk⟩, hv⟩
+
+/-! ### Step 1 & Step 2 Pointwise Hybrid Lemmas -/
+
+section Hybrids
+
+variable {Salt K Period PKt R C State Req : Type} {kLen mLen : ℕ}
+  [Fintype Salt] [DecidableEq Salt]
+  [Fintype K] [DecidableEq K]
+  [Fintype Period] [DecidableEq Period]
+  [Fintype PKt] [DecidableEq PKt]
+  [Fintype R] [DecidableEq R]
+
+/-- Pointwise epoch-key isolation bound when `sk not in badKeysOfO O a`. -/
+public theorem step1_pointwise_le {P : ℕ}
+    (O : BitFixingOracle (KIDomain Salt K Period PKt R) (BitString kLen) P)
+    (derivePK : BitString kLen → PKt) (f : PKt → R → C) (hm : mLen ≤ kLen)
+    (sel : Req → BitString mLen) (B : KIOnline Salt K Period PKt R C State Req kLen mLen)
+    (q : ℕ) (a : Salt) (sk : K) (r : R) (hfree : sk ∉ badKeysOfO O a) :
+    |(∑ H, (O.toPMF H).toReal * Pr[(kiPublicKeyM derivePK a sk >>= fun pk =>
+          kiRealBody f hm sel (kiCorruptM a sk) B q a pk r).run fun x => pure (H x)]) -
+      ∑ H, (O.toPMF H).toReal * ∑ g : Period → BitString kLen,
+        (PMF.uniformOfFintype (Period → BitString kLen) g).toReal *
+          Pr[(kiRealBody f hm sel (fun t => pure (g t)) B q a (fun t => derivePK (g t)) r).run
+            fun x => pure (H x)]| ≤
+      ∑ H, (O.toPMF H).toReal * ∑ g : Period → BitString kLen,
+        (PMF.uniformOfFintype (Period → BitString kLen) g).toReal *
+          predHitProb H (keyPred a sk)
+            (kiFixedPadBody f hm sel (fun t pk' => H (Sum.inr (a, t, pk', r))) g B q a
+              (fun t => derivePK (g t)) r) := by
+  have he : Function.Injective (fun t : Period =>
+      (Sum.inl (a, sk, t) : KIDomain Salt K Period PKt R)) := fun _ _ h => by simpa using h
+  rw [sum_toReal_extend_eq O he (fun t =>
+    not_mem_fixed_of_bad O isKeyAtSalt _ hfree (by simp [isKeyAtSalt]) (by simp)),
+    ← Finset.sum_sub_distrib]
+  refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun H _ => ?_)
+  rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg, ← Finset.sum_sub_distrib]
+  refine mul_le_mul_of_nonneg_left ((Finset.abs_sum_le_sum_abs _ _).trans
+    (Finset.sum_le_sum fun g _ => ?_)) ENNReal.toReal_nonneg
+  rw [AIROM.uniformOracle, ← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
+  refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
+  rw [show Function.extend _ g H = plantKeyO a sk H g from rfl,
+    run_kiRealBody_plantKeyO_eq, run_kiRealBody_eq_fixedPad]
+  exact abs_run_agree_sub_le (plantKeyO a sk H g) H (keyPred a sk) (fun x hx =>
+    Function.extend_apply' g H x fun ⟨_, ht⟩ => by simp [← ht, keyPred, keyProj] at hx) _
+
+omit [Fintype Salt] [DecidableEq Salt] [Fintype K] [DecidableEq K] [Fintype R] [DecidableEq R] in
+private theorem bind_uniform_fixedPad_runLog_eq_blind
+    (f : PKt → R → C) (hm : mLen ≤ kLen) (sel : Req → BitString mLen)
+    (g : Period → BitString kLen)
+    (B : KIOnline Salt K Period PKt R C State Req kLen mLen)
+    (q : ℕ) (a : Salt) (pk : Period → PKt) (r : R)
+    (H : KIDomain Salt K Period PKt R → BitString kLen) :
+    (PMF.uniformOfFintype (Period × PKt → BitString kLen)).bind (fun pads =>
+      ProbComp.eval ((kiFixedPadBody f hm sel (fun t pk' => pads (t, pk')) g B q a pk r).runLog
+        fun x => pure (H x))) =
+    (PMF.uniformOfFintype (BitString mLen)).bind (fun u =>
+      ProbComp.eval ((kiBlindBody f (fun t => pure (g t)) B q a pk r u).runLog
+        fun x => pure (H x))) := by
+  simp only [kiFixedPadBody, kiBlindBody, runLog, runState_bind, StateT.run_bind,
+    ProbComp.eval_bind]
+  rw [PMF.bind_comm, PMF.bind_comm (PMF.uniformOfFintype (BitString mLen))]
+  refine congrArg (PMF.bind _) (funext fun z => ?_)
+  cases z.1 with
+  | inl b => simp [runState_pure, StateT.run_pure, ProbComp.eval_pure, PMF.bind_const]
+  | inr w =>
+    rcases w with ⟨qRem, tStar, req, st⟩
+    let cont (u : BitString mLen) := ProbComp.eval (((kiPostLoop (fun t => pure (g t)) B a pk
+      tStar qRem (some (st, Sum.inr ⟨tStar, f (pk tStar) r, u⟩))).runState
+        fun q seen => (fun reply => (reply, seen ++ [(q, reply)])) <$> pure (H q)).run z.2)
+    have hmap : (PMF.uniformOfFintype (BitString kLen)).map (truncBits hm) =
+        PMF.uniformOfFintype (BitString mLen) :=
+      Probability.PMF.uniformOfFintype_pi_map_comp_embedding (Fin.castLEEmb hm)
+    change (PMF.uniformOfFintype (Period × PKt → BitString kLen)).bind
+        ((fun pad => cont (sel req + truncBits hm pad)) ∘ fun pads => pads (tStar, pk tStar)) = _
+    rw [← PMF.bind_map, Probability.PMF.uniformOfFintype_pi_map_eval (tStar, pk tStar)]
+    calc (PMF.uniformOfFintype (BitString kLen)).bind (fun pad => cont (sel req + truncBits hm pad))
+        = ((PMF.uniformOfFintype (BitString kLen)).map (truncBits hm)).bind
+            (fun v => cont (sel req + v)) := by
+              rw [PMF.bind_map]
+              rfl
+      _ = (PMF.uniformOfFintype (BitString mLen)).bind (fun v => cont (sel req + v)) := by
+              rw [hmap]
+      _ = (PMF.uniformOfFintype (BitString mLen)).bind cont :=
+              Probability.PMF.uniformOfFintype_bind_add_left (sel req) cont
+
+omit [Fintype Salt] [DecidableEq Salt] [Fintype K] [DecidableEq K] [Fintype Period]
+  [DecidableEq Period] [Fintype PKt] [DecidableEq PKt] [Fintype R] [DecidableEq R] in
+/-- Relate `predHitProb` to the `Bool`-valued `runLog` event probability. -/
+public theorem predHitProb_eq_runLog_toReal
+    (H : KIDomain Salt K Period PKt R → BitString kLen)
+    (pred : KIDomain Salt K Period PKt R → Bool)
+    (prog : ProbOracleComp (fun _ : KIDomain Salt K Period PKt R => BitString kLen) Bool) :
+    predHitProb H pred prog =
+      (((ProbComp.eval (prog.runLog fun x => pure (H x))).map
+        fun z => z.2.any fun e => pred e.1) true).toReal := by
+  have hlog := runWith_latchHandler_eq_eval_runLog (fun x => (pure (H x) : ProbComp _))
+    (fun x _ => pred x) prog
+  simp only [ProbComp.eval_pure] at hlog
+  rw [predHitProb, hlog, PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply, PMF.map_apply]
+  refine congrArg ENNReal.toReal (tsum_congr fun z => ?_)
+  by_cases h : (z.2.any fun e => pred e.1) = true
+  · rw [Set.indicator_of_mem (by simpa [Set.mem_preimage] using h), ite_eq_left h.symm]
+  · rw [Set.indicator_of_notMem (by simpa [Set.mem_preimage] using h), ite_eq_right (Ne.symm h)]
+
+/-- Pointwise encryption-pad isolation bound when `r not in badSeedsOfO O a`. -/
+public theorem step2_pointwise_le {P : ℕ}
+    (O : BitFixingOracle (KIDomain Salt K Period PKt R) (BitString kLen) P)
+    (derivePK : BitString kLen → PKt) (f : PKt → R → C) (hm : mLen ≤ kLen)
+    (sel : Req → BitString mLen)
+    (B : KIOnline Salt K Period PKt R C State Req kLen mLen)
+    (q : ℕ) (a : Salt) (g : Period → BitString kLen) (r : R)
+    (hfree : r ∉ badSeedsOfO O a) :
+    |(∑ H, (O.toPMF H).toReal *
+        Pr[(kiRealBody f hm sel (fun t => pure (g t)) B q a (fun t => derivePK (g t)) r).run
+          fun x => pure (H x)]) -
+      ∑ H, (O.toPMF H).toReal * ∑ u : BitString mLen,
+        (PMF.uniformOfFintype (BitString mLen) u).toReal *
+          Pr[(kiBlindBody f (fun t => pure (g t)) B q a (fun t => derivePK (g t)) r u).run
+            fun x => pure (H x)]| ≤
+      ∑ H, (O.toPMF H).toReal * ∑ u : BitString mLen,
+        (PMF.uniformOfFintype (BitString mLen) u).toReal *
+          predHitProb H (padPred a r)
+            (kiBlindBody f (fun t => pure (g t)) B q a (fun t => derivePK (g t)) r u) := by
+  let emb : Period × PKt → KIDomain Salt K Period PKt R := fun p => Sum.inr (a, p.1, p.2, r)
+  have he : Function.Injective emb := by
+    rintro ⟨t₁, pk₁⟩ ⟨t₂, pk₂⟩ h
+    simpa [emb] using h
+  rw [sum_toReal_extend_eq O he
+    (fun p => not_mem_fixed_of_bad O isPadAtSalt _ hfree (by simp [emb, isPadAtSalt])
+      (by simp [emb])),
+    ← Finset.sum_sub_distrib]
+  refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun H _ => ?_)
+  rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
+  refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
+  have hlog := bind_uniform_fixedPad_runLog_eq_blind f hm sel g B q a (fun t => derivePK (g t)) r H
+  have hrun := congrArg (fun ν => (ν.map Prod.fst true).toReal) hlog
+  have hhit := congrArg (fun ν =>
+    ((ν.map fun z => z.2.any fun e => padPred a r e.1) true).toReal) hlog
+  simp only [PMF.map_bind, map_fst_eval_runLog, Probability.PMF.bind_apply_toReal] at hrun hhit
+  simp_rw [predHitProb_eq_runLog_toReal H (padPred a r)]
+  rw [← hrun, ← hhit, ← Finset.sum_sub_distrib]
+  refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun pads _ => ?_)
+  have hpad_ext : (fun t pk' => Function.extend emb pads H (Sum.inr (a, t, pk', r))) =
+      fun t pk' => pads (t, pk') :=
+    funext fun t => funext fun pk' => he.extend_apply pads H (t, pk')
+  rw [AIROM.uniformOracle, ← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg,
+    run_kiRealBody_eq_fixedPad, hpad_ext]
+  simp only [← predHitProb_eq_runLog_toReal H (padPred a r)]
+  refine mul_le_mul_of_nonneg_left (abs_run_agree_sub_le (Function.extend emb pads H) H
+    (padPred a r) (fun x hx => Function.extend_apply' _ _ _ ?_) _) ENNReal.toReal_nonneg
+  rintro ⟨⟨t, pk'⟩, rfl⟩
+  simp [emb, padPred] at hx
+
+end Hybrids
+
+end Cslib.Crypto.AIROM.SaltedKeyInsulatedPKE

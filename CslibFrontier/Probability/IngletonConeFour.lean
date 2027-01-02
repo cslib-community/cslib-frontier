@@ -258,7 +258,7 @@ private lemma stage1_from_poly {h : Finset (Fin 4) → ℝ} (hpm : IsPolymatroid
   rw [← IMeas4.ofVec_toVec h' hpm'.empty_eq]
   refine stage1_peel_min_p01 (ofVec_isIng4 hpm' hing') fun i j hij => ?_
   change (IMeas4.ofVec h').pAt 0 1 ≤ (IMeas4.ofVec h').pAt i j
-  rw [IMeas4.ofVec_pAt_perm h σ (by decide), hσ0, hσ1, IMeas4.ofVec_pAt_perm h σ hij]
+  rw [IMeas4.ofVec_pAt_perm h σ, hσ0, hσ1, IMeas4.ofVec_pAt_perm h σ]
   exact hminP (σ i) (σ j) (σ.injective.ne hij)
 
 /-- **Four-variable Ingleton characterization (`L_4 = Ingleton_4`)**
