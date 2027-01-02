@@ -14,7 +14,6 @@ import CslibFrontier.Languages.Probabilistic.Oracle.RunLogAgree
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.Uniform
 
 /-!
@@ -393,7 +392,8 @@ private theorem bind_uniform_fixedPad_runLog_eq_blind
 
 omit [Fintype Salt] [DecidableEq Salt] [Fintype K] [DecidableEq K] [Fintype Period]
   [DecidableEq Period] [Fintype PKt] [DecidableEq PKt] [Fintype R] [DecidableEq R] in
-private theorem predHitProb_eq_runLog_toReal
+/-- Relate `predHitProb` to the `Bool`-valued `runLog` event probability. -/
+public theorem predHitProb_eq_runLog_toReal
     (H : KIDomain Salt K Period PKt R → BitString kLen)
     (pred : KIDomain Salt K Period PKt R → Bool)
     (prog : ProbOracleComp (fun _ : KIDomain Salt K Period PKt R => BitString kLen) Bool) :
@@ -457,114 +457,6 @@ public theorem step2_pointwise_le {P : ℕ}
     (padPred a r) (fun x hx => Function.extend_apply' _ _ _ ?_) _) ENNReal.toReal_nonneg
   rintro ⟨⟨t, pk'⟩, rfl⟩
   simp [emb, padPred] at hx
-
-/-- Rewrite `bfromGame O (kiRealSelExp ...) B` success probability as an explicit average. -/
-public theorem prob_kiRealSel_eq_avg [Nonempty Salt] [Nonempty K] [Nonempty R] {P : ℕ}
-    (O : BitFixingOracle (KIDomain Salt K Period PKt R) (BitString kLen) P)
-    (derivePK : BitString kLen → PKt) (f : PKt → R → C) (hm : mLen ≤ kLen)
-    (sel : Req → BitString mLen) (q : ℕ)
-    (B : KIOnline Salt K Period PKt R C State Req kLen mLen) :
-    (Game.succProbability (bfromGame O (kiRealSelExp derivePK f hm sel q) B) : ℝ) =
-      (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ sk : K,
-        (Fintype.card R : ℝ)⁻¹ * ∑ r : R, ∑ H, (O.toPMF H).toReal *
-          Pr[(kiPublicKeyM derivePK a sk >>= fun pk =>
-            kiRealBody f hm sel (kiCorruptM a sk) B q a pk r).run fun x => pure (H x)] := by
-  rw [Game.coe_succProbability, bfromGame, evalAgainstOracle,
-    Probability.PMF.bind_apply_toReal]
-  have hrun (H : KIDomain Salt K Period PKt R → BitString kLen) :
-      Pr[(kiRealSelExp derivePK f hm sel q B).run fun x => pure (H x)] =
-        (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ sk : K,
-          (Fintype.card R : ℝ)⁻¹ * ∑ r : R,
-            Pr[(kiPublicKeyM derivePK a sk >>= fun pk =>
-              kiRealBody f hm sel (kiCorruptM a sk) B q a pk r).run fun x => pure (H x)] := by
-    rw [kiRealSelExp]
-    rw [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
-      PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul]
-    congr 1
-    refine Finset.sum_congr rfl fun a _ => ?_
-    rw [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
-      PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul]
-    congr 1
-    refine Finset.sum_congr rfl fun sk _ => ?_
-    rw [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
-      PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul]
-  simp_rw [hrun, Finset.mul_sum]
-  exact Finset.sum_comm.trans (Finset.sum_congr rfl fun _ _ => Finset.sum_comm.trans
-    (Finset.sum_congr rfl fun _ _ => Finset.sum_comm.trans
-      (Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring)))
-
-/-- Rewrite `bfromGame O (kiIdealExp ...) B` success probability as an explicit average. -/
-public theorem prob_kiIdeal_eq_avg [Nonempty Salt] [Nonempty R] {P : ℕ}
-    (O : BitFixingOracle (KIDomain Salt K Period PKt R) (BitString kLen) P)
-    (derivePK : BitString kLen → PKt) (f : PKt → R → C) (q : ℕ)
-    (B : KIOnline Salt K Period PKt R C State Req kLen mLen) :
-    (Game.succProbability (bfromGame O (kiIdealExp derivePK f q) B) : ℝ) =
-      (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt,
-        ∑ g : Period → BitString kLen, (PMF.uniformOfFintype (Period → BitString kLen) g).toReal *
-          (Fintype.card R : ℝ)⁻¹ * ∑ r : R, ∑ H, (O.toPMF H).toReal *
-            ∑ u : BitString mLen, (PMF.uniformOfFintype (BitString mLen) u).toReal *
-              Pr[(kiBlindBody f (fun t => pure (g t)) B q a (fun t => derivePK (g t)) r u).run
-                fun x => pure (H x)] := by
-  rw [Game.coe_succProbability, bfromGame, evalAgainstOracle, kiIdealExp,
-    Probability.PMF.bind_apply_toReal]
-  simp_rw [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
-    PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul,
-    PMF.uniformOfFintype_apply_toReal, Finset.mul_sum]
-  exact Finset.sum_comm.trans (Finset.sum_congr rfl fun _ _ => Finset.sum_comm.trans
-    (Finset.sum_congr rfl fun _ _ => Finset.sum_comm.trans
-      (Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
-        Finset.sum_congr rfl fun _ _ => by ring)))
-
-/-- Rewrite `bfromGame O (kiSeedHitExp ...) B` success probability as an explicit average. -/
-public theorem prob_kiSeedHit_eq_avg [Nonempty Salt] [Nonempty R] {P : ℕ}
-    (O : BitFixingOracle (KIDomain Salt K Period PKt R) (BitString kLen) P)
-    (derivePK : BitString kLen → PKt) (f : PKt → R → C) (q : ℕ)
-    (B : KIOnline Salt K Period PKt R C State Req kLen mLen) :
-    (Game.succProbability (bfromGame O (kiSeedHitExp derivePK f q) B) : ℝ) =
-      (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt,
-        ∑ g : Period → BitString kLen, (PMF.uniformOfFintype (Period → BitString kLen) g).toReal *
-          (Fintype.card R : ℝ)⁻¹ * ∑ r : R, ∑ H, (O.toPMF H).toReal *
-            ∑ u : BitString mLen, (PMF.uniformOfFintype (BitString mLen) u).toReal *
-              predHitProb H (padPred a r)
-                (kiBlindBody f (fun t => pure (g t)) B q a (fun t => derivePK (g t)) r u) := by
-  have hrun (H : KIDomain Salt K Period PKt R → BitString kLen) :
-      ((ProbComp.eval ((kiSeedHitExp derivePK f q B).run fun x => pure (H x))) true).toReal =
-        (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt,
-          ∑ g : Period → BitString kLen, (PMF.uniformOfFintype (Period → BitString kLen) g).toReal *
-            (Fintype.card R : ℝ)⁻¹ * ∑ r : R, ∑ u : BitString mLen,
-              (PMF.uniformOfFintype (BitString mLen) u).toReal *
-                predHitProb H (padPred a r)
-                  (kiBlindBody f (fun t => pure (g t)) B q a (fun t => derivePK (g t)) r u) := by
-    rw [kiSeedHitExp]
-    simp only [run_bind, run_sample, run_pure, run_simulateState_log, ProbComp.eval_bind,
-      ProbComp.eval_uniform, ProbComp.eval_pure]
-    simp only [Probability.PMF.bind_apply_toReal, PMF.uniformOfFintype_apply_toReal,
-      Finset.mul_sum]
-    refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun g _ =>
-      Finset.sum_congr rfl fun r _ => Finset.sum_congr rfl fun u _ => ?_
-    have hpmf : ∀ (p : ProbComp (Bool × List (KIDomain Salt K Period PKt R × BitString kLen)))
-        (d : ∀ (a' : Salt) (r' : R), Decidable (a' = a ∧ r' = r)),
-        ((ProbComp.eval p).bind fun z => PMF.pure (z.2.any fun e => match e.1 with
-          | Sum.inr (a', _, _, r') => @decide (a' = a ∧ r' = r) (d a' r')
-          | Sum.inl _ => false)) =
-        (ProbComp.eval p).map fun z => z.2.any fun e => padPred a r e.1 := fun p d => by
-      rw [PMF.map]
-      refine congrArg (PMF.bind _) (funext fun z => congrArg PMF.pure ?_)
-      refine congrArg (fun p => z.2.any p) (funext fun e => ?_)
-      cases e.1 with
-      | inl _ => rfl
-      | inr _ =>
-        dsimp only [padPred]
-        congr 1
-    simp only [mul_assoc, predHitProb_eq_runLog_toReal H (padPred a r)]
-    congr 4
-    exact congrArg (fun ν : PMF Bool => Pr[ν]) (hpmf _ _)
-  rw [Game.coe_succProbability, bfromGame, evalAgainstOracle, Probability.PMF.bind_apply_toReal]
-  simp_rw [hrun, Finset.mul_sum]
-  exact Finset.sum_comm.trans (Finset.sum_congr rfl fun _ _ => Finset.sum_comm.trans
-    (Finset.sum_congr rfl fun _ _ => Finset.sum_comm.trans
-      (Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
-        Finset.sum_congr rfl fun _ _ => by ring)))
 
 end Hybrids
 
