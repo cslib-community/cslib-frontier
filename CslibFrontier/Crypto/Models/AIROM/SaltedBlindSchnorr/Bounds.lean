@@ -107,11 +107,13 @@ budget `P`, query bound `T`, or `slack` appears. -/
 public theorem rom_blindSchnorr_le_of_om_le {q : ℕ} (g : G)
     (A : BlindSchnorrAdversary G Salt M F State 0) {eps : ℝ}
     (hOm : (Game.succProbability (blindSchnorrOmGame F g q
-        ⟨∅, le_rfl, fun _ => 0⟩ (A.online Fin.elim0)) : ℝ) ≤ eps) :
+        ⟨∅, le_rfl, fun _ => 0⟩ (A.online (fun _ => false))) : ℝ) ≤ eps) :
     (Game.succProbability (blindSchnorrGame g q A) : ℝ) ≤ eps := by
-  rw [blindSchnorrGame, airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ => 0) Fin.elim0]
+  rw [blindSchnorrGame, airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ => 0)
+    (fun _ => false)]
   simpa only [Nat.cast_zero, zero_div, zero_add] using
-    bfrom_blindSchnorr_le_of_om_le (P := 0) g ⟨∅, le_rfl, fun _ => 0⟩ (A.online Fin.elim0) hOm
+    bfrom_blindSchnorr_le_of_om_le (P := 0) g ⟨∅, le_rfl, fun _ => 0⟩
+      (A.online (fun _ => false)) hOm
 
 /-- **Unconditional Zero-RO-Query (`T = 0`) `AI-ROM` Bound for All `q`.** Holds without any
 One-More Schnorr premise whenever `g != 0`. -/
@@ -147,15 +149,79 @@ public theorem airom_blindSchnorr_zero_ro_le_two {S q P : ℕ} (g : G) (hg : g �
 public theorem rom_blindSchnorr_zero_ro_le {q : ℕ} (g : G) (hg : g ≠ 0)
     (A : BlindSchnorrAdversary G Salt M F State 0) (hA : A.IsQueryBounded 0) :
     (Game.succProbability (blindSchnorrGame g q A) : ℝ) ≤ 1 / (Fintype.card F : ℝ) := by
-  rw [blindSchnorrGame, airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ => 0) Fin.elim0]
+  rw [blindSchnorrGame, airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ => 0)
+    (fun _ => false)]
   simpa only [Nat.cast_zero, zero_div, zero_add] using
-    bfrom_blindSchnorr_zero_le (P := 0) g hg ⟨∅, le_rfl, fun _ => 0⟩ (hA.online_bounded Fin.elim0)
+    bfrom_blindSchnorr_zero_le (P := 0) g hg ⟨∅, le_rfl, fun _ => 0⟩
+      (hA.online_bounded (fun _ => false))
 
 end ConcreteAIROM
 
 /-! ### Sharp Asymptotic `Filter.Eventually` `Negligible` Lifts via `AIROM.PolyLift` -/
 
 section Asymptotic
+
+private theorem negligible_div_half {S D : ℕ → ℕ}
+    (h : Negligible fun n => (S n : ℝ≥0) / (D n : ℝ≥0)) :
+    Negligible fun n => (S n : ℝ≥0) / ((D n : ℝ≥0) / 2) := by
+  have hmul : (fun n => (S n : ℝ≥0) / ((D n : ℝ≥0) / 2)) =
+      fun n => (2 : ℝ≥0) * ((S n : ℝ≥0) / (D n : ℝ≥0)) := by
+    funext n
+    rw [div_div_eq_mul_div, mul_comm, mul_div_assoc]
+  rw [hmul]
+  exact h.polynomiallyBounded_mul (PolynomiallyBounded.const 2)
+
+private theorem airom_poly_regime_le {g : Game} {d n S Texp cardSalt : ℕ} {eps : ℝ}
+    (h2 : (Game.succProbability g : ℝ) ≤
+      2 * ((((n + 1) ^ (d + 1) * (S + n + 1) * Texp : ℕ) : ℝ) / (cardSalt : ℝ) + eps) +
+        (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ))) :
+    (Game.succProbability g : ℝ) ≤
+      (((n + 1) ^ (d + 1) * (S + n + 1) * Texp : ℕ) : ℝ) / ((cardSalt : ℝ) / 2) +
+        2 * eps +
+        2 * Real.log 2 * ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (Texp : ℝ) /
+          (((n + 1) ^ (d + 1) * (S + n + 1) * Texp : ℕ) : ℝ) +
+        (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ)) := by
+  set P : ℕ := (n + 1) ^ (d + 1) * (S + n + 1) * Texp
+  have hdenom : 2 * ((P : ℝ) / (cardSalt : ℝ)) = (P : ℝ) / ((cardSalt : ℝ) / 2) := by
+    rw [div_div_eq_mul_div]
+    ring
+  have hnn : 0 ≤ 2 * Real.log 2 * ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (Texp : ℝ) / (P : ℝ) :=
+    div_nonneg (mul_nonneg (mul_nonneg (mul_nonneg (by norm_num)
+      (Real.log_nonneg (by norm_num))) (by positivity)) (by positivity)) (by positivity)
+  linarith
+
+private theorem poly_regime_nat_le (d n S Texp : ℕ) :
+    ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (Texp : ℝ) ≤
+      (((n + 1) ^ (d + 1) * (S + n + 1) * Texp : ℕ) : ℝ) := by
+  have hpow : 1 ≤ (n + 1) ^ (d + 1) := Nat.one_le_pow _ _ (by omega)
+  have hnat : (S + (n + 1)) * Texp ≤ (n + 1) ^ (d + 1) * (S + n + 1) * Texp := by
+    calc (S + (n + 1)) * Texp
+        = 1 * (S + n + 1) * Texp := by ring
+      _ ≤ (n + 1) ^ (d + 1) * (S + n + 1) * Texp :=
+          Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hpow)
+  exact_mod_cast hnat
+
+private theorem rom_blindSchnorr_le_of_eq_zero
+    {F G Salt M State : Type} [Field F] [Fintype F] [DecidableEq F]
+    [AddCommGroup G] [Module F G] [Fintype G] [DecidableEq G]
+    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    [Fintype M] [DecidableEq M] {S q : ℕ} (hS : S = 0) (g : G)
+    (A : BlindSchnorrAdversary G Salt M F State S) {eps : ℝ}
+    (hOm : (Game.succProbability (blindSchnorrOmGame F g q
+        ⟨∅, Nat.zero_le 0, fun _ => 0⟩ (A.online (fun _ => false))) : ℝ) ≤ eps) :
+    (Game.succProbability (blindSchnorrGame g q A) : ℝ) ≤ eps := by
+  subst hS
+  exact rom_blindSchnorr_le_of_om_le g A hOm
+
+private theorem rom_blindSchnorr_zero_ro_le_of_eq_zero
+    {F G Salt M State : Type} [Field F] [Fintype F] [DecidableEq F]
+    [AddCommGroup G] [Module F G] [Fintype G] [DecidableEq G]
+    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    [Fintype M] [DecidableEq M] {S q : ℕ} (hS : S = 0) (g : G) (hg : g ≠ 0)
+    (A : BlindSchnorrAdversary G Salt M F State S) (hA : A.IsQueryBounded 0) :
+    (Game.succProbability (blindSchnorrGame g q A) : ℝ) ≤ 1 / (Fintype.card F : ℝ) := by
+  subst hS
+  exact rom_blindSchnorr_zero_ro_le g hg A hA
 
 variable {F G Salt M State : ℕ → Type}
   [∀ n, Field (F n)] [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)]
@@ -191,40 +257,12 @@ public theorem negligible_airom_blindSchnorr_of_om_le {S q T : ℕ → ℕ} {eps
     Negligible fun n => Game.succProbability (blindSchnorrGame (g n) (q n) (A n)) := by
   let Texp : ℕ → ℕ := fun n => (2 * q n + 1) * T n + (q n + 1)
   have hTexp : PolynomiallyBounded Texp := by fun_prop
-  have hT0 (n : ℕ) : 0 < Texp n := by
-    dsimp only [Texp]
-    omega
-  let denom : ℕ → ℝ≥0 := fun n => (Fintype.card (Salt n) : ℝ≥0) / 2
-  have hSD : Negligible fun n => (S n : ℝ≥0) / denom n := by
-    have hmul : (fun n => (S n : ℝ≥0) / denom n) =
-        fun n => (2 : ℝ≥0) * ((S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)) := by
-      funext n
-      dsimp only [denom]
-      rw [div_div_eq_mul_div, mul_comm, mul_div_assoc]
-    rw [hmul]
-    exact hSalt.polynomiallyBounded_mul (PolynomiallyBounded.const 2)
-  refine negligible_of_airom_poly (S := S) (T_exp := Texp) (denom := denom) (ε := eps) (c := 2)
-    hTexp hT0 hSD heps ?_ ?_
+  refine negligible_of_airom_poly (S := S) (T_exp := Texp)
+    (denom := fun n => (Fintype.card (Salt n) : ℝ≥0) / 2) (ε := eps) (c := 2)
+    hTexp (fun n => Nat.add_pos_right _ (Nat.succ_pos (q n))) (negligible_div_half hSalt) heps ?_ ?_
   · intro d
     filter_upwards [hOm d] with n hOmn hSn0
-    have hz : (Game.succProbability (blindSchnorrGame (g n) (q n) (A n)) : ℝ) ≤
-        (eps d n : ℝ) := by
-      rw [blindSchnorrGame, airomGame,
-        show (uniformOracle (BlindSchnorrDomain (Salt n) (G n) (M n)) (F n)).bind
-            (fun H => ProbComp.eval ((blindSchnorrExp (g n) (q n)
-              ((A n).online ((A n).preprocess H))).run fun x => pure (H x))) =
-          bfromGame (⟨∅, Nat.zero_le 0, fun _ => 0⟩ :
-              BitFixingOracle (BlindSchnorrDomain (Salt n) (G n) (M n)) (F n) 0)
-            (blindSchnorrExp (g n) (q n)) ((A n).online fun _ => false) by
-          simp only [bfromGame, evalAgainstOracle, BitFixingOracle.toPMF_empty_eq_uniformOracle]
-          refine congrArg (PMF.bind _) (funext fun H => ?_)
-          have heq : (A n).preprocess H = fun _ => false := by
-            funext i
-            exact (hSn0 ▸ i).elim0
-          rw [heq]]
-      simpa only [Nat.cast_zero, zero_div, zero_add] using
-        bfrom_blindSchnorr_le_of_om_le (P := 0) (g n) ⟨∅, Nat.zero_le 0, fun _ => 0⟩
-          ((A n).online fun _ => false) (NNReal.coe_le_coe.mpr (hOmn.1 hSn0))
+    have hz := rom_blindSchnorr_le_of_eq_zero hSn0 (g n) (A n) (NNReal.coe_le_coe.mpr (hOmn.1 hSn0))
     rw [Game.coe_succProbability] at hz
     change ((blindSchnorrGame (g n) (q n) (A n)).succProbability : ℝ) ≤
       ((2 : ℝ≥0) : ℝ) * (eps d n : ℝ)
@@ -232,33 +270,11 @@ public theorem negligible_airom_blindSchnorr_of_om_le {S q T : ℕ → ℕ} {eps
     linarith [NNReal.coe_nonneg (eps d n)]
   · intro d
     filter_upwards [hA, hOm d] with n hAn hOmn hS1
-    set P : ℕ := (n + 1) ^ (d + 1) * (S n + n + 1) * Texp n
-    have hpow : 1 ≤ (n + 1) ^ (d + 1) := Nat.one_le_pow _ _ (by omega)
-    have hreg : ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * (Texp n : ℝ) ≤ (P : ℝ) := by
-      have hnat : (S n + (n + 1)) * Texp n ≤ P := by
-        dsimp only [P]
-        calc (S n + (n + 1)) * Texp n
-            = 1 * (S n + n + 1) * Texp n := by ring
-          _ ≤ (n + 1) ^ (d + 1) * (S n + n + 1) * Texp n :=
-              Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hpow)
-      exact_mod_cast hnat
     have hb := airom_blindSchnorr_le_two_of_om_le (g n) (A n) hAn
-      (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) hreg
+      (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) (poly_regime_nat_le d n (S n) (Texp n))
       fun O σ => NNReal.coe_le_coe.mpr (hOmn.2 hS1 O σ)
-    have hdenom : 2 * ((P : ℝ) / (Fintype.card (Salt n) : ℝ)) = (P : ℝ) / (denom n : ℝ) := by
-      dsimp only [denom]
-      push_cast
-      rw [div_div_eq_mul_div]
-      ring
-    have hnn : 0 ≤ 2 * Real.log 2 * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * (Texp n : ℝ) / (P : ℝ) :=
-      div_nonneg (mul_nonneg (mul_nonneg (mul_nonneg (by norm_num)
-        (Real.log_nonneg (by norm_num))) (by positivity)) (by positivity)) (by positivity)
-    rw [Game.coe_succProbability] at hb
-    rw [show ((blindSchnorrGame (g n) (q n) (A n)).succProbability : ℝ) =
-      (blindSchnorrGame (g n) (q n) (A n) true).toReal from Game.coe_succProbability _]
-    dsimp only
-    rw [NNReal.coe_ofNat]
-    linarith
+    simpa only [NNReal.coe_ofNat, NNReal.coe_div, NNReal.coe_natCast] using
+      airom_poly_regime_le hb
 
 /-- Unconditional sharp asymptotic `Negligible` bound for zero-RO-query (`T = 0`) adversaries via
 `AIROM.PolyLift.negligible_of_airom_poly`: requires only `PolynomiallyBounded q`,
@@ -273,39 +289,13 @@ public theorem negligible_airom_blindSchnorr_zero_ro {S q : ℕ → ℕ}
     Negligible fun n => Game.succProbability (blindSchnorrGame (g n) (q n) (A n)) := by
   let Texp : ℕ → ℕ := fun n => q n + 1
   have hTexp : PolynomiallyBounded Texp := by fun_prop
-  have hT0 (n : ℕ) : 0 < Texp n := Nat.succ_pos (q n)
-  let denom : ℕ → ℝ≥0 := fun n => (Fintype.card (Salt n) : ℝ≥0) / 2
-  have hSD : Negligible fun n => (S n : ℝ≥0) / denom n := by
-    have hmul : (fun n => (S n : ℝ≥0) / denom n) =
-        fun n => (2 : ℝ≥0) * ((S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)) := by
-      funext n
-      dsimp only [denom]
-      rw [div_div_eq_mul_div, mul_comm, mul_div_assoc]
-    rw [hmul]
-    exact hSalt.polynomiallyBounded_mul (PolynomiallyBounded.const 2)
-  refine negligible_of_airom_poly (S := S) (T_exp := Texp) (denom := denom)
+  refine negligible_of_airom_poly (S := S) (T_exp := Texp)
+    (denom := fun n => (Fintype.card (Salt n) : ℝ≥0) / 2)
     (ε := fun _ n => (1 : ℝ≥0) / (Fintype.card (F n) : ℝ≥0)) (c := 2)
-    hTexp hT0 hSD (fun _ => hF) ?_ ?_
+    hTexp (fun n => Nat.succ_pos (q n)) (negligible_div_half hSalt) (fun _ => hF) ?_ ?_
   · intro _
     filter_upwards [hA] with n hAn hSn0
-    have hz : (Game.succProbability (blindSchnorrGame (g n) (q n) (A n)) : ℝ) ≤
-        1 / (Fintype.card (F n) : ℝ) := by
-      rw [blindSchnorrGame, airomGame,
-        show (uniformOracle (BlindSchnorrDomain (Salt n) (G n) (M n)) (F n)).bind
-            (fun H => ProbComp.eval ((blindSchnorrExp (g n) (q n)
-              ((A n).online ((A n).preprocess H))).run fun x => pure (H x))) =
-          bfromGame (⟨∅, Nat.zero_le 0, fun _ => 0⟩ :
-              BitFixingOracle (BlindSchnorrDomain (Salt n) (G n) (M n)) (F n) 0)
-            (blindSchnorrExp (g n) (q n)) ((A n).online fun _ => false) by
-          simp only [bfromGame, evalAgainstOracle, BitFixingOracle.toPMF_empty_eq_uniformOracle]
-          refine congrArg (PMF.bind _) (funext fun H => ?_)
-          have heq : (A n).preprocess H = fun _ => false := by
-            funext i
-            exact (hSn0 ▸ i).elim0
-          rw [heq]]
-      simpa only [Nat.cast_zero, zero_div, zero_add] using
-        bfrom_blindSchnorr_zero_le (P := 0) (g n) (hg n) ⟨∅, Nat.zero_le 0, fun _ => 0⟩
-          (hAn.online_bounded fun _ => false)
+    have hz := rom_blindSchnorr_zero_ro_le_of_eq_zero (q := q n) hSn0 (g n) (hg n) (A n) hAn
     rw [Game.coe_succProbability] at hz
     change ((blindSchnorrGame (g n) (q n) (A n)).succProbability : ℝ) ≤
       ((2 : ℝ≥0) : ℝ) * (((1 : ℝ≥0) / (Fintype.card (F n) : ℝ≥0)) : ℝ)
@@ -313,34 +303,10 @@ public theorem negligible_airom_blindSchnorr_zero_ro {S q : ℕ → ℕ}
     linarith [show (0 : ℝ) ≤ 1 / (Fintype.card (F n) : ℝ) by positivity]
   · intro d
     filter_upwards [hA] with n hAn _
-    set P : ℕ := (n + 1) ^ (d + 1) * (S n + n + 1) * Texp n
-    have hpow : 1 ≤ (n + 1) ^ (d + 1) := Nat.one_le_pow _ _ (by omega)
-    have hreg : ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * (Texp n : ℝ) ≤ (P : ℝ) := by
-      have hnat : (S n + (n + 1)) * Texp n ≤ P := by
-        dsimp only [P]
-        calc (S n + (n + 1)) * Texp n
-            = 1 * (S n + n + 1) * Texp n := by ring
-          _ ≤ (n + 1) ^ (d + 1) * (S n + n + 1) * Texp n :=
-              Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hpow)
-      exact_mod_cast hnat
     have hb := airom_blindSchnorr_zero_ro_le_two (g n) (hg n) (A n) hAn
-      (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) hreg
-    have hdenom : 2 * ((P : ℝ) / (Fintype.card (Salt n) : ℝ)) = (P : ℝ) / (denom n : ℝ) := by
-      dsimp only [denom]
-      push_cast
-      rw [div_div_eq_mul_div]
-      ring
-    have hnn : 0 ≤ 2 * Real.log 2 * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * (Texp n : ℝ) / (P : ℝ) :=
-      div_nonneg (mul_nonneg (mul_nonneg (mul_nonneg (by norm_num)
-        (Real.log_nonneg (by norm_num))) (by positivity)) (by positivity)) (by positivity)
-    dsimp only
-    rw [NNReal.coe_ofNat,
-      show (((1 : ℝ≥0) / (Fintype.card (F n) : ℝ≥0) : ℝ≥0) : ℝ) = 1 / (Fintype.card (F n) : ℝ) by
-        rw [NNReal.coe_div, NNReal.coe_one, NNReal.coe_natCast]]
-    rw [Game.coe_succProbability] at hb
-    rw [show ((blindSchnorrGame (g n) (q n) (A n)).succProbability : ℝ) =
-      (blindSchnorrGame (g n) (q n) (A n) true).toReal from Game.coe_succProbability _]
-    linarith
+      (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) (poly_regime_nat_le d n (S n) (Texp n))
+    simpa only [NNReal.coe_ofNat, NNReal.coe_div, NNReal.coe_one, NNReal.coe_natCast] using
+      airom_poly_regime_le hb
 
 end Asymptotic
 
@@ -368,21 +334,54 @@ private example :
   rw [hSalt] at h
   linarith
 
+private theorem succProbability_blindSchnorrOmGame_query_const
+    (F : Type) [Field F] [Fintype F] [DecidableEq F]
+    {G Salt M State : Type} [AddCommGroup G] [Module F G] [Fintype G]
+    [DecidableEq G] [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    [Fintype M] [DecidableEq M] {P q : ℕ}
+    (g : G) (hg : g ≠ 0) (hsurj : Function.Surjective fun k : F => k • g)
+    (O : BitFixingOracle (BlindSchnorrDomain Salt G M) F P)
+    (x : BlindSchnorrDomain Salt G M) (m₀ : M) (R₀ : G) (s₀ : F) :
+    (Game.succProbability (blindSchnorrOmGame (State := State) F g q O fun _ =>
+      ProbOracleComp.query x >>= fun _ => pure (.forge [(m₀, ⟨R₀, s₀⟩)])) : ℝ) =
+      1 / (Fintype.card F : ℝ) := by
+  have heq : blindSchnorrOmGame (State := State) F g q O
+      (fun _ => ProbOracleComp.query x >>= fun _ => pure (.forge [(m₀, ⟨R₀, s₀⟩)])) =
+      blindSchnorrOmGame (State := State) F g q O fun _ => pure (.forge [(m₀, ⟨R₀, s₀⟩)]) := by
+    unfold blindSchnorrOmGame
+    refine congrArg (PMF.bind _) (funext fun a => congrArg (PMF.bind _) (funext fun H0 =>
+      congrArg (PMF.bind _) (funext fun sk => congrArg (PMF.bind _) (funext fun t => ?_))))
+    conv_lhs => rw [blindSchnorrOmLoop]
+    conv_rhs => rw [blindSchnorrOmLoop]
+    simp only [Cslib.ProbOracleComp.simulate_bind, Cslib.ProbOracleComp.simulate_query,
+      Cslib.ProbOracleComp.simulate_pure, blindSchnorrRoHandler]
+    by_cases ha : x.1 = a
+    · simp [ha, omSchnorrOracle, StateT.run, Cslib.ProbOracleComp.runState_query,
+        Cslib.ProbOracleComp.runState_pure]
+    · simp [ha, Cslib.ProbOracleComp.runState_pure]
+  rw [heq]
+  exact succProbability_blindSchnorrOmGame_const F g hg hsurj O m₀ R₀ s₀
+
 /-- Closed `T = 1`, `q = 1` concrete `AI-ROM` witness on `ZMod 257` (`S = 4`, `P = 40`,
-`slack = 4`, `Salt = BitString 16`, proving `< 1 / 8`). -/
+`slack = 4`, `Salt = BitString 16`, proving `< 1 / 8`). The adversary makes one RO query. -/
 private example :
     haveI : Fact (Nat.Prime 257) := ⟨by norm_num⟩
     let A : BlindSchnorrAdversary (ZMod 257) (BitString 16) Unit (ZMod 257) Unit 4 :=
       { preprocess := fun _ _ => false
-        online := fun _ _ => pure (.forge [((), ⟨0, 0⟩)]) }
+        online := fun _ _ =>
+          ProbOracleComp.query (fun _ => false, (0, 0, ())) >>= fun _ =>
+            pure (.forge [((), ⟨0, 0⟩)]) }
     (Game.succProbability (blindSchnorrGame (1 : ZMod 257) 1 A) : ℝ) < 1 / 8 := by
   have : Fact (Nat.Prime 257) := ⟨by norm_num⟩
   intro A
   have h := airom_blindSchnorr_le_two_of_om_le (S := 4) (q := 1) (T := 1) (P := 40)
     (slack := 4) (eps := 1 / 257) (1 : ZMod 257) A
-    (AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 1) (by norm_num) (by norm_num)
-    fun O σ => (succProbability_blindSchnorrOmGame_const (ZMod 257) (1 : ZMod 257) one_ne_zero
-      (surjective_smul_one_zmod 257) O () 0 0).le.trans_eq (by
+    (AIROMAdversary.isQueryBounded_of_forall fun _ _ =>
+      (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0)
+    (by norm_num) (by norm_num)
+    fun O _ => (succProbability_blindSchnorrOmGame_query_const (ZMod 257) (1 : ZMod 257)
+      one_ne_zero (surjective_smul_one_zmod 257) O (fun _ => false, (0, 0, ())) () 0 0).le.trans_eq
+      (by
         rw [ZMod.card 257]
         norm_num)
   have hSalt : Fintype.card (BitString 16) = 2 ^ 16 := by simp [BitString]
@@ -392,7 +391,8 @@ private example :
   rw [hSalt, h2pow] at h
   linarith
 
-/-- Closed `T = 1`, `q = 0` pure-ROM (`S = 0`) witness on `ZMod 257` (proving `<= 1 / 257`). -/
+/-- Closed `T = 0`, `q = 0` pure-ROM (`S = 0`) constant-forgery witness on `ZMod 257`
+(proving `<= 1 / 257`). -/
 private example :
     haveI : Fact (Nat.Prime 257) := ⟨by norm_num⟩
     let A : BlindSchnorrAdversary (ZMod 257) (BitString 8) Unit (ZMod 257) Unit 0 :=
@@ -401,23 +401,26 @@ private example :
     (Game.succProbability (blindSchnorrGame (1 : ZMod 257) 0 A) : ℝ) ≤ 1 / 257 := by
   have : Fact (Nat.Prime 257) := ⟨by norm_num⟩
   intro A
-  have h := rom_blindSchnorr_le_of_om_le (q := 0) (eps := 1 / 257) (1 : ZMod 257) A
+  exact rom_blindSchnorr_le_of_om_le (q := 0) (eps := 1 / 257) (1 : ZMod 257) A
     ((succProbability_blindSchnorrOmGame_const (ZMod 257) (1 : ZMod 257) one_ne_zero
       (surjective_smul_one_zmod 257) _ () 0 0).le.trans_eq (by
         rw [ZMod.card 257]
         norm_num))
-  exact h
 
-/-- Closed `T = 1` asymptotic `Negligible` witness for `negligible_airom_blindSchnorr_of_om_le`
-on prime-order `ZMod (p n)` with `2 ^ n <= p n`, `Salt n = BitString n`, `S n = n`, `q n = n`. -/
+/-- Closed `T = 1`, `q = 0` asymptotic `Negligible` witness for
+`negligible_airom_blindSchnorr_of_om_le` on prime-order `ZMod (p n)` with `2 ^ n <= p n`,
+`Salt n = BitString n`, and `S n = n`. The adversary makes one RO query and matches the `q n + 1`
+forgery count (`succProbability = 1 / p n > 0` in the target game). -/
 private example :
     let p : ℕ → ℕ := fun n => Classical.choose (Nat.exists_infinite_primes (2 ^ n))
     letI : ∀ n, Fact (Nat.Prime (p n)) := fun n =>
       ⟨(Classical.choose_spec (Nat.exists_infinite_primes (2 ^ n))).2⟩
     let A (n : ℕ) : BlindSchnorrAdversary (ZMod (p n)) (BitString n) Unit (ZMod (p n)) Unit n :=
       { preprocess := fun _ _ => false
-        online := fun _ _ => pure (.forge [((), ⟨0, 0⟩)]) }
-    Negligible (fun n => Game.succProbability (blindSchnorrGame (1 : ZMod (p n)) n (A n))) := by
+        online := fun _ _ =>
+          ProbOracleComp.query (fun _ => false, (0, 0, ())) >>= fun _ =>
+            pure (.forge [((), ⟨0, 0⟩)]) }
+    Negligible (fun n => Game.succProbability (blindSchnorrGame (1 : ZMod (p n)) 0 (A n))) := by
   intro p A
   have (n : ℕ) : Fact (Nat.Prime (p n)) :=
     ⟨(Classical.choose_spec (Nat.exists_infinite_primes (2 ^ n))).2⟩
@@ -428,19 +431,22 @@ private example :
         (n : ℝ≥0) / (2 : ℝ≥0) ^ n := fun n => by simp [BitString]
     negligible using hle
   have heps : ∀ _ : ℕ, Negligible fun n : ℕ => (1 : ℝ≥0) / (2 : ℝ≥0) ^ n := fun _ => by negligible
-  refine negligible_airom_blindSchnorr_of_om_le (T := fun _ => 1) PolynomiallyBounded.id
-    (PolynomiallyBounded.const 1) hSalt heps (fun _ => (1 : ZMod _)) A
-    (.of_forall fun _ => AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 1)
+  refine negligible_airom_blindSchnorr_of_om_le (q := fun _ => 0) (T := fun _ => 1)
+    (PolynomiallyBounded.const 0) (PolynomiallyBounded.const 1) hSalt heps (fun _ => (1 : ZMod _)) A
+    (.of_forall fun _ => AIROMAdversary.isQueryBounded_of_forall fun _ _ =>
+      (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0)
     fun _ => .of_forall fun n => ⟨fun _ => NNReal.coe_le_coe.mp ?_, fun _ O _ =>
       NNReal.coe_le_coe.mp ?_⟩
-  · refine (succProbability_blindSchnorrOmGame_const (ZMod (p n)) (1 : ZMod (p n)) one_ne_zero
-      (surjective_smul_one_zmod (p n)) _ () 0 0).le.trans ?_
+  · refine (succProbability_blindSchnorrOmGame_query_const (ZMod (p n)) (1 : ZMod (p n))
+      one_ne_zero (surjective_smul_one_zmod (p n)) _ (fun _ => false, (0, 0, ())) () 0 0).le.trans
+      ?_
     rw [ZMod.card (p n)]
     have hge : (2 : ℝ) ^ n ≤ (p n : ℝ) := by exact_mod_cast hpGe n
     push_cast
     gcongr
-  · refine (succProbability_blindSchnorrOmGame_const (ZMod (p n)) (1 : ZMod (p n)) one_ne_zero
-      (surjective_smul_one_zmod (p n)) O () 0 0).le.trans ?_
+  · refine (succProbability_blindSchnorrOmGame_query_const (ZMod (p n)) (1 : ZMod (p n))
+      one_ne_zero (surjective_smul_one_zmod (p n)) O (fun _ => false, (0, 0, ())) () 0 0).le.trans
+      ?_
     rw [ZMod.card (p n)]
     have hge : (2 : ℝ) ^ n ≤ (p n : ℝ) := by exact_mod_cast hpGe n
     push_cast

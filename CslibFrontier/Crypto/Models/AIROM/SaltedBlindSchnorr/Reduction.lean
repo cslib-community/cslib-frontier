@@ -45,8 +45,7 @@ variable {F G Salt M State : Type} [Field F] [Fintype F]
 omit [DecidableEq G] [DecidableEq M] in
 private theorem run_simulate_roHandler (g : G) (sk : Fˣ) (a : Salt)
     (H0 : BlindSchnorrDomain Salt G M → F) (t : (G × G × M) → F) {α : Type}
-    (A : ProbOracleComp (fun _ : BlindSchnorrDomain Salt G M => F) α)
-    (st : OmSchnorrState F) :
+    (A : ProbOracleComp (fun _ : BlindSchnorrDomain Salt G M => F) α) (st : OmSchnorrState F) :
     ((A.simulate (blindSchnorrRoHandler a H0)).runState (omSchnorrOracle g sk t)).run st =
       (·, st) <$> A.run fun x =>
         pure (Function.extend (fun y : G × G × M => (a, y)) t H0 x) := by
@@ -57,22 +56,20 @@ private theorem run_simulate_roHandler (g : G) (sk : Fˣ) (a : Salt)
     funext ⟨a', y⟩
     by_cases ha : a' = a
     · subst ha
-      rw [(Prod.mk_right_injective a').extend_apply]
-      simp only [blindSchnorrRoHandler, ↓reduceIte, interpret_query]
+      simp only [blindSchnorrRoHandler, ↓reduceIte, interpret_query,
+        (Prod.mk_right_injective a').extend_apply]
       rfl
     · have hnot : ¬ ∃ y' : G × G × M, (a, y') = (a', y) :=
         fun ⟨_, hy⟩ => ha (congrArg Prod.fst hy).symm
-      rw [Function.extend_apply' _ _ _ hnot]
-      simp only [blindSchnorrRoHandler, ha, ↓reduceIte]
+      simp only [blindSchnorrRoHandler, ha, ↓reduceIte, Function.extend_apply' _ _ _ hnot]
       rfl
   rw [runState, interpret_simulate, hh]
   exact runState_lift A _ st
 
 private theorem blindSchnorrOmLoop_sim (g : G) (sk : Fˣ) (a : Salt)
     (H0 : BlindSchnorrDomain Salt G M → F) (t : (G × G × M) → F)
-    (B : BlindSchnorrOnline G Salt M F State)
-    (remOpen nextSid closed : ℕ) (sessions : List (ℕ × F))
-    (st : Option (State × BlindSchnorrReply G F)) :
+    (B : BlindSchnorrOnline G Salt M F State) (remOpen nextSid closed : ℕ)
+    (sessions : List (ℕ × F)) (st : Option (State × BlindSchnorrReply G F)) :
     (((blindSchnorrOmLoop ((sk : F) • g) a H0 B remOpen sessions.length st).runState
         (omSchnorrOracle g sk t)).run ⟨nextSid, closed, sessions⟩ >>= fun z =>
       pure (omSchnorrWin g ((sk : F) • g) t z.2.closed z.1)) =
@@ -85,65 +82,46 @@ private theorem blindSchnorrOmLoop_sim (g : G) (sk : Fˣ) (a : Salt)
   | forge out =>
     by_cases hw : out.length = closed + 1 ∧ (out.map Prod.fst).Nodup
     · simp only [runState_pure, StateT.run_pure, pure_bind, hw, ↓reduceIte,
-        run_blindSchnorrVerifyAll, (Prod.mk_right_injective a).extend_apply, omSchnorrWin,
-        true_and]
+        run_blindSchnorrVerifyAll, (Prod.mk_right_injective a).extend_apply, omSchnorrWin, true_and]
     · simp only [runState_pure, StateT.run_pure, pure_bind, hw, ↓reduceIte, run_pure, omSchnorrWin]
       exact congrArg pure (decide_eq_false fun ⟨hl, hn, _⟩ => hw ⟨hl, hn⟩)
   | openSession st' =>
     cases remOpen with
     | zero => simp [omSchnorrWin]
     | succ rem' =>
-      have hopen : StateT.run (omSchnorrOracle g sk t (.inr .openSession))
-            ⟨nextSid, closed, sessions⟩ =
-          $ᵗ F >>= fun k =>
-            pure (some (nextSid, k • g),
-              ⟨nextSid + 1, closed, (nextSid, k) :: sessions⟩) := rfl
-      simp only [runState_bind, runState_query, StateT.run_bind, hopen, bind_assoc, pure_bind,
-        run_bind, run_sample]
+      rw [runState_bind, runState_query, StateT.run_bind]
+      simp only [omSchnorrOracle, StateT.run, bind_assoc, pure_bind, run_bind, run_sample]
       refine congrArg ($ᵗ F >>= ·) (funext fun k => ?_)
-      simpa only [List.length_cons] using
-        blindSchnorrOmLoop_sim g sk a H0 t B rem' (nextSid + 1) closed
-          ((nextSid, k) :: sessions) (some (st', .opened nextSid (k • g)))
+      simpa only [List.length_cons, StateT.run] using blindSchnorrOmLoop_sim g sk a H0 t B rem'
+        (nextSid + 1) closed ((nextSid, k) :: sessions) (some (st', .opened nextSid (k • g)))
   | closeSession sid c' st' =>
     cases hc : sessions.length with
     | zero =>
-      have hnil : sessions = [] := List.eq_nil_of_length_eq_zero hc
+      have hnil := List.eq_nil_of_length_eq_zero hc
       subst hnil
       simp [lookupRemove, omSchnorrWin]
     | succ c =>
+      rw [runState_bind, runState_query, StateT.run_bind]
       cases h : lookupRemove sid sessions with
       | none =>
-        have hclose : StateT.run (omSchnorrOracle g sk t (.inr (.closeSession sid c')))
-              ⟨nextSid, closed, sessions⟩ =
-            pure (none, ⟨nextSid, closed, sessions⟩) := by
-          simp only [omSchnorrOracle, StateT.run, h]
-        rw [runState_bind, runState_query, StateT.run_bind, hclose, pure_bind]
-        dsimp only
-        rw [runState_pure, StateT.run_pure, pure_bind]
+        simp only [omSchnorrOracle, StateT.run, h, pure_bind, runState_pure]
         split
-        · simp [omSchnorrWin]
-        · rename_i _ _ h2
-          simp [h] at h2
+        · rw [show (pure [] : StateT (OmSchnorrState F) ProbComp _)
+              ⟨nextSid, closed, sessions⟩ = pure ([], ⟨nextSid, closed, sessions⟩) from rfl]
+          simp [omSchnorrWin]
+        · simp_all
       | some p =>
-        obtain ⟨k, rest⟩ := p
-        have hlen : rest.length = c := by
-          have hl := length_of_lookupRemove_eq_some h
+        have hlen : p.2.length = c := by
+          have := length_of_lookupRemove_eq_some h
           omega
-        have hclose : StateT.run (omSchnorrOracle g sk t (.inr (.closeSession sid c')))
-              ⟨nextSid, closed, sessions⟩ =
-            pure (some (blindSchnorrSign sk k c'), ⟨nextSid, closed + 1, rest⟩) := by
-          simp only [omSchnorrOracle, StateT.run, h]
-        rw [runState_bind, runState_query, StateT.run_bind, hclose, pure_bind]
-        dsimp only
+        simp only [omSchnorrOracle, StateT.run, h, pure_bind, ← hlen]
         split
-        · rename_i h2
-          simp [h] at h2
+        · simp_all
         · rename_i k' rest' h2
           rw [h] at h2
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h2)
-          rw [← hlen]
-          exact blindSchnorrOmLoop_sim g sk a H0 t B remOpen nextSid (closed + 1) rest
-            (some (st', .closed (blindSchnorrSign sk k c')))
+          simpa only [StateT.run] using blindSchnorrOmLoop_sim g sk a H0 t B remOpen nextSid
+            (closed + 1) p.2 (some (st', .closed (blindSchnorrSign sk p.1 c')))
 termination_by 2 * remOpen + sessions.length
 
 end Simulation
@@ -180,15 +158,10 @@ private theorem omGame_blindSchnorr_eq {P q : ℕ} (g : G)
       O.toPMF.bind fun H0 => (uniformOracle (G × G × M) F).bind fun t =>
         blindSchnorrSaltBody q g B a (Function.extend (fun y : G × G × M => (a, y)) t H0) := by
   unfold blindSchnorrOmGame blindSchnorrSaltBody
-  refine congrArg (PMF.bind _) (funext fun a => congrArg (PMF.bind _) (funext fun H0 => ?_))
-  simp_rw [show ∀ (sk : Fˣ) (t : (G × G × M) → F),
-      ProbComp.eval (((blindSchnorrOmLoop ((sk : F) • g) a H0 B q 0 none).runState
-        (omSchnorrOracle g sk t)).run ⟨0, 0, []⟩ >>= fun z =>
-          pure (omSchnorrWin g ((sk : F) • g) t z.2.closed z.1)) =
-      ProbComp.eval ((blindSchnorrLoop g sk a B q 0 0 [] none).run fun x =>
-        pure (Function.extend (fun y : G × G × M => (a, y)) t H0 x)) from fun sk t =>
-    congrArg ProbComp.eval (blindSchnorrOmLoop_sim g sk a H0 t B q 0 0 [] none)]
-  exact PMF.bind_comm _ _ _
+  refine congrArg (PMF.bind _) (funext fun a => congrArg (PMF.bind _) (funext fun H0 =>
+    (congrArg (PMF.bind _) (funext fun sk => congrArg (PMF.bind _) (funext fun t =>
+      congrArg ProbComp.eval (blindSchnorrOmLoop_sim g sk a H0 t B q 0 0 [] none)))).trans
+      (PMF.bind_comm _ _ _)))
 
 /-- **BF-ROM One-More Unforgeability Reduction for Salted Blind Schnorr.**
 Against any `P`-bit-fixing oracle `O` on `Salt x (G x G x M) -> F`, every adaptive concurrent

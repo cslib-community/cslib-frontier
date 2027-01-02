@@ -81,57 +81,40 @@ private theorem uniformOracle_verifyAll_le (g : G) (hg : g ≠ 0) (sk : Fˣ)
     obtain ⟨m₀, sig₀⟩ := p
     let idx : G × G × M := ((sk : F) • g, sig₀.R, m₀)
     have hpk : (sk : F) • g ≠ 0 := smul_ne_zero sk.ne_zero hg
+    have hzero (h : (G × G × M) → F) (hne : sig₀.s • g ≠ sig₀.R + h idx • ((sk : F) • g)) :
+        ProbComp.eval ((if ((m₀, sig₀) :: rest).length = closed + 1 ∧
+            (((m₀, sig₀) :: rest).map Prod.fst).Nodup then
+          blindSchnorrVerifyAll g ((sk : F) • g) a ((m₀, sig₀) :: rest) else return false).run
+        fun x => pure (plantSlice a H0 h x)) true = 0 := by
+      by_cases hw : ((m₀, sig₀) :: rest).length = closed + 1 ∧
+          (((m₀, sig₀) :: rest).map Prod.fst).Nodup
+      · rw [ite_eq_left hw, run_blindSchnorrVerifyAll, ProbComp.eval_pure]
+        have hfalse : decide (∀ i : Fin (((m₀, sig₀) :: rest).length),
+            (((m₀, sig₀) :: rest).get i).2.s • g =
+              (((m₀, sig₀) :: rest).get i).2.R +
+                plantSlice a H0 h (a, ((sk : F) • g, (((m₀, sig₀) :: rest).get i).2.R,
+                  (((m₀, sig₀) :: rest).get i).1)) • ((sk : F) • g)) = false :=
+          decide_eq_false fun hall => hne (by simpa [plantSlice] using hall ⟨0, Nat.zero_lt_succ _⟩)
+        rw [hfalse]
+        simp
+      · rw [ite_eq_right hw]
+        simp
     by_cases hex : ∃ c : F, sig₀.s • g = sig₀.R + c • ((sk : F) • g)
     · obtain ⟨cStar, hcStar⟩ := hex
       refine (Probability.PMF.bind_apply_mono_on_support _ true fun h _ => ?_).trans_eq
         (Probability.PMF.eval_uniformOfFintype_pi_eq_const idx cStar)
       by_cases hc : cStar = h idx
       · simp [hc, PMF.coe_le_one]
-      · by_cases hw : ((m₀, sig₀) :: rest).length = closed + 1 ∧
-            (((m₀, sig₀) :: rest).map Prod.fst).Nodup
-        · have hne : sig₀.s • g ≠ sig₀.R + h idx • ((sk : F) • g) := fun heq => hc (by
-            have hsmul : cStar • ((sk : F) • g) = h idx • ((sk : F) • g) :=
-              add_left_cancel (hcStar.symm.trans heq)
-            exact sub_eq_zero.mp
-              ((smul_eq_zero.mp (by rw [sub_smul, hsmul, sub_self])).resolve_right hpk))
-          rw [ite_eq_left hw, run_blindSchnorrVerifyAll, ProbComp.eval_pure]
-          have hfalse : decide (∀ i : Fin (((m₀, sig₀) :: rest).length),
-              (((m₀, sig₀) :: rest).get i).2.s • g =
-                (((m₀, sig₀) :: rest).get i).2.R +
-                  plantSlice a H0 h (a, (((sk : F) • g), (((m₀, sig₀) :: rest).get i).2.R,
-                    (((m₀, sig₀) :: rest).get i).1)) • ((sk : F) • g)) = false := by
-            refine decide_eq_false fun hall => ?_
-            have h0 := hall ⟨0, Nat.zero_lt_succ _⟩
-            simp only [List.get_eq_getElem, List.getElem_cons_zero, plantSlice, ↓reduceIte] at h0
-            exact hne h0
-          rw [hfalse]
-          simp [hc]
-        · rw [ite_eq_right hw]
-          simp [hc]
+      · have hne : sig₀.s • g ≠ sig₀.R + h idx • ((sk : F) • g) := fun heq => hc (by
+          have hsmul : cStar • ((sk : F) • g) = h idx • ((sk : F) • g) :=
+            add_left_cancel (hcStar.symm.trans heq)
+          exact sub_eq_zero.mp
+            ((smul_eq_zero.mp (by rw [sub_smul, hsmul, sub_self])).resolve_right hpk))
+        rw [hzero h hne]
+        simp [hc]
     · push Not at hex
-      have hle : ((uniformOracle (G × G × M) F).bind fun h =>
-          ProbComp.eval ((if ((m₀, sig₀) :: rest).length = closed + 1 ∧
-              (((m₀, sig₀) :: rest).map Prod.fst).Nodup then
-            blindSchnorrVerifyAll g ((sk : F) • g) a ((m₀, sig₀) :: rest) else return false).run
-          fun x => pure (plantSlice a H0 h x))) true ≤ 0 := by
-        refine Probability.PMF.bind_apply_le_on_support _ fun h _ => ?_
-        by_cases hw : ((m₀, sig₀) :: rest).length = closed + 1 ∧
-            (((m₀, sig₀) :: rest).map Prod.fst).Nodup
-        · rw [ite_eq_left hw, run_blindSchnorrVerifyAll, ProbComp.eval_pure]
-          have hfalse : decide (∀ i : Fin (((m₀, sig₀) :: rest).length),
-              (((m₀, sig₀) :: rest).get i).2.s • g =
-                (((m₀, sig₀) :: rest).get i).2.R +
-                  plantSlice a H0 h (a, (((sk : F) • g), (((m₀, sig₀) :: rest).get i).2.R,
-                    (((m₀, sig₀) :: rest).get i).1)) • ((sk : F) • g)) = false := by
-            refine decide_eq_false fun hall => ?_
-            have h0 := hall ⟨0, Nat.zero_lt_succ _⟩
-            simp only [List.get_eq_getElem, List.getElem_cons_zero, plantSlice, ↓reduceIte] at h0
-            exact hex _ h0
-          rw [hfalse]
-          simp
-        · rw [ite_eq_right hw]
-          simp
-      exact hle.trans bot_le
+      exact (Probability.PMF.bind_apply_le_on_support _ fun h _ => (hzero h (hex _)).le).trans
+        bot_le
 
 omit [DecidableEq F] [Fintype Salt] [Nonempty Salt] in
 private theorem prob_blindSchnorrLoop_zero_le (g : G) (hg : g ≠ 0) (sk : Fˣ)

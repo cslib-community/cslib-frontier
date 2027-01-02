@@ -33,7 +33,6 @@ rather than a standalone computational One-More DL / One-More Schnorr security t
 ## Main definitions
 
 * `Cslib.Crypto.AIROM.SaltedBlindSchnorr.OmSchnorrSignQuery`,
-  `Cslib.Crypto.AIROM.SaltedBlindSchnorr.OmSchnorrReply`,
   `Cslib.Crypto.AIROM.SaltedBlindSchnorr.omSchnorrSpec`,
   `Cslib.Crypto.AIROM.SaltedBlindSchnorr.OmSchnorrState`: target oracle interface and state.
 * `Cslib.Crypto.AIROM.SaltedBlindSchnorr.omSchnorrOracle`,
@@ -64,7 +63,7 @@ public inductive OmSchnorrSignQuery (F : Type) where
   /-- Request `k + c' * sk` for open session `sid`, consuming its one-time nonce. -/
   | closeSession (sid : ℕ) (c' : F)
 
-/-- Reply type of `omSchnorrSpec`. -/
+/-- Oracle specification for the One-More Schnorr target game. -/
 public abbrev omSchnorrSpec (G F M : Type) :
     ((G × G × M) ⊕ OmSchnorrSignQuery F) → Type
   | .inl _ => F

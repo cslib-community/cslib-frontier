@@ -17,9 +17,10 @@ import Mathlib.FieldTheory.Finite.Basic
 # Perfect Information-Theoretic Blindness of Salted Blind Schnorr
 
 Information-theoretic blindness of salted random-oracle Blind Schnorr signatures against unbounded
-malicious stateful (possibly aborting) signers, whenever `k |-> k * g` is surjective (`F -> G`),
-handling both the standard generator case (`g != 0`, where `k |-> k * g` is a bijection `F <-> G`)
-and the degenerate trivial-group case (`g = 0`, where `|G| = 1`).
+malicious stateful signers (modeled with total `commit`/`respond` rounds where aborting corresponds
+to returning an invalid `s'` in round 2, which cannot fail when `g = 0`), whenever `k |-> k * g` is
+surjective (`F -> G`), handling both the standard generator case (`g != 0`, where `k |-> k * g` is
+a bijection `F <-> G`) and the degenerate trivial-group case (`g = 0`, where `|G| = 1`).
 
 All public signatures avoid `ENNReal`, `PMF`, and `ProbComp.eval`: single-session uniformity and
 parallel two-session blindness are stated directly as `Game` equalities and `Game.advantage = 0`.
@@ -113,27 +114,20 @@ private noncomputable def validSig {g : G} (hg : g ≠ 0)
   ⟨R', (smulGenEquiv hg hsurj).symm (R' + H (a, (pk, R', m)) • pk)⟩
 
 private theorem eq_validSig_of_verify [DecidableEq G] {g : G} (hg : g ≠ 0)
-    (hsurj : Function.Surjective fun k : F => k • g)
-    (H : BlindSchnorrDomain Salt G M → F) (pk : G) (a : Salt) (m : M) {sig : Sig G F}
-    (hsig : blindSchnorrVerify g H pk a m sig = true) :
+    (hsurj : Function.Surjective fun k : F => k • g) (H : BlindSchnorrDomain Salt G M → F)
+    (pk : G) (a : Salt) (m : M) {sig : Sig G F} (hsig : blindSchnorrVerify g H pk a m sig = true) :
     sig = validSig hg hsurj H pk a m sig.R := by
   ext
   · rfl
   · apply (smulGenEquiv hg hsurj).injective
-    change sig.s • g =
-      smulGenEquiv hg hsurj ((smulGenEquiv hg hsurj).symm
-        (sig.R + H (a, (pk, sig.R, m)) • pk))
-    rw [(smulGenEquiv hg hsurj).apply_symm_apply]
-    exact of_decide_eq_true hsig
+    simpa [smulGenEquiv, validSig] using of_decide_eq_true hsig
 
-private theorem bind_blindFactor_eq_uniform_prod [Fintype F] [Fintype G]
-    {α : Type} {g : G} (hg : g ≠ 0) (hsurj : Function.Surjective fun k : F => k • g)
-    (H : BlindSchnorrDomain Salt G M → F) (pk R : G) (a : Salt) (m : M)
-    (K : G → F → PMF α) :
+private theorem bind_blindFactor_eq_uniform_prod [Fintype F] [Fintype G] {α : Type} {g : G}
+    (hg : g ≠ 0) (hsurj : Function.Surjective fun k : F => k • g)
+    (H : BlindSchnorrDomain Salt G M → F) (pk R : G) (a : Salt) (m : M) (K : G → F → PMF α) :
     (PMF.uniformOfFintype (BlindFactor F)).bind
       (fun bf => K (blindSchnorrNonce g pk R bf) (blindSchnorrChallenge g pk R H a m bf)) =
-      (PMF.uniformOfFintype G).bind fun R' =>
-        (PMF.uniformOfFintype F).bind fun c' => K R' c' := by
+      (PMF.uniformOfFintype G).bind fun R' => (PMF.uniformOfFintype F).bind fun c' => K R' c' := by
   relabel_uniform ((blindEquiv hg hsurj H pk R a m).trans (blindOutputEquiv G F))
 
 end Helpers
@@ -173,8 +167,6 @@ public theorem blindSchnorrSessionViewGame_eq_uniform
   rcases eq_or_ne g 0 with rfl | hne
   · have hzero : ∀ x : G, x = 0 := fun x =>
       (hsurj x).elim fun k hk => hk ▸ smul_zero k
-    have hcardG : Fintype.card G = 1 := Fintype.card_eq_one_iff.mpr ⟨0, hzero⟩
-    let _ := hcardG
     have hleft : (PMF.uniformOfFintype (BlindFactor F)).bind
         (fun bf => ProbComp.eval (D (blindSchnorrBlind 0 pk R H a m bf))) =
         (PMF.uniformOfFintype F).bind fun c' => ProbComp.eval (D ⟨0, c'⟩) := by
@@ -216,12 +208,13 @@ public theorem advantage_blindSchnorrSessionViewGame_eq_zero
 
 omit [Fintype G] in
 /-- Any two tuples `(pk, R, a, m, H)` induce indistinguishable single-session views. -/
-public theorem advantage_blindSchnorrSessionView_pair_eq_zero [Finite G]
+public theorem advantage_blindSchnorrSessionView_pair_eq_zero
     (g : G) (hsurj : Function.Surjective fun k : F => k • g)
     (pk₀ pk₁ R₀ R₁ : G) (H₀ H₁ : BlindSchnorrDomain Salt G M → F)
     (a₀ a₁ : Salt) (m₀ m₁ : M) (D : BlindOutput G F → ProbComp Bool) :
     Game.advantage (blindSchnorrSessionViewGame g pk₀ R₀ H₀ a₀ m₀ D)
       (blindSchnorrSessionViewGame g pk₁ R₁ H₁ a₁ m₁ D) = 0 := by
+  have : Finite G := Finite.of_surjective _ hsurj
   let _ : Fintype G := Fintype.ofFinite G
   rw [blindSchnorrSessionViewGame_eq_uniform g hsurj,
     blindSchnorrSessionViewGame_eq_uniform g hsurj, Game.advantage_self]
@@ -230,8 +223,9 @@ end SingleSession
 
 /-! ### Parallel Two-Session Blindness Against Malicious Stateful Signers -/
 
-/-- Unbounded stateful possibly-aborting malicious signer running two parallel Blind Schnorr
-sessions. -/
+/-- Unbounded stateful malicious signer running two parallel Blind Schnorr sessions. Both rounds
+are total; aborting is modeled indirectly by returning an invalid response `s'` in round 2 (which
+cannot trigger verification failure when `g = 0`). -/
 public structure BlindSchnorrSigner (St₁ St₂ G F : Type) where
   /-- Round 1: emit initial commitments `(R0, R1)` and internal state `st1`. -/
   commit : ProbComp (St₁ × G × G)
@@ -294,20 +288,12 @@ order is swapped. Both signatures are released in `(m0, m1)` order iff both sess
 
 omit [Fintype F] in
 private theorem assemble_eq_validSig {g : G} (hg : g ≠ 0)
-    (hsurj : Function.Surjective fun k : F => k • g)
-    (H : BlindSchnorrDomain Salt G M → F) (pk R₀ R₁ : G)
-    (a₀ a₁ : Salt) (m₀ m₁ : M) (s'₀ s'₁ : F)
-    (bf₀ bf₁ : BlindFactor F) (b : Bool) :
-    assembleBlindSchnorrOut g pk R₀ R₁
-        (blindSchnorrChallenge g pk R₀ H (if b then a₁ else a₀) (if b then m₁ else m₀) bf₀)
-        (blindSchnorrChallenge g pk R₁ H (if b then a₀ else a₁) (if b then m₀ else m₁) bf₁)
-        s'₀ s'₁ bf₀ bf₁ b =
-      if blindSchnorrVerifyBlind g pk R₀
-            (blindSchnorrChallenge g pk R₀ H (if b then a₁ else a₀) (if b then m₁ else m₀) bf₀)
-            s'₀ &&
-          blindSchnorrVerifyBlind g pk R₁
-            (blindSchnorrChallenge g pk R₁ H (if b then a₀ else a₁) (if b then m₀ else m₁) bf₁)
-            s'₁ then
+    (hsurj : Function.Surjective fun k : F => k • g) (H : BlindSchnorrDomain Salt G M → F)
+    (pk R₀ R₁ : G) (a₀ a₁ : Salt) (m₀ m₁ : M) (s'₀ s'₁ : F) (bf₀ bf₁ : BlindFactor F) (b : Bool) :
+    let c₀ := blindSchnorrChallenge g pk R₀ H (if b then a₁ else a₀) (if b then m₁ else m₀) bf₀
+    let c₁ := blindSchnorrChallenge g pk R₁ H (if b then a₀ else a₁) (if b then m₀ else m₁) bf₁
+    assembleBlindSchnorrOut g pk R₀ R₁ c₀ c₁ s'₀ s'₁ bf₀ bf₁ b =
+      if blindSchnorrVerifyBlind g pk R₀ c₀ s'₀ && blindSchnorrVerifyBlind g pk R₁ c₁ s'₁ then
         some (if b then
           (validSig hg hsurj H pk a₀ m₀ (blindSchnorrNonce g pk R₁ bf₁),
             validSig hg hsurj H pk a₁ m₁ (blindSchnorrNonce g pk R₀ bf₀))
@@ -315,71 +301,13 @@ private theorem assemble_eq_validSig {g : G} (hg : g ≠ 0)
           (validSig hg hsurj H pk a₀ m₀ (blindSchnorrNonce g pk R₀ bf₀),
             validSig hg hsurj H pk a₁ m₁ (blindSchnorrNonce g pk R₁ bf₁)))
       else none := by
-  cases b <;>
-    simp only [assembleBlindSchnorrOut, Bool.false_eq_true, ↓reduceIte] <;>
+  cases b <;> simp only [assembleBlindSchnorrOut, Bool.false_eq_true, ↓reduceIte] <;>
     split_ifs with h <;> try rfl
   all_goals
     obtain ⟨h₀, h₁⟩ := Bool.and_eq_true_iff.mp h
     rw [eq_validSig_of_verify hg hsurj H pk _ _ ((blindSchnorrVerify_unblind_iff ..).trans h₀),
       eq_validSig_of_verify hg hsurj H pk _ _ ((blindSchnorrVerify_unblind_iff ..).trans h₁)]
     rfl
-
-private theorem uniform_bind_pair_eq {F : Type} [Field F] [Fintype F] :
-    PMF.uniformOfFintype (F × F) =
-      (PMF.uniformOfFintype F).bind fun α => (PMF.uniformOfFintype F).map fun t => (α, t) := by
-  ext ⟨α, t⟩
-  simp only [PMF.bind_apply, PMF.map_apply, PMF.uniformOfFintype_apply, Fintype.card_prod,
-    Nat.cast_mul, tsum_fintype]
-  rw [ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
-    (Or.inl (ENNReal.natCast_ne_top _))]
-  rw [Finset.sum_eq_single α]
-  · rw [Finset.sum_eq_single t]
-    · simp
-    · intro y _ hy
-      simp [Ne.symm hy]
-    · intro ht
-      exact absurd (Finset.mem_univ t) ht
-  · intro x _ hne
-    simp [Ne.symm hne]
-  · intro h
-    exact absurd (Finset.mem_univ α) h
-
-private theorem bind_bf_shift_zero {F : Type} [Field F] [Fintype F]
-    (β : F) (K : F → F → PMF Bool) :
-    (PMF.uniformOfFintype (BlindFactor F)).bind (fun bf => K (β + bf.beta) bf.alpha) =
-      (PMF.uniformOfFintype F).bind fun c' => (PMF.uniformOfFintype F).bind fun α => K c' α := by
-  rw [← Probability.PMF.uniformOfFintype_map_equiv (blindFactorEquiv F).symm, PMF.bind_map]
-  simp only [Function.comp_def, blindFactorEquiv, Equiv.coe_fn_symm_mk, uniform_bind_pair_eq,
-    PMF.bind_bind, PMF.bind_map]
-  rw [PMF.bind_comm]
-  rw [show (fun b => (PMF.uniformOfFintype F).bind fun a => K (β + b) a) =
-      (fun c' => (PMF.uniformOfFintype F).bind fun a => K c' a) ∘ Equiv.addLeft β from rfl,
-    ← PMF.bind_map, Probability.PMF.uniformOfFintype_map_equiv]
-
-private theorem bind_shift_pair_comm {F St₂ : Type} [Field F] [Fintype F]
-    (ν : PMF (St₂ × F × F)) (K : St₂ × F × F → F → F → PMF Bool) :
-    ((PMF.uniformOfFintype F).bind fun α₀ => (PMF.uniformOfFintype F).bind fun α₁ =>
-      ν.bind fun (st₂, s'₀, s'₁) => K (st₂, s'₀, s'₁) (s'₀ + α₀) (s'₁ + α₁)) =
-    ν.bind fun (st₂, s'₀, s'₁) =>
-      (PMF.uniformOfFintype F).bind fun u₀ => (PMF.uniformOfFintype F).bind fun u₁ =>
-        K (st₂, s'₀, s'₁) u₀ u₁ := by
-  have hshift (s : F) (L : F → PMF Bool) :
-      (PMF.uniformOfFintype F).bind (fun α => L (s + α)) = (PMF.uniformOfFintype F).bind L := by
-    rw [show (fun α => L (s + α)) = L ∘ Equiv.addLeft s from rfl, ← PMF.bind_map,
-      Probability.PMF.uniformOfFintype_map_equiv]
-  rw [PMF.bind_comm, show ((PMF.uniformOfFintype F).bind fun α₁ =>
-      (PMF.uniformOfFintype F).bind fun α₀ =>
-        ν.bind fun (st₂, s'₀, s'₁) => K (st₂, s'₀, s'₁) (s'₀ + α₀) (s'₁ + α₁)) =
-    (PMF.uniformOfFintype F).bind fun α₁ =>
-      ν.bind fun (st₂, s'₀, s'₁) =>
-        (PMF.uniformOfFintype F).bind fun α₀ => K (st₂, s'₀, s'₁) (s'₀ + α₀) (s'₁ + α₁) from
-      congrArg (PMF.bind _) (funext fun _ => PMF.bind_comm _ _ _)]
-  rw [PMF.bind_comm]
-  refine congrArg (PMF.bind ν) (funext fun ⟨st₂, s'₀, s'₁⟩ => ?_)
-  dsimp only
-  rw [PMF.bind_comm, hshift s'₀ (fun u₀ => (PMF.uniformOfFintype F).bind fun a =>
-    K (st₂, s'₀, s'₁) u₀ (s'₁ + a))]
-  exact congrArg (PMF.bind _) (funext fun u₀ => hshift s'₁ (K (st₂, s'₀, s'₁) u₀))
 
 private theorem blindness_zero_eq (H : BlindSchnorrDomain Salt G M → F) (pk : G)
     (hzero : ∀ x : G, x = 0) (a₀ a₁ : Salt) (m₀ m₁ : M)
@@ -394,6 +322,11 @@ private theorem blindness_zero_eq (H : BlindSchnorrDomain Salt G M → F) (pk : 
                 (PMF.uniformOfFintype F).bind fun u₁ =>
                   ProbComp.eval (D ⟨R₀, R₁, c'₀, c'₁, st₂, s'₀, s'₁,
                     some (⟨0, u₀⟩, ⟨0, u₁⟩)⟩) := by
+  have hbf (c : F) (K : F → F → PMF Bool) :
+      (PMF.uniformOfFintype (BlindFactor F)).bind (fun bf => K (c + bf.beta) bf.alpha) =
+        (PMF.uniformOfFintype F).bind fun c' => (PMF.uniformOfFintype F).bind fun α => K c' α := by
+    relabel_uniform ((blindFactorEquiv F).trans
+      ((Equiv.prodComm F F).trans (Equiv.prodCongr (Equiv.addLeft c) (Equiv.refl F))))
   unfold blindSchnorrBlindnessGame
   simp only [ProbComp.eval_bind, ProbComp.eval_uniform, blindSchnorrChallenge,
     blindSchnorrNonce, blindSchnorrUnblind, assembleBlindSchnorrOut, blindSchnorrVerifyBlind,
@@ -401,51 +334,47 @@ private theorem blindness_zero_eq (H : BlindSchnorrDomain Salt G M → F) (pk : 
   refine congrArg (PMF.bind _) (funext fun ⟨st₁, R₀, R₁⟩ => ?_)
   dsimp only
   simp only [hzero R₀, hzero R₁, decide_true, Bool.and_self, ↓reduceIte]
-  let c₀ := H (if b then a₁ else a₀, (0, 0, if b then m₁ else m₀))
-  let c₁ := H (if b then a₀ else a₁, (0, 0, if b then m₀ else m₁))
-  rw [bind_bf_shift_zero c₀ fun c'₀ α₀ =>
+  refine (hbf (H (if b then a₁ else a₀, (0, 0, if b then m₁ else m₀))) fun c'₀ α₀ =>
     (PMF.uniformOfFintype (BlindFactor F)).bind fun bf₁ =>
-      (ProbComp.eval (signer.respond st₁ c'₀ (c₁ + bf₁.beta))).bind fun (st₂, s'₀, s'₁) =>
-        ProbComp.eval (D ⟨0, 0, c'₀, c₁ + bf₁.beta, st₂, s'₀, s'₁,
-          some (if b then (⟨0, s'₁ + bf₁.alpha⟩, ⟨0, s'₀ + α₀⟩)
-            else (⟨0, s'₀ + α₀⟩, ⟨0, s'₁ + bf₁.alpha⟩))⟩)]
+      (ProbComp.eval (signer.respond st₁ c'₀
+        (H (if b then a₀ else a₁, (0, 0, if b then m₀ else m₁)) + bf₁.beta))).bind
+          fun (st₂, s'₀, s'₁) =>
+            ProbComp.eval (D ⟨0, 0, c'₀,
+              H (if b then a₀ else a₁, (0, 0, if b then m₀ else m₁)) + bf₁.beta, st₂, s'₀, s'₁,
+              some (if b then (⟨0, s'₁ + bf₁.alpha⟩, ⟨0, s'₀ + α₀⟩)
+                else (⟨0, s'₀ + α₀⟩, ⟨0, s'₁ + bf₁.alpha⟩))⟩)).trans ?_
   refine congrArg (PMF.bind _) (funext fun c'₀ => ?_)
   rw [PMF.bind_comm]
-  rw [bind_bf_shift_zero c₁ fun c'₁ α₁ =>
+  refine (hbf (H (if b then a₀ else a₁, (0, 0, if b then m₀ else m₁))) fun c'₁ α₁ =>
     (PMF.uniformOfFintype F).bind fun α₀ =>
       (ProbComp.eval (signer.respond st₁ c'₀ c'₁)).bind fun (st₂, s'₀, s'₁) =>
         ProbComp.eval (D ⟨0, 0, c'₀, c'₁, st₂, s'₀, s'₁,
           some (if b then (⟨0, s'₁ + α₁⟩, ⟨0, s'₀ + α₀⟩)
-            else (⟨0, s'₀ + α₀⟩, ⟨0, s'₁ + α₁⟩))⟩)]
+            else (⟨0, s'₀ + α₀⟩, ⟨0, s'₁ + α₁⟩))⟩)).trans ?_
   refine congrArg (PMF.bind _) (funext fun c'₁ => ?_)
+  pmf_hoist (ProbComp.eval (signer.respond st₁ c'₀ c'₁))
+  refine congrArg (PMF.bind _) (funext fun ⟨st₂, s'₀, s'₁⟩ => ?_)
+  dsimp only
   cases b
   · simp only [Bool.false_eq_true, ↓reduceIte]
-    rw [PMF.bind_comm]
-    exact bind_shift_pair_comm _ fun (st₂, s'₀, s'₁) u₀ u₁ =>
-      ProbComp.eval (D ⟨0, 0, c'₀, c'₁, st₂, s'₀, s'₁, some (⟨0, u₀⟩, ⟨0, u₁⟩)⟩)
+    relabel_uniform fun p : F × F => (s'₀ + p.2, s'₁ + p.1)
   · simp only [↓reduceIte]
-    rw [PMF.bind_comm]
-    refine (bind_shift_pair_comm _ fun (st₂, s'₀, s'₁) u₁ u₀ =>
-      ProbComp.eval (D ⟨0, 0, c'₀, c'₁, st₂, s'₀, s'₁, some (⟨0, u₀⟩, ⟨0, u₁⟩)⟩)).trans ?_
-    exact congrArg (PMF.bind _) (funext fun _ => PMF.bind_comm _ _ _)
+    relabel_uniform fun p : F × F => (s'₁ + p.1, s'₀ + p.2)
 
 private theorem blindness_nz_eq [Fintype G] {g : G} (hg : g ≠ 0)
-    (hsurj : Function.Surjective fun k : F => k • g)
-    (H : BlindSchnorrDomain Salt G M → F) (pk : G) (a₀ a₁ : Salt) (m₀ m₁ : M)
-    (signer : BlindSchnorrSigner St₁ St₂ G F)
+    (hsurj : Function.Surjective fun k : F => k • g) (H : BlindSchnorrDomain Salt G M → F)
+    (pk : G) (a₀ a₁ : Salt) (m₀ m₁ : M) (signer : BlindSchnorrSigner St₁ St₂ G F)
     (D : BlindSchnorrView St₂ G F → ProbComp Bool) (b : Bool) :
     blindSchnorrBlindnessGame g H pk a₀ a₁ m₀ m₁ signer D b =
       (ProbComp.eval signer.commit).bind fun (st₁, R₀, R₁) =>
-        (PMF.uniformOfFintype G).bind fun R'₀ =>
-          (PMF.uniformOfFintype G).bind fun R'₁ =>
-            (PMF.uniformOfFintype F).bind fun c'₀ =>
-              (PMF.uniformOfFintype F).bind fun c'₁ =>
-                (ProbComp.eval (signer.respond st₁ c'₀ c'₁)).bind fun (st₂, s'₀, s'₁) =>
-                  ProbComp.eval (D ⟨R₀, R₁, c'₀, c'₁, st₂, s'₀, s'₁,
-                    if blindSchnorrVerifyBlind g pk R₀ c'₀ s'₀ &&
-                        blindSchnorrVerifyBlind g pk R₁ c'₁ s'₁ then
-                      some (validSig hg hsurj H pk a₀ m₀ R'₀, validSig hg hsurj H pk a₁ m₁ R'₁)
-                    else none⟩) := by
+        (PMF.uniformOfFintype G).bind fun R'₀ => (PMF.uniformOfFintype G).bind fun R'₁ =>
+          (PMF.uniformOfFintype F).bind fun c'₀ => (PMF.uniformOfFintype F).bind fun c'₁ =>
+            (ProbComp.eval (signer.respond st₁ c'₀ c'₁)).bind fun (st₂, s'₀, s'₁) =>
+              ProbComp.eval (D ⟨R₀, R₁, c'₀, c'₁, st₂, s'₀, s'₁,
+                if blindSchnorrVerifyBlind g pk R₀ c'₀ s'₀ &&
+                    blindSchnorrVerifyBlind g pk R₁ c'₁ s'₁ then
+                  some (validSig hg hsurj H pk a₀ m₀ R'₀, validSig hg hsurj H pk a₁ m₁ R'₁)
+                else none⟩) := by
   unfold blindSchnorrBlindnessGame
   simp only [ProbComp.eval_bind, ProbComp.eval_uniform]
   refine congrArg (PMF.bind _) (funext fun ⟨st₁, R₀, R₁⟩ => ?_)
@@ -453,55 +382,24 @@ private theorem blindness_nz_eq [Fintype G] {g : G} (hg : g ≠ 0)
   let body (R'₀ R'₁ : G) (c'₀ c'₁ : F) : PMF Bool :=
     (ProbComp.eval (signer.respond st₁ c'₀ c'₁)).bind fun (st₂, s'₀, s'₁) =>
       ProbComp.eval (D ⟨R₀, R₁, c'₀, c'₁, st₂, s'₀, s'₁,
-        if blindSchnorrVerifyBlind g pk R₀ c'₀ s'₀ &&
-            blindSchnorrVerifyBlind g pk R₁ c'₁ s'₁ then
-          some (if b then
-            (validSig hg hsurj H pk a₀ m₀ R'₁, validSig hg hsurj H pk a₁ m₁ R'₀)
-          else
-            (validSig hg hsurj H pk a₀ m₀ R'₀, validSig hg hsurj H pk a₁ m₁ R'₁))
+        if blindSchnorrVerifyBlind g pk R₀ c'₀ s'₀ && blindSchnorrVerifyBlind g pk R₁ c'₁ s'₁ then
+          some (if b then (validSig hg hsurj H pk a₀ m₀ R'₁, validSig hg hsurj H pk a₁ m₁ R'₀)
+            else (validSig hg hsurj H pk a₀ m₀ R'₀, validSig hg hsurj H pk a₁ m₁ R'₁))
         else none⟩)
-  have hrew : (PMF.uniformOfFintype (BlindFactor F)).bind (fun bf₀ =>
-      (PMF.uniformOfFintype (BlindFactor F)).bind fun bf₁ =>
-        (ProbComp.eval (signer.respond st₁
-          (blindSchnorrChallenge g pk R₀ H (if b then a₁ else a₀) (if b then m₁ else m₀) bf₀)
-          (blindSchnorrChallenge g pk R₁ H (if b then a₀ else a₁) (if b then m₀ else m₁) bf₁))).bind
-          fun (st₂, s'₀, s'₁) =>
-            let c'₀ := blindSchnorrChallenge g pk R₀ H
-              (if b then a₁ else a₀) (if b then m₁ else m₀) bf₀
-            let c'₁ := blindSchnorrChallenge g pk R₁ H
-              (if b then a₀ else a₁) (if b then m₀ else m₁) bf₁
-            ProbComp.eval (D ⟨R₀, R₁, c'₀, c'₁, st₂, s'₀, s'₁,
-              assembleBlindSchnorrOut g pk R₀ R₁ c'₀ c'₁ s'₀ s'₁ bf₀ bf₁ b⟩)) =
-      (PMF.uniformOfFintype G).bind fun R'₀ =>
-        (PMF.uniformOfFintype G).bind fun R'₁ =>
-          (PMF.uniformOfFintype F).bind fun c'₀ =>
-            (PMF.uniformOfFintype F).bind fun c'₁ => body R'₀ R'₁ c'₀ c'₁ := by
-    trans (PMF.uniformOfFintype (BlindFactor F)).bind fun bf₀ =>
-      (PMF.uniformOfFintype (BlindFactor F)).bind fun bf₁ =>
-        body (blindSchnorrNonce g pk R₀ bf₀) (blindSchnorrNonce g pk R₁ bf₁)
-          (blindSchnorrChallenge g pk R₀ H (if b then a₁ else a₀) (if b then m₁ else m₀) bf₀)
-          (blindSchnorrChallenge g pk R₁ H (if b then a₀ else a₁) (if b then m₀ else m₁) bf₁)
-    · refine congrArg (PMF.bind _) (funext fun bf₀ =>
-        congrArg (PMF.bind _) (funext fun bf₁ =>
-          congrArg (PMF.bind _) (funext fun ⟨st₂, s'₀, s'₁⟩ =>
-            congrArg (fun o => ProbComp.eval (D ⟨R₀, R₁,
-              blindSchnorrChallenge g pk R₀ H (if b then a₁ else a₀) (if b then m₁ else m₀) bf₀,
-              blindSchnorrChallenge g pk R₁ H (if b then a₀ else a₁) (if b then m₀ else m₁) bf₁,
-              st₂, s'₀, s'₁, o⟩))
-              (assemble_eq_validSig hg hsurj H pk R₀ R₁ a₀ a₁ m₀ m₁ s'₀ s'₁ bf₀ bf₁ b))))
-    rw [bind_blindFactor_eq_uniform_prod hg hsurj H pk R₀
-      (if b then a₁ else a₀) (if b then m₁ else m₀)
-      (fun R'₀ c'₀ => (PMF.uniformOfFintype (BlindFactor F)).bind fun bf₁ =>
-        body R'₀ (blindSchnorrNonce g pk R₁ bf₁) c'₀
-          (blindSchnorrChallenge g pk R₁ H (if b then a₀ else a₁) (if b then m₀ else m₁) bf₁))]
-    pmf_swap with R'₀ c'₀
-    exact bind_blindFactor_eq_uniform_prod hg hsurj H pk R₁
-      (if b then a₀ else a₁) (if b then m₀ else m₁) fun R'₁ c'₁ => body R'₀ R'₁ c'₀ c'₁
-  rw [hrew]
-  cases b
-  · simp only [body, Bool.false_eq_true, ↓reduceIte]
-  · simp only [body, ↓reduceIte]
-    exact PMF.bind_comm _ _ _
+  trans (PMF.uniformOfFintype G).bind fun R'₀ => (PMF.uniformOfFintype F).bind fun c'₀ =>
+    (PMF.uniformOfFintype G).bind fun R'₁ => (PMF.uniformOfFintype F).bind fun c'₁ =>
+      body R'₀ R'₁ c'₀ c'₁
+  · simp_rw [assemble_eq_validSig hg hsurj H pk R₀ R₁ a₀ a₁ m₀ m₁]
+    refine (bind_blindFactor_eq_uniform_prod hg hsurj H pk R₀ (if b then a₁ else a₀)
+      (if b then m₁ else m₀) fun R'₀ c'₀ =>
+        (PMF.uniformOfFintype (BlindFactor F)).bind fun bf₁ =>
+          body R'₀ (blindSchnorrNonce g pk R₁ bf₁) c'₀
+            (blindSchnorrChallenge g pk R₁ H (if b then a₀ else a₁)
+              (if b then m₀ else m₁) bf₁)).trans
+      (congrArg (PMF.bind _) (funext fun R'₀ => congrArg (PMF.bind _) (funext fun c'₀ =>
+        bind_blindFactor_eq_uniform_prod hg hsurj H pk R₁
+          (if b then a₀ else a₁) (if b then m₀ else m₁) fun R'₁ c'₁ => body R'₀ R'₁ c'₀ c'₁)))
+  · cases b <;> simp only [body, Bool.false_eq_true, ↓reduceIte] <;> pmf_swap
 
 /-- **Parallel Two-Session Perfect Blindness.** For every surjective `k |-> k * g`, every
 (possibly adversarial) public key `pk`, every pair of salts `(a0, a1)` and messages `(m0, m1)`,
