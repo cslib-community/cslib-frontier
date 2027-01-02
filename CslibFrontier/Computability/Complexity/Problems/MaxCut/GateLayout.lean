@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Problems.MaxCut.MonitorTail
+public import CslibFrontier.Computability.Complexity.Problems.MaxCut.Gain
 import CslibFrontier.Computability.Complexity.Problems.MaxCut.Gate
+import CslibFrontier.Computability.Complexity.Problems.MaxCut.MonitorTail
 import CslibFrontier.Computability.Complexity.Problems.MaxCut.Tier
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -75,16 +76,16 @@ theorem gateSlot_eq_iff {copy other : Bool} {i j s t : ℕ} (hs : s < 64) (ht : 
   · rintro ⟨rfl, rfl, rfl⟩
     rfl
 /-- The shared wire label for a circuit address, including pins and gates. -/
-def cutWire (copy : Bool) (address : ℕ) : ℕ :=
+private def cutWire (copy : Bool) (address : ℕ) : ℕ :=
   gateSlot copy address 0
 
 /-- Wires occupy slot zero in their owner block. -/
-theorem cutWire_eq_gateSlot (copy : Bool) (address : ℕ) :
+private theorem cutWire_eq_gateSlot (copy : Bool) (address : ℕ) :
     cutWire copy address = gateSlot copy address 0 := by
   simp only [cutWire]
 
 /-- The label of a `y` monitor in the selected copy. -/
-def cutY (copy : Bool) (index : ℕ) : ℕ :=
+private def cutY (copy : Bool) (index : ℕ) : ℕ :=
   gateSlot copy index 1
 
 /-- A `y` monitor uses slot 1 of its copy and index. -/
@@ -92,7 +93,7 @@ private theorem cutY_eq_gateSlot (copy : Bool) (index : ℕ) :
     cutY copy index = gateSlot copy index 1 := by
   rfl
 /-- The label of a `z` monitor in the selected copy. -/
-def cutZ (copy : Bool) (index : ℕ) : ℕ :=
+private def cutZ (copy : Bool) (index : ℕ) : ℕ :=
   gateSlot copy index 2
 
 /-- A `z` monitor uses slot 2 of its copy and index. -/
@@ -115,7 +116,7 @@ structure GateLayout where
 
 open Turing.MultiTapeTM in
 /-- The copy bit followed by binary wire addresses and a unary monitor level. -/
-enc_structure encGateLayout : GateLayout where
+private enc_structure encGateLayout : GateLayout where
   copy : encBool, output : encNat, left : encNat, right : encNat, level : encUnary
 
 private def GateLayout.upperAux (g : GateLayout) (first : Bool) (i : ℕ) : ℕ :=
@@ -233,10 +234,10 @@ private def monitorHeadEdges (copy : Bool) (rows : ℕ) : List WeightedEdge :=
   [⟨head, 0, 2 * w⟩, ⟨head, 1, w⟩]
 
 /-- The selector at the end of the copy's own monitor chain. -/
-def cutSelector (copy : Bool) : ℕ := 2 + 2 * copy.toNat
+private def cutSelector (copy : Bool) : ℕ := 2 + 2 * copy.toNat
 
 /-- The vertices of the bottom pair and its already allocated boundary ports. -/
-@[expose] def cutTailLabel (copy : Bool) : MonitorTailVertex → ℕ
+private def cutTailLabel (copy : Bool) : MonitorTailVertex → ℕ
   | .previous => cutZ copy 1
   | .y => cutY copy 0
   | .z => cutZ copy 0
@@ -284,13 +285,6 @@ private theorem lowerEdges_polyTime {α : Type} {enc : α ↪ List Bool}
     | exact encWeightedEdge_mk_polyTime (hl _) (hl _) (const _)
     | exact const []
 
-private theorem appendEdges_polyTime {α : Type} {enc : α ↪ List Bool}
-    {a b : α → List WeightedEdge}
-    (ha : ComputableInPolyTime a enc (encList encWeightedEdge))
-    (hb : ComputableInPolyTime b enc (encList encWeightedEdge)) :
-    ComputableInPolyTime (fun x => a x ++ b x) enc (encList encWeightedEdge) :=
-  (listAppend encWeightedEdge).comp (ha.prod hb)
-
 /-- Computing an upper port uses the gate's binary addresses and unary monitor level. -/
 private theorem GateLayout.upperLabel_polyTime {α : Type} {enc : α ↪ List Bool}
     {g : α → GateLayout} (hg : ComputableInPolyTime g enc encGateLayout)
@@ -336,12 +330,12 @@ private theorem gateBlock_polyTime {α : Type} {enc : α ↪ List Bool}
     ComputableInPolyTime (fun x => (gate x).armEdges ++ (gate x).chainEdges)
       enc (encList encWeightedEdge) := by
   have hk := encGateLayout_level_polyTime hg
-  apply appendEdges_polyTime
+  apply listAppend'
   · have hu := GateLayout.upperLabel_polyTime hg
     have hd := GateLayout.lowerLabel_polyTime hg
     have hs (a : ℕ) := binary_two_pow.comp (unary_add' (unary_mul' (const 10) hk) (const a))
-    exact appendEdges_polyTime
-      (appendEdges_polyTime (scaleWeights_polyTime (hs 14) (upperEdges_polyTime (hu true)))
+    exact listAppend'
+      (listAppend' (scaleWeights_polyTime (hs 14) (upperEdges_polyTime (hu true)))
         (scaleWeights_polyTime (hs 8) (upperEdges_polyTime (hu false))))
       (scaleWeights_polyTime (hs 10) (lowerEdges_polyTime hd))
   · have hi (a : ℕ) := unary_to_binary.comp (unary_add' (unary_mul' (const 2) hk) (const a))
@@ -405,7 +399,7 @@ theorem cutGateMonitorEdges_polyTime {α : Type} {enc : α ↪ List Bool}
       (encWeightedEdge_mk_polyTime hy (const 0) (binary_mul' (const 2) hw)).cons'
         ((encWeightedEdge_mk_polyTime hy (const 1) hw).cons' (const []))
   simpa only [cutGateMonitorEdges] using
-      appendEdges_polyTime (appendEdges_polyTime hhead hblocks) (const (cutMonitorTailEdges copy))
+      listAppend' (listAppend' hhead hblocks) (const (cutMonitorTailEdges copy))
 
 end
 
