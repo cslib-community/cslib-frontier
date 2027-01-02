@@ -9,7 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.DifferentialEntropy.Extended
-public import CslibFrontier.Probability.MutualInformation.Costa
+public import CslibFrontier.Foundations.Probability.Gaussian.Observation
+public import CslibFrontier.Probability.MutualInformation.Measure
+public import Mathlib.Analysis.Convex.Function
+import CslibFrontier.Probability.MutualInformation.Costa
+import CslibFrontier.Probability.MutualInformation.GaussianMMSE
 import CslibFrontier.Probability.MutualInformation.GaussianShift
 import CslibFrontier.Probability.DifferentialEntropy.CrossEntropy
 import CslibFrontier.Foundations.Probability.Gaussian.WishartSpectral
