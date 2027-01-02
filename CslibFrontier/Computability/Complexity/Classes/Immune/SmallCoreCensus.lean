@@ -172,7 +172,7 @@ private theorem census_range_censusPad_le {k : ℕ} (hk : 1 ≤ k) (n : ℕ) :
         apply (Nat.le_succ x.length).trans ((Nat.le_nthRoot_iff (by omega : k ≠ 0)).2 ?_)
         have hlength : (censusPad k x).length ≤ n := hw.2
         simp only [censusPad, List.length_append, List.length_replicate] at hlength
-        omega
+        exact (Nat.le_add_left ((x.length + 1) ^ k) (delimit x).length).trans hlength
       · intro w hw z hz heq
         obtain ⟨x, rfl⟩ := hw.1
         obtain ⟨y, rfl⟩ := hz.1
