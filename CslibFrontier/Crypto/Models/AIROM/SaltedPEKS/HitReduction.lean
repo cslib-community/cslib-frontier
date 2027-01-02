@@ -33,7 +33,7 @@ namespace Cslib.Crypto.AIROM.SaltedPEKS
 
 open Cslib.Probability Cslib.ProbOracleComp
 open Cslib.Crypto.AIROM.SaltedPEKS.Internal
-open scoped ENNReal Probability
+open scoped Probability
 
 section MainHitBounds
 
@@ -80,19 +80,18 @@ public theorem bfrom_saltedPEKSRealSel_le_hit {P q : ℕ}
     (fun (a, sk, r) => peksHitAt O pair g forbid sel q B a (sk : F) (r : F))
     (fun _ => PMF.pure false) fun (a, sk, r) => by
       by_cases ht : a ∈ bad
-      · simpa only [ht, decide_true, PMF.pure_apply_self] using
-          (ENNReal.coe_le_one_iff.mpr (Game.advantage_le_one _ _)).trans le_self_add
-      · simp only [ht, decide_false, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_add,
-          add_zero]
-        refine (ENNReal.toReal_le_toReal ENNReal.coe_ne_top (PMF.apply_ne_top _ _)).mp ?_
-        rw [ENNReal.coe_toReal, ← Game.coe_succProbability]
-        exact bfrom_saltedPEKS_unfixed_salt_le_hit (q := q) O pair g forbid sel B a
-          (sk : F) (r : F) ht
-  simp only [PMF.bind_const, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, ENNReal.toReal_zero,
-    add_zero] at hbd
+      · simpa only [ht, decide_true, Game.succProbability, PMF.pure_apply_self,
+          ENNReal.toNNReal_one] using (Game.advantage_le_one _ _).trans le_self_add
+      · simp only [ht, decide_false, Game.succProbability, PMF.pure_apply, Bool.true_eq_false,
+          ↓reduceIte, ENNReal.toNNReal_zero, zero_add, add_zero]
+        exact NNReal.coe_le_coe.mp (bfrom_saltedPEKS_unfixed_salt_le_hit (q := q) O pair g forbid
+          sel B a (sk : F) (r : F) ht)
+  have hbdR : (Game.advantage _ _ : ℝ) ≤ _ := NNReal.coe_le_coe.mpr hbd
+  simp only [PMF.bind_const, Game.succProbability, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
+    ENNReal.toNNReal_zero, add_zero, NNReal.coe_add, Game.coe_succProbability] at hbdR
   rw [bfrom_realSelExp_eq_bind, bfrom_idealForbidExp_eq_bind, bfrom_hitExp_eq,
     Game.coe_succProbability]
-  exact hbd.trans (add_le_add (fixed_salts_mass_le O) le_rfl)
+  exact hbdR.trans (add_le_add (fixed_salts_mass_le O) le_rfl)
 
 /-- **BF-ROM Salted PEKS `IND$-CKA` Pairing-Hitting Bound.** -/
 public theorem bfrom_saltedPEKSRealIdeal_le_hit {P q : ℕ}
@@ -131,26 +130,28 @@ public theorem bfrom_saltedPEKSLR_le_hit {P q : ℕ}
     (fun (a, sk, r) => peksHitAt O pair g forbid Prod.snd q B a (sk : F) (r : F))
     fun (a, sk, r) => by
       by_cases ht : a ∈ bad
-      · simpa only [ht, decide_true, PMF.pure_apply_self] using
-          (ENNReal.coe_le_one_iff.mpr (Game.advantage_le_one _ _)).trans le_self_add
-      · simp only [ht, decide_false, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_add]
+      · simpa only [ht, decide_true, Game.succProbability, PMF.pure_apply_self,
+          ENNReal.toNNReal_one] using (Game.advantage_le_one _ _).trans le_self_add
+      · simp only [ht, decide_false, Game.succProbability, PMF.pure_apply, Bool.true_eq_false,
+          ↓reduceIte, ENNReal.toNNReal_zero, zero_add]
         have htri := advantage_lr_realAt_le (q := q) O pair g forbid Prod.fst Prod.snd B a
           (sk : F) (r : F)
         have hL := bfrom_saltedPEKS_unfixed_salt_le_hit (q := q) O pair g forbid Prod.fst B a
           (sk : F) (r : F) ht
         have hR := bfrom_saltedPEKS_unfixed_salt_le_hit (q := q) O pair g forbid Prod.snd B a
           (sk : F) (r : F) ht
-        refine (ENNReal.toReal_le_toReal ENNReal.coe_ne_top
-          (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩)).mp ?_
-        rw [ENNReal.coe_toReal, ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
-          ← Game.coe_succProbability, ← Game.coe_succProbability]
-        exact htri.trans (add_le_add hL hR)
+        exact NNReal.coe_le_coe.mp (by
+          rw [NNReal.coe_add]
+          exact htri.trans (add_le_add hL hR))
+  have hbdR : (Game.advantage _ _ : ℝ) ≤ _ := NNReal.coe_le_coe.mpr hbd
+  rw [NNReal.coe_add, NNReal.coe_add, Game.coe_succProbability, Game.coe_succProbability,
+    Game.coe_succProbability] at hbdR
   rw [show bfromGame O (saltedPEKSLRExp pair g false q) B = _ from
         bfrom_realSelExp_eq_bind O pair g forbid Prod.fst B,
     show bfromGame O (saltedPEKSLRExp pair g true q) B = _ from
         bfrom_realSelExp_eq_bind O pair g forbid Prod.snd B,
     bfrom_hitExp_eq, bfrom_hitExp_eq, Game.coe_succProbability, Game.coe_succProbability]
-  dsimp only [μ] at hbd ⊢
+  dsimp only [μ] at hbdR ⊢
   have hmass := fixed_salts_mass_le (F := F) O
   linarith
 

@@ -23,7 +23,7 @@ stages differ as well, and a pointwise lower-bound transfer for bound games.
 * `Cslib.Crypto.Game.coe_advantage_bind_le_tsum`: the advantage between two games with a common
   first stage is at most the expected advantage of the second stages.
 * `Cslib.Crypto.Game.advantage_bind_le_add_two`, `Cslib.Crypto.Game.advantage_bind_le_add_mul`:
-  real-valued mixture bounds from pointwise bad-event plus two-term or scaled-game bounds.
+  `ℝ≥0` mixture bounds from pointwise bad-event plus two-term or scaled-game bounds.
 * `Cslib.Crypto.Game.advantage_bind_uniformOfFintype_le_avg`: uniform-draw specialization of
   `coe_advantage_bind_le_tsum` in `ℝ≥0`.
 * `Cslib.Crypto.Game.coe_advantage_bind_bind_le`: replacing both stages costs at most the advantage
@@ -80,49 +80,52 @@ theorem coe_advantage_bind_le_tsum {α : Type*} (d : PMF α) (game1 game2 : α �
   have h := ENNReal.ofReal_le_ofReal (advantage_le_of_apply_le hB (key game1 game2) h21)
   rwa [ENNReal.ofReal_coe_nnreal, ENNReal.ofReal_toReal hB] at h
 
-/-- Real-valued mixture bound from a pointwise bad-event plus two-game bound. -/
+/-- Mixture bound in `ℝ≥0` from a pointwise bad-event plus two-game bound. -/
 theorem advantage_bind_le_add_two {α : Type*} (μ : PMF α) (g₁ g₂ b h₁ h₂ : α → Game)
-    (hpt : ∀ x, (advantage (g₁ x) (g₂ x) : ℝ≥0∞) ≤ b x true + (h₁ x true + h₂ x true)) :
-    (advantage (μ.bind g₁) (μ.bind g₂) : ℝ) ≤
-      ((μ.bind b) true).toReal + (((μ.bind h₁) true).toReal + ((μ.bind h₂) true).toReal) := by
-  have hmix : (advantage (μ.bind g₁) (μ.bind g₂) : ℝ≥0∞) ≤
-      (μ.bind b) true + ((μ.bind h₁) true + (μ.bind h₂) true) := by
-    refine (coe_advantage_bind_le_tsum μ g₁ g₂).trans ?_
-    calc ∑' x, μ x * (advantage (g₁ x) (g₂ x) : ℝ≥0∞)
-        ≤ ∑' x, (μ x * b x true + (μ x * h₁ x true + μ x * h₂ x true)) := tsum_le_tsum fun x => by
-          rw [← mul_add, ← mul_add]
-          exact mul_le_mul_of_nonneg_left (hpt x) zero_le
-      _ = _ := by
-          rw [Summable.tsum_add CompleteLattice.summable CompleteLattice.summable,
-            Summable.tsum_add CompleteLattice.summable CompleteLattice.summable,
-            PMF.bind_apply, PMF.bind_apply, PMF.bind_apply]
-  have hne := ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top (μ.bind h₁) true,
-    PMF.apply_ne_top (μ.bind h₂) true⟩
-  have hr := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top (μ.bind b) true, hne⟩)
-    hmix
-  rwa [ENNReal.coe_toReal, ENNReal.toReal_add (PMF.apply_ne_top (μ.bind b) true) hne,
-    ENNReal.toReal_add (PMF.apply_ne_top (μ.bind h₁) true) (PMF.apply_ne_top (μ.bind h₂) true)]
-    at hr
+    (hpt : ∀ x, advantage (g₁ x) (g₂ x) ≤
+      succProbability (b x) + (succProbability (h₁ x) + succProbability (h₂ x))) :
+    advantage (μ.bind g₁) (μ.bind g₂) ≤
+      succProbability (μ.bind b) +
+        (succProbability (μ.bind h₁) + succProbability (μ.bind h₂)) := by
+  rw [← ENNReal.coe_le_coe]
+  calc (advantage (μ.bind g₁) (μ.bind g₂) : ℝ≥0∞)
+      ≤ ∑' x, μ x * (advantage (g₁ x) (g₂ x) : ℝ≥0∞) := coe_advantage_bind_le_tsum μ g₁ g₂
+    _ ≤ ∑' x, (μ x * b x true + (μ x * h₁ x true + μ x * h₂ x true)) := tsum_le_tsum fun x => by
+        rw [← mul_add, ← mul_add]
+        refine mul_le_mul_of_nonneg_left ?_ zero_le
+        simpa only [ENNReal.coe_add, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)] using
+          ENNReal.coe_le_coe.mpr (hpt x)
+    _ = ((succProbability (μ.bind b) +
+          (succProbability (μ.bind h₁) + succProbability (μ.bind h₂)) : ℝ≥0) : ℝ≥0∞) := by
+        rw [Summable.tsum_add CompleteLattice.summable CompleteLattice.summable,
+          Summable.tsum_add CompleteLattice.summable CompleteLattice.summable,
+          ENNReal.coe_add, ENNReal.coe_add,
+          ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
+          ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
+          ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
+          PMF.bind_apply, PMF.bind_apply, PMF.bind_apply]
 
-/-- Real-valued mixture bound from a pointwise bad-event plus `M`-scaled game bound. -/
+/-- Mixture bound in `ℝ≥0` from a pointwise bad-event plus `M`-scaled game bound. -/
 theorem advantage_bind_le_add_mul {α : Type*} (μ : PMF α) (g₁ g₂ b d : α → Game) (M : ℕ)
-    (hpt : ∀ x, (advantage (g₁ x) (g₂ x) : ℝ≥0∞) ≤ b x true + (M : ℝ≥0∞) * d x true) :
-    (advantage (μ.bind g₁) (μ.bind g₂) : ℝ) ≤
-      ((μ.bind b) true).toReal + (M : ℝ) * ((μ.bind d) true).toReal := by
-  have hmix : (advantage (μ.bind g₁) (μ.bind g₂) : ℝ≥0∞) ≤
-      (μ.bind b) true + (M : ℝ≥0∞) * (μ.bind d) true := by
-    refine (coe_advantage_bind_le_tsum μ g₁ g₂).trans ?_
-    calc ∑' x, μ x * (advantage (g₁ x) (g₂ x) : ℝ≥0∞)
-        ≤ ∑' x, (μ x * b x true + (M : ℝ≥0∞) * (μ x * d x true)) := tsum_le_tsum fun x => by
-          have h1 := mul_le_mul_of_nonneg_left (hpt x) (zero_le : (0 : ℝ≥0∞) ≤ μ x)
-          rwa [mul_add, mul_left_comm (μ x)] at h1
-      _ = _ := by
-          rw [Summable.tsum_add CompleteLattice.summable CompleteLattice.summable,
-            ENNReal.tsum_mul_left, PMF.bind_apply, PMF.bind_apply]
-  have hmul_ne := ENNReal.mul_ne_top (ENNReal.natCast_ne_top M) (PMF.apply_ne_top (μ.bind d) true)
-  have hr := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, hmul_ne⟩) hmix
-  rwa [ENNReal.coe_toReal, ENNReal.toReal_add (PMF.apply_ne_top _ _) hmul_ne,
-    ENNReal.toReal_mul, ENNReal.toReal_natCast] at hr
+    (hpt : ∀ x, advantage (g₁ x) (g₂ x) ≤
+      succProbability (b x) + (M : ℝ≥0) * succProbability (d x)) :
+    advantage (μ.bind g₁) (μ.bind g₂) ≤
+      succProbability (μ.bind b) + (M : ℝ≥0) * succProbability (μ.bind d) := by
+  rw [← ENNReal.coe_le_coe]
+  calc (advantage (μ.bind g₁) (μ.bind g₂) : ℝ≥0∞)
+      ≤ ∑' x, μ x * (advantage (g₁ x) (g₂ x) : ℝ≥0∞) := coe_advantage_bind_le_tsum μ g₁ g₂
+    _ ≤ ∑' x, (μ x * b x true + (M : ℝ≥0∞) * (μ x * d x true)) := tsum_le_tsum fun x => by
+        have h1 : (advantage (g₁ x) (g₂ x) : ℝ≥0∞) ≤ b x true + (M : ℝ≥0∞) * d x true := by
+          simpa only [ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_natCast,
+            ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)] using ENNReal.coe_le_coe.mpr (hpt x)
+        have h2 := mul_le_mul_of_nonneg_left h1 (zero_le : (0 : ℝ≥0∞) ≤ μ x)
+        rwa [mul_add, mul_left_comm (μ x)] at h2
+    _ = ((succProbability (μ.bind b) + (M : ℝ≥0) * succProbability (μ.bind d) : ℝ≥0) : ℝ≥0∞) := by
+        rw [Summable.tsum_add CompleteLattice.summable CompleteLattice.summable,
+          ENNReal.tsum_mul_left, ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_natCast,
+          ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
+          ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
+          PMF.bind_apply, PMF.bind_apply]
 
 /-- Averaging bound for `advantage` over a uniform finite draw: the distinguishing advantage
 between `(PMF.uniformOfFintype α).bind f` and `(PMF.uniformOfFintype α).bind g` is at most the
