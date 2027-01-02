@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Quantum.DensityMatrix
-import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 
 /-!
@@ -64,8 +63,8 @@ theorem pureState_mul_pureState_of_inner_eq_zero [Fintype ι]
 /-- The outer product of a unit vector is idempotent. -/
 theorem pureState_mul_self_of_norm_eq_one [Fintype ι] (ψ : EuclideanSpace ℂ ι) (hψ : ‖ψ‖ = 1) :
     pureState ψ * pureState ψ = pureState ψ := by
-  rw [pureState_mul_pureState, inner_self_eq_norm_sq_to_K, hψ, one_pow,
-    Complex.ofReal_one, one_smul]
+  rw [pureState_mul_pureState, inner_self_eq_norm_sq_to_K, hψ, RCLike.ofReal_one,
+    one_pow, one_smul]
   ext i j
   simp only [pureState_apply, Matrix.vecMulVec_apply, Pi.star_apply]
 
