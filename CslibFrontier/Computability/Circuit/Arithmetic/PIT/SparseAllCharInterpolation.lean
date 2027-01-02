@@ -15,10 +15,10 @@ import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.LowerBound
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Foundations.Data.MvPolynomial.WeightSubstitution
+import CslibFrontier.Foundations.Data.Polynomial.RingLagrange
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.SumRing
-import Mathlib.LinearAlgebra.Lagrange
 import Mathlib.Tactic.Ring
 
 /-!
@@ -40,14 +40,16 @@ four algebraic mechanisms:
    `vandermondeInterpolate`):** over any integral domain or field `K` (building on
    [BenOrTiwari1988] and [Zippel1979]), if `monomialEval ω` is injective on a candidate exponent
    domain `𝒟`, then `2 * s` geometric queries `(ω_i ^ j)_{j < 2s}` uniquely determine every
-   `s`-sparse polynomial supported on `𝒟` (`eq_of_sparse_eval_powerQueryPoint_eq`), and `2 * s - 1`
-   queries are provably insufficient for every `s ≥ 1`
-   (`exists_ne_sparse_eval_powerQueryPoint_eq_lt`). The Prony error-locator polynomial
+   `s`-sparse polynomial supported on `𝒟` (`eq_of_sparse_eval_powerQueryPoint_eq`). Over a field,
+   `2 * s - 1` queries are insufficient for `s ≥ 1` when `𝒟` contains at least `2 * s` exponents
+   (`exists_ne_sparse_eval_powerQueryPoint_eq_lt`). For `s`-sparse `f` with `ω` separating
+   its support, the locator
    `pronyLocator ω f = ∏_{m ∈ f.support} (X - C (monomialEval ω m))` is the unique minimal-degree
    monic annihilator of the `2 * s` Hankel evaluation window (`pronyLocator_dvd_of_hankel_eq_zero`,
-   `eq_pronyLocator_of_monic_hankel`), and Lagrange–Vandermonde duality recovers every coefficient
-   `f.coeff m` directly from `#S` geometric evaluations (`vandermondeExtractCoeff_eq_coeff`,
-   `vandermondeInterpolate_eq_self`). Concrete separating generators are constructed both in
+   `eq_pronyLocator_of_monic_hankel`). Over a field, if `ω` separates a known finite superset
+   `S` of the support, `#S` geometric evaluations recover all coefficients
+   (`vandermondeExtractCoeff_eq_coeff`, `vandermondeInterpolate_eq_self`).
+   Concrete separating generators are constructed both in
    characteristic zero (`injOn_monomialEval_kroneckerGenerator_two`) and in finite fields / prime
    fields `ZMod p` via cyclic unit generators (`exists_unit_injOn_monomialEval_kroneckerGenerator`,
    `exists_zmod_unit_unique_sparse_recovery`).
@@ -64,7 +66,8 @@ four algebraic mechanisms:
    (`reconstructFromProbedPolys_eq_self`).
 4. **End-to-end deterministic black-box `s`-sparse interpolation and explicit `poly(n, d, s)` query
    complexity (`sparsePitQuerySet`, `sparseInterpQuerySet`, `blackBoxSparseInterpolate`,
-   `sparseInterpQueryBound`):** over any field extension `[Field K] [Field L] [Algebra K L]`
+   `sparseInterpQueryBound`):** over a field extension `L/K` with `v` injective on the first
+   `sparseInterpNodeBound n d s` indices, for `s`-sparse `f` of total degree at most `d`
    (specializing to `L = K` over characteristic-zero fields and `ZMod p` for
    `sparseInterpNodeBound n d s ≤ p`, and to `L = GaloisField p (sparseInterpExtDeg p n d s)` over
    arbitrary prime fields `ZMod p` including `ZMod 2` and `ZMod 5` for all `n, d, s`),
@@ -116,7 +119,8 @@ four algebraic mechanisms:
   `Cslib.Circuits.Arithmetic.SparseAllCharInterp.sparsePitQuerySet`,
   `Cslib.Circuits.Arithmetic.SparseAllCharInterp.sparseInterpQuerySet`,
   `Cslib.Circuits.Arithmetic.SparseAllCharInterp.blackBoxSparseInterpolate`: explicit
-  `poly(n, d, s)` query sets and deterministic black-box sparse interpolator.
+  `poly(n, d, s)` query sets and noncomputable, query-count-only black-box sparse recovery
+  specification.
 
 ## Main results
 
@@ -126,13 +130,17 @@ four algebraic mechanisms:
   bijection, sparsity preservation, and multivariate unpacking over any commutative semiring.
 * `Cslib.Circuits.Arithmetic.SparseAllCharInterp.eq_of_sparse_eval_powerQueryPoint_eq`,
   `Cslib.Circuits.Arithmetic.SparseAllCharInterp.exists_ne_sparse_eval_powerQueryPoint_eq_lt`:
-  sharp `2 * s`-query Ben-Or–Tiwari unique recovery and `2 * s - 1` impossibility lower bound.
+   `2 * s`-query recovery under separation and a matching lower bound over fields for
+   `s ≥ 1` and at least `2 * s` candidate exponents.
 * `Cslib.Circuits.Arithmetic.SparseAllCharInterp.pronyLocator_hankel_eq_zero`,
   `Cslib.Circuits.Arithmetic.SparseAllCharInterp.pronyLocator_dvd_of_hankel_eq_zero`,
-  `Cslib.Circuits.Arithmetic.SparseAllCharInterp.eq_pronyLocator_of_monic_hankel`,
-  `Cslib.Circuits.Arithmetic.SparseAllCharInterp.vandermondeExtractCoeff_eq_coeff`,
-  `Cslib.Circuits.Arithmetic.SparseAllCharInterp.vandermondeInterpolate_eq_self`: Prony locator
-  uniqueness from `2 * s` Hankel syndromes and exact Vandermonde–Lagrange coefficient recovery.
+  `Cslib.Circuits.Arithmetic.SparseAllCharInterp.eq_pronyLocator_of_monic_hankel`:
+  over an integral domain, `s` equations on `2 * s` samples determine the minimal monic locator
+  for an `s`-sparse polynomial when `ω` separates its support.
+* `Cslib.Circuits.Arithmetic.SparseAllCharInterp.vandermondeExtractCoeff_eq_coeff`,
+  `Cslib.Circuits.Arithmetic.SparseAllCharInterp.vandermondeInterpolate_eq_self`:
+  over a field, `#S` samples recover the coefficients by Vandermonde–Lagrange interpolation
+  when `ω` separates a known finite superset `S` of the support.
 * `Cslib.Circuits.Arithmetic.SparseAllCharInterp.exists_unit_injOn_monomialEval_kroneckerGenerator`,
   `Cslib.Circuits.Arithmetic.SparseAllCharInterp.exists_zmod_unit_unique_sparse_recovery`:
   primitive-root `2 * s`-query sparse recovery over finite fields and `ZMod p`.
@@ -150,8 +158,8 @@ four algebraic mechanisms:
   `Cslib.Circuits.Arithmetic.SparseAllCharInterp.blackBoxSparseInterpolate_charZero_eq_self`,
   `Cslib.Circuits.Arithmetic.SparseAllCharInterp.blackBoxSparseInterpolate_zmod_largePrime_eq_self`,
   `Cslib.Circuits.Arithmetic.SparseAllCharInterp.exists_galoisField_blackBoxSparseInterpolate_zmod`:
-  explicit `poly(n, d, s)` query complexity, deterministic PIT hitting sets, and exact black-box
-  `s`-sparse interpolation across `ℚ`, `ZMod p`, and all characteristics.
+  explicit `poly(n, d, s)` query complexity, deterministic PIT hitting sets, and noncomputable,
+  query-count-only black-box `s`-sparse recovery across `ℚ`, `ZMod p`, and all characteristics.
 
 ## References
 
@@ -542,35 +550,25 @@ private theorem eval_eq_zero_of_hankel_eq_zero {σ K : Type*} [CommRing K] [IsDo
       Polynomial.eval_eq_sum_range' (Nat.lt_succ_of_le hPdeg), pow_add]
   exact fun m hm => (mul_eq_zero.mp (hmul m hm)).resolve_left (MvPolynomial.mem_support_iff.mp hm)
 
-private theorem prod_X_sub_C_dvd_of_eval_eq_zero {α K : Type*} [CommRing K] [IsDomain K]
-    {g : α → K} {S : Finset α} (hg : Set.InjOn g S) {P : K[X]}
-    (hroots : ∀ a ∈ S, P.eval (g a) = 0) :
-    (∏ a ∈ S, (Polynomial.X - Polynomial.C (g a))) ∣ P := by
-  classical
-  by_cases hP : P = 0
-  · exact hP ▸ dvd_zero _
-  rw [← Finset.prod_image (f := fun b => Polynomial.X - Polynomial.C b) hg]
-  refine (Multiset.prod_dvd_prod_of_le (Multiset.map_le_map ?_)).trans
-    (Polynomial.prod_multiset_X_sub_C_dvd P)
-  refine Finset.val_le_iff_val_subset.mpr fun b hb => ?_
-  obtain ⟨a, ha, rfl⟩ := Finset.mem_image.mp hb
-  exact (Polynomial.mem_roots hP).mpr (hroots a ha)
-
-/-- **Prony locator divisibility from `2s` syndromes:** over any integral domain `K`, any
-polynomial `P` of degree at most `s` annihilating the `s × (s + 1)` Hankel matrix formed by the
-first `2 * s` geometric queries is divisible by `pronyLocator ω f` ([BenOrTiwari1988]). -/
+/-- **Prony locator divisibility** (cf. [BenOrTiwari1988], §§2–4). Over an integral domain,
+suppose `f` is `s`-sparse and `ω` separates its support. Then every polynomial `P` of degree at
+most `s` annihilating the `s × (s + 1)` Hankel matrix of the first `2 * s` geometric samples is
+divisible by `pronyLocator ω f`. -/
 theorem pronyLocator_dvd_of_hankel_eq_zero {σ K : Type*} [CommRing K] [IsDomain K] {ω : σ → K}
     {f : MvPolynomial σ K} {s : ℕ} (hs : f.support.card ≤ s)
     (hω : Set.InjOn (monomialEval ω) f.support) {P : K[X]} (hPdeg : P.natDegree ≤ s)
     (hhankel : ∀ k < s,
       ∑ j ∈ Finset.range (s + 1),
         P.coeff j * MvPolynomial.eval (powerQueryPoint ω (k + j)) f = 0) :
-    pronyLocator ω f ∣ P :=
-  prod_X_sub_C_dvd_of_eval_eq_zero hω (eval_eq_zero_of_hankel_eq_zero hs hω hPdeg hhankel)
+    pronyLocator ω f ∣ P := by
+  rw [pronyLocator, ← Lagrange.nodal_eq]
+  exact (ForMathlib.Lagrange.nodal_dvd_iff_of_injOn hω).mpr
+    (eval_eq_zero_of_hankel_eq_zero hs hω hPdeg hhankel)
 
-/-- **Uniqueness of the minimal-degree monic Prony locator from `2s` queries:** over any integral
-domain `K`, `pronyLocator ω f` is the unique monic polynomial of degree at most `f.support.card`
-annihilating the `2 * s` Hankel syndrome equations ([BenOrTiwari1988]). -/
+/-- **Prony locator uniqueness** (cf. [BenOrTiwari1988], §§2–4). Over an integral domain,
+if `f` is `s`-sparse and `ω` separates its support, `pronyLocator ω f` is the unique monic
+polynomial of degree at most `f.support.card` satisfying the `s` Hankel equations formed from
+the first `2 * s` geometric samples. -/
 theorem eq_pronyLocator_of_monic_hankel {σ K : Type*} [CommRing K] [IsDomain K] {ω : σ → K}
     {f : MvPolynomial σ K} {s : ℕ} (hs : f.support.card ≤ s)
     (hω : Set.InjOn (monomialEval ω) f.support) {P : K[X]} (hPmonic : P.Monic)
@@ -1037,9 +1035,9 @@ coordinate-probed interpolation points across `ksPrimePool n d s`. -/
         (Finset.range (d * ((d + 1) * (q - 1) + 1) + 1)).image fun j =>
           sparseProbePoint d q k (v j)
 
-/-- Candidate `K`-polynomial interpolated at prime modulus `q` by Lagrange-interpolating the base
-and `n` coordinate-probed modular curves in `L[X]` and pulling coefficients back along
-`algebraMap K L`. -/
+/-- Noncomputable candidate `K`-polynomial reconstructed at prime modulus `q` by
+Lagrange-interpolating the base and `n` coordinate-probed modular curves in `L[X]` and pulling
+coefficients back via `Function.invFun (algebraMap K L)`. -/
 private noncomputable def blackBoxCandidateAt {K L : Type*} [CommSemiring K] [Field L]
     [Algebra K L] (n d q : ℕ) (v : ℕ → L) (oracle : (Fin n → L) → L) : MvPolynomial (Fin n) K :=
   letI : Nonempty K := ⟨0⟩
@@ -1053,10 +1051,11 @@ private noncomputable def blackBoxCandidateAt {K L : Type*} [CommSemiring K] [Fi
   ∑ m ∈ g_L.support,
     MvPolynomial.monomial m (Function.invFun (algebraMap K L) (g_L.coeff m))
 
-/-- Deterministic all-characteristic black-box `s`-sparse multivariate polynomial interpolator:
-searches `q ∈ ksPrimePool n d s` in ascending order and returns the unique `s`-sparse, degree-`≤ d`
-candidate consistent with `oracle` on the deterministic `(2 * s)`-sparse PIT hitting set
-([KlivansSpielman2001]). -/
+/-- Noncomputable, query-count-only specification of all-characteristic black-box `s`-sparse
+multivariate polynomial recovery (after [KlivansSpielman2001], with no arithmetic or
+Turing-machine running-time bound): searches `q ∈ ksPrimePool n d s` in ascending order and
+returns the unique `s`-sparse, degree-`≤ d` candidate consistent with `oracle` on
+`sparsePitQuerySet n d (2 * s) v`. -/
 noncomputable def blackBoxSparseInterpolate {K L : Type*} [CommSemiring K] [Field L]
     [Algebra K L] [DecidableEq L] (n d s : ℕ) (v : ℕ → L)
     (oracle : (Fin n → L) → L) : MvPolynomial (Fin n) K :=
@@ -1364,10 +1363,12 @@ private theorem blackBoxCandidateAt_eq_self {K L : Type*} [Field K] [Field L] [A
   refine (Finset.sum_congr rfl fun m _ => ?_).trans (MvPolynomial.support_sum_monomial_coeff f)
   rw [MvPolynomial.coeff_map, hinv]
 
-/-- **All-characteristic exact black-box `s`-sparse interpolation theorem:** over any field `K` and
-`K`-algebra field `L` supplying `sparseInterpNodeBound n d s` distinct scalars,
-`blackBoxSparseInterpolate` recovers every `n`-variate, degree-`≤ d`, `s`-sparse polynomial `f`
-over `K` identically from `poly(n, d, s)` black-box evaluations ([KlivansSpielman2001]). -/
+/-- **All-characteristic black-box `s`-sparse recovery theorem (noncomputable, query-count-only):**
+over any field `K` and `K`-algebra field `L` supplying `sparseInterpNodeBound n d s` distinct
+scalars, `blackBoxSparseInterpolate` recovers every `n`-variate, degree-`≤ d`, `s`-sparse
+polynomial `f` over `K` identically from at most `sparseInterpQueryBound n d s` (`poly(n, d, s)`)
+black-box evaluations (after [KlivansSpielman2001], with no arithmetic or Turing-machine
+running-time bound). -/
 theorem blackBoxSparseInterpolate_eq_self {K L : Type*} [Field K] [Field L] [Algebra K L]
     [DecidableEq L] {n d s : ℕ} {v : ℕ → L}
     (hv : Set.InjOn v (Finset.range (sparseInterpNodeBound n d s)))
@@ -1407,7 +1408,8 @@ theorem blackBoxSparseInterpolate_eq_self {K L : Type*} [Field K] [Field L] [Alg
     rw [map_sub, heqx, sub_self]
 
 /-- **Characteristic-zero ground-field specialization (e.g. `ℚ`):** natural-number nodes
-`j ↦ (j : K)` give unconditional exact black-box `s`-sparse interpolation directly in `K ^ n`. -/
+`j ↦ (j : K)` give noncomputable, query-count-only black-box `s`-sparse recovery directly in
+`K ^ n` (after [KlivansSpielman2001], with no arithmetic or Turing-machine running-time bound). -/
 theorem blackBoxSparseInterpolate_charZero_eq_self {K : Type*} [Field K] [CharZero K]
     [DecidableEq K] {n d s : ℕ} {f : MvPolynomial (Fin n) K}
     (hdeg : f.totalDegree ≤ d) (hsp : f.support.card ≤ s) :
@@ -1417,8 +1419,9 @@ theorem blackBoxSparseInterpolate_charZero_eq_self {K : Type*} [Field K] [CharZe
     blackBoxSparseInterpolate_eq_self Nat.cast_injective.injOn hdeg hsp
 
 /-- **Polynomial-prime `ZMod p` ground-field specialization:** whenever
-`sparseInterpNodeBound n d s ≤ p`, natural-number residues `j ↦ (j : ZMod p)` give unconditional
-exact black-box `s`-sparse interpolation directly inside `(ZMod p) ^ n` with zero field extension.
+`sparseInterpNodeBound n d s ≤ p`, natural-number residues `j ↦ (j : ZMod p)` give noncomputable,
+query-count-only black-box `s`-sparse recovery directly inside `(ZMod p) ^ n` with zero field
+extension (after [KlivansSpielman2001], with no arithmetic or Turing-machine running-time bound).
 -/
 theorem blackBoxSparseInterpolate_zmod_largePrime_eq_self {p n d s : ℕ} [Fact p.Prime]
     (hp : sparseInterpNodeBound n d s ≤ p) {f : MvPolynomial (Fin n) (ZMod p)}
@@ -1432,26 +1435,34 @@ theorem blackBoxSparseInterpolate_zmod_largePrime_eq_self {p n d s : ℕ} [Fact 
       ZMod.val_natCast_of_lt ((Finset.mem_range.mp hb).trans_le hp)] at hval
   simpa only [← MvPolynomial.aeval_eq_eval] using blackBoxSparseInterpolate_eq_self hinj hdeg hsp
 
-/-- **Unconditional all-regime prime-field `ZMod p` sparse interpolation (including `ZMod 2` and
-`ZMod 5` for arbitrary `n, d, s`):** over `L := GaloisField p (sparseInterpExtDeg p n d s)`, there
-exist a query set `Q` (obtained non-constructively via `Fintype.equivFin L` by instantiating
-`sparseInterpQuerySet` with an injection into `L`) of size at most `sparseInterpQueryBound n d s`
-and a reconstructor recovering every degree-`≤ d`, `s`-sparse `f : MvPolynomial (Fin n) (ZMod p)`
-and all its coefficients exactly from black-box `aeval` queries on `Q` alone
-([KlivansSpielman2001]). -/
+open scoped Classical in
+/-- **Unconditional all-regime prime-field `ZMod p` sparse recovery (noncomputable,
+query-count-only; including `ZMod 2` and `ZMod 5` for arbitrary `n, d, s`):** over
+`L := GaloisField p (sparseInterpExtDeg p n d s)`, there exists an evaluation node sequence
+`v : ℕ → L` injective on `Finset.range (sparseInterpNodeBound n d s)` (obtained noncomputably via
+`Fintype.equivFin L`) such that `sparseInterpQuerySet n d s v` has cardinality at most
+`sparseInterpQueryBound n d s` and the concrete reconstructor
+`blackBoxSparseInterpolate n d s v` recovers every degree-`≤ d`, `s`-sparse
+`f : MvPolynomial (Fin n) (ZMod p)` and all its coefficients from black-box `aeval` queries on
+`sparseInterpQuerySet n d s v` alone (after [KlivansSpielman2001], with no arithmetic or
+Turing-machine running-time bound). -/
 theorem exists_galoisField_blackBoxSparseInterpolate_zmod (p n d s : ℕ) [Fact p.Prime] :
     let L := GaloisField p (sparseInterpExtDeg p n d s)
-    ∃ (Q : Finset (Fin n → L))
-      (interp : ((Fin n → L) → L) → MvPolynomial (Fin n) (ZMod p)),
-      Q.card ≤ sparseInterpQueryBound n d s ∧
+    ∃ v : ℕ → L,
+      Set.InjOn v (Finset.range (sparseInterpNodeBound n d s)) ∧
+      (sparseInterpQuerySet n d s v).card ≤ sparseInterpQueryBound n d s ∧
       (∀ oracle₁ oracle₂ : (Fin n → L) → L,
-        (∀ x ∈ Q, oracle₁ x = oracle₂ x) → interp oracle₁ = interp oracle₂) ∧
+        (∀ x ∈ sparseInterpQuerySet n d s v, oracle₁ x = oracle₂ x) →
+          blackBoxSparseInterpolate (K := ZMod p) n d s v oracle₁ =
+            blackBoxSparseInterpolate (K := ZMod p) n d s v oracle₂) ∧
       ∀ f : MvPolynomial (Fin n) (ZMod p),
         f.totalDegree ≤ d → f.support.card ≤ s →
-        interp (fun x => MvPolynomial.aeval x f) = f ∧
-        (∀ m : Fin n →₀ ℕ, (interp (fun x => MvPolynomial.aeval x f)).coeff m = f.coeff m) ∧
-        ((∀ x ∈ Q, MvPolynomial.aeval x f = 0) ↔ f = 0) := by
-  classical
+        blackBoxSparseInterpolate (K := ZMod p) n d s v
+          (fun x => MvPolynomial.aeval x f) = f ∧
+        (∀ m : Fin n →₀ ℕ,
+          (blackBoxSparseInterpolate (K := ZMod p) n d s v
+            (fun x => MvPolynomial.aeval x f)).coeff m = f.coeff m) ∧
+        ((∀ x ∈ sparseInterpQuerySet n d s v, MvPolynomial.aeval x f = 0) ↔ f = 0) := by
   intro L
   have : Fintype L := Fintype.ofFinite L
   have hlt : sparseInterpNodeBound n d s < Fintype.card L := by
@@ -1467,9 +1478,8 @@ theorem exists_galoisField_blackBoxSparseInterpolate_zmod (p n d s : ℕ) [Fact 
     have hb' : b < Fintype.card L := (Finset.mem_range.mp hb).trans hlt
     simp only [v, ha', hb', ↓reduceDIte] at hab
     exact congrArg Fin.val (eL.injective hab)
-  refine ⟨sparseInterpQuerySet n d s v, blackBoxSparseInterpolate (K := ZMod p) n d s v,
-    card_sparseInterpQuerySet_le n d s v, fun _ _ ho => blackBoxSparseInterpolate_congr n d s v ho,
-    fun f hdeg hsp => ?_⟩
+  refine ⟨v, hv, card_sparseInterpQuerySet_le n d s v,
+    fun _ _ ho => blackBoxSparseInterpolate_congr n d s v ho, fun f hdeg hsp => ?_⟩
   have hrec := blackBoxSparseInterpolate_eq_self (K := ZMod p) hv hdeg hsp
   refine ⟨hrec, fun m => by rw [hrec],
     ⟨fun hall => (aeval_eq_zero_on_sparsePitQuerySet_iff

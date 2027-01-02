@@ -276,20 +276,14 @@ private theorem approxRgswExtProdResidues_ell_zero (d q b : ℕ)
     · rcases h0 with rfl | rfl <;>
         simp [approxKeySwitchResidues, ctNegResidues, padResidues, subResidues]
     · push Not at h0
-      have hpad : padResidues d q (List.replicate d 0) = List.replicate d 0 :=
-        List.ext_getElem (by simp [padResidues]) fun i hi _ => by
-          have hid : i < d := by simpa [padResidues] using hi
-          simp [padResidues, hid]
-      have hsub : subResidues q (List.replicate d 0) (List.replicate d 0) = List.replicate d 0 :=
-        List.ext_getElem (by simp [subResidues]) fun _ _ _ => by simp [subResidues]
+      have hpad := padResidues_eq_replicate_zero d q (List.replicate d 0) fun _ hx =>
+        List.eq_of_mem_replicate hx
       simp [approxKeySwitchResidues, h0.1, h0.2, polyDecompResidues, ctNegResidues, ctSubResidues,
-        hpad, hsub]
+        hpad, subResidues_replicate_zero]
   rw [approxRgswExtProdResidues]
   dsimp only
   rw [hks, hks]
-  have hadd : addResidues q (List.replicate d 0) (List.replicate d 0) = List.replicate d 0 :=
-    List.ext_getElem (by simp [addResidues]) fun _ _ _ => by simp [addResidues]
-  simp [ctAddResidues, hadd]
+  simp [ctAddResidues, addResidues_replicate_zero]
 
 /-- `approxRgswExtProdResidues` agrees with `approxRgswExtProd` on canonical residue
 representations whenever `d ≠ 0 → ℓ ≠ 0 → 0 < q`, with `hmul` guarded by `d ≠ 0 → ℓ ≠ 0 →`. -/
@@ -424,17 +418,8 @@ private theorem approxRgswCMuxResidues_bounds (d q b ℓ : ℕ) (hq : q ≠ 0)
     let out := approxRgswCMuxResidues d q b ℓ mulRes C ct₀ ct₁
     out.1.length ≤ d ∧ out.2.length ≤ d ∧
       (∀ r ∈ out.1, r < q) ∧ (∀ r ∈ out.2, r < q) := by
-  have hadd (l₁ l₂ : List ℕ) (h₁ : l₁.length ≤ d) :
-      (addResidues q l₁ l₂).length ≤ d ∧ ∀ r ∈ addResidues q l₁ l₂, r < q :=
-    ⟨by simp only [addResidues, List.length_map, List.length_zip]
-        exact (Nat.min_le_left _ _).trans h₁,
-     fun r hr => by
-       rcases List.mem_map.mp hr with ⟨_, _, rfl⟩
-       exact Nat.mod_lt _ (Nat.pos_of_ne_zero hq)⟩
-  let ext := approxRgswExtProdResidues d q b ℓ mulRes C (ctSubResidues q ct₁ ct₀)
-  have h1 := hadd ct₀.1 ext.1 h₀.1
-  have h2 := hadd ct₀.2 ext.2 h₀.2
-  exact ⟨h1.1, h2.1, h1.2, h2.2⟩
+  exact ctAddResidues_bounds d q (fun _ => hq) ct₀
+    (approxRgswExtProdResidues d q b ℓ mulRes C (ctSubResidues q ct₁ ct₀)) h₀
 
 /-- `approxKeySwitchResidues` is computable in polynomial time with unary `d` and binary `q`, `b`,
 `ℓ`, `ksk`, and `ct`, for any polynomial-time integer polynomial multiplier `mulRes`. -/

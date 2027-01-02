@@ -30,8 +30,8 @@ long program work in the same session.
   stuck `>24h`) `>60` or wait `>15m`, or merge queue `>24` (broken-CI/cache/freeze fixes exempt).
 - **Finish before starting:** cap workers at `≤2` unlanded PRs; clear `REQUEST_CHANGES`, CI
   failures, and conflicts (or post `RELEASED`) before opening another.
-- **Pace high-fan-in hubs:** avoid back-to-back `≥1,000`-importer hub edits (`check_hub_impact.py`);
-  prefer merge-queue depth `≤4` or `queue_pr.py --hold-hubs`.
+- **Pace high-fan-in hubs:** avoid back-to-back `≥500`-importer hub edits (`check_hub_impact.py`);
+  prefer merge-queue depth `≤6` (`queue_pr.py` `HUB_PACING_DEPTH`) or `queue_pr.py --hold-hubs`.
 
 ### Improvement share
 
@@ -52,14 +52,15 @@ adding `>+100L` without deduplication/hub reduction under elevated queue pressur
 
 #### Closing the loop: post-mortems and front-door hardening
 
-After maintenance waves, promote recurring cross-PR helpers into low-fan-out topic modules
-([Placement and reuse](#placement-and-reuse), [Small facts are shared](taste.md#small-facts-are-shared))
-and fold recurring findings into sharper rules or deterministic `scripts/` checks with tests.
+After maintenance waves, promote recurring helpers into low-fan-out topic modules
+([Placement and reuse](#placement-and-reuse), [Small facts are shared](taste.md#small-facts-are-shared)).
 
-**Fencing autonomous hardening loops and meta-directory growth:**
+**Prefer removing the cause.** Before adding a rule or check, explain why a simpler design
+cannot prevent the recurring error. For example, derive totals from item rows. Cover remaining
+risks with precise rules or deterministic checks with tests. When removing a safeguard, show
+in the PR how its guarantee survives.
 
-- **No unbounded hardening loops.** Never run unbounded or multi-round autonomous hardening loops
-  over `scripts/` or `tools/`.
+- Never run unbounded or multi-round autonomous hardening loops over `scripts/` or `tools/`.
 - **Explicit human maintainer scope authorization (#13224, narrowed).** Recorded human maintainer
   authorization in the PR thread or linked issue (a maintainer `APPROVED` review or explicit
   sign-off / `HOLD-RELEASED` comment at the current head) is required before queueing for:
@@ -167,9 +168,9 @@ shared accounts, post one brief verdict comment (never call agent review human).
 #### Landmark-first work selection
 
 When queue pressure allows new PRs: (1) open PRs; (2) soundness/bug/CI issues; (3)
-[`ROADMAP.md`](../ROADMAP.md#landmark-theorems-in-priority-order) landmarks (#1212, #891, #892,
-#1213); (4) other `roadmap/*.md` directions and high-ROI hub/dedup refactors—ahead of leaf
-splits or unlinked micro-lemmas.
+[`ROADMAP.md`](../ROADMAP.md#landmark-theorems-in-priority-order) landmarks (OT completeness,
+Kabanets-Impagliazzo, MIP = NEXP, Regev LWE #23186); (4) other `roadmap/*.md` directions and
+high-ROI hub/dedup refactors—ahead of leaf splits or unlinked micro-lemmas.
 
 ## Working on changes
 
