@@ -86,6 +86,42 @@ theorem cutWeight_flip_sub (E : List WeightedEdge) (side : ℕ → Bool) (a : �
 /-- The gain from flipping the first endpoint of a nonloop edge of weight `w`. -/
 @[expose] def vote (a b : Bool) (w : ℤ) : ℤ := if a = b then w else -w
 
+/-- Equal-weight votes from opposite endpoint colors cancel. -/
+theorem vote_not_add (a b : Bool) (w : ℤ) :
+    vote a (!b) w + vote a b w = 0 := by
+  cases a <;> cases b <;> simp [vote]
+
+/-- Stability against a bias too weak to change a nonzero core gain. -/
+abbrev StableWithBias (gain : ℤ) (color preferred : Bool) : Prop :=
+  gain < 0 ∨ (gain = 0 ∧ color = preferred)
+
+/-- Nonpositive ordinary gain, followed on a tie by the unit preference
+vote, suffices for stability with that preference. -/
+theorem stableWithBias_of_nonpos {gain : ℤ} {color pref : Bool} (hg : gain ≤ 0)
+    (ht : gain = 0 → vote color (!pref) 1 ≤ 0) :
+    StableWithBias gain color pref := by
+  rcases lt_or_eq_of_le hg with h | h
+  · exact Or.inl h
+  · refine Or.inr ⟨h, ?_⟩
+    have hv := ht h
+    cases color <;> cases pref <;> simp [vote] at hv ⊢
+
+/-- A positive scale changes neither a strict sign nor a bias-resolved tie. -/
+theorem StableWithBias.of_scaled {gain scale : ℤ} {color pref : Bool} (hk : 0 < scale)
+    (hs : StableWithBias (scale * gain) color pref) : StableWithBias gain color pref := by
+  rcases hs with hs | ⟨hs, hc⟩
+  · exact Or.inl (lt_of_not_ge fun h => (not_lt_of_ge (mul_nonneg hk.le h)) hs)
+  · exact Or.inr ⟨(mul_eq_zero.mp hs).resolve_left (ne_of_gt hk), hc⟩
+
+/-- Equal nonnegative link weights and opposite relay biases force the preferred
+relay colors when at least one endpoint differs from its neighboring relay's bias. -/
+theorem stableWithBias_pathColors (p start finish u v : Bool) {w : ℤ} (hw : 0 ≤ w)
+    (h : start ≠ p ∨ finish ≠ !p)
+    (hu : StableWithBias (vote u start w + vote u v w) u p)
+    (hv : StableWithBias (vote v u w + vote v finish w) v (!p)) : u = p ∧ v = !p := by
+  cases p <;> cases start <;> cases finish <;> cases u <;> cases v <;>
+    simp_all [StableWithBias, vote] <;> omega
+
 /-- The contribution of an edge to the gain from flipping `a`. Nonincident edges
 and loops contribute zero. -/
 @[expose] def edgeVote (side : ℕ → Bool) (a : ℕ) (e : WeightedEdge) : ℤ :=

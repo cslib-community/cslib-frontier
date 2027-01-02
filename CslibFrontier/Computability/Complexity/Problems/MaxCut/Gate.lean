@@ -26,28 +26,6 @@ local instance {p : Bool → Prop} [Decidable (p false)] [Decidable (p true)] :
     Decidable (∀ v, p v) :=
   decidable_of_iff (p false ∧ p true) Bool.forall_bool.symm
 
-/-- Stability against a bias too weak to change a nonzero core gain. -/
-abbrev StableWithBias (gain : ℤ) (color preferred : Bool) : Prop :=
-  gain < 0 ∨ (gain = 0 ∧ color = preferred)
-
-/-- Nonpositive ordinary gain, followed on a tie by the unit preference
-vote, suffices for stability with that preference. -/
-theorem stableWithBias_of_nonpos {gain : ℤ} {color pref : Bool} (hg : gain ≤ 0)
-    (ht : gain = 0 → vote color (!pref) 1 ≤ 0) :
-    StableWithBias gain color pref := by
-  rcases lt_or_eq_of_le hg with h | h
-  · exact Or.inl h
-  · refine Or.inr ⟨h, ?_⟩
-    have hv := ht h
-    cases color <;> cases pref <;> simp [vote] at hv ⊢
-
-/-- A positive scale changes neither a strict sign nor a bias-resolved tie. -/
-theorem StableWithBias.of_scaled {gain scale : ℤ} {color pref : Bool} (hk : 0 < scale)
-    (hs : StableWithBias (scale * gain) color pref) : StableWithBias gain color pref := by
-  rcases hs with hs | ⟨hs, hc⟩
-  · exact Or.inl (lt_of_not_ge fun h => (not_lt_of_ge (mul_nonneg hk.le h)) hs)
-  · exact Or.inr ⟨(mul_eq_zero.mp hs).resolve_left (ne_of_gt hk), hc⟩
-
 private abbrev inputArmStable (active x gate monitor a b c u₁ u₂ u₃ u₄ : Bool) : Prop :=
   StableWithBias (vote a x 8 + vote a true 4 + vote a b 4) a active ∧
   StableWithBias (vote b a 4 + vote b false 4 + vote b u₁ 2 + vote b c 2) b (!active) ∧
@@ -56,15 +34,6 @@ private abbrev inputArmStable (active x gate monitor a b c u₁ u₂ u₃ u₄ :
   StableWithBias (vote u₂ u₁ 2 + vote u₂ gate 2) u₂ (!(active && a)) ∧
   StableWithBias (vote u₃ gate 2 + vote u₃ u₄ 2) u₃ active ∧
   StableWithBias (vote u₄ u₃ 2 + vote u₄ c 2) u₄ (!active)
-
-/-- Equal nonnegative link weights and opposite relay biases force the preferred
-relay colors when at least one endpoint differs from its neighboring relay's bias. -/
-theorem stableWithBias_pathColors (p start finish u v : Bool) {w : ℤ} (hw : 0 ≤ w)
-    (h : start ≠ p ∨ finish ≠ !p)
-    (hu : StableWithBias (vote u start w + vote u v w) u p)
-    (hv : StableWithBias (vote v u w + vote v finish w) v (!p)) : u = p ∧ v = !p := by
-  cases p <;> cases start <;> cases finish <;> cases u <;> cases v <;>
-    simp_all [StableWithBias, vote] <;> omega
 
 private theorem pathColor (p start finish u v : Bool) (h : finish ≠ !p)
     (hu : StableWithBias (vote u start 2 + vote u v 2) u p)
@@ -211,9 +180,7 @@ theorem inputArmEdges_alpha_of_natural (label : InputArmVertex ↪ ℕ) (side : 
   rw [inputArmEdgeGains] at ha
   dsimp only at ha
   rw [hone] at ha
-  exact (show ∀ a b x : Bool,
-      StableWithBias (vote a x 8 + vote a true 4 + vote a b 4) a true →
-        a = !x by decide) _ _ _ ha
+  exact inputArm_alpha _ _ _ ha
 
 /-- In reset, the upper arm has zero input gain. In transition it reads the
 input and gives the detector color and gate-flip bounds used for gate repair. -/
@@ -244,7 +211,7 @@ theorem inputArmEdges_spec (label : InputArmVertex ↪ ℕ) (side : ℕ → Bool
     refine ⟨ha, hb, hc, ?_⟩
     rw [inputArmEdgeGains]
     simp only [ha, hone]
-    cases side (label .input) <;> decide
+    exact vote_not_add _ false 8
   · intro hm
     rw [hm] at hstable
     obtain ⟨ha, hb⟩ := inputArm_transition hstable
@@ -528,11 +495,11 @@ theorem lowerArmEdges_spec (label : LowerArmVertex ↪ ℕ) (side : ℕ → Bool
     · rw [lowerArmEdgeGains]
       dsimp only
       rw [hzero, show side (label .leftSigma) = true from hσ₁]
-      cases side (label .left) <;> decide
+      exact vote_not_add _ true 32
     · rw [lowerArmEdgeGains]
       dsimp only
       rw [hzero, show side (label .rightSigma) = true from hσ₂]
-      cases side (label .right) <;> decide
+      exact vote_not_add _ true 32
   · intro hm
     subst active
     have htLeft := tau_transition (c .left) (c .leftSigma) (c .leftTau) (c .leftDelta)

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Problems.MaxCut.Gate
+public import CslibFrontier.Computability.Complexity.Problems.MaxCut.Gain
 public import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 
 /-!
@@ -113,8 +113,8 @@ theorem compareEdges_spec (label : CompareVertex ↪ ℕ) (side : ℕ → Bool)
   · rw [compareEdges_selector_gain, hr']
   · intro href
     rw [gain]
-    cases hs : side (label .score) <;> cases pref <;>
-      simp [compareEdges, edgeVote, label.injective.eq_iff, hl', href, hs, vote]
+    simpa [compareEdges, edgeVote, label.injective.eq_iff, hl', href] using
+      vote_not_add (side (label .score)) pref weight
 
 /-- The score-link gain for a false selector, in most-significant-bit-first
 order. The last score bit has weight `4`, leaving room for the tie votes. -/

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Problems.MaxCut.Gate
+public import CslibFrontier.Computability.Complexity.Problems.MaxCut.Gain
 
 /-!
 # Natural states in the gate-monitor chain

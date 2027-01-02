@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Problems.MaxCut.Gate
+public import CslibFrontier.Computability.Complexity.Problems.MaxCut.Gain
 
 /-!
 # Top selector for two weighted-cut circuits
@@ -93,10 +93,10 @@ theorem selectorEdges_spec (label : SelectorVertex ↪ ℕ) (side : ℕ → Bool
   refine ⟨hop, selector_false_of_inner_true hl, selector_false_of_inner_true hr, ?_, ?_, ?_, ?_⟩
   · intro h
     rw [h]
-    cases side (label .left) <;> decide
+    exact vote_not_add _ false 1
   · intro h
     rw [h]
-    cases side (label .right) <;> decide
+    exact vote_not_add _ false 1
   · intro hi hd
     have hn : side (label .rightInner) = true := by
       cases h : side (label .rightInner) <;> simp_all
