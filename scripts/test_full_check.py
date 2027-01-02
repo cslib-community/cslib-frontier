@@ -21,6 +21,7 @@ import contextlib
 from dataclasses import dataclass
 import importlib.util
 import io
+import json
 import os
 from pathlib import Path
 import re
@@ -310,7 +311,7 @@ class WorkflowParityTests(unittest.TestCase):
             self.assertIn(audit, audit_names)
 
     def test_only_pull_requests_and_manual_runs_lint(self):
-        # Merge groups and `main` pushes skip `lake lint`; daily-lint.yml lints `main` daily.
+        # Merge groups and `main` pushes skip `lake lint`; daily-lint.yml lints `main` on a schedule.
         lean = {step["name"]: step for step in self.named_by_job["lean-checks"]}
         self.assertEqual(lean["lake lint (affected modules)"]["if"], "github.event_name == 'pull_request'")
         self.assertIn("python3 -B scripts/quick_check.py --lint-only --base \"$BASE\"",
@@ -334,7 +335,11 @@ class WorkflowParityTests(unittest.TestCase):
 
     def test_daily_workflow_lints_main_and_reports_failures(self):
         text = (REPO / ".github/workflows/daily-lint.yml").read_text()
-        self.assertRegex(text, r'(?m)^  schedule:\n    - cron: "\d+ \d+ \* \* \*"$')
+        crons = re.findall(r'(?m)^    - cron: "(.+)"$', text)
+        self.assertEqual(crons, ["23 4 * * *", "23 1,7,10,13,16,19,22 * * *"])
+        self.assertIn("  RUN_REPORTS: ${{ github.event_name == 'workflow_dispatch' || "
+                      f"github.event.schedule == '{crons[0]}' }}}}\n", text)
+        self.assertIn("  cancel-in-progress: false\n", text)
         steps = {step["name"]: step for step in job_steps(text, "lint") if "name" in step}
         self.assertEqual(
             steps["lake build"]["run"],
@@ -344,9 +349,12 @@ class WorkflowParityTests(unittest.TestCase):
                          ("python3 -B scripts/run_linter.py",))
         names = list(steps)
         self.assertLess(names.index("lake build"), names.index("lake lint"))
-        report = steps["Open or update the failure issue"]
-        self.assertEqual(report["if"], "failure() && github.event_name == 'schedule'")
-        self.assertGreater(names.index(report["name"]), names.index("lake lint"))
+        # `failure()` is false in a job that timed out, so the alert is a job of its own.
+        alert = "\n".join(job_lines(text, "alert"))
+        self.assertIn("    needs: lint\n", alert)
+        self.assertIn("    if: always() && github.event_name == 'schedule'\n", alert)
+        self.assertIn("    permissions:\n      actions: read\n      issues: write\n", alert)
+        self.assertNotIn("failure()", "\n".join(str(step.get("if")) for step in steps.values()))
         self.assertEqual(steps["lake build"]["id"], "build")
         reports = {
             "Security premise report": "python3 -B scripts/check_security_premises.py --report",
@@ -358,23 +366,93 @@ class WorkflowParityTests(unittest.TestCase):
                 self.assertEqual(steps[name]["run"], command)
                 self.assertEqual(steps[name]["continue-on-error"], "true")
                 self.assertEqual(steps[name]["if"],
-                                 "${{ !cancelled() && steps.build.outcome == 'success' }}")
+                                 "${{ !cancelled() && env.RUN_REPORTS == 'true' && "
+                         "steps.build.outcome == 'success' }}")
                 self.assertGreater(names.index(name), names.index("lake lint"))
-                self.assertLess(names.index(name), names.index(report["name"]))
         staleness_name = "Headline meaning-hash staleness report"
         self.assertEqual(steps[staleness_name]["run"],
                          "python3 -B scripts/audit_packet.py --check-stale")
         self.assertEqual(steps[staleness_name]["continue-on-error"], "true")
-        self.assertEqual(steps[staleness_name]["if"], "${{ !cancelled() }}")
+        self.assertEqual(steps[staleness_name]["if"],
+                         "${{ !cancelled() && env.RUN_REPORTS == 'true' }}")
         self.assertGreater(names.index(staleness_name), names.index("lake lint"))
-        self.assertLess(names.index(staleness_name), names.index(report["name"]))
         shake_name = "Missing direct upstream imports report (lake shake)"
         self.assertEqual(steps[shake_name]["run"], "python3 -B scripts/shake_report.py --github")
         self.assertEqual(steps[shake_name]["continue-on-error"], "true")
         self.assertEqual(steps[shake_name]["if"],
-                         "${{ !cancelled() && steps.build.outcome == 'success' }}")
+                         "${{ !cancelled() && env.RUN_REPORTS == 'true' && "
+                         "steps.build.outcome == 'success' }}")
         self.assertGreater(names.index(shake_name), names.index("lake lint"))
-        self.assertLess(names.index(shake_name), names.index(report["name"]))
+
+    @unittest.skipUnless(shutil.which("jq"), "the alert script needs jq")
+    def test_daily_lint_alert_opens_and_closes_its_own_issues(self):
+        text = (REPO / ".github/workflows/daily-lint.yml").read_text()
+        step, = job_steps(text, "alert")
+        failed, unfinished = (f"<!-- whole-library-lint:{kind} -->" for kind in ("failed", "unfinished"))
+
+        def issue(number, body, login="github-actions[bot]"):
+            return {"number": number, "body": body, "user": {"login": login}}
+
+        others = [issue(1, "<!-- docs-site-build-failure -->"), issue(2, failed, "someone"),
+                  issue(3, f"quoting {failed}"), issue(4, None)]
+        passed, broke, slow = ("success", "success"), ("success", "failure"), ("cancelled", "skipped")
+        cases = {
+            # job result, (build, lint) conclusions, this job's open issues -> expected writes
+            "passed": ("success", passed, [], []),
+            "passed, closes both kinds": ("success", passed, [issue(7, failed), issue(8, unfinished)],
+                                          ["close 7", "close 8"]),
+            "only a report was cut off": ("cancelled", passed, [issue(7, failed)], ["close 7"]),
+            "lint failed": ("failure", broke, [], ["create failed"]),
+            "lint failed, already open": ("failure", broke, [issue(7, failed)], []),
+            "lint failed after an unfinished run": ("failure", broke, [issue(8, unfinished)],
+                                                    ["create failed"]),
+            "build timed out": ("cancelled", slow, [], ["create unfinished"]),
+            "build timed out, already open": ("cancelled", slow, [issue(8, unfinished)], []),
+            "job list unavailable": ("failure", None, [], ["create unfinished"]),
+        }
+        for label, (result, conclusions, mine, expected) in cases.items():
+            with self.subTest(case=label), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                if conclusions is not None:
+                    named = zip(("lake build", "lake lint"), conclusions)
+                    (root / "jobs").write_text(json.dumps({"jobs": [
+                        {"name": "alert", "steps": [{"name": "lake lint", "conclusion": "success"}]},
+                        {"name": "lint", "steps": [{"name": "checkout", "conclusion": "success"}]
+                         + [{"name": name, "conclusion": value} for name, value in named]}]}))
+                (root / "issues").write_text(json.dumps(others + mine))
+                (root / "gh").write_text(
+                    f"#!{sys.executable}\n"
+                    "import json, pathlib, sys\n"
+                    f"root, args = pathlib.Path({str(root)!r}), sys.argv[1:]\n"
+                    "if args[0] == 'api':\n"
+                    "    name = 'jobs' if args[1].endswith('/jobs') else 'issues'\n"
+                    "    sys.stdout.write((root / name).read_text())\n"
+                    "else:\n"
+                    "    with (root / 'writes').open('a') as log:\n"
+                    "        log.write(json.dumps(args) + '\\n')\n")
+                (root / "gh").chmod(0o755)
+                env = {"PATH": f"{root}{os.pathsep}{os.environ['PATH']}", "LINT_RESULT": result,
+                       "RUN_URL": "https://example.invalid/run", "GITHUB_SHA": "abc",
+                       "GITHUB_RUN_ID": "1", "GITHUB_RUN_ATTEMPT": "1",
+                       "GITHUB_REPOSITORY": "owner/repo"}
+                done = subprocess.run(["bash", "-c", step["run"]], env=env,
+                                      capture_output=True, text=True)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                log = root / "writes"
+                writes = []
+                for args in map(json.loads, log.read_text().splitlines() if log.exists() else []):
+                    self.assertEqual(args[0], "issue")
+                    if args[1] == "close":
+                        writes.append(f"close {args[2]}")
+                        continue
+                    body = args[args.index("--body") + 1]
+                    self.assertIn("https://example.invalid/run", body)
+                    self.assertIn("unknown" if conclusions is None else
+                                  f"- lake build: {conclusions[0]}\n- lake lint: {conclusions[1]}", body)
+                    kind = "failed" if body.startswith(failed) else "unfinished"
+                    self.assertTrue(body.startswith((failed, unfinished)), body)
+                    writes.append(f"{args[1]} {kind}")
+                self.assertEqual(writes, expected)
 
     def test_fused_build_and_tooling_gates(self):
         select_header = "\n".join(job_lines(self.text, "select-checks"))
