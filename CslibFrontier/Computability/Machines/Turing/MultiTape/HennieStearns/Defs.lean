@@ -40,12 +40,13 @@ Hence the simulator reads its input, and writes its output, mapped by `Sum.inl`.
   gathers, or the ruler that measures a new zone.
 
 A simulated step reads cell `0` and the input, looks up the action of `tm`, writes cell `0`, moves
-the input head and emits the output symbol in one step. Then each moving track takes its move
-(`ZTrack.move`). A move to side `s` scans for the first cell holding a symbol on side `s` (the
-start of the level `j` of the move) and marks it, gathers the symbols of the other side up to
-zone `j` with the center, gathers those of side `s`, and writes both back spread over the zones,
-each in one sweep out from cell `0` and back. If no zone holds a symbol on side `s`, the next zone
-is first created half full of blanks, measured with a ruler on work tape `1`.
+the input head as directed, and emits any output symbol, all in one simulator step. If the
+successor is live, the simulator then rearranges each moving track (`ZTrack.move`). Otherwise it
+halts immediately without shifting tracks. A move to side `s` scans for and marks the first cell
+holding a symbol on side `s` (the start of the level `j` of the move). It gathers the symbols of the
+other side up to zone `j` with the center, gathers those of side `s`, and writes both back spread
+over the zones, each in one sweep out from cell `0` and back. If no zone holds a symbol on side `s`,
+the next zone is first created half full of blanks, measured with a ruler on work tape `1`.
 
 ## Main definitions
 

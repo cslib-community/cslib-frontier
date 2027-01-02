@@ -28,10 +28,15 @@ The simulator realizes the first `t` transitions of a `k`-work-tape source withi
 `hennieStearns_prefix` includes the boot from ordinary blank work tapes. Both cover finite
 prefixes up to and including the first halt, as well as finite prefixes of infinite runs.
 
-The machine represents each step of `tm` (`rep_step`) in time `1 + ∑ 80 · 2 ^ j` over the levels
-`j` of the moves of the moving tracks. Along the run, the moves of each track have the levels of
-a run of moves of a balanced track (`ZTrack.SameLen`). By `ZTrack.cost_le`, the sum of the
-weights `2 ^ j` of these moves on each track is at most `t (log₂ (t + 1) + 1)`.
+For a source transition with a live successor, `rep_step` gives a representation of that
+successor in at most `1 + ∑ 80 · 2 ^ j` simulator steps, summing over the move levels `j` of the
+moving tracks. For a terminal source transition, `step_halt` gives one simulator step that halts
+with the source's cumulative output mapped by `Sum.inl`; it does not claim a representation of
+the terminal configuration.
+
+Along the run, the moves of each track have the levels of a run of moves of a balanced track
+(`ZTrack.SameLen`). By `ZTrack.cost_le`, the sum of the weights `2 ^ j` of these moves on each
+track is at most `t (log₂ (t + 1) + 1)`.
 
 At each live source observation, `Rep` identifies the simulator’s actual tape contents, input
 head, control state, and cumulative output. The simulator’s finite control and alphabet depend
