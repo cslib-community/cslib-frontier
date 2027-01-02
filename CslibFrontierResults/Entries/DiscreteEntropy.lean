@@ -10,15 +10,27 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Foundations.Probability.BinaryEntropy
 import CslibFrontier.Probability.AdditiveChannel.Reverse
+import CslibFrontier.Probability.DifferentialEntropy.Addition
+import CslibFrontier.Probability.DifferentialEntropy.Affine
+import CslibFrontier.Probability.DifferentialEntropy.Extended
+import CslibFrontier.Probability.DifferentialEntropy.Gaussian
+import CslibFrontier.Probability.DifferentialEntropy.Histogram
+import CslibFrontier.Probability.DifferentialEntropy.Uniform
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.Divergence.Chain
 import CslibFrontier.Probability.Divergence.Coin
+import CslibFrontier.Probability.Divergence.Continuous
 import CslibFrontier.Probability.Divergence.Density
+import CslibFrontier.Probability.Divergence.Dieudonne
+import CslibFrontier.Probability.Divergence.FisherMatrix
 import CslibFrontier.Probability.Divergence.LogRatio
+import CslibFrontier.Probability.Divergence.LowerSemicontinuity
 import CslibFrontier.Probability.Divergence.Mixture
 import CslibFrontier.Probability.Divergence.MixtureDerivative
 import CslibFrontier.Probability.Divergence.Product
 import CslibFrontier.Probability.Divergence.Quantization
+import CslibFrontier.Probability.Divergence.Sierpinski
+import CslibFrontier.Probability.Divergence.Variational
 import CslibFrontier.Probability.Entropy.BinaryGaussian
 import CslibFrontier.Probability.Entropy.CrossEntropy
 import CslibFrontier.Probability.Entropy.Infinite
@@ -26,6 +38,9 @@ import CslibFrontier.Probability.Entropy.Kernel
 import CslibFrontier.Probability.Entropy.Submodularity
 import CslibFrontier.Probability.Entropy.SubsetCoupling
 import CslibFrontier.Probability.LoomisWhitney
+import CslibFrontier.Probability.MutualInformation.Conditional
+import CslibFrontier.Probability.MutualInformation.Entropy
+import CslibFrontier.Probability.MutualInformation.Prefix
 import CslibFrontier.Probability.MutualInformation.Projection
 import CslibFrontier.Probability.Shearer
 
@@ -69,6 +84,25 @@ register_result "binary-divergence-coins" where
     (https://github.com/cslib-community/cslib-frontier/pull/25285#independent-source-check)."
   scope := "All Bernoulli parameters including deterministic laws. Divergence in nats."
 
+register_result "expected-log-density-ratio" where
+  title := "Expected log density ratios and differences of divergences"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Lemma 2.5",
+      locator := "CUP prepublication 2024-08-16, pp. 25–26 (PDF pp. 50–51)" }
+  ]
+  theorems := [
+    Cslib.Probability.lintegral_logRatioPos_reverse_le_exp_neg_one,
+    Cslib.Probability.lintegral_logRatioPos_eq,
+    Cslib.Probability.lintegral_logRatioPos_difference
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    3e8713aec68b37a4f6c989d76052cd572ec1ea15 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25546#independent-source-check)."
+  scope := "Lebesgue decompositions with dominated data law. Comparison laws may have singular \
+    parts. The 1/e bound in nats concerns the negative part of log(fP/fQ) under P."
+
 register_result "binary-divergence-event" where
   title := "Divergence of event probabilities"
   topic := "probability"
@@ -84,6 +118,22 @@ register_result "binary-divergence-event" where
     a866258a250453828ffe8ab1e6571adb41174ea8 \
     (https://github.com/cslib-community/cslib-frontier/pull/25285#independent-source-check)."
   scope := "Measurable events including null and certain events."
+
+register_result "differential-entropy-histograms" where
+  title := "The range of differential entropy for densities"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Warning after Example 2.4 and footnote 1",
+      locator := "CUP prepublication 2024-08-16, p. 27 (PDF p. 52)" }
+  ]
+  theorems := [
+    Cslib.Probability.exists_extendedDiffEntropy_eq
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    61a441ea5711ceef6d34d9201fa78af068a3d66c \
+    (https://github.com/cslib-community/cslib-frontier/pull/25644#independent-source-check)."
+  scope := "Lebesgue densities on the real line. Both signs may diverge."
 
 register_result "discrete-entropy-relabeling" where
   title := "Zero entropy characterizes point masses and relabeling preserves entropy"
@@ -136,6 +186,75 @@ register_result "entropy-uniform-divergence" where
     7b811e07fb72d15934b242607fd36ed30459990f \
     (https://github.com/cslib-community/cslib-frontier/pull/25264#independent-source-check)."
   scope := "A finite nonempty discrete alphabet. Entropy is in bits and divergence in nats."
+
+register_result "extended-differential-entropy" where
+  title := "Differential entropy with infinite and undefined values"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Definition 2.6, density formulation",
+      locator := "CUP prepublication 2024-08-16, p. 27 (PDF p. 52)" }
+  ]
+  theorems := [
+    Cslib.Probability.extendedDiffEntropy_eq_expectation,
+    Cslib.Probability.extendedDiffEntropy_eq_diffEntropy,
+    Cslib.Probability.condKernel_swap_eq_withDensity,
+    Cslib.Probability.conditionalDiffEntropy_prod
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    61a441ea5711ceef6d34d9201fa78af068a3d66c \
+    (https://github.com/cslib-community/cslib-frontier/pull/25644#independent-source-check)."
+  scope := "The density formula takes arbitrary measures without normalization. \
+    The integral identity uses σ-finite data and reference measures. \
+    Conditional density for a finite joint measure."
+
+register_result "gaussian-differential-entropy" where
+  title := "Differential entropy of a nondegenerate real Gaussian"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Example 2.4, scalar (2.17)",
+      locator := "CUP prepublication 2024-08-16, p. 27 (PDF p. 52)" }
+  ]
+  theorems := [
+    Cslib.Probability.diffEntropy_gaussianPDFReal
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    e2690b9e5b2d2a3d28883a54bc1a44d1e386010c \
+    (https://github.com/cslib-community/cslib-frontier/pull/25594#independent-source-check)."
+  scope := "Scalar Gaussian with positive variance. Entropy in nats."
+
+register_result "differential-entropy-support-bound" where
+  title := "Uniform densities maximize finite differential entropy on a support"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Theorem 2.7(a)",
+      locator := "CUP prepublication 2024-08-16, p. 27 (PDF p. 52)" }
+  ]
+  theorems := [
+    Cslib.Probability.diffEntropy_le_log_measure
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    e2690b9e5b2d2a3d28883a54bc1a44d1e386010c \
+    (https://github.com/cslib-community/cslib-frontier/pull/25594#independent-source-check)."
+  scope := "Arbitrary reference measure. Equality requires finite support measure."
+
+register_result "affine-differential-entropy" where
+  title := "Differential entropy under an invertible affine transformation"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Theorem 2.7(b)",
+      locator := "CUP prepublication 2024-08-16, p. 27 (PDF p. 52)" }
+  ]
+  theorems := [
+    Cslib.Probability.diffEntropy_map_affine
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    e2690b9e5b2d2a3d28883a54bc1a44d1e386010c \
+    (https://github.com/cslib-community/cslib-frontier/pull/25594#independent-source-check)."
+  scope := "Finite-dimensional real spaces, Haar measure and integrable log density."
 
 register_result "discrete-cross-entropy-minimum" where
   title := "The true discrete law minimizes expected logarithmic loss"
@@ -313,9 +432,10 @@ register_result "density-divergence-integral" where
   ]
   review := .agentReviewed
   reviewNote := "Independent AI agent codex-pw-source2 checked commit \
-    eac9321ce5971f87c159b0d1ff7749d552a9d009 \
-    (https://github.com/cslib-community/cslib-frontier/pull/25502#independent-source-check)."
-  scope := "Common reference admitting both densities. Units are nats."
+    3e8713aec68b37a4f6c989d76052cd572ec1ea15 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25546#independent-source-check)."
+  scope := "Lebesgue decompositions with dominated data law. The reference law may have a \
+    singular part. Units are nats."
 
 register_result "extended-log-ratio" where
   title := "Extended log ratios at zero and under rescaling"
@@ -334,6 +454,169 @@ register_result "extended-log-ratio" where
     eac9321ce5971f87c159b0d1ff7749d552a9d009 \
     (https://github.com/cslib-community/cslib-frontier/pull/25511#independent-source-check)."
   scope := "Swap excludes two infinite inputs. Splitting and scaling exclude a common zero."
+
+register_result "conditional-information-chain" where
+  title := "Conditional mutual information, chain rules and data processing"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Definition 3.6 and Theorem 3.7 (corrected equality)",
+      locator := "CUP prepublication 2024-08-16, pp. 50–52 (PDF pp. 75–77), (3.9)–(3.12)" }
+  ]
+  theorems := [
+    Cslib.Probability.measureCondMutualInfo_eq_klDiv,
+    Cslib.Probability.measureCondMutualInfo_eq_zero_iff,
+    Cslib.Probability.measureMutualInfo_chain,
+    Cslib.Probability.measureCondMutualInfo_eq_zero_iff_condIndepFun,
+    Cslib.Probability.measureMutualInfo_chain_map,
+    Cslib.Probability.measureMutualInfo_dataProcessing,
+    Cslib.Probability.measureMutualInfo_le_middle,
+    Cslib.Probability.measureMutualInfo_eq_sum_conditional
+  ]
+  corollaries := [Cslib.Probability.measureMutualInfo_map]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    775aa5454be3e2207e852b09d7e10a79e7a1d437 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25529#independent-source-check)."
+  scope := "Kernels use countable input or countably generated outputs. Conditional \
+    distributions use standard Borel targets. The conditional independence criterion and \
+    both data-processing bounds also use a standard Borel sample space. Part (f) uses \
+    measurable embeddings. \
+    Infinite retained information also gives equality in (3.12)."
+
+register_result "conditional-information-projection" where
+  title := "Projection onto conditionally independent laws"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Equation (4.6) following Theorem 4.3",
+      locator := "CUP prepublication 2024-08-16, p. 69 (PDF p. 94)" }
+  ]
+  theorems := [
+    Cslib.Probability.klDiv_compProd_prod_eq_measureCondMutualInfo_add,
+    Cslib.Probability.isLeast_klDiv_compProd_prod
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    775aa5454be3e2207e852b09d7e10a79e7a1d437 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25529#independent-source-check)."
+  scope := "Optimization over the middle law and both endpoint kernels, in nats. \
+    Countable middle space or countably generated endpoint spaces."
+
+register_result "mutual-information-entropy" where
+  title := "Mutual information and discrete entropy"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Theorem 3.4(a–c,e)",
+      locator := "CUP prepublication 2024-08-16, pp. 44–45 (PDF pp. 69–70)" }
+  ]
+  theorems := [
+    Cslib.Probability.PMF.klDiv_add_extendedEntropy,
+    Cslib.Probability.measureMutualInfo_add_kernelConditionalEntropy,
+    Cslib.Probability.measureMutualInfo_diag,
+    Cslib.Probability.PMF.measureMutualInfo_diag,
+    Cslib.Probability.measureMutualInfo_add_joint_entropy,
+    Cslib.Probability.measureMutualInfo_le_entropy
+  ]
+  corollaries := [Cslib.Probability.kernelConditionalEntropy_eq_zero_iff]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    e3b8155268152f033df6a5227a03ecb993a1874c \
+    (https://github.com/cslib-community/cslib-frontier/pull/25605#independent-source-check)."
+  scope := "Countable discrete outcomes in (b,c,e). Infinite information also gives \
+    equality in (e). The differential identities in (d) are separate."
+
+register_result "entropy-chain-prefix" where
+  title := "Entropy chain rule with prefix conditional distributions"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Remark 3.3",
+      locator := "CUP prepublication 2024-08-16, p. 53 (PDF p. 78)" }
+  ]
+  theorems := [
+    Cslib.Probability.measureCondMutualInfo_eq_kernelConditionalEntropy,
+    Cslib.Probability.extendedEntropy_eq_sum_kernelConditionalEntropy
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    35ec49e91b1a9b83b817a95acdca5b771af638d2 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25579#independent-source-check)."
+  scope := "Finite tuples of countable coordinates. Infinite entropies allowed."
+
+register_result "relative-entropy-extended-potentials" where
+  title := "Donsker–Varadhan formula for extended potentials"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Theorem 4.6, (4.11)",
+      locator := "CUP prepublication 2024-08-16, pp. 72–73 (PDF pp. 97–98)" }
+  ]
+  theorems := [
+    Cslib.Probability.lintegral_posPart_ne_top_of_klDiv_ne_top,
+    Cslib.Probability.klDiv_eq_iSup_ereal
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    304942d03dabe9e8ea3fa60d58eb6e93f72b58d1 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25615#independent-source-check)."
+  scope := "Tests below positive infinity with defined expectation and positive finite \
+    exponential moment. The positive-part bound allows positive infinity on a null set."
+
+register_result "relative-entropy-continuous-potentials" where
+  title := "Continuous tests for relative entropy and limits of normality"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Theorem 4.6, (4.12) and corrected (4.14)",
+      locator := "CUP prepublication 2024-08-16, pp. 72–73 (PDF pp. 97–98)" }
+  ]
+  theorems := [
+    Cslib.Probability.boundedContinuousTest_le_klDiv,
+    Cslib.Probability.exists_tendsto_indicator_integral_exp,
+    Cslib.Probability.klDiv_eq_iSup_boundedContinuous
+  ]
+  corollaries := [
+    Cslib.Probability.sierpinski_klDiv_continuous_tests,
+    Cslib.Probability.exists_normal_infinite_klDiv_zero_continuous_tests
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    304942d03dabe9e8ea3fa60d58eb6e93f72b58d1 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25615#independent-source-check)."
+  scope := "Normal Borel space with weakly regular sum. Indicator limits allow finite measures. \
+    Normality alone fails without T₁. The Hausdorff ordinal example is outside standard Borel."
+
+register_result "relative-entropy-lower-semicontinuity" where
+  title := "Lower semicontinuity of relative entropy"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Theorem 4.9, (4.19)",
+      locator := "CUP prepublication 2024-08-16, p. 78 (PDF p. 103)" }
+  ]
+  theorems := [
+    Cslib.Probability.klDiv_le_liminf_of_setwise,
+    Cslib.Probability.klDiv_le_liminf_of_tendsto
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    304942d03dabe9e8ea3fa60d58eb6e93f72b58d1 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25615#independent-source-check)."
+  scope := "Arbitrary filters. Weak convergence on normal Borel spaces when the sum of the \
+    limiting laws is weakly regular. Setwise convergence on any measurable space."
+
+register_result "differential-entropy-addition" where
+  title := "Infinite and undefined entropy of sums"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Warning after Example 2.4, addition",
+      locator := "CUP prepublication 2024-08-16, p. 27 (PDF p. 52)" }
+  ]
+  theorems := [
+    Cslib.Probability.exists_extendedDiffEntropy_conv_eq_top,
+    Cslib.Probability.exists_extendedDiffEntropy_sum_eq_none,
+    Cslib.Probability.extendedDiffEntropy_conv_ne_none
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    a8f86a68246023064e7a7c56a649d831bb16acc9 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25762#independent-source-check)."
+  scope := "Independent addition for infinite entropy. Dependence is necessary for undefined sums."
 
 register_result "geometric-entropy" where
   title := "Entropy of the number of failures before a success"
@@ -629,20 +912,20 @@ register_result "measure-mutual-information" where
   scope := "Nats. Deterministic processing with equality for measurable embeddings."
 
 register_result "mutual-information-atomless-copy" where
-  title := "Infinite information in a noiseless atomless copy"
+  title := "Infinite information for copies of laws without countable support"
   topic := "probability"
   sources := [
-    { paper := PolyanskiyWu2025, theorem := "Example 3.1",
-      locator := "CUP prepublication 2024-08-16, p. 42 (PDF p. 67)" }
+    { paper := PolyanskiyWu2025, theorem := "Example 3.1 and Theorem 3.4(a)",
+      locator := "CUP prepublication 2024-08-16, pp. 42, 44 (PDF pp. 67, 69)" }
   ]
   theorems := [
     Cslib.Probability.measureMutualInfo_diagonal
   ]
   review := .agentReviewed
   reviewNote := "Independent AI agent codex-pw-source2 checked commit \
-    173ea33d4b07adf9ee1354bff205e3b1ef8bcc20 \
-    (https://github.com/cslib-community/cslib-frontier/pull/25499#independent-source-check)."
-  scope := "Measurable diagonal and atomless law. Includes the standard Gaussian."
+    35ec49e91b1a9b83b817a95acdca5b771af638d2 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25579#independent-source-check)."
+  scope := "Measurable diagonal. Includes mixed laws with a continuous component."
 
 register_result "mutual-information-golden-formula" where
   title := "Golden formula and minimum mean divergence"
@@ -701,6 +984,62 @@ register_result "discrete-entropy-random-subset" where
   scope := "Entropy in bits can be infinite. For a finite vector, independent selection uses one \
     vector law for each subset. Conditional entropy is expanded as the average of the selected \
     marginal entropies. The infimum is the minimum for nonempty finite index types."
+
+register_result "fisher-information-transformation" where
+  title := "Fisher information under reparametrization and independent repetition"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Remark 2.3",
+      locator := "CUP prepublication 2024-08-16, pp. 39–40 (PDF pp. 64–65)" }
+  ]
+  theorems := [
+    Cslib.Probability.score_comp,
+    Cslib.Probability.fisherMatrix_comp,
+    Cslib.Probability.score_prod,
+    Cslib.Probability.fisherMatrix_prod
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    84463167b06013934be5c54e44db794a47567ad0 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25613#independent-source-check)."
+  scope := "Differentiability and integrability assumptions are explicit. Independent \
+    repetition requires centered scores."
+
+register_result "categorical-fisher-information" where
+  title := "Fisher information, inverse and determinant for the categorical model"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Example 2.6",
+      locator := "CUP prepublication 2024-08-16, p. 40 (PDF p. 65)" }
+  ]
+  theorems := [
+    Cslib.Probability.fisherMatrix_categoricalMass,
+    Cslib.Probability.inv_fisherMatrix_categoricalMass,
+    Cslib.Probability.det_fisherMatrix_categoricalMass
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    37cd9345f38e5cf1acb3ea30fdf55b3ea8ce20d5 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25573#independent-source-check)."
+  scope := "Open probability simplex with one dependent mass."
+
+register_result "location-fisher-information" where
+  title := "Location Fisher information and expected negative log Hessian"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Example 2.7",
+      locator := "CUP prepublication 2024-08-16, p. 40 (PDF p. 65)" }
+  ]
+  theorems := [
+    Cslib.Probability.fisherMatrix_location,
+    Cslib.Probability.fisherMatrix_location_eq_neg_hessian
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    37cd9345f38e5cf1acb3ea30fdf55b3ea8ce20d5 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25573#independent-source-check)."
+  scope := "The location identity uses totalized derivatives and integrals. The Hessian \
+    identity requires differentiability and integrability for integration by parts."
 
 register_result "discrete-han-chain" where
   title := "Mean entropy of coordinate subsets is increasing and concave"

@@ -155,6 +155,12 @@ ran `check_restack.py` posts the `Scope: restack of` verdict.
 ### Repair bump/next daily and land weekly
 
 The daily job checks the previous head before starting Lean CI on the new one.
+On dispatches and same-repository repair PRs, [the compatibility check](../../scripts/ci/bump_preflight.py)
+runs after cache restoration. It builds `NonVacuity` and `ArithmeticRelativeRank` with the
+Lean repairs since the latest common ancestor of `main` and `bump/next`, including the PR.
+If that comparison is unavailable or covers more than 32 additional modules, it runs the two
+tests alone. A failure stops the job, so recheck the complete build after fixing it.
+On success the full build reuses the outputs.
 The [completion reporter](../../.github/workflows/bump-ci-result.yml) checks the live head
 and latest attempt again after collecting diagnostics. It reports failures in the same issue
 and can close a CI-only report on success. Pin, push, merge and tag problems stay with the
@@ -195,19 +201,23 @@ The [ordinary cache reader](../../scripts/cache/README.md) can reuse unchanged m
 across CSLib revisions. The Actions fallback needs identical pins. [Count Lake unpacks and rebuilds](../../scripts/cache/README.md#the-bumpnext-bucket)
 in each completed job to see how much work the cache saved.
 
-While the repaired branch builds, validate the upgrade PR against current `main` locally.
-To avoid a second cold build, check that `publish-bump-cache` succeeded for the matching pins
-and that a CI reader can fetch the mapping and a referenced archive. If a read returns 403,
-report it to a maintainer using the [cache runbook](../../scripts/cache/README.md#the-bumpnext-bucket).
-Check the restore step in the PR and merge group. Cache misses cost time and never waive checks.
+Open a same-repo PR into `main` from `bump/next`. If the next daily run could move the head
+during review, use a separate branch at the same commit. While the repaired branch builds,
+keep the PR in draft and run `python3 scripts/validate_bump.py <PR> <head>` locally. It reports
+the commit of `main`, head and tree it checked without changing anything on GitHub.
 
-A dependency upgrade PR into `main` (from a same-repo branch such as `bump/next`) stays on the
-ordinary PR runner while restoring `bump/next`'s published cache (as does its merge-queue build),
-and lands under a queue freeze started before the final catch-up merge, through the queue with
-`--jump`; while it waits,
-`python3 scripts/validate_bump.py <PR> <head>` checks its head on current `main` locally and
-reports the commit, head and tree it checked, changing nothing on GitHub
-([Landing a pin bump](../../policy/build-and-files.md#landing-a-pin-bump)).
+Before marking the PR ready, check `publish-bump-cache` for the matching pins and try to read
+the mapping and a referenced archive as CI would. Report a 403 to a maintainer using the
+[cache runbook](../../scripts/cache/README.md#the-bumpnext-bucket). Check the restore step in
+the PR and merge group. A cache miss can mean a cold build. All checks still apply.
+
+Follow [Landing a pin bump](../../policy/build-and-files.md#landing-a-pin-bump) in ordinary
+queue order, without a freeze or `--jump`. If `main` advances, keep the reviewed head stable.
+The queue checks for text conflicts with earlier entries and CI tests the combined tree.
+If the group fails, [identify the first failing entry](#find-ready-stalled-and-finished-work)
+before retrying. If new entries repeatedly prevent a landing, show the failed groups to a
+maintainer. Only a maintainer can [authorize a freeze](../../policy/review.md#queue-freeze)
+for that landing.
 
 For a dependency upgrade, a tender holding several approved heads can start one watcher at the
 first new-pin `main` commit. Supply the individual PR numbers and the SHAs their reviews cover:
@@ -261,6 +271,19 @@ queued PR until it lands or receives a concrete disposition: queued work is not 
 
 ## Find ready, stalled and finished work
 
+In a trusted checkout, start with `./frontier maintenance --author LOGIN` for your own PRs
+or `./frontier issues support` for requests from other contributors. These commands need
+only read access. Check `./frontier status NUMBER --thread` for comments and submitted reviews,
+then read inline threads on GitHub. Before taking a repair, run `./frontier conflicts PATH ...`
+against the affected paths. [Interpret incomplete scans](contributing.md#build-your-own-workflow)
+before assuming work is clear.
+
+For coordinators with write access, run `./frontier tender --actions --json` from trusted
+current `main`. This passes every option to the first script below, preserving its JSON,
+diagnostics and exit status. Use `--pr NUMBER` for a single PR or omit `--actions` and use
+`--source-checks` for source checks alone. A permission error calls for a coordinator
+with access. The public maintenance list cannot establish who is eligible to act.
+
 Three maintenance scripts read the repository through the GitHub REST API with an authenticated
 `gh`, one call per page, and refuse to start when fewer than 500 calls remain on the account
 (`--min-remaining`). Each prints Markdown, or JSON with `--json`, and exits 2 when GitHub could not
@@ -281,6 +304,17 @@ requires a live check. `--actions --json` retains the detailed sections, includi
 Check the live timeline for releases and allowlisted App verdicts before assigning another
 review. The tender can omit bot records that the queue helper counts.
 Omit `--actions` for the detailed report.
+
+**Inspect fork CI.** A fork can have no check results while a workflow waits for permission
+to start. Look for a link in the CI column (`fork_ci_url` in JSON), even when a review or
+hold takes priority. A maintainer with write access should recheck the current head and the
+linked run, inspect the diff including any workflow changes, and decide whether it is safe to
+[run the workflows](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/approve-runs-from-forks).
+Review approval and permission to run CI are separate decisions. The report never grants either.
+
+The report looks for `ACTION_REQUIRED` among the first ten check suites, then checks the
+latest Lean PR run on that fork, branch and commit. A shared branch, missing data or a
+failed lookup can leave the link blank. Check GitHub directly if CI remains unexplained.
 
 **Cover a contributor support shift.** Volunteer for a UTC date or recurring weekday in the
 [rotation thread](https://github.com/cslib-community/cslib-frontier/issues/23161). The first

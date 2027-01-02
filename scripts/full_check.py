@@ -104,7 +104,7 @@ STEPS = (
           "scripts/test_check_reduction_witnesses.py scripts/test_check_hardness_assumptions.py "
           "scripts/test_parallel_defs.py scripts/test_check_init_imports.py "
           "scripts/test_check_axioms.py scripts/test_barrel_gen.py scripts/test_run_linter.py "
-          "scripts/test_frontier_lint.py scripts/test_lint_style.py scripts/test_lean_outputs.py "
+          "scripts/test_frontier_lint.py scripts/test_frontier_cli.py scripts/test_lint_style.py scripts/test_lean_outputs.py "
           "scripts/test_tidy_usage.py scripts/test_check_sig_unchanged.py "
           "scripts/test_sig_fastlane.py")),
     Step("Test command-line tools",
@@ -165,6 +165,8 @@ CI_ONLY = {
         "advisory; never fails the job. Run `scripts/check_semantic_advisory.py --base REF` to see it",
     "lake lint (affected modules)":
         "pull requests only (#5163); local full_check runs whole-library `lake lint` above",
+    "lake build (bump/next compatibility)":
+        "bump/next dispatches and same-repo repair PRs check a subset of the full build first",
     "lake build (merge group, fail fast)":
         "merge groups only; the `lake build` step with `--fail-fast`, so a failing group ends sooner",
     "Sample runner disk use": "hosted-runner disk telemetry",
@@ -221,6 +223,8 @@ CI_ONLY = {
     "Save .lake/build to the Actions cache": "main pushes only; CI cache",
     "Parallel-definition and duplicate-statement notices (advisory)":
         "advisory; never fails the job. Run `scripts/parallel_defs.py [--theorems]` to see it",
+    "Record interrupted duplication advisory":
+        "pull requests only; records an explicit incomplete notice if the duplication scan step is killed externally",
     "Upload early Lean advisory notices":
         "pull requests only; uploads the advisory parallel/duplicate summary before tail checks",
     "PR description names (advisory)":
