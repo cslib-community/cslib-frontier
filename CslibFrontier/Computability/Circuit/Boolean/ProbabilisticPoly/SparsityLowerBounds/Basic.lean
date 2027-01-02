@@ -12,6 +12,7 @@ public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Foundations.Data.BitString.Sign
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Algebra.MvPolynomial.Eval
+public import CslibFrontier.Foundations.Probability.FinDist
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -28,11 +29,23 @@ Boolean encoding basis `{a, b}`, together with the target Boolean functions `AND
   of a commutative ring.
 * `Cslib.Circuits.Boolean.ProbabilisticPoly.ProbPoly`: finite probability distribution over
   multivariate polynomials `MvPolynomial σ R`, with predicates `ProbPoly.SparsityLe`,
-  `ProbPoly.DegreeLe`, `ProbPoly.errorProb`, `ProbPoly.ComputesWithError`, and the uniform
-  constructor `ProbPoly.uniform`.
-* `Cslib.Circuits.Boolean.ProbabilisticPoly.andBool`,
+  `ProbPoly.DegreeLe`, `ProbPoly.errorProb`, `ProbPoly.ComputesWithError`, the uniform
+  constructor `ProbPoly.uniform`, and `ProbPoly.ofFinDist` for a finite distribution of seeds.
+* `Cslib.Circuits.Boolean.ProbabilisticPoly.distErrorProb`: the *distributional* error of one
+  fixed polynomial against a distribution of inputs, as opposed to the *pointwise* error
+  `ProbPoly.errorProb` of a random polynomial on one input.
+* `Cslib.Circuits.Boolean.ProbabilisticPoly.orBool`,
+  `Cslib.Circuits.Boolean.ProbabilisticPoly.andBool`,
   `Cslib.Circuits.Boolean.ProbabilisticPoly.disjBool`,
-  `Cslib.Circuits.Boolean.ProbabilisticPoly.compBool`: `AND_m`, `DISJ_n`, and `COMP_n`.
+  `Cslib.Circuits.Boolean.ProbabilisticPoly.compBool`: `OR_m`, `AND_m`, `DISJ_n`, and `COMP_n`.
+
+## Main results
+
+* `Cslib.Circuits.Boolean.ProbabilisticPoly.ProbPoly.exists_le_of_sum_weight_mul_le`: averaging
+  over the seeds of an event of positive mass.
+* `Cslib.Circuits.Boolean.ProbabilisticPoly.ProbPoly.ComputesWithError.exists_distErrorProb_le`:
+  from pointwise to distributional error: a random polynomial with pointwise error at most `ε`
+  contains, for every distribution of inputs, a polynomial with distributional error at most `ε`.
 
 ## Implementation notes
 
@@ -137,6 +150,46 @@ noncomputable def uniform (Ω : Type*) [Fintype Ω] [Nonempty Ω]
     exact mul_inv_cancel₀ hpos
   poly := poly
 
+/-- The random polynomial `poly ω`, for a seed `ω` drawn from a finite distribution `D`. -/
+def ofFinDist {Ω : Type*} [Fintype Ω] (D : Cslib.Probability.FinDist ℝ Ω)
+    (poly : Ω → MvPolynomial σ R) : ProbPoly R σ where
+  Seed := Ω
+  fintypeSeed := inferInstance
+  weight := D.pmf
+  weight_nonneg := D.nonneg
+  sum_weight_eq_one := D.sum_eq_one
+  poly := poly
+
+/-- **Averaging over an event of seeds.** If an event `G` of seeds has mass at least `q > 0` and
+a nonnegative quantity `X` has mean at most `c`, then some seed of positive mass in `G` has
+`X ω ≤ c / q`. -/
+theorem exists_le_of_sum_weight_mul_le (P : ProbPoly R σ) (G : P.Seed → Prop) [DecidablePred G]
+    {X : P.Seed → ℝ} (hX : ∀ ω, 0 ≤ X ω) {q c : ℝ} (hq : 0 < q)
+    (hG : q ≤ ∑ ω ∈ Finset.univ with G ω, P.weight ω) (hc : ∑ ω, P.weight ω * X ω ≤ c) :
+    ∃ ω, P.weight ω ≠ 0 ∧ G ω ∧ X ω ≤ c / q := by
+  by_contra! h
+  have hc0 : 0 ≤ c := (Finset.sum_nonneg fun ω _ => mul_nonneg (P.weight_nonneg ω) (hX ω)).trans hc
+  obtain ⟨ω₀, hω₀, hw₀⟩ : ∃ ω ∈ Finset.univ.filter G, P.weight ω ≠ 0 := by
+    by_contra! h0
+    have : ∑ ω ∈ Finset.univ with G ω, P.weight ω = 0 := Finset.sum_eq_zero h0
+    linarith
+  have hlt : ∑ ω ∈ Finset.univ with G ω, P.weight ω * (c / q) <
+      ∑ ω ∈ Finset.univ with G ω, P.weight ω * X ω := by
+    refine Finset.sum_lt_sum (fun ω hω => ?_) ⟨ω₀, hω₀, ?_⟩
+    · by_cases hw : P.weight ω = 0
+      · simp [hw]
+      · exact mul_le_mul_of_nonneg_left (h ω hw (Finset.mem_filter.1 hω).2).le (P.weight_nonneg ω)
+    · exact mul_lt_mul_of_pos_left (h ω₀ hw₀ (Finset.mem_filter.1 hω₀).2)
+        (lt_of_le_of_ne (P.weight_nonneg ω₀) (Ne.symm hw₀))
+  have hsub : ∑ ω ∈ Finset.univ with G ω, P.weight ω * X ω ≤ ∑ ω, P.weight ω * X ω :=
+    Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _) fun ω _ _ =>
+      mul_nonneg (P.weight_nonneg ω) (hX ω)
+  rw [← Finset.sum_mul] at hlt
+  have : q * (c / q) ≤ (∑ ω ∈ Finset.univ with G ω, P.weight ω) * (c / q) :=
+    mul_le_mul_of_nonneg_right hG (div_nonneg hc0 hq.le)
+  rw [mul_div_cancel₀ _ hq.ne'] at this
+  linarith
+
 /-- Every worst-case error bound of a probabilistic polynomial is nonnegative. -/
 theorem ComputesWithError.error_nonneg {P : ProbPoly R σ} {a b : R} {f : (σ → Bool) → Bool}
     {ε : ℝ} (herr : P.ComputesWithError a b f ε) : 0 ≤ ε :=
@@ -181,6 +234,43 @@ theorem ComputesWithError.one_sub_le_sum_weight_eval_eq_of_true {P : ProbPoly R 
     ((P.sum_weight_eq_one.symm.trans hsplit).le.trans (add_le_add le_rfl hbad))
 
 end ProbPoly
+
+open Classical in
+/-- The *distributional* error of one fixed polynomial `Q` computing `f` over the basis `{a, b}`:
+the probability that it is wrong on an input drawn from `ν`. -/
+noncomputable def distErrorProb {R : Type*} [CommRing R] {σ : Type*} [Fintype (σ → Bool)]
+    (ν : Cslib.Probability.FinDist ℝ (σ → Bool)) (Q : MvPolynomial σ R) (a b : R)
+    (f : (σ → Bool) → Bool) : ℝ :=
+  ν.prob fun x => MvPolynomial.eval (encodeBits a b x) Q ≠ encodeBit a b (f x)
+
+/-- **From pointwise to distributional error.** If a random polynomial is wrong with probability
+at most `ε` on every input, then for every distribution `ν` of inputs some polynomial in its
+support is wrong with probability at most `ε` on an input drawn from `ν`. -/
+theorem ProbPoly.ComputesWithError.exists_distErrorProb_le {R : Type*} [CommRing R] {σ : Type*}
+    [Fintype (σ → Bool)] {P : ProbPoly R σ} {a b : R} {f : (σ → Bool) → Bool} {ε : ℝ}
+    (herr : P.ComputesWithError a b f ε) (ν : Cslib.Probability.FinDist ℝ (σ → Bool)) :
+    ∃ ω, P.weight ω ≠ 0 ∧ distErrorProb ν (P.poly ω) a b f ≤ ε := by
+  classical
+  -- The mean distributional error is the mean pointwise error.
+  have hmean : ∑ ω, P.weight ω * distErrorProb ν (P.poly ω) a b f ≤ ε :=
+    calc ∑ ω, P.weight ω * distErrorProb ν (P.poly ω) a b f
+        = ∑ x, ν.pmf x * P.errorProb a b f x := by
+          simp only [distErrorProb, Cslib.Probability.FinDist.prob, ProbPoly.errorProb,
+            Finset.mul_sum]
+          rw [Finset.sum_comm]
+          refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun ω _ => ?_
+          split_ifs <;> simp_all [mul_comm]
+      _ ≤ ∑ x, ν.pmf x * ε :=
+          Finset.sum_le_sum fun x _ => mul_le_mul_of_nonneg_left (herr x) (ν.nonneg x)
+      _ = ε := by rw [← Finset.sum_mul, ν.sum_eq_one, one_mul]
+  obtain ⟨ω, hω, -, hle⟩ := P.exists_le_of_sum_weight_mul_le (fun _ => True)
+    (X := fun ω => distErrorProb ν (P.poly ω) a b f) (fun ω => ν.prob_nonneg _) one_pos
+    (by simp [P.sum_weight_eq_one]) hmean
+  exact ⟨ω, hω, by simpa using hle⟩
+
+/-- The `m`-variable disjunction `OR_m`. -/
+def orBool (m : ℕ) (x : BitString m) : Bool :=
+  decide (∃ i : Fin m, x i = true)
 
 /-- The `m`-variable conjunction `AND_m`. -/
 def andBool (m : ℕ) (x : BitString m) : Bool :=
