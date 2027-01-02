@@ -216,24 +216,19 @@ theorem IsDistanceMatrix.le_add_add [IsOrderedAddMonoid G] (hd : IsDistanceMatri
     {c : WithTop G} (h : d a b ≤ c) (i j : V) : d i j ≤ d i a + c + d b j :=
   (hd.tri i j b).trans (add_le_add_left ((hd.tri i b a).trans (add_le_add_right h _)) _)
 
-/-- Distances stay distances when every entry may also go through an arc of weight `c` from `a` to
-`b`, provided that the arc closes no negative cycle with the way back. -/
-theorem IsDistanceMatrix.min_add_add [IsOrderedAddMonoid G] (hd : IsDistanceMatrix d) {a b : V}
-    {c : WithTop G} (hc : 0 ≤ c + d b a) :
-    IsDistanceMatrix fun i j => min (d i j) (d i a + c + d b j) := by
-  have hback (k : V) : 0 ≤ d k a + c + d b k :=
-    (hc.trans (add_le_add_right (hd.tri b a k) c)).trans_eq (by ac_rfl)
-  refine ⟨fun i => by simpa [hd.self] using hback i, fun i j k => ?_⟩
+/-- Distances stay distances when every entry may also go through a new point, at distance
+`f i` from each `i` and `g j` to each `j`. This needs the triangle inequality for `f` and `g`, and
+no negative cycle through the new point. -/
+theorem IsDistanceMatrix.min_add_of_le_add [IsOrderedAddMonoid G] {f g : V → WithTop G}
+    (hd : IsDistanceMatrix d) (h0 : ∀ k, 0 ≤ f k + g k) (hf : ∀ i k, f i ≤ d i k + f k)
+    (hg : ∀ k j, g j ≤ g k + d k j) : IsDistanceMatrix fun i j => min (d i j) (f i + g j) := by
+  refine ⟨fun i => by simp [hd.self, h0], fun i j k => ?_⟩
   rw [min_add, add_min, add_min]
   refine le_min (le_min (min_le_of_left_le (hd.tri i j k)) (min_le_of_right_le ?_))
     (le_min (min_le_of_right_le ?_) (min_le_of_right_le ?_))
-  · calc d i a + c + d b j ≤ d i k + d k a + c + d b j := by gcongr; exact hd.tri i a k
-      _ = _ := by ac_rfl
-  · calc d i a + c + d b j ≤ d i a + c + (d b k + d k j) := by gcongr; exact hd.tri b j k
-      _ = _ := by ac_rfl
-  · calc d i a + c + d b j ≤ d k a + c + d b k + (d i a + c + d b j) :=
-          le_add_of_nonneg_left (hback k)
-      _ = _ := by ac_rfl
+  · exact (add_le_add_left (hf i k) _).trans_eq (add_assoc _ _ _)
+  · exact (add_le_add_right (hg k j) _).trans_eq (add_assoc _ _ _).symm
+  · exact (le_add_of_nonneg_left (h0 k)).trans_eq (by ac_rfl)
 
 /-- Distances that lie below the entries of `D` lie below every matrix that its walks realize. -/
 theorem IsDistanceMatrix.le_of_isRealizedByWalks [IsOrderedAddMonoid G] {e : V → V → WithTop G}
@@ -324,7 +319,11 @@ theorem IsShortestDistanceMatrix.tightenArc (hd : IsShortestDistanceMatrix D d)
     (hc : 0 ≤ c + d b a) :
     IsShortestDistanceMatrix (tightenArc D a b c)
       fun i j => min (d i j) (d i a + c + d b j) := by
-  have he := hd.toIsDistanceMatrix.min_add_add hc
+  have he : IsDistanceMatrix fun i j => min (d i j) (d i a + c + d b j) :=
+    hd.min_add_of_le_add
+      (fun k => (hc.trans (add_le_add_right (hd.tri b a k) c)).trans_eq (by ac_rfl))
+      (fun i k => (add_le_add_left (hd.tri i a k) c).trans_eq (add_assoc _ _ _))
+      fun k j => hd.tri b j k
   have hle := le_tightenArc_iff.mpr
     ⟨fun i j => (min_le_left _ (d i a + c + d b j)).trans (hd.le i j),
       (min_le_right (d a b) _).trans_eq (by rw [hd.self, hd.self, zero_add, add_zero])⟩

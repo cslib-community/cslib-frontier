@@ -322,6 +322,47 @@ example {α : ℝ} (hα : α < 1) :
     card_univ, Fintype.card_fin, zero_pow (Nat.succ_ne_zero _), Odd.neg_one_pow ⟨N, rfl⟩] at hb
   linarith
 
+-- Exercise 7.28(a): concrete check on both `b = false` and `b = true` (4 satisfied vs 3 satisfied).
+example : (e3LinConstraintToE3Sat ⟨false, [0, 1, 2]⟩).countP
+    (Constraint.eval e3SatSem fun i => decide (i = 0 ∨ i = 1)) = 4 := by decide
+example : (e3LinConstraintToE3Sat ⟨false, [0, 1, 2]⟩).countP
+    (Constraint.eval e3SatSem fun i => decide (i = 0)) = 3 := by decide
+example : (e3LinConstraintToE3Sat ⟨true, [0, 1, 2]⟩).countP
+    (Constraint.eval e3SatSem fun i => decide (i = 0)) = 4 := by decide
+example : (e3LinConstraintToE3Sat ⟨true, [0, 1, 2]⟩).countP
+    (Constraint.eval e3SatSem fun _ => false) = 3 := by decide
+-- Repeated-variable scope: `x₀ + x₀ + x₁ = 0` holds iff `x₁ = 0`.
+example : (e3LinConstraintToE3Sat ⟨false, [0, 0, 1]⟩).countP
+    (Constraint.eval e3SatSem fun _ => true) = 3 := by decide
+example : (e3LinConstraintToE3Sat ⟨false, [0, 0, 1]⟩).countP
+    (Constraint.eval e3SatSem fun i => decide (i = 0)) = 4 := by decide
+
+-- Exercise 7.28(c): empty-instance, `hastadTest 1 16` (`(7/8, 15/16)`), and `hastadTest 1 4`
+-- where `3/4 + α/4 = 7/8 > β = 3/4` so only the sharp `(7/8, 15/16)` transfer applies.
+example : (e3LinToE3Sat ([] : CSP Bool ℕ)).expectedSatFraction e3SatSem (fun _ => 0) = 1 := by
+  rw [expectedSatFraction_e3LinToE3Sat (fun _ h => absurd h (List.not_mem_nil)),
+    expectedSatFraction_nil]
+  norm_num
+
+example : IsDictatorVsNoNotables e3SatArity e3SatSem (7 / 8) (15 / 16)
+    (fun n => e3LinToE3Sat (hastadTest 1 16 n)) := by
+  have hlin : IsDictatorVsNoNotables e3LinArity paritySem (1 / 2) (15 / 16) (hastadTest 1 16) := by
+    convert isDictatorVsNoNotables_hastadTest (a := 1) (q := 16) one_pos (by decide) using 1
+    norm_num
+  convert isDictatorVsNoNotables_e3LinToE3Sat_of_lt hlin (by norm_num) using 1
+  norm_num
+
+example : IsDictatorVsNoNotables e3SatArity e3SatSem (7 / 8) (15 / 16)
+    (fun n => e3LinToE3Sat (hastadTest 1 4 n)) := by
+  have hlin : IsDictatorVsNoNotables e3LinArity paritySem (1 / 2) (3 / 4) (hastadTest 1 4) := by
+    convert isDictatorVsNoNotables_hastadTest (a := 1) (q := 4) one_pos (by decide) using 1
+    norm_num
+  convert isDictatorVsNoNotables_e3LinToE3Sat hlin using 1 <;> norm_num
+
+example : ¬ IsDictatorVsNoNotables e3SatArity e3SatSem (7 / 8) (3 / 4)
+    (fun n => e3LinToE3Sat (hastadTest 1 4 n)) :=
+  fun h => by linarith [h.lt]
+
 end E3SatTestBoundary
 
 section PTFBoundaries
