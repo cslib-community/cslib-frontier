@@ -49,11 +49,13 @@ so its tails obey the large-deviations bounds of Lemma 4.13.
   linear codes, [Roth2006], Theorem 4.17.
 * `Cslib.Code.card_filter_linearCodes_qaryNoise_lt`: most linear codes are good, [Roth2006],
   Corollary 4.18.
+* `Cslib.Code.sum_misled_div_le_of_multiplicity_le`: the same averaged over any ensemble of linear
+  codes in which no nonzero word lies in too many codes, [Roth2006], Problem 12.12.
 
 ## References
 
 * [R. M. Roth, *Introduction to Coding Theory*][Roth2006], Lemma 4.13 (p. 112);
-  pp. 117–118 and 378–380
+  pp. 117–118 and 378–380; Problem 12.12 (pp. 390–391)
 -/
 
 public section
@@ -388,6 +390,19 @@ section Average
 
 variable [Field F]
 
+omit [Fintype F] in
+/-- [Roth2006], Problem 12.12(1), p. 390: if a nearest-codeword decoder misdecodes the message `m`
+on the error word `e`, then some nonzero codeword is at least as close to `e` as zero is. -/
+theorem exists_hammingNorm_sub_le_of_decode_ne (C : Submodule F (Fin n → F))
+    {M : Type*} {E : M → Fin n → F} (hE : Function.Injective E) (hC : ∀ m, E m ∈ C)
+    {D : (Fin n → F) → M} (hD : BitString.IsNearestDecoder E D) {m : M} {e : Fin n → F}
+    (he : D (E m + e) ≠ m) : ∃ u ∈ C, u ≠ 0 ∧ hammingNorm (e - u) ≤ hammingNorm e := by
+  refine ⟨E (D (E m + e)) - E m, C.sub_mem (hC _) (hC m), sub_ne_zero.2 (hE.ne he), ?_⟩
+  have h := hD (E m + e) m
+  rw [hammingDist_eq_hammingNorm, hammingDist_eq_hammingNorm, neg_add_cancel_left] at h
+  convert h using 2
+  abel
+
 /-- On the q-ary symmetric channel, with an injective encoder into a linear code `C` and any
 nearest-codeword decoder, a message is misdecoded only on noise `e` that some nonzero codeword
 `u` brings at least as close to zero: `wt (e - u) ≤ wt e`. The probability of that event bounds
@@ -400,12 +415,34 @@ theorem memorylessError_qarySymmetric_le (hp : p ∈ Set.Icc 0 1) (C : Submodule
       ((PMF.pi fun _ : Fin n => qaryNoise (F := F) hp).toOuterMeasure
         {e | ∃ u ∈ C, u ≠ 0 ∧ hammingNorm (e - u) ≤ hammingNorm e}).toReal := by
   rw [memorylessError_qarySymmetric]
-  refine Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ fun e (he : D (E m + e) ≠ m) => ?_
-  refine ⟨E (D (E m + e)) - E m, C.sub_mem (hC _) (hC m), sub_ne_zero.2 (hE.ne he), ?_⟩
-  have h := hD (E m + e) m
-  rw [hammingDist_eq_hammingNorm, hammingDist_eq_hammingNorm, neg_add_cancel_left] at h
-  convert h using 2
-  abel
+  refine Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ fun e (he : D (E m + e) ≠ m) =>
+    exists_hammingNorm_sub_le_of_decode_ne C hE hC hD he
+
+omit [Fintype F] in
+/-- Split the misleading noise of one code at weight `t`. -/
+private theorem misled_le_tail_add [Finite F] (μ : PMF (Fin n → F)) (t : ℕ)
+    (C : Submodule F (Fin n → F)) :
+    (μ.toOuterMeasure {e | ∃ u ∈ C, u ≠ 0 ∧ hammingNorm (e - u) ≤ hammingNorm e}).toReal ≤
+      (μ.toOuterMeasure {e | ¬hammingNorm e ≤ t}).toReal +
+        (μ.toOuterMeasure {e | hammingNorm e ≤ t ∧
+          ∃ u ∈ C, u ≠ 0 ∧ hammingNorm (e - u) ≤ hammingNorm e}).toReal := by
+  classical
+  have := Fintype.ofFinite F
+  simp only [PMF.toOuterMeasure_apply_toReal, ← sum_add_distrib, Set.mem_ofPred_eq]
+  refine sum_le_sum fun e _ => ?_
+  have := ENNReal.toReal_nonneg (a := μ e)
+  split_ifs <;> first | linarith | (exfalso; simp_all)
+
+omit [Field F] in
+/-- A constant on the ball of radius `t` plus the noise mass outside it. -/
+private theorem sum_ite_hammingNorm_le_eq [Zero F] (μ : PMF (Fin n → F)) (t : ℕ) (x : ℝ) :
+    ∑ e : Fin n → F, (if hammingNorm e ≤ t then x else (μ e).toReal) =
+      #{z : Fin n → F | hammingNorm z ≤ t} * x +
+        (μ.toOuterMeasure {e | ¬hammingNorm e ≤ t}).toReal := by
+  classical
+  rw [sum_ite, sum_const, nsmul_eq_mul, PMF.toOuterMeasure_apply_toReal, sum_filter]
+  congr 1
+  exact sum_congr rfl fun a _ => by by_cases h : hammingNorm a ≤ t <;> simp [h]
 
 /-- Theorem 4.17 for positive crossover and rate. -/
 private theorem sum_linearCodes_qaryNoise_div_lt_of_pos (hp : p ∈ Set.Icc 0 1) (hp0 : 0 < p)
@@ -434,19 +471,8 @@ private theorem sum_linearCodes_qaryNoise_div_lt_of_pos (hp : p ∈ Set.Icc 0 1)
   have hqk : (1 : ℝ) ≤ (q : ℝ) ^ k := one_le_pow₀ (by exact_mod_cast Fintype.card_pos)
   have hK : 0 ≤ K := by positivity
   have hs1 : s ≤ 1 := Cslib.Probability.PMF.toOuterMeasure_toReal_le_one _ _
-  -- Split each code's event at radius `t`.
-  have hsplit (C : Submodule F (Fin n → F)) :
-      (μ.toOuterMeasure {e | ∃ u ∈ C, u ≠ 0 ∧ hammingNorm (e - u) ≤ hammingNorm e}).toReal ≤
-        tail + (μ.toOuterMeasure {e | hammingNorm e ≤ t ∧
-          ∃ u ∈ C, u ≠ 0 ∧ hammingNorm (e - u) ≤ hammingNorm e}).toReal := by
-    simp only [tail, PMF.toOuterMeasure_apply_toReal, ← sum_add_distrib, Set.mem_ofPred_eq]
-    refine sum_le_sum fun e _ => ?_
-    have := ENNReal.toReal_nonneg (a := μ e)
-    split_ifs <;> first | linarith | (exfalso; simp_all)
-  have hsum_eq : ∑ e : Fin n → F, (if hammingNorm e ≤ t then (q : ℝ) ^ k / (q : ℝ) ^ n else
-      (μ e).toReal) = V * ((q : ℝ) ^ k / (q : ℝ) ^ n) + tail := by
-    rw [sum_ite, sum_const, nsmul_eq_mul]
-    simp [tail, PMF.toOuterMeasure_apply_toReal, sum_filter, V]
+  have hsplit (C : Submodule F (Fin n → F)) := misled_le_tail_add μ t C
+  have hsum_eq := sum_ite_hammingNorm_le_eq μ t ((q : ℝ) ^ k / (q : ℝ) ^ n)
   calc _ ≤ (∑ C ∈ linearCodes F n k, (tail + (μ.toOuterMeasure {e | hammingNorm e ≤ t ∧
           ∃ u ∈ C, u ≠ 0 ∧ hammingNorm (e - u) ≤ hammingNorm e}).toReal)) / N :=
         div_le_div_of_nonneg_right (sum_le_sum fun C _ => hsplit C) hNR.le
@@ -555,6 +581,100 @@ theorem card_filter_linearCodes_qaryNoise_lt (hp : p ∈ Set.Icc 0 1)
   have h := hbad.trans_lt havg
   rw [mul_div_assoc', div_lt_iff₀ hρ] at h
   nlinarith
+
+section Ensemble
+
+variable {σ : Type*} {S : Finset σ} {C : σ → Submodule F (Fin n → F)} {L : ℕ}
+
+open Classical in
+/-- [Roth2006], Problem 12.12(1), p. 390, for any ensemble in which a nonzero word lies in at most
+`L` codes: a noise word of weight at most `t` misleads a nearest-codeword decoder for at most
+`L * V` of the codes, where `V` is the volume of the Hamming ball of radius `t`. -/
+theorem card_filter_misled_le (hL : ∀ w : Fin n → F, w ≠ 0 → #{s ∈ S | w ∈ C s} ≤ L) {t : ℕ}
+    {e : Fin n → F} (he : hammingNorm e ≤ t) :
+    #{s ∈ S | ∃ u ∈ C s, u ≠ 0 ∧ hammingNorm (e - u) ≤ hammingNorm e} ≤
+      L * #{w : Fin n → F | hammingNorm w ≤ t} := by
+  let ball : Finset (Fin n → F) := {w | hammingNorm w ≤ t}
+  rw [mul_comm]
+  refine le_trans (card_le_card fun s hs => ?_) ((card_biUnion_le_card_mul (ball.erase e)
+    (fun v => {s ∈ S | e - v ∈ C s}) L fun v hv =>
+      hL _ (sub_ne_zero.mpr (ne_of_mem_erase hv).symm)).trans
+        (Nat.mul_le_mul_right L (card_le_card (erase_subset e ball))))
+  obtain ⟨hsS, u, hu, hu0, hwt⟩ := mem_filter.mp hs
+  refine mem_biUnion.mpr ⟨e - u, mem_erase.mpr ⟨fun h => hu0 (by simpa using h),
+    mem_filter.mpr ⟨mem_univ _, hwt.trans he⟩⟩, mem_filter.mpr ⟨hsS, ?_⟩⟩
+  rwa [sub_sub_cancel]
+
+/-- [Roth2006], Problem 12.12(2), p. 390, for any ensemble in which a nonzero word lies in at most
+`L` codes and for noise with any distribution `μ`. The probabilities are joint with the event that
+the noise has weight at most `t`; dividing by the probability of that event gives the conditional
+form. -/
+theorem sum_misled_hammingNorm_le (hL : ∀ w : Fin n → F, w ≠ 0 →
+      #(open Classical in {s ∈ S | w ∈ C s}) ≤ L) (μ : PMF (Fin n → F)) (t : ℕ) :
+    ∑ s ∈ S, (μ.toOuterMeasure {e | hammingNorm e ≤ t ∧
+        ∃ u ∈ C s, u ≠ 0 ∧ hammingNorm (e - u) ≤ hammingNorm e}).toReal ≤
+      L * #{w : Fin n → F | hammingNorm w ≤ t} *
+        (μ.toOuterMeasure {e | hammingNorm e ≤ t}).toReal := by
+  classical
+  simp only [PMF.toOuterMeasure_apply_toReal, Set.mem_ofPred_eq]
+  rw [sum_comm, mul_sum]
+  refine sum_le_sum fun e _ => ?_
+  by_cases he : hammingNorm e ≤ t
+  · simp only [he, true_and, ite_true]
+    rw [← sum_filter, sum_const, nsmul_eq_mul]
+    refine mul_le_mul_of_nonneg_right ?_ ENNReal.toReal_nonneg
+    exact_mod_cast card_filter_misled_le hL he
+  · simp [he]
+
+/-- **The coding theorem for the q-ary symmetric channel, averaged over an ensemble of linear
+codes.** Suppose that a nonzero word lies in at most `L` codes of the ensemble and that
+`L * q ^ n ≤ A * q ^ k * |S|` with `1 ≤ A`. Below capacity the probability of noise that can
+mislead a nearest-codeword decoder (`memorylessError_qarySymmetric_le`), averaged over the ensemble,
+is at most `A * q ^ (-n E_q(p, r))`. This is the general form of [Roth2006], Problem 12.12(3),
+pp. 390–391: for the ensembles there `A` grows at most linearly with the length. -/
+theorem sum_misled_div_le_of_multiplicity_le (hL : ∀ w : Fin n → F, w ≠ 0 →
+      #(open Classical in {s ∈ S | w ∈ C s}) ≤ L) {A : ℝ} (hA : 1 ≤ A)
+    (hLA : (L : ℝ) * (Fintype.card F : ℝ) ^ n ≤ A * (Fintype.card F : ℝ) ^ k * #S)
+    (hp : p ∈ Set.Icc 0 1) (hp0 : 0 < p) (hp' : p < 1 - 1 / (Fintype.card F : ℝ)) (hr0 : 0 ≤ r)
+    (hr : r < 1 - qaryEntropy (Fintype.card F) p / log (Fintype.card F))
+    (hk : (k : ℝ) ≤ r * n) :
+    (∑ s ∈ S, ((PMF.pi fun _ : Fin n => qaryNoise (F := F) hp).toOuterMeasure
+        {e | ∃ u ∈ C s, u ≠ 0 ∧ hammingNorm (e - u) ≤ hammingNorm e}).toReal) / #S ≤
+      A * (Fintype.card F : ℝ) ^ (-(n : ℝ) * qaryInnerExponent (Fintype.card F) p r) := by
+  set q := Fintype.card F
+  set μ := PMF.pi fun _ : Fin n => qaryNoise (F := F) hp
+  have hq0 : (0 : ℝ) < q := by exact_mod_cast Fintype.card_pos
+  have hA0 := zero_le_one.trans hA
+  rcases S.eq_empty_or_nonempty with rfl | hS
+  · rw [sum_empty, zero_div]
+    positivity
+  have hN : (0 : ℝ) < #S := by exact_mod_cast hS.card_pos
+  obtain ⟨-, t, hb⟩ := sum_ite_le_rpow F hp hp0 hp' hr0 hr hk
+  rw [sum_ite_hammingNorm_le_eq] at hb
+  refine le_trans ?_ (mul_le_mul_of_nonneg_left hb hA0)
+  set V := #{z : Fin n → F | hammingNorm z ≤ t}
+  set tail := (μ.toOuterMeasure {e | ¬hammingNorm e ≤ t}).toReal
+  have htail : 0 ≤ tail := ENNReal.toReal_nonneg
+  have hball : (μ.toOuterMeasure {e | hammingNorm e ≤ t}).toReal ≤ 1 :=
+    Cslib.Probability.PMF.toOuterMeasure_toReal_le_one _ _
+  rw [div_le_iff₀ hN]
+  calc _ ≤ ∑ s ∈ S, (tail + (μ.toOuterMeasure {e | hammingNorm e ≤ t ∧
+          ∃ u ∈ C s, u ≠ 0 ∧ hammingNorm (e - u) ≤ hammingNorm e}).toReal) :=
+        sum_le_sum fun s _ => misled_le_tail_add μ t (C s)
+    _ ≤ #S * tail + L * V := by
+        rw [sum_add_distrib, sum_const, nsmul_eq_mul]
+        gcongr
+        exact (sum_misled_hammingNorm_le hL μ t).trans
+          (mul_le_of_le_one_right (by positivity) hball)
+    _ ≤ A * (V * ((q : ℝ) ^ k / (q : ℝ) ^ n) + tail) * #S := by
+        have h1 : (L : ℝ) ≤ A * ((q : ℝ) ^ k / (q : ℝ) ^ n) * #S := by
+          rw [mul_div_assoc', div_mul_eq_mul_div, le_div_iff₀ (by positivity)]
+          exact hLA
+        have h2 := mul_le_mul_of_nonneg_right h1 (Nat.cast_nonneg (α := ℝ) V)
+        have h3 := mul_le_mul_of_nonneg_right hA (mul_nonneg hN.le htail)
+        linarith
+
+end Ensemble
 
 end Average
 

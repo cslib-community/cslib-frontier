@@ -315,7 +315,8 @@ public theorem cylinderAcc_blindMacLoop_le {M R State : Type}
               field_simp [hR_pos.ne']
     · exact cylinderAcc_verify_le log z m t
 
-private theorem presample_budget_bounds {SK num : ℝ} (hSK : 0 < SK) (hnum : 0 ≤ num) :
+/-- Balanced presampling budget bounds for `P = max 1 (ceil (sqrt (num * SK)))`. -/
+public theorem presample_budget_bounds {SK num : ℝ} (hSK : 0 < SK) (hnum : 0 ≤ num) :
     let P : ℕ := max 1 (Nat.ceil (Real.sqrt (num * SK)))
     1 ≤ P ∧ Real.sqrt (num * SK) ≤ (P : ℝ) ∧ (P : ℝ) / SK ≤ Real.sqrt (num / SK) + 1 / SK := by
   intro P

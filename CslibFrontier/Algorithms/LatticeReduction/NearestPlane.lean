@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.LatticeReduction.Reduced
+public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 /-!
 # Babai's nearest-plane bound
@@ -39,8 +40,11 @@ coordinate. If `k` is the
 largest index where the coefficients of `y` and `v` differ, then `T_j(x - y) = T_j(x - v)` for
 `j > k`, `T_k(x - v) ≥ ‖b*ₖ‖² / 4`, and `T_j(x - y) ≤ ‖b*ⱼ‖² / 4 ≤ αᵏ⁻ʲ ‖b*ₖ‖² / 4` for `j ≤ k`.
 
-The statements hold in any real inner product space and do not assume that `b` is linearly
-independent.
+The CVP approximation bounds hold in any real inner product space without assuming that `b` is
+linearly independent. For a linearly independent `3/4`-reduced family `b : Fin d → E` (`d ≥ 1`)
+and target `x ∈ span ℝ (Set.range b)`, the sharp last-Gram–Schmidt distance bound
+`Cslib.Algorithms.LatticeReduction.isNearestPlane_norm_sq_lt_two_pow_mul_last` gives
+`4 ‖x - y‖² ≤ (2ᵈ - 1) ‖b*_{d-1}‖² < 2ᵈ ‖b*_{d-1}‖²` and `‖x - y‖ · 2^{1 - d/2} < ‖b*_{d-1}‖`.
 
 ## Main definitions
 
@@ -54,6 +58,9 @@ independent.
 * `Cslib.Algorithms.LatticeReduction.IsNearestPlane.norm_sq_le_two_pow_mul`,
   `Cslib.Algorithms.LatticeReduction.IsNearestPlane.norm_le_sqrt_two_pow_mul`: the case
   `δ = 3/4`, `‖x - y‖ ≤ 2^{n/2} ‖x - v‖` for `n` vectors.
+* `Cslib.Algorithms.LatticeReduction.isNearestPlane_norm_sq_lt_two_pow_mul_last`: sharp
+  last-Gram–Schmidt distance bound for a linearly independent `3/4`-reduced family and target in
+  its real span.
 
 ## References
 
@@ -214,5 +221,52 @@ theorem IsNearestPlane.norm_le_sqrt_two_pow_mul {b : Fin n → E} (hb : IsReduce
     (mul_nonneg (pow_nonneg (Real.sqrt_nonneg _) _) (norm_nonneg _)) ?_
   rw [mul_pow, ← pow_mul, mul_comm n 2, pow_mul, Real.sq_sqrt (by norm_num)]
   exact hy.norm_sq_le_two_pow_mul hb hv
+
+/-- Sharp `3/4`-LLL last-Gram–Schmidt distance bound: if `b : Fin d → E` is a linearly
+independent `3/4`-reduced family (`d ≥ 1`), `x ∈ Submodule.span ℝ (Set.range b)`, and
+`IsNearestPlane b x y`, then
+`4 * ‖x - y‖² ≤ (2^d - 1) * ‖b*_{d-1}‖² < 2^d * ‖b*_{d-1}‖²` and
+`‖x - y‖ * 2^{1 - d/2} < ‖b*_{d-1}‖`. -/
+theorem isNearestPlane_norm_sq_lt_two_pow_mul_last {d : ℕ} (hd : 0 < d) {b : Fin d → E}
+    (hli : LinearIndependent ℝ b) (hb : IsReduced (3 / 4) b) {x y : E}
+    (hx : x ∈ Submodule.span ℝ (Set.range b)) (hy : IsNearestPlane b x y) :
+    4 * ‖x - y‖ ^ 2 ≤ ((2 ^ d - 1 : ℕ) : ℝ) * ‖gramSchmidt ℝ b ⟨d - 1, by omega⟩‖ ^ 2 ∧
+      4 * ‖x - y‖ ^ 2 < (2 : ℝ) ^ d * ‖gramSchmidt ℝ b ⟨d - 1, by omega⟩‖ ^ 2 ∧
+      ‖x - y‖ * (2 : ℝ) ^ (1 - (d : ℝ) / 2) < ‖gramSchmidt ℝ b ⟨d - 1, by omega⟩‖ := by
+  have hgeom : ∑ j : Fin d, (2 : ℝ) ^ (d - 1 - j.val) = ((2 ^ d - 1 : ℕ) : ℝ) := by
+    rw [Fin.sum_univ_eq_sum_range (fun j => (2 : ℝ) ^ (d - 1 - j)) d,
+      Finset.sum_range_reflect (fun i => (2 : ℝ) ^ i) d, geom_sum_eq (by norm_num),
+      Nat.cast_sub Nat.one_le_two_pow, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_one]
+    ring
+  have hle : 4 * ‖x - y‖ ^ 2 ≤
+      ((2 ^ d - 1 : ℕ) : ℝ) * ‖gramSchmidt ℝ b ⟨d - 1, by omega⟩‖ ^ 2 := by
+    nth_rw 1 [← gramSchmidtProj_eq_self_of_mem_span (f := b) (w := x - y)
+      (Submodule.sub_mem _ hx (Submodule.span_le_restrictScalars ℤ ℝ _ hy.mem_span))]
+    rw [norm_sq_gramSchmidtProj, Finset.mul_sum, ← hgeom, Finset.sum_mul]
+    refine Finset.sum_le_sum fun j _ => ?_
+    have hterm : inner ℝ (gramSchmidt ℝ b j) (x - y) ^ 2 / ‖gramSchmidt ℝ b j‖ ^ 2 ≤
+        ‖gramSchmidt ℝ b j‖ ^ 2 / 4 :=
+      (div_le_iff₀ (pow_pos (norm_pos_iff.2 (gramSchmidt_ne_zero j hli)) 2)).2
+        (sq_abs (inner ℝ (gramSchmidt ℝ b j) (x - y)) ▸ by
+          nlinarith [hy.abs_inner_le j, abs_nonneg (inner ℝ (gramSchmidt ℝ b j) (x - y))])
+    have h1 := hb.norm_sq_gramSchmidt_chain (by norm_num) j (d - 1 - j.val) (by omega)
+    rw [show (⟨j.val + (d - 1 - j.val), by omega⟩ : Fin d) = ⟨d - 1, by omega⟩ from
+      Fin.ext (Nat.add_sub_of_le (Nat.le_sub_one_of_lt j.isLt)),
+      show (4 : ℝ) / (4 * (3 / 4) - 1) = 2 by norm_num] at h1
+    linarith
+  have hlt : 4 * ‖x - y‖ ^ 2 < (2 : ℝ) ^ d * ‖gramSchmidt ℝ b ⟨d - 1, by omega⟩‖ ^ 2 :=
+    hle.trans_lt (mul_lt_mul_of_pos_right (by
+      rw [Nat.cast_sub Nat.one_le_two_pow, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_one]
+      linarith) (pow_pos (norm_pos_iff.2 (gramSchmidt_ne_zero _ hli)) 2))
+  refine ⟨hle, hlt, ?_⟩
+  have hpow : ((2 : ℝ) ^ (1 - (d : ℝ) / 2)) ^ 2 = 4 / (2 : ℝ) ^ d := by
+    rw [← Real.rpow_two, ← Real.rpow_mul zero_le_two, show (1 - (d : ℝ) / 2) * 2 = 2 - d by ring,
+      Real.rpow_sub zero_lt_two, Real.rpow_natCast]
+    norm_num
+  nlinarith [norm_nonneg (gramSchmidt ℝ b ⟨d - 1, by omega⟩),
+    mul_nonneg (norm_nonneg (x - y)) (Real.rpow_nonneg zero_le_two (1 - (d : ℝ) / 2)),
+    show (‖x - y‖ * (2 : ℝ) ^ (1 - (d : ℝ) / 2)) ^ 2 < ‖gramSchmidt ℝ b ⟨d - 1, by omega⟩‖ ^ 2 by
+      rw [mul_pow, hpow, mul_div_assoc', div_lt_iff₀ (by positivity)]
+      linarith]
 
 end Cslib.Algorithms.LatticeReduction
