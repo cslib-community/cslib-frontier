@@ -146,14 +146,6 @@ theorem vertexGain_flatMap_eq_of_zero {α : Type*} {parts : List α}
       exact ih hbs ((List.mem_cons.mp ha).resolve_left (Ne.symm he))
         (fun c hc => hz c (List.mem_cons_of_mem _ hc))
 
-/-- Reordering edge occurrences, without dropping multiplicities, leaves
-the flip gain unchanged. -/
-theorem vertexGain_perm {E F : List WeightedEdge} (h : E.Perm F) (side : ℕ → Bool) (v : ℕ) :
-    vertexGain E side v = vertexGain F side v := by
-  unfold vertexGain
-  rw [cutWeight_flip_sub_eq_edgeVotes, cutWeight_flip_sub_eq_edgeVotes]
-  exact (h.map _).sum_eq
-
 /-- Multiply the weight of every edge occurrence by `k`. -/
 @[expose] def scaleWeights (k : ℕ) (E : List WeightedEdge) : List WeightedEdge :=
   E.map fun e => { e with weight := k * e.weight }

@@ -13,11 +13,12 @@ public import CslibFrontier.Computability.Complexity.Problems.MaxCut.Gain
 /-!
 # Flip inequalities for the conditional copy gadget
 
-The thirteen type-7 core edges in Figure 7 of Elsässer and Tscheuschner
-(arXiv:1004.5329v3, p. 10) copy a bit when the control is false and both sources
-agree. When the control is true, each source has zero gain from these edges.
-Other edges in the figure are not part of the core: in particular, the type-6
-edge supplies the opposite color at `d̂`, which is a hypothesis here.
+Thirteen edges from Figure 7 of Elsässer and Tscheuschner (arXiv:1004.5329v3,
+p. 10) copy a bit when the control is false and both sources agree. When the
+control is true, each source has zero gain from these edges. The core omits
+the edge from the control to the false reference, which has no effect on the
+five internal gains. It also does not enforce the opposite color at `d̂`:
+the paper uses a separate type-6 edge for this, and here it is a hypothesis.
 -/
 
 public section
@@ -81,7 +82,8 @@ inductive CopyVertex
   | leftSwitch | rightSwitch | junction | relay | driver
   deriving DecidableEq
 
-/-- The thirteen type-7 core edges of Figure 7, excluding its other edges. -/
+/-- The thirteen edges of the copy core, excluding the control–false-reference edge
+and the gray edges of Figure 7. -/
 def copyEdges (label : CopyVertex → ℕ) (p : ℕ) : List WeightedEdge :=
   let e (u v : CopyVertex) (w : ℕ) : WeightedEdge := ⟨label u, label v, w⟩
   [e .leftSwitch .control p, e .leftSwitch .zero p, e .leftSwitch .leftSource 2,
@@ -181,36 +183,6 @@ theorem copyEdges_spec (label : CopyVertex ↪ ℕ) (p : ℕ) (side : ℕ → Bo
   refine ⟨hpath, by simpa only [copyEdges_gain] using hinactive, fun hc hw => ?_⟩
   have hr := hactive hc hw
   exact ⟨hr, by simpa only [hr] using htarget⟩
-
-/-- Stable internal vertices of the enlarged graph satisfy the core conditions
-when external edges cannot offset one unit of scaled gain. -/
-theorem copyEdges_spec_of_scaled_append (label : CopyVertex ↪ ℕ) (p k : ℕ)
-    (F : List WeightedEdge) (side : ℕ → Bool) (hp : 4 ≤ p)
-    (hzero : side (label .zero) = false) (hone : side (label .one) = true)
-    (hcontrol : side (label .opposedControl) = !(side (label .control)))
-    (hstable : ∀ v ∈ ([.leftSwitch, .rightSwitch, .junction, .relay, .driver] : List CopyVertex),
-      -(k : ℤ) < vertexGain F side (label v) ∧
-        vertexGain (scaleWeights k (copyEdges label p) ++ F) side (label v) ≤ 0) :
-    let gain (v : CopyVertex) := vertexGain (scaleWeights k (copyEdges label p)) side (label v)
-    let c (v : CopyVertex) := side (label v)
-    c .junction = c .driver ∧
-    (c .control = true → gain .leftSource = 0 ∧ gain .rightSource = 0) ∧
-    (c .control = false → c .leftSource = c .rightSource → c .relay = c .leftSource ∧
-      gain .target = if c .target = c .leftSource then -(k : ℤ) else k) := by
-  have h := copyEdges_spec label p side hp hzero hone hcontrol fun v hv =>
-    vertexGain_nonpos_of_scaled_append (hstable v hv).1 (hstable v hv).2
-  dsimp only at h
-  obtain ⟨hpath, hinactive, hactive⟩ := h
-  simp only [vertexGain_scaleWeights]
-  refine ⟨hpath, ?_, ?_⟩
-  · intro hd
-    obtain ⟨hl, hr⟩ := hinactive hd
-    simp [hl, hr]
-  · intro hd hw
-    obtain ⟨hr, ht⟩ := hactive hd hw
-    refine ⟨hr, ?_⟩
-    rw [ht]
-    split <;> simp_all
 
 private def exampleLabel : CopyVertex ↪ ℕ where
   toFun
