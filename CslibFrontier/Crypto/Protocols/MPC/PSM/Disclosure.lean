@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.Disclosure
 public import CslibFrontier.Crypto.Protocols.MPC.PSM.Concrete
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.EventCalculus
 import Mathlib.Algebra.Field.ZMod -- shake: keep (field instance for the ZMod 5 example)
 import Mathlib.Tactic.Ring

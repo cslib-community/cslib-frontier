@@ -51,7 +51,7 @@ namespace Cslib.Crypto
 open Cslib.Probability
 open scoped NNReal ENNReal
 
-universe u v w z
+universe u u' v w z u''
 
 /-- A statistical experiment with client input `X`, effective coins `R`, reply `V` and
 public history `H`. The client may itself be a contingent plan. The simulator receives
@@ -72,7 +72,7 @@ structure Disclosure (X R V : Type u) (H : Type v) where
 
 namespace Disclosure
 
-variable {X R V Y T W : Type u} {H : Type v} {J : Type w}
+variable {X R V : Type u} {Y T W : Type u'} {H : Type v} {J : Type w}
 
 /-- The simulator knows only the declared leakage and can randomize its answer arbitrarily. -/
 @[expose] def round (leak : X → H) (send : X → R → V) : Disclosure X R V H where
@@ -128,7 +128,7 @@ theorem Private.seq (hp : P.Private μ ε) (hq : Q.Private ρ δ) :
 right chooses a whole two-stage plan after the first reply. On the left this is exactly
 a choice of the second input and a function of both replies. The same currying works
 for the simulator, with public histories in place of client inputs. -/
-theorem seq_assoc {Z U A : Type u} {K : Type z} {D : Disclosure Z U A K}
+theorem seq_assoc {Z U A : Type u''} {K : Type z} {D : Disclosure Z U A K}
     {π : PMF ((R × T) × U)} :
     ((P.seq Q).seq D).Private π ε ↔
       (P.seq (Q.seq D)).Private (π.map (Equiv.prodAssoc R T U)) ε := by
