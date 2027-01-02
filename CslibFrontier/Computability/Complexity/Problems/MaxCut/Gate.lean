@@ -22,7 +22,7 @@ public section
 
 namespace Cslib.Complexity.MaxCut
 
-local instance {p : Bool → Prop} [Decidable (p false)] [Decidable (p true)] :
+private local instance {p : Bool → Prop} [Decidable (p false)] [Decidable (p true)] :
     Decidable (∀ v, p v) :=
   decidable_of_iff (p false ∧ p true) Bool.forall_bool.symm
 
