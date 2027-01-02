@@ -30,7 +30,7 @@ sufficiently large `k`, with one threshold independent of the payload length and
 
 * Y. R. Pei, *NSUBEXP ⊄ nonuniform NC¹ in Lean*, `PeaBrane/nsubexp-nc1-lean`,
   revision `bf0c051b9846a73c44347ded245cbba829d8864d`,
-  `Blocks/Wire.lean` (`Delay.fix_suffix`) and `Blocks/Degree.lean` (`Delay.project_bound`).
+  `Delay.fix_suffix` and `Delay.project_bound`.
   Pei permits constant input sources for free. Here the overhead is included before projecting
   the size and depth bounds. No equivalence of gate bases is needed for this implication.
 -/
