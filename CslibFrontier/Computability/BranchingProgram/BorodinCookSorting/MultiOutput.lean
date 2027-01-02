@@ -64,6 +64,13 @@ namespace MultiOutputBranchingProgram
 
 variable {ι α Out Node : Type*}
 
+/-- Relabel the successor nodes of a step, leaving the query and output unchanged. -/
+@[expose]
+def Step.mapNode {Node₁ Node₂ : Type*} (g : Node₁ → Node₂) :
+    Step ι α Out Node₁ → Step ι α Out Node₂
+  | .sink out => .sink out
+  | .branch i em next => .branch i em (g ∘ next)
+
 /-- A topologically ordered sequence of `n` nodes of a multi-output branching program: every branch
 node moves only to strictly earlier nodes. -/
 inductive Nodes (ι α Out : Type*) : ℕ → Type _ where
@@ -115,12 +122,6 @@ def stepOf : {n : ℕ} → Nodes ι α Out n → Fin n → Step ι α Out (Fin n
 def ofFn : {n : ℕ} → ((k : ℕ) → k < n → Step ι α Out (Fin k)) → Nodes ι α Out n
   | 0, _ => .empty
   | n + 1, f => .node (ofFn fun k hk => f k (Nat.lt_succ_of_lt hk)) (f n (Nat.lt_succ_self n))
-
-/-- Lifting a step's successors by `Fin.castLE` (used to characterize `stepOf` on `ofFn`). -/
-private def Step.mapNode {Node₁ Node₂ : Type*} (g : Node₁ → Node₂) :
-    Step ι α Out Node₁ → Step ι α Out Node₂
-  | .sink out => .sink out
-  | .branch i em next => .branch i em (g ∘ next)
 
 @[simp]
 theorem eval_node_castSucc {n : ℕ} (P : Nodes ι α Out n) (step : Step ι α Out (Fin n))
@@ -240,6 +241,22 @@ def queriedCoords [DecidableEq ι] (x : ι → α) :
         | .branch i _ next => insert i (P.queriedCoords x (next (x i))))
       (P.queriedCoords x) v
 
+/-- The queried coordinates from a node can be read off from its action. -/
+theorem queriedCoords_eq_match_stepOf [DecidableEq ι] (x : ι → α) :
+    ∀ {n : ℕ} (P : Nodes ι α Out n) (v : Fin n),
+      P.queriedCoords x v = match P.stepOf v with
+        | .sink _ => ∅
+        | .branch i _ next => insert i (P.queriedCoords x (next (x i)))
+  | _, .empty, v => v.elim0
+  | _, .node P step, v => by
+    induction v using Fin.lastCases with
+    | last => cases step <;> simp only [queriedCoords, stepOf, Fin.lastCases_last,
+        Fin.lastCases_castSucc]
+    | cast u =>
+      simp only [queriedCoords, stepOf, Fin.lastCases_castSucc]
+      rw [P.queriedCoords_eq_match_stepOf x u]
+      cases P.stepOf u <;> simp only [Fin.lastCases_castSucc]
+
 /-- The number of queried coordinates starting from `v` is at most `P.evalTime x v`. -/
 theorem card_queriedCoords_le [DecidableEq ι] (x : ι → α) :
     ∀ {n : ℕ} (P : Nodes ι α Out n) (v : Fin n), (P.queriedCoords x v).card ≤ P.evalTime x v
@@ -350,6 +367,14 @@ def evalTime (P : MultiOutputBranchingProgram ι α Out) (x : ι → α) : ℕ :
 @[expose]
 def RunsInTime (P : MultiOutputBranchingProgram ι α Out) (T : ℕ) : Prop :=
   ∀ x, P.evalTime x ≤ T
+
+/-- All queries are silent, and there is exactly one sink emitting each output letter. -/
+@[expose]
+def HasLabelledSinks (P : MultiOutputBranchingProgram ι α Out) : Prop :=
+  (∀ a : Out, ∃! v, P.nodes.stepOf v = .sink [a]) ∧
+    ∀ v, match P.nodes.stepOf v with
+      | .sink out => ∃ a, out = [a]
+      | .branch _ em _ => ∀ a, em a = []
 
 /-- Every execution of a DAG branching program makes strictly fewer than `P.size` queries. -/
 theorem evalTime_lt_size (P : MultiOutputBranchingProgram ι α Out) (x : ι → α) :
@@ -545,48 +570,49 @@ private noncomputable def stepAt [Fintype Node] (G : Graph ι α Out Node)
       rw [Equiv.apply_symm_apply] at hlt
       exact hlt⟩
 
+private theorem stepOf_index [Fintype Node] (G : Graph ι α Out Node) (v : Node) :
+    (Nodes.ofFn G.stepAt).stepOf (G.index v) = (G.node v).mapNode G.index := by
+  have hk : G.node (G.index.symm ⟨(G.index v).val, (G.index v).isLt⟩) = G.node v := by
+    rw [Fin.eta, Equiv.symm_apply_apply]
+  rw [Nodes.stepOf_ofFn]
+  unfold stepAt
+  split <;> rename_i heq <;> rw [hk.symm.trans heq] <;> rfl
+
 private theorem eval_and_evalTime_stepAt [Fintype Node] (G : Graph ι α Out Node) (x : ι → α)
     (v : Node) :
     (Nodes.ofFn G.stepAt).eval x (G.index v) = G.evalNode x v ∧
     (Nodes.ofFn G.stepAt).evalTime x (G.index v) ≤ G.rank v := by
-  have hk : G.node (G.index.symm ⟨(G.index v).val, (G.index v).isLt⟩) = G.node v := by
-    rw [Fin.eta, Equiv.symm_apply_apply]
+  have hs := G.stepOf_index v
   cases hnv : G.node v with
   | sink out =>
-    have hst : G.stepAt (G.index v).val (G.index v).isLt = .sink out := by
-      unfold stepAt
-      split <;> rename_i heq <;> rw [hk, hnv] at heq <;> cases heq
-      rfl
-    exact ⟨(Nodes.eval_ofFn_sink x G.stepAt _ _ hst).trans (G.evalNode_sink x hnv).symm,
-      (Nodes.evalTime_ofFn_sink x G.stepAt _ _ hst).trans_le (Nat.zero_le _)⟩
+    rw [hnv] at hs
+    obtain ⟨he, ht⟩ := (Nodes.ofFn G.stepAt).eval_of_stepOf_sink x hs
+    exact ⟨he.trans (G.evalNode_sink x hnv).symm, ht.trans_le (Nat.zero_le _)⟩
   | branch i em next =>
-    have hst : G.stepAt (G.index v).val (G.index v).isLt =
-        .branch i em
-          (fun a => ⟨(G.index (next a)).val, G.index_lt_index (G.rank_lt v i em next a hnv)⟩) := by
-      unfold stepAt
-      split <;> rename_i heq <;> rw [hk, hnv] at heq <;> cases heq
-      rfl
+    rw [hnv] at hs
     have hlt : G.rank (next (x i)) < G.rank v := G.rank_lt v i em next (x i) hnv
+    obtain ⟨he, ht⟩ := (Nodes.ofFn G.stepAt).eval_of_stepOf_branch x
+      (show _ = Step.branch i em (G.index ∘ next) from hs)
     obtain ⟨heval, htime⟩ := G.eval_and_evalTime_stepAt x (next (x i))
-    refine ⟨?_, ?_⟩
-    · rw [G.evalNode_branch x hnv, ← heval]
-      exact Nodes.eval_ofFn_branch x G.stepAt _ _ hst
-    · rw [Nodes.evalTime_ofFn_branch x G.stepAt _ _ hst]
-      exact Nat.succ_le_of_lt (lt_of_le_of_lt htime hlt)
+    exact ⟨he.trans (by rw [Function.comp_apply, heval, G.evalNode_branch x hnv]),
+      ht.trans_le (Nat.succ_le_of_lt (htime.trans_lt hlt))⟩
 termination_by G.rank v
 
 /-- **Time-bounded compilation of a ranked graph**: any finite ranked graph compiles to a
 `MultiOutputBranchingProgram` of size `Fintype.card Node` computing `G.evalNode · G.start` in time
-at most `G.rank G.start`. -/
+at most `G.rank G.start`. The node bijection preserves the start and each node's action. -/
 theorem exists_program_runsInTime [Fintype Node]
     (G : Graph ι α Out Node) :
     ∃ P : MultiOutputBranchingProgram ι α Out,
       P.size = Fintype.card Node ∧
       (∀ x, P.eval x = G.evalNode x G.start) ∧
-      P.RunsInTime (G.rank G.start) :=
+      P.RunsInTime (G.rank G.start) ∧
+      ∃ e : Node ≃ Fin P.size, P.start = e G.start ∧
+        ∀ v, P.nodes.stepOf (e v) = (G.node v).mapNode e :=
   ⟨⟨Nodes.ofFn G.stepAt, G.index G.start⟩, rfl,
     fun x => (G.eval_and_evalTime_stepAt x G.start).1,
-    fun x => (G.eval_and_evalTime_stepAt x G.start).2⟩
+    fun x => (G.eval_and_evalTime_stepAt x G.start).2,
+    G.index, rfl, G.stepOf_index⟩
 
 end Graph
 

@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
-public import CslibFrontier.Computability.TreeEval.Reader.Correct
-public import CslibFrontier.Computability.TreeEval.Reader.Arith
+public import CslibFrontier.Computability.TreeEval.Encoding
 
 /-!
 # Tree Evaluation instances of all sizes
@@ -48,24 +47,16 @@ structure Instance where
   /-- The tree. -/
   tree : Ary.Tree 2 ell height
 
-open Reader in
 /-- The table of a gate determines the gate. -/
 theorem table_injective {ℓ : ℕ} {f g : Ary.Gate 2 ℓ}
     (h : table f = table g) : f = g := by
   funext v i
-  let k := cubeEquiv ℓ (Sum.elim (v 0) (v 1))
-  have hk : Sum.elim (lowBits ℓ k) (highBits ℓ k) = Sum.elim (v 0) (v 1) := by
-    rw [← cubeEquiv_symm_apply, Equiv.symm_apply_apply]
-  have ha : lowBits ℓ k = v 0 := funext fun j => congrFun hk (Sum.inl j)
-  have hb : highBits ℓ k = v 1 := funext fun j => congrFun hk (Sum.inr j)
-  have hv : ![v 0, v 1] = v := funext (Fin.forall_fin_two.mpr ⟨rfl, rfl⟩)
-  have hlt : (k : ℕ) * ℓ + i < tableLength ℓ := by
-    have h4 : (k : ℕ) < 4 ^ ℓ := by rw [four_pow_eq]; exact k.isLt
+  have hlt : (gateIndex v).val * ℓ + i < tableLength ℓ := by
     rw [tableLength]
-    nlinarith [i.isLt]
-  have := congrArg (fun l : List Bool => l[(k : ℕ) * ℓ + i]?) h
+    nlinarith [i.isLt, (gateIndex v).isLt]
+  have := congrArg (fun l : List Bool => l[(gateIndex v).val * ℓ + i]?) h
   simp only [table, List.getElem?_ofFn, hlt, dite_true, Option.some.injEq,
-    tableBit_mul_add, ha, hb, hv] at this
+    tableBit_gateIndex] at this
   exact this
 
 namespace Ary.Tree

@@ -157,11 +157,6 @@ private theorem runFrom_scan_loop {p : ℕ} [Fact p.Prime] {fr : Frame} {st : Li
       cases hb : tableBit f k <;> by_cases hi : k % ℓ = i <;>
         simp [hi, modifyAt, List.getD_eq_getElem?_getD, hlen, i.isLt, BitString.bitVal, add_comm]
 
-/-- The bit of a table at position `k * ℓ + i`. -/
-theorem tableBit_mul_add (f : Ary.Gate 2 ℓ) (k : ℕ) (i : Fin ℓ) :
-    tableBit f (k * ℓ + i) = f ![lowBits ℓ k, highBits ℓ k] i := by
-  simp only [tableBit, Nat.mul_add_div_fin, Nat.mul_add_mod_of_lt i.isLt, i.isLt, dite_true]
-
 /-- **The update of a round**: from phase `1`, the pass over the table of the gate subtracts `±`
 the multilinear extensions of its output bits at the masked registers, in `4^ℓ * ℓ + 2` steps,
 and calls the left child for subtraction. -/
