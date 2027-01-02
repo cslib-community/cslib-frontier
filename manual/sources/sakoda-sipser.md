@@ -1,5 +1,5 @@
-<a id="AnthropicCryptoNotes2026SakodaSipser"></a>
-## AnthropicCryptoNotes2026SakodaSipser
+<a id="anthropiccryptonotes2026sakodasipser"></a>
+## anthropiccryptonotes2026sakodasipser
 
 Anthropic crypto-notes, note 000166, *A Short Proof of the Sakoda–Sipser Conjecture*, written by Claude, at commit `a9d52cd52f439085d5bcb306a8c318cd258878e9` (PDF SHA-256 `1a3aad4dcf6a13615923f06f1cafae918b2c635faaa3b3b77a1de2cfc3a6964d`).
 Theorem 1.1 states that for `h ≥ 2` and `Σ_h ⊆ Σ ⊆ B_h` every two-way deterministic automaton recognizing `Live(Σ)` has at least `2^(⌊(h−2)/7⌋−1)` states.
@@ -9,8 +9,8 @@ The note's Lean was checked for `sorry`, `axiom` and `native_decide` before port
 Its idempotent power `x^ω` is replaced by existential positive idempotent powers, and its statements about `Fin s` states by a `Fintype` state type.
 The better exponent, the binary and fixed four-letter `Fin 4` formulations, the polynomial formulation `SakodaSipser` and Section 6 are not ported.
 
-<a id="OpenAI2026OneWayLiveness"></a>
-## OpenAI2026OneWayLiveness
+<a id="openai2026onewayliveness"></a>
+## openai2026onewayliveness
 
 OpenAI, *An exponential two-way deterministic state lower bound for one-way liveness*, preprint dated 25 September 2026, at revision `a2bbc6fd79ca59f967fa6599169d1e688ca75185` (PDF SHA-256 `612819217a2929102a0e55c00cc4fb606b733d1f90dda513d42bf47783e0a92e`).
 Theorem 1.1 (p. 2) states for `h ≥ 2` a nondeterministic automaton with `h + 3` states and no left moves for `OWL_h` and `4(s + 2)^2 ≥ 2^⌊(h−2)/31⌋` for every equivalent `s`-state deterministic two-way automaton, with `s + 1` under time-zero acceptance.
