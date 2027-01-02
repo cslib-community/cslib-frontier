@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.InteractiveTesting.OneSided
+import CslibFrontier.Foundations.Data.Finset.Expect
 
 /-!
 # A serial policy for one-sided tests
@@ -66,13 +67,6 @@ private theorem max_le_largerCharge_add {x y : ι → ℝ} (hx : ∀ i, 0 ≤ x 
   exact (max_le (le_add_of_nonneg_right hr) (le_add_of_nonneg_left hl)).trans
     ((sum_le_largerCharge x y s a).trans (add_le_add (le_max_left _ _) (le_max_right _ _)))
 
-private theorem expect_sq_le_expect_sq {α : Type*} [Fintype α] (f : α → ℝ) :
-    (𝔼 i, f i) ^ 2 ≤ 𝔼 i, f i ^ 2 := by
-  by_cases h : (Finset.univ : Finset α).Nonempty
-  · simpa only [mul_one, one_pow, Finset.expect_const h] using
-      Finset.expect_mul_sq_le_sq_mul_sq Finset.univ f (fun _ => (1 : ℝ))
-  · simp [Finset.not_nonempty_iff_eq_empty.mp h]
-
 /-- The square of a fixed serial policy's error sum bounds every unrestricted error
 sum from below, uniformly in the number of launches. -/
 theorem errorSum_largerCharge_sq_le [Fintype ι] {B : ℝ} (hB : 0 ≤ B)
@@ -80,7 +74,7 @@ theorem errorSum_largerCharge_sq_le [Fintype ι] {B : ℝ} (hB : 0 ≤ B)
     (π : (Fin n → ι) → Fin n → Bool) :
     errorSum B x y (largerCharge (n := n) x y) ^ 2 ≤ errorSum B x y π := by
   unfold errorSum
-  refine (expect_sq_le_expect_sq _).trans ?_
+  refine (Finset.sq_expect_le_expect_sq Finset.univ _).trans ?_
   apply Finset.expect_le_expect
   intro s _
   rw [pow_two, ← Real.exp_add, ← mul_add, Real.exp_le_exp]
