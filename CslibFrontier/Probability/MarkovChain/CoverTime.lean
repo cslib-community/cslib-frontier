@@ -11,9 +11,8 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.EffectiveResis
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.MarkovChain.RandomWalk
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
-import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Probability.MarkovChain.WeightedCommuteTime
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Tactic.Linarith
 
 /-!
 # Commute time and cover time of simple random walks on finite graphs
@@ -306,62 +305,7 @@ section CommuteTime
 
 variable {G : SimpleGraph V} [DecidableRel G.Adj]
 
-open Matrix Cslib.ForMathlib.SimpleGraph
-
-/-- **Harmonic potential equation** for the simple random walk hitting time `h_v(x) = E_x[τ_v]`:
-for every vertex `x` of a finite connected graph `G`,
-`deg(x) * h_v(x) - ∑_{y ~ x} h_v(y) = deg(x) - (if x = v then 2 * |E| else 0)`. -/
-private theorem laplacian_hittingTime_toReal (hG : G.Connected) (v x : V) :
-    (G.lapMatrix ℝ *ᵥ fun y => (hittingTime (randomWalk G) v y).toReal) x =
-      (G.degree x : ℝ) - if x = v then 2 * (#G.edgeFinset : ℝ) else 0 := by
-  rw [G.lapMatrix_mulVec_apply]
-  have hne_top (y : V) : hittingTime (randomWalk G) v y ≠ ⊤ := hittingTime_randomWalk_ne_top hG v y
-  by_cases hxv : x = v
-  · subst hxv
-    simp only [hittingTime_self, ENNReal.toReal_zero, mul_zero, zero_sub, ↓reduceIte]
-    rcases (G.degree x).eq_zero_or_pos with hd0 | hdpos
-    · have hemp : G.neighborFinset x = ∅ := by
-        rw [← Finset.card_eq_zero, card_neighborFinset_eq_degree, hd0]
-      have hedge0 : #G.edgeFinset = 0 := by
-        have hsum := G.sum_degrees_eq_twice_card_edges
-        have hall : ∀ y : V, G.degree y = 0 := fun y => by
-          by_contra hdy
-          have hpos : 0 < G.degree y := Nat.pos_of_ne_zero hdy
-          obtain ⟨z, hz⟩ := Finset.card_pos.mp
-            (show 0 < (G.neighborFinset y).card by rwa [G.card_neighborFinset_eq_degree])
-          have hyz : G.Adj y z := (mem_neighborFinset G y z).mp hz
-          obtain ⟨p⟩ := hG x y
-          cases p with
-          | nil => exact (Nat.ne_of_gt hyz.degree_pos_left) hd0
-          | @cons _ w _ hxw _ => exact (Nat.ne_of_gt hxw.degree_pos_left) hd0
-        have h0 : ∑ y : V, G.degree y = 0 := Finset.sum_eq_zero fun y _ => hall y
-        omega
-      simp [hemp, hd0, hedge0]
-    · have hdeg_eq := degree_add_sum_hittingTime_randomWalk hG hdpos
-      ennreal_to_real at hdeg_eq
-      linarith
-  · simp only [hxv, ↓reduceIte, sub_zero]
-    have hdpos : 0 < G.degree x := by
-      obtain ⟨p⟩ := hG x v
-      cases p with
-      | nil => exact absurd rfl hxv
-      | @cons _ y _ hxy _ => exact hxy.degree_pos_left
-    have hstep := hittingTime_eq_of_ne (P := randomWalk G) hxv
-    have hdeg_ne : (G.degree x : ℝ≥0∞) ≠ 0 := by exact_mod_cast hdpos.ne'
-    have hdeg_top : (G.degree x : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
-    have hmul : (G.degree x : ℝ≥0∞) * hittingTime (randomWalk G) v x =
-        (G.degree x : ℝ≥0∞) + ∑ y ∈ G.neighborFinset x, hittingTime (randomWalk G) v y := by
-      rw [hstep, mul_add, mul_one, mul_sum]
-      congr 1
-      rw [← sum_filter_add_sum_filter_not univ (G.Adj x),
-        sum_eq_zero (s := univ.filter fun y => ¬ G.Adj x y) fun y hy => by
-          simp [randomWalk_apply_of_not_adj hdpos (mem_filter.1 hy).2],
-        add_zero, ← neighborFinset_eq_filter]
-      refine sum_congr rfl fun y hy => ?_
-      rw [randomWalk_apply_of_adj ((mem_neighborFinset G x y).1 hy), ← mul_assoc,
-        ENNReal.mul_inv_cancel hdeg_ne hdeg_top, one_mul]
-    ennreal_to_real at hmul
-    linarith
+open Cslib.ForMathlib.SimpleGraph
 
 /-- The simple-graph commute-time identity [ChandraEtAl1996, Theorem 2.1, author PDF p. 6]:
 for any two vertices of a finite connected simple graph with unit resistors, the expected commute
@@ -369,41 +313,17 @@ time is twice the number of edges times the effective resistance. -/
 theorem commuteTime_randomWalk_eq_mul_effectiveResistance (hG : G.Connected) (u v : V) :
     commuteTime (randomWalk G) u v =
       2 * #G.edgeFinset * ENNReal.ofReal (effectiveResistance hG u v) := by
-  by_cases huv : u = v
-  · subst v
-    simp [commuteTime]
-  let : Nontrivial V := ⟨u, v, huv⟩
-  have hm : 0 < #G.edgeFinset :=
-    Finset.card_pos.mpr (G.edgeFinset_nonempty.mpr fun h =>
-      not_preconnected_bot (h ▸ hG.preconnected))
-  let M : ℝ := 2 * (#G.edgeFinset : ℝ)
-  have hM : M ≠ 0 := by dsimp only [M]; positivity
-  let H (w x : V) := (hittingTime (randomWalk G) w x).toReal
-  let φ : V → ℝ := M⁻¹ • (H v - H u)
-  have hφ : G.lapMatrix ℝ *ᵥ φ = Pi.single u 1 - Pi.single v 1 := by
-    change G.lapMatrix ℝ *ᵥ (M⁻¹ • (H v - H u)) = _
-    rw [mulVec_smul, mulVec_sub]
-    funext x
-    change M⁻¹ * ((G.lapMatrix ℝ *ᵥ H v) x - (G.lapMatrix ℝ *ᵥ H u) x) =
-      (Pi.single u 1 : V → ℝ) x - (Pi.single v 1 : V → ℝ) x
-    rw [laplacian_hittingTime_toReal hG, laplacian_hittingTime_toReal hG]
-    change M⁻¹ * (((G.degree x : ℝ) - if x = v then M else 0) -
-      ((G.degree x : ℝ) - if x = u then M else 0)) = _
-    have hcurrent (w : V) : M⁻¹ * (if x = w then M else 0) = (Pi.single w 1 : V → ℝ) x := by
-      by_cases h : x = w <;> simp [h, inv_mul_cancel₀ hM]
-    rw [sub_sub_sub_cancel_left, mul_sub, hcurrent, hcurrent]
-  have hR : (commuteTime (randomWalk G) u v).toReal = M * effectiveResistance hG u v := by
-    rw [effectiveResistance_eq_voltage hG hφ, commuteTime,
-      ENNReal.toReal_add (hittingTime_randomWalk_ne_top hG v u)
-        (hittingTime_randomWalk_ne_top hG u v)]
-    simp only [φ, H, Pi.smul_apply, Pi.sub_apply, smul_eq_mul, hittingTime_self,
-      ENNReal.toReal_zero, sub_zero, zero_sub, mul_sub, ← mul_assoc, mul_inv_cancel₀ hM,
-      one_mul, sub_neg_eq_add]
-  have hfin : commuteTime (randomWalk G) u v ≠ ⊤ :=
-    ENNReal.add_ne_top.mpr ⟨hittingTime_randomWalk_ne_top hG v u,
-      hittingTime_randomWalk_ne_top hG u v⟩
-  have hnonneg := effectiveResistance_nonneg hG u v
-  ennreal_to_real using hR
+  have htotal : (∑ x, ∑ y, G.adjMatrix ℝ x y) = 2 * (#G.edgeFinset : ℝ) := by
+    simp only [adjMatrix_apply, ← G.degree_eq_sum_if_adj (R := ℝ)]
+    exact_mod_cast G.sum_degrees_eq_twice_card_edges
+  have h := hittingTime_add_hittingTime_ofSymmetricWeights G.isSymm_adjMatrix
+    adjMatrix_nonneg (adjMatrix_pos_reachable hG) u v
+  dsimp only at h
+  rw [ofSymmetricWeights_adjMatrix_eq_randomWalk, htotal,
+    ← effectiveResistance_eq_weightedEffectiveResistance hG u v] at h
+  have htwo : 0 ≤ (2 : ℝ) := zero_le_two
+  simpa only [commuteTime, ENNReal.ofReal_mul (mul_nonneg htwo (Nat.cast_nonneg #G.edgeFinset)),
+    ENNReal.ofReal_mul htwo, ENNReal.ofReal_ofNat, ENNReal.ofReal_natCast] using h
 
 /-- **Adjacent-Edge Commute-Time Theorem** [AleliunasEtAl1979], [LevinPeres2017]:
 for every edge `{u, v}` of a finite connected simple graph `G`, the expected commute time between

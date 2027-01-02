@@ -161,6 +161,12 @@ structure IsShortestDistanceMatrix (D d : V → V → WithTop G) : Prop extends 
   le : ∀ i j, d i j ≤ D i j
   walk : IsRealizedByWalks D d
 
+/-- Distances are the shortest distances of the graph that has them as its weights. -/
+theorem IsDistanceMatrix.isShortestDistanceMatrix (hd : IsDistanceMatrix d) :
+    IsShortestDistanceMatrix d d :=
+  ⟨hd, fun _ _ => le_rfl, fun i j w hw => ⟨[⟨(i, j), by simp [hw]⟩], ⟨rfl, trivial, rfl⟩, by
+    simp [distanceGraph, hw]⟩⟩
+
 /-- Distances read backwards are distances. -/
 theorem IsDistanceMatrix.flip (hd : IsDistanceMatrix d) : IsDistanceMatrix fun i j => d j i :=
   ⟨hd.self, fun i j k => (hd.tri j i k).trans_eq (add_comm _ _)⟩

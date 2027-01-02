@@ -295,7 +295,7 @@ private theorem reference_open_of_support {I : FixedRotationInput} (hI : Valid I
       ((referenceDrawing I).route e).finish :=
   have hend (tag : Bool) : w ≠ ((referenceDrawing I).route e).endpoint tag :=
     (referenceDrawing I).endpoint_eq e tag ▸
-      hvertex _ (((referenceOrder_enumerates hI).2 _).mp ((subdivision_endpoint_spec hI e).1 tag))
+      hvertex _ (RotationSystem.vertex_mem (subdivisionGraph_endpoints_declared hI) (e, tag))
   mem_openSegment_of_ne_left_right (hend false).symm (hend true).symm
     (Route.support_line _ _ ▸ hw)
 

@@ -45,7 +45,7 @@ register_result "akllr-random-walk-commute-and-cover-time" where
     Proves subadditivity visitTime_insert_le, Markov's inequality mul_coverSurvival_le_coverTime, \
     the sharp adjacent commute-time bound ≤ 2 |E|, and the spanning-tree cover-time bound \
     ≤ 2 |E| (|V| - 1) from any start vertex s. The exact unit-resistor identity is registered \
-    separately below; the weighted-network identity (LevinPeres2017 Proposition 10.7) is open."
+    separately below; see levin-peres-weighted-commute-time-identity for the weighted case."
 
 register_result "chandra-unit-resistor-commute-time" where
   title := "Chandra et al.'s unit-resistor commute-time identity on simple graphs"

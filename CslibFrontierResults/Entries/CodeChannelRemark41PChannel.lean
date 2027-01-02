@@ -72,7 +72,8 @@ register_result "channel-remark-4-1-p-channel-counterexample" where
     a P-channel; it refutes the remark for Channel.IsPChannel only. Limitation: Definition 3.3 \
     lets P-channels act on instances of all word types (𝓘(X^♦)), and since the P-channel \
     occurs existentially, restricting it to finite and right-infinite schemata weakens the \
-    hypothesis: Remark 4.1 for Definition 3.3 P-channels stays open here. onesLateEven has no \
+    hypothesis; channel-remark-4-1-full-p-channel-counterexample refutes Remark 4.1 for \
+    Definition 3.3 P-channels with a different channel. onesLateEven has no \
     extension to a Definition 3.3 P-channel on 𝓘(X^♦) (argument in the module documentation, \
     not formalized): from ([01, 0] | [0, 0]), P2 with contexts 0^{-ω} and 0^ω gives \
     ([0^{-ω} 0 1 0^ω, 0] | [0^ζ, m]) for every m, since [0^ζ, m] does not depend on m; P1 for \

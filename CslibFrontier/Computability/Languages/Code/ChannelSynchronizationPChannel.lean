@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Languages.Code.ChannelsSID
 public import CslibFrontier.Computability.Languages.Code.ChannelSynchronizationLeOmega
+import CslibFrontier.Computability.Languages.Code.ChannelSynchronization
 import CslibFrontier.Foundations.Data.OmegaSequence.Flatten
 
 /-!
@@ -22,7 +23,8 @@ block of factors at all times `(n, n')` at which `x w'` is received for `u w`, n
 times. This file refutes the remark for the P-channels of the channel model `Channel`, which acts
 on finite and right-infinite word schemata (`𝓘(X^{≤ω})`, `Channel.IsPChannel`), and proves what
 does hold. Remark 4.1 for P-channels in the sense of Definition 3.3, which act on `𝓘(X^♦)`,
-remains open here (see the limitation below).
+is refuted, with a different channel, in module ChannelSynchronizationFullPChannel (see the
+limitation below).
 
 The P-channel of the counterexample, `Channel.onesLateEven`, transmits every input unchanged at
 any time, may insert words of `1`s into a nonempty input at the time of sending, and may insert
@@ -558,10 +560,7 @@ private theorem isInsertionOutput_of_count {w z : List Bool} (hw : ∀ c ∈ w, 
   rw [hrep]
   exact exists_edit_replicate z (List.length_pos_iff.mpr hw0) hz
 
-private theorem flatten_eq_replicate {W : List (List Bool)}
-    (hW : ∀ L ∈ W, L ∈ ({[false]} : Set _)) :
-    W.flatten = List.replicate W.length false := by
-  rw [List.eq_replicate_iff.mpr ⟨rfl, hW⟩, List.flatten_replicate_singleton, List.length_replicate]
+open Cslib.ForMathlib.List (flatten_eq_replicate_of_forall_eq_singleton)
 
 /-- The code `{0}` is `(γ, *)`-correcting for `γ = onesLateEven`. -/
 theorem isCorrecting_onesLateEven : onesLateEven.IsCorrecting {[false]} := by
@@ -571,9 +570,10 @@ theorem isCorrecting_onesLateEven : onesLateEven.IsCorrecting {[false]} := by
   obtain ⟨z, rfl⟩ := mem_outputs_onesLateEven_fin h
   have h₁ := count_false_of_mem_outputs_onesLateEven h
   have h₂ := count_false_of_mem_outputs_onesLateEven h'
-  rw [flatten_eq_replicate hW, List.count_replicate_self] at h₁
-  rw [flatten_eq_replicate hW', List.count_replicate_self] at h₂
-  rw [flatten_eq_replicate hW, flatten_eq_replicate hW', ← h₁, ← h₂]
+  rw [flatten_eq_replicate_of_forall_eq_singleton hW, List.count_replicate_self] at h₁
+  rw [flatten_eq_replicate_of_forall_eq_singleton hW', List.count_replicate_self] at h₂
+  rw [flatten_eq_replicate_of_forall_eq_singleton hW,
+    flatten_eq_replicate_of_forall_eq_singleton hW', ← h₁, ← h₂]
 
 /-- The code `{0}` is right `(γ, *)`-decodable with every positive delay for
 `γ = onesLateEven`: the output of `d ≥ 1` codewords contains a `0`, so `w ≠ λ`, and every word
@@ -588,8 +588,8 @@ theorem isRightDecodable_onesLateEven {d : ℕ} (hd : 0 < d) :
     simpa using hA.mem_outputs_segment (s := 0) Nat.one_pos (by simp))
   have hyv := count_false_of_mem_outputs_onesLateEven (by
     simpa using hA.mem_outputs_segment (s := 1) Nat.one_pos (by simp))
-  rw [flatten_eq_replicate hvK, hv, List.count_replicate_self] at hyv
-  rw [flatten_eq_replicate hW] at hxw' ⊢
+  rw [flatten_eq_replicate_of_forall_eq_singleton hvK, hv, List.count_replicate_self] at hyv
+  rw [flatten_eq_replicate_of_forall_eq_singleton hW] at hxw' ⊢
   have hyw := hy.sublist.count_le false
   simp only [List.count_append, List.count_singleton, List.count_replicate_self] at hxw' hx
   have hW0 : W.length ≠ 0 := by omega
@@ -677,7 +677,9 @@ The hypothesis that `(x)(y)` is admissible for `(u)(v)` holds, as `x y = 0 11 0^
 number of `1`s and is therefore only received at the time of sending.
 
 This does not refute the remark for P-channels in the sense of Definition 3.3, which act on
-`𝓘(X^♦)`: `onesLateEven` has no such extension (see the module documentation). -/
+`𝓘(X^♦)`: `onesLateEven` has no such extension (see the module documentation);
+`FullChannel.exists_isPChannel_not_isAdmissibleFor_of_isRightDecodable` does, with another
+channel. -/
 theorem exists_isPChannel_not_isAdmissibleFor_of_isRightDecodable {d : ℕ} (hd : 0 < d) :
     ∃ γ : Channel Bool, γ.IsPChannel ∧ ∃ K : Set (List Bool), γ.IsCorrecting K ∧
       (∀ d', 0 < d' → γ.IsRightDecodable K d') ∧
