@@ -229,19 +229,18 @@ theorem countQueries_eraseQ_le (hw : tr.width ≤ 2 * t - 1)
     (eraseQ t k tr).countQueries oracle ≤ (2 * t - 1) * tr.height + 1 := by
   simpa [eraseQ, eraseM_def] using countQueries_eraseSubtreeM_le (k := k) oracle hw ho
 
-/-- Finding an extreme entry with zero comparisons and then erasing its key makes at most
-`(2 * t - 1) * height + 1` comparisons. -/
-private theorem countQueries_eraseExtremeQ_le (hw : tr.width ≤ 2 * t - 1)
-    (ho : ∀ c ∈ tr.children, Occupied t c)
+/-- Finding an extreme entry with zero comparisons and then erasing its key inherits any uniform
+comparison bound `B` on `eraseQ`. -/
+private theorem countQueries_eraseExtremeQ_le {B : ℕ}
+    (hB : ∀ k, (eraseQ t k tr).countQueries oracle ≤ B)
     {q : FreeM (LEQuery α) (Option (α × β))} (hq0 : q.countQueries oracle = 0) :
     (do match ← q with
         | none => pure none
-        | some p => return some (p, ← eraseQ t p.1 tr)).countQueries oracle ≤
-      (2 * t - 1) * tr.height + 1 := by
+        | some p => return some (p, ← eraseQ t p.1 tr)).countQueries oracle ≤ B := by
   simp only [FreeM.countQueries_bind, hq0, zero_add]
   cases q.eval oracle with
   | none => simp
-  | some p => simpa using countQueries_eraseQ_le (k := p.1) oracle hw ho
+  | some p => simpa using hB p.1
 
 /-- Removing the least entry of a tree whose root has width at most `2 * t - 1` and whose
 children are occupied makes at most `(2 * t - 1) * height + 1` comparisons under every oracle:
@@ -249,7 +248,8 @@ finding it compares no keys, and the rest is erasing its key. -/
 theorem countQueries_eraseMinQ_le (hw : tr.width ≤ 2 * t - 1)
     (ho : ∀ c ∈ tr.children, Occupied t c) :
     (eraseMinQ t tr).countQueries oracle ≤ (2 * t - 1) * tr.height + 1 :=
-  countQueries_eraseExtremeQ_le oracle hw ho (minQ_def ▸ countQueries_minQ oracle tr)
+  countQueries_eraseExtremeQ_le oracle (fun _ => countQueries_eraseQ_le oracle hw ho)
+    (minQ_def ▸ countQueries_minQ oracle tr)
 
 /-- Removing the greatest entry of a tree whose root has width at most `2 * t - 1` and whose
 children are occupied makes at most `(2 * t - 1) * height + 1` comparisons under every oracle:
@@ -257,37 +257,56 @@ finding it compares no keys, and the rest is erasing its key. -/
 theorem countQueries_eraseMaxQ_le (hw : tr.width ≤ 2 * t - 1)
     (ho : ∀ c ∈ tr.children, Occupied t c) :
     (eraseMaxQ t tr).countQueries oracle ≤ (2 * t - 1) * tr.height + 1 :=
-  countQueries_eraseExtremeQ_le oracle hw ho (maxQ_def ▸ countQueries_maxQ oracle tr)
+  countQueries_eraseExtremeQ_le oracle (fun _ => countQueries_eraseQ_le oracle hw ho)
+    (maxQ_def ▸ countQueries_maxQ oracle tr)
 
 /-- Erasure from a balanced tree of minimum degree at least `2` whose root has width at most
-`2 * t - 1` (and at least `1` when internal) and whose children are occupied makes
-logarithmically many comparisons, under every oracle. -/
+`2 * t - 1` and whose children are occupied makes logarithmically many comparisons, under every
+oracle. -/
 theorem countQueries_eraseQ_le_log (hb : Balanced tr) (ht : 2 ≤ t)
-    (hw : tr.width ≤ 2 * t - 1) (hwpos : (∀ entries, tr ≠ .leaf entries) → 1 ≤ tr.width)
-    (ho : ∀ c ∈ tr.children, Occupied t c) :
-    (eraseQ t k tr).countQueries oracle ≤ (2 * t - 1) * (Nat.log t tr.size + 1) + 1 :=
-  (countQueries_eraseQ_le oracle hw ho).trans
-    (Nat.add_le_add_right (Nat.mul_le_mul_left _ (hb.height_le_log ht hwpos ho)) 1)
+    (hw : tr.width ≤ 2 * t - 1) (ho : ∀ c ∈ tr.children, Occupied t c) :
+    (eraseQ t k tr).countQueries oracle ≤ (2 * t - 1) * (Nat.log t tr.size + 1) + 1 := by
+  cases tr with
+  | leaf entries =>
+    exact (countQueries_eraseQ_le oracle hw ho).trans
+      (Nat.add_le_add_right (Nat.mul_le_mul_left _
+        (hb.height_le_log ht (fun h => absurd rfl (h entries)) ho)) 1)
+  | node first rest =>
+    cases rest with
+    | nil =>
+      have hfirst : Occupied t first := ho first List.mem_cons_self
+      have hch : ∀ c ∈ first.children, Occupied t c := fun _ hd => hfirst.of_mem_children hd
+      have hlog : first.height ≤ Nat.log t (node first []).size + 1 := by
+        simpa [size_node] using
+          hb.first.height_le_log ht (fun _ => by have := hfirst.le_width; omega) hch
+      have hq : (eraseQ t k (.node first [])).countQueries oracle =
+          (eraseQ t k first).countQueries oracle := by
+        simp [eraseQ, eraseM_def, eraseSubtreeM_node, eraseRestM]
+      rw [hq]
+      exact (countQueries_eraseQ_le oracle hfirst.width_le hch).trans
+        (Nat.add_le_add_right (Nat.mul_le_mul_left _ hlog) 1)
+    | cons e rest =>
+      exact (countQueries_eraseQ_le oracle hw ho).trans
+        (Nat.add_le_add_right (Nat.mul_le_mul_left _
+          (hb.height_le_log ht (fun _ => by simp [width_node]) ho)) 1)
 
 /-- Removing the least entry of a balanced tree of minimum degree at least `2` whose root has
-width at most `2 * t - 1` (and at least `1` when internal) and whose children are occupied
-makes logarithmically many comparisons, under every oracle. -/
+width at most `2 * t - 1` and whose children are occupied makes logarithmically many comparisons,
+under every oracle. -/
 theorem countQueries_eraseMinQ_le_log (hb : Balanced tr) (ht : 2 ≤ t)
-    (hw : tr.width ≤ 2 * t - 1) (hwpos : (∀ entries, tr ≠ .leaf entries) → 1 ≤ tr.width)
-    (ho : ∀ c ∈ tr.children, Occupied t c) :
+    (hw : tr.width ≤ 2 * t - 1) (ho : ∀ c ∈ tr.children, Occupied t c) :
     (eraseMinQ t tr).countQueries oracle ≤ (2 * t - 1) * (Nat.log t tr.size + 1) + 1 :=
-  (countQueries_eraseMinQ_le oracle hw ho).trans
-    (Nat.add_le_add_right (Nat.mul_le_mul_left _ (hb.height_le_log ht hwpos ho)) 1)
+  countQueries_eraseExtremeQ_le oracle (fun _ => countQueries_eraseQ_le_log oracle hb ht hw ho)
+    (minQ_def ▸ countQueries_minQ oracle tr)
 
 /-- Removing the greatest entry of a balanced tree of minimum degree at least `2` whose root has
-width at most `2 * t - 1` (and at least `1` when internal) and whose children are occupied
-makes logarithmically many comparisons, under every oracle. -/
+width at most `2 * t - 1` and whose children are occupied makes logarithmically many comparisons,
+under every oracle. -/
 theorem countQueries_eraseMaxQ_le_log (hb : Balanced tr) (ht : 2 ≤ t)
-    (hw : tr.width ≤ 2 * t - 1) (hwpos : (∀ entries, tr ≠ .leaf entries) → 1 ≤ tr.width)
-    (ho : ∀ c ∈ tr.children, Occupied t c) :
+    (hw : tr.width ≤ 2 * t - 1) (ho : ∀ c ∈ tr.children, Occupied t c) :
     (eraseMaxQ t tr).countQueries oracle ≤ (2 * t - 1) * (Nat.log t tr.size + 1) + 1 :=
-  (countQueries_eraseMaxQ_le oracle hw ho).trans
-    (Nat.add_le_add_right (Nat.mul_le_mul_left _ (hb.height_le_log ht hwpos ho)) 1)
+  countQueries_eraseExtremeQ_le oracle (fun _ => countQueries_eraseQ_le_log oracle hb ht hw ho)
+    (maxQ_def ▸ countQueries_maxQ oracle tr)
 
 end Comparisons
 

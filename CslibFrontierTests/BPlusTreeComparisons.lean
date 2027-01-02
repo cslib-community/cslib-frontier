@@ -344,4 +344,16 @@ example (oracle : {ι : Type} → LEQuery ℕ ι → ι) :
       oracle ≤ (2 * 2 - 1) * 1 + 1 :=
   countQueries_eraseQ_le oracle (by decide) (by simp)
 
+/-- The logarithmic bounds also apply to a unary internal root (width `0`) whose single child is
+balanced and occupied. -/
+example (oracle : {ι : Type} → LEQuery ℕ ι → ι) :
+    (insertQ 2 4 "d" (.node (.leaf [(1, "a"), (2, "b")]) [] : BPlusTree ℕ String)).countQueries
+      oracle ≤ (2 * 2 - 1) * (Nat.log 2 2 + 1) + 1 :=
+  countQueries_insertQ_le_log oracle (by decide) le_rfl (by decide) (by decide)
+
+example (oracle : {ι : Type} → LEQuery ℕ ι → ι) :
+    (eraseMinQ 2 (.node (.leaf [(1, "a"), (2, "b")]) [] : BPlusTree ℕ String)).countQueries
+      oracle ≤ (2 * 2 - 1) * (Nat.log 2 2 + 1) + 1 :=
+  countQueries_eraseMinQ_le_log oracle (by decide) le_rfl (by decide) (by decide)
+
 end CslibFrontierTests.BPlusTreeComparisons
