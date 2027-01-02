@@ -91,12 +91,11 @@ and its quasi-polynomial Freiman-Ruzsa (QPFR) and Balog-Szemerédi-Gowers coroll
   arXiv:1011.0107v2][Sanders2012]
 * [S. Lovett, *An Exposition of Sanders' Quasi-Polynomial Freiman-Ruzsa Theorem*, Theory of
   Computing, Graduate Surveys 6:1-14 (2015), Theorems 1.3-1.4 and Sections 3-5][Lovett2015]
-* [Z. Kelley and R. Meka, *Strong Bounds for 3-Progressions*, Proc. 64th IEEE FOCS (2023),
-  Theorem 1.11, p. 4, arXiv:2302.05537v6][KelleyMeka2023]
+* Z. Kelley and R. Meka, *Strong Bounds for 3-Progressions*, Proc. 64th IEEE FOCS (2023),
+  Theorem 1.11, p. 4 (arXiv:2302.05537v6).
 * [E. Croot and O. Sisask, *A Probabilistic Technique for Finding Almost-Periods of Convolutions*,
   Geom. Funct. Anal. 20(6):1367-1396 (2010)][CrootSisask2010]
-* [M.-C. Chang, *A polynomial bound in Freiman's theorem*, Duke Math. J. 113(3):399-419
-  (2002)][Chang2002]
+* M.-C. Chang, *A polynomial bound in Freiman's theorem*, Duke Math. J. 113(3):399-419 (2002).
 * Directly reuses `AlmostPeriodicity.lean`, `LargeSpectrum.lean`, `Sifting.lean`, `Modeling.lean`,
   and `Logb.lean` (Samuel Schlesinger), `BalogSzemerediGowers.lean` (Edward Lockhart), and
   `ZModSpace.lean` / `DotProductOrthogonal.lean` (Christian Reitwiessner and Samuel Schlesinger),
@@ -303,13 +302,13 @@ theorem corrSubspace_balInd_eq_neg_sq_of_not_mem_add
 
 /-- **Fourier `L²` mass concentration on a missing-sumset witness `B ⊆ W \ (A + A)`**:
 if `A, B ⊆ W` with `B` nonempty and disjoint from `A + A`, then `balIndSubspace W A` puts Fourier
-`L²` mass at least `(densSubspace W A)^2 / 2` onto `largeSpecSubspace W B (densSubspace W A / 2)`.
+`L²` mass at least `(densSubspace W A)^2 / 2` onto `largeSpecZMod2 B (densSubspace W A / 2)`.
 -/
 theorem fourier_mass_ge_of_disjoint_add {W : Submodule (ZMod 2) (ι → ZMod 2)}
     {A B : Finset (ι → ZMod 2)} (hA : A ⊆ subspaceFinset W)
     (hB : B ⊆ subspaceFinset W) (hB_ne : B.Nonempty) (hdisj : ∀ x ∈ B, x ∉ A + A) :
     densSubspace W A ^ 2 / 2 ≤ ((subspaceFinset (Cslib.BitString.orthogonal W)).card : ℝ)⁻¹ *
-      ∑ r ∈ largeSpecSubspace W B (densSubspace W A / 2),
+      ∑ r ∈ largeSpecZMod2 B (densSubspace W A / 2),
         fourierCoeffSubspace W (balIndSubspace W A) r ^ 2 := by
   set α' := densSubspace W A
   set Oinv := ((subspaceFinset (Cslib.BitString.orthogonal W)).card : ℝ)⁻¹
@@ -331,9 +330,9 @@ theorem fourier_mass_ge_of_disjoint_add {W : Submodule (ZMod 2) (ι → ZMod 2)}
     exact Finset.sum_le_sum fun r _ => by rw [abs_mul, abs_of_nonneg (sq_nonneg _)]
   have hsplit : ∑ r : ι → ZMod 2,
       fourierCoeffSubspace W (balIndSubspace W A) r ^ 2 * |𝔼 x ∈ B, zmod2Char r x| ≤
-      (∑ r ∈ largeSpecSubspace W B (α' / 2), fourierCoeffSubspace W (balIndSubspace W A) r ^ 2) +
+      (∑ r ∈ largeSpecZMod2 B (α' / 2), fourierCoeffSubspace W (balIndSubspace W A) r ^ 2) +
       (α' / 2) * ∑ r : ι → ZMod 2, fourierCoeffSubspace W (balIndSubspace W A) r ^ 2 := by
-    rw [← Finset.sum_filter_add_sum_filter_not Finset.univ (· ∈ largeSpecSubspace W B (α' / 2))]
+    rw [← Finset.sum_filter_add_sum_filter_not Finset.univ (· ∈ largeSpecZMod2 B (α' / 2))]
     refine add_le_add ?_ ?_
     · rw [Finset.filter_mem_eq_inter, Finset.univ_inter]
       refine Finset.sum_le_sum fun r _ => mul_le_of_le_one_right (sq_nonneg _) ?_
@@ -342,8 +341,7 @@ theorem fourier_mass_ge_of_disjoint_add {W : Submodule (ZMod 2) (ι → ZMod 2)}
       refine (Finset.sum_le_sum fun r hr => ?_).trans
         (Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _)
           fun _ _ _ => mul_nonneg (div_nonneg (densSubspace_nonneg W A) zero_le_two) (sq_nonneg _))
-      have hnot : r ∉ largeSpecZMod2 B (α' / 2) := by
-        simpa only [largeSpecSubspace_of_subset hB] using (Finset.mem_filter.mp hr).2
+      have hnot : r ∉ largeSpecZMod2 B (α' / 2) := (Finset.mem_filter.mp hr).2
       rw [mul_comm]
       exact mul_le_mul_of_nonneg_right
         (not_le.mp ((mem_largeSpecZMod2_iff_abs_expect hB_ne).not.mp hnot)).le (sq_nonneg _)
@@ -353,7 +351,7 @@ theorem fourier_mass_ge_of_disjoint_add {W : Submodule (ZMod 2) (ι → ZMod 2)}
 
 /-- **Sharp Chang density-increment step for sparse sumsets inside a subspace `W`**: if a
 nonempty `W_A ⊆ W` satisfies `|W ∩ (W_A + W_A)| < (1 - τ) |W|` (`τ > 0`), then there exist a
-sub-subspace `W' ≤ W` of relative codimension at most `8 * ln(2 / τ) / densSubspace W W_A ^ 2` and
+sub-subspace `W' ≤ W` of relative codimension at most `8 * ln(1 / τ) / densSubspace W W_A ^ 2` and
 a shift `a ∈ W` such that `densSubspace W' ((a +ᵥ W_A) ∩ W') ≥ (3 / 2) * densSubspace W W_A`. -/
 theorem subspace_density_increment_of_sparse_add {W_A : Finset (ι → ZMod 2)}
     {W : Submodule (ZMod 2) (ι → ZMod 2)} {τ : ℝ} (hτ : 0 < τ)
@@ -363,7 +361,7 @@ theorem subspace_density_increment_of_sparse_add {W_A : Finset (ι → ZMod 2)}
     ∃ (W' : Submodule (ZMod 2) (ι → ZMod 2)) (a : ι → ZMod 2),
       W' ≤ W ∧ a ∈ W ∧
       ((Module.finrank (ZMod 2) W - Module.finrank (ZMod 2) W' : ℕ) : ℝ) ≤
-        8 * Real.log (2 / τ) / densSubspace W W_A ^ 2 ∧
+        8 * Real.log τ⁻¹ / densSubspace W W_A ^ 2 ∧
       (3 / 2 : ℝ) * densSubspace W W_A ≤
         densSubspace W' ((a +ᵥ W_A) ∩ subspaceFinset W') := by
   have hα'_pos : 0 < densSubspace W W_A := densSubspace_pos W hWA_ne
@@ -387,12 +385,12 @@ theorem subspace_density_increment_of_sparse_add {W_A : Finset (ι → ZMod 2)}
   obtain ⟨hW'le, hcodim, a, haW, hinc⟩ := subspace_density_increment_of_large_fourier_mass
     hWA_sub hWA_ne Finset.sdiff_subset hB_ne (half_pos hα'_pos) hmass
   refine ⟨_, a, hW'le, haW, ?_, ?_⟩
-  · have hlog_le : Real.log (2 / densSubspace W B) ≤ Real.log (2 / τ) :=
-      Real.log_le_log (div_pos two_pos (hτ.trans hτB))
-        (div_le_div_of_nonneg_left zero_le_two hτ hτB.le)
+  · have hlog_le : Real.log (densSubspace W B)⁻¹ ≤ Real.log τ⁻¹ :=
+      Real.log_le_log (inv_pos.mpr (hτ.trans hτB))
+        ((inv_le_inv₀ (hτ.trans hτB) hτ).mpr hτB.le)
     refine hcodim.trans ?_
-    rw [show 2 * Real.log (2 / densSubspace W B) / (densSubspace W W_A / 2) ^ 2 =
-      8 * Real.log (2 / densSubspace W B) / densSubspace W W_A ^ 2 by ring]
+    rw [show 2 * Real.log (densSubspace W B)⁻¹ / (densSubspace W W_A / 2) ^ 2 =
+      8 * Real.log (densSubspace W B)⁻¹ / densSubspace W W_A ^ 2 by ring]
     exact div_le_div_of_nonneg_right (by linarith) (sq_nonneg _)
   · have h32 : densSubspace W W_A + densSubspace W W_A ^ 2 / 2 / densSubspace W W_A =
         (3 / 2 : ℝ) * densSubspace W W_A := by
@@ -401,14 +399,15 @@ theorem subspace_density_increment_of_sparse_add {W_A : Finset (ι → ZMod 2)}
     rwa [h32] at hinc
 
 /-- Key real-log inequality for the small-`τ` branch (`0 < τ < α ≤ 1`):
-`8 * ln(2 / τ) / α^2 ≤ 16 * log₂(2 / α) / τ^2`. -/
+`8 * ln(1 / τ) / α^2 ≤ 16 * log₂(2 / α) / τ^2`. -/
 private theorem small_tau_step_codim_bound {α τ : ℝ} (hτ : 0 < τ) (hτα : τ < α) (hα1 : α ≤ 1) :
-    8 * Real.log (2 / τ) / α ^ 2 ≤ 16 * Real.logb 2 (2 / α) / τ ^ 2 := by
+    8 * Real.log τ⁻¹ / α ^ 2 ≤ 16 * Real.logb 2 (2 / α) / τ ^ 2 := by
   have hα : 0 < α := hτ.trans hτα
   have hL1 : 1 ≤ Real.logb 2 (2 / α) := one_le_logb_two_div hα hα1
-  have h2α : 1 ≤ 2 / α := (one_le_div hα).mpr (by linarith)
-  have hlog_alpha : Real.log (2 / α) ≤ Real.logb 2 (2 / α) := log_le_logb_two h2α
-  have hsplit : Real.log (2 / τ) = Real.log (2 / α) + Real.log (α / τ) := by
+  have hlog_alpha : Real.log α⁻¹ ≤ Real.logb 2 (2 / α) :=
+    (log_inv_le_log_two_div hα le_rfl).trans
+      (log_le_logb_two ((one_le_div hα).mpr (by linarith)))
+  have hsplit : Real.log τ⁻¹ = Real.log α⁻¹ + Real.log (α / τ) := by
     rw [← Real.log_mul (by positivity) (by positivity)]
     congr 1
     field_simp
@@ -416,7 +415,7 @@ private theorem small_tau_step_codim_bound {α τ : ℝ} (hτ : 0 < τ) (hτα :
     have h1 := mul_le_mul_of_nonneg_right (Real.log_le_sub_one_of_pos (div_pos hα hτ)) (sq_nonneg τ)
     rw [sub_mul, div_mul_eq_mul_div, show α * τ ^ 2 / τ = α * τ by field_simp] at h1
     nlinarith
-  have h1 : Real.log (2 / α) * τ ^ 2 ≤ Real.logb 2 (2 / α) * α ^ 2 :=
+  have h1 : Real.log α⁻¹ * τ ^ 2 ≤ Real.logb 2 (2 / α) * α ^ 2 :=
     mul_le_mul hlog_alpha (pow_le_pow_left₀ hτ.le hτα.le 2) (sq_nonneg τ) (by linarith)
   rw [div_le_div_iff₀ (sq_pos_of_pos hα) (sq_pos_of_pos hτ), hsplit]
   nlinarith [sq_nonneg α]
@@ -491,8 +490,8 @@ theorem sanders_approximate_bogolyubov_f2_of_lt {A : Finset (ι → ZMod 2)} {α
       obtain ⟨W', a, hW'le, -, hcod, hinc⟩ :=
         subspace_density_increment_of_sparse_add hτ hA'_sub hA'_ne (not_le.mp hnotP)
       have hcod_D : Module.finrank (ZMod 2) W - Module.finrank (ZMod 2) W' ≤ D := by
-        have hlog_nn : 0 ≤ Real.log (2 / τ) :=
-          Real.log_nonneg ((one_le_div hτ).mpr (by linarith))
+        have hlog_nn : 0 ≤ Real.log τ⁻¹ :=
+          Real.log_nonneg ((one_le_inv₀ hτ).mpr (by linarith))
         exact Nat.le_floor (hcod.trans <|
           (div_le_div_of_nonneg_left (by positivity) (sq_pos_of_pos hα)
             (pow_le_pow_left₀ hα.le hα'_ge 2)).trans (small_tau_step_codim_bound hτ hτα hα1))
@@ -582,7 +581,7 @@ private theorem large_tau_codim_bound {α α₀ τ β : ℝ} {t : ℕ}
     show (2 : ℝ) ^ 18 * (L ^ 4 / τ ^ 2) = (2 : ℝ) ^ 18 * (τ ^ 2)⁻¹ * L ^ 4 by ring]
 
 /-- Large-error branch (`α ≤ τ ≤ 1`) of Sanders's approximate Bogolyubov lemma
-([Kelley-Meka][KelleyMeka2023], Theorem 1.11, p. 4; [Lovett][Lovett2015], Section 5), combining
+(Kelley and Meka 2023, Theorem 1.11, p. 4; [Lovett][Lovett2015], Section 5), combining
 `lovett_near_invariant_set` (`AlmostPeriodicity.lean`) with Fourier subspace smoothing and Chang's
 lemma (`LargeSpectrum.lean`). -/
 private theorem sanders_approximate_bogolyubov_f2_of_le {A : Finset (ι → ZMod 2)} {α τ : ℝ}
@@ -626,14 +625,18 @@ private theorem sanders_approximate_bogolyubov_f2_of_le {A : Finset (ι → ZMod
     rw [Finset.expect_comm]
     refine (Finset.expect_const (Fintype.piFinset_nonempty.mpr fun _ => ⟨0, h0X⟩) _).symm.trans_le
       (Finset.expect_le_expect fun u hu =>
-        (hX_near (sum_mem_nsmul fun i => Fintype.mem_piFinset.mp hu i)).trans_eq <|
+        (hX_near (Finset.mem_nsmul.mpr
+          ⟨fun i => ⟨u i, Fintype.mem_piFinset.mp hu i⟩, List.sum_ofFn⟩)).trans_eq <|
           Finset.expect_congr rfl fun _ _ => Finset.expect_congr rfl fun _ _ =>
             congrArg ind2A (by abel))
   have hfour : |𝔼 a ∈ A, (convSet X)^[t] (convSet A ind2A) a -
       𝔼 a ∈ A, convSubspace V ((convSet X)^[t] (convSet A ind2A)) a| ≤ (1 / 2 : ℝ) ^ t / α₀ :=
-    expect_conv_subspace_fourier_diff_ind_le hA_ne (A + A) X V t (by norm_num) fun r hr => by
+    (expect_conv_subspace_fourier_diff_le hA_ne X V ind2A t (by norm_num) fun r hr => by
       rw [Cslib.BitString.orthogonal_orthogonal]
-      exact Submodule.subset_span hr
+      exact Submodule.subset_span hr).trans <|
+      div_le_div_of_nonneg_right (mul_le_of_le_one_left (by positivity)
+        (Finset.expect_le (Finset.univ_nonempty (α := ι → ZMod 2)) fun x _ => by
+          by_cases hx : x ∈ A + A <;> simp [ind2A, hx])) hα₀_pos.le
   obtain ⟨b, hb⟩ := exists_coset_expect_ge_of_expect_convSubspace_ge hA_ne ⟨0, h0X⟩ V ind2A t
     (c := 1 - τ) (by linarith [(abs_le.mp hfour).2])
   rw [← densSubspace_vadd_inter_eq_expect, Finset.inter_comm, densSubspace_eq,
@@ -644,7 +647,7 @@ private theorem sanders_approximate_bogolyubov_f2_of_le {A : Finset (ι → ZMod
       ((le_div_iff₀ h2pos).mpr (hcardG ▸ hX_card))), hb⟩
 
 /-- **Sanders approximate Bogolyubov / invariance lemma in `𝔽₂^ι`** ([Sanders][Sanders2012],
-Section 10 and Appendix A; [Kelley-Meka][KelleyMeka2023], Theorem 1.11, p. 4): for any
+Section 10 and Appendix A; Kelley and Meka 2023, Theorem 1.11, p. 4): for any
 `A ⊆ ι → ZMod 2` of density at least `α > 0` and any `τ > 0`, there exist a subspace
 `V ≤ ι → ZMod 2` of codimension at most
 `sandersApproxBogolyubovConst * τ⁻¹ ^ 2 * (log₂ (2 / α)) ^ 4` and a shift `b : ι → ZMod 2`

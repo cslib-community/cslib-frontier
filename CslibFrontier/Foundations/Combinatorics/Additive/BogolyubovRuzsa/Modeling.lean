@@ -76,10 +76,10 @@ corollaries over `ι → ZMod 2`:
 * [S. Lovett, *An Exposition of Sanders' Quasi-Polynomial Freiman-Ruzsa Theorem*, Theory of
   Computing, Graduate Surveys 6:1-14 (2015), Theorem 1.3 and Sections 3.1-3.2 / Claim 3.2,
   pp. 3, 6-7][Lovett2015]
-* [B. Green and I. Z. Ruzsa, *Freiman's theorem in an arbitrary abelian group*, J. Lond. Math. Soc.
-  75(1):163-175 (2007), Proposition 6.1][GreenRuzsa2007]
-* [I. Z. Ruzsa, *Generalized arithmetical progressions and sumsets*, Acta Math. Hungar.
-  65(4):379-388 (1994)][Ruzsa1994]
+* B. Green and I. Z. Ruzsa, *Freiman's theorem in an arbitrary abelian group*, J. Lond. Math. Soc.
+  75(1):163-175 (2007), Proposition 6.1.
+* I. Z. Ruzsa, *Generalized arithmetical progressions and sumsets*, Acta Math. Hungar.
+  65(4):379-388 (1994).
 * Directly reuses `LargeSpectrum.lean`, `SubmoduleFinrank.lean`, and
   `CslibFrontier.Foundations.Data.ZMod.Two` (Samuel Schlesinger) and Mathlib's `PluenneckeRuzsa`,
   `RuzsaCovering`, and `Pointwise.Finset.Basic`, with additive-combinatorics context from
@@ -415,7 +415,7 @@ section SubspacePullback
 variable {ι κ : Type*} [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ]
 
 /-- **Order-8 local-to-global subspace pullback** ([Sanders][Sanders2012], Appendix A, p. 25;
-[Green-Ruzsa][GreenRuzsa2007], Proposition 6.1; tightening [Lovett][Lovett2015], Section 3.2 from
+Green and Ruzsa 2007, Proposition 6.1; tightening [Lovett][Lovett2015], Section 3.2 from
 `t = 12` to `t = 8`): if `φ : (ι → ZMod 2) →ₗ[ZMod 2] (κ → ZMod 2)` is injective on `8 • A` and
 `W ≤ κ → ZMod 2` satisfies `subspaceFinset W ⊆ 4 • (A.image φ)`, then `V = {x ∈ 4 • A | φ x ∈ W}`
 is a `ZMod 2`-subspace of `ι → ZMod 2` with `subspaceFinset V ⊆ 4 • A` and
