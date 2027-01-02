@@ -91,29 +91,6 @@ variable {n : ℕ} [NeZero n] {I O N B J K XQ XR FQ FR V₁ V₂ Q R : Type}
   {tSub : AdaptiveProfile n J K FQ FR V₂ (UC.AdaptiveNetQ n J XQ) (UC.AdaptiveNetR K XR V₁)}
   {bInitP : ℕ → Fin n → ℕ} {bInitN bIn bNet qA : ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0}
 
-omit [NeZero n] in
-private theorem close_typedPush_of_pull {View₁' View₂' NQ₁' NR₁' NQ₂' NR₂' AQ AR : Type}
-    {mode : UC.CorruptionMode}
-    {P₁ : UC.AdaptiveProtocol n I O NQ₁' NR₁' View₁'}
-    {P₂ : UC.AdaptiveProtocol n I O NQ₂' NR₂' View₂'}
-    {A₁ : UC.AdaptiveAdversary n I O NQ₁' NR₁' View₁' AQ AR}
-    {A₂ : UC.AdaptiveAdversary n I O NQ₂' NR₂' View₂' AQ AR}
-    {Z₀ : UC.AdaptiveEnvironment n I O AQ AR}
-    (hcl : Close (UC.adaptiveExec mode P₁ A₁ Z₀) (UC.adaptiveExec mode P₂ A₂ Z₀))
-    {bZ : ℕ → List Bool → ℕ} {t₁ t₂ : ℕ → ℕ} {fuel₁ fuel₂ : ℕ → List Bool → ℕ}
-    (hbZ : ∀ κ z, ProbOracleComp.IsQueryBounded (Z₀ κ z) (bZ κ z))
-    (ht₁ : ∀ κ, (A₁.machine κ).IsExtQueryBounded (t₁ κ))
-    (ht₂ : ∀ κ, (A₂.machine κ).IsExtQueryBounded (t₂ κ))
-    (hf₁ : ∀ κ z, ucPullBridgeFuel (bZ κ z) (t₁ κ) ≤ fuel₁ κ z)
-    (hf₂ : ∀ κ z, ucPullBridgeFuel (bZ κ z) (t₂ κ) ≤ fuel₂ κ z) :
-    Close
-      (fun κ z => exec (adaptiveTypedPushSystem mode P₁ A₁ Z₀ κ) z (fuel₁ κ z))
-      (fun κ z => exec (adaptiveTypedPushSystem mode P₂ A₂ Z₀ κ) z (fuel₂ κ z)) :=
-  (Close.of_eval_eq fun κ z =>
-    eval_exec_adaptiveTypedPushSystem mode P₁ A₁ Z₀ κ z (hbZ κ z) (ht₁ κ) (hf₁ κ z)).trans
-    (hcl.trans (Close.of_eval_eq fun κ z =>
-      (eval_exec_adaptiveTypedPushSystem mode P₂ A₂ Z₀ κ z (hbZ κ z) (ht₂ κ) (hf₂ κ z)).symm))
-
 /-- Dummy-adversary execution-capped `execCut` composition for `ρ.toWriteOnceAdaptiveHybrid mem`
 (both modes) lifted into `adaptiveTypedPushSystem`, at fuels `ucPullBridgeFuel (bZ κ z) 1` (real)
 and `ucPullBridgeFuel (bZ κ z) (tD κ + 1)` (ideal). -/
@@ -171,7 +148,7 @@ theorem adaptiveTypedPush_distWriteOnceComposeDummy_execCut_of_cuts
         (hbZ κ z) (hD κ) (hf₁ κ z),
       eval_run_adaptiveTypedPushSystem_none_eq_zero mode _ S_out Z₀ κ z
         (hbZ κ z) (hS κ) (hf₂ κ z)⟩,
-    close_typedPush_of_pull (hw.close Z₀ hZ₀) hbZ hD hS hf₁ hf₂⟩
+    adaptiveTypedPush_of_close (hw.close Z₀ hZ₀) hbZ hD hS hf₁ hf₂⟩
 
 /-- `.erasing` `steadyExecCut → execCut` composition for `ρ.toWriteOnceAdaptiveHybrid .erasing`
 lifted into `adaptiveTypedPushSystem` over any control port, with tight ideal fuel
@@ -246,7 +223,7 @@ theorem adaptiveTypedPush_distWriteOnceCompose_steady_execCut_of_erasing
       ⟨eval_run_adaptiveTypedPushSystem_none_eq_zero mode _ A Z₀ κ z (hbZ κ z) (htA κ) (hf₁ κ z),
        eval_run_adaptiveTypedPushSystem_none_eq_zero mode _ S_out Z₀ κ z
          (hbZ κ z) (hSext htA κ) (hf₂ κ z)⟩,
-      close_typedPush_of_pull (hw.close Z₀ ⟨hZ₀.1, hZ₀.2⟩) hbZ htA (hSext htA) hf₁ hf₂⟩⟩
+      adaptiveTypedPush_of_close (hw.close Z₀ ⟨hZ₀.1, hZ₀.2⟩) hbZ htA (hSext htA) hf₁ hf₂⟩⟩
 
 private theorem carry_steady_requestCost (mode : UC.CorruptionMode) (mem : UC.PartyMemory)
     {ctrl : UC.WordPort Q R}
@@ -382,7 +359,7 @@ theorem adaptiveTypedPush_distWriteOnceCompose_steady_execCut_of_requestCost
         (hbZ κ z) (htA κ) (hf₁ κ z),
       eval_run_adaptiveTypedPushSystem_none_eq_zero mode _ S_out Z₀ κ z
         (hbZ κ z) (hSext htA κ) (hf₂ κ z)⟩,
-     close_typedPush_of_pull (hw.close Z₀ hZ₀) hbZ htA (hSext htA) hf₁ hf₂,
+     adaptiveTypedPush_of_close (hw.close Z₀ hZ₀) hbZ htA (hSext htA) hf₁ hf₂,
      isPPT_adaptiveTypedPush_compose_toWriteOnce mode mem hρ hsub hπ hA hAi
        hAst.requestCostBounded hZ₀.1 hZ₀.2.2 hbZ htA hf₁,
      isPPT_adaptiveTypedPush_compose_toWriteOnce_sim mode mem hρ hsub hφ hS hSrc hSync hA hAi

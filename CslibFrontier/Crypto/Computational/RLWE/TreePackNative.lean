@@ -8,13 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitRevPerm
+public import CslibFrontier.Crypto.Computational.RLWE.CoeffExpansionNative
 public import CslibFrontier.Crypto.Computational.RLWE.InspiRING.Native
 public import CslibFrontier.Crypto.Computational.RLWE.TFHE.Native
 public import CslibFrontier.Crypto.Computational.RLWE.TreePack
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.LengthSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -228,7 +229,7 @@ private theorem packFold_pairAdjacent_eq {m q ℓ : ℕ} (hq : 0 < q) (b k : ℕ
     (t : ℕ) (htk : t ≤ k) :
     (List.range t).foldl (fun xs s =>
       pairAdjacent (packStepResidues (2 ^ (m + 1)) q b ℓ (m - s)
-        ((List.ofFn fun r : Fin (m + 1) => kskResidues (ksk.keys r)).getD (m - s) [])) xs)
+        ((expandKeyResidues ksk).getD (m - s) [])) xs)
       (List.ofFn fun i : Fin (2 ^ k) =>
         ctResidues (lweToRLWE (cts ⟨bitRev k i.val, bitRev_lt k i.val⟩))) =
     List.ofFn fun i : Fin (2 ^ (k - t)) =>
@@ -248,7 +249,7 @@ private theorem packFold_pairAdjacent_eq {m q ℓ : ℕ} (hq : 0 < q) (b k : ℕ
       rw [← pow_add, Nat.add_sub_of_le (Nat.le_of_succ_le htk)]
     rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
       ih (Nat.le_of_succ_le htk), pairAdjacent_ofFn _ hpow,
-      List.getD_ofFn_of_lt _ (show m - t < m + 1 by omega)]
+      expandKeyResidues, kskFamilyResidues_getD ksk.keys (show m - t < m + 1 by omega) []]
     refine List.ext_getElem (by simp) fun i _ _ => ?_
     have hksub : k - t = k - (t + 1) + 1 := by omega
     have hlo : bitRev (k - t) (2 * i) = bitRev (k - (t + 1)) i := by simp [hksub, bitRev_succ]
@@ -274,7 +275,7 @@ private theorem packFold_pairAdjacent_eq {m q ℓ : ℕ} (hq : 0 < q) (b k : ℕ
 embeds `cts 0` directly for every `q`, including `q = 0`). -/
 theorem packTreeResidues_eq {m q ℓ : ℕ} (hq : m ≠ 0 → 0 < q) (b k : ℕ) (hk : k ≤ m)
     (ksk : ExpandKey m m q ℓ) (cts : Fin (2 ^ k) → LWECiphertext (2 ^ m) q) :
-    packTreeResidues (2 ^ m) q b ℓ (List.ofFn fun r => kskResidues (ksk.keys r))
+    packTreeResidues (2 ^ m) q b ℓ (expandKeyResidues ksk)
         (List.ofFn fun j => lweCtResidues (cts j)) =
       ctResidues (packTree b k hk ksk cts) := by
   cases m with
@@ -305,7 +306,7 @@ theorem packTreeResidues_eq {m q ℓ : ℕ} (hq : m ≠ 0 → 0 < q) (b k : ℕ)
 both sides return the input ciphertext unchanged for every `q`, including `q = 0`). -/
 theorem traceDownResidues_eq {m q ℓ : ℕ} (b s : ℕ) (hs : s ≤ m) (hq : s ≠ 0 → 0 < q)
     (ksk : ExpandKey m m q ℓ) (ct : Ciphertext (2 ^ m) q) :
-    traceDownResidues (2 ^ m) q b ℓ s (List.ofFn fun r => kskResidues (ksk.keys r))
+    traceDownResidues (2 ^ m) q b ℓ s (expandKeyResidues ksk)
         (ctResidues ct) =
       ctResidues (traceDown b s hs ksk ct) := by
   induction s generalizing ct with
@@ -313,14 +314,16 @@ theorem traceDownResidues_eq {m q ℓ : ℕ} (b s : ℕ) (hs : s ≤ m) (hq : s 
   | succ s ih =>
     have hqpos : 0 < q := hq (Nat.succ_ne_zero s)
     rw [traceDownResidues, List.range_succ_eq_map, List.foldl_cons, List.foldl_map,
-      Nat.add_sub_cancel, Nat.sub_zero, List.getD_ofFn_of_lt _ (by omega),
+      Nat.add_sub_cancel, Nat.sub_zero,
+      show (expandKeyResidues ksk).getD s [] = kskResidues (ksk.keys ⟨s, by omega⟩) from
+        kskFamilyResidues_getD ksk.keys (by omega) [],
       traceStepResidues_eq hqpos b ⟨s, by omega⟩, traceDown_succ]
     have hstep : ∀ y : ℕ, s - (y + 1) = s - 1 - y := fun _ => by omega
     have hfold_eq : (List.range s).foldl
         (fun x y => traceStepResidues (2 ^ m) q b ℓ (s - (y + 1))
-          ((List.ofFn fun r => kskResidues (ksk.keys r)).getD (s - (y + 1)) []) x)
+          ((expandKeyResidues ksk).getD (s - (y + 1)) []) x)
         (ctResidues (traceStep b ⟨s, by omega⟩ (ksk.keys ⟨s, by omega⟩) ct)) =
-      traceDownResidues (2 ^ m) q b ℓ s (List.ofFn fun r => kskResidues (ksk.keys r))
+      traceDownResidues (2 ^ m) q b ℓ s (expandKeyResidues ksk)
         (ctResidues (traceStep b ⟨s, by omega⟩ (ksk.keys ⟨s, by omega⟩) ct)) := by
       unfold traceDownResidues
       congr 1
@@ -334,7 +337,7 @@ whenever `m ≠ 0 → 0 < q` (at `m = 0`, `packLWEsSparse` performs zero key swi
 every `q`, including `q = 0`). -/
 theorem packLWEsSparseResidues_eq {m q ℓ : ℕ} (hq : m ≠ 0 → 0 < q) (b k : ℕ) (hk : k ≤ m)
     (ksk : ExpandKey m m q ℓ) (cts : Fin (2 ^ k) → LWECiphertext (2 ^ m) q) :
-    packLWEsSparseResidues (2 ^ m) q b ℓ (List.ofFn fun r => kskResidues (ksk.keys r))
+    packLWEsSparseResidues (2 ^ m) q b ℓ (expandKeyResidues ksk)
         (List.ofFn fun j => lweCtResidues (cts j)) =
       ctResidues (packLWEsSparse b k hk ksk cts) := by
   rw [packLWEsSparseResidues, Nat.size_pow, List.length_ofFn, Nat.size_pow, Nat.add_sub_cancel,
@@ -347,7 +350,7 @@ whenever `m ≠ 0 → Odd q` (at `m = 0`, `(2 ^ 0 : ZMod q)⁻¹ = 1` holds for 
 `q = 0` and even `q`). -/
 theorem packLWEsScaledResidues_eq {m q ℓ : ℕ} (hodd : m ≠ 0 → Odd q) (b : ℕ)
     (ksk : ExpandKey m m q ℓ) (cts : Fin (2 ^ m) → LWECiphertext (2 ^ m) q) :
-    packLWEsScaledResidues (2 ^ m) q b ℓ (List.ofFn fun r => kskResidues (ksk.keys r))
+    packLWEsScaledResidues (2 ^ m) q b ℓ (expandKeyResidues ksk)
         (List.ofFn fun j => lweCtResidues (cts j)) =
       ctResidues (packLWEsScaled b ksk cts) := by
   cases m with
@@ -395,19 +398,6 @@ theorem packLWEsScaledResidues_eq {m q ℓ : ℕ} (hodd : m ≠ 0 → Odd q) (b 
 
 /-! ### 3. Uniform Polynomial-Time Turing Machine Witnesses -/
 
-private theorem ct_bounds_add (d q : ℕ) (hq : 0 < q) (a b : List ℕ × List ℕ)
-    (ha : a.1.length ≤ d ∧ a.2.length ≤ d) :
-    (ctAddResidues q a b).1.length ≤ d ∧ (ctAddResidues q a b).2.length ≤ d ∧
-      (∀ r ∈ (ctAddResidues q a b).1, r < q) ∧ (∀ r ∈ (ctAddResidues q a b).2, r < q) := by
-  have hadd (l₁ l₂ : List ℕ) (h₁ : l₁.length ≤ d) :
-      (addResidues q l₁ l₂).length ≤ d ∧ ∀ r ∈ addResidues q l₁ l₂, r < q :=
-    ⟨by simp only [addResidues, List.length_map, List.length_zip]
-        exact (Nat.min_le_left _ _).trans h₁,
-     fun _ hr => by
-       rcases List.mem_map.mp hr with ⟨_, _, rfl⟩
-       exact Nat.mod_lt _ hq⟩
-  exact ⟨(hadd _ _ ha.1).1, (hadd _ _ ha.2).1, (hadd _ _ ha.1).2, (hadd _ _ ha.2).2⟩
-
 /-- `lweToRLWEResidues` is computable in polynomial time with unary `d` and binary `q` and `ct`. -/
 @[fun_prop]
 theorem computableInPolyTime_lweToRLWEResidues {α : Type} {enc : α ↪ List Bool}
@@ -424,15 +414,6 @@ private theorem computableInPolyTime_sizeSubOne {α : Type} {enc : α ↪ List B
   have hs : ComputableInPolyTime (fun x => (n x).size) enc encUnary :=
     ComputableInPolyTime.binary_size.comp (ComputableInPolyTime.unary_to_binary.comp hn)
   realize_ppt
-
-private theorem computableInPolyTime_powMinSize {α : Type} {enc : α ↪ List Bool}
-    {d r : α → ℕ} (hd : ComputableInPolyTime d enc encUnary)
-    (hr : ComputableInPolyTime r enc encNat) :
-    ComputableInPolyTime (fun x => 2 ^ min (r x) ((d x).size - 1)) enc encNat := by
-  have hr' : ComputableInPolyTime (fun x => min (r x) ((d x).size - 1)) enc encUnary := by
-    simpa only [Nat.min_comm] using
-      ComputableInPolyTime.binary_min_unary' (computableInPolyTime_sizeSubOne hd) hr
-  exact ComputableInPolyTime.binary_two_pow.comp hr'
 
 /-- `packStepResidues` is computable in polynomial time with unary `d` and binary `q`, `b`, `ℓ`,
 `r`, `ksk_r`, `ctE`, and `ctO`. -/
@@ -481,9 +462,10 @@ private theorem ct_bounds_packStep (d q b ℓ r : ℕ) (ksk_r : List (List ℕ �
   · rcases h0 with rfl | rfl <;> simp [packStepResidues]
   push Not at h0
   have hq : 0 < q := Nat.pos_of_ne_zero h0.2
-  have hsum := ct_bounds_add d q hq ctE (ctMonomialMulResidues d q (2 ^ min r (d.size - 1)) ctO) hE
+  have hsum := ctAddResidues_bounds d q (fun _ => hq.ne') ctE
+    (ctMonomialMulResidues d q (2 ^ min r (d.size - 1)) ctO) hE
   simpa [packStepResidues, h0.1, h0.2] using
-    ct_bounds_add d q hq (ctAddResidues q ctE _) _ ⟨hsum.1, hsum.2.1⟩
+    ctAddResidues_bounds d q (fun _ => hq.ne') (ctAddResidues q ctE _) _ ⟨hsum.1, hsum.2.1⟩
 
 /-- `packTreeResidues` is computable in polynomial time with unary `d` and binary `q`, `b`, `ℓ`,
 `ksk`, and `cts`. -/
@@ -519,8 +501,8 @@ theorem computableInPolyTime_packTreeResidues {α : Type} {enc : α ↪ List Boo
     (encA := encUnary) (step := fun p xs t => pairAdjacent (packStepResidues p.1.1 p.1.2 p.2.1.1
       p.2.1.2 (p.1.1.size - 1 - 1 - t) (p.2.2.getD (p.1.1.size - 1 - 1 - t) [])) xs)
     ((hd.prod hq).prod ((hb.prod hℓ).prod hksk))
-    (ComputableInPolyTime.range.comp (computableInPolyTime_sizeSubOne
-      ((ComputableInPolyTime.length encLWECtResidues).comp hcts))) hleaves hstep
+    (ComputableInPolyTime.range.comp
+      (ComputableInPolyTime.length_size_sub_one_unary hcts)) hleaves hstep
     (fun x xs => xs.length ≤ (cts x).length ∧ (∀ c ∈ xs, c.1.length ≤ d x ∧ c.2.length ≤ d x) ∧
       (xs = leaves x ∨ ∀ c ∈ xs, (∀ r ∈ c.1, r < q x) ∧ (∀ r ∈ c.2, r < q x)))
     (fun x => ⟨by simp [leaves, bitRevPerm_length], fun c hc => by
@@ -597,7 +579,7 @@ theorem computableInPolyTime_traceDownResidues {α : Type} {enc : α ↪ List Bo
             exact ⟨le_max_left _ _, le_max_right _ _⟩)
             fun h => ⟨h.1, h.2.1⟩
         simpa [step, traceStepResidues, h0.1, h0.2] using
-          ct_bounds_add (max (ct x).1.length (ct x).2.length) (q x) (Nat.pos_of_ne_zero h0.2)
+          ctAddResidues_bounds (max (ct x).1.length (ct x).2.length) (q x) (fun _ => h0.2)
             acc _ hl)
     (size := fun x => (encCtResidues (ct x)).length +
       (3 * (max (ct x).1.length (ct x).2.length * (2 * (encNat (q x)).length + 1)) + 1))
@@ -621,7 +603,7 @@ theorem computableInPolyTime_packLWEsSparseResidues {α : Type} {enc : α ↪ Li
       (fun x => packLWEsSparseResidues (d x) (q x) (b x) (ℓ x) (ksk x) (cts x))
       enc encCtResidues := by
   have hs := ComputableInPolyTime.unary_sub' (computableInPolyTime_sizeSubOne hd)
-    (computableInPolyTime_sizeSubOne ((ComputableInPolyTime.length encLWECtResidues).comp hcts))
+    (ComputableInPolyTime.length_size_sub_one_unary hcts)
   exact computableInPolyTime_traceDownResidues hd hq hb hℓ hs hksk
     (computableInPolyTime_packTreeResidues hd hq hb hℓ hksk hcts)
 
@@ -727,7 +709,7 @@ private example :
     ek ![c0, c1, c2, c3]
   have hsc := packLWEsScaledResidues_eq (m := 2) (q := 17) (fun _ => ⟨8, rfl⟩) 3
     ek ![c0, c1, c2, c3]
-  have hekL : (List.ofFn fun r => kskResidues (ek.keys r)) = [k0L, k1L] := by decide
+  have hekL : expandKeyResidues ek = [k0L, k1L] := by decide
   have hc2L : (List.ofFn fun j : Fin (2 ^ 1) => lweCtResidues (![c0, c1] j)) = [c0L, c1L] := by
     decide
   have hc4L : (List.ofFn fun j : Fin (2 ^ 2) => lweCtResidues (![c0, c1, c2, c3] j)) =
@@ -766,10 +748,11 @@ private example :
   intro ct00 ct10 ct12 ek00 ek02 k10
   exact ⟨lweToRLWEResidues_eq (fun h => absurd h (by decide)) ct00,
     lweToRLWEResidues_eq (fun h => absurd h (by decide)) ct10,
-    (by simpa using packTreeResidues_eq (m := 0) (q := 0) (fun h => absurd rfl h) 0 0 le_rfl
-          ek00 ![ct10]),
-    (by simpa using traceDownResidues_eq (m := 1) (q := 0) 1 0 (Nat.zero_le 1)
-          (fun h => absurd rfl h) (⟨![k10]⟩ : ExpandKey 1 1 0 1) ⟨0, 0⟩),
+    (by simpa [expandKeyResidues, kskFamilyResidues] using
+          packTreeResidues_eq (m := 0) (q := 0) (fun h => absurd rfl h) 0 0 le_rfl ek00 ![ct10]),
+    (by simpa [expandKeyResidues, kskFamilyResidues] using
+          traceDownResidues_eq (m := 1) (q := 0) 1 0 (Nat.zero_le 1)
+            (fun h => absurd rfl h) (⟨![k10]⟩ : ExpandKey 1 1 0 1) ⟨0, 0⟩),
     packLWEsSparseResidues_eq (fun h => absurd rfl h) 0 0 le_rfl ek00 ![ct10],
     packLWEsScaledResidues_eq (fun h => absurd rfl h) 0 ek00 ![ct10],
     packLWEsScaledResidues_eq (fun h => absurd rfl h) 0 ek02 ![ct12]⟩

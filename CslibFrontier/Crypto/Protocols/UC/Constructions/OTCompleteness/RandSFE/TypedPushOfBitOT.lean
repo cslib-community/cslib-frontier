@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.TypedPushOfBitOT.Budgets
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.TypedPushBudgets.OfBitOT
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.Simulation
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.TypedPushThresholds
 import CslibFrontier.Crypto.Protocols.UC.Machine.CoinFixing
 import CslibFrontier.Crypto.Protocols.UC.Machine.RunsTo
 import CslibFrontier.Probability.PMF.Support
@@ -159,34 +161,12 @@ private theorem eval_exec_randSFEOfBitOT_eq_of_le_one (hn : n ≤ 1) (Cset : Fin
     (UC.exec (randSFEProtocolOfBitOT n wIn wRand wOut C) A Cset Z κ z).eval =
       (UC.exec (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol
         (compSim (randSFESimOfBitOT n wIn wRand wOut C) A) Cset Z κ z).eval := by
-  refine eval_exec_randSFECompose_eq C _ _ A Cset Z κ z fun hne => ?_
-  have hE : Cset = ∅ := Cset.eq_empty_or_nonempty.resolve_right fun ⟨i, hi⟩ =>
-    hne (Finset.eq_univ_of_forall fun j => (Fin.ext (by omega) : j = i) ▸ hi)
-  subst hE
-  have hp : pairCount n = 0 := by rcases n with _ | _ | _ <;> first | decide | omega
+  refine eval_exec_randSFECompose_eq C _ _ A Cset Z κ z fun _ => ?_
   rw [← Game.advantage_eq_zero_iff, ← nonpos_iff_eq_zero]
   change advantage (maliciousGMWCircuitFamilyComposeProtocol n _ wOut _ _) _ _
-    (maliciousGMWCircuitFamilyComposeSim n _ wOut _ _) ∅ _ κ z ≤ 0
+    (maliciousGMWCircuitFamilyComposeSim n _ wOut _ _) Cset _ κ z ≤ 0
   rw [advantage_maliciousGMWCircuitFamilyCompose_dummy_eq, advantage_compSim_dummy]
-  set cap := gmwCircuitFamilyCap n (fun κ => wIn κ + wRand κ) wOut
-    (xorRandCircuit n wIn wRand wOut C)
-  refine (advantage_triangle _ (authGMWWordProtocolOfHCom2OT n cap) _ _
-    (authGMWWordSlotSimOfBitOT n cap) _ ∅ _ κ z).trans ?_
-  dsimp only [authGMWWordSimOfBitOT, authGMWWordSimOfHCom2OT]
-  rw [advantage_compSim]
-  refine (add_le_add (advantage_authGMWWordProtocolOfBitOT_slotSim_le n cap ∅ _ κ z)
-    ((advantage_triangle _ (authGMWWordProtocol n cap) _ _
-      (compSim (authGMWWordSimOfHCom2 n cap) (authGMWWordTailSimOfHCom2OT n cap)) _ ∅ _ κ z).trans
-        (add_le_add (b := 0) (d := 0) ?_ ?_))).trans_eq (by simp [authGMWBitOTComErr, hp])
-  · refine (advantage_triangle _ (authGMWWordProtocolOfHCom2 n cap) _ _
-      (authGMWWordTailSimOfHCom2OT n cap) _ ∅ _ κ z).trans ?_
-    rw [advantage_compSim]
-    exact (add_le_add
-      (advantage_authGMWWordProtocolOfHCom2OT_tailSim_le_of_exact n cap (C := ∅)
-        (fun _ _ _ hj => (Finset.notMem_empty _ hj).elim) _ κ z)
-      (advantage_authGMWWordOfHCom2_slot0_le n cap ∅ _ κ z)).trans_eq (by simp [hp])
-  · rw [advantage_compSim]
-    exact (advantage_authGMWWord_dummy_le n cap ∅ _ κ z).trans_eq (by simp)
+  exact advantage_authGMWWordProtocolOfBitOT_le_zero_of_le_one hn _ Cset _ κ z
 
 /-- **Concrete `UC.TypedPush` realization of `fsfeRandCircuitFamily` over local bit OT**
 (synchronous-barrier and implicit-broadcast stand-ins, `#1212`): for every `n : ℕ` (including `0`),
@@ -538,7 +518,7 @@ theorem eval_run_ucTypedPushSystem_randSFEOfBitOT_univ_probe_threshold
     (randSFESimOfBitOT n wIn wRand wOut C) Finset.univ q κ z
     (by
       have h := isExtQueryBounded_randSFESimOfBitOT n wIn wRand wOut C κ Finset.univ
-      rwa [randSFESimOfBitOTExtBound, ite_eq_left rfl] at h)
+      rwa [randSFESimOfBitOTExtBound, maliciousGMWCircuitFamilySimExtBound, ite_eq_left rfl] at h)
 
 private noncomputable abbrev RandSFEHonestSimOfBitOT {n : ℕ} (wIn wRand wOut : ℕ → ℕ)
     (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ + wRand κ) (n * wOut κ)) :=
@@ -572,57 +552,31 @@ theorem eval_run_ucTypedPushSystem_randSFEOfBitOT_abort_threshold
   have hpiv : (pivot? Cset).isNone = false := by
     simp [pivot?, Finset.sdiff_nonempty.mpr fun hs =>
       hneU (Finset.eq_univ_of_forall fun i => hs (Finset.mem_univ i))]
-  let S := RandSFEHonestSimOfBitOT wIn wRand wOut C
-  let Sys := ucTypedPushSystem (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol
-    S Cset (pushProbeEnv q) κ
-  have hmk {In Out NQ NR AQ AR} (A : ExecAdversary n In Out NQ NR AQ AR) :
-      ucAdvComp A κ Cset = ucAdvComp (fun _ _ => A κ Cset) κ Cset :=
-    congrArg (PushComponent.mk _ _) (funext fun ⟨p, _⟩ => funext fun st => by
-      cases p <;> cases st <;> rfl)
-  have hideal : ideal = Sys := congrArg (fun c => execSystem _ c _) <| (hmk _).trans <|
-    (congrArg (fun M => ucAdvComp (fun _ _ => M) κ Cset)
-      (ite_eq_right hneU : randSFESimOfBitOT n wIn wRand wOut C κ Cset = S κ Cset)).trans
-      (hmk S).symm
-  have hi (rem : ℕ) (v : Option Bool) (hv : (rem = 0 ∧ v = none) ∨ (rem = 1 ∧ v = some true)) :
-      (TypedPush.run ideal z (rem + 6)).eval = PMF.pure v := by
-    rw [hideal, eval_run, eval_init_ucTypedPushSystem]
-    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun st hst => ?_
-    supp_cases hst with ⟨⟨⟨⟨sSlot, ⟨sTail, sMH⟩, sAG⟩, sD⟩, ⟨⟩⟩, -, sP, -, rfl⟩
-    have ha := randSFEOfBitOT_honest_handle_back (C := C) hneU (nq := .abort) (bq := .abort)
-      (by simp) sSlot sTail sMH sAG sD (by
-        dsimp only [simNetWord, simAbortWord, AuthGMWSim.qIdealBack]
-        simp only [hne0, hpiv, Bool.false_eq_true, ↓reduceIte, map_eq_pure_bind, bind_assoc]
-        rfl)
-    simp only [hne0, ↓reduceIte] at ha
-    have hadv1 : (Sys.comp .adv).handle ⟨.advQuery, q⟩
-        (UCAdvState.idle (((sSlot, (sTail, sMH), sAG), sD), PUnit.unit)) =
-        pure (.emit .netQuery (.inr .query), .waiting _) :=
-      (congrArg (fun p => ucAdvAction <$> UC.advance p) ha).trans rfl
-    have hne := Finset.notMem_empty (α := PushRole)
-    rw [runFrom_succ_env_of_pure Sys (rem + 5) rfl rfl rfl,
-      runFrom_succ_node_of_pure Sys (rem + 4) (i := .adv) rfl rfl (hne _) hadv1,
-      runFrom_succ_node_of_pure Sys (rem + 3) (i := .proto) rfl rfl (hne _) rfl,
-      runFrom_succ_node_of_pure Sys (rem + 2) (i := .adv) rfl rfl (hne _) rfl,
-      runFrom_succ_node_of_pure Sys (rem + 1) (i := .proto) rfl rfl (hne _) rfl,
-      runFrom_succ_node_of_pure Sys rem (i := .adv) rfl rfl (hne _) rfl]
-    rcases hv with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-    · rw [runFrom_zero, ProbComp.eval_pure, PMF.pure_map]
-      rfl
-    · rw [runFrom_succ_env_of_pure Sys 0 rfl rfl rfl, runFrom_zero, ProbComp.eval_pure,
-        PMF.pure_map]
-      rfl
-  have hilo (fuel) (hf : fuel ≤ 6) : (TypedPush.run ideal z fuel).eval = PMF.pure none :=
-    eval_run_eq_pure_none_of_le ideal z hf (hi 0 none (.inl ⟨rfl, rfl⟩))
-  have hihi (fuel) (hf : 7 ≤ fuel) : (TypedPush.run ideal z fuel).eval = PMF.pure (some true) :=
-    (eval_run_eq_of_none_eq_zero ideal z (by simp [hi 1 (some true) (.inr ⟨rfl, rfl⟩)]) hf).trans
-      (hi 1 (some true) (.inr ⟨rfl, rfl⟩))
-  refine ⟨hilo, hihi, fun fuel₁ fuel₂ hf₁ => ?_⟩
-  rw [TypedPush.eval_exec, TypedPush.eval_exec,
-    eval_run_typedPush_pushProbeEnv_five _ Cset q κ z hf₁, PMF.pure_map, Option.getD_some]
-  split_ifs with hf₂
-  · rw [hilo fuel₂ hf₂, PMF.pure_map, Option.getD_none]
-    exact Game.advantage_pure_of_ne (by decide)
-  · rw [hihi fuel₂ (by omega), PMF.pure_map, Option.getD_some, Game.advantage_self]
+  have hSym : randSFESimOfBitOT n wIn wRand wOut C κ Cset =
+      RandSFEHonestSimOfBitOT wIn wRand wOut C κ Cset := by
+    dsimp only [randSFESimOfBitOT, fullCorruptionSim]
+    exact ite_eq_right hneU
+  dsimp only [real, ideal]
+  generalize randSFEProtocolOfBitOT n wIn wRand wOut C = π
+  generalize randSFESimOfBitOT n wIn wRand wOut C = Sym at hSym ⊢
+  refine eval_run_ucTypedPushSystem_twoQuery_probe_threshold π
+    (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol Sym
+    (RandSFEHonestSimOfBitOT wIn wRand wOut C) Cset κ z q (.inr .query) (.inr .abort)
+    (Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inl .ack)))))) hSym
+    (fun ⟨⟨⟨sSlot, ⟨sTail, sMH⟩, sAG⟩, sD⟩, ⟨⟩⟩ => ?_)
+    (fun sP => ⟨.inr (RandSFEFamilyState.backdoor .query sP).1,
+      (RandSFEFamilyState.backdoor .query sP).2,
+      (ucProtoComp_handle_net ..).trans rfl⟩)
+    (fun sP => ⟨.inr (RandSFEFamilyState.backdoor .abort sP).1,
+      (RandSFEFamilyState.backdoor .abort sP).2,
+      (ucProtoComp_handle_net ..).trans rfl⟩)
+  have ha := randSFEOfBitOT_honest_handle_back (C := C) hneU (nq := .abort) (bq := .abort)
+    (by simp) sSlot sTail sMH sAG sD (by
+      dsimp only [simNetWord, simAbortWord, AuthGMWSim.qIdealBack]
+      simp only [hne0, hpiv, Bool.false_eq_true, ↓reduceIte, map_eq_pure_bind, bind_assoc]
+      rfl)
+  simp only [hne0, ↓reduceIte, liftSubNet] at ha
+  exact ⟨_, ha⟩
 
 /-! ### Single-party honest completion and exact fuel threshold -/
 
@@ -929,7 +883,8 @@ theorem eval_run_ucTypedPushSystem_randSFEOfBitOT_honest_threshold
     have hne : (∅ : Finset (Fin 1)) ≠ Finset.univ := by decide
     have hS : (randSFESimOfBitOT 1 (fun _ => 1) (fun _ => 0) (fun _ => 1) C κ ∅).IsExtQueryBounded
         2 := by
-      simpa only [randSFESimOfBitOTExtBound, hne, ↓reduceIte] using
+      simpa only [randSFESimOfBitOTExtBound, maliciousGMWCircuitFamilySimExtBound, hne,
+        ↓reduceIte] using
         isExtQueryBounded_randSFESimOfBitOT 1 (fun _ => 1) (fun _ => 0) (fun _ => 1) C κ ∅
     rw [eval_run_ucTypedPushSystem_of_cost _ _ ∅ _ κ z
       (isCostBounded_honestEnv b κ z 0 2 6) hS hf, hi, PMF.pure_map]
