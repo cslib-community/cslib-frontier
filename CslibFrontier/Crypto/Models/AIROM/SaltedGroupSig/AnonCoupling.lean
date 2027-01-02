@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.AnonHelpers
 public import CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.Games
-import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.Uniform
 import Mathlib.Tactic.Linarith
@@ -180,12 +179,11 @@ private theorem cylinderAcc_query_sig_eq_override
   rw [cylinderAcc_split_coord O.toPMF z hxJ, Finset.mul_sum]
   refine Finset.sum_congr rfl fun c _ => Eq.trans (Finset.sum_congr rfl fun H _ => ?_)
     (cylinderAcc_insert_eq_of_neverQueries O hxO c
-      (neverQueries_runWithHitFlag (neverQueries_simulate_overrideHandler xSig c _)
-        (fun _ _ => NeverQueries.pure _) hit1) hJI hxJ z)
+      (queriesSatisfy_runWithHitFlag (queriesSatisfy_simulate_overrideHandler xSig c _)
+        (fun _ _ => OracleComp.QueriesSatisfy.pure _) hit1) hJI hxJ z)
   by_cases hH : ∀ x ∈ insert xSig J, H x = Function.update z xSig c x
   · rw [ite_eq_left hH, ite_eq_left hH, run_runWithHitFlag_simulate_overrideHandler xEnc xSig hne
       c H (by simpa using hH xSig (Finset.mem_insert_self xSig J))]
-    rfl
   · rw [ite_eq_right hH, ite_eq_right hH]
 
 private theorem cylinderAcc_blindHonest_goodU_eq

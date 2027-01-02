@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.Games
 public import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.Uniform
-import Mathlib.Tactic.Linarith
 
 /-!
 # Concrete Specification and Unsalted Preprocessing Attacks for Group Signatures
@@ -201,40 +200,6 @@ private theorem unsaltedAnon_real_eq
         hbody H msk osk r).trans (PMF.bind_const _ _)).trans (PMF.bind_const _ _)).trans
     (PMF.bind_const _ _)
 
-private theorem uniform_bitString_bit_ne_half (hk : 0 < kLen) (b : Bool) :
-    (((PMF.uniformOfFintype (BitString kLen)).bind fun u =>
-      PMF.pure (decide (u ⟨0, hk⟩ ≠ b))) true).toReal = 1 / 2 := by
-  let ν : Game := (PMF.uniformOfFintype (BitString kLen)).bind fun u =>
-    PMF.pure (decide (u ⟨0, hk⟩ ≠ b))
-  have hsym : ν true = ν false := by
-    let e : BitString kLen := fun _ => true
-    have hshift := Probability.PMF.uniformOfFintype_bind_add_left e
-      (fun u => PMF.pure (decide (u ⟨0, hk⟩ ≠ b)))
-    change ((PMF.uniformOfFintype (BitString kLen)).bind _) true = _
-    rw [← hshift, PMF.bind_apply, PMF.bind_apply]
-    refine tsum_congr fun u => congrArg _ ?_
-    have hbit : decide ((e + u) ⟨0, hk⟩ ≠ b) = !(decide (u ⟨0, hk⟩ ≠ b)) := by
-      change decide ((true ^^ u ⟨0, hk⟩) ≠ b) = !(decide (u ⟨0, hk⟩ ≠ b))
-      cases u ⟨0, hk⟩ with
-      | false =>
-        cases b with
-        | false => rfl
-        | true => rfl
-      | true =>
-        cases b with
-        | false => rfl
-        | true => rfl
-    rw [hbit]
-    cases decide (u ⟨0, hk⟩ ≠ b) with
-    | false => simp
-    | true => simp
-  have hsum : (ν true).toReal + (ν false).toReal = 1 := by
-    have h1 : ν true + ν false = 1 := by
-      simpa only [tsum_fintype, Fintype.sum_bool] using ν.tsum_coe
-    rw [← ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _), h1, ENNReal.toReal_one]
-  rw [hsym] at hsum
-  linarith [congrArg ENNReal.toReal hsym]
-
 omit [Fintype ComRnd] [Nonempty ComRnd] in
 private theorem unsaltedAnon_ideal_eq_half
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
@@ -269,7 +234,15 @@ private theorem unsaltedAnon_ideal_eq_half
           (fun _ => PMF.pure (decide (u ⟨0, hk⟩ ≠ padBit))) fun _ _ => rfl).trans
           (PMF.bind_const _ _)).trans (PMF.bind_const _ _)
     rw [heval]
-    exact uniform_bitString_bit_ne_half hk padBit
+    obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hk.ne'
+    have hbit : (fun u : BitString (m + 1) => PMF.pure (decide (u ⟨0, hk⟩ ≠ padBit))) =
+        fun u => PMF.pure (u 0 == !padBit) := by
+      funext u
+      congr 1
+      change decide (u 0 ≠ padBit) = (u 0 == !padBit)
+      cases u 0 <;> cases padBit <;> rfl
+    rw [hbit, pmf_uniform_first_bit_beq (mLen := m) (!padBit)]
+    norm_num
   have henn (H : SaltedGroupSigDomain Unit OPK Rnd MPK CTHead M Com kLen → BitString kLen)
       (msk : MSK) (osk : OSK) (r : Rnd) :
       ProbComp.eval ((saltedGroupSigAnonIdealBody spec

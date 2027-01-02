@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.Games
 import CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.TraceCoupling
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import Mathlib.Tactic.Linarith
@@ -63,18 +64,6 @@ variable {Salt MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp State : Type}
   [Fintype MPK] [DecidableEq MPK] [Fintype CTHead] [DecidableEq CTHead]
   [Fintype M] [DecidableEq M] [Fintype Com] [DecidableEq Com]
   [Fintype ComRnd] [Nonempty ComRnd] {kLen : ℕ}
-
-private theorem bind_comm_triple_trace {α β γ δ ε : Type}
-    (μ : PMF α) (ν₁ : PMF β) (ν₂ : PMF γ) (ν₃ : PMF δ) (k : α → β → γ → δ → PMF ε) :
-    (μ.bind fun h => ν₁.bind fun a => ν₂.bind fun b => ν₃.bind fun c => k h a b c) =
-      (ν₁.bind fun a => ν₂.bind fun b => ν₃.bind fun c => PMF.pure (a, b, c)).bind fun q =>
-        let (a, b, c) := q
-        μ.bind fun h => k h a b c := by
-  simp only [PMF.bind_bind, PMF.pure_bind]
-  rw [PMF.bind_comm]
-  refine congrArg (PMF.bind ν₁) (funext fun _ => ?_)
-  rw [PMF.bind_comm]
-  exact congrArg (PMF.bind ν₂) (funext fun _ => PMF.bind_comm ..)
 
 omit [Nonempty Salt] in
 /-- Per-tuple unfixed-slice traceability bound: whenever the `(a, spec.mpkOf msk)` signature slice
@@ -188,13 +177,16 @@ public theorem bfrom_saltedGroupSigTrace_le_of_mpkProb {P q : ℕ}
     ENNReal.toReal_ofReal (by positivity)] at hr
   have hT_eq : bfromGame O (saltedGroupSigTraceExperiment spec mskGen oskGen q) B =
       μ.bind traceAt := by
-    simpa only [bfromGame, evalAgainstOracle, saltedGroupSigTraceExperiment, run_bind, run_sample,
-      ProbComp.eval_bind, ProbComp.eval_uniform] using bind_comm_triple_trace O.toPMF _ _ _ _
+    simp only [bfromGame, evalAgainstOracle, saltedGroupSigTraceExperiment, μ, traceAt,
+      run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform, PMF.bind_bind,
+      PMF.pure_bind]
+    exact bind_comm_triple O.toPMF _ _ _ _
   have hE_eq : bfromGame O (saltedGroupSigTraceExtractExperiment spec mskGen oskGen q) B =
       μ.bind extAt := by
-    simpa only [bfromGame, evalAgainstOracle, saltedGroupSigTraceExtractExperiment, run_bind,
-      run_sample, ProbComp.eval_bind, ProbComp.eval_uniform] using
-      bind_comm_triple_trace O.toPMF _ _ _ _
+    simp only [bfromGame, evalAgainstOracle, saltedGroupSigTraceExtractExperiment, μ, extAt,
+      run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform, PMF.bind_bind,
+      PMF.pure_bind]
+    exact bind_comm_triple O.toPMF _ _ _ _
   have hbad := bad_sig_pairs_mass_le O spec mskGen oskGen hpMax
   dsimp only at hbad
   rw [Game.coe_succProbability, Game.coe_succProbability, hT_eq, hE_eq]

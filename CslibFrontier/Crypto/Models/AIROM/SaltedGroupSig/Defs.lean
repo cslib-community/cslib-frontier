@@ -58,8 +58,8 @@ BMW03 CCA anonymity with an opening oracle.
   opener trapdoor, and HVZK unique-challenge proof specification.
 * `Cslib.Crypto.AIROM.saltedGroupSigSign`, `Cslib.Crypto.AIROM.saltedGroupSigVerify`,
   `Cslib.Crypto.AIROM.saltedGroupSigOpen`: pure signing, public verification, and selective
-  opening maps, with oracle-program counterparts `saltedGroupSigSignM`, `saltedGroupSigVerifyM`,
-  `saltedGroupSigOpenM` and the one-point oracle override handler `overrideHandler`.
+  opening maps, with oracle-program counterparts `saltedGroupSigSignM`, `saltedGroupSigVerifyM`, and
+  `saltedGroupSigOpenM`.
 
 ## Main results
 
@@ -72,7 +72,6 @@ BMW03 CCA anonymity with an opening oracle.
 * `Cslib.Crypto.AIROM.isQueryBounded_saltedGroupSigSignM`,
   `Cslib.Crypto.AIROM.isQueryBounded_saltedGroupSigVerifyM`,
   `Cslib.Crypto.AIROM.isQueryBounded_saltedGroupSigOpenM`,
-  `Cslib.Crypto.AIROM.isQueryBounded_overrideHandler`,
   `Cslib.Crypto.AIROM.run_saltedGroupSigSignM`,
   `Cslib.Crypto.AIROM.run_saltedGroupSigVerifyM`,
   `Cslib.Crypto.AIROM.run_saltedGroupSigOpenM`: oracle-program query bounds and evaluation laws.
@@ -321,7 +320,7 @@ public theorem saltedGroupSigOpen_isSome_of_verify [DecidableEq CTHead]
     (saltedGroupSigOpen spec mpk osk a H m sig).isSome = true := by
   simp [saltedGroupSigOpen, hv, hsurj]
 
-/-! ### Oracle-Program Implementations and One-Point Override Handler -/
+/-! ### Oracle-Program Implementations -/
 
 /-- Two-query oracle implementation of anonymous group signing. -/
 @[expose] public noncomputable def saltedGroupSigSignM
@@ -438,21 +437,5 @@ public theorem isQueryBounded_saltedGroupSigOpenM [DecidableEq CTHead]
     · simp [hh]
 
 end PureAlgorithms
-
-/-- Stateless one-point oracle override handler returning `val` on `target` and forwarding all other
-queries unchanged. -/
-@[expose] public def overrideHandler {Q R : Type} [DecidableEq Q] (target : Q) (val : R) :
-    Q → ProbOracleComp (fun _ : Q => R) R :=
-  fun q => if q = target then pure val else ProbOracleComp.query q
-
-/-- `overrideHandler target val` makes at most one outer oracle query per call. -/
-public theorem isQueryBounded_overrideHandler {Q R : Type} [DecidableEq Q] (target : Q) (val : R)
-    (q : Q) : (overrideHandler target val q).IsQueryBounded 1 := by
-  unfold overrideHandler
-  by_cases h : q = target
-  · simp only [h, ↓reduceIte]
-    exact OracleComp.IsCostBounded.pure val 1
-  · simp only [h, ↓reduceIte]
-    exact IsQueryBounded.query q
 
 end Cslib.Crypto.AIROM

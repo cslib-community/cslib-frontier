@@ -192,21 +192,6 @@ public theorem cylinderAcc_trackSlice_le {D Out α : Type}
         let sig ← saltedGroupSigSignM spec mpk opk a id (spec.issue msk id) rSig rho m
         traceJointLoop spec a msk osk B r' ((id, m) :: signedLog) advLog' (some (st', sig))
 
-private theorem runState_log_map_fst {Q R α : Type}
-    (p : ProbOracleComp (fun _ : Q => R) α) (H : Q → R) (log : List (Q × R)) :
-    Prod.fst <$> ((p.runState fun q s => ((logHandler q).run s).run fun d => pure (H d)).run log) =
-      p.run fun d => pure (H d) := by
-  induction p using ProbOracleComp.induction generalizing log with
-  | pure a => simp [run_pure, runState_pure, StateT.run_pure]
-  | sample_bind n cont ih =>
-    simp only [run_bind, run_sample, runState_bind, runState_sample, StateT.run_bind,
-      StateT.run_lift, bind_assoc, pure_bind, map_bind]
-    exact bind_congr fun v => ih v log
-  | query_bind q cont ih =>
-    simp only [run_bind, run_query, runState_bind, runState_query, logHandler, StateT.run,
-      pure_bind]
-    exact ih (H q) (log ++ [(q, H q)])
-
 /-- Projecting `traceJointLoop` onto its first coordinate recovers `saltedGroupSigTraceLoop`. -/
 public theorem run_traceJointLoop_map_fst [Fintype Rnd] [Nonempty Rnd]
     [Fintype ComRnd] [Nonempty ComRnd]
@@ -225,12 +210,9 @@ public theorem run_traceJointLoop_map_fst [Fintype Rnd] [Nonempty Rnd]
           fun d => pure (H d))
   | r, signedLog, advLog, st => by
     unfold traceJointLoop saltedGroupSigTraceLoop
-    simp only [run_bind, ProbComp.eval_bind, PMF.map_bind, run_simulateState]
-    have hlog_fst : (ProbComp.eval (((B (a, spec.mpkOf msk, osk, st)).runState
-        fun q s => ((logHandler q).run s).run fun d => pure (H d)).run advLog)).map Prod.fst =
-        ProbComp.eval ((B (a, spec.mpkOf msk, osk, st)).run fun d => pure (H d)) := by
-      rw [← ProbComp.eval_map, runState_log_map_fst]
-    rw [← hlog_fst, PMF.bind_map]
+    simp only [run_bind, ProbComp.eval_bind, PMF.map_bind]
+    rw [← map_fst_eval_run_simulateState_log (B (a, spec.mpkOf msk, osk, st)) advLog
+      (fun d => pure (H d)), PMF.bind_map]
     refine congrArg (PMF.bind _) (funext fun z => ?_)
     dsimp only [Function.comp_def]
     cases z.1 with

@@ -13,15 +13,18 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 /-!
 # Shared Slice Query Tracking for `AI-ROM` Proofs
 
-This low-fan-out module provides generic `ProbOracleComp` query tracking (`bindTrack`) and the
-injective-embedding simulation bridge (`run_bindTrack_simulate_eq_runState`) shared across salted
-`AI-ROM` reductions such as `CslibFrontier.Crypto.Models.AIROM.SaltedVRF` and
+This low-fan-out module provides generic `ProbOracleComp` query tracking (`bindTrack`), the
+injective-embedding simulation bridge (`run_bindTrack_simulate_eq_runState`), and the one-point
+oracle override combinator (`overrideHandler`) shared across salted `AI-ROM` reductions such as
+`CslibFrontier.Crypto.Models.AIROM.SaltedVRF` and
 `CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig`.
 
 ## Main definitions
 
 * `Cslib.Crypto.AIROM.bindTrack`: run a slice-oracle program while prepending each queried slice
   coordinate to `seen`, then invoke a continuation.
+* `Cslib.Crypto.AIROM.overrideHandler`: stateless one-point oracle override handler returning `val`
+  on `target` and forwarding all other queries unchanged.
 
 ## Main results
 
@@ -29,6 +32,8 @@ injective-embedding simulation bridge (`run_bindTrack_simulate_eq_runState`) sha
 * `Cslib.Crypto.AIROM.run_bindTrack_simulate_eq_runState`: exact bridge between `bindTrack` over a
   slice-simulated program and `ProbOracleComp.runState` query logging along any injective embedding
   `emb : D → Q`.
+* `Cslib.Crypto.AIROM.isQueryBounded_overrideHandler`: each call to `overrideHandler` makes at most
+  one outer oracle query.
 -/
 
 namespace Cslib.Crypto.AIROM
@@ -113,5 +118,21 @@ public theorem run_bindTrack_simulate_eq_runState {Q D Out α β : Type}
           simp [List.any_append, hne x, hseen x]
         simpa [hOut d hne, pure_bind] using
           ih (oracle d) seen (pre ++ [(d, oracle d)]) hseen' hk
+
+/-- Stateless one-point oracle override handler returning `val` on `target` and forwarding all other
+queries unchanged. -/
+@[expose] public def overrideHandler {Q R : Type} [DecidableEq Q] (target : Q) (val : R) :
+    Q → ProbOracleComp (fun _ : Q => R) R :=
+  fun q => if q = target then pure val else ProbOracleComp.query q
+
+/-- `overrideHandler target val` makes at most one outer oracle query per call. -/
+public theorem isQueryBounded_overrideHandler {Q R : Type} [DecidableEq Q] (target : Q) (val : R)
+    (q : Q) : (overrideHandler target val q).IsQueryBounded 1 := by
+  unfold overrideHandler
+  by_cases h : q = target
+  · simp only [h, ↓reduceIte]
+    exact OracleComp.IsCostBounded.pure val 1
+  · simp only [h, ↓reduceIte]
+    exact IsQueryBounded.query q
 
 end Cslib.Crypto.AIROM

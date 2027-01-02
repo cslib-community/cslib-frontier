@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.Games
+import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Bounds
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice -- shake: keep
 import CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.AnonBFROM
 import CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.TraceBFROM
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -139,6 +140,8 @@ end PureROM
 
 section ConcreteAIROM
 
+open Cslib.Crypto.AIROM.SaltedFDH
+
 variable {Salt MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp State : Type}
   [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [Fintype OPK] [DecidableEq OPK] [Fintype Rnd] [Nonempty Rnd] [DecidableEq Rnd]
@@ -248,18 +251,6 @@ public theorem airom_saltedGroupSigAnonLR_le_invert {S T P : ℕ}
   airom_saltedGroupSigAnonLR_le spec mskGen oskGen A hA hP hslack fun O σ => by
     rw [bfrom_saltedGroupSigAnonHit_eq_invert O spec mskGen oskGen (A.online σ)]
     exact hOW O σ
-
-private theorem exp_log_two_le_two {S T_exp P : ℕ} {slack : ℝ} (hslack : 0 < slack)
-    (hT : 0 < T_exp) (hregime : ((S : ℝ) + slack) * (T_exp : ℝ) ≤ (P : ℝ)) :
-    1 ≤ P ∧ Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ)) ≤ 2 := by
-  have hT_pos : (0 : ℝ) < (T_exp : ℝ) := by exact_mod_cast hT
-  have hP_pos : (0 : ℝ) < (P : ℝ) := lt_of_lt_of_le (mul_pos (by positivity) hT_pos) hregime
-  have hP : 1 ≤ P := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hP_pos
-  have hlog : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-  refine ⟨hP, ?_⟩
-  calc Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ))
-      ≤ Real.exp (Real.log 2) := Real.exp_le_exp.mpr ((div_le_iff₀ hP_pos).mpr (by nlinarith))
-    _ = 2 := Real.exp_log two_pos
 
 /-- **AI-ROM Salted Group Signature Adaptive Traceability Bound** (general `mskGen` with max
 public-key probability `pMax`, valid for all `1 <= P` and `0 < slack`). -/

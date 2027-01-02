@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.Defs
+public import CslibFrontier.Crypto.Models.AIROM.SliceTrack
 public import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
@@ -18,8 +19,8 @@ import Mathlib.Tactic.Positivity
 This module provides reusable `ProbOracleComp` and `cylinderAcc` lemmas used to prove concrete
 `BF-ROM` signer-anonymity bounds for salted random-oracle group signatures:
 
-* `Cslib.Crypto.AIROM.SaltedGroupSig.NeverQueries`: structural predicate asserting that an oracle
-  program never queries a given domain point `target`.
+* `Cslib.Crypto.AIROM.SaltedGroupSig.queriesSatisfy_simulate_overrideHandler`: any program simulated
+  through `overrideHandler target val` satisfies `QueriesSatisfy (· ≠ Sum.inr target)`.
 * `Cslib.Crypto.AIROM.SaltedGroupSig.cylinderAcc_insert_eq_of_neverQueries`: exact scaling of
   `cylinderAcc` when adding an unqueried, unfixed coordinate to the cylinder.
 * `Cslib.Crypto.AIROM.SaltedGroupSig.cylinderAcc_sample_congr`,
@@ -41,30 +42,19 @@ section CylinderHelpers
 
 variable {D R : Type}
 
-/-- Structural predicate stating that an oracle program never queries `target`. -/
-public inductive NeverQueries {α : Type} (target : D) :
-    ProbOracleComp (fun _ : D => R) α → Prop
-  | pure (a : α) : NeverQueries target (PFunctor.FreeM.pure a)
-  | liftBind_inl (m : ℕ)
-      (cont : probOracleSpec (fun _ : D => R) (Sum.inl m) → ProbOracleComp (fun _ : D => R) α)
-      (h : ∀ c, NeverQueries target (cont c)) :
-      NeverQueries target (PFunctor.FreeM.liftBind (Sum.inl m) cont)
-  | liftBind_inr (q : D) (hne : q ≠ target)
-      (cont : probOracleSpec (fun _ : D => R) (Sum.inr q) → ProbOracleComp (fun _ : D => R) α)
-      (h : ∀ r, NeverQueries target (cont r)) :
-      NeverQueries target (PFunctor.FreeM.liftBind (Sum.inr q) cont)
-
 /-- Any program simulated through `overrideHandler target val` never queries `target`. -/
-public theorem neverQueries_simulate_overrideHandler {α : Type} [DecidableEq D]
+public theorem queriesSatisfy_simulate_overrideHandler {α : Type} [DecidableEq D]
     (target : D) (val : R) (p : ProbOracleComp (fun _ : D => R) α) :
-    NeverQueries target (ProbOracleComp.simulate (overrideHandler target val) p) := by
+    OracleComp.QueriesSatisfy (· ≠ Sum.inr target)
+      (ProbOracleComp.simulate (overrideHandler target val) p) := by
   induction p with
-  | pure a => exact NeverQueries.pure a
+  | pure a => exact OracleComp.QueriesSatisfy.pure a
   | liftBind q cont ih =>
     cases q with
-    | inl m => exact NeverQueries.liftBind_inl m _ ih
+    | inl m =>
+      exact OracleComp.QueriesSatisfy.liftBind_iff.mpr ⟨by simp, ih⟩
     | inr d =>
-      change NeverQueries target
+      change OracleComp.QueriesSatisfy (· ≠ Sum.inr target)
         (overrideHandler target val d >>= fun r =>
           ProbOracleComp.simulate (overrideHandler target val) (cont r))
       unfold overrideHandler
@@ -72,19 +62,20 @@ public theorem neverQueries_simulate_overrideHandler {α : Type} [DecidableEq D]
       · simp only [hd, ↓reduceIte, pure_bind]
         exact ih val
       · simp only [hd, ↓reduceIte]
-        exact NeverQueries.liftBind_inr d hd _ ih
+        exact (OracleComp.QueriesSatisfy.query (by simp [hd])).bind ih
 
 /-- Adding a fresh, unfixed, never-queried coordinate `x` to the cylinder scales `cylinderAcc`
 by exactly `1 / |R|`. -/
 public theorem cylinderAcc_insert_eq_of_neverQueries
     [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] [DecidableEq R]
     {P : ℕ} (O : BitFixingOracle D R P) {x : D} (hxI : x ∉ O.fixed) (c : R)
-    {p : ProbOracleComp (fun _ : D => R) Bool} (hp : NeverQueries x p) :
+    {p : ProbOracleComp (fun _ : D => R) Bool}
+    (hp : OracleComp.QueriesSatisfy (· ≠ Sum.inr x) p) :
     ∀ {J : Finset D}, Disjoint J O.fixed → x ∉ J → ∀ (z : D → R),
       cylinderAcc O.toPMF (insert x J) (Function.update z x c) p =
         (Fintype.card R : ℝ)⁻¹ * cylinderAcc O.toPMF J z p := by
   have hR : (Fintype.card R : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero (α := R)
-  induction hp with
+  induction p with
   | pure b =>
     intro J hJI hxJ z
     cases b with
@@ -97,35 +88,38 @@ public theorem cylinderAcc_insert_eq_of_neverQueries
       rw [cylinderAcc_pure_true, cylinderAcc_pure_true, O.toPMF_cylinder_toReal hJI',
         O.toPMF_cylinder_toReal hJI, Finset.card_insert_of_notMem hxJ, pow_succ]
       field_simp [hR]
-  | liftBind_inl m cont _ ih =>
+  | liftBind q cont ih =>
     intro J hJI hxJ z
-    change cylinderAcc _ _ _ (OracleComp.query (Sum.inl m) >>= cont) =
-      _ * cylinderAcc _ _ _ (OracleComp.query (Sum.inl m) >>= cont)
-    rw [cylinderAcc_query_inl, cylinderAcc_query_inl]
-    simp_rw [ih _ hJI hxJ z, ← Finset.mul_sum]
-    ring
-  | liftBind_inr q hne cont _ ih =>
-    intro J hJI hxJ z
-    change cylinderAcc _ _ _ (OracleComp.query (Sum.inr q) >>= cont) =
-      _ * cylinderAcc _ _ _ (OracleComp.query (Sum.inr q) >>= cont)
-    by_cases hqI : q ∈ O.fixed
-    · rw [cylinderAcc_query_inr_fixed O.toPMF _ _
-          (fun H hH => (O.mem_support_toPMF_iff H).mp hH) hqI,
-        cylinderAcc_query_inr_fixed O.toPMF _ _
-          (fun H hH => (O.mem_support_toPMF_iff H).mp hH) hqI]
-      exact ih (O.vals q) hJI hxJ z
-    · by_cases hqJ : q ∈ J
-      · rw [cylinderAcc_query_inr_mem O.toPMF _ (Finset.mem_insert_of_mem hqJ),
-          cylinderAcc_query_inr_mem O.toPMF z hqJ, Function.update_of_ne hne]
-        exact ih (z q) hJI hxJ z
-      · have hqIns : q ∉ insert x J := by simp [hqJ, hne]
-        have hxIns : x ∉ insert q J := by simp [hxJ, Ne.symm hne]
-        have hJI' : Disjoint (insert q J) O.fixed := Finset.disjoint_insert_left.mpr ⟨hqI, hJI⟩
-        rw [cylinderAcc_split_coord O.toPMF _ hqIns, cylinderAcc_split_coord O.toPMF z hqJ,
-          Finset.mul_sum]
-        refine Finset.sum_congr rfl fun r _ => ?_
-        rw [Finset.insert_comm q x J, Function.update_comm (Ne.symm hne)]
-        exact ih r hJI' hxIns (Function.update z q r)
+    obtain ⟨hq, hcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hp
+    cases q with
+    | inl m =>
+      change cylinderAcc _ _ _ (OracleComp.query (Sum.inl m) >>= cont) =
+        _ * cylinderAcc _ _ _ (OracleComp.query (Sum.inl m) >>= cont)
+      rw [cylinderAcc_query_inl, cylinderAcc_query_inl]
+      simp_rw [ih _ (hcont _) hJI hxJ z, ← Finset.mul_sum]
+      ring
+    | inr d =>
+      have hne : d ≠ x := fun h => hq (by simp [h])
+      change cylinderAcc _ _ _ (OracleComp.query (Sum.inr d) >>= cont) =
+        _ * cylinderAcc _ _ _ (OracleComp.query (Sum.inr d) >>= cont)
+      by_cases hqI : d ∈ O.fixed
+      · rw [cylinderAcc_query_inr_fixed O.toPMF _ _
+            (fun H hH => (O.mem_support_toPMF_iff H).mp hH) hqI,
+          cylinderAcc_query_inr_fixed O.toPMF _ _
+            (fun H hH => (O.mem_support_toPMF_iff H).mp hH) hqI]
+        exact ih (O.vals d) (hcont _) hJI hxJ z
+      · by_cases hqJ : d ∈ J
+        · rw [cylinderAcc_query_inr_mem O.toPMF _ (Finset.mem_insert_of_mem hqJ),
+            cylinderAcc_query_inr_mem O.toPMF z hqJ, Function.update_of_ne hne]
+          exact ih (z d) (hcont _) hJI hxJ z
+        · have hqIns : d ∉ insert x J := by simp [hqJ, hne]
+          have hxIns : x ∉ insert d J := by simp [hxJ, Ne.symm hne]
+          have hJI' : Disjoint (insert d J) O.fixed := Finset.disjoint_insert_left.mpr ⟨hqI, hJI⟩
+          rw [cylinderAcc_split_coord O.toPMF _ hqIns, cylinderAcc_split_coord O.toPMF z hqJ,
+            Finset.mul_sum]
+          refine Finset.sum_congr rfl fun r _ => ?_
+          rw [Finset.insert_comm d x J, Function.update_comm (Ne.symm hne)]
+          exact ih r (hcont _) hJI' hxIns (Function.update z d r)
 
 /-- `cylinderAcc` depends on a private `ProbComp` sample only through its evaluated `PMF`. -/
 public theorem cylinderAcc_sample_congr {α : Type}
@@ -291,17 +285,25 @@ public theorem runWithHitFlag_query_ne {β : Type} [DecidableEq D] {target d : D
     OracleComp.query (Sum.inr d) >>= fun r => k r flag
   simp [hne]
 
-/-- `runWithHitFlag` preserves `NeverQueries x`. -/
-public theorem neverQueries_runWithHitFlag {α β : Type} [DecidableEq D] {x target : D}
+/-- `runWithHitFlag` preserves `OracleComp.QueriesSatisfy (· ≠ Sum.inr x)`. -/
+public theorem queriesSatisfy_runWithHitFlag {α β : Type} [DecidableEq D] {x target : D}
     {prog : ProbOracleComp (fun _ : D => R) α}
     {k : α → Bool → ProbOracleComp (fun _ : D => R) β}
-    (hp : NeverQueries x prog) (hk : ∀ v b, NeverQueries x (k v b)) :
-    ∀ flag : Bool, NeverQueries x (runWithHitFlag target prog flag k) := by
-  induction hp with
+    (hp : OracleComp.QueriesSatisfy (· ≠ Sum.inr x) prog)
+    (hk : ∀ v b, OracleComp.QueriesSatisfy (· ≠ Sum.inr x) (k v b)) :
+    ∀ flag : Bool, OracleComp.QueriesSatisfy (· ≠ Sum.inr x)
+      (runWithHitFlag target prog flag k) := by
+  induction prog with
   | pure v => exact fun flag => hk v flag
-  | liftBind_inl m cont _ ih => exact fun flag => NeverQueries.liftBind_inl m _ fun c => ih c flag
-  | liftBind_inr q hne cont _ ih =>
-    exact fun flag => NeverQueries.liftBind_inr q hne _ fun r => ih r (flag || decide (q = target))
+  | liftBind q cont ih =>
+    obtain ⟨hq, hcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hp
+    cases q with
+    | inl m =>
+      exact fun flag => OracleComp.QueriesSatisfy.liftBind_iff.mpr
+        ⟨by simp, fun c => ih c (hcont c) flag⟩
+    | inr d =>
+      exact fun flag => OracleComp.QueriesSatisfy.liftBind_iff.mpr
+        ⟨hq, fun r => ih r (hcont r) (flag || decide (d = target))⟩
 
 /-- On an oracle `H` with `H xSig = c` and `xSig != target`, `overrideHandler xSig c` is invisible
 inside `runWithHitFlag target`. -/

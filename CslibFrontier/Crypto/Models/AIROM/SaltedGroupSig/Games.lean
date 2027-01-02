@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.Defs
+public import CslibFrontier.Crypto.Models.AIROM.SliceTrack
 public import CslibFrontier.Languages.Probabilistic.Oracle.SimulateState
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 
