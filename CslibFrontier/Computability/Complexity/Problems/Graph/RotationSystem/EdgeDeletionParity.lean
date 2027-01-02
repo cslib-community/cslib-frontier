@@ -26,22 +26,6 @@ namespace Cslib.Complexity.Graph.RotationSystem
 
 open Equiv
 
-/-- A face-dart potential extends over two removed points with zero differences there
-and the original differences on retained darts. The input permutation is the one before
-skipping the two points, not necessarily the original rotation's face permutation. -/
-theorem exists_extend_facePotential {G : Graph} {r : RotationSystem G}
-    {x : Fin G.edges.length → Bool} {p : Dart G → Bool}
-    (hp : ∀ d, x d.1 = (p d ^^ p (r.faceNext d))) (g : Perm (Option (Option (Dart G))))
-    (hg : r.faceNext = removeNone (removeNone g)) :
-    ∃ P : Option (Option (Dart G)) → Bool,
-      P (g none) = P none ∧ P (g (some none)) = P (some none) ∧
-      ∀ d, x d.1 = (P (some (some d)) ^^ P (g (some (some d)))) := by
-  let q := Perm.extendRemoveNone (removeNone g) p false
-  refine ⟨Perm.extendRemoveNone g q false, (Perm.extendRemoveNone_none g q false).symm,
-    Perm.extendRemoveNone_extendRemoveNone_apply_some_none g p false false, fun d => ?_⟩
-  simpa only [q, Perm.extendRemoveNone_some,
-    Perm.extendRemoveNone_extendRemoveNone_apply_some_some, ← hg] using hp d
-
 /-- Every face-even labeling of the actual deleted graph extends to a face-even labeling
 of the original graph, retaining every old edge position. The bit on the removed edge is
 constructed from face-dart potentials; no lifting or embedding provider is a premise. -/
