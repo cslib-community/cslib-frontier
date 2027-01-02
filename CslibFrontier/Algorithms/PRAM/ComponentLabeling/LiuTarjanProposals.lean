@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.PRAM.ComponentLabeling
 public import CslibFrontier.Algorithms.Lean.LiuTarjan
-public import CslibFrontier.Algorithms.PRAM.ComponentLabeling.MinimumScatter
+public import CslibFrontier.Algorithms.PRAM.ComponentLabeling.MinimumScatter.Proposal
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import CslibFrontier.Computability.PRAM.IndexedRead
 import CslibFrontier.Computability.PRAM.OrReduction

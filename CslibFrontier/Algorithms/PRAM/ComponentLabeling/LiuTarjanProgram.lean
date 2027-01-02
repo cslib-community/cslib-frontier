@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.PRAM.ComponentLabeling.LiuTarjanProposals
+public import CslibFrontier.Algorithms.PRAM.ComponentLabeling.MinimumScatter
 import CslibFrontier.Computability.PRAM.Loop
 import CslibFrontier.Computability.PRAM.BlockWrite
 import CslibFrontier.Computability.PRAM.PointerJump

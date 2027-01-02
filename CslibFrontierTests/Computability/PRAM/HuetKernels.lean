@@ -7,11 +7,11 @@ Authors: Win Wang
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Algorithms.PRAM.Unification.BinaryFinish
+import CslibFrontier.Algorithms.PRAM.Unification.BinaryMinCRCW
 import CslibFrontier.Algorithms.PRAM.Unification.ExclusivePublication
 import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ColeProposals
 import CslibFrontier.Foundations.TermRewriting.TermGraph
-meta import CslibFrontier.Algorithms.PRAM.Unification.BinaryFinish
+meta import CslibFrontier.Algorithms.PRAM.Unification.BinaryMinCRCW
 meta import CslibFrontier.Algorithms.PRAM.Unification.ExclusivePublication
 meta import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ColeProposals
 
@@ -232,10 +232,13 @@ private example :
   refine ⟨out, run, Subtype.ext ?_, ?_⟩
   · rw [reads.1, reads.1, show next 2 = next 3 from merged]
   · have outside : (39 : Fin 64) ∉ kernels.writes := by
-      simp only [kernels, RoundLayout.Kernels.writes, RoundLayout.crcwKernels,
+      simp only [kernels, RoundLayout.Kernels.writes,
         ChildRequests.Layout.outputs, Set.mem_union, Set.mem_insert_iff, Set.mem_singleton_iff,
-        Block.mem_range_cell, ComponentLabeling.LiuTarjan.Workspace.scratch, Set.mem_ofPred_eq]
-      decide
+        Block.mem_range_cell]
+      rintro (h | h)
+      · revert h; decide
+      · have := layout.crcwKernels_scratch 40 (by decide) (by decide) (by decide) h
+        omega
     rw [frame outside]
     rfl
 

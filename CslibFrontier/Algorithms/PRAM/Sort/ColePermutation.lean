@@ -7,9 +7,10 @@ Authors: Win Wang
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.PRAM.Sort.Cole
+public import CslibFrontier.Algorithms.PRAM.Sort.Cole.Layout
 public import Mathlib.Data.Fin.Tuple.Sort
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Algorithms.PRAM.Sort.Cole
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Computability.PRAM.BlockWrite
@@ -191,7 +192,7 @@ def permutationProgram (scratch : Block (permutationWords n) M) (keyCode : Fin n
   (Program.stage (layout.input.write (pack keyCode maxKey))).seq layout.program
 
 /-- Charge the packing pass and all CREW sorting rounds. -/
-@[expose] def permutationLimit (n M keyTime keySpace : ℕ) : Usage :=
+def permutationLimit (n M keyTime keySpace : ℕ) : Usage :=
   (⟨keyTime + 7, 1 + padded n * (keyTime + 6), M + padded n * (keySpace + 3)⟩ : Usage).thenDo
     (limit (Nat.clog 2 n) M)
 

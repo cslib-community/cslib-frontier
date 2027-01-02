@@ -7,7 +7,8 @@ Authors: Win Wang
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ShortLists.Retention
+public import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ShortLists.Cycles
+import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ShortLists.Retention
 
 /-!
 # Selecting a single list entry
