@@ -39,9 +39,11 @@ import Mathlib.Tactic.Ring
 Formalizes the real-symmetric PSD factorization scaling and density-matrix low-degree square
 approximation engine of Lee-Raghavendra-Steurer (STOC 2015, arXiv:1411.6317v1, §§2.2, 3.1, 4):
 real density matrices and relative entropy, factorization rescaling and scaling (Lemma 2.1,
-Theorem 3.3), single-test polynomial-square approximation (Lemmas 4.2-4.3, Cor. 4.4, Thms. 3.4 &
-4.1), and multi-test MMWU mirror descent and hypercube square approximation (Lemma 4.6 with
-corrected `+` update sign matching Cor. 4.7 eq. (4.20), Theorem 4.5, Theorem 2.2).
+Theorem 3.3), single-test Gibbs and polynomial-square approximation (Lemmas 4.2-4.3, a
+weaker-degree variant of Cor. 4.4 omitting the `1 / log log(1 / ε)` factor, and Thm. 3.4;
+Thm. 4.1's `log(1 / ε) / log log(1 / ε)` bound and uniform-dependence clause remain open), and
+multi-test MMWU mirror descent and hypercube square approximation (Lemma 4.6 with corrected `+`
+update sign matching Cor. 4.7 eq. (4.20), Theorem 4.5, Theorem 2.2).
 
 ## Main definitions
 
@@ -60,10 +62,11 @@ corrected `+` update sign matching Cor. 4.7 eq. (4.20), Theorem 4.5, Theorem 2.2
   nonnegativity, and Gibbs variational inequality.
 * `Cslib.ForMathlib.Matrix.exists_balanced_realPsdFactorization`,
   `Cslib.ForMathlib.Matrix.exists_scaledRealPsdFactorization`: LRS15 Lemma 2.1 and Theorem 3.3.
-* `Cslib.ForMathlib.Matrix.traceNorm_gibbsState_sub_polySqState_le`,
+* `Cslib.ForMathlib.Matrix.trace_mul_gibbsState_le`,
+  `Cslib.ForMathlib.Matrix.traceNorm_gibbsState_sub_polySqState_le`,
   `Cslib.ForMathlib.Matrix.exists_poly_traceNorm_gibbsState_sub_polySqState_le`,
-  `Cslib.ForMathlib.Matrix.exists_poly_trace_mul_polySqState_le`: LRS15 Lemma 4.3, Corollary 4.4,
-  and Theorems 3.4 & 4.1.
+  `Cslib.ForMathlib.Matrix.exists_poly_trace_mul_polySqState_le`: LRS15 Lemmas 4.2-4.3, a
+  weaker-degree variant of Corollary 4.4, and Theorem 3.4 (leaving Theorem 4.1 open).
 * `Cslib.ForMathlib.Matrix.exists_mirrorDescent_gibbs_approx`,
   `Cslib.ForMathlib.Matrix.exists_poly_convex_approx`,
   `Cslib.ForMathlib.Matrix.exists_lowDegree_square_hypercube_approx`: LRS15 Lemma 4.6,
@@ -552,7 +555,9 @@ private theorem eq_zero_of_psd_zero {m n : Type*} {M : Matrix m n ℝ} {r : ℕ}
         (F.trace_mul_eq i j).symm)
     (fun hB0 => le_antisymm (hB0 ▸ hM_le i j) (F.nonneg i j))
 
-/-- **LRS15 Lemma 2.1 (Factorization rescaling)** [LeeRaghavendraSteurer2015, p. 14]. -/
+/-- **LRS15 Lemma 2.1 (Factorization rescaling)** [LeeRaghavendraSteurer2015, Section 2.2, p. 14]:
+normalized existence form used in Theorem 3.3 (p. 18), for finite `m`, arbitrary `n`, and any
+upper bound `B ≥ 0` on `M` (avoiding the printed `sup`/`N_{ij}` typo on p. 14). -/
 theorem exists_balanced_realPsdFactorization {m n : Type*} [Finite m] {M : Matrix m n ℝ} {r : ℕ}
     (hM_fac : HasRealPsdFactorization M r) {B : ℝ} (hB : 0 ≤ B) (hM_le : ∀ i j, M i j ≤ B) :
     ∃ G : RealPsdFactorization M r, (∀ i, G.left i ≤ ((r : ℝ) ^ 2 * B) • 1) ∧
@@ -691,7 +696,11 @@ private theorem exists_scale_positive_realPsdFactorization {m n : Type*} [Fintyp
     exact (sub_nonneg.mp hnn).trans <|
       (mul_le_of_le_one_right (by positivity) (hG_right j)).trans_eq (by ring)
 
-/-- **LRS15 Theorem 3.3 (PSD factorization scaling)** [LeeRaghavendraSteurer2015, p. 18]. -/
+/-- **LRS15 Theorem 3.3 (PSD factorization scaling)** [LeeRaghavendraSteurer2015, Section 3.1,
+pp. 18-19]: parameterized by any `r` witnessing `HasRealPsdFactorization M r` (instantiating at
+`r = (realPsdRank M).toNat` for finite nonnegative `M`) and any upper bound `B` on `M`;
+`ScaledRealPsdFactorization.opNorm_left_le` and `ScaledRealPsdFactorization.right_le_smul_uniform`
+give printed Items 3 and 4. -/
 theorem exists_scaledRealPsdFactorization {m n : Type*} [Fintype m] [Nonempty m]
     {M : Matrix m n ℝ} {r : ℕ} (hM_fac : HasRealPsdFactorization M r)
     {B η : ℝ} (hM_le : ∀ i j, M i j ≤ B) (hη0 : 0 < η) (hη1 : η ≤ 1) :
@@ -726,7 +735,8 @@ section Approx
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
-/-- **LRS15 Lemma 4.2** [LeeRaghavendraSteurer2015, p. 24]. -/
+/-- **LRS15 Lemma 4.2** [LeeRaghavendraSteurer2015, Section 4.1, p. 24]: sharp `S(Q ‖ U) / lam`
+bound for all `lam > 0` (implying `+ ε` whenever `lam ≥ S(Q ‖ U) / ε`). -/
 theorem trace_mul_gibbsState_le {F Q : Matrix ι ι ℝ} (hF : F.IsHermitian)
     (hQ : IsRealDensityMatrix Q) {lam : ℝ} (hlam : 0 < lam) :
     (F * gibbsState ((-lam) • F)).trace ≤
@@ -826,7 +836,8 @@ private theorem sum_abs_div_sum_sub_le {κ : Type*} [Fintype κ] {a b : κ → �
       field_simp [hZa.ne']
       ring
 
-/-- **LRS15 Lemma 4.3** [LeeRaghavendraSteurer2015, p. 24]: `δ`-approx of `exp(x / 2)`. -/
+/-- **LRS15 Lemma 4.3** [LeeRaghavendraSteurer2015, Section 4.1, pp. 24-25]: `δ`-approx of
+`exp(x / 2)` on `[a, b]` with strict `δ < 1` (preventing `p = 0` and `0 / 0` at `δ = 1`). -/
 theorem traceNorm_gibbsState_sub_polySqState_le [Nonempty ι] {F : Matrix ι ι ℝ}
     (hF : F.IsHermitian) {p : Polynomial ℝ} {a b δ : ℝ} (hδ1 : δ < 1)
     (heig : ∀ i : ι, hF.eigenvalues i ∈ Set.Icc a b)
@@ -936,7 +947,10 @@ theorem exists_taylor_exp_poly {τ δ : ℝ} (hδ0 : 0 < δ)
     simp only [Polynomial.eval_zero, sub_zero, abs_of_pos (Real.exp_pos y)]
     exact le_mul_of_one_le_left (Real.exp_pos y).le (le_of_not_ge hδ1)
 
-/-- **LRS15 Corollary 4.4** [LeeRaghavendraSteurer2015, p. 25]: trace-norm Gibbs approximation. -/
+/-- Trace-norm Gibbs polynomial-square approximation (a weaker-degree step after
+[LeeRaghavendraSteurer2015, Corollary 4.4, Section 4.1, p. 25]): holds for all `ε > 0` with degree
+`≤ ⌈8 ‖F‖ + log(max 2 (6 / ε))⌉`, omitting the printed `1 / log log(1 / ε)` factor and
+coefficient-nonnegativity assertion (leaving printed Corollary 4.4 open). -/
 theorem exists_poly_traceNorm_gibbsState_sub_polySqState_le [Nonempty ι] {F : Matrix ι ι ℝ}
     (hF : F.IsHermitian) {ε : ℝ} (hε : 0 < ε) :
     ∃ p : Polynomial ℝ,
@@ -1058,7 +1072,10 @@ private theorem mmwu_potential_step [Nonempty ι] (Q : Matrix ι ι ℝ) {X A : 
     Matrix.trace_mul_comm Q A, Matrix.mul_sub, Matrix.trace_sub]
   linarith
 
-/-- **LRS15 Lemma 4.6** [LeeRaghavendraSteurer2015, p. 27]: sparse MMWU Gibbs approximation. -/
+/-- **LRS15 Lemma 4.6** [LeeRaghavendraSteurer2015, Section 4.2, pp. 27-29]: sparse MMWU Gibbs
+approximation with the corrected `+` update sign (matching Corollary 4.7 eq. (4.20), p. 30),
+stopping step `t ≤ ⌊(4 Δ^2 / ε^2) S(Q ‖ Q₀)⌋`, step size `min (ε / (2 Δ^2)) (1 / Δ)`,
+positive-definite `Q₀`, and uniform bound `Δ` in place of compactness. -/
 theorem exists_mirrorDescent_gibbs_approx {T : Set (Matrix ι ι ℝ)} {Δ ε : ℝ} (hΔ : 0 < Δ)
     (hε : 0 < ε) (hT_sym : ∀ A ∈ T, A.IsHermitian)
     (hT_norm : ∀ A ∈ T, ‖Matrix.toEuclideanCLM (𝕜 := ℝ) A‖ ≤ Δ) {Q Q₀ : Matrix ι ι ℝ}
@@ -1126,7 +1143,10 @@ theorem exists_mirrorDescent_gibbs_approx {T : Set (Matrix ι ι ℝ)} {Δ ε : 
       simp only [S, realRelativeEntropy, Matrix.mul_sub, Matrix.trace_sub]] at hlt
   linarith [trace_mul_sub_log_le_log_trace_exp hQ hXh]
 
-/-- **LRS15 Theorem 4.5** [LeeRaghavendraSteurer2015, p. 26]: convex-family square approximation. -/
+/-- **LRS15 Theorem 4.5** [LeeRaghavendraSteurer2015, Section 4.2, pp. 26, 29]: convex-family
+polynomial-square approximation for all `ε > 0`, dropping compactness for `T.Nonempty` and uniform
+bound `Δ`, with explicit degree bound `⌈44 (1 + S(Q ‖ U)) (Δ / ε)⌉` and normalized state
+`polySqState p F` (equivalent to `Tr(p̃(F)^2) = 1` by scalar rescaling of `p`). -/
 theorem exists_poly_convex_approx {T : Set (Matrix ι ι ℝ)} {Δ ε : ℝ} (hε : 0 < ε)
     (hT_ne : T.Nonempty) (hT_conv : Convex ℝ T) (hT_sym : ∀ A ∈ T, A.IsHermitian)
     (hT_norm : ∀ A ∈ T, ‖Matrix.toEuclideanCLM (𝕜 := ℝ) A‖ ≤ Δ) {Q : Matrix ι ι ℝ}
@@ -1192,7 +1212,11 @@ theorem exists_poly_convex_approx {T : Set (Matrix ι ι ℝ)} {Δ ε : ℝ} (h�
       rw [← Matrix.trace_add, ← Matrix.mul_add, sub_add_sub_cancel]]
     linarith⟩
 
-/-- **LRS15 Theorems 3.4 & 4.1** [LeeRaghavendraSteurer2015, pp. 20, 24]: single-test approx. -/
+/-- **LRS15 Theorem 3.4** [LeeRaghavendraSteurer2015, Section 3.1, p. 20]: single-test
+polynomial-square density-matrix approximation for all `ε > 0` with degree
+`≤ ⌈44 (1 + S(Q ‖ U)) (‖F‖ / ε)⌉`. Does not establish the sharper
+`O(log(1 / ε) / log log(1 / ε))` additive term or uniform-dependence clause of Theorem 4.1
+(Section 4.1, p. 24), which remains open. -/
 theorem exists_poly_trace_mul_polySqState_le {F Q : Matrix ι ι ℝ} (hF : F.IsHermitian)
     (hQ : IsRealDensityMatrix Q) {ε : ℝ} (hε : 0 < ε) :
     ∃ p : Polynomial ℝ,
@@ -1352,7 +1376,10 @@ private theorem qc_polySqState_factor {n r : ℕ} {Λ₀ : (Fin n → Bool) → 
       simp only [R, Pi.smul_apply, Matrix.smul_mul, Matrix.mul_smul, smul_smul, hsqrt_inv],
     blockDiagonal_smul, smul_smul, mul_inv, mul_comm ((2 : ℝ) ^ n)⁻¹]
 
-/-- **LRS15 Theorem 2.2** [LeeRaghavendraSteurer2015, p. 15]: hypercube low-degree square approx. -/
+/-- **LRS15 Theorem 2.2** [LeeRaghavendraSteurer2015, Section 2.2, p. 15]: hypercube low-degree
+matrix-square approximation, strengthened from PSD tests `S^r_+` to all real symmetric tests
+`(Λ x).IsHermitian` for arbitrary `κ : ℕ`, `ω : ℝ`, and `ε > 0`, with explicit degree bound
+`⌈44 (1 + S(U_Q ‖ U)) (ω / ε)⌉ * κ`. -/
 theorem exists_lowDegree_square_hypercube_approx {n r κ : ℕ}
     {Q : (Fin n → Bool) → Matrix (Fin r) (Fin r) ℝ} (hQ_psd : ∀ x, (Q x).PosSemidef)
     (hQ_tr : 𝔼 x, (Q x).trace = 1) {ω ε : ℝ} (hε : 0 < ε) :
