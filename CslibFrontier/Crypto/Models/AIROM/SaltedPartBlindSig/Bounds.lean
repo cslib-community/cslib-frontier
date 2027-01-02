@@ -9,11 +9,11 @@ module
 
 public import Cslib.Crypto.Negligible
 public import CslibFrontier.Crypto.Models.AIROM.SaltedPartBlindSig.OmInv
+import CslibFrontier.Crypto.Models.AIROM.PolyLift
 import CslibFrontier.Crypto.Models.AIROM.SaltedPartBlindSig.Reduction
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -215,48 +215,6 @@ end ConcreteBounds
 
 section Asymptotic
 
-private theorem negligible_of_airom_pbs_bound {Salt G : ℕ → Type}
-    [∀ n, Fintype (Salt n)] [∀ n, Fintype (G n)]
-    {S polyQ : ℕ → ℕ} {eps_inv : ℕ → ℝ≥0} {g : ℕ → Game}
-    (hpolyQ : PolynomiallyBounded polyQ)
-    (hSaltS : Negligible (fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)))
-    (hSalt : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (Salt n))
-    (hG : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (G n))
-    (hInv : Negligible eps_inv)
-    (hbound : ∀ᶠ n in Filter.atTop,
-      (Game.succProbability (g n) : ℝ) ≤
-        2 * ((((S n + (n + 1)) * polyQ n : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) +
-          1 / (Fintype.card (G n) : ℝ) + (eps_inv n : ℝ)) +
-          (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ))) :
-    Negligible (fun n => Game.succProbability (g n)) := by
-  let polyD : ℕ → ℕ := fun n => (n + 1) * polyQ n + 1
-  have hpolyD : PolynomiallyBounded polyD :=
-    ((PolynomiallyBounded.id.add (.const 1)).mul hpolyQ).add (.const 1)
-  have hle : ∀ᶠ n in Filter.atTop,
-      (Game.succProbability (g n) : ℝ) ≤
-        2 * ((polyQ n : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) +
-          (polyD n : ℝ) / (2 : ℝ) ^ n + (eps_inv n : ℝ)) +
-          ((2 : ℝ) ^ (n + 1))⁻¹ := by
-    filter_upwards [hSalt, hG, hbound] with n hSaltn hGn hb
-    have hS' : (2 : ℝ) ^ n ≤ (Fintype.card (Salt n) : ℝ) := by exact_mod_cast hSaltn
-    have hG' : (2 : ℝ) ^ n ≤ (Fintype.card (G n) : ℝ) := by exact_mod_cast hGn
-    have hPeq : (((S n + (n + 1)) * polyQ n : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) =
-        (polyQ n : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) +
-          (((n + 1) * polyQ n : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) := by
-      push_cast
-      ring
-    have hPsplit : (((S n + (n + 1)) * polyQ n : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) ≤
-        (polyQ n : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) +
-          (((n + 1) * polyQ n : ℕ) : ℝ) / (2 : ℝ) ^ n := hPeq ▸ by gcongr
-    have ht2 : 1 / (Fintype.card (G n) : ℝ) ≤ 1 / (2 : ℝ) ^ n := by gcongr
-    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
-    have hD : (((n + 1) * polyQ n : ℕ) : ℝ) / (2 : ℝ) ^ n + 1 / (2 : ℝ) ^ n =
-        (polyD n : ℝ) / (2 : ℝ) ^ n := by
-      simp only [polyD, Nat.cast_add, Nat.cast_mul, Nat.cast_one]
-      ring
-    linarith
-  negligible eventually hle
-
 variable {PK Salt Info M G State : ℕ → Type}
   [∀ n, Fintype (PK n)] [∀ n, Nonempty (PK n)]
   [∀ n, Fintype (Salt n)] [∀ n, Nonempty (Salt n)] [∀ n, DecidableEq (Salt n)]
@@ -286,7 +244,7 @@ public theorem negligible_airom_saltedPbsOmuf_of_omInv_le {S q T : ℕ → ℕ} 
           (fun p i x => (f n p i).symm x) (q n) (T n) O ((A n).online σ)) : ℝ) ≤
           (eps_inv n : ℝ)) :
     Negligible (fun n => Game.succProbability (saltedPbsOmufGame (f n) (q n) (A n))) := by
-  refine negligible_of_airom_pbs_bound (Salt := Salt) (G := G) (S := S)
+  refine negligible_of_airom_inv_bound (Salt := Salt) (X := G) (S := S)
     (polyQ := fun n => (q n + 1) * (T n + 1)) ((hq.add (.const 1)).mul (hT.add (.const 1)))
     hSaltS hSalt hG hInv ?_
   filter_upwards [hInvBound] with n hInvn
@@ -314,7 +272,7 @@ public theorem negligible_airom_saltedPbsKoa_of_inv_le {S T : ℕ → ℕ} {eps_
         (Game.succProbability (saltedPbsZeroSignInvGame (fun p i x => f n p i x) (T n) O
           ((A n).online σ)) : ℝ) ≤ (eps_inv n : ℝ)) :
     Negligible (fun n => Game.succProbability (saltedPbsKoaGame (f n) (A n))) := by
-  refine negligible_of_airom_pbs_bound (Salt := Salt) (G := G) (S := S)
+  refine negligible_of_airom_inv_bound (Salt := Salt) (X := G) (S := S)
     (polyQ := fun n => T n + 1) (hT.add (.const 1)) hSaltS hSalt hG hInv ?_
   filter_upwards [hInvBound] with n hInvn
   exact airom_saltedPbsKoa_le_two_of_inv_le (f n) (A n) (hA n)
