@@ -211,13 +211,13 @@ theorem BreakerWinsAt.transfer {J' : Type*} {W' : J' → Finset C} {S S' : Finse
 theorem makerWinsAt_map_iff {C' : Type*} [DecidableEq C'] (e : C ↪ C') (W : J → Finset C)
     {p : MakerBreakerRole} {F M : Finset C} :
     MakerWinsAt (fun j => (W j).map e) p (F.map e) (M.map e) ↔ MakerWinsAt W p F M :=
-  ownerWinsAt_map_iff e fun M => exists_congr fun _ => Finset.map_subset_map
+  ownerWinsAt_map_iff e fun _ => exists_congr fun _ => Finset.map_subset_map
 
 /-- Renaming cells along an embedding preserves Breaker's win. -/
 theorem breakerWinsAt_map_iff {C' : Type*} [DecidableEq C'] (e : C ↪ C') (W : J → Finset C)
     {p : MakerBreakerRole} {F M : Finset C} :
     BreakerWinsAt (fun j => (W j).map e) p (F.map e) (M.map e) ↔ BreakerWinsAt W p F M :=
-  opponentWinsAt_map_iff e fun M => forall_congr' fun _ => not_congr Finset.map_subset_map
+  opponentWinsAt_map_iff e fun _ => forall_congr' fun _ => not_congr Finset.map_subset_map
 
 /-- Pairing strategy for Maker: Maker may assume `{u, v}` played (`u` for Maker, `v` for Breaker)
 whenever holding `v` instead of `u` preserves Maker's win. -/
@@ -321,6 +321,7 @@ theorem BreakerWinsAt.of_invariant (Good : Finset C → Finset C → Prop)
     ∀ F M, Good F M → BreakerWinsAt W .breaker F M :=
   OpponentWinsAt.of_invariant Good hfin hstep
 
+omit [DecidableEq C] in
 private theorem monotone_exists_subset (W : J → Finset C) :
     Monotone (fun S : Finset C => ∃ j, W j ⊆ S) :=
   fun _ _ hsub ⟨j, hj⟩ => ⟨j, hj.trans hsub⟩

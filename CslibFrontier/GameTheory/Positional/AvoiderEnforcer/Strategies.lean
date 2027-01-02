@@ -122,20 +122,17 @@ theorem EnforcerWinsAt.of_invariant (Good : Finset C → Finset C → Prop)
 
 /-! ### The enforcer's endgame -/
 
-private theorem monotone_exists_subset_ae (A : J → Finset C) :
-    Monotone (fun S : Finset C => ∃ j, A j ⊆ S) :=
-  fun _ _ hsub ⟨j, hj⟩ => ⟨j, hj.trans hsub⟩
-
 /-- Once the avoider holds an avoider set, the enforcer wins. -/
 theorem EnforcerWinsAt.of_lost {j : J} {p : Role} {F M : Finset C} (hj : A j ⊆ M) :
     EnforcerWinsAt A p F M :=
-  enforcerWinsAt_iff_opponentWinsAt.2 (OpponentWinsAt.of_done (monotone_exists_subset_ae A) ⟨j, hj⟩)
+  enforcerWinsAt_iff_opponentWinsAt.2
+    (OpponentWinsAt.of_done (fun _ _ h ⟨i, hi⟩ => ⟨i, hi.trans h⟩) ⟨j, hj⟩)
 
 /-- **One missing cell**: if the avoider holds all cells of an avoider set but the free cell `c`,
 the enforcer, to move with an even number of free cells, wins by never claiming `c`. -/
 theorem EnforcerWinsAt.of_one {j : J} {c : C} {F M : Finset C} (hev : Even F.card) (hc : c ∈ F)
     (hj : A j ⊆ insert c M) : EnforcerWinsAt A .enforcer F M :=
   enforcerWinsAt_iff_opponentWinsAt.2
-    (OpponentWinsAt.of_one (monotone_exists_subset_ae A) hev hc ⟨j, hj⟩)
+    (OpponentWinsAt.of_one (fun _ _ h ⟨i, hi⟩ => ⟨i, hi.trans h⟩) hev hc ⟨j, hj⟩)
 
 end Cslib.GameTheory.Positional
