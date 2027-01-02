@@ -652,7 +652,7 @@ structure VecInput where
 /-- The encoding of a vectorization input (`encVecInput_apply`). -/
 enc_structure encVecInput (F : GroupActionFamily) : VecInput F where
   secParam : encUnary, params : F.encDesc,
-  target : (F.encElem params) using ((F.encElem params).injective)
+  target : (F.encElem params)
 
 /-- The input of a parallelization (GA-CDH) adversary: the security parameter, public parameters
 `d`, and two public elements `a ★ base` and `b ★ base`. -/
@@ -669,8 +669,8 @@ structure GACDHInput where
 /-- The encoding of a parallelization input (`encGACDHInput_apply`). -/
 enc_structure encGACDHInput (F : GroupActionFamily) : GACDHInput F where
   secParam : encUnary, params : F.encDesc,
-  leftElem : (F.encElem params) using ((F.encElem params).injective),
-  rightElem : (F.encElem params) using ((F.encElem params).injective)
+  leftElem : (F.encElem params),
+  rightElem : (F.encElem params)
 
 /-- The input of a GA-DDH distinguisher: a GA-CDH input together with a candidate shared element
 (either `(a + b) ★ base` in the real game or `c ★ base` in the random game). -/
@@ -682,9 +682,9 @@ structure GADDHInput extends F.GACDHInput where
 enc_structure encGADDHInput (F : GroupActionFamily) : GADDHInput F
     flattened toGACDHInput : (F.encGACDHInput) where
   secParam : encUnary, params : F.encDesc,
-  leftElem : (F.encElem params) using ((F.encElem params).injective),
-  rightElem : (F.encElem params) using ((F.encElem params).injective),
-  candidate : (F.encElem params) using ((F.encElem params).injective)
+  leftElem : (F.encElem params),
+  rightElem : (F.encElem params),
+  candidate : (F.encElem params)
 
 /-! ### Vectorization (GAIP), Parallelization (GA-CDH), and GA-DDH assumptions -/
 
@@ -1106,7 +1106,7 @@ private def zmodEncZMod (q : ℕ+) : ZMod q.val ↪ List Bool :=
 
 /-- Encoding of positive integers `ℕ+` via `encNat`. -/
 private def zmodEncPNat : ℕ+ ↪ List Bool :=
-  ⟨fun q => encNat q.val, encNat.injective.comp PNat.coe_injective⟩
+  ⟨fun q => encNat q.val, encNat.injective.comp Pos.val_injective⟩
 
 /-- Extracting `q.val` from `q : ℕ+` is polynomial-time. -/
 @[local fun_prop] private theorem computableInPolyTime_zmodPnatVal :
@@ -1181,7 +1181,7 @@ private theorem isPPTOn_zmodSampleGroup :
 in polynomial time on this family, serving as a checked concrete negative witness. -/
 @[expose] noncomputable def zmodTranslationFamily : GroupActionFamily where
   Desc := ℕ+
-  encDesc := ⟨fun q => encNat q.val, encNat.injective.comp PNat.coe_injective⟩
+  encDesc := ⟨fun q => encNat q.val, encNat.injective.comp Pos.val_injective⟩
   Group q := ZMod q.val
   Elem q := ZMod q.val
   space q := zmodTranslationSpace q
@@ -1319,16 +1319,16 @@ accepts with exact probability `1 / q`. -/
 theorem succProbability_gaDDHRandom_zmodGADDHAttacker (q : zmodTranslationFamily.Desc) (n : ℕ) :
     Game.succProbability
       (ProbComp.eval ((zmodTranslationFamily.space q).gaDDHRandomExperiment
-        (zmodGADDHAttacker n q))) = (PNat.val q : ℝ≥0)⁻¹ := by
-  have : NeZero (PNat.val q) := ⟨q.ne_zero⟩
+        (zmodGADDHAttacker n q))) = ((Pos.val q : ℕ) : ℝ≥0)⁻¹ := by
+  have : NeZero (Pos.val q) := ⟨q.ne_zero⟩
   rw [(zmodTranslationFamily.space q).eval_gaDDHRandomExperiment]
-  have hcard : Fintype.card (zmodTranslationFamily.Group q) = PNat.val q := ZMod.card _
+  have hcard : Fintype.card (zmodTranslationFamily.Group q) = Pos.val q := ZMod.card _
   have hinner (a b : zmodTranslationFamily.Group q) :
       ((PMF.uniformOfFintype (zmodTranslationFamily.Group q)).bind fun c =>
         PMF.pure (decide (zmodTranslationFamily.act q c (zmodTranslationFamily.base q) =
           zmodTranslationFamily.act q (zmodTranslationFamily.act q a (zmodTranslationFamily.base q))
             (zmodTranslationFamily.act q b (zmodTranslationFamily.base q))))) true =
-      (PNat.val q : ℝ≥0∞)⁻¹ := by
+      ((Pos.val q : ℕ) : ℝ≥0∞)⁻¹ := by
     have hact : ∀ c : zmodTranslationFamily.Group q,
         (zmodTranslationFamily.act q c (zmodTranslationFamily.base q) =
           zmodTranslationFamily.act q (zmodTranslationFamily.act q a (zmodTranslationFamily.base q))
@@ -1345,7 +1345,7 @@ theorem succProbability_gaDDHRandom_zmodGADDHAttacker (q : zmodTranslationFamily
             zmodTranslationFamily.act q
               (zmodTranslationFamily.act q a (zmodTranslationFamily.base q))
               (zmodTranslationFamily.act q b (zmodTranslationFamily.base q))))) true =
-      (PNat.val q : ℝ≥0∞)⁻¹ := by
+      ((Pos.val q : ℕ) : ℝ≥0∞)⁻¹ := by
     rw [PMF.bind_apply]
     simp_rw [hinner]
     rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
@@ -1358,8 +1358,8 @@ theorem succProbability_gaDDHRandom_zmodGADDHAttacker (q : zmodTranslationFamily
 theorem advantage_gaDDH_zmodGADDHAttacker_const (q : zmodTranslationFamily.Desc) (n : ℕ) :
     Game.advantage (zmodTranslationFamily.gaDDHRealGame (fun _ => PMF.pure q) zmodGADDHAttacker n)
       (zmodTranslationFamily.gaDDHRandomGame (fun _ => PMF.pure q) zmodGADDHAttacker n) =
-      1 - (PNat.val q : ℝ≥0)⁻¹ := by
-  have hle : (PNat.val q : ℝ≥0)⁻¹ ≤ 1 := inv_le_one_of_one_le₀ (by exact_mod_cast q.pos)
+      1 - ((Pos.val q : ℕ) : ℝ≥0)⁻¹ := by
+  have hle : ((Pos.val q : ℕ) : ℝ≥0)⁻¹ ≤ 1 := inv_le_one_of_one_le₀ (by exact_mod_cast q.pos)
   simp only [Game.advantage, gaDDHRealGame_zmodGADDHAttacker, GroupActionFamily.gaDDHRandomGame,
     Game.withSetup, rhl_inline, succProbability_gaDDHRandom_zmodGADDHAttacker,
     Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one, NNReal.nnDist_eq,
@@ -1369,7 +1369,7 @@ theorem advantage_gaDDH_zmodGADDHAttacker_const (q : zmodTranslationFamily.Desc)
 achieves GA-DDH advantage at least `1 / 2`. -/
 theorem half_le_advantage_gaDDH_zmodGADDHAttacker
     {setup : ℕ → PMF zmodTranslationFamily.Desc} {n : ℕ}
-    (hq : ∀ q ∈ (setup n).support, 2 ≤ PNat.val q) :
+    (hq : ∀ q ∈ (setup n).support, 2 ≤ Pos.val q) :
     (1 / 2 : ℝ≥0) ≤
       Game.advantage (zmodTranslationFamily.gaDDHRealGame setup zmodGADDHAttacker n)
         (zmodTranslationFamily.gaDDHRandomGame setup zmodGADDHAttacker n) := by
@@ -1385,7 +1385,7 @@ theorem half_le_advantage_gaDDH_zmodGADDHAttacker
 /-- **`GADDH` fails on `zmodTranslationFamily`** whenever every supported modulus satisfies
 `2 ≤ q`: `zmodGADDHAttacker` has advantage at least `1 / 2` at every parameter `n`. -/
 theorem not_gaDDH_zmodTranslationFamily {setup : ℕ → PMF zmodTranslationFamily.Desc}
-    (hq : ∀ n, ∀ q ∈ (setup n).support, 2 ≤ PNat.val q) :
+    (hq : ∀ n, ∀ q ∈ (setup n).support, 2 ≤ Pos.val q) :
     ¬ zmodTranslationFamily.GADDH setup := fun h =>
   not_negligible_const (c := (1 / 2 : ℝ≥0)) (by norm_num)
     (negligible_of_le (h zmodGADDHAttacker isPPT_zmodGADDHAttacker) fun n =>

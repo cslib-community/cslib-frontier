@@ -11,8 +11,7 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedCTR.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedSymEnc
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
-import CslibFrontier.Probability.Product
-import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Crypto.Negligible.Dyadic
 import Mathlib.Tactic.Positivity
 
 /-!

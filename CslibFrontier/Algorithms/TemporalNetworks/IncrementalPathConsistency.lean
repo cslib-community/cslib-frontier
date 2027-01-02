@@ -637,30 +637,6 @@ theorem tighten_eq_some {vs : List V} (hΓ : IsChordal Γ) (hD : IsPartiallyPath
     (hT ▸ hmem) (hT ▸ List.suffix_rfl)]
   simp only [hmem, and_true]
 
-omit [DecidableEq V] in
-/-- The distances after tightening one arc. -/
-private theorem isDistanceMatrix_min (hd : IsDistanceMatrix d) (hc : 0 ≤ c + d b a) :
-    IsDistanceMatrix fun i j => min (d i j) (d i a + c + d b j) := by
-  have hback (k : V) : (0 : WithTop G) ≤ d k a + c + d b k :=
-    calc (0 : WithTop G) ≤ c + (d b k + d k a) := hc.trans (add_le_add_right (hd.tri b a k) _)
-      _ = _ := by abel
-  refine ⟨fun i => by simpa [hd.self] using hback i, fun i j k => ?_⟩
-  have h₁ : d i a + c + d b j ≤ d i k + (d k a + c + d b j) :=
-    calc _ ≤ d i k + d k a + c + d b j :=
-          add_le_add_left (add_le_add_left (hd.tri i a k) _) _
-      _ = _ := by simp only [add_assoc]
-  have h₂ : d i a + c + d b j ≤ d i a + c + d b k + d k j :=
-    (add_le_add_right (hd.tri b j k) _).trans_eq (add_assoc _ _ _).symm
-  rcases min_choice (d i k) (d i a + c + d b k) with h | h <;>
-    rcases min_choice (d k j) (d k a + c + d b j) with h' | h' <;> rw [h, h']
-  · exact (min_le_left _ _).trans (hd.tri i j k)
-  · exact (min_le_right _ _).trans h₁
-  · exact (min_le_right _ _).trans h₂
-  · refine (min_le_right _ _).trans ?_
-    calc d i a + c + d b j ≤ (d k a + c + d b k) + (d i a + c + d b j) :=
-          le_add_of_nonneg_left (hback k)
-      _ = _ := by abel
-
 variable {vs : List V} {D' : V → V → WithTop G}
 
 /-- The output is partially path-consistent. It lies below the tightened network, and every distance
@@ -675,7 +651,7 @@ private theorem tighten_spec (hΓ : IsChordal Γ) (hD : IsPartiallyPathConsisten
   have hc : 0 ≤ c + D b a := not_lt.mp fun hc => by simp [tighten, hc] at h
   rw [tighten_eq_some hΓ hD hd hc hab hvs, Option.some.injEq] at h
   have hw (i j : V) := (congrFun₂ h i j).symm
-  have hd' := isDistanceMatrix_min hd.toIsDistanceMatrix (hdD b a hab.symm ▸ hc)
+  have hd' := hd.toIsDistanceMatrix.min_add_add (hdD b a hab.symm ▸ hc)
   have hw' {i j : V} (hij : Γ.Adj i j) : D' i j = min (d i j) (d i a + c + d b j) := by
     rw [hw, ite_eq_left hij, hdD i j hij]
   refine ⟨isPartiallyPathConsistent_of_isDistanceMatrix (fun i => by simp [hw, hD.self])
