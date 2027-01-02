@@ -36,7 +36,7 @@ public section
 
 namespace Cslib.Algorithms.Lean.MaxFlow
 
-open Cslib.ForMathlib.SimpleGraph (IsSeparator IsVertexConnected)
+open Cslib.ForMathlib.SimpleGraph (IsSeparator IsVertexConnected IsVertexSeparator.symm)
 
 /-- Mark both terminals as already deleted in the separator instance. -/
 @[expose] def terminalMask {n : ℕ} (u v : Fin n) : Vector Bool n :=
@@ -144,6 +144,7 @@ theorem isVertexConnected_iff_forall_nonadjacent_minSeparator {n : ℕ} (G : Sim
     rcases lt_or_gt_of_ne hne with huv | hvu
     · exact (le_minSeparator_length_iff hne hadj).mp (h u v huv hadj) T hT
     · have hadj' : ¬ G.Adj v u := fun hvu => hadj hvu.symm
-      exact (le_minSeparator_length_iff hne.symm hadj').mp (h v u hvu hadj') T hT.symm
+      exact (le_minSeparator_length_iff hne.symm hadj').mp (h v u hvu hadj') T
+        (IsVertexSeparator.symm hT)
 
 end Cslib.Algorithms.Lean.MaxFlow

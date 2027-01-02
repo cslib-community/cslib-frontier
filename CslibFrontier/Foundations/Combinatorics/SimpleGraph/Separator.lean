@@ -174,12 +174,6 @@ theorem isVertexSeparator_iff_not_reachable_induce {u v : V} {T : Finset V} :
   · by_contra! hp
     exact h ⟨w.induce _ hp⟩
 
-/-- A vertex separator separates its terminals in either order. -/
-theorem IsVertexSeparator.symm {u v : V} {T : Finset V} (h : G.IsVertexSeparator u v T) :
-    G.IsVertexSeparator v u T :=
-  let ⟨hu, hv, hnr⟩ := isVertexSeparator_iff_not_reachable_induce.mp h
-  isVertexSeparator_iff_not_reachable_induce.mpr ⟨hv, hu, fun hr => hnr hr.symm⟩
-
 /-- Closed-set certificate for a vertex separator: if `u ∈ S`, `v ∉ S`, `T` avoids `u` and `v`,
 and every edge leaving `S` ends in `T`, then `T` separates `u` from `v`. -/
 theorem isVertexSeparator_of_forall_adj {u v : V} {S T : Finset V} (hu : u ∈ S) (hv : v ∉ S)
@@ -196,3 +190,13 @@ theorem isVertexSeparator_of_forall_adj {u v : V} {S T : Finset V} (hu : u ∈ S
   · exact (ha (Finset.mem_coe.mpr (hST b hbS a hab.symm haS))).elim
 
 end SimpleGraph
+
+namespace Cslib.ForMathlib.SimpleGraph
+
+/-- A vertex separator separates its terminals in either order. -/
+theorem IsVertexSeparator.symm {V : Type*} {G : SimpleGraph V} {u v : V} {T : Finset V}
+    (h : G.IsVertexSeparator u v T) : G.IsVertexSeparator v u T :=
+  let ⟨hu, hv, hnr⟩ := SimpleGraph.isVertexSeparator_iff_not_reachable_induce.mp h
+  SimpleGraph.isVertexSeparator_iff_not_reachable_induce.mpr ⟨hv, hu, fun hr => hnr hr.symm⟩
+
+end Cslib.ForMathlib.SimpleGraph

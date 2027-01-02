@@ -14,7 +14,6 @@ import CslibFrontier.Algorithms.Lean.MaxFlow.VertexConnectivity
 import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Bounds
 import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.UniformVertexSeparator
 import CslibFrontier.Computability.WordRAM.InputArray
-import CslibFrontier.Computability.WordRAM.Realization.ArrayFill
 import CslibFrontier.Computability.WordRAM.Realization.ArrayOps
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
@@ -179,7 +178,7 @@ private theorem connectivityInput_mem_edge {n : ℕ} (G : SimpleGraph (Fin n))
   (Data.init_mem_slice (r := 0) _ (n :: List.replicate (3 * n) 0)
     (flattenMatrix (fun a b : Fin n => if G.Adj a b then 1 else 0)) [k] rfl
     (i := u.val * n + v.val) (by rw [length_flattenMatrix]; exact List.mul_add_lt_sq u.isLt v.isLt)
-    (by simp only [List.length_cons, List.length_replicate, vertexAdjAddr]; omega)).trans
+    (by simp only [List.length_cons, List.length_replicate]; wram_omega)).trans
     (getElem_flattenMatrix (fun a b : Fin n => if G.Adj a b then 1 else 0) u v)
 
 private theorem rowEnd_le {n u : ℕ} (hu : u < n) :

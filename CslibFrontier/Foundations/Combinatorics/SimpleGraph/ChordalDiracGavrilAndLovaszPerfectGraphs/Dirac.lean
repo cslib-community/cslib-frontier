@@ -42,7 +42,7 @@ assert_not_exists Complex
 namespace Cslib.Combinatorics.ChordalAndPerfectGraphs
 
 open Cslib.ForMathlib.SimpleGraph (IsChordal IsPerfectEliminationOrder
-  cycleGraph_adj_iff_val isChordal_iff_not_cycleGraph_isIndContained)
+  IsVertexSeparator.symm cycleGraph_adj_iff_val isChordal_iff_not_cycleGraph_isIndContained)
 
 universe u
 
@@ -189,7 +189,7 @@ theorem dirac_isChordal_iff_minSep_isClique {V : Type u} [Finite V] (G : SimpleG
     obtain ⟨p₁, hp₁_path, hp₁_ch, hp₁_len, hp₁_in⟩ :=
       exists_chordless_path_in_reachAvoiding hmin hx hy hxy hnotadj
     obtain ⟨p₂, hp₂_path, hp₂_ch, hp₂_len, hp₂_in⟩ := exists_chordless_path_in_reachAvoiding
-      ⟨hmin.1.symm, fun K' hsub h => hmin.2 K' hsub h.symm⟩
+      ⟨IsVertexSeparator.symm hmin.1, fun K' hsub h => hmin.2 K' hsub (IsVertexSeparator.symm h)⟩
       hy hx hxy.symm (fun h => hnotadj h.symm)
     have hne {a b : V} {p : G.Walk a b} (hp : p.IsPath) {w} (hw : w ∈ p.support.tail) : w ≠ a :=
       fun h => (List.nodup_cons.1 ((show p.support = a :: p.support.tail by cases p <;> rfl) ▸
@@ -293,7 +293,7 @@ theorem dirac_two_nonadj_simplicial_in {V : Type u} {G : SimpleGraph V}
         (hKclq ((Finset.mem_union.1 hy₁).resolve_left h1) ((Finset.mem_union.1 hy₂).resolve_left h2)
           (Subtype.coe_ne_coe.1 hxne))) hs₂
   obtain ⟨x, hxR, hxs⟩ := hside ⟨a, haS⟩ ⟨b, hbS⟩ hmin.1
-  obtain ⟨y, hyR, hys⟩ := hside ⟨b, hbS⟩ ⟨a, haS⟩ hmin.1.symm
+  obtain ⟨y, hyR, hys⟩ := hside ⟨b, hbS⟩ ⟨a, haS⟩ (IsVertexSeparator.symm hmin.1)
   exact ⟨x.val, y.val, fun h => reachAvoiding_disjoint_of_isVertexSeparator hmin.1 hxR
     (Subtype.ext h ▸ hyR), not_adj_reachAvoiding_of_isVertexSeparator (G := H) hmin.1 hxR hyR,
     hxs, hys⟩
