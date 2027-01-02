@@ -23,21 +23,24 @@ register_result "obuchi-bilinear-mc-gap" where
   ]
   theorems := [
     Cslib.Circuits.Boolean.Zhegalkin.exists_xorAndCircuit_size_eq_bilinearMap,
-    Cslib.Circuits.Boolean.Zhegalkin.card_three_mul_bilinearRank_lt_mul_two_pow_le,
-    Cslib.Circuits.Boolean.Zhegalkin.card_not_multiplicativeComplexity_lt_bilinearRank,
+    Cslib.Circuits.Boolean.Zhegalkin.card_three_mul_rank_lt_mul_two_pow_le,
+    Cslib.Circuits.Boolean.Zhegalkin.card_not_multiplicativeComplexity_lt_rank,
     Cslib.Circuits.Boolean.Zhegalkin.card_not_multiplicativeComplexity_lt_quadratic
   ]
   corollaries := [
-    Cslib.Circuits.Boolean.Zhegalkin.bilinearRank_le_two_mul_quadraticMultiplicativeComplexity
+    Cslib.Circuits.Boolean.Zhegalkin.rank_le_two_mul_quadraticMultiplicativeComplexity
   ]
-  scope := "n = 4^N. A bilinear map F₂ⁿ × F₂ⁿ → F₂ⁿ is its coefficient tensor φ, evaluated on the \
+  scope := "n = 4^N. A bilinear map F₂ⁿ × F₂ⁿ → F₂ⁿ is its coefficient tensor \
+    φ : Cslib.Tensor Bool, evaluated on the \
     2n circuit inputs with x first (bilinearMap). Theorem 1 holds for every φ: an XOR–AND circuit \
     in affine normal form with exactly 2·12^N AND gates computes all n outputs. Its AND-depth two \
     and the independence of its linear forms from φ are true of the construction but not stated, \
-    and the bound 24 n^(log₄ 12) for arbitrary n is not formalized. The lower bounds count maps: \
-    for N ≥ 7, all but (count) × 2^n ≤ 2^(n³) maps satisfy 3·MC(φ) < n² ≤ 3·R(φ), and for \
-    N ≥ 9, 6·MC(φ) < n² ≤ 6·qMC(φ), with MC the {⊕, ∧, 1} multiplicative complexity, R the \
-    tensor rank over F₂ and qMC (in ℕ∞) the least number of AND gates of a quadratic circuit. \
+    and the bound 24 n^(log₄ 12) for arbitrary n is not formalized. The lower bounds count maps \
+    (count × 2^n ≤ 2^(n³)): for N ≥ 7 all but at most 2^(n³ − n) maps satisfy \
+    3·MC(φ) < n² ≤ 3·R(φ), and for N ≥ 9 all but at most 2^(n³ − n) satisfy \
+    6·MC(φ) < n² ≤ 6·qMC(φ), with MC the {⊕, ∧, 1} multiplicative complexity, R the \
+    tensor rank over F₂ (Cslib.Tensor.rank) and qMC (in ℕ∞) the least number of AND gates of \
+    a quadratic circuit. \
     Lemma 6 is stated for every n. The ratio bound qMC/MC ≥ n^0.2075/12 is not stated \
     separately. No explicit map is given, as in the source. Values are in Bool instead of \
     ZMod 2."

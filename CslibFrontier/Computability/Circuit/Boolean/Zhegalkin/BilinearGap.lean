@@ -9,16 +9,17 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Bilinear
-import Mathlib.Tactic.LinearCombination
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Bilinear maps in fewer AND gates than rank
 
 Obuchi ([Obuchi2026Bilinear]) computes every bilinear map `𝔽₂ⁿ × 𝔽₂ⁿ → 𝔽₂ⁿ`, `n = 4 ^ N`,
 with `2 * 12 ^ N = 2 n ^ (log₄ 12)` AND gates, about `n ^ 1.7925`. Almost every such map has
-bilinear rank at least `n² / 3`, and a quadratic circuit needs at least half the rank. So for
-almost every map, AND gates of depth two beat both the rank and every quadratic circuit by a
-polynomial factor.
+bilinear rank (`Cslib.Tensor.rank`) at least `n² / 3`, and a quadratic circuit needs at least
+half the rank. So for almost every map, the multiplicative complexity is polynomially below both
+the rank and the quadratic multiplicative complexity. The circuits that achieve this have AND-depth
+two.
 
 The circuit is a *two-layer frame*. Its first layer computes products `ξⱼ(x) ηⱼ(y)` of linear
 forms. Its second layer computes `λᵢ(x) * ∑ⱼ Q i j ξⱼ(x) ηⱼ(y)` for a 0/1 *wiring* `Q`, and
@@ -42,9 +43,9 @@ instead of `ZMod 2`.
 * `Cslib.Circuits.Boolean.Zhegalkin.exists_xorAndCircuit_size_eq_bilinearMap`: every bilinear map
   on `𝔽₂^(4 ^ N)` is computed by an XOR–AND circuit with exactly `2 * 12 ^ N` AND gates
   (Theorem 1).
-* `Cslib.Circuits.Boolean.Zhegalkin.card_three_mul_bilinearRank_lt_mul_two_pow_le`: at most a
+* `Cslib.Circuits.Boolean.Zhegalkin.card_three_mul_rank_lt_mul_two_pow_le`: at most a
   `2 ^ (-n)` fraction of the maps `𝔽₂ⁿ × 𝔽₂ⁿ → 𝔽₂ⁿ` have rank below `n² / 3` (Lemma 6).
-* `Cslib.Circuits.Boolean.Zhegalkin.card_not_multiplicativeComplexity_lt_bilinearRank`,
+* `Cslib.Circuits.Boolean.Zhegalkin.card_not_multiplicativeComplexity_lt_rank`,
   `Cslib.Circuits.Boolean.Zhegalkin.card_not_multiplicativeComplexity_lt_quadratic`: for
   `N ≥ 7`, all but a `2 ^ (-n)` fraction of the maps satisfy `3 MC(φ) < n² ≤ 3 R(φ)`, and for
   `N ≥ 9`, `6 MC(φ) < n² ≤ 6 qMC(φ)` (Theorem 2).
@@ -60,10 +61,6 @@ public section
 namespace Cslib.Circuits.Boolean.Zhegalkin
 
 open Finset
-
-private theorem bmul_self (z : Bool) : z * z = z := by revert z; decide
-
-private theorem badd_self (z : Bool) : z + z = 0 := by revert z; decide
 
 /-! ### Two-layer frames and the criterion `Ω` (Lemma 1) -/
 
@@ -100,22 +97,22 @@ private def Frame.Universal (Fr : Frame X Y D G P) : Prop := ∀ φ, ∃ Q, Fr.G
 private theorem Frame.eval_eq [Fintype X] [Fintype Y] (Fr : Frame X Y D G P)
     (Q : G → P → Bool) (x : X → Bool) (y : Y → Bool) (a : D) :
     Fr.eval Q x y a = ∑ k, ∑ l, ∑ s, Fr.omega Q k l s a * (x k * x l * y s) := by
-  simp only [Frame.eval, Frame.omega, lin, Finset.mul_sum, Finset.sum_mul]
-  let e : (X × X × Y × G × P) ≃ (G × P × Y × X × X) :=
-    { toFun := fun t => (t.2.2.2.1, t.2.2.2.2, t.2.2.1, t.2.1, t.1)
-      invFun := fun t => (t.2.2.2.2, t.2.2.2.1, t.2.2.1, t.1, t.2.1)
-      left_inv := fun _ => rfl
-      right_inv := fun _ => rfl }
-  have h := Fintype.sum_equiv e
-    (fun t : X × X × Y × G × P => Q t.2.2.2.1 t.2.2.2.2 * (Fr.lam t.2.2.2.1 t.1 *
-        Fr.c t.2.2.2.1 a * Fr.xi t.2.2.2.2 t.2.1 * Fr.eta t.2.2.2.2 t.2.2.1) *
-        (x t.1 * x t.2.1 * y t.2.2.1))
-    (fun t : G × P × Y × X × X => Fr.c t.1 a * (Fr.lam t.1 t.2.2.2.2 * x t.2.2.2.2 *
-        (Q t.1 t.2.1 * (Fr.xi t.2.1 t.2.2.2.1 * x t.2.2.2.1 * (Fr.eta t.2.1 t.2.2.1 *
-          y t.2.2.1)))))
-    (fun t => by simp only [e, Equiv.coe_fn_mk]; ring)
-  simp only [Fintype.sum_prod_type] at h
-  exact h.symm
+  simp only [Frame.eval, Frame.omega, lin]
+  sum_ring
+
+/-- Over `𝔽₂`, a square array symmetric off the diagonal sums to its diagonal: the off-diagonal
+entries cancel in pairs. -/
+private theorem sum_sum_eq_sum_diag {X : Type} [Fintype X] (M : X → X → Bool)
+    (hM : ∀ k l, M k l = M l k) : ∑ k, ∑ l, M k l = ∑ k, M k k := by
+  classical
+  have hoff : ∑ p ∈ (univ : Finset X).offDiag, M p.1 p.2 = 0 :=
+    Finset.sum_involution (fun p _ => p.swap)
+      (fun p _ => by simp [hM p.2 p.1, BooleanRing.add_self])
+      (fun p hp _ h => (Finset.mem_offDiag.mp hp).2.2 (congrArg Prod.fst h).symm)
+      (fun p hp => by simpa [and_comm, eq_comm] using hp) (fun p _ => p.swap_swap)
+  rw [← Finset.sum_product', ← Finset.diag_union_offDiag,
+    Finset.sum_union (Finset.disjoint_diag_offDiag _), hoff, add_zero, Finset.diag, sum_map]
+  rfl
 
 /-- **Lemma 1 (sufficiency).** A good wiring computes `φ`: off-diagonal terms cancel in pairs
 and `xₖ xₖ = xₖ` on the diagonal. -/
@@ -123,40 +120,10 @@ private theorem Frame.eval_of_good [Fintype X] [Fintype Y] (Fr : Frame X Y D G P
     (Q : G → P → Bool) (φ : X → Y → D → Bool) (hQ : Fr.Good Q φ) (x : X → Bool) (y : Y → Bool)
     (a : D) : Fr.eval Q x y a = ∑ k, ∑ s, φ k s a * x k * y s := by
   classical
-  rw [Fr.eval_eq]
-  set g : X → X → Bool := fun k l => ∑ s, Fr.omega Q k l s a * (x k * x l * y s) with hg
-  have split : ∀ k l, g k l = (if k = l then g k l else 0) + (if k = l then 0 else g k l) := by
-    intro k l; split_ifs <;> simp
-  have hoff : ∑ p : X × X, (if p.1 = p.2 then 0 else g p.1 p.2) = 0 := by
-    refine Finset.sum_involution (fun p _ => p.swap) ?_ ?_ (fun _ _ => Finset.mem_univ _)
-      (fun p _ => Prod.swap_swap p)
-    · intro p _
-      by_cases h : p.1 = p.2
-      · simp [h]
-      · have h' : ¬ p.2 = p.1 := fun e => h e.symm
-        simp only [Prod.fst_swap, Prod.snd_swap, h, h', ite_false]
-        have : g p.2 p.1 = g p.1 p.2 := by
-          simp only [hg]
-          refine Finset.sum_congr rfl fun s _ => ?_
-          rw [hQ.1 p.2 p.1 s a]; ring
-        rw [this, badd_self]
-    · intro p _ hne heq
-      apply hne
-      have : p.1 = p.2 := by
-        have := congrArg Prod.fst heq; simpa using this.symm
-      simp [this]
-  calc ∑ k, ∑ l, ∑ s, Fr.omega Q k l s a * (x k * x l * y s) = ∑ k, ∑ l, g k l := rfl
-    _ = ∑ k, ∑ l, (if k = l then g k l else 0) +
-          ∑ p : X × X, (if p.1 = p.2 then 0 else g p.1 p.2) := by
-        rw [Fintype.sum_prod_type, ← Finset.sum_add_distrib]
-        refine Finset.sum_congr rfl fun k _ => ?_
-        rw [← Finset.sum_add_distrib]
-        exact Finset.sum_congr rfl fun l _ => split k l
-    _ = ∑ k, g k k := by rw [hoff, add_zero]; simp
-    _ = ∑ k, ∑ s, φ k s a * x k * y s := by
-        simp only [hg]
-        refine Finset.sum_congr rfl fun k _ => Finset.sum_congr rfl fun s _ => ?_
-        rw [hQ.2 k s a, bmul_self]; ring
+  rw [Fr.eval_eq, sum_sum_eq_sum_diag _ fun k l => sum_congr rfl fun s _ => by
+    rw [hQ.1 k l s a]; ring]
+  exact sum_congr rfl fun k _ => sum_congr rfl fun s _ => by
+    rw [hQ.2 k s a, BooleanRing.mul_self]; ring
 
 /-- The basis tensor `e_k ⊗ e_s ⊗ e_a`. -/
 private def basisT [DecidableEq X] [DecidableEq Y] [DecidableEq D] (b : X × Y × D) :
@@ -166,13 +133,8 @@ private def basisT [DecidableEq X] [DecidableEq Y] [DecidableEq D] (b : X × Y �
 private theorem Frame.omega_lin (Fr : Frame X Y D G P) {B : Type} [Fintype B] (w : B → Bool)
     (Qb : B → G → P → Bool) (k l : X) (s : Y) (a : D) :
     Fr.omega (fun i j => ∑ b, w b * Qb b i j) k l s a = ∑ b, w b * Fr.omega (Qb b) k l s a := by
-  simp only [Frame.omega, Finset.sum_mul, Finset.mul_sum]
-  symm
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun b _ => ?_
-  ring
+  simp only [Frame.omega]
+  sum_ring
 
 /-- `Ω` is linear in the wiring, so good wirings for the basis tensors give universality. -/
 private theorem Frame.universal_of_basis [Finite X] [Finite Y] [Finite D] [DecidableEq X]
@@ -213,22 +175,8 @@ private theorem Frame.omega_prod (F₁ : Frame X₁ Y₁ D₁ G₁ P₁) (F₂ :
     (Q₁ : G₁ → P₁ → Bool) (Q₂ : G₂ → P₂ → Bool) (k l : X₁ × X₂) (s : Y₁ × Y₂) (a : D₁ × D₂) :
     (F₁.prod F₂).omega (fun i j => Q₁ i.1 j.1 * Q₂ i.2 j.2) k l s a =
       F₁.omega Q₁ k.1 l.1 s.1 a.1 * F₂.omega Q₂ k.2 l.2 s.2 a.2 := by
-  simp only [Frame.omega, Frame.prod, Fintype.sum_prod_type, Finset.sum_mul, Finset.mul_sum]
-  let e : (G₁ × G₂ × P₁ × P₂) ≃ (G₂ × P₂ × G₁ × P₁) :=
-    { toFun := fun t => (t.2.1, t.2.2.2, t.1, t.2.2.1)
-      invFun := fun t => (t.2.2.1, t.1, t.2.2.2, t.2.1)
-      left_inv := fun _ => rfl
-      right_inv := fun _ => rfl }
-  have h := Fintype.sum_equiv e
-    (fun t : G₁ × G₂ × P₁ × P₂ => Q₁ t.1 t.2.2.1 * Q₂ t.2.1 t.2.2.2 *
-      (F₁.lam t.1 k.1 * F₂.lam t.2.1 k.2 * (F₁.c t.1 a.1 * F₂.c t.2.1 a.2) *
-        (F₁.xi t.2.2.1 l.1 * F₂.xi t.2.2.2 l.2) * (F₁.eta t.2.2.1 s.1 * F₂.eta t.2.2.2 s.2)))
-    (fun t : G₂ × P₂ × G₁ × P₁ => Q₁ t.2.2.1 t.2.2.2 *
-      (F₁.lam t.2.2.1 k.1 * F₁.c t.2.2.1 a.1 * F₁.xi t.2.2.2 l.1 * F₁.eta t.2.2.2 s.1) *
-        (Q₂ t.1 t.2.1 * (F₂.lam t.1 k.2 * F₂.c t.1 a.2 * F₂.xi t.2.1 l.2 * F₂.eta t.2.1 s.2)))
-    (fun t => by simp only [e, Equiv.coe_fn_mk]; ring)
-  simp only [Fintype.sum_prod_type] at h
-  exact h
+  simp only [Frame.omega, Frame.prod, Fintype.sum_prod_type]
+  sum_ring
 
 /-- **Lemma 4.** The tensor product of universal frames is universal. -/
 private theorem Frame.prod_universal [Finite X₁] [Finite Y₁] [Finite D₁] [Finite X₂]
@@ -414,20 +362,19 @@ section Circuit
 variable {a b m : ℕ}
 
 /-- The XOR–AND circuit of a frame with wiring `Q`: AND gates `0, …, card P - 1` are the
-products, and AND gates `card P + i` are the second-layer gates. -/
+products `ξⱼ(x) ηⱼ(y)`, and AND gate `card P + i` is `λᵢ(x) * ∑ⱼ Q i j ξⱼ(x) ηⱼ(y)`. -/
 private noncomputable def Frame.toXorAndCircuit (Fr : Frame (Fin a) (Fin b) (Fin m) G P)
-    (Q : G → P → Bool) : XorAndCircuit (a + b) m where
-  size := Fintype.card P + Fintype.card G
-  left r := if h : r.val < Fintype.card P then
-      ⟨0, Fin.append (Fr.xi ((Fintype.equivFin P).symm ⟨r, h⟩)) 0, 0⟩
-    else ⟨0, Fin.append (Fr.lam ((Fintype.equivFin G).symm ⟨r - Fintype.card P, by omega⟩)) 0, 0⟩
-  right r := if h : r.val < Fintype.card P then
-      ⟨0, Fin.append 0 (Fr.eta ((Fintype.equivFin P).symm ⟨r, h⟩)), 0⟩
-    else ⟨0, 0, fun j => if hj : j.val < Fintype.card P then
-      Q ((Fintype.equivFin G).symm ⟨r - Fintype.card P, by omega⟩)
-        ((Fintype.equivFin P).symm ⟨j, hj⟩) else 0⟩
-  output o := ⟨0, 0, fun r => if h : Fintype.card P ≤ r.val then
-      Fr.c ((Fintype.equivFin G).symm ⟨r - Fintype.card P, by omega⟩) o else 0⟩
+    (Q : G → P → Bool) : XorAndCircuit (a + b) m :=
+  let eG := (Fintype.equivFin G).symm
+  let eP := (Fintype.equivFin P).symm
+  { size := Fintype.card P + Fintype.card G
+    left := Fin.addCases (motive := fun r => AffineForm (a + b) r)
+      (fun j => ⟨0, Fin.append (Fr.xi (eP j)) 0, 0⟩)
+      (fun i => ⟨0, Fin.append (Fr.lam (eG i)) 0, 0⟩)
+    right := Fin.addCases (motive := fun r => AffineForm (a + b) r)
+      (fun j => ⟨0, Fin.append 0 (Fr.eta (eP j)), 0⟩)
+      (fun i => ⟨0, 0, Fin.addCases (fun j => Q (eG i) (eP j)) 0⟩)
+    output := fun o => ⟨0, 0, Fin.addCases 0 fun i => Fr.c (eG i) o⟩ }
 
 private theorem sum_append_left (ℓ : Fin a → Bool) (x : Fin a → Bool) (y : Fin b → Bool) :
     ∑ i, Fin.append ℓ (0 : Fin b → Bool) i * Fin.append x y i = lin ℓ x := by
@@ -437,68 +384,49 @@ private theorem sum_append_right (ℓ : Fin b → Bool) (x : Fin a → Bool) (y 
     ∑ i, Fin.append (0 : Fin a → Bool) ℓ i * Fin.append x y i = lin ℓ y := by
   simp [Fin.sum_univ_add, lin]
 
+/-- The first layer computes the products. -/
 private theorem Frame.gateValues_product (Fr : Frame (Fin a) (Fin b) (Fin m) G P)
     (Q : G → P → Bool) (x : Fin a → Bool) (y : Fin b → Bool) (j : Fin (Fintype.card P)) :
     (Fr.toXorAndCircuit Q).gateValues (Fin.append x y) (Fin.castAdd (Fintype.card G) j) =
       lin (Fr.xi ((Fintype.equivFin P).symm j)) x *
         lin (Fr.eta ((Fintype.equivFin P).symm j)) y := by
   refine ((Fr.toXorAndCircuit Q).gateValues_apply _ (Fin.castAdd (Fintype.card G) j)).trans ?_
-  have hj : (Fin.castAdd (Fintype.card G) j).val < Fintype.card P := j.isLt
-  simp only [Frame.toXorAndCircuit, hj, dite_true, AffineForm.eval, sum_append_left,
-    sum_append_right, Pi.zero_apply, zero_mul, sum_const_zero, add_zero, zero_add]
-  rfl
+  simp [Frame.toXorAndCircuit, AffineForm.eval, sum_append_left, sum_append_right]
 
+/-- The second layer multiplies `λᵢ(x)` by the wired sum of products. -/
 private theorem Frame.gateValues_second (Fr : Frame (Fin a) (Fin b) (Fin m) G P)
     (Q : G → P → Bool) (x : Fin a → Bool) (y : Fin b → Bool) (i : Fin (Fintype.card G)) :
     (Fr.toXorAndCircuit Q).gateValues (Fin.append x y) (Fin.natAdd (Fintype.card P) i) =
       lin (Fr.lam ((Fintype.equivFin G).symm i)) x *
         ∑ j, Q ((Fintype.equivFin G).symm i) j * (lin (Fr.xi j) x * lin (Fr.eta j) y) := by
   refine ((Fr.toXorAndCircuit Q).gateValues_apply _ (Fin.natAdd (Fintype.card P) i)).trans ?_
-  have hi : ¬ (Fin.natAdd (Fintype.card P) i).val < Fintype.card P := by simp
-  have hsub : (⟨(Fin.natAdd (Fintype.card P) i).val - Fintype.card P, by simp⟩ :
-      Fin (Fintype.card G)) = i := Fin.ext (by simp)
   have hl : (Fr.toXorAndCircuit Q).left (Fin.natAdd (Fintype.card P) i) =
       ⟨0, Fin.append (Fr.lam ((Fintype.equivFin G).symm i)) 0, 0⟩ := by
-    simp only [Frame.toXorAndCircuit, hi, dite_false, hsub]
-  have hr : (Fr.toXorAndCircuit Q).right (Fin.natAdd (Fintype.card P) i) =
-      ⟨0, 0, fun j => if hj : j.val < Fintype.card P then
-        Q ((Fintype.equivFin G).symm i) ((Fintype.equivFin P).symm ⟨j, hj⟩) else 0⟩ := by
-    simp only [Frame.toXorAndCircuit, hi, dite_false, hsub]
+    simp [Frame.toXorAndCircuit]
+  have hr : (Fr.toXorAndCircuit Q).right (Fin.natAdd (Fintype.card P) i) = ⟨0, 0,
+      Fin.addCases (m := Fintype.card P) (n := i.val)
+        (fun j => Q ((Fintype.equivFin G).symm i) ((Fintype.equivFin P).symm j)) 0⟩ := by
+    simp [Frame.toXorAndCircuit]
+  have hcast (j : Fin (Fintype.card P)) : (Fin.castLE (Fin.natAdd (Fintype.card P) i).isLt.le
+      (Fin.castAdd i.val j) : Fin (Fr.toXorAndCircuit Q).size) = Fin.castAdd _ j := rfl
   rw [hl, hr]
   simp only [AffineForm.eval, sum_append_left, Pi.zero_apply, zero_mul, sum_const_zero, add_zero,
     zero_add]
-  congr 1
-  change ∑ j : Fin (Fintype.card P + i.val), _ = _
-  rw [Fin.sum_univ_add]
-  have hlt : ∀ j : Fin i.val, ¬ (Fin.natAdd (Fintype.card P) j).val < Fintype.card P := by simp
-  simp only [Fin.val_castAdd, Fin.is_lt, dite_true, hlt, dite_false, zero_mul, sum_const_zero,
-    add_zero]
-  refine (Equiv.sum_comp (Fintype.equivFin P).symm
-    (fun j => Q ((Fintype.equivFin G).symm i) j * (lin (Fr.xi j) x * lin (Fr.eta j) y))).symm.trans
-    ?_ |>.symm
-  refine sum_congr rfl fun j _ => ?_
-  congr 1
-  exact ((congrArg ((Fr.toXorAndCircuit Q).gateValues (Fin.append x y)) (Fin.ext rfl)).trans
-    (Fr.gateValues_product Q x y j)).symm
+  change _ * ∑ j : Fin (Fintype.card P + i.val), _ = _
+  simp only [Fin.sum_univ_add, Fin.addCases_left, Fin.addCases_right, Pi.zero_apply, zero_mul,
+    sum_const_zero, add_zero, hcast, Fr.gateValues_product]
+  exact congrArg _ (Equiv.sum_comp (Fintype.equivFin P).symm
+    (fun j => Q ((Fintype.equivFin G).symm i) j * (lin (Fr.xi j) x * lin (Fr.eta j) y)))
 
 /-- The circuit of a frame evaluates the frame. -/
 private theorem Frame.eval_toXorAndCircuit (Fr : Frame (Fin a) (Fin b) (Fin m) G P)
     (Q : G → P → Bool) (x : Fin a → Bool) (y : Fin b → Bool) (o : Fin m) :
     (Fr.toXorAndCircuit Q).eval (Fin.append x y) o = Fr.eval Q x y o := by
-  change (⟨0, 0, fun r => if h : Fintype.card P ≤ r.val then
-      Fr.c ((Fintype.equivFin G).symm ⟨r - Fintype.card P, by omega⟩) o else 0⟩ :
-      AffineForm (a + b) (Fintype.card P + Fintype.card G)).eval (Fin.append x y)
+  change (⟨0, 0, Fin.addCases 0 fun i => Fr.c ((Fintype.equivFin G).symm i) o⟩ :
+    AffineForm (a + b) (Fintype.card P + Fintype.card G)).eval (Fin.append x y)
       ((Fr.toXorAndCircuit Q).gateValues (Fin.append x y)) = _
-  simp only [AffineForm.eval, Pi.zero_apply, zero_mul, sum_const_zero, add_zero, zero_add]
-  rw [Fin.sum_univ_add]
-  have hlt : ∀ j : Fin (Fintype.card P), ¬ Fintype.card P ≤ (Fin.castAdd (Fintype.card G) j).val :=
-    fun j => by simp
-  have hle : ∀ i : Fin (Fintype.card G), Fintype.card P ≤ (Fin.natAdd (Fintype.card P) i).val :=
-    fun i => by simp
-  have hsub (i : Fin (Fintype.card G)) : (⟨(Fin.natAdd (Fintype.card P) i).val - Fintype.card P,
-      by simp⟩ : Fin (Fintype.card G)) = i := Fin.ext (by simp)
-  simp only [hlt, hle, dite_false, dite_true, zero_mul, sum_const_zero, zero_add, hsub,
-    Fr.gateValues_second]
+  simp only [AffineForm.eval, Pi.zero_apply, zero_mul, sum_const_zero, zero_add, Fin.sum_univ_add,
+    Fin.addCases_left, Fin.addCases_right, Fr.gateValues_second]
   exact Equiv.sum_comp (Fintype.equivFin G).symm
     (fun i => Fr.c i o * (lin (Fr.lam i) x * ∑ j, Q i j * (lin (Fr.xi j) x * lin (Fr.eta j) y)))
 
@@ -510,7 +438,7 @@ end Circuit
 `n = 4 ^ N` is computed by an XOR–AND circuit with exactly `12 ^ N + 12 ^ N = 2 n ^ (log₄ 12)`
 AND gates, the circuit of the `N`-th power of the base frame with a suitable wiring. -/
 theorem exists_xorAndCircuit_size_eq_bilinearMap (N : ℕ)
-    (φ : Fin (4 ^ N) → Fin (4 ^ N) → Fin (4 ^ N) → Bool) :
+    (φ : Tensor Bool (Fin (4 ^ N)) (Fin (4 ^ N)) (Fin (4 ^ N))) :
     ∃ C : XorAndCircuit (4 ^ N + 4 ^ N) (4 ^ N), C.size = 2 * 12 ^ N ∧
       C.eval = bilinearMap φ := by
   let e : Fin (4 ^ N) ≃ Idx N := (Fintype.equivFinOfCardEq (card_Idx N)).symm
@@ -520,12 +448,12 @@ theorem exists_xorAndCircuit_size_eq_bilinearMap (N : ℕ)
     rw [card_PT, card_GT]; ring
   · rw [← Fin.append_castAdd_natAdd (f := z), Frame.eval_toXorAndCircuit,
       Frame.eval_of_good _ _ _ hQ]
-    simp only [bilinearMap, Fin.append_left, Fin.append_right]
+    simp only [bilinearMap, Tensor.bil, Fin.append_left, Fin.append_right]
 
 /-- Every bilinear map `𝔽₂ⁿ × 𝔽₂ⁿ → 𝔽₂ⁿ`, `n = 4 ^ N`, has multiplicative complexity at most
 `2 * 12 ^ N`. -/
 theorem multiplicativeComplexity_bilinearMap_le (N : ℕ)
-    (φ : Fin (4 ^ N) → Fin (4 ^ N) → Fin (4 ^ N) → Bool) :
+    (φ : Tensor Bool (Fin (4 ^ N)) (Fin (4 ^ N)) (Fin (4 ^ N))) :
     multiplicativeComplexity (bilinearMap φ) ≤ 2 * 12 ^ N := by
   obtain ⟨C, hsize, heval⟩ := exists_xorAndCircuit_size_eq_bilinearMap N φ
   exact hsize ▸ heval ▸ C.multiplicativeComplexity_eval_le
@@ -534,36 +462,26 @@ theorem multiplicativeComplexity_bilinearMap_le (N : ℕ)
 
 /-- **Lemma 6** ([Obuchi2026Bilinear]). At most a `2 ^ (-n)` fraction of the `2 ^ (n ^ 3)`
 bilinear maps `𝔽₂ⁿ × 𝔽₂ⁿ → 𝔽₂ⁿ` have bilinear rank below `n² / 3`. -/
-theorem card_three_mul_bilinearRank_lt_mul_two_pow_le (n : ℕ) :
-    (univ.filter fun φ : Fin n → Fin n → Fin n → Bool => 3 * bilinearRank φ < n ^ 2).card *
+theorem card_three_mul_rank_lt_mul_two_pow_le (n : ℕ) :
+    (univ.filter fun T : Tensor Bool (Fin n) (Fin n) (Fin n) => 3 * T.rank < n ^ 2).card *
       2 ^ n ≤ 2 ^ (n ^ 3) := by
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · simp
-  refine le_trans (Nat.mul_le_mul_right _ (card_le_card fun φ hφ => ?_))
-    (card_bilinearRank_le_mul_two_pow_le n ((n ^ 2 - 1) / 3)
+  refine le_trans (Nat.mul_le_mul_right _ (card_le_card fun T hT => ?_))
+    (card_rank_le_mul_two_pow_le n ((n ^ 2 - 1) / 3)
       (by have : 1 ≤ n ^ 2 := Nat.one_le_pow _ _ hn; omega))
-  simp only [mem_filter, mem_univ, true_and] at hφ ⊢
+  simp only [mem_filter, mem_univ, true_and] at hT ⊢
   omega
 
-private theorem six_mul_twelve_pow_lt (N : ℕ) (hN : 7 ≤ N) : 6 * 12 ^ N < 16 ^ N := by
+/-- `c * 12 ^ N < 16 ^ N` persists from `N₀` on. -/
+private theorem mul_twelve_pow_lt {c N₀ N : ℕ} (h0 : c * 12 ^ N₀ < 16 ^ N₀) (hN : N₀ ≤ N) :
+    c * 12 ^ N < 16 ^ N := by
   induction N, hN using Nat.le_induction with
-  | base => norm_num
+  | base => exact h0
   | succ n _ ih =>
-    rw [pow_succ, pow_succ]
-    have : 6 * (12 ^ n * 12) = 12 * (6 * 12 ^ n) := by ring
-    rw [this]
-    calc 12 * (6 * 12 ^ n) < 12 * 16 ^ n := by omega
-      _ ≤ 16 ^ n * 16 := by omega
-
-private theorem twelve_mul_twelve_pow_lt (N : ℕ) (hN : 9 ≤ N) : 12 * 12 ^ N < 16 ^ N := by
-  induction N, hN using Nat.le_induction with
-  | base => norm_num
-  | succ n _ ih =>
-    rw [pow_succ, pow_succ]
-    have : 12 * (12 ^ n * 12) = 12 * (12 * 12 ^ n) := by ring
-    rw [this]
-    calc 12 * (12 * 12 ^ n) < 12 * 16 ^ n := by omega
-      _ ≤ 16 ^ n * 16 := by omega
+    calc c * 12 ^ (n + 1) = 12 * (c * 12 ^ n) := by ring
+      _ < 12 * 16 ^ n := by omega
+      _ ≤ 16 ^ (n + 1) := by rw [pow_succ]; omega
 
 private theorem four_pow_sq (N : ℕ) : (4 ^ N) ^ 2 = 16 ^ N := by
   rw [← pow_mul, mul_comm, pow_mul]; norm_num
@@ -571,42 +489,43 @@ private theorem four_pow_sq (N : ℕ) : (4 ^ N) ^ 2 = 16 ^ N := by
 /-- **Theorem 2, part 1** ([Obuchi2026Bilinear]). Let `n = 4 ^ N` with `N ≥ 7`. For all but a
 `2 ^ (-n)` fraction of the bilinear maps `φ : 𝔽₂ⁿ × 𝔽₂ⁿ → 𝔽₂ⁿ`,
 `MC(φ) ≤ 2 * 12 ^ N < n² / 3 ≤ R(φ)`: fewer AND gates than the bilinear rank. -/
-theorem card_not_multiplicativeComplexity_lt_bilinearRank (N : ℕ) (hN : 7 ≤ N) :
-    (univ.filter fun φ : Fin (4 ^ N) → Fin (4 ^ N) → Fin (4 ^ N) → Bool =>
+theorem card_not_multiplicativeComplexity_lt_rank (N : ℕ) (hN : 7 ≤ N) :
+    (univ.filter fun φ : Tensor Bool (Fin (4 ^ N)) (Fin (4 ^ N)) (Fin (4 ^ N)) =>
         ¬ (3 * multiplicativeComplexity (bilinearMap φ) < (4 ^ N) ^ 2 ∧
-          (4 ^ N) ^ 2 ≤ 3 * bilinearRank φ)).card * 2 ^ (4 ^ N) ≤ 2 ^ ((4 ^ N) ^ 3) := by
+          (4 ^ N) ^ 2 ≤ 3 * φ.rank)).card * 2 ^ (4 ^ N) ≤ 2 ^ ((4 ^ N) ^ 3) := by
   refine le_trans (Nat.mul_le_mul_right _ (card_le_card fun φ hφ => ?_))
-    (card_three_mul_bilinearRank_lt_mul_two_pow_le (4 ^ N))
+    (card_three_mul_rank_lt_mul_two_pow_le (4 ^ N))
   simp only [mem_filter, mem_univ, true_and, not_and, not_le] at hφ ⊢
   refine hφ ?_
   have := multiplicativeComplexity_bilinearMap_le N φ
-  have := six_mul_twelve_pow_lt N hN
+  have := mul_twelve_pow_lt (c := 6) (by norm_num) hN
   rw [four_pow_sq]
   omega
 
 /-- **Theorem 2, part 2** ([Obuchi2026Bilinear]). Let `n = 4 ^ N` with `N ≥ 9`. For all but a
 `2 ^ (-n)` fraction of the bilinear maps `φ : 𝔽₂ⁿ × 𝔽₂ⁿ → 𝔽₂ⁿ`,
-`MC(φ) ≤ 2 * 12 ^ N < n² / 6 ≤ qMC(φ)`: AND gates of depth two beat every quadratic circuit. -/
+`MC(φ) ≤ 2 * 12 ^ N < n² / 6 ≤ qMC(φ)`: the multiplicative complexity is polynomially below the
+least number of AND gates of a quadratic circuit. -/
 theorem card_not_multiplicativeComplexity_lt_quadratic (N : ℕ) (hN : 9 ≤ N) :
-    (univ.filter fun φ : Fin (4 ^ N) → Fin (4 ^ N) → Fin (4 ^ N) → Bool =>
+    (univ.filter fun φ : Tensor Bool (Fin (4 ^ N)) (Fin (4 ^ N)) (Fin (4 ^ N)) =>
         ¬ (6 * multiplicativeComplexity (bilinearMap φ) < (4 ^ N) ^ 2 ∧
           (((4 ^ N) ^ 2 : ℕ) : ℕ∞) ≤ 6 * quadraticMultiplicativeComplexity (bilinearMap φ))).card *
       2 ^ (4 ^ N) ≤ 2 ^ ((4 ^ N) ^ 3) := by
   refine le_trans (Nat.mul_le_mul_right _ (card_le_card fun φ hφ => ?_))
-    (card_three_mul_bilinearRank_lt_mul_two_pow_le (4 ^ N))
+    (card_three_mul_rank_lt_mul_two_pow_le (4 ^ N))
   simp only [mem_filter, mem_univ, true_and] at hφ ⊢
   by_contra hR
   push Not at hR
   refine hφ ⟨?_, ?_⟩
   · have := multiplicativeComplexity_bilinearMap_le N φ
-    have := twelve_mul_twelve_pow_lt N hN
+    have := mul_twelve_pow_lt (c := 12) (by norm_num) hN
     rw [four_pow_sq]
     omega
-  · calc (((4 ^ N) ^ 2 : ℕ) : ℕ∞) ≤ ((3 * bilinearRank φ : ℕ) : ℕ∞) := Nat.cast_le.mpr hR
-      _ = 3 * (bilinearRank φ : ℕ∞) := by push_cast; rfl
+  · calc (((4 ^ N) ^ 2 : ℕ) : ℕ∞) ≤ ((3 * φ.rank : ℕ) : ℕ∞) := Nat.cast_le.mpr hR
+      _ = 3 * (φ.rank : ℕ∞) := by push_cast; rfl
       _ ≤ 3 * (2 * quadraticMultiplicativeComplexity (bilinearMap φ)) := by
         gcongr
-        exact bilinearRank_le_two_mul_quadraticMultiplicativeComplexity φ
+        exact rank_le_two_mul_quadraticMultiplicativeComplexity φ
       _ = 6 * quadraticMultiplicativeComplexity (bilinearMap φ) := by rw [← mul_assoc]; norm_num
 
 end Cslib.Circuits.Boolean.Zhegalkin

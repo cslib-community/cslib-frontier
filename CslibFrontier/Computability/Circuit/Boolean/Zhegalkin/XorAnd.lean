@@ -138,7 +138,7 @@ private theorem prefixValues_castLE (k : ℕ) :
       rfl
 
 /-- The gate values computed up to any stage agree with the final gate values. -/
-theorem prefixValues_eq (k : ℕ) (hk : k ≤ C.size) (j : Fin k) :
+private theorem prefixValues_eq (k : ℕ) (hk : k ≤ C.size) (j : Fin k) :
     C.prefixValues x k hk j = C.gateValues x (Fin.castLE hk j) :=
   (C.prefixValues_castLE x k C.size le_rfl hk j).symm
 
