@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Olivia Daniels. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Olivia Daniels
 -/
 
 module
@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.Lean.BinPacking.FirstFit
 public import CslibFrontier.Algorithms.Lean.BinPacking.NextFit
 public import CslibFrontier.Computability.PCP.Approximation.BinPacking
+public import CslibFrontier.Computability.Complexity.Problems.BinPacking
 
 /-!
 # Bin packing examples
@@ -23,6 +24,8 @@ These kernel-checked examples (using no `native_decide`) exercise:
 4. The hypotheses of `P_eq_NP_of_binPacking_approx`: an exact, not necessarily polynomial-time,
    algorithm satisfies them, while First Fit violates the ratio hypothesis. A polynomial-time
    algorithm satisfying them gives `P = NP`, so no unconditional witness is expected.
+5. The decision problem `BinPacking`: a packed and an unpackable instance, the encodings, and the
+   reductions from 3-partition and partition on small instances.
 -/
 
 public section
@@ -119,5 +122,60 @@ example :
 
 /-- First Fit violates the ratio hypothesis of `Cslib.Complexity.P_eq_NP_of_binPacking_approx`. -/
 example : ¬ (2 * (firstFit 6 [1, 1, 5, 5]).length < 3 * [[1, 5], [1, 5]].length) := by decide
+
+/-! ### 5. The decision problem -/
+
+/-- The decision instance is the bin-packing instance followed by the number of bins. -/
+example (x : BinPackingDecisionInstance) :
+    encBinPackingDecision x = encProd encBinPacking encNat (x.packing, x.bins) := rfl
+
+example (x : BinPackingDecisionInstance) :
+    encBinPackingDecisionUnary x = encProd encBinPackingUnary encUnary (x.packing, x.bins) := rfl
+
+/-- Items `3, 3, 4` fill one bin of capacity `10`. -/
+example : (⟨⟨[3, 3, 4], 10⟩, 1⟩ : BinPackingDecisionInstance) ∈ BinPacking :=
+  ⟨[[3, 3, 4]], ⟨by decide, by decide⟩, le_rfl⟩
+
+/-- They do not fit into one bin of capacity `9`: the volume bound. -/
+example : (⟨⟨[3, 3, 4], 9⟩, 1⟩ : BinPackingDecisionInstance) ∉ BinPacking := by
+  rintro ⟨Q, hQ, hlen⟩
+  have h := hQ.sum_le_mul_length
+  simp only [List.sum_cons, List.sum_nil] at h hlen
+  omega
+
+/-- Nor with assignments: every item goes into bin `0`, which overflows. -/
+example : (⟨⟨[3, 3, 4], 9⟩, 1⟩ : BinPackingDecisionInstance) ∉ BinPacking := by
+  rw [BinPacking.mem_iff]
+  rintro ⟨f, hf, hload⟩
+  have h := hload 0
+  rw [load_congr (g := fun _ => 0) fun i hi => Nat.lt_one_iff.1 (hf i hi)] at h
+  exact absurd h (by decide)
+
+/-- Several items may share a bin, and bins may stay empty: four items in three bins. -/
+example : (⟨⟨[3, 3, 2, 2], 5⟩, 3⟩ : BinPackingDecisionInstance) ∈ BinPacking := by
+  refine BinPacking.mem_iff.2 ⟨fun i => if i = 0 ∨ i = 2 then 0 else 1,
+    fun i _ => by dsimp only; split <;> omega, fun b => ?_⟩
+  obtain rfl | rfl | hb : b = 0 ∨ b = 1 ∨ 2 ≤ b := by omega
+  · decide
+  · decide
+  · rw [load_eq_zero fun i _ => by split <;> omega]
+    exact Nat.zero_le _
+
+/-- A valid 3-partition instance keeps its numbers: one group of target `10`. -/
+example : ThreePartition.toBinPacking ⟨[3, 3, 4], 1, 10⟩ = ⟨⟨[3, 3, 4], 10⟩, 1⟩ := by decide
+
+/-- An invalid one (`1` is not above `6 / 4`) goes to one item of size `2` in one bin of
+capacity `1`. -/
+example : ThreePartition.toBinPacking ⟨[1, 2, 3], 1, 6⟩ = ⟨⟨[2], 1⟩, 1⟩ := by decide
+
+example : (ThreePartition.toBinPacking ⟨[1, 2, 3], 1, 6⟩).Positive :=
+  ThreePartition.toBinPacking_positive _
+
+/-- The partition reduction doubles the numbers and takes two bins of the original total. -/
+example : Partition.toBinPacking [1, 2, 3] = ⟨⟨[2, 4, 6], 6⟩, 2⟩ := rfl
+
+/-- `[1, 2, 3]` splits into `[3]` and `[1, 2]`, so its image packs into two bins. -/
+example : Partition.toBinPacking [1, 2, 3] ∈ BinPacking :=
+  (Partition.toBinPacking_mem_iff _).2 (mem_Partition_iff_sublist.2 ⟨[3], by decide, rfl⟩)
 
 end CslibFrontierTests.BinPackingApprox
