@@ -124,8 +124,9 @@ private example :
   · rw [not_makerWinsAt_iff]
     refine .opponent 1 (by simp) (.done (by simp) fun j hj => ?_)
     have h1 : 1 ∈ (⟨[1], [[1, 2]], false⟩ : MakerBreakerInstance).winningSets j := by
-      have : j = ⟨0, by simp⟩ := Fin.ext (by omega)
-      subst this
+      rcases j with ⟨k, hk⟩
+      simp only [List.length_cons, List.length_nil, Nat.zero_add, Nat.lt_one_iff] at hk
+      subst hk
       simp [MakerBreakerInstance.winningSets, MakerBreakerInstance.board]
     exact absurd (hj h1) (by simp)
 
@@ -141,28 +142,26 @@ private example :
     refine MakerWinsAt.of_two (j₁ := ⟨0, by simp⟩) (j₂ := ⟨1, by simp⟩) (c₁ := 2) (c₂ := 3)
       (by decide) (by simp) (by simp) ?_ ?_
     · intro x hx
-      simp only [MakerBreakerInstance.winningSets, MakerBreakerInstance.board, Finset.mem_inter,
-        List.mem_toFinset, List.mem_cons, List.not_mem_nil, or_false] at hx
-      grind
+      simp [MakerBreakerInstance.winningSets, MakerBreakerInstance.board] at hx ⊢
+      omega
     · intro x hx
-      simp only [MakerBreakerInstance.winningSets, MakerBreakerInstance.board, Finset.mem_inter,
-        List.mem_toFinset, List.mem_cons, List.not_mem_nil, or_false] at hx
-      grind
+      simp [MakerBreakerInstance.winningSets, MakerBreakerInstance.board] at hx ⊢
+      omega
   · rw [not_makerWinsAt_iff]
     refine .opponent 1 (by simp) ?_
     have hF : (([1, 2, 3] : List ℕ).toFinset).erase 1 = insert 2 (insert 3 ∅) := by decide
+    have h1 : ∀ j,
+        1 ∈ (⟨[1, 2, 3], [[1, 2], [1, 3]], false⟩ : MakerBreakerInstance).winningSets j := by
+      rintro ⟨_ | _ | n, hn⟩
+      · simp [MakerBreakerInstance.winningSets, MakerBreakerInstance.board]
+      · simp [MakerBreakerInstance.winningSets, MakerBreakerInstance.board]
+      · simp at hn
     rw [hF]
-    refine BreakerWinsAt.of_pair (u := 2) (v := 3) (by decide) (by simp) (by simp)
-      (fun N hN _ j hj => ?_) (.done rfl fun j hj => ?_)
-    · have h1 : 1 ∈ (⟨[1, 2, 3], [[1, 2], [1, 3]], false⟩ : MakerBreakerInstance).winningSets j := by
-        fin_cases j <;> simp [MakerBreakerInstance.winningSets, MakerBreakerInstance.board]
-      have h1' := hj h1
-      have hN' : N = ∅ := Finset.subset_empty.1 (by simpa using hN)
-      subst hN'
-      simp at h1'
-    · have h1 : 1 ∈ (⟨[1, 2, 3], [[1, 2], [1, 3]], false⟩ : MakerBreakerInstance).winningSets j := by
-        fin_cases j <;> simp [MakerBreakerInstance.winningSets, MakerBreakerInstance.board]
-      have h1' := hj h1
-      simp at h1'
+    refine show BreakerWinsAt _ .maker _ _ from
+      BreakerWinsAt.of_pair (u := 2) (v := 3) (by decide) (by simp) (by simp)
+        (fun N hN _ j hj => by
+          have hN' : N = ∅ := Finset.subset_empty.1 (by simpa using hN)
+          simpa [hN'] using hj (h1 j))
+        (.done rfl fun j hj => by simpa using hj (h1 j))
 
 end Cslib.Complexity
