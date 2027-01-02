@@ -72,11 +72,12 @@ No `CslibFrontierResults/` entry is claimed.
 
 ## Main definitions
 
-* `Cslib.Crypto.RLWE.BGV.bgvDivPlain`: multiplies a BGV ciphertext by `(p : ZMod Q)⁻¹` to divide
-  plaintext and noise by `p` under `Nat.Coprime p Q`.
+* `Cslib.Crypto.RLWE.BGV.bgvDivPlain`, `Cslib.Crypto.RLWE.BGV.bgvDivPlainImpl`: multiplies a BGV
+  ciphertext by `(p : ZMod Q)⁻¹` to divide plaintext and noise by `p` under `Nat.Coprime p Q`,
+  together with its `Vector`-materialized `@[csimp]` compiler implementation.
 * `Cslib.Crypto.RLWE.BGV.bgvHornerNoise`: computable `ℓ_∞` noise bound for centered-coefficient
   Horner polynomial evaluation with a single `T_max`-scaled relinearization key.
-* `Cslib.Crypto.RLWE.BGV.bgvHornerCt`: unexposed materialized Horner polynomial evaluator for
+* `Cslib.Crypto.RLWE.BGV.bgvHornerCt`: materialized Horner polynomial evaluator for
   centered-coefficient polynomials modulo `T` on a BGV ciphertext.
 * `Cslib.Crypto.RLWE.BGV.bgvDigitExtractNoiseWith`,
   `Cslib.Crypto.RLWE.BGV.bgvDigitExtractNoise`: generic and Beigel–Tarui computable `ℓ_∞` noise
@@ -85,14 +86,16 @@ No `CslibFrontierResults/` entry is claimed.
   `Cslib.Crypto.RLWE.BGV.bgvDigitExtractWith_succ`: unexposed generic `r`-step BGV lowest-digit
   stripping via `bgvDivPlain` and its single-step unfolding equation;
   `Cslib.Crypto.RLWE.BGV.bgvDigitExtract` is its exposed Beigel–Tarui specialization.
-* `Cslib.Crypto.RLWE.BGV.bgvHomLinearPhaseNoise`, `Cslib.Crypto.RLWE.BGV.bgvHomLinearPhase`:
-  computable `ℓ_∞` noise bound and homomorphic linear-phase evaluator modulo `T` against `bk`.
-* `Cslib.Crypto.RLWE.BGV.bgvBootstrapCoeffWith`: unexposed generic single-coefficient
+* `Cslib.Crypto.RLWE.BGV.bgvHomLinearPhaseNoise`, `Cslib.Crypto.RLWE.BGV.bgvHomLinearPhase`,
+  `Cslib.Crypto.RLWE.BGV.bgvHomLinearPhaseImpl`: computable `ℓ_∞` noise bound, homomorphic
+  linear-phase evaluator modulo `T` against `bk`, and its `Vector`-materialized `@[csimp]`
+  compiler implementation.
+* `Cslib.Crypto.RLWE.BGV.bgvBootstrapCoeffWith`: generic single-coefficient
   quotient-extraction step for index `i`; `Cslib.Crypto.RLWE.BGV.bgvBootstrapCoeff` is its
   exposed Beigel–Tarui specialization.
 * `Cslib.Crypto.RLWE.BGV.bgvBootstrapNoiseWith`, `Cslib.Crypto.RLWE.BGV.bgvBootstrapNoise`:
   generic and Beigel–Tarui computable `ℓ_∞` noise bounds for full-polynomial bootstrapping.
-* `Cslib.Crypto.RLWE.BGV.bgvBootstrapWith`: unexposed generic full-polynomial BGV bootstrapping
+* `Cslib.Crypto.RLWE.BGV.bgvBootstrapWith`: generic full-polynomial BGV bootstrapping
   via modulus switching, scaled quotient extraction, and monomial repacking;
   `Cslib.Crypto.RLWE.BGV.bgvBootstrap` is its exposed Beigel–Tarui specialization.
 
@@ -102,8 +105,9 @@ No `CslibFrontierResults/` entry is claimed.
   and scaled quotient error `δ` for `BGV.modSwitch` and `roundScalePoly (p ^ r) q₀`.
 * `Cslib.Crypto.RLWE.BGV.quotient_digit_modEq`: dividing `(p ^ r * I + δ + h) % p ^ (e + r)` by
   `p ^ r` recovers `I` modulo `p ^ e` whenever `|δ| ≤ (p ^ r - 1) / 2`.
-* `Cslib.Crypto.RLWE.BGV.bgvDivPlain_phase_and_noise_le`: exact phase division and `B / p` noise
-  bound for `bgvDivPlain` under `Nat.Coprime p Q`.
+* `Cslib.Crypto.RLWE.BGV.bgvDivPlain_eq_bgvDivPlainImpl`,
+  `Cslib.Crypto.RLWE.BGV.bgvDivPlain_phase_and_noise_le`: `@[csimp]` compiler replacement, exact
+  phase division, and `B / p` noise bound for `bgvDivPlain` under `Nat.Coprime p Q`.
 * `Cslib.Crypto.RLWE.BGV.bgvHornerNoise_mono`, `Cslib.Crypto.RLWE.BGV.bgvHornerNoise_lt_of_lt`,
   `Cslib.Crypto.RLWE.BGV.bgvHornerNoise_le_pow`,
   `Cslib.Crypto.RLWE.BGV.bgvHornerNoise_div_two_lt_pow`: monotonicity, strict input monotonicity,
@@ -117,8 +121,9 @@ No `CslibFrontierResults/` entry is claimed.
 * `Cslib.Crypto.RLWE.BGV.bgvDigitExtractWith_phase_and_noise_le`,
   `Cslib.Crypto.RLWE.BGV.bgvDigitExtract_phase_and_noise_le`: phase invariant and `ℓ_∞` noise
   bounds for generic and Beigel–Tarui `r`-step digit extraction.
-* `Cslib.Crypto.RLWE.BGV.bgvHomLinearPhase_phase_and_noise_le`: phase invariant and `ℓ_∞` noise
-  bound for `bgvHomLinearPhase`.
+* `Cslib.Crypto.RLWE.BGV.bgvHomLinearPhase_eq_bgvHomLinearPhaseImpl`,
+  `Cslib.Crypto.RLWE.BGV.bgvHomLinearPhase_phase_and_noise_le`: `@[csimp]` compiler replacement,
+  phase invariant, and `ℓ_∞` noise bound for `bgvHomLinearPhase`.
 * `Cslib.Crypto.RLWE.BGV.bgvBootstrapCoeffWith_phase_and_noise_le`,
   `Cslib.Crypto.RLWE.BGV.bgvBootstrapCoeff_phase_and_noise_le`: per-coefficient phase invariants
   and `ℓ_∞` noise bounds for generic and Beigel–Tarui quotient extraction.
@@ -278,10 +283,67 @@ theorem quotient_digit_modEq {p e r : ℕ} (hp : 0 < p) (I δ : ℤ)
 
 /-! ### Stage 2: Exact Plaintext-Modulus Division and Digit Extraction -/
 
+private def zmodOfNat (n x : ℕ) : ZMod (n + 1) :=
+  ⟨x % (n + 1), Nat.mod_lt x (Nat.succ_pos n)⟩
+
+private def intToZMod : (q : ℕ) → ℤ → ZMod q
+  | 0, z => z
+  | n + 1, z => ⟨(z % ((n + 1 : ℕ) : ℤ)).toNat, by
+      have hlt : z % ((n + 1 : ℕ) : ℤ) < ((n + 1 : ℕ) : ℤ) :=
+        Int.emod_lt_of_pos z (Int.natCast_pos.mpr (Nat.succ_pos n))
+      have hnn : 0 ≤ z % ((n + 1 : ℕ) : ℤ) :=
+        Int.emod_nonneg z (Int.natCast_ne_zero.mpr (Nat.succ_ne_zero n))
+      omega⟩
+
+private theorem intToZMod_eq (q : ℕ) (z : ℤ) : intToZMod q z = (z : ZMod q) := by
+  cases q with
+  | zero => rfl
+  | succ n =>
+      apply Fin.ext
+      change (z % ((n + 1 : ℕ) : ℤ)).toNat = (z : ZMod (n + 1)).val
+      rw [← ZMod.val_intCast, Int.toNat_natCast]
+
 /-- Multiplies a BGV ciphertext by `(p : ZMod Q)⁻¹` to divide plaintext and noise by `p` under
 `Nat.Coprime p Q`. -/
 @[expose] def bgvDivPlain (p Q : ℕ) {d : ℕ} (ct : Ciphertext d Q) : Ciphertext d Q :=
   (p : ZMod Q)⁻¹ • ct
+
+/-- Materialized `Vector`-backed compiler implementation of `bgvDivPlain`, computing
+`(p : ZMod Q)⁻¹` once and materializing both scaled mask and body into flat `Vector (ZMod Q) d`
+buffers. -/
+def bgvDivPlainImpl (p Q : ℕ) {d : ℕ} (ct : Ciphertext d Q) : Ciphertext d Q :=
+  match Q, ct with
+  | 0, ct =>
+      let inv : ZMod 0 := (p : ZMod 0)⁻¹
+      let maskVec : Vector (ZMod 0) d := Vector.ofFn fun k => inv * ct.mask.coeffs k
+      let bodyVec : Vector (ZMod 0) d := Vector.ofFn fun k => inv * ct.body.coeffs k
+      ⟨Negacyclic.ofCoeffs fun k => maskVec[k.val], Negacyclic.ofCoeffs fun k => bodyVec[k.val]⟩
+  | n + 1, ct =>
+      let m := n + 1
+      let inv : ℕ := (ZMod.inv m (intToZMod m (p : ℤ))).val
+      let maskVec : Vector (ZMod m) d :=
+        Vector.ofFn fun k => zmodOfNat n (inv * (ct.mask.coeffs k).val)
+      let bodyVec : Vector (ZMod m) d :=
+        Vector.ofFn fun k => zmodOfNat n (inv * (ct.body.coeffs k).val)
+      ⟨Negacyclic.ofCoeffs fun k => maskVec[k.val], Negacyclic.ofCoeffs fun k => bodyVec[k.val]⟩
+
+/-- Compiled code replaces `bgvDivPlain` with `bgvDivPlainImpl`, avoiding stacked unmaterialized
+`Negacyclic` scaling closures across iterated plaintext divisions. -/
+@[csimp] theorem bgvDivPlain_eq_bgvDivPlainImpl : @bgvDivPlain = @bgvDivPlainImpl := by
+  funext p Q d ct
+  cases Q with
+  | zero =>
+      ext k <;> simp only [bgvDivPlain, bgvDivPlainImpl, Ciphertext.mask_smul,
+        Ciphertext.body_smul, Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul,
+        Negacyclic.coeffs_ofCoeffs, Vector.getElem_ofFn]
+  | succ n =>
+      ext k <;>
+        · dsimp only [bgvDivPlain, bgvDivPlainImpl]
+          rw [Vector.getElem_ofFn, intToZMod_eq, Int.cast_natCast]
+          simp only [Ciphertext.mask_smul, Ciphertext.body_smul, Negacyclic.coeffs_smul,
+            Pi.smul_apply, smul_eq_mul, Fin.eta, zmodOfNat]
+          apply ZMod.val_injective (n + 1)
+          exact ZMod.val_mul _ _
 
 /-- Under `Nat.Coprime p Q`, if `ct.phase s = castPoly v` reduces modulo `p * t'` to `(p : ℤ) • m'`
 and `∀ i, |v.coeffs i| ≤ B`, then `bgvDivPlain p Q ct` has phase `castPoly w` with `v = p • w`,
@@ -376,9 +438,9 @@ private theorem bgvHornerNoise_mono_input {d T T_max b ksLen kskBd B₁ B₂ : �
       simp only [bgvHornerNoise] at ih ⊢
       gcongr
 
-/-- Unexposed materialized Horner evaluator for centered-coefficient polynomials modulo `T` on a
+/-- Materialized Horner evaluator for centered-coefficient polynomials modulo `T` on a
 BGV ciphertext using a single relinearization key `rlk`. -/
-def bgvHornerCt {d Q : ℕ} (T b ksLen : ℕ) (rlk : KeySwitchKey d Q ksLen)
+@[expose] def bgvHornerCt {d Q : ℕ} (T b ksLen : ℕ) (rlk : KeySwitchKey d Q ksLen)
     (ct : Ciphertext d Q) : List ℤ → Ciphertext d Q
   | [] => ⟨0, 0⟩
   | [a] => ⟨0, castPoly ((a : ZMod T).valMinAbs • (1 : Negacyclic ℤ d))⟩
@@ -651,6 +713,107 @@ under `s_out`, centering every scalar coefficient modulo `T` with `ZMod.valMinAb
     { mask := ∑ j : Fin d, (c j : ZMod Q) • (bk j).mask
       body := ∑ j : Fin d, (c j : ZMod Q) • (bk j).body }
 
+private def addScaledVec {d : ℕ} : (Q : ℕ) → Vector (ZMod Q) d →
+    ZMod Q → Negacyclic (ZMod Q) d → Vector (ZMod Q) d
+  | 0, acc, s, p => Vector.ofFn fun k => acc[k.val] + s * p.coeffs k
+  | n + 1, acc, s, p =>
+      let sv := s.val
+      Vector.ofFn fun k => zmodOfNat n (acc[k.val].val + sv * (p.coeffs k).val)
+
+private def bgvHomLinearPhaseStep {d Q : ℕ} (T : ℕ) (bk : Fin d → Ciphertext d Q)
+    (a : Negacyclic ℤ d) (i : Fin d)
+    (acc : Vector (ZMod Q) d × Vector (ZMod Q) d) (j : Fin d) :
+    Vector (ZMod Q) d × Vector (ZMod Q) d :=
+  let aInt : ℤ :=
+    if h : j.val ≤ i.val then
+      a.coeffs ⟨i.val - j.val, by omega⟩
+    else
+      -a.coeffs ⟨d + i.val - j.val, by omega⟩
+  let negC : ZMod Q := intToZMod Q (-(intToZMod T aInt).valMinAbs)
+  let isZero : Bool := match Q, negC with
+    | 0, z => decide (z = 0)
+    | _ + 1, z => z.val == 0
+  if isZero then acc
+  else
+    let (mAcc, bAcc) := acc
+    let ct := bk j
+    (addScaledVec Q mAcc negC ct.mask, addScaledVec Q bAcc negC ct.body)
+
+/-- Materialized `Vector`-backed compiler implementation of `bgvHomLinearPhase`, computing each
+row-`i` centered rotation scalar once per `j` and accumulating mask and body directly into flat
+`Vector (ZMod Q) d` buffers without unmaterialized `Negacyclic` closures. -/
+def bgvHomLinearPhaseImpl {d Q : ℕ} (T : ℕ) (bk : Fin d → Ciphertext d Q)
+    (a : Negacyclic ℤ d) (b_val : ZMod T) (i : Fin d) : Ciphertext d Q :=
+  let b0 : ZMod Q := intToZMod Q b_val.valMinAbs
+  let z0 : ZMod Q := intToZMod Q 0
+  let initMask : Vector (ZMod Q) d := Vector.replicate d z0
+  let initBody : Vector (ZMod Q) d := Vector.ofFn fun k : Fin d => if k.val = 0 then b0 else z0
+  let res := Fin.foldl d (bgvHomLinearPhaseStep T bk a i) (initMask, initBody)
+  ⟨Negacyclic.ofCoeffs fun k => res.1[k.val], Negacyclic.ofCoeffs fun k => res.2[k.val]⟩
+
+/-- Compiled code replaces `bgvHomLinearPhase` with `bgvHomLinearPhaseImpl`, eliminating
+unmaterialized `Negacyclic` closure chains and repeated `rotMatrix` evaluations. -/
+@[csimp] theorem bgvHomLinearPhase_eq_bgvHomLinearPhaseImpl :
+    @bgvHomLinearPhase = @bgvHomLinearPhaseImpl := by
+  funext d Q T bk a b_val i
+  have hadd (acc : Vector (ZMod Q) d) (s : ZMod Q) (p : Negacyclic (ZMod Q) d) (k : Fin d) :
+      (addScaledVec Q acc s p)[k.val] = acc[k.val] + s * p.coeffs k := by
+    cases Q with
+    | zero => simp [addScaledVec]
+    | succ n =>
+        rw [addScaledVec, Vector.getElem_ofFn]
+        apply ZMod.val_injective (n + 1)
+        simp only [Fin.eta, zmodOfNat, ZMod.val_add, ZMod.val_mul, Nat.add_mod_mod]
+        rfl
+  let cNeg (j : Fin d) : ZMod Q :=
+    -((rotMatrix (castPoly (q := T) a).coeffs i j).valMinAbs : ZMod Q)
+  have hstep (acc : Vector (ZMod Q) d × Vector (ZMod Q) d) (j k : Fin d) :
+      (bgvHomLinearPhaseStep T bk a i acc j).1[k.val] =
+        acc.1[k.val] + cNeg j * (bk j).mask.coeffs k ∧
+      (bgvHomLinearPhaseStep T bk a i acc j).2[k.val] =
+        acc.2[k.val] + cNeg j * (bk j).body.coeffs k := by
+    have hrot : intToZMod T (if h : j.val ≤ i.val then a.coeffs ⟨i.val - j.val, by omega⟩
+        else -a.coeffs ⟨d + i.val - j.val, by omega⟩) =
+        rotMatrix (castPoly (q := T) a).coeffs i j := by
+      simp only [intToZMod_eq, rotMatrix, Matrix.of_apply, castPoly, coeffs_mapPoly,
+        Int.coe_castRingHom]
+      split_ifs <;> simp
+    simp only [bgvHomLinearPhaseStep, hrot, intToZMod_eq, Int.cast_neg]
+    split_ifs with h0
+    · have hc0 : cNeg j = 0 := by
+        cases Q with
+        | zero => simpa only [cNeg, decide_eq_true_eq] using h0
+        | succ n =>
+            exact ZMod.val_injective (n + 1)
+              (by simpa only [cNeg, beq_iff_eq, ZMod.val_zero] using h0)
+      simp only [hc0, zero_mul, add_zero, and_self]
+    · simp only [cNeg, hadd, and_self]
+  let initMask : Vector (ZMod Q) d := Vector.replicate d (intToZMod Q 0)
+  let initBody : Vector (ZMod Q) d :=
+    Vector.ofFn fun k : Fin d => if k.val = 0 then intToZMod Q b_val.valMinAbs else intToZMod Q 0
+  have hfold (k : Fin d) (m : ℕ) (hm : m ≤ d) :
+      let r := Fin.foldl m (fun acc (j : Fin m) =>
+        bgvHomLinearPhaseStep T bk a i acc ⟨j.val, by omega⟩) (initMask, initBody)
+      r.1[k.val] = initMask[k.val] +
+        ∑ j : Fin m, cNeg ⟨j.val, by omega⟩ * (bk ⟨j.val, by omega⟩).mask.coeffs k ∧
+      r.2[k.val] = initBody[k.val] +
+        ∑ j : Fin m, cNeg ⟨j.val, by omega⟩ * (bk ⟨j.val, by omega⟩).body.coeffs k := by
+    induction m with
+    | zero => simp
+    | succ m ih =>
+        obtain ⟨ih1, ih2⟩ := ih (by omega)
+        simp only [Fin.foldl_succ_last, Fin.val_castSucc, Fin.sum_univ_castSucc, hstep, ih1, ih2,
+          add_assoc, and_self]
+  ext k
+  · dsimp only [bgvHomLinearPhaseImpl]
+    rw [(hfold k d le_rfl).1]
+    simp [bgvHomLinearPhase, initMask, cNeg, intToZMod_eq, Finset.sum_neg_distrib]
+  · dsimp only [bgvHomLinearPhaseImpl]
+    rw [(hfold k d le_rfl).2]
+    by_cases hk : k.val = 0 <;>
+      simp [bgvHomLinearPhase, initBody, cNeg, castPoly, intToZMod_eq,
+        Finset.sum_neg_distrib, sub_eq_add_neg, hk]
+
 /-- Phase invariant and `ℓ_∞` noise bound for `bgvHomLinearPhase`: holds modulo any divisor `T` of
 the bootstrapping key's plaintext modulus `T_bk` (deriving `NeZero T` from `hdvd`). -/
 theorem bgvHomLinearPhase_phase_and_noise_le {d Q T T_bk B_bk : ℕ} [NeZero T_bk]
@@ -726,7 +889,7 @@ theorem bgvHomLinearPhase_phase_and_noise_le {d Q T T_bk B_bk : ℕ} [NeZero T_b
 `liftPoly : ℕ → Polynomial ℤ`: evaluates the scaled linear phase `b_sc_i + h` modulo `p ^ (e + r)`,
 strips `r` base-`p` digits via `bgvDigitExtractWith` to recover `I_i`, and subtracts `q₀_c • I_i`
 from `b_ms_i` modulo `p ^ e`. -/
-noncomputable def bgvBootstrapCoeffWith (liftPoly : ℕ → Polynomial ℤ) {d Q : ℕ}
+@[expose] noncomputable def bgvBootstrapCoeffWith (liftPoly : ℕ → Polynomial ℤ) {d Q : ℕ}
     (p e r b ksLen q₀ : ℕ) (rlk : KeySwitchKey d Q ksLen) (bk : Fin d → Ciphertext d Q)
     (a_ms b_ms a_sc b_sc : Negacyclic ℤ d) (i : Fin d) : Ciphertext d Q :=
   let h : ZMod (p ^ (e + r)) := (((p ^ r - 1) / 2 : ℕ) : ZMod (p ^ (e + r)))
@@ -898,7 +1061,7 @@ theorem bgvBootstrapNoise_eq_with (d p e r b ksLen kskBd B_bk q₀ : ℕ) :
 /-- Generic full-polynomial BGV bootstrapping parameterized by `liftPoly : ℕ → Polynomial ℤ`:
 switches `ct_in` to `q₀`, scales by `p ^ r / q₀`, extracts each wrap quotient coefficient `I_i`
 via `bgvBootstrapCoeffWith`, and repacks with `negacyclicMonomial i.val`. -/
-noncomputable def bgvBootstrapWith (liftPoly : ℕ → Polynomial ℤ) {d q_in q₀ Q : ℕ}
+@[expose] noncomputable def bgvBootstrapWith (liftPoly : ℕ → Polynomial ℤ) {d q_in q₀ Q : ℕ}
     (p e r b ksLen : ℕ) (rlk : KeySwitchKey d Q ksLen) (bk : Fin d → Ciphertext d Q)
     (ct_in : Ciphertext d q_in) : Ciphertext d Q :=
   let ct_ms := modSwitch (p ^ e) q_in q₀ ct_in

@@ -347,11 +347,8 @@ private theorem sum_verifiedInjections_le {n : ℕ} (S : WordSignatureScheme) (s
   refine (List.sum_le_sum
     (g := fun j => (2 * n + 7) * (encSignedChainSet n (sA.net.injected j)).length)
     fun j _ => ?_).trans_eq ?_
-  · set flt := (sA.net.injected j).filter fun sc => sc.verify S sender pks curR = true
-    dsimp only [Function.comp_apply]
-    rw [List.map_map, ← List.sum_toFinset _ (nodup_sortedFinsetList _ flt),
-      show (sortedFinsetList (encSyncSignedChain n) flt).toFinset = flt from
-        Finset.ext fun _ => by simp]
+  · dsimp only [Function.comp_apply]
+    rw [List.map_map, sum_sortedFinsetList_eq]
     refine sum_le_mul_encSortedFinset (encSyncSignedChain n) (Finset.filter_subset _ _) _ _
       fun sc _ => ?_
     have hl := length_encSyncSigChain_toChain_le sc
@@ -397,7 +394,7 @@ private theorem dsCert_sub_le {n : ℕ} [NeZero n] (sender : Fin n) (t κ : ℕ)
     (.inr (.inr res.1), { sD with syncSig := res.2 })
   have hm : y ∈ OracleComp.support (ProbOracleComp.lowerWith (idealIface n) 0 (pure y)) := by
     rw [ProbOracleComp.lowerWith_pure]
-    exact Set.mem_singleton y
+    exact Set.mem_singleton_self y
   obtain ⟨hr, hs⟩ := dsCert_step sender t ⟨κ, 0, C⟩ (.inr (.inr subQ)) sD y hm
   have hq : ((dsRoutedNetPort n).query (.inr (.inr subQ))).length =
       ((syncSigIdealNetPort n).query subQ).length + 2 := rfl
@@ -787,9 +784,7 @@ private theorem sum_signRoundBatch_le {n : ℕ} {S : WordSignatureScheme}
     rw [← List.map_map, List.map_fst_zip hsigs.length_eq.le,
       show validSendList S sender i curR pks prev chains =
         sortedFinsetList (encSyncSigChain n) vc from rfl,
-      ← List.sum_toFinset _ (nodup_sortedFinsetList _ vc),
-      show (sortedFinsetList (encSyncSigChain n) vc).toFinset = vc from
-        Finset.ext fun _ => by simp]
+      sum_sortedFinsetList_eq]
 
 private theorem validSend_zero_ne {n : ℕ} (S : WordSignatureScheme) {sender i : Fin n}
     (hne : i ≠ sender) (pks : Fin n → Option (List Bool)) (prev : Finset (SyncSignedChain n))
@@ -1113,9 +1108,7 @@ private theorem cpt_setPot {n : ℕ} (B : SigBounds) {γ : Type} {eg : γ ↪ Li
     (f := fun x sc => msgWeight n B (fκ x) sc.msg.length) hlist hcb)).of_enc_eq
     fun x => congrArg encUnary ?_
   dsimp only [Function.comp_apply, setPot]
-  rw [← List.sum_toFinset _ (nodup_sortedFinsetList _ (fP x)),
-    show (sortedFinsetList (encSyncSignedChain n) (fP x)).toFinset = fP x from
-      Finset.ext fun _ => by simp]
+  rw [sum_sortedFinsetList_eq]
 
 private theorem cpt_jointPack {m : ℕ} (sender : Fin (m + 1)) (t : ℕ) (B : SigBounds) :
     ComputableInPolyTime (fun x : PPTParam (m + 1) × JointParts m =>

@@ -12,8 +12,11 @@ import CslibFrontier.Logics.Propositional.CuttingPlanes.Separation
 import CslibFrontier.Logics.Propositional.Frege.Pigeonhole
 import CslibFrontier.Logics.Propositional.Resolution.CDCLSimulation
 import CslibFrontier.Logics.Propositional.Resolution.ExactWidth
+import CslibFrontier.Logics.Propositional.Resolution.OrderingPrinciple
+import CslibFrontier.Logics.Propositional.Resolution.OrderingPrincipleWidth
 import CslibFrontier.Logics.Propositional.Resolution.SizeWidth
 import CslibFrontier.Logics.Propositional.Resolution.Space
+import CslibFrontier.Logics.Propositional.Resolution.TreeLikeSpace
 import CslibFrontier.Logics.Propositional.Resolution.TseitinExpander
 
 open Verso.Genre Manual
@@ -364,6 +367,123 @@ graphs these give formulas with clauses of bounded width whose resolution refuta
 exponentially long in the number of vertices, once the graphs are large enough
 ({name}`Cslib.Logic.PL.CNF.exists_forall_refutableInSize_exp_le`).
 
+# Can Short Resolution Proofs Need Large Clause Space?
+%%%
+tag := "pc-clause-space"
+%%%
+
+Yes. Even formulas with at most three literals per input clause can have short general resolution
+refutations but require many clauses in memory at once. If we also forbid reuse of derived clauses,
+the shortest refutation can grow exponentially.
+
+Size counts all proof lines; width counts distinct literals in the widest line. _Clause space_
+counts something else: the maximum number of clauses held simultaneously during a refutation.
+With {name}`Cslib.Logic.PL.CNF.ConfigStep`, start with an empty set of clauses, download an input
+clause, add a resolvent while keeping both its premises, or erase a clause. Finish when the set
+contains the empty clause. {name}`Cslib.Logic.PL.CNF.RefutableInSpace` bounds the size of every
+configuration. The set counts distinct clause lists, so two different orderings of the same
+literals count separately if both are stored. This is a proof-space measure, not bits of memory
+or a bound on a SAT solver's RAM use.
+
+## Two seven-node proofs, different schedules
+
+Consider the clauses `x`, `¬x ∨ y`, `¬y ∨ z`, and `¬z`. Resolve the first two to obtain `y`, erase
+both premises, and continue with `¬y ∨ z` to obtain `z`. Resolve with `¬z` for the empty clause.
+At each inference at most three clauses are stored, and three are necessary in this model when
+the empty clause is not an input clause ({name}`Cslib.Logic.PL.CNF.RefutableInSpace.three_le`).
+
+Now take all four clauses on two variables: `x ∨ y`, `x ∨ ¬y`, `¬x ∨ y`, `¬x ∨ ¬y`.
+Derive `x` from the first pair and keep it while deriving `¬x` from the other pair. This schedule
+uses four clauses at its peak, then resolves the two unit clauses. Both illustrated proof trees
+have four leaves and three internal nodes. The four-clause example demonstrates an upper bound
+on space, not a proof that every refutation of that formula requires four clauses.
+
+These are illustrations of the maintained checked examples [in the tree-like space tests][pc-tree-tests].
+The distinction is captured by {name}`Cslib.Logic.PL.CNF.Derivation.strahler`, the Horton–Strahler
+number: zero at a leaf; at a binary inference, take the larger premise number, adding one when
+the numbers are equal. The chain has number one and the balanced tree has number two. The
+proof of {name}`Cslib.Logic.PL.CNF.Derivation.refutableInSpace` derives the premise with the
+larger number first, retains its result and then derives the other premise. It gives clause
+space at most the Strahler number plus two. A tree of `S` nodes therefore gives space at most
+`log₂(S + 1) + 1`, with the logarithm rounded down
+({name}`Cslib.Logic.PL.CNF.Derivation.refutableInSpace_log`).
+
+```
+import CslibFrontier.Logics.Propositional.Resolution.TreeLikeSpace
+import CslibFrontier.Logics.Propositional.Resolution.OrderingPrinciple
+import CslibFrontier.Logics.Propositional.Resolution.OrderingPrincipleWidth
+
+open Cslib Cslib.Logic.PL
+```
+
+```lean
+example {V : Type} [DecidableEq V] {φ : CNF V}
+    (d : φ.Derivation []) :
+    φ.RefutableInSpace (d.strahler + 2) :=
+  d.refutableInSpace
+```
+
+Change the proof model: a general resolution proof is a directed acyclic graph (DAG), in which
+one earlier line can be used repeatedly. A proof tree instead counts every occurrence, even when
+two subproofs are identical. A general refutation of `s` lines can be replayed in clause space
+at most `s` ({name}`Cslib.Logic.PL.CNF.RefutableInSize.refutableInSpace`), by never erasing
+anything. The logarithmic bound above applies to tree size, not general proof length.
+
+## Tree-like versus DAG-like resolution
+
+The extended ordering principle {name}`Cslib.Logic.PL.CNF.orderingExt` `n` encodes a strict
+partial order of `n` elements with no minimal element. Every element must have a predecessor
+distinct from itself; asymmetry and transitivity rule out cycles. For `n ≥ 1` this is impossible.
+Auxiliary variables split each long predecessor disjunction into clauses of width at most three.
+The case `n = 0` is satisfiable, so the positive-size hypothesis matters.
+
+The checked {name}`Cslib.Logic.PL.CNF.dag_vs_treelike_resolution_separation` combines three bounds:
+
+* Some general resolution refutation uses at most `5 * n^3` lines.
+* Every refutation needs clause space at least `n / 2`, rounded down.
+* Every tree-like refutation has at least `2^(n / 2 - 1) - 1` nodes when `n ≥ 2`.
+
+For the last two bounds the proof builds a partial-assignment strategy for the existential
+pebble game: only a limited number of elements and predecessors are exposed at a time, so a
+fresh element can act as a smaller predecessor without changing previously exposed values.
+This gives a space lower bound; the logarithmic tree-space theorem turns that bound into a
+tree-size lower bound. The upper bound instead repeatedly eliminates elements, reusing
+derived predecessor clauses.
+
+For `n = 100`, the following examples specialize the checked upper and lower bounds. Change
+`100` and the numerical bounds together to explore the difference.
+
+```lean
+example : (CNF.orderingExt 100).RefutableInSize 5000000 :=
+  CNF.refutableInSize_orderingExt (n := 100) (by decide)
+
+example {s : ℕ} (h : (CNF.orderingExt 100).RefutableInSpace s) :
+    50 ≤ s :=
+  CNF.le_of_refutableInSpace_orderingExt h
+
+example (d : (CNF.orderingExt 100).Derivation []) :
+    562949953421312 ≤ d.size + 1 :=
+  CNF.two_pow_le_size_add_one_orderingExt d
+```
+
+Thus there is a general refutation of at most five million lines, every refutation must at some
+point store at least fifty clauses, and every tree refutation has at least 562,949,953,421,311
+nodes. These are separate bounds, not exact optima or a joint time-space guarantee for a single
+refutation.
+
+The [ordering-principle upper-bound record][pc-ordering-upper] and [separation record][pc-ordering-sep]
+give the source mapping: the former traces the classical cubic proof through Bonet and Galesi's
+Theorems 3.1–3.2; the latter includes the Atserias–Dalmau pebble strategy and the derivation of the
+tree bound from Esteban–Torán. The Strahler proof follows Torán's 2004 survey, Theorem 9; the
+survey permits moving a pebble from a premise to a conclusion in one inference, whereas this
+clause model adds the conclusion before erasure. The resulting space bounds differ by one.
+See the source and convention notes attached to the declarations and records; the prose schedules
+above are explanatory, while the examples and linked theorems are Lean-checked.
+
+[pc-tree-tests]: https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/ProofComplexity/TreeLikeSpace.lean
+[pc-ordering-upper]: https://www.cslib.io/cslib-frontier/viz/results.html#r=stalmarck-ordering-principle-resolution-upper-bound
+[pc-ordering-sep]: https://www.cslib.io/cslib-frontier/viz/results.html#r=bonet-galesi-ordering-principle-resolution-separation
+
 # Why It Matters and Where to Go Next
 %%%
 tag := "pc-next"
@@ -380,8 +500,6 @@ Haken's rule out one proof system at a time.
 
 From here, the library continues in several directions:
 
-* *Space.* {name}`Cslib.Logic.PL.CNF.RefutableInSpace` bounds how many clauses must be remembered at
-  once, rather than how many are written.
 * *SAT solvers.* Conflict-driven clause learning can match resolution with polynomially many steps, if
   it makes the right decisions and restarts
   ({name}`Cslib.Algorithms.Lean.CDCL.relatesWithinSteps_fail_firstUIP`).
