@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.InformationTheory.KullbackLeibler.Basic
 public import Mathlib.MeasureTheory.Measure.Tilted
 public import Mathlib.Probability.Distributions.Gaussian.Real
+import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Probability.Divergence.Product
 import CslibFrontier.Tactic.RealLog
 
@@ -59,6 +60,14 @@ theorem gaussianReal_tilted_mul (m t : ℝ) {v : ℝ≥0} (hv : v ≠ 0) :
   have hpi : 0 < Real.pi := Real.pi_pos
   real_log
 
+/-- The Gaussian KL expression is nonnegative before embedding into extended reals. -/
+theorem gaussianKL_nonneg (x : ℝ) {v w : ℝ≥0} (hv : v ≠ 0) (hw : w ≠ 0) :
+    0 ≤ (log (w / v) + (v + x ^ 2) / w - 1) / 2 := by
+  have h := Real.one_sub_inv_le_log_of_pos (show (0 : ℝ) < w / v by positivity)
+  rw [inv_div] at h
+  rw [add_div]
+  linarith [show 0 ≤ x ^ 2 / (w : ℝ) by positivity]
+
 /-- The **Kullback–Leibler divergence between real Gaussians** of variances `v₀, v₁ ≠ 0`, in nats.
 For equal variances it is `(m₀ - m₁)² / (2 v)`. -/
 theorem klDiv_gaussianReal (m₀ m₁ : ℝ) {v₀ v₁ : ℝ≥0} (hv₀ : v₀ ≠ 0) (hv₁ : v₁ ≠ 0) :
@@ -85,17 +94,14 @@ theorem klDiv_gaussianReal (m₀ m₁ : ℝ) {v₀ v₁ : ℝ≥0} (hv₀ : v₀
   have hlin : ∫ x, (x - m₀) ∂gaussianReal m₀ v₀ = 0 := by
     rw [integral_sub hid (integrable_const _), integral_id_gaussianReal]
     simp
-  have hvar : ∫ x, (x - m₀) ^ 2 ∂gaussianReal m₀ v₀ = v₀ := by
-    simpa [integral_id_gaussianReal] using
-      (variance_eq_integral (μ := gaussianReal m₀ v₀) aemeasurable_id).symm.trans
-        variance_id_gaussianReal
   have hi₁ := hsq.mul_const (1 / (2 * v₁) - 1 / (2 * v₀) : ℝ)
   have hi₂ : Integrable (fun x => (x - m₀) * ((m₀ - m₁) / v₁)) (gaussianReal m₀ v₀) :=
     (hid.sub (integrable_const m₀)).mul_const _
   rw [klDiv_of_ac_of_integrable hac
       (((hi₁.add hi₂).add (integrable_const _)).congr hll.symm), integral_congr_ae hll,
     integral_add (f := fun x => _ + _) (hi₁.add hi₂) (integrable_const _), integral_add hi₁ hi₂,
-    integral_mul_const, integral_mul_const, hvar, hlin]
+    integral_mul_const, integral_mul_const,
+    Cslib.ForMathlib.ProbabilityTheory.integral_sub_mean_sq_gaussianReal, hlin]
   simp only [integral_const, probReal_univ, smul_eq_mul, one_mul]
   congr 1
   field_simp

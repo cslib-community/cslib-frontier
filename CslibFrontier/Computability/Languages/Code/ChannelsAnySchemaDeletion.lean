@@ -308,10 +308,6 @@ theorem preservesFiniteness_deletion {m l : ℕ} (hml : m < l) :
 def IsOrdSum (f f₁ f₂ : ℤ → Option α) : Prop :=
   (∀ i j, (f₁ i).isSome → (f₂ j).isSome → i < j) ∧ ∀ i, f i = (f₁ i).or (f₂ i)
 
-private theorem or_of_isSome_left {o o' : Option α} (h : o.isSome) : o.or o' = o := by
-  obtain ⟨a, rfl⟩ := Option.isSome_iff_exists.mp h
-  rfl
-
 private theorem eq_none_of_isSome_left {f₁ f₂ : ℤ → Option α}
     (h : ∀ i j, (f₁ i).isSome → (f₂ j).isSome → i < j) {i : ℤ} (hi : (f₁ i).isSome) :
     f₂ i = none :=
@@ -345,9 +341,9 @@ theorem IsDeletionOf.ordSum {D₁ D₂ : Set ℤ} {g₁ g₂ : ℤ → ℤ} {f f
   · rw [hfe', Option.isSome_or, Bool.or_eq_true] at hi
     by_cases hi₁ : (f₁' i).isSome
     · have hn := eq_none_of_isSome_left hfo (hs₁ i hi₁)
-      simp only [hi₁, ite_true, hfe', or_of_isSome_left hi₁, hfe, or_of_isSome_left (hs₁ i hi₁),
-        Set.mem_union, Set.mem_sep_iff, hn, Option.isSome_none, Bool.false_eq_true, and_false,
-        or_false]
+      simp only [hi₁, ite_true, hfe', Option.or_of_isSome hi₁, hfe,
+        Option.or_of_isSome (hs₁ i hi₁), Set.mem_union, Set.mem_sep_iff, hn, Option.isSome_none,
+        Bool.false_eq_true, and_false, or_false]
       exact ⟨(h₁₁ i hi₁).1, fun h => (h₁₁ i hi₁).2 h.1⟩
     · have hi₂ : (f₂' i).isSome := by simpa [hi₁] using hi
       have hn := eq_none_of_isSome_right hfo (hs₂ i hi₂)
