@@ -38,7 +38,8 @@ theorem exists_faceEven_extension_deleteLastEdge {G : Graph} {u v : ℕ}
   let e := lastEdgeDartEquiv G u v
   let f := e.permCongr r.faceNext
   let g := f * swap (some none) none
-  obtain ⟨P, houter, hinner, hretained⟩ := exists_extend_facePotential hp g r.faceNext_deleteLastEdge
+  obtain ⟨P, houter, hinner, hretained⟩ :=
+    exists_extend_facePotential hp g r.faceNext_deleteLastEdge
   have hrestore (z : Option (Option (Dart G))) : f z = g (swap (some none) none z) := by
     simp only [g, Perm.coe_mul, Function.comp_apply, swap_apply_self]
   let bit := P (some none) ^^ P none
