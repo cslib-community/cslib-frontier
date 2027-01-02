@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 import CslibFrontier.Algorithms.Lean.Query.ShortestPaths.MinPlus
 import CslibFrontier.Algorithms.ShortestPaths.Closure
 import CslibFrontier.Algorithms.ShortestPaths.DistancePotential
+import CslibFrontier.Algorithms.ShortestPaths.HubCompression
 import Mathlib.Data.ZMod.Defs
 
 /-!
@@ -27,7 +28,9 @@ Kernel-checked runs of:
   negative-cycle stops, duplicate and partial pivot lists (exercising off-pivot replay and
   coincidental pivot row/column matches with distinct direct entries), a non-monotone linearly
   ordered commutative monoid (`ZMod 3`), and compiled `#guard` all-pairs checks on 40-vertex DAG
-  and dense matrices.
+  and dense matrices;
+* `compress` with `modularHubs` on blocks of distances that can and cannot be compressed, and with a
+  search that proposes a hub that is too short.
 -/
 
 namespace CslibFrontierTests.ShortestPaths
@@ -394,5 +397,31 @@ set_option linter.hashCommand false in
 
 set_option linter.hashCommand false in
 #guard allPairsChecksum 40 true = 25220
+
+/-- The numbers of arcs before and after compression, and of hubs, for the distances `M` from `n`
+sources to `n` sinks. The search may add hubs to those of `modularHubs`. -/
+def compressionCounts (n : ℕ) (M : Fin n → Fin n → ℤ)
+    (more : List (Hub (Fin n ⊕ Fin n) ℤ) := []) : List ℕ :=
+  let D := blockGraph fun i j => (M i j : WithTop ℤ)
+  let d := zeroDiag D
+  let hubs := more ++
+    modularHubs ((List.finRange n).map Sum.inl ++ (List.finRange n).map Sum.inr) d
+  let r := compress d (fun _ => hubs) D
+  [arcCount D, arcCount r.arcs + (r.hubs.map Hub.size).sum, r.hubs.length]
+
+set_option linter.hashCommand false in
+#guard compressionCounts 4 (fun _ _ => 0) = [16, 8, 1]
+
+set_option linter.hashCommand false in
+#guard compressionCounts 5 (fun i j => |(i : ℤ) - j|) = [25, 20, 2]
+
+-- Distances that satisfy no small integer relation stay as they are.
+set_option linter.hashCommand false in
+#guard compressionCounts 3 (fun i j => 4 ^ (3 * i.val + j.val)) = [9, 9, 0]
+
+-- A hub with all weights `0` would replace all arcs, but it is shorter than the distances.
+set_option linter.hashCommand false in
+#guard compressionCounts 3 (fun i j => 4 ^ (3 * i.val + j.val))
+  [⟨fun i => i.elim (fun _ => 0) fun _ => ⊤, fun j => j.elim (fun _ => ⊤) fun _ => 0⟩] = [9, 9, 0]
 
 end CslibFrontierTests.ShortestPaths
