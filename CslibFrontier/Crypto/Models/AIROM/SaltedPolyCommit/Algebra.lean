@@ -311,12 +311,12 @@ public theorem prob_polyBatchVerify_true_le [Fintype F] [DecidableEq Gₜ]
     (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂) {d m : ℕ}
     (srs : PolyCommitSrs G₁ G₂ d) (stmt : BatchStatement G₁ F m)
     (hbad : batchHasFalse e g₁ g₂ srs stmt = true) :
-    Pr[ProbComp.eval (do
+    Pr[do
       let γ ← $ᵗ F
-      return polyBatchVerify e g₁ g₂ srs stmt γ)] ≤ (m : ℝ) / (Fintype.card F : ℝ) := by
-  have heq : Pr[ProbComp.eval (do
+      return polyBatchVerify e g₁ g₂ srs stmt γ] ≤ (m : ℝ) / (Fintype.card F : ℝ) := by
+  have heq : Pr[do
       let γ ← $ᵗ F
-      return polyBatchVerify e g₁ g₂ srs stmt γ)] =
+      return polyBatchVerify e g₁ g₂ srs stmt γ] =
       ((Finset.univ.filter fun γ : F => polyBatchVerify e g₁ g₂ srs stmt γ = true).card : ℝ) /
         (Fintype.card F : ℝ) := by
     rw [ProbComp.probability_bind, ProbComp.eval_uniform]
@@ -335,12 +335,11 @@ public theorem prob_polyBatchVerify_true_le [Fintype F] [DecidableEq Gₜ]
 /-- **Algebraic 1-SDH trapdoor extraction from single-opening evaluation equivocation.**
 Given two accepting single openings `(y1, pi1)` and `(y2, pi2)` of the same commitment `c` at point
 `z` with `y1 != y2` under an honest SRS with trapdoor `tau`, if `k |-> k * g1` is surjective and
-both `k |-> k * g1` and `k |-> k * e g1 g2` are injective, then `tau != z` and
+`k |-> k * e g1 g2` is injective, then `tau != z` and
 `(y2 - y1)^(-1) * (pi1 - pi2) = (tau - z)^(-1) * g1`. -/
 public theorem extractTrapdoor_of_singleEvalEquivocation [DecidableEq F] [DecidableEq Gₜ]
     (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂) {d : ℕ} (τ : F)
     (hg₁_surj : Function.Surjective fun k : F => k • g₁)
-    (hg₁_inj : Function.Injective fun k : F => k • g₁)
     (hgt_inj : Function.Injective fun k : F => k • e g₁ g₂)
     (out : SingleEvalOutput G₁ F)
     (h : isSingleEvalEquivocation e g₁ g₂ (PolyCommitSrs.setup g₁ g₂ d τ) out = true) :
@@ -368,12 +367,11 @@ public theorem extractTrapdoor_of_singleEvalEquivocation [DecidableEq F] [Decida
   rw [hel, hgr, ← hα, map_smul, LinearMap.smul_apply, map_smul, map_smul,
     LinearMap.smul_apply, smul_smul] at hsub
   have hsc : out.eval₂ - out.eval₁ = (τ - out.point) * α := hgt_inj hsub
-  have hrel : (τ - out.point) • (out.proof₁ - out.proof₂) = (out.eval₂ - out.eval₁) • g₁ := by
-    rw [← hα, smul_smul, ← hsc]
   have hdv : out.eval₂ - out.eval₁ ≠ 0 := sub_ne_zero.mpr hne'.symm
-  have ht : τ - out.point ≠ 0 := fun h0 => by
-    rw [h0, zero_smul] at hrel
-    exact hdv (hg₁_inj (by simpa using hrel.symm))
+  have ht : τ - out.point ≠ 0 := by
+    intro h0
+    rw [h0, zero_mul] at hsc
+    exact hdv hsc
   have hα_eq : α = (out.eval₂ - out.eval₁) * (τ - out.point)⁻¹ := by
     rw [hsc, mul_comm (τ - out.point) α, mul_assoc, mul_inv_cancel₀ ht, mul_one]
   refine ⟨sub_ne_zero.mp ht, ?_⟩

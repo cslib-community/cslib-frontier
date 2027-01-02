@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedPolyCommit.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedPolyCommit.Algebra
-import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
-import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Crypto.Models.AIROM.SaltedPolyCommit.SliceHit
 import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Probability.PMF.Union
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -43,258 +42,20 @@ namespace Cslib.Crypto.AIROM.SaltedPolyCommit
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped ENNReal NNReal Probability
 
-/-! ### Private Fresh-Slice Schwartz-Zippel Hitting Lemma -/
-
-private theorem cylinderAcc_empty_eq_eval {D R : Type} [Fintype D] [DecidableEq D]
-    [Fintype R] [DecidableEq R] (μ : PMF (D → R)) (z : D → R)
-    (prog : ProbOracleComp (fun _ : D => R) Bool) :
-    cylinderAcc μ ∅ z prog = Pr[evalAgainstOracle μ prog] := by
-  unfold cylinderAcc evalAgainstOracle
-  rw [Probability.PMF.bind_apply_toReal]
-  exact Finset.sum_congr rfl fun H _ => by simp
-
-private theorem cylinderAcc_badHit_base {Stmt F : Type}
-    [Fintype Stmt] [DecidableEq Stmt] [Fintype F] [Nonempty F] [DecidableEq F]
-    (bad : Stmt → Prop) [DecidablePred bad] (acc : Stmt → F → Bool) {m T : ℕ}
-    (hSZ : ∀ s, bad s → (Finset.univ.filter fun γ : F => acc s γ = true).card ≤ m)
-    (s : Stmt) (J : Finset Stmt) (z : Stmt → F)
-    (hgood : ∀ x ∈ J, bad x → acc x (z x) = false) :
-    cylinderAcc (uniformOracle Stmt F) J z
-      (ProbOracleComp.query s >>= fun γ => pure (decide (bad s) && acc s γ)) ≤
-      (((T + 1) * m : ℕ) : ℝ) / (Fintype.card F : ℝ) * (1 / (Fintype.card F : ℝ) ^ J.card) := by
-  have hF : (0 : ℝ) < Fintype.card F := by exact_mod_cast Fintype.card_pos (α := F)
-  by_cases hs_bad : bad s
-  · by_cases hsJ : s ∈ J
-    · change cylinderAcc _ _ _ (OracleComp.query (Sum.inr s) >>= _) ≤ _
-      rw [cylinderAcc_query_inr_mem _ z hsJ, hgood s hsJ hs_bad, Bool.and_false,
-        cylinderAcc_pure_false]
-      positivity
-    · change cylinderAcc _ _ _ (OracleComp.query (Sum.inr s) >>= _) ≤ _
-      rw [cylinderAcc_split_coord _ z hsJ]
-      have hterm (γ : F) :
-          cylinderAcc (uniformOracle Stmt F) (insert s J) (Function.update z s γ)
-            (pure (decide (bad s) && acc s γ)) =
-          if acc s γ = true then 1 / (Fintype.card F : ℝ) ^ (J.card + 1) else 0 := by
-        simp only [decide_eq_true hs_bad, Bool.true_and]
-        cases hγ : acc s γ
-        · simp [cylinderAcc_pure_false]
-        · rw [ite_eq_left rfl, cylinderAcc_pure_true, uniformOracle_cylinder_toReal,
-            Finset.card_insert_of_notMem hsJ]
-      simp_rw [hterm]
-      rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul]
-      have hcard : ((Finset.univ.filter fun γ : F => acc s γ = true).card : ℝ) ≤
-          ((T + 1) * m : ℕ) := by
-        exact_mod_cast (hSZ s hs_bad).trans (Nat.le_mul_of_pos_left m (Nat.succ_pos T))
-      calc ((Finset.univ.filter fun γ : F => acc s γ = true).card : ℝ) *
-              (1 / (Fintype.card F : ℝ) ^ (J.card + 1))
-          = ((Finset.univ.filter fun γ : F => acc s γ = true).card : ℝ) /
-              (Fintype.card F : ℝ) * (1 / (Fintype.card F : ℝ) ^ J.card) := by
-              rw [pow_succ]
-              field_simp [hF.ne']
-        _ ≤ (((T + 1) * m : ℕ) : ℝ) / (Fintype.card F : ℝ) *
-              (1 / (Fintype.card F : ℝ) ^ J.card) := by gcongr
-  · have hfalse : (ProbOracleComp.query s >>= fun γ => pure (decide (bad s) && acc s γ)) =
-        (ProbOracleComp.query (spec := fun _ : Stmt => F) s >>= fun _ => pure false) := by
-      simp [hs_bad]
-    rw [hfalse]
-    change cylinderAcc _ _ _ (OracleComp.query (Sum.inr s) >>= _) ≤ _
-    by_cases hsJ : s ∈ J
-    · rw [cylinderAcc_query_inr_mem _ z hsJ, cylinderAcc_pure_false]
-      positivity
-    · rw [cylinderAcc_split_coord _ z hsJ]
-      simp only [cylinderAcc_pure_false, Finset.sum_const_zero]
-      positivity
-
-private theorem cylinderAcc_badHit_step {Stmt F : Type}
-    [Fintype Stmt] [DecidableEq Stmt] [Fintype F] [Nonempty F] [DecidableEq F]
-    (bad : Stmt → Prop) (acc : Stmt → F → Bool) {m k : ℕ}
-    (hSZ : ∀ s, bad s → (Finset.univ.filter fun γ : F => acc s γ = true).card ≤ m)
-    (q : Stmt) (cont : F → ProbOracleComp (fun _ : Stmt => F) Bool)
-    (J : Finset Stmt) (z : Stmt → F) (hqJ : q ∉ J)
-    (hgood : ∀ x ∈ J, bad x → acc x (z x) = false)
-    (ih : ∀ γ : F, (∀ x ∈ insert q J, bad x → acc x (Function.update z q γ x) = false) →
-      cylinderAcc (uniformOracle Stmt F) (insert q J) (Function.update z q γ) (cont γ) ≤
-        (((k + 1) * m : ℕ) : ℝ) / (Fintype.card F : ℝ) *
-          (1 / (Fintype.card F : ℝ) ^ (J.card + 1))) :
-    cylinderAcc (uniformOracle Stmt F) J z (OracleComp.query (Sum.inr q) >>= cont) ≤
-      (((k + 2) * m : ℕ) : ℝ) / (Fintype.card F : ℝ) * (1 / (Fintype.card F : ℝ) ^ J.card) := by
-  classical
-  have hF : (0 : ℝ) < Fintype.card F := by exact_mod_cast Fintype.card_pos (α := F)
-  set base : ℝ := 1 / (Fintype.card F : ℝ) ^ (J.card + 1)
-  set tail : ℝ := (((k + 1) * m : ℕ) : ℝ) / (Fintype.card F : ℝ) * base
-  rw [cylinderAcc_split_coord _ z hqJ]
-  have hterm (γ : F) :
-      cylinderAcc (uniformOracle Stmt F) (insert q J) (Function.update z q γ) (cont γ) ≤
-      (if bad q ∧ acc q γ = true then base else 0) + tail := by
-    by_cases hhit : bad q ∧ acc q γ = true
-    · rw [ite_eq_left hhit]
-      have h1 := cylinderAcc_le_cylinder (uniformOracle Stmt F) (insert q J)
-        (Function.update z q γ) (cont γ)
-      rw [uniformOracle_cylinder_toReal, Finset.card_insert_of_notMem hqJ] at h1
-      linarith [show 0 ≤ tail by positivity]
-    · rw [ite_eq_right hhit, zero_add]
-      refine ih γ fun x hx hbx => ?_
-      rcases Finset.mem_insert.mp hx with rfl | hxJ
-      · simp only [Function.update_self]
-        cases hγ : acc x γ
-        · rfl
-        · exact absurd ⟨hbx, hγ⟩ hhit
-      · rw [Function.update_of_ne (fun h : x = q => hqJ (h ▸ hxJ))]
-        exact hgood x hxJ hbx
-  have hhit_sum : ∑ γ : F, (if bad q ∧ acc q γ = true then base else 0) ≤ (m : ℝ) * base := by
-    by_cases hbq : bad q
-    · simp only [hbq, true_and, Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const,
-        nsmul_eq_mul]
-      exact mul_le_mul_of_nonneg_right (by exact_mod_cast hSZ q hbq) (by positivity)
-    · simp only [hbq, false_and, ↓reduceIte, Finset.sum_const_zero]
-      positivity
-  calc ∑ γ : F, cylinderAcc (uniformOracle Stmt F) (insert q J) (Function.update z q γ) (cont γ)
-      ≤ ∑ γ : F, ((if bad q ∧ acc q γ = true then base else 0) + tail) :=
-          Finset.sum_le_sum fun γ _ => hterm γ
-    _ = (∑ γ : F, if bad q ∧ acc q γ = true then base else 0) + (Fintype.card F : ℝ) * tail := by
-          rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-    _ ≤ (m : ℝ) * base + (Fintype.card F : ℝ) * tail := add_le_add hhit_sum le_rfl
-    _ = (((k + 2) * m : ℕ) : ℝ) / (Fintype.card F : ℝ) *
-          (1 / (Fintype.card F : ℝ) ^ J.card) := by
-          dsimp only [base, tail]
-          rw [pow_succ]
-          push_cast
-          field_simp [hF.ne']
-          ring
-
-private theorem cylinderAcc_badHit_le {Stmt F : Type}
-    [Fintype Stmt] [DecidableEq Stmt] [Fintype F] [Nonempty F] [DecidableEq F]
-    (bad : Stmt → Prop) [DecidablePred bad] (acc : Stmt → F → Bool) {m : ℕ}
-    (hSZ : ∀ s, bad s → (Finset.univ.filter fun γ : F => acc s γ = true).card ≤ m)
-    {T : ℕ} {p : ProbOracleComp (fun _ : Stmt => F) Stmt} (hp : p.IsQueryBounded T)
-    (J : Finset Stmt) (z : Stmt → F)
-    (hgood : ∀ x ∈ J, bad x → acc x (z x) = false) :
-    cylinderAcc (uniformOracle Stmt F) J z
-      (p >>= fun s => ProbOracleComp.query s >>= fun γ => pure (decide (bad s) && acc s γ)) ≤
-      (((T + 1) * m : ℕ) : ℝ) / (Fintype.card F : ℝ) * (1 / (Fintype.card F : ℝ) ^ J.card) := by
-  let tail : Stmt → ProbOracleComp (fun _ : Stmt => F) Bool :=
-    fun s => ProbOracleComp.query s >>= fun γ => pure (decide (bad s) && acc s γ)
-  induction hp generalizing J z with
-  | pure s k =>
-    simpa only [pure_bind] using cylinderAcc_badHit_base bad acc hSZ s J z hgood
-  | liftBind q cont k _ ih =>
-    cases q with
-    | inl d =>
-      simp only [Sum.elim_inl, add_zero]
-      change cylinderAcc (uniformOracle Stmt F) J z
-        (OracleComp.query (Sum.inl d) >>= fun a => cont a >>= tail) ≤ _
-      rw [cylinderAcc_query_inl]
-      refine (mul_le_mul_of_nonneg_left
-        (Finset.sum_le_sum fun a _ => ih a J z hgood) (by positivity)).trans_eq ?_
-      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-        inv_mul_cancel_left₀ (by positivity)]
-    | inr s =>
-      simp only [Sum.elim_inr]
-      change cylinderAcc (uniformOracle Stmt F) J z
-        (OracleComp.query (Sum.inr s) >>= fun γ => cont γ >>= tail) ≤ _
-      by_cases hsJ : s ∈ J
-      · rw [cylinderAcc_query_inr_mem _ z hsJ]
-        refine (ih (z s) J z hgood).trans ?_
-        have hle : (k + 1) * m ≤ (k + 1 + 1) * m := Nat.mul_le_mul_right m (Nat.le_succ _)
-        gcongr
-      · refine cylinderAcc_badHit_step bad acc hSZ s _ J z hsJ hgood fun γ hgood' => ?_
-        have h := ih γ (insert s J) (Function.update z s γ) hgood'
-        rwa [Finset.card_insert_of_notMem hsJ] at h
-
-private def sliceSim {Salt Stmt F : Type} [DecidableEq Salt]
-    (a : Salt) (H : Salt × Stmt → F) :
-    (Salt × Stmt) → ProbOracleComp (fun _ : Stmt => F) F :=
-  fun x => if x.1 = a then ProbOracleComp.query x.2 else pure (H x)
-
-private theorem run_simulate_sliceSim {Salt Stmt F α : Type} [DecidableEq Salt]
-    (a : Salt) (H : Salt × Stmt → F) (f : Stmt → F)
-    (p : ProbOracleComp (fun _ : Salt × Stmt => F) α) :
-    (p.simulate (sliceSim a H)).run (fun s => pure (f s)) =
-      p.run (fun x => pure (Function.extend (fun s : Stmt => (a, s)) f H x)) := by
-  have he : Function.Injective (fun s : Stmt => (a, s)) := fun _ _ h => by simpa using h
-  rw [ProbOracleComp.run_simulate]
-  congr 1
-  funext x
-  by_cases hxa : x.1 = a
-  · rcases x with ⟨a', s⟩
-    subst hxa
-    simp only [sliceSim, ↓reduceIte, run_query, he.extend_apply]
-  · have hnot : ¬ ∃ s : Stmt, (a, s) = x := fun ⟨s, hs⟩ => hxa (by rw [← hs])
-    simp only [sliceSim, hxa, ↓reduceIte, run_pure, Function.extend_apply' _ _ _ hnot]
-
-private theorem prob_slice_badHit_le {Salt Stmt F : Type}
-    [Fintype Salt] [DecidableEq Salt] [Fintype Stmt] [DecidableEq Stmt]
-    [Fintype F] [Nonempty F]
-    {P T m : ℕ} (O : BitFixingOracle (Salt × Stmt) F P)
-    (a : Salt) (hfree : ∀ s : Stmt, (a, s) ∉ O.fixed)
-    (bad : Stmt → Prop) [DecidablePred bad] (acc : Stmt → F → Bool)
-    (hSZ : ∀ s, bad s → (Finset.univ.filter fun γ : F => acc s γ = true).card ≤ m)
-    (p : ProbOracleComp (fun _ : Salt × Stmt => F) Stmt) (hp : p.IsQueryBounded T) :
-    Pr[evalAgainstOracle O.toPMF (do
-      let s ← p
-      let γ ← ProbOracleComp.query (a, s)
-      return decide (bad s) && acc s γ)] ≤ (((T + 1) * m : ℕ) : ℝ) / (Fintype.card F : ℝ) := by
-  classical
-  let prog := do
-    let s ← p
-    let γ ← ProbOracleComp.query (a, s)
-    return decide (bad s) && acc s γ
-  have he : Function.Injective (fun s : Stmt => (a, s)) := fun _ _ h => by simpa using h
-  have hrew : evalAgainstOracle O.toPMF prog =
-      O.toPMF.bind fun H => (uniformOracle Stmt F).bind fun f =>
-        ProbComp.eval (prog.run fun x => pure (Function.extend (fun s => (a, s)) f H x)) :=
-    (O.toPMF_bind_bind_extend he hfree fun H' =>
-      ProbComp.eval (prog.run fun x => pure (H' x))).symm
-  have hbound (H : Salt × Stmt → F) :
-      Pr[evalAgainstOracle (uniformOracle Stmt F) (prog.simulate (sliceSim a H))] ≤
-        (((T + 1) * m : ℕ) : ℝ) / (Fintype.card F : ℝ) := by
-    have hsim : prog.simulate (sliceSim a H) =
-        p.simulate (sliceSim a H) >>= fun s =>
-          ProbOracleComp.query s >>= fun γ => pure (decide (bad s) && acc s γ) := by
-      simp [prog, ProbOracleComp.simulate_bind, sliceSim]
-    have hq : (p.simulate (sliceSim a H)).IsQueryBounded T :=
-      hp.simulate (handler := sliceSim a H) fun x => by
-        by_cases hx : x.1 = a
-        · simp only [sliceSim, hx, ↓reduceIte]
-          exact IsQueryBounded.query x.2
-        · simp only [sliceSim, hx, ↓reduceIte]
-          exact .pure _ 1
-    rw [hsim, ← cylinderAcc_empty_eq_eval (uniformOracle Stmt F) (fun _ => Classical.arbitrary F)]
-    simpa only [Finset.card_empty, pow_zero, div_one, mul_one] using
-      cylinderAcc_badHit_le bad acc hSZ hq ∅ (fun _ => Classical.arbitrary F) (by simp)
-  change Pr[evalAgainstOracle O.toPMF prog] ≤ _
-  rw [hrew, Probability.PMF.bind_apply_toReal]
-  refine Probability.PMF.sum_mul_le O.toPMF _ _ fun H => ?_
-  have hinner : Pr[(uniformOracle Stmt F).bind fun f =>
-        ProbComp.eval (prog.run fun x => pure (Function.extend (fun s => (a, s)) f H x))] =
-      Pr[evalAgainstOracle (uniformOracle Stmt F) (prog.simulate (sliceSim a H))] := by
-    simp only [evalAgainstOracle, run_simulate_sliceSim]
-  rw [hinner]
-  exact hbound H
+/-! ### Main `BF-ROM` Theorems -/
 
 private theorem prob_bind_le_add_of_imp {α : Type} (p : ProbComp α) (f g h : α → Bool)
     (himp : ∀ x, f x = true → (g x || h x) = true) :
-    Pr[ProbComp.eval (p >>= fun x => pure (f x))] ≤
-      Pr[ProbComp.eval (p >>= fun x => pure (g x))] +
-        Pr[ProbComp.eval (p >>= fun x => pure (h x))] := by
-  have henn : (ProbComp.eval (p >>= fun x => pure (f x))) true ≤
-      (ProbComp.eval (p >>= fun x => pure (g x))) true +
-        (ProbComp.eval (p >>= fun x => pure (h x))) true := by
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_apply, ← tsum_add,
-      ← mul_add]
-    refine tsum_le_tsum fun x => mul_le_mul_right ?_ _
-    cases hf : f x
-    · simp
-    · cases hg : g x <;> cases hh : h x
-      · exact absurd (himp x hf) (by simp [hg, hh])
-      · simp
-      · simp
-      · simp
-  have hle := ENNReal.toReal_mono
-    (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩) henn
-  rwa [ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)] at hle
-
-/-! ### Main `BF-ROM` Theorems -/
+    Pr[p >>= fun x => pure (f x)] ≤
+      Pr[p >>= fun x => pure (g x)] + Pr[p >>= fun x => pure (h x)] := by
+  have hev (q : α → Bool) :
+      Pr[p >>= fun x => pure (q x)] =
+        ((ProbComp.eval p).toOuterMeasure {x | q x = true}).toReal := by
+    rw [← ProbComp.probability_map_decide_mem]
+    simp [map_eq_bind_pure_comp]
+  rw [hev f, hev g, hev h]
+  exact Probability.PMF.toOuterMeasure_toReal_le_add (ProbComp.eval p) fun x hx =>
+    (Bool.or_eq_true _ _).mp (himp x hx)
 
 section MainBFROM
 
@@ -417,7 +178,7 @@ private theorem batchBind_tau_le {d m P T : ℕ}
       rintro ⟨⟨hbv, hne⟩, hv'⟩
       cases hv : polyVerify e g₁ g₂ srs (out.stmt.commits i) (out.stmt.points i)
           (out.stmt.evals i) (out.stmt.proofs i)
-      · exact Or.inl ⟨by rw [batchHasFalse, decide_eq_true_eq]; exact ⟨i, hv⟩, hbv⟩
+      · exact Or.inl ⟨decide_eq_true ⟨i, hv⟩, hbv⟩
       · exact Or.inr ⟨⟨hne, rfl⟩, hv'⟩
   have hsound := bfrom_polyBatchSound_le e g₁ g₂ srs O
     (fun a => BatchBindOutput.stmt <$> B (srs, a)) fun a => by
@@ -436,6 +197,7 @@ private theorem batchBind_tau_le {d m P T : ℕ}
       ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.pure_bind,
       PMF.bind_bind, Function.comp_apply, run_pure, ProbComp.eval_pure, PMF.pure_bind]
     rfl
+  rw [hsound_eq] at hsound
   have hsplit : Pr[O.toPMF.bind fun H => (PMF.uniformOfFintype Salt).bind fun a =>
         ProbComp.eval ((B (srs, a)).run (fun x => pure (H x)) >>= fun out =>
           pure (batchWinBool e g₁ g₂ srs H a out))] ≤
@@ -445,15 +207,13 @@ private theorem batchBind_tau_le {d m P T : ℕ}
       Pr[O.toPMF.bind fun H => (PMF.uniformOfFintype Salt).bind fun a =>
         ProbComp.eval ((B (srs, a)).run (fun x => pure (H x)) >>= fun out =>
           pure (singleWinBool e g₁ g₂ srs out))] := by
-    simp_rw [Probability.PMF.bind_apply_toReal]
+    simp_rw [Probability.PMF.bind_apply_toReal, ← Finset.sum_add_distrib, ← mul_add]
+    refine Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
     rw [← Finset.sum_add_distrib]
-    refine Finset.sum_le_sum fun H _ => ?_
-    rw [← mul_add, ← Finset.sum_add_distrib]
-    refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun a _ => ?_) ENNReal.toReal_nonneg
+    refine Finset.sum_le_sum fun a _ => ?_
     rw [← mul_add]
     exact mul_le_mul_of_nonneg_left
       (prob_bind_le_add_of_imp _ _ _ _ (hpoint H a)) ENNReal.toReal_nonneg
-  rw [hsound_eq] at hsound
   linarith
 
 /-- **Unconditional `(P, T)`-`BF-ROM` Batch Evaluation-Binding Reduction.**

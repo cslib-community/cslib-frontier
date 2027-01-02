@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedPolyCommit.Defs
 public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Crypto.Models.AIROM.SaltedPolyCommit.Algebra
 import CslibFrontier.Crypto.Models.AIROM.SaltedPolyCommit.Bounds
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
@@ -57,7 +58,9 @@ private theorem prob_uniform_eq_one_div (c : F) :
   have heq : ((PMF.uniformOfFintype F).bind fun x => PMF.pure (decide (x = c))) true =
       (Fintype.card F : ℝ≥0∞)⁻¹ := by
     rw [show (fun x : F => PMF.pure (decide (x = c))) = fun x => PMF.pure (decide (c = x)) by
-      funext x; congr 1; simp [eq_comm]]
+      funext x
+      congr 1
+      simp [eq_comm]]
     exact Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true c
   rw [heq, ENNReal.toReal_inv, ENNReal.toReal_natCast, one_div]
 
@@ -74,7 +77,8 @@ private theorem eval_const_single_eq (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g
     · intro h
       have h1 : (1 : F) • e g₁ g₂ = τ • e g₁ g₂ := by simpa only [one_smul] using neg_injective h
       exact (hgt_inj h1).symm
-    · intro h; simp [h]
+    · rintro rfl
+      simp
   exact Bool.eq_iff_iff.mpr (by simpa [polyVerify, PolyCommitSrs.setup] using hiff)
 
 omit [Fintype F] [DecidableEq F] [Fintype G₁] [DecidableEq G₁] in
@@ -108,14 +112,15 @@ private theorem batch_sound_witness_iff (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ)
     · intro h
       have h1 : γ • e g₁ g₂ = (1 : F) • e g₁ g₂ := by
         rw [one_smul]
-        exact eq_of_sub_eq_zero (by rw [sub_eq_add_neg, add_comm]; exact h)
+        exact eq_of_sub_eq_zero (by simpa only [sub_eq_add_neg, add_comm] using h)
       by_contra hne
       have hsub : (γ - 1) • e g₁ g₂ = 0 := by rw [sub_smul, h1, sub_self]
       have h0 : e g₁ g₂ = 0 := by
         have := congrArg ((γ - 1)⁻¹ • ·) hsub
         simpa [← mul_smul, sub_ne_zero.mpr hne] using this
       exact hgt h0
-    · intro h; simp [h]
+    · rintro rfl
+      simp
   exact ⟨hbad, hbv⟩
 
 /-- Constant-adversary negative witness for `polyBatchSoundGame`: exact success probability
@@ -147,11 +152,15 @@ public theorem succProbability_polyBatchSoundGame_const {d S : ℕ}
             polyBatchVerify e g₁ g₂ srs stmt0 (H (a, stmt0)))) =
         ((uniformOracle (Salt × BatchStatement G₁ F 2) F).map (fun H => H (a, stmt0))).bind
           fun γ => PMF.pure (batchHasFalse e g₁ g₂ srs stmt0 &&
-            polyBatchVerify e g₁ g₂ srs stmt0 γ) by rw [PMF.bind_map]; rfl,
+            polyBatchVerify e g₁ g₂ srs stmt0 γ) by
+          rw [PMF.bind_map]
+          rfl,
       uniformOracle, Probability.PMF.uniformOfFintype_pi_map_eval]
     refine congrArg (PMF.bind _) (funext fun γ => congrArg PMF.pure ?_)
     rw [hstmt0]
-    exact Bool.eq_iff_iff.mpr (by rw [Bool.and_eq_true, decide_eq_true_eq, hbad, hbv γ]; simp)
+    exact Bool.eq_iff_iff.mpr <| by
+      rw [Bool.and_eq_true, decide_eq_true_eq, hbad, hbv γ]
+      simp
   rw [Game.coe_succProbability, hgame, prob_uniform_eq_one_div]
 
 /-- Constant-adversary negative witness for `polyBatchBindGame`: exact success probability
@@ -279,42 +288,6 @@ omit [Fintype G₁] [DecidableEq G₁] in
     (unsaltedBatchSoundAdversary g₁ hS).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0
 
-private theorem prob_avoid_one_eq (cardF : ℕ) (hF : 1 ≤ cardF) (F' : Type)
-    [Fintype F'] [Nonempty F'] [DecidableEq F'] (hcard : Fintype.card F' = cardF) (c : F') :
-    Pr[(PMF.uniformOfFintype (F' × Bool → F')).bind fun f =>
-      PMF.pure (decide (∀ x : F' × Bool, f x ≠ c))] =
-      (1 - 1 / (cardF : ℝ)) ^ (2 * cardF) := by
-  have hcard_ne : Fintype.card {y : F' // y ≠ c} = cardF - 1 := by
-    rw [Fintype.card_subtype_compl, Fintype.card_subtype_eq, hcard]
-  let eqv : {f : F' × Bool → F' // ∀ x, f x ≠ c} ≃ (F' × Bool → {y : F' // y ≠ c}) :=
-    ⟨fun f x => ⟨f.val x, f.property x⟩, fun g => ⟨fun x => (g x).val, fun x => (g x).property⟩,
-      fun _ => rfl, fun _ => rfl⟩
-  have hcard_sub : (Finset.univ.filter fun f : F' × Bool → F' => ∀ x, f x ≠ c).card =
-      (cardF - 1) ^ (2 * cardF) := by
-    rw [← Fintype.card_subtype, Fintype.card_congr eqv, Fintype.card_fun, hcard_ne,
-      Fintype.card_prod, Fintype.card_bool, hcard, mul_comm]
-  have hsum : ((PMF.uniformOfFintype (F' × Bool → F')).bind fun f =>
-        PMF.pure (decide (∀ x : F' × Bool, f x ≠ c))) true =
-      ((cardF - 1 : ℕ) : ℝ≥0∞) ^ (2 * cardF) / (cardF : ℝ≥0∞) ^ (2 * cardF) := by
-    rw [PMF.bind_apply, tsum_fintype,
-      Finset.sum_congr rfl (g := fun f => if ∀ x : F' × Bool, f x ≠ c then
-        (Fintype.card (F' × Bool → F') : ℝ≥0∞)⁻¹ else 0) fun f _ => by
-          by_cases hf : ∀ x : F' × Bool, f x ≠ c
-          · rw [ite_eq_left hf, show decide (∀ x : F' × Bool, f x ≠ c) = true from
-              decide_eq_true hf, PMF.uniformOfFintype_apply, PMF.pure_apply_self, mul_one]
-          · rw [ite_eq_right hf, show decide (∀ x : F' × Bool, f x ≠ c) = false from
-              decide_eq_false hf, PMF.pure_apply_of_ne false true (by decide), mul_zero]]
-    rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul,
-      hcard_sub, Fintype.card_fun, Fintype.card_prod, Fintype.card_bool, hcard, div_eq_mul_inv,
-      mul_comm (cardF : ℕ) 2]
-    norm_cast
-  rw [hsum, ENNReal.toReal_div, ENNReal.toReal_pow, ENNReal.toReal_pow,
-    ENNReal.toReal_natCast, ENNReal.toReal_natCast, ← div_pow]
-  congr 1
-  have hFr : (cardF : ℝ) ≠ 0 := by exact_mod_cast (by omega : cardF ≠ 0)
-  rw [Nat.cast_sub hF, Nat.cast_one]
-  field_simp [hFr]
-
 /-- **Unsalted Batching-Soundness Attack Lower Bound.**
 When `Salt = Unit` and `2 * |F| <= 2 ^ S`, `unsaltedBatchSoundAdversary` wins
 `polyBatchSoundGame` with probability at least `1 - (1 - 1 / |F|) ^ (2 * |F|)`. -/
@@ -328,69 +301,38 @@ public theorem succProbability_unsaltedBatchSoundAdversary_ge {d S : ℕ}
   classical
   let emb : (F × Bool) ↪ (Unit × BatchStatement G₁ F 2) :=
     ⟨fun x => ((), badCand g₁ x), fun _ _ h => badCand_injective hg₁_inj (congrArg Prod.snd h)⟩
-  let hit : (F × Bool → F) → Bool := fun f => decide (∃ x : F × Bool, f x = 1)
-  have hmono : Pr[(uniformOracle (Unit × BatchStatement G₁ F 2) F).bind fun H =>
-        PMF.pure (hit fun x => H (emb x))] ≤
-      (Game.succProbability (polyBatchSoundGame e g₁ g₂ srs
-        (unsaltedBatchSoundAdversary g₁ hS)) : ℝ) := by
-    rw [Game.coe_succProbability]
-    refine ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_
-    unfold polyBatchSoundGame airomGame polyBatchSoundExp unsaltedBatchSoundAdversary
-    simp only [PMF.bind_apply]
-    refine tsum_le_tsum fun H => mul_le_mul_right ?_ _
-    by_cases hwin : ∃ x : F × Bool, H ((), badCand g₁ x) = 1
-    · have hhit : hit (fun x => H (emb x)) = true := decide_eq_true hwin
-      have hspec := hwin.choose_spec
-      have ⟨hbad, hbv⟩ := batch_sound_witness_iff e g₁ g₂ hgt srs hwin.choose.1 hwin.choose.2 1
-      have hinv := Function.leftInverse_invFun
-        (BitString.fintypeEncodingOfCardLe (F × Bool) hS).injective hwin.choose
-      simp only [hhit, PMF.pure_apply_self, dite_eq_left hwin, hinv, run_bind, run_sample, run_pure,
-        run_query, pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-      have hbt : (batchHasFalse e g₁ g₂ srs (badCand g₁ hwin.choose) &&
-          polyBatchVerify e g₁ g₂ srs (badCand g₁ hwin.choose)
-            (H ((), badCand g₁ hwin.choose))) = true := by
-        rw [hspec, Bool.and_eq_true]
-        exact ⟨hbad, hbv.mpr rfl⟩
-      rw [Bool.and_eq_true] at hbt
-      rw [PMF.bind_apply, tsum_fintype, Finset.sum_eq_single ()]
-      · simp only [PMF.uniformOfFintype_apply, Fintype.card_unique, Nat.cast_one, inv_one, one_mul]
-        rw [hbt.1, hbt.2, Bool.and_self, PMF.pure_apply_self]
-      · intro u _ hu; exact absurd (Subsingleton.elim u ()) hu
-      · intro h; exact absurd (Finset.mem_univ ()) h
-    · have hhit : hit (fun x => H (emb x)) = false := decide_eq_false hwin
-      simp [hhit]
-  have hmap : (uniformOracle (Unit × BatchStatement G₁ F 2) F).bind
-        (fun H => PMF.pure (hit fun x => H (emb x))) =
-      (PMF.uniformOfFintype (F × Bool → F)).bind fun f => PMF.pure (hit f) := by
-    rw [show (uniformOracle (Unit × BatchStatement G₁ F 2) F).bind
-          (fun H => PMF.pure (hit fun x => H (emb x))) =
-        ((uniformOracle (Unit × BatchStatement G₁ F 2) F).map
-          (fun H x => H (emb x))).bind fun f => PMF.pure (hit f) by rw [PMF.bind_map]; rfl,
-      uniformOracle, Probability.PMF.uniformOfFintype_pi_map_comp_embedding emb]
-  have hcompl := prob_avoid_one_eq (Fintype.card F) Fintype.card_pos F rfl 1
-  have hadd : Pr[(PMF.uniformOfFintype (F × Bool → F)).bind fun f => PMF.pure (hit f)] +
-      Pr[(PMF.uniformOfFintype (F × Bool → F)).bind fun f =>
-        PMF.pure (decide (∀ x : F × Bool, f x ≠ 1))] = 1 := by
-    have h1 := Probability.PMF.sum_toReal
-      ((PMF.uniformOfFintype (F × Bool → F)).bind fun f => PMF.pure (hit f))
-    rw [Fintype.sum_bool] at h1
-    have hf : ((PMF.uniformOfFintype (F × Bool → F)).bind fun f => PMF.pure (hit f)) false =
-        ((PMF.uniformOfFintype (F × Bool → F)).bind fun f =>
-          PMF.pure (decide (∀ x : F × Bool, f x ≠ 1))) true := by
-      simp only [PMF.bind_apply]
-      refine tsum_congr fun f => congrArg (_ * ·) ?_
-      by_cases h : ∃ x : F × Bool, f x = 1
-      · have hn : ¬ ∀ x : F × Bool, f x ≠ 1 := fun hall => by
-          obtain ⟨x, hx⟩ := h; exact hall x hx
-        rw [show hit f = true from decide_eq_true h, decide_eq_false hn]
-        simp
-      · have ha : ∀ x : F × Bool, f x ≠ 1 := fun x hx => h ⟨x, hx⟩
-        rw [show hit f = false from decide_eq_false h, decide_eq_true ha]
-        simp
-    rw [hf] at h1
-    exact h1
-  rw [hmap] at hmono
-  linarith
+  have hprob :
+      ∑ H : Unit × BatchStatement G₁ F 2 → F,
+        (uniformOracle (Unit × BatchStatement G₁ F 2) F H).toReal *
+          (if ∃ x : F × Bool, H (emb x) = 1 then (1 : ℝ) else 0) =
+      1 - (1 - 1 / (Fintype.card F : ℝ)) ^ (2 * Fintype.card F) := by
+    have hcard : Fintype.card (F × Bool) = 2 * Fintype.card F := by
+      simp [mul_comm]
+    simpa only [hcard] using prob_uniformOracle_exists_eq emb (1 : F)
+  rw [← hprob, Game.coe_succProbability]
+  unfold polyBatchSoundGame airomGame polyBatchSoundExp unsaltedBatchSoundAdversary
+  rw [Probability.PMF.bind_apply_toReal]
+  refine Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
+  by_cases hwin : ∃ x : F × Bool, H ((), badCand g₁ x) = 1
+  · have hwin' : ∃ x : F × Bool, H (emb x) = 1 := hwin
+    have hspec := hwin.choose_spec
+    have ⟨hbad, hbv⟩ := batch_sound_witness_iff e g₁ g₂ hgt srs hwin.choose.1 hwin.choose.2 1
+    have hinv := Function.leftInverse_invFun
+      (BitString.fintypeEncodingOfCardLe (F × Bool) hS).injective hwin.choose
+    rw [ite_eq_left hwin']
+    simp only [dite_eq_left hwin, hinv, run_bind, run_sample, run_pure, run_query, pure_bind,
+      ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
+    have hbt : batchHasFalse e g₁ g₂ srs (badCand g₁ hwin.choose) = true ∧
+        polyBatchVerify e g₁ g₂ srs (badCand g₁ hwin.choose)
+          (H ((), badCand g₁ hwin.choose)) = true :=
+      ⟨hbad, by rw [hspec]; exact hbv.mpr rfl⟩
+    rw [PMF.bind_apply, tsum_fintype, Finset.sum_eq_single ()]
+    · simp [hbt.1, hbt.2]
+    · exact fun u _ hu => absurd (Subsingleton.elim u ()) hu
+    · exact fun h => absurd (Finset.mem_univ ()) h
+  · have hwin' : ¬ ∃ x : F × Bool, H (emb x) = 1 := hwin
+    rw [ite_eq_right hwin']
+    exact ENNReal.toReal_nonneg
 
 /-- **Concrete Unsalted vs Salted Batching-Soundness Separation.**
 Over `ZMod 31` with `d = 2`, `m = 2`, `S = 6`, and `T = 0`:

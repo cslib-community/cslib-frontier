@@ -216,7 +216,10 @@ public theorem negligible_airom_polyBatchSound
     (negligible_airom_batch_rhs hT hm hSalt hF (by negligible : Negligible fun _ => (0 : ℝ≥0))) ?_
   filter_upwards [hA] with n hAn
   have hregime : ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((T n + 1 : ℕ) : ℝ) ≤
-      (((S n + n + 1) * (T n + 1) : ℕ) : ℝ) := by push_cast; ring_nf; rfl
+      (((S n + n + 1) * (T n + 1) : ℕ) : ℝ) := by
+    apply le_of_eq
+    push_cast
+    ring
   have hbd := airom_polyBatchSound_le_two (e n) (g₁ n) (g₂ n) (srs n) (A n) hAn
     (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) hregime
   have hP := presample_ratio_le (S := S n) (T := T n) (n := n)
@@ -253,15 +256,18 @@ public theorem negligible_airom_polyBatchBind_of_singleBind_le
       let P : ℕ := (S n + n + 1) * (T n + 1)
       ∀ (O : BitFixingOracle (Salt n × BatchStatement (G₁ n) (F n) (m n)) (F n) P)
         (σ : BitString (S n)),
-        (Game.succProbability (polySingleBindGame (e n) (g₁ n) (g₂ n) O ((A n).online σ)) : ℝ) ≤
-          (eps n : ℝ)) :
+        Game.succProbability (polySingleBindGame (e n) (g₁ n) (g₂ n) O ((A n).online σ)) ≤
+          eps n) :
     Negligible fun n => Game.succProbability (polyBatchBindGame (e n) (g₁ n) (g₂ n) (A n)) := by
   refine negligible_of_eventually_le (negligible_airom_batch_rhs hT hm hSalt hF heps) ?_
   filter_upwards [hA, hSingle] with n hAn hSn
   have hregime : ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((T n + 1 : ℕ) : ℝ) ≤
-      (((S n + n + 1) * (T n + 1) : ℕ) : ℝ) := by push_cast; ring_nf; rfl
+      (((S n + n + 1) * (T n + 1) : ℕ) : ℝ) := by
+    apply le_of_eq
+    push_cast
+    ring
   have hbd := airom_polyBatchBind_le_two_of_singleBind_le (e n) (g₁ n) (g₂ n) (A n) hAn
-    (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) hregime hSn
+    (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) hregime fun O σ => NNReal.coe_le_coe.mpr (hSn O σ)
   have hP := presample_ratio_le (S := S n) (T := T n) (n := n)
     (cardSalt := Fintype.card (Salt n))
   rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hbd
@@ -308,24 +314,25 @@ public theorem concrete_T1_polyBatchSound_lt_quarter :
 `p n >= 2 ^ n`, `Salt n = BitString n`, `S n = 1`, `d n = 2`, `m n = 2`. -/
 public theorem asymptotic_T1_polyBatchSound_negligible :
     ∃ (p : ℕ → ℕ) (hp : ∀ n, Fact (Nat.Prime (p n))),
-      Negligible fun n =>
-        letI : Fact (Nat.Prime (p n)) := hp n
-        let srs := PolyCommitSrs.setup (F := ZMod (p n)) (1 : ZMod (p n)) (1 : ZMod (p n)) 2 0
-        let stmt0 : BatchStatement (ZMod (p n)) (ZMod (p n)) 2 :=
-          ⟨![0, 0], ![0, 0], ![1, -1], ![0, 0]⟩
-        let A : BatchSoundAdversary (ZMod (p n)) (ZMod (p n)) (BitString n) 2 1 :=
-          { preprocess := fun _ _ => false
-            online := fun _ a => do
-              let _ ← ProbOracleComp.query (a, stmt0)
-              return stmt0 }
-        Game.succProbability (polyBatchSoundGame (LinearMap.mul (ZMod (p n)) (ZMod (p n)))
-          1 1 srs A) := by
+      (∀ n, 2 ^ n ≤ p n) ∧
+        Negligible fun n =>
+          letI : Fact (Nat.Prime (p n)) := hp n
+          let srs := PolyCommitSrs.setup (F := ZMod (p n)) (1 : ZMod (p n)) (1 : ZMod (p n)) 2 0
+          let stmt0 : BatchStatement (ZMod (p n)) (ZMod (p n)) 2 :=
+            ⟨![0, 0], ![0, 0], ![1, -1], ![0, 0]⟩
+          let A : BatchSoundAdversary (ZMod (p n)) (ZMod (p n)) (BitString n) 2 1 :=
+            { preprocess := fun _ _ => false
+              online := fun _ a => do
+                let _ ← ProbOracleComp.query (a, stmt0)
+                return stmt0 }
+          Game.succProbability (polyBatchSoundGame (LinearMap.mul (ZMod (p n)) (ZMod (p n)))
+            1 1 srs A) := by
   let p : ℕ → ℕ := fun n => Classical.choose (Nat.exists_infinite_primes (2 ^ n))
   have hp_ge : ∀ n, 2 ^ n ≤ p n := fun n =>
     (Classical.choose_spec (Nat.exists_infinite_primes (2 ^ n))).1
   have hp_prime : ∀ n, Fact (Nat.Prime (p n)) := fun n =>
     ⟨(Classical.choose_spec (Nat.exists_infinite_primes (2 ^ n))).2⟩
-  refine ⟨p, hp_prime, ?_⟩
+  refine ⟨p, hp_prime, hp_ge, ?_⟩
   have := hp_prime
   have hSalt : Negligible fun n =>
       ((1 + 1 : ℕ) : ℝ≥0) / (Fintype.card (BitString n) : ℝ≥0) := by
