@@ -1,0 +1,20 @@
+# Copyright (c) 2026 Karn Seth. All rights reserved.
+# Released under Apache 2.0 license as described in the file LICENSE.
+# Authors: Karn Seth
+
+name = "cslib-frontier-x86-64-add-u64"
+version = "0.1.0"
+defaultTargets = ["AsmCanary", "CheckAxioms"]
+
+# Standalone opt-in subproject with zero external dependencies so the root
+# cslib-frontier package and default Lean build acquire no new dependencies.
+
+[[lean_lib]]
+name = "AsmCanary"
+
+[[lean_lib]]
+name = "CheckAxioms"
+
+[[lean_exe]]
+name = "emit_add_u64"
+root = "AsmCanary"
