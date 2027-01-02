@@ -99,14 +99,13 @@ target, isolating extraction on the nontrivial branch requires `ipaRound1AcceptG
   `ipaTreeExtractFailGame_eq_zero_of_respond_foldWitness`,
   `pow_four_succProbability_ipaRound1AcceptGameOn_le`,
   `pow_four_succProbability_ipaRound1AcceptGame_le`,
-  `DiscreteLog.succProbability_ipaRound1AcceptGameOn_pow_four_le_uniform`,
   `DiscreteLog.succProbability_ipaRound1AcceptGameOn_pow_four_le`,
   `DiscreteLog.succProbability_ipaRound1AcceptGame_pow_four_le`,
   `honestRound1Prover_commit_target_eq`,
   `honestRound1Prover_completeness`: raw-word verifier equivalence for `ipaRound1AcceptGame`,
   1-round (`2 → 1`) tree-forking extractor efficiency, `P.commit`-support coupling, excluded-target
-  zero-probability lemmas, failure negligibility under `DiscreteLog`, uniform-in-`Q`,
-  target-predicated, and unpredicated 4th-power extraction bounds, and honest completeness.
+  zero-probability lemmas, failure negligibility under `DiscreteLog`, uniform-in-`Q`
+  target-predicated and unpredicated 4th-power extraction bounds, and honest completeness.
 -/
 
 public section
@@ -1384,7 +1383,7 @@ for any uniform strict PPT 1-round prover `P`, there exists a single negligible 
 succProb(ipaExtractSuccGame setup Q P (ipaTreeExtract P) n) + ν n` simultaneously for every target
 predicate `Q` and every `n`. Because `IPARound1Prover` takes no external statement or auxiliary
 input, this is target-predicated extraction rather than full witness-extended emulation (WEE). -/
-theorem DiscreteLog.succProbability_ipaRound1AcceptGameOn_pow_four_le_uniform
+theorem DiscreteLog.succProbability_ipaRound1AcceptGameOn_pow_four_le
     {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc} (hDL : F.DiscreteLog setup)
     {P : F.IPARound1Prover} (hP : P.IsPPT) :
     ∃ ν : ℕ → ℝ≥0, Negligible ν ∧
@@ -1445,32 +1444,19 @@ theorem DiscreteLog.succProbability_ipaRound1AcceptGameOn_pow_four_le_uniform
   rw [NNReal.coe_add, herr_coe]
   linarith
 
-/-- **Asymptotic target-predicated 1-round (`2 → 1`) extraction under `DiscreteLog`**:
-specialization of `DiscreteLog.succProbability_ipaRound1AcceptGameOn_pow_four_le_uniform` to a
-fixed target predicate `Q`. Because `IPARound1Prover` takes no external statement or auxiliary
-input, this is target-predicated extraction rather than full witness-extended emulation (WEE). -/
-theorem DiscreteLog.succProbability_ipaRound1AcceptGameOn_pow_four_le {F : PrimeOrderGroupFamily}
-    {setup : ℕ → PMF F.Desc} (hDL : F.DiscreteLog setup)
-    (Q : F.Desc → IPAGensWord → List Bool → Prop)
-    {P : F.IPARound1Prover} (hP : P.IsPPT) :
-    ∃ ν : ℕ → ℝ≥0, Negligible ν ∧ ∀ n,
-      (Game.succProbability (F.ipaRound1AcceptGameOn setup Q P n) : ℝ) ^ 4 ≤
-        Game.succProbability (F.ipaExtractSuccGame setup Q P (F.ipaTreeExtract P) n) + ν n := by
-  obtain ⟨ν, hν, hle⟩ := hDL.succProbability_ipaRound1AcceptGameOn_pow_four_le_uniform hP
-  exact ⟨ν, hν, fun n => hle Q n⟩
-
 /-- **Asymptotic unpredicated 1-round (`2 → 1`) extraction under `DiscreteLog`**: `Q := True`
 specialization of `DiscreteLog.succProbability_ipaRound1AcceptGameOn_pow_four_le`, bounding
 extraction of some `P.commit`-supported target. Because `IPARound1Prover` has no external statement
 or auxiliary input and this is not full WEE, isolating extraction on a specific target branch of a
-mixed prover requires `DiscreteLog.succProbability_ipaRound1AcceptGameOn_pow_four_le_uniform`. -/
+mixed prover requires `DiscreteLog.succProbability_ipaRound1AcceptGameOn_pow_four_le`. -/
 theorem DiscreteLog.succProbability_ipaRound1AcceptGame_pow_four_le {F : PrimeOrderGroupFamily}
     {setup : ℕ → PMF F.Desc} (hDL : F.DiscreteLog setup)
     {P : F.IPARound1Prover} (hP : P.IsPPT) :
     ∃ ν : ℕ → ℝ≥0, Negligible ν ∧ ∀ n,
       (Game.succProbability (F.ipaRound1AcceptGame setup P n) : ℝ) ^ 4 ≤
-        Game.succProbability (F.ipaTreeExtractSuccGame setup P n) + ν n :=
-  hDL.succProbability_ipaRound1AcceptGameOn_pow_four_le (fun _ _ _ => True) hP
+        Game.succProbability (F.ipaTreeExtractSuccGame setup P n) + ν n := by
+  obtain ⟨ν, hν, hle⟩ := hDL.succProbability_ipaRound1AcceptGameOn_pow_four_le hP
+  exact ⟨ν, hν, fun n => hle (fun _ _ _ => True) n⟩
 
 /-- Specialized word-level commitment for length-`2` generator and witness vectors `gens` and
 `w`. -/
