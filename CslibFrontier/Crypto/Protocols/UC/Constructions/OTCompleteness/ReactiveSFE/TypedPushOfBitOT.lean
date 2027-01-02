@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Rea
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.ComposeStepConcrete
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.TypedPushBudgets.OfBitOT
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.SimPPT
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.Simulation
 import CslibFrontier.Crypto.Protocols.UC.Machine.CoinFixing
@@ -160,35 +161,12 @@ private theorem eval_exec_reactiveSFEOfBitOT_eq_of_le_one {n κ : ℕ} (hn : n �
     (UC.exec (reactiveSFEProtocolOfBitOT n cfg C) A Cset Z κ z).eval =
       (UC.exec (fReactiveSFE n cfg F).toProtocol
         (compSim (reactiveSFESimOfBitOT n cfg C) A) Cset Z κ z).eval := by
-  have hp : pairCount n = 0 := by rcases n with _ | _ | _ <;> first | decide | omega
-  have hdown : ∀ i j : Fin n, i < j → j ∈ Cset → i ∈ Cset := fun i j hij => absurd hij (by omega)
-  have hcard : Cset.card * (n - Cset.card) = 0 :=
-    (corruptSet_empty_or_univ_of_le_one hn Cset).elim (fun h => by simp [h]) (fun h => by simp [h])
-  have hmh : (Finset.univ \ Cset).card ≤ 1 := (Finset.card_le_univ _).trans (by simpa using hn)
   rw [← Game.advantage_eq_zero_iff, ← nonpos_iff_eq_zero]
   change advantage (reactiveSFEProtocolOfBitOT n cfg C) (fReactiveSFE n cfg F).toProtocol A
     (compSim (reactiveSFESimOfBitOT n cfg C) A) Cset Z κ z ≤ 0
   rw [reactiveSFEProtocolOfBitOT, reactiveSFESimOfBitOT,
     advantage_reactiveSFECompose_compSim_eq n cfg C _ _ κ hCeval]
-  set cap := reactiveSFECap n cfg C
-  refine (advantage_triangle _ (authGMWWordProtocolOfHCom2OT n cap) _ _
-    (authGMWWordSlotSimOfBitOT n cap) _ Cset _ κ z).trans ?_
-  dsimp only [authGMWWordSimOfBitOT, authGMWWordSimOfHCom2OT]
-  rw [advantage_compSim]
-  refine (add_le_add (advantage_authGMWWordProtocolOfBitOT_slotSim_le n cap Cset _ κ z)
-    ((advantage_triangle _ (authGMWWordProtocol n cap) _ _
-      (compSim (authGMWWordSimOfHCom2 n cap) (authGMWWordTailSimOfHCom2OT n cap)) _
-        Cset _ κ z).trans (add_le_add (b := 0) (d := 0) ?_ ?_))).trans_eq
-    (by simp [authGMWBitOTComErr, hp])
-  · refine (advantage_triangle _ (authGMWWordProtocolOfHCom2 n cap) _ _
-      (authGMWWordTailSimOfHCom2OT n cap) _ Cset _ κ z).trans ?_
-    rw [advantage_compSim]
-    exact (add_le_add
-      (advantage_authGMWWordProtocolOfHCom2OT_tailSim_le_of_exact n cap hdown _ κ z)
-      (advantage_authGMWWordOfHCom2_slot0_le n cap Cset _ κ z)).trans_eq
-      (by simp [hp, multiHComErr, hmh])
-  · rw [advantage_compSim]
-    exact (advantage_authGMWWord_dummy_le n cap Cset _ κ z).trans_eq (by simp [hcard])
+  exact advantage_authGMWWordProtocolOfBitOT_le_zero_of_le_one hn _ Cset _ κ z
 
 section Pointwise
 

@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.OfBitOT
 public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 import Batteries.Data.Vector.Lemmas
-import CslibFrontier.Crypto.Protocols.UC.ComposeStepConcrete
-import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWSimWordState.QueryBounds
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.TypedPushBudgets.OfBitOT
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.CircuitFamily.Budgets
+import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 
@@ -146,53 +147,6 @@ private def reactiveRealCost {n : ℕ} (maxRounds wOut : ℕ) (Cset : Finset (Fi
   | .inr (.inr q) => (reactiveWeights maxRounds wOut Cset).ideal q
   | _ => 0
 
-private def hetOuterCost {n : ℕ} {SubQ : Fin (pairCount n + 1) → Type} (B : ℕ) :
-    RoutedNetQ n (AuthGMWInput n) (HetMultiNetQ (pairCount n + 1) (AuthGMWNetQ n) SubQ) → ℕ
-  | .inr (.outer _) => B
-  | _ => 0
-
-private abbrev AuthGMWSubRQ (n : ℕ) (NQ : Fin (pairCount n + 1) → Type)
-    (i : Fin (pairCount n + 1)) : Type := RoutedNetQ n (AuthGMWSubIn n i) (NQ i)
-private abbrev AuthGMWSubSim (n : ℕ) (NQ₁ NR₁ NQ₂ NR₂ : Fin (pairCount n + 1) → Type) :=
-  (j : Fin (pairCount n + 1)) →
-    Adversary n (AuthGMWSubRQ n NQ₁ j) (RoutedNetR (AuthGMWSubOut n j) (NR₁ j))
-      (AuthGMWSubRQ n NQ₂ j) (RoutedNetR (AuthGMWSubOut n j) (NR₂ j))
-
-private theorem foldl_and_eq_true {α : Type} (P : α → Bool) (l : List α) :
-    l.foldl (fun ok x => ok && P x) true = true ↔ ∀ x ∈ l, P x = true := by
-  let rec hf : ∀ xs : List α, xs.foldl (fun ok x => ok && P x) false = false
-    | [] => rfl
-    | _ :: xs => hf xs
-  induction l with
-  | nil => simp
-  | cons a _ ih => cases ha : P a <;> simp [List.foldl_cons, ha, hf, ih]
-
-private theorem isCostBounded_hetSub_map {n : ℕ} {NQ : Fin (pairCount n + 1) → Type}
-    {R α : Type} (B : ℕ) (j : Fin (pairCount n + 1)) (q : AuthGMWSubRQ n NQ j) (f : R → α) :
-    OracleComp.IsCostBounded (extCost (hetOuterCost (SubQ := AuthGMWSubRQ n NQ) B))
-      (f <$> ProbOracleComp.query (spec := netSpec _ R) (Sum.inr (.sub j q))) 0 :=
-  (OracleComp.isCostBounded_map_iff _ _ _).mpr
-    (ProbOracleComp.isCostBounded_query (hetOuterCost (SubQ := AuthGMWSubRQ n NQ) B)
-      (Sum.inr (.sub j q)))
-
-private theorem isCostBounded_hetMulti_outer {n : ℕ}
-    {NQ₁ NR₁ NQ₂ NR₂ : Fin (pairCount n + 1) → Type} (S : AuthGMWSubSim n NQ₁ NR₁ NQ₂ NR₂)
-    (κ : ℕ) (Cset : Finset (Fin n)) (B : ℕ) :
-    ∀ q s, OracleComp.IsCostBounded (extCost (hetOuterCost B))
-      (((hetMultiHybridSim (In := AuthGMWInput n) (Out := AuthGMWOutput)
-        (NetQ := AuthGMWNetQ n) (NetR := AuthGMWNetR) S κ Cset).handle q).run s)
-      (hetOuterCost B q) := by
-  rw [hetMultiHybridSim_eq_pkg]
-  rintro (p | nq | ⟨j, sq⟩) s
-  · exact (OracleComp.isCostBounded_run_lift_map s).mpr
-      (ProbOracleComp.isCostBounded_query (hetOuterCost B) (.inl p))
-  · exact (OracleComp.isCostBounded_run_lift_map s).mpr
-      (ProbOracleComp.isCostBounded_query (hetOuterCost B) (.inr (.outer nq)))
-  · exact (OracleComp.IsCostBounded.of_forall_cost_eq_zero (cost := fun _ => 0)
-      (fun _ => rfl) _).interpret fun
-      | .inl k => OracleComp.IsCostBounded.query (Sum.inl k)
-      | .inr q' => isCostBounded_hetSub_map (NQ := NQ₂) B j q' _
-
 private theorem sdiff_nonempty_of_ne_univ {n : ℕ} {Cset : Finset (Fin n)}
     (hneU : Cset ≠ Finset.univ) : (Finset.univ \ Cset).Nonempty :=
   Finset.sdiff_nonempty.mpr fun hs =>
@@ -204,37 +158,6 @@ private theorem ne_univ_of_notMem {n : ℕ} {Cset : Finset (Fin n)} {i : Fin n} 
 private theorem maxRounds_ne_zero_of_lt_cap {n κ w : ℕ} {cfg : ReactiveSFEParams}
     {C : ReactiveSFECircuitFamily n cfg} (hw : w < reactiveSFECap n cfg C κ) :
     cfg.maxRounds κ ≠ 0 := fun h0 => by simp [reactiveSFECap, h0] at hw
-
-private theorem isCostBounded_authGMWWordSimOfBitOT {n B : ℕ} (cap : ℕ → ℕ) (κ : ℕ)
-    (Cset : Finset (Fin n)) {cost : RoutedNetQ n (AuthGMWInput n) (AuthGMWBackQ n) → ℕ}
-    (hAG : ∀ q s, OracleComp.IsCostBounded (extCost cost)
-      (((authGMWSimWord n cap κ Cset).handle q).run s) (hetOuterCost B q))
-    (q : AuthGMWOfBitOTRealQ n) (s : (authGMWWordSimOfBitOT n cap κ Cset).State) :
-    OracleComp.IsCostBounded (extCost cost)
-      (((authGMWWordSimOfBitOT n cap κ Cset).handle q).run s) (hetOuterCost B q) := by
-  have h1 : ∀ q' s', OracleComp.IsCostBounded (extCost (hetOuterCost B))
-      (((authGMWWordSimOfHCom2 n cap κ Cset).handle q').run s') (hetOuterCost B q') := by
-    rintro (p | nq | ⟨j, sq⟩) s'
-    · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-        (ProbOracleComp.isCostBounded_query (hetOuterCost B) (.inl p))
-    · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-        (ProbOracleComp.isCostBounded_query (hetOuterCost B) (.inr (.outer nq)))
-    · exact Fin.cases (motive := fun j => ∀ sq', OracleComp.IsCostBounded
-          (extCost (hetOuterCost B))
-          (((authGMWWordSimOfHCom2 n cap κ Cset).handle (.inr (.sub j sq'))).run s') 0)
-        (fun _ => (OracleComp.IsCostBounded.of_forall_cost_eq_zero (cost := fun _ => 0)
-            (fun _ => rfl) _).interpret fun
-          | .inl k => OracleComp.IsCostBounded.query (Sum.inl k)
-          | .inr q₀ => isCostBounded_hetSub_map (NQ := AuthGMWSubBackQ n) B 0 q₀ _)
-        (fun e qₑ => isCostBounded_hetSub_map (NQ := AuthGMWSubBackQ n) B e.succ qₑ _) j sq
-  have h2 (q' : AuthGMWOfHCom2OTRealQ n)
-      (s' : (authGMWWordTailSimOfHCom2OT n cap κ Cset).State × _) :=
-    isCostBounded_comp_run (M := authGMWWordSimOfHCom2 n cap κ Cset) h1
-      (isCostBounded_hetMulti_outer _ κ Cset B q' s'.1) s'.2
-  have h3 := fun q' (s' : _ × _) =>
-    isCostBounded_comp_run (M := authGMWSimWord n cap κ Cset) hAG (h2 q' s'.1) s'.2
-  exact isCostBounded_comp_run (M := authGMWWordSimOfHCom2OT n cap κ Cset) h3
-    (isCostBounded_hetMulti_outer _ κ Cset B q s.1) s.2
 
 private theorem isCostBounded_reactiveSFESim {n : ℕ} (cfg : ReactiveSFEParams)
     (C : ReactiveSFECircuitFamily n cfg) (κ : ℕ) (Cset : Finset (Fin n))
@@ -327,52 +250,6 @@ theorem isQueryBounded_reactiveSFESimOfBitOT_sub_zero (n : ℕ) (cfg : ReactiveS
 
 /-! ### Outer-query forwarding reduction -/
 
-private theorem hybridSim_authGMW_handle_outer {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ)
-    (Cset : Finset (Fin n)) (nq : AuthGMWNetQ n)
-    (sSlot : (authGMWWordSlotSimOfBitOT n cap κ Cset).State)
-    (sTail : (authGMWWordTailSimOfHCom2OT n cap κ Cset).State)
-    (sMH : (authGMWWordSimOfHCom2 n cap κ Cset).State) (sAG : AuthGMWSimWordState n) :
-    ((hybridSim (In := ReactiveSFEInput) (Out := SFEOutput (List Bool)) (NetQ := Unit)
-        (NetR := Unit) (authGMWWordSimOfBitOT n cap) κ Cset).handle
-        (reactiveSFEOfBitOTOuterQ nq)).run (sSlot, (sTail, sMH), sAG) =
-      (fun res => ((Sum.inr (Sum.inr (Sum.inr (Sum.inl res.1))) :
-          RoutedNetR (SFEOutput (List Bool)) (Unit ⊕ AuthGMWOfBitOTRealR n)),
-        ((sSlot, (sTail, sMH), res.2) : (authGMWWordSimOfBitOT n cap κ Cset).State))) <$>
-        liftR (simNetWord κ (cap κ) Cset nq sAG) := by
-  have hHet {NQ₁ NR₁ NQ₂ NR₂} (S : AuthGMWSubSim n NQ₁ NR₁ NQ₂ NR₂) :
-      ∀ st, ((hetMultiHybridSim (In := AuthGMWInput n) (Out := AuthGMWOutput)
-          (NetQ := AuthGMWNetQ n) (NetR := AuthGMWNetR) S κ Cset).handle (.inr (.outer nq))).run
-          st = (fun r => (outerReply r, st)) <$> ProbOracleComp.query (.inr (.outer nq)) := by
-    rw [hetMultiHybridSim_eq_pkg]
-    exact StateT.run_lift_map outerReply _
-  let sAG₀ : (authGMWSimWord n cap κ Cset).State := sAG
-  let sMid : (authGMWWordSimOfHCom2OT n cap κ Cset).State := ((sTail, sMH), sAG)
-  let mkA (x : AuthGMWSimWordState n) : (authGMWWordSimOfBitOT n cap κ Cset).State :=
-    (sSlot, (sTail, sMH), x)
-  have hS3 : ((authGMWWordSimOfHCom2 n cap κ Cset).handle (.inr (.outer nq))).run sMH =
-      (fun r => (outerReply r, sMH)) <$> ProbOracleComp.query (.inr (.outer nq)) := rfl
-  have hS4 : ((authGMWSimWord n cap κ Cset).handle (.inr (.outer nq))).run sAG₀ =
-      (fun res => (Sum.inr (Sum.inl res.1), res.2)) <$> simNetWord κ (cap κ) Cset nq sAG := rfl
-  have hmid : ((authGMWWordSimOfHCom2OT n cap κ Cset).handle (.inr (.outer nq))).run sMid =
-      (fun res => (Sum.inr (Sum.inl res.1), ((sTail, sMH), res.2))) <$>
-        simNetWord κ (cap κ) Cset nq sAG := by
-    refine (congrArg (fun p => Equiv.prodAssoc _ _ _ <$> (authGMWSimWord n cap κ Cset).runFrom
-      (Equiv.prodAssoc _ _ _ <$> (authGMWWordSimOfHCom2 n cap κ Cset).runFrom p sMH) sAG₀)
-      (hHet _ sTail)).trans ?_
-    simp only [Machine.runFrom_map, Machine.runFrom_query, hS3, hS4, Functor.map_map]
-    exact (congrArg _ (Functor.map_map _ _ _)).trans (Functor.map_map _ _ _)
-  have hA : ((authGMWWordSimOfBitOT n cap κ Cset).handle (.inr (.outer nq))).run (mkA sAG) =
-      (fun res => (Sum.inr (Sum.inl res.1), mkA res.2)) <$> simNetWord κ (cap κ) Cset nq sAG := by
-    refine (congrArg (fun p => Equiv.prodAssoc _ _ _ <$>
-      (authGMWWordSimOfHCom2OT n cap κ Cset).runFrom p sMid) (hHet _ sSlot)).trans ?_
-    simp only [Machine.runFrom_map, Machine.runFrom_query, hmid]
-    exact (congrArg _ (Functor.map_map _ _ _)).trans (Functor.map_map _ _ _)
-  change liftR (((fun r => Sum.inr (Sum.inr r)) <$>
-    (authGMWWordSimOfBitOT n cap κ Cset).handle (.inr (.outer nq))).run (mkA sAG)) = _
-  rw [StateT.run_map, hA]
-  simp only [liftR, liftSubNet, Functor.map_map, OracleComp.interpret_map]
-  rfl
-
 /-- On every outer scheduling query `reactiveSFEOfBitOTOuterQ nq`, `reactiveSFESimOfBitOT` leaves
 all three nested subroutine-simulator states unchanged and runs `simNetWord` directly through
 `reactiveSFESim`, for every `n`, `cfg`, `C`, `κ`, and `Cset` (including `Finset.univ`). -/
@@ -395,52 +272,11 @@ theorem reactiveSFESimOfBitOT_handle_outer {n : ℕ} (cfg : ReactiveSFEParams)
   let sD₀ : (reactiveSFESim n cfg C κ Cset).State := sD
   refine (congrArg (fun p => Equiv.prodAssoc _ _ _ <$>
     (reactiveSFESim n cfg C κ Cset).runFrom p sD₀)
-    (hybridSim_authGMW_handle_outer _ κ Cset nq sSlot sTail sMH sAG)).trans ?_
+    (hybridSim_authGMW_handle_outer (In := ReactiveSFEInput) (Out := SFEOutput (List Bool))
+      (NetQ := Unit) (NetR := Unit) _ κ Cset nq sSlot sTail sMH sAG)).trans ?_
   exact (congrArg _ (Machine.runFrom_map _ _ _ _)).trans (Functor.map_map _ _ _)
 
 /-! ### Shared pre-state witness and peeling helpers -/
-
-private theorem exists_sub_states {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (Cset : Finset (Fin n)) :
-    Nonempty ((authGMWWordSlotSimOfBitOT n cap κ Cset).State ×
-      (authGMWWordTailSimOfHCom2OT n cap κ Cset).State ×
-      (authGMWWordSimOfHCom2 n cap κ Cset).State) :=
-  ⟨((authGMWWordSlotSimOfBitOT n cap κ Cset).init.eval.support_nonempty.some,
-    (authGMWWordTailSimOfHCom2OT n cap κ Cset).init.eval.support_nonempty.some,
-    (authGMWWordSimOfHCom2 n cap κ Cset).init.eval.support_nonempty.some)⟩
-
-private theorem countP_finRange_mem {n : ℕ} (Cset : Finset (Fin n)) :
-    (List.finRange n).countP (fun x => decide (x ∈ Cset)) = Cset.card := by
-  rw [List.countP_eq_length_filter, ← Multiset.coe_card, ← Multiset.filter_coe,
-    show (↑(List.finRange n) : Multiset (Fin n)) = Finset.univ.val from rfl,
-    ← Finset.filter_val, ← Finset.card_def, Finset.filter_mem_eq_inter, Finset.univ_inter]
-
-private theorem peel_foldlM_corrupt {n : ℕ} {ι α : Type} {spec : ι → Type}
-    (Cset : Finset (Fin n)) (P : OracleComp spec α → ℕ → Prop)
-    (step : Fin n → OracleComp spec Unit)
-    (hstep : ∀ j ∈ Cset, ∀ (k : Unit → OracleComp spec α) b,
-      P (step j >>= k) b → 1 ≤ b ∧ P (k ()) (b - 1))
-    (k : Unit → OracleComp spec α) {b : ℕ}
-    (h : P ((List.finRange n).foldlM (fun _ j => if j ∈ Cset then step j else pure ()) () >>= k)
-      b) : Cset.card ≤ b ∧ P (k ()) (b - Cset.card) := by
-  suffices haux : ∀ (l : List (Fin n)) {m : ℕ},
-      P (l.foldlM (fun _ j => if j ∈ Cset then step j else pure ()) () >>= k) m →
-      l.countP (fun x => decide (x ∈ Cset)) ≤ m ∧
-        P (k ()) (m - l.countP fun x => decide (x ∈ Cset)) from
-    countP_finRange_mem Cset ▸ haux (List.finRange n) h
-  intro l
-  induction l with
-  | nil => exact fun hm => ⟨Nat.zero_le _, by simpa using hm⟩
-  | cons j l ih =>
-    intro m hm
-    by_cases hj : j ∈ Cset
-    · simp only [List.foldlM_cons, List.countP_cons, hj, ↓reduceIte, decide_true,
-        bind_assoc] at hm ⊢
-      obtain ⟨h1, hm'⟩ := hstep j hj _ m hm
-      obtain ⟨hle, hk⟩ := ih hm'
-      exact ⟨by omega, by simpa only [Nat.sub_sub, Nat.add_comm 1] using hk⟩
-    · simp only [List.foldlM_cons, List.countP_cons, hj, ↓reduceIte, decide_false,
-        pure_bind] at hm ⊢
-      exact ih hm
 
 private def mkPairWitness (cP mId : ℕ) (ids : List ℕ) : HComMulWordState :=
   let bk : HComWordState := { cap := cP, opened := [(ids, false)], openDelivered := [ids] }
@@ -457,32 +293,6 @@ private theorem pairReply_mkPairWitness_mul {n cP mId : ℕ} (ids : List ℕ) (h
   rw [HComMulWordState.toHComMulState_cap]
   simp [mkPairWitness, HComMulWordState.toHComMulState, HComMulWordState.mulSlot,
     HComMulWordState.cap, mkBool2, hm, authGMWExtractMulShare]
-
-private theorem exists_sendOpen_witness_sim {n : ℕ} (κ M w : ℕ) (hw : w < M)
-    {Cset : Finset (Fin n)} {r : Fin n} (hr : r ∈ Cset) (hneU : Cset ≠ Finset.univ) :
-    ∃ h₀ sAG f, simNetWord κ M Cset (.sendOpen h₀ w r) sAG =
-      forCorrupt Cset (fun _ => .openTo w r) >>= fun _ =>
-        AuthGMWSim.qIdealBack (.deliverOpen w r) >>= fun _ =>
-          AuthGMWSim.qIdealParty r (.queryOpen w) >>= f := by
-  have hH := sdiff_nonempty_of_ne_univ hneU
-  let h₀ := (Finset.univ \ Cset).min' hH
-  have hh₀ : h₀ ∉ Cset := (Finset.mem_sdiff.mp (Finset.min'_mem _ hH)).right
-  have hne : h₀ ≠ r := fun he => hh₀ (he ▸ hr)
-  let mId := mpGMWMulId κ w (.pad (pairRoleOf r h₀))
-  have hpad := pairReply_mkPairWitness_mul (cP := mId + 1) (mId := mId) [] (Nat.lt_succ_self _) hne
-  let sAG : AuthGMWSimWordState n := { AuthGMWSimWordState.init n κ M Cset with
-    st := { party := fun _ => { openSt := { openStarted := [(w, r)] } }
-            pub := { openReady := (List.finRange n).map fun j => (j, w, r) } }
-    hm := fun _ => mkPairWitness (mId + 1) mId [] }
-  have hallO : allOpenStarted sAG.st.pub w r = true := by simp [allOpenStarted, sAG]
-  have hpiv : isPivot Cset h₀ = true := by simp [isPivot, pivot?, hH, h₀]
-  refine ⟨h₀, sAG, ?_⟩
-  dsimp only [simNetWord, simSendOpenWord]
-  rw [ite_eq_left hne, ite_eq_right hh₀, hallO]
-  simp only [sAG, decide_eq_true hw, Bool.not_false, List.contains_cons, beq_self_eq_true,
-    Bool.true_or, List.contains_nil, Bool.and_self, ↓reduceIte, hpad, hpiv, hr, map_eq_pure_bind,
-    bind_assoc, mId]
-  exact ⟨_, rfl⟩
 
 section Peel
 variable {n κ : ℕ} {cfg : ReactiveSFEParams} {C : ReactiveSFECircuitFamily n cfg}
@@ -527,7 +337,8 @@ private theorem exists_outer_not_bounded {b : ℕ} (nq : AuthGMWNetQ n) (sAG : A
       (runR cfg C κ Cset (simNetWord κ (reactiveSFECap n cfg C κ) Cset nq sAG) sD) b) :
     ∃ s, ¬ ProbOracleComp.IsQueryBounded
       (((reactiveSFESimOfBitOT n cfg C κ Cset).handle (reactiveSFEOfBitOTOuterQ nq)).run s) b := by
-  obtain ⟨⟨sSlot, sTail, sMH⟩⟩ := exists_sub_states (reactiveSFECap n cfg C) κ Cset
+  obtain ⟨⟨sSlot, sTail, sMH⟩⟩ :=
+    exists_authGMWWordSimOfBitOT_sub_states (reactiveSFECap n cfg C) κ Cset
   refine ⟨((sSlot, (sTail, sMH), sAG), sD), fun h => hbad ?_⟩
   rw [reactiveSFESimOfBitOT_handle_outer] at h
   exact (OracleComp.isCostBounded_map_iff _ _ _).mp h
@@ -555,12 +366,6 @@ private theorem peel_reactive_back_poll {w b : ℕ} {α : Type} (hneU : Cset ≠
       Cset bq w sD (fun _ => true) >>= g) (b - 1))
     (funext fun p => by cases subReply p.1 <;> rfl)).mpr h2⟩
 
-private theorem setRow_update_getD_self {n w : ℕ} {opd : List (Fin n → Bool)}
-    (hw : w < opd.length) (r : Fin n) :
-    (DenseAuthState.setRow opd w (Function.update (opd.getD w (fun _ => false)) r true)).getD
-      w (fun _ => false) r = true := by
-  simp [DenseAuthState.setRow, List.getD_eq_getElem?_getD, hw, Vector.get_ofFn]
-
 private def mkWitnessDense {n : ℕ} (M : ℕ) (wires : List (Option Bool))
     (cmd : Option (AuthGMWWireOp n)) (opd : List (Fin n → Bool)) : DenseAuthState n :=
   { wires, inputVal := List.replicate M (fun _ => none), wireCmd := List.replicate M (fun _ => cmd)
@@ -574,13 +379,6 @@ private theorem mkWitnessDense_valid {n M : ℕ} {wires : List (Option Bool)}
   ⟨hw, by simp [mkWitnessDense], by simp [mkWitnessDense], by simp [mkWitnessDense], hopd,
     fun _ hr _ _ h => hcmd _ (by rwa [List.eq_of_mem_replicate hr] at h)⟩
 
-private abbrev openWitnessDense {n : ℕ} (M : ℕ) (opd : List (Fin n → Bool)) : DenseAuthState n :=
-  mkWitnessDense M (List.replicate M (some false)) none opd
-
-private theorem openWitnessDense_valid {n M : ℕ} {opd : List (Fin n → Bool)}
-    (hopd : opd.length = M) : (openWitnessDense M opd).Valid M :=
-  mkWitnessDense_valid List.length_replicate hopd fun _ hc => nomatch hc
-
 private theorem peel_deliverOpen_openWitness {w b : ℕ} {α : Type} (hneU : Cset ≠ Finset.univ)
     {opd : List (Fin n → Bool)} (hopd : opd.length = reactiveSFECap n cfg C κ)
     (hwS : w < reactiveSFECodeStride n (cfg.wState κ) (cfg.wIn κ) (C κ).code)
@@ -593,30 +391,31 @@ private theorem peel_deliverOpen_openWitness {w b : ℕ} {α : Type} (hneU : Cse
     (k : AuthGMWBackR n → ProbOracleComp (IdealNetSpec n) α)
     (h : ProbOracleComp.IsQueryBounded (runR cfg C κ Cset
       (AuthGMWSim.qIdealBack (.deliverOpen w r) >>= k)
-      (openWitnessDense (reactiveSFECap n cfg C κ) opd)) b) :
+      (witnessDense (reactiveSFECap n cfg C κ) opd false)) b) :
     2 ≤ b ∧ ∃ s₂ : DenseAuthState n, s₂.Valid (reactiveSFECap n cfg C κ) ∧
       s₂.opened.getD w (fun _ => false) r = true ∧
       ProbOracleComp.IsQueryBounded (runR cfg C κ Cset (k .ack) s₂) (b - 2) := by
   set M := reactiveSFECap n cfg C κ
-  have hv0 := openWitnessDense_valid hopd
+  have hv0 := witnessDense_valid _ hopd false
   obtain ⟨h1, hp⟩ := peel_reactive_back_poll hneU hv0 rfl hw k h
   dsimp only [reactiveSFESimBackPost] at hp
   rw [show w / gmwCodeCap 1 (cfg.wState κ + n * cfg.wIn κ) (C κ).code = 0 from
     Nat.div_eq_of_lt hwS] at hp
   set s₁ := reactiveSFESyncWire M (cfg.wState κ) (cfg.wIn κ) (C κ).code Cset
-    (fun _ => true) 0 w (openWitnessDense M opd)
+    (fun _ => true) 0 w (witnessDense M opd false)
   have hvote : (List.finRange n).all (fun j => s₁.openVote.getD w (fun _ _ => false) r j) = true :=
     List.all_eq_true.mpr fun j _ => by
-      simp [s₁, reactiveSFESyncWire, DenseAuthState.setRow, openWitnessDense, mkWitnessDense,
+      simp [s₁, reactiveSFESyncWire, DenseAuthState.setRow, witnessDense,
         List.getD_eq_getElem?_getD, hw, Vector.get_ofFn, hmem]
   have hws : s₁.wires.getD w none = some false := by
-    simp [s₁, reactiveSFESyncWire, openWitnessDense, mkWitnessDense, List.getD_eq_getElem?_getD, hw]
+    simp [s₁, reactiveSFESyncWire, witnessDense, List.getD_eq_getElem?_getD, hw]
   let opd' := DenseAuthState.setRow opd w (Function.update (opd.getD w (fun _ => false)) r true)
   have hsb : s₁.stepBackdoor M (.deliverOpen w r) = (.ack, { s₁ with opened := opd' }) := by
     simp only [DenseAuthState.stepBackdoor, decide_eq_true hw, hvote, hws, Option.isSome_some,
       show s₁.opened = opd from rfl, show s₁.aborted = false from rfl, hfalse, Bool.not_false,
       Bool.and_self, ↓reduceIte, opd']
-  have htrue : opd'.getD w (fun _ => false) r = true := setRow_update_getD_self (hopd.symm ▸ hw) r
+  have htrue : opd'.getD w (fun _ => false) r = true :=
+    DenseAuthState.setRow_update_getD_self (hopd.symm ▸ hw) r
   have hgo : (if r ∈ Cset then true else
       (reactiveSFERoundOpenWires n (cfg.wState κ) (cfg.wIn κ) (C κ).code 0 r).all fun u =>
         opd'.toArray.getD u (fun _ => false) r) = true := by
@@ -673,7 +472,8 @@ private theorem isCostBounded_authGMWSimWord_cap_zero {n : ℕ} (cap : ℕ → �
         split_ifs at hpiv with hH
         have hh₀ := (Finset.mem_sdiff.mp (Option.some.inj hpiv ▸ Finset.min'_mem _ hH)).right
         split_ifs with hcan
-        · have hpf := (foldl_and_eq_true _ _).mp hcan h₀ (List.mem_finRange h₀)
+        · have hpf := List.all_eq_true.mp ((foldl_and_eq_and_all _ _ true).symm.trans hcan) h₀
+            (List.mem_finRange h₀)
           simp [partyCanFinalizeWord, hh₀, hcap] at hpf
         · exact .pure _ _
     | _ =>
@@ -701,17 +501,17 @@ theorem isExtQueryBounded_reactiveSFEOfBitOT_midSim_iff (n : ℕ) (cfg : Reactiv
     split_ifs <;> omega
   constructor
   · intro h
-    obtain ⟨⟨sSlot, sTail, sMH⟩⟩ := exists_sub_states cap κ Cset
+    obtain ⟨⟨sSlot, sTail, sMH⟩⟩ := exists_authGMWWordSimOfBitOT_sub_states cap κ Cset
     dsimp only [B, reactiveSFEOfBitOTMidSimExtBound]
     split_ifs with htriv
     · exact (OracleComp.IsCostBounded.liftBind_iff.mp ((OracleComp.isCostBounded_run_lift_map _).mp
         (h (.inr (.inl ())) (sSlot, (sTail, sMH), .init n κ (cap κ) Cset)))).left
     · push Not at htriv
       obtain ⟨hneU, ⟨r, hr⟩, hRne⟩ := htriv
-      obtain ⟨h₀, sAG, f, hf⟩ := exists_sendOpen_witness_sim κ (cap κ) 0
+      obtain ⟨h₀, sAG, -, -, f, hf⟩ := exists_sendOpen_witness_sim κ (cap κ) 0
         (lt_cap_of_lt_stride (C := C) (Nat.pos_of_ne_zero hRne) (reactiveSFECodeStride_pos ..))
         hr hneU
-      have hq := h (reactiveSFEOfBitOTOuterQ (.sendOpen h₀ 0 r)) (sSlot, (sTail, sMH), sAG)
+      have hq := h (.inr (.inr (.inr (.outer (.sendOpen h₀ 0 r))))) (sSlot, (sTail, sMH), sAG)
       rw [hybridSim_authGMW_handle_outer, hf] at hq
       replace hq := (OracleComp.isCostBounded_map_iff _ _ _).mp hq
       have hpeel {α q'} {k : _ → ProbOracleComp (IdealNetSpec n) α} {m}
@@ -720,9 +520,10 @@ theorem isExtQueryBounded_reactiveSFEOfBitOT_midSim_iff (n : ℕ) (cfg : Reactiv
         simp only [liftR, liftSubNet, queryNet, ProbOracleComp.query, OracleComp.interpret_bind,
           OracleComp.interpret_query, bind_map_left] at hm
         exact (OracleComp.IsCostBounded.liftBind_iff.mp hm).imp_right (· (.inl none))
-      obtain ⟨_, h2⟩ := peel_foldlM_corrupt Cset (fun p m => ProbOracleComp.IsQueryBounded (liftR p)
-        m) _ (fun _ _ _ _ hm => hpeel (by simpa only [AuthGMWSim.qIdealParty, bind_assoc, pure_bind]
-        using hm)) _ hq
+      have h2 := peel_foldlM_corrupt Cset (fun p m => ProbOracleComp.IsQueryBounded (liftR p) m) _
+        (fun _ _ _ _ hm => by
+          simp only [AuthGMWSim.qIdealParty, bind_assoc, pure_bind] at hm
+          exact (hpeel hm).right) _ hq
       simp only [AuthGMWSim.qIdealBack, AuthGMWSim.qIdealParty, bind_assoc] at h2
       have := (hpeel (by simpa only [pure_bind] using (hpeel h2).right)).left
       omega
@@ -816,9 +617,9 @@ theorem exists_reactiveSFESimOfBitOT_finalizeOpen_gt_one {n κ : ℕ} (hn : 0 < 
       Bool.true_or, List.lookup_nil, Option.isNone_none, Bool.and_self, ↓reduceIte,
       map_eq_pure_bind, bind_assoc]
     exact ⟨_, rfl⟩
-  refine exists_outer_not_bounded (.finalizeOpen w r₀) sAG (openWitnessDense M opd) fun h => ?_
+  refine exists_outer_not_bounded (.finalizeOpen w r₀) sAG (witnessDense M opd false) fun h => ?_
   rw [show reactiveSFECap n cfg C κ = M from rfl, hsim, runR_forCorrupt_noop hneU
-    (openWitnessDense_valid (by simp [opd, M])) _ (fun _ _ => by simp)
+    (witnessDense_valid M (by simp [opd, M]) false) _ (fun _ _ => by simp)
     (fun _ hj => by simp at hj)] at h
   have h2 := (peel_deliverOpen_openWitness hneU (by simp [opd, M]) hwS hw
     (by simp [reactiveSFERoundOpenWires, w]) (by simp [opd, List.getD_eq_getElem?_getD, hw])
@@ -827,7 +628,7 @@ theorem exists_reactiveSFESimOfBitOT_finalizeOpen_gt_one {n κ : ℕ} (hn : 0 < 
         (by simpa using (reactiveSFERoundOpenWires_bounds (C κ).code 0 r₀ hu).right)
       by_cases huw : u = w
       · subst huw
-        exact setRow_update_getD_self (by simp [opd, hw]) r₀
+        exact DenseAuthState.setRow_update_getD_self (by simp [opd, hw]) r₀
       · simp [DenseAuthState.setRow, opd, List.getD_eq_getElem?_getD, huM, Ne.symm huw]) f h).left
   omega
 
@@ -854,12 +655,13 @@ theorem exists_reactiveSFESimOfBitOT_sendOpen_gt_two {n κ : ℕ} (cfg : Reactiv
   have hwz : w ≠ gmwZeroBarrier 1 mIn := by
     simp only [w, outStart, gmwCodeOutBase, gmwGateBase, gmwZeroBarrier]
     omega
-  obtain ⟨h₀, sAG, f, hf⟩ := exists_sendOpen_witness_sim κ M w hw hr hneU
+  obtain ⟨h₀, sAG, -, -, f, hf⟩ := exists_sendOpen_witness_sim κ M w hw hr hneU
   let opd : List (Fin n → Bool) := List.replicate M (fun _ => false)
-  refine ⟨h₀, exists_outer_not_bounded (.sendOpen h₀ w r) sAG (openWitnessDense M opd) fun h => ?_⟩
+  refine ⟨h₀, exists_outer_not_bounded (.sendOpen h₀ w r) sAG (witnessDense M opd false)
+    fun h => ?_⟩
   rw [show reactiveSFECap n cfg C κ = M from rfl, hf, runR_forCorrupt_noop hneU
-    (openWitnessDense_valid List.length_replicate) _ (fun _ _ => by simp) (fun _ _ => by
-      simp [DenseAuthState.stepInput, openWitnessDense, mkWitnessDense, M, hw,
+    (witnessDense_valid M List.length_replicate false) _ (fun _ _ => by simp) (fun _ _ => by
+      simp [DenseAuthState.stepInput, witnessDense, M, hw,
         List.getD_eq_getElem?_getD])] at h
   have hmem : w ∈ reactiveSFERoundOpenWires n (cfg.wState κ) (cfg.wIn κ) (C κ).code 0 r :=
     (mem_reactiveSFERoundOpenWires_iff (C := C κ)).mpr
@@ -897,7 +699,7 @@ private theorem exists_finalizeWire_xor_sim {n : ℕ} (κ M w u : ℕ) (hu : u <
         simpa [List.lookup_cons, hk] using
           hlk j l ((List.mem_cons.mp hm).resolve_left fun he => hk (by simp [he]))
   have hcan : canFinalizeWord κ M Cset sAG.st sAG.mh sAG.hm w (.gate (.xor u u)) = true := by
-    refine (foldl_and_eq_true _ _).mpr fun i _ => ?_
+    refine (foldl_and_eq_and_all _ _ true).trans (List.all_eq_true.mpr fun i _ => ?_)
     simp only [partyCanFinalizeWord, wireOpAsAnd, Option.isSome_none, Bool.false_eq_true,
       ↓reduceIte]
     split_ifs with hi hcond <;> try rfl
@@ -907,7 +709,7 @@ private theorem exists_finalizeWire_xor_sim {n : ℕ} (κ M w u : ℕ) (hu : u <
           wireOpAsAnd, mpGMWGateOpen, mhReplyWord, MultiHComWordState.stepInput, sAG, fr, ids,
           hlk j _ (List.mem_finRange j)]
       simp only [allPeersWord, hP]
-      exact (foldl_and_eq_true _ _).mpr fun _ _ => rfl
+      exact (foldl_and_eq_and_all _ _ true).trans (List.all_eq_true.mpr fun _ _ => rfl)
     · exact (hcond (by simp [sAG, hw, hu, AuthGMWWordState.PartyState.wireCmdAt,
         AuthGMWWireOp.inBounds, AuthGMWGateOp.inBounds])).elim
   refine ⟨sAG, ?_⟩
@@ -970,7 +772,7 @@ theorem exists_reactiveSFESimOfBitOT_finalizeWire_gt_card {n κ : ℕ} (cfg : Re
     simp [hws, getD_eq_getElem?_getD, hw]
   rw [decide_eq_true rfl, hwn, Option.isNone_none, hws2, Bool.and_self, Bool.and_self,
     ite_eq_left rfl, reactiveSFEFlushCorrupt, bind_assoc] at hp
-  have hcard := (peel_foldlM_corrupt Cset (fun p m => ProbOracleComp.IsQueryBounded p m) _
+  have hcard := (peel_foldlM_corrupt_le Cset (fun p m => ProbOracleComp.IsQueryBounded p m) _
     (fun _ _ _ _ hm => by
       simp only [bind_assoc, pure_bind] at hm
       exact (OracleComp.IsCostBounded.liftBind_iff.mp hm).imp_right (· (.inl none))) _ hp).left
