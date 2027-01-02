@@ -1,33 +1,34 @@
 /-
-Copyright (c) 2026 Karn Seth. All rights reserved.
+Copyright (c) 2026 Karn Seth, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Karn Seth
+Authors: Karn Seth, Samuel Schlesinger
 -/
 
 module
 -- upstream: candidate
 
+public import CslibFrontier.MachineLearning.PACLearning.NatarajanAgnostic
 public import CslibFrontier.MachineLearning.PACLearning.NatarajanDimension
+public import CslibFrontier.MachineLearning.PACLearning.NatarajanUpperBound
+public import CslibFrontier.MachineLearning.PACLearning.Permissible
 public import CslibFrontier.MachineLearning.PACLearning.Realizable
 public import CslibFrontier.MachineLearning.PACLearning.UniformConvergenceProperty
+public import CslibFrontier.MachineLearning.PACLearning.VCUpperBound
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.MeasureTheory.MeasurableSpace.Embedding
 import CslibFrontier.MachineLearning.PACLearning.AgnosticLowerBound
-import CslibFrontier.MachineLearning.PACLearning.NatarajanAgnostic
-import CslibFrontier.MachineLearning.PACLearning.NatarajanUpperBound
 import CslibFrontier.MachineLearning.PACLearning.SampleComplexityLower
-import CslibFrontier.MachineLearning.PACLearning.SampleComplexityLower.EHKVProof
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.TFAE
+import Mathlib.Tactic.TFAE -- shake: keep
 
 /-!
 # Multiclass PAC lower bounds and the multiclass fundamental theorem
 
 This module completes the lower-bound half and 6-way equivalence of the multiclass fundamental
 theorem of statistical learning [ShalevShwartzBenDavid2014, Theorem 29.3] [Natarajan1989]
-[BenDavidCesaBianchiHausslerLong1995], pairing with the countable-domain upper bounds in
+[BenDavidCesaBianchiHausslerLong1995], pairing with the measurable-domain upper bounds in
 `NatarajanUpperBound.lean` and `NatarajanAgnostic.lean`:
 
 1. **Multiclass-to-binary reduction on an N-shattered finite set `W`:**
@@ -56,11 +57,17 @@ theorem of statistical learning [ShalevShwartzBenDavid2014, Theorem 29.3] [Natar
    * Agnostic `(|W| + 64 log (1 / (4 δ))) / (1024 ε²) ≤ m` (`W.Nonempty`, `ε ≤ 1 / 4`,
      `δ ≤ 1 / 8`) (`natarajan_agnostic_sample_complexity_lower_bound_randomized`).
    * `sampleComplexity` and `rsampleComplexity` corollaries in terms of `natarajanDim C`.
-4. **The 6-way multiclass fundamental theorem (`tfae_hasFiniteNatarajanDim`):**
-   On a countable domain with measurable singletons and a finite nonempty label type with
-   measurable singletons, the six conditions of [ShalevShwartzBenDavid2014, Theorem 29.3] —
-   uniform convergence, agnostic ERM learnability, agnostic PAC learnability, realizable PAC
-   learnability, realizable ERM learnability, and finite Natarajan dimension — are all equivalent.
+4. **The 6-way multiclass fundamental theorem and two-sided quantitative bounds:**
+   On any measurable domain with measurable singletons and a finite label type with measurable
+   singletons, under `HasMeasurableDoubleSample (lossClass C)`, the six conditions of
+   [ShalevShwartzBenDavid2014, Theorem 29.3] (uniform convergence, agnostic ERM learnability,
+   agnostic PAC learnability, realizable PAC learnability, realizable ERM learnability, and finite
+   Natarajan dimension) are all equivalent
+   (`tfae_hasFiniteNatarajanDim_of_hasMeasurableDoubleSample`), and both realizable and agnostic
+   two-sided sample-complexity bounds hold
+   (`sampleComplexity_realizable_bounds_of_hasFiniteNatarajanDim`,
+   `sampleComplexity_univ_bounds_of_hasFiniteNatarajanDim`). The countable-domain versions
+   (`tfae_hasFiniteNatarajanDim`, etc.) follow as one-line corollaries.
 
 ## Main results
 
@@ -81,11 +88,19 @@ theorem of statistical learning [ShalevShwartzBenDavid2014, Theorem 29.3] [Natar
   `natarajan_agnostic_sample_complexity_lower_bound`,
   `rsampleComplexity_univ_ge_of_natarajanDim`, `sampleComplexity_univ_ge_of_natarajanDim`:
   multiclass agnostic `Ω((d + log (1 / δ)) / ε²)` lower bounds.
+* `tfae_hasFiniteNatarajanDim_of_hasMeasurableDoubleSample`,
+  `isPACLearnable_realizable_iff_hasFiniteNatarajanDim_of_hasMeasurableDoubleSample`,
+  `isRPACLearnable_realizable_iff_hasFiniteNatarajanDim_of_hasMeasurableDoubleSample`,
+  `isPACLearnable_univ_iff_hasFiniteNatarajanDim_of_hasMeasurableDoubleSample`,
+  `isRPACLearnable_univ_iff_hasFiniteNatarajanDim_of_hasMeasurableDoubleSample`,
+  `sampleComplexity_realizable_bounds_of_hasFiniteNatarajanDim`,
+  `sampleComplexity_univ_bounds_of_hasFiniteNatarajanDim`: the multiclass fundamental theorem and
+  two-sided sample-complexity bounds on arbitrary measurable domains under
+  `HasMeasurableDoubleSample (lossClass C)`.
 * `tfae_hasFiniteNatarajanDim`, `isPACLearnable_realizableDistributions_iff_hasFiniteNatarajanDim`,
   `isRPACLearnable_realizableDistributions_iff_hasFiniteNatarajanDim`,
   `isPACLearnable_univ_iff_hasFiniteNatarajanDim`,
-  `isRPACLearnable_univ_iff_hasFiniteNatarajanDim`: the multiclass fundamental theorem on countable
-  domains with finitely many labels.
+  `isRPACLearnable_univ_iff_hasFiniteNatarajanDim`: countable-domain corollaries.
 
 ## References
 
@@ -96,6 +111,9 @@ theorem of statistical learning [ShalevShwartzBenDavid2014, Theorem 29.3] [Natar
   Classes of `{0, ..., n}`-Valued Functions*][BenDavidCesaBianchiHausslerLong1995]
 * [A. Ehrenfeucht, D. Haussler, M. Kearns, L. Valiant,
   *A General Lower Bound on the Number of Examples Needed for Learning*][EHKV1989], §3, Theorem 1.
+* Directly imports `CslibFrontier` interfaces and lower bounds authored by Shaopeng Zhu
+  (`CslibFrontier/MachineLearning/PACLearning/Realizable.lean`) and Karn Seth
+  (`CslibFrontier/MachineLearning/PACLearning/AgnosticLowerBound.lean`).
 -/
 
 public section
@@ -589,31 +607,42 @@ end Quantitative
 
 section FundamentalTheorem
 
-variable {α β : Type*} [MeasurableSpace α] [MeasurableSingletonClass α] [Countable α]
-  [MeasurableSpace β] [MeasurableSingletonClass β] [Finite β] [Nonempty β]
+variable {α β : Type*} [MeasurableSpace α] [MeasurableSingletonClass α]
+  [MeasurableSpace β] [MeasurableSingletonClass β]
+
+section Measurable
+
+variable [Finite β] [DecidableEq β]
 
 /-- **The multiclass fundamental theorem of PAC learning, realizable case**
-[ShalevShwartzBenDavid2014, Theorem 29.3]: on a countable domain with measurable singletons and
-finitely many labels, a multiclass concept class is PAC learnable over the distributions it
-realizes iff it has finite Natarajan dimension. -/
-theorem isPACLearnable_realizableDistributions_iff_hasFiniteNatarajanDim {C : ConceptClass α β} :
+[ShalevShwartzBenDavid2014, Theorem 29.3]: on an arbitrary measurable domain with measurable
+singletons and finitely many labels under `HasMeasurableDoubleSample (lossClass C)`, a multiclass
+concept class is PAC learnable over the distributions it realizes iff it has finite Natarajan
+dimension. -/
+theorem isPACLearnable_realizable_iff_hasFiniteNatarajanDim_of_hasMeasurableDoubleSample
+    {C : ConceptClass α β} (hCmeas : HasMeasurableDoubleSample (lossClass C)) :
     IsPACLearnable C (realizableDistributions C) ↔ HasFiniteNatarajanDim C :=
   ⟨fun h => h.hasFiniteNatarajanDim subset_rfl,
-    isPACLearnable_realizableDistributions_of_hasFiniteNatarajanDim⟩
+    isPACLearnable_realizable_of_natarajan_of_hasMeasurableDoubleSample hCmeas⟩
 
 /-- **The multiclass fundamental theorem of PAC learning, realizable case, for randomized
-learners** [ShalevShwartzBenDavid2014, Theorem 29.3]. -/
-theorem isRPACLearnable_realizableDistributions_iff_hasFiniteNatarajanDim {C : ConceptClass α β} :
+learners** [ShalevShwartzBenDavid2014, Theorem 29.3] on an arbitrary measurable domain under
+`HasMeasurableDoubleSample (lossClass C)`. -/
+theorem isRPACLearnable_realizable_iff_hasFiniteNatarajanDim_of_hasMeasurableDoubleSample
+    {C : ConceptClass α β} (hCmeas : HasMeasurableDoubleSample (lossClass C)) :
     IsRPACLearnable C (realizableDistributions C) ↔ HasFiniteNatarajanDim C :=
-  ⟨fun h => h.hasFiniteNatarajanDim subset_rfl,
-    fun h => (isPACLearnable_realizableDistributions_of_hasFiniteNatarajanDim h).toIsRPACLearnable⟩
+  ⟨fun h => h.hasFiniteNatarajanDim subset_rfl, fun h =>
+    (isPACLearnable_realizable_of_natarajan_of_hasMeasurableDoubleSample hCmeas
+      h).toIsRPACLearnable⟩
 
 /-- **The multiclass fundamental theorem of statistical learning** [ShalevShwartzBenDavid2014,
-Theorem 29.3]: on a countable domain with measurable singletons and finitely many labels, a
-multiclass concept class has the uniform convergence property iff every ERM learns it agnostically,
-iff it is agnostically PAC learnable, iff it is PAC learnable in the realizable setting, iff every
-ERM learns it in the realizable setting, iff it has finite Natarajan dimension. -/
-theorem tfae_hasFiniteNatarajanDim [DecidableEq β] {C : ConceptClass α β} :
+Theorem 29.3]: on an arbitrary measurable domain with measurable singletons and finitely many
+labels under `HasMeasurableDoubleSample (lossClass C)`, a multiclass concept class has the uniform
+convergence property iff every ERM learns it agnostically, iff it is agnostically PAC learnable,
+iff it is PAC learnable in the realizable setting, iff every ERM learns it in the realizable
+setting, iff it has finite Natarajan dimension. -/
+theorem tfae_hasFiniteNatarajanDim_of_hasMeasurableDoubleSample {C : ConceptClass α β}
+    (hCmeas : HasMeasurableDoubleSample (lossClass C)) :
     List.TFAE
       [HasUniformConvergence C Set.univ,
        IsERMLearnable C Set.univ,
@@ -621,32 +650,155 @@ theorem tfae_hasFiniteNatarajanDim [DecidableEq β] {C : ConceptClass α β} :
        IsPACLearnable C (realizableDistributions C),
        IsERMLearnable C (realizableDistributions C),
        HasFiniteNatarajanDim C] := by
-  tfae_have 1 ↔ 6 := ⟨fun h => h.isERMLearnable.isPACLearnable.hasFiniteNatarajanDim_of_univ,
-    hasUniformConvergence_univ_of_hasFiniteNatarajanDim⟩
-  tfae_have 2 ↔ 6 := ⟨fun h => h.isPACLearnable.hasFiniteNatarajanDim_of_univ,
-    fun h => (hasUniformConvergence_univ_of_hasFiniteNatarajanDim h).isERMLearnable⟩
-  tfae_have 3 ↔ 6 := ⟨IsPACLearnable.hasFiniteNatarajanDim_of_univ,
-    isPACLearnable_univ_of_hasFiniteNatarajanDim⟩
-  tfae_have 4 ↔ 6 := isPACLearnable_realizableDistributions_iff_hasFiniteNatarajanDim
-  tfae_have 5 ↔ 6 := ⟨fun h => h.isPACLearnable.hasFiniteNatarajanDim subset_rfl, fun h =>
-    ((hasUniformConvergence_univ_of_hasFiniteNatarajanDim h).isERMLearnable).antitone_family
-      (Set.subset_univ _)⟩
-  tfae_finish
+  by_cases hne : Nonempty β
+  · tfae_have 1 ↔ 6 := ⟨fun h => h.isERMLearnable.isPACLearnable.hasFiniteNatarajanDim_of_univ,
+      hasUniformConvergence_univ_of_natarajan_of_hasMeasurableDoubleSample hCmeas⟩
+    tfae_have 2 ↔ 6 := ⟨fun h => h.isPACLearnable.hasFiniteNatarajanDim_of_univ, fun h =>
+      (hasUniformConvergence_univ_of_natarajan_of_hasMeasurableDoubleSample hCmeas
+        h).isERMLearnable⟩
+    tfae_have 3 ↔ 6 := ⟨IsPACLearnable.hasFiniteNatarajanDim_of_univ,
+      isPACLearnable_univ_of_natarajan_of_hasMeasurableDoubleSample hCmeas⟩
+    tfae_have 4 ↔ 6 :=
+      isPACLearnable_realizable_iff_hasFiniteNatarajanDim_of_hasMeasurableDoubleSample hCmeas
+    tfae_have 5 ↔ 6 := ⟨fun h => h.isPACLearnable.hasFiniteNatarajanDim subset_rfl, fun h =>
+      ((hasUniformConvergence_univ_of_natarajan_of_hasMeasurableDoubleSample hCmeas
+        h).isERMLearnable).antitone_family (Set.subset_univ _)⟩
+    tfae_finish
+  · have hfin : HasFiniteNatarajanDim C :=
+      hasFiniteNatarajanDim_iff.2 ⟨0, fun W ⟨f₀, _, _, _⟩ =>
+        Nat.le_zero.2 (Finset.card_eq_zero.2 (Finset.eq_empty_of_forall_notMem fun x _ =>
+          hne ⟨f₀ x⟩))⟩
+    have huc := hasUniformConvergence_univ_of_natarajan_of_hasMeasurableDoubleSample hCmeas hfin
+    tfae_have 1 ↔ 6 := iff_of_true huc hfin
+    tfae_have 2 ↔ 6 := iff_of_true huc.isERMLearnable hfin
+    tfae_have 3 ↔ 6 := iff_of_true
+      (isPACLearnable_univ_of_natarajan_of_hasMeasurableDoubleSample hCmeas hfin) hfin
+    tfae_have 4 ↔ 6 := iff_of_true
+      (isPACLearnable_realizable_of_natarajan_of_hasMeasurableDoubleSample hCmeas hfin) hfin
+    tfae_have 5 ↔ 6 := iff_of_true (huc.isERMLearnable.antitone_family (Set.subset_univ _)) hfin
+    tfae_finish
+
+/-- **The multiclass fundamental theorem of PAC learning, agnostic case**
+[ShalevShwartzBenDavid2014, Theorem 29.3]: on an arbitrary measurable domain with measurable
+singletons and finitely many labels under `HasMeasurableDoubleSample (lossClass C)`, a multiclass
+concept class is agnostically PAC learnable iff it has finite Natarajan dimension. -/
+theorem isPACLearnable_univ_iff_hasFiniteNatarajanDim_of_hasMeasurableDoubleSample
+    {C : ConceptClass α β} (hCmeas : HasMeasurableDoubleSample (lossClass C)) :
+    IsPACLearnable C Set.univ ↔ HasFiniteNatarajanDim C :=
+  ⟨IsPACLearnable.hasFiniteNatarajanDim_of_univ,
+    isPACLearnable_univ_of_natarajan_of_hasMeasurableDoubleSample hCmeas⟩
+
+/-- **The multiclass fundamental theorem of PAC learning, agnostic case, for randomized learners**
+[ShalevShwartzBenDavid2014, Theorem 29.3] on an arbitrary measurable domain under
+`HasMeasurableDoubleSample (lossClass C)`. -/
+theorem isRPACLearnable_univ_iff_hasFiniteNatarajanDim_of_hasMeasurableDoubleSample
+    {C : ConceptClass α β} (hCmeas : HasMeasurableDoubleSample (lossClass C)) :
+    IsRPACLearnable C Set.univ ↔ HasFiniteNatarajanDim C :=
+  ⟨fun h => h.hasFiniteNatarajanDim (Set.subset_univ _), fun h =>
+    (isPACLearnable_univ_of_natarajan_of_hasMeasurableDoubleSample hCmeas h).toIsRPACLearnable⟩
+
+end Measurable
+
+/-- **Two-sided quantitative multiclass realizable sample complexity**
+[ShalevShwartzBenDavid2014, Theorem 29.3] on an arbitrary measurable domain with measurable
+singletons: under `HasMeasurableDoubleSample (lossClass C)` and `2 ≤ (natarajanDim C).untop hC`,
+the realizable sample complexity is sandwiched between `Ω((d + log (1 / δ)) / ε)` and
+`⌈natarajanSampleSize d k ε δ⌉ = O((d log (k / ε) + log (1 / δ)) / ε)`. -/
+theorem sampleComplexity_realizable_bounds_of_hasFiniteNatarajanDim [Fintype β]
+    [DecidableEq β] {C : ConceptClass α β} (hCmeas : HasMeasurableDoubleSample (lossClass C))
+    (hC : HasFiniteNatarajanDim C) (hd : 2 ≤ (natarajanDim C).untop hC)
+    {ε δ : Set.Ioo (0 : ℝ≥0) 1} (hε : (ε : ℝ) ≤ 1 / 8) (hδ : (δ : ℝ) < 1 / 14) :
+    ((((natarajanDim C).untop hC : ℝ) - 1) + 8 * Real.log (1 / (2 * (δ : ℝ)))) /
+          (64 * (ε : ℝ)) ≤
+        sampleComplexity IsPACLearnerFor C ε δ (realizableDistributions C) ∧
+      sampleComplexity IsPACLearnerFor C ε δ (realizableDistributions C) ≤
+        ⌈natarajanSampleSize ((natarajanDim C).untop hC) (Fintype.card β) ε.val δ.val⌉₊ := by
+  have hlearn := isPACLearnable_realizable_of_natarajan_of_hasMeasurableDoubleSample hCmeas hC ε δ
+  exact ⟨sampleComplexity_realizable_ge_of_natarajanDim (WithTop.coe_untop _ hC).symm hd hε hδ
+      subset_rfl hlearn,
+    sampleComplexity_realizable_le_of_natarajan_of_hasMeasurableDoubleSample hCmeas hC ε δ⟩
+
+/-- **Two-sided quantitative multiclass agnostic sample complexity**
+[ShalevShwartzBenDavid2014, Theorem 29.3] on an arbitrary measurable domain with measurable
+singletons: under `HasMeasurableDoubleSample (lossClass C)` and `1 ≤ (natarajanDim C).untop hC`,
+the agnostic sample complexity is sandwiched between `Ω((d + log (1 / δ)) / ε²)` and
+`⌈natarajanAgnosticSampleSize d k (ε / 2) δ⌉ = O((d (log k + 1) + log (1 / δ)) / ε²)`. -/
+theorem sampleComplexity_univ_bounds_of_hasFiniteNatarajanDim [Fintype β]
+    [DecidableEq β] {C : ConceptClass α β} (hCmeas : HasMeasurableDoubleSample (lossClass C))
+    (hC : HasFiniteNatarajanDim C) (hd : 1 ≤ (natarajanDim C).untop hC)
+    {ε δ : Set.Ioo (0 : ℝ≥0) 1} (hε : (ε : ℝ) ≤ 1 / 4) (hδ : (δ : ℝ) ≤ 1 / 8) :
+    (((natarajanDim C).untop hC : ℝ) + 64 * Real.log (1 / (4 * (δ : ℝ)))) /
+          (1024 * (ε : ℝ) ^ 2) ≤
+        sampleComplexity IsPACLearnerFor C ε δ Set.univ ∧
+      sampleComplexity IsPACLearnerFor C ε δ Set.univ ≤
+        ⌈natarajanAgnosticSampleSize ((natarajanDim C).untop hC) (Fintype.card β)
+          ((ε.val : ℝ) / 2) δ.val⌉₊ := by
+  have hlearn := isPACLearnable_univ_of_natarajan_of_hasMeasurableDoubleSample hCmeas hC ε δ
+  exact ⟨sampleComplexity_univ_ge_of_natarajanDim (WithTop.coe_untop _ hC).symm hd hε hδ hlearn,
+    sampleComplexity_univ_le_of_natarajan_of_hasMeasurableDoubleSample hCmeas hC ε δ⟩
+
+/-! ### Countable-domain corollaries -/
+
+variable [Countable α] [Finite β]
+
+/-- **The multiclass fundamental theorem of PAC learning, realizable case**
+[ShalevShwartzBenDavid2014, Theorem 29.3]: on a countable domain with measurable singletons and
+finitely many labels, a multiclass concept class is PAC learnable over the distributions it
+realizes iff it has finite Natarajan dimension. -/
+theorem isPACLearnable_realizableDistributions_iff_hasFiniteNatarajanDim [_hβ : Nonempty β]
+    {C : ConceptClass α β} :
+    IsPACLearnable C (realizableDistributions C) ↔ HasFiniteNatarajanDim C := by
+  classical
+  have := Finite.to_countable (α := β)
+  exact isPACLearnable_realizable_iff_hasFiniteNatarajanDim_of_hasMeasurableDoubleSample
+    (hasMeasurableDoubleSample_lossClass_of_countable_domain C)
+
+/-- **The multiclass fundamental theorem of PAC learning, realizable case, for randomized
+learners** [ShalevShwartzBenDavid2014, Theorem 29.3]. -/
+theorem isRPACLearnable_realizableDistributions_iff_hasFiniteNatarajanDim [_hβ : Nonempty β]
+    {C : ConceptClass α β} :
+    IsRPACLearnable C (realizableDistributions C) ↔ HasFiniteNatarajanDim C := by
+  classical
+  have := Finite.to_countable (α := β)
+  exact isRPACLearnable_realizable_iff_hasFiniteNatarajanDim_of_hasMeasurableDoubleSample
+    (hasMeasurableDoubleSample_lossClass_of_countable_domain C)
+
+/-- **The multiclass fundamental theorem of statistical learning** [ShalevShwartzBenDavid2014,
+Theorem 29.3]: on a countable domain with measurable singletons and finitely many labels, a
+multiclass concept class has the uniform convergence property iff every ERM learns it agnostically,
+iff it is agnostically PAC learnable, iff it is PAC learnable in the realizable setting, iff every
+ERM learns it in the realizable setting, iff it has finite Natarajan dimension. -/
+theorem tfae_hasFiniteNatarajanDim [_hβ : Nonempty β] [DecidableEq β] {C : ConceptClass α β} :
+    List.TFAE
+      [HasUniformConvergence C Set.univ,
+       IsERMLearnable C Set.univ,
+       IsPACLearnable C Set.univ,
+       IsPACLearnable C (realizableDistributions C),
+       IsERMLearnable C (realizableDistributions C),
+       HasFiniteNatarajanDim C] := by
+  have := Finite.to_countable (α := β)
+  exact tfae_hasFiniteNatarajanDim_of_hasMeasurableDoubleSample
+    (hasMeasurableDoubleSample_lossClass_of_countable_domain C)
 
 /-- **The multiclass fundamental theorem of PAC learning, agnostic case**
 [ShalevShwartzBenDavid2014, Theorem 29.3]: on a countable domain with measurable singletons and
 finitely many labels, a multiclass concept class is agnostically PAC learnable iff it has finite
 Natarajan dimension. -/
-theorem isPACLearnable_univ_iff_hasFiniteNatarajanDim {C : ConceptClass α β} :
-    IsPACLearnable C Set.univ ↔ HasFiniteNatarajanDim C :=
-  ⟨IsPACLearnable.hasFiniteNatarajanDim_of_univ, isPACLearnable_univ_of_hasFiniteNatarajanDim⟩
+theorem isPACLearnable_univ_iff_hasFiniteNatarajanDim [_hβ : Nonempty β] {C : ConceptClass α β} :
+    IsPACLearnable C Set.univ ↔ HasFiniteNatarajanDim C := by
+  classical
+  have := Finite.to_countable (α := β)
+  exact isPACLearnable_univ_iff_hasFiniteNatarajanDim_of_hasMeasurableDoubleSample
+    (hasMeasurableDoubleSample_lossClass_of_countable_domain C)
 
 /-- **The multiclass fundamental theorem of PAC learning, agnostic case, for randomized learners**
 [ShalevShwartzBenDavid2014, Theorem 29.3]. -/
-theorem isRPACLearnable_univ_iff_hasFiniteNatarajanDim {C : ConceptClass α β} :
-    IsRPACLearnable C Set.univ ↔ HasFiniteNatarajanDim C :=
-  ⟨fun h => h.hasFiniteNatarajanDim (Set.subset_univ _),
-    fun h => (isPACLearnable_univ_of_hasFiniteNatarajanDim h).toIsRPACLearnable⟩
+theorem isRPACLearnable_univ_iff_hasFiniteNatarajanDim [_hβ : Nonempty β] {C : ConceptClass α β} :
+    IsRPACLearnable C Set.univ ↔ HasFiniteNatarajanDim C := by
+  classical
+  have := Finite.to_countable (α := β)
+  exact isRPACLearnable_univ_iff_hasFiniteNatarajanDim_of_hasMeasurableDoubleSample
+    (hasMeasurableDoubleSample_lossClass_of_countable_domain C)
 
 end FundamentalTheorem
 
