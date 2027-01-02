@@ -104,6 +104,7 @@ bias multiplies exactly (`xorBias_xorProd`). -/
 theorem value_chsh_xorProd : (chsh.xorProd chsh).value = 3 / 4 := by
   refine le_antisymm (ciSup_le fun ha => ciSup_le fun hb => winProb_chsh_xorProd_le ha hb) ?_
   have hw : (chsh.xorProd chsh).winProb (fun p => p.1 && p.2) (fun p => p.1 && p.2) = 3 / 4 := by
+    classical
     rw [TwoProverGame.winProb, Cslib.Probability.PMF.toOuterMeasure_apply_toReal]
     simp only [Set.mem_ofPred_eq, Fintype.sum_prod_type, chsh_xorProd_questions_toReal,
       chsh_xorProd_accepts_iff]

@@ -708,6 +708,7 @@ theorem mem_support_ghzGame_iff (q : Fin 3 → Bool) :
 
 /-- The all-`false` strategy wins `ghzGame` with probability `3 / 4`. -/
 theorem winProb_ghzGame_const : ghzGame.winProb (fun _ _ => false) = 3 / 4 := by
+  classical
   rw [winProb_eq, ghzGame_questions, PMF.toOuterMeasure_map_apply,
     Cslib.Probability.PMF.toOuterMeasure_apply_toReal, Fin.sum_univ_four]
   simp only [Set.mem_preimage, Set.mem_ofPred_eq, ghzGame_accepts, ghzQuestion,

@@ -962,7 +962,9 @@ private theorem pmfOfWeights_cylinder_toReal [DecidableEq R] (w : (D → R) → 
   rw [Probability.PMF.toOuterMeasure_apply_toReal, BitFixingOracle.agreeSet, Finset.sum_filter,
     Finset.sum_div]
   refine Finset.sum_congr rfl fun H _ => ?_
-  by_cases hH : ∀ x ∈ I, H x = vals x <;> simp [hH, pmfOfWeights_toReal]
+  by_cases hH : ∀ x ∈ I, H x = vals x
+  · simp only [Set.mem_ofPred_eq, if_pos hH, pmfOfWeights_toReal]
+  · simp only [Set.mem_ofPred_eq, if_neg hH, zero_div]
 
 omit [Fintype D] [DecidableEq D] in
 private theorem isDenseOn_filter_of_max_violating {I : Finset D} {vals : D → R}

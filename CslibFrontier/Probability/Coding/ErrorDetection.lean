@@ -64,15 +64,7 @@ theorem qarySymmetric_toOuterMeasure_undetected_eq_weightCount
       exact C.add_mem hc he
   rw [hevent, PMF.toOuterMeasure_apply_toReal]
   simp only [Set.mem_ofPred_eq]
-  have hsum :
-      (∑ e : Fin n → F, @ite ℝ (e ∈ C ∧ e ≠ 0) (Classical.propDecidable _)
-        ((PMF.pi fun _ : Fin n => qaryNoise hp) e).toReal 0) =
-        ∑ e ∈ univ.filter (fun e : Fin n → F => e ∈ C ∧ e ≠ 0),
-          ((PMF.pi fun _ : Fin n => qaryNoise hp) e).toReal := by
-    rw [Finset.sum_filter]
-    refine sum_congr rfl fun e _ => ?_
-    by_cases h : e ∈ C ∧ e ≠ 0 <;> simp [h]
-  rw [hsum]
+  rw [← Finset.sum_filter]
   let a : ℝ := p / (Fintype.card F - 1)
   let mass (e : Fin n → F) := (1 - p) ^ (n - hammingNorm e) * a ^ hammingNorm e
   have hmass (e : Fin n → F) :
