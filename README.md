@@ -23,8 +23,10 @@ or [browse the guide](https://www.cslib.io/cslib-frontier/guide/). From the
 ## Use the library
 
 Choose a [published tag](https://github.com/cslib-community/cslib-frontier/releases) matching
-your Lean toolchain. If you need a newer commit without a tag, [pin a full commit SHA](manual/workflows/getting-started.md#use-cslib-frontier-from-your-own-project)
-and copy that revision’s `lean-toolchain`. For Lean 4.37.0, add this dependency to
+your Lean toolchain (`v4.37.0` for Lean 4.37.0, `v4.38.0-rc2` for Lean 4.38.0-rc2), the
+`release-v4.36.0` branch for Lean 4.36.0, or a
+[full commit SHA from `main`](manual/workflows/getting-started.md#use-cslib-frontier-from-your-own-project),
+and copy that revision's `lean-toolchain`. For Lean 4.37.0, add this dependency to
 `lakefile.toml`:
 
 ```toml
@@ -35,6 +37,10 @@ rev = "v4.37.0"
 ```
 
 Run `lake update cslib-frontier` and commit your `lake-manifest.json` to reproduce the build.
+See [Use cslib-frontier from your own project](manual/workflows/getting-started.md#use-cslib-frontier-from-your-own-project)
+for pinning options, cache fallback behavior, and lightweight domain slice targets
+(`CslibFrontierSQL`, `CslibFrontierSAT`, `CslibFrontierStreaming`, `CslibFrontierCryptoMLDSA`,
+`CslibFrontierCryptoMLKEM`, `CslibFrontierBooleanAnalysis`).
 Names and imports can change between releases. Start with a single module, such as the one
 that counts matching keys in the SQL walkthrough.
 

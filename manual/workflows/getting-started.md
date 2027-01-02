@@ -200,22 +200,41 @@ run in CI and when to use the full local suite.
 
 ## Use cslib-frontier from your own project
 
-Choose a full commit SHA from the [commit history](https://github.com/cslib-community/cslib-frontier/commits/main/).
-Copy that revision's `lean-toolchain` into your project. In your `lakefile.toml`, add the
-following entry with the SHA you chose.
+Choose a revision matching your Lean toolchain and copy that revision's `lean-toolchain` into your
+project:
+
+| Lean toolchain | Recommended pin | Notes |
+|---|---|---|
+| `v4.38.0-rc2` | Tag `v4.38.0-rc2` or a full commit SHA from [`main`](https://github.com/cslib-community/cslib-frontier/commits/main/) | Current `main` prerelease line; pin a full SHA for newer results |
+| `v4.37.0` | Tag `v4.37.0` | Latest stable Lean release tag |
+| `v4.36.0` | Branch `release-v4.36.0` (or tag `v4.36.0-rc2` for `v4.36.0-rc2`) | Maintenance branch for Lean 4.36.0 |
+
+In your `lakefile.toml`, add the following entry with the tag, branch, or full commit SHA you chose:
 
 ```toml
 [[require]]
 name = "cslib-frontier"
 git = "https://github.com/cslib-community/cslib-frontier"
-rev = "<the-full-commit-SHA-you-selected>"
+rev = "<tag-or-full-commit-SHA>"
 ```
 
 CSLib and Mathlib are transitive dependencies. If your project also requires either directly,
-align its revision with cslib-frontier's `lake-manifest.json` at the commit you chose.
-From your project directory, run `lake update cslib-frontier`, then `lake build`. Include any
-direct dependencies whose pins you changed in the update command. For example, use
-`lake update cslib-frontier cslib mathlib` when changing both.
+align its revision with cslib-frontier's `lake-manifest.json` at the revision you chose.
+From your project directory, run `lake update cslib-frontier`, then fetch Mathlib's prebuilt cache
+with `lake exe cache get` before running `lake build`. Include any direct dependencies whose pins
+you changed in the update command, for example `lake update cslib-frontier cslib mathlib`.
+
+**Cache fallback and selective builds.** Downstream `lake build` commands do not invoke
+cslib-frontier's `scripts/cache/get.sh` helper automatically. Inside a cslib-frontier checkout,
+`scripts/cache/get.sh` tries the GCS bucket first and then the MIT fallback origin
+(`https://complexitycache.csail.mit.edu`), compiling locally on any miss. In a downstream project,
+or for older release revisions past remote cache retention, Lake compiles only the cslib-frontier
+modules you import and their transitive dependencies from source, and shares those outputs across
+local checkouts through Lake's artifact cache (`enableArtifactCache = true`). Import a single topic
+module or build one of the lightweight domain slice libraries in [`lakefile.toml`](../../lakefile.toml)
+(`CslibFrontierSQL`, `CslibFrontierSAT`, `CslibFrontierStreaming`, `CslibFrontierCryptoMLDSA`,
+`CslibFrontierCryptoMLKEM`, `CslibFrontierBooleanAnalysis`) instead of the full `CslibFrontier`
+aggregate when you only need one area.
 
 Commit the resulting `lake-manifest.json`, Lake configuration and `lean-toolchain` together.
 The [library map](../README.md#library-map) links to complete Lean examples whose imports you can reuse.
