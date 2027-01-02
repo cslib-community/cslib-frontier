@@ -45,8 +45,6 @@ certificate. Standalone computational BD-CDH security of salted group key agreem
 
 namespace Cslib.Crypto.AIROM.SaltedGroupKA
 
-open Cslib.Probability Cslib.ProbOracleComp
-
 /-! ### Concrete `(S, T)`-`AI-ROM` and Pure-ROM (`S = 0`) Bounds -/
 
 section ConcreteAIROM

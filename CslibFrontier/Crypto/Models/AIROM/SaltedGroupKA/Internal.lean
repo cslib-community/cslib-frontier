@@ -42,7 +42,7 @@ the public umbrella `CslibFrontier.Crypto.Models.AIROM.SaltedGroupKA`.
 namespace Cslib.Crypto.AIROM.SaltedGroupKA
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped ENNReal Probability
 
 section LoopEval
 
@@ -157,7 +157,7 @@ private theorem isCostBounded_query_ne_sid
 
 /-- Evaluating `simulateState (traceHandler query (bdTraceEmit a trStar))` against deterministic
 oracle `H` matches `ProbOracleComp.runWith (traceHandler (fun d => PMF.pure (H d)) ...)`. -/
-public theorem eval_run_bdTrace {α : Type} (a : Salt) (trStar : GroupKATranscript Sid m G)
+private theorem eval_run_bdTrace {α : Type} (a : Salt) (trStar : GroupKATranscript Sid m G)
     (H : SaltedGroupKADomain Salt Sid m G → BitString kLen)
     (p : ProbOracleComp (fun _ : SaltedGroupKADomain Salt Sid m G => BitString kLen) α)
     (init : List G) :
@@ -435,15 +435,6 @@ public theorem evalAgainstOracle_sample {α : Type} [Fintype α] [Nonempty α] {
   simp only [evalAgainstOracle, run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
   exact PMF.bind_comm ..
 
-/-- Pull a uniform salt sample outside `evalAgainstOracle O.toPMF`. -/
-public theorem evalAgainstOracle_sample_salt {P : ℕ}
-    (O : BitFixingOracle (SaltedGroupKADomain Salt Sid m G) (BitString kLen) P)
-    (body : Salt →
-      ProbOracleComp (fun _ : SaltedGroupKADomain Salt Sid m G => BitString kLen) Bool) :
-    evalAgainstOracle O.toPMF (ProbOracleComp.sample ($ᵗ Salt) >>= body) =
-      (PMF.uniformOfFintype Salt).bind fun a => evalAgainstOracle O.toPMF (body a) :=
-  evalAgainstOracle_sample O body
-
 /-- Salt-averaging `BF-ROM` bound: split on whether `a` appears in
 `O.fixed.image SaltedGroupKADomain.salt`, charging fixed salts at most `P / |Salt|` and averaging
 the unfixed bound `bound a` over `Salt`. -/
@@ -462,7 +453,7 @@ public theorem bfrom_avg_salt_le {P : ℕ}
         (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, bound a := by
   let badSalts : Finset Salt := O.fixed.image SaltedGroupKADomain.salt
   have hbadCard : badSalts.card ≤ P := Finset.card_image_le.trans O.card_le
-  rw [evalAgainstOracle_sample_salt, evalAgainstOracle_sample_salt]
+  rw [evalAgainstOracle_sample, evalAgainstOracle_sample]
   refine (NNReal.coe_le_coe.mpr (Game.advantage_bind_uniformOfFintype_le_avg _ _)).trans ?_
   rw [NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_sum]
   have hsum : ∑ a : Salt, (Game.advantage (evalAgainstOracle O.toPMF (body₀ a))

@@ -54,7 +54,7 @@ This module establishes:
 namespace Cslib.Crypto.AIROM.SaltedGroupKA
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped ENNReal Probability
 
 /-! ### Unsalted `|G|^m`-Bit Table Distinguishers (No Generator Injectivity Needed) -/
 

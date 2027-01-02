@@ -59,7 +59,7 @@ and exact multi-party correctness:
 
 namespace Cslib.Crypto.AIROM.SaltedGroupKA
 
-open Cslib.Probability Cslib.ProbOracleComp
+open Cslib.ProbOracleComp
 
 /-! ### Domain Structures and Adversary Interfaces -/
 

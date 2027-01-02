@@ -53,7 +53,7 @@ BD-CDH security of salted group key agreement remains open.
 namespace Cslib.Crypto.AIROM.SaltedGroupKA
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped Probability
 
 section Helpers
 
@@ -89,86 +89,22 @@ private theorem adv_bind_le_prob_bind {α : Type} (μ : PMF α) (f g h : α → 
   exact hpt a
 
 omit [Nonempty Salt] in
-private theorem unfixed_realRand_point_le (F : Type) [CommRing F] [Fintype F] [Module F G]
-    {P q : ℕ} (g : G) (testSid : Sid)
+private theorem unfixed_point_le (F : Type) [CommRing F] [Fintype F] [Module F G]
+    {Key : Type} [Fintype Key] [Nonempty Key] {P q : ℕ} (g : G) (testSid : Sid)
     (O : BitFixingOracle (SaltedGroupKADomain Salt Sid m G) (BitString kLen) P)
-    (B : SaltedGroupKAOnline Salt Sid m kLen G (BitString kLen) State)
+    (B : SaltedGroupKAOnline Salt Sid m kLen G Key State)
     (a : Salt) (rStar : ZMod m → F)
     (hfree : (⟨a, ⟨testSid, bdTranscript g rStar⟩, bdSharedSecret g rStar⟩ :
-      SaltedGroupKADomain Salt Sid m G) ∉ O.fixed) :
+      SaltedGroupKADomain Salt Sid m G) ∉ O.fixed)
+    (getKey : ProbOracleComp (fun _ : SaltedGroupKADomain Salt Sid m G => BitString kLen) Key)
+    (keyDist : BitString kLen → PMF Key)
+    (hgetKey : ∀ H u,
+      ProbComp.eval (getKey.run fun d => pure (Function.update H
+        ⟨a, ⟨testSid, bdTranscript g rStar⟩, bdSharedSecret g rStar⟩ u d)) = keyDist u)
+    (hunif : (PMF.uniformOfFintype (BitString kLen)).bind keyDist =
+      PMF.uniformOfFintype Key) :
     let trStar : GroupKATranscript Sid m G := ⟨testSid, bdTranscript g rStar⟩
     let sStar := bdSharedSecret g rStar
-    let trace := OracleComp.traceHandler
-      (ProbOracleComp.query
-        (spec := fun _ : SaltedGroupKADomain Salt Sid m G => BitString kLen))
-      (bdTraceEmit a trStar)
-    (Game.advantage
-      (evalAgainstOracle O.toPMF (saltedGroupKAPreLoop F g a testSid trStar
-        (ProbOracleComp.query ⟨a, trStar, sStar⟩) B q none none))
-      (evalAgainstOracle O.toPMF (saltedGroupKAPreLoop F g a testSid trStar
-        (ProbOracleComp.sample ($ᵗ BitString kLen)) B q none none)) : ℝ) ≤
-    Pr[evalAgainstOracle O.toPMF (do
-      let u ← ProbOracleComp.sample ($ᵗ BitString kLen)
-      let (_, cands) ← (ProbOracleComp.simulateState trace
-        (saltedGroupKAPreLoop F g a testSid trStar (pure u) B q none none)).run []
-      return decide (sStar ∈ cands))] := by
-  intro trStar sStar trace
-  let qStar : SaltedGroupKADomain Salt Sid m G := ⟨a, trStar, sStar⟩
-  let U := PMF.uniformOfFintype (BitString kLen)
-  have hreal : evalAgainstOracle O.toPMF (saltedGroupKAPreLoop F g a testSid trStar
-      (ProbOracleComp.query qStar) B q none none) =
-      O.toPMF.bind fun H => U.bind fun u =>
-        ProbComp.eval ((saltedGroupKAPreLoop F g a testSid trStar (pure u) B q none none).run
-          fun d => pure (Function.update H qStar u d)) := by
-    conv_lhs => rw [evalAgainstOracle, ← O.toPMF_bind_update_uniform hfree]
-    simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
-    refine congrArg (O.toPMF.bind ·) (funext fun H => congrArg (U.bind ·) (funext fun u => ?_))
-    rw [eval_preLoop_eq_bind_pure]
-    simp [qStar, trStar, sStar, run_query, ProbComp.eval_pure, PMF.pure_bind]
-  have hrand : evalAgainstOracle O.toPMF (saltedGroupKAPreLoop F g a testSid trStar
-      (ProbOracleComp.sample ($ᵗ BitString kLen)) B q none none) =
-      O.toPMF.bind fun H => U.bind fun u =>
-        ProbComp.eval ((saltedGroupKAPreLoop F g a testSid trStar (pure u) B q none none).run
-          fun d => pure (H d)) := by
-    refine congrArg (O.toPMF.bind ·) (funext fun H => ?_)
-    rw [eval_preLoop_eq_bind_pure]
-    simp [U, run_sample, ProbComp.eval_uniform]
-  have hhit : evalAgainstOracle O.toPMF (do
-      let u ← ProbOracleComp.sample ($ᵗ BitString kLen)
-      let (_, cands) ← (ProbOracleComp.simulateState trace
-        (saltedGroupKAPreLoop F g a testSid trStar (pure u) B q none none)).run []
-      return decide (sStar ∈ cands)) =
-      O.toPMF.bind fun H => U.bind fun u =>
-        ProbComp.eval ((fun z : Bool × List G => decide (sStar ∈ z.2)) <$>
-          ((ProbOracleComp.simulateState trace
-            (saltedGroupKAPreLoop F g a testSid trStar (pure u) B q none none)).run []).run
-              fun d => pure (H d)) := by
-    refine congrArg (O.toPMF.bind ·) (funext fun H => ?_)
-    simp only [U, run_bind, run_sample, run_pure, ProbComp.eval_bind, ProbComp.eval_uniform,
-      ProbComp.eval_pure]
-    refine congrArg (U.bind ·) (funext fun u => ?_)
-    rw [ProbComp.eval_map, PMF.map]
-    rfl
-  rw [hreal, hrand, hhit]
-  refine adv_bind_le_prob_bind O.toPMF _ _ _ fun H =>
-    adv_bind_le_prob_bind U _ _ _ fun u => ?_
-  exact adv_preLoop_update_le_hit (q := q) F g a testSid trStar sStar u u H B
-
-omit [Nonempty Salt] in
-private theorem unfixed_lr_side_point_le (F : Type) [CommRing F] [Fintype F] [Module F G]
-    {P q : ℕ} (g : G) (testSid : Sid) (side : Bool)
-    (O : BitFixingOracle (SaltedGroupKADomain Salt Sid m G) (BitString kLen) P)
-    (B : SaltedGroupKAOnline Salt Sid m kLen G (SessionKeyPair kLen) State)
-    (a : Salt) (rStar : ZMod m → F)
-    (hfree : (⟨a, ⟨testSid, bdTranscript g rStar⟩, bdSharedSecret g rStar⟩ :
-      SaltedGroupKADomain Salt Sid m G) ∉ O.fixed) :
-    let trStar : GroupKATranscript Sid m G := ⟨testSid, bdTranscript g rStar⟩
-    let sStar := bdSharedSecret g rStar
-    let getKey : ProbOracleComp (fun _ : SaltedGroupKADomain Salt Sid m G => BitString kLen)
-        (SessionKeyPair kLen) := do
-      let kReal ← ProbOracleComp.query ⟨a, trStar, sStar⟩
-      let kRand ← ProbOracleComp.sample ($ᵗ BitString kLen)
-      return if side then ⟨kRand, kReal⟩ else ⟨kReal, kRand⟩
     let trace := OracleComp.traceHandler
       (ProbOracleComp.query
         (spec := fun _ : SaltedGroupKADomain Salt Sid m G => BitString kLen))
@@ -176,63 +112,54 @@ private theorem unfixed_lr_side_point_le (F : Type) [CommRing F] [Fintype F] [Mo
     (Game.advantage
       (evalAgainstOracle O.toPMF (saltedGroupKAPreLoop F g a testSid trStar getKey B q none none))
       (evalAgainstOracle O.toPMF (saltedGroupKAPreLoop F g a testSid trStar
-        (ProbOracleComp.sample ($ᵗ SessionKeyPair kLen)) B q none none)) : ℝ) ≤
+        (ProbOracleComp.sample ($ᵗ Key)) B q none none)) : ℝ) ≤
     Pr[evalAgainstOracle O.toPMF (do
-      let p ← ProbOracleComp.sample ($ᵗ SessionKeyPair kLen)
+      let kStar ← ProbOracleComp.sample ($ᵗ Key)
       let (_, cands) ← (ProbOracleComp.simulateState trace
-        (saltedGroupKAPreLoop F g a testSid trStar (pure p) B q none none)).run []
+        (saltedGroupKAPreLoop F g a testSid trStar (pure kStar) B q none none)).run []
       return decide (sStar ∈ cands))] := by
-  intro trStar sStar getKey trace
+  intro trStar sStar trace
   let qStar : SaltedGroupKADomain Salt Sid m G := ⟨a, trStar, sStar⟩
   let U := PMF.uniformOfFintype (BitString kLen)
   have hreal : evalAgainstOracle O.toPMF
       (saltedGroupKAPreLoop F g a testSid trStar getKey B q none none) =
-      O.toPMF.bind fun H => U.bind fun u => U.bind fun v =>
-        ProbComp.eval ((saltedGroupKAPreLoop F g a testSid trStar
-          (pure (if side then ⟨v, u⟩ else ⟨u, v⟩)) B q none none).run
+      O.toPMF.bind fun H => U.bind fun u => (keyDist u).bind fun kStar =>
+        ProbComp.eval ((saltedGroupKAPreLoop F g a testSid trStar (pure kStar) B q none none).run
           fun d => pure (Function.update H qStar u d)) := by
     conv_lhs => rw [evalAgainstOracle, ← O.toPMF_bind_update_uniform hfree]
     simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
     refine congrArg (O.toPMF.bind ·) (funext fun H => congrArg (U.bind ·) (funext fun u => ?_))
-    rw [eval_preLoop_eq_bind_pure]
-    simp only [getKey, qStar, trStar, sStar, U, run_bind, run_query, run_sample, run_pure,
-      pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_bind,
-      PMF.pure_bind, Function.update_self]
-  have hboth : evalAgainstOracle O.toPMF (saltedGroupKAPreLoop F g a testSid trStar
-      (ProbOracleComp.sample ($ᵗ SessionKeyPair kLen)) B q none none) =
-      O.toPMF.bind fun H => U.bind fun u => U.bind fun v =>
-        ProbComp.eval ((saltedGroupKAPreLoop F g a testSid trStar
-          (pure (if side then ⟨v, u⟩ else ⟨u, v⟩)) B q none none).run fun d => pure (H d)) := by
+    rw [eval_preLoop_eq_bind_pure, hgetKey H u]
+  have hrand : evalAgainstOracle O.toPMF (saltedGroupKAPreLoop F g a testSid trStar
+      (ProbOracleComp.sample ($ᵗ Key)) B q none none) =
+      O.toPMF.bind fun H => U.bind fun u => (keyDist u).bind fun kStar =>
+        ProbComp.eval ((saltedGroupKAPreLoop F g a testSid trStar (pure kStar) B q none none).run
+          fun d => pure (H d)) := by
     refine congrArg (O.toPMF.bind ·) (funext fun H => ?_)
     rw [eval_preLoop_eq_bind_pure]
-    simp only [run_sample, ProbComp.eval_uniform]
-    rw [← unif_bind_pairSide side]
+    simp only [U, run_sample, ProbComp.eval_uniform, ← hunif, PMF.bind_bind]
   have hhit : evalAgainstOracle O.toPMF (do
-      let p ← ProbOracleComp.sample ($ᵗ SessionKeyPair kLen)
+      let kStar ← ProbOracleComp.sample ($ᵗ Key)
       let (_, cands) ← (ProbOracleComp.simulateState trace
-        (saltedGroupKAPreLoop F g a testSid trStar (pure p) B q none none)).run []
+        (saltedGroupKAPreLoop F g a testSid trStar (pure kStar) B q none none)).run []
       return decide (sStar ∈ cands)) =
-      O.toPMF.bind fun H => U.bind fun u => U.bind fun v =>
+      O.toPMF.bind fun H => U.bind fun u => (keyDist u).bind fun kStar =>
         ProbComp.eval ((fun z : Bool × List G => decide (sStar ∈ z.2)) <$>
           ((ProbOracleComp.simulateState trace
-            (saltedGroupKAPreLoop F g a testSid trStar
-              (pure (if side then ⟨v, u⟩ else ⟨u, v⟩)) B q none none)).run []).run
+            (saltedGroupKAPreLoop F g a testSid trStar (pure kStar) B q none none)).run []).run
               fun d => pure (H d)) := by
     refine congrArg (O.toPMF.bind ·) (funext fun H => ?_)
     simp only [run_bind, run_sample, run_pure, ProbComp.eval_bind, ProbComp.eval_uniform,
-      ProbComp.eval_pure]
-    rw [← unif_bind_pairSide side]
-    refine congrArg (U.bind ·) (funext fun u => congrArg (U.bind ·) (funext fun v => ?_))
+      ProbComp.eval_pure, ← hunif, PMF.bind_bind]
+    refine congrArg (U.bind ·) (funext fun u => congrArg ((keyDist u).bind ·) (funext fun kStar =>
+      ?_))
     rw [ProbComp.eval_map, PMF.map]
     rfl
-  rw [hreal, hboth, hhit]
+  rw [hreal, hrand, hhit]
   refine adv_bind_le_prob_bind O.toPMF _ _ _ fun H =>
     adv_bind_le_prob_bind U _ _ _ fun u =>
-      adv_bind_le_prob_bind U _ _ _ fun v => ?_
-  dsimp only [qStar, trace]
-  have h := adv_preLoop_update_le_hit (q := q) F g a testSid trStar sStar u
-    (if side then ⟨v, u⟩ else ⟨u, v⟩) H B
-  exact h
+      adv_bind_le_prob_bind (keyDist u) _ _ _ fun kStar => ?_
+  exact adv_preLoop_update_le_hit (q := q) F g a testSid trStar sStar u kStar H B
 
 omit [Nonempty Salt] in
 private theorem hit_body_le_mul_extract (F : Type) [CommRing F] [Fintype F] [Module F G]
@@ -331,7 +258,9 @@ private theorem bfrom_realRand_unfixed_salt_le (F : Type) [CommRing F] [Fintype 
   refine (NNReal.coe_le_coe.mpr (Game.advantage_bind_uniformOfFintype_le_avg _ _)).trans ?_
   rw [NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_sum]
   refine div_le_div_of_nonneg_right (Finset.sum_le_sum fun r _ => ?_) (by positivity)
-  exact unfixed_realRand_point_le F g testSid O B a r fun hmem => ha _ hmem rfl
+  exact unfixed_point_le F g testSid O B a r (fun hmem => ha _ hmem rfl) _ PMF.pure
+    (fun H u => by simp [run_query, ProbComp.eval_pure])
+    (by simp)
 
 omit [Nonempty Salt] in
 private theorem bfrom_lr_unfixed_salt_le (F : Type) [CommRing F] [Fintype F] [Module F G]
@@ -378,30 +307,48 @@ private theorem bfrom_lr_unfixed_salt_le (F : Type) [CommRing F] [Fintype F] [Mo
   refine div_le_div_of_nonneg_right (Finset.sum_le_sum fun r _ => ?_) (by positivity)
   have hfree : (⟨a, ⟨testSid, bdTranscript g r⟩, bdSharedSecret g r⟩ :
       SaltedGroupKADomain Salt Sid m G) ∉ O.fixed := fun hmem => ha _ hmem rfl
-  have hL := unfixed_lr_side_point_le (q := q) F g testSid false O B a r hfree
-  have hR := unfixed_lr_side_point_le (q := q) F g testSid true O B a r hfree
-  have hhit := hit_body_le_mul_extract (q := q) F (Key := SessionKeyPair kLen) g testSid O hB a r
-  dsimp only at hL hR hhit
+  let trStar : GroupKATranscript Sid m G := ⟨testSid, bdTranscript g r⟩
+  let getKey (side : Bool) :
+      ProbOracleComp (fun _ : SaltedGroupKADomain Salt Sid m G => BitString kLen)
+        (SessionKeyPair kLen) := do
+    let kReal ← ProbOracleComp.query ⟨a, trStar, bdSharedSecret g r⟩
+    let kRand ← ProbOracleComp.sample ($ᵗ BitString kLen)
+    return if side then ⟨kRand, kReal⟩ else ⟨kReal, kRand⟩
   let gSide (side : Bool) : Game :=
-    evalAgainstOracle O.toPMF (saltedGroupKAPreLoop F g a testSid ⟨testSid, bdTranscript g r⟩
-      (do
-        let kReal ← ProbOracleComp.query ⟨a, ⟨testSid, bdTranscript g r⟩, bdSharedSecret g r⟩
-        let kRand ← ProbOracleComp.sample ($ᵗ BitString kLen)
-        return if side then ⟨kRand, kReal⟩ else ⟨kReal, kRand⟩) B q none none)
+    evalAgainstOracle O.toPMF
+      (saltedGroupKAPreLoop F g a testSid trStar (getKey side) B q none none)
   let gUnif : Game :=
-    evalAgainstOracle O.toPMF (saltedGroupKAPreLoop F g a testSid ⟨testSid, bdTranscript g r⟩
+    evalAgainstOracle O.toPMF (saltedGroupKAPreLoop F g a testSid trStar
       (ProbOracleComp.sample ($ᵗ SessionKeyPair kLen)) B q none none)
+  have hside (side : Bool) : (Game.advantage (gSide side) gUnif : ℝ) ≤
+      Pr[evalAgainstOracle O.toPMF (do
+        let p ← ProbOracleComp.sample ($ᵗ SessionKeyPair kLen)
+        let (_, cands) ← (ProbOracleComp.simulateState
+          (OracleComp.traceHandler
+            (ProbOracleComp.query
+              (spec := fun _ : SaltedGroupKADomain Salt Sid m G => BitString kLen))
+            (bdTraceEmit a trStar))
+          (saltedGroupKAPreLoop F g a testSid trStar (pure p) B q none none)).run []
+        return decide (bdSharedSecret g r ∈ cands))] :=
+    unfixed_point_le (q := q) F g testSid O B a r hfree (getKey side)
+      (fun u => (PMF.uniformOfFintype (BitString kLen)).bind fun v =>
+        PMF.pure (if side then ⟨v, u⟩ else ⟨u, v⟩))
+      (fun H u => by
+        simp only [getKey, trStar, run_bind, run_query, run_sample, ProbComp.eval_bind,
+          ProbComp.eval_uniform, pure_bind, Function.update_self]
+        rfl)
+      ((unif_bind_pairSide side PMF.pure).trans (PMF.bind_pure _))
+  have hhit := hit_body_le_mul_extract (q := q) F (Key := SessionKeyPair kLen) g testSid O hB a r
+  dsimp only at hhit
   have ht : (Game.advantage (gSide false) (gSide true) : ℝ) ≤
       (Game.advantage (gSide false) gUnif : ℝ) + (Game.advantage (gSide true) gUnif : ℝ) := by
     have htri := Game.advantage_triangle (gSide false) gUnif (gSide true)
     rw [Game.advantage_comm gUnif (gSide true)] at htri
     exact_mod_cast htri
   change (Game.advantage (gSide false) (gSide true) : ℝ) ≤ _
-  have hL' : (Game.advantage (gSide false) gUnif : ℝ) ≤ _ := hL
-  have hR' : (Game.advantage (gSide true) gUnif : ℝ) ≤ _ := hR
   calc (Game.advantage (gSide false) (gSide true) : ℝ)
       ≤ (Game.advantage (gSide false) gUnif : ℝ) + (Game.advantage (gSide true) gUnif : ℝ) := ht
-    _ ≤ _ + _ := add_le_add hL' hR'
+    _ ≤ _ + _ := add_le_add (hside false) (hside true)
     _ = 2 * _ := (two_mul _).symm
     _ ≤ 2 * ((((q + 2) * T : ℕ) : ℝ) * _) := mul_le_mul_of_nonneg_left hhit (by positivity)
     _ = _ := (mul_assoc _ _ _).symm
@@ -420,7 +367,7 @@ private theorem bfrom_saltedGroupKARealRand_le_hit (F : Type) [CommRing F] [Fint
   unfold saltedGroupKARealExperiment saltedGroupKARandExperiment saltedGroupKAHitExperiment
   refine (bfrom_avg_salt_le O _ _ _ (fun _ => ENNReal.toReal_nonneg)
     (bfrom_realRand_unfixed_salt_le F g testSid O B)).trans_eq ?_
-  rw [evalAgainstOracle_sample_salt, Probability.PMF.uniformOfFintype_bind_apply_toReal,
+  rw [evalAgainstOracle_sample, Probability.PMF.uniformOfFintype_bind_apply_toReal,
     div_eq_inv_mul (∑ a : Salt, _)]
 
 private theorem bfrom_saltedGroupKARealRand_le_cdh (F : Type) [CommRing F] [Fintype F]
@@ -439,7 +386,7 @@ private theorem bfrom_saltedGroupKARealRand_le_cdh (F : Type) [CommRing F] [Fint
   gcongr
   rw [Game.coe_succProbability, Game.coe_succProbability, bfromGame_eq, bfromGame_eq]
   unfold saltedGroupKAHitExperiment saltedGroupKAExtractCDHExperiment saltedBDCDHExperiment
-  rw [evalAgainstOracle_sample_salt, evalAgainstOracle_sample_salt,
+  rw [evalAgainstOracle_sample, evalAgainstOracle_sample,
     Probability.PMF.uniformOfFintype_bind_apply_toReal,
     Probability.PMF.uniformOfFintype_bind_apply_toReal, ← mul_div_assoc, Finset.mul_sum]
   refine div_le_div_of_nonneg_right (Finset.sum_le_sum fun a _ => ?_) (by positivity)
@@ -465,7 +412,7 @@ private theorem bfrom_saltedGroupKALR_le_cdh (F : Type) [CommRing F] [Fintype F]
   unfold saltedGroupKALRExperiment saltedGroupKALRExtractCDHExperiment saltedBDCDHExperiment
   refine (bfrom_avg_salt_le O _ _ _ (fun _ => by positivity)
     (bfrom_lr_unfixed_salt_le F g testSid O hB)).trans_eq ?_
-  rw [evalAgainstOracle_sample_salt, Probability.PMF.uniformOfFintype_bind_apply_toReal,
+  rw [evalAgainstOracle_sample, Probability.PMF.uniformOfFintype_bind_apply_toReal,
     ← Finset.mul_sum]
   by_cases hT : 0 < T <;> simp only [hT, ↓reduceDIte] <;> ring
 
@@ -512,10 +459,10 @@ public theorem bfrom_saltedGroupKALR_zero_le (F : Type) [CommRing F] [Fintype F]
   simpa only [mul_zero, Nat.cast_zero, zero_mul, add_zero] using
     bfrom_saltedGroupKALR_le_cdh F g testSid O hB
 
-/-- Conditional `(P, T)`-`BF-ROM` real-vs-random hitting reduction step (not a standalone
-computational security theorem; tracking issue #25914): assumes `hHit` directly on the proof-built
-blind hitting experiment `saltedGroupKAHitExperiment` for computationally unbounded `B` (no
-adversary efficiency class or reduction efficiency certificate). Standalone computational BD-CDH
+/-- Conditional `P`-`BF-ROM` (for any query bound `T`) real-vs-random hitting reduction step (not
+a standalone computational security theorem; tracking issue #25914): assumes `hHit` directly on the
+proof-built blind hitting experiment `saltedGroupKAHitExperiment` for computationally unbounded `B`
+(no adversary efficiency class or reduction efficiency certificate). Standalone computational BD-CDH
 security remains open. -/
 public theorem bfrom_saltedGroupKARealRand_le_of_hit_le (F : Type) [CommRing F] [Fintype F]
     [Module F G] {P q : ℕ} (g : G) (testSid : Sid)

@@ -50,8 +50,8 @@ Also defines the standalone trapdoor-free BD-CDH game (`saltedBDCDHExperiment` /
 
 namespace Cslib.Crypto.AIROM.SaltedGroupKA
 
-open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal Probability
+open Cslib.ProbOracleComp
+open scoped Probability
 
 /-! ### Adaptive Multi-Session Loops -/
 

@@ -44,7 +44,7 @@ salted group key agreement remains open.
 namespace Cslib.Crypto.AIROM.SaltedGroupKA
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped NNReal Probability
 
 /-! ### Sharp `Filter.Eventually` Asymptotic `Negligible` Lifts -/
 
