@@ -66,7 +66,7 @@ private theorem prob_uniform_eq_one_div (c : F) :
 
 omit [Fintype F] [Fintype G₁] [DecidableEq G₁] in
 private theorem eval_const_single_eq (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂)
-    (hgt_inj : Function.Injective fun k : F => k • e g₁ g₂) {d : ℕ} (τ : F) :
+    (hgt : e g₁ g₂ ≠ 0) {d : ℕ} (τ : F) :
     polyVerify e g₁ g₂ (PolyCommitSrs.setup g₁ g₂ d τ) 0 0 0 0 = true ∧
       polyVerify e g₁ g₂ (PolyCommitSrs.setup g₁ g₂ d τ) 0 0 1 (-g₁) = decide (τ = 1) := by
   refine ⟨by simp [polyVerify], ?_⟩
@@ -75,8 +75,10 @@ private theorem eval_const_single_eq (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g
       LinearMap.neg_apply, map_smul]
     constructor
     · intro h
-      have h1 : (1 : F) • e g₁ g₂ = τ • e g₁ g₂ := by simpa only [one_smul] using neg_injective h
-      exact (hgt_inj h1).symm
+      have h1 : τ • e g₁ g₂ = (1 : F) • e g₁ g₂ := by
+        simpa only [one_smul] using (neg_injective h).symm
+      have hsub : (τ - 1) • e g₁ g₂ = 0 := by rw [sub_smul, h1, sub_self]
+      exact sub_eq_zero.mp ((smul_eq_zero.mp hsub).resolve_right hgt)
     · rintro rfl
       simp
   exact Bool.eq_iff_iff.mpr (by simpa [polyVerify, PolyCommitSrs.setup] using hiff)
@@ -164,10 +166,9 @@ public theorem succProbability_polyBatchSoundGame_const {d S : ℕ}
   rw [Game.coe_succProbability, hgame, prob_uniform_eq_one_div]
 
 /-- Constant-adversary negative witness for `polyBatchBindGame`: exact success probability
-`1 / |F|` for `m = 1` whenever `k |-> k * e g1 g2` is injective. -/
+`1 / |F|` for `m = 1` whenever `e g1 g2 != 0`. -/
 public theorem succProbability_polyBatchBindGame_const {d S : ℕ}
-    (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂)
-    (hgt_inj : Function.Injective fun k : F => k • e g₁ g₂) :
+    (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂) (hgt : e g₁ g₂ ≠ 0) :
     let out0 : BatchBindOutput G₁ F 1 :=
       ⟨⟨![0], ![0], ![0], ![0]⟩, some (0, 1, -g₁)⟩
     (Game.succProbability (polyBatchBindGame (Salt := Salt) (d := d) (S := S) e g₁ g₂
@@ -181,7 +182,7 @@ public theorem succProbability_polyBatchBindGame_const {d S : ℕ}
       ProbComp.eval_uniform, ProbComp.eval_pure]
     rw [PMF.bind_comm]
     refine congrArg (PMF.bind _) (funext fun τ => ?_)
-    have ⟨_, h1⟩ := eval_const_single_eq (d := d) e g₁ g₂ hgt_inj τ
+    have ⟨_, h1⟩ := eval_const_single_eq (d := d) e g₁ g₂ hgt τ
     have hbv (γ : F) :
         polyBatchVerify e g₁ g₂ (PolyCommitSrs.setup g₁ g₂ d τ) out0.stmt γ = true := by
       simp [polyBatchVerify, polyBatchProof, out0]
@@ -189,10 +190,9 @@ public theorem succProbability_polyBatchBindGame_const {d S : ℕ}
   rw [Game.coe_succProbability, hgame, prob_uniform_eq_one_div]
 
 /-- Constant-adversary negative witness for `polySingleBindGame`: exact success probability
-`1 / |F|` for `m = 1` and every bit-fixing oracle `O`. -/
+`1 / |F|` for `m = 1` and every bit-fixing oracle `O` whenever `e g1 g2 != 0`. -/
 public theorem succProbability_polySingleBindGame_const {d P : ℕ}
-    (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂)
-    (hgt_inj : Function.Injective fun k : F => k • e g₁ g₂)
+    (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂) (hgt : e g₁ g₂ ≠ 0)
     (O : BitFixingOracle (Salt × BatchStatement G₁ F 1) F P) :
     let out0 : BatchBindOutput G₁ F 1 :=
       ⟨⟨![0], ![0], ![0], ![0]⟩, some (0, 1, -g₁)⟩
@@ -206,15 +206,14 @@ public theorem succProbability_polySingleBindGame_const {d P : ℕ}
       ProbComp.eval_uniform, ProbComp.eval_pure]
     rw [PMF.bind_comm]
     refine congrArg (PMF.bind _) (funext fun τ => ?_)
-    have ⟨h0, h1⟩ := eval_const_single_eq (d := d) e g₁ g₂ hgt_inj τ
+    have ⟨h0, h1⟩ := eval_const_single_eq (d := d) e g₁ g₂ hgt τ
     simp [out0, h0, h1, PMF.bind_const]
   rw [Game.coe_succProbability, hgame, prob_uniform_eq_one_div]
 
 /-- Constant-adversary negative witness for `polySingleEvalGame`: exact success probability
-`1 / |F|` whenever `k |-> k * e g1 g2` is injective. -/
+`1 / |F|` whenever `e g1 g2 != 0`. -/
 public theorem succProbability_polySingleEvalGame_const {d m S : ℕ}
-    (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂)
-    (hgt_inj : Function.Injective fun k : F => k • e g₁ g₂) :
+    (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂) (hgt : e g₁ g₂ ≠ 0) :
     let out0 : SingleEvalOutput G₁ F := ⟨0, 0, 0, 0, 1, -g₁⟩
     (Game.succProbability (polySingleEvalGame (Salt := Salt) (d := d) (m := m) (S := S) e g₁ g₂
       ⟨fun _ _ => false, fun _ _ => pure out0⟩) : ℝ) = 1 / (Fintype.card F : ℝ) := by
@@ -227,7 +226,7 @@ public theorem succProbability_polySingleEvalGame_const {d m S : ℕ}
       ProbComp.eval_uniform, ProbComp.eval_pure]
     rw [PMF.bind_comm]
     refine congrArg (PMF.bind _) (funext fun τ => ?_)
-    have ⟨h0, h1⟩ := eval_const_single_eq (d := d) e g₁ g₂ hgt_inj τ
+    have ⟨h0, h1⟩ := eval_const_single_eq (d := d) e g₁ g₂ hgt τ
     simp [isSingleEvalEquivocation, out0, h0, h1, PMF.bind_const]
   rw [Game.coe_succProbability, hgame, prob_uniform_eq_one_div]
 
@@ -246,22 +245,20 @@ private def badCand (g₁ : G₁) (x : F × Bool) : BatchStatement G₁ F 2 :=
   ⟨![x.1 • g₁, if x.2 then g₁ else 0], ![0, 0], ![x.1 + 1, if x.2 then 0 else -1], ![0, 0]⟩
 
 omit [Fintype F] [DecidableEq F] [Fintype G₁] [DecidableEq G₁] in
-private theorem badCand_injective {g₁ : G₁}
-    (hg₁_inj : Function.Injective fun k : F => k • g₁) :
+private theorem badCand_injective {g₁ : G₁} :
     Function.Injective (badCand (F := F) g₁) := by
   rintro ⟨k₁, b₁⟩ ⟨k₂, b₂⟩ h
-  have hc0 := congrFun (congrArg BatchStatement.commits h) 0
-  have hc1 := congrFun (congrArg BatchStatement.commits h) 1
-  simp only [badCand, Matrix.cons_val_zero, Matrix.cons_val_one] at hc0 hc1
-  have hk : k₁ = k₂ := hg₁_inj hc0
-  have hg_ne : g₁ ≠ 0 := fun h0 => one_ne_zero (hg₁_inj (by simp [h0]))
+  have he0 := congrFun (congrArg BatchStatement.evals h) 0
+  have he1 := congrFun (congrArg BatchStatement.evals h) 1
+  simp only [badCand, Matrix.cons_val_zero, Matrix.cons_val_one] at he0 he1
+  have hk : k₁ = k₂ := add_right_cancel he0
   have hb : b₁ = b₂ := by
     cases b₁ <;> cases b₂
     · rfl
-    · simp only [Bool.false_eq_true, ↓reduceIte] at hc1
-      exact absurd hc1.symm hg_ne
-    · simp only [Bool.false_eq_true, ↓reduceIte] at hc1
-      exact absurd hc1 hg_ne
+    · simp only [Bool.false_eq_true, ↓reduceIte] at he1
+      exact absurd he1 (neg_ne_zero.mpr one_ne_zero)
+    · simp only [Bool.false_eq_true, ↓reduceIte] at he1
+      exact absurd he1.symm (neg_ne_zero.mpr one_ne_zero)
     · rfl
   exact Prod.ext hk hb
 
@@ -292,15 +289,14 @@ omit [Fintype G₁] [DecidableEq G₁] in
 When `Salt = Unit` and `2 * |F| <= 2 ^ S`, `unsaltedBatchSoundAdversary` wins
 `polyBatchSoundGame` with probability at least `1 - (1 - 1 / |F|) ^ (2 * |F|)`. -/
 public theorem succProbability_unsaltedBatchSoundAdversary_ge {d S : ℕ}
-    (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂)
-    (hg₁_inj : Function.Injective fun k : F => k • g₁) (hgt : e g₁ g₂ ≠ 0)
+    (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂) (hgt : e g₁ g₂ ≠ 0)
     (srs : PolyCommitSrs G₁ G₂ d) (hS : Fintype.card (F × Bool) ≤ 2 ^ S) :
     1 - (1 - 1 / (Fintype.card F : ℝ)) ^ (2 * Fintype.card F) ≤
       (Game.succProbability (polyBatchSoundGame e g₁ g₂ srs
         (unsaltedBatchSoundAdversary g₁ hS)) : ℝ) := by
   classical
   let emb : (F × Bool) ↪ (Unit × BatchStatement G₁ F 2) :=
-    ⟨fun x => ((), badCand g₁ x), fun _ _ h => badCand_injective hg₁_inj (congrArg Prod.snd h)⟩
+    ⟨fun x => ((), badCand g₁ x), fun _ _ h => badCand_injective (congrArg Prod.snd h)⟩
   have hprob :
       ∑ H : Unit × BatchStatement G₁ F 2 → F,
         (uniformOracle (Unit × BatchStatement G₁ F 2) F H).toReal *
@@ -358,7 +354,7 @@ public theorem salted_vs_unsalted_polyBatchSound_separation :
   constructor
   · refine ⟨unsaltedBatchSoundAdversary 1 hS, isQueryBounded_unsaltedBatchSoundAdversary 1 hS, ?_⟩
     have hge := succProbability_unsaltedBatchSoundAdversary_ge
-      (LinearMap.mul (ZMod 31) (ZMod 31)) 1 1 (fun _ _ h => by simpa using h)
+      (LinearMap.mul (ZMod 31) (ZMod 31)) 1 1
       (by simp : LinearMap.mul (ZMod 31) (ZMod 31) 1 1 ≠ 0) srs hS
     simp only [ZMod.card] at hge
     have hnum : (3 : ℝ) / 4 < 1 - (1 - 1 / (31 : ℝ)) ^ (2 * 31) := by norm_num
