@@ -84,13 +84,13 @@ theorem BiasLayer.nextBase_polyTime {α : Type} {enc : α ↪ List Bool} {layer 
   binary_add' (encBiasLayer_base_polyTime hl)
     (unary_to_binary.comp (length_list' (encBiasLayer_rows_polyTime hl)))
 
-/-- An ordered bias layer cannot touch a subsequent layer when its link
-drivers are in the layer and its receivers are earlier vertices. -/
+/-- All endpoints of an ordered bias layer are below its next row address
+if every link driver and receiver is also below that address. -/
 theorem BiasLayer.endpoints_lt (layer : BiasLayer)
     (horder : ∀ i left right, layer.rows[i]? = some (left, right) →
       left < layer.base + i ∧ right < layer.base + i)
     (hlinks : ∀ link ∈ layer.links,
-      link.driver < layer.base + layer.rows.length ∧ link.receiver < layer.base)
+      link.driver < layer.base + layer.rows.length ∧ link.receiver < layer.base + layer.rows.length)
     {v : ℕ} (hv : v ∈ endpoints layer.edges) :
     v < layer.base + layer.rows.length := by
   change v ∈ (norNetworkEdges 1 (layer.links.length + 1) layer.base layer.rows ++
@@ -113,7 +113,7 @@ theorem BiasLayer.endpoints_lt (layer : BiasLayer)
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hEnd
     rcases hEnd with rfl | rfl
     · exact hd
-    · omega
+    · exact hr
 
 /-- The assigned colors satisfy every row of the bias layer. -/
 @[expose] def BiasLayer.Evaluates (layer : BiasLayer) (side : ℕ → Bool) : Prop :=
@@ -150,12 +150,12 @@ theorem BiasLayer.eval_of_stable (layer : BiasLayer) (tail : List WeightedEdge) 
     | cons row rows =>
       have hfirst := horder 0 row.1 row.2 (by rw [hrows]; cases row; rfl)
       omega
-  have hdup (a b : ℕ) (hrow : layer.rows[0]? = some (a, b))
-      (href : 1 = layer.base) : a = b := by
+  have hsame (a b : ℕ) (hrow : layer.rows[0]? = some (a, b))
+      (href : 1 = layer.base) : side a = side b := by
     have hh := horder 0 a b hrow
-    omega
+    exact congrArg side (show a = b by omega)
   refine norNetworkEdges_spec (margin := layer.links.length + 1) (F := layer.linkEdges)
-    hone hbase horder hdup ?_ i left right hi
+    hone hbase horder hsame ?_ i left right hi
   intro j hj
   refine ⟨?_, vertexGain_nonpos_of_pushTier (hstable j hj)⟩
   have hh := (vertexGain_bounds layer.linkEdges side (layer.base + j)).1

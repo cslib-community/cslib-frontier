@@ -18,7 +18,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 
 Equal-weight edges from a gate to its two inputs and a true reference make the gate
 take the opposite of their majority. Because there are three votes, lighter outgoing
-edges cannot turn an incorrect gate into a stable one.
+edges cannot turn an incorrect gate into a stable one. If the reference is the gate
+itself, its edge is a loop: the two input votes must agree to prevent a tie.
 -/
 
 public section
@@ -32,11 +33,10 @@ namespace Cslib.Complexity.MaxCut
 /-- A stable gate computes NOR if the three incoming edges have scale `k` and
 all remaining edges together can lose strictly less than `k` in a gate flip.
 If the gate is the true reference itself, the reference edge is a loop.
-The inputs must then coincide: two votes for that same input suffice,
-whereas two different input colors could tie. -/
+The input colors must then agree: opposite colors could tie. -/
 theorem side_eq_nor_of_scaled_append {gate left right one k : ℕ} {F : List WeightedEdge}
     {side : ℕ → Bool} (hl : left ≠ gate) (hr : right ≠ gate)
-    (hdup : one = gate → left = right)
+    (hsame : one = gate → side left = side right)
     (hone : side one = true) (hres : -(k : ℤ) < vertexGain F side gate)
     (hstable : vertexGain (scaleWeights k (norEdges gate left right one) ++ F) side gate ≤ 0) :
     side gate = !(side left || side right) := by
@@ -45,10 +45,9 @@ theorem side_eq_nor_of_scaled_append {gate left right one k : ℕ} {F : List Wei
   rw [cutWeight_flip_sub_eq_edgeVotes] at h
   by_cases ho : one = gate
   · subst one
-    have heq := hdup rfl
-    subst right
     simp only [norEdges, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero,
-      edgeVote, ↓reduceIte, hl, hone] at h
+      edgeVote, ↓reduceIte, hl, hr, hone] at h
+    rw [← hsame rfl] at h ⊢
     cases hleft : side left <;> simp_all [vote]
   · simp only [norEdges, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero,
       edgeVote, ↓reduceIte, hl, hr, ho, hone] at h
@@ -196,13 +195,13 @@ private theorem vertexGain_norEdges_of_lt {base left right one v : ℕ}
   simp [norEdges, edgeVote, hbase.ne, hl.ne, hr.ne, ho.ne]
 
 /-- Stability enforces the ordered NOR rows if external gain exceeds `-margin`.
-The true reference may be the first output only if the first row has two identical inputs:
+The true reference may be the first output only if that row's input colors agree:
 the reference edge is then a loop and the two input edges give the same vote. -/
 theorem norNetworkEdges_spec {one margin base : ℕ} {rows : List (ℕ × ℕ)}
     {F : List WeightedEdge} {side : ℕ → Bool} (hone : side one = true) (honeBase : one ≤ base)
     (horder : ∀ i left right, rows[i]? = some (left, right) →
       left < base + i ∧ right < base + i)
-    (hdup : ∀ left right, rows[0]? = some (left, right) → one = base → left = right)
+    (hsame : ∀ left right, rows[0]? = some (left, right) → one = base → side left = side right)
     (hstable : ∀ i < rows.length, -(margin : ℤ) < vertexGain F side (base + i) ∧
       vertexGain (norNetworkEdges one margin base rows ++ F) side (base + i) ≤ 0) :
     ∀ i left right, rows[i]? = some (left, right) →
@@ -220,7 +219,7 @@ theorem norNetworkEdges_spec {one margin base : ℕ} {rows : List (ℕ × ℕ)}
     intro i left right hi
     cases i with
     | zero =>
-      have hfirst := hdup a b rfl
+      have hfirst := hsame a b rfl
       simp only [List.getElem?_cons_zero, Option.some.injEq, Prod.mk.injEq] at hi
       obtain ⟨rfl, rfl⟩ := hi
       have hs := hstable 0 (by simp)
