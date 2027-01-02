@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.WeightedEffectiveResistance
 public import Mathlib.Combinatorics.SimpleGraph.LapMatrix
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.OrientedIncidence
 
 /-!
 # Effective resistance of a unit-resistor network
@@ -50,8 +49,7 @@ variable {V : Type*} [Fintype V] [DecidableEq V] {G : SimpleGraph V} [DecidableR
 omit [Fintype V] [DecidableEq V] in
 /-- The real adjacency matrix of a simple graph has nonnegative entries. -/
 theorem adjMatrix_nonneg (x y : V) : 0 ≤ G.adjMatrix ℝ x y := by
-  rw [_root_.SimpleGraph.adjMatrix_apply]
-  exact ite_nonneg zero_le_one le_rfl
+  by_cases h : G.Adj x y <;> simp [h]
 
 omit [Fintype V] [DecidableEq V] in
 /-- In a connected simple graph, positive entries of the adjacency matrix connect every pair. -/
@@ -59,12 +57,6 @@ theorem adjMatrix_pos_reachable (hG : G.Connected) (x y : V) :
     Relation.ReflTransGen (fun s t ↦ 0 < G.adjMatrix ℝ s t) x y :=
   Relation.ReflTransGen.mono (fun s t hst ↦ by simp [hst]) x y
     ((_root_.SimpleGraph.reachable_iff_reflTransGen x y).mp (hG x y))
-
-private theorem adjMatrix_laplacian_eq_lapMatrix : (G.adjMatrix ℝ).laplacian = G.lapMatrix ℝ := by
-  ext x y
-  simp only [Matrix.laplacian_apply, _root_.SimpleGraph.lapMatrix, _root_.SimpleGraph.degMatrix,
-    Matrix.sub_apply, diagonal_apply, G.degree_eq_sum_if_adj (R := ℝ) x,
-    _root_.SimpleGraph.adjMatrix_apply]
 
 /-- Effective resistance (in ohms) of a finite connected simple graph with unit resistors.
 It is the voltage at `u` minus the voltage at `v` for a solution with net current `+1` at `u`
@@ -84,7 +76,7 @@ theorem effectiveResistance_eq_weightedEffectiveResistance (hG : G.Connected) (u
 theorem effectiveResistance_eq_voltage (hG : G.Connected) {u v : V} {φ : V → ℝ}
     (hφ : G.lapMatrix ℝ *ᵥ φ = Pi.single u 1 - Pi.single v 1) :
     effectiveResistance hG u v = φ u - φ v := by
-  rw [← adjMatrix_laplacian_eq_lapMatrix] at hφ
+  rw [lapMatrix_eq_laplacian_adjMatrix ℝ] at hφ
   exact weightedEffectiveResistance_eq_voltage G.isSymm_adjMatrix adjMatrix_nonneg
     (adjMatrix_pos_reachable hG) hφ
 
