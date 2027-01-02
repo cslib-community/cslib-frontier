@@ -14,7 +14,6 @@ public import Mathlib.LinearAlgebra.Matrix.Kronecker
 public import Mathlib.LinearAlgebra.Matrix.Rank
 public import Mathlib.SetTheory.Cardinal.Finite
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
-import CslibFrontier.Foundations.Data.Polynomial.CoeffProd
 import CslibFrontier.Foundations.LinearAlgebra.FinrankMap
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PolynomialDegree
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
@@ -62,9 +61,11 @@ for tuples of square matrices `A : ι → Matrix α α K` over an arbitrary fiel
   `Cslib.NoncommutativeRank.ncRank_blowUpBasis`: bimodule characterization of blow-up matrix spaces
   and shrunk-subspace descent from `A^{[d]}` to `A` dividing by `d`
   ([IvanyosQiaoSubrahmanyam2017, Propositions 5.1-5.2, arXiv:1508.00690v2 pp. 15-16]).
-* `Cslib.NoncommutativeRank.ncRank_le_two_mul_maxRank`: Fortin-Reutenauer factor-2 bound
-  `ncRank A ≤ 2 * maxRank A` whenever `(maxRank A : ℕ∞) < ENat.card K`
-  ([FortinReutenauer2004]; [GargGurvitsOliveiraWigderson2020, Theorem 1.20, p. 10]).
+* `Cslib.NoncommutativeRank.exists_eval_pencil_rank_gt`,
+  `Cslib.NoncommutativeRank.ncRank_le_two_mul_maxRank`: shared polynomial-pencil rank-increase
+  engine and the Fortin-Reutenauer factor-2 bound `ncRank A ≤ 2 * maxRank A` whenever
+  `(maxRank A : ℕ∞) < ENat.card K` ([FortinReutenauer2004];
+  [GargGurvitsOliveiraWigderson2020, Theorem 1.20, p. 10]).
 
 ## References
 
@@ -88,8 +89,8 @@ Builds on `CslibFrontier/Foundations/LinearAlgebra/Matrix/Rank.lean` (Samuel Sch
 Karn Seth, Sam McGuire), `CslibFrontier/Foundations/LinearAlgebra/FinrankMap.lean`
 (Daniel M. Borkhus, Samuel Schlesinger),
 `CslibFrontier/Foundations/LinearAlgebra/Matrix/PolynomialDegree.lean` (Mayank Rathee),
-`CslibFrontier/Foundations/Algebra/Polynomial/RootCount.lean` (Erik Demaine, Samuel Schlesinger),
-and `CslibFrontier/Foundations/Data/Polynomial/CoeffProd.lean` (Samuel Schlesinger).
+and `CslibFrontier/Foundations/Algebra/Polynomial/RootCount.lean`
+(Erik Demaine, Samuel Schlesinger).
 -/
 
 public section
@@ -1103,6 +1104,77 @@ open Polynomial
 
 variable {K : Type*} [Field K]
 
+/-- **Polynomial-pencil rank-increase lemma**: given square matrices `M, B`, a vector
+`v ∉ range M`, a finite excluded set `s : Finset K`, and a family `vLast : K → α → K` satisfying
+`(t • M + B) *ᵥ vLast t = v` for all `t ∉ s`, whenever `M.rank + s.card < ENat.card K` there
+exists `t ∉ s` with `M.rank < (t • M + B).rank`. -/
+theorem exists_eval_pencil_rank_gt {α : Type*} [Fintype α]
+    (M B : Matrix α α K) (v : α → K) (hv : v ∉ LinearMap.range M.mulVecLin)
+    (s : Finset K) (vLast : K → α → K)
+    (hvLast : ∀ t : K, t ∉ s → (t • M + B) *ᵥ vLast t = v)
+    (hcard : ((M.rank + s.card : ℕ) : ℕ∞) < ENat.card K) :
+    ∃ t : K, t ∉ s ∧ M.rank < (t • M + B).rank := by
+  classical
+  obtain ⟨w, hli⟩ := Cslib.ForMathlib.Matrix.linearIndependent_snoc_of_not_mem_range M hv
+  let col0 : Fin (M.rank + 1) → (α → K) := Fin.snoc (fun j => M *ᵥ w j) v
+  let col1 : Fin (M.rank + 1) → (α → K) := Fin.snoc (fun j => B *ᵥ w j) 0
+  let B0 : Matrix α (Fin (M.rank + 1)) K := Matrix.of fun x k => col0 k x
+  obtain ⟨row', hdet0'⟩ := Cslib.ForMathlib.Matrix.exists_row_submatrix_det_ne_zero B0
+    ((show B0.col = col0 from rfl) ▸ hli)
+  let d : Fin (M.rank + 1) → ℕ := Fin.snoc (fun _ => 1) 0
+  let N₀ : Matrix _ _ K[X] := Matrix.of fun a k => C (col0 k (row' a)) + C (col1 k (row' a)) * X
+  let N : Matrix _ _ K[X] := Matrix.of fun a k => reflect (d k) (N₀ a k)
+  have hdeg0 : ∀ a k, (N₀ a k).natDegree ≤ d k := fun a k => Fin.lastCases (by simp [N₀, d, col1])
+    (fun j => (natDegree_add_le _ _).trans <| max_le (by simp)
+      ((natDegree_C_mul_le _ _).trans (by simp [d]))) k
+  have hp0 : (evalRingHom 0) N₀.det ≠ 0 := by
+    rw [RingHom.map_det, show (evalRingHom 0).mapMatrix N₀ = B0.submatrix row' id from
+      Matrix.ext fun a k => by simp [N₀, B0]]
+    exact hdet0'
+  have hdet_eq : N.det = reflect (∑ k, d k) N₀.det := by
+    have href_prod : ∀ (u : Finset (Fin (M.rank + 1))) (σ : Equiv.Perm (Fin (M.rank + 1))),
+        reflect (∑ k ∈ u, d k) (∏ k ∈ u, N₀ (σ k) k) = ∏ k ∈ u, N (σ k) k := fun u σ =>
+      Finset.induction_on u (by simp) fun a u ha ih => by
+        rw [Finset.sum_insert ha, Finset.prod_insert ha, Finset.prod_insert ha, ← ih]
+        exact reflect_mul _ _ (hdeg0 (σ a) a)
+          ((natDegree_prod_le u _).trans (Finset.sum_le_sum fun k _ => hdeg0 (σ k) k))
+    rw [Matrix.det_apply, Matrix.det_apply]
+    refine (Finset.sum_congr rfl fun σ _ => ?_).trans
+      (map_sum (AddMonoidHom.mk ⟨reflect (∑ k, d k), reflect_zero⟩ fun _ _ => reflect_add _ _ _)
+        (fun σ => Equiv.Perm.sign σ • ∏ i, N₀ (σ i) i) Finset.univ).symm
+    rcases Int.units_eq_one_or (Equiv.Perm.sign σ) with hs | hs <;>
+      simp [hs, href_prod, reflect_neg]
+  have hp_deg : N.det.natDegree ≤ M.rank := by
+    simpa [Fin.sum_univ_castSucc, d] using Cslib.ForMathlib.Matrix.natDegree_det_le_sum N d
+      fun a k => natDegree_reflect_le.trans (max_le le_rfl (hdeg0 a k))
+  let fS : K[X] := ∏ a ∈ s, (X - C a)
+  have hq_deg : (fS * N.det).natDegree ≤ M.rank + s.card := natDegree_mul_le.trans <|
+    (Nat.add_le_add ((natDegree_prod_le s _).trans (by simp)) hp_deg).trans_eq (Nat.add_comm _ _)
+  obtain ⟨t, htq⟩ := Cslib.ForMathlib.Polynomial.exists_eval_ne_zero_of_natDegree_lt_card
+    (mul_ne_zero (Finset.prod_ne_zero_iff.mpr fun a _ => X_sub_C_ne_zero a)
+      (hdet_eq.symm ▸ reflect_eq_zero_iff.not.mpr fun h0 => hp0 (by simp [h0])))
+    (lt_of_le_of_lt (Nat.cast_le.mpr hq_deg) hcard)
+  have hts : t ∉ s := fun h => htq (by simp [eval_prod, Finset.prod_eq_zero h])
+  let Vmat : Matrix _ _ K := Matrix.of fun x k => Fin.snoc (α := fun _ => _) w (vLast t) k x
+  have hsub_eq : ((t • M + B) * Vmat).submatrix row' id = (evalRingHom t).mapMatrix N := by
+    ext a k
+    change ((t • M + B) *ᵥ Fin.snoc (α := fun _ => α → K) w (vLast t) k) (row' a) = _
+    refine Fin.lastCases (by simp [hvLast t hts, N, N₀, d, col0, col1]) (fun j => ?_) k
+    have hN : N a j.castSucc =
+        C (col0 j.castSucc (row' a)) * X + C (col1 j.castSucc (row' a)) := by
+      simp [N, N₀, d, reflect_add, reflect_C]
+    simp only [RingHom.mapMatrix_apply, Matrix.map_apply, Fin.snoc_castSucc, Matrix.add_mulVec,
+      Matrix.smul_mulVec, Pi.add_apply, Pi.smul_apply, smul_eq_mul, hN, col0, col1,
+      coe_evalRingHom, eval_add, eval_mul, eval_C, eval_X]
+    ring
+  have heval : ((evalRingHom t).mapMatrix N).det ≠ 0 :=
+    (RingHom.map_det (evalRingHom t) N).symm ▸
+      fun h0 => htq (by simp [show N.det.eval t = 0 from h0])
+  exact ⟨t, hts, (Nat.lt_succ_self M.rank).trans_le <|
+    (show M.rank + 1 = (((t • M + B) * Vmat).submatrix row' id).rank by
+      rw [hsub_eq, Matrix.rank_of_det_ne_zero heval, Fintype.card_fin]).trans_le
+      ((Matrix.rank_submatrix_le_of_finite_width _ _ _).trans (Matrix.rank_mul_le_left _ _))⟩
+
 /-- If `M` attains `maxRank A` and `|K| > maxRank A`, then every `A i` maps `ker M` into
 `range M`. -/
 private theorem imageSubspace_ker_le_range_of_rank_eq_maxRank {ι α : Type*}
@@ -1116,54 +1188,9 @@ private theorem imageSubspace_ker_le_range_of_rank_eq_maxRank {ι α : Type*}
   rw [imageSubspace_le_iff]
   rintro i _ ⟨u, hu, rfl⟩
   by_contra hnot
-  obtain ⟨w, hli⟩ := Cslib.ForMathlib.Matrix.linearIndependent_snoc_of_not_mem_range M hnot
-  let col0 : Fin (M.rank + 1) → (α → K) := Fin.snoc (fun j => M *ᵥ w j) (A i *ᵥ u)
-  let col1 : Fin (M.rank + 1) → (α → K) := Fin.snoc (fun j => A i *ᵥ w j) 0
-  let B0 : Matrix α (Fin (M.rank + 1)) K := Matrix.of fun x k => col0 k x
-  obtain ⟨row', hdet0'⟩ := Cslib.ForMathlib.Matrix.exists_row_submatrix_det_ne_zero B0
-    ((show B0.col = col0 from rfl) ▸ hli)
-  let d : Fin (M.rank + 1) → ℕ := Fin.snoc (fun _ => 1) 0
-  let N : Matrix (Fin (M.rank + 1)) (Fin (M.rank + 1)) K[X] := Matrix.of fun a k =>
-    if k.val < M.rank then
-      Polynomial.C (col0 k (row' a)) * Polynomial.X + Polynomial.C (col1 k (row' a))
-    else Polynomial.C (col0 k (row' a))
-  have hdegN : ∀ a k, (N a k).natDegree ≤ d k := fun a k => Fin.lastCases (by simp [N, d])
-    (fun j => by
-      simpa [N, d, j.isLt] using
-        (Polynomial.natDegree_C_mul_le _ _).trans Polynomial.natDegree_X_le) k
-  have hsum_d : ∑ k : Fin (M.rank + 1), d k = M.rank := by simp [Fin.sum_univ_castSucc, d]
-  have hp_deg : N.det.natDegree ≤ M.rank :=
-    (Cslib.ForMathlib.Matrix.natDegree_det_le_sum N d hdegN).trans_eq hsum_d
-  have hp_coeff : N.det.coeff (∑ k, d k) = (B0.submatrix row' id).det := by
-    rw [Matrix.det_apply, Matrix.det_apply, Polynomial.finsetSum_coeff]
-    refine Finset.sum_congr rfl fun σ _ => ?_
-    have hprod : (∏ k, N (σ k) k).coeff (∑ k, d k) = ∏ k, B0.submatrix row' id (σ k) k := by
-      rw [Polynomial.coeff_prod_sum_of_natDegree_le Finset.univ _ d fun k _ => hdegN (σ k) k]
-      exact Finset.prod_congr rfl fun k _ =>
-        Fin.lastCases (by simp [N, d, B0]) (fun j => by simp [N, d, B0, j.isLt]) k
-    rcases Int.units_eq_one_or (Equiv.Perm.sign σ) with hs | hs <;> simp [hs, hprod]
-  obtain ⟨t, ht⟩ := Cslib.ForMathlib.Polynomial.exists_eval_ne_zero_of_natDegree_lt_card
-    (fun h0 => hdet0' (by rw [← hp_coeff, h0, Polynomial.coeff_zero]))
-    (lt_of_le_of_lt (Nat.cast_le.mpr (hp_deg.trans hc.le)) hcard)
-  have heval : ((Polynomial.evalRingHom t).mapMatrix N).det ≠ 0 := by rwa [← RingHom.map_det]
-  let Vmat : Matrix α (Fin (M.rank + 1)) K :=
-    Matrix.of fun x k => Fin.snoc (α := fun _ => _) w u k x
-  have hsub_eq :
-      ((t • M + A i) * Vmat).submatrix row' id = (Polynomial.evalRingHom t).mapMatrix N := by
-    ext a k
-    change ((t • M + A i) *ᵥ Fin.snoc (α := fun _ => α → K) w u k) (row' a) = _
-    refine Fin.lastCases (by
-        simp [N, col0, Matrix.add_mulVec, Matrix.smul_mulVec, show M *ᵥ u = 0 from hu])
-      (fun j => ?_) k
-    simp only [RingHom.mapMatrix_apply, Matrix.map_apply, Fin.snoc_castSucc, Matrix.add_mulVec,
-      Matrix.smul_mulVec, Pi.add_apply, Pi.smul_apply, smul_eq_mul, N, Matrix.of_apply,
-      Fin.val_castSucc, j.isLt, ↓reduceIte, col0, col1, Polynomial.coe_evalRingHom,
-      Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X]
-    ring
-  have hrk : M.rank + 1 ≤ (t • M + A i).rank :=
-    (show M.rank + 1 = (((t • M + A i) * Vmat).submatrix row' id).rank by
-      rw [hsub_eq, Matrix.rank_of_det_ne_zero heval, Fintype.card_fin]).trans_le
-      ((Matrix.rank_submatrix_le_of_finite_width _ _ _).trans (Matrix.rank_mul_le_left _ _))
+  obtain ⟨t, _, ht⟩ := exists_eval_pencil_rank_gt M (A i) (A i *ᵥ u) hnot ∅ (fun _ => u)
+    (fun _ _ => by simp [Matrix.add_mulVec, Matrix.smul_mulVec, show M *ᵥ u = 0 from hu])
+    (by simpa [hc] using hcard)
   have hle_max : (t • M + A i).rank ≤ maxRank A := by
     have hcomb : ∑ j : ι, (t * c j + if j = i then 1 else 0) • A j = t • M + A i := by
       simp [add_smul, Finset.sum_add_distrib, mul_smul, ← Finset.smul_sum, M]
