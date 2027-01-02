@@ -39,7 +39,7 @@ Internal 3-hop soundness reduction (multi-key PRF → ideal random tables → on
 nonce collision → ideal column permutation + Boneh–Shaw soundness) proving negligible
 false-accusation probability (`cfn_soundness_negligible`) and zero completeness failure
 (`cfn_statefulCompletenessFailure_eq_zero`) for `cfnUniformTraitorTracing`.
-Re-exported by `CslibFrontier.Privacy.DifferentialPrivacy.TraitorTracing`.
+Imported by `CslibFrontier.Privacy.DifferentialPrivacy.TraitorTracing`.
 -/
 
 open scoped ENNReal NNReal BigOperators
@@ -994,6 +994,36 @@ private theorem map_uniform_tables_eq_uniform_pads {k m d : ℕ} (hd : 0 < d)
   rw [hcomp, ← PMF.map_comp, Probability.PMF.uniformOfFintype_map_comp hg,
     PMF.uniformOfFintype_map_equiv eOut]
 
+/-- Ciphertext-and-pirate continuation for the OTP hybrid experiment given `(mask, sks, perm)`
+and `(rs, pads)`. -/
+private noncomputable def cfnOTPPadsCont
+    (family : List Bool → List Bool → List Bool) {d m b : ℕ}
+    (P : List (Option (List Bool)) → List (List (List Bool)) → ProbComp (List Bool))
+    (mask : List Bool) (sks : Fin m → BitString d) (perm : List ℕ)
+    (rs : Fin ((m + 1) * b) → Fin m → BitString d)
+    (pads : Fin ((m + 1) * b) → Fin m → Bool) : PMF Bool :=
+  let cs : Fin ((m + 1) * b) → List (List Bool) := fun j => List.ofFn fun i : Fin m =>
+    List.ofFn (rs j i) ++
+      [if mask.getD i.val false then
+        ((family (List.ofFn (sks i)) (List.ofFn (rs j i))).headD false) ^^
+          cfnCodebookBit b perm i.val j.val
+      else pads j i]
+  (ProbComp.eval (P
+    (coalitionView (maskToFinset m mask)
+      (fun i => encodeUserKey m i.val (List.ofFn (sks i))))
+    (List.ofFn cs))).map fun ans =>
+    cfnFalseAccuseIndicator m b mask perm ans
+
+/-- Permuted-column continuation for the OTP hybrid experiment given `(mask, sks, permOpt)`. -/
+private noncomputable def cfnOTPPermCont
+    (family : List Bool → List Bool → List Bool) {d m b : ℕ}
+    (P : List (Option (List Bool)) → List (List (List Bool)) → ProbComp (List Bool))
+    (mask : List Bool) (sks : Fin m → BitString d) (permOpt : Option (List ℕ)) : PMF Bool :=
+  let k := (m + 1) * b
+  (PMF.uniformOfFintype (Fin k → Fin m → BitString d)).bind fun rs =>
+    (PMF.uniformOfFintype (Fin k → Fin m → Bool)).bind
+      (cfnOTPPadsCont family (b := b) P mask sks (permOpt.getD (List.range k)) rs)
+
 /-- OTP hybrid experiment (Hop 2): replaces all honest-user ciphertexts (`i ∉ S`) with independent
 uniform random bits `pads j i`, completely independent of the permuted Boneh–Shaw codebook bits
 for `i ∉ S`. -/
@@ -1007,21 +1037,8 @@ private noncomputable def cfnOTPExperiment
   let k := (m + 1) * b
   (ProbComp.eval (coalGen d)).bind fun mask =>
     (PMF.uniformOfFintype (Fin m → BitString d)).bind fun sks =>
-      (ProbComp.eval (samplePermList k d)).bind fun permOpt =>
-        let perm := permOpt.getD (List.range k)
-        (PMF.uniformOfFintype (Fin k → Fin m → BitString d)).bind fun rs =>
-          (PMF.uniformOfFintype (Fin k → Fin m → Bool)).bind fun pads =>
-            let cs : Fin k → List (List Bool) := fun j => List.ofFn fun i : Fin m =>
-              List.ofFn (rs j i) ++
-                [if mask.getD i.val false then
-                  ((family (List.ofFn (sks i)) (List.ofFn (rs j i))).headD false) ^^
-                    cfnCodebookBit b perm i.val j.val
-                else pads j i]
-            (ProbComp.eval (P d
-              (coalitionView (maskToFinset m mask)
-                (fun i => encodeUserKey m i.val (List.ofFn (sks i))))
-              (List.ofFn cs))).map fun ans =>
-              cfnFalseAccuseIndicator m b mask perm ans
+      (ProbComp.eval (samplePermList k d)).bind
+        (cfnOTPPermCont family (b := b) (P d) mask sks)
 
 /-- Law of the ideal multi-key PRF game on `cfnSoundnessDistinguisher` for `0 < d`, with all
 randomness reordered so the uniform random functions appear inside the nonce draw. -/
@@ -1042,18 +1059,8 @@ private theorem eval_prfPolyMultiIdealGame_cfn
           (PMF.uniformOfFintype (Fin k → Fin m → BitString d)).bind fun rs =>
             ((PMF.uniformOfFintype (Fin m → BitString d → BitString d)).map
               (fun tables j i => (tables i (rs j i) ⟨0, hd⟩) ^^
-                cfnCodebookBit b perm i.val j.val)).bind fun pads =>
-              let cs : Fin k → List (List Bool) := fun j => List.ofFn fun i : Fin m =>
-                List.ofFn (rs j i) ++
-                  [if mask.getD i.val false then
-                    ((family (List.ofFn (sks i)) (List.ofFn (rs j i))).headD false) ^^
-                      cfnCodebookBit b perm i.val j.val
-                  else pads j i]
-              (ProbComp.eval (P d
-                (coalitionView (maskToFinset m mask)
-                  (fun i => encodeUserKey m i.val (List.ofFn (sks i))))
-                (List.ofFn cs))).map fun ans =>
-                cfnFalseAccuseIndicator m b mask perm ans := by
+                cfnCodebookBit b perm i.val j.val)).bind
+              (cfnOTPPadsCont family (b := b) (P d) mask sks perm rs) := by
   let m := n d
   let b := cfnBlockLen n d
   let k := (m + 1) * b
@@ -1080,6 +1087,7 @@ private theorem eval_prfPolyMultiIdealGame_cfn
       List.ofFn (BitString.ofList d (BitString.listRow d i.val localKeyWord)) :=
     (BitString.ofFn_ofList (BitString.length_listRow d i.val localKeyWord)).symm
   rw [cfnCoalitionViewFromWord_eq mask _ localKeyWord hlk_row]
+  dsimp only [cfnOTPPadsCont]
   refine congrArg (PMF.map _) (congrArg ProbComp.eval (congrArg (P d _) ?_))
   congr 1
   funext j
@@ -1141,20 +1149,10 @@ private theorem succProbability_prfPolyMultiIdealGame_le_otp
       rw [eval_prfPolyMultiIdealGame_cfn family n coalGen P hd, cfnOTPExperiment]
       refine CloseTo.bind_right _ fun mask _ => CloseTo.bind_right _ fun sks _ =>
         CloseTo.bind_right _ fun permOpt _ => ?_
+      dsimp only [cfnOTPPermCont]
       let bad : Set (Fin k → Fin m → BitString d) :=
         {rs | ¬ ∀ i : Fin m, Function.Injective (fun j => rs j i)}
       let perm := permOpt.getD (List.range k)
-      let contPads (rs : Fin k → Fin m → BitString d) (pads : Fin k → Fin m → Bool) : PMF Bool :=
-        let cs : Fin k → List (List Bool) := fun j => List.ofFn fun i : Fin m =>
-          List.ofFn (rs j i) ++
-            [if mask.getD i.val false then
-              ((family (List.ofFn (sks i)) (List.ofFn (rs j i))).headD false) ^^
-                cfnCodebookBit b perm i.val j.val
-            else pads j i]
-        (ProbComp.eval (P d
-          (coalitionView (maskToFinset m mask)
-            (fun i => encodeUserKey m i.val (List.ofFn (sks i))))
-          (List.ofFn cs))).map fun ans => cfnFalseAccuseIndicator m b mask perm ans
       intro E
       rw [PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_apply,
         ← tsum_add]
@@ -1165,7 +1163,7 @@ private theorem succProbability_prfPolyMultiIdealGame_le_otp
       · rw [Set.indicator_of_notMem hbad, add_zero]
         exact le_of_eq (congrArg (fun ν : PMF (Fin k → Fin m → Bool) =>
           (PMF.uniformOfFintype (Fin k → Fin m → BitString d)) rs *
-            (ν.bind (contPads rs)).toOuterMeasure E)
+            (ν.bind (cfnOTPPadsCont family (b := b) (P d) mask sks perm rs)).toOuterMeasure E)
           (map_uniform_tables_eq_uniform_pads hd (not_not.mp hbad)
             (fun j i => cfnCodebookBit b perm i.val j.val)))
     have hE := hclose {true}
@@ -1186,21 +1184,7 @@ private theorem cfnOTP_idealPerm_le_bonehShaw
     (mask : List Bool) (sks : Fin m → BitString d) :
     let k := (m + 1) * b
     (((PMF.uniformOfFintype (Equiv.Perm (Fin k))).map fun π => some (permOfEquiv π)).bind
-      fun permOpt =>
-        let perm := permOpt.getD (List.range k)
-        (PMF.uniformOfFintype (Fin k → Fin m → BitString d)).bind fun rs =>
-          (PMF.uniformOfFintype (Fin k → Fin m → Bool)).bind fun pads =>
-            let cs : Fin k → List (List Bool) := fun j => List.ofFn fun i : Fin m =>
-              List.ofFn (rs j i) ++
-                [if mask.getD i.val false then
-                  ((family (List.ofFn (sks i)) (List.ofFn (rs j i))).headD false) ^^
-                    cfnCodebookBit b perm i.val j.val
-                else pads j i]
-            (ProbComp.eval (P
-              (coalitionView (maskToFinset m mask)
-                (fun i => encodeUserKey m i.val (List.ofFn (sks i))))
-              (List.ofFn cs))).map fun ans =>
-              cfnFalseAccuseIndicator m b mask perm ans).toOuterMeasure {true} ≤
+      (cfnOTPPermCont family (b := b) P mask sks)).toOuterMeasure {true} ≤
       ENNReal.ofReal ((m : ℝ) * Real.exp (-(b : ℝ) / (2 * (m : ℝ) ^ 2))) := by
   let k := (m + 1) * b
   set S := maskToFinset m mask
@@ -1218,9 +1202,9 @@ private theorem cfnOTP_idealPerm_le_bonehShaw
     (by positivity)).mpr ((bonehShawCode_isStronglySecure hb).soundness S P_fp))
   rw [PMF.bind_map, ← PMF.uniformOfFintype_map_equiv (Equiv.inv (Equiv.Perm (Fin k))),
     PMF.bind_map]
-  simp only [FingerprintingCode.experiment, bonehShawCode, bonehShawGen_eq_map, PMF.bind_map,
-    PMF.pure_map, PMF.bind_bind, P_fp, Function.comp_def, Option.getD_some,
-    PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_map_apply]
+  simp only [cfnOTPPermCont, cfnOTPPadsCont, FingerprintingCode.experiment, bonehShawCode,
+    bonehShawGen_eq_map, PMF.bind_map, PMF.pure_map, PMF.bind_bind, P_fp, Function.comp_def,
+    Option.getD_some, PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_map_apply]
   refine tsum_congr fun π => congrArg _ <| tsum_congr fun rs => congrArg _ <|
     tsum_congr fun pads => congrArg _ ?_
   have hcs :
@@ -1273,30 +1257,16 @@ private theorem succProbability_cfnOTP_le_bonehShaw_add_perm
   let b := cfnBlockLen n d
   let k := (m + 1) * b
   have hb : 1 ≤ b := one_le_cfnBlockLen hn
-  let cont (mask : List Bool) (sks : Fin m → BitString d) (permOpt : Option (List ℕ)) : PMF Bool :=
-    let perm := permOpt.getD (List.range k)
-    (PMF.uniformOfFintype (Fin k → Fin m → BitString d)).bind fun rs =>
-      (PMF.uniformOfFintype (Fin k → Fin m → Bool)).bind fun pads =>
-        let cs : Fin k → List (List Bool) := fun j => List.ofFn fun i : Fin m =>
-          List.ofFn (rs j i) ++
-            [if mask.getD i.val false then
-              ((family (List.ofFn (sks i)) (List.ofFn (rs j i))).headD false) ^^
-                cfnCodebookBit b perm i.val j.val
-            else pads j i]
-        (ProbComp.eval (P d
-          (coalitionView (maskToFinset m mask)
-            (fun i => encodeUserKey m i.val (List.ofFn (sks i))))
-          (List.ofFn cs))).map fun ans =>
-          cfnFalseAccuseIndicator m b mask perm ans
   let idealPermExp : PMF Bool :=
     (ProbComp.eval (coalGen d)).bind fun mask =>
       (PMF.uniformOfFintype (Fin m → BitString d)).bind fun sks =>
         ((PMF.uniformOfFintype (Equiv.Perm (Fin k))).map fun π => some (permOfEquiv π)).bind
-          (cont mask sks)
+          (cfnOTPPermCont family (b := b) (P d) mask sks)
   have hclose : CloseTo (cfnOTPExperiment family n coalGen P d) idealPermExp
       ((2⁻¹ : ℝ≥0∞) ^ d) :=
     CloseTo.bind_right _ fun mask _ => CloseTo.bind_right _ fun sks _ =>
-      (closeTo_samplePermList_uniform k d).bind_left (cont mask sks)
+      (closeTo_samplePermList_uniform k d).bind_left
+        (cfnOTPPermCont family (b := b) (P d) mask sks)
   have hstep1 := hclose {true}
   rw [PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_apply_singleton] at hstep1
   ennreal_to_real at hstep1

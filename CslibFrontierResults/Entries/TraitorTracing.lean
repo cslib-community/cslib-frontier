@@ -8,6 +8,7 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Privacy.DifferentialPrivacy.TraitorTracing.Basic
+import CslibFrontier.Privacy.DifferentialPrivacy.TraitorTracing.CFNSoundness
 import CslibFrontier.Privacy.DifferentialPrivacy.TraitorTracing
 
 /-!
