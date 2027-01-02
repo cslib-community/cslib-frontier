@@ -65,9 +65,9 @@ variable {Salt G State : Type} {q n mLen : ℕ}
   [AddCommGroup G] [Fintype G] [DecidableEq G] [Module (ZMod q) G] [NeZero q]
 
 /-- Intermediate reduction step (not a standalone computational security theorem, #25914): lifts
-`bfrom_saltedOneOfNOTRealRand_le` through `airom_to_bfrom_distinguish_of_le`, assuming `hsqdh`
-directly on the proof-built `saltedOneOfNOTExtractSqDHExp` with no adversary efficiency class or
-reduction efficiency certificate. -/
+`bfrom_saltedOneOfNOTRealRand_of_sqdh_le` through `airom_to_bfrom_distinguish_of_le`, assuming
+`hsqdh` directly on the proof-built `saltedOneOfNOTExtractSqDHExp` with no adversary efficiency
+class or reduction efficiency certificate. -/
 public theorem airom_saltedOneOfNOTRealRand_of_sqdh_le {S T P : ℕ} (g : G)
     (hg : Function.Injective fun k : ZMod q => k • g) (c : Fin n)
     (hunit : ∀ i j : Fin n, i ≠ j → IsUnit ((j.val : ZMod q) - (i.val : ZMod q)))
@@ -85,14 +85,13 @@ public theorem airom_saltedOneOfNOTRealRand_of_sqdh_le {S T P : ℕ} (g : G)
     (saltedOneOfNOTRandExp q g c id)
     (fun _ hB => isQueryBounded_saltedOneOfNOTRealExp g c id hB)
     (fun _ hB => isQueryBounded_saltedOneOfNOTRandExp g c id hB)
-    A hA hP hslack fun O σ => by
-      have h := bfrom_saltedOneOfNOTRealRand_le g hg c hunit O (A.online σ) (hA.online_bounded σ)
-      have hm := mul_le_mul_of_nonneg_left (hsqdh O σ) (by positivity : (0 : ℝ) ≤ 2 * (T : ℝ))
-      linarith
+    A hA hP hslack fun O σ =>
+      bfrom_saltedOneOfNOTRealRand_of_sqdh_le g hg c hunit O (A.online σ) (hA.online_bounded σ)
+        (hsqdh O σ)
 
 /-- Intermediate reduction step (not a standalone computational security theorem, #25914): lifts
-`bfrom_saltedOneOfNOTLR_le` through `airom_to_bfrom_distinguish_of_le`, charging fixed challenge
-coordinates once and assuming `hsqdh` directly on `saltedOneOfNOTExtractSqDHExp`. -/
+`bfrom_saltedOneOfNOTLR_of_sqdh_le` through `airom_to_bfrom_distinguish_of_le`, charging fixed
+challenge coordinates once and assuming `hsqdh` directly on `saltedOneOfNOTExtractSqDHExp`. -/
 public theorem airom_saltedOneOfNOTLR_of_sqdh_le {S T P : ℕ} (g : G)
     (hg : Function.Injective fun k : ZMod q => k • g) (c : Fin n)
     (hunit : ∀ i j : Fin n, i ≠ j → IsUnit ((j.val : ZMod q) - (i.val : ZMod q)))
@@ -112,10 +111,9 @@ public theorem airom_saltedOneOfNOTLR_of_sqdh_le {S T P : ℕ} (g : G)
     (saltedOneOfNOTLRExp q g c true)
     (fun _ hB => isQueryBounded_saltedOneOfNOTLRExp g c false hB)
     (fun _ hB => isQueryBounded_saltedOneOfNOTLRExp g c true hB)
-    A hA hP hslack fun O σ => by
-      have h := bfrom_saltedOneOfNOTLR_le g hg c hunit O (A.online σ) (hA.online_bounded σ)
-      have hm := mul_le_mul_of_nonneg_left (hsqdh O σ) (by positivity : (0 : ℝ) ≤ 4 * (T : ℝ))
-      linarith
+    A hA hP hslack fun O σ =>
+      bfrom_saltedOneOfNOTLR_of_sqdh_le g hg c hunit O (A.online σ) (hA.online_bounded σ)
+        (hsqdh O σ)
 
 end Concrete
 
@@ -142,10 +140,11 @@ public theorem airom_saltedOneOfNOTRealRand_of_cdh_le {S T P : ℕ} (hnq : n ≤
       (2 : ℝ) ^ (-slack) :=
   airom_saltedOneOfNOTRealRand_of_sqdh_le g hg c (fun _ _ h => isUnit_sub_of_prime hnq h)
     A hA hP hslack (eps := Real.sqrt eps) fun O σ => by
-      have hsq := succProbability_saltedSqDH_le_sqrt_cdh g hg O
+      have hsq := succProbability_saltedSqDH_of_cdh_le g hg O
         (oneOfNOTToSqDH g c (fun req => req c) T (A.online σ))
-      rw [bfromGame_eq, bfromGame_eq] at hsq
-      exact hsq.trans (Real.sqrt_le_sqrt (hcdh O σ))
+        (by simpa only [bfromGame_eq, saltedOneOfNOTExtractCDHExp] using hcdh O σ)
+      rw [bfromGame_eq] at hsq
+      exact hsq
 
 /-- Intermediate reduction step (not a standalone computational security theorem, #25914): prime-
 order CDH corollary of `airom_saltedOneOfNOTLR_of_sqdh_le` via `Real.sqrt`. -/
@@ -166,10 +165,11 @@ public theorem airom_saltedOneOfNOTLR_of_cdh_le {S T P : ℕ} (hnq : n ≤ q)
       (2 : ℝ) ^ (-slack) :=
   airom_saltedOneOfNOTLR_of_sqdh_le g hg c (fun _ _ h => isUnit_sub_of_prime hnq h)
     A hA hP hslack (eps := Real.sqrt eps) fun O σ => by
-      have hsq := succProbability_saltedSqDH_le_sqrt_cdh g hg O
+      have hsq := succProbability_saltedSqDH_of_cdh_le g hg O
         (oneOfNOTToSqDH g c (fun p => p.1 c) T (A.online σ))
-      rw [bfromGame_eq, bfromGame_eq] at hsq
-      exact hsq.trans (Real.sqrt_le_sqrt (hcdh O σ))
+        (by simpa only [bfromGame_eq, saltedOneOfNOTExtractCDHExp] using hcdh O σ)
+      rw [bfromGame_eq] at hsq
+      exact hsq
 
 end PrimeConcrete
 
@@ -214,9 +214,8 @@ public theorem airom_saltedOneOfNOTRealRand_zero_of_sqdh_le {T : ℕ} (g : G)
   let O0 : BitFixingOracle (SaltedOneOfNOTDomain Salt G n) (BitString mLen) 0 :=
     ⟨∅, le_rfl, fun _ _ => false⟩
   airom_zero_of_bfrom_le A <|
-    (bfrom_saltedOneOfNOTRealRand_le g hg c hunit O0
-      (A.online Fin.elim0) (hA.online_bounded Fin.elim0)).trans
-      (add_le_add le_rfl (mul_le_mul_of_nonneg_left hsqdh (by positivity)))
+    (bfrom_saltedOneOfNOTRealRand_of_sqdh_le g hg c hunit O0
+      (A.online Fin.elim0) (hA.online_bounded Fin.elim0) hsqdh)
 
 /-- Junk-free pure-ROM (`S = 0`) specialization of `airom_saltedOneOfNOTLR_of_sqdh_le` with no
 presampling budget `P` or failure `slack`. Still an intermediate reduction step (#25914). -/
@@ -235,12 +234,11 @@ public theorem airom_saltedOneOfNOTLR_zero_of_sqdh_le {T : ℕ} (g : G)
   let O0 : BitFixingOracle (SaltedOneOfNOTDomain Salt G n) (BitString mLen) 0 :=
     ⟨∅, le_rfl, fun _ _ => false⟩
   airom_zero_of_bfrom_le A <|
-    (bfrom_saltedOneOfNOTLR_le g hg c hunit O0
-      (A.online Fin.elim0) (hA.online_bounded Fin.elim0)).trans
-      (add_le_add le_rfl (mul_le_mul_of_nonneg_left hsqdh (by positivity)))
+    (bfrom_saltedOneOfNOTLR_of_sqdh_le g hg c hunit O0
+      (A.online Fin.elim0) (hA.online_bounded Fin.elim0) hsqdh)
 
 /-- Junk-free pure-ROM (`S = 0`) zero-loss specialization of
-`bfrom_saltedOneOfNOTTwoIndex_le_sqdh` with no presampling loss. -/
+`bfrom_saltedOneOfNOTTwoIndex_of_sqdh_le` with no presampling loss. -/
 public theorem airom_saltedOneOfNOTTwoIndex_zero_of_sqdh_le (g : G)
     (hunit : ∀ i j : Fin n, i ≠ j → IsUnit ((j.val : ZMod q) - (i.val : ZMod q)))
     (A : AIROMAdversary (SaltedOneOfNOTDomain Salt G n) (BitString mLen) 0
@@ -255,7 +253,7 @@ public theorem airom_saltedOneOfNOTTwoIndex_zero_of_sqdh_le (g : G)
     ⟨∅, le_rfl, fun _ _ => false⟩
   rw [saltedOneOfNOTTwoIndexGame,
     airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ _ => false) Fin.elim0]
-  exact (bfrom_saltedOneOfNOTTwoIndex_le_sqdh (q := q) g hunit O0 (A.online Fin.elim0)).trans hsqdh
+  exact bfrom_saltedOneOfNOTTwoIndex_of_sqdh_le (q := q) g hunit O0 (A.online Fin.elim0) hsqdh
 
 end ZeroAdvice
 

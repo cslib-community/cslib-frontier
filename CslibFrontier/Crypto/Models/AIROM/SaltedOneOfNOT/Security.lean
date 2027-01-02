@@ -17,23 +17,30 @@ import Mathlib.Tactic.Positivity
 /-!
 # BF-ROM Multi-Message Hiding Bounds for Salted Random-Oracle 1-out-of-n OT
 
-Averages `CoreBound.bfrom_unfixed_sel_rand_le` over `(a, x, r)` and splits on
+Averages `CoreBound.bfrom_unfixed_sel_rand_of_sqdh_le` over `(a, x, r)` and splits on
 `exists i != c, qPoint g a x u i in O.fixed` before the left-vs-right triangle inequality so fixed
 challenge coordinates are charged once in both games:
 
-* `Real` vs `Rand-except-c`: `(n - 1) * P / (|Salt| * q ^ 2) + 2 * T * Pr[extractSqDH]`
-* `Left` vs `Right` (agreeing at `c`): `(n - 1) * P / (|Salt| * q ^ 2) + 4 * T * Pr[extractSqDH]`
+* `Real` vs `Rand-except-c`: `(n - 1) * P / (|Salt| * q ^ 2) + 2 * T * eps`
+* `Left` vs `Right` (agreeing at `c`): `(n - 1) * P / (|Salt| * q ^ 2) + 4 * T * eps`
 
 Also supplies prime-order square-root CDH corollaries via `SqDH.saltedSqDHToCDH`.
 
+**Scope disclosure (intermediate reduction steps, #25914):** These `BF-ROM` theorems are
+intermediate reduction steps, not standalone computational security theorems. Every conditional
+theorem assumes an explicit bound `eps` on the proof-built query-extraction experiment
+(`saltedOneOfNOTExtractSqDHExp` or `saltedOneOfNOTExtractCDHExp`), with no adversary efficiency
+class or reduction efficiency certificate. Standalone computational Square-DH / CDH security of
+salted 1-out-of-`n` OT remains open.
+
 ## Main results
 
-* `Cslib.Crypto.AIROM.SaltedOneOfNOT.bfrom_saltedOneOfNOTRealRand_le`,
-  `Cslib.Crypto.AIROM.SaltedOneOfNOT.bfrom_saltedOneOfNOTLR_le`: concrete `(P, T)`-`BF-ROM`
-  Square-DH bounds.
-* `Cslib.Crypto.AIROM.SaltedOneOfNOT.bfrom_saltedOneOfNOTRealRand_cdh_le`,
-  `Cslib.Crypto.AIROM.SaltedOneOfNOT.bfrom_saltedOneOfNOTLR_cdh_le`: concrete `(P, T)`-`BF-ROM`
-  CDH corollaries via `Real.sqrt`.
+* `Cslib.Crypto.AIROM.SaltedOneOfNOT.bfrom_saltedOneOfNOTRealRand_of_sqdh_le`,
+  `Cslib.Crypto.AIROM.SaltedOneOfNOT.bfrom_saltedOneOfNOTLR_of_sqdh_le`: concrete `(P, T)`-`BF-ROM`
+  Square-DH reduction steps.
+* `Cslib.Crypto.AIROM.SaltedOneOfNOT.bfrom_saltedOneOfNOTRealRand_of_cdh_le`,
+  `Cslib.Crypto.AIROM.SaltedOneOfNOT.bfrom_saltedOneOfNOTLR_of_cdh_le`: concrete `(P, T)`-`BF-ROM`
+  CDH reduction steps via `Real.sqrt`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedOneOfNOT
@@ -206,25 +213,30 @@ variable {Salt G State : Type} {q n mLen : ℕ}
   [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [AddCommGroup G] [Fintype G] [DecidableEq G] [Module (ZMod q) G] [NeZero q]
 
-/-- **BF-ROM Salted 1-out-of-`n` OT Multi-Message Hiding (`IND$-CPA` except `c`).**
-Charges fixed challenge coordinates once: `(n - 1) * P / (|Salt| * q ^ 2) + 2 * T * Pr[SqDH]`. -/
-public theorem bfrom_saltedOneOfNOTRealRand_le {P T : ℕ} (g : G)
+/-- Intermediate reduction step (not a standalone computational security theorem, #25914):
+charges fixed challenge coordinates once (`(n - 1) * P / (|Salt| * q ^ 2) + 2 * T * eps`),
+assuming `hsqdh` directly on the proof-built `saltedOneOfNOTExtractSqDHExp` with no adversary
+efficiency class or reduction efficiency certificate. -/
+public theorem bfrom_saltedOneOfNOTRealRand_of_sqdh_le {P T : ℕ} (g : G)
     (hg : Function.Injective fun k : ZMod q => k • g) (c : Fin n)
     (hunit : ∀ i j : Fin n, i ≠ j → IsUnit ((j.val : ZMod q) - (i.val : ZMod q)))
     (O : BitFixingOracle (SaltedOneOfNOTDomain Salt G n) (BitString mLen) P)
     (B : SaltedOneOfNOTOnline Salt G State (Fin n → BitString mLen) q n mLen)
-    (hB : ∀ v, (B v).IsQueryBounded T) :
+    (hB : ∀ v, (B v).IsQueryBounded T) {eps : ℝ}
+    (hsqdh : (Game.succProbability (evalAgainstOracle O.toPMF
+      (saltedOneOfNOTExtractSqDHExp g c (fun req => req c) T B)) : ℝ) ≤ eps) :
     (Game.advantage
       (bfromGame O (saltedOneOfNOTRealExp q g c id) B)
       (bfromGame O (saltedOneOfNOTRandExp q g c id) B) : ℝ) ≤
     (((n - 1) * P : ℕ) : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
-      2 * (T : ℝ) * (Game.succProbability (evalAgainstOracle O.toPMF
-        (saltedOneOfNOTExtractSqDHExp g c (fun req => req c) T B)) : ℝ) := by
+      2 * (T : ℝ) * eps := by
   rw [bfromGame_eq, bfromGame_eq]
-  exact bfrom_avg_of_unfixed_le (Req := Fin n → BitString mLen) g hg c (fun req => req c) O
+  refine (bfrom_avg_of_unfixed_le (Req := Fin n → BitString mLen) g hg c (fun req => req c) O
     (fun a x r => saltedOneOfNOTRealLoop g c id a x r B)
     (fun a x r => saltedOneOfNOTRandLoop g c id a x r B) B (coeff := 2) (by norm_num)
-    fun a x r hfix => bfrom_unfixed_sel_rand_le g c id hunit O hB a x r hfix
+    fun a x r hfix =>
+      bfrom_unfixed_sel_rand_of_sqdh_le g c id hunit O hB a x r hfix le_rfl).trans ?_
+  exact add_le_add le_rfl (mul_le_mul_of_nonneg_left hsqdh (by positivity))
 
 private theorem advantage_lr_le_add (gL gR gRand : Game) {u : ℝ}
     (hL : (Game.advantage gL gRand : ℝ) ≤ u) (hR : (Game.advantage gR gRand : ℝ) ≤ u) :
@@ -257,37 +269,41 @@ private theorem bfrom_unfixed_lr_le {P T : ℕ} (g : G) (c : Fin n)
   have hrandEq : saltedOneOfNOTRandLoop g c (lrSelect c false) a x r B =
       saltedOneOfNOTRandLoop g c (lrSelect c true) a x r B := by
     simp [saltedOneOfNOTRandLoop, lrSelect]
-  have hL := bfrom_unfixed_sel_rand_le g c (lrSelect c false) hunit O hB a x r hfix
-  have hR := bfrom_unfixed_sel_rand_le g c (lrSelect c true) hunit O hB a x r hfix
+  have hL := bfrom_unfixed_sel_rand_of_sqdh_le g c (lrSelect c false) hunit O hB a x r hfix le_rfl
+  have hR := bfrom_unfixed_sel_rand_of_sqdh_le g c (lrSelect c true) hunit O hB a x r hfix le_rfl
   rw [hselL] at hL
   rw [hselR, ← hrandEq] at hR
   have h2 := advantage_lr_le_add _ _ _ hL hR
   linarith
 
-/-- **BF-ROM Salted 1-out-of-`n` OT Left-vs-Right `IND-CPA` Bound (agreeing at `c`).**
-Splits fixed challenge coordinates before the triangle inequality so they are charged once:
-`(n - 1) * P / (|Salt| * q ^ 2) + 4 * T * Pr[SqDH]`. -/
-public theorem bfrom_saltedOneOfNOTLR_le {P T : ℕ} (g : G)
+/-- Intermediate reduction step (not a standalone computational security theorem, #25914):
+splits fixed challenge coordinates before the left-vs-right triangle inequality so they are
+charged once (`(n - 1) * P / (|Salt| * q ^ 2) + 4 * T * eps`), assuming `hsqdh` directly on the
+proof-built `saltedOneOfNOTExtractSqDHExp` with no adversary efficiency class or reduction
+efficiency certificate. -/
+public theorem bfrom_saltedOneOfNOTLR_of_sqdh_le {P T : ℕ} (g : G)
     (hg : Function.Injective fun k : ZMod q => k • g) (c : Fin n)
     (hunit : ∀ i j : Fin n, i ≠ j → IsUnit ((j.val : ZMod q) - (i.val : ZMod q)))
     (O : BitFixingOracle (SaltedOneOfNOTDomain Salt G n) (BitString mLen) P)
     (B : SaltedOneOfNOTOnline Salt G State
       ((Fin n → BitString mLen) × (Fin n → BitString mLen)) q n mLen)
-    (hB : ∀ v, (B v).IsQueryBounded T) :
+    (hB : ∀ v, (B v).IsQueryBounded T) {eps : ℝ}
+    (hsqdh : (Game.succProbability (evalAgainstOracle O.toPMF
+      (saltedOneOfNOTExtractSqDHExp g c (fun p => p.1 c) T B)) : ℝ) ≤ eps) :
     (Game.advantage
       (bfromGame O (saltedOneOfNOTLRExp q g c false) B)
       (bfromGame O (saltedOneOfNOTLRExp q g c true) B) : ℝ) ≤
     (((n - 1) * P : ℕ) : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
-      4 * (T : ℝ) * (Game.succProbability (evalAgainstOracle O.toPMF
-        (saltedOneOfNOTExtractSqDHExp g c (fun p => p.1 c) T B)) : ℝ) := by
+      4 * (T : ℝ) * eps := by
   rw [bfromGame_eq, bfromGame_eq, saltedOneOfNOTLRExp, saltedOneOfNOTLRExp]
-  exact bfrom_avg_of_unfixed_le
+  refine (bfrom_avg_of_unfixed_le
     (Req := (Fin n → BitString mLen) × (Fin n → BitString mLen))
     g hg c (fun p => p.1 c) O
     (fun a x r => saltedOneOfNOTRealLoop g c (lrSelect c false) a x r B)
     (fun a x r => saltedOneOfNOTRealLoop g c (lrSelect c true) a x r B) B
     (coeff := 4) (by norm_num) fun a x r hfix =>
-      bfrom_unfixed_lr_le g c hunit O B hB a x r hfix
+      bfrom_unfixed_lr_le g c hunit O B hB a x r hfix).trans ?_
+  exact add_le_add le_rfl (mul_le_mul_of_nonneg_left hsqdh (by positivity))
 
 end Bounds
 
@@ -297,43 +313,51 @@ variable {Salt G State : Type} {q n mLen : ℕ}
   [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [AddCommGroup G] [Fintype G] [DecidableEq G] [Module (ZMod q) G] [Fact q.Prime]
 
-/-- Prime-order CDH corollary of `bfrom_saltedOneOfNOTRealRand_le` via `saltedSqDHToCDH`. -/
-public theorem bfrom_saltedOneOfNOTRealRand_cdh_le {P T : ℕ} (hnq : n ≤ q)
+/-- Intermediate reduction step (not a standalone computational security theorem, #25914): prime-
+order CDH corollary of `bfrom_saltedOneOfNOTRealRand_of_sqdh_le` via `saltedSqDHToCDH`, assuming
+`hcdh` directly on the proof-built `saltedOneOfNOTExtractCDHExp` with no adversary efficiency class
+or reduction efficiency certificate. -/
+public theorem bfrom_saltedOneOfNOTRealRand_of_cdh_le {P T : ℕ} (hnq : n ≤ q)
     (g : G) (hg : Function.Injective fun k : ZMod q => k • g) (c : Fin n)
     (O : BitFixingOracle (SaltedOneOfNOTDomain Salt G n) (BitString mLen) P)
     (B : SaltedOneOfNOTOnline Salt G State (Fin n → BitString mLen) q n mLen)
-    (hB : ∀ v, (B v).IsQueryBounded T) :
+    (hB : ∀ v, (B v).IsQueryBounded T) {eps : ℝ}
+    (hcdh : (Game.succProbability (evalAgainstOracle O.toPMF
+      (saltedOneOfNOTExtractCDHExp g c (fun req => req c) T B)) : ℝ) ≤ eps) :
     (Game.advantage
       (bfromGame O (saltedOneOfNOTRealExp q g c id) B)
       (bfromGame O (saltedOneOfNOTRandExp q g c id) B) : ℝ) ≤
     (((n - 1) * P : ℕ) : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
-      2 * (T : ℝ) * Real.sqrt (Game.succProbability (evalAgainstOracle O.toPMF
-        (saltedOneOfNOTExtractCDHExp g c (fun req => req c) T B)) : ℝ) := by
-  have hsq := succProbability_saltedSqDH_le_sqrt_cdh g hg O
+      2 * (T : ℝ) * Real.sqrt eps := by
+  have hsq := succProbability_saltedSqDH_of_cdh_le g hg O
     (oneOfNOTToSqDH g c (fun req => req c) T B)
-  rw [bfromGame_eq, bfromGame_eq] at hsq
-  exact (bfrom_saltedOneOfNOTRealRand_le g hg c
-    (fun _ _ h => isUnit_sub_of_prime hnq h) O B hB).trans
-    (add_le_add le_rfl (mul_le_mul_of_nonneg_left hsq (by positivity)))
+    (by simpa only [bfromGame_eq, saltedOneOfNOTExtractCDHExp] using hcdh)
+  rw [bfromGame_eq] at hsq
+  exact bfrom_saltedOneOfNOTRealRand_of_sqdh_le g hg c
+    (fun _ _ h => isUnit_sub_of_prime hnq h) O B hB hsq
 
-/-- Prime-order CDH corollary of `bfrom_saltedOneOfNOTLR_le` via `saltedSqDHToCDH`. -/
-public theorem bfrom_saltedOneOfNOTLR_cdh_le {P T : ℕ} (hnq : n ≤ q)
+/-- Intermediate reduction step (not a standalone computational security theorem, #25914): prime-
+order CDH corollary of `bfrom_saltedOneOfNOTLR_of_sqdh_le` via `saltedSqDHToCDH`, assuming `hcdh`
+directly on the proof-built `saltedOneOfNOTExtractCDHExp` with no adversary efficiency class or
+reduction efficiency certificate. -/
+public theorem bfrom_saltedOneOfNOTLR_of_cdh_le {P T : ℕ} (hnq : n ≤ q)
     (g : G) (hg : Function.Injective fun k : ZMod q => k • g) (c : Fin n)
     (O : BitFixingOracle (SaltedOneOfNOTDomain Salt G n) (BitString mLen) P)
     (B : SaltedOneOfNOTOnline Salt G State
       ((Fin n → BitString mLen) × (Fin n → BitString mLen)) q n mLen)
-    (hB : ∀ v, (B v).IsQueryBounded T) :
+    (hB : ∀ v, (B v).IsQueryBounded T) {eps : ℝ}
+    (hcdh : (Game.succProbability (evalAgainstOracle O.toPMF
+      (saltedOneOfNOTExtractCDHExp g c (fun p => p.1 c) T B)) : ℝ) ≤ eps) :
     (Game.advantage
       (bfromGame O (saltedOneOfNOTLRExp q g c false) B)
       (bfromGame O (saltedOneOfNOTLRExp q g c true) B) : ℝ) ≤
     (((n - 1) * P : ℕ) : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
-      4 * (T : ℝ) * Real.sqrt (Game.succProbability (evalAgainstOracle O.toPMF
-        (saltedOneOfNOTExtractCDHExp g c (fun p => p.1 c) T B)) : ℝ) := by
-  have hsq := succProbability_saltedSqDH_le_sqrt_cdh g hg O
+      4 * (T : ℝ) * Real.sqrt eps := by
+  have hsq := succProbability_saltedSqDH_of_cdh_le g hg O
     (oneOfNOTToSqDH g c (fun p => p.1 c) T B)
-  rw [bfromGame_eq, bfromGame_eq] at hsq
-  exact (bfrom_saltedOneOfNOTLR_le g hg c (fun _ _ h => isUnit_sub_of_prime hnq h) O B hB).trans
-    (add_le_add le_rfl (mul_le_mul_of_nonneg_left hsq (by positivity)))
+    (by simpa only [bfromGame_eq, saltedOneOfNOTExtractCDHExp] using hcdh)
+  rw [bfromGame_eq] at hsq
+  exact bfrom_saltedOneOfNOTLR_of_sqdh_le g hg c (fun _ _ h => isUnit_sub_of_prime hnq h) O B hB hsq
 
 end PrimeBounds
 

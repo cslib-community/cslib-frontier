@@ -449,19 +449,14 @@ private example :
     (Game.advantage (bfromGame O (saltedOneOfNOTRealExp 17 (1 : ZMod 17) 0 id) B)
       (bfromGame O (saltedOneOfNOTRandExp 17 (1 : ZMod 17) 0 id) B) : ℝ) < 1 := by
   intro _ O B
-  have hbd := bfrom_saltedOneOfNOTRealRand_le (1 : ZMod 17) (injective_smul_one_zmod 17) 0
-    (fun _ _ h => isUnit_sub_of_prime (by decide : 2 ≤ 17) h) O B
-    (isQueryBounded_stage1QueryOnline 0 _)
   have hsq := stage1_sqdh_le O 0 (fun req => req 0) (fun pad _ => pad)
+  have hbd := bfrom_saltedOneOfNOTRealRand_of_sqdh_le (1 : ZMod 17) (injective_smul_one_zmod 17) 0
+    (fun _ _ h => isUnit_sub_of_prime (by decide : 2 ≤ 17) h) O B
+    (isQueryBounded_stage1QueryOnline 0 _) hsq
   dsimp only [B] at hbd ⊢
   simp only [BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at hbd
-  norm_num at hbd hsq ⊢
-  refine lt_of_le_of_lt hbd ?_
-  calc (1 : ℝ) / 1156 + 2 * _ ≤ (1 : ℝ) / 1156 + 2 * (1 / 17) := by
-          gcongr
-          convert hsq
-          congr!
-    _ < 1 := by norm_num
+  norm_num at hbd ⊢
+  linarith
 
 private example :
     have : Fact (Nat.Prime 17) := ⟨by norm_num⟩
@@ -472,15 +467,15 @@ private example :
     (Game.advantage (bfromGame O (saltedOneOfNOTLRExp 17 (1 : ZMod 17) 0 false) B)
       (bfromGame O (saltedOneOfNOTLRExp 17 (1 : ZMod 17) 0 true) B) : ℝ) < 1 := by
   intro _ O B
-  have hbd := bfrom_saltedOneOfNOTLR_le (1 : ZMod 17) (injective_smul_one_zmod 17) 0
-    (fun _ _ h => isUnit_sub_of_prime (by decide : 2 ≤ 17) h) O B
-    (isQueryBounded_stage1QueryOnline 0 _)
   have hsq := stage1_sqdh_le O 0
     (fun p : (Fin 2 → BitString 2) × (Fin 2 → BitString 2) => p.1 0)
     (fun pad : BitString 2 => (fun _ : Fin 2 => pad, fun _ : Fin 2 => fun _ : Fin 2 => false))
+  have hbd := bfrom_saltedOneOfNOTLR_of_sqdh_le (1 : ZMod 17) (injective_smul_one_zmod 17) 0
+    (fun _ _ h => isUnit_sub_of_prime (by decide : 2 ≤ 17) h) O B
+    (isQueryBounded_stage1QueryOnline 0 _) hsq
   dsimp only [B] at hbd
   simp only [BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at hbd
-  norm_num at hbd hsq ⊢
+  norm_num at hbd ⊢
   linarith
 
 private example :

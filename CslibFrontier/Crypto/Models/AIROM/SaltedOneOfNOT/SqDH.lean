@@ -30,6 +30,11 @@ Proves:
 3. Constant-zero sanity bounds `prob_const_zero_sqdh_le` and `prob_const_zero_cdh_le` over `ZMod p`
    for prime `p`, reused by non-vacuity witnesses.
 
+**Scope disclosure (intermediate reduction steps, #25914):** The conditional bound theorems in
+this module are intermediate reduction steps, not standalone computational security theorems. Each
+assumes an explicit bound `eps` directly on the reduction (`twoIndexToSqDH` or `saltedSqDHToCDH`)
+with no adversary efficiency class or reduction efficiency certificate.
+
 ## Main definitions
 
 * `Cslib.Crypto.AIROM.SaltedOneOfNOT.twoIndexToSqDH`: exact zero-loss two-index to Square-DH
@@ -40,13 +45,13 @@ Proves:
 
 * `Cslib.Crypto.AIROM.SaltedOneOfNOT.isQueryBounded_twoIndexToSqDH`,
   `Cslib.Crypto.AIROM.SaltedOneOfNOT.isQueryBounded_saltedSqDHToCDH`: query-budget preservation.
-* `Cslib.Crypto.AIROM.SaltedOneOfNOT.bfrom_saltedOneOfNOTTwoIndex_le_sqdh`,
-  `Cslib.Crypto.AIROM.SaltedOneOfNOT.bfrom_saltedOneOfNOTTwoIndex_le_sqdh_of_prime`,
-  `Cslib.Crypto.AIROM.SaltedOneOfNOT.airom_saltedOneOfNOTTwoIndex_le_sqdh`: exact zero-loss
-  two-index to Square-DH bounds.
-* `Cslib.Crypto.AIROM.SaltedOneOfNOT.sq_succProbability_saltedSqDH_le_cdh`,
-  `Cslib.Crypto.AIROM.SaltedOneOfNOT.succProbability_saltedSqDH_le_sqrt_cdh`: quantitative
-  Square-DH to CDH bounds against any bit-fixing oracle `O`.
+* `Cslib.Crypto.AIROM.SaltedOneOfNOT.bfrom_saltedOneOfNOTTwoIndex_of_sqdh_le`,
+  `Cslib.Crypto.AIROM.SaltedOneOfNOT.bfrom_saltedOneOfNOTTwoIndex_of_sqdh_le_of_prime`,
+  `Cslib.Crypto.AIROM.SaltedOneOfNOT.airom_saltedOneOfNOTTwoIndex_of_sqdh_le`: conditional
+  zero-loss two-index to Square-DH reduction steps.
+* `Cslib.Crypto.AIROM.SaltedOneOfNOT.sq_succProbability_saltedSqDH_of_cdh_le`,
+  `Cslib.Crypto.AIROM.SaltedOneOfNOT.succProbability_saltedSqDH_of_cdh_le`: conditional
+  quantitative Square-DH to CDH reduction steps against any bit-fixing oracle `O`.
 * `Cslib.Crypto.AIROM.SaltedOneOfNOT.prob_const_zero_sqdh_le`,
   `Cslib.Crypto.AIROM.SaltedOneOfNOT.prob_const_zero_cdh_le`: constant-zero sanity bounds.
 -/
@@ -147,18 +152,20 @@ private theorem eval_twoIndex_le_sqdh_fixed {Salt G : Type} {q n mLen : ℕ}
     split_ifs <;> simp
   · simp [hwin]
 
-/-- Exact zero-loss `(P, Q)`-`BF-ROM` reduction from malicious-receiver two-index extraction to
-salted Square-DH. -/
-public theorem bfrom_saltedOneOfNOTTwoIndex_le_sqdh {Salt G : Type} {q n mLen P : ℕ}
+/-- Intermediate reduction step (not a standalone computational security theorem, #25914): exact
+zero-loss `(P, Q)`-`BF-ROM` reduction from malicious-receiver two-index extraction to salted
+Square-DH, conditioned on `hsqdh` for `twoIndexToSqDH` with no adversary efficiency class or
+reduction efficiency certificate. -/
+public theorem bfrom_saltedOneOfNOTTwoIndex_of_sqdh_le {Salt G : Type} {q n mLen P : ℕ}
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [AddCommGroup G] [Fintype G] [DecidableEq G] [Module (ZMod q) G] [NeZero q]
     (g : G) (hunit : ∀ i j : Fin n, i ≠ j → IsUnit ((j.val : ZMod q) - (i.val : ZMod q)))
     (O : BitFixingOracle (SaltedOneOfNOTDomain Salt G n) (BitString mLen) P)
-    (B : SaltedOneOfNOTTwoIndexOnline Salt G n mLen) :
-    (Game.succProbability (bfromGame O (saltedOneOfNOTTwoIndexExp q g) B) : ℝ) ≤
-      (Game.succProbability (bfromGame O (saltedSqDHExperiment q g)
-        (twoIndexToSqDH (q := q) B)) : ℝ) := by
-  refine ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_
+    (B : SaltedOneOfNOTTwoIndexOnline Salt G n mLen) {eps : ℝ}
+    (hsqdh : (Game.succProbability (bfromGame O (saltedSqDHExperiment q g)
+      (twoIndexToSqDH (q := q) B)) : ℝ) ≤ eps) :
+    (Game.succProbability (bfromGame O (saltedOneOfNOTTwoIndexExp q g) B) : ℝ) ≤ eps := by
+  refine (ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_).trans hsqdh
   simp only [bfromGame, evalAgainstOracle, saltedOneOfNOTTwoIndexExp, saltedSqDHExperiment,
     run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform, PMF.bind_apply]
   refine tsum_le_tsum fun H => mul_le_mul_right ?_ _
@@ -168,30 +175,34 @@ public theorem bfrom_saltedOneOfNOTTwoIndex_le_sqdh {Salt G : Type} {q n mLen P 
   simp only [run_bind, ProbComp.eval_bind, PMF.bind_apply] at h
   exact mul_le_mul_right h _
 
-/-- Prime-order corollary of `bfrom_saltedOneOfNOTTwoIndex_le_sqdh` for `n <= q`. -/
-public theorem bfrom_saltedOneOfNOTTwoIndex_le_sqdh_of_prime {Salt G : Type} {q n mLen P : ℕ}
+/-- Intermediate reduction step (not a standalone computational security theorem, #25914): prime-
+order corollary of `bfrom_saltedOneOfNOTTwoIndex_of_sqdh_le` for `n <= q`. -/
+public theorem bfrom_saltedOneOfNOTTwoIndex_of_sqdh_le_of_prime {Salt G : Type} {q n mLen P : ℕ}
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [AddCommGroup G] [Fintype G] [DecidableEq G] [Module (ZMod q) G] [Fact q.Prime]
     (hnq : n ≤ q) (g : G)
     (O : BitFixingOracle (SaltedOneOfNOTDomain Salt G n) (BitString mLen) P)
-    (B : SaltedOneOfNOTTwoIndexOnline Salt G n mLen) :
-    (Game.succProbability (bfromGame O (saltedOneOfNOTTwoIndexExp q g) B) : ℝ) ≤
-      (Game.succProbability (bfromGame O (saltedSqDHExperiment q g)
-        (twoIndexToSqDH (q := q) B)) : ℝ) :=
-  bfrom_saltedOneOfNOTTwoIndex_le_sqdh g (fun _ _ h => isUnit_sub_of_prime hnq h) O B
+    (B : SaltedOneOfNOTTwoIndexOnline Salt G n mLen) {eps : ℝ}
+    (hsqdh : (Game.succProbability (bfromGame O (saltedSqDHExperiment q g)
+      (twoIndexToSqDH (q := q) B)) : ℝ) ≤ eps) :
+    (Game.succProbability (bfromGame O (saltedOneOfNOTTwoIndexExp q g) B) : ℝ) ≤ eps :=
+  bfrom_saltedOneOfNOTTwoIndex_of_sqdh_le g (fun _ _ h => isUnit_sub_of_prime hnq h) O B hsqdh
 
-/-- Exact zero-loss `(S, Q)`-`AI-ROM` reduction from two-index extraction to salted Square-DH. -/
-public theorem airom_saltedOneOfNOTTwoIndex_le_sqdh {Salt G : Type} {q n mLen S : ℕ}
+/-- Intermediate reduction step (not a standalone computational security theorem, #25914): exact
+zero-loss `(S, Q)`-`AI-ROM` reduction from two-index extraction to salted Square-DH, conditioned on
+`hsqdh` for `twoIndexToSqDH` with no adversary efficiency class or reduction efficiency
+certificate. -/
+public theorem airom_saltedOneOfNOTTwoIndex_of_sqdh_le {Salt G : Type} {q n mLen S : ℕ}
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [AddCommGroup G] [Fintype G] [DecidableEq G] [Module (ZMod q) G] [NeZero q]
     (g : G) (hunit : ∀ i j : Fin n, i ≠ j → IsUnit ((j.val : ZMod q) - (i.val : ZMod q)))
     (A : AIROMAdversary (SaltedOneOfNOTDomain Salt G n) (BitString mLen) S
-      (SaltedPKInput Salt G) (SaltedOneOfNOTTwoIndexOutput G n)) :
-    (Game.succProbability (saltedOneOfNOTTwoIndexGame q g A) : ℝ) ≤
-      (Game.succProbability (saltedSqDHGame q g
-        { preprocess := A.preprocess
-          online := fun σ => twoIndexToSqDH (q := q) (A.online σ) }) : ℝ) := by
-  refine ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_
+      (SaltedPKInput Salt G) (SaltedOneOfNOTTwoIndexOutput G n)) {eps : ℝ}
+    (hsqdh : (Game.succProbability (saltedSqDHGame q g
+      { preprocess := A.preprocess
+        online := fun σ => twoIndexToSqDH (q := q) (A.online σ) }) : ℝ) ≤ eps) :
+    (Game.succProbability (saltedOneOfNOTTwoIndexGame q g A) : ℝ) ≤ eps := by
+  refine (ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_).trans hsqdh
   simp only [saltedOneOfNOTTwoIndexGame, saltedSqDHGame, airomGame, saltedOneOfNOTTwoIndexExp,
     saltedSqDHExperiment, run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform,
     PMF.bind_apply]
@@ -348,19 +359,20 @@ private theorem sqDHToCDH_odd_fixed {Salt G : Type} {q n mLen : ℕ}
     exact mul_le_mul_right (Finset.sum_le_sum fun y _ =>
       mul_le_mul_right (sqDHToCDH_odd_pt h2 g H a sqAdv x y) _) _
 
-/-- **Quantitative Square-DH to CDH reduction in `BF-ROM`:** for every prime `q` and every
-bit-fixing oracle `O`, squaring the Square-DH success probability is at most the CDH success
-probability of `saltedSqDHToCDH g sqAdv`. -/
-public theorem sq_succProbability_saltedSqDH_le_cdh {Salt G : Type} {q n mLen P : ℕ}
+/-- Intermediate reduction step (not a standalone computational security theorem, #25914): for
+every prime `q` and every bit-fixing oracle `O`, squaring the Square-DH success probability is at
+most `eps` given `hcdh` on `saltedSqDHToCDH g sqAdv`, with no adversary efficiency class or
+reduction efficiency certificate. -/
+public theorem sq_succProbability_saltedSqDH_of_cdh_le {Salt G : Type} {q n mLen P : ℕ}
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [AddCommGroup G] [Fintype G] [DecidableEq G] [Module (ZMod q) G] [Fact q.Prime]
     (g : G) (hg : Function.Injective fun k : ZMod q => k • g)
     (O : BitFixingOracle (SaltedOneOfNOTDomain Salt G n) (BitString mLen) P)
     (sqAdv : SaltedPKInput Salt G →
-      ProbOracleComp (fun _ : SaltedOneOfNOTDomain Salt G n => BitString mLen) G) :
-    (Game.succProbability (bfromGame O (saltedSqDHExperiment q g) sqAdv) : ℝ) ^ 2 ≤
-      (Game.succProbability (bfromGame O (saltedCDHExperiment q g)
-      (saltedSqDHToCDH (q := q) g sqAdv)) : ℝ) := by
+      ProbOracleComp (fun _ : SaltedOneOfNOTDomain Salt G n => BitString mLen) G) {eps : ℝ}
+    (hcdh : (Game.succProbability (bfromGame O (saltedCDHExperiment q g)
+      (saltedSqDHToCDH (q := q) g sqAdv)) : ℝ) ≤ eps) :
+    (Game.succProbability (bfromGame O (saltedSqDHExperiment q g) sqAdv) : ℝ) ^ 2 ≤ eps := by
   let μ : PMF ((SaltedOneOfNOTDomain Salt G n → BitString mLen) × Salt) :=
     O.toPMF.bind fun H => (PMF.uniformOfFintype Salt).map (H, ·)
   let Gsq (p : (SaltedOneOfNOTDomain Salt G n → BitString mLen) × Salt) : Game :=
@@ -382,7 +394,7 @@ public theorem sq_succProbability_saltedSqDH_le_cdh {Salt G : Type} {q n mLen P 
         bfromGame O (saltedCDHExperiment q g) (saltedSqDHToCDH (q := q) g sqAdv) := by
       simp [μ, Hcdh, bfromGame, evalAgainstOracle, saltedCDHExperiment, PMF.bind_map,
         Function.comp_def, run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
-    simpa only [hG, hH, zero_mul, sub_zero] using hbind
+    exact le_trans (by simpa only [hG, hH, zero_mul, sub_zero] using hbind) hcdh
   · by_cases h2 : q = 2
     · have hs1 : Game.succProbability (Hcdh p) = 1 := by
         rw [Game.succProbability, sqDHToCDH_orderTwo_fixed h2 g hg p.1 p.2 sqAdv,
@@ -396,18 +408,19 @@ public theorem sq_succProbability_saltedSqDH_le_cdh {Salt G : Type} {q n mLen P 
       ennreal_to_real at hENN
       simpa [Gsq, Hcdh, Game.succProbability, ENNReal.coe_toNNReal_eq_toReal, sub_zero] using hENN
 
-/-- Square-root corollary of `sq_succProbability_saltedSqDH_le_cdh`. -/
-public theorem succProbability_saltedSqDH_le_sqrt_cdh {Salt G : Type} {q n mLen P : ℕ}
+/-- Intermediate reduction step (not a standalone computational security theorem, #25914): square-
+root corollary of `sq_succProbability_saltedSqDH_of_cdh_le`. -/
+public theorem succProbability_saltedSqDH_of_cdh_le {Salt G : Type} {q n mLen P : ℕ}
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [AddCommGroup G] [Fintype G] [DecidableEq G] [Module (ZMod q) G] [Fact q.Prime]
     (g : G) (hg : Function.Injective fun k : ZMod q => k • g)
     (O : BitFixingOracle (SaltedOneOfNOTDomain Salt G n) (BitString mLen) P)
     (sqAdv : SaltedPKInput Salt G →
-      ProbOracleComp (fun _ : SaltedOneOfNOTDomain Salt G n => BitString mLen) G) :
-    (Game.succProbability (bfromGame O (saltedSqDHExperiment q g) sqAdv) : ℝ) ≤
-      Real.sqrt (Game.succProbability (bfromGame O (saltedCDHExperiment q g)
-        (saltedSqDHToCDH (q := q) g sqAdv)) : ℝ) :=
-  Real.le_sqrt_of_sq_le (sq_succProbability_saltedSqDH_le_cdh g hg O sqAdv)
+      ProbOracleComp (fun _ : SaltedOneOfNOTDomain Salt G n => BitString mLen) G) {eps : ℝ}
+    (hcdh : (Game.succProbability (bfromGame O (saltedCDHExperiment q g)
+      (saltedSqDHToCDH (q := q) g sqAdv)) : ℝ) ≤ eps) :
+    (Game.succProbability (bfromGame O (saltedSqDHExperiment q g) sqAdv) : ℝ) ≤ Real.sqrt eps :=
+  Real.le_sqrt_of_sq_le (sq_succProbability_saltedSqDH_of_cdh_le g hg O sqAdv hcdh)
 
 /-! ### Constant-Zero Sanity Bounds Over `ZMod p` -/
 

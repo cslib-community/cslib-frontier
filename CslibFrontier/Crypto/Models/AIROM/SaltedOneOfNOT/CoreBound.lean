@@ -38,8 +38,8 @@ query-tracing Square-DH extractor `extractSqDHAt` via `O.toPMF_bind_bind_extend`
   bounded by `2 * T` times `extractSqDHAt` success probability.
 * `Cslib.Crypto.AIROM.SaltedOneOfNOT.adv_real_rand_le_prob_hit`: unfixed-challenge real-vs-ideal
   advantage bounded by the unchosen-branch query-hit probability.
-* `Cslib.Crypto.AIROM.SaltedOneOfNOT.bfrom_unfixed_sel_rand_le`: unfixed-challenge real-vs-ideal
-  bound in terms of `extractSqDHAt`.
+* `Cslib.Crypto.AIROM.SaltedOneOfNOT.bfrom_unfixed_sel_rand_of_sqdh_le`: intermediate
+  unfixed-challenge real-vs-ideal reduction step (#25914) conditioned on `extractSqDHAt`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedOneOfNOT
@@ -404,8 +404,10 @@ public theorem adv_real_rand_le_prob_hit [Fintype Salt] [DecidableEq Salt] [Fint
     rw [PMF.toOuterMeasure_map_apply]
     exact congrArg (fun μ : PMF _ => μ.toOuterMeasure {z | bad z.2}) (eval_run_trace H _ []).symm
 
-/-- Unfixed-challenge real-vs-ideal bound in terms of `extractSqDHAt`. -/
-public theorem bfrom_unfixed_sel_rand_le [Fintype Salt] [DecidableEq Salt]
+/-- Intermediate reduction step (not a standalone computational security theorem, #25914):
+unfixed-challenge real-vs-ideal bound conditioned on an upper bound `hsqdh` on `extractSqDHAt`,
+with no adversary efficiency class or reduction efficiency certificate. -/
+public theorem bfrom_unfixed_sel_rand_of_sqdh_le [Fintype Salt] [DecidableEq Salt]
     [Fintype G] [DecidableEq G] {P T : ℕ}
     (g : G) (c : Fin n) (sel : Req → Fin n → BitString mLen)
     (hunit : ∀ i j : Fin n, i ≠ j → IsUnit ((j.val : ZMod q) - (i.val : ZMod q)))
@@ -413,13 +415,19 @@ public theorem bfrom_unfixed_sel_rand_le [Fintype Salt] [DecidableEq Salt]
     {B : SaltedOneOfNOTOnline Salt G State Req q n mLen} (hB : ∀ v, (B v).IsQueryBounded T)
     (a : Salt) (x r : ZMod q)
     (hfix : ∀ i : NonChoice n c,
-      qPoint g a x (oneOfNOTReceiverMsg g (x • g) c r) i.val ∉ O.fixed) :
+      qPoint g a x (oneOfNOTReceiverMsg g (x • g) c r) i.val ∉ O.fixed)
+    {eps : ℝ}
+    (hsqdh :
+      Pr[evalAgainstOracle O.toPMF (extractSqDHAt g c (fun req => sel req c) T a x r B)] ≤
+        eps) :
     (Game.advantage (evalAgainstOracle O.toPMF (saltedOneOfNOTRealLoop g c sel a x r B))
       (evalAgainstOracle O.toPMF (saltedOneOfNOTRandLoop g c sel a x r B)) : ℝ) ≤
-    2 * (T : ℝ) *
-      Pr[evalAgainstOracle O.toPMF (extractSqDHAt g c (fun req => sel req c) T a x r B)] := by
+    2 * (T : ℝ) * eps := by
   classical
   refine (adv_real_rand_le_prob_hit g c sel O B a x r hfix).trans ?_
+  refine (?_ : _ ≤ 2 * (T : ℝ) *
+      Pr[evalAgainstOracle O.toPMF (extractSqDHAt g c (fun req => sel req c) T a x r B)]).trans
+    (mul_le_mul_of_nonneg_left hsqdh (by positivity))
   rw [evalAgainstOracle, evalAgainstOracle, Probability.PMF.bind_apply_toReal,
     Probability.PMF.bind_apply_toReal, Finset.mul_sum]
   refine Finset.sum_le_sum fun H _ => ?_

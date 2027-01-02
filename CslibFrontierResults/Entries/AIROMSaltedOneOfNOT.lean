@@ -45,16 +45,16 @@ register_result "airom-salted-one-of-n-ot-defs" where
     Square-DH, and CDH experiments."
 
 register_result "airom-salted-one-of-n-ot-sqdh" where
-  title := "Zero-loss two-index extraction and Square-DH to CDH reduction in BF-ROM"
+  title := "Conditional two-index extraction and Square-DH to CDH reduction steps in BF-ROM"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.AIROM.SaltedOneOfNOT.bfrom_saltedOneOfNOTTwoIndex_le_sqdh,
-    Cslib.Crypto.AIROM.SaltedOneOfNOT.bfrom_saltedOneOfNOTTwoIndex_le_sqdh_of_prime,
-    Cslib.Crypto.AIROM.SaltedOneOfNOT.airom_saltedOneOfNOTTwoIndex_le_sqdh,
-    Cslib.Crypto.AIROM.SaltedOneOfNOT.sq_succProbability_saltedSqDH_le_cdh,
-    Cslib.Crypto.AIROM.SaltedOneOfNOT.succProbability_saltedSqDH_le_sqrt_cdh
+    Cslib.Crypto.AIROM.SaltedOneOfNOT.bfrom_saltedOneOfNOTTwoIndex_of_sqdh_le,
+    Cslib.Crypto.AIROM.SaltedOneOfNOT.bfrom_saltedOneOfNOTTwoIndex_of_sqdh_le_of_prime,
+    Cslib.Crypto.AIROM.SaltedOneOfNOT.airom_saltedOneOfNOTTwoIndex_of_sqdh_le,
+    Cslib.Crypto.AIROM.SaltedOneOfNOT.sq_succProbability_saltedSqDH_of_cdh_le,
+    Cslib.Crypto.AIROM.SaltedOneOfNOT.succProbability_saltedSqDH_of_cdh_le
   ]
   corollaries := [
     Cslib.Crypto.AIROM.SaltedOneOfNOT.isQueryBounded_twoIndexToSqDH,
@@ -64,33 +64,38 @@ register_result "airom-salted-one-of-n-ot-sqdh" where
     Cslib.Crypto.AIROM.SaltedOneOfNOT.prob_const_zero_cdh_le
   ]
   review := .recorded
-  scope := "Exact zero-loss, query-preserving reduction twoIndexToSqDH from malicious-receiver \
-    two-index extraction to salted Square-DH whenever distinct indices have unit difference in \
-    ZMod q (in particular prime q with n <= q), plus quantitative polarization reduction \
-    saltedSqDHToCDH proving succProbability(Square-DH)^2 <= succProbability(CDH) over every prime \
-    q (both q = 2 and odd primes) against every bit-fixing oracle O."
+  scope := "Intermediate reduction steps (not standalone computational security theorems, #25914): \
+    exact zero-loss, query-preserving reduction twoIndexToSqDH from malicious-receiver two-index \
+    extraction to salted Square-DH whenever distinct indices have unit difference in ZMod q (in \
+    particular prime q with n <= q), plus quantitative polarization reduction saltedSqDHToCDH \
+    proving succProbability(Square-DH)^2 <= eps given CDH <= eps over every prime q (both q = 2 \
+    and odd primes) against every bit-fixing oracle O, with no adversary efficiency class or \
+    reduction efficiency certificate."
 
 register_result "airom-salted-one-of-n-ot-security" where
-  title := "BF-ROM multi-message hiding bounds for salted 1-out-of-n OT"
+  title := "Conditional BF-ROM multi-message hiding steps for salted 1-out-of-n OT"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.AIROM.SaltedOneOfNOT.bfrom_saltedOneOfNOTRealRand_le,
-    Cslib.Crypto.AIROM.SaltedOneOfNOT.bfrom_saltedOneOfNOTLR_le,
-    Cslib.Crypto.AIROM.SaltedOneOfNOT.bfrom_saltedOneOfNOTRealRand_cdh_le,
-    Cslib.Crypto.AIROM.SaltedOneOfNOT.bfrom_saltedOneOfNOTLR_cdh_le
+    Cslib.Crypto.AIROM.SaltedOneOfNOT.bfrom_saltedOneOfNOTRealRand_of_sqdh_le,
+    Cslib.Crypto.AIROM.SaltedOneOfNOT.bfrom_saltedOneOfNOTLR_of_sqdh_le,
+    Cslib.Crypto.AIROM.SaltedOneOfNOT.bfrom_saltedOneOfNOTRealRand_of_cdh_le,
+    Cslib.Crypto.AIROM.SaltedOneOfNOT.bfrom_saltedOneOfNOTLR_of_cdh_le
   ]
   corollaries := [
     Cslib.Crypto.AIROM.SaltedOneOfNOT.isQueryBounded_oneOfNOTToSqDH
   ]
   review := .recorded
-  scope := "Concrete (P, T)-BF-ROM multi-message hiding bounds via the (2 * T + 1)-query \
-    Square-DH extractor oneOfNOTToSqDH (sampling receiver randomness internally and choosing a \
-    uniform logged query across 2 * T slots). Splits fixed challenge coordinates before the \
-    left-vs-right triangle inequality so both IND$-CPA (except c) and IND-CPA (agreeing at c) \
-    charge (n - 1) * P / (|Salt| * q^2) once, plus 2 * T respectively 4 * T times the extracted \
-    Square-DH success probability (and sqrt-CDH corollaries via saltedSqDHToCDH)."
+  scope := "Intermediate reduction steps (not standalone computational security theorems, #25914): \
+    concrete (P, T)-BF-ROM multi-message hiding bounds via the (2 * T + 1)-query Square-DH \
+    extractor oneOfNOTToSqDH (sampling receiver randomness internally and picking a uniform \
+    logged query across 2 * T slots). Splits fixed challenge coordinates before the left-vs-right \
+    triangle inequality so both IND$-CPA (except c) and IND-CPA (agreeing at c) charge \
+    (n - 1) * P / (|Salt| * q^2) once, plus 2 * T respectively 4 * T times eps (or sqrt eps for \
+    CDH via saltedSqDHToCDH), assuming explicit bounds on saltedOneOfNOTExtractSqDHExp / \
+    saltedOneOfNOTExtractCDHExp with no adversary efficiency class or reduction efficiency \
+    certificate."
 
 register_result "airom-salted-one-of-n-ot-bounds" where
   title := "AI-ROM intermediate reduction steps, S = 0 corollaries, and sharp Negligible lifts"
@@ -110,7 +115,7 @@ register_result "airom-salted-one-of-n-ot-bounds" where
   ]
   review := .recorded
   scope := "Intermediate reduction steps (not standalone computational security theorems, #25914): \
-    lifts bfrom_saltedOneOfNOTRealRand_le and bfrom_saltedOneOfNOTLR_le through \
+    lifts bfrom_saltedOneOfNOTRealRand_of_sqdh_le and bfrom_saltedOneOfNOTLR_of_sqdh_le through \
     airom_to_bfrom_distinguish_of_le assuming bounds directly on the proof-built \
     saltedOneOfNOTExtractSqDHExp / saltedOneOfNOTExtractCDHExp for a computationally unbounded \
     AIROMAdversary without an adversary efficiency class or reduction efficiency certificate. \
