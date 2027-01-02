@@ -78,10 +78,6 @@ private theorem prob_bind_uniform_comm {K γ : Type} [Fintype K] [Nonempty K]
     rw [Finset.sum_comm]
     exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
 
-private theorem abs_prob_sub_le_one (p₁ p₂ : ProbComp Bool) : |Pr[p₁] - Pr[p₂]| ≤ 1 := by
-  have h := NNReal.coe_le_one.mpr (Game.advantage_le_one (ProbComp.eval p₁) (ProbComp.eval p₂))
-  rwa [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability] at h
-
 /-! ### Generic Lazy-Table Loop and Equivalence -/
 
 section LazyTable

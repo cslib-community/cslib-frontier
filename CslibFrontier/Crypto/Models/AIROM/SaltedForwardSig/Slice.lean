@@ -168,10 +168,6 @@ later forgeries are verified in the sub-run. -/
     reindexProg (R := R) e (pure v) = pure v :=
   rfl
 
-private theorem abs_prob_sub_le_one (p q : ProbComp Bool) : |Pr[p] - Pr[q]| ≤ 1 := by
-  have h := NNReal.coe_le_one.mpr (Game.advantage_le_one (ProbComp.eval p) (ProbComp.eval q))
-  rwa [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability] at h
-
 omit [DecidableEq Salt] in
 private theorem fsRealV_succ_eq (ep : Fin (L + 1) → E) (msg : Fin (L + 1) → M) (a : Salt)
     (k : K) (keys : Fin (L + 1) → K) (j : Fin L) (m : M) (sigma : K) :

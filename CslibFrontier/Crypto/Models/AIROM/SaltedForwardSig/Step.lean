@@ -34,8 +34,6 @@ against the shifted forger `fsShiftAdv B`. Combining these bounds with
 
 ## Main results
 
-* `Cslib.Crypto.AIROM.SaltedForwardSig.bfrom_fsSlice_avg_eq`: slice-average decomposition of any
-  `BF-ROM` success probability along `fsSliceEquiv`.
 * `Cslib.Crypto.AIROM.SaltedForwardSig.avg_le_inv_add_avg`: averaging a pointwise
   `1 / |K| + (1 / |K|) * sum g` bound over salts, a dummy key, and an oracle distribution.
 * `Cslib.Crypto.AIROM.SaltedForwardSig.abs_fsRealRun_plant_sub_le`: real and blind runs differ
@@ -52,24 +50,6 @@ open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal Probability
 
 variable {Salt K E M : Type} {L : ℕ}
-
-/-- Average decomposition of a `BF-ROM` success probability along the epoch-key slices. -/
-public theorem bfrom_fsSlice_avg_eq [Fintype Salt] [DecidableEq Salt] [Fintype K] [Nonempty K]
-    [DecidableEq K] [Fintype E] [DecidableEq E] [Fintype M] [DecidableEq M] {P : ℕ}
-    (O : BitFixingOracle (FSDomain Salt K E M) K P)
-    (p : ProbOracleComp (fun _ : FSDomain Salt K E M => K) Bool)
-    (g : Salt → K → (Salt × K × FSSliceTag E M → K) → ℝ)
-    (hrun : ∀ H', Pr[(reindexProg fsSliceEquiv p).run fun x => pure (H' x)] =
-      (Fintype.card Salt : ℝ)⁻¹ * ∑ a, (Fintype.card K : ℝ)⁻¹ * ∑ k, g a k H') :
-    (Game.succProbability (evalAgainstOracle O.toPMF p) : ℝ) =
-      (Fintype.card Salt : ℝ)⁻¹ * ∑ a, (Fintype.card K : ℝ)⁻¹ * ∑ k,
-        ∑ H', ((mapBitFixingOracle fsSliceEquiv O).toPMF H').toReal * g a k H' := by
-  rw [Game.coe_succProbability, evalAgainstOracle_reindex fsSliceEquiv O,
-    evalAgainstOracle, Probability.PMF.bind_apply_toReal]
-  simp_rw [hrun, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun _ _ => Finset.sum_comm.trans
-    (Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring)
 
 /-- Averaging a pointwise bound `I a H <= 1 / |K| + (1 / |K|) * sum_u g a u H` over salts,
 a dummy key, and an oracle distribution `w`. -/
@@ -181,7 +161,7 @@ public theorem prob_reindex_fsForgeExp_sub [Fintype Salt] [Nonempty Salt] [Finty
 
 omit [DecidableEq K] [DecidableEq M] in
 /-- The remaining run makes at most `2 * L + T` oracle queries. -/
-public theorem isQueryBounded_fsPre {T : ℕ} (hB : ∀ c, (B c).IsQueryBounded T) (a : Salt)
+private theorem isQueryBounded_fsPre {T : ℕ} (hB : ∀ c, (B c).IsQueryBounded T) (a : Salt)
     (s u : K) : (fsPre ep msg B a s u).IsQueryBounded (2 * L + T) := by
   have h := (isQueryBounded_fsChainM a u (Fin.tail ep) (Fin.tail msg)).bind fun res =>
     (hB (a, Fin.cons s res.1, res.2 (Fin.last L))).bind fun out =>
@@ -217,7 +197,7 @@ public theorem sum_fsHitRun_le [DecidableEq Salt] [Fintype K] {T : ℕ}
   linarith
 
 /-- Shifted sub-run: averaging the remaining run over the epoch-0 signature gives `fsSubRun`. -/
-public theorem fsSubRun_eq [Fintype K] [Nonempty K] (a : Salt) (u : K)
+private theorem fsSubRun_eq [Fintype K] [Nonempty K] (a : Salt) (u : K)
     (H : Salt × K × FSSliceTag E M → K) :
     (Fintype.card K : ℝ)⁻¹ * ∑ s, Pr[(reindexProg fsSliceEquiv (fsPre ep msg B a s u) >>=
         fun v => reindexProg fsSliceEquiv (fsSubV ep msg a v)).run fun x => pure (H x)] =
@@ -252,7 +232,7 @@ public theorem fsIdealRun_le [Fintype K] [Nonempty K] [Fintype E] [DecidableEq E
   have h1 := sum_uniformOracle_freshHit_le (Sum.inl (ep 0)) (Sum.inr (ep 0, msg 0)) W
     (fun _ _ _ => ENNReal.toReal_nonneg)
     (fun _ _ => (Probability.PMF.sum_toReal _).le) (fsFreshPt ep msg) (fsFreshPt_ne ep msg)
-  have h2 := sum_uniformOracle_pair (K := K) (Sum.inl_ne_inr (a := ep 0) (b := (ep 0, msg 0)))
+  have h2 := sum_uniformOracle_pair (R := K) (Sum.inl_ne_inr (a := ep 0) (b := (ep 0, msg 0)))
     fun u s => ∑ v, W u s v * G v
   have h3 (u : K) : (Fintype.card K : ℝ)⁻¹ * ∑ s, ∑ v, W u s v * G v = fsSubRun ep msg B a u H := by
     rw [← fsSubRun_eq ep msg B a u H]

@@ -32,7 +32,6 @@ non-vacuity examples.
 
 ## Main definitions
 
-* `Cslib.Crypto.AIROM.SaltedForwardSig.unsaltedFSTable`: the offline lookup table.
 * `Cslib.Crypto.AIROM.SaltedForwardSig.unsaltedFSTableAdversary`: the unsalted symmetric forger.
 
 ## Main results
@@ -54,15 +53,15 @@ open scoped NNReal Probability
 
 /-- Offline lookup table of the unsalted symmetric break: each epoch-0 tag/signature on `m0` is
 mapped to the epoch-0 tag/signature on `m1` under a chosen preimage key. -/
-@[expose] public noncomputable def unsaltedFSTable {K E M : Type} [Nonempty K] (e0 : E)
+private noncomputable def unsaltedFSTable {K E M : Type} [Nonempty K] (e0 : E)
     (m0 m1 : M) (H : FSDomain Unit K E M → K) : K → K :=
   open scoped Classical in
   Function.extend (fun k : K => H ((), tagSign e0 k m0)) (fun k => H ((), tagSign e0 k m1))
     fun _ => Classical.choice ‹Nonempty K›
 
 /-- Zero-RO-query preprocessing forger against the unsalted (`Salt = Unit`) one-epoch symmetric
-(MAC-style) scheme: stores `unsaltedFSTable` in `S >= log2 |K -> K|` advice bits and outputs the
-table entry of the honest epoch-0 tag/signature as a forgery on `m1`. -/
+(MAC-style) scheme: stores an offline lookup table in `S >= log2 |K -> K|` advice bits and outputs
+the table entry of the honest epoch-0 tag/signature as a forgery on `m1`. -/
 public noncomputable def unsaltedFSTableAdversary {K E M : Type} [Fintype K] [Nonempty K]
     [DecidableEq K] (e0 : E) (m0 m1 : M) {S : ℕ} (hS : Fintype.card (K → K) ≤ 2 ^ S) :
     AIROMAdversary (FSDomain Unit K E M) K S (FSView Unit K 1) (Option (Fin 1 × M × K)) where
@@ -77,12 +76,6 @@ public noncomputable def unsaltedFSTableAdversary {K E M : Type} [Fintype K] [No
     (hS : Fintype.card (K → K) ≤ 2 ^ S) :
     (unsaltedFSTableAdversary e0 m0 m1 hS).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ _ => OracleComp.IsCostBounded.pure _ 0
-
-private theorem prob_pure_decide (p : Prop) [Decidable p] :
-    Pr[(pure (decide p) : ProbComp Bool)] = if p then 1 else 0 := by
-  by_cases h : p
-  · simp [h]
-  · simp [h]
 
 private theorem prob_unsaltedFS_run_eq {K E M : Type} [Fintype K] [Nonempty K] [DecidableEq K]
     [DecidableEq M] (e0 : E) {m0 m1 : M} (hne : m0 ≠ m1) {S : ℕ}
@@ -102,7 +95,9 @@ private theorem prob_unsaltedFS_run_eq {K E M : Type} [Fintype K] [Nonempty K] [
     Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_unique, Nat.cast_one, inv_one,
     one_mul, Finset.univ_unique, PUnit.default_eq_unit, Finset.sum_singleton,
     ← Finset.mul_sum]
-  exact congrArg _ (Finset.sum_congr rfl fun k _ => prob_pure_decide _)
+  exact congrArg _ (Finset.sum_congr rfl fun k _ => by
+    rw [ProbComp.probability_pure]
+    exact if_congr decide_eq_true_iff rfl rfl)
 
 /-- **Unsalted Symmetric Forward-Signature Preprocessing Break.** Whenever `m0 != m1` and
 `|K -> K| <= 2 ^ S`, the zero-RO-query `unsaltedFSTableAdversary` forges a past-epoch symmetric

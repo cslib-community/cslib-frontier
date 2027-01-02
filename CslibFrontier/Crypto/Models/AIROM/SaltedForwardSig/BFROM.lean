@@ -60,10 +60,11 @@ private theorem bfrom_fsForge_step_le {P L T : ℕ} (O : BitFixingOracle (FSDoma
           (bfromGame O (fsForgeExp (Fin.tail ep) (Fin.tail msg)) (fsShiftAdv B)) : ℝ) := by
   let w : (Salt × K × FSSliceTag E M → K) → ℝ := fun H =>
     ((mapBitFixingOracle fsSliceEquiv O).toPMF H).toReal
-  have hR := bfrom_fsSlice_avg_eq O (fsForgeExp ep msg B) (fsRealRun ep msg B)
+  have hR := bfrom_reindex_avg_eq fsSliceEquiv O (fsForgeExp ep msg B) (fsRealRun ep msg B)
     (prob_reindex_fsForgeExp_succ ep msg B)
-  have hS := bfrom_fsSlice_avg_eq O (fsForgeExp (Fin.tail ep) (Fin.tail msg) (fsShiftAdv B))
-    (fsSubRun ep msg B) (prob_reindex_fsForgeExp_sub ep msg B)
+  have hS := bfrom_reindex_avg_eq fsSliceEquiv O
+    (fsForgeExp (Fin.tail ep) (Fin.tail msg) (fsShiftAdv B)) (fsSubRun ep msg B)
+    (prob_reindex_fsForgeExp_sub ep msg B)
   have havg := bfrom_slice_avg_le (mapBitFixingOracle fsSliceEquiv O) (fsRealRun ep msg B)
     (fsBlindRun ep msg B) (fsHitRun ep msg B) (fsIdealRun ep msg B)
     (fun _ _ _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)

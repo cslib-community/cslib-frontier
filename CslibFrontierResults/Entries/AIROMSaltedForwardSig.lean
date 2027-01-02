@@ -75,9 +75,10 @@ register_result "airom-salted-forward-sig-forward-secrecy" where
     secrecy for the symmetric (MAC-style) forward-secure signature scheme: after state compromise \
     at epoch L, recovering any past epoch key sk_i (i < L) is reduced to symmetric past-epoch \
     forgery with one extra oracle query (computing a fresh epoch tag with the recovered key), \
-    against every oracle distribution. Proves the (P, T)-BF-ROM bound L * P / (|Salt| * |K|) + \
-    L * (T + L + 2) / |K| and junk-free pure-ROM and S = 0 AI-ROM bounds L * (T + L + 2) / |K| \
-    (for at least two messages)."
+    after embedding the message type M into Bool + M so that a fresh message always exists. \
+    Proves the (P, T)-BF-ROM bound L * P / (|Salt| * |K|) + L * (T + L + 2) / |K| and junk-free \
+    pure-ROM and S = 0 AI-ROM bounds L * (T + L + 2) / |K| for every message type M (including \
+    |M| <= 1)."
 
 register_result "airom-salted-forward-sig-airom" where
   title := "(S, T)-AI-ROM and asymptotic symmetric (MAC-style) forward-secure signature security"

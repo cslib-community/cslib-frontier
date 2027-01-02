@@ -81,8 +81,6 @@ public theorem airom_fsForge_le_two {S L T P : ℕ} (ep : Fin L → E) (msg : Fi
       simpa only [Game.coe_succProbability] using
         bfrom_fsForge_le O ep msg (A.online σ) (hA.online_bounded σ)
 
-variable [Nontrivial M]
-
 /-- **AI-ROM Epoch-Key Forward Secrecy (general `P >= 1`).** -/
 public theorem airom_fsKey_le {S L T P : ℕ} (ep : Fin L → E) (msg : Fin L → M)
     (A : AIROMAdversary (FSDomain Salt K E M) K S (FSView Salt K L) (Option (Fin L × K)))
@@ -228,9 +226,9 @@ public theorem negligible_airom_fsForge {S L T : ℕ → ℕ}
       (by positivity) hreg
 
 /-- **Asymptotic `AI-ROM` Epoch-Key Forward Secrecy.** Under the hypotheses of
-`negligible_airom_fsForge` (and at least two messages), every key-recovery adversary family has
+`negligible_airom_fsForge` (for every message type), every key-recovery adversary family has
 negligible success probability. -/
-public theorem negligible_airom_fsKey [∀ n, Nontrivial (M n)] {S L T : ℕ → ℕ}
+public theorem negligible_airom_fsKey {S L T : ℕ → ℕ}
     (hL : PolynomiallyBounded L) (hT : PolynomiallyBounded T)
     (hSK : Negligible (fun n =>
       (S n : ℝ≥0) / ((Fintype.card (Salt n) : ℝ≥0) * (Fintype.card (K n) : ℝ≥0))))
