@@ -97,7 +97,8 @@ private theorem replay_simulates (w f : ℕ → Bool) :
   change advantage (along flag w) (along flag f) _ (replay w) C Z k z ≤ 0
   rw [advantage, replay_eval, Game.advantage_self]
 
-/-- The simulator for a given selection needs no oracle calls. -/
+/-- For each selection the dummy adversary has a zero-call replay simulator.
+General adversaries are handled by the library's dummy-adversary reduction. -/
 theorem emulates (w : ℕ → Bool) : Emulates (along flag w) (flag false) := by
   rw [emulates_iff_emulatesDummy]
   exact ⟨replay w, 0, replay_bounded w, replay_simulates w (fun _ => false)⟩
@@ -164,7 +165,7 @@ the equivalence class of the sequence modulo finite changes. -/
 theorem withRelease_iff {L : Type*} (label : (ℕ → Bool) → L) :
     Simulation.WithRelease (fun w => SimulatesDummy (along flag w) (flag false)) label ↔
       ∀ x y, label x = label y → x =ᶠ[Filter.atTop] y := by
-  rw [simulatesDummy_withRelease_iff flag (flag false) emulates]
+  rw [simulatesDummy_withRelease_iff_of_emulates flag (flag false) emulates]
   simp only [execClose_iff]
 
 /-- All selected protocols emulate the same ideal, yet no shared simulator exists. -/
@@ -184,13 +185,16 @@ theorem uniform_iff {W : Type*} (b : W → ℕ → Bool) (i : W) :
   rw [uniformEmulates_iff_anchor (flag false) i, and_iff_right (emulates (b i))]
   exact agree_iff b (b i)
 
-/-- Member `i` raises its flag only at parameter `i`. Every bounded set of
-members, in particular every finite set, has a common simulator. The entire
-family does not. This is why constant selections cannot replace all selections. -/
-theorem pulse_iff {W : Type*} [Nonempty W] (time : W → ℕ) :
+/-- Member `j` raises its flag only at parameter `time j`. Every bounded set of
+times, in particular every finite set, has a common simulator. Unbounded times
+such as `time := id` show why constant selections cannot replace all selections. -/
+theorem pulse_iff {W : Type*} (time : W → ℕ) :
     UniformEmulates (fun j => along flag (fun k => decide (time j = k))) (fun _ => flag false) ↔
       ∃ m, ∀ j, time j < m := by
-  let i := Classical.arbitrary W
+  rcases isEmpty_or_nonempty W with hempty | hi
+  · exact ⟨fun _ => ⟨0, fun j => isEmptyElim j⟩, fun _ _ _ A pA ha =>
+      ⟨A, pA, ha, fun w => isEmptyElim (w 0)⟩⟩
+  obtain ⟨i⟩ := hi
   rw [uniform_iff (fun j k => decide (time j = k)) i, Filter.eventually_atTop]
   constructor
   · rintro ⟨m, h⟩
@@ -224,8 +228,8 @@ theorem no_least_release (L : Type*) :
     apply least hide
     · let d : BoundedSimulator 1 Unit Unit Unit Bool Unit Bool :=
         ⟨dummyAdversary 1 _ _, 1, dummyAdversary_polyBounded 1 _ _⟩
-      refine ⟨fun o => o.elim d player, fun w => ?_⟩
-      dsimp only [works, hide]
+      refine ⟨fun o => o.val.elim d player, fun w => ?_⟩
+      dsimp only [works, hide, Set.rangeFactorization]
       split_ifs with h
       · rw [h]
         exact (execClose_iff _ _).mpr Filter.EventuallyEq.rfl
@@ -233,10 +237,12 @@ theorem no_least_release (L : Type*) :
     · simp [hide, a, b, Function.comp_def]
   have bc : label b = label c := by
     apply least (fun w => some (Prod.fst ∘ w))
-    · exact ⟨fun o => player (o.getD (fun _ => false)), fun w => replay_simulates _ _⟩
+    · exact ⟨fun o => player (o.val.getD (fun _ => false)), fun w => replay_simulates _ _⟩
     · rfl
   have ha := hs a
-  rw [ab.trans bc] at ha
+  have eac : Set.rangeFactorization label a = Set.rangeFactorization label c :=
+    Subtype.ext (ab.trans bc)
+  rw [eac] at ha
   have e := (execClose_iff (fun _ => false) (fun _ => true)).mp
     (ExecClose.trans ha (ExecClose.symm (hs c)))
   obtain ⟨_, h⟩ := e.exists

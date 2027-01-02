@@ -24,7 +24,8 @@ the adversary or the simulator a selection oracle.
 * `uniformEmulatesOn_const` recovers exactly the library's `EmulatesOn`.
 * `uniformEmulatesOn_iff_reference` tests pairs of selections against a fixed target.
 * `uniformEmulatesOn_iff_anchor` isolates the extra real-world tests beyond one UC proof.
-* `UniformEmulatesOn.oneChild` transports a common child simulator through real UC composition.
+* `UniformEmulatesOn.oneChild` transports a common simulator through UC composition
+  given admission of composed simulators and absorbed tests.
 
 ## References
 
@@ -40,13 +41,13 @@ namespace Cslib.Crypto.Protocols.UC.Computational
 variable {W : Type*} {n : ℕ} {I O N B J K XQ XR FQ FR GQ GR Q R : Type}
 
 /-- For each admitted adversary choose one simulator, before the selection.
-`Witness` enforces target eligibility, test transport and sampled indistinguishability
-on the same word ports at every selection. -/
+The simulator must be eligible even if the family is empty. `Witness`
+enforces test transport and sampled indistinguishability at each selection. -/
 @[expose] def UniformEmulatesOn (party : WordPort (Fin n × I) (Option O))
     (control : WordPort Q R) (p : Profile n I O XQ XR Q R) (t : Profile n I O FQ FR Q R)
     (X : W → Protocol n I O XQ XR) (F : W → Protocol n I O FQ FR) : Prop :=
-  ∀ A, p.Eligible control A → Simulation.Uniform fun w S =>
-    Witness party control p t (along X w) (along F w) A S
+  ∀ A, p.Eligible control A → Simulation.Uniform fun w (S : {s // t.Eligible control s}) =>
+    Witness party control p t (along X w) (along F w) A S.val
 
 section Families
 
@@ -60,7 +61,7 @@ theorem UniformEmulatesOn.along (h : UniformEmulatesOn party control p t X F) (w
     EmulatesOn party control p t (UC.along X w) (UC.along F w) := by
   intro A ha
   obtain ⟨S, hs⟩ := h A ha
-  exact ⟨S, hs w⟩
+  exact ⟨S.val, hs w⟩
 
 /-- In particular take the hidden parameter type to be Unit. -/
 theorem uniformEmulatesOn_const [Nonempty W] (P : Protocol n I O XQ XR)
@@ -70,15 +71,15 @@ theorem uniformEmulatesOn_const [Nonempty W] (P : Protocol n I O XQ XR)
   refine ⟨fun h => h.along (fun _ => Classical.arbitrary W), ?_⟩
   intro h A ha
   obtain ⟨S, hs⟩ := h A ha
-  exact ⟨S, fun _ => hs⟩
+  exact ⟨⟨S, hs.eligible⟩, fun _ => hs⟩
 
 /-- Profile transport through the middle simulator is uniform in the parameter. -/
-theorem UniformEmulatesOn.trans [Nonempty W] (h : UniformEmulatesOn party control p t X F)
+theorem UniformEmulatesOn.trans (h : UniformEmulatesOn party control p t X F)
     (g : UniformEmulatesOn party control t u F G) :
     UniformEmulatesOn party control p u X G := by
   intro A ha
   obtain ⟨S, hs⟩ := h A ha
-  obtain ⟨T, ht⟩ := g S (hs (fun _ => Classical.arbitrary W)).eligible
+  obtain ⟨T, ht⟩ := g S.val S.property
   exact ⟨T, fun w => (hs w).trans (ht w)⟩
 
 /-- For a fixed target service, reusing the third simulator preserves target
@@ -98,7 +99,12 @@ theorem uniformEmulatesOn_iff_reference (H : Protocol n I O FQ FR) (a : ℕ → 
     exact Game.Indistinguishable.trans (hys.close C Z hz)
       (Game.Indistinguishable.trans (Game.Indistinguishable.symm (hxs.close C Z hz))
         (hxr.close C Z hz))
-  exact d.uniform_iff a
+  refine Iff.trans ?_ (d.uniform_iff a)
+  constructor
+  · rintro ⟨S, hs⟩
+    exact ⟨S.val, hs⟩
+  · rintro ⟨S, hs⟩
+    exact ⟨⟨S, (hs a).eligible⟩, hs⟩
 
 /-- Reuse any one ordinary computational UC proof. It suffices, and is
 necessary, that every eligible adversary in the real world yields indistinguishable
@@ -116,13 +122,15 @@ theorem uniformEmulatesOn_iff_anchor (H : Protocol n I O FQ FR) (i : W) :
       (Game.Indistinguishable.symm ((hs (fun _ => i)).close C Z hz))
   · rintro ⟨hi, hc⟩ A ha
     obtain ⟨S, hs⟩ := hi A ha
-    exact ⟨S, fun w => ⟨hs.eligible, hs.carry,
+    exact ⟨⟨S, hs.eligible⟩, fun w => ⟨hs.eligible, hs.carry,
       fun C Z hz => Game.Indistinguishable.trans (hc A ha w C Z hz) (hs.close C Z hz)⟩⟩
 
 end Families
 
 /-- Replace one child even if the caller depends on the same selection. The
 admission proofs can depend on that selection. The outer simulator cannot.
+This rule is conditional. A selected caller may fail the tester conditions,
+for example if selection makes its code noncomputable.
 As in `oneChild_of_emulates`, the hypotheses cover the simulator's resources,
 the absorbed tester and the return of test admission. -/
 theorem UniformEmulatesOn.oneChild
@@ -137,24 +145,26 @@ theorem UniformEmulatesOn.oneChild
     (pf : Profile n J K FQ FR (RoutedNetQ n J XQ) (RoutedNetR K XR))
     (child : UniformEmulatesOn childParty childControl px pf X F)
     (hdummy : px.Eligible childControl (dummyAdversary n _ _))
-    (sim : ∀ S w, Witness childParty childControl px pf (UC.along X w) (UC.along F w)
-        (dummyAdversary n _ _) S →
+    (sim : ∀ S, pf.Eligible childControl S →
+      (∀ w, Witness childParty childControl px pf (UC.along X w) (UC.along F w)
+        (dummyAdversary n _ _) S) →
       ∀ A, p.Eligible control A → t.Eligible control (compSim (hybridSim S) A))
     (absorb : ∀ (w : ℕ → W) A, p.Eligible control A → ∀ C Z, p.Tests party control A C Z →
       px.Tests childParty childControl (dummyAdversary n _ _) C
         (innerTester (fun k => P (w k) k) C A Z))
-    (carry : ∀ S w, Witness childParty childControl px pf (UC.along X w) (UC.along F w)
-        (dummyAdversary n _ _) S →
-      ∀ A, p.Eligible control A → ∀ C Z, p.Tests party control A C Z →
+    (carry : ∀ S, (∀ w, Witness childParty childControl px pf (UC.along X w) (UC.along F w)
+        (dummyAdversary n _ _) S) →
+      ∀ (w : ℕ → W) A, p.Eligible control A → ∀ C Z, p.Tests party control A C Z →
         pf.Tests childParty childControl S C (innerTester (fun k => P (w k) k) C A Z) →
       t.Tests party control (compSim (hybridSim S) A) C Z) :
     UniformEmulatesOn party control p t
       (fun w => compose (P w) (X w)) (fun w => compose (P w) (F w)) := by
-  obtain ⟨S, hs⟩ := child _ hdummy
+  obtain ⟨⟨S, he⟩, hs⟩ := child _ hdummy
   intro A ha
-  refine ⟨compSim (hybridSim S) A, fun w => ?_⟩
+  have hsim := sim S he hs A ha
+  refine ⟨⟨compSim (hybridSim S) A, hsim⟩, fun w => ?_⟩
   let parent : HybridProtocol n I O N B J K := fun k => P (w k) k
   exact oneChildWitness parent (UC.along X w) (UC.along F w) S party control childParty childControl
-    p t px pf (hs w) A (sim S w (hs w) A ha) (absorb w A ha) (carry S w (hs w) A ha)
+    p t px pf (hs w) A hsim (absorb w A ha) (carry S hs w A ha)
 
 end Cslib.Crypto.Protocols.UC.Computational

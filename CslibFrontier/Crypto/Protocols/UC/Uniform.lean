@@ -23,7 +23,7 @@ with the security parameter. The simulator must be chosen before the selection.
 * `uniformEmulates_const` recovers the library's full call-bounded `Emulates`.
 * `uniformEmulates_iff_dummy` and `UniformEmulates.compose` use one simulator even
   when the caller depends on the same hidden parameter as the subroutine.
-* `uniformEmulates_iff_reference` and `simulatesDummy_withRelease_iff` characterize
+* `uniformEmulates_iff_reference` and `simulatesDummy_withRelease_iff_of_emulates` characterize
   sharing and initial disclosures for a fixed ideal service.
 * `uniformEmulates_iff_anchor` needs just one ordinary UC proof and one uniform
   bound on distinguishing the real machines from the reference machine.
@@ -179,7 +179,7 @@ theorem uniformEmulates_iff_reference (a : ℕ → W) :
 suffices exactly when no two selections with the same label can be told apart by
 the real dummy experiment. Each selection must individually emulate the target.
 Giving out a label selects a whole simulator, with its own polynomial bound. -/
-theorem simulatesDummy_withRelease_iff [Nonempty W] {L : Type*}
+theorem simulatesDummy_withRelease_iff_of_emulates {L : Type*}
     (possible : ∀ w, Emulates (along π w) F) (label : (ℕ → W) → L) :
     (Simulation.WithRelease (fun w => SimulatesDummy (along π w) F) label) ↔
       ∀ x y, label x = label y →
@@ -221,7 +221,7 @@ variable {π}
 /-- Uniformity over selectors is equivalent to one negligible bound for all hidden
 values at once. The hard direction chooses a near-worst value at each security
 parameter and applies the hypothesis to that single selection. -/
-theorem execClose_along_iff [Nonempty W] (A : ExecAdversary n I O N R Q T)
+theorem execClose_along_iff (A : ExecAdversary n I O N R Q T)
     (S : ExecAdversary n I O B D Q T) :
     (∀ w, ExecClose (along π w) (along φ w) A S) ↔
       ∀ pZ : Polynomial ℕ, ∃ ν : ℕ → ℝ≥0, Negligible ν ∧
@@ -229,6 +229,8 @@ theorem execClose_along_iff [Nonempty W] (A : ExecAdversary n I O N R Q T)
           Z.PolyBounded pZ → ∀ k z, advantage (π i) (φ i) A S C Z k z ≤ ν k := by
   constructor
   · intro h pZ
+    rcases isEmpty_or_nonempty W with h₀ | hW
+    · exact ⟨_, negligible_zero, fun i => isEmptyElim i⟩
     let f (k : ℕ) (i : W) : Set ℝ≥0 :=
       {a | ∃ C Z, Environment.PolyBounded Z pZ ∧ ∃ z, advantage (π i) (φ i) A S C Z k z = a}
     have hb (k) : ∀ i, ∀ a ∈ f k i, a ≤ 1 := by
@@ -254,7 +256,6 @@ theorem uniformEmulates_iff_anchor (i : W) :
         ∀ j C (Z : Environment n I O (RoutedNetQ n I N) (RoutedNetR O R)),
           Z.PolyBounded pZ → ∀ k z,
           advantage (π j) (π i) (dummyAdversary n _ _) (dummyAdversary n _ _) C Z k z ≤ ν k := by
-  let _ : Nonempty W := ⟨i⟩
   rw [← execClose_along_iff (π := π) (φ := fun _ => π i)]
   constructor
   · intro h

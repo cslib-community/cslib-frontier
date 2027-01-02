@@ -383,7 +383,8 @@ Take W to be `Unit`. The equivalences `uniformEmulates_const` and
 recover Frontier's `UC.Emulates` and `Computational.EmulatesOn` exactly. The first
 bounds calls and leaves local computation unrestricted. The second keeps the
 same strict-PPT profiles, tester restrictions and auxiliary-input samplers.
-Check honest efficiency separately for `Computational.Realizes`. See the
+For `Computational.Realizes` also check honest efficiency, unrestricted profiles
+and canonical port encodings. See the
 [UC audit](uc-tcb-audit.md) for the differences from
 [Canetti, Definition 9](https://par.nsf.gov/servlets/purl/10256860).
 Both results use Frontier's static corruption and typed ports. A hidden index
@@ -391,6 +392,16 @@ can select arbitrary code at each k. The theorem gives no efficiency certificate
 for the selected family. For an external service shared with other protocols
 see [Canetti, Dodis, Pass and Walfish](https://cs.nyu.edu/~dodis/ps/uc-global.pdf)
 on global setup. The index carries no shared mutable state.
+
+There is a close precedent in secure compilation.
+[Abate et al., §4.1](https://arxiv.org/pdf/1807.04603v6#page=8)
+use one source context per target context across all programs (RrHC).
+Their comparison is equality of trace sets.
+[Patrignani et al.](https://squera.github.io/pdf/uc-is-sc-j.pdf)
+connect UC and robust compilation.
+[Computational RHC, Definition 6](https://arxiv.org/pdf/2401.15041v1#page=4)
+allows the source context to depend on the program. The question here is how
+to check uniformity across UC executions when a member can vary with k.
 
 For a **fixed** ideal F, use `uniformEmulates_iff_anchor`.
 
@@ -418,7 +429,10 @@ Apply `UniformEmulates.trans` with the existing
 lifted by `uniformEmulates_const`. The outer simulator works for all choices
 of OT implementation. A family proof for the OT implementations is a premise.
 For strict-PPT profiles, `UniformEmulatesOn.oneChild` still requires the
-simulator eligibility and test admission proofs of the one-child rule.
+dummy adversary and composed simulator eligibility proofs, plus admission
+and return of the absorbed test for each selection. An arbitrary selection can
+make the absorbed caller inefficient. The premises may use the fact that the
+child simulator works for the entire family.
 
 ### Test the quantifiers on one network bit
 
@@ -441,12 +455,19 @@ in both worlds.
   For the flag it is enough and necessary to know the sequence up to finitely
   many positions. This statement concerns an advance label on the entire
   selection, distinct from the online releases in `Disclosure.seq`.
+  The equal-label condition resembles [declassified noninterference](https://software.imdea.org/~ab/Publications/wyliwyl.pdf#page=5).
+  Here the observations are equivalence classes of real UC executions.
+  Compare [Haagh et al., Theorem 1](https://arxiv.org/pdf/1806.07197v1#page=6)
+  on passive MPC, where a simulator can run a compatible input obtained by
+  inversion. Here a compatible representative is selected by mathematical
+  choice and individual emulatability supplies its simulator.
 * **Varying ideals.** Consider (real, ideal) flag pairs (0,0), (1,1), (1,0).
   One label reveals the real bit. Another just says whether the bits match,
   allowing forwarding on a match and replay of 1 otherwise. A label coarser
   than both must identify all three. The same ideal 0 would then need to
-  simulate both real bits. `no_least_release` proves the obstruction for
-  arbitrary sequence pairs by using these constants.
+  simulate both real bits. `no_least_release` lifts this obstruction to all
+  sequence pairs. There the second label hides the real sequence on a match
+  and reveals it on a mismatch.
 
 ### Turn a finite privacy check into a UC theorem
 

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Mathlib.Data.Set.Operations
 
 /-!
 # One simulator across hidden parameters
@@ -38,10 +39,10 @@ variable {W S L : Type*} {works : W → S → Prop}
 @[expose] def Uniform (works : W → S → Prop) : Prop :=
   ∃ s, ∀ w, works w s
 
-/-- Preselect a strategy by the disclosed label. This is a family of strategies,
-with no claim that computing the label or selecting its strategy is efficient. -/
+/-- Preselect a strategy for each attainable label, before the execution starts.
+No efficiency claim is made for computing the label or selecting a strategy. -/
 @[expose] def WithRelease (works : W → S → Prop) (label : W → L) : Prop :=
-  ∃ choose : L → S, ∀ w, works w (choose (label w))
+  ∃ choose : Set.range label → S, ∀ w, works w (choose (Set.rangeFactorization label w))
 
 /-- Any three corners of a rectangle of valid simulations imply the fourth. -/
 @[expose] def Difunctional (works : W → S → Prop) : Prop :=
@@ -61,23 +62,20 @@ theorem Difunctional.uniform_iff (h : Difunctional works) (a : W) :
     exact h ha hw ht
 
 /-- If every parameter is simulatable separately, equality of the sets of valid
-simulators is the coarsest sufficient disclosure. Empty label fibers can use the
-strategy for any fixed parameter. -/
-theorem Difunctional.withRelease_iff [Nonempty W] (h : Difunctional works)
+simulators is the coarsest sufficient disclosure. Each attainable label needs
+only one representative. -/
+theorem Difunctional.withRelease_iff (h : Difunctional works)
     (possible : ∀ w, ∃ s, works w s) (label : W → L) :
     WithRelease works label ↔ ∀ x y, label x = label y → works x = works y := by
   constructor
   · rintro ⟨f, hf⟩ x y e
-    have hy : works y (f (label x)) := e.symm ▸ hf y
+    have eq : Set.rangeFactorization label x = Set.rangeFactorization label y := Subtype.ext e
+    have hy : works y (f (Set.rangeFactorization label x)) := eq.symm ▸ hf y
     exact funext fun _ => propext ⟨h (hf x) hy, h hy (hf x)⟩
   · intro he
     choose f hf using possible
-    classical
-    let rep (l : L) := if h : ∃ w, label w = l then h.choose else Classical.arbitrary W
-    refine ⟨f ∘ rep, fun w => ?_⟩
-    have e : label (rep (label w)) = label w := by
-      have hw : ∃ x, label x = label w := ⟨w, rfl⟩
-      simp only [rep, dite_eq_left hw, hw.choose_spec]
-    exact he _ _ e ▸ hf (rep (label w))
+    refine ⟨f ∘ Set.rangeSplitting label, fun w => ?_⟩
+    have e := Set.apply_rangeSplitting label (Set.rangeFactorization label w)
+    exact he _ w e ▸ hf _
 
 end Cslib.Crypto.Simulation
