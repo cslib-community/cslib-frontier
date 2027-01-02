@@ -31,7 +31,6 @@ injective embedding `emb : R -> D` for a fixed point `H (emb r) = r`.
 
 namespace Cslib.Crypto.AIROM
 
-open Cslib.Probability Cslib.ProbOracleComp
 open scoped Probability
 
 /-- Exact count of functions `H : D -> R` with `H (emb r) != r` for every `r : R`, given an
@@ -134,7 +133,7 @@ public theorem succProbability_airom_of_fixedPoint_ge {D R γ α : Type}
     (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
     (A : AIROMAdversary D R S γ α) (emb : R → D) (hemb : Function.Injective emb)
     (hwin : ∀ H : D → R, (∃ r : R, H (emb r) = r) →
-      ProbComp.eval ((exp (A.online (A.preprocess H))).run fun x => pure (H x)) = PMF.pure true) :
+      Pr[(exp (A.online (A.preprocess H))).run fun x => pure (H x)] = 1) :
     1 - (1 - 1 / (Fintype.card R : ℝ)) ^ Fintype.card R ≤
       (Game.succProbability (airomGame exp A) : ℝ) := by
   classical
@@ -143,8 +142,7 @@ public theorem succProbability_airom_of_fixedPoint_ge {D R γ α : Type}
     Probability.PMF.bind_apply_toReal]
   refine Finset.sum_le_sum fun H _ => ?_
   by_cases hex : ∃ r : R, H (emb r) = r
-  · rw [Set.mem_ofPred_eq, ite_eq_left hex, hwin H hex]
-    simp
+  · rw [Set.mem_ofPred_eq, ite_eq_left hex, hwin H hex, mul_one]
   · rw [Set.mem_ofPred_eq, ite_eq_right hex]
     positivity
 

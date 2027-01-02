@@ -32,7 +32,7 @@ when a final oracle query on an unfixed salt slice hits a unique bad challenge r
 namespace Cslib.Crypto.AIROM
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal Probability
+open scoped Probability
 
 /-- Pointwise acceptance monotonicity against every fixed oracle lifts to `cylinderAcc`. -/
 public theorem cylinderAcc_mono_prog {D R : Type} [Fintype D] [DecidableEq D]

@@ -74,9 +74,10 @@ private theorem succProbability_unsalted_zmod_ge {q S : ℕ} [Fact q.Prime] {D �
     1 - (1 - 1 / (q : ℝ)) ^ q ≤ (Game.succProbability (airomGame exp A) : ℝ) := by
   rw [show 1 - (1 - 1 / (q : ℝ)) ^ q =
       1 - (1 - 1 / (Fintype.card (ZMod q) : ℝ)) ^ Fintype.card (ZMod q) by simp [ZMod.card]]
-  exact succProbability_airom_of_fixedPoint_ge exp A emb hemb fun H hex =>
-    hwin H hex (Classical.choose_spec hex)
-      (Function.leftInverse_invFun (BitString.fintypeEncodingOfCardLe (ZMod q) hS).injective _)
+  exact succProbability_airom_of_fixedPoint_ge exp A emb hemb fun H hex => by
+    rw [hwin H hex (Classical.choose_spec hex)
+      (Function.leftInverse_invFun (BitString.fintypeEncodingOfCardLe (ZMod q) hS).injective _)]
+    simp
 
 end FixedPointCount
 

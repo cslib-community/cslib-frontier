@@ -53,9 +53,8 @@ unfixed salt slice, combined with special soundness of Chaum-Pedersen DLEQ
 
 namespace Cslib.Crypto.AIROM.SaltedPVSS
 
-open Cslib.Probability Cslib.ProbOracleComp
 open Cslib.Crypto.Protocols.SecretSharing
-open scoped NNReal Probability
+open scoped NNReal
 
 /-! ### Concrete `(P, T)`-`BF-ROM` Soundness Bounds -/
 
