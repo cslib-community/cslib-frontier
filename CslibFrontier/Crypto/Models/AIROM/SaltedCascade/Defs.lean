@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
+public import CslibFrontier.Foundations.Data.List.WordsLe
 import Mathlib.Tactic.Ring
 
 /-!
@@ -27,19 +28,6 @@ open scoped NNReal Probability
 
 /-- Block messages of length at most `L` over alphabet `M`. -/
 public abbrev BlockMsg (M : Type) (L : ℕ) : Type := {xs : List M // xs.length ≤ L}
-
-/-- `Fintype` instance for bounded block messages `BlockMsg M L`. -/
-public instance instFintypeBlockMsg (M : Type) [Fintype M] (L : ℕ) : Fintype (BlockMsg M L) :=
-  let e : BlockMsg M L ≃ Σ ℓ : Fin (L + 1), Fin ℓ.val → M :=
-    { toFun := fun m => ⟨⟨m.val.length, Nat.lt_succ_of_le m.property⟩, fun i => m.val.get i⟩
-      invFun := fun p => ⟨List.ofFn p.2, by simp [Nat.le_of_lt_succ p.1.isLt]⟩
-      left_inv := fun m => Subtype.ext (List.ofFn_get m.val)
-      right_inv := fun ⟨⟨_, _⟩, f⟩ => by
-        refine Sigma.ext (Fin.ext (by simp)) (Function.hfunext (by simp) fun i j hij => ?_)
-        have hv : i.val = j.val := (Fin.heq_ext_iff (by simp)).mp hij
-        simp only [List.get_eq_getElem, List.getElem_ofFn]
-        exact heq_of_eq (congrArg f (Fin.ext hv)) }
-  Fintype.ofEquiv _ e.symm
 
 /-! ### Salted Cascade / NMAC Evaluation -/
 

@@ -368,26 +368,15 @@ public theorem airom_saltedMDColl_le {S T L P : ℕ} (iv : CV)
 `(S + slack) * (T + 2 * (L + 1)) <= P`.** -/
 public theorem airom_saltedMDColl_le_two {S T L P : ℕ} (iv : CV)
     (A : AIROMAdversary (OracleDom Salt CV B L) CV S Salt (MDCollOutput B L))
-    (hA : A.IsQueryBounded T) {slack : ℝ} (hslack : 0 < slack)
+    (hA : A.IsQueryBounded T) {slack : ℝ}
     (hregime : ((S : ℝ) + slack) * ((T + 2 * (L + 1) : ℕ) : ℝ) ≤ (P : ℝ)) :
     (Game.succProbability (saltedMDCollGame iv L A) : ℝ) ≤
       2 * ((P : ℝ) / (Fintype.card Salt : ℝ) +
             ((T + 2 * (L + 1) + 1 : ℕ) : ℝ) ^ 2 / (Fintype.card CV : ℝ)) +
-        (2 : ℝ) ^ (-slack) := by
-  let M : ℕ := T + 2 * (L + 1) + 1
-  have hbf : (bfromMaxSucc (OracleDom Salt CV B L) CV P T (saltedMDCollExp iv L) : ℝ) ≤
-      (P : ℝ) / (Fintype.card Salt : ℝ) + (M : ℝ) ^ 2 / (Fintype.card CV : ℝ) := by
-    let bound : ℝ≥0 := (P : ℝ≥0) / (Fintype.card Salt : ℝ≥0) +
-      (M : ℝ≥0) ^ 2 / (Fintype.card CV : ℝ≥0)
-    have hle : bfromMaxSucc (OracleDom Salt CV B L) CV P T (saltedMDCollExp iv L) ≤ bound :=
-      bfromMaxSucc_le fun O B' hB => by
-        rw [← NNReal.coe_le_coe]
-        simpa [bound, M] using bfrom_saltedMDColl_le iv O B' hB
-    simpa [bound] using NNReal.coe_le_coe.mpr hle
-  unfold saltedMDCollGame
-  exact (airom_to_bfrom_search_two (saltedMDCollExp iv L)
-    (fun _ hB => isQueryBounded_saltedMDCollExp iv hB) A hA hslack hregime).trans
-    (add_le_add (mul_le_mul_of_nonneg_left hbf zero_le_two) le_rfl)
+        (2 : ℝ) ^ (-slack) :=
+  AdaptivePRF.airom_search_le_two_of_le (NNReal.coe_le_one.mpr (Game.succProbability_le_one _))
+    (by positivity) (by omega) hregime fun hP hslack' =>
+      airom_saltedMDColl_le iv A hA hP hslack'
 
 /-- **Junk-free `S = 0` Pure-ROM Salted Merkle-Damgard Collision Bound.** With zero advice bits,
 no presampling or salt-size loss occurs. -/
@@ -454,7 +443,7 @@ public theorem negligible_airom_saltedMDColl {Salt CV B : ℕ → Type}
   · have hS1 : (1 : ℝ) ≤ (S n : ℝ) := by exact_mod_cast Nat.pos_of_ne_zero hS0
     have hb := airom_saltedMDColl_le_two (iv n) (A n) (hA n)
       (P := (S n + (n + 1)) * Texp n) (slack := ((n + 1 : ℕ) : ℝ))
-      (by positivity) (le_of_eq (by
+      (le_of_eq (by
         simp only [Texp]
         push_cast
         ring))

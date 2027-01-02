@@ -43,7 +43,8 @@ register_result "airom-salted-md-defs" where
     random-oracle Merkle-Damgard iterative hash over H : Salt x (CV x MDBlock B L) -> CV with \
     domain-separated length padding saltedMDPad m = m.map data ++ [len |m|], proving injectivity, \
     prefix-freeness, suffix-freeness, deterministic oracle evaluation, and exact query bounds \
-    for collision, secret-IV keyed-PRF, and prefix-free EUF-CMA experiments and AI-ROM games."
+    for collision, secret-IV keyed-PRF, and EUF-CMA experiments and AI-ROM games for prefix-free \
+    length-padded salted Merkle-Damgard."
 
 register_result "airom-salted-md-collision" where
   title := "Salted Merkle-Damgard collision resistance in BF-ROM and AI-ROM"
@@ -91,7 +92,7 @@ register_result "airom-salted-md-prf" where
     via AIROM.PolyLift with no redundant 2^n <= |Salt n| hypothesis."
 
 register_result "airom-salted-md-mac" where
-  title := "Secret-IV salted Merkle-Damgard prefix-free EUF-CMA bounds in BF-ROM and AI-ROM"
+  title := "EUF-CMA bounds for prefix-free length-padded salted Merkle-Damgard in BF-ROM and AI-ROM"
   topic := "cryptography"
   original := true
   sources := []
@@ -104,8 +105,8 @@ register_result "airom-salted-md-mac" where
   ]
   review := .recorded
   scope := "Original formalization (original := true, sources := []) deriving unconditional \
-    (P, T)-BF-ROM and (S, T)-AI-ROM prefix-free EUF-CMA forgery bounds for secret-IV salted \
-    length-padded Merkle-Damgard via AdaptivePRF.bfrom_mac_of_prf_le applied to \
+    (P, T)-BF-ROM and (S, T)-AI-ROM EUF-CMA forgery bounds for secret-IV prefix-free \
+    length-padded salted Merkle-Damgard via AdaptivePRF.bfrom_mac_of_prf_le applied to \
     bfrom_saltedMDPRF_le, a junk-free S = 0 pure-ROM corollary, and a sharp asymptotic Negligible \
     lift with no redundant 2^n <= |Salt n| hypothesis."
 
@@ -128,5 +129,6 @@ register_result "airom-salted-md-separation" where
   scope := "Original formalization (original := true, sources := []) constructing zero-RO-query \
     preprocessing adversaries breaking unsalted (Salt = Unit) Merkle-Damgard collision resistance \
     (probability 1), keyed PRF (advantage >= 1 - (1 - 1/|CV|)^|CV| - 1/|CV|), and prefix-free \
-    EUF-CMA (forgery probability >= 1 - (1 - 1/|CV|)^|CV|), together with concrete \
+    EUF-CMA for prefix-free length-padded salted Merkle-Damgard (forgery probability >= 1 - \
+    (1 - 1/|CV|)^|CV|), together with concrete \
     salted-vs-unsalted separations (>= 1/2 unsalted vs < 1/4 salted)."

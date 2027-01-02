@@ -146,7 +146,7 @@ public theorem salted_vs_unsalted_md_coll_separation :
     norm_num
   · intro A hA
     have h := airom_saltedMDColl_le_two (fun _ => false) A hA (P := 100) (slack := 5)
-      (by norm_num) (by norm_num)
+      (by norm_num)
     have hSalt : Fintype.card (BitString 14) = 2 ^ 14 := by simp [BitString]
     have hCV : Fintype.card (BitString 9) = 2 ^ 9 := by simp [BitString]
     have h2pow : (2 : ℝ) ^ (-(5 : ℝ)) = 1 / 32 := by
@@ -437,7 +437,7 @@ private example
       (BitString 12) (MDCollOutput Unit 1)) (hA : A.IsQueryBounded 1) :
     (Game.succProbability (saltedMDCollGame (fun _ => false) 1 A) : ℝ) < 1 := by
   have h := airom_saltedMDColl_le_two (fun _ => false) A hA (P := 40) (slack := 4)
-    (by norm_num) (by norm_num)
+    (by norm_num)
   have hSalt : Fintype.card (BitString 12) = 2 ^ 12 := by simp [BitString]
   have hCV : Fintype.card (BitString 9) = 2 ^ 9 := by simp [BitString]
   have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by

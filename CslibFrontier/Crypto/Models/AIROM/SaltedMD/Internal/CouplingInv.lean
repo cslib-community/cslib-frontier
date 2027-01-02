@@ -314,6 +314,52 @@ public theorem good_out_update {a : Salt} {k : CV} {r : RealSt Salt CV B L}
         dsimp only
         rw [Function.update_of_ne hne, Function.update_of_ne he, hg.tblOut m₀ c₀ h₀] }
 
+/-- Initial lazy real state seeded from a `BitFixingOracle` `O`, salt `a`, and secret IV `k`. -/
+@[expose] public def initReal {P : ℕ} (O : BitFixingOracle (OracleDom Salt CV B L) CV P)
+    (a : Salt) (k : CV) : RealSt Salt CV B L :=
+  { tbl := oracleToOpt O, outTbl := fun _ => none
+    dataTbl := Function.update (fun _ => none) [] (some k)
+    seen := [k], advCVs := fixedCVs O a, bad := decide (k ∈ fixedCVs O a) }
+
+/-- Initial coupled ideal state seeded from `O`, salt `a`, and secret IV `k`. -/
+@[expose] public def initIdeal {P : ℕ} (O : BitFixingOracle (OracleDom Salt CV B L) CV P)
+    (a : Salt) (k : CV) : IdealSt Salt CV B L :=
+  { advTbl := oracleToOpt O, outTbl := fun _ => none
+    dataTbl := Function.update (fun _ => none) [] (some k)
+    seen := [k], advCVs := fixedCVs O a, bad := decide (k ∈ fixedCVs O a) }
+
+/-- `initReal` and `initIdeal` satisfy `Good` whenever the secret IV `k` avoids `fixedCVs O a`. -/
+public theorem initGood {P : ℕ} (O : BitFixingOracle (OracleDom Salt CV B L) CV P)
+    (a : Salt) (k : CV) (hk : k ∉ fixedCVs O a) :
+    Good a k (initReal O a k) (initIdeal O a k) := by
+  have hnone (blk : MDBlock B L) : oracleToOpt O (a, (k, blk)) = none := by
+    simp only [oracleToOpt]
+    split_ifs with hf
+    · have hm : k ∈ fixedCVs O a :=
+        Finset.mem_image.mpr ⟨(a, (k, blk)), Finset.mem_filter.mpr ⟨hf, rfl⟩, rfl⟩
+      exact absurd hm hk
+    · rfl
+  refine
+    { rbad := decide_eq_false hk, sbad := decide_eq_false hk, outEq := rfl, dataEq := rfl
+      seenEq := rfl, advEq := rfl, rootEq := by simp [initIdeal], nodup := List.nodup_singleton k
+      dataMem := fun p _ h => by by_cases hp : p = [] <;> simp_all [initIdeal]
+      dataInj := fun p₁ p₂ _ _ _ => by
+        by_cases h1 : p₁ = [] <;> by_cases h2 : p₂ = [] <;> simp_all [initIdeal]
+      dataPrefix := fun _ _ h => by simp [initIdeal] at h
+      outDom := fun _ h => by simp [initIdeal] at h
+      tblAgree := fun _ _ => rfl, disjoint := fun _ hc => (List.mem_singleton.mp hc) ▸ hk
+      advAvoid := fun q hq hqa => by
+        simp only [initIdeal, oracleToOpt] at hq
+        split_ifs at hq with hf
+        · exact Finset.mem_image.mpr ⟨q, Finset.mem_filter.mpr ⟨hf, hqa⟩, rfl⟩
+        · simp at hq
+      tblData := fun p _ _ hp => by by_cases h0 : p = [] <;> simp_all [initReal, initIdeal]
+      tblOut := fun m _ hm => by
+        by_cases h0 : m.val = []
+        · rw [h0] at hm
+          exact (Option.some.inj (by simpa [initIdeal] using hm)) ▸ hnone _
+        · simp_all [initIdeal] }
+
 end CouplingInv
 
 end Cslib.Crypto.AIROM.SaltedMD

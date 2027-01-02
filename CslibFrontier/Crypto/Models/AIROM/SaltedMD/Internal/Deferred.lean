@@ -40,57 +40,13 @@ variable {Salt CV B State : Type} {L : ℕ}
   [Fintype CV] [Nonempty CV] [DecidableEq CV]
   [Fintype B] [DecidableEq B]
 
-private abbrev initReal {P : ℕ} (O : BitFixingOracle (OracleDom Salt CV B L) CV P)
-    (a : Salt) (k : CV) : RealSt Salt CV B L :=
-  { tbl := oracleToOpt O, outTbl := fun _ => none
-    dataTbl := Function.update (fun _ => none) [] (some k)
-    seen := [k], advCVs := fixedCVs O a, bad := decide (k ∈ fixedCVs O a) }
-
-private abbrev initIdeal {P : ℕ} (O : BitFixingOracle (OracleDom Salt CV B L) CV P)
-    (a : Salt) (k : CV) : IdealSt Salt CV B L :=
-  { advTbl := oracleToOpt O, outTbl := fun _ => none
-    dataTbl := Function.update (fun _ => none) [] (some k)
-    seen := [k], advCVs := fixedCVs O a, bad := decide (k ∈ fixedCVs O a) }
-
-omit [Fintype Salt] [Nonempty Salt] [Fintype CV] [Nonempty CV] [Fintype B] in
-private theorem initGood {P : ℕ} (O : BitFixingOracle (OracleDom Salt CV B L) CV P)
-    (a : Salt) (k : CV) (hk : k ∉ fixedCVs O a) :
-    Good a k (initReal O a k) (initIdeal O a k) := by
-  have hnone (blk : MDBlock B L) : oracleToOpt O (a, (k, blk)) = none := by
-    simp only [oracleToOpt]
-    split_ifs with hf
-    · have hm : k ∈ fixedCVs O a :=
-        Finset.mem_image.mpr ⟨(a, (k, blk)), Finset.mem_filter.mpr ⟨hf, rfl⟩, rfl⟩
-      exact absurd hm hk
-    · rfl
-  refine
-    { rbad := decide_eq_false hk, sbad := decide_eq_false hk, outEq := rfl, dataEq := rfl
-      seenEq := rfl, advEq := rfl, rootEq := by simp, nodup := List.nodup_singleton k
-      dataMem := fun p _ h => by by_cases hp : p = [] <;> simp_all
-      dataInj := fun p₁ p₂ _ _ _ => by by_cases h1 : p₁ = [] <;> by_cases h2 : p₂ = [] <;> simp_all
-      dataPrefix := fun _ _ h => by simp at h, outDom := fun _ h => by simp at h
-      tblAgree := fun _ _ => rfl, disjoint := fun _ hc => (List.mem_singleton.mp hc) ▸ hk
-      advAvoid := fun q hq hqa => by
-        simp only [oracleToOpt] at hq
-        split_ifs at hq with hf
-        · exact Finset.mem_image.mpr ⟨q, Finset.mem_filter.mpr ⟨hf, hqa⟩, rfl⟩
-        · simp at hq
-      tblData := fun p _ _ hp => by by_cases h0 : p = [] <;> simp_all
-      tblOut := fun m _ hm => by
-        by_cases h0 : m.val = []
-        · rw [h0] at hm
-          exact (Option.some.inj (by simpa using hm)) ▸ hnone _
-        · simp_all }
-
 private theorem completeTbl_oracleToOpt {α CV : Type} [Fintype α] [DecidableEq α]
     [Fintype CV] [Nonempty CV] {P : ℕ} (O : BitFixingOracle α CV P) :
     Probability.PMF.completeTbl (oracleToOpt O) = O.toPMF := by
   rw [Probability.PMF.completeTbl_eq_pi, O.toPMF_eq_pi]
   congr 1
   funext x
-  by_cases hx : x ∈ O.fixed
-  · simp [oracleToOpt, hx]
-  · simp [oracleToOpt, hx]
+  by_cases hx : x ∈ O.fixed <;> simp [oracleToOpt, hx]
 
 private theorem bfrom_real_eq_lazy {P q : ℕ} (O : BitFixingOracle (OracleDom Salt CV B L) CV P)
     (B' : Salt × Option (State × CV) →
@@ -108,8 +64,8 @@ private theorem bfrom_real_eq_lazy {P q : ℕ} (O : BitFixingOracle (OracleDom S
   rw [← completeTbl_oracleToOpt O]
   exact (eval_realLoop_eq a k B' q none (initReal O a k) fun _ hH =>
     ⟨fun x v hx => Probability.PMF.completeTbl_support_of_some _ x v hx hH,
-     fun p _ hp => by by_cases h0 : p = [] <;> simp_all,
-     fun _ _ h => by simp at h⟩).symm
+     fun p _ hp => by by_cases h0 : p = [] <;> simp_all [initReal],
+     fun _ _ h => by simp [initReal] at h⟩).symm
 
 private theorem bfrom_ideal_eq_lazy {P q : ℕ} (O : BitFixingOracle (OracleDom Salt CV B L) CV P)
     (B' : Salt × Option (State × CV) →
@@ -135,31 +91,17 @@ private theorem idealLoop_uniform_bad_eq {P q : ℕ}
     (B' : Salt × Option (State × CV) →
       ProbOracleComp (fun _ : OracleDom Salt CV B L => CV) ((MDMsg B L × State) ⊕ Bool))
     (a : Salt) :
-    (((PMF.uniformOfFintype CV).bind fun k =>
-      ProbComp.eval (idealLoop a k B' q none (initIdeal O a k))).map Prod.snd true).toReal =
-    Pr[defLoop a B' q none
-      ⟨oracleToOpt O, fun _ => none, {[]}, fixedCVs O a⟩ >>= fun z => badDraw z.1.card [] z.2] := by
+    ((PMF.uniformOfFintype CV).bind fun k =>
+      ProbComp.eval (idealLoop a k B' q none (initIdeal O a k))).map Prod.snd =
+    ProbComp.eval (defLoop a B' q none
+      ⟨oracleToOpt O, fun _ => none, {[]}, fixedCVs O a⟩ >>= fun z => badDraw z.1.card [] z.2) := by
   let d₀ : DefSt Salt CV B L := ⟨oracleToOpt O, fun _ => none, {[]}, fixedCVs O a⟩
-  rw [PMF.map_bind, Probability.PMF.uniformOfFintype_bind_apply_toReal]
-  have hterm (k : CV) :
-      ((ProbComp.eval (idealLoop a k B' q none (initIdeal O a k))).map Prod.snd true).toReal =
-        Pr[defLoop a B' q none d₀ >>= fun z => badDraw (z.1.card - 1) [k] z.2] := by
-    simpa [Finset.card_singleton, d₀, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map] using
-      idealLoop_bad_eq a k B' q none (initIdeal O a k) {[]}
-        (fun p => by by_cases hp : p = [] <;> simp [hp]) (by simp)
-  simp_rw [hterm]
-  rw [← Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, ← ProbComp.eval_uniform,
-    ← ProbComp.probability_bind]
-  simpa [d₀] using uniform_bind_badDraw_eq (defLoop a B' q none d₀) [] 0 fun z hz => by
+  rw [PMF.map_bind]
+  have hterm (k : CV) := idealLoop_bad_eq a k B' q none (initIdeal O a k) {[]}
+    (fun p => by by_cases hp : p = [] <;> simp [initIdeal, hp]) (by simp [initIdeal])
+  simp_rw [hterm, Finset.card_singleton]
+  simpa [d₀, initIdeal] using uniform_bind_badDraw_pmf (defLoop a B' q none d₀) [] 0 fun z hz => by
     simpa [d₀] using Finset.card_le_card (defLoop_dom_subset a B' q none d₀ z hz)
-
-omit [Fintype Salt] [Nonempty Salt] [Fintype B] in
-private theorem prob_bind_decide_eq {α : Type} [DecidableEq α] (p : ProbComp α) (y : α) :
-    Pr[p >>= fun x => pure (decide (x = y))] = (ProbComp.eval p y).toReal := by
-  rw [ProbComp.eval_bind, PMF.bind_apply, tsum_eq_single y]
-  · simp [ProbComp.eval_pure, PMF.pure_apply]
-  · intro x hx
-    simp [ProbComp.eval_pure, PMF.pure_apply, hx]
 
 omit [Fintype Salt] [Nonempty Salt] [Fintype B] in
 private theorem saltedMDPRF_perSalt_le {P q T : ℕ}
@@ -176,12 +118,9 @@ private theorem saltedMDPRF_perSalt_le {P q T : ℕ}
       (Fintype.card CV : ℝ) := by
   have hCV : (0 : ℝ) < Fintype.card CV := by exact_mod_cast Fintype.card_pos (α := CV)
   rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability]
-  refine (Probability.PMF.abs_fst_sub_le_of_eq_on_false _ _ fun o => ?_).trans ?_
+  refine (Probability.PMF.abs_fst_sub_le_of_eq_on_false _ _ true fun o => ?_).trans ?_
   · rw [PMF.bind_apply, PMF.bind_apply]
     refine tsum_congr fun k => congrArg (_ * ·) ?_
-    rw [← ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
-      ← prob_bind_decide_eq (realLoop a k B' q none (initReal O a k)),
-      ← prob_bind_decide_eq (idealLoop a k B' q none (initIdeal O a k))]
     by_cases hk : k ∈ fixedCVs O a
     · exact (realLoop_bad_true a k B' q none (initReal O a k) (decide_eq_true hk) o).trans
         (idealLoop_bad_true a k B' q none (initIdeal O a k) (decide_eq_true hk) o).symm
@@ -197,8 +136,7 @@ private theorem saltedMDPRF_perSalt_le {P q T : ℕ}
     have hb := (prob_badDraw_le z.1.card [] z.2 List.nodup_nil (by simp)).trans
       (div_le_div_of_nonneg_right
         (by simpa only [List.length_nil, zero_add] using (Nat.cast_le (α := ℝ)).mpr hnat) hCV.le)
-    exact (ENNReal.ofReal_toReal (PMF.apply_ne_top _ _)).symm.le.trans
-      (ENNReal.ofReal_le_ofReal hb)
+    exact (ENNReal.ofReal_toReal (PMF.apply_ne_top _ _)).symm.le.trans (ENNReal.ofReal_le_ofReal hb)
 
 /-- Unconditional `(P, T)`-`BF-ROM` bound for secret-IV salted length-padded Merkle-Damgard PRF. -/
 public theorem bfrom_saltedMDPRF_le_aux

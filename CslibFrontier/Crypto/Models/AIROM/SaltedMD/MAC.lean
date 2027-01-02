@@ -16,10 +16,10 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Prefix-Free EUF-CMA Unforgeability Bounds for Secret-IV Salted Merkle-Damgard
+# EUF-CMA Unforgeability Bounds for Prefix-Free Length-Padded Salted Merkle-Damgard
 
-This module derives adaptive `q`-signing-query prefix-free EUF-CMA forgery bounds for secret-IV
-salted length-padded Merkle-Damgard in `(P, T)`-`BF-ROM` and `(S, T)`-`AI-ROM` via the generic
+This module derives adaptive `q`-signing-query EUF-CMA forgery bounds for secret-IV prefix-free
+length-padded salted Merkle-Damgard in `(P, T)`-`BF-ROM` and `(S, T)`-`AI-ROM` via the generic
 PRF-to-MAC reduction `Cslib.Crypto.AIROM.AdaptivePRF.bfrom_mac_of_prf_le` applied to
 `bfrom_saltedMDPRF_le`, together with a junk-free `S = 0` pure-ROM corollary and a sharp
 asymptotic `Negligible` lift (with no redundant `2 ^ n <= |Salt n|` assumption).

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.AdaptivePRF
 public import CslibFrontier.Crypto.Models.AIROM.Core
+public import CslibFrontier.Foundations.Data.List.WordsLe
 
 /-!
 # Salted Random-Oracle Merkle-Damgard Definitions
@@ -26,9 +27,9 @@ oracle `H : Salt x (CV x MDBlock B L) -> CV` with domain-separated length paddin
 
 We also define the collision experiment (`saltedMDCollExp`, `saltedMDCollGame`) and, reusing
 `Cslib.Crypto.AIROM.AdaptivePRF`, the secret-IV keyed-PRF experiments (`saltedMDRealExp`,
-`saltedMDIdealExp`, `saltedMDRealGame`, `saltedMDIdealGame`) and prefix-free EUF-CMA experiment
-(`saltedMDMacExp`, `saltedMDMacGame`), together with exact query bounds valid at all boundaries
-including `L = 0` and `q = 0`.
+`saltedMDIdealExp`, `saltedMDRealGame`, `saltedMDIdealGame`) and EUF-CMA experiment for prefix-free
+length-padded salted Merkle-Damgard (`saltedMDMacExp`, `saltedMDMacGame`), together with exact query
+bounds valid at all boundaries including `L = 0` and `q = 0`.
 
 ## Main definitions
 
@@ -91,19 +92,6 @@ public instance instFintypeMDBlock (B : Type) [Fintype B] (L : ℕ) : Fintype (M
 
 /-- Bounded variable-length messages of at most `L` blocks over alphabet `B`. -/
 public abbrev MDMsg (B : Type) (L : ℕ) : Type := {xs : List B // xs.length ≤ L}
-
-/-- `Fintype` instance on `MDMsg B L` via equivalence with `Sigma l : Fin (L + 1), Fin l -> B`. -/
-public instance instFintypeMDMsg (B : Type) [Fintype B] (L : ℕ) : Fintype (MDMsg B L) :=
-  let e : MDMsg B L ≃ Σ ℓ : Fin (L + 1), Fin ℓ.val → B :=
-    { toFun := fun m => ⟨⟨m.val.length, Nat.lt_succ_of_le m.property⟩, fun i => m.val.get i⟩
-      invFun := fun p => ⟨List.ofFn p.2, by simp [Nat.le_of_lt_succ p.1.isLt]⟩
-      left_inv := fun m => Subtype.ext (List.ofFn_get m.val)
-      right_inv := fun ⟨⟨_, _⟩, f⟩ => by
-        refine Sigma.ext (Fin.ext (by simp)) (Function.hfunext (by simp) fun i j hij => ?_)
-        have hv : i.val = j.val := (Fin.heq_ext_iff (by simp)).mp hij
-        simp only [List.get_eq_getElem, List.getElem_ofFn]
-        exact heq_of_eq (congrArg f (Fin.ext hv)) }
-  Fintype.ofEquiv _ e.symm
 
 /-- Oracle domain for the salted Merkle-Damgard compression function `H(a, (cv, blk))`. -/
 public abbrev OracleDom (Salt CV B : Type) (L : ℕ) : Type := Salt × (CV × MDBlock B L)
@@ -281,7 +269,7 @@ public theorem isQueryBounded_saltedMDEvalM_le (a : Salt) (iv : CV) (m : MDMsg B
     (saltedMDEvalM a iv m).run (fun q => pure (H q)) = pure (saltedMDEval H a iv m) := by
   simp [saltedMDEvalM, saltedMDEval]
 
-/-! ### Collision, Keyed-PRF, and Prefix-Free MAC Experiments and Games -/
+/-! ### Collision, Keyed-PRF, and EUF-CMA Experiments and Games -/
 
 /-- Output record of a salted Merkle-Damgard collision adversary: two bounded messages. -/
 public structure MDCollOutput (B : Type) (L : ℕ) where
@@ -335,7 +323,7 @@ public theorem isQueryBounded_saltedMDCollExp [DecidableEq B] [DecidableEq CV]
     ProbOracleComp (fun _ : OracleDom Salt CV B L => CV) Bool :=
   AdaptivePRF.saltedPrfRandExperiment (D := OracleDom Salt CV B L) (R := CV) q B'
 
-/-- Adaptive `q`-signing-query prefix-free EUF-CMA experiment for secret-IV salted
+/-- Adaptive `q`-signing-query EUF-CMA experiment for prefix-free length-padded secret-IV salted
 Merkle-Damgard. -/
 @[expose] public noncomputable def saltedMDMacExp [Fintype CV] [Nonempty CV]
     [DecidableEq B] [DecidableEq CV] (L q : ℕ)
@@ -408,7 +396,7 @@ variable [DecidableEq Salt] [Fintype CV] [Nonempty CV] [DecidableEq CV]
       (Salt × Option (State × CV)) ((MDMsg B L × State) ⊕ Bool)) : Game :=
   airomGame (saltedMDIdealExp L q) A
 
-/-- The `AI-ROM` prefix-free EUF-CMA game for secret-IV salted Merkle-Damgard. -/
+/-- The `AI-ROM` EUF-CMA game for prefix-free length-padded secret-IV salted Merkle-Damgard. -/
 @[expose] public noncomputable def saltedMDMacGame {S : ℕ} (L q : ℕ)
     (A : AIROMAdversary (OracleDom Salt CV B L) CV S
       (Salt × Option (State × CV)) ((MDMsg B L × State) ⊕ (MDMsg B L × CV))) : Game :=

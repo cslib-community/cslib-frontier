@@ -23,8 +23,8 @@ Umbrella module re-exporting:
   (`OracleDom`, `saltedMDCompress`), prefix-free and suffix-free length-padded encoding
   (`saltedMDPad`, `saltedMDPad_injective`, `saltedMDPad_prefixFree`, `saltedMDPad_suffixFree`),
   pure and oracle-program iterative evaluation (`mdFold`, `mdFoldM`, `saltedMDEval`,
-  `saltedMDEvalM`), collision, keyed-PRF, and prefix-free EUF-CMA experiments and `AI-ROM` games,
-  query bounds, and the zero-query PRF edge case.
+  `saltedMDEvalM`), collision, keyed-PRF, and EUF-CMA experiments and `AI-ROM` games for
+  prefix-free length-padded salted Merkle-Damgard, query bounds, and the zero-query PRF edge case.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedMD.Collision`: deterministic `(2 * (L + 1))`-query
   Merkle-Damgard collision-to-compression-collision extractor (`extractMDCollision`,
   `extractMDCollisionM`, `extractMDCollision_spec`, `saltedMD_collision_of_eval_eq`), concrete
@@ -33,10 +33,10 @@ Umbrella module re-exporting:
 * `CslibFrontier.Crypto.Models.AIROM.SaltedMD.PRF`: lazy-table coupling proof of unconditional
   `(P, T)`-`BF-ROM` and `(S, T)`-`AI-ROM` secret-IV keyed-PRF bounds, balanced square-root bound,
   junk-free `S = 0` corollary, and sharp asymptotic `Negligible` lift via `AIROM.PolyLift`.
-* `CslibFrontier.Crypto.Models.AIROM.SaltedMD.MAC`: adaptive `q`-signing-query prefix-free
-  EUF-CMA unforgeability bounds in `(P, T)`-`BF-ROM` and `(S, T)`-`AI-ROM` derived via
-  `AdaptivePRF.bfrom_mac_of_prf_le`, junk-free `S = 0` corollary, and sharp asymptotic `Negligible`
-  lift.
+* `CslibFrontier.Crypto.Models.AIROM.SaltedMD.MAC`: adaptive `q`-signing-query EUF-CMA
+  unforgeability bounds for prefix-free length-padded salted Merkle-Damgard in `(P, T)`-`BF-ROM`
+  and `(S, T)`-`AI-ROM` derived via `AdaptivePRF.bfrom_mac_of_prf_le`, junk-free `S = 0` corollary,
+  and sharp asymptotic `Negligible` lift.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedMD.Separation`: zero-query unsalted (`Salt = Unit`)
   preprocessing breaks for collision resistance, keyed PRF, and prefix-free MAC, concrete
   salted-vs-unsalted separation witnesses, negative witnesses for every game and experiment, and
