@@ -44,7 +44,7 @@ register_result "airom-salted-group-sig-correctness" where
     Traceability is stated against outsiders only (no member-corruption oracle)."
 
 register_result "airom-salted-group-sig-anon-bfrom" where
-  title := "BF-ROM full-key-exposure signer-anonymity bounds for salted group signatures"
+  title := "BF-ROM full-key-exposure signer-anonymity reduction steps for salted group signatures"
   topic := "cryptography"
   original := true
   sources := []
@@ -59,7 +59,10 @@ register_result "airom-salted-group-sig-anon-bfrom" where
     Cslib.Crypto.AIROM.succProbability_saltedGroupSigAnonHit_eq_zero_of_zero_queries
   ]
   review := .recorded
-  scope := "Library-original (P, T)-BF-ROM full-key-exposure signer-anonymity reductions in \
+  scope := "Conditional (P, T)-BF-ROM full-key-exposure signer-anonymity intermediate reduction \
+    steps (not standalone computational anonymity theorems; for T >= 1 these are purely \
+    query-bounded reductions over computationally unbounded online adversaries without a \
+    certified reduction efficiency witness, tracked in #25914) in \
     CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.AnonBFROM (for all P, T >= 0 and arbitrary \
     key generators, exposing the full manager secret key msk). Real-vs-ideal anonymity reduces to \
     blind opener-seed hitting with error P / (|Salt| * |Rnd|) + P / (|Salt| * 2 ^ kLen) + \
@@ -68,7 +71,7 @@ register_result "airom-salted-group-sig-anon-bfrom" where
     spec.decHead_encHead."
 
 register_result "airom-salted-group-sig-trace-bfrom" where
-  title := "BF-ROM adaptive outsider traceability bounds for salted group signatures"
+  title := "BF-ROM adaptive outsider traceability reduction steps for salted group signatures"
   topic := "cryptography"
   original := true
   sources := []
@@ -81,7 +84,10 @@ register_result "airom-salted-group-sig-trace-bfrom" where
     Cslib.Crypto.AIROM.succProbability_saltedGroupSigTraceExtract_eq_zero_of_zero_queries
   ]
   review := .recorded
-  scope := "Library-original (P, T)-BF-ROM adaptive q-query outsider traceability reductions in \
+  scope := "Conditional (P, T)-BF-ROM adaptive q-query outsider traceability intermediate \
+    reduction steps (not standalone computational traceability theorems; for T >= 1 these are \
+    purely query-bounded reductions over computationally unbounded online adversaries without a \
+    certified reduction efficiency witness, tracked in #25914) in \
     CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.TraceBFROM (with an adaptive signing oracle \
     and full opener-key exposure osk, but no member-corruption oracle). By planting the \
     (a, mpk)-sig slice while keeping opener queries on the base oracle, traceability reduces to \
@@ -94,7 +100,8 @@ register_result "airom-salted-group-sig-trace-bfrom" where
     standard-model PKE/KEM for the identity ciphertext."
 
 register_result "airom-salted-group-sig-airom" where
-  title := "Pure-ROM and concrete AI-ROM anonymity and traceability for salted group signatures"
+  title := "Pure-ROM and concrete AI-ROM anonymity and traceability reduction steps for salted \
+    group signatures"
   topic := "cryptography"
   original := true
   sources := []
@@ -115,8 +122,10 @@ register_result "airom-salted-group-sig-airom" where
     Cslib.Crypto.AIROM.airom_saltedGroupSigTrace_le_two_of_injective
   ]
   review := .recorded
-  scope := "Library-original pure-ROM (S = 0, free of P and slack terms) and concrete \
-    (S, T)-AI-ROM security bounds for salted group signatures in \
+  scope := "Conditional pure-ROM (S = 0, free of P and slack terms) and concrete (S, T)-AI-ROM \
+    intermediate reduction steps (not standalone computational security theorems; for T >= 1 \
+    these are purely query-bounded reductions over computationally unbounded AIROMAdversary \
+    without an adversary efficiency class or certified reduction witness, tracked in #25914) in \
     CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.AIROM for all 1 <= P and 0 < slack, \
     including standard-regime <= 2 traceability bounds. Every AI-ROM bound is conditional on an \
     adversary-indexed BF-ROM premise (opener-seed hitting / header inversion for anonymity, or \
@@ -124,7 +133,8 @@ register_result "airom-salted-group-sig-airom" where
     concrete trapdoor or proof-of-knowledge assumption."
 
 register_result "airom-salted-group-sig-asymptotic" where
-  title := "Sharp asymptotic AI-ROM anonymity and traceability for salted group signatures"
+  title := "Conditional sharp asymptotic AI-ROM anonymity and traceability reduction steps for \
+    salted group signatures"
   topic := "cryptography"
   original := true
   sources := []
@@ -139,7 +149,10 @@ register_result "airom-salted-group-sig-asymptotic" where
     Cslib.Crypto.AIROM.negligible_airom_saltedGroupSigAnonLR_of_invert
   ]
   review := .recorded
-  scope := "Library-original Filter.Eventually asymptotic Negligible AI-ROM lifts in \
+  scope := "Conditional Filter.Eventually asymptotic Negligible AI-ROM intermediate reduction \
+    steps (not standalone computational security theorems; for T >= 1 they assume \
+    adversary-indexed BF-ROM premises over computationally unbounded AIROMAdversary without an \
+    adversary efficiency class or certified reduction witness, tracked in #25914) in \
     CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.Asymptotic. Signer-anonymity distinguishing \
     uses the polynomial-factor budget family P_d(n) = (n + 1) ^ (d + 1) * (S n + n + 1) * \
     (2 * T n + 2) via PolyLift, while adaptive traceability uses the single sharp search-game \
