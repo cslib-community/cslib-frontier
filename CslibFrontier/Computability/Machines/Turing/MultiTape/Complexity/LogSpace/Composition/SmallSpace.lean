@@ -26,6 +26,7 @@ import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -49,22 +50,6 @@ and counting down its emitted symbols to the one needed.
 namespace Turing.MultiTapeTM
 
 open Cslib.ForMathlib.List (foldl_countdown)
-
-/-! ### Halting and space -/
-
-section Halting
-
-variable {k : ℕ} {State Symbol : Type*} {tm : MultiTapeTM k Symbol State}
-
-/-- A space bound bounds the space of every run. -/
-public lemma RunsInSpace.space_le {input : List Symbol} {s : ℕ}
-    (h : tm.RunsInSpace input s) (t : ℕ) :
-    (MultiTapeNTM.RunPath.ofDeterministic tm (tm.initCfg input) t).space ≤ s :=
-  (computationPath_space_eq_space
-    ⟨⟨t, fun i => tm.runFrom (tm.initCfg input) i, fun i => by simp [step_iff, runFrom_succ]⟩,
-      rfl⟩).symm ▸ h _
-
-end Halting
 
 namespace Universal
 
@@ -782,7 +767,7 @@ public lemma cfgSpace_desc_le (x : List Bool) {s : ℕ} (hs : tm.RunsInSpace x s
     cfgSpace (desc eS eBit tm) (x.map eBit) t ≤ (12 * descLen (desc eS eBit tm) + 40) *
       (s + (encNat (x.length + 1)).length + 1) := by
   have hS : simSpace (desc eS eBit tm) (x.map eBit) t ≤ s :=
-    (simSpace_desc eS eBit tm x t).trans_le (RunsInSpace.space_le hs t)
+    (simSpace_desc eS eBit tm x t).trans_le (space_le_of_runsInSpace hs t)
   have : (desc eS eBit tm).tapes ≤ descLen (desc eS eBit tm) := by
     enc_len [descLen, eDesc_apply]
   simp only [cfgSpace, List.length_map]
