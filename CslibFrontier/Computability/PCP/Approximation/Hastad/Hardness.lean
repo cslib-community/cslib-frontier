@@ -538,21 +538,30 @@ theorem gapExactThreeLin_mem_PromiseP_of_gapMaxExactThreeSAT
 
 /-- **Exercise 7.28(b) (black-box promise-problem / UG-hardness transfer)**
 [O'Donnell, Exercise 7.28(b), p. 201][ODonnell2014]: for any source promise problem `Q` (in
-particular, `GapUniqueGames (Fin L) (1 - ε) γ` for UG-hardness) and `δ < 1 / 16`, a
+particular, `GapUniqueGames (Fin L) (1 - ε) γ` for UG-hardness) and any `δ : ℝ`, a
 polynomial-time reduction from `Q` to `GapExactThreeLin (1 - 4 * δ) (1 / 2 + 4 * δ)` composes with
 `CSP.toCNFBounded 3 CSP.paritySem` to give a polynomial-time reduction from `Q` to
 `GapMaxExactThreeSAT (1 - δ) (7 / 8 + δ)`. -/
 theorem gapMaxExactThreeSAT_polyTimeReducible_of_gapExactThreeLin {α : Type}
-    {encQ : α ↪ List Bool} {Q : PromiseProblem α} {δ : ℝ} (hδ : δ < 1 / 16)
+    {encQ : α ↪ List Bool} {Q : PromiseProblem α} {δ : ℝ}
     (hred : PromiseProblem.PolyTimeReducible encQ (encCSP encBool encNat) Q
       (GapExactThreeLin (1 - 4 * δ) (1 / 2 + 4 * δ))) :
     PromiseProblem.PolyTimeReducible encQ encCNF Q
       (GapMaxExactThreeSAT (1 - δ) (7 / 8 + δ)) := by
-  have h4 := polyTimeReducible_GapExactThreeLin_GapMaxExactThreeSAT
-    (c := 1 - 4 * δ) (s := 1 / 2 + 4 * δ) (by linarith)
-  rw [show (3 + (1 - 4 * δ)) / 4 = 1 - δ by ring,
-    show (3 + (1 / 2 + 4 * δ)) / 4 = 7 / 8 + δ by ring] at h4
-  exact hred.trans h4
+  by_cases hδ : δ < 1 / 16
+  · have h4 := polyTimeReducible_GapExactThreeLin_GapMaxExactThreeSAT
+      (c := 1 - 4 * δ) (s := 1 / 2 + 4 * δ) (by linarith)
+    rw [show (3 + (1 - 4 * δ)) / 4 = 1 - δ by ring,
+      show (3 + (1 / 2 + 4 * δ)) / 4 = 7 / 8 + δ by ring] at h4
+    exact hred.trans h4
+  · refine hred.trans ⟨CSP.toCNFBounded 3 CSP.paritySem,
+      CSP.computableInPolyTime_toCNFBounded_parity encNat, fun F hF => ?_, fun F hF => ?_⟩
+    · obtain ⟨h1, h2⟩ := mem_yes_GapExactThreeLin.1 hF
+      exact mem_yes_GapMaxExactThreeSAT.2 ⟨CSP.isExactThreeDistinct_toCNFBounded_parity h1,
+        by linarith [CSP.unsatVal_toCNFBounded_parity fun e he => (h1 e he).1]⟩
+    · simp only [GapExactThreeLin, PromiseProblem.no_restrict, Set.mem_inter_iff,
+        PromiseProblem.mem_no_gapMax] at hF
+      exact absurd hF.1.2 (by linarith)
 
 /-- **Exercise 7.28(b) (deducing Corollary 7.43 from Corollary 7.44)**
 [O'Donnell, Exercise 7.28(b), pp. 200–201][ODonnell2014]: any black-box proof (for instance,

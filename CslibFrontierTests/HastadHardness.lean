@@ -348,7 +348,14 @@ example {α : Type} {encQ : α ↪ List Bool} {Q : PromiseProblem α}
       (GapExactThreeLin (1 - 4 * (1 / 32)) (1 / 2 + 4 * (1 / 32)))) :
     PromiseProblem.PolyTimeReducible encQ encCNF Q
       (GapMaxExactThreeSAT (1 - 1 / 32) (7 / 8 + 1 / 32)) :=
-  gapMaxExactThreeSAT_polyTimeReducible_of_gapExactThreeLin (by norm_num) hred
+  gapMaxExactThreeSAT_polyTimeReducible_of_gapExactThreeLin hred
+
+example {α : Type} {encQ : α ↪ List Bool} {Q : PromiseProblem α}
+    (hred : PromiseProblem.PolyTimeReducible encQ (encCSP encBool encNat) Q
+      (GapExactThreeLin (1 - 4 * (1 / 8)) (1 / 2 + 4 * (1 / 8)))) :
+    PromiseProblem.PolyTimeReducible encQ encCNF Q
+      (GapMaxExactThreeSAT (1 - 1 / 8) (7 / 8 + 1 / 8)) :=
+  gapMaxExactThreeSAT_polyTimeReducible_of_gapExactThreeLin hred
 
 example (hSAT : ∀ δ : ℝ, 0 < δ → δ < 1 / 16 → ∃ A : CNF ℕ → List ℕ,
     ComputableInPolyTime A encCNF (encList encNat) ∧
