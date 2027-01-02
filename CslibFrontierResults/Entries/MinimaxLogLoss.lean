@@ -29,7 +29,7 @@ register_result "minimax-expected-log-loss" where
   ]
   review := .agentReviewed
   reviewNote := "Independent AI agent codex-pw-source2 rechecked commit \
-    489804cbd20ac8e36b6c71c650a17a5b2eb9b1f2 \
+    eb9ef6875a66d84b514b91094c648482c8a248cc \
     (https://github.com/cslib-community/cslib-frontier/pull/26498#independent-source-check)."
   scope := "Nonempty convex family with bounded entropy. Feasibility implies \
     attainment on finite alphabets."
@@ -45,6 +45,6 @@ register_result "minimax-predictor-without-entropy-maximizer" where
   theorems := [Cslib.Probability.PMF.exists_minimax_mem_without_entropy_maximizer]
   review := .agentReviewed
   reviewNote := "Independent AI agent codex-pw-source2 rechecked commit \
-    489804cbd20ac8e36b6c71c650a17a5b2eb9b1f2 \
+    eb9ef6875a66d84b514b91094c648482c8a248cc \
     (https://github.com/cslib-community/cslib-frontier/pull/26498#independent-source-check)."
   scope := "Convex family on a countable alphabet with finite supremal entropy."
