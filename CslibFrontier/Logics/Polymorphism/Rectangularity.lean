@@ -111,6 +111,8 @@ cited as background algebraic CSP context; no uninspected Zhuk theorem or page l
   finite prime-field products.
 * `Cslib.Logic.Polymorphism.IdemAlg.isCong_minLinearCong`: congruence status of `minLinearCong A`
   for arbitrary carriers.
+* `Cslib.Logic.Polymorphism.IdemAlg.minLinearCong_subset_ker_of_wnuSum`: every `wnuOp m`-to-sum
+  map into a prime field `ZMod p` (`2 ≤ m`) factors through `minLinearCong A`.
 * `Cslib.Logic.Polymorphism.IdemAlg.minLinearCong_spec`: prime-field product structure and
   properness of `minLinearCong A`.
 * `Cslib.Logic.Polymorphism.IdemAlg.isCriticalRel_minLinearQuot_hyperplane`: single-prime surjective
@@ -153,6 +155,44 @@ theorem isCong_minLinearCong {m : ℕ} [NeZero m] {α : Type u} (A : IdemAlg (wn
     fun hab hbc => Set.mem_iInter₂.mpr fun θ ⟨hθ, hm⟩ =>
       hθ.1.trans (Set.mem_iInter₂.mp hab θ ⟨hθ, hm⟩) (Set.mem_iInter₂.mp hbc θ ⟨hθ, hm⟩)⟩,
     isSubalg_iInter fun _ => isSubalg_iInter fun ⟨hθ, _⟩ => hθ.2⟩
+
+/-- Any `wnuOp m`-to-sum map `f : α → ZMod p` (`p` prime, `2 ≤ m`) factors through
+`minLinearCong A`. -/
+theorem minLinearCong_subset_ker_of_wnuSum {m p : ℕ} [NeZero m] {α : Type u}
+    (A : IdemAlg (wnuSig m) α) (hm : 2 ≤ m) (hp : p.Prime)
+    (f : α → ZMod p)
+    (hf : ∀ t : Fin m → α, f (A.op (wnuOp m) t) = ∑ k : Fin m, f (t k)) :
+    ∀ a b : α, (a, b) ∈ minLinearCong A → f a = f b := by
+  intro a₀ b hab
+  by_cases hconst : ∀ a₁ : α, f a₁ = f a₀
+  · exact (hconst b).symm
+  push Not at hconst
+  obtain ⟨a₁, hne⟩ := hconst
+  have : Fact p.Prime := ⟨hp⟩
+  obtain ⟨H, hH, _, _⟩ := exists_shiftedProjSubgroup hm A (isSubalg_univ A) f hf (Set.mem_univ a₀)
+  have hs₁_mem : f a₁ - f a₀ ∈ H := (hH _).mpr ⟨a₁, Set.mem_univ _, (add_sub_cancel _ _).symm⟩
+  have hs₁_ne : f a₁ - f a₀ ≠ 0 := sub_ne_zero.mpr hne
+  have hsurj : Function.Surjective f := fun y => by
+    have hmul := nsmul_mem hs₁_mem ((y - f a₀) * (f a₁ - f a₀)⁻¹).val
+    rw [nsmul_eq_mul, ZMod.natCast_zmod_val, mul_assoc, inv_mul_cancel₀ hs₁_ne, mul_one] at hmul
+    obtain ⟨a, _, ha⟩ := (hH _).mp hmul
+    exact ⟨a, by rw [ha, add_sub_cancel]⟩
+  let θ : SetRel α α := {ab | f ab.1 = f ab.2}
+  have hθ : A.IsCong θ :=
+    ⟨⟨fun _ => rfl, fun h => h.symm, fun h₁ h₂ => h₁.trans h₂⟩, fun n op t ht => by
+      rcases op with ⟨rfl⟩
+      change f (A.op (wnuOp n) (Prod.fst ∘ t)) = f (A.op (wnuOp n) (Prod.snd ∘ t))
+      rw [hf, hf]
+      exact Finset.sum_congr rfl fun k _ => ht k⟩
+  have hpl : hθ.quotAlg.IsPrimeLinearWNU := by
+    refine ⟨hm, p, hp, Equiv.ofBijective (Quotient.lift f fun _ _ h => h)
+      ⟨fun q₁ q₂ h => Quotient.inductionOn₂ q₁ q₂ (fun _ _ h => Quotient.sound h) h,
+       fun y => let ⟨a, ha⟩ := hsurj y; ⟨Quotient.mk hθ.setoid a, ha⟩⟩, fun t => ?_⟩
+    choose a ha using fun k => Quotient.exists_rep (t k)
+    rw [show t = fun k => Quotient.mk hθ.setoid (a k) from funext fun k => (ha k).symm,
+      hθ.quotAlg_op_mk]
+    exact hf a
+  exact Set.mem_iInter₂.mp hab θ ⟨hθ, hpl⟩
 
 /-- Coordinatewise-sum `wnuSig m` idempotent algebra on `ZMod q` when `q ∣ m - 1`. -/
 @[expose] def zmodSumWNUAlg (m q : ℕ) [NeZero m] (hdvd : q ∣ m - 1) :
@@ -941,6 +981,42 @@ theorem isCriticalRel_minLinearQuot_hyperplane {m : ℕ} [NeZero m]
     (mem_shiftAddSubgroup.mpr ⟨y, trivial, (zero_add _).symm⟩) (z * (f i y)⁻¹).val)
   exact ⟨w, by simpa only [zero_add, nsmul_eq_mul, ZMod.natCast_zmod_val, mul_assoc,
     inv_mul_cancel₀ hy, mul_one] using hw⟩
+
+/-- Any subalgebra `R ⊆ A × ZMod p` (`2 ≤ m`, `p` prime, `p ∣ m - 1`) that projects onto `A`
+and hits both `0` and a nonzero element `b₁` in the second coordinate is subdirect. -/
+theorem isSubdirect_zmodSum_of_zero_nonzero {m p : ℕ} [NeZero m] (hm : 2 ≤ m)
+    (hp : p.Prime) (hdvd : p ∣ m - 1) {α : Type u} {A : IdemAlg (wnuSig m) α}
+    {R : SetRel α (ZMod p)} (hR : (A.prod (zmodSumWNUAlg m p hdvd)).IsSubalg R)
+    (hleft : ∀ q, ∃ b, (q, b) ∈ R) {q₁ q₀ : α} {b₁ : ZMod p}
+    (h0 : (q₁, (0 : ZMod p)) ∈ R) (h1 : (q₀, b₁) ∈ R) (hb₁ : b₁ ≠ 0) :
+    IsSubdirect R := ⟨hleft, fun b => by
+  have : Fact p.Prime := ⟨hp⟩
+  have hH (x y : ZMod p) : (∃ q, (q, x) ∈ R) → (∃ q, (q, y) ∈ R) → ∃ q, (q, x + y) ∈ R := by
+    rintro ⟨qx, hx⟩ ⟨qy, hy⟩
+    let qv : Fin m → α := fun k => if k.val = 0 then qx else if k.val = 1 then qy else q₁
+    let yv : Fin m → ZMod p := fun k => if k.val = 0 then x else if k.val = 1 then y else 0
+    have hmem := hR.op_mem (wnuOp m) (fun k => (qv k, yv k)) fun k => by
+      dsimp only [qv, yv]; split_ifs <;> assumption
+    have hsum : (∑ k : Fin m, yv k) = x + y := by
+      rw [Finset.sum_eq_add ⟨0, by omega⟩ ⟨1, by omega⟩ (fun h => by cases h)
+        (fun k _ ⟨h0', h1'⟩ => by
+          dsimp only [yv]
+          rw [ite_eq_right fun h => h0' (Fin.ext h), ite_eq_right fun h => h1' (Fin.ext h)])
+        (fun h => absurd (Finset.mem_univ _) h) (fun h => absurd (Finset.mem_univ _) h)]
+      simp only [yv, ↓reduceIte, one_ne_zero]
+    exact ⟨A.op (wnuOp m) qv, by
+      change (A.op (wnuOp m) qv, ∑ k : Fin m, yv k) ∈ R at hmem
+      rwa [hsum] at hmem⟩
+  have hnat : ∀ n : ℕ, ∃ q, (q, (n : ZMod p) * b₁) ∈ R := fun n =>
+    Nat.rec (by simpa only [Nat.cast_zero, zero_mul] using ⟨q₁, h0⟩)
+      (fun n ih => let ⟨q, hq⟩ := hH _ _ ih ⟨q₀, h1⟩; ⟨q, by rwa [Nat.cast_succ, add_mul, one_mul]⟩)
+      n
+  obtain ⟨q, hq⟩ := hnat (b * b₁⁻¹).val
+  have hinv : b₁⁻¹ * b₁ = 1 := by
+    have hcop : Nat.Coprime b₁.val p := (hp.coprime_iff_not_dvd.mpr fun hd =>
+      hb₁ ((ZMod.natCast_zmod_val b₁).symm.trans ((ZMod.natCast_eq_zero_iff b₁.val p).mpr hd))).symm
+    rw [mul_comm, ZMod.mul_inv_eq_gcd, hcop.gcd_eq_one, Nat.cast_one]
+  exact ⟨q, by rwa [ZMod.natCast_zmod_val, mul_assoc, hinv, mul_one] at hq⟩⟩
 
 end
 

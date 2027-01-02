@@ -1,7 +1,8 @@
 /-
-Copyright (c) 2026 The Tau Ceti contributors, 2026 Brandon Weeks. All rights reserved.
+Copyright (c) 2026 The Tau Ceti contributors, 2026 Brandon Weeks, Samuel Schlesinger.
+All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: The Tau Ceti contributors, Brandon Weeks
+Authors: The Tau Ceti contributors, Brandon Weeks, Samuel Schlesinger
 -/
 
 module
@@ -9,8 +10,11 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.FieldTheory.Minpoly.IsConjRoot
+public import Mathlib.LinearAlgebra.Dimension.Finrank
+public import Mathlib.RingTheory.Trace.Defs
 import CslibFrontier.Foundations.FieldTheory.Finite.ConjugateRoots
 import Mathlib.FieldTheory.Finite.Extension
+import Mathlib.RingTheory.Trace.Basic
 
 /-!
 # Frobenius powers of a root over a finite field
@@ -34,6 +38,12 @@ distinctness) or domain (for the root list) that is an `F`-algebra, and conjugac
 * `Cslib.aroots_eq_map_pow_card_pow`: they are the roots of `p`, each once.
 * `Cslib.isConjRoot_iff_exists_pow_card_pow`: the conjugates of an integral element are its
   first `deg` iterates.
+* `Cslib.ncard_isConjRoot`: an element has as many conjugates as its degree.
+* `Cslib.trace_pow_card_pow`: the Frobenius iterates of an element have the same trace.
+* `Cslib.natDegree_minpoly_add_of_coprime`: the sum of two elements of coprime degrees has
+  degree the product of those degrees.
+* `Cslib.irreducible_map_of_coprime_finrank`: an irreducible polynomial over a finite field remains
+  irreducible over any finite extension of coprime degree.
 
 ## References
 
@@ -55,6 +65,8 @@ public section
 namespace Cslib
 
 open Polynomial Function
+
+section
 
 variable {F E : Type*} [Field F] [Fintype F] {p : F[X]}
 
@@ -111,5 +123,144 @@ theorem isConjRoot_iff_exists_pow_card_pow (hx : IsIntegral F x) :
   rw [isConjRoot_iff_mem_minpoly_aroots hx,
     aroots_eq_map_pow_card_pow (minpoly.irreducible hx) (minpoly.aeval F x)]
   simp only [Multiset.mem_map, Multiset.mem_range]
+
+/-- **The size of a conjugacy class is the degree of the minimal polynomial**
+[Roth2006, Proposition 7.2]: an element of a domain has exactly as many conjugates over a finite
+field as its degree. Both numbers are `0` for an element that is not integral, which has
+infinitely many conjugates. -/
+theorem ncard_isConjRoot {F : Type*} [Field F] [Finite F] [Algebra F E] :
+    {y | IsConjRoot F x y}.ncard = (minpoly F x).natDegree := by
+  by_cases hx : IsIntegral F x
+  swap
+  · rw [minpoly.eq_zero hx, natDegree_zero]
+    have ht := transcendental_iff_injective.mp fun h => hx h.isIntegral
+    refine Set.Infinite.ncard (Set.infinite_of_injective_forall_mem
+      (f := fun k : ℕ => x ^ (k + 1)) (fun j k h => ?_) fun k => ?_)
+    · have := congrArg natDegree (@ht (X ^ (j + 1)) (X ^ (k + 1)) (by simpa using h))
+      simpa using this
+    · rw [Set.mem_ofPred_eq, isConjRoot_def, minpoly.eq_zero hx,
+        minpoly.eq_zero fun h => hx (.of_pow k.succ_pos h)]
+  have := Fintype.ofFinite F
+  have h : {y | IsConjRoot F x y} =
+      (fun i => x ^ Fintype.card F ^ i) '' Set.Iio (minpoly F x).natDegree := by
+    ext y
+    simp [isConjRoot_iff_exists_pow_card_pow hx]
+  rw [h, (injOn_pow_card_pow (minpoly.irreducible hx) (minpoly.aeval F x)).ncard_image,
+    ← Finset.coe_range, Set.ncard_coe_finset, Finset.card_range]
+
+/-- **The trace is invariant under Frobenius**: over a finite field with `q` elements, `x ^ q ^ s`
+and `x` have the same trace. In an infinite extension both traces are `0`. -/
+theorem trace_pow_card_pow {K : Type*} [Field K] [Algebra F K] (x : K) (s : ℕ) :
+    Algebra.trace F K (x ^ Fintype.card F ^ s) = Algebra.trace F K x := by
+  by_cases hE : FiniteDimensional F K
+  · induction s with
+    | zero => simp
+    | succ s ih =>
+      have h (y : K) : FiniteField.frobeniusAlgEquivOfAlgebraic F K y = y ^ Fintype.card F := rfl
+      rw [pow_succ, pow_mul, ← h, Algebra.trace_eq_of_algEquiv, ih]
+  · rw [Algebra.trace_eq_zero_of_not_exists_basis F fun ⟨_, ⟨B⟩⟩ => hE (Module.Finite.of_basis B),
+      LinearMap.zero_apply, LinearMap.zero_apply]
+
+end
+
+/-- **Degree of a coprime-degree sum** (after [Shoup1990], Lemma 2.4): over a finite field, the
+minimal polynomial of the sum of two algebraic elements of coprime degrees has degree equal
+to the product of the degrees. The ambient field need not be finite; a transcendental element
+has minimal polynomial zero by convention. -/
+theorem natDegree_minpoly_add_of_coprime {F E : Type*} [Field F] [Finite F]
+    [Field E] [Algebra F E] {x y : E}
+    (hcop : Nat.Coprime (minpoly F x).natDegree (minpoly F y).natDegree) :
+    (minpoly F (x + y)).natDegree = (minpoly F x).natDegree * (minpoly F y).natDegree := by
+  have hnonint {u v : E} (hu : ¬ IsIntegral F u)
+      (hc : Nat.Coprime (minpoly F u).natDegree (minpoly F v).natDegree) :
+      (minpoly F (u + v)).natDegree = (minpoly F u).natDegree * (minpoly F v).natDegree := by
+    have hv : IsIntegral F v := by
+      by_contra hv
+      simp [minpoly.eq_zero hu, minpoly.eq_zero hv] at hc
+    have huv : ¬ IsIntegral F (u + v) := fun h =>
+      hu (by simpa only [add_sub_cancel_right] using h.sub hv)
+    simp only [minpoly.eq_zero huv, minpoly.eq_zero hu, natDegree_zero, Nat.zero_mul]
+  by_cases hx : ¬ IsIntegral F x
+  · exact hnonint hx hcop
+  by_cases hy : ¬ IsIntegral F y
+  · simpa only [add_comm y x, Nat.mul_comm (minpoly F y).natDegree] using hnonint hy hcop.symm
+  replace hx := not_not.mp hx
+  replace hy := not_not.mp hy
+  let _ : Fintype F := Fintype.ofFinite F
+  let σ := FiniteField.frobeniusAlgHom F E
+  have hperiod {z : E} (hz : IsIntegral F z) {n : ℕ} :
+      IsPeriodicPt σ n z ↔ (minpoly F z).natDegree ∣ n := by
+    rw [IsPeriodicPt, IsFixedPt, show ⇑σ = (· ^ Fintype.card F) from rfl, pow_iterate]
+    exact pow_card_pow_eq_self_iff (minpoly.irreducible hz) (minpoly.aeval F z)
+  have hadd (n : ℕ) (u v : E) : (⇑σ)^[n] (u + v) = (⇑σ)^[n] u + (⇑σ)^[n] v := by
+    induction n with
+    | zero => rfl
+    | succ n ih => simp only [iterate_succ_apply', ih, map_add]
+  have hsum {n : ℕ} (h : IsPeriodicPt σ n (x + y)) :
+      (⇑σ)^[n] x + (⇑σ)^[n] y = x + y :=
+    (hadd n x y).symm.trans h.eq
+  have hpx := (hperiod hx).mpr (dvd_refl _)
+  have hpy := (hperiod hy).mpr (dvd_refl _)
+  refine Nat.dvd_antisymm ((hperiod (hx.add hy)).mp ?_) ?_
+  · have hx' := hpx.mul_const (minpoly F y).natDegree
+    have hy' := hpy.const_mul (minpoly F x).natDegree
+    exact (hadd _ x y).trans (congrArg₂ (· + ·) hx'.eq hy'.eq)
+  · have h := (hperiod (hx.add hy)).mpr (dvd_refl _)
+    have h₁ := hsum (h.const_mul (minpoly F y).natDegree)
+    have h₂ := hsum (h.const_mul (minpoly F x).natDegree)
+    rw [(hpy.mul_const _).eq] at h₁
+    rw [(hpx.mul_const _).eq] at h₂
+    exact hcop.mul_dvd_of_dvd_of_dvd
+      (hcop.dvd_of_dvd_mul_left ((hperiod hx).mp (add_right_cancel h₁)))
+      (hcop.symm.dvd_of_dvd_mul_left ((hperiod hy).mp (add_left_cancel h₂)))
+
+/-- Irreducibility lifting across finite-field extensions of coprime degree: if `p : K[X]` is
+irreducible over a finite field `K` and `Nat.Coprime p.natDegree (Module.finrank K F)`, then
+`p.map (algebraMap K F)` remains irreducible over `F`. -/
+theorem irreducible_map_of_coprime_finrank {K F : Type*} [Field K] [Field F]
+    [Finite F] [Algebra K F] {p : K[X]} (hp : Irreducible p)
+    (hcop : Nat.Coprime p.natDegree (Module.finrank K F)) :
+    Irreducible (p.map (algebraMap K F)) := by
+  have : Finite K := Finite.of_injective (algebraMap K F) (algebraMap K F).injective
+  let _ : Fintype K := Fintype.ofFinite K
+  let _ : Fintype F := Fintype.ofFinite F
+  set P := p.map (algebraMap K F)
+  have hP_deg : P.natDegree = p.natDegree :=
+    Polynomial.natDegree_map_eq_of_injective (algebraMap K F).injective p
+  have hP_pos : 0 < P.natDegree := hP_deg ▸ hp.natDegree_pos
+  have hP_ne : P ≠ 0 := fun h0 => by simp [h0] at hP_pos
+  have hfac_deg : ∀ g : F[X], Irreducible g → g ∣ P → P.natDegree ≤ g.natDegree := by
+    intro g hg_irr hg_dvd
+    have : Fact (Irreducible g) := ⟨hg_irr⟩
+    let L := AdjoinRoot g
+    let pb := AdjoinRoot.powerBasis hg_irr.ne_zero
+    have : Module.Finite K F := Module.Finite.of_finite
+    have : Module.Finite F L := pb.finite
+    have : Module.Finite K L := Module.Finite.trans F L
+    have : Finite L := Module.finite_of_finite K
+    let _ : Fintype L := Fintype.ofFinite L
+    have hcardL : Fintype.card L = Fintype.card K ^ (Module.finrank K F * g.natDegree) := by
+      rw [Module.card_eq_pow_finrank (K := K), ← Module.finrank_mul_finrank K F L, pb.finrank,
+        AdjoinRoot.powerBasis_dim]
+    have hroot : Polynomial.aeval (AdjoinRoot.root g) p = 0 := by
+      obtain ⟨h, hh⟩ := hg_dvd
+      rw [show Polynomial.aeval (AdjoinRoot.root g) p = Polynomial.aeval (AdjoinRoot.root g) P by
+        simp [P, Polynomial.aeval_map_algebraMap], hh, map_mul, AdjoinRoot.aeval_eq,
+        AdjoinRoot.mk_self, zero_mul]
+    have hdvd : p.natDegree ∣ Module.finrank K F * g.natDegree :=
+      (Cslib.pow_card_pow_eq_self_iff hp hroot).mp (hcardL ▸ FiniteField.pow_card _)
+    exact hP_deg ▸ Nat.le_of_dvd hg_irr.natDegree_pos (hcop.dvd_of_dvd_mul_left hdvd)
+  refine ⟨fun hu => by simp [Polynomial.natDegree_eq_zero_of_isUnit hu] at hP_pos, ?_⟩
+  intro a b hab
+  by_contra hnot
+  push Not at hnot
+  have ha0 : a ≠ 0 := fun h0 => hP_ne (by simp [hab, h0])
+  have hb0 : b ≠ 0 := fun h0 => hP_ne (by simp [hab, h0])
+  obtain ⟨g, hg_irr, hg_dvd⟩ := WfDvdMonoid.exists_irreducible_factor hnot.1 ha0
+  have hge := hfac_deg g hg_irr (hg_dvd.trans ⟨b, hab⟩)
+  have hga : g.natDegree ≤ a.natDegree := Polynomial.natDegree_le_of_dvd hg_dvd ha0
+  have hab_deg : P.natDegree = a.natDegree + b.natDegree := hab ▸ Polynomial.natDegree_mul ha0 hb0
+  exact hnot.2 (Polynomial.isUnit_iff_degree_eq_zero.mpr
+    ((Polynomial.degree_eq_natDegree hb0).trans (by simp [show b.natDegree = 0 by omega])))
 
 end Cslib

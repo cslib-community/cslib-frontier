@@ -63,6 +63,8 @@ No `CslibFrontierResults/` entry is claimed.
 ## Main results
 
 * `Cslib.Crypto.RLWE.BGV.bgvEncryptResidues_eq`, `Cslib.Crypto.RLWE.BGV.bgvDecryptResidues_eq`,
+  `Cslib.Crypto.RLWE.BGV.bgvDecryptResidues_t_one`,
+  `Cslib.Crypto.RLWE.BGV.bgvDecryptResidues_zero_ct`,
   `Cslib.Crypto.RLWE.BGV.roundCongruentResidues_eq`,
   `Cslib.Crypto.RLWE.BGV.bgvModSwitchResidues_eq`,
   `Cslib.Crypto.RLWE.BGV.bgvMulModSwitchResidues_eq`: exact algebraic agreement with `BGV.encrypt`,
@@ -171,6 +173,39 @@ theorem bgvDecryptResidues_eq {d t q : ℕ} [NeZero q]
     simp only [Nat.succ_ne_zero, ↓reduceIte, castPoly, coeffs_mapPoly, Int.coe_castRingHom,
       coeffs_centerLiftPoly, ← ZMod.val_intCast, Int.toNat_natCast]
 
+/-- `bgvDecryptResidues` collapses to `List.replicate d 0` at plaintext modulus `t = 1`. -/
+theorem bgvDecryptResidues_t_one {d q : ℕ} (s : List ℕ) (ct : List ℕ × List ℕ) :
+    bgvDecryptResidues d 1 q s ct = List.replicate d 0 :=
+  List.ext_getElem (by simp [bgvDecryptResidues, subResidues, padResidues])
+    fun _ _ _ => by simp [bgvDecryptResidues]
+
+/-- `bgvDecryptResidues` agrees with `BGV.decrypt` on the zero ciphertext for all `d, t, q : ℕ`
+(including `q = 0`). -/
+theorem bgvDecryptResidues_zero_ct {d t q : ℕ} (s : Negacyclic (ZMod q) d) :
+    bgvDecryptResidues d t q (polyResidues s.coeffs) (ctResidues (0 : Ciphertext d q)) =
+      polyResidues (decrypt t s (0 : Ciphertext d q)).coeffs := by
+  by_cases hqz : q = 0
+  · subst hqz
+    have hpad1 : padResidues d 0 (List.replicate d 0) = List.replicate d 0 :=
+      padResidues_eq_replicate_zero d 0 _ fun _ hx => List.eq_of_mem_replicate hx
+    have hm0 : negacyclicMulResidues d 0 (List.replicate d 0) (polyResidues s.coeffs) =
+        List.replicate d 0 :=
+      negacyclicMulResidues_zero_of_or d 0 _ _ (Or.inl fun _ hx => List.eq_of_mem_replicate hx)
+    dsimp only [bgvDecryptResidues]
+    rw [ctResidues_zero, hpad1, padResidues_polyResidues, hm0, subResidues_replicate_zero]
+    refine List.ext_getElem (by simp [polyResidues]) fun _ _ _ => ?_
+    cases t with
+    | zero => simp [decrypt, Ciphertext.phase, valMinAbsResidue, polyResidues]
+    | succ n =>
+      simp only [Nat.succ_ne_zero, ↓reduceIte, decrypt, Ciphertext.phase, valMinAbsResidue,
+        polyResidues, List.getElem_map, List.getElem_replicate, List.getElem_ofFn,
+        Nat.cast_zero, Int.zero_emod, Int.toNat_zero, castPoly, coeffs_mapPoly,
+        Int.coe_castRingHom, coeffs_centerLiftPoly, Ciphertext.body_zero, Ciphertext.mask_zero,
+        zero_mul, sub_zero, Negacyclic.coeffs_zero, Pi.zero_apply, ZMod.valMinAbs_zero,
+        Int.cast_zero, ZMod.val_zero]
+  · let : NeZero q := ⟨hqz⟩
+    exact bgvDecryptResidues_eq s 0
+
 /-! ### 2. Native Congruent Rounding, Modulus Switching, and Multiply-and-Switch -/
 
 /-- Native coefficientwise congruent rounding realizing `BGV.roundCongruentPoly t q q'` on signed
@@ -200,11 +235,14 @@ theorem roundCongruentResidues_eq {d t q q' : ℕ} (p : Negacyclic ℤ d) :
   rfl
 
 /-- `bgvModSwitchResidues` computes `ctResidues (BGV.modSwitch t q q' ct)` for all `d, t : ℕ`
-(including `d = 0`, `t = 0`, and `t = 1`). Both `[NeZero q]` and `[NeZero q']` are required because
-`ZMod.val` drops signs at modulus zero. -/
+(including `d = 0`, `t = 0`, and `t = 1`). Assumes `[NeZero q]` and `[NeZero q']` (at degenerate
+zero moduli, `bgvModSwitchPolyResidues_eq` requires only `d ≠ 0 → 2 < q' → 0 < q` and
+`d ≠ 0 → t ≠ 1 → t ≠ 2 → 2 < q → 0 < q'`). -/
 theorem bgvModSwitchResidues_eq {d t q q' : ℕ} [NeZero q] [NeZero q'] (ct : Ciphertext d q) :
     bgvModSwitchResidues t q q' (ctResidues ct) = ctResidues (modSwitch t q q' ct) :=
-  Prod.ext (bgvModSwitchPolyResidues_eq ct.mask) (bgvModSwitchPolyResidues_eq ct.body)
+  Prod.ext
+    (bgvModSwitchPolyResidues_eq (fun _ _ => NeZero.pos q) (fun _ _ _ _ => NeZero.pos q') ct.mask)
+    (bgvModSwitchPolyResidues_eq (fun _ _ => NeZero.pos q) (fun _ _ _ _ => NeZero.pos q') ct.body)
 
 /-- `bgvMulModSwitchResidues` computes
 `ctResidues (BGV.modSwitch t q q' (mulRelin b ℓ rlk ct₁ ct₂))` for all `d, t, b, ℓ : ℕ` (including

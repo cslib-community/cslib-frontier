@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Represented
 import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
+import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.SuppCases
 
@@ -35,10 +36,13 @@ independent here, rather than a model of the original pre-guessing HQC fallback 
 inserts a private prefetch handler: real and prefetch are identical until one cached encryption coin
 fails to decrypt, while prefetch and keyless have exactly the same output law after completing their
 four independent coordinates: joint coins for every full input, off-target joint keys by full
-input, target-prefix `LD` keys by ciphertext, and `J` keys. The concrete fixed-key theorem
-therefore loses exactly
-`(qRO + qD) * ε`; the randomized theorem averages a challenge-aware public adversary over a common
-challenge law and key generation using `ExplicitCoinPKE.DeltaCorrect δ`.
+input, target-prefix `LD` keys by ciphertext, and `J` keys. The concrete fixed-key theorem from an
+empty cache therefore loses `(qRO + qD) * ε`; coupling challenge encapsulation `(m*, salt*)`
+directly to the initial oracle state `st₀` via `realJoint` / `simJoint` on
+`S.jointInput pk m* salt*` adds the challenge encapsulation's own `G`-query (`(qRO + qD + 1) * ε`),
+and the randomized theorem averages a challenge-aware public adversary over the common
+`(m*, salt*)` challenge-input law and key generation to obtain `(qRO + qD + 1) * δ` using
+`ExplicitCoinPKE.DeltaCorrect δ`.
 
 This is the single-user, single-challenge specialization of the `CORR` step in Theorem 11 and
 Figure 11 of [GlabushHoevelmannsStebila2025]. In HQC v5.1, Section 6.2.2, Theorem 6.4, the source
@@ -82,9 +86,10 @@ static-description-size or other resource bound for either handler.
 * `Scheme.realHandler_rejection_bad_eq_zero`: the separate `J` channel creates no correctness
   witness.
 * `Cslib.Crypto.Protocols.FujisakiOkamoto.Salted.Scheme.closeTo_run_realHandler_simHandler`:
-  concrete real-to-keyless fixed-key hop.
+  concrete real-to-keyless fixed-key hop from an empty cache.
 * `Scheme.advantage_randomizedRealHandler_simHandler_le`: concrete challenge-aware randomized
-  real-to-keyless advantage bound.
+  real-to-keyless advantage bound (`(qRO + qD + 1) * δ`) with challenge-seeded initial oracle
+  cache.
 
 ## References
 
@@ -171,7 +176,7 @@ variable {JointPrefix M Salt RejectPrefix Sigma CT K R : Type}
 /-- Dispatch a salted-FO query. A decapsulation query equal to the challenge is rejected before
 the supplied decapsulation handler runs. The rejection oracle is kept separate from the joint
 oracle, matching HQC's `J` fallback. -/
-@[simp] def dispatch [DecidableEq (Ciphertext CT Salt)] {m : Type → Type} [Monad m]
+@[expose, simp] def dispatch [DecidableEq (Ciphertext CT Salt)] {m : Type → Type} [Monad m]
     (joint : JointInput JointPrefix M Salt → m (JointReply K R))
     (rejection : RejectionInput RejectPrefix Sigma CT Salt → m K)
     (decaps : Ciphertext CT Salt → m (Option K)) (challenge : Ciphertext CT Salt) :
@@ -462,6 +467,58 @@ noncomputable def simJoint [DecidableEq (JointInput JointPrefix M Salt)]
     StateT (CacheState JointPrefix M Salt RejectPrefix Sigma CT K R) PMF (JointReply K R) :=
   S.cacheJoint pk (fun _ _ => True) input
 
+/-- On a cached input, `realJoint` returns the cached reply without modifying the state. -/
+theorem realJoint_of_lookup_some [DecidableEq (JointInput JointPrefix M Salt)]
+    [DecidableEq (Ciphertext CT Salt)]
+    (S : Scheme PK SK M R CT JointPrefix Salt RejectPrefix Sigma K)
+    (pk : PK) (sk : SK) (input : JointInput JointPrefix M Salt)
+    (st : CacheState JointPrefix M Salt RejectPrefix Sigma CT K R)
+    (reply : JointReply K R) (hlookup : st.jointCache.lookup input = some reply) :
+    S.realJoint pk sk input st = PMF.pure (reply, st) := by
+  simp only [realJoint, cacheJoint, hlookup]
+
+open Classical in
+/-- On a fresh target-prefix input, `realJoint` draws coins, checks decryption validity, and
+patches `decapsCache` iff decryption succeeds for `input.message`. -/
+theorem realJoint_of_lookup_none_eq [DecidableEq (JointInput JointPrefix M Salt)]
+    [DecidableEq (Ciphertext CT Salt)]
+    (S : Scheme PK SK M R CT JointPrefix Salt RejectPrefix Sigma K)
+    (pk : PK) (sk : SK) (input : JointInput JointPrefix M Salt)
+    (st : CacheState JointPrefix M Salt RejectPrefix Sigma CT K R)
+    (hlookup : st.jointCache.lookup input = none)
+    (heq : input = S.jointInput pk input.message input.salt) :
+    S.realJoint pk sk input st =
+      (ProbComp.eval S.pke.sampleCoins).bind fun coins =>
+        let ciphertext : Ciphertext CT Salt :=
+          ⟨S.pke.encDet pk input.message coins, input.salt⟩
+        if S.pke.dec sk (S.pke.encDet pk input.message coins) = some input.message then
+          match st.decapsCache.lookup ciphertext with
+          | some key =>
+            let reply : JointReply K R := ⟨key, coins⟩
+            PMF.pure (reply, { st with jointCache := (input, reply) :: st.jointCache })
+          | none =>
+            (ProbComp.eval S.sampleKey).map fun key =>
+              let reply : JointReply K R := ⟨key, coins⟩
+              (reply, { st with
+                jointCache := (input, reply) :: st.jointCache
+                decapsCache := (ciphertext, key) :: st.decapsCache })
+        else
+          (ProbComp.eval S.sampleKey).map fun key =>
+            let reply : JointReply K R := ⟨key, coins⟩
+            (reply, { st with jointCache := (input, reply) :: st.jointCache }) := by
+  simp only [realJoint, cacheJoint, hlookup, ite_eq_left heq]
+  rfl
+
+/-- On a cached input, `simJoint` returns the cached reply without modifying the state. -/
+theorem simJoint_of_lookup_some [DecidableEq (JointInput JointPrefix M Salt)]
+    [DecidableEq (Ciphertext CT Salt)]
+    (S : Scheme PK SK M R CT JointPrefix Salt RejectPrefix Sigma K)
+    (pk : PK) (input : JointInput JointPrefix M Salt)
+    (st : CacheState JointPrefix M Salt RejectPrefix Sigma CT K R)
+    (reply : JointReply K R) (hlookup : st.jointCache.lookup input = some reply) :
+    S.simJoint pk input st = PMF.pure (reply, st) := by
+  simp only [simJoint, cacheJoint, hlookup]
+
 /-- On a fresh off-target input, `simJoint` draws coins and an independent key, updating only
 `jointCache` and leaving `decapsCache` unchanged. -/
 theorem simJoint_of_lookup_none_ne [DecidableEq (JointInput JointPrefix M Salt)]
@@ -577,7 +634,7 @@ noncomputable def simDecaps [DecidableEq (Ciphertext CT Salt)]
 
 /-- Concrete punctured post-secret-seed-guessing real handler. Challenge rejection happens in the
 common dispatcher before `realDecaps` can decrypt or query the joint oracle. -/
-noncomputable def realHandler [DecidableEq (JointInput JointPrefix M Salt)]
+@[expose] noncomputable def realHandler [DecidableEq (JointInput JointPrefix M Salt)]
     [DecidableEq (RejectionInput RejectPrefix Sigma CT Salt)]
     [DecidableEq (Ciphertext CT Salt)]
     (S : Scheme PK SK M R CT JointPrefix Salt RejectPrefix Sigma K)
@@ -602,7 +659,7 @@ private noncomputable def prefetchHandler [DecidableEq (JointInput JointPrefix M
 /-- Concrete punctured post-secret-seed-guessing keyless handler. Its type has no secret key; the
 independent `J` table remains a source-shaped adversary query, while decapsulation uses only
 `decapsCache`. -/
-noncomputable def simHandler [DecidableEq (JointInput JointPrefix M Salt)]
+@[expose] noncomputable def simHandler [DecidableEq (JointInput JointPrefix M Salt)]
     [DecidableEq (RejectionInput RejectPrefix Sigma CT Salt)]
     [DecidableEq (Ciphertext CT Salt)]
     (S : Scheme PK SK M R CT JointPrefix Salt RejectPrefix Sigma K)
@@ -928,80 +985,119 @@ private theorem dispatch_map_completionCache
     · simp [Query.dispatch, hc, StateT.run_pure, StateT.pure_apply, PMF.monad_pure_eq_pure]
     · simpa only [Query.dispatch, hc, ↓reduceIte] using hdecaps ciphertext st hlinked
 
-private theorem run_completionHandler_eq_pi
+private theorem run_init_bind_completionHandler_eq_pi
     [Fintype JointPrefix] [Fintype M] [Fintype Salt] [Fintype RejectPrefix]
     [Fintype Sigma] [Fintype CT] [Finite K] [Finite R]
     [DecidableEq (JointInput JointPrefix M Salt)]
     [DecidableEq (RejectionInput RejectPrefix Sigma CT Salt)]
     [DecidableEq (Ciphertext CT Salt)]
     (S : Scheme PK SK M R CT JointPrefix Salt RejectPrefix Sigma K) (pk : PK)
-    (handler : (q : Query JointPrefix M Salt RejectPrefix Sigma CT) →
+    {ι A : Type}
+    (init : PMF (ι × CacheState JointPrefix M Salt RejectPrefix Sigma CT K R))
+    (initProg : OracleComp (CompletionSpec JointPrefix M Salt RejectPrefix Sigma CT K R) ι)
+    (hinit_linked : ∀ z ∈ init.support, S.Linked pk z.2)
+    (hinit_map : init.map (fun z => (z.1, completionCache S pk z.2)) =
+      (OracleComp.interpret (RandomOracle.answer S.completionDistribution) initProg).run
+        (fun _ => none))
+    (handler : ι → (q : Query JointPrefix M Salt RejectPrefix Sigma CT) →
       StateT (CacheState JointPrefix M Salt RejectPrefix Sigma CT K R) PMF (Response K R q))
-    (prog : (q : Query JointPrefix M Salt RejectPrefix Sigma CT) →
+    (prog : ι → (q : Query JointPrefix M Salt RejectPrefix Sigma CT) →
       OracleComp (CompletionSpec JointPrefix M Salt RejectPrefix Sigma CT K R) (Response K R q))
-    (hinv : ∀ q (st : CacheState JointPrefix M Salt RejectPrefix Sigma CT K R), S.Linked pk st →
-      ∀ a st', (a, st') ∈ (handler q st).support → S.Linked pk st')
-    (hmap : ∀ q (st : CacheState JointPrefix M Salt RejectPrefix Sigma CT K R),
+    (hinv : ∀ i q (st : CacheState JointPrefix M Salt RejectPrefix Sigma CT K R),
+      S.Linked pk st → ∀ a st', (a, st') ∈ (handler i q st).support → S.Linked pk st')
+    (hmap : ∀ i q (st : CacheState JointPrefix M Salt RejectPrefix Sigma CT K R),
       S.Linked pk st →
-      (handler q st).map (fun z => (z.1, completionCache S pk z.2)) =
-        (OracleComp.interpret (RandomOracle.answer S.completionDistribution) (prog q)).run
+      (handler i q st).map (fun z => (z.1, completionCache S pk z.2)) =
+        (OracleComp.interpret (RandomOracle.answer S.completionDistribution) (prog i q)).run
           (completionCache S pk st))
-    {A : Type}
-    (program : OracleComp (Response (JointPrefix := JointPrefix) (M := M) (Salt := Salt)
-      (RejectPrefix := RejectPrefix) (Sigma := Sigma) (CT := CT) K R) A) :
-    ((OracleComp.interpret handler program).run
-        ({} : CacheState JointPrefix M Salt RejectPrefix Sigma CT K R)).map Prod.fst =
+    (program : ι →
+      OracleComp (Response (JointPrefix := JointPrefix) (M := M) (Salt := Salt)
+        (RejectPrefix := RejectPrefix) (Sigma := Sigma) (CT := CT) K R) A) :
+    (init.bind fun z =>
+        ((OracleComp.interpret (handler z.1) (program z.1)).run z.2).map Prod.fst) =
       (PMF.pi S.completionDistribution).bind fun table =>
         OracleComp.interpret (fun q => PMF.pure (table q))
-          (OracleComp.interpret prog program) := by
-  have hempty : completionCache S pk
-      ({} : CacheState JointPrefix M Salt RejectPrefix Sigma CT K R) = fun _ => none :=
-    funext fun | .inl (.inl (.inl _)) | .inl (.inl (.inr _)) | .inl (.inr _) | .inr _ => rfl
-  have hout := congrArg (PMF.map Prod.fst) <|
-    OracleComp.run_interpret_map_state_of_invariant handler
-      (fun q => OracleComp.interpret (RandomOracle.answer S.completionDistribution) (prog q))
-      (completionCache S pk) (S.Linked pk) hinv hmap program {} (by simp [Linked])
-  simp only [PMF.map_comp, Function.comp_def, hempty] at hout
-  rw [hout, ← OracleComp.interpret_interpret]
-  exact (RandomOracle.interpret_eq_lazy S.completionDistribution _).symm
+          (initProg >>= fun i => OracleComp.interpret (prog i) (program i)) := by
+  have hstep : (init.bind fun z =>
+      ((OracleComp.interpret (handler z.1) (program z.1)).run z.2).map Prod.fst) =
+      (init.map (fun z => (z.1, completionCache S pk z.2))).bind fun z =>
+        ((OracleComp.interpret (RandomOracle.answer S.completionDistribution)
+          (OracleComp.interpret (prog z.1) (program z.1))).run z.2).map Prod.fst := by
+    rw [PMF.bind_map]
+    refine PMF.bind_congr_on_support _ _ _ fun z hz => ?_
+    have hout := congrArg (PMF.map Prod.fst) <|
+      OracleComp.run_interpret_map_state_of_invariant (handler z.1)
+        (fun q => OracleComp.interpret (RandomOracle.answer S.completionDistribution)
+          (prog z.1 q))
+        (completionCache S pk) (S.Linked pk) (hinv z.1) (hmap z.1)
+        (program z.1) z.2 (hinit_linked z hz)
+    simp only [PMF.map_comp, Function.comp_def] at hout
+    rw [hout, ← OracleComp.interpret_interpret]
+    rfl
+  rw [hstep, hinit_map, ← PMF.map_bind]
+  simpa only [OracleComp.run_interpret_bind, PMF.monad_bind_eq_bind] using
+    (RandomOracle.interpret_eq_lazy S.completionDistribution
+      (initProg >>= fun i => OracleComp.interpret (prog i) (program i))).symm
 
-/-- The proof-only prefetch handler and observable keyless handler have exactly the same output
-law from empty caches. Their private final caches are deliberately marginalized. -/
-private theorem run_prefetchHandler_eq_simHandler
+/-- From any initial `(seed, st₀)` distribution that stays `Linked` and lifts to an erased
+completion program from the empty cache, the proof-only prefetch handler and observable keyless
+handler induce the exact same output law. -/
+private theorem run_prefetchHandler_eq_simHandler_of_init
     [Finite JointPrefix] [Finite M] [Finite Salt] [Finite RejectPrefix]
     [Finite Sigma] [Finite CT] [Finite K] [Finite R]
     [DecidableEq (JointInput JointPrefix M Salt)]
     [DecidableEq (RejectionInput RejectPrefix Sigma CT Salt)]
     [DecidableEq (Ciphertext CT Salt)]
     (S : Scheme PK SK M R CT JointPrefix Salt RejectPrefix Sigma K)
-    (pk : PK) (sk : SK) (challenge : Ciphertext CT Salt) {A : Type}
-    (program : OracleComp (Response (JointPrefix := JointPrefix) (M := M) (Salt := Salt)
-      (RejectPrefix := RejectPrefix) (Sigma := Sigma) (CT := CT) K R) A) :
-    ((OracleComp.interpret (S.prefetchHandler pk sk challenge) program).run
-        ({} : CacheState JointPrefix M Salt RejectPrefix Sigma CT K R)).map Prod.fst =
-      ((OracleComp.interpret (S.simHandler pk challenge) program).run
-        ({} : CacheState JointPrefix M Salt RejectPrefix Sigma CT K R)).map Prod.fst := by
+    (pk : PK) (sk : SK) {ι A : Type}
+    (init : PMF (ι × CacheState JointPrefix M Salt RejectPrefix Sigma CT K R))
+    (initProg : OracleComp (CompletionSpec JointPrefix M Salt RejectPrefix Sigma CT K R) ι)
+    (hinit_linked : ∀ z ∈ init.support, S.Linked pk z.2)
+    (hinit_map : init.map (fun z => (z.1, completionCache S pk z.2)) =
+      (OracleComp.interpret (RandomOracle.answer S.completionDistribution) initProg).run
+        (fun _ => none))
+    (ch : ι → Ciphertext CT Salt)
+    (program : ι →
+      OracleComp (Response (JointPrefix := JointPrefix) (M := M) (Salt := Salt)
+        (RejectPrefix := RejectPrefix) (Sigma := Sigma) (CT := CT) K R) A) :
+    (init.bind fun z =>
+        ((OracleComp.interpret (S.prefetchHandler pk sk (ch z.1))
+          (program z.1)).run z.2).map Prod.fst) =
+      (init.bind fun z =>
+        ((OracleComp.interpret (S.simHandler pk (ch z.1))
+          (program z.1)).run z.2).map Prod.fst) := by
   let _ : Fintype JointPrefix := Fintype.ofFinite JointPrefix
   let _ : Fintype M := Fintype.ofFinite M
   let _ : Fintype Salt := Fintype.ofFinite Salt
   let _ : Fintype RejectPrefix := Fintype.ofFinite RejectPrefix
   let _ : Fintype Sigma := Fintype.ofFinite Sigma
   let _ : Fintype CT := Fintype.ofFinite CT
-  dsimp only [prefetchHandler, completionPrefetchProgram, simHandler, completionSimProgram]
-  rw [S.run_completionHandler_eq_pi pk _ _
-      (fun q _ hl _ _ hm => hl.of_dispatch (fun _ _ _ h h' => h.of_prefetchDecaps h') q hm)
-      (fun q st hl => S.dispatch_map_completionCache pk challenge
-        (fun c s h => S.prefetchDecaps_map_completionCache pk sk c s h) q st hl),
-    S.run_completionHandler_eq_pi pk _ _
-      (fun q _ hl _ _ hm => hl.of_dispatch (fun _ _ _ h h' => by
+  dsimp only [prefetchHandler, simHandler]
+  rw [S.run_init_bind_completionHandler_eq_pi pk init initProg hinit_linked hinit_map
+      (fun i => Query.dispatch (S.simJoint pk) S.rejection (S.prefetchDecaps pk sk) (ch i))
+      (fun i => Query.dispatch (S.completionJointProgram pk)
+        (fun j => OracleComp.query (Sum.inr j)) (S.completionPrefetchDecapsProgram pk sk) (ch i))
+      (fun i q _ hl _ _ hm => hl.of_dispatch (fun _ _ _ h h' => h.of_prefetchDecaps h') q hm)
+      (fun i q st hl => S.dispatch_map_completionCache pk (ch i)
+        (fun c s h => S.prefetchDecaps_map_completionCache pk sk c s h) q st hl)
+      program,
+    S.run_init_bind_completionHandler_eq_pi pk init initProg hinit_linked hinit_map
+      (fun i => Query.dispatch (S.simJoint pk) S.rejection S.simDecaps (ch i))
+      (fun i => Query.dispatch (S.completionJointProgram pk)
+        (fun j => OracleComp.query (Sum.inr j))
+        (fun ciphertext => some <$> OracleComp.query (Sum.inl (Sum.inr ciphertext))) (ch i))
+      (fun i q _ hl _ _ hm => hl.of_dispatch (fun _ _ _ h h' => by
         supp_cases h' [simDecaps, StateT.map_apply] with ⟨x, hx, rfl⟩
         exact h.of_decapsKey hx) q hm)
-      (fun q st hl => S.dispatch_map_completionCache pk challenge (decaps := S.simDecaps)
-        (fun c s _ => S.simDecaps_map_completionCache pk c s) q st hl)]
+      (fun i q st hl => S.dispatch_map_completionCache pk (ch i) (decaps := S.simDecaps)
+        (fun c s _ => S.simDecaps_map_completionCache pk c s) q st hl)
+      program]
   congr 1 with table : 1
+  simp only [OracleComp.interpret_bind]
+  congr 1 with i : 1
   simp only [OracleComp.interpret_interpret]
   congr 1 with q : 1
-  convert S.interpret_completionPrefetchProgram_eq_simProgram pk sk challenge table q using 2 <;>
+  convert S.interpret_completionPrefetchProgram_eq_simProgram pk sk (ch i) table q using 2 <;>
     · dsimp only [completionPrefetchProgram, completionSimProgram]
       congr 1
       exact Subsingleton.elim _ _
@@ -1038,6 +1134,49 @@ private theorem cacheJoint_jointCache_eq_or_cons
   cases h : st.jointCache.lookup input with
   | some _ => supp_cases hz [cacheJoint, h]; exact Or.inl rfl
   | none => exact Or.inr (S.cacheJoint_jointCache_of_none pk valid input h hz)
+
+private theorem cacheJoint_lookup_of_mem_support
+    [DecidableEq (JointInput JointPrefix M Salt)] [DecidableEq (Ciphertext CT Salt)]
+    (S : Scheme PK SK M R CT JointPrefix Salt RejectPrefix Sigma K) (pk : PK)
+    (valid : M → R → Prop) [∀ m r, Decidable (valid m r)]
+    (input : JointInput JointPrefix M Salt)
+    {st : CacheState JointPrefix M Salt RejectPrefix Sigma CT K R}
+    {y : JointReply K R × CacheState JointPrefix M Salt RejectPrefix Sigma CT K R}
+    (hy : y ∈ (S.cacheJoint pk valid input st).support) :
+    y.2.jointCache.lookup input = some y.1 := by
+  cases h : st.jointCache.lookup input with
+  | some r =>
+    supp_cases hy [cacheJoint, h]
+    exact h
+  | none =>
+    rw [S.cacheJoint_jointCache_of_none pk valid input h hy, List.lookup_cons_self]
+
+/-- Re-querying an input immediately after `realJoint` returns the exact same reply with
+probability `1`. -/
+theorem realJoint_repeat_of_mem_support
+    [DecidableEq (JointInput JointPrefix M Salt)] [DecidableEq (Ciphertext CT Salt)]
+    (S : Scheme PK SK M R CT JointPrefix Salt RejectPrefix Sigma K)
+    (pk : PK) (sk : SK) (input : JointInput JointPrefix M Salt)
+    {st : CacheState JointPrefix M Salt RejectPrefix Sigma CT K R}
+    {y : JointReply K R × CacheState JointPrefix M Salt RejectPrefix Sigma CT K R}
+    (hy : y ∈ (S.realJoint pk sk input st).support) :
+    S.realJoint pk sk input y.2 = PMF.pure (y.1, y.2) := by
+  classical
+  exact S.realJoint_of_lookup_some pk sk input y.2 y.1
+    (S.cacheJoint_lookup_of_mem_support pk _ input hy)
+
+/-- Re-querying an input immediately after `simJoint` returns the exact same reply with
+probability `1`. -/
+theorem simJoint_repeat_of_mem_support
+    [DecidableEq (JointInput JointPrefix M Salt)] [DecidableEq (Ciphertext CT Salt)]
+    (S : Scheme PK SK M R CT JointPrefix Salt RejectPrefix Sigma K)
+    (pk : PK) (input : JointInput JointPrefix M Salt)
+    {st : CacheState JointPrefix M Salt RejectPrefix Sigma CT K R}
+    {y : JointReply K R × CacheState JointPrefix M Salt RejectPrefix Sigma CT K R}
+    (hy : y ∈ (S.simJoint pk input st).support) :
+    S.simJoint pk input y.2 = PMF.pure (y.1, y.2) :=
+  S.simJoint_of_lookup_some pk input y.2 y.1
+    (S.cacheJoint_lookup_of_mem_support pk _ input hy)
 
 private theorem coinCache_cons [DecidableEq (JointInput JointPrefix M Salt)]
     (S : Scheme PK SK M R CT JointPrefix Salt RejectPrefix Sigma K) (pk : PK)
@@ -1458,6 +1597,34 @@ end RandomizedAdversary
 
 variable {PK SK M R CT JointPrefix Salt RejectPrefix Sigma K : Type}
 
+private theorem completionCache_empty
+    [DecidableEq (JointInput JointPrefix M Salt)]
+    [DecidableEq (RejectionInput RejectPrefix Sigma CT Salt)]
+    [DecidableEq (Ciphertext CT Salt)]
+    (S : Scheme PK SK M R CT JointPrefix Salt RejectPrefix Sigma K) (pk : PK) :
+    completionCache S pk ({} : CacheState JointPrefix M Salt RejectPrefix Sigma CT K R) =
+      fun _ => none :=
+  funext fun | .inl (.inl (.inl _)) | .inl (.inl (.inr _)) | .inl (.inr _) | .inr _ => rfl
+
+private theorem realHandler_run_bad_le [Fintype M] [Nonempty M]
+    [DecidableEq (JointInput JointPrefix M Salt)]
+    [DecidableEq (RejectionInput RejectPrefix Sigma CT Salt)]
+    [DecidableEq (Ciphertext CT Salt)]
+    (S : Scheme PK SK M R CT JointPrefix Salt RejectPrefix Sigma K)
+    (pk : PK) (sk : SK) (challenge : Ciphertext CT Salt) {A : Type}
+    (program : OracleComp (Response (JointPrefix := JointPrefix) (M := M) (Salt := Salt)
+      (RejectPrefix := RejectPrefix) (Sigma := Sigma) (CT := CT) K R) A)
+    {qRO qD : ℕ} (hbounds : QueryBounds program qRO qD)
+    {st : CacheState JointPrefix M Salt RejectPrefix Sigma CT K R}
+    (hs : S.GoodCache pk sk st) :
+    ((OracleComp.interpret (S.realHandler pk sk challenge) program).run st).toOuterMeasure
+        {x | ¬S.GoodCache pk sk x.2} ≤
+      ((qRO + qD : ℕ) : ℝ≥0∞) * ENNReal.ofReal (S.pke.keyPairMaxFailProb pk sk) :=
+  OracleComp.toOuterMeasure_bad_le_const (bad := fun st => ¬S.GoodCache pk sk st)
+    (fun q => Query.jointCost q + Query.decapsCost q) _
+    (fun q _ hst => S.realHandler_bad_le pk sk challenge q (of_not_not hst))
+    (hbounds.1.add hbounds.2) (not_not.mpr hs)
+
 /-- **Concrete fixed-key salted-FO `CORR` hop.** The decrypt/re-encrypt real handler and the
 secret-key-free keyless handler have output laws within `(qRO + qD)` times the fixed key pair's
 worst-message decryption-failure probability. Private final caches are not observable. -/
@@ -1479,49 +1646,70 @@ theorem Scheme.closeTo_run_realHandler_simHandler
         ({} : CacheState JointPrefix M Salt RejectPrefix Sigma CT K R)).map Prod.fst)
       (((qRO + qD : ℕ) : ℝ≥0∞) *
         ENNReal.ofReal (S.pke.keyPairMaxFailProb pk sk)) := by
-  rw [← S.run_prefetchHandler_eq_simHandler pk sk challenge program]
+  have hsim : ((OracleComp.interpret (S.prefetchHandler pk sk challenge) program).run
+        ({} : CacheState JointPrefix M Salt RejectPrefix Sigma CT K R)).map Prod.fst =
+      ((OracleComp.interpret (S.simHandler pk challenge) program).run
+        ({} : CacheState JointPrefix M Salt RejectPrefix Sigma CT K R)).map Prod.fst := by
+    simpa only [PMF.pure_bind] using S.run_prefetchHandler_eq_simHandler_of_init pk sk
+      (PMF.pure ((), ({} : CacheState JointPrefix M Salt RejectPrefix Sigma CT K R)))
+      (pure ()) (fun _ hz => by
+        rw [PMF.support_pure] at hz
+        simp [Set.mem_singleton_iff.mp hz, Linked])
+      (by simp [completionCache_empty, PMF.monad_pure_eq_pure])
+      (fun _ => challenge) (fun _ => program)
+  rw [← hsim]
   exact (((S.identicalUntilBad_realHandler_prefetchHandler pk sk challenge).closeTo_run
-    program {}).map Prod.fst).mono <|
-    OracleComp.toOuterMeasure_bad_le_const (bad := fun st => ¬S.GoodCache pk sk st)
-      (fun q => Query.jointCost q + Query.decapsCost q) _
-      (fun q _ hst => S.realHandler_bad_le pk sk challenge q (of_not_not hst))
-      (hbounds.1.add hbounds.2) (not_not.mpr (GoodCache.empty S pk sk))
+    program {}).map Prod.fst).mono
+      (realHandler_run_bad_le S pk sk challenge program hbounds (Scheme.GoodCache.empty S pk sk))
 
 /-- Run a challenge-aware randomized adversary against the post-secret-seed-guessing real
-handler. The adversary's coins are sampled before the common public challenge. -/
-noncomputable def Scheme.randomizedRealHandlerGame
+handler. After key generation and sampling the adversary's private coins and challenge
+`(m*, salt*)`, challenge encapsulation queries `realJoint` on `S.jointInput pk m* salt*` from
+the empty cache, producing both `(c*, k*)` and the seeded initial oracle state `st₀` for the
+adversary's run. -/
+@[expose] noncomputable def Scheme.randomizedRealHandlerGame
     [DecidableEq (JointInput JointPrefix M Salt)]
     [DecidableEq (RejectionInput RejectPrefix Sigma CT Salt)]
     [DecidableEq (Ciphertext CT Salt)]
     (S : Scheme PK SK M R CT JointPrefix Salt RejectPrefix Sigma K)
-    (challengeSetup : PK → ProbComp (Ciphertext CT Salt × K))
+    (challengeSetup : PK → ProbComp (M × Salt))
     (A : RandomizedAdversary PK JointPrefix M Salt RejectPrefix Sigma CT K R) : PMF Bool :=
   (ProbComp.eval S.pke.keyGen).bind fun keys =>
     (ProbComp.eval A.coins).bind fun coins =>
-      (ProbComp.eval (challengeSetup keys.1)).bind fun challenge =>
-        ((OracleComp.interpret (S.realHandler keys.1 keys.2 challenge.1)
-          (A.run coins ⟨keys.1, challenge.1, challenge.2⟩)).run {}).map Prod.fst
+      (ProbComp.eval (challengeSetup keys.1)).bind fun challengeInput =>
+        (S.realJoint keys.1 keys.2
+          (S.jointInput keys.1 challengeInput.1 challengeInput.2) {}).bind fun init =>
+            let challengeCt : Ciphertext CT Salt :=
+              ⟨S.pke.encDet keys.1 challengeInput.1 init.1.coins, challengeInput.2⟩
+            ((OracleComp.interpret (S.realHandler keys.1 keys.2 challengeCt)
+              (A.run coins ⟨keys.1, challengeCt, init.1.key⟩)).run init.2).map Prod.fst
 
 /-- Run the same challenge-aware randomized adversary against the post-secret-seed-guessing
-keyless handler, using the identical key, coin and challenge setup laws. -/
-noncomputable def Scheme.randomizedSimHandlerGame
+keyless handler, using the identical key, coin and challenge `(m*, salt*)` setup laws and
+seeding the initial oracle state `st₀` via `simJoint` on `S.jointInput pk m* salt*`. -/
+@[expose] noncomputable def Scheme.randomizedSimHandlerGame
     [DecidableEq (JointInput JointPrefix M Salt)]
     [DecidableEq (RejectionInput RejectPrefix Sigma CT Salt)]
     [DecidableEq (Ciphertext CT Salt)]
     (S : Scheme PK SK M R CT JointPrefix Salt RejectPrefix Sigma K)
-    (challengeSetup : PK → ProbComp (Ciphertext CT Salt × K))
+    (challengeSetup : PK → ProbComp (M × Salt))
     (A : RandomizedAdversary PK JointPrefix M Salt RejectPrefix Sigma CT K R) : PMF Bool :=
   (ProbComp.eval S.pke.keyGen).bind fun keys =>
     (ProbComp.eval A.coins).bind fun coins =>
-      (ProbComp.eval (challengeSetup keys.1)).bind fun challenge =>
-        ((OracleComp.interpret (S.simHandler keys.1 challenge.1)
-          (A.run coins ⟨keys.1, challenge.1, challenge.2⟩)).run {}).map Prod.fst
+      (ProbComp.eval (challengeSetup keys.1)).bind fun challengeInput =>
+        (S.simJoint keys.1
+          (S.jointInput keys.1 challengeInput.1 challengeInput.2) {}).bind fun init =>
+            let challengeCt : Ciphertext CT Salt :=
+              ⟨S.pke.encDet keys.1 challengeInput.1 init.1.coins, challengeInput.2⟩
+            ((OracleComp.interpret (S.simHandler keys.1 challengeCt)
+              (A.run coins ⟨keys.1, challengeCt, init.1.key⟩)).run init.2).map Prod.fst
 
 /-- **Concrete randomized-adversary salted-FO `CORR` hop.** For a randomized adversary that
-receives the full public KEM challenge and has `qRO`/`qD` bounds for every tape and challenge, the
-concrete real and keyless-handler games differ by at most `(qRO + qD) * δ` under
-`ExplicitCoinPKE.DeltaCorrect δ`. Both games sample the same challenge law after key generation;
-challenge construction is outside the counted handler queries and therefore adds no `+1`. -/
+receives the full public KEM challenge produced by seeding the initial oracle cache `st₀` via
+`realJoint` / `simJoint` on `S.jointInput pk m* salt*` and has `qRO`/`qD` bounds for every tape
+and challenge, the concrete real and keyless-handler games differ by at most `(qRO + qD + 1) * δ`
+under `ExplicitCoinPKE.DeltaCorrect δ`. The `+ 1` accounts for the challenge encapsulation's
+joint-oracle query. -/
 theorem Scheme.advantage_randomizedRealHandler_simHandler_le
     [Finite JointPrefix] [Fintype M] [Nonempty M] [Finite Salt] [Finite RejectPrefix]
     [Finite Sigma] [Finite CT] [Finite K] [Finite R]
@@ -1529,27 +1717,73 @@ theorem Scheme.advantage_randomizedRealHandler_simHandler_le
     [DecidableEq (RejectionInput RejectPrefix Sigma CT Salt)]
     [DecidableEq (Ciphertext CT Salt)]
     (S : Scheme PK SK M R CT JointPrefix Salt RejectPrefix Sigma K)
-    (challengeSetup : PK → ProbComp (Ciphertext CT Salt × K))
+    (challengeSetup : PK → ProbComp (M × Salt))
     (A : RandomizedAdversary PK JointPrefix M Salt RejectPrefix Sigma CT K R)
     {qRO qD : ℕ} (hbounds : A.QueryBounded qRO qD)
     {δ : ℝ} (hδ : S.pke.DeltaCorrect δ) :
     (Game.advantage
       (S.randomizedRealHandlerGame challengeSetup A)
       (S.randomizedSimHandlerGame challengeSetup A) : ℝ) ≤
-      ((qRO + qD : ℕ) : ℝ) * δ := by
+      ((qRO + qD + 1 : ℕ) : ℝ) * δ := by
   unfold randomizedRealHandlerGame randomizedSimHandlerGame
+  let runWith (pk : PK)
+      (j : JointInput JointPrefix M Salt →
+        StateT (CacheState JointPrefix M Salt RejectPrefix Sigma CT K R) PMF (JointReply K R))
+      (h : Ciphertext CT Salt → (q : Query JointPrefix M Salt RejectPrefix Sigma CT) →
+        StateT (CacheState JointPrefix M Salt RejectPrefix Sigma CT K R) PMF (Response K R q)) :=
+    (ProbComp.eval A.coins).bind fun coins =>
+      (ProbComp.eval (challengeSetup pk)).bind fun ci =>
+        (j (S.jointInput pk ci.1 ci.2) {}).bind fun init =>
+          let ct : Ciphertext CT Salt := ⟨S.pke.encDet pk ci.1 init.1.coins, ci.2⟩
+          ((OracleComp.interpret (h ct) (A.run coins ⟨pk, ct, init.1.key⟩)).run init.2).map Prod.fst
   refine S.pke.advantage_bind_keyGen_le
-    (fun pk sk => (ProbComp.eval A.coins).bind fun coins =>
-      (ProbComp.eval (challengeSetup pk)).bind fun challenge =>
-        ((OracleComp.interpret (S.realHandler pk sk challenge.1)
-          (A.run coins ⟨pk, challenge.1, challenge.2⟩)).run {}).map Prod.fst)
-    (fun pk _ => (ProbComp.eval A.coins).bind fun coins =>
-      (ProbComp.eval (challengeSetup pk)).bind fun challenge =>
-        ((OracleComp.interpret (S.simHandler pk challenge.1)
-          (A.run coins ⟨pk, challenge.1, challenge.2⟩)).run {}).map Prod.fst)
-    (qRO + qD) (fun pk sk => ?_) hδ
-  peel_binds coins challenge
-  exact S.closeTo_run_realHandler_simHandler pk sk challenge.1 _
-    (hbounds coins ⟨pk, challenge.1, challenge.2⟩)
+    (fun pk sk => runWith pk (S.realJoint pk sk) (S.realHandler pk sk))
+    (fun pk _ => runWith pk (S.simJoint pk) (S.simHandler pk)) (qRO + qD + 1) (fun pk sk => ?_) hδ
+  dsimp only [runWith]
+  peel_binds coins ci
+  let chCt (r : JointReply K R) : Ciphertext CT Salt := ⟨S.pke.encDet pk ci.1 r.coins, ci.2⟩
+  let prog (r : JointReply K R) := A.run coins ⟨pk, chCt r, r.key⟩
+  have hlinked0 : S.Linked pk ({} : CacheState JointPrefix M Salt RejectPrefix Sigma CT K R) :=
+    fun _ _ h => nomatch h
+  rw [← S.run_prefetchHandler_eq_simHandler_of_init pk sk
+      (S.simJoint pk (S.jointInput pk ci.1 ci.2) {})
+      (S.completionJointProgram pk (S.jointInput pk ci.1 ci.2))
+      (fun _ h => hlinked0.of_simJoint h)
+      (by rw [S.simJoint_map_completionCache pk _ {} hlinked0, completionCache_empty]) chCt prog]
+  let μReal : PMF (Bool × CacheState JointPrefix M Salt RejectPrefix Sigma CT K R) :=
+    (S.realJoint pk sk (S.jointInput pk ci.1 ci.2) {}).bind fun init =>
+      (OracleComp.interpret (S.realHandler pk sk (chCt init.1)) (prog init.1)).run init.2
+  let μPref : PMF (Bool × CacheState JointPrefix M Salt RejectPrefix Sigma CT K R) :=
+    (S.simJoint pk (S.jointInput pk ci.1 ci.2) {}).bind fun init =>
+      (OracleComp.interpret (S.prefetchHandler pk sk (chCt init.1)) (prog init.1)).run init.2
+  let bad : Set (Bool × CacheState JointPrefix M Salt RejectPrefix Sigma CT K R) :=
+    {x | ¬S.GoodCache pk sk x.2}
+  have hclose : CloseTo μReal μPref (μReal.toOuterMeasure bad) := by
+    refine CloseTo.of_le_off_event (μ := μReal) (ν := μPref) bad fun ⟨a, st'⟩ hst' => le_of_eq ?_
+    simp only [μReal, μPref, PMF.bind_apply]
+    refine tsum_congr fun init => ?_
+    have hiub := S.identicalUntilBad_realHandler_prefetchHandler pk sk (chCt init.1)
+    by_cases hinit : S.GoodCache pk sk init.2
+    · rw [S.realJoint_apply_eq_simJoint pk sk _ {} init hinit,
+        hiub.run_apply (prog init.1) init.2 a st' hst']
+    · rw [(PMF.apply_eq_zero_iff _ _).mpr fun hm => hst'
+            (OracleComp.bad_of_mem_support_run hiub.absorb_first (prog init.1) hinit (a, st') hm),
+          (PMF.apply_eq_zero_iff _ _).mpr fun hm => hst'
+            (OracleComp.bad_of_mem_support_run hiub.absorb_second (prog init.1) hinit (a, st') hm),
+          mul_zero, mul_zero]
+  have hbad : μReal.toOuterMeasure bad ≤
+      (((qRO + qD + 1 : ℕ) : ℝ≥0∞) * ENNReal.ofReal (S.pke.keyPairMaxFailProb pk sk)) := by
+    refine (Probability.PMF.toOuterMeasure_bind_le_add (p := S.realJoint pk sk
+        (S.jointInput pk ci.1 ci.2) {})
+      (kernel := fun init => (OracleComp.interpret (S.realHandler pk sk (chCt init.1))
+        (prog init.1)).run init.2)
+      {z | ¬S.GoodCache pk sk z.2} bad
+      (((qRO + qD : ℕ) : ℝ≥0∞) * ENNReal.ofReal (S.pke.keyPairMaxFailProb pk sk))
+      fun init _ hg => realHandler_run_bad_le S pk sk (chCt init.1) (prog init.1) (hbounds coins _)
+        (of_not_not hg)).trans <| (add_le_add (S.realJoint_bad_le pk sk (S.jointInput pk ci.1 ci.2)
+          (GoodCache.empty S pk sk)) le_rfl).trans_eq ?_
+    simp only [Nat.cast_add, Nat.cast_one]
+    ring
+  simpa only [μReal, μPref, PMF.map_bind] using (hclose.map Prod.fst).mono hbad
 
 end Cslib.Crypto.Protocols.FujisakiOkamoto.Salted

@@ -9,6 +9,7 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.TemporalNetworks.Decoupling
 import CslibFrontier.Algorithms.TemporalNetworks.DifferenceCost
+import CslibFrontier.Algorithms.TemporalNetworks.DifferenceCostCut
 import CslibFrontier.Algorithms.TemporalNetworks.DifferenceCostDescent
 import CslibFrontier.Algorithms.TemporalNetworks.DifferenceCostOptimality
 import CslibFrontier.Algorithms.TemporalNetworks.Dispatchability
@@ -228,6 +229,25 @@ register_result "bounded-integer-stn-difference-cost-descent" where
     chooses a steepest move by minimizing two submodular set functions. The entry records \
     correctness for the executable STN specialization and claims no Murota endpoint, running \
     time, or historical novelty."
+
+register_result "integer-stn-difference-cost-cut-encoding" where
+  title := "Cuts encode signed unit subset moves on anchored integer STNs"
+  topic := "graph algorithms"
+  original := true
+  sources := []
+  theorems := [Cslib.Algorithms.TemporalNetworks.differenceCostCut_encoding]
+  review := .recorded
+  reviewNote := "Recorded for #24862 as an independent formulation. The module credits Murota, \
+    Discrete Convex Analysis (SIAM, 2003), Section 10.3.1, printed pp. 305–307, for background \
+    on signed subset moves. Kolmogorov and Zabih (2004), Section 4.1 and Table 2, printed p. 151, \
+    provide background for the classical binary pairwise cut construction. The STN \
+    specialization fixes the origin and uses a threshold on saturated bound arcs."
+  scope := "For either unit sign (+1 or -1), start at a feasible integer schedule and keep \
+    its origin time fixed. Each source-sink cut moves the free events on its source side by \
+    the chosen sign. Each integer penalty must have nonnegative adjacent second difference \
+    at its incumbent duration. A cut has capacity below the hard-arc threshold exactly when \
+    its move is feasible. For a feasible move, capacity equals the integer cost change plus \
+    a common offset for the incumbent and sign."
 
 register_result "integer-stn-weighted-window-tight-flow" where
   title := "Flow on tight window arcs certifies weighted widths on integer STNs"
@@ -754,10 +774,10 @@ register_result "incremental-partial-path-consistency" where
     word-ram-incremental-partial-path-consistency. The improved variant of Theorem 5 is a \
     separate entry. The graph is finite and chordal, and need not be connected; the tightened \
     pair is an edge; the new bound is finite; weights lie in a linearly ordered commutative \
-    monoid instead of the reals, with cancellation for the results on schedules and on the \
-    distances of the tightened network. Partial path consistency is defined by the triangle \
-    inequality in every triangle, and isPartiallyPathConsistent_iff proves that this is the \
-    source's definition by shortest distances on the edges. The output is `none` exactly when the \
+    monoid instead of the reals, with cancellation for the results on schedules. Partial \
+    path consistency is defined by the triangle inequality in every triangle, and \
+    isPartiallyPathConsistent_iff proves that this is the source's definition by shortest \
+    distances on the edges. The output is `none` exactly when the \
     tightened network has no schedule. Otherwise it is partially path-consistent and holds the \
     shortest distances of the tightened network on the edges. Lemma 2 is replaced by a weaker \
     invariant: the stored distance from b can exceed the true one when every shortest path from b \

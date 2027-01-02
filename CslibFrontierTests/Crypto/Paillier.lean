@@ -15,8 +15,7 @@ import CslibFrontier.Crypto.Computational.CompositeResiduosity.Concrete
 import CslibFrontier.Crypto.Computational.Paillier.Concrete
 import CslibFrontier.Crypto.Computational.Paillier.Statistical
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Languages.Probabilistic.UniformNat
 import Mathlib.Tactic.NormNum.Prime
 
 set_option linter.privateModule false
@@ -32,15 +31,19 @@ Consolidates concrete witnesses for `Paillier`, `Paillier.Finite`, `Paillier.Mod
    rejection), `Option` failure for `n < 3` (`n = 0, 1, 2`), and exact decryption completeness on
    every emitted `nativeKeyGen` key pair.
 3. Statistical homomorphism bound (`5 / 8` at `N = 143, n = 4`) and a concrete negative witness
-   showing exact fixed-ciphertext rerandomization fails at `N = 35, n = 0` (`23 / 64` vs `1 / 32`).
+   showing exact fixed-ciphertext rerandomization fails at `N = 35, n = 0` (`encNat 1` has zero
+   mass under fresh encryption but positive mass under `addCiphertexts`).
 4. Concrete finite-control IND-CPA non-vacuous native regime (`n ≥ 12`), exact `advantage = 1`
-   break and `¬ INDCPAOptOn` falsification witness on fixed `d143` (and exact `advantage = 0`
-   abort on `nativeKeyGen` for `n < 3`), `factorToDCR` `WithinDCRControl` break, and
-   hoisted-overhead (`1 ≤ c ∧ 1 ≤ d`) parameter-independent and capped-budget positive and
-   negative witnesses.
-5. Canonical unit ciphertext and secret-key framing validation (`validCiphertext`, `decryptNat`,
-   `decrypt`, and `addCiphertexts` positive round-trip and negative non-unit, out-of-range,
-   non-canonical padding, and malformed-key rejection witnesses).
+   break and `¬ INDCPAOptOn` falsification witness on fixed `d143`, anti-collapse `¬ INDCPAOptOn`
+   witnesses for `fun _ => pure none` and a live `2 ^ (-n)`-support cleartext key generator
+   `sparseKeyGen` (alongside exact `advantage = 0` abort on `nativeKeyGen` for `n < 3`),
+   `factorToDCR` `WithinDCRControl` break, and hoisted-overhead (`1 ≤ c ∧ 1 ≤ d`)
+   parameter-independent and capped-budget positive and negative witnesses.
+5. Canonical public-key, unit ciphertext, and secret-key framing validation (`validModulusKey`,
+   `validCiphertext`, `sampleNontrivialUnitMod`, `encrypt`, `decryptNat`, `decrypt`, and
+   `addCiphertexts` positive nontrivial-unit support / round-trip and negative unblinded `r = 1`
+   non-membership, invalid/aliased PK rejection, non-unit, out-of-range, non-canonical padding,
+   and malformed-key rejection witnesses).
 -/
 
 namespace CslibFrontierTests.Crypto.Paillier
@@ -53,7 +56,7 @@ open scoped ENNReal NNReal
 
 example :
     ciphertext 187 175 83 = 23911 ∧
-    unitOrOne 187 83 = 83 ∧
+    validModulusKey (encNat 187) = true ∧
     decryptNat 187 160 23911 = some 175 ∧
     decryptNat 143 120 (ciphertext 143 5 2 * ciphertext 143 7 3 % 143 ^ 2) = some 12 ∧
     decryptNat 143 120 (ciphertext 143 100 2 * ciphertext 143 50 3 % 143 ^ 2) = some 7 ∧
@@ -147,58 +150,81 @@ example :
 private def d35 : Desc :=
   ⟨(5, 7), ⟨by norm_num, by norm_num, by decide, by norm_num, by norm_num, by decide⟩⟩
 
-private def seedCiphertext (r : Fin 64) : List Bool :=
-  encNat (ciphertext 35 0 (unitOrOne 35 (r.val % 35)))
+private theorem mem_support_encrypt35_of_block (r : ℕ) (b : List Bool)
+    (hlen : b.length = (encNat 35).length) (hval : BitString.binaryValue b = r)
+    (h1 : 1 < r) (hlt : r < 35) (hcop : r.Coprime 35) :
+    encNat (ciphertext 35 0 r) ∈ (ProbComp.eval (encrypt 0 (encNat 35) 0)).support := by
+  have hdec : (natPredRejectionSpec (encNat 35).length
+      (fun x => decide (1 < x ∧ x < 35 ∧ x.Coprime 35))).decodeTrials 3
+      (b ++ List.replicate (2 * (encNat 35).length) false) = some r := by
+    rw [BlockRejectionSpec.decodeTrials_succ_of_le (by
+      simp only [natPredRejectionSpec, List.length_append, List.length_replicate, hlen]
+      omega),
+      List.take_append_of_le_length (by simp only [natPredRejectionSpec, hlen, le_refl]),
+      List.take_of_length_le (by simp only [natPredRejectionSpec, hlen, le_refl])]
+    have hpred : decide (1 < r ∧ r < 35 ∧ r.Coprime 35) = true :=
+      decide_eq_true ⟨h1, hlt, hcop⟩
+    simp only [natPredRejectionSpec, hlen, beq_self_eq_true, ↓reduceIte, hval, hpred]
+  have hr : r ∈ (ProbComp.eval (sampleNontrivialUnitMod 0 35)).support := by
+    rw [sampleNontrivialUnitMod, ProbComp.eval_sampleBlockCapped, BlockRejectionSpec.runCapped,
+      PMF.mem_support_map_iff]
+    refine ⟨some r, ?_, rfl⟩
+    rw [BlockRejectionSpec.runTrials, PMF.mem_support_map_iff]
+    refine ⟨b ++ List.replicate (2 * (encNat 35).length) false, ?_, hdec⟩
+    rw [BitString.mem_support_uniformList_iff]
+    simp only [natPredRejectionSpec, List.length_append, List.length_replicate, hlen]
+    omega
+  simp only [encrypt, validModulusKey_encNat, show 1 < 35 by norm_num, decide_true, ↓reduceIte,
+    ofBits_encNat, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+    PMF.mem_support_pure_iff]
+  exact ⟨r, hr, rfl⟩
 
-private theorem eval_encrypt35 :
-    ProbComp.eval (encrypt 0 (encNat 35) 0) =
-      (PMF.uniformOfFintype (Fin 64)).map seedCiphertext := by
-  simp only [encrypt, ofBits_encNat, ProbComp.eval_bind, ProbComp.eval_pure,
-    ProbComp.eval_sampleModNat, PMF.bind_map]
-  change (PMF.uniformOfFintype (Fin 64)).bind (fun r => PMF.pure (seedCiphertext r)) = _
-  exact PMF.bind_pure_comp _ _
-
-private theorem fresh_fiber : Nat.card {r : Fin 64 // seedCiphertext r = encNat 1} = 23 := by
-  rw [Nat.card_eq_fintype_card]
-  decide
-
-private theorem product_fiber :
-    Nat.card {r : Fin 64 //
-      addCiphertexts (encNat 35) (encNat 18) (seedCiphertext r) = encNat 1} = 2 := by
-  rw [Nat.card_eq_fintype_card]
-  decide
-
-private theorem fresh_mass :
-    (ProbComp.eval (encrypt 0 (encNat 35) 0) (encNat 1)).toReal = 23 / 64 := by
-  rw [eval_encrypt35, PMF.uniformOfFintype_map_apply, fresh_fiber]
-  norm_num [ENNReal.toReal_div]
-
-private theorem product_mass :
-    (((ProbComp.eval (encrypt 0 (encNat 35) 0)).map
-      (addCiphertexts (encNat 35) (encNat 18))) (encNat 1)).toReal = 1 / 32 := by
-  rw [eval_encrypt35, PMF.map_comp, PMF.uniformOfFintype_map_apply]
-  change ((Nat.card {r : Fin 64 //
-      addCiphertexts (encNat 35) (encNat 18) (seedCiphertext r) = encNat 1} : ℝ≥0∞) /
-    Fintype.card (Fin 64)).toReal = _
-  rw [product_fiber]
-  norm_num [ENNReal.toReal_div]
-
--- Exact fixed-ciphertext rerandomization fails at `N = 35, n = 0` (`23/64` vs `1/32`).
+-- Exact fixed-ciphertext rerandomization fails at `N = 35, n = 0`: `encNat 1` never appears in
+-- fresh encryption support (since `r = 1` is excluded), whereas multiplying `r₁ = 2` and `r₂ = 18`
+-- (`2 * 18 ≡ 1 [MOD 35]`) puts `encNat 1` in support.
 private theorem exists_fixed_ciphertext_law_ne :
     ∃ d : Desc, ∃ ct₁ ∈ (ProbComp.eval (encrypt 0 (encNat d.modulus) 0)).support,
     (ProbComp.eval (encrypt 0 (encNat d.modulus) 0)).map
       (addCiphertexts (encNat d.modulus) ct₁) ≠
         ProbComp.eval (encrypt 0 (encNat d.modulus) (0 + 0)) := by
-  refine ⟨d35, encNat 18, ?_, ?_⟩
-  · change encNat 18 ∈ (ProbComp.eval (encrypt 0 (encNat 35) 0)).support
-    rw [eval_encrypt35, PMF.mem_support_map_iff]
-    exact ⟨⟨2, by decide⟩, PMF.mem_support_uniformOfFintype _, by decide⟩
-  · change (ProbComp.eval (encrypt 0 (encNat 35) 0)).map
-      (addCiphertexts (encNat 35) (encNat 18)) ≠ ProbComp.eval (encrypt 0 (encNat 35) 0)
-    intro h
-    have hm := congrArg (fun μ : PMF (List Bool) => (μ (encNat 1)).toReal) h
-    rw [product_mass, fresh_mass] at hm
-    norm_num at hm
+  have hlen35 : (encNat 35).length = 6 := by decide
+  have h2 : encNat (ciphertext 35 0 2) ∈ (ProbComp.eval (encrypt 0 (encNat 35) 0)).support :=
+    mem_support_encrypt35_of_block 2 [false, false, false, false, true, false]
+      hlen35.symm (by decide) (by norm_num) (by norm_num) (by norm_num)
+  have h18 : encNat (ciphertext 35 0 18) ∈ (ProbComp.eval (encrypt 0 (encNat 35) 0)).support :=
+    mem_support_encrypt35_of_block 18 [false, true, false, false, true, false]
+      hlen35.symm (by decide) (by norm_num) (by norm_num) (by norm_num)
+  have hprod : addCiphertexts (encNat 35) (encNat (ciphertext 35 0 2))
+      (encNat (ciphertext 35 0 18)) = encNat 1 := by
+    rw [addCiphertexts_encNat (ciphertext_lt (by norm_num) 0 2) (coprime_ciphertext (by norm_num))
+      (ciphertext_lt (by norm_num) 0 18) (coprime_ciphertext (by norm_num))]
+    refine congrArg encNat ?_
+    rw [← ZMod.val_natCast_of_lt (Nat.mod_lt _ (by norm_num : 0 < 35 ^ 2)),
+      ← ZMod.val_natCast_of_lt (by norm_num : 1 < 35 ^ 2)]
+    refine congrArg ZMod.val ?_
+    rw [ZMod.natCast_mod, Nat.cast_mul, natCast_ciphertext (by norm_num),
+      natCast_ciphertext (by norm_num), pow_zero, one_mul, one_mul, ← mul_pow, ← Nat.cast_mul,
+      show (2 * 18 : ℕ) = 1 + 35 from rfl, Nat.cast_add, Nat.cast_one]
+    have hpow := congrArg Units.val (oneAddUnit_pow_mod 35 35)
+    simpa only [Units.val_pow_eq_pow_val, coe_oneAddUnit, Nat.mod_self, pow_zero,
+      Units.val_one] using hpow
+  have hd : d35.modulus = 35 := rfl
+  refine ⟨d35, ?_⟩
+  rw [hd]
+  refine ⟨encNat (ciphertext 35 0 2), h2, fun h => ?_⟩
+  have hmem : encNat 1 ∈ ((ProbComp.eval (encrypt 0 (encNat 35) 0)).map
+      (addCiphertexts (encNat 35) (encNat (ciphertext 35 0 2)))).support := by
+    rw [PMF.mem_support_map_iff]
+    exact ⟨encNat (ciphertext 35 0 18), h18, hprod⟩
+  have hfresh : encNat 1 ∈ (ProbComp.eval (encrypt 0 (encNat 35) 0)).support := by
+    rw [Nat.add_zero] at h
+    exact h ▸ hmem
+  have hct1 : ciphertext 35 0 1 = 1 := by
+    rw [ciphertext, powMod_of_ne_zero (by norm_num), powMod_of_ne_zero (by norm_num)]
+    norm_num
+  have hnot1 : encNat (ciphertext 35 0 1) ∉ (ProbComp.eval (encrypt 0 (encNat 35) 0)).support := by
+    simpa only [hd] using not_mem_support_encrypt_one d35 0 0
+  exact hnot1 (hct1.symm ▸ hfresh)
 
 /-! ### 3. Concrete finite-control IND-CPA regime and sharpness breaks -/
 
@@ -333,12 +359,98 @@ example :
     simp only [orEmptyKeyGen, keyGen, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
       PMF.pure_map, PMF.pure_bind, Option.getD_some]
   refine ⟨hadv, fun hind => not_negligible_const (c := 1) one_ne_zero ?_⟩
-  have hneg := hind (totientCPAAdv d143.p d143.q) (isPPT_totientCPAAdv d143.p d143.q)
+  have hneg := hind.2 (totientCPAAdv d143.p d143.q) (isPPT_totientCPAAdv d143.p d143.q)
   simpa only [show ∀ n, Game.advantage
     (ProbComp.eval (optGameOn validMessages (fun k => some <$> keyGen (fun _ => pure d143) k)
       encrypt (totientCPAAdv d143.p d143.q) false n))
     (ProbComp.eval (optGameOn validMessages (fun k => some <$> keyGen (fun _ => pure d143) k)
       encrypt (totientCPAAdv d143.p d143.q) true n)) = (1 : ℝ≥0) from hadv] using hneg
+
+-- Anti-collapse regression witness for `INDCPAOptOn` (`fun _ => pure none`): even though every
+-- adversary achieves exact `0` `optGameOn` advantage for every `encrypt`, the always-`none`
+-- generator fails `INDCPAOptOn` because its key-generation failure mass is identically `1`.
+example {Msg : Type} (valid : ℕ → List Bool → Msg → Msg → Bool) (encMsg : Msg ↪ List Bool)
+    (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)) :
+    (∀ (adv : AdversaryOf Msg) (n : ℕ),
+      Encryption.advantage (optGameOn valid (fun _ => pure none) encrypt adv) n = 0) ∧
+    ¬ INDCPAOptOn valid encMsg (fun _ => pure none) encrypt := by
+  refine ⟨fun adv n => ?_, fun hind => not_negligible_const (c := 1) one_ne_zero ?_⟩
+  · simp only [Encryption.advantage, optGameOn, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.pure_bind, Game.advantage_self]
+  · simpa only [ProbComp.eval_pure, PMF.pure_apply_self, ENNReal.toNNReal_one] using hind.1
+
+-- Live `2 ^ (-n)`-support fallible key generator emitting `some ([true], [true])` only on the
+-- all-zero `n`-bit draw `r = 0` from `ProbComp.sampleBinaryNat n`.
+private noncomputable def sparseKeyGen (n : ℕ) : ProbComp (Option (List Bool × List Bool)) :=
+  (fun r => if r = 0 then some ([true], [true]) else none) <$> ProbComp.sampleBinaryNat n
+
+-- Anti-collapse regression witness for `INDCPAOptOn` (`sparseKeyGen`): even though
+-- `some ([true], [true])` lies in the support at every `n` with probability `2 ^ (-n)` and every
+-- adversary's `optGameOn` advantage against cleartext encryption is at most `2 ^ (-n)`, the
+-- generator fails `INDCPAOptOn` because its `none` mass is `1 - 2 ^ (-n) ≥ 1 / 2` for all `n ≥ 1`.
+example (valid : ℕ → List Bool → Bool → Bool → Bool) :
+    (∀ n : ℕ, some ([true], [true]) ∈ (ProbComp.eval (sparseKeyGen n)).support ∧
+      (ProbComp.eval (sparseKeyGen n)) (some ([true], [true])) = ((2 : ℝ≥0∞) ^ n)⁻¹) ∧
+    (∀ (adv : AdversaryOf Bool) (n : ℕ),
+      Encryption.advantage (optGameOn valid sparseKeyGen (fun _ _ m => pure (encBool m)) adv) n ≤
+        ((2 : ℝ≥0) ^ n)⁻¹) ∧
+    ¬ INDCPAOptOn valid encBool sparseKeyGen (fun _ _ m => pure (encBool m)) := by
+  have h2 : (2 : ℝ≥0∞).toNNReal = (2 : ℝ≥0) := rfl
+  have heval (n : ℕ) : ProbComp.eval (sparseKeyGen n) =
+      (PMF.uniformOfFintype (Fin (2 ^ n))).map
+        (fun r : Fin (2 ^ n) => if r.val = 0 then some ([true], [true]) else none) := by
+    simp only [sparseKeyGen, ProbComp.eval_map, ProbComp.eval_sampleBinaryNat, PMF.map_comp,
+      Function.comp_def]
+  have hsome (n : ℕ) :
+      (ProbComp.eval (sparseKeyGen n)) (some ([true], [true])) = ((2 : ℝ≥0∞) ^ n)⁻¹ := by
+    rw [heval n, PMF.map_apply, tsum_eq_single (⟨0, Nat.two_pow_pos n⟩ : Fin (2 ^ n))]
+    · simp [PMF.uniformOfFintype_apply, Fintype.card_fin]
+    · intro r hr
+      simp [show r.val ≠ 0 from fun h => hr (Fin.ext h)]
+  have hsupp {n : ℕ} {x : Option (List Bool × List Bool)} (h1 : x ≠ none)
+      (h2' : x ≠ some ([true], [true])) : (ProbComp.eval (sparseKeyGen n)) x = 0 := by
+    rw [PMF.apply_eq_zero_iff, heval n, PMF.mem_support_map_iff]
+    rintro ⟨r, -, hr⟩
+    split_ifs at hr
+    · exact h2' hr.symm
+    · exact h1 hr.symm
+  refine ⟨fun n => ⟨?_, hsome n⟩, fun adv n => ?_, fun hind => ?_⟩
+  · rw [PMF.mem_support_iff, hsome n]
+    exact ENNReal.inv_ne_zero.mpr (ENNReal.pow_ne_top ENNReal.ofNat_ne_top)
+  · have hsucc (bit : Bool) : Game.succProbability
+        (ProbComp.eval (optGameOn valid sparseKeyGen (fun _ _ m => pure (encBool m)) adv bit n)) ≤
+        ((2 : ℝ≥0) ^ n)⁻¹ := by
+      refine (ENNReal.toNNReal_mono (b := ((2 : ℝ≥0∞) ^ n)⁻¹)
+        (ENNReal.inv_ne_top.mpr (pow_ne_zero n (by simp))) ?_).trans_eq (by simp [h2])
+      rw [optGameOn, ProbComp.eval_bind, PMF.bind_apply, tsum_eq_single (some ([true], [true]))]
+      · rw [hsome n]
+        exact mul_le_of_le_one_right' (PMF.coe_le_one _ true)
+      · intro x hx
+        cases x with
+        | none => simp
+        | some keys => rw [hsupp (Option.some_ne_none _) hx, zero_mul]
+    rw [Encryption.advantage, Game.advantage, NNReal.nnDist_eq]
+    exact max_le (tsub_le_self.trans (hsucc false)) (tsub_le_self.trans (hsucc true))
+  · have hle : (1 / 2 : ℝ≥0) ≤ 0 := ge_of_tendsto (by simpa using hind.1 0)
+      (Filter.eventually_atTop.mpr ⟨1, fun n hn => by
+        have hsum : (ProbComp.eval (sparseKeyGen n)) none +
+            (ProbComp.eval (sparseKeyGen n)) (some ([true], [true])) = 1 := by
+          rw [← (ProbComp.eval (sparseKeyGen n)).tsum_coe,
+            tsum_eq_sum (s := ({none, some ([true], [true])} : Finset _))]
+          · rw [Finset.sum_pair (by decide)]
+          · intro x hx
+            simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hx
+            exact hsupp hx.1 hx.2
+        have hadd := congrArg ENNReal.toNNReal hsum
+        rw [ENNReal.toNNReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _), hsome n,
+          ENNReal.toNNReal_inv, ENNReal.toNNReal_pow, ENNReal.toNNReal_one, h2] at hadd
+        have hinv : ((2 : ℝ≥0) ^ n)⁻¹ ≤ 1 / 2 := by
+          simpa only [one_div, pow_one] using
+            inv_anti₀ (by norm_num) (pow_le_pow_right₀ (by norm_num : (1 : ℝ≥0) ≤ 2) hn)
+        exact le_of_add_le_add_right (a := ((2 : ℝ≥0) ^ n)⁻¹)
+          ((add_le_add_right hinv (1 / 2)).trans_eq
+            ((by norm_num : (1 / 2 : ℝ≥0) + 1 / 2 = 1).trans hadd.symm))⟩)
+    norm_num at hle
 
 example :
     ∃ b : Probability.ControlTime.ControlProfile, PolynomiallyBounded b.profile ∧
@@ -920,5 +1032,73 @@ example (d : Desc) (ct ct₁ ct₂ w : List Bool) :
     exact encNat_ofBits_append_false_ne (encNat d.totient) hdrop2
   · rw [addCiphertexts_eq_nil_iff]
     exact fun h => encNat_ofBits_append_false_ne w h.1
+
+-- Concrete kernel-checked `validModulusKey` positive and negative boundary witnesses.
+example :
+    validModulusKey (encNat 35) = true ∧
+    validModulusKey (encNat 143) = true ∧
+    validModulusKey [] = false ∧
+    validModulusKey [true] = false ∧
+    validModulusKey [false] = false ∧
+    validModulusKey (encNat 35 ++ [false]) = false := by
+  decide
+
+-- Positive nontrivial-unit support and negative unblinded-cleartext (`r = 1`) non-membership
+-- witnesses across every `BalancedModulus.Desc`, security parameter `n`, and message `m`.
+example (d : Desc) (n m : ℕ) :
+    (∀ ct ∈ (ProbComp.eval (encrypt n (encNat d.modulus) m)).support,
+      ∃ r : ℕ, 1 < r ∧ r < d.modulus ∧ r.Coprime d.modulus ∧
+        ct = encNat (ciphertext d.modulus m r)) ∧
+    encNat (ciphertext d.modulus m 1) ∉ (ProbComp.eval (encrypt n (encNat d.modulus) m)).support ∧
+    encNat (1 + (m % d.modulus) * d.modulus) ∉
+      (ProbComp.eval (encrypt n (encNat d.modulus) m)).support := by
+  have h2 : 2 < d.modulus := by
+    have hp := d.property.two_lt_fst
+    have hq := d.property.two_lt_snd
+    change 2 < d.p * d.q
+    nlinarith
+  have hct1 : ciphertext d.modulus m 1 = 1 + (m % d.modulus) * d.modulus := by
+    have hlt : 1 + (m % d.modulus) * d.modulus < d.modulus ^ 2 := by
+      have hm : m % d.modulus + 1 ≤ d.modulus := Nat.mod_lt m (NeZero.pos d.modulus)
+      have h1 : 1 < d.modulus := d.one_lt_modulus
+      nlinarith
+    rw [← ZMod.val_natCast_of_lt (ciphertext_lt (NeZero.ne d.modulus) m 1),
+      ← ZMod.val_natCast_of_lt hlt]
+    congr 1
+    rw [natCast_ciphertext (NeZero.ne d.modulus) m 1, Nat.cast_one, one_pow, mul_one,
+      show (1 + (d.modulus : ZMod (d.modulus ^ 2))) ^ m =
+        (1 + (d.modulus : ZMod (d.modulus ^ 2))) ^ (m % d.modulus) from by
+          simpa only [Units.val_pow_eq_pow_val, coe_oneAddUnit] using
+            congrArg Units.val (oneAddUnit_pow_mod d.modulus m)]
+    have hbin : ∀ k : ℕ, (1 + (d.modulus : ZMod (d.modulus ^ 2))) ^ k =
+        1 + (k : ZMod (d.modulus ^ 2)) * d.modulus := by
+      intro k
+      induction k with
+      | zero => simp
+      | succ k ih =>
+        rw [pow_succ _ k, ih, Nat.cast_succ]
+        have hsq : (d.modulus : ZMod (d.modulus ^ 2)) * d.modulus = 0 := by
+          rw [← sq, ← Nat.cast_pow, ZMod.natCast_self]
+        linear_combination (k : ZMod (d.modulus ^ 2)) * hsq
+    simpa only [Nat.cast_add, Nat.cast_one, Nat.cast_mul] using hbin (m % d.modulus)
+  refine ⟨fun ct hct => exists_nontrivial_of_mem_support_encrypt h2 hct,
+    not_mem_support_encrypt_one d n m, hct1 ▸ not_mem_support_encrypt_one d n m⟩
+
+-- Universal negative rejection of malformed and trailing-`false` aliased public keys in `encrypt`.
+example (n m : ℕ) (w : List Bool) :
+    encrypt n [] m = pure [] ∧
+    encrypt n [true] m = pure [] ∧
+    encrypt n [false] m = pure [] ∧
+    encrypt n (encNat 35 ++ [false]) m = pure [] ∧
+    encrypt n (w ++ [false]) m = pure [] := by
+  have hpad : validModulusKey (w ++ [false]) = false := by
+    rw [Bool.eq_false_iff]
+    intro hv
+    exact encNat_ofBits_append_false_ne w (validModulusKey_eq_true_iff.mp hv).1
+  exact ⟨encrypt_of_validModulusKey_false n (by decide) m,
+    encrypt_of_validModulusKey_false n (by decide) m,
+    encrypt_of_validModulusKey_false n (by decide) m,
+    encrypt_of_validModulusKey_false n (by decide) m,
+    encrypt_of_validModulusKey_false n hpad m⟩
 
 end CslibFrontierTests.Crypto.Paillier

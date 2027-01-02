@@ -86,6 +86,24 @@ theorem expect_boole_exists_le {κ 𝕜 : Type*} [Fintype κ] [Semifield 𝕜] [
   · rw [ite_eq_right h]
     exact _root_.Finset.sum_nonneg fun _ _ => by split_ifs <;> positivity
 
+/-- Complement rule for uniform indicator averages: `𝔼 [¬p] = 1 - 𝔼 [p]`. -/
+theorem expect_boole_not {𝕜 : Type*} [Field 𝕜] [CharZero 𝕜] [Nonempty α]
+    (p : α → Prop) [DecidablePred p] :
+    (𝔼 i : α, if ¬p i then (1 : 𝕜) else 0) = 1 - 𝔼 i : α, if p i then (1 : 𝕜) else 0 := by
+  have h1 : (𝔼 i : α, if ¬p i then (1 : 𝕜) else 0) + (𝔼 i : α, if p i then (1 : 𝕜) else 0) = 1 := by
+    rw [← expect_add_distrib]
+    refine (expect_congr rfl fun i _ => ?_).trans (expect_const univ_nonempty 1)
+    by_cases hp : p i <;> simp [hp]
+  exact eq_sub_of_add_eq h1
+
+/-- Uniform average of a Boolean indicator is at most `1`. -/
+theorem expect_boole_le_one {𝕜 : Type*} [Semifield 𝕜] [LinearOrder 𝕜] [IsStrictOrderedRing 𝕜]
+    (p : α → Prop) [DecidablePred p] :
+    (𝔼 i : α, if p i then (1 : 𝕜) else 0) ≤ 1 := by
+  rcases isEmpty_or_nonempty α with hE | hNE
+  · simp [univ_eq_empty]
+  · exact expect_le univ_nonempty fun i _ => by split_ifs <;> norm_num
+
 end Cslib.ForMathlib.Fintype
 
 namespace Cslib.ForMathlib.Fin
@@ -101,5 +119,17 @@ theorem expect_univ_insertNth {n : ℕ} {α : Fin (n + 1) → Type*} [∀ j, Fin
     𝔼 x, f x = 𝔼 a : α i, 𝔼 y : (j : Fin n) → α (i.succAbove j), f (i.insertNth a y) := by
   rw [← Fintype.expect_equiv (Fin.insertNthEquiv α i) (fun p ↦ f (i.insertNth p.1 p.2)) f
     (fun _ ↦ rfl), Fintype.expect_prod_type]
+
+/-- Uniform probability on `Fin q` of falling strictly below `a ≤ q`. -/
+theorem expect_fin_lt {q a : ℕ} (ha : a ≤ q) :
+    (𝔼 d : Fin q, if (d : ℕ) < a then (1 : ℝ) else 0) = (a : ℝ) / q := by
+  rw [Fintype.expect_eq_sum_div_card, Finset.sum_boole, Fintype.card_fin]
+  suffices h : (Finset.univ.filter fun d : Fin q => (d : ℕ) < a).card = a by rw [h]
+  conv_rhs => rw [← Finset.card_range a]
+  exact Finset.card_bij (fun d _ => d.val)
+    (fun _ hd => Finset.mem_range.mpr (Finset.mem_filter.mp hd).2)
+    (fun _ _ _ _ h => Fin.ext h) fun k hk =>
+      ⟨⟨k, (Finset.mem_range.mp hk).trans_le ha⟩,
+        Finset.mem_filter.mpr ⟨Finset.mem_univ _, Finset.mem_range.mp hk⟩, rfl⟩
 
 end Cslib.ForMathlib.Fin

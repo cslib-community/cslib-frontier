@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.Basic
 
+import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -25,8 +26,10 @@ import Mathlib.Tactic.Linarith
 # Plain Merkle–Damgård Length-Extension Attack
 
 This module formalizes unpadded block-level Merkle–Damgård iteration (`mdIter`, `mdEval`) over a
-compression oracle `H × B → H`, and proves the non-indifferentiability lower bound against plain
-(non-prefix-free) Merkle–Damgård (after [CoronDodisMalinaudPuniya2005]).
+compression oracle `H × B → H`, factors the generic 3-query randomized length-extension lower bound
+(`indiffLenExtDistinguisher`, `le_indiffAdvantage_threeQueryLenExt`), and proves the
+non-indifferentiability lower bound against plain (non-prefix-free) Merkle–Damgård (after
+[CoronDodisMalinaudPuniya2005]).
 
 The explicit distinguisher `mdIndiffLenExtDistinguisher` samples a **uniformly random** first
 block `m₁ ← U_B`, queries `h₁ ← H([m₁])`, `h₂ ← P(h₁, m₂)`, `h₂' ← H([m₁, m₂])`, and outputs
@@ -57,10 +60,23 @@ for a singleton block space. The lower bound against every `qS`-query simulator 
 ## Main definitions
 
 * `Cslib.Crypto.mdIter`, `Cslib.Crypto.mdEval`: oracle and functional Merkle–Damgård iteration.
-* `Cslib.Crypto.mdIndiffLenExtDistinguisher`: randomized length-extension distinguisher.
+* `Cslib.Crypto.indiffLenExtDistinguisher`: generic 3-query randomized length-extension
+  distinguisher.
+* `Cslib.Crypto.mdIndiffLenExtDistinguisher`: randomized length-extension distinguisher for plain
+  Merkle–Damgård.
+* `Cslib.Crypto.MDIndiffSimState`, `Cslib.Crypto.MDIndiffCoupledState`,
+  `Cslib.Crypto.mdIndiffCoupledInit`, `Cslib.Crypto.mdIndiffUpdateTree`,
+  `Cslib.Crypto.mdIndiffStepHMiss`, `Cslib.Crypto.mdIndiffStepLeafMiss`,
+  `Cslib.Crypto.mdIndiffWalk`, `Cslib.Crypto.mdIndiffPendingCount`: shared tree-tracking
+  simulation, partial table-walk, and pending-message helpers for Merkle–Damgård
+  indifferentiability proofs (prefix-free, HMAC, chop, and enveloped Merkle–Damgård).
 
 ## Main results
 
+* `Cslib.Crypto.indiffLenExtDistinguisher_isQueryBounded`: `indiffLenExtDistinguisher` makes `3`
+  external oracle queries.
+* `Cslib.Crypto.le_indiffAdvantage_threeQueryLenExt`: generic `1 - qS / |Challenge| - 1 / |H|`
+  length-extension distinguishing lower bound against any `qS`-query simulator.
 * `Cslib.Crypto.mdIndiffLenExtDistinguisher_isQueryBounded`,
   `Cslib.Crypto.mdIndiffLenExtDistinguisher_costBounded`: explicit query and block-cost upper
   bounds (`IsQueryBounded 3` and `CostBounded _ 4`) for `mdIndiffLenExtDistinguisher`.
@@ -112,6 +128,228 @@ theorem interpret_mdIter_pure {H B : Type} (f : H × B → H) (iv : H) (bs : Lis
   | cons b bs ih =>
     simp only [mdIter, mdEval_cons, interp_norm, rhl_inline, ih]
 
+/-! ### Generic 3-Query Randomized Length-Extension Lower Bound -/
+
+/-- Generic 3-query randomized length-extension distinguisher: sample a uniform challenge
+`c ← U_Challenge`, query `h₁ ← H(q₁ c)`, `h₂ ← P(pQuery h₁)`, `h₂' ← H(q₂ c)`, and output
+`decide (h₂ = h₂')`. -/
+@[expose] noncomputable def indiffLenExtDistinguisher {HQuery H PQuery Challenge : Type}
+    [Fintype Challenge] [Nonempty Challenge] [DecidableEq H]
+    (q₁ q₂ : Challenge → HQuery) (pQuery : H → PQuery) :
+    ProbOracleComp (IndiffSpec HQuery H PQuery H) Bool := do
+  let c ← ProbOracleComp.sample (ProbComp.uniform Challenge)
+  let h₁ ← indiffQueryH (q₁ c)
+  let h₂ ← indiffQueryP (pQuery h₁)
+  let h₂' ← indiffQueryH (q₂ c)
+  return decide (h₂ = h₂')
+
+/-- `indiffLenExtDistinguisher` makes `3` external oracle calls (`2` to `H`, `1` to `P`). -/
+theorem indiffLenExtDistinguisher_isQueryBounded {HQuery H PQuery Challenge : Type}
+    [Fintype Challenge] [Nonempty Challenge] [DecidableEq H]
+    (q₁ q₂ : Challenge → HQuery) (pQuery : H → PQuery) :
+    ProbOracleComp.IsQueryBounded (indiffLenExtDistinguisher q₁ q₂ pQuery) 3 := by
+  unfold indiffLenExtDistinguisher indiffQueryH indiffQueryP
+  exact ((ProbOracleComp.IsQueryBounded.sample
+      (spec := IndiffSpec HQuery H PQuery H) (ProbComp.uniform Challenge)).bind fun c =>
+    (ProbOracleComp.IsQueryBounded.query
+      (spec := IndiffSpec HQuery H PQuery H) (Sum.inl (q₁ c))).bind fun h₁ =>
+      (ProbOracleComp.IsQueryBounded.query
+        (spec := IndiffSpec HQuery H PQuery H) (Sum.inr (pQuery h₁))).bind fun h₂ =>
+        (ProbOracleComp.IsQueryBounded.query
+          (spec := IndiffSpec HQuery H PQuery H) (Sum.inl (q₂ c))).bind fun h₂' =>
+          .pure (decide (h₂ = h₂')) 0).mono (by decide)
+
+section ThreeQueryLenExtLowerBound
+
+private def lenExtBad {HQuery Challenge : Type} [DecidableEq HQuery]
+    (q₁ q₂ : Challenge → HQuery) (c : Challenge) (q : HQuery) : Bool :=
+  decide (q = q₁ c ∨ q = q₂ c)
+
+private noncomputable def lenExtBase1 {HQuery H Challenge : Type}
+    [Fintype H] [Nonempty H] [DecidableEq HQuery]
+    (q₁ : Challenge → HQuery) (c : Challenge) (h₁ : H) (q : HQuery) :
+    StateT (RandomOracle.Cache (fun _ : HQuery => H)) PMF H := fun cache =>
+  if q = q₁ c then PMF.pure (h₁, cache)
+  else RandomOracle.answer (fun _ => PMF.uniformOfFintype H) q cache
+
+private theorem lenExtH1_map_state {HQuery H Challenge α : Type}
+    [Fintype H] [Nonempty H] [DecidableEq HQuery]
+    (q₁ q₂ : Challenge → HQuery) (c : Challenge) (h₁ : H)
+    (prog : ProbOracleComp (fun _ : HQuery => H) α) :
+    (ProbOracleComp.runWith
+        (withLatch (lenExtBase1 q₁ c h₁) fun _ q _ _ => lenExtBad q₁ q₂ c q)
+        prog (fun _ => none, false)).map
+        (fun (a, st) => (a, Function.update st.1 (q₁ c) (some h₁))) =
+      ProbOracleComp.runWith (RandomOracle.answer (fun _ => PMF.uniformOfFintype H)) prog
+        (Function.update (fun _ => none) (q₁ c) (some h₁)) := by
+  refine ProbOracleComp.runWith_map_state
+    (withLatch (lenExtBase1 q₁ c h₁) fun _ q _ _ => lenExtBad q₁ q₂ c q)
+    (RandomOracle.answer (fun _ => PMF.uniformOfFintype H))
+    (fun st => Function.update st.1 (q₁ c) (some h₁))
+    (fun q ⟨cache, b⟩ => ?_) prog _
+  by_cases hq : q = q₁ c
+  · subst hq
+    simp only [withLatch_apply, lenExtBase1, ↓reduceIte, RandomOracle.answer,
+      Function.update_self, rhl_inline]
+  · simp only [withLatch_apply, lenExtBase1, hq, ↓reduceIte, RandomOracle.answer,
+      Function.update_of_ne hq, rhl_inline]
+    cases hc : cache q with
+    | none => simp only [rhl_inline, Function.update_comm hq]
+    | some y => simp only [rhl_inline]
+
+private def lenExtTranscriptHit {HQuery H Challenge : Type} [DecidableEq HQuery]
+    (q₁ q₂ : Challenge → HQuery) (c : Challenge)
+    (tr : Transcript (fun _ : HQuery => H)) : Bool :=
+  tr.any fun e => lenExtBad q₁ q₂ c e.1
+
+private theorem lenExt_avg_bad_le {HQuery H Challenge α : Type} [Fintype H] [Nonempty H]
+    [Fintype Challenge] [Nonempty Challenge] [DecidableEq HQuery]
+    (q₁ q₂ : Challenge → HQuery) (extract : HQuery → Option Challenge)
+    (hex₁ : ∀ c, extract (q₁ c) = some c) (hex₂ : ∀ c, extract (q₂ c) = some c)
+    (qS : ℕ) (prog : ProbOracleComp (fun _ : HQuery => H) α)
+    (hprog : ProbOracleComp.IsQueryBounded prog qS) :
+    ((PMF.uniformOfFintype Challenge).bind fun c =>
+      (ProbOracleComp.runWith
+        (withLatch (RandomOracle.answer (fun _ => PMF.uniformOfFintype H))
+          fun _ q _ _ => lenExtBad q₁ q₂ c q)
+        prog (fun _ => none, false)).map fun (_, (_, hit)) => hit) true ≤
+      (qS : ℝ≥0∞) * (Fintype.card Challenge : ℝ≥0∞)⁻¹ := by
+  set ro := RandomOracle.answer (fun _ : HQuery => PMF.uniformOfFintype H)
+  let runT := ProbOracleComp.runWith (withTranscript ro) prog (fun _ => none, [])
+  have hmap (c : Challenge) :
+      (ProbOracleComp.runWith (withLatch ro fun _ q _ _ => lenExtBad q₁ q₂ c q)
+        prog (fun _ => none, false)).map (fun (_, (_, hit)) => hit) =
+        runT.map fun (_, (_, tr)) => lenExtTranscriptHit q₁ q₂ c tr := by
+    have htr := ProbOracleComp.runWith_withTranscript_map_withLatch ro
+      (fun q _ => lenExtBad q₁ q₂ c q) prog (fun _ => none) []
+    rw [List.any_nil] at htr
+    simp only [← htr, rhl_inline, runT, lenExtTranscriptHit]
+  simp_rw [hmap]
+  refine Probability.PMF.bind_uniformOfFintype_map_true_le runT
+    (fun c (_, (_, tr)) => lenExtTranscriptHit q₁ q₂ c tr) _ fun ⟨_, _, tr⟩ hmem => ?_
+  refine Probability.PMF.toOuterMeasure_uniformOfFintype_le_of_filterMap tr
+    (fun e => extract e.1) (fun _ => 1) _ qS (fun c hc => ?_) (fun _ _ _ _ => le_rfl) (by
+      simpa using hprog.length_transcript_le _ hmem)
+  simp only [Set.mem_ofPred_eq, lenExtTranscriptHit, lenExtBad, List.any_eq_true,
+    decide_eq_true_eq] at hc
+  obtain ⟨⟨q, r⟩, he, rfl | rfl⟩ := hc
+  · exact ⟨⟨_, r⟩, he, hex₁ c⟩
+  · exact ⟨⟨_, r⟩, he, hex₂ c⟩
+
+private theorem lenExt_inner_ideal_le {HQuery H PQuery Challenge : Type}
+    [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq HQuery]
+    (q₁ q₂ : Challenge → HQuery) (hne : ∀ c, q₁ c ≠ q₂ c) (pQuery : H → PQuery)
+    (S : IndiffSimulator HQuery H PQuery H) (c : Challenge) (h₁ : H) :
+    ((ProbOracleComp.runWith (RandomOracle.answer (fun _ => PMF.uniformOfFintype H))
+        (S.sim (pQuery h₁) S.init) (Function.update (fun _ => none) (q₁ c) (some h₁))).bind fun x =>
+      ((RandomOracle.answer (fun _ => PMF.uniformOfFintype H) (q₂ c) x.2).map
+        fun y => decide (x.1.1 = y.1))) true ≤
+      ((ProbOracleComp.runWith
+          (withLatch (RandomOracle.answer (fun _ : HQuery => PMF.uniformOfFintype H))
+            fun _ q _ _ => lenExtBad q₁ q₂ c q)
+          (S.sim (pQuery h₁) S.init) (fun _ => none, false)).map fun (_, (_, hit)) => hit) true +
+        (Fintype.card H : ℝ≥0∞)⁻¹ := by
+  let prog := S.sim (pQuery h₁) S.init
+  let ro := RandomOracle.answer (fun _ : HQuery => PMF.uniformOfFintype H)
+  let r1 := ProbOracleComp.runWith
+    (withLatch (lenExtBase1 q₁ c h₁) fun _ q _ _ => lenExtBad q₁ q₂ c q) prog (fun _ => none, false)
+  let r2 := ProbOracleComp.runWith
+    (withLatch ro fun _ q _ _ => lenExtBad q₁ q₂ c q) prog (fun _ => none, false)
+  let next : (H × S.State) × (RandomOracle.Cache (fun _ : HQuery => H) × Bool) → PMF Bool :=
+    fun ((ans, _), (cache, _)) => (RandomOracle.answer (fun _ => PMF.uniformOfFintype H) (q₂ c)
+      (Function.update cache (q₁ c) (some h₁))).map fun y => decide (ans = y.1)
+  rw [← lenExtH1_map_state q₁ q₂ c h₁ prog, PMF.bind_map]
+  change (r1.bind next) true ≤
+    (r2.map fun (_, (_, hit)) => hit) true + (Fintype.card H : ℝ≥0∞)⁻¹
+  have hiub := ProbOracleComp.identicalUntilBad_withLatch (lenExtBase1 q₁ c h₁) ro
+    (fun _ q _ _ => lenExtBad q₁ q₂ c q) fun q _ _ _ hq => by
+      simp only [lenExtBad, decide_eq_false_iff_not, not_or] at hq
+      simp only [lenExtBase1, hq.1, ↓reduceIte, ro]
+  rw [← PMF.toOuterMeasure_apply_singleton (r1.bind next) true]
+  refine (Probability.PMF.toOuterMeasure_bind_le_add r1 next {x | FlagBad x.2} {true}
+    (Fintype.card H : ℝ≥0∞)⁻¹ ?_).trans_eq ?_
+  · rintro ⟨a, cache, hit⟩ hmem hnot
+    obtain rfl : hit = false := Bool.eq_false_iff.mpr hnot
+    have hmem2 : (a, (cache, false)) ∈ r2.support := by
+      rwa [PMF.mem_support_iff, ← hiub.run_apply prog _ a (cache, false) hnot,
+        ← PMF.mem_support_iff]
+    have htr_eq := ProbOracleComp.runWith_withTranscript_map_withLatch ro
+      (fun q _ => lenExtBad q₁ q₂ c q) prog (fun _ => none) []
+    rw [List.any_nil] at htr_eq
+    rw [show r2 = _ from htr_eq.symm, PMF.mem_support_map_iff] at hmem2
+    obtain ⟨⟨a', cache', tr⟩, htr, heq⟩ := hmem2
+    rcases Prod.mk.inj heq with ⟨rfl, hst⟩
+    rcases Prod.mk.inj hst with ⟨rfl, hhit⟩
+    have hnot_mem : ∀ e ∈ tr, e.1 ≠ q₂ c := by
+      intro e he hq
+      have : tr.any (fun e => lenExtBad q₁ q₂ c e.1) = true :=
+        List.any_eq_true.mpr ⟨e, he, by simp [lenExtBad, hq]⟩
+      simp [hhit] at this
+    have hupd : Function.update cache' (q₁ c) (some h₁) (q₂ c) = none := by
+      rw [Function.update_of_ne (hne c).symm]
+      exact RandomOracle.answer_cache_none_of_not_mem_transcript _ prog htr (q₂ c) rfl hnot_mem
+    rw [PMF.toOuterMeasure_apply_singleton,
+      RandomOracle.answer_decide_eq_true _ _ (q₂ c) a'.1 hupd, PMF.uniformOfFintype_apply]
+  · rw [hiub.bad_eq, Probability.PMF.map_apply_eq_toOuterMeasure]
+
+private theorem lenExt_ideal_true_le {HQuery H PQuery Challenge : Type}
+    [DecidableEq HQuery] [Fintype H] [Nonempty H] [DecidableEq H]
+    [Fintype Challenge] [Nonempty Challenge]
+    (q₁ q₂ : Challenge → HQuery) (hne : ∀ c, q₁ c ≠ q₂ c)
+    (extract : HQuery → Option Challenge)
+    (hex₁ : ∀ c, extract (q₁ c) = some c) (hex₂ : ∀ c, extract (q₂ c) = some c)
+    (pQuery : H → PQuery) (S : IndiffSimulator HQuery H PQuery H) (qS : ℕ)
+    (hS : ∀ h₁ : H, ProbOracleComp.IsQueryBounded (S.sim (pQuery h₁) S.init) qS) :
+    indiffIdealGame (indiffLazyUniformRO HQuery H) S
+        (indiffLenExtDistinguisher q₁ q₂ pQuery) true ≤
+      (qS : ℝ≥0∞) * (Fintype.card Challenge : ℝ≥0∞)⁻¹ + (Fintype.card H : ℝ≥0∞)⁻¹ := by
+  unfold indiffIdealGame indiffIdealHandler indiffLenExtDistinguisher
+  simp_rw [← ProbOracleComp.runWith_eq_run_interpret]
+  simp only [indiffLazyUniformRO, indiffQueryH, indiffQueryP, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_sample, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
+    ProbComp.eval_uniform, sumHandler,
+    RandomOracle.answer_of_none (fun _ : HQuery => PMF.uniformOfFintype H) (fun _ => none) _ rfl,
+    rhl_inline]
+  refine le_trans (Probability.PMF.bind_apply_le_add_const_on_support _ true fun c _ =>
+    Probability.PMF.bind_apply_le_add_const_on_support _ true fun h₁ _ =>
+      lenExt_inner_ideal_le q₁ q₂ hne pQuery S c h₁) ?_
+  refine add_le_add ?_ le_rfl
+  rhl_swap left h₁ to_front
+  exact Probability.PMF.bind_apply_le_on_support _ fun h₁ _ =>
+    lenExt_avg_bad_le q₁ q₂ extract hex₁ hex₂ qS _ (hS h₁)
+
+/-- Generic 3-query randomized length-extension distinguishing lower bound: if
+`indiffLenExtDistinguisher q₁ q₂ pQuery` always accepts in the real world, `q₁ c ≠ q₂ c` for all
+challenges `c`, and `extract` recovers `c` from both `q₁ c` and `q₂ c`, then every simulator `S`
+making at most `qS` ideal queries on its initial call `S.sim (pQuery h₁) S.init` suffers advantage
+at least `1 - qS / |Challenge| - 1 / |H|`. -/
+theorem le_indiffAdvantage_threeQueryLenExt {HQuery H PQuery Challenge : Type}
+    [DecidableEq HQuery] [Fintype H] [Nonempty H] [DecidableEq H]
+    [Fintype Challenge] [Nonempty Challenge]
+    (C : IndiffConstruction HQuery H PQuery H) (P : IndiffOracle PQuery H)
+    (q₁ q₂ : Challenge → HQuery) (hne : ∀ c, q₁ c ≠ q₂ c)
+    (extract : HQuery → Option Challenge)
+    (hex₁ : ∀ c, extract (q₁ c) = some c) (hex₂ : ∀ c, extract (q₂ c) = some c)
+    (pQuery : H → PQuery)
+    (hreal : indiffRealGame C P (indiffLenExtDistinguisher q₁ q₂ pQuery) = PMF.pure true)
+    (S : IndiffSimulator HQuery H PQuery H) (qS : ℕ)
+    (hS : ∀ h₁ : H, ProbOracleComp.IsQueryBounded (S.sim (pQuery h₁) S.init) qS) :
+    1 - (qS : ℝ) / Fintype.card Challenge - 1 / Fintype.card H ≤
+      indiffAdvantage C P (indiffLazyUniformRO HQuery H) S
+        (indiffLenExtDistinguisher q₁ q₂ pQuery) := by
+  rw [indiffAdvantage_eq, hreal]
+  have hid := lenExt_ideal_true_le q₁ q₂ hne extract hex₁ hex₂ pQuery S qS hS
+  have hC : (Fintype.card Challenge : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  have hH : (Fintype.card H : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  ennreal_to_real at hid
+  rw [← div_eq_mul_inv, ← one_div] at hid
+  have habs := le_abs_self (1 - (indiffIdealGame (indiffLazyUniformRO HQuery H) S
+    (indiffLenExtDistinguisher q₁ q₂ pQuery) true).toReal)
+  simp only [PMF.pure_apply_self, ENNReal.toReal_one]
+  linarith
+
+end ThreeQueryLenExtLowerBound
+
 /-! ### Plain Merkle–Damgård Length-Extension Attack -/
 
 /-- Randomized length-extension distinguisher for unpadded Merkle–Damgård (`noncomputable`, with
@@ -120,27 +358,14 @@ queries `h₁ ← H([m₁])`, `h₂ ← P(h₁, m₂)`, `h₂' ← H([m₁, m₂
 Each fixed block equals the uniform sample `m₁` with probability `1 / |B|`. -/
 @[expose] noncomputable def mdIndiffLenExtDistinguisher {H B : Type}
     [Fintype B] [Nonempty B] [DecidableEq H] (m₂ : B) :
-    ProbOracleComp (IndiffSpec (List B) H (H × B) H) Bool := do
-  let m₁ ← ProbOracleComp.sample (ProbComp.uniform B)
-  let h₁ ← indiffQueryH [m₁]
-  let h₂ ← indiffQueryP (h₁, m₂)
-  let h₂' ← indiffQueryH [m₁, m₂]
-  return decide (h₂ = h₂')
+    ProbOracleComp (IndiffSpec (List B) H (H × B) H) Bool :=
+  indiffLenExtDistinguisher (fun m₁ => [m₁]) (fun m₁ => [m₁, m₂]) (fun h₁ => (h₁, m₂))
 
 /-- `mdIndiffLenExtDistinguisher m₂` makes `3` external oracle calls (`2` to `H`, `1` to `P`). -/
 theorem mdIndiffLenExtDistinguisher_isQueryBounded {H B : Type}
     [Fintype B] [Nonempty B] [DecidableEq H] (m₂ : B) :
-    ProbOracleComp.IsQueryBounded (mdIndiffLenExtDistinguisher (H := H) m₂) 3 := by
-  unfold mdIndiffLenExtDistinguisher indiffQueryH indiffQueryP
-  exact ((ProbOracleComp.IsQueryBounded.sample
-      (spec := IndiffSpec (List B) H (H × B) H) (ProbComp.uniform B)).bind fun m₁ =>
-    (ProbOracleComp.IsQueryBounded.query
-      (spec := IndiffSpec (List B) H (H × B) H) (Sum.inl [m₁])).bind fun h₁ =>
-      (ProbOracleComp.IsQueryBounded.query
-        (spec := IndiffSpec (List B) H (H × B) H) (Sum.inr (h₁, m₂))).bind fun h₂ =>
-        (ProbOracleComp.IsQueryBounded.query
-          (spec := IndiffSpec (List B) H (H × B) H) (Sum.inl [m₁, m₂])).bind fun h₂' =>
-          .pure (decide (h₂ = h₂')) 0).mono (by decide)
+    ProbOracleComp.IsQueryBounded (mdIndiffLenExtDistinguisher (H := H) m₂) 3 :=
+  indiffLenExtDistinguisher_isQueryBounded _ _ _
 
 /-- Under block-length weighting (`H(ms) ↦ ms.length`, `P(h, b) ↦ 1`),
 `mdIndiffLenExtDistinguisher m₂` has compression cost `4`. -/
@@ -149,7 +374,8 @@ theorem mdIndiffLenExtDistinguisher_costBounded {H B : Type}
     IndiffDistinguisher.CostBounded (fun | .inl ms => ms.length | .inr _ => 1)
       (mdIndiffLenExtDistinguisher (H := H) m₂) 4 := by
   let cost : List B ⊕ H × B → ℕ := fun | .inl ms => ms.length | .inr _ => 1
-  unfold mdIndiffLenExtDistinguisher indiffQueryH indiffQueryP IndiffDistinguisher.CostBounded
+  unfold mdIndiffLenExtDistinguisher indiffLenExtDistinguisher indiffQueryH indiffQueryP
+    IndiffDistinguisher.CostBounded
   exact ((ProbOracleComp.isCostBounded_sample (spec := IndiffSpec (List B) H (H × B) H) cost
       (ProbComp.uniform B)).bind fun m₁ =>
     ((ProbOracleComp.isCostBounded_query (spec := IndiffSpec (List B) H (H × B) H) cost
@@ -169,157 +395,10 @@ theorem mdIndiffLenExt_real_eq_pure_true {H B : Type}
   rw [indiffEagerUniformFunc, indiffRealGame_eagerOracle]
   have hfixed (f : H × B → H) :
       indiffRealFixed (mdIter iv) f (mdIndiffLenExtDistinguisher m₂) = PMF.pure true := by
-    simp only [indiffRealFixed, mdIndiffLenExtDistinguisher, indiffQueryH, indiffQueryP,
-      interp_norm, rhl_inline, interpret_mdIter_pure, ProbComp.eval_uniform, mdEval,
-      List.foldl_cons, List.foldl_nil, decide_true, PMF.bind_const]
+    simp only [indiffRealFixed, mdIndiffLenExtDistinguisher, indiffLenExtDistinguisher,
+      indiffQueryH, indiffQueryP, interp_norm, rhl_inline, interpret_mdIter_pure,
+      ProbComp.eval_uniform, mdEval, List.foldl_cons, List.foldl_nil, decide_true, PMF.bind_const]
   simp [hfixed]
-
-section PlainMDLowerBound
-
-private def lenExtBad {B : Type} [DecidableEq B] (m₁ m₂ : B) (q : List B) : Bool :=
-  decide (q = [m₁] ∨ q = [m₁, m₂])
-
-private noncomputable def lenExtBase1 {H B : Type} [Fintype H] [Nonempty H] [DecidableEq B]
-    (m₁ : B) (h₁ : H) (q : List B) :
-    StateT (RandomOracle.Cache (fun _ : List B => H)) PMF H := fun c =>
-  if q = [m₁] then PMF.pure (h₁, c)
-  else RandomOracle.answer (fun _ => PMF.uniformOfFintype H) q c
-
-private theorem lenExtH1_map_state {H B α : Type} [Fintype H] [Nonempty H] [DecidableEq B]
-    (m₁ m₂ : B) (h₁ : H) (prog : ProbOracleComp (fun _ : List B => H) α) :
-    (ProbOracleComp.runWith
-        (withLatch (lenExtBase1 m₁ h₁) fun _ q _ _ => lenExtBad m₁ m₂ q)
-        prog (fun _ => none, false)).map
-        (fun (a, st) => (a, Function.update st.1 [m₁] (some h₁))) =
-      ProbOracleComp.runWith (RandomOracle.answer (fun _ => PMF.uniformOfFintype H)) prog
-        (Function.update (fun _ => none) [m₁] (some h₁)) := by
-  refine ProbOracleComp.runWith_map_state
-    (withLatch (lenExtBase1 m₁ h₁) fun _ q _ _ => lenExtBad m₁ m₂ q)
-    (RandomOracle.answer (fun _ => PMF.uniformOfFintype H))
-    (fun st => Function.update st.1 [m₁] (some h₁))
-    (fun q ⟨c, b⟩ => ?_) prog _
-  by_cases hq : q = [m₁]
-  · subst hq
-    simp only [withLatch_apply, lenExtBase1, ↓reduceIte, RandomOracle.answer,
-      Function.update_self, rhl_inline]
-  · simp only [withLatch_apply, lenExtBase1, hq, ↓reduceIte, RandomOracle.answer,
-      Function.update_of_ne hq, rhl_inline]
-    cases hc : c q with
-    | none => simp only [rhl_inline, Function.update_comm hq]
-    | some y => simp only [rhl_inline]
-
-private def lenExtTranscriptHit {H B : Type} [DecidableEq B] (m₁ m₂ : B)
-    (tr : Transcript (fun _ : List B => H)) : Bool :=
-  tr.any fun e => lenExtBad m₁ m₂ e.1
-
-private theorem lenExt_avg_bad_le {H B α : Type} [Fintype H] [Nonempty H]
-    [Fintype B] [Nonempty B] [DecidableEq B] (m₂ : B) (qS : ℕ)
-    (prog : ProbOracleComp (fun _ : List B => H) α)
-    (hprog : ProbOracleComp.IsQueryBounded prog qS) :
-    ((PMF.uniformOfFintype B).bind fun m₁ =>
-      (ProbOracleComp.runWith
-        (withLatch (RandomOracle.answer (fun _ : List B => PMF.uniformOfFintype H))
-          fun _ q _ _ => lenExtBad m₁ m₂ q)
-        prog (fun _ => none, false)).map fun (_, (_, hit)) => hit) true ≤
-      (qS : ℝ≥0∞) * (Fintype.card B : ℝ≥0∞)⁻¹ := by
-  set ro := RandomOracle.answer (fun _ : List B => PMF.uniformOfFintype H)
-  let runT := ProbOracleComp.runWith (withTranscript ro) prog (fun _ => none, [])
-  have hmap (m₁ : B) :
-      (ProbOracleComp.runWith (withLatch ro fun _ q _ _ => lenExtBad m₁ m₂ q)
-        prog (fun _ => none, false)).map (fun (_, (_, hit)) => hit) =
-        runT.map fun (_, (_, tr)) => lenExtTranscriptHit m₁ m₂ tr := by
-    have htr := ProbOracleComp.runWith_withTranscript_map_withLatch ro
-      (fun q _ => lenExtBad m₁ m₂ q) prog (fun _ => none) []
-    rw [List.any_nil] at htr
-    simp only [← htr, rhl_inline, runT, lenExtTranscriptHit]
-  simp_rw [hmap]
-  refine Probability.PMF.bind_uniformOfFintype_map_true_le runT
-    (fun m₁ (_, (_, tr)) => lenExtTranscriptHit m₁ m₂ tr) _ fun ⟨_, _, tr⟩ hmem => ?_
-  let extract : (q : List B) × H → Option B := fun e =>
-    match e.1 with
-    | [x] => some x
-    | [x, y] => if y = m₂ then some x else none
-    | _ => none
-  refine Probability.PMF.toOuterMeasure_uniformOfFintype_le_of_filterMap tr extract (fun _ => 1)
-    _ qS (fun m₁ hm₁ => ?_) (fun _ _ _ _ => le_rfl) (by
-      simpa using hprog.length_transcript_le _ hmem)
-  simp only [Set.mem_ofPred_eq, lenExtTranscriptHit, lenExtBad, List.any_eq_true,
-    decide_eq_true_eq] at hm₁
-  obtain ⟨⟨q, r⟩, he, rfl | rfl⟩ := hm₁ <;> exact ⟨⟨_, r⟩, he, by simp [extract]⟩
-
-private theorem lenExt_inner_ideal_le {H B : Type} [Fintype H] [Nonempty H] [DecidableEq H]
-    [DecidableEq B] (S : IndiffSimulator (List B) H (H × B) H) (m₁ m₂ : B) (h₁ : H) :
-    ((ProbOracleComp.runWith (RandomOracle.answer (fun _ => PMF.uniformOfFintype H))
-        (S.sim (h₁, m₂) S.init) (Function.update (fun _ => none) [m₁] (some h₁))).bind fun x =>
-      ((RandomOracle.answer (fun _ => PMF.uniformOfFintype H) [m₁, m₂] x.2).map
-        fun y => decide (x.1.1 = y.1))) true ≤
-      ((ProbOracleComp.runWith
-          (withLatch (RandomOracle.answer (fun _ : List B => PMF.uniformOfFintype H))
-            fun _ q _ _ => lenExtBad m₁ m₂ q)
-          (S.sim (h₁, m₂) S.init) (fun _ => none, false)).map fun (_, (_, hit)) => hit) true +
-        (Fintype.card H : ℝ≥0∞)⁻¹ := by
-  let prog := S.sim (h₁, m₂) S.init
-  let ro := RandomOracle.answer (fun _ : List B => PMF.uniformOfFintype H)
-  let r1 := ProbOracleComp.runWith (withLatch (lenExtBase1 m₁ h₁) fun _ q _ _ => lenExtBad m₁ m₂ q)
-    prog (fun _ => none, false)
-  let r2 := ProbOracleComp.runWith (withLatch ro fun _ q _ _ => lenExtBad m₁ m₂ q)
-    prog (fun _ => none, false)
-  let next : (H × S.State) × (RandomOracle.Cache (fun _ : List B => H) × Bool) → PMF Bool :=
-    fun ((ans, _), (c, _)) => (RandomOracle.answer (fun _ => PMF.uniformOfFintype H) [m₁, m₂]
-      (Function.update c [m₁] (some h₁))).map fun y => decide (ans = y.1)
-  rw [← lenExtH1_map_state m₁ m₂ h₁ prog, PMF.bind_map]
-  change (r1.bind next) true ≤
-    (r2.map fun (_, (_, hit)) => hit) true + (Fintype.card H : ℝ≥0∞)⁻¹
-  have hiub := ProbOracleComp.identicalUntilBad_withLatch (lenExtBase1 m₁ h₁) ro
-    (fun _ q _ _ => lenExtBad m₁ m₂ q) fun q _ _ _ hq => by
-      simp only [lenExtBad, decide_eq_false_iff_not, not_or] at hq
-      simp only [lenExtBase1, hq.1, ↓reduceIte, ro]
-  rw [← PMF.toOuterMeasure_apply_singleton (r1.bind next) true]
-  refine (Probability.PMF.toOuterMeasure_bind_le_add r1 next {x | FlagBad x.2} {true}
-    (Fintype.card H : ℝ≥0∞)⁻¹ ?_).trans_eq ?_
-  · rintro ⟨a, c, hit⟩ hmem hnot
-    obtain rfl : hit = false := Bool.eq_false_iff.mpr hnot
-    have hmem2 : (a, (c, false)) ∈ r2.support := by
-      rwa [PMF.mem_support_iff, ← hiub.run_apply prog _ a (c, false) hnot, ← PMF.mem_support_iff]
-    have htr_eq := ProbOracleComp.runWith_withTranscript_map_withLatch ro
-      (fun q _ => lenExtBad m₁ m₂ q) prog (fun _ => none) []
-    rw [List.any_nil] at htr_eq
-    rw [show r2 = _ from htr_eq.symm, PMF.mem_support_map_iff] at hmem2
-    obtain ⟨⟨a', c', tr⟩, htr, heq⟩ := hmem2
-    rcases Prod.mk.inj heq with ⟨rfl, hst⟩
-    rcases Prod.mk.inj hst with ⟨rfl, hhit⟩
-    have hnot_mem : ∀ e ∈ tr, e.1 ≠ [m₁, m₂] := by
-      intro e he hq
-      have : tr.any (fun e => lenExtBad m₁ m₂ e.1) = true :=
-        List.any_eq_true.mpr ⟨e, he, by simp [lenExtBad, hq]⟩
-      simp [hhit] at this
-    have hupd : Function.update c' [m₁] (some h₁) [m₁, m₂] = none := by
-      rw [Function.update_of_ne (by simp)]
-      exact RandomOracle.answer_cache_none_of_not_mem_transcript _ prog htr [m₁, m₂] rfl hnot_mem
-    rw [PMF.toOuterMeasure_apply_singleton,
-      RandomOracle.answer_decide_eq_true _ _ [m₁, m₂] a'.1 hupd, PMF.uniformOfFintype_apply]
-  · rw [hiub.bad_eq, Probability.PMF.map_apply_eq_toOuterMeasure]
-
-private theorem lenExt_ideal_true_le {H B : Type} [Fintype H] [Nonempty H] [DecidableEq H]
-    [Fintype B] [Nonempty B] [DecidableEq B] (m₂ : B)
-    (S : IndiffSimulator (List B) H (H × B) H) (qS : ℕ)
-    (hS : ∀ h₁ : H, ProbOracleComp.IsQueryBounded (S.sim (h₁, m₂) S.init) qS) :
-    indiffIdealGame (indiffLazyUniformRO (List B) H) S (mdIndiffLenExtDistinguisher m₂) true ≤
-      (qS : ℝ≥0∞) * (Fintype.card B : ℝ≥0∞)⁻¹ + (Fintype.card H : ℝ≥0∞)⁻¹ := by
-  unfold indiffIdealGame indiffIdealHandler mdIndiffLenExtDistinguisher
-  simp_rw [← ProbOracleComp.runWith_eq_run_interpret]
-  simp only [indiffLazyUniformRO, indiffQueryH, indiffQueryP, ProbOracleComp.runWith_bind,
-    ProbOracleComp.runWith_sample, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-    ProbComp.eval_uniform, sumHandler,
-    RandomOracle.answer_of_none (fun _ : List B => PMF.uniformOfFintype H) (fun _ => none) _ rfl,
-    rhl_inline]
-  refine le_trans (Probability.PMF.bind_apply_le_add_const_on_support _ true fun m₁ _ =>
-    Probability.PMF.bind_apply_le_add_const_on_support _ true fun h₁ _ =>
-      lenExt_inner_ideal_le S m₁ m₂ h₁) ?_
-  refine add_le_add ?_ le_rfl
-  rhl_swap left h₁ to_front
-  exact Probability.PMF.bind_apply_le_on_support _ fun h₁ _ =>
-    lenExt_avg_bad_le m₂ qS _ (hS h₁)
 
 /-- **Unregistered query-bounded step** (not the full cited endpoint separation; after
 [CoronDodisMalinaudPuniya2005], tracking issue `#5293`): unconditional length-extension
@@ -335,18 +414,150 @@ theorem le_indiffAdvantage_mdIter {H B : Type} [Fintype H] [Nonempty H] [Decidab
     (hS : ∀ h₁ : H, ProbOracleComp.IsQueryBounded (S.sim (h₁, m₂) S.init) qS) :
     1 - (qS : ℝ) / Fintype.card B - 1 / Fintype.card H ≤
       indiffAdvantage (mdIter iv) (indiffEagerUniformFunc (H × B) H)
-        (indiffLazyUniformRO (List B) H) S (mdIndiffLenExtDistinguisher m₂) := by
-  rw [indiffAdvantage_eq, mdIndiffLenExt_real_eq_pure_true iv m₂]
-  have hid := lenExt_ideal_true_le m₂ S qS hS
-  have hB : (Fintype.card B : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hH : (Fintype.card H : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  ennreal_to_real at hid
-  rw [← div_eq_mul_inv, ← one_div] at hid
-  have habs := le_abs_self (1 - (indiffIdealGame (indiffLazyUniformRO (List B) H) S
-    (mdIndiffLenExtDistinguisher m₂) true).toReal)
-  simp only [PMF.pure_apply_self, ENNReal.toReal_one]
-  linarith
+        (indiffLazyUniformRO (List B) H) S (mdIndiffLenExtDistinguisher m₂) :=
+  le_indiffAdvantage_threeQueryLenExt (mdIter iv) (indiffEagerUniformFunc (H × B) H)
+    (fun m₁ => [m₁]) (fun m₁ => [m₁, m₂]) (fun _ => by simp)
+    (fun | [x] => some x | [x, y] => if y = m₂ then some x else none | _ => none)
+    (fun _ => rfl) (fun _ => by simp) (fun h₁ => (h₁, m₂))
+    (mdIndiffLenExt_real_eq_pure_true iv m₂) S qS hS
 
-end PlainMDLowerBound
+/-! ### Shared Merkle–Damgård tree-tracking simulation helpers -/
+
+/-- State of a tree-tracking Merkle–Damgård simulator: recorded compression table `table` and
+partial path map `tree` assigning block sequences to reachable inner chaining values. -/
+structure MDIndiffSimState (H B : Type) where
+  /-- Recorded compression input-output pairs. -/
+  table : List ((H × B) × H)
+  /-- Path label for each non-leaf node reachable from the root. -/
+  tree : H → Option (List B)
+
+/-- Two-phase coupled state for Merkle–Damgård indifferentiability. -/
+structure MDIndiffCoupledState (M H B : Type) where
+  /-- Lazy cache for the ideal random oracle `F`. -/
+  cacheF : List (M × H)
+  /-- Messages queried by `D` to `H`, completed in Phase 2. -/
+  hQueries : List M
+  /-- Recorded compression input-output pairs `((h, b), h')`. -/
+  table : List ((H × B) × H)
+  /-- Partial tree map assigning block paths to reachable inner chaining values. -/
+  tree : H → Option (List B)
+  /-- Collision bad-event flag. -/
+  bad : Bool
+
+/-- Initial coupled state with root `iv` mapped to `[]`. -/
+@[expose] def mdIndiffCoupledInit {M H B : Type} [DecidableEq H] (iv : H) :
+    MDIndiffCoupledState M H B :=
+  ⟨[], [], [], fun h => if h = iv then some [] else none, false⟩
+
+/-- Update `tree` upon recording a fresh transition from `p` to `y`. -/
+@[expose] def mdIndiffUpdateTree {H B : Type} [DecidableEq H]
+    (tree : H → Option (List B)) (p : H × B) (y : H) : H → Option (List B) :=
+  match tree p.1 with
+  | some pref =>
+    match tree y with
+    | some _ => tree
+    | none => Function.update tree y (some (pref ++ [p.2]))
+  | none => tree
+
+/-- Characterization of `mdIndiffUpdateTree` at a fresh target node `y` (`tree y = none`). -/
+theorem mdIndiffUpdateTree_eq_some_iff {H B : Type} [DecidableEq H]
+    {tree : H → Option (List B)} {p : H × B} {y : H} (hy : tree y = none)
+    {v : H} {blks : List B} :
+    mdIndiffUpdateTree tree p y v = some blks ↔
+      tree v = some blks ∨ (v = y ∧ ∃ pref, tree p.1 = some pref ∧ blks = pref ++ [p.2]) := by
+  unfold mdIndiffUpdateTree
+  cases htp : tree p.1 with
+  | none => simp
+  | some pref =>
+    simp only [hy]
+    by_cases hvy : v = y <;> simp [hvy, Function.update_of_ne, hy, eq_comm]
+
+/-- Coupled state update after an uncached `H(m)` query returning `z`. -/
+@[expose] def mdIndiffStepHMiss {M H B : Type} (st : MDIndiffCoupledState M H B) (m : M) (z : H) :
+    MDIndiffCoupledState M H B :=
+  { st with cacheF := (m, z) :: st.cacheF, hQueries := m :: st.hQueries }
+
+/-- Coupled state update on a fresh leaf compression call `p` decoding to uncached `m`. -/
+@[expose] def mdIndiffStepLeafMiss {M H B : Type} (st : MDIndiffCoupledState M H B)
+    (p : H × B) (m : M) (y : H) : MDIndiffCoupledState M H B :=
+  { st with cacheF := (m, y) :: st.cacheF, table := (p, y) :: st.table }
+
+/-- Follow a sequence of compression calls along recorded table `T` from chaining value `h`. -/
+@[expose] def mdIndiffWalk {H B : Type} [DecidableEq H] [DecidableEq B]
+    (T : List ((H × B) × H)) : H → List B → Option H
+  | h, [] => some h
+  | h, b :: bs => (T.lookup (h, b)).bind fun h' => mdIndiffWalk T h' bs
+
+theorem mdIndiffWalk_append {H B : Type} [DecidableEq H] [DecidableEq B]
+    (T : List ((H × B) × H)) (h : H) (a b : List B) :
+    mdIndiffWalk T h (a ++ b) = (mdIndiffWalk T h a).bind fun h' => mdIndiffWalk T h' b := by
+  induction a generalizing h with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [List.cons_append, mdIndiffWalk]
+    cases T.lookup (h, x) <;> simp [ih]
+
+theorem mdIndiffWalk_concat {H B : Type} [DecidableEq H] [DecidableEq B]
+    (T : List ((H × B) × H)) (h : H) (a : List B) (b : B) :
+    mdIndiffWalk T h (a ++ [b]) = (mdIndiffWalk T h a).bind fun h' => T.lookup (h', b) := by
+  rw [mdIndiffWalk_append]
+  cases mdIndiffWalk T h a <;> simp [mdIndiffWalk]
+
+theorem mdIndiffWalk_mono_of_sub {H B : Type} [DecidableEq H] [DecidableEq B]
+    {T₁ T₂ : List ((H × B) × H)} (hsub : ∀ e ∈ T₁, e ∈ T₂)
+    (hnd : T₂.Pairwise (fun a b => a.1 ≠ b.1))
+    {h v : H} {bs : List B} (hw : mdIndiffWalk T₁ h bs = some v) :
+    mdIndiffWalk T₂ h bs = some v := by
+  induction bs generalizing h with
+  | nil => exact hw
+  | cons b bs ih =>
+    simp only [mdIndiffWalk, Option.bind_eq_some_iff] at hw ⊢
+    obtain ⟨h', hl, hrest⟩ := hw
+    exact ⟨h', (List.lookup_eq_some_iff_mem
+      (List.nodup_iff_pairwise_ne.mpr (List.pairwise_map.mpr hnd))).mpr
+        (hsub _ (List.mem_of_lookup_eq_some hl)), ih hrest⟩
+
+theorem mdIndiffWalk_eq_some_mdEval {H B : Type} [DecidableEq H] [DecidableEq B]
+    {f : H × B → H} {T : List ((H × B) × H)} (hf : ∀ p ∈ T, f p.1 = p.2)
+    {h v : H} {bs : List B} (hw : mdIndiffWalk T h bs = some v) : mdEval f h bs = v := by
+  induction bs generalizing h with
+  | nil => exact Option.some.inj hw
+  | cons b bs ih =>
+    simp only [mdIndiffWalk, Option.bind_eq_some_iff] at hw
+    obtain ⟨h', hl, hrest⟩ := hw
+    rw [mdEval_cons, hf _ (List.mem_of_lookup_eq_some hl)]
+    exact ih hrest
+
+theorem mdIndiffWalk_cons_preserve {H B : Type} [DecidableEq H] [DecidableEq B]
+    {T : List ((H × B) × H)} {p : H × B} {y : H}
+    (hp : T.lookup p = none) {h v : H} {bs : List B} (hw : mdIndiffWalk T h bs = some v) :
+    mdIndiffWalk ((p, y) :: T) h bs = some v := by
+  induction bs generalizing h with
+  | nil => exact hw
+  | cons b bs ih =>
+    simp only [mdIndiffWalk, Option.bind_eq_some_iff] at hw ⊢
+    obtain ⟨h', hl, hrest⟩ := hw
+    have hne : (h, b) ≠ p := fun heq => by rw [heq, hp] at hl; cases hl
+    exact ⟨h', by rw [List.lookup_cons_of_ne hne, hl], ih hrest⟩
+
+/-- Number of cached messages in `st.cacheF` whose completion walk `walk st.table` is incomplete. -/
+@[expose] def mdIndiffPendingCount {M H B : Type}
+    (walk : List ((H × B) × H) → M → Option H) (st : MDIndiffCoupledState M H B) : ℕ :=
+  (st.cacheF.filter fun p => (walk st.table p.1).isNone).length
+
+theorem mdIndiffPendingCount_leaf_hit {M H B : Type} [DecidableEq M]
+    {walk : List ((H × B) × H) → M → Option H}
+    {st st' : MDIndiffCoupledState M H B} {m : M} {y : H}
+    (hcf : st'.cacheF = st.cacheF) (hnodup : st.cacheF.Pairwise (fun a b => a.1 ≠ b.1))
+    (hmem : (st.cacheF.lookup m).isSome)
+    (hnew : walk st'.table m = some y)
+    (hold : walk st.table m = none)
+    (hother : ∀ m', m' ≠ m → walk st'.table m' = walk st.table m') :
+    mdIndiffPendingCount walk st = mdIndiffPendingCount walk st' + 1 := by
+  unfold mdIndiffPendingCount
+  rw [hcf]
+  obtain ⟨z, hz⟩ := Option.isSome_iff_exists.mp hmem
+  exact (indiffFilter_length_flip_one hnodup (List.mem_of_lookup_eq_some hz)
+    (by simp [hold]) (by simp [hnew]) (fun q _ hq => by simp [hother q.1 hq])).symm
 
 end Cslib.Crypto

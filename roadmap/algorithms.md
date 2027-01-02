@@ -32,7 +32,8 @@ Coordinate native graph-algorithm work with [CSLib's graph-algorithm directions]
   Also the `O((2n)^(2α))` bound on `α`-minimal cuts and the enumeration and cactus representation of all minimum cuts.
 - **Gomory–Hu trees:** an executable flow/cut oracle over `ℚ` for Gusfield's construction, and Word-RAM running times for its push–relabel and Dinitz instances.
 - **Push–relabel maximum flow** ([#3373](https://github.com/cslib-community/cslib-frontier/issues/3373)): Word-RAM running times for current-arc scanning (`O(|V|² |E|)`), FIFO (`O(|V|³)`), highest-label (`O(|V|² √|E|)`), gap and global-relabelling heuristics, and dynamic trees (`O(|V| |E| log(|V|² / |E|))`).
-- **Menger's theorem**: Menger for infinite graphs (the Erdős–Menger theorem, proved by Aharoni and Berger) and a native local or global `k`-connectivity test with a charged running-time bound.
+- **Menger's theorem**: Menger for infinite graphs (the Erdős–Menger theorem, proved by Aharoni and Berger).
+  The finite dense simple-graph direction has a [charged exact Word-RAM test for global `k`-vertex-connectivity](../CslibFrontier/Algorithms/WordRAM/EdmondsKarp/UniformVertexConnectivity.lean).
 - **Algebraic matching** ([#3052](https://github.com/cslib-community/cslib-frontier/issues/3052)): the Mulmuley–Vazirani–Vazirani algorithm for general graphs in its Pfaffian form, a machine-level running-time certificate for the Edmonds and Tutte determinant tests, and an RNC implementation.
 - **Blocking-flow maximum flow:** a Word-RAM running time for Dinitz's algorithm with current-arc depth-first blocking-flow search (`O(|V| |E|)` per phase, `O(|V|^2 |E|)` overall).
   Also Sleator–Tarjan dynamic trees (`O(|V| |E| log |V|)`), the Even–Tarjan unit-capacity bounds `O(|E| · min(|V|^{2/3}, |E|^{1/2}))`, and Karzanov's `O(|V|^3)` preflows.
@@ -53,7 +54,7 @@ Coordinate native graph-algorithm work with [CSLib's graph-algorithm directions]
   Also Karlin–Klein–Oveis Gharan's `3/2 - 10^{-36}`.
   LP-based and primal–dual analyses belong to the primal–dual direction.
 - **Steiner tree:** Kou–Markowsky–Berman's leaf bound `2 (1 - 1/ℓ)` and their pruning steps; Zelikovsky's `11/6` and Robins–Zelikovsky's `1.55` greedy algorithms; and the Byrka–Grandoni–Rothvoß–Sanità LP-rounding bounds (`1.694` and `ln 4 + ε`).
-  Also NP-hardness of the decision version (Karp, within [#2904](https://github.com/cslib-community/cslib-frontier/issues/2904)), even with unit weights by reduction from vertex cover, and a polynomial-time certificate for the heuristic with an executable shortest-path oracle.
+  The decision version with integer weights is NP-complete (`Cslib.Complexity.SteinerTree_npComplete`, Karp's problem 16, [#25817](https://github.com/cslib-community/cslib-frontier/issues/25817)); still open: a polynomial-time certificate for the heuristic with an executable shortest-path oracle.
 - **Metric k-center:** a machine-level running time for Gonzalez's farthest-first 2-approximation, the Hochbaum–Shmoys threshold algorithm, k-supplier and k-median.
 - **State-space search** ([#3669](https://github.com/cslib-community/cslib-frontier/issues/3669)): search problems and two-player games given implicitly by actions, results and goal or terminal tests, as in Russell and Norvig's *Artificial Intelligence: A Modern Approach*.
   Generic best-first search over an abstract frontier with its uninformed instances, A* with admissible and consistent heuristics, and minimax with alpha-beta pruning.

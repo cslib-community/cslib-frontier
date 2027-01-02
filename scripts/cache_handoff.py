@@ -8,7 +8,10 @@ builds publish, which lag it. Lake then recompiles whatever the newer commits ch
 `restore --pr-base` looks up only the main parent of GitHub's checked-out PR merge commit.
 
 After a remote miss, `restore --pr-publication` can seed a hosted PR's Lake cache from
-a successful main push's per-module publication. It never replaces the root build.
+a successful main push. `restore --bump-publication` recovers the archives of a successful
+bump/next dispatch after a miss on that branch. Neither replaces the root build.
+Only a protected bump dispatch can pack a strictly rechecked subset after a failure or
+restore such a subset from its immediate parent. Retry artifacts are never publications.
 
 This optional cache never replaces validation. Only the latest current attempt of the
 authoritative Lean workflow may supply an artifact; misses leave the normal build to run.
@@ -643,12 +646,16 @@ def pack(root: Path, output: Path, env: dict) -> str:
     return name
 
 
-def check_run(run: dict, context: dict, workflow_id: int, *, publication=False) -> None:
+PUBLICATION_EVENTS = {"main": "push", "bump/next": "workflow_dispatch"}
+
+
+def check_run(run: dict, context: dict, workflow_id: int, *, publication: str | None = None) -> None:
     require(isinstance(run, dict), "Malformed workflow run")
     branch = run.get("head_branch", "")
-    if publication:
-        require(run.get("head_sha") == context["source_sha"] and run.get("event") == "push"
-                and branch == "main", "Run is not the exact main push")
+    if publication is not None:
+        require(run.get("head_sha") == context["source_sha"] and branch == publication
+                and run.get("event") == PUBLICATION_EVENTS[publication],
+                f"Run is not the exact {publication} {PUBLICATION_EVENTS[publication]}")
     else:
         require(run.get("head_sha") == context["source_sha"] and run.get("event") == "merge_group",
                 "Run is not the exact-source merge group")
@@ -666,10 +673,11 @@ def check_run(run: dict, context: dict, workflow_id: int, *, publication=False) 
             "Malformed run identity")
 
 
-def latest_success(api, context: dict, workflow_id: int, *, publication=False) -> dict:
+def latest_attempt(api, context: dict, workflow_id: int, *, publication: str | None = None) -> dict:
     repository = context["repository"]
-    label = "main push" if publication else "merge-group"
-    source = {"event": "push", "branch": "main"} if publication else {"event": "merge_group"}
+    label = f"{publication} {PUBLICATION_EVENTS[publication]}" if publication else "merge-group"
+    source = ({"event": PUBLICATION_EVENTS[publication], "branch": publication}
+              if publication else {"event": "merge_group"})
     query = urlencode({"head_sha": context["source_sha"], **source, "per_page": 100})
     pages = api(f"repos/{repository}/actions/workflows/{workflow_id}/runs?{query}", paginate=True)
     require(isinstance(pages, list) and bool(pages), "Malformed run listing")
@@ -689,6 +697,12 @@ def latest_success(api, context: dict, workflow_id: int, *, publication=False) -
     check_run(current, context, workflow_id, publication=publication)
     require(current["id"] == selected["id"] and current["run_number"] == selected["run_number"]
             and current["run_attempt"] >= selected["run_attempt"], "Run identity changed")
+    return current
+
+
+def latest_success(api, context: dict, workflow_id: int, *, publication: str | None = None) -> dict:
+    current = latest_attempt(api, context, workflow_id, publication=publication)
+    label = f"{publication} {PUBLICATION_EVENTS[publication]}" if publication else "merge-group"
     require(current.get("status") == "completed" and current.get("conclusion") == "success",
             f"Latest current {label} attempt has not succeeded")
     return current
@@ -1263,13 +1277,14 @@ def install_handoff(root: Path, context: dict, workflow_id: int, run: dict, arti
             _remove_tree(stage)
 
 
-def pr_base_context(root: Path, env: dict, *, publication=False) -> dict:
+def pr_base_context(root: Path, env: dict, *, publication=False, bump=False) -> dict:
     """Read the base parent from GitHub's synthetic merge commit, even in a depth-one checkout."""
     require(str(env.get("DISABLE_PR_BUILD_HANDOFF", "")).strip().lower() in ("", "0", "false", "no"),
             "PR build handoff is disabled by DISABLE_PR_BUILD_HANDOFF")
     context = source_context(root, env, "pull_request")
     base = env.get("GITHUB_BASE_REF", "")
-    require(base == "main" or (publication and base and base != "bump/next"),
+    require(base == "main" or (bump and base == "bump/next")
+            or (publication and base and base != "bump/next"),
             "Unsupported PR base for this cache")
     require(re.fullmatch(r"refs/pull/[1-9][0-9]*/merge", env.get("GITHUB_REF", "")),
             "Expected a pull request merge ref")
@@ -1337,13 +1352,13 @@ def restore_ancestor(root: Path, env: dict, *, api=gh_get, downloader=download_h
                    f"merge-group build (nearest: {nearest})")
 
 
-def unstage_publication(root: Path, directory: Path, revision: str, env: dict) -> None:
+def unstage_publication(root: Path, directory: Path, revision: str, env: dict, *, retry=False) -> None:
     """Invert publish.stage in a private directory, then let Lake import its own cache format."""
     import publish
     import restore as remote
 
     require(env.get("GITHUB_ENV"), "Missing job environment file")
-    data, mapping = publish.validate(directory)
+    data, mapping = publish.validate(directory, retry=retry)
     require(data["revision"] == revision and data["toolchain"] == remote.read_toolchain_scope(root),
             "Publication source or toolchain changed")
     _, entries = remote.read_output_mapping(mapping)
@@ -1359,7 +1374,8 @@ def unstage_publication(root: Path, directory: Path, revision: str, env: dict) -
 
     # A timeout must not leave partial artifacts visible to the build. Only advertise this
     # job-local cache after Lake has accepted the entire publication. Never pass GH_TOKEN to Lake.
-    cache = Path(tempfile.mkdtemp(prefix="pr-cache-", dir=root / ".lake"))
+    # Keep hardlinks on the Lake mount. lake_volume removes handoff-* before sealing.
+    cache = Path(tempfile.mkdtemp(prefix="handoff-publication-", dir=root / ".lake"))
     child = {**env, "LAKE_CACHE_DIR": str(cache)}
     child.pop("GH_TOKEN", None)
     child.pop("GITHUB_ENV", None)
@@ -1375,52 +1391,120 @@ def unstage_publication(root: Path, directory: Path, revision: str, env: dict) -
         raise
 
 
-def restore_publication(root: Path, env: dict, *, api=gh_get, downloader=gh_download_artifact):
-    """Try one main publication after the remote reader has deepened the PR checkout."""
+def bump_context(root: Path, env: dict) -> tuple[dict, list[str]]:
+    """Only serve consumers already eligible for the bump bucket."""
     import restore as remote
 
-    base = pr_base_context(root, env, publication=True)
+    event = env.get("GITHUB_EVENT_NAME")
+    if event == "workflow_dispatch":
+        require(env.get("GITHUB_REF") == "refs/heads/bump/next", "Expected a bump/next dispatch")
+        context = source_context(root, env, event)
+    elif event == "pull_request":
+        require(env.get("PR_HEAD_REPOSITORY") == env.get("GITHUB_REPOSITORY"),
+                "Expected a same-repository PR targeting main or bump/next")
+        context = pr_base_context(root, env, bump=True)
+    else:
+        require(event == "push" or (event == "merge_group" and
+                env.get("GITHUB_REF", "").startswith("refs/heads/gh-readonly-queue/main/")),
+                "Expected a main push or main merge group")
+        context = source_context(root, env, event)
+
+    if event == "workflow_dispatch" or (event == "pull_request" and env["GITHUB_BASE_REF"] == "bump/next"):
+        # The ordinary remote reader deepened HEAD. Skip the running dispatch or
+        # synthetic PR merge, following only its base parent and never the PR head.
+        parents = first_parents(root)[1:1 + remote.BRANCH_DEPTH]
+        if event == "pull_request":
+            require(parents and parents[0] == context["source_sha"], "Bump PR base is missing")
+        return context, parents
+    # Landing jobs fetch the protected branch or verified merged head separately.
+    return context, remote.branch_revisions(root, "bump/next")
+
+
+def retry_context(root: Path, env: dict) -> dict:
+    import restore as remote
+
+    require(env.get("GITHUB_REPOSITORY") == remote.REPOSITORY
+            and env.get("GITHUB_REF") == "refs/heads/bump/next", "Expected protected bump branch")
+    context = source_context(root, env, "workflow_dispatch")
+    require(context["cache_recovery_generation"] == "0", "No retry after cache recovery")
+    return context
+
+
+def restore_publication(root: Path, env: dict, *, bump=False, retry=False, api=gh_get,
+                        downloader=gh_download_artifact):
+    """Recover one verified publication after the remote reader has fetched its candidates."""
+    import restore as remote
+
+    def consumer():
+        if retry:
+            return retry_context(root, env), first_parents(root)[1:2]
+        if bump:
+            return bump_context(root, env)
+        return pr_base_context(root, env, publication=True), remote.base_revisions(root)
+
+    base, parents = consumer()
     # The publication format predates recovery generations. Never import it after a rotation.
     require(base["cache_recovery_generation"] == "0", "Unversioned publication after recovery")
-    require(env.get("RUNNER_ENVIRONMENT") == "github-hosted", "Expected a GitHub-hosted runner")
-    if (root / ".lake/build/lib/lean/CslibFrontier").exists():
-        return
+    if retry:
+        branch, prefix = "bump/next", "bump-retry"
+    elif bump:
+        branch, prefix = "bump/next", "bump-publication"
+    else:
+        require(env.get("RUNNER_ENVIRONMENT") == "github-hosted", "Expected a GitHub-hosted runner")
+        if (root / ".lake/build/lib/lean/CslibFrontier").exists():
+            return
+        branch, prefix = "main", "lake-publication"
+        require(parents and parents[0] == base["source_sha"], "PR base is missing")
     repository = base["repository"]
     workflow = authoritative_workflow(api, repository)
-    runs = api(f"repos/{repository}/actions/workflows/{workflow}/runs"
-               "?branch=main&event=push&status=success&per_page=100")["workflow_runs"]
-    published = {run["head_sha"] for run in runs}
-    parents = remote.base_revisions(root)
-    require(parents and parents[0] == base["source_sha"], "PR base is missing")
-    # A stack's base can predate a pin change on main. Only consider successful
-    # main pushes on the actual base chain, never outputs from a lower PR job.
-    candidates = [rev for rev in parents if rev in published]
-    require(candidates, "No recent successful main push on the PR base chain")
+    candidates = parents
+    if not retry:
+        query = urlencode({"branch": branch, "event": PUBLICATION_EVENTS[branch],
+                           "status": "success", "per_page": 100})
+        runs = api(f"repos/{repository}/actions/workflows/{workflow}/runs"
+                   f"?{query}")["workflow_runs"]
+        published = {run["head_sha"] for run in runs}
+        candidates = [rev for rev in parents if rev in published]
+        require(candidates, f"No recent successful {branch} publication on the candidate chain")
     sha = next((rev for rev in candidates
                 if all(subprocess.check_output(["git", "cat-file", "blob", f"{rev}:{name}"],
                                                cwd=root) == (root / name).read_bytes()
                        for name in INPUTS)), None)
-    require(sha, "No main publication on matching pins")
+    require(sha, f"No {prefix} on matching pins")
     context = {**base, "source_sha": sha}
-    run = latest_success(api, context, workflow, publication=True)
-    name = f"lake-publication-{sha}-{run['run_attempt']}"
+
+    # Check the exact event, branch, revision and latest attempt twice. The retry
+    # path accepts only its own separately checked artifact from a completed failure.
+    def producer():
+        if not retry:
+            return latest_success(api, context, workflow, publication=branch)
+        failed = latest_attempt(api, context, workflow, publication=branch)
+        require(failed.get("status") == "completed" and failed.get("conclusion") == "failure",
+                "Parent dispatch is not a completed failure")
+        return failed
+
+    run = producer()
+    name = f"{prefix}-{sha}-{run['run_attempt']}"
     artifact = named_artifact(api, context, run, name)
     require(artifact["size_in_bytes"] <= 4 * 1024 ** 3, "Publication is too large")
     with tempfile.TemporaryDirectory(prefix="pr-publication-") as temp:
-        downloader(repository, run["id"], name, Path(temp), timeout=180)
-        current = latest_success(api, context, workflow, publication=True)
+        downloader(repository, run["id"], name, Path(temp),
+                   timeout=DOWNLOAD_SECONDS if bump or retry else 180)
+        current = producer()
         require((current["id"], current["run_attempt"]) == (run["id"], run["run_attempt"])
                 and named_artifact(api, context, current, name)["id"] == artifact["id"]
-                and pr_base_context(root, env, publication=True) == base,
+                and consumer() == (base, parents),
                 "Publication source changed during download")
-        unstage_publication(root, Path(temp), sha, env)
-    print(f"Restored Lake cache from main publication {sha}, run {run['id']}")
+        unstage_publication(root, Path(temp), sha, env, retry=retry)
+    _record_restored(env)
+    print(f"Restored Lake cache from {branch} {'retry' if retry else 'publication'} {sha}, run {run['id']}")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("pack").add_argument("--output", type=Path, required=True)
+    commands.add_parser("pack-retry").add_argument("--output", type=Path, required=True)
     mode = commands.add_parser("restore").add_mutually_exclusive_group()
     mode.add_argument("--ancestor", action="store_true",
                       help="in a merge group, restore the nearest compatible first-parent build")
@@ -1428,14 +1512,23 @@ def main() -> int:
                       help="in a main-targeting PR, restore the exact base parent's merge-group build")
     mode.add_argument("--pr-publication", action="store_true",
                       help="after a cold PR cache miss, try a main push's publication")
+    mode.add_argument("--bump-publication", action="store_true",
+                      help="after a bump bucket miss, try a successful bump/next publication")
+    mode.add_argument("--bump-retry", action="store_true",
+                      help="on a cold bump dispatch, try the parent dispatch's strict retry artifact")
     args = parser.parse_args()
     try:
         if args.command == "pack":
             pack(ROOT, args.output, os.environ)
+        elif args.command == "pack-retry":
+            import publish
+
+            retry_context(ROOT, os.environ)
+            publish.stage(args.output, retry=True)
         elif args.ancestor:
             restore_ancestor(ROOT, os.environ)
-        elif args.pr_publication:
-            restore_publication(ROOT, os.environ)
+        elif args.pr_publication or args.bump_publication or args.bump_retry:
+            restore_publication(ROOT, os.environ, bump=args.bump_publication, retry=args.bump_retry)
         elif args.pr_base:
             restore(ROOT, os.environ, pr_base=True)
         else:
@@ -1446,6 +1539,10 @@ def main() -> int:
         return 125
     except (Rejected, OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError,
             tarfile.TarError, EOFError) as error:
+        if args.command == "pack-retry":
+            # A failed command line may name thousands of modules.
+            print(f"Skipping bump retry artifact: {str(error)[:300]}", file=sys.stderr)
+            return 1
         message = f"Build handoff unavailable: {error}; continuing without this optional cache"
         print(_format_warning("Build handoff unavailable", message, os.environ))
     return 0
