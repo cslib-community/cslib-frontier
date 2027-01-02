@@ -9,20 +9,18 @@ module
 
 public import CslibFrontier.Computability.DecisionTree.Certificate
 public import CslibFrontier.Computability.QueryComplexity.OneSided
-import CslibFrontier.Foundations.Data.BitString.Weight
 import Mathlib.Data.Fintype.Lattice
 
 /-!
 # Query complexity of monotone functions
 
 For a monotone Boolean function, certificate complexity, block sensitivity and sensitivity
-coincide: `C(f) = bs(f) = s(f)` [Nisan1991]. Let `f(x) = 1` and let `y ≤ x` be an input of value
-`1` of least weight below `x`. Clearing any true bit of `y` gives a lighter input below `x`, which
-has value `0`, so every true bit of `y` is sensitive at `y`. Conversely every input agreeing with
-`x` on the true bits of `y` lies above `y`, so has value `1`. So the true bits of `y` certify `x`,
-and `C(f, x) ≤ s(f, y) ≤ s₁(f)`. Dually `C(f, x) ≤ s₀(f)` when `f(x) = 0`, using an input of value
-`0` of largest weight above `x`. With `D(f) ≤ C₀(f) C₁(f)` this gives `D(f) ≤ s₀(f) s₁(f) ≤ s(f)²`
-for monotone `f`.
+coincide: `C(f) = bs(f) = s(f)` [Nisan1991]. Fix an input `x` of value `b`. Choose an input `y`
+of the same value with as few `b` bits as possible, using only positions that are `b` in `x`.
+Flipping one such bit of `y` shrinks this set, so every `b` bit of `y` is sensitive. Any input
+agreeing with `x` there lies above `y` for `b = 1` or below it for `b = 0`; monotonicity fixes its
+value to `b`. Thus these positions certify `x`, giving `C(f, x) ≤ s_b(f)`. With
+`D(f) ≤ C₀(f) C₁(f)` this gives `D(f) ≤ s₀(f) s₁(f) ≤ s(f)²`.
 
 ## Main results
 
@@ -54,65 +52,46 @@ namespace QueryComplexity
 
 variable {f : BooleanFunction n}
 
-/-- At an input of value `1`, a monotone function has a certificate of size at most `s₁(f)`: the
-true bits of an input of value `1` of least weight below it. -/
-private theorem certificateComplexityAt_le_sensitivityFor_true (hf : Monotone f)
-    {x : BitString n} (hx : f x = true) : certificateComplexityAt f x ≤ sensitivityFor f true := by
-  have : Nonempty {y // y ≤ x ∧ f y = true} := ⟨⟨x, le_rfl, hx⟩⟩
-  obtain ⟨⟨y, hyx, hfy⟩, hmin⟩ :=
-    Finite.exists_min (fun y : {y // y ≤ x ∧ f y = true} => weight y.val)
-  -- clearing a true bit of `y` gives a lighter input below `x`, of value `0`
-  have hsens : ∀ i ∈ univ.filter fun i => y i = true, IsSensitiveCoord f y i := fun i hi => by
-    have hyi : y i = true := (mem_filter.1 hi).2
-    rw [IsSensitiveCoord, hyi, Bool.not_true, hfy]
-    intro h
-    have := weight_update_false hyi
-    have hw : weight y ≤ weight (Function.update y i false) :=
-      hmin ⟨_, (update_le_iff.2 ⟨Bool.false_le _, fun _ _ => le_rfl⟩).trans hyx, h⟩
-    omega
-  -- the true bits of `y` certify the value `1`
-  refine (certificateComplexityAt_le (S := univ.filter fun i => y i = true) fun z hz => ?_).trans
-    ((card_le_sensitivityAt hsens).trans (sensitivityAt_le_sensitivityFor hfy))
-  have hyz : y ≤ z := fun k => by
-    cases hk : y k
-    · exact Bool.false_le _
-    · exact hk ▸ (hyx k).trans_eq (hz k (mem_filter.2 ⟨mem_univ _, hk⟩)).symm
-  rw [hx]
-  exact le_antisymm (Bool.le_true _) (hfy ▸ hf hyz)
-
-/-- At an input of value `0`, a monotone function has a certificate of size at most `s₀(f)`: the
-false bits of an input of value `0` of largest weight above it. -/
-private theorem certificateComplexityAt_le_sensitivityFor_false (hf : Monotone f)
-    {x : BitString n} (hx : f x = false) :
-    certificateComplexityAt f x ≤ sensitivityFor f false := by
-  have : Nonempty {y // x ≤ y ∧ f y = false} := ⟨⟨x, le_rfl, hx⟩⟩
-  obtain ⟨⟨y, hxy, hfy⟩, hmax⟩ :=
-    Finite.exists_max (fun y : {y // x ≤ y ∧ f y = false} => weight y.val)
-  -- setting a false bit of `y` gives a heavier input above `x`, of value `1`
-  have hsens : ∀ i ∈ univ.filter fun i => y i = false, IsSensitiveCoord f y i := fun i hi => by
-    have hyi : y i = false := (mem_filter.1 hi).2
-    rw [IsSensitiveCoord, hyi, Bool.not_false, hfy]
-    intro h
-    have := weight_update_true hyi
-    have hw : weight (Function.update y i true) ≤ weight y :=
-      hmax ⟨_, hxy.trans (le_update_iff.2 ⟨Bool.le_true _, fun _ _ => le_rfl⟩), by simpa using h⟩
-    omega
-  -- the false bits of `y` certify the value `0`
-  refine (certificateComplexityAt_le (S := univ.filter fun i => y i = false) fun z hz => ?_).trans
-    ((card_le_sensitivityAt hsens).trans (sensitivityAt_le_sensitivityFor hfy))
-  have hzy : z ≤ y := fun k => by
-    cases hk : y k
-    · exact hk ▸ (hz k (mem_filter.2 ⟨mem_univ _, hk⟩)).trans_le (hxy k)
-    · exact Bool.le_true _
-  rw [hx]
-  exact le_antisymm (hfy ▸ hf hzy) (Bool.false_le _)
-
 /-- For a monotone function, `C(f, x) ≤ s_{f(x)}(f)`. -/
 theorem certificateComplexityAt_le_sensitivityFor_of_monotone (hf : Monotone f)
     (x : BitString n) : certificateComplexityAt f x ≤ sensitivityFor f (f x) := by
-  cases hx : f x with
-  | false => exact certificateComplexityAt_le_sensitivityFor_false hf hx
-  | true => exact certificateComplexityAt_le_sensitivityFor_true hf hx
+  let b := f x
+  let bits (z : BitString n) := univ.filter fun i => z i = b
+  let A := {z : BitString n // bits z ⊆ bits x ∧ f z = b}
+  have : Nonempty A := ⟨⟨x, Subset.rfl, rfl⟩⟩
+  obtain ⟨⟨y, hyx, hfy⟩, hmin⟩ := Finite.exists_min (fun z : A => (bits z.val).card)
+  have hsens : ∀ i ∈ bits y, IsSensitiveCoord f y i := by
+    intro i hi
+    have hyi : y i = b := (mem_filter.1 hi).2
+    rw [IsSensitiveCoord, hyi]
+    intro hflip
+    have hssub : bits (Function.update y i (!b)) ⊂ bits y := by
+      have herase : bits (Function.update y i (!b)) = (bits y).erase i := by
+        ext j
+        by_cases h : j = i <;> simp [bits, h]
+      rw [herase]
+      exact erase_ssubset hi
+    exact (not_le_of_gt (card_lt_card hssub))
+      (hmin ⟨_, hssub.subset.trans hyx, hflip.trans hfy⟩)
+  refine (certificateComplexityAt_le (S := bits y) fun z hz => ?_).trans
+    ((card_le_sensitivityAt hsens).trans (sensitivityAt_le_sensitivityFor hfy))
+  have hagree (i) (hi : y i = b) : z i = b := by
+    have hm : i ∈ bits y := mem_filter.2 ⟨mem_univ _, hi⟩
+    exact (hz i hm).trans (mem_filter.1 (hyx hm)).2
+  change f z = b
+  cases hb : b with
+  | false =>
+    have hzy : z ≤ y := fun i => by
+      cases hi : y i
+      · exact le_of_eq ((hagree i (hi.trans hb.symm)).trans hb)
+      · exact Bool.le_true _
+    exact le_antisymm (hb ▸ hfy ▸ hf hzy) (Bool.false_le _)
+  | true =>
+    have hyz : y ≤ z := fun i => by
+      cases hi : y i
+      · exact Bool.false_le _
+      · exact le_of_eq ((hagree i (hi.trans hb.symm)).trans hb).symm
+    exact le_antisymm (Bool.le_true _) (hb ▸ hfy ▸ hf hyz)
 
 /-- For a monotone function, `C_b(f) ≤ s_b(f)`. -/
 theorem certificateComplexityFor_le_sensitivityFor_of_monotone (hf : Monotone f) (b : Bool) :
