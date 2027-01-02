@@ -25,7 +25,8 @@ register_result "blum-measured-family-honesty" where
   review := .agentReviewed
   reviewNote := "Independent six-point delta by a separate-context non-author agent (posted by \
     @davegolland) checked the Primcodable statement at commit \
-    012f6b3101349b35c736c090f11237bcaf86540e against Odifreddi, Classical Recursion Theory, Vol. II \
+    012f6b3101349b35c736c090f11237bcaf86540e against Odifreddi, \
+    Classical Recursion Theory, Vol. II \
     (1999), author PDF SHA-256 e4d2fb16cd8b016633e716837702f1ec171dbb4c06a601e9a7b316c5a9520588: \
     https://github.com/cslib-community/cslib-frontier/pull/25124#issuecomment-8259211854. \
     Statement unchanged at landed commit d88ddb94491955242bd25541a874fb0e0b076729."
