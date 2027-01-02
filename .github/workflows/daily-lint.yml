@@ -1,19 +1,22 @@
 name: Daily lint
 
-# Whole-library `lake lint` on `main`, once a day. Pull requests lint the modules they affect
+# Whole-library `lake lint` on `main`, every three hours. Pull requests lint the modules they affect
 # (`lake lint (affected modules)` in lean_action_ci.yml); merge groups and pushes to `main` do not
 # lint, to keep the merge queue short. This run covers what scoped linting cannot see: non-local
 # linters (`simpNF`, `simpComm`) over the combined environment of changes that were linted apart.
-# A failed scheduled run opens an issue, or comments on the open one. A manual run lints the
-# branch it is started on and opens no issue.
+# A scheduled run whose lint fails, or never finishes, opens an issue, and the next one that passes
+# closes it (the `alert` job). A manual run lints the branch it is started on and does neither.
 #
-# The run also prints the whole-library security-premise, reduction-witness, named-assumption and
-# headline meaning-hash staleness reports, which no run of lean_action_ci.yml prints: pull requests
-# check the modules they change, and what the reports list has already passed the pull request and
-# its merge group. The reports never fail the run and never open the issue.
+# The 04:23 run and manual runs also print the whole-library security-premise, reduction-witness,
+# named-assumption, missing-import and headline meaning-hash staleness reports, which no run of
+# lean_action_ci.yml prints: pull requests check the modules they change, and what the reports list
+# has already passed the pull request and its merge group. The reports never open the issue.
 on:
   schedule:
+    # Lint and reports. `RUN_REPORTS` below compares `github.event.schedule` with this string.
     - cron: "23 4 * * *"
+    # Lint only.
+    - cron: "23 1,7,10,13,16,19,22 * * *"
   workflow_dispatch:
 
 permissions:
@@ -25,10 +28,12 @@ env:
   DISABLE_CACHE_RESTORE: ${{ vars.DISABLE_CACHE_RESTORE }}
   LAKE_NO_CACHE: ${{ vars.DISABLE_CACHE_RESTORE == 'true' || vars.DISABLE_CACHE_RESTORE == '1' }}
   MATHLIB_NO_CACHE_ON_UPDATE: ${{ (vars.DISABLE_CACHE_RESTORE == 'true' || vars.DISABLE_CACHE_RESTORE == '1') && '1' || '0' }}
+  RUN_REPORTS: ${{ github.event_name == 'workflow_dispatch' || github.event.schedule == '23 4 * * *' }}
 
+# Let a slow run finish: cancelling it for the next one could leave `main` unlinted all day.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   lint:
@@ -38,7 +43,6 @@ jobs:
     timeout-minutes: 180
     permissions:
       contents: read
-      issues: write
     steps:
       # Full history lets `audit_packet.py --check-stale` hash audited headlines at their recorded
       # audit commits without maintaining a committed snapshot file.
@@ -88,15 +92,15 @@ jobs:
       # Report-only: each step needs the build, runs even when `lake lint` failed, and never fails
       # the job, so it never opens the issue below.
       - name: "Security premise report"
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && env.RUN_REPORTS == 'true' && steps.build.outcome == 'success' }}
         continue-on-error: true
         run: python3 -B scripts/check_security_premises.py --report
       - name: "Reduction witness report"
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && env.RUN_REPORTS == 'true' && steps.build.outcome == 'success' }}
         continue-on-error: true
         run: python3 -B scripts/check_reduction_witnesses.py --report
       - name: "Named assumptions report"
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && env.RUN_REPORTS == 'true' && steps.build.outcome == 'success' }}
         continue-on-error: true
         run: python3 -B scripts/check_hardness_assumptions.py --report
       # Report-only: runs `lake shake --force --keep-implied CslibFrontier` to report missing
@@ -106,31 +110,68 @@ jobs:
       # files (excluding non-module `CslibFrontierResults`). Appends a concise summary to
       # `$GITHUB_STEP_SUMMARY` and never fails the job or opens an issue.
       - name: "Missing direct upstream imports report (lake shake)"
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && env.RUN_REPORTS == 'true' && steps.build.outcome == 'success' }}
         continue-on-error: true
         timeout-minutes: 20
         run: python3 -B scripts/shake_report.py --github
       # Pure-source report: needs no Lean build, runs even if build/lint failed, and never fails
       # the job.
       - name: "Headline meaning-hash staleness report"
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && env.RUN_REPORTS == 'true' }}
         continue-on-error: true
         run: python3 -B scripts/audit_packet.py --check-stale
-      # One open issue at a time: later failures comment on it until someone closes it.
-      - name: Open or update the failure issue
-        if: failure() && github.event_name == 'schedule'
+
+  # A separate job: when `lint` times out or is cancelled, its own `failure()` steps do not run.
+  alert:
+    needs: lint
+    if: always() && github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      issues: write
+    steps:
+      # One open issue for each kind of trouble, so that an unfinished run never hides a later lint
+      # failure. The markers identify the issues this job opened: it closes no others.
+      - name: Open or close the lint issues
         env:
           GH_TOKEN: ${{ github.token }}
+          LINT_RESULT: ${{ needs.lint.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          TITLE: "ci: daily whole-library lint failed on main"
         run: |
-          set -e
-          body="The daily whole-library \`lake lint\` run failed at \`$GITHUB_SHA\`: $RUN_URL
-
-          Merge groups and pushes to \`main\` do not run \`lake lint\`, so a lint failure here is in code that has already landed. If the \`lake lint\` step failed, fix the reported declarations in a pull request; if an earlier step failed, rerun the workflow."
-          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$TITLE\" in:title" --json number,title --jq "map(select(.title == \"$TITLE\")) | .[0].number // empty")
-          if [ -n "$number" ]; then
-            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$body"
-          else
-            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body"
+          set -euo pipefail
+          steps=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" |
+            jq -r '.jobs[] | select(.name == "lint") | .steps[] | select(.name == "lake build" or .name == "lake lint") | "- \(.name): \(.conclusion)"') || steps=""
+          open_issues() {
+            gh api "repos/$GITHUB_REPOSITORY/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" |
+              jq -r --arg marker "$1" '.[] | select(.user.login == "github-actions[bot]" and ((.body // "") | startswith($marker))) | .number'
+          }
+          # The reports after `lake lint` may run out of time without affecting its result.
+          if [ "$LINT_RESULT" = success ] || grep -qxF -- '- lake lint: success' <<<"$steps"; then
+            for number in $(open_issues "<!-- whole-library-lint:"); do
+              gh issue close "$number" --repo "$GITHUB_REPOSITORY" --comment "Whole-library lint passed at \`$GITHUB_SHA\`: $RUN_URL"
+            done
+            exit 0
           fi
+          if grep -qxF -- '- lake lint: failure' <<<"$steps"; then
+            marker="<!-- whole-library-lint:failed -->"
+            title="ci: whole-library lint failed on main"
+            advice="Merge groups and pushes to \`main\` do not run \`lake lint\`, so the errors are in code that has already landed. Fix the reported declarations in a pull request."
+          else
+            marker="<!-- whole-library-lint:unfinished -->"
+            title="ci: whole-library lint did not finish on main"
+            advice="Lint did not reach a result, so \`main\` may have lint errors that nobody has seen. Look for a failed or very slow step, then rerun the workflow."
+          fi
+          number=$(open_issues "$marker")
+          if [ -n "$number" ]; then
+            echo "Already tracked by issue: $number"
+            exit 0
+          fi
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$marker
+          The scheduled whole-library \`lake lint\` run did not pass at \`$GITHUB_SHA\` (job result: $LINT_RESULT): $RUN_URL
+
+          ${steps:-The state of the build and lint steps is unknown.}
+
+          $advice
+
+          Later runs do not comment here. This issue closes itself after the next scheduled run whose lint passes."

@@ -64,6 +64,8 @@ RATCHET_ROOT = "CslibFrontier/"
 
 # `lake lint` runs this driver; quick mode passes it flags that only Batteries' runLinter accepts.
 LINT_DRIVER = "batteries/runLinter"
+# How `runLinter` reports a declaration: `<file>:<line>:<column>: error: ...`.
+LINT_ERROR = re.compile(r"^(\S.*?\.lean):\d+:\d+: error:", re.MULTILINE)
 # Non-default modules that define declarations and stay covered by `batteries/runLinter`
 # alongside `defaultTargets` (`lake lint -- CslibFrontierResults.Registry` in CI/full checks).
 EXTRA_LINT_MODULES = ("CslibFrontierResults.Registry",)
@@ -1076,21 +1078,55 @@ def run_check(root: Path, command: list[str], label: str, *, progress: bool = Fa
     return result.returncode
 
 
-def _run_full_lake_lint(root: Path) -> int:
-    """Run whole-library Batteries linting via `scripts/run_linter.py` (or `lake lint` fallback)."""
+def _files_outside_change(root: Path, base_ref: str, lint_output: str) -> list[str]:
+    """Files with lint errors, or `[]` if the change touches one of them or Git cannot tell."""
+    real_root = os.path.realpath(root)
+    reported = {os.path.relpath(os.path.realpath(os.path.join(real_root, path)), real_root)
+                for path in LINT_ERROR.findall(lint_output)}
+    try:
+        changes, _untracked = _git_changed_entries(root, _resolve_merge_base(root, base_ref))
+    except (FullCheck, OSError, ValueError):
+        return []
+    return [] if reported & {path for _, path in changes} else sorted(reported)
+
+
+def _run_full_lake_lint(root: Path, base_ref: str | None = None) -> int:
+    """Run whole-library Batteries linting via `scripts/run_linter.py` (or `lake lint` fallback).
+
+    With `base_ref`, a failure only in files the change does not touch also says that the errors
+    may already be on `main`. The exit status is the linter's either way.
+    """
+    def lint(command: list[str]) -> int:
+        print("Linting the whole library; the output follows when it finishes.", flush=True)
+        result = subprocess.run(command, cwd=root, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True)
+        output = result.stdout or ""
+        print(output, end="" if output.endswith("\n") or not output else "\n", flush=True)
+        outside = (_files_outside_change(root, base_ref, output)
+                   if result.returncode and base_ref else [])
+        if outside:
+            annotation = ("::notice title=Lint errors outside this change::"
+                          if os.environ.get("GITHUB_ACTIONS") == "true" else "")
+            print(f"{annotation}This change does not touch any file with a lint error "
+                  f"({', '.join(outside)}). The errors may already be on `main`: check the latest "
+                  "`Daily lint` workflow run and its open issue. This change can still be the cause "
+                  "if it affects `simp` elsewhere, for example with a new simp lemma, instance or "
+                  "reducibility attribute.", flush=True)
+        return result.returncode
+
     wrapper = root / "scripts" / "run_linter.py"
     if (
         wrapper.is_file()
         and (root / "CslibFrontier").is_dir()
         and not (root / "CslibFrontier.lean").is_file()
     ):
-        return subprocess.run([sys.executable, "-B", str(wrapper)], cwd=root).returncode
-    status = subprocess.run(["lake", "lint"], cwd=root).returncode
+        return lint([sys.executable, "-B", str(wrapper)])
+    status = lint(["lake", "lint"])
     if status:
         return status
     for module in EXTRA_LINT_MODULES:
         if (root / Path(*module.split(".")).with_suffix(".lean")).is_file():
-            status = subprocess.run(["lake", "lint", "--", module], cwd=root).returncode
+            status = lint(["lake", "lint", "--", module])
             if status:
                 return status
     return 0
@@ -1109,7 +1145,7 @@ def run_lint_only(root: Path, base_ref: str, *,
             print(f"Scoped lint cannot plan this change: {error}.", flush=True)
             return NO_FALLBACK_STATUS
         print(f"Scoped lint falls back to whole-library `lake lint`: {error}", flush=True)
-        return _run_full_lake_lint(root)
+        return _run_full_lake_lint(root, base_ref)
     if not plan.lint:
         print(f"Scoped lint against merge base {plan.base}: no affected library modules to lint.",
               flush=True)
@@ -1126,7 +1162,7 @@ def run_lint_only(root: Path, base_ref: str, *,
             print(f"Scoped lint exceeds threshold: {reason}.", flush=True)
             return NO_FALLBACK_STATUS
         print(f"Scoped lint falls back to whole-library `lake lint`: {reason}", flush=True)
-        return _run_full_lake_lint(root)
+        return _run_full_lake_lint(root, base_ref)
     print(f"Scoped lint against merge base {plan.base}: {module_count} affected library module(s) "
           f"across {target_count} target(s).", flush=True)
     return run_lint(root, plan)

@@ -948,6 +948,35 @@ class QuickCheckTests(unittest.TestCase):
         self.assertEqual(rc, 5)
         self.assertEqual(lake_calls, [(["lake", "lint"], self.root)])
 
+    def test_full_lint_failure_outside_the_change_points_at_main(self):
+        self._enable_batteries_linter()
+        self.write("lean-toolchain", "leanprover/lean4:v4.99.0\n")
+        real_run = subprocess.run
+        error = f"{self.root}/Demo/Base.lean:3:1: error: @value Left-hand side simplifies from\n"
+
+        def lint_output(status, output, env):
+            def fake_run(cmd, *args, **kwargs):
+                if cmd and cmd[0] == "lake":
+                    return subprocess.CompletedProcess(cmd, status, stdout=output)
+                return real_run(cmd, *args, **kwargs)
+            with patch.object(quick.subprocess, "run", side_effect=fake_run), \
+                 patch.dict(os.environ, env), \
+                 patch("sys.stdout", new_callable=io.StringIO) as out:
+                self.assertEqual(
+                    quick.run_lint_only(self.root, "origin/main", parser=self.simple_headers), status)
+            self.assertIn(output, out.getvalue())
+            return out.getvalue()
+
+        note = "does not touch any file with a lint error (Demo/Base.lean)"
+        self.assertIn(note, lint_output(1, error, {"GITHUB_ACTIONS": "false"}))
+        self.assertIn("\n::notice title=Lint errors outside this change::This change " + note,
+                      lint_output(1, error, {"GITHUB_ACTIONS": "true"}))
+        # No note when lint passes, names no file, or reports a file the change touches.
+        self.assertNotIn("does not touch", lint_output(0, error, {}))
+        self.assertNotIn("does not touch", lint_output(1, "lake: build failed\n", {}))
+        self.write("Demo/Base.lean", "def value : Nat := 99\n")
+        self.assertNotIn("does not touch", lint_output(1, error, {}))
+
     def test_lint_only_skips_workflow_and_script_only_changes(self):
         self._enable_batteries_linter()
         self.write(".github/workflows/old.yml", "name: Old\n")
@@ -1990,7 +2019,7 @@ class RepositoryLayoutTests(unittest.TestCase):
         lint = quick.lint_scope(REPO, {"CslibFrontier"}, names, quick.defaultdict(set))
         self.assertEqual(lint, {"CslibFrontier.A": ["CslibFrontier.A"], registry: [registry]})
         with patch.object(quick.subprocess, "run") as run:
-            run.return_value.returncode = 0
+            run.return_value = subprocess.CompletedProcess([], 0, stdout="")
             self.assertEqual(quick._run_full_lake_lint(REPO), 0)
         self.assertEqual(
             [c.args[0] for c in run.call_args_list],
