@@ -13,6 +13,7 @@ public import CslibFrontier.MachineLearning.Rademacher.LinearL1
 public import CslibFrontier.MachineLearning.Rademacher.Margin
 public import CslibFrontier.MachineLearning.Rademacher.Measurable
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.MachineLearning.Rademacher.UniformMargin
 import Mathlib.Analysis.InnerProductSpace.PiL2 -- shake: keep
 import Mathlib.Analysis.Normed.Lp.MeasurableSpace -- shake: keep
 import Mathlib.MeasureTheory.Constructions.BorelSpace.ContinuousLinearMap -- shake: keep
@@ -40,10 +41,9 @@ uncountable Euclidean domains `Fin d → ℝ` and separable inner product spaces
   `Cslib.MachineLearning.IsPointwiseSeparable.bitClass_lossClass`: margin-loss and 0-1 loss
   transfers.
 * `Cslib.MachineLearning.isPointwiseSeparable_linearPredictors`,
-  `Cslib.MachineLearning.isPointwiseSeparable_l1LinearPredictors`,
-  `Cslib.MachineLearning.isPointwiseSeparable_signClass_thresholds`: pointwise separability of
-  `ℓ₂`-bounded linear predictors in separable inner product spaces, `ℓ₁`-bounded linear predictors
-  in `Fin n → ℝ`, and 1D threshold classifiers on uncountable `ℝ`.
+  `Cslib.MachineLearning.isPointwiseSeparable_l1LinearPredictors`: pointwise separability of
+  `ℓ₂`-bounded linear predictors in separable inner product spaces and `ℓ₁`-bounded linear
+  predictors in `Fin n → ℝ`.
 
 ### Uncountable binary classification and agnostic ERM
 * `Cslib.MachineLearning.measureRademacherComplexity_bitClass_lossClass`: 0-1 loss reduction
@@ -311,43 +311,6 @@ theorem isPointwiseSeparable_l1LinearPredictors {n : ℕ} {φ : Z → Fin n → 
     (fun z => (continuous_finsetSum _ fun j _ =>
       (continuous_apply j).mul continuous_const).continuousOn)
 
-/-- **1D threshold classifiers on uncountable `ℝ` are pointwise separable**: approximating any
-threshold `t : ℝ` from the right by rationals `q_n ↓ t` yields pointwise convergence everywhere
-on `ℝ`. -/
-theorem isPointwiseSeparable_signClass_thresholds :
-    IsPointwiseSeparable (signClass (Set.range fun t : ℝ => fun x : ℝ => decide (t < x))) := by
-  rw [isPointwiseSeparable_iff]
-  have hmeas_thr (t : ℝ) : Measurable (fun x : ℝ => signVal (decide (t < x))) := by
-    have heq : (fun x : ℝ => signVal (decide (t < x))) =
-        fun x => if t < x then (-1 : ℝ) else 1 := by
-      funext x
-      by_cases hx : t < x <;> simp [hx]
-    rw [heq]
-    exact measurable_const.ite measurableSet_Ioi measurable_const
-  let F₀ : Set (ℝ → ℝ) := Set.range fun q : ℚ => fun x : ℝ => signVal (decide ((q : ℝ) < x))
-  refine ⟨?_, F₀, ?_, countable_range _, ?_⟩
-  · intro f hf
-    obtain ⟨_, ⟨t, rfl⟩, rfl⟩ := mem_signClass.1 hf
-    exact hmeas_thr t
-  · rintro _ ⟨q, rfl⟩
-    exact mem_signClass.2 ⟨fun x => decide ((q : ℝ) < x), ⟨(q : ℝ), rfl⟩, rfl⟩
-  · intro f hf
-    obtain ⟨_, ⟨t, rfl⟩, rfl⟩ := mem_signClass.1 hf
-    have hq : ∀ n : ℕ, ∃ q : ℚ, t < (q : ℝ) ∧ (q : ℝ) < t + 1 / ((n : ℝ) + 1) :=
-      fun n => exists_rat_btwn (lt_add_of_pos_right t (by positivity))
-    choose q hq_gt hq_lt using hq
-    refine ⟨fun n x => signVal (decide ((q n : ℝ) < x)), fun n => ⟨q n, rfl⟩, fun x => ?_⟩
-    by_cases hx : t < x
-    · obtain ⟨N, hN⟩ := exists_nat_one_div_lt (sub_pos.2 hx)
-      refine tendsto_atTop_of_eventually_const (i₀ := N) fun n hn => ?_
-      have hdiv : 1 / ((n : ℝ) + 1) ≤ 1 / ((N : ℝ) + 1) :=
-        one_div_le_one_div_of_le (by positivity) (by gcongr)
-      have hqn : (q n : ℝ) < x := (hq_lt n).trans (by linarith)
-      simp [hx, hqn]
-    · refine tendsto_atTop_of_eventually_const (i₀ := 0) fun n _ => ?_
-      have hqn : ¬ ((q n : ℝ) < x) := not_lt.2 ((not_lt.1 hx).trans (hq_gt n).le)
-      simp [hx, hqn]
-
 end Transfers
 
 /-! ### Uncountable binary classification and agnostic ERM -/
@@ -567,28 +530,23 @@ section Margin
 
 variable {α : Type*} [MeasurableSpace α]
 
-/-- **Contraction of `marginLossClass` on arbitrary probability spaces**
-[MohriRostamizadehTalwalkar2018, proof of Theorem 5.8]: for `ρ > 0` and a uniformly bounded
-pointwise separable class `H : Set (α → ℝ)`, the population Rademacher complexity of
-`marginLossClass ρ H` under `μ` is at most `(1 / ρ)` times that of `H` under `μ.map Prod.fst`. -/
+/-- **Contraction of `marginLossClass` on arbitrary finite-measure spaces**
+[MohriRostamizadehTalwalkar2018, proof of Theorem 5.8]: for a finite measure `μ`
+(`[IsFiniteMeasure μ]`), `ρ > 0`, and a uniformly bounded pointwise separable class
+`H : Set (α → ℝ)`, the population Rademacher complexity of `marginLossClass ρ H` under `μ` is at
+most `(1 / ρ)` times that of `H` under `μ.map Prod.fst`. -/
 theorem measureRademacherComplexity_marginLossClass_le (μ : Measure (α × Bool))
     [IsFiniteMeasure μ] {ρ : ℝ} (hρ : 0 < ρ) {H : Set (α → ℝ)}
     (hsep : IsPointwiseSeparable H) {B : ℝ} (hH : ∀ h ∈ H, ∀ x, |h x| ≤ B) (m : ℕ) :
     measureRademacherComplexity μ (marginLossClass ρ H) m ≤
       (1 / ρ) * measureRademacherComplexity (μ.map Prod.fst) H m := by
-  have hlip (p : α × Bool) :
-      LipschitzWith (1 / ρ).toNNReal (fun u : ℝ => marginLoss ρ (signVal p.2 * u)) := by
-    have hsign : LipschitzWith 1 (fun u : ℝ => signVal p.2 * u) :=
-      LipschitzWith.of_dist_le_mul fun u v => by
-        rw [Real.dist_eq, Real.dist_eq, ← mul_sub, abs_mul, abs_signVal, NNReal.coe_one]
-    have hcomp := (lipschitzWith_marginLoss hρ).comp hsign
-    simpa only [mul_one, Function.comp_def] using hcomp
   have heq : marginLossClass ρ H =
       (fun (h : α → ℝ) (p : α × Bool) => marginLoss ρ (signVal p.2 * h p.1)) '' H := by
     ext f
     simp only [mem_marginLossClass, mem_image]
   rw [heq]
-  have h := measureRademacherComplexity_image_comp_le_of_map μ hsep hH measurable_fst hlip m
+  have h := measureRademacherComplexity_image_comp_le_of_map μ hsep hH measurable_fst
+    (fun p : α × Bool => lipschitzWith_marginLoss_signVal_mul hρ p.2) m
   rwa [Real.coe_toNNReal _ (one_div_nonneg.2 hρ.le)] at h
 
 /-- For `ρ > 0` and measurable `h : α → ℝ`, the misclassification probability
@@ -669,84 +627,7 @@ theorem empiricalRademacherComplexity_margin_bound_measure (μ : Measure (α × 
   rw [← empiricalMarginLoss_def, sub_zero, one_mul]
   linarith
 
-/-! #### Telescoping countable union bound and stratification -/
-
-/-- Telescoping union bound on any probability space: if `ν.real (E n) ≤ δ / ((n + 1) (n + 2))`
-for all `n : ℕ`, then `ν.real (⋃ n, E n) ≤ δ`. -/
-private theorem measureReal_iUnion_le_of_telescoping {Ω : Type*} [MeasurableSpace Ω]
-    (ν : Measure Ω) [IsProbabilityMeasure ν] (E : ℕ → Set Ω) {δ : ℝ} (hδ : 0 < δ)
-    (hE : ∀ n : ℕ, ν.real (E n) ≤ δ / ((n + 1 : ℕ) * (n + 2 : ℕ))) :
-    ν.real (⋃ n, E n) ≤ δ := by
-  have hpart : ∀ N : ℕ, ∑ n ∈ range N, (1 : ℝ) / ((n + 1 : ℕ) * (n + 2 : ℕ)) =
-      1 - 1 / ((N : ℝ) + 1) := by
-    intro N
-    induction N with
-    | zero => simp
-    | succ N ih =>
-      rw [Finset.sum_range_succ, ih]
-      push_cast
-      field_simp
-      ring
-  have hsum_one : HasSum (fun n : ℕ => (1 : ℝ) / ((n + 1 : ℕ) * (n + 2 : ℕ))) 1 := by
-    rw [hasSum_iff_tendsto_nat_of_nonneg fun _ => by positivity]
-    simp_rw [hpart]
-    simpa using (tendsto_const_nhds (x := (1 : ℝ))).sub tendsto_one_div_add_atTop_nhds_zero_nat
-  have hhas : HasSum (fun n : ℕ => δ / ((n + 1 : ℕ) * (n + 2 : ℕ))) δ := by
-    simpa only [div_eq_mul_inv, one_mul, mul_one] using hsum_one.mul_left δ
-  have hle : ν (⋃ n, E n) ≤ ENNReal.ofReal δ := by
-    rw [← hhas.tsum_eq, ENNReal.ofReal_tsum_of_nonneg (fun _ => by positivity) hhas.summable]
-    exact (measure_iUnion_le E).trans (tsum_le_tsum fun n =>
-      (ENNReal.le_ofReal_iff_toReal_le (measure_ne_top ν (E n)) (by positivity)).2 (hE n))
-  exact ENNReal.toReal_le_of_le_ofReal hδ.le hle
-
-omit [MeasurableSpace α] in
-/-- Translating `2 ^ (n + 1) ≤ x` into `(n : ℝ) + 1 ≤ log₂ x`. -/
-private theorem succ_le_logb_two_of_pow_le {x : ℝ} {n : ℕ} (hpow : (2 : ℝ) ^ (n + 1) ≤ x) :
-    (n : ℝ) + 1 ≤ Real.logb 2 x := by
-  have h := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2) (by positivity) hpow
-  rwa [Real.logb_pow, Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2), mul_one,
-    Nat.cast_add, Nat.cast_one] at h
-
-omit [MeasurableSpace α] in
-/-- Splitting `√(log (c * (n + 1) * (n + 2) / δ) / (2 m))` against any real bound `L ≥ n + 1`. -/
-private theorem sqrt_log_telescoping_le {c L δ : ℝ} {m n : ℕ} (hc : 0 < c) (hm : 0 < m)
-    (hδ : 0 < δ) (hL : (n : ℝ) + 1 ≤ L) :
-    √(Real.log (c / (δ / ((n + 1 : ℕ) * (n + 2 : ℕ)))) / (2 * m)) ≤
-      √(Real.log L / m) + √(Real.log (2 * c / δ) / (2 * m)) := by
-  have hm_pos : (0 : ℝ) < m := Nat.cast_pos.2 hm
-  have hL_pos : 0 < L := lt_of_lt_of_le (by positivity) hL
-  have hprod : ((n + 1 : ℕ) * (n + 2 : ℕ) : ℝ) ≤ 2 * L ^ 2 := by
-    simp only [Nat.cast_add, Nat.cast_one, Nat.cast_ofNat]
-    nlinarith
-  have hlog : Real.log (c * ((n + 1 : ℕ) * (n + 2 : ℕ) : ℝ) / δ) ≤
-      2 * Real.log L + Real.log (2 * c / δ) := by
-    have hmul : c * ((n + 1 : ℕ) * (n + 2 : ℕ) : ℝ) / δ ≤ L ^ 2 * (2 * c / δ) := by
-      have : c * ((n + 1 : ℕ) * (n + 2 : ℕ) : ℝ) / δ ≤ c * (2 * L ^ 2) / δ := by gcongr
-      exact this.trans_eq (by ring)
-    calc Real.log (c * ((n + 1 : ℕ) * (n + 2 : ℕ) : ℝ) / δ)
-        ≤ Real.log (L ^ 2 * (2 * c / δ)) := Real.log_le_log (by positivity) hmul
-      _ = Real.log (L ^ 2) + Real.log (2 * c / δ) := Real.log_mul (by positivity) (by positivity)
-      _ = 2 * Real.log L + Real.log (2 * c / δ) := by
-          rw [Real.log_pow]
-          norm_num
-  have hsqrt_add (u v : ℝ) : √(u + v) ≤ √u + √v := by
-    rcases le_or_gt 0 u with hu | hu <;> rcases le_or_gt 0 v with hv | hv
-    · rw [Real.sqrt_le_left (by positivity)]
-      nlinarith [Real.sq_sqrt hu, Real.sq_sqrt hv, Real.sqrt_nonneg u, Real.sqrt_nonneg v]
-    · rw [Real.sqrt_eq_zero_of_nonpos hv.le, add_zero]
-      exact Real.sqrt_le_sqrt (by linarith)
-    · rw [Real.sqrt_eq_zero_of_nonpos hu.le, zero_add]
-      exact Real.sqrt_le_sqrt (by linarith)
-    · rw [Real.sqrt_eq_zero_of_nonpos (by linarith)]
-      positivity
-  rw [div_div_eq_mul_div]
-  calc √(Real.log (c * ((n + 1 : ℕ) * (n + 2 : ℕ) : ℝ) / δ) / (2 * m))
-      ≤ √((2 * Real.log L + Real.log (2 * c / δ)) / (2 * m)) :=
-        Real.sqrt_le_sqrt (div_le_div_of_nonneg_right hlog (by positivity))
-    _ = √(Real.log L / m + Real.log (2 * c / δ) / (2 * m)) := by
-        congr 1
-        field_simp
-    _ ≤ √(Real.log L / m) + √(Real.log (2 * c / δ) / (2 * m)) := hsqrt_add _ _
+/-! #### Dyadic-margin stratification -/
 
 /-- Dyadic-margin stratification wrapper on `Measure.pi`. -/
 private theorem uniform_margin_bound_of_fixed_measure (μ : Measure (α × Bool))
@@ -766,25 +647,15 @@ private theorem uniform_margin_bound_of_fixed_measure (μ : Measure (α × Bool)
   let E : ℕ → Set (Fin m → α × Bool) := fun n =>
     {S | ∃ h ∈ H, empiricalMarginLoss (ρn n) h S + 2 / ρn n * R S +
       k * √(Real.log (c / δn n) / (2 * m)) < μ.real {p | signVal p.2 * h p.1 ≤ 0}}
-  refine (measureReal_mono ?_).trans (measureReal_iUnion_le_of_telescoping _ E hδ
+  refine (measureReal_mono ?_).trans (measureReal_iUnion_le_of_telescoping _ E
     fun n => hfix (ρn n) (δn n) (by positivity) (by positivity))
   rintro S ⟨h, hh, ρ, hρ, hlt⟩
   obtain ⟨n, hρ_gt, hρ_le⟩ := exists_dyadic_bracket hρ.1 hρ.2
   refine mem_iUnion.2 ⟨n, h, hh, ?_⟩
   have hloss := empiricalMarginLoss_mono_of_pos (by positivity : 0 < ρn n) hρ_gt.le h S
-  have hrad : 2 / ρn n * R S ≤ 4 / ρ * R S := by
-    refine mul_le_mul_of_nonneg_right ?_ (hR S)
-    have h2 : ρ ≤ 2 * ρn n := hρ_le.trans_eq <| by
-      dsimp only [ρn]
-      rw [pow_succ']
-      ring
-    exact (div_le_div_iff₀ (by positivity) hρ.1).2 (by linarith)
-  have hlb : (n : ℝ) + 1 ≤ Real.logb 2 (2 * r / ρ) :=
-    succ_le_logb_two_of_pow_le (by
-      rw [le_div_iff₀ hρ.1, pow_succ']
-      linarith [(le_div_iff₀ (by positivity : (0 : ℝ) < 2 ^ n)).1 hρ_le])
-  have hsqrt := mul_le_mul_of_nonneg_left (sqrt_log_telescoping_le hc hm hδ hlb) hk
-  dsimp only [ρn, δn] at hloss hrad ⊢
+  have hrad := mul_le_mul_of_nonneg_right (two_div_dyadic_le hρ.1 hρ_le) (hR S)
+  have hsqrt := mul_le_mul_of_nonneg_left (sqrt_log_dyadic_le hc hm hρ.1 hδ hρ_le) hk
+  dsimp only [ρn, δn] at hloss ⊢
   linarith
 
 /-- **Uniform-in-margin generalization bound on arbitrary measurable domains**
@@ -965,7 +836,7 @@ theorem linearPredictors_norm_stratified_margin_bound_measure {E : Type*} [Norme
     {S | ∃ w : E, ‖w‖ ≤ Bn n ∧ empiricalMarginLoss 1 (fun z => ⟪w, φ z⟫) S +
       2 * Bn n * R / (1 * √m) + √(Real.log (1 / δn n) / (2 * m)) <
         μ.real {p | signVal p.2 * ⟪w, φ p.1⟫ ≤ 0}}
-  refine (measureReal_mono ?_).trans (measureReal_iUnion_le_of_telescoping _ E_n hδ fun n =>
+  refine (measureReal_mono ?_).trans (measureReal_iUnion_le_of_telescoping _ E_n fun n =>
     linearPredictors_margin_bound_measure μ hm hφ_meas hφ zero_lt_one (by positivity))
   rintro S ⟨w, hlt⟩
   let M := max 1 ‖w‖
@@ -983,10 +854,7 @@ theorem linearPredictors_norm_stratified_margin_bound_measure {E : Type*} [Norme
       have hk : (2 : ℝ) ^ k < M := lt_of_not_ge (Nat.find_min hex (by omega))
       rw [pow_succ']
       linarith
-  have hlb : (n : ℝ) + 1 ≤ Real.logb 2 (4 * M) :=
-    succ_le_logb_two_of_pow_le (by
-      rw [pow_succ']
-      linarith)
+  have hle : (1 : ℝ) ≤ (2 * M) / 2 ^ n := (one_le_div (by positivity)).2 hn_le
   refine mem_iUnion.2 ⟨n, w, (le_max_right 1 ‖w‖).trans hn_ge, ?_⟩
   have hterm1 : 2 * Bn n * R / (1 * √m) ≤ 4 * M * R / √m := by
     rw [one_mul]
@@ -994,8 +862,9 @@ theorem linearPredictors_norm_stratified_margin_bound_measure {E : Type*} [Norme
       dsimp only [Bn]
       nlinarith
     exact div_le_div_of_nonneg_right hnum (Real.sqrt_nonneg _)
-  have hsqrt := sqrt_log_telescoping_le zero_lt_one hm hδ hlb
-  rw [mul_one] at hsqrt
+  have hsqrt := sqrt_log_dyadic_le (c := 1) (r := 2 * M) (ρ := 1) (δ := δ)
+    zero_lt_one hm zero_lt_one hδ hle
+  rw [div_one, show 2 * (2 * M) = 4 * M by ring, mul_one] at hsqrt
   dsimp only [δn] at hsqrt ⊢
   linarith
 
@@ -1108,6 +977,40 @@ private example (d : ℕ) (B : ℝ) :
 
 -- Non-vacuity witness on uncountable `ℝ`: 1D thresholds satisfy the measurable classification
 -- generalization bound.
+private theorem isPointwiseSeparable_signClass_thresholds :
+    IsPointwiseSeparable (signClass (Set.range fun t : ℝ => fun x : ℝ => decide (t < x))) := by
+  rw [isPointwiseSeparable_iff]
+  have hmeas_thr (t : ℝ) : Measurable (fun x : ℝ => signVal (decide (t < x))) := by
+    have heq : (fun x : ℝ => signVal (decide (t < x))) =
+        fun x => if t < x then (-1 : ℝ) else 1 := by
+      funext x
+      by_cases hx : t < x <;> simp [hx]
+    rw [heq]
+    exact measurable_const.ite measurableSet_Ioi measurable_const
+  let F₀ : Set (ℝ → ℝ) := Set.range fun q : ℚ => fun x : ℝ => signVal (decide ((q : ℝ) < x))
+  refine ⟨?_, F₀, ?_, countable_range _, ?_⟩
+  · intro f hf
+    obtain ⟨_, ⟨t, rfl⟩, rfl⟩ := mem_signClass.1 hf
+    exact hmeas_thr t
+  · rintro _ ⟨q, rfl⟩
+    exact mem_signClass.2 ⟨fun x => decide ((q : ℝ) < x), ⟨(q : ℝ), rfl⟩, rfl⟩
+  · intro f hf
+    obtain ⟨_, ⟨t, rfl⟩, rfl⟩ := mem_signClass.1 hf
+    have hq : ∀ n : ℕ, ∃ q : ℚ, t < (q : ℝ) ∧ (q : ℝ) < t + 1 / ((n : ℝ) + 1) :=
+      fun n => exists_rat_btwn (lt_add_of_pos_right t (by positivity))
+    choose q hq_gt hq_lt using hq
+    refine ⟨fun n x => signVal (decide ((q n : ℝ) < x)), fun n => ⟨q n, rfl⟩, fun x => ?_⟩
+    by_cases hx : t < x
+    · obtain ⟨N, hN⟩ := exists_nat_one_div_lt (sub_pos.2 hx)
+      refine tendsto_atTop_of_eventually_const (i₀ := N) fun n hn => ?_
+      have hdiv : 1 / ((n : ℝ) + 1) ≤ 1 / ((N : ℝ) + 1) :=
+        one_div_le_one_div_of_le (by positivity) (by gcongr)
+      have hqn : (q n : ℝ) < x := (hq_lt n).trans (by linarith)
+      simp [hx, hqn]
+    · refine tendsto_atTop_of_eventually_const (i₀ := 0) fun n _ => ?_
+      have hqn : ¬ ((q n : ℝ) < x) := not_lt.2 ((not_lt.1 hx).trans (hq_gt n).le)
+      simp [hx, hqn]
+
 private example (μ : Measure (ℝ × Bool)) [IsProbabilityMeasure μ] :
     (Measure.pi fun _ : Fin 1 => μ).real
       {S | ∃ h ∈ Set.range (fun t : ℝ => fun x : ℝ => decide (t < x)),
