@@ -142,7 +142,7 @@ private def lhsSimObsStep (P : DecodablePairingGroupFamily) (tagDim : ℕ → �
       else ([], st)
   else
     (lhsSignReqDecoder.decode req.2).elim ([], st) fun basis =>
-      if isValidBasis c.gensEnc.length m basis then
+      if isValidBasis q c.gensEnc.length m basis then
         if st.seenIds.any (· == fid) then ([], { st with collided := true })
         else
           let (hEntries, sigs) := lhsSimSignEntries P c fid basis μs
@@ -274,7 +274,8 @@ private theorem lhsSimGenStep_sign_preserves_inv (P : DecodablePairingGroupFamil
   | none => exact hinv
   | some basis =>
     dsimp only [Option.elim]
-    by_cases hval : isValidBasis c.gensEnc.length (tagDim c.secParam) basis = true
+    by_cases hval :
+        isValidBasis (P.G₀.order c.desc) c.gensEnc.length (tagDim c.secParam) basis = true
     · by_cases hseen : st.seenIds.any (· == fid) = true
       · simp only [hval, ↓reduceIte, hseen]
         exact ⟨hinv.nodup, hinv.idx_lt, hinv.fid_mem⟩
@@ -413,7 +414,8 @@ private theorem lhsSimGenStep_sign_toObs (P : DecodablePairingGroupFamily) (tagD
     simp [hc]
   | some basis =>
     dsimp only [Option.elim]
-    by_cases hval : isValidBasis c.gensEnc.length (tagDim c.secParam) basis = true
+    by_cases hval :
+        isValidBasis (P.G₀.order c.desc) c.gensEnc.length (tagDim c.secParam) basis = true
     · simp only [hval, ↓reduceIte]
       by_cases hseen : st.seenIds.any (· == fid) = true
       · simp [hseen]
@@ -828,7 +830,8 @@ theorem wordLinearComb₀_row_eq {P : DecodablePairingGroupFamily} {d : ℕ} (c 
 private theorem lhsSimSignEntries_eq_real (P : DecodablePairingGroupFamily) (d m : ℕ)
     (tagDim : ℕ → ℕ) (c : LHSSimCaller P) (α β : ZMod (P.G₀.order c.desc))
     (gs : Fin d → P.G₀.Carrier c.desc) (hcSpec : LHSCallerSpec P d m tagDim c α β gs)
-    (fid : List Bool) (basis : List (List ℕ)) (hval : isValidBasis d m basis = true)
+    (fid : List Bool) (basis : List (List ℕ))
+    (hval : isValidBasis (P.G₀.order c.desc) d m basis = true)
     (yVec : Fin m → ZMod (P.G₀.order c.desc)) :
     lhsSimSignEntries P c fid basis
         (List.ofFn fun j : Fin m =>
@@ -857,7 +860,7 @@ private theorem lhsSimSignEntries_eq_real (P : DecodablePairingGroupFamily) (d m
     have hjrow : wordLinearComb₀ P c.desc basis[k] c.gensEnc =
         P.G₀.encode c.desc (rowSums j • P.G₀.generator c.desc) := by
       rw [wordLinearComb₀_row_eq c gs hcSpec.hgensLen hcSpec.hgens
-          (hrows _ (List.getElem_mem hkB)), lhsDlog_spec]
+          (hrows _ (List.getElem_mem hkB)).1, lhsDlog_spec]
       exact congrArg (P.G₀.encode c.desc) (Finset.sum_congr rfl fun i _ => by
         simp [B, toBasis, j, List.getD_eq_getElem?_getD, hkB])
     simp only [List.getElem_map, List.getElem_zipIdx, List.getElem_zip, Nat.zero_add,
@@ -1056,7 +1059,7 @@ private theorem lhsSign_relate_ok (P : DecodablePairingGroupFamily) (tagDim : �
     (st : LHSRealState P c.desc) (hinv : LHSRealInv P c.desc d m st)
     (hc : st.collided = false) (payload : List Bool) (basis : List (List ℕ))
     (hdec : lhsSignReqDecoder.decode payload = some basis)
-    (hval : isValidBasis d m basis = true) (fid : List Bool)
+    (hval : isValidBasis (P.G₀.order c.desc) d m basis = true) (fid : List Bool)
     (hseen : st.seenIds.any (· == fid) = false) :
     (((lhsRealFillTags P c.desc false fid (List.range m) st).map fun (hs, st1) =>
         (encLHSWordBasisSig ⟨fid, List.ofFn fun j : Fin m =>
@@ -1122,7 +1125,7 @@ private theorem lhsNoColl_simRev_sign (P : DecodablePairingGroupFamily) (tagDim 
       fun _ _ _ => by simp [lhsSimGenStep, lhsSimStateOfReal, hc, hdec]
   | some basis =>
     dsimp only
-    by_cases hval : isValidBasis d m basis = true
+    by_cases hval : isValidBasis (P.G₀.order c.desc) d m basis = true
     · change _ = (lhsRealRelate P c.desc d m gs α β st).bind fun simSt =>
         lhsSimRevExactOracle P tagDim idLen c (false, payload) simSt
       simp_rw [lhsSimRevExactOracle_sign]

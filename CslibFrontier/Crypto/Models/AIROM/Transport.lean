@@ -21,6 +21,7 @@ pointwise mass and empty-oracle lemmas for `BitFixingOracle.toPMF`.
 
 ## Main definitions
 
+* `Cslib.Crypto.AIROM.extendBitFixingOracle`: extend a `P`-bit-fixing oracle by fixing `J` to `z`.
 * `Cslib.Crypto.AIROM.mapBitFixingOracle`: transport a `P`-bit-fixing oracle across `e : D₁ ≃ D₂`.
 * `Cslib.Crypto.AIROM.reindexProg`: reindex external oracle queries of a `ProbOracleComp` along
   `e : D₁ ≃ D₂`.
@@ -32,6 +33,10 @@ pointwise mass and empty-oracle lemmas for `BitFixingOracle.toPMF`.
   `uniformOracle`.
 * `Cslib.Crypto.AIROM.toPMF_map_comp_equiv`: pulling back `(mapBitFixingOracle e O).toPMF` along
   `(· ∘ e)` recovers `O.toPMF`.
+* `Cslib.Crypto.AIROM.cylinderAcc_eq_scaled_bfrom`: exact identity expressing
+  `cylinderAcc O.toPMF J z prog` as `(1 / |R| ^ |J|) * Pr[evalAgainstOracle O'.toPMF prog]`.
+* `Cslib.Crypto.AIROM.bitFixingOracle_toPMF_double_resample`: two-coordinate resampling identity
+  for `BitFixingOracle.toPMF` under range equivalences.
 * `Cslib.Crypto.AIROM.isQueryBounded_reindexProg`, `Cslib.Crypto.AIROM.run_reindexProg`,
   `Cslib.Crypto.AIROM.evalAgainstOracle_reindex`: query-bound, execution, and `BF-ROM` evaluation
   transport for `reindexProg`.
@@ -129,6 +134,87 @@ public theorem toPMF_map_comp_equiv {D₁ D₂ R : Type}
     simp only [hiff, hcard]
   · intro H' hne
     exact ite_eq_right fun h => hne (pe.injective (h.symm.trans (pe.apply_symm_apply H).symm))
+
+/-- Extend a `P`-bit-fixing oracle `O` by additionally fixing the coordinates in `J` to `z`. -/
+@[expose] public def extendBitFixingOracle {D R : Type} [DecidableEq D] {P : ℕ}
+    (O : BitFixingOracle D R P) (J : Finset D) (z : D → R) :
+    BitFixingOracle D R (P + J.card) where
+  fixed := O.fixed ∪ J
+  card_le := (Finset.card_union_le O.fixed J).trans (Nat.add_le_add_right O.card_le J.card)
+  vals x := if x ∈ O.fixed then O.vals x else z x
+
+/-- On any cylinder `J` disjoint from `O.fixed`, `cylinderAcc O.toPMF J z prog` equals
+`(1 / |R| ^ |J|) * Pr[evalAgainstOracle (extendBitFixingOracle O J z).toPMF prog]`. -/
+public theorem cylinderAcc_eq_scaled_bfrom {D R : Type}
+    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] [DecidableEq R] {P : ℕ}
+    (O : BitFixingOracle D R P) {J : Finset D} (hJI : Disjoint J O.fixed) (z : D → R)
+    (prog : ProbOracleComp (fun _ : D => R) Bool) :
+    cylinderAcc O.toPMF J z prog =
+      ((1 : ℝ) / (Fintype.card R : ℝ) ^ J.card) *
+        Pr[evalAgainstOracle (extendBitFixingOracle O J z).toPMF prog] := by
+  classical
+  have hcardU : (O.fixed ∪ J).card = O.fixed.card + J.card :=
+    Finset.card_union_of_disjoint hJI.symm
+  have hleD : O.fixed.card + J.card ≤ Fintype.card D :=
+    hcardU ▸ Finset.card_le_univ (O.fixed ∪ J)
+  have hpow : ((1 : ℝ) / (Fintype.card R : ℝ) ^ J.card) *
+      ((1 : ℝ) / (Fintype.card R : ℝ) ^ (Fintype.card D - (O.fixed ∪ J).card)) =
+      (1 : ℝ) / (Fintype.card R : ℝ) ^ (Fintype.card D - O.fixed.card) := by
+    rw [hcardU, one_div_mul_one_div, ← pow_add]
+    congr 2
+    omega
+  rw [cylinderAcc, evalAgainstOracle, Probability.PMF.bind_apply_toReal, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun H _ => ?_
+  rw [toPMF_apply_eq O H, toPMF_apply_eq (extendBitFixingOracle O J z) H]
+  by_cases hJ : ∀ x ∈ J, H x = z x
+  · by_cases hF : ∀ x ∈ O.fixed, H x = O.vals x
+    · have hU : ∀ x ∈ (extendBitFixingOracle O J z).fixed,
+          H x = (extendBitFixingOracle O J z).vals x := fun x hx => by
+        rcases Finset.mem_union.mp hx with hxF | hxJ
+        · simp only [extendBitFixingOracle, hxF, ↓reduceIte, hF x hxF]
+        · have hxNotF : x ∉ O.fixed := Finset.disjoint_left.mp hJI hxJ
+          simp only [extendBitFixingOracle, hxNotF, ↓reduceIte, hJ x hxJ]
+      rw [ite_eq_left hJ, ite_eq_left hF, ite_eq_left hU]
+      dsimp only [extendBitFixingOracle]
+      rw [← mul_assoc, hpow]
+    · have hnotU : ¬ ∀ x ∈ (extendBitFixingOracle O J z).fixed,
+          H x = (extendBitFixingOracle O J z).vals x := fun h => hF fun x hx => by
+        simpa only [extendBitFixingOracle, hx, ↓reduceIte] using h x (Finset.mem_union_left J hx)
+      rw [ite_eq_left hJ, ite_eq_right hF, ite_eq_right hnotU, zero_mul, mul_zero]
+  · have hnotU : ¬ ∀ x ∈ (extendBitFixingOracle O J z).fixed,
+        H x = (extendBitFixingOracle O J z).vals x := fun h => hJ fun x hx => by
+      have hxNotF : x ∉ O.fixed := Finset.disjoint_left.mp hJI hx
+      simpa only [extendBitFixingOracle, hxNotF, ↓reduceIte] using
+        h x (Finset.mem_union_right O.fixed hx)
+    rw [ite_eq_right hJ, ite_eq_right hnotU, zero_mul, mul_zero]
+
+/-- Two-coordinate resampling identity for `BitFixingOracle.toPMF`: updating two unfixed
+coordinates `q0, q1` via independent uniform samples mapped through range equivalences `e0, e1`
+preserves `O'.toPMF`. -/
+public theorem bitFixingOracle_toPMF_double_resample {D R : Type}
+    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] {P' : ℕ}
+    (O' : BitFixingOracle D R P') {q0 q1 : D} (hq0 : q0 ∉ O'.fixed) (hq1 : q1 ∉ O'.fixed)
+    (e0 e1 : R ≃ R) :
+    O'.toPMF = PMF.bind O'.toPMF fun H =>
+      (PMF.uniformOfFintype R).bind fun y0 =>
+        (PMF.uniformOfFintype R).map fun y1 =>
+          Function.update (Function.update H q1 (e1 y1)) q0 (e0 y0) := by
+  classical
+  conv_lhs => rw [← O'.toPMF_bind_update_uniform hq0, ← O'.toPMF_bind_update_uniform hq1]
+  rw [PMF.bind_bind]
+  refine congrArg (PMF.bind O'.toPMF) (funext fun H => ?_)
+  rw [PMF.bind_map]
+  conv_lhs =>
+    arg 1
+    rw [← Probability.PMF.uniformOfFintype_map_equiv e1]
+  rw [PMF.bind_map]
+  conv_lhs =>
+    arg 2
+    ext y1
+    rw [Function.comp_apply, Function.comp_apply,
+      ← Probability.PMF.uniformOfFintype_map_equiv e0, PMF.map_comp]
+  exact PMF.bind_comm _ _ fun y1 y0 =>
+    PMF.pure (Function.update (Function.update H q1 (e1 y1)) q0 (e0 y0))
 
 /-- Reindex external oracle queries of a `ProbOracleComp` along a domain equivalence `e`. -/
 @[expose] public def reindexProg {D₁ D₂ R α : Type} (e : D₁ ≃ D₂)

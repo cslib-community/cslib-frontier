@@ -53,3 +53,10 @@ Zero-edge contraction and uniqueness remain outside these results.
 [Assignment/Valuation.lean](../../CslibFrontier/Algorithms/Lean/Assignment/Valuation.lean) combines the Hungarian certificate for §1.2 with integral transport exchange and the §4.4 characterization.
 For a complete integer matrix it evaluates maximal minors and proves the resulting costs satisfy the tropical Plücker relations.
 This is a library application of those results.
+
+### Computational follow-up
+
+[Remainder.lean](../../CslibFrontier/Algorithms/Lean/Groebner/Remainder.lean) is an original library algorithm for ordinary rational polynomials.
+It sums coefficients at equal exponents before testing divisibility.
+Given exactly the leading exponents of the nonzero divisors, `findReducible?` returns a reducible exponent or certifies `IsNormalRem` from [Buchberger.lean](../../CslibFrontier/Foundations/RingTheory/DicksonLemmaBuchbergerGroebnerAndHilbertPolynomial/Buchberger.lean).
+The check alone does not establish congruence modulo an ideal or implement valued-field division.

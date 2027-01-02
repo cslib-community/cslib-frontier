@@ -60,8 +60,7 @@ register_result "deletion-channel-all-schemata-p0-p2-p3" where
     the times, is its own dual channel, and its part on bi-infinite instances is the existing \
     ZetaChannel.deletion. Proved: δ(m, l) is stationary, accepts every input and satisfies \
     𝒫₀ for m < l (not for l ≤ m), 𝒫₂ and 𝒫₃, so it is a P-channel exactly when m < l and \
-    it satisfies 𝒫₁ (isPChannel_deletion_iff). Not covered: 𝒫₁ for δ(m, l) in this model, for \
-    any index set (the finite and right-infinite case is proved only for Channel.deletion, \
-    which is not linked to this model here), hence Theorem 4.1 itself for η ∈ {−ω, ζ}; the \
+    it satisfies 𝒫₁ (isPChannel_deletion_iff); 𝒫₁, and so Theorem 4.1 for δ(m, l) on all \
+    schemata, is entry deletion-channel-all-schemata-p-channel. Not covered: the \
     relation of the part of δ(m, l) on 𝓘(X^{≤ω}) to the existing Channel.deletion; SID \
     channels other than δ(m, l); Definitions 4.2 and 4.3 and Theorem 4.3 for ≤−ω and ≤ζ."
