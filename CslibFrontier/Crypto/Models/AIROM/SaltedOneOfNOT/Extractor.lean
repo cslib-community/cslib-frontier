@@ -40,7 +40,7 @@ the proof-built extraction experiments `saltedOneOfNOTExtractSqDHExp` /
 namespace Cslib.Crypto.AIROM.SaltedOneOfNOT
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal Probability
+open scoped Probability
 
 /-- Internal query-logging handler used by `oneOfNOTTwoStageLog`. -/
 public abbrev otTrace (Salt G : Type) (n mLen : ℕ) :=
@@ -139,11 +139,12 @@ public theorem isQueryBounded_oneOfNOTToSqDH {Salt G State Req : Type} {q n mLen
     cases r₁ with
     | inr _ => exact .pure l₁ (t + 2)
     | inl p =>
+      rcases p with ⟨req, st⟩
       exact ((IsQueryBounded.query _).bind (m := t + 1) fun _ =>
         ((isQueryBounded_oneOfNOTRandAllPads (Salt := Salt) (G := G) (mLen := mLen) n le_rfl).bind
           (m := t + 1) fun pads =>
           ((simulateState_isQueryBounded (otTrace Salt G n mLen) isQueryBounded_otTrace
-            (hB ⟨inp.salt, inp.pk, r, some (p.2, Function.update pads c (selC p.1 + _))⟩) l₁).bind
+            (hB ⟨inp.salt, inp.pk, r, some (st, Function.update pads c (selC req + _))⟩) l₁).bind
             (m := 0) fun ⟨_, l₂⟩ => .pure l₂ 0).mono (by omega)).mono
           (Nat.zero_add _).le).mono (by omega)
 

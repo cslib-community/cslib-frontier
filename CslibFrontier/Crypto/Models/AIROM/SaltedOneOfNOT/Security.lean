@@ -18,7 +18,7 @@ import Mathlib.Tactic.Positivity
 # BF-ROM Multi-Message Hiding Bounds for Salted Random-Oracle 1-out-of-n OT
 
 Averages `CoreBound.bfrom_unfixed_sel_rand_le` over `(a, x, r)` and splits on
-`∃ i != c, qPoint g a x u i ∈ O.fixed` before the left-vs-right triangle inequality so fixed
+`exists i != c, qPoint g a x u i in O.fixed` before the left-vs-right triangle inequality so fixed
 challenge coordinates are charged once in both games:
 
 * `Real` vs `Rand-except-c`: `(n - 1) * P / (|Salt| * q ^ 2) + 2 * T * Pr[extractSqDH]`
@@ -39,7 +39,7 @@ Also supplies prime-order square-root CDH corollaries via `SqDH.saltedSqDHToCDH`
 namespace Cslib.Crypto.AIROM.SaltedOneOfNOT
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal Probability
+open scoped Probability
 
 section Averaging
 
@@ -57,21 +57,21 @@ private theorem evalAgainstOracle_sample3 {P : ℕ}
       let x ← ProbOracleComp.sample ($ᵗ ZMod q)
       let r ← ProbOracleComp.sample ($ᵗ ZMod q)
       loop a x r) =
-    (PMF.uniformOfFintype (Salt × ZMod q × ZMod q)).bind fun t =>
-      evalAgainstOracle O.toPMF (loop t.1 t.2.1 t.2.2) := by
+    (PMF.uniformOfFintype (Salt × ZMod q × ZMod q)).bind fun ⟨a, x, r⟩ =>
+      evalAgainstOracle O.toPMF (loop a x r) := by
   simp only [evalAgainstOracle, run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
   have hprod (H : SaltedOneOfNOTDomain Salt G n → BitString mLen) :
       ((PMF.uniformOfFintype Salt).bind fun a => (PMF.uniformOfFintype (ZMod q)).bind fun x =>
         (PMF.uniformOfFintype (ZMod q)).bind fun r =>
           ProbComp.eval ((loop a x r).run fun d => pure (H d))) =
-      (PMF.uniformOfFintype (Salt × ZMod q × ZMod q)).bind fun t =>
-        ProbComp.eval ((loop t.1 t.2.1 t.2.2).run fun d => pure (H d)) := by
+      (PMF.uniformOfFintype (Salt × ZMod q × ZMod q)).bind fun ⟨a, x, r⟩ =>
+        ProbComp.eval ((loop a x r).run fun d => pure (H d)) := by
     refine (congrArg _ (funext fun a => Probability.PMF.uniformOfFintype_bind_bind_equiv
       (Equiv.refl (ZMod q × ZMod q))
-      fun p => ProbComp.eval ((loop a p.1 p.2).run fun d => pure (H d)))).trans ?_
+      fun ⟨x, r⟩ => ProbComp.eval ((loop a x r).run fun d => pure (H d)))).trans ?_
     exact Probability.PMF.uniformOfFintype_bind_bind_equiv
       (Equiv.refl (Salt × ZMod q × ZMod q))
-      fun t => ProbComp.eval ((loop t.1 t.2.1 t.2.2).run fun d => pure (H d))
+      fun ⟨a, x, r⟩ => ProbComp.eval ((loop a x r).run fun d => pure (H d))
   exact (congrArg (O.toPMF.bind ·) (funext hprod)).trans (PMF.bind_comm ..)
 
 omit [Nonempty Salt] [Fintype G] in
@@ -79,30 +79,33 @@ private theorem card_fixed_bad_le {P : ℕ} (g : G)
     (hg : Function.Injective fun k : ZMod q => k • g) (c : Fin n)
     (O : BitFixingOracle (SaltedOneOfNOTDomain Salt G n) (BitString mLen) P) :
     (Finset.univ.filter fun t : Salt × ZMod q × ZMod q =>
+      let (a, x, r) := t
       ∃ i : NonChoice n c,
-        qPoint g t.1 t.2.1 (oneOfNOTReceiverMsg g (t.2.1 • g) c t.2.2) i.val ∈ O.fixed).card ≤
+        qPoint g a x (oneOfNOTReceiverMsg g (x • g) c r) i.val ∈ O.fixed).card ≤
     (n - 1) * P := by
   let badI (i : NonChoice n c) : Finset (Salt × ZMod q × ZMod q) :=
-    Finset.univ.filter fun t =>
-      qPoint g t.1 t.2.1 (oneOfNOTReceiverMsg g (t.2.1 • g) c t.2.2) i.val ∈ O.fixed
+    Finset.univ.filter fun ⟨a, x, r⟩ =>
+      qPoint g a x (oneOfNOTReceiverMsg g (x • g) c r) i.val ∈ O.fixed
   have hsub : (Finset.univ.filter fun t : Salt × ZMod q × ZMod q =>
+      let (a, x, r) := t
       ∃ i : NonChoice n c,
-        qPoint g t.1 t.2.1 (oneOfNOTReceiverMsg g (t.2.1 • g) c t.2.2) i.val ∈ O.fixed) ⊆
+        qPoint g a x (oneOfNOTReceiverMsg g (x • g) c r) i.val ∈ O.fixed) ⊆
       Finset.univ.biUnion badI := by
     intro t ht
     obtain ⟨i, hi⟩ := (Finset.mem_filter.mp ht).2
     exact Finset.mem_biUnion.mpr
       ⟨i, Finset.mem_univ i, Finset.mem_filter.mpr ⟨Finset.mem_univ t, hi⟩⟩
   have hcardI (i : NonChoice n c) : (badI i).card ≤ P := by
-    let f (t : Salt × ZMod q × ZMod q) :=
-      qPoint g t.1 t.2.1 (oneOfNOTReceiverMsg g (t.2.1 • g) c t.2.2) i.val
+    let f : Salt × ZMod q × ZMod q → SaltedOneOfNOTDomain Salt G n :=
+      fun ⟨a, x, r⟩ => qPoint g a x (oneOfNOTReceiverMsg g (x • g) c r) i.val
     refine (Finset.card_le_card_of_injOn f (fun _ ht => (Finset.mem_filter.mp ht).2)
       fun ⟨a₁, x₁, r₁⟩ _ ⟨a₂, x₂, r₂⟩ _ h => ?_).trans O.card_le
     simp only [f, qPoint, Prod.mk.injEq] at h
-    have hx : x₁ = x₂ := hg h.2.1
+    rcases h with ⟨ha, hpk, hu, _, _⟩
+    have hx : x₁ = x₂ := hg hpk
     subst hx
-    have hr : r₁ = r₂ := hg (add_left_cancel (by simpa only [oneOfNOTReceiverMsg] using h.2.2.1))
-    exact Prod.ext h.1 (Prod.ext rfl hr)
+    have hr : r₁ = r₂ := hg (add_left_cancel (by simpa only [oneOfNOTReceiverMsg] using hu))
+    exact Prod.ext ha (Prod.ext rfl hr)
   have hcardNC : Fintype.card (NonChoice n c) = n - 1 := by
     rw [Fintype.card_subtype_compl, Fintype.card_fin, Fintype.card_unique]
   calc _ ≤ (Finset.univ.biUnion badI).card := Finset.card_le_card hsub
@@ -117,7 +120,8 @@ private theorem eval_extractSqDH_eq_avg {P t : ℕ}
     (Game.succProbability (evalAgainstOracle O.toPMF
       (saltedOneOfNOTExtractSqDHExp g c selC (t + 1) B)) : ℝ) =
     ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2)⁻¹ * ∑ s : Salt × ZMod q × ZMod q,
-      Pr[evalAgainstOracle O.toPMF (extractSqDHAt g c selC (t + 1) s.1 s.2.1 s.2.2 B)] := by
+      let (a, x, r) := s
+      Pr[evalAgainstOracle O.toPMF (extractSqDHAt g c selC (t + 1) a x r B)] := by
   have hcard : (Fintype.card (Salt × ZMod q × ZMod q) : ℝ) =
       (Fintype.card Salt : ℝ) * (q : ℝ) ^ 2 := by simp [Fintype.card_prod, ZMod.card, sq]
   rw [Game.coe_succProbability]
@@ -158,16 +162,17 @@ private theorem bfrom_avg_of_unfixed_le {P T : ℕ}
     (((n - 1) * P : ℕ) : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
       coeff * (T : ℝ) * (Game.succProbability
         (evalAgainstOracle O.toPMF (saltedOneOfNOTExtractSqDHExp g c selC T B)) : ℝ) := by
-  let bad (t : Salt × ZMod q × ZMod q) :=
-    ∃ i : NonChoice n c,
-      qPoint g t.1 t.2.1 (oneOfNOTReceiverMsg g (t.2.1 • g) c t.2.2) i.val ∈ O.fixed
+  let bad : Salt × ZMod q × ZMod q → Prop := fun ⟨a, x, r⟩ =>
+    ∃ i : NonChoice n c, qPoint g a x (oneOfNOTReceiverMsg g (x • g) c r) i.val ∈ O.fixed
+  let ext (t : Salt × ZMod q × ZMod q) : ℝ :=
+    let (a, x, r) := t
+    Pr[evalAgainstOracle O.toPMF (extractSqDHAt g c selC T a x r B)]
   have hcard : (Fintype.card (Salt × ZMod q × ZMod q) : ℝ) =
       (Fintype.card Salt : ℝ) * (q : ℝ) ^ 2 := by simp [Fintype.card_prod, ZMod.card, sq]
   have hrhs : coeff * (T : ℝ) * (Game.succProbability
         (evalAgainstOracle O.toPMF (saltedOneOfNOTExtractSqDHExp g c selC T B)) : ℝ) =
       coeff * (T : ℝ) * (((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2)⁻¹ *
-        ∑ t : Salt × ZMod q × ZMod q,
-          Pr[evalAgainstOracle O.toPMF (extractSqDHAt g c selC T t.1 t.2.1 t.2.2 B)]) := by
+        ∑ t : Salt × ZMod q × ZMod q, ext t) := by
     cases T with
     | zero => simp
     | succ t => rw [eval_extractSqDH_eq_avg g c selC O B]
@@ -175,15 +180,15 @@ private theorem bfrom_avg_of_unfixed_le {P T : ℕ}
   refine (NNReal.coe_le_coe.mpr (Game.advantage_bind_uniformOfFintype_le_avg _ _)).trans ?_
   rw [NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_sum, hcard]
   refine (div_le_div_of_nonneg_right (Finset.sum_le_sum (g := fun t =>
-      (if bad t then (1 : ℝ) else 0) + coeff * (T : ℝ) *
-        Pr[evalAgainstOracle O.toPMF (extractSqDHAt g c selC T t.1 t.2.1 t.2.2 B)]) fun t _ => ?_)
+      (if bad t then (1 : ℝ) else 0) + coeff * (T : ℝ) * ext t) fun t _ => ?_)
     (by positivity)).trans ?_
-  · by_cases hbad : bad t
+  · rcases t with ⟨a, x, r⟩
+    by_cases hbad : bad (a, x, r)
     · simp only [hbad, ↓reduceIte]
       exact le_add_of_le_of_nonneg (NNReal.coe_le_one.mpr (Game.advantage_le_one _ _))
         (by positivity)
     · simp only [hbad, ↓reduceIte, zero_add]
-      exact hunfixed t.1 t.2.1 t.2.2 (fun i hi => hbad ⟨i, hi⟩)
+      exact hunfixed a x r (fun i hi => hbad ⟨i, hi⟩)
   · rw [Finset.sum_add_distrib, ← Finset.mul_sum, add_div, div_eq_inv_mul ((coeff * _) * _)]
     have hsum : ∑ t : Salt × ZMod q × ZMod q, (if bad t then (1 : ℝ) else 0) ≤
         (((n - 1) * P : ℕ) : ℝ) := by

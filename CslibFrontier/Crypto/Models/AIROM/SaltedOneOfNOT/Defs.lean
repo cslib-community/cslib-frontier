@@ -31,10 +31,12 @@ transfer (OT) over an additive `ZMod q`-module `(G, g)` with receiver choice `c 
 
 Proves exact decryption correctness for every `c : Fin n`, exact information-theoretic receiver
 privacy against unbounded malicious senders (for every `pk` in the span of `g`, and hence for all
-`pk : G` whenever `k ↦ k • g` is surjective), and defines the multi-message hiding experiments
-(`IND$-CPA` except `c` and left-vs-right `IND-CPA` agreeing at `c`), the malicious-receiver
-two-index extraction experiment, the salted Square-DH and CDH target experiments, their `AI-ROM`
-games, and their query bounds.
+`pk : G` whenever `k ↦ k • g` is surjective), and defines the semi-honest-receiver multi-message
+hiding experiments (`IND$-CPA` except `c` and left-vs-right `IND-CPA` agreeing at `c`, where `c` is
+fixed, `r` is sampled uniformly, and `u = (c.val : ZMod q) • pk + r • g` is honestly generated),
+the malicious-receiver two-index extraction experiment (where the adversary chooses an arbitrary
+`u : G`), the salted Square-DH and CDH target experiments, their `AI-ROM` games, and their query
+bounds.
 
 ## Main definitions
 
@@ -72,7 +74,7 @@ games, and their query bounds.
 namespace Cslib.Crypto.AIROM.SaltedOneOfNOT
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal Probability
+open scoped Probability
 
 /-! ### Domain, Records, and Protocol Maps -/
 
@@ -80,7 +82,9 @@ open scoped NNReal Probability
 public abbrev SaltedOneOfNOTDomain (Salt G : Type) (n : ℕ) : Type :=
   Salt × G × G × Fin n × G
 
-/-- Structured view handed to a two-stage sender-security adversary. -/
+/-- Structured view handed to a two-stage semi-honest-receiver multi-message hiding adversary
+(where `u = (c.val : ZMod q) • pk + r • g` is honestly generated from the fixed choice `c` and
+uniform randomness `r`). -/
 public structure SaltedOneOfNOTView (Salt G State : Type) (q n mLen : ℕ) where
   /-- Public per-instance salt. -/
   salt : Salt
@@ -91,12 +95,14 @@ public structure SaltedOneOfNOTView (Salt G State : Type) (q n mLen : ℕ) where
   /-- Adversary state and sender ciphertext vector delivered in stage 2, if any. -/
   reply : Option (State × (Fin n → BitString mLen))
 
-/-- Two-stage online adversary callback for salted 1-out-of-`n` OT sender security. -/
+/-- Two-stage online adversary callback for salted 1-out-of-`n` OT semi-honest-receiver
+multi-message hiding (not malicious-receiver sender security). -/
 public abbrev SaltedOneOfNOTOnline (Salt G State Req : Type) (q n mLen : ℕ) : Type :=
   SaltedOneOfNOTView Salt G State q n mLen →
     ProbOracleComp (fun _ : SaltedOneOfNOTDomain Salt G n => BitString mLen) ((Req × State) ⊕ Bool)
 
-/-- `(S, T)`-`AI-ROM` adversary type for salted 1-out-of-`n` OT sender security. -/
+/-- `(S, T)`-`AI-ROM` adversary type for salted 1-out-of-`n` OT semi-honest-receiver
+multi-message hiding (not malicious-receiver sender security). -/
 public abbrev SaltedOneOfNOTAdversary (Salt G State Req : Type) (q n mLen S : ℕ) : Type :=
   AIROMAdversary (SaltedOneOfNOTDomain Salt G n) (BitString mLen) S
     (SaltedOneOfNOTView Salt G State q n mLen) ((Req × State) ⊕ Bool)
@@ -296,7 +302,8 @@ variable {Salt G State Req : Type} {q n mLen : ℕ}
         ProbOracleComp.sample ($ᵗ BitString mLen)
     pure (Function.update pads ⟨k, hk⟩ pad)
 
-/-- Real two-stage execution loop encrypting `sel req` across all `n` branches. -/
+/-- Real two-stage execution loop encrypting `sel req` across all `n` branches against a
+semi-honest receiver (fixed choice `c`, honestly generated `u = oneOfNOTReceiverMsg g pk c r`). -/
 @[expose] public def saltedOneOfNOTRealLoop (g : G) (c : Fin n)
     (sel : Req → Fin n → BitString mLen)
     (a : Salt) (x r : ZMod q) (B : SaltedOneOfNOTOnline Salt G State Req q n mLen) :
@@ -312,8 +319,9 @@ variable {Salt G State Req : Type} {q n mLen : ℕ}
     | Sum.inr b => pure b
     | Sum.inl _ => pure false
 
-/-- Ideal-except-`c` loop: encrypts `sel req c` honestly and replaces all `i != c` ciphertexts
-with independent uniform random bitstrings. -/
+/-- Ideal-except-`c` loop against a semi-honest receiver (fixed `c`, honest
+`u = oneOfNOTReceiverMsg g pk c r`): encrypts `sel req c` honestly and replaces all `i != c`
+ciphertexts with independent uniform random bitstrings. -/
 @[expose] public noncomputable def saltedOneOfNOTRandLoop (g : G) (c : Fin n)
     (sel : Req → Fin n → BitString mLen)
     (a : Salt) (x r : ZMod q) (B : SaltedOneOfNOTOnline Salt G State Req q n mLen) :
@@ -337,7 +345,8 @@ with independent uniform random bitstrings. -/
 
 variable [Fintype Salt] [Nonempty Salt]
 
-/-- Real multi-message hiding experiment (`IND$-CPA` except `c`). -/
+/-- Real semi-honest-receiver multi-message hiding experiment (`IND$-CPA` except `c`; fixes `c`,
+samples uniform `r`, and computes `u = oneOfNOTReceiverMsg g (x • g) c r` honestly). -/
 @[expose] public noncomputable def saltedOneOfNOTRealExp (q : ℕ) [NeZero q] [Module (ZMod q) G]
     (g : G) (c : Fin n) (sel : Req → Fin n → BitString mLen)
     (B : SaltedOneOfNOTOnline Salt G State Req q n mLen) :
@@ -347,7 +356,8 @@ variable [Fintype Salt] [Nonempty Salt]
   let r ← ProbOracleComp.sample ($ᵗ ZMod q)
   saltedOneOfNOTRealLoop g c sel a x r B
 
-/-- Ideal multi-message hiding experiment (`IND$-CPA` except `c`). -/
+/-- Ideal semi-honest-receiver multi-message hiding experiment (`IND$-CPA` except `c`; fixes `c`,
+samples uniform `r`, and computes `u = oneOfNOTReceiverMsg g (x • g) c r` honestly). -/
 @[expose] public noncomputable def saltedOneOfNOTRandExp (q : ℕ) [NeZero q] [Module (ZMod q) G]
     (g : G) (c : Fin n) (sel : Req → Fin n → BitString mLen)
     (B : SaltedOneOfNOTOnline Salt G State Req q n mLen) :
@@ -357,7 +367,9 @@ variable [Fintype Salt] [Nonempty Salt]
   let r ← ProbOracleComp.sample ($ᵗ ZMod q)
   saltedOneOfNOTRandLoop g c sel a x r B
 
-/-- Left-vs-right multi-message hiding experiment forcing agreement at choice `c`. -/
+/-- Left-vs-right semi-honest-receiver multi-message hiding experiment forcing agreement at choice
+`c` (honestly generated `u = oneOfNOTReceiverMsg g (x • g) c r` from fixed `c` and uniform `r`).
+-/
 @[expose] public noncomputable def saltedOneOfNOTLRExp (q : ℕ) [NeZero q] [Module (ZMod q) G]
     (g : G) (c : Fin n) (side : Bool)
     (B : SaltedOneOfNOTOnline Salt G State
@@ -404,19 +416,19 @@ section Games
 
 variable [DecidableEq Salt] [Fintype G] [DecidableEq G]
 
-/-- The `AI-ROM` real multi-message hiding game (`IND$-CPA` except `c`). -/
+/-- The `AI-ROM` real semi-honest-receiver multi-message hiding game (`IND$-CPA` except `c`). -/
 @[expose] public noncomputable def saltedOneOfNOTRealGame {S : ℕ} (q : ℕ) [NeZero q]
     [Module (ZMod q) G] (g : G) (c : Fin n)
     (A : SaltedOneOfNOTAdversary Salt G State (Fin n → BitString mLen) q n mLen S) : Game :=
   airomGame (saltedOneOfNOTRealExp q g c id) A
 
-/-- The `AI-ROM` ideal multi-message hiding game (`IND$-CPA` except `c`). -/
+/-- The `AI-ROM` ideal semi-honest-receiver multi-message hiding game (`IND$-CPA` except `c`). -/
 @[expose] public noncomputable def saltedOneOfNOTRandGame {S : ℕ} (q : ℕ) [NeZero q]
     [Module (ZMod q) G] (g : G) (c : Fin n)
     (A : SaltedOneOfNOTAdversary Salt G State (Fin n → BitString mLen) q n mLen S) : Game :=
   airomGame (saltedOneOfNOTRandExp q g c id) A
 
-/-- The `AI-ROM` left-vs-right multi-message hiding game agreeing at `c`. -/
+/-- The `AI-ROM` left-vs-right semi-honest-receiver multi-message hiding game agreeing at `c`. -/
 @[expose] public noncomputable def saltedOneOfNOTLRGame {S : ℕ} (q : ℕ) [NeZero q]
     [Module (ZMod q) G] (g : G) (c : Fin n) (side : Bool)
     (A : SaltedOneOfNOTAdversary Salt G State

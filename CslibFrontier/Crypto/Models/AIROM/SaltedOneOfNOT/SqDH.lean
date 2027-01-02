@@ -13,7 +13,7 @@ import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.LinearCombination
-import Mathlib.Tactic.NormNum.Prime
+import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -54,12 +54,12 @@ Proves:
 namespace Cslib.Crypto.AIROM.SaltedOneOfNOT
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped ENNReal Probability
 
 /-! ### Exact Zero-Loss Two-Index Extraction to Square-DH -/
 
 /-- Exact query-preserving reduction from malicious-receiver two-index extraction to salted
-Square-DH: given `(i, j, k_i, k_j)`, output `((j - i)⁻¹) • (k_i - k_j)`. -/
+Square-DH: given `(i, j, k_i, k_j)`, output `((j - i) inv) smul (k_i - k_j)`. -/
 @[expose] public noncomputable def twoIndexToSqDH {Salt G : Type} {q n mLen : ℕ}
     [AddCommGroup G] [Module (ZMod q) G]
     (B : SaltedOneOfNOTTwoIndexOnline Salt G n mLen) :
@@ -205,8 +205,8 @@ public theorem airom_saltedOneOfNOTTwoIndex_le_sqdh {Salt G : Type} {q n mLen S 
 /-! ### Polarization Square-DH to CDH Reduction -/
 
 /-- Polarization Square-DH to CDH reduction over `(G, g)`: solves `q = 2` directly and for odd
-prime `q` queries `sqAdv` on `pk₀ + pk₁` and `pk₀ - pk₁`, returning `((q + 1) / 2)^2 • (z₁ - z₂)`.
--/
+prime `q` queries `sqAdv` on `pk_0 + pk_1` and `pk_0 - pk_1`, returning
+`((q + 1) / 2)^2 smul (z_1 - z_2)`. -/
 @[expose] public noncomputable def saltedSqDHToCDH {Salt G : Type} {q n mLen : ℕ}
     [AddCommGroup G] [DecidableEq G] [Module (ZMod q) G] (g : G)
     (sqAdv : SaltedPKInput Salt G →
@@ -242,11 +242,12 @@ public theorem isQueryBounded_saltedSqDHToCDH {Salt G : Type} {q n mLen Q : ℕ}
 private theorem zmod_two_mul_half_add_one (q : ℕ) (hq : q.Prime) (h2 : q ≠ 2) :
     (2 : ZMod q) * (((q + 1) / 2 : ℕ) : ZMod q) = 1 := by
   rcases hq.odd_of_ne_two h2 with ⟨k, hk⟩
-  have hdiv : 2 * ((q + 1) / 2) = q + 1 := by omega
-  rw [← Nat.cast_two, ← Nat.cast_mul, hdiv, Nat.cast_add, ZMod.natCast_self, zero_add,
-    Nat.cast_one]
+  rw [← Nat.cast_two, ← Nat.cast_mul, show 2 * ((q + 1) / 2) = q + 1 by omega,
+    Nat.cast_add, ZMod.natCast_self, zero_add, Nat.cast_one]
 
-private def zmodPolarEquiv (q : ℕ) (hq : q.Prime) (h2 : q ≠ 2) :
+/-- Linear polarization equivalence `(x, y) |-> (x + y, x - y)` on `ZMod q x ZMod q` for odd
+prime `q`. -/
+public def zmodPolarEquiv (q : ℕ) (hq : q.Prime) (h2 : q ≠ 2) :
     ZMod q × ZMod q ≃ ZMod q × ZMod q where
   toFun p := (p.1 + p.2, p.1 - p.2)
   invFun p :=
@@ -254,14 +255,10 @@ private def zmodPolarEquiv (q : ℕ) (hq : q.Prime) (h2 : q ≠ 2) :
     (inv2 * (p.1 + p.2), inv2 * (p.1 - p.2))
   left_inv p := by
     have h2m := zmod_two_mul_half_add_one q hq h2
-    ext <;> dsimp
-    · linear_combination p.1 * h2m
-    · linear_combination p.2 * h2m
+    ext <;> dsimp <;> first | linear_combination p.1 * h2m | linear_combination p.2 * h2m
   right_inv p := by
     have h2m := zmod_two_mul_half_add_one q hq h2
-    ext <;> dsimp
-    · linear_combination p.1 * h2m
-    · linear_combination p.2 * h2m
+    ext <;> dsimp <;> first | linear_combination p.1 * h2m | linear_combination p.2 * h2m
 
 private theorem sqDHToCDH_orderTwo_fixed {Salt G : Type} {q n mLen : ℕ}
     [AddCommGroup G] [DecidableEq G] [Module (ZMod q) G] [Fact q.Prime]
@@ -275,28 +272,16 @@ private theorem sqDHToCDH_orderTwo_fixed {Salt G : Type} {q n mLen : ℕ}
           let w ← saltedSqDHToCDH (q := q) g sqAdv ⟨a, x • g, y • g⟩
           pure (@decide (w = (x * y) • g) (Classical.propDecidable _))).run
           fun d => pure (H d))) true = 1 := by
-  have hlt : q < 3 := by omega
-  have hz2 (z : ZMod q) : z = 0 ∨ z = 1 := by
-    have hv : z.val < 2 := h2 ▸ z.val_lt
-    rcases (by omega : z.val = 0 ∨ z.val = 1) with h | h
-    · exact Or.inl (by rw [← ZMod.natCast_zmod_val z, h, Nat.cast_zero])
-    · exact Or.inr (by rw [← ZMod.natCast_zmod_val z, h, Nat.cast_one])
-  have hpt (x y : ZMod q) :
-      ((if x • g = g ∧ y • g = g then g else (0 : G)) = (x * y) • g) := by
-    have h0g : (0 : G) ≠ g := fun h => by
-      have h01 : (0 : ZMod q) = 1 := hg (by simpa using h)
-      have hval : (0 : ℕ) = (1 : ZMod q).val := by
-        simpa [ZMod.val_zero] using congrArg ZMod.val h01
-      subst h2
-      exact absurd hval (by decide)
-    rcases hz2 x with rfl | rfl <;> rcases hz2 y with rfl | rfl <;> simp [h0g]
-  simp only [saltedSqDHToCDH, ite_eq_left hlt, run_pure, pure_bind, ProbComp.eval_pure]
-  have heq (x y : ZMod q) :
-      @decide ((if x • g = g ∧ y • g = g then g else 0) = (x * y) • g)
-        (Classical.propDecidable _) = true := by
-    simp only [decide_eq_true_iff]
-    exact hpt x y
-  simp_rw [heq, PMF.bind_const, PMF.pure_apply_self]
+  subst h2
+  have h0g : (0 : G) ≠ g := fun h =>
+    absurd (congrArg ZMod.val (hg (show (0 : ZMod 2) • g = (1 : ZMod 2) • g by simpa using h)))
+      (by decide)
+  have h2case : ∀ z : ZMod 2, z = 0 ∨ z = 1 := by decide
+  have hpt (x y : ZMod 2) :
+      (if x • g = g ∧ y • g = g then g else (0 : G)) = (x * y) • g := by
+    rcases h2case x with rfl | rfl <;> rcases h2case y with rfl | rfl <;> simp [h0g]
+  simp only [saltedSqDHToCDH, show (2 : ℕ) < 3 by decide, ↓reduceIte, run_pure, pure_bind,
+    ProbComp.eval_pure, hpt, decide_true, PMF.bind_const, PMF.pure_apply_self]
 
 private theorem sqDHToCDH_odd_pt {Salt G : Type} {q n mLen : ℕ}
     [AddCommGroup G] [DecidableEq G] [Module (ZMod q) G] [Fact q.Prime]
@@ -313,35 +298,21 @@ private theorem sqDHToCDH_odd_pt {Salt G : Type} {q n mLen : ℕ}
       pure (@decide (w = (x * y) • g) (Classical.propDecidable _))).run
         fun d => pure (H d)) true := by
   have h2le := (Fact.out : q.Prime).two_le
-  have hnlt : ¬ q < 3 := by omega
   have h2m := zmod_two_mul_half_add_one q Fact.out h2
-  have hex : ((((q + 1) / 2 : ℕ) : ZMod q) * (((q + 1) / 2 : ℕ) : ZMod q)) •
-      ((((x + y) * (x + y)) • g) - (((x - y) * (x - y)) • g)) = (x * y) • g := by
-    rw [← sub_smul, ← mul_smul]
-    refine congrArg (· • g) ?_
-    linear_combination (2 * (((q + 1) / 2 : ℕ) : ZMod q) + 1) * (x * y) * h2m
-  let p₁ := ProbComp.eval ((sqAdv ⟨a, (x + y) • g⟩).run fun d => pure (H d))
-  let p₂ := ProbComp.eval ((sqAdv ⟨a, (x - y) • g⟩).run fun d => pure (H d))
   let inv2 : ZMod q := (((q + 1) / 2 : ℕ) : ZMod q)
-  simp only [saltedSqDHToCDH, ite_eq_right hnlt, run_bind, run_pure, ProbComp.eval_bind,
-    ProbComp.eval_pure, ← add_smul, ← sub_smul, PMF.bind_bind, PMF.pure_bind, PMF.bind_apply]
-  have hterm : p₁ (((x + y) * (x + y)) • g) * p₂ (((x - y) * (x - y)) • g) ≤
-      p₁ (((x + y) * (x + y)) • g) * ∑' z₂, p₂ z₂ *
-        PMF.pure (@decide ((inv2 * inv2) • ((((x + y) * (x + y)) • g) - z₂) = (x * y) • g)
-          (Classical.propDecidable _)) true := by
-    refine mul_le_mul_right ((le_tsum (f := fun z₂ => p₂ z₂ *
-      PMF.pure (@decide ((inv2 * inv2) • ((((x + y) * (x + y)) • g) - z₂) = (x * y) • g)
-        (Classical.propDecidable _)) true)
-      (((x - y) * (x - y)) • g)).trans' ?_) _
-    have hdec : @decide ((inv2 * inv2) • ((((x + y) * (x + y)) • g) - (((x - y) * (x - y)) • g)) =
-        (x * y) • g) (Classical.propDecidable _) = true := by
-      simp only [decide_eq_true_eq]
-      exact hex
-    simp [hdec]
-  exact hterm.trans (le_tsum (f := fun z₁ => p₁ z₁ * ∑' z₂, p₂ z₂ *
-    PMF.pure (@decide ((inv2 * inv2) • (z₁ - z₂) = (x * y) • g)
-      (Classical.propDecidable _)) true)
-    (((x + y) * (x + y)) • g))
+  let hit (z₁ z₂ : G) : ℝ≥0∞ :=
+    PMF.pure (@decide ((inv2 * inv2) • (z₁ - z₂) = (x * y) • g) (Classical.propDecidable _)) true
+  have hex : (inv2 * inv2) • ((((x + y) * (x + y)) • g) - (((x - y) * (x - y)) • g)) =
+      (x * y) • g := by
+    rw [← sub_smul, ← mul_smul]
+    exact congrArg (· • g) (by linear_combination (2 * inv2 + 1) * (x * y) * h2m)
+  simp only [saltedSqDHToCDH, show ¬ q < 3 by omega, ↓reduceIte, run_bind, run_pure,
+    ProbComp.eval_bind, ProbComp.eval_pure, ← add_smul, ← sub_smul, PMF.bind_bind, PMF.pure_bind,
+    PMF.bind_apply]
+  refine (mul_le_mul_right ((le_tsum (f := fun z₂ => _ * hit _ z₂)
+    (((x - y) * (x - y)) • g)).trans' ?_) _).trans
+    (le_tsum (f := fun z₁ => _ * ∑' z₂, _ * hit z₁ z₂) (((x + y) * (x + y)) • g))
+  simp only [hit, hex, decide_true, PMF.pure_apply_self, mul_one, le_rfl]
 
 private theorem sqDHToCDH_odd_fixed {Salt G : Type} {q n mLen : ℕ}
     [AddCommGroup G] [DecidableEq G] [Module (ZMod q) G] [Fact q.Prime]
@@ -362,28 +333,20 @@ private theorem sqDHToCDH_odd_fixed {Salt G : Type} {q n mLen : ℕ}
           fun d => pure (H d))) true := by
   let pSucc (s : ZMod q) : ℝ≥0∞ :=
     ProbComp.eval ((sqAdv ⟨a, s • g⟩).run fun d => pure (H d)) ((s * s) • g)
-  have hG : ((PMF.uniformOfFintype (ZMod q)).bind fun s =>
-      ProbComp.eval ((do
-        let w ← sqAdv ⟨a, s • g⟩
-        pure (@decide (w = (s * s) • g) (Classical.propDecidable _))).run
-        fun d => pure (H d))) true = ∑ s : ZMod q, (q : ℝ≥0∞)⁻¹ * pSucc s := by
-    simp only [PMF.bind_apply, PMF.uniformOfFintype_apply, ZMod.card, tsum_fintype,
-      run_bind, run_pure, ProbComp.eval_bind, ProbComp.eval_pure]
-    refine Finset.sum_congr rfl fun s _ => congrArg _ ?_
-    simp [pSucc, PMF.pure_apply]
-  have hsq : (∑ s : ZMod q, (q : ℝ≥0∞)⁻¹ * pSucc s) ^ 2 =
-      ∑ p : ZMod q × ZMod q, (q : ℝ≥0∞)⁻¹ * ((q : ℝ≥0∞)⁻¹ * (pSucc p.1 * pSucc p.2)) := by
-    rw [sq, Finset.sum_mul_sum, Fintype.sum_prod_type]
-    exact Finset.sum_congr rfl fun s₁ _ => Finset.sum_congr rfl fun s₂ _ => by ring
-  rw [hG, hsq, ← (zmodPolarEquiv q Fact.out h2).sum_comp, Fintype.sum_prod_type, PMF.bind_apply]
+  rw [PMF.bind_apply, tsum_fintype,
+    show _ = ∑ s : ZMod q, (q : ℝ≥0∞)⁻¹ * pSucc s from
+      Finset.sum_congr rfl fun s _ => by simp [pSucc, PMF.uniformOfFintype_apply, ZMod.card],
+    sq, Finset.sum_mul_sum, ← Fintype.sum_prod_type',
+    show (∑ p : ZMod q × ZMod q, (q : ℝ≥0∞)⁻¹ * pSucc p.1 * ((q : ℝ≥0∞)⁻¹ * pSucc p.2)) =
+      ∑ p : ZMod q × ZMod q, (q : ℝ≥0∞)⁻¹ * ((q : ℝ≥0∞)⁻¹ * (pSucc p.1 * pSucc p.2)) from
+        Finset.sum_congr rfl fun _ _ => by ring,
+    ← (zmodPolarEquiv q Fact.out h2).sum_comp, Fintype.sum_prod_type, PMF.bind_apply]
   simp only [PMF.uniformOfFintype_apply, ZMod.card, tsum_fintype]
-  refine Finset.sum_le_sum fun x _ => ?_
-  rw [← Finset.mul_sum]
-  refine mul_le_mul_right ?_ _
-  rw [PMF.bind_apply]
-  simp only [PMF.uniformOfFintype_apply, ZMod.card, tsum_fintype]
-  exact Finset.sum_le_sum fun y _ =>
-    mul_le_mul_right (sqDHToCDH_odd_pt h2 g H a sqAdv x y) _
+  exact Finset.sum_le_sum fun x _ => by
+    rw [← Finset.mul_sum, PMF.bind_apply]
+    simp only [PMF.uniformOfFintype_apply, ZMod.card, tsum_fintype]
+    exact mul_le_mul_right (Finset.sum_le_sum fun y _ =>
+      mul_le_mul_right (sqDHToCDH_odd_pt h2 g H a sqAdv x y) _) _
 
 /-- **Quantitative Square-DH to CDH reduction in `BF-ROM`:** for every prime `q` and every
 bit-fixing oracle `O`, squaring the Square-DH success probability is at most the CDH success
