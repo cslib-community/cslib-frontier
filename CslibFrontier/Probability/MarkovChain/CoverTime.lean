@@ -11,7 +11,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.EffectiveResis
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.MarkovChain.RandomWalk
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
-import CslibFrontier.Probability.MarkovChain.RandomWalkCommuteTime
+import CslibFrontier.Probability.MarkovChain.WeightedCommuteTime
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
@@ -315,9 +315,14 @@ time is twice the number of edges times the effective resistance. -/
 theorem commuteTime_randomWalk_eq_mul_effectiveResistance (hG : G.Connected) (u v : V) :
     commuteTime (randomWalk G) u v =
       2 * #G.edgeFinset * ENNReal.ofReal (effectiveResistance hG u v) := by
-  have h := hittingTime_add_hittingTime_randomWalk_eq_weightedEffectiveResistance hG u v
+  have htotal : (∑ x, ∑ y, G.adjMatrix ℝ x y) = 2 * (#G.edgeFinset : ℝ) := by
+    simp only [adjMatrix_apply, ← G.degree_eq_sum_if_adj (R := ℝ)]
+    exact_mod_cast G.sum_degrees_eq_twice_card_edges
+  have h := hittingTime_add_hittingTime_ofSymmetricWeights G.isSymm_adjMatrix
+    adjMatrix_nonneg (adjMatrix_pos_reachable hG) u v
   dsimp only at h
-  rw [← effectiveResistance_eq_weightedEffectiveResistance hG u v] at h
+  rw [ofSymmetricWeights_adjMatrix_eq_randomWalk, htotal,
+    ← effectiveResistance_eq_weightedEffectiveResistance hG u v] at h
   simpa only [commuteTime, ENNReal.ofReal_mul (by positivity : 0 ≤ 2 * (#G.edgeFinset : ℝ)),
     ENNReal.ofReal_mul (by norm_num : 0 ≤ (2 : ℝ)), ENNReal.ofReal_ofNat, ENNReal.ofReal_natCast]
     using h

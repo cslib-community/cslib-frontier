@@ -48,12 +48,14 @@ namespace Cslib.ForMathlib.SimpleGraph
 variable {V : Type*} [Fintype V] [DecidableEq V] {G : SimpleGraph V} [DecidableRel G.Adj]
 
 omit [Fintype V] [DecidableEq V] in
-private theorem adjMatrix_nonneg (x y : V) : 0 ≤ G.adjMatrix ℝ x y := by
+/-- The real adjacency matrix of a simple graph has nonnegative entries. -/
+theorem adjMatrix_nonneg (x y : V) : 0 ≤ G.adjMatrix ℝ x y := by
   rw [_root_.SimpleGraph.adjMatrix_apply]
   exact ite_nonneg zero_le_one le_rfl
 
 omit [Fintype V] [DecidableEq V] in
-private theorem adjMatrix_pos_reachable (hG : G.Connected) (x y : V) :
+/-- In a connected simple graph, positive entries of the adjacency matrix connect every pair. -/
+theorem adjMatrix_pos_reachable (hG : G.Connected) (x y : V) :
     Relation.ReflTransGen (fun s t ↦ 0 < G.adjMatrix ℝ s t) x y :=
   Relation.ReflTransGen.mono (fun s t hst ↦ by simp [hst]) x y
     ((_root_.SimpleGraph.reachable_iff_reflTransGen x y).mp (hG x y))

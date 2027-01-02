@@ -113,13 +113,11 @@ theorem randomWalk_apply_of_degree_eq_zero [DecidableEq V] {x : V} (hx : G.degre
 /-- Normalizing the rows of the adjacency matrix gives the simple random walk, with the same
 stay-put convention at isolated vertices. -/
 theorem ofSymmetricWeights_adjMatrix_eq_randomWalk [DecidableEq V] (G : SimpleGraph V)
-    [DecidableRel G.Adj] :
+    [DecidableRel G.Adj] {h_nonneg : ∀ x y, 0 ≤ G.adjMatrix ℝ x y} :
     ofSymmetricWeights (G.adjMatrix ℝ) (fun x ↦ ∑ y, G.adjMatrix ℝ x y)
-      (fun x y ↦ by rw [adjMatrix_apply]; exact ite_nonneg zero_le_one le_rfl)
-      (fun _ ↦ le_rfl) = randomWalk G := by
+      h_nonneg (fun _ ↦ le_rfl) = randomWalk G := by
   have hrow (x : V) : (∑ y, G.adjMatrix ℝ x y) = G.degree x := by
-    simpa only [Matrix.mulVec, dotProduct, Function.const_apply, mul_one] using
-      (G.adjMatrix_mulVec_const_apply (α := ℝ) (a := 1) (v := x))
+    simpa only [adjMatrix_apply] using (G.degree_eq_sum_if_adj (R := ℝ) x).symm
   refine MarkovChain.ext fun x ↦ PMF.ext fun y ↦ ?_
   rcases (G.degree x).eq_zero_or_pos with hx | hx
   · have hw : (∑ y, G.adjMatrix ℝ x y) = 0 := by simp only [hrow x, hx, Nat.cast_zero]
