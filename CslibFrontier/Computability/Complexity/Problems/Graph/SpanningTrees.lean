@@ -13,7 +13,6 @@ public import Mathlib.Combinatorics.SimpleGraph.Acyclic
 import CslibFrontier.Computability.Complexity.Problems.Graph.ReducedLaplacian
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MatrixTree
-import Mathlib.Combinatorics.SimpleGraph.LapMatrix
 
 /-!
 # Counting spanning trees in polynomial time
