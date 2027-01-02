@@ -49,7 +49,7 @@ variable {F G : Type} {ell S : ℕ}
 
 /-- Zero-RO-query preprocessing adversary against unsalted (`Salt = Unit`) selective IPFE:
 compresses the coordinate-`0` mask table `((mpk, c0) -> H ((), (mpk, c0), 0))` into `S` advice
-bits, commits `(0, e_0)`, requests the challenge ciphertext, recovers `r` and `s_0` by inverting
+bits, commits `(0, e_0)`, requests the challenge ciphertext, recovers `r` by inverting
 `_ * g`, strips the mask from `c1 0`, and outputs `true` iff the recovered message coordinate is
 `1`. -/
 @[expose] public noncomputable def unsaltedIPFEAttackAdversary
@@ -231,13 +231,15 @@ private theorem latch_query_step {α : Type} (H : SaltedIPFEDomain Unit (ZMod 2)
 
 private theorem preHitAllZMod2_run_eq_one
     (H : SaltedIPFEDomain Unit (ZMod 2) 1 → ZMod 2) (a : Unit)
-    (s : Fin 1 → ZMod 2) (r : ZMod 2) :
+    (s : Fin 1 → ZMod 2) (r : ZMod 2)
+    (pred : SaltedIPFEDomain Unit (ZMod 2) 1 → ZMod 2 → Bool)
+    (hpred : ∀ qmpk qc0,
+      pred ((), (qmpk, qc0), 0) (H ((), (qmpk, qc0), 0)) =
+        decide (qmpk = saltedIPFEMpkGen (1 : ZMod 2) s ∧ qc0 = r • (1 : ZMod 2))) :
     Pr[((ProbOracleComp.simulateState
       (OracleComp.latchHandler
         (ProbOracleComp.query (spec := fun _ : SaltedIPFEDomain Unit (ZMod 2) 1 => ZMod 2))
-        (fun d _ => match d with
-          | (qa, (qmpk, qc0), _) =>
-            decide (qa = a ∧ qmpk = saltedIPFEMpkGen (1 : ZMod 2) s ∧ qc0 = r • (1 : ZMod 2))))
+        pred)
       (saltedIPFEPreCore a (saltedIPFEMpkGen (1 : ZMod 2) s) (saltedIPFEKeyGen s) 0
         preHitAllZMod2Online)).run false >>= fun res => pure res.2).run fun x => pure (H x)] =
       1 := by
@@ -262,7 +264,7 @@ private theorem preHitAllZMod2_run_eq_one
   simp only [simulateState_bind, simulateState_query, simulateState_pure, StateT.run_bind,
     StateT.run_pure, bind_assoc, pure_bind]
   change (ProbComp.eval _ true).toReal = 1
-  simp_rw [latch_query_step]
+  simp_rw [latch_query_step, hpred]
   simp only [run_pure, ProbComp.eval_pure, PMF.pure_apply]
   rcases hm with hm | hm <;> rcases hr with hr | hr <;> simp [hm, hr]
 
@@ -283,32 +285,24 @@ private example :
       Game.succProbability (bfromGame O (saltedIPFEPreHitExp (1 : ZMod 2) 0)
         preHitAllZMod2Online) = 1 := by
     rw [← NNReal.coe_inj, Game.coe_succProbability]
-    simp only [bfromGame, evalAgainstOracle, saltedIPFEPreHitExp, run_bind, run_sample,
-      Probability.PMF.bind_apply_toReal, ProbComp.probability_bind, ProbComp.eval_uniform]
-    have hpt (H : SaltedIPFEDomain Unit (ZMod 2) 1 → ZMod 2) (a : Unit)
-        (s : Fin 1 → ZMod 2) (r : ZMod 2) :
-        Pr[ProbOracleComp.run ((ProbOracleComp.simulateState
-          (OracleComp.latchHandler
-            (ProbOracleComp.query (spec := fun _ : SaltedIPFEDomain Unit (ZMod 2) 1 => ZMod 2))
-            (fun d _ => decide (True ∧ d.2.1.1 = saltedIPFEMpkGen (1 : ZMod 2) s ∧
-              d.2.1.2 = r • (1 : ZMod 2))))
-          (saltedIPFEPreCore a (saltedIPFEMpkGen (1 : ZMod 2) s) (saltedIPFEKeyGen s) 0
-            preHitAllZMod2Online)).run false >>= fun res => pure res.2)
-          fun x => pure (H x)] = 1 := by
-      have hpred_eq : (fun (d : SaltedIPFEDomain Unit (ZMod 2) 1) (_ : ZMod 2) =>
-          decide (True ∧ d.2.1.1 = saltedIPFEMpkGen (1 : ZMod 2) s ∧ d.2.1.2 = r • (1 : ZMod 2))) =
-          fun d _ => match d with
-            | (qa, (qmpk, qc0), _) =>
-              decide (qa = a ∧ qmpk = saltedIPFEMpkGen (1 : ZMod 2) s ∧
-                qc0 = r • (1 : ZMod 2)) := by
-        cases a
-        funext ⟨qa, ⟨qmpk, qc0⟩, _⟩ _
-        cases qa
-        simp
-      rw [hpred_eq]
-      exact preHitAllZMod2_run_eq_one H a s r
-    simp only [← ProbComp.probability_bind, ← run_bind, hpt, Probability.PMF.sum_toReal_mul_const,
-      NNReal.coe_one]
+    unfold bfromGame evalAgainstOracle saltedIPFEPreHitExp
+    simp_rw [run_bind, run_sample, Probability.PMF.bind_apply_toReal, ProbComp.probability_bind,
+      ProbComp.eval_uniform]
+    simp only [← ProbComp.probability_bind, ← run_bind]
+    calc _ = ∑ H, (O.toPMF H).toReal *
+          ∑ a : Unit, ((PMF.uniformOfFintype Unit) a).toReal *
+            ∑ s : Fin 1 → ZMod 2, ((PMF.uniformOfFintype (Fin 1 → ZMod 2)) s).toReal *
+              ∑ r : ZMod 2, ((PMF.uniformOfFintype (ZMod 2)) r).toReal * 1 := by
+          refine Finset.sum_congr rfl fun H _ =>
+            congrArg ((O.toPMF H).toReal * ·) ?_
+          refine Finset.sum_congr rfl fun a _ =>
+            congrArg (((PMF.uniformOfFintype Unit) a).toReal * ·) ?_
+          refine Finset.sum_congr rfl fun s _ =>
+            congrArg (((PMF.uniformOfFintype (Fin 1 → ZMod 2)) s).toReal * ·) ?_
+          refine Finset.sum_congr rfl fun r _ =>
+            congrArg (((PMF.uniformOfFintype (ZMod 2)) r).toReal * ·) ?_
+          exact preHitAllZMod2_run_eq_one H a s r _ (fun _ _ => by simp)
+      _ = 1 := by simp [Probability.PMF.sum_toReal]
   refine ⟨?_, hbfrom⟩
   rw [saltedIPFEPreHitGame,
     airomGame_zero_advice_eq_bfromGame (P := 0) _ _ (fun _ => 0) Fin.elim0]

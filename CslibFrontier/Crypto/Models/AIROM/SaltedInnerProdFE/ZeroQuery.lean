@@ -202,10 +202,12 @@ omit [DecidableEq F] [Fintype G] [Nonempty Salt] in
 private theorem card_bad_param_le {P : ℕ} {g : G} (hg : g ≠ 0)
     (O : BitFixingOracle (SaltedIPFEDomain Salt G ell) G P) :
     (Finset.univ.filter fun p : Salt × (Fin ell → F) × F =>
-      (p.1, (saltedIPFEMpkGen g p.2.1, p.2.2 • g)) ∈ badMaskTriples O).card ≤ P := by
+      match p with
+      | (a, s, r) => (a, (saltedIPFEMpkGen g s, r • g)) ∈ badMaskTriples O).card ≤ P := by
   have hinj_smul : Function.Injective fun k : F => k • g := smul_left_injective F hg
   refine (Finset.card_le_card_of_injOn
-    (fun p : Salt × (Fin ell → F) × F => (p.1, (saltedIPFEMpkGen g p.2.1, p.2.2 • g)))
+    (fun (p : Salt × (Fin ell → F) × F) =>
+      match p with | (a, s, r) => (a, (saltedIPFEMpkGen g s, r • g)))
     (fun _ hp => (Finset.mem_filter.mp hp).2) ?_).trans (Finset.card_image_le.trans O.card_le)
   rintro ⟨_, _, _⟩ _ ⟨_, _, _⟩ _ h
   rcases Prod.mk.inj h with ⟨rfl, hsr⟩
@@ -216,9 +218,9 @@ private theorem bfromGame_saltedIPFEExp_eq_bind_params {P q : ℕ}
     (g : G) (O : BitFixingOracle (SaltedIPFEDomain Salt G ell) G P)
     (B : SaltedIPFEOnline F G Salt State ell) (side : Bool) :
     bfromGame O (saltedIPFEExp g q side) B =
-      (PMF.uniformOfFintype (Salt × (Fin ell → F) × F)).bind fun p =>
+      (PMF.uniformOfFintype (Salt × (Fin ell → F) × F)).bind fun (a, s, r) =>
         O.toPMF.bind fun H =>
-          ProbComp.eval ((saltedIPFEBody g q side p.1 p.2.1 p.2.2 B).run fun x => pure (H x)) := by
+          ProbComp.eval ((saltedIPFEBody g q side a s r B).run fun x => pure (H x)) := by
   unfold bfromGame evalAgainstOracle saltedIPFEExp
   simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
   rw [bind_comm_triple]
@@ -244,25 +246,27 @@ public theorem bfrom_saltedIPFE_zero_le {P q : ℕ}
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card F : ℝ) ^ (ell + 1)) := by
   let Params := Salt × (Fin ell → F) × F
   let bad : Finset Params := Finset.univ.filter fun p =>
-    (p.1, (saltedIPFEMpkGen g p.2.1, p.2.2 • g)) ∈ badMaskTriples O
-  let bodyLaw (side : Bool) (p : Params) : PMF Bool :=
+    match p with
+    | (a, s, r) => (a, (saltedIPFEMpkGen g s, r • g)) ∈ badMaskTriples O
+  let bodyLaw (side : Bool) : Params → PMF Bool := fun (a, s, r) =>
     O.toPMF.bind fun H =>
-      ProbComp.eval ((saltedIPFEBody g q side p.1 p.2.1 p.2.2 B).run fun x => pure (H x))
-  have hterm (p : Params) :
+      ProbComp.eval ((saltedIPFEBody g q side a s r B).run fun x => pure (H x))
+  have hterm : ∀ p : Params,
       |((bodyLaw false p) true).toReal - ((bodyLaw true p) true).toReal| ≤
         if p ∈ bad then (1 : ℝ) else 0 := by
-    by_cases hp : p ∈ bad
+    rintro ⟨a, s, r⟩
+    by_cases hp : (a, s, r) ∈ bad
     · rw [ite_eq_left hp]
-      have hle (side : Bool) : ((bodyLaw side p) true).toReal ≤ 1 :=
+      have hle (side : Bool) : ((bodyLaw side (a, s, r)) true).toReal ≤ 1 :=
         ENNReal.toReal_le_of_le_ofReal zero_le_one (by simpa using PMF.coe_le_one _ true)
       exact abs_sub_le_iff.mpr
-        ⟨by linarith [hle false, ENNReal.toReal_nonneg (a := (bodyLaw true p) true)],
-         by linarith [hle true, ENNReal.toReal_nonneg (a := (bodyLaw false p) true)]⟩
+        ⟨by linarith [hle false, ENNReal.toReal_nonneg (a := (bodyLaw true (a, s, r)) true)],
+         by linarith [hle true, ENNReal.toReal_nonneg (a := (bodyLaw false (a, s, r)) true)]⟩
     · rw [ite_eq_right hp]
-      have hfree : ∀ i : Fin ell, (p.1, (saltedIPFEMpkGen g p.2.1, p.2.2 • g), i) ∉ O.fixed :=
+      have hfree : ∀ i : Fin ell, (a, (saltedIPFEMpkGen g s, r • g), i) ∉ O.fixed :=
         fun i hmem => (by simpa [bad] using hp : _ ∉ badMaskTriples O)
           (Finset.mem_image.mpr ⟨_, hmem, rfl⟩)
-      simp [bodyLaw, bind_body_eq_of_unfixed g O p.1 p.2.1 p.2.2 hfree hB]
+      simp [bodyLaw, bind_body_eq_of_unfixed g O a s r hfree hB]
   have hcard : (Fintype.card Params : ℝ) =
       (Fintype.card Salt : ℝ) * (Fintype.card F : ℝ) ^ (ell + 1) := by
     simp only [Params, Fintype.card_prod, Fintype.card_fun, Fintype.card_fin, pow_succ]

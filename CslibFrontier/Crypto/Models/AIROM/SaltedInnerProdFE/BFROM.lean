@@ -26,7 +26,7 @@ IPFE scheme in `CslibFrontier.Crypto.Models.AIROM.SaltedInnerProdFE.Defs`:
 1. **Unconditional pre-challenge mask-hitting bound** (`bfrom_saltedIPFEPreHit_le`): reusing
    `Cslib.ProbOracleComp.sum_predHitProb_le` from
    `CslibFrontier/Languages/Probabilistic/Oracle/Latch.lean`, any `T`-query adversary hits
-   `(a, (mpk, r • g), *)` before `.challenge` with probability at most `(q + 2) * T / |F|`.
+   `(a, (mpk, r * g), *)` before `.challenge` with probability at most `(q + 2) * T / |F|`.
 2. **Conditional `#25914` selective IND-CPA DDH reduction** (`bfrom_saltedIPFE_le` and
    `bfrom_saltedIPFE_le_of_ddh_le`): proves exact `PMF` equalities
    `saltedIPFEDDHRealGame g q side O B = bfromGame O (saltedIPFEExp g q side) B` and
