@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
-public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Crypto.Game.Linear
 import Mathlib.Tactic.Positivity
 
@@ -20,13 +19,8 @@ when a final oracle query on an unfixed salt slice hits a unique bad challenge r
 
 ## Main results
 
-* `Cslib.Crypto.AIROM.cylinderAcc_mono_prog`: pointwise acceptance monotonicity lifts to
-  `cylinderAcc`.
-* `Cslib.Crypto.AIROM.cylinderAcc_badHit_le`: `((k + 1) / |R|) / |R| ^ |J|` cylinder bound for a
-  `k`-query program followed by a unique-bad-challenge query outside `O.fixed`.
 * `Cslib.Crypto.AIROM.bfrom_salted_uniqueBad_le`: `P / |Salt| + (T + 1) / |R|` salted `BF-ROM`
   bound for any unique-bad-challenge experiment.
-* `Cslib.Crypto.AIROM.bfrom_salted_zmod_uniqueBad_le`: `ZMod q` specialization.
 -/
 
 namespace Cslib.Crypto.AIROM
@@ -35,7 +29,7 @@ open Cslib.Probability Cslib.ProbOracleComp
 open scoped Probability
 
 /-- Pointwise acceptance monotonicity against every fixed oracle lifts to `cylinderAcc`. -/
-public theorem cylinderAcc_mono_prog {D R : Type} [Fintype D] [DecidableEq D]
+private theorem cylinderAcc_mono_prog {D R : Type} [Fintype D] [DecidableEq D]
     [Fintype R] [DecidableEq R] (μ : PMF (D → R)) (J : Finset D) (z : D → R)
     {p₁ p₂ : ProbOracleComp (fun _ : D => R) Bool}
     (h : ∀ H : D → R, Pr[p₁.run fun x => pure (H x)] ≤ Pr[p₂.run fun x => pure (H x)]) :
@@ -102,7 +96,7 @@ private theorem cylinderAcc_badHit_inr_step_le {D R α : Type}
 
 /-- Cylinder-acceptance bound for a `k`-query program followed by a single unique-bad-challenge
 query whose target lies outside `O.fixed`. -/
-public theorem cylinderAcc_badHit_le {D R α : Type}
+private theorem cylinderAcc_badHit_le {D R α : Type}
     [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] [DecidableEq R]
     {P : ℕ} (O : BitFixingOracle D R P)
     (bad : D → R → Bool) (huniq : ∀ q r₁ r₂, bad q r₁ = true → bad q r₂ = true → r₁ = r₂)
@@ -189,22 +183,5 @@ public theorem bfrom_salted_uniqueBad_le {Salt X R α : Type}
   exact_mod_cast (Finset.card_le_card (s := Finset.univ.filter (· ∈ O.fixed.image Prod.fst))
     (t := O.fixed.image Prod.fst) fun _ ha => (Finset.mem_filter.mp ha).2).trans
     (Finset.card_image_le.trans O.card_le)
-
-/-- `ZMod q` specialization of `bfrom_salted_uniqueBad_le`. -/
-public theorem bfrom_salted_zmod_uniqueBad_le {q P T : ℕ} [Fact q.Prime] {Salt X α : Type}
-    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype X] [DecidableEq X]
-    (O : BitFixingOracle (Salt × X) (ZMod q) P)
-    (B : Salt → ProbOracleComp (fun _ : Salt × X => ZMod q) α)
-    (hB : ∀ a, (B a).IsQueryBounded T)
-    (target : α → X) (win : α → ZMod q → Bool) (bad : X → ZMod q → Bool)
-    (hwin : ∀ out c, win out c = true → bad (target out) c = true)
-    (huniq : ∀ x c₁ c₂, bad x c₁ = true → bad x c₂ = true → c₁ = c₂) :
-    (Game.succProbability (bfromGame O (fun B' => do
-      let a ← ProbOracleComp.sample ($ᵗ Salt)
-      let out ← B' a
-      let c ← ProbOracleComp.query (a, target out)
-      pure (win out c)) B) : ℝ) ≤
-      (P : ℝ) / (Fintype.card Salt : ℝ) + ((T + 1 : ℕ) : ℝ) / (q : ℝ) := by
-  simpa only [ZMod.card] using bfrom_salted_uniqueBad_le O B hB target win bad hwin huniq
 
 end Cslib.Crypto.AIROM

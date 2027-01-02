@@ -31,9 +31,8 @@ Proves unconditional information-theoretic soundness bounds in `(P, T)`-`BF-ROM`
    at most `P / |Salt| + (T + 1) / q`.
 
 Both bounds follow from the shared salted unique-bad-challenge cylinder bound
-`Cslib.Crypto.AIROM.bfrom_salted_zmod_uniqueBad_le` (built on `cylinderAcc_badHit_le`) over any
-unfixed salt slice, combined with special soundness of Chaum-Pedersen DLEQ
-(`PVSS.extract_poly_of_dleq` and `PVSS.decShare_eq_of_dleq`).
+`Cslib.Crypto.AIROM.bfrom_salted_uniqueBad_le` over any unfixed salt slice, combined with special
+soundness of Chaum-Pedersen DLEQ (`PVSS.extract_poly_of_dleq` and `PVSS.decShare_eq_of_dleq`).
 
 ## Main results
 
@@ -111,14 +110,14 @@ public theorem bfrom_saltedPvssDealSound_le {P T : ℕ} (setup : PVSS.Setup q Pa
     (Game.succProbability (bfromGame O (saltedPvssDealSoundExp setup pk s) B) : ℝ) ≤
       (P : ℝ) / (Fintype.card Salt : ℝ) + ((T + 1 : ℕ) : ℝ) / (q : ℝ) := by
   unfold saltedPvssDealSoundExp
-  refine bfrom_salted_zmod_uniqueBad_le O B hB
+  refine (bfrom_salted_uniqueBad_le O B hB
     (fun out => Sum.inl ⟨pk, out.fst.commit, out.fst.encShare, out.snd.commit⟩)
     (saltedPvssDealSoundWin setup pk s) (dealBadPred setup pk s)
     (fun ⟨d, π⟩ c hw => by
       simp only [saltedPvssDealSoundWin, decide_eq_true_eq] at hw
       simp only [dealBadPred, decide_eq_true_eq]
       exact ⟨trivial, hw.2, fun i hi => ⟨π.response i, hw.1 i hi⟩⟩)
-    (dealBadPred_unique setup hg pk hs)
+    (dealBadPred_unique setup hg pk hs)).trans_eq (by simp only [ZMod.card])
 
 private noncomputable def decBadPred (setup : PVSS.Setup q Party G) (pk : G) (β : ZMod q)
     (x : SaltedPVSSDealInput Party G setup.shamir.threshold ⊕ SaltedPVSSDecInput G)
@@ -160,7 +159,7 @@ public theorem bfrom_saltedPvssDecSound_le {P T : ℕ} (setup : PVSS.Setup q Par
     (Game.succProbability (bfromGame O (saltedPvssDecSoundExp setup pk β) B) : ℝ) ≤
       (P : ℝ) / (Fintype.card Salt : ℝ) + ((T + 1 : ℕ) : ℝ) / (q : ℝ) := by
   unfold saltedPvssDecSoundExp
-  refine bfrom_salted_zmod_uniqueBad_le O B hB
+  refine (bfrom_salted_uniqueBad_le O B hB
     (fun (decShare, π) => Sum.inr ⟨pk, β • pk, decShare, π.commit⟩)
     (fun (decShare, π) c => decide
       (PVSS.decryptCheck (Function.Embedding.refl (ZMod q)) setup pk (β • pk) decShare
@@ -170,7 +169,7 @@ public theorem bfrom_saltedPvssDecSound_le {P T : ℕ} (setup : PVSS.Setup q Par
       simp only [decide_eq_true_eq] at hw
       simp only [decBadPred, decide_eq_true_eq]
       exact ⟨trivial, trivial, hw.2, π.response, hw.1⟩)
-    (decBadPred_unique setup hpk β)
+    (decBadPred_unique setup hpk β)).trans_eq (by simp only [ZMod.card])
 
 end ConcreteBFROM
 
@@ -284,8 +283,9 @@ section Asymptotic
 private theorem negligible_of_pvss_sound_bound {Salt : ℕ → Type} [∀ n, Fintype (Salt n)]
     {q S T : ℕ → ℕ} {g : ℕ → Game} (hT : PolynomiallyBounded T)
     (hSaltS : Negligible (fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)))
-    (hSalt : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (Salt n))
-    (hq : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ q n)
+    (hq : Negligible (fun n => (1 : ℝ≥0) / (q n : ℝ≥0)))
+    (hbd0 : ∀ᶠ n in Filter.atTop, S n = 0 →
+      (Game.succProbability (g n) : ℝ) ≤ ((T n + 1 : ℕ) : ℝ) / (q n : ℝ))
     (hbd : ∀ᶠ n in Filter.atTop,
       (Game.succProbability (g n) : ℝ) ≤
         2 * ((((S n + (n + 1)) * (T n + 1) : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) +
@@ -295,32 +295,37 @@ private theorem negligible_of_pvss_sound_bound {Salt : ℕ → Type} [∀ n, Fin
   have hpolyQ : PolynomiallyBounded polyQ := hT.add (.const 1)
   let polyD : ℕ → ℕ := fun n => (n + 2) * polyQ n
   have hpolyD : PolynomiallyBounded polyD := (PolynomiallyBounded.id.add (.const 2)).mul hpolyQ
+  let saltTerm : ℕ → ℝ≥0 := fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)
+  let qTerm : ℕ → ℝ≥0 := fun n => (1 : ℝ≥0) / (q n : ℝ≥0)
+  have hsalt_neg : Negligible saltTerm := hSaltS
+  have hq_neg : Negligible qTerm := hq
   have hle : ∀ᶠ n in Filter.atTop,
       (Game.succProbability (g n) : ℝ) ≤
-        2 * ((polyQ n : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) +
-          (polyD n : ℝ) / (2 : ℝ) ^ n) + ((2 : ℝ) ^ (n + 1))⁻¹ := by
-    filter_upwards [hSalt, hq, hbd] with n hSaltn hqn hb
-    have hS' : (2 : ℝ) ^ n ≤ (Fintype.card (Salt n) : ℝ) := by exact_mod_cast hSaltn
-    have hq' : (2 : ℝ) ^ n ≤ (q n : ℝ) := by exact_mod_cast hqn
-    have hPsplit : (((S n + (n + 1)) * (T n + 1) : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) ≤
-        (polyQ n : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) +
-          (((n + 1) * polyQ n : ℕ) : ℝ) / (2 : ℝ) ^ n := by
-      rw [show (((S n + (n + 1)) * (T n + 1) : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) =
-          (polyQ n : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) +
-            (((n + 1) * polyQ n : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) by
-        simp only [polyQ]
-        push_cast
-        ring]
-      gcongr
-    have hqsplit : ((T n + 1 : ℕ) : ℝ) / (q n : ℝ) ≤ (polyQ n : ℝ) / (2 : ℝ) ^ n := by
-      simpa only [polyQ] using
-        div_le_div_of_nonneg_left (Nat.cast_nonneg (T n + 1)) (by positivity) hq'
-    have hD : (((n + 1) * polyQ n : ℕ) : ℝ) / (2 : ℝ) ^ n + (polyQ n : ℝ) / (2 : ℝ) ^ n =
-        (polyD n : ℝ) / (2 : ℝ) ^ n := by
-      simp only [polyD, Nat.cast_mul, Nat.cast_add, Nat.cast_ofNat, Nat.cast_one]
+        2 * ((polyD n : ℝ) * (saltTerm n : ℝ) + (polyQ n : ℝ) * (qTerm n : ℝ)) +
+          ((2 : ℝ) ^ (n + 1))⁻¹ := by
+    filter_upwards [hbd0, hbd] with n hb0 hb
+    have hq_eq : ((T n + 1 : ℕ) : ℝ) / (q n : ℝ) = (polyQ n : ℝ) * (qTerm n : ℝ) := by
+      simp only [polyQ, qTerm, NNReal.coe_div, NNReal.coe_one, NNReal.coe_natCast]
       ring
-    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
-    linarith
+    by_cases hS0 : S n = 0
+    · have h0 := hb0 hS0
+      rw [hq_eq] at h0
+      have hnn1 : 0 ≤ (polyD n : ℝ) * (saltTerm n : ℝ) := by positivity
+      have hnn2 : 0 ≤ (polyQ n : ℝ) * (qTerm n : ℝ) := by positivity
+      linarith [inv_nonneg.mpr (pow_nonneg (zero_le_two : (0 : ℝ) ≤ 2) (n + 1))]
+    · have hS1 : 1 ≤ S n := Nat.pos_of_ne_zero hS0
+      have hlin : (S n + (n + 1) : ℕ) ≤ (n + 2) * S n := by nlinarith
+      have hPsplit : (((S n + (n + 1)) * (T n + 1) : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) ≤
+          (polyD n : ℝ) * (saltTerm n : ℝ) := by
+        calc (((S n + (n + 1)) * (T n + 1) : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ)
+            ≤ (((n + 2) * S n * (T n + 1) : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) := by
+              gcongr
+          _ = (polyD n : ℝ) * (saltTerm n : ℝ) := by
+              simp only [polyD, polyQ, saltTerm, NNReal.coe_div, NNReal.coe_natCast]
+              push_cast
+              ring
+      rw [hq_eq, Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
+      linarith
   negligible eventually hle
 
 variable {q : ℕ → ℕ} [∀ n, Fact (q n).Prime]
@@ -331,13 +336,11 @@ variable {q : ℕ → ℕ} [∀ n, Fact (q n).Prime]
   [∀ n, Fintype (G n)] [∀ n, DecidableEq (G n)]
 
 /-- **Asymptotic Unconditional `AI-ROM` Malicious-Dealer Soundness.** Requires only polynomially
-bounded `T`, negligible `S n / |Salt n|`, eventually `2 ^ n <= |Salt n|`, and eventually
-`2 ^ n <= q n`. -/
+bounded `T`, negligible `S n / |Salt n|`, and negligible `1 / q n`. -/
 public theorem negligible_airom_saltedPvssDealSound {S T : ℕ → ℕ}
     (hT : PolynomiallyBounded T)
     (hSaltS : Negligible (fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)))
-    (hSalt : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (Salt n))
-    (hq : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ q n)
+    (hq : Negligible (fun n => (1 : ℝ≥0) / (q n : ℝ≥0)))
     (setup : ∀ n, PVSS.Setup (q n) (Party n) (G n)) (hg : ∀ᶠ n in Filter.atTop, (setup n).g ≠ 0)
     (pk : ∀ n, Party n → G n) (s : ∀ n, Finset (Party n))
     (hs : ∀ᶠ n in Filter.atTop, Shamir.authorized (setup n).shamir (s n))
@@ -345,21 +348,27 @@ public theorem negligible_airom_saltedPvssDealSound {S T : ℕ → ℕ}
     (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n)) :
     Negligible (fun n => Game.succProbability
       (saltedPvssDealSoundGame (setup n) (pk n) (s n) (A n))) := by
-  refine negligible_of_pvss_sound_bound hT hSaltS hSalt hq ?_
-  filter_upwards [hg, hs, hA] with n hgn hsn hAn
-  refine airom_saltedPvssDealSound_le_two (P := (S n + (n + 1)) * (T n + 1))
-    (setup n) hgn (pk n) hsn (A n) hAn (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) ?_
-  push_cast
-  linarith
+  refine negligible_of_pvss_sound_bound hT hSaltS hq ?_ ?_
+  · filter_upwards [hg, hs, hA] with n hgn hsn hAn hS0
+    have h0 : ∀ (k : ℕ) (hk : k = 0) (Ak : SaltedPVSSDealSoundAdversary (Salt := Salt n)
+        (setup n) k), Ak.IsQueryBounded (T n) →
+        (Game.succProbability (saltedPvssDealSoundGame (setup n) (pk n) (s n) Ak) : ℝ) ≤
+          ((T n + 1 : ℕ) : ℝ) / (q n : ℝ) := fun k hk Ak hAk => by
+      subst hk
+      exact airom_saltedPvssDealSound_zero_le (setup n) hgn (pk n) hsn Ak hAk
+    exact h0 (S n) hS0 (A n) hAn
+  · filter_upwards [hg, hs, hA] with n hgn hsn hAn
+    refine airom_saltedPvssDealSound_le_two (P := (S n + (n + 1)) * (T n + 1))
+      (setup n) hgn (pk n) hsn (A n) hAn (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) ?_
+    push_cast
+    linarith
 
 /-- **Asymptotic Unconditional `AI-ROM` Malicious-Decryptor Soundness.** Requires only polynomially
-bounded `T`, negligible `S n / |Salt n|`, eventually `2 ^ n <= |Salt n|`, and eventually
-`2 ^ n <= q n`. -/
+bounded `T`, negligible `S n / |Salt n|`, and negligible `1 / q n`. -/
 public theorem negligible_airom_saltedPvssDecSound {S T : ℕ → ℕ}
     (hT : PolynomiallyBounded T)
     (hSaltS : Negligible (fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)))
-    (hSalt : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (Salt n))
-    (hq : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ q n)
+    (hq : Negligible (fun n => (1 : ℝ≥0) / (q n : ℝ≥0)))
     (setup : ∀ n, PVSS.Setup (q n) (Party n) (G n))
     (pk : ∀ n, G n) (hpk : ∀ᶠ n in Filter.atTop, pk n ≠ 0) (β : ∀ n, ZMod (q n))
     (A : ∀ n, SaltedPVSSDecSoundAdversary (q n) (Salt n) (Party n) (G n)
@@ -367,12 +376,20 @@ public theorem negligible_airom_saltedPvssDecSound {S T : ℕ → ℕ}
     (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n)) :
     Negligible (fun n => Game.succProbability
       (saltedPvssDecSoundGame (setup n) (pk n) (β n) (A n))) := by
-  refine negligible_of_pvss_sound_bound hT hSaltS hSalt hq ?_
-  filter_upwards [hpk, hA] with n hpkn hAn
-  refine airom_saltedPvssDecSound_le_two (P := (S n + (n + 1)) * (T n + 1))
-    (setup n) hpkn (β n) (A n) hAn (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) ?_
-  push_cast
-  linarith
+  refine negligible_of_pvss_sound_bound hT hSaltS hq ?_ ?_
+  · filter_upwards [hpk, hA] with n hpkn hAn hS0
+    have h0 : ∀ (k : ℕ) (hk : k = 0) (Ak : SaltedPVSSDecSoundAdversary (q n) (Salt n) (Party n)
+        (G n) (setup n).shamir.threshold k), Ak.IsQueryBounded (T n) →
+        (Game.succProbability (saltedPvssDecSoundGame (setup n) (pk n) (β n) Ak) : ℝ) ≤
+          ((T n + 1 : ℕ) : ℝ) / (q n : ℝ) := fun k hk Ak hAk => by
+      subst hk
+      exact airom_saltedPvssDecSound_zero_le (setup n) hpkn (β n) Ak hAk
+    exact h0 (S n) hS0 (A n) hAn
+  · filter_upwards [hpk, hA] with n hpkn hAn
+    refine airom_saltedPvssDecSound_le_two (P := (S n + (n + 1)) * (T n + 1))
+      (setup n) hpkn (β n) (A n) hAn (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) ?_
+    push_cast
+    linarith
 
 end Asymptotic
 

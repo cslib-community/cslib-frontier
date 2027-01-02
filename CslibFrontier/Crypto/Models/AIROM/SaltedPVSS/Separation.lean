@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedPVSS.Games
-import CslibFrontier.Crypto.Models.AIROM.FixedPoint
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Crypto.Models.AIROM.SaltedPVSS.Soundness
 import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
 import CslibFrontier.Probability.PMF.Bind
@@ -20,8 +20,8 @@ import Mathlib.Tactic.Positivity
 # Unsalted-vs-Salted Soundness Separation and Dlog Distinguishers for Salted PVSS
 
 1. **Unconditional `T = 0` unsalted-vs-salted soundness separation**: without a public salt
-   (`Salt = Unit`), offline preprocessing scans `c in ZMod q` for a fixed point `H (emb c) = c`
-   with `z = 0` and stores `c` in `S` bits (`q <= 2 ^ S`), breaking both dealer and decryptor
+   (`Salt = Unit`), offline preprocessing scans `z in ZMod q` for a challenge-`0` preimage
+   `H (emb z) = 0` and stores `z` in `S` bits (`q <= 2 ^ S`), breaking both dealer and decryptor
    soundness with probability `>= 1 - (1 - 1 / q) ^ q` (`> 1 / 2` for `q = 17`), whereas salted
    PVSS (`Salt = BitString 12`, `S = 5`, `T = 0`) bounds every adversary strictly below `1 / 4`.
 2. **Unbounded discrete-log IND1 / DDH distinguisher (`pvssInd1DlogOnline`,
@@ -54,31 +54,37 @@ namespace Cslib.Crypto.AIROM.SaltedPVSS
 open Cslib.Probability Cslib.ProbOracleComp
 open Cslib.Crypto.Protocols.SecretSharing
 
-/-! ### Fixed-Point Counting Helper for Uniform Random Oracles -/
+/-! ### Challenge-Zero Preimage Counting Helper for Uniform Random Oracles -/
 
-section FixedPointCount
+section ChallengeZeroCount
 
 private theorem succProbability_unsalted_zmod_ge {q S : ℕ} [Fact q.Prime] {D α : Type}
     [Fintype D] [DecidableEq D] (hS : Fintype.card (ZMod q) ≤ 2 ^ S)
-    (emb : ZMod q → D) (hemb : Function.Injective emb)
+    (emb : ZMod q ↪ D)
     (exp : (Unit → ProbOracleComp (fun _ : D => ZMod q) α) →
       ProbOracleComp (fun _ : D => ZMod q) Bool)
     (A : AIROMAdversary D (ZMod q) S Unit α)
-    (hwin : ∀ (H : D → ZMod q) (hex : ∃ c : ZMod q, H (emb c) = c),
-      let c := Classical.choose hex
-      H (emb c) = c →
+    (hwin : ∀ (H : D → ZMod q) (hex : ∃ z : ZMod q, H (emb z) = 0),
+      let z := Classical.choose hex
+      H (emb z) = 0 →
       Function.invFun (BitString.fintypeEncodingOfCardLe (ZMod q) hS)
-        (BitString.fintypeEncodingOfCardLe (ZMod q) hS c) = c →
+        (BitString.fintypeEncodingOfCardLe (ZMod q) hS z) = z →
       ProbComp.eval ((exp (A.online (A.preprocess H))).run fun x => pure (H x)) = PMF.pure true) :
     1 - (1 - 1 / (q : ℝ)) ^ q ≤ (Game.succProbability (airomGame exp A) : ℝ) := by
-  rw [show 1 - (1 - 1 / (q : ℝ)) ^ q =
-      1 - (1 - 1 / (Fintype.card (ZMod q) : ℝ)) ^ Fintype.card (ZMod q) by simp [ZMod.card]]
-  exact succProbability_airom_of_fixedPoint_ge exp A emb hemb fun H hex => by
-    rw [hwin H hex (Classical.choose_spec hex)
-      (Function.leftInverse_invFun (BitString.fintypeEncodingOfCardLe (ZMod q) hS).injective _)]
+  classical
+  have hprob := prob_uniformOracle_exists_eq emb (0 : ZMod q)
+  simp only [ZMod.card] at hprob
+  rw [← hprob, Game.coe_succProbability, airomGame, Probability.PMF.bind_apply_toReal]
+  refine Finset.sum_le_sum fun H _ => ?_
+  by_cases hex : ∃ z : ZMod q, H (emb z) = 0
+  · rw [ite_eq_left hex, mul_one,
+      hwin H hex (Classical.choose_spec hex)
+        (Function.leftInverse_invFun (BitString.fintypeEncodingOfCardLe (ZMod q) hS).injective _)]
     simp
+  · rw [ite_eq_right hex, mul_zero]
+    positivity
 
-end FixedPointCount
+end ChallengeZeroCount
 
 /-! ### Unsalted (`Salt = Unit`) `T = 0` Preprocessing Soundness Attackers -/
 
@@ -104,25 +110,25 @@ private theorem not_validOn_invalidDealing (setup : PVSS.Setup q Party G) (hg : 
     simp [PVSS.evalPoly, ha0]
   exact hg (by simpa [invalidDealing] using h0)
 
-private def badDealCommit (setup : PVSS.Setup q Party G) (i₀ : Party) (c : ZMod q) :
+private def badDealCommit (setup : PVSS.Setup q Party G) (pk : Party → G) (z : ZMod q) :
     Party → G × G :=
-  fun i => (0, -(c • (invalidDealing setup i₀).encShare i))
+  fun i => (z • setup.g, z • pk i)
 
-/-- `unsaltedDealSoundAdversary` outputs `d_bad` with `z = 0` at a preprocessed fixed point. -/
+/-- `unsaltedDealSoundAdversary` outputs `d_bad` with a preprocessed challenge-`0` response `z`. -/
 public noncomputable def unsaltedDealSoundAdversary (setup : PVSS.Setup q Party G)
     (pk : Party → G) (i₀ : Party) {S : ℕ} (hS : Fintype.card (ZMod q) ≤ 2 ^ S) :
     SaltedPVSSDealSoundAdversary (Salt := Unit) setup S where
   preprocess H :=
     open scoped Classical in
-    let c : ZMod q :=
-      if h : ∃ c : ZMod q, H (dealOracleInput () pk (invalidDealing setup i₀)
-          (badDealCommit setup i₀ c)) = c
+    let z : ZMod q :=
+      if h : ∃ z : ZMod q, H (dealOracleInput () pk (invalidDealing setup i₀)
+          (badDealCommit setup pk z)) = 0
       then Classical.choose h else 0
-    BitString.fintypeEncodingOfCardLe (ZMod q) hS c
+    BitString.fintypeEncodingOfCardLe (ZMod q) hS z
   online σ _ :=
     open scoped Classical in
-    let c : ZMod q := Function.invFun (BitString.fintypeEncodingOfCardLe (ZMod q) hS) σ
-    pure (invalidDealing setup i₀, ⟨badDealCommit setup i₀ c, fun _ => 0⟩)
+    let z : ZMod q := Function.invFun (BitString.fintypeEncodingOfCardLe (ZMod q) hS) σ
+    pure (invalidDealing setup i₀, ⟨badDealCommit setup pk z, fun _ => z⟩)
 
 omit [Fintype G] [DecidableEq G] in
 /-- `unsaltedDealSoundAdversary` makes zero online random-oracle queries. -/
@@ -141,57 +147,59 @@ public theorem succProbability_unsaltedDealSoundAdversary_ge (setup : PVSS.Setup
       (Game.succProbability (saltedPvssDealSoundGame (Salt := Unit) setup pk s
         (unsaltedDealSoundAdversary setup pk i₀ hS)) : ℝ) := by
   classical
-  let emb : ZMod q → SaltedPVSSDomain Unit Party G setup.shamir.threshold :=
-    fun c => dealOracleInput () pk (invalidDealing setup i₀) (badDealCommit setup i₀ c)
-  have hemb : Function.Injective emb := by
-    intro c₁ c₂ h
-    simp only [emb, dealOracleInput, Prod.mk.injEq, Sum.inl.injEq,
+  let embFn : ZMod q → SaltedPVSSDomain Unit Party G setup.shamir.threshold :=
+    fun z => dealOracleInput () pk (invalidDealing setup i₀) (badDealCommit setup pk z)
+  have hemb : Function.Injective embFn := fun z₁ z₂ h => by
+    simp only [embFn, dealOracleInput, Prod.mk.injEq, Sum.inl.injEq,
       SaltedPVSSDealInput.mk.injEq] at h
     obtain ⟨-, -, -, -, hproof⟩ := h
-    have hi := Prod.mk.inj (congrFun hproof i₀)
-    have hsmul : c₁ • setup.g = c₂ • setup.g := by
-      simpa [badDealCommit, invalidDealing] using congrArg Neg.neg hi.2
-    exact smul_left_injective (ZMod q) hg hsmul
+    exact smul_left_injective (ZMod q) hg (Prod.mk.inj (congrFun hproof i₀)).1
   rw [saltedPvssDealSoundGame]
-  refine succProbability_unsalted_zmod_ge hS emb hemb _ _ fun H hex hc hinv => ?_
-  dsimp only [emb] at hex hc
+  refine succProbability_unsalted_zmod_ge hS ⟨embFn, hemb⟩ _ _ fun H hex hc hinv => ?_
+  change ∃ z : ZMod q, H (embFn z) = 0 at hex
+  change H (embFn (Classical.choose hex)) = 0 at hc
   have hchk : ∀ i ∈ s, PVSS.dealCheck (Function.Embedding.refl (ZMod q)) setup pk
       (invalidDealing setup i₀) i
-      ⟨badDealCommit setup i₀ (Classical.choose hex) i,
+      ⟨badDealCommit setup pk (Classical.choose hex) i,
         H (dealOracleInput () pk (invalidDealing setup i₀)
-          (badDealCommit setup i₀ (Classical.choose hex))), 0⟩ =
+          (badDealCommit setup pk (Classical.choose hex))), Classical.choose hex⟩ =
       true := fun i _ => by
-    rw [hc]
-    simp [PVSS.dealCheck, PVSS.dleqCheck, PVSS.dealStatement, PVSS.evalCommit,
-      invalidDealing, badDealCommit]
+    have hc' : H (dealOracleInput () pk (invalidDealing setup i₀)
+        (badDealCommit setup pk (Classical.choose hex))) = 0 := hc
+    rw [hc']
+    simp [PVSS.dealCheck, PVSS.dleqCheck, PVSS.dealStatement, badDealCommit]
   have hnv : ¬ (invalidDealing setup i₀).ValidOn pk s := not_validOn_invalidDealing setup hg pk hi₀
   simp only [saltedPvssDealSoundExp, saltedPvssDealSoundWin, unsaltedDealSoundAdversary, run_bind,
     run_sample, run_pure, run_query, pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform,
     ProbComp.eval_pure]
   refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun () _ => ?_).trans
     (PMF.bind_const _ _)
-  simp only [hex, ↓reduceDIte, hinv]
-  rw [decide_eq_true ⟨hchk, hnv⟩]
+  have hex' : ∃ z : ZMod q, H (dealOracleInput () pk (invalidDealing setup i₀)
+      (badDealCommit setup pk z)) = 0 := hex
+  simp only [hex', ↓reduceDIte, hinv, hnv, not_false_eq_true, and_true]
+  congr 1
+  simp only [decide_eq_true_eq]
+  exact hchk
 
-private def badDecCommit (pk : G) (β c : ZMod q) : G × G :=
-  (-(c • pk), -(c • (β • pk)))
+private def badDecCommit (setup : PVSS.Setup q Party G) (β z : ZMod q) : G × G :=
+  (z • setup.h, z • ((β + 1) • setup.h))
 
-/-- `unsaltedDecSoundAdversary` outputs `(beta + 1) * h` with `z = 0` at a preprocessed fixed point.
--/
+/-- `unsaltedDecSoundAdversary` outputs `(beta + 1) * h` with a preprocessed challenge-`0`
+response `z`. -/
 public noncomputable def unsaltedDecSoundAdversary (setup : PVSS.Setup q Party G)
     (pk : G) (β : ZMod q) {S : ℕ} (hS : Fintype.card (ZMod q) ≤ 2 ^ S) :
     SaltedPVSSDecSoundAdversary q Unit Party G setup.shamir.threshold S where
   preprocess H :=
     open scoped Classical in
-    let c : ZMod q :=
-      if h : ∃ c : ZMod q, H (decOracleInput setup.shamir.threshold () pk (β • pk)
-          ((β + 1) • setup.h) (badDecCommit pk β c)) = c
+    let z : ZMod q :=
+      if h : ∃ z : ZMod q, H (decOracleInput setup.shamir.threshold () pk (β • pk)
+          ((β + 1) • setup.h) (badDecCommit setup β z)) = 0
       then Classical.choose h else 0
-    BitString.fintypeEncodingOfCardLe (ZMod q) hS c
+    BitString.fintypeEncodingOfCardLe (ZMod q) hS z
   online σ _ :=
     open scoped Classical in
-    let c : ZMod q := Function.invFun (BitString.fintypeEncodingOfCardLe (ZMod q) hS) σ
-    pure ((β + 1) • setup.h, ⟨badDecCommit pk β c, 0⟩)
+    let z : ZMod q := Function.invFun (BitString.fintypeEncodingOfCardLe (ZMod q) hS) σ
+    pure ((β + 1) • setup.h, ⟨badDecCommit setup β z, z⟩)
 
 omit [DecidableEq Party] [Fintype G] [DecidableEq G] in
 /-- `unsaltedDecSoundAdversary` makes zero online random-oracle queries. -/
@@ -205,43 +213,45 @@ omit [DecidableEq Party] [Fintype G] [DecidableEq G] in
 soundness with probability at least `1 - (1 - 1 / q) ^ q` using zero online random-oracle queries.
 -/
 public theorem succProbability_unsaltedDecSoundAdversary_ge (setup : PVSS.Setup q Party G)
-    (hh : setup.h ≠ 0) {pk : G} (hpk : pk ≠ 0) (β : ZMod q)
+    (hh : setup.h ≠ 0) {pk : G} (_hpk : pk ≠ 0) (β : ZMod q)
     {S : ℕ} (hS : Fintype.card (ZMod q) ≤ 2 ^ S) :
     1 - (1 - 1 / (q : ℝ)) ^ q ≤
       (Game.succProbability (saltedPvssDecSoundGame (Salt := Unit) setup pk β
         (unsaltedDecSoundAdversary setup pk β hS)) : ℝ) := by
   classical
-  let emb : ZMod q → SaltedPVSSDomain Unit Party G setup.shamir.threshold :=
-    fun c => decOracleInput setup.shamir.threshold () pk (β • pk) ((β + 1) • setup.h)
-      (badDecCommit pk β c)
-  have hemb : Function.Injective emb := by
-    intro c₁ c₂ h
-    simp only [emb, decOracleInput, Prod.mk.injEq, Sum.inr.injEq,
+  let embFn : ZMod q → SaltedPVSSDomain Unit Party G setup.shamir.threshold :=
+    fun z => decOracleInput setup.shamir.threshold () pk (β • pk) ((β + 1) • setup.h)
+      (badDecCommit setup β z)
+  have hemb : Function.Injective embFn := fun z₁ z₂ h => by
+    simp only [embFn, decOracleInput, Prod.mk.injEq, Sum.inr.injEq,
       SaltedPVSSDecInput.mk.injEq] at h
     obtain ⟨-, -, -, -, hproof⟩ := h
-    have hsmul : c₁ • pk = c₂ • pk := by
-      simpa [badDecCommit] using congrArg Neg.neg (Prod.mk.inj hproof).1
-    exact smul_left_injective (ZMod q) hpk hsmul
+    exact smul_left_injective (ZMod q) hh (Prod.mk.inj hproof).1
   have hne : (β + 1) • setup.h ≠ β • setup.h := by
     intro heq
     have h0 := congrArg (· - β • setup.h) heq
     simp only [add_smul, one_smul, add_sub_cancel_left, sub_self] at h0
     exact hh h0
   rw [saltedPvssDecSoundGame]
-  refine succProbability_unsalted_zmod_ge hS emb hemb _ _ fun H hex hc hinv => ?_
-  dsimp only [emb] at hex hc
+  refine succProbability_unsalted_zmod_ge hS ⟨embFn, hemb⟩ _ _ fun H hex hc hinv => ?_
+  change ∃ z : ZMod q, H (embFn z) = 0 at hex
+  change H (embFn (Classical.choose hex)) = 0 at hc
   have hchk : PVSS.decryptCheck (Function.Embedding.refl (ZMod q)) setup pk (β • pk)
-      ((β + 1) • setup.h) ⟨badDecCommit pk β (Classical.choose hex),
+      ((β + 1) • setup.h) ⟨badDecCommit setup β (Classical.choose hex),
         H (decOracleInput setup.shamir.threshold () pk (β • pk) ((β + 1) • setup.h)
-          (badDecCommit pk β (Classical.choose hex))), 0⟩ = true := by
-    rw [hc]
+          (badDecCommit setup β (Classical.choose hex))), Classical.choose hex⟩ = true := by
+    have hc' : H (decOracleInput setup.shamir.threshold () pk (β • pk) ((β + 1) • setup.h)
+        (badDecCommit setup β (Classical.choose hex))) = 0 := hc
+    rw [hc']
     simp [PVSS.decryptCheck, PVSS.dleqCheck, PVSS.decryptStatement, badDecCommit]
   simp only [saltedPvssDecSoundExp, unsaltedDecSoundAdversary, run_bind, run_sample, run_pure,
     run_query, pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
   refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun () _ => ?_).trans
     (PMF.bind_const _ _)
-  simp only [hex, ↓reduceDIte, hinv]
-  rw [decide_eq_true ⟨hchk, hne⟩]
+  have hex' : ∃ z : ZMod q, H (decOracleInput setup.shamir.threshold () pk (β • pk)
+      ((β + 1) • setup.h) (badDecCommit setup β z)) = 0 := hex
+  rw [dite_eq_left hex', hinv]
+  exact congrArg PMF.pure (decide_eq_true ⟨hchk, hne⟩)
 
 end UnsaltedSoundness
 

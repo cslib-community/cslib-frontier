@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.SecretSharing.PVSS.Concrete
+public import CslibFrontier.Crypto.Protocols.SecretSharing.PVSS
 
 /-!
 # Salted Random-Oracle PVSS: Domain, Scheme, Completeness, and Fork Extraction

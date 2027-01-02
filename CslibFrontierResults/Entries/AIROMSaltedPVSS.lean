@@ -47,9 +47,6 @@ register_result "airom-salted-pvss-games" where
     Cslib.Crypto.AIROM.SaltedPVSS.isQueryBounded_saltedPvssInd1RealExp,
     Cslib.Crypto.AIROM.SaltedPVSS.isQueryBounded_saltedPvssInd1RandExp
   ]
-  corollaries := [
-    Cslib.Crypto.AIROM.SaltedPVSS.advantage_saltedPvssDDH_const
-  ]
   review := .recorded
   scope := "Defines the BF-ROM / AI-ROM malicious-dealer soundness, malicious-decryptor soundness, \
     IND1-secrecy, and trapdoor-free DDH target games for salted Schoenmakers PVSS and proves that \
@@ -80,7 +77,7 @@ register_result "airom-salted-pvss-soundness" where
     boundaries (P = 0, T = 0, |Salt| = 1), lifts via airom_to_bfrom_search_of_le to concrete \
     (S, T)-AI-ROM bounds and junk-free S = 0 pure-ROM corollaries (T + 1) / q, and gives sharp \
     Filter.Eventually Negligible soundness theorems requiring only PolynomiallyBounded T, \
-    Negligible (S n / |Salt n|), eventually 2 ^ n <= |Salt n|, and eventually 2 ^ n <= q n."
+    Negligible (S n / |Salt n|), and Negligible (1 / q n)."
 
 register_result "airom-salted-pvss-ind1-bfrom" where
   title := "BF-ROM IND1-secrecy reduction for salted PVSS"

@@ -44,8 +44,6 @@ salted Schoenmakers PVSS.
 
 ## Main results
 
-* `Cslib.Crypto.AIROM.SaltedPVSS.advantage_saltedPvssDDH_const`: zero advantage for constant
-  adversaries in the DDH target games.
 * `Cslib.Crypto.AIROM.SaltedPVSS.isQueryBounded_saltedPvssDealSoundExp`,
   `Cslib.Crypto.AIROM.SaltedPVSS.isQueryBounded_saltedPvssDecSoundExp`,
   `Cslib.Crypto.AIROM.SaltedPVSS.isQueryBounded_saltedPvssInd1RealExp`,
@@ -294,20 +292,6 @@ uniform `(c_sim, z)`, and runs `B` against `Function.update H qStar c_sim`. -/
   (PMF.uniformOfFintype (ZMod q)).bind fun s =>
   (PMF.uniformOfFintype (ZMod q)).bind fun u =>
     saltedPvssDDHBody shamir I J g O B ((x : ZMod q) • g) (s • g) (u • g)
-
-/-- Constant-output adversaries have exact advantage `0` in the DDH target games. -/
-public theorem advantage_saltedPvssDDH_const [DecidableEq Salt] [DecidableEq Party]
-    [Fintype G] [DecidableEq G] {P : ℕ}
-    (shamir : Shamir.Params (ZMod q) Party) (I J : Finset Party) (g : G)
-    (O : BitFixingOracle (SaltedPVSSDomain Salt Party G shamir.threshold) (ZMod q) P)
-    (b : Bool) :
-    Game.advantage
-      (saltedPvssDDHRealGame shamir I J g O fun _ => pure b)
-      (saltedPvssDDHRandGame shamir I J g O fun _ => pure b) = 0 := by
-  have hbody (h A Z : G) :
-      saltedPvssDDHBody shamir I J g O (fun _ => pure b) h A Z = PMF.pure b := by
-    simp [saltedPvssDDHBody, run_pure, ProbComp.eval_pure, PMF.bind_const]
-  simp [saltedPvssDDHRealGame, saltedPvssDDHRandGame, hbody, PMF.bind_const]
 
 /-- `saltedPvssDealSoundExp` makes at most `T + 1` oracle queries whenever `B` makes at most `T`. -/
 public theorem isQueryBounded_saltedPvssDealSoundExp [DecidableEq G] {T : ℕ}
