@@ -319,12 +319,14 @@ private theorem mem_independentSet_tupleStructure_iff (M : Structure FO.cnf) :
           ¬ (satToIndependentSetInterpretation.tupleStructure M).RelMap
             FO.sizedGraph.adj ![u, v] := by
   change (∃ s : Set (Fin 4 → Fin M.size),
-    s.ncard = {u | (satToIndependentSetInterpretation.tupleStructure M).RelMap FO.sizedGraph.size
-      ![u]}.ncard ∧
+    s.encard = {u | (satToIndependentSetInterpretation.tupleStructure M).RelMap FO.sizedGraph.size
+      ![u]}.encard ∧
     s.Pairwise fun u v =>
       ¬ (satToIndependentSetInterpretation.tupleStructure M).RelMap
         FO.sizedGraph.adj ![u, v]) ↔ _
-  rw [ncard_size_satToIndependentSet M]
+  refine exists_congr fun s => and_congr_left fun _ => ?_
+  rw [← (Set.toFinite s).cast_ncard_eq, ← (Set.toFinite _).cast_ncard_eq, Nat.cast_inj,
+    ncard_size_satToIndependentSet M]
 
 private theorem independentSet_tupleStructure_of_satisfiable (M : Structure FO.cnf)
     (hM : FO.cnf.Satisfiable M) :

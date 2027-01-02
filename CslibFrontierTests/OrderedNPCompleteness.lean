@@ -334,8 +334,14 @@ private def k2FullSize : Ordered.Structure FO.sizedGraph :=
 private def loopOnlyFullSize : Ordered.Structure FO.sizedGraph :=
   mkOrderedSizedGraph 2 (by decide) (fun x y => x == 0 && y == 0) (fun _ => true)
 
-private theorem mem_zero_and_one_of_ncard_two {s : Set (Fin 2)} (hs : s.ncard = 2) :
+private theorem mem_zero_and_one_of_encard_univ {s : Set (Fin 2)}
+    (hs : s.encard = (Set.univ : Set (Fin 2)).encard) :
     (0 : Fin 2) ∈ s ∧ (1 : Fin 2) ∈ s := by
+  have hcard : s.ncard = 2 := by
+    rw [← (Set.toFinite s).cast_ncard_eq, ← (Set.toFinite Set.univ).cast_ncard_eq,
+      Nat.cast_inj] at hs
+    rw [hs, Set.ncard_univ, Nat.card_eq_fintype_card]
+    decide
   by_contra hnot
   by_cases h0 : (0 : Fin 2) ∈ s
   · have h1 : (1 : Fin 2) ∉ s := fun h1 => hnot ⟨h0, h1⟩
@@ -390,26 +396,20 @@ example :
     ⟨Set.univ, by rw [hfull], fun x _ _ _ => .inl (Set.mem_univ x)⟩,
     hind, (mem_Clique_complementEdgesInterpretation loopOnlyFullSize).mpr hind, ?_⟩
   · rintro ⟨s, hs, hcov⟩
-    rw [hempty, Set.ncard_empty, Set.ncard_eq_zero] at hs
+    rw [hempty, Set.encard_empty, Set.encard_eq_zero] at hs
     subst hs
     rcases hcov (0 : Fin 2) (1 : Fin 2) (by decide : (0 : Fin 2) ≠ (1 : Fin 2))
       (by
         change _ = true
         decide) with h | h <;> exact h
   · rintro ⟨s, hs, hind'⟩
-    have hcard : s.ncard = 2 := by
-      rw [hs, hfull, Set.ncard_univ, Nat.card_eq_fintype_card]
-      decide
-    obtain ⟨h0, h1⟩ := mem_zero_and_one_of_ncard_two hcard
+    obtain ⟨h0, h1⟩ := mem_zero_and_one_of_encard_univ (hfull ▸ hs)
     exact hind' h0 h1 (by decide : (0 : Fin 2) ≠ (1 : Fin 2)) (by
       change _ = true
       decide)
   · rw [mem_IndependentSet_complementEdgesInterpretation]
     rintro ⟨s, hs, hclq⟩
-    have hcard : s.ncard = 2 := by
-      rw [hs, hloopFull, Set.ncard_univ, Nat.card_eq_fintype_card]
-      decide
-    obtain ⟨h0, h1⟩ := mem_zero_and_one_of_ncard_two hcard
+    obtain ⟨h0, h1⟩ := mem_zero_and_one_of_encard_univ (hloopFull ▸ hs)
     have h01 : RelMap (M := loopOnlyFullSize) FO.sizedGraph.adj ![(0 : Fin 2), (1 : Fin 2)] :=
       hclq h0 h1 (by decide : (0 : Fin 2) ≠ (1 : Fin 2))
     change ((0 : Fin 2) == 0 && (1 : Fin 2) == 0) = true at h01
@@ -460,20 +460,16 @@ example :
   have hszFull : {x : oneWayArcFull | RelMap FO.sizedGraph.size ![x]} = Set.univ := by
     ext x; simp only [Set.mem_ofPred_eq, Set.mem_univ, iff_true]; rfl
   refine ⟨rfl, Bool.false_ne_true, rfl,
-    ⟨{(0 : Fin 2)}, congrArg Set.ncard (hszOne oneWayArcOne (fun _ => beq_iff_eq)).symm,
+    ⟨{(0 : Fin 2)}, congrArg Set.encard (hszOne oneWayArcOne (fun _ => beq_iff_eq)).symm,
       Set.pairwise_singleton _ _⟩,
-    ⟨{(0 : Fin 2)}, congrArg Set.ncard (hszOne loopAndArcOne (fun _ => beq_iff_eq)).symm,
+    ⟨{(0 : Fin 2)}, congrArg Set.encard (hszOne loopAndArcOne (fun _ => beq_iff_eq)).symm,
       Set.pairwise_singleton _ _⟩,
     ?_, ?_⟩
   · rintro ⟨s, hs, hind⟩
-    have hcard : s.ncard = 2 := by
-      rw [hs, hszFull, Set.ncard_univ, Nat.card_eq_fintype_card]; decide
-    obtain ⟨h0, h1⟩ := mem_zero_and_one_of_ncard_two hcard
+    obtain ⟨h0, h1⟩ := mem_zero_and_one_of_encard_univ (hszFull ▸ hs)
     exact hind h0 h1 (by decide : (0 : Fin 2) ≠ (1 : Fin 2)) rfl
   · rintro ⟨s, hs, hclq⟩
-    have hcard : s.ncard = 2 := by
-      rw [hs, hszFull, Set.ncard_univ, Nat.card_eq_fintype_card]; decide
-    obtain ⟨h0, h1⟩ := mem_zero_and_one_of_ncard_two hcard
+    obtain ⟨h0, h1⟩ := mem_zero_and_one_of_encard_univ (hszFull ▸ hs)
     exact Bool.false_ne_true (hclq h1 h0 (by decide : (1 : Fin 2) ≠ (0 : Fin 2)))
 
 end CslibFrontierTests.OrderedNPCompleteness

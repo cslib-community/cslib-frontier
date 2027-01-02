@@ -109,6 +109,16 @@ abbrev ZqCfiVert (k q : ℕ) (f : Fin k → ZMod q) : Type :=
     exact ⟨h.symm, by rwa [add_comm]⟩⟩
   loopless := ⟨fun ⟨u, α⟩ ⟨h, _⟩ => h rfl⟩
 
+/-- Computable adjacency decidability for `zqCfiGraph k q f`. -/
+instance instDecidableRelAdjZqCfiGraph (k q : ℕ) (f : Fin k → ZMod q) :
+    DecidableRel (zqCfiGraph k q f).Adj
+  | ⟨u, α⟩, ⟨w, β⟩ =>
+      if h : u ≠ w then
+        decidable_of_iff (α.val ⟨w, h.symm⟩ + β.val ⟨u, h⟩ = 0)
+          ⟨fun heq => ⟨h, heq⟩, fun ⟨_, heq⟩ => heq⟩
+      else
+        isFalse fun ⟨h', _⟩ => h h'
+
 section ZqCfiHelpers
 
 variable {k q : ℕ} {f : Fin k → ZMod q}
@@ -166,9 +176,9 @@ private theorem sum_sum_eq_zero_of_skew {α : Type*} [Fintype α] [LinearOrder �
 
 section CliqueMatrix
 
-variable {k q : ℕ} [NeZero q] {f : Fin k → ZMod q} {s : Finset (ZqCfiVert k q f)}
+variable {k q : ℕ} [NeZero q] {f : Fin k → ZMod q} [DecidableRel (zqCfiGraph k q f).Adj]
+  {s : Finset (ZqCfiVert k q f)}
 
-open Classical in
 /-- A `k`-clique in `zqCfiGraph k q f` has injective first projection onto `Fin k`. -/
 private theorem clique_injOn_fst (hs : s ∈ (zqCfiGraph k q f).cliqueFinset k) :
     Set.InjOn Sigma.fst (s : Set (ZqCfiVert k q f)) := by
@@ -178,7 +188,6 @@ private theorem clique_injOn_fst (hs : s ∈ (zqCfiGraph k q f).cliqueFinset k) 
   obtain ⟨hneq, _⟩ := zqCfiGraph_adj_iff.1 (hs.1 hx hy hne)
   exact hneq hxy
 
-open Classical in
 /-- A `k`-clique in `zqCfiGraph k q f` meets every base fiber `u : Fin k`. -/
 private theorem clique_image_fst_eq_univ (hs : s ∈ (zqCfiGraph k q f).cliqueFinset k) :
     s.image Sigma.fst = univ := by
@@ -186,24 +195,20 @@ private theorem clique_image_fst_eq_univ (hs : s ∈ (zqCfiGraph k q f).cliqueFi
   refine Finset.eq_univ_of_card _ ?_
   rw [Finset.card_image_of_injOn (clique_injOn_fst hs), hcard, Fintype.card_fin]
 
-open Classical in
 /-- Extracting the unique vertex of a `k`-clique in fiber `u : Fin k`. -/
 private noncomputable def cliqueSection (hs : s ∈ (zqCfiGraph k q f).cliqueFinset k)
     (u : Fin k) : ZqCfiVert k q f :=
   have hu : u ∈ s.image Sigma.fst := (clique_image_fst_eq_univ hs).symm ▸ mem_univ u
   (Finset.mem_image.1 hu).choose
 
-open Classical in
 private theorem cliqueSection_mem (hs : s ∈ (zqCfiGraph k q f).cliqueFinset k) (u : Fin k) :
     cliqueSection hs u ∈ s :=
   ((Finset.mem_image.1 ((clique_image_fst_eq_univ hs).symm ▸ mem_univ u)).choose_spec).1
 
-open Classical in
 private theorem cliqueSection_fst (hs : s ∈ (zqCfiGraph k q f).cliqueFinset k) (u : Fin k) :
     (cliqueSection hs u).1 = u :=
   ((Finset.mem_image.1 ((clique_image_fst_eq_univ hs).symm ▸ mem_univ u)).choose_spec).2
 
-open Classical in
 /-- The skew-symmetric zero-diagonal edge-label matrix induced by a `k`-clique in
 `zqCfiGraph k q f`. -/
 private noncomputable def cliqueMatrix (hs : s ∈ (zqCfiGraph k q f).cliqueFinset k)
@@ -211,12 +216,10 @@ private noncomputable def cliqueMatrix (hs : s ∈ (zqCfiGraph k q f).cliqueFins
   if h : u = w then 0
   else (cliqueSection hs u).2.val ⟨w, (cliqueSection_fst hs u).symm ▸ Ne.symm h⟩
 
-open Classical in
 private theorem cliqueMatrix_diag (hs : s ∈ (zqCfiGraph k q f).cliqueFinset k) (u : Fin k) :
     cliqueMatrix hs u u = 0 := by
   simp [cliqueMatrix]
 
-open Classical in
 private theorem cliqueMatrix_skew (hs : s ∈ (zqCfiGraph k q f).cliqueFinset k) (u w : Fin k) :
     cliqueMatrix hs u w + cliqueMatrix hs w u = 0 := by
   by_cases h : u = w
@@ -240,7 +243,6 @@ private theorem cliqueMatrix_skew (hs : s ∈ (zqCfiGraph k q f).cliqueFinset k)
     rw [h1, h2] at heq
     exact heq
 
-open Classical in
 private theorem cliqueMatrix_row_sum (hs : s ∈ (zqCfiGraph k q f).cliqueFinset k) (u : Fin k) :
     ∑ w : Fin k, cliqueMatrix hs u w = f u := by
   rw [Fintype.sum_eq_add_sum_subtype_ne _ u, cliqueMatrix_diag hs u, zero_add]
@@ -254,7 +256,6 @@ private theorem cliqueMatrix_row_sum (hs : s ∈ (zqCfiGraph k q f).cliqueFinset
     rfl
   rw [hsum, (cliqueSection hs u).2.property, hfst]
 
-open Classical in
 /-- Whenever `∑ u, f u ≠ 0` in `ZMod q`, `zqCfiGraph k q f` is `K_k`-free
 (holds for all `k : ℕ`). -/
 theorem card_cliqueFinset_zqCfiGraph_eq_zero (hf : ∑ u, f u ≠ 0) :
@@ -408,8 +409,8 @@ private def cliqueOfUpper (hk : 2 ≤ k) (c : UpperOffZero k → ZMod q) :
     Finset (ZqCfiVert k q 0) :=
   univ.image (vertOfUpper hk c)
 
-open Classical in
-private theorem cliqueOfUpper_mem (hk : 2 ≤ k) [NeZero q] (c : UpperOffZero k → ZMod q) :
+private theorem cliqueOfUpper_mem (hk : 2 ≤ k) [NeZero q] [DecidableRel (zqCfiGraph k q 0).Adj]
+    (c : UpperOffZero k → ZMod q) :
     cliqueOfUpper hk c ∈ (zqCfiGraph k q 0).cliqueFinset k := by
   rw [SimpleGraph.mem_cliqueFinset_iff, SimpleGraph.isNClique_iff]
   refine ⟨?_, ?_⟩
@@ -434,8 +435,8 @@ private theorem cliqueOfUpper_inj (hk : 2 ≤ k) {c₁ c₂ : UpperOffZero k →
   have hw : 1 ≤ w.val := Nat.le_trans hu (Nat.le_of_lt hlt)
   simpa only [vertOfUpper, fullMatrix, hu, hw, ↓reduceDIte, offZeroMatrix, hlt] using hval.symm
 
-open Classical in
 private theorem fullMatrix_eq_cliqueMatrix (hk : 2 ≤ k) [NeZero q]
+    [DecidableRel (zqCfiGraph k q 0).Adj]
     {s : Finset (ZqCfiVert k q 0)} (hs : s ∈ (zqCfiGraph k q 0).cliqueFinset k)
     (u w : Fin k) :
     fullMatrix (fun p : UpperOffZero k => cliqueMatrix hs p.val.1 p.val.2) u w =
@@ -485,10 +486,10 @@ private theorem fullMatrix_eq_cliqueMatrix (hk : 2 ≤ k) [NeZero q]
 
 end UpperTriangular
 
-open Classical in
 /-- Exact `k`-clique count of the untwisted `ℤ_q`-CFI graph (`k ≥ 2, q ≥ 1`):
 `#((zqCfiGraph k q 0).cliqueFinset k) = q ^ (k - 1).choose 2`. -/
-theorem card_cliqueFinset_zqCfiGraph_zero {k q : ℕ} (hk : 2 ≤ k) [NeZero q] :
+theorem card_cliqueFinset_zqCfiGraph_zero {k q : ℕ} (hk : 2 ≤ k) [NeZero q]
+    [DecidableRel (zqCfiGraph k q 0).Adj] :
     #((zqCfiGraph k q 0).cliqueFinset k) = q ^ (k - 1).choose 2 := by
   have heq : #((zqCfiGraph k q 0).cliqueFinset k) =
       #(univ : Finset (UpperOffZero k → ZMod q)) := by
@@ -917,7 +918,6 @@ private theorem bijPebbleWinsForever_of_iso {V₀ V₁ W₀ W₁ : Type*} [Finit
         (Q := FiniteVariable.CountingQuant) t ∅ (iso₁.symm ∘ b)
   exact (hstep0.trans hstep1).trans hstep2
 
-open Classical in
 /-- **One-sided `(k - 1)`-variable `C^{k-1}_{∞ω}` sentence undefinability lower bound for
 `Clique_k` and `#K_k % m` (`k ≥ 2, m ≥ 2`)**: setting `q = m + 1` (e.g. `q = 3` for `#K_k mod 2`)
 gives canonical `SimpleGraph (Fin n)` pairs with `#K_k(G₀) = (m + 1) ^ C(k - 1, 2) ≡ 1 (mod m)`
@@ -927,7 +927,8 @@ versus `#K_k(G₁) = 0` that are indistinguishable by every sentence
 lower bound and does not prove the matching `k`-pebble upper bound or `C^k_{∞ω}` definability of
 `#K_k % m`. -/
 theorem exists_infinitaryCounting_equiv_cliqueCount_mod {k m : ℕ} (hk : 2 ≤ k) (hm : 2 ≤ m) :
-    ∃ (n : ℕ) (hn : 0 < n) (G₀ G₁ : SimpleGraph (Fin n)),
+    ∃ (n : ℕ) (hn : 0 < n) (G₀ G₁ : SimpleGraph (Fin n))
+      (_ : DecidableRel G₀.Adj) (_ : DecidableRel G₁.Adj),
       #(G₀.cliqueFinset k) = (m + 1) ^ (k - 1).choose 2 ∧
       #(G₀.cliqueFinset k) % m = 1 ∧
       #(G₁.cliqueFinset k) = 0 ∧
@@ -938,6 +939,7 @@ theorem exists_infinitaryCounting_equiv_cliqueCount_mod {k m : ℕ} (hk : 2 ≤ 
         φ.freeVars = ∅ →
         ((letI := G₀.structure; φ.Realize (fun _ => (⟨0, hn⟩ : Fin n))) ↔
          (letI := G₁.structure; φ.Realize (fun _ => (⟨0, hn⟩ : Fin n))))) := by
+  classical
   -- Transport `zqCfiGraph k (m + 1) 0` and its unit-charged twin onto a shared `Fin n`.
   let q := m + 1
   have : NeZero q := ⟨by omega⟩
@@ -983,7 +985,7 @@ theorem exists_infinitaryCounting_equiv_cliqueCount_mod {k m : ℕ} (hk : 2 ≤ 
       @BijPebbleWinsForever Language.graph (Fin n) (Fin n)
         G₀.structure G₁.structure (k - 1) ∅ a b :=
     bijPebbleWinsForever_of_iso iso₀ iso₁ (k - 1) (bijPebbleWinsForever_zqCfiGraph hk u₀)
-  refine ⟨n, hn, G₀, G₁, hcard₀, hmod₀, hcard₁, hwin, fun φ hφ => ?_⟩
+  refine ⟨n, hn, G₀, G₁, inferInstance, inferInstance, hcard₀, hmod₀, hcard₁, hwin, fun φ hφ => ?_⟩
   exact (@bijPebbleWinsForever_iff_forall_infinitaryCountingFormula.{w} Language.graph
     (Fin n) (Fin n) G₀.structure G₁.structure (k - 1) _ _ ∅
     (fun _ => (⟨0, hn⟩ : Fin n)) (fun _ => (⟨0, hn⟩ : Fin n))).1

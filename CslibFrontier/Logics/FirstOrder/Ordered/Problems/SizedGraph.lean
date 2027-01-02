@@ -105,7 +105,7 @@ open FirstOrder Language Structure CategoryTheory
 vertices in either direction. Self-loops are ignored and `adj` need not be symmetric. -/
 @[expose] def IndependentSet : Query FO.sizedGraph :=
   {M | ∃ s : Set M,
-    s.ncard = {x : M | RelMap FO.sizedGraph.size ![x]}.ncard ∧
+    s.encard = {x : M | RelMap FO.sizedGraph.size ![x]}.encard ∧
       s.Pairwise fun x y => ¬ RelMap FO.sizedGraph.adj ![x, y]}
 
 /-- **Canonical ordered clique**: an ordered `sizedGraph` structure belongs to `Clique` when it has
@@ -113,7 +113,7 @@ a set of `|size|` vertices with `adj` edges between distinct vertices in both di
 Self-loops are ignored and `adj` need not be symmetric. -/
 @[expose] def Clique : Query FO.sizedGraph :=
   {M | ∃ s : Set M,
-    s.ncard = {x : M | RelMap FO.sizedGraph.size ![x]}.ncard ∧
+    s.encard = {x : M | RelMap FO.sizedGraph.size ![x]}.encard ∧
       s.Pairwise fun x y => RelMap FO.sizedGraph.adj ![x, y]}
 
 /-- **Canonical ordered vertex cover**: an ordered `sizedGraph` structure belongs to `VertexCover`
@@ -121,26 +121,30 @@ when it has a set of `|size|` vertices containing an endpoint of every `adj` edg
 vertices. Self-loops are ignored and `adj` need not be symmetric. -/
 @[expose] def VertexCover : Query FO.sizedGraph :=
   {M | ∃ s : Set M,
-    s.ncard = {x : M | RelMap FO.sizedGraph.size ![x]}.ncard ∧
+    s.encard = {x : M | RelMap FO.sizedGraph.size ![x]}.encard ∧
       ∀ x y, x ≠ y → RelMap FO.sizedGraph.adj ![x, y] → x ∈ s ∨ y ∈ s}
+
+private theorem encard_eq_iff_ncard_eq {α : Type*} [Finite α] {s t : Set α} :
+    s.encard = t.encard ↔ s.ncard = t.ncard := by
+  rw [← (Set.toFinite s).cast_ncard_eq, ← (Set.toFinite t).cast_ncard_eq, Nat.cast_inj]
 
 theorem mem_IndependentSet {M : Structure FO.sizedGraph} :
     M ∈ IndependentSet ↔ ∃ s : Set M,
       s.ncard = {x : M | RelMap FO.sizedGraph.size ![x]}.ncard ∧
         s.Pairwise fun x y => ¬ RelMap FO.sizedGraph.adj ![x, y] :=
-  Iff.rfl
+  exists_congr fun _ => and_congr_left fun _ => encard_eq_iff_ncard_eq
 
 theorem mem_Clique {M : Structure FO.sizedGraph} :
     M ∈ Clique ↔ ∃ s : Set M,
       s.ncard = {x : M | RelMap FO.sizedGraph.size ![x]}.ncard ∧
         s.Pairwise fun x y => RelMap FO.sizedGraph.adj ![x, y] :=
-  Iff.rfl
+  exists_congr fun _ => and_congr_left fun _ => encard_eq_iff_ncard_eq
 
 theorem mem_VertexCover {M : Structure FO.sizedGraph} :
     M ∈ VertexCover ↔ ∃ s : Set M,
       s.ncard = {x : M | RelMap FO.sizedGraph.size ![x]}.ncard ∧
         ∀ x y, x ≠ y → RelMap FO.sizedGraph.adj ![x, y] → x ∈ s ∨ y ∈ s :=
-  Iff.rfl
+  exists_congr fun _ => and_congr_left fun _ => encard_eq_iff_ncard_eq
 
 /-! ### Off-diagonal edge complement (`IndependentSet ↔_qfp Clique`) -/
 
@@ -209,6 +213,7 @@ theorem mem_Clique_complementEdgesInterpretation
   refine (complementEdgesInterpretation.mem_of_isoClosed FO.sizedGraph.isoClosed_Clique
     (by decide) M).symm.trans ?_
   dsimp [FO.sizedGraph.Clique, Bundled.of]
+  simp only [encard_eq_iff_ncard_eq]
   rw [ncard_size_eq_of_iff M _ {x : M | RelMap FO.sizedGraph.size ![x]}
     (relMap_complementEdges_size M), exists_ncard_image_iff, mem_IndependentSet]
   refine exists_congr fun s => and_congr_right fun _ => ?_
@@ -224,6 +229,7 @@ theorem mem_IndependentSet_complementEdgesInterpretation
   refine (complementEdgesInterpretation.mem_of_isoClosed FO.sizedGraph.isoClosed_IndependentSet
     (by decide) M).symm.trans ?_
   dsimp [FO.sizedGraph.IndependentSet, Bundled.of]
+  simp only [encard_eq_iff_ncard_eq]
   rw [ncard_size_eq_of_iff M _ {x : M | RelMap FO.sizedGraph.size ![x]}
     (relMap_complementEdges_size M), exists_ncard_image_iff, mem_Clique]
   refine exists_congr fun s => and_congr_right fun _ => ?_
@@ -287,6 +293,7 @@ theorem mem_VertexCover_complementSizeInterpretation
   refine (complementSizeInterpretation.mem_of_isoClosed FO.sizedGraph.isoClosed_VertexCover
     (by decide) M).symm.trans ?_
   dsimp [FO.sizedGraph.VertexCover, Bundled.of]
+  simp only [encard_eq_iff_ncard_eq]
   rw [ncard_size_eq_of_iff M _ {x : M | RelMap FO.sizedGraph.size ![x]}ᶜ
     (relMap_complementSize_size M), exists_ncard_image_iff, compl_surjective.exists,
     mem_IndependentSet]
@@ -303,6 +310,7 @@ theorem mem_IndependentSet_complementSizeInterpretation
   refine (complementSizeInterpretation.mem_of_isoClosed FO.sizedGraph.isoClosed_IndependentSet
     (by decide) M).symm.trans ?_
   dsimp [FO.sizedGraph.IndependentSet, Bundled.of]
+  simp only [encard_eq_iff_ncard_eq]
   rw [ncard_size_eq_of_iff M _ {x : M | RelMap FO.sizedGraph.size ![x]}ᶜ
     (relMap_complementSize_size M), exists_ncard_image_iff, compl_surjective.exists,
     mem_VertexCover]
