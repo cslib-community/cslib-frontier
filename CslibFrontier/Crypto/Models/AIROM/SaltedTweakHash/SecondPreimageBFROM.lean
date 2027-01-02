@@ -1,0 +1,286 @@
+/-
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Phillipp Schoppmann
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Crypto.Models.AIROM.SaltedTweakHash.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedTweakHash.Preimage
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
+import CslibFrontier.Languages.Probabilistic.Oracle.Vector
+import CslibFrontier.Probability.PMF.UniformEval
+import Mathlib.Tactic.Positivity
+
+/-!
+# Salted Tweakable Multi-Target Second-Preimage Resistance in the `BF-ROM`
+
+This module proves concrete `(P, T)`-`BF-ROM` multi-target second-preimage resistance bounds for
+a salted tweakable random oracle `H : Salt × Tweak × X → R` over an injective tuple of tweaks
+`tw : Fin m → Tweak`, both when the adversary receives `(a, xs)` and when it receives
+`(a, xs, ys)` with `ys i = H (a, tw i, xs i)` supplied upfront.
+
+The reduction resamples the `m` distinct challenge coordinates `(a, tw i, xs i)` via
+`BitFixingOracle.toPMF_bind_bind_extend`, answers queries to those challenge coordinates with
+`ys i` via `ProbOracleComp.simulate`, and reduces directly to `cylinderAcc_mtHitTarget_le` and
+`avg_exists_tweak_eq_le`. This yields the `m`-free bound
+`P / (|Salt| * |X|) + P / (|Salt| * |R|) + (T + 1) / |R|` (and exact `0` at `m = 0`).
+-/
+
+namespace Cslib.Crypto.AIROM.SaltedTweakHash
+
+open Cslib.Probability Cslib.ProbOracleComp
+open scoped NNReal Probability
+
+/-! ### Challenge-Point Simulation -/
+
+section Simulation
+
+variable {Salt Tweak X R : Type}
+
+private noncomputable def secHitBody [DecidableEq X] [DecidableEq R] {m : ℕ}
+    (tw : Fin m → Tweak) (a : Salt) (xs : Fin m → X) (ys : Fin m → R)
+    (p : ProbOracleComp (fun _ : Salt × Tweak × X => R) (Option (Fin m × X))) :
+    ProbOracleComp (fun _ : Salt × Tweak × X => R) Bool := do
+  match ← p with
+  | none => return false
+  | some (i, x') =>
+    let y' ← ProbOracleComp.query (a, tw i, x')
+    return decide (x' ≠ xs i ∧ y' = ys i)
+
+private noncomputable def challengeHandler {m : ℕ}
+    (tw : Fin m → Tweak) (a : Salt) (xs : Fin m → X) (ys : Fin m → R) :
+    Salt × Tweak × X → ProbOracleComp (fun _ : Salt × Tweak × X => R) R :=
+  Function.extend (fun i => (a, tw i, xs i)) (fun i => pure (ys i)) ProbOracleComp.query
+
+private theorem prob_run_secHitBody_extend_le [Finite X] [DecidableEq X] [DecidableEq R] {m : ℕ}
+    (H : Salt × Tweak × X → R) (a : Salt) {tw : Fin m → Tweak} (htw : Function.Injective tw)
+    (xs : Fin m → X) (ys : Fin m → R)
+    (p : ProbOracleComp (fun _ : Salt × Tweak × X => R) (Option (Fin m × X))) :
+    Pr[(secHitBody tw a xs ys p).run
+        fun q => pure (Function.extend (fun i => (a, tw i, xs i)) ys H q)] ≤
+      Pr[(mtHitTarget tw a ys (simulate (challengeHandler tw a xs ys) p)).run
+        fun q => pure (H q)] := by
+  cases nonempty_fintype X
+  have hnot (i : Fin m) (x' : X) (hne : x' ≠ xs i) :
+      ¬ ∃ j : Fin m, (a, tw j, xs j) = (a, tw i, x') := fun ⟨j, hj⟩ =>
+    hne <| by rw [← (Prod.mk.inj (Prod.mk.inj hj).2).2, htw (Prod.mk.inj (Prod.mk.inj hj).2).1]
+  have hhandler (q : Salt × Tweak × X) :
+      (challengeHandler tw a xs ys q).run (fun q => pure (H q)) =
+        pure (Function.extend (fun i => (a, tw i, xs i)) ys H q) := by
+    classical
+    rw [challengeHandler, Function.extend_def, Function.extend_def]
+    split_ifs <;> simp
+  unfold secHitBody mtHitTarget
+  simp only [run_bind, run_simulate, hhandler, ProbComp.probability_bind]
+  refine Finset.sum_le_sum fun res _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
+  cases res with
+  | none => simp
+  | some pair =>
+    simp only [run_bind, run_query, run_pure, pure_bind, ProbComp.eval_pure, PMF.pure_apply]
+    by_cases hne : pair.2 ≠ xs pair.1
+    · simp [hne, Function.extend_apply' _ _ _ (hnot pair.1 pair.2 hne)]
+    · simp [hne]
+
+end Simulation
+
+/-! ### `BF-ROM` Multi-Target Second-Preimage Bounds -/
+
+section BFROM
+
+variable {Salt Tweak X R : Type}
+  [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+  [Fintype Tweak] [DecidableEq Tweak]
+  [Fintype X] [Nonempty X] [DecidableEq X]
+  [Fintype R] [Nonempty R] [DecidableEq R]
+
+private theorem bfromGame_saltedTweakMtSecPreimage_eq_withDigests {m P : ℕ}
+    (O : BitFixingOracle (Salt × Tweak × X) R P) (tw : Fin m → Tweak)
+    (B : Salt × (Fin m → X) →
+      ProbOracleComp (fun _ : Salt × Tweak × X => R) (Option (Fin m × X))) :
+    bfromGame O (saltedTweakMtSecPreimageExperiment tw) B =
+      bfromGame O (saltedTweakMtSecPreimageWithDigestsExperiment tw)
+        (fun p => B (p.1, p.2.1)) := by
+  unfold bfromGame evalAgainstOracle saltedTweakMtSecPreimageExperiment
+    saltedTweakMtSecPreimageWithDigestsExperiment
+  refine congrArg (O.toPMF.bind ·) (funext fun H => congrArg ProbComp.eval ?_)
+  simp only [run_bind, run_sample, run_pi_query, pure_bind]
+  refine bind_congr fun a => bind_congr fun xs => bind_congr fun res => ?_
+  cases res with
+  | none => simp
+  | some pair => simp [eq_comm]
+
+/-- Exact `0` success probability in the `BF-ROM` multi-target second-preimage game with digests
+when `m = 0`. -/
+public theorem bfrom_saltedTweakMtSecPreimageWithDigests_zero_targets {P : ℕ}
+    (O : BitFixingOracle (Salt × Tweak × X) R P) (tw : Fin 0 → Tweak)
+    (B : Salt × (Fin 0 → X) × (Fin 0 → R) →
+      ProbOracleComp (fun _ : Salt × Tweak × X => R) (Option (Fin 0 × X))) :
+    Game.succProbability (bfromGame O (saltedTweakMtSecPreimageWithDigestsExperiment tw) B) =
+      0 := by
+  rw [← NNReal.coe_eq_zero, Game.coe_succProbability, bfromGame, evalAgainstOracle,
+    Probability.PMF.bind_apply_toReal]
+  refine Finset.sum_eq_zero fun H _ => mul_eq_zero_of_right _ ?_
+  unfold saltedTweakMtSecPreimageWithDigestsExperiment
+  simp only [run_bind, run_sample, run_pi_query, pure_bind, ProbComp.probability_bind,
+    ProbComp.eval_uniform]
+  refine Finset.sum_eq_zero fun a _ => mul_eq_zero_of_right _ <|
+    Finset.sum_eq_zero fun xs _ => mul_eq_zero_of_right _ <| Finset.sum_eq_zero fun res _ => ?_
+  cases res with
+  | none => simp
+  | some pair => exact pair.1.elim0
+
+/-- Exact `0` success probability in the `BF-ROM` multi-target second-preimage game when `m = 0`. -/
+public theorem bfrom_saltedTweakMtSecPreimage_zero_targets {P : ℕ}
+    (O : BitFixingOracle (Salt × Tweak × X) R P) (tw : Fin 0 → Tweak)
+    (B : Salt × (Fin 0 → X) →
+      ProbOracleComp (fun _ : Salt × Tweak × X => R) (Option (Fin 0 × X))) :
+    Game.succProbability (bfromGame O (saltedTweakMtSecPreimageExperiment tw) B) = 0 := by
+  rw [bfromGame_saltedTweakMtSecPreimage_eq_withDigests]
+  exact bfrom_saltedTweakMtSecPreimageWithDigests_zero_targets O tw _
+
+omit [Nonempty Salt] [Nonempty X] in
+private theorem secPreimage_extend_ys_le {m P T : ℕ}
+    (O : BitFixingOracle (Salt × Tweak × X) R P)
+    {tw : Fin m → Tweak} (htw : Function.Injective tw)
+    (B : Salt × (Fin m → X) × (Fin m → R) →
+      ProbOracleComp (fun _ : Salt × Tweak × X => R) (Option (Fin m × X)))
+    (hB : ∀ c, (B c).IsQueryBounded T) (a : Salt) (xs : Fin m → X) (ys : Fin m → R) :
+    ∑ H, (O.toPMF H).toReal *
+        Pr[(secHitBody tw a xs ys (B (a, xs, ys))).run
+          fun q => pure (Function.extend (fun i => (a, tw i, xs i)) ys H q)] ≤
+      (if ∃ u ∈ O.fixed, ∃ i : Fin m,
+          match u with | (s, t, x) => s = a ∧ t = tw i ∧ O.vals (s, t, x) = ys i
+        then (1 : ℝ) else 0) + ((T + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ) := by
+  by_cases hbad : ∃ u ∈ O.fixed, ∃ i : Fin m,
+      match u with | (s, t, x) => s = a ∧ t = tw i ∧ O.vals (s, t, x) = ys i
+  · rw [ite_eq_left hbad, ← Probability.PMF.bind_apply_toReal]
+    exact le_add_of_le_of_nonneg (Probability.PMF.toReal_apply_le_one _ _) (by positivity)
+  · rw [ite_eq_right hbad, zero_add]
+    let p' := simulate (challengeHandler tw a xs ys) (B (a, xs, ys))
+    have hhandler (q : Salt × Tweak × X) :
+        (challengeHandler tw a xs ys q).IsQueryBounded 1 := by
+      classical
+      rw [challengeHandler, Function.extend_def]
+      split_ifs
+      exacts [.pure _ 1, .query q]
+    refine (Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left
+      (prob_run_secHitBody_extend_le H a htw xs ys (B (a, xs, ys)))
+      ENNReal.toReal_nonneg).trans ?_
+    rw [show (∑ H, (O.toPMF H).toReal * Pr[(mtHitTarget tw a ys p').run fun q => pure (H q)]) =
+        cylinderAcc O.toPMF ∅ O.vals (mtHitTarget tw a ys p') by
+      rw [cylinderAcc_empty, evalAgainstOracle, Probability.PMF.bind_apply_toReal]]
+    simpa only [Finset.card_empty, zero_add, pow_one] using
+      cylinderAcc_mtHitTarget_le O htw
+        (fun s t x hu i h1 h2 h3 => hbad ⟨(s, t, x), hu, i, h1, h2, h3⟩)
+        (IsQueryBounded.simulate hhandler (hB (a, xs, ys)))
+        ∅ (Finset.disjoint_empty_left _) O.vals
+        (fun _ _ _ h => absurd h (Finset.notMem_empty _))
+
+omit [Nonempty Salt] [Nonempty X] in
+private theorem secPreimage_slice_le {m P T : ℕ}
+    (O : BitFixingOracle (Salt × Tweak × X) R P)
+    {tw : Fin m → Tweak} (htw : Function.Injective tw)
+    (B : Salt × (Fin m → X) × (Fin m → R) →
+      ProbOracleComp (fun _ : Salt × Tweak × X => R) (Option (Fin m × X)))
+    (hB : ∀ c, (B c).IsQueryBounded T) (a : Salt) (xs : Fin m → X) :
+    ∑ H : Salt × Tweak × X → R, (O.toPMF H).toReal *
+        Pr[(secHitBody tw a xs (fun i => H (a, tw i, xs i))
+          (B (a, xs, fun i => H (a, tw i, xs i)))).run fun q => pure (H q)] ≤
+      (if ∃ u ∈ O.fixed, ∃ i : Fin m,
+          match u with | (s, t, x) => s = a ∧ t = tw i ∧ x = xs i
+        then (1 : ℝ) else 0) +
+      ((Fintype.card (Fin m → R) : ℝ)⁻¹ * ∑ ys : Fin m → R,
+        if ∃ u ∈ O.fixed, ∃ i : Fin m,
+            match u with | (s, t, x) => s = a ∧ t = tw i ∧ O.vals (s, t, x) = ys i
+        then (1 : ℝ) else 0) +
+      ((T + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ) := by
+  have hRm_pos : (0 : ℝ) < Fintype.card (Fin m → R) := Nat.cast_pos.mpr Fintype.card_pos
+  by_cases hch : ∃ u ∈ O.fixed, ∃ i : Fin m,
+      match u with | (s, t, x) => s = a ∧ t = tw i ∧ x = xs i
+  · rw [ite_eq_left hch, add_assoc, ← Probability.PMF.bind_apply_toReal]
+    exact le_add_of_le_of_nonneg (Probability.PMF.toReal_apply_le_one _ _) (by positivity)
+  · rw [ite_eq_right hch, zero_add]
+    let e : Fin m → Salt × Tweak × X := fun i => (a, tw i, xs i)
+    have he : Function.Injective e := fun _ _ h => htw (Prod.mk.inj (Prod.mk.inj h).2).1
+    have hfree : ∀ i : Fin m, e i ∉ O.fixed :=
+      fun i hi => hch ⟨(a, tw i, xs i), hi, i, rfl, rfl, rfl⟩
+    let g (H : Salt × Tweak × X → R) : PMF Bool :=
+      ProbComp.eval ((secHitBody tw a xs (fun i => H (e i))
+        (B (a, xs, fun i => H (e i)))).run fun q => pure (H q))
+    have hresamp := congrArg (fun ν : PMF Bool => (ν true).toReal)
+      (O.toPMF_bind_bind_extend he hfree g).symm
+    have hcomp (ys : Fin m → R) (H : Salt × Tweak × X → R) :
+        (fun i => Function.extend e ys H (e i)) = ys := funext fun i => he.extend_apply ys H i
+    simp only [Probability.PMF.bind_apply_toReal, Probability.PMF.uniformOfFintype_apply_toReal,
+      ← Finset.mul_sum, uniformOracle, g, hcomp] at hresamp
+    rw [hresamp, sum_mul_scalar_sum_comm]
+    refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun ys _ =>
+      secPreimage_extend_ys_le O htw B hB a xs ys) (by positivity)).trans_eq ?_
+    rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+      mul_add, inv_mul_cancel_left₀ hRm_pos.ne']
+
+/-- **BF-ROM Salted Tweakable Multi-Target Second-Preimage Bound (with digests supplied).**
+Against any `P`-bit-fixing oracle `O` on `Salt × Tweak × X → R` and any injective tuple
+`tw : Fin m → Tweak`, every `T`-query adversary given `(a, xs, ys)` wins with probability at most
+`P / (|Salt| * |X|) + P / (|Salt| * |R|) + (T + 1) / |R|`, with no `m` factor. -/
+public theorem bfrom_saltedTweakMtSecPreimageWithDigests_le {m P T : ℕ}
+    (O : BitFixingOracle (Salt × Tweak × X) R P)
+    {tw : Fin m → Tweak} (htw : Function.Injective tw)
+    (B : Salt × (Fin m → X) × (Fin m → R) →
+      ProbOracleComp (fun _ : Salt × Tweak × X => R) (Option (Fin m × X)))
+    (hB : ∀ c, (B c).IsQueryBounded T) :
+    (Game.succProbability (bfromGame O (saltedTweakMtSecPreimageWithDigestsExperiment tw) B) :
+        ℝ) ≤
+      (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card X : ℝ)) +
+        (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card R : ℝ)) +
+        ((T + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ) := by
+  have hS_pos : (0 : ℝ) < Fintype.card Salt := by exact_mod_cast Fintype.card_pos (α := Salt)
+  have hXm_pos : (0 : ℝ) < Fintype.card (Fin m → X) := by
+    exact_mod_cast Fintype.card_pos (α := Fin m → X)
+  have hgame : bfromGame O (saltedTweakMtSecPreimageWithDigestsExperiment tw) B =
+      (PMF.uniformOfFintype Salt).bind fun a => (PMF.uniformOfFintype (Fin m → X)).bind fun xs =>
+        O.toPMF.bind fun H => ProbComp.eval ((secHitBody tw a xs (fun i => H (a, tw i, xs i))
+          (B (a, xs, fun i => H (a, tw i, xs i)))).run fun q => pure (H q)) := by
+    simp only [bfromGame, evalAgainstOracle, saltedTweakMtSecPreimageWithDigestsExperiment,
+      run_bind, run_sample, run_pi_query, pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform]
+    rw [PMF.bind_comm]
+    refine congrArg _ (funext fun a => ?_)
+    rw [PMF.bind_comm]
+    simp only [secHitBody, run_bind, ProbComp.eval_bind]
+    rfl
+  rw [Game.coe_succProbability, hgame]
+  simp only [Probability.PMF.bind_apply_toReal, Probability.PMF.uniformOfFintype_apply_toReal]
+  rw [← Finset.mul_sum]
+  refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun a _ =>
+    (Finset.mul_sum _ _ _).symm.trans_le <| mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun xs _ =>
+      secPreimage_slice_le O htw B hB a xs) (by positivity)) (by positivity)).trans ?_
+  simp_rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+    mul_add, inv_mul_cancel_left₀ hXm_pos.ne']
+  rw [Finset.sum_add_distrib, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ,
+    nsmul_eq_mul, mul_add, mul_add, inv_mul_cancel_left₀ hS_pos.ne']
+  exact add_le_add (add_le_add (avg_exists_tweak_eq_le O tw htw (fun u => u.2.2))
+    (avg_exists_tweak_eq_le O tw htw O.vals)) le_rfl
+
+/-- **BF-ROM Salted Tweakable Multi-Target Second-Preimage Bound (without digests).**
+Against any `P`-bit-fixing oracle `O` on `Salt × Tweak × X → R` and any injective tuple
+`tw : Fin m → Tweak`, every `T`-query adversary given `(a, xs)` wins with probability at most
+`P / (|Salt| * |X|) + P / (|Salt| * |R|) + (T + 1) / |R|`, with no `m` factor. -/
+public theorem bfrom_saltedTweakMtSecPreimage_le {m P T : ℕ}
+    (O : BitFixingOracle (Salt × Tweak × X) R P)
+    {tw : Fin m → Tweak} (htw : Function.Injective tw)
+    (B : Salt × (Fin m → X) →
+      ProbOracleComp (fun _ : Salt × Tweak × X => R) (Option (Fin m × X)))
+    (hB : ∀ c, (B c).IsQueryBounded T) :
+    (Game.succProbability (bfromGame O (saltedTweakMtSecPreimageExperiment tw) B) : ℝ) ≤
+      (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card X : ℝ)) +
+        (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card R : ℝ)) +
+        ((T + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ) := by
+  rw [bfromGame_saltedTweakMtSecPreimage_eq_withDigests]
+  exact bfrom_saltedTweakMtSecPreimageWithDigests_le O htw _ fun p => hB (p.1, p.2.1)
+
+end BFROM
+
+end Cslib.Crypto.AIROM.SaltedTweakHash
