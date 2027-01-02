@@ -34,3 +34,7 @@ register_result "black-pebbling-binary-tree-evaluation-branching-programs" where
     a constant independent of ell bounds the size by c*k^(h+1). The zero-width and height-zero \
     boundary cases are included; arbitrary fan-in, non-power-of-two alphabets, Boolean and \
     nondeterministic bounds, and lower bounds are not claimed."
+  review := .agentReviewed
+  reviewNote := "Independent non-author AI source check by pebbling-exact-head-source against \
+    arXiv:1005.2642v1 (15 May 2010) at commit 4632b660b26f1360a0940032941ba8e4ef93595e; \
+    not a human review. https://github.com/cslib-community/cslib-frontier/pull/26554#issuecomment-8315256303"
