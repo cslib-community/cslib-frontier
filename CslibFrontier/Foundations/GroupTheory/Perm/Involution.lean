@@ -47,7 +47,7 @@ public section
 
 namespace Cslib.ForMathlib.Equiv.Perm
 
-open _root_.Equiv _root_.Equiv.Perm Finset
+open _root_.Equiv _root_.Equiv.Perm _root_.Finset
 open scoped Nat
 
 variable {α : Type*}
