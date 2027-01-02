@@ -203,9 +203,10 @@ structure CapRowContracts : Prop where
     v < 2 ^ s → S.Call Q w W G X.dc g₁ [u, v] X.m₂ fun g' z => g' = g₁ ∧
       z = childCodeData p N M₀ (.ofTask r.task) r.budget u v ∧ z < 2 ^ s
   /-- The pop bounds in a frame. -/
-  popOkVal : ∀ (r : DescentRow P) g₁ u v, FrameAt A Y r g₁ → width g₁ ≤ G → u < 2 ^ s →
-    v < 2 ^ s → S.Call Q w W G X.dp g₁ [u, v] X.m₂ fun g' z => g' = g₁ ∧
-      z = (popOkData p N tokens r.budget u v).toNat ∧ z < 2 ^ s
+  popOkVal : ∀ rs (r : DescentRow P) g₁ u v, (𝒞).row root rs = some r → FrameAt A Y r g₁ →
+    width g₁ ≤ G → u < 2 ^ s → v < 2 ^ s →
+      S.Call Q w W G X.dp g₁ [u, v] X.m₂ fun g' z => g' = g₁ ∧
+        z = (popOkData p N tokens r.budget u v).toNat ∧ z < 2 ^ s
   /-- The route value in a frame. -/
   routeVal : RouteCall (P := P) read p N ζBits ηBits c margin base low M₀ tokens
     (capAdmits read p N ζBits ηBits c margin precision root) K Q w W G s S A Y

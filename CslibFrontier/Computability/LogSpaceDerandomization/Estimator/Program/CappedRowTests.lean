@@ -160,6 +160,13 @@ variable {Q : WithCalls} {w : List Bool} {W G s n : ℕ} {S : Spec}
   {D : PositionDescent (DescentRow P) ℕ} {root : DescentRow P} {Lb : ℕ → Prop}
   {Rb : (ℕ → ℕ) → List ℕ → ℕ → Prop} {node B : ℕ} {A : RowArgIdx} {Y : RowCallIdx}
 
+/-- **Registers of a frame origin hold the frame of a row of the descent.** -/
+theorem FrameOrigin.row {fr cl m₁ m₃ : ℕ} {g₁ : List ℕ} {r : DescentRow P}
+    (ho : FrameOrigin Q w W G s S D root Lb Rb node B A Y fr cl m₁ m₃ g₁) (hfa : FrameAt A Y r g₁) :
+    ∃ rs, D.row root rs = some r :=
+  let ⟨_, _, k, _, _, _, hc, hfa', _⟩ := ho
+  ⟨k.records, frameAt_unique hfa' hfa ▸ hc⟩
+
 omit [Fact P.Prime] in
 /-- **The registers of a legal state fit** the global width, by the run of the frame procedure of
 `FrameCall` from them. -/
@@ -243,7 +250,8 @@ stored budget of the frame (`popOkData`), on a group code and a count that fit t
 theorem capPopOk_holdsAt (hB : 7 ≤ B)
     (hF : FrameCall Q w W G s S (capDescent read p N ζBits ηBits c margin base low M₀ tokens
       admits K) root Lb Rb node B A Y fr cl m₁ m₃)
-    (hd : ∀ (r : DescentRow P) g₁ a b, FrameAt A Y r g₁ → width g₁ ≤ G →
+    (hd : ∀ rs (r : DescentRow P) g₁ a b, (capDescent read p N ζBits ηBits c margin base low M₀
+      tokens admits K).row root rs = some r → FrameAt A Y r g₁ → width g₁ ≤ G →
       a < 2 ^ s → b < 2 ^ s → S.Call Q w W G d g₁ [a, b] m₂ fun g' v =>
         g' = g₁ ∧ v = (popOkData p N tokens r.budget a b).toNat ∧ v < 2 ^ s)
     (hsm : ∀ g ℓ m, ((capDescent read p N ζBits ηBits c margin base low M₀ tokens
@@ -257,7 +265,8 @@ theorem capPopOk_holdsAt (hB : 7 ≤ B)
   obtain ⟨hℓ, hm⟩ := hsm g ℓ m hpre
   simp only [popOkSpec, rowSpec, heldNode_eq hB hR.2, hq, List.getD_cons_zero]
   refine (frameValue_triple (V := fun _ r a b => (popOkData p N tokens r.budget a b).toNat) hF
-      (fun r g₁ a b h _ => hd r g₁ a b h) hW (hn _ ℓ) hR hz hℓ
+      (fun r g₁ a b h ho => (ho.row h).elim fun rs hrs => hd rs r g₁ a b hrs h) hW (hn _ ℓ) hR hz
+      hℓ
       hm).conseq (fun _ h => h)
     fun y ⟨r, hrow, hy, hv⟩ => ?_
   rintro x' k' hR' - - ℓ' m' h
