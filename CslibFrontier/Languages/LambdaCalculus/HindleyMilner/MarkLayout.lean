@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.GraphOutput
 public import CslibFrontier.Algorithms.PRAM.ComponentLabeling.SortedScatter
+public import Mathlib.Data.Nat.Log
 
 /-!
 # Storage for a parallel reachability wave
