@@ -29,15 +29,20 @@ Lifts the `(P, T)`-`BF-ROM` derived-session-key secrecy bounds in
 `T = 0` bounds, junk-free `S = 0` pure-ROM corollaries, and sharp `Filter.Eventually` `Negligible`
 lifts.
 
-**Scope disclosure (intermediate reduction steps):** The conditional `T ≥ 1` theorems below
+**Scope disclosure (intermediate reduction steps):** The conditional `T >= 1` theorems below
 (`airom_saltedDKG_le_of_dlog_le`, `airom_saltedDKGHit_le_two_of_dlog_le`,
-`airom_saltedDKG_pure_le_of_dlog_le`, `negligible_airom_saltedDKG_of_dlog_le`) fall short of
+`airom_saltedDKG_pure_le_dlog`, `negligible_airom_saltedDKG_of_dlog_le`) fall short of
 standalone computational discrete-log derived-key secrecy. Every conditional theorem assumes a
 bound (`hDLog` / `hDLogBound`) directly on the proof-built trapdoor-free DLog target experiment
 `saltedDKGDLogExp` for a computationally unbounded `AIROMAdversary` without an adversary efficiency
 class or reduction efficiency certificate; standalone computational DLog secrecy of salted DKG
-remains open. Moreover, for `T ≥ 1`, `hDLogBound` requires `P n < |F n|` (at `P n ≥ |F n|`, a
-bit-fixing oracle can embed precomputed discrete-log tables on a fixed salt).
+remains open. At `T = 1`, `saltedDKGDLogExp` inspects only logged query inputs (`a' = a` and
+`x * g = sk * g`), never oracle outputs, so success probability is independent of `O` and `P`
+(negligible `eps_dlog` requires superpolynomial `|F n|` for the `1 / |F n|` guessing floor, not
+`P n < |F n|`). At `T >= 2`, a budget-`P` bit-fixing oracle can embed `min P |F|` precomputed
+discrete-log table entries on a fixed salt, so `P < |F|` is only necessary for `< 1` bounds, and
+negligible `eps_dlog` in `negligible_airom_saltedDKG_of_dlog_le` requires `P_d(n) / |F n|` to be
+negligible (`hDenom` alone constrains only `|Salt n| * |F n|`).
 
 By contrast, the `T = 0` bounds (`airom_saltedDKG_zero_le`, `airom_saltedDKG_zero_le_salt`,
 `airom_saltedDKG_pure_zero_eq`) are fully unconditional and assume no hardness premise.
@@ -50,7 +55,7 @@ By contrast, the `T = 0` bounds (`airom_saltedDKG_zero_le`, `airom_saltedDKG_zer
   `AI-ROM` and `S = 0, T = 0` pure-ROM bounds.
 * `Cslib.Crypto.AIROM.SaltedDKG.airom_saltedDKG_le_of_dlog_le`,
   `Cslib.Crypto.AIROM.SaltedDKG.airom_saltedDKGHit_le_two_of_dlog_le`,
-  `Cslib.Crypto.AIROM.SaltedDKG.airom_saltedDKG_pure_le_of_dlog_le`: conditional `(S, T)`-`AI-ROM`
+  `Cslib.Crypto.AIROM.SaltedDKG.airom_saltedDKG_pure_le_dlog`: conditional `(S, T)`-`AI-ROM`
   and junk-free `S = 0` pure-ROM reduction steps (using `airom_to_bfrom_distinguish_of_le`,
   `airom_to_bfrom_search_two_of_le`, and `airomGame_zero_advice_eq_bfromGame`).
 * `Cslib.Crypto.AIROM.SaltedDKG.negligible_airom_saltedDKG_of_dlog_le`: sharp `Filter.Eventually`
@@ -63,7 +68,7 @@ open Cslib.Probability Cslib.ProbOracleComp
 open Cslib.Crypto.Protocols.SecretSharing
 open scoped NNReal Probability
 
-/-! ### Unconditional `T = 0` and Conditional `T ≥ 1` `AI-ROM` Bounds -/
+/-! ### Unconditional `T = 0` and Conditional `T >= 1` `AI-ROM` Bounds -/
 
 section ConcreteAIROM
 
@@ -76,11 +81,12 @@ variable {F Party G Salt Info Out State : Type}
   [Fintype Out] [Nonempty Out]
 
 /-- **Unconditional `T = 0` `(S, 0)`-`AI-ROM` Salted DKG Derived-Key Secrecy Bound.** For every
-`1 ≤ P` and `0 < slack`, any `(S, 0)`-`AI-ROM` adversary achieves distinguishing advantage at most
+`1 <= P`, `0 < slack`, and qualified set `Q` containing honest dealer `hStar in Q`, any `(S, 0)`-
+`AI-ROM` adversary achieves distinguishing advantage at most
 `P / (|Salt| * |F|) + 2 * log 2 * (S + slack) / P + 2 ^ (-slack)`, with no hardness premise. -/
 public theorem airom_saltedDKG_zero_le {S P : ℕ}
-    (params : Shamir.Params F Party) (I Q : Finset Party) (hStar : Party) (g h : G)
-    (corrupt extra : Party → DealerCoins params)
+    (params : Shamir.Params F Party) (I Q : Finset Party) {hStar : Party} (hhStarQ : hStar ∈ Q)
+    (g h : G) (corrupt extra : Party → DealerCoins params)
     (A : SaltedDKGAdversary F Party G Salt Info Out State params I S)
     (hA : A.IsQueryBounded 0) (hP : 1 ≤ P) {slack : ℝ} (hslack : 0 < slack) :
     (Game.advantage
@@ -95,14 +101,14 @@ public theorem airom_saltedDKG_zero_le {S P : ℕ}
     (fun _ hB => (isQueryBounded_saltedDKGIdealExp params I Q hStar g h corrupt extra hB).mono
       (by omega))
     A hA hP hslack fun O σ =>
-      bfrom_saltedDKG_zero_le O params I Q hStar g h corrupt extra (hA.online_bounded σ)
+      bfrom_saltedDKG_zero_le O params I Q hhStarQ g h corrupt extra (hA.online_bounded σ)
   simpa only [saltedDKGRealGame, saltedDKGIdealGame, mul_zero, zero_add, Nat.cast_one, mul_one]
     using hb
 
 /-- **Unconditional `T = 0` `(S, 0)`-`AI-ROM` Derived-Key Secrecy Bound (`P / |Salt|` form).** -/
 public theorem airom_saltedDKG_zero_le_salt {S P : ℕ}
-    (params : Shamir.Params F Party) (I Q : Finset Party) (hStar : Party) (g h : G)
-    (corrupt extra : Party → DealerCoins params)
+    (params : Shamir.Params F Party) (I Q : Finset Party) {hStar : Party} (hhStarQ : hStar ∈ Q)
+    (g h : G) (corrupt extra : Party → DealerCoins params)
     (A : SaltedDKGAdversary F Party G Salt Info Out State params I S)
     (hA : A.IsQueryBounded 0) (hP : 1 ≤ P) {slack : ℝ} (hslack : 0 < slack) :
     (Game.advantage
@@ -110,7 +116,7 @@ public theorem airom_saltedDKG_zero_le_salt {S P : ℕ}
       (saltedDKGIdealGame params I Q hStar g h corrupt extra A) : ℝ) ≤
       (P : ℝ) / (Fintype.card Salt : ℝ) +
         2 * Real.log 2 * ((S : ℝ) + slack) / (P : ℝ) + (2 : ℝ) ^ (-slack) := by
-  refine (airom_saltedDKG_zero_le params I Q hStar g h corrupt extra A hA hP hslack).trans ?_
+  refine (airom_saltedDKG_zero_le params I Q hhStarQ g h corrupt extra A hA hP hslack).trans ?_
   have hF1 : (1 : ℝ) ≤ (Fintype.card F : ℝ) := by exact_mod_cast Fintype.card_pos (α := F)
   have hdiv : (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card F : ℝ)) ≤
       (P : ℝ) / (Fintype.card Salt : ℝ) :=
@@ -118,12 +124,12 @@ public theorem airom_saltedDKG_zero_le_salt {S P : ℕ}
       (by exact_mod_cast Fintype.card_pos (α := Salt)) (le_mul_of_one_le_right (by positivity) hF1)
   linarith
 
-/-- **Unconditional Pure-ROM (`S = 0, T = 0`) Derived-Key Secrecy Equality.** With zero advice and
-zero online random-oracle queries, real and ideal derived-key games are identically
-indistinguishable (`advantage = 0`). -/
+/-- **Unconditional Pure-ROM (`S = 0, T = 0`) Derived-Key Secrecy Equality.** With zero advice,
+zero online random-oracle queries, and a qualified set `Q` containing honest dealer `hStar in Q`,
+real and ideal derived-key games are identically indistinguishable (`advantage = 0`). -/
 public theorem airom_saltedDKG_pure_zero_eq
-    (params : Shamir.Params F Party) (I Q : Finset Party) (hStar : Party) (g h : G)
-    (corrupt extra : Party → DealerCoins params)
+    (params : Shamir.Params F Party) (I Q : Finset Party) {hStar : Party} (hhStarQ : hStar ∈ Q)
+    (g h : G) (corrupt extra : Party → DealerCoins params)
     (A : SaltedDKGAdversary F Party G Salt Info Out State params I 0)
     (hA : A.IsQueryBounded 0) :
     Game.advantage
@@ -138,15 +144,17 @@ public theorem airom_saltedDKG_pure_zero_eq
       airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ => Classical.arbitrary Out) Fin.elim0]
     simpa only [Nat.cast_zero, zero_div] using
       bfrom_saltedDKG_zero_le (P := 0) ⟨∅, le_rfl, fun _ => Classical.arbitrary Out⟩
-        params I Q hStar g h corrupt extra (hA.online_bounded Fin.elim0)
+        params I Q hhStarQ g h corrupt extra (hA.online_bounded Fin.elim0)
   exact le_antisymm hle (NNReal.coe_nonneg _)
 
 /-- Intermediate reduction step (not a standalone computational security theorem): after
 `bfrom_saltedDKG_le`, lifts the `(P, T)`-`BF-ROM` salted DKG derived-session-key bound through
-bit-fixing presampling for any `1 ≤ P` and `0 < slack`, assuming `hDLog` directly on the
+bit-fixing presampling for any `1 <= P` and `0 < slack`, assuming `hDLog` directly on the
 proof-built trapdoor-free `saltedDKGDLogExp` (no adversary efficiency class or reduction efficiency
-certificate). Standalone computational DLog secrecy remains open; for `T ≥ 1`, `hDLog` requires
-`P < |F|`. -/
+certificate). Standalone computational DLog secrecy remains open. At `T = 1`, `hDLog` is independent
+of `O` and `P` (only query inputs are inspected); at `T >= 2`, a budget-`P` oracle can embed
+`min P |F|` discrete-log entries on a fixed salt, so `P < |F|` is necessary for `< 1` bounds and
+small `eps_dlog` requires `P / |F|` small. -/
 public theorem airom_saltedDKG_le_of_dlog_le [DecidableEq G] {S T P : ℕ}
     (params : Shamir.Params F Party) (I J Q : Finset Party) (hIJ : I ⊆ J)
     (hJ : J.card = params.threshold) {hStar : Party} (hhStarQ : hStar ∈ Q)
@@ -175,9 +183,11 @@ public theorem airom_saltedDKG_le_of_dlog_le [DecidableEq G] {S T P : ℕ}
 
 /-- Intermediate reduction step (not a standalone computational security theorem): lifts the exact
 zero-loss `bfrom_saltedDKGHit_eq_dlog` identity through `airom_to_bfrom_search_two_of_le` in the
-regime `(S + slack) * (2 * T) ≤ P`, assuming `hDLog` directly on `saltedDKGDLogExp` (no adversary
+regime `(S + slack) * (2 * T) <= P`, assuming `hDLog` directly on `saltedDKGDLogExp` (no adversary
 efficiency class or reduction efficiency certificate; standalone computational DLog security remains
-open; for `T ≥ 1`, `hDLog` requires `P < |F|`). -/
+open; at `T = 1`, `hDLog` is independent of `O` and `P`, while at `T >= 2` a budget-`P` oracle can
+embed `min P |F|` discrete-log entries on a fixed salt, so `P < |F|` is necessary for `< 1` bounds
+and small `eps_dlog` requires `P / |F|` small). -/
 public theorem airom_saltedDKGHit_le_two_of_dlog_le [DecidableEq G] {S T P : ℕ}
     (params : Shamir.Params F Party) (I J Q : Finset Party) (hIJ : I ⊆ J)
     (hJ : J.card = params.threshold) {hStar : Party} (hhStarQ : hStar ∈ Q)
@@ -200,30 +210,28 @@ public theorem airom_saltedDKGHit_le_two_of_dlog_le [DecidableEq G] {S T P : ℕ
       exact hDLog O σ
 
 /-- Intermediate reduction step (not a standalone computational security theorem): junk-free
-pure-ROM (`S = 0`) salted DKG derived-session-key secrecy corollary with no presampling budget `P`
-or failure `slack`, routed directly through `airomGame_zero_advice_eq_bfromGame`, conditioned
-directly on `saltedDKGDLogExp` against the empty bit-fixing oracle (standalone computational DLog
-secrecy remains open). -/
-public theorem airom_saltedDKG_pure_le_of_dlog_le [DecidableEq G]
+pure-ROM (`S = 0`) salted DKG derived-session-key secrecy corollary with no presampling budget `P`,
+no failure `slack`, and no `BitFixingOracle` or `Fin.elim0` in its signature, directly bounding the
+real-vs-ideal advantage by `saltedDKGDLogGame` (standalone computational DLog secrecy remains open).
+-/
+public theorem airom_saltedDKG_pure_le_dlog [DecidableEq G]
     (params : Shamir.Params F Party) (I J Q : Finset Party) (hIJ : I ⊆ J)
     (hJ : J.card = params.threshold) {hStar : Party} (hhStarQ : hStar ∈ Q)
     {g : G} (hg : g ≠ 0) (h : G) (corrupt extra : Party → DealerCoins params)
-    (A : SaltedDKGAdversary F Party G Salt Info Out State params I 0) {eps_dlog : ℝ}
-    (hDLog : (Game.succProbability
-      (bfromGame (⟨∅, le_rfl, fun _ => Classical.arbitrary Out⟩ :
-          BitFixingOracle (SaltedDKGDomain Salt F Info) Out 0)
-        (saltedDKGDLogExp params I J Q hIJ hStar g h corrupt extra)
-        (A.online Fin.elim0)) : ℝ) ≤ eps_dlog) :
-    (Game.advantage
+    (A : SaltedDKGAdversary F Party G Salt Info Out State params I 0) :
+    Game.advantage
       (saltedDKGRealGame params I Q hStar g h corrupt extra A)
-      (saltedDKGIdealGame params I Q hStar g h corrupt extra A) : ℝ) ≤ eps_dlog := by
-  rw [saltedDKGRealGame, saltedDKGIdealGame,
+      (saltedDKGIdealGame params I Q hStar g h corrupt extra A) ≤
+      Game.succProbability
+        (saltedDKGDLogGame params I J Q hIJ hStar g h corrupt extra A) := by
+  refine NNReal.coe_le_coe.mp ?_
+  rw [saltedDKGRealGame, saltedDKGIdealGame, saltedDKGDLogGame,
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ => Classical.arbitrary Out) Fin.elim0,
     airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ => Classical.arbitrary Out) Fin.elim0,
     airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ => Classical.arbitrary Out) Fin.elim0]
-  have hb := bfrom_saltedDKG_le (P := 0) ⟨∅, le_rfl, fun _ => Classical.arbitrary Out⟩
-    params I J Q hIJ hJ hhStarQ hg h corrupt extra (A.online Fin.elim0)
-  simp only [Nat.cast_zero, zero_div, zero_add] at hb
-  exact hb.trans hDLog
+  simpa only [Nat.cast_zero, zero_div, zero_add] using
+    bfrom_saltedDKG_le (P := 0) ⟨∅, le_rfl, fun _ => Classical.arbitrary Out⟩
+      params I J Q hIJ hJ hhStarQ hg h corrupt extra (A.online Fin.elim0)
 
 end ConcreteAIROM
 
@@ -247,9 +255,13 @@ directly on the proof-built `saltedDKGDLogExp` along the polynomial-factor budge
 reduction efficiency certificate; standalone computational DLog secrecy remains open).
 
 Exact positive sufficient hypotheses: `PolynomiallyBounded T`,
-`Negligible (S n / (|Salt n| * |F n|))`, `∀ d, Negligible (eps_dlog d)`, and eventually
-`hDLogBound` (no size assumptions on `Party n`, `G n`, `Info n`, or `Out n`). For `T n ≥ 1`,
-`hDLogBound` requires `P_d(n) < |F n|`. -/
+`Negligible (S n / (|Salt n| * |F n|))`, `forall d, Negligible (eps_dlog d)`, and eventually
+`hDLogBound` (no size assumptions on `Party n`, `G n`, `Info n`, or `Out n`). At `T n = 1`,
+`hDLogBound` is independent of `O` and `P_d(n)` and requires superpolynomial `|F n|` for negligible
+`eps_dlog` (due to the `1 / |F n|` guessing floor). At `T n >= 2`, a budget-`P_d(n)` bit-fixing
+oracle can embed `min (P_d n) |F n|` discrete-log entries on a fixed salt, so `P_d(n) < |F n|` is
+necessary for `< 1` bounds and negligible `eps_dlog` requires `P_d(n) / |F n|` to be negligible
+(`hDenom` alone constrains only `|Salt n| * |F n|`). -/
 public theorem negligible_airom_saltedDKG_of_dlog_le {S T : ℕ → ℕ} {eps_dlog : ℕ → ℕ → ℝ≥0}
     (hT : PolynomiallyBounded T)
     (hDenom : Negligible (fun n => (S n : ℝ≥0) /
@@ -293,7 +305,7 @@ public theorem negligible_airom_saltedDKG_of_dlog_le {S T : ℕ → ℕ} {eps_dl
         (corrupt n) (extra n))
       (fun O B => by
         simpa only [Nat.cast_zero, zero_div, zero_add, NNReal.coe_one, one_mul] using
-          bfrom_saltedDKG_le_hit O (params n) (I n) (Q n) (hStar n) (g n) (h n)
+          bfrom_saltedDKG_le_hit O (params n) (I n) (Q n) (hhStarQ n) (g n) (h n)
             (corrupt n) (extra n) B)
       (A n)
       (fun O σ => NNReal.coe_le_coe.mp (by
@@ -446,7 +458,7 @@ private example :
 
 /-- Closed `T = 1` asymptotic `Negligible` non-vacuity witness for
 `negligible_airom_saltedDKG_of_dlog_le` on a prime-order 2-out-of-3 family `ZMod (p n)` with
-`max 4 (2 ^ n) ≤ p n`, `Salt n = BitString n`, `S n = n`, and `T n = 1`. -/
+`max 4 (2 ^ n) <= p n`, `Salt n = BitString n`, `S n = n`, and `T n = 1`. -/
 private example :
     let p : ℕ → ℕ := fun n => Classical.choose (Nat.exists_infinite_primes (max 4 (2 ^ n)))
     letI : ∀ n, Fact (Nat.Prime (p n)) := fun n =>

@@ -16,27 +16,31 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.SimulateState
 
 Defines the salted random-oracle derived-session-key secrecy experiments and `AI-ROM` games for
 threshold Feldman/Pedersen DKG against a static corrupt coalition `I` of `< t` parties
-(`t = params.threshold + 1`, `I.card ≤ params.threshold`), given a qualified dealer set `Q`
-containing a designated honest dealer `hStar ∈ Q \ I`.
+(`t = params.threshold + 1`, `I.card <= params.threshold`), given a qualified dealer set `Q`
+containing a designated honest dealer `hStar in Q \ I`.
 
-The random oracle has domain `SaltedDKGDomain Salt F Info := Salt × F × Info` and codomain `Out`.
-From the DKG joint secret key `sk = ∑ j ∈ Q, s_j : F`, public salt `a : Salt`, and adversary-chosen
-session context `info : Info`, the derived session key is `K = H (a, sk, info)`.
+The random oracle has domain `SaltedDKGDomain Salt F Info := Salt x F x Info` and codomain `Out`.
+From the DKG joint secret key `sk = sum j in Q, s_j : F`, public salt `a : Salt`, and
+adversary-chosen session context `info : Info`, the derived session key is `K = H (a, sk, info)`.
 
-Each dealer `j ∈ Q` produces:
-* A Feldman commitment vector `feldCommit j : Fin (params.threshold + 1) → G`.
-* A Pedersen commitment vector `pedCommit j : Fin (params.threshold + 1) → G` (with `h = 0`
+Each dealer `j in Q` produces:
+* A Feldman commitment vector `feldCommit j : Fin (params.threshold + 1) -> G`.
+* A Pedersen commitment vector `pedCommit j : Fin (params.threshold + 1) -> G` (with `h = 0`
   recovering pure Feldman commitments).
 * Corrupt coalition `I`'s secret value and blinding share pairs.
 
-Static corrupt dealers `j ∈ Q ∩ I` supply fixed `DealerCoins` (`corruptCoins`), justified by
-`Protocol.feldman_dealer_existsUnique_poly` whenever `g ≠ 0` and honest parties form an authorized
-set; extra honest dealers `j ∈ Q \ (I ∪ {hStar})` sample uniform independent `DealerCoins`.
-All games are parameterized by `hStar` and `Q` (with no `Classical.choose`).
+Both static corrupt dealers `j in Q inter I` (`corrupt`) and extra honest dealers
+`j in Q \ (I union {hStar})` (`extra`) are fixed `DealerCoins` parameters in this module
+(representing the conditioned
+fixed-`extra` experiments; fixing `corrupt` is justified by
+`Protocol.feldman_dealer_existsUnique_poly` whenever `g != 0` and honest parties form an authorized
+set, and because every downstream upper bound holds uniformly for every `extra`, averaging over
+uniform independent `extra` coins preserves every bound). All games are parameterized by `hStar` and
+`Q` (with no `Classical.choose`).
 
 ## Main definitions
 
-* `Cslib.Crypto.AIROM.SaltedDKG.SaltedDKGDomain`: random-oracle domain `Salt × F × Info`.
+* `Cslib.Crypto.AIROM.SaltedDKG.SaltedDKGDomain`: random-oracle domain `Salt x F x Info`.
 * `Cslib.Crypto.AIROM.SaltedDKG.DKGView`, `Cslib.Crypto.AIROM.SaltedDKG.SaltedDKGChallenge`,
   `Cslib.Crypto.AIROM.SaltedDKG.SaltedDKGQuery`, `Cslib.Crypto.AIROM.SaltedDKG.SaltedDKGOnline`,
   `Cslib.Crypto.AIROM.SaltedDKG.SaltedDKGAdversary`: adversary view and interface types.
@@ -67,7 +71,7 @@ open Cslib.Crypto.Protocols.SecretSharing
 
 /-! ### Domain, View, and Adversary Interfaces -/
 
-/-- Random-oracle domain `Salt × F × Info` deriving session keys `H (a, sk, info)`. -/
+/-- Random-oracle domain `Salt x F x Info` deriving session keys `H (a, sk, info)`. -/
 public abbrev SaltedDKGDomain (Salt F Info : Type) : Type :=
   Salt × F × Info
 
@@ -80,11 +84,11 @@ public structure DKGView (F Party G Salt : Type) [Field F] [Fintype Party]
   salt : Salt
   /-- Qualified dealer set `Q`. -/
   qualified : Finset Party
-  /-- Joint Feldman public key `∑ j ∈ Q, feldCommits j 0`. -/
+  /-- Joint Feldman public key `sum j in Q, feldCommits j 0`. -/
   publicKey : G
-  /-- Per-dealer Phase-2 Feldman commitment vectors (for `j ∈ Q`, else `0`). -/
+  /-- Per-dealer Phase-2 Feldman commitment vectors (for `j in Q`, else `0`). -/
   feldCommits : Party → Fin (params.threshold + 1) → G
-  /-- Per-dealer Phase-1 Pedersen commitment vectors (for `j ∈ Q`, else `0`). -/
+  /-- Per-dealer Phase-1 Pedersen commitment vectors (for `j in Q`, else `0`). -/
   pedCommits : Party → Fin (params.threshold + 1) → G
   /-- Corrupt coalition `I`'s value shares from each dealer `j`. -/
   corruptValShares : Party → I → F
@@ -127,7 +131,7 @@ variable {F Party G Salt : Type} [Field F] [Fintype Party] [DecidableEq Party]
   [AddCommGroup G] [Module F G]
 
 /-- Assemble the coins of all dealers in `Q`: `hStar` uses `honest`, other honest dealers
-`j ∉ I` use `extra j`, and corrupt dealers `j ∈ I` use `corrupt j`. -/
+`j not in I` use `extra j`, and corrupt dealers `j in I` use `corrupt j`. -/
 @[expose] public def dkgAllCoins (params : Shamir.Params F Party) (I : Finset Party) (hStar : Party)
     (corrupt extra : Party → DealerCoins params) (honest : DealerCoins params) (j : Party) :
     DealerCoins params :=
@@ -156,8 +160,8 @@ coins `coins`. -/
         Shamir.share params (coins j).blindTail (coins j).blind i.val else 0 }
 
 /-- Trapdoor-free simulated DKG transcript view given only the target joint public key `pkStar`
-(never the joint secret `skStar`), coalition `J ⊇ I` shares `σ_J : J → F` for the designated
-honest dealer `hStar`, and `hStar`'s Pedersen blinding coins `(b₀, r_b)`. -/
+(never the joint secret `skStar`), coalition `J supseteq I` shares `sigma_J : J -> F` for the
+designated honest dealer `hStar`, and `hStar`'s Pedersen blinding coins `(b0, r_b)`. -/
 @[expose] public noncomputable def dkgViewSim (params : Shamir.Params F Party)
     (I J Q : Finset Party) (hIJ : I ⊆ J) (hStar : Party) (g h : G) (a : Salt)
     (corrupt extra : Party → DealerCoins params) (pkStar : G) (σ_J : J → F)
@@ -194,7 +198,8 @@ honest dealer `hStar`, and `hStar`'s Pedersen blinding coins `(b₀, r_b)`. -/
     (hStar : Party) (corrupt extra : Party → DealerCoins params) : F :=
   ∑ j ∈ Q.erase hStar, (if j ∈ I then corrupt j else extra j).secret
 
-/-- The joint secret `∑ j ∈ Q, (dkgAllCoins ... honest j).secret` equals `honest.secret + rest`. -/
+/-- The joint secret `sum j in Q, (dkgAllCoins ... honest j).secret` equals
+`honest.secret + rest`. -/
 public theorem dkgJointSecret_allCoins (params : Shamir.Params F Party) (I Q : Finset Party)
     {hStar : Party} (hhStarQ : hStar ∈ Q) (corrupt extra : Party → DealerCoins params)
     (honest : DealerCoins params) :
@@ -205,8 +210,8 @@ public theorem dkgJointSecret_allCoins (params : Shamir.Params F Party) (I Q : F
   refine congrArg (honest.secret + ·) (Finset.sum_congr rfl fun j hj => ?_)
   simp [Finset.ne_of_mem_erase hj]
 
-/-- On honest shares `σ_J = fun l => share params r_a a₀ l.val` with `a₀ = skStar - rest` and
-`params.threshold ≤ J.card`, `dkgViewSim` reproduces `dkgViewOf` identically (without `skStar`). -/
+/-- On honest shares `sigma_J = fun l => share params r_a a0 l.val` with `a0 = skStar - rest` and
+`params.threshold <= J.card`, `dkgViewSim` reproduces `dkgViewOf` identically (without `skStar`). -/
 public theorem dkgViewSim_eq_dkgViewOf (params : Shamir.Params F Party) (I J Q : Finset Party)
     (hIJ : I ⊆ J) (hJ : params.threshold ≤ J.card) {hStar : Party} (hhStarQ : hStar ∈ Q)
     (g h : G) (a : Salt) (corrupt extra : Party → DealerCoins params)
@@ -295,7 +300,7 @@ transcript view `view`: answers `.derive info st'` with `H (a, sk, info)`. -/
     | .derive _ _ => pure false
 
 /-- Two-stage ideal derived-session-key continuation: answers `.derive info st'` with a fresh
-uniform `u ← $ᵗ Out`. -/
+uniform `u <- $^t Out`. -/
 @[expose] public noncomputable def saltedDKGIdealBody (params : Shamir.Params F Party)
     (I : Finset Party) (view : DKGView F Party G Salt params I)
     (B : SaltedDKGOnline F Party G Salt Info Out State params I) :
@@ -309,7 +314,7 @@ uniform `u ← $ᵗ Out`. -/
     | .derive _ _ => pure false
 
 /-- Two-stage blind-hitting continuation: runs both rounds with `logHandler` (answering `.derive`
-with uniform `u ← $ᵗ Out`) and accepts iff any logged query satisfies `pred q`. -/
+with uniform `u <- $^t Out`) and accepts iff any logged query satisfies `pred q`. -/
 @[expose] public noncomputable def saltedDKGLogBody (params : Shamir.Params F Party)
     (I : Finset Party) (view : DKGView F Party G Salt params I)
     (pred : SaltedDKGDomain Salt F Info → Bool)
@@ -323,63 +328,63 @@ with uniform `u ← $ᵗ Out`) and accepts iff any logged query satisfies `pred 
     let (_, log₂) ← (simulateState logHandler (B ⟨view, some (st', u)⟩)).run log₁
     pure (log₂.any fun (q, _) => pred q)
 
-/-- Real salted DKG derived-session-key experiment: samples salt `a`, joint secret `sk`, `hStar`'s
-randomness `(r_a, b₀, r_b)`, and runs `saltedDKGRealBody`. -/
+/-- Real salted DKG derived-session-key experiment: samples salt `a` and `hStar`'s dealing coins
+`(a0, r_a, b0, r_b)`, sets `sk := sum j in Q, (coins j).secret`, and runs `saltedDKGRealBody`. -/
 @[expose] public noncomputable def saltedDKGRealExp (params : Shamir.Params F Party)
     (I Q : Finset Party) (hStar : Party) (g h : G)
     (corrupt extra : Party → DealerCoins params)
     (B : SaltedDKGOnline F Party G Salt Info Out State params I) :
     ProbOracleComp (fun _ : SaltedDKGDomain Salt F Info => Out) Bool := do
   let a ← ProbOracleComp.sample ($ᵗ Salt)
-  let sk ← ProbOracleComp.sample ($ᵗ F)
+  let a₀ ← ProbOracleComp.sample ($ᵗ F)
   let r_a ← ProbOracleComp.sample ($ᵗ Shamir.Randomness params)
   let b₀ ← ProbOracleComp.sample ($ᵗ F)
   let r_b ← ProbOracleComp.sample ($ᵗ Shamir.Randomness params)
-  let a₀ := sk - dkgRestSecret params I Q hStar corrupt extra
-  let view := dkgViewOf params I Q g h a
-    (dkgAllCoins params I hStar corrupt extra ⟨a₀, r_a, b₀, r_b⟩)
+  let coins := dkgAllCoins params I hStar corrupt extra ⟨a₀, r_a, b₀, r_b⟩
+  let sk := ∑ j ∈ Q, (coins j).secret
+  let view := dkgViewOf params I Q g h a coins
   saltedDKGRealBody params I a sk view B
 
 /-- Ideal salted DKG derived-session-key experiment: identical transcript distribution to
-`saltedDKGRealExp`, with derived key replaced by an independent uniform `u ← $ᵗ Out`. -/
+`saltedDKGRealExp`, with derived key replaced by an independent uniform `u <- $^t Out`. -/
 @[expose] public noncomputable def saltedDKGIdealExp (params : Shamir.Params F Party)
     (I Q : Finset Party) (hStar : Party) (g h : G)
     (corrupt extra : Party → DealerCoins params)
     (B : SaltedDKGOnline F Party G Salt Info Out State params I) :
     ProbOracleComp (fun _ : SaltedDKGDomain Salt F Info => Out) Bool := do
   let a ← ProbOracleComp.sample ($ᵗ Salt)
-  let sk ← ProbOracleComp.sample ($ᵗ F)
+  let a₀ ← ProbOracleComp.sample ($ᵗ F)
   let r_a ← ProbOracleComp.sample ($ᵗ Shamir.Randomness params)
   let b₀ ← ProbOracleComp.sample ($ᵗ F)
   let r_b ← ProbOracleComp.sample ($ᵗ Shamir.Randomness params)
-  let a₀ := sk - dkgRestSecret params I Q hStar corrupt extra
-  let view := dkgViewOf params I Q g h a
-    (dkgAllCoins params I hStar corrupt extra ⟨a₀, r_a, b₀, r_b⟩)
+  let coins := dkgAllCoins params I hStar corrupt extra ⟨a₀, r_a, b₀, r_b⟩
+  let view := dkgViewOf params I Q g h a coins
   saltedDKGIdealBody params I view B
 
 /-- Blind secret-key-hitting experiment: accepts iff `B` queries the RO at `(a, sk, info')` for
-some `info' : Info` while receiving an independent uniform session key `u ← $ᵗ Out`. -/
+some `info' : Info` (where `sk := sum j in Q, (coins j).secret`) while receiving an independent
+uniform session key `u <- $^t Out`. -/
 @[expose] public noncomputable def saltedDKGHitExp [DecidableEq Salt] [DecidableEq F]
     (params : Shamir.Params F Party) (I Q : Finset Party) (hStar : Party) (g h : G)
     (corrupt extra : Party → DealerCoins params)
     (B : SaltedDKGOnline F Party G Salt Info Out State params I) :
     ProbOracleComp (fun _ : SaltedDKGDomain Salt F Info => Out) Bool := do
   let a ← ProbOracleComp.sample ($ᵗ Salt)
-  let sk ← ProbOracleComp.sample ($ᵗ F)
+  let a₀ ← ProbOracleComp.sample ($ᵗ F)
   let r_a ← ProbOracleComp.sample ($ᵗ Shamir.Randomness params)
   let b₀ ← ProbOracleComp.sample ($ᵗ F)
   let r_b ← ProbOracleComp.sample ($ᵗ Shamir.Randomness params)
-  let a₀ := sk - dkgRestSecret params I Q hStar corrupt extra
-  let view := dkgViewOf params I Q g h a
-    (dkgAllCoins params I hStar corrupt extra ⟨a₀, r_a, b₀, r_b⟩)
+  let coins := dkgAllCoins params I hStar corrupt extra ⟨a₀, r_a, b₀, r_b⟩
+  let sk := ∑ j ∈ Q, (coins j).secret
+  let view := dkgViewOf params I Q g h a coins
   saltedDKGLogBody params I view (fun ⟨a', sk', _⟩ => decide (a' = a ∧ sk' = sk)) B
 
-/-- Trapdoor-free discrete-log target experiment: given only `pkStar = skStar • g` (never
+/-- Trapdoor-free discrete-log target experiment: given only `pkStar = skStar * g` (never
 `skStar`), simulates `hStar`'s Feldman/Pedersen view via `dkgViewSim` from uniform shares
-`σ_J : J → F`, runs `B` with `logHandler` and uniform `u ← $ᵗ Out`, and accepts iff any logged
-query `(a', x, _)` satisfies `a' = a ∧ x • g = pkStar`. Carries no adversary efficiency class or
-reduction efficiency witness, so bounding it directly is an intermediate reduction step rather than
-a standalone computational DLog hardness assumption. -/
+`sigma_J : J -> F`, runs `B` with `logHandler` and uniform `u <- $^t Out`, and accepts iff any
+logged query `(a', x, _)` satisfies `a' = a and x * g = pkStar`. Carries no adversary efficiency
+class or reduction efficiency witness, so bounding it directly is an intermediate reduction step
+rather than a standalone computational DLog hardness assumption. -/
 @[expose] public noncomputable def saltedDKGDLogExp [DecidableEq Salt] [DecidableEq G]
     (params : Shamir.Params F Party) (I J Q : Finset Party) (hIJ : I ⊆ J) (hStar : Party)
     (g h : G) (corrupt extra : Party → DealerCoins params)
@@ -440,14 +445,14 @@ public theorem isQueryBounded_saltedDKGRealExp {T : ℕ} (params : Shamir.Params
     (saltedDKGRealExp params I Q hStar g h corrupt extra B).IsQueryBounded (2 * T + 1) := by
   unfold saltedDKGRealExp saltedDKGRealBody
   refine ((IsQueryBounded.sample ($ᵗ Salt)).bind (m := 2 * T + 1) fun a =>
-    ((IsQueryBounded.sample ($ᵗ F)).bind (m := 2 * T + 1) fun sk =>
+    ((IsQueryBounded.sample ($ᵗ F)).bind (m := 2 * T + 1) fun a₀ =>
       ((IsQueryBounded.sample ($ᵗ Shamir.Randomness params)).bind (m := 2 * T + 1) fun r_a =>
         ((IsQueryBounded.sample ($ᵗ F)).bind (m := 2 * T + 1) fun b₀ =>
           ((IsQueryBounded.sample ($ᵗ Shamir.Randomness params)).bind (m := 2 * T + 1) fun r_b =>
             ((hB _).bind (m := 1 + T) fun
               | .guess b => .pure b (1 + T)
               | .derive info st' =>
-                (IsQueryBounded.query (a, sk, info)).bind fun key =>
+                (IsQueryBounded.query (a, _, info)).bind fun key =>
                   ((hB _).bind (m := 0) fun
                     | .guess b => .pure b 0
                     | .derive _ _ => .pure false 0).mono (Nat.add_zero T).le).mono
