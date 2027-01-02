@@ -25,9 +25,9 @@ p. 531] for channels on all word schemata (`FullChannel`) and for the messages
   equivalent one (`FullChannel.mem_outputs_of_equiv`, `FullChannel.outputs_eq_of_equiv`), the
   readings agree. Only bi-infinite schemata have equivalent schemata other than themselves.
 * `FullChannel.IsDetecting`, `FullChannel.IsCorrecting` and their versions for `ω`, `-ω` and
-  `ζ`: Definition 4.1 for `η ∈ {*, ω, -ω, ζ}`. Definition 4.1 as printed lists
-  `η ∈ {*, ω, -ω, ≤ω, ≤-ω, ≤ζ}`; `η = ζ` is the evident extension, which the source uses in
-  Proposition 4.1 and Example 4.1(3). Definition 4.1 assumes a P-channel; like
+  `ζ`: Definition 4.1 for `η ∈ {*, ω, -ω, ζ}`. Definition 4.1 lists
+  `η ∈ {*, ω, -ω, ≤ω, ≤-ω, ζ, ≤ζ}`; the bounded index sets are in module
+  ChannelsAnySchemaBoundedCorrecting. Definition 4.1 assumes a P-channel; like
   `Channel.IsCorrecting`, the predicates are stated for any channel, and results list the
   conditions they use.
 
@@ -243,6 +243,15 @@ private theorem isCorrectingOn_ofSchema_iff (h₀ : γ.PreservesFiniteness)
 theorem isCorrecting_iff (h₀ : γ.PreservesFiniteness) {K : Set (List α)} :
     γ.IsCorrecting K ↔ γ.toChannel.IsCorrecting K := by
   rw [IsCorrecting, Channel.IsCorrecting, isCorrectingOn_ofSchema_iff h₀]
+
+/-- A `(γ, *)`-correcting code is `(γ, *)`-correcting for the part of `γ` on `𝓘(X^{≤ω})`; this
+direction of `isCorrecting_iff` needs no `𝒫₀`. -/
+theorem IsCorrecting.toChannel {K : Set (List α)} (h : γ.IsCorrecting K) :
+    γ.toChannel.IsCorrecting K := by
+  refine ⟨h.1, fun u hu w hw huw => ?_⟩
+  rw [outputs_toChannel, outputs_toChannel]
+  exact (h.2 _ ⟨u, hu, rfl⟩ _ ⟨w, hw, rfl⟩ fun e =>
+    huw (ofSchema.inj ((equiv_iff_eq fun _ => by simp).mp e))).preimage _
 
 /-- Under `𝒫₀`, `(γ, ω)`-correcting codes are those of the part of `γ` on `𝓘(X^{≤ω})`. -/
 theorem isOmegaCorrecting_iff [Inhabited α] (h₀ : γ.PreservesFiniteness) {K : Set (List α)} :

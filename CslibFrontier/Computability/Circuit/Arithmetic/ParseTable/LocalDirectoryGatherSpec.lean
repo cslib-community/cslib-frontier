@@ -111,6 +111,15 @@ cells that do not depend on `adm` and `recv`. -/
 def stepEmitPre : Code .exact 48 :=
   .seq stepEmitLane (.seq stepCopyPre stepEmitPreRec)
 
+/-- The writer supplies the lane end to the copy, which supplies both endpoints to the record. -/
+theorem regFlow_stepEmitPre : stepEmitPre.regFlow =
+    ⟨{hdrBase, basePtr, sCur, curRec, idxCur, arenaPtr, one},
+      {arenaPtr, t0, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26,
+        27, 28, 29, 30}⟩ := by
+  simp only [stepEmitPre, Code.regFlow, regFlow_stepEmitLane, regFlow_stepCopyPre,
+    regFlow_stepEmitPreRec]
+  decide +kernel
+
 /-- `stepEmitPre` keeps the loop-state registers other than `arenaPtr`, which it writes. -/
 theorem stepEmitPre_preserves {i : Fin 48} (hi : i.val < 10) (hne : i ≠ arenaPtr) :
     stepEmitPre.Preserves i :=

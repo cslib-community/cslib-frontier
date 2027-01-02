@@ -176,26 +176,28 @@ oracle-PPT `(1ⁿ, d, pk)`-aware word KOSK forger once outside `∀ n` produces 
 the explicit unique-fresh / multi-fresh split inequality for all `n` (requiring only
 `PolynomiallyBounded` description lengths, not `ComputableInPolyTime description`). -/
 theorem wordKoskToSingleForger_reduction_of_isOraclePPT
-    (P : DecodablePairingGroupFamily) {description : ℕ → P.G₀.Desc}
+    (P : BiDecodablePairingGroupFamily) {description : ℕ → P.G₀.Desc}
     [∀ n, Fintype (P.G₀.Carrier (description n))]
     (hdescription : PolynomiallyBounded fun n => (P.G₀.encDesc (description n)).length)
     {A : WordKoskForger P.toPairingGroupFamily} (hA : A.IsOraclePPT) :
     IsOraclePPTOn P.G₀.encDiscreteLogInput (encProd encBits encBits)
-        (fun inp => wordKoskToSingleForger P A inp.1 inp.2) ∧
+        (fun inp => wordKoskToSingleForger P.toDecodablePairingGroupFamily A inp.1 inp.2) ∧
       ∀ n : ℕ,
         (Game.succProbability (wordKoskGame P n (description n) (A n)) : ℝ) ≤
           (Game.succProbability (wordEufCmaGame
             ⟨P.G₀.encode (description n), P.G₀.encode_injective _⟩
             (P.blsNativeROMScheme n (description n))
-            (fun pk => wordKoskToSingleForger P A n (description n, pk))) : ℝ) +
+            (fun pk =>
+              wordKoskToSingleForger P.toDecodablePairingGroupFamily A n (description n, pk))) :
+              ℝ) +
           (Game.succProbability (wordKoskMultiFreshGame P n (description n) (A n)) : ℝ) +
-          2 / 2 ^ n + 1 / (P.G₀.order (description n) : ℝ) := by
+          2 / 2 ^ n + 2 / (P.G₀.order (description n) : ℝ) := by
   obtain ⟨keyC, keyD, hkey⟩ :=
     DecodablePairingGroupFamily.exists_descKeyLenBound_G₁
       P.toPairingGroupFamily description hdescription
   obtain ⟨k, Control, _, machine, c, e, hreplay⟩ :=
     exists_savedRawWordReplay_wordInput decWordKoskForgery P.toPairingGroupFamily keyC keyD hA
-  exact ⟨isOraclePPT_wordKoskToSingleForger P hA,
+  exact ⟨isOraclePPT_wordKoskToSingleForger P.toDecodablePairingGroupFamily hA,
     fun n => succProbability_wordKoskGame_le_wordEufCmaGame P description A machine c e
       keyC keyD n (hkey n)
       (fun pk hpk => hreplay n (description n) pk hpk (P.G₀.Carrier (description n)) _)⟩
@@ -204,8 +206,9 @@ theorem wordKoskToSingleForger_reduction_of_isOraclePPT
 existentials, no homomorphism `ψ`): for any native word KOSK forger realized on `(d, pk)` words of
 length at most `keyLen` by `machine.runOracle clock` at parameter `n`, bounds `wordKoskGame`
 explicitly by `bglsKoskConcreteError clock (P.G₀.order (description n)) n` applied to the co-CDH
-success probability of `bglsKoskBankedCoCDHAdversary P machine clock 0 keyLen 0`. -/
-theorem succProbability_wordKoskGame_le_of_runOracle (P : DecodablePairingGroupFamily)
+success probability of
+`bglsKoskBankedCoCDHAdversary P.toDecodablePairingGroupFamily machine clock 0 keyLen 0`. -/
+theorem succProbability_wordKoskGame_le_of_runOracle (P : BiDecodablePairingGroupFamily)
     (description : ℕ → P.G₀.Desc) [∀ n, Fintype (P.G₀.Carrier (description n))]
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
     (n clock keyLen : ℕ)
@@ -223,16 +226,18 @@ theorem succProbability_wordKoskGame_le_of_runOracle (P : DecodablePairingGroupF
     (Game.succProbability (wordKoskGame P n (description n) (A n)) : ℝ) ≤
       bglsKoskConcreteError clock (P.G₀.order (description n)) n
         (Game.succProbability (P.G₀.coCdhGame P.G₁ (fun m => PMF.pure (description m))
-          (bglsKoskBankedCoCDHAdversary P machine clock 0 keyLen 0) n)) := by
+          (bglsKoskBankedCoCDHAdversary P.toDecodablePairingGroupFamily machine clock 0 keyLen 0)
+          n)) := by
   have hbud : savedCoinBudget clock 0 keyLen 0 n = clock := by simp [savedCoinBudget]
   have hkey0 : ∀ u : P.G₁.Carrier (description n),
       (encProd P.G₀.encDesc encBits (description n, P.G₁.encode (description n) u)).length ≤
         keyLen * (n + 1) ^ 0 := fun u => by simpa only [pow_zero, mul_one] using hkey u
   have hle := succProbability_wordKoskGame_le_coCdh_raw P description A machine clock 0 keyLen 0 n
     hkey0 fun pk hpk Store handler s =>
-      runWith_routeWordProgram_of_runOracle decWordKoskForgery P machine n clock keyLen
-        (description n) pk (by simpa only [pow_zero, mul_one] using hpk) (A n (description n) pk)
-        (hA pk (by simpa only [pow_zero, mul_one] using hpk)) Store handler s
+      runWith_routeWordProgram_of_runOracle decWordKoskForgery P.toDecodablePairingGroupFamily
+        machine n clock keyLen (description n) pk (by simpa only [pow_zero, mul_one] using hpk)
+        (A n (description n) pk) (hA pk (by simpa only [pow_zero, mul_one] using hpk)) Store
+        handler s
   simpa only [bglsKoskConcreteError, hbud] using hle
 
 /-- **Existential post-adversary `ControlProfile` intermediate step for `wordKoskGame`:** an
@@ -248,7 +253,7 @@ every `WithinCoCDHControl` bound `εCoCDH` bounds `wordKoskGame` at every `n` by
 yields no concrete bound at any fixed `n` without a caller-supplied clock (compare
 `succProbability_wordKoskGame_le_of_runOracle` and `wordKoskEufCma_of_cocdhControlWithin`). -/
 theorem exists_wordKoskGame_le_of_cocdhControlWithin
-    (P : DecodablePairingGroupFamily) {description : ℕ → P.G₀.Desc}
+    (P : BiDecodablePairingGroupFamily) {description : ℕ → P.G₀.Desc}
     [∀ n, Fintype (P.G₀.Carrier (description n))]
     (hdescription : PolynomiallyBounded fun n => (P.G₀.encDesc (description n)).length)
     {A : WordKoskForger P.toPairingGroupFamily} (hA : A.IsOraclePPT) :
@@ -267,10 +272,10 @@ theorem exists_wordKoskGame_le_of_cocdhControlWithin
   obtain ⟨k, Control, _, machine, c, e, hreplay⟩ :=
     exists_savedRawWordReplay_wordInput decWordKoskForgery P.toPairingGroupFamily keyC keyD hA
   obtain ⟨B, hB, hwB⟩ :=
-    exists_withinControlProfile_of_isPPTOn (isPPT_bglsKoskBankedCoCDHAdversary P machine c e keyC
-      keyD)
+    exists_withinControlProfile_of_isPPTOn
+      (isPPT_bglsKoskBankedCoCDHAdversary P.toDecodablePairingGroupFamily machine c e keyC keyD)
   refine ⟨c, e, keyC, keyD, B, hB, fun {εCoCDH} hCoCDH n => ?_⟩
-  let adv := bglsKoskBankedCoCDHAdversary P machine c e keyC keyD
+  let adv := bglsKoskBankedCoCDHAdversary P.toDecodablePairingGroupFamily machine c e keyC keyD
   have hle := succProbability_wordKoskGame_le_coCdh_raw P description A machine c e keyC keyD n
     (hkey n) (fun pk hpk => hreplay n (description n) pk hpk (P.G₀.Carrier (description n)) _)
   have hε : (Game.succProbability
@@ -307,7 +312,7 @@ private example (N₀ n qOrd : ℕ) (hn : n ≤ N₀) (ε : ℝ) (hε : 0 ≤ ε
 /-- Recover asymptotic `WordKoskEUFCMA` from concrete `WithinCoCDHControl` bounds negligible
 along every polynomially bounded step profile (random-oracle-model, deterministic-schedule,
 unregistered step; requires only `PolynomiallyBounded` description lengths). -/
-theorem wordKoskEufCma_of_cocdhControlWithin (P : DecodablePairingGroupFamily)
+theorem wordKoskEufCma_of_cocdhControlWithin (P : BiDecodablePairingGroupFamily)
     {description : ℕ → P.G₀.Desc} [∀ n, Fintype (P.G₀.Carrier (description n))]
     {ε : ℕ → ControlProfile → ℝ≥0}
     (hCoCDH : Game.SuccWithin (P.G₀.coCdhGame P.G₁ fun n => PMF.pure (description n))
@@ -700,7 +705,7 @@ private theorem mem_support_eval_G₁_nonzeroSigKeyGen (P : PairingGroupFamily)
 /-- `wordKoskZeroSigForger` loses `wordKoskGame` with exact probability `0` (`PMF.pure false`)
 because `nonzeroSigKeyGen` samples `pk = encode₁ (α • g₁)` with `α ≠ 0` and `wordKoskGame` rejects
 zero digests `h = 0`. -/
-theorem wordKoskGame_zeroSig_eq_pure_false (P : DecodablePairingGroupFamily)
+theorem wordKoskGame_zeroSig_eq_pure_false (P : BiDecodablePairingGroupFamily)
     (d : P.G₀.Desc) (n : ℕ) [Fintype (P.G₀.Carrier d)] :
     wordKoskGame P n d (wordKoskZeroSigForger P.toPairingGroupFamily n) = PMF.pure false := by
   have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
@@ -794,7 +799,7 @@ private theorem inv_le_succProbability_wordGenSig_aux (P : PairingGroupFamily)
   simp [hacc α hα, PMF.uniformOfFintype_apply, hcard]
 
 /-- `wordKoskGenSigForger` succeeds in `wordKoskGame` with probability at least `(order d)⁻¹`. -/
-theorem inv_le_succProbability_wordKoskGame_genSig (P : DecodablePairingGroupFamily)
+theorem inv_le_succProbability_wordKoskGame_genSig (P : BiDecodablePairingGroupFamily)
     (d : P.G₀.Desc) (n : ℕ) [Fintype (P.G₀.Carrier d)] :
     (P.G₀.order d : ℝ≥0)⁻¹ ≤
       Game.succProbability (wordKoskGame P n d
@@ -851,7 +856,7 @@ theorem inv_le_succProbability_wordDistinctGame_genSig (P : BiDecodablePairingGr
 
 /-- Concrete small-order refutation for `wordKoskGame`: any `Within` predicate admitting
 `wordKoskGenSigForger` at `(n, r)` fails `Game.SuccWithin` below `(order (description n))⁻¹`. -/
-theorem not_wordKoskGame_succWithin_of_inv_order (P : DecodablePairingGroupFamily)
+theorem not_wordKoskGame_succWithin_of_inv_order (P : BiDecodablePairingGroupFamily)
     (description : ℕ → P.G₀.Desc) [∀ n, Fintype (P.G₀.Carrier (description n))]
     {Resource : Type*}
     {Within : ℕ → Resource → WordKoskForger P.toPairingGroupFamily → Prop}

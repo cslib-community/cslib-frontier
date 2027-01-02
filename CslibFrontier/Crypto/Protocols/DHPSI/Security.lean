@@ -12,19 +12,20 @@ public import CslibFrontier.Crypto.Protocols.DHPSI.Security.PeerBridge
 /-!
 # Adaptive random-oracle security of word-level Diffie–Hellman PSI
 
-This umbrella module re-exports the semi-honest static-corruption security analysis in the adaptive
-random-oracle model (ROM) for two-message and three-message word-level Diffie–Hellman Private Set
-Intersection (`DH-PSI`, classically attributed to Meadows (1986) and Huberman–Franklin–Hogg (1999),
+This umbrella module re-exports the static semi-honest (passive) security analysis in the adaptive
+random-oracle model (ROM) for two-message and three-message word-level Diffie-Hellman Private Set
+Intersection (`DH-PSI`, classically attributed to Meadows (1986) and Huberman-Franklin-Hogg (1999),
 primary papers not consulted at source) over any `DecodablePrimeOrderGroupFamily` `F`, under
-`F.DDH setup`.
+`F.DDH setup`. The real games compose round and finalization `Option` operations monadically so
+that protocol aborts (`none`) are preserved separately from empty intersections (`some []`).
 
 ## Architecture
 
 The development is decomposed into five internal layers re-exported through this umbrella module:
 
 * `CslibFrontier.Crypto.Protocols.DHPSI.Security.Defs`: adaptive ROM environments, party views,
-  simulator input types, `dhpsiROOracle`, real/ideal games, security predicates, and the core
-  `simp` normalization layer.
+  simulator input types, `dhpsiROOracle`, monadic `Option`-preserving real/ideal games, static
+  semi-honest security predicates, and the core `simp` normalization layer.
 * `CslibFrontier.Crypto.Protocols.DHPSI.Security.Oracle`: birthday collision bounds, cache
   invariants, collision-free finalization, query commutation/deduplication, replay helpers, and
   certified uniform strict oracle-PPT simulators.
@@ -35,18 +36,18 @@ The development is decomposed into five internal layers re-exported through this
   endpoint characterizations, and the main DDH hybrid theorem
   (`negligible_advantage_dhpsiHybrid_of_DDH`).
 * `CslibFrontier.Crypto.Protocols.DHPSI.Security.PeerBridge`: unified peer-role and two- and
-  three-message protocol bridges exporting the four `DDH` security theorems.
+  three-message protocol bridges exporting the four `DDH` static semi-honest security theorems.
 
 ## Main results
 
-* `Cslib.Crypto.PrimeOrderGroupFamily.DDH.dhpsiClient2Secure`: adaptive ROM semi-honest client
-  security for 2-message `DH-PSI`.
-* `Cslib.Crypto.PrimeOrderGroupFamily.DDH.dhpsiClient3Secure`: adaptive ROM semi-honest client
-  security for 3-message `DH-PSI`.
-* `Cslib.Crypto.PrimeOrderGroupFamily.DDH.dhpsiServer2Secure`: adaptive ROM semi-honest server
-  security for 2-message `DH-PSI`.
-* `Cslib.Crypto.PrimeOrderGroupFamily.DDH.dhpsiServer3Secure`: adaptive ROM semi-honest server
-  security for 3-message `DH-PSI`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.DDH.dhpsiClient2StaticSemiHonestSecure`: adaptive ROM static
+  semi-honest (passive) client security for 2-message `DH-PSI`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.DDH.dhpsiClient3StaticSemiHonestSecure`: adaptive ROM static
+  semi-honest (passive) client security for 3-message `DH-PSI`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.DDH.dhpsiServer2StaticSemiHonestSecure`: adaptive ROM static
+  semi-honest (passive) server security for 2-message `DH-PSI`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.DDH.dhpsiServer3StaticSemiHonestSecure`: adaptive ROM static
+  semi-honest (passive) server security for 3-message `DH-PSI`.
 
 ## References
 

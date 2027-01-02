@@ -39,7 +39,7 @@ register_result "regular-intercode-decidability" where
     factorizations u₁⋯uₙ₊₁ = w₁ v₁⋯vₙ w₂ (isIntercode_accepts_iff), i.e. emptiness of \
     K^{n+1} ∩ X⁺KⁿX⁺; it is not taken from the source, which cites [125] and gives no \
     procedure. The row's undecidability entry for linear languages ([61]) is the separate \
-    entry linear-grammar-intercode-undecidability (over the marked alphabets α ⊕ Mark). Not \
-    formalized: the regular-language entry of the separate row L_inter (intercodes of some \
-    index; decidable for regular languages by [61]). The source assumes an alphabet with \
+    entry linear-grammar-intercode-undecidability (over the marked alphabets α ⊕ Mark). The \
+    regular-language entry of the separate row L_inter (intercodes of some index) is the \
+    entry regular-intercode-some-index-decidability. The source assumes an alphabet with \
     |X| > 1 (p. 522); the result here holds for every finite alphabet."

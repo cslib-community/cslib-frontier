@@ -85,9 +85,9 @@ private theorem piece_open {I : FixedRotationInput} (hI : Valid I)
     (F.route (pieceEdge I i k)).start ≠ (F.route (pieceEdge I i k)).finish := by
   change (F.route (pieceEdge I i k)).endpoint false ≠ (F.route (pieceEdge I i k)).endpoint true
   rw [F.endpoint_eq, F.endpoint_eq]
-  obtain ⟨hm, hn⟩ := subdivision_endpoint_spec hI (pieceEdge I i k)
-  exact hF.vertex_ne (((referenceOrder_enumerates hI).2 _).mp (hm false))
-    (((referenceOrder_enumerates hI).2 _).mp (hm true)) hn
+  have hm := RotationSystem.vertex_mem (subdivisionGraph_endpoints_declared hI)
+  exact hF.vertex_ne (hm (pieceEdge I i k, false)) (hm (pieceEdge I i k, true))
+    (subdivision_endpoint_spec hI (pieceEdge I i k)).2
 
 private theorem same_occurrence_end_contact {I : FixedRotationInput} (hI : Valid I)
     (i : Edge I.graph) (k l : Fin 3) (hkl : k < l) (b c : Bool)
@@ -138,9 +138,8 @@ private theorem joined_simple {I : FixedRotationInput} (hI : Valid I)
   have hopen : (p.concat q).start ≠ (p.concat q).finish := by
     change (p.concat q).endpoint false ≠ (p.concat q).endpoint true
     simp only [Route.endpoint_concat p q hpq, Bool.false_eq_true, ↓reduceIte, p, q, F.endpoint_eq]
-    have hm (k : Fin 3) (b : Bool) :=
-      ((referenceOrder_enumerates hI).2 _).mp ((subdivision_endpoint_spec hI (pieceEdge I i k)).1 b)
-    exact hF.vertex_ne (hm 0 false) (hm 1 true) fun he => by
+    have hm := RotationSystem.vertex_mem (subdivisionGraph_endpoints_declared hI)
+    exact hF.vertex_ne (hm (pieceEdge I i 0, false)) (hm (pieceEdge I i 1, true)) fun he => by
       simpa using same_occurrence_end_contact hI i 0 1 (by decide) false true he
   change ((p.concat q).concat r).IsSimple
   apply hprefix.concat (hF.simple (pieceEdge I i 2)) hopen (piece_open hI hF i 2)

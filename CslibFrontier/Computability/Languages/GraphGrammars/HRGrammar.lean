@@ -554,26 +554,27 @@ noncomputable def replaceNonterminalsHandleIso (A : N)
   let vFun : Fin (ntRank A) ⊕ ReplacedInternal _ f → (f e₀).V
     | .inl i => (f e₀).ext i
     | .inr x => (castInternal (eqE0 x.nt) x.vert).val
-  { vertexEquiv :=
-      { toFun := vFun
-        invFun := (handle (symbolRank termRank ntRank) (Symbol.nonterminal A)).ntGlue f e₀
-        left_inv := fun
-          | .inl i =>
-            ((handle (symbolRank termRank ntRank) (Symbol.nonterminal A)).ntGlue_ext f e₀ i).trans
-              (congrArg Sum.inl (hatt i))
-          | .inr ⟨e, v⟩ => by
-            obtain rfl : e = e₀ := eqE0 e
-            exact (handle (symbolRank termRank ntRank)
-              (Symbol.nonterminal A)).ntGlue_internal f e₀ v
-        right_inv v := by
-          by_cases h : v ∈ Set.range (f e₀).ext
-          · obtain ⟨i, rfl⟩ := h
-            have hg := (handle (symbolRank termRank ntRank)
-              (Symbol.nonterminal A)).ntGlue_ext f e₀ i
-            rw [hatt i] at hg
-            exact (congrArg vFun hg).trans rfl
-          · exact (congrArg vFun ((handle (symbolRank termRank ntRank)
-              (Symbol.nonterminal A)).ntGlue_internal f e₀ ⟨v, h⟩)).trans rfl }
+  let vEq : Fin (ntRank A) ⊕ ReplacedInternal _ f ≃ (f e₀).V :=
+    { toFun := vFun
+      invFun := (handle (symbolRank termRank ntRank) (Symbol.nonterminal A)).ntGlue f e₀
+      left_inv := fun
+        | .inl i =>
+          ((handle (symbolRank termRank ntRank) (Symbol.nonterminal A)).ntGlue_ext f e₀ i).trans
+            (congrArg Sum.inl (hatt i))
+        | .inr ⟨e, v⟩ => by
+          obtain rfl : e = e₀ := eqE0 e
+          exact (handle (symbolRank termRank ntRank)
+            (Symbol.nonterminal A)).ntGlue_internal f e₀ v
+      right_inv v := by
+        by_cases h : v ∈ Set.range (f e₀).ext
+        · obtain ⟨i, rfl⟩ := h
+          have hg := (handle (symbolRank termRank ntRank)
+            (Symbol.nonterminal A)).ntGlue_ext f e₀ i
+          rw [hatt i] at hg
+          exact (congrArg vFun hg).trans rfl
+        · exact (congrArg vFun ((handle (symbolRank termRank ntRank)
+            (Symbol.nonterminal A)).ntGlue_internal f e₀ ⟨v, h⟩)).trans rfl }
+  { vertexEquiv := vEq
     edgeEquiv :=
       { toFun := fun
           | .inl e => nomatch e.label_eq
@@ -594,18 +595,7 @@ noncomputable def replaceNonterminalsHandleIso (A : N)
       | .inl e => nomatch e.label_eq
       | .inr ⟨e, e'⟩ => by
         obtain rfl : e = e₀ := eqE0 e
-        refine (List.map_id ((f e₀).att e')).symm.trans ?_
-        refine (List.map_congr_left fun v _ => ?_).trans List.map_map.symm
-        change v = vFun ((handle (symbolRank termRank ntRank)
-          (Symbol.nonterminal A)).ntGlue f e₀ v)
-        by_cases h : v ∈ Set.range (f e₀).ext
-        · obtain ⟨i, rfl⟩ := h
-          have hg := (handle (symbolRank termRank ntRank)
-            (Symbol.nonterminal A)).ntGlue_ext f e₀ i
-          rw [hatt i] at hg
-          exact (congrArg vFun hg).symm
-        · exact (congrArg vFun ((handle (symbolRank termRank ntRank)
-            (Symbol.nonterminal A)).ntGlue_internal f e₀ ⟨v, h⟩)).symm
+        exact (vEq.symm.left_inv.list_map ((f e₀).att e')).symm
     map_ext _ := rfl }
 
 /-- Internal vertices of `R.replaceNonterminals f_R` decompose canonically as

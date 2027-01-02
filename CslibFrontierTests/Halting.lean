@@ -338,6 +338,18 @@ example :
     ⟨rfl, by simp⟩,
     isRE_bits_iff_rePred.mpr ((Primrec.eq.comp .id (.const [])).computablePred.to_re)⟩
 
+/-- Sentinel bitstring encoding maps into `{n : ℕ | 1 ≤ n}` (missing `0`), has `natToSentinelBits`
+as a left inverse (with `natToSentinelBits 0 = []`), and both directions are polynomial-time. -/
+example (w : List Bool) :
+    sentinelBitsToNat [] = 1 ∧
+    natToSentinelBits 0 = [] ∧
+    1 ≤ sentinelBitsToNat w ∧
+    natToSentinelBits (sentinelBitsToNat w) = w ∧
+    ComputableInPolyTime sentinelBitsToNat encBits encNat ∧
+    ComputableInPolyTime natToSentinelBits encNat encBits :=
+  ⟨rfl, rfl, one_le_sentinelBitsToNat w, natToSentinelBits_sentinelBitsToNat w,
+    computableInPolyTime_sentinelBitsToNat, computableInPolyTime_natToSentinelBits⟩
+
 end CslibFrontierTests.Halting
 
 -- General description lookup remains available through the public Rice facade.
