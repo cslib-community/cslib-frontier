@@ -150,46 +150,20 @@ theorem wellQuasiOrdered_iff_finiteUpperBases {α : Type u} {le : α → α → 
       refine ⟨B, hBU, fun x => ⟨fun hxU => hall x hxU, ?_⟩⟩
       rintro ⟨b, hbB, hbx⟩
       exact hU b x (hBU hbB) hbx
-    let step : (n : ℕ) → Fin n → {x : α // x ∈ U} :=
-      Nat.rec Fin.elim0 fun n p i =>
-        if hi : i.val < n then p ⟨i.val, hi⟩
-        else
-          let B : Finset α := Finset.univ.image fun j : Fin n => (p j).val
-          have hBU : (B : Set α) ⊆ U := by
-            intro x hx
-            obtain ⟨j, _, rfl⟩ := Finset.mem_image.mp (Finset.mem_coe.mp hx)
-            exact (p j).property
-          ⟨Classical.choose (hstep B hBU), (Classical.choose_spec (hstep B hBU)).left⟩
-    let f : ℕ → α := fun n => (step (n + 1) ⟨n, Nat.lt_succ_self n⟩).val
-    have hcoh : ∀ (n : ℕ) (i : Fin n), (step n i).val = f i.val := by
-      intro n
-      induction n with
-      | zero => intro i; exact Fin.elim0 i
-      | succ n ih =>
-        intro i
-        by_cases hi : i.val < n
-        · change (if h : i.val < n then step n ⟨i.val, h⟩ else _).val = f i.val
-          simp only [hi, ↓reduceDIte]
-          exact ih ⟨i.val, hi⟩
-        · have hi_eq : i.val = n := by have := i.isLt; omega
-          have hi_fin : i = ⟨n, Nat.lt_succ_self n⟩ := Fin.ext hi_eq
-          rw [hi_fin]
-    have hf_bad : ∀ i j : ℕ, i < j → ¬ le (f i) (f j) := by
-      intro i j hij
-      let B : Finset α := Finset.univ.image fun k : Fin j => (step j k).val
-      have hBU : (B : Set α) ⊆ U := by
-        intro x hx
-        obtain ⟨k, _, rfl⟩ := Finset.mem_image.mp (Finset.mem_coe.mp hx)
-        exact (step j k).property
-      have hfj : f j = Classical.choose (hstep B hBU) := by
-        dsimp only [f, step]
-        simp only [lt_irrefl, ↓reduceDIte]
-      rw [hfj]
-      have hi_mem : f i ∈ B :=
-        Finset.mem_image.mpr ⟨⟨i, hij⟩, Finset.mem_univ _, hcoh j ⟨i, hij⟩⟩
-      exact (Classical.choose_spec (hstep B hBU)).right (f i) hi_mem
-    obtain ⟨i, j, hij, hle⟩ := hw f
-    exact hf_bad i j hij hle
+    have hav : ∀ B : Finset U, ∃ x : U, ∀ b ∈ B, ¬ le b.val x.val := by
+      intro B
+      obtain ⟨x, hx, hbad⟩ := hstep (B.image Subtype.val) (by
+        intro b hb
+        obtain ⟨u, _, rfl⟩ := Finset.mem_image.mp (Finset.mem_coe.mp hb)
+        exact u.property)
+      exact ⟨⟨x, hx⟩, fun b hb => hbad _ (Finset.mem_image_of_mem _ hb)⟩
+    let next (B : Finset U) : U := (hav B).choose
+    let chain : ℕ → Finset U := Nat.rec ∅ fun _ B => insert (next B) B
+    have hmono : Monotone chain :=
+      monotone_nat_of_le_succ fun _ => Finset.subset_insert _ _
+    obtain ⟨i, j, hij, hle⟩ := hw (fun n => (next (chain n)).val)
+    have hi : next (chain i) ∈ chain (i + 1) := Finset.mem_insert_self _ _
+    exact (hav (chain j)).choose_spec _ (hmono (Nat.succ_le_of_lt hij) hi) hle
   · intro hfb f
     let U : Set α := {x : α | ∃ i : ℕ, le (f i) x}
     have hU : IsUpwardClosedSet le U := by
