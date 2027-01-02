@@ -218,7 +218,12 @@ as well as files and allowing for new parents before installing anything. GC pru
 namespace directories under the same lock, so successive toolchains do not permanently leak
 directory inodes. The filesystem quota separately bounds bytes/inodes.
 
-The `--retain` option sets superseded-mapping retention (default `48h`). Expiration and deletion occur on
+The `--retain` option sets superseded-mapping retention (default `48h`). Pass `--pin-file <path>`
+to exempt specific 40-hex commit revisions (one per line; `#` comments and blank lines are ignored)
+from age expiry so published release tags and their referenced artifacts stay available across daily
+GC passes. A missing, non-regular, oversized, or malformed pin file fails the pass closed before any
+deletion. Operators can generate a release pin list from repository tags with
+`python3 -B scripts/cache/release_cache.py pins`. Expiration and deletion occur on
 GC runs; the example timer runs daily. nginx downloads do not hold the publication/GC lock:
 a client that fetched a mapping just before its expiration can miss an artifact deleted by GC
 and compile that module instead. An already-open artifact file remains readable after unlinking.

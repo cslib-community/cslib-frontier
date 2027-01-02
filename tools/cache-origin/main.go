@@ -92,6 +92,7 @@ func run(args []string) error {
 	root := f.String("root", "", "existing dedicated store directory (serve/gc)")
 	socket := f.String("socket", "", "new Unix socket path (serve)")
 	retain := f.Duration("retain", 48*time.Hour, "maximum age of superseded mappings; latest publication is kept (gc)")
+	pinFile := f.String("pin-file", "", "regular file listing 40-hex commit revisions exempt from age expiry (gc)")
 	apply := f.Bool("apply", false, "apply GC; otherwise report without deleting files")
 	lockWait := f.Duration("lock-wait", 2*time.Minute, "maximum wait for a busy store lock (gc; 0 disables retries)")
 	mapping := f.String("mapping", "", "Lake build -o mapping (pack)")
@@ -122,7 +123,15 @@ func run(args []string) error {
 		if *lockWait < 0 {
 			return fmt.Errorf("--lock-wait must be nonnegative")
 		}
-		report, err := s.collect(*retain, *apply, *lockWait)
+		var pinned map[string]bool
+		if *pinFile != "" {
+			var err error
+			pinned, err = loadPinnedRevisions(*pinFile)
+			if err != nil {
+				return err
+			}
+		}
+		report, err := s.collectPinned(*retain, *apply, *lockWait, pinned)
 		if err != nil {
 			return err
 		}
