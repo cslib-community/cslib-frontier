@@ -153,7 +153,6 @@ register_result "roth-structured-ensemble-errors" where
     Cslib.Code.exists_hammingNorm_sub_le_of_decode_ne,
     Cslib.Code.card_filter_misled_le,
     Cslib.Code.sum_misled_hammingNorm_le,
-    Cslib.Code.sum_misled_div_le_of_multiplicity_le,
     Cslib.Code.uniqueErasureDecode_erasureObservation_ne_some_iff,
     Cslib.Code.sum_uniqueErasureDecode_failure_given_mask_le,
     Cslib.Code.existsUnique_erasureAchievability_threshold,
