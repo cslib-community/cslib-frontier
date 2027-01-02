@@ -7,6 +7,8 @@ Authors: Samuel Schlesinger, Karn Seth
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.MachineLearning.PACLearning.VCDimension
+import CslibFrontier.Privacy.DifferentialPrivacy.DiscrepancyLowerBound
 import CslibFrontier.Privacy.DifferentialPrivacy.FingerprintingLowerBound
 import CslibFrontier.Privacy.DifferentialPrivacy.Packing
 import CslibFrontier.Privacy.DifferentialPrivacy.RandomReconstruction
@@ -450,3 +452,198 @@ example {κ : Type*} [Fintype κ] (M : (Fin 12 → κ → Bool) → PMF (κ → 
   linarith
 
 end CslibFrontierTests.Privacy.DifferentialPrivacy.FingerprintingLowerBound
+
+namespace CslibFrontierTests.Privacy.DiscrepancyLowerBound
+
+open Cslib Cslib.Privacy Cslib.Combinatorics.Discrepancy Cslib.MachineLearning.PACLearning
+open scoped ENNReal
+
+private lemma two_le_vcDim_all_fin2 :
+    2 ≤ vcDim (Set.range (id : (Fin 2 → Bool) → Fin 2 → Bool)) := by
+  have hshat : SetShatters (Set.range (id : (Fin 2 → Bool) → Fin 2 → Bool))
+      ((Finset.univ : Finset (Fin 2)) : Set (Fin 2)) := fun T _ => by
+    classical
+    refine ⟨fun x => decide (x ∈ T), ⟨fun x => decide (x ∈ T), rfl⟩, ?_⟩
+    ext x
+    simp
+  simpa using hshat.card_le_vcDim (hasFiniteVCDim_of_finite _)
+
+/-- Concrete VC-dimension bound witness (Proposition 5.11(2)): all `4` Boolean queries on `Fin 2`
+have `vcDim = 2`, so `1 / 20 < max_{S ⊆ Fin 2, |S| ≤ 2, |S| even} PDisc(Q_S)`. -/
+example :
+    (1 / 20 : ℝ) <
+      (evenSubsetsLe (X := Fin 2) (2 * 1)).sup' (evenSubsetsLe_nonempty _) fun S =>
+        partialDiscrepancy
+          ((queryMatrix (id : (Fin 2 → Bool) → Fin 2 → Bool)).submatrix id
+            (Subtype.val : S → Fin 2)) := by
+  have hlt := min_vcDim_sub_one_div_twenty_lt_sup'_partialDiscrepancy
+    (id : (Fin 2 → Bool) → Fin 2 → Bool) two_le_vcDim_all_fin2 le_rfl
+  have hmin : 1 ≤ min (vcDim (Set.range (id : (Fin 2 → Bool) → Fin 2 → Bool)) - 1) (2 * 1) := by
+    have := two_le_vcDim_all_fin2
+    omega
+  have hminR : (1 : ℝ) ≤
+      ((min (vcDim (Set.range (id : (Fin 2 → Bool) → Fin 2 → Bool)) - 1) (2 * 1) : ℕ) : ℝ) := by
+    exact_mod_cast hmin
+  linarith
+
+/-- Non-vacuity witness: the constant `1 / 2` mechanism on `Fin 1 → Fin 2` is `(1, 1 / 10)`-DP and
+answers all `4` counting queries within additive error `1 / 2 < 1` with probability `1 ≥ 9 / 10`. -/
+example :
+    let M : (Fin 1 → Fin 2) → PMF ((Fin 2 → Bool) → ℝ) := fun _ => PMF.pure (fun _ => (1 / 2 : ℝ))
+    DifferentiallyPrivate HammingAdjacent M 1 (ENNReal.ofReal (1 / 10)) ∧
+      ∀ x, ENNReal.ofReal (9 / 10) ≤
+        (M x).toOuterMeasure {a | ∀ j, |a j - countingQueryVec id x j| ≤ (1 / 2 : ℝ)} := by
+  intro M
+  refine ⟨(DifferentiallyPrivate.of_apply_le fun _ _ _ _ =>
+      le_mul_of_one_le_left zero_le (ENNReal.one_le_ofReal.mpr (Real.one_le_exp zero_le_one))).mono
+        le_rfl zero_le,
+    fun x => ?_⟩
+  have hmem : (fun _ : Fin 2 → Bool => (1 / 2 : ℝ)) ∈
+      {a | ∀ j, |a j - countingQueryVec id x j| ≤ (1 / 2 : ℝ)} := fun j => by
+    unfold countingQueryVec
+    simp only [Fintype.card_fin, Nat.cast_one, div_one, id_eq]
+    have hcard : (Finset.univ.filter fun i : Fin 1 => j (x i) = true).card ≤ 1 := by
+      simpa using Finset.card_filter_le (Finset.univ : Finset (Fin 1)) (fun i => j (x i) = true)
+    have hle1 : ((Finset.univ.filter fun i : Fin 1 => j (x i) = true).card : ℝ) ≤ 1 := by
+      exact_mod_cast hcard
+    have hge0 : (0 : ℝ) ≤ ((Finset.univ.filter fun i : Fin 1 => j (x i) = true).card : ℝ) :=
+      Nat.cast_nonneg _
+    rw [abs_le]
+    constructor <;> linarith
+  rw [show M x = PMF.pure (fun _ => (1 / 2 : ℝ)) from rfl, PMF.toOuterMeasure_pure_apply,
+    ite_eq_left hmem]
+  exact ENNReal.ofReal_le_one.mpr (by norm_num)
+
+/-- Concrete DP lower-bound witness (Theorems 5.8, 5.9, and Prop. 5.11(2)): any `(1, 1 / 10)`-DP
+mechanism answering all `4` counting queries on `Fin 2` from `1` row with probability `≥ 9 / 10`
+incurs additive error at least `1 / 40`. -/
+example (M : (Fin 1 → Fin 2) → PMF ((Fin 2 → Bool) → ℝ))
+    (hM : DifferentiallyPrivate HammingAdjacent M 1 (ENNReal.ofReal (1 / 10)))
+    {α : ℝ} (hα0 : 0 ≤ α)
+    (hacc : ∀ x, ENNReal.ofReal (9 / 10) ≤
+      (M x).toOuterMeasure {a | ∀ j, |a j - countingQueryVec id x j| ≤ α}) :
+    (1 / 40 : ℝ) ≤ α := by
+  have hbound := hM.vcDim_lower_bound_of_countingQueryVec ENNReal.ofReal_ne_top hα0
+    (by
+      rw [ENNReal.toReal_ofReal (by norm_num)]
+      linarith [Real.exp_one_gt_d9, Real.exp_one_lt_d9])
+    hacc
+  have hmin : 1 ≤ min (vcDim (Set.range (id : (Fin 2 → Bool) → Fin 2 → Bool)) - 1)
+      (2 * Fintype.card (Fin 1)) := by
+    have := two_le_vcDim_all_fin2
+    simp only [Fintype.card_fin]
+    omega
+  have hminR : (1 : ℝ) ≤
+      ((min (vcDim (Set.range (id : (Fin 2 → Bool) → Fin 2 → Bool)) - 1)
+        (2 * Fintype.card (Fin 1)) : ℕ) : ℝ) := by
+    exact_mod_cast hmin
+  simp only [Fintype.card_fin, Nat.cast_one, mul_one] at hbound hminR
+  linarith
+
+/-- Concrete Corollary 5.3 + Definition 5.1 witness: no `(1, 1 / 10)`-DP mechanism on `Fin 1 → Bool`
+answers all normalized inner-product queries within error `1 / 40` with probability `≥ 9 / 10`. -/
+example (M : (Fin 1 → Bool) → PMF ((Fin 1 → Bool) → ℝ))
+    (hM : DifferentiallyPrivate HammingAdjacent M 1 (ENNReal.ofReal (1 / 10))) :
+    ¬ ∀ x, ENNReal.ofReal (9 / 10) ≤
+      (M x).toOuterMeasure {y | ∀ q, |y q - normInnerProd id x q| ≤ (1 / 40 : ℝ)} :=
+  fun hacc =>
+    hM.not_blatantlyNonPrivate_one_tenth (by simp)
+      (blatantlyNonPrivate_of_all_normInnerProd_accuracy le_rfl hacc)
+
+/-- Concrete spectral DP lower-bound witness on an infinite query index type `Q = ℕ`:
+`singularValues_lower_bound_of_countingQueryVec` requires no `[Finite Q]`. -/
+example (M : (Fin 1 → Fin 2) → PMF (ℕ → ℝ))
+    (hM : DifferentiallyPrivate HammingAdjacent M 1 (ENNReal.ofReal (1 / 10)))
+    {α : ℝ} (hα0 : 0 ≤ α)
+    (hacc : ∀ x, ENNReal.ofReal (9 / 10) ≤
+      (M x).toOuterMeasure {a | ∀ j : ℕ,
+        |a j - countingQueryVec (fun (k : ℕ) (x : Fin 2) => decide (k = x.val)) x j| ≤ α}) :
+    (1 / 20 : ℝ) * Real.sqrt ((2 : ℝ) / 2) *
+        Cslib.ForMathlib.Matrix.singularValues
+          ((queryMatrix (fun (k : ℕ) (x : Fin 2) => decide (k = x.val))).submatrix
+            (Subtype.val : ↥({0, 1} : Finset ℕ) → ℕ)
+            (Subtype.val : ↥(Finset.univ : Finset (Fin 2)) → Fin 2))
+          ⟨Fintype.card ↥(Finset.univ : Finset (Fin 2)) - 1, by decide⟩ ≤ α := by
+  have hbound := hM.singularValues_lower_bound_of_countingQueryVec ENNReal.ofReal_ne_top hα0
+    (by
+      rw [ENNReal.toReal_ofReal (by norm_num)]
+      linarith [Real.exp_one_gt_d9, Real.exp_one_lt_d9])
+    hacc (S := Finset.univ) Finset.univ_nonempty (by decide) (by decide)
+      (T := ({0, 1} : Finset ℕ)) (Finset.insert_nonempty 0 {1})
+  simpa using hbound
+
+/-- Empty-input contract for `normInnerProd` and Corollary 5.3 on `Fin 0`: every normalized
+inner-product query evaluates to `0`, and the zero-answer mechanism is trivially blatantly
+non-private. -/
+example :
+    (∀ x q : Fin 0 → Bool, normInnerProd id x q = 0) ∧
+      BlatantlyNonPrivate (fun _ : Fin 0 → Bool => PMF.pure (fun _ : Fin 0 → Bool => (0 : ℝ)))
+        1 := by
+  refine ⟨fun x q => normInnerProd_of_isEmpty id x q,
+    blatantlyNonPrivate_of_all_normInnerProd_accuracy (α := 0) (by norm_num) fun x => ?_⟩
+  rw [PMF.toOuterMeasure_pure_apply, ite_eq_left]
+  intro q
+  simp [normInnerProd_of_isEmpty]
+
+/-- Degenerate Proposition 5.11(2) boundary witness: constant queries on `Fin 2` have `vcDim = 1`
+and `PDisc(Q_S) = 0` for every even `S ⊆ Fin 2`, so the non-strict bound holds (`0 ≤ 0`) while
+strict inequality fails (`2 ≤ vcDim` is sharp). -/
+example :
+    let q : Bool → Fin 2 → Bool := fun b _ => b
+    vcDim (Set.range q) = 1 ∧
+      (evenSubsetsLe (X := Fin 2) (2 * 1)).sup' (evenSubsetsLe_nonempty _) (fun S =>
+        partialDiscrepancy ((queryMatrix q).submatrix id (Subtype.val : S → Fin 2))) = 0 ∧
+      ¬ (((min (vcDim (Set.range q) - 1) (2 * 1) : ℕ) : ℝ) / 20 <
+        (evenSubsetsLe (X := Fin 2) (2 * 1)).sup' (evenSubsetsLe_nonempty _) fun S =>
+          partialDiscrepancy ((queryMatrix q).submatrix id (Subtype.val : S → Fin 2))) := by
+  intro q
+  have hvc_le : vcDim (Set.range q) ≤ 1 := by
+    refine csSup_le ⟨0, ∅, rfl, fun T hT => ⟨q false, ⟨false, rfl⟩, by
+      simp [Set.subset_empty_iff.mp (by simpa using hT)]⟩⟩ ?_
+    rintro k ⟨W, rfl, hW⟩
+    refine Finset.card_le_one.mpr fun a ha b hb => by_contra fun hne => ?_
+    obtain ⟨_, ⟨c, rfl⟩, hc⟩ := hW {a} (Set.singleton_subset_iff.mpr ha)
+    exact hne ((eval_eq_bool_of_inter_eq hc hb).mp ((eval_eq_bool_of_inter_eq hc ha).mpr rfl)).symm
+  have hvc_ge : 1 ≤ vcDim (Set.range q) := by
+    have hshat : SetShatters (Set.range q) (({(0 : Fin 2)} : Finset (Fin 2)) : Set (Fin 2)) :=
+      fun T hT => by
+        by_cases h0 : (0 : Fin 2) ∈ T
+        · refine ⟨q true, ⟨true, rfl⟩, Set.ext fun x => ?_⟩
+          simpa [q] using ⟨fun hx => hx ▸ h0, fun hx => by simpa using hT hx⟩
+        · refine ⟨q false, ⟨false, rfl⟩, Set.ext fun x => ?_⟩
+          simpa [q] using fun hx => h0 ((by simpa using hT hx : x = 0) ▸ hx)
+    simpa using hshat.card_le_vcDim (hasFiniteVCDim_of_finite _)
+  have hvc1 : vcDim (Set.range q) = 1 := le_antisymm hvc_le hvc_ge
+  have hsup0 : (evenSubsetsLe (X := Fin 2) (2 * 1)).sup' (evenSubsetsLe_nonempty _) (fun S =>
+      partialDiscrepancy ((queryMatrix q).submatrix id (Subtype.val : S → Fin 2))) = 0 := by
+    refine le_antisymm (Finset.sup'_le _ _ fun S hS => ?_) ((partialDiscrepancy_nonneg _).trans
+      (Finset.le_sup' (f := fun S : Finset (Fin 2) =>
+        partialDiscrepancy ((queryMatrix q).submatrix id (Subtype.val : S → Fin 2)))
+        (evenSubsetsLe_nonempty _).choose_spec))
+    obtain ⟨hSle, k, hk⟩ := mem_evenSubsetsLe.mp hS
+    rcases Nat.eq_zero_or_pos k with rfl | hk_pos
+    · have : IsEmpty S := Finset.isEmpty_coe_sort.mpr (Finset.card_eq_zero.mp hk)
+      rw [partialDiscrepancy_of_isEmpty_right]
+    · have hSu : S = Finset.univ := Finset.eq_univ_of_card S (by
+        simp only [Fintype.card_fin]
+        omega)
+      subst hSu
+      have : Nonempty ↥(Finset.univ : Finset (Fin 2)) := ⟨⟨0, Finset.mem_univ _⟩⟩
+      rw [partialDiscrepancy_le_iff]
+      refine ⟨fun s => if s.val = 0 then SignType.pos else SignType.neg,
+        mem_partialColorings.mpr ?_, le_rfl, fun b => ?_⟩
+      · have hflt : (Finset.univ.filter fun s : ↥(Finset.univ : Finset (Fin 2)) =>
+            (if s.val = 0 then SignType.pos else SignType.neg) ≠ 0) = Finset.univ :=
+          Finset.filter_true_of_mem fun s _ => by split_ifs <;> decide
+        rw [hflt]
+        simp
+      · simp only [Matrix.submatrix_apply, id_eq]
+        rw [Finset.sum_coe_sort (s := (Finset.univ : Finset (Fin 2)))
+          (f := fun x : Fin 2 => queryMatrix q b x *
+            ((if x = 0 then SignType.pos else SignType.neg : SignType) : ℝ))]
+        cases b <;> simp [q, queryMatrix, vertexVec, Fin.sum_univ_two]
+  refine ⟨hvc1, hsup0, ?_⟩
+  rw [hvc1, hsup0]
+  norm_num
+
+end CslibFrontierTests.Privacy.DiscrepancyLowerBound
