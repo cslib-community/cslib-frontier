@@ -29,7 +29,10 @@ register_result "his-sparse-np-e-ne" where
   corollaries := [
     Cslib.Complexity.sparse_inter_NP_subset_P_of_E_eq_NE_of_decoder
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent agent source check by source-his-57d4b500: 1985 journal Theorem 1 \
+    (printed p. 163), checked head 57d4b500051ffdb3b2cf36f35ff5d87a1f9f7925; not human review. \
+    Receipt: https://github.com/cslib-community/cslib-frontier/pull/26079#issuecomment-8302179730"
   scope := "Theorem 1 states that a sparse language in NP outside P exists iff E differs from \
     NE. Negating both sides gives the unrelativized binary-word collapse form: E encBits = \
     NE encBits iff every sparse NP language is in P. The source defines EXPTIME and NEXPTIME \
