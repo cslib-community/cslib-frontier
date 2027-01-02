@@ -42,7 +42,7 @@ The other acceptance recodings below are derived from those conditions, not from
    nondeterministic embeddings (`DA.Parity.toNAParity`, `DA.Streett.toNAStreett`), direct
    complementation (`DA.Parity.compl`), and acceptance-condition conversions
    (`DA.Streett.toMuller`, `DA.Parity.toRabin`, `DA.Parity.toStreett`).
-2. **Latest Appearance Record (`DA.LARState`, `DA.Muller.toParity`):** compiles any finite-state
+2. **Latest Appearance Record (`DA.LARState`, `DA.Muller.toParity`):** converts any finite-state
    deterministic Muller automaton to an equivalent deterministic max-parity automaton on
    `LARState State`.
 3. **Deterministic acceptance equivalences and ω-regular characterizations:** finite-state
@@ -222,7 +222,8 @@ often. -/
           hbd.mono fun _ h => show ¬ 2 * e < P.prio (P.run xs _) by omega⟩⟩
 
 /-- Convert a deterministic max-parity automaton to a deterministic Streett automaton on the same
-state space: each recurring odd priority must be exceeded by a recurring priority. -/
+state space: whenever an odd priority occurs infinitely often, larger priorities occur infinitely
+often. -/
 @[expose] def Parity.toStreett {State Symbol : Type*} (P : DA.Parity State Symbol) :
     DA.Streett State Symbol where
   toDA := P.toDA
