@@ -23,6 +23,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PolyTime.BinaryField
 import CslibFrontier.Crypto.Protocols.McEliece.GF2LinAlg
@@ -113,8 +114,7 @@ theorem umansD_prime (ℓ b : ℕ) : (umansD ℓ b).Prime :=
   (Cslib.bertrandPrime_spec (by omega : max 2 (ℓ / b + 1) ≠ 0)).1
 /-- `umansD ℓ b` is always at least `3`. -/
 theorem three_le_umansD (ℓ b : ℕ) : 3 ≤ umansD ℓ b := by
-  have hlt : max 2 (ℓ / b + 1) < umansD ℓ b :=
-    (Cslib.bertrandPrime_spec (by omega : max 2 (ℓ / b + 1) ≠ 0)).2.1
+  have : max 2 (ℓ / b + 1) < umansD ℓ b := (Cslib.bertrandPrime_spec (by omega)).2.1
   omega
 /-- `umansD ℓ b` is always positive. -/
 theorem umansD_pos (ℓ b : ℕ) : 0 < umansD ℓ b :=
@@ -128,8 +128,7 @@ theorem coprime_32_umansD (ℓ b : ℕ) : Nat.Coprime 32 (umansD ℓ b) :=
 
 /-- When `0 < b`, `ℓ < b * umansD ℓ b`. -/
 theorem lt_mul_umansD {ℓ b : ℕ} (hb : 0 < b) : ℓ < b * umansD ℓ b := by
-  have hlt : max 2 (ℓ / b + 1) < umansD ℓ b :=
-    (Cslib.bertrandPrime_spec (by omega : max 2 (ℓ / b + 1) ≠ 0)).2.1
+  have : max 2 (ℓ / b + 1) < umansD ℓ b := (Cslib.bertrandPrime_spec (by omega)).2.1
   have h2 : ℓ < b * (ℓ / b + 1) := by nlinarith [Nat.div_add_mod ℓ b, Nat.mod_lt ℓ hb]
   exact lt_of_lt_of_le h2 (Nat.mul_le_mul_left b (by omega))
 
@@ -139,13 +138,11 @@ theorem two_pow_lt_pow_umansD {ℓ b : ℕ} (hb : 0 < b) : 2 ^ ℓ < (2 ^ b) ^ u
 
 /-- Linear upper bound `b * umansD ℓ b ≤ 2 * ℓ + 4 * b`. -/
 theorem mul_umansD_le (ℓ b : ℕ) : b * umansD ℓ b ≤ 2 * ℓ + 4 * b := by
-  have hle : umansD ℓ b ≤ 2 * max 2 (ℓ / b + 1) :=
-    (Cslib.bertrandPrime_spec (by omega : max 2 (ℓ / b + 1) ≠ 0)).2.2
-  have hdiv : b * (ℓ / b) ≤ ℓ := Nat.mul_div_le ℓ b
+  have : umansD ℓ b ≤ 2 * max 2 (ℓ / b + 1) := (Cslib.bertrandPrime_spec (by omega)).2.2
+  have := Nat.mul_div_le ℓ b
   by_cases h : ℓ / b + 1 ≤ 2
   · exact (Nat.mul_le_mul_left b (by omega : umansD ℓ b ≤ 4)).trans (by omega)
-  · have : b * umansD ℓ b ≤ b * (2 * (ℓ / b) + 2) := Nat.mul_le_mul_left b (by omega)
-    nlinarith
+  · nlinarith [Nat.mul_le_mul_left b (by omega : umansD ℓ b ≤ 2 * (ℓ / b) + 2)]
 
 /-- Positivity of `umansW b c d`. -/
 theorem umansW_pos {b c d : ℕ} (hb : 0 < b) (hc : 0 < c) (hd : 0 < d) : 0 < umansW b c d :=
@@ -153,9 +150,8 @@ theorem umansW_pos {b c d : ℕ} (hb : 0 < b) (hc : 0 < c) (hd : 0 < d) : 0 < um
 
 /-- Linear upper bound `umansW b 32 (umansD ℓ b) ≤ 64 * ℓ + 128 * b`. -/
 theorem umansW_32_le (ℓ b : ℕ) : umansW b 32 (umansD ℓ b) ≤ 64 * ℓ + 128 * b := by
-  have := mul_umansD_le ℓ b
   dsimp [umansW]
-  linarith
+  linarith [mul_umansD_le ℓ b]
 
 /-- Polynomial field-cardinality bound
 `2 ^ umansW b 32 (umansD ℓ b) ≤ (2 ^ ℓ) ^ 64 * (2 ^ b) ^ 128`. -/
@@ -582,13 +578,6 @@ theorem fieldOfBits_umansFieldBasis_one {W : ℕ} (hW : W ≠ 0) :
     | succ k => simp [List.getD]
   · exact fun h => absurd (Finset.mem_univ _) h
 
-@[local simp]
-private theorem fieldOfBits_listRow_zero {F : Type*} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
-    (B : Module.Basis (Fin n) (ZMod 2) F) (w : List Bool) :
-    fieldOfBits B (listRow n 0 w) = fieldOfBits B w := by
-  rw [listRow_zero, fieldOfBits_ofFn_eq_basisEquivBits_symm, basisEquivBits_symm_apply]
-  rfl
-
 /-- `umansAlphaWord W` decodes to `AdjoinRoot.root (umansModPoly W)`. -/
 @[simp, scoped grind =]
 theorem fieldOfBits_umansAlphaWord {W : ℕ} (hW : W ≠ 0) :
@@ -601,18 +590,6 @@ theorem fieldOfBits_umansAlphaWord {W : ℕ} (hW : W ≠ 0) :
       Cslib.polyOfCode_two, ← AdjoinRoot.mk_X]
   simpa [map_add, map_mul, AdjoinRoot.mk_self] using
     congrArg (AdjoinRoot.mk (umansModPoly W)) (Polynomial.modByMonic_add_div X (umansModPoly W))
-
-private theorem fieldOfBits_zipWith_xor {F : Type*} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
-    (B : Module.Basis (Fin n) (ZMod 2) F) {u v : List Bool} (hu : u.length = n)
-    (hv : v.length = n) :
-    fieldOfBits B (u.zipWith xor v) = fieldOfBits B u + fieldOfBits B v :=
-  B.repr.injective <| Finsupp.ext fun i => by
-    have hiu : i.val < u.length := hu ▸ i.isLt
-    have hiv : i.val < v.length := hv ▸ i.isLt
-    simp only [map_add, add_apply, repr_fieldOfBits, List.getD_eq_getElem?_getD,
-      List.getElem?_zipWith, List.getElem?_eq_getElem hiu, List.getElem?_eq_getElem hiv,
-      Option.getD_some]
-    cases u[i.val] <;> cases v[i.val] <;> rfl
 
 @[local simp]
 private theorem fieldOfBits_squareIterWord {F : Type*} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
@@ -789,12 +766,6 @@ theorem umansKhWords_spec {b c d : ℕ} (hb : 0 < b) (hc : 0 < c) (hd : 0 < d)
 
 section PolyTimeHelpers
 variable {α : Type} {enc : α ↪ List Bool}
-private theorem computableInPolyTime_two_pow_unary {k : α → ℕ}
-    (hk : ComputableInPolyTime k enc encUnary)
-    (hsize : PolyBounded (fun a => (enc a).length) (fun a => 2 ^ k a)) :
-    ComputableInPolyTime (fun a => 2 ^ k a) enc encUnary := by
-  simpa only [Function.comp_def, BitString.length_enumList] using
-    (length_list encBits).comp (bitsEnumList_of_polyBounded hk hsize)
 private theorem polyBounded_encProd_fst {f : α → ℕ}
     (hf : PolyBounded (fun a => (enc a).length) f) :
     PolyBounded (fun p : α × ℕ => (encProd enc encUnary p).length) (fun p => f p.1) := by
@@ -815,7 +786,7 @@ private theorem computableInPolyTime_umansTable_alpha {W : α → ℕ}
     (h2W : PolyBounded (fun a => (enc a).length) (fun a => 2 ^ W a)) :
     ComputableInPolyTime (fun a => umansFieldTable (W a)) enc encTable ∧
       ComputableInPolyTime (fun a => umansAlphaWord (W a)) enc encBits := by
-  have hpow := computableInPolyTime_two_pow_unary hW h2W
+  have hpow := Turing.MultiTapeTM.ComputableInPolyTime.two_pow_unary hW h2W
   have hmb : ComputableInPolyTime (fun a => (umansModCode (W a)).bits) enc encBits :=
     computableInPolyTime_bits_unary.comp (by polytime [umansModCode])
   exact ⟨computableInPolyTime_powerMulTable.comp hmb,
@@ -859,7 +830,7 @@ theorem computableInPolyTime_umansKhWords {b c d : α → ℕ}
   have hW : ComputableInPolyTime (fun a => umansW (b a) (c a) (d a)) enc encUnary := by polytime
   obtain ⟨htab, hα⟩ := computableInPolyTime_umansTable_alpha hW h2W
   have hμ := polyTime_subDivPow hW hb htab hα
-  have h2b_u := computableInPolyTime_two_pow_unary hb h2b
+  have h2b_u := Turing.MultiTapeTM.ComputableInPolyTime.two_pow_unary hb h2b
   polytime [umansKhWords]
 
 end PolyTimeHelpers
@@ -1069,7 +1040,8 @@ private theorem fieldOfBits_umansLDEAxisWord {b c d : ℕ} (hb : 0 < b) (hc : 0 
       = (filt.map (fieldOfBits (umansFieldBasis hW))).map
         (fun u => fieldOfBits (umansFieldBasis hW) vWord + u) :=
     (List.map_map).symm ▸ List.map_congr_left fun uWord hu =>
-      fieldOfBits_zipWith_xor (umansFieldBasis hW) hv (hlen_kh uWord (List.mem_of_mem_filter hu))
+      fieldOfBits_zipWith_xor (umansFieldBasis hW)
+        (hv.trans (hlen_kh uWord (List.mem_of_mem_filter hu)).symm)
   rw [hmap_eq, ← List.prod_toFinset _ (hnodup_kh.sublist (List.filter_sublist.map _))]
   refine Finset.prod_bij (fun x hx => ⟨x, by
       rcases List.mem_map.mp (List.mem_toFinset.mp hx) with ⟨w, hw, rfl⟩

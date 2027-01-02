@@ -50,14 +50,14 @@ Reed-Solomon ∘ Hadamard list code `rsHadamardListCode` over `TrinomialField`.
    (`Generator.exists_half_add_div_le_predictionExperiment`), derandomization of `nextBitPredictor`
    (`exists_nextBitGuess_of_predictionExperiment`), Markov averaging over seeds `y`, and explicit
    circuit compilation (`complexity_qaryListPredictor_le`).
-3. **Concatenated RS ∘ Hadamard instantiation** (`padBits`, `rsHadamardPadListCode`,
+3. **Concatenated RS ∘ Hadamard instantiation** (`rsHadamardPadListCode`,
    `exists_complexity_rsHadamardPadEncode_le`,
    `exists_complexity_rsHadamardPadDecode_bit_le`,
    `exists_complexity_listDecodeCircuitFn_rsHadamardPad_le`,
    `exists_qaryToBinary_rsHadamard_advantage_le`, `exists_qaryToBinaryBits_rsHadamard_secure`):
-   pads arbitrary `kbar`-bit messages (`kbar ≤ k_rs * (2 * 3 ^ t)`) into
-   `rsHadamardListCode t k_rs M` (list size `4 * M ^ 3`, blocklength `2 ^ (4 * 3 ^ t)`), compiles
-   `rsHadamardEncodeWord` and `rsHadamardDecodeWord` into De Morgan circuits via
+   pads arbitrary `kbar`-bit messages (`kbar ≤ k_rs * (2 * 3 ^ t)`) via `Cslib.BitString.zeroExtend`
+   into `rsHadamardListCode t k_rs M` (list size `4 * M ^ 3`, blocklength `2 ^ (4 * 3 ^ t)`),
+   compiles `rsHadamardEncodeWord` and `rsHadamardDecodeWord` into De Morgan circuits via
    `PPoly.exists_of_polyTime` and `complexity_le_of_append_take`, and specializes Lemma 13 with
    universal polynomial constants.
 
@@ -70,8 +70,8 @@ Reed-Solomon ∘ Hadamard list code `rsHadamardListCode` over `TrinomialField`.
   decoder on `2 ^ s`-bit received words.
 * `Cslib.Crypto.PRG.Umans.qaryListPredictor`: multi-output `q`-ary list-predictor compiled from a
   deterministic next-bit test and list code.
-* `Cslib.Crypto.PRG.Umans.padBits`, `Cslib.Crypto.PRG.Umans.rsHadamardPadListCode`: zero-padded
-  concatenated RS ∘ Hadamard list code for arbitrary message width `kbar ≤ k_rs * (2 * 3 ^ t)`.
+* `Cslib.Crypto.PRG.Umans.rsHadamardPadListCode`: zero-padded concatenated RS ∘ Hadamard list code
+  for arbitrary message width `kbar ≤ k_rs * (2 * 3 ^ t)` via `Cslib.BitString.zeroExtend`.
 
 ## Main results
 
@@ -426,38 +426,21 @@ end Lemma13
 
 section RSHadamard
 
-/-- Zero-pad (or truncate) a `kbar`-bit string on the right to length `n`. -/
-def padBits {kbar : ℕ} (n : ℕ) (x : BitString kbar) : BitString n :=
-  fun i => if h : i.val < kbar then x ⟨i.val, h⟩ else false
-
-/-- Coordinate evaluation of `padBits`. -/
-@[simp, scoped grind =]
-theorem padBits_apply {kbar : ℕ} (n : ℕ) (x : BitString kbar) (i : Fin n) :
-    padBits n x i = if h : i.val < kbar then x ⟨i.val, h⟩ else false := by
-  rfl
-
-/-- Reading `List.ofFn x` at length `n` via `BitString.ofList` yields `padBits n x`. -/
-@[simp, scoped grind =]
-theorem ofList_ofFn_eq_padBits {kbar : ℕ} (n : ℕ) (x : BitString kbar) :
-    BitString.ofList n (List.ofFn x) = padBits n x := by
-  funext i
-  simp only [BitString.ofList, padBits_apply, List.getD_eq_getElem?_getD, List.getElem?_ofFn]
-  split_ifs <;> rfl
-
 /-- Zero-padded concatenated Reed-Solomon ∘ Hadamard list code over `TrinomialField t` for
 arbitrary message width `kbar ≤ k_rs * (2 * 3 ^ t)`, blocklength `2 ^ (4 * 3 ^ t)`, and list size
 `4 * M ^ 3`. -/
 noncomputable def rsHadamardPadListCode (t k_rs M kbar : ℕ) (hk : kbar ≤ k_rs * (2 * 3 ^ t)) :
     ListCode (BitString kbar) (BitString (2 * (2 * 3 ^ t))) Bool (4 * M ^ 3) where
-  encode x z := (rsHadamardListCode t k_rs M).encode (padBits (k_rs * (2 * 3 ^ t)) x) z
+  encode x z := (rsHadamardListCode t k_rs M).encode (zeroExtend x) z
   decode f ℓ i := (rsHadamardListCode t k_rs M).decode f ℓ (Fin.castLE hk i)
 
-/-- Encoding under `rsHadamardPadListCode` pads `x` and calls `rsHadamardEncode`. -/
+/-- Encoding under `rsHadamardPadListCode` zero-extends `x` via `BitString.zeroExtend` and calls
+`rsHadamardEncode`. -/
 @[simp, scoped grind =]
 theorem rsHadamardPadListCode_encode_apply (t k_rs M kbar : ℕ) (hk : kbar ≤ k_rs * (2 * 3 ^ t))
     (x : BitString kbar) (z : BitString (2 * (2 * 3 ^ t))) :
     (rsHadamardPadListCode t k_rs M kbar hk).encode x z =
-      rsHadamardEncode t k_rs (padBits (k_rs * (2 * 3 ^ t)) x) z := by
+      rsHadamardEncode t k_rs (zeroExtend x) z := by
   rfl
 
 /-- Decoding under `rsHadamardPadListCode` slices the first `kbar` bits of `rsHadamardDecode`. -/
@@ -474,7 +457,11 @@ theorem rsHadamardPadListCode_encode_eq_word (t k_rs M kbar : ℕ) (hk : kbar �
     (x : BitString kbar) (z : BitString (2 * (2 * 3 ^ t))) :
     (rsHadamardPadListCode t k_rs M kbar hk).encode x z =
       rsHadamardEncodeWord (3 ^ t) k_rs (List.ofFn x) (List.ofFn z) := by
-  rw [rsHadamardPadListCode_encode_apply, ← ofList_ofFn_eq_padBits _ x]
+  have hpad : BitString.ofList (k_rs * (2 * 3 ^ t)) (List.ofFn x) = zeroExtend x :=
+    funext fun i => by
+      simp only [BitString.ofList, zeroExtend, List.getD_eq_getElem?_getD, List.getElem?_ofFn]
+      split_ifs <;> rfl
+  rw [rsHadamardPadListCode_encode_apply, ← hpad]
   conv_lhs => rw [← BitString.ofList_ofFn z]
   exact rsHadamardEncode_eq_rsHadamardEncodeWord t k_rs (List.ofFn x) (List.ofFn z)
 
@@ -485,11 +472,11 @@ theorem listDecodes_rsHadamardPadListCode {t k_rs M kbar : ℕ} (hM : 2 ≤ M)
     (hQ_large : 16 * max 1 (k_rs - 1) * M ^ 4 ≤ 2 ^ (2 * 3 ^ t)) :
     (rsHadamardPadListCode t k_rs M kbar hk).ListDecodes (1 / 2 - 1 / (M : ℝ)) := by
   intro x f hdist
-  obtain ⟨ℓ, hℓ⟩ := listDecodes_rsHadamardListCode hM hQ_large (padBits _ x) f hdist
+  obtain ⟨ℓ, hℓ⟩ := listDecodes_rsHadamardListCode hM hQ_large (zeroExtend x) f hdist
   refine ⟨ℓ, funext fun i => ?_⟩
   rw [rsHadamardPadListCode_decode_apply]
   have hi := congrFun hℓ (Fin.castLE hk i)
-  simpa [rsHadamardListCode, padBits_apply, i.isLt] using hi
+  simpa [rsHadamardListCode, zeroExtend, i.isLt] using hi
 
 /-- Uniform polynomial De Morgan circuit-size upper bound for single-coordinate encoding under
 `rsHadamardPadListCode`, obtained by compiling `rsHadamardEncodeWord` via
@@ -768,58 +755,81 @@ end RSHadamard
 
 section Witnesses
 
--- Non-vacuity witness for `qaryToBinary_advantage_le`: with `m = 1`, `kbar = 1`, `s = 0`
--- (trivial 1-bit identity code `C` of blocklength `1` and list size `1`) and the 1-bit identity
--- `q`-ary PRG (`ρ = 1 / 2`, `w = 4`), `qaryToBinary G C` fools size-`0` tests within `1`.
+-- Non-vacuity witness for `qaryToBinary_advantage_le` with strictly non-trivial advantage bound
+-- `2 * ρ * m = 3 / 4 < 1`, strictly positive decoding radius `1 / 2 - ρ = 1 / 8 > 0`, and
+-- non-degenerate test circuit size `w' = 1`: `m = 1`, `kbar = 3`, `s = 3`, `L = 1`, `ρ = 3 / 8`
+-- via the 3-bit Hadamard code of blocklength `8` (decoded by 3-disjoint-pair majority vote).
 private example :
-    ∀ test : BooleanFunction 1, complexity interpretation (single test) ≤ 0 →
-      (qaryToBinary (fun (y : BitString 1) (_ : Fin 1) => y)
-        ({ encode := fun x (_ : BitString 0) => x ⟨0, by decide⟩
-           decode := fun w (_ : Fin 1) (_ : Fin 1) => w Fin.elim0 } :
-          ListCode (BitString 1) (BitString 0) Bool 1)).advantage
-        (fun z => PMF.pure (test z)) ≤ 1 := by
-  let G : BitString 1 → Fin 1 → BitString 1 := fun y _ => y
-  let C : ListCode (BitString 1) (BitString 0) Bool 1 :=
-    { encode := fun x _ => x ⟨0, by decide⟩
-      decode := fun w _ _ => w Fin.elim0 }
-  intro test htest
-  have hG : IsQaryPRG G (1 / 2) 1 4 := by
-    rw [isQaryPRG_iff]
-    intro i g _
-    obtain rfl : i = ⟨0, by decide⟩ := Subsingleton.elim _ _
-    set c : BitString 1 := block (g (qaryPrefix G ⟨0, by decide⟩ (fun _ => false))) ⟨0, by decide⟩
-    have hconst : ∀ y : BitString 1,
-        qaryPrefix G ⟨0, by decide⟩ y = qaryPrefix G ⟨0, by decide⟩ (fun _ => false) :=
-      fun _ => funext fun p => p.elim0
-    have hfilt : (Finset.univ.filter fun y : BitString 1 =>
-        ∃ ℓ : Fin 1, block (g (qaryPrefix G ⟨0, by decide⟩ y)) ℓ = G y ⟨0, by decide⟩) = {c} := by
-      ext y
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton, hconst y, G]
-      exact ⟨fun ⟨ℓ, hℓ⟩ => (Subsingleton.elim ℓ ⟨0, by decide⟩ ▸ hℓ).symm,
-        fun h => ⟨⟨0, by decide⟩, h.symm⟩⟩
-    rw [qaryPredictProb_eq, hfilt, Finset.card_singleton, BitString.card]
-    norm_num
-  have hC : C.ListDecodes (1 / 2 - 1 / 2) := fun x w hdist => by
-    have h0 : hammingDist (C.encode x) w = 0 := by
-      have : (hammingDist (C.encode x) w : ℝ) ≤ 0 := by simpa using hdist
-      exact Nat.eq_zero_of_le_zero (by exact_mod_cast this)
-    refine ⟨⟨0, by decide⟩, funext fun i => ?_⟩
-    obtain rfl : i = ⟨0, by decide⟩ := Subsingleton.elim _ _
-    exact (congrFun (hammingDist_eq_zero.mp h0) Fin.elim0).symm
-  have hEnc : ∀ j : BitString 0, complexity interpretation (single fun x => C.encode x j) ≤ 0 :=
-    fun _ => (complexity_single_proj ⟨0, by decide⟩).le
-  have hDec : complexity interpretation (listDecodeCircuitFn C) ≤ 0 := by
-    have hw : listDecodeCircuitFn C = fun w => w ∘ fun _ => ⟨0, by decide⟩ := by
-      funext w p
-      have he : BitString.equivFin 0 Fin.elim0 = ⟨0, by decide⟩ := Fin.ext (by omega)
-      simp [listDecodeCircuitFn, C, blocksEquiv, he]
-    rw [hw, complexity_wiring]
-  simpa [G, C] using qaryToBinary_advantage_le hG hC hEnc hDec (by decide) test htest
+    ∃ C : ListCode (BitString 3) (BitString 3) Bool 1,
+      C.ListDecodes (1 / 2 - 3 / 8) ∧
+      ∀ test : BooleanFunction 1, complexity interpretation (single test) ≤ 1 →
+        (qaryToBinary (fun (y : BitString 3) (_ : Fin 1) => y) C).advantage
+          (fun z => PMF.pure (test z)) ≤ 3 / 4 := by
+  let G : BitString 3 → Fin 1 → BitString 3 := fun y _ => y
+  let e : Fin 3 → BitString 3 := fun k i => decide (i = k)
+  let maj3 (a b c : Bool) : Bool := (a && b) || (b && c) || (a && c)
+  let pair (k r : Fin 3) : BitString 3 :=
+    if r = 0 then fun _ => false else e ⟨(k.val + r.val) % 3, Nat.mod_lt _ (by decide)⟩
+  let C : ListCode (BitString 3) (BitString 3) Bool 1 :=
+    { encode := fun x j => x ⬝ᵥ j
+      decode := fun w _ k => maj3 (w (pair k 0) ^^ w (pair k 0 + e k))
+        (w (pair k 1) ^^ w (pair k 1 + e k)) (w (pair k 2) ^^ w (pair k 2 + e k)) }
+  let encSz (j : BitString 3) := complexity interpretation (single fun x => C.encode x j)
+  obtain ⟨cEnc, hEnc⟩ : ∃ c, ∀ j, encSz j ≤ c := ⟨_, fun j => Finset.le_sup (Finset.mem_univ j)⟩
+  obtain ⟨cDec, hDec⟩ : ∃ c, complexity interpretation (listDecodeCircuitFn C) ≤ c := ⟨_, le_rfl⟩
+  have hG : IsQaryPRG G (3 / 8) 1 (2 ^ 3 * (1 + 1 * max 1 cEnc + 2) + cDec) :=
+    (isQaryPRG_iff _ _ _ _).mpr fun i g _ => by
+      obtain rfl : i = 0 := Subsingleton.elim _ _
+      have hfilt : (Finset.univ.filter fun y : BitString 3 =>
+          ∃ ℓ : Fin 1, block (g (qaryPrefix G 0 y)) ℓ = G y 0) = {block (g Fin.elim0) 0} := by
+        ext y
+        have hq : qaryPrefix G 0 y = Fin.elim0 := funext fun p => p.elim0
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton, hq, G]
+        exact ⟨fun ⟨ℓ, hℓ⟩ => (Subsingleton.elim ℓ 0 ▸ hℓ).symm, fun h => ⟨0, h.symm⟩⟩
+      rw [qaryPredictProb_eq, hfilt, Finset.card_singleton, BitString.card]
+      norm_num
+  have hC : C.ListDecodes (1 / 2 - 3 / 8) := fun x w hdist => by
+    have h1 : (Finset.univ.filter fun j => C.encode x j ≠ w j).card ≤ 1 := by
+      norm_num [BitString.card] at hdist
+      simpa [hammingDist] using (by exact_mod_cast hdist : hammingDist (C.encode x) w ≤ 1)
+    have hpair (k r : Fin 3) : (C.encode x (pair k r) ^^ C.encode x (pair k r + e k)) = x k := by
+      have hdot : x ⬝ᵥ e k = x k := by
+        fin_cases k <;> simp [dotProduct, e, Fin.sum_univ_three, Bool.mul_eq_and, Bool.add_eq_xor]
+      change (x ⬝ᵥ pair k r ^^ x ⬝ᵥ (pair k r + e k)) = x k
+      rw [dotProduct_add, Bool.add_eq_xor, hdot, ← Bool.xor_assoc, Bool.xor_self, Bool.false_xor]
+    have htag (k r : Fin 3) {u : BitString 3} (hu : u = pair k r ∨ u = pair k r + e k) :
+        (u ⟨(k.val + 1) % 3, Nat.mod_lt _ (by decide)⟩,
+          u ⟨(k.val + 2) % 3, Nat.mod_lt _ (by decide)⟩) = (decide (r = 1), decide (r = 2)) := by
+      rcases hu with rfl | rfl <;> fin_cases k <;> fin_cases r <;>
+        simp [pair, e, Bool.zero_eq_false]
+    have hgood (k r₁ r₂ : Fin 3) (h : r₁ ≠ r₂) :
+        (w (pair k r₁) ^^ w (pair k r₁ + e k)) = x k ∨
+          (w (pair k r₂) ^^ w (pair k r₂ + e k)) = x k := by
+      have hbad (r : Fin 3) (hb : (w (pair k r) ^^ w (pair k r + e k)) ≠ x k) :
+          ∃ u, (u = pair k r ∨ u = pair k r + e k) ∧ C.encode x u ≠ w u := by
+        by_contra h'
+        push Not at h'
+        exact hb (by rw [← h' _ (Or.inl rfl), ← h' _ (Or.inr rfl), hpair])
+      by_contra hc
+      push Not at hc
+      obtain ⟨u₁, hu₁, hne₁⟩ := hbad r₁ hc.1
+      obtain ⟨u₂, hu₂, hne₂⟩ := hbad r₂ hc.2
+      have heq := Finset.card_le_one.mp h1 u₁ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hne₁⟩)
+        u₂ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hne₂⟩)
+      have hts := (htag k r₁ hu₁).symm.trans (htag k r₂ (heq ▸ hu₂))
+      fin_cases r₁ <;> fin_cases r₂ <;> simp_all
+    have hmaj (a b c t : Bool) : (a = t ∨ b = t) → (a = t ∨ c = t) → (b = t ∨ c = t) →
+        maj3 a b c = t := by cases a <;> cases b <;> cases c <;> cases t <;> simp_all [maj3]
+    exact ⟨0, funext fun k => hmaj _ _ _ (x k) (hgood k 0 1 (by decide))
+      (hgood k 0 2 (by decide)) (hgood k 1 2 (by decide))⟩
+  exact ⟨C, hC, fun test htest =>
+    (qaryToBinary_advantage_le hG hC hEnc hDec le_rfl test htest).trans_eq (by norm_num)⟩
 
--- Non-vacuity witness for `rsHadamardPadListCode` parameters (`t = 2`, `k_rs = 1`, `M = 2`,
--- `kbar = 4 ≤ 18`), confirming `listDecodes_rsHadamardPadListCode` is non-vacuous.
+-- Non-vacuity witness for `rsHadamardPadListCode` parameters (`t = 2`, `k_rs = 1`, `M = 3`,
+-- `kbar = 4 ≤ 18`), confirming `listDecodes_rsHadamardPadListCode` holds at strictly positive
+-- radius `1 / 2 - 1 / 3 = 1 / 6 > 0`.
 private example :
-    (rsHadamardPadListCode 2 1 2 4 (by norm_num)).ListDecodes (1 / 2 - 1 / (2 : ℝ)) :=
+    (rsHadamardPadListCode 2 1 3 4 (by norm_num)).ListDecodes (1 / 2 - 1 / (3 : ℝ)) :=
   listDecodes_rsHadamardPadListCode (by norm_num) (by norm_num) (by norm_num)
 
 end Witnesses
