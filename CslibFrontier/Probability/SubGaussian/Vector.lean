@@ -10,7 +10,8 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Probability.Distributions.Gaussian.Multivariate
 import CslibFrontier.Foundations.Analysis.ChernoffParameter
-import CslibFrontier.MachineLearning.PACBayes.Basic
+import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
+import CslibFrontier.Probability.ChangeOfMeasure
 import CslibFrontier.Probability.Divergence.MultivariateGaussian
 import Mathlib.Probability.Distributions.Gaussian.Fernique
 
@@ -33,18 +34,13 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι] {S : Matrix ι ι ℝ}
 
 local notation "E" => EuclideanSpace ℝ ι
 
-omit [DecidableEq ι] in
-private theorem dot_self (v : E) : v.ofLp ⬝ᵥ v.ofLp = ‖v‖ ^ 2 := by
-  classical
-  simpa using (inner_toEuclideanCLM (1 : Matrix ι ι ℝ) v v).symm
-
 private theorem shift_kl (v : E) :
     klDiv (multivariateGaussian v 1) (multivariateGaussian (0 : E) 1) =
       ENNReal.ofReal (‖v‖ ^ 2 / 2) := by
   have h := klDiv_multivariateGaussian v 0 (S := 1) (T := 1) PosSemidef.one PosDef.one
   apply EReal.coe_ennreal_injective
   rw [h, EReal.coe_ennreal_ofReal, max_eq_left (by positivity)]
-  simp [dot_self]
+  simp [ForMathlib.EuclideanSpace.dotProduct_self_eq_norm_sq]
 
 private theorem mean_score (v x : E) (s : ℝ) (A : Matrix ι ι ℝ) :
     Integrable (fun θ : E => s * ⟪θ, x⟫ - s ^ 2 / 2 * (θ.ofLp ⬝ᵥ A *ᵥ θ.ofLp))
@@ -119,16 +115,21 @@ private theorem score_bound {x : E} (hx : x ≠ 0) {t r δ : ℝ}
   rw [show t ^ 2 / r / 2 * (r * ‖S‖) = t ^ 2 * ‖S‖ / 2 by field_simp] at hm'
   linarith [show t ^ 2 / r / 2 * S.trace = t ^ 2 * S.trace / 2 / r by ring]
 
-private theorem optimize_tail {a b c y : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (hc : 0 ≤ c)
+private theorem optimize_tail {a b c y : ℝ} (hb : 0 ≤ b) (hc : 0 ≤ c)
     (h : ∀ t : ℝ, 0 < t → ∀ r : ℝ, 0 < r →
       t * y ≤ t ^ 2 * a / 2 / r + r * (1 / 2) + t ^ 2 * b / 2 + c) :
     y ≤ √a + √(2 * b * c) := by
   have h₁ (t : ℝ) (ht : 0 < t) : t * y - t ^ 2 * b / 2 - c ≤ t * √a := by
+    have ha : a ≤ √a ^ 2 := by rw [sq_sqrt']; exact le_max_left _ _
     have h' := Cslib.ForMathlib.Real.le_two_mul_sqrt_of_forall_le
-      (x := t * y - t ^ 2 * b / 2 - c) (c := t ^ 2 * a / 2) (d := 1 / 2)
-      (by positivity) (by norm_num) (fun r hr => by linarith [h t ht r hr])
-    rwa [show t ^ 2 * a / 2 * (1 / 2) = (t / 2) ^ 2 * a by ring,
-      sqrt_mul (sq_nonneg _), sqrt_sq (by positivity), ← mul_assoc,
+      (x := t * y - t ^ 2 * b / 2 - c) (c := t ^ 2 * √a ^ 2 / 2) (d := 1 / 2)
+      (by positivity) (by norm_num) (fun r hr => by
+        have hle := div_le_div_of_nonneg_right
+          (div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_left ha (sq_nonneg t))
+            zero_le_two) hr.le
+        linarith [h t ht r hr])
+    rwa [show t ^ 2 * √a ^ 2 / 2 * (1 / 2) = (t / 2 * √a) ^ 2 by ring,
+      sqrt_sq (by positivity), ← mul_assoc,
       mul_div_cancel₀ _ (by norm_num : (2 : ℝ) ≠ 0)] at h'
   apply sub_le_iff_le_add'.mp
   rw [show √(2 * b * c) = 2 * √(c * (b / 2)) by
@@ -140,9 +141,8 @@ private theorem optimize_tail {a b c y : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (hc 
 
 /-- Norm concentration under the directional subgaussian moment bound of
 [PolyanskiyWu2025, Example 4.3]. The matrix norm is the Euclidean operator norm.
-The covariance proxy may be singular. -/
+The directional bound suffices without a symmetry or definiteness hypothesis. -/
 public theorem measure_norm_gt_of_subgaussian {μ : Measure E} [IsProbabilityMeasure μ]
-    (hS : S.PosSemidef)
     (h : ∀ (θ : E) (s : ℝ), ∫⁻ x, ENNReal.ofReal (exp (s * ⟪θ, x⟫)) ∂μ ≤
       ENNReal.ofReal (exp (s ^ 2 / 2 * (θ.ofLp ⬝ᵥ S *ᵥ θ.ofLp))))
     {δ : ℝ} (hδ : 0 < δ) (hδ' : δ ≤ 1) :
@@ -163,7 +163,7 @@ public theorem measure_norm_gt_of_subgaussian {μ : Measure E} [IsProbabilityMea
   by_contra! hy
   apply y.property.not_ge
   have hc := log_nonneg ((one_le_div hδ).mpr hδ')
-  apply optimize_tail hS.trace_nonneg (norm_nonneg _) hc
+  apply optimize_tail (norm_nonneg _) hc
   intro t ht r hr
   let s := t / √r
   let F (x θ : E) := ENNReal.ofReal (exp (s * ⟪θ, x⟫ -
@@ -173,12 +173,11 @@ public theorem measure_norm_gt_of_subgaussian {μ : Measure E} [IsProbabilityMea
     simp only [F, ← inner_toEuclideanCLM]
     fun_prop
   have hb (θ : E) : ∫⁻ x, F x θ ∂μ ≤ ENNReal.ofReal 1 := by
-    let c := s ^ 2 / 2 * (θ.ofLp ⬝ᵥ S *ᵥ θ.ofLp)
     simp only [F, sub_eq_add_neg, exp_add, ENNReal.ofReal_mul (exp_pos _).le]
     rw [lintegral_mul_const _ (by fun_prop)]
     refine (mul_le_mul_left (h θ s) _).trans ?_
     rw [← ENNReal.ofReal_mul (exp_pos _).le, ← exp_add, add_neg_cancel, exp_zero]
-  have hl := MachineLearning.PACBayes.measure_ofReal_div_le_lintegral_le_of_measurable
+  have hl := measure_ofReal_div_le_lintegral_le_of_measurable
     μ Q hm hb zero_lt_one hδ
   obtain ⟨x, hx, hx'⟩ := Set.not_subset.mp (fun hsub => hy.not_ge ((measure_mono hsub).trans hl))
   have hn : x ≠ 0 := norm_pos_iff.mp ((show 0 ≤ R by unfold R; positivity).trans_lt
@@ -197,11 +196,11 @@ public theorem norm_multivariateGaussian (hS : S.PosSemidef)
   constructor
   · have hq : (∫ x, ‖x‖ ^ 2 ∂μ) = S.trace := by
       have he := integral_quadratic_multivariateGaussian 0 0 hS 1
-      simpa [dot_self] using he
+      simpa [ForMathlib.EuclideanSpace.dotProduct_self_eq_norm_sq] using he
     have hv := variance_eq_sub (IsGaussian.memLp_two_id (μ := μ)).norm
     change Var[fun x => ‖x‖; μ] = (∫ x, ‖x‖ ^ 2 ∂μ) - (∫ x, ‖x‖ ∂μ) ^ 2 at hv
     exact le_sqrt_of_sq_le (hq ▸ sub_nonneg.mp (hv ▸ variance_nonneg _ _))
-  refine measure_norm_gt_of_subgaussian hS (fun θ s => ?_) hδ hδ'
+  refine measure_norm_gt_of_subgaussian (S := S) (fun θ s => ?_) hδ hδ'
   have hp := measurePreserving_inner_multivariateGaussian (μ := 0) hS θ
   have he := lintegral_map (μ := μ) (f := fun u : ℝ => ENNReal.ofReal (exp (s * u)))
     (by fun_prop) hp.measurable

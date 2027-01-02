@@ -59,8 +59,6 @@ linear PAC-Bayes-Hoeffding, and Gibbs posterior oracle bounds on general measura
 
 ## Main results
 
-* `measure_ofReal_div_le_lintegral_le_of_measurable`: Markov's inequality for an average over a
-  prior on an arbitrary measurable space, via Tonelli's theorem on a jointly measurable kernel.
 * `measure_ofReal_div_le_lintegral_le`: the countable-space specialization (shared with
   `Cslib.MachineLearning.PACBayes.measure_pi_exists_binaryKL_integral_risk_gt`).
 * `measure_pi_exists_integral_risk_gt_of_measurable`: McAllester's bound with `log (√m / δ)` on
@@ -127,36 +125,16 @@ section Markov
 
 variable {Ω : Type*} [MeasurableSpace Ω] [MeasurableSpace ι]
 
-/-- **Markov's inequality over a prior on an arbitrary measurable space**: if the nonnegative
-kernel `F : Ω → ι → ℝ≥0∞` is jointly measurable (`Measurable (Function.uncurry F)`), every
-hypothesis `i` has `𝔼_ω F ω i ≤ B`, and the prior `P` does not depend on `ω`, then
-`𝔼_ω 𝔼_{i∼P} F ω i ≤ B` by Tonelli's theorem, so the prior average reaches `B / δ` with
-probability at most `δ`. -/
-theorem measure_ofReal_div_le_lintegral_le_of_measurable (μ : Measure Ω) [SFinite μ]
-    (P : Measure ι) [IsProbabilityMeasure P] {F : Ω → ι → ℝ≥0∞}
-    (hFm : Measurable (Function.uncurry F)) {B : ℝ}
-    (hB : ∀ i, ∫⁻ ω, F ω i ∂μ ≤ ENNReal.ofReal B) (hB0 : 0 < B) {δ : ℝ} (hδ : 0 < δ) :
-    μ {ω | ENNReal.ofReal (B / δ) ≤ ∫⁻ i, F ω i ∂P} ≤ ENNReal.ofReal δ := by
-  have hswap : ∫⁻ ω, ∫⁻ i, F ω i ∂P ∂μ ≤ ENNReal.ofReal B := by
-    rw [lintegral_lintegral_swap hFm.aemeasurable]
-    calc ∫⁻ i, ∫⁻ ω, F ω i ∂μ ∂P ≤ ∫⁻ _, ENNReal.ofReal B ∂P := lintegral_mono hB
-      _ = ENNReal.ofReal B := by simp
-  refine (meas_ge_le_lintegral_div hFm.lintegral_prod_right.aemeasurable
-    (ENNReal.ofReal_pos.2 (div_pos hB0 hδ)).ne' ENNReal.ofReal_ne_top).trans ?_
-  refine (ENNReal.div_le_div_right hswap _).trans_eq ?_
-  rw [← ENNReal.ofReal_div_of_pos (div_pos hB0 hδ)]
-  congr 1
-  field_simp
-
 /-- **Markov's inequality over a prior** [ShalevShwartzBenDavid2014, (31.4)–(31.5)] on a
-countable hypothesis space: specializes `measure_ofReal_div_le_lintegral_le_of_measurable` via
+countable hypothesis space: specializes
+`Cslib.Probability.measure_ofReal_div_le_lintegral_le_of_measurable` via
 `measurable_from_prod_countable_left`. -/
 theorem measure_ofReal_div_le_lintegral_le [Countable ι] [MeasurableSingletonClass ι]
     (μ : Measure Ω) [SFinite μ] (P : Measure ι) [IsProbabilityMeasure P] {F : Ω → ι → ℝ≥0∞}
     (hF : ∀ i, Measurable fun ω => F ω i) {B : ℝ}
     (hB : ∀ i, ∫⁻ ω, F ω i ∂μ ≤ ENNReal.ofReal B) (hB0 : 0 < B) {δ : ℝ} (hδ : 0 < δ) :
     μ {ω | ENNReal.ofReal (B / δ) ≤ ∫⁻ i, F ω i ∂P} ≤ ENNReal.ofReal δ :=
-  measure_ofReal_div_le_lintegral_le_of_measurable μ P
+  Probability.measure_ofReal_div_le_lintegral_le_of_measurable μ P
     (measurable_from_prod_countable_left hF) hB hB0 hδ
 
 end Markov
@@ -255,7 +233,7 @@ theorem measure_pi_exists_integral_gap_gt (hℓ : Measurable (Function.uncurry �
     (measurable_const.mul (((htr.comp measurable_snd).sub
       (measurable_empiricalRisk_prod hℓ m)).pow_const 2)).exp.ennreal_ofReal
   refine (measure_mono fun S hS => ?_).trans
-    (measure_ofReal_div_le_lintegral_le_of_measurable _ P hFm hmom hB hδ)
+    (Probability.measure_ofReal_div_le_lintegral_le_of_measurable _ P hFm hmom hB hδ)
   obtain ⟨Q, hQ, hQP, hlt⟩ := hS
   by_contra h
   obtain ⟨hi, hb⟩ := integral_le_sqrt_klDiv_add_log hQP

@@ -22,9 +22,9 @@ spaces** `(Θ, mΘ)` (including uncountable/continuous parameter spaces such as 
 or uniform prior), assuming joint measurability `Measurable (Function.uncurry ℓ)` of the
 `[0, 1]`-bounded loss `ℓ : Θ → Z → ℝ`.
 
-Using the Donsker–Varadhan change-of-measure inequality
-(`CslibFrontier.Probability.ChangeOfMeasure`), the shared Tonelli–Markov and joint-measurability
-helpers in `CslibFrontier.MachineLearning.PACBayes.Basic`, and Gibbs variational optimality
+Using the Donsker–Varadhan inequality and the Tonelli–Markov bound in
+`CslibFrontier.Probability.ChangeOfMeasure`, the joint-measurability helpers in
+`CslibFrontier.MachineLearning.PACBayes.Basic`, and Gibbs variational optimality
 (`CslibFrontier.Probability.DonskerVaradhan`), this module proves:
 
 1. **Catoni's PAC-Bayes bound** [Catoni2007, Theorem 1.2.6] (exact constant `1` — no `log m` or
@@ -359,7 +359,7 @@ theorem measure_pi_exists_catoniPhi_integral_risk_gt
   have hmom (θ : Θ) : ∫⁻ S, F S θ ∂Measure.pi (fun _ : Fin m => D) ≤ ENNReal.ofReal 1 :=
     lintegral_exp_catoni_le_one (D := D) (hℓ01 θ)
       (hℓ.comp (measurable_const.prodMk measurable_id)) hc m
-  have hmarkov := measure_ofReal_div_le_lintegral_le_of_measurable
+  have hmarkov := Probability.measure_ofReal_div_le_lintegral_le_of_measurable
     (Measure.pi fun _ : Fin m => D) P hFm hmom one_pos hδ
   refine (measure_mono fun S hS => ?_).trans hmarkov
   obtain ⟨Q, hQ, hQP, hlt⟩ := hS
@@ -460,7 +460,7 @@ theorem measure_pi_exists_realizable_integral_risk_gt
   have hmom (θ : Θ) : ∫⁻ S, F S θ ∂Measure.pi (fun _ : Fin m => D) ≤ ENNReal.ofReal 1 :=
     lintegral_indicator_zero_exp_le_one (D := D) (hℓ01 θ)
       (hℓ.comp (measurable_const.prodMk measurable_id)) m
-  have hmarkov := measure_ofReal_div_le_lintegral_le_of_measurable
+  have hmarkov := Probability.measure_ofReal_div_le_lintegral_le_of_measurable
     (Measure.pi fun _ : Fin m => D) P hFm hmom one_pos hδ
   refine (measure_mono fun S hS => ?_).trans hmarkov
   obtain ⟨Q, hQ, hQP, hzero, hlt⟩ := hS
@@ -562,7 +562,7 @@ private theorem measure_pi_hoeffding_core
     push_cast
     field_simp
     ring
-  have hmarkov := measure_ofReal_div_le_lintegral_le_of_measurable
+  have hmarkov := Probability.measure_ofReal_div_le_lintegral_le_of_measurable
     (Measure.pi fun _ : Fin m => D) P hFm hmom hB_pos hδ
   refine (measure_mono fun S hS => ?_).trans hmarkov
   obtain ⟨Q, hQ, hQP, hlt⟩ := hS

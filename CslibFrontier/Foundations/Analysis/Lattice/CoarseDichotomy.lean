@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Quantum.DensityMatrix
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 public import Mathlib.Analysis.Matrix.Order
 
+import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Kronecker
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
@@ -91,6 +92,7 @@ In the dual case, forming `Υ = tr₂((I - Q - I ⊗ Z)₊)` and the stretch ope
 public section
 
 open Matrix Finset Real Cslib.Quantum
+open Cslib.ForMathlib.EuclideanSpace (dotProduct_self_eq_norm_sq)
 open Cslib.ForMathlib.ZLattice (minNormalizedDet minNormalizedDet_le_minNormalizedDet_map)
 open scoped MatrixOrder Kronecker InnerProductSpace
 
@@ -171,11 +173,6 @@ theorem isHermitian_slack {α β : Type*} [DecidableEq α] [DecidableEq β]
 section BasicHelpers
 
 variable {ι : Type*} [Fintype ι]
-
-private theorem dotProduct_self_eq_norm_sq (x : ι → ℝ) :
-    x ⬝ᵥ x = ‖WithLp.toLp 2 x‖ ^ 2 := by
-  rw [EuclideanSpace.real_norm_sq_eq]
-  simp [dotProduct, sq]
 
 private theorem orthonormal_dotProduct_self {α : Type*} {w : α → EuclideanSpace ℝ ι}
     (hw : Orthonormal ℝ w) (i : α) : (w i).ofLp ⬝ᵥ (w i).ofLp = 1 := by
