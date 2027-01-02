@@ -63,8 +63,8 @@ for the decoding error probability of arbitrary nearest-codeword decoders and an
 of the transmitted word in each code. The hypotheses on the ensemble are those of
 `sum_misled_div_le_of_multiplicity_le`. -/
 theorem average_memorylessError_le_of_multiplicity_le {κ : Type*} {S : Finset κ}
-    {C : κ → Submodule F (Fin n → F)} {L : ℕ} (hL : ∀ w : Fin n → F, w ≠ 0 →
-      #(open Classical in {s ∈ S | w ∈ C s}) ≤ L) {A : ℝ} (hA : 1 ≤ A)
+    {C : κ → Submodule F (Fin n → F)} {L : ℕ}
+    (hL : ∀ w : Fin n → F, w ≠ 0 → Set.ncard {s | s ∈ S ∧ w ∈ C s} ≤ L) {A : ℝ} (hA : 1 ≤ A)
     (hLA : (L : ℝ) * (Fintype.card F : ℝ) ^ n ≤ A * (Fintype.card F : ℝ) ^ k * #S)
     (hp : p ∈ Set.Icc 0 1) (hp0 : 0 < p) (hp' : p < 1 - 1 / (Fintype.card F : ℝ)) {R : ℝ}
     (hR0 : 0 ≤ R) (hR : R < 1 - qaryEntropy (Fintype.card F) p / log (Fintype.card F))
@@ -136,7 +136,10 @@ theorem average_cyclicCodeOfGen_qarySymmetric_le (hm : 0 < m) (hmn : m < n)
         (-(n : ℝ) * qaryInnerExponent (Fintype.card F) p (1 - (m : ℝ) / n)) := by
   have hn := hm.trans hmn
   exact average_memorylessError_le_of_multiplicity_le
-    (fun w hw => card_filter_mem_cyclicCodeOfGen_le hm hw) (one_le_two_mul hn)
+    (fun w hw => by
+      classical
+      rw [← Finset.coe_filter, Set.ncard_coe_finset]
+      exact card_filter_mem_cyclicCodeOfGen_le hm hw) (one_le_two_mul hn)
     (cyclic_count hm hmn) hp hp0 hp' (rate_nonneg hn hmn.le) hR
     (natCast_sub_le_rate_mul hn hmn.le) hD c
 
@@ -210,7 +213,10 @@ theorem average_wozencraft_qarySymmetric_le (hp : p ∈ Set.Icc 0 1) (hp0 : 0 < 
       (Fintype.card F : ℝ) ^
         (-((k + l : ℕ) : ℝ) * qaryInnerExponent (Fintype.card F) p ((k : ℝ) / (k + l : ℕ))) := by
   have h := average_memorylessError_le_of_multiplicity_le (S := univ)
-    (fun w hw => card_mem_wozencraftCode_le e hl hw) le_rfl (wozencraft_count e hl) hp hp0 hp'
+    (fun w hw => by
+      classical
+      rw [← Finset.coe_filter, Set.ncard_coe_finset]
+      exact card_mem_wozencraftCode_le e hl hw) le_rfl (wozencraft_count e hl) hp hp0 hp'
     (by positivity) hR (k := k) ?_ hD c
   · rwa [one_mul, card_univ] at h
   · rcases Nat.eq_zero_or_pos (k + l) with h0 | h0
@@ -301,7 +307,10 @@ theorem average_goppaCode_qarySymmetric_le (hα : Function.Injective α) (hr : 0
         qaryInnerExponent (Fintype.card F) p (1 - ((Module.finrank F E * r : ℕ) : ℝ) / n)) := by
   have hn : 0 < n := by omega
   exact average_memorylessError_le_of_multiplicity_le
-    (fun w hw => card_filter_mem_goppaCode_le hα hr hw) (one_le_two_mul hn)
+    (fun w hw => by
+      classical
+      rw [← Finset.coe_filter, Set.ncard_coe_finset]
+      exact card_filter_mem_goppaCode_le hα hr hw) (one_le_two_mul hn)
     (goppa_count hα hr hmn hone) hp hp0 hp' (rate_nonneg hn hmn.le) hR
     (natCast_sub_le_rate_mul hn hmn.le) hD c
 
