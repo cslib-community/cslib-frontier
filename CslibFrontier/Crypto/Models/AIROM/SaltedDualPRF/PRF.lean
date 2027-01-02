@@ -37,7 +37,8 @@ are proved by delegating to the left-key theorems through the key-swap equivalen
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_saltedDualPrfLeft_zero_le`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_saltedDualPrfLeft_le_sqrt`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.negligible_airom_saltedDualPrfLeft`: left-key PRF bounds.
-* `Cslib.Crypto.AIROM.SaltedDualPRF.bfrom_saltedDualPrfRight_le`,
+* `Cslib.Crypto.AIROM.SaltedDualPRF.dualPrfRight_airom_eq`,
+  `Cslib.Crypto.AIROM.SaltedDualPRF.bfrom_saltedDualPrfRight_le`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_saltedDualPrfRight_exp_le`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_saltedDualPrfRight_le`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_saltedDualPrfRight_zero_le`,
@@ -62,11 +63,12 @@ private theorem run_saltedPrfLoop_reindex {D D' R Salt X State : Type} (e : D' �
     (B : Salt × Option (State × R) → ProbOracleComp (fun _ : D => R) ((X × State) ⊕ Bool))
     (H' : D' → R) :
     ∀ (r : ℕ) (st : Option (State × R)),
-      (AdaptivePRF.saltedPrfLoop a f' (reindexOnline e B) r st).run (fun q => pure (H' q)) =
+      (AdaptivePRF.saltedPrfLoop a f' (fun c => reindexProg e.symm (B c)) r st).run
+          (fun q => pure (H' q)) =
         (AdaptivePRF.saltedPrfLoop a f B r st).run (fun q => pure (H' (e.symm q)))
   | r, st => by
     unfold AdaptivePRF.saltedPrfLoop
-    simp only [run_bind, run_reindexOnline e B]
+    simp only [run_bind, run_reindexProg e.symm]
     refine congrArg (_ >>= ·) (funext fun resp => ?_)
     match resp, r with
     | .inr _, _ | .inl _, 0 => rfl
@@ -84,7 +86,7 @@ private theorem rightRealExp_reindex_eq {Salt K1 K2 Out State : Type}
       ProbComp.eval ((saltedDualPrfRightRealExp q B).run
         fun x => pure (H' (dualPrfSwapEquiv.symm x))) := by
   simp only [saltedDualPrfLeftRealExp, saltedDualPrfRightRealExp,
-    AdaptivePRF.saltedPrfRealExperiment, dualPrfSwapOnline, run_bind, run_sample]
+    AdaptivePRF.saltedPrfRealExperiment, run_bind, run_sample]
   congr 1
   refine congrArg (_ >>= ·) (funext fun (a : Salt) =>
     congrArg (_ >>= ·) (funext fun (k2 : K2) =>
@@ -101,7 +103,7 @@ private theorem rightRandExp_reindex_eq {Salt K1 K2 Out State : Type}
       ProbComp.eval ((saltedDualPrfRightRandExp q B).run
         fun x => pure (H' (dualPrfSwapEquiv.symm x))) := by
   simp only [saltedDualPrfLeftRandExp, saltedDualPrfRightRandExp,
-    AdaptivePRF.saltedPrfRandExperiment, dualPrfSwapOnline, run_bind, run_sample]
+    AdaptivePRF.saltedPrfRandExperiment, run_bind, run_sample]
   congr 1
   refine congrArg (_ >>= ·) (funext fun (a : Salt) =>
     congrArg (_ >>= ·) (funext fun (rf : K1 → Out) =>
@@ -279,61 +281,6 @@ public theorem airom_saltedDualPrfLeft_le_sqrt {S q T : ℕ}
 
 end LeftPRF
 
-/-- Algebraic single-step lift for sharp asymptotic dual-PRF security, splitting `S = 0` from
-`1 <= S` so no lower bound on `|Salt|` is required. -/
-private theorem dualPrf_asymp_step {S Texp Kcard Scard n : ℕ} {adv extra : ℝ}
-    (hS_pos : 0 < Scard) (hK : 2 ^ n ≤ Kcard)
-    (hzero : S = 0 → adv ≤ extra)
-    (hsqrt : adv ≤ (1 + 2 * Real.log 2) *
-        Real.sqrt (((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (Texp : ℝ) /
-          ((Scard : ℝ) * (Kcard : ℝ))) +
-      1 / ((Scard : ℝ) * (Kcard : ℝ)) + extra + (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ))) :
-    adv ≤ 3 * Real.sqrt ((((n + 2) * Texp : ℕ) : ℝ) *
-        ((S : ℝ) / ((Scard : ℝ) * (Kcard : ℝ)))) +
-      1 / (2 : ℝ) ^ n + extra + ((2 : ℝ) ^ (n + 1))⁻¹ := by
-  by_cases hS0 : S = 0
-  · subst hS0
-    have hz := hzero rfl
-    have hnn1 : 0 ≤ 3 * Real.sqrt ((((n + 2) * Texp : ℕ) : ℝ) *
-        ((0 : ℝ) / ((Scard : ℝ) * (Kcard : ℝ)))) := by positivity
-    have hnn2 : (0 : ℝ) ≤ 1 / (2 : ℝ) ^ n := by positivity
-    have hnn3 : (0 : ℝ) ≤ ((2 : ℝ) ^ (n + 1))⁻¹ := by positivity
-    simpa only [Nat.cast_zero] using show _ ≤ _ by linarith
-  · have hS1 : (1 : ℝ) ≤ (S : ℝ) := by exact_mod_cast Nat.pos_of_ne_zero hS0
-    have hlog : 1 + 2 * Real.log 2 ≤ 3 := by
-      linarith [Real.log_le_sub_one_of_pos two_pos]
-    have hSK_ge : (2 : ℝ) ^ n ≤ (Scard : ℝ) * (Kcard : ℝ) := by
-      exact_mod_cast hK.trans (Nat.le_mul_of_pos_left _ hS_pos)
-    have hrad : ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (Texp : ℝ) / ((Scard : ℝ) * (Kcard : ℝ)) ≤
-        (((n + 2) * Texp : ℕ) : ℝ) * ((S : ℝ) / ((Scard : ℝ) * (Kcard : ℝ))) := by
-      have hslack_le : (S : ℝ) + ((n + 1 : ℕ) : ℝ) ≤ ((n + 2 : ℕ) : ℝ) * (S : ℝ) := by
-        push_cast
-        nlinarith
-      calc _ ≤ (((n + 2 : ℕ) : ℝ) * (S : ℝ)) * (Texp : ℝ) / ((Scard : ℝ) * (Kcard : ℝ)) := by
-            gcongr
-        _ = _ := by
-            push_cast
-            ring
-    have ht_sqrt := mul_le_mul hlog (Real.sqrt_le_sqrt hrad) (Real.sqrt_nonneg _) (by norm_num)
-    have ht1 : 1 / ((Scard : ℝ) * (Kcard : ℝ)) ≤ 1 / (2 : ℝ) ^ n := by gcongr
-    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hsqrt
-    linarith
-
-private theorem saltedDualPrfLeft_zero_of_eq
-    {Salt K1 K2 Out State : Type} {S q T : ℕ}
-    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
-    [Fintype K1] [Nonempty K1] [DecidableEq K1]
-    [Fintype K2] [DecidableEq K2]
-    [Fintype Out] [Nonempty Out]
-    (hS : S = 0)
-    (A : AIROMAdversary (DualPrfDomain Salt K1 K2) Out S
-      (Salt × Option (State × Out)) ((K2 × State) ⊕ Bool))
-    (hA : A.IsQueryBounded T) :
-    (Game.advantage (saltedDualPrfLeftRealGame q A) (saltedDualPrfLeftRandGame q A) : ℝ) ≤
-      (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K1 : ℝ) := by
-  subst hS
-  exact airom_saltedDualPrfLeft_zero_le A hA
-
 /-- **Sharp Asymptotic `AI-ROM` Left-Key Adaptive Dual-PRF Security.** Requires only polynomially
 bounded `(q, T)`, negligible `S n / (|Salt n| * |K1 n|)`, and eventually `2 ^ n <= |K1 n|` (no
 size bound on `Salt n`, `K2 n`, or `Out n` is needed). -/
@@ -352,33 +299,23 @@ public theorem negligible_airom_saltedDualPrfLeft
     (hA : ∀ n, (A n).IsQueryBounded (T n)) :
     Negligible (fun n => Game.advantage (saltedDualPrfLeftRealGame (q n) (A n))
       (saltedDualPrfLeftRandGame (q n) (A n))) := by
-  let poly1 : ℕ → ℕ := fun n => (n + 2) * ((q n + 1) * T n + q n)
+  let poly1 : ℕ → ℕ := fun n => (q n + 1) * T n + q n
   let poly2 : ℕ → ℕ := fun n => 1 + (q n + 1) * T n
-  have hpoly1 : PolynomiallyBounded poly1 :=
-    (PolynomiallyBounded.id.add (.const 2)).mul (((hq.add (.const 1)).mul hT).add hq)
+  have hpoly1 : PolynomiallyBounded poly1 := ((hq.add (.const 1)).mul hT).add hq
   have hpoly2 : PolynomiallyBounded poly2 :=
     (PolynomiallyBounded.const 1).add ((hq.add (.const 1)).mul hT)
   have hle : ∀ᶠ n in Filter.atTop,
       (Game.advantage (saltedDualPrfLeftRealGame (q n) (A n))
         (saltedDualPrfLeftRandGame (q n) (A n)) : ℝ) ≤
-      3 * Real.sqrt ((poly1 n : ℝ) *
-          ((S n : ℝ) / ((Fintype.card (Salt n) : ℝ) * (Fintype.card (K1 n) : ℝ)))) +
+      3 * Real.sqrt (((S n : ℝ) / ((Fintype.card (Salt n) : ℝ) * (Fintype.card (K1 n) : ℝ)) +
+          ((n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n) * (poly1 n : ℝ)) +
         (poly2 n : ℝ) / (2 : ℝ) ^ n + ((2 : ℝ) ^ (n + 1))⁻¹ := by
     filter_upwards [hK1] with n hKn
-    have hstep := dualPrf_asymp_step Fintype.card_pos hKn
-      (fun h0 => saltedDualPrfLeft_zero_of_eq h0 (A n) (hA n))
-      (airom_saltedDualPrfLeft_le_sqrt (q := q n) (A n) (hA n)
-        (slack := ((n + 1 : ℕ) : ℝ)) (by positivity))
-    have ht : (((q n + 1) * T n : ℕ) : ℝ) / (Fintype.card (K1 n) : ℝ) ≤
-        (((q n + 1) * T n : ℕ) : ℝ) / (2 : ℝ) ^ n := by
-      gcongr
-      exact_mod_cast hKn
-    have hcomb : 1 / (2 : ℝ) ^ n + (((q n + 1) * T n : ℕ) : ℝ) / (2 : ℝ) ^ n =
-        (poly2 n : ℝ) / (2 : ℝ) ^ n := by
-      dsimp only [poly2]
-      push_cast
-      ring
-    linarith
+    simpa only [poly1, poly2, one_mul, add_zero, Nat.cast_add, Nat.cast_one] using
+      airom_asymp_step (c := 1) (extra := 0) (extraNum := 0) zero_le_one Fintype.card_pos hKn
+        (by simp) fun P hP => by
+          simpa only [one_mul, add_zero] using airom_saltedDualPrfLeft_exp_le (q := q n) (P := P)
+            (A n) (hA n) hP (slack := ((n + 1 : ℕ) : ℝ)) (by positivity)
   have hSK1' : Negligible (fun n => (S n : ℝ≥0) /
       ((Fintype.card (Salt n) * Fintype.card (K1 n) : ℕ) : ℝ≥0)) := by
     simpa only [Nat.cast_mul] using hSK1
@@ -394,6 +331,16 @@ variable {Salt K1 K2 Out State : Type}
   [Fintype K2] [Nonempty K2] [DecidableEq K2]
   [Fintype Out] [Nonempty Out]
 
+/-- The right-key adaptive dual-PRF `AI-ROM` games coincide with the left-key games against
+`dualPrfSwapAdversary`. -/
+public theorem dualPrfRight_airom_eq {S q : ℕ}
+    (A : AIROMAdversary (DualPrfDomain Salt K1 K2) Out S
+      (Salt × Option (State × Out)) ((K1 × State) ⊕ Bool)) :
+    saltedDualPrfRightRealGame q A = saltedDualPrfLeftRealGame q (dualPrfSwapAdversary A) ∧
+    saltedDualPrfRightRandGame q A = saltedDualPrfLeftRandGame q (dualPrfSwapAdversary A) :=
+  ⟨airomGame_reindex_eq dualPrfSwapEquiv _ _ A (fun σ => rightRealExp_reindex_eq q (A.online σ)),
+   airomGame_reindex_eq dualPrfSwapEquiv _ _ A (fun σ => rightRandExp_reindex_eq q (A.online σ))⟩
+
 /-- **BF-ROM Right-Key Adaptive Dual-PRF Bound.** Proved by key-swap reduction to
 `bfrom_saltedDualPrfLeft_le`. -/
 public theorem bfrom_saltedDualPrfRight_le {P q T : ℕ}
@@ -408,8 +355,8 @@ public theorem bfrom_saltedDualPrfRight_le {P q T : ℕ}
         (rightRealExp_reindex_eq q B),
       bfromGame_reindex_eq dualPrfSwapEquiv O _ _ B (dualPrfSwapOnline B)
         (rightRandExp_reindex_eq q B)]
-  exact bfrom_saltedDualPrfLeft_le (O.reindex dualPrfSwapEquiv) (dualPrfSwapOnline B)
-    (isQueryBounded_reindexOnline dualPrfSwapEquiv hB)
+  exact bfrom_saltedDualPrfLeft_le (mapBitFixingOracle dualPrfSwapEquiv.symm O)
+    (dualPrfSwapOnline B) (fun c => isQueryBounded_reindexProg dualPrfSwapEquiv.symm (hB c))
 
 /-- Key-swap equality reducing right-key adaptive dual-PRF advantage to left-key advantage. -/
 private theorem airom_dualPrfRight_adv_eq_left {S q : ℕ}
@@ -418,10 +365,8 @@ private theorem airom_dualPrfRight_adv_eq_left {S q : ℕ}
     Game.advantage (saltedDualPrfRightRealGame q A) (saltedDualPrfRightRandGame q A) =
       Game.advantage (saltedDualPrfLeftRealGame q (dualPrfSwapAdversary A))
         (saltedDualPrfLeftRandGame q (dualPrfSwapAdversary A)) := by
-  rw [saltedDualPrfRightRealGame, saltedDualPrfRightRandGame,
-      airomGame_reindex_eq dualPrfSwapEquiv _ _ A (fun σ => rightRealExp_reindex_eq q (A.online σ)),
-      airomGame_reindex_eq dualPrfSwapEquiv _ _ A (fun σ => rightRandExp_reindex_eq q (A.online σ))]
-  rfl
+  obtain ⟨hr, hi⟩ := dualPrfRight_airom_eq A
+  rw [hr, hi]
 
 /-- **AI-ROM Right-Key Adaptive Dual-PRF Bound (exponential form).** -/
 public theorem airom_saltedDualPrfRight_exp_le {S q T P : ℕ}

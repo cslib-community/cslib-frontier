@@ -45,7 +45,8 @@ and symmetrically with `|K2|` via `domSepCombineSwapEquiv`.
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_domSepCombineLeft_zero_le`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_domSepCombineLeft_le_sqrt`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.negligible_airom_domSepCombineLeft`: left-honest bounds.
-* `Cslib.Crypto.AIROM.SaltedDualPRF.bfrom_domSepCombineRight_le`,
+* `Cslib.Crypto.AIROM.SaltedDualPRF.domSepRight_airom_eq`,
+  `Cslib.Crypto.AIROM.SaltedDualPRF.bfrom_domSepCombineRight_le`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_domSepCombineRight_exp_le`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_domSepCombineRight_zero_le`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_domSepCombineRight_le_sqrt`,
@@ -59,26 +60,13 @@ open scoped NNReal Probability
 
 section DomSepCombine
 
-private theorem card_badProj_sum_le {Salt X K R : Type} {P : ℕ}
-    [Fintype Salt] [DecidableEq Salt] [DecidableEq K]
-    (O : BitFixingOracle (Salt × X) R P) (proj : X → Option K) :
-    ∑ a : Salt, ((O.fixed.filter fun q => q.1 = a).biUnion fun q =>
-      match proj q.2 with
-      | some k => {k}
-      | none => ∅).card ≤ P := by
-  have hopt (x : X) : (match proj x with | some k => ({k} : Finset K) | none => ∅).card ≤ 1 := by
-    cases proj x <;> simp
-  have hfib (a : Salt) :
-      ((O.fixed.filter fun q => q.1 = a).biUnion fun q =>
-        match proj q.2 with
-        | some k => ({k} : Finset K)
-        | none => ∅).card ≤ (O.fixed.filter fun q => q.1 = a).card :=
-    Finset.card_biUnion_le.trans <|
-      (Finset.sum_le_sum fun q _ => hopt q.2).trans_eq (by simp)
-  exact (Finset.sum_le_sum fun a _ => hfib a).trans <|
-    (Finset.card_eq_sum_card_fiberwise
-      (f := fun q => q.1) (t := Finset.univ) (fun _ _ => Finset.mem_univ _)).symm.le.trans
-      O.card_le
+private noncomputable def domSepCombineLeftHybridExp {Salt K1 K2 Out Ctx State : Type}
+    [Fintype Salt] [Nonempty Salt] [Fintype Out] [Nonempty Out]
+    (B : DomSepOnline Salt K1 K2 Out Ctx K2 State) :
+    ProbOracleComp (fun _ : DualPrfCombineDomain Salt K1 K2 Out Ctx => Out) Bool := do
+  let a ← ProbOracleComp.sample ($ᵗ Salt)
+  let prk ← ProbOracleComp.sample ($ᵗ Out)
+  twoPhaseProg a (fun p => ProbOracleComp.query (a, Sum.inr (prk, p.2))) B
 
 private def extractKeyProj {K1 K2 Out Ctx : Type} :
     (K1 × K2) ⊕ (Out × Ctx) → Option K1
@@ -173,7 +161,7 @@ private theorem bfrom_domSep_hop_le {Salt X K Y Z Out State : Type} {P budget T 
   refine (bfrom_weighted_resample_le O (PMF.uniformOfFintype K)
     (wmax := (Fintype.card K : ℝ)⁻¹)
     (fun k => (Probability.PMF.uniformOfFintype_apply_toReal k).le)
-    e he bad hfree (card_badProj_sum_le O proj)
+    e he bad hfree (card_fiber_biUnion_le O proj)
     (fun a k H => Pr[(twoPhaseProg a (realEval a k) B).run fun q => pure (H q)])
     (fun a H f => Pr[(twoPhaseProg a (blindEval a f) B).run fun q => pure (H q)])
     (fun a k H f => predHitProb H (fun q => decide (liftDomProj a proj q = some k))
@@ -238,7 +226,7 @@ public theorem bfrom_domSepCombineLeft_le {P T : ℕ}
       have hinj : Function.Injective (fun k2 : K2 =>
           ((a, Sum.inl (k1, k2)) : DualPrfCombineDomain Salt K1 K2 Out Ctx)) :=
         fun _ _ h => by simpa using h
-      simp only [saltedDomSepCombineM, run_bind, run_query, pure_bind, hinj.extend_apply])
+      simp only [run_saltedDomSepCombineM, saltedDomSepCombine, hinj.extend_apply, run_query])
     (fun _ _ _ => IsQueryBounded.query _) B hB
   have h2 := bfrom_domSep_hop_le (budget := 0) O expandKeyProj Prod.snd
     (fun a prk ctx => (a, Sum.inr (prk, ctx)))
@@ -361,7 +349,7 @@ private theorem domSepRightReal_reindex_eq {Salt K1 K2 Out Ctx State : Type}
         fun x => pure (H' x)) =
       ProbComp.eval ((domSepCombineRightRealExp B).run
         fun x => pure (H' (domSepCombineSwapEquiv.symm x))) := by
-  simp only [domSepCombineLeftRealExp, domSepCombineRightRealExp, domSepCombineSwapOnline,
+  simp only [domSepCombineLeftRealExp, domSepCombineRightRealExp,
     run_bind, run_sample]
   congr 1
   refine congrArg (_ >>= ·) (funext fun (a : Salt) =>
@@ -380,12 +368,23 @@ private theorem domSepRightIdeal_reindex_eq {Salt K1 K2 Out Ctx State : Type}
         fun x => pure (H' x)) =
       ProbComp.eval ((domSepCombineRightIdealExp B).run
         fun x => pure (H' (domSepCombineSwapEquiv.symm x))) := by
-  simp only [domSepCombineLeftIdealExp, domSepCombineRightIdealExp, domSepCombineSwapOnline,
+  simp only [domSepCombineLeftIdealExp, domSepCombineRightIdealExp,
     run_bind, run_sample]
   congr 1
   refine congrArg (_ >>= ·) (funext fun (a : Salt) =>
     run_twoPhaseProg_reindex domSepCombineSwapEquiv a (fun _ => ProbOracleComp.sample ($ᵗ Out))
       (fun _ => ProbOracleComp.sample ($ᵗ Out)) (fun _ _ => by simp [run_sample]) B H')
+
+omit [Nonempty K1] in
+/-- The right-honest domain-separated combiner `AI-ROM` games coincide with the left-honest games
+against `domSepCombineSwapAdversary`. -/
+public theorem domSepRight_airom_eq {S : ℕ}
+    (A : AIROMAdversary (DualPrfCombineDomain Salt K1 K2 Out Ctx) Out S
+      (Salt × Option (State × Out)) (((K1 × Ctx) × State) ⊕ Bool)) :
+    domSepCombineRightRealGame A = domSepCombineLeftRealGame (domSepCombineSwapAdversary A) ∧
+    domSepCombineRightIdealGame A = domSepCombineLeftIdealGame (domSepCombineSwapAdversary A) :=
+  ⟨airomGame_reindex_eq domSepCombineSwapEquiv _ _ A (fun _ => domSepRightReal_reindex_eq _),
+   airomGame_reindex_eq domSepCombineSwapEquiv _ _ A (fun _ => domSepRightIdeal_reindex_eq _)⟩
 
 omit [Nonempty K1] in
 /-- Key-swap equality reducing right-honest domain-separated combiner advantage to left-honest
@@ -396,10 +395,8 @@ private theorem airom_domSepRight_adv_eq_left {S : ℕ}
     Game.advantage (domSepCombineRightRealGame A) (domSepCombineRightIdealGame A) =
       Game.advantage (domSepCombineLeftRealGame (domSepCombineSwapAdversary A))
         (domSepCombineLeftIdealGame (domSepCombineSwapAdversary A)) := by
-  rw [domSepCombineRightRealGame, domSepCombineRightIdealGame,
-      airomGame_reindex_eq domSepCombineSwapEquiv _ _ A (fun σ => domSepRightReal_reindex_eq _),
-      airomGame_reindex_eq domSepCombineSwapEquiv _ _ A (fun σ => domSepRightIdeal_reindex_eq _)]
-  rfl
+  obtain ⟨hr, hi⟩ := domSepRight_airom_eq A
+  rw [hr, hi]
 
 omit [Nonempty K1] in
 /-- **BF-ROM Right-Honest Domain-Separated Combiner IND$ Bound.** Proved by key-swap symmetry. -/
@@ -416,8 +413,9 @@ public theorem bfrom_domSepCombineRight_le {P T : ℕ}
         (domSepRightReal_reindex_eq B),
       bfromGame_reindex_eq domSepCombineSwapEquiv O _ _ B (domSepCombineSwapOnline B)
         (domSepRightIdeal_reindex_eq B)]
-  exact bfrom_domSepCombineLeft_le (O.reindex domSepCombineSwapEquiv) (domSepCombineSwapOnline B)
-    (isQueryBounded_reindexOnline domSepCombineSwapEquiv hB)
+  exact bfrom_domSepCombineLeft_le (mapBitFixingOracle domSepCombineSwapEquiv.symm O)
+    (domSepCombineSwapOnline B)
+    (fun c => isQueryBounded_reindexProg domSepCombineSwapEquiv.symm (hB c))
 
 omit [Nonempty K1] in
 /-- **AI-ROM Right-Honest Domain-Separated Combiner IND$ Bound (exponential form).** -/
@@ -469,84 +467,67 @@ end DomSepCombine
 
 private theorem domSep_asymp_step {S T Scard Kcard Ocard n : ℕ} {adv : ℝ}
     (hS_pos : 0 < Scard) (hK : 2 ^ n ≤ Kcard) (hO : 2 ^ n ≤ Ocard)
-    (hzero : S = 0 → adv ≤ ((2 * T + 1 : ℕ) : ℝ) / (Kcard : ℝ) +
-      ((2 * T : ℕ) : ℝ) / (Ocard : ℝ))
     (hsqrt : adv ≤ (1 + 2 * Real.log 2) *
         Real.sqrt (((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((2 * T + 2 : ℕ) : ℝ) *
           (1 / (Kcard : ℝ) + 1 / (Ocard : ℝ)) / (Scard : ℝ)) +
       (1 / (Kcard : ℝ) + 1 / (Ocard : ℝ)) / (Scard : ℝ) +
       ((2 * T + 1 : ℕ) : ℝ) / (Kcard : ℝ) + ((2 * T : ℕ) : ℝ) / (Ocard : ℝ) +
       (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ))) :
-    adv ≤ 3 * Real.sqrt ((((n + 2) * (2 * T + 2) : ℕ) : ℝ) *
-        ((S : ℝ) / ((Scard : ℝ) * (Kcard : ℝ)) + (S : ℝ) / ((Scard : ℝ) * (Ocard : ℝ)))) +
+    adv ≤ 3 * Real.sqrt ((((2 * T + 2 : ℕ) : ℝ) *
+        (((S : ℝ) / ((Scard : ℝ) * (Kcard : ℝ)) + (S : ℝ) / ((Scard : ℝ) * (Ocard : ℝ))) +
+          ((2 * (n + 1) : ℕ) : ℝ) / (2 : ℝ) ^ n))) +
       ((4 * T + 3 : ℕ) : ℝ) / (2 : ℝ) ^ n + ((2 : ℝ) ^ (n + 1))⁻¹ := by
-  have hK_le : 1 / (Kcard : ℝ) ≤ 1 / (2 : ℝ) ^ n := by
-    gcongr
-    exact_mod_cast hK
-  have hO_le : 1 / (Ocard : ℝ) ≤ 1 / (2 : ℝ) ^ n := by
-    gcongr
-    exact_mod_cast hO
+  have hSK_ge : (2 : ℝ) ^ n ≤ (Scard : ℝ) * (Kcard : ℝ) := by
+    exact_mod_cast hK.trans (Nat.le_mul_of_pos_left _ hS_pos)
+  have hSO_ge : (2 : ℝ) ^ n ≤ (Scard : ℝ) * (Ocard : ℝ) := by
+    exact_mod_cast hO.trans (Nat.le_mul_of_pos_left _ hS_pos)
+  have hlog : 1 + 2 * Real.log 2 ≤ 3 := by
+    linarith [Real.log_le_sub_one_of_pos two_pos]
+  have hq_div : ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (1 / (Kcard : ℝ) + 1 / (Ocard : ℝ)) / (Scard : ℝ) ≤
+      (S : ℝ) / ((Scard : ℝ) * (Kcard : ℝ)) + (S : ℝ) / ((Scard : ℝ) * (Ocard : ℝ)) +
+        ((2 * (n + 1) : ℕ) : ℝ) / (2 : ℝ) ^ n := by
+    have heq : ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (1 / (Kcard : ℝ) + 1 / (Ocard : ℝ)) / (Scard : ℝ) =
+        (S : ℝ) / ((Scard : ℝ) * (Kcard : ℝ)) + (S : ℝ) / ((Scard : ℝ) * (Ocard : ℝ)) +
+          (((n + 1 : ℕ) : ℝ) / ((Scard : ℝ) * (Kcard : ℝ)) +
+            ((n + 1 : ℕ) : ℝ) / ((Scard : ℝ) * (Ocard : ℝ))) := by ring
+    have h1 : ((n + 1 : ℕ) : ℝ) / ((Scard : ℝ) * (Kcard : ℝ)) ≤ ((n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n :=
+      by gcongr
+    have h2 : ((n + 1 : ℕ) : ℝ) / ((Scard : ℝ) * (Ocard : ℝ)) ≤ ((n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n :=
+      by gcongr
+    rw [heq]
+    linarith [show ((n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n + ((n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n =
+      ((2 * (n + 1) : ℕ) : ℝ) / (2 : ℝ) ^ n by push_cast; ring]
+  have hrad : ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((2 * T + 2 : ℕ) : ℝ) *
+        (1 / (Kcard : ℝ) + 1 / (Ocard : ℝ)) / (Scard : ℝ) ≤
+      ((2 * T + 2 : ℕ) : ℝ) *
+        (((S : ℝ) / ((Scard : ℝ) * (Kcard : ℝ)) + (S : ℝ) / ((Scard : ℝ) * (Ocard : ℝ))) +
+          ((2 * (n + 1) : ℕ) : ℝ) / (2 : ℝ) ^ n) := by
+    rw [show ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((2 * T + 2 : ℕ) : ℝ) *
+          (1 / (Kcard : ℝ) + 1 / (Ocard : ℝ)) / (Scard : ℝ) =
+        ((2 * T + 2 : ℕ) : ℝ) *
+          (((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (1 / (Kcard : ℝ) + 1 / (Ocard : ℝ)) / (Scard : ℝ))
+      by ring]
+    exact mul_le_mul_of_nonneg_left hq_div (by positivity)
+  have ht_sqrt := mul_le_mul hlog (Real.sqrt_le_sqrt hrad) (Real.sqrt_nonneg _) (by norm_num)
+  have hdiv : (1 / (Kcard : ℝ) + 1 / (Ocard : ℝ)) / (Scard : ℝ) ≤ 2 / (2 : ℝ) ^ n := by
+    rw [show (1 / (Kcard : ℝ) + 1 / (Ocard : ℝ)) / (Scard : ℝ) =
+      1 / ((Scard : ℝ) * (Kcard : ℝ)) + 1 / ((Scard : ℝ) * (Ocard : ℝ)) by ring]
+    have h1 : 1 / ((Scard : ℝ) * (Kcard : ℝ)) ≤ 1 / (2 : ℝ) ^ n := by gcongr
+    have h2 : 1 / ((Scard : ℝ) * (Ocard : ℝ)) ≤ 1 / (2 : ℝ) ^ n := by gcongr
+    linarith [show 1 / (2 : ℝ) ^ n + 1 / (2 : ℝ) ^ n = 2 / (2 : ℝ) ^ n by ring]
   have hrest : ((2 * T + 1 : ℕ) : ℝ) / (Kcard : ℝ) + ((2 * T : ℕ) : ℝ) / (Ocard : ℝ) ≤
       ((4 * T + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n := by
-    calc _ ≤ ((2 * T + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n + ((2 * T : ℕ) : ℝ) / (2 : ℝ) ^ n := by
-            gcongr
-            · exact_mod_cast hK
-            · exact_mod_cast hO
-      _ = _ := by
-            push_cast
-            ring
-  have hcomb : ((4 * T + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n + 2 / (2 : ℝ) ^ n =
-      ((4 * T + 3 : ℕ) : ℝ) / (2 : ℝ) ^ n := by
-    push_cast
-    ring
-  by_cases hS0 : S = 0
-  · subst hS0
-    have hz := hzero rfl
-    have hnn1 : 0 ≤ 3 * Real.sqrt ((((n + 2) * (2 * T + 2) : ℕ) : ℝ) *
-        ((0 : ℝ) / ((Scard : ℝ) * (Kcard : ℝ)) + (0 : ℝ) / ((Scard : ℝ) * (Ocard : ℝ)))) := by
-      positivity
-    have hnn2 : (0 : ℝ) ≤ 2 / (2 : ℝ) ^ n := by positivity
-    have hnn3 : (0 : ℝ) ≤ ((2 : ℝ) ^ (n + 1))⁻¹ := by positivity
-    simpa only [Nat.cast_zero] using show _ ≤ _ by linarith
-  · have hS1 : (1 : ℝ) ≤ (S : ℝ) := by exact_mod_cast Nat.pos_of_ne_zero hS0
-    have hSc : (1 : ℝ) ≤ (Scard : ℝ) := by exact_mod_cast hS_pos
-    have hlog : 1 + 2 * Real.log 2 ≤ 3 := by
-      linarith [Real.log_le_sub_one_of_pos two_pos]
-    have hrad : ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((2 * T + 2 : ℕ) : ℝ) *
-          (1 / (Kcard : ℝ) + 1 / (Ocard : ℝ)) / (Scard : ℝ) ≤
-        (((n + 2) * (2 * T + 2) : ℕ) : ℝ) *
-          ((S : ℝ) / ((Scard : ℝ) * (Kcard : ℝ)) + (S : ℝ) / ((Scard : ℝ) * (Ocard : ℝ))) := by
-      have hslack : (S : ℝ) + ((n + 1 : ℕ) : ℝ) ≤ ((n + 2 : ℕ) : ℝ) * (S : ℝ) := by
-        push_cast
-        nlinarith
-      calc _ ≤ (((n + 2 : ℕ) : ℝ) * (S : ℝ)) * ((2 * T + 2 : ℕ) : ℝ) *
-              (1 / (Kcard : ℝ) + 1 / (Ocard : ℝ)) / (Scard : ℝ) := by gcongr
-        _ = _ := by
-              push_cast
-              ring
-    have ht_sqrt := mul_le_mul hlog (Real.sqrt_le_sqrt hrad) (Real.sqrt_nonneg _) (by norm_num)
-    have hdiv : (1 / (Kcard : ℝ) + 1 / (Ocard : ℝ)) / (Scard : ℝ) ≤ 2 / (2 : ℝ) ^ n := by
-      refine (div_le_self (by positivity) hSc).trans ?_
-      linarith [show 1 / (2 : ℝ) ^ n + 1 / (2 : ℝ) ^ n = 2 / (2 : ℝ) ^ n by ring]
-    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hsqrt
-    linarith
-
-private theorem domSepCombineLeft_zero_of_eq
-    {Salt K1 K2 Out Ctx State : Type} {S T : ℕ}
-    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
-    [Fintype K1] [Nonempty K1] [DecidableEq K1]
-    [Fintype K2] [DecidableEq K2]
-    [Fintype Out] [Nonempty Out] [DecidableEq Out]
-    [Fintype Ctx] [DecidableEq Ctx]
-    (hS : S = 0)
-    (A : AIROMAdversary (DualPrfCombineDomain Salt K1 K2 Out Ctx) Out S
-      (Salt × Option (State × Out)) (((K2 × Ctx) × State) ⊕ Bool))
-    (hA : A.IsQueryBounded T) :
-    (Game.advantage (domSepCombineLeftRealGame A) (domSepCombineLeftIdealGame A) : ℝ) ≤
-      ((2 * T + 1 : ℕ) : ℝ) / (Fintype.card K1 : ℝ) +
-        ((2 * T : ℕ) : ℝ) / (Fintype.card Out : ℝ) := by
-  subst hS
-  exact airom_domSepCombineLeft_zero_le A hA
+    have h1 : ((2 * T + 1 : ℕ) : ℝ) / (Kcard : ℝ) ≤ ((2 * T + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n := by
+      gcongr
+      exact_mod_cast hK
+    have h2 : ((2 * T : ℕ) : ℝ) / (Ocard : ℝ) ≤ ((2 * T : ℕ) : ℝ) / (2 : ℝ) ^ n := by
+      gcongr
+      exact_mod_cast hO
+    linarith [show ((2 * T + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n + ((2 * T : ℕ) : ℝ) / (2 : ℝ) ^ n =
+      ((4 * T + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n by push_cast; ring]
+  rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hsqrt
+  linarith [show ((4 * T + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n + 2 / (2 : ℝ) ^ n =
+    ((4 * T + 3 : ℕ) : ℝ) / (2 : ℝ) ^ n by push_cast; ring]
 
 /-- **Sharp Asymptotic `AI-ROM` Left-Honest Domain-Separated Combiner IND$ Security.** -/
 public theorem negligible_airom_domSepCombineLeft
@@ -568,23 +549,23 @@ public theorem negligible_airom_domSepCombineLeft
     (hA : ∀ n, (A n).IsQueryBounded (T n)) :
     Negligible (fun n => Game.advantage (domSepCombineLeftRealGame (A n))
       (domSepCombineLeftIdealGame (A n))) := by
-  let poly1 : ℕ → ℕ := fun n => (n + 2) * (2 * T n + 2)
-  let poly2 : ℕ → ℕ := fun n => 4 * T n + 3
-  have hpoly1 : PolynomiallyBounded poly1 :=
-    (PolynomiallyBounded.id.add (.const 2)).mul (((PolynomiallyBounded.const 2).mul hT).add
-      (.const 2))
+  let poly1 : ℕ → ℕ := fun n => 2 * T n + 2
+  let poly2 : ℕ → ℕ := fun n => 2 * (n + 1)
+  let poly3 : ℕ → ℕ := fun n => 4 * T n + 3
+  have hpoly1 : PolynomiallyBounded poly1 := ((PolynomiallyBounded.const 2).mul hT).add (.const 2)
   have hpoly2 : PolynomiallyBounded poly2 :=
-    ((PolynomiallyBounded.const 4).mul hT).add (.const 3)
+    (PolynomiallyBounded.const 2).mul (PolynomiallyBounded.id.add (.const 1))
+  have hpoly3 : PolynomiallyBounded poly3 := ((PolynomiallyBounded.const 4).mul hT).add (.const 3)
   have hle : ∀ᶠ n in Filter.atTop,
       (Game.advantage (domSepCombineLeftRealGame (A n))
         (domSepCombineLeftIdealGame (A n)) : ℝ) ≤
       3 * Real.sqrt ((poly1 n : ℝ) *
           ((S n : ℝ) / ((Fintype.card (Salt n) : ℝ) * (Fintype.card (K1 n) : ℝ)) +
-            (S n : ℝ) / ((Fintype.card (Salt n) : ℝ) * (Fintype.card (Out n) : ℝ)))) +
-        (poly2 n : ℝ) / (2 : ℝ) ^ n + ((2 : ℝ) ^ (n + 1))⁻¹ := by
+            (S n : ℝ) / ((Fintype.card (Salt n) : ℝ) * (Fintype.card (Out n) : ℝ)) +
+            (poly2 n : ℝ) / (2 : ℝ) ^ n)) +
+        (poly3 n : ℝ) / (2 : ℝ) ^ n + ((2 : ℝ) ^ (n + 1))⁻¹ := by
     filter_upwards [hK1, hOut] with n hKn hOn
     exact domSep_asymp_step Fintype.card_pos hKn hOn
-      (fun h0 => domSepCombineLeft_zero_of_eq h0 (A n) (hA n))
       (airom_domSepCombineLeft_le_sqrt (A n) (hA n) (slack := ((n + 1 : ℕ) : ℝ)) (by positivity))
   have hSK1' : Negligible (fun n => (S n : ℝ≥0) /
       ((Fintype.card (Salt n) * Fintype.card (K1 n) : ℕ) : ℝ≥0)) := by

@@ -39,7 +39,8 @@ and symmetrically with `|K2|`. Left-honest bounds follow as exact `q = 1` coroll
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_dualPrfCombineLeft_zero_le`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_dualPrfCombineLeft_le_sqrt`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.negligible_airom_dualPrfCombineLeft`: left-honest IND$ bounds.
-* `Cslib.Crypto.AIROM.SaltedDualPRF.bfrom_dualPrfCombineRight_le`,
+* `Cslib.Crypto.AIROM.SaltedDualPRF.combineRight_airom_eq`,
+  `Cslib.Crypto.AIROM.SaltedDualPRF.bfrom_dualPrfCombineRight_le`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_dualPrfCombineRight_exp_le`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_dualPrfCombineRight_zero_le`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_dualPrfCombineRight_le_sqrt`,
@@ -108,7 +109,7 @@ private theorem combineRightReal_reindex_eq {Salt K1 K2 Out State : Type}
     ProbComp.eval ((dualPrfCombineLeftRealExp (dualPrfSwapOnline B)).run fun x => pure (H' x)) =
       ProbComp.eval ((dualPrfCombineRightRealExp B).run
         fun x => pure (H' (dualPrfSwapEquiv.symm x))) := by
-  simp only [dualPrfCombineLeftRealExp, dualPrfCombineRightRealExp, dualPrfSwapOnline,
+  simp only [dualPrfCombineLeftRealExp, dualPrfCombineRightRealExp,
     run_bind, run_sample]
   congr 1
   refine congrArg (_ >>= ·) (funext fun (a : Salt) =>
@@ -124,7 +125,7 @@ private theorem combineRightIdeal_reindex_eq {Salt K1 K2 Out State : Type}
     ProbComp.eval ((dualPrfCombineLeftIdealExp (dualPrfSwapOnline B)).run fun x => pure (H' x)) =
       ProbComp.eval ((dualPrfCombineRightIdealExp B).run
         fun x => pure (H' (dualPrfSwapEquiv.symm x))) := by
-  simp only [dualPrfCombineLeftIdealExp, dualPrfCombineRightIdealExp, dualPrfSwapOnline,
+  simp only [dualPrfCombineLeftIdealExp, dualPrfCombineRightIdealExp,
     run_bind, run_sample]
   congr 1
   refine congrArg (_ >>= ·) (funext fun (a : Salt) =>
@@ -214,6 +215,17 @@ public theorem airom_dualPrfCombineLeft_le_sqrt {S T : ℕ}
   exact airom_saltedDualPrfLeft_le_sqrt (q := 1) A hA hslack
 
 omit [Nonempty K1] in
+/-- The right-honest combiner `AI-ROM` games coincide with the left-honest games against
+`dualPrfSwapAdversary`. -/
+public theorem combineRight_airom_eq {S : ℕ}
+    (A : AIROMAdversary (DualPrfDomain Salt K1 K2) Out S
+      (Salt × Option (State × Out)) ((K1 × State) ⊕ Bool)) :
+    dualPrfCombineRightRealGame A = dualPrfCombineLeftRealGame (dualPrfSwapAdversary A) ∧
+    dualPrfCombineRightIdealGame A = dualPrfCombineLeftIdealGame (dualPrfSwapAdversary A) :=
+  ⟨airomGame_reindex_eq dualPrfSwapEquiv _ _ A (fun _ => combineRightReal_reindex_eq _),
+   airomGame_reindex_eq dualPrfSwapEquiv _ _ A (fun _ => combineRightIdeal_reindex_eq _)⟩
+
+omit [Nonempty K1] in
 /-- Key-swap equality reducing right-honest combiner advantage to left-honest advantage. -/
 private theorem airom_combineRight_adv_eq_left {S : ℕ}
     (A : AIROMAdversary (DualPrfDomain Salt K1 K2) Out S
@@ -221,10 +233,8 @@ private theorem airom_combineRight_adv_eq_left {S : ℕ}
     Game.advantage (dualPrfCombineRightRealGame A) (dualPrfCombineRightIdealGame A) =
       Game.advantage (dualPrfCombineLeftRealGame (dualPrfSwapAdversary A))
         (dualPrfCombineLeftIdealGame (dualPrfSwapAdversary A)) := by
-  rw [dualPrfCombineRightRealGame, dualPrfCombineRightIdealGame,
-      airomGame_reindex_eq dualPrfSwapEquiv _ _ A (fun σ => combineRightReal_reindex_eq _),
-      airomGame_reindex_eq dualPrfSwapEquiv _ _ A (fun σ => combineRightIdeal_reindex_eq _)]
-  rfl
+  obtain ⟨hr, hi⟩ := combineRight_airom_eq A
+  rw [hr, hi]
 
 omit [Nonempty K1] in
 /-- **BF-ROM Right-Honest Key-Combiner IND$ Bound.** Proved by key-swap symmetry. -/
@@ -239,8 +249,8 @@ public theorem bfrom_dualPrfCombineRight_le {P T : ℕ}
         (combineRightReal_reindex_eq B),
       bfromGame_reindex_eq dualPrfSwapEquiv O _ _ B (dualPrfSwapOnline B)
         (combineRightIdeal_reindex_eq B)]
-  exact bfrom_dualPrfCombineLeft_le (O.reindex dualPrfSwapEquiv) (dualPrfSwapOnline B)
-    (isQueryBounded_reindexOnline dualPrfSwapEquiv hB)
+  exact bfrom_dualPrfCombineLeft_le (mapBitFixingOracle dualPrfSwapEquiv.symm O)
+    (dualPrfSwapOnline B) (fun c => isQueryBounded_reindexProg dualPrfSwapEquiv.symm (hB c))
 
 omit [Nonempty K1] in
 /-- **AI-ROM Right-Honest Key-Combiner IND$ Bound (exponential form).** -/
