@@ -79,6 +79,7 @@ theorem answersWinProb_eq_sum [Fintype R] [Fintype A] [Fintype B]
   rw [PMF.toOuterMeasure_map_apply,
     Cslib.Probability.PMF.toOuterMeasure_apply_toReal, ← Finset.univ_product_univ,
     Finset.sum_product]
+  rfl
 
 /-- Run the questions and checks of `G` using seeds obtained by mapping a new private law.
 This lets clients work directly with the random choices of a subtest. -/

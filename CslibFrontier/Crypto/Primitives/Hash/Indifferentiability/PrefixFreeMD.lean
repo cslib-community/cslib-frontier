@@ -233,8 +233,10 @@ private theorem mdPhase2Blocks_weighted {M H B : Type} [DecidableEq M]
       (Fintype.card H : ℝ≥0∞) ^ (st.table.length + mdIndiffPending iv pf st) := by
   induction suf generalizing pref h st with
   | nil =>
-    simp only [mdIndiffPhase2Blocks, rhl_inline, weightedSupportSum_pure, Set.indicator_of_mem hc]
-    exact hg (h, st) (by simp only [mdIndiffPhase2Blocks, rhl_inline, PMF.mem_support_pure_iff]) hc
+    simp only [mdIndiffPhase2Blocks, rhl_inline, weightedSupportSum_pure]
+    exact Set.indicator_apply_le' (fun _ => hg (h, st)
+      (by simp only [mdIndiffPhase2Blocks, rhl_inline, PMF.mem_support_pure_iff]) hc)
+      (fun _ => zero_le)
   | cons b bs ih =>
     simp only [mdIndiffPhase2Blocks, rhl_inline]
     refine (weightedSupportSum_bind_le _ _
@@ -281,8 +283,8 @@ private theorem mdPhase2All_weighted {M H B : Type} [DecidableEq M]
         List.not_mem_nil (hpend p.1 (Option.isSome_iff_exists.mpr ⟨p.2,
           (List.lookup_eq_some_iff_mem (List.nodup_iff_pairwise_ne.mpr
             (List.pairwise_map.mpr hc.2.1.cacheF_nodup))).mpr hp⟩) hnone))
-    simp only [mdIndiffPhase2All, rhl_inline, weightedSupportSum_pure, Set.indicator_of_mem hc, hp0,
-      add_zero, le_refl]
+    simp only [mdIndiffPhase2All, rhl_inline, weightedSupportSum_pure, hp0, add_zero]
+    exact Set.indicator_apply_le' (fun _ => le_rfl) (fun _ => zero_le)
   | cons m ms ih =>
     simp only [mdIndiffPhase2All, rhl_inline]
     refine (weightedSupportSum_bind_le _ _

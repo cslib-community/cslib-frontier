@@ -233,7 +233,7 @@ private theorem spongeWeighted_uniformRC_single {M R C : Type} [DecidableEq M]
       _ = _ := by ring
   · unfold Probability.PMF.weightedSupportSum
     rw [tsum_eq_single y0.1]
-    · simp only [Set.indicator_of_mem (show y0.1 = y0.1 from rfl), PMF.uniformOfFintype_apply]
+    · rw [Set.indicator_of_mem (show y0.1 ∈ {x | x = y0.1} from rfl), PMF.uniformOfFintype_apply]
       rw [mul_left_comm, ENNReal.inv_mul_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
         (ENNReal.natCast_ne_top _), mul_one]
     · intro yr hyr
@@ -338,9 +338,10 @@ private theorem spongePhase2Blocks_weighted {M R C : Type} [DecidableEq M]
       spongeWeight pad st := by
   induction suf generalizing cur st with
   | nil =>
-    simp only [spongePhase2Blocks, rhl_inline, Probability.PMF.weightedSupportSum_pure,
-      Set.indicator_of_mem hc]
-    exact hg (cur, st) (by simp only [spongePhase2Blocks, rhl_inline, PMF.mem_support_pure_iff]) hc
+    simp only [spongePhase2Blocks, rhl_inline, Probability.PMF.weightedSupportSum_pure]
+    exact Set.indicator_apply_le' (fun _ => hg (cur, st)
+      (by simp only [spongePhase2Blocks, rhl_inline, PMF.mem_support_pure_iff]) hc)
+      (fun _ => zero_le)
   | cons b bs ih =>
     simp only [spongePhase2Blocks, rhl_inline]
     refine (Probability.PMF.weightedSupportSum_bind_le _ _
@@ -383,8 +384,9 @@ private theorem spongePhase2All_weighted {M R C : Type} [DecidableEq M]
         List.not_mem_nil (hpend m' j' (Option.isSome_iff_exists.mpr ⟨v,
           (List.lookup_eq_some_iff_mem (List.nodup_iff_pairwise_ne.mpr
             (List.pairwise_map.mpr hc.2.1.cacheF_nodup))).mpr hp⟩) hnone))
-    simp only [spongePhase2All, rhl_inline, Probability.PMF.weightedSupportSum_pure,
-      Set.indicator_of_mem hc, spongeWeight, hp0, pow_zero, mul_one, le_refl]
+    simp only [spongePhase2All, rhl_inline, Probability.PMF.weightedSupportSum_pure, spongeWeight,
+      hp0, pow_zero, mul_one]
+    exact Set.indicator_apply_le' (fun _ => le_rfl) (fun _ => zero_le)
   | cons m ms ih =>
     simp only [spongePhase2All, rhl_inline]
     refine (Probability.PMF.weightedSupportSum_bind_le _ _
@@ -473,9 +475,12 @@ private theorem spongeWeighted_H_step {M R C : Type} [DecidableEq M]
               (Fintype.card R : ℝ≥0∞) ^ spongePending pad st) *
               ((Fintype.card R : ℝ≥0∞)⁻¹ ^ u * (Fintype.card R : ℝ≥0∞) ^ u) := by ring
         _ = _ := by rw [hp, mul_one]
-    · simp [h]
+    · rw [Set.indicator_of_notMem (show d0 ∉ {x | spongeConsistent pad eval (spongeStepH st m x) ∧
+        x = d0} from h), mul_zero]
+      exact zero_le
   · intro d hd
-    rw [Set.indicator_of_notMem (fun h => hd h.2), mul_zero]
+    rw [Set.indicator_of_notMem (show d ∉ {x | spongeConsistent pad eval (spongeStepH st m x) ∧
+      x = d0} from fun h => hd h.2), mul_zero]
 
 open scoped Classical in
 private theorem spongeWeighted_inv_step {M R C : Type} [DecidableEq M]

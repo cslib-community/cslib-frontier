@@ -256,9 +256,10 @@ private theorem haifaPhase2EncodeBlocks_weighted {H B S : Type}
       (Fintype.card H : ℝ≥0∞) ^ (st.table.length + haifaPending iv finalBlock st) := by
   induction bs generalizing pref i h st with
   | nil =>
-    simpa only [haifaEncodeBlocks, haifaPhase2Steps, StateT.run_pure, PMF.monad_pure_eq_pure,
-      weightedSupportSum_pure, Set.indicator_of_mem hc] using
-      hg (h, st) (by simp [haifaEncodeBlocks, haifaPhase2Steps, StateT.run_pure]) hc
+    simp only [haifaEncodeBlocks, haifaPhase2Steps, StateT.run_pure, PMF.monad_pure_eq_pure,
+      weightedSupportSum_pure]
+    exact Set.indicator_apply_le' (fun _ => hg (h, st)
+      (by simp [haifaEncodeBlocks, haifaPhase2Steps, StateT.run_pure]) hc) (fun _ => zero_le)
   | cons b rest ih =>
     have hi : i < K := by simp only [List.length_cons] at hle; omega
     simp only [haifaEncodeBlocks, haifaPhase2Steps, StateT.run_bind, PMF.monad_bind_eq_bind]

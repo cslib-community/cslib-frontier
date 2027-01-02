@@ -249,9 +249,9 @@ private theorem hmacMDPhase2Blocks_weighted {H B : Type}
   induction suf generalizing h st with
   | nil =>
     simp only [hmacMDPhase2Blocks, StateT.run_pure, PMF.monad_pure_eq_pure, mdEval_nil,
-      weightedSupportSum_pure, Set.indicator_of_mem (show hmacMDConsistent iv ipad opad embed f st ∧
-        h = h from ⟨hc, rfl⟩)]
-    exact hg (h, st) (by simp [hmacMDPhase2Blocks, StateT.run_pure]) hc rfl
+      weightedSupportSum_pure]
+    exact Set.indicator_apply_le' (fun _ => hg (h, st)
+      (by simp [hmacMDPhase2Blocks, StateT.run_pure]) hc rfl) (fun _ => zero_le)
   | cons b bs ih =>
     simp only [hmacMDPhase2Blocks, StateT.run_bind, PMF.monad_bind_eq_bind, mdEval_cons]
     refine (weightedSupportSum_bind_le _ _

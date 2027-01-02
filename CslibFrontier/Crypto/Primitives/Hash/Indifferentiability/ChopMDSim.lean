@@ -1188,8 +1188,8 @@ private theorem chopPhase2Blocks_weighted {M O C B : Type} [DecidableEq M]
       chopWeight iv enc st := by
   induction suf generalizing h st with
   | nil =>
-    simp only [chopPhase2Blocks, rhl_inline, weightedSupportSum_pure, Set.indicator_of_mem hc,
-      le_refl]
+    simp only [chopPhase2Blocks, rhl_inline, weightedSupportSum_pure]
+    exact Set.indicator_apply_le' (fun _ => le_rfl) (fun _ => zero_le)
   | cons b bs ih =>
     simp only [chopPhase2Blocks, rhl_inline]
     refine (weightedSupportSum_bind_le _ _
@@ -1230,8 +1230,9 @@ theorem chopPhase2All_weighted {M O C B : Type} [DecidableEq M]
         List.not_mem_nil (hpend p.1 (Option.isSome_iff_exists.mpr ⟨p.2,
           (List.lookup_eq_some_iff_mem (List.nodup_iff_pairwise_ne.mpr
             (List.pairwise_map.mpr hc.2.1.cacheF_nodup))).mpr hp⟩) hnone))
-    simp only [chopPhase2All, chopWeight, rhl_inline, weightedSupportSum_pure,
-      Set.indicator_of_mem hc, hp0, pow_zero, mul_one, le_refl]
+    simp only [chopPhase2All, chopWeight, rhl_inline, weightedSupportSum_pure, hp0, pow_zero,
+      mul_one]
+    exact Set.indicator_apply_le' (fun _ => le_rfl) (fun _ => zero_le)
   | cons m ms ih =>
     simp only [chopPhase2All, rhl_inline]
     refine (weightedSupportSum_bind_le _ _
