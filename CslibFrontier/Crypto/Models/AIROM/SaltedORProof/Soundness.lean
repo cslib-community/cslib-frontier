@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedORProof.Defs
+import CslibFrontier.Crypto.Models.AIROM.UniqueBad
 import Mathlib.Tactic.Abel
-import Mathlib.Tactic.Positivity
 
 /-!
 # Unconditional `(P, T)`-`BF-ROM` Soundness for Salted OR-Proofs
@@ -22,9 +22,9 @@ Key algebraic step: when neither `pk0` nor `pk1` lies in the `F`-span of `g`, ea
 admits at most one challenge share `c0` with `exists z0, z0 * g = R0 + c0 * pk0` (otherwise
 subtracting two equations recovers `pk0 = ((c0 - c0')^-1 * (z0 - z0')) * g`), and symmetrically for
 `(pk1, R1)`. Consequently every false-statement hash query `(pk0, pk1, R0, R1)` has at most one
-accepting challenge `c = c0 + c1` in `F`. Against any `P`-bit-fixing oracle `O`, at most `P` salts
-carry any fixed coordinate; on every unfixed salt, each of the `T + 1` oracle queries hits its
-unique bad challenge with probability at most `1 / |F|`.
+accepting challenge `c = c0 + c1` in `F`. Applying the shared salted `BF-ROM`
+unique-bad-challenge bound `Cslib.Crypto.AIROM.bfrom_salted_uniqueBad_le` gives `P / |Salt| +
+(T + 1) / |F|` against any `P`-bit-fixing oracle and `T`-query adversary.
 
 ## Main results
 
@@ -77,7 +77,7 @@ public theorem unique_or_challenge_of_not_inSpan [DecidableEq F] [DecidableEq G]
 
 end AlgebraicUniqueness
 
-/-! ### Cylinder-Level Bad-Challenge Induction in the `BF-ROM` -/
+/-! ### Unconditional `(P, T)`-`BF-ROM` Soundness Bounds -/
 
 section BFROM
 
@@ -86,90 +86,19 @@ variable {F G Salt : Type}
   [AddCommGroup G] [Module F G] [Fintype G] [DecidableEq G]
   [Fintype Salt] [DecidableEq Salt]
 
-private def IsBadOrQuery (g : G) (x : ORHashInput G) (c : F) : Prop :=
-  ¬ InSpan (F := F) g x.pk₀ ∧ ¬ InSpan (F := F) g x.pk₁ ∧
-    ∃ c₀ c₁ z₀ z₁ : F, z₀ • g = x.R₀ + c₀ • x.pk₀ ∧ z₁ • g = x.R₁ + c₁ • x.pk₁ ∧ c₀ + c₁ = c
+private noncomputable def badOrPred {F G : Type} [Field F] [AddCommGroup G] [Module F G]
+    (g : G) (x : ORHashInput G) (c : F) : Bool :=
+  open scoped Classical in
+  decide (¬ InSpan (F := F) g x.pk₀ ∧ ¬ InSpan (F := F) g x.pk₁ ∧
+    ∃ c₀ c₁ z₀ z₁ : F, z₀ • g = x.R₀ + c₀ • x.pk₀ ∧ z₁ • g = x.R₁ + c₁ • x.pk₁ ∧ c₀ + c₁ = c)
 
-private noncomputable def orAdaptiveBody (g : G) (a : Salt)
-    (p : ProbOracleComp (fun _ : Salt × ORHashInput G => F) (G × G × ORProof G F)) :
-    ProbOracleComp (fun _ : Salt × ORHashInput G => F) Bool := do
-  let (pk₀, pk₁, π) ← p
-  let c ← ProbOracleComp.query (a, ⟨pk₀, pk₁, π.R₀, π.R₁⟩)
-  return open scoped Classical in
-    decide (¬ InSpan (F := F) g pk₀ ∧ ¬ InSpan (F := F) g pk₁) &&
-      orTranscriptVerify g pk₀ pk₁ c π
-
-private theorem cylinderAcc_query_badOr_le {P : ℕ}
-    (O : BitFixingOracle (Salt × ORHashInput G) F P) (g : G) {a : Salt} {m : ℕ}
-    {J : Finset (Salt × ORHashInput G)} (hJI : Disjoint J O.fixed) {z : Salt × ORHashInput G → F}
-    {q : Salt × ORHashInput G} (haI : ∀ u ∈ O.fixed, u.1 ≠ a)
-    (haJ : ∀ u ∈ J, u.1 = a → ¬ IsBadOrQuery g u.2 (z u))
-    (f : F → ProbOracleComp (fun _ : Salt × ORHashInput G => F) Bool)
-    (hstep : ∀ J' z' r, Disjoint J' O.fixed → (∀ u ∈ J', u.1 = a → ¬ IsBadOrQuery g u.2 (z' u)) →
-      (q.1 = a → ¬ IsBadOrQuery g q.2 r) → cylinderAcc O.toPMF J' z' (f r) ≤
-        ((m : ℝ) / (Fintype.card F : ℝ)) * (1 / (Fintype.card F : ℝ) ^ J'.card)) :
-    cylinderAcc O.toPMF J z (OracleComp.query (Sum.inr q) >>= f) ≤
-      (((m + 1 : ℕ) : ℝ) / (Fintype.card F : ℝ)) * (1 / (Fintype.card F : ℝ) ^ J.card) := by
-  have hm : ((m : ℝ) / (Fintype.card F : ℝ)) * (1 / (Fintype.card F : ℝ) ^ J.card) ≤
-      (((m + 1 : ℕ) : ℝ) / (Fintype.card F : ℝ)) * (1 / (Fintype.card F : ℝ) ^ J.card) := by
-    gcongr
-    exact_mod_cast Nat.le_succ m
-  by_cases hqI : q ∈ O.fixed
-  · rw [cylinderAcc_query_inr_fixed O.toPMF J z (fun _ h => (O.mem_support_toPMF_iff _).mp h) hqI]
-    exact (hstep J z (O.vals q) hJI haJ fun hqa => absurd hqa (haI q hqI)).trans hm
-  by_cases hqJ : q ∈ J
-  · rw [cylinderAcc_query_inr_mem O.toPMF z hqJ]
-    exact (hstep J z (z q) hJI haJ (haJ q hqJ)).trans hm
-  let hit : F → Prop := fun r => q.1 = a ∧ IsBadOrQuery g q.2 r
-  have huniq : ∀ r₁ r₂, hit r₁ → hit r₂ → r₁ = r₂ := by
-    rintro _ _ ⟨_, h0, h1, _, _, _, _, hz₀, hz₁, rfl⟩ ⟨_, _, _, _, _, _, _, hz₀', hz₁', rfl⟩
-    rw [unique_challenge_of_not_inSpan h0 hz₀ hz₀', unique_challenge_of_not_inSpan h1 hz₁ hz₁']
-  refine le_trans ?_ (cylinderAcc_query_inr_hit_le (n := m) (z := z) O hJI hqI hqJ hit huniq f ?_)
-  · rw [cylinderAcc_split_coord O.toPMF z hqJ, cylinderAcc_split_coord O.toPMF z hqJ]
-    refine Finset.sum_le_sum fun r _ => ?_
-    by_cases hr : hit r
-    · rw [ite_eq_left hr, cylinderAcc_pure_true]
-      exact cylinderAcc_le_cylinder _ _ _ _
-    · rw [ite_eq_right hr]
-  · intro r hr
-    have hbad : q.1 = a → ¬ IsBadOrQuery g q.2 r := fun hqa hb => hr ⟨hqa, hb⟩
-    rw [← Finset.card_insert_of_notMem hqJ]
-    refine hstep _ _ r (Finset.disjoint_insert_left.mpr ⟨hqI, hJI⟩) (fun u hu hua => ?_) hbad
-    rcases Finset.mem_insert.mp hu with rfl | huJ
-    · simpa using hbad hua
-    · simpa [Function.update_of_ne (ne_of_mem_of_not_mem huJ hqJ)] using haJ u huJ hua
-
-private theorem cylinderAcc_orAdaptiveBody_le {P : ℕ}
-    (O : BitFixingOracle (Salt × ORHashInput G) F P) (g : G) {a : Salt}
-    (haI : ∀ u ∈ O.fixed, u.1 ≠ a)
-    {p : ProbOracleComp (fun _ : Salt × ORHashInput G => F) (G × G × ORProof G F)} {k : ℕ}
-    (hp : p.IsQueryBounded k) :
-    ∀ J, Disjoint J O.fixed → ∀ z, (∀ u ∈ J, u.1 = a → ¬ IsBadOrQuery g u.2 (z u)) →
-      cylinderAcc O.toPMF J z (orAdaptiveBody g a p) ≤
-        (((k + 1 : ℕ) : ℝ) / (Fintype.card F : ℝ)) * (1 / (Fintype.card F : ℝ) ^ J.card) := by
-  induction hp with
-  | pure out n =>
-    rcases out with ⟨pk₀, pk₁, π⟩
-    intro J hJI z haJ
-    simp only [orAdaptiveBody, pure_bind, ProbOracleComp.query]
-    refine cylinderAcc_query_badOr_le (m := n) O g hJI haI haJ _ fun _ _ r _ _ hr => ?_
-    have hfalse : (open scoped Classical in
-        decide (¬ InSpan (F := F) g pk₀ ∧ ¬ InSpan (F := F) g pk₁) &&
-          orTranscriptVerify g pk₀ pk₁ r π) = false := by
-      rw [Bool.and_eq_false_iff, decide_eq_false_iff_not, orTranscriptVerify,
-        decide_eq_false_iff_not]
-      exact Classical.or_iff_not_imp_left.mpr fun h ⟨h0, h1, hc⟩ =>
-        hr rfl ⟨(not_not.mp h).1, (not_not.mp h).2, π.c₀, π.c₁, π.z₀, π.z₁, h0, h1, hc⟩
-    rw [hfalse, cylinderAcc_pure_false]
-    positivity
-  | liftBind q cont n _ ih =>
-    intro J hJI z haJ
-    simp only [orAdaptiveBody, bind_assoc]
-    cases q with
-    | inl m => exact cylinderAcc_query_inl_le _ J z m _ fun c => ih c J hJI z haJ
-    | inr q =>
-      exact cylinderAcc_query_badOr_le (m := n + 1) O g hJI haI haJ _
-        fun J' z' r hJ' haJ' _ => ih r J' hJ' z' haJ'
+private theorem badOrPred_unique {F G : Type} [Field F] [AddCommGroup G] [Module F G]
+    (g : G) (x : ORHashInput G) (c c' : F)
+    (h : badOrPred g x c = true) (h' : badOrPred g x c' = true) : c = c' := by
+  simp only [badOrPred, decide_eq_true_eq] at h h'
+  rcases h with ⟨h0, h1, _, _, _, _, hz₀, hz₁, rfl⟩
+  rcases h' with ⟨_, _, _, _, _, _, hz₀', hz₁', rfl⟩
+  rw [unique_challenge_of_not_inSpan h0 hz₀ hz₀', unique_challenge_of_not_inSpan h1 hz₁ hz₁']
 
 /-- **Unconditional `(P, T)`-`BF-ROM` Adaptive Soundness Bound.** Against any `P`-bit-fixing
 oracle `O`, every `T`-query adaptive soundness adversary produces a verifying OR-proof for a false
@@ -180,28 +109,18 @@ public theorem bfrom_saltedOrAdaptiveSoundness_le [Nonempty Salt] {P T : ℕ}
     (B : ORAdaptiveOnline Salt G F) (hB : ∀ a, (B a).IsQueryBounded T) :
     (Game.succProbability (bfromGame O (saltedOrAdaptiveSoundnessExp g) B) : ℝ) ≤
       (P : ℝ) / (Fintype.card Salt : ℝ) + ((T + 1 : ℕ) : ℝ) / (Fintype.card F : ℝ) := by
-  let badSalts : Finset Salt := O.fixed.image Prod.fst
-  rw [Game.coe_succProbability, bfromGame, ← cylinderAcc_empty O.toPMF O.vals,
-    saltedOrAdaptiveSoundnessExp, cylinderAcc_sample_unif_eq]
-  change (Fintype.card Salt : ℝ)⁻¹ *
-      ∑ a : Salt, cylinderAcc O.toPMF ∅ O.vals (orAdaptiveBody g a (B a)) ≤ _
-  refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum (g := fun a =>
-    (if a ∈ badSalts then (1 : ℝ) else 0) + ((T + 1 : ℕ) : ℝ) / Fintype.card F) fun a _ => ?_)
-    (by positivity)).trans ?_
-  · by_cases ha : a ∈ badSalts
-    · rw [ite_eq_left ha, cylinderAcc_empty]
-      exact (Probability.PMF.toReal_apply_le_one _ _).trans (le_add_of_nonneg_right (by positivity))
-    · rw [ite_eq_right ha, zero_add]
-      have haI : ∀ u ∈ O.fixed, u.1 ≠ a := fun u hu hua =>
-        ha (Finset.mem_image.mpr ⟨u, hu, hua⟩)
-      exact (cylinderAcc_orAdaptiveBody_le O g haI (hB a) ∅
-        (Finset.disjoint_empty_left _) O.vals (by simp)).trans_eq (by simp)
-  · rw [Finset.sum_add_distrib, Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const,
-      Finset.sum_const, Finset.card_univ, nsmul_eq_mul, nsmul_eq_mul, mul_one, mul_add,
-      inv_mul_eq_div, ← mul_assoc,
-      inv_mul_cancel₀ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), one_mul]
-    gcongr
-    exact_mod_cast Finset.card_image_le.trans O.card_le
+  unfold saltedOrAdaptiveSoundnessExp
+  refine bfrom_salted_uniqueBad_le O B hB
+    (fun (pk₀, pk₁, π) => ⟨pk₀, pk₁, π.R₀, π.R₁⟩)
+    (fun (pk₀, pk₁, π) c => open scoped Classical in
+      decide (¬ InSpan (F := F) g pk₀ ∧ ¬ InSpan (F := F) g pk₁) &&
+        orTranscriptVerify g pk₀ pk₁ c π)
+    (badOrPred g)
+    (fun ⟨pk₀, pk₁, π⟩ c hw => by
+      simp only [Bool.and_eq_true, decide_eq_true_eq, orTranscriptVerify] at hw
+      simp only [badOrPred, decide_eq_true_eq]
+      exact ⟨hw.1.1, hw.1.2, π.c₀, π.c₁, π.z₀, π.z₁, hw.2.1, hw.2.2.1, hw.2.2.2⟩)
+    (badOrPred_unique g)
 
 /-- **Unconditional `(P, T)`-`BF-ROM` Fixed-Statement Soundness Bound.** For any false statement
 `(pk0, pk1)` with neither `pk0` nor `pk1` in the `F`-span of `g`, every `T`-query adversary against

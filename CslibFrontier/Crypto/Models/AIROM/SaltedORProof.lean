@@ -30,7 +30,7 @@ OR-proof formalization over a finite field `F` and additive `F`-module `(G, g)`:
   `P / |Salt| + (T + 1) / |F|`.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedORProof.Bounds`: concrete `(S, T)`-`AI-ROM` soundness
   lifts (including `airom_to_bfrom_search_two_of_le`), junk-free `S = 0` pure-ROM corollaries,
-  sharp `Filter.Eventually` `Negligible` lifts via `AIROM.PolyLift`, and closed `T = 1` concrete
+  sharp `Filter.Eventually` `Negligible` lifts, and closed `T = 1` concrete
   and asymptotic non-vacuity witnesses.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedORProof.Separation`: zero-RO-query preprocessing
   soundness breakers for unsalted (`Salt = Unit`) OR-proofs with exact forging probability

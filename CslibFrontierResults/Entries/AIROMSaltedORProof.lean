@@ -112,7 +112,7 @@ register_result "airom-salted-or-proof-airom-bounds" where
   review := .recorded
   scope := "Concrete (S, T)-AI-ROM soundness lifts via airom_to_bfrom_search_of_le and \
     airom_to_bfrom_search_two_of_le, junk-free S = 0 pure-ROM corollaries ((T + 1) / |F|), and \
-    sharp Filter.Eventually Negligible lifts via AIROM.PolyLift requiring only \
+    sharp Filter.Eventually Negligible lifts via airom_saltedOrAdaptiveSoundness_le_two requiring \
     PolynomiallyBounded T, Negligible (S n / |Salt n|), and Negligible (1 / |F n|) (no redundant \
     2 ^ n <= |Salt n| assumption). Includes closed T = 1 concrete (ZMod 257) and asymptotic \
     non-vacuity witnesses in Bounds.lean. Covers only plain language-membership soundness (pk0, \

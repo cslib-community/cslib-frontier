@@ -7,13 +7,11 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.PolyLift
 public import CslibFrontier.Crypto.Models.AIROM.SaltedORProof.Soundness
-import CslibFrontier.Crypto.Negligible.InversePolynomial
+public import CslibFrontier.Crypto.Negligible
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Nat.Prime.Infinite
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum.Prime
 import Mathlib.Tactic.Positivity
@@ -26,8 +24,7 @@ Lifts the unconditional `(P, T)`-`BF-ROM` adaptive and fixed-statement soundness
 (`Cslib.Crypto.AIROM.airom_to_bfrom_search_of_le` and
 `Cslib.Crypto.AIROM.airom_to_bfrom_search_two_of_le`) to concrete `(S, T)`-`AI-ROM` bounds,
 junk-free `S = 0` pure-ROM corollaries (via `airomGame_zero_advice_eq_bfromGame`), and sharp
-`Filter.Eventually` `Negligible` soundness lifts via `AIROM.PolyLift.negligible_of_airom_poly`
-(with no redundant `2 ^ n <= |Salt n|` assumption).
+`Filter.Eventually` `Negligible` soundness lifts (with no redundant `2 ^ n <= |Salt n|` assumption).
 
 ## Main results
 
@@ -143,69 +140,9 @@ public theorem airom_saltedOrSoundness_zero_le {T : ℕ} {g pk₀ pk₁ : G}
 
 end ConcreteAIROM
 
-/-! ### Sharp Asymptotic `Filter.Eventually` `Negligible` Lifts via `AIROM.PolyLift` -/
+/-! ### Sharp Asymptotic `Filter.Eventually` `Negligible` Lifts -/
 
 section Asymptotic
-
-private theorem exp_le_one_add_two_mul {x : ℝ} (hx0 : 0 ≤ x) (hx1 : x ≤ 1 / 2) :
-    Real.exp x ≤ 1 + 2 * x := by
-  have h1mx : 0 < 1 - x := by linarith
-  have hexp_neg : 1 - x ≤ Real.exp (-x) := by linarith [Real.add_one_le_exp (-x)]
-  have hinv : Real.exp x ≤ (1 - x)⁻¹ := by
-    rw [← inv_inv (Real.exp x), ← Real.exp_neg]
-    exact inv_anti₀ h1mx hexp_neg
-  have hpoly : (1 - x)⁻¹ ≤ 1 + 2 * x := by
-    rw [inv_le_iff_one_le_mul₀' h1mx]
-    nlinarith
-  exact hinv.trans hpoly
-
-private theorem linearize_search_presampling {S T P : ℕ} {slack bound gval : ℝ}
-    (hslack : 0 < slack) (hbound : 0 ≤ bound)
-    (hx_half : Real.log 2 * ((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) / (P : ℝ) ≤ 1 / 2)
-    (hg : gval ≤ Real.exp (Real.log 2 * ((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) / (P : ℝ)) *
-        min 1 bound + (2 : ℝ) ^ (-slack)) :
-    gval ≤ bound + 2 * Real.log 2 * ((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) / (P : ℝ) +
-      (2 : ℝ) ^ (-slack) := by
-  set x : ℝ := Real.log 2 * ((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) / (P : ℝ)
-  have hx0 : 0 ≤ x := by
-    dsimp only [x]
-    have hlog : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-    positivity
-  have hmin0 : 0 ≤ min (1 : ℝ) bound := le_min zero_le_one hbound
-  have hexp : Real.exp x ≤ 1 + 2 * x := exp_le_one_add_two_mul hx0 hx_half
-  have hmul : Real.exp x * min 1 bound ≤ bound + 2 * x := by
-    have h1 : Real.exp x * min 1 bound ≤ (1 + 2 * x) * min 1 bound :=
-      mul_le_mul_of_nonneg_right hexp hmin0
-    have h2 : (1 + 2 * x) * min 1 bound = min 1 bound + 2 * x * min 1 bound := by ring
-    have h3 : min (1 : ℝ) bound ≤ bound := min_le_right _ _
-    have h4 : 2 * x * min 1 bound ≤ 2 * x := by
-      simpa using mul_le_mul_of_nonneg_left (min_le_left (1 : ℝ) bound) (by linarith)
-    linarith
-  have h2x : 2 * x = 2 * Real.log 2 * ((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) / (P : ℝ) := by
-    dsimp only [x]
-    ring
-  linarith
-
-private theorem poly_ratio_le_half {S T n d : ℕ} (hn : 1 ≤ n) :
-    let P : ℕ := (n + 1) ^ (d + 1) * (S + n + 1) * (T + 1)
-    Real.log 2 * ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((T + 1 : ℕ) : ℝ) / (P : ℝ) ≤ 1 / 2 := by
-  intro P
-  have hden_ge : (2 : ℝ) ≤ ((n + 1 : ℝ) ^ (d + 1)) := by
-    have h1 : (2 : ℝ) ≤ (n + 1 : ℝ) := by exact_mod_cast (by omega : 2 ≤ n + 1)
-    exact h1.trans (le_self_pow₀ (by linarith) (Nat.succ_ne_zero d))
-  have hcancel :
-      Real.log 2 * ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((T + 1 : ℕ) : ℝ) / (P : ℝ) =
-        Real.log 2 / ((n + 1 : ℝ) ^ (d + 1)) := by
-    dsimp only [P]
-    push_cast
-    have hSn : (S : ℝ) + (n : ℝ) + 1 ≠ 0 := by positivity
-    have hT1 : (T : ℝ) + 1 ≠ 0 := by positivity
-    field_simp [hSn, hT1]
-    ring
-  rw [hcancel]
-  have hlog : Real.log 2 ≤ 1 := by linarith [Real.log_le_sub_one_of_pos two_pos]
-  exact (div_le_div_of_nonneg_right hlog (by positivity)).trans
-    (div_le_div_of_nonneg_left zero_le_one zero_lt_two hden_ge)
 
 private theorem airom_saltedOrAdaptiveSoundness_of_zero {F G Salt : Type}
     [Field F] [Fintype F] [DecidableEq F]
@@ -223,9 +160,10 @@ variable {F G Salt : ℕ → Type}
   [∀ n, Fintype (G n)] [∀ n, DecidableEq (G n)]
   [∀ n, Fintype (Salt n)] [∀ n, Nonempty (Salt n)] [∀ n, DecidableEq (Salt n)]
 
-/-- **Sharp Asymptotic `AI-ROM` Adaptive Soundness.** Routed through `AIROM.PolyLift` with no
-redundant `2 ^ n <= |Salt n|` hypothesis: requires only `PolynomiallyBounded T`,
-`Negligible (S n / |Salt n|)`, `Negligible (1 / |F n|)`, and eventually `IsQueryBounded (T n)`. -/
+/-- **Sharp Asymptotic `AI-ROM` Adaptive Soundness.** Routed through
+`airom_saltedOrAdaptiveSoundness_le_two` with no redundant `2 ^ n <= |Salt n|` hypothesis: requires
+only `PolynomiallyBounded T`, `Negligible (S n / |Salt n|)`, `Negligible (1 / |F n|)`, and
+eventually `IsQueryBounded (T n)`. -/
 public theorem negligible_airom_saltedOrAdaptiveSoundness {S T : ℕ → ℕ}
     (hT : PolynomiallyBounded T)
     (hSalt : Negligible (fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)))
@@ -233,41 +171,52 @@ public theorem negligible_airom_saltedOrAdaptiveSoundness {S T : ℕ → ℕ}
     (g : ∀ n, G n) (A : ∀ n, ORAdaptiveAdversary (Salt n) (G n) (F n) (S n))
     (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n)) :
     Negligible (fun n => Game.succProbability (saltedOrAdaptiveSoundnessGame (g n) (A n))) := by
-  have hT1 : PolynomiallyBounded (fun n => T n + 1) := hT.add (.const 1)
-  have hε : Negligible (fun n => ((T n + 1 : ℕ) : ℝ≥0) / (Fintype.card (F n) : ℝ≥0)) := by
-    have heq : (fun n => ((T n + 1 : ℕ) : ℝ≥0) / (Fintype.card (F n) : ℝ≥0)) =
-        fun n => ((T n + 1 : ℕ) : ℝ≥0) * ((1 : ℝ≥0) / (Fintype.card (F n) : ℝ≥0)) := by
-      ext n
-      rw [mul_one_div]
-    rw [heq]
-    exact hF.polynomiallyBounded_mul hT1
-  refine negligible_of_airom_poly (T_exp := fun n => T n + 1)
-    (denom := fun n => (Fintype.card (Salt n) : ℝ≥0))
-    (ε := fun _ n => ((T n + 1 : ℕ) : ℝ≥0) / (Fintype.card (F n) : ℝ≥0))
-    (c := 1) hT1 (fun _ => Nat.succ_pos _) hSalt (fun _ => hε) (fun _ => ?_) (fun d => ?_)
-  · filter_upwards [hA] with n hAn hS0
-    have h0 := airom_saltedOrAdaptiveSoundness_of_zero (g n) (A n) hAn hS0
-    simpa only [NNReal.coe_one, one_mul, NNReal.coe_div, NNReal.coe_natCast] using h0
-  · filter_upwards [hA, Filter.eventually_ge_atTop 1] with n hAn hn1 _
-    set P : ℕ := (n + 1) ^ (d + 1) * (S n + n + 1) * (T n + 1)
-    have hP : 1 ≤ P := Nat.succ_le_of_lt (by positivity)
-    have hbf : (Game.succProbability (saltedOrAdaptiveSoundnessGame (g n) (A n)) : ℝ) ≤
-        Real.exp (Real.log 2 * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((T n + 1 : ℕ) : ℝ) / (P : ℝ)) *
-          min 1 ((P : ℝ) / (Fintype.card (Salt n) : ℝ) +
-            ((T n + 1 : ℕ) : ℝ) / (Fintype.card (F n) : ℝ)) +
-          (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ)) :=
-      airom_to_bfrom_search_of_le (saltedOrAdaptiveSoundnessExp (g n))
-        (fun _ hB => isQueryBounded_saltedOrAdaptiveSoundnessExp (g n) hB) (A n) hAn hP
-        (by positivity : (0 : ℝ) < ((n + 1 : ℕ) : ℝ)) fun O σ => by
-          refine le_min (Probability.PMF.toReal_apply_le_one _ _) ?_
-          simpa only [Game.coe_succProbability] using
-            bfrom_saltedOrAdaptiveSoundness_le O (g n) ((A n).online σ) (hAn.online_bounded σ)
-    have hlin := linearize_search_presampling (by positivity : (0 : ℝ) < ((n + 1 : ℕ) : ℝ))
-      (by positivity) (poly_ratio_le_half hn1) hbf
-    simpa only [NNReal.coe_one, one_mul, NNReal.coe_div, NNReal.coe_natCast] using hlin
+  let polyS : ℕ → ℕ := fun n => 2 * (n + 2) * (T n + 1)
+  let polyF : ℕ → ℕ := fun n => 2 * (T n + 1)
+  have hpolyS : PolynomiallyBounded polyS := by fun_prop
+  have hpolyF : PolynomiallyBounded polyF := by fun_prop
+  have hneg : Negligible (fun n =>
+      (polyS n : ℝ≥0) * ((S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)) +
+        (polyF n : ℝ≥0) * ((1 : ℝ≥0) / (Fintype.card (F n) : ℝ≥0)) +
+        ((2 : ℝ≥0) ^ (n + 1))⁻¹) :=
+    ((hSalt.polynomiallyBounded_mul hpolyS).add (hF.polynomiallyBounded_mul hpolyF)).add
+      (by negligible)
+  refine negligible_of_eventually_le hneg ?_
+  filter_upwards [hA] with n hAn
+  have hF_term : 2 * (((T n + 1 : ℕ) : ℝ) / (Fintype.card (F n) : ℝ)) =
+      (polyF n : ℝ) * ((1 : ℝ) / (Fintype.card (F n) : ℝ)) := by
+    dsimp only [polyF]
+    push_cast
+    ring
+  rw [← NNReal.coe_le_coe]
+  simp only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_inv, NNReal.coe_pow,
+    NNReal.coe_natCast, NNReal.coe_ofNat, NNReal.coe_one]
+  by_cases hS0 : S n = 0
+  · have h0 := airom_saltedOrAdaptiveSoundness_of_zero (g n) (A n) hAn hS0
+    have hpos : (0 : ℝ) ≤ ((T n + 1 : ℕ) : ℝ) / (Fintype.card (F n) : ℝ) := by positivity
+    have hrem1 : (0 : ℝ) ≤ (polyS n : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) := by
+      positivity
+    have hrem2 : (0 : ℝ) ≤ ((2 : ℝ) ^ (n + 1))⁻¹ := by positivity
+    linarith
+  · have hS1 : (1 : ℝ) ≤ (S n : ℝ) := by exact_mod_cast Nat.one_le_iff_ne_zero.mpr hS0
+    have h2 := airom_saltedOrAdaptiveSoundness_le_two (P := (S n + (n + 1)) * (T n + 1))
+      (g n) (A n) hAn (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) (by push_cast; linarith)
+    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at h2
+    have hP_le : 2 * (((S n + (n + 1)) * (T n + 1) : ℕ) : ℝ) ≤ (polyS n : ℝ) * (S n : ℝ) := by
+      dsimp only [polyS]
+      push_cast
+      have hsum : (S n : ℝ) + ((n : ℝ) + 1) ≤ ((n : ℝ) + 2) * (S n : ℝ) := by nlinarith
+      nlinarith [show (0 : ℝ) ≤ (T n : ℝ) + 1 by positivity]
+    have hPsplit :
+        2 * ((((S n + (n + 1)) * (T n + 1) : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ)) ≤
+          (polyS n : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) := by
+      rw [← mul_div_assoc, mul_div_assoc']
+      exact div_le_div_of_nonneg_right hP_le (by positivity)
+    linarith
 
-/-- **Sharp Asymptotic `AI-ROM` Fixed-Statement Soundness.** Routed through `AIROM.PolyLift` with
-no redundant `2 ^ n <= |Salt n|` hypothesis. -/
+/-- **Sharp Asymptotic `AI-ROM` Fixed-Statement Soundness.** Requires only
+`PolynomiallyBounded T`, `Negligible (S n / |Salt n|)`, `Negligible (1 / |F n|)`, and no redundant
+`2 ^ n <= |Salt n|` hypothesis. -/
 public theorem negligible_airom_saltedOrSoundness {S T : ℕ → ℕ}
     (hT : PolynomiallyBounded T)
     (hSalt : Negligible (fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)))
@@ -286,8 +235,8 @@ public theorem negligible_airom_saltedOrSoundness {S T : ℕ → ℕ}
     hA.mono fun n hAn => AIROMAdversary.isQueryBounded_of_forall fun σ a =>
       ((hAn.online_bounded σ a).bind fun π => .pure (pk₀ n, pk₁ n, π) 0).mono (by omega)
   have hneg := negligible_airom_saltedOrAdaptiveSoundness hT hSalt hF g A' hA'
-  refine negligible_iff_eventually_le_inv_pow.mpr fun k => ?_
-  filter_upwards [negligible_iff_eventually_le_inv_pow.mp hneg k, hpk₀, hpk₁] with n hle h0 h1
+  refine negligible_of_eventually_le hneg ?_
+  filter_upwards [hpk₀, hpk₁] with n h0 h1
   have heq : saltedOrSoundnessGame (g n) (pk₀ n) (pk₁ n) (A n) =
       saltedOrAdaptiveSoundnessGame (g n) (A' n) := by
     unfold saltedOrSoundnessGame saltedOrAdaptiveSoundnessGame airomGame
@@ -296,7 +245,6 @@ public theorem negligible_airom_saltedOrSoundness {S T : ℕ → ℕ}
     dsimp only [A']
     simp [h0, h1]
   rw [heq]
-  exact hle
 
 end Asymptotic
 
