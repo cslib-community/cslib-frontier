@@ -1,0 +1,265 @@
+/-
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Phillipp Schoppmann
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.DDH
+import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.MultiKeyLazyAux
+import CslibFrontier.Tactic.GameHop.HybridStep
+import Mathlib.Tactic.Positivity
+import Mathlib.Tactic.Ring
+
+/-!
+# Shared-Salt Multi-Key Hybrid `BF-ROM` Reduction for Salted Key-Homomorphic PRFs
+
+Proves a factor-`nKeys` hybrid reduction from shared-salt `nKeys`-key PRF security to
+`saltedKhPrfDDHRealGame` vs `saltedKhPrfDDHRandGame` (`bfrom_saltedKhPrfMk_of_ddh_le`) in the
+`(P, T)`-`BF-ROM`.
+
+The hybrid adapter `mkToSingleLazy` samples the non-challenge keys `k` inside the online callback
+and lazily samples entries for keys `i < j` into a finite association list of length at most `m`,
+avoiding any worst-case universal quantification over exponential-size function tables `f`.
+
+**Scope disclosure (intermediate reduction step, issue `#25914`):** `bfrom_saltedKhPrfMk_of_ddh_le`
+conditions directly on the proof-built `BF-ROM` DDH target games for `mkToSingleLazy` without an
+adversary efficiency class or reduction efficiency certificate (tracked in `#25914`).
+
+## Main definitions
+
+* `Cslib.Crypto.AIROM.SaltedKeyHomPRF.MkLazyState`,
+  `Cslib.Crypto.AIROM.SaltedKeyHomPRF.mkToSingleLazyStep`,
+  `Cslib.Crypto.AIROM.SaltedKeyHomPRF.mkToSingleLazy`: lazy probabilistic hybrid adapter embedding
+  a single-key PRF challenge at key index `j`.
+
+## Main results
+
+* `Cslib.Crypto.AIROM.SaltedKeyHomPRF.isQueryBounded_mkToSingleLazy`: `(m + 1) * T + m` queries
+  per round.
+* `Cslib.Crypto.AIROM.SaltedKeyHomPRF.bfrom_saltedKhPrfMk_of_ddh_le`: concrete factor-`nKeys`
+  shared-salt multi-key hybrid `BF-ROM` bound conditioned on DDH for `mkToSingleLazy`.
+-/
+
+namespace Cslib.Crypto.AIROM.SaltedKeyHomPRF
+
+open Cslib.Crypto Cslib.Probability Cslib.ProbOracleComp
+open Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal
+
+section MultiKey
+
+variable {q nKeys : ℕ} {Salt X G State : Type}
+
+/-- State carried by the lazy shared-salt multi-key hybrid adapter: remaining evaluations,
+inner adversary state, sampled key vector, and lazily sampled table (at most `m` entries) for
+keys `i < j`. -/
+public abbrev MkLazyState (nKeys q : ℕ) (X G State : Type) : Type :=
+  ℕ × State × (Fin nKeys → ZMod q) × List ((Fin nKeys × X) × G)
+
+/-- Lazy probabilistic hybrid adapter embedding a single-key PRF challenge at key index `j`:
+keys `i < j` are lazily sampled into `tbl` (at most `m` entries) and keys `i > j` use
+`k i * H (a, x)`. -/
+@[expose] public noncomputable def mkToSingleLazyStep
+    [DecidableEq X] [Fintype G] [Nonempty G] [SMul (ZMod q) G]
+    (j : ℕ) (k : Fin nKeys → ZMod q) (tbl : List ((Fin nKeys × X) × G))
+    (B : SaltedKhPrfMkOnline nKeys Salt X G State) (a : Salt) :
+    ℕ → Option (State × G) →
+      ProbOracleComp (fun _ : Salt × X => G)
+        (SaltedKhPrfAction X (MkLazyState nKeys q X G State))
+  | 0, st => B (a, st) >>= fun
+    | .guess b => pure (.guess b)
+    | .eval _ _ _ => pure (.guess false)
+  | rem' + 1, st => B (a, st) >>= fun
+    | .guess b => pure (.guess b)
+    | .eval i x st' =>
+      if i.val < j then
+        match tbl.lookup (i, x) with
+        | some y => mkToSingleLazyStep j k tbl B a rem' (some (st', y))
+        | none => do
+          let y ← ProbOracleComp.sample ($ᵗ G)
+          mkToSingleLazyStep j k (((i, x), y) :: tbl) B a rem' (some (st', y))
+      else if i.val = j then pure (.eval x (rem', st', k, tbl))
+      else do
+        let h ← ProbOracleComp.query (a, x)
+        mkToSingleLazyStep j k tbl B a rem' (some (st', k i • h))
+
+/-- Online single-key adversary produced by `mkToSingleLazyStep`, sampling `k` on round `none`,
+starting with an empty lazy table, and clamping `rem` to `m`. -/
+@[expose] public noncomputable def mkToSingleLazy
+    [NeZero q] [DecidableEq X] [Fintype G] [Nonempty G] [SMul (ZMod q) G]
+    (m j : ℕ) (B : SaltedKhPrfMkOnline nKeys Salt X G State) :
+    SaltedKhPrfOnline Salt X G (MkLazyState nKeys q X G State)
+  | (a, none) => do
+    let k ← ProbOracleComp.sample ($ᵗ (Fin nKeys → ZMod q))
+    mkToSingleLazyStep j k [] B a m none
+  | (a, some ((rem, st, k, tbl), y)) =>
+    mkToSingleLazyStep j k tbl B a (min m rem) (some (st, y))
+
+private theorem isQueryBounded_mkToSingleLazyStep
+    [DecidableEq X] [Fintype G] [Nonempty G] [SMul (ZMod q) G] {T : ℕ} (j : ℕ)
+    (k : Fin nKeys → ZMod q) {B : SaltedKhPrfMkOnline nKeys Salt X G State}
+    (hB : ∀ c, (B c).IsQueryBounded T) (a : Salt) :
+    ∀ (r : ℕ) (tbl : List ((Fin nKeys × X) × G)) (st : Option (State × G)),
+      (mkToSingleLazyStep j k tbl B a r st).IsQueryBounded ((r + 1) * T + r)
+  | 0, _, st => by
+    unfold mkToSingleLazyStep
+    refine ((hB (a, st)).bind (m := 0) fun resp => ?_).mono (by omega)
+    cases resp <;> exact .pure _ 0
+  | r' + 1, tbl, st => by
+    unfold mkToSingleLazyStep
+    refine ((hB (a, st)).bind (m := 1 + ((r' + 1) * T + r')) fun resp => ?_).mono
+      (le_of_eq (by ring))
+    cases resp with
+    | guess _ => exact .pure _ _
+    | eval i x st' =>
+      dsimp only
+      split_ifs
+      · cases tbl.lookup (i, x) with
+        | some y =>
+          exact (isQueryBounded_mkToSingleLazyStep j k hB a r' tbl (some (st', y))).mono
+            (Nat.le_add_left _ _)
+        | none =>
+          exact ((IsQueryBounded.sample ($ᵗ G)).bind fun y =>
+            isQueryBounded_mkToSingleLazyStep j k hB a r' (((i, x), y) :: tbl)
+              (some (st', y))).mono (by omega)
+      · exact .pure _ _
+      · exact (IsQueryBounded.query (a, x)).bind fun h =>
+          isQueryBounded_mkToSingleLazyStep j k hB a r' tbl (some (st', k i • h))
+
+/-- Query bound for `mkToSingleLazy`: `(m + 1) * T + m` queries per round. -/
+public theorem isQueryBounded_mkToSingleLazy
+    [NeZero q] [DecidableEq X] [Fintype G] [Nonempty G] [SMul (ZMod q) G] {m j T : ℕ}
+    {B : SaltedKhPrfMkOnline nKeys Salt X G State} (hB : ∀ c, (B c).IsQueryBounded T) :
+    ∀ c, (mkToSingleLazy (q := q) m j B c).IsQueryBounded ((m + 1) * T + m)
+  | (a, none) => by
+    unfold mkToSingleLazy
+    simpa using (IsQueryBounded.sample ($ᵗ (Fin nKeys → ZMod q))).bind fun k =>
+      isQueryBounded_mkToSingleLazyStep j k hB a m [] none
+  | (a, some ((rem, st, k, tbl), y)) =>
+    (isQueryBounded_mkToSingleLazyStep j k hB a (min m rem) tbl (some (st, y))).mono
+      (Nat.add_le_add (Nat.mul_le_mul_right T (Nat.succ_le_succ (Nat.min_le_left m rem)))
+        (Nat.min_le_left m rem))
+
+private noncomputable def mkHyb [NeZero q] [SMul (ZMod q) G] [Fintype Salt] [Nonempty Salt]
+    [DecidableEq Salt] [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G]
+    {P : ℕ} (O : BitFixingOracle (Salt × X) G P) (m : ℕ)
+    (B : SaltedKhPrfMkOnline nKeys Salt X G State) (j : ℕ) : Game :=
+  (PMF.uniformOfFintype (Fin nKeys → ZMod q)).bind fun k =>
+    (PMF.uniformOfFintype (Fin nKeys → X → G)).bind fun f =>
+      O.toPMF.bind fun H => (PMF.uniformOfFintype Salt).bind fun a =>
+        ProbComp.eval ((saltedKhPrfMkHybridLoop j a k f B m none).run fun p => pure (H p))
+
+private theorem mkHyb_eq_single [NeZero q] [SMul (ZMod q) G] [Fintype Salt] [Nonempty Salt]
+    [DecidableEq Salt] [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G]
+    {P m j : ℕ} (hj : j < nKeys) (isReal : Bool)
+    (O : BitFixingOracle (Salt × X) G P) (B : SaltedKhPrfMkOnline nKeys Salt X G State) :
+    mkHyb (q := q) O m B (if isReal then j else j + 1) =
+      if isReal then
+        bfromGame O (saltedKhPrfRealExperiment (q := q) m) (mkToSingleLazy (q := q) m j B)
+      else
+        bfromGame O (saltedKhPrfIdealExperiment m) (mkToSingleLazy (q := q) m j B) := by
+  rw [mkHyb, swap2_to_outer]
+  cases isReal <;>
+    simp only [Bool.false_eq_true, ↓reduceIte, bfromGame, evalAgainstOracle,
+      saltedKhPrfIdealExperiment, saltedKhPrfRealExperiment, run_bind, run_sample,
+      ProbComp.eval_bind, ProbComp.eval_uniform] <;>
+    refine congrArg (PMF.bind O.toPMF) (funext fun H =>
+      congrArg (PMF.bind (PMF.uniformOfFintype Salt)) (funext fun a => ?_))
+  · simp_rw [← uniform_overlayAt_empty hj]
+    rw [PMF.bind_comm (PMF.uniformOfFintype (Fin nKeys → ZMod q))]
+    refine congrArg (PMF.bind _) (funext fun fv => ?_)
+    rw [show saltedKhPrfTableLoop a fv (mkToSingleLazy (q := q) m j B) m none =
+      mkSingleLoop false a (0 : ZMod q) fv (mkToSingleLazy (q := q) m j B) m none from rfl,
+      eval_mkLazy_start_eq (q := q) hj false a H 0 fv B
+        (fun k tbl => mkToSingleLazyStep j k tbl B a) (mkToSingleLazy (q := q) m j B)
+        (fun _ _ _ => rfl) (fun _ _ _ _ => rfl) rfl (fun _ _ _ _ _ => rfl)]
+    refine congrArg (PMF.bind _) (funext fun k => congrArg (PMF.bind _) (funext fun f =>
+      congrArg (fun p => ProbComp.eval (ProbOracleComp.run p fun x => pure (H x)))
+        (mkHybridLoop_congr B a (j + 1) (fun _ _ => rfl) (fun i hi => (Function.update_of_ne
+          (fun h => absurd (congrArg Fin.val h) (Nat.ne_of_gt (Nat.lt_of_succ_le hi)))
+          0 k).symm) m none)))
+  · rw [uniform_bind_update ⟨j, hj⟩ fun k _ => _,
+      PMF.bind_comm (PMF.uniformOfFintype (Fin nKeys → ZMod q))]
+    refine congrArg (PMF.bind _) (funext fun kv => ?_)
+    rw [show saltedKhPrfRealLoop a kv (mkToSingleLazy (q := q) m j B) m none =
+      mkSingleLoop true a kv (fun _ => Classical.arbitrary G) (mkToSingleLazy (q := q) m j B)
+        m none from rfl,
+      eval_mkLazy_start_eq (q := q) hj true a H kv (fun _ => Classical.arbitrary G) B
+        (fun k tbl => mkToSingleLazyStep j k tbl B a) (mkToSingleLazy (q := q) m j B)
+        (fun _ _ _ => rfl) (fun _ _ _ _ => rfl) rfl (fun _ _ _ _ _ => rfl)]
+    refine congrArg (PMF.bind _) (funext fun k => ?_)
+    rw [← Probability.PMF.uniformOfFintype_map_equiv (Equiv.curry (Fin nKeys) X G), PMF.bind_map]
+    refine congrArg (PMF.bind _) (funext fun f =>
+      congrArg (fun p => ProbComp.eval (ProbOracleComp.run p fun x => pure (H x)))
+        (mkHybridLoop_congr B a j (f₁ := overlayAt j (fun _ => Classical.arbitrary G) [] f)
+          (f₂ := Equiv.curry (Fin nKeys) X G f) (fun i hi => by
+            rw [← update_curry_eq_overlayAt hj _ f]
+            exact Function.update_of_ne (fun h => absurd (congrArg Fin.val h) (Nat.ne_of_lt hi))
+              _ _) (fun _ _ => rfl) m none).symm)
+
+private theorem bfrom_saltedKhPrfMk_le_sum_single [NeZero q]
+    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G] [SMul (ZMod q) G]
+    {P m : ℕ} (O : BitFixingOracle (Salt × X) G P)
+    (B : SaltedKhPrfMkOnline nKeys Salt X G State) :
+    (Game.advantage (bfromGame O (saltedKhPrfMkRealExperiment (q := q) m) B)
+      (bfromGame O (saltedKhPrfMkIdealExperiment (q := q) m) B) : ℝ) ≤
+      ∑ j : Fin nKeys,
+        (Game.advantage
+          (bfromGame O (saltedKhPrfRealExperiment (q := q) m) (mkToSingleLazy (q := q) m j.val B))
+          (bfromGame O (saltedKhPrfIdealExperiment m)
+            (mkToSingleLazy (q := q) m j.val B)) : ℝ) := by
+  have h0 : mkHyb (q := q) O m B 0 = bfromGame O (saltedKhPrfMkRealExperiment (q := q) m) B := by
+    simp only [mkHyb, show ∀ k f a, saltedKhPrfMkHybridLoop 0 a k f B m none =
+      saltedKhPrfMkHybridLoop 0 a k (fun _ _ => Classical.arbitrary G) B m none from fun k f a =>
+        mkHybridLoop_congr B a 0 (fun _ h => absurd h (Nat.not_lt_zero _)) (fun _ _ => rfl) m none,
+      PMF.bind_const, bfromGame, evalAgainstOracle, saltedKhPrfMkRealExperiment, run_bind,
+      run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
+    exact (PMF.bind_comm _ _ _).trans (congrArg (PMF.bind _) (funext fun _ => PMF.bind_comm _ _ _))
+  have hL : mkHyb (q := q) O m B nKeys =
+      bfromGame O (saltedKhPrfMkIdealExperiment (q := q) m) B := by
+    simp only [mkHyb, show ∀ k f a, saltedKhPrfMkHybridLoop nKeys a k f B m none =
+      saltedKhPrfMkHybridLoop nKeys a (fun _ => 0) f B m none from fun k f a =>
+        mkHybridLoop_congr B a nKeys (fun _ _ => rfl)
+          (fun i h => absurd i.isLt (Nat.not_lt.mpr h)) m none,
+      PMF.bind_const, bfromGame, evalAgainstOracle, saltedKhPrfMkIdealExperiment, run_bind,
+      run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
+    exact (PMF.bind_comm _ _ _).trans (congrArg (PMF.bind _) (funext fun _ => PMF.bind_comm _ _ _))
+  rw [← h0, ← hL]
+  refine (Game.coe_advantage_hybrid_le_fin_sum (mkHyb (q := q) O m B) nKeys).trans_eq
+    (Finset.sum_congr rfl fun j _ => ?_)
+  have hr := mkHyb_eq_single (q := q) (m := m) j.isLt true O B
+  have hi := mkHyb_eq_single (q := q) (m := m) j.isLt false O B
+  simp only [↓reduceIte, Bool.false_eq_true] at hr hi
+  rw [hr, hi]
+
+/-- Intermediate reduction step (`#25914`): concrete shared-salt `nKeys`-key hybrid `BF-ROM`
+bound conditioned on `saltedKhPrfDDHRealGame` vs `saltedKhPrfDDHRandGame` for the lazy
+probabilistic adapter `mkToSingleLazy` (no worst-case universal quantification over `k` or `f`). -/
+public theorem bfrom_saltedKhPrfMk_of_ddh_le [Fact q.Prime]
+    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G] [AddCommGroup G] [Module (ZMod q) G]
+    {P m : ℕ} {g : G} (hg : Function.Bijective fun k : ZMod q => k • g)
+    (O : BitFixingOracle (Salt × X) G P) (B : SaltedKhPrfMkOnline nKeys Salt X G State)
+    {eps_ddh : ℝ}
+    (hDDH : ∀ j : Fin nKeys,
+      (Game.advantage (saltedKhPrfDDHRealGame (q := q) g m O (mkToSingleLazy (q := q) m j.val B))
+        (saltedKhPrfDDHRandGame (q := q) g m O (mkToSingleLazy (q := q) m j.val B)) : ℝ) ≤
+        eps_ddh) :
+    (Game.advantage (bfromGame O (saltedKhPrfMkRealExperiment (q := q) m) B)
+      (bfromGame O (saltedKhPrfMkIdealExperiment (q := q) m) B) : ℝ) ≤
+      (nKeys : ℝ) * (2 * ((P : ℝ) / (Fintype.card Salt : ℝ)) +
+        ((q : ℝ) / ((q - 1 : ℕ) : ℝ)) * eps_ddh) := by
+  refine (bfrom_saltedKhPrfMk_le_sum_single O B).trans ?_
+  calc _ ≤ ∑ _j : Fin nKeys, (2 * ((P : ℝ) / (Fintype.card Salt : ℝ)) +
+          ((q : ℝ) / ((q - 1 : ℕ) : ℝ)) * eps_ddh) :=
+        Finset.sum_le_sum fun j _ =>
+          (bfrom_saltedKhPrf_le hg O (mkToSingleLazy m j.val B)).trans
+            (add_le_add le_rfl (mul_le_mul_of_nonneg_left (hDDH j) (by positivity)))
+    _ = _ := by rw [Finset.sum_const, Finset.card_fin, nsmul_eq_mul]
+
+end MultiKey
+
+end Cslib.Crypto.AIROM.SaltedKeyHomPRF

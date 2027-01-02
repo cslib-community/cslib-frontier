@@ -46,22 +46,28 @@ register_result "micciancio-regev-sivp-sis-ajtai" where
     general families and CollisionResistantForOn for ajtaiWordHash on m-bit words, instantiated \
     concretely on the polytime compressing family mr07AjtaiParams (q^n < 2^m, pigeonhole \
     collisions witnessed in CslibFrontierTests.Crypto.SISMR07Asymptotic). (4) Quantifiers and \
-    parameters: for any MR07ParamPolyTime family eventually meeting 1 ≤ n and 64 n² m β² ≤ q² \
-    (with 1 ≤ m, β derived from positive advantage), any γ κ = ω(√(log(κ + 2)) · β · √n) \
-    suffices; for mr07AjtaiParams this specializes to γ(n) = ω(n log n) via \
-    collisionResistantForOn_ajtaiWordHash_mr07AjtaiParams (a standalone SISEll2 mr07AjtaiParams \
-    headline is not registered separately, following directly from SISEll2_of_worstCaseSIVPHard). \
-    (5) Assumption: WorstCaseSIVPHard P.n γ (non-vacuity checked in dimension 1 via the identity \
-    solver). (6) Accepted deviations from [MicciancioRegev2007] Theorem 5.16 and Corollary 5.13: \
-    only the SIVP_γ branch of Theorem 5.16 is formalized (not GDD_γ or GapCRP_γ; open under \
-    #6861); the intermediate GIVP step (mr07GIVPReduction_solves_givp_frequently) uses the \
-    inverse-polynomial accuracy mr07Eps rather than an arbitrary negligible ε(n) (open under \
-    #6861); P.β κ : ℕ is an integer bound; mr07AjtaiParams chooses a single concrete compressing \
-    schedule with β = Nat.sqrt m + 1 < √m · q^{n/m} (below Lemma 5.2's threshold, while \
-    q^n < 2^m still guarantees 0/1 pigeonhole solutions of norm ≤ √m ≤ β) rather than \
-    quantifying universally ∀ m(n) = Θ(n log n), ∃ q; WorstCaseSIVPHard states infinitely-often \
-    hardness on full-rank integer bases B ∈ ℤ^{n×n} (not arbitrary rational bases) with BPP \
-    threshold 2/3 and unary security parameter κ in GIVPInput.enc (granting time poly(κ, |B|), \
-    matching poly(|B|) when n(κ) grows polynomially in κ); and CollisionResistantForOn treats \
-    ajtaiSetup as a distribution without certifying PPT key sampling or polytime evaluation of \
-    ajtaiWordHash."
+    parameters: for any MR07ParamPolyTime family (encoding n, m, β in unary so n, m, β = poly(κ) \
+    and q in binary so log q = poly(κ)) eventually meeting 1 ≤ n and 64 n² m β² ≤ q² (with \
+    1 ≤ m, β derived from positive SISEll2 advantage), any γ κ = ω(√(log(κ + 2)) · β · √n) \
+    suffices for SISEll2_of_worstCaseSIVPHard, while \
+    collisionResistantForOn_ajtaiWordHash_of_worstCaseSIVPHard additionally requires \
+    ∀ᶠ κ, Real.sqrt (P.m κ) ≤ (P.β κ : ℝ); for mr07AjtaiParams this specializes to \
+    γ(n) = ω(n log n) via collisionResistantForOn_ajtaiWordHash_mr07AjtaiParams (a standalone \
+    SISEll2 mr07AjtaiParams headline is not registered separately, following directly from \
+    SISEll2_of_worstCaseSIVPHard). (5) Assumption: WorstCaseSIVPHard P.n γ (non-vacuity checked \
+    in dimension 1 and for an alternating-dimension family via the identity solver). (6) Accepted \
+    deviations from [MicciancioRegev2007] Theorem 5.16 and Corollary 5.13: only the SIVP_γ branch \
+    of Theorem 5.16 is formalized (not GDD_γ or GapCRP_γ; open under #6861); the intermediate \
+    GIVP step (mr07GIVPReduction_solves_givp_frequently) uses the inverse-polynomial accuracy \
+    mr07Eps rather than an arbitrary negligible ε(n) (open under #6861); P.β κ : ℕ is an integer \
+    bound; mr07AjtaiParams chooses a single concrete compressing schedule with \
+    β = Nat.sqrt m + 1 < √m · q^{n/m} (below Lemma 5.2's threshold, while q^n < 2^m still \
+    guarantees {-1, 0, 1} pigeonhole solutions (differences of colliding {0, 1}^m words) of norm \
+    ≤ √m ≤ β) rather than quantifying universally ∀ m(n) = Θ(n log n), ∃ q; WorstCaseSIVPHard \
+    states almost-everywhere worst-case hardness (no uniform strict-PPT solver succeeds on all \
+    full-rank bases for infinitely many κ, i.e., ∀ᶠ κ, ∃ B hard; SIVP_γ ∉ i.o.-BPP) on full-rank \
+    integer bases B ∈ ℤ^{n×n} (not arbitrary rational bases) with BPP threshold 2/3 and unary \
+    security parameter κ in GIVPInput.enc (granting time poly(κ, |B|), matching poly(|B|) when \
+    κ ≤ poly(n(κ)), i.e., n(κ) grows at least polynomially in κ; stronger assumption when n(κ) \
+    grows subpolynomially); and CollisionResistantForOn treats ajtaiSetup as a distribution \
+    without certifying PPT key sampling or polytime evaluation of ajtaiWordHash."

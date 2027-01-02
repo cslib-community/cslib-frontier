@@ -9,10 +9,12 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Reduction
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
+import CslibFrontier.Crypto.Models.AIROM.PolyLift
 
 /-!
 # Concrete and Asymptotic `AI-ROM` Presampling Reduction Steps for Salted FDH
@@ -57,18 +59,6 @@ section ConcreteAIROM
 variable {PK Salt M X State : Type}
   [Fintype PK] [Nonempty PK] [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [Fintype M] [DecidableEq M] [Fintype X] [Nonempty X] [DecidableEq X]
-
-private theorem exp_log_two_le_two {S T_exp P : ℕ} {slack : ℝ} (hslack : 0 < slack)
-    (hT : 0 < T_exp) (hregime : ((S : ℝ) + slack) * (T_exp : ℝ) ≤ (P : ℝ)) :
-    1 ≤ P ∧ Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ)) ≤ 2 := by
-  have hT_pos : (0 : ℝ) < (T_exp : ℝ) := by exact_mod_cast hT
-  have hP_pos : (0 : ℝ) < (P : ℝ) := lt_of_lt_of_le (mul_pos (by positivity) hT_pos) hregime
-  have hP : 1 ≤ P := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hP_pos
-  have hlog : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-  refine ⟨hP, ?_⟩
-  calc Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ))
-      ≤ Real.exp (Real.log 2) := Real.exp_le_exp.mpr ((div_le_iff₀ hP_pos).mpr (by nlinarith))
-    _ = 2 := Real.exp_log two_pos
 
 /-- Reduction step (not a standalone security theorem): after `bfrom_saltedFdh_le`, lifts the
 `(P, T)`-`BF-ROM` Bellare-Rogaway reduction through bit-fixing presampling assuming `hInv` directly
@@ -165,7 +155,9 @@ end ConcreteAIROM
 
 section Asymptotic
 
-private theorem negligible_of_airom_fdh_bound {Salt X : ℕ → Type}
+/-- Generic asymptotic `Negligible` lift for salted `AI-ROM` bounds of the form
+`2 * ((S + n + 1) * polyQ / |Salt| + 1 / |X| + polyQ * eps_inv) + 2 ^ (-(n + 1))`. -/
+public theorem negligible_of_airom_fdh_bound {Salt X : ℕ → Type}
     [∀ n, Fintype (Salt n)] [∀ n, Fintype (X n)]
     {S polyQ : ℕ → ℕ} {eps_inv : ℕ → ℝ≥0} {g : ℕ → Game}
     (hpolyQ : PolynomiallyBounded polyQ)
@@ -178,34 +170,9 @@ private theorem negligible_of_airom_fdh_bound {Salt X : ℕ → Type}
         2 * ((((S n + (n + 1)) * polyQ n : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) +
           1 / (Fintype.card (X n) : ℝ) + (polyQ n : ℝ) * (eps_inv n : ℝ)) +
           (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ))) :
-    Negligible (fun n => Game.succProbability (g n)) := by
-  let polyD : ℕ → ℕ := fun n => (n + 1) * polyQ n + 1
-  have hpolyD : PolynomiallyBounded polyD :=
-    ((PolynomiallyBounded.id.add (.const 1)).mul hpolyQ).add (.const 1)
-  have hle : ∀ᶠ n in Filter.atTop,
-      (Game.succProbability (g n) : ℝ) ≤
-        2 * ((polyQ n : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) +
-          (polyD n : ℝ) / (2 : ℝ) ^ n + (polyQ n : ℝ) * (eps_inv n : ℝ)) +
-          ((2 : ℝ) ^ (n + 1))⁻¹ := by
-    filter_upwards [hSalt, hX, hbound] with n hSaltn hXn hb
-    have hS' : (2 : ℝ) ^ n ≤ (Fintype.card (Salt n) : ℝ) := by exact_mod_cast hSaltn
-    have hX' : (2 : ℝ) ^ n ≤ (Fintype.card (X n) : ℝ) := by exact_mod_cast hXn
-    have hPeq : (((S n + (n + 1)) * polyQ n : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) =
-        (polyQ n : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) +
-          (((n + 1) * polyQ n : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) := by
-      push_cast
-      ring
-    have hPsplit : (((S n + (n + 1)) * polyQ n : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) ≤
-        (polyQ n : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) +
-          (((n + 1) * polyQ n : ℕ) : ℝ) / (2 : ℝ) ^ n := hPeq ▸ by gcongr
-    have ht2 : 1 / (Fintype.card (X n) : ℝ) ≤ 1 / (2 : ℝ) ^ n := by gcongr
-    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
-    have hD : (((n + 1) * polyQ n : ℕ) : ℝ) / (2 : ℝ) ^ n + 1 / (2 : ℝ) ^ n =
-        (polyD n : ℝ) / (2 : ℝ) ^ n := by
-      simp only [polyD, Nat.cast_add, Nat.cast_mul, Nat.cast_one]
-      ring
-    linarith
-  negligible eventually hle
+    Negligible (fun n => Game.succProbability (g n)) :=
+  negligible_of_airom_inv_bound hpolyQ hSaltS hSalt hX (hInv.polynomiallyBounded_mul hpolyQ)
+    (hbound.mono fun _ hb => by simpa only [NNReal.coe_mul, NNReal.coe_natCast] using hb)
 
 variable {PK Salt M X State : ℕ → Type}
   [∀ n, Fintype (PK n)] [∀ n, Nonempty (PK n)]
@@ -237,9 +204,11 @@ public theorem negligible_airom_saltedFdh_of_targetInvert_le {S q T : ℕ → �
         (Game.succProbability (saltedFdhTargetInvertGame (fun pk => f n pk) (q n) (T n) O
           ((A n).online σ)) : ℝ) ≤ (eps_inv n : ℝ)) :
     Negligible (fun n => Game.succProbability (saltedFdhGame (f n) (q n) (A n))) := by
-  refine negligible_of_airom_fdh_bound (Salt := Salt) (X := X) (S := S)
-    (polyQ := fun n => (q n + 1) * (T n + 1)) ((hq.add (.const 1)).mul (hT.add (.const 1)))
-    hSaltS hSalt hX hInv ?_
+  have hpolyQ : PolynomiallyBounded fun n => (q n + 1) * (T n + 1) :=
+    (hq.add (.const 1)).mul (hT.add (.const 1))
+  refine negligible_of_airom_inv_bound (Salt := Salt) (X := X) (S := S)
+    (e := fun n => (((q n + 1) * (T n + 1) : ℕ) : ℝ≥0) * eps_inv n)
+    hpolyQ hSaltS hSalt hX (hInv.polynomiallyBounded_mul hpolyQ) ?_
   filter_upwards [hInvBound] with n hInvn
   have hb := airom_saltedFdh_le_two_of_targetInvert_le (f n) (A n) (hA n)
     (by positivity : (0 : ℝ) < ((n + 1 : ℕ) : ℝ))
@@ -249,6 +218,7 @@ public theorem negligible_airom_saltedFdh_of_targetInvert_le {S q T : ℕ → �
       (((q n + 1) * (T n + 1) : ℕ) : ℝ) * (eps_inv n : ℝ) := by
     gcongr
     exact Nat.le_succ _
+  rw [NNReal.coe_mul, NNReal.coe_natCast]
   linarith
 
 /-- Reduction step (not a standalone security theorem): after
@@ -273,8 +243,10 @@ public theorem negligible_airom_saltedFdhKoa_of_targetInvert_le {S T : ℕ → �
         (Game.succProbability (saltedFdhKoaTargetInvertGame (fun pk => f n pk) (T n) O
           ((A n).online σ)) : ℝ) ≤ (eps_inv n : ℝ)) :
     Negligible (fun n => Game.succProbability (saltedFdhKoaGame (f n) (A n))) := by
-  refine negligible_of_airom_fdh_bound (Salt := Salt) (X := X) (S := S)
-    (polyQ := fun n => T n + 1) (hT.add (.const 1)) hSaltS hSalt hX hInv ?_
+  have hpolyQ : PolynomiallyBounded fun n => T n + 1 := hT.add (.const 1)
+  refine negligible_of_airom_inv_bound (Salt := Salt) (X := X) (S := S)
+    (e := fun n => ((T n + 1 : ℕ) : ℝ≥0) * eps_inv n)
+    hpolyQ hSaltS hSalt hX (hInv.polynomiallyBounded_mul hpolyQ) ?_
   filter_upwards [hInvBound] with n hInvn
   have hb := airom_saltedFdhKoa_le_two_of_targetInvert_le (f n) (A n) (hA n)
     (by positivity : (0 : ℝ) < ((n + 1 : ℕ) : ℝ))
@@ -283,6 +255,7 @@ public theorem negligible_airom_saltedFdhKoa_of_targetInvert_le {S T : ℕ → �
   have ht3 : (T n : ℝ) * (eps_inv n : ℝ) ≤ ((T n + 1 : ℕ) : ℝ) * (eps_inv n : ℝ) := by
     gcongr
     exact Nat.le_succ _
+  rw [NNReal.coe_mul, NNReal.coe_natCast]
   linarith
 
 /-! ### Closed Non-Vacuity Witnesses -/

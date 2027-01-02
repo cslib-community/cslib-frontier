@@ -16,6 +16,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Algebra.Group.ShiftAddSubgroup
 import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.List.LookupBEq
+import CslibFrontier.Foundations.Data.ZMod.PrimeSplitting
+import CslibFrontier.Foundations.Data.ZMod.ValEq
+import CslibFrontier.Tactic.OptionMatch
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Module.ZMod
 import Mathlib.Data.List.GetD
@@ -57,9 +61,17 @@ satisfying assignment whenever `some C` is returned).
   returned cosets.
 * `Cslib.Complexity.FinCSP.MultiPrimeCoset.witnessAssignment_mem`: witness extraction lies in
   `C.toSet moduli` for every well-formed `MultiPrimeCoset`.
+* `Cslib.Complexity.FinCSP.MultiPrimeCoset.WellFormed.block_prime_inj`, `.find?_block_prime`,
+  `.find?_block_eq_some`, `.block_coord_spec`, `.block_eq_of_mem_coords`, `.exists_block_of_coord`,
+  `.exists_mem_of_block`, `.block_toSet_subset`: block lookup, coordinate disjointness, lifting,
+  and inclusion lemmas for well-formed `MultiPrimeCoset`s.
+* `Cslib.Complexity.FinCSP.MultiPrimeCoset.toSet_eq_of_blocks`: prime-splitting assembly of
+  `C.toSet moduli` from per-prime block projections of a nonempty affine-Maltsev set.
 * `Cslib.Complexity.FinCSP.MultiPrimeCoset.solveLinear_spec`: exact solution-set correctness.
 * `Cslib.Complexity.FinCSP.MultiPrimeCoset.computableInPolyTime_solveLinear`: uniform multi-tape
   polynomial-time certificate with binary-encoded prime moduli (`encNat`).
+* `Cslib.Complexity.FinCSP.MultiPrimeCoset.computableInPolyTime_witness`: uniform multi-tape
+  polynomial-time certificate for `MultiPrimeCoset.witness`.
 
 ## References
 
@@ -295,7 +307,9 @@ namespace Cslib.Complexity.FinCSP
 open Cslib.FieldOps Turing.MultiTapeTM
 open scoped Matrix
 
-theorem coordsOf_spec (moduli : List ℕ) (q : ℕ) :
+/-- `coordsOf moduli q` is duplicate-free and contains exactly the indices `k < moduli.length` with
+`moduli[k] = q`. -/
+public theorem coordsOf_spec (moduli : List ℕ) (q : ℕ) :
     (coordsOf moduli q).Nodup ∧
       ∀ k, k ∈ coordsOf moduli q ↔ ∃ h : k < moduli.length, moduli[k] = q := by
   refine ⟨List.nodup_range.filter _, fun k => ?_⟩
@@ -629,7 +643,9 @@ theorem constEquation_holds_iff {moduli : List ℕ} {e : PrimeEquation ℕ}
   rw [PrimeEquation.Holds, hnil, List.map_nil, List.sum_nil, eq_comm,
     hlawful.norm_eq_iff, hlawful.toRing_zero]
 
-theorem restrictToCoords_witnessAssignment {moduli : List ℕ} {C : MultiPrimeCoset}
+/-- Restricting `C.witnessAssignment moduli` to any prime block `b ∈ C.blocks` recovers the decoded
+origin vector of `b`. -/
+public theorem restrictToCoords_witnessAssignment {moduli : List ℕ} {C : MultiPrimeCoset}
     (hC : C.WellFormed moduli) {b : PrimeCosetBlock} (hb : b ∈ C.blocks) :
     restrictToCoords moduli b.prime b.coords (C.witnessAssignment moduli) =
       decodeVec (zmodBinOps b.prime) (Nat.cast : ℕ → ZMod b.prime) b.coords.length
@@ -880,7 +896,7 @@ public section
 
 namespace Cslib.Complexity.FinCSP.MultiPrimeCoset
 
-open Turing.MultiTapeTM
+open Cslib.FieldOps Turing.MultiTapeTM
 
 /-- Every coset returned by `MultiPrimeCoset.solveLinear inst` is well-formed relative to
 `inst.moduli`. -/
@@ -923,6 +939,193 @@ theorem witnessAssignment_mem {moduli : List ℕ}
   intro b hb
   rw [PrimeCosetBlock.Holds, restrictToCoords_witnessAssignment hC hb]
   exact ⟨0, by simp⟩
+
+/-- Distinct blocks of a well-formed `MultiPrimeCoset` have distinct primes. -/
+theorem WellFormed.block_prime_inj {moduli : List ℕ} {C : MultiPrimeCoset}
+    (hC : C.WellFormed moduli) {b₁ b₂ : PrimeCosetBlock}
+    (h₁ : b₁ ∈ C.blocks) (h₂ : b₂ ∈ C.blocks) (hp : b₁.prime = b₂.prime) : b₁ = b₂ :=
+  List.inj_on_of_nodup_map (hC.2.1 ▸ List.nodup_dedup moduli) h₁ h₂ hp
+
+/-- Looking up a member block `b` of a well-formed `MultiPrimeCoset` by its prime returns `b`. -/
+theorem WellFormed.find?_block_eq_some {moduli : List ℕ} {C : MultiPrimeCoset}
+    (hC : C.WellFormed moduli) {b : PrimeCosetBlock} (hb : b ∈ C.blocks) :
+    C.blocks.find? (fun b' => decide (b'.prime = b.prime)) = some b :=
+  List.find?_eq_some_of_nodup_map (hC.2.1 ▸ List.nodup_dedup moduli) hb
+
+/-- Every `p ∈ moduli` has a unique matching block found by `C.blocks.find?`. -/
+theorem WellFormed.find?_block_prime {moduli : List ℕ} {C : MultiPrimeCoset}
+    (hC : C.WellFormed moduli) {p : ℕ} (hp : p ∈ moduli) :
+    ∃ b ∈ C.blocks, C.blocks.find? (fun b => decide (b.prime = p)) = some b ∧
+      b.prime = p ∧ b.coords = coordsOf moduli p ∧
+      b.coset.WellFormed (coordsOf moduli p).length := by
+  obtain ⟨b, hb, hbp⟩ := List.mem_map.mp (hC.2.1.symm ▸ List.mem_dedup.mpr hp)
+  obtain ⟨hbc, hbw⟩ := hC.2.2 b hb
+  subst hbp
+  exact ⟨b, hb, hC.find?_block_eq_some hb, rfl, hbc, hbc ▸ hbw⟩
+
+/-- Every coordinate entry `b.coords[j]` of a block `b` in a well-formed `MultiPrimeCoset` is
+in-range in `moduli` with modulus equal to `b.prime`. -/
+theorem WellFormed.block_coord_spec {moduli : List ℕ} {C : MultiPrimeCoset}
+    (hC : C.WellFormed moduli) {b : PrimeCosetBlock} (hb : b ∈ C.blocks)
+    (j : Fin b.coords.length) :
+    ∃ hlt : b.coords[j.val] < moduli.length, moduli[b.coords[j.val]]'hlt = b.prime := by
+  have hm : b.coords[j.val] ∈ coordsOf moduli b.prime := by
+    rw [← (hC.2.2 b hb).1]
+    exact List.getElem_mem j.isLt
+  exact ((coordsOf_spec moduli b.prime).2 b.coords[j.val]).mp hm
+
+/-- Two blocks of a well-formed `MultiPrimeCoset` sharing a coordinate index must coincide. -/
+theorem WellFormed.block_eq_of_mem_coords {moduli : List ℕ} {C : MultiPrimeCoset}
+    (hC : C.WellFormed moduli) {b b' : PrimeCosetBlock}
+    (hb : b ∈ C.blocks) (hb' : b' ∈ C.blocks) {c : ℕ}
+    (hc : c ∈ b.coords) (hc' : c ∈ b'.coords) : b = b' := by
+  obtain ⟨_, hp⟩ := ((coordsOf_spec moduli b.prime).2 c).mp ((hC.2.2 b hb).1 ▸ hc)
+  obtain ⟨_, hp'⟩ := ((coordsOf_spec moduli b'.prime).2 c).mp ((hC.2.2 b' hb').1 ▸ hc')
+  exact hC.block_prime_inj hb hb' (hp.symm.trans hp')
+
+/-- Every coordinate `k : Fin moduli.length` belongs to a block `b ∈ C.blocks`. -/
+theorem WellFormed.exists_block_of_coord {moduli : List ℕ} {C : MultiPrimeCoset}
+    (hC : C.WellFormed moduli) (k : Fin moduli.length) :
+    ∃ b ∈ C.blocks, ∃ j : Fin b.coords.length, b.coords[j.val] = k.val := by
+  obtain ⟨b, hb, hbp⟩ := List.mem_map.mp
+    (hC.2.1.symm ▸ List.mem_dedup.mpr (List.getElem_mem k.isLt))
+  have hkm : k.val ∈ b.coords :=
+    (hC.2.2 b hb).1.symm ▸ ((coordsOf_spec moduli b.prime).2 k.val).mpr ⟨k.isLt, hbp.symm⟩
+  obtain ⟨j, hj, hjk⟩ := List.mem_iff_getElem.mp hkm
+  exact ⟨b, hb, ⟨j, hj⟩, hjk⟩
+
+private theorem WellFormed.exists_mem_of_block_nat {moduli : List ℕ} {C : MultiPrimeCoset}
+    (hC : C.WellFormed moduli) {b : PrimeCosetBlock} (hb : b ∈ C.blocks)
+    (w : Fin b.coords.length → ℕ)
+    (hw : (fun j => (w j : ZMod b.prime)) ∈
+      b.coset.toSet (zmodBinOps b.prime) (Nat.cast : ℕ → ZMod b.prime) b.coords.length) :
+    ∃ x ∈ C.toSet moduli, restrictToCoords moduli b.prime b.coords x =
+      fun j => (w j : ZMod b.prime) := by
+  have hbc : b.coords = coordsOf moduli b.prime := (hC.2.2 b hb).1
+  have hcs := coordsOf_spec moduli b.prime
+  have hnd : b.coords.Nodup := hbc ▸ hcs.1
+  let x : MultiPrimeAssignment moduli := fun k =>
+    if hk : k.val ∈ b.coords then
+      (w ⟨b.coords.idxOf k.val, List.idxOf_lt_length_of_mem hk⟩ : ZMod moduli[k])
+    else C.witnessAssignment moduli k
+  have hrx : restrictToCoords moduli b.prime b.coords x = fun j => (w j : ZMod b.prime) :=
+    funext fun j => by
+      have hmem : b.coords[j.val] ∈ b.coords := List.getElem_mem j.isLt
+      obtain ⟨hlt, hme⟩ := hC.block_coord_spec hb j
+      simp only [restrictToCoords, x, dite_eq_left hlt, dite_eq_left hmem]
+      rw [Cslib.ForMathlib.ZMod.natCast_val_of_eq hme]
+      exact congrArg (fun i => (w i : ZMod b.prime)) (Fin.ext (hnd.idxOf_getElem j.val j.isLt))
+  refine ⟨x, fun c hc => ?_, hrx⟩
+  by_cases hcp : c.prime = b.prime
+  · rw [hC.block_prime_inj hc hb hcp, PrimeCosetBlock.Holds, hrx]
+    exact hw
+  · have hrc : restrictToCoords moduli c.prime c.coords x =
+        restrictToCoords moduli c.prime c.coords (C.witnessAssignment moduli) := funext fun j => by
+      obtain ⟨hlt, hme⟩ := hC.block_coord_spec hc j
+      have hno : c.coords[j.val] ∉ b.coords := fun hm =>
+        hcp (hme.symm.trans ((hcs.2 _).mp (hbc ▸ hm)).2)
+      simp only [restrictToCoords, x, dite_eq_left hlt, dite_eq_right hno]
+    rw [PrimeCosetBlock.Holds, hrc]
+    exact witnessAssignment_mem hC c hc
+
+/-- Lift a single-block vector `v` matching block `b` of a well-formed `MultiPrimeCoset` `C` into
+a full assignment in `C.toSet moduli`, copying `C.witnessAssignment moduli` on all other blocks.
+Requires `b.prime ≠ 0` because `restrictToCoords` emits canonical natural-number casts (excluding
+negative elements of `ZMod 0 = ℤ`). -/
+theorem WellFormed.exists_mem_of_block {moduli : List ℕ} {C : MultiPrimeCoset}
+    (hC : C.WellFormed moduli) {b : PrimeCosetBlock} (hb : b ∈ C.blocks)
+    (hp : b.prime ≠ 0) (v : Fin b.coords.length → ZMod b.prime)
+    (hv : v ∈ b.coset.toSet (zmodBinOps b.prime) (Nat.cast : ℕ → ZMod b.prime) b.coords.length) :
+    ∃ x ∈ C.toSet moduli, restrictToCoords moduli b.prime b.coords x = v := by
+  have : NeZero b.prime := ⟨hp⟩
+  have heq : (fun j => ((v j).val : ZMod b.prime)) = v := funext fun j => ZMod.natCast_zmod_val _
+  obtain ⟨x, hx, hrx⟩ := hC.exists_mem_of_block_nat hb (fun j => (v j).val) (heq.symm ▸ hv)
+  exact ⟨x, hx, hrx.trans heq⟩
+
+/-- Inclusion of `MultiPrimeCoset` solution sets restricts to inclusion of matching single-prime
+`AffineCoset` blocks (for every modulus `p : ℕ`, including `p = 0`). -/
+theorem WellFormed.block_toSet_subset {moduli : List ℕ} {C' C : MultiPrimeCoset}
+    (hC' : C'.WellFormed moduli) (hsub : C'.toSet moduli ⊆ C.toSet moduli)
+    {p : ℕ} {coords' : List ℕ} {cos' cos : AffineCoset ℕ}
+    (hb' : ⟨p, coords', cos'⟩ ∈ C'.blocks)
+    (hb : ⟨p, coordsOf moduli p, cos⟩ ∈ C.blocks) :
+    cos'.toSet (zmodBinOps p) (Nat.cast : ℕ → ZMod p) (coordsOf moduli p).length ⊆
+      cos.toSet (zmodBinOps p) (Nat.cast : ℕ → ZMod p) (coordsOf moduli p).length := by
+  have hc' : coords' = coordsOf moduli p := (hC'.2.2 _ hb').1
+  subst hc'
+  let n := (coordsOf moduli p).length
+  let ops := zmodBinOps p
+  let dec := decodeVec ops (Nat.cast : ℕ → ZMod p) n
+  have hlift (w : Fin n → ℕ)
+      (hw : (fun j => (w j : ZMod p)) ∈ cos'.toSet ops (Nat.cast : ℕ → ZMod p) n) :
+      (fun j => (w j : ZMod p)) ∈ cos.toSet ops (Nat.cast : ℕ → ZMod p) n := by
+    obtain ⟨x, hxC', hrx⟩ := hC'.exists_mem_of_block_nat hb' w hw
+    exact hrx ▸ hsub hxC' ⟨p, coordsOf moduli p, cos⟩ hb
+  obtain ⟨a₀, ha₀⟩ := hlift (fun j => cos'.origin.getD j.val ops.zero)
+    ⟨0, by simp only [Pi.zero_apply, zero_smul, Finset.sum_const_zero, add_zero]; rfl⟩
+  have hbasis (i : Fin n) : ∃ a : Fin n → ZMod p,
+      dec cos'.origin + dec (cos'.basis.getD i.val []) =
+        dec cos.origin + ∑ j : Fin n, a j • dec (cos.basis.getD j.val []) := by
+    have hi : (fun j : Fin n => ((cos'.origin.getD j.val ops.zero +
+        (cos'.basis.getD i.val []).getD j.val ops.zero : ℕ) : ZMod p)) =
+        dec cos'.origin + dec (cos'.basis.getD i.val []) :=
+      funext fun j => Nat.cast_add _ _
+    refine hi ▸ hlift _ (hi.symm ▸ ⟨Pi.single i 1, ?_⟩)
+    rw [Fintype.sum_eq_single i (fun j hj => by simp only [Pi.single_eq_of_ne hj, zero_smul]),
+      Pi.single_eq_same, one_smul]
+  choose a ha using hbasis
+  rintro _ ⟨c, rfl⟩
+  refine ⟨fun j => a₀ j + ∑ i : Fin n, c i * (a i j - a₀ j), ?_⟩
+  have ha₀' : dec cos'.origin =
+      dec cos.origin + ∑ j : Fin n, a₀ j • dec (cos.basis.getD j.val []) := ha₀
+  have hdiff (i : Fin n) : dec (cos'.basis.getD i.val []) =
+      ∑ j : Fin n, (a i j - a₀ j) • dec (cos.basis.getD j.val []) := by
+    have h := congrArg₂ (· - ·) (ha i) ha₀'
+    simpa only [add_sub_cancel_left, add_sub_add_left_eq_sub, sub_smul,
+      Finset.sum_sub_distrib] using h
+  -- Rewrite the `cos'` affine combination into `dec cos.origin` plus the `cos` basis sum.
+  change dec cos'.origin + ∑ i : Fin n, c i • dec (cos'.basis.getD i.val []) =
+    dec cos.origin + ∑ j : Fin n, (a₀ j + ∑ i : Fin n, c i * (a i j - a₀ j)) •
+      dec (cos.basis.getD j.val [])
+  simp_rw [hdiff, add_smul, Finset.sum_smul, Finset.sum_add_distrib, ← add_assoc, ← ha₀',
+    Finset.smul_sum, smul_smul]
+  rw [Finset.sum_comm]
+
+/-- Assemble a `MultiPrimeCoset.toSet` equality from per-prime block projections of a nonempty
+affine-Maltsev subset `R` over prime `moduli`. -/
+theorem toSet_eq_of_blocks {moduli : List ℕ} {C : MultiPrimeCoset}
+    {R : Set (MultiPrimeAssignment moduli)}
+    (hprime : ∀ p ∈ moduli, p.Prime)
+    (hR_M : ∀ x ∈ R, ∀ y ∈ R, ∀ z ∈ R, x - y + z ∈ R) (hR_ne : R.Nonempty)
+    (hmem : ∀ b ∈ C.blocks, b.coords = coordsOf moduli b.prime ∧
+      b.coset.toSet (zmodBinOps b.prime) (Nat.cast : ℕ → ZMod b.prime) b.coords.length =
+        restrictToCoords moduli b.prime b.coords '' R)
+    (hhas : ∀ p ∈ moduli, ∃ b ∈ C.blocks, b.prime = p) :
+    C.toSet moduli = R := by
+  refine Set.Subset.antisymm (fun y hy => ?_) (fun y hy b hb => ?_)
+  · rw [@Cslib.ForMathlib.ZMod.primeSplit_of_affineMaltsev (Fin moduli.length) (fun k => moduli[k])
+      (fun k => ⟨hprime _ (List.getElem_mem k.isLt)⟩) (Set.finite_range _) R hR_M hR_ne y]
+    rintro p ⟨k₀, rfl⟩
+    have hp : moduli[k₀] ∈ moduli := List.getElem_mem k₀.isLt
+    obtain ⟨b, hbm, hbp⟩ := hhas moduli[k₀] hp
+    obtain ⟨hbc, hset'⟩ := hmem b hbm
+    have hhy := hy b hbm
+    rw [PrimeCosetBlock.Holds, hset'] at hhy
+    obtain ⟨u, hu, huy⟩ := hhy
+    refine ⟨u, hu, fun k hk => ?_⟩
+    have hidx := List.idxOf_lt_length_of_mem
+      (hbc ▸ ((coordsOf_spec moduli b.prime).2 k.val).mpr ⟨k.isLt, hk.trans hbp.symm⟩)
+    have heq_k : b.coords[b.coords.idxOf k.val]'hidx = k.val := List.getElem_idxOf hidx
+    have hjj := congrFun huy ⟨_, hidx⟩
+    have hlt_k : b.coords[b.coords.idxOf k.val]'hidx < moduli.length := heq_k.symm ▸ k.isLt
+    simp only [restrictToCoords, dite_eq_left hlt_k] at hjj
+    have hve (f : MultiPrimeAssignment moduli) {i j : Fin moduli.length} (h : i.val = j.val) :
+        (f i).val = (f j).val := by rw [Fin.ext h]
+    rw [hve u (i := ⟨_, hlt_k⟩) (j := k) heq_k, hve y (i := ⟨_, hlt_k⟩) (j := k) heq_k] at hjj
+    have : NeZero moduli[k.val] := ⟨hk ▸ (hprime _ hp).ne_zero⟩
+    exact Cslib.ForMathlib.ZMod.val_inj_of_eq (hk.trans hbp.symm) hjj
+  · rw [PrimeCosetBlock.Holds, (hmem b hb).2]
+    exact ⟨y, hy, rfl⟩
 
 /-- Exact solution-set specification for `MultiPrimeCoset.solveLinear` on every well-formed
 `MultiPrimeInstance`. -/
@@ -1040,6 +1243,21 @@ theorem computableInPolyTime_solveLinear :
     ((allWithInput hsolved (optionIsSome (snd _ _))).ite hsome (const none))
 
 attribute [fun_prop] computableInPolyTime_solveLinear
+
+/-- Uniform multi-tape polynomial-time certificate for `MultiPrimeCoset.witness`. -/
+theorem computableInPolyTime_witness :
+    ComputableInPolyTime MultiPrimeCoset.witness encMultiPrimeCoset (encList encNat) := by
+  have _ : ComputableInPolyTime
+      (fun p : (MultiPrimeCoset × ℕ) × PrimeCosetBlock =>
+        p.2.coset.origin.getD (p.2.coords.idxOf p.1.2) 0)
+      (encProd (encProd encMultiPrimeCoset encUnary) encPrimeCosetBlock) encNat :=
+    ComputableInPolyTime.listGetDWithInput
+      (Cslib.FieldOps.encAffineCoset_origin_polyTime encNat (by polytime)) (by polytime) 0
+  unfold MultiPrimeCoset.witness
+  option_match_to_elim
+  polytime
+
+attribute [fun_prop] computableInPolyTime_witness
 
 end Cslib.Complexity.FinCSP.MultiPrimeCoset
 

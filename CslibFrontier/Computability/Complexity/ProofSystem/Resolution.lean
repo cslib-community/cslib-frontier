@@ -32,15 +32,19 @@ refutation with polynomially many lines (`isProof_of_checkCert`,
 `exists_refutableInSize_of_proofSystem`).
 
 We prove four unconditional structural properties of `Resolution.proofSystem`:
-1. **Uniform polynomial-time interpolation** (`proofSystem_hasPolyTimeInterpolation`), extracting
-   De Morgan Craig interpolant circuits directly from `ProofCert` lines in polynomial time
-   (four gates per line) [Krajíček][Krajicek1997], [Pudlák, Theorem 1][Pudlak1997].
+1. **Uniform polynomial-time interpolation** (`certInterpolantCode`,
+   `computableInPolyTime_certInterpolantCode`, `ofCode_certInterpolantCode`,
+   `proofSystem_hasPolyTimeInterpolation`), extracting De Morgan Craig interpolant circuits
+   directly from deduplicated `ProofCert` lines in polynomial time (four gates per line,
+   independent of variable indices) for arbitrary clause-partitioned CNF formulas `PartitionedCNF`
+   [Krajíček][Krajicek1997], [Pudlák, Theorem 1][Pudlak1997].
 2. **Non-uniform feasible interpolation** (`proofSystem_hasFeasibleInterpolation`).
 3. **Uniform polynomial-time monotone interpolation** (`certMonotoneInterpolantCode`,
    `computableInPolyTime_certMonotoneInterpolantCode`, `ofCode_certMonotoneInterpolantCode`,
    `exists_polyTime_monotoneInterpolant_proofSystem`), extracting two-gate-per-line monotone
-   interpolant circuits directly from deduplicated `ProofCert`s when shared variables occur only
-   positively in `I.left` or only negatively in `I.right` [Pudlák, Theorem 2][Pudlak1997].
+   interpolant circuits directly from deduplicated `ProofCert`s on `SplitCNFInstance` (with binary
+   `shared : encNat` index bound under `SharedBounded`) when shared variables occur only positively
+   in `I.left` or only negatively in `I.right` [Pudlák, Theorem 2][Pudlak1997].
 4. **Closure under restrictions** (`proofSystem_closedUnderRestrictions`), bounding restricted
    certificates polynomially via proof restriction (`CNF.IsProof.restrictBy`) and polynomial-size
    deduplicated compilation (`exists_proof_of_refutableInSize`).
@@ -53,8 +57,10 @@ We prove four unconditional structural properties of `Resolution.proofSystem`:
   `proofCertDecoder`.
 * `Cslib.Logic.PL.Resolution.validLineAt`, `Cslib.Logic.PL.Resolution.checkCert`: polynomial-time
   deduplicating resolution verifier.
-* `Cslib.Logic.PL.Resolution.proofSystem`: canonical Cook–Reckhow resolution proof system on
+* `Cslib.Logic.PL.Resolution.proofSystem`: canonical Cook-Reckhow resolution proof system on
   `UNSAT`.
+* `Cslib.Logic.PL.Resolution.certInterpolantCode`: four-gate-per-line De Morgan interpolant code
+  extracted directly from a deduplicated `Resolution.ProofCert` for any `PartitionedCNF`.
 * `Cslib.Logic.PL.Resolution.certMonotoneInterpolantCode`: two-gate-per-line monotone interpolant
   code extracted directly from a deduplicated `Resolution.ProofCert`.
 
@@ -71,9 +77,13 @@ We prove four unconditional structural properties of `Resolution.proofSystem`:
 * `Cslib.Logic.PL.Resolution.exists_proof_of_refutableInSize`,
   `Cslib.Logic.PL.Resolution.exists_refutableInSize_of_proofSystem`: polynomial bit-size
   equivalence between `Resolution.proofSystem` and canonical set-clause `CNF.RefutableInSize`.
-* `Cslib.Logic.PL.Resolution.proofSystem_hasPolyTimeInterpolation`,
+* `Cslib.Logic.PL.Resolution.length_certInterpolantCode`,
+  `Cslib.Logic.PL.Resolution.computableInPolyTime_certInterpolantCode`,
+  `Cslib.Logic.PL.Resolution.ofCode_certInterpolantCode`,
+  `Cslib.Logic.PL.Resolution.proofSystem_hasPolyTimeInterpolation`,
   `Cslib.Logic.PL.Resolution.proofSystem_hasFeasibleInterpolation`: unconditional uniform and
-  non-uniform feasible interpolation for `Resolution.proofSystem` [Krajicek1997], [Pudlak1997].
+  non-uniform feasible interpolation for `Resolution.proofSystem` on arbitrary `PartitionedCNF`
+  formulas [Krajicek1997], [Pudlak1997].
 * `Cslib.Logic.PL.Resolution.length_certMonotoneInterpolantCode`,
   `Cslib.Logic.PL.Resolution.computableInPolyTime_certMonotoneInterpolantCode`,
   `Cslib.Logic.PL.Resolution.ofCode_certMonotoneInterpolantCode`,
@@ -558,25 +568,28 @@ theorem exists_refutableInSize_of_proofSystem :
 private def activeCert (cert : ProofCert) : ProofCert :=
   if checkCert cert then cert else ⟨[[]], [⟨[], none⟩]⟩
 
-private def certLineGates (n : ℕ) (A : CNF (ℕ ⊕ ℕ)) (entry : ResLine) (k : ℕ) :
-    List (Boolean.Op × List ℕ) :=
-  entry.rule.elim
-    (if decide (entry.clause.relabel natToSplitVar ∈ A.relabel (Sum.map id Sum.inl)) then
-      List.replicate 4 (.const false, [])
-    else
-      List.replicate 4 (.const true, []))
-    fun r =>
-      if decide (r.leftIdx < k) && decide (r.rightIdx < k) then
-        Interpolant.resolventGates (n + 4 * k) (n + 4 * r.leftIdx + 3) (n + 4 * r.rightIdx + 3)
-          (natToSplitVar r.pivot)
-      else
-        List.replicate 4 (.const false, [])
-
-private def certInterpolantCode (I : SplitCNFInstance) (cert : ProofCert) :
+/-- **Deduplicated De Morgan interpolant circuit code** ([Krajicek1997]; [Pudlák, Theorem
+1][Pudlak1997]) extracted from a forward-ordered `List.eraseDups`-deduplicated
+`Resolution.ProofCert` for an arbitrary clause-partitioned CNF `P : PartitionedCNF`, falling back
+to a single empty-clause line when `checkCert cert = false` so total `Resolution.proofSystem`
+proof bitstrings are supported. Emits four De Morgan gates per certificate line (independent of
+variable indices) over the `P.sharedVars.length` occurring shared variables and selects the wire
+of the first empty clause. -/
+@[expose] def certInterpolantCode (P : PartitionedCNF) (cert : ProofCert) :
     List (Boolean.Op × List ℕ) × List ℕ :=
-  let ls := (activeCert cert).lines
-  (ls.zipIdx.flatMap fun p => certLineGates I.shared I.left p.1 p.2,
-    [Interpolant.outputWire I.shared (ls.map ResLine.clause)])
+  let lines : List ResLine := if checkCert cert then cert.lines else [⟨[], none⟩]
+  let n := P.sharedVars.length
+  (lines.zipIdx.flatMap fun p =>
+      p.1.rule.elim
+        (if decide (p.1.clause ∈ P.left) then List.replicate 4 (.const false, [])
+        else List.replicate 4 (.const true, []))
+        fun r =>
+          if decide (r.leftIdx < p.2) && decide (r.rightIdx < p.2) then
+            Interpolant.resolventGates (n + 4 * p.2) (n + 4 * r.leftIdx + 3)
+              (n + 4 * r.rightIdx + 3) (P.classifyVar r.pivot)
+          else
+            List.replicate 4 (.const false, []),
+    [Interpolant.outputWire n (lines.map ResLine.clause)])
 
 private theorem computableInPolyTime_sumMap_inl :
     ComputableInPolyTime (Sum.map id Sum.inl : ℕ ⊕ ℕ → ℕ ⊕ (ℕ ⊕ ℕ))
@@ -603,46 +616,66 @@ private theorem computableInPolyTime_resolventGates :
   simp only [heq]
   realize_ppt
 
-private theorem computableInPolyTime_certInterpolantCode :
-    ComputableInPolyTime (fun p : SplitCNFInstance × ProofCert => certInterpolantCode p.1 p.2)
-      (encProd encSplitCNF encProofCert) Boolean.encCode := by
-  have hrelC := Clause.computableInPolyTime_relabel computableInPolyTime_natToSplitVar
-  have hrelA := CNF.computableInPolyTime_relabel computableInPolyTime_sumMap_inl
+/-- **Deduplicated De Morgan interpolant extraction in polynomial time** ([Krajicek1997]; [Pudlák,
+Theorem 1][Pudlak1997]): `Resolution.certInterpolantCode` runs in time polynomial in
+`|encPartitionedCNF P| + |encProofCert cert|`. -/
+theorem computableInPolyTime_certInterpolantCode :
+    ComputableInPolyTime (fun p : PartitionedCNF × ProofCert => certInterpolantCode p.1 p.2)
+      (encProd encPartitionedCNF encProofCert) Boolean.encCode := by
   have hrg := computableInPolyTime_resolventGates
-  unfold certInterpolantCode activeCert certLineGates Interpolant.outputWire
-    Interpolant.outputWireOf
+  have hlen : ComputableInPolyTime (fun P : PartitionedCNF => P.sharedVars.length)
+      encPartitionedCNF encNat :=
+    unary_to_binary.comp ((length_list encNat).comp PartitionedCNF.computableInPolyTime_sharedVars)
+  unfold certInterpolantCode Interpolant.outputWire Interpolant.outputWireOf
   realize_ppt
 
 private def certLineGatesOf {Op : Type} (s : ℕ) (constOp : Bool → Op)
     (step : ℕ → ℕ → ℕ → ℕ ⊕ (ℕ ⊕ ℕ) → List (Op × List ℕ))
-    (I : SplitCNFInstance) (entry : ResLine) (k : ℕ) : List (Op × List ℕ) :=
+    (n : ℕ) (isLeft : Clause ℕ → Bool) (varMap : ℕ → ℕ ⊕ (ℕ ⊕ ℕ))
+    (entry : ResLine) (k : ℕ) : List (Op × List ℕ) :=
   entry.rule.elim
-    (if decide (entry.clause.relabel natToSplitVar ∈ I.left.relabel (Sum.map id Sum.inl)) then
-      List.replicate s (constOp false, [])
-    else
-      List.replicate s (constOp true, []))
+    (if isLeft entry.clause then List.replicate s (constOp false, [])
+    else List.replicate s (constOp true, []))
     fun r =>
       if decide (r.leftIdx < k) && decide (r.rightIdx < k) then
-        step (I.shared + s * k) (I.shared + s * r.leftIdx + (s - 1))
-          (I.shared + s * r.rightIdx + (s - 1)) (natToSplitVar r.pivot)
+        step (n + s * k) (n + s * r.leftIdx + (s - 1))
+          (n + s * r.rightIdx + (s - 1)) (varMap r.pivot)
       else
         List.replicate s (constOp false, [])
 
 private def certGatesOf {Op : Type} (s : ℕ) (constOp : Bool → Op)
     (step : ℕ → ℕ → ℕ → ℕ ⊕ (ℕ ⊕ ℕ) → List (Op × List ℕ))
-    (I : SplitCNFInstance) (lines : List ResLine) : List (Op × List ℕ) :=
-  lines.zipIdx.flatMap fun p => certLineGatesOf s constOp step I p.1 p.2
+    (n : ℕ) (isLeft : Clause ℕ → Bool) (varMap : ℕ → ℕ ⊕ (ℕ ⊕ ℕ))
+    (lines : List ResLine) : List (Op × List ℕ) :=
+  lines.zipIdx.flatMap fun p => certLineGatesOf s constOp step n isLeft varMap p.1 p.2
 
 private theorem length_certGatesOf {Op : Type} {s : ℕ} (constOp : Bool → Op)
     {step : ℕ → ℕ → ℕ → ℕ ⊕ (ℕ ⊕ ℕ) → List (Op × List ℕ)}
     (hstep : ∀ base w₁ w₂ v, (step base w₁ w₂ v).length = s)
-    (I : SplitCNFInstance) (lines : List ResLine) :
-    (certGatesOf s constOp step I lines).length = s * lines.length := by
-  have hl (p : ResLine × ℕ) : (certLineGatesOf s constOp step I p.1 p.2).length = s := by
+    (n : ℕ) (isLeft : Clause ℕ → Bool) (varMap : ℕ → ℕ ⊕ (ℕ ⊕ ℕ)) (lines : List ResLine) :
+    (certGatesOf s constOp step n isLeft varMap lines).length = s * lines.length := by
+  have hl (p : ResLine × ℕ) :
+      (certLineGatesOf s constOp step n isLeft varMap p.1 p.2).length = s := by
     unfold certLineGatesOf
     cases p.1.rule <;> dsimp only [Option.elim_none, Option.elim_some] <;> split_ifs <;>
       simp [hstep]
   simp [certGatesOf, List.length_flatMap, hl, Nat.mul_comm]
+
+private theorem certInterpolantCode_eq (P : PartitionedCNF) (cert : ProofCert) :
+    certInterpolantCode P cert =
+      let lines := if checkCert cert then cert.lines else [⟨[], none⟩]
+      (certGatesOf 4 Boolean.Op.const Interpolant.resolventGates P.sharedVars.length
+          (fun c => decide (c ∈ P.left)) P.classifyVar lines,
+        [Interpolant.outputWire P.sharedVars.length (lines.map ResLine.clause)]) :=
+  rfl
+
+/-- `certInterpolantCode` emits `4 * cert.lines.length` gates on accepted certificates (and `4`
+gates on rejected ones), independent of variable indices. -/
+@[simp] theorem length_certInterpolantCode (P : PartitionedCNF) (cert : ProofCert) :
+    (certInterpolantCode P cert).1.length =
+      4 * if checkCert cert then cert.lines.length else 1 := by
+  rw [certInterpolantCode_eq]
+  split_ifs <;> simp [length_certGatesOf Boolean.Op.const Interpolant.length_resolventGates]
 
 private theorem isCodeFrom_resolventGates4 {n m w₁ w₂ : ℕ} {v : ℕ ⊕ (ℕ ⊕ ℕ)}
     (h₁ : w₁ < n + m) (h₂ : w₂ < n + m) (hv : ∀ i, v = .inl i → i < n) :
@@ -672,185 +705,233 @@ private theorem shared_lt_of_validLines {I : SplitCNFInstance} {lines : List Res
     obtain ⟨⟨j | _, _⟩, hve, hv⟩ := List.mem_map.1 (hde ▸ hmem) <;> cases hv
   exacts [hsb.1 e he j _ hve, hsb.2 e he j _ hve]
 
-private theorem ofCode_certGatesOf {σ : Signature} {interp : Interpretation σ Bool} {s : ℕ}
+private theorem ofCode_certGatesOf {σ : Signature} {interp : Interpretation σ Bool} {s n : ℕ}
     {constOp : Bool → σ.Op} {step : ℕ → ℕ → ℕ → ℕ ⊕ (ℕ ⊕ ℕ) → List (σ.Op × List ℕ)}
-    {I : SplitCNFInstance} {cert : ProofCert}
+    {isLeft : Clause ℕ → Bool} {varMap : ℕ → ℕ ⊕ (ℕ ⊕ ℕ)} {formula : CNF ℕ}
+    {A B : CNF (ℕ ⊕ ℕ)} {cert : ProofCert}
     {Inv : Clause (ℕ ⊕ (ℕ ⊕ ℕ)) → ((ℕ → Bool) → Bool) → Prop}
     (hs : 0 < s) (hconst : ∀ b, σ.Arity (constOp b) = 0)
     (hconst_eval : ∀ b f, interp (constOp b) f = b)
     (hstep_len : ∀ base w₁ w₂ v, (step base w₁ w₂ v).length = s)
     (hstep_code : ∀ {m w₁ w₂ : ℕ} {v : ℕ ⊕ (ℕ ⊕ ℕ)},
-      w₁ < I.shared + m → w₂ < I.shared + m → (∀ i, v = .inl i → i < I.shared) →
-        Program.IsCodeFrom σ I.shared m (step (I.shared + m) w₁ w₂ v))
-    (hInv_inl : ∀ {d}, d ∈ I.left → Inv (d.relabel (Sum.map id Sum.inl)) (fun _ => false))
-    (hInv_inr : ∀ {d}, d ∈ I.right → Inv (d.relabel (Sum.map id Sum.inr)) (fun _ => true))
-    (hInv_empty : ∀ {f}, Inv [] f → I.left.IsInterpolant I.right f)
+      w₁ < n + m → w₂ < n + m → (∀ i, v = .inl i → i < n) →
+        Program.IsCodeFrom σ n m (step (n + m) w₁ w₂ v))
+    (hvar_inj : Function.Injective varMap)
+    (hvar_lt : ∀ (k : ℕ) (_hk : k < cert.lines.length) (l : Literal ℕ),
+      l ∈ cert.lines[k].clause → ∀ i, varMap l.1 = .inl i → i < n)
+    (hInv_left : ∀ {c}, c ∈ formula → isLeft c = true → Inv (c.relabel varMap) (fun _ => false))
+    (hInv_right : ∀ {c}, c ∈ formula → isLeft c = false → Inv (c.relabel varMap) (fun _ => true))
+    (hInv_empty : ∀ {f}, Inv [] f → A.IsInterpolant B f)
     (hInv_step : ∀ {G : List (σ.Op × List ℕ)} {w₁ w₂ : ℕ} {c₁ c₂ c : Clause (ℕ ⊕ (ℕ ⊕ ℕ))}
       {v : ℕ ⊕ (ℕ ⊕ ℕ)},
-      w₁ < I.shared + G.length → w₂ < I.shared + G.length → (∀ i, v = .inl i → i < I.shared) →
-      Program.IsCodeFrom σ I.shared 0 (G ++ step (I.shared + G.length) w₁ w₂ v) →
+      w₁ < n + G.length → w₂ < n + G.length → (∀ i, v = .inl i → i < n) →
+      Program.IsCodeFrom σ n 0 (G ++ step (n + G.length) w₁ w₂ v) →
       (∀ l, l ∈ c ↔ l ∈ c₁.resolvent c₂ v) →
-      Inv c₁ (Interpolant.wireValue interp I.shared G w₁) →
-      Inv c₂ (Interpolant.wireValue interp I.shared G w₂) →
-      Inv c (Interpolant.wireValue interp I.shared (G ++ step (I.shared + G.length) w₁ w₂ v)
-        (I.shared + G.length + (s - 1))))
-    (hsb : I.SharedBounded) (hck : checkCert cert = true) (hform : cert.formula = I.toCNF) :
-    ∃ C : Circuit σ I.shared 1,
-      Circuit.ofCode I.shared 1 (certGatesOf s constOp step I cert.lines,
-        [Interpolant.outputWireOf s I.shared (cert.lines.map ResLine.clause)]) = some C ∧
+      Inv c₁ (Interpolant.wireValue interp n G w₁) →
+      Inv c₂ (Interpolant.wireValue interp n G w₂) →
+      Inv c (Interpolant.wireValue interp n (G ++ step (n + G.length) w₁ w₂ v)
+        (n + G.length + (s - 1))))
+    (hck : checkCert cert = true) (hform : cert.formula = formula) :
+    ∃ C : Circuit σ n 1,
+      Circuit.ofCode n 1 (certGatesOf s constOp step n isLeft varMap cert.lines,
+        [Interpolant.outputWireOf s n (cert.lines.map ResLine.clause)]) = some C ∧
       C.size = s * cert.lines.length ∧
-      I.left.IsInterpolant I.right fun a => C.eval interp (fun i => a i) 0 := by
+      A.IsInterpolant B fun a => C.eval interp (fun i => a i) 0 := by
   obtain ⟨hall, e₀, he₀, hempty₀⟩ := by
     simpa only [checkCert, hform, Bool.and_eq_true, List.all_eq_true, List.any_eq_true] using hck
-  have hwl {k m : ℕ} (hk : k < m) : I.shared + s * k + (s - 1) < I.shared + s * m := by
+  have hwl {k m : ℕ} (hk : k < m) : n + s * k + (s - 1) < n + s * m := by
     have := Nat.mul_succ s k ▸ Nat.mul_le_mul_left s hk
     omega
-  have hrep_wf (t k b) : Program.IsCodeFrom σ I.shared k (List.replicate t (constOp b, [])) := by
+  have hrep_wf (t k b) : Program.IsCodeFrom σ n k (List.replicate t (constOp b, [])) := by
     induction t generalizing k with
     | zero => trivial
     | succ _ ih => exact ⟨⟨(hconst b).symm, by simp⟩, ih (k + 1)⟩
+  let gates := certGatesOf s constOp step n isLeft varMap
+  let lineG := certLineGatesOf s constOp step n isLeft varMap
   let InvAt (G) (k) (hk : k < cert.lines.length) :=
-    Inv (cert.lines[k].clause.relabel natToSplitVar)
-      (Interpolant.wireValue interp I.shared G (I.shared + s * k + (s - 1)))
+    Inv (cert.lines[k].clause.relabel varMap)
+      (Interpolant.wireValue interp n G (n + s * k + (s - 1)))
   have hpref (m) (hm : m ≤ cert.lines.length) :
-      Program.IsCodeFrom σ I.shared 0 (certGatesOf s constOp step I (cert.lines.take m)) ∧
-      ∀ k (hk : k < m), InvAt (certGatesOf s constOp step I (cert.lines.take m)) k
-        (hk.trans_le hm) := by
+      Program.IsCodeFrom σ n 0 (gates (cert.lines.take m)) ∧
+      ∀ k (hk : k < m), InvAt (gates (cert.lines.take m)) k (hk.trans_le hm) := by
     induction m with
     | zero => exact ⟨trivial, fun _ hk => absurd hk (Nat.not_lt_zero _)⟩
     | succ m ih =>
       have hmlt : m < cert.lines.length := hm
       obtain ⟨hcode, hprev⟩ := ih hmlt.le
-      rw [show certGatesOf s constOp step I (cert.lines.take (m + 1)) =
-        certGatesOf s constOp step I (cert.lines.take m) ++
-          certLineGatesOf s constOp step I cert.lines[m] m by
-        dsimp only [certGatesOf]
-        rw [List.take_succ_eq_append_getElem hmlt, List.zipIdx_append, List.flatMap_append]
-        simp [List.length_take_of_le hmlt.le]]
-      set Gm := certGatesOf s constOp step I (cert.lines.take m)
+      rw [show gates (cert.lines.take (m + 1)) = gates (cert.lines.take m) ++ lineG cert.lines[m] m
+        by
+          dsimp only [gates, lineG, certGatesOf]
+          rw [List.take_succ_eq_append_getElem hmlt, List.zipIdx_append, List.flatMap_append]
+          simp [List.length_take_of_le hmlt.le]]
+      set Gm := gates (cert.lines.take m)
       have hlm : Gm.length = s * m := by
-        simp [Gm, length_certGatesOf constOp hstep_len, List.length_take_of_le hmlt.le]
+        simp [Gm, gates, length_certGatesOf constOp hstep_len, List.length_take_of_le hmlt.le]
       have hv := validLineAt_of_mem_zipIdx hall hmlt
-      refine And.imp_right
-        (fun (hinvm : InvAt (Gm ++ certLineGatesOf s constOp step I cert.lines[m] m) m hmlt)
-          k hk => ?_) ?_
+      refine And.imp_right (fun (hinvm : InvAt (Gm ++ lineG cert.lines[m] m) m hmlt) k hk => ?_) ?_
       · rcases Nat.lt_succ_iff_lt_or_eq.1 hk with hlt | rfl
         · dsimp only [InvAt]
-          rw [show Interpolant.wireValue interp I.shared
-              (Gm ++ certLineGatesOf s constOp step I cert.lines[m] m)
-              (I.shared + s * k + (s - 1)) =
-              Interpolant.wireValue interp I.shared Gm (I.shared + s * k + (s - 1)) from
+          rw [show Interpolant.wireValue interp n (Gm ++ lineG cert.lines[m] m)
+              (n + s * k + (s - 1)) = Interpolant.wireValue interp n Gm (n + s * k + (s - 1)) from
             funext (Interpolant.wireValue_append_of_lt (hlm.symm ▸ hwl hlt))]
           exact hprev k hlt
         · exact hinvm
       dsimp only [InvAt]
       cases hrule : cert.lines[m].rule with
       | none =>
-        let b := !decide
-          (cert.lines[m].clause.relabel natToSplitVar ∈ I.left.relabel (Sum.map id Sum.inl))
-        have hblk : certLineGatesOf s constOp step I cert.lines[m] m =
-            List.replicate s (constOp b, []) := by
-          simp only [certLineGatesOf, hrule, Option.elim_none, b]
+        have hmemF : cert.lines[m].clause ∈ formula := by simpa [validLineAt, hrule] using hv
+        let b := !isLeft cert.lines[m].clause
+        have hblk : lineG cert.lines[m] m = List.replicate s (constOp b, []) := by
+          simp only [lineG, certLineGatesOf, hrule, Option.elim_none, b]
           split_ifs with h <;> simp [h]
+        have hc' := (Program.isCodeFrom_append (σ := σ) 0 Gm (List.replicate s (constOp b, []))).2
+          ⟨hcode, hrep_wf s _ b⟩
         rw [hblk]
-        have hc' := (Program.isCodeFrom_append (σ := σ) 0 Gm
-          (List.replicate s (constOp b, []))).2 ⟨hcode, hrep_wf s _ b⟩
         refine ⟨hc', ?_⟩
         rw [← hlm, Interpolant.wireValue_replicate_const hs hconst_eval b hc']
-        by_cases hcA : cert.lines[m].clause.relabel natToSplitVar ∈
-            I.left.relabel (Sum.map id Sum.inl)
-        · obtain ⟨d, hd, hdeq⟩ := List.mem_map.1 hcA
-          rw [← hdeq]
-          simpa [b, hcA] using hInv_inl hd
-        · have hmem : cert.lines[m].clause.relabel natToSplitVar ∈ I.left.appendShared I.right :=
-            toCNF_relabel_natToSplitVar I ▸ List.mem_map_of_mem
-              (f := Clause.relabel natToSplitVar) (by simpa [validLineAt, hrule] using hv)
-          obtain ⟨d, hd, hdeq⟩ := List.mem_map.1 ((List.mem_append.1 hmem).resolve_left hcA)
-          rw [← hdeq]
-          simpa [b, hcA] using hInv_inr hd
+        cases hb : isLeft cert.lines[m].clause
+        · simpa [b, hb] using hInv_right hmemF hb
+        · simpa [b, hb] using hInv_left hmemF hb
       | some r =>
         obtain ⟨⟨⟨⟨h₁, h₂⟩, hp₁⟩, -⟩, hres⟩ := by
           simpa only [validLineAt, hrule, Bool.and_eq_true, decide_eq_true_eq] using hv
         simp only [List.getD_eq_getElem _ _ (h₁.trans hmlt),
           List.getD_eq_getElem _ _ (h₂.trans hmlt)] at hp₁ hres
-        have hsh (i) := shared_lt_of_validLines hsb hall (h₁.trans hmlt) hp₁ (i := i)
-        simp only [certLineGatesOf, hrule, Option.elim_some, h₁, h₂, decide_true,
+        have hsh (i) := hvar_lt r.leftIdx (h₁.trans hmlt) (r.pivot, true) hp₁ i
+        simp only [lineG, certLineGatesOf, hrule, Option.elim_some, h₁, h₂, decide_true,
           Bool.and_self, ↓reduceIte]
         have hc' := (Program.isCodeFrom_append (σ := σ) 0 Gm
-            (step (I.shared + s * m) (I.shared + s * r.leftIdx + (s - 1))
-              (I.shared + s * r.rightIdx + (s - 1)) (natToSplitVar r.pivot))).2
-          ⟨hcode, by rw [Nat.zero_add, hlm]; exact hstep_code (hwl h₁) (hwl h₂) hsh⟩
+            (step (n + s * m) (n + s * r.leftIdx + (s - 1))
+              (n + s * r.rightIdx + (s - 1)) (varMap r.pivot))).2
+          ⟨hcode, by simpa only [Nat.zero_add, hlm] using hstep_code (hwl h₁) (hwl h₂) hsh⟩
         exact ⟨hc', hlm ▸ hInv_step (hlm.symm ▸ hwl h₁) (hlm.symm ▸ hwl h₂) hsh
           (by simpa only [hlm] using hc')
-          (fun ⟨v, b⟩ => by simp [← hres, Clause.relabel, Clause.mem_resolvent,
-            ← splitVarToNat_injective.eq_iff])
+          (fun ⟨v, b⟩ => by
+            simp only [← hres, List.mem_eraseDups, Clause.relabel, List.mem_map,
+              Clause.mem_resolvent, Prod.map_apply, id_eq, Prod.exists, ne_eq, Prod.mk.injEq]
+            exact ⟨fun ⟨a, b', h, ha, hb⟩ => h.imp
+                (fun ⟨hL, hp⟩ => ⟨⟨a, b', hL, ha, hb⟩, fun ⟨hv, hbt⟩ =>
+                  hp ⟨hvar_inj (ha.trans hv), hb.trans hbt⟩⟩)
+                (fun ⟨hR, hp⟩ => ⟨⟨a, b', hR, ha, hb⟩, fun ⟨hv, hbf⟩ =>
+                  hp ⟨hvar_inj (ha.trans hv), hb.trans hbf⟩⟩),
+              fun h => h.elim
+                (fun ⟨⟨a, b', hL, ha, hb⟩, hp⟩ => ⟨a, b', Or.inl ⟨hL, fun ⟨ha', hbt⟩ =>
+                  hp ⟨ha.symm.trans (congrArg varMap ha'), hb.symm.trans hbt⟩⟩, ha, hb⟩)
+                (fun ⟨⟨a, b', hR, ha, hb⟩, hp⟩ => ⟨a, b', Or.inr ⟨hR, fun ⟨ha', hbf⟩ =>
+                  hp ⟨ha.symm.trans (congrArg varMap ha'), hb.symm.trans hbf⟩⟩, ha, hb⟩)⟩)
           (hprev _ h₁) (hprev _ h₂)⟩
   exact List.length_map (f := ResLine.clause) (as := cert.lines) ▸
-    Interpolant.ofCode_outputWireOf (I := interp) (clauses := cert.lines.map ResLine.clause)
-      (Inv := fun c => Inv (c.relabel natToSplitVar)) hs
-      (by simp [length_certGatesOf constOp hstep_len])
+    Interpolant.ofCode_outputWireOf (I := interp) (A := A) (B := B)
+      (clauses := cert.lines.map ResLine.clause) (Inv := fun c => Inv (c.relabel varMap)) hs
+      ((List.length_map (f := ResLine.clause) (as := cert.lines)).symm ▸
+        length_certGatesOf constOp hstep_len n isLeft varMap cert.lines)
       (by simpa only [List.take_length] using (hpref _ le_rfl).1)
       (List.isEmpty_iff.1 hempty₀ ▸ List.mem_map_of_mem he₀)
       (fun h0 => hInv_empty (by simpa [Clause.relabel] using h0))
       fun k hk => by simpa only [List.take_length, List.getElem_map] using
         (hpref _ le_rfl).2 k (by simpa using hk)
 
-private theorem ofCode_certInterpolantCode {I : SplitCNFInstance} {cert : ProofCert}
-    (hsb : I.SharedBounded) (hck : checkCert cert = true) (hform : cert.formula = I.toCNF) :
-    ∃ C : Circuit Boolean.signature I.shared 1,
-      Circuit.ofCode I.shared 1
-        (cert.lines.zipIdx.flatMap fun p => certLineGates I.shared I.left p.1 p.2,
-          [Interpolant.outputWire I.shared (cert.lines.map ResLine.clause)]) = some C ∧
-      I.left.IsInterpolant I.right fun a => C.eval Boolean.interpretation (fun i => a i) 0 := by
-  obtain ⟨C, hC, -, hint⟩ := ofCode_certGatesOf (σ := Boolean.signature)
-    (interp := Boolean.interpretation) (s := 4) (constOp := Boolean.Op.const)
-    (step := Interpolant.resolventGates)
-    (Inv := fun c f => ∃ c₀, (∀ l, l ∈ c₀ ↔ l ∈ c) ∧ I.left.IsInterpolantAt I.right c₀ f)
+/-- **Soundness and linear gate bound for deduplicated De Morgan interpolant extraction**
+([Krajicek1997]; [Pudlák, Theorem 1][Pudlak1997]): on any accepted deduplicated `ProofCert`
+(`checkCert cert = true`) for `P.toCNF`, `certInterpolantCode P cert` decodes to a De Morgan
+circuit over `P.sharedVars` of exact gate count `4 * cert.lines.length` (independent of variable
+indices) computing a Craig interpolant of `P.left` and `P.right`. -/
+theorem ofCode_certInterpolantCode {P : PartitionedCNF} {cert : ProofCert}
+    (hck : checkCert cert = true) (hform : cert.formula = P.toCNF) :
+    ∃ C : Circuit Boolean.signature P.sharedVars.length 1,
+      Circuit.ofCode P.sharedVars.length 1 (certInterpolantCode P cert) = some C ∧
+      C.size = 4 * cert.lines.length ∧
+      P.IsInterpolant fun a => C.eval Boolean.interpretation a 0 := by
+  let I := Boolean.interpretation
+  let side (ψ : CNF ℕ) v := if decide (v ∈ ψ.vars) then .inl (P.sharedVars.idxOf v) else Sum.inr v
+  have hrel (ψ : CNF ℕ) {c : Clause ℕ} (g : ℕ ⊕ ℕ → ℕ ⊕ (ℕ ⊕ ℕ))
+      (hg : ∀ v b, (v, b) ∈ c → P.classifyVar v = g (side ψ v)) :
+      c.relabel P.classifyVar = (c.relabel (side ψ)).relabel g := by
+    simp only [Clause.relabel, List.map_map]
+    exact List.map_congr_left fun ⟨v, b⟩ hl => Prod.ext (hg v b hl) rfl
+  rw [certInterpolantCode_eq, ite_eq_left hck]
+  obtain ⟨C, hC, hsz, hint⟩ := ofCode_certGatesOf (interp := I) (constOp := .const)
+    (isLeft := fun c => decide (c ∈ P.left)) (A := P.left.relabel (side P.right))
+    (B := P.right.relabel (side P.left)) (Inv := fun c f => ∃ c₀, (∀ l, l ∈ c₀ ↔ l ∈ c) ∧
+      (P.left.relabel (side P.right)).IsInterpolantAt (P.right.relabel (side P.left)) c₀ f)
     (by decide) (fun _ => rfl) (fun _ _ => rfl) Interpolant.length_resolventGates
-    isCodeFrom_resolventGates4
-    (fun hd => ⟨_, fun _ => Iff.rfl, CNF.isInterpolantAt_relabel_inl hd⟩)
-    (fun hd => ⟨_, fun _ => Iff.rfl, CNF.isInterpolantAt_relabel_inr hd⟩)
-    (fun ⟨c₀, hc₀, hi⟩ =>
-      ((List.eq_nil_iff_forall_not_mem.2 fun l hl => List.not_mem_nil ((hc₀ l).1 hl)) ▸
-        hi).isInterpolant)
-    (fun {G w₁ w₂ _ _ c v} hw₁ hw₂ hv hcode hiff ⟨c₁, h₁, hi₁⟩ ⟨c₂, h₂, hi₂⟩ => by
-      refine ⟨c₁.resolvent c₂ v,
-        fun l => by simp [hiff, Clause.mem_resolvent, h₁, h₂], ?_⟩
+    isCodeFrom_resolventGates4 P.classifyVar_injective (fun _ _ _ _ _ => P.classifyVar_eq_inl_lt)
+    (fun {c} _ hcL => ⟨_, fun _ => Iff.rfl,
+      hrel P.right (Sum.map id Sum.inl) (fun v b hl => by
+        have hvL := CNF.mem_vars.2 ⟨c, of_decide_eq_true hcL, b, hl⟩
+        by_cases hvR : v ∈ P.right.vars <;> simp [PartitionedCNF.classifyVar, side, hvL, hvR]) ▸
+        CNF.isInterpolantAt_relabel_inl (List.mem_map_of_mem (of_decide_eq_true hcL))⟩)
+    (fun {c} hcF hcNL =>
+      have hcR := (PartitionedCNF.mem_toCNF_iff.1 hcF).resolve_left (decide_eq_false_iff_not.1 hcNL)
+      ⟨_, fun _ => Iff.rfl,
+        hrel P.left (Sum.map id Sum.inr) (fun v b hl => by
+          have hvR := CNF.mem_vars.2 ⟨c, hcR, b, hl⟩
+          by_cases hvL : v ∈ P.left.vars <;> simp [PartitionedCNF.classifyVar, side, hvL, hvR]) ▸
+          CNF.isInterpolantAt_relabel_inr (List.mem_map_of_mem hcR)⟩)
+    (fun ⟨_, h0, hi⟩ => ((List.eq_nil_iff_forall_not_mem.2
+      fun _ hl => List.not_mem_nil ((h0 _).1 hl)) ▸ hi).isInterpolant)
+    (fun {G w₁ w₂ _ _ _ v} hw₁ hw₂ hv hcode hiff ⟨c₁, h₁, hi₁⟩ ⟨c₂, h₂, hi₂⟩ => by
+      refine ⟨c₁.resolvent c₂ v, fun l => by simp [hiff, Clause.mem_resolvent, h₁, h₂], ?_⟩
       rcases v with i | j | k
       · convert hi₁.resolvent_inl i hi₂ using 1
         funext a
-        have blk {j op args}
-            (hg : (Interpolant.resolventGates (I.shared + G.length) w₁ w₂ (.inl i))[j]? =
-              some (op, args)) :=
-          Interpolant.wireValue_block Boolean.interpretation hcode hg a
+        have blk {j op args} (hg : (Interpolant.resolventGates _ w₁ w₂ (.inl i))[j]? =
+            some (op, args)) := Interpolant.wireValue_block I hcode hg a
         simp only [blk (j := 3) rfl, blk (j := 1) rfl, blk (j := 2) rfl,
-          Nat.add_zero (I.shared + G.length) ▸ blk (j := 0) rfl, Boolean.interpretation,
-          List.getElem?_cons_zero, List.getElem?_cons_succ, Option.elim, Fin.isValue, Fin.val_zero,
-          Fin.val_one, Interpolant.wireValue_input (hv i rfl),
+          Nat.add_zero (P.sharedVars.length + G.length) ▸ blk (j := 0) rfl, I,
+          Boolean.interpretation, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.elim,
+          Fin.isValue, Fin.val_zero, Fin.val_one, Interpolant.wireValue_input (hv i rfl),
           Interpolant.wireValue_append_of_lt hw₁, Interpolant.wireValue_append_of_lt hw₂]
-      · exact (funext (Interpolant.wireValue_block_two Boolean.interpretation 3 .or hcode rfl
-          hw₁ hw₂)).symm ▸ hi₁.resolvent_inr_inl j hi₂
-      · exact (funext (Interpolant.wireValue_block_two Boolean.interpretation 3 .and hcode rfl
-          hw₁ hw₂)).symm ▸ hi₁.resolvent_inr_inr k hi₂)
-    hsb hck hform
-  exact ⟨C, hC, hint⟩
+      · exact (funext (Interpolant.wireValue_block_two I 3 .or hcode rfl hw₁ hw₂)).symm ▸
+          hi₁.resolvent_inr_inl j hi₂
+      · exact (funext (Interpolant.wireValue_block_two I 3 .and hcode rfl hw₁ hw₂)).symm ▸
+          hi₁.resolvent_inr_inr k hi₂)
+    hck hform
+  let a (σ : ℕ → Bool) (i : ℕ) := σ (P.sharedVars.getD i 0)
+  have hSide (σ : ℕ → Bool) (φ ψ : CNF ℕ) (hsh : ∀ v ∈ φ.vars, v ∈ ψ.vars → v ∈ P.sharedVars) :
+      (φ.relabel (side ψ)).eval (Sum.elim (a σ) σ) = φ.eval σ :=
+    (CNF.eval_relabel ..).trans (CNF.eval_congr fun v hv => by
+      by_cases hψ : v ∈ ψ.vars
+      · simp [side, a, hψ, List.getD_eq_getElem?_getD,
+          List.getElem?_eq_getElem (List.idxOf_lt_length_of_mem (hsh v hv hψ))]
+      · simp [side, hψ])
+  have hInp (σ) : C.eval I (fun i => σ P.sharedVars[i]) 0 = C.eval I (fun i => a σ i) 0 :=
+    congrArg (C.eval I · 0) (funext fun i => by simp [a, List.getD_eq_getElem?_getD])
+  exact ⟨C, hC, hsz, fun σ hA => (hInp σ).trans (hint.1 _ σ
+      ((hSide σ _ _ fun _ h₁ h₂ => P.mem_sharedVars.2 ⟨h₁, h₂⟩).trans hA)),
+    fun σ hB => (hInp σ).trans (hint.2 _ σ
+      ((hSide σ _ _ fun _ h₁ h₂ => P.mem_sharedVars.2 ⟨h₂, h₁⟩).trans hB))⟩
 
 /-- **Unconditional polynomial-time interpolation for `Resolution.proofSystem`**
 [Krajicek1997], [Pudlak1997]: `Resolution.proofSystem` extracts De Morgan interpolant circuits
-directly from deduplicated `ProofCert`s in polynomial time (four gates per line). -/
+directly from deduplicated `ProofCert`s in polynomial time (four gates per line, independent of
+variable indices) for arbitrary clause-partitioned CNF formulas `PartitionedCNF`. -/
 theorem proofSystem_hasPolyTimeInterpolation : proofSystem.HasPolyTimeInterpolation := by
   refine ⟨fun p => certInterpolantCode p.1 (proofCertDecoder.decode p.2),
-    computableInPolyTime_certInterpolantCode.comp
-      ((fst encSplitCNF encBits).prod (proofCertDecoder.computableInPolyTime.comp (snd _ _))),
-    fun I π hsb hπ =>
-      ofCode_certInterpolantCode hsb (cert := activeCert (proofCertDecoder.decode π)) ?_ ?_⟩
-  · unfold activeCert
+    by
+      have := computableInPolyTime_certInterpolantCode
+      have := proofCertDecoder.computableInPolyTime
+      realize_ppt,
+    fun P π hπ => ?_⟩
+  let raw := proofCertDecoder.decode π
+  let cert := activeCert raw
+  have hck : checkCert cert = true := by
+    unfold cert activeCert
     split_ifs with h
     · exact h
     · decide
-  · rw [proofSystem_apply, evalCert] at hπ
-    unfold activeCert
+  have hform : cert.formula = P.toCNF := by
+    rw [proofSystem_apply, evalCert] at hπ
+    unfold cert activeCert
     split_ifs at hπ ⊢ <;> exact hπ
+  have heq : certInterpolantCode P raw = certInterpolantCode P cert := by
+    unfold cert activeCert
+    split_ifs with h
+    · rfl
+    · have h0 : checkCert ⟨[[]], [⟨[], none⟩]⟩ = true := by decide
+      simp only [certInterpolantCode_eq, h, h0, Bool.false_eq_true, ↓reduceIte]
+  obtain ⟨C, hC, -, hint⟩ := ofCode_certInterpolantCode hck hform
+  exact ⟨C, by simpa only [raw, heq] using hC, hint⟩
 
 /-- **Unconditional feasible interpolation for `Resolution.proofSystem`**
 [Krajicek1997], [Pudlak1997]. -/
@@ -860,10 +941,11 @@ theorem proofSystem_hasFeasibleInterpolation : proofSystem.HasFeasibleInterpolat
 /-! ### Direct polynomial-time monotone interpolation from deduplicated `ProofCert`s -/
 
 /-- **Deduplicated monotone interpolant circuit code** ([Pudlák, Theorem 2][Pudlak1997]) extracted
-from a forward-ordered `List.eraseDups`-deduplicated `Resolution.ProofCert`, falling back to a
-single empty-clause line when `checkCert cert = false` so total `Resolution.proofSystem` proof
-bitstrings are supported. Emits two monotone gates per certificate line and selects the wire of the
-first empty clause. -/
+from a forward-ordered `List.eraseDups`-deduplicated `Resolution.ProofCert` on a structured
+`SplitCNFInstance` (binary `shared : encNat` index bound under `SharedBounded`, fixed
+`splitVarToNat` / `left ++ right` layout), falling back to a single empty-clause line when
+`checkCert cert = false` so total `Resolution.proofSystem` proof bitstrings are supported. Emits
+two monotone gates per certificate line and selects the wire of the first empty clause. -/
 @[expose] def certMonotoneInterpolantCode (I : SplitCNFInstance) (cert : ProofCert) :
     List (Monotone.Op × List ℕ) × List ℕ :=
   let lines : List ResLine := if checkCert cert then cert.lines else [⟨[], none⟩]
@@ -886,7 +968,9 @@ private theorem certMonotoneInterpolantCode_eq (I : SplitCNFInstance) (cert : Pr
     certMonotoneInterpolantCode I cert =
       let lines := if checkCert cert then cert.lines else [⟨[], none⟩]
       (certGatesOf 2 Monotone.Op.const
-          (MonotoneInterpolant.resolventGates (MonotoneInterpolant.positive I.left)) I lines,
+          (MonotoneInterpolant.resolventGates (MonotoneInterpolant.positive I.left))
+          I.shared (fun c => decide (c.relabel natToSplitVar ∈ I.left.relabel (Sum.map id Sum.inl)))
+          natToSplitVar lines,
         [MonotoneInterpolant.outputWire I.shared (lines.map ResLine.clause)]) :=
   rfl
 
@@ -927,10 +1011,11 @@ private theorem computableInPolyTime_monotoneResolventGates :
 
 /-- **Deduplicated monotone interpolant extraction in polynomial time**
 ([Pudlák, Theorem 2][Pudlak1997]): `Resolution.certMonotoneInterpolantCode` runs in time polynomial
-in `|encSplitCNF I| + |encProofCert cert|`. Combined with `Resolution.exists_checkCert_of_isProof`
-(compiling any `s`-line `CNF.IsProof` refutation into an accepted `List.eraseDups`-deduplicated
-`ProofCert` of bit-length `O(s * (|encCNF I.toCNF| + log s))`), this eliminates exponential
-duplicate-literal blowup on DAG refutations. -/
+in `|encSplitCNF I| + |encProofCert cert|` (with binary `I.shared : encNat`). Combined with
+`Resolution.exists_checkCert_of_isProof` (compiling any `s`-line `CNF.IsProof` refutation into an
+accepted `List.eraseDups`-deduplicated `ProofCert` of bit-length
+`O(s * (|encCNF I.toCNF| + log s))`), this eliminates exponential duplicate-literal blowup on DAG
+refutations. -/
 theorem computableInPolyTime_certMonotoneInterpolantCode :
     ComputableInPolyTime
       (fun p : SplitCNFInstance × ProofCert => certMonotoneInterpolantCode p.1 p.2)
@@ -962,26 +1047,42 @@ theorem ofCode_certMonotoneInterpolantCode {I : SplitCNFInstance} {cert : ProofC
   have hpos (hp : pos = true) := MonotoneInterpolant.positive_eq_true_iff.1 hp
   have hneg (hp : pos = false) := hpol.resolve_left fun h' =>
     Bool.false_ne_true (hp ▸ MonotoneInterpolant.positive_eq_true_iff.2 h')
+  have hall := List.all_eq_true.1 (Bool.and_eq_true_iff.1 hck).1
   rw [certMonotoneInterpolantCode_eq, ite_eq_left hck]
   exact ofCode_certGatesOf (σ := Monotone.signature) (interp := Monotone.interpretation) (s := 2)
-    (constOp := Monotone.Op.const) (step := MonotoneInterpolant.resolventGates pos)
+    (n := I.shared) (constOp := Monotone.Op.const)
+    (step := MonotoneInterpolant.resolventGates pos)
+    (isLeft := fun c => decide (c.relabel natToSplitVar ∈ I.left.relabel (Sum.map id Sum.inl)))
+    (varMap := natToSplitVar) (formula := I.toCNF) (A := I.left) (B := I.right)
     (Inv := I.left.IsMonotoneInterpolantAt I.right pos)
     (by decide) (fun _ => rfl) (fun _ _ => rfl) MonotoneInterpolant.length_resolventGates
-    MonotoneInterpolant.isCodeFrom_resolventGates
-    (fun hd => CNF.isMonotoneInterpolantAt_relabel_inl hpos hd)
-    (fun hd => CNF.isMonotoneInterpolantAt_relabel_inr hneg hd)
+    MonotoneInterpolant.isCodeFrom_resolventGates natToSplitVar_injective
+    (fun _ hk _ hl _ hi => shared_lt_of_validLines hsb (hform ▸ hall) hk hl hi)
+    (fun _ hL => by
+      obtain ⟨d, hd, hdeq⟩ := List.mem_map.1 (of_decide_eq_true hL)
+      exact hdeq ▸ CNF.isMonotoneInterpolantAt_relabel_inl hpos hd)
+    (fun {c} hcF hNL => by
+      have hmem : c.relabel natToSplitVar ∈ I.toCNF.relabel natToSplitVar :=
+        List.mem_map_of_mem hcF
+      rw [toCNF_relabel_natToSplitVar] at hmem
+      obtain ⟨d, hd, hdeq⟩ := List.mem_map.1
+        ((List.mem_append.1 hmem).resolve_left (decide_eq_false_iff_not.1 hNL))
+      exact hdeq ▸ CNF.isMonotoneInterpolantAt_relabel_inr hneg hd)
     (fun h0 => h0.isInterpolant)
     (fun hw₁ hw₂ hv hcode hiff hg₁ hg₂ =>
       (MonotoneInterpolant.isMonotoneInterpolantAt_resolventGates
         hw₁ hw₂ hv hcode hg₁ hg₂).of_subset fun l hl => (hiff l).2 hl)
-    hsb hck hform
+    hck hform
 
 /-- **Uniform polynomial-time monotone interpolation for `Resolution.proofSystem`**
 ([Pudlák, Theorem 2][Pudlak1997]): extracting via `certMonotoneInterpolantCode` and
-`proofCertDecoder.decode` runs in polynomial time in `|encSplitCNF I| + |π|` and, on every
-`I : SplitCNFInstance` satisfying `I.SharedBounded` and either Pudlák polarity condition and every
-`Resolution.proofSystem`-refutation `π` of `I.toCNF`, outputs the `Monotone.encCode` of a monotone
-circuit computing an interpolant of `I.left` and `I.right`. -/
+`proofCertDecoder.decode` runs in polynomial time in `|encSplitCNF I| + |π|` (with binary
+`I.shared : encNat`) and, on every `I : SplitCNFInstance` satisfying `I.SharedBounded` and either
+Pudlák polarity condition and every `Resolution.proofSystem`-refutation `π` of `I.toCNF`, outputs
+the `Monotone.encCode` of a monotone circuit computing an interpolant of `I.left` and `I.right`.
+Note that `SplitCNFInstance.toCNF` uses the fixed `splitVarToNat` numbering and `left ++ right`
+clause layout; general arbitrary-layout non-monotone interpolation is stated on `PartitionedCNF` in
+`proofSystem_hasPolyTimeInterpolation`. -/
 theorem exists_polyTime_monotoneInterpolant_proofSystem :
     ∃ extract : SplitCNFInstance × List Bool → List (Monotone.Op × List ℕ) × List ℕ,
       ComputableInPolyTime extract (encProd encSplitCNF encBits) Monotone.encCode ∧

@@ -17,10 +17,6 @@ import CslibFrontier.MachineLearning.PACLearning.FiniteClass
 import CslibFrontier.Probability.PMF.ToMeasure
 import CslibFrontier.Probability.Product.Reindex
 import CslibFrontier.Tactic.PMFSwap
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Information-theoretic subsample-and-solve private parity learner
@@ -962,41 +958,25 @@ theorem lintegral_privateParityLearner_error_le {ι : Type*} [Fintype ι] {t m :
       one_mul]
 
 /-- **Coupled proper private PAC learning of parities at arbitrary keep probability `p < 1`**:
-`privateParityLearner t m p` is a proper `(α_err, β_conf)`-accurate,
-`(log ((1 + p) / (1 - p)), 0)`-differentially private PAC learner for `parityClass ι` over all
-realizable distributions whenever `log (2 / β_conf) ≤ t * log 2` and
+for `0 ≤ α_err` and `0 < β_conf`, `privateParityLearner t m p` is a proper `(α_err, β_conf)`-
+accurate, `(log ((1 + p) / (1 - p)), 0)`-differentially private PAC learner for `parityClass ι`
+over all realizable distributions whenever `log (2 / β_conf) ≤ t * log 2` and
 `|ι| * log 2 + log (2 / β_conf) ≤ p * α_err * m`.
 
 Note: this is an information-theoretic Markov-kernel result; computational runtime and exact
 sampling cost (as in [Vadhan2016, §8.2, Theorem 8.5]) are not modelled. -/
 theorem isPrivatePACLearner_privateParityLearner {ι : Type*} [Fintype ι]
-    {t m : ℕ} {p : I} (hp : (p : ℝ) < 1) {α_err β_conf : ℝ} (hβ : 0 < β_conf)
+    {t m : ℕ} {p : I} (hp : (p : ℝ) < 1) {α_err β_conf : ℝ}
+    (hα : 0 ≤ α_err) (hβ : 0 < β_conf)
     (ht : Real.log (2 / β_conf) ≤ t * Real.log 2)
     (hm : Fintype.card ι * Real.log 2 + Real.log (2 / β_conf) ≤ (p : ℝ) * α_err * m) :
     IsPrivatePACLearner (privateParityLearner (ι := ι) t m p) (parityClass ι)
         (realizableDistributions (parityClass ι)) α_err β_conf
         (Real.log ((1 + (p : ℝ)) / (1 - (p : ℝ)))) 0 ∧
       ∀ S, (privateParityLearner (ι := ι) t m p S).support ⊆ parityClass ι := by
-  refine ⟨⟨differentiallyPrivate_privateParityLearner t m hp, fun D _ hD =>
+  refine ⟨⟨hα, hβ.le, differentiallyPrivate_privateParityLearner t m hp, fun D _ hD =>
     ⟨Measurable.aemeasurable .of_discrete, ?_⟩⟩,
     privateParityLearner_support_subset t m p⟩
-  by_cases htriv : 1 ≤ β_conf ∨ 1 ≤ α_err
-  · exact lintegral_toOuterMeasure_gt_optimalError_le_of_one_le
-      (privateParityLearner (ι := ι) t m p) (parityClass ι) D htriv
-  push Not at htriv
-  obtain ⟨hβ1, _⟩ := htriv
-  have hlog2 : 0 < Real.log (2 / β_conf) := Real.log_pos ((one_lt_div hβ).mpr (by linarith))
-  have hprod : 0 < (p : ℝ) * α_err * m := by
-    have hcard0 : (0 : ℝ) ≤ Fintype.card ι * Real.log 2 :=
-      mul_nonneg (Nat.cast_nonneg _) (Real.log_nonneg one_le_two)
-    linarith
-  have hα : 0 ≤ α_err := by
-    by_contra hneg
-    push Not at hneg
-    have hle : (p : ℝ) * α_err * m ≤ 0 :=
-      mul_nonpos_of_nonpos_of_nonneg (mul_nonpos_of_nonneg_of_nonpos p.property.1 hneg.le)
-        (Nat.cast_nonneg m)
-    linarith
   have hpow_le : (2 ^ t : ℝ≥0∞)⁻¹ ≤ ENNReal.ofReal (β_conf / 2) := by
     have hr : (2 / β_conf) ≤ (2 : ℝ) ^ t := by
       rw [← Real.exp_log (div_pos two_pos hβ), ← Real.exp_log (pow_pos two_pos t), Real.log_pow]
@@ -1025,44 +1005,23 @@ theorem isPrivatePACLearner_privateParityLearner {ι : Type*} [Fintype ι]
 
 /-- **Coupled proper `(ε, 0)`-differentially private PAC learning of parities**
 (information-theoretic sample-complexity analogue of
-[Vadhan2016, §8.2, Theorem 8.5 & Claim 8.6, pp. 68–70]): for any `ε ≥ 0` and `β_conf > 0`, the
-calibrated learner `privateParityLearner t m (parityKeepProb ε)` is a proper `(α_err, β_conf)`-
-accurate, exact `(ε, 0)`-differentially private PAC learner for `parityClass ι` over all realizable
-distributions whenever `log (2 / β_conf) ≤ t * log 2` and
+[Vadhan2016, §8.2, Theorem 8.5 & Claim 8.6, pp. 68-70]): for any `0 ≤ α_err`, `0 < β_conf`, and
+`0 ≤ ε`, the calibrated learner `privateParityLearner t m (parityKeepProb ε)` is a proper
+`(α_err, β_conf)`-accurate, exact `(ε, 0)`-differentially private PAC learner for `parityClass ι`
+over all realizable distributions whenever `log (2 / β_conf) ≤ t * log 2` and
 `(2 + ε) * (|ι| * log 2 + log (2 / β_conf)) ≤ ε * α_err * m`.
 
 Note: computational runtime (Gaussian elimination and uniform affine-subspace sampling) and exact
 sampling cost are not modelled; [Vadhan2016, Theorem 8.5]'s polynomial-time efficiency claim
 remains open. -/
 theorem isPrivatePACLearner_privateParityLearner_calibrated {ι : Type*} [Fintype ι]
-    {t m : ℕ} {α_err β_conf ε : ℝ} (hβ : 0 < β_conf) (hε : 0 ≤ ε)
+    {t m : ℕ} {α_err β_conf ε : ℝ} (hα : 0 ≤ α_err) (hβ : 0 < β_conf) (hε : 0 ≤ ε)
     (ht : Real.log (2 / β_conf) ≤ t * Real.log 2)
     (hm : (2 + ε) * (Fintype.card ι * Real.log 2 + Real.log (2 / β_conf)) ≤ ε * α_err * m) :
     IsPrivatePACLearner (privateParityLearner (ι := ι) t m (parityKeepProb ε)) (parityClass ι)
         (realizableDistributions (parityClass ι)) α_err β_conf ε 0 ∧
       ∀ S, (privateParityLearner (ι := ι) t m (parityKeepProb ε) S).support ⊆ parityClass ι := by
-  have hlog : Real.log ((1 + (parityKeepProb ε : ℝ)) / (1 - (parityKeepProb ε : ℝ))) = ε :=
-    log_one_add_div_one_sub_parityKeepProb hε
-  by_cases htriv : 1 ≤ β_conf ∨ 1 ≤ α_err
-  · exact ⟨⟨differentiallyPrivate_privateParityLearner_calibrated t m hε, fun D _ _ =>
-      ⟨Measurable.aemeasurable .of_discrete,
-        lintegral_toOuterMeasure_gt_optimalError_le_of_one_le
-          (privateParityLearner (ι := ι) t m (parityKeepProb ε)) (parityClass ι) D htriv⟩⟩,
-      privateParityLearner_support_subset t m (parityKeepProb ε)⟩
-  push Not at htriv
-  obtain ⟨hβ1, _⟩ := htriv
-  have hlog2 : 0 < Real.log (2 / β_conf) := Real.log_pos ((one_lt_div hβ).mpr (by linarith))
   have h2ε : 0 < 2 + ε := by linarith
-  have hcard0 : (0 : ℝ) ≤ Fintype.card ι * Real.log 2 :=
-    mul_nonneg (Nat.cast_nonneg _) (Real.log_nonneg one_le_two)
-  have hprod : 0 < ε * α_err * m := by nlinarith
-  have hα : 0 ≤ α_err := by
-    by_contra hneg
-    push Not at hneg
-    have hle : ε * α_err * m ≤ 0 :=
-      mul_nonpos_of_nonpos_of_nonneg (mul_nonpos_of_nonneg_of_nonpos hε hneg.le)
-        (Nat.cast_nonneg m)
-    linarith
   have hm_p :
       Fintype.card ι * Real.log 2 + Real.log (2 / β_conf) ≤
         (parityKeepProb ε : ℝ) * α_err * m := by
@@ -1076,7 +1035,7 @@ theorem isPrivatePACLearner_privateParityLearner_calibrated {ι : Type*} [Fintyp
       exact le_of_mul_le_mul_left hmul h2ε
     exact hdiv.trans (mul_le_mul_of_nonneg_right
       (mul_le_mul_of_nonneg_right (div_le_parityKeepProb hε) hα) (Nat.cast_nonneg m))
-  simpa only [hlog] using
-    isPrivatePACLearner_privateParityLearner (ι := ι) (parityKeepProb_lt_one ε) hβ ht hm_p
+  simpa only [log_one_add_div_one_sub_parityKeepProb hε] using
+    isPrivatePACLearner_privateParityLearner (ι := ι) (parityKeepProb_lt_one ε) hα hβ ht hm_p
 
 end Cslib.Privacy

@@ -68,14 +68,17 @@ The basic universal-algebraic constructions follow Chapter II of
   evaluation.
 * `Cslib.Logic.Polymorphism.IdemAlg.equiv_symm_hom`: the inverse of a bijective algebra
   homomorphism is an algebra homomorphism.
+* `Cslib.Logic.Polymorphism.IdemAlg.sInter_strictSuper_preimage`: an algebra isomorphism preserves
+  the intersection of all strict super-subalgebras.
 * `Cslib.Logic.Polymorphism.IdemAlg.eval_star`: evaluation law for star-composition of terms.
 * `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.of_prod_left`,
   `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.of_prod_right`,
   `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.subtype`,
+  `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.of_surjHom`,
   `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.pow`,
   `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.prod`,
-  `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.pi`: projection, subalgebra, and finite-product
-  preservation of Taylor terms.
+  `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.pi`: projection, subalgebra, surjective-image,
+  and finite-product preservation of Taylor terms.
 
 ## References
 
@@ -440,6 +443,24 @@ theorem IsSubalg.preimage {sig : AlgSig.{w}} {α : Type u} {β : Type v}
   let φ : sig.toLanguage.Hom α β := ⟨f, hf, fun {n} r => (sig.isAlgebraic n).elim r⟩
   fun _ => (Substructure.comap φ ⟨T, fun {n} => hT n⟩).fun_mem
 
+/-- An `IdemAlg` isomorphism preserves the intersection of all strict super-subalgebras. -/
+theorem sInter_strictSuper_preimage {sig : AlgSig.{w}} {α : Type u} {β : Type v}
+    {A : IdemAlg sig α} {B : IdemAlg sig β} (Φ : α ≃ β)
+    (hΦ : ∀ {n : ℕ} (f : sig.toLanguage.Functions n) (x : Fin n → α),
+      Φ (A.op f x) = B.op f (Φ ∘ x)) {S : Set β} :
+    (⋂₀ {R' | A.IsSubalg R' ∧ Φ ⁻¹' S ⊂ R'}) = Φ ⁻¹' (⋂₀ {S' | B.IsSubalg S' ∧ S ⊂ S'}) := by
+  ext u
+  refine ⟨fun hu S' ⟨hS's, hS'ss⟩ => hu (Φ ⁻¹' S') ⟨hS's.preimage Φ hΦ,
+      Set.ssubset_iff_subset_ne.mpr ⟨Set.preimage_mono hS'ss.subset, fun he =>
+        hS'ss.ne (Φ.surjective.preimage_injective he)⟩⟩,
+    fun hu R' ⟨hR's, hR'ss⟩ => ?_⟩
+  have hss : S ⊂ Φ.symm ⁻¹' R' := Set.ssubset_iff_subset_ne.mpr
+    ⟨fun y hy => hR'ss.subset (by rwa [Set.mem_preimage, Equiv.apply_symm_apply]),
+     fun he => hR'ss.ne <| Set.ext fun z => by
+       simpa only [Set.mem_preimage, Equiv.symm_apply_apply] using Set.ext_iff.mp he (Φ z)⟩
+  simpa only [Set.mem_preimage, Equiv.symm_apply_apply] using
+    hu (Φ.symm ⁻¹' R') ⟨hR's.preimage Φ.symm (equiv_symm_hom Φ hΦ), hss⟩
+
 /-- Restricting an `IdemAlg` to the subtype of a subalgebra `S`. -/
 @[expose] def IsSubalg.subtypeAlg {sig : AlgSig.{w}} {α : Type u} {A : IdemAlg sig α}
     {S : Set α} (hS : A.IsSubalg S) : IdemAlg sig S where
@@ -538,6 +559,20 @@ theorem HasTaylorTerm.subtype {sig : AlgSig.{w}} {α : Type u} {A : IdemAlg sig 
   exact ⟨u, v, huv, fun x y => Subtype.ext <| by
     simpa only [IsSubalg.subtypeAlg_eval_val, Function.comp_def, apply_ite Subtype.val] using
       heq x.val y.val⟩
+
+/-- Pushing a Taylor term forward along a surjective algebra homomorphism. -/
+theorem HasTaylorTerm.of_surjHom {sig : AlgSig.{w}} {α : Type u} {β : Type v}
+    {A : IdemAlg sig α} {B : IdemAlg sig β} (ht : A.HasTaylorTerm)
+    (f : α → β) (hf : ∀ {n : ℕ} (g : sig.toLanguage.Functions n) (x : Fin n → α),
+      f (A.op g x) = B.op g (f ∘ x)) (hsurj : Function.Surjective f) :
+    B.HasTaylorTerm := by
+  obtain ⟨k, t, hT⟩ := ht
+  refine ⟨k, t, fun i => ?_⟩
+  obtain ⟨u, v, huv, heq⟩ := hT i
+  refine ⟨u, v, huv, fun b₁ b₂ => ?_⟩
+  obtain ⟨a₁, rfl⟩ := hsurj b₁
+  obtain ⟨a₂, rfl⟩ := hsurj b₂
+  simpa only [map_eval f hf, Function.comp_def, apply_ite f] using congrArg f (heq a₁ a₂)
 
 /-- Every finite direct power `A.pow m` inherits a Taylor term from `A`. -/
 theorem HasTaylorTerm.pow {sig : AlgSig.{w}} {α : Type u} {A : IdemAlg sig α}

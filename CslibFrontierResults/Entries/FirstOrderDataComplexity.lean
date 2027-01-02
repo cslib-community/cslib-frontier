@@ -29,6 +29,10 @@ register_result "first-order-data-complexity" where
     Cslib.Circuits.Boolean.ModelChecking.encodedLanguage_mem_constDepthAt,
     Cslib.Circuits.Boolean.ModelChecking.encodedLanguage_mem_AC0
   ]
+  review := .agentReviewed
+  reviewNote := "Non-author AI agent coordinator-codex-edemaine-first-order-source checked \
+    both statements at commit 9d14a7ff1872 against Libkin (2004), author PDF of February 7, 2012: \
+    https://github.com/cslib-community/cslib-frontier/pull/25641#pullrequestreview-6584221733"
   scope := "Start with only relation symbols as on p. 88, not constant terms. Fix a finite \
     input vocabulary, a sentence and arbitrary numerical predicates on each Fin n. Fixed \
     predicates on natural numbers specialize by restriction. Each numbered structure has \

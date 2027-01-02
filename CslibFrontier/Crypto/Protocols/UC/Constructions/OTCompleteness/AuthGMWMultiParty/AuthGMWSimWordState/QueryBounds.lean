@@ -42,6 +42,9 @@ certificate do not rebuild when query-budget helpers evolve.
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.isCostBounded_foldlM_corrupt`: corrupt-party `foldlM` cost bound.
+* `Cslib.Crypto.Protocols.UC.peel_foldlM_corrupt`,
+  `Cslib.Crypto.Protocols.UC.peel_foldlM_corrupt_le`: peel `Cset.card` unit steps from a
+  corrupt-party `foldlM` (the latter also recording `Cset.card ≤ b`).
 * `Cslib.Crypto.Protocols.UC.AuthGMWSimWordState.QueryWeights.isCostBounded_authGMWSimWord`:
   weighted per-activation cost bound for `authGMWSimWord n cap κ Cset`.
 * `Cslib.Crypto.Protocols.UC.exists_sendOpen_witness_sim`: pre-state sharpness witness for
@@ -86,6 +89,47 @@ theorem isCostBounded_foldlM_corrupt {n : ℕ} {ι : Type} {spec : ι → Type} 
       · simpa only [hj, ↓reduceIte, decide_false, Bool.false_eq_true, Nat.add_zero,
           pure_bind] using ih
   exact countP_finRange_mem Cset ▸ hlist (List.finRange n)
+
+/-- Peel `Cset.card` unit steps from a `List.finRange n` fold guarded by `· ∈ Cset`. -/
+theorem peel_foldlM_corrupt {n : ℕ} {ι : Type} {spec : ι → Type} {α : Type}
+    (Cset : Finset (Fin n)) (P : OracleComp spec α → ℕ → Prop)
+    (step : Fin n → OracleComp spec Unit)
+    (hstep : ∀ j ∈ Cset, ∀ (k : OracleComp spec α) b, P (step j >>= fun _ => k) b → P k (b - 1))
+    (k : Unit → OracleComp spec α) {b : ℕ}
+    (h : P ((List.finRange n).foldlM (fun _ j => if j ∈ Cset then step j else pure ()) () >>= k)
+      b) : P (k ()) (b - Cset.card) := by
+  suffices haux : ∀ (l : List (Fin n)) {m : ℕ},
+      P (l.foldlM (fun _ j => if j ∈ Cset then step j else pure ()) () >>= k) m →
+      P (k ()) (m - l.countP fun x => decide (x ∈ Cset)) from
+    countP_finRange_mem Cset ▸ haux (List.finRange n) h
+  intro l
+  induction l with
+  | nil => exact fun hm => by simpa using hm
+  | cons j l ih =>
+    intro m hm
+    simp only [List.foldlM_cons, List.countP_cons] at hm ⊢
+    by_cases hj : j ∈ Cset
+    · simp only [hj, ↓reduceIte, decide_true, bind_assoc] at hm ⊢
+      simpa only [Nat.sub_sub, Nat.add_comm 1] using ih (hstep j hj _ m hm)
+    · simp only [hj, ↓reduceIte, decide_false, pure_bind] at hm ⊢
+      exact ih hm
+
+/-- `peel_foldlM_corrupt` for steps that each certify `1 ≤ b`, additionally recording
+`Cset.card ≤ b`. -/
+theorem peel_foldlM_corrupt_le {n : ℕ} {ι : Type} {spec : ι → Type} {α : Type}
+    (Cset : Finset (Fin n)) (P : OracleComp spec α → ℕ → Prop)
+    (step : Fin n → OracleComp spec Unit)
+    (hstep : ∀ j ∈ Cset, ∀ (k : OracleComp spec α) b,
+      P (step j >>= fun _ => k) b → 1 ≤ b ∧ P k (b - 1))
+    (k : Unit → OracleComp spec α) {b : ℕ}
+    (h : P ((List.finRange n).foldlM (fun _ j => if j ∈ Cset then step j else pure ()) () >>= k)
+      b) : Cset.card ≤ b ∧ P (k ()) (b - Cset.card) := by
+  have h' := peel_foldlM_corrupt Cset (fun p m => Cset.card ≤ m ∧ P p (m - Cset.card)) step
+    (fun j hj k' m hm => by
+      obtain ⟨h1, hk⟩ := hstep j hj k' _ hm.right
+      exact ⟨by omega, by rwa [Nat.sub_right_comm]⟩) k (b := b + Cset.card)
+    ⟨Nat.le_add_left _ _, by rwa [Nat.add_sub_cancel]⟩
+  simpa only [Nat.add_sub_cancel] using h'
 
 namespace AuthGMWSimWordState
 
@@ -222,15 +266,16 @@ private theorem pairReply_witnessPadHM_mul {n : ℕ} (mId : ℕ) {i j : Fin n} (
   simp [HComMulWordState.toHComMulState, HComMulWordState.mulSlot, HComMulWordState.cap,
     HComMulWordState.init, mkBool2, witnessPadHM, authGMWExtractMulShare]
 
-/-- Pre-state witness for `simNetWord` on `.sendOpen h₀ w r` from the honest pivot `h₀` to a
-corrupted party `r ∈ Cset`: triggers `forCorrupt Cset (openTo w r)`, `deliverOpen w r`, and
-`queryOpen w`. -/
+/-- Pre-state witness for `simNetWord` on `.sendOpen h₀ w r` from an honest pivot `h₀ ∉ Cset` to a
+corrupted party `r ∈ Cset`, whose public `openReady` list already records `(j, w, r)` for every
+party `j`: triggers `forCorrupt Cset (openTo w r)`, `deliverOpen w r`, and `queryOpen w`. -/
 theorem exists_sendOpen_witness_sim {n : ℕ} (κ M w : ℕ) (hw : w < M)
     {Cset : Finset (Fin n)} {r : Fin n} (hr : r ∈ Cset) (hneU : Cset ≠ Finset.univ) :
-    ∃ h₀ sAG f, AuthGMWSimWordState.simNetWord κ M Cset (.sendOpen h₀ w r) sAG =
-      AuthGMWSim.forCorrupt Cset (fun _ => .openTo w r) >>= fun _ =>
-        AuthGMWSim.qIdealBack (.deliverOpen w r) >>= fun _ =>
-          AuthGMWSim.qIdealParty r (.queryOpen w) >>= f := by
+    ∃ h₀ sAG, h₀ ∉ Cset ∧ (∀ j, (j, w, r) ∈ sAG.st.pub.openReady) ∧
+      ∃ f, AuthGMWSimWordState.simNetWord κ M Cset (.sendOpen h₀ w r) sAG =
+        AuthGMWSim.forCorrupt Cset (fun _ => .openTo w r) >>= fun _ =>
+          AuthGMWSim.qIdealBack (.deliverOpen w r) >>= fun _ =>
+            AuthGMWSim.qIdealParty r (.queryOpen w) >>= f := by
   have hH : (Finset.univ \ Cset).Nonempty := Finset.sdiff_nonempty.mpr fun hs =>
     hneU (Finset.eq_univ_of_forall fun i => hs (Finset.mem_univ i))
   let h₀ := (Finset.univ \ Cset).min' hH
@@ -241,7 +286,7 @@ theorem exists_sendOpen_witness_sim {n : ℕ} (κ M w : ℕ) (hw : w < M)
     st := { party := fun _ => { openSt := { openStarted := [(w, r)] } }
             pub := { openReady := (List.finRange n).map fun j => (j, w, r) } }
     hm := fun _ => witnessPadHM mId }
-  refine ⟨h₀, sAG, ?_⟩
+  refine ⟨h₀, sAG, hh₀, fun j => List.mem_map.mpr ⟨j, List.mem_finRange j, rfl⟩, ?_⟩
   dsimp only [AuthGMWSimWordState.simNetWord, AuthGMWSimWordState.simSendOpenWord]
   rw [ite_eq_left hne, ite_eq_right hh₀,
     show AuthGMWWordState.allOpenStarted sAG.st.pub w r = true by

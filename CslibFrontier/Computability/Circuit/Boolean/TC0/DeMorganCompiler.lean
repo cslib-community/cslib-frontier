@@ -14,9 +14,10 @@ public import CslibFrontier.Computability.Circuit.FanIn
 public import CslibFrontier.Computability.Circuit.SatCount
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 
-import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
-import CslibFrontier.Computability.Circuit.Encoding.Evaluation
+import CslibFrontier.Computability.Circuit.Boolean.Tableau.Decoder.Fields
+import CslibFrontier.Computability.Circuit.Encoding.ArgumentBounds
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
+import CslibFrontier.Computability.Circuit.Topology
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListSum
 import CslibFrontier.Tactic.PolyTime
@@ -35,9 +36,14 @@ circuits (`Boolean.signature`).
 Each `Unbounded.ExtOp` gate of fan-in `k` is expanded in closed form without recursion or
 state-carrying folds:
 * `.ac .not` emits 1 De Morgan negation gate;
-* `.ac (.and k)` and `.ac (.or k)` emit `k + 1` chained binary gates;
-* `.gate k` (`majority` of `k ≥ 1` inputs, threshold `θ = (k + 1) / 2`) emits a `k × θ` dynamic-
-  programming grid of `2 + 2 * k * θ` gates (`≤ k² + k + 2`).
+* `.ac (.and k)` and `.ac (.or k)` emit a constant followed by `k` binary gates;
+* `.gate 0` emits the constant `true`, since the threshold is zero;
+* `.gate k` for `k ≥ 1` tests whether at least `θ = ⌈k / 2⌉` inputs are true. Two constants
+  and two gates per cell of a `k × θ` table cost `2 + 2 * k * θ ≤ k² + k + 2` gates.
+
+The last wire of each block represents the original gate. In any assignment consistent with
+the compiled gates, these wires satisfy the original gate equations. The input values then
+determine the entire original trace, even when one result feeds several later gates.
 
 ## Main definitions
 
@@ -152,61 +158,40 @@ private def compileExtCodeToDM (m : ℕ) (code : List (Unbounded.ExtOp × List �
     compileOneExtGate (m + (sizes.take t).sum) wmap (gs.getD t (.ac .not, []))
   (dm, code.2.map fun w => wmap.getD w 0)
 
-/-! ### 2. Binary chain well-formedness and evaluation -/
+/-! ### 2. Binary chains in a complete valuation -/
 
-private theorem isCodeFrom_dmBinChain (isAnd : Bool) {m k : ℕ} (ws : List ℕ)
-    (hws : ∀ w ∈ ws, w < m + k) :
-    Program.IsCodeFrom Boolean.signature m k (dmBinChain isAnd (m + k) ws) := by
-  refine ⟨by simp, Program.isCodeFrom_of_getElem fun j hj => ?_⟩
-  have hj' : j < ws.length := by simpa using hj
-  have hlt := hws ws[j] (List.getElem_mem hj')
-  cases isAnd <;> simp only [List.getElem_map, List.getElem_range, List.mem_cons, List.not_mem_nil,
-    or_false, List.getD_eq_getElem ws 0 hj'] <;> refine ⟨rfl, fun w hw => by omega⟩
+open Tableau.Decoder
 
-private theorem evalCode_dmBinChain (isAnd : Bool) {vals : List Bool} (ws : List ℕ)
-    (hws : ∀ w ∈ ws, w < vals.length) :
-    (evalCode Boolean.interpretation false vals (dmBinChain isAnd vals.length ws)).getD
-        (vals.length + ws.length) false =
-      if isAnd then ws.all fun w => vals.getD w false
-      else ws.any fun w => vals.getD w false := by
-  suffices ∀ t ≤ ws.length,
-      (evalCode Boolean.interpretation false (vals ++ [isAnd])
-        ((List.range t).map fun i =>
-          (if isAnd then .and else .or, [vals.length + i, ws.getD i 0]))).getD
-          (vals.length + t) false =
-        if isAnd then (ws.take t).all fun w => vals.getD w false
-        else (ws.take t).any fun w => vals.getD w false by
-    simpa only [dmBinChain, evalCode, List.foldl_cons, evalCodeStep, Boolean.interpretation,
-      List.take_length] using this ws.length le_rfl
-  intro t ht
-  induction t with
-  | zero =>
-    rw [List.range_zero, List.map_nil, evalCode_nil, add_zero,
-      List.getD_append_right _ _ _ _ le_rfl]
-    cases isAnd <;> simp
-  | succ t ih =>
-    have ht' : t < ws.length := by omega
-    have hwt : ws.getD t 0 < vals.length :=
-      (List.getD_eq_getElem ws 0 ht') ▸ hws ws[t] (List.getElem_mem ht')
-    have hprev := ih (by omega)
-    cases isAnd <;>
-    · simp only [↓reduceIte, Bool.false_eq_true] at hprev ⊢
-      rw [List.range_succ, List.map_append, List.map_singleton, evalCode_append_singleton,
-        List.getD_append_right _ _ _ _ (by simp; omega),
-        show vals.length + (t + 1) - (evalCode Boolean.interpretation false _ _).length = 0 by
-          simp; omega,
-        List.getD_cons_zero]
-      simp only [Boolean.interpretation, Fin.val_zero, Fin.val_one, List.getElem?_cons_zero,
-        List.getElem?_cons_succ, Option.elim_some]
-      rw [hprev, getD_evalCode_of_lt _ _ _ _
-          (by simp only [List.length_append, List.length_singleton]; omega),
-        List.getD_append _ _ _ _ hwt, List.getD_eq_getElem ws 0 ht',
-        List.take_succ_eq_append_getElem ht']
-      first
-      | simp only [List.any_append, List.any_cons, List.any_nil, Bool.or_false]
-      | simp only [List.all_append, List.all_cons, List.all_nil, Bool.and_true]
+private theorem dmBinChain_spec (isAnd : Bool) {b : ℕ} (ws : List ℕ)
+    (hws : ∀ w ∈ ws, w < b) :
+    AllGates WellFormedAt b (dmBinChain isAnd b ws) ∧
+    ∀ v, AllGates (ConsistentAt v) b (dmBinChain isAnd b ws) →
+      v (b + ws.length) = if isAnd then ws.all v else ws.any v := by
+  simp only [dmBinChain, allGates_cons, allGates_map_range, consistentAt_const, consistentAt_two]
+  constructor
+  · refine ⟨wellFormedAt_const _, fun i hi => ?_⟩
+    rw [List.getD_eq_getElem _ _ hi]
+    exact wellFormedAt_two (by cases isAnd <;> rfl) (by omega)
+      ((hws _ (List.getElem_mem hi)).trans_le (by omega))
+  rintro v ⟨hc, step⟩
+  suffices ∀ i ≤ ws.length, v (b + i) =
+      if isAnd then (ws.take i).all v else (ws.take i).any v by
+    simpa using this ws.length le_rfl
+  intro i hi
+  induction i with
+  | zero => cases isAnd <;> simp [hc]
+  | succ i ih =>
+    rw [show b + (i + 1) = b + 1 + i by omega, step i hi, ih (by omega),
+      List.getD_eq_getElem _ _ hi, List.take_succ_eq_append_getElem hi]
+    cases isAnd <;> simp only [Bool.false_eq_true, ↓reduceIte, Op.value, List.any_append,
+      List.all_append, List.any_cons, List.any_nil, Bool.or_false, List.all_cons, List.all_nil,
+      Bool.and_true]
 
-/-! ### 3. DP majority grid well-formedness and evaluation -/
+/-! ### 3. Majority tables
+
+`dmMajGridPrevJ b θ r j` carries the test for at least `j` true entries among the first `r`.
+The two constants cover the boundary cases `j = 0` and `r = 0 < j`.
+-/
 
 private theorem length_dmMajGrid (base : ℕ) (ws : List ℕ) :
     (dmMajGrid base ws).length = 2 + 2 * ws.length * ((ws.length + 1) / 2) := by
@@ -214,187 +199,75 @@ private theorem length_dmMajGrid (base : ℕ) (ws : List ℕ) :
     List.length_nil, List.map_const', List.sum_replicate, List.length_range, smul_eq_mul]
   ring
 
-private theorem dmMajGridPrevJ_lt {base θ r j : ℕ} (hj : j < θ) :
-    dmMajGridPrevJ base θ r j < base + 2 + 2 * r * θ := by
-  unfold dmMajGridPrevJ
-  split_ifs
-  · omega
-  · omega
-  · have : j - 1 < θ := by omega
-    nlinarith [show (r - 1) * θ + θ = r * θ by
-      rw [← Nat.add_one_mul, Nat.sub_add_cancel (by omega)]]
-
-private theorem dmMajGridPrevJ1_lt {base θ r j : ℕ} (hj : j < θ) :
-    dmMajGridPrevJ1 base θ r j < base + 2 + 2 * r * θ := by
-  unfold dmMajGridPrevJ1
-  split_ifs
-  · omega
-  · have : j - 1 < θ := by omega
-    nlinarith [show (r - 1) * θ + θ = r * θ by
-      rw [← Nat.add_one_mul, Nat.sub_add_cancel (by omega)]]
-
-private theorem isCodeFrom_dmMajGrid {m k : ℕ} (ws : List ℕ) (hws : ∀ w ∈ ws, w < m + k) :
-    Program.IsCodeFrom Boolean.signature m k (dmMajGrid (m + k) ws) := by
-  set θ := (ws.length + 1) / 2
-  refine ⟨by simp, ⟨by simp, ?_⟩⟩
-  suffices ∀ r ≤ ws.length, Program.IsCodeFrom Boolean.signature m (k + 2)
-      ((List.range r).flatMap (dmMajGridRow (m + k) θ ws)) from this ws.length le_rfl
-  intro r hr
-  induction r with
-  | zero => exact Program.isCodeFrom_nil _
-  | succ r ih =>
-    rw [List.range_succ, List.flatMap_append, List.flatMap_singleton, Program.isCodeFrom_append]
-    refine ⟨ih (by omega), ?_⟩
-    rw [show ((List.range r).flatMap (dmMajGridRow (m + k) θ ws)).length = 2 * r * θ by
-        simp [dmMajGridRow, dmMajGridCell, List.length_flatMap]; ring, dmMajGridRow]
-    suffices ∀ t ≤ θ, Program.IsCodeFrom Boolean.signature m (k + 2 + 2 * r * θ)
-        ((List.range t).flatMap (dmMajGridCell (m + k) θ ws r)) from this θ le_rfl
-    intro t ht
-    induction t with
-    | zero => exact Program.isCodeFrom_nil _
-    | succ t iht =>
-      rw [List.range_succ, List.flatMap_append, List.flatMap_singleton, Program.isCodeFrom_append]
-      refine ⟨iht (by omega), ?_⟩
-      rw [show ((List.range t).flatMap (dmMajGridCell (m + k) θ ws r)).length = 2 * t by
-          simp [dmMajGridCell, List.length_flatMap, Nat.mul_comm],
-        dmMajGridCell, Program.isCodeFrom_cons, Program.isCodeFrom_cons]
-      have hwr := hws ws[r] (List.getElem_mem (by omega))
-      have hpJ := dmMajGridPrevJ_lt (base := m + k) (r := r) (by omega : t < θ)
-      have hpJ1 := dmMajGridPrevJ1_lt (base := m + k) (r := r) (by omega : t < θ)
-      refine ⟨⟨rfl, fun u hu => ?_⟩, ⟨rfl, fun u hu => ?_⟩, trivial⟩ <;>
-      · rcases (by simpa using hu : _ ∨ _) with rfl | rfl <;>
-          grind [List.getD_eq_getElem ws 0 (by omega : r < ws.length)]
-
-private theorem evalCode_dmMajGridRow {vals : List Bool} {ws : List ℕ} {θ r : ℕ}
-    (hws : ∀ w ∈ ws, w < vals.length) (hr : r < ws.length)
-    (hprev_len : (evalCode Boolean.interpretation false (vals ++ [true, false])
-      ((List.range r).flatMap (dmMajGridRow vals.length θ ws))).length =
-      vals.length + 2 + 2 * r * θ)
-    (hprev_val : ∀ i < r, ∀ j < θ,
-      (evalCode Boolean.interpretation false (vals ++ [true, false])
-        ((List.range r).flatMap (dmMajGridRow vals.length θ ws))).getD
-          (vals.length + 2 + 2 * (i * θ + j) + 1) false =
-        decide (j + 1 ≤ (ws.take (i + 1)).countP fun w => vals.getD w false)) :
-    let prev := evalCode Boolean.interpretation false (vals ++ [true, false])
-      ((List.range r).flatMap (dmMajGridRow vals.length θ ws))
-    ∀ t ≤ θ,
-      let cur := evalCode Boolean.interpretation false prev
-        ((List.range t).flatMap (dmMajGridCell vals.length θ ws r))
-      cur.length = vals.length + 2 + 2 * (r * θ + t) ∧
-      ∀ j < t, cur.getD (vals.length + 2 + 2 * (r * θ + j) + 1) false =
-        decide (j + 1 ≤ (ws.take (r + 1)).countP fun w => vals.getD w false) := by
-  intro prev t ht
-  induction t with
+private theorem dmMajGridPrevJ_lt {b θ r j : ℕ} (hj : j ≤ θ) :
+    dmMajGridPrevJ b θ r j < b + 2 + 2 * (r * θ) := by
+  cases r with
   | zero =>
-    exact ⟨by dsimp only [prev]; rw [List.range_zero, List.flatMap_nil, evalCode_nil, add_zero,
-      hprev_len, Nat.mul_assoc], fun _ hj => by omega⟩
-  | succ t iht =>
-    obtain ⟨hcur_len, hcur_val⟩ := iht (by omega)
-    set cur := evalCode Boolean.interpretation false prev
-      ((List.range t).flatMap (dmMajGridCell vals.length θ ws r))
-    rw [List.range_succ, List.flatMap_append, List.flatMap_singleton, evalCode_append]
-    have hstep : evalCode Boolean.interpretation false cur (dmMajGridCell vals.length θ ws r t) =
-        (cur ++ [cur.getD (ws.getD r 0) false &&
-            cur.getD (dmMajGridPrevJ vals.length θ r t) false]) ++
-          [cur.getD (dmMajGridPrevJ1 vals.length θ r t) false ||
-            (cur.getD (ws.getD r 0) false &&
-              cur.getD (dmMajGridPrevJ vals.length θ r t) false)] := by
-      have hlt1 : dmMajGridPrevJ1 vals.length θ r t < cur.length := by
-        linarith [dmMajGridPrevJ1_lt (base := vals.length) (r := r) (by omega : t < θ)]
-      simp only [dmMajGridCell, evalCode, List.foldl_cons, List.foldl_nil, evalCodeStep,
-        Boolean.interpretation, Fin.val_zero, Fin.val_one, List.getElem?_cons_zero,
-        List.getElem?_cons_succ, Option.elim_some, List.getD_append _ _ _ _ hlt1,
-        List.getD_append_right _ _ _ _ hcur_len.le, hcur_len, Nat.sub_self, List.getD_cons_zero]
-    refine ⟨by
-        rw [hstep]
-        simp only [List.length_append, List.length_singleton, hcur_len]
-        ring,
-      fun j hj => ?_⟩
-    by_cases hjt : j < t
-    · rw [getD_evalCode_of_lt _ _ _ _ (by rw [hcur_len]; omega)]
-      exact hcur_val j hjt
-    · obtain rfl : j = t := by omega
-      have hcur_w : cur.getD (ws.getD r 0) false = vals.getD (ws.getD r 0) false := by
-        have hw_lt : ws.getD r 0 < vals.length :=
-          (List.getD_eq_getElem ws 0 hr) ▸ hws ws[r] (List.getElem_mem hr)
-        rw [getD_evalCode_of_lt _ _ _ _ (by rw [hprev_len]; omega),
-          getD_evalCode_of_lt _ _ _ _
-            (by simp only [List.length_append, List.length_cons, List.length_nil]; omega),
-          List.getD_append _ _ _ _ hw_lt]
-      have hbase_get (c : ℕ) (hc : c < 2) :
-          prev.getD (vals.length + c) false = [true, false].getD c false := by
-        rw [getD_evalCode_of_lt _ _ _ _ (by simp; omega), List.getD_append_right _ _ _ _ (by omega)]
-        simp
-      have hval_prevJ : cur.getD (dmMajGridPrevJ vals.length θ r j) false =
-          decide (j ≤ (ws.take r).countP fun u => vals.getD u false) := by
-        rw [getD_evalCode_of_lt _ _ _ _ (by rw [hprev_len]; exact dmMajGridPrevJ_lt (by omega))]
-        unfold dmMajGridPrevJ
-        split_ifs with hj0 hr0
-        · simpa [hj0] using hbase_get 0 (by decide)
-        · simpa [hj0, hr0] using hbase_get 1 (by decide)
-        · simpa [Nat.sub_add_cancel (by omega : 1 ≤ r), Nat.sub_add_cancel (by omega : 1 ≤ j)]
-            using hprev_val (r - 1) (by omega) (j - 1) (by omega)
-      have hval_prevJ1 : cur.getD (dmMajGridPrevJ1 vals.length θ r j) false =
-          decide (j + 1 ≤ (ws.take r).countP fun u => vals.getD u false) := by
-        rw [getD_evalCode_of_lt _ _ _ _ (by rw [hprev_len]; exact dmMajGridPrevJ1_lt (by omega))]
-        unfold dmMajGridPrevJ1
-        split_ifs with hr0
-        · simpa [hr0] using hbase_get 1 (by decide)
-        · simpa [Nat.sub_add_cancel (by omega : 1 ≤ r)]
-            using hprev_val (r - 1) (by omega) j (by omega)
-      rw [hstep, List.getD_append_right _ _ _ _ (by simp [hcur_len]),
-        show (cur ++ [cur.getD (ws.getD r 0) false &&
-            cur.getD (dmMajGridPrevJ vals.length θ r j) false]).length =
-          vals.length + 2 + 2 * (r * θ + j) + 1 by simp [hcur_len],
-        Nat.sub_self, List.getD_cons_zero, hcur_w, hval_prevJ, hval_prevJ1,
-        List.take_succ_eq_append_getElem hr, List.countP_append, List.countP_cons, List.countP_nil,
-        ← List.getD_eq_getElem ws 0 hr, Bool.eq_iff_iff]
-      cases vals.getD (ws.getD r 0) false
-      · simp
-      · simp only [Bool.true_and, Bool.or_eq_true, decide_eq_true_eq, ↓reduceIte]
-        omega
+    simp only [dmMajGridPrevJ, ↓reduceIte, Nat.zero_mul]
+    split <;> omega
+  | succ r =>
+    simp only [dmMajGridPrevJ, Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel,
+      Nat.succ_mul]
+    split <;> omega
 
-private theorem evalCode_dmMajGrid {vals : List Bool} (ws : List ℕ) (hws_pos : 1 ≤ ws.length)
-    (hws : ∀ w ∈ ws, w < vals.length) :
+private theorem dmMajGrid_spec {b : ℕ} (ws : List ℕ) (hpos : 0 < ws.length)
+    (hws : ∀ w ∈ ws, w < b) :
     let θ := (ws.length + 1) / 2
-    (evalCode Boolean.interpretation false vals (dmMajGrid vals.length ws)).getD
-        (vals.length + 1 + 2 * ws.length * θ) false =
-      decide (θ ≤ ws.countP fun w => vals.getD w false) := by
+    AllGates WellFormedAt b (dmMajGrid b ws) ∧
+    ∀ v, AllGates (ConsistentAt v) b (dmMajGrid b ws) →
+      v (b + 1 + 2 * ws.length * θ) = decide (θ ≤ ws.countP v) := by
   intro θ
-  have hinv : ∀ r ≤ ws.length,
-      let tr := evalCode Boolean.interpretation false (vals ++ [true, false])
-        ((List.range r).flatMap (dmMajGridRow vals.length θ ws))
-      tr.length = vals.length + 2 + 2 * r * θ ∧
-      ∀ i < r, ∀ j < θ,
-        tr.getD (vals.length + 2 + 2 * (i * θ + j) + 1) false =
-          decide (j + 1 ≤ (ws.take (i + 1)).countP fun w => vals.getD w false) := by
-    intro r hr
-    induction r with
-    | zero => exact ⟨by simp, fun _ hi => by omega⟩
+  -- The same cell offsets serve both the wiring check and the value equations.
+  have cells (p : ℕ → Op × List ℕ → Prop) :
+      AllGates p b (dmMajGrid b ws) ↔ p b (.const true, []) ∧ p (b + 1) (.const false, []) ∧
+        ∀ r < ws.length, ∀ j < θ,
+          AllGates p (b + 2 + 2 * (r * θ + j)) (dmMajGridCell b θ ws r j) := by
+    rw [dmMajGrid, allGates_cons, allGates_cons, allGates_flatMap_range]
+    refine and_congr_right' (and_congr_right' (forall_congr' fun r => forall_congr' fun _ => ?_))
+    rw [sum_range_map_const (len := θ * 2)
+      (fun _ => by simp [dmMajGridRow, dmMajGridCell, List.length_flatMap, θ]),
+      dmMajGridRow, allGates_flatMap_range]
+    refine forall_congr' fun j => forall_congr' fun _ => ?_
+    rw [sum_range_map_const (len := 2) (fun _ => rfl),
+      show b + 1 + 1 + r * (θ * 2) + j * 2 = b + 2 + 2 * (r * θ + j) by ring]
+  rw [cells]
+  constructor
+  · refine ⟨wellFormedAt_const _, wellFormedAt_const _, fun r hr j hj => ?_⟩
+    have h₀ := dmMajGridPrevJ_lt (b := b) (r := r) hj.le
+    have h₁ : dmMajGridPrevJ1 b θ r j < b + 2 + 2 * (r * θ) :=
+      dmMajGridPrevJ_lt (j := j + 1) hj
+    rw [dmMajGridCell, allGates_cons, allGates_cons, List.getD_eq_getElem _ _ hr]
+    have := hws _ (List.getElem_mem hr)
+    exact ⟨wellFormedAt_two rfl (by omega) (by omega),
+      wellFormedAt_two rfl (by omega) (by omega), allGates_nil⟩
+  intro v hv
+  obtain ⟨ht, hf, step⟩ := (cells _).mp hv
+  rw [consistentAt_const] at ht hf
+  have count (r : ℕ) (hr : r ≤ ws.length) (j : ℕ) (hj : j ≤ θ) :
+      v (dmMajGridPrevJ b θ r j) = decide (j ≤ (ws.take r).countP v) := by
+    induction r generalizing j with
+    | zero => cases j <;> simp [dmMajGridPrevJ, ht, hf]
     | succ r ih =>
-      obtain ⟨hprev_len, hprev_val⟩ := ih (by omega)
-      rw [List.range_succ, List.flatMap_append, List.flatMap_singleton, evalCode_append,
-        dmMajGridRow]
-      obtain ⟨hfin_len, hfin_val⟩ :=
-        evalCode_dmMajGridRow hws (by omega) hprev_len hprev_val θ le_rfl
-      refine ⟨by rw [hfin_len]; ring, fun i hi j hj => ?_⟩
-      by_cases hir : i < r
-      · rw [getD_evalCode_of_lt _ _ _ _ (by rw [hprev_len]; nlinarith [Nat.mul_le_mul_right θ hir])]
-        exact hprev_val i hir j hj
-      · exact (by omega : i = r) ▸ hfin_val j hj
-  have hθ1 : 1 ≤ θ := by omega
-  rw [show evalCode Boolean.interpretation false vals (dmMajGrid vals.length ws) =
-        evalCode Boolean.interpretation false (vals ++ [true, false])
-          ((List.range ws.length).flatMap (dmMajGridRow vals.length θ ws)) by
-      simp only [dmMajGrid, evalCode, List.foldl_cons, evalCodeStep, Boolean.interpretation,
-        List.append_assoc, List.cons_append, List.nil_append]; rfl,
-    show vals.length + 1 + 2 * ws.length * θ =
-      vals.length + 2 + 2 * ((ws.length - 1) * θ + (θ - 1)) + 1 by
-      have := Nat.sub_add_cancel hws_pos
-      have := Nat.sub_add_cancel hθ1
-      nlinarith,
-    (hinv ws.length le_rfl).2 (ws.length - 1) (by omega) (θ - 1) (by omega),
-    Nat.sub_add_cancel hθ1, Nat.sub_add_cancel hws_pos, List.take_length]
+      cases j with
+      | zero => simp [dmMajGridPrevJ, ht]
+      | succ j =>
+        have h := step r hr j hj
+        simp only [dmMajGridCell, allGates_cons, consistentAt_two, Op.value] at h
+        change v (b + 2 + 2 * (r * θ + j) + 1) = _
+        rw [h.2.1, h.1, ih (by omega) j (by omega),
+          show dmMajGridPrevJ1 b θ r j = dmMajGridPrevJ b θ r (j + 1) from rfl,
+          ih (by omega) (j + 1) hj, List.getD_eq_getElem _ _ hr,
+          List.take_succ_eq_append_getElem hr, List.countP_append, Bool.eq_iff_iff]
+        cases hbit : v ws[r] <;> simp [hbit]
+        omega
+  have hlast : dmMajGridPrevJ b θ ws.length θ = b + 1 + 2 * ws.length * θ := by
+    have hθ : 0 < θ := by omega
+    simp only [dmMajGridPrevJ, hθ.ne', hpos.ne', ↓reduceIte]
+    have h : (ws.length - 1) * θ + θ = ws.length * θ := by
+      rw [← Nat.add_one_mul, Nat.sub_add_cancel hpos]
+    rw [Nat.mul_assoc, ← h]
+    omega
+  simpa only [hlast, List.take_length] using count ws.length le_rfl θ le_rfl
 
 /-! ### 4. Wire-map and per-gate compiler invariants -/
 
@@ -438,159 +311,42 @@ private theorem getD_extWireMap_lt_pref (m : ℕ) (gs : List (Unbounded.ExtOp ×
     have := extWireMap_sum_succ ht_g
     omega
 
-private theorem isCodeFrom_compileOneExtGate {m k : ℕ} {wmap : List ℕ}
-    {g : Unbounded.ExtOp × List ℕ} (hg_ar : g.2.length = Unbounded.extSignature.Arity g.1)
-    (hws_lt : ∀ u ∈ g.2.map fun w => wmap.getD w 0, u < m + k) :
-    Program.IsCodeFrom Boolean.signature m k (compileOneExtGate (m + k) wmap g) := by
-  rcases g with ⟨(_ | n | n) | n, gws⟩
-  · rcases gws with _ | ⟨w0, _ | _⟩
-    · simp at hg_ar
-    · simp only [compileOneExtGate, Unbounded.ExtOp.toNat, ↓reduceIte, List.map_cons,
-        List.headD_cons]
-      exact ⟨⟨rfl, fun u hu => by
-        simpa [List.mem_singleton.1 hu] using hws_lt (wmap.getD w0 0) (by simp)⟩, trivial⟩
-    · simp at hg_ar
-  · simpa [compileOneExtGate, Unbounded.ExtOp.toNat, Nat.mul_add_mod] using
-      isCodeFrom_dmBinChain true (gws.map fun w => wmap.getD w 0) hws_lt
-  · simpa [compileOneExtGate, Unbounded.ExtOp.toNat, Nat.mul_add_mod] using
-      isCodeFrom_dmBinChain false (gws.map fun w => wmap.getD w 0) hws_lt
-  · simp only [compileOneExtGate, Unbounded.ExtOp.toNat, Nat.mul_add_mod,
-      show 3 * n + 3 ≠ 0 by omega, show (3 : ℕ) % 3 = 0 by decide,
-      Nat.zero_ne_one, show (0 : ℕ) ≠ 2 by decide, ↓reduceIte, List.length_map]
-    split_ifs
-    · exact ⟨⟨rfl, by simp⟩, trivial⟩
-    · exact isCodeFrom_dmMajGrid _ hws_lt
-
-private theorem map_vals_eq_ofFn {vals extVals : List Bool} {wmap : List ℕ} {gws : List ℕ} {k : ℕ}
-    (hk : gws.length = k)
-    (hws_val : ∀ i < gws.length,
-      vals.getD ((gws.map fun w => wmap.getD w 0).getD i 0) false =
-        extVals.getD (gws.getD i 0) false) :
-    (gws.map fun w => wmap.getD w 0).map (fun u => vals.getD u false) =
-      List.ofFn fun a : Fin k => gws[a.val]?.elim false fun w => extVals.getD w false := by
-  refine List.ext_getElem (by simp [hk]) fun i hi _ => ?_
-  simp only [List.length_map] at hi
-  simpa [List.getD_eq_getElem, hi] using hws_val i hi
-
-private theorem evalCode_compileOneExtGate {vals extVals : List Bool} {wmap : List ℕ}
-    {g : Unbounded.ExtOp × List ℕ} (hg_ar : g.2.length = Unbounded.extSignature.Arity g.1)
-    (hws_lt : ∀ u ∈ g.2.map fun w => wmap.getD w 0, u < vals.length)
-    (hws_val : ∀ i < g.2.length,
-      vals.getD ((g.2.map fun w => wmap.getD w 0).getD i 0) false =
-        extVals.getD (g.2.getD i 0) false) :
-    (evalCode Boolean.interpretation false vals (compileOneExtGate vals.length wmap g)).getD
-        (vals.length + extGateDMSize g - 1) false =
-      Unbounded.extInterpretation majority g.1
-        (fun a => g.2[a.val]?.elim false fun w => extVals.getD w false) := by
-  rcases g with ⟨(_ | k | k) | k, gws⟩
-  · rcases gws with _ | ⟨w0, _ | _⟩
-    · simp at hg_ar
-    · simpa [compileOneExtGate, extGateDMSize, Unbounded.ExtOp.toNat, evalCode, evalCodeStep,
-        Boolean.interpretation] using hws_val 0 (by simp)
-    · simp at hg_ar
-  · let ws' := gws.map fun w => wmap.getD w 0
-    simp only [extGateDMSize, compileOneExtGate, Unbounded.ExtOp.toNat, Nat.mul_add_mod,
-      show 3 * k + 1 ≠ 0 by omega, ↓reduceIte]
-    rw [show vals.length + (gws.length + 1) - 1 = vals.length + ws'.length by simp [ws'],
-      evalCode_dmBinChain true ws' hws_lt, ite_eq_left rfl,
-      show (ws'.all fun u => vals.getD u false) = (ws'.map fun u => vals.getD u false).all id from
-        (List.all_map (p := id) (f := fun u => vals.getD u false)).symm,
-      map_vals_eq_ofFn hg_ar hws_val, Bool.eq_iff_iff]
-    simp [Unbounded.extInterpretation_ac, Unbounded.interpretation_and]
-  · let ws' := gws.map fun w => wmap.getD w 0
-    simp only [extGateDMSize, compileOneExtGate, Unbounded.ExtOp.toNat, Nat.mul_add_mod,
-      show 3 * k + 2 ≠ 0 by omega, show (2 : ℕ) ≠ 1 by decide, ↓reduceIte]
-    rw [show vals.length + (gws.length + 1) - 1 = vals.length + ws'.length by simp [ws'],
-      evalCode_dmBinChain false ws' hws_lt, ite_eq_right Bool.false_ne_true,
-      show (ws'.any fun u => vals.getD u false) = (ws'.map fun u => vals.getD u false).any id from
-        (List.any_map (p := id) (f := fun u => vals.getD u false)).symm,
-      map_vals_eq_ofFn hg_ar hws_val, Bool.eq_iff_iff]
-    simp [Unbounded.extInterpretation_ac, Unbounded.interpretation_or]
-  · let ws' := gws.map fun w => wmap.getD w 0
-    have hk : gws.length = k := hg_ar
-    simp only [extGateDMSize, compileOneExtGate, Unbounded.ExtOp.toNat, Nat.mul_add_mod,
-      show 3 * k + 3 ≠ 0 by omega, show (3 : ℕ) % 3 = 0 by decide,
-      Nat.zero_ne_one, show (0 : ℕ) ≠ 2 by decide, ↓reduceIte, List.length_map]
-    rcases Nat.eq_zero_or_pos k with rfl | hk_pos
-    · simp [hk, evalCode, evalCodeStep, Boolean.interpretation, majority, threshold_apply]
-    · simp only [show gws.length ≠ 0 by omega, ↓reduceIte]
-      rw [show vals.length + (2 + 2 * gws.length * ((gws.length + 1) / 2)) - 1 =
-          vals.length + 1 + 2 * ws'.length * ((ws'.length + 1) / 2) by simp [ws']; omega,
-        evalCode_dmMajGrid ws' (by simp [ws']; omega) hws_lt,
-        show (ws'.countP fun u => vals.getD u false) =
-          BitString.weight
-            (fun a : Fin k => gws[a.val]?.elim false fun w => extVals.getD w false) by
-          rw [show (ws'.countP fun u => vals.getD u false) =
-                (ws'.map fun u => vals.getD u false).countP id from
-              (List.countP_map (p := id) (f := fun u => vals.getD u false)).symm,
-            map_vals_eq_ofFn hg_ar hws_val, List.ofFn_eq_map, List.countP_map,
-            List.countP_eq_length_filter,
-            ← List.toFinset_card_of_nodup ((List.nodup_finRange k).filter _), BitString.weight]
-          exact congrArg Finset.card (by ext a; simp)]
-      simp [ws', majority, threshold_apply, hk]
-
-private theorem compileExtCodeToDM_prefix_spec {m : ℕ} {gs : List (Unbounded.ExtOp × List ℕ)}
-    (hisCode : Program.IsCodeFrom Unbounded.extSignature m 0 gs) :
-    let sizes := gs.map extGateDMSize
-    let wmap := extWireMap m gs
-    let blk := fun t => compileOneExtGate (m + (sizes.take t).sum) wmap (gs.getD t (.ac .not, []))
-    ∀ r ≤ gs.length,
-      ((List.range r).flatMap blk).length = (sizes.take r).sum ∧
-      Program.IsCodeFrom Boolean.signature m 0 ((List.range r).flatMap blk) ∧
-      ∀ (x : BitString m) (idx : ℕ), idx < m + r →
-        (evalCode Boolean.interpretation false (List.ofFn x) ((List.range r).flatMap blk)).getD
-            (wmap.getD idx 0) false =
-          (evalCode (Unbounded.extInterpretation majority) false (List.ofFn x) (gs.take r)).getD
-            idx false := by
-  intro sizes wmap blk r hr
-  induction r with
-  | zero =>
-    exact ⟨by simp, Program.isCodeFrom_nil _, fun x idx hidx => by
-      simp only [List.range_zero, List.flatMap_nil, List.take_zero, add_zero] at hidx ⊢
-      rw [getD_extWireMap_input m gs hidx]
-      rfl⟩
-  | succ r ih =>
-    obtain ⟨hlen_r, hwf_r, hagr_r⟩ := ih (by omega)
-    have hr_lt : r < gs.length := by omega
-    obtain ⟨hg_ar, hg_lt⟩ := hisCode.getElem r hr_lt
-    have hblk_eq : blk r = compileOneExtGate (m + (sizes.take r).sum) wmap gs[r] := by
-      simp only [blk, List.getD_eq_getElem gs _ hr_lt]
-    have hws_lt : ∀ u ∈ gs[r].2.map fun w => wmap.getD w 0, u < m + (sizes.take r).sum :=
-      fun u hu => by
-      obtain ⟨w, hw, rfl⟩ := List.mem_map.1 hu
-      exact getD_extWireMap_lt_pref m gs (by omega) (hg_lt w hw)
-    rw [List.range_succ, List.flatMap_append, List.flatMap_singleton]
-    refine ⟨by
-        rw [List.length_append, hlen_r, hblk_eq, length_compileOneExtGate,
-          extWireMap_sum_succ hr_lt],
-      (Program.isCodeFrom_append _ _ _).2 ⟨hwf_r, by
-        rw [zero_add, hlen_r, hblk_eq]; exact isCodeFrom_compileOneExtGate hg_ar hws_lt⟩,
-      fun x idx hidx => ?_⟩
-    rw [List.take_succ_eq_append_getElem hr_lt, evalCode_append, evalCode_append]
-    have hvals_len :
-        (evalCode Boolean.interpretation false (List.ofFn x) ((List.range r).flatMap blk)).length =
-        m + (sizes.take r).sum := by rw [length_evalCode, List.length_ofFn, hlen_r]
-    have hext_len :
-        (evalCode (Unbounded.extInterpretation majority) false (List.ofFn x) (gs.take r)).length =
-        m + r := by
-      rw [length_evalCode, List.length_ofFn, List.length_take, Nat.min_eq_left (by omega)]
-    by_cases hlt : idx < m + r
-    · rw [getD_evalCode_of_lt Boolean.interpretation false _ (blk r)
-          (hvals_len ▸ getD_extWireMap_lt_pref m gs (by omega) hlt),
-        hagr_r x idx hlt,
-        getD_evalCode_of_lt (Unbounded.extInterpretation majority) false _ [gs[r]] (by omega)]
-    · obtain rfl : idx = m + r := by omega
-      rw [getD_extWireMap_gate m gs hr_lt, extWireMap_sum_succ hr_lt, hblk_eq,
-        show evalCode (Unbounded.extInterpretation majority) false _ [gs[r]] = _ ++ [_] from rfl,
-        List.getD_append_right _ _ _ _ hext_len.le, hext_len, Nat.sub_self, List.getD_cons_zero,
-        show m + ((sizes.take r).sum + extGateDMSize gs[r]) - 1 =
-          (m + (sizes.take r).sum) + extGateDMSize gs[r] - 1 by omega,
-        ← hvals_len]
-      refine evalCode_compileOneExtGate hg_ar (by simpa only [hvals_len] using hws_lt)
-        fun i hi => ?_
-      rw [List.getD_eq_getElem (gs[r].2.map fun w => wmap.getD w 0) 0 (by simp [hi]),
-        List.getD_eq_getElem gs[r].2 0 hi, List.getElem_map]
-      exact hagr_r x gs[r].2[i] (hg_lt gs[r].2[i] (List.getElem_mem hi))
+private theorem compileOneExtGate_spec {b : ℕ} (wmap : List ℕ) (op : Unbounded.ExtOp)
+    (ws : Fin op.arity → ℕ) (hws : ∀ i, wmap.getD (ws i) 0 < b) :
+    let g := (op, List.ofFn ws)
+    let block := compileOneExtGate b wmap g
+    AllGates WellFormedAt b block ∧
+      ∀ v, AllGates (ConsistentAt v) b block →
+        v (b + extGateDMSize g - 1) =
+          Unbounded.extInterpretation majority op (fun i => v (wmap.getD (ws i) 0)) := by
+  let u := fun i => wmap.getD (ws i) 0
+  have h : ∀ w ∈ List.ofFn u, w < b := List.forall_mem_ofFn_iff.mpr hws
+  rcases op with (_ | k | k) | k
+  · simp only [compileOneExtGate, extGateDMSize, Unbounded.ExtOp.toNat, ↓reduceIte,
+      Nat.add_sub_cancel, List.map_ofFn, allGates_cons, allGates_nil, and_true]
+    exact ⟨wellFormedAt_not (hws 0), fun _ hv => hv⟩
+  · simp only [compileOneExtGate, extGateDMSize, Unbounded.ExtOp.toNat, Nat.mul_add_mod,
+      show 3 * k + 1 ≠ 0 by omega, ↓reduceIte, List.map_ofFn, ← Nat.add_assoc,
+      Nat.add_sub_cancel]
+    refine (dmBinChain_spec true _ h).imp_right fun he v hv => Bool.eq_iff_iff.mpr ?_
+    simpa [u] using Bool.eq_iff_iff.mp (he v hv)
+  · simp only [compileOneExtGate, extGateDMSize, Unbounded.ExtOp.toNat, Nat.mul_add_mod,
+      show 3 * k + 2 ≠ 0 by omega, show (2 : ℕ) ≠ 1 by decide, ↓reduceIte, List.map_ofFn,
+      ← Nat.add_assoc, Nat.add_sub_cancel]
+    refine (dmBinChain_spec false _ h).imp_right fun he v hv => Bool.eq_iff_iff.mpr ?_
+    simpa [u, List.mem_ofFn] using Bool.eq_iff_iff.mp (he v hv)
+  · cases k with
+    | zero =>
+      simp [compileOneExtGate, extGateDMSize, Unbounded.ExtOp.toNat, majority, threshold,
+        allGates_cons, wellFormedAt_const, consistentAt_const]
+    | succ k =>
+      have last (n : ℕ) : b + (2 + n) - 1 = b + 1 + n := by omega
+      simpa only [compileOneExtGate, extGateDMSize, Unbounded.ExtOp.toNat, Nat.mul_add_mod,
+        show 3 * (k + 1) + 3 ≠ 0 by omega, show (3 : ℕ) % 3 = 0 by decide, Nat.zero_ne_one,
+        show (0 : ℕ) ≠ 2 by decide, ↓reduceIte, List.map_ofFn, List.length_ofFn,
+        Unbounded.ExtOp.arity, Nat.succ_ne_zero, Unbounded.extInterpretation_gate, majority,
+        threshold, BitString.weight, List.countP_ofFn, last, u, Function.comp_def] using!
+        dmMajGrid_spec _ (by simp) h
 
 private theorem compileExtCodeToDM_spec {m K : ℕ} (c : Circuit Unbounded.extSignature m 1)
     (hfan : c.FanInAtMost K) :
@@ -599,42 +355,77 @@ private theorem compileExtCodeToDM_spec {m K : ℕ} (c : Circuit Unbounded.extSi
       c'.size ≤ c.size * (K ^ 2 + K + 2) ∧
       ∀ x : BitString m, c'.eval Boolean.interpretation x 0 =
         c.eval (Unbounded.extInterpretation majority) x 0 := by
-  obtain ⟨hisCode, hout_len, hout_lt⟩ :=
-    (Circuit.isSome_ofCode_iff (σ := Unbounded.extSignature) (n := m) (m := 1) (code := c.code)).mp
-      (by simp only [Circuit.ofCode_code, Option.isSome_some])
-  obtain ⟨hlen_dm, hwf_dm, hagr_dm⟩ := compileExtCodeToDM_prefix_spec hisCode c.code.1.length le_rfl
-  have htake : (c.code.1.map extGateDMSize).take c.code.1.length = c.code.1.map extGateDMSize :=
-    List.take_of_length_le (by simp)
-  have hlen_dm' : (compileExtCodeToDM m c.code).1.length = (c.code.1.map extGateDMSize).sum :=
-    hlen_dm.trans (congrArg List.sum htake)
+  let gs := c.code.1
+  let sizes := gs.map extGateDMSize
+  let wmap := extWireMap m gs
+  let blk := fun t => compileOneExtGate (m + (sizes.take t).sum) wmap (gs.getD t (.ac .not, []))
+  let dm := (List.range gs.length).flatMap blk
+  have offsets (r : ℕ) (hr : r ≤ gs.length) :
+      ((List.range r).map fun i => (blk i).length).sum = (sizes.take r).sum := by
+    refine congrArg List.sum <| List.ext_getElem (by simp [sizes, min_eq_left hr]) fun i hi _ => ?_
+    have hi' : i < gs.length := lt_of_lt_of_le (by simpa using hi) hr
+    simp [blk, sizes, length_compileOneExtGate, List.getElem?_eq_getElem hi']
+  have hlen : dm.length = (sizes.take gs.length).sum :=
+    (List.length_flatMap ..).trans (offsets _ le_rfl)
+  have block (i : Fin c.size) :
+      let line := c.program.lines i
+      let b := m + (sizes.take i).sum
+      AllGates WellFormedAt b (blk i) ∧ ∀ v, AllGates (ConsistentAt v) b (blk i) →
+        v (wmap.getD (m + i) 0) = Unbounded.extInterpretation majority line.op
+          (fun a => v (wmap.getD (line.wires a).toNat 0)) := by
+    have hi : i.val < gs.length := i.isLt.trans_eq c.length_code_fst.symm
+    have hget : gs.getD i (.ac .not, []) = (c.program.lines i).code := c.program.getD_code i _
+    have heq := (List.getD_eq_getElem gs (.ac .not, []) hi).symm.trans hget
+    dsimp only [blk, wmap, sizes]
+    rw [getD_extWireMap_gate m gs hi, extWireMap_sum_succ hi, hget, heq, ← Nat.add_assoc]
+    refine compileOneExtGate_spec _ _ (fun a => ((c.program.lines i).wires a).toNat) fun a => ?_
+    exact getD_extWireMap_lt_pref m gs hi.le (c.isOrdered_topology i a)
+  have hwf : Program.IsCodeFrom Boolean.signature m 0 dm := by
+    refine isCodeFrom_of_allGates (allGates_flatMap_range.mpr fun i hi => ?_)
+    rw [offsets i hi.le]
+    exact (block ⟨i, hi.trans_eq c.length_code_fst⟩).1
   obtain ⟨c', hc'⟩ := Option.isSome_iff_exists.1 <|
     (Circuit.isSome_ofCode_iff (σ := Boolean.signature) (n := m) (m := 1)
       (code := compileExtCodeToDM m c.code)).2
-      ⟨hwf_dm, by simp [compileExtCodeToDM, hout_len], fun i hi => by
-      obtain ⟨w, hw, rfl⟩ := List.mem_map.1 hi
-      rw [hlen_dm', ← htake]
-      exact getD_extWireMap_lt_pref m c.code.1 le_rfl (hout_lt w hw)⟩
-  have hc'_code : c'.code = compileExtCodeToDM m c.code := Circuit.code_of_ofCode_eq_some hc'
+      ⟨hwf, by simp [compileExtCodeToDM, Circuit.code], fun i hi => by
+        obtain ⟨w, hw, rfl⟩ := List.mem_map.1 hi
+        obtain ⟨o, rfl⟩ := List.mem_ofFn.mp hw
+        change wmap.getD (c.outputs o).toNat 0 < m + dm.length
+        rw [hlen]
+        exact getD_extWireMap_lt_pref m gs le_rfl
+          ((c.outputs o).toNat_lt.trans_eq (congrArg (m + ·) c.length_code_fst.symm))⟩
+  have hc'_code := Circuit.code_of_ofCode_eq_some hc'
   refine ⟨c', hc'_code, ?_, fun x => ?_⟩
-  · rw [← Circuit.length_code_fst c', hc'_code, hlen_dm']
-    exact (List.sum_le_sum (g := fun _ => K ^ 2 + K + 2) fun g hg => by
-      obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hg
-      have h2 : c.code.1[j].2.length ≤ K := by
-        rw [(hisCode.getElem j hj).1]
-        simpa [Circuit.code, Program.code_eq_ofFn_lines] using
-          Program.fanInAtMost_iff.1 hfan ⟨j, (Circuit.length_code_fst c) ▸ hj⟩
-      have := extGateDMSize_le c.code.1[j]
-      have := Nat.pow_le_pow_left h2 2
-      omega).trans_eq (by simp [Circuit.length_code_fst c])
-  · have h0 : 0 < c.code.2.length := by omega
-    rw [Circuit.eval_eq_getD c' Boolean.interpretation false x 0,
-      Circuit.eval_eq_getD c (Unbounded.extInterpretation majority) false x 0,
-      show (c'.outputs 0).toNat = c'.code.2.getD 0 0 by simp [Circuit.code],
-      show (c.outputs 0).toNat = c.code.2.getD 0 0 by simp [Circuit.code], hc'_code,
-      show (compileExtCodeToDM m c.code).2.getD 0 0 =
-        (extWireMap m c.code.1).getD (c.code.2.getD 0 0) 0 by simp [compileExtCodeToDM, h0]]
-    simpa only [compileExtCodeToDM, List.take_length] using hagr_dm x (c.code.2.getD 0 0)
-      (List.getD_eq_getElem c.code.2 0 h0 ▸ hout_lt c.code.2[0] (List.getElem_mem h0))
+  · rw [← Circuit.length_code_fst c', hc'_code]
+    change dm.length ≤ _
+    rw [hlen, List.take_of_length_le (by simp [sizes])]
+    refine (List.sum_le_sum (g := fun _ => K ^ 2 + K + 2) fun g hg =>
+      (extGateDMSize_le g).trans ?_).trans_eq (by simp [gs, c.length_code_fst])
+    have hall := Program.fanInAtMost_iff_code_all.mp hfan
+    have h := of_decide_eq_true (List.all_eq_true.mp hall g hg)
+    exact Nat.add_le_add_right (Nat.add_le_add (Nat.pow_le_pow_left h 2) h) 2
+  let v := fun w => (evalCode Boolean.interpretation false (List.ofFn x) dm).getD w false
+  have hv : AllGates (ConsistentAt v) m dm := by
+    intro i hi
+    simpa only [ConsistentAt, v, List.length_ofFn, interpretation_eq_value _ (hwf.getElem i hi).1]
+      using getD_evalCode Boolean.interpretation false (List.ofFn x)
+        (gates := dm) (by simpa only [List.length_ofFn] using hwf) (List.getElem?_eq_getElem hi)
+  -- Pull the finished evaluation back along the wire map, not along successive prefixes.
+  have trace : (fun w : Wire m c.size => v (wmap.getD w.toNat 0)) =
+      c.program.trace (Unbounded.extInterpretation majority) x := by
+    refine Program.eq_trace_of_forall_gate (fun i => ?_) fun i => ?_
+    · dsimp only [Wire.toNat_input, wmap, v]
+      rw [getD_extWireMap_input m gs i.isLt, getD_evalCode_of_lt _ _ _ _ (by simp)]
+      simp
+    · have hi : i.val < gs.length := i.isLt.trans_eq c.length_code_fst.symm
+      have h := allGates_flatMap_range.mp hv i hi
+      rw [offsets _ hi.le] at h
+      exact (block i).2 v h
+  have hout : (c'.outputs 0).toNat = wmap.getD (c.outputs 0).toNat 0 := by
+    simpa [compileExtCodeToDM, Circuit.code, gs, wmap] using
+      congrArg (fun cd => cd.2.getD 0 0) hc'_code
+  rw [Circuit.eval_eq_getD c' Boolean.interpretation false x 0, hc'_code, hout]
+  exact congrFun trace (c.outputs 0)
 
 /-! ### 5. Polynomial-time computability and circuit-level wrapper -/
 

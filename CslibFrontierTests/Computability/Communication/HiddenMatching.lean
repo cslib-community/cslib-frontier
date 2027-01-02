@@ -97,8 +97,7 @@ example :
       (9 * Real.log (𝔼 x, (A : Set (BitString 4)).indicator (1 : BitString 4 → ℝ) x)⁻¹ ^ 2 + 3) *
         (𝔼 x, (A : Set (BitString 4)).indicator (1 : BitString 4 → ℝ) x) ^ 2 / (2 * 2 - 1) := by
   intro A
-  have hne : A.Nonempty := Finset.singleton_nonempty _
-  refine ⟨?_, by simpa using hm_set_expect_edge_sq_le (n := 2) (by omega) A hne⟩
+  refine ⟨?_, by simpa using hm_set_expect_edge_sq_le (n := 2) (by omega) A⟩
   have hind : (A : Set (BitString 4)).indicator (1 : BitString 4 → ℝ) =
       fun x => if x = fun _ => false then (1 : ℝ) else 0 := by
     funext x

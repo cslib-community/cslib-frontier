@@ -438,39 +438,11 @@ theorem not_isExtQueryBounded_randSFESimOfBitOT_pred {n : ℕ} (wIn wRand wOut :
     have hpos : 0 < n * wOut κ := Nat.mul_pos (Nat.lt_of_le_of_lt (Nat.zero_le _) r.isLt) hwOut
     simp only [M, w, gmwCodeCap, Circuit.code, List.length_ofFn]
     omega
-  obtain ⟨h₀, sAG, f, hf⟩ := exists_sendOpen_witness_sim κ M w hw hr hneU
-  let opd : List (Fin n → Bool) := List.replicate M (fun _ => false)
+  obtain ⟨h₀, sAG, -, -, f, hf⟩ := exists_sendOpen_witness_sim κ M w hw hr hneU
   have h1 := honest_outer_of_isExtQueryBounded hneU h (.sendOpen h₀ w r) sAG
-    (witnessDense M opd true)
+    (witnessDense M (List.replicate M (fun _ => false)) true)
   rw [gmwCircuitFamilyCap_eq_code, hf] at h1
-  have hsD := witnessDense_valid M (opd := opd) (by simp [opd]) true
-  have h2 := peel_foldlM_corrupt Cset (fun p b => ProbOracleComp.IsQueryBounded
-      ((randSFEHonestSim n wIn wRand κ Cset).runFrom
-        (liftSubNet (In := SFEInput (List Bool)) (Out := SFEOutput (List Bool))
-          (NetQ := Unit) (NetR := Unit)
-          ((maliciousGMWCircuitFamilySim n (fun κ => wIn κ + wRand κ) wOut D κ Cset).runFrom
-            (liftSubNet (In := SFEInput (List Bool)) (Out := SFEOutput (List Bool))
-              (NetQ := Unit) (NetR := Unit) p) (witnessDense M opd true))) PUnit.unit) b) _
-    (fun j hj _ _ hm => by
-      simp only [AuthGMWSim.qIdealParty, bind_assoc, pure_bind] at hm
-      have hm' := peel_randSFE_gmw_poll hsD (fun s₁ =>
-          let (rep, s₂) := s₁.stepInput M j (.openTo w r)
-          pure (.inr (.inr (.inl rep)), s₂))
-        (by
-          dsimp only [maliciousGMWCircuitFamilySim, maliciousGMWCircuitFamilySimHandle, StateT.run]
-          rw [ite_eq_right hneU, ite_eq_left hj]) _ hm
-      have hsi : (witnessDense M opd true).stepInput M j (.openTo w r) =
-          (none, witnessDense M opd true) := by
-        simp [DenseAuthState.stepInput, witnessDense, hw, List.getD_eq_getElem?_getD]
-      simpa only [hsi, pure_bind, subReply] using hm') _ h1
-  have hq : AuthGMWSim.qIdealBack (.deliverOpen w r) >>= (fun _ =>
-      AuthGMWSim.qIdealParty r (.queryOpen w) >>= f) =
-      queryNet (.inr (.deliverOpen w r)) >>= fun _ => queryNet (.inl (r, .queryOpen w)) >>=
-        fun rep => (match rep with | .inl o => pure o | .inr _ => pure none) >>= f := by
-    simp only [AuthGMWSim.qIdealBack, AuthGMWSim.qIdealParty, bind_assoc]
-    exact congrArg _ (funext fun rep => by cases rep <;> rfl)
-  rw [hq] at h2
-  have hle := le_of_isQueryBounded_randSFE_deliverOpen_queryOpen hr hneU hw _ h2
+  have hle := le_of_isQueryBounded_randSFE_sendOpen_witness hr hneU hw _ h1
   omega
 
 end Cslib.Crypto.Protocols.UC

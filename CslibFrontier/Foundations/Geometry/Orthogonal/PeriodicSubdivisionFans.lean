@@ -1393,16 +1393,6 @@ private theorem bendSubdivisionRasterCore_disjoint_of_ordered_sameSide {D : Peri
     have hm₁ : 12 * (D.gridSize : ℝ) + 6 < m := by exact_mod_cast hm
     linarith only [hgap, hwbound, hm₁]
 
-private theorem straightRay_sign_ofDisplacement (p : Point) :
-    match StraightRay.ofDisplacement p with
-    | .right _ => p.1.sign = 1
-    | .left _ => p.1.sign = -1
-    | .up | .down => p.1.sign = 0 := by
-  rcases lt_trichotomy p.1 0 with h | h | h
-  · simp [StraightRay.ofDisplacement, h, h.not_gt, Int.sign_eq_neg_one_of_neg h]
-  · by_cases hy : 0 < p.2 <;> simp [StraightRay.ofDisplacement, h, hy]
-  · simp [StraightRay.ofDisplacement, h, Int.sign_eq_one_of_pos h]
-
 /-- Distinct incidences at a common lifted vertex have disjoint raster cores after the
 two indicated linear dilations. -/
 private theorem bendSubdivisionRasterCore_disjoint_of_incident {D : PeriodicDrawing G}
@@ -1423,13 +1413,9 @@ private theorem bendSubdivisionRasterCore_disjoint_of_incident {D : PeriodicDraw
   let s := fun l : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy =>
     (x ⟨l.edge, !l.atTarget⟩ - x l).sign
   have hsign (l : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy) :
-      match D.bendSubdivisionRay l with
-      | .right _ => s l = 1
-      | .left _ => s l = -1
-      | .up | .down => s l = 0 :=
-    straightRay_sign_ofDisplacement (D.bendSubdivisionDrawing.liftPoint
-      (⟨l.edge, !l.atTarget⟩ : PeriodicGraph.Incidence _).vertexCopy -
-      D.bendSubdivisionDrawing.liftPoint l.vertexCopy)
+      (BendFan.RayClass.ofRay (D.bendSubdivisionRay l)).horizontalSign = s l :=
+    (BendFan.RayClass.signs_ofDisplacement
+      (bendSubdivisionIncidence_displacement_ne_zero hD.1 l)).1
   have hsi := hsign i
   have hsj := hsign j
   cases hi : D.bendSubdivisionRay i <;> cases hj : D.bendSubdivisionRay j
@@ -1443,8 +1429,8 @@ private theorem bendSubdivisionRasterCore_disjoint_of_incident {D : PeriodicDraw
       change s i ≠ s j
       rw [hi] at hsi
       rw [hj] at hsj
-      rw [hsi, hsj]
-      decide
+      simp only [← hsi, ← hsj, BendFan.RayClass.ofRay]
+      split_ifs <;> decide
   case right.right a b =>
     have hab : a ≠ b := fun h => hrays (hi.trans ((congrArg StraightRay.right h).trans hj.symm))
     rcases lt_or_gt_of_ne hab with h | h

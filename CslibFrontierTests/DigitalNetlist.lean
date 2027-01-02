@@ -9,6 +9,8 @@ module
 
 import CslibFrontier.Languages.Digital.Circuit
 meta import CslibFrontier.Languages.Digital.Cone
+meta import CslibFrontier.Languages.Digital.TruthTable
+meta import CslibFrontier.Languages.Digital.FaultSAT
 import CslibFrontier.Languages.Digital.Period
 import CslibFrontier.Languages.Digital.NetlistPrint
 import CslibFrontier.Computability.Circuit.Boolean.Iteration
@@ -50,6 +52,10 @@ import CslibFrontier.Tactic.DecideParse
   `Netlist.step`, and `Netlist.value` up to cycles `64`, `65`, `109`, `127`, `128`, and `254` on
   7-, 8-, and 64-flip-flop netlists (including multi-output `List.ofFn` projections) as well as
   malformed and 0-register boundary netlists, alongside a kernel-checked boundary witness.
+* **Truth-table variable words and fault-SAT CNF generation**: executable `#guard` checks
+  exercise `Netlist.varWord` up to `n = 14` (`16384`-bit words without exponential recursion) and
+  `Netlist.faultCNF` on exact small/edge reference cases plus a 10-cycle, 72-signal, 300-fault
+  scaling netlist.
 -/
 
 set_option linter.privateModule false
@@ -612,5 +618,93 @@ theorem shiftFeedback8_kernel_boundary :
       shiftFeedback8Netlist.value pulse3 zero8 2 7 = true ∧
       shiftFeedback8Netlist.value pulse3 zero8 2 8 = false := by
   decide +kernel
+
+/-! ### Executable truth-table variable words (`Netlist.varWord`) -/
+
+-- Exact agreement of `Netlist.varWord` across all small `(n, p)` and bit positions.
+set_option linter.hashCommand false in
+#guard
+  (List.range 6).all fun n =>
+    (List.range 7).all fun p =>
+      let w := Netlist.varWord n p
+      (List.range (2 ^ n + 4)).all fun a =>
+        w.testBit a == (decide (a < 2 ^ n) && a.testBit p)
+
+-- Scaling regressions at `n = 12` (`4096` bits) and `n = 14` (`16384` bits), where unshared
+-- recursion in `Netlist.varWord` would perform `2 ^ n - 1` recursive calls.
+set_option linter.hashCommand false in
+#guard
+  let w12 := Netlist.varWord 12 0
+  let w14_0 := Netlist.varWord 14 0
+  let w14_7 := Netlist.varWord 14 7
+  let w14_13 := Netlist.varWord 14 13
+  (List.range 4096).all (fun a => w12.testBit a == a.testBit 0) &&
+    !w12.testBit 4096 &&
+    (List.range 64).all (fun a => w14_0.testBit a == a.testBit 0) &&
+    w14_0.testBit 16383 && !w14_0.testBit 16382 && !w14_0.testBit 16384 &&
+    !w14_7.testBit 0 && !w14_7.testBit 127 && w14_7.testBit 128 &&
+    !w14_7.testBit 16255 && w14_7.testBit 16256 && w14_7.testBit 16383 &&
+    !w14_7.testBit 16384 &&
+    !w14_13.testBit 8191 && w14_13.testBit 8192 && w14_13.testBit 16383 &&
+    !w14_13.testBit 16384 &&
+    Netlist.varWord 14 14 == 0 && Netlist.varWord 14 20 == 0
+
+/-! ### Pre-indexed fault-SAT CNF generation (`Netlist.faultCNF`) -/
+
+/-- A 72-signal multi-cycle netlist (2 inputs, 10 flip-flops, 60 binary gates) for scaling tests
+of `Netlist.faultCNF`. -/
+private def faultScaleNetlist : Netlist where
+  inputs := 2
+  next := (List.range 10).map fun i => 62 + i
+  gates := (List.range 60).map fun i =>
+    let op := match i % 3 with | 0 => Op.xor | 1 => Op.and | _ => Op.or
+    (op, [i % 12, (i + 1) % 12])
+
+-- Exact list equality of `Netlist.faultCNF` against its definitional expansion across small
+-- circuits and edge cases (`horizon = 0`, `signalCount = 0`, empty/duplicate/out-of-range faults,
+-- `k = 0`, and LUT4/flip-flop/input gates).
+set_option linter.hashCommand false in
+#guard
+  let refCNF (N : Netlist) (P : FaultSpec) (us : ℕ → BitString N.inputs)
+      (x : BitString N.regs) (k : ℕ) :=
+    [(0, false)] ::
+      (((List.range P.horizon).flatMap fun t =>
+          (List.range N.signalCount).flatMap fun j => N.nodeClauses P us x t j) ++
+        N.silenceClauses P us x ++ N.counterClauses P k)
+  let smallN : Netlist :=
+    { inputs := 2, next := [4, 5]
+      gates := [(.xor, [0, 2]), (.lut4 0xE8E8#16, [0, 1, 2, 3]), (.or, [4, 5])] }
+  let smallUs : ℕ → BitString smallN.inputs := fun t i => (t + i.val) % 2 == 1
+  let smallX : BitString smallN.regs := ![true, false]
+  let smallFaults : List Fault :=
+    [⟨0, 0, .flip⟩, ⟨4, 1, .stuck true⟩, ⟨0, 0, .stuck false⟩, ⟨99, 0, .flip⟩,
+      ⟨2, 5, .stuck true⟩, ⟨4, 1, .flip⟩, ⟨3, 1, .stuck false⟩]
+  let smallP : FaultSpec := ⟨[4, 6], 5, 2, smallFaults⟩
+  let emptyN : Netlist := { inputs := 0, next := [], gates := [] }
+  let emptyUs : ℕ → BitString emptyN.inputs := fun _ => Fin.elim0
+  let pH0 : FaultSpec := ⟨[0], 1, 0, smallFaults⟩
+  let pEmptyA : FaultSpec := ⟨[], 5, 2, []⟩
+  smallN.faultCNF smallP smallUs smallX 2 == refCNF smallN smallP smallUs smallX 2 &&
+    smallN.faultCNF smallP smallUs smallX 0 == refCNF smallN smallP smallUs smallX 0 &&
+    smallN.faultCNF pH0 smallUs smallX 2 == refCNF smallN pH0 smallUs smallX 2 &&
+    smallN.faultCNF pEmptyA smallUs smallX 2 == refCNF smallN pEmptyA smallUs smallX 2 &&
+    emptyN.faultCNF ⟨[], 0, 2, []⟩ emptyUs Fin.elim0 1 ==
+      refCNF emptyN ⟨[], 0, 2, []⟩ emptyUs Fin.elim0 1
+
+-- Scaling regression: 10 cycles, 72 signals (60 gates + 10 flip-flops + 2 inputs), 300 allowed
+-- faults, and `k = 2` (`4695` clauses total), spot-checking section boundaries and endpoints.
+set_option linter.hashCommand false in
+#guard
+  let us : ℕ → BitString faultScaleNetlist.inputs := fun t i => (t + i.val) % 2 == 0
+  let x : BitString faultScaleNetlist.regs := fun i => i.val % 3 == 0
+  let P : FaultSpec := ⟨[2, 3, 71], 70, 10, Fault.grid (List.range 10) 10⟩
+  let cnf := faultScaleNetlist.faultCNF P us x 2
+  cnf.length == 4695 &&
+    cnf.head? == some [(0, false)] &&
+    cnf[3127]? == some ((List.range 10).map fun t => (1 + t, true)) &&
+    cnf[3193]? == some [(faultScaleNetlist.cntVar P 2 0 0, false)] &&
+    cnf[3194]? == some [(faultScaleNetlist.cntVar P 2 0 1, false)] &&
+    cnf.getLast? == some [(1 + 10 + 299, false), (faultScaleNetlist.cntVar P 2 299 0, false),
+      (faultScaleNetlist.cntVar P 2 300 1, true)]
 
 end CslibFrontierTests.DigitalNetlist

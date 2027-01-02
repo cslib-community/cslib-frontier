@@ -67,8 +67,7 @@ abbrev powersEnc (P : PairingGroupFamily) (d : P.G₀.Desc) :
 enc_structure encQDBDHIInput (P : PairingGroupFamily) : QDBDHIInput P where
   secParam : encUnary,
   groupParameters : P.G₀.encDesc,
-  powers₀ : (encList (powersEnc P groupParameters)) using
-    ((encList (powersEnc P groupParameters)).injective),
+  powers₀ : (encList (powersEnc P groupParameters)),
   leftOne : (P.G₁.encode groupParameters) using (P.G₁.encode_injective groupParameters),
   targetChallenge : (P.GT.encode groupParameters) using (P.GT.encode_injective groupParameters)
 
