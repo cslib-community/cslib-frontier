@@ -293,8 +293,9 @@ theorem hqcSystematicMatrix_mulVec_append {n : ℕ} (h x y : BitString n) :
       dotProduct, map_sum, map_mul]
   rw [hleft, hright, HQC.syndrome, toZModSpace_apply, toZModSpace_apply, Pi.add_apply, map_add]
 
-/-- Converting a `BitString n` to `Fin n → ZMod 2` via `toZModSpace` preserves Hamming weight. -/
-@[simp, scoped grind =]
+/-- Converting a `BitString n` to `Fin n → ZMod 2` via `toZModSpace` preserves Hamming weight.
+Not `simp`: `BitString.hammingNorm_toZModSpace` already rewrites the left-hand side. -/
+@[scoped grind =]
 theorem hammingNorm_toZModSpace_eq_weight {n : ℕ} (x : BitString n) :
     hammingNorm (toZModSpace (Fin n) x) = BitString.weight x := by
   simp only [hammingNorm, BitString.weight, toZModSpace_apply]
