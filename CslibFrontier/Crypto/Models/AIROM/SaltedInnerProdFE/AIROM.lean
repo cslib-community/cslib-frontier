@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedInnerProdFE.BFROM
-public import CslibFrontier.Crypto.Models.AIROM.SaltedInnerProdFE.ZeroQuery
+import CslibFrontier.Crypto.Models.AIROM.SaltedInnerProdFE.ZeroQuery
 import CslibFrontier.Crypto.Models.AIROM.PolyLift
-import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -82,7 +81,7 @@ preprocessing adversary `A` with `S` advice bits, any `1 <= P`, and any `0 < sla
 IND-CPA advantage is bounded unconditionally (no DDH assumption) by
 `P / (|Salt| * |F| ^ (ell + 1)) + 2 * log 2 * (S + slack) * ell / P + 2 ^ (-slack)`. -/
 public theorem airom_saltedIPFE_zero_queries_le {S q P : ℕ}
-    {g : G} (hg : Function.Bijective fun k : F => k • g)
+    {g : G} (hg : g ≠ 0)
     (A : SaltedIPFEAdversary F G Salt State ell S)
     (hA : A.IsQueryBounded 0) (hP : 1 ≤ P) {slack : ℝ} (hslack : 0 < slack) :
     (Game.advantage (saltedIPFEGame g q false A) (saltedIPFEGame g q true A) : ℝ) ≤
@@ -97,7 +96,7 @@ public theorem airom_saltedIPFE_zero_queries_le {S q P : ℕ}
 /-- **Junk-free Pure-ROM (`S = 0, T = 0`) Exact Zero Advantage.** With no advice and no online RO
 queries, selective IND-CPA advantage is identically `0` (no `P`, no `slack`, no DDH assumption). -/
 public theorem airom_saltedIPFE_zero_zero_eq_zero {q : ℕ}
-    {g : G} (hg : Function.Bijective fun k : F => k • g)
+    {g : G} (hg : g ≠ 0)
     (A : SaltedIPFEAdversary F G Salt State ell 0)
     (hA : A.IsQueryBounded 0) :
     Game.advantage (saltedIPFEGame g q false A) (saltedIPFEGame g q true A) = 0 := by
@@ -181,6 +180,29 @@ end ConcreteAIROM
 
 section Asymptotic
 
+private def reindexZeroAdvice {F G Salt State : Type} {ell S : ℕ}
+    (A : SaltedIPFEAdversary F G Salt State ell S) (hS : S = 0) :
+    SaltedIPFEAdversary F G Salt State ell 0 :=
+  { preprocess := fun _ => Fin.elim0
+    online := fun _ => A.online (fun i => (Nat.not_lt_zero i.val (hS ▸ i.isLt)).elim) }
+
+private theorem isQueryBounded_reindexZeroAdvice {F G Salt State : Type} {ell S T : ℕ}
+    {A : SaltedIPFEAdversary F G Salt State ell S} (hA : A.IsQueryBounded T) (hS : S = 0) :
+    (reindexZeroAdvice A hS).IsQueryBounded T :=
+  AIROMAdversary.isQueryBounded_of_forall fun _ c =>
+    hA.online_bounded (fun i => (Nat.not_lt_zero i.val (hS ▸ i.isLt)).elim) c
+
+private theorem saltedIPFEGame_eq_reindexZeroAdvice {F G Salt State : Type} {ell S q : ℕ}
+    [CommRing F] [Fintype F] [DecidableEq F]
+    [AddCommGroup G] [Module F G] [Fintype G] [DecidableEq G]
+    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    (g : G) (side : Bool) (A : SaltedIPFEAdversary F G Salt State ell S) (hS : S = 0) :
+    saltedIPFEGame g q side A = saltedIPFEGame g q side (reindexZeroAdvice A hS) := by
+  have hσ (σ : BitString S) : σ = fun i => (Nat.not_lt_zero i.val (hS ▸ i.isLt)).elim :=
+    funext fun i => (Nat.not_lt_zero i.val (hS ▸ i.isLt)).elim
+  simp only [saltedIPFEGame, airomGame, hσ (A.preprocess _)]
+  rfl
+
 variable {F G Salt State : ℕ → Type} {ell : ℕ → ℕ}
   [∀ n, Field (F n)] [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)]
   [∀ n, AddCommGroup (G n)] [∀ n, Module (F n) (G n)]
@@ -189,13 +211,13 @@ variable {F G Salt State : ℕ → Type} {ell : ℕ → ℕ}
 
 /-- **Unconditional Asymptotic `T = 0` `AI-ROM` Selective IND-CPA Security.** Uses
 `Cslib.Crypto.AIROM.negligible_of_airom_poly` with `T_exp n = max 1 (ell n)` and requires only
-polynomially bounded `ell` and negligible `S n / (|Salt n| * |F n| ^ (ell n + 1))` (no DDH
-assumption and no bound on `q`). -/
+polynomially bounded `ell`, `g n != 0`, and negligible `S n / (|Salt n| * |F n| ^ (ell n + 1))`
+(no DDH assumption and no bound on `q`). -/
 public theorem negligible_airom_saltedIPFE_zero_queries {S q : ℕ → ℕ}
     (hell : PolynomiallyBounded ell)
     (hSD : Negligible fun n =>
       (S n : ℝ≥0) / ((Fintype.card (Salt n) : ℝ≥0) * (Fintype.card (F n) : ℝ≥0) ^ (ell n + 1)))
-    (g : ∀ n, G n) (hg : ∀ n, Function.Bijective fun k : F n => k • g n)
+    (g : ∀ n, G n) (hg : ∀ n, g n ≠ 0)
     (A : ∀ n, SaltedIPFEAdversary (F n) (G n) (Salt n) (State n) (ell n) (S n))
     (hA : ∀ n, (A n).IsQueryBounded 0) :
     Negligible fun n =>
@@ -213,20 +235,10 @@ public theorem negligible_airom_saltedIPFE_zero_queries {S q : ℕ → ℕ}
     refine .of_forall fun n hS => ?_
     have h0 : Game.advantage (saltedIPFEGame (g n) (q n) false (A n))
         (saltedIPFEGame (g n) (q n) true (A n)) = 0 := by
-      let An : SaltedIPFEAdversary (F n) (G n) (Salt n) (State n) (ell n) 0 :=
-        { preprocess := fun _ => Fin.elim0
-          online := fun _ => (A n).online (fun i => (Nat.not_lt_zero i.val (hS ▸ i.isLt)).elim) }
-      have hAn : An.IsQueryBounded 0 :=
-        AIROMAdversary.isQueryBounded_of_forall fun _ c =>
-          (hA n).online_bounded (fun i => (Nat.not_lt_zero i.val (hS ▸ i.isLt)).elim) c
-      have heq_game (side : Bool) :
-          saltedIPFEGame (g n) (q n) side (A n) = saltedIPFEGame (g n) (q n) side An := by
-        have hσ (σ : BitString (S n)) : σ = fun i => (Nat.not_lt_zero i.val (hS ▸ i.isLt)).elim :=
-          funext fun i => (Nat.not_lt_zero i.val (hS ▸ i.isLt)).elim
-        simp only [saltedIPFEGame, airomGame, hσ ((A n).preprocess _)]
-        rfl
-      rw [heq_game false, heq_game true]
-      exact airom_saltedIPFE_zero_zero_eq_zero (hg n) An hAn
+      rw [saltedIPFEGame_eq_reindexZeroAdvice (g n) false (A n) hS,
+        saltedIPFEGame_eq_reindexZeroAdvice (g n) true (A n) hS]
+      exact airom_saltedIPFE_zero_zero_eq_zero (hg n) (reindexZeroAdvice (A n) hS)
+        (isQueryBounded_reindexZeroAdvice (hA n) hS)
     simp [h0]
   · intro d
     refine .of_forall fun n hS1 => ?_
@@ -285,9 +297,10 @@ theorem): lifts `airom_saltedIPFE_le_of_ddh_le` through
 
 Exact positive sufficient hypotheses: `PolynomiallyBounded q`, `PolynomiallyBounded T`,
 `PolynomiallyBounded ell`, `Negligible (S n / (|Salt n| * |F n| ^ (ell n + 1)))`,
-`forall d, Negligible (eps_ddh d)`, and eventually `hDDHZero` (for `S n = 0`) and `hDDHBound` (for
-`1 <= S n`) on `saltedIPFEDDHRealGame` vs `saltedIPFEDDHRandGame`. For `T n >= 1`, `hDDHBound`
-requires `P_d(n) < |F n|`. -/
+`forall d, Negligible (eps_ddh d)`, and eventually `hDDHZero` (for `S n = 0`, bounded once by
+`eps_ddh 0 n` since `negligible_of_airom_poly` receives `eps_ddh d n + eps_ddh 0 n`) and
+`hDDHBound` (for `1 <= S n`) on `saltedIPFEDDHRealGame` vs `saltedIPFEDDHRandGame`. For `T n >= 1`,
+`hDDHBound` requires `P_d(n) < |F n|`. -/
 public theorem negligible_airom_saltedIPFE_of_ddh_le {S q T : ℕ → ℕ} {eps_ddh : ℕ → ℕ → ℝ≥0}
     (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T) (hell : PolynomiallyBounded ell)
     (hSD : Negligible fun n =>
@@ -296,12 +309,12 @@ public theorem negligible_airom_saltedIPFE_of_ddh_le {S q T : ℕ → ℕ} {eps_
     (g : ∀ n, G n)
     (A : ∀ n, SaltedIPFEAdversary (F n) (G n) (Salt n) (State n) (ell n) (S n))
     (hA : ∀ n, (A n).IsQueryBounded (T n))
-    (hDDHZero : ∀ d, ∀ᶠ n in Filter.atTop, S n = 0 →
+    (hDDHZero : ∀ᶠ n in Filter.atTop, S n = 0 →
       ∀ (σ : BitString (S n)) (side : Bool),
         (Game.advantage (saltedIPFEDDHRealGame (g n) (q n) side ⟨∅, le_rfl, fun _ => 0⟩
             ((A n).online σ))
           (saltedIPFEDDHRandGame (g n) (q n) side ⟨∅, le_rfl, fun _ => 0⟩
-            ((A n).online σ)) : ℝ) ≤ (eps_ddh d n : ℝ))
+            ((A n).online σ)) : ℝ) ≤ (eps_ddh 0 n : ℝ))
     (hDDHBound : ∀ d, ∀ᶠ n in Filter.atTop, 1 ≤ S n →
       let P : ℕ := (n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 3) * T n + ell n + 1)
       ∀ (O : BitFixingOracle (SaltedIPFEDomain (Salt n) (G n) (ell n)) (G n) P)
@@ -315,21 +328,16 @@ public theorem negligible_airom_saltedIPFE_of_ddh_le {S q T : ℕ → ℕ} {eps_
   have hT_exp : PolynomiallyBounded T_exp := by fun_prop
   refine negligible_of_airom_poly (S := S) (T_exp := T_exp)
     (denom := fun n => (Fintype.card (Salt n) : ℝ≥0) * (Fintype.card (F n) : ℝ≥0) ^ (ell n + 1))
-    (ε := eps_ddh) (c := 2) hT_exp (fun _ => Nat.succ_pos _) hSD hEps ?_ ?_
+    (ε := fun d n => eps_ddh d n + eps_ddh 0 n) (c := 2) hT_exp (fun _ => Nat.succ_pos _)
+    hSD (fun d => (hEps d).add (hEps 0)) ?_ ?_
   · intro d
-    filter_upwards [hDDHZero d] with n hzn hS
-    let An : SaltedIPFEAdversary (F n) (G n) (Salt n) (State n) (ell n) 0 :=
-      { preprocess := fun _ => Fin.elim0
-        online := fun _ => (A n).online (fun i => (Nat.not_lt_zero i.val (hS ▸ i.isLt)).elim) }
-    have heq_game (side : Bool) :
-        saltedIPFEGame (g n) (q n) side (A n) = saltedIPFEGame (g n) (q n) side An := by
-      have hσ (σ : BitString (S n)) : σ = fun i => (Nat.not_lt_zero i.val (hS ▸ i.isLt)).elim :=
-        funext fun i => (Nat.not_lt_zero i.val (hS ▸ i.isLt)).elim
-      simp only [saltedIPFEGame, airomGame, hσ ((A n).preprocess _)]
-      rfl
-    rw [heq_game false, heq_game true]
-    exact_mod_cast airom_saltedIPFE_zero_advice_le_of_ddh_le (g n) An
+    filter_upwards [hDDHZero] with n hzn hS
+    rw [saltedIPFEGame_eq_reindexZeroAdvice (g n) false (A n) hS,
+      saltedIPFEGame_eq_reindexZeroAdvice (g n) true (A n) hS]
+    have hb := airom_saltedIPFE_zero_advice_le_of_ddh_le (g n) (reindexZeroAdvice (A n) hS)
       (hzn hS (fun i => (Nat.not_lt_zero i.val (hS ▸ i.isLt)).elim))
+    simp only [NNReal.coe_ofNat, NNReal.coe_add]
+    linarith [NNReal.coe_nonneg (eps_ddh d n)]
   · intro d
     filter_upwards [hDDHBound d] with n hbn hS1
     dsimp only
@@ -338,9 +346,6 @@ public theorem negligible_airom_saltedIPFE_of_ddh_le {S q T : ℕ → ℕ} {eps_
       Nat.mul_pos (Nat.mul_pos (pow_pos (Nat.succ_pos n) _) (by omega)) (Nat.succ_pos _)
     have hb := airom_saltedIPFE_le_of_ddh_le (P := P) (slack := ((n + 1 : ℕ) : ℝ))
       (g n) (A n) (hA n) hP1 (by positivity) (hbn hS1)
-    have hdenom_nn : (0 : ℝ) ≤
-        (P : ℝ) / (((Fintype.card (Salt n) : ℝ≥0) *
-          (Fintype.card (F n) : ℝ≥0) ^ (ell n + 1) : ℝ≥0) : ℝ) := by positivity
     have hle_T : (((q n + 3) * T n + ell n : ℕ) : ℝ) ≤ (T_exp n : ℝ) := by
       exact_mod_cast Nat.le_succ ((q n + 3) * T n + ell n)
     have hlog_nn : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
@@ -349,8 +354,11 @@ public theorem negligible_airom_saltedIPFE_of_ddh_le {S q T : ℕ → ℕ} {eps_
             (P : ℝ) ≤
           2 * Real.log 2 * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * (T_exp n : ℝ) / (P : ℝ) := by
       gcongr
-    simp only [NNReal.coe_ofNat]
-    linarith
+    have hdenom_nn : (0 : ℝ) ≤
+        (P : ℝ) / (((Fintype.card (Salt n) : ℝ≥0) *
+          (Fintype.card (F n) : ℝ≥0) ^ (ell n + 1) : ℝ≥0) : ℝ) := by positivity
+    simp only [NNReal.coe_ofNat, NNReal.coe_add]
+    linarith [NNReal.coe_nonneg (eps_ddh 0 n)]
 
 end Asymptotic
 
@@ -415,7 +423,9 @@ private example :
   intro O B
   refine ⟨?_, ?_⟩
   · have h := bfrom_saltedIPFE_le_of_ddh_le (q := 1) (eps_ddh := 0) (1 : ZMod 257) O B
-      fun side => by rw [ddh_adv_oneQueryDummyOnline (by decide) (1 : ZMod 257) side O]; norm_num
+      fun side => by
+        rw [ddh_adv_oneQueryDummyOnline (by decide) (1 : ZMod 257) side O]
+        norm_num
     linarith
   · have h := bfrom_saltedIPFEPreHit_le (q := 1) (T := 1) (bijective_smul_one_zmod 257) O B
       (isQueryBounded_oneQueryDummyOnline (by decide))
@@ -468,7 +478,9 @@ private example :
   intro A
   refine ⟨?_, ?_⟩
   · have h := airom_saltedIPFE_zero_advice_le_of_ddh_le (q := 1) (eps_ddh := 0) (1 : ZMod 257) A
-      fun side => by rw [ddh_adv_oneQueryDummyOnline (by decide) (1 : ZMod 257) side _]; norm_num
+      fun side => by
+        rw [ddh_adv_oneQueryDummyOnline (by decide) (1 : ZMod 257) side _]
+        norm_num
     have h0 : (Game.advantage (saltedIPFEGame (1 : ZMod 257) 1 false A)
         (saltedIPFEGame (1 : ZMod 257) 1 true A) : ℝ) ≤ 0 := by linarith
     exact le_antisymm (by exact_mod_cast h0) (NNReal.coe_nonneg _)
@@ -527,7 +539,7 @@ private example :
       hSD (fun _ => by negligible) (fun _ => (1 : ZMod _)) A
       (fun _ => AIROMAdversary.isQueryBounded_of_forall fun _ =>
         isQueryBounded_oneQueryDummyOnline (by decide))
-      (fun _ => .of_forall fun n _ _ side => by
+      (.of_forall fun n _ _ side => by
         rw [ddh_adv_oneQueryDummyOnline (by decide) (1 : ZMod (p n)) side _])
       (fun _ => .of_forall fun n _ O _ side => by
         rw [ddh_adv_oneQueryDummyOnline (by decide) (1 : ZMod (p n)) side O])

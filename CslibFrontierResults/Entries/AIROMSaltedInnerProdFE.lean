@@ -19,7 +19,7 @@ register_result "airom-salted-inner-prod-fe-defs" where
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.AIROM.SaltedInnerProdFE.innerProd_diff_eq_zero,
+    Cslib.Crypto.AIROM.SaltedInnerProdFE.dotProduct_diff_eq_zero,
     Cslib.Crypto.AIROM.SaltedInnerProdFE.saltedIPFEDecrypt_encrypt,
     Cslib.Crypto.AIROM.SaltedInnerProdFE.saltedIPFEDecrypt_encrypt_wrong_salt,
     Cslib.Crypto.AIROM.SaltedInnerProdFE.isQueryBounded_saltedIPFEExp,
@@ -33,7 +33,7 @@ register_result "airom-salted-inner-prod-fe-defs" where
     (PKC 2015) of a salted random-oracle DDH-based inner-product functional encryption scheme \
     over an additive F-module (G, g) of vector dimension ell with domain-separated salted RO mask \
     H : Salt x ((Fin ell -> G) x G) x Fin ell -> G. Covers exact inner-product decryption \
-    correctness recovering innerProd y x * g, wrong-salt mismatch identity, selective IND-CPA \
+    correctness recovering dotProduct y x * g, wrong-salt mismatch identity, selective IND-CPA \
     experiments with up to q adaptive pre- and post-challenge admissible functional key queries, \
     pre-challenge mask-hitting experiment, trapdoor-free DDH target games, and query-count bounds \
     (using OracleComp.pi from Oracle/Vector.lean and latchHandler from Oracle/Latch.lean)."
@@ -49,8 +49,9 @@ register_result "airom-salted-inner-prod-fe-zero-query" where
   corollaries := []
   review := .recorded
   scope := "Unconditional T = 0 (P, 0)-BF-ROM selective IND-CPA bound \
-    P / (|Salt| * |F| ^ (ell + 1)) for salted RO IPFE via SaltedSlice.sum_toReal_plantOracle_eq \
-    (no DDH assumption and no bound on q)."
+    P / (|Salt| * |F| ^ (ell + 1)) for salted RO IPFE via \
+    Cslib.Crypto.AIROM.toPMF_bind_plantOracle (from SaltedSlice.lean; no DDH assumption, no \
+    bound on q, requires only g != 0)."
 
 register_result "airom-salted-inner-prod-fe-bfrom" where
   title := "BF-ROM pre-hit and selective DDH bounds for salted IPFE"
@@ -95,14 +96,15 @@ register_result "airom-salted-inner-prod-fe-airom-bounds" where
   scope := "Concrete (S, T)-AI-ROM bounds, junk-free S = 0 pure-ROM corollaries, and sharp \
     Filter.Eventually Negligible lifts via AIROM.PolyLift.negligible_of_airom_poly and \
     AIROM.airom_to_bfrom_search_two_of_le. Unconditional T = 0 asymptotic IND-CPA security holds \
-    whenever ell is polynomially bounded and S n / (|Salt n| * |F n| ^ (ell n + 1)) is \
+    whenever ell is polynomially bounded, g n != 0, and S n / (|Salt n| * |F n| ^ (ell n + 1)) is \
     negligible (no DDH assumption and no bound on q). Unconditional pre-challenge mask-hitting \
     negligibility holds whenever ((q n + 2) * T n) / |F n| is negligible. For T >= 1, the \
     selective IND-CPA theorems are intermediate reduction steps conditioned directly on \
-    saltedIPFEDDHRealGame vs saltedIPFEDDHRandGame without an adversary efficiency class or \
-    reduction efficiency certificate (see #25914); computational DDH security remains open, and \
-    for T >= 1 hDDHBound requires P_d(n) < |F n|. Includes closed T = 1 concrete (ZMod 257) and \
-    asymptotic (prime-order ZMod (p n)) non-vacuity witnesses."
+    saltedIPFEDDHRealGame vs saltedIPFEDDHRandGame (with hDDHZero in \
+    negligible_airom_saltedIPFE_of_ddh_le bounded once against eps_ddh 0) without an adversary \
+    efficiency class or reduction efficiency certificate (see #25914); computational DDH security \
+    remains open, and for T >= 1 hDDHBound requires P_d(n) < |F n|. Includes closed T = 1 concrete \
+    (ZMod 257) and asymptotic (prime-order ZMod (p n)) non-vacuity witnesses."
 
 register_result "airom-salted-inner-prod-fe-unsalted-separation" where
   title := "Unsalted preprocessing attack and salted separation for inner-product FE"
@@ -120,6 +122,7 @@ register_result "airom-salted-inner-prod-fe-unsalted-separation" where
   scope := "Zero-RO-query preprocessing adversary unsaltedIPFEAttackAdversary stores the \
     coordinate-0 mask table for Salt = Unit and achieves exact selective IND-CPA advantage 1 \
     whenever |G| ^ (|G| ^ (ell + 1)) <= 2 ^ S and 0 < ell. Yields the concrete ZMod 2 (ell = 2, \
-    q = 1, T = 0, S = 8) separation witness (= 1 unsalted vs < 1 / 4 with Salt = BitString 10), \
+    q = 1, T = 0, S = 8) separation witness (exists 0-query A with advantage 1 unsalted vs \
+    every 0-query B having advantage < 1 / 4 with Salt = BitString 10), \
     plus negative witnesses for saltedIPFEPreHitExp/Game (= 1) and saltedIPFEDDHReal/Rand \
     (= 1 vs = 1 / 2, advantage > 0)."

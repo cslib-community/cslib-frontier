@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedInnerProdFE.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
-import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Linarith
@@ -33,7 +33,6 @@ with no DDH assumption, by resampling unfixed `(a, (mpk, c0))` mask slices via
 namespace Cslib.Crypto.AIROM.SaltedInnerProdFE
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
 
 section ZeroQuery
 
@@ -46,31 +45,6 @@ private def badMaskTriples {P : ℕ}
     (O : BitFixingOracle (SaltedIPFEDomain Salt G ell) G P) :
     Finset (Salt × ((Fin ell → G) × G)) :=
   O.fixed.image fun d => match d with | (a, k, _) => (a, k)
-
-private theorem run_eq_of_isQueryBounded_eq_zero {D R α : Type} {n : ℕ}
-    {p : ProbOracleComp (fun _ : D => R) α} (hp : p.IsQueryBounded n) (hn : n = 0)
-    (H1 H2 : D → R) :
-    p.run (fun x => pure (H1 x)) = p.run (fun x => pure (H2 x)) := by
-  induction hp with
-  | pure a _ => rfl
-  | liftBind q cont m _ ih =>
-    cases q with
-    | inl d =>
-      simp only [Sum.elim_inl] at *
-      have hm : m = 0 := by omega
-      change (ProbOracleComp.run (OracleComp.query (Sum.inl d) >>= cont) _) =
-        (ProbOracleComp.run (OracleComp.query (Sum.inl d) >>= cont) _)
-      rw [run_bind, run_bind]
-      exact congrArg (_ >>= ·) (funext fun x => ih x hm)
-    | inr d =>
-      simp only [Sum.elim_inr] at *
-      omega
-
-private theorem run_eq_of_isQueryBounded_zero {D R α : Type}
-    {p : ProbOracleComp (fun _ : D => R) α} (hp : p.IsQueryBounded 0)
-    (H1 H2 : D → R) :
-    p.run (fun x => pure (H1 x)) = p.run (fun x => pure (H2 x)) :=
-  run_eq_of_isQueryBounded_eq_zero hp rfl H1 H2
 
 omit [Fintype F] [AddCommGroup G] [Module F G] [Fintype G] [DecidableEq G]
   [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] in
@@ -86,7 +60,54 @@ private theorem eval_postLoop_eq_of_zero
   have hq : (saltedIPFEPostLoop x0 x1 a mpk keyOf ct B rem lastKey st).IsQueryBounded 0 := by
     simpa only [mul_zero] using isQueryBounded_saltedIPFEPostLoop x0 x1 a mpk keyOf ct hB rem
       lastKey st
-  exact congrArg ProbComp.eval (run_eq_of_isQueryBounded_zero hq H1 H2)
+  exact ProbOracleComp.eval_run_eq_of_isQueryBounded_zero hq H1 H2
+
+omit [Fintype F] [AddCommGroup G] [Module F G] [Fintype G] [Fintype Salt] [Nonempty Salt] in
+private theorem eval_preLoop_plant_step
+    (x0 x1 : Fin ell → F) (a : Salt) (mpk : Fin ell → G) (keyOf : (Fin ell → F) → F)
+    (c0 : G) (encOf : (Fin ell → G) → SaltedIPFECiphertext G ell)
+    {B : SaltedIPFEOnline F G Salt State ell} (hB : ∀ c, (B c).IsQueryBounded 0)
+    (H : SaltedIPFEDomain Salt G ell → G) (f : Fin ell → G)
+    (rem : ℕ) (lastKey : Option F) (st : State) :
+    ProbComp.eval ((saltedIPFEPreLoop x0 x1 a mpk keyOf c0 encOf B rem lastKey st).run
+      fun x => pure (plantOracle a (mpk, c0) H f x)) =
+    (ProbComp.eval ((B ⟨a, some mpk, none, lastKey, some st⟩).run
+      fun x => pure (H x))).bind fun act =>
+      match act with
+      | .guess b => PMF.pure b
+      | .commit _ _ _ => PMF.pure false
+      | .keyQuery y st' =>
+        match rem with
+        | 0 => PMF.pure false
+        | rem' + 1 =>
+          if dotProduct y x0 = dotProduct y x1 then
+            ProbComp.eval ((saltedIPFEPreLoop x0 x1 a mpk keyOf c0 encOf B rem'
+              (some (keyOf y)) st').run fun x => pure (plantOracle a (mpk, c0) H f x))
+          else PMF.pure false
+      | .challenge st' =>
+        ProbComp.eval ((saltedIPFEPostLoop x0 x1 a mpk keyOf (encOf f) B rem none st').run
+          fun x => pure (H x)) := by
+  unfold saltedIPFEPreLoop
+  rw [run_bind, ProbComp.eval_bind, ProbOracleComp.eval_run_eq_of_isQueryBounded_zero (hB _) _ H]
+  refine congrArg (PMF.bind _) (funext fun act => ?_)
+  cases act with
+  | guess b => rfl
+  | commit _ _ _ => rfl
+  | keyQuery y st' =>
+    cases rem with
+    | zero => rfl
+    | succ rem' =>
+      by_cases h : dotProduct y x0 = dotProduct y x1
+      · simp only [h, ↓reduceIte]
+        exact congrArg ProbComp.eval (by rw [saltedIPFEPreLoop])
+      · simp only [h, ↓reduceIte]
+        rfl
+  | challenge st' =>
+    rw [run_bind, ProbOracleComp.run_pi_query, pure_bind]
+    have hpad : (fun i : Fin ell => plantOracle a (mpk, c0) H f (a, (mpk, c0), i)) = f :=
+      funext fun i => by simp [plantOracle]
+    rw [hpad]
+    exact eval_postLoop_eq_of_zero x0 x1 a mpk keyOf (encOf f) hB _ H rem none st'
 
 omit [Fintype F] [Module F G] [Fintype Salt] [Nonempty Salt] in
 private theorem bind_eval_preLoop_plant_indep
@@ -104,47 +125,8 @@ private theorem bind_eval_preLoop_plant_indep
         ProbComp.eval ((saltedIPFEPreLoop x0 x1 a mpk keyOf c0 encOf1 B rem lastKey st).run
           fun x => pure (plantOracle a (mpk, c0) H f x)))
   | rem, lastKey, st => by
-    have hstep (encOf : (Fin ell → G) → SaltedIPFECiphertext G ell) (f : Fin ell → G) :
-        ProbComp.eval ((saltedIPFEPreLoop x0 x1 a mpk keyOf c0 encOf B rem lastKey st).run
-          fun x => pure (plantOracle a (mpk, c0) H f x)) =
-        (ProbComp.eval ((B ⟨a, some mpk, none, lastKey, some st⟩).run
-          fun x => pure (H x))).bind fun act =>
-          match act with
-          | .guess b => PMF.pure b
-          | .commit _ _ _ => PMF.pure false
-          | .keyQuery y st' =>
-            match rem with
-            | 0 => PMF.pure false
-            | rem' + 1 =>
-              if innerProd y x0 = innerProd y x1 then
-                ProbComp.eval ((saltedIPFEPreLoop x0 x1 a mpk keyOf c0 encOf B rem'
-                  (some (keyOf y)) st').run fun x => pure (plantOracle a (mpk, c0) H f x))
-              else PMF.pure false
-          | .challenge st' =>
-            ProbComp.eval ((saltedIPFEPostLoop x0 x1 a mpk keyOf (encOf f) B rem none st').run
-              fun x => pure (H x)) := by
-      unfold saltedIPFEPreLoop
-      rw [run_bind, ProbComp.eval_bind, run_eq_of_isQueryBounded_zero (hB _) _ H]
-      refine congrArg (PMF.bind _) (funext fun act => ?_)
-      cases act with
-      | guess b => rfl
-      | commit _ _ _ => rfl
-      | keyQuery y st' =>
-        cases rem with
-        | zero => rfl
-        | succ rem' =>
-          by_cases h : innerProd y x0 = innerProd y x1
-          · simp only [h, ↓reduceIte]
-            exact congrArg ProbComp.eval (by rw [saltedIPFEPreLoop])
-          · simp only [h, ↓reduceIte]
-            rfl
-      | challenge st' =>
-        rw [run_bind, ProbOracleComp.run_pi_query, pure_bind]
-        have hpad : (fun i : Fin ell => plantOracle a (mpk, c0) H f (a, (mpk, c0), i)) = f :=
-          funext fun i => by simp [plantOracle]
-        rw [hpad]
-        exact eval_postLoop_eq_of_zero x0 x1 a mpk keyOf (encOf f) hB _ H rem none st'
-    simp_rw [hstep encOf0, hstep encOf1]
+    simp_rw [eval_preLoop_plant_step x0 x1 a mpk keyOf c0 encOf0 hB H _ rem lastKey st,
+      eval_preLoop_plant_step x0 x1 a mpk keyOf c0 encOf1 hB H _ rem lastKey st]
     rw [PMF.bind_comm, PMF.bind_comm (uniformOracle (Fin ell) G)]
     refine congrArg (PMF.bind _) (funext fun act => ?_)
     cases act with
@@ -154,7 +136,7 @@ private theorem bind_eval_preLoop_plant_indep
       cases rem with
       | zero => rfl
       | succ rem' =>
-        by_cases h : innerProd y x0 = innerProd y x1
+        by_cases h : dotProduct y x0 = dotProduct y x1
         · simp only [h, ↓reduceIte]
           exact bind_eval_preLoop_plant_indep x0 x1 a mpk keyOf c0 encOf0 encOf1 shift hshift hB H
             rem' (some (keyOf y)) st'
@@ -195,55 +177,65 @@ private theorem bind_body_eq_of_unfixed {P q : ℕ}
         | .keyQuery _ _ => PMF.pure false
         | .challenge _ => PMF.pure false := by
     unfold saltedIPFEBody
-    rw [run_bind, ProbComp.eval_bind, run_eq_of_isQueryBounded_zero (hB _) _ H]
-    exact congrArg (PMF.bind _) (funext fun act => by cases act <;> rfl)
+    rw [run_bind, ProbComp.eval_bind, ProbOracleComp.eval_run_eq_of_isQueryBounded_zero (hB _) _ H]
+    refine congrArg (PMF.bind _) (funext fun act => ?_)
+    cases act with
+    | _ => rfl
   simp_rw [hexpand false, hexpand true]
   rw [PMF.bind_comm, PMF.bind_comm (uniformOracle (Fin ell) G)]
   refine congrArg (PMF.bind _) (funext fun act => ?_)
   cases act with
-  | guess _ => rfl
-  | keyQuery _ _ => rfl
-  | challenge _ => rfl
   | commit x0 x1 st =>
     let shift : (Fin ell → G) ≃ (Fin ell → G) := Equiv.addLeft (fun i => (x1 i - x0 i) • g)
     have hshift (f : Fin ell → G) :
         (⟨c0, fun i => r • mpk i + x1 i • g + f i⟩ : SaltedIPFECiphertext G ell) =
-        ⟨c0, fun i => r • mpk i + x0 i • g + shift f i⟩ := by
-      congr 1
-      funext i
-      dsimp only [shift, Equiv.coe_addLeft]
-      rw [Pi.add_apply, sub_smul]
-      abel
+        ⟨c0, fun i => r • mpk i + x0 i • g + shift f i⟩ :=
+      congrArg (SaltedIPFECiphertext.mk c0) (funext fun i => by
+        dsimp only [shift, Equiv.coe_addLeft]
+        rw [Pi.add_apply, sub_smul]
+        abel)
     exact bind_eval_preLoop_plant_indep x0 x1 a mpk (saltedIPFEKeyGen s) c0 _ _ shift hshift hB H
       q none st
+  | _ => rfl
 
 omit [DecidableEq F] [Fintype G] [Nonempty Salt] in
-private theorem card_bad_param_le {P : ℕ}
-    {g : G} (hg : Function.Bijective fun k : F => k • g)
+private theorem card_bad_param_le {P : ℕ} {g : G} (hg : g ≠ 0)
     (O : BitFixingOracle (SaltedIPFEDomain Salt G ell) G P) :
     (Finset.univ.filter fun p : Salt × (Fin ell → F) × F =>
       (p.1, (saltedIPFEMpkGen g p.2.1, p.2.2 • g)) ∈ badMaskTriples O).card ≤ P := by
-  have hinj : Function.Injective fun p : Salt × (Fin ell → F) × F =>
-      (p.1, (saltedIPFEMpkGen g p.2.1, p.2.2 • g)) := by
-    rintro ⟨a1, s1, r1⟩ ⟨a2, s2, r2⟩ h
-    simp only [Prod.mk.injEq] at h
-    rcases h with ⟨rfl, hs, hr⟩
-    refine Prod.ext rfl (Prod.ext ?_ (hg.1 hr))
-    exact funext fun i => hg.1 (congrFun hs i)
-  calc _ ≤ (badMaskTriples O).card :=
-        Finset.card_le_card_of_injOn
-          (fun p => (p.1, (saltedIPFEMpkGen g p.2.1, p.2.2 • g)))
-          (fun _ hp => (Finset.mem_filter.mp hp).2)
-          (fun _ _ _ _ h => hinj h)
-    _ ≤ (O.fixed).card := Finset.card_image_le
-    _ ≤ P := O.card_le
+  have hinj_smul : Function.Injective fun k : F => k • g := smul_left_injective F hg
+  refine (Finset.card_le_card_of_injOn
+    (fun p : Salt × (Fin ell → F) × F => (p.1, (saltedIPFEMpkGen g p.2.1, p.2.2 • g)))
+    (fun _ hp => (Finset.mem_filter.mp hp).2) ?_).trans (Finset.card_image_le.trans O.card_le)
+  rintro ⟨_, _, _⟩ _ ⟨_, _, _⟩ _ h
+  rcases Prod.mk.inj h with ⟨rfl, hsr⟩
+  rcases Prod.mk.inj hsr with ⟨hs, hr⟩
+  exact Prod.ext rfl (Prod.ext (funext fun i => hinj_smul (congrFun hs i)) (hinj_smul hr))
+
+private theorem bfromGame_saltedIPFEExp_eq_bind_params {P q : ℕ}
+    (g : G) (O : BitFixingOracle (SaltedIPFEDomain Salt G ell) G P)
+    (B : SaltedIPFEOnline F G Salt State ell) (side : Bool) :
+    bfromGame O (saltedIPFEExp g q side) B =
+      (PMF.uniformOfFintype (Salt × (Fin ell → F) × F)).bind fun p =>
+        O.toPMF.bind fun H =>
+          ProbComp.eval ((saltedIPFEBody g q side p.1 p.2.1 p.2.2 B).run fun x => pure (H x)) := by
+  unfold bfromGame evalAgainstOracle saltedIPFEExp
+  simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
+  rw [bind_comm_triple]
+  conv_rhs =>
+    rw [← Cslib.Probability.PMF.uniformOfFintype_prod Salt ((Fin ell → F) × F)]
+    simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
+  refine congrArg (PMF.bind _) (funext fun a => ?_)
+  conv_rhs =>
+    rw [← Cslib.Probability.PMF.uniformOfFintype_prod (Fin ell → F) F]
+    simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
 
 /-- **Unconditional `(P, 0)`-`BF-ROM` Selective IND-CPA Bound.** Against any `P`-bit-fixing
 oracle `O` and any `0`-RO-query adversary `B`, the selective IND-CPA advantage of salted RO IPFE is
 at most `P / (|Salt| * |F| ^ (ell + 1))` with no DDH assumption. Valid for all `P`, `q`, `ell`,
-and `|Salt| >= 1`. -/
+`g != 0`, and `|Salt| >= 1`. -/
 public theorem bfrom_saltedIPFE_zero_le {P q : ℕ}
-    {g : G} (hg : Function.Bijective fun k : F => k • g)
+    {g : G} (hg : g ≠ 0)
     (O : BitFixingOracle (SaltedIPFEDomain Salt G ell) G P)
     (B : SaltedIPFEOnline F G Salt State ell)
     (hB : ∀ c, (B c).IsQueryBounded 0) :
@@ -256,77 +248,20 @@ public theorem bfrom_saltedIPFE_zero_le {P q : ℕ}
   let bodyLaw (side : Bool) (p : Params) : PMF Bool :=
     O.toPMF.bind fun H =>
       ProbComp.eval ((saltedIPFEBody g q side p.1 p.2.1 p.2.2 B).run fun x => pure (H x))
-  have hgame (side : Bool) :
-      bfromGame O (saltedIPFEExp g q side) B =
-        (PMF.uniformOfFintype Params).bind (bodyLaw side) := by
-    unfold bfromGame evalAgainstOracle saltedIPFEExp
-    have hsplit : (PMF.uniformOfFintype Params).bind (bodyLaw side) =
-        O.toPMF.bind fun H =>
-          (PMF.uniformOfFintype Salt).bind fun a =>
-            (PMF.uniformOfFintype (Fin ell → F)).bind fun s =>
-              (PMF.uniformOfFintype F).bind fun r =>
-                ProbComp.eval ((saltedIPFEBody g q side a s r B).run fun x => pure (H x)) := by
-      calc (PMF.uniformOfFintype Params).bind (bodyLaw side)
-          = (PMF.uniformOfFintype Salt).bind fun a =>
-              (PMF.uniformOfFintype (Fin ell → F)).bind fun s =>
-                (PMF.uniformOfFintype F).bind fun r =>
-                  O.toPMF.bind fun H =>
-                    ProbComp.eval ((saltedIPFEBody g q side a s r B).run fun x => pure (H x)) := by
-            ext b
-            simp only [Params, bodyLaw, PMF.bind_apply, tsum_fintype, Fintype.sum_prod_type,
-              Probability.PMF.uniformOfFintype_apply, Fintype.card_prod, Nat.cast_mul]
-            simp_rw [ENNReal.mul_inv (Or.inl (by positivity : (Fintype.card Salt : ℝ≥0∞) ≠ 0))
-                (Or.inl (by simp)),
-              ENNReal.mul_inv (Or.inl (by positivity : (Fintype.card (Fin ell → F) : ℝ≥0∞) ≠ 0))
-                (Or.inl (by simp)),
-              Finset.mul_sum]
-            refine Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
-              Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => ?_
-            ring
-        _ = O.toPMF.bind fun H =>
-              (PMF.uniformOfFintype Salt).bind fun a =>
-                (PMF.uniformOfFintype (Fin ell → F)).bind fun s =>
-                  (PMF.uniformOfFintype F).bind fun r =>
-                    ProbComp.eval ((saltedIPFEBody g q side a s r B).run fun x => pure (H x)) := by
-            have h1 : ∀ (a : Salt) (s : Fin ell → F),
-                (PMF.uniformOfFintype F).bind (fun r =>
-                  O.toPMF.bind fun H =>
-                    ProbComp.eval ((saltedIPFEBody g q side a s r B).run fun x => pure (H x))) =
-                O.toPMF.bind fun H =>
-                  (PMF.uniformOfFintype F).bind fun r =>
-                    ProbComp.eval ((saltedIPFEBody g q side a s r B).run fun x => pure (H x)) :=
-              fun _ _ => PMF.bind_comm _ _ _
-            have h2 : ∀ (a : Salt),
-                (PMF.uniformOfFintype (Fin ell → F)).bind (fun s =>
-                  O.toPMF.bind fun H =>
-                    (PMF.uniformOfFintype F).bind fun r =>
-                      ProbComp.eval ((saltedIPFEBody g q side a s r B).run fun x => pure (H x))) =
-                O.toPMF.bind fun H =>
-                  (PMF.uniformOfFintype (Fin ell → F)).bind fun s =>
-                    (PMF.uniformOfFintype F).bind fun r =>
-                      ProbComp.eval ((saltedIPFEBody g q side a s r B).run fun x => pure (H x)) :=
-              fun _ => PMF.bind_comm _ _ _
-            simp_rw [h1, h2]
-            exact PMF.bind_comm _ _ _
-    rw [hsplit]
-    refine congrArg (PMF.bind O.toPMF) (funext fun H => ?_)
-    simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
   have hterm (p : Params) :
       |((bodyLaw false p) true).toReal - ((bodyLaw true p) true).toReal| ≤
         if p ∈ bad then (1 : ℝ) else 0 := by
     by_cases hp : p ∈ bad
     · rw [ite_eq_left hp]
-      have h1 : ((bodyLaw false p) true).toReal ≤ 1 :=
+      have hle (side : Bool) : ((bodyLaw side p) true).toReal ≤ 1 :=
         ENNReal.toReal_le_of_le_ofReal zero_le_one (by simpa using PMF.coe_le_one _ true)
-      have h2 : ((bodyLaw true p) true).toReal ≤ 1 :=
-        ENNReal.toReal_le_of_le_ofReal zero_le_one (by simpa using PMF.coe_le_one _ true)
-      exact abs_sub_le_iff.mpr ⟨by linarith [ENNReal.toReal_nonneg (a := (bodyLaw true p) true)],
-        by linarith [ENNReal.toReal_nonneg (a := (bodyLaw false p) true)]⟩
+      exact abs_sub_le_iff.mpr
+        ⟨by linarith [hle false, ENNReal.toReal_nonneg (a := (bodyLaw true p) true)],
+         by linarith [hle true, ENNReal.toReal_nonneg (a := (bodyLaw false p) true)]⟩
     · rw [ite_eq_right hp]
-      have hnot : (p.1, (saltedIPFEMpkGen g p.2.1, p.2.2 • g)) ∉ badMaskTriples O := by
-        simpa [bad] using hp
       have hfree : ∀ i : Fin ell, (p.1, (saltedIPFEMpkGen g p.2.1, p.2.2 • g), i) ∉ O.fixed :=
-        fun i hmem => hnot (Finset.mem_image.mpr ⟨_, hmem, rfl⟩)
+        fun i hmem => (by simpa [bad] using hp : _ ∉ badMaskTriples O)
+          (Finset.mem_image.mpr ⟨_, hmem, rfl⟩)
       simp [bodyLaw, bind_body_eq_of_unfixed g O p.1 p.2.1 p.2.2 hfree hB]
   have hcard : (Fintype.card Params : ℝ) =
       (Fintype.card Salt : ℝ) * (Fintype.card F : ℝ) ^ (ell + 1) := by
@@ -334,10 +269,14 @@ public theorem bfrom_saltedIPFE_zero_le {P q : ℕ}
     push_cast
     ring
   rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability,
-    hgame false, hgame true]
-  simp only [Probability.PMF.bind_apply_toReal, Probability.PMF.uniformOfFintype_apply_toReal,
-    ← Finset.mul_sum, ← mul_sub, abs_mul, abs_of_nonneg (by positivity :
-      (0 : ℝ) ≤ (Fintype.card Params : ℝ)⁻¹), ← Finset.sum_sub_distrib]
+    bfromGame_saltedIPFEExp_eq_bind_params g O B false,
+    bfromGame_saltedIPFEExp_eq_bind_params g O B true]
+  change |((PMF.uniformOfFintype Params).bind (bodyLaw false) true).toReal -
+      ((PMF.uniformOfFintype Params).bind (bodyLaw true) true).toReal| ≤ _
+  rw [Probability.PMF.bind_apply_toReal, Probability.PMF.bind_apply_toReal]
+  simp_rw [Probability.PMF.uniformOfFintype_apply_toReal]
+  rw [← Finset.mul_sum, ← Finset.mul_sum, ← mul_sub, abs_mul,
+    abs_of_nonneg (by positivity : (0 : ℝ) ≤ (Fintype.card Params : ℝ)⁻¹), ← Finset.sum_sub_distrib]
   calc (Fintype.card Params : ℝ)⁻¹ *
         |∑ p : Params, (((bodyLaw false p) true).toReal - ((bodyLaw true p) true).toReal)|
       ≤ (Fintype.card Params : ℝ)⁻¹ * ∑ p : Params, if p ∈ bad then (1 : ℝ) else 0 :=
@@ -348,7 +287,7 @@ public theorem bfrom_saltedIPFE_zero_le {P q : ℕ}
           div_eq_inv_mul]
     _ ≤ (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card F : ℝ) ^ (ell + 1)) := by
         rw [hcard]
-        exact div_le_div_of_nonneg_right (by exact_mod_cast card_bad_param_le hg O) (by positivity)
+        exact div_le_div_of_nonneg_right (Nat.cast_le.mpr (card_bad_param_le hg O)) (by positivity)
 
 end ZeroQuery
 

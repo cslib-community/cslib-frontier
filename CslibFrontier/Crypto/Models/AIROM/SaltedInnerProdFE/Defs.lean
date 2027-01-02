@@ -12,6 +12,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 public import CslibFrontier.Languages.Probabilistic.Oracle.SimulateState
 public import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 public import Mathlib.Algebra.Module.Defs
+public import Mathlib.Data.Matrix.Mul
 
 /-!
 # Salted Random-Oracle Inner-Product Functional Encryption: Definitions and Correctness
@@ -26,29 +27,32 @@ salted random-oracle DDH-based Inner-Product Functional Encryption (IPFE) scheme
   ephemeral scalar `r : F`:
   `c0 = r * g`, `c1 i = r * mpk i + x i * g + H (a, (mpk, r * g), i)`.
 * Decryption with `(a, mpk, y, sk_y)`:
-  `(sum_i y i * (c1 i - H (a, (mpk, c0), i))) - sk_y * c0 = (innerProd y x) * g`.
+  `(sum_i y i * (c1 i - H (a, (mpk, c0), i))) - sk_y * c0 = (dotProduct y x) * g`.
 
 Each ciphertext coordinate mask is derived from a domain-separated salted random oracle
 `H : Salt x ((Fin ell -> G) x G) x Fin ell -> G` binding the public salt `a`, master public key
 `mpk`, ephemeral element `c0`, and coordinate index `i`.
 
 This module also defines the selective IND-CPA experiments and `AI-ROM` games (allowing up to `q`
-adaptive pre- and post-challenge functional key queries `y` with `innerProd y x0 = innerProd y x1`),
+adaptive pre- and post-challenge functional key queries `y` with
+`dotProduct y x0 = dotProduct y x1`),
 the pre-challenge mask-hitting experiment `saltedIPFEPreHitExp`, the trapdoor-free DDH target games
 `saltedIPFEDDHRealGame` and `saltedIPFEDDHRandGame`, and oracle query-count bounds.
+`CslibFrontier.Crypto.Models.AIROM.Core` publicly re-exports `Mathlib.Data.Fintype.Pi`, so
+`Fintype` and `DecidableEq` instances for `SaltedIPFEDomain Salt G ell` are available directly.
 
 ## Main definitions
 
 * Types: `SaltedIPFEDomain`, `SaltedIPFECiphertext`, `SaltedIPFEInput`, `SaltedIPFEAction`,
   `SaltedIPFEOnline`, `SaltedIPFEAdversary`.
-* Scheme: `innerProd`, `saltedIPFEMpkGen`, `saltedIPFEKeyGen`, `saltedIPFEEncrypt`,
-  `saltedIPFEDecrypt`.
+* Scheme: `saltedIPFEMpkGen`, `saltedIPFEKeyGen`, `saltedIPFEEncrypt`, `saltedIPFEDecrypt`.
 * Experiments/games: `saltedIPFEPostLoop`, `saltedIPFEPreLoop`, `saltedIPFEExp`, `saltedIPFEGame`,
   `saltedIPFEPreCore`, `saltedIPFEPreHitExp`, `saltedIPFEPreHitGame`, `saltedIPFEDDHRealExp`,
   `saltedIPFEDDHRandExp`, `saltedIPFEDDHRealGame`, `saltedIPFEDDHRandGame`.
 
 ## Main results
 
+* `dotProduct_diff_eq_zero`: admissibility implies orthogonality to `x0 - x1` and `x1 - x0`.
 * `saltedIPFEDecrypt_encrypt`, `saltedIPFEDecrypt_encrypt_wrong_salt`: exact correctness and
   salt-binding mismatch identity.
 * `isQueryBounded_saltedIPFEExp`, `isQueryBounded_saltedIPFEPreHitExp`,
@@ -58,7 +62,7 @@ the pre-challenge mask-hitting experiment `saltedIPFEPreHitExp`, the trapdoor-fr
 namespace Cslib.Crypto.AIROM.SaltedInnerProdFE
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal Probability
+open scoped Probability
 
 /-! ### Domain, Ciphertext, Adversary Types, and Inner Product -/
 
@@ -109,53 +113,33 @@ public abbrev SaltedIPFEAdversary (F G Salt State : Type) (ell S : ℕ) : Type :
   AIROMAdversary (SaltedIPFEDomain Salt G ell) G S
     (SaltedIPFEInput F G Salt State ell) (SaltedIPFEAction F ell State)
 
-/-- Standard inner product `sum_i y i * x i` on `Fin ell -> F`. -/
-@[expose] public def innerProd {F : Type} [CommSemiring F] {ell : ℕ}
-    (y x : Fin ell → F) : F :=
-  ∑ i : Fin ell, y i * x i
-
-/-- Right-additivity of `innerProd`. -/
-@[simp] public theorem innerProd_add_right {F : Type} [CommSemiring F] {ell : ℕ}
-    (y x z : Fin ell → F) :
-    innerProd y (fun i => x i + z i) = innerProd y x + innerProd y z := by
-  simp only [innerProd, mul_add, Finset.sum_add_distrib]
-
-/-- Right scalar homogeneity of `innerProd`. -/
-@[simp] public theorem innerProd_smul_right {F : Type} [CommSemiring F] {ell : ℕ}
-    (y x : Fin ell → F) (c : F) :
-    innerProd y (fun i => c * x i) = c * innerProd y x := by
-  simp only [innerProd, Finset.mul_sum]
-  exact Finset.sum_congr rfl fun i _ => by ring
-
-/-- Right-subtractivity of `innerProd`. -/
-@[simp] public theorem innerProd_sub_right {F : Type} [CommRing F] {ell : ℕ}
-    (y x z : Fin ell → F) :
-    innerProd y (fun i => x i - z i) = innerProd y x - innerProd y z := by
-  simp only [innerProd, mul_sub, Finset.sum_sub_distrib]
-
-/-- Admissibility check `innerProd y x0 = innerProd y x1` implies `innerProd y delta = 0` for
+/-- Admissibility check `dotProduct y x0 = dotProduct y x1` implies `dotProduct y delta = 0` for
 both `x1 - x0` and `x0 - x1`. -/
-public theorem innerProd_diff_eq_zero {F : Type} [CommRing F] {ell : ℕ}
-    {y x0 x1 : Fin ell → F} (hadm : innerProd y x0 = innerProd y x1) (side : Bool) :
-    innerProd y (fun i => if side then x0 i - x1 i else x1 i - x0 i) = 0 := by
+public theorem dotProduct_diff_eq_zero {F : Type} [CommRing F] {ell : ℕ}
+    {y x0 x1 : Fin ell → F} (hadm : dotProduct y x0 = dotProduct y x1) (side : Bool) :
+    dotProduct y (fun i => if side then x0 i - x1 i else x1 i - x0 i) = 0 := by
   cases side
-  · simp only [Bool.false_eq_true, ↓reduceIte, innerProd_sub_right, hadm, sub_self]
-  · simp only [↓reduceIte, innerProd_sub_right, hadm, sub_self]
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    change dotProduct y (x1 - x0) = 0
+    rw [dotProduct_sub, hadm, sub_self]
+  · simp only [↓reduceIte]
+    change dotProduct y (x0 - x1) = 0
+    rw [dotProduct_sub, hadm, sub_self]
 
 /-! ### Scheme Definition and Exact Correctness -/
 
 section Scheme
 
 variable {F G Salt : Type} {ell : ℕ}
-  [Field F] [AddCommGroup G] [Module F G]
+  [CommRing F] [AddCommGroup G] [Module F G]
 
 /-- Master public key derivation `mpk i = s i * g`. -/
 @[expose] public def saltedIPFEMpkGen (g : G) (s : Fin ell → F) : Fin ell → G :=
   fun i => s i • g
 
-/-- Functional secret-key derivation `sk_y = innerProd y s`. -/
+/-- Functional secret-key derivation `sk_y = dotProduct y s`. -/
 @[expose] public def saltedIPFEKeyGen (s y : Fin ell → F) : F :=
-  innerProd y s
+  dotProduct y s
 
 /-- Deterministic salted RO IPFE encryption under salt `a`, master public key `mpk`, and ephemeral
 scalar `r`. -/
@@ -165,7 +149,7 @@ scalar `r`. -/
     SaltedIPFECiphertext G ell :=
   ⟨r • g, fun i => r • mpk i + x i • g + H (a, (mpk, r • g), i)⟩
 
-/-- Deterministic salted RO IPFE decryption recovering `innerProd y x * g` from `(a, mpk, y, sky)`
+/-- Deterministic salted RO IPFE decryption recovering `dotProduct y x * g` from `(a, mpk, y, sky)`
 and ciphertext `ct`. -/
 @[expose] public def saltedIPFEDecrypt
     (H : SaltedIPFEDomain Salt G ell → G)
@@ -174,13 +158,13 @@ and ciphertext `ct`. -/
   (∑ i : Fin ell, y i • (ct.c1 i - H (a, (mpk, ct.c0), i))) - sky • ct.c0
 
 /-- Exact inner-product decryption correctness: for all `H`, `a`, `s`, `r`, `x`, and `y`,
-decrypting an honest ciphertext recovers `(innerProd y x) * g`. -/
+decrypting an honest ciphertext recovers `(dotProduct y x) * g`. -/
 @[simp] public theorem saltedIPFEDecrypt_encrypt (g : G)
     (H : SaltedIPFEDomain Salt G ell → G)
     (a : Salt) (s : Fin ell → F) (r : F) (x y : Fin ell → F) :
     saltedIPFEDecrypt H a (saltedIPFEMpkGen g s) y (saltedIPFEKeyGen s y)
       (saltedIPFEEncrypt g H a (saltedIPFEMpkGen g s) r x) =
-      innerProd y x • g := by
+      dotProduct y x • g := by
   simp only [saltedIPFEDecrypt, saltedIPFEEncrypt, saltedIPFEMpkGen, saltedIPFEKeyGen,
     add_sub_cancel_right]
   have hterm (i : Fin ell) :
@@ -191,7 +175,7 @@ decrypting an honest ciphertext recovers `(innerProd y x) * g`. -/
     ring
   simp_rw [hterm]
   rw [Finset.sum_add_distrib, ← Finset.sum_smul, ← Finset.sum_smul, ← Finset.sum_mul,
-    ← mul_smul, show innerProd y s * r = (∑ i : Fin ell, y i * s i) * r from rfl,
+    ← mul_smul, show dotProduct y s * r = (∑ i : Fin ell, y i * s i) * r from rfl,
     add_sub_cancel_left]
   rfl
 
@@ -202,7 +186,7 @@ public theorem saltedIPFEDecrypt_encrypt_wrong_salt (g : G)
     (a a' : Salt) (s : Fin ell → F) (r : F) (x y : Fin ell → F) :
     saltedIPFEDecrypt H a' (saltedIPFEMpkGen g s) y (saltedIPFEKeyGen s y)
       (saltedIPFEEncrypt g H a (saltedIPFEMpkGen g s) r x) =
-      innerProd y x • g +
+      dotProduct y x • g +
         ∑ i : Fin ell, y i • (H (a, (saltedIPFEMpkGen g s, r • g), i) -
           H (a', (saltedIPFEMpkGen g s, r • g), i)) := by
   have hterm (i : Fin ell) :
@@ -227,10 +211,10 @@ end Scheme
 section Experiments
 
 variable {F G Salt State : Type} {ell : ℕ}
-  [Field F] [DecidableEq F] [AddCommGroup G] [Module F G]
+  [CommRing F] [DecidableEq F] [AddCommGroup G] [Module F G]
 
 /-- Post-challenge functional key-query loop with remaining query budget `rem`. Rejects
-inadmissible queries (`innerProd y x0 != innerProd y x1`) or unexpected actions with `false`. -/
+inadmissible queries (`dotProduct y x0 != dotProduct y x1`) or unexpected actions with `false`. -/
 @[expose] public noncomputable def saltedIPFEPostLoop
     (x0 x1 : Fin ell → F) (a : Salt) (mpk : Fin ell → G) (keyOf : (Fin ell → F) → F)
     (ct : SaltedIPFECiphertext G ell) (B : SaltedIPFEOnline F G Salt State ell) :
@@ -242,7 +226,7 @@ inadmissible queries (`innerProd y x0 != innerProd y x1`) or unexpected actions 
       match rem with
       | 0 => pure false
       | rem' + 1 =>
-        if innerProd y x0 = innerProd y x1 then
+        if dotProduct y x0 = dotProduct y x1 then
           saltedIPFEPostLoop x0 x1 a mpk keyOf ct B rem' (some (keyOf y)) st'
         else
           pure false
@@ -264,7 +248,7 @@ challenge ciphertext with `encOf`, and enters `saltedIPFEPostLoop`. -/
       match rem with
       | 0 => pure false
       | rem' + 1 =>
-        if innerProd y x0 = innerProd y x1 then
+        if dotProduct y x0 = dotProduct y x1 then
           saltedIPFEPreLoop x0 x1 a mpk keyOf c0 encOf B rem' (some (keyOf y)) st'
         else
           pure false
@@ -286,7 +270,7 @@ forfeits, or exhausts its `q` key queries. Does not depend on the challenge rand
       match rem with
       | 0 => pure false
       | rem' + 1 =>
-        if innerProd y x0 = innerProd y x1 then
+        if dotProduct y x0 = dotProduct y x1 then
           saltedIPFEPreCoreLoop x0 x1 a mpk keyOf B rem' (some (keyOf y)) st'
         else
           pure false
@@ -324,7 +308,7 @@ forfeits, or exhausts its `q` key queries. Does not depend on the challenge rand
 
 /-- Trapdoor-free DDH-parameterized selective IPFE body receiving only `(u, v, w)` and blind
 secret vector `s'`. Sets `delta = if side then x0 - x1 else x1 - x0`, `mpk i = s' i * g +
-delta i * u`, `sk_y = innerProd y s'`, `c0 = v`, and
+delta i * u`, `sk_y = dotProduct y s'`, `c0 = v`, and
 `c1 i = s' i * v + delta i * w + x_side i * g + pad i`. -/
 @[expose] public noncomputable def saltedIPFEDDHBody (g : G) (q : ℕ) (side : Bool)
     (a : Salt) (u v w : G) (s' : Fin ell → F)
@@ -427,9 +411,8 @@ end Experiments
 section QueryBounds
 
 variable {F G Salt State : Type} {ell : ℕ}
-  [Field F] [DecidableEq F] [AddCommGroup G] [Module F G]
+  [CommRing F] [DecidableEq F]
 
-omit [AddCommGroup G] [Module F G] in
 /-- Query bound for `saltedIPFEPostLoop`: at most `(rem + 1) * T` RO queries. -/
 public theorem isQueryBounded_saltedIPFEPostLoop {T : ℕ}
     (x0 x1 : Fin ell → F) (a : Salt) (mpk : Fin ell → G) (keyOf : (Fin ell → F) → F)
@@ -440,7 +423,8 @@ public theorem isQueryBounded_saltedIPFEPostLoop {T : ℕ}
   | 0, lastKey, st => by
     unfold saltedIPFEPostLoop
     refine ((hB _).bind (m := 0) fun act => ?_).mono (by omega)
-    cases act <;> exact .pure _ 0
+    cases act with
+    | _ => exact .pure _ 0
   | rem + 1, lastKey, st => by
     unfold saltedIPFEPostLoop
     refine ((hB _).bind (m := (rem + 1) * T) fun act => ?_).mono (by
@@ -448,14 +432,13 @@ public theorem isQueryBounded_saltedIPFEPostLoop {T : ℕ}
       omega)
     cases act with
     | keyQuery y st' =>
-      by_cases h : innerProd y x0 = innerProd y x1
+      by_cases h : dotProduct y x0 = dotProduct y x1
       · simp only [h, ↓reduceIte]
         exact isQueryBounded_saltedIPFEPostLoop x0 x1 a mpk keyOf ct hB rem (some (keyOf y)) st'
       · simp only [h, ↓reduceIte]
         exact .pure false _
     | _ => exact .pure _ _
 
-omit [AddCommGroup G] [Module F G] in
 /-- Query bound for `saltedIPFEPreLoop`: at most `(rem + 2) * T + ell` RO queries. -/
 public theorem isQueryBounded_saltedIPFEPreLoop {T : ℕ}
     (x0 x1 : Fin ell → F) (a : Salt) (mpk : Fin ell → G) (keyOf : (Fin ell → F) → F)
@@ -483,7 +466,7 @@ public theorem isQueryBounded_saltedIPFEPreLoop {T : ℕ}
       omega)
     cases act with
     | keyQuery y st' =>
-      by_cases h : innerProd y x0 = innerProd y x1
+      by_cases h : dotProduct y x0 = dotProduct y x1
       · simp only [h, ↓reduceIte]
         exact isQueryBounded_saltedIPFEPreLoop x0 x1 a mpk keyOf c0 encOf hB rem
           (some (keyOf y)) st'
@@ -497,7 +480,6 @@ public theorem isQueryBounded_saltedIPFEPreLoop {T : ℕ}
       exact isQueryBounded_saltedIPFEPostLoop x0 x1 a mpk keyOf (encOf pad) hB (rem + 1) none st'
     | _ => exact .pure _ _
 
-omit [AddCommGroup G] [Module F G] in
 /-- Query bound for `saltedIPFEPreCoreLoop`: at most `(rem + 1) * T` RO queries. -/
 public theorem isQueryBounded_saltedIPFEPreCoreLoop {T : ℕ}
     (x0 x1 : Fin ell → F) (a : Salt) (mpk : Fin ell → G) (keyOf : (Fin ell → F) → F)
@@ -507,7 +489,8 @@ public theorem isQueryBounded_saltedIPFEPreCoreLoop {T : ℕ}
   | 0, lastKey, st => by
     unfold saltedIPFEPreCoreLoop
     refine ((hB _).bind (m := 0) fun act => ?_).mono (by omega)
-    cases act <;> exact .pure _ 0
+    cases act with
+    | _ => exact .pure _ 0
   | rem + 1, lastKey, st => by
     unfold saltedIPFEPreCoreLoop
     refine ((hB _).bind (m := (rem + 1) * T) fun act => ?_).mono (by
@@ -515,14 +498,13 @@ public theorem isQueryBounded_saltedIPFEPreCoreLoop {T : ℕ}
       omega)
     cases act with
     | keyQuery y st' =>
-      by_cases h : innerProd y x0 = innerProd y x1
+      by_cases h : dotProduct y x0 = dotProduct y x1
       · simp only [h, ↓reduceIte]
         exact isQueryBounded_saltedIPFEPreCoreLoop x0 x1 a mpk keyOf hB rem (some (keyOf y)) st'
       · simp only [h, ↓reduceIte]
         exact .pure false _
     | _ => exact .pure _ _
 
-omit [AddCommGroup G] [Module F G] in
 /-- Query bound for `saltedIPFEPreCore`: at most `(q + 2) * T` RO queries. -/
 public theorem isQueryBounded_saltedIPFEPreCore {T : ℕ}
     (a : Salt) (mpk : Fin ell → G) (keyOf : (Fin ell → F) → F) (q : ℕ)
@@ -537,7 +519,7 @@ public theorem isQueryBounded_saltedIPFEPreCore {T : ℕ}
     exact isQueryBounded_saltedIPFEPreCoreLoop x0 x1 a mpk keyOf hB q none st
   | _ => exact .pure false _
 
-variable [Fintype F] [Fintype Salt] [Nonempty Salt]
+variable [AddCommGroup G] [Module F G] [Fintype F] [Fintype Salt] [Nonempty Salt]
 
 omit [Fintype F] [Fintype Salt] [Nonempty Salt] in
 private theorem isQueryBounded_saltedIPFEBody {T : ℕ} (g : G) (q : ℕ) (side : Bool)
