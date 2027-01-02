@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Languages.Code.ChannelsSID
 public import CslibFrontier.Computability.Languages.Code.ChannelSynchronizationLeOmega
-import CslibFrontier.Foundations.Data.OmegaSequence.Flatten
 
 /-!
 # Remark 4.1 over P-channels of the `𝓘(X^{≤ω})` model
