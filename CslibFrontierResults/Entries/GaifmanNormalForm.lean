@@ -30,6 +30,12 @@ register_result "gaifman-normal-form" where
     Cslib.Logic.FO.Locality.exists_gaifmanNormalForm,
     Cslib.Logic.FO.Locality.exists_gaifmanNormalForm_sentence
   ]
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI source check by gaifman-source-check (Claude Opus \
+    5.6, 2027-01-02, commit 7132f27f7209, \
+    https://github.com/cslib-community/cslib-frontier/pull/26495#issuecomment-8313437566; not \
+    human review) against Gaifman1982 pp. 105-123 (published version, SHA-256 42163b0f) and \
+    Libkin2004 pp. 59-65 (author's PDF, SHA-256 dac2cdd4)."
   scope := "Let φ have quantifier rank n and k free variables, over a relational vocabulary with \
     finitely many symbols. φ is equivalent, in all structures of a universe level, finite or \
     infinite, to a Boolean combination of formulas whose quantifiers range over the ball of \
@@ -61,12 +67,17 @@ register_result "ehrenfeucht-fraisse-disjoint-union" where
   theorems := [
     Cslib.Logic.FO.DuplicatorWins.disjointUnion
   ]
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI source check by gaifman-source-check (Claude Opus \
+    5.6, 2027-01-02, commit 7132f27f7209, \
+    https://github.com/cslib-community/cslib-frontier/pull/26495#issuecomment-8313437566; not \
+    human review) against Libkin2004 pp. 42-47 (author's PDF, SHA-256 dac2cdd4)."
   scope := "If Duplicator wins the n-round game on A₁, B₁ and on A₂, B₂, then she wins it on the \
     disjoint unions A of A₁, A₂ and B of B₁, B₂, from every position that combines positions of \
     the two games; the exercise is the case without pebbles. A disjoint union is given by two \
     embeddings with complementary images such that each tuple in a relation lies in one image. \
     Structures may be infinite and the vocabulary may be infinite. Embeddings preserve relations \
     of arity 0, so these have the same value in A, A₁ and A₂. If the vocabulary has a constant \
-    symbol, no structure is a disjoint union in this sense. Libkin's definition of the union of \
-    relations would take the disjunction. The first item of the exercise, Cartesian products, is \
-    not covered."
+    symbol, no structure is a disjoint union in this sense. For arity 0, Libkin's definition of \
+    the union of relations would take the disjunction. The first item of the exercise, Cartesian \
+    products, is not covered."
