@@ -31,7 +31,8 @@ import Mathlib.Topology.Algebra.MvPolynomial
 
 This module completes the degree-induction proof of multivariate Gaussian polynomial
 anticoncentration after [Carbery and Wright][CarberyWright2001] (see also
-[O'Donnell, §11.6, p. 363][ODonnell2014]):
+[O'Donnell, arXiv:2105.10386v1, §11.6 (pp. 357-364), Carbery-Wright Theorem on
+p. 363][ODonnell2014]):
 
 1. **Vector-valued Carbery–Wright anticoncentration**
    (`measureReal_pi_gaussianReal_vec_norm_le`): for any degree-`d` (`d ≥ 1`) vector-valued
@@ -75,7 +76,8 @@ anticoncentration after [Carbery and Wright][CarberyWright2001] (see also
 
 * [A. Carbery and J. Wright, *Distributional and $L^q$ Norm Inequalities for Polynomials over
   Convex Bodies in $\mathbb{R}^n$*, *Math. Res. Lett.* 8(3):233–248, 2001][CarberyWright2001]
-* [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014], Section 11.6 (p. 363).
+* [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014], arXiv:2105.10386v1, Section 11.6
+  (pp. 357-364; Carbery-Wright Theorem on p. 363).
 -/
 
 public section
@@ -494,8 +496,9 @@ private theorem vec_norm_le_of_pos :
     refine htot.trans (hopt.trans_le ?_)
     simpa only [a, b, hd_sub] using step_gammaSplit_cancel hd2 hsM hε
 
-/-- **Vector-valued multivariate Carbery–Wright anticoncentration**
-([CarberyWright2001]; see also [O'Donnell, §11.6, p. 363][ODonnell2014]):
+/-- **Vector-valued multivariate Carbery-Wright anticoncentration**
+([CarberyWright2001]; see also
+[O'Donnell, arXiv:2105.10386v1, §11.6, Carbery-Wright Theorem, p. 363][ODonnell2014]):
 if `P : Fin m → MvPolynomial (Fin n) ℝ` has coordinate degrees at most `d ≥ 1` and positive
 mean squared norm under `N(0, Iₙ)`, then for every `ε ≥ 0`,
 `Pr[‖P(X)‖ ≤ ε √E[‖P(X)‖²]] ≤ 13 d² ε^(1 / d)`.
@@ -543,8 +546,10 @@ section ScalarAndDegreeOneCarberyWright
 
 variable {ι : Type*} [Fintype ι]
 
-/-- **Scalar multivariate Carbery–Wright anticoncentration** (`L²`-normalized)
-([CarberyWright2001]; [O'Donnell, §11.6, p. 363][ODonnell2014]): for any degree-`d` (`d ≥ 1`)
+/-- **Scalar multivariate Carbery-Wright anticoncentration** (`L²`-normalized)
+([CarberyWright2001];
+[O'Donnell, arXiv:2105.10386v1, §11.6, Carbery-Wright Theorem, p. 363][ODonnell2014]): for any
+degree-`d` (`d ≥ 1`)
 polynomial `p` in finitely many independent standard Gaussians with positive second moment and any
 `ε ≥ 0`, `Pr[|p(X)| ≤ ε √E[p(X)²]] ≤ 13 d² ε^(1 / d)`.
 
@@ -597,8 +602,10 @@ theorem measureReal_pi_gaussianReal_abs_eval_le
   rw [hpre, hmp.measureReal_preimage hmeas_set.nullMeasurableSet]
   exact hmain
 
-/-- **Multivariate Carbery–Wright anticoncentration** (shift-invariant, variance-normalized)
-([CarberyWright2001]; [O'Donnell, §11.6, p. 363][ODonnell2014]): for any degree-`d` (`d ≥ 1`)
+/-- **Multivariate Carbery-Wright anticoncentration** (shift-invariant, variance-normalized)
+([CarberyWright2001];
+[O'Donnell, arXiv:2105.10386v1, §11.6, Carbery-Wright Theorem, p. 363][ODonnell2014]): for any
+degree-`d` (`d ≥ 1`)
 polynomial `p` in independent standard Gaussians with positive variance, any shift `t : ℝ`, and
 any `ε ≥ 0`, `Pr[|p(X) - t| ≤ ε √Var[p(X)]] ≤ 13 d² ε^(1 / d)`.
 

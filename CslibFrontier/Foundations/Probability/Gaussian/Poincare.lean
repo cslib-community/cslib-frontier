@@ -21,25 +21,29 @@ import Mathlib.Probability.Distributions.Gaussian.Fernique
 /-!
 # Multivariate Gaussian Poincaré inequality and finite-maximum bounds
 
-This module proves the bounded-gradient multivariate Gaussian Poincaré inequality on
-`EuclideanSpace ℝ ι` under `stdGaussian` and its applications to finite maxima of linear
-functionals:
+This module proves the multivariate Gaussian Poincaré inequality on `EuclideanSpace ℝ ι` under
+`stdGaussian` for everywhere-differentiable functions with bounded gradient, together with its
+uniform-gradient and finite-maximum applications:
 
-1. **Bounded-gradient Gaussian Poincaré inequality** (exact constant `1`, `Var f ≤ L ^ 2`;
-   `integral_sub_mean_sq_le_of_hasFDerivAt_stdGaussian`): for every `C¹` function
-   `f : EuclideanSpace ℝ ι → ℝ` with continuous gradient bounded in Euclidean norm by `L`,
-   `Var(f) ≤ L ^ 2` under `stdGaussian`, proved via the rotational interpolation
-   `θ ↦ E[f(g) f(cos θ • g + sin θ • h)]` on `[0, π / 2]` and coordinatewise Stein integration by
-   parts.
-2. **Smooth-max `L²` Gaussian Poincaré inequality** (`integral_sub_mean_sq_sup'_inner_le`):
-   applying the `C¹` bound to the `C^∞` log-sum-exp smoothing of
-   `F z := S.sup' hS (fun w => ⟪v w, z⟫)` yields `Var(F) ≤ L ^ 2` when `∀ w ∈ S, ‖v w‖ ≤ L`,
-   complementing the `L¹` Maurey–Pisier bound [Pisier1986].
+1. **Gaussian Poincaré inequality** (exact constant `1`, `Var(f) ≤ E[‖∇f‖²]`;
+   `integral_sub_mean_sq_le_integral_norm_grad_sq_stdGaussian`): for every everywhere-differentiable
+   function `f : EuclideanSpace ℝ ι → ℝ` with bounded gradient (`∃ L, ∀ x, ‖grad x‖ ≤ L`),
+   `Var(f) ≤ E[‖∇f‖²]` under `stdGaussian`, proved via the rotational interpolation
+   `θ ↦ E[f(g) f(cos θ • g + sin θ • h)]` on `[0, π / 2]`, coordinatewise Stein integration by
+   parts, and Cauchy-Schwarz with rotational invariance of `stdGaussian × stdGaussian` (with
+   measurability of `grad` derived directly from pointwise difference quotients of `f`, without
+   requiring continuity of `grad`). Specialization to `‖grad x‖ ≤ L` gives the uniform-gradient
+   bound `Var(f) ≤ L ^ 2` (`integral_sub_mean_sq_le_of_hasFDerivAt_stdGaussian`).
+2. **Finite-maximum `L²` Gaussian Poincaré inequality** (`integral_sub_mean_sq_sup'_inner_le`):
+   bounds the variance of the exact finite maximum `F z := S.sup' hS (fun w => ⟪v w, z⟫)`
+   (`Var(F) ≤ L ^ 2` when `∀ w ∈ S, ‖v w‖ ≤ L`) via log-sum-exp smoothing and the differentiable
+   bounded-gradient bound, complementing the `L¹` Maurey-Pisier bound [Pisier1986].
 3. **Gaussian finite-maximum expectation bound** (`integral_sup'_inner_stdGaussian_le`):
    `E[max_{w ∈ S} ⟪v w, z⟫] ≤ √(2 R log |S|)` when `∀ w ∈ S, ‖v w‖ ^ 2 ≤ R`.
 
 ## Main results
 
+* `Cslib.Probability.Gaussian.integral_sub_mean_sq_le_integral_norm_grad_sq_stdGaussian`
 * `Cslib.Probability.Gaussian.integral_sub_mean_sq_le_of_hasFDerivAt_stdGaussian`
 * `Cslib.Probability.Gaussian.integral_sub_mean_sq_sup'_inner_le`
 * `Cslib.Probability.Gaussian.integral_sup'_inner_stdGaussian_le`
@@ -182,17 +186,60 @@ theorem integrable_sq_of_linear_growth_stdGaussian {ι : Type*} [Fintype ι]
   rw [Real.norm_eq_abs, abs_of_nonneg (sq_nonneg _), ← sq_abs (g x)]
   nlinarith only [hbd x, abs_nonneg (g x), sq_nonneg (A - B * ‖x‖)]
 
+private theorem measurable_grad_of_hasFDerivAt {ι : Type*} [Fintype ι]
+    {f : EuclideanSpace ℝ ι → ℝ} {grad : EuclideanSpace ℝ ι → EuclideanSpace ℝ ι}
+    (hf : ∀ x, HasFDerivAt f (innerSL ℝ (grad x)) x) :
+    Measurable grad := by
+  classical
+  have hf_cont : Continuous f := continuous_iff_continuousAt.2 fun x => (hf x).continuousAt
+  have hcoord (i : ι) : Measurable (fun x => grad x i) := by
+    have hcont (n : ℕ) : Continuous (fun x : EuclideanSpace ℝ ι =>
+        ((n : ℝ) + 1) * (f (x + ((n : ℝ) + 1)⁻¹ • EuclideanSpace.single i (1 : ℝ)) - f x)) := by
+      fun_prop
+    refine measurable_of_tendsto_metrizable (fun n => (hcont n).measurable)
+      (tendsto_pi_nhds.2 fun x => ?_)
+    have hd : HasDerivAt (fun s : ℝ => f (x + s • EuclideanSpace.single i (1 : ℝ)))
+        (grad x i) 0 := by
+      have hld :=
+        ((hasDerivAt_id' (0 : ℝ)).smul_const (EuclideanSpace.single i (1 : ℝ))).const_add x
+      rw [one_smul] at hld
+      have hf0 : HasFDerivAt f (innerSL ℝ (grad x))
+          (x + (0 : ℝ) • EuclideanSpace.single i (1 : ℝ)) := by
+        simpa only [zero_smul, add_zero] using hf x
+      refine (hf0.comp_hasDerivAt 0 hld).congr_deriv ?_
+      simp only [innerSL_apply_apply, EuclideanSpace.inner_single_right, conj_trivial, one_mul]
+    have hinv : Filter.Tendsto (fun n : ℕ => ((n : ℝ) + 1)⁻¹)
+        Filter.atTop (nhdsWithin 0 (Set.Ioi 0)) :=
+      tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _
+        ((tendsto_one_div_add_atTop_nhds_zero_nat (𝕜 := ℝ)).congr fun n => one_div _)
+        (Filter.Eventually.of_forall fun n => inv_pos.2 (by positivity))
+    simpa only [Function.comp_def, zero_add, zero_smul, add_zero, smul_eq_mul, inv_inv] using
+      hd.tendsto_slope_zero_right.comp hinv
+  have hpi : Measurable (fun x => fun i => grad x i) := measurable_pi_iff.2 hcoord
+  simpa only [MeasurableEquiv.coe_toLp, Function.comp_def, WithLp.toLp_ofLp] using
+    (MeasurableEquiv.toLp 2 (ι → ℝ)).measurable.comp hpi
+
+private theorem integrable_norm_grad_sq_stdGaussian {ι : Type*} [Fintype ι]
+    {grad : EuclideanSpace ℝ ι → EuclideanSpace ℝ ι} {L : ℝ}
+    (hgrad_meas : Measurable grad) (hbd : ∀ x, ‖grad x‖ ≤ L) :
+    Integrable (fun x : EuclideanSpace ℝ ι => ‖grad x‖ ^ 2)
+      (stdGaussian (EuclideanSpace ℝ ι)) :=
+  (integrable_const (L ^ 2)).mono' (Measurable.aestronglyMeasurable (by fun_prop))
+    (ae_of_all _ fun x => by
+      rw [Real.norm_of_nonneg (sq_nonneg _)]
+      exact pow_le_pow_left₀ (norm_nonneg _) (hbd x) 2)
+
 /-- Coordinatewise Gaussian Stein identity on `EuclideanSpace ℝ ι`, using `PiUpdate` and
 `ProbabilityTheory.integral_sub_mul_gaussianReal`. -/
 private theorem integral_coord_mul_stdGaussian {ι : Type*} [Fintype ι]
     {h : EuclideanSpace ℝ ι → ℝ} {grad : EuclideanSpace ℝ ι → EuclideanSpace ℝ ι} {M : ℝ}
     (hh : ∀ x, HasFDerivAt h (innerSL ℝ (grad x)) x)
-    (hgrad_cont : Continuous grad)
     (hbd : ∀ x, ‖grad x‖ ≤ M) (i : ι) :
     ∫ x, x i * h x ∂stdGaussian (EuclideanSpace ℝ ι) =
       ∫ x, grad x i ∂stdGaussian (EuclideanSpace ℝ ι) := by
   classical
   have hh_cont : Continuous h := continuous_iff_continuousAt.2 fun x => (hh x).continuousAt
+  have hgrad_meas : Measurable grad := measurable_grad_of_hasFDerivAt hh
   have hmp := measurePreserving_toLp_pi_gaussianReal ι
   have h1 : Integrable h (stdGaussian (EuclideanSpace ℝ ι)) :=
     integrable_of_linear_growth_stdGaussian hh_cont (linear_growth_of_hasFDerivAt hh hbd)
@@ -207,7 +254,7 @@ private theorem integral_coord_mul_stdGaussian {ι : Type*} [Fintype ι]
         nlinarith only [hx, sq_nonneg (‖x‖ - |h 0|)])
   have h3 : Integrable (fun x : EuclideanSpace ℝ ι => grad x i)
       (stdGaussian (EuclideanSpace ℝ ι)) :=
-    (integrable_const M).mono' (by fun_prop)
+    (integrable_const M).mono' (Measurable.aestronglyMeasurable (by fun_prop))
       (ae_of_all _ fun x => (PiLp.norm_apply_le (grad x) i).trans (hbd x))
   have hemb := (MeasurableEquiv.toLp 2 (ι → ℝ)).measurableEmbedding
   rw [← hmp.integral_comp hemb, ← hmp.integral_comp hemb]
@@ -240,12 +287,12 @@ private theorem integral_coord_mul_stdGaussian {ι : Type*} [Fintype ι]
     integral_sub_mul_gaussianReal (μ := 0) (v := 1) hd hw1
       (by simpa only [sub_zero, Function.update_self] using hw2) hw3
 
-/-! ### 2. Multivariate `C¹` and smooth-max `L²` Gaussian Poincaré inequality -/
+/-! ### 2. Multivariate Gaussian Poincaré inequality and finite-maximum `L²` bound -/
 
 private theorem poincare_stein_coord_eq {ι : Type*} [Fintype ι]
     {f : EuclideanSpace ℝ ι → ℝ} {grad : EuclideanSpace ℝ ι → EuclideanSpace ℝ ι} {L θ : ℝ}
     (hf : ∀ x, HasFDerivAt f (innerSL ℝ (grad x)) x)
-    (hgrad_cont : Continuous grad) (hbd : ∀ x, ‖grad x‖ ≤ L)
+    (hbd : ∀ x, ‖grad x‖ ≤ L)
     (i : ι)
     (hterm_int : Integrable
       (fun q : EuclideanSpace ℝ ι × EuclideanSpace ℝ ι =>
@@ -281,42 +328,97 @@ private theorem poincare_stein_coord_eq {ι : Type*} [Fintype ι]
     rw [norm_smul, Real.norm_eq_abs, abs_neg]
     simpa only [one_mul] using
       mul_le_mul (Real.abs_sin_le_one θ) (hbd _) (norm_nonneg _) zero_le_one
-  rw [integral_coord_mul_stdGaussian hhz (by fun_prop) hgz_bd i]
+  rw [integral_coord_mul_stdGaussian hhz hgz_bd i]
   change grad z i * ∫ w, -Real.sin θ * grad (Real.cos θ • z - Real.sin θ • w) i ∂_ = _
   rw [integral_const_mul]
   ring
 
-private theorem poincare_deriv_ge {ι : Type*} [Fintype ι]
-    {f : EuclideanSpace ℝ ι → ℝ} {grad : EuclideanSpace ℝ ι → EuclideanSpace ℝ ι} {L : ℝ}
-    (hL : 0 ≤ L) (hf : ∀ x, HasFDerivAt f (innerSL ℝ (grad x)) x)
-    (hgrad_cont : Continuous grad) (hbd : ∀ x, ‖grad x‖ ≤ L)
-    {θ : ℝ} (hθ : θ ∈ Set.Icc (0 : ℝ) (Real.pi / 2)) :
-    -L ^ 2 * Real.sin θ ≤
-      ∫ p : EuclideanSpace ℝ ι × EuclideanSpace ℝ ι,
-        f p.1 * ⟪grad (Real.cos θ • p.1 + Real.sin θ • p.2),
-          (-Real.sin θ) • p.1 + Real.cos θ • p.2⟫
-        ∂((stdGaussian (EuclideanSpace ℝ ι)).prod (stdGaussian (EuclideanSpace ℝ ι))) := by
-  classical
-  have hf_cont : Continuous f := continuous_iff_continuousAt.2 fun x => (hf x).continuousAt
-  have hlin := linear_growth_of_hasFDerivAt hf hbd
-  have hrot_int : ∫ p : EuclideanSpace ℝ ι × EuclideanSpace ℝ ι,
+private theorem integral_inner_grad_rot_le {ι : Type*} [Fintype ι]
+    {grad : EuclideanSpace ℝ ι → EuclideanSpace ℝ ι} {L : ℝ}
+    (hL : 0 ≤ L) (hgrad_meas : Measurable grad) (hbd : ∀ x, ‖grad x‖ ≤ L) (θ : ℝ) :
+    ∫ q : EuclideanSpace ℝ ι × EuclideanSpace ℝ ι,
+        ⟪grad q.1, grad (Real.cos θ • q.1 - Real.sin θ • q.2)⟫
+        ∂((stdGaussian (EuclideanSpace ℝ ι)).prod (stdGaussian (EuclideanSpace ℝ ι))) ≤
+      ∫ x, ‖grad x‖ ^ 2 ∂stdGaussian (EuclideanSpace ℝ ι) := by
+  have hgrad_sq_int := integrable_norm_grad_sq_stdGaussian hgrad_meas hbd
+  have hq1_int : Integrable (fun q : EuclideanSpace ℝ ι × EuclideanSpace ℝ ι => ‖grad q.1‖ ^ 2)
+      ((stdGaussian (EuclideanSpace ℝ ι)).prod (stdGaussian (EuclideanSpace ℝ ι))) :=
+    hgrad_sq_int.comp_fst _
+  have hrot_neg := measurePreserving_rotProd_stdGaussian ι (-θ)
+  have hrot_fst (q : EuclideanSpace ℝ ι × EuclideanSpace ℝ ι) :
+      Real.cos (-θ) • q.1 + Real.sin (-θ) • q.2 = Real.cos θ • q.1 - Real.sin θ • q.2 := by
+    rw [Real.cos_neg, Real.sin_neg, neg_smul, sub_eq_add_neg]
+  have hq2_int : Integrable
+      (fun q : EuclideanSpace ℝ ι × EuclideanSpace ℝ ι =>
+        ‖grad (Real.cos θ • q.1 - Real.sin θ • q.2)‖ ^ 2)
+      ((stdGaussian (EuclideanSpace ℝ ι)).prod (stdGaussian (EuclideanSpace ℝ ι))) := by
+    simpa only [Function.comp_def, hrot_fst] using hrot_neg.integrable_comp_of_integrable hq1_int
+  have hq1_eq : ∫ q : EuclideanSpace ℝ ι × EuclideanSpace ℝ ι, ‖grad q.1‖ ^ 2
+        ∂((stdGaussian (EuclideanSpace ℝ ι)).prod (stdGaussian (EuclideanSpace ℝ ι))) =
+      ∫ x, ‖grad x‖ ^ 2 ∂stdGaussian (EuclideanSpace ℝ ι) := by
+    rw [integral_prod _ hq1_int]
+    simp only [integral_const, probReal_univ, one_smul]
+  have hq2_eq : ∫ q : EuclideanSpace ℝ ι × EuclideanSpace ℝ ι,
+        ‖grad (Real.cos θ • q.1 - Real.sin θ • q.2)‖ ^ 2
+        ∂((stdGaussian (EuclideanSpace ℝ ι)).prod (stdGaussian (EuclideanSpace ℝ ι))) =
+      ∫ x, ‖grad x‖ ^ 2 ∂stdGaussian (EuclideanSpace ℝ ι) := by
+    rw [← hq1_eq]
+    conv_rhs => rw [← hrot_neg.map_eq]
+    rw [integral_map hrot_neg.measurable.aemeasurable
+      (Measurable.aestronglyMeasurable (by fun_prop))]
+    simp only [hrot_fst]
+  have hinner_int : Integrable
+      (fun q : EuclideanSpace ℝ ι × EuclideanSpace ℝ ι =>
+        ⟪grad q.1, grad (Real.cos θ • q.1 - Real.sin θ • q.2)⟫)
+      ((stdGaussian (EuclideanSpace ℝ ι)).prod (stdGaussian (EuclideanSpace ℝ ι))) :=
+    (integrable_const (L ^ 2)).mono' (Measurable.aestronglyMeasurable (by fun_prop))
+      (ae_of_all _ fun q => by
+      rw [Real.norm_eq_abs, sq]
+      exact (abs_real_inner_le_norm _ _).trans (mul_le_mul (hbd _) (hbd _) (norm_nonneg _) hL))
+  have hmono := integral_mono (hinner_int.const_mul 2) (hq1_int.fun_add hq2_int) fun q => by
+    have hsq := norm_sub_sq_real (grad q.1) (grad (Real.cos θ • q.1 - Real.sin θ • q.2))
+    linarith only [hsq, sq_nonneg ‖grad q.1 - grad (Real.cos θ • q.1 - Real.sin θ • q.2)‖]
+  rw [integral_const_mul, integral_add hq1_int hq2_int, hq1_eq, hq2_eq] at hmono
+  linarith only [hmono]
+
+private theorem poincare_deriv_rot_eq {ι : Type*} [Fintype ι]
+    {f : EuclideanSpace ℝ ι → ℝ} {grad : EuclideanSpace ℝ ι → EuclideanSpace ℝ ι}
+    (hf : ∀ x, HasFDerivAt f (innerSL ℝ (grad x)) x) (θ : ℝ) :
+    ∫ p : EuclideanSpace ℝ ι × EuclideanSpace ℝ ι,
         f p.1 * ⟪grad (Real.cos θ • p.1 + Real.sin θ • p.2),
           (-Real.sin θ) • p.1 + Real.cos θ • p.2⟫
         ∂((stdGaussian (EuclideanSpace ℝ ι)).prod (stdGaussian (EuclideanSpace ℝ ι))) =
       ∫ q : EuclideanSpace ℝ ι × EuclideanSpace ℝ ι,
         f (Real.cos θ • q.1 - Real.sin θ • q.2) * ⟪grad q.1, q.2⟫
         ∂((stdGaussian (EuclideanSpace ℝ ι)).prod (stdGaussian (EuclideanSpace ℝ ι))) := by
-    have hmp := measurePreserving_rotProd_stdGaussian ι θ
-    conv_rhs => rw [← hmp.map_eq]
-    rw [integral_map hmp.measurable.aemeasurable (by fun_prop)]
-    refine integral_congr_ae (ae_of_all _ fun p => ?_)
-    dsimp only
-    congr 2
-    ext i
-    simp only [WithLp.ofLp_sub, WithLp.ofLp_add, WithLp.ofLp_smul, Pi.sub_apply, Pi.add_apply,
-      Pi.smul_apply, smul_eq_mul]
-    linear_combination -p.1 i * Real.cos_sq_add_sin_sq θ
-  rw [hrot_int]
+  have hf_cont : Continuous f := continuous_iff_continuousAt.2 fun x => (hf x).continuousAt
+  have hgrad_meas : Measurable grad := measurable_grad_of_hasFDerivAt hf
+  have hmp := measurePreserving_rotProd_stdGaussian ι θ
+  conv_rhs => rw [← hmp.map_eq]
+  rw [integral_map hmp.measurable.aemeasurable (Measurable.aestronglyMeasurable (by fun_prop))]
+  refine integral_congr_ae (ae_of_all _ fun p => ?_)
+  dsimp only
+  congr 2
+  ext i
+  simp only [WithLp.ofLp_sub, WithLp.ofLp_add, WithLp.ofLp_smul, Pi.sub_apply, Pi.add_apply,
+    Pi.smul_apply, smul_eq_mul]
+  linear_combination -p.1 i * Real.cos_sq_add_sin_sq θ
+
+private theorem poincare_deriv_ge {ι : Type*} [Fintype ι]
+    {f : EuclideanSpace ℝ ι → ℝ} {grad : EuclideanSpace ℝ ι → EuclideanSpace ℝ ι} {L : ℝ}
+    (hL : 0 ≤ L) (hf : ∀ x, HasFDerivAt f (innerSL ℝ (grad x)) x)
+    (hbd : ∀ x, ‖grad x‖ ≤ L)
+    {θ : ℝ} (hθ : θ ∈ Set.Icc (0 : ℝ) (Real.pi / 2)) :
+    -(∫ x, ‖grad x‖ ^ 2 ∂stdGaussian (EuclideanSpace ℝ ι)) * Real.sin θ ≤
+      ∫ p : EuclideanSpace ℝ ι × EuclideanSpace ℝ ι,
+        f p.1 * ⟪grad (Real.cos θ • p.1 + Real.sin θ • p.2),
+          (-Real.sin θ) • p.1 + Real.cos θ • p.2⟫
+        ∂((stdGaussian (EuclideanSpace ℝ ι)).prod (stdGaussian (EuclideanSpace ℝ ι))) := by
+  classical
+  have hf_cont : Continuous f := continuous_iff_continuousAt.2 fun x => (hf x).continuousAt
+  have hgrad_meas : Measurable grad := measurable_grad_of_hasFDerivAt hf
+  have hlin := linear_growth_of_hasFDerivAt hf hbd
+  rw [poincare_deriv_rot_eq hf θ]
   have hterm_int (i : ι) : Integrable
       (fun q : EuclideanSpace ℝ ι × EuclideanSpace ℝ ι =>
         grad q.1 i * (q.2 i * f (Real.cos θ • q.1 - Real.sin θ • q.2)))
@@ -324,7 +426,7 @@ private theorem poincare_deriv_ge {ι : Type*} [Fintype ι]
     (((integrable_norm_stdGaussian ι).comp_snd _).const_mul (L * |f 0|)).fun_add
       ((((integrable_norm_sq_stdGaussian ι).comp_fst _).fun_add
         (((integrable_norm_sq_stdGaussian ι).comp_snd _).const_mul 2)).const_mul (L ^ 2))
-      |>.mono' (by fun_prop) (ae_of_all _ fun q => by
+      |>.mono' (Measurable.aestronglyMeasurable (by fun_prop)) (ae_of_all _ fun q => by
         rw [norm_mul, norm_mul, Real.norm_eq_abs (f _)]
         have hns : ‖Real.cos θ • q.1 - Real.sin θ • q.2‖ ≤ ‖q.1‖ + ‖q.2‖ := by
           rw [sub_eq_add_neg, ← neg_smul]
@@ -340,7 +442,8 @@ private theorem poincare_deriv_ge {ι : Type*} [Fintype ι]
       (fun q : EuclideanSpace ℝ ι × EuclideanSpace ℝ ι =>
         grad q.1 i * grad (Real.cos θ • q.1 - Real.sin θ • q.2) i)
       ((stdGaussian (EuclideanSpace ℝ ι)).prod (stdGaussian (EuclideanSpace ℝ ι))) :=
-    (integrable_const (L ^ 2)).mono' (by fun_prop) (ae_of_all _ fun q => by
+    (integrable_const (L ^ 2)).mono' (Measurable.aestronglyMeasurable (by fun_prop))
+      (ae_of_all _ fun q => by
       rw [norm_mul, sq]
       exact mul_le_mul ((PiLp.norm_apply_le _ i).trans (hbd _))
         ((PiLp.norm_apply_le _ i).trans (hbd _)) (norm_nonneg _) hL)
@@ -363,27 +466,15 @@ private theorem poincare_deriv_ge {ι : Type*} [Fintype ι]
         ∂((stdGaussian (EuclideanSpace ℝ ι)).prod (stdGaussian (EuclideanSpace ℝ ι))) from by
       rw [hin, integral_finsetSum univ fun i _ => hgterm_int i, mul_sum]
       exact sum_congr rfl fun i _ =>
-        poincare_stein_coord_eq hf hgrad_cont hbd i (hterm_int i) (hgterm_int i)]
+        poincare_stein_coord_eq hf hbd i (hterm_int i) (hgterm_int i)]
   have hsin_nn : 0 ≤ Real.sin θ :=
     Real.sin_nonneg_of_nonneg_of_le_pi hθ.1 (hθ.2.trans (half_le_self Real.pi_nonneg))
-  have hinner_bd (q : EuclideanSpace ℝ ι × EuclideanSpace ℝ ι) :
-      |⟪grad q.1, grad (Real.cos θ • q.1 - Real.sin θ • q.2)⟫| ≤ L ^ 2 := by
-    rw [sq]
-    exact (abs_real_inner_le_norm _ _).trans (mul_le_mul (hbd _) (hbd _) (norm_nonneg _) hL)
-  have hin_le : ∫ q : EuclideanSpace ℝ ι × EuclideanSpace ℝ ι,
-      ⟪grad q.1, grad (Real.cos θ • q.1 - Real.sin θ • q.2)⟫
-      ∂((stdGaussian (EuclideanSpace ℝ ι)).prod (stdGaussian (EuclideanSpace ℝ ι))) ≤ L ^ 2 :=
-    (integral_mono
-      ((integrable_const (L ^ 2)).mono' (by fun_prop)
-        (ae_of_all _ fun q => by simpa only [Real.norm_eq_abs] using hinner_bd q))
-      (integrable_const _) fun q => (abs_le.1 (hinner_bd q)).2).trans_eq
-      (by rw [integral_const, probReal_univ, one_smul])
-  nlinarith only [hsin_nn, hin_le]
+  nlinarith only [hsin_nn, integral_inner_grad_rot_le hL hgrad_meas hbd θ]
 
 private theorem hasDerivAt_rotGaussian_corr {ι : Type*} [Fintype ι]
     {f : EuclideanSpace ℝ ι → ℝ} {grad : EuclideanSpace ℝ ι → EuclideanSpace ℝ ι} {L : ℝ}
     (hL : 0 ≤ L) (hf : ∀ x, HasFDerivAt f (innerSL ℝ (grad x)) x)
-    (hgrad_cont : Continuous grad) (hbd : ∀ x, ‖grad x‖ ≤ L) :
+    (hbd : ∀ x, ‖grad x‖ ≤ L) :
     (∀ θ : ℝ, Integrable (fun p : EuclideanSpace ℝ ι × EuclideanSpace ℝ ι =>
       f p.1 * f (Real.cos θ • p.1 + Real.sin θ • p.2))
       ((stdGaussian (EuclideanSpace ℝ ι)).prod (stdGaussian (EuclideanSpace ℝ ι)))) ∧
@@ -396,6 +487,7 @@ private theorem hasDerivAt_rotGaussian_corr {ι : Type*} [Fintype ι]
           (-Real.sin θ) • p.1 + Real.cos θ • p.2⟫
         ∂((stdGaussian (EuclideanSpace ℝ ι)).prod (stdGaussian (EuclideanSpace ℝ ι)))) θ) := by
   have hf_cont : Continuous f := continuous_iff_continuousAt.2 fun x => (hf x).continuousAt
+  have hgrad_meas : Measurable grad := measurable_grad_of_hasFDerivAt hf
   have hlin := linear_growth_of_hasFDerivAt hf hbd
   have hnorm_sum : Integrable (fun p : EuclideanSpace ℝ ι × EuclideanSpace ℝ ι => ‖p.1‖ + ‖p.2‖)
       ((stdGaussian (EuclideanSpace ℝ ι)).prod (stdGaussian (EuclideanSpace ℝ ι))) :=
@@ -439,37 +531,39 @@ private theorem hasDerivAt_rotGaussian_corr {ι : Type*} [Fintype ι]
       (by simp only [innerSL_apply_apply])
   exact (hasDerivAt_integral_of_dominated_loc_of_deriv_le (Metric.ball_mem_nhds θ zero_lt_one)
     (Filter.Eventually.of_forall fun t => (hF_int t).aestronglyMeasurable) (hF_int θ)
-    (by fun_prop) (ae_of_all _ fun p t _ => hF'_bd p t)
+    (Measurable.aestronglyMeasurable (by fun_prop)) (ae_of_all _ fun p t _ => hF'_bd p t)
     ((hnorm_sum.const_mul (|f 0| * L)).fun_add (hnorm_sq.const_mul (L ^ 2)))
     (ae_of_all _ fun p t _ => hpt p t)).2
 
-/-- **Bounded-gradient Gaussian Poincaré inequality** (exact constant `1`, `Var f ≤ L ^ 2`): if
-`f : EuclideanSpace ℝ ι → ℝ` has continuous gradient `grad` satisfying `‖grad x‖ ≤ L` everywhere,
-then `∫ x, (f x - E[f]) ^ 2 ∂stdGaussian ≤ L ^ 2`. -/
-theorem integral_sub_mean_sq_le_of_hasFDerivAt_stdGaussian {ι : Type*} [Fintype ι]
-    {f : EuclideanSpace ℝ ι → ℝ} {grad : EuclideanSpace ℝ ι → EuclideanSpace ℝ ι} {L : ℝ}
-    (hf : ∀ x, HasFDerivAt f (innerSL ℝ (grad x)) x)
-    (hgrad_cont : Continuous grad) (hbd : ∀ x, ‖grad x‖ ≤ L) :
+/-- **Gaussian Poincaré inequality** (exact constant `1`, `Var(f) ≤ E[‖∇f‖²]`): if
+`f : EuclideanSpace ℝ ι → ℝ` is everywhere differentiable with bounded gradient `grad`, then
+`∫ x, (f x - E[f]) ^ 2 ∂stdGaussian ≤ ∫ x, ‖grad x‖ ^ 2 ∂stdGaussian`. -/
+theorem integral_sub_mean_sq_le_integral_norm_grad_sq_stdGaussian {ι : Type*} [Fintype ι]
+    {f : EuclideanSpace ℝ ι → ℝ} {grad : EuclideanSpace ℝ ι → EuclideanSpace ℝ ι}
+    (hf : ∀ x, HasFDerivAt f (innerSL ℝ (grad x)) x) (hbd : ∃ L, ∀ x, ‖grad x‖ ≤ L) :
     ∫ x, (f x - ∫ y, f y ∂stdGaussian (EuclideanSpace ℝ ι)) ^ 2
-        ∂stdGaussian (EuclideanSpace ℝ ι) ≤ L ^ 2 := by
+        ∂stdGaussian (EuclideanSpace ℝ ι) ≤
+      ∫ x, ‖grad x‖ ^ 2 ∂stdGaussian (EuclideanSpace ℝ ι) := by
   classical
+  obtain ⟨L, hbd⟩ := hbd
   have hL : 0 ≤ L := (norm_nonneg (grad 0)).trans (hbd 0)
   have hf_cont : Continuous f := continuous_iff_continuousAt.2 fun x => (hf x).continuousAt
   have hlin := linear_growth_of_hasFDerivAt hf hbd
   have hf_int := integrable_of_linear_growth_stdGaussian hf_cont hlin
   have hf2_int := integrable_sq_of_linear_growth_stdGaussian hf_cont hlin
-  obtain ⟨hF_int, hphi_d⟩ := hasDerivAt_rotGaussian_corr hL hf hgrad_cont hbd
+  obtain ⟨hF_int, hphi_d⟩ := hasDerivAt_rotGaussian_corr hL hf hbd
+  let V : ℝ := ∫ x, ‖grad x‖ ^ 2 ∂stdGaussian (EuclideanSpace ℝ ι)
   let F : ℝ → EuclideanSpace ℝ ι × EuclideanSpace ℝ ι → ℝ :=
     fun θ p => f p.1 * f (Real.cos θ • p.1 + Real.sin θ • p.2)
   let ψ : ℝ → ℝ := fun θ =>
     (∫ p, F θ p ∂((stdGaussian (EuclideanSpace ℝ ι)).prod (stdGaussian (EuclideanSpace ℝ ι)))) -
-      L ^ 2 * Real.cos θ
+      V * Real.cos θ
   have hψ_d (θ : ℝ) : HasDerivAt ψ
       ((∫ p, f p.1 * ⟪grad (Real.cos θ • p.1 + Real.sin θ • p.2),
         (-Real.sin θ) • p.1 + Real.cos θ • p.2⟫
         ∂((stdGaussian (EuclideanSpace ℝ ι)).prod (stdGaussian (EuclideanSpace ℝ ι)))) +
-        L ^ 2 * Real.sin θ) θ := by
-    convert (hphi_d θ).sub ((Real.hasDerivAt_cos θ).const_mul (L ^ 2)) using 1
+        V * Real.sin θ) θ := by
+    convert (hphi_d θ).sub ((Real.hasDerivAt_cos θ).const_mul V) using 1
     ring
   have hpi2 : (0 : ℝ) ≤ Real.pi / 2 := by positivity
   have hineq := monotoneOn_of_deriv_nonneg (convex_Icc 0 (Real.pi / 2))
@@ -477,7 +571,7 @@ theorem integral_sub_mean_sq_le_of_hasFDerivAt_stdGaussian {ι : Type*} [Fintype
     (fun θ _ => (hψ_d θ).differentiableAt.differentiableWithinAt)
     (fun θ hθ => by
       rw [(hψ_d θ).deriv]
-      linarith only [poincare_deriv_ge hL hf hgrad_cont hbd (interior_subset hθ)])
+      linarith only [poincare_deriv_ge hL hf hbd (interior_subset hθ)])
     (Set.left_mem_Icc.2 hpi2) (Set.right_mem_Icc.2 hpi2) hpi2
   simp only [ψ, Real.cos_zero, mul_one, Real.cos_pi_div_two, mul_zero, sub_zero] at hineq
   have hphi0 : ∫ p, F 0 p ∂((stdGaussian (EuclideanSpace ℝ ι)).prod
@@ -503,6 +597,21 @@ theorem integral_sub_mean_sq_le_of_hasFDerivAt_stdGaussian {ι : Type*} [Fintype
     ring
   rw [hvar]
   linarith only [hineq, hphi0, hphipi2]
+
+/-- **Bounded-gradient Gaussian Poincaré inequality** (exact constant `1`, `Var f ≤ L ^ 2`): if
+`f : EuclideanSpace ℝ ι → ℝ` is everywhere differentiable with gradient `grad` satisfying
+`‖grad x‖ ≤ L` everywhere, then `∫ x, (f x - E[f]) ^ 2 ∂stdGaussian ≤ L ^ 2`. -/
+theorem integral_sub_mean_sq_le_of_hasFDerivAt_stdGaussian {ι : Type*} [Fintype ι]
+    {f : EuclideanSpace ℝ ι → ℝ} {grad : EuclideanSpace ℝ ι → EuclideanSpace ℝ ι} {L : ℝ}
+    (hf : ∀ x, HasFDerivAt f (innerSL ℝ (grad x)) x) (hbd : ∀ x, ‖grad x‖ ≤ L) :
+    ∫ x, (f x - ∫ y, f y ∂stdGaussian (EuclideanSpace ℝ ι)) ^ 2
+        ∂stdGaussian (EuclideanSpace ℝ ι) ≤ L ^ 2 := by
+  refine (integral_sub_mean_sq_le_integral_norm_grad_sq_stdGaussian hf ⟨L, hbd⟩).trans ?_
+  have hgrad_sq_int :=
+    integrable_norm_grad_sq_stdGaussian (measurable_grad_of_hasFDerivAt hf) hbd
+  exact (integral_mono hgrad_sq_int (integrable_const (L ^ 2)) fun x =>
+    pow_le_pow_left₀ (norm_nonneg _) (hbd x) 2).trans_eq
+    (by rw [integral_const, probReal_univ, one_smul])
 
 /-- The pointwise maximum of finitely many inner products is continuous. -/
 theorem continuous_sup'_inner {α ι : Type*} [Fintype ι]
@@ -534,7 +643,7 @@ private theorem logSumExp_hasFDerivAt_and_bound {α ι : Type*} [Fintype ι]
       Cslib.ForMathlib.tempLogSumExp β (fun w : ↥S => ⟪v w.val, x⟫)
     let grad : EuclideanSpace ℝ ι → EuclideanSpace ℝ ι := fun x =>
       ∑ w : ↥S, Cslib.ForMathlib.softmax (β • fun u : ↥S => ⟪v u.val, x⟫) w • v w.val
-    (∀ x, HasFDerivAt f (innerSL ℝ (grad x)) x) ∧ Continuous grad ∧ (∀ x, ‖grad x‖ ≤ L) ∧
+    (∀ x, HasFDerivAt f (innerSL ℝ (grad x)) x) ∧ (∀ x, ‖grad x‖ ≤ L) ∧
       ∀ z, 0 ≤ f z - S.sup' hS (fun w => ⟪v w, z⟫) ∧
         f z - S.sup' hS (fun w => ⟪v w, z⟫) ≤ Real.log S.card / β := by
   intro f grad
@@ -548,9 +657,6 @@ private theorem logSumExp_hasFDerivAt_and_bound {α ι : Type*} [Fintype ι]
     simp only [grad, ContinuousLinearMap.comp_apply, ContinuousLinearMap.pi_apply,
       FunLike.coe_sum, Finset.sum_apply, smul_apply, ContinuousLinearMap.proj_apply,
       innerSL_apply_apply, smul_eq_mul, sum_inner, real_inner_smul_left]
-  have hgrad_cont : Continuous grad := by
-    dsimp only [grad]
-    fun_prop
   have hgrad_bd (x : EuclideanSpace ℝ ι) : ‖grad x‖ ≤ L :=
     calc ‖grad x‖ ≤ ∑ w : ↥S, ‖Cslib.ForMathlib.softmax (β • fun u : ↥S => ⟪v u.val, x⟫) w •
           v w.val‖ := norm_sum_le _ _
@@ -560,7 +666,7 @@ private theorem logSumExp_hasFDerivAt_and_bound {α ι : Type*} [Fintype ι]
             exact mul_le_mul_of_nonneg_left (hv w.val w.property)
               (Cslib.ForMathlib.softmax_nonneg _ w)
       _ = L := by rw [← sum_mul, Cslib.ForMathlib.sum_softmax_eq_one, one_mul]
-  refine ⟨hf_d, hgrad_cont, hgrad_bd, fun z => ?_⟩
+  refine ⟨hf_d, hgrad_bd, fun z => ?_⟩
   have hsup : Finset.univ.sup' Finset.univ_nonempty (fun w : ↥S => ⟪v w.val, z⟫) =
       S.sup' hS (fun w => ⟪v w, z⟫) :=
     (Finset.sup'_congr _ (Finset.univ_eq_attach (s := S)) fun _ _ => rfl).trans <|
@@ -633,9 +739,10 @@ private theorem variance_le_of_uniform_approx {ι : Type*} [Fintype ι]
           probReal_univ, one_smul]
     _ ≤ (L + e) ^ 2 := by nlinarith only [hvar_f, habs, he]
 
-/-- **Smooth-max `L²` Gaussian Poincaré inequality:** for any nonempty finite set `S` and vectors
-`v : α → EuclideanSpace ℝ ι` with `∀ w ∈ S, ‖v w‖ ≤ L`, the finite linear maximum
-`F z := S.sup' hS (fun w => ⟪v w, z⟫)` satisfies `Var(F) ≤ L ^ 2` under `stdGaussian`. -/
+/-- **Finite-maximum `L²` Gaussian Poincaré inequality:** for any nonempty finite set `S` and
+vectors `v : α → EuclideanSpace ℝ ι` with `∀ w ∈ S, ‖v w‖ ≤ L`, the exact finite linear maximum
+`F z := S.sup' hS (fun w => ⟪v w, z⟫)` satisfies `Var(F) ≤ L ^ 2` under `stdGaussian` (proved via
+log-sum-exp smoothing). -/
 theorem integral_sub_mean_sq_sup'_inner_le {α ι : Type*} [Fintype ι]
     {S : Finset α} (hS : S.Nonempty) (v : α → EuclideanSpace ℝ ι) {L : ℝ}
     (hv : ∀ w ∈ S, ‖v w‖ ≤ L) :
@@ -652,12 +759,12 @@ theorem integral_sub_mean_sq_sup'_inner_le {α ι : Type*} [Fintype ι]
       ((tendsto_const_nhds.div_atTop Filter.tendsto_id).const_add L).pow 2
   refine ge_of_tendsto htend (Filter.eventually_atTop.2 ⟨1, fun β hβ => ?_⟩)
   have hβpos : 0 < β := by linarith
-  obtain ⟨hf_d, hgrad_cont, hgrad_bd, hbr⟩ := logSumExp_hasFDerivAt_and_bound hS v hv hβpos
+  obtain ⟨hf_d, hgrad_bd, hbr⟩ := logSumExp_hasFDerivAt_and_bound hS v hv hβpos
   exact variance_le_of_uniform_approx hL (div_nonneg (Real.log_natCast_nonneg S.card) hβpos.le)
     (continuous_sup'_inner hS v) hF_lin
     (continuous_iff_continuousAt.2 fun x => (hf_d x).continuousAt)
     (linear_growth_of_hasFDerivAt hf_d hgrad_bd)
-    (integral_sub_mean_sq_le_of_hasFDerivAt_stdGaussian hf_d hgrad_cont hgrad_bd) hbr
+    (integral_sub_mean_sq_le_of_hasFDerivAt_stdGaussian hf_d hgrad_bd) hbr
 
 /-! ### 3. Gaussian finite-maximum expectation upper bound -/
 

@@ -17702,14 +17702,7 @@ register_result "micciancio-regev-discrete-gaussian-norm-tail" where
   theorems := [
     ZLattice.discreteGaussian_norm_sub_gt_sqrt_lt_of_smoothingParameter_le
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
-    Micciancio-Regev (Gaussian.pdf, Dec 27 2005 author copy, Section 4 Lemma 4.4, printed p. 15): \
-    discreteGaussian_norm_sub_gt_sqrt_lt_of_smoothingParameter_le matches and strictly sharpens \
-    Lemma 4.4 (strict (1/4)^n vs non-strict 2^{-n}, documented in scope) across all 6 points. \
-    Pinned source: https://cseweb.ucsd.edu/~daniele/papers/Gaussian.pdf (Dec 27, 2005 author copy, \
-    34 pp., SHA-256 b35028d3c45f)."
+  review := .recorded
   scope := "For any full-rank discrete lattice L in a finite-dimensional real inner product \
     space E (of dimension n = finrank ℝ E, including n = 0), real 0 < ε < 1, width s > 0 \
     satisfying ZLattice.smoothingParameter L ε ≤ s, and arbitrary center v : E, the discrete \
@@ -17730,14 +17723,7 @@ register_result "micciancio-regev-gaussian-quotient-uniformity" where
     ZLattice.tvDist_gaussian_shift_quotient_le,
     ZLattice.tvDist_gaussian_shift_quotient_le_of_smoothingParameter_le
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
-    Micciancio-Regev (Gaussian.pdf, Dec 27 2005 author copy, Section 4 Lemma 4.1, printed p. 12): \
-    both theorems in Quotient.lean match both parts of Lemma 4.1 with identical constants (full-L1 \
-    tvDist = 2*Delta accurately explained in scope) across all 6 points. Pinned source: \
-    https://cseweb.ucsd.edu/~daniele/papers/Gaussian.pdf (Dec 27, 2005 author copy, 34 pp., \
-    SHA-256 b35028d3c45f)."
+  review := .recorded
   scope := "MicciancioRegev2007 Lemma 4.1 in both sentences stated in the source. (a) Dual-mass \
     bound (tvDist_gaussian_shift_quotient_le): for any full-rank discrete lattice L in a \
     finite-dimensional real inner product space E with Borel measurable structure, fundamental \
@@ -17812,13 +17798,7 @@ register_result "micciancio-regev-discrete-gaussian-directional-moments" where
     ZLattice.abs_tsum_discreteGaussian_mul_inner_sub_le_of_smoothingParameter_le,
     ZLattice.abs_tsum_discreteGaussian_mul_inner_sub_sq_sub_le_of_smoothingParameter_le
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
-    Micciancio-Regev (Gaussian.pdf, Dec 27 2005 author copy, Section 4 Lemma 4.2, printed pp. \
-    13-14): both theorems in MomentsDiscrete.lean match Lemma 4.2 verbatim across all 6 points. \
-    Pinned source: https://cseweb.ucsd.edu/~daniele/papers/Gaussian.pdf (Dec 27, 2005 author copy, \
-    34 pp., SHA-256 b35028d3c45f)."
+  review := .recorded
   scope := "For any full-rank discrete lattice L in a finite-dimensional real inner product \
     space E (including dimension 0), real 0 < ε < 1, width s > 0 satisfying \
     2 · ZLattice.smoothingParameter L ε ≤ s, center c : E, and unit vector u : E (‖u‖ = 1), \
@@ -17839,13 +17819,7 @@ register_result "micciancio-regev-discrete-gaussian-moments" where
     ZLattice.norm_tsum_discreteGaussian_smul_sub_sq_le_of_smoothingParameter_le,
     ZLattice.tsum_discreteGaussian_mul_norm_sub_sq_le_of_smoothingParameter_le
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
-    Micciancio-Regev (Gaussian.pdf, Dec 27 2005 author copy, Section 4 Lemma 4.3, printed p. 14): \
-    both theorems and Bochner integral bridges in MomentsDiscrete.lean match Lemma 4.3 verbatim \
-    across all 6 points. Pinned source: https://cseweb.ucsd.edu/~daniele/papers/Gaussian.pdf (Dec \
-    27, 2005 author copy, 34 pp., SHA-256 b35028d3c45f)."
+  review := .recorded
   scope := "For any full-rank discrete lattice L in a finite-dimensional real inner product \
     space E (of dimension n = finrank ℝ E, including n = 0), real 0 < ε < 1, width s > 0 \
     satisfying 2 · ZLattice.smoothingParameter L ε ≤ s, and center c : E, matches \
@@ -17865,17 +17839,13 @@ register_result "micciancio-regev-smoothing-parameter-dual-minimum" where
       locator := "December 27, 2005 author's copy, Section 3, pp. 10–11; Definition 3.1, p. 10" }
   ]
   theorems := [ZLattice.smoothingParameter_le_sqrt_div_minimum_dual]
-  review := .externalAgentReviewed
-  reviewNote := "Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #6844 \
-    against the December 27, 2005 author's copy, pp. 10–11: \
-    https://github.com/cslib-community/cslib-frontier/pull/6844. \
-    https://github.com/cslib-community/cslib-frontier/pull/6844#pullrequestreview-6001169234 \
-    Audit baseline commit 8215b52d3c13."
+  review := .recorded
   scope := "For any full-rank discrete lattice L in a nontrivial finite-dimensional real inner \
     product space E (`[Nontrivial E]`, dimension n = finrank ℝ E ≥ 1), \
     η_{2^{-n}}(L) ≤ √n / λ₁(L*), where ZLattice.smoothingParameter L ε is the infimum of s > 0 \
-    with nonzero reciprocal-width dual Gaussian mass ρ_{1/s}(L* \\ {0}) ≤ ε and λ₁(L*) is \
-    ZLattice.minimum of the dual lattice LinearMap.BilinForm.dualSubmodule (innerₗ E) L. \
+    with summable reciprocal-width Gaussian weights on the ambient dual \
+    LinearMap.BilinForm.dualSubmodule (innerₗ E) L and nonzero dual Gaussian mass \
+    ρ_{1/s}(L* \\ {0}) ≤ ε, and λ₁(L*) is ZLattice.minimum of that dual lattice. \
     Requires no MeasurableSpace instance on E; the proof applies the doubled-width centered \
     discrete-Gaussian tail bound on L* rather than Banaszczyk's Lemma 1.5(i) directly."
 
@@ -17911,13 +17881,7 @@ register_result "micciancio-regev-smoothing-parameter-lambda-n" where
   theorems := [
     ZLattice.smoothingParameter_le_sqrt_log_mul_successiveMinimum
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
-    Micciancio-Regev (Gaussian.pdf, Dec 27 2005 author copy, Section 3 Lemma 3.3, printed pp. \
-    11-12): smoothingParameter_le_sqrt_log_mul_successiveMinimum matches Lemma 3.3 verbatim across \
-    all 6 points. Pinned source: https://cseweb.ucsd.edu/~daniele/papers/Gaussian.pdf (Dec 27, \
-    2005 author copy, 34 pp., SHA-256 b35028d3c45f)."
+  review := .recorded
   scope := "For every full-rank discrete lattice L in a nontrivial finite-dimensional real inner \
     product space E (`[Nontrivial E]`, dimension n = finrank ℝ E ≥ 1) and every ε > 0, \
     ZLattice.smoothingParameter L ε ≤ √(ln(2n(1 + 1/ε)) / π) · λ_n(L). Requires no \

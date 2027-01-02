@@ -35,6 +35,13 @@ positive, attained with exact equality `ρ_{1 / η_ε(L)}(L* \ {0}) = ε`, and s
 characterizations `η_ε(L) ≤ s ↔ ρ_{1/s}(L* \ {0}) ≤ ε` and `s ≤ η_ε(L) ↔ ε ≤ ρ_{1/s}(L* \ {0})`
 hold uniformly in every dimension (including dimension zero) for all `s > 0` and `ε > 0`.
 
+The definition uses the ambient dual `LinearMap.BilinForm.dualSubmodule (innerₗ E) L` and guards the
+admissible width set with `Summable` of the reciprocal-width dual Gaussian weights so that divergent
+duals (such as non-discrete or non-full-rank submodules, whose ambient dual contains `L^⊥`) yield an
+empty admissible set rather than collapsing via Lean's `tsum = 0` fallback. On empty admissible sets
+`Real.sInf ∅ = 0` by convention; all meaningful smoothing-parameter bounds live under
+`[DiscreteTopology L] [IsZLattice ℝ L]`.
+
 Smoothing-parameter conversions for the shifted-mass, quotient, convolution, and scalar-projection
 bounds live alongside their consuming theorems in `Gaussian.ShiftBounds`, `Gaussian.Quotient`,
 `Gaussian.Convolution`, and `Gaussian.Projection`.
@@ -90,29 +97,46 @@ variable (L : Submodule ℤ E)
 
 /-- The smoothing parameter `η_ε(L)` of a lattice `L` at error `ε > 0`
 ([MicciancioRegev2007], Definition 3.1, p. 10 of the author's copy): the infimum of all
-positive widths `s` such that the nonzero reciprocal-width dual Gaussian mass
-`ρ_{1/s}(L* \ {0})` is at most `ε`.
+positive widths `s` such that the reciprocal-width dual Gaussian weights on the ambient dual
+`L* = LinearMap.BilinForm.dualSubmodule (innerₗ E) L` are summable and the nonzero dual Gaussian
+mass `ρ_{1/s}(L* \ {0})` is at most `ε`.
+
+Note that `LinearMap.BilinForm.dualSubmodule (innerₗ E) L` is the ambient dual in `E`, matching
+[MicciancioRegev2007], Definition 3.1 for full-rank discrete lattices
+`[DiscreteTopology L] [IsZLattice ℝ L]`. Requiring `Summable` in the admissible set prevents Lean's
+divergent `tsum = 0` convention from making `gaussianMass ... - 1 = -1 ≤ ε` hold vacuously when the
+dual series diverges (for example, when `L` is not discrete or not full-rank, so the ambient dual
+contains `L^⊥`). For such non-full-rank or non-discrete submodules, the admissible set is empty and
+`smoothingParameter L ε = 0` solely by the `Real.sInf ∅ = 0` convention; all meaningful bounds live
+under `[DiscreteTopology L] [IsZLattice ℝ L]`.
 
 For a full-rank discrete lattice in positive dimension and `ε > 0`, this infimum is strictly
 positive and attained with equality (`smoothingParameter_pos`,
 `gaussianMass_dual_smoothingParameter`). In dimension zero, `L* \ {0}` is empty and
-`smoothingParameter L ε = 0` for all `ε ≥ 0` (the infimum of `(0, ∞)`). Outside the domain where
-the admissible set is nonempty, `sInf` takes the default real value `0`; the theorems below guard
-against empty admissible sets. -/
+`smoothingParameter L ε = 0` for all `ε ≥ 0` (the infimum of `(0, ∞)`). -/
 def smoothingParameter (ε : ℝ) : ℝ :=
   sInf {s : ℝ | 0 < s ∧
+    Summable (fun w : LinearMap.BilinForm.dualSubmodule (innerₗ E) L ↦
+      gaussianWeight (1 / s) (w : E)) ∧
     gaussianMass (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) (1 / s) 0 - 1 ≤ ε}
 
-/-- The smoothing parameter is always nonnegative. -/
+/-- The smoothing parameter is always nonnegative. Note that on non-full-rank or non-discrete
+submodules `L` whose ambient dual `LinearMap.BilinForm.dualSubmodule (innerₗ E) L` has a divergent
+Gaussian series (for instance containing `L^⊥`), the admissible set is empty and
+`smoothingParameter L ε = 0` by `Real.sInf ∅ = 0`; meaningful bounds require
+`[DiscreteTopology L] [IsZLattice ℝ L]`. -/
 theorem smoothingParameter_nonneg (ε : ℝ) : 0 ≤ smoothingParameter L ε :=
   Real.sInf_nonneg fun _ hs ↦ hs.1.le
 
-/-- Any positive width at which the nonzero dual Gaussian mass is at most `ε` upper-bounds
-`η_ε(L)`. -/
-theorem smoothingParameter_le_of_dual_mass_le {s ε : ℝ} (hs : 0 < s)
+/-- Any positive width at which the reciprocal-width dual Gaussian weights are summable and the
+nonzero dual Gaussian mass is at most `ε` upper-bounds `η_ε(L)`. -/
+theorem _root_.Cslib.ForMathlib.ZLattice.smoothingParameter_le_of_summable_of_dual_mass_le
+    {s ε : ℝ} (hs : 0 < s)
+    (hsum : Summable (fun w : LinearMap.BilinForm.dualSubmodule (innerₗ E) L ↦
+      gaussianWeight (1 / s) (w : E)))
     (hdual : gaussianMass (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) (1 / s) 0 - 1 ≤ ε) :
     smoothingParameter L ε ≤ s :=
-  csInf_le ⟨0, fun _ h ↦ h.1.le⟩ ⟨hs, hdual⟩
+  csInf_le ⟨0, fun _ h ↦ h.1.le⟩ ⟨hs, hsum, hdual⟩
 
 private theorem dualMass_eq_zero_of_subsingleton [Subsingleton E] (s : ℝ) :
     gaussianMass (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) (1 / s) 0 - 1 = 0 := by
@@ -127,11 +151,36 @@ theorem smoothingParameter_eq_zero_of_subsingleton [Subsingleton E] {ε : ℝ} (
     smoothingParameter L ε = 0 := by
   have hset :
       {s : ℝ | 0 < s ∧
+        Summable (fun w : LinearMap.BilinForm.dualSubmodule (innerₗ E) L ↦
+          gaussianWeight (1 / s) (w : E)) ∧
         gaussianMass (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) (1 / s) 0 - 1 ≤ ε} =
       Set.Ioi 0 := by
     ext s
-    simp only [Set.mem_ofPred_eq, Set.mem_Ioi, dualMass_eq_zero_of_subsingleton L s, hε, and_true]
+    have hsum : Summable (fun w : LinearMap.BilinForm.dualSubmodule (innerₗ E) L ↦
+        gaussianWeight (1 / s) (w : E)) := Summable.of_finite
+    simp only [Set.mem_ofPred_eq, Set.mem_Ioi, hsum, dualMass_eq_zero_of_subsingleton L s,
+      hε, and_true]
   rw [smoothingParameter, hset, csInf_Ioi]
+
+/-- If the reciprocal-width ambient-dual Gaussian series diverges at every positive width `s > 0`
+(for example when `L` is not full-rank or not discrete), then the admissible set of
+`smoothingParameter L ε` is empty and `smoothingParameter L ε = 0` by `Real.sInf ∅ = 0`. -/
+theorem _root_.Cslib.ForMathlib.ZLattice.smoothingParameter_eq_zero_of_forall_not_summable
+    (hdiv : ∀ s : ℝ, 0 < s →
+      ¬ Summable (fun w : LinearMap.BilinForm.dualSubmodule (innerₗ E) L ↦
+        gaussianWeight (1 / s) (w : E)))
+    (ε : ℝ) :
+    smoothingParameter L ε = 0 := by
+  have hempty :
+      {s : ℝ | 0 < s ∧
+        Summable (fun w : LinearMap.BilinForm.dualSubmodule (innerₗ E) L ↦
+          gaussianWeight (1 / s) (w : E)) ∧
+        gaussianMass (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) (1 / s) 0 - 1 ≤ ε} = ∅ := by
+    ext s
+    simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false]
+    rintro ⟨hs, hsum, _⟩
+    exact hdiv s hs hsum
+  rw [smoothingParameter, hempty, Real.sInf_empty]
 
 end Basic
 
@@ -148,6 +197,21 @@ private theorem gaussianWeight_one_div (s : ℝ) (x : E) :
   · simp [hs]
   · congr 1
     field_simp
+
+private theorem summable_dual {s : ℝ} (hs : 0 < s) :
+    Summable (fun w : LinearMap.BilinForm.dualSubmodule (innerₗ E) L ↦
+      gaussianWeight (1 / s) (w : E)) := by
+  let D := LinearMap.BilinForm.dualSubmodule (innerₗ E) L
+  have : DiscreteTopology D := discreteTopology_dualSubmodule L
+  simpa only [sub_zero] using summable_gaussianWeight D (1 / s) (one_div_pos.mpr hs) 0
+
+/-- For a full-rank discrete lattice, any positive width at which the nonzero dual Gaussian mass
+is at most `ε` upper-bounds `η_ε(L)`. -/
+theorem smoothingParameter_le_of_dual_mass_le {s ε : ℝ} (hs : 0 < s)
+    (hdual : gaussianMass (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) (1 / s) 0 - 1 ≤ ε) :
+    smoothingParameter L ε ≤ s :=
+  _root_.Cslib.ForMathlib.ZLattice.smoothingParameter_le_of_summable_of_dual_mass_le L hs
+    (summable_dual L hs) hdual
 
 private theorem summable_dual_nonzero {s : ℝ} (hs : 0 < s) :
     Summable (fun w : ↥{w : LinearMap.BilinForm.dualSubmodule (innerₗ E) L | w ≠ 0} ↦
@@ -256,11 +320,13 @@ private theorem tendsto_dualMass_atTop :
 
 private theorem nonempty_smoothingSet {ε : ℝ} (hε : 0 < ε) :
     {s : ℝ | 0 < s ∧
+      Summable (fun w : LinearMap.BilinForm.dualSubmodule (innerₗ E) L ↦
+        gaussianWeight (1 / s) (w : E)) ∧
       gaussianMass (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) (1 / s) 0 - 1 ≤
         ε}.Nonempty := by
   have hev := (tendsto_dualMass_atTop L).eventually (gt_mem_nhds hε)
   obtain ⟨s, hs, hle⟩ := ((eventually_gt_atTop (0 : ℝ)).and hev).exists
-  exact ⟨s, hs, hle.le⟩
+  exact ⟨s, hs, summable_dual L hs, hle.le⟩
 
 private theorem exists_pos_lt_dualMass [Nontrivial E] (ε : ℝ) :
     ∃ δ : ℝ, 0 < δ ∧ ∀ s : ℝ, 0 < s → s ≤ δ →
@@ -306,7 +372,7 @@ theorem smoothingParameter_pos [Nontrivial E] {ε : ℝ} (hε : 0 < ε) :
   obtain ⟨δ, hδ, hgt⟩ := exists_pos_lt_dualMass L ε
   have hle : δ ≤ smoothingParameter L ε := by
     refine le_csInf (nonempty_smoothingSet L hε) ?_
-    rintro s ⟨hs, hmass⟩
+    rintro s ⟨hs, _, hmass⟩
     by_contra hlt
     exact (hgt s hs (le_of_not_ge hlt)).not_ge hmass
   exact hδ.trans_le hle
@@ -317,7 +383,8 @@ theorem gaussianMass_dual_smoothingParameter [Nontrivial E] {ε : ℝ} (hε : 0 
     gaussianMass (LinearMap.BilinForm.dualSubmodule (innerₗ E) L)
       (1 / smoothingParameter L ε) 0 - 1 = ε := by
   let D := LinearMap.BilinForm.dualSubmodule (innerₗ E) L
-  let S := {s : ℝ | 0 < s ∧ gaussianMass D (1 / s) 0 - 1 ≤ ε}
+  let S := {s : ℝ | 0 < s ∧ Summable (fun w : D ↦ gaussianWeight (1 / s) (w : E)) ∧
+    gaussianMass D (1 / s) 0 - 1 ≤ ε}
   let s₀ := smoothingParameter L ε
   have hs₀ : 0 < s₀ := smoothingParameter_pos L hε
   have hne : S.Nonempty := nonempty_smoothingSet L hε
@@ -326,11 +393,12 @@ theorem gaussianMass_dual_smoothingParameter [Nontrivial E] {ε : ℝ} (hε : 0 
   · refine le_of_tendsto (hlim.mono_left nhdsWithin_le_nhds)
       (eventually_nhdsWithin_of_forall fun s (hs : s ∈ Set.Ioi s₀) ↦ ?_)
     obtain ⟨s', hs'S, hs's⟩ := exists_lt_of_csInf_lt hne (show sInf S < s from hs)
-    exact (dualMass_antitone L hs'S.1 hs's.le).trans hs'S.2
+    exact (dualMass_antitone L hs'S.1 hs's.le).trans hs'S.2.2
   · refine ge_of_tendsto (hlim.mono_left nhdsWithin_le_nhds)
       (Filter.eventually_of_mem (Ioo_mem_nhdsLT hs₀) fun s hs ↦ ?_)
     by_contra! h
-    exact (csInf_le (⟨0, fun _ h ↦ h.1.le⟩ : BddBelow S) ⟨hs.1, h.le⟩).not_gt hs.2
+    exact (csInf_le (⟨0, fun _ h ↦ h.1.le⟩ : BddBelow S)
+      ⟨hs.1, summable_dual L hs.1, h.le⟩).not_gt hs.2
 
 /-- Exact upper-bound characterization of `η_ε(L)` in terms of the nonzero dual Gaussian mass,
 valid in all dimensions (including dimension zero) for all `s > 0` and `ε > 0`. -/
@@ -367,7 +435,7 @@ theorem le_smoothingParameter_iff {s ε : ℝ} (hs : 0 < s) (hε : 0 < ε) :
 theorem smoothingParameter_anti {ε₁ ε₂ : ℝ} (hε₁ : 0 < ε₁) (h : ε₁ ≤ ε₂) :
     smoothingParameter L ε₂ ≤ smoothingParameter L ε₁ :=
   csInf_le_csInf ⟨0, fun _ hx ↦ hx.1.le⟩ (nonempty_smoothingSet L hε₁)
-    fun _ hs ↦ ⟨hs.1, hs.2.trans h⟩
+    fun _ hs ↦ ⟨hs.1, hs.2.1, hs.2.2.trans h⟩
 
 /-- In positive dimension, the smoothing parameter is strictly decreasing in `ε > 0`
 ([MicciancioRegev2007], §3, p. 10 of the author's copy). -/
@@ -382,20 +450,40 @@ theorem smoothingParameter_strictAnti [Nontrivial E] {ε₁ ε₂ : ℝ}
   rw [gaussianMass_dual_smoothingParameter L hε₁, gaussianMass_dual_smoothingParameter L hε₂] at hm
   linarith
 
+omit [FiniteDimensional ℝ E] [DiscreteTopology L] [IsZLattice ℝ L] in
+private theorem summable_dual_smul_iff {c : ℝ} (hc : c ≠ 0) (s : ℝ) :
+    Summable (fun w : (c⁻¹ • LinearMap.BilinForm.dualSubmodule (innerₗ E) L : Submodule ℤ E) ↦
+      gaussianWeight (1 / s) (w : E)) ↔
+      Summable (fun w : LinearMap.BilinForm.dualSubmodule (innerₗ E) L ↦
+        gaussianWeight (1 / (s / |c|)) (w : E)) := by
+  let D := LinearMap.BilinForm.dualSubmodule (innerₗ E) L
+  let e := (Cslib.ForMathlib.ZLattice.smulSubmoduleEquiv D (c⁻¹ • D) (inv_ne_zero hc) rfl).toEquiv
+  have habs : |c| ≠ 0 := (abs_pos.mpr hc).ne'
+  rw [← e.summable_iff]
+  refine summable_congr fun w ↦ ?_
+  change gaussianWeight (1 / s) (c⁻¹ • (w : E)) = gaussianWeight (1 / (s / |c|)) (w : E)
+  rw [gaussianWeight_one_div, gaussianWeight_one_div, norm_smul, Real.norm_eq_abs, abs_inv]
+  congr 1
+  field_simp [habs]
+
 /-- Scaling a full-rank discrete lattice by a nonzero real scalar `c` scales its smoothing
 parameter by `|c|` for every `ε > 0`. -/
 theorem smoothingParameter_smul {c : ℝ} (hc : c ≠ 0) {ε : ℝ} (hε : 0 < ε) :
     smoothingParameter (c • L) ε = |c| * smoothingParameter L ε := by
   let D := LinearMap.BilinForm.dualSubmodule (innerₗ E) L
-  let S := {t : ℝ | 0 < t ∧ gaussianMass D (1 / t) 0 - 1 ≤ ε}
+  let S := {t : ℝ | 0 < t ∧ Summable (fun w : D ↦ gaussianWeight (1 / t) (w : E)) ∧
+    gaussianMass D (1 / t) 0 - 1 ≤ ε}
   have habs_pos : 0 < |c| := abs_pos.mpr hc
   have hset :
       {s : ℝ | 0 < s ∧
+        Summable (fun w : LinearMap.BilinForm.dualSubmodule (innerₗ E) (c • L) ↦
+          gaussianWeight (1 / s) (w : E)) ∧
         gaussianMass (LinearMap.BilinForm.dualSubmodule (innerₗ E) (c • L)) (1 / s) 0 - 1 ≤ ε} =
       |c| • S := by
     ext s
     rw [dualSubmodule_smul L hc]
-    change (0 < s ∧ gaussianMass (c⁻¹ • D) (1 / s) 0 - 1 ≤ ε) ↔ s ∈ |c| • S
+    change (0 < s ∧ Summable (fun w : (c⁻¹ • D : Submodule ℤ E) ↦ gaussianWeight (1 / s) (w : E)) ∧
+      gaussianMass (c⁻¹ • D) (1 / s) 0 - 1 ≤ ε) ↔ s ∈ |c| • S
     have hmass : gaussianMass (c⁻¹ • D) (1 / s) 0 = gaussianMass D (1 / (s / |c|)) 0 := by
       have hw : |c⁻¹| * (1 / (s / |c|)) = 1 / s := by
         rw [abs_inv, one_div_div, ← mul_div_assoc, inv_mul_cancel₀ habs_pos.ne']
@@ -403,16 +491,18 @@ theorem smoothingParameter_smul {c : ℝ} (hc : c ≠ 0) {ε : ℝ} (hε : 0 < �
         Cslib.ForMathlib.ZLattice.gaussianMass_smul_eq D (c⁻¹ • D) (inv_ne_zero hc)
           (Cslib.ForMathlib.ZLattice.smulSubmoduleEquiv D (c⁻¹ • D) (inv_ne_zero hc) rfl).toEquiv
           (fun _ ↦ rfl) (1 / (s / |c|)) 0
-    rw [hmass, Set.mem_smul_set]
+    rw [summable_dual_smul_iff L hc s, hmass, Set.mem_smul_set]
     constructor
-    · rintro ⟨hs, hle⟩
-      refine ⟨s / |c|, ⟨div_pos hs habs_pos, hle⟩, ?_⟩
+    · rintro ⟨hs, hsum, hle⟩
+      refine ⟨s / |c|, ⟨div_pos hs habs_pos, hsum, hle⟩, ?_⟩
       change |c| * (s / |c|) = s
       exact mul_div_cancel₀ s habs_pos.ne'
-    · rintro ⟨t, ⟨ht, hle⟩, rfl⟩
-      change 0 < |c| * t ∧ gaussianMass D (1 / (|c| * t / |c|)) 0 - 1 ≤ ε
+    · rintro ⟨t, ⟨ht, hsum, hle⟩, rfl⟩
+      change 0 < |c| * t ∧
+        Summable (fun w : D ↦ gaussianWeight (1 / (|c| * t / |c|)) (w : E)) ∧
+        gaussianMass D (1 / (|c| * t / |c|)) 0 - 1 ≤ ε
       rw [mul_div_cancel_left₀ t habs_pos.ne']
-      exact ⟨mul_pos habs_pos ht, hle⟩
+      exact ⟨mul_pos habs_pos ht, hsum, hle⟩
   have hne : S.Nonempty := nonempty_smoothingSet L hε
   have hne' : (|c| • S).Nonempty := hne.smul_set
   have hbdd : BddBelow S := ⟨0, fun _ ht ↦ ht.1.le⟩
