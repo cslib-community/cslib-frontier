@@ -518,6 +518,18 @@ private theorem GuardResult.pad {input : List Bool} {c : Cfg 1 Bool GuardState i
     · exact (h.2 hok).1
   rwa [runFrom_eq_of_halt _ _ hab hh]
 
+/-- A boundary run succeeds exactly when the unread word fills the forest's owed nodes.
+
+* Route: handle EOF and a zero counter at the boundary, then scan a token and recurse on its
+  strictly shorter suffix. Pad the halted run to the common bound.
+* Facts: `boundary_run`, `runFrom_rawToken`, `rawForest_nil`, `rawForest_nonempty`,
+  `runFrom_add`, and `GuardResult.pad`.
+* Tactics: `by_cases` separates exits, `rw` joins phases, and `omega` bounds fuel.
+
+`runFrom_rawToken` uses one induction because EOF, an invalid or finished token, and a
+continued scan all share the invariant relating the unread bits, cursor, and frame state.
+It returns the exact suffix and counter shift for the forest recursion. Extracting the
+terminal cases into single-use helpers would repeat premises without exposing reusable facts. -/
 private theorem runFrom_rawForest {input : List Bool} (w : List Bool) (j p : ℕ)
     (hj : j ≤ input.length) (h : input.drop j = w) :
     GuardResult (guardTM.runFrom (guardCfg input (some .boundary) j hj true p [])
@@ -901,22 +913,28 @@ private example :
       delimit (encToken (.top, 1))]
     bad.map (checkPrefix false tokenStart) = List.replicate bad.length none := rfl
 
--- The native run rejects a truncated frame, an unfinished tree, and a bit after a complete tree.
+-- The native run rejects a truncated frame, an unfinished tree, and input after a complete tree.
 private example :
     let out (w : List Bool) := (guardTM.runFrom (guardTM.initCfg w) (2 * w.length + 2)).output
     out [true, false] = [false] ∧ out (delimit (encToken (.not, 0))) = [false] ∧
-      out (encQBF .top ++ [false]) = [false] := by
+      out (encQBF .top ++ [false]) = [false] ∧ out (encQBF .top ++ encQBF .top) = [false] := by
   have reject (w : List Bool) (hw : ¬ rawForest w 1) :=
     (guard_blank w).2.2.2 (fun h => hw ((rawForest_one w).mpr h))
-  refine ⟨reject _ ?_, reject _ ?_, reject _ ?_⟩
+  have trailing (rest : List Bool) (hne : rest ≠ []) : ¬ rawForest (encQBF .top ++ rest) 1 := by
+    have hword : encQBF .top ++ rest ≠ [] := fun h => hne (List.append_eq_nil_iff.mp h).2
+    have hp := (checkPrefix_token_iff (encQBF .top ++ rest) rest .top).mpr ⟨0, rfl, rfl⟩
+    rw [rawForest_nonempty hword, hp]
+    rintro ⟨k, rest', he, _, hf⟩
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj he)
+    obtain ⟨_, _, _, hzero, _⟩ := (rawForest_nonempty hne 0).mp hf
+    exact hzero rfl
+  refine ⟨reject _ ?_, reject _ ?_, reject _ (trailing [false] (by decide)),
+    reject _ (trailing (encQBF .top) (by decide))⟩
   all_goals
     rw [rawForest_nonempty (by decide)]
     rintro ⟨k, rest, hk, _, hf⟩
   · cases hk
   · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hk)
     exact Nat.one_ne_zero ((rawForest_nil 1).mp hf)
-  · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hk)
-    obtain ⟨_, _, _, hzero, _⟩ := (rawForest_nonempty (by decide) 0).mp hf
-    exact hzero rfl
 
 end Cslib.Complexity.TQBF
