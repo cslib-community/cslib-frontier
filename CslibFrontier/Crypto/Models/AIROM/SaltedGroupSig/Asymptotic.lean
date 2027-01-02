@@ -18,11 +18,13 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
-# Asymptotic `AI-ROM` Security for Salted Group Signatures
+# Asymptotic `AI-ROM` Reduction Steps for Salted Group Signatures
 
-This module lifts the concrete `(S, T)`-`AI-ROM` signer-anonymity and adaptive traceability bounds
-of `CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.AIROM` to sharp `Filter.Eventually`
-`Negligible` theorems:
+This module lifts the concrete `(S, T)`-`AI-ROM` signer-anonymity and adaptive traceability
+reduction steps of `CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.AIROM` to conditional
+`Filter.Eventually` `Negligible` reduction steps (not standalone computational security theorems;
+for `T >= 1` they assume adversary-indexed `BF-ROM` premises over computationally unbounded
+`AIROMAdversary` without a certified reduction efficiency witness, tracked in #25914):
 
 * Full-key-exposure signer-anonymity (real-vs-ideal and left-vs-right, in both opener-seed-hitting
   and opener-header-inversion forms) via `PolyLift.negligible_of_airom_poly` with budget family
@@ -36,11 +38,11 @@ of `CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.AIROM` to sharp `Filter.Eve
 * `Cslib.Crypto.AIROM.negligible_airom_saltedGroupSigAnonRealIdeal`,
   `Cslib.Crypto.AIROM.negligible_airom_saltedGroupSigAnonRealIdeal_of_invert`,
   `Cslib.Crypto.AIROM.negligible_airom_saltedGroupSigAnonLR`,
-  `Cslib.Crypto.AIROM.negligible_airom_saltedGroupSigAnonLR_of_invert`: asymptotic `AI-ROM`
-  signer-anonymity theorems.
+  `Cslib.Crypto.AIROM.negligible_airom_saltedGroupSigAnonLR_of_invert`: conditional asymptotic
+  `AI-ROM` signer-anonymity reduction steps.
 * `Cslib.Crypto.AIROM.negligible_airom_saltedGroupSigTrace`,
-  `Cslib.Crypto.AIROM.negligible_airom_saltedGroupSigTrace_of_injective`: sharp asymptotic
-  `AI-ROM` traceability theorems.
+  `Cslib.Crypto.AIROM.negligible_airom_saltedGroupSigTrace_of_injective`: conditional sharp
+  asymptotic `AI-ROM` traceability reduction steps.
 -/
 
 namespace Cslib.Crypto.AIROM
@@ -76,7 +78,10 @@ private theorem negligible_denom_comb {a b : ℕ → ℝ≥0}
   · simp only [denom, NNReal.coe_inv, NNReal.coe_add, div_eq_mul_inv, inv_inv]
     ring
 
-/-- **Asymptotic `AI-ROM` Real-vs-Ideal Signer-Anonymity Security** (opener-seed-hitting form). -/
+/-- Conditional asymptotic `AI-ROM` real-vs-ideal signer-anonymity reduction step (not a standalone
+computational anonymity theorem; assumes `hHit` directly on `saltedGroupSigAnonHitExperiment` for
+the computationally unbounded `(A n).online σ` without an adversary efficiency class or certified
+reduction witness, tracked in #25914; opener-seed-hitting form). -/
 public theorem negligible_airom_saltedGroupSigAnonRealIdeal
     (spec : ∀ n, SaltedGroupSigSpec (MPK n) (MSK n) (OPK n) (OSK n) (Cert n) (Rnd n)
       (CTHead n) (M n) (ComRnd n) (Com n) (Resp n) (kLen n))
@@ -152,8 +157,10 @@ public theorem negligible_airom_saltedGroupSigAnonRealIdeal
       NNReal.coe_natCast, NNReal.coe_pow, NNReal.coe_ofNat] at hc ⊢
     linarith
 
-/-- **Asymptotic `AI-ROM` Real-vs-Ideal Signer-Anonymity Security** (opener header inversion form).
--/
+/-- Conditional asymptotic `AI-ROM` real-vs-ideal signer-anonymity reduction step (not a standalone
+computational anonymity theorem; assumes `hOW` directly on `saltedGroupSigAnonInvertExperiment` for
+the computationally unbounded `(A n).online σ` without an adversary efficiency class or certified
+reduction witness, tracked in #25914; opener header inversion form). -/
 public theorem negligible_airom_saltedGroupSigAnonRealIdeal_of_invert
     (spec : ∀ n, SaltedGroupSigSpec (MPK n) (MSK n) (OPK n) (OSK n) (Cert n) (Rnd n)
       (CTHead n) (M n) (ComRnd n) (Com n) (Resp n) (kLen n))
@@ -184,7 +191,10 @@ public theorem negligible_airom_saltedGroupSigAnonRealIdeal_of_invert
       rw [bfrom_saltedGroupSigAnonHit_eq_invert O (spec n) (mskGen n) (oskGen n) ((A n).online σ)]
       exact hO O σ
 
-/-- **Asymptotic `AI-ROM` Left-vs-Right Signer-Anonymity Security** (opener-seed-hitting form). -/
+/-- Conditional asymptotic `AI-ROM` left-vs-right signer-anonymity reduction step (not a standalone
+computational anonymity theorem; assumes `hHit` directly on `saltedGroupSigAnonHitExperiment` for
+the computationally unbounded `(A n).online σ` without an adversary efficiency class or certified
+reduction witness, tracked in #25914; opener-seed-hitting form). -/
 public theorem negligible_airom_saltedGroupSigAnonLR
     (spec : ∀ n, SaltedGroupSigSpec (MPK n) (MSK n) (OPK n) (OSK n) (Cert n) (Rnd n)
       (CTHead n) (M n) (ComRnd n) (Com n) (Resp n) (kLen n))
@@ -220,8 +230,10 @@ public theorem negligible_airom_saltedGroupSigAnonLR
         rw [Game.advantage_comm (saltedGroupSigAnonIdealGame (spec n) (mskGen n) (oskGen n) (A n))]
         rfl)
 
-/-- **Asymptotic `AI-ROM` Left-vs-Right Signer-Anonymity Security** (opener header inversion form).
--/
+/-- Conditional asymptotic `AI-ROM` left-vs-right signer-anonymity reduction step (not a standalone
+computational anonymity theorem; assumes `hOW` directly on `saltedGroupSigAnonInvertExperiment` for
+the computationally unbounded `(A n).online σ` without an adversary efficiency class or certified
+reduction witness, tracked in #25914; opener header inversion form). -/
 public theorem negligible_airom_saltedGroupSigAnonLR_of_invert
     (spec : ∀ n, SaltedGroupSigSpec (MPK n) (MSK n) (OPK n) (OSK n) (Cert n) (Rnd n)
       (CTHead n) (M n) (ComRnd n) (Com n) (Resp n) (kLen n))
@@ -310,10 +322,13 @@ private theorem trace_le_of_zero_advice {n s P : ℕ} (hs : s = 0)
   rw [airomGame_zero_advice_eq_bfromGame (P := P) _ A (fun _ _ => false) (fun _ => false)] at hb
   linarith [hExt ⟨∅, Nat.zero_le P, fun _ _ => false⟩ fun _ => false]
 
-/-- **Sharp Asymptotic `AI-ROM` Adaptive Traceability Security** (arbitrary `mskGen`). Uses the
-single sharp search-game presampling budget `P(n) := (S n + n + 1) * ((q n + 1) * (T n + 2))` with
-no `d` or `(n + 1) ^ (d + 1)` inflation, and covers the zero-advice regime `S n = 0` without any
-extra salt-size hypothesis. -/
+/-- Conditional sharp asymptotic `AI-ROM` adaptive traceability reduction step (not a standalone
+computational traceability theorem; assumes `hExt` directly on
+`saltedGroupSigTraceExtractExperiment` for the computationally unbounded `(A n).online σ` without
+an adversary efficiency class or certified reduction witness, tracked in #25914; arbitrary
+`mskGen`). Uses the single sharp search-game presampling budget
+`P(n) := (S n + n + 1) * ((q n + 1) * (T n + 2))` with no `d` or `(n + 1) ^ (d + 1)` inflation, and
+covers the zero-advice regime `S n = 0` without any extra salt-size hypothesis. -/
 public theorem negligible_airom_saltedGroupSigTrace
     (spec : ∀ n, SaltedGroupSigSpec (MPK n) (MSK n) (OPK n) (OSK n) (Cert n) (Rnd n)
       (CTHead n) (M n) (ComRnd n) (Com n) (Resp n) (kLen n))
@@ -350,8 +365,11 @@ public theorem negligible_airom_saltedGroupSigTrace
         (((S n + (n + 1)) * ((q n + 1) * (T n + 2)) : ℕ) : ℝ))
       fun O σ => NNReal.coe_le_coe.mpr (hExtn O σ)
 
-/-- **Sharp Asymptotic `AI-ROM` Adaptive Traceability Security** (uniform `msk`, injective
-`spec.mpkOf`). Uses the single sharp search-game presampling budget
+/-- Conditional sharp asymptotic `AI-ROM` adaptive traceability reduction step (not a standalone
+computational traceability theorem; assumes `hExt` directly on
+`saltedGroupSigTraceExtractExperiment` for the computationally unbounded `(A n).online σ` without
+an adversary efficiency class or certified reduction witness, tracked in #25914; uniform `msk`,
+injective `spec.mpkOf`). Uses the single sharp search-game presampling budget
 `P(n) := (S n + n + 1) * ((q n + 1) * (T n + 2))` with no `d` or `(n + 1) ^ (d + 1)` inflation, and
 covers the zero-advice regime `S n = 0` without any extra salt-size hypothesis. -/
 public theorem negligible_airom_saltedGroupSigTrace_of_injective

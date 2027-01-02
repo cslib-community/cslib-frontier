@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Karn Seth. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Karn Seth
+Authors: Karn Seth, Nick Sullivan
 -/
 
 module
@@ -49,6 +49,11 @@ length and modulus checks vacuous, but the hash check is simply omitted.
 * `Cslib.Crypto.Protocols.MLKEMTransform.decapsWith_encT`: honest decapsulation returns the
   encapsulated key whenever the underlying decryption is correct.
 * `Cslib.Crypto.Protocols.MLKEMTransform.decapsWith_of_reencrypt_ne`: implicit rejection.
+* `Cslib.Crypto.Protocols.MLKEMTransform.decapsWith_sameKey_collision_threeBranches`: an
+  arbitrary-key (unvalidated `dk`, without requiring `dk.pkHash = H(dk.pk)`) single-key ciphertext
+  collision reduces to one of three `decT`-provenanced hash collisions (`G`-key collision on the
+  two accepted plaintexts, `J` collision on two rejected ciphertexts, or cross-domain `(G, J)`
+  collision between the accepted plaintext and the rejected ciphertext).
 * `Cslib.Crypto.MLKEM.kemDecaps_encrypt_of_noise_le`: ML-KEM correctness from the bounded-noise
   correctness of K-PKE.
 
@@ -135,6 +140,52 @@ theorem decapsWith_of_reencrypt_ne [DecidableEq CT] (pke : ExplicitCoinPKE PK SK
   unfold decapsWith
   rw [decT_eq_none_of_reencrypt_ne pke _ dk.pk dk.sk c hbad]
 
+/-- **Arbitrary-key single-key three-branch hash-collision reduction**
+([NIST, Section 6, Algorithm 18][NISTFIPS203]): for any (even unvalidated, without requiring
+`dk.pkHash = H(dk.pk)` or key generation) decapsulation key `dk : DecapsKey PK SK Hk Z` and
+distinct ciphertexts `c₀ ≠ c₁` with `decapsWith pke G J dk c₀ = decapsWith pke G J dk c₁`, letting
+`d := decT pke (fun m => (G (m, dk.pkHash)).2) dk.pk dk.sk`, one of three concrete `d`-provenanced
+hash collisions holds:
+1. both ciphertexts accept (`d c₀ = some m₀`, `d c₁ = some m₁`) with distinct `m₀ ≠ m₁` and a
+   `G`-key collision `(G (m₀, dk.pkHash)).1 = (G (m₁, dk.pkHash)).1`,
+2. both ciphertexts reject (`d c₀ = none`, `d c₁ = none`) with a `J` collision
+   `J (dk.seed, c₀) = J (dk.seed, c₁)`, or
+3. one ciphertext accepts (`some m`) and the other rejects (`none`) with a cross-domain `(G, J)`
+   collision between `(G (m, dk.pkHash)).1` and `J (dk.seed, c)` on the rejecting ciphertext. -/
+theorem decapsWith_sameKey_collision_threeBranches [DecidableEq CT]
+    (pke : ExplicitCoinPKE PK SK M R CT) (G : M × Hk → K × R) (J : Z × CT → K)
+    (dk : DecapsKey PK SK Hk Z) {c₀ c₁ : CT} (hne : c₀ ≠ c₁)
+    (hcol : decapsWith pke G J dk c₀ = decapsWith pke G J dk c₁) :
+    let d := decT pke (fun m => (G (m, dk.pkHash)).2) dk.pk dk.sk
+    (∃ m₀ m₁ : M, d c₀ = some m₀ ∧ d c₁ = some m₁ ∧ m₀ ≠ m₁ ∧
+        (G (m₀, dk.pkHash)).1 = (G (m₁, dk.pkHash)).1) ∨
+      (d c₀ = none ∧ d c₁ = none ∧ J (dk.seed, c₀) = J (dk.seed, c₁)) ∨
+      ((∃ m₀ : M, d c₀ = some m₀ ∧ d c₁ = none ∧ (G (m₀, dk.pkHash)).1 = J (dk.seed, c₁)) ∨
+        (∃ m₁ : M, d c₀ = none ∧ d c₁ = some m₁ ∧ (G (m₁, dk.pkHash)).1 = J (dk.seed, c₀))) := by
+  intro d
+  unfold decapsWith at hcol
+  cases h₀ : decT pke (fun m => (G (m, dk.pkHash)).2) dk.pk dk.sk c₀ with
+  | some m₀ =>
+    cases h₁ : decT pke (fun m => (G (m, dk.pkHash)).2) dk.pk dk.sk c₁ with
+    | some m₁ =>
+      simp only [h₀, h₁] at hcol
+      left
+      refine ⟨m₀, m₁, h₀, h₁, ?_, hcol⟩
+      intro hmEq
+      subst hmEq
+      exact hne ((encT_of_decT_eq_some h₀).symm.trans (encT_of_decT_eq_some h₁))
+    | none =>
+      simp only [h₀, h₁] at hcol
+      exact Or.inr (Or.inr (Or.inl ⟨m₀, h₀, h₁, hcol⟩))
+  | none =>
+    cases h₁ : decT pke (fun m => (G (m, dk.pkHash)).2) dk.pk dk.sk c₁ with
+    | some m₁ =>
+      simp only [h₀, h₁] at hcol
+      exact Or.inr (Or.inr (Or.inr ⟨m₁, h₀, h₁, hcol.symm⟩))
+    | none =>
+      simp only [h₀, h₁] at hcol
+      exact Or.inr (Or.inl ⟨h₀, h₁, hcol⟩)
+
 /-- Every key pair produced by `keyGenWith` stores the public key and its hash. -/
 theorem mem_support_keyGenWith (pke : ExplicitCoinPKE PK SK M R CT) (sampleSeed : ProbComp Z)
     (H : PK → Hk) {pk : PK} {dk : DecapsKey PK SK Hk Z}
@@ -144,6 +195,48 @@ theorem mem_support_keyGenWith (pke : ExplicitCoinPKE PK SK M R CT) (sampleSeed 
     PMF.support_pure, Set.mem_iUnion, Set.mem_singleton_iff, Prod.mk.injEq] at h
   obtain ⟨⟨pk', sk'⟩, hkey, z, -, rfl, rfl⟩ := h
   exact ⟨rfl, rfl, hkey⟩
+
+-- Non-redundancy and hypothesis-necessity witness: each of the three branches of
+-- `decapsWith_sameKey_collision_threeBranches` occurs strictly exclusively while the other two
+-- pure hash-collision predicates are false, and dropping `c₀ ≠ c₁` allows `c₀ = c₁ = 0` to
+-- refute all three provenanced branches simultaneously.
+private example :
+    let pke : ExplicitCoinPKE Unit Unit Bool Unit (Fin 4) :=
+      { keyGen := pure ((), ())
+        sampleCoins := pure ()
+        encDet := fun _ m _ => if m then 1 else 0
+        dec := fun _ c => if c = 0 then some false else if c = 1 then some true else none }
+    let dk : DecapsKey Unit Unit Unit Unit := ⟨(), (), (), ()⟩
+    let d (G : Bool × Unit → Fin 3 × Unit) :=
+      decT pke (fun m => (G (m, dk.pkHash)).2) dk.pk dk.sk
+    let branch1 (G : Bool × Unit → Fin 3 × Unit) : Prop :=
+      ∃ m₀ m₁ : Bool, m₀ ≠ m₁ ∧ (G (m₀, dk.pkHash)).1 = (G (m₁, dk.pkHash)).1
+    let branch2 (J : Unit × Fin 4 → Fin 3) (c₀ c₁ : Fin 4) : Prop :=
+      J (dk.seed, c₀) = J (dk.seed, c₁)
+    let branch3 (G : Bool × Unit → Fin 3 × Unit) (J : Unit × Fin 4 → Fin 3)
+        (c₀ c₁ : Fin 4) : Prop :=
+      (∃ m : Bool, (G (m, dk.pkHash)).1 = J (dk.seed, c₀)) ∨
+        (∃ m : Bool, (G (m, dk.pkHash)).1 = J (dk.seed, c₁))
+    let G₁ : Bool × Unit → Fin 3 × Unit := fun _ => (0, ())
+    let J₁ : Unit × Fin 4 → Fin 3 := fun p => if p.2 = 0 then 1 else 2
+    let Ginj : Bool × Unit → Fin 3 × Unit := fun p => (if p.1 then 1 else 0, ())
+    let J₂ : Unit × Fin 4 → Fin 3 := fun _ => 2
+    let J₃ : Unit × Fin 4 → Fin 3 := fun p => if p.2 = 2 then 0 else 2
+    ((0 : Fin 4) ≠ 1 ∧ decapsWith pke G₁ J₁ dk 0 = decapsWith pke G₁ J₁ dk 1 ∧
+      branch1 G₁ ∧ ¬ branch2 J₁ 0 1 ∧ ¬ branch3 G₁ J₁ 0 1) ∧
+    ((2 : Fin 4) ≠ 3 ∧ decapsWith pke Ginj J₂ dk 2 = decapsWith pke Ginj J₂ dk 3 ∧
+      ¬ branch1 Ginj ∧ branch2 J₂ 2 3 ∧ ¬ branch3 Ginj J₂ 2 3) ∧
+    ((0 : Fin 4) ≠ 2 ∧ decapsWith pke Ginj J₃ dk 0 = decapsWith pke Ginj J₃ dk 2 ∧
+      ¬ branch1 Ginj ∧ ¬ branch2 J₃ 0 2 ∧ branch3 Ginj J₃ 0 2) ∧
+    (decapsWith pke Ginj J₂ dk 0 = decapsWith pke Ginj J₂ dk 0 ∧
+      ¬ (∃ m₀ m₁ : Bool, d Ginj 0 = some m₀ ∧ d Ginj 0 = some m₁ ∧ m₀ ≠ m₁ ∧
+          (Ginj (m₀, dk.pkHash)).1 = (Ginj (m₁, dk.pkHash)).1) ∧
+      ¬ (d Ginj 0 = none ∧ d Ginj 0 = none ∧ J₂ (dk.seed, 0) = J₂ (dk.seed, 0)) ∧
+      ¬ ((∃ m₀ : Bool, d Ginj 0 = some m₀ ∧ d Ginj 0 = none ∧
+            (Ginj (m₀, dk.pkHash)).1 = J₂ (dk.seed, 0)) ∨
+          (∃ m₁ : Bool, d Ginj 0 = none ∧ d Ginj 0 = some m₁ ∧
+            (Ginj (m₁, dk.pkHash)).1 = J₂ (dk.seed, 0)))) := by
+  decide
 
 end Cslib.Crypto.Protocols.MLKEMTransform
 

@@ -513,12 +513,12 @@ private theorem eval_run_probe_real (κ : ℕ) (z : List Bool) :
     congrArg (SystemState.mk (S := S) sE) (funext fun | .adv => rfl | .proto => rfl)
   have hP sE sA sP sP' : (st sE sA sP).updateNode .proto sP' = st sE sA sP' :=
     congrArg (SystemState.mk (S := S) sE) (funext fun | .adv => rfl | .proto => rfl)
-  have h4 (rem : ℕ) : (run S z (rem + 4)).eval = (runFrom S rem
+  have h4 (rem : ℕ) : (run S z (rem + 4)).eval = runOut S rem
       ((((SchedulerState.initial z).stepEnv S.wiring (.emit .advQuery (.inr (.inl .readBit))))
         |>.stepNode S.wiring .adv (.emit .netQuery (.inr (.inl .readBit))))
         |>.stepNode S.wiring .proto (.emit .netReply (.inr (.inl (.bitMsg none))))
         |>.stepNode S.wiring .adv (.emit .advReply (.inr (.inl (.bitMsg none)))))
-      (st e1 a0 p0)).eval.map (·.1.output) := by
+      (st e1 a0 p0) := by
     rw [eval_run, hinit, PMF.pure_bind]
     have hE : S.env.handle (.start z) none = pure (.emit .advQuery (.inr (.inl .readBit)), e1) := by
       simp only [S, ucTypedPushSystem, execSystem, ucEnvComp, coinTossProbeEnv,
@@ -535,21 +535,20 @@ private theorem eval_run_probe_real (κ : ℕ) (z : List Bool) :
         bind_pure_comp, coinTossProtocol, compose, Machine.comp, hybridWrap, coinTossHybrid,
         StateT.run, Finset.mem_singleton, ↓reduceIte, p0]
       rfl
-    rw [runFrom_succ_env_of_pure S (rem + 3) (d := .start z) rfl rfl hE,
+    change runOut S (rem + 4) (SchedulerState.initial z) (st none a0 p0) = _
+    rw [runOut_succ_env S (d := .start z) rfl rfl hE,
       show ({ env := e1, node := (st none a0 p0).node } : SystemState S) = st e1 a0 p0 from rfl,
-      runFrom_succ_node_of_pure S (rem + 2) rfl rfl (by simp [SchedulerState.initial]) hadv1, hA,
-      runFrom_succ_node_of_pure S (rem + 1) rfl rfl (by simp [SchedulerState.initial]) hproto, hP,
-      runFrom_succ_node_of_pure S rem (i := .adv)
-        (input := ⟨.netReply, .inr (.inl (.bitMsg none))⟩) rfl rfl
-        (by simp [SchedulerState.initial])
+      runOut_pure_node S .adv rfl rfl (Finset.notMem_empty _) hadv1, hA,
+      runOut_pure_node S .proto rfl rfl (Finset.notMem_empty _) hproto, hP,
+      runOut_pure_node S .adv (inp := ⟨.netReply, .inr (.inl (.bitMsg none))⟩) rfl rfl
+        (Finset.notMem_empty _)
         (show (S.comp .adv).handle _ a1 = pure (.emit .advReply _, a0) from rfl), hA]
   refine ⟨?_, ?_⟩
-  · rw [h4 0, runFrom_zero]
-    simp only [ProbComp.eval_pure, PMF.pure_map, SchedulerState.stepNode_emit,
-      SchedulerState.stepEnv_emit, SchedulerState.initial]
-  · rw [h4 1, runFrom_succ_env_of_pure S 0
-        (d := .deliver ⟨.advReply, .inr (.inl (.bitMsg none))⟩) rfl rfl rfl, runFrom_zero]
-    simp only [ProbComp.eval_pure, PMF.pure_map, SchedulerState.stepEnv_decide]
+  · rw [h4 0, runOut_zero]
+    simp only [SchedulerState.stepNode_emit, SchedulerState.stepEnv_emit, SchedulerState.initial]
+  · rw [h4 1, runOut_succ_env S (d := .deliver ⟨.advReply, .inr (.inl (.bitMsg none))⟩) rfl rfl rfl,
+      runOut_zero]
+    simp only [SchedulerState.stepEnv_decide]
 
 private theorem eval_run_probe_ideal_four (κ : ℕ) (z : List Bool) :
     (run (ucTypedPushSystem fcoin.toProtocol coinTossSim {1} coinTossProbeEnv κ) z 4).eval =

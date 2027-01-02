@@ -54,6 +54,9 @@ over `(Salt x K x X -> R)` random oracles:
   `expected_image_card_uniformOracle`, `image_card_le_sum_extend`,
   `prob_uniformOracle_majBit_agree`, `one_sub_inv_pow_le_two_fifths`, `salted_sep_arith`,
   `negligible_bitString_two_pow`, `bind_comm_triple`, `pmf_uniform_first_bit_beq`).
+* `ProbComp` monotonicity under a common first stage (`prob_bind_le` without `[Finite _]`), the
+  trivial difference bound `abs_prob_sub_le_one`, and the two-coordinate `uniformOracle` marginal
+  `sum_uniformOracle_pair`.
 -/
 
 namespace Cslib.Crypto.AIROM
@@ -61,7 +64,32 @@ namespace Cslib.Crypto.AIROM
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal ENNReal Probability
 
-/-! ### `cylinderAcc` and `uniformOracle` Helpers -/
+/-! ### `ProbComp` Monotonicity, `cylinderAcc`, and `uniformOracle` Helpers -/
+
+/-- Monotonicity of `ProbComp` success probabilities under a common first stage (no `[Finite]`
+assumption needed on `γ`). -/
+public theorem prob_bind_le {γ : Type} (p : ProbComp γ) (f g : γ → ProbComp Bool)
+    (hle : ∀ x, Pr[f x] ≤ Pr[g x]) : Pr[p >>= f] ≤ Pr[p >>= g] := by
+  induction p using OracleComp.induction with
+  | pure x => exact hle x
+  | query_bind m cont ih =>
+    have hunif (next : Fin (m + 1) → ProbComp Bool) :
+        Pr[OracleComp.query m >>= next] =
+          ((m + 1 : ℕ) : ℝ)⁻¹ * ∑ c : Fin (m + 1), Pr[next c] := by
+      change Pr[ProbComp.unifFin m >>= next] = _
+      rw [ProbComp.probability_bind, ProbComp.eval_unifFin,
+        Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, Fintype.card_fin, div_eq_inv_mul]
+    have hassoc (h : γ → ProbComp Bool) :
+        PFunctor.FreeM.bind (OracleComp.query m) cont >>= h =
+          OracleComp.query m >>= fun c => cont c >>= h :=
+      bind_assoc (m := ProbComp) _ _ _
+    rw [hassoc f, hassoc g, hunif, hunif]
+    exact mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun c _ => ih c) (by positivity)
+
+/-- Any two `ProbComp` success probabilities differ by at most `1`. -/
+public theorem abs_prob_sub_le_one (p q : ProbComp Bool) : |Pr[p] - Pr[q]| ≤ 1 := by
+  have h := NNReal.coe_le_one.mpr (Game.advantage_le_one (ProbComp.eval p) (ProbComp.eval q))
+  rwa [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability] at h
 
 private theorem sample_query_bind {D R α : Type} (m : ℕ)
     (contP : unifSpec m → ProbComp α) (cont : α → ProbOracleComp (fun _ : D => R) Bool) :
@@ -233,6 +261,26 @@ public theorem sum_uniformOracle_sumElim {A B R : Type}
       Nat.cast_mul, mul_inv]
   rw [hw, mul_assoc]
   rfl
+
+/-- Two distinct coordinates `f x₁`, `f x₂` of a uniform random oracle are independent and
+uniform. -/
+public theorem sum_uniformOracle_pair {D R : Type} [Fintype D] [DecidableEq D] [Fintype R]
+    [Nonempty R] {x₁ x₂ : D} (hx : x₁ ≠ x₂) (Φ : R → R → ℝ) :
+    ∑ f, (uniformOracle D R f).toReal * Φ (f x₁) (f x₂) =
+      (Fintype.card R : ℝ)⁻¹ * ∑ u, (Fintype.card R : ℝ)⁻¹ * ∑ s, Φ u s := by
+  let emb : Bool ↪ D := ⟨fun b => if b then x₂ else x₁,
+    fun b₁ b₂ h => by cases b₁ <;> cases b₂ <;> simp_all⟩
+  let ePair : (Bool → R) ≃ R × R := ⟨fun h => (h false, h true), fun p b => if b then p.2 else p.1,
+    fun h => funext fun b => by cases b <;> rfl, fun _ => rfl⟩
+  have hlaw : (uniformOracle D R).map (fun f => (f x₁, f x₂)) = PMF.uniformOfFintype (R × R) := by
+    have h := congrArg (PMF.map ePair)
+      (Probability.PMF.uniformOfFintype_pi_map_comp_embedding (α := R) emb)
+    rwa [Probability.PMF.uniformOfFintype_map_equiv ePair, PMF.map_comp] at h
+  rw [← Probability.PMF.sum_map_mul (uniformOracle D R) (fun f => (f x₁, f x₂))
+    (fun p => Φ p.1 p.2), hlaw]
+  simp_rw [Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_prod, Nat.cast_mul,
+    mul_inv, Fintype.sum_prod_type, Finset.mul_sum]
+  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
 
 /-- Adaptive `r`-signing-query blind MAC game running against a uniform random oracle `M -> R`,
 with each round's adversary interaction abstracted into `step`. -/

@@ -186,6 +186,36 @@ theorem memLp_gaussianPosterior {F : Type*} [NormedAddCommGroup F] {p : ℝ≥0�
     (Cslib.ForMathlib.ProbabilityTheory.gaussianWeight_le_one s (y - x))
     (gaussianEvidence_pos μ s y).le
 
+/-- The Gaussian likelihood gives a finite fourth moment even if the
+prior has none. -/
+theorem memLp_four_gaussianPosterior (hs : 0 < s) (y : E) :
+    MemLp id 4 (gaussianPosterior μ s y) := by
+  let c := Real.pi / s ^ 2
+  have hc : 0 < c := by unfold c; positivity
+  have hp := gaussianEvidence_pos μ s y
+  have h : MemLp (fun x => y - x) 4 (gaussianPosterior μ s y) := by
+    rw [← integrable_norm_rpow_iff (by fun_prop) (by norm_num) (by norm_num),
+      gaussianPosterior_apply, integrable_withDensity_iff_integrable_smul₀'
+        (by unfold gaussianWeight; fun_prop) (by simp)]
+    refine (integrable_const (2 / c ^ 2 / gaussianEvidence μ s y)).mono'
+      (by unfold gaussianWeight; fun_prop) ?_
+    filter_upwards with x
+    have hw := gaussianWeight_pos s (y - x)
+    rw [ENNReal.toReal_ofReal (div_nonneg hw.le hp.le), smul_eq_mul,
+      show (4 : ℝ≥0∞).toReal = (4 : ℕ) by norm_num, Real.rpow_natCast,
+      Real.norm_of_nonneg (by positivity), div_mul_eq_mul_div]
+    refine div_le_div_of_nonneg_right ?_ hp.le
+    rw [show gaussianWeight s (y - x) = (Real.exp (c * ‖y - x‖ ^ 2))⁻¹ by
+      rw [← Real.exp_neg]; unfold gaussianWeight c; congr 1; ring,
+      inv_mul_le_iff₀ (Real.exp_pos _), ← mul_div_assoc, le_div_iff₀ (by positivity)]
+    have hb := Real.pow_div_factorial_le_exp (c * ‖y - x‖ ^ 2)
+      (by positivity : 0 ≤ c * ‖y - x‖ ^ 2) 2
+    norm_num [Nat.factorial] at hb
+    linarith
+  convert (memLp_const y).sub h using 1
+  ext x
+  simp
+
 private lemma posterior_integrable {F : Type*} [NormedAddCommGroup F] [NormedSpace ℝ F]
     {y : E} {f : E → F} (h : Integrable (fun x => gaussianWeight s (y - x) • f x) μ) :
     Integrable f (gaussianPosterior μ s y) := by

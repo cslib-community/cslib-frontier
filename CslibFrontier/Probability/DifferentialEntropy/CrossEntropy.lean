@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.DifferentialEntropy.Extended
 public import Mathlib.InformationTheory.KullbackLeibler.Basic
+import CslibFrontier.Probability.Divergence.Likelihood
 
 /-!
 # Differential entropy and a reference density
@@ -44,14 +45,8 @@ theorem extendedDiffEntropy_eq_sub_klDiv (hp : P ≪ Q) (hq : Q ≪ μ)
     extendedDiffEntropy P μ =
       some ((-(∫ x, llr Q μ x ∂P) : ℝ) - (klDiv P Q : EReal)) := by
   have h := hp.trans hq
-  have he : llr P μ =ᵐ[P] fun x => llr P Q x + llr Q μ x := by
-    filter_upwards [h.ae_le (Measure.rnDeriv_mul_rnDeriv (κ := μ) hp),
-      Measure.rnDeriv_pos hp, hp.ae_le (Measure.rnDeriv_ne_top P Q),
-      hp.ae_le (Measure.rnDeriv_pos hq), h.ae_le (Measure.rnDeriv_ne_top Q μ)]
-      with x hx ha hb hc hd
-    rw [llr, ← hx, Pi.mul_apply, ENNReal.toReal_mul,
-      log_mul (ENNReal.toReal_pos ha.ne' hb).ne' (ENNReal.toReal_pos hc.ne' hd).ne']
-    rfl
+  have he : llr P μ =ᵐ[P] fun x => llr P Q x + llr Q μ x :=
+    llr_eq_add_of_absolutelyContinuous hp hq
   by_cases hk : klDiv P Q ≠ ⊤
   · have hik := (klDiv_ne_top_iff.mp hk).2
     have hip : Integrable (llr P μ) P := (hik.add hi).congr he.symm

@@ -17,10 +17,11 @@ import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
 /-!
 # Query complexity versus real polynomial degree separation
 
-This file formalizes the Kushilevitz (1994) / Nisan–Wigderson (1995) superlinear separation
-between deterministic decision tree complexity `DecisionTree.complexity` and real polynomial
-degree `QueryComplexity.degree` ([NisanWigderson1995]; [KushilevitzNisan1997];
-[BuhrmanDeWolf2002], Section 4.3, Example 3 (p. 11)).
+This file formalizes Kushilevitz's superlinear separation between deterministic decision tree
+complexity `DecisionTree.complexity` and real polynomial degree `QueryComplexity.degree`.
+[NisanWigderson1995], Section 2, proof of Lemma 1, footnote 1 (author PDF p. 5), gives the
+six-variable function and the recursive exponent relating degree to input length. Full
+sensitivity at zero makes the decision-tree complexity equal the input length for this family.
 
 ## Construction
 
@@ -69,10 +70,8 @@ Iterating `kushilevitz6` `t` times on `6 ^ t` variables yields `kushilevitzIter 
 
 ## References
 
-* [N. Nisan, A. Wigderson, *On rank vs. communication complexity*][NisanWigderson1995]
-* [E. Kushilevitz, N. Nisan, *Communication Complexity*][KushilevitzNisan1997]
-* [H. Buhrman, R. de Wolf, *Complexity measures and decision tree complexity:
-  a survey*][BuhrmanDeWolf2002], Section 4.3, Example 3 (p. 11)
+* [N. Nisan, A. Wigderson, *On rank vs. communication complexity*][NisanWigderson1995],
+  Section 2, proof of Lemma 1, footnote 1 (author PDF p. 5)
 -/
 
 public section
@@ -83,9 +82,8 @@ open Cslib.BitString Cslib.DecisionTree Finset
 
 /-! ### Kushilevitz's 6-variable hemi-icosahedron function -/
 
-/-- Kushilevitz's 6-variable Boolean function ([NisanWigderson1995]; [KushilevitzNisan1997];
-[BuhrmanDeWolf2002], Section 4.3, Example 3 (p. 11)): `Cslib.BitString.hemiIcosahedron`
-reindexed by swapping coordinates `3` and `5`. -/
+/-- Kushilevitz's 6-variable Boolean function ([NisanWigderson1995], footnote 1):
+`Cslib.BitString.hemiIcosahedron` reindexed by swapping coordinates `3` and `5`. -/
 @[expose] def kushilevitz6 (x : BitString 6) : Bool :=
   hemiIcosahedron (x ∘ Equiv.swap (3 : Fin 6) 5)
 
@@ -137,9 +135,8 @@ theorem degree_kushilevitz6 : degree kushilevitz6 = 3 := by
 
 /-! ### Iterated composition `kushilevitzIter t` on `6 ^ t` variables -/
 
-/-- The `t`-fold iterated composition of `kushilevitz6` on `6 ^ t` variables
-([NisanWigderson1995]; [KushilevitzNisan1997];
-[BuhrmanDeWolf2002], Section 4.3, Example 3 (p. 11)). -/
+/-- The `t`-fold iterated composition of `kushilevitz6` on `6 ^ t` variables, using the
+recursion described in [NisanWigderson1995], Section 2, proof of Lemma 1. -/
 def kushilevitzIter : (t : ℕ) → BitString (6 ^ t) → Bool
   | 0, x => x ⟨0, Nat.one_pos⟩
   | t + 1, x =>
@@ -265,10 +262,11 @@ theorem degree_kushilevitzIter (t : ℕ) :
   simpa only [kushilevitzIter_extendThree, degree_threshold_one_right] using
     degree_le_iff_mem_lowDegree.2 hcomp
 
-/-- **Nisan–Wigderson / Kushilevitz exact `log₃ 6 ≈ 1.6309` query-vs-degree separation**:
+/-- **Kushilevitz's exact `log₃ 6 ≈ 1.6309` query-vs-degree separation**:
 for every `t : ℕ`, `DecisionTree.complexity (kushilevitzIter t) = (degree (kushilevitzIter t)) ^
-log₃ 6` ([NisanWigderson1995]; [KushilevitzNisan1997];
-[BuhrmanDeWolf2002], Section 4.3, Example 3 (p. 11)). -/
+log₃ 6`. [NisanWigderson1995], footnote 1, gives the degree exponent `log₆ 3` in terms of
+input length. Full sensitivity at zero identifies that length with decision-tree complexity,
+so the exponent can be inverted here. -/
 theorem complexity_eq_degree_rpow_kushilevitzIter (t : ℕ) :
     (DecisionTree.complexity (kushilevitzIter t) : ℝ) =
       (degree (kushilevitzIter t) : ℝ) ^ Real.logb 3 6 := by
