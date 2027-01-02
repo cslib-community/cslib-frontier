@@ -22,12 +22,17 @@ import Mathlib.LinearAlgebra.Vandermonde -- shake: keep
 import Mathlib.RingTheory.RootsOfUnity.AlgebraicallyClosed
 
 /-!
-# Blow-up regularity, Derksen-Makam degree bounds, and field invariance of `ncRank`
+# Blow-up regularity, Derksen-Makam blow-up bounds, and field invariance of `ncRank`
 
-This module proves the IQS 2017 blow-up regularity lemma (`d ∣ blowUpRank A d d`), the concavity
-and step-down theorems of Derksen and Makam (2017), unconditional full-rank equivalence and the
-`d ≥ n - 1` polynomial degree bound (Theorem 1.8), field-extension invariance of `ncRank`, and
-the explicit `(d² - 1) × (d² - 1)` lower-bound construction `δ(n) ≥ ⌊√(n + 1)⌋` (Theorem 1.10).
+This module proves the IQS 2017 blow-up regularity lemma (`d ∣ blowUpRank A d d`, under
+`[Infinite K]` and `(d : K) ≠ 0`, and unconditionally over `[CharZero K]`), the concavity and
+`d + 1 → d` step-down theorems of Derksen and Makam (2017) (the latter under `[Infinite K]` and
+`(d : K) ≠ 0`), unconditional full-rank equivalence and the `d ≥ n - 1` blow-up rank /
+determinant nonvanishing witness bound for `IsFullNCRank` over `[CharZero K]` (blow-up witness
+form of Theorem 1.8), field-extension invariance of `ncRank` over `[CharZero K]`, and the
+explicit `(d² - 1) × (d² - 1)` blow-up lower-bound construction achieving minimum invertible
+blow-up size `⌊√(n + 1)⌋` (blow-up witness form of Theorem 1.10). Matrix semi-invariant rings,
+null cones, and invariant-ring polynomial degree claims are not formalized here.
 
 ## Main definitions and results
 
@@ -38,18 +43,24 @@ the explicit `(d² - 1) × (d² - 1)` lower-bound construction `δ(n) ≥ ⌊√
   ([DerksenMakam2017, Lemma 2.7, p. 5]).
 * `dvd_blowUpRank_of_natCast_ne_zero`, `dvd_blowUpRank`: IQS blow-up regularity lemma
   `d ∣ blowUpRank A d d` ([IvanyosQiaoSubrahmanyam2017, Lemma 5.6, arXiv:1508.00690v2 p. 17] and
-  [DerksenMakam2017, Proposition 2.3, p. 5]).
+  [DerksenMakam2017, Proposition 2.3, p. 5], requiring `[Infinite K]` and `(d : K) ≠ 0`, or
+  `[CharZero K]`).
 * `blowUpRank_eq_of_blowUpRank_one_one_eq_one`, `blowUpRank_step_down`: rank-1 rigidity and
-  `d + 1 → d` step-down ([DerksenMakam2017, Lemma 2.9, Proposition 2.10, pp. 6-7]).
+  `d + 1 → d` step-down ([DerksenMakam2017, Lemma 2.9, Proposition 2.10, pp. 6-7], the latter
+  requiring `[Infinite K]` and `(d : K) ≠ 0`).
 * `exists_blowUpRank_eq_ncRank_mul`, `isFullNCRank_iff_exists_blowUpRank_eq`, `ncRank_map_eq`:
-  exact blow-up characterization and field-extension invariance of `ncRank`
+  exact blow-up characterization and field-extension invariance of `ncRank` over `[CharZero K]`
   ([IvanyosQiaoSubrahmanyam2017, Theorem 5.11]; [IvanyosQiaoSubrahmanyam2018, Lemma 5.3,
   arXiv:1512.03531v6 p. 16]).
 * `isFullNCRank_iff_blowUpRank_eq`, `isFullNCRank_iff_exists_blowUp_det_ne_zero`,
-  `exists_blowUp_det_ne_zero_of_isFullNCRank`: Derksen-Makam Theorem 1.8 (`d ≥ n - 1`, p. 3).
+  `exists_blowUp_det_ne_zero_of_isFullNCRank`: blow-up rank / determinant nonvanishing witness
+  upper bound (`d ≥ n - 1`, `[CharZero K]`; blow-up witness form of [DerksenMakam2017,
+  Theorem 1.8, p. 3]; invariant-ring degree claims are not formalized here).
 * `exists_blowUp_det_ne_zero_with_first_one`, `blowUpRank_derksenMakamTuple_lt`,
-  `blowUpRank_derksenMakamTuple_eq`, `exists_fullNCRank_blowUp_lower_bound`: Derksen-Makam
-  Lemma 4.2 and Theorem 1.10 (`δ(n) ≥ ⌊√(n + 1)⌋`, pp. 3, 8-12).
+  `blowUpRank_derksenMakamTuple_eq`, `exists_fullNCRank_blowUp_lower_bound`:
+  [DerksenMakam2017, Lemma 4.2, p. 8] and blow-up witness lower bound (`⌊√(n + 1)⌋`; blow-up
+  witness form of [DerksenMakam2017, Theorem 1.10 and §4, pp. 3, 8-12]; invariant-ring degree
+  claims are not formalized here).
 
 ## References
 
@@ -138,13 +149,6 @@ private theorem le_rank_of_submatrix_det_ne_zero {K β γ : Type*} [Field K] [Fi
   (show r = (M.submatrix row col).rank by
     rw [Matrix.rank_of_det_ne_zero hdet, Fintype.card_fin]).trans_le
     (Matrix.rank_submatrix_le_of_finite_width M row col)
-
-private theorem det_ne_zero_of_rank_eq_card {K α : Type*} [Field K] [Fintype α] [DecidableEq α]
-    {M : Matrix α α K} (hr : M.rank = Fintype.card α) : M.det ≠ 0 := fun h0 => by
-  obtain ⟨B, hB⟩ := Matrix.exists_mul_eq_one_of_rank_eq_card hr
-  have h1 := congrArg Matrix.det hB
-  rw [Matrix.det_mul, h0, zero_mul, Matrix.det_one] at h1
-  exact zero_ne_one h1
 
 /-- Mapping entries along any ring homomorphism preserves `blowUp`. -/
 theorem blowUp_map {R S : Type*} [CommSemiring R] [CommSemiring S] {ι α β γ : Type*} [Fintype ι]
@@ -698,9 +702,10 @@ theorem isFullNCRank_iff_exists_blowUpRank_eq {K : Type u} [Field K] [CharZero K
     refine le_antisymm (ncRank_le_card A) ?_
     exact Nat.le_of_mul_le_mul_right (hbd ▸ blowUpRank_le_ncRank_mul A d) hd
 
-/-- **Derksen-Makam Theorem 1.8 (rank form)** ([DerksenMakam2017, arXiv:1512.03393v1 p. 3]):
-over any characteristic-zero field, for `0 < d` with `|α| - 1 ≤ d`, `A` has full noncommutative
-rank if and only if `blowUpRank A d d = |α| * d`. -/
+/-- **Derksen-Makam Theorem 1.8 (blow-up rank witness form)**
+([DerksenMakam2017, arXiv:1512.03393v1 p. 3]): over any characteristic-zero field, for `0 < d`
+with `|α| - 1 ≤ d`, `A` has full noncommutative rank if and only if `blowUpRank A d d = |α| * d`.
+(Invariant-ring and null-cone degree claims are not formalized here.) -/
 theorem isFullNCRank_iff_blowUpRank_eq {K : Type u} [Field K] [CharZero K] {ι α : Type*}
     [Fintype ι] [Fintype α] (A : ι → Matrix α α K)
     {d : ℕ} (hd0 : 0 < d) (hd : Fintype.card α - 1 ≤ d) :
@@ -725,9 +730,11 @@ theorem isFullNCRank_iff_blowUpRank_eq {K : Type u} [Field K] [CharZero K] {ι �
       exact ih (blowUpRank_step_down A (Nat.cast_ne_zero.mpr (by omega)) (by omega) hk)
   exact hdown (D' - d) (by rwa [Nat.add_sub_of_le hd_le_D'])
 
-/-- **Derksen-Makam Theorem 1.8 (determinant form)** ([DerksenMakam2017, arXiv:1512.03393v1 p. 3]):
-for `0 < d` with `|α| - 1 ≤ d` over a characteristic-zero field, `IsFullNCRank A` holds if and
-only if `blowUp A T` has nonzero determinant for some `T : ι → Matrix (Fin d) (Fin d) K`. -/
+/-- **Derksen-Makam Theorem 1.8 (blow-up determinant witness form)**
+([DerksenMakam2017, arXiv:1512.03393v1 p. 3]): for `0 < d` with `|α| - 1 ≤ d` over a
+characteristic-zero field, `IsFullNCRank A` holds if and only if `blowUp A T` has nonzero
+determinant for some `T : ι → Matrix (Fin d) (Fin d) K`. (Invariant-ring and null-cone degree
+claims are not formalized here.) -/
 theorem isFullNCRank_iff_exists_blowUp_det_ne_zero {K : Type u} [Field K] [CharZero K]
     {ι α : Type*} [Fintype ι] [Fintype α] [DecidableEq α] (A : ι → Matrix α α K)
     {d : ℕ} (hd0 : 0 < d) (hd : Fintype.card α - 1 ≤ d) :
@@ -736,7 +743,7 @@ theorem isFullNCRank_iff_exists_blowUp_det_ne_zero {K : Type u} [Field K] [CharZ
   constructor
   · intro hrk
     obtain ⟨T, hT⟩ := exists_rank_blowUp_eq_blowUpRank A d d
-    refine ⟨T, det_ne_zero_of_rank_eq_card ?_⟩
+    refine ⟨T, (Cslib.ForMathlib.Matrix.det_ne_zero_iff_rank_eq_card _).mpr ?_⟩
     rw [hT, hrk, Fintype.card_prod, Fintype.card_fin, Nat.mul_comm]
   · rintro ⟨T, hT⟩
     refine le_antisymm (by simpa [Nat.mul_comm] using blowUpRank_le_left A d d) ?_
@@ -788,7 +795,7 @@ theorem ncRank_map_eq {K : Type u} {L : Type*} [Field K] [CharZero K] [Field L]
 
 end DerksenMakamUpper
 
-/-! ### Derksen-Makam Lemma 4.2 and Theorem 1.10 lower bound (`δ(n) ≥ ⌊√(n + 1)⌋`) -/
+/-! ### Derksen-Makam Lemma 4.2 and Theorem 1.10 blow-up witness lower bound (`⌊√(n + 1)⌋`) -/
 
 section DerksenMakamLower
 
@@ -1173,7 +1180,7 @@ theorem blowUpRank_derksenMakamTuple_lt {K : Type*} [Field K] {d k : ℕ}
     (by simpa [Nat.mul_comm] using blowUpRank_le_left (derksenMakamTuple L d) k k) fun hfull => ?_
   obtain ⟨T₀, hT₀⟩ := exists_rank_blowUp_eq_blowUpRank (derksenMakamTuple L d) k k
   obtain ⟨T, hT0, hTdet⟩ := exists_blowUp_det_ne_zero_with_first_one (derksenMakamTuple L d)
-    ⟨T₀, det_ne_zero_of_rank_eq_card (by
+    ⟨T₀, (Cslib.ForMathlib.Matrix.det_ne_zero_iff_rank_eq_card _).mpr (by
       rw [hT₀, hfull, Fintype.card_prod, Fintype.card_fin, Fintype.card_fin, Nat.mul_comm])⟩
   let A : Matrix (Fin k) (Fin k) L := T ⟨1, by omega⟩
   let B : Fin (d - 1) → Matrix (Fin k) (Fin k) L := fun t => T ⟨t.val + 2, by omega⟩
@@ -1289,10 +1296,11 @@ theorem isFullNCRank_derksenMakamTuple {K : Type*} [Field K] {d : ℕ} (hd : 2 �
   exact (Nat.le_of_mul_le_mul_right hle (by omega)).trans
     (ncRank_map_le (algebraMap K L) (derksenMakamTuple K d))
 
-/-- **Derksen-Makam Theorem 1.10 (`δ(n) ≥ ⌊√(n + 1)⌋`)** ([DerksenMakam2017, Theorem 1.10 and §4,
-arXiv:1512.03393v1 pp. 3, 8-12]): over any infinite field `K` and for every `n : ℕ`, there exists
-an `n × n` matrix tuple of full noncommutative rank whose `d × d` blow-up at `d = ⌊√(n + 1)⌋` is
-invertible, while every `k × k` blow-up with `1 ≤ k < d` is singular. -/
+/-- **Derksen-Makam Theorem 1.10 (blow-up witness lower bound)** ([DerksenMakam2017, Theorem 1.10
+and §4, arXiv:1512.03393v1 pp. 3, 8-12]): over any infinite field `K` and for every `n : ℕ`, there
+exists an `n × n` matrix tuple of full noncommutative rank whose `d × d` blow-up at
+`d = ⌊√(n + 1)⌋` is invertible, while every `k × k` blow-up with `1 ≤ k < d` is singular.
+(Invariant-ring and null-cone degree claims are not formalized here.) -/
 theorem exists_fullNCRank_blowUp_lower_bound {K : Type*} [Field K] [Infinite K] (n : ℕ) :
     ∃ (m : ℕ) (A : Fin m → Matrix (Fin n) (Fin n) K),
       IsFullNCRank A ∧
@@ -1329,7 +1337,7 @@ theorem exists_fullNCRank_blowUp_lower_bound {K : Type*} [Field K] [Infinite K] 
       refine le_antisymm (by simpa [Nat.mul_comm] using blowUpRank_le_left A d d) ?_
       obtain ⟨T₀, hT₀⟩ := exists_rank_blowUp_eq_blowUpRank F d d
       obtain ⟨T, hT0, hTdet⟩ := exists_blowUp_det_ne_zero_with_first_one F ⟨T₀,
-        det_ne_zero_of_rank_eq_card (by
+        (Cslib.ForMathlib.Matrix.det_ne_zero_iff_rank_eq_card _).mpr (by
           rw [hT₀, blowUpRank_derksenMakamTuple_eq hd2, Fintype.card_prod, Fintype.card_fin,
             Fintype.card_fin, Nat.mul_comm])⟩
       refine le_trans ?_ (rank_blowUp_le_blowUpRank A T)

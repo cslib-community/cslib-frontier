@@ -34,10 +34,13 @@ all three conditional blow-up steps to establish the unconditional GGOW theorems
    matrices `D_i` of size `d = max 1 (n - 1)` with `det (∑ i, D_i ⊗ₖ A_i) ≠ 0` and
    `∑ i, ∑ k, ∑ l, (D_i k l) ^ 2 ≤ n ^ 2 * d` ([GargGurvitsOliveiraWigderson2020, Lemma 2.15 and
    Corollary 2.16, arXiv:1511.03730v4 pp. 25-26]).
-3. **Unconditional GGOW capacity bounds and exact Algorithm G (Theorems 2.18, 2.20, and 2.14):**
+3. **Unconditional GGOW capacity bounds and exact-arithmetic Algorithm G stopping criterion
+   (Theorems 2.18, 2.20, and the exact real-arithmetic stopping criterion of Theorem 2.14):**
    proves `((n : ℝ) ^ (2 * n))⁻¹ ≤ capacity A`,
    `((M * m * n : ℝ) ^ (3 * n))⁻¹ ≤ capacity (rightNorm A)`, and the unconditional exact
-   Algorithm G decision equivalence `exists_exactIter_dsDist_lt_iff` with zero blow-up hypothesis.
+   real-arithmetic Algorithm G stopping criterion `exists_exactIter_dsDist_lt_iff` with zero
+   blow-up hypothesis. Finite-precision truncation (`OperatorScalingTruncation.lean`) and
+   polynomial-time runtime remain open.
 
 ## Main results
 
@@ -55,7 +58,9 @@ all three conditional blow-up steps to establish the unconditional GGOW theorems
 * `inv_pow_le_capacity_rightNorm_of_not_isRankDecreasing`: unconditional GGOW Theorem 2.20
   ([GargGurvitsOliveiraWigderson2020, p. 28]).
 * `exists_exactIter_dsDist_lt_iff`, `exists_exactIter_dsDist_lt_iff_isFullNCRank`: unconditional
-  GGOW Theorem 2.14 ([GargGurvitsOliveiraWigderson2020, p. 24]).
+  exact real-arithmetic stopping criterion of GGOW Theorem 2.14
+  ([GargGurvitsOliveiraWigderson2020, §2.2 p. 24]; finite-precision truncation in
+  `OperatorScalingTruncation.lean` and polynomial-time runtime remain open).
 
 ## References
 
@@ -190,12 +195,18 @@ theorem isRankDecreasing_iff_hasShrunkSubspace {m n : ℕ}
 @[simp, scoped grind =]
 theorem ncRank_eq_sub_maxRankDecrease {m n : ℕ} (A : Fin m → Matrix (Fin n) (Fin n) ℝ) :
     n - maxRankDecrease A = ncRank A := by
-  classical
-  rw [ncRank_eq, maxRankDecrease, Fintype.card_fin]
-  congr 1
-  congr 1
-  funext c
-  exact propext (isRankDecreasing_iff_hasShrunkSubspace A c)
+  have hmax : maxRankDecrease A ≤ n := maxRankDecrease_le A
+  have hnc : ncRank A ≤ n := by simpa only [Fintype.card_fin] using ncRank_le_card A
+  have hle : ncRank A + maxRankDecrease A ≤ n := by
+    simpa only [Fintype.card_fin] using (hasShrunkSubspace_iff_ncRank_add_le A _).mp
+      ((isRankDecreasing_iff_hasShrunkSubspace A _).mp
+        ((isRankDecreasing_iff_le_maxRankDecrease A hmax).mpr le_rfl))
+  have hge : n - ncRank A ≤ maxRankDecrease A :=
+    (isRankDecreasing_iff_le_maxRankDecrease A (Nat.sub_le n (ncRank A))).mp
+      ((isRankDecreasing_iff_hasShrunkSubspace A _).mpr
+        ((hasShrunkSubspace_iff_ncRank_add_le A _).mpr
+          ((Fintype.card_fin n).symm ▸ (Nat.add_sub_of_le hnc).le)))
+  omega
 
 /-- Exact identity `maxRankDecrease A = n - ncRank A` over `ℝ`. -/
 theorem maxRankDecrease_eq_sub_ncRank {m n : ℕ} (A : Fin m → Matrix (Fin n) (Fin n) ℝ) :
@@ -374,7 +385,7 @@ theorem exists_small_norm_blowUp_witness_of_not_isRankDecreasing {m n : ℕ}
 
 end SmallNormWitness
 
-/-! ### Unconditional GGOW Theorems 2.18, 2.20, and 2.14 -/
+/-! ### Unconditional GGOW Theorems 2.18, 2.20, and exact-arithmetic Theorem 2.14 -/
 
 section UnconditionalGGOW
 
@@ -400,10 +411,12 @@ theorem inv_pow_le_capacity_rightNorm_of_not_isRankDecreasing {m n M : ℕ} (hn 
   obtain ⟨D, hdet, hnorm⟩ := exists_small_norm_blowUp_witness_of_not_isRankDecreasing A hnd
   exact inv_pow_le_capacity_rightNorm_of_blowup hn (le_max_left 1 (n - 1)) A hA D hdet hnorm
 
-/-- **Unconditional GGOW Theorem 2.14** ([GargGurvitsOliveiraWigderson2020, Sec. 2.2, p. 24]):
-exact Algorithm G unconditionally decides rank non-decrease for every integer Kraus tuple `A`
-(`n ≥ 1`, entries bounded by `M`) within `ggowIterBound n m M` iterations, with zero blow-up
-hypothesis. -/
+/-- **Unconditional exact-arithmetic stopping criterion of GGOW Theorem 2.14**
+([GargGurvitsOliveiraWigderson2020, §2.2, p. 24]): in exact real arithmetic, Algorithm G
+unconditionally decides rank non-decrease for every integer Kraus tuple `A` (`n ≥ 1`, entries
+bounded by `M`) within `ggowIterBound n m M` iterations, with zero blow-up hypothesis.
+Finite-precision truncation (`OperatorScalingTruncation.lean`) and polynomial-time runtime are not
+formalized here. -/
 theorem exists_exactIter_dsDist_lt_iff {m n M : ℕ} (hn : 1 ≤ n)
     (A : Fin m → Matrix (Fin n) (Fin n) ℤ)
     (hA : ∀ i r c, |A i r c| ≤ (M : ℤ)) :
@@ -414,7 +427,9 @@ theorem exists_exactIter_dsDist_lt_iff {m n M : ℕ} (hn : 1 ≤ n)
     let ⟨D, hdet, hnorm⟩ := exists_small_norm_blowUp_witness_of_not_isRankDecreasing A hnd
     ⟨max 1 (n - 1), le_max_left 1 (n - 1), D, hdet, hnorm⟩
 
-/-- Unconditional GGOW Theorem 2.14 phrased directly in terms of rational `IsFullNCRank`. -/
+/-- Unconditional exact-arithmetic stopping criterion of GGOW Theorem 2.14 phrased directly in
+terms of rational `IsFullNCRank` (finite-precision truncation and polynomial-time runtime are not
+formalized here). -/
 theorem exists_exactIter_dsDist_lt_iff_isFullNCRank {m n M : ℕ} (hn : 1 ≤ n)
     (A : Fin m → Matrix (Fin n) (Fin n) ℤ)
     (hA : ∀ i r c, |A i r c| ≤ (M : ℤ)) :
