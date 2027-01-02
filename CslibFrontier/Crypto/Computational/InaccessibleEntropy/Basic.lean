@@ -55,7 +55,8 @@ $L(X)$ (`le_conditionalEntropy_sub_accessibleSetExpectation`, `[HHRVW2020]`, Sec
   word-level collision-finding adversaries and canonical fallback sanitization.
 * `Cslib.Crypto.accessibleSetExpectation`: $\mathbb{E}_{X \leftarrow \alpha}[\log_2 |L(X)|]$.
 * `Cslib.Crypto.accessibleEscapeGame`, `Cslib.Crypto.IsAccessibleEntropyWitness`: security
-  experiment and witness predicate for escaping `accSet`.
+  experiment and witness predicate for escaping `accSet` (including positive gap denominator and
+  fixed output width).
 * `Cslib.Crypto.FixedWidthGapFamilyData`, `Cslib.Crypto.AdversaryInaccessibleEntropyFamily`,
   `Cslib.Crypto.InaccessibleEntropyFamily`: hardness-free polynomial-time fixed-width function
   family data, and extensions carrying a $1 / \mathrm{denom}(n)$ inaccessible-entropy gap against
@@ -317,14 +318,18 @@ theorem accessibleEscapeGame_sanitizeWordCollisionFinder
 
 /-- `accSet` witnesses an eventual `1 / denom n` gap between real Shannon conditional entropy and
 accessible average max-entropy against adversary `A` (`[HHRVW2020]`, Section 3.2, Definition 3.9,
-p. 15). -/
+p. 15), together with the fixed-width well-formedness guards `1 ≤ denom n` (ruling out the
+`1 / (0 : ℝ) = 0` junk value) and `(evalWord n z).length = outLen n` on `(inLen n)`-bit inputs
+(preventing silent truncation or padding in `wordToFinMap`). -/
 @[expose] def IsAccessibleEntropyWitness (inLen outLen denom : ℕ → ℕ)
     (evalWord : ℕ → List Bool → List Bool)
     (A : ℕ → List Bool → ProbComp (List Bool))
     (accSet : (n : ℕ) → BitString (inLen n) → Finset (BitString (inLen n))) : Prop :=
   (∀ n z, z ∈ accSet n z) ∧
-  (∀ n z, accSet n z ⊆ fiberSet (wordToFinMap (inLen n) (outLen n) (evalWord n))
-    (wordToFinMap (inLen n) (outLen n) (evalWord n) z)) ∧
+  (∀ n, 1 ≤ denom n ∧
+    (∀ z, z.length = inLen n → (evalWord n z).length = outLen n) ∧
+    (∀ z, accSet n z ⊆ fiberSet (wordToFinMap (inLen n) (outLen n) (evalWord n))
+      (wordToFinMap (inLen n) (outLen n) (evalWord n) z))) ∧
   (∃ N₀ : ℕ, ∀ n, N₀ ≤ n →
     accessibleSetExpectation (accSet n) ≤
       PMF.conditionalEntropy
@@ -393,11 +398,11 @@ theorem AdversaryInaccessibleEntropyFamily.exists_accessibleSet
     (hA : Probability.IsPPT Turing.MultiTapeTM.encBits A) :
     ∃ accSet : (n : ℕ) → BitString (F.inLen n) → Finset (BitString (F.inLen n)),
       IsAccessibleEntropyWitness F.inLen F.outLen F.denom F.evalWord A accSet := by
-  obtain ⟨accSet, hself, hsub, hgap, hesc⟩ := F.exists_accessibleSet_of_collisionFinder
+  obtain ⟨accSet, hself, hwf, hgap, hesc⟩ := F.exists_accessibleSet_of_collisionFinder
     (sanitizeWordCollisionFinder F.inLen F.evalWord A)
     (isPPT_sanitizeWordCollisionFinder F.polyTime_inLen F.polyTime_evalWord hA)
     (isWordCollisionFinder_sanitizeWordCollisionFinder F.inLen F.evalWord A)
-  exact ⟨accSet, hself, hsub, hgap, by
+  exact ⟨accSet, hself, hwf, hgap, by
     simpa only [fun n => accessibleEscapeGame_sanitizeWordCollisionFinder F.evalWord
       accSet A n (hself n)] using hesc⟩
 
@@ -440,7 +445,8 @@ def InaccessibleEntropyFamily.toAdversaryInaccessibleEntropyFamily
     (F : InaccessibleEntropyFamily) : AdversaryInaccessibleEntropyFamily where
   toFixedWidthGapFamilyData := F.toFixedWidthGapFamilyData
   exists_accessibleSet_of_collisionFinder A hA _ :=
-    ⟨F.accSet, F.self_mem_accSet, F.accSet_subset_fiber, F.eventually_entropy_gap,
-      F.escape_negligible A hA⟩
+    ⟨F.accSet, F.self_mem_accSet,
+      fun n => ⟨F.denom_pos n, F.length_evalWord n, F.accSet_subset_fiber n⟩,
+      F.eventually_entropy_gap, F.escape_negligible A hA⟩
 
 end Cslib.Crypto

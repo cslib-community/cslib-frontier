@@ -266,6 +266,24 @@ theorem integral_gaussianWeight_mul_norm_sub_sq_le (s : ℝ) (hi : MemLp id 2 μ
   exact Real.exp_le_exp.mpr (div_le_div_of_nonneg_right
     (mul_le_mul_of_nonpos_left huv (neg_nonpos.mpr Real.pi_pos.le)) (sq_nonneg _))
 
+omit [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] in
+/-- Tilting by a Gaussian decreases the fourth moment about its center. -/
+theorem integral_gaussianWeight_mul_norm_sub_pow_four_le (s : ℝ) (hi : MemLp id 4 μ) (y : E) :
+    (∫ x, gaussianWeight s (y - x) * ‖y - x‖ ^ 4 ∂μ) ≤
+      gaussianEvidence μ s y * ∫ x, ‖y - x‖ ^ 4 ∂μ := by
+  have h : MemLp (fun x => y - x) (↑(4 : ℕ)) μ := by
+    norm_num
+    exact (memLp_const y).sub hi
+  refine radial_moment_le s y _ h.integrable_norm_pow' (fun _ => by positivity)
+    (fun t => Real.exp (-Real.pi * Real.sqrt t / s ^ 2)) ?_ ?_
+  · intro u _ v _ huv
+    exact Real.exp_le_exp.mpr (div_le_div_of_nonneg_right
+      (mul_le_mul_of_nonpos_left (Real.sqrt_le_sqrt huv) (neg_nonpos.mpr Real.pi_pos.le))
+      (sq_nonneg _))
+  intro x
+  rw [show ‖y - x‖ ^ 4 = (‖y - x‖ ^ 2) ^ 2 by ring, Real.sqrt_sq (sq_nonneg _)]
+  rfl
+
 /-- A linear growth bound for the score, strengthening the coefficients
 in (3.28) of [PolyanskiyWu2025], CUP prepublication 2024-08-16, p. 60. -/
 theorem norm_gradient_log_gaussianEvidence_le (hs : 0 < s)

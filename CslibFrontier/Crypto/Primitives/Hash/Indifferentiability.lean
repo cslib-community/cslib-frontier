@@ -23,7 +23,7 @@ development:
    (`CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.Basic`):
    `IndiffSpec`, `IndiffOracle`, `IndiffConstruction`, `IndiffSimulator`, `IndiffDistinguisher`,
    `indiffRealGame`, `indiffIdealGame`, and `indiffAdvantage` (after [MaurerRennerHolenstein2004];
-   single-stage composition is tracked separately in `#3673`).
+   single-stage composition is not formalized here).
 2. **Plain Merkle–Damgård Length-Extension Separation**
    (`CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.PlainMD`):
    `mdIndiffLenExtDistinguisher` and `le_indiffAdvantage_mdIter` (`1 - qS / |B| - 1 / |H|`

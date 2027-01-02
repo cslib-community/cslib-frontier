@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Languages.Probabilistic.Iteration.Absorbing
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Bind
@@ -85,6 +84,7 @@ open Cslib Cslib.Circuits Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 open Cslib.Crypto.Protocols.MPC (circuitFunctionality)
 open TypedPush (ActiveToken EnvDelivery EnvOutcome PortInput PortSig PushComponent PushOutcome
   PushRole SchedulerState SystemState TypedSystem UCEnvCont UCAdvState execSystem pushWiring
+  runOut runOut_eq_pure_none_of_le runOut_pure_node runOut_succ_env runOut_zero
   ucAdvAction ucAdvComp ucAdvSig ucEnvAction ucEnvComp ucEnvSig ucNodeSig ucProtoComp
   ucPullBridgeFuel ucTypedPushGame ucTypedPushSystem)
 open scoped ENNReal NNReal
@@ -523,44 +523,12 @@ deciding `true` on reply. -/
       (GMWPassiveNetQ n gCount) (GMWPassiveNetR n k gCount) :=
   fun _ _ => queryAdv (.inr (.outer gq)) >>= fun _ => pure true
 
-section RunOut
-
-variable {eSig : PortSig} {nSig : PushRole → PortSig} (S : TypedSystem eSig nSig)
-
-private noncomputable abbrev runOut (f : ℕ) (ts : SchedulerState eSig nSig) (st : SystemState S) :
-    PMF (Option Bool) :=
-  (TypedPush.runFrom S f ts st).eval.map fun x => x.1.output
-private theorem runOut_succ_env {f : ℕ} {ts : SchedulerState eSig nSig}
-    {d : EnvDelivery eSig} {st : SystemState S} {o : EnvOutcome eSig} {e' : S.env.State}
-    (ho : ts.output = none) (ht : ts.token = .env d) (h : S.env.handle d st.env = pure (o, e')) :
-    runOut S (f + 1) ts st = runOut S f (ts.stepEnv S.wiring o) { st with env := e' } := by
-  simp only [runOut, TypedPush.runFrom_succ_env_of_pure S f ho ht h]
-private theorem runOut_pure_node (i : PushRole) {f : ℕ} {ts : SchedulerState eSig nSig}
-    {inp : PortInput (nSig i)} {st : SystemState S} {o : PushOutcome (nSig i)}
-    {s' : (S.comp i).State} (ho : ts.output = none) (ht : ts.token = .node i inp)
-    (hh : ts.halted = ∅) (h : (S.comp i).handle inp (st.node i) = pure (o, s')) :
-    runOut S (f + 1) ts st = runOut S f (ts.stepNode S.wiring i o) (st.updateNode i s') := by
-  simp only [runOut, TypedPush.runFrom_succ_node_of_pure S f ho ht (by simp [hh]) h]
-private theorem runOut_none_of_succ {f : ℕ} {ts : SchedulerState eSig nSig} {st : SystemState S}
-    (h : runOut S (f + 1) ts st = PMF.pure none) : runOut S f ts st = PMF.pure none :=
-  pmf_eq_pure <| le_antisymm (PMF.coe_le_one _ _) <| by
-    have hsub := ProbComp.eval_iterate_none_antitone
-      (step := fun y : SchedulerState _ _ × SystemState S => TypedPush.step S y.1 y.2)
-      (output := fun y => y.1.output)
-      (fun y _ hy => TypedPush.step_of_output_isSome S (by simp only [hy, Option.isSome_some]) y.2)
-      (pure (ts, st)) (Nat.le_succ f)
-    have h1 : runOut S (f + 1) ts st none = 1 := by simp only [h, PMF.pure_apply_self]
-    simp only [pure_bind, ProbComp.eval_map] at hsub
-    exact h1.symm.trans_le hsub
-private theorem runOut_map_getD {f : ℕ} {ts : SchedulerState eSig nSig} {st : SystemState S}
+private theorem runOut_map_getD {eSig : PortSig} {nSig : PushRole → PortSig}
+    (S : TypedSystem eSig nSig) {f : ℕ} {ts : SchedulerState eSig nSig} {st : SystemState S}
     {o : Option Bool} (h : runOut S f ts st = PMF.pure o) :
-    (TypedPush.runFrom S f ts st).eval.map (fun y => y.1.output.getD false) =
-      PMF.pure (o.getD false) := by
+    (TypedPush.runFrom S f ts st).eval.map (·.1.output.getD false) = PMF.pure (o.getD false) := by
   simpa only [runOut, PMF.map_comp, Function.comp_def, PMF.pure_map] using
-    congrArg (PMF.map fun x : Option Bool => x.getD false) h
-
-end RunOut
-
+    congrArg (PMF.map (·.getD false)) h
 private theorem runOut_decide_end {m : ℕ} {PI PO NQ NR Q R : Type} {π : Protocol m PI PO NQ NR}
     {A : ExecAdversary m PI PO NQ NR Q R} {C : Finset (Fin m)} {Z : Environment m PI PO Q R}
     {κ f : ℕ} {ts : SchedulerState (ucEnvSig m PI PO Q R) (ucNodeSig m PI PO NQ NR Q R)}
@@ -570,10 +538,10 @@ private theorem runOut_decide_end {m : ℕ} {PI PO NQ NR Q R : Type} {π : Proto
     runOut (ucTypedPushSystem π A C Z κ) f ts st =
       if f = 0 then PMF.pure none else PMF.pure (some true) := by
   rcases hf with rfl | rfl
-  · simp [runOut, TypedPush.runFrom_zero, ho]
+  · simp [runOut_zero, ho]
   · rw [runOut_succ_env (ucTypedPushSystem π A C Z κ) ho ht (o := .decide true) (e' := none)
       (he ▸ rfl)]
-    simp [runOut, TypedPush.runFrom_zero]
+    simp [runOut_zero]
 
 private theorem runOut_singleNet_real {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (C : Finset (Fin 2)) (gq : GMWNetQ)
@@ -609,13 +577,13 @@ private theorem runOut_singleNet_real {n k : ℕ}
     rw [runOut_succ_env SR rfl rfl (o := .emit .advQuery (.inr (.outer gq)))
         (e' := some ⟨.inr (.inr (.outer gq)), fun _ => pure true⟩) rfl,
       runOut_pure_node SR .adv (o := .emit .netQuery (.inr (.outer gq)))
-        (s' := .waiting fun rr => pure (rr, ())) rfl rfl rfl rfl]
+        (s' := .waiting fun rr => pure (rr, ())) rfl rfl (Finset.notMem_empty _) rfl]
     rw [runOut, TypedPush.runFrom_succ_node SR _ rfl rfl (Finset.notMem_empty _),
       ProbComp.eval_bind]
     refine (congrArg (PMF.map _) <|
       (congrArg (PMF.bind · _) hp).trans (PMF.pure_bind _ _)).trans ?_
     refine (runOut_pure_node SR .adv (o := .emit .advReply (.inr (.inl r))) (s' := .idle ())
-      rfl rfl rfl rfl).trans ?_
+      rfl rfl (Finset.notMem_empty _) rfl).trans ?_
     exact runOut_decide_end rfl rfl rfl hf
   exact ⟨go 0 (.inl rfl), go 1 (.inr rfl)⟩
 
@@ -711,12 +679,13 @@ theorem ucTypedPushSystem_gmwPassiveProtocol_readView_fuel_sharpness (C : Finset
       if f = 0 then PMF.pure none else PMF.pure (some true) :=
     ((eval_run_gmw_init C_circ C Z κ z (f + 2)).2.trans <|
       (runOut_succ_env SI rfl rfl rfl).trans <| (runOut_pure_node SI .adv
-        (o := .emit .advReply (.inr (.inl rI))) (s' := .idle {}) rfl rfl rfl (by
+        (o := .emit .advReply (.inr (.inl rI))) (s' := .idle {}) rfl rfl
+        (Finset.notMem_empty _) (by
           dsimp only [SI, ucTypedPushSystem, execSystem, ucAdvComp, gmwPassiveSim, simHandleOuter,
             StateT.run, rI]
           split_ifs <;> rfl)).trans (runOut_decide_end rfl rfl rfl hf))
-  have hR3 : (TypedPush.run SR z 3).eval = PMF.pure none := (eval_run_gmw_init C_circ C Z κ z 3).1
-    |>.trans (runOut_none_of_succ SR ((eval_run_gmw_init C_circ C Z κ z 4).1.symm.trans hR4))
+  have hR3 : (TypedPush.run SR z 3).eval = PMF.pure none :=
+    TypedPush.eval_run_eq_pure_none_of_le SR z (by omega) hR4
   have hI4 := (TypedPush.eval_run_eq_of_none_eq_zero SI z
     (by simp [hI 1 (.inr rfl)]) (by omega : 3 ≤ 4)).trans (hI 1 (.inr rfl))
   refine ⟨isQueryBounded_gmwSingleNetEnv n k C_circ.size (.readView 0) κ z, rfl,
@@ -747,12 +716,14 @@ theorem ucTypedPushSystem_gmwPassiveProtocol_abort_fuel_sharpness (C : Finset (F
   have hI (f : ℕ) (hf : f = 0 ∨ f = 1) : (TypedPush.run SI z (f + 4)).eval =
       if f = 0 then PMF.pure none else PMF.pure (some true) := by
     rw [(eval_run_gmw_init C_circ C Z κ z (f + 4)).2, runOut_succ_env SI rfl rfl rfl,
-      runOut_pure_node SI .adv (o := .emit .netQuery (.inr .abort)) rfl rfl rfl rfl,
+      runOut_pure_node SI .adv (o := .emit .netQuery (.inr .abort)) rfl rfl
+        (Finset.notMem_empty _) rfl,
       runOut_pure_node SI .proto (o := .emit .netReply (.inr .ack))
-        (s' := ({ aborted := true } : SFEState 2 _)) rfl rfl rfl
+        (s' := ({ aborted := true } : SFEState 2 _)) rfl rfl (Finset.notMem_empty _)
         (sfeProto_backdoor C_circ C κ .abort .ack rfl),
       runOut_pure_node SI .adv (o := .emit .advReply (.inr (.inl .ack)))
-        (s' := .idle ({ aborted := true } : GMWPassiveSimState n k C_circ.size)) rfl rfl rfl rfl]
+        (s' := .idle ({ aborted := true } : GMWPassiveSimState n k C_circ.size)) rfl rfl
+        (Finset.notMem_empty _) rfl]
     exact runOut_decide_end rfl rfl rfl hf
   exact ⟨isQueryBounded_gmwSingleNetEnv n k C_circ.size .abort κ z, rfl,
     (congrArg (· none) hR4).trans (PMF.pure_apply_self none), hR5,
@@ -810,7 +781,8 @@ theorem ucTypedPushSystem_gmwPassiveProtocol_deliver_fuel_sharpness {C : Finset 
     let k1 := gmwDeliverCont C_circ i a₁
     rw [runOut_succ_env SI rfl rfl rfl,
       runOut_pure_node SI .adv (o := .emit .netQuery (.inr (.deliver i)))
-        (s' := .waiting fun _ => ProbOracleComp.query (.inl (i, .query)) >>= k1) rfl rfl rfl (by
+        (s' := .waiting fun _ => ProbOracleComp.query (.inl (i, .query)) >>= k1) rfl rfl
+        (Finset.notMem_empty _) (by
         change (SI.comp .adv).handle ⟨.advQuery, .inr (.outer (.deliverOutput i))⟩ (.idle a₀) = _
         simp only [SI, ucTypedPushSystem, execSystem, ucAdvComp, gmwPassiveSim, simHandleOuter,
           simStepDeliverOutput, StateT.run, hcd, hi, ↓reduceIte, bind_assoc, map_eq_bind_pure_comp,
@@ -819,11 +791,12 @@ theorem ucTypedPushSystem_gmwPassiveProtocol_deliver_fuel_sharpness {C : Finset 
         simp only [ucAdvAction, Function.comp_def, PFunctor.FreeM.bind_eq_bind]
         exact congrArg (fun k => pure (PushOutcome.emit _ _, UCAdvState.waiting k)) (funext fun _ =>
           congrArg _ (funext fun r => by rcases r with (_ | _ | _) | _ <;> rfl))),
-      runOut_pure_node SI .proto (o := .emit .netReply (.inr .ack)) (s' := f₁) rfl rfl rfl
-        (sfeProto_backdoor C_circ C κ (.deliver i) .ack rfl),
+      runOut_pure_node SI .proto (o := .emit .netReply (.inr .ack)) (s' := f₁) rfl rfl
+        (Finset.notMem_empty _) (sfeProto_backdoor C_circ C κ (.deliver i) .ack rfl),
       runOut_pure_node SI .adv (o := .emit .netQuery (.inl (i, .query))) (s' := .waiting k1)
-        rfl rfl rfl rfl,
-      runOut_pure_node SI .proto (o := .emit .netReply (.inl yO)) (s' := f₁) rfl rfl rfl (by
+        rfl rfl (Finset.notMem_empty _) rfl,
+      runOut_pure_node SI .proto (o := .emit .netReply (.inl yO)) (s' := f₁) rfl rfl
+        (Finset.notMem_empty _) (by
         simp only [sI₀, SI, ucTypedPushSystem, execSystem, ucProtoComp, StateT.run, Functor.map,
           StateT.map, corruptRouter_handle_inr_inl_of_mem _ _ hi, IdealFunctionality.toProtocol,
           fsfe, SFEState.input, ProbOracleComp.sample_pure, yO]
@@ -832,14 +805,15 @@ theorem ucTypedPushSystem_gmwPassiveProtocol_deliver_fuel_sharpness {C : Finset 
         pure (.emit .advReply (.inr (.inl .ack)), sA2) := by
       rcases yO with _ | ⟨_⟩ | _ <;> try exact ⟨_, rfl⟩
       fin_cases i <;> exact ⟨_, rfl⟩
-    exact (runOut_pure_node SI .adv rfl rfl rfl ha3).trans (runOut_decide_end rfl rfl rfl hf)
+    exact (runOut_pure_node SI .adv rfl rfl (Finset.notMem_empty _) ha3).trans
+      (runOut_decide_end rfl rfl rfl hf)
   have hR6 := pmf_eq_pure <| le_antisymm (PMF.coe_le_one _ _) <| ((congrArg (· (some true))
     hR5).trans (PMF.pure_apply_self _)).symm.trans_le
     (TypedPush.eval_runFrom_some_mono SR (by omega : 5 ≤ 6) (.initial z) sR₀ true)
   exact ⟨hnb, rfl, (congrArg (· none) hR4).trans (PMF.pure_apply_self none), hR5,
     (congrArg (· none) (hI 0 (.inl rfl))).trans (PMF.pure_apply_self none), hI 1 (.inr rfl),
     adv_eq_one_of_pure (runOut_map_getD SR hR5)
-      (runOut_map_getD SI (runOut_none_of_succ SI (hI 0 (.inl rfl)))),
+      (runOut_map_getD SI (runOut_eq_pure_none_of_le SI (Nat.le_succ 5) (hI 0 (.inl rfl)))),
     adv_eq_one_of_pure (runOut_map_getD SR hR6) (runOut_map_getD SI (hI 0 (.inl rfl)))⟩
 
 end Sharpness

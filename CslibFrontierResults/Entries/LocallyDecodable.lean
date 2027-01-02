@@ -148,7 +148,7 @@ register_result "gkst-linear-two-query-combinatorial-lemma" where
     Hadamard code at δ = 1 / 2). Proved via Cslib.BitString.sum_mul_logb_add_sum_min_le. \
     Formalizes Lemma 3.3 (Combinatorial Lemma) only; the full reduction from \
     Cslib.Code.IsLocallyDecodable to linear 2-query matchings (GKST Lemmas 3.1–3.2, Corollary \
-    3.4, and Theorem 1.3) remains open under #2929. Checked against ECCC TR01-080 / author copy \
+    3.4, and Theorem 1.3) is not formalized here. Checked against ECCC TR01-080 / author copy \
     dated November 14, 2001 (§3.2, Lemma 3.3, p. 9; §§3.3–3.4, pp. 9–11); published journal \
     pagination unverified."
 

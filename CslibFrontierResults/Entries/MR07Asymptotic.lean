@@ -57,9 +57,9 @@ register_result "micciancio-regev-sivp-sis-ajtai" where
     SISEll2_of_worstCaseSIVPHard). (5) Assumption: WorstCaseSIVPHard P.n γ (non-vacuity checked \
     in dimension 1 and for an alternating-dimension family via the identity solver). (6) Accepted \
     deviations from [MicciancioRegev2007] Theorem 5.16 and Corollary 5.13: only the SIVP_γ branch \
-    of Theorem 5.16 is formalized (not GDD_γ or GapCRP_γ; open under #6861); the intermediate \
+    of Theorem 5.16 is formalized (not GDD_γ or GapCRP_γ); the intermediate \
     GIVP step (mr07GIVPReduction_solves_givp_frequently) uses the inverse-polynomial accuracy \
-    mr07Eps rather than an arbitrary negligible ε(n) (open under #6861); P.β κ : ℕ is an integer \
+    mr07Eps rather than an arbitrary negligible ε(n); P.β κ : ℕ is an integer \
     bound; mr07AjtaiParams chooses a single concrete compressing schedule with \
     β = Nat.sqrt m + 1 < √m · q^{n/m} (below Lemma 5.2's threshold, while q^n < 2^m still \
     guarantees {-1, 0, 1} pigeonhole solutions (differences of colliding {0, 1}^m words) of norm \

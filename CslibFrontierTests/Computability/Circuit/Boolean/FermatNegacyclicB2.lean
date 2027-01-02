@@ -7,7 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Circuit.Boolean.FermatNegacyclicB2
+import CslibFrontier.Computability.Circuit.Boolean.FermatNegacyclicB2.Basic
+import CslibFrontier.Computability.Circuit.Boolean.FermatNegacyclicB2.Multiplication
 
 /-!
 # Strict-`module` tests for `Boolean.FermatNegacyclicB2`

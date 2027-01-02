@@ -55,7 +55,7 @@ security (~`8n`-bit classical target):
 ## References
 
 * A. Huelsing, D. Butin, S. Gazdag, J. Rijneveld, and A. Mohaisen, *XMSS: eXtended Merkle
-  Signature Scheme*, IETF RFC 8391 (May 2018), Section 4.
+  Signature Scheme*, IRTF CFRG RFC 8391 (May 2018), Sections 3.1.7 and 4.
 -/
 
 public section
@@ -277,7 +277,8 @@ returning the win bit `Bool`. -/
     xmssEufCmaBody spec params hspec layer tree q hq A leafSKs seed skPRF
 
 /-- Stateful `q`-query `EUF-CMA` game for XMSS with `SK_SEED`-derived leaf secret keys
-(`deriveLeafSKsFromSeed`, RFC 8391 Section 4.1.7). -/
+(`deriveLeafSKsFromSeed`, a direct single-step `ADRS.ots`-addressed `PRF` adaptation inspired by
+RFC 8391 Sections 4.1.11 and 3.1.7, not Algorithm 10 / Section 4.1.7). -/
 @[expose] noncomputable def xmssEufCmaGameWithSeed (spec : XMSSHashSpec) (params : XMSSParams)
     (hspec : spec.n = params.wots.n) (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64))
     (q : ℕ) (hq : q ≤ 2 ^ params.h) {State : Type} (A : XMSSStatefulForger params State) : Game :=

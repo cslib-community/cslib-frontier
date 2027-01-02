@@ -34,9 +34,10 @@ live in `CslibFrontier.Crypto.Protocols.HashSig.XMSS.Security`
 2. **Stateful XMSS signer, seed derivation, exhaustion, completeness, and single-path `XMSS^MT`:**
    `XMSSSecretKey` with explicit leaf index `idx`, exhaustion guard (`xmssSign_exhausted`),
    monotonic state transition `idx ↦ idx + 1` (`xmssSign_idx_succ`), non-truncating `H_msg` leaf
-   index serialization (`xmssIdx_natToFixedBytesBE_injective`), `PRF`-based leaf key
-   derivation from a master `SK_SEED` (`deriveLeafSKsFromSeed`), honest completeness for every leaf
-   `idx < 2 ^ h` (`xmssVerify_xmssSign`), and validated `XMSSMTParams` hypertree verification plus
+   index serialization (`xmssIdx_natToFixedBytesBE_injective`), direct `ADRS.ots`-addressed `PRF`
+   leaf-key derivation from a master `SK_SEED` (`deriveLeafSKsFromSeed`, adapted from Section
+   4.1.11 and Section 3.1.7), honest completeness for every leaf `idx < 2 ^ h`
+   (`xmssVerify_xmssSign`), and validated `XMSSMTParams` hypertree verification plus
    single-path stateless certification (`xmssmtLeafIdx`, `xmssmtTreeAddr`, `xmssmtSignPath`,
    `xmssmtSignPath_exhausted`, `xmssmtVerify`, `xmssmtVerify_xmssmtSignPath`). Unlike RFC 8391
    Algorithm 16, `xmssmtSignPath` takes one active tree's leaf-key table per layer and an explicit
@@ -55,7 +56,7 @@ live in `CslibFrontier.Crypto.Protocols.HashSig.XMSS.Security`
 ## References
 
 * A. Huelsing, D. Butin, S. Gazdag, J. Rijneveld, and A. Mohaisen, *XMSS: eXtended Merkle
-  Signature Scheme*, IETF RFC 8391 (May 2018), Section 4.
+  Signature Scheme*, IRTF CFRG RFC 8391 (May 2018), Sections 3.1.7, 4, 5.3, 5.4, and 8.
 -/
 
 public section
@@ -95,13 +96,13 @@ structure XMSSParams where
 
 namespace XMSSParams
 
-/-- Standard RFC 8391 Section 5.3 Table 2 `XMSS-SHA2_10_256` (`n = 32, w = 16, h = 10`; OID in
-Section 8 Table 7). -/
+/-- Standard IRTF RFC 8391 Section 5.3 Table 2 `XMSS-SHA2_10_256` (`n = 32, w = 16, h = 10`; IANA
+OID in Section 8 Table 7). -/
 @[expose] def sha256H10 : XMSSParams :=
   ⟨WOTSParams.sha256W16, 10, by decide, by decide⟩
 
-/-- Standard RFC 8391 Section 5.3 Table 2 `XMSS-SHA2_16_256` (`n = 32, w = 16, h = 16`; OID in
-Section 8 Table 7). -/
+/-- Standard IRTF RFC 8391 Section 5.3 Table 2 `XMSS-SHA2_16_256` (`n = 32, w = 16, h = 16`; IANA
+OID in Section 8 Table 7). -/
 @[expose] def sha256H16 : XMSSParams :=
   ⟨WOTSParams.sha256W16, 16, by decide, by decide⟩
 
@@ -532,8 +533,17 @@ structure XMSSSecretKey (params : XMSSParams) where
   /-- Per-leaf WOTS+ secret keys (`2 ^ h` keys of `len` `n`-byte blocks each). -/
   leafSKs : Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n
 
-/-- RFC 8391 Section 4.1.7 `PRF`-based derivation of all `2 ^ h` leaf WOTS+ secret keys from a
-single master `n`-byte `SK_SEED` using pairwise distinct `ADRS.ots` addresses. -/
+/-- Direct single-step `ADRS.ots`-addressed `PRF` derivation of all `2 ^ h` leaf WOTS+ secret
+keys from a single master `n`-byte `SK_SEED` using pairwise distinct `ADRS.ots` addresses.
+
+IRTF RFC 8391 Section 4.1.7 (Algorithm 10, `XMSS_keyGen`) samples independent uniformly random
+WOTS+ private keys without a `PRF`. Optional pseudorandom key generation is specified in IRTF
+RFC 8391 Section 4.1.11, whose suggested construction uses a two-step derivation
+`S_ots[i] = PRF(S, toByte(i, 32))` followed by Section 3.1.7
+(`sk[j] = PRF(S_ots[i], toByte(j, 32))`), while permitting other cryptographically secure
+pseudorandom methods without affecting interoperability. This function implements a direct
+single-step `ADRS.ots`-addressed `PRF` adaptation inspired by Section 4.1.11 and Section 3.1.7
+(not Algorithm 10). -/
 @[expose] def deriveLeafSKsFromSeed (spec : XMSSHashSpec) (params : XMSSParams)
     (hspec : spec.n = params.wots.n) (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64))
     (skSeed : FixedBytes params.wots.n) :
@@ -810,8 +820,8 @@ namespace XMSSMTParams
 @[expose] def maxSignatures (mt : XMSSMTParams) : ℕ :=
   2 ^ ((mt.extraLayers + 1) * mt.params.h)
 
-/-- Standard RFC 8391 Section 5.4 Table 4 `XMSSMT-SHA2_20/2_256` (`n = 32, w = 16, h_total = 20,
-d = 2`, per-tree `h = 10, extraLayers = 1`; OID in Section 8 Table 8). -/
+/-- Standard IRTF RFC 8391 Section 5.4 Table 4 `XMSSMT-SHA2_20/2_256` (`n = 32, w = 16,
+h_total = 20, d = 2`, per-tree `h = 10, extraLayers = 1`; IANA OID in Section 8 Table 8). -/
 @[expose] def sha256H20D2 : XMSSMTParams :=
   ⟨XMSSParams.sha256H10, 1, by decide, by decide, by decide⟩
 

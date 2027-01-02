@@ -29,8 +29,8 @@ inequality for the truncations `min f n` and monotone convergence; this applies 
 unbounded functions, such as the binary relative entropy in the PAC-Bayes-kl bound.
 
 For the indicator of an event times a constant, the inequality says that an event of small
-probability `q` under `ν` has `μ`-probability at most `(KL(μ ‖ ν) + log 2) / log (1 / q)`. This is
-the form used for decoding: a decoder that ignores the message succeeds with small probability.
+probability `0 < q < 1` under `ν` has `μ`-probability at most `(KL(μ ‖ ν) + log 2) / log (1 / q)`.
+This applies to decoding when a decoder that ignores the message succeeds with small probability.
 
 The divergence of a point mass from a probability measure `ν` with an atom at `a` is
 `log (1 / ν {a})`. This evaluates the change-of-measure bound at a point mass, which turns a
@@ -109,9 +109,9 @@ theorem integrable_of_lintegral_exp_ne_top {μ ν : Measure α} [IsProbabilityMe
       (add_le_add_right (Real.log_le_log (integral_exp_pos hei)
         (integral_mono hei hf_exp fun _ => Real.exp_le_exp.2 (min_le_left _ _))) _))
 
-/-- **An event of small reference probability.** If `A` has `ν`-probability at most `q`, then its
-`μ`-probability is at most `(KL(μ ‖ ν) + log 2) / log (1 / q)`; this is the change-of-measure
-inequality for the function `log (1 / q)` on `A` and `0` elsewhere. -/
+/-- **An event of small reference probability.** If `ν.real A ≤ q` and `0 < q < 1`, then the
+`μ`-probability of `A` is at most `(KL(μ ‖ ν) + log 2) / log (1 / q)`. Apply the
+change-of-measure inequality to `log (1 / q)` on `A` and `0` elsewhere. -/
 theorem measureReal_mul_log_one_div_le {μ ν : Measure α} [IsProbabilityMeasure μ]
     [IsProbabilityMeasure ν] (hkl : klDiv μ ν ≠ ⊤) {A : Set α} (hA : MeasurableSet A) {q : ℝ}
     (hq : 0 < q) (hν : ν.real A ≤ q) :

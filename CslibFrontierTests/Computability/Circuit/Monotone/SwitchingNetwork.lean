@@ -7,7 +7,9 @@ Authors: Karn Seth
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Circuit.Monotone.SwitchingNetwork
+import CslibFrontier.Computability.Circuit.Monotone.SwitchingNetwork.Basic
+import CslibFrontier.Computability.Circuit.Monotone.SwitchingNetwork.Simulations
+import CslibFrontier.Computability.Circuit.Monotone.SwitchingNetwork.LowerBound
 
 /-!
 # Tests for Monotone Switching Networks (`mL ⊊ mNL`)

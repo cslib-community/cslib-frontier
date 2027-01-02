@@ -38,7 +38,8 @@ register_result "lovasz-theta-sandwich" where
     unweighted infimum inf_{u, c} max_v 1 / ⟪c, u v⟫² over finite-dimensional orthonormal \
     representations u (orthogonal on distinct nonadjacent vertices) and unit handles c. The \
     fractional clique cover number κ(G) between ϑ(G) and χ(Gᶜ) in (4.9) is not defined here, and \
-    polynomial-time computability of ϑ via semidefinite programming / ellipsoid is open (#2998)."
+    polynomial-time computability of ϑ via semidefinite programming / ellipsoid is not \
+    formalized here."
 
 register_result "lovasz-theta-shannon-bound" where
   title := "Lovász's upper bound on Shannon capacity: Θ(G) ≤ ϑ(G)"
@@ -57,7 +58,7 @@ register_result "lovasz-theta-shannon-bound" where
     ⨆ k, α(strongPow G (k + 1))^(1/(k + 1)) equals lim α(Gᵏ)^(1/k) by Fekete's lemma \
     (SimpleGraph.tendsto_shannonCapacity). Proved via submultiplicativity \
     lovaszTheta_strongProd_le (the upper half of Knuth1994 §20 (20.5)); exact multiplicativity \
-    ϑ(G ⊠ H) = ϑ(G) ϑ(H) and SDP/eigenvalue characterizations remain open (#2998)."
+    ϑ(G ⊠ H) = ϑ(G) ϑ(H) and SDP/eigenvalue characterizations are not formalized here."
 
 register_result "lovasz-theta-complement-product" where
   title := "Complement lower bound: |V| ≤ ϑ(G) ϑ(Gᶜ)"
@@ -79,7 +80,7 @@ register_result "lovasz-theta-complement-product" where
     |V| ≤ α(G ⊠ Gᶜ) (Cslib.ForMathlib.SimpleGraph.natCard_le_indepNum_strongProd_compl), \
     indepNum_le_lovaszTheta, \
     and lovaszTheta_strongProd_le. Equality ϑ(G) ϑ(Gᶜ) = |V| for general vertex-transitive graphs \
-    (Knuth1994 §25) remains open (#2998)."
+    (Knuth1994 §25) is not formalized here."
 
 register_result "lovasz-shannon-capacity-pentagon" where
   title := "The Shannon capacity and Lovász theta of the pentagon: Θ(C₅) = ϑ(C₅) = √5"

@@ -16,6 +16,7 @@ public import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.Frameworks
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OptionBind
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindFailure
@@ -33,10 +34,10 @@ Formalizes KEM binding (`LEAK-BIND-K-PK`, and full two-key + `sameKey` `CDM23` F
 `LEAK-BIND-K-CT`), the expanded-key vs. shared-seed model split, and cross-instantiation domain
 separation ([ConnollyBarnesGrubbs2026], `7f5e2c605c22`, PR `#130` `f66e61012992`, §§6.1.4, 6.2.2,
 6.4.2, 6.5.1), using a uniform-PPT keyed KDF (`H hk`, `CollisionResistant H`) in place of the
-draft's unkeyed `KDF`. All binding theorems operate directly on byte-level combiner helpers; for
-`CG`, `cgExpandedDecKDF_eq_decapsByteKDFInput` and `cgByteKEM_decaps_eq_eval_cgExpandedDecKDF`
-provide the exact wire-format equivalence bridge to `Frameworks.cgByteKEM.decaps` (the `UG` and
-`CK` wrappers `ugByteKEM`/`ckByteKEM` are not yet bridged here):
+draft's unkeyed `KDF`. All binding theorems operate directly on byte-level combiner helpers, while
+`ugByteKEM_decaps_eq_eval_ugExpandedDecKDF`, `cgByteKEM_decaps_eq_eval_cgExpandedDecKDF`, and
+`ckByteKEM_decaps_eq_eval_c2priExpandedDecKDF` provide exact wire-format equivalence bridges to
+`Frameworks.ugByteKEM.decaps`, `Frameworks.cgByteKEM.decaps`, and `Frameworks.ckByteKEM.decaps`:
 * **Expanded-key (standard model)**: UG reduces to `CollisionResistant H` via wire-level framing
   injectivity (`ugExpandedDecKDF_inj`); CG/CK reduce to `CollisionResistant H` + PQ binding via
   `encodeC2PRIBytes_injective`.
@@ -63,8 +64,10 @@ provide the exact wire-format equivalence bridge to `Frameworks.cgByteKEM.decaps
   `succProbability_sharedSeedPRGROMLeakBindKPKGame_le`, `cgSharedSeed_prgROM_leakBindKCT`,
   `cgSharedSeed_prgROM_leakBindKPK`, `ckSharedSeed_prgROM_leakBindKCT`,
   `ckSharedSeed_prgROM_leakBindKPK`, `crossInstanceBind_of_collisionResistant`,
-  `concreteHybridLabels_crossInstanceBind_of_cr`, `cgExpandedDecKDF_eq_decapsByteKDFInput`,
-  `cgByteKEM_decaps_eq_eval_cgExpandedDecKDF`, `not_leakBindKPK_constKey`,
+  `concreteHybridLabels_crossInstanceBind_of_cr`, `ugExpandedDecKDF_eq_decapsByteKDFInput`,
+  `ugByteKEM_decaps_eq_eval_ugExpandedDecKDF`, `cgExpandedDecKDF_eq_decapsByteKDFInput`,
+  `cgByteKEM_decaps_eq_eval_cgExpandedDecKDF`, `c2priExpandedDecKDF_eq_decapsByteKDFInput`,
+  `ckByteKEM_decaps_eq_eval_c2priExpandedDecKDF`, `not_leakBindKPK_constKey`,
   `not_leakBindKCT_constKey`
 
 ## References
@@ -138,9 +141,10 @@ abbrev encKeyedBindIn {SK : Type} (encSK : SK ↪ List Bool) :=
   encProd encBits (encLeakBindIn SK encSK)
 private abbrev KCTArg (SK : Type) := ℕ × LeakBindInput SK × ByteBindKCTClaim
 private abbrev KPKArg (SK : Type) := ℕ × LeakBindInput SK × ByteBindClaim
-private theorem poly_splitBytes {α : Type} {eA : α ↪ List Bool} {a b : α → ℕ} {bs : α → List Byte}
-    (ha : ComputableInPolyTime a eA encUnary) (hb : ComputableInPolyTime b eA encUnary)
-    (hbs : ComputableInPolyTime bs eA encByteList) :
+/-- Splitting a byte string at unary polynomial-time lengths `(a x, b x)` is polynomial-time. -/
+theorem computableInPolyTime_splitBytes {α : Type} {eA : α ↪ List Bool} {a b : α → ℕ}
+    {bs : α → List Byte} (ha : ComputableInPolyTime a eA encUnary)
+    (hb : ComputableInPolyTime b eA encUnary) (hbs : ComputableInPolyTime bs eA encByteList) :
     ComputableInPolyTime (fun x => splitBytes (a x) (b x) (bs x)) eA encOptBytePair := by
   have heq : (fun x => splitBytes (a x) (b x) (bs x)) = fun x =>
       if (bs x).length = a x + b x then some ((bs x).take (a x), (bs x).drop (a x)) else none :=
@@ -458,6 +462,63 @@ abbrev cgExpandedDecKDF (pq : ByteKEMFamily) (grp : ByteNominalGroupFamily)
   wireDecKDF pq (fun n => (grp.sizes n).nElem) (fun n sk ct => (grp.group n).dhSharedSecret ct sk)
     fun n sk ct ssP ssT => encodeC2PRIBytes ⟨ssP, ssT, ct.2, sk.pkTrad, label n⟩
 
+private theorem byteKEM_decaps_eq_eval_expanded {n₁ n₂ : ℕ}
+    {decapsOut : Option (List Byte)} {exp : List Byte → Option ByteHybridSK}
+    {dk ctBytes : List Byte} {kdf : List Byte → List Byte}
+    {kdfIn : ByteHybridSK → HybridCiphertext (List Byte) (List Byte) → Option (List Byte)}
+    {expandedKDF : ByteHybridSK → Option (List Byte)}
+    (hOracle : OracleComp.evalPure kdf
+      (decapsByteOracle n₁ n₂ (fun d ct => (exp d).bind fun sk => kdfIn sk ct) dk ctBytes) =
+      decapsOut)
+    (hEq : ∀ sk, expandedKDF sk =
+      (decodeHybridCiphertextBytes n₁ n₂ ctBytes).bind (kdfIn sk)) :
+    decapsOut = ((exp dk).bind expandedKDF).map kdf := by
+  rw [← hOracle, decapsByteOracle, evalPure_queryKDFOption]
+  congr 1
+  cases exp dk with
+  | none =>
+    cases decodeHybridCiphertextBytes n₁ n₂ ctBytes <;>
+      simp only [Option.bind_none, Option.bind_some]
+  | some sk =>
+    rw [Option.bind_some, hEq]
+    cases decodeHybridCiphertextBytes n₁ n₂ ctBytes <;>
+      simp only [Option.bind_none, Option.bind_some]
+
+/-- Exact wire-format equivalence between `ugExpandedDecKDF` and `Frameworks.ugDecapsKDFInput`
+composed with `Framing.decodeHybridCiphertextBytes`. -/
+theorem ugExpandedDecKDF_eq_decapsByteKDFInput (pq : ByteKEMFamily) (grp : ByteNominalGroupFamily)
+    (label : ℕ → List Byte) (n : ℕ) (sk : ByteHybridSK) (ctBytes : List Byte) :
+    ugExpandedDecKDF pq grp label n sk ctBytes =
+      (decodeHybridCiphertextBytes (pq.sizes n).nCT (grp.sizes n).nElem ctBytes).bind fun ct =>
+        ugDecapsKDFInput (pq.kem n) (grp.group n) encodeUniversalBytes (label n) sk ct := by
+  simp only [ugExpandedDecKDF, wireDecKDF, decodeHybridCiphertextBytes]
+  cases splitBytes (pq.sizes n).nCT (grp.sizes n).nElem ctBytes with
+  | none => rfl
+  | some p =>
+    simp only [Option.map_some, Option.bind_some, ugDecapsKDFInput, prepareDecapsG]
+    cases (pq.kem n).decaps sk.skPQ p.1 with
+    | none => rfl
+    | some ssP =>
+      simp only [Option.bind_some]
+      cases (grp.group n).dhSharedSecret p.2 sk.skTrad <;> rfl
+
+/-- Exact bridge linking `Frameworks.ugByteKEM.decaps` to `ugExpandedDecKDF`: expanding the
+shared-seed `dk` and evaluating `kdf` on `ugExpandedDecKDF` produces the exact same output as
+`ugByteKEM.decaps`. -/
+theorem ugByteKEM_decaps_eq_eval_ugExpandedDecKDF (pq : ByteKEMFamily)
+    (grp : ByteNominalGroupFamily) (label : ℕ → List Byte) (nSeedH : ℕ)
+    (prg kdf : List Byte → List Byte) (sampleSeed : ProbComp (List Byte))
+    (n : ℕ) (dk ctBytes : List Byte) :
+    (ugByteKEM (pq.kem n) (pq.sizes n) (grp.group n) (grp.sizes n) nSeedH prg kdf (label n)
+        sampleSeed).decaps dk ctBytes =
+      ((expandDecapsKeyG (pq.kem n) (grp.group n)
+        (prgExpandSeedBytes nSeedH (pq.sizes n).nSeed (grp.sizes n).nSeed prg) dk).bind fun sk =>
+          ugExpandedDecKDF pq grp label n sk ctBytes).map kdf :=
+  byteKEM_decaps_eq_eval_expanded
+    (evalPure_decapsByteOracle_ug (pq.kem n) (pq.sizes n) (grp.group n) (grp.sizes n) nSeedH
+      prg kdf (label n) sampleSeed dk ctBytes)
+    (fun sk => ugExpandedDecKDF_eq_decapsByteKDFInput pq grp label n sk ctBytes)
+
 /-- Exact wire-format equivalence between `cgExpandedDecKDF` and `Frameworks.cgDecapsKDFInput`
 composed with `Framing.decodeHybridCiphertextBytes`. -/
 theorem cgExpandedDecKDF_eq_decapsByteKDFInput (pq : ByteKEMFamily) (grp : ByteNominalGroupFamily)
@@ -488,23 +549,49 @@ theorem cgByteKEM_decaps_eq_eval_cgExpandedDecKDF (pq : ByteKEMFamily)
         sampleSeed).decaps dk ctBytes =
       ((expandDecapsKeyG (pq.kem n) (grp.group n)
         (prgExpandSeedBytes nSeedH (pq.sizes n).nSeed (grp.sizes n).nSeed prg) dk).bind fun sk =>
-          cgExpandedDecKDF pq grp label n sk ctBytes).map kdf := by
-  rw [← evalPure_decapsByteOracle_cg (pq.kem n) (pq.sizes n) (grp.group n) (grp.sizes n) nSeedH
-    prg kdf (label n) sampleSeed dk ctBytes, decapsByteOracle, evalPure_queryKDFOption]
-  congr 1
-  cases hExp : expandDecapsKeyG (pq.kem n) (grp.group n)
-      (prgExpandSeedBytes nSeedH (pq.sizes n).nSeed (grp.sizes n).nSeed prg) dk with
-  | none =>
-    cases decodeHybridCiphertextBytes (pq.sizes n).nCT (grp.sizes n).nElem ctBytes <;>
-      simp only [Option.bind_none, Option.bind_some]
-  | some sk =>
-    rw [Option.bind_some, cgExpandedDecKDF_eq_decapsByteKDFInput]
-    cases decodeHybridCiphertextBytes (pq.sizes n).nCT (grp.sizes n).nElem ctBytes <;>
-      simp only [Option.bind_none, Option.bind_some]
+          cgExpandedDecKDF pq grp label n sk ctBytes).map kdf :=
+  byteKEM_decaps_eq_eval_expanded
+    (evalPure_decapsByteOracle_cg (pq.kem n) (pq.sizes n) (grp.group n) (grp.sizes n) nSeedH
+      prg kdf (label n) sampleSeed dk ctBytes)
+    (fun sk => cgExpandedDecKDF_eq_decapsByteKDFInput pq grp label n sk ctBytes)
 /-- Wire-level CK expanded-key KDF input extraction (`encodeC2PRIBytes`). -/
 abbrev c2priExpandedDecKDF (pq T : ByteKEMFamily) (label : ℕ → List Byte) :=
   wireDecKDF pq (fun n => (T.sizes n).nCT) (fun n => (T.kem n).decaps) fun n sk ct ssP ssT =>
     encodeC2PRIBytes ⟨ssP, ssT, ct.2, sk.pkTrad, label n⟩
+
+/-- Exact wire-format equivalence between `c2priExpandedDecKDF` and `Frameworks.ckDecapsKDFInput`
+composed with `Framing.decodeHybridCiphertextBytes`. -/
+theorem c2priExpandedDecKDF_eq_decapsByteKDFInput (pq T : ByteKEMFamily) (label : ℕ → List Byte)
+    (n : ℕ) (sk : ByteHybridSK) (ctBytes : List Byte) :
+    c2priExpandedDecKDF pq T label n sk ctBytes =
+      (decodeHybridCiphertextBytes (pq.sizes n).nCT (T.sizes n).nCT ctBytes).bind fun ct =>
+        ckDecapsKDFInput (pq.kem n) (T.kem n) encodeC2PRIBytes (label n) sk ct := by
+  simp only [c2priExpandedDecKDF, wireDecKDF, decodeHybridCiphertextBytes]
+  cases splitBytes (pq.sizes n).nCT (T.sizes n).nCT ctBytes with
+  | none => rfl
+  | some p =>
+    simp only [Option.map_some, Option.bind_some, ckDecapsKDFInput, prepareDecapsK]
+    cases (pq.kem n).decaps sk.skPQ p.1 with
+    | none => rfl
+    | some ssP =>
+      simp only [Option.bind_some]
+      cases (T.kem n).decaps sk.skTrad p.2 <;> rfl
+
+/-- Exact bridge linking `Frameworks.ckByteKEM.decaps` to `c2priExpandedDecKDF`: expanding the
+shared-seed `dk` and evaluating `kdf` on `c2priExpandedDecKDF` produces the exact same output as
+`ckByteKEM.decaps`. -/
+theorem ckByteKEM_decaps_eq_eval_c2priExpandedDecKDF (pq T : ByteKEMFamily)
+    (label : ℕ → List Byte) (nSeedH : ℕ) (prg kdf : List Byte → List Byte)
+    (sampleSeed : ProbComp (List Byte)) (n : ℕ) (dk ctBytes : List Byte) :
+    (ckByteKEM (pq.kem n) (pq.sizes n) (T.kem n) (T.sizes n) nSeedH prg kdf (label n)
+        sampleSeed).decaps dk ctBytes =
+      ((expandDecapsKeyK (pq.kem n) (T.kem n)
+        (prgExpandSeedBytes nSeedH (pq.sizes n).nSeed (T.sizes n).nSeed prg) dk).bind fun sk =>
+          c2priExpandedDecKDF pq T label n sk ctBytes).map kdf :=
+  byteKEM_decaps_eq_eval_expanded
+    (evalPure_decapsByteOracle_ck (pq.kem n) (pq.sizes n) (T.kem n) (T.sizes n) nSeedH
+      prg kdf (label n) sampleSeed dk ctBytes)
+    (fun sk => c2priExpandedDecKDF_eq_decapsByteKDFInput pq T label n sk ctBytes)
 /-- Pair of PQ ciphertext byte slices extracted from a hybrid binding claim. -/
 abbrev pqCTPair (pq T : ByteKEMFamily) (n : ℕ) (c : ByteBindClaim) : ByteBindClaim :=
   ⟨(splitBytes (pq.sizes n).nCT (T.sizes n).nCT c.ct₁).elim [] Prod.fst,
@@ -521,8 +608,8 @@ private theorem poly_pqCT {α : Type} {eA : α ↪ List Bool} {pq T : ByteKEMFam
       eA encByteList := by
   have h1 : ComputableInPolyTime (fun a => (pq.sizes (n a)).nCT) eA encUnary := hPQ.nCT_poly.comp hn
   have h2 : ComputableInPolyTime (fun a => (T.sizes (n a)).nCT) eA encUnary := hT.nCT_poly.comp hn
-  exact (poly_splitBytes h1 h2 hct).optionElimWithInput (body := fun _ x => x.1) (.const [])
-    (by polytime)
+  exact (computableInPolyTime_splitBytes h1 h2 hct).optionElimWithInput
+    (body := fun _ x => x.1) (.const []) (by polytime)
 private theorem poly_pqCTPair {pq T : ByteKEMFamily} (hPQ : pq.Efficient) (hT : T.Efficient) :
     ComputableInPolyTime (fun p : ℕ × ByteBindClaim => pqCTPair pq T p.1 p.2)
       (encProd encUnary encBindClaim) encBindClaim := by
@@ -558,7 +645,8 @@ private theorem poly_wireDecKDF (hPQ : pq.Efficient) (hT : T.Efficient)
     PolyDec encHybridSK
       (wireDecKDF pq (fun n => (T.sizes n).nCT) (fun n => (T.kem n).decaps) combine) := by
   have ⟨_, _⟩ := (⟨hPQ.nCT_poly, hT.nCT_poly⟩ : _ ∧ _)
-  exact .optionBindWithInput (poly_splitBytes (by polytime) (by polytime) (by polytime)) <|
+  exact .optionBindWithInput
+    (computableInPolyTime_splitBytes (by polytime) (by polytime) (by polytime)) <|
     .optionBindWithInput (hPQ.decaps_poly.comp (g := fun p : (ℕ × ByteHybridSK × List Byte) ×
       List Byte × List Byte => (p.1.1, p.1.2.1.skPQ, p.2.1)) (by polytime)) <|
     .optionMapWithInput (hT.decaps_poly.comp (g := fun p : ((ℕ × ByteHybridSK × List Byte) ×
@@ -780,7 +868,8 @@ private theorem poly_expandFromPRGBits (hPQ : pq.Efficient) (hT : T.Efficient) :
       (encProd encUnary encBits) (encSilentOption (encProd encByteList encHybridSK)) := by
   have ⟨_, _, _⟩ := (⟨hPQ.nSeed_poly, hT.nSeed_poly, Decoder.byteList.computableInPolyTime⟩ :
     _ ∧ _ ∧ _)
-  exact .optionBindWithInput (poly_splitBytes (by polytime) (by polytime) (by polytime)) <|
+  exact .optionBindWithInput
+    (computableInPolyTime_splitBytes (by polytime) (by polytime) (by polytime)) <|
     .optionBindWithInput (hPQ.deriveKeyPair_poly.comp (g := fun p : (ℕ × List Bool) ×
       List Byte × List Byte => (p.1.1, p.2.1)) (by polytime)) <|
     .optionMapWithInput (hT.deriveKeyPair_poly.comp (g := fun p : ((ℕ × List Bool) ×
@@ -1399,9 +1488,6 @@ noncomputable def twoKeyConstByteKEMFamily : ByteKEMFamily where
   sizes _ := ⟨1, 1, 1, 1, 1⟩
 /-- Trivial constant KDF ignoring both key and input. -/
 def constKDF : List Bool → List Bool → List Bool := fun _ _ => []
-private theorem succProb_eq_one {g : ProbComp Bool} (h : ProbComp.eval g = PMF.pure true) :
-    Experiment.succProbability g = 1 := by
-  simp [Experiment.succProbability, Game.succProbability, h]
 private noncomputable def twoCoinNeq : ProbComp Bool := do
   return decide ((← ProbComp.uniform Bool) ≠ (← ProbComp.uniform Bool))
 private theorem succProbability_twoCoinNeq : Experiment.succProbability twoCoinNeq = 1 / 2 := by
@@ -1429,7 +1515,7 @@ theorem not_leakBindKPK_constKey : ¬ twoKeyConstByteKEMFamily.LeakBindKPK := fu
 /-- Checked negative witness for `leakBindKCTGame` (probability `1`, both `SAMEKEY` & `DIFFKEY`). -/
 theorem succProbability_leakBindKCTGame_const_eq_one (b : Bool) (n : ℕ) :
     Experiment.succProbability (leakBindKCTGame twoKeyConstByteKEMFamily
-      (fun _ => pure ⟨b, [0x00], [0x01]⟩) n) = 1 := succProb_eq_one <| by
+      (fun _ => pure ⟨b, [0x00], [0x01]⟩) n) = 1 := Game.succProbability_eq_one_iff.mpr <| by
   cases b <;> simp [leakBindKCTGame, runTwoKeyBind, twoKeyConstByteKEMFamily, isLeakBindKCTWin,
     PMF.map, Function.comp_def, PMF.bind_const]
 /-- Non-vacuity of `ByteKEMFamily.LeakBindKCT`. -/
@@ -1451,14 +1537,16 @@ theorem succProbability_keyedLeakBindKPKGame_constKDF_eq_half (n : ℕ) :
 theorem succProbability_keyedLeakBindKCTGame_constKDF_eq_one (b : Bool) (n : ℕ) :
     Experiment.succProbability (keyedLeakBindKCTGame
       (fun n => (twoKeyConstByteKEMFamily.kem n).generateKeyPair) (fun _ _ _ => some [0x00])
-      constKDF (fun _ => pure ⟨b, [0x00], [0x01]⟩) n) = 1 := succProb_eq_one <| by
+      constKDF (fun _ => pure ⟨b, [0x00], [0x01]⟩) n) = 1 :=
+  Game.succProbability_eq_one_iff.mpr <| by
   simp [keyedLeakBindKCTGame, runBind, setupRun, setupTwoKeys, twoKeyConstByteKEMFamily,
     isKDFBindWin, constKDF, PMF.bind_const, PMF.map, Function.comp_def]
 /-- Checked negative witness for `sharedSeedPRGROMLeakBindKCTGame` under `constKDF` (prob `1`). -/
 theorem succProbability_sharedSeedPRGROMLeakBindKCTGame_constKDF_eq_one (b : Bool) (n : ℕ) :
     Experiment.succProbability (sharedSeedPRGROMLeakBindKCTGame twoKeyConstByteKEMFamily
       (fun _ => 0) (fun _ _ => some ([], [])) (fun _ => 1) (fun _ _ _ => some [0x00]) constKDF
-      ⟨fun _ _ => pure [], fun _ _ => pure ⟨b, [0x00], [0x01]⟩⟩ n) = 1 := succProb_eq_one <| by
+      ⟨fun _ _ => pure [], fun _ _ => pure ⟨b, [0x00], [0x01]⟩⟩ n) = 1 :=
+  Game.succProbability_eq_one_iff.mpr <| by
   simp only [sharedSeedPRGROMLeakBindKCTGame, runBind, romRun, romSampleKey, runPRG, prgRO,
     pmf_norm, ProbOracleComp.eval_runState, ProbOracleComp.runWith_pure, twoKeyConstByteKEMFamily]
   let C {α β : Type} {p : PMF α} {f g : α → PMF β} := PMF.bind_congr_on_support p f g
@@ -1508,8 +1596,8 @@ theorem succProbability_sharedSeedPRGROMLeakBindKPKGame_constKDF_pos (n : ℕ) :
 theorem succProbability_crossInstanceBindGame_constKDF_eq_one (n : ℕ) :
     Experiment.succProbability (crossInstanceBindGame (fun _ (_ _ : List Byte) => some [0x00])
       (fun _ (_ _ : List Byte) => some [0x01]) constKDF (fun _ _ => pure ([], [], [], [])) n) = 1 :=
-  succProb_eq_one <| by simp [crossInstanceBindGame, runBind, isKDFBindWin, constKDF, PMF.map,
-    Function.comp_def, PMF.bind_const]
+  Game.succProbability_eq_one_iff.mpr <| by simp [crossInstanceBindGame, runBind, isKDFBindWin,
+    constKDF, PMF.map, Function.comp_def, PMF.bind_const]
 /-- Non-vacuity of `SharedSeedROMAdv.IsPPT` for K-CT and K-PK claims with active PRG queries. -/
 private example :
     (∃ A : SharedSeedROMAdv ROMBindIn ByteBindKCTClaim,

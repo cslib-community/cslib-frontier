@@ -500,28 +500,28 @@ noncomputable def ExtensiveTree.pureToRealizationPlan [DecidableEq ι]
     (T : ExtensiveTree ι H Act) (i : ι) (s : PureStrategy H Act i) (σ : SeqVar T i) : ℝ :=
   if MatchesSeq s σ.val then 1 else 0
 
-open Classical in
 /-- Unfolding equation for `ExtensiveTree.pureToRealizationPlan`, whose body is not exposed. -/
 theorem ExtensiveTree.pureToRealizationPlan_def [DecidableEq ι]
-    (T : ExtensiveTree ι H Act) (i : ι) (s : PureStrategy H Act i) (σ : SeqVar T i) :
+    (T : ExtensiveTree ι H Act) (i : ι) (s : PureStrategy H Act i) (σ : SeqVar T i)
+    [Decidable (MatchesSeq s σ.val)] :
     T.pureToRealizationPlan i s σ = if MatchesSeq s σ.val then 1 else 0 := by
-  rw [ExtensiveTree.pureToRealizationPlan]
+  by_cases h : MatchesSeq s σ.val <;> simp [ExtensiveTree.pureToRealizationPlan, h]
 
 theorem pureToRealizationPlan_eq_mixedToRealizationPlan [DecidableEq ι]
     (T : ExtensiveTree ι H Act) (i : ι) [Fintype (H i)] [DecidableEq (H i)]
     [∀ j h, Fintype (Act j h)] [∀ h, DecidableEq (Act i h)] (s : PureStrategy H Act i) :
     T.pureToRealizationPlan i s = T.mixedToRealizationPlan i (Pi.single s (1 : ℝ)) := by
   ext σ
-  simp only [ExtensiveTree.pureToRealizationPlan, ExtensiveTree.mixedToRealizationPlan]
-  exact (realizationProbMixed_single_eq s σ.val).symm
+  rw [ExtensiveTree.pureToRealizationPlan_def, ExtensiveTree.mixedToRealizationPlan,
+    realizationProbMixed_single_eq]
 
 theorem pureToRealizationPlan_eq_behaviorToRealizationPlan [DecidableEq ι]
     (T : ExtensiveTree ι H Act) (i : ι) [∀ h, DecidableEq (Act i h)]
     (s : PureStrategy H Act i) :
     T.pureToRealizationPlan i s = T.behaviorToRealizationPlan i (pureToBehavior s) := by
   ext σ
-  simp only [ExtensiveTree.pureToRealizationPlan, ExtensiveTree.behaviorToRealizationPlan]
-  exact (realizationProbBehavior_pureToBehavior_eq s σ.val).symm
+  rw [ExtensiveTree.pureToRealizationPlan_def, ExtensiveTree.behaviorToRealizationPlan,
+    realizationProbBehavior_pureToBehavior_eq]
 
 /-- Flow-conservation identity for `realizationProbMixed` at any prefix `σ₀` and information set
 `h`, without requiring perfect recall or even nonnegativity of `μ`. -/
@@ -851,7 +851,7 @@ theorem reducedEquiv_iff_agree_on_reachable [DecidableEq ι]
       simp only [ExtensiveTree.pureToRealizationPlan] at hσ
       by_cases h1 : MatchesSeq s₁ σ.val <;>
         by_cases h2 : MatchesSeq s₂ σ.val <;> simp [h1, h2] at hσ ⊢
-    · simp only [ExtensiveTree.pureToRealizationPlan, hall σ]
+    · simp only [ExtensiveTree.pureToRealizationPlan_def, hall σ]
   rw [ExtensiveTree.ReducedEquiv, hpt]
   constructor
   · intro hall h hh hm1
@@ -886,8 +886,9 @@ theorem evalPure_eq_of_reducedEquiv [Finite ι] [DecidableEq ι] [∀ j h, Finit
       (fun j t => if MatchesSeq t (z.seq j) then 1 else 0) s s'
   rw [h1 s₁, h1 s₂]
   have hz' : (if MatchesSeq s₁ (z.seq i) then (1 : ℝ) else 0) =
-      if MatchesSeq s₂ (z.seq i) then 1 else 0 :=
-    congrFun heq ⟨z.seq i, z, List.prefix_rfl⟩
+      if MatchesSeq s₂ (z.seq i) then 1 else 0 := by
+    simpa only [ExtensiveTree.pureToRealizationPlan_def] using
+      congrFun heq ⟨z.seq i, z, List.prefix_rfl⟩
   rw [hz']
 
 theorem mixedToRealizationPlan_eq_sum_pure [DecidableEq ι] (T : ExtensiveTree ι H Act) (i : ι)

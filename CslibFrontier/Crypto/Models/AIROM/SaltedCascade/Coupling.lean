@@ -49,15 +49,6 @@ private theorem prob_bind_eq_one_of_forall {γ : Type} (p : ProbComp γ) (f : γ
     simp_rw [ih, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one]
     exact inv_mul_cancel₀ (by positivity)
 
-private theorem prob_bind_le {γ : Type} (p : ProbComp γ) (f g : γ → ProbComp Bool)
-    (hle : ∀ x, Pr[f x] ≤ Pr[g x]) : Pr[p >>= f] ≤ Pr[p >>= g] := by
-  induction p using OracleComp.induction with
-  | pure x => exact hle x
-  | query_bind m cont ih =>
-    change Pr[(OracleComp.query m >>= cont) >>= f] ≤ Pr[(OracleComp.query m >>= cont) >>= g]
-    rw [prob_bind_unifFin, prob_bind_unifFin]
-    exact mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun c _ => ih c) (by positivity)
-
 private theorem abs_prob_bind_sub_le {γ : Type} (p : ProbComp γ) (f g h : γ → ProbComp Bool)
     (hle : ∀ x, |Pr[f x] - Pr[g x]| ≤ Pr[h x]) :
     |Pr[p >>= f] - Pr[p >>= g]| ≤ Pr[p >>= h] := by
@@ -86,10 +77,6 @@ private theorem prob_bind_uniform_comm {K γ : Type} [Fintype K] [Nonempty K]
     simp_rw [ih, prob_bind_unifFin, Finset.mul_sum]
     rw [Finset.sum_comm]
     exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
-
-private theorem abs_prob_sub_le_one (p₁ p₂ : ProbComp Bool) : |Pr[p₁] - Pr[p₂]| ≤ 1 := by
-  have h := NNReal.coe_le_one.mpr (Game.advantage_le_one (ProbComp.eval p₁) (ProbComp.eval p₂))
-  rwa [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability] at h
 
 /-! ### Generic Lazy-Table Loop and Equivalence -/
 

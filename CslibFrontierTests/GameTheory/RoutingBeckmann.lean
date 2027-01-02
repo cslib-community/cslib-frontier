@@ -594,9 +594,9 @@ example :
               linearPigou.latency e (linearPigou.edgeFlow ![1, 0] e)) / (4 : ℕ)
           rw [Finset.sum_singleton, pigouNetwork_edgeFlow]
           norm_num [linearPigou, pigouNetwork]
-    refine ⟨hreg0, fun t ht => isWardrop_of_hasAvgRegretLe_zero zero_le_one hm hlip hreg0 ht, ?_⟩
+    refine ⟨hreg0, fun t ht => isWardrop_of_hasAvgRegretLe_zero hm hlip hreg0 ht, ?_⟩
     have hdaily := card_daily_user_approx_wardrop_ge_of_lipschitz (G := linearPigou) rfl
-      zero_le_one hm hlip (δ := 1 / 2) (by norm_num) (by norm_num) hreg0
+      hm hlip (δ := 1 / 2) (by norm_num) (by norm_num) hreg0
     have h12 : (1 : ℝ) - 1 / 2 = 1 / 2 := by norm_num
     simpa only [h12] using hdaily
 
