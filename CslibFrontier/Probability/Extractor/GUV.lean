@@ -18,32 +18,32 @@ public import CslibFrontier.Probability.KWiseIndependent.Trinomial
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.LinearStrongExtractor
-import CslibFrontier.Foundations.Data.BitString.Prefix
+import CslibFrontier.Foundations.Data.BitString.WordOps
+import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import CslibFrontier.Foundations.Data.Nat.Log
-import CslibFrontier.Probability.MinEntropy
 import CslibFrontier.Probability.MinEntropy.ChainRule
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.PMF.UniformEval
-import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.StatisticalDistance.Event
-import Mathlib.Data.List.GetD
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Explicit optimal-seed strong seeded extractors (GUV09)
+# Optimal-seed strong seeded extractors (GUV09)
 
-Constructs the explicit optimal-seed strong seeded extractor of Guruswami, Umans, and Vadhan
-([GuruswamiUmansVadhan2009], Thm. 1.5; [Vadhan2012], §6.3.4, pp. 195-199;
-[ChattopadhyayZuckerman2019], Thm. 2.11), its `(1 - α) * k` output-rate amplification
-([Vadhan2012], Cor. 6.39), Zuckerman's two-sided averaging sampler ([ChattopadhyayZuckerman2019],
-Thm. 2.12), and an executable evaluator `guvExtBits` proved bit-for-bit equal to `guvExt`.
-Multi-tape TM `ComputableInPolyTime` certificates live in
-`CslibFrontier.Computability.PolyTime.BitString.GUVExtractor`.
+Formalizes the information-theoretic Guruswami-Umans-Vadhan optimal-seed strong seeded extractor
+(`Cslib.Probability.guvExt` and real-error instantiation `Cslib.Probability.guvParamsFor`),
+together with an executable bit-list evaluator `Cslib.Probability.guvExtBits` proved bit-for-bit
+equal to `guvExt`, toward [GuruswamiUmansVadhan2009], Thm. 1.5, [Vadhan2012], §6.3.4 (Thm. 6.36,
+pp. 195-199), and [ChattopadhyayZuckerman2019], Thm. 2.11; its `noncomputable` `(1 - α) * k`
+output-rate amplification `Cslib.Probability.guvRateExt` toward [Vadhan2012], Cor. 6.39; and the
+GUV09 instantiation `Cslib.Probability.guvExt_avgSampler` of Zuckerman's two-sided averaging sampler
+(`Cslib.Probability.IsExtractor.card_bad_avgSampler_lt` in
+`CslibFrontier.Probability.Extractor.Basic`, [ChattopadhyayZuckerman2019], Thm. 2.12). Multi-tape
+TM `ComputableInPolyTime` certification of `guvExtBits` is deferred to `#895`/`#3041`; `guvExt`,
+`guvParamsFor`, and `guvRateExt` are `noncomputable` (`guvRateExt` has no executable bit-list
+evaluator here).
 
 ## Main definitions and results
 
@@ -54,10 +54,11 @@ Multi-tape TM `ComputableInPolyTime` certificates live in
   building-block strong extractor (`d ≤ k / t + O(t ^ 2 * log(n / ε))`, [Vadhan2012], L. 6.37).
 * `Cslib.Probability.GUVParams`, `Cslib.Probability.guvExt`, `Cslib.Probability.guvExtBits`,
   `Cslib.Probability.isStrongExtractor_guvExt`, `Cslib.Probability.isStrongExtractor_guvParamsFor`,
-  `Cslib.Probability.guvExtBits_eq`: `O(log(n / ε))`-seed strong extractor (`m ≥ k / 2`).
+  `Cslib.Probability.guvExtBits_eq`: information-theoretic `O(log(n / ε))`-seed strong extractor
+  (`m ≥ k / 2`) and bit-for-bit executable evaluator `guvExtBits`.
 * `Cslib.Probability.guvRateExt`, `Cslib.Probability.isStrongExtractor_guvExt_rate`,
-  `Cslib.Probability.IsExtractor.card_bad_avgSampler_lt`, `Cslib.Probability.guvExt_avgSampler`:
-  `(1 - α) * k` output-rate amplification and Zuckerman's two-sided averaging sampler.
+  `Cslib.Probability.guvExt_avgSampler`: `noncomputable` `(1 - α) * k` output-rate amplification
+  and GUV09 instantiation of Zuckerman's two-sided averaging sampler.
 
 ## References
 
@@ -68,9 +69,10 @@ Multi-tape TM `ComputableInPolyTime` certificates live in
   Christian Reitwiessner), `Probability.BitString.ToeplitzHash` (Karn Seth, Samuel Schlesinger),
   `Foundations.Data.BitString.List` and `Foundations.Data.Nat.Log` (Bolton Bailey,
   Samuel Schlesinger), `Foundations.Data.BitString.Prefix` (Renfei Zhou, Samuel Schlesinger),
-  `Probability.KWiseIndependent.Trinomial` (Renfei Zhou), `Probability.PMF.Event` (Josha Dekker,
-  Devon Tuma, Kexing Ying, Samuel Schlesinger, Renfei Zhou), `Probability.PMF.Uniform` (Josha
-  Dekker, Devon Tuma, Kexing Ying, Samuel Schlesinger, Karn Seth, Renfei Zhou).
+  `Foundations.Data.BitString.WordOps` (Samuel Schlesinger), `Foundations.Data.Nat.CeilDiv`
+  (Anthropic, PBC, Erik Demaine), `Probability.KWiseIndependent.Trinomial` (Renfei Zhou),
+  `Probability.PMF.Uniform` (Josha Dekker, Devon Tuma, Kexing Ying, Samuel Schlesinger, Karn Seth,
+  Renfei Zhou).
 -/
 
 public section
@@ -80,9 +82,7 @@ namespace Cslib.Probability
 open Finset Cslib.Probability.PMF Cslib.BitString
 open scoped BigOperators NNReal
 
-/-! ### Strong-extractor transport and bit-slice / Toeplitz utilities -/
-private def bitsSlice (off len : ℕ) {n : ℕ} (x : BitString n) : BitString len :=
-  fun i => if h : off + i.val < n then x ⟨off + i.val, h⟩ else false
+/-! ### Strong-extractor transport and bit-slice utilities -/
 private theorem ofList_ofFn_eq_zeroExtend {n m : ℕ} (x : BitString n) :
     ofList m (List.ofFn x) = zeroExtend (d' := m) x :=
   funext fun i => by by_cases h : i.val < n <;> simp [ofList, zeroExtend, h]
@@ -90,23 +90,23 @@ private theorem listRow_zero_ofFn {n m : ℕ} (x : BitString n) :
     listRow m 0 (List.ofFn x) = List.ofFn (zeroExtend (d' := m) x) := by
   rw [listRow_zero, ofList_ofFn_eq_zeroExtend]
 private theorem listRow_drop_ofFn {n : ℕ} (x : BitString n) (off len : ℕ) :
-    listRow len 0 ((List.ofFn x).drop off) = List.ofFn (bitsSlice off len x) := by
+    listRow len 0 ((List.ofFn x).drop off) = List.ofFn (sliceBits x off len) := by
   rw [listRow_zero]
   refine congrArg List.ofFn (funext fun i => ?_)
   by_cases hlt : off + i.val < n <;>
-    simp [ofList, bitsSlice, List.getD_eq_getElem?_getD, hlt]
+    simp [ofList, sliceBits, List.getD_eq_getElem?_getD, hlt]
 private def seedSplitEquiv {a b d : ℕ} (h : d = a + b) :
     BitString d ≃ BitString a × BitString b where
-  toFun y := (zeroExtend y, bitsSlice a b y)
+  toFun y := (zeroExtend y, sliceBits y a b)
   invFun p i := if hlt : i.val < a then p.1 ⟨i.val, hlt⟩ else p.2 ⟨i.val - a, by omega⟩
   left_inv y := funext fun i => by
     by_cases hlt : i.val < a
     · simp [zeroExtend, hlt, i.isLt]
-    · simp [bitsSlice, hlt, show a + (i.val - a) = i.val by omega, i.isLt]
+    · simp [sliceBits, hlt, show a + (i.val - a) = i.val by omega, i.isLt]
   right_inv p := Prod.ext
     (funext fun i => by simp [zeroExtend, i.isLt, show i.val < d by omega])
     (funext fun i => by
-      simp [bitsSlice, show a + i.val < d by omega, show ¬ a + i.val < a by omega])
+      simp [sliceBits, show a + i.val < d by omega, show ¬ a + i.val < a by omega])
 private theorem IsStrongExtractor.comp_equiv {Input Input' Seed Seed' Output Output' : Type*}
     [Fintype Seed] [Nonempty Seed] [Fintype Output] [Nonempty Output]
     [Fintype Seed'] [Nonempty Seed'] [Fintype Output'] [Nonempty Output']
@@ -170,37 +170,6 @@ private theorem IsStrongExtractor.comp_outPrefix {Input Seed : Type*} [Fintype S
     rfl
   rw [hlaw, ← hunif]
   exact (dist_map_le _ _ proj).trans (h source hsource)
-/-- Executable bit-list linear Toeplitz product matching `Cslib.BitString.toeplitzMul`. -/
-@[expose] def toeplitzMulBits (L M : ℕ) (aBits wBits : List Bool) : List Bool :=
-  (List.range L).map fun i => (List.range M).foldl
-    (fun acc j => acc ^^ (aBits.getD (i + (M - 1 - j)) false && wBits.getD j false)) false
-/-- `toeplitzMulBits L M aBits wBits` always has length `L`. -/
-@[simp, scoped grind =] theorem length_toeplitzMulBits (L M : ℕ) (aBits wBits : List Bool) :
-    (toeplitzMulBits L M aBits wBits).length = L := by simp [toeplitzMulBits]
-/-- Bit-for-bit equality between `toeplitzMulBits` and `Cslib.BitString.toeplitzMul`. -/
-theorem toeplitzMulBits_eq {L M : ℕ} (a : BitString (L + M - 1)) (w : BitString M) :
-    toeplitzMulBits L M (List.ofFn a) (List.ofFn w) = List.ofFn (toeplitzMul a w) := by
-  have hfold : ∀ (i : Fin L) (r : ℕ) (hr : r ≤ M),
-      (List.range r).foldl (fun acc j => acc ^^ ((List.ofFn a).getD (i.val + (M - 1 - j)) false &&
-        (List.ofFn w).getD j false)) false =
-        ∑ j : Fin r, a ⟨i.val + (M - 1 - j.val), by omega⟩ * w ⟨j.val, by omega⟩ := by
-    intro i r hr
-    induction r with
-    | zero => rfl
-    | succ r ih =>
-      rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, ih (by omega),
-        Fin.sum_univ_castSucc, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
-        List.getElem?_ofFn, List.getElem?_ofFn, dite_eq_left (by omega), dite_eq_left (by omega)]
-      rfl
-  refine List.ext_getElem (by simp) fun i hi _ => ?_
-  simp only [toeplitzMulBits, List.getElem_map, List.getElem_range, List.getElem_ofFn,
-    toeplitzMul_apply, Matrix.mulVec, dotProduct, Matrix.toeplitz_apply]
-  exact hfold ⟨i, by simpa using hi⟩ M le_rfl
-private theorem ceilDiv_bounds (a : ℕ) {b : ℕ} (hb : 0 < b) :
-    a ≤ b * ((a + b - 1) / b) ∧ b * ((a + b - 1) / b) ≤ a + b - 1 := by
-  have h1 := Nat.div_add_mod (a + b - 1) b
-  have h2 := Nat.mod_lt (a + b - 1) hb
-  exact ⟨by omega, by omega⟩
 /-! ### Computable integer Parvaresh-Vardy parameter selection -/
 /-- Pure-integer logarithmic degree/error term for `pvParamsNat`. -/
 @[expose] def pvLogTerm (n ℓ : ℕ) : ℕ := Nat.clog 2 ((2 * n + 8) * (n + 1)) + ℓ
@@ -251,7 +220,9 @@ private theorem pvParamsNat_core_bounds {invAlpha : ℕ} (hα : 1 ≤ invAlpha) 
     nlinarith
   have hb_pos : 1 ≤ p.powerBits := by nlinarith [p.seedLen_pos]
   exact ⟨hw_ge, hb_pos, by nlinarith, by nlinarith, hb_ge,
-    (ceilDiv_bounds k hb_pos).1.trans (Nat.mul_le_mul_left _ (le_max_right 1 _))⟩
+    ((Nat.le_ceilDiv_mul (a := k) hb_pos).trans_eq (by
+      rw [Nat.ceilDiv_eq_add_pred_div, mul_comm]; rfl)).trans
+      (Nat.mul_le_mul_left _ (le_max_right 1 _))⟩
 /-- Exact integer output-rate bound `invAlpha * outBitLen ≤ (invAlpha + 1) * k + invAlpha * d`. -/
 theorem pvParamsNat_outBitLen_le (invAlpha n k ℓ : ℕ) :
     invAlpha * (pvParamsNat invAlpha n k ℓ).outBitLen ≤
@@ -356,7 +327,7 @@ abbrev guvBlockOutPer (m t : ℕ) : ℕ := (m + 2 * t - 1) / (2 * t)
     else m + (guvBlockPV n k t ℓ).outBitLen - 1
 /-- Closed-form logarithmic seed-length overhead for `guvBlockExt`. -/
 @[expose] def guvBlockSeedSlack (n t ℓ : ℕ) : ℕ := 1100 * t ^ 2 * (pvLogTerm n (ℓ + 2) + 2)
-/-- Strong building-block extractor ([Vadhan2012], Lemma 6.37 / Problem 6.9): composes M1's
+/-- Strong building-block extractor ([Vadhan2012], Lemma 6.37 / Problem 6.9): composes the
 Parvaresh-Vardy lossless strong condenser with `2 * t`-block shared-seed Toeplitz hashing
 (falling back to 1-block Toeplitz when `k = O(t ^ 2 * log(n / ε))`). -/
 noncomputable def guvBlockExt (n k m t ℓ : ℕ) (x : BitString n)
@@ -366,11 +337,11 @@ noncomputable def guvBlockExt (n k m t ℓ : ℕ) (x : BitString n)
   if guvBlockUseMulti n k m t ℓ then
     let L := guvBlockLen n k t ℓ
     let mBlk := guvBlockOutPer m t
-    let y2 := bitsSlice p.seedLen (mBlk + L - 1) y
+    let y2 := sliceBits y p.seedLen (mBlk + L - 1)
     zeroExtend (d' := m) (blocksEquiv.symm fun i : Fin (2 * t) =>
       toeplitzMul y2 (block (zeroExtend (d' := 2 * t * L) z) i))
   else
-    toeplitzMul (bitsSlice p.seedLen (m + p.outBitLen - 1) y) z
+    toeplitzMul (sliceBits y p.seedLen (m + p.outBitLen - 1)) z
 /-- Executable bit-list evaluator for `guvBlockExt`. -/
 @[expose] def guvBlockExtBits (n k m t ℓ : ℕ) (xBits yBits : List Bool) : List Bool :=
   let p := guvBlockPV n k t ℓ
@@ -411,17 +382,19 @@ theorem guvBlockSeedLen_le {n k m t ℓ : ℕ} (hm : 2 * m ≤ k + 1) (ht : 1 �
   have ht2 : t ≤ t ^ 2 := by nlinarith
   have hT : 2 ≤ T := Nat.mul_le_mul (show 1 ≤ t ^ 2 by nlinarith) (Nat.le_add_left 2 _)
   have hdpv : p.seedLen ≤ 51 * t * (L_p + 2) :=
-    (pvParamsNat_seedLen_le (8 * B) n k (ℓ + 2)).trans (by
-      change 3 * (8 * (2 * t) + 1) * (L_p + 2) ≤ _
-      nlinarith)
-  have hdpvT : p.seedLen ≤ 51 * T := by
-    dsimp only [T]
-    nlinarith
+    (pvParamsNat_seedLen_le (8 * B) n k (ℓ + 2)).trans (by nlinarith [show B = 2 * t from rfl])
+  have hdpvT : p.seedLen ≤ 51 * T := by nlinarith [show T = t ^ 2 * (L_p + 2) from rfl]
   have hnc := pvParamsNat_outBitLen_le (8 * B) n k (ℓ + 2)
-  have hmBlk : B * mBlk ≤ m + B - 1 := (ceilDiv_bounds m (by omega)).2
-  have hBL : p.outBitLen ≤ B * L ∧ B * L ≤ p.outBitLen + B - 1 :=
-    ceilDiv_bounds p.outBitLen (by omega)
-  have hk_BL : k ≤ B * L := (le_pvParamsNat_outBitLen (by omega) n k (ℓ + 2)).trans hBL.1
+  have hmBlk : B * mBlk < m + B := by
+    simpa only [Nat.ceilDiv_eq_add_pred_div, mul_comm] using
+      Nat.ceilDiv_mul_lt (a := m) (b := B) (by omega)
+  have hBL1 : p.outBitLen ≤ B * L := by
+    simpa only [Nat.ceilDiv_eq_add_pred_div, mul_comm] using
+      Nat.le_ceilDiv_mul (a := p.outBitLen) (b := B) (by omega)
+  have hBL2 : B * L < p.outBitLen + B := by
+    simpa only [Nat.ceilDiv_eq_add_pred_div, mul_comm] using
+      Nat.ceilDiv_mul_lt (a := p.outBitLen) (b := B) (by omega)
+  have hk_BL : k ≤ B * L := (le_pvParamsNat_outBitLen (by omega) n k (ℓ + 2)).trans hBL1
   have h8BL : 8 * B * (B * L) ≤ (8 * B + 1) * k + 8 * B * p.seedLen + 8 * B ^ 2 := by
     nlinarith [show B * L ≤ p.outBitLen + B by omega]
   unfold guvBlockSeedLen guvBlockSeedSlack
@@ -431,14 +404,13 @@ theorem guvBlockSeedLen_le {n k m t ℓ : ℕ} (hm : 2 * m ≤ k + 1) (ht : 1 �
     have hkt : k ≤ t * (k / t) + t :=
       (Nat.div_add_mod k t).symm.le.trans (Nat.add_le_add_left (Nat.mod_lt k ht).le _)
     have h16k : 16 * B * k ≤ 8 * B ^ 2 * (k / t) + 8 * B ^ 2 := by
-      dsimp only [B] at hkt ⊢
+      change 16 * (2 * t) * k ≤ 8 * (2 * t) ^ 2 * (k / t) + 8 * (2 * t) ^ 2
       nlinarith
     have hps := Nat.mul_le_mul_right p.seedLen
       (Nat.mul_le_mul_left 8 (show B ≤ B ^ 2 by nlinarith))
     have hsum : mBlk + L ≤ k / t + p.seedLen + 3 := by
       nlinarith [show 2 * (B * mBlk) ≤ k + 2 * B by omega, show 0 < 8 * B ^ 2 by positivity,
         show 2 ≤ B by omega]
-    have := Nat.sub_le (mBlk + L) 1
     omega
   · change p.seedLen + (m + p.outBitLen - 1) ≤ k / t + 1100 * T
     have hlt : L < mBlk + (B * L - k) + 3 * (ℓ + 2 + Nat.clog 2 B) := by
@@ -452,14 +424,10 @@ theorem guvBlockSeedLen_le {n k m t ℓ : ℕ} (hm : 2 * m ≤ k + 1) (ht : 1 �
         rw [← Nat.mul_add, Nat.sub_add_cancel hk_BL]
       have h3k : 3 * k ≤ 8 * B ^ 2 + 8 * B * p.seedLen + 24 * B * (L_p + B) := by
         nlinarith [show 2 * (B * mBlk) ≤ k + 2 * B by omega]
-      dsimp only [B, T] at h3k hdpv ⊢
-      nlinarith
-    have hout_le : p.outBitLen ≤ 2 * k + p.seedLen := by
-      dsimp only [B] at hnc
-      nlinarith
-    exact (show p.seedLen + (m + p.outBitLen - 1) ≤ 1100 * T by
-      linarith only [hm, hk3, hout_le, hdpvT, Nat.sub_le (m + p.outBitLen) 1, hT]).trans
-      (Nat.le_add_left _ _)
+      nlinarith [show B = 2 * t from rfl, show T = t ^ 2 * (L_p + 2) from rfl]
+    have hout_le : p.outBitLen ≤ 2 * k + p.seedLen := by nlinarith [show B = 2 * t from rfl]
+    linarith only [hm, hk3, hout_le, hdpvT, Nat.sub_le (m + p.outBitLen) 1, hT,
+      Nat.zero_le (k / t)]
 private theorem isStrongExtractor_multiBlockToeplitz {n_c k m B L ℓ ℓBlk : ℕ}
     (hn : n_c ≤ B * L) (hm_le : m ≤ B * ((m + B - 1) / B))
     (hcond : (m + B - 1) / B + (B * L - k) + 3 * ℓBlk ≤ L)
@@ -541,12 +509,15 @@ theorem isStrongExtractor_guvBlockExt {n k m t ℓ : ℕ} (hk : k ≤ n) (ht : 1
     let mBlk := guvBlockOutPer m t
     have hmid := isStrongExtractor_multiBlockToeplitz (n_c := p.outBitLen) (k := k) (m := m)
       (B := B) (L := L) (ℓ := ℓ) (ℓBlk := ℓ + 2 + Nat.clog 2 B)
-      (ceilDiv_bounds p.outBitLen (by omega)).1 (ceilDiv_bounds m (by omega)).1
+      ((Nat.le_ceilDiv_mul (a := p.outBitLen) (b := B) (by omega)).trans_eq (by
+        rw [Nat.ceilDiv_eq_add_pred_div, mul_comm]))
+      ((Nat.le_ceilDiv_mul (a := m) (b := B) (by omega)).trans_eq (by
+        rw [Nat.ceilDiv_eq_add_pred_div, mul_comm]))
       (of_decide_eq_true hmulti) le_rfl
     have hlen : guvBlockSeedLen n k m t ℓ = p.seedLen + (mBlk + L - 1) := by
       simp [guvBlockSeedLen, hmulti, p, L, mBlk]
     rw [show guvBlockExt n k m t ℓ = fun x y => zeroExtend (d' := m) (blocksEquiv.symm fun i :
-        Fin B => toeplitzMul (bitsSlice p.seedLen (mBlk + L - 1) y)
+        Fin B => toeplitzMul (sliceBits y p.seedLen (mBlk + L - 1))
           (block (zeroExtend (d' := B * L) (pvCondenserBitString p x (zeroExtend y))) i)) from
       funext fun x => funext fun y => by simp [guvBlockExt, hmulti, p, B, L, mBlk]]
     exact ((hcond_pv.comp_isStrongExtractor hmid).comp_equiv id Function.injective_id
@@ -558,8 +529,8 @@ theorem isStrongExtractor_guvBlockExt {n k m t ℓ : ℕ} (hk : k ≤ n) (ht : 1
       (by positivity : (0 : ℝ) < (2 : ℝ)⁻¹ ^ ℓ) hk_toep).1
     have hlen : guvBlockSeedLen n k m t ℓ = p.seedLen + (m + p.outBitLen - 1) := by
       simp [guvBlockSeedLen, hmulti, p]
-    rw [show guvBlockExt n k m t ℓ = fun x y => toeplitzMul (bitsSlice p.seedLen
-        (m + p.outBitLen - 1) y) (pvCondenserBitString p x (zeroExtend y)) from
+    rw [show guvBlockExt n k m t ℓ = fun x y => toeplitzMul (sliceBits y p.seedLen
+        (m + p.outBitLen - 1)) (pvCondenserBitString p x (zeroExtend y)) from
       funext fun x => funext fun y => by simp [guvBlockExt, hmulti, p]]
     exact ((hcond_pv.comp_isStrongExtractor hmid).comp_equiv id Function.injective_id
       (seedSplitEquiv hlen) (Equiv.refl _)).mono le_rfl (by linarith)
@@ -617,8 +588,9 @@ private theorem le_two_pow_guvLevel {d : ℕ} (hd : 1 ≤ d) (k : ℕ) :
   unfold guvLevel
   split_ifs with hle
   · simpa using hle
-  · exact (ceilDiv_bounds k (by omega)).1.trans ((mul_comm _ _).trans_le
-      (Nat.mul_le_mul_right (16 * d) (Nat.le_pow_clog one_lt_two _)))
+  · exact (Nat.le_ceilDiv_mul (a := k) (b := 16 * d) (by omega)).trans (by
+      rw [Nat.ceilDiv_eq_add_pred_div]
+      exact Nat.mul_le_mul_right (16 * d) (Nat.le_pow_clog one_lt_two _))
 private theorem guvLevel_lt_of_two_mul_le {d k k' : ℕ} (hd : 1 ≤ d) (hk : 16 * d < k)
     (hk' : 2 * k' ≤ k) : guvLevel d k' < guvLevel d k := by
   have hi_pos : 1 ≤ guvLevel d k := by
@@ -644,8 +616,9 @@ private theorem guvLevel_le_clog {d k n : ℕ} (hk : k ≤ n) : guvLevel d k ≤
     split_ifs with hle
     · exact Nat.zero_le _
     · refine Nat.clog_mono_right 2 ?_
-      have hdiv := (ceilDiv_bounds k (show 0 < 16 * d by omega)).2
-      have h16 := Nat.mul_le_mul_right ((k + 16 * d - 1) / (16 * d)) (show 16 ≤ 16 * d by omega)
+      have hdiv := Nat.ceilDiv_mul_lt (a := k) (show 0 < 16 * d by omega)
+      rw [Nat.ceilDiv_eq_add_pred_div] at hdiv
+      have h16 := Nat.mul_le_mul_left ((k + 16 * d - 1) / (16 * d)) (show 16 ≤ 16 * d by omega)
       omega
 /-- Work-tree upper bound `2 ^ guvLevel d k ≤ max 1 k` (so `4 ^ guvLevel d k ≤ (max 1 k) ^ 2`). -/
 theorem two_pow_guvLevel_le (d k : ℕ) : 2 ^ guvLevel d k ≤ max 1 k := by
@@ -656,8 +629,9 @@ theorem two_pow_guvLevel_le (d k : ℕ) : 2 ^ guvLevel d k ≤ max 1 k := by
     · simp
     · have hq_gt : 1 < (k + 16 * d - 1) / (16 * d) :=
         (Nat.le_div_iff_mul_le (by omega)).mpr (by omega)
-      have hdiv := (ceilDiv_bounds k (show 0 < 16 * d by omega)).2
-      have h16 := Nat.mul_le_mul_right ((k + 16 * d - 1) / (16 * d)) (show 16 ≤ 16 * d by omega)
+      have hdiv := Nat.ceilDiv_mul_lt (a := k) (show 0 < 16 * d by omega)
+      rw [Nat.ceilDiv_eq_add_pred_div] at hdiv
+      have h16 := Nat.mul_le_mul_left ((k + 16 * d - 1) / (16 * d)) (show 16 ≤ 16 * d by omega)
       exact (Nat.pow_clog_le_mul one_lt_two (by omega)).trans
         ((show 2 * ((k + 16 * d - 1) / (16 * d)) ≤ k by omega).trans (le_max_right 1 k))
 scoped grind_pattern two_pow_guvLevel_le => guvLevel d k
@@ -682,8 +656,8 @@ private noncomputable def guvStepExt (n d ℓ₀ k : ℕ)
   let L := guvHalfLen n k ℓ₀
   let z := pvCondenserBitString p x (zeroExtend y)
   subExt (guvSubK n k ℓ₀) (zeroExtend (d' := n) (zeroExtend (d' := L) z))
-    (guvBlockExt n (2 * d) d 16 ℓ₀ (zeroExtend (d' := n) (bitsSlice L L z))
-      (bitsSlice p.seedLen _ y))
+    (guvBlockExt n (2 * d) d 16 ℓ₀ (zeroExtend (d' := n) (sliceBits z L L))
+      (sliceBits y p.seedLen _))
 /-- Executable bit-list version of one block-source amplification step. -/
 @[expose] def guvStepExtBits (n d ℓ₀ k : ℕ) (subExtBits : ℕ → List Bool → List Bool → List Bool)
     (xBits yBits : List Bool) : List Bool :=
@@ -699,7 +673,7 @@ private noncomputable def guvFourStageExt (n d ℓ₀ k : ℕ)
     (subExt : (k' : ℕ) → BitString n → BitString d → BitString ((k' + 1) / 2))
     (x : BitString n) (y : BitString d) : BitString ((k + 1) / 2) :=
   let ds := guvStepSeedLen n d ℓ₀
-  let w (j : ℕ) := guvStepExt n d ℓ₀ (guvStageK n ℓ₀ k j) subExt x (bitsSlice (j * ds) ds y)
+  let w (j : ℕ) := guvStepExt n d ℓ₀ (guvStageK n ℓ₀ k j) subExt x (sliceBits y (j * ds) ds)
   zeroExtend (d' := (k + 1) / 2) (Fin.append (Fin.append (Fin.append (w 0) (w 1)) (w 2)) (w 3))
 /-- Executable bit-list version of 4x strong output-length amplification. -/
 @[expose] def guvFourStageExtBits (n d ℓ₀ k : ℕ)
@@ -734,13 +708,15 @@ private noncomputable def guvRecExtAux (n d ℓ₀ : ℕ) :
   | succ fuel =>
     unfold guvRecExtBitsAux
     split_ifs <;> simp [guvBaseExtBits, guvFourStageExtBits]
-/-- **Explicit GUV09 strong seeded extractor** ([GuruswamiUmansVadhan2009], Thm. 1.5;
-[Vadhan2012], Thm. 6.36): uses the `t = 18` building block when `k ≤ 16 * d`, and 4-stage
-recursion over `p.level` otherwise. -/
+/-- **Information-theoretic GUV09 strong seeded extractor** (toward [GuruswamiUmansVadhan2009],
+Thm. 1.5 and [Vadhan2012], Thm. 6.36; `noncomputable`, matched bit-for-bit by the executable
+`guvExtBits`, with multi-tape TM `ComputableInPolyTime` certification deferred to `#895`/`#3041`):
+uses the `t = 18` building block when `k ≤ 16 * d`, and 4-stage recursion otherwise. -/
 noncomputable def guvExt (p : GUVParams) (x : BitString p.inLen) (y : BitString p.seedLen) :
     BitString p.outLen :=
   if p.minEnt ≤ 16 * p.seedLen then guvBaseExt p.inLen p.seedLen p.errBits p.minEnt x y
-  else guvRecExtAux p.inLen p.seedLen p.baseErrBits p.level p.minEnt x y
+  else guvRecExtAux p.inLen p.seedLen p.baseErrBits (guvLevel p.seedLen (min p.minEnt p.inLen))
+    p.minEnt x y
 /-- Executable bit-list evaluator matching `guvExt` bit-for-bit. -/
 @[expose] def guvExtBits (p : GUVParams) (xBits yBits : List Bool) : List Bool :=
   if p.minEnt ≤ 16 * p.seedLen then guvBaseExtBits p.inLen p.seedLen p.errBits p.minEnt xBits yBits
@@ -832,8 +808,6 @@ private theorem guvStageK_bounds {n d ℓ₀ k : ℕ} (hb : GUVSeedBudget n d �
     have hr2 : 216 * (k₂ - guvStepOutLen n k₂ ℓ₀) ≤ 125 * k := by omega
     have hr3 : 1296 * (k₃ - guvStepOutLen n k₃ ℓ₀) ≤ 625 * k := by omega
     omega
-private def prodUnitEquiv (α : Type*) : α × Unit ≃ α :=
-  ⟨Prod.fst, fun a => (a, ()), fun ⟨_, ()⟩ => rfl, fun _ => rfl⟩
 private theorem isStrongExtractor_twoBlockSplit {n d d₂ ℓ₀ k n_c L : ℕ} {εSub : ℝ}
     (hd : 1 ≤ d) (hL_le_n : L ≤ n) (hk_2L : k ≤ 2 * L) (hL_ge : n_c ≤ 2 * L)
     (hsub_ge : 2 * d ≤ k - L - ℓ₀)
@@ -843,14 +817,14 @@ private theorem isStrongExtractor_twoBlockSplit {n d d₂ ℓ₀ k n_c L : ℕ} 
     (hext₂ : IsStrongExtractor ext₂ (2 * d) ((2 : ℝ)⁻¹ ^ ℓ₀)) :
     IsStrongExtractor
       (fun (z : BitString n_c) s =>
-        ext₁ (zeroExtend (zeroExtend (d' := L) z)) (ext₂ (zeroExtend (bitsSlice L L z)) s))
+        ext₁ (zeroExtend (zeroExtend (d' := L) z)) (ext₂ (zeroExtend (sliceBits z L L)) s))
       k (εSub + 2 * (2 : ℝ)⁻¹ ^ ℓ₀) := by
   let splitHalf : BitString n_c → BitString L × BitString L := fun z =>
-    (zeroExtend z, bitsSlice L L z)
+    (zeroExtend z, sliceBits z L L)
   have hhalf_inj : Function.Injective splitHalf := fun a b h => funext fun i => by
     by_cases hi : i.val < L
     · simpa [splitHalf, zeroExtend, hi, i.isLt] using congrFun (congrArg Prod.fst h) ⟨i.val, hi⟩
-    · simpa [splitHalf, bitsSlice, show L + (i.val - L) = i.val by omega, i.isLt] using
+    · simpa [splitHalf, sliceBits, show L + (i.val - L) = i.val by omega, i.isLt] using
         congrFun (congrArg Prod.snd h) ⟨i.val - L, by omega⟩
   intro src hsrc
   have hε0 : (0 : ℝ) < (2 : ℝ)⁻¹ ^ ℓ₀ := by positivity
@@ -868,7 +842,7 @@ private theorem isStrongExtractor_twoBlockSplit {n d d₂ ℓ₀ k n_c L : ℕ} 
     linarith
   let e1 (x₁ : BitString L) (s : BitString d) := ext₁ (zeroExtend x₁) s
   let e2 (x₂ : BitString L) (s : BitString d₂) :=
-    (prodUnitEquiv (BitString d)).symm (ext₂ (zeroExtend x₂) s)
+    (Equiv.prodPUnit (BitString d)).symm (ext₂ (zeroExtend x₂) s)
   have hext₁' : IsStrongExtractor e1
       (Real.logb 2 (Fintype.card (BitString L)) - ((2 * L - k : ℕ) : ℝ)) εSub :=
     (hext₁.comp_equiv zeroExtend (zeroExtend_injective hL_le_n) (Equiv.refl _) (Equiv.refl _)).mono
@@ -879,17 +853,17 @@ private theorem isStrongExtractor_twoBlockSplit {n d d₂ ℓ₀ k n_c L : ℕ} 
       (Real.logb 2 (Fintype.card (BitString L)) - ((2 * L - k : ℕ) : ℝ) -
         Real.logb 2 (((2 : ℝ)⁻¹ ^ ℓ₀)⁻¹)) ((2 : ℝ)⁻¹ ^ ℓ₀) :=
     (hext₂.comp_equiv zeroExtend (zeroExtend_injective hL_le_n) (Equiv.refl _)
-      (prodUnitEquiv (BitString d)).symm).mono (by
+      (Equiv.prodPUnit (BitString d)).symm).mono (by
         rw [BitString.logb_card, inv_pow, inv_inv, Real.logb_two_pow]
         linarith [show 2 * (d : ℝ) ≤ ((k - L - ℓ₀ : ℕ) : ℝ) by exact_mod_cast hsub_ge]) le_rfl
   let eU := Equiv.prodCongr (Equiv.refl (BitString d₂))
-    (prodUnitEquiv (BitString ((k - L - ℓ₀ + 1) / 2)))
+    (Equiv.prodPUnit (BitString ((k - L - ℓ₀ + 1) / 2)))
   let ker : BitString L × BitString L →
       PMF (BitString d₂ × BitString ((k - L - ℓ₀ + 1) / 2) × Unit) := fun x =>
     (PMF.uniformOfFintype (BitString d₂)).map fun s => (s, e1 x.1 (e2 x.2 s).1, (e2 x.2 s).2)
   have hlaw : (src.bind fun z => (PMF.uniformOfFintype (BitString d₂)).map fun s =>
       (s, ext₁ (zeroExtend (d' := n) (zeroExtend (d' := L) z))
-        (ext₂ (zeroExtend (bitsSlice L L z)) s))) = ((src.map splitHalf).bind ker).map eU := by
+        (ext₂ (zeroExtend (sliceBits z L L)) s))) = ((src.map splitHalf).bind ker).map eU := by
     simp only [PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def, eU, ker]
     rfl
   rw [hlaw, ← uniformOfFintype_map_equiv eU, dist_map_of_injective _ _ eU.injective]
@@ -928,12 +902,12 @@ private def seedFourEquiv (ds : ℕ) :
       (Equiv.prodCongr (Equiv.refl _) (seedSplitEquiv (a := ds) (b := ds) (by omega)))))
 private theorem seedFourEquiv_zeroExtend {ds d : ℕ} (h4 : 4 * ds ≤ d) (y : BitString d) :
     seedFourEquiv ds (zeroExtend y) =
-      (bitsSlice (0 * ds) ds y, bitsSlice (1 * ds) ds y,
-        bitsSlice (2 * ds) ds y, bitsSlice (3 * ds) ds y) := by
+      (sliceBits y (0 * ds) ds, sliceBits y (1 * ds) ds,
+        sliceBits y (2 * ds) ds, sliceBits y (3 * ds) ds) := by
   refine Prod.ext ?_ (Prod.ext ?_ (Prod.ext ?_ ?_)) <;>
   · funext b
     simp only [seedFourEquiv, seedSplitEquiv, Equiv.trans_apply, Equiv.prodCongr_apply,
-      Equiv.coe_fn_mk, Equiv.refl_apply, Prod.map_apply, bitsSlice, zeroExtend]
+      Equiv.coe_fn_mk, Equiv.refl_apply, Prod.map_apply, sliceBits, zeroExtend]
     split_ifs <;> try omega
     exact congrArg y (Fin.ext (by
       dsimp only
@@ -1022,8 +996,10 @@ private theorem isStrongExtractor_guvRecExtAux {n ℓ₀ : ℕ} :
       rw [← hrec]
       push_cast
       linarith
-/-- **Main GUV09 strong seeded extractor theorem** ([Vadhan2012], Theorem 6.36, pp. 195-198;
-[GuruswamiUmansVadhan2009], Theorem 1.5): for every `p : GUVParams` with `p.minEnt ≤ p.inLen`
+/-- **Information-theoretic GUV09 strong seeded extractor theorem** (toward [Vadhan2012],
+Theorem 6.36, pp. 195-198 and [GuruswamiUmansVadhan2009], Theorem 1.5; `guvExt` is `noncomputable`,
+matched bit-for-bit by the executable `guvExtBits`, with multi-tape TM `ComputableInPolyTime`
+certification deferred to `#895`/`#3041`): for every `p : GUVParams` with `p.minEnt ≤ p.inLen`
 and `4 * p.errBits + 2 ≤ p.minEnt`, `guvExt p` is a strong `(p.minEnt, 2 ^ (-p.errBits))`-extractor
 with output `p.outLen ≥ p.minEnt / 2` and seed `p.seedLen = O(log(n / ε))`. -/
 theorem isStrongExtractor_guvExt (p : GUVParams) (hk : p.minEnt ≤ p.inLen)
@@ -1045,7 +1021,7 @@ theorem isStrongExtractor_guvExt (p : GUVParams) (hk : p.minEnt ≤ p.inLen)
     exact (isStrongExtractor_guvBlockExt (m := (p.minEnt + 1) / 2) (t := 18) hk (by decide)
       (by omega)).comp_seedPrefix (by omega)
   · rw [show guvExt p = guvRecExtAux p.inLen p.seedLen p.baseErrBits p.level p.minEnt from
-      funext fun x => funext fun y => by simp [guvExt, hk16]]
+      funext fun x => funext fun y => by simp [guvExt, hk16, min_eq_left hk, GUVParams.level]]
     push Not at hk16
     have hlev : p.level ≤ Nat.clog 2 p.inLen := guvLevel_le_clog hk
     refine (isStrongExtractor_guvRecExtAux (n := p.inLen) (ℓ₀ := p.baseErrBits) p.level
@@ -1080,7 +1056,7 @@ private theorem guvRecExtBitsAux_eq (n d ℓ₀ : ℕ) :
               (listRow (guvStepSeedLen n d ℓ₀) 0
                 ((List.ofFn y).drop (j * guvStepSeedLen n d ℓ₀))) =
             List.ofFn (guvStepExt n d ℓ₀ (guvStageK n ℓ₀ k j) (guvRecExtAux n d ℓ₀ fuel) x
-              (bitsSlice (j * guvStepSeedLen n d ℓ₀) (guvStepSeedLen n d ℓ₀) y)) := by
+              (sliceBits y (j * guvStepSeedLen n d ℓ₀) (guvStepSeedLen n d ℓ₀))) := by
         rw [listRow_drop_ofFn]
         unfold guvStepExtBits guvStepExt
         dsimp only
@@ -1091,17 +1067,17 @@ private theorem guvRecExtBitsAux_eq (n d ℓ₀ : ℕ) :
       dsimp only
       rw [hstep_eq 0, hstep_eq 1, hstep_eq 2, hstep_eq 3, ← List.ofFn_fin_append,
         ← List.ofFn_fin_append, ← List.ofFn_fin_append, listRow_zero_ofFn]
-/-- **Bit-for-bit equality of `guvExtBits` and `guvExt`** whenever `p.minEnt ≤ p.inLen`. -/
-theorem guvExtBits_eq (p : GUVParams) (hk : p.minEnt ≤ p.inLen)
-    (x : BitString p.inLen) (y : BitString p.seedLen) :
+/-- **Bit-for-bit equality of `guvExtBits` and `guvExt`**. -/
+theorem guvExtBits_eq (p : GUVParams) (x : BitString p.inLen) (y : BitString p.seedLen) :
     guvExtBits p (List.ofFn x) (List.ofFn y) = List.ofFn (guvExt p x y) := by
   by_cases hk16 : p.minEnt ≤ 16 * p.seedLen
   · simp only [guvExtBits, guvExt, hk16, ↓reduceIte]
     exact guvBaseExtBits_eq p.inLen p.seedLen p.errBits p.minEnt x y
-  · simp only [guvExtBits, guvExt, hk16, ↓reduceIte, min_eq_left hk]
-    exact guvRecExtBitsAux_eq p.inLen p.seedLen p.baseErrBits p.level p.minEnt x y
+  · simp only [guvExtBits, guvExt, hk16, ↓reduceIte]
+    exact guvRecExtBitsAux_eq p.inLen p.seedLen p.baseErrBits
+      (guvLevel p.seedLen (min p.minEnt p.inLen)) p.minEnt x y
 /-! ### Real-error instantiation, `(1 - α) k` output rate, and Zuckerman averaging sampler -/
-/-- Construct `GUVParams` from a real error tolerance `ε : ℝ≥0`. -/
+/-- Construct `GUVParams` from a real error tolerance `ε : ℝ≥0` (`noncomputable`). -/
 @[expose] noncomputable def guvParamsFor (n k : ℕ) (ε : ℝ≥0) : GUVParams :=
   ⟨n, k, Nat.clog 2 (Nat.ceil (ε : ℝ)⁻¹)⟩
 /-- Input bit-length of `guvParamsFor n k ε` is `n`. -/
@@ -1117,16 +1093,10 @@ private theorem half_pow_clog_ceil_inv_le {ε : ℝ≥0} (hε : 0 < ε) :
     (2 : ℝ)⁻¹ ^ Nat.clog 2 (Nat.ceil (ε : ℝ)⁻¹) ≤ (ε : ℝ) := by
   rw [inv_pow, inv_le_comm₀ (by positivity) (show (0 : ℝ) < (ε : ℝ) from hε)]
   exact (Nat.le_ceil _).trans (by exact_mod_cast Nat.le_pow_clog one_lt_two (Nat.ceil (ε : ℝ)⁻¹))
-private theorem clog_two_le_logb_add_one {m : ℕ} (hm : 1 ≤ m) :
-    (Nat.clog 2 m : ℝ) ≤ Real.logb 2 (m : ℝ) + 1 := by
-  rcases eq_or_lt_of_le hm with rfl | hm1
-  · simp
-  · have hlog := Real.logb_lt_logb one_lt_two (by positivity)
-      (by exact_mod_cast Nat.pow_pred_clog_lt_self 2 hm1 : (2 : ℝ) ^ (Nat.clog 2 m - 1) < (m : ℝ))
-    rw [Real.logb_two_pow, Nat.cast_sub (Nat.clog_pos one_lt_two hm1), Nat.cast_one] at hlog
-    linarith
-/-- **GUV09 optimal-seed strong extractor for real error `ε`** ([Vadhan2012], Theorem 6.36;
-[GuruswamiUmansVadhan2009], Theorem 1.5): for `k ≤ n`, `0 < ε ≤ 1`, and
+/-- **Information-theoretic GUV09 optimal-seed strong extractor for real error `ε`** (toward
+[Vadhan2012], Theorem 6.36 and [GuruswamiUmansVadhan2009], Theorem 1.5; `guvParamsFor` and
+`guvExt` are `noncomputable`, and multi-tape TM `ComputableInPolyTime` certification of
+`guvExtBits` is deferred to `#895`/`#3041`): for `k ≤ n`, `0 < ε ≤ 1`, and
 `4 * log₂(1/ε) + 10 ≤ k`, `guvParamsFor n k ε` gives a strong `(k, ε)`-extractor with output
 `m ≥ k / 2` and seed `d ≤ 12830400 * log₂(n / ε) + 57736864`. -/
 theorem isStrongExtractor_guvParamsFor {n k : ℕ} (hk : k ≤ n)
@@ -1142,20 +1112,27 @@ theorem isStrongExtractor_guvParamsFor {n k : ℕ} (hk : k ≤ n)
   have hℓ_le : (p.errBits : ℝ) ≤ Real.logb 2 (ε : ℝ)⁻¹ + 2 := by
     have hcpos : (0 : ℝ) < Nat.ceil (ε : ℝ)⁻¹ :=
       (by positivity : (0 : ℝ) < (ε : ℝ)⁻¹).trans_le (Nat.le_ceil _)
-    have hc1 : 1 ≤ Nat.ceil (ε : ℝ)⁻¹ := Nat.one_le_iff_ne_zero.mpr (by exact_mod_cast hcpos.ne')
+    have hc1 : (1 : ℝ) ≤ Nat.ceil (ε : ℝ)⁻¹ := hinv1.trans (Nat.le_ceil _)
     have hlog := Real.logb_lt_logb one_lt_two hcpos
       (by linarith [Nat.ceil_lt_add_one (show (0 : ℝ) ≤ (ε : ℝ)⁻¹ by positivity)] :
         (Nat.ceil (ε : ℝ)⁻¹ : ℝ) < 2 * (ε : ℝ)⁻¹)
     rw [Real.logb_mul two_ne_zero (by positivity), Real.logb_self_eq_one one_lt_two] at hlog
+    have hclog : (Nat.clog 2 (Nat.ceil (ε : ℝ)⁻¹) : ℝ) ≤
+        Real.logb 2 (Nat.ceil (ε : ℝ)⁻¹ : ℝ) + 1 :=
+      Real.natCeil_logb_natCast 2 _ ▸
+        (Nat.ceil_lt_add_one (Real.logb_nonneg one_lt_two hc1)).le
     change (Nat.clog 2 (Nat.ceil (ε : ℝ)⁻¹) : ℝ) ≤ _
-    linarith [clog_two_le_logb_add_one hc1]
+    linarith
   have hk_nat : 4 * p.errBits + 2 ≤ p.minEnt := by
     exact_mod_cast (show (4 * (p.errBits : ℝ) + 2 : ℝ) ≤ (k : ℝ) by linarith)
   have hseed : (p.seedLen : ℝ) ≤ 12830400 * Real.logb 2 ((n : ℝ) / (ε : ℝ)) + 57736864 := by
     have hnat : (p.seedLen : ℝ) ≤ 3207600 * (4 * (Nat.clog 2 n : ℝ) + (p.errBits : ℝ) + 12) + 64 :=
       by exact_mod_cast guvSeedLen_le n p.errBits
+    have hclogn : (Nat.clog 2 n : ℝ) ≤ Real.logb 2 (n : ℝ) + 1 :=
+      Real.natCeil_logb_natCast 2 n ▸
+        (Nat.ceil_lt_add_one (Real.logb_nonneg one_lt_two (by exact_mod_cast hn))).le
     rw [div_eq_mul_inv, Real.logb_mul (by positivity) (by positivity)]
-    linarith [clog_two_le_logb_add_one hn]
+    linarith
   exact ⟨(isStrongExtractor_guvExt p hk hk_nat).mono le_rfl (half_pow_clog_ceil_inv_le hε0),
     by linarith [show (k : ℝ) ≤ 2 * (p.outLen : ℝ) by exact_mod_cast p.minEnt_le_two_mul_outLen],
     hseed⟩
@@ -1178,7 +1155,8 @@ theorem isStrongExtractor_guvParamsFor {n k : ℕ} (hk : k ≤ n)
 /-- Output length step equation for `guvRateOutLen`. -/
 @[simp, scoped grind =] theorem guvRateOutLen_succ (ℓ r k : ℕ) :
     guvRateOutLen ℓ (r + 1) k = guvRateOutLen ℓ r k + (guvRateRemK ℓ (r + 1) k + 1) / 2 := rfl
-/-- `(r + 1)`-round strong output-rate amplification of `guvExt` ([Vadhan2012], Corollary 6.39). -/
+/-- `noncomputable` `(r + 1)`-round strong output-rate amplification of `guvExt` (toward
+[Vadhan2012], Corollary 6.39; no executable bit-list evaluator is provided here). -/
 noncomputable def guvRateExt (n ℓ : ℕ) :
     (r k : ℕ) → BitString n → BitString ((r + 1) * guvSeedLen n ℓ) →
       BitString (guvRateOutLen ℓ r k)
@@ -1186,7 +1164,7 @@ noncomputable def guvRateExt (n ℓ : ℕ) :
   | r + 1, k, x, y =>
       Fin.append (guvRateExt n ℓ r k x (zeroExtend y))
         (guvExt ⟨n, guvRateRemK ℓ (r + 1) k, ℓ⟩ x
-          (bitsSlice ((r + 1) * guvSeedLen n ℓ) (guvSeedLen n ℓ) y))
+          (sliceBits y ((r + 1) * guvSeedLen n ℓ) (guvSeedLen n ℓ)))
 /-- Base (`r = 0`) evaluation equation for `guvRateExt`. -/
 theorem guvRateExt_zero (n ℓ k : ℕ) (x : BitString n) (y : BitString (1 * guvSeedLen n ℓ)) :
     guvRateExt n ℓ 0 k x y = guvExt ⟨n, k, ℓ⟩ x (zeroExtend y) := by rfl
@@ -1203,7 +1181,7 @@ theorem guvRateExt_succ (n ℓ r k : ℕ) (x : BitString n)
     have hi := i.isLt
     have hmul : (r + 2) * guvSeedLen n ℓ = (r + 1) * guvSeedLen n ℓ + guvSeedLen n ℓ := by ring
     omega
-  simp only [bitsSlice, dite_eq_left hlt]
+  simp only [sliceBits, dite_eq_left hlt]
   rfl
 private theorem guvRateRemK_bounds (ℓ : ℕ) :
     ∀ R k, guvRateRemK ℓ R k ≤ k ∧ 2 ^ R * guvRateRemK ℓ R k ≤ k ∧
@@ -1271,8 +1249,10 @@ private theorem isStrongExtractor_guvRateExt {n ℓ : ℕ} :
       (guvRateRemK ℓ (r + 1) k - (guvRateRemK ℓ (r + 1) k + 1) / 2 - ℓ) + (r + 2) * ℓ = k
     have : (r + 2) * ℓ = (r + 1) * ℓ + ℓ := by ring
     omega
-/-- **`(1 - α) * k` output-rate strong extractor corollary** ([Vadhan2012], Corollary 6.39, p. 199;
-[ChattopadhyayZuckerman2019], Theorem 2.11, p. 669): for every `α > 0`, `k ≤ n`,
+/-- **Information-theoretic `(1 - α) * k` output-rate strong extractor corollary** (toward
+[Vadhan2012], Corollary 6.39, p. 199 and [ChattopadhyayZuckerman2019], Theorem 2.11, p. 669;
+`guvRateExt` is `noncomputable` with no executable bit-list evaluator here, and multi-tape TM
+`ComputableInPolyTime` certification is deferred to `#895`/`#3041`): for every `α > 0`, `k ≤ n`,
 `0 < ε`, and `k ≥ 2 ^ R * (R + 6) * (ℓ + 1)` (where `R = max 1 ⌈log₂ ⌈2 / α⌉⌉` and
 `ℓ = ⌈log₂ ⌈1 / ε⌉⌉ + ⌈log₂ (2 * R)⌉`), `guvRateExt` achieves output `m ≥ (1 - α) * k` and seed
 `O_α(log(n / ε))`. -/
@@ -1322,94 +1302,11 @@ theorem isStrongExtractor_guvExt_rate {α : ℝ} (hα0 : 0 < α)
   refine ⟨hext.mono le_rfl herr, by linarith, ?_⟩
   rw [hRsub, Nat.cast_mul]
   exact mul_le_mul_of_nonneg_left (by exact_mod_cast guvSeedLen_le n ℓ) (Nat.cast_nonneg _)
-private theorem IsExtractor.card_bad_avgSampler_oneSided_lt {Input Seed Output : Type*}
-    [Fintype Input] [Fintype Seed] [Nonempty Seed] [Fintype Output] [Nonempty Output]
-    [DecidableEq Output] {ext : Input → Seed → Output} {k ε : ℝ} (h : IsExtractor ext k ε)
-    (R : Finset Output) (sgn : ℝ) (hsgn : sgn = 1 ∨ sgn = -1) :
-    let D : ℝ := (Fintype.card Seed : ℝ)
-    let μR : ℝ := (#R : ℝ) / Fintype.card Output
-    (#(Finset.univ.filter fun x : Input =>
-      ε * D < sgn * ((#(Finset.univ.filter fun s : Seed => ext x s ∈ R) : ℝ) - μR * D)) : ℝ) <
-      (2 : ℝ) ^ k := by
-  classical
-  intro D μR
-  have hD : 0 < D := Nat.cast_pos.mpr Fintype.card_pos
-  let cnt (x : Input) : ℝ := (#(Finset.univ.filter fun s : Seed => ext x s ∈ R) : ℝ)
-  by_contra hge
-  push Not at hge
-  let B := Finset.univ.filter fun x : Input => ε * D < sgn * (cnt x - μR * D)
-  have hB_pos : 0 < #B := by exact_mod_cast lt_of_lt_of_le (by positivity : (0 : ℝ) < 2 ^ k) hge
-  have hB_ne : B.Nonempty := Finset.card_pos.mp hB_pos
-  have hU_ent : k ≤ minEntropy (uniformOfFinset B hB_ne) := by
-    rw [minEntropy_uniformOfFinset]
-    simpa [Real.logb_rpow two_pos one_lt_two.ne'] using
-      Real.logb_le_logb_of_le one_lt_two (by positivity) hge
-  let P := (uniformOfFinset B hB_ne).bind fun x => (PMF.uniformOfFintype Seed).map fun s => ext x s
-  have hP_R : (P.toOuterMeasure (R : Set Output)).toReal = (∑ x ∈ B, cnt x / D) / (#B : ℝ) := by
-    rw [toOuterMeasure_toReal_eq_sum_ite, sum_bind_mul]
-    simp_rw [sum_map_mul, PMF.sum_uniformOfFintype_toReal_mul_eq_div,
-      uniformOfFinset_apply_toReal, ite_mul, zero_mul, Finset.sum_ite_mem, Finset.univ_inter,
-      ← Finset.mul_sum, div_eq_inv_mul, Finset.sum_boole]
-    simp only [cnt, Finset.mem_coe, D, inv_mul_eq_div]
-  have hdiff : (∑ x ∈ B, cnt x / D) / (#B : ℝ) - μR =
-      (∑ x ∈ B, (cnt x - μR * D) / D) / (#B : ℝ) := by
-    have hsum : ∑ x ∈ B, (cnt x - μR * D) / D = (∑ x ∈ B, cnt x / D) - (#B : ℝ) * μR := by
-      rw [show (fun x => (cnt x - μR * D) / D) = fun x => cnt x / D - μR from funext fun x => by
-            rw [sub_div, mul_div_cancel_right₀ _ hD.ne'],
-        Finset.sum_sub_distrib, Finset.sum_const, nsmul_eq_mul]
-    rw [hsum, sub_div, mul_div_cancel_left₀ _ (Nat.cast_ne_zero.mpr hB_pos.ne')]
-  have havg : ε < sgn * ((P.toOuterMeasure (R : Set Output)).toReal - μR) := by
-    rw [hP_R, hdiff, mul_div_assoc', lt_div_iff₀ (Nat.cast_pos.mpr hB_pos), Finset.mul_sum]
-    calc ε * (#B : ℝ) = ∑ _x ∈ B, ε := by rw [Finset.sum_const, nsmul_eq_mul, mul_comm]
-      _ < ∑ x ∈ B, sgn * ((cnt x - μR * D) / D) :=
-        Finset.sum_lt_sum_of_nonempty hB_ne fun x hx => by
-          rw [← mul_div_assoc, lt_div_iff₀ hD]
-          exact (Finset.mem_filter.mp hx).2
-  have hdist := abs_toOuterMeasure_toReal_sub_le_dist P (PMF.uniformOfFintype Output)
-    (R : Set Output)
-  rw [toOuterMeasure_uniformOfFintype_toReal,
-    show (#(Finset.univ.filter fun x => x ∈ (R : Set Output)) : ℝ) / Fintype.card Output = μR by
-      simp [μR]] at hdist
-  have habs : sgn * ((P.toOuterMeasure (R : Set Output)).toReal - μR) ≤
-      |(P.toOuterMeasure (R : Set Output)).toReal - μR| := by
-    rcases hsgn with rfl | rfl
-    · exact (one_mul _).trans_le (le_abs_self _)
-    · exact (neg_one_mul _).trans_le (neg_le_abs _)
-  linarith [h (uniformOfFinset B hB_ne) hU_ent]
-/-- **Zuckerman's two-sided weak-source averaging sampler** ([ChattopadhyayZuckerman2019],
-Theorem 2.12, p. 670): for any `(k, ε)`-extractor `ext` and target `R : Finset Output` with
-density `μ_R = #R / |Output|`, fewer than `2 ^ (k + 1)` inputs deviate from `μ_R * |Seed|` by
-strictly more than `ε * |Seed|`. -/
-theorem IsExtractor.card_bad_avgSampler_lt {Input Seed Output : Type*}
-    [Fintype Input] [Fintype Seed] [Nonempty Seed] [Fintype Output] [Nonempty Output]
-    [DecidableEq Output] {ext : Input → Seed → Output} {k ε : ℝ} (h : IsExtractor ext k ε)
-    (R : Finset Output) :
-    let D : ℝ := (Fintype.card Seed : ℝ)
-    let μR : ℝ := (#R : ℝ) / Fintype.card Output
-    (#(Finset.univ.filter fun x : Input =>
-      ε * D < |(#(Finset.univ.filter fun s : Seed => ext x s ∈ R) : ℝ) - μR * D|) : ℝ) <
-      (2 : ℝ) ^ (k + 1) := by
-  classical
-  intro D μR
-  let cnt (x : Input) : ℝ := (#(Finset.univ.filter fun s : Seed => ext x s ∈ R) : ℝ)
-  have hsub : (Finset.univ.filter fun x : Input => ε * D < |cnt x - μR * D|) ⊆
-      (Finset.univ.filter fun x : Input => ε * D < (1 : ℝ) * (cnt x - μR * D)) ∪
-        (Finset.univ.filter fun x : Input => ε * D < (-1 : ℝ) * (cnt x - μR * D)) := fun x hx => by
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_union] at hx ⊢
-    rcases lt_abs.mp hx with h1 | h2
-    · exact Or.inl (by linarith)
-    · exact Or.inr (by linarith)
-  have hcard : (#(Finset.univ.filter fun x : Input => ε * D < |cnt x - μR * D|) : ℝ) ≤
-      (#(Finset.univ.filter fun x : Input => ε * D < (1 : ℝ) * (cnt x - μR * D)) : ℝ) +
-        (#(Finset.univ.filter fun x : Input => ε * D < (-1 : ℝ) * (cnt x - μR * D)) : ℝ) := by
-    exact_mod_cast (Finset.card_le_card hsub).trans (Finset.card_union_le _ _)
-  have hpow : (2 : ℝ) ^ (k + 1) = (2 : ℝ) ^ k + (2 : ℝ) ^ k := by
-    rw [Real.rpow_add two_pos, Real.rpow_one]
-    ring
-  linarith [h.card_bad_avgSampler_oneSided_lt R 1 (Or.inl rfl),
-    h.card_bad_avgSampler_oneSided_lt R (-1) (Or.inr rfl)]
-/-- **Explicit GUV09 weak-source averaging sampler**: instantiating Zuckerman's Theorem 2.12 with
-`guvExt p` yields an explicit two-sided averaging sampler with logarithmic seed `p.seedLen`. -/
+/-- **Information-theoretic GUV09 weak-source averaging sampler**: instantiating
+`IsExtractor.card_bad_avgSampler_lt` ([ChattopadhyayZuckerman2019], Theorem 2.12) with the
+`noncomputable` `guvExt p` (matched bit-for-bit by `guvExtBits`, with TM polytime certification
+deferred to `#895`/`#3041`) yields a two-sided averaging sampler with logarithmic seed
+`p.seedLen`. -/
 theorem guvExt_avgSampler (p : GUVParams) (hk : p.minEnt ≤ p.inLen)
     (hk_lo : 4 * p.errBits + 2 ≤ p.minEnt) (R : Finset (BitString p.outLen)) :
     let D : ℝ := (2 : ℝ) ^ p.seedLen
@@ -1422,7 +1319,7 @@ theorem guvExt_avgSampler (p : GUVParams) (hk : p.minEnt ≤ p.inLen)
     Real.rpow_natCast] using h
 /-! ### Non-vacuity and boundary witnesses -/
 /-- Non-vacuity witness: concrete GUV09 strong extractor at `n = 16`, `k = 10`, `ε = 1 / 4 < 1 / 2`
-(`errBits = 2`), yielding output `5 ≥ 10 / 2`, explicit logarithmic seed bound, and bit-for-bit
+(`errBits = 2`), yielding output `5 ≥ 10 / 2`, logarithmic seed bound, and bit-for-bit
 agreement with `guvExtBits`. -/
 private example :
     let p : GUVParams := ⟨16, 10, 2⟩
@@ -1433,7 +1330,7 @@ private example :
   ⟨(isStrongExtractor_guvExt ⟨16, 10, 2⟩ (by decide) (by decide)).mono le_rfl
       (by norm_num [GUVParams.err]), by decide,
     by simpa [GUVParams.seedLen, show Nat.clog 2 16 = 4 by decide] using guvSeedLen_le 16 2,
-    guvExtBits_eq ⟨16, 10, 2⟩ (by decide)⟩
+    guvExtBits_eq ⟨16, 10, 2⟩⟩
 /-- Real-error `guvParamsFor` witness at `n = 32`, `k = 20`, `ε = 1 / 4` (nontrivial error
 `1 / 4 < 1 / 2`, exposed `inLen = 32`, output `≥ 10`, explicit logarithmic seed bound). -/
 private example :
