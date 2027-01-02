@@ -12,6 +12,7 @@ public import Cslib.Computability.Circuit.Boolean.Complexity
 public import Cslib.Computability.Circuit.Simulation
 public import CslibFrontier.Computability.Circuit.SourceComplexity
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Basis
+public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.XorAnd
 import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Synthesis
 import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Decomposition
@@ -34,6 +35,12 @@ Proves that the Zhegalkin basis `{⊕, ∧, 1}` simulates the De Morgan basis an
   `multiplicativeComplexity_le_of_computes`, `multiplicativeComplexity_le_iff`,
   `exists_computes_cost_eq_multiplicativeComplexity`, `multiplicativeComplexity_le_complexity`:
   exact characterizations and complexity comparison for `multiplicativeComplexity`.
+* `Cslib.Circuits.Boolean.Zhegalkin.XorAndCircuit.multiplicativeComplexity_eval_le`,
+  `Cslib.Circuits.Boolean.Zhegalkin.le_multiplicativeComplexity_iff`: `multiplicativeComplexity f`
+  is the least number of AND gates of an XOR–AND circuit in affine normal form computing all
+  outputs of `f`, each gate counted once however many outputs read it.
+* `Cslib.Circuits.Boolean.Zhegalkin.multiplicativeComplexity_le_quadraticMultiplicativeComplexity`:
+  restricting to quadratic circuits can only increase the cost.
 
 ## References
 
@@ -148,5 +155,123 @@ theorem multiplicativeComplexity_le_complexity {n m : ℕ} (f : (Fin n → Bool)
   exact (multiplicativeComplexity_le_of_computes c hc).trans (c.program.cost_le_mul (b := 1)
     (fun op => by cases op <;> decide) |>.trans_eq (by simp [hsize]))
 
+
+/-! ### XOR–AND circuits in affine normal form -/
+
+/-- An affine form in available functions costs no conjunction gate. -/
+private theorem exists_costSynthesis_affineForm {n k : ℕ} {s : Set (BooleanFunction n)}
+    (hin : inputs n ⊆ s) (h0 : constZero n ∈ s) (h1 : constOne n ∈ s) (A : AffineForm n k)
+    (g : Fin k → BooleanFunction n) (hg : ∀ j, g j ∈ s) :
+    ∃ a, CostSynthesis interpretation andCost s {fun x => A.eval x (fun j => g j x)} a 0 := by
+  classical
+  let F : Option (Fin n ⊕ Fin k) → BooleanFunction n
+    | none => constOne n
+    | some (.inl i) => fun x => x i
+    | some (.inr j) => g j
+  let coef : Option (Fin n ⊕ Fin k) → Bool
+    | none => A.const
+    | some (.inl i) => A.input i
+    | some (.inr j) => A.gate j
+  have hF : ∀ t ∈ Finset.univ.filter (fun t => coef t = true), F t ∈ s := by
+    rintro (_ | i | j) _
+    · exact h1
+    · exact hin ⟨i, rfl⟩
+    · exact hg j
+  refine ⟨_, (sum_of_mem_of_zero (G := Bool) (addOp := Op.xor) rfl (fun _ => rfl) rfl h0
+    _ F hF).mono Set.Subset.rfl ?_ le_rfl le_rfl⟩
+  rintro _ rfl
+  refine Set.mem_singleton_iff.mpr (funext fun x => ?_)
+  symm
+  have hmul (u v : Bool) : (if u = true then v else 0) = u * v := by cases u <;> rfl
+  rw [Finset.sum_filter, Fintype.sum_option, Fintype.sum_sum_type]
+  simp only [hmul, F, coef, AffineForm.eval, constOne]
+  rw [show A.const * true = A.const from Bool.and_true _, add_assoc]
+
+/-- The first `k` AND gates of an XOR–AND circuit cost `k` conjunction gates. -/
+private theorem exists_costSynthesis_gateValues {n m : ℕ} (C : XorAndCircuit n m) :
+    ∀ k ≤ C.size, ∃ a, CostSynthesis interpretation andCost (inputs n ∪ {constZero n, constOne n})
+      {f | ∃ r : Fin C.size, r.val < k ∧ f = fun x => C.gateValues x r} a k := by
+  intro k
+  induction k with
+  | zero =>
+    intro _
+    exact ⟨0, CostSynthesis.of_subset fun f ⟨r, hr, _⟩ => absurd hr (Nat.not_lt_zero _)⟩
+  | succ k ih =>
+    intro hk
+    obtain ⟨a, h⟩ := ih (Nat.le_of_succ_le hk)
+    let r : Fin C.size := ⟨k, hk⟩
+    let s₁ := (inputs n ∪ {constZero n, constOne n}) ∪
+      {f | ∃ r : Fin C.size, r.val < k ∧ f = fun x => C.gateValues x r}
+    let g : Fin k → BooleanFunction n := fun j x => C.gateValues x (Fin.castLE r.isLt.le j)
+    have hin : inputs n ⊆ s₁ := fun f hf => Or.inl (Or.inl hf)
+    have h0 : constZero n ∈ s₁ := Or.inl (Or.inr (Or.inl rfl))
+    have h1 : constOne n ∈ s₁ := Or.inl (Or.inr (Or.inr rfl))
+    have hg : ∀ j, g j ∈ s₁ := fun j => Or.inr ⟨Fin.castLE r.isLt.le j, j.isLt, rfl⟩
+    obtain ⟨aL, hL⟩ := exists_costSynthesis_affineForm hin h0 h1 (C.left r) g hg
+    obtain ⟨aR, hR⟩ := exists_costSynthesis_affineForm hin h0 h1 (C.right r) g hg
+    let args : Fin (signature.Arity Op.and) → BooleanFunction n := fun i =>
+      if i.val = 0 then fun x => (C.left r).eval x (fun j => g j x)
+      else fun x => (C.right r).eval x (fun j => g j x)
+    have hgate := CostSynthesis.gate (I := interpretation) (w := andCost)
+      (s := s₁ ∪ ({fun x => (C.left r).eval x (fun j => g j x)} ∪
+        {fun x => (C.right r).eval x (fun j => g j x)})) Op.and args (fun i => by
+          by_cases hi : i.val = 0
+          · rw [show args i = _ from ite_eq_left hi]
+            exact Or.inr (Or.inl rfl)
+          · rw [show args i = _ from ite_eq_right hi]
+            exact Or.inr (Or.inr rfl))
+    refine ⟨_, (h.comp ((hL.union hR).trans hgate)).mono Set.Subset.rfl ?_ le_rfl
+      (by simp)⟩
+    rintro f ⟨r', hr', rfl⟩
+    rcases Nat.lt_succ_iff_lt_or_eq.mp hr' with hlt | heq
+    · exact Or.inl ⟨r', hlt, rfl⟩
+    · obtain rfl : r' = r := Fin.ext heq
+      refine Or.inr (Set.mem_singleton_iff.mpr (funext fun x => ?_))
+      rw [C.gateValues_apply x r]
+      rfl
+
+/-- An XOR–AND circuit in affine normal form bounds the multiplicative complexity of its output
+vector by its number of AND gates. Each gate is counted once, however many outputs read it. -/
+theorem XorAndCircuit.multiplicativeComplexity_eval_le {n m : ℕ} (C : XorAndCircuit n m) :
+    multiplicativeComplexity C.eval ≤ C.size := by
+  classical
+  let S₀ := inputs n ∪ {constZero n, constOne n}
+  let T := {f | ∃ r : Fin C.size, r.val < C.size ∧ f = fun x => C.gateValues x r}
+  obtain ⟨a, hgates⟩ := exists_costSynthesis_gateValues C C.size le_rfl
+  have hout : ∀ j : Fin m, ∃ a, CostSynthesis interpretation andCost (S₀ ∪ T)
+      {fun x => C.eval x j} a 0 := fun j =>
+    exists_costSynthesis_affineForm (fun f hf => Or.inl (Or.inl hf))
+      (Or.inl (Or.inr (Or.inl rfl))) (Or.inl (Or.inr (Or.inr rfl))) (C.output j)
+      (fun r x => C.gateValues x r) (fun r => Or.inr ⟨r, r.isLt, rfl⟩)
+  choose aOut hOut using hout
+  have hall := (synth_consts n).comp (hgates.comp (CostSynthesis.biUnion Finset.univ
+    (fun j => {fun x => C.eval x j}) aOut (fun _ => 0) (fun j _ => hOut j)))
+  obtain ⟨c, hc, -, hcost⟩ := (hall.mono Set.Subset.rfl
+    (t' := Set.range fun j x => C.eval x j) (by
+      rintro _ ⟨j, rfl⟩
+      exact Or.inr (Or.inr (Set.mem_biUnion (Finset.mem_univ j) rfl))) le_rfl
+    le_rfl).exists_circuit_outputs
+  refine (multiplicativeComplexity_le_of_computes c hc).trans (hcost.trans ?_)
+  simp
+
+/-- A lower bound on multiplicative complexity is a lower bound on the number of AND gates of every
+XOR–AND circuit in affine normal form that computes all outputs. -/
+theorem le_multiplicativeComplexity_iff {n m s : ℕ} {f : (Fin n → Bool) → Fin m → Bool} :
+    s ≤ multiplicativeComplexity f ↔ ∀ C : XorAndCircuit n m, C.eval = f → s ≤ C.size := by
+  constructor
+  · rintro h C rfl
+    exact h.trans C.multiplicativeComplexity_eval_le
+  · intro h
+    obtain ⟨c, hc, hcost⟩ := exists_computes_cost_eq_multiplicativeComplexity f
+    obtain ⟨C, hsize, heval⟩ := exists_xorAndCircuit_eval_eq c
+    exact hcost ▸ hsize ▸ h C (heval.trans (funext hc))
+
+/-- Quadratic circuits are XOR–AND circuits, so multiplicative complexity is at most quadratic
+multiplicative complexity. -/
+theorem multiplicativeComplexity_le_quadraticMultiplicativeComplexity {n m : ℕ}
+    (f : (Fin n → Bool) → Fin m → Bool) :
+    (multiplicativeComplexity f : ℕ∞) ≤ quadraticMultiplicativeComplexity f :=
+  le_quadraticMultiplicativeComplexity_iff.mpr fun C _ heval =>
+    heval ▸ C.multiplicativeComplexity_eval_le
 
 end Cslib.Circuits.Boolean.Zhegalkin

@@ -13,6 +13,7 @@ public import Cslib.Computability.Circuit.Simulation
 public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Basis
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Synthesis
+public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.XorAnd
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Algebra.Ring.BooleanRing
 import CslibFrontier.Computability.Circuit.Simulation
@@ -34,6 +35,8 @@ decomposition (`linForm`, `PaddedDecomp`, `exists_paddedDecomp`) consumed privat
 ## Main results
 
 * `Cslib.Circuits.Boolean.Zhegalkin.exists_trace_eq_linForm`: all wires share one signal vector.
+* `Cslib.Circuits.Boolean.Zhegalkin.exists_xorAndCircuit_eval_eq`: every `{⊕, ∧, 1}`-circuit has
+  an affine normal form `XorAndCircuit` with one AND gate per conjunction gate.
 * `Cslib.Circuits.Boolean.Zhegalkin.synth_consts`, `exists_paddedDecomp`:
   constant synthesis and existence of padded causal decompositions.
 -/
@@ -274,6 +277,60 @@ theorem exists_trace_eq_linForm {n g : ℕ} (p : Program signature n g) :
       ∃ c a b, ∀ x, p.trace interpretation x w = linForm c a b signals x := by
   obtain ⟨d⟩ := exists_progDecomp p
   exact ⟨d.gFn, fun w => ⟨d.cW w, d.wX w, d.wG w, d.trace_eq w⟩⟩
+
+private theorem linForm_eq_eval {n k : ℕ} (c : Bool) (a : Fin n → Bool) (b : Fin k → Bool)
+    (gFn : Fin k → BooleanFunction n) (x : Fin n → Bool) :
+    linForm c a b gFn x = (⟨c, a, b⟩ : AffineForm n k).eval x (fun ℓ => gFn ℓ x) := by
+  have hmul (u v : Bool) : (if u then v else (0 : Bool)) = u * v := by cases u <;> rfl
+  simp only [linForm, AffineForm.eval, hmul]
+  cases c <;> rfl
+
+/-- A causal coefficient vector reads only the first `r` signals. -/
+private theorem sum_gate_eq_of_causal {k r : ℕ} (hr : r ≤ k) (b : Fin k → Bool)
+    (hb : ∀ ℓ : Fin k, r ≤ ℓ.val → b ℓ = false) (g : Fin k → Bool) :
+    ∑ ℓ, b ℓ * g ℓ = ∑ j : Fin r, b (Fin.castLE hr j) * g (Fin.castLE hr j) := by
+  refine (Fintype.sum_of_injective (Fin.castLE hr) (Fin.castLE_injective hr) _ _
+    (fun ℓ hℓ => ?_) (fun _ => rfl)).symm
+  have : r ≤ ℓ.val := by
+    by_contra hlt
+    exact hℓ ⟨⟨ℓ.val, by omega⟩, Fin.ext rfl⟩
+  rw [hb ℓ this]
+  rfl
+
+/-- Every `{⊕, ∧, 1}`-circuit is described by an XOR–AND circuit in affine normal form with one
+AND gate per conjunction gate. All outputs read the same AND gates. -/
+theorem exists_xorAndCircuit_eval_eq {n m : ℕ} (c : Circuit signature n m) :
+    ∃ C : XorAndCircuit n m, C.size = c.program.cost andCost ∧
+      C.eval = c.eval interpretation := by
+  obtain ⟨d⟩ := exists_progDecomp c.program
+  let k := c.program.cost andCost
+  let form (i : Fin (2 * k)) (r : ℕ) (hr : r ≤ k) : AffineForm n r :=
+    ⟨d.cH i, d.aX i, fun j => d.aG i (Fin.castLE hr j)⟩
+  let C : XorAndCircuit n m :=
+    { size := k
+      left := fun r => form ⟨2 * r.val, by omega⟩ r.val r.isLt.le
+      right := fun r => form ⟨2 * r.val + 1, by omega⟩ r.val r.isLt.le
+      output := fun j => ⟨d.cW (c.outputs j), d.wX (c.outputs j), d.wG (c.outputs j)⟩ }
+  have hform (x : Fin n → Bool) (r : Fin k) (i : Fin (2 * k)) (hi : i.val / 2 = r.val)
+      (hg : ∀ j : Fin r.val, C.gateValues x (Fin.castLE r.isLt.le j) =
+        d.gFn (Fin.castLE r.isLt.le j) x) :
+      (form i r.val r.isLt.le).eval x (fun j => C.gateValues x (Fin.castLE r.isLt.le j)) =
+        linForm (d.cH i) (d.aX i) (d.aG i) d.gFn x := by
+    rw [linForm_eq_eval]
+    simp only [AffineForm.eval, form, hg]
+    rw [sum_gate_eq_of_causal r.isLt.le (d.aG i) (fun ℓ hℓ => d.causal i ℓ (by omega))]
+  have hgates (x : Fin n → Bool) (r : Fin k) : C.gateValues x r = d.gFn r x := by
+    induction r using WellFoundedLT.induction with
+    | ind r ih =>
+      have hg (j : Fin r.val) : C.gateValues x (Fin.castLE r.isLt.le j) =
+          d.gFn (Fin.castLE r.isLt.le j) x := ih _ j.isLt
+      rw [C.gateValues_apply x r, d.gFn_eq r x]
+      exact congrArg₂ (· * ·) (hform x r _ (by dsimp only; omega) hg)
+        (hform x r _ (by dsimp only; omega) hg)
+  refine ⟨C, rfl, funext fun x => funext fun j => ?_⟩
+  change (C.output j).eval x (C.gateValues x) = c.program.trace interpretation x (c.outputs j)
+  rw [d.trace_eq, linForm_eq_eval]
+  exact congrArg _ (funext fun ℓ => hgates x ℓ)
 
 /-- `M`-padded causal affine decomposition of a `{⊕, ∧, 1}`-circuit computing `f`. -/
 structure PaddedDecomp {n : ℕ} (f : BooleanFunction n) (M k : ℕ) where
