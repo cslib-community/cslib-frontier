@@ -83,6 +83,10 @@ No `CslibFrontierResults/` entry is claimed.
 * `Cslib.Crypto.RLWE.TFHE.phase_autPBS`, `Cslib.Crypto.RLWE.TFHE.autPBS_correct`,
   `Cslib.Crypto.RLWE.TFHE.autPBS_decode_correct`: raw phase identity, LUT evaluation correctness
   with input-independent noise `≤ autPBSNoiseBound`, and rounded `ZMod.modulusSwitch p` decoding.
+* `Cslib.Crypto.RLWE.TFHE.zero_mask_lweKeySwitch_eq`,
+  `Cslib.Crypto.RLWE.TFHE.autBlindRotate_zero_n`, `Cslib.Crypto.RLWE.TFHE.zero_mask_pbs_correct`:
+  zero-mask key-switch identity and zero-dimension (`n = 0`) automorphic blind-rotation and PBS
+  correctness without key-switching or gadget hypotheses.
 * `Cslib.Crypto.RLWE.TFHE.negTarget_inj`, `Cslib.Crypto.RLWE.TFHE.posTarget_inj`,
   `Cslib.Crypto.RLWE.TFHE.negTarget_ne_posTarget`, `Cslib.Crypto.RLWE.TFHE.sum_coset_buckets`,
   `Cslib.Crypto.RLWE.TFHE.sum_countEq_cosets`, `Cslib.Crypto.RLWE.TFHE.phase_mulBucket`,
@@ -1154,6 +1158,100 @@ theorem autPBS_correct {m q ℓ_g ℓ_ak ℓ_ks n : ℕ} [NeZero q] (hm : 1 ≤ 
     (by simpa only [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] using hms_bd)
     (by simpa only [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] using htol)
   exact ⟨e_out, by rwa [hwrap, hflat δ hδ] at hpbs_ph, hpbs_bd⟩
+
+/-- Extracting and LWE key-switching a noiseless zero-mask RLWE ciphertext preserves the zero mask
+and reads off coefficient `0` unconditionally. -/
+theorem zero_mask_lweKeySwitch_eq {d n q ℓ_ks : ℕ} [NeZero d] (b_ks : ℕ)
+    (ksk : LWEKeySwitchKey d n q ℓ_ks) (p : Negacyclic (ZMod q) d) :
+    lweKeySwitch b_ks ksk (sampleExtract ⟨0, p⟩) = ⟨0, p.coeffs 0⟩ := by
+  have hmask : (sampleExtract (⟨0, p⟩ : Ciphertext d q)).mask = 0 := funext fun j => by
+    simp [sampleExtract_mask]
+  ext i
+  · rw [lweKeySwitch_mask, hmask]
+    simp [Cslib.Radix.digit_eq_div_pow_mod]
+  · rw [lweKeySwitch_body, hmask, sampleExtract_body]
+    simp [Cslib.Radix.digit_eq_div_pow_mod]
+
+/-- Zero-dimension (`n = 0`) automorphic blind rotation acts as the identity coset walk and
+multiplies the test polynomial by `X^{-b.val}` with zero mask, independent of `abk`. -/
+theorem autBlindRotate_zero_n {m q ℓ_g ℓ_ak : ℕ} (b_g b_ak : ℕ)
+    (abk : AutBootKey m q ℓ_g ℓ_ak 0) (b : ZMod (2 * 2 ^ m))
+    (tv : Negacyclic (ZMod q) (2 ^ m)) :
+    autBlindRotate b_g b_ak abk Fin.elim0 b tv =
+      ⟨0, negacyclicMonomial (2 * 2 ^ m - b.val) * tv⟩ := by
+  have hfold (r k : ℕ) (hk : Odd k) (ksk : KeySwitchKey (2 ^ m) q ℓ_ak)
+      (p : Negacyclic (ZMod q) (2 ^ m)) :
+      Fin.foldl r (fun acc _ => automorphKeySwitch b_ak ℓ_ak k hk ksk acc) ⟨0, p⟩ =
+        ⟨0, galoisAutomorph (k ^ r) hk.pow p⟩ := by
+    induction r generalizing p with
+    | zero => simp
+    | succ r ih =>
+      rw [Fin.foldl_succ_last, ih, automorphKeySwitch_zero_mask b_ak k hk ksk _ rfl,
+        Ciphertext.mapAut, map_zero, galoisAutomorph_comp]
+      exact congrArg (Ciphertext.mk 0) (galoisAutomorph_congr _ _ (by rw [pow_succ']) p)
+  have hneg := hfold (2 ^ m / 2) 5 odd_five abk.ak5
+    (galoisAutomorph (2 * 2 ^ m - 1) (odd_two_mul_two_pow_sub_one m) tv)
+  have hpos := hfold (2 ^ m / 2) 5 odd_five abk.ak5
+    (galoisAutomorph (2 * 2 ^ m - 1) (odd_two_mul_two_pow_sub_one m)
+      (galoisAutomorph (5 ^ (2 ^ m / 2)) odd_five.pow
+        (galoisAutomorph (2 * 2 ^ m - 1) (odd_two_mul_two_pow_sub_one m) tv)))
+  have h5 : (5 ^ (2 ^ m / 2) : ZMod (2 * 2 ^ m)) = 1 := by
+    cases m with
+    | zero => simp
+    | succ m => simpa using zmod_five_pow_halfDim_eq_one (m := m + 1) (by omega)
+  have hneg1 : ((2 * 2 ^ m - 1 : ℕ) : ZMod (2 * 2 ^ m)) = -1 := by
+    rw [Nat.cast_sub (Nat.succ_le_of_lt (by positivity)), ZMod.natCast_self, Nat.cast_one,
+      zero_sub]
+  have hmod : (5 ^ (2 ^ m / 2) * ((2 * 2 ^ m - 1) * (5 ^ (2 ^ m / 2) * (2 * 2 ^ m - 1)))) %
+      (2 * 2 ^ m) = 1 % (2 * 2 ^ m) := by
+    have : NeZero (2 * 2 ^ m) := ⟨by positivity⟩
+    have hv := congrArg ZMod.val (show ((5 ^ (2 ^ m / 2) *
+        ((2 * 2 ^ m - 1) * (5 ^ (2 ^ m / 2) * (2 * 2 ^ m - 1))) : ℕ) : ZMod (2 * 2 ^ m)) = 1 by
+      push_cast
+      rw [h5, hneg1]
+      ring)
+    simpa only [ZMod.val_natCast, ZMod.val_one_eq_one_mod] using hv
+  rw [autBlindRotate_eq]
+  simp only [mulBucket, Fin.foldl_zero]
+  rw [hneg, automorphKeySwitch_zero_mask b_ak (2 * 2 ^ m - 1) (odd_two_mul_two_pow_sub_one m)
+    abk.akNeg _ rfl]
+  simp only [Ciphertext.mapAut, map_zero]
+  rw [hpos]
+  simp only [Ciphertext.mulConst, mul_zero, galoisAutomorph_comp]
+  rw [galoisAutomorph_congr _ odd_one hmod, galoisAutomorph_one]
+
+/-- Zero-dimension (`n = 0`) odd-mask PBS correctness: sample extraction and LWE key-switching of a
+noiseless zero-mask rotated test polynomial evaluate `f mSlot` with zero output noise and no
+key-switching or gadget hypotheses. -/
+theorem zero_mask_pbs_correct {d q ℓ_ks B_out : ℕ} [NeZero d] [NeZero q]
+    (b_ks : ℕ) (s_in : Fin 0 → ℤ) (ksk : LWEKeySwitchKey d 0 q ℓ_ks)
+    (f : ZMod (2 * d) → ZMod q) (hf : IsNegacyclicLUT d q f)
+    (ct : LWECiphertext 0 q) (mSlot : ZMod (2 * d)) (μ_q : ℤ) (η : ℚ)
+    (hph : ct.phase (fun i => (s_in i : ZMod q)) = (μ_q : ZMod q))
+    (htol : ∃ k : ℤ,
+      |(2 * d : ℚ) / q * (μ_q : ℚ) - ((mSlot.val : ℚ) + (k : ℚ) * (2 * d : ℚ))| ≤ η)
+    (hflat : ∀ δ : ℤ, |(δ : ℚ)| ≤ η + (1 / 2 + ∑ i : Fin 0, |(s_in i : ℚ)|) →
+      f (mSlot + (δ : ZMod (2 * d))) = f mSlot) :
+    let ct_ms := lweModSwitchOdd (2 * d) ct
+    ∃ e_out : ℤ,
+      (lweKeySwitch b_ks ksk (sampleExtract
+        ⟨0, negacyclicMonomial (2 * d - ct_ms.body.val) * testPoly f⟩)).phase
+        (fun i => (s_in i : ZMod q)) = f mSlot + (e_out : ZMod q) ∧ |e_out| ≤ B_out := by
+  have : NeZero (2 * d) := ⟨by
+    have := NeZero.pos d
+    omega⟩
+  obtain ⟨μ_ms, hms_ph, hms_bd⟩ := phase_lweModSwitchOdd_error_le (NeZero.pos q) (Q := 2 * d)
+    s_in ct μ_q hph
+  have hbody : (lweModSwitchOdd (2 * d) ct).body = (μ_ms : ZMod (2 * d)) := by
+    simpa [LWECiphertext.phase, dotProduct] using hms_ph
+  obtain ⟨δ, hδ, hwrap⟩ := exists_offset_mod_eq μ_ms mSlot ((2 * d : ℚ) / q * μ_q) η
+    (1 / 2 + ∑ i : Fin 0, |(s_in i : ℚ)|)
+    (by simpa only [Nat.cast_mul, Nat.cast_ofNat] using hms_bd)
+    (by simpa only [Nat.cast_mul, Nat.cast_ofNat] using htol)
+  dsimp only
+  rw [zero_mask_lweKeySwitch_eq]
+  exact ⟨0, by simp [LWECiphertext.phase, coeffs_zero_negacyclicMonomial_mul_testPoly f hf,
+    hbody, hwrap, hflat δ hδ], by simp⟩
 
 /-- **End-to-end automorphic PBS decoding correctness (`autPBS_decode_correct`)**: under the strict
 noise budget `2 * p * autPBSNoiseBound ... + 2 * (p - 1) * (q % p) < q`, nearest-integer decoding

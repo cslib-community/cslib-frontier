@@ -166,9 +166,9 @@ theorem decodeBoolResidues_eq {n q : ℕ} (s : Fin n → Bool) (ct : LWECipherte
       decodeBool q s ct := by
   by_cases hq : q = 0
   · subst hq
-    simp [decodeBoolResidues, decodeBool]
+    simp [decodeBoolResidues, decodeBoolMod]
   · let : NeZero q := ⟨hq⟩
-    rw [decodeBoolResidues, decodeBool, lwePhaseResidues_eq]
+    rw [decodeBoolResidues, decodeBool, decodeBoolMod, lwePhaseResidues_eq]
 
 /-- `bootConstResidues` agrees unconditionally with the trivial Boolean constant ciphertext
 `⟨0, (boolPhase q b : ZMod q)⟩` (including `n = 0`, `q = 0`, and `q = 1`). -/

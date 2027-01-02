@@ -200,7 +200,7 @@ theorem mkLWEDecodeBool_of_encryptsBool {k n q B B_sm : ℕ} {s_in : Fin k → F
       have hab := abs_sub e (∑ i : Fin k, e_sm i)
       push_cast at hsum_le ⊢
       linarith⟩
-  simpa only [mkLWEDecodeBool, TFHE.decodeBool, TFHE.LWECiphertext.phase, dotProduct,
+  simpa only [mkLWEDecodeBool, TFHE.decodeBoolMod, TFHE.LWECiphertext.phase, dotProduct,
     Finset.univ_eq_empty, Finset.sum_empty, sub_zero] using hdec
 
 /-! ### 2. Multi-Key Sample Extraction and Per-Party LWE Key Switching -/
