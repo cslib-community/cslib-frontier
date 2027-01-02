@@ -19,15 +19,16 @@ register_result "spectrum-theorem" where
   topic := "descriptive complexity"
   sources := [
     { paper := Fagin1974,
-      theorem := "Theorem 6(2)",
-      locator := "SIAM-AMS Proceedings 7 (1974), printed p. 53 (NP₁ is defined on p. 51)" },
+      theorem := "Theorem 6(2), and display (3) on closure under complement",
+      locator := "SIAM-AMS Proceedings 7 (1974), printed pp. 53 and 58 (NP₁ is defined on p. 51)" },
     { paper := JonesSelman1974, theorem := unverified, locator := unverified },
     { paper := DurandJonesMakowskyMore2009,
-      theorem := "Theorem 5.5",
+      theorem := "Theorem 5.5 and Corollary 5.6",
       locator := "arXiv:0907.5495v1, p. 29" }
   ]
   theorems := [
-    Cslib.Logic.FO.isFOSpectrum_iff_mem_NE
+    Cslib.Logic.FO.isFOSpectrum_iff_mem_NE,
+    Cslib.Logic.FO.forall_isFOSpectrum_compl_iff
   ]
   review := .recorded
   reviewNote := "No independent source check yet. On the authoring side, an AI agent read \
@@ -43,4 +44,7 @@ register_result "spectrum-theorem" where
     function symbols), least significant digit first (the paper writes the most significant digit \
     first), and NTIME asks that all computation paths halt within the bound (the paper bounds an \
     accepting computation on each accepted word). None of them changes the class of spectra or NE, \
-    but these three equivalences are not stated in Lean."
+    but these three equivalences are not stated in Lean. The second theorem says that spectra are \
+    closed under complement in the positive integers iff NE encBits is closed under complement. It \
+    decides neither side: the left side is Asser's problem, which is open. The corresponding \
+    statement of display (3) for generalized spectra and NP is not registered here."
