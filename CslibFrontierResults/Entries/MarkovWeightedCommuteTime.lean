@@ -26,7 +26,13 @@ register_result "levin-peres-weighted-commute-time-identity" where
         p. 131 / PDF p. 147" }
   ]
   theorems := [Cslib.Probability.MarkovChain.hittingTime_add_hittingTime_ofSymmetricWeights]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "weighted-commute-final-source (independent AI agent, not human review) \
+    checked commit b591b15f9f36b6a5e5b7e389b3bb53012d3dcc9c against Levin–Peres, \
+    Markov Chains and Mixing Times, 2nd ed. (2017), mcmt2e.pdf (461 pp., SHA-256 \
+    9ef39f9467d9647ff3f5e8747b9ce24b7a90d13be2f8156fbd827b95b661a772), \
+    §10.3 Proposition 10.7, eq. (10.14), printed p. 132 / PDF p. 148. Evidence: \
+    https://github.com/cslib-community/cslib-frontier/pull/25885#issuecomment-8295890722"
   scope := "For every pair of vertices in a finite symmetric nonnegative conductance matrix A \
     with connected positive support, the sum of opposite expected hitting times of the \
     row-normalized walk is ENNReal.ofReal (C * R(u,v)), where R is the unit-current voltage drop \
@@ -49,7 +55,13 @@ register_result "levin-peres-effective-resistance-triangle" where
         model §9.1 p. 116 / PDF p. 132; resistance §9.4 eq. (9.11), p. 119 / PDF p. 135" }
   ]
   theorems := [Cslib.Probability.MarkovChain.weightedEffectiveResistance_triangle]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "weighted-triangle-final-source (independent AI agent, not human review) \
+    checked commit b591b15f9f36b6a5e5b7e389b3bb53012d3dcc9c against Levin–Peres, \
+    Markov Chains and Mixing Times, 2nd ed. (2017), mcmt2e.pdf (461 pp., SHA-256 \
+    9ef39f9467d9647ff3f5e8747b9ce24b7a90d13be2f8156fbd827b95b661a772), \
+    §10.3 Corollary 10.8, eq. (10.15), printed p. 132 / PDF p. 148. Evidence: \
+    https://github.com/cslib-community/cslib-frontier/pull/25885#issuecomment-8295890722"
   scope := "For every three vertices a, b, c of a finite symmetric nonnegative conductance \
     matrix with connected positive support, the unit-current voltage drops satisfy \
     R(a,c) ≤ R(a,b) + R(b,c). The source derives this from Proposition 10.7 under the same \
