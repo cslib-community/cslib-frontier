@@ -22,8 +22,6 @@ register_result "airom-salted-stealth-addr-defs" where
     Cslib.Crypto.AIROM.SaltedStealthAddr.saltedStealthScan_send,
     Cslib.Crypto.AIROM.SaltedStealthAddr.saltedStealthCheck_send,
     Cslib.Crypto.AIROM.SaltedStealthAddr.saltedStealthDeriveSpendKey_smul,
-    Cslib.Crypto.AIROM.SaltedStealthAddr.saltedStealthScan_eq_deriveSpendKey_smul,
-    Cslib.Crypto.AIROM.SaltedStealthAddr.saltedStealthCheck_eq_true_iff,
     Cslib.Crypto.AIROM.SaltedStealthAddr.saltedStealthSend_addr_injective
   ]
   corollaries := [

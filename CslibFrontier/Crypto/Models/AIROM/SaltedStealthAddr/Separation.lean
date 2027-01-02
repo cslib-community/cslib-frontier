@@ -163,17 +163,6 @@ public theorem advantage_unsaltedStealthUnlinkAdversary_eq {F G : Type} {S : ℕ
 
 /-! ### Concrete Salted-vs-Unsalted Unlinkability Separation Witness -/
 
-private theorem bijective_smul_one_zmod (p : ℕ) [Fact p.Prime] :
-    @Function.Bijective (ZMod p) (ZMod p) fun k =>
-      @HSMul.hSMul (ZMod p) (ZMod p) (ZMod p)
-        (@instHSMul (ZMod p) (ZMod p) DistribMulAction.toDistribSMul.toSMul) k (1 : ZMod p) := by
-  have h : (fun k : ZMod p =>
-      @HSMul.hSMul (ZMod p) (ZMod p) (ZMod p)
-        (@instHSMul (ZMod p) (ZMod p) DistribMulAction.toDistribSMul.toSMul) k (1 : ZMod p)) =
-      id := funext fun k => mul_one k
-  rw [h]
-  exact Function.bijective_id
-
 /-- **Salted vs. Unsalted Unlinkability Separation.** At `F = G = ZMod 3`, `g = 1`, `S = 3`,
 `T = 0`: unsalted achieves exact advantage `4 / 9`, while every `(3, 0)`-`AI-ROM` adversary against
 `Salt = BitString 16` achieves advantage `< 1 / 4`. -/
@@ -194,10 +183,10 @@ public theorem salted_vs_unsalted_stealth_unlink_separation :
   constructor
   · have hS : Fintype.card (ZMod 3) ≤ 3 := by simp [ZMod.card]
     refine ⟨hS, isQueryBounded_unsaltedStealthUnlinkAdversary _ hS, ?_⟩
-    rw [advantage_unsaltedStealthUnlinkAdversary_eq _ (bijective_smul_one_zmod 3) hS, ZMod.card]
+    rw [advantage_unsaltedStealthUnlinkAdversary_eq _ (by simp [smul_eq_mul]) hS, ZMod.card]
     norm_num
   · intro A hA
-    have h := airom_saltedStealthUnlink_lin_of_cdh_le (1 : ZMod 3) (bijective_smul_one_zmod 3)
+    have h := airom_saltedStealthUnlink_lin_of_cdh_le (1 : ZMod 3) (by simp [smul_eq_mul])
       A hA (P := 2048) (by norm_num) (slack := 4) (by norm_num) (ε := 0) fun _ _ => by
         simp [saltedStealthCDHGame, Game.succProbability]
     have hSalt : Fintype.card (BitString 16) = 2 ^ 16 := by simp [BitString]

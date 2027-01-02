@@ -12,6 +12,7 @@ import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.DensityBounds
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.PMF.UniformIndex
@@ -68,12 +69,6 @@ private instance [Fintype Salt] : Fintype (Inst Salt F) :=
 
 private instance [Nonempty Salt] : Nonempty (Inst Salt F) :=
   ⟨⟨Classical.arbitrary Salt, 1, 0, 1⟩⟩
-
-private theorem toOuterMeasure_ne_top {α : Type} (μ : PMF α) (s : Set α) :
-    μ.toOuterMeasure s ≠ ⊤ :=
-  ne_top_of_le_ne_top ENNReal.one_ne_top <| by
-    have hu : μ.toOuterMeasure Set.univ = 1 := by simp [PMF.toOuterMeasure_apply]
-    exact (μ.toOuterMeasure.mono (Set.subset_univ s)).trans_eq hu
 
 omit [AddCommGroup G] [Module F G] in
 private theorem eval_sample4_avg [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] {P : ℕ}
@@ -194,7 +189,7 @@ private theorem bfrom_unfixed_point_le [Fintype Salt] [DecidableEq Salt] {P : �
     simp [evalAgainstOracle, saltedStealthRandLoop, run_bind, run_sample, ProbComp.eval_bind,
       ProbComp.eval_uniform, adv, o]
   rw [← ENNReal.coe_toReal]
-  refine ENNReal.toReal_mono (toOuterMeasure_ne_top _ _) ?_
+  refine ENNReal.toReal_mono (Probability.PMF.toOuterMeasure_ne_top _ _) ?_
   rw [hupd, hrand]
   refine (Game.coe_advantage_bind_le_tsum O.toPMF _ _).trans ?_
   rw [PMF.toOuterMeasure_bind_apply]
@@ -259,28 +254,35 @@ private theorem prob_hit_le_cdh_succ {k : ℕ} {α : Type} (a : Salt) (w : G)
       (mul_le_mul' (by norm_cast) (Probability.PMF.inv_le_map_uniformOfFintype_getD 0 htake))
   · simp [hm]
 
-omit [Field F] [Fintype F] [DecidableEq F] [AddCommGroup G] [DecidableEq G] [Module F G] in
-private theorem sum_toOuterMeasure_mem_le {T : ℕ} (a : Salt) (H : SaltedStealthDomain Salt G → F)
+omit [Field F] [Fintype F] [DecidableEq F] [DecidableEq G] [Module F G] in
+private theorem sum_toOuterMeasure_mem_le [Finite Salt] {T : ℕ} (a : Salt)
+    (H : SaltedStealthDomain Salt G → F)
     {α : Type} {p : ProbOracleComp (fun _ : SaltedStealthDomain Salt G => F) α}
     (hp : p.IsQueryBounded T) :
     ∑ z : G, (traceLog H p).toOuterMeasure {l | (a, z) ∈ l} ≤ (T : ℝ≥0∞) := by
-  classical
-  let μ := traceLog H p
-  have hrew (z : G) : μ.toOuterMeasure {l | (a, z) ∈ l} =
-      ∑' l, μ l * (if (a, z) ∈ l then (1 : ℝ≥0∞) else 0) :=
-    (PMF.toOuterMeasure_apply μ _).trans (tsum_congr fun l => by
-      by_cases hm : (a, z) ∈ l <;> simp [Set.indicator, hm])
-  simp_rw [show ∀ z : G, (traceLog H p).toOuterMeasure {l | (a, z) ∈ l} = _ from hrew]
-  rw [← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
-  refine (tsum_le_tsum fun l => ?_).trans_eq
-    (by rw [ENNReal.tsum_mul_right, PMF.tsum_coe μ, one_mul])
-  rw [← Finset.mul_sum]
-  by_cases hl : l ∈ μ.support
-  · exact mul_le_mul_right ((Finset.sum_boole (fun z : G => (a, z) ∈ l) Finset.univ).trans_le <|
-      mod_cast (Finset.card_le_card (t := (l.map Prod.snd).toFinset) fun z hz =>
-        List.mem_toFinset.mpr (List.mem_map.mpr ⟨(a, z), (Finset.mem_filter.mp hz).2, rfl⟩)).trans
-        ((List.toFinset_card_le _).trans (by simpa using length_trace_le H hp hl))) _
-  · simp [not_not.mp ((PMF.mem_support_iff μ l).not.mp hl)]
+  have : Fintype Salt := Fintype.ofFinite Salt
+  have : Nonempty Salt := ⟨a⟩
+  have htsum := tsum_uniformOfFintype_toOuterMeasure_mem_runWith_traceHandler_le
+    (Ev := SaltedStealthDomain Salt G) hp (fun d => PMF.pure (H d)) (fun d _ => [d])
+    (fun _ _ => le_rfl)
+  simp only [tsum_fintype, PMF.uniformOfFintype_apply, ← Finset.mul_sum] at htsum
+  have hcard_ne_zero : (Fintype.card (SaltedStealthDomain Salt G) : ℝ≥0∞) ≠ 0 := by
+    exact_mod_cast Fintype.card_ne_zero
+  have hcard_ne_top : (Fintype.card (SaltedStealthDomain Salt G) : ℝ≥0∞) ≠ ⊤ :=
+    ENNReal.natCast_ne_top _
+  have hall : ∑ d : SaltedStealthDomain Salt G,
+      (traceLog H p).toOuterMeasure {l | d ∈ l} ≤ (T : ℝ≥0∞) := by
+    have hmul := mul_le_mul_right htsum (Fintype.card (SaltedStealthDomain Salt G) : ℝ≥0∞)
+    rw [← mul_assoc, ENNReal.mul_inv_cancel hcard_ne_zero hcard_ne_top, one_mul,
+      mul_comm (T : ℝ≥0∞), ← mul_assoc, ENNReal.mul_inv_cancel hcard_ne_zero hcard_ne_top,
+      one_mul] at hmul
+    refine (Finset.sum_le_sum fun d _ => le_of_eq ?_).trans hmul
+    rw [traceLog, eval_run_trace, PMF.toOuterMeasure_map_apply]
+    rfl
+  refine (Finset.single_le_sum
+    (f := fun a' : Salt => ∑ z : G, (traceLog H p).toOuterMeasure {l | (a', z) ∈ l})
+    (fun _ _ => zero_le) (Finset.mem_univ a)).trans ?_
+  simpa only [Fintype.sum_prod_type] using hall
 
 end SharedHelpers
 
@@ -459,7 +461,8 @@ private theorem bfrom_ddh_loop_le {P T : ℕ} (g : G) (hg : Function.Bijective f
         bfrom_unfixed_point_le g hg O B t.salt t.viewSK t.ephemSK t.spendSK z hfix).trans ?_)
     (by positivity)).trans_eq (add_div _ _ _)
   rw [Finset.sum_add_distrib]
-  exact add_le_add le_rfl ((ENNReal.toReal_sum fun _ _ => toOuterMeasure_ne_top _ _).symm.le.trans
+  exact add_le_add le_rfl
+    ((ENNReal.toReal_sum fun _ _ => Probability.PMF.toOuterMeasure_ne_top _ _).symm.le.trans
     ((ENNReal.toReal_mono (ENNReal.natCast_ne_top T) htsum).trans_eq (ENNReal.toReal_natCast T)))
 
 /-- **BF-ROM Random-DH-Element Indistinguishability (Unconditional).** -/

@@ -57,12 +57,10 @@ and their query bounds.
 
 * `Cslib.Crypto.AIROM.SaltedStealthAddr.saltedStealthScan_send`,
   `Cslib.Crypto.AIROM.SaltedStealthAddr.saltedStealthCheck_send`,
-  `Cslib.Crypto.AIROM.SaltedStealthAddr.saltedStealthDeriveSpendKey_smul`,
-  `Cslib.Crypto.AIROM.SaltedStealthAddr.saltedStealthScan_eq_deriveSpendKey_smul`: exact scanning
+  `Cslib.Crypto.AIROM.SaltedStealthAddr.saltedStealthDeriveSpendKey_smul`: exact scanning
   and spend-key derivation correctness (`B + H(a, r * V) * g = (b + H(a, v * R)) * g`).
-* `Cslib.Crypto.AIROM.SaltedStealthAddr.saltedStealthCheck_eq_true_iff`,
-  `Cslib.Crypto.AIROM.SaltedStealthAddr.saltedStealthSend_addr_injective`: check characterization
-  and hash-to-address injectivity.
+* `Cslib.Crypto.AIROM.SaltedStealthAddr.saltedStealthSend_addr_injective`: hash-to-address
+  injectivity.
 * `Cslib.Crypto.AIROM.SaltedStealthAddr.isQueryBounded_saltedStealthRealExp`,
   `Cslib.Crypto.AIROM.SaltedStealthAddr.isQueryBounded_saltedStealthRandExp`,
   `Cslib.Crypto.AIROM.SaltedStealthAddr.isQueryBounded_saltedStealthDDHRandExp`,
@@ -202,20 +200,6 @@ private theorem smul_comm_gen (g : G) (r v : F) : r • (v • g) = v • (r •
     saltedStealthDeriveSpendKey H a v b (r • g) • g =
       (saltedStealthSend g H a ⟨v • g, b • g⟩ r).stealthAddr := by
   simp only [saltedStealthDeriveSpendKey, saltedStealthSend, add_smul, smul_comm_gen g r v]
-
-/-- Combined scanning and spend-key identity `B + H(a, r * V) * g = (b + H(a, v * R)) * g`. -/
-public theorem saltedStealthScan_eq_deriveSpendKey_smul (g : G)
-    (H : SaltedStealthDomain Salt G → F) (a : Salt) (v b r : F) :
-    b • g + H (a, r • (v • g)) • g = (b + H (a, v • (r • g))) • g := by
-  rw [add_smul, smul_comm_gen g r v]
-
-/-- Exact characterization of `saltedStealthCheck` returning `true`. -/
-public theorem saltedStealthCheck_eq_true_iff [DecidableEq G] (g : G)
-    (H : SaltedStealthDomain Salt G → F) (a : Salt) (v : F) (spendPK : G)
-    (ann : SaltedStealthAnnouncement G) :
-    saltedStealthCheck g H a v spendPK ann = true ↔
-      ann.stealthAddr = spendPK + H (a, v • ann.ephemPK) • g := by
-  rw [saltedStealthCheck, saltedStealthScan, decide_eq_true_eq]
 
 /-- Distinct oracle outputs produce distinct stealth addresses when `k |-> k * g` is injective. -/
 public theorem saltedStealthSend_addr_injective (g : G)

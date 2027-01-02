@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedStealthAddr.Defs
 public import CslibFrontier.Crypto.Negligible
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Models.AIROM.PolyLift
 import CslibFrontier.Crypto.Models.AIROM.SaltedStealthAddr.Unlink
 import CslibFrontier.Probability.PMF.UniformPoint
@@ -32,11 +33,13 @@ Lifts the `(P, T)`-`BF-ROM` recipient unlinkability bounds from `Unlink.lean` to
   (`negligible_airom_saltedStealthUnlink_of_cdh_le`,
   `negligible_airom_saltedStealthUnlink_of_ddh_le`), with no `2 ^ n <= |Salt n|` assumption.
 
-**Scope disclosure (intermediate reduction steps):** The `CDH` and `DDH` theorems assume bounds
-directly on the proof-built target games (`saltedStealthCDHGame`, `saltedStealthDDHRandGame`) for a
-computationally unbounded `AIROMAdversary` without an adversary efficiency class or reduction
-efficiency certificate. Standalone computational `CDH`/`DDH` unlinkability in `AI-ROM` remains
-open.
+**Scope disclosure (#25914):** The `CDH` and `DDH` theorems are intermediate reduction steps whose
+hypotheses bound the proof-built target games (`saltedStealthCDHGame`, `saltedStealthDDHRandGame`)
+directly for a computationally unbounded `AIROMAdversary` without an adversary efficiency class or
+reduction efficiency certificate. For `T >= 2`, `hcdh` requires `P < |G|` (when `P >= |G|`, an
+oracle fixing `H(a₀, v * g) = v` on a fixed salt `a₀` lets a 2-query unbounded adversary recover
+`v` and query `(a, v * R) = (a, (r * v) * g)`). Standalone computational `CDH`/`DDH` unlinkability
+in `AI-ROM` remains open.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedStealthAddr
@@ -53,8 +56,8 @@ variable {Salt F G : Type} [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [AddCommGroup G] [Fintype G] [DecidableEq G] [Module F G]
 
 /-- **AI-ROM Recipient Unlinkability (`CDH` Reduction Step, exponential form).**
-Intermediate reduction step: `hcdh` bounds the proof-built `saltedStealthCDHGame` directly for a
-computationally unbounded `AIROMAdversary`. -/
+Intermediate reduction step (#25914): `hcdh` bounds the proof-built `saltedStealthCDHGame` directly
+for a computationally unbounded `AIROMAdversary`; for `T >= 2`, `hcdh` requires `P < |G|`. -/
 public theorem airom_saltedStealthUnlink_of_cdh_le {S T P : ℕ} (g : G)
     (hg : Function.Bijective fun k : F => k • g)
     (A : SaltedStealthUnlinkAdversary Salt F G S) (hA : A.IsQueryBounded T)
@@ -73,7 +76,8 @@ public theorem airom_saltedStealthUnlink_of_cdh_le {S T P : ℕ} (g : G)
       have hm := mul_le_mul_of_nonneg_left (hcdh O σ) (by positivity : (0 : ℝ) ≤ (T : ℝ))
       linarith
 
-/-- Linearized `AI-ROM` recipient unlinkability `CDH` reduction step. -/
+/-- Linearized `AI-ROM` recipient unlinkability `CDH` reduction step (#25914); for `T >= 2`, `hcdh`
+requires `P < |G|`. -/
 public theorem airom_saltedStealthUnlink_lin_of_cdh_le {S T P : ℕ} (g : G)
     (hg : Function.Bijective fun k : F => k • g)
     (A : SaltedStealthUnlinkAdversary Salt F G S) (hA : A.IsQueryBounded T)
@@ -92,7 +96,8 @@ public theorem airom_saltedStealthUnlink_lin_of_cdh_le {S T P : ℕ} (g : G)
       have hm := mul_le_mul_of_nonneg_left (hcdh O σ) (by positivity : (0 : ℝ) ≤ (T : ℝ))
       linarith
 
-/-- Junk-free pure-ROM (`S = 0`) recipient unlinkability `CDH` corollary (no `P` or `slack`). -/
+/-- Junk-free pure-ROM (`S = 0`) recipient unlinkability `CDH` corollary (no `P` or `slack`;
+intermediate reduction step, #25914). -/
 public theorem airom_saltedStealthUnlink_zero_of_cdh_le {T : ℕ} (g : G)
     (hg : Function.Bijective fun k : F => k • g)
     (A : SaltedStealthUnlinkAdversary Salt F G 0) (hA : A.IsQueryBounded T) {ε : ℝ}
@@ -124,7 +129,9 @@ public theorem airom_saltedStealthDDHRand_rand_le {S T P : ℕ} (g : G)
     A hA hP hslack fun O σ => bfrom_saltedStealthDDHRand_rand_le g hg O (A.online σ)
       (hA.online_bounded σ)
 
-/-- **AI-ROM Recipient Unlinkability Conditional on `DDH`.** -/
+/-- **AI-ROM Recipient Unlinkability Conditional on `DDH`.**
+Intermediate reduction step (#25914): `hddh` bounds the distinguishing advantage against the
+proof-built `saltedStealthDDHRandGame` directly for a computationally unbounded `AIROMAdversary`. -/
 public theorem airom_saltedStealthUnlink_of_ddh_le {S T P : ℕ} (g : G)
     (hg : Function.Bijective fun k : F => k • g)
     (A : SaltedStealthUnlinkAdversary Salt F G S) (hA : A.IsQueryBounded T)
@@ -141,7 +148,8 @@ public theorem airom_saltedStealthUnlink_of_ddh_le {S T P : ℕ} (g : G)
     exact_mod_cast Game.advantage_triangle _ (saltedStealthDDHRandGame g A) _
   linarith [airom_saltedStealthDDHRand_rand_le g hg A hA hP hslack]
 
-/-- Junk-free pure-ROM (`S = 0`) recipient unlinkability `DDH` corollary (no `P` or `slack`). -/
+/-- Junk-free pure-ROM (`S = 0`) recipient unlinkability `DDH` corollary (no `P` or `slack`;
+intermediate reduction step, #25914). -/
 public theorem airom_saltedStealthUnlink_zero_of_ddh_le {T : ℕ} (g : G)
     (hg : Function.Bijective fun k : F => k • g)
     (A : SaltedStealthUnlinkAdversary Salt F G 0) (hA : A.IsQueryBounded T) {ε : ℝ}
@@ -175,24 +183,10 @@ variable {Salt F G : ℕ → Type}
   [∀ n, AddCommGroup (G n)] [∀ n, Fintype (G n)] [∀ n, DecidableEq (G n)]
   [∀ n, Module (F n) (G n)]
 
-omit [∀ n, Nonempty (Salt n)] [∀ n, DecidableEq (F n)] [∀ n, AddCommGroup (G n)]
-  [∀ n, Module (F n) (G n)] in
-private theorem airomGame_eq_bfromGame_of_zero {n S : ℕ}
-    (exp : SaltedStealthUnlinkOnline (Salt n) (F n) (G n) →
-      ProbOracleComp (fun _ : SaltedStealthDomain (Salt n) (G n) => F n) Bool)
-    (A : SaltedStealthUnlinkAdversary (Salt n) (F n) (G n) S) (hS0 : S = 0)
-    (σ₀ : BitString S) :
-    airomGame exp A = bfromGame (P := 0) ⟨∅, le_rfl, fun _ => 0⟩ exp (A.online σ₀) := by
-  have : Subsingleton (BitString S) := by
-    rw [hS0]
-    infer_instance
-  rw [airomGame, bfromGame, BitFixingOracle.toPMF_empty_eq_uniformOracle]
-  refine congrArg (PMF.bind (uniformOracle _ _)) (funext fun H => ?_)
-  exact congrArg (fun σ => ProbComp.eval ((exp (A.online σ)).run fun d => pure (H d)))
-    (Subsingleton.elim (A.preprocess H) σ₀)
-
 /-- Sharp asymptotic `Negligible` recipient unlinkability lift from `saltedStealthCDHGame` via
-`PolyLift.negligible_of_airom_poly` (no `2 ^ n <= |Salt n|` assumption). -/
+`PolyLift.negligible_of_airom_poly` (no `2 ^ n <= |Salt n|` assumption). Intermediate reduction step
+(#25914): `hcdh` bounds the proof-built target game directly without an adversary efficiency class
+or reduction efficiency certificate; for `T n >= 2`, `hcdh` requires `P < |G n|`. -/
 public theorem negligible_airom_saltedStealthUnlink_of_cdh_le
     {S T : ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0} (hT : PolynomiallyBounded T)
     (hSD : Negligible fun n =>
@@ -215,20 +209,26 @@ public theorem negligible_airom_saltedStealthUnlink_of_cdh_le
     (fun d => (hε d).polynomiallyBounded_mul hT) ?_ ?_
   · intro d
     filter_upwards [hcdh d] with n hcdhn hS0
-    set P : ℕ := (n + 1) ^ (d + 1) * (S n + n + 1) * (T n + 1)
-    let σ₀ : BitString (S n) := fun _ => false
-    have hσ := hcdhn (⟨∅, Nat.zero_le P, fun _ => 0⟩ : BitFixingOracle _ _ P) σ₀
-    have heq : saltedStealthCDHGame (P := P) (g n) (T n) ⟨∅, Nat.zero_le P, fun _ => 0⟩
-        ((A n).online σ₀) = saltedStealthCDHGame (P := 0) (g n) (T n) ⟨∅, le_rfl, fun _ => 0⟩
-        ((A n).online σ₀) := by
-      simp only [saltedStealthCDHGame, BitFixingOracle.toPMF_empty_eq_uniformOracle]
-    have hzero := bfrom_saltedStealthUnlink_le (P := 0) (g n) (hg n)
-      ⟨∅, le_rfl, fun _ => 0⟩ ((A n).online σ₀) ((hA n).online_bounded σ₀)
-    simp only [saltedStealthRealGame, saltedStealthRandGame,
-      airomGame_eq_bfromGame_of_zero _ (A n) hS0 σ₀, Nat.cast_zero, zero_div, zero_add,
-      NNReal.coe_one, one_mul, NNReal.coe_mul, NNReal.coe_natCast] at hzero ⊢
-    rw [heq] at hσ
-    exact hzero.trans (mul_le_mul_of_nonneg_left hσ (by positivity))
+    have hzero_aux : ∀ (s : ℕ) (An : SaltedStealthUnlinkAdversary (Salt n) (F n) (G n) s),
+        An.IsQueryBounded (T n) → s = 0 →
+        (∀ (O : BitFixingOracle (SaltedStealthDomain (Salt n) (G n)) (F n)
+            ((n + 1) ^ (d + 1) * (s + n + 1) * (T n + 1))) (σ : BitString s),
+          (Game.succProbability (saltedStealthCDHGame (g n) (T n) O (An.online σ)) : ℝ) ≤
+            (ε d n : ℝ)) →
+        (Game.advantage (saltedStealthRealGame (g n) An) (saltedStealthRandGame (g n) An) : ℝ) ≤
+          (1 : ℝ) * ((T n : ℝ) * (ε d n : ℝ)) := by
+      rintro _ An hAn rfl hcdh0
+      have hσ := hcdh0 ⟨∅, Nat.zero_le _, fun _ => 0⟩ Fin.elim0
+      have heq : saltedStealthCDHGame (g n) (T n)
+          (⟨∅, Nat.zero_le ((n + 1) ^ (d + 1) * (0 + n + 1) * (T n + 1)), fun _ => 0⟩)
+          (An.online Fin.elim0) =
+          saltedStealthCDHGame (P := 0) (g n) (T n) ⟨∅, le_rfl, fun _ => 0⟩
+          (An.online Fin.elim0) := by
+        simp only [saltedStealthCDHGame, BitFixingOracle.toPMF_empty_eq_uniformOracle]
+      rw [heq] at hσ
+      simpa only [one_mul] using airom_saltedStealthUnlink_zero_of_cdh_le (g n) (hg n) An hAn hσ
+    simpa only [NNReal.coe_one, NNReal.coe_mul, NNReal.coe_natCast] using
+      hzero_aux (S n) (A n) (hA n) hS0 hcdhn
   · intro d
     filter_upwards [hcdh d] with n hcdhn _
     set P : ℕ := (n + 1) ^ (d + 1) * (S n + n + 1) * (T n + 1)
@@ -240,7 +240,9 @@ public theorem negligible_airom_saltedStealthUnlink_of_cdh_le
       Nat.cast_one] using h
 
 /-- Sharp asymptotic `Negligible` recipient unlinkability lift from `DDH` via
-`PolyLift.negligible_of_airom_poly` (no `2 ^ n <= |Salt n|` assumption). -/
+`PolyLift.negligible_of_airom_poly` (no `2 ^ n <= |Salt n|` assumption). Intermediate reduction step
+(#25914): `hddh` bounds the proof-built target game directly without an adversary efficiency class
+or reduction efficiency certificate. -/
 public theorem negligible_airom_saltedStealthUnlink_of_ddh_le
     {S T : ℕ → ℕ} (hT : PolynomiallyBounded T)
     (hSD : Negligible fun n =>
@@ -263,13 +265,22 @@ public theorem negligible_airom_saltedStealthUnlink_of_ddh_le
       (hT.add (.const 1)) (fun n => Nat.succ_pos (T n)) hSD (fun _ => hTG) ?_ ?_
     · intro _
       refine Filter.Eventually.of_forall fun n hS0 => ?_
-      let σ₀ : BitString (S n) := fun _ => false
-      have hbf := bfrom_saltedStealthDDHRand_rand_le (P := 0) (g n) (hg n)
-        ⟨∅, le_rfl, fun _ => 0⟩ ((A n).online σ₀) ((hA n).online_bounded σ₀)
-      simp only [saltedStealthDDHRandGame, saltedStealthRandGame,
-        airomGame_eq_bfromGame_of_zero _ (A n) hS0 σ₀, Nat.cast_zero, zero_div, zero_add,
-        NNReal.coe_one, one_mul, NNReal.coe_div, NNReal.coe_natCast] at hbf ⊢
-      exact hbf
+      have hzero_aux : ∀ (s : ℕ) (An : SaltedStealthUnlinkAdversary (Salt n) (F n) (G n) s),
+          An.IsQueryBounded (T n) → s = 0 →
+          (Game.advantage (saltedStealthDDHRandGame (g n) An)
+            (saltedStealthRandGame (g n) An) : ℝ) ≤
+            (1 : ℝ) * ((T n : ℝ) / (Fintype.card (G n) : ℝ)) := by
+        rintro _ An hAn rfl
+        have hbf := bfrom_saltedStealthDDHRand_rand_le (P := 0) (g n) (hg n)
+          ⟨∅, le_rfl, fun _ => 0⟩ (An.online Fin.elim0) (hAn.online_bounded Fin.elim0)
+        rw [← airomGame_zero_advice_eq_bfromGame (P := 0) (saltedStealthDDHRandExp (g n)) An
+              (fun _ => 0) Fin.elim0,
+            ← airomGame_zero_advice_eq_bfromGame (P := 0) (saltedStealthRandExp (g n)) An
+              (fun _ => 0) Fin.elim0] at hbf
+        simpa only [saltedStealthDDHRandGame, saltedStealthRandGame, Nat.cast_zero, zero_div,
+          zero_add, one_mul] using hbf
+      simpa only [NNReal.coe_one, NNReal.coe_div, NNReal.coe_natCast] using
+        hzero_aux (S n) (A n) (hA n) hS0
     · intro d
       refine Filter.Eventually.of_forall fun n _ => ?_
       set P : ℕ := (n + 1) ^ (d + 1) * (S n + n + 1) * (T n + 1)
@@ -295,17 +306,6 @@ section Witnesses
 open scoped ENNReal
 
 local instance : Fact (Nat.Prime 17) := ⟨by norm_num⟩
-
-private theorem bijective_smul_one_zmod (p : ℕ) [Fact p.Prime] :
-    @Function.Bijective (ZMod p) (ZMod p) fun k =>
-      @HSMul.hSMul (ZMod p) (ZMod p) (ZMod p)
-        (@instHSMul (ZMod p) (ZMod p) DistribMulAction.toDistribSMul.toSMul) k (1 : ZMod p) := by
-  have h : (fun k : ZMod p =>
-      @HSMul.hSMul (ZMod p) (ZMod p) (ZMod p)
-        (@instHSMul (ZMod p) (ZMod p) DistribMulAction.toDistribSMul.toSMul) k (1 : ZMod p)) =
-      id := funext fun k => mul_one k
-  rw [h]
-  exact Function.bijective_id
 
 private theorem cdh_one_query_inner {Salt : Type}
     (a : Salt) (v r : (ZMod 17)ˣ)
@@ -398,18 +398,6 @@ private theorem prob_cdh_one_query_one {Salt : Type}
     rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
   rw [Game.coe_succProbability, heq, ENNReal.toReal_inv, ENNReal.toReal_ofNat, one_div]
 
-private theorem pmf_map_const {α β : Type} (μ : PMF α) (b : β) :
-    μ.map (fun _ => b) = PMF.pure b := by
-  ext y
-  rw [PMF.map_apply, PMF.pure_apply]
-  by_cases h : y = b
-  · simp [h, PMF.tsum_coe]
-  · simp [h]
-
-private theorem succProb_eq_one_of_eq_pure_true {g : Game} (h : g = PMF.pure true) :
-    Game.succProbability g = 1 := by
-  simp [h, Game.succProbability]
-
 private example :
     haveI : Fact (Nat.Prime 3) := ⟨by decide⟩
     let O : BitFixingOracle (SaltedStealthDomain (BitString 4) (ZMod 3)) (ZMod 3) 0 :=
@@ -417,9 +405,10 @@ private example :
     Game.succProbability (bfromGame O (saltedStealthRealExp (1 : ZMod 3))
       fun _ => pure true) = 1 := by
   have : Fact (Nat.Prime 3) := ⟨by decide⟩
-  exact succProb_eq_one_of_eq_pure_true (by
-    simp [bfromGame, evalAgainstOracle, saltedStealthRealExp, saltedStealthRealLoop,
-      run_bind, run_sample, run_query, ProbComp.eval_bind, PMF.bind_const, pmf_map_const])
+  exact Game.succProbability_eq_one_iff.mpr (by
+    simp only [bfromGame, evalAgainstOracle, saltedStealthRealExp, saltedStealthRealLoop,
+      run_bind, run_sample, run_query, run_pure, pure_bind, ProbComp.eval_bind,
+      ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_const])
 
 private example :
     haveI : Fact (Nat.Prime 3) := ⟨by decide⟩
@@ -428,9 +417,10 @@ private example :
     Game.succProbability (bfromGame O (saltedStealthRandExp (1 : ZMod 3))
       fun _ => pure true) = 1 := by
   have : Fact (Nat.Prime 3) := ⟨by decide⟩
-  exact succProb_eq_one_of_eq_pure_true (by
-    simp [bfromGame, evalAgainstOracle, saltedStealthRandExp, saltedStealthRandLoop,
-      run_bind, run_sample, ProbComp.eval_bind, PMF.bind_const, pmf_map_const])
+  exact Game.succProbability_eq_one_iff.mpr (by
+    simp only [bfromGame, evalAgainstOracle, saltedStealthRandExp, saltedStealthRandLoop,
+      run_bind, run_sample, run_pure, ProbComp.eval_bind,
+      ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_const])
 
 private example :
     haveI : Fact (Nat.Prime 3) := ⟨by decide⟩
@@ -439,9 +429,10 @@ private example :
     Game.succProbability (bfromGame O (saltedStealthDDHRandExp (1 : ZMod 3))
       fun _ => pure true) = 1 := by
   have : Fact (Nat.Prime 3) := ⟨by decide⟩
-  exact succProb_eq_one_of_eq_pure_true (by
-    simp [bfromGame, evalAgainstOracle, saltedStealthDDHRandExp, saltedStealthDDHRandLoop,
-      run_bind, run_sample, run_query, ProbComp.eval_bind, PMF.bind_const, pmf_map_const])
+  exact Game.succProbability_eq_one_iff.mpr (by
+    simp only [bfromGame, evalAgainstOracle, saltedStealthDDHRandExp, saltedStealthDDHRandLoop,
+      run_bind, run_sample, run_query, run_pure, pure_bind, ProbComp.eval_bind,
+      ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_const])
 
 private example :
     haveI : Fact (Nat.Prime 3) := ⟨by decide⟩
@@ -449,9 +440,10 @@ private example :
       { preprocess := fun _ => Fin.elim0, online := fun _ _ => pure true }
     Game.succProbability (saltedStealthRealGame (1 : ZMod 3) A) = 1 := by
   have : Fact (Nat.Prime 3) := ⟨by decide⟩
-  exact succProb_eq_one_of_eq_pure_true (by
-    simp [saltedStealthRealGame, saltedStealthRealExp, saltedStealthRealLoop, airomGame,
-      run_bind, run_sample, run_query, ProbComp.eval_bind, PMF.bind_const, pmf_map_const])
+  exact Game.succProbability_eq_one_iff.mpr (by
+    simp only [saltedStealthRealGame, saltedStealthRealExp, saltedStealthRealLoop, airomGame,
+      run_bind, run_sample, run_query, run_pure, pure_bind, ProbComp.eval_bind,
+      ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_const])
 
 private example :
     haveI : Fact (Nat.Prime 3) := ⟨by decide⟩
@@ -459,9 +451,10 @@ private example :
       { preprocess := fun _ => Fin.elim0, online := fun _ _ => pure true }
     Game.succProbability (saltedStealthRandGame (1 : ZMod 3) A) = 1 := by
   have : Fact (Nat.Prime 3) := ⟨by decide⟩
-  exact succProb_eq_one_of_eq_pure_true (by
-    simp [saltedStealthRandGame, saltedStealthRandExp, saltedStealthRandLoop, airomGame,
-      run_bind, run_sample, ProbComp.eval_bind, PMF.bind_const, pmf_map_const])
+  exact Game.succProbability_eq_one_iff.mpr (by
+    simp only [saltedStealthRandGame, saltedStealthRandExp, saltedStealthRandLoop, airomGame,
+      run_bind, run_sample, run_pure, ProbComp.eval_bind,
+      ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_const])
 
 private example :
     haveI : Fact (Nat.Prime 3) := ⟨by decide⟩
@@ -469,9 +462,10 @@ private example :
       { preprocess := fun _ => Fin.elim0, online := fun _ _ => pure true }
     Game.succProbability (saltedStealthDDHRandGame (1 : ZMod 3) A) = 1 := by
   have : Fact (Nat.Prime 3) := ⟨by decide⟩
-  exact succProb_eq_one_of_eq_pure_true (by
-    simp [saltedStealthDDHRandGame, saltedStealthDDHRandExp, saltedStealthDDHRandLoop, airomGame,
-      run_bind, run_sample, run_query, ProbComp.eval_bind, PMF.bind_const, pmf_map_const])
+  exact Game.succProbability_eq_one_iff.mpr (by
+    simp only [saltedStealthDDHRandGame, saltedStealthDDHRandExp, saltedStealthDDHRandLoop,
+      airomGame, run_bind, run_sample, run_query, run_pure, pure_bind, ProbComp.eval_bind,
+      ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_const])
 
 private example :
     haveI : Fact (Nat.Prime 17) := ⟨by norm_num⟩
@@ -495,7 +489,7 @@ private example :
   intro O BU
   have hq : ∀ c, (BU c).IsQueryBounded 1 := fun _ =>
     (IsQueryBounded.query _).bind fun _ => .pure _ 0
-  have h := bfrom_saltedStealthUnlink_le (1 : ZMod 17) (bijective_smul_one_zmod 17) O BU hq
+  have h := bfrom_saltedStealthUnlink_le (1 : ZMod 17) (by simp [smul_eq_mul]) O BU hq
   rw [prob_cdh_one_query_one O] at h
   have hSalt : Fintype.card (BitString 8) = 2 ^ 8 := by simp [BitString]
   simp only [hSalt, ZMod.card] at h
@@ -514,7 +508,7 @@ private example :
   intro O BU
   have hq : ∀ c, (BU c).IsQueryBounded 1 := fun _ =>
     (IsQueryBounded.query _).bind fun _ => .pure _ 0
-  have h := bfrom_saltedStealthDDHRand_rand_le (1 : ZMod 17) (bijective_smul_one_zmod 17) O BU hq
+  have h := bfrom_saltedStealthDDHRand_rand_le (1 : ZMod 17) (by simp [smul_eq_mul]) O BU hq
   have hSalt : Fintype.card (BitString 8) = 2 ^ 8 := by simp [BitString]
   simp only [hSalt, ZMod.card] at h
   norm_num at h ⊢
@@ -531,7 +525,7 @@ private example :
   intro AU
   have hA : AU.IsQueryBounded 1 := AIROMAdversary.isQueryBounded_of_forall fun _ _ =>
     (IsQueryBounded.query _).bind fun _ => .pure _ 0
-  have h := airom_saltedStealthUnlink_lin_of_cdh_le (1 : ZMod 17) (bijective_smul_one_zmod 17)
+  have h := airom_saltedStealthUnlink_lin_of_cdh_le (1 : ZMod 17) (by simp [smul_eq_mul])
     AU hA (P := 512) (by norm_num) (slack := 4) (by norm_num) (ε := 1 / 16)
     fun O' _ => (prob_cdh_one_query_one O').le
   have hSalt : Fintype.card (BitString 12) = 2 ^ 12 := by simp [BitString]
@@ -555,7 +549,7 @@ private example :
   intro A0
   have hA0 : A0.IsQueryBounded 1 := AIROMAdversary.isQueryBounded_of_forall fun _ _ =>
     (IsQueryBounded.query _).bind fun _ => .pure _ 0
-  have h := airom_saltedStealthUnlink_zero_of_cdh_le (1 : ZMod 17) (bijective_smul_one_zmod 17)
+  have h := airom_saltedStealthUnlink_zero_of_cdh_le (1 : ZMod 17) (by simp [smul_eq_mul])
     A0 hA0 (ε := 1 / 16) (prob_cdh_one_query_one _).le
   norm_num at h ⊢
   linarith

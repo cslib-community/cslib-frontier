@@ -22,11 +22,11 @@ namespace Cslib.Probability.PMF
 
 /-- Balanced Boolean predicate splitting a finite type `a` into halves of cardinality `|a| / 2`
 and `|a| - |a| / 2` via `Fintype.equivFin`. -/
-@[expose] public noncomputable def halfPred (α : Type) [Fintype α] (x : α) : Bool :=
+@[expose] public noncomputable def halfPred (α : Type*) [Fintype α] (x : α) : Bool :=
   decide ((Fintype.equivFin α x).val < Fintype.card α / 2)
 
 /-- Exactly `|a| / 2` elements of `a` satisfy `halfPred a x = true`. -/
-public theorem card_halfPred_true (α : Type) [Fintype α] :
+public theorem card_halfPred_true (α : Type*) [Fintype α] :
     (Finset.univ.filter fun x : α => halfPred α x = true).card = Fintype.card α / 2 := by
   have hle : Fintype.card α / 2 ≤ Fintype.card α := Nat.div_le_self _ _
   have hbij : (Finset.univ.filter fun x : α => halfPred α x = true).card =
@@ -41,7 +41,7 @@ public theorem card_halfPred_true (α : Type) [Fintype α] :
 
 /-- Probability that two independent uniform draws from `a` agree under `halfPred a`, computed
 directly in the reals. -/
-public theorem uniformOfFintype_halfPred_beq_toReal {α : Type} [Fintype α] [Nonempty α] :
+public theorem uniformOfFintype_halfPred_beq_toReal {α : Type*} [Fintype α] [Nonempty α] :
     (((PMF.uniformOfFintype α).bind fun x =>
       (PMF.uniformOfFintype α).bind fun y =>
         PMF.pure (halfPred α y == halfPred α x)) true).toReal =
