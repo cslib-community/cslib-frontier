@@ -13,7 +13,6 @@ public import Mathlib.Algebra.MvPolynomial.Eval
 
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Arithmetic systems define multiplication
