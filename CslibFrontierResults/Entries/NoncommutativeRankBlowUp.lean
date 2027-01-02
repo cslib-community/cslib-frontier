@@ -36,7 +36,11 @@ register_result "iqs-blowup-regularity" where
   corollaries := [
     blowUpRank_map_eq
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet primary-source review by codex-edemaine-fidelity-26158 (@edemaine, \
+    agent review, not human review) on 2027-01-02 at PR #26044 head 81a98a8cf6c0 against \
+    IvanyosQiaoSubrahmanyam2017 arXiv:1508.00690v2 §5.2 p. 17 Lemma 5.6 and DerksenMakam2017 \
+    arXiv:1512.03393v1 §2 p. 5 Prop. 2.3."
   scope := "Proves that d divides blowUpRank A d d for every finite tuple A of square matrices \
     over an infinite field K with (d : K) ≠ 0 (dvd_blowUpRank_of_natCast_ne_zero), and for every \
     d : ℕ over any characteristic-zero field K (dvd_blowUpRank), by passing through \
@@ -68,7 +72,11 @@ register_result "iqs-ncrank-blowup-characterization-and-field-invariance" where
   corollaries := [
     ncRank_map_le
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet primary-source review by codex-edemaine-fidelity-26158 (@edemaine, \
+    agent review, not human review) on 2027-01-02 at PR #26044 head 81a98a8cf6c0 against \
+    IvanyosQiaoSubrahmanyam2017 arXiv:1508.00690v2 §5.3 p. 20 Thm. 5.11 and \
+    IvanyosQiaoSubrahmanyam2018 arXiv:1512.03531v6 §5 p. 16 Lemma 5.3."
   scope := "Over any characteristic-zero field K ([CharZero K]), proves the non-algorithmic \
     existential blow-up rank characterization: every finite tuple A of square matrices has some \
     positive blow-up size d attaining blowUpRank A d d = ncRank A * d \
@@ -110,7 +118,11 @@ register_result "derksen-makam-blowup-concavity-and-upper-bound" where
     blowUpRank_transpose,
     mul_blowUpRank_le
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet primary-source review by codex-edemaine-fidelity-26158 (@edemaine, \
+    agent review, not human review) on 2027-01-02 at PR #26044 head 81a98a8cf6c0 against \
+    DerksenMakam2017 arXiv:1512.03393v1 §1 p. 3 Thm. 1.8 and §2 pp. 5–7 Lemmas 2.7, 2.9 and \
+    Prop. 2.10."
   scope := "Formalizes the blow-up rank and determinant nonvanishing witness side of \
     DerksenMakam2017: monotonicity (blowUpRank_mono_right, blowUpRank_mono_left, arbitrary field) \
     and discrete concavity (blowUpRank_concave_right, blowUpRank_concave_left, [Infinite K], \
@@ -143,7 +155,10 @@ register_result "derksen-makam-blowup-lower-bound" where
     isFullNCRank_derksenMakamTuple,
     exists_fullNCRank_blowUp_lower_bound
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet primary-source review by codex-edemaine-fidelity-26158 (@edemaine, \
+    agent review, not human review) on 2027-01-02 at PR #26044 head 81a98a8cf6c0 against \
+    DerksenMakam2017 arXiv:1512.03393v1 §1 p. 3 Thm. 1.10 and §4 pp. 8–12 Lemma 4.2."
   scope := "Formalizes Lemma 4.2 (exists_blowUp_det_ne_zero_with_first_one, over [Infinite K]) \
     and the explicit (d + 1)-tuple derksenMakamTuple K d of (d² - 1) × (d² - 1) matrices \
     realizing Derksen-Makam §4 (F_d): every k × k blow-up with 1 ≤ k < d is singular over any \
@@ -169,7 +184,10 @@ register_result "ggow-small-norm-integer-blowup-witness" where
     exists_nonneg_int_blowUp_witness_of_det_ne_zero,
     exists_small_norm_blowUp_witness_of_not_isRankDecreasing
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet primary-source review by codex-edemaine-fidelity-26158 (@edemaine, \
+    agent review, not human review) on 2027-01-02 at PR #26044 head 81a98a8cf6c0 against \
+    GargGurvitsOliveiraWigderson2020 arXiv:1511.03730v4 §2.3 p. 25 Cor. 2.16."
   scope := "Formalizes the integer/real specialization of Corollary 2.16 (arXiv:1511.03730v4, \
     §2.3 p. 25) and its internal blow-up determinant step. For any integer tuple \
     A : Fin m → Matrix (Fin n) (Fin n) ℤ with an invertible d × d real blow-up, \
@@ -201,7 +219,10 @@ register_result "ggow-unconditional-capacity-lower-bounds" where
     inv_pow_le_capacity_of_not_isRankDecreasing,
     inv_pow_le_capacity_rightNorm_of_not_isRankDecreasing
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet primary-source review by codex-edemaine-fidelity-26158 (@edemaine, \
+    agent review, not human review) on 2027-01-02 at PR #26044 head 81a98a8cf6c0 against \
+    GargGurvitsOliveiraWigderson2020 arXiv:1511.03730v4 §2.3 pp. 26–28 Thms. 2.18 and 2.20."
   scope := "Discharges the blow-up witness hypotheses of OperatorScaling.lean to establish \
     unconditional capacity lower bounds for every rank non-decreasing integer Kraus tuple \
     A : Fin m → Matrix (Fin n) (Fin n) ℤ with 1 ≤ n: ((n : ℝ)^(2 * n))⁻¹ ≤ capacity A \
@@ -234,7 +255,10 @@ register_result "ggow-exact-algorithm-g-stopping-criterion" where
     isFullNCRank_rat_iff_not_isRankDecreasing,
     sub_maxRankDecreaseVia_eq_ncRank
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet primary-source review by codex-edemaine-fidelity-26158 (@edemaine, \
+    agent review, not human review) on 2027-01-02 at PR #26044 head 81a98a8cf6c0 against \
+    GargGurvitsOliveiraWigderson2020 arXiv:1511.03730v4 §2.2 p. 24 Thm. 2.14."
   scope := "Formalizes the unconditional exact real-arithmetic stopping criterion of GGOW \
     Theorem 2.14 for every integer Kraus tuple A : Fin m → Matrix (Fin n) (Fin n) ℤ with 1 ≤ n \
     and |A i r c| ≤ M: ∃ j ≤ ggowIterBound n m M, dsDist (exactIter A j) < 1 / (12 * n) holds if \
@@ -242,6 +266,6 @@ register_result "ggow-exact-algorithm-g-stopping-criterion" where
     IsFullNCRank over ℚ (exists_exactIter_dsDist_lt_iff_isFullNCRank), with zero blow-up \
     hypothesis. Corollaries record the exact ℝ/ℚ bridges between OperatorScaling and \
     Cslib.NoncommutativeRank. Explicitly not formalized here: finite-precision dyadic truncation \
-    and Algorithm G' (tracked in OperatorScalingTruncation.lean) and polynomial-time runtime, \
-    which remain open under #11594. FoCM 2020 journal pagination was not directly inspected; \
+    and Algorithm G' (in OperatorScalingTruncation.lean) and polynomial-time runtime, \
+    which are outside this entry. FoCM 2020 journal pagination was not directly inspected; \
     locators follow arXiv:1511.03730v4."

@@ -117,4 +117,4 @@ register_result "extensive-sequence-form-lp-minimax" where
     a finite game of the players who move in T, with pure strategies on the information \
     sets occurring on its terminal paths, and Kuhn's theorem ([vonStengel2007] \
     Corollary 3.12, p. 71), not from \
-    Theorems 3.13–3.14. Lemke's LCP pivoting algorithm remains open in #7789."
+    Theorems 3.13–3.14. Lemke's LCP pivoting algorithm is not formalized here."

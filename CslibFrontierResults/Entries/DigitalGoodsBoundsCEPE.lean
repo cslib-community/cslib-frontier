@@ -78,7 +78,7 @@ register_result "hartline-karlin-2007-digital-goods-lower-bounds" where
     normalized posted-price auction strictly beating `M` on some nonnegative 2-bidder profile. \
     The proofs use a discrete fine-grid equal-revenue distribution with Abel summation rather than \
     unbounded continuous expectations. The general-n asymptotic lower bound `2.42` of Theorem \
-    13.37 (p. 346) is not formalized here and remains open under `#7789`. No running-time claim is \
+    13.37 (p. 346) is not formalized here. No running-time claim is \
     made."
 
 register_result "hartline-karlin-2007-limited-supply-reduction" where

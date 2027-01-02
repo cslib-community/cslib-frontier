@@ -25,7 +25,11 @@ register_result "regular-intercode-some-index-decidability" where
   theorems := [
     Cslib.Language.exists_isIntercode_iff_isBiprefix_isUniformlySynchronous
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet primary-source review (@orbitingflea) and separate-context agent \
+    review by claude-source-t91 (@chris-ai1; agent reviews, not human review) on 2027-01-02 at \
+    PR #26149 head c7da6a362723 against JurgensenKonstantinidis1997 Vol. 1 Ch. 8 pp. 522, \
+    552–554, 575–577 and Table 9.1 (scan SHA-256 10c9ada5ed1f981a)."
   scope := "For any Mathlib DFA M over a finite alphabet with finitely many states, decidable \
     state equality and decidable acceptance, the computable definition \
     Cslib.Language.decidableExistsIsIntercodeAccepts decides ∃ n, IsIntercode n M.accepts \

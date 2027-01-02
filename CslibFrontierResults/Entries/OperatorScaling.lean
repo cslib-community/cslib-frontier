@@ -71,4 +71,4 @@ register_result "ggow-operator-scaling-capacity-and-convergence" where
     Algorithm G stopping criterion are now formalized in BlowUpWitness.lean (see \
     ggow-unconditional-capacity-lower-bounds and ggow-exact-algorithm-g-stopping-criterion); \
     finite-precision truncation (OperatorScalingTruncation.lean) and the polynomial-time \
-    decision algorithm remain open under #11594 and outside this entry."
+    decision algorithm are outside this entry."

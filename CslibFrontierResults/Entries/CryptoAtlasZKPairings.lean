@@ -201,8 +201,8 @@ register_result "tree-special-sound-1-round-rom-extractor" where
   ]
   scope := "Library-original information-theoretic analysis of the constructive 1-round \
     classical-ROM extractor `romTreeExtract1` (background motivation: Attema–Fehr–Klooß 2022 and \
-    Bellare–Neven 2006, whose primary PDFs were not inspected; multi-round ROM extraction remains \
-    open under #12979). Over any finite nonempty `[Fintype H] [Nonempty H] [DecidableEq H]`, \
+    Bellare–Neven 2006, whose primary PDFs were not inspected; multi-round ROM extraction is not \
+    formalized here). Over any finite nonempty `[Fintype H] [Nonempty H] [DecidableEq H]`, \
     arbitrary initial-state law `first : PMF S`, and raw `OracleComp` prover \
     `P : S → OracleComp (fun _ : Query => H) (Option ℕ × β)` outputting a named query index \
     against presampled `Fin Q → H` answers, proves an unconditional expected prover-execution \
@@ -242,7 +242,7 @@ register_result "schnorr-nizk-rom-proof-of-knowledge-from-dl" where
     Schnorr NIZK proof-of-knowledge extraction and random-key direct-attack unforgeability \
     (background motivation: Fiat-Shamir 1986, Bellare-Neven 2006 Lemma 1, and Boneh-Shoup 2023 \
     Sections 19.6.1 and 20.3.3-20.3.4; non-Schnorr protocols, adaptive prover-chosen statements \
-    over non-decodable group families, and auxiliary-input extraction remain open under #5293, \
+    over non-decodable group families, and auxiliary-input extraction are not formalized here, \
     while adaptive simulation-extractability and witness-gated real-prove extraction over \
     `DecodablePrimeOrderGroupFamily` live in `SchnorrNIZK.Security`). Over any \
     `PrimeOrderGroupFamily` `F`, separates two results for `d`-aware single-channel uniform \
@@ -352,7 +352,7 @@ register_result "bcs-transform-completeness-and-table-binding" where
     Construction 25.1.1 and Remark 25.1.3; adaptive ROM soundness and straight-line knowledge \
     soundness are separately registered as `bcs-rom-of-state-restoration` in \
     `Entries/BCSStateRestoration.lean`, while rewinding state-restoration knowledge soundness, \
-    privacy salts, and BCS zero knowledge remain open in #6042). Proves exact completeness \
+    privacy salts, and BCS zero knowledge are not formalized here). Proves exact completeness \
     whenever the underlying IOP verifier accepts the honest prover's tables at the derived \
     Fiat–Shamir challenges and all digests of `H k` share one length `ℓ` \
     (`bcsVerify_bcsProve_of_iopVerify`), deterministic Merkle-collision vs. IOP-acceptance \
@@ -401,7 +401,7 @@ register_result "smooth-fri-unconditional-unique-and-johnson-soundness" where
     bound). Johnson-regime bounds use this library's original explicit Siegel-interpolation \
     constants (`1800 * (mJ + 1) ^ 6 * ...` for all `mJ ≥ 1`), which are not uniformly smaller at \
     small `mJ` than JACM Lemma 8.2 / Theorem 8.3's batched-FRI constants (exact correspondence \
-    with JACM Theorem 8.3's displayed error expression remains open under #5968)."
+    with JACM Theorem 8.3's displayed error expression is not formalized here)."
   review := .agentReviewed
   reviewNote := "Reviewed by reviewer-assure-d05 (Gemini separate-context agent check; 0 human \
     reviews; not human review) on 2026-12-23 at commit aac324fae6 of library-original (original := \
@@ -547,7 +547,7 @@ register_result "spartan-spark-sparse-affine-polynomial-iop" where
     over `[Field F] [Fintype F] [DecidableEq F]` with injective \
     `addrEnc : (Fin (s + 1) → Bool) ↪ F` (background motivation: Setty 2020, CRYPTO 2020, \
     metadata-only without primary-PDF inspection; full holographic PIOP, PCS compilation, \
-    zkSNARK/NIZK, and primary-source registration remain open under #13571 and #5293). Proves \
+    zkSNARK/NIZK, and primary-source registration are not formalized here). Proves \
     perfect completeness (`0` error), round-by-round straight-line knowledge soundness \
     (`Verifier.RbrKnowledgeSound`) under `2 ^ k < ringChar F`, and concrete plain-model \
     (`ProbOracleComp OracleSpec.empty`, no runtime bound) knowledge-soundness and language-\

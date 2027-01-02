@@ -43,4 +43,4 @@ register_result "kpt-wronskian-real-root-bound" where
     (k - 1) + k * ∑ j, posRootsCard (prefixWronskian f j), matching Theorem 8 eq. (2) of \
     Koiran–Portier–Tavenas (arXiv:1205.1015v3, pp. 5-6) specialized to real polynomials on \
     (0, ∞). The sharper Theorem 9 and Theorem 12 bounds (including root multiplicity) and \
-    analytic-function generality are not formalized here (tracked in #13394)."
+    analytic-function generality are not formalized here."

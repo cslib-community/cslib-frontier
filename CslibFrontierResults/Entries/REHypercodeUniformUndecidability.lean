@@ -31,7 +31,11 @@ register_result "re-hypercode-uniform-undecidability" where
   corollaries := [
     Cslib.Language.not_computablePred_isUniformCode_setOf_dom
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source review by claude-source-t91-r2 \
+    (@chris-ai1, not human review) on 2027-01-02 at PR #26151 head df8ffd9bc701 against \
+    JurgensenKonstantinidis1997 Vol. 1 Ch. 8 pp. 522, 575–576 and Table 9.1 (scan SHA-256 \
+    10c9ada5ed1f981a)."
   scope := "Source corrected. Table 9.1 (p. 576) marks L_h (hypercodes) and L_u (uniform codes) \
     as decidable 'always' (remark: 'always finite'). By p. 575 the language L ⊆ X⁺ is given \
     'in some constructive way', and footnote 40 says it 'could be given by a grammar or an \
