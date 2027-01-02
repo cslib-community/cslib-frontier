@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Games
+public import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Reductions
 public import CslibFrontier.Crypto.Negligible
 import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Internal.ForgeProof
 import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Internal.TwoChan
@@ -24,7 +24,8 @@ This module proves concrete `(P, T)`-`BF-ROM` and `(S, T)`-`AI-ROM` adaptive `qS
 `EUF-CMA` unforgeability reduction steps for the salted Fujisaki-Suzuki traceable ring signature,
 together with an unconditional zero-query key-only bound (`bfrom_saltedTrsForge_zero_le`):
 
-* `saltedTrsForgeDLogGame`: trapdoor-free single-key forking discrete-logarithm game receiving
+* `saltedTrsForgeDLogGame`: transparently exposed (`@[expose]`) trapdoor-free single-key forking
+  discrete-logarithm game over the shared `Reductions` body `forgeDLogOfSalt`, receiving
   only `pkStar = xStar * g` (never `xStar`), re-randomizing the ring as `ring j = pkStar + r j * g`,
   programming `H_1(a, tag) = h1 tag * g`, simulating all `qSign` signing queries via special-HVZK
   without secret keys, forking the `H_3` challenge oracle, and extracting `x_k - r k` via
@@ -60,20 +61,21 @@ open scoped NNReal Probability
 
 /-! ### Trapdoor-Free Forking DLog Game -/
 
-/-- Trapdoor-free single-key forking DLog game for adaptive `EUF-CMA` salted TRS.
-Samples a fresh `xStar <- ZMod q`, passes only `pkStar = xStar * g` to the reduction,
-re-randomizes the ring as `ring j = pkStar + r j * g`, programs `H_1(a, tag) = h1 tag * g`,
-simulates up to `qSign` signing queries via special-HVZK, forks the `H_3` challenge oracle, and
-accepts iff the extracted scalar equals `xStar`. Carries no adversary or extractor efficiency
-certificate; bounding it directly is a reduction step (#25914). -/
-public noncomputable def saltedTrsForgeDLogGame {Salt Issue M G State : Type}
+/-- Transparently exposed (`@[expose]`), trapdoor-free single-key forking DLog game for adaptive
+`EUF-CMA` salted TRS over the shared `Reductions` body `forgeDLogOfSalt`. Samples a fresh
+`xStar <- ZMod q`, passes only `pkStar = xStar * g` to the reduction, re-randomizes the ring as
+`ring j = pkStar + r j * g`, programs `H_1(a, tag) = h1 tag * g`, simulates up to `qSign` signing
+queries via special-HVZK, forks the `H_3` challenge oracle, and accepts iff the extracted scalar
+equals `xStar`. Returns `PMF.pure false` when `Issue` or `M` is empty. Carries no adversary or
+extractor efficiency certificate; bounding it directly is a reduction step (#25914). -/
+@[expose] public noncomputable def saltedTrsForgeDLogGame {Salt Issue M G State : Type}
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype Issue] [DecidableEq Issue]
     [Fintype M] [DecidableEq M] [AddCommGroup G] [Fintype G] [DecidableEq G] {P : ℕ}
     (q n : ℕ) [Module (ZMod q) G] [Fact q.Prime] (g : G) (qSign T : ℕ)
     (O : BitFixingOracle (SaltedTRSDomain Salt Issue M G n) (SaltedTRSOut G q) P)
-    (B : SaltedTRSForgeOnline Salt Issue M G State q n) : Game := by
-  classical
-  exact if hIM : Nonempty Issue ∧ Nonempty M then
+    (B : SaltedTRSForgeOnline Salt Issue M G State q n) : Game :=
+  letI := Classical.propDecidable (Nonempty Issue ∧ Nonempty M)
+  if hIM : Nonempty Issue ∧ Nonempty M then
     (PMF.uniformOfFintype Salt).bind
       (forgeDLogOfSalt (Classical.choice hIM.1) (Classical.choice hIM.2) g qSign T O B)
   else PMF.pure false
@@ -310,9 +312,9 @@ private theorem forge_zero_advice_lift {s T P qSign : ℕ} (hs : s = 0) (hnq : n
   exact airom_saltedTrsForge_zero_le_of_dlog_le hnq hg A hA
     (succProb_zero_of_widen (fun _ => (0, 0))
       (fun O => saltedTrsForgeDLogGame q n g qSign T O (A.online Fin.elim0))
-      (fun O₁ O₂ hp => by
-        classical
-        exact dite_congr rfl (fun _ => congrArg (PMF.bind _) (funext fun _ => by
+      (fun O₁ O₂ hp =>
+        letI := Classical.propDecidable
+        dite_congr rfl (fun _ => congrArg (PMF.bind _) (funext fun _ => by
           simp only [forgeDLogOfSalt, hp])) (fun _ => rfl))
       fun O => hd O Fin.elim0)
 

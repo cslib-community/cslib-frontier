@@ -36,55 +36,6 @@ variable {Issue M G CandM CandT CandZ Log : Type} {q n : ℕ}
   [DecidableEq Issue] [DecidableEq M] [AddCommGroup G] [DecidableEq G]
   [Module (ZMod q) G] [Fact q.Prime]
 
-/-- `Fintype` instance on the two-channel response family `TrsTwoChan Issue M G q n`. -/
-public instance instFintypeTrsTwoChan [Fintype G] :
-    ∀ r : SaltedTRSSignReq Issue M G n ⊕ SaltedTRSChalQuery Issue M G n,
-      Fintype (TrsTwoChan Issue M G q n r)
-  | .inl _ => instFintypeSaltedTRSSig
-  | .inr _ => inferInstanceAs (Fintype (ZMod q))
-
-/-- `ForkingReduction.Signer` matching `trsSimSignHandler` using presampled `SaltedTRSSimCoins`. -/
-@[expose] public def trsForkSigner (g : G)
-    (tagBase : SaltedTRSTag Issue G n → G) (msgBase : SaltedTRSTag Issue G n → M → G)
-    (slopeOf : SaltedTRSSignReq Issue M G n → G)
-    (mkLog : SaltedTRSSignReq Issue M G n → Log) :
-    ForkingReduction.Signer (SaltedTRSSignReq Issue M G n) (SaltedTRSSig G q n)
-      (SaltedTRSChalQuery Issue M G n) (ZMod q) Log (SaltedTRSSimCoins q n) where
-  fallback := ⟨0, 0⟩
-  step sim req :=
-    let a1 := slopeOf req
-    let sig : SaltedTRSSig G q n := ⟨a1, sim.chal, sim.resp⟩
-    let ch : SaltedTRSChalQuery Issue M G n :=
-      ⟨req.tag, req.msg, a1, trsCommitG g req.tag sig,
-        trsCommitH (tagBase req.tag) (msgBase req.tag req.msg) sig⟩
-    (sig, some (ch, ∑ i : Fin n, sim.chal i, mkLog req))
-
-/-- Presampled coin distribution `(advCoins, simSamples)` for `Forking.fork`. -/
-@[expose] public noncomputable def trsForkCoins [Fintype G]
-    (prog : ProbOracleComp (TrsTwoChan Issue M G q n) (CandM × (CandT × CandZ)))
-    (numCalls : ℕ) : PMF (ProbOracleComp.Coins prog × List (SaltedTRSSimCoins q n)) :=
-  (ProbOracleComp.coinLaw prog).bind fun ω =>
-    ((Probability.PMF.iid (PMF.uniformOfFintype (SaltedTRSSimCoins q n)) numCalls).map
-      List.ofFn).map fun samples => (ω, samples)
-
-/-- Forking probability of `trsForkSigner` and `kappa` on `prog` with `qH` challenge queries and
-`qS + qH` total presampled signing coins. -/
-@[expose] public noncomputable def trsForkPMF [Fintype G]
-    (g : G) (tagBase : SaltedTRSTag Issue G n → G) (msgBase : SaltedTRSTag Issue G n → M → G)
-    (slopeOf : SaltedTRSSignReq Issue M G n → G) (mkLog : SaltedTRSSignReq Issue M G n → Log)
-    (κ : ForkingReduction.Check CandM CandT (ZMod q) CandZ (SaltedTRSChalQuery Issue M G n) Log)
-    (prog : ProbOracleComp (TrsTwoChan Issue M G q n) (CandM × (CandT × CandZ)))
-    (qS qH : ℕ) :
-    PMF (Option (Fin (qH + 1) ×
-      ((Option ℕ × ForkingReduction.Outcome CandM CandT (ZMod q) CandZ) ×
-        List (SaltedTRSChalQuery Issue M G n)) ×
-      ((Option ℕ × ForkingReduction.Outcome CandM CandT (ZMod q) CandZ) ×
-        List (SaltedTRSChalQuery Issue M G n)))) :=
-  Forking.fork (trsForkCoins prog (qS + qH))
-    (OracleComp.forkingAlgorithm (0 : ZMod q) (qH + 1) fun p =>
-      ForkingReduction.program (trsForkSigner g tagBase msgBase slopeOf mkLog) κ
-        (ProbOracleComp.fixCoins prog p.1) p.2)
-
 private theorem trsSimSignHandler_eq_bind_gameHandler (g : G)
     (tagBase : SaltedTRSTag Issue G n → G) (msgBase : SaltedTRSTag Issue G n → M → G)
     (slopeOf : SaltedTRSSignReq Issue M G n → G)

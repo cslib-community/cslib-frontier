@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
 public import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Defs
+public import CslibFrontier.Languages.Probabilistic.Oracle.QueryFin
 
 /-!
 # Salted Traceable Ring Signatures: Security Games and Query Bounds

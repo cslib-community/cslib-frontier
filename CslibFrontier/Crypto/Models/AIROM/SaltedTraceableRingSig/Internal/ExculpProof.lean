@@ -36,101 +36,6 @@ variable {Salt Issue M G State : Type} {q n : ℕ}
   [DecidableEq Salt] [DecidableEq Issue] [DecidableEq M]
   [AddCommGroup G] [DecidableEq G] [Module (ZMod q) G] [Fact q.Prime]
 
-/-- Placeholder challenge query for aborted exculpability runs. -/
-@[expose] public def exculpEmptyChal (i₀ : Issue) (m₀ : M) : SaltedTRSChalQuery Issue M G n :=
-  ⟨⟨i₀, fun _ => 0⟩, m₀, 0, fun _ => 0, fun _ => 0⟩
-
-/-- Placeholder signature for aborted exculpability runs. -/
-@[expose] public def exculpEmptySig : SaltedTRSSig G q n := ⟨0, fun _ => 0, fun _ => 0⟩
-
-/-- Two-channel loop driving the trapdoor-free exculpability forking reduction. -/
-@[expose] public def exculpTwoChanLoop (i₀ : Issue) (m₀ : M) (g : G) (a : Salt) (pkStar : G)
-    (Hbase : SaltedTRSDomain Salt Issue M G n → SaltedTRSOut G q)
-    (f₁ : SaltedTRSChalQuery Issue M G n → G)
-    (B : SaltedTRSExculpOnline Salt Issue M G State q n) :
-    ℕ → List (SaltedTRSTag Issue G n × M) → Option (State × SaltedTRSSig G q n) →
-      ProbOracleComp (TrsTwoChan Issue M G q n)
-        (Option (SaltedTRSTag Issue G n × Fin n × M) ×
-          (SaltedTRSChalQuery Issue M G n × SaltedTRSSig G q n))
-  | 0, log, st => do
-    match ← ProbOracleComp.simulate (routeToTwoChan a Hbase f₁) (B ⟨a, pkStar, st⟩) with
-    | .sign _ _ _ _ => pure (none, (exculpEmptyChal i₀ m₀, exculpEmptySig))
-    | .frame tag iStar m₁ sig₁ m₂ sig₂ =>
-      let (m, sig) := if (tag, m₁) ∉ log then (m₁, sig₁) else (m₂, sig₂)
-      let ch : SaltedTRSChalQuery Issue M G n :=
-        ⟨tag, m, sig.a1, trsCommitG g tag sig,
-          trsCommitH (trsTagBase Hbase a tag) (trsMsgBase Hbase a tag m) sig⟩
-      pure (some (tag, iStar, m), (ch, sig))
-  | r + 1, log, st => do
-    match ← ProbOracleComp.simulate (routeToTwoChan a Hbase f₁) (B ⟨a, pkStar, st⟩) with
-    | .frame tag iStar m₁ sig₁ m₂ sig₂ =>
-      let (m, sig) := if (tag, m₁) ∉ log then (m₁, sig₁) else (m₂, sig₂)
-      let ch : SaltedTRSChalQuery Issue M G n :=
-        ⟨tag, m, sig.a1, trsCommitG g tag sig,
-          trsCommitH (trsTagBase Hbase a tag) (trsMsgBase Hbase a tag m) sig⟩
-      pure (some (tag, iStar, m), (ch, sig))
-    | .sign tag iStar m st' =>
-      if tag.ring iStar = pkStar then do
-        let sig ← ProbOracleComp.query
-          (Sum.inl ⟨tag, iStar, m⟩ : SaltedTRSSignReq Issue M G n ⊕ _)
-        exculpTwoChanLoop i₀ m₀ g a pkStar Hbase f₁ B r ((tag, m) :: log) (some (st', sig))
-      else pure (none, (exculpEmptyChal i₀ m₀, exculpEmptySig))
-
-/-- Final acceptance and freshness check for the exculpability forking reduction. -/
-@[expose] public def exculpCheck (g : G) (pkStar : G) (h1 : SaltedTRSTag Issue G n → ZMod q)
-    (tagBase : SaltedTRSTag Issue G n → G) (msgBase : SaltedTRSTag Issue G n → M → G) :
-    ForkingReduction.Check (Option (SaltedTRSTag Issue G n × Fin n × M))
-      (SaltedTRSChalQuery Issue M G n) (ZMod q) (SaltedTRSSig G q n)
-      (SaltedTRSChalQuery Issue M G n) (SaltedTRSTag Issue G n × M) where
-  point _ ch := ch
-  accepts cm ch c sig :=
-    match cm with
-    | none => false
-    | some (tag, iStar, m) =>
-      let a0 := msgBase tag m
-      decide (tag.ring iStar = pkStar ∧
-        ch = ⟨tag, m, sig.a1, trsCommitG g tag sig, trsCommitH (tagBase tag) a0 sig⟩ ∧
-        ∑ i : Fin n, sig.chal i = c ∧
-        trsTagPoint q a0 sig.a1 iStar = h1 tag • pkStar ∧
-        ∀ j : Fin n, j ≠ iStar →
-          trsLineEval q iStar j a0 (h1 tag • tag.ring j) ≠ h1 tag • pkStar)
-  fresh _ ch log := decide ((ch.tag, ch.msg) ∉ log)
-
-/-- Extract the discrete logarithm at the first coordinate where two forked signatures differ. -/
-@[expose] public def extractExculpDLog (sig₁ sig₂ : SaltedTRSSig G q n) : Option (ZMod q) :=
-  ((List.finRange n).find? fun i => decide (sig₁.chal i ≠ sig₂.chal i)).map fun i =>
-    (sig₁.resp i - sig₂.resp i) * (sig₂.chal i - sig₁.chal i)⁻¹
-
-/-- Per-sample trapdoor-free DLog extraction PMF inside `saltedTrsExculpDLogGame`. -/
-@[expose] public noncomputable def exculpForkExtract [Fintype G] (i₀ : Issue) (m₀ : M) (g : G)
-    (qSign T : ℕ) (B : SaltedTRSExculpOnline Salt Issue M G State q n)
-    (a : Salt) (skStar : ZMod q)
-    (H₀ : SaltedTRSDomain Salt Issue M G n → SaltedTRSOut G q)
-    (h1 h1s : SaltedTRSTag Issue G n → ZMod q)
-    (f₁ : SaltedTRSChalQuery Issue M G n → G) : PMF Bool :=
-  let pkStar := skStar • g
-  let Hbase := plantTag a H₀ (fun t => h1 t • g) h1s
-  let prog := exculpTwoChanLoop i₀ m₀ g a pkStar Hbase f₁ B qSign [] none
-  let κ := exculpCheck g pkStar h1 (trsTagBase Hbase a) (trsMsgBase Hbase a)
-  (trsForkPMF g (trsTagBase Hbase a) (trsMsgBase Hbase a)
-    (trsSimSlope h1 (trsMsgBase Hbase a))
-    (fun req => (req.tag, req.msg)) κ prog qSign ((qSign + 1) * T)).map fun
-      | none => false
-      | some (_, ((_, o₁), _), ((_, o₂), _)) =>
-        extractExculpDLog o₁.response o₂.response == some skStar
-
-/-- Salt-indexed body of `saltedTrsExculpDLogGame`. -/
-@[expose] public noncomputable def exculpDLogOfSalt [Fintype Salt] [Fintype Issue] [Fintype M]
-    [Fintype G] {P : ℕ} (i₀ : Issue) (m₀ : M) (g : G) (qSign T : ℕ)
-    (O : BitFixingOracle (SaltedTRSDomain Salt Issue M G n) (SaltedTRSOut G q) P)
-    (B : SaltedTRSExculpOnline Salt Issue M G State q n) (a : Salt) : PMF Bool :=
-  (PMF.uniformOfFintype (ZMod q)).bind fun skStar =>
-    O.toPMF.bind fun H₀ =>
-      (uniformOracle (SaltedTRSTag Issue G n) (ZMod q)).bind fun h1 =>
-        (uniformOracle (SaltedTRSTag Issue G n) (ZMod q)).bind fun h1s =>
-          (uniformOracle (SaltedTRSChalQuery Issue M G n) G).bind fun f₁ =>
-            exculpForkExtract i₀ m₀ g qSign T B a skStar H₀ h1 h1s f₁
-
 private theorem isCostBounded_exculpTwoChanLoop (i₀ : Issue) (m₀ : M) (g : G) (a : Salt)
     (pkStar : G) (Hbase : SaltedTRSDomain Salt Issue M G n → SaltedTRSOut G q)
     (f₁ : SaltedTRSChalQuery Issue M G n → G)
@@ -185,7 +90,7 @@ private theorem finishGame_exculp_none (g : G) (pkStar : G)
     (cache : List (SaltedTRSChalQuery Issue M G n × ZMod q))
     (log : List (SaltedTRSTag Issue G n × M)) :
     PMF.pure false = ForkingReduction.finishGame (exculpCheck g pkStar h1 tagBase msgBase)
-      ((none, (exculpEmptyChal i₀ m₀, exculpEmptySig)), (cache, log)) := by
+      ((none, (trsEmptyChal i₀ m₀, trsEmptySig)), (cache, log)) := by
   simp only [ForkingReduction.finishGame, exculpCheck, Bool.false_and]
   exact ((PMF.bind_pure_comp _ _).symm.trans (PMF.bind_const _ _)).symm
 

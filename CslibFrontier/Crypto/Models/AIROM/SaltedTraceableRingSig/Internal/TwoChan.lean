@@ -47,11 +47,11 @@ variable {Salt Issue M G : Type} {q n : ℕ} [AddCommGroup G] [Module (ZMod q) G
 a matching OR-proof response summing to `r`. -/
 @[expose] public noncomputable def isUnboundHit (g : G)
     (H₀ : SaltedTRSDomain Salt Issue M G n → SaltedTRSOut G q) (a : Salt)
-    (ch : SaltedTRSChalQuery Issue M G n) (r : ZMod q) : Bool := by
-  classical
+    (ch : SaltedTRSChalQuery Issue M G n) (r : ZMod q) : Bool :=
+  letI := Classical.propDecidable
   let h := trsTagBase H₀ a ch.tag
   let a0 := trsMsgBase H₀ a ch.tag ch.msg
-  exact decide (¬ SaltedTRSBinds q g h a0 ch.tag ch.a1 ∧
+  decide (¬ SaltedTRSBinds q g h a0 ch.tag ch.a1 ∧
     ∃ c z : Fin n → ZMod q, ∑ i, c i = r ∧
       trsCommitG g ch.tag ⟨ch.a1, c, z⟩ = ch.commitG ∧
       trsCommitH h a0 ⟨ch.a1, c, z⟩ = ch.commitH)
@@ -103,7 +103,7 @@ public theorem run_queryFin_base_eq {m : ℕ} (a : Salt)
     simp only [queryFin, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, routeChalSnd,
       ProbOracleComp.simulate_pure, pure_bind, ProbOracleComp.runWith_bind, ih, PMF.pure_bind,
       ProbOracleComp.runWith_pure]
-    exact congrArg (fun x => PMF.pure (x, c)) (funext fun i => by cases i using Fin.cases <;> rfl)
+    exact congrArg (fun x => PMF.pure (x, c)) (funext fun i => by cases i using Fin.cases <;> simp)
 
 /-- Every challenge query issued via `queryFin` under `routeChalSnd` is recorded in the final lazy
 challenge cache. -/
@@ -131,8 +131,8 @@ public theorem run_queryFin_chal_support {m : ℕ} (a : Salt)
     have hc₁ : c₁.lookup (f 0) = some v := mem_support_memoize_single hv
     intro i
     cases i using Fin.cases with
-    | zero => simpa only [Fin.cons_zero] using mem_support_memoize_lookup_mono _ c₁ hc₁ hvs
-    | succ j => simpa only [Fin.cons_succ] using ih (fun k => f k.succ) c₁ hvs j
+    | zero => simpa using mem_support_memoize_lookup_mono _ c₁ hc₁ hvs
+    | succ j => simpa using ih (fun k => f k.succ) c₁ hvs j
 
 end QueryFinLazy
 
@@ -143,20 +143,6 @@ section TwoChanRoute
 variable {Salt Issue M G Log α : Type} {q n : ℕ}
   [DecidableEq Salt] [DecidableEq Issue] [DecidableEq M]
   [AddCommGroup G] [DecidableEq G] [Module (ZMod q) G]
-
-/-- Route a single `SaltedTRSDomain` call to the right channel of `TrsTwoChan` on `(a, inr ch)`
-and to `Hbase` everywhere else. -/
-@[expose] public def routeToTwoChan (a : Salt)
-    (Hbase : SaltedTRSDomain Salt Issue M G n → SaltedTRSOut G q)
-    (f₁ : SaltedTRSChalQuery Issue M G n → G) :
-    SaltedTRSDomain Salt Issue M G n →
-      ProbOracleComp (TrsTwoChan Issue M G q n) (SaltedTRSOut G q)
-  | (a', .inr ch) =>
-    if a' = a then
-      (fun c => (f₁ ch, c)) <$>
-        ProbOracleComp.query (Sum.inr ch : SaltedTRSSignReq Issue M G n ⊕ _)
-    else pure (Hbase (a', .inr ch))
-  | d => pure (Hbase d)
 
 omit [DecidableEq Issue] [DecidableEq M] [AddCommGroup G] [DecidableEq G] [Module (ZMod q) G] in
 /-- Lift any `SaltedTRSComp` into `TrsTwoChan` with zero signing-channel cost. -/
@@ -303,11 +289,6 @@ public theorem runWith_trsRealLazy_sign_eq [Fact q.Prime] (g : G) (a : Salt)
     trsTagBase, trsMsgBase, pmf_norm]
   refine congrArg (PMF.bind _) (funext fun coins => ?_)
   rfl
-
-/-- Secret-key-free slope computation `alpha_j^(-1) * (h1 tag * pk_j - a0)`. -/
-@[expose] public def trsSimSlope [Fact q.Prime] (h1 : SaltedTRSTag Issue G n → ZMod q)
-    (msgBase : SaltedTRSTag Issue G n → M → G) (req : SaltedTRSSignReq Issue M G n) : G :=
-  (trsPoint q req.signer)⁻¹ • (h1 req.tag • req.tag.ring req.signer - msgBase req.tag req.msg)
 
 omit [DecidableEq Issue] [DecidableEq M] [DecidableEq G] in
 /-- When `Hbase = plantTag a H0 (fun t => h1 t * g) h1s` and `req.tag.ring req.signer = sk * g`,

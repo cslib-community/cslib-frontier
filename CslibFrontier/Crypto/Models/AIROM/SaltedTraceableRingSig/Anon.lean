@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Games
+public import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Reductions
 public import CslibFrontier.Crypto.Negligible
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Internal.AnonDDHCouple
@@ -58,137 +58,12 @@ open scoped NNReal Probability
 
 /-! ### Trapdoor-Free DDH Game -/
 
-section AnonDDHGameDef
-
-variable {Salt Issue M G State : Type} {q n : ℕ}
-  [DecidableEq Salt] [DecidableEq Issue] [DecidableEq M]
-  [AddCommGroup G] [DecidableEq G] [Module (ZMod q) G] [Fact q.Prime]
-
-/-- Trapdoor-free lazy tag oracle for `saltedTrsAnonDDHGame`: answers the `idxStar`-th distinct
-tag with `(Y, none)` and all other distinct tags with fresh uniform `(r * g, some r)`. -/
-@[expose] public noncomputable def saltedTrsAnonDDHTagStep (g : G) (idxStar : ℕ) (Y : G)
-    (tag : SaltedTRSTag Issue G n) (cs : List (SaltedTRSTag Issue G n × Option (ZMod q))) :
-    PMF ((G × Option (ZMod q)) × List (SaltedTRSTag Issue G n × Option (ZMod q))) :=
-  match cs.lookup tag with
-  | some none => PMF.pure ((Y, none), cs)
-  | some (some r) => PMF.pure ((r • g, some r), cs)
-  | none =>
-    if cs.length = idxStar then PMF.pure ((Y, none), (tag, none) :: cs)
-    else (PMF.uniformOfFintype (ZMod q)).map fun r => ((r • g, some r), (tag, some r) :: cs)
-
-/-- Stateful oracle handler for `saltedTrsAnonDDHGame`, memoizing `H_3` lazily and routing `H_1`
-at salt `a` through `saltedTrsAnonDDHTagStep`. Never receives `x`, `y`, or `z`. -/
-@[expose] public noncomputable def saltedTrsAnonDDHOracle (g : G) (a : Salt)
-    (H₀ : SaltedTRSDomain Salt Issue M G n → SaltedTRSOut G q)
-    (h1s : SaltedTRSTag Issue G n → ZMod q)
-    (f₁ : SaltedTRSChalQuery Issue M G n → G) (idxStar : ℕ) (Y : G) :
-    SaltedTRSDomain Salt Issue M G n →
-      StateT (List (SaltedTRSChalQuery Issue M G n × ZMod q) ×
-        List (SaltedTRSTag Issue G n × Option (ZMod q))) PMF (SaltedTRSOut G q)
-  | (a', .inl (.inl tag)) => fun (c3, cs) =>
-    if a' = a then
-      (saltedTrsAnonDDHTagStep g idxStar Y tag cs).map fun (out, cs') =>
-        ((out.1, h1s tag), (c3, cs'))
-    else PMF.pure (H₀ (a', .inl (.inl tag)), (c3, cs))
-  | (a', .inr ch) => fun (c3, cs) =>
-    if a' = a then
-      (match c3.lookup ch with
-        | some c => PMF.pure (c, c3)
-        | none => (PMF.uniformOfFintype (ZMod q)).bind fun c => PMF.pure (c, (ch, c) :: c3)).map
-        fun (c, c3') => ((f₁ ch, c), (c3', cs))
-    else PMF.pure (H₀ (a', .inr ch), (c3, cs))
-  | d => fun st => PMF.pure (H₀ d, st)
-
-/-- Special-HVZK simulated signing step used inside `saltedTrsAnonDDHGame`. -/
-@[expose] public noncomputable def saltedTrsAnonDDHSimSig (g : G) (tag : SaltedTRSTag Issue G n)
-    (m : M) (h a0 a1 : G) (c3 : List (SaltedTRSChalQuery Issue M G n × ZMod q)) :
-    PMF (SaltedTRSSig G q n × List (SaltedTRSChalQuery Issue M G n × ZMod q)) :=
-  (PMF.uniformOfFintype (SaltedTRSSimCoins q n)).map fun sim =>
-    let sig : SaltedTRSSig G q n := ⟨a1, sim.chal, sim.resp⟩
-    let ch : SaltedTRSChalQuery Issue M G n :=
-      ⟨tag, m, a1, trsCommitG g tag sig, trsCommitH h a0 sig⟩
-    (sig, (ch, ∑ i : Fin n, sim.chal i) :: c3)
-
-/-- Post-challenge loop of `saltedTrsAnonDDHGame` (never receives `x`, `y`, `z`, or `Z`). -/
-@[expose] public noncomputable def saltedTrsAnonDDHPostLoop (g : G) (a : Salt) (ring : Fin n → G)
-    (H₀ : SaltedTRSDomain Salt Issue M G n → SaltedTRSOut G q)
-    (h1s : SaltedTRSTag Issue G n → ZMod q)
-    (f₁ : SaltedTRSChalQuery Issue M G n → G)
-    (B : SaltedTRSAnonOnline Salt Issue M G State q n)
-    (idxStar : ℕ) (Y : G) (chal : Issue) :
-    ℕ → Option (State × SaltedTRSSig G q n) →
-      List (SaltedTRSChalQuery Issue M G n × ZMod q) ×
-        List (SaltedTRSTag Issue G n × Option (ZMod q)) → PMF Bool
-  | r, st, (c3, cs) =>
-    (ProbOracleComp.runWith (saltedTrsAnonDDHOracle g a H₀ h1s f₁ idxStar Y)
-      (B ⟨a, ring, st⟩) (c3, cs)).bind fun (act, (c3₁, cs₁)) =>
-      match act with
-      | .guess bit => PMF.pure bit
-      | .challenge _ _ _ _ _ => PMF.pure false
-      | .sign issue j m st' =>
-        match r with
-        | 0 => PMF.pure false
-        | r' + 1 =>
-          if issue = chal then PMF.pure false
-          else
-            (saltedTrsAnonDDHTagStep g idxStar Y ⟨issue, ring⟩ cs₁).bind fun
-              | ((_, none), _) => PMF.pure false
-              | ((_, some rTag), cs₂) =>
-                let a0 := trsMsgBase H₀ a ⟨issue, ring⟩ m
-                let a1 := (trsPoint q j)⁻¹ • (rTag • ring j - a0)
-                (saltedTrsAnonDDHSimSig g ⟨issue, ring⟩ m (rTag • g) a0 a1 c3₁).bind
-                  fun (sig, c3₂) =>
-                    saltedTrsAnonDDHPostLoop g a ring H₀ h1s f₁ B idxStar Y chal r'
-                      (some (st', sig)) (c3₂, cs₂)
-
-/-- Pre-challenge loop of `saltedTrsAnonDDHGame` receiving only `(ring, jStar, idxStar, Y, Z)`. -/
-@[expose] public noncomputable def saltedTrsAnonDDHPreLoop (g : G) (side : Bool) (a : Salt)
-    (ring : Fin n → G) (H₀ : SaltedTRSDomain Salt Issue M G n → SaltedTRSOut G q)
-    (h1s : SaltedTRSTag Issue G n → ZMod q)
-    (f₁ : SaltedTRSChalQuery Issue M G n → G)
-    (B : SaltedTRSAnonOnline Salt Issue M G State q n)
-    (jStar : Fin n) (idxStar : ℕ) (Y Z : G) :
-    ℕ → List Issue → Option (State × SaltedTRSSig G q n) →
-      List (SaltedTRSChalQuery Issue M G n × ZMod q) ×
-        List (SaltedTRSTag Issue G n × Option (ZMod q)) → PMF Bool
-  | r, seen, st, (c3, cs) =>
-    (ProbOracleComp.runWith (saltedTrsAnonDDHOracle g a H₀ h1s f₁ idxStar Y)
-      (B ⟨a, ring, st⟩) (c3, cs)).bind fun (act, (c3₁, cs₁)) =>
-      match act with
-      | .guess _ => PMF.pure false
-      | .challenge issue j₀ j₁ m st' =>
-        if issue ∈ seen then PMF.pure false
-        else if cond side j₁ j₀ = jStar then
-          (saltedTrsAnonDDHTagStep g idxStar Y ⟨issue, ring⟩ cs₁).bind fun
-            | ((_, some _), _) => PMF.pure false
-            | ((_, none), cs₂) =>
-              let a0 := trsMsgBase H₀ a ⟨issue, ring⟩ m
-              let a1 := (trsPoint q jStar)⁻¹ • (Z - a0)
-              (saltedTrsAnonDDHSimSig g ⟨issue, ring⟩ m Y a0 a1 c3₁).bind fun (sig, c3₂) =>
-                saltedTrsAnonDDHPostLoop g a ring H₀ h1s f₁ B idxStar Y issue r
-                  (some (st', sig)) (c3₂, cs₂)
-        else PMF.pure false
-      | .sign issue j m st' =>
-        match r with
-        | 0 => PMF.pure false
-        | r' + 1 =>
-          (saltedTrsAnonDDHTagStep g idxStar Y ⟨issue, ring⟩ cs₁).bind fun
-            | ((_, none), _) => PMF.pure false
-            | ((_, some rTag), cs₂) =>
-              let a0 := trsMsgBase H₀ a ⟨issue, ring⟩ m
-              let a1 := (trsPoint q j)⁻¹ • (rTag • ring j - a0)
-              (saltedTrsAnonDDHSimSig g ⟨issue, ring⟩ m (rTag • g) a0 a1 c3₁).bind
-                fun (sig, c3₂) =>
-                  saltedTrsAnonDDHPreLoop g side a ring H₀ h1s f₁ B jStar idxStar Y Z r'
-                    (issue :: seen) (some (st', sig)) (c3₂, cs₂)
-
-end AnonDDHGameDef
-
-/-- Trapdoor-free DDH game for adaptive distinct-issue signer anonymity of salted TRS.
-For `n > 0`, samples `a`, `jStar : Fin n`, `idxStar : Fin ((qSign + 1) * (T + 1))`, and
-`x, y, z <- ZMod q`, embeds `pkStar = x * g` at `ring jStar`, passes only
+/-- Transparently exposed (`@[expose]`), trapdoor-free DDH game for adaptive distinct-issue signer
+anonymity of salted TRS over the shared `Reductions` body `anonDDHOfSalt`. For `n > 0`, samples
+`a`, `jStar : Fin n`, `idxStar : Fin ((qSign + 1) * (T + 1))`, and `x, y, z <- ZMod q`, embeds
+`pkStar = x * g` at `ring jStar`, passes only
 `(ring, Y = y * g, Z = if real then (x * y) * g else z * g)` (never `x`, `y`, or `z`) to
-`saltedTrsAnonDDHPreLoop` for challenge bit `side`. Returns `PMF.pure false` when `n = 0`.
+`anonDDHPreLoop` for challenge bit `side`. Returns `PMF.pure false` when `n = 0`.
 Carries no adversary or distinguisher efficiency certificate (#25914). -/
 @[expose] public noncomputable def saltedTrsAnonDDHGame {Salt Issue M G State : Type}
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype Issue] [DecidableEq Issue]
@@ -198,20 +73,7 @@ Carries no adversary or distinguisher efficiency certificate (#25914). -/
     (B : SaltedTRSAnonOnline Salt Issue M G State q n) : Game :=
   if hn : 0 < n then
     letI : NeZero n := ⟨Nat.ne_of_gt hn⟩
-    (PMF.uniformOfFintype Salt).bind fun a =>
-      (PMF.uniformOfFintype (Fin n)).bind fun jStar =>
-        (PMF.uniformOfFintype (Fin ((qSign + 1) * (T + 1)))).bind fun idxStar =>
-          (PMF.uniformOfFintype (ZMod q)).bind fun x =>
-            (PMF.uniformOfFintype (ZMod q)).bind fun y =>
-              (PMF.uniformOfFintype (ZMod q)).bind fun z =>
-                (PMF.uniformOfFintype (Fin n → ZMod q)).bind fun rRing =>
-                  O.toPMF.bind fun H₀ =>
-                    (uniformOracle (SaltedTRSTag Issue G n) (ZMod q)).bind fun h1s =>
-                      (uniformOracle (SaltedTRSChalQuery Issue M G n) G).bind fun f₁ =>
-                        let ring : Fin n → G := Function.update (fun j => rRing j • g) jStar (x • g)
-                        let Z : G := if real then (x * y) • g else z • g
-                        saltedTrsAnonDDHPreLoop g side a ring H₀ h1s f₁ B jStar idxStar.val (y • g)
-                          Z qSign [] none ([], [])
+    (PMF.uniformOfFintype Salt).bind (anonDDHOfSalt g qSign T real side O B)
   else PMF.pure false
 
 /-! ### Anonymity Reduction Theorems -/
@@ -223,88 +85,14 @@ variable {Salt Issue M G State : Type} {q n : ℕ}
   [Fintype Issue] [DecidableEq Issue] [Fintype M] [DecidableEq M]
   [AddCommGroup G] [Fintype G] [DecidableEq G] [Module (ZMod q) G] [Fact q.Prime]
 
-omit [Fintype Salt] [Nonempty Salt] [Fintype Issue] [Fintype M] [Fintype G] in
-private theorem saltedTrsAnonDDHOracle_eq (g : G) (a : Salt)
-    (H₀ : SaltedTRSDomain Salt Issue M G n → SaltedTRSOut G q)
-    (h1s : SaltedTRSTag Issue G n → ZMod q) (f₁ : SaltedTRSChalQuery Issue M G n → G)
-    (idxStar : ℕ) (Y : G) :
-    saltedTrsAnonDDHOracle (Issue := Issue) (M := M) (q := q) (n := n) g a H₀ h1s f₁ idxStar Y =
-      ddhOracleHandler g a H₀ h1s f₁ idxStar Y :=
-  funext fun d => funext fun ⟨c3, cs⟩ => by
-    rcases d with ⟨a', (tag | km) | ch⟩
-    · rfl
-    · rfl
-    · by_cases ha : a' = a
-      · simp only [saltedTrsAnonDDHOracle, ddhOracleHandler, ha, ↓reduceIte, memoize]
-        cases c3.lookup ch <;> rfl
-      · simp only [saltedTrsAnonDDHOracle, ddhOracleHandler, ha, ↓reduceIte]
-
 private theorem saltedTrsAnonDDHGame_eq_bind {P : ℕ} (hn : 0 < n) (g : G) (qSign T : ℕ)
     (real side : Bool)
     (O : BitFixingOracle (SaltedTRSDomain Salt Issue M G n) (SaltedTRSOut G q) P)
     (B : SaltedTRSAnonOnline Salt Issue M G State q n) :
     letI : NeZero n := ⟨Nat.ne_of_gt hn⟩
     saltedTrsAnonDDHGame q n g qSign T real side O B =
-      (PMF.uniformOfFintype Salt).bind (anonDDHOfSalt g qSign T real side O B) := by
-  have hpost : ∀ a ring H₀ h1s f₁ idxStar Y chal r st s,
-      saltedTrsAnonDDHPostLoop g a ring H₀ h1s f₁ B idxStar Y chal r st s =
-        anonDDHPostLoop g a ring H₀ h1s f₁ B idxStar Y chal r st s := by
-    intro a ring H₀ h1s f₁ idxStar Y chal r
-    induction r with
-    | zero =>
-      intro st ⟨c3, cs⟩
-      rw [saltedTrsAnonDDHPostLoop, anonDDHPostLoop, saltedTrsAnonDDHOracle_eq]
-      rfl
-    | succ r' ih =>
-      intro st ⟨c3, cs⟩
-      rw [saltedTrsAnonDDHPostLoop, anonDDHPostLoop, saltedTrsAnonDDHOracle_eq]
-      refine congrArg (PMF.bind _) (funext fun ⟨act, _, _⟩ => ?_)
-      cases act with
-      | guess | challenge => rfl
-      | sign =>
-        dsimp only
-        split_ifs
-        · rfl
-        · exact congrArg (PMF.bind _) (funext fun ⟨⟨_, o⟩, _⟩ => o.casesOn rfl fun _ =>
-            congrArg (PMF.bind _) (funext fun ⟨sig, c3₂⟩ => ih (some (_, sig)) (c3₂, _)))
-  have hpre : ∀ a ring H₀ h1s f₁ jStar idxStar Y Z r seen st s,
-      saltedTrsAnonDDHPreLoop g side a ring H₀ h1s f₁ B jStar idxStar Y Z r seen st s =
-        anonDDHPreLoop g side a ring H₀ h1s f₁ B jStar idxStar Y Z r seen st s := by
-    intro a ring H₀ h1s f₁ jStar idxStar Y Z r
-    induction r with
-    | zero =>
-      intro seen st ⟨c3, cs⟩
-      rw [saltedTrsAnonDDHPreLoop, anonDDHPreLoop, saltedTrsAnonDDHOracle_eq]
-      refine congrArg (PMF.bind _) (funext fun ⟨act, _, _⟩ => ?_)
-      cases act with
-      | guess | sign => rfl
-      | challenge =>
-        dsimp only
-        split_ifs
-        · rfl
-        · exact congrArg (PMF.bind _) (funext fun ⟨⟨_, o⟩, _⟩ => o.casesOn
-            (congrArg (PMF.bind _) (funext fun _ => hpost _ _ _ _ _ _ _ _ _ _ _)) fun _ => rfl)
-        · rfl
-    | succ r' ih =>
-      intro seen st ⟨c3, cs⟩
-      rw [saltedTrsAnonDDHPreLoop, anonDDHPreLoop, saltedTrsAnonDDHOracle_eq]
-      refine congrArg (PMF.bind _) (funext fun ⟨act, _, _⟩ => ?_)
-      cases act with
-      | guess => rfl
-      | challenge =>
-        dsimp only
-        split_ifs
-        · rfl
-        · exact congrArg (PMF.bind _) (funext fun ⟨⟨_, o⟩, _⟩ => o.casesOn
-            (congrArg (PMF.bind _) (funext fun _ => hpost _ _ _ _ _ _ _ _ _ _ _)) fun _ => rfl)
-        · rfl
-      | sign =>
-        exact congrArg (PMF.bind _) (funext fun ⟨⟨_, o⟩, _⟩ => o.casesOn rfl fun _ =>
-          congrArg (PMF.bind _) (funext fun ⟨sig, c3₂⟩ => ih _ (some (_, sig)) (c3₂, _)))
-  unfold saltedTrsAnonDDHGame
-  simp only [hn, ↓reduceDIte]
-  simp_rw [hpre]
-  rfl
+      (PMF.uniformOfFintype Salt).bind (anonDDHOfSalt g qSign T real side O B) :=
+  dite_eq_left hn
 
 /-- **Concrete `(P, T)`-`BF-ROM` adaptive distinct-issue signer-anonymity reduction.** -/
 public theorem bfrom_saltedTrsAnon_le {P T : ℕ} (hnq : n < q) {g : G}
@@ -437,8 +225,9 @@ private theorem anon_zero_advice_lift {s T P : ℕ} (hs : s = 0) (hnq : n < q) {
       saltedTrsAnonDDHGame q n g qSign T real side
         ⟨O₀.fixed, O₀.card_le.trans (Nat.zero_le P), fun _ => (0, 0)⟩ (A.online Fin.elim0) := by
     by_cases hn : 0 < n
-    · simp only [saltedTrsAnonDDHGame, hn, ↓reduceDIte,
-        widenEmptyOracle_toPMF (P := P) O₀ (fun _ => (0, 0))]
+    · simp only [saltedTrsAnonDDHGame, hn, ↓reduceDIte]
+      exact congrArg _ (funext fun _ => by
+        simp only [anonDDHOfSalt, widenEmptyOracle_toPMF (P := P) O₀ (fun _ => (0, 0))])
     · simp [saltedTrsAnonDDHGame, hn]
   rw [hgeq true, hgeq false]
   exact_mod_cast hd _ Fin.elim0 side

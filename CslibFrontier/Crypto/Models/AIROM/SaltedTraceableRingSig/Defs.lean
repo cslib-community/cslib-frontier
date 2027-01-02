@@ -322,48 +322,7 @@ end Pure
 
 section Comp
 
-variable {Salt Issue M G : Type} {q n : ℕ}
-
-/-- Sequentially query an oracle on `f 0, ..., f (m - 1)`. -/
-@[expose] public def queryFin {D R : Type} :
-    {m : ℕ} → (Fin m → D) → ProbOracleComp (fun _ : D => R) (Fin m → R)
-  | 0, _ => pure Fin.elim0
-  | _ + 1, f => do
-    let r0 ← ProbOracleComp.query (f 0)
-    let rs ← queryFin (fun i => f i.succ)
-    pure (Fin.cons r0 rs)
-
-/-- Running `queryFin f` against a fixed oracle `H` returns `fun i => H (f i)`. -/
-@[simp] public theorem run_queryFin {D R : Type} (H : D → R) :
-    ∀ {m : ℕ} (f : Fin m → D),
-      (queryFin f).run (fun d => pure (H d)) = pure (fun i => H (f i))
-  | 0, _ => by
-    simp only [queryFin, run_pure]
-    exact congrArg pure (funext fun x => Fin.elim0 x)
-  | _ + 1, f => by
-    simp only [queryFin, run_bind, run_query, pure_bind, run_queryFin H, run_pure]
-    exact congrArg pure (funext fun i => by cases i using Fin.cases <;> rfl)
-
-/-- `queryFin f` has cost `sum i, cost (f i)` under any oracle-query cost function. -/
-public theorem isCostBounded_queryFin {D R : Type} (cost : D → ℕ) :
-    ∀ {m : ℕ} (f : Fin m → D),
-      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost) (queryFin (R := R) f)
-        (∑ i : Fin m, cost (f i))
-  | 0, _ => OracleComp.IsCostBounded.pure _ 0
-  | m + 1, f => by
-    rw [Fin.sum_univ_succ]
-    refine OracleComp.IsCostBounded.bind (m := ∑ i : Fin m, cost (f i.succ))
-      (OracleComp.IsCostBounded.query (Sum.inr (f 0))) fun _ => ?_
-    exact ((isCostBounded_queryFin cost (fun i => f i.succ)).bind (m := 0) fun _ =>
-      OracleComp.IsCostBounded.pure _ 0).mono (Nat.add_zero _).le
-
-/-- `queryFin f` makes at most `m` oracle queries. -/
-public theorem isQueryBounded_queryFin {D R : Type} {m : ℕ} (f : Fin m → D) :
-    (queryFin (R := R) f).IsQueryBounded m := by
-  simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one] using
-    isCostBounded_queryFin (R := R) (fun _ => 1) f
-
-variable [AddCommGroup G] [Module (ZMod q) G]
+variable {Salt Issue M G : Type} {q n : ℕ} [AddCommGroup G] [Module (ZMod q) G]
 
 /-- Oracle computation for honest signing with explicit signing coins (3 oracle queries). -/
 @[expose] public def saltedTrsSignComp [Fact q.Prime] (g : G) (a : Salt)

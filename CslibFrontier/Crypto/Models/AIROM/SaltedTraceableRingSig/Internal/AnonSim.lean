@@ -439,17 +439,6 @@ public theorem runWith_anonTwoChanPre_eq (g : G) (side : Bool) (a : Salt) (sk : 
         exact congrArg (PMF.bind _) (funext fun ⟨sig, c₂⟩ =>
           runWith_anonTwoChanPre_eq g side a sk Hbase f₁ skOf hskOf B r' _ _ c₂ (() :: log))
 
-/-- One simulated signing step returning the simulated signature and updated `H_3` cache in
-`PMF (SaltedTRSSig G q n × List (SaltedTRSChalQuery Issue M G n × ZMod q))`. -/
-@[expose] public noncomputable def simSigPMF (g : G) (tag : SaltedTRSTag Issue G n) (m : M)
-    (h a0 a1 : G) (c3 : List (SaltedTRSChalQuery Issue M G n × ZMod q)) :
-    PMF (SaltedTRSSig G q n × List (SaltedTRSChalQuery Issue M G n × ZMod q)) :=
-  (PMF.uniformOfFintype (SaltedTRSSimCoins q n)).map fun sim =>
-    let sig : SaltedTRSSig G q n := ⟨a1, sim.chal, sim.resp⟩
-    let ch : SaltedTRSChalQuery Issue M G n :=
-      ⟨tag, m, a1, trsCommitG g tag sig, trsCommitH h a0 sig⟩
-    (sig, (ch, ∑ i : Fin n, sim.chal i) :: c3)
-
 end TwoChanAnon
 
 end Cslib.Crypto.AIROM.SaltedTraceableRingSig

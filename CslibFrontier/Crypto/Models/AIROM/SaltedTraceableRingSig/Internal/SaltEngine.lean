@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
-public import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Games
+public import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Reductions
 public import CslibFrontier.Crypto.Negligible
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
@@ -291,14 +291,6 @@ variable {Salt Issue M G : Type} {q n : ℕ}
     (f₂ : SaltedTRSChalQuery Issue M G n → ZMod q) :
     SaltedTRSDomain Salt Issue M G n → SaltedTRSOut G q
   | (a', .inr ch) => if a' = a then (f₁ ch, f₂ ch) else H₀ (a', .inr ch)
-  | d => H₀ d
-
-/-- Replace all tag-base outputs `(a, inl (inl tag))` by `(f1 tag, f2 tag)`. -/
-@[expose] public def plantTag (a : Salt)
-    (H₀ : SaltedTRSDomain Salt Issue M G n → SaltedTRSOut G q)
-    (f₁ : SaltedTRSTag Issue G n → G) (f₂ : SaltedTRSTag Issue G n → ZMod q) :
-    SaltedTRSDomain Salt Issue M G n → SaltedTRSOut G q
-  | (a', .inl (.inl tag)) => if a' = a then (f₁ tag, f₂ tag) else H₀ (a', .inl (.inl tag))
   | d => H₀ d
 
 /-- Replace all message-base outputs `(a, inl (inr km))` by `(f1 km, f2 km)`. -/

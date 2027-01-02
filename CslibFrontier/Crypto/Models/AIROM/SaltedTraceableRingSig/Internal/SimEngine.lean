@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Defs
+public import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Reductions
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Algebra
@@ -39,27 +39,11 @@ namespace Cslib.Crypto.AIROM.SaltedTraceableRingSig
 open Cslib.Probability Cslib.ProbOracleComp Cslib.RandomOracle
 open scoped ENNReal
 
-/-- Generic signing request for the two-channel HVZK simulation engine. -/
-@[ext] public structure SaltedTRSSignReq (Issue M G : Type) (n : ℕ) : Type where
-  /-- Issue tag `L = (issue, ring)`. -/
-  tag : SaltedTRSTag Issue G n
-  /-- Signer index inside `tag.ring`. -/
-  signer : Fin n
-  /-- Message being signed. -/
-  msg : M
-
 section SimHop
 
 variable {Issue M G Log α : Type} {q n : ℕ}
   [DecidableEq Issue] [DecidableEq M] [AddCommGroup G] [DecidableEq G]
   [Module (ZMod q) G] [Fact q.Prime]
-
-/-- Two-channel oracle specification: `.inl req` returns a signature, `.inr ch` returns a challenge
-scalar `ZMod q`. -/
-public abbrev TrsTwoChan (Issue M G : Type) (q n : ℕ) :
-    SaltedTRSSignReq Issue M G n ⊕ SaltedTRSChalQuery Issue M G n → Type :=
-  (fun _ : SaltedTRSSignReq Issue M G n => SaltedTRSSig G q n) ⊕ₒ
-    (fun _ : SaltedTRSChalQuery Issue M G n => ZMod q)
 
 /-- Honest signing-channel handler over the lazy challenge oracle `memoize`. -/
 @[expose] public noncomputable def trsRealLazyHandler (g : G)
