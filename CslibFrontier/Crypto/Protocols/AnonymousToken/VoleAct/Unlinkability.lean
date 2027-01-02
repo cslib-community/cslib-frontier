@@ -9,94 +9,95 @@ module
 
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.CRTDecoupling
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.VoleAct.KP800Bridge
-public import CslibFrontier.Crypto.Protocols.AnonymousToken.VoleAct.Scheme
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.VoleVitH.PrefixUnpredictableZK
+import CslibFrontier.Crypto.Primitives.ByteString.Uniform
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.ENNRealToReal
-import CslibFrontier.Tactic.GameHop
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Concrete Malicious-Moderator Unlinkability and `r`-First CRT Witness Reuse for `VOLE-ACT`
+# Concrete `VOLE-ACT` `24`-Byte Prefix, Joint `(Com, Nf)` Unlinkability, and CRT Bridge
 
-This module instantiates and composes the merged malicious-issuer unlinkability, CRT witness-reuse,
-and prefix-unpredictable zero-knowledge frameworks (`Unlinkability`, `CRTDecoupling`, `CRTHazard`,
-and `VoleVitH.PrefixUnpredictableZK`) for concrete `VOLE-ACT` (`vole-mole-rs` commit `653e0e88`,
-`src/act/spend.rs`, `src/voleith/crt.rs`, `src/voleith/params.rs`):
+This module formalizes concrete unlinkability primitives for `VOLE-ACT`, keeping strict attribution
+between `Moderation-of-unLinkable-Endorsements/vole-mole-rs` at commit `653e0e88`
+(`src/act/spend.rs`, `src/voleith/{crt,params}.rs`; `24`-byte opening `r`, `312` multiplication
+gates, `35` CRT masks) and `VoleAct.Scheme` (`kp800ActCom`, `16`-byte opening `r`, `"rata\x00c0"`
+layout building on [VOLEACT2026] and [VoleMole2026] `cloudflareresearch/vole-mole` `87af6871`):
 
-1. **Concrete `r`-first `REUSE_CRT_WITNESS = true` witness layout (`src/act/spend.rs:22-36, 100`):**
-   * `voleAct653RPrefixSplit`: exact bijection splitting the `24`-byte commitment opening `r`
+1. **`vole-mole-rs` (`653e0e88`) `24`-byte `r`-first CRT witness-prefix and joint `(Com, Nf)`
+   primitives:**
+   * `fixedBytes16EquivZMod2Bits`, `fixedBytes24Split16Equiv`, `voleAct653RPrefixSplit`, and
+     `voleAct653RPrefix_uniform`: exact bijection splitting the `24`-byte commitment opening `r`
      (`SPEND_WIT_OFF_R = 0`) into its `128`-bit CRT witness prefix `r[0..16] : Fin 128 → ZMod 2`
-     and `8`-byte tail `r[16..24]`, with `voleAct653RPrefix_uniform` proving the projected `128`-bit
-     CRT prefix is uniformly distributed.
+     and `8`-byte tail `r[16..24]`, proving the projected `128`-bit prefix is uniform.
    * `voleAct653SpendWireLayout`: exact `VoleithWireLayout := ⟨556, 32, true⟩`
-     (`SPEND_WITNESS_BYTES = 556`, `QS_DEGREE = 32`, `REUSE_CRT_WITNESS = true`, `nMask = 35`,
-     `N_MULT = 312`), proving `Valid`, `nMask = 35`, exact `FAEST-EM-128f` proof size, and the
-     `256`-byte CRT witness-reuse proof-size savings (`16 * (17 - 1)`).
-2. **Concrete `VOLE-ACT` instantiations of `Unlinkability`, `CRTDecoupling`, and `CRTHazard`:**
-   * `voleActOpeningCom`: concrete `OpeningCommitment` wrapping `kp800ActCom π` with `128`-bit
-     opening prefix `Fin 128 → ZMod 2` (`voleActOpeningCom_toScheme_correct`). Note that because
-     `kp800ActCom` encodes `CommitMsg.bal : ℕ` mod `2^64` via `natToFixedBytesLE 8`,
-     `voleActOpeningCom.toScheme` is not binding against arbitrary unbounded-`ℕ` messages, whereas
-     `CRTDecoupling.badH5BindingReduction` exclusively outputs `(m, m.bumpBal)` whose balances
-     differ by `1`, forcing distinct `actComState` inputs (`voleActOpeningCom_bumpBal_ne_state`).
-   * `voleAct_unlinkability_advantage_le`: concrete black-box adaptive malicious-issuer
-     unlinkability bound at `bound = 2 ^ 64` using the certified `zkDistinguisher` and
-     `unlinkHidingReduction`.
-   * `voleAct_crtDecouple_advantage_le`: concrete non-black-box `G8 -> G8.5` CRT witness-reuse
-     decoupling bound at `(lam := 128, nMult := 312, nMask := 35)` using the certified
-     `badH5HidingReduction` and `badH5BindingReduction`.
-   * `voleAct_rFirstCRTMaskView_closeTo` and `voleAct_rFirst_distinguishes_uniformSim`: concrete
-     zero-query `2⁻¹ ^ 128` CRT offset-collision bound and witness-knowing uniform-simulator
-     separation at `(lam := 128, nMult := 312, nMask := 35)`.
-3. **Intermediate malicious-moderator unlinkability step via Prefix-Unpredictable ZK
-   (`VoleVitH.PrefixUnpredictableZK`):**
-   * `toOuterMeasure_prefixHit_uniform_le` and `toOuterMeasure_prefixHit_r24_le`: for any fixed
-     guess list `L` of length `≤ qH`, uniform `128`-bit CRT witness prefixes (or uniform `24`-byte
-     openings `r` projected via `voleAct653RPrefixSplit`) satisfy
-     `Pr[PrefixHit] ≤ qH * 2⁻¹ ^ 128`.
-   * `voleAct653_unlinkability_of_prefixUnpredictableZK` and `voleAct653_unlinkability_em128f_le`:
-     intermediate composition steps over channel-separated `(P, V)` worlds `pv₀, pv₁` on
-     `VoleAct653SpendStmt` with `128`-bit `r[0..16]` witness prefix under the registered
-     `SatisfiesPrefixUnpredictableZK` vocabulary assumption, bounding real-world distinguishing
-     advantage by `2 * ε_zk + idealPVHitProb(pv₀) + idealPVHitProb(pv₁) + Adv(Ideal(pv₀),
-     Ideal(pv₁))` and specializing `ε_zk` to `FAEST-EM-128f` via `epsZkBound_em128f_le`.
-4. **Sharp witness-order and abort-guard necessity corollaries:**
-   * `voleAct_tFirst_crtBreak_ge`: concrete `(wBal := 64, wRand := 64, nMult := 312, nMask := 35)`
-     balance-prefix break when `t : u64` precedes `r` under `REUSE_CRT_WITNESS = true`.
-   * `voleAct_unguarded_balancePartition_eq_one` and `voleAct_guarded_balancePartition_eq_zero`:
-     sharp `1` vs `0` advantage separation demonstrating necessity of the cross-branch non-abort
-     guard at `bound = 2 ^ 64`.
+     (`SPEND_WITNESS_BYTES = 556`, `QS_DEGREE = 32`, `REUSE_CRT_WITNESS = true`, `nMask = 35`).
+   * `toOuterMeasure_prefixHit_r24_le`: for any fixed guess list `L` of length `≤ qH`, projecting
+     `qP` independent uniform `24`-byte openings `r : Fin qP → FixedBytes 24` via
+     `voleAct653RPrefixSplit` triggers `VoleVitH.PrefixHit` with probability at most
+     `qH * 2⁻¹ ^ 128`.
+   * `voleAct653ComNfSplitEquiv`, `voleAct653ComNfSplitEquiv_fst_eq`, and
+     `voleAct653ComNf_idealPerm_unlink_le`: exact `100`-byte output split
+     `FixedBytes 100 ≃ (FixedBytes 32 × FixedBytes 24) × FixedBytes 44` isolating both squeezed
+     outputs `(voleAct653Com π t r, voleAct653Nf π t r)` and the `44`-byte (`352`-bit) capacity
+     tail, proving that in the bidirectional ideal-permutation model, the joint `(c, nf)` pair
+     emitted across issuance and spend is indistinguishable from independent uniform
+     `(c, nf) ← FixedBytes 32 × FixedBytes 24` up to `Q * (2⁻¹ ^ 192 + 2⁻¹ ^ 352)`.
+2. **`VoleAct.Scheme` (`kp800ActCom`, `16`-byte `r`, `actComValidSet`) CRT binding bridge:**
+   * `voleActOpeningCom` and `voleActOpeningCom_bumpBal_ne_state`: wraps `VoleAct.Scheme`'s
+     `16`-byte-opening `kp800ActCom π` as an `OpeningCommitment` with `128`-bit opening
+     `Fin 128 → ZMod 2` and proves that every `(m, m.bumpBal)` pair differs at byte `0` of
+     `natToFixedBytesLE 8`, mapping to distinct states in `actComValidSet` (`|actComValidSet| =
+     2^512`) despite mod-`2^64` balance encoding.
+   * `voleActOpeningCom_badH5Binding_implies_kp800Collision` and
+     `voleActOpeningCom_crtDecouple_of_noCollision`: bridges `CRTDecoupling.badH5BindingReduction`
+     directly to genuine distinct-state `KP800` collisions in `actComValidSet` (for arbitrary
+     `nMult, nMask`), eliminating the binding term from `CRTDecoupling.crtDecouple_advantage_le`
+     whenever `π` is collision-free on `actComValidSet`.
 
-Full FAEST v3 random-oracle / ideal-cipher instantiation of `SatisfiesPrefixUnpredictableZK` and
-end-to-end game-hopping from `ACT.unlinkExperiment` into `SeparatedPV` remain open under `#24661`.
+## Scope boundaries (open under `#24661`)
+
+End-to-end adaptive malicious-moderator `ACT.unlinkExperiment` security for `voleAct653Scheme` and
+concrete FAEST v3 random-oracle / ideal-cipher instantiation of
+`VoleVitH.SatisfiesPrefixUnpredictableZK` remain open under `#24661`.
 
 ## Main definitions
 
-* `fixedBytes16EquivZMod2Bits`, `voleAct653RPrefixSplit`: bit/byte bijections extracting the
-  `128`-bit CRT witness prefix `r[0..16]` from a `24`-byte opening `r` (reusing
-  `BitString.bitEquiv`).
+* `fixedBytes16EquivZMod2Bits`, `fixedBytes24Split16Equiv`, `voleAct653RPrefixSplit`: bijections
+  extracting the `128`-bit CRT witness prefix `r[0..16]` from a `24`-byte `653e0e88` opening `r`.
 * `voleAct653SpendWireLayout`: exact `vole-mole-rs` (`653e0e88`) spend wire layout (`556 B`,
   degree `32`, `REUSE_CRT_WITNESS = true`).
-* `voleActOpeningCom`: concrete `VOLE-ACT` `OpeningCommitment` over `kp800ActCom`.
+* `voleAct653ComNfSplitEquiv`: `100`-byte `KP800` output split isolating squeezed
+  `(c, nf) : FixedBytes 32 × FixedBytes 24` and the `44`-byte hidden capacity tail.
+* `voleActOpeningCom`, `voleActOpeningComState`: `VoleAct.Scheme` (`kp800ActCom`, `16`-byte `r`)
+  `OpeningCommitment` and `100`-byte `KP800` input-state map.
 
 ## Main results
 
-* `voleAct653RPrefix_uniform`, `voleAct653SpendWireLayout_valid`,
-  `voleAct653SpendWireLayout_nMask`, `voleAct653SpendWireLayout_crtSavings`.
-* `voleActOpeningCom_toScheme_correct`, `voleActOpeningCom_bumpBal_ne_state`,
-  `voleAct_unlinkability_advantage_le`, `voleAct_crtDecouple_advantage_le`,
-  `voleAct_rFirstCRTMaskView_closeTo`, `voleAct_rFirst_distinguishes_uniformSim`.
-* `toOuterMeasure_prefixHit_uniform_le`, `toOuterMeasure_prefixHit_r24_le`,
-  `voleAct653_unlinkability_of_prefixUnpredictableZK`, `voleAct653_unlinkability_em128f_le`.
-* `voleAct_tFirst_crtBreak_ge`, `voleAct_unguarded_balancePartition_eq_one`,
-  `voleAct_guarded_balancePartition_eq_zero`.
+* `voleAct653RPrefix_uniform`, `toOuterMeasure_prefixHit_r24_le`: uniform `128`-bit CRT prefix
+  projection and `qH * 2⁻¹ ^ 128` prefix-hit bound on `24`-byte openings.
+* `voleAct653ComNfSplitEquiv_fst_eq`, `voleAct653ComNf_idealPerm_unlink_le`: joint `(c, nf)`
+  bidirectional ideal-permutation unlinkability against independent uniform `(c, nf)`.
+* `voleActOpeningCom_bumpBal_ne_state`,
+  `voleActOpeningCom_badH5Binding_implies_kp800Collision`,
+  `voleActOpeningCom_crtDecouple_of_noCollision`: `badH5BindingReduction`-to-`actComValidSet`
+  collision bridge and collision-free CRT decoupling bound for `VoleAct.Scheme`'s `kp800ActCom`.
+
+## References
+
+* [T. Zhang, C. Patton, and S. Schlesinger, *VOLE-ACT*][VOLEACT2026].
+* [C. Patton and T. Zhang, *vole-mole*][VoleMole2026].
+* [J. Katz, *Security Definitions and Proofs for MOLE*][Katz2026MOLE].
+* [C. Baum et al., *FAEST v3: Algorithm Specifications*][BaumEtAl2026FAEST].
 -/
 
 public section
 
 namespace Cslib.Crypto.AnonymousToken.VoleAct
 
-open Cslib Cslib.Crypto Cslib.Probability Cslib.OracleComp
+open Cslib Cslib.Crypto Cslib.Probability Cslib.OracleComp Cslib.RandomPermutation
+open Cslib.Crypto.Protocols.Commitment.IdealPerm
 open Cslib.Crypto.AnonymousToken
 open Cslib.Crypto.AnonymousToken.Unlinkability
 open Cslib.Crypto.AnonymousToken.CRTHazard
@@ -105,10 +106,10 @@ open Cslib.Crypto.AnonymousToken.VoleMoleLayout
 open Cslib.Crypto.AnonymousToken.VoleVitH
 open scoped ENNReal NNReal
 
-/-! ### 1. Concrete `r`-first `REUSE_CRT_WITNESS = true` witness prefix layout (`653e0e88`) -/
+/-! ### 1. `vole-mole-rs` (`653e0e88`) `24`-byte CRT prefix and joint `(Com, Nf)` bounds -/
 
-/-- Little-endian bijection `FixedBytes 16 ≃ (Fin 128 → ZMod 2)` mapping the `16`-byte CRT witness
-prefix `r[0..16]` to `128` `ZMod 2` label-offset bits (reusing `BitString.bitEquiv`). -/
+/-- Little-endian bijection `FixedBytes 16 ≃ (Fin 128 → ZMod 2)` mapping a `16`-byte CRT witness
+prefix to `128` `ZMod 2` label-offset bits (reusing `BitString.bitEquiv`). -/
 @[expose] def fixedBytes16EquivZMod2Bits : FixedBytes 16 ≃ (Fin 128 → ZMod 2) :=
   (Keccak.fixedBytesEquivBitsLE 16).trans
     (Equiv.piCongrRight fun _ => BitString.bitEquiv.symm.toEquiv)
@@ -148,151 +149,6 @@ theorem voleAct653RPrefix_uniform :
 `QS_DEGREE = 32` (`keccak800::Small`), `REUSE_CRT_WITNESS = true`. -/
 @[expose] def voleAct653SpendWireLayout : VoleithWireLayout :=
   ⟨556, 32, true⟩
-
-/-- `voleAct653SpendWireLayout` satisfies `VoleithWireLayout.Valid`. -/
-@[simp] theorem voleAct653SpendWireLayout_valid :
-    voleAct653SpendWireLayout.Valid := by
-  decide
-
-/-- `voleAct653SpendWireLayout` uses `nMask = (32 - 1) + 4 = 35` CRT masks (`N_MULT = 312`). -/
-@[simp, scoped grind =] theorem voleAct653SpendWireLayout_nMask :
-    voleAct653SpendWireLayout.nMask = 35 := rfl
-
-/-- Enabling `REUSE_CRT_WITNESS = true` on `voleAct653SpendWireLayout` saves exactly `256` bytes
-(`16 * (17 - 1)`) per `FAEST-EM-128f` spend proof compared to separate CRT masking. -/
-theorem voleAct653SpendWireLayout_crtSavings :
-    (VoleithWireLayout.mk 556 32 false).em128fProofBytes =
-      voleAct653SpendWireLayout.em128fProofBytes + 256 := by
-  simpa [VoleithWireLayout.em128fProofBytes, voleAct653SpendWireLayout] using
-    VoleithWireLayout.proofBytes_separate_sub_reuse 556 32 17 105
-
-/-! ### 2. Concrete `VOLE-ACT` instantiations of `Unlinkability` and CRT decoupling -/
-
-/-- Concrete `VOLE-ACT` `OpeningCommitment` wrapping `kp800ActCom π` with uniform `128`-bit
-`r`-first opening prefix `Fin 128 → ZMod 2` (matching `Unlinkability` and `CRTDecoupling`). Note
-that `kp800ActCom` encodes `CommitMsg.bal : ℕ` mod `2^64` via `natToFixedBytesLE 8`, so
-`toScheme` is used here for hiding (`voleAct_unlinkability_advantage_le`) and for the specific
-`badH5BindingReduction` adversary (`voleAct_crtDecouple_advantage_le`), which only tests pairs
-`(m, m.bumpBal)` whose `actComState` inputs always differ (`voleActOpeningCom_bumpBal_ne_state`). -/
-@[expose] noncomputable def voleActOpeningCom (π : Equiv.Perm (FixedBytes 100)) :
-    OpeningCommitment Unit (CommitMsg (FixedBytes 24) (FixedBytes 16)) (FixedBytes 32)
-      (Fin 128 → ZMod 2) where
-  keyGen := pure ()
-  openSample := ProbComp.uniform (Fin 128 → ZMod 2)
-  eval _ m rBits := kp800ActCom π ⟨m.nf, m.ctx, m.bal⟩ (fixedBytes16EquivZMod2Bits.symm rBits)
-
-/-- Honest openings emitted by `(voleActOpeningCom π).toScheme` verify with probability `1`. -/
-theorem voleActOpeningCom_toScheme_correct (π : Equiv.Perm (FixedBytes 100)) :
-    (voleActOpeningCom π).toScheme.Correct :=
-  OpeningCommitment.toScheme_correct (voleActOpeningCom π)
-
-/-- Ruling out mod-`2^64` wraparound in `CRTDecoupling.badH5BindingReduction`: for every
-`CommitMsg` `m`, `m.bal` and `m.bumpBal.bal = m.bal + 1` differ at byte `0` of
-`natToFixedBytesLE 8`, so `actComState` maps `(m, r₁)` and `(m.bumpBal, r₂)` to distinct valid
-`100`-byte `KP800` states in `actComValidSet` (regardless of `m.bal`, `r₁`, `r₂`). -/
-theorem voleActOpeningCom_bumpBal_ne_state (m : CommitMsg (FixedBytes 24) (FixedBytes 16))
-    (r₁ r₂ : FixedBytes 16) :
-    actComState ⟨m.nf, m.ctx, natToFixedBytesLE 8 m.bal, r₁⟩ ≠
-      actComState ⟨m.bumpBal.nf, m.bumpBal.ctx, natToFixedBytesLE 8 m.bumpBal.bal, r₂⟩ := by
-  intro h
-  have ht := (ActComInput.mk.inj (actComState_injective h)).2.2.1
-  have h0 := congrArg (fun b : FixedBytes 8 => (b ⟨0, by decide⟩).val) ht
-  simp only [natToFixedBytesLE, CommitMsg.bumpBal, Nat.mul_zero, Nat.pow_zero, Nat.div_one] at h0
-  omega
-
-/-- **Concrete black-box adaptive malicious-issuer unlinkability for `VOLE-ACT`**:
-instantiates `Unlinkability.unlinkabilityExperiment_advantage_le` on `voleActOpeningCom π` with
-uniform `24`-byte nullifiers, `kp800ActTag2 π`, and `bound = 2 ^ 64` (retaining the cross-branch
-non-abort guard and reusing the certified `zkDistinguisher` and `unlinkHidingReduction`). -/
-theorem voleAct_unlinkability_advantage_le {PK Sig SK Proof State : Type}
-    {preRounds challengeSpends : ℕ}
-    (π : Equiv.Perm (FixedBytes 100))
-    (S : Signature.Scheme PK SK (FixedBytes 45) Sig)
-    (sys : ProverSystem Unit PK (FixedBytes 32) (FixedBytes 16) (FixedBytes 24)
-      (Fin 128 → ZMod 2) Sig Proof)
-    (adv : UnlinkAdversary Unit PK (FixedBytes 16) (FixedBytes 32) (FixedBytes 24) Proof Sig State
-      preRounds challengeSpends) :
-    let Com := voleActOpeningCom π
-    let nfGen := ProbComp.uniform (FixedBytes 24)
-    let tag : FixedBytes 32 → ℕ → FixedBytes 45 := fun c x => kp800ActTag2 π c ⟨false, x, 0⟩
-    (Game.advantage
-      (unlinkabilityExperiment Com nfGen tag S (2 ^ 64) sys adv false)
-      (unlinkabilityExperiment Com nfGen tag S (2 ^ 64) sys adv true) : ℝ) ≤
-      2 * (Game.advantage
-        (multiProofZKRealGame Com tag S (2 ^ 64) sys
-          (zkDistinguisher Com nfGen tag S (2 ^ 64) adv))
-        (multiProofZKSimGame Com tag S (2 ^ 64) sys
-          (zkDistinguisher Com nfGen tag S (2 ^ 64) adv)) : ℝ) +
-        2 * ((2 + preRounds + challengeSpends : ℕ) : ℝ) *
-          (Experiment.advantage
-            (Com.toScheme.hidingExperiment
-              (unlinkHidingReduction Com nfGen tag S (2 ^ 64) sys adv) false)
-            (Com.toScheme.hidingExperiment
-              (unlinkHidingReduction Com nfGen tag S (2 ^ 64) sys adv) true) : ℝ) :=
-  unlinkabilityExperiment_advantage_le (voleActOpeningCom π) (ProbComp.uniform (FixedBytes 24))
-    (fun c x => kp800ActTag2 π c ⟨false, x, 0⟩) S (2 ^ 64) sys adv
-
-/-- **Concrete non-black-box `G8 -> G8.5` CRT witness-reuse decoupling for `VOLE-ACT`**:
-instantiates `CRTDecoupling.crtDecouple_advantage_le` at the exact `vole-mole-rs` (`653e0e88`)
-`FAEST-EM-128f` + `keccak800::Small` parameters (`nMult = 312`, `lam = 128`, `nMask = 35`) with
-`voleActOpeningCom π` (reusing the certified `badH5HidingReduction` and `badH5BindingReduction`;
-by `voleActOpeningCom_bumpBal_ne_state`, `badH5BindingReduction` only tests `(m, m.bumpBal)` pairs
-with distinct `actComState` inputs, avoiding mod-`2^64` wraparound). -/
-theorem voleAct_crtDecouple_advantage_le {IV : Type} [Fintype IV] [DecidableEq IV]
-    {qTok : ℕ} [NeZero qTok]
-    (π : Equiv.Perm (FixedBytes 100))
-    (msgs : Unit → Fin qTok → CommitMsg (FixedBytes 24) (FixedBytes 16))
-    (ivGen : Unit → Fin qTok → ProbComp IV)
-    (baseLabel : Unit → Fin qTok → Fin 312 → Fin 128 → ZMod 2)
-    (adv : Unit → (Fin qTok → CRTProofToken (FixedBytes 32) IV 312 128 35) →
-      ProbOracleComp (H5Spec IV 312 128 35) Bool) :
-    let setup : G85Setup Unit (FixedBytes 32) (FixedBytes 24) (FixedBytes 16) IV 312 128 35 qTok :=
-      ⟨voleActOpeningCom π, msgs, ivGen, baseLabel, adv⟩
-    (Game.advantage (g8Game setup) (g85Game setup) : ℝ) ≤
-      (qTok : ℝ) *
-        ((Experiment.advantage
-          ((voleActOpeningCom π).toScheme.hidingExperiment (badH5HidingReduction setup) false)
-          ((voleActOpeningCom π).toScheme.hidingExperiment (badH5HidingReduction setup) true) : ℝ) +
-          (Experiment.succProbability
-            ((voleActOpeningCom π).toScheme.bindingExperiment (badH5BindingReduction setup)) :
-              ℝ)) +
-        g85IvCollisionProb setup :=
-  crtDecouple_advantage_le ⟨voleActOpeningCom π, msgs, ivGen, baseLabel, adv⟩
-
-/-- **Concrete zero-query `r`-first CRT offset-collision bound (`2⁻¹ ^ 128`)**:
-instantiates `CRTHazard.rFirstCRTMaskView_closeTo` at `(nMult = 312, lam = 128, nMask = 35)`
-(tracking the exact `u = 0` offset-collision term). -/
-theorem voleAct_rFirstCRTMaskView_closeTo {IV Meta : Type} [Fintype IV] [DecidableEq IV]
-    (iv : IV) (L0 : Fin 312 → (Fin 128 → ZMod 2)) (active : Fin 312 → Bool)
-    (F : Matrix (Fin 312) (Fin 128) (ZMod 2))
-    (maskInput : Meta → Fin 35 → (Fin 128 → ZMod 2))
-    (meta₀ meta₁ : Meta) :
-    CloseTo
-      (rFirstCRTMaskView iv L0 active F maskInput meta₀)
-      (rFirstCRTMaskView iv L0 active F maskInput meta₁)
-      (((2 : ℝ≥0)⁻¹ ^ 128 : ℝ≥0)) :=
-  rFirstCRTMaskView_closeTo iv L0 active F maskInput meta₀ meta₁
-
-/-- **Concrete witness-knowing separation against unprogrammed uniform CRT simulators**:
-instantiates `CRTHazard.rFirst_distinguishes_uniformSim` at `(nMult = 312, lam = 128, nMask = 35)`,
-motivating Definition 6 (`SatisfiesPrefixUnpredictableZK`) below for adaptive malicious-moderator
-unlinkability under `REUSE_CRT_WITNESS = true`. -/
-theorem voleAct_rFirst_distinguishes_uniformSim {IV : Type} [Fintype IV] [DecidableEq IV]
-    {kGates rSub : ℕ} (sub : Fin kGates ↪ Fin 312)
-    (Hsub : Matrix (Fin rSub) (Fin kGates) (ZMod 2))
-    (F : Matrix (Fin 312) (Fin 128) (ZMod 2))
-    (hHF : Hsub * F.submatrix sub id = 0)
-    (hsurj : Function.Surjective Hsub.mulVecLin)
-    (iv : IV) (L0 : Fin 312 → (Fin 128 → ZMod 2))
-    (uPrefix r : Fin 128 → ZMod 2) (active : Fin 312 → Bool)
-    (maskInput : Fin 35 → (Fin 128 → ZMod 2)) :
-    1 - (2 : ℝ)⁻¹ ^ (35 * rSub) ≤
-      (Game.advantage
-        (witnessKnowingRealGame sub Hsub iv L0 uPrefix r active F maskInput)
-        (witnessKnowingUniformSimGame 35 sub Hsub iv L0 uPrefix r active) : ℝ) :=
-  rFirst_distinguishes_uniformSim sub Hsub F hHF hsurj iv L0 uPrefix r active maskInput
-
-/-! ### 3. Malicious-moderator unlinkability via Prefix-Unpredictable ZK (`REUSE_CRT_WITNESS`) -/
 
 private lemma toOuterMeasure_prefixHit_uniform_ennreal_le (qP : ℕ)
     (L : List (ℕ × (Fin 128 → ZMod 2))) :
@@ -334,22 +190,7 @@ private lemma toOuterMeasure_prefixHit_uniform_ennreal_le (qP : ℕ)
     refine (add_le_add hhead ih).trans_eq ?_
     simp [List.length_cons, Nat.cast_add, add_mul, one_mul, add_comm]
 
-/-- **Uniform `128`-bit CRT witness-prefix unpredictability bound**:
-for any guess list `L` of length `≤ qH`, `qP` independent uniform `128`-bit prefixes satisfy
-`Pr[PrefixHit (List.ofFn w) L] ≤ qH * 2⁻¹ ^ 128`. -/
-theorem toOuterMeasure_prefixHit_uniform_le {qP qH : ℕ}
-    (L : List (ℕ × (Fin 128 → ZMod 2))) (hL : L.length ≤ qH) :
-    ((PMF.uniformOfFintype (Fin qP → Fin 128 → ZMod 2)).toOuterMeasure
-        {w | PrefixHit (List.ofFn w) L}).toReal ≤
-      (qH : ℝ) * (2 : ℝ)⁻¹ ^ 128 := by
-  have h1 := toOuterMeasure_prefixHit_uniform_ennreal_le qP L
-  have h2 : (L.length : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 128 ≤ (qH : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 128 :=
-    mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hL) zero_le
-  have hle := h1.trans h2
-  ennreal_to_real at hle
-  simpa [inv_pow] using hle
-
-/-- **Concrete `24`-byte `vole-mole-rs` opening prefix unpredictability bound**:
+/-- **Concrete `24`-byte `vole-mole-rs` (`653e0e88`) opening prefix unpredictability bound**:
 projecting `qP` independent uniform `24`-byte openings `r : Fin qP → FixedBytes 24` to their
 `128`-bit `r[0..16]` CRT witness prefixes via `voleAct653RPrefixSplit` hits any fixed guess list
 `L` (`L.length ≤ qH`) with probability at most `qH * 2⁻¹ ^ 128`. -/
@@ -372,177 +213,260 @@ theorem toOuterMeasure_prefixHit_r24_le {qP qH : ℕ}
         PrefixHit (List.ofFn fun i => (voleAct653RPrefixSplit (rs i)).1) L} =
       (fun rs i => (voleAct653RPrefixSplit (rs i)).1) ⁻¹' {w | PrefixHit (List.ofFn w) L} := rfl
   rw [hpre, ← PMF.toOuterMeasure_map_apply, hmap]
-  exact toOuterMeasure_prefixHit_uniform_le L hL
+  have hle : (PMF.uniformOfFintype (Fin qP → Fin 128 → ZMod 2)).toOuterMeasure
+        {w | PrefixHit (List.ofFn w) L} ≤ (qH : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 128 :=
+    (toOuterMeasure_prefixHit_uniform_ennreal_le qP L).trans
+      (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hL) zero_le)
+  ennreal_to_real at hle
+  simpa [inv_pow] using hle
 
-/-- **Intermediate malicious-moderator unlinkability composition step for `VOLE-ACT` under `r`-first
-`REUSE_CRT_WITNESS = true` via `SatisfiesPrefixUnpredictableZK`**:
-for any two channel-separated `(P, V)` malicious-moderator unlinkability worlds `pv₀, pv₁` over
-`VoleAct653SpendStmt PK` with `128`-bit `r[0..16]` witness prefix `Fin 128 → ZMod 2`, bounded by
-`(cP, cV, cF)` queries per round, any spend proof system satisfying the registered
-`SatisfiesPrefixUnpredictableZK` vocabulary assumption bounds their real-world distinguishing
-advantage by `2 * ε_zk + idealPVHitProb(pv₀) + idealPVHitProb(pv₁) + Adv(Ideal(pv₀), Ideal(pv₁))`.
+/-- Exact `100`-byte `KP800` output split isolating the squeezed `vole-mole-rs` (`653e0e88`) pair
+`(c = bytes 0..32, nf = bytes 32..56)` together with the `44`-byte (`352`-bit) hidden capacity tail
+`bytes 56..100`. -/
+@[expose] def voleAct653ComNfSplitEquiv :
+    FixedBytes 100 ≃ (FixedBytes 32 × FixedBytes 24) × FixedBytes 44 where
+  toFun s :=
+    ((fun i => s ⟨i.val, by omega⟩, fun j => s ⟨32 + j.val, by omega⟩),
+      fun k => s ⟨56 + k.val, by omega⟩)
+  invFun
+    | ((c, nf), tail), idx =>
+      if h1 : idx.val < 32 then c ⟨idx.val, h1⟩
+      else if h2 : idx.val < 56 then nf ⟨idx.val - 32, by omega⟩
+      else tail ⟨idx.val - 56, by omega⟩
+  left_inv s := by
+    funext idx
+    dsimp only
+    split_ifs <;> first | rfl | exact congrArg s (Fin.ext (by grind))
+  right_inv
+    | ((c, nf), tail) => by
+      refine Prod.ext (Prod.ext (funext fun i => ?_) (funext fun j => ?_)) (funext fun k => ?_)
+      · simp [i.isLt]
+      · dsimp only
+        split_ifs <;> first | exact congrArg nf (Fin.ext (by grind)) | omega
+      · dsimp only
+        split_ifs <;> first | exact congrArg tail (Fin.ext (by grind)) | omega
 
-Concrete FAEST v3 random-oracle / ideal-cipher instantiation of `SatisfiesPrefixUnpredictableZK`
-and end-to-end game-hopping from `ACT.unlinkExperiment` into `SeparatedPV` remain open under
-`#24661`. -/
-theorem voleAct653_unlinkability_of_prefixUnpredictableZK
-    {PK WitSuf Proof ROQuery ROState SimState StP StV MsgPV MsgVP : Type}
-    {ROResp : ROQuery → Type}
-    {rel : VoleAct653SpendStmt PK → (Fin 128 → ZMod 2) × WitSuf → Bool}
-    {prove : VoleAct653SpendStmt PK → (Fin 128 → ZMod 2) × WitSuf →
-      StateT ROState PMF (Option Proof)}
-    {ro : (q : ROQuery) → StateT ROState PMF (ROResp q)}
-    {initRO : ROState}
-    {sim : PrefixSim (VoleAct653SpendStmt PK) (Fin 128 → ZMod 2) Proof ROQuery ROResp SimState}
-    {cP cV cF : ℕ} {ε_zk : ℝ}
-    (pv₀ pv₁ : SeparatedPV (VoleAct653SpendStmt PK) (Fin 128 → ZMod 2) WitSuf Proof
-      ROQuery ROResp StP StV MsgPV MsgVP)
-    (hrounds : pv₀.rounds = pv₁.rounds)
-    (hP₀ : ∀ r st msg, (pv₀.stepP r st msg).IsQueryBounded cP)
-    (hV₀ : ∀ r st msg, (pv₀.stepV r st msg).IsQueryBounded cV)
-    (hF₀ : ∀ st, (pv₀.finishV st).IsQueryBounded cF)
-    (hP₁ : ∀ r st msg, (pv₁.stepP r st msg).IsQueryBounded cP)
-    (hV₁ : ∀ r st msg, (pv₁.stepV r st msg).IsQueryBounded cV)
-    (hF₁ : ∀ st, (pv₁.finishV st).IsQueryBounded cF)
-    (hzk : SatisfiesPrefixUnpredictableZK rel prove ro initRO sim
-      (pv₀.rounds * cP) (pv₀.rounds * cV + cF) ε_zk) :
-    (Game.advantage
-        (realPVGame rel prove ro initRO pv₀.toProgram)
-        (realPVGame rel prove ro initRO pv₁.toProgram) : ℝ) ≤
-      2 * ε_zk +
-      idealPVHitProb rel sim pv₀.toProgram +
-      idealPVHitProb rel sim pv₁.toProgram +
-      (Game.advantage
-        (idealPVGame rel sim pv₀.toProgram)
-        (idealPVGame rel sim pv₁.toProgram) : ℝ) := by
-  have h0 := pv₀.advantage_le_of_prefixUnpredictableZK hP₀ hV₀ hF₀ hzk
-  have h1 := pv₁.advantage_le_of_prefixUnpredictableZK hP₁ hV₁ hF₁ (hrounds ▸ hzk)
-  game_trans [idealPVGame rel sim pv₀.toProgram, idealPVGame rel sim pv₁.toProgram]
-    using [h0, le_rfl, h1]
+/-- First projection of `voleAct653ComNfSplitEquiv` agrees pointwise with
+`((kp800StateSplitEquiv s).1, (voleAct653NfSplitEquiv s).1)`. -/
+@[simp, scoped grind =] theorem voleAct653ComNfSplitEquiv_fst_eq (s : FixedBytes 100) :
+    (voleAct653ComNfSplitEquiv s).1 = ((kp800StateSplitEquiv s).1, (voleAct653NfSplitEquiv s).1) :=
+  Prod.ext (funext fun _ => rfl) (funext fun _ => rfl)
 
-/-- **Intermediate `FAEST-EM-128f` malicious-moderator unlinkability specialization (`vole-mole-rs`
-`653e0e88`)**:
-specializes `voleAct653_unlinkability_of_prefixUnpredictableZK` to the `FAEST-EM-128f` BAVC
-parameters (`T = 105`, `τ = 17`, `T + 2τ - 1 = 138`) via `VoleVitH.epsZkBound_em128f_le`,
-explicitly tracking `epsSeed`, `epsFresh`, `138 * epsPrf`, the `2 * qP * 2⁻¹ ^ 128` CRT zero-offset
-leak, the `2 * qP * Real.exp (-2 ^ 11)` counter-exhaustion term, both `idealPVHitProb` terms, and
-the witness-free ideal-world unlinkability gap. Concrete FAEST v3 instantiation of
-`SatisfiesPrefixUnpredictableZK` and `ACT.unlinkExperiment` wiring remain open under `#24661`. -/
-theorem voleAct653_unlinkability_em128f_le
-    {PK WitSuf Proof ROQuery ROState SimState StP StV MsgPV MsgVP : Type}
-    {ROResp : ROQuery → Type}
-    {rel : VoleAct653SpendStmt PK → (Fin 128 → ZMod 2) × WitSuf → Bool}
-    {prove : VoleAct653SpendStmt PK → (Fin 128 → ZMod 2) × WitSuf →
-      StateT ROState PMF (Option Proof)}
-    {ro : (q : ROQuery) → StateT ROState PMF (ROResp q)}
-    {initRO : ROState}
-    {sim : PrefixSim (VoleAct653SpendStmt PK) (Fin 128 → ZMod 2) Proof ROQuery ROResp SimState}
-    {cP cV cF : ℕ} {epsPrf : ℝ}
-    (pv₀ pv₁ : SeparatedPV (VoleAct653SpendStmt PK) (Fin 128 → ZMod 2) WitSuf Proof
-      ROQuery ROResp StP StV MsgPV MsgVP)
-    (hrounds : pv₀.rounds = pv₁.rounds)
-    (hP₀ : ∀ r st msg, (pv₀.stepP r st msg).IsQueryBounded cP)
-    (hV₀ : ∀ r st msg, (pv₀.stepV r st msg).IsQueryBounded cV)
-    (hF₀ : ∀ st, (pv₀.finishV st).IsQueryBounded cF)
-    (hP₁ : ∀ r st msg, (pv₁.stepP r st msg).IsQueryBounded cP)
-    (hV₁ : ∀ r st msg, (pv₁.stepV r st msg).IsQueryBounded cV)
-    (hF₁ : ∀ st, (pv₁.finishV st).IsQueryBounded cF)
-    (hzk : SatisfiesPrefixUnpredictableZK rel prove ro initRO sim
-      (pv₀.rounds * cP) (pv₀.rounds * cV + cF)
-      (epsZkBound (pv₀.rounds * cP) (pv₀.rounds * cV + cF)
-        105 17 epsPrf em128fOpeningSuccessProb)) :
-    let qP := pv₀.rounds * cP
-    let qH := pv₀.rounds * cV + cF
-    (Game.advantage
-        (realPVGame rel prove ro initRO pv₀.toProgram)
-        (realPVGame rel prove ro initRO pv₁.toProgram) : ℝ) ≤
-      2 * (epsSeed qP qH + epsFresh qP qH + (qP : ℝ) * 138 * epsPrf +
-        (qP : ℝ) * ((2 : ℝ)⁻¹ ^ 128 + Real.exp (-(2 ^ 11 : ℝ)))) +
-      idealPVHitProb rel sim pv₀.toProgram +
-      idealPVHitProb rel sim pv₁.toProgram +
-      (Game.advantage
-        (idealPVGame rel sim pv₀.toProgram)
-        (idealPVGame rel sim pv₁.toProgram) : ℝ) := by
-  intro qP qH
-  have hmain := voleAct653_unlinkability_of_prefixUnpredictableZK
-    pv₀ pv₁ hrounds hP₀ hV₀ hF₀ hP₁ hV₁ hF₁ hzk
-  have hem : epsZkBound qP qH 105 17 epsPrf em128fOpeningSuccessProb ≤
-      epsSeed qP qH + epsFresh qP qH + (qP : ℝ) * 138 * epsPrf +
-        (qP : ℝ) * ((2 : ℝ)⁻¹ ^ 128 + Real.exp (-(2 ^ 11 : ℝ))) :=
-    epsZkBound_em128f_le qP qH epsPrf
-  linarith
+private def voleAct653ComNfPermSpec :
+    PermCommitmentSpec (FixedBytes 8) (FixedBytes 24) (FixedBytes 32 × FixedBytes 24)
+      (FixedBytes 44) (FixedBytes 100) where
+  stateEquiv := voleAct653ComNfSplitEquiv
+  encode t r := voleAct653ComState ⟨t, r⟩
+  encode_inj _ _ _ h := (VoleAct653ComInput.mk.inj (voleAct653ComState_injective h)).2
 
-/-! ### 4. Sharp witness-order (`t`-first) and abort-guard necessity corollaries for `VOLE-ACT` -/
-
-/-- **Sharp `t`-first witness-order necessity corollary**:
-placing the `64`-bit balance `t` before the `64`-bit trailing randomness prefix in the `128`-bit
-CRT witness prefix (at `nMult = 312`, `nMask = 35`) yields the concrete balance-prefix break
-`1 - 2 ^ 64 * (2⁻¹ ^ (35 * rSub) + 2⁻¹ ^ 128) ≤ Game.advantage`, formally justifying
-`SPEND_WIT_OFF_R = 0` (`r`-first) in `vole-mole-rs` (`src/act/spend.rs:22, 98-100`). -/
-theorem voleAct_tFirst_crtBreak_ge {IV : Type} [Fintype IV] [DecidableEq IV]
-    {kGates rSub : ℕ} (sub : Fin kGates ↪ Fin 312)
-    (Hsub : Matrix (Fin rSub) (Fin kGates) (ZMod 2))
-    (F : Matrix (Fin 312) (Fin (64 + 64)) (ZMod 2))
-    (hHF : Hsub * F.submatrix sub id = 0)
-    (hsurj : Function.Surjective Hsub.mulVecLin)
-    (iv : IV) (L0 : Fin 312 → (Fin (64 + 64) → ZMod 2))
-    (active : Fin 312 → Bool) (maskInput : Fin 35 → (Fin (64 + 64) → ZMod 2))
-    {t₀ t₁ : Fin 64 → ZMod 2} (hne : t₀ ≠ t₁) (rReal : Fin 64 → ZMod 2) :
-    1 - (2 : ℝ) ^ 64 * ((2 : ℝ)⁻¹ ^ (35 * rSub) + (2 : ℝ)⁻¹ ^ (64 + 64)) ≤
-      (Game.advantage
-        (crtSpendBalancePrefixGame sub Hsub iv L0 active F maskInput t₀ t₁ rReal false)
-        (crtSpendBalancePrefixGame sub Hsub iv L0 active F maskInput t₀ t₁ rReal true) : ℝ) :=
-  crtSpendBalancePrefix_advantage_ge sub Hsub F hHF hsurj iv L0 active maskInput hne rReal
-
-/-- **Sharp abort-guard necessity for concrete `VOLE-ACT` (unguarded break = `1`)**:
-without the cross-branch non-abort guard, `balancePartitionInitAdversary` distinguishes the two
-worlds of `voleActOpeningCom π` (`bound = 2 ^ 64`) with advantage `1`. -/
-theorem voleAct_unguarded_balancePartition_eq_one {PK SK Sig Proof : Type}
-    (π : Equiv.Perm (FixedBytes 100))
-    (S : Signature.Scheme PK SK (FixedBytes 45) Sig)
-    (sys : ProverSystem Unit PK (FixedBytes 32) (FixedBytes 16) (FixedBytes 24)
-      (Fin 128 → ZMod 2) Sig Proof)
-    (pk : PK) (ctx : FixedBytes 16) (mkSig : FixedBytes 45 → Sig)
-    (hmksig : ∀ t, S.verify pk t (mkSig t) = true) :
-    let tag : FixedBytes 32 → ℕ → FixedBytes 45 := fun c x => kp800ActTag2 π c ⟨false, x, 0⟩
+/-- **Joint `(Com, Nf)` bidirectional ideal-permutation unlinkability (`vole-mole-rs` `653e0e88`)**:
+revealing both squeezed outputs `(voleAct653Com π t r, voleAct653Nf π t r)` from a single
+`KP800(t, r)` call (as happens across issuance and spend in `voleAct653Scheme`) is indistinguishable
+from independent uniform `(c, nf) ← FixedBytes 32 × FixedBytes 24` to any `Q`-query bidirectional
+ideal-permutation adversary up to `Q * (2⁻¹ ^ 192 + 2⁻¹ ^ 352)` (`24`-byte opening `r` and
+`44`-byte hidden capacity tail). -/
+theorem voleAct653ComNf_idealPerm_unlink_le (t : ℕ)
+    (A : FixedBytes 32 × FixedBytes 24 → ProbOracleComp (PermOracleSpec (FixedBytes 100)) Bool)
+    {Q : ℕ} (hQ : ∀ p, ProbOracleComp.IsQueryBounded (A p) Q) :
     Game.advantage
-      (unguardedUnlinkabilityExperiment (voleActOpeningCom π) (ProbComp.uniform (FixedBytes 24))
-        tag S (2 ^ 64) sys (balancePartitionInitAdversary tag pk ctx mkSig) false)
-      (unguardedUnlinkabilityExperiment (voleActOpeningCom π) (ProbComp.uniform (FixedBytes 24))
-        tag S (2 ^ 64) sys (balancePartitionInitAdversary tag pk ctx mkSig) true) = 1 :=
-  balancePartitionInit_unguarded_advantage_eq_one (voleActOpeningCom π)
-    (ProbComp.uniform (FixedBytes 24)) (fun c x => kp800ActTag2 π c ⟨false, x, 0⟩) S (2 ^ 64) sys
-    (by decide) pk ctx mkSig hmksig
+      ((PMF.uniformOfFintype (Equiv.Perm (FixedBytes 100))).bind fun π =>
+        (PMF.uniformOfFintype (FixedBytes 24)).bind fun r =>
+          OracleComp.interpret
+            (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (evalPerm π q)))
+            (A (voleAct653Com π t r, voleAct653Nf π t r)))
+      ((PMF.uniformOfFintype (Equiv.Perm (FixedBytes 100))).bind fun π =>
+        (PMF.uniformOfFintype (FixedBytes 32)).bind fun c =>
+          (PMF.uniformOfFintype (FixedBytes 24)).bind fun nf =>
+            OracleComp.interpret
+              (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (evalPerm π q)))
+              (A (c, nf))) ≤
+      (Q : ℝ≥0) * (((2 ^ 192 : ℕ) : ℝ≥0)⁻¹ + ((2 ^ 352 : ℕ) : ℝ≥0)⁻¹) := by
+  have hreal : permComHidingWorld voleAct653ComNfPermSpec (natToFixedBytesLE 8 t) A =
+      (PMF.uniformOfFintype (Equiv.Perm (FixedBytes 100))).bind fun π =>
+        (PMF.uniformOfFintype (FixedBytes 24)).bind fun r =>
+          OracleComp.interpret
+            (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (evalPerm π q)))
+            (A (voleAct653Com π t r, voleAct653Nf π t r)) := by
+    simp only [permComHidingWorld, voleAct653ComNfPermSpec, voleAct653Com, voleAct653Nf,
+      voleAct653ComNfSplitEquiv_fst_eq]
+    rfl
+  have hideal : permComHidingIdeal voleAct653ComNfPermSpec A =
+      (PMF.uniformOfFintype (Equiv.Perm (FixedBytes 100))).bind fun π =>
+        (PMF.uniformOfFintype (FixedBytes 32)).bind fun c =>
+          (PMF.uniformOfFintype (FixedBytes 24)).bind fun nf =>
+            OracleComp.interpret
+              (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (evalPerm π q)))
+              (A (c, nf)) := by
+    unfold permComHidingIdeal
+    refine congrArg ((PMF.uniformOfFintype (Equiv.Perm (FixedBytes 100))).bind ·)
+      (funext fun π => ?_)
+    have hsplit : (PMF.uniformOfFintype (FixedBytes 100)).map
+          (fun y => (voleAct653ComNfSplitEquiv y).1) =
+        PMF.uniformOfFintype (FixedBytes 32 × FixedBytes 24) := by
+      have hcomp : (fun y => (voleAct653ComNfSplitEquiv y).1) =
+          Prod.fst ∘ voleAct653ComNfSplitEquiv := rfl
+      rw [hcomp, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv voleAct653ComNfSplitEquiv,
+        PMF.uniformOfFintype_prod_map_fst]
+    calc (PMF.uniformOfFintype (FixedBytes 100)).bind (fun yStar =>
+            OracleComp.interpret
+              (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (evalPerm π q)))
+              (A (voleAct653ComNfPermSpec.stateEquiv yStar).1))
+        = ((PMF.uniformOfFintype (FixedBytes 100)).map
+            (fun y => (voleAct653ComNfSplitEquiv y).1)).bind (fun p =>
+              OracleComp.interpret
+                (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (evalPerm π q)))
+                (A p)) := by
+            rw [PMF.bind_map]
+            rfl
+      _ = (PMF.uniformOfFintype (FixedBytes 32 × FixedBytes 24)).bind (fun p =>
+            OracleComp.interpret
+              (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (evalPerm π q)))
+              (A p)) := by rw [hsplit]
+      _ = _ := by
+            rw [← PMF.uniformOfFintype_prod]
+            simp [pmf_norm]
+  have h24 : Fintype.card (FixedBytes 24) = 2 ^ 192 := by
+    rw [FixedBytes.card, show 8 * 24 = 192 from rfl]
+  have h44 : Fintype.card (FixedBytes 44) = 2 ^ 352 := by
+    rw [FixedBytes.card, show 8 * 44 = 352 from rfl]
+  have hbound :=
+    permComHidingIdeal_advantage_le voleAct653ComNfPermSpec (natToFixedBytesLE 8 t) A hQ
+  rwa [hreal, hideal, h24, h44] at hbound
 
-/-- **Sharp abort-guard repair for concrete `VOLE-ACT` (guarded advantage = `0`)**:
-enabling the cross-branch non-abort guard collapses `balancePartitionInitAdversary` to advantage
-`0` on `voleActOpeningCom π` (`bound = 2 ^ 64`). -/
-theorem voleAct_guarded_balancePartition_eq_zero {PK SK Sig Proof : Type}
+/-! ### 2. `VoleAct.Scheme` (`kp800ActCom`, `16`-byte `r`) `badH5BindingReduction` bridge -/
+
+/-- Concrete `OpeningCommitment` wrapping `VoleAct.Scheme`'s `kp800ActCom π` (`"rata\x00c0"`
+layout with `16`-byte opening `r` and `actComValidSet` of size `2^512`; distinct from
+`vole-mole-rs` `653e0e88`'s `24`-byte `voleAct653Com`). Because `kp800ActCom` encodes
+`CommitMsg.bal : ℕ` mod `2^64` via `natToFixedBytesLE 8`, arbitrary `BindingCollision`s are not
+ruled out by injectivity alone, whereas `CRTDecoupling.badH5BindingReduction` only compares
+`(m, m.bumpBal)` (`voleActOpeningCom_badH5Binding_implies_kp800Collision`). -/
+@[expose] noncomputable def voleActOpeningCom (π : Equiv.Perm (FixedBytes 100)) :
+    OpeningCommitment Unit (CommitMsg (FixedBytes 24) (FixedBytes 16)) (FixedBytes 32)
+      (Fin 128 → ZMod 2) where
+  keyGen := pure ()
+  openSample := ProbComp.uniform (Fin 128 → ZMod 2)
+  eval _ m rBits := kp800ActCom π ⟨m.nf, m.ctx, m.bal⟩ (fixedBytes16EquivZMod2Bits.symm rBits)
+
+/-- Ruling out mod-`2^64` wraparound for `(m, m.bumpBal)` in `VoleAct.Scheme`'s `kp800ActCom`:
+`m.bal` and `m.bumpBal.bal = m.bal + 1` always differ at byte `0` of `natToFixedBytesLE 8`, so
+`actComState` maps `(m, r₁)` and `(m.bumpBal, r₂)` to distinct valid `100`-byte `KP800` states in
+`actComValidSet` (regardless of `m.bal`, `r₁`, `r₂`). -/
+theorem voleActOpeningCom_bumpBal_ne_state (m : CommitMsg (FixedBytes 24) (FixedBytes 16))
+    (r₁ r₂ : FixedBytes 16) :
+    actComState ⟨m.nf, m.ctx, natToFixedBytesLE 8 m.bal, r₁⟩ ≠
+      actComState ⟨m.bumpBal.nf, m.bumpBal.ctx, natToFixedBytesLE 8 m.bumpBal.bal, r₂⟩ := by
+  intro h
+  have ht := (ActComInput.mk.inj (actComState_injective h)).2.2.1
+  have h0 := congrArg (fun b : FixedBytes 8 => (b ⟨0, by decide⟩).val) ht
+  simp only [natToFixedBytesLE, CommitMsg.bumpBal, Nat.mul_zero, Nat.pow_zero, Nat.div_one] at h0
+  omega
+
+/-- Lift a `(msg, opening)` pair of `voleActOpeningCom` to its `100`-byte `KP800` input state in
+`actComValidSet`. -/
+@[expose] def voleActOpeningComState (m : CommitMsg (FixedBytes 24) (FixedBytes 16))
+    (rBits : Fin 128 → ZMod 2) : FixedBytes 100 :=
+  actComState ⟨m.nf, m.ctx, natToFixedBytesLE 8 m.bal, fixedBytes16EquivZMod2Bits.symm rBits⟩
+
+/-- **`badH5BindingReduction`-to-`actComValidSet` collision bridge for `VoleAct.Scheme`**:
+for arbitrary `(nMult, nMask, qTok)` and any `G85Setup` using `voleActOpeningCom π`, every winning
+`BindingCollision` `col` in the support of `CRTDecoupling.badH5BindingReduction` maps
+constructively via `voleActOpeningComState` to two distinct valid `100`-byte `KP800` states
+`s₁, s₂ ∈ actComValidSet` (`|actComValidSet| = 2^512`) colliding on their `32`-byte digest
+`(kp800StateSplitEquiv (π s)).1`. -/
+theorem voleActOpeningCom_badH5Binding_implies_kp800Collision
+    {IV : Type} [Fintype IV] [DecidableEq IV]
+    {nMult nMask qTok : ℕ} [NeZero qTok]
     (π : Equiv.Perm (FixedBytes 100))
-    (S : Signature.Scheme PK SK (FixedBytes 45) Sig)
-    (sys : ProverSystem Unit PK (FixedBytes 32) (FixedBytes 16) (FixedBytes 24)
-      (Fin 128 → ZMod 2) Sig Proof)
-    (pk : PK) (ctx : FixedBytes 16) (mkSig : FixedBytes 45 → Sig)
-    (hmksig : ∀ t, S.verify pk t (mkSig t) = true) :
-    let tag : FixedBytes 32 → ℕ → FixedBytes 45 := fun c x => kp800ActTag2 π c ⟨false, x, 0⟩
-    Game.advantage
-      (unlinkabilityExperiment (voleActOpeningCom π) (ProbComp.uniform (FixedBytes 24))
-        tag S (2 ^ 64) sys (balancePartitionInitAdversary tag pk ctx mkSig) false)
-      (unlinkabilityExperiment (voleActOpeningCom π) (ProbComp.uniform (FixedBytes 24))
-        tag S (2 ^ 64) sys (balancePartitionInitAdversary tag pk ctx mkSig) true) = 0 :=
-  balancePartitionInit_guarded_advantage_eq_zero (voleActOpeningCom π)
-    (ProbComp.uniform (FixedBytes 24)) (fun c x => kp800ActTag2 π c ⟨false, x, 0⟩) S (2 ^ 64) sys
-    (by decide) pk ctx mkSig hmksig
+    (msgs : Unit → Fin qTok → CommitMsg (FixedBytes 24) (FixedBytes 16))
+    (ivGen : Unit → Fin qTok → ProbComp IV)
+    (baseLabel : Unit → Fin qTok → Fin nMult → Fin 128 → ZMod 2)
+    (adv : Unit → (Fin qTok → CRTProofToken (FixedBytes 32) IV nMult 128 nMask) →
+      ProbOracleComp (H5Spec IV nMult 128 nMask) Bool)
+    (col : Commitment.BindingCollision (CommitMsg (FixedBytes 24) (FixedBytes 16))
+      (FixedBytes 32) (Fin 128 → ZMod 2))
+    (hmem : col ∈ (ProbComp.eval (badH5BindingReduction
+      (⟨voleActOpeningCom π, msgs, ivGen, baseLabel, adv⟩ :
+        G85Setup Unit (FixedBytes 32) (FixedBytes 24) (FixedBytes 16) IV nMult 128 nMask qTok)
+      ())).support)
+    (hwin : (voleActOpeningCom π).toScheme.isBindingCollision () col = true) :
+    let s₁ := voleActOpeningComState col.msg₀ col.opening₀
+    let s₂ := voleActOpeningComState col.msg₁ col.opening₁
+    s₁ ∈ actComValidSet ∧ s₂ ∈ actComValidSet ∧
+      s₁ ≠ s₂ ∧ (kp800StateSplitEquiv (π s₁)).1 = (kp800StateSplitEquiv (π s₂)).1 := by
+  supp_cases hmem [badH5BindingReduction] with ⟨jStar, rDummy, _, ⟨ivStar, dStar, qs⟩, _, hres⟩
+  split at hres
+  · supp_cases hres
+    simp only [Commitment.Scheme.isBindingCollision, OpeningCommitment.toScheme,
+      voleActOpeningCom, Bool.and_eq_true, decide_eq_true_eq] at hwin
+    refine ⟨mem_actComValidSet.mpr ⟨_, rfl⟩, mem_actComValidSet.mpr ⟨_, rfl⟩,
+      voleActOpeningCom_bumpBal_ne_state (msgs () jStar) _ _,
+      of_decide_eq_true hwin.1.2⟩
+  · supp_cases hres
+    simp [Commitment.Scheme.isBindingCollision] at hwin
 
-/-! ### Non-vacuity sanity check -/
+/-- **Collision-free `G8 -> G8.5` CRT decoupling bound for `VoleAct.Scheme`'s `kp800ActCom`**:
+whenever `π` has no `32`-byte commitment collision on `actComValidSet`, `badH5BindingReduction`
+succeeds with probability `0` on `voleActOpeningCom π` (by
+`voleActOpeningCom_badH5Binding_implies_kp800Collision`), sharpening `crtDecouple_advantage_le` to
+depend solely on commitment hiding and `g85IvCollisionProb` (for arbitrary `nMult, nMask`). -/
+theorem voleActOpeningCom_crtDecouple_of_noCollision
+    {IV : Type} [Fintype IV] [DecidableEq IV]
+    {nMult nMask qTok : ℕ} [NeZero qTok]
+    (π : Equiv.Perm (FixedBytes 100))
+    (hNoColl : ∀ s₁ ∈ actComValidSet, ∀ s₂ ∈ actComValidSet,
+      (kp800StateSplitEquiv (π s₁)).1 = (kp800StateSplitEquiv (π s₂)).1 → s₁ = s₂)
+    (msgs : Unit → Fin qTok → CommitMsg (FixedBytes 24) (FixedBytes 16))
+    (ivGen : Unit → Fin qTok → ProbComp IV)
+    (baseLabel : Unit → Fin qTok → Fin nMult → Fin 128 → ZMod 2)
+    (adv : Unit → (Fin qTok → CRTProofToken (FixedBytes 32) IV nMult 128 nMask) →
+      ProbOracleComp (H5Spec IV nMult 128 nMask) Bool) :
+    let setup : G85Setup Unit (FixedBytes 32) (FixedBytes 24) (FixedBytes 16)
+        IV nMult 128 nMask qTok :=
+      ⟨voleActOpeningCom π, msgs, ivGen, baseLabel, adv⟩
+    (Game.advantage (g8Game setup) (g85Game setup) : ℝ) ≤
+      (qTok : ℝ) *
+        (Experiment.advantage
+          ((voleActOpeningCom π).toScheme.hidingExperiment (badH5HidingReduction setup) false)
+          ((voleActOpeningCom π).toScheme.hidingExperiment (badH5HidingReduction setup) true) :
+            ℝ) +
+        g85IvCollisionProb setup := by
+  intro setup
+  have hbind0 : Experiment.succProbability
+      ((voleActOpeningCom π).toScheme.bindingExperiment (badH5BindingReduction setup)) = 0 := by
+    have heval : ((voleActOpeningCom π).toScheme.bindingExperiment
+        (badH5BindingReduction setup)).eval = PMF.pure false := by
+      simp only [Commitment.Scheme.bindingExperiment,
+        show (voleActOpeningCom π).toScheme.keyGen = pure () from rfl, pmf_norm]
+      refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun col hcol => ?_
+      cases hwin : (voleActOpeningCom π).toScheme.isBindingCollision () col with
+      | false => rfl
+      | true =>
+        obtain ⟨hs₁, hs₂, hne, heq⟩ :=
+          voleActOpeningCom_badH5Binding_implies_kp800Collision π msgs ivGen baseLabel adv
+            col hcol hwin
+        exact absurd (hNoColl _ hs₁ _ hs₂ heq) hne
+    simp [Experiment.succProbability, Game.succProbability, heval]
+  have hbase := crtDecouple_advantage_le setup
+  simpa [setup, hbind0] using hbase
+
+/-! ### Non-vacuity and concrete wire-layout sanity check -/
 
 private example :
+    let s : FixedBytes 100 := 0
     voleAct653SpendWireLayout.Valid ∧
     voleAct653SpendWireLayout.nMask = 35 ∧
-    (voleActOpeningCom (Equiv.refl (FixedBytes 100))).toScheme.Correct ∧
+    (VoleithWireLayout.mk 556 32 false).em128fProofBytes =
+      voleAct653SpendWireLayout.em128fProofBytes + 256 ∧
+    (voleAct653ComNfSplitEquiv s).1 =
+      ((kp800StateSplitEquiv s).1, (voleAct653NfSplitEquiv s).1) ∧
     (PMF.uniformOfFintype (FixedBytes 24)).map (Prod.fst ∘ voleAct653RPrefixSplit) =
-      PMF.uniformOfFintype (Fin 128 → ZMod 2) :=
-  ⟨voleAct653SpendWireLayout_valid, by grind,
-    voleActOpeningCom_toScheme_correct _, voleAct653RPrefix_uniform⟩
+      PMF.uniformOfFintype (Fin 128 → ZMod 2) ∧
+    actComState ⟨0, 0, natToFixedBytesLE 8 0, 0⟩ ≠
+      actComState ⟨0, 0, natToFixedBytesLE 8 1, 0⟩ := by
+  refine ⟨by decide, rfl, ?_, by grind, voleAct653RPrefix_uniform,
+    voleActOpeningCom_bumpBal_ne_state ⟨0, 0, 0⟩ 0 0⟩
+  simpa [VoleithWireLayout.em128fProofBytes, voleAct653SpendWireLayout] using
+    VoleithWireLayout.proofBytes_separate_sub_reuse 556 32 17 105
 
 end Cslib.Crypto.AnonymousToken.VoleAct

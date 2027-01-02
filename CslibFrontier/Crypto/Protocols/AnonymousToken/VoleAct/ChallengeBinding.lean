@@ -19,11 +19,12 @@ import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Concrete `VOLE-ACT` Challenge-Binding Decomposition and `ctx_cred` Tag-Only vs Com-Only Asymmetry
+# Concrete `VOLE-ACT` Challenge-Binding Decomposition and `ctx_cred` Ablations
 
 This module formalizes an intermediate adaptive `ACT-ChalBind` bad-event decomposition step for
-the `vole-mole-rs` (`653e0e88`) squeezed-nullifier `VOLE-ACT` scheme `voleAct653Scheme`, together
-with two sharp design-necessity separations for `src/act/{issue,spend}.rs`:
+`voleAct653Scheme` (matching `Moderation-of-unLinkable-Endorsements/vole-mole-rs` at commit
+`653e0e88`, `src/act/{issue,spend}.rs`, extending [VOLEACT2026] and [VoleMole2026]
+`cloudflareresearch/vole-mole` `87af6871`), together with two sharp design-necessity separations:
 
 1. **Intermediate `ACT-ChalBind` bad-event decomposition
    (`voleAct653_chalBind_of_noBadEvents`, `voleAct653NfCollision_implies_kp800Collision`,
@@ -44,19 +45,19 @@ with two sharp design-necessity separations for `src/act/{issue,spend}.rs`:
    honest-opening hiding under adaptive presentations, and `IdealPerm` wiring remain open under
    `#24661`.
 2. **Sharp raw-`nf` separation (`rawNf_chalBind_eq_one`):**
-   On `VoleAct.Scheme`'s raw-`nf` proof-free scheme `voleActScheme` (`deriveNf = id`), an explicit
-   `3`-query adversary `rawNfChalBindAdv` (`clientIssue`, `clientSpend`, `issue`) copies an honest
-   client's revealed `nf` into a colluding commitment `Com(nf, ctx, 0, 0)` and wins
-   `ACT.chalBindExperiment` under any `chal₂ ≠ chal₁` with probability `1`.
-3. **Sharp `ctx_cred` `Tag`-only vs `Com`-only asymmetry:**
-   * `ablation_ctxComOnly_cons_eq_one`: moving `ctx_cred` out of `Tag` and into `Com`/`nf` ONLY
-     (even keeping squeezed `nf`, `is_init`, `is_init → t = 0`, and exact `65`-bit balance checks)
-     breaks per-context `ACT.consExperiment` with probability `1` in `2` queries for any
-     `ctx₁ ≠ ctx₂`, because proof-free issuance never inspects what `ctx_cred` is hidden in `c`.
-   * `voleAct653_tagOnly_ctxIndependence`, `voleAct653_tagOnly_finalizeIssue_rejects_wrongCtx`, and
-     `voleAct653_tagOnly_finalizeSpend_rejects_wrongCtx`: in `vole-mole-rs` (`653e0e88`), `Com` and
-     `nf` are independent of `ctx_cred` (requiring `(ctx_cred, nf)`-scoped replay tracking), while
-     `Tag` separates distinct contexts injectively and both finalizers reject mismatched `ctx_cred`.
+   On `VoleAct.Scheme`'s raw-`nf` proof-free scheme `voleActScheme` (`deriveNf = id`, `16`-byte
+   opening `r`), an explicit `3`-query adversary `rawNfChalBindAdv` (`clientIssue`, `clientSpend`,
+   `issue`) copies an honest client's revealed `nf` into a colluding commitment
+   `Com(nf, ctx, 0, 0)` and wins `ACT.chalBindExperiment` under any `chal₂ ≠ chal₁` with
+   probability `1`.
+3. **Sharp `ctx_cred` `Com`-only ablation (`voleAct653SchemeCtxComOnly_correct`,
+   `ablation_ctxComOnly_cons_eq_one`):**
+   Moving `ctx_cred` out of `Tag` and into `Com`/`nf` ONLY across all client and issuer methods
+   (`voleAct653SchemeCtxComOnly`, keeping squeezed `nf`, `is_init`, `is_init → t = 0`, and exact
+   `65`-bit balance checks) remains honestly multi-round correct for all `ctx_cred`
+   (`voleAct653SchemeCtxComOnly_correct`), yet still breaks per-context `ACT.consExperiment` with
+   probability `1` in `2` queries for any `ctx₁ ≠ ctx₂` (`ablation_ctxComOnly_cons_eq_one`),
+   because proof-free issuance never inspects what `ctx_cred` is hidden in `c`.
 
 ## Main definitions
 
@@ -67,6 +68,7 @@ with two sharp design-necessity separations for `src/act/{issue,spend}.rs`:
   `ACT-ChalBind` (requiring `VoleAct653SpendRel` and `u64`-bounded balances).
 * `rawNfChalBindAdv`: `3`-query `ACT-ChalBind` adversary against raw-`nf` `voleActScheme`.
 * `voleAct653ComWithCtx`, `voleAct653NfWithCtx`, `voleAct653TagNoCtx`,
+  `VoleAct653SpendRelCtxComOnly`, `checkVoleAct653SpendRelCtxComOnly`,
   `voleAct653SchemeCtxComOnly`, `ctxComOnlyAblationAdv`: `ctx_cred` `Com`-only ablation.
 
 ## Main results
@@ -78,11 +80,16 @@ with two sharp design-necessity separations for `src/act/{issue,spend}.rs`:
   adaptive `ACT-ChalBind` bad-event decomposition.
 * `rawNfChalBindAdv_queryBound`, `rawNf_chalBind_eq_one`: `3`-query probability-`1` break of
   `ACT-ChalBind` on raw-`nf` proof-free `voleActScheme`.
-* `ctxComOnlyAblationAdv_queryBound`, `ablation_ctxComOnly_cons_eq_one`: `2`-query probability-`1`
-  break of per-context `ACT-CONS` when `ctx_cred` is placed in `Com` only instead of `Tag`.
-* `voleAct653_tagOnly_ctxIndependence`, `voleAct653_tagOnly_finalizeIssue_rejects_wrongCtx`,
-  `voleAct653_tagOnly_finalizeSpend_rejects_wrongCtx`: exact `Tag`-only `ctx_cred` behavior of
-  `voleAct653Scheme`.
+* `checkVoleAct653SpendRelCtxComOnly_eq_true_iff`, `voleAct653SchemeCtxComOnly_correct`,
+  `ctxComOnlyAblationAdv_queryBound`, `ablation_ctxComOnly_cons_eq_one`: honest multi-round
+  correctness (for arbitrary `ctx_cred`) and `2`-query probability-`1` break of per-context
+  `ACT-CONS` when `ctx_cred` is placed in `Com` only instead of `Tag`.
+
+## References
+
+* [T. Zhang, C. Patton, and S. Schlesinger, *VOLE-ACT*][VOLEACT2026].
+* [C. Patton and T. Zhang, *vole-mole*][VoleMole2026].
+* [J. Katz, *Security Definitions and Proofs for MOLE*][Katz2026MOLE].
 -/
 
 public section
@@ -817,25 +824,244 @@ structure VoleAct653SpendRelCtxComOnly {PK SK Sig : Type}
   /-- New commitment includes `ctx_cred`. -/
   comNext_eq : voleAct653ComWithCtx π wit.tNext wit.rNext stmt.ctxCred = stmt.cNext
 
-/-- Ablated `ACT.Scheme` with `ctx_cred` in `Com`/`nf` ONLY (omitted from `Tag`). -/
+/-- Computable Boolean checker equivalent to `VoleAct653SpendRelCtxComOnly`. -/
+@[expose] def checkVoleAct653SpendRelCtxComOnly {PK SK Sig : Type}
+    (π : Equiv.Perm (FixedBytes 100))
+    (sig : Signature.Scheme PK SK (FixedBytes 45) Sig)
+    (stmt : VoleAct653SpendStmt PK) (wit : VoleAct653SpendWit Sig) : Bool :=
+  decide (wit.t ≤ u64Max) &&
+  decide (wit.x ≤ u64Max) &&
+  decide (wit.tNext ≤ u64Max) &&
+  decide (stmt.debit ≤ u64Max) &&
+  decide (wit.t + wit.x = wit.tNext + stmt.debit) &&
+  (!wit.isInit || decide (wit.t = 0)) &&
+  decide (voleAct653ComWithCtx π wit.t wit.r stmt.ctxCred = wit.c) &&
+  decide (voleAct653NfWithCtx π wit.t wit.r stmt.ctxCred = stmt.nf) &&
+  sig.verify stmt.pk (voleAct653TagNoCtx π wit.c wit.x wit.salt wit.isInit) wit.s &&
+  decide (voleAct653ComWithCtx π wit.tNext wit.rNext stmt.ctxCred = stmt.cNext)
+
+/-- `checkVoleAct653SpendRelCtxComOnly` returns `true` iff `VoleAct653SpendRelCtxComOnly` holds. -/
+theorem checkVoleAct653SpendRelCtxComOnly_eq_true_iff {PK SK Sig : Type}
+    (π : Equiv.Perm (FixedBytes 100))
+    (sig : Signature.Scheme PK SK (FixedBytes 45) Sig)
+    (stmt : VoleAct653SpendStmt PK) (wit : VoleAct653SpendWit Sig) :
+    checkVoleAct653SpendRelCtxComOnly π sig stmt wit = true ↔
+      VoleAct653SpendRelCtxComOnly π sig stmt wit := by
+  constructor
+  · intro h
+    simp only [checkVoleAct653SpendRelCtxComOnly, Bool.and_eq_true, Bool.or_eq_true,
+      Bool.not_eq_true', decide_eq_true_eq] at h
+    exact ⟨by grind, by grind, by grind, by grind, by grind, by grind, by grind,
+      by grind, by grind, by grind⟩
+  · rintro ⟨ht, hx, htn, hd, hbal, hinit, hc, hnf, hsig, hcn⟩
+    cases hi : wit.isInit <;> simp_all [checkVoleAct653SpendRelCtxComOnly]
+
+/-- Fully consistent ablated `ACT.Scheme` with `ctx_cred` in `Com`/`nf` ONLY (omitted from `Tag`):
+all four client methods (`issueReq`, `finalizeIssue`, `spendReq`, `finalizeSpend`) and both issuer
+signing methods (`issueResp`, `issueRefund`) consistently use `voleAct653ComWithCtx`,
+`voleAct653NfWithCtx`, and `voleAct653TagNoCtx`. -/
 @[expose] noncomputable def voleAct653SchemeCtxComOnly {PK SK Sig SpendProof : Type}
     (π : Equiv.Perm (FixedBytes 100))
     (sig : Signature.Scheme PK SK (FixedBytes 45) Sig)
     (spendSys : PresentationSystem (VoleAct653SpendStmt PK) (VoleAct653SpendWit Sig) SpendProof) :
     ACT.Scheme (voleAct653Types PK SK Sig SpendProof) :=
   { voleAct653Scheme π sig spendSys with
+    issueReq := fun c₀ ctxCred =>
+      if !decide (c₀ ≤ u64Max) then pure none
+      else do
+        let r ← ProbComp.uniform (FixedBytes 24)
+        let c := voleAct653ComWithCtx π 0 r ctxCred
+        return some (⟨r, ctxCred, c⟩, c)
     issueResp := fun sk c c₀ _ctxCred =>
       if !decide (c₀ ≤ u64Max) then pure none
       else do
         let salt ← ProbComp.uniform (FixedBytes 16)
         let s ← sig.sign sk (voleAct653TagNoCtx π c c₀ salt true)
         return some ⟨c₀, salt, s⟩
+    finalizeIssue := fun pend pk c₀ ctxCred resp =>
+      if decide (resp.amount = c₀ ∧ pend.ctxCred = ctxCred ∧ c₀ ≤ u64Max) &&
+          sig.verify pk (voleAct653TagNoCtx π pend.c c₀ resp.salt true) resp.sig then
+        some ⟨0, pend.r, c₀, true, resp.salt, resp.sig⟩
+      else none
+    spendReq := fun tok pk ctxCred chal debit =>
+      let c := voleAct653ComWithCtx π tok.t tok.r ctxCred
+      let nf := voleAct653NfWithCtx π tok.t tok.r ctxCred
+      if !(decide (tok.t ≤ u64Max ∧ tok.x ≤ u64Max ∧ debit ≤ u64Max ∧
+              debit ≤ tok.t + tok.x ∧ tok.t + tok.x - debit ≤ u64Max) &&
+          (!tok.isInit || decide (tok.t = 0)) &&
+          sig.verify pk (voleAct653TagNoCtx π c tok.x tok.salt tok.isInit) tok.s) then
+        pure none
+      else do
+        let rNext ← ProbComp.uniform (FixedBytes 24)
+        let tNext := tok.t + tok.x - debit
+        let cNext := voleAct653ComWithCtx π tNext rNext ctxCred
+        let stmt : VoleAct653SpendStmt PK := ⟨pk, ctxCred, chal, nf, debit, cNext⟩
+        let wit : VoleAct653SpendWit Sig :=
+          ⟨tok.r, tok.t, tok.x, tok.isInit, tok.salt, c, tok.s, tNext, rNext⟩
+        let pf ← spendSys.prove stmt wit
+        return some (⟨tNext, rNext, ctxCred, cNext⟩, ⟨nf, debit, cNext, pf⟩)
     issueRefund := fun sk refSt refund =>
       if !decide (refund ≤ u64Max) then pure none
       else do
         let salt ← ProbComp.uniform (FixedBytes 16)
         let s ← sig.sign sk (voleAct653TagNoCtx π refSt.cNext refund salt false)
-        return some ⟨refund, salt, s⟩ }
+        return some ⟨refund, salt, s⟩
+    finalizeSpend := fun psp pk ctxCred resp =>
+      if decide (psp.ctxCred = ctxCred ∧ resp.refund ≤ u64Max) &&
+          sig.verify pk (voleAct653TagNoCtx π psp.cNext resp.refund resp.salt false) resp.sig then
+        some ⟨psp.tNext, psp.rNext, resp.refund, false, resp.salt, resp.sig⟩
+      else none }
+
+private structure VoleAct653CtxComOnlyInv {PK SK Sig SpendProof : Type}
+    (π : Equiv.Perm (FixedBytes 100))
+    (sig : Signature.Scheme PK SK (FixedBytes 45) Sig)
+    (kt : ACT.KeyTriple PK PK SK) (ctxCred : FixedBytes 32) (bal : ℕ)
+    (tok : (voleAct653Types PK SK Sig SpendProof).Token) : Prop where
+  keyMem : (kt.pk, kt.sk) ∈ (ProbComp.eval sig.keyGen).support
+  vkEq : kt.vk = kt.pk
+  tBound : tok.t ≤ u64Max
+  xBound : tok.x ≤ u64Max
+  balEq : tok.t + tok.x = bal
+  initGuard : tok.isInit = true → tok.t = 0
+  sigOk : sig.verify kt.pk
+    (voleAct653TagNoCtx π (voleAct653ComWithCtx π tok.t tok.r ctxCred)
+      tok.x tok.salt tok.isInit) tok.s = true
+
+private lemma ctxComOnly_guard_true {PK SK Sig SpendProof : Type}
+    {π : Equiv.Perm (FixedBytes 100)} {sig : Signature.Scheme PK SK (FixedBytes 45) Sig}
+    {kt : ACT.KeyTriple PK PK SK} {ctxCred : FixedBytes 32} {bal debit : ℕ}
+    {tok : (voleAct653Types PK SK Sig SpendProof).Token}
+    (hi : VoleAct653CtxComOnlyInv (SpendProof := SpendProof) π sig kt ctxCred bal tok)
+    (hf : debit ≤ bal ∧ debit ≤ u64Max ∧ bal - debit ≤ u64Max) :
+    (decide (tok.t ≤ u64Max ∧ tok.x ≤ u64Max ∧ debit ≤ u64Max ∧
+        debit ≤ tok.t + tok.x ∧ tok.t + tok.x - debit ≤ u64Max) &&
+      (!tok.isInit || decide (tok.t = 0)) &&
+      sig.verify kt.pk
+        (voleAct653TagNoCtx π (voleAct653ComWithCtx π tok.t tok.r ctxCred)
+          tok.x tok.salt tok.isInit) tok.s) = true := by
+  have hb := hi.balEq
+  have hinit : (!tok.isInit || decide (tok.t = 0)) = true := by
+    cases h : tok.isInit <;> simp [h, hi.initGuard]
+  simp only [Bool.and_eq_true, decide_eq_true_eq, hinit, hi.sigOk, and_true]
+  exact ⟨hi.tBound, hi.xBound, hf.2.1, by omega, by omega⟩
+
+private lemma ctxComOnly_reachable_inv {PK SK Sig SpendProof : Type}
+    {π : Equiv.Perm (FixedBytes 100)} {sig : Signature.Scheme PK SK (FixedBytes 45) Sig}
+    {spendSys : PresentationSystem (VoleAct653SpendStmt PK) (VoleAct653SpendWit Sig) SpendProof}
+    {kt : ACT.KeyTriple PK PK SK} {ctxCred : FixedBytes 32} {bal : ℕ}
+    {tok : (voleAct653Types PK SK Sig SpendProof).Token}
+    (h : (voleAct653SchemeCtxComOnly π sig spendSys).ReachableToken kt ctxCred bal tok) :
+    VoleAct653CtxComOnlyInv (SpendProof := SpendProof) π sig kt ctxCred bal tok := by
+  induction h with
+  | @of_issue c₀ pend req resp tok hk _ hle hreq _ hfin =>
+    change c₀ ≤ u64Max at hle
+    supp_cases hk [voleAct653SchemeCtxComOnly, voleAct653Scheme] with ⟨kp, hkp, rfl⟩
+    supp_cases hreq
+      [voleAct653SchemeCtxComOnly, hle, decide_true, Bool.not_true, Bool.false_eq_true]
+    dsimp only [voleAct653SchemeCtxComOnly] at hfin
+    split at hfin <;> cases hfin
+    rename_i hc
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+    exact ⟨hkp, rfl, Nat.zero_le _, hle, zero_add _, fun _ => rfl, hc.2⟩
+  | @of_spend_refund bal debit refund chal tok tok' psp sreq vs sresp _ _ hfit hcap
+      hsreq _ href hfin ih =>
+    change refund ≤ u64Max at hcap
+    change debit ≤ bal ∧ debit ≤ u64Max ∧ bal - debit ≤ u64Max at hfit
+    have hg := ctxComOnly_guard_true ih hfit
+    supp_cases hsreq [voleAct653SchemeCtxComOnly, hg, Bool.not_true, Bool.false_eq_true]
+    supp_cases href
+      [voleAct653SchemeCtxComOnly, hcap, decide_true, Bool.not_true, Bool.false_eq_true]
+    dsimp only [voleAct653SchemeCtxComOnly] at hfin
+    split at hfin <;> cases hfin
+    rename_i hc
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+    exact ⟨ih.keyMem, ih.vkEq, by grind [ih.balEq], hcap, by grind [ih.balEq],
+      fun hf => Bool.noConfusion hf, hc.2⟩
+
+/-- Full multi-round honest `ACT.Scheme.Correct` for `voleAct653SchemeCtxComOnly` across every
+`ctx_cred : FixedBytes 32` (including `ctx_cred ≠ 0`): honest `finalizeIssue` succeeds, honest
+`spendReq` witnesses satisfy `VoleAct653SpendRelCtxComOnly`, and honest `finalizeSpend` succeeds
+while preserving balances. -/
+theorem voleAct653SchemeCtxComOnly_correct {PK SK Sig SpendProof : Type}
+    (π : Equiv.Perm (FixedBytes 100))
+    (sig : Signature.Scheme PK SK (FixedBytes 45) Sig) (hSig : sig.Correct)
+    (spendSys : PresentationSystem (VoleAct653SpendStmt PK) (VoleAct653SpendWit Sig) SpendProof)
+    (hSpend : spendSys.Complete)
+    (hRel : ∀ stmt wit, VoleAct653SpendRelCtxComOnly π sig stmt wit → spendSys.rel stmt wit) :
+    (voleAct653SchemeCtxComOnly π sig spendSys).Correct := by
+  refine ⟨⟨?_, ?_, ?_⟩, ⟨?_, ?_⟩, ⟨?_, ?_, ?_⟩⟩
+  · intro c₀ _ _ _ hle hreq
+    change c₀ ≤ u64Max at hle
+    supp_cases hreq
+      [voleAct653SchemeCtxComOnly, hle, decide_true, Bool.not_true, Bool.false_eq_true]
+    exact ⟨_, _, rfl⟩
+  · intro _ c₀ _ _ _ _ _ _ hle _ hresp
+    change c₀ ≤ u64Max at hle
+    supp_cases hresp
+      [voleAct653SchemeCtxComOnly, hle, decide_true, Bool.not_true, Bool.false_eq_true]
+    exact ⟨_, rfl⟩
+  · intro kt c₀ ctxCred pend req iresp hk _ hle hreq hresp
+    change c₀ ≤ u64Max at hle
+    supp_cases hk [voleAct653SchemeCtxComOnly, voleAct653Scheme] with ⟨kp, hkp, rfl⟩
+    supp_cases hreq
+      [voleAct653SchemeCtxComOnly, hle, decide_true, Bool.not_true, Bool.false_eq_true]
+      with ⟨r, hp⟩
+    cases hp
+    supp_cases hresp
+      [voleAct653SchemeCtxComOnly, hle, decide_true, Bool.not_true, Bool.false_eq_true]
+      with ⟨salt, s, hs, heq⟩
+    cases heq
+    exact ⟨⟨0, r, c₀, true, salt, s⟩,
+      by simp [voleAct653SchemeCtxComOnly, hle, hSig kp hkp _ s hs], zero_add c₀⟩
+  · intro kt ctxCred bal tok chal debit _ htok _ hfit hsreq
+    have hg := ctxComOnly_guard_true (ctxComOnly_reachable_inv htok) hfit
+    supp_cases hsreq [voleAct653SchemeCtxComOnly, hg, Bool.not_true, Bool.false_eq_true]
+    exact ⟨_, _, rfl⟩
+  · intro kt ctxCred bal tok chal debit psp sreq htok _ hfit hsreq
+    have hi := ctxComOnly_reachable_inv htok
+    change debit ≤ bal ∧ debit ≤ u64Max ∧ bal - debit ≤ u64Max at hfit
+    have hg := ctxComOnly_guard_true hi hfit
+    supp_cases hsreq [voleAct653SchemeCtxComOnly, hg, Bool.not_true, Bool.false_eq_true]
+      with ⟨rNext, pf, hpf, hp⟩
+    cases hp
+    have hsat : VoleAct653SpendRelCtxComOnly π sig
+        ⟨kt.pk, ctxCred, chal, voleAct653NfWithCtx π tok.t tok.r ctxCred, debit,
+          voleAct653ComWithCtx π (tok.t + tok.x - debit) rNext ctxCred⟩
+        ⟨tok.r, tok.t, tok.x, tok.isInit, tok.salt,
+          voleAct653ComWithCtx π tok.t tok.r ctxCred, tok.s, tok.t + tok.x - debit, rNext⟩ :=
+      ⟨hi.tBound, hi.xBound, by grind [hi.balEq], hfit.2.1, by grind [hi.balEq],
+        hi.initGuard, rfl, rfl, hi.sigOk, rfl⟩
+    exact ⟨⟨voleAct653NfWithCtx π tok.t tok.r ctxCred, debit,
+        ⟨voleAct653ComWithCtx π (tok.t + tok.x - debit) rNext ctxCred, ctxCred⟩⟩,
+      by simp [voleAct653SchemeCtxComOnly, voleAct653Scheme, hi.vkEq, hfit.2.1,
+        hSpend _ _ (hRel _ _ hsat) pf hpf], rfl⟩
+  · intro _ _ _ _ _ refund _ _ hcap href
+    change refund ≤ u64Max at hcap
+    supp_cases href
+      [voleAct653SchemeCtxComOnly, hcap, decide_true, Bool.not_true, Bool.false_eq_true]
+    exact ⟨_, rfl⟩
+  · intro _ _ _ _ _ refund _ _ hcap href
+    change refund ≤ u64Max at hcap
+    supp_cases href
+      [voleAct653SchemeCtxComOnly, hcap, decide_true, Bool.not_true, Bool.false_eq_true]
+    rfl
+  · intro kt ctxCred remBal psp refSt refund sresp hpend hcap href
+    change refund ≤ u64Max at hcap
+    cases hpend with
+    | @intro bal debit chal tok _ sreq vs htok _ hfit hsreq hver =>
+      have hi := ctxComOnly_reachable_inv htok
+      have hg := ctxComOnly_guard_true hi hfit
+      supp_cases hsreq [voleAct653SchemeCtxComOnly, hg, Bool.not_true, Bool.false_eq_true]
+        with ⟨rNext, pf, _, hp⟩
+      cases hp
+      dsimp only [voleAct653SchemeCtxComOnly, voleAct653Scheme] at hver
+      split at hver <;> cases hver
+      supp_cases href [voleAct653SchemeCtxComOnly, hcap, decide_true, Bool.not_true,
+        Bool.false_eq_true] with ⟨salt, s, hs, heq⟩
+      cases heq
+      exact ⟨⟨tok.t + tok.x - debit, rNext, refund, false, salt, s⟩,
+        by simp [voleAct653SchemeCtxComOnly, hcap, hSig (kt.pk, kt.sk) hi.keyMem _ s hs],
+        by simp [voleAct653SchemeCtxComOnly, voleAct653Scheme, hi.balEq]⟩
 
 /-- Two-query cross-context laundering adversary against `voleAct653SchemeCtxComOnly`: commits
 `c = ComWithCtx(0, 0, ctx₂)`, issues `1` credit under `ctx₁`, then spends `1` credit under `ctx₂`.
@@ -935,38 +1161,7 @@ theorem ablation_ctxComOnly_cons_eq_one {PK SK Sig SpendProof : Type}
   simp only [Experiment.succProbability, Game.succProbability, heval, PMF.pure_apply_self,
     ENNReal.toNNReal_one]
 
-/-- **Sharp `Tag`-only `ctx_cred` characterization (`vole-mole-rs` `653e0e88`)**:
-`voleAct653TagState` separates distinct `ctx_cred` values injectively (preventing cross-context
-laundering), whereas `voleAct653Com` and `voleAct653Nf` omit `ctx_cred` (so two credentials in
-distinct contexts sharing `(t, r)` yield identical `(c, nf)`, requiring `(ctx_cred, nf)`-scoped
-double-spend sets rather than a global `nf` set). -/
-theorem voleAct653_tagOnly_ctxIndependence (c : FixedBytes 32) (x : FixedBytes 8)
-    (salt : FixedBytes 16) {ctx₁ ctx₂ : FixedBytes 32} (hCtx : ctx₁ ≠ ctx₂) (isInit : Bool) :
-    voleAct653TagState ⟨c, x, salt, ctx₁, isInit⟩ ≠
-      voleAct653TagState ⟨c, x, salt, ctx₂, isInit⟩ :=
-  fun h => hCtx (VoleAct653TagInput.mk.inj (voleAct653TagState_injective h)).2.2.2.1
-
-/-- `voleAct653Scheme.finalizeIssue` rejects mismatched `ctx_cred` unconditionally. -/
-theorem voleAct653_tagOnly_finalizeIssue_rejects_wrongCtx {PK SK Sig SpendProof : Type}
-    (π : Equiv.Perm (FixedBytes 100))
-    (sig : Signature.Scheme PK SK (FixedBytes 45) Sig)
-    (spendSys : PresentationSystem (VoleAct653SpendStmt PK) (VoleAct653SpendWit Sig) SpendProof)
-    (pend : VoleAct653PendingToken) (pk : PK) (c₀ : ℕ) (ctxCred : FixedBytes 32)
-    (resp : VoleAct653IssueResponse Sig) (hCtx : pend.ctxCred ≠ ctxCred) :
-    (voleAct653Scheme π sig spendSys).finalizeIssue pend pk c₀ ctxCred resp = none := by
-  simp [voleAct653Scheme, hCtx]
-
-/-- `voleAct653Scheme.finalizeSpend` rejects mismatched `ctx_cred` unconditionally. -/
-theorem voleAct653_tagOnly_finalizeSpend_rejects_wrongCtx {PK SK Sig SpendProof : Type}
-    (π : Equiv.Perm (FixedBytes 100))
-    (sig : Signature.Scheme PK SK (FixedBytes 45) Sig)
-    (spendSys : PresentationSystem (VoleAct653SpendStmt PK) (VoleAct653SpendWit Sig) SpendProof)
-    (psp : VoleAct653PendingSpend) (pk : PK) (ctxCred : FixedBytes 32)
-    (resp : VoleAct653SpendResponse Sig) (hCtx : psp.ctxCred ≠ ctxCred) :
-    (voleAct653Scheme π sig spendSys).finalizeSpend psp pk ctxCred resp = none := by
-  simp [voleAct653Scheme, hCtx]
-
-/-! ### Non-vacuity sanity check -/
+/-! ### Non-vacuity sanity checks -/
 
 private example :
     let π := Equiv.refl (FixedBytes 100)
@@ -975,14 +1170,20 @@ private example :
     let sig : Signature.Scheme Bool Bool (FixedBytes 45) (Bool × FixedBytes 45) :=
       ⟨pure (true, true), fun sk t => pure (sk, t), fun pk t s => decide (s = (pk, t))⟩
     let spendSys : PresentationSystem (VoleAct653SpendStmt Bool)
-        (VoleAct653SpendWit (Bool × FixedBytes 45)) Unit :=
-      ⟨VoleAct653SpendRelCtxComOnly π sig, fun _ _ => pure (), fun _ _ => true, fun _ => pure ()⟩
-    let st0 : ACT.ChalBindState (voleAct653Types Bool Bool (Bool × FixedBytes 45) Unit) :=
+        (VoleAct653SpendWit (Bool × FixedBytes 45))
+        (VoleAct653SpendWit (Bool × FixedBytes 45)) :=
+      ⟨VoleAct653SpendRelCtxComOnly π sig, fun _ wit => pure wit,
+        fun stmt pf => checkVoleAct653SpendRelCtxComOnly π sig stmt pf,
+        fun _ => pure ⟨0, 0, 0, false, 0, 0, (false, 0), 0, 0⟩⟩
+    let st0 : ACT.ChalBindState
+        (voleAct653Types Bool Bool (Bool × FixedBytes 45)
+          (VoleAct653SpendWit (Bool × FixedBytes 45))) :=
       ⟨[], [], [], [], [], []⟩
-    let tr0 : VoleAct653ChalBindTrace Bool Bool (Bool × FixedBytes 45) Unit :=
+    let tr0 : VoleAct653ChalBindTrace Bool Bool (Bool × FixedBytes 45)
+        (VoleAct653SpendWit (Bool × FixedBytes 45)) :=
       ⟨true, st0, [], []⟩
-    voleAct653TagState ⟨0, 0, 0, ctx₁, true⟩ ≠ voleAct653TagState ⟨0, 0, 0, ctx₂, true⟩ ∧
     (updateChalBindTrace (.refund 0 0) tr0 none st0).st = st0 ∧
+    (voleAct653SchemeCtxComOnly π sig spendSys).Correct ∧
     Experiment.succProbability (ACT.consExperiment (voleAct653SchemeCtxComOnly π sig spendSys) .pub
       (ctxComOnlyAblationAdv π spendSys.prove ctx₁ ctx₂ 0)) = 1 := by
   intro π ctx₁ ctx₂ sig spendSys st0 tr0
@@ -994,8 +1195,49 @@ private example :
     simp only [sig, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hkeys hs
     subst hkeys hs
     simp only [sig, decide_true]
-  have hSpend : spendSys.Complete := fun _ _ _ _ _ => rfl
-  exact ⟨voleAct653_tagOnly_ctxIndependence 0 0 0 hctxNe true, by grind,
+  have hSpend : spendSys.Complete := fun stmt wit hrel pf hpf => by
+    simp only [spendSys, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hpf
+    subst hpf
+    exact (checkVoleAct653SpendRelCtxComOnly_eq_true_iff π sig stmt pf).mpr hrel
+  exact ⟨by grind, voleAct653SchemeCtxComOnly_correct π sig hSig spendSys hSpend (fun _ _ h => h),
     ablation_ctxComOnly_cons_eq_one π sig hSig spendSys hSpend (fun _ _ h => h) .pub hctxNe 0⟩
+
+private example :
+    let π := Equiv.refl (FixedBytes 100)
+    let chal₁ : FixedBytes 32 := 0
+    let chal₂ : FixedBytes 32 := FixedBytes.ofListExact (1 :: List.replicate 31 0) (by decide)
+    let sig : Signature.Scheme Bool Bool (FixedBytes 45) (Bool × FixedBytes 45) :=
+      ⟨pure (true, true), fun sk t => pure (sk, t), fun pk t s => decide (s = (pk, t))⟩
+    let spendSys : PresentationSystem (VoleActSpendStmt Bool)
+        (VoleActSpendWit (Bool × FixedBytes 45))
+        (VoleActSpendWit (Bool × FixedBytes 45)) :=
+      ⟨ActSpendRel (C := voleActCarriers Bool Bool (Bool × FixedBytes 45)
+          (VoleActSpendWit (Bool × FixedBytes 45))) u64Max true id
+          (voleActBlindCom π) (kp800ActTag4 π) sig,
+        fun _ wit => pure wit,
+        fun stmt pf => checkActSpendRel (C := voleActCarriers Bool Bool (Bool × FixedBytes 45)
+          (VoleActSpendWit (Bool × FixedBytes 45))) u64Max true id
+          (voleActBlindCom π) (kp800ActTag4 π) sig stmt pf,
+        fun _ => pure ⟨0, 0, 0, 0, false, 0, (false, 0), 0, 0, 0⟩⟩
+    Experiment.succProbability
+      (ACT.chalBindExperiment (voleActScheme π sig spendSys (fun _ _ => Iff.rfl)) .pub
+        (rawNfChalBindAdv π spendSys.prove 0 chal₁ chal₂
+          ⟨0, 0, 0, 0, false, 0, (false, 0), 0, 0, 0⟩)) = 1 := by
+  intro π chal₁ chal₂ sig spendSys
+  have hchalNe : chal₁ ≠ chal₂ := fun h => by
+    have h0 := congrArg (fun b : FixedBytes 32 => b.toList[0]'(by simp)) h
+    simp only [chal₁, chal₂, FixedBytes.toList_ofListExact, List.getElem_cons_zero] at h0
+    exact absurd h0 (by decide)
+  have hSig : sig.Correct := fun keys hkeys msg s hs => by
+    simp only [sig, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hkeys hs
+    subst hkeys hs
+    simp only [sig, decide_true]
+  have hSpend : spendSys.Complete := fun stmt wit hrel pf hpf => by
+    simp only [spendSys, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hpf
+    subst hpf
+    exact (checkActSpendRel_eq_true_iff (C := voleActCarriers Bool Bool (Bool × FixedBytes 45)
+      (VoleActSpendWit (Bool × FixedBytes 45))) u64Max true id
+      (voleActBlindCom π) (kp800ActTag4 π) sig stmt pf).mpr hrel
+  exact rawNf_chalBind_eq_one π sig hSig spendSys hSpend (fun _ _ => Iff.rfl) .pub 0 hchalNe _
 
 end Cslib.Crypto.AnonymousToken.VoleAct
