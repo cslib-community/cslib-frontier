@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Complexity
 import Mathlib.GroupTheory.Index
 import Mathlib.Tactic.LinearCombination
+import CslibFrontier.Tactic.SumRing
+import Mathlib.Tactic.FinCases
 
 /-!
 # Six AND gates beat seven
@@ -95,15 +97,22 @@ private def coef (f : (Fin 6 → Bool) → Bool) (p : Fin 15) : Bool :=
 private def wedgeF (u v : Fin 6 → Bool) : Fin 15 → Bool :=
   fun p => u (pr p).1 * v (pr p).2 + u (pr p).2 * v (pr p).1
 
-private def lin6 (a x : Fin 6 → Bool) : Bool := ∑ k, a k * x k
+/-- The inner product of two bit vectors over `𝔽₂`. -/
+private def dot {w : ℕ} (f g : Fin w → Bool) : Bool := ∑ p, f p * g p
 
-private theorem lin6_e (a : Fin 6 → Bool) (i : Fin 6) : lin6 a (e i) = a i := by
-  simp [lin6, e, Pi.single_apply]
+/-- The inner product is linear in its second argument. -/
+private theorem dot_sum {w ι : ℕ} (f : Fin w → Bool) (c : Fin ι → Bool) (g : Fin ι → Fin w → Bool) :
+    dot f (fun p => ∑ k, c k * g k p) = ∑ k, c k * dot f (g k) := by
+  simp only [dot]
+  sum_ring
 
-private theorem lin6_add (a x y : Fin 6 → Bool) : lin6 a (x + y) = lin6 a x + lin6 a y := by
-  simp [lin6, mul_add, sum_add_distrib]
+private theorem dot_e (a : Fin 6 → Bool) (i : Fin 6) : dot a (e i) = a i := by
+  simp [dot, e, Pi.single_apply]
 
-private theorem lin6_zero (a : Fin 6 → Bool) : lin6 a 0 = 0 := by simp [lin6]
+private theorem dot_add (a x y : Fin 6 → Bool) : dot a (x + y) = dot a x + dot a y := by
+  simp [dot, mul_add, sum_add_distrib]
+
+private theorem dot_zero (a : Fin 6 → Bool) : dot a 0 = 0 := by simp [dot]
 
 private theorem coef_add (f g : (Fin 6 → Bool) → Bool) (p : Fin 15) :
     coef (fun x => f x + g x) p = coef f p + coef g p := by
@@ -124,15 +133,15 @@ private theorem coef_sum {ι : Type} (s : Finset ι) (f : ι → (Fin 6 → Bool
 
 /-- Affine functions have no quadratic part. -/
 private theorem coef_affine (c : Bool) (a : Fin 6 → Bool) (p : Fin 15) :
-    coef (fun x => c + lin6 a x) p = 0 := by
-  simp only [coef, lin6_add, lin6_e, lin6_zero]
+    coef (fun x => c + dot a x) p = 0 := by
+  simp only [coef, dot_add, dot_e, dot_zero]
   generalize a (pr p).1 = u; generalize a (pr p).2 = v
   revert c u v; decide
 
 /-- The quadratic part of a product of two affine functions is the wedge of their linear parts. -/
 private theorem coef_mul (c d : Bool) (a b : Fin 6 → Bool) (p : Fin 15) :
-    coef (fun x => (c + lin6 a x) * (d + lin6 b x)) p = wedgeF a b p := by
-  simp only [coef, wedgeF, lin6_add, lin6_e, lin6_zero]
+    coef (fun x => (c + dot a x) * (d + dot b x)) p = wedgeF a b p := by
+  simp only [coef, wedgeF, dot_add, dot_e, dot_zero]
   generalize a (pr p).1 = a1; generalize a (pr p).2 = a2
   generalize b (pr p).1 = b1; generalize b (pr p).2 = b2
   revert c d a1 a2 b1 b2; decide
@@ -146,6 +155,38 @@ private def Qlit (a : Fin 5) : Fin 15 → Bool := bits (![7, 518, 611, 14126, 12
 private theorem coef_sixVsSevenMap :
     ∀ a p, coef (fun x => sixVsSevenMap x a) p = Qlit a p := by
   decide +kernel
+
+private theorem Qlit_inj : ∀ y y' : Fin 5 → Bool,
+    (∀ p, ∑ a, y a * Qlit a p = ∑ a, y' a * Qlit a p) → y = y' := by
+  decide +kernel
+
+/-- Each output of a circuit computing `Q` is an affine form plus a sum of gates. -/
+private theorem sixVsSevenMap_eq (C : XorAndCircuit 6 5) (hC : C.eval = sixVsSevenMap)
+    (x : Fin 6 → Bool) (a : Fin 5) : sixVsSevenMap x a = ((C.output a).const +
+      dot (C.output a).input x) + ∑ k, (C.output a).gate k * C.gateValues x k := by
+  rw [← hC]
+  rfl
+
+/-- The quadratic coefficients of the outputs combine those of the gates. -/
+private theorem Qlit_eq_sum_coef (C : XorAndCircuit 6 5) (hC : C.eval = sixVsSevenMap) (a : Fin 5)
+    (p : Fin 15) : Qlit a p = ∑ k, (C.output a).gate k * coef (fun x => C.gateValues x k) p := by
+  rw [← coef_sixVsSevenMap, show (fun x => sixVsSevenMap x a) = _ from
+    funext (sixVsSevenMap_eq C hC · a), coef_add, coef_affine, zero_add, coef_sum]
+  exact sum_congr rfl fun k _ => coef_smul _ _ _
+
+/-- Since `q₁, …, q₅` are independent, distinct combinations of outputs read distinct
+combinations of gates. -/
+private theorem injective_outputGate (C : XorAndCircuit 6 5) (hC : C.eval = sixVsSevenMap) :
+    Function.Injective fun (y : Fin 5 → Bool) (k : Fin C.size) =>
+      ∑ a, y a * (C.output a).gate k := by
+  have key (y : Fin 5 → Bool) (p : Fin 15) : ∑ a, y a * Qlit a p =
+      ∑ k, (∑ a, y a * (C.output a).gate k) * coef (fun x => C.gateValues x k) p := by
+    simp only [Qlit_eq_sum_coef C hC]
+    sum_ring
+  intro y y' h
+  refine Qlit_inj y y' fun p => ?_
+  rw [key, key]
+  exact sum_congr rfl fun k _ => congrArg (· * _) (congrFun h k)
 
 /-! ### `MC(Q) ≥ 6` ([Obuchi2026SixSeven], §5) -/
 
@@ -163,10 +204,10 @@ private theorem Sh.smul {f : (Fin 6 → Bool) → Bool} {i : Fin 6} (c : Bool) (
 
 private theorem Sh.const (c : Bool) (i : Fin 6) : Sh (fun _ => c) i := fun _ => rfl
 
-private theorem Sh.lin (a : Fin 6 → Bool) (i : Fin 6) : Sh (fun x => lin6 a x) i := by
+private theorem Sh.lin (a : Fin 6 → Bool) (i : Fin 6) : Sh (fun x => dot a x) i := by
   intro x
-  simp only [lin6_add, lin6_zero]
-  generalize lin6 a x = u; generalize lin6 a (e i) = v
+  simp only [dot_add, dot_zero]
+  generalize dot a x = u; generalize dot a (e i) = v
   revert u v; decide
 
 private theorem Sh.sum {ι : Type} (s : Finset ι) (f : ι → (Fin 6 → Bool) → Bool) (i : Fin 6)
@@ -188,10 +229,6 @@ private theorem Sh.affine {k : ℕ} (A : AffineForm 6 k) (G : Fin k → (Fin 6 �
 private theorem sixVsSevenMap_shift :
     ∀ (x : Fin 6 → Bool) (a : Fin 5) (i : Fin 6), a.val < 3 → 4 ≤ i.val →
       sixVsSevenMap (x + e i) a = sixVsSevenMap x a := by
-  decide +kernel
-
-private theorem Qlit_inj : ∀ y y' : Fin 5 → Bool,
-    (∀ p, ∑ a, y a * Qlit a p = ∑ a, y' a * Qlit a p) → y = y' := by
   decide +kernel
 
 private theorem Qlit_45 : ∀ d : Fin 5 → Bool, ∑ a, d a * Qlit a 14 = 0 := by
@@ -239,11 +276,6 @@ private theorem coef_prod_45 (Lf Rf : (Fin 6 → Bool) → Bool) (hL5 : Sh Lf 5)
   simp only [coef, pr_14]
   exact alg_45 _ _ _ _ _ _ _ _ (hL5 _) (hR5 _)
 
-private theorem bool_add_self (u : Bool) : u + u = 0 := by revert u; decide
-
-private theorem two_cancel (a b c : Bool) (h : a = b + c) : c = a + b := by
-  subst h; revert b c; decide
-
 /-- Every XOR–AND circuit computing `Q` has at least six AND gates ([Obuchi2026SixSeven], §5).
 Suppose five suffice. The quadratic parts of the gates then span exactly the five-dimensional
 span `W` of the outputs, and each gate is a combination of outputs and affine terms. The first
@@ -253,39 +285,21 @@ private theorem six_le_size (C : XorAndCircuit 6 5) (hC : C.eval = sixVsSevenMap
     6 ≤ C.size := by
   by_contra hlt
   push Not at hlt
-  obtain ⟨G, hG⟩ : ∃ G : Fin C.size → (Fin 6 → Bool) → Bool,
-      ∀ k x, G k x = C.gateValues x k := ⟨_, fun _ _ => rfl⟩
   obtain ⟨A, hA⟩ : ∃ A : Fin 5 → (Fin 6 → Bool) → Bool,
-      ∀ a x, A a x = (C.output a).const + lin6 (C.output a).input x := ⟨_, fun _ _ => rfl⟩
+      ∀ a x, A a x = (C.output a).const + dot (C.output a).input x := ⟨_, fun _ _ => rfl⟩
   obtain ⟨φ, hφ⟩ : ∃ φ : (Fin 5 → Bool) → (Fin C.size → Bool),
       ∀ y k, φ y k = ∑ a, y a * (C.output a).gate k := ⟨_, fun _ _ => rfl⟩
-  have hQ : ∀ x a, sixVsSevenMap x a = A a x + ∑ k, (C.output a).gate k * G k x := by
-    intro x a
-    rw [← hC, hA]
-    simp only [hG]
-    rfl
-  have hcomb : ∀ (y : Fin 5 → Bool) x,
-      ∑ a, y a * sixVsSevenMap x a = ∑ a, y a * A a x + ∑ k, φ y k * G k x := by
+  have hcomb : ∀ (y : Fin 5 → Bool) x, ∑ a, y a * sixVsSevenMap x a =
+      ∑ a, y a * A a x + ∑ k, φ y k * C.gateValues x k := by
     intro y x
-    simp only [hQ, mul_add, sum_add_distrib, hφ, sum_mul, mul_sum]
-    congr 1
-    rw [sum_comm]; simp only [mul_assoc]
-  have hA0 : ∀ a p, coef (fun x => A a x) p = 0 := by
-    intro a p
-    rw [show (fun x => A a x) = fun x => (C.output a).const + lin6 (C.output a).input x from
-      funext (hA a)]
-    exact coef_affine _ _ _
-  have hcoef : ∀ (y : Fin 5 → Bool) p,
-      ∑ a, y a * Qlit a p = ∑ k, φ y k * coef (fun x => G k x) p := by
-    intro y p
-    have h2 := congrArg (fun f => coef f p) (funext (hcomb y))
-    simp only [coef_add, coef_sum, coef_smul, hA0, mul_zero, sum_const_zero, zero_add,
-      coef_sixVsSevenMap] at h2
-    exact h2
-  have hinj : Function.Injective φ := by
-    intro y y' h
-    apply Qlit_inj
-    intro p; rw [hcoef, hcoef, h]
+    simp only [sixVsSevenMap_eq C hC, hA, hφ]
+    sum_ring
+  have hA0 (a : Fin 5) (p : Fin 15) : coef (fun x => A a x) p = 0 := by
+    simp only [hA]; exact coef_affine _ _ _
+  have hinj : Function.Injective φ := fun y y' h => injective_outputGate C hC
+    (funext fun k => by
+      change ∑ a, y a * (C.output a).gate k = ∑ a, y' a * (C.output a).gate k
+      rw [← hφ, ← hφ, h])
   have hs : C.size = 5 := by
     have h := Fintype.card_le_of_injective φ hinj
     simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at h
@@ -295,22 +309,19 @@ private theorem six_le_size (C : XorAndCircuit 6 5) (hC : C.eval = sixVsSevenMap
     ((Fintype.bijective_iff_injective_and_card φ).mpr
       ⟨hinj, by simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, hs]⟩).2
   choose d hd using fun k : Fin C.size => hsurj (Pi.single k 1)
-  have hgate : ∀ k x, G k x = ∑ a, d k a * sixVsSevenMap x a + ∑ a, d k a * A a x := by
-    intro k x
+  have hgate (k : Fin C.size) : (fun x => C.gateValues x k) =
+      fun x => ∑ a, d k a * sixVsSevenMap x a + ∑ a, d k a * A a x := by
+    funext x
     have h := hcomb (d k) x
-    rw [hd k] at h
-    simp only [Pi.single_apply, ite_mul, one_mul, zero_mul, sum_ite_eq', mem_univ,
+    simp only [hd k, Pi.single_apply, ite_mul, one_mul, zero_mul, sum_ite_eq', mem_univ,
       ite_true] at h
-    exact two_cancel _ _ _ h
-  have hgcoef : ∀ k p, coef (fun x => G k x) p = ∑ a, d k a * Qlit a p := by
-    intro k p
-    rw [show (fun x => G k x) = fun x => ∑ a, d k a * sixVsSevenMap x a + ∑ a, d k a * A a x from
-      funext (hgate k)]
-    simp only [coef_add, coef_sum, coef_smul, hA0, mul_zero, sum_const_zero, add_zero,
+    linear_combination -h - (∑ a, d k a * A a x) * (@id ((2 : Bool) = 0) rfl)
+  have hgcoef (k : Fin C.size) (p : Fin 15) :
+      coef (fun x => C.gateValues x k) p = ∑ a, d k a * Qlit a p := by
+    simp only [hgate, coef_add, coef_sum, coef_smul, hA0, mul_zero, sum_const_zero, add_zero,
       coef_sixVsSevenMap]
   have hex : ∃ k, d k 3 ≠ 0 := by
-    by_contra hno
-    push Not at hno
+    by_contra! hno
     have key : φ (fun a => ∑ k, φ (Pi.single 3 1) k * d k a) = φ (Pi.single 3 1) := by
       funext j
       rw [hφ]
@@ -320,23 +331,20 @@ private theorem six_le_size (C : XorAndCircuit 6 5) (hC : C.eval = sixVsSevenMap
         sum_ite_eq, mem_univ, ite_true]
     have := congrFun (hinj key) 3
     simp [hno] at this
-  have hShgood : ∀ j, d j 3 = 0 → d j 4 = 0 → ∀ i : Fin 6, 4 ≤ i.val → Sh (G j) i := by
+  have hShgood : ∀ j, d j 3 = 0 → d j 4 = 0 → ∀ i : Fin 6, 4 ≤ i.val →
+      Sh (fun x => C.gateValues x j) i := by
     intro j h3 h4 i hi
-    rw [show G j = fun x => ∑ a, d j a * sixVsSevenMap x a + ∑ a, d j a * A a x from
-      funext (hgate j)]
-    refine Sh.add (Sh.sum _ _ _ fun a _ => ?_) (Sh.sum _ _ _ fun a _ => ?_)
+    rw [hgate j]
+    refine Sh.add (Sh.sum _ _ _ fun a _ => ?_) (Sh.sum _ _ _ fun a _ => Sh.smul _ fun x => ?_)
     · by_cases ha : a.val < 3
       · intro x
         have h0 := sixVsSevenMap_shift 0 a i ha hi
         rw [zero_add] at h0
-        simp only [sixVsSevenMap_shift x a i ha hi, h0, bool_add_self]
-      · have hda : d j a = 0 := by
-          have : a = 3 ∨ a = 4 := by omega
-          rcases this with rfl | rfl <;> assumption
-        simp only [hda, zero_mul]; exact Sh.const 0 i
-    · refine Sh.smul _ ?_
-      have H := Sh.add (Sh.const ((C.output a).const) i) (Sh.lin (C.output a).input i)
-      intro x; simp only [hA]; exact H x
+        simp only [sixVsSevenMap_shift x a i ha hi, h0, BooleanRing.add_self]
+      · obtain rfl | rfl : a = 3 ∨ a = 4 := by omega
+        all_goals simp only [h3, h4, zero_mul]; exact Sh.const 0 i
+    · simp only [hA]
+      exact (Sh.add (Sh.const ((C.output a).const) i) (Sh.lin (C.output a).input i)) x
   have main : ∀ n, ∀ k : Fin C.size, k.val = n → d k 3 = 0 ∧ d k 4 = 0 := by
     intro n
     induction n using Nat.strong_induction_on with
@@ -344,22 +352,16 @@ private theorem six_le_size (C : XorAndCircuit 6 5) (hC : C.eval = sixVsSevenMap
     intro k hk
     by_contra hbad
     have hd' : d k 3 ≠ 0 ∨ d k 4 ≠ 0 := by tauto
-    have hprev : ∀ j : Fin k.val, ∀ i : Fin 6, 4 ≤ i.val → Sh (G (Fin.castLE k.isLt.le j)) i := by
-      intro j i hi
+    let G : Fin k.val → (Fin 6 → Bool) → Bool := fun j x => C.gateValues x (Fin.castLE k.isLt.le j)
+    have hprev (i : Fin 6) (hi : 4 ≤ i.val) (j : Fin k.val) : Sh (G j) i := by
       have h := ih j.val (hk ▸ j.isLt) (Fin.castLE k.isLt.le j) rfl
       exact hShgood _ h.1 h.2 i hi
-    let Lf : (Fin 6 → Bool) → Bool := fun x =>
-      (C.left k).eval x (fun j => G (Fin.castLE k.isLt.le j) x)
-    let Rf : (Fin 6 → Bool) → Bool := fun x =>
-      (C.right k).eval x (fun j => G (Fin.castLE k.isLt.le j) x)
-    have hL : ∀ i : Fin 6, 4 ≤ i.val → Sh Lf i := fun i hi =>
-      Sh.affine _ _ i fun j => hprev j i hi
-    have hR : ∀ i : Fin 6, 4 ≤ i.val → Sh Rf i := fun i hi =>
-      Sh.affine _ _ i fun j => hprev j i hi
-    have hgk : (fun x => G k x) = fun x => Lf x * Rf x := by
-      funext x
-      simp only [Lf, Rf, hG]
-      exact C.gateValues_apply x k
+    let Lf : (Fin 6 → Bool) → Bool := fun x => (C.left k).eval x (fun j => G j x)
+    let Rf : (Fin 6 → Bool) → Bool := fun x => (C.right k).eval x (fun j => G j x)
+    have hL (i : Fin 6) (hi : 4 ≤ i.val) : Sh Lf i := Sh.affine _ _ i (hprev i hi)
+    have hR (i : Fin 6) (hi : 4 ≤ i.val) : Sh Rf i := Sh.affine _ _ i (hprev i hi)
+    have hgk : (fun x => C.gateValues x k) = fun x => Lf x * Rf x :=
+      funext fun x => C.gateValues_apply x k
     have hab := coef_prod_45 Lf Rf (hL 5 (by decide)) (hR 5 (by decide))
     rw [← hgk, hgcoef, Qlit_45] at hab
     obtain ⟨i, hi⟩ := fin_contra (d k) hd' _ _ _ _ hab.symm
@@ -371,8 +373,6 @@ private theorem six_le_size (C : XorAndCircuit 6 5) (hC : C.eval = sixVsSevenMap
   exact hk (main k.val k rfl).1
 
 /-! ### `qMC(Q) ≥ 7` ([Obuchi2026SixSeven], §4, checked with a finite certificate) -/
-
-private def dot (f w : Fin 15 → Bool) : Bool := ∑ p, f p * w p
 
 /-- Ten linear functionals on `Λ²𝔽₂⁶` vanishing on `W`; `piF w` is the image of `w` in `Λ²/W`. -/
 private def Gm (i : Fin 10) : Fin 15 → Bool :=
@@ -450,10 +450,6 @@ private def dec (n : Fin 64) : Fin 6 → Bool := bits n.val
 private theorem dec_surj : ∀ u : Fin 6 → Bool, ∃ n : Fin 64, dec n = u := by decide +kernel
 
 private theorem Gm_ann : ∀ i a, dot (Gm i) (Qlit a) = 0 := by decide +kernel
-
-private theorem Qlit_indep :
-    ∀ g : Fin 5 → Bool, (∀ p, ∑ a, g a * Qlit a p = 0) → ∀ a, g a = 0 := by
-  decide +kernel
 
 private theorem idx_lt : ∀ s : Fin 10 → Bool, idx s < 1024 := by decide +kernel
 
@@ -539,26 +535,29 @@ private theorem cert_wedge (σ : Fin 10 → Bool) (u v : Fin 6 → Bool)
     · rw [h0]; exact cert_S ⟨idx σ, idx_lt σ⟩ 2
   · have := hp.1; rw [h] at this; exact this
 
-/-- An additive map from `𝔽₂ᵗ` into a group, `t ≤ 6`, whose kernel contains an injective image of
-`𝔽₂⁵`, takes at most two values. -/
-private theorem card_range_le_two {t : ℕ} (ht : t ≤ 6) {H : Type} [AddCommGroup H]
+/-- An additive map from `𝔽₂ᵗ`, `t ≤ 6`, whose kernel contains an injective image of `𝔽₂⁵`,
+takes at most one nonzero value. -/
+private theorem exists_eq_zero_or_eq {t : ℕ} (ht : t ≤ 6) {H : Type} [AddCommGroup H]
     (P : (Fin t → Bool) →+ H) (ψ : (Fin 5 → Bool) → (Fin t → Bool))
-    (hψ : Function.Injective ψ) (hker : ∀ g, P (ψ g) = 0) : Nat.card P.range ≤ 2 := by
-  have hk : 32 ≤ Nat.card P.ker := by
-    have := Nat.card_le_card_of_injective (fun g => (⟨ψ g, hker g⟩ : P.ker))
-      (fun g g' h => hψ (congrArg Subtype.val h))
-    simpa [Nat.card_eq_fintype_card, Fintype.card_fun] using this
+    (hψ : Function.Injective ψ) (hker : ∀ g, P (ψ g) = 0) : ∃ σ, ∀ y, P y = 0 ∨ P y = σ := by
+  have hk := Nat.card_le_card_of_injective (fun g => (⟨ψ g, hker g⟩ : P.ker))
+    (fun g g' h => hψ (congrArg Subtype.val h))
   have hmul := P.ker.card_mul_index
   rw [AddSubgroup.index_ker] at hmul
   simp only [Nat.card_eq_fintype_card, Fintype.card_fun, Fintype.card_bool,
-    Fintype.card_fin] at hmul
-  have hpow : 2 ^ t ≤ 64 := by
-    calc 2 ^ t ≤ 2 ^ 6 := Nat.pow_le_pow_right (by norm_num) ht
-      _ = 64 := by norm_num
-  by_contra hgt
-  push Not at hgt
-  have : 32 * 3 ≤ Nat.card P.ker * Nat.card P.range :=
-    Nat.mul_le_mul hk hgt
+    Fintype.card_fin] at hmul hk
+  have hpow : 2 ^ t ≤ 2 ^ 6 := Nat.pow_le_pow_right (by norm_num) ht
+  by_contra! hne
+  obtain ⟨y₁, hy₁, -⟩ := hne 0
+  obtain ⟨y₂, hy₂, hy₁₂⟩ := hne (P y₁)
+  have : Finite P.range := Finite.of_surjective (fun y => (⟨P y, y, rfl⟩ : P.range))
+    fun ⟨_, y, hy⟩ => ⟨y, Subtype.ext hy⟩
+  let v : Fin 3 → P.range := ![⟨0, P.range.zero_mem⟩, ⟨P y₁, y₁, rfl⟩, ⟨P y₂, y₂, rfl⟩]
+  have h3 := Nat.card_le_card_of_injective v (by
+    intro i j h
+    fin_cases i <;> fin_cases j <;> simp_all [v, Subtype.ext_iff, eq_comm])
+  simp only [Nat.card_eq_fintype_card, Fintype.card_fin] at h3
+  have := Nat.mul_le_mul hk h3
   omega
 
 /-- Every quadratic circuit computing `Q` has at least seven AND gates ([Obuchi2026SixSeven], §4).
@@ -570,112 +569,46 @@ private theorem seven_le_size (C : XorAndCircuit 6 5) (hq : C.IsQuadratic)
     (hC : C.eval = sixVsSevenMap) : 7 ≤ C.size := by
   by_contra hlt
   push Not at hlt
-  let a : Fin C.size → Fin 6 → Bool := fun k => (C.left k).input
-  let b : Fin C.size → Fin 6 → Bool := fun k => (C.right k).input
-  let w : Fin C.size → Fin 15 → Bool := fun k => wedgeF (a k) (b k)
+  let w : Fin C.size → Fin 15 → Bool := fun k => wedgeF (C.left k).input (C.right k).input
   let ρ : Fin 5 → Fin C.size → Bool := fun j k => (C.output j).gate k
-  have hgate : ∀ x k, C.gateValues x k =
-      ((C.left k).const + lin6 (a k) x) * ((C.right k).const + lin6 (b k) x) := by
-    intro x k
-    rw [C.gateValues_apply]
-    simp only [AffineForm.eval, (hq k).1, (hq k).2, Pi.zero_apply, zero_mul, sum_const_zero,
-      add_zero]
-    rfl
-  have hout : ∀ x j, sixVsSevenMap x j =
-      ((C.output j).const + lin6 (C.output j).input x) + ∑ k, ρ j k * C.gateValues x k := by
-    intro x j
-    rw [← hC]
-    rfl
-  have hcoef : ∀ j p, Qlit j p = ∑ k, ρ j k * w k p := by
-    intro j p
-    rw [← coef_sixVsSevenMap]
-    rw [show (fun x => sixVsSevenMap x j) = fun x => ((C.output j).const +
-        lin6 (C.output j).input x) + ∑ k, ρ j k * C.gateValues x k from funext fun x => hout x j]
-    rw [coef_add, coef_affine, zero_add, coef_sum]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    rw [coef_smul]
-    congr 1
-    simp_rw [hgate]
+  have hcoef : ∀ j, Qlit j = fun p => ∑ k, ρ j k * w k p := by
+    intro j
+    funext p
+    rw [Qlit_eq_sum_coef C hC]
+    refine sum_congr rfl fun k _ => congrArg _ ?_
+    have hgate : (fun x => C.gateValues x k) = fun x => ((C.left k).const +
+        dot (C.left k).input x) * ((C.right k).const + dot (C.right k).input x) :=
+      funext fun x => by
+        rw [C.gateValues_apply]
+        simp only [AffineForm.eval, (hq k).1, (hq k).2, Pi.zero_apply, zero_mul, sum_const_zero,
+          add_zero]
+        rfl
+    rw [hgate]
     exact coef_mul _ _ _ _ p
   let P : (Fin C.size → Bool) →+ (Fin 10 → Bool) :=
     AddMonoidHom.mk' (fun y i => ∑ k, piF (w k) i * y k) (by
       intro y z; funext i; simp [mul_add, Finset.sum_add_distrib])
-  let ψ : (Fin 5 → Bool) → (Fin C.size → Bool) := fun g k => ∑ j, g j * ρ j k
-  have hψ : Function.Injective ψ := by
-    intro g g' h
-    funext j
-    have hdiff : ∀ p, ∑ a, (g a + g' a) * Qlit a p = 0 := by
-      intro p
-      have hk : ∀ k, ∑ j, (g j + g' j) * ρ j k = 0 := by
-        intro k
-        have := congrFun h k
-        simp only [ψ] at this
-        simp only [add_mul, sum_add_distrib, this, bool_add_self]
-      calc ∑ a, (g a + g' a) * Qlit a p = ∑ k, (∑ j, (g j + g' j) * ρ j k) * w k p := by
-            simp_rw [hcoef, Finset.mul_sum, Finset.sum_mul]
-            rw [Finset.sum_comm]
-            exact Finset.sum_congr rfl fun k _ => Finset.sum_congr rfl fun j _ => by ring
-        _ = 0 := by simp [hk]
-    have := Qlit_indep _ hdiff j
-    revert this
-    generalize g j = u
-    generalize g' j = v
-    revert u v
-    decide
-  have hker : ∀ g, P (ψ g) = 0 := by
+  have hker : ∀ g : Fin 5 → Bool, P (fun k => ∑ j, g j * ρ j k) = 0 := by
     intro g
     funext i
-    change ∑ k, (∑ p, Gm i p * w k p) * (∑ j, g j * ρ j k) = 0
-    have : ∑ k, (∑ p, Gm i p * w k p) * (∑ j, g j * ρ j k) =
-        ∑ j, g j * ∑ p, Gm i p * Qlit j p := by
-      simp_rw [hcoef, Finset.mul_sum, Finset.sum_mul]
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun p _ => Finset.sum_congr rfl fun k _ => by ring
-    rw [this]
-    simp [show ∀ j, ∑ p, Gm i p * Qlit j p = 0 from Gm_ann i]
-  have hcard := card_range_le_two (by omega) P ψ hψ hker
-  have hPk : ∀ k, P (Pi.single k 1) = piF (w k) := by
-    intro k
-    funext i
-    change ∑ k', piF (w k') i * (Pi.single k (1 : Bool) : Fin C.size → Bool) k' = piF (w k) i
-    simp [Pi.single_apply]
-  obtain ⟨σ, hcol⟩ : ∃ σ : Fin 10 → Bool, ∀ k, piF (w k) = 0 ∨ piF (w k) = σ := by
-    by_cases hnz : ∃ k, piF (w k) ≠ 0
-    · obtain ⟨k₀, hk₀⟩ := hnz
-      refine ⟨piF (w k₀), fun k => ?_⟩
-      by_contra hne
-      push Not at hne
-      have hsub : ({0, piF (w k₀), piF (w k)} : Set (Fin 10 → Bool)) ⊆ P.range := by
-        rintro _ (rfl | rfl | rfl)
-        · exact P.range.zero_mem
-        · exact ⟨_, hPk k₀⟩
-        · exact ⟨_, hPk k⟩
-      have h3 : ({0, piF (w k₀), piF (w k)} : Set (Fin 10 → Bool)).ncard = 3 := by
-        rw [Set.ncard_insert_of_notMem (by
-            rintro (h | h)
-            · exact hk₀ h.symm
-            · exact hne.1 h.symm),
-          Set.ncard_pair hne.2.symm]
-      have hle := Set.ncard_le_ncard hsub (Set.toFinite _)
-      rw [h3, ← Nat.card_coe_set_eq] at hle
-      exact absurd (hle.trans hcard) (by norm_num)
-    · push Not at hnz
-      exact ⟨0, fun k => Or.inl (hnz k)⟩
-  let f := certI (idx σ)
-  have hfw : ∀ k, dot f (w k) = 0 := fun k => cert_wedge σ _ _ (hcol k)
+    have h0 (j : Fin 5) : ∑ k, ρ j k * dot (Gm i) (w k) = 0 := by
+      rw [← dot_sum, ← hcoef]; exact Gm_ann i j
+    change ∑ k, dot (Gm i) (w k) * ∑ j, g j * ρ j k = 0
+    calc _ = ∑ j, g j * ∑ k, ρ j k * dot (Gm i) (w k) := by sum_ring
+      _ = 0 := by simp [h0]
+  obtain ⟨σ, hσ⟩ := exists_eq_zero_or_eq (by omega) P _ (injective_outputGate C hC) hker
+  have hcol (k : Fin C.size) : piF (w k) = 0 ∨ piF (w k) = σ := by
+    have hPk : P (Pi.single k 1) = piF (w k) := by
+      funext i
+      change ∑ k', piF (w k') i * (Pi.single k (1 : Bool) : Fin C.size → Bool) k' = piF (w k) i
+      simp [Pi.single_apply]
+    exact hPk ▸ hσ _
   obtain ⟨j, hj⟩ := cert_W ⟨idx σ, idx_lt σ⟩
-  have hzero : dot f (Qlit j) = 0 := by
-    have : dot f (Qlit j) = ∑ k, ρ j k * dot f (w k) := by
-      simp only [dot]
-      simp_rw [hcoef, Finset.mul_sum]
-      rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun k _ => Finset.sum_congr rfl fun p _ => by ring
-    rw [this]
+  have hzero : dot (certI (idx σ)) (Qlit j) = 0 := by
+    have hfw (k : Fin C.size) : dot (certI (idx σ)) (w k) = 0 := cert_wedge σ _ _ (hcol k)
+    rw [hcoef, dot_sum]
     simp [hfw]
-  have : (1 : Bool) = 0 := by rw [← hj]; exact hzero
-  exact absurd this (by decide)
+  exact absurd (hj.symm.trans hzero) (by decide)
 
 /-! ### The circuits ([Obuchi2026SixSeven], §2) -/
 

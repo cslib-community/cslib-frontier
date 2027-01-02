@@ -9,34 +9,36 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Complexity
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Rank
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Bilinear decompositions as shared XOR–AND circuits
 
-A bilinear map `𝔽₂ᵃ × 𝔽₂ᵇ → 𝔽₂ᵐ` is given by its coefficient tensor `φ`; output `o` at `(x, y)` is
-`∑ i j, φ i j o * x i * y j`. A decomposition of `φ` into `r` rank-one tensors
-`u ρ ⊗ v ρ ⊗ w ρ` computes the whole output vector with the `r` products
-`⟨u ρ, x⟩ * ⟨v ρ, y⟩`: output `o` is the sum of the products with `w ρ o = 1`. A product used by
-several outputs is computed once, so the map has multiplicative complexity at most `r`, and the
-circuit is quadratic.
+A bilinear map `𝔽₂ᵃ × 𝔽₂ᵇ → 𝔽₂ᵐ` is given by its coefficient tensor
+`T : Cslib.Tensor Bool (Fin a) (Fin b) (Fin m)`; output `o` at `(x, y)` is `T.bil x y o`. A rank
+decomposition `Cslib.Tensor.Rank r T` writes `T` as a restriction of the unit tensor, that is, as
+a sum of `r` rank-one tensors `∑ k, α k i * β k j * γ o k`. It computes the whole output vector
+with the `r` products `⟨α k, x⟩ * ⟨β k, y⟩`: output `o` is the sum of the products with
+`γ o k = 1`. A product used by several outputs is computed once, so the map has multiplicative
+complexity at most `r`, and the circuit is quadratic.
 
 The circuit inputs are `Fin (a + b)`, the `x` block followed by the `y` block.
 
 ## Main definitions
 
-* `Cslib.Circuits.Boolean.Zhegalkin.bilinearMap`: the bilinear map with a given coefficient tensor.
-* `Cslib.Circuits.Boolean.Zhegalkin.BilinearDecomposition`: a decomposition of a coefficient tensor
-  into `r` rank-one tensors.
-* `Cslib.Circuits.Boolean.Zhegalkin.BilinearDecomposition.toXorAndCircuit`: the quadratic circuit
-  with one AND gate per rank-one term.
+* `Cslib.Circuits.Boolean.Zhegalkin.bilinearMap`: the bilinear map `Cslib.Tensor.bil` of a tensor
+  on the circuit inputs.
+* `Cslib.Circuits.Boolean.Zhegalkin.restrictionCircuit`: the quadratic circuit with one AND gate
+  per rank-one term of a restriction of the unit tensor.
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.Zhegalkin.BilinearDecomposition.eval_toXorAndCircuit`: the circuit
-  computes every output of the bilinear map.
-* `Cslib.Circuits.Boolean.Zhegalkin.BilinearDecomposition.multiplicativeComplexity_le`,
-  `Cslib.Circuits.Boolean.Zhegalkin.BilinearDecomposition.quadraticMultiplicativeComplexity_le`:
-  a decomposition into `r` terms bounds both costs of the whole output vector by `r`.
+* `Cslib.Circuits.Boolean.Zhegalkin.eval_restrictionCircuit`: the circuit computes every output of
+  the bilinear map of the restriction.
+* `Cslib.Circuits.Boolean.Zhegalkin.multiplicativeComplexity_bilinearMap_le_rank`,
+  `Cslib.Circuits.Boolean.Zhegalkin.quadraticMultiplicativeComplexity_bilinearMap_le_rank`:
+  the bilinear rank `Cslib.Tensor.rank T` bounds both costs of the whole output vector.
 
 ## References
 
@@ -53,90 +55,69 @@ open Finset
 
 variable {a b m r : ℕ}
 
-/-- The bilinear map `𝔽₂ᵃ × 𝔽₂ᵇ → 𝔽₂ᵐ` with coefficient tensor `φ`, on the inputs `Fin (a + b)`:
-the first `a` inputs are `x` and the last `b` inputs are `y`, and output `o` is
-`∑ i j, φ i j o * x i * y j`. -/
-@[expose] def bilinearMap (φ : Fin a → Fin b → Fin m → Bool) (z : Fin (a + b) → Bool) :
+/-- The bilinear map `𝔽₂ᵃ × 𝔽₂ᵇ → 𝔽₂ᵐ` of the tensor `T` on the inputs `Fin (a + b)`: the first
+`a` inputs are `x` and the last `b` inputs are `y`, and output `o` is
+`T.bil x y o = ∑ i j, T i j o * x i * y j`. -/
+@[expose] def bilinearMap (T : Tensor Bool (Fin a) (Fin b) (Fin m)) (z : Fin (a + b) → Bool) :
     Fin m → Bool :=
-  fun o => ∑ i, ∑ j, φ i j o * z (Fin.castAdd b i) * z (Fin.natAdd a j)
+  T.bil (fun i => z (Fin.castAdd b i)) (fun j => z (Fin.natAdd a j))
 
-/-- A decomposition of the coefficient tensor `φ` into `r` rank-one tensors
-`left ρ ⊗ right ρ ⊗ output ρ`. -/
-structure BilinearDecomposition (φ : Fin a → Fin b → Fin m → Bool) (r : ℕ) where
-  /-- The linear form in `x` of each term. -/
-  left : Fin r → Fin a → Bool
-  /-- The linear form in `y` of each term. -/
-  right : Fin r → Fin b → Bool
-  /-- The outputs receiving each term. -/
-  output : Fin r → Fin m → Bool
-  tensor_eq : ∀ i j o, φ i j o = ∑ ρ, left ρ i * right ρ j * output ρ o
+/-- The quadratic circuit of the restriction `Tensor.restrict α β γ (Tensor.unit r)`: AND gate `k`
+is `⟨α k, x⟩ * ⟨β k, y⟩`, and output `o` adds the gates `k` with `γ o k = 1`. -/
+@[expose] def restrictionCircuit (α : Matrix (Fin r) (Fin a) Bool) (β : Matrix (Fin r) (Fin b) Bool)
+    (γ : Matrix (Fin m) (Fin r) Bool) : XorAndCircuit (a + b) m :=
+  XorAndCircuit.ofProducts (fun k => ⟨false, Fin.append (α k) 0, Fin.elim0⟩)
+    (fun k => ⟨false, Fin.append 0 (β k), Fin.elim0⟩) (fun o => ⟨false, 0, γ o⟩)
 
-namespace BilinearDecomposition
+section RestrictionCircuit
 
-variable {φ : Fin a → Fin b → Fin m → Bool} (D : BilinearDecomposition φ r)
+variable (α : Matrix (Fin r) (Fin a) Bool) (β : Matrix (Fin r) (Fin b) Bool)
+  (γ : Matrix (Fin m) (Fin r) Bool)
 
-/-- The quadratic circuit with one AND gate `⟨left ρ, x⟩ * ⟨right ρ, y⟩` per term, whose output
-`o` adds the gates of the terms with `output ρ o = 1`. -/
-@[expose] def toXorAndCircuit : XorAndCircuit (a + b) m :=
-  XorAndCircuit.ofProducts (fun ρ => ⟨false, Fin.append (D.left ρ) 0, Fin.elim0⟩)
-    (fun ρ => ⟨false, Fin.append 0 (D.right ρ), Fin.elim0⟩)
-    (fun o => ⟨false, 0, fun ρ => D.output ρ o⟩)
-
-theorem toXorAndCircuit_isQuadratic : D.toXorAndCircuit.IsQuadratic :=
+theorem restrictionCircuit_isQuadratic : (restrictionCircuit α β γ).IsQuadratic :=
   XorAndCircuit.ofProducts_isQuadratic _ _ _
 
-@[simp] theorem size_toXorAndCircuit : D.toXorAndCircuit.size = r := rfl
+@[simp] theorem size_restrictionCircuit : (restrictionCircuit α β γ).size = r := rfl
 
-/-- The circuit of a decomposition computes every output of the bilinear map. -/
-theorem eval_toXorAndCircuit : D.toXorAndCircuit.eval = bilinearMap φ := by
+/-- The circuit of a rank decomposition computes every output of the bilinear map. -/
+theorem eval_restrictionCircuit :
+    (restrictionCircuit α β γ).eval = bilinearMap (Tensor.restrict α β γ (Tensor.unit r)) := by
   funext z o
   have hf : ∀ y : Bool, false + y = y := fun y => by cases y <;> rfl
-  have hg (ρ : Fin r) : D.toXorAndCircuit.gateValues z ρ =
-      (∑ i, D.left ρ i * z (Fin.castAdd b i)) * ∑ j, D.right ρ j * z (Fin.natAdd a j) :=
-    (XorAndCircuit.gateValues_ofProducts z _ _ _ ρ).trans
+  have hg (k : Fin r) : (restrictionCircuit α β γ).gateValues z k =
+      (∑ i, α k i * z (Fin.castAdd b i)) * ∑ j, β k j * z (Fin.natAdd a j) :=
+    (XorAndCircuit.gateValues_ofProducts z _ _ _ k).trans
       (by simp [AffineForm.eval, Fin.sum_univ_add, hf])
-  change (⟨false, 0, fun ρ => D.output ρ o⟩ : AffineForm (a + b) r).eval z
-    (D.toXorAndCircuit.gateValues z) = _
-  simp only [AffineForm.eval, hg, bilinearMap, D.tensor_eq, Pi.zero_apply, zero_mul,
-    sum_const_zero, add_zero]
-  rw [hf]
-  calc ∑ ρ, D.output ρ o * ((∑ i, D.left ρ i * z (Fin.castAdd b i)) *
-        ∑ j, D.right ρ j * z (Fin.natAdd a j))
-      = ∑ ρ, ∑ i, ∑ j, D.left ρ i * D.right ρ j * D.output ρ o * z (Fin.castAdd b i) *
-          z (Fin.natAdd a j) := by
-        refine sum_congr rfl fun ρ _ => ?_
-        rw [sum_mul_sum, mul_sum]
-        refine sum_congr rfl fun i _ => ?_
-        rw [mul_sum]
-        refine sum_congr rfl fun j _ => ?_
-        ring
-    _ = _ := by
-        rw [sum_comm]
-        refine sum_congr rfl fun i _ => ?_
-        rw [sum_comm]
-        refine sum_congr rfl fun j _ => ?_
-        rw [sum_mul, sum_mul]
+  change (⟨false, 0, γ o⟩ : AffineForm (a + b) r).eval z
+    ((restrictionCircuit α β γ).gateValues z) = _
+  simp only [AffineForm.eval, hg, bilinearMap, Tensor.bil, Tensor.restrict_unit, Pi.zero_apply,
+    zero_mul, sum_const_zero, hf]
+  sum_ring
 
-/-- A decomposition of a bilinear map into `r` rank-one terms bounds the multiplicative
-complexity of its whole output vector by `r`. -/
-theorem multiplicativeComplexity_le (D : BilinearDecomposition φ r) :
-    multiplicativeComplexity (bilinearMap φ) ≤ r :=
-  D.eval_toXorAndCircuit ▸ D.toXorAndCircuit.multiplicativeComplexity_eval_le
+end RestrictionCircuit
 
-/-- A decomposition of a bilinear map into `r` rank-one terms bounds the quadratic
-multiplicative complexity of its whole output vector by `r`. -/
-theorem quadraticMultiplicativeComplexity_le (D : BilinearDecomposition φ r) :
-    quadraticMultiplicativeComplexity (bilinearMap φ) ≤ r :=
-  D.eval_toXorAndCircuit ▸ D.toXorAndCircuit.quadraticMultiplicativeComplexity_eval_le
-    D.toXorAndCircuit_isQuadratic
+/-- The bilinear rank of a tensor bounds the multiplicative complexity of the whole output vector
+of its bilinear map. -/
+theorem multiplicativeComplexity_bilinearMap_le_rank (T : Tensor Bool (Fin a) (Fin b) (Fin m)) :
+    multiplicativeComplexity (bilinearMap T) ≤ T.rank := by
+  obtain ⟨α, β, γ, h⟩ := Tensor.rank_spec T
+  have := (restrictionCircuit α β γ).multiplicativeComplexity_eval_le
+  rwa [eval_restrictionCircuit, h] at this
 
-end BilinearDecomposition
+/-- The bilinear rank of a tensor bounds the quadratic multiplicative complexity of the whole
+output vector of its bilinear map. -/
+theorem quadraticMultiplicativeComplexity_bilinearMap_le_rank
+    (T : Tensor Bool (Fin a) (Fin b) (Fin m)) :
+    quadraticMultiplicativeComplexity (bilinearMap T) ≤ T.rank := by
+  obtain ⟨α, β, γ, h⟩ := Tensor.rank_spec T
+  have := (restrictionCircuit α β γ).quadraticMultiplicativeComplexity_eval_le
+    (restrictionCircuit_isQuadratic α β γ)
+  rwa [eval_restrictionCircuit, h] at this
 
 /-- The product `x * y` of two bits is one rank-one term, computed with one AND gate. -/
 private example :
-    multiplicativeComplexity (bilinearMap fun (_ : Fin 1) (_ : Fin 1) (_ : Fin 1) => true) ≤ 1 :=
-  (⟨fun _ _ => true, fun _ _ => true, fun _ _ => true, by decide⟩ :
-    BilinearDecomposition (fun (_ : Fin 1) (_ : Fin 1) (_ : Fin 1) => true) 1)
-    |>.multiplicativeComplexity_le
+    multiplicativeComplexity (bilinearMap (Tensor.unit 1 : Tensor Bool _ _ _)) ≤ 1 := by
+  have h := multiplicativeComplexity_bilinearMap_le_rank (Tensor.unit 1 : Tensor Bool _ _ _)
+  exact h.trans (Tensor.rank_le_iff.mpr (Tensor.IsRestriction.refl _))
 
 end Cslib.Circuits.Boolean.Zhegalkin
