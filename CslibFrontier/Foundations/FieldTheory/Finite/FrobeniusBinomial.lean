@@ -82,24 +82,20 @@ private theorem nthRoots_orderOf (ha : a ≠ 0) :
   obtain ⟨c, rfl⟩ := Nat.dvd_of_mul_dvd_mul_left hn h1
   exact ⟨g ^ c, by rw [← pow_mul, mul_comm, hj]⟩
 
-/-- [Roth2006], Problem 7.4(4), p. 233. For `a` of order `n`, the equation
+/-- [Roth2006], Problem 7.4(4), p. 233. For nonzero `a` of order `n`, the equation
 `b ^ ((q - 1) / n) = a` has `(q - 1) / n` solutions. -/
-theorem card_nthRootsFinset_orderOf (a : F) :
+theorem card_nthRootsFinset_orderOf (ha : a ≠ 0) :
     (nthRootsFinset ((Fintype.card F - 1) / orderOf a) a).card =
       (Fintype.card F - 1) / orderOf a := by
   classical
-  rcases eq_or_ne a 0 with rfl | ha
-  · simp
   rw [nthRootsFinset, Multiset.toFinset_card_of_nodup (nthRoots_orderOf ha).1,
     (nthRoots_orderOf ha).2]
 
-/-- [Roth2006], Problem 7.4(6), p. 233. If `a` has order `n` and `b ^ ((q - 1) / n) = a`, then
-`X ^ n - b` is irreducible. -/
-theorem irreducible_X_pow_orderOf_sub_C (hb : b ^ ((Fintype.card F - 1) / orderOf a) = a) :
+/-- [Roth2006], Problem 7.4(6), p. 233. If `a ≠ 0` has order `n` and `b ^ ((q - 1) / n) = a`,
+then `X ^ n - b` is irreducible. -/
+theorem irreducible_X_pow_orderOf_sub_C (ha : a ≠ 0)
+    (hb : b ^ ((Fintype.card F - 1) / orderOf a) = a) :
     Irreducible (X ^ orderOf a - C b) := by
-  have ha : a ≠ 0 := by
-    rintro rfl
-    simp at hb
   have hdvd := orderOf_dvd_card_sub_one ha
   have hq : 1 < Fintype.card F := Fintype.one_lt_card
   have hn : 0 < orderOf a := Nat.pos_of_dvd_of_pos hdvd (by omega)
