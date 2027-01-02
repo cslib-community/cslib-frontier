@@ -23,9 +23,10 @@ import CslibFrontier.Tactic.PolyTime
 
 The spectrum of a first-order sentence is the set of sizes of its finite models. This module proves
 that a set of positive integers, written in binary, is a spectrum exactly when it is in
-`NE = ⋃ k, NTIME (2 ^ (k * n))` [Fagin, Theorem 6(2), printed p. 53][Fagin1974]. Fagin credits the
-first proof to J. Bennett, who did not publish it, and the first published proof to
-[Jones and Selman][JonesSelman1974] (printed p. 58).
+`NE = ⋃ k, NTIME (2 ^ (k * n))` [Fagin, Theorem 6(2), printed p. 53, and p. 59][Fagin1974]. Fagin
+writes that J. Bennett was apparently the first to prove it and did not publish the proof, and that
+the first published proof is by Jones and Selman (printed p. 58, citing their conference paper
+[Jones and Selman][JonesSelman1972]; the journal version is [Jones and Selman][JonesSelman1974]).
 
 It follows that spectra are closed under complement if and only if `NE` is.
 
@@ -37,16 +38,18 @@ are the sets of positive integers in `NP encUnary`, and `NP encUnary = NE encNat
 
 ## Conventions
 
-* `Cslib.Logic.FO.IsFOSpectrum` uses finite relational vocabularies; the sources also allow function
-  symbols.
+* `Cslib.Logic.FO.IsFOSpectrum` uses finite relational vocabularies, as [the
+  survey][DurandJonesMakowskyMore2009] does by default (p. 6). Fagin also allows function symbols
+  (printed p. 47). This does not change the class of spectra: a function is replaced by its graph.
 * A spectrum contains positive integers only. The set `{0}` is in `NE encNat` and is not a spectrum,
   so the positivity condition cannot be omitted.
 * `Cslib.Encoding.encNat` writes a number in binary with the least significant digit first and
   without leading zeros. Fagin writes the most significant digit first; reversing a word takes
   linear time.
-* `Cslib.Complexity.NE` asks that every computation path halts within the time bound. In the paper
-  the bound applies to an accepting computation on each accepted word. For the bounds
-  `2 ^ (k * n)` a clock turns the second convention into the first.
+* `Cslib.Complexity.NE` bounds every computation path: within the time bound each path halts or gets
+  stuck, and a stuck path does not accept. In the paper the bound applies to an accepting
+  computation on each accepted word. For the bounds `2 ^ (k * n)` a clock turns the second
+  convention into the first.
 
 ## Main results
 
@@ -61,6 +64,8 @@ are the sets of positive integers in `NP encUnary`, and `NP encUnary = NE encNat
 * [A. Durand, N. D. Jones, J. A. Makowsky, M. More, *Fifty years of the spectrum problem: survey
   and new results*][DurandJonesMakowskyMore2009]
 * [R. Fagin, *Generalized first-order spectra and polynomial-time recognizable sets*][Fagin1974]
+* [N. D. Jones, A. L. Selman, *Turing Machines and the Spectra of First-Order Formulas with
+  Equality*][JonesSelman1972]
 * [N. D. Jones, A. L. Selman, *Turing Machines and the Spectra of First-Order
   Formulas*][JonesSelman1974]
 -/
@@ -110,10 +115,9 @@ private example : ({0} : Set ℕ) ∈ NE encNat ∧ ¬ IsFOSpectrum {0} :=
 The complement of a spectrum is taken in the positive integers, and the right side is `NE = coNE`
 for languages of bit strings.
 
-Whether the left side holds is Asser's problem, posed in [Asser][Asser1955] according to
-[Fagin, printed p. 44][Fagin1974]. It is open
-[Durand, Jones, Makowsky and More, Open Question 2][DurandJonesMakowskyMore2009], and this theorem
-decides neither side. -/
+Whether the left side holds is Asser's problem, posed in [Asser][Asser1955] according to [Fagin,
+printed p. 44][Fagin1974]. It is listed as open in [Durand, Jones, Makowsky and More, Open Question
+2, p. 7][DurandJonesMakowskyMore2009]. This theorem decides neither side. -/
 theorem forall_isFOSpectrum_compl_iff :
     (∀ S, IsFOSpectrum S → IsFOSpectrum {n | 0 < n ∧ n ∉ S}) ↔
       ∀ A : Set (List Bool), A ∈ NE encBits → Aᶜ ∈ NE encBits := by
