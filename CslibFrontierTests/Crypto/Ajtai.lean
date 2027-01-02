@@ -187,13 +187,13 @@ example :
   computableInPolyTime_ajtaiWordHash polyPowTwoSIS_q_poly
 
 example (κ : ℕ) :
-    ProbComp.eval (ajtaiSetupPowTwo polyPowTwoSIS (fun k => k + 2) (fun _ => rfl) κ) =
+    ProbComp.eval (ajtaiSetupPowTwo polyPowTwoSIS (fun k => k + 2) κ) =
       ajtaiSetup polyPowTwoSIS κ :=
   eval_ajtaiSetupPowTwo (fun _ => rfl) κ
 
 example :
     IsPPTOn encUnary polyPowTwoSIS.encInput
-      (ajtaiSetupPowTwo polyPowTwoSIS (fun k => k + 2) (fun _ => rfl)) :=
+      (ajtaiSetupPowTwo polyPowTwoSIS (fun k => k + 2)) :=
   isPPTOn_ajtaiSetupPowTwo (fun _ => rfl) polyPowTwoSIS_n_poly polyPowTwoSIS_m_poly
     polyPowTwoSIS_w_poly
 
@@ -207,7 +207,7 @@ private theorem trivialWordFinder_isPPT (P : SISParams) :
 
 example :
     IsPPTOn encUnary encBool (fun κ => do
-      let d ← ajtaiSetupPowTwo polyPowTwoSIS (fun k => k + 2) (fun _ => rfl) κ
+      let d ← ajtaiSetupPowTwo polyPowTwoSIS (fun k => k + 2) κ
       collisionExperiment (ajtaiWordHash polyPowTwoSIS)
         (fun _ d s => s.length == polyPowTwoSIS.m d.secParam)
         (trivialWordFinder polyPowTwoSIS) κ d) :=

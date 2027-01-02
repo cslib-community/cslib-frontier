@@ -7,7 +7,13 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
-import CslibFrontier.Crypto.Models.AIROM.SaltedProxyReSig
+import CslibFrontier.Crypto.Models.AIROM.SaltedProxyReSig.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedProxyReSig.KeyPrivacy
+import CslibFrontier.Crypto.Models.AIROM.SaltedProxyReSig.KeyPrivacyAIROM
+import CslibFrontier.Crypto.Models.AIROM.SaltedProxyReSig.DelegatorUnforge
+import CslibFrontier.Crypto.Models.AIROM.SaltedProxyReSig.ProxyUnforge
+import CslibFrontier.Crypto.Models.AIROM.SaltedProxyReSig.Bounds
+import CslibFrontier.Crypto.Models.AIROM.SaltedProxyReSig.Separation
 
 /-!
 # Collected results: Salted random-oracle unidirectional proxy re-signatures in AI-ROM and BF-ROM

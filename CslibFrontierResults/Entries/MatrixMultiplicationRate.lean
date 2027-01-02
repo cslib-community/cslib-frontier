@@ -75,8 +75,11 @@ register_result "laser-method-zero-penalty" where
   theorems := [Cslib.Circuits.Arithmetic.MatrixMultiplication.laserMethodZeroPenalty]
   corollaries := [Cslib.Circuits.Arithmetic.MatrixMultiplication.leLogValue_of_zeroPenalty,
     Cslib.Circuits.Arithmetic.MatrixMultiplication.leLogValue_of_productWeights]
-  review := .recorded
-  reviewNote := "Recorded by the authoring agent; no outside source pass yet."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check (0 human reviews) by \
+    codex-source-20904 (via @edemaine) on 2026-12-27 at 79dca1b8f0ac65646470870f61f29fb5abda6f5a \
+    (https://github.com/cslib-community/cslib-frontier/pull/20904#issuecomment-8126064062) \
+    against Le Gall, arXiv:1401.7714v1, Theorem 4.1 (p. 6)."
   scope := "Lean proves the case Γ_S(P) = 0 only, over every commutative ring, stated as: \
     every distribution on nonzero blocks with the marginals of P has entropy at most H(P). \
     Decompositions are along the bases (label functions on the basis vectors), not arbitrary \
@@ -98,8 +101,11 @@ register_result "matrix-multiplication-conversion-rate-w-state-laser-level-two" 
   ]
   theorems := [Cslib.Circuits.Arithmetic.MatrixMultiplication.le_mmRate_wState_levelTwo]
   corollaries := [Cslib.Circuits.Arithmetic.MatrixMultiplication.div_le_mmRate_wState]
-  review := .recorded
-  reviewNote := "Recorded by the authoring agent; no outside source pass yet."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check (0 human reviews) by \
+    codex-source-20904 (via @edemaine) on 2026-12-27 at 79dca1b8f0ac65646470870f61f29fb5abda6f5a \
+    (https://github.com/cslib-community/cslib-frontier/pull/20904#issuecomment-8126064062) \
+    against Singh, tag w-rate-v1 (7c02a2f5), Theorem 5.2."
   scope := "The source states r(W) ≥ λ(ω') / (4 ω') for ω' ≥ ω, maximizing over weights \
     a, b, c, d ≥ 0, and r(W) ≥ 0.42612 at ω' = 9/4. Lean proves λ / (4 ρ) ≤ r(W) for ω ≤ ρ and the \
     same weights (`div_le_mmRate_wState`), for the exponent λ of the given weights rather than \
@@ -117,8 +123,11 @@ register_result "matrix-multiplication-conversion-rate-w-state-laser-sixteen" wh
   theorems := [Cslib.Circuits.Arithmetic.MatrixMultiplication.le_mmRate_wState_sixteen]
   corollaries := [Cslib.Circuits.Arithmetic.MatrixMultiplication.leLogValue_tpow_sixteen_wState,
     Cslib.Circuits.Arithmetic.MatrixMultiplication.four_ninths_mul_binEntropy_le_mmRate_wState]
-  review := .recorded
-  reviewNote := "Recorded by the authoring agent; no outside source pass yet."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check (0 human reviews) by \
+    codex-source-20904 (via @edemaine) on 2026-12-27 at 79dca1b8f0ac65646470870f61f29fb5abda6f5a \
+    (https://github.com/cslib-community/cslib-frontier/pull/20904#issuecomment-8126064062) \
+    against Singh, tag w-rate-v1 (7c02a2f5), Theorem 5.4 and Corollary 4.1 (lower bound)."
   scope := "The source proves log₂ V(CW_2^{⊗ 8}) ≥ 15.375773 and r(W) ≥ 0.427104 if ω ≤ 9/4. \
     Lean proves 15.375744 ≤ log₂ V_{9/4}(W^{⊗ 16}) with product-form distributions only (each \
     with zero penalty) and rounded rational tables, which still gives 0.427104 ≤ r(W) over \

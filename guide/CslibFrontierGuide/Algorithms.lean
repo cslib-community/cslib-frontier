@@ -5,9 +5,11 @@ Authors: Samuel Schlesinger
 -/
 import VersoManual
 import CslibFrontier.Algorithms.Lean.Query.Sort.Merge.CountBound
+import CslibFrontier.Algorithms.Lean.SetCover.Greedy
 import CslibFrontier.Algorithms.Lean.StableMatching.Incomplete.Incentives
 import CslibFrontier.Algorithms.Lean.StableMatching.RothImpossibility
 import CslibFrontier.Algorithms.WordRAM.BinarySearch
+import CslibFrontier.Computability.PCP.Approximation.SetCover.ApproxReduction
 
 open Verso.Genre Manual
 open Verso.Genre.Manual.InlineLean
@@ -33,13 +35,16 @@ models under `CslibFrontier.Algorithms`:
    ever trusting author-placed cost annotations.
 
 This chapter walks through Gale–Shapley deferred acceptance and its strategic incentives in the
-pure layer, then follows binary search across all three layers—pure specification, threshold-probe
-query complexity, and certified Word-RAM execution—alongside comparison bounds for merge sort.
+pure layer, examines greedy Set Cover and approximation-preserving reductions, then follows
+binary search across all three layers—pure specification, threshold-probe query complexity, and
+certified Word-RAM execution—alongside comparison bounds for merge sort.
 
 ```
 import CslibFrontier.Algorithms.Lean.StableMatching.Incomplete.Incentives
 import CslibFrontier.Algorithms.Lean.StableMatching.RothImpossibility
 import CslibFrontier.Algorithms.Lean.Query.Sort.Merge.CountBound
+import CslibFrontier.Algorithms.Lean.SetCover.Greedy
+import CslibFrontier.Computability.PCP.Approximation.SetCover.ApproxReduction
 import CslibFrontier.Algorithms.WordRAM.BinarySearch
 ```
 
@@ -273,6 +278,167 @@ The [checked stable-matching tests][stable-tests] and
 and both sides of the size threshold. The examples here apply maintained
 theorems or evaluate a maintained witness; the narrative is editorial.
 
+# When is greedy Set Cover not optimal?
+%%%
+tag := "greedy-set-cover"
+%%%
+
+Even when every set costs one, repeatedly choosing the set covering the most
+as-yet-uncovered elements can use more sets than necessary. Greedy is not an
+exact optimizer. It does, however, have a multiplicative guarantee that depends
+on how many elements a comparison set covers.
+
+Suppose six elements, numbered 0 through 5, need to be covered. There are just
+three available sets:
+
+* Set 0: 0, 1, 2, 3.
+* Set 1: 0, 2, 4.
+* Set 2: 1, 3, 5.
+
+Greedy selects set 0 first (four new elements rather than three). Now element 4
+requires set 1, and element 5 requires set 2. Thus it uses all three sets, but
+sets 1 and 2 alone cover everything. No single set suffices: the optimum is two,
+and the actual ratio is 3/2. Reversing the candidate order cannot repair the
+first, strictly preferred greedy choice; it only swaps the last two selections.
+
+The following example adapts the maintained [Set Cover tests][set-cover-tests].
+`Fin 6` denotes the six elements and `Fin 3` the three set indices. The two
+orderings, feasibility of the pair, and lower bound on *every* cover are
+finite propositions checked by Lean:
+
+```lean
+def greedyCoverSets : Fin 3 → Finset (Fin 6)
+  | 0 => {0, 1, 2, 3}
+  | 1 => {0, 2, 4}
+  | 2 => {1, 3, 5}
+
+open Cslib.Algorithms.Lean.SetCover in
+example :
+    greedy greedyCoverSets (fun _ => (1 : ℚ)) [0, 1, 2] Finset.univ =
+      [0, 1, 2] ∧
+    greedy greedyCoverSets (fun _ => (1 : ℚ)) [2, 1, 0] Finset.univ =
+      [0, 2, 1] ∧
+    (∀ a : Fin 6, ∃ j ∈ ({1, 2} : Finset (Fin 3)),
+      a ∈ greedyCoverSets j) ∧
+    (∀ C : Finset (Fin 3),
+      (∀ a : Fin 6, ∃ j ∈ C, a ∈ greedyCoverSets j) → 2 ≤ C.card) := by
+  decide +kernel
+```
+
+What if sets have different costs? The same
+{name}`Cslib.Algorithms.Lean.SetCover.greedy` function chooses the lowest
+*cost per newly covered element*, not the largest set. Change just the cost
+of set 0 from one to two. Its initial ratio becomes 2/4, versus 1/3 for sets
+1 and 2. With the original candidate order, greedy now chooses 1 and then 2,
+and attains the optimal cost of two (at least two sets are needed, and each
+costs at least one).
+
+```lean
+open Cslib.Algorithms.Lean.SetCover in
+example :
+    greedy greedyCoverSets (fun j => if j = 0 then (2 : ℚ) else 1)
+      [0, 1, 2] Finset.univ = [1, 2] := by
+  decide +kernel
+```
+
+## Why the harmonic bound holds
+
+For a finite ground set U, assume the candidates cover U and all candidate
+weights are nonnegative. Let C be any covering subfamily, of total weight
+w(C), whose sets each contain at most d elements of U. Write H(d) for the
+harmonic number 1 + 1/2 + ⋯ + 1/d (H(0) = 0).
+Then greedy's cost is at most H(d) times w(C). Taking an optimal C gives an
+approximation guarantee. Using the maximum size of any candidate set for d
+works, but the bound only needs the sizes of sets in C. For our unit-cost
+example, C consists of sets 1 and 2, each of size three. The bound is
+H(3) · 2 = 11/3, even though candidate 0 has size four.
+
+Here is the concrete specialization of
+{name}`Cslib.Algorithms.Lean.SetCover.sum_greedy_le_harmonic_mul`:
+
+```lean
+open Cslib.Algorithms.Lean.SetCover in
+example :
+    ((greedy greedyCoverSets (fun _ => (1 : ℚ))
+      [0, 1, 2] Finset.univ).map fun _ => (1 : ℚ)).sum ≤
+      (harmonic 3 : ℚ) * ∑ _j ∈ ({1, 2} : Finset (Fin 3)), (1 : ℚ) :=
+  sum_greedy_le_harmonic_mul (by decide +kernel) (by decide)
+    (fun a _ => by revert a; decide) (by decide)
+```
+
+The idea is to charge every newly covered element the chosen set's cost
+divided by its number of new elements. Consider a comparison set of weight
+w with a > 0 elements still uncovered. While it is available, the cheapest
+greedy ratio is at most w/a. If the round covers a - b of those elements,
+their charge is bounded by w times (a - b)/a, which is at most
+w times (H(a) - H(b)). These differences telescope as the remaining
+elements decrease. Summing over the cover accounts for every element's
+charge at least once. The proof in
+{name}`Cslib.Algorithms.Lean.SetCover.sum_greedy_le_sum_harmonic` goes further:
+it sums with nonnegative fractional coefficients whose total on the sets
+containing each element is at least one. Its corollary
+{name}`Cslib.Algorithms.Lean.SetCover.sum_greedy_le_harmonic_mul_fractional`
+therefore also bounds greedy against the cost of a feasible fractional cover,
+not just an integral one.
+
+This is the weighted analysis of [Chvátal (1979), pp. 233–234][set-cover-chvatal];
+[Williamson and Shmoys (2011), §1.6, Theorems 1.11–1.12][set-cover-textbook]
+give the harmonic bounds in terms of ground-set size and maximum candidate
+size. For d ≥ 1, H(d) ≤ 1 + ln d; Frontier also proves this logarithmic
+cost bound over the reals
+({name}`Cslib.Algorithms.Lean.SetCover.sum_greedy_le_one_add_log_mul`).
+The fractional theorem combines the charging and dual-bound
+steps directly. The pure Lean function has at most |U| selection rounds
+({name}`Cslib.Algorithms.Lean.SetCover.length_greedy_le`) and returns a cover
+if the input candidates cover U
+({name}`Cslib.Algorithms.Lean.SetCover.greedy_covers`). Otherwise it may stop
+with elements still uncovered. No machine-level polynomial-time bound for
+this greedy implementation is certified by these theorems; see the
+[coverage ledger][set-cover-audit].
+
+## How does this connect to NP-completeness?
+
+The {ref "catalogue"}[NP-completeness catalogue] links two encoded decision
+problems. Set Cover supplies the ground list explicitly and asks whether
+*at most* a binary budget k sets suffice. Karp's Set Covering uses the union
+of the listed sets as its ground set. See the [result record][set-cover-karp]
+for both statements, reductions, and the independent agent source-check
+notes (not human review).
+
+The encoded unweighted optimization problem is itself a special case of the
+weighted one: give every set weight one. The candidate positions, feasible
+index lists and optimum are preserved. In particular:
+
+```lean
+open Cslib.Complexity in
+example (S : SetSystem) : S.toWeighted.optCoverWeight = S.optCoverSize :=
+  optCoverWeight_toWeighted S
+```
+
+{name}`Cslib.Complexity.approxPreservingReducible_setCover_weightedSetCover`
+certifies the instance map and identity solution lift in the native
+polynomial-time model, with the approximation ratio unchanged on coverable
+instances. Consequently a polynomial-time approximation algorithm for
+weighted Set Cover with a constant ratio also gives one for unweighted Set
+Cover with the same ratio. This is a different guarantee from the pure
+greedy cost bound (and from a reduction preserving only yes/no answers).
+The assumptions matter: the optimization interface requires coverability,
+and the encoded weighted instance uses natural-number weights, whereas the
+pure examples above compute with rational numbers. The specialization
+{name}`Cslib.Complexity.SetSystem.greedyIndices_length_le_one_add_log`
+proves the logarithmic size bound for a coverable system with a nonempty
+ground list, using real unit weights; this choice is noncomputable in Lean.
+
+Compare the matching-based algorithm in the
+{ref "matching-vertex-cover"}[vertex-cover article], which takes endpoints
+of a maximal matching and has a constant
+factor-two guarantee. The vertex-cover optimization problem corresponds to
+one candidate set of incident edges per vertex, with the graph's edges
+as the ground elements. That is a special case of Set Cover, not the same
+greedy rule. The
+{ref "vertex-cover-gap"}[factor-two gap discussion] explains why approximate
+solution quality is not in general a certificate of a decision answer.
+
 # Pure Bisection and a Step-by-Step Correctness Proof
 %%%
 tag := "algorithms-bisection-pure"
@@ -471,3 +637,8 @@ Hopcroft–Karp bipartite matching, and AKS primality testing—and bridges to T
 [stable-incomplete]: https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontier/Algorithms/Lean/StableMatching/Incomplete/Incentives.lean
 [stable-tests]: https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/StableMatching.lean
 [stable-incentive-tests]: https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/StableMatchingIncentivesLattice.lean
+[set-cover-tests]: https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/SetCoverHardness.lean
+[set-cover-chvatal]: https://doi.org/10.1287/moor.4.3.233
+[set-cover-textbook]: https://designofapproxalgs.com/book.pdf#page=25
+[set-cover-audit]: https://github.com/cslib-community/cslib-frontier/blob/main/results/williamson-shmoys-2011.md
+[set-cover-karp]: https://www.cslib.io/cslib-frontier/viz/results.html#r=karp-set-cover

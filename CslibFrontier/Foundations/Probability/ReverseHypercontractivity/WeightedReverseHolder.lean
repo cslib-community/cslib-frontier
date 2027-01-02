@@ -14,11 +14,11 @@ public import CslibFrontier.Foundations.Probability.FinDistLpMean
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Basic.Real.ConjExponents
 public import Mathlib.MeasureTheory.Integral.Bochner.Basic
+import CslibFrontier.Foundations.Probability.FinDistMeasure
 import Mathlib.Analysis.MeanInequalities
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
 import Mathlib.MeasureTheory.Integral.Bochner.Set
-import Mathlib.MeasureTheory.Integral.Lebesgue.Countable
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -619,23 +619,14 @@ section FinLpMean
 
 variable {α β : Type*} [Fintype α] [Fintype β]
 
-/-- Bridge between Bochner integration against `μ.toPMF.toMeasure` and `FinDist.expect`. -/
-private theorem integral_toPMF_toMeasure [MeasurableSpace α] [MeasurableSingletonClass α]
-    (μ : FinDist ℝ α) (g : α → ℝ) :
-    ∫ x, g x ∂μ.toPMF.toMeasure = μ.expect g := by
-  rw [integral_fintype Integrable.of_finite]
-  refine Finset.sum_congr rfl fun x _ => ?_
-  rw [Measure.real_def, PMF.toMeasure_apply_singleton _ x (measurableSet_singleton x), smul_eq_mul,
-    FinDist.toPMF_apply_toReal]
-
 /-- `lpMean` under `μ.toPMF.toMeasure` coincides with `finLpMean μ`. -/
 theorem lpMean_toPMF_toMeasure_eq_finLpMean [MeasurableSpace α] [MeasurableSingletonClass α]
     (μ : FinDist ℝ α) (p : ℝ) (f : α → ℝ) :
     lpMean μ.toPMF.toMeasure p f = finLpMean μ p f := by
   by_cases hp : p = 0
   · subst hp
-    rw [lpMean_zero, finLpMean_zero, integral_toPMF_toMeasure]
-  · rw [lpMean_of_ne_zero _ hp, finLpMean_of_ne_zero _ hp, integral_toPMF_toMeasure]
+    rw [lpMean_zero, finLpMean_zero, FinDist.integral_toPMF_toMeasure]
+  · rw [lpMean_of_ne_zero _ hp, finLpMean_of_ne_zero _ hp, FinDist.integral_toPMF_toMeasure]
 
 /-- On the uniform finite distribution and `p ≠ 0`, `finLpMean` agrees with `Cslib.lpNorm`. -/
 theorem finLpMean_uniform_eq_lpNorm [Nonempty α] {p : ℝ} (hp : p ≠ 0) (f : α → ℝ) :
@@ -712,7 +703,7 @@ theorem finLpMean_mul_finLpMean_le_expect_mul_of_pos (μ : FinDist ℝ α) {p : 
     finLpMean μ p f * finLpMean μ (Real.conjExponent p) g ≤ μ.expect fun x => f x * g x := by
   let _ : MeasurableSpace α := ⊤
   rw [← lpMean_toPMF_toMeasure_eq_finLpMean, ← lpMean_toPMF_toMeasure_eq_finLpMean,
-    ← integral_toPMF_toMeasure]
+    ← FinDist.integral_toPMF_toMeasure]
   exact lpMean_mul_lpMean_le_integral_mul_of_pos _ hp0 hp1 hf hg Integrable.of_finite
     Integrable.of_finite Integrable.of_finite
 
@@ -723,7 +714,7 @@ theorem finLpMean_mul_finLpMean_le_expect_mul (μ : FinDist ℝ α) {p : ℝ} (h
     finLpMean μ p f * finLpMean μ (Real.conjExponent p) g ≤ μ.expect fun x => f x * g x := by
   let _ : MeasurableSpace α := ⊤
   rw [← lpMean_toPMF_toMeasure_eq_finLpMean, ← lpMean_toPMF_toMeasure_eq_finLpMean,
-    ← integral_toPMF_toMeasure]
+    ← FinDist.integral_toPMF_toMeasure]
   exact lpMean_mul_lpMean_le_integral_mul _ hp1 hf hg Integrable.of_finite
     (by split_ifs <;> exact Integrable.of_finite) (by split_ifs <;> exact Integrable.of_finite)
 

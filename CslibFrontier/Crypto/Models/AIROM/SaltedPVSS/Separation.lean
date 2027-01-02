@@ -1,0 +1,532 @@
+/-
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Phillipp Schoppmann
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Crypto.Models.AIROM.SaltedPVSS.Games
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
+import CslibFrontier.Crypto.Models.AIROM.SaltedPVSS.Soundness
+import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.UniformPoint
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Positivity
+
+/-!
+# Unsalted-vs-Salted Soundness Separation and Dlog Distinguishers for Salted PVSS
+
+1. **Unconditional `T = 0` unsalted-vs-salted soundness separation**: without a public salt
+   (`Salt = Unit`), offline preprocessing scans `z in ZMod q` for a challenge-`0` preimage
+   `H (emb z) = 0` and stores `z` in `S` bits (`q <= 2 ^ S`), breaking both dealer and decryptor
+   soundness with probability `>= 1 - (1 - 1 / q) ^ q` (`> 1 / 2` for `q = 17`), whereas salted
+   PVSS (`Salt = BitString 12`, `S = 5`, `T = 0`) bounds every adversary strictly below `1 / 4`.
+2. **Unbounded discrete-log IND1 / DDH distinguisher (`pvssInd1DlogOnline`,
+   `pvssInd1DlogAdversary`)**: recovers `x = log_g(h)` and tests `secretChallenge = x * commit 0`,
+   achieving exact advantage `1 - 1 / q` on both IND1 and DDH games.
+
+## Main definitions
+
+* `Cslib.Crypto.AIROM.SaltedPVSS.unsaltedDealSoundAdversary`,
+  `Cslib.Crypto.AIROM.SaltedPVSS.unsaltedDecSoundAdversary`: zero-query unsalted forgers.
+* `Cslib.Crypto.AIROM.SaltedPVSS.pvssInd1DlogOnline`,
+  `Cslib.Crypto.AIROM.SaltedPVSS.pvssInd1DlogAdversary`: zero-query Dlog distinguisher.
+
+## Main results
+
+* `Cslib.Crypto.AIROM.SaltedPVSS.succProbability_unsaltedDealSoundAdversary_ge`,
+  `Cslib.Crypto.AIROM.SaltedPVSS.succProbability_unsaltedDecSoundAdversary_ge`,
+  `Cslib.Crypto.AIROM.SaltedPVSS.salted_vs_unsalted_pvss_deal_soundness_separation`,
+  `Cslib.Crypto.AIROM.SaltedPVSS.salted_vs_unsalted_pvss_dec_soundness_separation`.
+* `Cslib.Crypto.AIROM.SaltedPVSS.succProbability_pvssInd1Real_dlog_eq_one`,
+  `Cslib.Crypto.AIROM.SaltedPVSS.succProbability_pvssInd1Rand_dlog_eq`,
+  `Cslib.Crypto.AIROM.SaltedPVSS.advantage_pvssInd1_dlog_eq`,
+  `Cslib.Crypto.AIROM.SaltedPVSS.succProbability_pvssDDHReal_dlog_eq_one`,
+  `Cslib.Crypto.AIROM.SaltedPVSS.succProbability_pvssDDHRand_dlog_eq`,
+  `Cslib.Crypto.AIROM.SaltedPVSS.advantage_pvssDDH_dlog_eq`.
+-/
+
+namespace Cslib.Crypto.AIROM.SaltedPVSS
+
+open Cslib.Probability Cslib.ProbOracleComp
+open Cslib.Crypto.Protocols.SecretSharing
+
+/-! ### Challenge-Zero Preimage Counting Helper for Uniform Random Oracles -/
+
+section ChallengeZeroCount
+
+private theorem succProbability_unsalted_zmod_ge {q S : ℕ} [Fact q.Prime] {D α : Type}
+    [Fintype D] [DecidableEq D] (hS : Fintype.card (ZMod q) ≤ 2 ^ S)
+    (emb : ZMod q ↪ D)
+    (exp : (Unit → ProbOracleComp (fun _ : D => ZMod q) α) →
+      ProbOracleComp (fun _ : D => ZMod q) Bool)
+    (A : AIROMAdversary D (ZMod q) S Unit α)
+    (hwin : ∀ (H : D → ZMod q) (hex : ∃ z : ZMod q, H (emb z) = 0),
+      let z := Classical.choose hex
+      H (emb z) = 0 →
+      Function.invFun (BitString.fintypeEncodingOfCardLe (ZMod q) hS)
+        (BitString.fintypeEncodingOfCardLe (ZMod q) hS z) = z →
+      ProbComp.eval ((exp (A.online (A.preprocess H))).run fun x => pure (H x)) = PMF.pure true) :
+    1 - (1 - 1 / (q : ℝ)) ^ q ≤ (Game.succProbability (airomGame exp A) : ℝ) := by
+  classical
+  have hprob := prob_uniformOracle_exists_eq emb (0 : ZMod q)
+  simp only [ZMod.card] at hprob
+  rw [← hprob, Game.coe_succProbability, airomGame, Probability.PMF.bind_apply_toReal]
+  refine Finset.sum_le_sum fun H _ => ?_
+  by_cases hex : ∃ z : ZMod q, H (emb z) = 0
+  · rw [ite_eq_left hex, mul_one,
+      hwin H hex (Classical.choose_spec hex)
+        (Function.leftInverse_invFun (BitString.fintypeEncodingOfCardLe (ZMod q) hS).injective _)]
+    simp
+  · rw [ite_eq_right hex, mul_zero]
+    positivity
+
+end ChallengeZeroCount
+
+/-! ### Unsalted (`Salt = Unit`) `T = 0` Preprocessing Soundness Attackers -/
+
+section UnsaltedSoundness
+
+variable {q : ℕ} [Fact q.Prime] {Party G : Type}
+  [Fintype Party] [DecidableEq Party]
+  [AddCommGroup G] [Module (ZMod q) G] [Fintype G] [DecidableEq G]
+
+private def invalidDealing (setup : PVSS.Setup q Party G) (i₀ : Party) : PVSS.Dealing setup where
+  commit := fun _ => 0
+  encShare := fun i => if i = i₀ then setup.g else 0
+
+omit [Fintype G] [DecidableEq G] in
+private theorem not_validOn_invalidDealing (setup : PVSS.Setup q Party G) (hg : setup.g ≠ 0)
+    (pk : Party → G) {s : Finset Party} {i₀ : Party} (hi₀ : i₀ ∈ s) :
+    ¬ (invalidDealing setup i₀).ValidOn pk s := by
+  rintro ⟨a, ha, henc⟩
+  have ha0 : ∀ j, a j = 0 := fun j =>
+    smul_left_injective (ZMod q) hg (by simpa [invalidDealing] using (ha j).symm)
+  have h0 : (invalidDealing setup i₀).encShare i₀ = 0 := by
+    rw [henc i₀ hi₀]
+    simp [PVSS.evalPoly, ha0]
+  exact hg (by simpa [invalidDealing] using h0)
+
+private def badDealCommit (setup : PVSS.Setup q Party G) (pk : Party → G) (z : ZMod q) :
+    Party → G × G :=
+  fun i => (z • setup.g, z • pk i)
+
+/-- `unsaltedDealSoundAdversary` outputs `d_bad` with a preprocessed challenge-`0` response `z`. -/
+public noncomputable def unsaltedDealSoundAdversary (setup : PVSS.Setup q Party G)
+    (pk : Party → G) (i₀ : Party) {S : ℕ} (hS : Fintype.card (ZMod q) ≤ 2 ^ S) :
+    SaltedPVSSDealSoundAdversary (Salt := Unit) setup S where
+  preprocess H :=
+    open scoped Classical in
+    let z : ZMod q :=
+      if h : ∃ z : ZMod q, H (dealOracleInput () pk (invalidDealing setup i₀)
+          (badDealCommit setup pk z)) = 0
+      then Classical.choose h else 0
+    BitString.fintypeEncodingOfCardLe (ZMod q) hS z
+  online σ _ :=
+    open scoped Classical in
+    let z : ZMod q := Function.invFun (BitString.fintypeEncodingOfCardLe (ZMod q) hS) σ
+    pure (invalidDealing setup i₀, ⟨badDealCommit setup pk z, fun _ => z⟩)
+
+omit [Fintype G] [DecidableEq G] in
+/-- `unsaltedDealSoundAdversary` makes zero online random-oracle queries. -/
+@[simp] public theorem isQueryBounded_unsaltedDealSoundAdversary (setup : PVSS.Setup q Party G)
+    (pk : Party → G) (i₀ : Party) {S : ℕ} (hS : Fintype.card (ZMod q) ≤ 2 ^ S) :
+    (unsaltedDealSoundAdversary setup pk i₀ hS).IsQueryBounded 0 :=
+  AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0
+
+/-- **Unsalted Malicious-Dealer Soundness Break.** Without salt (`Salt = Unit`), whenever
+`q <= 2 ^ S`, `setup.g != 0`, and `i0 in s`, `unsaltedDealSoundAdversary` breaks soundness with
+probability at least `1 - (1 - 1 / q) ^ q` using zero online random-oracle queries. -/
+public theorem succProbability_unsaltedDealSoundAdversary_ge (setup : PVSS.Setup q Party G)
+    (hg : setup.g ≠ 0) (pk : Party → G) {s : Finset Party} {i₀ : Party} (hi₀ : i₀ ∈ s)
+    {S : ℕ} (hS : Fintype.card (ZMod q) ≤ 2 ^ S) :
+    1 - (1 - 1 / (q : ℝ)) ^ q ≤
+      (Game.succProbability (saltedPvssDealSoundGame (Salt := Unit) setup pk s
+        (unsaltedDealSoundAdversary setup pk i₀ hS)) : ℝ) := by
+  classical
+  let embFn : ZMod q → SaltedPVSSDomain Unit Party G setup.shamir.threshold :=
+    fun z => dealOracleInput () pk (invalidDealing setup i₀) (badDealCommit setup pk z)
+  have hemb : Function.Injective embFn := fun z₁ z₂ h => by
+    simp only [embFn, dealOracleInput, Prod.mk.injEq, Sum.inl.injEq,
+      SaltedPVSSDealInput.mk.injEq] at h
+    obtain ⟨-, -, -, -, hproof⟩ := h
+    exact smul_left_injective (ZMod q) hg (Prod.mk.inj (congrFun hproof i₀)).1
+  rw [saltedPvssDealSoundGame]
+  refine succProbability_unsalted_zmod_ge hS ⟨embFn, hemb⟩ _ _ fun H hex hc hinv => ?_
+  change ∃ z : ZMod q, H (embFn z) = 0 at hex
+  change H (embFn (Classical.choose hex)) = 0 at hc
+  have hchk : ∀ i ∈ s, PVSS.dealCheck (Function.Embedding.refl (ZMod q)) setup pk
+      (invalidDealing setup i₀) i
+      ⟨badDealCommit setup pk (Classical.choose hex) i,
+        H (dealOracleInput () pk (invalidDealing setup i₀)
+          (badDealCommit setup pk (Classical.choose hex))), Classical.choose hex⟩ =
+      true := fun i _ => by
+    have hc' : H (dealOracleInput () pk (invalidDealing setup i₀)
+        (badDealCommit setup pk (Classical.choose hex))) = 0 := hc
+    rw [hc']
+    simp [PVSS.dealCheck, PVSS.dleqCheck, PVSS.dealStatement, badDealCommit]
+  have hnv : ¬ (invalidDealing setup i₀).ValidOn pk s := not_validOn_invalidDealing setup hg pk hi₀
+  simp only [saltedPvssDealSoundExp, saltedPvssDealSoundWin, unsaltedDealSoundAdversary, run_bind,
+    run_sample, run_pure, run_query, pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform,
+    ProbComp.eval_pure]
+  refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun () _ => ?_).trans
+    (PMF.bind_const _ _)
+  have hex' : ∃ z : ZMod q, H (dealOracleInput () pk (invalidDealing setup i₀)
+      (badDealCommit setup pk z)) = 0 := hex
+  simp only [hex', ↓reduceDIte, hinv, hnv, not_false_eq_true, and_true]
+  congr 1
+  simp only [decide_eq_true_eq]
+  exact hchk
+
+private def badDecCommit (setup : PVSS.Setup q Party G) (β z : ZMod q) : G × G :=
+  (z • setup.h, z • ((β + 1) • setup.h))
+
+/-- `unsaltedDecSoundAdversary` outputs `(beta + 1) * h` with a preprocessed challenge-`0`
+response `z`. -/
+public noncomputable def unsaltedDecSoundAdversary (setup : PVSS.Setup q Party G)
+    (pk : G) (β : ZMod q) {S : ℕ} (hS : Fintype.card (ZMod q) ≤ 2 ^ S) :
+    SaltedPVSSDecSoundAdversary q Unit Party G setup.shamir.threshold S where
+  preprocess H :=
+    open scoped Classical in
+    let z : ZMod q :=
+      if h : ∃ z : ZMod q, H (decOracleInput setup.shamir.threshold () pk (β • pk)
+          ((β + 1) • setup.h) (badDecCommit setup β z)) = 0
+      then Classical.choose h else 0
+    BitString.fintypeEncodingOfCardLe (ZMod q) hS z
+  online σ _ :=
+    open scoped Classical in
+    let z : ZMod q := Function.invFun (BitString.fintypeEncodingOfCardLe (ZMod q) hS) σ
+    pure ((β + 1) • setup.h, ⟨badDecCommit setup β z, z⟩)
+
+omit [DecidableEq Party] [Fintype G] [DecidableEq G] in
+/-- `unsaltedDecSoundAdversary` makes zero online random-oracle queries. -/
+@[simp] public theorem isQueryBounded_unsaltedDecSoundAdversary (setup : PVSS.Setup q Party G)
+    (pk : G) (β : ZMod q) {S : ℕ} (hS : Fintype.card (ZMod q) ≤ 2 ^ S) :
+    (unsaltedDecSoundAdversary setup pk β hS).IsQueryBounded 0 :=
+  AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0
+
+/-- **Unsalted Malicious-Decryptor Soundness Break.** Without salt (`Salt = Unit`), whenever
+`q <= 2 ^ S` and `setup.h != 0`, `unsaltedDecSoundAdversary` breaks decryption soundness with
+probability at least `1 - (1 - 1 / q) ^ q` using zero online random-oracle queries. -/
+public theorem succProbability_unsaltedDecSoundAdversary_ge (setup : PVSS.Setup q Party G)
+    (hh : setup.h ≠ 0) (pk : G) (β : ZMod q)
+    {S : ℕ} (hS : Fintype.card (ZMod q) ≤ 2 ^ S) :
+    1 - (1 - 1 / (q : ℝ)) ^ q ≤
+      (Game.succProbability (saltedPvssDecSoundGame (Salt := Unit) setup pk β
+        (unsaltedDecSoundAdversary setup pk β hS)) : ℝ) := by
+  classical
+  let embFn : ZMod q → SaltedPVSSDomain Unit Party G setup.shamir.threshold :=
+    fun z => decOracleInput setup.shamir.threshold () pk (β • pk) ((β + 1) • setup.h)
+      (badDecCommit setup β z)
+  have hemb : Function.Injective embFn := fun z₁ z₂ h => by
+    simp only [embFn, decOracleInput, Prod.mk.injEq, Sum.inr.injEq,
+      SaltedPVSSDecInput.mk.injEq] at h
+    obtain ⟨-, -, -, -, hproof⟩ := h
+    exact smul_left_injective (ZMod q) hh (Prod.mk.inj hproof).1
+  have hne : (β + 1) • setup.h ≠ β • setup.h := by
+    intro heq
+    have h0 := congrArg (· - β • setup.h) heq
+    simp only [add_smul, one_smul, add_sub_cancel_left, sub_self] at h0
+    exact hh h0
+  rw [saltedPvssDecSoundGame]
+  refine succProbability_unsalted_zmod_ge hS ⟨embFn, hemb⟩ _ _ fun H hex hc hinv => ?_
+  change ∃ z : ZMod q, H (embFn z) = 0 at hex
+  change H (embFn (Classical.choose hex)) = 0 at hc
+  have hchk : PVSS.decryptCheck (Function.Embedding.refl (ZMod q)) setup pk (β • pk)
+      ((β + 1) • setup.h) ⟨badDecCommit setup β (Classical.choose hex),
+        H (decOracleInput setup.shamir.threshold () pk (β • pk) ((β + 1) • setup.h)
+          (badDecCommit setup β (Classical.choose hex))), Classical.choose hex⟩ = true := by
+    have hc' : H (decOracleInput setup.shamir.threshold () pk (β • pk) ((β + 1) • setup.h)
+        (badDecCommit setup β (Classical.choose hex))) = 0 := hc
+    rw [hc']
+    simp [PVSS.decryptCheck, PVSS.dleqCheck, PVSS.decryptStatement, badDecCommit]
+  simp only [saltedPvssDecSoundExp, unsaltedDecSoundAdversary, run_bind, run_sample, run_pure,
+    run_query, pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
+  refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun () _ => ?_).trans
+    (PMF.bind_const _ _)
+  have hex' : ∃ z : ZMod q, H (decOracleInput setup.shamir.threshold () pk (β • pk)
+      ((β + 1) • setup.h) (badDecCommit setup β z)) = 0 := hex
+  rw [dite_eq_left hex', hinv]
+  exact congrArg PMF.pure (decide_eq_true ⟨hchk, hne⟩)
+
+end UnsaltedSoundness
+
+/-! ### Concrete Salted-vs-Unsalted Soundness Separation Witnesses -/
+
+section ConcreteSeparation
+
+private theorem salted17_upper_lt {x : ℝ}
+    (hx : x ≤ 2 * ((18 : ℝ) / (Fintype.card (BitString 12) : ℝ) + ((0 + 1 : ℕ) : ℝ) / (17 : ℝ)) +
+      (2 : ℝ) ^ (-(4 : ℝ))) : x < 1 / 4 := by
+  have hSalt : Fintype.card (BitString 12) = 2 ^ 12 := by simp [BitString]
+  have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by
+    rw [Real.rpow_neg zero_le_two]
+    norm_num
+  rw [hSalt, h2pow] at hx
+  exact lt_of_le_of_lt hx (by norm_num)
+
+/-- Concrete 2-out-of-3 `ZMod 17` (`S = 5`, `T = 0`) dealer soundness separation: `> 1 / 2`
+unsalted (`Salt = Unit`) vs. `< 1 / 4` salted (`Salt = BitString 12`). -/
+public theorem salted_vs_unsalted_pvss_deal_soundness_separation :
+    haveI : Fact (Nat.Prime 17) := ⟨by decide⟩
+    let shamir := Shamir.zmodShamirParams (t := 1) (k := 3) (p := 17) (by decide) (by decide)
+    let setup : PVSS.Setup 17 (Fin 3) (ZMod 17) := ⟨shamir, 1, 1⟩
+    let pk : Fin 3 → ZMod 17 := fun _ => 1
+    (∃ (hS : Fintype.card (ZMod 17) ≤ 2 ^ 5),
+      (unsaltedDealSoundAdversary setup pk 0 hS).IsQueryBounded 0 ∧
+      1 / 2 < (Game.succProbability (saltedPvssDealSoundGame (Salt := Unit) setup pk Finset.univ
+        (unsaltedDealSoundAdversary setup pk 0 hS)) : ℝ)) ∧
+    (∀ (A : SaltedPVSSDealSoundAdversary (Salt := BitString 12) setup 5),
+      A.IsQueryBounded 0 →
+      (Game.succProbability (saltedPvssDealSoundGame setup pk Finset.univ A) : ℝ) < 1 / 4) := by
+  have : Fact (Nat.Prime 17) := ⟨by decide⟩
+  intro shamir setup pk
+  refine ⟨?_, fun A hA => salted17_upper_lt (airom_saltedPvssDealSound_le_two (S := 5) (T := 0)
+    (P := 18) (slack := 4) setup one_ne_zero pk
+    (by simp [Shamir.authorized, setup, shamir, Shamir.zmodShamirParams]) A hA
+    (by norm_num) (by norm_num))⟩
+  have hS : Fintype.card (ZMod 17) ≤ 2 ^ 5 := by simp [ZMod.card]
+  exact ⟨hS, isQueryBounded_unsaltedDealSoundAdversary setup pk 0 hS,
+    lt_of_lt_of_le (by norm_num : (1 : ℝ) / 2 < 1 - (1 - 1 / (17 : ℝ)) ^ 17)
+      (succProbability_unsaltedDealSoundAdversary_ge setup one_ne_zero pk (Finset.mem_univ 0) hS)⟩
+
+/-- Concrete 2-out-of-3 `ZMod 17` (`S = 5`, `T = 0`) decryptor soundness separation: `> 1 / 2`
+unsalted (`Salt = Unit`) vs. `< 1 / 4` salted (`Salt = BitString 12`). -/
+public theorem salted_vs_unsalted_pvss_dec_soundness_separation :
+    haveI : Fact (Nat.Prime 17) := ⟨by decide⟩
+    let shamir := Shamir.zmodShamirParams (t := 1) (k := 3) (p := 17) (by decide) (by decide)
+    let setup : PVSS.Setup 17 (Fin 3) (ZMod 17) := ⟨shamir, 1, 1⟩
+    (∃ (hS : Fintype.card (ZMod 17) ≤ 2 ^ 5),
+      (unsaltedDecSoundAdversary setup (1 : ZMod 17) 1 hS).IsQueryBounded 0 ∧
+      1 / 2 < (Game.succProbability (saltedPvssDecSoundGame (Salt := Unit) setup (1 : ZMod 17) 1
+        (unsaltedDecSoundAdversary setup (1 : ZMod 17) 1 hS)) : ℝ)) ∧
+    (∀ (A : SaltedPVSSDecSoundAdversary 17 (BitString 12) (Fin 3) (ZMod 17)
+        setup.shamir.threshold 5),
+      A.IsQueryBounded 0 →
+      (Game.succProbability (saltedPvssDecSoundGame setup (1 : ZMod 17) 1 A) : ℝ) < 1 / 4) := by
+  have : Fact (Nat.Prime 17) := ⟨by decide⟩
+  intro shamir setup
+  refine ⟨?_, fun A hA => salted17_upper_lt (airom_saltedPvssDecSound_le_two (S := 5) (T := 0)
+    (P := 18) (slack := 4) setup (pk := (1 : ZMod 17)) one_ne_zero 1 A hA
+    (by norm_num) (by norm_num))⟩
+  have hS : Fintype.card (ZMod 17) ≤ 2 ^ 5 := by simp [ZMod.card]
+  exact ⟨hS, isQueryBounded_unsaltedDecSoundAdversary setup (1 : ZMod 17) 1 hS,
+    lt_of_lt_of_le (by norm_num : (1 : ℝ) / 2 < 1 - (1 - 1 / (17 : ℝ)) ^ 17)
+      (succProbability_unsaltedDecSoundAdversary_ge setup one_ne_zero (1 : ZMod 17) 1 hS)⟩
+
+end ConcreteSeparation
+
+/-! ### Unbounded Discrete-Log IND1 / DDH Distinguisher and Non-Vacuity Witnesses -/
+
+section DlogDistinguisher
+
+variable {q : ℕ} [Fact q.Prime] {Salt Party G : Type}
+  [Fintype Party] [AddCommGroup G] [Module (ZMod q) G]
+
+private noncomputable def invSmul (g : G) (y : G) : ZMod q :=
+  @Function.invFun (ZMod q) G ⟨0⟩ (fun k : ZMod q => k • g) y
+
+private theorem invSmul_smul {g : G} (hg : g ≠ 0) (k : ZMod q) : invSmul g (k • g) = k :=
+  Function.leftInverse_invFun (smul_left_injective (ZMod q) hg) k
+
+/-- Zero-RO-query unbounded discrete-log IND1 / DDH distinguisher: recovers `x = log_g(ch.h)` and
+tests `ch.secretChallenge = x * ch.commit 0`. -/
+public noncomputable def pvssInd1DlogOnline [DecidableEq G]
+    (shamir : Shamir.Params (ZMod q) Party) (I : Finset Party) (g : G) :
+    SaltedPVSSInd1Online q Party G Salt shamir I :=
+  fun ch => pure (decide (ch.secretChallenge = invSmul (q := q) g ch.h • ch.commit 0))
+
+/-- `(S, 0)`-`AI-ROM` wrapper around `pvssInd1DlogOnline`. -/
+public noncomputable def pvssInd1DlogAdversary [DecidableEq G]
+    (shamir : Shamir.Params (ZMod q) Party) (I : Finset Party) (g : G) (S : ℕ) :
+    SaltedPVSSInd1Adversary q Party G Salt shamir I S where
+  preprocess _ _ := false
+  online _ := pvssInd1DlogOnline shamir I g
+
+/-- `pvssInd1DlogAdversary` makes zero online random-oracle queries. -/
+@[simp] public theorem isQueryBounded_pvssInd1DlogAdversary [DecidableEq G]
+    (shamir : Shamir.Params (ZMod q) Party) (I : Finset Party) (g : G) (S : ℕ) :
+    (pvssInd1DlogAdversary (Salt := Salt) shamir I g S).IsQueryBounded 0 :=
+  AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0
+
+section DlogBounds
+
+variable [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+  [DecidableEq Party] [Fintype G] [DecidableEq G]
+
+/-- `pvssInd1DlogAdversary` accepts with exact probability `1` in `saltedPvssInd1RealGame`. -/
+public theorem succProbability_pvssInd1Real_dlog_eq_one (shamir : Shamir.Params (ZMod q) Party)
+    (I : Finset Party) (g : G) (S : ℕ) :
+    Game.succProbability (saltedPvssInd1RealGame (Salt := Salt) shamir I g
+      (pvssInd1DlogAdversary shamir I g S)) = 1 := by
+  have hgame : saltedPvssInd1RealGame (Salt := Salt) shamir I g
+      (pvssInd1DlogAdversary shamir I g S) = PMF.pure true := by
+    by_cases hg : g = 0
+    · subst hg
+      simp only [saltedPvssInd1RealGame, airomGame, saltedPvssInd1RealExp, pvssInd1DlogAdversary,
+        pvssInd1DlogOnline, run_bind, run_sample, run_query, run_pure, pure_bind,
+        ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PVSS.deal, PVSS.dealCommit,
+        PVSS.polyVec, Fin.cases_zero, smul_zero, decide_true, PMF.bind_const]
+    · simp only [saltedPvssInd1RealGame, airomGame, saltedPvssInd1RealExp, pvssInd1DlogAdversary,
+        pvssInd1DlogOnline, run_bind, run_sample, run_query, run_pure, pure_bind,
+        ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PVSS.deal, PVSS.dealCommit,
+        PVSS.polyVec, Fin.cases_zero, invSmul_smul hg, smul_smul, mul_comm, decide_true,
+        PMF.bind_const]
+  rw [hgame]
+  simp [Game.succProbability]
+
+/-- `pvssInd1DlogAdversary` accepts with exact probability `1 / q` in `saltedPvssInd1RandGame`. -/
+public theorem succProbability_pvssInd1Rand_dlog_eq (shamir : Shamir.Params (ZMod q) Party)
+    (I : Finset Party) (g : G) (hg : g ≠ 0) (S : ℕ) :
+    (Game.succProbability (saltedPvssInd1RandGame (Salt := Salt) shamir I g
+      (pvssInd1DlogAdversary shamir I g S)) : ℝ) = 1 / (q : ℝ) := by
+  have hinner (x : (ZMod q)ˣ) (s : ZMod q) :
+      ((PMF.uniformOfFintype (ZMod q)).bind fun u =>
+        PMF.pure (decide (u • ((x : ZMod q) • g) =
+          invSmul (q := q) g ((x : ZMod q) • g) • (s • g)))) true = (q : ENNReal)⁻¹ := by
+    rw [invSmul_smul hg]
+    have hiff (u : ZMod q) :
+        u • ((x : ZMod q) • g) = (x : ZMod q) • (s • g) ↔ u = s := by
+      simp only [smul_smul, (smul_left_injective (ZMod q) hg).eq_iff, mul_comm u (x : ZMod q),
+        mul_right_inj' x.ne_zero]
+    simp_rw [hiff, @eq_comm (ZMod q) _ s]
+    simpa only [ZMod.card] using
+      Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (α := ZMod q) s
+  rw [Game.coe_succProbability, saltedPvssInd1RandGame, airomGame]
+  have heq : (uniformOracle (SaltedPVSSDomain Salt Party G shamir.threshold) (ZMod q)).bind
+      (fun H => ProbComp.eval ((saltedPvssInd1RandExp shamir I g
+        ((pvssInd1DlogAdversary shamir I g S).online
+          ((pvssInd1DlogAdversary shamir I g S).preprocess H))).run fun q => pure (H q))) true =
+      (q : ENNReal)⁻¹ := by
+    simp only [saltedPvssInd1RandExp, pvssInd1DlogAdversary, pvssInd1DlogOnline, run_bind,
+      run_sample, run_query, run_pure, pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform,
+      ProbComp.eval_pure, PVSS.deal, PVSS.dealCommit, PVSS.polyVec, Fin.cases_zero]
+    exact Probability.PMF.bind_apply_of_forall _ fun _ =>
+      Probability.PMF.bind_apply_of_forall _ fun _ =>
+      Probability.PMF.bind_apply_of_forall _ fun x =>
+      Probability.PMF.bind_apply_of_forall _ fun _ =>
+      Probability.PMF.bind_apply_of_forall _ fun s =>
+      Probability.PMF.bind_apply_of_forall _ fun _ =>
+      Probability.PMF.bind_apply_of_forall _ fun _ => hinner x s
+  rw [heq, ENNReal.toReal_inv, ENNReal.toReal_natCast, one_div]
+
+/-- Exact IND1 distinguishing advantage `1 - 1 / q` of `pvssInd1DlogAdversary`. -/
+public theorem advantage_pvssInd1_dlog_eq (shamir : Shamir.Params (ZMod q) Party)
+    (I : Finset Party) (g : G) (hg : g ≠ 0) (S : ℕ) :
+    (Game.advantage
+      (saltedPvssInd1RealGame (Salt := Salt) shamir I g (pvssInd1DlogAdversary shamir I g S))
+      (saltedPvssInd1RandGame (Salt := Salt) shamir I g (pvssInd1DlogAdversary shamir I g S)) :
+        ℝ) = 1 - 1 / (q : ℝ) := by
+  have hq : (1 : ℝ) ≤ (q : ℝ) := by exact_mod_cast (Fact.out : Nat.Prime q).one_le
+  rw [Game.coe_advantage, succProbability_pvssInd1Real_dlog_eq_one shamir I g S,
+    succProbability_pvssInd1Rand_dlog_eq shamir I g hg S, NNReal.coe_one, abs_of_nonneg]
+  have : 1 / (q : ℝ) ≤ 1 := (div_le_one (by positivity)).mpr hq
+  linarith
+
+/-- `pvssInd1DlogOnline` accepts with exact probability `1` in `saltedPvssDDHRealGame`. -/
+public theorem succProbability_pvssDDHReal_dlog_eq_one {P : ℕ}
+    (shamir : Shamir.Params (ZMod q) Party) (I J : Finset Party) (g : G)
+    (O : BitFixingOracle (SaltedPVSSDomain Salt Party G shamir.threshold) (ZMod q) P) :
+    Game.succProbability (saltedPvssDDHRealGame shamir I J g O (pvssInd1DlogOnline shamir I g)) =
+      1 := by
+  have hbody (x : (ZMod q)ˣ) (s : ZMod q) :
+      saltedPvssDDHBody shamir I J g O (pvssInd1DlogOnline shamir I g)
+        ((x : ZMod q) • g) (s • g) (((x : ZMod q) * s) • g) = PMF.pure true := by
+    by_cases hg : g = 0
+    · subst hg
+      simp only [saltedPvssDDHBody, pvssInd1DlogOnline, run_pure, ProbComp.eval_pure,
+        Shamir.Feldman.interpCoeffCommitOfShares_zero, smul_zero, decide_true, PMF.bind_const]
+    · simp only [saltedPvssDDHBody, pvssInd1DlogOnline, run_pure, ProbComp.eval_pure,
+        Shamir.Feldman.interpCoeffCommitOfShares_zero, invSmul_smul hg, smul_smul, decide_true,
+        PMF.bind_const]
+  have hgame : saltedPvssDDHRealGame shamir I J g O (pvssInd1DlogOnline shamir I g) =
+      PMF.pure true := by
+    simp only [saltedPvssDDHRealGame, hbody, PMF.bind_const]
+  rw [hgame]
+  simp [Game.succProbability]
+
+/-- `pvssInd1DlogOnline` accepts with exact probability `1 / q` in `saltedPvssDDHRandGame`. -/
+public theorem succProbability_pvssDDHRand_dlog_eq {P : ℕ}
+    (shamir : Shamir.Params (ZMod q) Party) (I J : Finset Party) (g : G) (hg : g ≠ 0)
+    (O : BitFixingOracle (SaltedPVSSDomain Salt Party G shamir.threshold) (ZMod q) P) :
+    (Game.succProbability (saltedPvssDDHRandGame shamir I J g O (pvssInd1DlogOnline shamir I g)) :
+      ℝ) = 1 / (q : ℝ) := by
+  have hbody (x : (ZMod q)ˣ) (s u : ZMod q) :
+      saltedPvssDDHBody shamir I J g O (pvssInd1DlogOnline shamir I g)
+        ((x : ZMod q) • g) (s • g) (u • g) = PMF.pure (decide (u = (x : ZMod q) * s)) := by
+    simp only [saltedPvssDDHBody, pvssInd1DlogOnline, run_pure, ProbComp.eval_pure,
+      Shamir.Feldman.interpCoeffCommitOfShares_zero, invSmul_smul hg, smul_smul,
+      (smul_left_injective (ZMod q) hg).eq_iff, PMF.bind_const]
+  have hinner (x : (ZMod q)ˣ) (s : ZMod q) :
+      ((PMF.uniformOfFintype (ZMod q)).bind fun u =>
+        PMF.pure (decide (u = (x : ZMod q) * s))) true = (q : ENNReal)⁻¹ := by
+    simp_rw [@eq_comm (ZMod q) _ ((x : ZMod q) * s)]
+    simpa only [ZMod.card] using
+      Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (α := ZMod q) ((x : ZMod q) * s)
+  rw [Game.coe_succProbability, saltedPvssDDHRandGame]
+  have heq : ((PMF.uniformOfFintype (ZMod q)ˣ).bind fun x =>
+      (PMF.uniformOfFintype (ZMod q)).bind fun s =>
+        (PMF.uniformOfFintype (ZMod q)).bind fun u =>
+          saltedPvssDDHBody shamir I J g O (pvssInd1DlogOnline shamir I g)
+            ((x : ZMod q) • g) (s • g) (u • g)) true = (q : ENNReal)⁻¹ :=
+    Probability.PMF.bind_apply_of_forall _ fun x =>
+      Probability.PMF.bind_apply_of_forall _ fun s => by
+        simp_rw [hbody]
+        exact hinner x s
+  rw [heq, ENNReal.toReal_inv, ENNReal.toReal_natCast, one_div]
+
+/-- Exact DDH distinguishing advantage `1 - 1 / q` of `pvssInd1DlogOnline`. -/
+public theorem advantage_pvssDDH_dlog_eq {P : ℕ}
+    (shamir : Shamir.Params (ZMod q) Party) (I J : Finset Party) (g : G) (hg : g ≠ 0)
+    (O : BitFixingOracle (SaltedPVSSDomain Salt Party G shamir.threshold) (ZMod q) P) :
+    (Game.advantage
+      (saltedPvssDDHRealGame shamir I J g O (pvssInd1DlogOnline shamir I g))
+      (saltedPvssDDHRandGame shamir I J g O (pvssInd1DlogOnline shamir I g)) : ℝ) =
+      1 - 1 / (q : ℝ) := by
+  have hq : (1 : ℝ) ≤ (q : ℝ) := by exact_mod_cast (Fact.out : Nat.Prime q).one_le
+  rw [Game.coe_advantage, succProbability_pvssDDHReal_dlog_eq_one shamir I J g O,
+    succProbability_pvssDDHRand_dlog_eq shamir I J g hg O, NNReal.coe_one, abs_of_nonneg]
+  have : 1 / (q : ℝ) ≤ 1 := (div_le_one (by positivity)).mpr hq
+  linarith
+
+end DlogBounds
+
+end DlogDistinguisher
+
+/-! ### Closed Winning / Distinguishing Witnesses for Every Security Game -/
+
+/-- Closed negative witnesses for `saltedPvssInd1RealGame`, `saltedPvssInd1RandGame`,
+`saltedPvssDDHRealGame`, and `saltedPvssDDHRandGame` on `ZMod 17`. -/
+private example :
+    haveI : Fact (Nat.Prime 17) := ⟨by decide⟩
+    let shamir := Shamir.zmodShamirParams (t := 1) (k := 3) (p := 17) (by decide) (by decide)
+    let I : Finset (Fin 3) := {0}
+    let A := pvssInd1DlogAdversary (Salt := BitString 8) shamir I (1 : ZMod 17) 0
+    let O : BitFixingOracle (SaltedPVSSDomain (BitString 8) (Fin 3) (ZMod 17) shamir.threshold)
+        (ZMod 17) 0 := ⟨∅, le_rfl, fun _ => 0⟩
+    let B := pvssInd1DlogOnline (Salt := BitString 8) shamir I (1 : ZMod 17)
+    (Game.succProbability (saltedPvssInd1RealGame shamir I (1 : ZMod 17) A) = 1 ∧
+      0 < (Game.succProbability (saltedPvssInd1RandGame shamir I (1 : ZMod 17) A) : ℝ) ∧
+      0 < (Game.advantage (saltedPvssInd1RealGame shamir I (1 : ZMod 17) A)
+        (saltedPvssInd1RandGame shamir I (1 : ZMod 17) A) : ℝ)) ∧
+    (Game.succProbability (saltedPvssDDHRealGame shamir I I (1 : ZMod 17) O B) = 1 ∧
+      0 < (Game.succProbability (saltedPvssDDHRandGame shamir I I (1 : ZMod 17) O B) : ℝ) ∧
+      0 < (Game.advantage (saltedPvssDDHRealGame shamir I I (1 : ZMod 17) O B)
+        (saltedPvssDDHRandGame shamir I I (1 : ZMod 17) O B) : ℝ)) := by
+  have : Fact (Nat.Prime 17) := ⟨by decide⟩
+  intro shamir I A O B
+  refine ⟨⟨succProbability_pvssInd1Real_dlog_eq_one shamir I (1 : ZMod 17) 0, ?_, ?_⟩,
+    ⟨succProbability_pvssDDHReal_dlog_eq_one shamir I I (1 : ZMod 17) O, ?_, ?_⟩⟩
+  · rw [succProbability_pvssInd1Rand_dlog_eq shamir I (1 : ZMod 17) one_ne_zero 0]
+    norm_num
+  · rw [advantage_pvssInd1_dlog_eq shamir I (1 : ZMod 17) one_ne_zero 0]
+    norm_num
+  · rw [succProbability_pvssDDHRand_dlog_eq shamir I I (1 : ZMod 17) one_ne_zero O]
+    norm_num
+  · rw [advantage_pvssDDH_dlog_eq shamir I I (1 : ZMod 17) one_ne_zero O]
+    norm_num
+
+end Cslib.Crypto.AIROM.SaltedPVSS

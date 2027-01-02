@@ -23,7 +23,7 @@ If a CMMSA instance `I` has a satisfying assignment `S` of weight at most `θ`, 
 of the functions `f` the partial truth table `FromCMMSA.toInstance I Δ k λ P f` is in partial MCSP,
 once `λ ≥ λ₀ (m + 1) ²` for a constant `λ₀` depending only on `Δ`, `k` and `P`
 (`FromCMMSA.exists_toInstance_mem_PartialMCSP`). This is the completeness half of the library's
-reduction from `GapCMMSA Δ g 1` to partial MCSP (issue #4362, route B); the reduction and its
+randomized reduction from `GapCMMSA Δ g 1` to partial MCSP; the reduction and its
 analysis are the library's own, and [Hirahara2022] fixes only the shape of the problem.
 
 **The Yes circuit.** Pack the blocks of the functions `f v`, `v ∈ S`, into one table `F` on

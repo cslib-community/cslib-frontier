@@ -18,8 +18,7 @@ import Mathlib.Tactic.Linarith
 
 Internal module proving the exact `1 / |Tag|` distinguishing advantage identity relating
 `wrapPunToECIES` over `Salt x Tag` to the adaptive forward-secret `PUN-IND$-CPA` and `PUN-IND-CPA`
-experiments, reusing `Cslib.Crypto.AIROM.Transport` for domain-equivalence transport. Not
-re-exported by `CslibFrontier.Crypto.Models.AIROM.SaltedPuncturablePKE`.
+experiments, reusing `Cslib.Crypto.AIROM.Transport` for domain-equivalence transport.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedPuncturablePKE

@@ -13,7 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Crypto.Computational.GoldreichLevin.Concrete
 import CslibFrontier.Crypto.Computational.OneWay.CondEPPRG
 import CslibFrontier.Crypto.Computational.OneWay.LiuPass.Concrete
-import CslibFrontier.Crypto.Primitives.Garbling.Adaptive
+import CslibFrontier.Crypto.Primitives.Garbling.AdaptiveAsymptotic
 import CslibFrontier.Crypto.Primitives.Garbling.Concrete
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.Log
@@ -479,33 +479,98 @@ private def leakyPrvIndAdv : PrvIndAdversary Unit Unit :=
   { choose := fun _ => pure (⟨⟨(), [false]⟩, ⟨(), [true]⟩⟩, ())
     guess := fun _ v => pure (v == some ⟨[], [true], []⟩) }
 
-/-- Witness `prv.sim` adversary for `leakyZeroScheme`. -/
-private def leakyPrvSimAdv : PrvSimAdversary Unit Unit :=
-  { choose := fun _ => pure (⟨(), [true]⟩, ())
-    guess := fun _ v => pure (v == some ⟨[], [true], []⟩) }
+/-- Witness `prv.sim` adversary for `leakyZeroScheme`: samples a uniform bit `b`, queries
+`((), [b])`, and checks whether the returned view equals `some ⟨[], [b], []⟩`. -/
+private noncomputable def leakyPrvSimAdv : PrvSimAdversary Unit Bool :=
+  { choose := fun _ => do
+      let b ← ProbComp.uniform Bool
+      pure (⟨(), [b]⟩, b)
+    guess := fun b v => pure (v == some ⟨[], [b], []⟩) }
 
 /-- Witness `obv.ind` adversary for `leakyZeroScheme`. -/
 private def leakyObvIndAdv : ObvIndAdversary Unit Unit :=
   { choose := fun _ => pure (⟨⟨(), [false]⟩, ⟨(), [true]⟩⟩, ())
     guess := fun _ v => pure (v == some ⟨[], [true]⟩) }
 
-/-- Witness `prv1` adversary for `leakyZeroScheme`. -/
-private def leakyPrv1Adv : Prv1Adversary Unit Unit Unit :=
+/-- Witness `prv1` adversary for `leakyZeroScheme`: submits `()`, samples a uniform bit `b` as
+input `[b]` in stage 2, and checks whether the garbled input equals `some [b]`. -/
+private noncomputable def leakyPrv1Adv : Prv1Adversary Unit Unit Bool :=
   { chooseFn := pure ((), ())
-    chooseInput := fun _ _ => pure ([true], ())
-    guess := fun _ v => pure (v == some [true]) }
+    chooseInput := fun _ _ => do
+      let b ← ProbComp.uniform Bool
+      pure ([b], b)
+    guess := fun b v => pure (v == some [b]) }
 
-private def constZeroPrvSim : PrvSimulator Unit := fun _ _ => pure ⟨[], [], []⟩
+/-- Concrete three-stage finite-control budget for `Prv1Adversary` families. -/
+private structure Prv1ControlBudget where
+  chooseFn : StageControlBudget
+  chooseInput : PolyControlBudget
+  guess : PolyControlBudget
 
-private def constZeroPrv1Sim : Prv1Simulator Unit Unit :=
-  { garble := fun _ => pure (⟨[], []⟩, ())
-    input := fun _ _ => pure [] }
+/-- Concrete three-stage finite-control admissibility for `Prv1Adversary` families, extending
+`TwoStageControlWithin` across `chooseFn`, `chooseInput`, and `guess`. -/
+private def Prv1ControlWithin {Fn σ τ : Type} (encFn : Fn ↪ List Bool) (encσ : σ ↪ List Bool)
+    (encτ : τ ↪ List Bool) (k : ℕ) (budget : Prv1ControlBudget)
+    (A : ℕ → Prv1Adversary Fn σ τ) : Prop :=
+  StageControlWithin encUnit (encProd encFn encσ) (fun _ _ => True) k budget.chooseFn
+      (fun n _ => (A n).chooseFn) ∧
+    (∃ T₂ : ℕ × σ × GarbledFn → ℕ,
+      (∀ x, T₂ x ≤ budget.chooseInput.eval
+        (encProd encUnary (encProd encσ encGarbledFn) x).length) ∧
+      ComputesInControlTimeOn (encProd encUnary (encProd encσ encGarbledFn))
+        (encProd encBits encτ) budget.chooseInput.tapes budget.chooseInput.states T₂
+        (fun ⟨n, state, garbled⟩ => (A n).chooseInput state garbled)) ∧
+    (∃ T₃ : ℕ × τ × Option (List Bool) → ℕ,
+      (∀ x, T₃ x ≤ budget.guess.eval
+        (encProd encUnary (encProd encτ (encSilentOption encBits)) x).length) ∧
+      ComputesInControlTimeOn (encProd encUnary (encProd encτ (encSilentOption encBits))) encBool
+        budget.guess.tapes budget.guess.states T₃
+        (fun ⟨n, state, input⟩ => (A n).guess state input))
 
 private theorem advantage_eq_one_of_pure {g₀ g₁ : Game}
     (h₀ : g₀ = PMF.pure false) (h₁ : g₁ = PMF.pure true) :
     Game.advantage g₀ g₁ = 1 := by
   rw [h₀, h₁, Game.advantage_comm, Game.advantage_pure_false, Game.succProbability]
   simp
+
+open scoped ENNReal in
+private theorem half_le_advantage_of_uniform_guess
+    {g₀ g₁ : Experiment} (hreal : ProbComp.eval g₁ = PMF.pure true)
+    (hideal : ProbComp.eval g₀ true ≤ (2 : ℝ≥0∞)⁻¹) :
+    (2 : ℝ≥0)⁻¹ ≤ Experiment.advantage g₀ g₁ := by
+  have hsucc : Game.succProbability (ProbComp.eval g₀) ≤ (2 : ℝ≥0)⁻¹ := by
+    refine ENNReal.coe_le_coe.1 (ENNReal.coe_toNNReal_le_self.trans ?_)
+    simpa using hideal
+  rw [Experiment.advantage, hreal, Game.advantage_comm, Game.advantage_pure_true_left,
+    Game.failProbability_eq]
+  have h12 : (2 : ℝ≥0)⁻¹ = 1 - (2 : ℝ≥0)⁻¹ := by
+    apply NNReal.coe_injective
+    norm_num
+  rw [h12]
+  exact tsub_le_tsub_left hsucc 1
+
+open scoped ENNReal in
+private theorem uniformBool_bind_beq_le_half {α : Type*} [BEq α] [LawfulBEq α]
+    (d : PMF α) {f : Bool → α} (hf : f false ≠ f true) :
+    ((PMF.uniformOfFintype Bool).bind fun b =>
+      d.bind fun x => PMF.pure (x == f b)) true ≤ (2 : ℝ≥0∞)⁻¹ := by
+  classical
+  have hstep : ∀ b : Bool, (d.bind fun x => PMF.pure (x == f b)) true = d (f b) := by
+    intro b
+    rw [PMF.bind_apply, tsum_eq_single (f b)]
+    · simp
+    · intro x hx
+      simp [hx]
+  have hsum : d (f false) + d (f true) ≤ 1 := by
+    have hle := sum_le_tsum (s := ({f false, f true} : Finset α)) (f := d)
+    rw [Finset.sum_pair hf, d.tsum_coe] at hle
+    exact hle
+  rw [PMF.bind_apply, tsum_bool]
+  simp only [PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat, hstep]
+  calc (2 : ℝ≥0∞)⁻¹ * d (f false) + (2 : ℝ≥0∞)⁻¹ * d (f true)
+      = (2 : ℝ≥0∞)⁻¹ * (d (f false) + d (f true)) := (mul_add _ _ _).symm
+    _ ≤ (2 : ℝ≥0∞)⁻¹ * 1 := by gcongr
+    _ = (2 : ℝ≥0∞)⁻¹ := mul_one _
 
 private theorem leaky_prvInd_witness :
     Experiment.advantage (prvIndExperiment leakyZeroScheme leakySideInfo 0 leakyPrvIndAdv false)
@@ -520,18 +585,18 @@ private theorem leaky_prvInd_witness :
       simp [prvIndExperiment, prvIndValid, leakyPrvIndAdv, leakyZeroScheme, leakySideInfo,
         MessagePair.select, Scheme.prvView, Scheme.garble, Scheme.coins])
 
-private theorem leaky_prvSim_witness :
-    Experiment.advantage
-      (prvSimExperiment leakyZeroScheme leakySideInfo 0 constZeroPrvSim leakyPrvSimAdv false)
-      (prvSimExperiment leakyZeroScheme leakySideInfo 0 constZeroPrvSim leakyPrvSimAdv true) = 1 :=
-  advantage_eq_one_of_pure
-    (by
-      have hbeq : (({ fn := [], input := [], decInfo := [] } : PrvView) ==
-          { fn := [], input := [true], decInfo := [] }) = false := by decide
-      simp [prvSimExperiment, leakyPrvSimAdv, leakyZeroScheme, constZeroPrvSim, hbeq])
-    (by
-      simp [prvSimExperiment, leakyPrvSimAdv, leakyZeroScheme, Scheme.prvView, Scheme.garble,
-        Scheme.coins])
+private theorem leaky_prvSim_witness (S : PrvSimulator Unit) :
+    (2 : ℝ≥0)⁻¹ ≤ Experiment.advantage
+      (prvSimExperiment leakyZeroScheme leakySideInfo 0 S leakyPrvSimAdv false)
+      (prvSimExperiment leakyZeroScheme leakySideInfo 0 S leakyPrvSimAdv true) := by
+  refine half_le_advantage_of_uniform_guess ?_ ?_
+  · simp [prvSimExperiment, leakyPrvSimAdv, leakyZeroScheme, Scheme.prvView, Scheme.garble,
+      Scheme.coins, PMF.bind_const]
+  · simp only [prvSimExperiment, leakyPrvSimAdv, leakyZeroScheme, leakySideInfo,
+      List.length_singleton, ↓reduceIte, Bool.false_eq_true, Option.some_beq_some,
+      ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+    exact uniformBool_bind_beq_le_half (ProbComp.eval (S [false] ()))
+      (f := fun b => ⟨[], [b], []⟩) (by decide)
 
 private theorem leaky_obvInd_witness :
     Experiment.advantage (obvIndExperiment leakyZeroScheme leakySideInfo 0 leakyObvIndAdv false)
@@ -546,71 +611,105 @@ private theorem leaky_obvInd_witness :
       simp [obvIndExperiment, obvIndValid, leakyObvIndAdv, leakyZeroScheme, leakySideInfo,
         MessagePair.select, Scheme.obvView, Scheme.garble, Scheme.coins])
 
-private theorem leaky_prv1_witness :
-    Experiment.advantage
-      (prv1Experiment leakyZeroScheme leakySideInfo 0 constZeroPrv1Sim leakyPrv1Adv false)
-      (prv1Experiment leakyZeroScheme leakySideInfo 0 constZeroPrv1Sim leakyPrv1Adv true) = 1 :=
-  advantage_eq_one_of_pure
-    (by simp [prv1Experiment, leakyPrv1Adv, leakyZeroScheme, leakySideInfo, constZeroPrv1Sim])
-    (by simp [prv1Experiment, leakyPrv1Adv, leakyZeroScheme, Scheme.garble, Scheme.coins])
+open scoped ENNReal in
+private theorem leaky_prv1_witness {ρ : Type} (S : Prv1Simulator Unit ρ) :
+    (2 : ℝ≥0)⁻¹ ≤ Experiment.advantage
+      (prv1Experiment leakyZeroScheme leakySideInfo 0 S leakyPrv1Adv false)
+      (prv1Experiment leakyZeroScheme leakySideInfo 0 S leakyPrv1Adv true) := by
+  refine half_le_advantage_of_uniform_guess ?_ ?_
+  · simp only [prv1Experiment, leakyPrv1Adv, leakyZeroScheme, Scheme.garble, Scheme.coins,
+      List.length_singleton, ↓reduceIte, beq_self_eq_true, ProbComp.eval_bind,
+      ProbComp.eval_uniform, ProbComp.eval_pure, BitString.eval_sampleList,
+      BitString.uniformList_zero, PMF.pure_bind, PMF.bind_bind]
+    exact PMF.bind_const _ _
+  · simp only [prv1Experiment, leakyPrv1Adv, leakyZeroScheme, leakySideInfo,
+      List.length_singleton, ↓reduceIte, Bool.false_eq_true, Option.some_beq_some,
+      ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+    rw [PMF.bind_apply]
+    calc
+      ∑' p : GarbledFn × ρ, ProbComp.eval (S.garble ()) p *
+          ((PMF.uniformOfFintype Bool).bind fun b =>
+            (ProbComp.eval (S.input p.2 [false])).bind fun X => PMF.pure (X == [b])) true
+        ≤ ∑' p : GarbledFn × ρ, ProbComp.eval (S.garble ()) p * (2 : ℝ≥0∞)⁻¹ :=
+          tsum_le_tsum fun p => by
+            gcongr
+            exact uniformBool_bind_beq_le_half (ProbComp.eval (S.input p.2 [false]))
+              (f := fun b => [b]) (by decide)
+      _ = (2 : ℝ≥0∞)⁻¹ := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
 
-/-- Checked refutations of concrete `prv.ind`, `prv.sim`, `obv.ind`, and `prv1` security at
-bound `1 / 2` on `leakyZeroScheme` using `Game.IndistinguishableWithin.not_of_lt`. -/
+/-- Checked refutations of concrete finite-control `prv.ind` and `obv.ind` security at bound
+`1 / 2` (under `TwoStageControlWithin`) and of concrete `prv.sim` (under `TwoStageControlWithin`)
+and `prv1` (under `Prv1ControlWithin`) security at bound `1 / 4` quantified universally over all
+simulators on `leakyZeroScheme`, using `Game.IndistinguishableWithin.not_of_lt`. -/
 private theorem leakyZeroScheme_refutations :
     ¬ Game.IndistinguishableWithin
         (fun A k => ProbComp.eval (prvIndExperiment leakyZeroScheme leakySideInfo k (A k) false))
         (fun A k => ProbComp.eval (prvIndExperiment leakyZeroScheme leakySideInfo k (A k) true))
-        (fun _ (_ : Unit) (A : ℕ → PrvIndAdversary Unit Unit) => A 0 = leakyPrvIndAdv)
+        (TwoStageControlWithin encUnit (encMessagePair (encQuery Unit encUnit))
+          (encSilentOption encPrvView) encBool encUnit)
         (fun _ _ => (2 : ℝ≥0)⁻¹) ∧
-      ¬ Game.IndistinguishableWithin
-        (prvSimGame leakyZeroScheme leakySideInfo (fun _ => constZeroPrvSim) false)
-        (prvSimGame leakyZeroScheme leakySideInfo (fun _ => constZeroPrvSim) true)
-        (fun _ (_ : Unit) (B : ℕ → PrvSimAdversary Unit Unit) => B 0 = leakyPrvSimAdv)
-        (fun _ _ => (2 : ℝ≥0)⁻¹) ∧
+      (∀ S : ℕ → PrvSimulator Unit, ¬ Game.IndistinguishableWithin
+        (prvSimGame leakyZeroScheme leakySideInfo S false)
+        (prvSimGame leakyZeroScheme leakySideInfo S true)
+        (TwoStageControlWithin encUnit (encQuery Unit encUnit) (encSilentOption encPrvView)
+          encBool encBool)
+        (fun _ _ => (4 : ℝ≥0)⁻¹)) ∧
       ¬ Game.IndistinguishableWithin
         (fun A k => ProbComp.eval (obvIndExperiment leakyZeroScheme leakySideInfo k (A k) false))
         (fun A k => ProbComp.eval (obvIndExperiment leakyZeroScheme leakySideInfo k (A k) true))
-        (fun _ (_ : Unit) (A : ℕ → ObvIndAdversary Unit Unit) => A 0 = leakyObvIndAdv)
+        (TwoStageControlWithin encUnit (encMessagePair (encQuery Unit encUnit))
+          (encSilentOption encObvView) encBool encUnit)
         (fun _ _ => (2 : ℝ≥0)⁻¹) ∧
-      ¬ Game.IndistinguishableWithin
+      (∀ (ρ : Type) (S : ℕ → Prv1Simulator Unit ρ), ¬ Game.IndistinguishableWithin
         (fun A k => ProbComp.eval
-          (prv1Experiment leakyZeroScheme leakySideInfo k constZeroPrv1Sim (A k) false))
+          (prv1Experiment leakyZeroScheme leakySideInfo k (S k) (A k) false))
         (fun A k => ProbComp.eval
-          (prv1Experiment leakyZeroScheme leakySideInfo k constZeroPrv1Sim (A k) true))
-        (fun _ (_ : Unit) (A : ℕ → Prv1Adversary Unit Unit Unit) => A 0 = leakyPrv1Adv)
-        (fun _ _ => (2 : ℝ≥0)⁻¹) :=
-  ⟨Game.IndistinguishableWithin.not_of_lt 0 () (fun _ => leakyPrvIndAdv) rfl
-      (by
-        change (2 : ℝ≥0)⁻¹ <
-          Experiment.advantage
-            (prvIndExperiment leakyZeroScheme leakySideInfo 0 leakyPrvIndAdv false)
-            (prvIndExperiment leakyZeroScheme leakySideInfo 0 leakyPrvIndAdv true)
-        rw [leaky_prvInd_witness]
-        norm_num),
-    Game.IndistinguishableWithin.not_of_lt 0 () (fun _ => leakyPrvSimAdv) rfl
-      (by
-        change (2 : ℝ≥0)⁻¹ <
-          Experiment.advantage
-            (prvSimExperiment leakyZeroScheme leakySideInfo 0 constZeroPrvSim leakyPrvSimAdv false)
-            (prvSimExperiment leakyZeroScheme leakySideInfo 0 constZeroPrvSim leakyPrvSimAdv true)
-        rw [leaky_prvSim_witness]
-        norm_num),
-    Game.IndistinguishableWithin.not_of_lt 0 () (fun _ => leakyObvIndAdv) rfl
-      (by
-        change (2 : ℝ≥0)⁻¹ <
-          Experiment.advantage
-            (obvIndExperiment leakyZeroScheme leakySideInfo 0 leakyObvIndAdv false)
-            (obvIndExperiment leakyZeroScheme leakySideInfo 0 leakyObvIndAdv true)
-        rw [leaky_obvInd_witness]
-        norm_num),
-    Game.IndistinguishableWithin.not_of_lt 0 () (fun _ => leakyPrv1Adv) rfl
-      (by
-        change (2 : ℝ≥0)⁻¹ <
-          Experiment.advantage
-            (prv1Experiment leakyZeroScheme leakySideInfo 0 constZeroPrv1Sim leakyPrv1Adv false)
-            (prv1Experiment leakyZeroScheme leakySideInfo 0 constZeroPrv1Sim leakyPrv1Adv true)
-        rw [leaky_prv1_witness]
-        norm_num)⟩
+          (prv1Experiment leakyZeroScheme leakySideInfo k (S k) (A k) true))
+        (Prv1ControlWithin encUnit encUnit encBool)
+        (fun _ _ => (4 : ℝ≥0)⁻¹)) := by
+  have hpptInd : TwoStage.IsPPT encUnit (encMessagePair (encQuery Unit encUnit))
+      (encSilentOption encPrvView) encBool encUnit (fun _ => leakyPrvIndAdv) :=
+    ⟨by ppt [leakyPrvIndAdv], by ppt [leakyPrvIndAdv]⟩
+  have hpptSim : TwoStage.IsPPT encUnit (encQuery Unit encUnit)
+      (encSilentOption encPrvView) encBool encBool (fun _ => leakyPrvSimAdv) :=
+    ⟨by ppt [leakyPrvSimAdv], by ppt [leakyPrvSimAdv]⟩
+  have hpptObv : TwoStage.IsPPT encUnit (encMessagePair (encQuery Unit encUnit))
+      (encSilentOption encObvView) encBool encUnit (fun _ => leakyObvIndAdv) :=
+    ⟨by ppt [leakyObvIndAdv], by ppt [leakyObvIndAdv]⟩
+  have hpptPrv1 : Prv1Adversary.IsPPT encUnit encUnit encBool (fun _ => leakyPrv1Adv) :=
+    ⟨by ppt [leakyPrv1Adv], by ppt [leakyPrv1Adv], by ppt [leakyPrv1Adv]⟩
+  obtain ⟨bInd, -, hInd⟩ := twoStage_exists_polyControlSchedule hpptInd
+  obtain ⟨bSim, -, hSim⟩ := twoStage_exists_polyControlSchedule hpptSim
+  obtain ⟨bObv, -, hObv⟩ := twoStage_exists_polyControlSchedule hpptObv
+  obtain ⟨T₁, -, k₁, S₁, fin₁, m₁, hm₁⟩ :=
+    isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp hpptPrv1.chooseFn
+  obtain ⟨T₂, hp₂, k₂, S₂, fin₂, m₂, hm₂⟩ :=
+    isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp hpptPrv1.chooseInput
+  obtain ⟨T₃, hp₃, k₃, S₃, fin₃, m₃, hm₃⟩ :=
+    isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp hpptPrv1.guess
+  obtain ⟨c₂, d₂, hle₂⟩ := hp₂.exists_le
+  obtain ⟨c₃, d₃, hle₃⟩ := hp₃.exists_le
+  let bPrv1 : Prv1ControlBudget :=
+    ⟨⟨k₁, Nat.card S₁, T₁ (0, ())⟩, ⟨k₂, Nat.card S₂, c₂, d₂⟩, ⟨k₃, Nat.card S₃, c₃, d₃⟩⟩
+  have hPrv1 : Prv1ControlWithin encUnit encUnit encBool 0 bPrv1 (fun _ => leakyPrv1Adv) :=
+    ⟨⟨T₁, fun _ _ => le_rfl, ⟨k₁, S₁, fin₁, m₁, le_rfl, le_rfl, hm₁⟩⟩,
+      ⟨T₂, hle₂, ⟨k₂, S₂, fin₂, m₂, le_rfl, le_rfl, hm₂⟩⟩,
+      ⟨T₃, hle₃, ⟨k₃, S₃, fin₃, m₃, le_rfl, le_rfl, hm₃⟩⟩⟩
+  refine ⟨Game.IndistinguishableWithin.not_of_lt 0 (bInd 0) (fun _ => leakyPrvIndAdv) (hInd 0) ?_,
+    fun S => Game.IndistinguishableWithin.not_of_lt
+      0 (bSim 0) (fun _ => leakyPrvSimAdv) (hSim 0) ?_,
+    Game.IndistinguishableWithin.not_of_lt 0 (bObv 0) (fun _ => leakyObvIndAdv) (hObv 0) ?_,
+    fun ρ S => Game.IndistinguishableWithin.not_of_lt 0 bPrv1 (fun _ => leakyPrv1Adv) hPrv1 ?_⟩
+  · change (2 : ℝ≥0)⁻¹ < Experiment.advantage _ _
+    rw [leaky_prvInd_witness]
+    norm_num
+  · change (4 : ℝ≥0)⁻¹ < Experiment.advantage _ _
+    exact lt_of_lt_of_le (by norm_num) (leaky_prvSim_witness (S 0))
+  · change (2 : ℝ≥0)⁻¹ < Experiment.advantage _ _
+    rw [leaky_obvInd_witness]
+    norm_num
+  · change (4 : ℝ≥0)⁻¹ < Experiment.advantage _ _
+    exact lt_of_lt_of_le (by norm_num) (leaky_prv1_witness (S 0))
 
 end CslibFrontierTests.Crypto.ConcreteGarbling
 

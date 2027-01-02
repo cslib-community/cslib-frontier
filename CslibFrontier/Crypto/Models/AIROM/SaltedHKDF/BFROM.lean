@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedHKDF.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
+import CslibFrontier.Crypto.Models.AIROM.Transport
 import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.UniformEval
@@ -95,29 +96,6 @@ private theorem sum_uniform_unit_eq {Key : Type} [Fintype Key] [Nonempty Key] (g
   let e : (Unit → Key) ≃ Key := Equiv.funUnique Unit Key
   refine Fintype.sum_equiv e _ _ fun f => ?_
   simp [uniformOracle, e]
-
-private theorem card_fiber_biUnion_le {Salt K X R : Type} {P : ℕ}
-    [Fintype Salt] [DecidableEq Salt] [DecidableEq K]
-    (O : BitFixingOracle (Salt × X) R P) (proj : X → Option K) :
-    ∑ a : Salt, ((O.fixed.filter fun q => q.1 = a).biUnion fun q =>
-      match proj q.2 with
-      | some k => {k}
-      | none => ∅).card ≤ P := by
-  have hopt (x : X) : (match proj x with | some k => ({k} : Finset K) | none => ∅).card ≤ 1 := by
-    cases proj x with
-    | none => simp
-    | some k => simp
-  have hfib (a : Salt) :
-      ((O.fixed.filter fun q => q.1 = a).biUnion fun q =>
-        match proj q.2 with
-        | some k => ({k} : Finset K)
-        | none => ∅).card ≤ (O.fixed.filter fun q => q.1 = a).card :=
-    Finset.card_biUnion_le.trans <|
-      (Finset.sum_le_sum fun q _ => hopt q.2).trans_eq (by simp)
-  exact (Finset.sum_le_sum fun a _ => hfib a).trans <|
-    (Finset.card_eq_sum_card_fiberwise
-      (f := fun q => q.1) (t := Finset.univ) (fun _ _ => Finset.mem_univ _)).symm.le.trans
-      O.card_le
 
 private theorem avg_sub_rearrange {Salt K H : Type} [Fintype Salt] [Fintype K] [Fintype H]
     (μ : PMF H) (w : PMF K) (c : ℝ) (f : Salt → K → H → ℝ) (g : Salt → H → ℝ) :

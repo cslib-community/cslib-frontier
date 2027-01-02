@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Models.AIROM.Core
 public import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Defs
 public import CslibFrontier.Crypto.Protocols.Threshold.BLS.Algebraic
 public import CslibFrontier.Crypto.Protocols.ThresholdPRF
+import CslibFrontier.Crypto.Models.AIROM.BlsHelpers
 
 /-!
 # Salted Random-Oracle `t`-out-of-`n` Threshold Signatures: Definitions and Correctness
@@ -515,19 +516,6 @@ adversaries, sampling target index `idx <- Fin T` (zero partial-signing queries)
     saltedThreshKoaCDHGame params I J hIJ g₀ g₁ 0 O B = PMF.pure false := by
   simp [saltedThreshKoaCDHGame]
 
-private theorem eval_const_cdh_inner [Fintype G₀] [DecidableEq G₀]
-    (sk : Fˣ) (w0 : G₀) :
-    ((PMF.uniformOfFintype G₀).bind fun y => PMF.pure (decide (w0 = (sk : F) • y))) true =
-      (Fintype.card G₀ : ENNReal)⁻¹ := by
-  rw [PMF.bind_apply, tsum_fintype, Finset.sum_eq_single ((sk : F)⁻¹ • w0)]
-  · simp [PMF.uniformOfFintype_apply, ← mul_smul]
-  · intro y _ hne
-    have hne' : w0 ≠ (sk : F) • y := fun heq =>
-      hne (by rw [heq, ← mul_smul, inv_mul_cancel₀ sk.ne_zero, one_smul])
-    simp [hne']
-  · intro h
-    exact absurd (Finset.mem_univ _) h
-
 /-- Trapdoor-free sanity witness: a constant adversary outputting a fixed `w0 : G0` wins
 `saltedThreshCDHGame` with exact probability `1 / |G0|` (never `1`). -/
 public theorem succProbability_saltedThreshCDHGame_const [Fintype F] [DecidableEq F]
@@ -549,15 +537,13 @@ public theorem succProbability_saltedThreshCDHGame_const [Fintype F] [DecidableE
       PMF.pure (decide (w0 = (sk : F) • y)) := by
     rw [saltedThreshSimLoop]
     simp only [runState_pure, StateT.run_pure, pure_bind, ProbComp.eval_pure]
-  have heq : (saltedThreshCDHGame (State := State) params I J hIJ g₀ g₁ q T O
-      fun _ => pure (.forge m0 ⟨a0, w0⟩)) true = (Fintype.card G₀ : ENNReal)⁻¹ := by
-    unfold saltedThreshCDHGame
-    rw [dite_eq_left hT]
-    simp_rw [hsim, PMF.bind_const]
-    rw [PMF.bind_apply]
-    simp_rw [eval_const_cdh_inner]
-    rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  rw [Game.coe_succProbability, heq, ENNReal.toReal_inv, ENNReal.toReal_natCast, one_div]
+  rw [Game.coe_succProbability]
+  unfold saltedThreshCDHGame
+  rw [dite_eq_left hT]
+  simp_rw [hsim, PMF.bind_const]
+  rw [Probability.PMF.bind_apply_toReal_tsum]
+  simp_rw [uniform_bind_decide_eq_smul]
+  rw [tsum_mul_right, Probability.PMF.tsum_toReal, one_mul, one_div]
 
 /-- Trapdoor-free sanity witness: a constant key-only adversary outputting `(m0, (a0, w0))` wins
 `saltedThreshKoaCDHGame` with exact probability `1 / |G0|` (never `1`). -/
@@ -570,15 +556,13 @@ public theorem succProbability_saltedThreshKoaCDHGame_const [Fintype F] [Decidab
     (Game.succProbability (saltedThreshKoaCDHGame params I J hIJ g₀ g₁ T O
       fun _ => pure (m0, ⟨a0, w0⟩)) : ℝ) = 1 / (Fintype.card G₀ : ℝ) := by
   have : Nonempty (Fin T) := ⟨⟨0, hT⟩⟩
-  have heq : (saltedThreshKoaCDHGame params I J hIJ g₀ g₁ T O
-      fun _ => pure (m0, ⟨a0, w0⟩)) true = (Fintype.card G₀ : ENNReal)⁻¹ := by
-    unfold saltedThreshKoaCDHGame
-    rw [dite_eq_left hT]
-    simp only [runState_pure, StateT.run_pure, pure_bind, ProbComp.eval_pure, PMF.bind_const]
-    rw [PMF.bind_apply]
-    simp_rw [eval_const_cdh_inner]
-    rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  rw [Game.coe_succProbability, heq, ENNReal.toReal_inv, ENNReal.toReal_natCast, one_div]
+  rw [Game.coe_succProbability]
+  unfold saltedThreshKoaCDHGame
+  rw [dite_eq_left hT]
+  simp only [runState_pure, StateT.run_pure, pure_bind, ProbComp.eval_pure, PMF.bind_const]
+  rw [Probability.PMF.bind_apply_toReal_tsum]
+  simp_rw [uniform_bind_decide_eq_smul]
+  rw [tsum_mul_right, Probability.PMF.tsum_toReal, one_mul, one_div]
 
 end TargetGame
 

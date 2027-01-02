@@ -35,7 +35,8 @@ quasi-polynomial Bogolyubov-Ruzsa theorem and Kelley-Meka subspace density incre
 1. **Real characters and subspace finsets (`zmod2Char`, `subspaceFinset`, `fourierCoeffZMod2`,
    `convSet`, `convSubspace`)**: real-valued additive characters `(-1) ^ (r ⬝ᵥ x)` on `ι → ZMod 2`,
    bridged directly to `Cslib.BitString.chi` and `Cslib.BitString.fourierCoeff` without complex
-   overhead, together with Plancherel/Parseval and subspace character annihilation.
+   overhead, together with Plancherel/Parseval, subspace translation invariance
+   (`expect_subspaceFinset_add_right`), and subspace character annihilation.
 2. **Division-free large spectra (`largeSpecZMod2`, `largeSpecBool`)**: defined without division
    as `{r | A.Nonempty ∧ γ |A| ≤ |∑ x ∈ A, (-1) ^ (r ⬝ᵥ x)|}`, empty when `A = ∅`, and bridged
    across `ι → Bool` and `ι → ZMod 2` via `toZModSpace` and `submoduleZModIso`.
@@ -228,6 +229,18 @@ theorem subspaceFinset_mono {W₁ W₂ : Submodule (ZMod 2) (ι → ZMod 2)} (h 
     subspaceFinset W₁ ⊆ subspaceFinset W₂ := fun _ hx =>
   mem_subspaceFinset.mpr (h (mem_subspaceFinset.mp hx))
 
+/-- Translating by any element `y ∈ W` preserves uniform averages over `subspaceFinset W`. -/
+theorem expect_subspaceFinset_add_right {β : Type*} [AddCommMonoid β] [Module NNRat β]
+    (W : Submodule (ZMod 2) (ι → ZMod 2)) (f : (ι → ZMod 2) → β)
+    {y : ι → ZMod 2} (hy : y ∈ W) :
+    𝔼 x ∈ subspaceFinset W, f (x + y) = 𝔼 x ∈ subspaceFinset W, f x :=
+  Finset.expect_nbij' (· + y) (· + y)
+    (fun x hx => mem_subspaceFinset.mpr (W.add_mem (mem_subspaceFinset.mp hx) hy))
+    (fun x hx => mem_subspaceFinset.mpr (W.add_mem (mem_subspaceFinset.mp hx) hy))
+    (fun x _ => by rw [add_assoc, ZModModule.add_self, add_zero])
+    (fun x _ => by rw [add_assoc, ZModModule.add_self, add_zero])
+    (fun _ _ => rfl)
+
 /-- Averaging `zmod2Char r` over a subspace `W` detects membership of `r` in `Wᗮ`. -/
 theorem expect_zmod2Char_subspace (W : Submodule (ZMod 2) (ι → ZMod 2)) (r : ι → ZMod 2)
     [Decidable (r ∈ Cslib.BitString.orthogonal W)] :
@@ -244,16 +257,7 @@ theorem expect_zmod2Char_subspace (W : Submodule (ZMod 2) (ι → ZMod 2)) (r : 
     have hneg : zmod2Char r y = -1 := by
       rw [zmod2Char_apply, dotProduct_comm, ZMod.eq_one_of_ne_zero hry]
       simp [bitEquiv]
-    have hshift : 𝔼 x ∈ subspaceFinset W, zmod2Char r x =
-        𝔼 x ∈ subspaceFinset W, zmod2Char r (x + y) := by
-      have hadd (x : ι → ZMod 2) : x + y + y = x := by
-        funext i
-        have := CharTwo.add_self_eq_zero (y i)
-        simp only [Pi.add_apply, add_assoc, this, add_zero]
-      refine Finset.expect_nbij' (· + y) (· + y) ?_ ?_ (fun x _ => hadd x) (fun x _ => hadd x)
-        fun x _ => (congrArg (zmod2Char r) (hadd x)).symm
-      · exact fun x hx => mem_subspaceFinset.mpr (W.add_mem (mem_subspaceFinset.mp hx) hyW)
-      · exact fun x hx => mem_subspaceFinset.mpr (W.add_mem (mem_subspaceFinset.mp hx) hyW)
+    have hshift := (expect_subspaceFinset_add_right W (zmod2Char r) hyW).symm
     simp_rw [zmod2Char_add_right, hneg, mul_neg_one, Finset.expect_neg_distrib] at hshift
     linarith
 
@@ -894,17 +898,6 @@ theorem expect_conv_subspace_fourier_diff_le {A : Finset (ι → ZMod 2)} (hA : 
     _ = (𝔼 x : ι → ZMod 2, |f x|) * γ ^ k / ((A.card : ℝ) / (2 : ℝ) ^ Fintype.card ι) := by
         rw [sum_expect_zmod2Char_sq hA, ← div_eq_mul_inv]
 
-/-- Averaging pigeonhole for `𝔼` on a nonempty `Finset`. -/
-private theorem exists_ge_of_le_expect {α : Type*} {s : Finset α} (hs : s.Nonempty)
-    {f : α → ℝ} {c : ℝ} (hc : c ≤ 𝔼 x ∈ s, f x) : ∃ x ∈ s, c ≤ f x := by
-  by_contra h
-  push Not at h
-  have hsum : ∑ x ∈ s, f x < ∑ _x ∈ s, c := Finset.sum_lt_sum_of_nonempty hs fun x hx => h x hx
-  have hcard : (0 : ℝ) < (s.card : ℝ) := Nat.cast_pos.mpr hs.card_pos
-  rw [Finset.expect_eq_sum_div_card, le_div_iff₀ hcard] at hc
-  rw [Finset.sum_const, nsmul_eq_mul] at hsum
-  linarith
-
 /-- Averaging extraction from a smoothed subspace convolution: if
 `c ≤ 𝔼 a ∈ A, convSubspace V ((convSet X)^[k] (convSet A f)) a` with `A, X` nonempty, then some
 coset `b + V` attains average at least `c` for `f`. -/
@@ -925,9 +918,10 @@ theorem exists_coset_expect_ge_of_expect_convSubspace_ge {A X : Finset (ι → Z
     refine Finset.expect_congr rfl fun a' _ => Finset.expect_congr rfl fun v _ => by
       congr 1; abel
   rw [hrew] at hc
-  obtain ⟨a, _, ha⟩ := exists_ge_of_le_expect hA hc
-  obtain ⟨t, _, ht⟩ := exists_ge_of_le_expect (Fintype.piFinset_nonempty.mpr fun _ => hX) ha
-  obtain ⟨a', _, ha'⟩ := exists_ge_of_le_expect hA ht
+  obtain ⟨a, _, ha⟩ := Finset.exists_le_of_le_expect hA hc
+  obtain ⟨t, _, ht⟩ :=
+    Finset.exists_le_of_le_expect (Fintype.piFinset_nonempty.mpr fun _ => hX) ha
+  obtain ⟨a', _, ha'⟩ := Finset.exists_le_of_le_expect hA ht
   exact ⟨a + a' + ∑ i, t i, ha'⟩
 
 end Smoothing

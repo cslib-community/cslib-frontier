@@ -133,18 +133,17 @@ private theorem evalDesc_unary_selfReduce {C : List Bool → List Bool} {N K : �
       u' = List.replicate (K - u'.count true) false ++ List.replicate (u'.count true) true →
       p'.drop (K - u'.count true) = List.replicate (u'.count true) false →
       BitString.binaryValue (head ++ u' ++ p') < BitString.binaryValue (head ++ u ++ p) →
-      ((evalDesc C N De (head ++ u' ++ p')).getD []).getD 0 false =
-        @decide (∃ suf : List Bool, suf.length = u'.count true ∧
-          P (p'.take (K - u'.count true) ++ suf)) (Classical.propDecidable _)) :
+      (((evalDesc C N De (head ++ u' ++ p')).getD []).getD 0 false = true ↔
+        ∃ suf : List Bool, suf.length = u'.count true ∧
+          P (p'.take (K - u'.count true) ++ suf))) :
     let r := u.count true
     let u' := List.replicate (K - (r - 1)) false ++ List.replicate (r - 1) true
     let pref := p.take (K - r)
-    (((evalDesc C N De
+    ((((evalDesc C N De
           (head ++ u' ++ pref ++ [false] ++ List.replicate (r - 1) false)).getD []).getD 0 false ||
       ((evalDesc C N De
           (head ++ u' ++ pref ++ [true] ++ List.replicate (r - 1) false)).getD []).getD 0 false) =
-      @decide (∃ suf : List Bool, suf.length = r ∧ P (pref ++ suf))
-        (Classical.propDecidable _) := by
+      true ↔ ∃ suf : List Bool, suf.length = r ∧ P (pref ++ suf)) := by
   intro r u' pref
   have hrK : r ≤ K := hu_len ▸ List.count_le_length
   have hu'_len : u'.length = K := by grind
@@ -153,8 +152,7 @@ private theorem evalDesc_unary_selfReduce {C : List Bool → List Bool} {N K : �
   have hchild (b : Bool) :
       ((evalDesc C N De
           (head ++ u' ++ pref ++ [b] ++ List.replicate (r - 1) false)).getD []).getD 0 false =
-        @decide (∃ suf : List Bool, suf.length = r - 1 ∧ P (pref ++ [b] ++ suf))
-          (Classical.propDecidable _) := by
+        true ↔ ∃ suf : List Bool, suf.length = r - 1 ∧ P (pref ++ [b] ++ suf) := by
     let pb := pref ++ [b] ++ List.replicate (r - 1) false
     have hpb_len : pb.length = K := by grind
     have hlen_pb : (pref ++ [b]).length = K - (r - 1) := by grind
@@ -163,9 +161,8 @@ private theorem evalDesc_unary_selfReduce {C : List Bool → List Bool} {N K : �
       (hu_eq ▸ binaryValue_unary_step_lt hr1 hrK (hpb_len.trans hp_len.symm))
     rw [hu'_cnt, show pb.take (K - (r - 1)) = pref ++ [b] from List.take_left' hlen_pb] at h
     simpa only [pb, List.append_assoc] using h
-  rw [hchild false, hchild true]
-  apply Bool.eq_iff_iff.2
-  simp only [Bool.or_eq_true, decide_eq_true_eq, List.append_assoc, List.singleton_append]
+  rw [Bool.or_eq_true, hchild false, hchild true]
+  simp only [List.append_assoc, List.singleton_append]
   exact ⟨fun h => h.elim (fun ⟨s, hs, hP⟩ => ⟨false :: s, by grind, hP⟩)
       (fun ⟨s, hs, hP⟩ => ⟨true :: s, by grind, hP⟩),
     fun ⟨s, hs, hP⟩ => by
@@ -190,12 +187,10 @@ private theorem ggmPrefixSearch_spec {C : List Bool → List Bool} {N K : ℕ}
       let r_next := K - 1 - t
       let u_next := List.replicate (t + 1) false ++ List.replicate r_next true
       let p_try := p ++ [false] ++ List.replicate r_next false
-      (ggmEval C N r (head ++ u_next ++ p_try)).getD 0 false =
-        @decide (∃ suf : List Bool, suf.length = r_next ∧ P (p ++ [false] ++ suf))
-          (Classical.propDecidable _))
+      ((ggmEval C N r (head ++ u_next ++ p_try)).getD 0 false = true ↔
+        ∃ suf : List Bool, suf.length = r_next ∧ P (p ++ [false] ++ suf)))
     (hex : ∃ x : List Bool, x.length = K ∧ P x) :
     (step^[K] []).length = K ∧ P (step^[K] []) := by
-  classical
   have hinv (t : ℕ) (ht : t ≤ K) :
       (step^[t] []).length = t ∧
       ∃ suf : List Bool, suf.length = K - t ∧ P (step^[t] [] ++ suf) := by
@@ -205,12 +200,13 @@ private theorem ggmPrefixSearch_spec {C : List Bool → List Bool} {N K : ℕ}
       obtain ⟨hp_len, suf, hsuf, hP⟩ := ih (by omega)
       rw [Function.iterate_succ_apply', hstep]
       dsimp only
-      rw [hp_len, hr t (by omega) _ hp_len]
+      rw [hp_len]
       refine ⟨by simp [hp_len], ?_⟩
+      have hbit := hr t (by omega) (step^[t] []) hp_len
       by_cases hex0 : ∃ s : List Bool, s.length = K - 1 - t ∧ P (step^[t] [] ++ [false] ++ s)
-      · rw [decide_eq_true hex0, Bool.not_true]
+      · rw [hbit.2 hex0, Bool.not_true]
         exact let ⟨s, hs, h0⟩ := hex0; ⟨s, by omega, h0⟩
-      · rw [decide_eq_false hex0, Bool.not_false]
+      · rw [Bool.eq_false_iff.2 (hbit.not.2 hex0), Bool.not_false]
         cases suf with
         | nil => grind
         | cons b rest =>
@@ -288,27 +284,26 @@ private theorem validLeaf1_parts {N : ℕ} {y u p : List Bool}
 
 /-- Self-reduction correctness of `leafBit1`: if `evalDesc C N De` returns the true Tree-1
 existential bit at index `0` on every strictly lex-earlier valid `4 * N`-bit leaf, then
-`leafBit1 C N j De` equals the true Tree-1 existential bit on `j` (and `false` when
-`validLeaf1 N j = false`). -/
+`leafBit1 C N j De = true` holds if and only if `validLeaf1 N j = true` and the prefix of `j`
+admits a suffix mapping to `y`. -/
 theorem leafBit1_eq {C : List Bool → List Bool} {N : ℕ}
     (hC : ∀ x, x.length = N → (C x).length = 2 * N)
     {j : List Bool} {De : HistreeDesc} (hj : j.length = 4 * N)
     (hprev : ∀ j' : List Bool, j'.length = 4 * N → validLeaf1 N j' = true →
       BitString.binaryValue j' < BitString.binaryValue j →
-      ((evalDesc C N De j').getD []).getD 0 false =
-        @decide (∃ suf : List Bool, suf.length = ((j'.drop (2 * N)).take N).count true ∧
+      (((evalDesc C N De j').getD []).getD 0 false = true ↔
+        ∃ suf : List Bool, suf.length = ((j'.drop (2 * N)).take N).count true ∧
           C ((j'.drop (3 * N)).take (N - ((j'.drop (2 * N)).take N).count true) ++ suf) =
-            j'.take (2 * N)) (Classical.propDecidable _)) :
-    leafBit1 C N j De =
-      if validLeaf1 N j then
-        @decide (∃ suf : List Bool, suf.length = ((j.drop (2 * N)).take N).count true ∧
+            j'.take (2 * N))) :
+    leafBit1 C N j De = true ↔
+      validLeaf1 N j = true ∧
+        ∃ suf : List Bool, suf.length = ((j.drop (2 * N)).take N).count true ∧
           C ((j.drop (3 * N)).take (N - ((j.drop (2 * N)).take N).count true) ++ suf) =
-            j.take (2 * N)) (Classical.propDecidable _)
-      else false := by
+            j.take (2 * N) := by
   unfold leafBit1
   cases hval : validLeaf1 N j
   · simp
-  · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+  · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, true_and]
     set y := j.take (2 * N)
     set u := (j.drop (2 * N)).take N
     set p := j.drop (3 * N)
@@ -317,10 +312,8 @@ theorem leafBit1_eq {C : List Bool → List Bool} {N : ℕ}
     have hu_len : u.length = N := by grind
     have hp_len : p.length = N := by grind
     by_cases hr0 : r = 0
-    · simp only [hr0, beq_self_eq_true, ↓reduceIte]
-      apply Bool.eq_iff_iff.2
-      simp only [decide_eq_true_eq, hr0, Nat.sub_zero, List.take_of_length_le hp_len.le,
-        clampOut_eq (hC p hp_len)]
+    · simp only [hr0, beq_self_eq_true, ↓reduceIte, decide_eq_true_eq, Nat.sub_zero,
+        List.take_of_length_le hp_len.le, clampOut_eq (hC p hp_len)]
       exact ⟨fun h => ⟨[], rfl, by simpa using h⟩, fun ⟨s, hs, hCs⟩ => by
         obtain rfl : s = [] := List.eq_nil_of_length_eq_zero hs
         simpa using hCs⟩
@@ -355,10 +348,12 @@ private theorem res1_correct {C : List Bool → List Bool} {N : ℕ} (hN : 1 ≤
   have hhead (b : Bool) : (b :: List.replicate (N - 1) false).take N =
       b :: List.replicate (N - 1) false := List.take_of_length_le (by simp; omega)
   exact resolveBitLeaf_of_pad hN (valid := validLeaf1 N) (f := f1 C N) (fun _ => rfl) ha₁ hor <|
-    leafBit1_eq hC hj fun j' hj' hv' hlt' => by
-      rw [hprev j' hj' hlt']
-      unfold f1
-      simp only [hv', ↓reduceIte, hhead, List.getD_cons_zero]
+    Bool.eq_iff_iff.2 <| by
+      rw [leafBit1_eq hC hj fun j' hj' hv' hlt' => by
+        rw [hprev j' hj' hlt']
+        unfold f1
+        simp only [hv', ↓reduceIte, hhead, List.getD_cons_zero, decide_eq_true_eq]]
+      cases validLeaf1 N j <;> simp
 
 /-- One prefix-search step of `inRangeViaG1`: append `false` if GGM Tree 1 predicts a solution
 starting with `p ++ [false]`, else append `true`. -/
@@ -400,10 +395,10 @@ valid leaf `j` of length `4 * N`. -/
 theorem inRangeViaG1_iff_of_validLeaf1 {C : List Bool → List Bool} {N : ℕ}
     (hC : ∀ x, x.length = N → (C x).length = 2 * N) {r₁ : List Bool}
     (hr₁ : ∀ j : List Bool, j.length = 4 * N → validLeaf1 N j = true →
-      (ggmEval C N r₁ j).getD 0 false =
-        @decide (∃ suf : List Bool, suf.length = ((j.drop (2 * N)).take N).count true ∧
+      ((ggmEval C N r₁ j).getD 0 false = true ↔
+        ∃ suf : List Bool, suf.length = ((j.drop (2 * N)).take N).count true ∧
           C ((j.drop (3 * N)).take (N - ((j.drop (2 * N)).take N).count true) ++ suf) =
-            j.take (2 * N)) (Classical.propDecidable _))
+            j.take (2 * N)))
     {y : List Bool} (hy : y.length = 2 * N) :
     inRangeViaG1 C N r₁ y = true ↔ ∃ x : List Bool, x.length = N ∧ C x = y := by
   refine ⟨inRangeViaG1_sound hC r₁ y, fun hex => ?_⟩
@@ -413,13 +408,14 @@ theorem inRangeViaG1_iff_of_validLeaf1 {C : List Bool → List Bool} {N : ℕ}
       set u := List.replicate (t + 1) false ++ List.replicate rn true
       set pt := p ++ [false] ++ List.replicate rn false
       have hcnt : u.count true = rn := by simp [u, List.count_append, List.count_replicate]
+      have hsub : N - rn = t + 1 := by omega
       have hlen_p0 : (p ++ [false]).length = t + 1 := by simp [hp]
       obtain ⟨hleaf, hv, hy', hu', hp'⟩ := validLeaf1_parts (u := u) (p := pt) hy
         (by grind) (by grind)
-        (by simp [u, hcnt, show N - rn = t + 1 by omega])
-        (by simpa [pt, hcnt, show N - rn = t + 1 by omega] using List.drop_left' hlen_p0)
+        (by simp [u, hcnt, hsub])
+        (by simpa [pt, hcnt, hsub] using List.drop_left' hlen_p0)
       have h := hr₁ (y ++ u ++ pt) hleaf hv
-      rwa [hy', hu', hp', hcnt, show N - rn = t + 1 by omega,
+      rwa [hy', hu', hp', hcnt, hsub,
         show pt.take (t + 1) = p ++ [false] from List.take_left' hlen_p0] at h) hex
   simp [inRangeViaG1, clampOut_eq (hC _ hlen), hCeq]
 
@@ -486,37 +482,34 @@ private theorem validLeaf2_parts {N : ℕ} {u q : List Bool}
 
 /-- Self-reduction correctness of `leafBit2`: if `evalDesc C N De` returns the true Tree-2
 existential bit at index `0` on every strictly lex-earlier valid `4 * N`-bit leaf, then
-`leafBit2 C N r₁ j De` equals the true Tree-2 existential bit on `j` (and `false` when
-`validLeaf2 N j = false`). -/
+`leafBit2 C N r₁ j De = true` holds if and only if `validLeaf2 N j = true` and the prefix of `j`
+admits a suffix rejected by `inRangeViaG1 C N r₁`. -/
 theorem leafBit2_eq {C : List Bool → List Bool} {N : ℕ} (r₁ : List Bool)
     {j : List Bool} {De : HistreeDesc} (hj : j.length = 4 * N)
     (hprev : ∀ j' : List Bool, j'.length = 4 * N → validLeaf2 N j' = true →
       BitString.binaryValue j' < BitString.binaryValue j →
-      ((evalDesc C N De j').getD []).getD 0 false =
-        @decide (∃ suf : List Bool, suf.length = (j'.take (2 * N)).count true ∧
+      (((evalDesc C N De j').getD []).getD 0 false = true ↔
+        ∃ suf : List Bool, suf.length = (j'.take (2 * N)).count true ∧
           inRangeViaG1 C N r₁
             ((j'.drop (2 * N)).take (2 * N - (j'.take (2 * N)).count true) ++ suf) =
-            false) (Classical.propDecidable _)) :
-    leafBit2 C N r₁ j De =
-      if validLeaf2 N j then
-        @decide (∃ suf : List Bool, suf.length = (j.take (2 * N)).count true ∧
+            false)) :
+    leafBit2 C N r₁ j De = true ↔
+      validLeaf2 N j = true ∧
+        ∃ suf : List Bool, suf.length = (j.take (2 * N)).count true ∧
           inRangeViaG1 C N r₁
             ((j.drop (2 * N)).take (2 * N - (j.take (2 * N)).count true) ++ suf) =
-            false) (Classical.propDecidable _)
-      else false := by
+            false := by
   unfold leafBit2
   cases hval : validLeaf2 N j
   · simp
-  · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+  · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, true_and]
     set u := j.take (2 * N)
     set q := j.drop (2 * N)
     set r := u.count true
     have hu_len : u.length = 2 * N := by grind
     have hq_len : q.length = 2 * N := by grind
     by_cases hr0 : r = 0
-    · simp only [hr0, beq_self_eq_true, ↓reduceIte]
-      apply Bool.eq_iff_iff.2
-      simp only [Bool.not_eq_true', decide_eq_true_eq, hr0, Nat.sub_zero,
+    · simp only [hr0, beq_self_eq_true, ↓reduceIte, Bool.not_eq_true', Nat.sub_zero,
         List.take_of_length_le hq_len.le]
       exact ⟨fun h => ⟨[], rfl, by simpa using h⟩, fun ⟨s, hs, hCs⟩ => by
         obtain rfl : s = [] := List.eq_nil_of_length_eq_zero hs
@@ -551,10 +544,12 @@ private theorem res2_correct {C : List Bool → List Bool} {N : ℕ} (hN : 1 ≤
   have hhead (b : Bool) : (b :: List.replicate (N - 1) false).take N =
       b :: List.replicate (N - 1) false := List.take_of_length_le (by simp; omega)
   exact resolveBitLeaf_of_pad hN (valid := validLeaf2 N) (f := f2 C N r₁) (fun _ => rfl) ha₁ hor <|
-    leafBit2_eq r₁ hj fun j' hj' hv' hlt' => by
-      rw [hprev j' hj' hlt']
-      unfold f2
-      simp only [hv', ↓reduceIte, hhead, List.getD_cons_zero]
+    Bool.eq_iff_iff.2 <| by
+      rw [leafBit2_eq r₁ hj fun j' hj' hv' hlt' => by
+        rw [hprev j' hj' hlt']
+        unfold f2
+        simp only [hv', ↓reduceIte, hhead, List.getD_cons_zero, decide_eq_true_eq]]
+      cases validLeaf2 N j <;> simp
 
 /-- One prefix-search step of `lexFirstNonImage`. -/
 private def lexFirstStep (C : List Bool → List Bool) (N : ℕ) (r₂ q : List Bool) : List Bool :=
@@ -601,10 +596,10 @@ theorem lexFirstNonImage_spec_of_validLeaf2 {C : List Bool → List Bool} {N : �
     (hr₁ : ∀ y : List Bool, y.length = 2 * N →
       (inRangeViaG1 C N r₁ y = true ↔ ∃ x : List Bool, x.length = N ∧ C x = y))
     (hr₂ : ∀ j : List Bool, j.length = 4 * N → validLeaf2 N j = true →
-      (ggmEval C N r₂ j).getD 0 false =
-        @decide (∃ suf : List Bool, suf.length = (j.take (2 * N)).count true ∧
+      ((ggmEval C N r₂ j).getD 0 false = true ↔
+        ∃ suf : List Bool, suf.length = (j.take (2 * N)).count true ∧
           inRangeViaG1 C N r₁ ((j.drop (2 * N)).take (2 * N - (j.take (2 * N)).count true) ++
-            suf) = false) (Classical.propDecidable _)) :
+            suf) = false)) :
     (lexFirstNonImage C N r₂).length = 2 * N ∧
       ∀ x : List Bool, x.length = N → C x ≠ lexFirstNonImage C N r₂ := by
   obtain ⟨y₀, hy₀, hny₀⟩ := exists_nonImage (C := C) hN
@@ -618,13 +613,14 @@ theorem lexFirstNonImage_spec_of_validLeaf2 {C : List Bool → List Bool} {N : �
       set u := List.replicate (t + 1) false ++ List.replicate rn true
       set qt := q ++ [false] ++ List.replicate rn false
       have hcnt : u.count true = rn := by simp [u, List.count_append, List.count_replicate]
+      have hsub : 2 * N - rn = t + 1 := by omega
       have hlen_q0 : (q ++ [false]).length = t + 1 := by simp [hq]
       obtain ⟨hleaf, hv, hu', hq'⟩ :=
         validLeaf2_parts (N := N) (u := u) (q := qt) (by grind) (by grind)
-        (by simp [u, hcnt, show 2 * N - rn = t + 1 by omega])
-        (by simpa [qt, hcnt, show 2 * N - rn = t + 1 by omega] using List.drop_left' hlen_q0)
+        (by simp [u, hcnt, hsub])
+        (by simpa [qt, hcnt, hsub] using List.drop_left' hlen_q0)
       have h := hr₂ (u ++ qt) hleaf hv
-      rw [hu', hq', hcnt, show 2 * N - rn = t + 1 by omega,
+      rw [hu', hq', hcnt, hsub,
         show qt.take (t + 1) = q ++ [false] from List.take_left' hlen_q0] at h
       simpa only [List.nil_append] using h) hex
   exact ⟨hlen, fun x hx hCx =>
@@ -709,10 +705,10 @@ theorem avoidSelectBits_spec {C : List Bool → List Bool} {N : ℕ} (hN : 1 ≤
           lexFirstNonImage_spec_of_validLeaf2 (r₁ := r₁) hN hC
             (fun y hy => inRangeViaG1_iff_of_validLeaf1 hC (fun j hj hv => by
               rw [hr₁_eval j hj, f1]
-              simp only [hv, ↓reduceIte, htake_N, List.getD_cons_zero]) hy)
+              simp only [hv, ↓reduceIte, htake_N, List.getD_cons_zero, decide_eq_true_eq]) hy)
             fun j hj hv => by
               rw [hr₂_eval j hj, f2]
-              simp only [hv, ↓reduceIte, htake_N, List.getD_cons_zero]
+              simp only [hv, ↓reduceIte, htake_N, List.getD_cons_zero, decide_eq_true_eq]
       · simpa only [Bool.false_eq_true, ↓reduceIte] using
           hfail_spec (f2 C N r₁) (fun j _ => length_f2 C N r₁ j) hf2
     · simpa only [↓reduceIte] using hfail_spec (f1 C N) (fun j _ => length_f1 C N j) hf1

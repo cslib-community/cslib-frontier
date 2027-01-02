@@ -52,6 +52,8 @@ between `Reach` and arbitrary marked `s`–`t` reachability `STReach` (including
 
 ## Main results
 
+* `Cslib.Logic.FO.Ordered.relMap_decode_graphVocabulary`: the edge relation of a decoded graph, read
+  off its truth table.
 * `Cslib.Logic.FO.Ordered.posTCDefinable_Reach`, `Cslib.Logic.FO.Ordered.tcDefinable_Reach`:
   `Reach` is definable in positive FO(TC).
 * `Cslib.Logic.FO.Ordered.PosTCDefinable.of_reduces_Reach`,
@@ -94,6 +96,18 @@ private theorem realize_max_eq {L : Language} {M : Structure L} {α : Type} (v :
       invFun := fun _ => 0
       left_inv := fun _ => Subsingleton.elim _ _
       right_inv := fun ⟨_, .adj⟩ => rfl }
+
+/-- In the graph decoded from an input `a`, the edge from `u` to `v` is entry `v * a.card + u` of
+the first truth table. -/
+theorem relMap_decode_graphVocabulary (a : EncodedStructure) (u v : Fin a.card) :
+    (graphVocabulary.decode a).RelMap Language.adj ![u, v] ↔
+      (a.tables.headD []).getD (v * a.card + u) false = true := by
+  have htab : graphVocabulary.table a ⟨2, Language.adj⟩ = a.tables.headD [] := by
+    change a.tables.getD 0 [] = a.tables.headD []
+    cases a.tables <;> rfl
+  have hidx : tupleIndex ![u, v] = v * a.card + u := by
+    simp [tupleIndex_apply, Fin.sum_univ_two, Nat.add_comm]
+  rw [Vocabulary.relMap_decode, htab, hidx]
 
 /-- The directed edge relation of an ordered graph structure. `Language.graph.Structure (Fin n)`
 interprets `Language.adj` as an arbitrary binary relation, so directed arcs and self-loops

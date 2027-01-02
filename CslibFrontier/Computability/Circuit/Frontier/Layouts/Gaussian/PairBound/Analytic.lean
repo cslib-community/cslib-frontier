@@ -82,6 +82,7 @@ open scoped ENNReal NNReal RealInnerProductSpace Interval
 namespace Cslib.Circuits.Frontier.Gaussian.PairBound
 
 open Cslib.Circuits.Frontier.Switched
+open Cslib.ForMathlib.ProbabilityTheory (integral_sq_gaussianReal_zero)
 
 /-! ### Part 1: Polynomial `arccos` majorants and `starStraddleCost_le` -/
 
@@ -873,12 +874,6 @@ private theorem integral_abs_cube_gaussianReal (v : ℝ≥0) :
   rw [integral_abs_pow_gaussianReal v 3 integral_Ioi_cube_mul_exp_half]
   ring
 
-private theorem integral_sq_gaussianReal (v : ℝ≥0) :
-    ∫ x, x ^ 2 ∂gaussianReal 0 v = v := by
-  have h := variance_fun_id_gaussianReal (μ := 0) (v := v)
-  rw [variance_eq_integral measurable_id'.aemeasurable, integral_id_gaussianReal] at h
-  simpa only [id_eq, sub_zero] using h
-
 private theorem integrable_sq_gaussianReal (v : ℝ≥0) :
     Integrable (fun x : ℝ => x ^ 2) (gaussianReal 0 v) :=
   (memLp_id_gaussianReal (μ := 0) (v := v) 2).integrable_sq
@@ -1046,7 +1041,7 @@ private theorem integral_sq_inner_stdGaussian (w : E) :
     ∫ x, ⟪w, x⟫ ^ 2 ∂stdGaussian E = ‖w‖ ^ 2 := by
   have h := integral_map (μ := stdGaussian E) (φ := fun x : E => ⟪w, x⟫)
     (by fun_prop) (f := fun z : ℝ => z ^ 2) (by fun_prop)
-  rw [stdGaussian_map_inner, integral_sq_gaussianReal, NNReal.coe_pow, coe_nnNorm] at h
+  rw [stdGaussian_map_inner, integral_sq_gaussianReal_zero, NNReal.coe_pow, coe_nnNorm] at h
   exact h.symm
 
 private theorem integral_abs_mul_abs_le_half_sum (w₁ w₂ : E) :
@@ -1174,13 +1169,13 @@ private theorem integral_abs_mul_abs_unit_le_hCub {e₁ e₂ : E} (h1 : ‖e₁�
           integral_add (show Integrable (fun y : ℝ => y ^ 2 - z ^ 2) _ from
             (integrable_sq_gaussianReal _).sub (integrable_const _)) (hcap_g.const_mul 2),
           integral_sub (integrable_sq_gaussianReal _) (integrable_const _),
-          integral_sq_gaussianReal, NNReal.coe_pow, coe_nnNorm, integral_const, probReal_univ,
+          integral_sq_gaussianReal_zero, NNReal.coe_pow, coe_nnNorm, integral_const, probReal_univ,
           one_smul, integral_const_mul]
         dsimp only [Pi.add_apply]
         linarith only [mul_le_mul_of_nonneg_left hcap_le zero_le_two]
     simp only [Pi.add_apply, integral_add hsub ((integrable_abs_cube_gaussianReal _).const_mul _),
       integral_sub (integrable_const _) (integrable_sq_gaussianReal _), integral_const,
-      probReal_univ, one_smul, integral_sq_gaussianReal, integral_const_mul,
+      probReal_univ, one_smul, integral_sq_gaussianReal_zero, integral_const_mul,
       integral_abs_cube_gaussianReal, NNReal.coe_pow, coe_nnNorm] at hmono
     refine hmono.trans ((show _ = ρ + 8 / (3 * π) * (1 - ρ) * √(((1 - ρ) / 2) / ((1 + ρ) / 2)) by
       dsimp only [ρ] at h1p h1m ⊢

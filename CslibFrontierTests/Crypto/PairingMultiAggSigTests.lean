@@ -890,7 +890,7 @@ example :
     (let budget := savedCoinBudget 1 1 1 1 20
      5.44 * ((budget + 1 : ℕ) : ℝ) *
          ((1 / 2 ^ 12 : ℝ) + ((budget + budget + 1 : ℕ) : ℝ) / 2 ^ 20) +
-       (7 : ℝ)⁻¹ + 3 / 2 ^ 20 < 1) ∧
+       (7 : ℝ)⁻¹ + 1 / 2 ^ 20 < 1) ∧
     ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
       (machine : Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
       (B : Probability.ControlTime.ControlProfile),
@@ -910,7 +910,7 @@ example :
                 (biDecodablePrimePairing.toDecodablePairingGroupFamily.blsBankedCoCDHAdversary
                   machine c e keyC keyD) n) : ℝ) +
               ((budget + budget + 1 : ℕ) : ℝ) / 2 ^ n) +
-            (biDecodablePrimePairing.G₀.order d7 : ℝ)⁻¹ + 3 / 2 ^ n := by
+            (biDecodablePrimePairing.G₀.order d7 : ℝ)⁻¹ + 1 / 2 ^ n := by
   refine ⟨by simp only [savedCoinBudget]; norm_num, ?_⟩
   exact exists_koskWordGame_savedCoin_le_coCdh_of_isOraclePPT biDecodablePrimePairing
     (description := fun _ => d7)
@@ -1886,11 +1886,11 @@ example (P : BiDecodablePairingGroupFamily) (description : ℕ → P.G₀.Desc)
     (hCoCDH : P.G₀.CoCDH P.G₁ fun n => PMF.pure (description n))
     (hdescription : PolynomiallyBounded fun n => (P.G₀.encDesc (description n)).length) :
     Negligible (fun n => Game.succProbability (wordKoskGame
-        P.toDecodablePairingGroupFamily n (description n)
+        P n (description n)
         (sampleKoskWordForger P.toPairingGroupFamily n))) ∧
       Negligible (fun n => Game.succProbability (wordDistinctGame
         P n (description n) (sampleDistinctWordForger P.toPairingGroupFamily n))) := by
-  have hKosk := CoCDH.wordKoskEufCma_bgls P.toDecodablePairingGroupFamily hCoCDH hdescription
+  have hKosk := CoCDH.wordKoskEufCma_bgls P hCoCDH hdescription
   have hDist := CoCDH.wordDistinctEufCma_bgls P ψ hψ ψEncoded hψEncoded hψPoly hCoCDH hdescription
   exact ⟨Game.Indistinguishable.negligible_succProbability hKosk
       (sampleKoskWordForger P.toPairingGroupFamily) (isOraclePPT_sampleKoskWordForger _),
@@ -2157,7 +2157,7 @@ example (P : BiDecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) [Fintype
       wordAggregateVerify P d (us.map (P.G₁.encode d)) (List.replicate us.length 0)
         (P.G₀.encode d 0) = false ∧
       wordAggregateVerify P d [pkU, pkNeg] [h, h] (P.G₀.encode d 0) = false ∧
-      Game.succProbability (wordKoskGame P.toDecodablePairingGroupFamily n d
+      Game.succProbability (wordKoskGame P n d
         (wordKoskZeroSigForger P.toPairingGroupFamily n)) = 0 ∧
       Game.succProbability (wordDistinctGame P n d
         (wordDistinctZeroSigForger P.toPairingGroupFamily n)) = 0 ∧
@@ -2207,7 +2207,7 @@ example (P : BiDecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) [Fintype
 probability `0`; `wordDistinctGame` also rejects duplicate messages and non-canonical `G₁` keys
 (`Nat.bits 8` modulo `7`) with probability `0`. -/
 example (P : BiDecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)] :
-    wordKoskGame P.toDecodablePairingGroupFamily n d (fun _ _ => pure ⟨[], [], [], []⟩) true = 0 ∧
+    wordKoskGame P n d (fun _ _ => pure ⟨[], [], [], []⟩) true = 0 ∧
       wordDistinctGame P n d (fun _ _ => pure ⟨[], [], []⟩) true = 0 ∧
       wordDistinctGame P n d (fun _ pk => pure ⟨[pk, pk], [[false], [false]], P.G₀.encode d 0⟩)
         true = 0 ∧
@@ -2321,7 +2321,7 @@ private theorem half_le_succProbability_wordDistinctGame_break (n : ℕ) (d : Pr
 
 private theorem half_le_succProbability_wordKoskGame_break (n : ℕ) (d : PrimeDesc) :
     (1 / 2 : ℝ≥0) ≤ Game.succProbability
-      (wordKoskGame biDecodablePrimePairing.toDecodablePairingGroupFamily n d
+      (wordKoskGame biDecodablePrimePairing n d
         (breakBglsKoskForger n)) := by
   refine Game.le_succProbability_iff_le_apply_true.mpr ?_
   rw [ENNReal.coe_div (by norm_num), ENNReal.coe_one, ENNReal.coe_ofNat, one_div]
@@ -2358,7 +2358,7 @@ whenever `H([]) ≠ 0` (probability `6 / 7 ≥ 1 / 2`, showing sharpness of the 
 small-order term). -/
 example :
     (1 / 2 : ℝ≥0) ≤ Game.succProbability
-      (wordKoskMultiFreshGame biDecodablePrimePairing.toDecodablePairingGroupFamily 0 d7
+      (wordKoskMultiFreshGame biDecodablePrimePairing 0 d7
         (fun d pk => pure ⟨List.replicate 7 pk, List.replicate 7 [], List.replicate 7 none,
           biDecodablePrimePairing.G₀.encode d 0⟩)) := by
   refine Game.le_succProbability_iff_le_apply_true.mpr ?_
@@ -2414,7 +2414,7 @@ uniform strict oracle-PPT forgers break both games with probability at least `1 
 computability assumption on `description`. -/
 example (description : ℕ → PrimeDesc) :
     ¬ WordDistinctEUFCMA biDecodablePrimePairing description ∧
-      ¬ WordKoskEUFCMA biDecodablePrimePairing.toDecodablePairingGroupFamily description := by
+      ¬ WordKoskEUFCMA biDecodablePrimePairing description := by
   refine ⟨?_, ?_⟩
   · intro hsec
     have hneg := hsec breakBglsDistinctForger isOraclePPT_breakBglsDistinctForger
@@ -2566,7 +2566,7 @@ example :
       (bglsDistinctBankedCoCDHAdversary biDecodablePrimePairing (fun p => p.2)
         mD 2 0 35 0) 16)
     εK ≤ 1 / 1000 → εD ≤ 1 / 1000 →
-      (Game.succProbability (wordKoskGame biDecodablePrimePairing.toDecodablePairingGroupFamily
+      (Game.succProbability (wordKoskGame biDecodablePrimePairing
           16 d2003 (fun _ _ => pure ⟨[], [], [], []⟩)) : ℝ) ≤
           bglsKoskConcreteError 3 (biDecodablePrimePairing.G₀.order d2003) 16 εK ∧
         bglsKoskConcreteError 3 (biDecodablePrimePairing.G₀.order d2003) 16 εK < 1 ∧
@@ -2597,7 +2597,7 @@ example :
       ProbOracleComp.runWith_map, ProbOracleComp.runWith_pure, PMF.pure_map, Prod.map_apply,
       id_eq, ha]
   refine ⟨succProbability_wordKoskGame_le_of_runOracle
-      biDecodablePrimePairing.toDecodablePairingGroupFamily (fun _ => d2003) mK 16 3 35 hkey
+      biDecodablePrimePairing (fun _ => d2003) mK 16 3 35 hkey
       (fun _ _ _ => pure ⟨[], [], [], []⟩)
       (fun _ _ => hrun 2 encWordKoskForgery ⟨[], [], [], []⟩ rfl _),
     ?_, succProbability_wordDistinctGame_le_of_runOracle biDecodablePrimePairing
@@ -2625,7 +2625,7 @@ example :
           (biDecodablePrimePairing.G₀.coCdhGame biDecodablePrimePairing.G₁ fun _ => PMF.pure d7)
           (WithinCoCDHControl biDecodablePrimePairing.toPairingGroupFamily) εCoCDH →
         ∀ n : ℕ,
-          (Game.succProbability (wordKoskGame biDecodablePrimePairing.toDecodablePairingGroupFamily
+          (Game.succProbability (wordKoskGame biDecodablePrimePairing
             n d7 (wordKoskZeroSigForger biDecodablePrimePairing.toPairingGroupFamily n)) : ℝ) ≤
             bglsKoskConcreteError (savedCoinBudget c e keyC keyD n)
               (biDecodablePrimePairing.G₀.order d7) n (εCoCDH n B)) ∧
@@ -2644,7 +2644,7 @@ example :
       (fun _ : ℕ => (biDecodablePrimePairing.G₀.encDesc d7).length) :=
     PolynomiallyBounded.const _
   refine ⟨exists_wordKoskGame_le_of_cocdhControlWithin
-      biDecodablePrimePairing.toDecodablePairingGroupFamily hpb
+      biDecodablePrimePairing hpb
       (isOraclePPT_wordKoskZeroSigForger _),
     exists_wordDistinctGame_le_of_cocdhControlWithin biDecodablePrimePairing
       (fun _ => LinearMap.id) (fun _ => rfl) (fun p => p.2) (fun _ _ => rfl)
@@ -2663,7 +2663,7 @@ example (description : ℕ → PrimeDesc) :
           (wordRogueKeyForger biDecodablePrimePairing.toPairingGroupFamily 0) = PMF.pure true ∧
       wordDistinctGame biDecodablePrimePairing 0 d7
           (wordRogueKeyForger biDecodablePrimePairing.toPairingGroupFamily 0) = PMF.pure false ∧
-      wordKoskGame biDecodablePrimePairing.toDecodablePairingGroupFamily 0 d7
+      wordKoskGame biDecodablePrimePairing 0 d7
           (wordKoskZeroSigForger biDecodablePrimePairing.toPairingGroupFamily 0) =
           PMF.pure false ∧
       wordDistinctGame biDecodablePrimePairing 0 d7
@@ -2680,7 +2680,7 @@ example (description : ℕ → PrimeDesc) :
           (fun _ _ => PMF.pure false) WordAggForger.IsOraclePPT ∧
       ¬ Game.SuccWithin
           (fun (forger : WordKoskForger biDecodablePrimePairing.toPairingGroupFamily) m =>
-            wordKoskGame biDecodablePrimePairing.toDecodablePairingGroupFamily m d7 (forger m))
+            wordKoskGame biDecodablePrimePairing m d7 (forger m))
           (fun (_ : ℕ) (_ : Unit) A => ∀ k d pk, (A k d pk).IsQueryBounded 0)
           (fun _ _ => (1 / 8 : ℝ≥0)) ∧
       ¬ Game.SuccWithin
@@ -2696,13 +2696,13 @@ example (description : ℕ → PrimeDesc) :
     isOraclePPT_wordRogueKeyForger _,
     wordUnrestrictedGame_rogueKeyForger_eq_pure_true biDecodablePrimePairing d7 0,
     wordDistinctGame_wordRogueKeyForger_eq_pure_false biDecodablePrimePairing d7 0,
-    wordKoskGame_zeroSig_eq_pure_false biDecodablePrimePairing.toDecodablePairingGroupFamily d7 0,
+    wordKoskGame_zeroSig_eq_pure_false biDecodablePrimePairing d7 0,
     wordDistinctGame_zeroSig_eq_pure_false biDecodablePrimePairing d7 0,
     not_wordUnrestrictedGame_succWithin_of_lt_one biDecodablePrimePairing (fun _ => d7)
       (Resource := Unit) (Within := fun _ _ A => ∀ k d pk, (A k d pk).IsQueryBounded 0)
       (n := 0) (r := ()) (fun k d pk => isQueryBounded_wordRogueKeyForger _ k d pk) (by norm_num),
     not_wordUnrestrictedEUFCMA biDecodablePrimePairing description,
-    not_wordKoskGame_succWithin_of_inv_order biDecodablePrimePairing.toDecodablePairingGroupFamily
+    not_wordKoskGame_succWithin_of_inv_order biDecodablePrimePairing
       (fun _ => d7) (Resource := Unit)
       (Within := fun _ _ A => ∀ k d pk, (A k d pk).IsQueryBounded 0)
       (n := 0) (r := ()) (fun k d pk => isQueryBounded_wordKoskGenSigForger _ k d pk)

@@ -94,6 +94,109 @@ private example :
       BlockwiseMACForger.WithinQueries (fun _ _ => (3 : ℝ≥0) / 4) :=
   not_succWithin_blockwiseGame_noIdentifier fixed12MAC ⟨0, by decide, by norm_num⟩
 
+private noncomputable def uniformKey12MAC : MACScheme where
+  msgLen _ := 12
+  msgLen_polyTime := by realize_ppt
+  keyGen _ := BitString.sampleList 2
+  sign sk _ := pure sk
+  verify sk _ tag := decide (tag = sk)
+  keyGen_ppt := by realize_ppt
+  sign_ppt := by realize_ppt
+  verify_polyTime := by realize_ppt
+  verify_sign _ _ _ _ _ tag htag := by
+    rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at htag
+    simp [htag]
+
+private example :
+    (Game.SuccWithin
+      (fun (F : BlockwiseMACForger) n =>
+        ProbComp.eval (uniformKey12MAC.blockwiseGame fullEncoder F.toAdversary n))
+      BlockwiseMACForger.WithinQueries
+      (fun n r =>
+        (if r.1 * r.2 = 0 then (1 / 4 : ℝ≥0) else 1) +
+          ((∑ i ∈ Finset.range r.1, i : ℕ) : ℝ≥0) /
+            2 ^ fieldWidth (uniformKey12MAC.msgLen n))) ∧
+    (∀ F : BlockwiseMACForger, BlockwiseMACForger.WithinQueries 0 (0, 6) F →
+      Game.succProbability
+        (ProbComp.eval (uniformKey12MAC.blockwiseGame fullEncoder F.toAdversary 0)) ≤
+        (1 / 4 : ℝ≥0)) := by
+  let ε : ℕ → ℕ → ℝ≥0 := fun _ q => if q = 0 then (1 / 4 : ℝ≥0) else 1
+  have hsuff : Game.SuccWithin
+      (fun A n => ProbComp.eval (uniformKey12MAC.eufCmaGame A n)) Game.WithinQueries ε := by
+    intro n q A hq
+    by_cases hq0 : q = 0
+    · subst hq0
+      let H (sk : List Bool) := OracleComp.sumHandler
+        (fun k => StateT.lift (ProbComp.unifFin k)) (uniformKey12MAC.signingOracle n sk)
+      have hindep : ∀ {α : Type} (p : FunctionOracleComp Unit α) (s sk : _), p.IsQueryBounded 0 →
+          (OracleComp.interpret (H sk) p).run s = (OracleComp.interpret (H []) p).run s := by
+        intro α p
+        induction p with
+        | pure a =>
+          intro _ _ _
+          rfl
+        | liftBind q cont ih =>
+          intro s sk hbd
+          cases q with
+          | inl k =>
+            exact congrArg (Bind.bind (ProbComp.unifFin k)) (funext fun x =>
+              ih x s sk ((OracleComp.IsCostBounded.liftBind_iff.mp hbd).2 x))
+          | inr r =>
+            exact absurd (OracleComp.IsCostBounded.liftBind_iff.mp hbd).1 (by simp)
+      have hcomm : ProbComp.eval (uniformKey12MAC.eufCmaGame A n) =
+          (ProbComp.eval ((OracleComp.interpret (H []) (A n [])).run [])).bind fun out =>
+            (BitString.uniformList 2).bind fun sk =>
+              PMF.pure ((out.1.1.length == 12) && !out.2.contains out.1.1 &&
+                decide (out.1.2 = sk)) := by
+        unfold MACScheme.eufCmaGame
+        simp only [ProbComp.eval_bind, ProbComp.eval_pure]
+        conv_lhs =>
+          arg 2
+          ext sk
+          rw [hindep (A n []) [] sk hq]
+        simpa only [uniformKey12MAC, BitString.eval_sampleList] using PMF.bind_comm _ _ _
+      have hle :
+          ProbComp.eval (uniformKey12MAC.eufCmaGame A n) true ≤ ((1 / 4 : ℝ≥0) : ENNReal) := by
+        rw [hcomm, PMF.bind_apply]
+        refine (tsum_le_tsum fun out => mul_le_mul' le_rfl ?_).trans_eq (by
+          rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul])
+        rw [PMF.bind_apply]
+        refine ((tsum_le_tsum fun sk => ?_).trans_eq (tsum_ite_eq out.1.2 _)).trans
+          ((BitString.uniformList_apply_le 2 out.1.2).trans_eq (by norm_num))
+        by_cases heq : sk = out.1.2
+        · subst heq
+          simp only [↓reduceIte]
+          exact mul_le_of_le_one_right zero_le (PMF.coe_le_one _ _)
+        · simp [PMF.pure_apply, Ne.symm heq, heq]
+      simpa only [ε, ↓reduceIte, Game.succProbability, ENNReal.toNNReal_coe] using
+        ENNReal.toNNReal_mono ENNReal.coe_ne_top hle
+    · simpa only [ε, hq0, ↓reduceIte] using Game.succProbability_le_one _
+  have hblock := succWithin_blockwiseGame_of_withinQueries uniformKey12MAC hsuff
+  refine ⟨hblock, fun F hF => ?_⟩
+  simpa only [ε, Nat.zero_mul, ↓reduceIte, Finset.range_zero, Finset.sum_empty, Nat.cast_zero,
+    zero_div, add_zero] using hblock 0 (0, 6) F hF
+
+private example :
+    ¬ Game.SuccWithin
+      (fun A n => ProbComp.eval (uniformKey12MAC.eufCmaGame A n))
+      Game.WithinQueries (fun _ _ => (3 : ℝ≥0) / 4) := by
+  let A : Forger := fun _ _ =>
+    ProbOracleComp.query ((), List.replicate 12 false) >>= fun sk =>
+      pure (List.replicate 12 true, sk)
+  have hq : Game.WithinQueries 0 1 A :=
+    (ProbOracleComp.IsQueryBounded.query ((), List.replicate 12 false)).bind fun _ =>
+      OracleComp.IsCostBounded.pure _ 0
+  refine Game.SuccWithin.not_of_lt 0 1 A hq ?_
+  have hwin : ProbComp.eval (uniformKey12MAC.eufCmaGame A 0) = PMF.pure true := by
+    unfold MACScheme.eufCmaGame MACScheme.signingOracle SignatureScheme.signingOracleOn
+    simp only [A, uniformKey12MAC, ProbOracleComp.query, OracleComp.interpret_bind,
+      OracleComp.interpret_query, OracleComp.interpret_pure, OracleComp.sumHandler,
+      StateT.run_bind, StateT.run_pure]
+    dsimp only [StateT.run]
+    simp [PMF.map, Function.comp_def]
+  rw [hwin, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
+  norm_num
+
 /- ### Section 2: Concrete WordROM (`malleableScheme`) 1-query SUF/EUF separation -/
 
 private def encUnitDigest : Unit ↪ List Bool where

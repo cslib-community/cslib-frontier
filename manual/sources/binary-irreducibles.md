@@ -1,4 +1,13 @@
-# Sequences of binary irreducible polynomials
+# Binary irreducible polynomials
+
+<a id="shoup1990-coprime"></a>
+## shoup1990-coprime
+
+The [Shoup source record](../sources.md#shoup1990) gives the bibliographic details and the author manuscript dated 1989-01-31 (bibliography key `Shoup1990`).
+
+[Coprime.lean](../../CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/BinaryIrreducible/Coprime.lean) adapts Lemma 2.4 and the pairwise combination in Theorem 2.1, Step 2 (Section 2, page 7 of the manuscript).
+For two given binary irreducibles of coprime degrees, it computes the minimal polynomial of the sum of their roots by binary row reduction rather than multiplying the conjugate factors.
+It certifies deterministic multitape time polynomial in the actual coefficient list lengths, not Shoup's operation count or the iteration over all prime-power factors.
 
 <a id="ugolini2012"></a>
 ## ugolini2012

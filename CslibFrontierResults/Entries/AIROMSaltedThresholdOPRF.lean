@@ -7,7 +7,14 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
-import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF
+import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.Scheme
+import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.Blindness
+import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.BFROM
+import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.CDHGame
+import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.ThresholdCDH
+import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.AIROM
+import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.Separation
 
 /-!
 # Collected results: Salted random-oracle threshold OPRF in AI-ROM and BF-ROM

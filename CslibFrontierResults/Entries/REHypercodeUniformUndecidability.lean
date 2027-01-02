@@ -31,7 +31,18 @@ register_result "re-hypercode-uniform-undecidability" where
   corollaries := [
     Cslib.Language.not_computablePred_isUniformCode_setOf_dom
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source checks (Claude Code, within the authoring \
+    fleet; not human review) against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8; \
+    scan SHA-256 10c9ada5…a83bab), read from rendered page images. Full check by claude-source-t91 \
+    at commit c72780a989, pp. 522, 552–554 and 574–577: FAIL, because the theorems then admitted \
+    presentations of languages containing the empty word while p. 575 takes L ⊆ X⁺ \
+    (https://github.com/cslib-community/cslib-frontier/pull/26151#issuecomment-8303767990). After \
+    the fix, delta re-check by claude-source-t91-r2 at commit df8ffd9bc7, the merged head of \
+    #26151 (merge commit a6f4d959cb), pp. 552–554, 575 and 576: PASS \
+    (https://github.com/cslib-community/cslib-frontier/pull/26151#issuecomment-8303915933). The \
+    outside-fleet review of #26151 was a code review, not a source check. This entry file and the \
+    modules it imports are byte-identical between commit df8ffd9bc7 and main at commit e1f62b7762."
   scope := "Source corrected. Table 9.1 (p. 576) marks L_h (hypercodes) and L_u (uniform codes) \
     as decidable 'always' (remark: 'always finite'). By p. 575 the language L ⊆ X⁺ is given \
     'in some constructive way', and footnote 40 says it 'could be given by a grammar or an \

@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses
-public import CslibFrontier.Computability.Complexity.Problems.MaxCut
+public import CslibFrontier.Computability.Complexity.Problems.MaxCut.Gain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -64,6 +64,25 @@ encodes a cut admitting no improving single-vertex flip. -/
     ∀ v ∈ endpoints E,
       cutWeight E (Function.update (cutSide E u) v (!(cutSide E u v))) ≤ cutWeight E (cutSide E u)
 
+/-- A cut witness is locally optimal exactly when its length is valid and
+every label has nonpositive flip gain. Absent labels have zero gain. -/
+theorem localMaxCut_iff_vertexGain {E : List WeightedEdge} {u : List Bool} :
+    LocalMaxCut E u ↔
+      u.length = (endpoints E).length ∧ ∀ v, vertexGain E (cutSide E u) v ≤ 0 := by
+  constructor
+  · intro h
+    refine ⟨h.1, fun v => ?_⟩
+    by_cases hv : v ∈ endpoints E
+    · have hcut := h.2 v hv
+      unfold vertexGain
+      omega
+    · rw [vertexGain_eq_zero_of_not_mem_endpoints hv]
+  · rintro ⟨hlen, hs⟩
+    refine ⟨hlen, fun v _ => ?_⟩
+    have h := hs v
+    unfold vertexGain at h
+    omega
+
 /-- Reading a cut represented by mapping the endpoints returns the assigned side. -/
 theorem cutSide_map_endpoints (E : List WeightedEdge) (side : ℕ → Bool)
     {v : ℕ} (hv : v ∈ endpoints E) :
@@ -102,8 +121,9 @@ theorem endpoints_polyTime (hE : ComputableInPolyTime E enc encWeightedEdges) :
   unfold endpoints
   fun_prop
 
+/-- Read the color at a computed vertex from a native cut witness in polynomial time. -/
 @[fun_prop]
-private theorem cutSide_polyTime (hE : ComputableInPolyTime E enc encWeightedEdges)
+theorem cutSide_polyTime (hE : ComputableInPolyTime E enc encWeightedEdges)
     (hu : ComputableInPolyTime u enc encBits) (hv : ComputableInPolyTime v enc encNat) :
     ComputableInPolyTime (fun x => cutSide (E x) (u x) (v x)) enc encBool := by
   unfold cutSide

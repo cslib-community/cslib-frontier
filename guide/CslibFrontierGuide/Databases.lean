@@ -226,9 +226,9 @@ by membership of its restrictions in every original table. The
 an acyclic chain with an empty leaf. An empty family of relation occurrences is rejected
 by convention; a nonempty family may contain a zero-attribute relation.
 
-See the [GYO result record][gyo-result] for the full statement scope and formal proof
-connections. This is set semantics; for duplicate-preserving joins and nulls, compare
-{ref "sql-query-semantics"}[SQL Query Semantics].
+See the [GYO acyclic query recognition result record][gyo-result] for the full statement
+scope and formal proof connections. This is set semantics; for duplicate-preserving joins and
+nulls, compare {ref "sql-query-semantics"}[SQL Query Semantics].
 
 [relational-tests]: https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/Databases/Yannakakis.lean
 [gyo-result]: https://www.cslib.io/cslib-frontier/viz/results.html#r=gyo-acyclic-query-join-tree

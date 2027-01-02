@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.Languages.Code.ChannelsSID
 public import CslibFrontier.Computability.Languages.Code.ChannelSynchronizationLeOmega
-import CslibFrontier.Computability.Languages.Code.ChannelSynchronization
-import CslibFrontier.Foundations.Data.OmegaSequence.Flatten
 
 /-!
 # Remark 4.1 over P-channels of the `𝓘(X^{≤ω})` model
@@ -711,9 +709,6 @@ private theorem edit_const_false {Q : List Bool → Prop} {e : SIDPattern Bool}
   rw [← cons_flatten fun k => by simp]
   rfl
 
-private theorem flatten_const_singleton (a : Bool) : (const [a]).flatten = const a := by
-  simpa [map_const] using flatten_map_singleton (const a)
-
 /-- The outputs on `0^ω` are the insertions of `1`s into `0^ω`. -/
 private theorem mem_outputs_const_false_iff {z : WordSchema Bool} :
     z ∈ onesLateEven.outputs (.inf (const false)) ↔
@@ -806,12 +801,6 @@ private theorem mem_outputs_const_false_of_count :
         simpa using heq
       exact absurd ((fin_cons_append_inj heq2).1.trans (hg b (by simp))) (by decide)
 
-private theorem mem_omegaMessages_singleton {w : WordSchema Bool}
-    (hw : w ∈ omegaMessages ({[false]} : Set (List Bool))) : w = .inf (const false) := by
-  obtain ⟨ls, hls, rfl⟩ := hw
-  obtain rfl : ls = const [false] := ωSequence.ext fun k => hls k
-  rw [flatten_const_singleton]
-
 private theorem isInf_of_mem_outputs_inf {s : ωSequence Bool} {z : WordSchema Bool}
     (h : z ∈ onesLateEven.outputs (.inf s)) : ¬z.IsFin := by
   simpa [WordSchema.IsFin] using preservesFiniteness_timedInsertion _ _ h
@@ -824,15 +813,15 @@ theorem isCorrectingLeOmega_onesLateEven : onesLateEven.IsCorrectingLeOmega {[fa
   · obtain ⟨L, -, rfl⟩ := hu
     refine Set.disjoint_left.mpr fun y h h' => ?_
     obtain ⟨z, rfl⟩ := mem_outputs_onesLateEven_fin h
-    rw [mem_omegaMessages_singleton hw] at h'
+    rw [eq_inf_const_of_mem_omegaMessages_singleton hw] at h'
     exact isInf_of_mem_outputs_inf h' trivial
   · obtain ⟨L, -, rfl⟩ := hw
     refine Set.disjoint_left.mpr fun y h h' => ?_
     obtain ⟨z, rfl⟩ := mem_outputs_onesLateEven_fin h'
-    rw [mem_omegaMessages_singleton hu] at h
+    rw [eq_inf_const_of_mem_omegaMessages_singleton hu] at h
     exact isInf_of_mem_outputs_inf h trivial
-  · exact absurd ((mem_omegaMessages_singleton hu).trans (mem_omegaMessages_singleton hw).symm)
-      hne
+  · exact absurd ((eq_inf_const_of_mem_omegaMessages_singleton hu).trans
+      (eq_inf_const_of_mem_omegaMessages_singleton hw).symm) hne
 
 /-- The code `{0}` is right `(γ, ≤ω)`-decodable with every positive delay for
 `γ = onesLateEven`. -/
@@ -849,7 +838,7 @@ theorem isRightDecodableLeOmega_onesLateEven {d : ℕ} (hd : 0 < d) :
     obtain ⟨-, h⟩ := isRightDecodable_onesLateEven hd W.flatten ⟨W, hW, rfl⟩ (y ++ t) x y
       [false] rfl [false] rfl v hv hvK (by simpa using hxw) (List.prefix_append _ _) hA
     exact ⟨rfl, by simpa using h⟩
-  · rw [mem_omegaMessages_singleton hw] at hxw ⊢
+  · rw [eq_inf_const_of_mem_omegaMessages_singleton hw] at hxw ⊢
     refine ⟨rfl, mem_outputs_const_false_of_count (x := x) ?_ (w' := w') ?_⟩
     · exact (count_false_of_mem_outputs_onesLateEven (w := [false])
         (by simpa using hA.mem_outputs_segment (s := 0) Nat.one_pos (by simp))).trans rfl

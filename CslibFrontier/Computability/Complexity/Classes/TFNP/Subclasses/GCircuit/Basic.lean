@@ -1106,8 +1106,9 @@ private theorem wellFormedGateB_polytime {α : Type} {encIn : α ↪ List Bool}
   have _ : ComputableInPolyTime K encIn encNat := unary_to_binary.comp hK
   polytime [GCircuitCode.wellFormedGateB]
 
-@[local fun_prop]
-private theorem wellFormedB_polytime :
+/-- Checking syntactic well-formedness of a generalized circuit runs in polynomial time. -/
+@[fun_prop]
+theorem wellFormedB_polytime :
     ComputableInPolyTime GCircuitCode.wellFormedB encGCircuit encBool := by
   polytime [GCircuitCode.wellFormedB]
 

@@ -21,6 +21,7 @@ import CslibFrontier.Computability.PolyTime.Int.DotProduct
 import CslibFrontier.Computability.PolyTime.Rat.DotProduct
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.LeastSquares
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Foundations.Data.Rat.Basic
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.LinearAlgebra.Matrix.AbsoluteValue

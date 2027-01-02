@@ -20,8 +20,8 @@ import Mathlib.FieldTheory.Finite.Basic
 
 This module formalizes the unit-difference (often called full-rank-difference, FRD, in the
 prime-field literature) tag-encoding map over the power-of-two ring `ZMod (2 ^ w)` for
-`CslibFrontier.Crypto.Computational.LWE.Trapdoor` (tracked for the Micciancio–Peikert CCA scheme
-in #13172). In [MicciancioPeikert2012] (numbering following the IACR ePrint 2011/501 full
+`CslibFrontier.Crypto.Computational.LWE.Trapdoor.Basic` (tracked for the Micciancio–Peikert CCA
+scheme in #13172). In [MicciancioPeikert2012] (numbering following the IACR ePrint 2011/501 full
 version), Section 6.1 (p. 30, citing Desmedt–Frankel 1994 and Fehr 1998) constructs the
 companion-matrix ring homomorphism `h : ℤ_q[x] / (f(x)) → ℤ_q^{n × n}` and its unit criterion
 modulo every prime divisor of `q`, and Section 6.3 (p. 35) defines the unit-differences tag subset

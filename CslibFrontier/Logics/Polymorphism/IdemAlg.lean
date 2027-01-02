@@ -68,6 +68,8 @@ The basic universal-algebraic constructions follow Chapter II of
   evaluation.
 * `Cslib.Logic.Polymorphism.IdemAlg.equiv_symm_hom`: the inverse of a bijective algebra
   homomorphism is an algebra homomorphism.
+* `Cslib.Logic.Polymorphism.IdemAlg.sInter_strictSuper_preimage`: an algebra isomorphism preserves
+  the intersection of all strict super-subalgebras.
 * `Cslib.Logic.Polymorphism.IdemAlg.eval_star`: evaluation law for star-composition of terms.
 * `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.of_prod_left`,
   `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.of_prod_right`,
@@ -440,6 +442,24 @@ theorem IsSubalg.preimage {sig : AlgSig.{w}} {α : Type u} {β : Type v}
   let : sig.toLanguage.Structure β := B.toStructure
   let φ : sig.toLanguage.Hom α β := ⟨f, hf, fun {n} r => (sig.isAlgebraic n).elim r⟩
   fun _ => (Substructure.comap φ ⟨T, fun {n} => hT n⟩).fun_mem
+
+/-- An `IdemAlg` isomorphism preserves the intersection of all strict super-subalgebras. -/
+theorem sInter_strictSuper_preimage {sig : AlgSig.{w}} {α : Type u} {β : Type v}
+    {A : IdemAlg sig α} {B : IdemAlg sig β} (Φ : α ≃ β)
+    (hΦ : ∀ {n : ℕ} (f : sig.toLanguage.Functions n) (x : Fin n → α),
+      Φ (A.op f x) = B.op f (Φ ∘ x)) {S : Set β} :
+    (⋂₀ {R' | A.IsSubalg R' ∧ Φ ⁻¹' S ⊂ R'}) = Φ ⁻¹' (⋂₀ {S' | B.IsSubalg S' ∧ S ⊂ S'}) := by
+  ext u
+  refine ⟨fun hu S' ⟨hS's, hS'ss⟩ => hu (Φ ⁻¹' S') ⟨hS's.preimage Φ hΦ,
+      Set.ssubset_iff_subset_ne.mpr ⟨Set.preimage_mono hS'ss.subset, fun he =>
+        hS'ss.ne (Φ.surjective.preimage_injective he)⟩⟩,
+    fun hu R' ⟨hR's, hR'ss⟩ => ?_⟩
+  have hss : S ⊂ Φ.symm ⁻¹' R' := Set.ssubset_iff_subset_ne.mpr
+    ⟨fun y hy => hR'ss.subset (by rwa [Set.mem_preimage, Equiv.apply_symm_apply]),
+     fun he => hR'ss.ne <| Set.ext fun z => by
+       simpa only [Set.mem_preimage, Equiv.symm_apply_apply] using Set.ext_iff.mp he (Φ z)⟩
+  simpa only [Set.mem_preimage, Equiv.symm_apply_apply] using
+    hu (Φ.symm ⁻¹' R') ⟨hR's.preimage Φ.symm (equiv_symm_hom Φ hΦ), hss⟩
 
 /-- Restricting an `IdemAlg` to the subtype of a subalgebra `S`. -/
 @[expose] def IsSubalg.subtypeAlg {sig : AlgSig.{w}} {α : Type u} {A : IdemAlg sig α}

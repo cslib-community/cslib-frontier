@@ -422,7 +422,7 @@ Cited by [GapL.lean](../CslibFrontier/Computability/Complexity/Classes/LogSpace/
 Josh Alman, Arkadev Chattopadhyay and Ryan Williams.
 "Sparsity Lower Bounds for Probabilistic Polynomials."
 *16th Innovations in Theoretical Computer Science Conference (ITCS 2025)*, LIPIcs Vol. 325, Article No. 3, pp. 3:1–3:25, Schloss Dagstuhl, 2025 (bibliography key `AlmanChattopadhyayWilliams2025`). https://doi.org/10.4230/LIPIcs.ITCS.2025.3 . Checked firsthand on 2026-12-07 UTC against the open-access DROPS LIPIcs PDF (25 pages, printed pp. 3:1–3:25, SHA-256 `ddcd2d98fe8ff1293bf6ac6afecfe31f3aa2de6ccb3dabac37a9f22eb35a8a87`): Theorem 3 (p. 3:4; basis-independent `AND_m` sparsity–degree–error lower bound proved via Lemma 47 and p. 3:25), Theorem 4 (p. 3:4; `DISJ_n` sparsity–error lower bound over `{0, b}`), Theorem 5 (p. 3:4; `COMP_n` sparsity–error lower bound over `{0, b}`), Theorem 7 (p. 3:5; `{-1, 1}` vs `{0, 1}` basis sensitivity of `COMP_n`), and Theorem 16 (p. 3:9; `{0, 1}`-basis `AND_m` lower bound).
-The paper states Theorem 7 for commutative rings not of characteristic `2`; [SparsityLowerBounds.lean](../CslibFrontier/Computability/Circuit/Boolean/ProbabilisticPoly/SparsityLowerBounds.lean) formalizes the `{-1, 1}` upper bound under `IsUnit (2 : R)` and proves the sharp integer boundary `compBool_two_int_pmOne_error_ge_quarter` showing that over `ℤ` (where `2` is not a unit) every `{-1, 1}` probabilistic polynomial for `COMP_2` has worst-case error at least `1/4`.
+The paper states Theorem 7 for commutative rings not of characteristic `2`; [CompPmOne.lean](../CslibFrontier/Computability/Circuit/Boolean/ProbabilisticPoly/SparsityLowerBounds/CompPmOne.lean) formalizes the `{-1, 1}` upper bound under `IsUnit (2 : R)` and proves the sharp integer boundary `compBool_two_int_pmOne_error_ge_quarter` showing that over `ℤ` (where `2` is not a unit) every `{-1, 1}` probabilistic polynomial for `COMP_2` has worst-case error at least `1/4`.
 
 <a id="almanli2026"></a>
 ## almanli2026
@@ -2513,7 +2513,7 @@ Allan Borodin.
 *SIAM Journal on Computing* 6(4), 733–744, December 1977 (bibliography key `Borodin1977`).
 DOI: [10.1137/0206054](https://doi.org/10.1137/0206054).
 Inspected author copy http://www.cs.toronto.edu/~bor/Papers/relating-time-space-size-depth.pdf (SHA-256 `aa959119ea1243a37c05f321d1ab733b4ddca9078ce098c1723af0642429a525`) on 2026-12-07 UTC for §2 Theorem 2 and Remark (pp. 734–735: nondeterministic `S(n)`-space machines have uniform `O(S(n)²)`-depth circuits) and §3 Lemma 1 and Theorem 4 (p. 738: uniform depth-`S(n)` circuits lie in `DSPACE(S(n))`).
-Cited in [BerkowitzDeterminant.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/BerkowitzDeterminant.lean) (registered as `berkowitz-determinant-logspace-uniform-nc2`) and [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) (registered as `msf-in-logspace-and-nc2`).
+Cited in [BerkowitzDeterminant.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/BerkowitzDeterminant.lean) (registered as `berkowitz-determinant-logspace-uniform-nc2`) and [LogSpaceMSF.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM/LogSpaceMSF.lean) (registered as `msf-in-logspace-and-nc2`).
 
 <a id="borodin72"></a>
 ## borodin72
@@ -2635,7 +2635,7 @@ Also checked against the same text on 2026-12-23: the Notes and References of Ch
 Elette Boyle, Geoffroy Couteau, Niv Gilboa, Yuval Ishai, Lisa Kohl, Peter Rindal and Peter Scholl.
 "Efficient Two-Round OT Extension and Silent Non-Interactive Secure Computation."
 *Proceedings of the 2019 ACM SIGSAC Conference on Computer and Communications Security (CCS 2019)*, 291–308, ACM, 2019 (bibliography key `BoyleCGIKS2019`). https://doi.org/10.1145/3319535.3354255 . Bibliographic metadata comes from `references.bib`; the published proceedings PDF was not inspected firsthand on disk in this pass, so no internal figure, section, or theorem locators are attributed here.
-Cited as background for the silent-compatible `F_COT` ideal interface and transcript-emitting `COTRealization` design in [CorrelatedOT.lean](../CslibFrontier/Crypto/Protocols/OT/CorrelatedOT.lean), [CorrelatedOT/Basic.lean](../CslibFrontier/Crypto/Protocols/OT/CorrelatedOT/Basic.lean), and [CorrelatedOT/Realization.lean](../CslibFrontier/Crypto/Protocols/OT/CorrelatedOT/Realization.lean) (mirroring the `F_sVOLE` realization pattern of [VOLE/Realization.lean](../CslibFrontier/Crypto/Protocols/VOLE/Realization.lean) under the COT/VOLE role swap; concrete silent/LPN-based COT protocols realizing `COTRealization` are left to separate modules).
+Cited as background for the silent-compatible `F_COT` ideal interface and transcript-emitting `COTRealization` design in [CorrelatedOT/Basic.lean](../CslibFrontier/Crypto/Protocols/OT/CorrelatedOT/Basic.lean) and [CorrelatedOT/Realization.lean](../CslibFrontier/Crypto/Protocols/OT/CorrelatedOT/Realization.lean) (mirroring the `F_sVOLE` realization pattern of [VOLE/Realization.lean](../CslibFrontier/Crypto/Protocols/VOLE/Realization.lean) under the COT/VOLE role swap; concrete silent/LPN-based COT protocols realizing `COTRealization` are left to separate modules).
 
 <a id="boylechandrangilboaguptaishaikumarrathee2021"></a>
 ## boylechandrangilboaguptaishaikumarrathee2021
@@ -2855,7 +2855,7 @@ Richard P. Brent.
 "The Parallel Evaluation of General Arithmetic Expressions."
 *Journal of the ACM* 21(2), 201–206, April 1974 (bibliography key `Brent1974`).
 Inspected author copy https://maths-people.anu.edu.au/~brent/pd/rpb022.pdf (SHA-256 `17548bc480968bc0255562d73e33590df7d92a431e9219074d90c2ec44744756`) on 2026-12-07 UTC for §4 Lemma 2 (p. 204: a computation of time `t` and `q` unit-time operations can be executed in time `t + (q - t) / p` on `p` processors).
-Cited in [Brent.lean](../CslibFrontier/Algorithms/Lean/Scheduling/Brent.lean) and [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) (registered as `brent-crew-work-span-scheduling`).
+Cited in [Brent.lean](../CslibFrontier/Algorithms/Lean/Scheduling/Brent.lean) and [CREWToWordRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM/CREWToWordRAM.lean) (registered as `brent-crew-work-span-scheduling`).
 
 <a id="brier50"></a>
 ## brier50
@@ -3079,7 +3079,7 @@ Samuel R. Buss.
 *Proceedings of the 19th Annual ACM Symposium on Theory of Computing (STOC 1987)*, 123–131, ACM, 1987 (bibliography key `Buss1987Formula`).
 DOI: [10.1145/28395.28409](https://doi.org/10.1145/28395.28409).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
-Cited in [FormulaBalance.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/FormulaBalance.lean) as context for the intermediate combinatorial/flat-specification step (no `ALOGTIME` or `NC¹` circuit bound is proved there).
+Cited in [FlatEval.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/FormulaBalance/FlatEval.lean) as context for the intermediate combinatorial/flat-specification step (no `ALOGTIME` or `NC¹` circuit bound is proved there).
 
 <a id="buss1993"></a>
 ## buss1993
@@ -3088,7 +3088,7 @@ Samuel R. Buss.
 "Algorithms for Boolean formula evaluation and for tree-contraction."
 In *Arithmetic, Proof Theory, and Computational Complexity* (Peter Clote and Jan Krajíček, eds.), Oxford Logic Guides 23, 95–115, Oxford University Press, 1993 (bibliography key `Buss1993`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
-Cited in [FormulaBalance.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/FormulaBalance.lean) as context for the intermediate combinatorial/flat-specification step (no `ALOGTIME` or `NC¹` circuit bound is proved there).
+Cited in [FlatEval.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/FormulaBalance/FlatEval.lean) as context for the intermediate combinatorial/flat-specification step (no `ALOGTIME` or `NC¹` circuit bound is proved there).
 
 <a id="bussgrigorievimpagliazzopitassi2001"></a>
 ## bussgrigorievimpagliazzopitassi2001
@@ -3144,6 +3144,8 @@ Jin-Yi Cai, Martin Fürer, and Neil Immerman.
 "An Optimal Lower Bound on the Number of Variables for Graph Identification."
 *Combinatorica* 12(4), 389–410, 1992 (bibliography key `CaiFurerImmerman1992`). https://doi.org/10.1007/BF01305232 ; authors' copy (22 pp.) at https://people.cs.umass.edu/~immerman/pub/opt.pdf (SHA-256 `8ec3a622cfdfdda54ca8b2d501fb42a569b656ec7fe5404a5c4c23487e0e611f`).
 Checked firsthand against `opt.pdf` on 2026-12-10 UTC: Section 4–5 Theorems 4.5 and 5.2 (pp. 12–13, counting pebble game and `k`-WL equivalence), and Section 6 Lemma 6.2, Definition 6.3, Theorem 6.4, and Corollary 6.5 (pp. 17–18, CFI twist classification, separator-to-`C^s` indistinguishability, and `Ω(n)` linear-width lower bound).
+Read firsthand in the same copy on 2027-01-02: Section 7, Corollary 7.1 and Remark 7.2 (p. 19), where the remark says that inductive logic with counting but without ordering does not contain all polynomial-time computable graph properties.
+Corollary 7.1 and Remark 7.2 are cited in [CaiFurerImmerman.lean](../CslibFrontier/Computability/Complexity/CaiFurerImmerman.lean), which proves undefinability in `C^k_{∞ω}` for a different polynomial-time query and does not formalize inductive logic with counting.
 Cited in [CFI/LinearWidth.lean](../CslibFrontier/Logics/FirstOrder/FiniteVariable/CFI/LinearWidth.lean), [SumOfSquares/GraphIsomorphism.lean](../CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/GraphIsomorphism.lean), and [Resolution/GraphIsomorphism.lean](../CslibFrontier/Logics/Propositional/Resolution/GraphIsomorphism.lean) (registered in [ProofComplexityGraphIsoAndThreeXOR.lean](../CslibFrontierResults/Entries/ProofComplexityGraphIsoAndThreeXOR.lean)).
 Also cited at paper level in [Shrikhande.lean](../CslibFrontier/Foundations/Combinatorics/SimpleGraph/Shrikhande.lean) for the `2`-WL equivalence and `3`-WL separation of `SRG(16, 6, 2, 2)` graphs (with the corresponding `C³` equivalence and `C⁴` counting-logic separation checks in [WeisfeilerLeman.lean](../CslibFrontierTests/WeisfeilerLeman.lean)), and in [GramIsometry.lean](../CslibFrontier/Foundations/Combinatorics/SimpleGraph/GramIsometry.lean) for the bounded-degree CFI graph context alongside the classical `(2d + 1)I + A` Gram-matrix reduction from graph isomorphism to lattice isometry (the Gram-matrix encoding itself is an algebraic reduction not attributed to `[CaiFurerImmerman1992]`).
 
@@ -3510,7 +3512,7 @@ In [TrimmedYates.lean](../CslibFrontier/Algorithms/Lean/TrimmedYates.lean) and [
 
 Siu Man Chan and Aaron Potechin.
 "Tight Bounds for Monotone Switching Networks via Fourier Analysis."
-*Theory of Computing* 10(15), 389–419, 2014 (bibliography key `ChanPotechin2014`). https://doi.org/10.4086/toc.2014.v010a015 ; open-access PDF https://theoryofcomputing.org/articles/v010a015/v010a015.pdf . Open-access PDF checked on 2026-12-07 UTC (SHA-256 `dceeadf4a4a5a05cc53109924c94eeb7c47e8306b95731a9e16a8a9b3544d766`) for bibliographic metadata and Fourier-analytic switching-network context; [SwitchingNetwork.lean](../CslibFrontier/Computability/Circuit/Monotone/SwitchingNetwork.lean) cites it alongside [potechin2017](#potechin2017) without attributing internal theorem locators from this paper.
+*Theory of Computing* 10(15), 389–419, 2014 (bibliography key `ChanPotechin2014`). https://doi.org/10.4086/toc.2014.v010a015 ; open-access PDF https://theoryofcomputing.org/articles/v010a015/v010a015.pdf . Open-access PDF checked on 2026-12-07 UTC (SHA-256 `dceeadf4a4a5a05cc53109924c94eeb7c47e8306b95731a9e16a8a9b3544d766`) for bibliographic metadata and Fourier-analytic switching-network context; [LowerBound.lean](../CslibFrontier/Computability/Circuit/Monotone/SwitchingNetwork/LowerBound.lean) cites it alongside [potechin2017](#potechin2017) without attributing internal theorem locators from this paper.
 
 <a id="chanyeung2002"></a>
 ## chanyeung2002
@@ -3753,6 +3755,8 @@ Both traces are original implementations of the table recurrences.
 [ThreadTables.lean](../CslibFrontier/Algorithms/PRAM/ComponentLabeling/ThreadTables.lean) iterates the phase on tables given the earlier reports and reads the output, which is the report at the last phase.
 It uses `(c + 1) ^ 2` in place of `c ^ 2` for the length test, a power of two for the bounds `c = 2 ^ k - 1` of a thread.
 This can change individual reports while retaining the guarantee that the reports are Borůvka stages.
+[MinimumSpanningForest.lean](../CslibFrontier/Algorithms/PRAM/MinimumSpanningForest.lean) assembles a dyadic overlapping schedule on a synchronous CREW PRAM (`program_spec`) achieving `O(log(n + m + 2))` time and `O((n + m + 2) log(n + m + 2))` processors and live words on arbitrary undirected multigraphs with distinct bounded unsigned integer weights (`bits n m ≤ 9 * logSize n m`).
+Whereas both Corollary 6.1 (p. 318) and Theorem 6.1 (p. 320) of `ChongHanLam2001` are uniform EREW PRAM comparison-model results on simple graphs with real weights, `MinimumSpanningForest.program_spec` runs under `.crew` (no exclusive-read check), sorts bounded unsigned words by digit sorting, and supplies a separate non-uniform lane program `program n m` per dimension pair `(n, m)`.
 [Dyadic.lean](../CslibFrontier/Algorithms/Lean/ChongHanLam/Dyadic.lean) gives an original variant of the threads in §§3–5.
 A binary tree shares each parent’s lists between its two children.
 Each child uses the prefix of reports required for its own interval.
@@ -3769,7 +3773,7 @@ The paper allows real weights and uses only comparisons on the weights (pp. 299�
 The separate §3.3 claim about merging all the lists of a tree in constant time and the remark about failure when a mate is missing remain outside this formalization.
 Other gaps are the running times in §2 (p. 301) and the supersteps of §3.2.
 The §6 bounds for the paper’s comparison model and the linear-processor EREW result of Theorem 6.1 (p. 320) also remain open here.
-Cited in [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) as context for the intermediate `O(log n)`-round parallel pointer-jumping forest-flattening step (Chong–Han–Lam's `O(log n)`-time `EREW` PRAM optimal MST algorithm is not formalized there).
+Cited in [CREWToWordRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM/CREWToWordRAM.lean) as context for the intermediate `O(log n)`-round parallel pointer-jumping forest-flattening step (Chong–Han–Lam's `O(log n)`-time `EREW` PRAM optimal MST algorithm is not formalized there).
 
 <a id="choukumarsolomon2019"></a>
 ## choukumarsolomon2019
@@ -5949,7 +5953,7 @@ Cited in [ImplicitRootSeries.lean](../CslibFrontier/Foundations/RingTheory/Power
 Jiangxia Ge, Kang Yang, and Yu Yu.
 "Extract-Amplify-Measure: Single-Sided and Tight O2H with Applications to CCA Security in the Quantum Random Oracle Model."
 *Cryptology ePrint Archive*, Paper 2026/2370, 2026 (bibliography key `GeYangYu2026`). https://eprint.iacr.org/2026/2370 . Bibliographic metadata and abstract verified from the public IACR ePrint landing page on 2026-12-19; the raw PDF was not inspected locally due to anti-bot gating, so no named theorem endpoints, section numbers, or page locators from the paper are attributed here.
-Cited as abstract-level motivation by [ExtractAmplifyMeasure.lean](../CslibFrontier/Crypto/Quantum/QROM/ExtractAmplifyMeasure.lean) and its submodules (`Core.lean`, `RewoundO2H.lean`, `AmplifiedO2H.lean`), which formalize original algebraic rewound and amplitude-amplified O2H bounds over `Cslib.Crypto.QROM.QuantumOracleAlg` and `Cslib.Crypto.QROM.GamePlaying`.
+Cited as abstract-level motivation by [Core.lean](../CslibFrontier/Crypto/Quantum/QROM/ExtractAmplifyMeasure/Core.lean), [RewoundO2H.lean](../CslibFrontier/Crypto/Quantum/QROM/ExtractAmplifyMeasure/RewoundO2H.lean), and [AmplifiedO2H.lean](../CslibFrontier/Crypto/Quantum/QROM/ExtractAmplifyMeasure/AmplifiedO2H.lean), which formalize original algebraic rewound and amplitude-amplified O2H bounds over `Cslib.Crypto.QROM.QuantumOracleAlg` and `Cslib.Crypto.QROM.GamePlaying`.
 
 <a id="gglrs00"></a>
 ## gglrs00
@@ -7556,7 +7560,7 @@ Kelsey A. Jackson and Carl A. Miller.
 "Bounding the Security of the FALCON Signature Scheme in the Quantum Random Oracle Model."
 IACR Cryptology ePrint Archive, Paper 2026/3034 (https://eprint.iacr.org/2026/3034) and `arXiv:2611.33666v2` (https://arxiv.org/pdf/2611.33666.pdf, revised 2026-12-14, 29 pp., SHA-256 `f8d232af1725a20e04b1b0cc533f3352f532a01b888c90955ea98b315389fa9a`, bibliography key `JacksonMiller2026`).
 Checked firsthand on 2026-12-19 UTC against `arXiv:2611.33666v2` PDF and LaTeX source: Figure 2 (p. 3, `Sign_H` vs `Sign^+_H`), Section 2 (p. 6, Rényi divergence), Section 4.1 (Lemma 4, p. 13, Klein sampler Rényi/SD bounds, noting that printed Eq. (43) writes exponent `1/(a+1)` instead of the exact Prest exponent `1/(a-1)`; Lemmas 5-6, pp. 13-14, `Sign` vs `Sign^+` acceptance variation and exact `Δ(P, X) = E[|k_r - k̄|]/(2 k̄)`; Lemma 7, p. 15, Measure-and-Reprogram), Lemma 9 (pp. 17-18, Eqs. (87)-(94), NTRU lattice kernel equivalence), Lemmas 11-13 (pp. 20-21, trapdoor-free simulation and key-conditioning / NTRU switch), Lemma 14 (p. 24, Eqs. (137)-(142), concrete ISIS ↔ SIS equivalence), and Section 4.3 (Parameter Sets, Eqs. (155)-(156), p. 26, computational threshold `(4·2^c + 1)^2 · 4 · 2^{-(3c+7)} ≤ 2^{-c}`).
-Cited by [GPVTrapdoor.lean](../CslibFrontier/Crypto/Computational/Falcon/QROM/GPVTrapdoor.lean), [KeyConditioned.lean](../CslibFrontier/Crypto/Computational/Falcon/QROM/KeyConditioned.lean), [QROM.lean](../CslibFrontier/Crypto/Computational/Falcon/QROM.lean), [ISIS.lean](../CslibFrontier/Crypto/Computational/SIS/ISIS.lean), [TrapdoorLoss.lean](../CslibFrontier/Probability/Renyi/TrapdoorLoss.lean), [Renyi.lean](../CslibFrontier/Crypto/Game/Renyi.lean), [SampleD/Renyi.lean](../CslibFrontier/Algorithms/LatticeReduction/SampleD/Renyi.lean), and [ProductMeasureReprogram.lean](../CslibFrontier/Crypto/Quantum/QROM/ProductMeasureReprogram.lean).
+Cited by [GPVTrapdoor.lean](../CslibFrontier/Crypto/Computational/Falcon/QROM/GPVTrapdoor.lean), [KeyConditioned.lean](../CslibFrontier/Crypto/Computational/Falcon/QROM/KeyConditioned.lean), [ISIS.lean](../CslibFrontier/Crypto/Computational/SIS/ISIS.lean), [TrapdoorLoss.lean](../CslibFrontier/Probability/Renyi/TrapdoorLoss.lean), [Renyi.lean](../CslibFrontier/Crypto/Game/Renyi.lean), [SampleD/Renyi.lean](../CslibFrontier/Algorithms/LatticeReduction/SampleD/Renyi.lean), and [ProductMeasureReprogram.lean](../CslibFrontier/Crypto/Quantum/QROM/ProductMeasureReprogram.lean).
 
 <a id="jacobi1829"></a>
 ## jacobi1829
@@ -8671,7 +8675,7 @@ Joseph B. Kruskal, Jr. "On the Shortest Spanning Subtree of a Graph and the Trav
 *Proceedings of the American Mathematical Society* 7(1), 48–50, February 1956 (bibliography key `Kruskal1956`).
 DOI: [10.1090/S0002-9939-1956-0078686-7](https://doi.org/10.1090/S0002-9939-1956-0078686-7).
 Inspected JSTOR PDF scan https://www.cmat.edu.uy/~marclan/TAG/Sellanes/Kruskal.pdf (SHA-256 `2f6272b08ac5e6466a7fdd2a513a992564408103d26cdcbc1388ee04238aedc7`) on 2026-12-07 UTC for Construction A and the Main Theorem (pp. 48–50, PDF pp. 2–4: uniqueness and optimality of the greedy minimum spanning tree on connected graphs with distinct positive edge lengths).
-Cited in [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) (registered as `threshold-cycle-property-msf`) alongside [nisantashma1995](#nisantashma1995) for the cycle-property threshold characterization of the canonical tie-broken minimum spanning forest.
+Cited in [ThresholdMSF.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM/ThresholdMSF.lean) (registered as `threshold-cycle-property-msf`) alongside [nisantashma1995](#nisantashma1995) for the cycle-property threshold characterization of the canonical tie-broken minimum spanning forest.
 
 <a id="ks08"></a>
 ## ks08
@@ -10556,7 +10560,7 @@ Noam Nisan and Amnon Ta-Shma.
 *Proceedings of the 27th Annual ACM Symposium on Theory of Computing (STOC 1995)*, 140–146, 1995 (bibliography key `NisanTaShma1995`); journal version in *Chicago Journal of Theoretical Computer Science*, 1995, article 1.
 DOI: [10.1145/225058.225101](https://doi.org/10.1145/225058.225101).
 Inspected official CJTCS 1995 Article 1 PDF https://cjtcs.cs.uchicago.edu/articles/1995/1/cj95-01.pdf (SHA-256 `514d59380dca5185897b003fc17e4530911e1bf2226593cf1b7561bb799213f7`) on 2026-12-07 UTC for §2.3 Lemma 2.4 and Claim 2.4.1 (pp. 5–6, PDF pp. 7–8: lexicographically first spanning forest edge membership via non-connectivity in strictly lighter subgraphs, reducing spanning forest to `USTCON`).
-Cited in [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) (registered as `threshold-cycle-property-msf` and `msf-in-logspace-and-nc2`) alongside [reingold2008](#reingold2008) for deterministic logspace minimum spanning forest computation.
+Cited in [ThresholdMSF.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM/ThresholdMSF.lean) and [LogSpaceMSF.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM/LogSpaceMSF.lean) (registered as `threshold-cycle-property-msf` and `msf-in-logspace-and-nc2`) alongside [reingold2008](#reingold2008) for deterministic logspace minimum spanning forest computation.
 
 <a id="nisanwigderson94"></a>
 ## nisanwigderson94
@@ -12453,7 +12457,7 @@ It is cited as the origin of the correspondence problem and its unsolvability, a
 Aaron Potechin.
 "Bounds on Monotone Switching Networks for Directed Connectivity."
 *51st Annual IEEE Symposium on Foundations of Computer Science (FOCS 2010)*, 553–562, IEEE, 2010 (bibliography key `Potechin2010`). https://doi.org/10.1109/FOCS.2010.58 . Bibliographic metadata from `references.bib`; the conference proceedings PDF was not inspected firsthand.
-All internal section, definition, lemma, and theorem locators in [SwitchingNetwork.lean](../CslibFrontier/Computability/Circuit/Monotone/SwitchingNetwork.lean) follow the full preprint [potechin2017](#potechin2017) (`arXiv:0911.0664v7`).
+All internal section, definition, lemma, and theorem locators in [SwitchingNetwork/Basic.lean](../CslibFrontier/Computability/Circuit/Monotone/SwitchingNetwork/Basic.lean) and [SwitchingNetwork/LowerBound.lean](../CslibFrontier/Computability/Circuit/Monotone/SwitchingNetwork/LowerBound.lean) follow the full preprint [potechin2017](#potechin2017) (`arXiv:0911.0664v7`).
 
 <a id="potechin2017"></a>
 ## potechin2017
@@ -12462,7 +12466,7 @@ Aaron Potechin.
 "Bounds on Monotone Switching Networks for Directed Connectivity."
 *Journal of the ACM* 64(4), Article 29, 29:1–29:48, 2017 (bibliography key `Potechin2017`). https://doi.org/10.1145/3080520 ; preprint [arXiv:0911.0664v7](https://arxiv.org/pdf/0911.0664v7).
 Checked firsthand on 2026-12-07 UTC against the `arXiv:0911.0664v7` PDF (49 pages, typeset with placeholder ACM article number `39`, SHA-256 `bab5680fc4fe9e42795d6b2f26f0e82e364236621d95dfc4bba55280ec48888f`): Remark 1.1 (p. 39:2; non-uniform monotone-`L` via polynomial-size monotone switching networks), Definitions 1.3 and 1.6 (p. 39:3; switching networks and acceptance), Definitions 1.9 and 1.10, Corollary 1.12, and Theorem 1.13(1)–(2) (p. 39:6; `n^{Ω(log l)}` and `n^{Ω(log n)}` size lower bounds for `P_{n,l}` and `P_n`), Example 3.36 (p. 39:24; base `l = 3` coefficients), Theorem 5.1 (p. 39:28), Lemma 5.7 and Definition 5.8 (p. 39:29; truncated Fourier-dual functions), and Corollary 5.10 and Corollary 3.34 (p. 39:30).
-Cited by [SwitchingNetwork.lean](../CslibFrontier/Computability/Circuit/Monotone/SwitchingNetwork.lean), which uses an original recursive truncated dual witness (`dualCoeff`, `dualWitness`) inspired by Section 5 to prove the `N^{Ω(log k)}` / `N^{Ω(log N)}` lower bounds and `MonotoneL ⊂ MonotoneNL`.
+Cited by [SwitchingNetwork/LowerBound.lean](../CslibFrontier/Computability/Circuit/Monotone/SwitchingNetwork/LowerBound.lean), which uses an original recursive truncated dual witness (`dualCoeff`, `dualWitness`) inspired by Section 5 to prove the `N^{Ω(log k)}` / `N^{Ω(log N)}` lower bounds and `MonotoneL ⊂ MonotoneNL`.
 
 <a id="poulin2005"></a>
 ## poulin2005
@@ -12746,7 +12750,7 @@ Omer Reingold.
 *Journal of the ACM* 55(4), Article 17 (2008).
 DOI: https://doi.org/10.1145/1391289.1391291.
 Author copy dated 2008-05-03 inspected: https://omereingold.wordpress.com/wp-content/uploads/2014/10/sl.pdf (SHA-256 `06abf4280421624b276e1834f88505acec865817a67d7e7268efa4f33037e08b`, §4 Theorem 4.1 p. 12: `USTCON ∈ L`).
-Cited in [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) (registered as `msf-in-logspace-and-nc2`) alongside [nisantashma1995](#nisantashma1995) and [borodin1977](#borodin1977).
+Cited in [LogSpaceMSF.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM/LogSpaceMSF.lean) (registered as `msf-in-logspace-and-nc2`) alongside [nisantashma1995](#nisantashma1995) and [borodin1977](#borodin1977).
 
 <a id="reingoldsteinkevadhan2013"></a>
 ## reingoldsteinkevadhan2013
@@ -13252,7 +13256,7 @@ Cited by [Representer.lean](../CslibFrontier/MachineLearning/Kernel/Representer.
 Arnold Schönhage and Volker Strassen.
 "Schnelle Multiplikation großer Zahlen."
 *Computing* 7(3–4), 281–292, 1971 (bibliography key `SchonhageStrassen1971`). https://doi.org/10.1007/BF02242355 . Bibliographic metadata only; the full text was not inspected locally and no internal section or theorem numbers are attributed here.
-Cited at paper level by [FermatNegacyclicB2.lean](../CslibFrontier/Computability/Circuit/Boolean/FermatNegacyclicB2.lean).
+Cited at paper level by [FermatNegacyclicB2/Multiplication.lean](../CslibFrontier/Computability/Circuit/Boolean/FermatNegacyclicB2/Multiplication.lean).
 
 <a id="schreier32"></a>
 ## schreier32
@@ -13398,7 +13402,7 @@ Cited in [UpperBound.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSiev
 Igor S. Sergeev.
 "A relation between additive and multiplicative complexity of Boolean functions."
 Preprint `arXiv:1303.4177v1` (18 March 2013), 4 pp.; author-hosted English PDF `https://igorssergeev.github.io/papers/1303.4177e.pdf` (SHA-256 `58b0aa108d9da736f77d706ecfd9657abecdee341fb7fe97e9ab3cbf6f8357b3`), inspected in full (pp. 1–4) on 2026-11-22 UTC under strict clean-room conditions solely from the PDF.
-Formalized in [`Zhegalkin.lean`](../CslibFrontier/Computability/Circuit/Boolean/Zhegalkin.lean):
+Formalized in [`Zhegalkin/Basis.lean`](../CslibFrontier/Computability/Circuit/Boolean/Zhegalkin/Basis.lean), [`Complexity.lean`](../CslibFrontier/Computability/Circuit/Boolean/Zhegalkin/Complexity.lean), [`UpperBound.lean`](../CslibFrontier/Computability/Circuit/Boolean/Zhegalkin/UpperBound.lean), and [`AdditiveBound.lean`](../CslibFrontier/Computability/Circuit/Boolean/Zhegalkin/AdditiveBound.lean):
 
 - **Lemma 1 (pp. 2–3, active-square additive matrix synthesis):** `Matrix.activeSquare` (`S(A)`) counts entries `(i, j)` within horizontal distance `Nat.log 2 m` of a `true` entry in row `i` (equivalent to `≤ Real.logb 2 m` for integer column distances when `1 ≤ m`).
   `Additive.exists_circuit_matrix_le_bound` proves the explicit `(s, p)` bound `(n * 2 ^ s) / s + A.activeSquare / (2 * s) + m * p + (m ⌈/⌉ p) * 2 ^ s * (n ⌈/⌉ s)` over any `AddCommMonoid` for `0 < s ≤ Nat.log 2 m + 1` and `0 < p` (applying horizontal section column-pairing to the `⌊n / s⌋` full width-`s` blocks while routing the single partial remainder block directly from the precomputed block subset sums; `[AddCommMonoid G]` over `{0, +}` supplies `0` for all-zero rows on total output wires, whereas p. 2 footnote 4 states a commutative semigroup `(G, +)` and `exists_circuit_matrix_le_bound` emits zero `Op.zero` gates whenever every row of `A` has a `true` entry), and `Additive.exists_circuit_matrix_le` deduces `A.activeSquare / (2 * Real.logb 2 m) + ε * ((m + n) ^ 2 / Real.logb 2 m)` for `2 ≤ m` and sufficiently large `m + n`.
@@ -13685,7 +13689,7 @@ The formalization covers odd prime-power degrees in characteristic two, using th
 
 Amir Shpilka and Ilya Volkovich.
 "Read-once polynomial identity testing."
-*Computational Complexity* 24(3), 477–532, 2015 (bibliography key `ShpilkaVolkovich2015`). https://doi.org/10.1007/s00037-015-0105-8 . Bibliographic metadata from `references.bib`; the journal PDF was not inspected firsthand in this pass, so no internal theorem, lemma, or page locators are attributed in [ReadOnceFormula.lean](../CslibFrontier/Computability/Circuit/Arithmetic/HittingSet/ReadOnceFormula.lean).
+*Computational Complexity* 24(3), 477–532, 2015 (bibliography key `ShpilkaVolkovich2015`). https://doi.org/10.1007/s00037-015-0105-8 . Bibliographic metadata from `references.bib`; the journal PDF was not inspected firsthand in this pass, so no internal theorem, lemma, or page locators are attributed in [ReadOnceFormula/Generator.lean](../CslibFrontier/Computability/Circuit/Arithmetic/HittingSet/ReadOnceFormula/Generator.lean) or [ReadOnceFormula/Hardness.lean](../CslibFrontier/Computability/Circuit/Arithmetic/HittingSet/ReadOnceFormula/Hardness.lean).
 Cited there for the deterministic Lagrange generator, bounded-rank and general black-box hitting sets, `0`-justified `1`-sparse hitting set, and `(n = 3, k = 2)` hardness-of-representation base case.
 
 <a id="shpilkawigderson2001"></a>
@@ -14011,7 +14015,7 @@ Larry Stockmeyer and Uzi Vishkin.
 *SIAM Journal on Computing* 13(2), 409–422, 1984 (bibliography key `StockmeyerVishkin1984`).
 DOI: [10.1137/0213027](https://doi.org/10.1137/0213027).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
-Cited in [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) for write-resolution OR-tree compilation of synchronous Boolean `CREW` schedules into logspace-uniform `NC` circuits.
+Cited in [BoolCREWToNC.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM/BoolCREWToNC.lean) for write-resolution OR-tree compilation of synchronous Boolean `CREW` schedules into logspace-uniform `NC` circuits.
 
 <a id="stoerwagner97"></a>
 ## stoerwagner97
@@ -14586,7 +14590,7 @@ Jeffrey D. Vaaler.
 *Bulletin (New Series) of the American Mathematical Society* 12(2), 183–216, April 1985 (bibliography key `Vaaler1985`).
 DOI: [10.1090/S0273-0979-1985-15349-2](https://doi.org/10.1090/S0273-0979-1985-15349-2) (published PDF, 34 pp., SHA-256 `e606ccef342e72d7e48b59a7da7f8577f72fd351ce32989b23dd85e9e8cd4c1a`).
 Checked firsthand against the published PDF on 2026-12-18 UTC (printed journal pages 183–216, PDF pages 1–34): §1 eq. (1.16) (p. 186 / PDF p. 4, normalized functions), §2 Theorem 6 eq. (2.28) (p. 192 / PDF p. 10, `Ĵ(t)`), §4 notation `F̂_δ(t) = F̂(δ⁻¹ t)` (p. 199 / PDF p. 17), §6 eqs. (6.5)–(6.6) (p. 206 / PDF p. 24, periodic Fejér kernel `k_N` and normalized sawtooth `ψ`), §7 Theorem 18 eqs. (7.14) and (7.16) (pp. 210–211 / PDF pp. 28–29, noting the printed typo `(2N + 1)⁻¹` for `(2N + 2)⁻¹` in the equality display on p. 210), §7 Theorem 19 eqs. (7.24)–(7.27) (pp. 211–212 / PDF pp. 29–30, bounded-variation majorization), §8 eq. (8.1) and Theorem 20 eq. (8.3) (p. 213 / PDF p. 31, weighted Erdős–Turán discrepancy bound), and §8 Corollary 21 eq. (8.5) (p. 214 / PDF p. 32, exponential-sum lower bound for sequences avoiding `(-X⁻¹, X⁻¹)` modulo `1`, plus the simplified discrepancy bound above eq. (8.5)).
-Cited in [BeurlingSelbergVaaler.lean](../CslibFrontier/Foundations/Analysis/SpecialFunctions/BeurlingSelbergVaaler.lean) (unregistered supporting formalization, not yet independently registered in `CslibFrontierResults/`), which proves `vaalerJHat` (`[0, 1]` bounds), `periodicFejerKernel`, `sawtooth`, `abs_vaalerSawtoothPoly_sub_sawtooth_le` (eq. (7.14)), `le_intervalIntegral_of_sawtooth_le` and `sawtooth_majorant_eq_iff` (eq. (7.16) and uniqueness, omitting eqs. (7.13) and (7.15)), `intervalMajorant` and `intervalMinorant` for `0 ≤ β - α ≤ 1` (omitting the general bounded-variation case of Theorem 19), `abs_sum_interval_discrepancy_le` (Theorem 20), `erdos_turan_le` (p. 214), and `card_le_six_mul_sum_fourierChar_of_dist_ge` (Corollary 21).
+Cited in [Basic.lean](../CslibFrontier/Foundations/Analysis/SpecialFunctions/BeurlingSelbergVaaler/Basic.lean), [Sawtooth.lean](../CslibFrontier/Foundations/Analysis/SpecialFunctions/BeurlingSelbergVaaler/Sawtooth.lean), and [Interval.lean](../CslibFrontier/Foundations/Analysis/SpecialFunctions/BeurlingSelbergVaaler/Interval.lean) (unregistered supporting formalization, not yet independently registered in `CslibFrontierResults/`), which proves `vaalerJHat` (`[0, 1]` bounds), `periodicFejerKernel`, `sawtooth`, `abs_vaalerSawtoothPoly_sub_sawtooth_le` (eq. (7.14)), `le_intervalIntegral_of_sawtooth_le` and `sawtooth_majorant_eq_iff` (eq. (7.16) and uniqueness, omitting eqs. (7.13) and (7.15)), `intervalMajorant` and `intervalMinorant` for `0 ≤ β - α ≤ 1` (omitting the general bounded-variation case of Theorem 19), `abs_sum_interval_discrepancy_le` (Theorem 20), `erdos_turan_le` (p. 214), and `card_le_six_mul_sum_fourierChar_of_dist_ge` (Corollary 21).
 
 <a id="vadhan2006"></a>
 ## vadhan2006

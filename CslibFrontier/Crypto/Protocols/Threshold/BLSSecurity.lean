@@ -100,9 +100,10 @@ This is a **static-corruption, trusted-dealer asymptotic step**, not full
 3. **Concrete game-hop bound and asymptotic security
    (`succProbability_wordThreshBLSEufCmaGame_le_bls`, `CoCDH.staticPerMessageFreshThreshBLSEUFCMA`,
    `CoCDH.staticThreshBLSEUFCMA`):** relaxing `threshBLSVerifyDigest` and `corrupt ⊆ jList` costs
-   `0`; replacing nonzero `α`, non-degenerate `sampleShamirTail`, and the `t` simulated share draws
-   by exact uniform draws incurs total statistical distance at most
-   `(2 * cfg.threshold n + 2) / 2 ^ n + 2 / P.G₀.order (cfg.description n)`, while the
+   `0`; matching the shared nonzero master secret draw `sampleNonzeroExp` and replacing the
+   non-degenerate `sampleShamirTail` and the `t` simulated share draws by exact uniform draws
+   incurs total statistical distance at most
+   `(2 * cfg.threshold n) / 2 ^ n + 1 / P.G₀.order (cfg.description n)`, while the
    exact-uniform middle games coincide by `Shamir.uniformOfFintype_map_restrict_share`. Applying
    `PrimeOrderGroupFamily.CoCDH.eufCma_blsNativeROMScheme` and `CoCDH.cdh.negligible_inv_order`
    yields `StaticPerMessageFreshThreshBLSEUFCMA` and (at maximal coalitions)
@@ -147,7 +148,7 @@ This is a **static-corruption, trusted-dealer asymptotic step**, not full
 * `Cslib.Crypto.Protocols.Threshold.BLS.isOraclePPT_threshToSingleBLSWordForger`: uniform strict
   oracle-PPT certificate for `threshToSingleBLSWordForger`.
 * `Cslib.Crypto.Protocols.Threshold.BLS.succProbability_wordThreshBLSEufCmaGame_le_bls`:
-  concrete bound `Succ_thresh ≤ Succ_BLS + (2 * threshold n + 2) / 2 ^ n + 2 / order`.
+  concrete bound `Succ_thresh ≤ Succ_BLS + (2 * threshold n) / 2 ^ n + 1 / order`.
 * `Cslib.Crypto.Protocols.Threshold.BLS.runWith_quota_bind_eq_of_maximal`,
   `Cslib.Crypto.Protocols.Threshold.BLS.wordThreshBLSQuotaGame_eq_of_maximalCorrupt`:
   exact game identity between threshold-quota freshness and per-message freshness at maximal static
@@ -788,39 +789,15 @@ theorem closeTo_sampleShamirTail_uniform (F : PrimeOrderGroupFamily) (n : ℕ) (
     rw [Nat.cast_add, Nat.cast_one, add_div]
     ring
 
-/-- Sampling a nonzero master secret `F.sampleNonzeroExp n d` and a non-degenerate Shamir tail
-`sampleShamirTail F n d t` changes any game's winning probability by at most
-`(t + 1) / 2 ^ n + 2 / F.order d` relative to exact uniform `(α, r)` on
-`ZMod (F.order d) × (Fin t → ZMod (F.order d))`. -/
-private theorem advantage_bind_sampleNonzeroKey_tail_le (F : PrimeOrderGroupFamily) (n : ℕ)
-    (d : F.Desc) (t : ℕ) (k : ZMod (F.order d) → (Fin t → ZMod (F.order d)) → Game) :
-    Game.advantage
-      ((ProbComp.eval (F.sampleNonzeroExp n d)).bind fun αNat =>
-        (ProbComp.eval (sampleShamirTail F n d t)).bind fun rNats =>
-          k (αNat : ZMod (F.order d)) fun j => (rNats.getD j.val 0 : ZMod (F.order d)))
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-        (PMF.uniformOfFintype (Fin t → ZMod (F.order d))).bind fun r => k α r) ≤
-      ((t + 1 : ℕ) : ℝ≥0) / 2 ^ n + 2 * (F.order d : ℝ≥0)⁻¹ := by
-  let k0 : ZMod (F.order d) → Game := fun α =>
-    (ProbComp.eval (sampleShamirTail F n d t)).bind fun rNats =>
-      k α fun j => (rNats.getD j.val 0 : ZMod (F.order d))
-  refine (Game.advantage_triangle _
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind k0) _).trans
-    ((add_le_add (d := (t : ℝ≥0) / 2 ^ n + (F.order d : ℝ≥0)⁻¹)
-      (F.advantage_bind_sampleNonzeroExp_le n d k0) ?_).trans_eq ?_)
-  · peel_binds α
-    simpa only [PMF.bind_map, Function.comp_def] using
-      Game.advantage_bind_le_of_closeTo (closeTo_sampleShamirTail_uniform F n d t) (k α)
-  · rw [Nat.cast_add, Nat.cast_one, add_div]
-    ring
-
 /-- Word-level threshold BLS verification against a random-oracle digest `h : P.G₀.Carrier d`:
-rejects identity public keys (`pk = P.G₁.encode d 0`), zero digests (`h = 0`), non-canonical
-signature words (`P.isElem₀ (d, sig) = false`), and signatures failing the pairing equation
-`e(h, pk) = e(sig, g₁)`. -/
-@[expose] def threshBLSVerifyDigest (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+rejects non-canonical or identity public keys (`P.isElem₁ (d, pk) = false` or
+`pk = P.G₁.encode d 0`), zero digests (`h = 0`), non-canonical signature words
+(`P.isElem₀ (d, sig) = false`), and signatures failing the pairing equation `e(h, pk) = e(sig, g₁)`.
+-/
+@[expose] def threshBLSVerifyDigest (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
     (pk : List Bool) (h : P.G₀.Carrier d) (sig : List Bool) : Bool :=
-  (pk != P.G₁.encode d 0) && (P.G₀.encode d h != P.G₀.encode d 0) && P.isElem₀ (d, sig) &&
+  P.isElem₁ (d, pk) && (pk != P.G₁.encode d 0) && (P.G₀.encode d h != P.G₀.encode d 0) &&
+    P.isElem₀ (d, sig) &&
     decide (P.pairEncoded (d, P.G₀.encode d h, pk) =
       P.pairEncoded (d, sig, P.G₁.encode d (P.G₁.generator d)))
 
@@ -828,11 +805,13 @@ signature words (`P.isElem₀ (d, sig) = false`), and signatures failing the pai
 `P.G₁.encode d (α • P.G₁.generator d)`: accepts iff `α ≠ 0`, `h ≠ 0`, and
 `sig = P.G₀.encode d (α • h)`. In particular, zero digests `h = 0`, zero keys `α = 0`, and the
 zero signature `P.G₀.encode d 0` are universally rejected. -/
-theorem threshBLSVerifyDigest_encode_eq_true_iff (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+theorem threshBLSVerifyDigest_encode_eq_true_iff (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
     (α : ZMod (P.G₀.order d)) (h : P.G₀.Carrier d) (sig : List Bool) :
     threshBLSVerifyDigest P d (P.G₁.encode d (α • P.G₁.generator d)) h sig = true ↔
       α ≠ 0 ∧ h ≠ 0 ∧ sig = P.G₀.encode d (α • h) := by
   let _ : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
+  have his1 : P.isElem₁ (d, P.G₁.encode d (α • P.G₁.generator d)) = true :=
+    P.G₁Dec.isElem_encode d (α • P.G₁.generator d)
   have hpk : (P.G₁.encode d (α • P.G₁.generator d) != P.G₁.encode d 0) = true ↔ α ≠ 0 := by
     simp only [bne_iff_ne, ne_eq, (P.G₁.encode_injective d).eq_iff, smul_eq_zero,
       P.G₁.generator_ne_zero d, or_false]
@@ -840,7 +819,8 @@ theorem threshBLSVerifyDigest_encode_eq_true_iff (P : DecodablePairingGroupFamil
     simp only [bne_iff_ne, ne_eq, (P.G₀.encode_injective d).eq_iff]
   constructor
   · intro hok
-    simp only [threshBLSVerifyDigest, Bool.and_eq_true, decide_eq_true_eq] at hok
+    simp only [threshBLSVerifyDigest, his1, Bool.true_and, Bool.and_eq_true,
+      decide_eq_true_eq] at hok
     obtain ⟨⟨⟨hα, hh0⟩, his⟩, hpair⟩ := hok
     obtain ⟨σ, _, hσ⟩ := P.toDecodableG₀.exists_decode_eq_some_of_isElem his
     change P.G₀.Carrier d at σ
@@ -850,7 +830,7 @@ theorem threshBLSVerifyDigest_encode_eq_true_iff (P : DecodablePairingGroupFamil
       P.pair_right_generator_injective d (by simpa [map_smul] using hpair.symm)
     exact ⟨hpk.mp hα, hh.mp hh0, hσeq ▸ hσ.symm⟩
   · rintro ⟨hα, hh0, rfl⟩
-    simp only [threshBLSVerifyDigest, Bool.and_eq_true, decide_eq_true_eq]
+    simp only [threshBLSVerifyDigest, his1, Bool.true_and, Bool.and_eq_true, decide_eq_true_eq]
     refine ⟨⟨⟨hpk.mpr hα, hh.mpr hh0⟩, P.toDecodableG₀.isElem_encode d (α • h)⟩, ?_⟩
     simp [P.pairEncoded_encode, map_smul]
 
@@ -923,7 +903,7 @@ framing and `i < N`, returning `P.G₀.encode d (share_i • H(m))` and recordin
 /-- Fixed-secret, fixed-Shamir-tail execution of the relaxed single-signer-compatible word-level
 threshold BLS game (logging only honest queries outside `extendCorruptList` and using
 `blsNativeROMScheme.verify`). -/
-private noncomputable def wordThreshBLSEufCmaAt (P : DecodablePairingGroupFamily)
+private noncomputable def wordThreshBLSEufCmaAt (P : BiDecodablePairingGroupFamily)
     (cfg : ThreshBLSSchedule P.toPairingGroupFamily)
     [∀ n, Fintype (P.G₀.Carrier (cfg.description n))]
     (A : WordThreshBLSForger P.toPairingGroupFamily) (n : ℕ)
@@ -957,7 +937,7 @@ framing) and random-oracle queries, and accepts iff `(m*, σ*)` passes `threshBL
 (rejecting zero digests and identity keys) and `m*` was never queried to an honest partial signer
 (`i ∉ cfg.corrupt n`). When `(cfg.corrupt n).length < cfg.threshold n`, this freshness rule is
 strictly weaker than threshold-quota freshness (`wordThreshBLSQuotaEufCmaGame`). -/
-@[expose] noncomputable def wordThreshBLSEufCmaGame (P : DecodablePairingGroupFamily)
+@[expose] noncomputable def wordThreshBLSEufCmaGame (P : BiDecodablePairingGroupFamily)
     (cfg : ThreshBLSSchedule P.toPairingGroupFamily)
     [∀ n, Fintype (P.G₀.Carrier (cfg.description n))]
     (A : WordThreshBLSForger P.toPairingGroupFamily) (n : ℕ) : Game :=
@@ -986,7 +966,7 @@ strictly weaker than threshold-quota freshness (`wordThreshBLSQuotaEufCmaGame`).
 freshness, random-oracle model; tracked under `#5684` and `#5293`, not full [BonehShoup2023],
 Theorems 22.4-22.5): every uniform strict oracle-PPT `WordThreshBLSForger` wins
 `wordThreshBLSEufCmaGame P cfg A n` with negligible probability. -/
-@[expose] def StaticPerMessageFreshThreshBLSEUFCMA (P : DecodablePairingGroupFamily)
+@[expose] def StaticPerMessageFreshThreshBLSEUFCMA (P : BiDecodablePairingGroupFamily)
     (cfg : ThreshBLSSchedule P.toPairingGroupFamily)
     [∀ n, Fintype (P.G₀.Carrier (cfg.description n))] : Prop :=
   ∀ A : WordThreshBLSForger P.toPairingGroupFamily, A.IsOraclePPT →
@@ -997,7 +977,7 @@ deterministic schedule `cfg`, Attack Game 22.9 threshold-quota freshness in the 
 model): identical to `wordThreshBLSEufCmaGame` except partial-signing queries log `(i, m)` for
 honest `i ∉ cfg.corrupt n` and a forgery `(m*, σ*)` is fresh iff
 `(cfg.corrupt n).length + (honestPartialSigners m* log).card ≤ cfg.threshold n`. -/
-@[expose] noncomputable def wordThreshBLSQuotaEufCmaGame (P : DecodablePairingGroupFamily)
+@[expose] noncomputable def wordThreshBLSQuotaEufCmaGame (P : BiDecodablePairingGroupFamily)
     (cfg : ThreshBLSSchedule P.toPairingGroupFamily)
     [∀ n, Fintype (P.G₀.Carrier (cfg.description n))]
     (A : WordThreshBLSForger P.toPairingGroupFamily) (n : ℕ) : Game :=
@@ -1027,7 +1007,7 @@ dealing, fixed deterministic schedule `cfg`, Attack Game 22.9 threshold-quota fr
 `|corrupt n| + |honestPartialSigners m* log| ≤ threshold n`, random-oracle model): every uniform
 strict oracle-PPT `WordThreshBLSForger` wins `wordThreshBLSQuotaEufCmaGame P cfg A n` with
 negligible probability. -/
-@[expose] def StaticThreshBLSEUFCMA (P : DecodablePairingGroupFamily)
+@[expose] def StaticThreshBLSEUFCMA (P : BiDecodablePairingGroupFamily)
     (cfg : ThreshBLSSchedule P.toPairingGroupFamily)
     [∀ n, Fintype (P.G₀.Carrier (cfg.description n))] : Prop :=
   ∀ A : WordThreshBLSForger P.toPairingGroupFamily, A.IsOraclePPT →
@@ -1108,7 +1088,7 @@ theorem runWith_quota_bind_eq_of_maximal {Query : Type} {spec : Query → Type}
 freshness and zero-honest-query per-message freshness coincide identically:
 `wordThreshBLSQuotaEufCmaGame P cfg A n = wordThreshBLSEufCmaGame P cfg A n`. -/
 theorem wordThreshBLSQuotaGame_eq_of_maximalCorrupt
-    (P : DecodablePairingGroupFamily) (cfg : ThreshBLSSchedule P.toPairingGroupFamily)
+    (P : BiDecodablePairingGroupFamily) (cfg : ThreshBLSSchedule P.toPairingGroupFamily)
     [∀ n, Fintype (P.G₀.Carrier (cfg.description n))]
     (A : WordThreshBLSForger P.toPairingGroupFamily) (n : ℕ)
     (hmax : (cfg.corrupt n).length = cfg.threshold n) :
@@ -1190,12 +1170,12 @@ private noncomputable def threshToSingleBLSHandler (P : PairingGroupFamily)
         pure []
 
 /-- Explicit uniform strict oracle-PPT word-level reduction from static-corruption threshold BLS to
-single-signer native BLS (`DecodablePairingGroupFamily.blsNativeROMScheme`): extends
+single-signer native BLS (`BiDecodablePairingGroupFamily.blsNativeROMScheme`): extends
 `cfg.corrupt n` computably to `cfg.threshold n` parties, samples `cfg.threshold n` shares via
 `P.G₀.sampleExp n d`, interpolates the `cfg.threshold n + 1` simulated Feldman commitments in `G₁`
 from the single-signer challenge `pk`, and simulates `A`'s partial-signing and hash oracles via
 `ProbOracleComp.simulate`. -/
-noncomputable def threshToSingleBLSWordForger (P : DecodablePairingGroupFamily)
+noncomputable def threshToSingleBLSWordForger (P : BiDecodablePairingGroupFamily)
     (cfg : ThreshBLSSchedule P.toPairingGroupFamily)
     (A : WordThreshBLSForger P.toPairingGroupFamily) :
     ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool) :=
@@ -1301,7 +1281,7 @@ private theorem isOraclePPTOn_threshToSingleBLSHandler (P : PairingGroupFamily) 
 
 /-- `threshToSingleBLSWordForger` is uniform strict oracle-PPT whenever `A` is uniform strict
 oracle-PPT. -/
-theorem isOraclePPT_threshToSingleBLSWordForger (P : DecodablePairingGroupFamily)
+theorem isOraclePPT_threshToSingleBLSWordForger (P : BiDecodablePairingGroupFamily)
     (cfg : ThreshBLSSchedule P.toPairingGroupFamily)
     {A : WordThreshBLSForger P.toPairingGroupFamily} (hA : A.IsOraclePPT) :
     IsOraclePPT (encProd encBits encBits) (threshToSingleBLSWordForger P cfg A) := by
@@ -1317,7 +1297,7 @@ theorem isOraclePPT_threshToSingleBLSWordForger (P : DecodablePairingGroupFamily
 
 /-! ### Exact single-query simulation and concrete game-hop reduction to native BLS -/
 
-private theorem threshToBls_step_sim (P : DecodablePairingGroupFamily)
+private theorem threshToBls_step_sim (P : BiDecodablePairingGroupFamily)
     (cfg : ThreshBLSSchedule P.toPairingGroupFamily) (n : ℕ)
     [Fintype (P.G₀.Carrier (cfg.description n))]
     (α : ZMod (P.G₀.order (cfg.description n)))
@@ -1391,7 +1371,7 @@ private theorem threshToBls_step_sim (P : DecodablePairingGroupFamily)
 
 /-- Per-secret execution equality between `threshToSingleBLSWordForger` (with fixed share list
 `σList`) and `wordThreshBLSOracle` (with the interpolated Shamir tail `r`). -/
-private theorem runWith_threshToSingleBLS_fixed_eq (P : DecodablePairingGroupFamily)
+private theorem runWith_threshToSingleBLS_fixed_eq (P : BiDecodablePairingGroupFamily)
     (cfg : ThreshBLSSchedule P.toPairingGroupFamily) (n : ℕ)
     [Fintype (P.G₀.Carrier (cfg.description n))]
     (A : WordThreshBLSForger P.toPairingGroupFamily)
@@ -1456,7 +1436,7 @@ private theorem runWith_threshToSingleBLS_fixed_eq (P : DecodablePairingGroupFam
     (fun q s => threshToBls_step_sim P cfg n α r σList hσlen hσ commits corruptShares q s)
     (A n d _ _) ([], [])
 
-private theorem eval_wordEufCmaGame_threshToSingleBLS_eq (P : DecodablePairingGroupFamily)
+private theorem eval_wordEufCmaGame_threshToSingleBLS_eq (P : BiDecodablePairingGroupFamily)
     (cfg : ThreshBLSSchedule P.toPairingGroupFamily) (n : ℕ)
     [∀ m, Fintype (P.G₀.Carrier (cfg.description m))]
     (A : WordThreshBLSForger P.toPairingGroupFamily) :
@@ -1469,7 +1449,7 @@ private theorem eval_wordEufCmaGame_threshToSingleBLS_eq (P : DecodablePairingGr
     let hJcard : J.card = params.threshold := card_extendCorruptList_finset cfg n
     wordEufCmaGame ⟨P.G₀.encode d, P.G₀.encode_injective d⟩ (P.blsNativeROMScheme n d)
         (threshToSingleBLSWordForger P cfg A n) =
-      (ProbComp.eval (P.G₁.toFamily.sampleExp n d)).bind fun αNat =>
+      (ProbComp.eval (P.G₁.toFamily.sampleNonzeroExp n d)).bind fun αNat =>
         (PMF.iid (ProbComp.eval (P.G₀.sampleExp n d)) (cfg.threshold n)).bind fun σFin =>
           let α : ZMod (P.G₀.order d) := αNat
           let σJ : J → ZMod (P.G₀.order d) := fun j =>
@@ -1479,7 +1459,7 @@ private theorem eval_wordEufCmaGame_threshToSingleBLS_eq (P : DecodablePairingGr
   intro d params jList J hJcard
   let _ : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   simp only [wordEufCmaGame, worldGame, eval_world_worldRealize, pmf_norm]
-  rw [show (P.blsNativeROMScheme n d).keyGen = _ from P.G₁.toFamily.eval_schnorrSigKeyGen n d]
+  rw [show (P.blsNativeROMScheme n d).keyGen = _ from P.G₁.toFamily.eval_nonzeroSigKeyGen n d]
   simp only [PMF.bind_map, Function.comp_def]
   peel_binds αNat
   rw [P.runWith_runLogged_routeWord_blsNativeROMScheme n d αNat]
@@ -1560,7 +1540,7 @@ private theorem lookupShareMod_ofFn_eq_val (P : PairingGroupFamily)
   simp
 
 private theorem succProbability_wordThreshBLSEufCmaGame_le_relaxed
-    (P : DecodablePairingGroupFamily) (cfg : ThreshBLSSchedule P.toPairingGroupFamily)
+    (P : BiDecodablePairingGroupFamily) (cfg : ThreshBLSSchedule P.toPairingGroupFamily)
     [∀ m, Fintype (P.G₀.Carrier (cfg.description m))]
     (A : WordThreshBLSForger P.toPairingGroupFamily) (n : ℕ) :
     Game.succProbability (wordThreshBLSEufCmaGame P cfg A n) ≤
@@ -1577,18 +1557,19 @@ private theorem succProbability_wordThreshBLSEufCmaGame_le_relaxed
     ← runWith_quotaOracle_map_filter (corrupt := cfg.corrupt n)
       (mask := extendCorruptList _ _ _) (fun _ h => List.mem_append_left _ h), PMF.bind_map]
   refine PMF.bind_apply_mono_on_support _ true fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ _ => ?_
-  simp only [DecodablePairingGroupFamily.blsNativeROMScheme, interp_norm, pmf_norm, PMF.map]
+  simp only [BiDecodablePairingGroupFamily.blsNativeROMScheme, interp_norm, pmf_norm, PMF.map]
   refine PMF.bind_apply_mono_on_support _ true fun _ _ => ?_
   simp only [PMF.pure_apply, eq_comm (a := true)]
   split_ifs with h1 h2 <;> first | exact le_rfl | exact zero_le | refine absurd ?_ h2
   simp only [threshBLSVerifyDigest, Bool.and_eq_true, Bool.not_eq_true', List.contains_eq_mem,
     decide_eq_false_iff_not, List.mem_map, List.mem_filter, not_exists, not_and] at h1 ⊢
-  exact ⟨⟨h1.1.1.2, h1.1.2⟩, fun p hp => h1.2 p ⟨hp.1, fun hc => hp.2 (List.mem_append_left _ hc)⟩⟩
+  exact ⟨⟨⟨⟨h1.1.1.1.1.1, h1.1.1.1.1.2⟩, h1.1.1.2⟩, h1.1.2⟩,
+    fun p hp => h1.2 p ⟨hp.1, fun hc => hp.2 (List.mem_append_left _ hc)⟩⟩
 
 /-- Concrete game-hop reduction bound: `wordThreshBLSEufCmaGame` succeeds with probability at most
 `wordEufCmaGame` of `threshToSingleBLSWordForger` against `P.blsNativeROMScheme`, plus
-`(2 * cfg.threshold n + 2) / 2 ^ n + 2 / P.G₀.order (cfg.description n)`. -/
-theorem succProbability_wordThreshBLSEufCmaGame_le_bls (P : DecodablePairingGroupFamily)
+`(2 * cfg.threshold n) / 2 ^ n + 1 / P.G₀.order (cfg.description n)`. -/
+theorem succProbability_wordThreshBLSEufCmaGame_le_bls (P : BiDecodablePairingGroupFamily)
     (cfg : ThreshBLSSchedule P.toPairingGroupFamily)
     [∀ m, Fintype (P.G₀.Carrier (cfg.description m))]
     (A : WordThreshBLSForger P.toPairingGroupFamily) (n : ℕ) :
@@ -1597,8 +1578,8 @@ theorem succProbability_wordThreshBLSEufCmaGame_le_bls (P : DecodablePairingGrou
         ⟨P.G₀.encode (cfg.description n), P.G₀.encode_injective _⟩
         (P.blsNativeROMScheme n (cfg.description n))
         (threshToSingleBLSWordForger P cfg A n)) : ℝ) +
-        (2 * cfg.threshold n + 2 : ℝ) / 2 ^ n +
-        2 / (P.G₀.order (cfg.description n) : ℝ) := by
+        (2 * cfg.threshold n : ℝ) / 2 ^ n +
+        1 / (P.G₀.order (cfg.description n) : ℝ) := by
   let d := cfg.description n
   let _ : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   let t := cfg.threshold n
@@ -1612,44 +1593,42 @@ theorem succProbability_wordThreshBLSEufCmaGame_le_bls (P : DecodablePairingGrou
         fun j : Fin t => (rNats.getD j.val 0 : ZMod (P.G₀.order d))
   let targetGame : Game := wordEufCmaGame ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
     (P.blsNativeROMScheme n d) (threshToSingleBLSWordForger P cfg A n)
-  let idealGame : Game := (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
+  let idealGame : Game := (ProbComp.eval (P.G₁.toFamily.sampleNonzeroExp n d)).bind fun αNat =>
     (PMF.uniformOfFintype (Fin t → ZMod (P.G₀.order d))).bind fun r =>
-      wordThreshBLSEufCmaAt P cfg A n α r
+      wordThreshBLSEufCmaAt P cfg A n (αNat : ZMod (P.G₀.order d)) r
   let shareAt : (Fin t → ℕ) → J → ZMod (P.G₀.order d) := fun f j =>
     (lookupShareMod (P.G₀.order d) (jList.zip (List.ofFn f)) j.val.val : ZMod (P.G₀.order d))
-  have h01 : Game.advantage relaxedGame idealGame ≤ _ :=
-    advantage_bind_sampleNonzeroKey_tail_le P.G₀ n d t (wordThreshBLSEufCmaAt P cfg A n)
-  have h12 : Game.advantage idealGame targetGame ≤ ((t + 1 : ℕ) : ℝ≥0) / 2 ^ n := by
+  have h01 : Game.advantage relaxedGame idealGame ≤ (t : ℝ≥0) / 2 ^ n + (P.G₀.order d : ℝ≥0)⁻¹ := by
+    peel_binds αNat
+    have hcl := Game.advantage_bind_le_of_closeTo (closeTo_sampleShamirTail_uniform P.G₀ n d t)
+      (wordThreshBLSEufCmaAt P cfg A n (αNat : ZMod (P.G₀.order d)))
+    exact (PMF.bind_map (sampleShamirTail P.G₀ n d t).eval
+      (fun rNats (k : Fin t) => (rNats.getD k.val 0 : ZMod (P.G₀.order d)))
+      (wordThreshBLSEufCmaAt P cfg A n (αNat : ZMod (P.G₀.order d)))) ▸ hcl
+  have h12 : Game.advantage idealGame targetGame ≤ (t : ℝ≥0) / 2 ^ n := by
     dsimp only [targetGame]
     rw [eval_wordEufCmaGame_threshToSingleBLS_eq P cfg n A, Game.advantage_comm]
-    let k1 : ZMod (P.G₀.order d) → Game := fun α =>
-      (PMF.iid (ProbComp.eval (P.G₀.sampleExp n d)) t).bind fun σ =>
-        wordThreshBLSEufCmaAt P cfg A n α (Shamir.interpCoeffs params J hJcard.le α (shareAt σ))
-    refine (Game.advantage_triangle _
-        ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind k1) _).trans
-      ((add_le_add (d := (t : ℝ≥0) / 2 ^ n)
-        (P.G₁.toFamily.advantage_bind_sampleExp_le n d k1) ?_).trans_eq ?_)
-    · peel_binds α
-      let postα := wordThreshBLSEufCmaAt P cfg A n α ∘ Shamir.interpCoeffs params J hJcard.le α
-      let kFn : (Fin t → ZMod (P.G₀.order d)) → Game := fun f => postα (shareAt fun k => (f k).val)
-      have hmid : (PMF.iid (PMF.uniformOfFintype (ZMod (P.G₀.order d))) t).bind kFn =
-          (PMF.uniformOfFintype (Fin t → ZMod (P.G₀.order d))).bind
-            (fun r => wordThreshBLSEufCmaAt P cfg A n α r) := by
-        rw [show (PMF.iid _ t).bind kFn = _ from
-            (PMF.bind_map _ (fun (f : Fin t → ZMod (P.G₀.order d)) => shareAt fun k => (f k).val)
-              postα).symm.trans
-            (congrArg (·.bind postα) (map_iid_lookupShareMod P.toPairingGroupFamily cfg n _)),
-          PMF.pi_uniformOfFintype,
-          ← Shamir.uniformOfFintype_map_restrict_share params J hJcard.le α, PMF.bind_map]
-        simp_rw [postα, Function.comp_def, Shamir.interpCoeffs_restrict_share params hJcard α]
-        rfl
-      exact (congrArg (fun g => Game.advantage g _ ≤ _)
-        (PMF.bind_congr_on_support _ _ _ fun σFin _ => congrArg postα
-          (funext fun j => lookupShareMod_ofFn_eq_val P.toPairingGroupFamily cfg n σFin j))).mpr
-        (hmid ▸ P.G₀.advantage_bind_iid_sampleExp_le n d t kFn)
-    · rw [Nat.cast_add, Nat.cast_one, add_div, add_comm]
+    peel_binds αNat
+    let α : ZMod (P.G₀.order d) := αNat
+    let postα := wordThreshBLSEufCmaAt P cfg A n α ∘ Shamir.interpCoeffs params J hJcard.le α
+    let kFn : (Fin t → ZMod (P.G₀.order d)) → Game := fun f => postα (shareAt fun k => (f k).val)
+    have hmid : (PMF.iid (PMF.uniformOfFintype (ZMod (P.G₀.order d))) t).bind kFn =
+        (PMF.uniformOfFintype (Fin t → ZMod (P.G₀.order d))).bind
+          (fun r => wordThreshBLSEufCmaAt P cfg A n α r) := by
+      rw [show (PMF.iid _ t).bind kFn = _ from
+          (PMF.bind_map _ (fun (f : Fin t → ZMod (P.G₀.order d)) => shareAt fun k => (f k).val)
+            postα).symm.trans
+          (congrArg (·.bind postα) (map_iid_lookupShareMod P.toPairingGroupFamily cfg n _)),
+        PMF.pi_uniformOfFintype,
+        ← Shamir.uniformOfFintype_map_restrict_share params J hJcard.le α, PMF.bind_map]
+      simp_rw [postα, Function.comp_def, Shamir.interpCoeffs_restrict_share params hJcard α]
+      rfl
+    exact (congrArg (fun g => Game.advantage g _ ≤ _)
+      (PMF.bind_congr_on_support _ _ _ fun σFin _ => congrArg postα
+        (funext fun j => lookupShareMod_ofFn_eq_val P.toPairingGroupFamily cfg n σFin j))).mpr
+      (hmid ▸ P.G₀.advantage_bind_iid_sampleExp_le n d t kFn)
   have hcoe : (Game.advantage relaxedGame targetGame : ℝ) ≤
-      (2 * t + 2 : ℝ) / 2 ^ n + 2 / (P.G₀.order d : ℝ) := by
+      (2 * t : ℝ) / 2 ^ n + 1 / (P.G₀.order d : ℝ) := by
     game_trans idealGame using [h01, h12]
   rw [Game.coe_advantage] at hcoe
   rw [add_assoc]
@@ -1666,7 +1645,7 @@ random-oracle model; tracked under `#5684` and `#5293`, not full [BonehShoup2023
 satisfies `StaticPerMessageFreshThreshBLSEUFCMA P cfg` against every uniform strict oracle-PPT word
 forger, by direct reduction (`threshToSingleBLSWordForger`) to
 `PrimeOrderGroupFamily.CoCDH.eufCma_blsNativeROMScheme`. -/
-theorem CoCDH.staticPerMessageFreshThreshBLSEUFCMA (P : DecodablePairingGroupFamily)
+theorem CoCDH.staticPerMessageFreshThreshBLSEUFCMA (P : BiDecodablePairingGroupFamily)
     (cfg : ThreshBLSSchedule P.toPairingGroupFamily)
     [∀ n, Fintype (P.G₀.Carrier (cfg.description n))]
     (hCoCDH : P.G₀.CoCDH P.G₁ fun n => PMF.pure (cfg.description n)) :
@@ -1692,7 +1671,7 @@ tail, deterministic schedule `cfg` with `(cfg.corrupt n).length = cfg.threshold 
 22.9 threshold-quota freshness, random-oracle model): under `P.G₀.CoCDH P.G₁`, every uniform strict
 oracle-PPT word forger wins `wordThreshBLSQuotaEufCmaGame P cfg A n` with negligible probability.
 -/
-theorem CoCDH.staticThreshBLSEUFCMA (P : DecodablePairingGroupFamily)
+theorem CoCDH.staticThreshBLSEUFCMA (P : BiDecodablePairingGroupFamily)
     (cfg : ThreshBLSSchedule P.toPairingGroupFamily)
     [∀ n, Fintype (P.G₀.Carrier (cfg.description n))]
     (hmax : ∀ n, (cfg.corrupt n).length = cfg.threshold n)
@@ -1730,7 +1709,7 @@ private def routeThreshQuery (P : PairingGroupFamily) (d : P.G₀.Desc) (N : ℕ
 /-- Explicit-coin typed `ThreshBLSForger` obtained by replaying a coin-tape machine `machine` on
 the encoded `ThreshBLSPublicInput`, routing its queries through `routeThreshQuery`, and decoding its
 final signature word via `(P.decode₀ d ·).getD 0`. -/
-private noncomputable def savedCoinThreshForger (P : DecodablePairingGroupFamily)
+private noncomputable def savedCoinThreshForger (P : BiDecodablePairingGroupFamily)
     (cfg : ThreshBLSSchedule P.toPairingGroupFamily)
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control ThreshBLSOracleOp)
     (c deg budget n : ℕ) :
@@ -1790,7 +1769,8 @@ private theorem run_routeThreshQuery_eq_wordThreshOracle (P : PairingGroupFamily
     · simp only [beq_eq_false_iff_ne.mpr hcanon, Bool.false_eq_true, ↓reduceIte, interp_norm]
       rfl
 
-private theorem runWith_runCoins_routeThreshQuery (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+private theorem runWith_runCoins_routeThreshQuery (P : BiDecodablePairingGroupFamily)
+    (d : P.G₀.Desc)
     [Fintype (P.G₀.Carrier d)] {N t : ℕ} (ht : t < N) (hNq : N < P.G₀.order d)
     (corrupt : List ℕ) (α : ZMod (P.G₀.order d))
     (r : letI : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
@@ -1841,7 +1821,7 @@ budget `budget` bounding `c * (input.length + 1) ^ deg` across supported `(cfg, 
 `corruptShares.length = (cfg.corrupt n).length` with entries `< P.G₀.order d`), running
 `threshToSingleBLSWordForger` in the native BLS world and decoding the candidate signature word
 equals running `threshToSingleBLSForger` in the typed BLS world (`P.blsTypedROMScheme d`). -/
-private theorem runWith_threshToSingleBLSWordForger_eq_typed (P : DecodablePairingGroupFamily)
+private theorem runWith_threshToSingleBLSWordForger_eq_typed (P : BiDecodablePairingGroupFamily)
     (cfg : ThreshBLSSchedule P.toPairingGroupFamily)
     (A : WordThreshBLSForger P.toPairingGroupFamily)
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control ThreshBLSOracleOp)
@@ -1963,7 +1943,7 @@ private theorem runWith_threshToSingleBLSWordForger_eq_typed (P : DecodablePairi
 /-- Non-vacuity check: every `A.IsOraclePPT` supplies a saved-coin machine `(machine, c, deg)` and
 coin budget `budget` discharging the hypotheses of `runWith_threshToSingleBLSWordForger_eq_typed`
 at every `(P, cfg, n)`. -/
-example (P : DecodablePairingGroupFamily) (cfg : ThreshBLSSchedule P.toPairingGroupFamily)
+example (P : BiDecodablePairingGroupFamily) (cfg : ThreshBLSSchedule P.toPairingGroupFamily)
     (n : ℕ) [Fintype (P.G₀.Carrier (cfg.description n))]
     (A : WordThreshBLSForger P.toPairingGroupFamily) (hA : A.IsOraclePPT) :
     ∃ (k : ℕ) (Control : Type) (_ : Finite Control)

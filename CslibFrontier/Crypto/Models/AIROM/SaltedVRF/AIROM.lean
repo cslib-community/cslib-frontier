@@ -215,18 +215,17 @@ public theorem negligible_airom_saltedVrf_of_hit_le
           ((A n).online σ)) ≤ ε d n) :
     Negligible fun n =>
       Game.advantage (saltedVrfRealGame (spec n) (keyGen n) (q n) (A n))
-        (saltedVrfIdealGame (spec n) (keyGen n) (q n) (A n)) := by
-  refine negligible_of_airom_poly (T_exp := fun n => (q n + 2) * T n + (q n + 1)) (c := 1)
-    (by fun_prop) (fun _ => by positivity) hSalt hε (fun d => ?_) (fun d => ?_)
-  · filter_upwards [hHit d] with n hHitn
-    exact advantage_airomGame_le_of_advice_eq_zero (fun O B => by
-      simpa using bfrom_saltedVrf_le O (spec n) (keyGen n) B) (A n) hHitn
-  · filter_upwards [hA, hHit d] with n hAn hHitn _
-    have hP : 1 ≤ (n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 2) * T n + (q n + 1)) :=
-      Nat.succ_le_of_lt (by positivity)
-    simpa only [NNReal.coe_one, one_mul, NNReal.coe_natCast] using
-      airom_saltedVrf_le_of_hit_le (spec n) (keyGen n) (A n) hAn hP
-        (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) fun O σ => NNReal.coe_le_coe.mpr (hHitn O σ)
+        (saltedVrfIdealGame (spec n) (keyGen n) (q n) (A n)) :=
+  negligible_airomGame_of_concrete_le (T_exp := fun n => (q n + 2) * T n + (q n + 1))
+    (extra := fun _ => 0) (c := 1) (by fun_prop) (fun _ => by positivity) hSalt (by negligible) hε
+    A hA hHit
+    (fun n O B => by
+      simpa only [Nat.cast_zero, zero_div, zero_add, NNReal.coe_zero, NNReal.coe_one, one_mul] using
+        bfrom_saltedVrf_le O (spec n) (keyGen n) B)
+    (fun n hAn hP hslack hO => by
+      simpa only [saltedVrfRealGame, saltedVrfIdealGame, NNReal.coe_zero, add_zero,
+        NNReal.coe_one, one_mul, NNReal.coe_natCast] using
+        airom_saltedVrf_le_of_hit_le (spec n) (keyGen n) (A n) hAn hP hslack hO)
 
 /-- Conditional asymptotic `AI-ROM` reduction step (not a standalone adaptive pseudorandomness
 theorem): lifts `airom_saltedVrf_le_of_injective_of_hit_le` (uniform `sk`, injective `pkOf`),
@@ -252,18 +251,17 @@ public theorem negligible_airom_saltedVrf_of_injective_of_hit_le
           ((A n).online σ)) ≤ ε d n) :
     Negligible fun n =>
       Game.advantage (saltedVrfRealGame (spec n) ($ᵗ SK n) (q n) (A n))
-        (saltedVrfIdealGame (spec n) ($ᵗ SK n) (q n) (A n)) := by
-  refine negligible_of_airom_poly (T_exp := fun n => (q n + 2) * T n + (q n + 1)) (c := 1)
-    (by fun_prop) (fun _ => by positivity) hSSK hε (fun d => ?_) (fun d => ?_)
-  · filter_upwards [hHit d] with n hHitn
-    exact advantage_airomGame_le_of_advice_eq_zero (fun O B => by
-      simpa using bfrom_saltedVrf_le O (spec n) ($ᵗ SK n) B) (A n) hHitn
-  · filter_upwards [hA, hHit d] with n hAn hHitn _
-    have hP : 1 ≤ (n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 2) * T n + (q n + 1)) :=
-      Nat.succ_le_of_lt (by positivity)
-    simpa only [NNReal.coe_one, one_mul, NNReal.coe_mul, NNReal.coe_natCast] using
-      airom_saltedVrf_le_of_injective_of_hit_le (spec n) (hinj n) (A n) hAn hP
-        (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) fun O σ => NNReal.coe_le_coe.mpr (hHitn O σ)
+        (saltedVrfIdealGame (spec n) ($ᵗ SK n) (q n) (A n)) :=
+  negligible_airomGame_of_concrete_le (T_exp := fun n => (q n + 2) * T n + (q n + 1))
+    (extra := fun _ => 0) (c := 1) (by fun_prop) (fun _ => by positivity) hSSK (by negligible) hε
+    A hA hHit
+    (fun n O B => by
+      simpa only [Nat.cast_zero, zero_div, zero_add, NNReal.coe_zero, NNReal.coe_one, one_mul] using
+        bfrom_saltedVrf_le O (spec n) ($ᵗ SK n) B)
+    (fun n hAn hP hslack hO => by
+      simpa only [saltedVrfRealGame, saltedVrfIdealGame, NNReal.coe_zero, add_zero,
+        NNReal.coe_one, one_mul, NNReal.coe_mul, NNReal.coe_natCast] using
+        airom_saltedVrf_le_of_injective_of_hit_le (spec n) (hinj n) (A n) hAn hP hslack hO)
 
 /-- Conditional asymptotic `AI-ROM` reduction step (not a standalone adaptive pseudorandomness
 theorem): publicly verifiable proof-extraction form for arbitrary `keyGen`, assuming `hForge`

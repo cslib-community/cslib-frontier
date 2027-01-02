@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 import VersoManual
 import CslibFrontier.Computability.PropertyTesting.Linearity
+import CslibFrontier.Computability.PropertyTesting.Dictator
 import Mathlib.Tactic.NormNum
 
 open Verso.Genre Manual
@@ -33,15 +34,18 @@ large table belong to a separate cost model.
 
 ```
 import CslibFrontier.Computability.PropertyTesting.Linearity
+import CslibFrontier.Computability.PropertyTesting.Dictator
 import Mathlib.Tactic.NormNum
 
 open Cslib Cslib.BitString Finset
 open PCP HadamardTester
+open scoped BigOperators
 ```
 
 ```lean -show
 open Cslib Cslib.BitString Finset
 open PCP HadamardTester
+open scoped BigOperators
 ```
 
 # Can three queries test whether a truth table is linear?
@@ -153,6 +157,116 @@ Example 7.3; its [BLR linearity testing result record][local-testing] and the
 [Analysis of Boolean Functions chapter][boolean-analysis] develops the Fourier viewpoint behind
 the test.
 
+# Can a three-query tester distinguish parity from a dictator?
+%%%
+tag := "dictator-testing"
+%%%
+
+A dictator is the function that returns one fixed input coordinate, called a long-code table
+in Frontier (`longCode i`). Every dictator is a parity, but the parity of two coordinates is not
+a dictator. A linearity tester cannot distinguish these two kinds of table: both pass every
+BLR trial. On the two-bit cube, the function `x 0 ^^ x 1` differs from either single-coordinate
+function at two of the four inputs.
+
+```lean
+example : (blrTest (Fin 2)).acceptProb (parityOn {0, 1}) = 1 := by
+  rw [acceptProb_blrTest, blrAcceptance_parityOn]
+```
+
+To distinguish them, change the correlation between the three queried points. The not-all-equal
+(NAE) test independently chooses, for each coordinate, one of the six nonconstant triples of
+bits, uniformly. Use the three columns as query points. Accept if the three returned bits are
+not all equal.
+
+For a single-coordinate function the returned triple is exactly the triple sampled at that
+coordinate, so it always passes. For two-bit parity, the returned triple is the coordinatewise
+exclusive-or of two independent sampled triples. Equal triples give three zeros, and
+complementary triples give three ones. For each of the six first triples there are exactly two
+rejecting second triples. Thus NAE rejects on 12 of the 36 ordered pairs and accepts on 24.
+
+The sampling is also a three-candidate election: a coordinate represents a voter; its three
+bits say which candidate wins each of the cyclic pairwise comparisons according to that voter's
+ranking. A uniform ranking gives each nonconstant triple once. An all-equal output describes a
+cycle, whereas a nonconstant output has a Condorcet winner (a candidate beating both opponents).
+The bridge {name}`Cslib.BitString.acceptProb_naeTest` equates the NAE acceptance probability
+with the probability of such a winner. Following the existing Condorcet election test, the next
+example counts the 24 winning profiles and converts the count into a probability.
+
+```lean
+theorem naeAcceptance_twoBitParity :
+    (naeTest (Fin 2)).acceptProb (parityOn {0, 1}) = 2 / 3 := by
+  have hcard : #{π : Fin 2 → Equiv.Perm (Fin 3) |
+      ∃ c, IsCondorcetWinner
+        (fun _ => parityOn ({0, 1} : Finset (Fin 2))) π c} = 24 := by
+    decide +kernel
+  rw [acceptProb_naeTest, condorcetWinnerProb,
+    Fintype.expect_eq_sum_div_card, ← sum_filter, sum_const,
+    hcard, Fintype.card_fun, Fintype.card_perm]
+  norm_num [Nat.factorial]
+```
+
+## Why mix tests instead of running both?
+
+NAE alone also accepts a negated dictator on every trial, since complementing three
+nonconstant bits preserves the NAE condition. BLR excludes this particular false positive:
+a negated coordinate has `f 0 = true`, contrary to the parity equation. The tests therefore
+check different conditions.
+
+Running both on independent random coins uses six query slots and has rejection rate at least
+`1 / 10` ({name}`Cslib.BitString.isLocalTester_blrAndNaeTest`). Instead, toss a fair coin to
+choose either BLR or NAE. The resulting BLR+NAE test uses only three query slots and its
+acceptance probability is the average of the two acceptance probabilities
+({name}`Cslib.BitString.acceptProb_blrPlusNaeTest`). The two-bit parity now passes with
+probability `5 / 6`, not one; a dictator still passes with certainty.
+
+```lean
+example :
+    (blrPlusNaeTest (Fin 2)).acceptProb (parityOn {0, 1}) = 5 / 6 := by
+  rw [acceptProb_blrPlusNaeTest, blrAcceptance_parityOn,
+    ← acceptProb_naeTest, naeAcceptance_twoBitParity]
+  norm_num
+
+example (i : Fin 2) :
+    (blrPlusNaeTest (Fin 2)).acceptProb (longCode i) = 1 :=
+  isLocalTester_blrPlusNaeTest.complete _ ⟨i, rfl⟩
+```
+
+The general theorem ({name}`Cslib.BitString.isLocalTester_blrPlusNaeTest`) guarantees a
+rejection rate of at least `1 / 20` relative to the distance from the nearest dictator.
+If a table differs from every single-coordinate function on at least an `ε` fraction of
+the inputs, for `0 ≤ ε ≤ 1` its acceptance probability is at most `1 - ε / 20`.
+That is a bound, not an exact rejection probability. For instance, the two-bit parity is
+`1 / 2`-far from each dictator; the guarantee is rejection at least `1 / 40`, while the
+example above gives the stronger exact value `1 / 6`.
+
+```lean
+example {ι : Type*} [Fintype ι] [DecidableEq ι]
+    {f : (ι → Bool) → Bool} {ε : ℝ} (hε : ε ≤ 1)
+    (hfar : ∀ i : ι,
+      ε ≤ (hammingDist f (longCode i) : ℝ) /
+        Fintype.card (ι → Bool)) :
+    (blrPlusNaeTest ι).acceptProb f ≤ 1 - (1 / 20) * ε := by
+  apply isLocalTester_blrPlusNaeTest.acceptProb_le_of_far hε
+  rintro _ ⟨i, rfl⟩
+  exact hfar i
+```
+
+Why does this guarantee hold? A small failure probability for the mixture means that neither
+component fails often. The BLR analysis supplies a nearby parity and the NAE analysis forces
+large Fourier weight on singleton sets. Parseval's identity then rules out a nearby parity
+supported on zero or multiple coordinates. The proof uses uniform finite-table distance,
+not a particular distribution of real-world inputs. Three is the size of the query layout;
+it is not a running-time bound or a guarantee of three distinct table entries.
+
+The general rejection rates are O'Donnell's Theorems 7.6 and 7.7
+in [Analysis of Boolean Functions, §7.1, pp. 174–177][dictator-source].
+The [BLR+NAE dictator testing result record][local-testing] links Vincent Liew's formalized
+statements to that source. The Condorcet calculation uses the definitions and proof pattern
+in the [maintained election tests][condorcet-tests] by Vincent Liew and Samuel Schlesinger.
+The examples above are Lean statements; the counting and Fourier explanations are editorial.
+
 [local-testing]: https://www.cslib.io/cslib-frontier/viz/results.html#r=odonnell-dictator-local-testing
 [amplification]: https://www.cslib.io/cslib-frontier/viz/results.html#r=odonnell-local-tester-amplification
 [boolean-analysis]: https://www.cslib.io/cslib-frontier/guide/Analysis-of-Boolean-Functions/#boolean-analysis
+[dictator-source]: https://arxiv.org/abs/2105.10386v1
+[condorcet-tests]: https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisCondorcetElection.lean

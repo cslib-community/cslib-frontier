@@ -313,10 +313,11 @@ register_result "muscettola-morris-tsamardinos-minimal-dispatchability" where
   title := "Without fixed distances, removing the dominated edges gives a minimum dispatchable \
     network (after Muscettola, Morris and Tsamardinos 1998)"
   topic := "graph algorithms"
+  original := true
   sources := [
     { paper := MuscettolaMorrisTsamardinos1998,
       theorem := "After Theorems 2 and 4 with the triangle rule of Theorem 3, and the minimality \
-        claim of Section 5, without fixed distances",
+        claim of Section 5, without fixed distances (background)",
       locator := "Abstract, p. 444; dispatchability, p. 446; Theorem 2, p. 446; Definition 1 and \
         Theorems 3 and 4, p. 447; Sections 4 and 5, pp. 448-449; proofs, pp. 449-452" }
   ]
@@ -637,13 +638,15 @@ register_result "minimal-temporal-decoupling" where
   title := "Splitting a simple temporal network between agents: any split can be loosened in one \
     round to one that cannot be loosened further"
   topic := "graph algorithms"
+  original := true
   sources := [
     { paper := Hunsberger2002Thesis,
-      theorem := "The definition of minimal decouplings, and Theorem 5.36 for another algorithm",
+      theorem := "The definition of minimal decouplings, and Theorem 5.36 for another algorithm \
+        (background)",
       locator := "Section 5.2.6: Definition 5.30, p. 104; Figure 5.18, p. 110; Theorem 5.36, \
         pp. 109-113" },
     { paper := BoerkoelDurfee2013,
-      theorem := "Theorem 12 for a weaker definition and another order of the steps",
+      theorem := "Theorem 12 for a weaker definition and another order of the steps (background)",
       locator := "Section 5.2: Algorithm 10, p. 137; Theorem 12, p. 138" }
   ]
   theorems := [

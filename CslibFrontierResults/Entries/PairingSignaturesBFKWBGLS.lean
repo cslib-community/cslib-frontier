@@ -65,15 +65,10 @@ register_result "bgls-verifiably-encrypted-sig-unforgeability" where
     Cslib.Crypto.VerifiablyEncryptedSig.succProbability_vesUnforgeGame_le_bls,
     Cslib.Crypto.VerifiablyEncryptedSig.CoCDH.vesUnforgeable
   ]
-  review := .agentReviewed
-  reviewNote := "Checked 2026-12-11 at commit eced5af688 by reviewer-t1-1c-wave2a (agent review, \
-    not human review) against BonehGentryLynnShacham2003 authors' full version aggreg.pdf \
-    (SHA-256 64fec888, 22 pp.: §4.1 Def. 4.1 p. 11, §4.4 bilinear VES scheme & Theorem 4.4 \
-    pp. 13–14; paywalled EUROCRYPT 2003 LNCS 2656 PDF not inspected) and Lean declarations \
-    isOraclePPT_vesToBlsForger, succProbability_vesUnforgeGame_le_bls, CoCDH.vesUnforgeable."
+  review := .recorded
   scope := "Adaptive ROM EUF-CMA unforgeability (VESUnforgeable, CoCDH.vesUnforgeable) for \
     word-level BGLS verifiably encrypted signatures against uniform strict oracle-PPT forgers \
-    with hash, createVES, and adjudicate oracles, proved via a direct uniform \
+    with hash, createVES, and adjudicate oracles, proved via a direct zero-loss uniform \
     oracle-PPT reduction (vesToBlsForger, succProbability_vesUnforgeGame_le_bls) to \
     PrimeOrderGroupFamily.CoCDH.eufCma_blsNativeROMScheme under \
     P.G₀.CoCDH P.G₁ (fun n => PMF.pure (description n)). Explicit deviations from BGLS \
@@ -83,13 +78,11 @@ register_result "bgls-verifiably-encrypted-sig-unforgeability" where
     description : ℕ → P.G₀.Desc; (3) Type-3 asymmetric BiDecodablePairingGroupFamily with matched \
     adjudicator public-key pair (pkA₁, pkA₂) instead of a Type-2 pairing with isomorphism \
     ψ : G₂ → G₁; (4) vesSignerKeyGenWord, vesAdjKeyGenWord, vesCreateWord, and vesReRandWord \
-    draw nonzero exponents via sampleNonzeroExp (avoiding identity keys, unblinded r = 0 leaks, \
-    and linkable r' = 0 no-ops), vesCreateWord, vesVerifyWord, vesReRandWord, and checked \
-    vesAdjudicateWord enforce canonical non-identity (pkS, pkA₁, pkA₂, h), cross-group Type-3 \
-    AdjudicatorKeyValid on (pkA₁, pkA₂), canonical nonzero scalars (with skA key matching during \
-    adjudication), and valid VES inputs, and succProbability_vesUnforgeGame_le_bls \
-    pays the (order d)⁻¹ + 2 / 2 ^ n statistical distance between vesSignerKeyGenWord and \
-    schnorrSigKeyGen (absorbed under CoCDH via CDH.negligible_inv_order). \
+    draw nonzero exponents via sampleNonzeroExp (matching blsNativeROMScheme's nonzeroSigKeyGen \
+    and avoiding identity keys, unblinded r = 0 leaks, and linkable r' = 0 no-ops), and \
+    vesCreateWord, vesVerifyWord, vesReRandWord, and checked vesAdjudicateWord enforce canonical \
+    non-identity (pkS, pkA₁, pkA₂, h), cross-group Type-3 AdjudicatorKeyValid on (pkA₁, pkA₂), \
+    canonical nonzero scalars (with skA key matching during adjudication), and valid VES inputs. \
     Full-adjudication opacity (BGLS Definition 4.2 / Theorem 4.5, pp. 11-12, \
     14-16) is out of scope (only a restricted no-adjudication step CoCDH.vesOpaqueNoAdj is \
     present in the module)."

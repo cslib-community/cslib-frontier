@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Negligible
 import CslibFrontier.Crypto.Models.AIROM.PolyLift
 import CslibFrontier.Crypto.Models.AIROM.SaltedPKE.BFROM
 import CslibFrontier.Tactic.Negligible
-import Mathlib.Tactic.Positivity
 
 /-!
 # Concrete and Asymptotic `AI-ROM` IND-CPA Reduction Steps for Salted Random-Oracle PKE
@@ -204,18 +203,16 @@ public theorem negligible_airom_saltedPKERealIdeal_of_hit_le
           ((A n).online σ)) ≤ ε d n) :
     Negligible fun n =>
       Game.advantage (saltedPKERealGame (pkGen n) (f n) (A n))
-        (saltedPKEIdealGame (pkGen n) (f n) (A n)) := by
-  refine negligible_of_airom_poly (T_exp := fun n => 2 * T n + 1) (c := 1) (by fun_prop)
-    (fun _ => Nat.succ_pos _) hSR hε (fun d => ?_) (fun d => ?_)
-  · filter_upwards [hHit d] with n hHitn
-    exact advantage_airomGame_le_of_advice_eq_zero (fun O B => by
-      simpa using bfrom_saltedPKERealIdeal_le O (pkGen n) (f n) B) (A n) hHitn
-  · filter_upwards [hA, hHit d] with n hAn hHitn _
-    have hP : 1 ≤ (n + 1) ^ (d + 1) * (S n + n + 1) * (2 * T n + 1) :=
-      Nat.succ_le_of_lt (by positivity)
-    simpa only [NNReal.coe_one, one_mul, NNReal.coe_mul, NNReal.coe_natCast] using
-      airom_saltedPKERealIdeal_le_of_hit_le (pkGen n) (f n) (A n) hAn hP
-        (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) fun O σ => NNReal.coe_le_coe.mpr (hHitn O σ)
+        (saltedPKEIdealGame (pkGen n) (f n) (A n)) :=
+  negligible_airomGame_of_concrete_le (T_exp := fun n => 2 * T n + 1) (extra := fun _ => 0) (c := 1)
+    (by fun_prop) (fun _ => Nat.succ_pos _) hSR (by negligible) hε A hA hHit
+    (fun n O B => by
+      simpa only [Nat.cast_zero, zero_div, zero_add, NNReal.coe_zero, NNReal.coe_one, one_mul] using
+        bfrom_saltedPKERealIdeal_le O (pkGen n) (f n) B)
+    (fun n hAn hP hslack hO => by
+      simpa only [saltedPKERealGame, saltedPKEIdealGame, NNReal.coe_zero, add_zero,
+        NNReal.coe_one, one_mul, NNReal.coe_mul, NNReal.coe_natCast] using
+        airom_saltedPKERealIdeal_le_of_hit_le (pkGen n) (f n) (A n) hAn hP hslack hO)
 
 /-- Conditional asymptotic `AI-ROM` reduction step (not a standalone IND-CPA security theorem):
 lifts `airom_saltedPKERealIdeal_le_of_invert_le` to `Negligible` assuming `hOW` directly on
@@ -265,18 +262,16 @@ public theorem negligible_airom_saltedPKELR_of_hit_le
           ((A n).online σ)) ≤ ε d n) :
     Negligible fun n =>
       Game.advantage (saltedPKELRGame (pkGen n) (f n) false (A n))
-        (saltedPKELRGame (pkGen n) (f n) true (A n)) := by
-  refine negligible_of_airom_poly (T_exp := fun n => 2 * T n + 1) (c := 2) (by fun_prop)
-    (fun _ => Nat.succ_pos _) hSR hε (fun d => ?_) (fun d => ?_)
-  · filter_upwards [hHit d] with n hHitn
-    exact advantage_airomGame_le_of_advice_eq_zero (fun O B => by
-      simpa using bfrom_saltedPKELR_le O (pkGen n) (f n) B) (A n) hHitn
-  · filter_upwards [hA, hHit d] with n hAn hHitn _
-    have hP : 1 ≤ (n + 1) ^ (d + 1) * (S n + n + 1) * (2 * T n + 1) :=
-      Nat.succ_le_of_lt (by positivity)
-    simpa only [NNReal.coe_ofNat, NNReal.coe_mul, NNReal.coe_natCast] using
-      airom_saltedPKELR_le_of_hit_le (pkGen n) (f n) (A n) hAn hP
-        (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) fun O σ => NNReal.coe_le_coe.mpr (hHitn O σ)
+        (saltedPKELRGame (pkGen n) (f n) true (A n)) :=
+  negligible_airomGame_of_concrete_le (T_exp := fun n => 2 * T n + 1) (extra := fun _ => 0) (c := 2)
+    (by fun_prop) (fun _ => Nat.succ_pos _) hSR (by negligible) hε A hA hHit
+    (fun n O B => by
+      simpa only [Nat.cast_zero, zero_div, zero_add, NNReal.coe_zero, NNReal.coe_ofNat] using
+        bfrom_saltedPKELR_le O (pkGen n) (f n) B)
+    (fun n hAn hP hslack hO => by
+      simpa only [saltedPKELRGame, NNReal.coe_zero, add_zero, NNReal.coe_ofNat, NNReal.coe_mul,
+        NNReal.coe_natCast] using
+        airom_saltedPKELR_le_of_hit_le (pkGen n) (f n) (A n) hAn hP hslack hO)
 
 /-- Conditional asymptotic `AI-ROM` reduction step (not a standalone IND-CPA security theorem):
 lifts `airom_saltedPKELR_le_of_invert_le` to `Negligible` assuming `hOW` directly on

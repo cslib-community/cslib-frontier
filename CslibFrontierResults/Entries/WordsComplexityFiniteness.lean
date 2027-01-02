@@ -25,7 +25,20 @@ register_result "ultimately-periodic-iff-bounded-complexity" where
       locator := "Section 9.1, p. 425; g_w defined pp. 423–424" }
   ]
   theorems := [Cslib.Combinatorics.Words.isEventuallyPeriodic_iff_factorComplexity_bounded]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check (0 human reviews) by \
+    codex-edemaine-source-25576 at commit 9cec681937 against ChoffrutKarhumaki1997 (first edition, \
+    Vol. 1, Ch. 6; scan SHA-256 10c9ada5…a83bab), printed pp. 332, 376 and 423–425: SOURCE PASS \
+    (https://github.com/cslib-community/cslib-frontier/pull/25576#pullrequestreview-6583246865). \
+    Separate-context authoring-fleet check (Claude Code) by claude-source-25576 at commit \
+    9cec681937, printed pp. 376 and 423–425 read from rendered page images: PASS \
+    (https://github.com/cslib-community/cslib-frontier/pull/25576#issuecomment-8280343715). Merged \
+    as commit 1762fa56b9 (#25576). This entry file and the three modules of #25576 are \
+    byte-identical between commit 9cec681937 and main at commit fd63ddd5c2 except for the later \
+    wording-only commit f5bd39bab0, which rewrote the scope of relation-order-well-founded and the \
+    docstring of wellFounded_relationsLT and does not touch this entry or its module. Within their \
+    CslibFrontier import closure, main differs from the check heads only by new lemmas added to \
+    Power.lean and Period.lean before the merge, with no existing line changed."
   scope := "g_w bounded is stated as: there is B such that for every n all factors \
     wordSlice w i n of length n lie in a Finset of at most B words; over a finite alphabet this \
     is g_w(n) ≤ B for all n. The source assumes a finite alphabet with at least two letters; the \
@@ -43,7 +56,20 @@ register_result "morse-hedlund-unbounded-complexity" where
       locator := "Section 9.1, p. 425" }
   ]
   theorems := [Cslib.Combinatorics.Words.succ_le_card_of_factorComplexity_unbounded]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check (0 human reviews) by \
+    codex-edemaine-source-25576 at commit 9cec681937 against ChoffrutKarhumaki1997 (first edition, \
+    Vol. 1, Ch. 6; scan SHA-256 10c9ada5…a83bab), printed pp. 332, 376 and 423–425: SOURCE PASS \
+    (https://github.com/cslib-community/cslib-frontier/pull/25576#pullrequestreview-6583246865). \
+    Separate-context authoring-fleet check (Claude Code) by claude-source-25576 at commit \
+    9cec681937, printed pp. 423–425 read from rendered page images: PASS \
+    (https://github.com/cslib-community/cslib-frontier/pull/25576#issuecomment-8280343715). Merged \
+    as commit 1762fa56b9 (#25576). This entry file and the three modules of #25576 are \
+    byte-identical between commit 9cec681937 and main at commit fd63ddd5c2 except for the later \
+    wording-only commit f5bd39bab0, which rewrote the scope of relation-order-well-founded and the \
+    docstring of wellFounded_relationsLT and does not touch this entry or its module. Within their \
+    CslibFrontier import closure, main differs from the check heads only by new lemmas added to \
+    Power.lean and Period.lean before the merge, with no existing line changed."
   scope := "Hypothesis: g_w is not bounded, in the Finset-cover form of \
     ultimately-periodic-iff-bounded-complexity. Conclusion: every Finset containing all factors \
     of length n has at least n + 1 elements, for every n (the source states n ≥ 1), over every \
@@ -66,7 +92,20 @@ register_result "patterns-separating-alphabets-one-two" where
     Cslib.Word.isUnavoidableFor_fin_two_square,
     Cslib.Word.not_isUnavoidableFor_fin_three_square
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check (0 human reviews) by \
+    codex-edemaine-source-25576 at commit 9cec681937 against ChoffrutKarhumaki1997 (first edition, \
+    Vol. 1, Ch. 6; scan SHA-256 10c9ada5…a83bab), printed pp. 337–338, 413 and 422: SOURCE PASS \
+    (https://github.com/cslib-community/cslib-frontier/pull/25576#pullrequestreview-6583246865). \
+    Separate-context authoring-fleet check (Claude Code) by claude-source-25576 at commit \
+    9cec681937, printed pp. 337–338 and 422 read from rendered page images: PASS \
+    (https://github.com/cslib-community/cslib-frontier/pull/25576#issuecomment-8280343715). Merged \
+    as commit 1762fa56b9 (#25576). This entry file and the three modules of #25576 are \
+    byte-identical between commit 9cec681937 and main at commit fd63ddd5c2 except for the later \
+    wording-only commit f5bd39bab0, which rewrote the scope of relation-order-well-founded and the \
+    docstring of wellFounded_relationsLT and does not touch this entry or its module. Within their \
+    CslibFrontier import closure, main differs from the check heads only by new lemmas added to \
+    Power.lean and Period.lean before the merge, with no existing line changed."
   scope := "Covers Proposition 8.8 for i = 1 (P₁ = xxx) and i = 2 (P₂ = xx, named on p. 422) \
     only; the case i = 3 (the pattern ABwBCxCAyBAzAC of [BMT], which needs the bound 131293 and a \
     morphic word avoiding it) is NOT covered. The source does not name P₁; xxx is our choice. \
@@ -92,7 +131,23 @@ register_result "relation-order-well-founded" where
     Cslib.Language.RelationsLE.trans,
     Cslib.Language.exists_wordRelations_succ_subset
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check (0 human reviews) by \
+    codex-edemaine-source-25576 against ChoffrutKarhumaki1997 (first edition, Vol. 1, Ch. 6; scan \
+    SHA-256 10c9ada5…a83bab), printed pp. 340–341, 390–391, 400 and 405: SOURCE OBJECTION at \
+    commit 9cec681937 on the scope and docstring wording only, with the Lean statement matching \
+    the descending result \
+    (https://github.com/cslib-community/cslib-frontier/pull/25576#pullrequestreview-6583246865); \
+    after the wording fix in commit f5bd39bab0, SOURCE PASS at commit f5bd39bab0 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25576#issuecomment-8304153528). \
+    Separate-context authoring-fleet check (Claude Code) by claude-source-25576 at commit \
+    9cec681937, printed pp. 340–341, 390–391 and 404–405 read from rendered page images: PASS \
+    (https://github.com/cslib-community/cslib-frontier/pull/25576#issuecomment-8280343715). Commit \
+    f5bd39bab0 changed only this scope and the docstring of wellFounded_relationsLT, no Lean \
+    statement or proof. Merged as commit 1762fa56b9 (#25576). This entry file and the three \
+    modules of #25576 are byte-identical between commit f5bd39bab0 and main at commit fd63ddd5c2. \
+    Within their CslibFrontier import closure, main differs from the check heads only by new \
+    lemmas added to Power.lean and Period.lean before the merge, with no existing line changed."
   scope := "RelationsLE X Y is X ≼_r Y: a bijection φ : X ≃ Y such that every equation over \
     the unknowns X satisfied by φ(X) is satisfied by X (R_φ(X) ⊆ R_X). Theorem 7.8 says every \
     ≼_r-chain is finite, which the text after it reads as: ≼_r and its reverse are \

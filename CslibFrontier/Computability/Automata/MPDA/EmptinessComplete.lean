@@ -131,21 +131,21 @@ termination_by w.length - q
 decreasing_by exact Ext.find_sub_lt h
 
 open Classical in
-theorem chainFrom_eq {i : Fin n} {q : ℕ} : chainFrom w i q =
+private theorem chainFrom_eq {i : Fin n} {q : ℕ} : chainFrom w i q =
     if h : ∃ r, Ext w i q r then q :: chainFrom w i (Nat.find h) else [q] := by
   rw [chainFrom]
 
-open Classical in
 theorem mem_chainFrom_self {i : Fin n} {q : ℕ} : q ∈ chainFrom w i q := by
+  classical
   rw [chainFrom_eq]
   split_ifs <;> simp
 
-open Classical in
 /-- Every element of the greedy chain after `q` is a hole push of stack `i`, and the elements
 increase. -/
 theorem chainFrom_spec {i : Fin n} :
     ∀ q, ∀ r ∈ chainFrom w i q, q ≤ r ∧ (r ≠ q → IsHolePushOn w i r)
   | q, r, hr => by
+    classical
     rw [chainFrom_eq] at hr
     split_ifs at hr with h
     · rcases List.mem_cons.mp hr with rfl | hr
@@ -158,12 +158,12 @@ theorem chainFrom_spec {i : Fin n} :
 termination_by q => w.length - q
 decreasing_by exact Ext.find_sub_lt h
 
-open Classical in
 /-- **Greedy chains are closed under extension**: an extension of an element of the chain is in
 the chain. -/
 theorem mem_chainFrom_of_ext {i : Fin n} : ∀ q, ∀ p ∈ chainFrom w i q, ∀ r, Ext w i p r →
     r ∈ chainFrom w i q
   | q, p, hp, r, hr => by
+    classical
     rw [chainFrom_eq] at hp ⊢
     split_ifs at hp ⊢ with h
     · rcases List.mem_cons.mp hp with rfl | hp
@@ -364,7 +364,6 @@ theorem Realizes.prepend {i : Fin n} {s s₁ t : State} {γ : Γ} {r : List (Γ 
   | nil => exact .cons .nil hγ
   | cons _ hγ' ih => exact .cons ih hγ'
 
-open Classical in
 /-- **The block of a greedy chain along a run**: from a push at `q`, the greedy chain is a hole
 block, the run through it realizes the hole triple from the state at `q` to the state at the end of
 the block, and pushes the chain's symbols on stack `i`. -/
@@ -378,6 +377,7 @@ theorem exists_block_run {w : List (Symbol × Op n Γ)} {i : Fin n} :
         M.configLTS.MTr c' (w.drop (blockEnd w i q)) cf ∧
         q < blockEnd w i q ∧ blockEnd w i q ≤ w.length
   | q, hq, c, cf, hrun => by
+    classical
     obtain ⟨a, γ, hqa⟩ := hq
     have hqlen : q < w.length := (List.getElem?_eq_some_iff.mp hqa).1
     -- The push at `q`.

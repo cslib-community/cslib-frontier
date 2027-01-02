@@ -27,9 +27,12 @@ register_result "directional-read-once-formulas" where
   corollaries := [
     Cslib.Circuits.Boolean.PosFormula.DirectionalStrategy.computes
   ]
-  review := .recorded
-  reviewNote := "See manual/sources/directional-query-complexity.md#amano2011directional for the \
-    published PDF and the mapping to the binary recurrence and simultaneous attainment. \
+  review := .agentReviewed
+  reviewNote := "Agent directional-registry-source checked Amano, CJTCS 2011, Article 3, §3, \
+    Theorem 3.1 (p. 4) and Lemma 3.2 and equation (3.1) (p. 5), at commit \
+    76b68c57440870fd546408203034880935be5cd8, against the audited landing \
+    927fb0960199e6e28f4090ebfb330ab0b7a49698. \
+    See https://github.com/cslib-community/cslib-frontier/pull/26267#issuecomment-8307796330. \
     Saks–Wigderson is historical credit only."
   scope := "Variable leaves, binary AND/OR gates, and no repeated variable. A gate uses the same \
     two fixed child strategies in either order; the compilation samples the child trees and \

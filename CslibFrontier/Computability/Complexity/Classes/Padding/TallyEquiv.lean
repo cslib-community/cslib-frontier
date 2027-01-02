@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Padding.Tally
 import CslibFrontier.Computability.Complexity.Classes.NP.Closure
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -19,6 +20,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 import CslibFrontier.Foundations.Data.Nat.Doubling
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
+import CslibFrontier.Computability.Complexity.Classes.Time.Polynomial
+import CslibFrontier.Computability.Complexity.Classes.Time.TimedReduction
 
 /-!
 # Hartmanis--Immerman--Sewelson equivalence for tally languages in `NP`
@@ -32,6 +35,10 @@ converse inclusion and records the complete equivalence between:
 2. polynomial-time decidability of every tally language in `NP`
    (`∀ L ∈ TALLY, L ∈ NP encBits → L ∈ P encBits`);
 3. collapse of unary polynomial-time classes `P encUnary = NP encUnary`.
+
+The passage between unary and binary numbers holds set by set. A number `n` has about `log₂ n`
+binary digits, so a time bound polynomial in `n` is a time bound `2 ^ O(ℓ)` in the number `ℓ` of its
+digits, and `NP encUnary = NE encNat` (`Cslib.Complexity.NP_encUnary_eq_NE_encNat`).
 
 In [Hartmanis, Immerman and Sewelson, Introduction and Outline of Results, Corollary, printed
 p. 162][HartmanisImmermanSewelson1985] (where the paper writes `EXPTIME = ⋃_{c > 0} TIME[2^{cn}]`
@@ -51,6 +58,11 @@ here.
 * `Cslib.Complexity.image_encUnary_mem_P_iff`, `Cslib.Complexity.image_encUnary_mem_NP_iff`:
   `encUnary '' A` is in `P encBits` (resp. `NP encBits`) iff `A` is in `P encUnary`
   (resp. `NP encUnary`).
+* `Cslib.Complexity.preimage_mem_NE_of_mem_NP_encUnary`: a set of numbers in `NP encUnary` pulls
+  back to `NE` along a polynomial-time map with values `2 ^ O(n)` on inputs of length `n`.
+* `Cslib.Complexity.preimage_mem_NP_encUnary_of_mem_NE`: a problem in `NE` pulls back to
+  `NP encUnary` along a polynomial-time map whose value at `n` has a code of length `O(log n)`.
+* `Cslib.Complexity.NP_encUnary_eq_NE_encNat`: `NP` for unary numbers is `NE` for binary numbers.
 * `Cslib.Complexity.P_encUnary_eq_NP_encUnary_iff_tally`: `P encUnary = NP encUnary` iff every
   tally problem in `NP encBits` lies in `P encBits`.
 * `Cslib.Complexity.E_eq_NE_iff_tally`,
@@ -63,6 +75,7 @@ here.
 * [J. Hartmanis, N. Immerman, V. Sewelson, *Sparse sets in NP − P: EXPTIME versus NEXPTIME*,
   Information and Control 65(2--3), 158--181, 1985, Corollary, printed
   p. 162][HartmanisImmermanSewelson1985]
+* [N. Immerman, *Descriptive Complexity*][Immerman1999]
 -/
 
 public section
@@ -146,52 +159,71 @@ theorem P_encUnary_eq_NP_encUnary_iff_tally :
     rw [← image_encUnary_mem_P_iff]
     exact hTally (encUnary '' A) (image_encUnary_mem_TALLY A) (image_encUnary_mem_NP_iff.mpr hA)
 
+/-- **From `NP` in unary to `NE`.** Let `A` be a set of numbers in `NP encUnary`, and let `g` be a
+polynomial-time map into binary numbers with values `2 ^ O(n)` on inputs of length `n`. Then
+`g ⁻¹' A` is in `NE`: writing `g a` in unary takes time `2 ^ O((enc a).length)`, and the machine for
+`A` then runs in time polynomial in `g a`. -/
+theorem preimage_mem_NE_of_mem_NP_encUnary {α : Type} {enc : α ↪ List Bool} {A : Set ℕ}
+    {g : α → ℕ} {C : ℕ} (hA : A ∈ NP encUnary) (hg : ComputableInPolyTime g enc encNat)
+    (hle : ∀ a, g a ≤ 2 ^ (C * ((enc a).length + 1))) : g ⁻¹' A ∈ NE enc := by
+  obtain ⟨d, hd⟩ := mem_NP_iff_exists_mem_NTIME.mp hA
+  obtain ⟨T, S, ⟨u, hu, hTu⟩, -, hgO⟩ := hg.exists_computableInO
+  obtain ⟨K, hK⟩ := hu.exists_le_mul_two_pow
+  refine mem_NE_iff.mpr ⟨C * (d + 1) + 1, preimage_mem_NTIME (C := K + 2 * 2 ^ (C * (d + 1))) hd
+    (ComputableInOWithOutput.natToUnary.comp hgO) fun a => ?_⟩
+  set n := (enc a).length
+  have hpow {e : ℕ} (he : e ≤ d + 1) :
+      g a ^ e ≤ 2 ^ (C * (d + 1)) * 2 ^ ((C * (d + 1) + 1) * n) := by
+    refine (Nat.pow_le_pow_left (hle a) e).trans ?_
+    rw [← pow_mul, ← pow_add]
+    exact Nat.pow_le_pow_right two_pos (by nlinarith [Nat.mul_le_mul_left (C * (n + 1)) he])
+  have h1 := hpow (e := 1) (by omega)
+  have h2 := hpow d.le_succ
+  have h3 := ((hTu a).trans (hK n)).trans (Nat.mul_le_mul_left K (Nat.pow_le_pow_right two_pos
+    (show n ≤ (C * (d + 1) + 1) * n from Nat.le_mul_of_pos_left n (Nat.succ_pos _))))
+  simp only [encUnary_apply, List.length_replicate]
+  exact le_trans (by linarith) (Nat.le_add_right _ _)
+
+/-- **From `NE` to `NP` in unary.** Let `B` be a problem in `NE`, and let `h` be a polynomial-time
+map from unary numbers such that the code of `h n` has length `O(log n)`. Then `h ⁻¹' B` is in
+`NP encUnary`: on a code of length `O(log n)`, time `2 ^ O((enc (h n)).length)` is polynomial in
+`n`. -/
+theorem preimage_mem_NP_encUnary_of_mem_NE {α : Type} {enc : α ↪ List Bool} {B : Set α}
+    {h : ℕ → α} {C : ℕ} (hB : B ∈ NE enc) (hh : ComputableInPolyTime h encUnary enc)
+    (hlen : ∀ n, (enc (h n)).length ≤ C * (n.size + 1)) : h ⁻¹' B ∈ NP encUnary := by
+  obtain ⟨k, hk⟩ := mem_NE_iff.mp hB
+  obtain ⟨T, S, ⟨u, hu, hTu⟩, -, hhO⟩ := hh.exists_computableInO
+  obtain ⟨c, d, hcd⟩ := polynomiallyBounded_iff_le.mp
+    (show PolynomiallyBounded fun n => u n + (4 * n + 2) ^ (k * C) by fun_prop)
+  rw [mem_NP_iff_exists_mem_NTIME]
+  refine ⟨d, NTIME_succ_pow_eq encUnary d ▸ preimage_mem_NTIME (C := c) hk hhO fun n => ?_⟩
+  have hpow : 2 ^ (k * (enc (h n)).length) ≤ (4 * n + 2) ^ (k * C) :=
+    calc 2 ^ (k * (enc (h n)).length) ≤ 2 ^ ((n.size + 1) * (k * C)) :=
+          Nat.pow_le_pow_right two_pos (by nlinarith [Nat.mul_le_mul_left k (hlen n)])
+      _ ≤ (4 * n + 2) ^ (k * C) := by
+          rw [pow_mul]
+          exact Nat.pow_le_pow_left (by have := Nat.two_pow_size_le n; rw [pow_succ]; omega) _
+  have hT : T n ≤ u n := by simpa using hTu n
+  simpa using ((Nat.add_le_add hT hpow).trans (hcd n)).trans (Nat.le_add_right _ c)
+
+/-- **`NP` in unary is `NE` in binary.** A set of numbers is in `NP` for the unary encoding exactly
+when it is in `NE` for the binary encoding
+[Immerman, Exercise 7.26, hint to part 3, p. 155][Immerman1999]. -/
+theorem NP_encUnary_eq_NE_encNat : NP encUnary = NE encNat := by
+  refine Set.Subset.antisymm (fun A hA => ?_) fun A hA => ?_
+  · exact preimage_mem_NE_of_mem_NP_encUnary (g := fun n => n) (C := 1) hA (by fun_prop) fun n =>
+      n.lt_size_self.le.trans (Nat.pow_le_pow_right two_pos (by
+        rw [encNat_apply, Nat.size_eq_bits_len]; omega))
+  · exact preimage_mem_NP_encUnary_of_mem_NE (h := fun n => n) (C := 1) hA (by fun_prop) fun n => by
+      rw [encNat_apply, Nat.size_eq_bits_len]; omega
+
 private theorem P_encUnary_eq_NP_encUnary_of_E_eq_NE (hE : E encBits = NE encBits) :
     P encUnary = NP encUnary := by
   refine P_subset_NP.antisymm fun A hA => ?_
-  have hTallyNP : encUnary '' A ∈ NP encBits := image_encUnary_mem_NP_iff.mpr hA
-  obtain ⟨td, sd, htd, hsd, hdecTS⟩ := ComputableInPolyTime.bitsToNat
-  have hdecO : ComputableInOWithOutput ofBits encBits encNat
-      (fun w => td w.length) (fun w => sd w.length + w.length) :=
-    ⟨1, hdecTS.mono (fun w => by simp [encBits_apply])
-        (fun w => by simp [encBits_apply]; omega),
-      fun w => by
-        have hsz : (ofBits w).size ≤ w.length := Nat.size_le.mpr (ofBits_lt_two_pow w)
-        simp only [encNat_apply, Nat.size_eq_bits_len, one_mul] at hsz ⊢; omega⟩
-  obtain ⟨C₁, hC₁⟩ := htd.exists_le_mul_two_pow
-  obtain ⟨C₂, hC₂⟩ := (hsd.add (by fun_prop : PolynomiallyBounded id)).exists_le_mul_two_pow
-  let expand : List Bool → List Bool := fun w => List.replicate (ofBits w) true
-  have hexp : ComputableInOWithOutput expand encBits encBits
-      (fun w => (C₁ + 2) * 2 ^ w.length) (fun w => (C₂ + 2) * 2 ^ w.length) := by
-    have hcomp : ComputableInOWithOutput (fun w => ofBits w) encBits encUnary
-        (fun w => td w.length + ofBits w) (fun w => (sd w.length + w.length) + ofBits w) :=
-      ComputableInOWithOutput.natToUnary.comp hdecO
-    have hbits :=
-      (ComputableInOWithOutput.of_eq (f := encUnary) (encIn := encUnary) (encMid := encBits)
-      fun _ => rfl).comp hcomp
-    refine hbits.mono_le (fun w => ?_) (fun w => ?_)
-    · have h1 := hC₁ w.length
-      have h2 : ofBits w < 2 ^ w.length := ofBits_lt_two_pow w
-      simp only [encUnary_apply, List.length_replicate]
-      nlinarith
-    · have h1 := hC₂ w.length
-      have h2 : ofBits w < 2 ^ w.length := ofBits_lt_two_pow w
-      dsimp only [id] at h1
-      simp only [encUnary_apply, List.length_replicate]
-      nlinarith
-  obtain ⟨D, hD⟩ := preimage_mem_NTIME_of_mem_NP hTallyNP
-    (T₀ := fun m => (C₁ + 2) * 2 ^ m) hexp
-  have hBinNE : expand ⁻¹' (encUnary '' A) ∈ NE encBits := by
-    refine mem_NE_iff.mpr ⟨2 * D, NTIME_mono_of_eventually_le ?_ hD⟩
-    filter_upwards [eventually_ge_atTop (C₁ + 3)] with m hm
-    have hbase : (C₁ + 2) * 2 ^ m + 1 ≤ 2 ^ (C₁ + 3) * 2 ^ m := by
-      have hC : C₁ + 3 ≤ 2 ^ (C₁ + 3) := (Nat.lt_two_pow_self (n := C₁ + 3)).le
-      have h1 : 1 ≤ 2 ^ m := Nat.one_le_two_pow
-      nlinarith
-    calc ((C₁ + 2) * 2 ^ m + 1) ^ D
-        ≤ (2 ^ (C₁ + 3) * 2 ^ m) ^ D := Nat.pow_le_pow_left hbase D
-      _ = 2 ^ (D * (C₁ + 3 + m)) := by rw [← pow_add, ← pow_mul, mul_comm]
-      _ ≤ 2 ^ (2 * D * m) := Nat.pow_le_pow_right (by norm_num) (by nlinarith)
+  have hBinNE : ofBits ⁻¹' A ∈ NE encBits :=
+    preimage_mem_NE_of_mem_NP_encUnary (C := 1) hA .bitsToNat fun w =>
+      (ofBits_lt_two_pow w).le.trans
+        (Nat.pow_le_pow_right two_pos (by simp [encBits_apply]))
   rw [← hE] at hBinNE
   obtain ⟨k, hk⟩ := mem_E_iff.mp hBinNE
   have htoBitsO : ComputableInOWithOutput (fun n : ℕ => n.bits) encUnary encBits
@@ -201,9 +233,9 @@ private theorem P_encUnary_eq_NP_encUnary_of_E_eq_NE (hE : E encBits = NE encBit
     · have hsz : n.size ≤ n := Nat.size_le.mpr Nat.lt_two_pow_self
       rw [← Nat.size_eq_bits_len] at hsz
       simp only [encNat_apply]; omega
-  have hpreA : A = (fun n : ℕ => n.bits) ⁻¹' (expand ⁻¹' (encUnary '' A)) := by
+  have hpreA : A = (fun n : ℕ => n.bits) ⁻¹' (ofBits ⁻¹' A) := by
     ext n
-    simp [expand, ofBits_bits]
+    simp [ofBits_bits]
   let M : ℕ := max 1 k
   refine mem_P_iff_exists_mem_DTIME.mpr ⟨M + 1, ?_⟩
   rw [hpreA]

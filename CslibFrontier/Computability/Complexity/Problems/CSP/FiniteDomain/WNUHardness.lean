@@ -156,45 +156,40 @@ theorem npComplete_of_not_hasWNUOnCore {D : Type*} [Finite D]
     hasPolymorphism_constPolyIdemAlg_eval arity (restrictSem sem (Set.range r)) t,
     fun x => A.eval_const t x, hwnu⟩
 
-end
-
-/-! ### Non-vacuity and boundary witnesses -/
-
-/-- Boundary witness: `HasWNUOnCore` holds on the empty domain. -/
-private example {Rel : Type*} (arity : Rel → ℕ) (sem : Rel → List Empty → Bool) :
-    HasWNUOnCore arity sem := by
-  refine ⟨id, fun _ => isPolymorphism_projection (0 : Fin 1) _, ?_,
+/-- Any unary polymorphism `r` with subsingleton range yields `HasWNUOnCore` via the binary first
+projection on its image. -/
+private theorem hasWNUOnCore_of_subsingleton_range {D Rel : Type*}
+    {arity : Rel → ℕ} {sem : Rel → List D → Bool} {r : D → D}
+    (hr : CSP.HasPolymorphism arity sem (fun x : Fin 1 → D ↦ r (x 0)))
+    [Subsingleton (Set.range r)] :
+    HasWNUOnCore arity sem :=
+  ⟨r, hr, fun _ _ => ⟨fun _ _ _ => Subsingleton.elim _ _, fun y => ⟨y, Subsingleton.elim _ _⟩⟩,
     2, fun x => x ⟨0, Nat.zero_lt_two⟩, le_rfl,
     fun _ => isPolymorphism_projection (0 : Fin 2) _, fun _ => rfl,
-    fun x => x.val.elim⟩
-  intro e _
-  exact ⟨fun x => x.val.elim, fun y => y.val.elim⟩
+    fun _ _ _ _ => Subsingleton.elim _ _⟩
 
-/-- Boundary witness: `HasWNUOnCore` holds on the singleton domain `Unit`. -/
-private example {Rel : Type*} (arity : Rel → ℕ) (sem : Rel → List Unit → Bool) :
-    HasWNUOnCore arity sem := by
-  refine ⟨id, fun _ => isPolymorphism_projection (0 : Fin 1) _, ?_,
-    2, fun x => x ⟨0, Nat.zero_lt_two⟩, le_rfl,
-    fun _ => isPolymorphism_projection (0 : Fin 2) _, fun _ => rfl,
-    fun _ _ _ _ => Subtype.ext rfl⟩
-  intro e _
-  exact ⟨fun _ _ _ => Subtype.ext rfl, fun y => ⟨y, Subtype.ext rfl⟩⟩
+/-- Every constraint template over a subsingleton (in particular empty or singleton) domain
+satisfies `HasWNUOnCore`. -/
+theorem hasWNUOnCore_of_subsingleton {D Rel : Type*} [Subsingleton D]
+    (arity : Rel → ℕ) (sem : Rel → List D → Bool) :
+    HasWNUOnCore arity sem :=
+  hasWNUOnCore_of_subsingleton_range (r := id) fun _ => isPolymorphism_projection (0 : Fin 1) _
 
-/-- Boundary witness: `HasWNUOnCore` holds for the empty relation alphabet on any domain `D`. -/
-private example {D : Type*} (arity : Empty → ℕ) (sem : Empty → List D → Bool) :
+/-- Every constraint template over an empty relation alphabet satisfies `HasWNUOnCore`. -/
+theorem hasWNUOnCore_of_isEmpty_rel {D Rel : Type*} [IsEmpty Rel]
+    (arity : Rel → ℕ) (sem : Rel → List D → Bool) :
     HasWNUOnCore arity sem := by
   by_cases hD : Nonempty D
   · obtain ⟨d₀⟩ := hD
-    have hsub : Subsingleton (Set.range fun _ : D => d₀) :=
+    have : Subsingleton (Set.range fun _ : D => d₀) :=
       ⟨fun ⟨_, _, ha⟩ ⟨_, _, hb⟩ => Subtype.ext (ha.symm.trans hb)⟩
-    refine ⟨fun _ => d₀, fun s => Empty.elim s,
-      fun e _ => ⟨fun _ _ _ => Subsingleton.elim _ _, fun y => ⟨y, Subsingleton.elim _ _⟩⟩,
-      2, fun x => x ⟨0, Nat.zero_lt_two⟩, le_rfl, fun s => Empty.elim s, fun _ => rfl,
-      fun _ _ _ _ => Subsingleton.elim _ _⟩
-  · refine ⟨id, fun s => Empty.elim s,
-      fun _ _ => ⟨fun x => (hD ⟨x.val⟩).elim, fun y => (hD ⟨y.val⟩).elim⟩,
-      2, fun x => x ⟨0, Nat.zero_lt_two⟩, le_rfl, fun s => Empty.elim s, fun _ => rfl,
-      fun x => (hD ⟨x.val⟩).elim⟩
+    exact hasWNUOnCore_of_subsingleton_range (r := fun _ => d₀) fun s => isEmptyElim s
+  · have : IsEmpty D := not_nonempty_iff.mp hD
+    exact hasWNUOnCore_of_subsingleton arity sem
+
+end
+
+/-! ### Non-vacuity and boundary witnesses -/
 
 /-- Non-vacuity witness: `K₃` 3-coloring is `NPComplete` via `npComplete_of_not_hasWNUOnCore`
 (ruling out any idempotent WNU polymorphism on `K₃` via `exists_loop_of_smooth_algLen_one`). -/

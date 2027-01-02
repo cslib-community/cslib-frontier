@@ -7,7 +7,15 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
-import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF
+import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.DDH
+import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.RelatedKey
+import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.MultiKey
+import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.Hashed
+import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.HashedBound
+import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.Bounds
+import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.Asymptotic
+import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.Separation
 
 /-!
 # Collected results: Salted random-oracle key-homomorphic PRFs in AI-ROM and BF-ROM

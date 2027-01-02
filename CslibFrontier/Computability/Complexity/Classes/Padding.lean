@@ -10,14 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Classes.NP.Nondeterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Composition
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Clock
-import CslibFrontier.Computability.Probabilistic.Sampling.Verifier
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
+import CslibFrontier.Computability.Complexity.Classes.Time.TimedReduction
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 
@@ -83,8 +77,9 @@ instances. It gives `NE ⊆ E` and `NEXP ⊆ EXP`, and it also follows from easi
 average (`CslibFrontier.Computability.Complexity.Classes.AverageCase.WorstCase`).
 
 The unconditional pullback lemmas `Cslib.Complexity.preimage_mem_NTIME_of_mem_NP` and
-`Cslib.Complexity.preimage_pad_mem_NEXP` compose a timed deterministic map with an `NP` verifier;
-exponential padding yields an `NEXP` decider without a collapse hypothesis.
+`Cslib.Complexity.preimage_pad_mem_NEXP` compute a timed deterministic map and then run a
+nondeterministic decider of the problem in `NP`; exponential padding yields an `NEXP` decider
+without a collapse hypothesis.
 
 ## Main definitions
 
@@ -174,7 +169,7 @@ end Turing.MultiTapeNTM
 
 namespace Cslib.Complexity
 
-open _root_.Turing _root_.Turing.MultiTapeTM
+open _root_.Turing.MultiTapeTM
 
 variable {α β : Type} {enc : α ↪ List Bool} {encB : β ↪ List Bool}
 
@@ -423,82 +418,25 @@ theorem P_ne_NP_of_EXP_ne_NEXP (h : EXP enc ≠ NEXP enc) : P encBits ≠ NP enc
 
 section Translation
 
-open Cslib.Probability
-
 variable {α : Type} {enc : α ↪ List Bool}
 
 /-- Pulling back a problem `B ∈ NP encBits` along a function `g : α → List Bool` computable within
 time `O(T₀ (enc a).length)` places `g ⁻¹' B` in `NTIME enc (fun n => (T₀ n + 1) ^ d)` for
-some `d`: a deterministic machine writes `g a` to a buffer tape and hands off to the halting
-fair-coin certificate verifier for `B`. -/
+some `d`, by `Cslib.Complexity.preimage_mem_NTIME`: the length of `g a` is within the time of
+computing it. -/
 theorem preimage_mem_NTIME_of_mem_NP {B : Set (List Bool)} {g : α → List Bool} {T₀ : ℕ → ℕ}
     {S : α → ℕ} (hB : B ∈ NP encBits)
     (hg : Turing.MultiTapeTM.ComputableInOWithOutput g enc encBits (fun a => T₀ (enc a).length) S) :
     ∃ d, g ⁻¹' B ∈ NTIME enc fun n => (T₀ n + 1) ^ d := by
-  obtain ⟨c₀, ⟨k₀, State₀, hfinite₀, tm, htm⟩, -⟩ := hg
-  set t₁ : α → ℕ := fun a => c₀ * (T₀ (enc a).length + 1)
-  have htm_run (a : α) := (htm a).runFrom_of_le le_rfl
-  let M_pad : MultiTapePTM k₀ Bool State₀ := MultiTapePTM.ofDeterministic tm
-  have hfirst (a : α) := MultiTapePTM.ofDeterministic_halted tm
-    (cfg := M_pad.initialConfig (enc a)) (htm_run a).1
-  have hout₁ (a : α) : ProbComp.eval (M_pad.runClosed (t₁ a) (enc a)) = PMF.pure (g a) := by
-    rw [MultiTapePTM.eval_runClosed_ofDeterministic, (htm_run a).2]; rfl
-  have hg_len (a : α) : (g a).length ≤ t₁ a :=
-    M_pad.length_output_eval_runClosed_le (t₁ a) (enc a) (g a) (by simp [hout₁ a])
-  -- Unpack `B ∈ NP encBits` into a halting fair-coin machine `M_NP`
-  obtain ⟨p, V, hV, hVer⟩ := Cslib.Complexity.mem_NP.1 hB
-  obtain ⟨k₁, State₁, hfinite₁, M_NP, c₁, d₁, heval₂, hhalt₂⟩ :=
-    (isPPTOn_sampleVerify p hV).exists_halting_machine
-  set t₂ : α → ℕ := fun a => c₁ * (t₁ a + 1) ^ d₁
-  have ht₂_le (a : α) : c₁ * ((g a).length + 1) ^ d₁ ≤ t₂ a :=
-    Nat.mul_le_mul_left c₁ (Nat.pow_le_pow_left (Nat.add_le_add_right (hg_len a) 1) d₁)
-  have hsecond (a : α) :
-      ∀ word ∈ (ProbComp.eval (M_pad.runClosed (t₁ a) (enc a))).support,
-        ∀ final ∈ (ProbComp.eval
-          (M_NP.runClosedConfigFrom (t₂ a) (M_NP.initialConfig word))).support,
-          final.tapes.state = none := by
-    intro word hword final hfinal
-    obtain rfl : word = g a := by simpa [hout₁ a] using hword
-    rw [M_NP.eval_runClosedConfigFrom_eq_of_halted _ (ht₂_le a) (hhalt₂ (g a))] at hfinal
-    exact hhalt₂ (g a) final hfinal
-  let M_comp := M_NP.comp M_pad false
-  set totalTime : α → ℕ := fun a => t₁ a + (t₁ a + 4 + t₂ a)
-  have hdecides : M_comp.toNTM.DecidesInTime enc (g ⁻¹' B) totalTime := by
-    intro a
-    have htime : M_comp.toNTM.RunsInTime (enc a) (totalTime a) :=
-      M_comp.runsInTime_toNTM_iff.mpr (M_pad.comp_halted M_NP false (enc a) (t₁ a) (t₂ a)
-        (hfirst a) (hsecond a))
-    refine ⟨htime, ?_⟩
-    rw [Set.mem_preimage, hVer (g a), MultiTapeNTM.accepts_iff_exists_time_eq htime,
-      M_comp.exists_computationPath_toNTM_iff (P := fun cfg => cfg.output = [true])]
-    have hcomp_eval :
-        ProbComp.eval (M_comp.runClosed (totalTime a) (enc a)) =
-          ProbComp.eval (M_NP.runClosed (c₁ * ((g a).length + 1) ^ d₁) (g a)) := by
-      rw [M_pad.eval_comp M_NP false (enc a) (t₁ a) (t₂ a) (hfirst a) (hsecond a),
-        hout₁ a, Probability.PMF.monad_bind_eq_bind, PMF.pure_bind,
-        M_NP.eval_runClosed_eq_of_halted (g a) (ht₂_le a) (hhalt₂ (g a))]
-    -- both sides say that `[true]` is a supported output
-    rw [← singleton_true_mem_support_sampleVerify_iff V (g a),
-      (heval₂ (g a)).trans hcomp_eval.symm, MultiTapePTM.runClosed_eq_map, ProbComp.eval_map,
-      PMF.mem_support_map_iff]
-  refine ⟨d₁ + 1, (2 * c₀ + 4 + c₁ * (c₀ + 1) ^ d₁), 0, k₁ + k₀ + 2, _, inferInstance,
-    M_comp.toNTM, hdecides.mono fun a => ?_⟩
-  set X := T₀ (enc a).length + 1
-  have hX : 1 ≤ X := Nat.succ_pos _
-  have ht₁_bound : t₁ a + 1 ≤ (c₀ + 1) * X := by simp only [t₁, X]; nlinarith
-  have ht₂_bound : t₂ a ≤ c₁ * (c₀ + 1) ^ d₁ * X ^ (d₁ + 1) := by
-    calc t₂ a = c₁ * (t₁ a + 1) ^ d₁ := rfl
-      _ ≤ c₁ * ((c₀ + 1) * X) ^ d₁ := Nat.mul_le_mul_left c₁ (Nat.pow_le_pow_left ht₁_bound d₁)
-      _ = c₁ * (c₀ + 1) ^ d₁ * X ^ d₁ := by rw [Nat.mul_pow, Nat.mul_assoc]
-      _ ≤ c₁ * (c₀ + 1) ^ d₁ * X ^ (d₁ + 1) :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hX (Nat.le_succ d₁))
-  have hX_pow : X ≤ X ^ (d₁ + 1) := Nat.le_self_pow (by lia) X
-  calc totalTime a
-      = 2 * c₀ * X + 4 + t₂ a := by simp only [totalTime, t₁, X]; ring
-    _ ≤ 2 * c₀ * X ^ (d₁ + 1) + 4 * X ^ (d₁ + 1) + c₁ * (c₀ + 1) ^ d₁ * X ^ (d₁ + 1) := by
-        have : 4 ≤ 4 * X ^ (d₁ + 1) := Nat.le_mul_of_pos_right 4 (Nat.pow_pos hX)
-        nlinarith
-    _ = (2 * c₀ + 4 + c₁ * (c₀ + 1) ^ d₁) * X ^ (d₁ + 1) + 0 := by ring
+  obtain ⟨d, hd⟩ := mem_NP_iff_exists_mem_NTIME.mp hB
+  have ⟨c, ⟨_, _, _, _, hc⟩, _⟩ := hg
+  refine ⟨d + 1, preimage_mem_NTIME (C := 1 + c ^ d) hd hg fun a => ?_⟩
+  have h1 : T₀ (enc a).length + 1 ≤ (T₀ (enc a).length + 1) ^ (d + 1) :=
+    Nat.le_self_pow (Nat.succ_ne_zero d) _
+  have h2 : (encBits (g a)).length ^ d ≤ c ^ d * (T₀ (enc a).length + 1) ^ (d + 1) :=
+    (Nat.pow_le_pow_left (hc a).length_output_le d).trans <| (mul_pow ..).le.trans <|
+      Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_succ d))
+  linarith [Nat.zero_le (c ^ d)]
 
 /-- Pulling back `B ∈ NP encBits` along the exponential-padding map
 `a ↦ delimit (enc a) ++ List.replicate (2 ^ f (enc a).length) true`, where `f` is polynomial-time in

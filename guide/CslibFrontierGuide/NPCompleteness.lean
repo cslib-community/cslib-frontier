@@ -27,6 +27,7 @@ import CslibFrontier.Computability.Complexity.Problems.OneInThreeSAT.Signed
 import CslibFrontier.Computability.Complexity.Problems.Partition
 import CslibFrontier.Computability.Complexity.Problems.PlanarPositiveOneInThreeSAT
 import CslibFrontier.Computability.Complexity.Problems.PlanarThreeSATThree
+import CslibFrontier.Computability.Complexity.Problems.SetCover.NPComplete
 import CslibFrontier.Computability.Complexity.Problems.SubsetSum
 import CslibFrontier.Computability.Complexity.Problems.TSP
 import CslibFrontier.Computability.Complexity.Problems.TwoSAT.Completeness
@@ -368,6 +369,14 @@ Here is the tree, with the reduction for each edge and the completeness theorem 
   exactly `k` from at most `k`. What changes on bipartite graphs? See
   {ref "matching-vertex-cover"}[Matching and vertex cover] for an exact size
   calculation and a factor-two approximation on general graphs.
+* Vertex cover also reduces to hitting set ({name}`polyTimeReducible_VertexCover_HittingSet`,
+  {name}`HittingSet_npComplete`). The incidence dual exchanges elements with set positions,
+  reducing Hitting Set to Set Cover ({name}`polyTimeReducible_HittingSet_SetCover`,
+  {name}`SetCover_npComplete`). Frontier also formalizes Karp's version with the union of
+  the family as the ground set ({name}`polyTimeReducible_HittingSet_SetCovering`,
+  {name}`SetCovering_npComplete`). Both decision problems ask for at most the budgeted
+  number of sets. For the optimization question, see
+  {ref "greedy-set-cover"}[greedy Set Cover and its harmonic guarantee].
 * Vertex cover reduces to directed feedback vertex set by replacing every edge with two opposite
   arcs ({name}`polyTimeReducible_VertexCover_FeedbackVertexSet`,
   {name}`FeedbackVertexSet_npComplete`), which reduces to feedback arc set by splitting every

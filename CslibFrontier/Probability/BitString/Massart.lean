@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.BitString.Sign
 public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Foundations.Analysis.ChernoffParameter
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpExpect
 import CslibFrontier.Probability.BitString.Rademacher
 
@@ -96,39 +97,6 @@ private theorem exp_mul_ciSup_le_sum {ι : Type*} [Fintype ι] [Nonempty ι] (f 
   exact Finset.single_le_sum (f := fun j => exp (t * f j)) (fun _ _ => (exp_pos _).le)
     (Finset.mem_univ j)
 
-/-- If `x ≤ c / t + t d` for every `t > 0`, then `x ≤ 2 √(c d)`: the optimization of a Chernoff
-parameter. -/
-private theorem le_two_mul_sqrt_of_forall_le {x c d : ℝ} (hc : 0 ≤ c) (hd : 0 ≤ d)
-    (h : ∀ t : ℝ, 0 < t → x ≤ c / t + t * d) : x ≤ 2 * √(c * d) := by
-  rcases hc.lt_or_eq with hc | rfl
-  · rcases hd.lt_or_eq with hd | rfl
-    · have hsc := Real.sqrt_pos.2 hc
-      have hsd := Real.sqrt_pos.2 hd
-      calc x ≤ c / (√c / √d) + √c / √d * d := h (√c / √d) (div_pos hsc hsd)
-        _ = 2 * √(c * d) := by
-          rw [Real.sqrt_mul hc.le]
-          field_simp
-          rw [Real.sq_sqrt hc.le, Real.sq_sqrt hd.le]
-          ring
-    · by_contra hx
-      push Not at hx
-      rw [mul_zero, Real.sqrt_zero, mul_zero] at hx
-      have := h ((c + 1) / x) (by positivity)
-      rw [mul_zero, add_zero, div_div_eq_mul_div] at this
-      have : x * (c + 1) ≤ c * x := by
-        rwa [le_div_iff₀ (by positivity)] at this
-      linarith [show x * (c + 1) = c * x + x by ring]
-  · by_contra hx
-    push Not at hx
-    rw [zero_mul, Real.sqrt_zero, mul_zero] at hx
-    have := h (x / (2 * d + 1)) (by positivity)
-    rw [zero_div, zero_add] at this
-    have h1 : x / (2 * d + 1) * d < x := by
-      rw [div_mul_eq_mul_div, div_lt_iff₀ (by positivity)]
-      have hpos : 0 < x * (d + 1) := by positivity
-      linarith [show x * (2 * d + 1) - x * d = x * (d + 1) by ring]
-    linarith
-
 /-- **Massart's lemma** [Massart2000, Lemma 5.2] [MohriRostamizadehTalwalkar2018, Theorem 3.7]:
 for a nonempty finite index type `ι`, if the vectors `a j : κ → ℝ`, `j : ι`, have Euclidean norm
 at most `r`, then the expected maximum of their correlations with a uniformly random sign vector is
@@ -166,7 +134,7 @@ theorem expect_ciSup_sum_mul_signVal_le {ι κ : Type*} [Fintype ι] [Nonempty �
     Real.log_nonneg (by exact_mod_cast Fintype.card_pos)
   calc 𝔼 σ : κ → Bool, ⨆ j, ∑ i, a j i * signVal (σ i)
       ≤ 2 * √(Real.log (Fintype.card ι) * (r ^ 2 / 2)) :=
-        le_two_mul_sqrt_of_forall_le hlogN (by positivity) key
+        Cslib.ForMathlib.Real.le_two_mul_sqrt_of_forall_le hlogN (by positivity) key
     _ = r * √(2 * Real.log (Fintype.card ι)) := by
       rw [show Real.log (Fintype.card ι) * (r ^ 2 / 2) =
           r ^ 2 * (2 * Real.log (Fintype.card ι)) / 2 ^ 2 by ring, Real.sqrt_div' _ (by norm_num),

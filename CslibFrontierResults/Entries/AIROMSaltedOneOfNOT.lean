@@ -7,7 +7,13 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
-import CslibFrontier.Crypto.Models.AIROM.SaltedOneOfNOT
+import CslibFrontier.Crypto.Models.AIROM.SaltedOneOfNOT.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedOneOfNOT.SqDH
+import CslibFrontier.Crypto.Models.AIROM.SaltedOneOfNOT.Extractor
+import CslibFrontier.Crypto.Models.AIROM.SaltedOneOfNOT.CoreBound
+import CslibFrontier.Crypto.Models.AIROM.SaltedOneOfNOT.Security
+import CslibFrontier.Crypto.Models.AIROM.SaltedOneOfNOT.Bounds
+import CslibFrontier.Crypto.Models.AIROM.SaltedOneOfNOT.Separation
 
 /-!
 # Collected results: Salted random-oracle 1-out-of-n OT in BF-ROM and AI-ROM

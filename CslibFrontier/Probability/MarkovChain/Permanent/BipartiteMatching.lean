@@ -1052,27 +1052,29 @@ theorem sdCompEdges_comm (M₁ M₂ : Finset (Fin n × Fin n)) (x₀ : Fin n ⊕
 
 theorem mem_leftVerts_sdCompEdges (x₀ : Fin n ⊕ Fin n) (i : Fin n) :
     i ∈ leftVerts (M₁ ∆ sdCompEdges M₁ M₂ x₀) ↔
-      @ite _ ((sdGraph M₁ M₂).Reachable x₀ (.inl i)) (Classical.propDecidable _)
-        (i ∈ leftVerts M₂) (i ∈ leftVerts M₁) :=
-  @mem_leftVerts_symmDiff_flip n M₁ M₂ _ (Classical.decPred _) i
+      ((sdGraph M₁ M₂).Reachable x₀ (.inl i) ∧ i ∈ leftVerts M₂) ∨
+        (¬(sdGraph M₁ M₂).Reachable x₀ (.inl i) ∧ i ∈ leftVerts M₁) := by
+  rw [sdCompEdges, mem_leftVerts_symmDiff_flip]
+  split_ifs <;> tauto
 
 theorem mem_rightVerts_sdCompEdges (x₀ : Fin n ⊕ Fin n) (j : Fin n) :
     j ∈ rightVerts (M₁ ∆ sdCompEdges M₁ M₂ x₀) ↔
-      @ite _ ((sdGraph M₁ M₂).Reachable x₀ (.inr j)) (Classical.propDecidable _)
-        (j ∈ rightVerts M₂) (j ∈ rightVerts M₁) :=
-  @mem_rightVerts_symmDiff_flip n M₁ M₂ _ (Classical.decPred _)
-    (fun _ _ ha hab => ha.trans hab.reachable) j
+      ((sdGraph M₁ M₂).Reachable x₀ (.inr j) ∧ j ∈ rightVerts M₂) ∨
+        (¬(sdGraph M₁ M₂).Reachable x₀ (.inr j) ∧ j ∈ rightVerts M₁) := by
+  classical
+  rw [sdCompEdges, mem_rightVerts_symmDiff_flip (fun _ _ ha hab => ha.trans hab.reachable)]
+  split_ifs <;> tauto
 
 theorem mem_leftVerts_sdCompEdges_right (x₀ : Fin n ⊕ Fin n) (i : Fin n) :
     i ∈ leftVerts (M₂ ∆ sdCompEdges M₁ M₂ x₀) ↔
-      @ite _ ((sdGraph M₁ M₂).Reachable x₀ (.inl i)) (Classical.propDecidable _)
-        (i ∈ leftVerts M₁) (i ∈ leftVerts M₂) := by
+      ((sdGraph M₁ M₂).Reachable x₀ (.inl i) ∧ i ∈ leftVerts M₁) ∨
+        (¬(sdGraph M₁ M₂).Reachable x₀ (.inl i) ∧ i ∈ leftVerts M₂) := by
   rw [sdCompEdges_comm, mem_leftVerts_sdCompEdges, sdGraph_comm]
 
 theorem mem_rightVerts_sdCompEdges_right (x₀ : Fin n ⊕ Fin n) (j : Fin n) :
     j ∈ rightVerts (M₂ ∆ sdCompEdges M₁ M₂ x₀) ↔
-      @ite _ ((sdGraph M₁ M₂).Reachable x₀ (.inr j)) (Classical.propDecidable _)
-        (j ∈ rightVerts M₁) (j ∈ rightVerts M₂) := by
+      ((sdGraph M₁ M₂).Reachable x₀ (.inr j) ∧ j ∈ rightVerts M₁) ∨
+        (¬(sdGraph M₁ M₂).Reachable x₀ (.inr j) ∧ j ∈ rightVerts M₂) := by
   rw [sdCompEdges_comm, mem_rightVerts_sdCompEdges, sdGraph_comm]
 
 /-- Swapping any subset `E ⊆ M₁ ∆ M₂` between `M₁` and `M₂` preserves the product of edge
@@ -1197,9 +1199,9 @@ private theorem sdFlip_near_pair {M₁ M₂ : JSVState n} {u y v z : Fin n} {x�
   set A := M₁.edges ∆ E
   set B := insert (u, v) (M₂.edges ∆ E)
   have hu2 : u ∉ leftVerts (M₂.edges ∆ E) :=
-    (mem_leftVerts_sdCompEdges_right x₀ u).not.mpr (ite_eq_left hxu ▸ h₁.2.1)
+    (mem_leftVerts_sdCompEdges_right x₀ u).not.mpr (by simp [hxu, h₁.2.1])
   have hv2 : v ∉ rightVerts (M₂.edges ∆ E) :=
-    (mem_rightVerts_sdCompEdges_right x₀ v).not.mpr (ite_eq_right hxv ▸ h₂.2.2)
+    (mem_rightVerts_sdCompEdges_right x₀ v).not.mpr (by simp [hxv, h₂.2.2])
   have hnotB : (u, v) ∉ M₂.edges ∆ E := fun hm => hu2 (mem_leftVerts.mpr ⟨v, hm⟩)
   have hmA : IsBipartiteMatching A := isBipartiteMatching_symmDiff_flip M₁.isMatching
     M₂.isMatching (fun _ _ ha hab => ha.trans hab.reachable)
@@ -1217,12 +1219,12 @@ private theorem sdFlip_near_pair {M₁ M₂ : JSVState n} {u y v z : Fin n} {x�
     have := @hnu i
     rw [mem_leftVerts_sdCompEdges, M₁.mem_leftVerts_iff_ne_of_hasHoles h₁,
       M₂.mem_leftVerts_iff_ne_of_hasHoles h₂]
-    split_ifs <;> tauto
+    tauto
   have hlB (i : Fin n) : i ∈ leftVerts B ↔ (¬R x₀ (.inl i) → i ≠ y) := by
     have := @hnu i
     rw [leftVerts_insert, Finset.mem_insert, mem_leftVerts_sdCompEdges_right,
       M₁.mem_leftVerts_iff_ne_of_hasHoles h₁, M₂.mem_leftVerts_iff_ne_of_hasHoles h₂]
-    split_ifs <;> tauto
+    tauto
   have hcU {S} (hS : IsBipartiteMatching S) (h : ∀ i : Fin n, i ∈ leftVerts S) : S.card = n := by
     rw [← hS.card_leftVerts, Finset.eq_univ_iff_forall.mpr h, Finset.card_univ, Fintype.card_fin]
   have hcE {S} (hS : IsBipartiteMatching S) (h : ∀ i, i ∈ leftVerts S ↔ i ≠ y) : S.card + 1 = n :=
@@ -1235,16 +1237,15 @@ private theorem sdFlip_near_pair {M₁ M₂ : JSVState n} {u y v z : Fin n} {x�
     exact ⟨(⟨B, hmB, Or.inl hcB⟩, ⟨A, hmA, Or.inr hcA⟩),
       Finset.mem_product.mpr ⟨mem_perfectMatchings.mpr hcB, mem_nearPerfectMatchings.mpr ⟨hcA,
         fun h => (hlA y).mp h (.refl _) rfl,
-        (mem_rightVerts_sdCompEdges (.inl y) z).not.mpr (ite_eq_right hyz ▸ h₁.2.2)⟩⟩,
+        (mem_rightVerts_sdCompEdges (.inl y) z).not.mpr (by simp [hyz, h₁.2.2])⟩⟩,
       hprod.trans (mul_comm _ _), by simp [IsLemma6Flip, A, B, E, hnotB]⟩
   · have hnotA : (u, v) ∉ A := fun hm => h₂.2.2 <| mem_rightVerts.mpr
       ⟨u, by simpa only [A, E, sdCompEdges, mem_symmDiff_flip_left, ite_eq_left hxu] using hm⟩
     have hcA := hcU hmA fun i => (hlA i).mpr fun hi h => hzy (h ▸ hi)
     have hcB := hcE hmB fun i => (hlB i).trans ⟨fun h e => h (e ▸ hzy) e, fun h _ => h⟩
     have hzB : z ∉ rightVerts B := by
-      rw [rightVerts_insert, Finset.mem_insert, not_or, mem_rightVerts_sdCompEdges_right,
-        ite_eq_left (.refl _)]
-      exact ⟨fun h => hxv (h ▸ .refl _), h₁.2.2⟩
+      rw [rightVerts_insert, Finset.mem_insert, not_or, mem_rightVerts_sdCompEdges_right]
+      exact ⟨fun h => hxv (h ▸ .refl _), by simp [h₁.2.2]⟩
     exact ⟨(⟨A, hmA, Or.inl hcA⟩, ⟨B, hmB, Or.inr hcB⟩),
       Finset.mem_product.mpr ⟨mem_perfectMatchings.mpr hcA,
         mem_nearPerfectMatchings.mpr ⟨hcB, fun h => (hlB y).mp h hzy rfl, hzB⟩⟩,

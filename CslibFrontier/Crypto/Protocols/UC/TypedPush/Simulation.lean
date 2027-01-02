@@ -7,7 +7,7 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Link
+public import CslibFrontier.Crypto.Protocols.UC.TypedPush.RunOut
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Vector.Perm
 import CslibFrontier.Probability.PMF.Bind
@@ -87,13 +87,10 @@ a `1..k`-step burst of `S₂` starting from `(x₁, x₂)` with respect to `Rel`
     (∀ y ∈ μ.support, Rel y.1 y.2) ∧
     μ.map Prod.fst = (step S₁ x₁.1 x₁.2).eval ∧
     (∀ m ≥ k, ∀ b,
-      ((μ.map Prod.snd).bind fun y₂ =>
-        ((runFrom S₂ (m - k) y₂.1 y₂.2).eval.map (·.1.output))) (some b) ≤
-        ((runFrom S₂ m x₂.1 x₂.2).eval.map (·.1.output)) (some b)) ∧
-    (∀ m ≥ 1, ∀ b,
-      ((runFrom S₂ m x₂.1 x₂.2).eval.map (·.1.output)) (some b) ≤
-        ((μ.map Prod.snd).bind fun y₂ =>
-          ((runFrom S₂ (m - 1) y₂.1 y₂.2).eval.map (·.1.output))) (some b))
+      ((μ.map Prod.snd).bind fun y₂ => runOut S₂ (m - k) y₂.1 y₂.2) (some b) ≤
+        runOut S₂ m x₂.1 x₂.2 (some b)) ∧
+    (∀ m ≥ 1, ∀ b, runOut S₂ m x₂.1 x₂.2 (some b) ≤
+      ((μ.map Prod.snd).bind fun y₂ => runOut S₂ (m - 1) y₂.1 y₂.2) (some b))
 
 /-- Stuttering step-burst simulation from `S₁` to `S₂` with maximum burst factor `k`: each
 undecided step of `S₁` is matched by a coupling `μ` supported on `Rel` whose `S₂`-marginal advances
@@ -119,41 +116,37 @@ theorem BurstSim.step_of_eq {k : ℕ} (hk : 1 ≤ k) (Rel : SysCfg S₁ → SysC
   all_goals
     intro m hm b
     obtain ⟨m', rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
-    rw [runFrom_succ, ProbComp.eval_bind, PMF.map_bind, hSnd]
+    rw [runOut, runFrom_succ, ProbComp.eval_bind, PMF.map_bind, hSnd]
   · exact PMF.bind_apply_mono_on_support _ _ fun y _ => eval_runFrom_some_mono S₂ (by omega) _ _ b
   · exact le_rfl
 
 private theorem burst_runFrom_output_some_eq {k : ℕ} (bs : BurstSim S₁ S₂ k)
     {x₁ : SysCfg S₁} {x₂ : SysCfg S₂} (hrel : bs.Rel x₁ x₂) {c : Bool} (ho : x₁.1.output = some c)
     (f₁ f₂ : ℕ) (b : Bool) :
-    ((runFrom S₁ f₁ x₁.1 x₁.2).eval.map (·.1.output)) (some b) =
-      ((runFrom S₂ f₂ x₂.1 x₂.2).eval.map (·.1.output)) (some b) := by
+    runOut S₁ f₁ x₁.1 x₁.2 (some b) = runOut S₂ f₂ x₂.1 x₂.2 (some b) := by
   have ho2 : x₂.1.output = x₁.1.output := (bs.output_eq hrel).symm
-  rw [runFrom_of_output_isSome S₁ _ (by simp only [ho, Option.isSome_some]),
+  rw [runOut, runOut, runFrom_of_output_isSome S₁ _ (by simp only [ho, Option.isSome_some]),
     runFrom_of_output_isSome S₂ _ (by simp only [ho2, ho, Option.isSome_some])]
   simp only [ProbComp.eval_pure, PMF.pure_map, ho2]
 
 /-- Lower bound along a `BurstSim`: `n` steps of `S₁` are dominated by `n * k` steps of `S₂`. -/
 theorem eval_runFrom_burst_le {k : ℕ} (bs : BurstSim S₁ S₂ k) (n : ℕ)
     {x₁ : SysCfg S₁} {x₂ : SysCfg S₂} (hrel : bs.Rel x₁ x₂) (b : Bool) :
-    ((runFrom S₁ n x₁.1 x₁.2).eval.map (·.1.output)) (some b) ≤
-      ((runFrom S₂ (n * k) x₂.1 x₂.2).eval.map (·.1.output)) (some b) := by
+    runOut S₁ n x₁.1 x₁.2 (some b) ≤ runOut S₂ (n * k) x₂.1 x₂.2 (some b) := by
   induction n generalizing x₁ x₂ with
   | zero =>
     cases ho : x₁.1.output with
     | some _ => exact (burst_runFrom_output_some_eq bs hrel ho 0 (0 * k) b).le
-    | none =>
-      simp only [runFrom_zero, ProbComp.eval_pure, PMF.pure_map, PMF.pure_apply, ho,
-        reduceCtorEq, ↓reduceIte, zero_le]
+    | none => simp only [runOut_zero, PMF.pure_apply, ho, reduceCtorEq, ↓reduceIte, zero_le]
   | succ n ih =>
     cases ho : x₁.1.output with
     | some _ => exact (burst_runFrom_output_some_eq bs hrel ho (n + 1) ((n + 1) * k) b).le
     | none =>
       obtain ⟨μ, hRel, hFst, hLower, _⟩ := bs.step_match hrel ho
-      have h1 : ((runFrom S₁ (n + 1) x₁.1 x₁.2).eval.map (·.1.output)) (some b) ≤
-          ((μ.map Prod.snd).bind fun x₂ => ((runFrom S₂ ((n + 1) * k - k) x₂.1 x₂.2).eval.map
-            (·.1.output))) (some b) := by
-        rw [runFrom_succ, ProbComp.eval_bind, PMF.map_bind, ← hFst, PMF.bind_map, PMF.bind_map]
+      have h1 : runOut S₁ (n + 1) x₁.1 x₁.2 (some b) ≤
+          ((μ.map Prod.snd).bind fun x₂ => runOut S₂ ((n + 1) * k - k) x₂.1 x₂.2) (some b) := by
+        rw [runOut, runFrom_succ, ProbComp.eval_bind, PMF.map_bind, ← hFst, PMF.bind_map,
+          PMF.bind_map]
         refine PMF.bind_apply_mono_on_support _ _ fun y hy => ?_
         simpa only [Function.comp_apply, Nat.succ_mul, Nat.add_sub_cancel] using ih (hRel y hy)
       exact h1.trans (hLower ((n + 1) * k) (Nat.le_mul_of_pos_left k (Nat.succ_pos n)) b)
@@ -162,23 +155,22 @@ theorem eval_runFrom_burst_le {k : ℕ} (bs : BurstSim S₁ S₂ k) (n : ℕ)
 `S₁`. -/
 theorem eval_runFrom_burst_upper_le {k : ℕ} (bs : BurstSim S₁ S₂ k) (m : ℕ)
     {x₁ : SysCfg S₁} {x₂ : SysCfg S₂} (hrel : bs.Rel x₁ x₂) (b : Bool) :
-    ((runFrom S₂ m x₂.1 x₂.2).eval.map (·.1.output)) (some b) ≤
-      ((runFrom S₁ m x₁.1 x₁.2).eval.map (·.1.output)) (some b) := by
+    runOut S₂ m x₂.1 x₂.2 (some b) ≤ runOut S₁ m x₁.1 x₁.2 (some b) := by
   induction m generalizing x₁ x₂ with
   | zero =>
     cases ho : x₁.1.output with
     | some _ => exact (burst_runFrom_output_some_eq bs hrel ho 0 0 b).symm.le
     | none =>
       have ho2 : x₂.1.output = none := (bs.output_eq hrel).symm.trans ho
-      simp only [runFrom_zero, ProbComp.eval_pure, PMF.pure_map, PMF.pure_apply, ho2,
-        reduceCtorEq, ↓reduceIte, zero_le]
+      simp only [runOut_zero, PMF.pure_apply, ho2, reduceCtorEq, ↓reduceIte, zero_le]
   | succ m ih =>
     cases ho : x₁.1.output with
     | some _ => exact (burst_runFrom_output_some_eq bs hrel ho (m + 1) (m + 1) b).symm.le
     | none =>
       obtain ⟨μ, hRel, hFst, _, hUpper⟩ := bs.step_match hrel ho
       refine (hUpper (m + 1) (Nat.succ_pos m) b).trans ?_
-      rw [runFrom_succ, ProbComp.eval_bind, PMF.map_bind, ← hFst, PMF.bind_map, PMF.bind_map]
+      rw [runOut, runFrom_succ, ProbComp.eval_bind, PMF.map_bind, ← hFst, PMF.bind_map,
+        PMF.bind_map]
       exact PMF.bind_apply_mono_on_support _ _ fun y hy => ih (hRel y hy)
 
 /-- Closed-system `run` probability inequalities from a coupled initial distribution and
