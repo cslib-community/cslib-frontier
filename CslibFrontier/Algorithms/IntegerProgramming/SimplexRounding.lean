@@ -249,9 +249,11 @@ theorem simplexExpand_one {S : IntLPSystem} {D : ℚ} (hB : S.HasBoxBound D)
     obtain ⟨v', hp, rfl⟩ := Option.map_eq_some_iff.mp hchk
     obtain ⟨hok, hsrc⟩ := lpExtremeProbe_eq_some hp
     have hj_lt : j < S.numVars := List.mem_range.mp hj_mem
+    have hker :=
+      hB.mulVec_eq_zero ⟨_, (hvs_vert _ (List.getElem_mem (hvs_len.symm ▸ hj_lt))).satisfies⟩
     have hv'_vert : S.IsVertex (ofList S.numVars v') :=
-      hsrc.elim (fun h => (lpMaxVertex_of_eq_some hB h).2.1)
-        (fun h => (lpMaxVertex_of_eq_some hB h).2.1)
+      hsrc.elim (fun h => (lpMaxVertex_of_eq_some hker h).2.1)
+        (fun h => (lpMaxVertex_of_eq_some hker h).2.1)
     have hgt2 : 2 < |((edgeMatrix S.numVars v₀ vs)⁻¹ *ᵥ
         (ofList S.numVars v' - ofList S.numVars v₀)) ⟨j, hj_lt⟩| := by
       simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq,

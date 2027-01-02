@@ -278,8 +278,10 @@ theorem lpExtremeProbe_eq_none {S : IntLPSystem} {D : ℚ} (hB : S.HasBoxBound D
       vMin.length = S.numVars ∧ S.IsVertex (ofList S.numVars vMin) ∧ ok vMin = false ∧
       (∀ x, S.Satisfies x →
         objVec S.numVars w ⬝ᵥ ofList S.numVars vMin ≤ objVec S.numVars w ⬝ᵥ x) := by
-  obtain ⟨vMax, h1, hl1, hv1, ho1⟩ := lpMaxVertex_spec hB hP w
-  obtain ⟨vMin, h2, hl2, hv2, ho2⟩ := lpMaxVertex_spec hB hP (w.map Neg.neg)
+  obtain ⟨vMax, h1, hl1, hv1, ho1⟩ :=
+    lpMaxVertex_spec (hB.mulVec_eq_zero hP) hP w (hB.bddAbove_dotProduct _)
+  obtain ⟨vMin, h2, hl2, hv2, ho2⟩ :=
+    lpMaxVertex_spec (hB.mulVec_eq_zero hP) hP (w.map Neg.neg) (hB.bddAbove_dotProduct _)
   simp only [lpExtremeProbe, h1, h2] at h
   split_ifs at h with hc1 hc2
   refine ⟨vMax, vMin, hl1, hv1, Bool.eq_false_iff.mpr hc1, ho1, hl2, hv2,
@@ -978,9 +980,10 @@ private theorem buildStep_spec {S : IntLPSystem} {D : ℚ} (hB : S.HasBoxBound D
         decide (ratIntDot S.numVars w v ≠ ratIntDot S.numVars w v₀)) with
     | some u =>
       obtain ⟨hok, hsrc⟩ := lpExtremeProbe_eq_some hp
+      have hker := hB.mulVec_eq_zero ⟨ofList S.numVars v₀, hv₀.satisfies⟩
       have huv : u.length = S.numVars ∧ S.IsVertex (ofList S.numVars u) := hsrc.elim
-        (fun h => ⟨(lpMaxVertex_of_eq_some hB h).1, (lpMaxVertex_of_eq_some hB h).2.1⟩)
-        (fun h => ⟨(lpMaxVertex_of_eq_some hB h).1, (lpMaxVertex_of_eq_some hB h).2.1⟩)
+        (fun h => ⟨(lpMaxVertex_of_eq_some hker h).1, (lpMaxVertex_of_eq_some hker h).2.1⟩)
+        (fun h => ⟨(lpMaxVertex_of_eq_some hker h).1, (lpMaxVertex_of_eq_some hker h).2.1⟩)
       exact ⟨⟨by simpa using hlt,
           fun v hv' => (List.mem_cons.mp hv').elim (· ▸ huv.1) (hinv.2.1 v),
           fun v hv' => (List.mem_cons.mp hv').elim (· ▸ huv.2) (hinv.2.2.1 v),
@@ -1025,7 +1028,8 @@ private theorem buildSimplex_unpack_hyperplane {S : IntLPSystem} {D : ℚ} (hB :
   cases hv₀ : lpFeasibleVertex S with
   | none => simp [hv₀] at hres
   | some v₀ =>
-    obtain ⟨hv₀_len, hv₀_vert⟩ := lpFeasibleVertex_of_eq_some hB hv₀
+    obtain ⟨hv₀_len, hv₀_vert⟩ :=
+      lpFeasibleVertex_of_eq_some (hB.mulVec_eq_zero ⟨_, (lpFeasibleVertex_satisfies hv₀).2⟩) hv₀
     simp only [hv₀] at hres
     set vs := (buildStep S (vertBitCap S) v₀)^[S.numVars] []
     obtain ⟨hinv, hlen_or⟩ := buildStep_iterate_spec hB hv₀_vert S.numVars le_rfl
@@ -1046,7 +1050,8 @@ private theorem buildSimplex_unpack_full {S : IntLPSystem} {D : ℚ} (hB : S.Has
   cases hv₀ : lpFeasibleVertex S with
   | none => simp [hv₀] at hres
   | some v₀' =>
-    obtain ⟨hv₀_len, hv₀_vert⟩ := lpFeasibleVertex_of_eq_some hB hv₀
+    obtain ⟨hv₀_len, hv₀_vert⟩ :=
+      lpFeasibleVertex_of_eq_some (hB.mulVec_eq_zero ⟨_, (lpFeasibleVertex_satisfies hv₀).2⟩) hv₀
     simp only [hv₀] at hres
     set vs₀ := (buildStep S (vertBitCap S) v₀')^[S.numVars] []
     obtain ⟨hinv₀, -⟩ := buildStep_iterate_spec hB hv₀_vert S.numVars le_rfl
