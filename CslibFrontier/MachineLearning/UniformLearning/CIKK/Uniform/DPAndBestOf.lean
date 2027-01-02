@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.DirectProduct.Density
+public import CslibFrontier.Computability.Circuit.Boolean.UniformTM
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time.Basic
 public import CslibFrontier.MachineLearning.UniformLearning.Basic
-public import CslibFrontier.MachineLearning.UniformLearning.CIKK.Uniform.CircuitCompiler
 public import CslibFrontier.MachineLearning.UniformLearning.MembershipOracle
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Repeat
@@ -314,14 +314,6 @@ private theorem isQueryBounded_mapM_query_take (limit : ℕ) (xs : List (List Bo
       (OracleComp.isCostBounded_map_iff _ _ _).2
         (ProbOracleComp.IsQueryBounded.query
           (spec := fun _ : Unit × List Bool => List Bool) ((), x))
-
-private theorem run_mapM_membership {n : ℕ} (f : BooleanFunction n) (pts : List (List Bool)) :
-    ProbOracleComp.run
-      (pts.mapM fun x => List.take 1 <$>
-        ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), x))
-      (membershipOracle f) = pure (pts.map fun x => [f (BitString.ofList n x)]) := by
-  simp only [ProbOracleComp.run_mapM, ProbOracleComp.run_map, ProbOracleComp.run_query,
-    membershipOracle, map_pure, List.take_succ_cons, List.take_zero, List.mapM_pure]
 
 private theorem isQueryBounded_bestOf_validate (cands : List CircuitCode) (n : ℕ) :
     ∀ (k : ℕ) (acc : List (List Bool)),

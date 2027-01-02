@@ -25,39 +25,38 @@ for deterministic polynomial-time predicates.
 
 ## Main definitions
 
-* `Cslib.MachineLearning.UniformLearning.evalSingleCode`: evaluate the designated single output
+* `Cslib.Circuits.Boolean.evalSingleCode`: evaluate the designated single output
   wire of a raw De Morgan circuit code.
-* `Cslib.MachineLearning.UniformLearning.compileTMCircuit`,
-  `Cslib.MachineLearning.UniformLearning.compileTMCode`: compile a deterministic multi-tape
+* `Cslib.Circuits.Boolean.compileTMCircuit`,
+  `Cslib.Circuits.Boolean.compileTMCode`: compile a deterministic multi-tape
   Turing machine with a hardwired prefix and time bound into a single-output De Morgan circuit
   and its raw code.
-* `Cslib.MachineLearning.UniformLearning.compilePolyPredCircuit`,
-  `Cslib.MachineLearning.UniformLearning.compilePolyPredCode`: compile any
+* `Cslib.Circuits.Boolean.compilePolyPredCircuit`,
+  `Cslib.Circuits.Boolean.compilePolyPredCode`: compile any
   `ComputableInPolyTime` predicate `F : α × List Bool → Bool` into a uniform De Morgan circuit
   family parameterized by `(a, 1^n)`.
 
 ## Main results
 
-* `Cslib.MachineLearning.UniformLearning.evalSingleCode_code`,
-  `Cslib.MachineLearning.UniformLearning.computableInPolyTime_evalSingleCode`: semantic bridge
+* `Cslib.Circuits.Boolean.evalSingleCode_code`,
+  `Cslib.Circuits.Boolean.computableInPolyTime_evalSingleCode`: semantic bridge
   and polynomial-time evaluation for `evalSingleCode`.
-* `Cslib.MachineLearning.UniformLearning.code_compileTMCircuit`,
-  `Cslib.MachineLearning.UniformLearning.eval_compileTMCircuit_of_computes`,
-  `Cslib.MachineLearning.UniformLearning.exists_size_compileTMCircuit_le`,
-  `Cslib.MachineLearning.UniformLearning.computableInPolyTime_compileTMCode`: correctness,
+* `Cslib.Circuits.Boolean.code_compileTMCircuit`,
+  `Cslib.Circuits.Boolean.eval_compileTMCircuit_of_computes`,
+  `Cslib.Circuits.Boolean.exists_size_compileTMCircuit_le`,
+  `Cslib.Circuits.Boolean.computableInPolyTime_compileTMCode`: correctness,
   `O(T log² T)` gate count, and uniform polynomial-time code generation for `compileTMCircuit`.
-* `Cslib.MachineLearning.UniformLearning.eval_compilePolyPredCircuit`,
-  `Cslib.MachineLearning.UniformLearning.exists_size_compilePolyPredCircuit_le`,
-  `Cslib.MachineLearning.UniformLearning.computableInPolyTime_compilePolyPredCode`: semantic
+* `Cslib.Circuits.Boolean.eval_compilePolyPredCircuit`,
+  `Cslib.Circuits.Boolean.exists_size_compilePolyPredCircuit_le`,
+  `Cslib.Circuits.Boolean.computableInPolyTime_compilePolyPredCode`: semantic
   exactness, polynomial gate count, and uniform polynomial-time code generation for
   `compilePolyPredCode`.
 
 ## Notation
 
 This module defines no custom term syntax; it registers scoped `grind` rules in the namespace
-`Cslib.MachineLearning.UniformLearning` for `evalSingleCode`, `compileTMCircuit`, and
-`compilePolyPredCircuit`. Activate them with
-`open scoped Cslib.MachineLearning.UniformLearning`.
+`Cslib.Circuits.Boolean` for `evalSingleCode`, `compileTMCircuit`, and
+`compilePolyPredCircuit`. Activate them with `open scoped Cslib.Circuits.Boolean`.
 
 ## References
 
@@ -72,9 +71,9 @@ This module defines no custom term syntax; it registers scoped `grind` rules in 
 
 public section
 
-namespace Cslib.MachineLearning.UniformLearning
+namespace Cslib.Circuits.Boolean
 
-open Cslib Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity Cslib.Encoding
+open Cslib Cslib.Circuits Cslib.Complexity Cslib.Encoding
 open Turing Turing.MultiTapeTM ComputableInPolyTime
 
 /-! ### Single-output raw circuit evaluation -/
@@ -454,4 +453,4 @@ private example :
     (compilePolyPredCircuit hF true 0).eval interpretation Fin.elim0 0 = true := by
   simp
 
-end Cslib.MachineLearning.UniformLearning
+end Cslib.Circuits.Boolean
