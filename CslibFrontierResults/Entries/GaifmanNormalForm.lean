@@ -15,8 +15,8 @@ import CslibFrontier.Logics.FirstOrder.Locality.NormalForm
 -/
 
 register_result "gaifman-normal-form" where
-  title := "Gaifman's normal form: first-order formulas are Boolean combinations of local formulas \
-    and basic local sentences"
+  title := "Gaifman's normal form: first-order formulas are equivalent to Boolean combinations of \
+    local formulas and basic local sentences"
   topic := "descriptive complexity"
   sources := [
     { paper := Gaifman1982,
@@ -40,11 +40,15 @@ register_result "gaifman-normal-form" where
     radii are smaller than the bound 7^n of Libkin2004. Differences: relation symbols may have \
     arity 0, which is why the theorem for sentences assumes a nonempty structure and allows one \
     point for n = 0. Both sources state that the transformation is effective. That is not proved \
-    here: the normal form is obtained by selecting the types that occur in some structure, and it \
-    may depend on the universe level. Gaifman1982 notes that infinitely many relation symbols can \
-    be allowed by restricting to those of the formula; this reduction is not stated in Lean. The \
-    proof plays Ehrenfeucht–Fraïssé games instead of eliminating quantifiers. The optimality of \
-    the bounds is not discussed."
+    here: the normal form is obtained by selecting the types that occur in some structure. The \
+    theorem gives a normal form for each universe level. By the Löwenheim–Skolem theorem one \
+    normal form serves all levels; this is not stated. Gaifman1982 notes that infinitely many \
+    relation symbols can be allowed by restricting to those of the formula; this reduction is not \
+    stated in Lean. The proof plays Ehrenfeucht–Fraïssé games; Gaifman1982 eliminates quantifiers \
+    and outlines a game proof without bounds (pp. 117–118). The radius is not optimal: \
+    KeislerLotfallah2004 prove the theorem for sentences with radius 4^(n - 1). Gaifman1982 gives \
+    a lower bound of 2^(n - 2) (p. 117) and a sharper form of the upper bounds (p. 115); neither \
+    is stated here."
 
 register_result "ehrenfeucht-fraisse-disjoint-union" where
   title := "Composition of Ehrenfeucht–Fraïssé games for disjoint unions"
@@ -62,6 +66,7 @@ register_result "ehrenfeucht-fraisse-disjoint-union" where
     the two games; the exercise is the case without pebbles. A disjoint union is given by two \
     embeddings with complementary images such that each tuple in a relation lies in one image. \
     Structures may be infinite and the vocabulary may be infinite. Embeddings preserve relations \
-    of arity 0, so these have the same value in A, A₁ and A₂. Libkin's definition of the union of \
+    of arity 0, so these have the same value in A, A₁ and A₂. If the vocabulary has a constant \
+    symbol, no structure is a disjoint union in this sense. Libkin's definition of the union of \
     relations would take the disjunction. The first item of the exercise, Cartesian products, is \
     not covered."

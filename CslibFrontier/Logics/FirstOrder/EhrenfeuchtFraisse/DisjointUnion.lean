@@ -47,7 +47,8 @@ variable {L : Language} {A A₁ A₂ B B₁ B₂ : Type*} [L.Structure A] [L.Str
 
 /-- `A` is the disjoint union of the images of `i₁` and `i₂`: the images partition `A`, and each
 tuple in a relation of `A` lies in one of them. Since `i₁` and `i₂` are embeddings, the nullary
-relations have the same value in `A`, `A₁` and `A₂`. -/
+relations have the same value in `A`, `A₁` and `A₂`. If the vocabulary has a constant symbol, no
+structure is a disjoint union in this sense. -/
 structure IsDisjointUnion (i₁ : A₁ ↪[L] A) (i₂ : A₂ ↪[L] A) : Prop where
   /-- The two images are complementary. -/
   isCompl : IsCompl (Set.range i₁) (Set.range i₂)

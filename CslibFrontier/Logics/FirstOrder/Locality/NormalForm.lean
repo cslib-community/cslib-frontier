@@ -58,8 +58,10 @@ of rounds (`exists_forall_nbhdEquiv_snoc`). Write `t = 2r + 1`.
 
 Starting from radius `0`, after `n` steps the radius is `(7 ^ n - 1) / 2`, and `t` is a power of
 `7`. The normal form follows because there are finitely many rank types. The recursion for the radii
-and the argument with scattered points are those of [Gaifman, pp. 111–114][Gaifman1982], who
-eliminates quantifiers instead of playing games.
+and the argument with scattered points are those of [Gaifman, pp. 111–115][Gaifman1982], who
+eliminates quantifiers and also outlines a proof by games on `ω`-saturated models, without bounds
+(pp. 117–118). [Keisler and Lotfallah][KeislerLotfallah2004] prove the theorem for sentences by
+games, with the smaller radius `4 ^ (n - 1)`.
 
 ## Conventions
 
@@ -69,7 +71,7 @@ finite or infinite. Relation symbols may have arity `0`. Two empty structures ca
 symbol, but they satisfy the same basic local sentences. This is why the theorem for sentences
 assumes `[Nonempty M]`; the theorem for formulas covers empty structures. The proofs select the
 types that occur in some structure, so they do not give an algorithm that computes the normal form.
-The bounds are not claimed to be optimal.
+The bound on the radius is not optimal.
 
 ## Main definitions
 
@@ -91,6 +93,7 @@ The bounds are not claimed to be optimal.
 ## References
 
 * [H. Gaifman, *On local and non-local properties*][Gaifman1982], §1.
+* [H. J. Keisler, W. B. Lotfallah, *Shrinking games and local formulas*][KeislerLotfallah2004].
 * [L. Libkin, *Elements of Finite Model Theory*][Libkin2004], §4.5, Theorem 4.22.
 -/
 
@@ -133,8 +136,8 @@ private theorem realize_coOccur (x : Fin 2 → M) :
 variable (L) in
 /-- The formula `d(x₀, x₁) ≤ r` for the distance in the Gaifman graph, by recursion on `r`: either
 `d(x₀, x₁) ≤ r - 1`, or some `z` with `d(x₀, z) ≤ r - 1` shares a tuple of a relation with `x₁`
-([Gaifman, p. 108][Gaifman1982]). For graphs, `Cslib.Logic.FO.Locality.distLE` expresses distance at
-most `2 ^ k` with quantifier rank `k`. -/
+([Gaifman, pp. 107–108][Gaifman1982]). For graphs, `Cslib.Logic.FO.Locality.distLE` expresses
+distance at most `2 ^ k` with quantifier rank `k`. -/
 noncomputable def edistLE : ℕ → L.Formula (Fin 2)
   | 0 => Term.equal (Term.var 0) (Term.var 1)
   | r + 1 => edistLE r ⊔ Formula.iExs (Fin 1)
@@ -656,8 +659,9 @@ theorem basicLocalSentences_mono {ρ ρ' s s' : ℕ} (hρ : ρ ≤ ρ') (hs : s 
 
 variable [L.IsRelational]
 
-/-- The normal form as a statement about games: the types of large neighborhoods and finitely many
-basic local sentences decide whether Duplicator wins the `q`-round game. -/
+/-- The normal form as a statement about games: if large neighborhoods of `a` and `b` are equivalent
+for sufficiently many rounds, and `M` and `N` agree on finitely many basic local sentences, then
+Duplicator wins the `q`-round game. -/
 private theorem exists_forall_duplicatorWins : ∀ q k : ℕ,
     ∃ S ⊆ basicLocalSentences L (7 ^ q / 7) (q + k), S.Finite ∧ ∃ n, ∀ (M N : Type w)
       [L.Structure M] [L.Structure N] (a : Fin k → M) (b : Fin k → N),
