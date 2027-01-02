@@ -109,12 +109,15 @@ PoP-BLS multi-signatures: stores `H((), Sum.inl m0)` in `S` advice bits whenever
 This adversary is `noncomputable` and uses unbounded `Function.invFun` discrete-log recovery
 (`recoverDlog`), yielding a purely information-theoretic `AI-ROM` break. -/
 public noncomputable def unsaltedBLSPoPForgeAdversary {F G₀ G₁ M State : Type}
-    [Zero F] [Zero G₀] [SMul F G₀] [SMul F G₁] [Fintype G₀] [Nonempty G₀]
+    [Zero F] [Zero G₀] [SMul F G₀] [SMul F G₁] [Fintype G₀]
     (g₁ : G₁) (m0 : M) {S : ℕ} (hS : Fintype.card G₀ ≤ 2 ^ S) :
     SaltedBLSPoPAdversary M G₁ Unit G₀ State S where
-  preprocess H := BitString.fintypeEncodingOfCardLe G₀ hS (H ((), Sum.inl m0))
+  preprocess H :=
+    haveI : Nonempty G₀ := ⟨0⟩
+    BitString.fintypeEncodingOfCardLe G₀ hS (H ((), Sum.inl m0))
   online σ c :=
     open scoped Classical in
+    haveI : Nonempty G₀ := ⟨0⟩
     let h0 : G₀ := Function.invFun (BitString.fintypeEncodingOfCardLe G₀ hS) σ
     pure (.forge m0 [c.pk] ⟨(), recoverDlog F g₁ c.pk • h0⟩ (fun _ => 0))
 
@@ -122,25 +125,28 @@ public noncomputable def unsaltedBLSPoPForgeAdversary {F G₀ G₁ M State : Typ
 PoP-BLS multi-signatures. This adversary is `noncomputable` and uses unbounded `Function.invFun`
 discrete-log recovery (`recoverDlog`), yielding a purely information-theoretic `AI-ROM` break. -/
 public noncomputable def unsaltedBLSPoPKoaForgeAdversary {F G₀ G₁ M : Type}
-    [Zero F] [Zero G₀] [SMul F G₀] [SMul F G₁] [Fintype G₀] [Nonempty G₀]
+    [Zero F] [Zero G₀] [SMul F G₀] [SMul F G₁] [Fintype G₀]
     (g₁ : G₁) (m0 : M) {S : ℕ} (hS : Fintype.card G₀ ≤ 2 ^ S) :
     SaltedBLSPoPKoaAdversary M G₁ Unit G₀ S where
-  preprocess H := BitString.fintypeEncodingOfCardLe G₀ hS (H ((), Sum.inl m0))
+  preprocess H :=
+    haveI : Nonempty G₀ := ⟨0⟩
+    BitString.fintypeEncodingOfCardLe G₀ hS (H ((), Sum.inl m0))
   online σ c :=
     open scoped Classical in
+    haveI : Nonempty G₀ := ⟨0⟩
     let h0 : G₀ := Function.invFun (BitString.fintypeEncodingOfCardLe G₀ hS) σ
     pure (m0, [c.pk], ⟨(), recoverDlog F g₁ c.pk • h0⟩, fun _ => 0)
 
 /-- `unsaltedBLSPoPForgeAdversary` makes zero online random-oracle queries. -/
 @[simp] public theorem isQueryBounded_unsaltedBLSPoPForgeAdversary {F G₀ G₁ M State : Type}
-    [Zero F] [Zero G₀] [SMul F G₀] [SMul F G₁] [Fintype G₀] [Nonempty G₀]
+    [Zero F] [Zero G₀] [SMul F G₀] [SMul F G₁] [Fintype G₀]
     (g₁ : G₁) (m0 : M) {S : ℕ} (hS : Fintype.card G₀ ≤ 2 ^ S) :
     (unsaltedBLSPoPForgeAdversary (F := F) (State := State) g₁ m0 hS).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0
 
 /-- `unsaltedBLSPoPKoaForgeAdversary` makes zero online random-oracle queries. -/
 @[simp] public theorem isQueryBounded_unsaltedBLSPoPKoaForgeAdversary {F G₀ G₁ M : Type}
-    [Zero F] [Zero G₀] [SMul F G₀] [SMul F G₁] [Fintype G₀] [Nonempty G₀]
+    [Zero F] [Zero G₀] [SMul F G₀] [SMul F G₁] [Fintype G₀]
     (g₁ : G₁) (m0 : M) {S : ℕ} (hS : Fintype.card G₀ ≤ 2 ^ S) :
     (unsaltedBLSPoPKoaForgeAdversary (F := F) g₁ m0 hS).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0
@@ -207,25 +213,20 @@ public theorem succProbability_unsaltedBLSPoPKoaForgeAdversary_eq_one
 
 /-! ### Concrete `ZMod 17` Separation Witnesses -/
 
-/-- Field multiplication viewed as a bilinear pairing `K ->_l[K] K ->_l[K] K` under the in-scope
-`Field K` instance. -/
-@[expose] public def fieldMulPairing (K : Type) [Field K] : K →ₗ[K] K →ₗ[K] K :=
-  LinearMap.mk₂ K (· * ·) add_mul (fun c x y => by simp [smul_eq_mul, mul_assoc])
-    mul_add (fun c x y => by simp only [smul_eq_mul]; ring)
-
 private theorem zmod17_salted_bound {State : Type}
     (A : SaltedBLSPoPAdversary (BitString 8) (ZMod 17) (BitString 12) (ZMod 17) State 5)
     (hA : A.IsQueryBounded 0) :
     haveI : Fact (Nat.Prime 17) := ⟨by decide⟩
-    (Game.succProbability (saltedBLSPoPGame (fieldMulPairing (ZMod 17))
+    (Game.succProbability (saltedBLSPoPGame (LinearMap.mul (ZMod 17) (ZMod 17))
       (1 : ZMod 17) 1 1 A) : ℝ) < 1 / 4 := by
   have : Fact (Nat.Prime 17) := ⟨by decide⟩
   have hbij : Function.Bijective fun c : ZMod 17 => c • (1 : ZMod 17) := by simp [smul_eq_mul]
-  have hinj : Function.Injective fun σ : ZMod 17 => fieldMulPairing (ZMod 17) σ 1 :=
-    fun x y h => by simpa [fieldMulPairing] using h
+  have hinj : Function.Injective fun σ : ZMod 17 => LinearMap.mul (ZMod 17) (ZMod 17) σ 1 :=
+    fun x y h => by simpa using h
   have h := airom_to_bfrom_search_two_of_le
-    (saltedBLSPoPExp (fieldMulPairing (ZMod 17)) (1 : ZMod 17) 1 1)
-    (fun _ hB => isQueryBounded_saltedBLSPoPExp (fieldMulPairing (ZMod 17)) (1 : ZMod 17) hB)
+    (saltedBLSPoPExp (LinearMap.mul (ZMod 17) (ZMod 17)) (1 : ZMod 17) 1 1)
+    (fun _ hB => isQueryBounded_saltedBLSPoPExp (LinearMap.mul (ZMod 17) (ZMod 17))
+      (1 : ZMod 17) hB)
     A hA (P := 36) (slack := 4) (by norm_num) (by norm_num) fun O σ => by
       rw [← Game.coe_succProbability]
       exact bfrom_saltedBLSPoP_zero_le (k := 1) (q := 1) hbij hinj O (hA.online_bounded σ)
@@ -247,14 +248,14 @@ public theorem salted_vs_unsalted_bls_pop_separation :
     (∃ (hS : Fintype.card (ZMod 17) ≤ 2 ^ 5),
       (unsaltedBLSPoPForgeAdversary (F := ZMod 17) (M := BitString 8) (State := Unit)
         (1 : ZMod 17) (fun _ => false) hS).IsQueryBounded 0 ∧
-      Game.succProbability (saltedBLSPoPGame (Salt := Unit) (fieldMulPairing (ZMod 17))
+      Game.succProbability (saltedBLSPoPGame (Salt := Unit) (LinearMap.mul (ZMod 17) (ZMod 17))
         (1 : ZMod 17) 1 1
         (unsaltedBLSPoPForgeAdversary (F := ZMod 17) (M := BitString 8) (State := Unit)
           (1 : ZMod 17) (fun _ => false) hS)) = 1) ∧
     (∀ {State : Type}
       (A : SaltedBLSPoPAdversary (BitString 8) (ZMod 17) (BitString 12) (ZMod 17) State 5),
       A.IsQueryBounded 0 →
-      (Game.succProbability (saltedBLSPoPGame (fieldMulPairing (ZMod 17))
+      (Game.succProbability (saltedBLSPoPGame (LinearMap.mul (ZMod 17) (ZMod 17))
         (1 : ZMod 17) 1 1 A) : ℝ) < 1 / 4) := by
   have : Fact (Nat.Prime 17) := ⟨by decide⟩
   constructor
@@ -263,7 +264,7 @@ public theorem salted_vs_unsalted_bls_pop_separation :
       norm_num
     exact ⟨hS, isQueryBounded_unsaltedBLSPoPForgeAdversary (F := ZMod 17) (1 : ZMod 17)
         (fun _ : Fin 8 => false) hS,
-      succProbability_unsaltedBLSPoPForgeAdversary_eq_one (fieldMulPairing (ZMod 17))
+      succProbability_unsaltedBLSPoPForgeAdversary_eq_one (LinearMap.mul (ZMod 17) (ZMod 17))
         (1 : ZMod 17) 1 1 (fun _ : Fin 8 => false) hS⟩
   · exact fun A hA => zmod17_salted_bound A hA
 
@@ -275,13 +276,14 @@ public theorem pop_vs_naive_bls_multisig_separation :
     haveI : Fact (Nat.Prime 17) := ⟨by decide⟩
     ((rogueKeyAdversary (G₁ := ZMod 17) (Salt := BitString 12) (G₀ := ZMod 17) (State := Unit)
         (fun _ : Fin 8 => false) 5).IsQueryBounded 0 ∧
-      Game.succProbability (naiveBLSMultiSigGame (fieldMulPairing (ZMod 17)) (1 : ZMod 17) 1 1
+      Game.succProbability (naiveBLSMultiSigGame (LinearMap.mul (ZMod 17) (ZMod 17))
+        (1 : ZMod 17) 1 1
         (rogueKeyAdversary (G₁ := ZMod 17) (Salt := BitString 12) (G₀ := ZMod 17) (State := Unit)
           (fun _ : Fin 8 => false) 5)) = 1) ∧
     (∀ {State : Type}
       (A : SaltedBLSPoPAdversary (BitString 8) (ZMod 17) (BitString 12) (ZMod 17) State 5),
       A.IsQueryBounded 0 →
-      (Game.succProbability (saltedBLSPoPGame (fieldMulPairing (ZMod 17))
+      (Game.succProbability (saltedBLSPoPGame (LinearMap.mul (ZMod 17) (ZMod 17))
         (1 : ZMod 17) 1 1 A) : ℝ) < 1 / 4) := by
   have : Fact (Nat.Prime 17) := ⟨by decide⟩
   have h2 : (2 : ZMod 17) ≠ 0 := by
@@ -294,7 +296,7 @@ public theorem pop_vs_naive_bls_multisig_separation :
   have hinj : Function.Injective fun c : ZMod 17 => c • (1 : ZMod 17) :=
     fun x y h => by simpa using h
   exact ⟨⟨isQueryBounded_rogueKeyAdversary _ 5,
-      succProbability_rogueKeyAdversary_eq_one h2 (fieldMulPairing (ZMod 17)) hinj le_rfl 1
+      succProbability_rogueKeyAdversary_eq_one h2 (LinearMap.mul (ZMod 17) (ZMod 17)) hinj le_rfl 1
         (fun _ : Fin 8 => false) 5⟩,
     fun A hA => zmod17_salted_bound A hA⟩
 

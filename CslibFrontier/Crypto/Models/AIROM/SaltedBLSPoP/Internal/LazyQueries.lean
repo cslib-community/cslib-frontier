@@ -221,22 +221,21 @@ public theorem compileBLSLoopOpt_win_mem_roList [Fintype G₀] [Nonempty G₀]
         · simp at hres
         · simp only [↓reduceIte, Option.some.injEq] at hres
           rcases hres with ⟨rfl, rfl⟩
-          simp only [decide_eq_true_eq] at hbase
+          rcases of_decide_eq_true hbase with ⟨hmnlog, _, hmem_s, hnodup, _⟩
           have hne_all : ∀ pk ∈ signers.erase (sk • g₁), pk ≠ sk • g₁ := fun pk hpk heq =>
-            (List.nodup_cons.mp (heq ▸ (List.perm_cons_erase hbase.2.2.1).nodup_iff.mp
-              hbase.2.2.2.1)).1 hpk
+            (List.nodup_cons.mp (heq ▸ (List.perm_cons_erase hmem_s).nodup_iff.mp hnodup)).1 hpk
           have hs3_eq := runWith_blsTrackPlant_signed_eq dY targetIdx _
             (queriesSatisfy_checkPoPsQ pair g₁ a (sk • g₁) H0 hStar pops _
               (fun _ _ _ => rfl) hne_all) s2 hck
           have hmem_ro : m ∈ s2.roList :=
-            (hs2_inv.1 m hcache).resolve_right (hs2_signed ▸ hbase.1)
+            (hs2_inv.1 m hcache).resolve_right (hs2_signed ▸ hmnlog)
           obtain ⟨i, hi, hget⟩ := List.mem_iff_getElem.mp hmem_ro
-          have hinv3 := runWith_blsTrackPlant_inv dY targetIdx _
+          obtain ⟨_, _, hprefix, _⟩ := runWith_blsTrackPlant_inv dY targetIdx _
             (isCostBounded_checkPoPsQ_ro pair g₁ a (sk • g₁) H0 hStar pops _) s2 hs2_inv hck
           refine ⟨List.mem_of_getElem?
-              (hinv3.2.2.1 i m (by simp [List.getElem?_eq_getElem hi, hget])), ?_⟩
+              (hprefix i m (by simp [List.getElem?_eq_getElem hi, hget])), ?_⟩
           rw [hs3_eq, hs2_signed]
-          exact hbase.1
+          exact hmnlog
       · simp [runWith_pure] at hcont2
     | sign ms st' =>
       cases rem with
@@ -273,10 +272,9 @@ public theorem queriesSatisfy_compile_no_pkStar [DecidableEq Salt] [DecidableEq 
         (OracleComp.QueriesSatisfy.query (by simp)) fun _ => ?_
       dsimp only
       split_ifs with hbase
-      · simp only [decide_eq_true_eq] at hbase
+      · rcases of_decide_eq_true hbase with ⟨_, _, hmem_s, hnodup, _⟩
         have hne_all : ∀ pk ∈ signers.erase (sk • g₁), pk ≠ sk • g₁ := fun pk hpk heq =>
-          (List.nodup_cons.mp (heq ▸ (List.perm_cons_erase hbase.2.2.1).nodup_iff.mp
-            hbase.2.2.2.1)).1 hpk
+          (List.nodup_cons.mp (heq ▸ (List.perm_cons_erase hmem_s).nodup_iff.mp hnodup)).1 hpk
         exact OracleComp.QueriesSatisfy.bind
           (queriesSatisfy_checkPoPsQ pair g₁ a (sk • g₁) H0 hStar pops _
             (fun _ _ hpk heq => hpk (Sum.inr.inj heq)) hne_all)
@@ -339,8 +337,8 @@ public theorem prob_compile_eq_sum_idx_le [Fintype G₀] [Nonempty G₀]
     cases o with
     | none => simp at ho
     | some m =>
-      have hlen := (runWith_blsTrackPlant_inv (PMF.uniformOfFintype G₀) 0 prog hro s₀
-        (empty_plantInv 0) hsupp).2.1
+      obtain ⟨_, hlen, _⟩ := runWith_blsTrackPlant_inv (PMF.uniformOfFintype G₀) 0 prog hro s₀
+        (empty_plantInv 0) hsupp
       obtain ⟨i, hi, hget⟩ := List.mem_iff_getElem.mp (compileBLSLoopOpt_win_mem_roList
         (PMF.uniformOfFintype G₀) 0 pair g₁ k sk a H0 hStar hB q [] none s₀
         (empty_plantInv 0) rfl hsupp).1
@@ -366,16 +364,17 @@ public theorem prob_compile_eq_sum_idx_le [Fintype G₀] [Nonempty G₀]
     | none => simp [pred]
     | some m =>
       by_cases hget : st'.roList[idx.val]? = some m
-      · have hinv := (runWith_blsTrackPlant_inv (PMF.uniformOfFintype G₀) idx.val prog hro s₀
-          (empty_plantInv idx.val) hp).1
-        obtain ⟨v, hv⟩ := hinv.2.2.2.2.1 m hget
+      · obtain ⟨⟨_, _, _, _, hplant, habort⟩, _⟩ :=
+          runWith_blsTrackPlant_inv (PMF.uniformOfFintype G₀) idx.val prog hro s₀
+            (empty_plantInv idx.val) hp
+        obtain ⟨v, hv⟩ := hplant m hget
         have hns := (compileBLSLoopOpt_win_mem_roList (PMF.uniformOfFintype G₀) idx.val
           pair g₁ k sk a H0 hStar hB q [] none s₀ (empty_plantInv idx.val) rfl hp).2
         have hnab : st'.aborted = false := by
           cases ha : st'.aborted with
           | false => rfl
           | true =>
-            obtain ⟨_, _, hpl', hm'⟩ := hinv.2.2.2.2.2 ha
+            obtain ⟨_, _, hpl', hm'⟩ := habort ha
             exact absurd hm' ((Prod.mk.inj (Option.some.inj (hv.symm.trans hpl'))).1 ▸ hns)
         simp [pred, hget, hv, hnab]
       · simp [pred, hget]

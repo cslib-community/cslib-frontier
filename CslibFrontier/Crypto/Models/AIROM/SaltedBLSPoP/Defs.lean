@@ -8,17 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
-public import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Defs
-import Mathlib.Tactic.NormNum.Prime
 
 /-!
 # Salted Random-Oracle PoP-BLS Multi-Signatures: Definitions and Correctness
 
 Core types, PoP generation/verification, partial signing, key and signature aggregation, exact
 completeness, aggregation robustness, signature and PoP uniqueness, adaptive `q`-signing-query
-`EUF-CMA` and key-only `EUF-KOA` multi-signature games (with and without PoP verification), query
-bounds, and trapdoor-free Bellare-Rogaway co-CDH target games for Ristenpart-Yilek / BDN-style
-salted proof-of-possession BLS multi-signatures.
+`EUF-CMA` and key-only `EUF-KOA` multi-signature games (with and without PoP verification), and
+query bounds for Ristenpart-Yilek / BDN-style salted proof-of-possession BLS multi-signatures.
 
 The single salted random oracle `H : Salt x (M + G1) -> G0` domain-separates message hashes
 `H(a, Sum.inl m)` from proof-of-possession hashes `H(a, Sum.inr pk)`.
@@ -49,12 +46,6 @@ The single salted random oracle `H : Salt x (M + G1) -> G0` domain-separates mes
   `Cslib.Crypto.AIROM.SaltedBLSPoP.naiveBLSMultiSigExp`,
   `Cslib.Crypto.AIROM.SaltedBLSPoP.naiveBLSMultiSigGame`: multi-signature experiments and `AI-ROM`
   games (with and without PoP verification).
-* `Cslib.Crypto.AIROM.SaltedBLSPoP.sumPopInv`,
-  `Cslib.Crypto.AIROM.SaltedBLSPoP.saltedBLSPoPPlantOracle`,
-  `Cslib.Crypto.AIROM.SaltedBLSPoP.saltedBLSPoPSimLoop`,
-  `Cslib.Crypto.AIROM.SaltedBLSPoP.saltedBLSPoPCDHGame`,
-  `Cslib.Crypto.AIROM.SaltedBLSPoP.saltedBLSPoPKoaCDHGame`: trapdoor-free Bellare-Rogaway co-CDH
-  target games receiving only `(pk0, pk1, y) = (sk * g0, sk * g1, y)`.
 
 ## Main results
 
@@ -68,15 +59,11 @@ The single salted random oracle `H : Salt x (M + G1) -> G0` domain-separates mes
 * `Cslib.Crypto.AIROM.SaltedBLSPoP.isQueryBounded_saltedBLSPoPExp`,
   `Cslib.Crypto.AIROM.SaltedBLSPoP.isQueryBounded_saltedBLSPoPKoaExp`,
   `Cslib.Crypto.AIROM.SaltedBLSPoP.isQueryBounded_naiveBLSMultiSigExp`: experiment query bounds.
-* `Cslib.Crypto.AIROM.SaltedBLSPoP.succProbability_saltedBLSPoPCDHGame_const`,
-  `Cslib.Crypto.AIROM.SaltedBLSPoP.succProbability_saltedBLSPoPKoaCDHGame_const`: trapdoor-free
-  constant-adversary sanity checks (`1 / |G0|` for any nonzero guess `w0`).
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedBLSPoP
 
 open Cslib.Probability Cslib.ProbOracleComp
-open Cslib.Crypto.AIROM.SaltedFDH
 
 /-! ### Domain Records and Adversary Interfaces -/
 
@@ -150,6 +137,7 @@ variable {F G₀ G₁ Gₜ Salt M : Type}
   [AddCommGroup G₁] [Module F G₁]
   [AddCommGroup Gₜ] [Module F Gₜ]
 
+omit [AddCommGroup G₁] [Module F G₁] in
 /-- Generate a salted domain-separated proof of possession `sk * H(a, Sum.inr pk)`. -/
 @[expose] public def saltedBLSPoPPopGen (H : Salt × (M ⊕ G₁) → G₀) (sk : F)
     (a : Salt) (pk : G₁) : G₀ :=
@@ -162,6 +150,7 @@ variable {F G₀ G₁ Gₜ Salt M : Type}
     (a : Salt) (pk : G₁) (pi : G₀) : Bool :=
   decide (pair pi g₁ = pair (H (a, Sum.inr pk)) pk)
 
+omit [AddCommGroup G₁] [Module F G₁] in
 /-- Generate a salted BLS partial signature `sk * H(a, Sum.inl m)`. -/
 @[expose] public def saltedBLSPoPSign (H : Salt × (M ⊕ G₁) → G₀) (sk : F)
     (a : Salt) (m : M) : G₀ :=
@@ -398,13 +387,6 @@ cosigner proofs of possession are not verified (so rogue-key attacks succeed eve
     (A : SaltedBLSPoPAdversary M G₁ Salt G₀ State S) : Game :=
   airomGame (naiveBLSMultiSigExp pair g₁ k q) A
 
-omit [AddCommGroup G₁] in
-private theorem erase_length_le_of_mem_length_le [DecidableEq G₁] {pk : G₁} {signers : List G₁}
-    {k : ℕ} (hmem : pk ∈ signers) (hlen : signers.length ≤ k + 1) :
-    (signers.erase pk).length ≤ k := by
-  have heq : (signers.erase pk).length = signers.length - 1 := List.length_erase_of_mem hmem
-  omega
-
 private theorem isQueryBounded_forgeBranch [DecidableEq Salt] [DecidableEq M]
     [DecidableEq G₁] [DecidableEq Gₜ]
     (requirePoP : Bool) (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁)
@@ -422,8 +404,11 @@ private theorem isQueryBounded_forgeBranch [DecidableEq Salt] [DecidableEq M]
     have hbase : m ∉ log ∧ sig.salt = a ∧ pk ∈ signers ∧ signers.Nodup ∧
         signers.length ≤ k + 1 ∧ pair sig.elem g₁ = pair y signers.sum := by
       simpa only [Bool.and_eq_true, decide_eq_true_eq] using (Bool.and_eq_true _ _ |>.mp hcond).1
-    exact (isQueryBounded_checkPoPs pair g₁ a pops (signers.erase pk)).mono
-      (erase_length_le_of_mem_length_le hbase.2.2.1 hbase.2.2.2.2.1)
+    rcases hbase with ⟨_, _, hmem, _, hlen, _⟩
+    have herase : (signers.erase pk).length ≤ k := by
+      have heq := List.length_erase_of_mem hmem
+      omega
+    exact (isQueryBounded_checkPoPs pair g₁ a pops (signers.erase pk)).mono herase
   · rw [ite_eq_right hcond]
     exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le k)
 
@@ -493,13 +478,13 @@ public theorem isQueryBounded_saltedBLSPoPKoaExp [Fintype F] [DecidableEq F]
     (saltedBLSPoPKoaExp pair g₁ k B).IsQueryBounded (T + k + 2) := by
   have hB' : ∀ c : SaltedBLSPoPChallenge G₁ Salt G₀ Unit,
       (do
-        let __x ← B { pk := c.pk, pop := c.pop, salt := c.salt }
-        pure (SaltedBLSPoPQuery.forge (State := Unit) __x.1 __x.2.1 __x.2.2.1
-          __x.2.2.2)).IsQueryBounded T := fun c => by
-    have h := (hB ⟨c.pk, c.pop, c.salt⟩).bind (m := 0) fun __x =>
-      OracleComp.IsCostBounded.pure
-        (SaltedBLSPoPQuery.forge (State := Unit) __x.1 __x.2.1 __x.2.2.1 __x.2.2.2) 0
-    exact h.mono (Nat.add_zero T).le
+        let (m, signers, sig, pops) ← B { pk := c.pk, pop := c.pop, salt := c.salt }
+        pure (SaltedBLSPoPQuery.forge (State := Unit) m signers sig pops)).IsQueryBounded T :=
+    fun c =>
+      ((hB ⟨c.pk, c.pop, c.salt⟩).bind (m := 0) fun ⟨m, signers, sig, pops⟩ =>
+        OracleComp.IsCostBounded.pure
+          (SaltedBLSPoPQuery.forge (State := Unit) m signers sig pops) 0).mono
+        (Nat.add_zero T).le
   simpa only [saltedBLSPoPKoaExp] using
     (isQueryBounded_saltedBLSPoPExp pair g₁ (k := k) (q := 0) hB').mono (by omega)
 

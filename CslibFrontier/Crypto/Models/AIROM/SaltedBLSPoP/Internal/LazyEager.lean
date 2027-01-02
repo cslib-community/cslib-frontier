@@ -21,7 +21,6 @@ trapdoor-free co-CDH simulation loop `saltedBLSPoPSimLoop` via `extract_cdh_of_p
 namespace Cslib.Crypto.AIROM.SaltedBLSPoP
 
 open Cslib.Probability Cslib.ProbOracleComp
-open Cslib.Crypto.AIROM.SaltedFDH
 open scoped ENNReal NNReal Probability
 
 section EagerCoupling
@@ -44,7 +43,7 @@ omit [AddCommGroup G₁] [Module F G₁] in
 public theorem runProgSim_eager_eq [DecidableEq Salt] [DecidableEq M] [DecidableEq G₁] {α : Type}
     (g₀ : G₀) (a : Salt) (pk₁ : G₁) (H0 : Salt × (M ⊕ G₁) → G₀)
     (rSig : M → F) (rPop : G₁ → Fˣ) (rStar : F) (y : G₀) (idx : ℕ)
-    (p : ProbOracleComp (fun _ : Salt × (M ⊕ G₁) => G₀) α) (sim : SaltedFdhSimState M) :
+    (p : ProbOracleComp (fun _ : Salt × (M ⊕ G₁) => G₀) α) (sim : BLSSimState M) :
     (runProgSim g₀ a pk₁ H0 rStar y idx p sim).run (fun q => pure (combineSimResp rSig rPop q)) =
       (ProbOracleComp.runState p
         (saltedBLSPoPPlantOracle g₀ a pk₁ H0 rSig rPop rStar y idx)).run sim := by
@@ -65,7 +64,7 @@ public theorem runProgSim_eager_eq [DecidableEq Salt] [DecidableEq M] [Decidable
       · subst ha
         simp only [routeSimPop, ne_eq, not_true_eq_false, ↓reduceIte, run_bind, run_query,
           show combineSimResp rSig rPop (Sum.inl m) = rSig m from rfl, pure_bind,
-          saltedBLSPoPPlantOracle, saltedFdhPlantOracle, StateT.run]
+          saltedBLSPoPPlantOracle, StateT.run]
         cases sim.planted <;> split_ifs <;> simp only [run_pure, pure_bind, ih] <;> rfl
       · simp only [routeSimPop, ne_eq, ha, not_false_eq_true, ↓reduceIte,
           run_pure, pure_bind, saltedBLSPoPPlantOracle, StateT.run]
@@ -90,7 +89,7 @@ public theorem runProgSim_eager_eq [DecidableEq Salt] [DecidableEq M] [Decidable
           run_pure, pure_bind, saltedBLSPoPPlantOracle, StateT.run]
         exact ih _ sim
 
-private theorem checkPoPsSim_eager_eq [DecidableEq G₁] [DecidableEq Gₜ]
+private theorem checkPoPsSim_eager_eq [DecidableEq Gₜ]
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁) (rSig : M → F) (rPop : G₁ → Fˣ) (y : G₀)
     (pops : G₁ → G₀) :
     ∀ pks : List G₁,
@@ -109,7 +108,7 @@ omit [AddCommGroup G₁] [Module F G₁] in
 private theorem routeSimPop_planted_val [DecidableEq Salt] [DecidableEq M] [DecidableEq G₁]
     (g₀ : G₀) (a : Salt) (pk₁ : G₁) (H0 : Salt × (M ⊕ G₁) → G₀)
     (rSig : M → F) (rPop : G₁ → Fˣ) (rStar : F) (y : G₀) (idx : ℕ)
-    (m : M) (sim' : SaltedFdhSimState M) {h sim''}
+    (m : M) (sim' : BLSSimState M) {h sim''}
     (hh : (h, sim'') ∈ (ProbComp.eval
       ((routeSimPop g₀ a pk₁ H0 rStar y idx (a, .inl m) sim').run
         (fun q => pure (combineSimResp rSig rPop q)))).support)
@@ -128,7 +127,7 @@ public theorem compileSimWithPoP_eager_le
     (k : ℕ) (sk : F) (a : Salt) (H0 : Salt × (M ⊕ G₁) → G₀)
     (rSig : M → F) (rPop : G₁ → Fˣ) (rStar : F) (y : G₀) (idx : ℕ)
     (B : SaltedBLSPoPOnline M G₁ Salt G₀ State) :
-    ∀ (rem : ℕ) (log : List M) (st : Option (State × G₀)) (sim : SaltedFdhSimState M),
+    ∀ (rem : ℕ) (log : List M) (st : Option (State × G₀)) (sim : BLSSimState M),
       ProbComp.eval ((compileSimWithPoP pair g₀ g₁ k sk a H0 rStar y idx B rem log st sim).run
           (fun q => pure (combineSimResp rSig rPop q))) true ≤
         ProbComp.eval (do
@@ -146,10 +145,12 @@ public theorem compileSimWithPoP_eager_le
           (fun q => pure (combineSimResp rSig rPop q))) =
           (saltedBLSPoPPlantOracle g₀ a (sk • g₁) H0 rSig rPop rStar y idx
             (a, .inl m)).run sim' := by
-        simp only [routeSimPop, saltedBLSPoPPlantOracle, saltedFdhPlantOracle,
+        simp only [routeSimPop, saltedBLSPoPPlantOracle,
           ne_eq, not_true_eq_false, ↓reduceIte, run_bind, run_query, combineSimResp, pure_bind,
           StateT.run]
-        cases sim'.planted <;> (dsimp only; split_ifs <;> simp [run_pure])
+        cases sim'.planted <;>
+          (dsimp only
+           split_ifs <;> simp [run_pure])
       dsimp only
       rw [bind_assoc]
       simp only [run_bind, ProbComp.eval_bind, PMF.bind_apply, hro]
@@ -161,15 +162,16 @@ public theorem compileSimWithPoP_eager_le
         by_cases hbase : m ∉ log ∧ sig.salt = a ∧ sk • g₁ ∈ signers ∧ signers.Nodup ∧
             signers.length ≤ k + 1 ∧ pair sig.elem g₁ = pair h signers.sum ∧
             sim''.planted = some m
-        · have hhy := routeSimPop_planted_val g₀ a (sk • g₁) H0 rSig rPop rStar y idx m sim'
-            (hro ▸ hp) hbase.2.2.2.2.2.2
-          rw [decide_eq_true hbase, ite_eq_left rfl, checkPoPsSim_eager_eq,
-            ite_eq_left hbase.2.2.2.2.2.2]
+        · rw [decide_eq_true hbase, ite_eq_left rfl, checkPoPsSim_eager_eq]
+          obtain ⟨_, _, hmem, _, _, hpair_eq, hpl⟩ := hbase
+          have hhy := routeSimPop_planted_val g₀ a (sk • g₁) H0 rSig rPop rStar y idx m sim'
+            (hro ▸ hp) hpl
+          rw [ite_eq_left hpl]
           by_cases hpop : (signers.erase (sk • g₁)).all
               (fun pk => decide (pair (pops pk) g₁ = pair ((rPop pk : F) • y) pk)) = true
           · have hpop' := fun pk hpk => decide_eq_true_eq.mp (List.all_eq_true.mp hpop pk hpk)
             have hex := extract_cdh_of_pop_verify hpair sk y signers sig.elem rPop pops
-              hbase.2.2.1 (hhy ▸ hbase.2.2.2.2.2.1) hpop'
+              hmem (hhy ▸ hpair_eq) hpop'
             simp only [hex, ProbComp.eval_pure]
             rw [tsum_eq_single (some (sk • y)) (fun b hb => by simp [hb])]
             simp only [PMF.pure_apply, decide_true, ↓reduceIte, mul_one]

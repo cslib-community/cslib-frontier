@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedBLSPoP.CDHGame
 public import CslibFrontier.Crypto.Models.AIROM.SaltedBLSPoP.Defs
-public import CslibFrontier.Crypto.Models.AIROM.SaltedBLSPoP.Reduction
+import CslibFrontier.Crypto.Models.AIROM.SaltedBLSPoP.Reduction
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.Linarith
@@ -252,7 +252,7 @@ private theorem negligible_of_airom_pop_bound {Salt X : ℕ → Type}
         have hnat : (S n + (n + 1)) * polyT n ≤ polyS n * S n :=
           calc (S n + (n + 1)) * polyT n
               ≤ ((n + 2) * S n) * polyT n := Nat.mul_le_mul_right _ h1
-            _ = polyS n * S n := by dsimp only [polyS]; ring
+            _ = polyS n * S n := Nat.mul_right_comm (n + 2) (S n) (polyT n)
         exact_mod_cast hnat
       have ht1 : (((S n + (n + 1)) * polyT n : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) ≤
           (polyS n : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) := by
@@ -332,17 +332,23 @@ public theorem negligible_airom_saltedBLSPoP_of_cdh_le {S k q T : ℕ → ℕ} {
       have hb := airom_saltedBLSPoP_zero_le_of_cdh_le (k := k n) (g₀ n) (hg₀ n) (pair n) (g₁ n)
         (hg₁ n) (hpair n) An hAn hc
       have ht : (((q n + 1) * (T n + 1) : ℕ) : ℝ) ≤ (polyT n : ℝ) := by
-        exact_mod_cast (by dsimp only [polyT]; omega : (q n + 1) * (T n + 1) ≤ polyT n)
+        exact_mod_cast (show (q n + 1) * (T n + 1) ≤ polyT n by
+          dsimp only [polyT]
+          omega)
       have hmul := mul_le_mul_of_nonneg_right ht (NNReal.coe_nonneg (eps_cdh n))
       linarith
     exact hstep hS0 (A n) (hA n) hCdhn
   · filter_upwards [hCdhBound] with n hCdhn _
     have hb := airom_saltedBLSPoP_le_two_of_cdh_le (g₀ n) (hg₀ n) (pair n) (g₁ n) (hg₁ n)
       (hpair n) (A n) (hA n) (by positivity : (0 : ℝ) < ((n + 1 : ℕ) : ℝ))
-      (by push_cast; rfl : ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * (polyT n : ℝ) ≤
-        (((S n + (n + 1)) * polyT n : ℕ) : ℝ)) hCdhn
+      (show ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * (polyT n : ℝ) ≤
+          (((S n + (n + 1)) * polyT n : ℕ) : ℝ) by
+        push_cast
+        rfl) hCdhn
     have ht : (((q n + 1) * (T n + 1) : ℕ) : ℝ) ≤ (polyT n : ℝ) := by
-      exact_mod_cast (by dsimp only [polyT]; omega : (q n + 1) * (T n + 1) ≤ polyT n)
+      exact_mod_cast (show (q n + 1) * (T n + 1) ≤ polyT n by
+        dsimp only [polyT]
+        omega)
     have hmul := mul_le_mul_of_nonneg_right ht (NNReal.coe_nonneg (eps_cdh n))
     linarith
 
@@ -391,17 +397,23 @@ public theorem negligible_airom_saltedBLSPoPKoa_of_cdh_le {S k T : ℕ → ℕ} 
       have hb := airom_saltedBLSPoPKoa_zero_le_of_cdh_le (k := k n) (g₀ n) (hg₀ n) (pair n) (g₁ n)
         (hg₁ n) (hpair n) An hAn hc
       have ht : ((T n + 1 : ℕ) : ℝ) ≤ (polyT n : ℝ) := by
-        exact_mod_cast (by dsimp only [polyT]; omega : T n + 1 ≤ polyT n)
+        exact_mod_cast (show T n + 1 ≤ polyT n by
+          dsimp only [polyT]
+          omega)
       have hmul := mul_le_mul_of_nonneg_right ht (NNReal.coe_nonneg (eps_cdh n))
       linarith
     exact hstep hS0 (A n) (hA n) hCdhn
   · filter_upwards [hCdhBound] with n hCdhn _
     have hb := airom_saltedBLSPoPKoa_le_two_of_cdh_le (g₀ n) (hg₀ n) (pair n) (g₁ n) (hg₁ n)
       (hpair n) (A n) (hA n) (by positivity : (0 : ℝ) < ((n + 1 : ℕ) : ℝ))
-      (by push_cast; rfl : ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * (polyT n : ℝ) ≤
-        (((S n + (n + 1)) * polyT n : ℕ) : ℝ)) hCdhn
+      (show ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * (polyT n : ℝ) ≤
+          (((S n + (n + 1)) * polyT n : ℕ) : ℝ) by
+        push_cast
+        rfl) hCdhn
     have ht : ((T n + 1 : ℕ) : ℝ) ≤ (polyT n : ℝ) := by
-      exact_mod_cast (by dsimp only [polyT]; omega : T n + 1 ≤ polyT n)
+      exact_mod_cast (show T n + 1 ≤ polyT n by
+        dsimp only [polyT]
+        omega)
     have hmul := mul_le_mul_of_nonneg_right ht (NNReal.coe_nonneg (eps_cdh n))
     linarith
 
@@ -413,14 +425,10 @@ private theorem bijective_smul_one_zmod (p : ℕ) [Fact p.Prime] :
     Function.Bijective fun c : ZMod p => c • (1 : ZMod p) := by
   simp [smul_eq_mul]
 
-private def fieldPair (K : Type) [Field K] : K →ₗ[K] K →ₗ[K] K :=
-  LinearMap.mk₂ K (· * ·) add_mul (fun c x y => by simp [smul_eq_mul, mul_assoc])
-    mul_add (fun c x y => by simp only [smul_eq_mul]; ring)
-
 private theorem injective_mul_one_zmod (p : ℕ) [Fact p.Prime] :
-    Function.Injective fun σ : ZMod p => fieldPair (ZMod p) σ 1 := by
+    Function.Injective fun σ : ZMod p => LinearMap.mul (ZMod p) (ZMod p) σ 1 := by
   intro x y h
-  simpa [fieldPair] using h
+  simpa using h
 
 /-- Closed `T = 1` concrete `BF-ROM` witness on `ZMod 257` (`P = 4`, `k = 1`, `q = 1`, `T = 1`,
 `Salt = BitString 8`, proving `< 1 / 16`). -/
@@ -432,12 +440,12 @@ private example :
       fun c => ProbOracleComp.query (c.salt, Sum.inl ()) >>= fun _ =>
         pure (.forge () [c.pk] ⟨fun _ => false, (1 : ZMod 257)⟩ (fun _ => 0))
     (Game.succProbability (bfromGame O
-      (saltedBLSPoPExp (fieldPair (ZMod 257)) (1 : ZMod 257) 1 1) B) : ℝ) <
+      (saltedBLSPoPExp (LinearMap.mul (ZMod 257) (ZMod 257)) (1 : ZMod 257) 1 1) B) : ℝ) <
       1 / 16 := by
   have : Fact (Nat.Prime 257) := ⟨by norm_num⟩
   intro O B
   have h := bfrom_saltedBLSPoP_le_of_cdh_le (P := 4) (k := 1) (q := 1) (T := 1)
-    (1 : ZMod 257) (bijective_smul_one_zmod 257) (fieldPair (ZMod 257))
+    (1 : ZMod 257) (bijective_smul_one_zmod 257) (LinearMap.mul (ZMod 257) (ZMod 257))
     (1 : ZMod 257) (bijective_smul_one_zmod 257) (injective_mul_one_zmod 257) O
     (B := B) (fun _ => (IsQueryBounded.query _).bind fun _ => .pure _ 0)
     (succProbability_saltedBLSPoPCDHGame_const Nat.one_pos (1 : ZMod 257) (1 : ZMod 257) O ()
@@ -455,13 +463,13 @@ private example :
         online := fun _ c => ProbOracleComp.query (c.salt, Sum.inl ()) >>= fun _ =>
           pure (.forge () [c.pk] ⟨fun _ => false, (1 : ZMod 257)⟩ (fun _ => 0)) }
     (Game.succProbability
-      (saltedBLSPoPGame (fieldPair (ZMod 257)) (1 : ZMod 257) 1 1 A) : ℝ) <
+      (saltedBLSPoPGame (LinearMap.mul (ZMod 257) (ZMod 257)) (1 : ZMod 257) 1 1 A) : ℝ) <
       1 / 4 := by
   have : Fact (Nat.Prime 257) := ⟨by norm_num⟩
   intro A
   have h := airom_saltedBLSPoP_le_two_of_cdh_le (S := 2) (k := 1) (q := 1) (T := 1) (P := 36)
     (slack := 4) (eps_cdh := 1 / (4 * 257)) (1 : ZMod 257) (bijective_smul_one_zmod 257)
-    (fieldPair (ZMod 257)) (1 : ZMod 257) (bijective_smul_one_zmod 257)
+    (LinearMap.mul (ZMod 257) (ZMod 257)) (1 : ZMod 257) (bijective_smul_one_zmod 257)
     (injective_mul_one_zmod 257) A
     (AIROMAdversary.isQueryBounded_of_forall fun _ _ =>
       (IsQueryBounded.query _).bind fun _ => .pure _ 0)
@@ -486,13 +494,13 @@ private example :
         online := fun _ c => ProbOracleComp.query (c.salt, Sum.inl ()) >>= fun _ =>
           pure (.forge () [c.pk] ⟨fun _ => false, (1 : ZMod 257)⟩ (fun _ => 0)) }
     (Game.succProbability
-      (saltedBLSPoPGame (fieldPair (ZMod 257)) (1 : ZMod 257) 1 1 A) : ℝ) ≤
+      (saltedBLSPoPGame (LinearMap.mul (ZMod 257) (ZMod 257)) (1 : ZMod 257) 1 1 A) : ℝ) ≤
       8 / 257 := by
   have : Fact (Nat.Prime 257) := ⟨by norm_num⟩
   intro A
   have h := airom_saltedBLSPoP_zero_le_of_cdh_le (k := 1) (q := 1) (T := 1)
     (eps_cdh := 1 / (4 * 257)) (1 : ZMod 257) (bijective_smul_one_zmod 257)
-    (fieldPair (ZMod 257)) (1 : ZMod 257) (bijective_smul_one_zmod 257)
+    (LinearMap.mul (ZMod 257) (ZMod 257)) (1 : ZMod 257) (bijective_smul_one_zmod 257)
     (injective_mul_one_zmod 257) A
     (AIROMAdversary.isQueryBounded_of_forall fun _ _ =>
       (IsQueryBounded.query _).bind fun _ => .pure _ 0)
@@ -514,7 +522,7 @@ private example :
         online := fun _ c => ProbOracleComp.query (c.salt, Sum.inl ()) >>= fun _ =>
           pure (.forge () [c.pk] ⟨(), (1 : ZMod (p n))⟩ (fun _ => 0)) }
     Negligible (fun n => Game.succProbability
-      (saltedBLSPoPGame (fieldPair (ZMod (p n))) (1 : ZMod (p n)) 1 n (A n))) := by
+      (saltedBLSPoPGame (LinearMap.mul (ZMod (p n)) (ZMod (p n))) (1 : ZMod (p n)) 1 n (A n))) := by
   intro p A
   have (n : ℕ) : Fact (Nat.Prime (p n)) :=
     ⟨(Classical.choose_spec (Nat.exists_infinite_primes (max 4 (2 ^ n)))).2⟩
@@ -532,7 +540,7 @@ private example :
     (PolynomiallyBounded.const 1) PolynomiallyBounded.id (PolynomiallyBounded.const 1)
     hSaltS (.of_forall fun n => (ZMod.card (p n)).symm ▸ hpGe n) hCdh
     (fun _ => (1 : ZMod _)) (fun n => bijective_smul_one_zmod (p n))
-    (fun n => fieldPair (ZMod (p n))) (fun _ => (1 : ZMod _))
+    (fun n => LinearMap.mul (ZMod (p n)) (ZMod (p n))) (fun _ => (1 : ZMod _))
     (fun n => bijective_smul_one_zmod (p n)) (fun n => injective_mul_one_zmod (p n)) A
     (fun _ => AIROMAdversary.isQueryBounded_of_forall fun _ _ =>
       (IsQueryBounded.query _).bind fun _ => .pure _ 0)

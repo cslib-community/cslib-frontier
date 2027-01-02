@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedBLSPoP.Internal.LazyCompile
 public import CslibFrontier.Crypto.Models.AIROM.SaltedBLSPoP.Internal.LazyEager
 import CslibFrontier.Crypto.Models.AIROM.SaltedBLSPoP.Internal.LazyQueries
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
@@ -32,7 +30,6 @@ Internal helper completing `goodSalt_blsPop_le_sim`: couples a single planted `y
 namespace Cslib.Crypto.AIROM.SaltedBLSPoP
 
 open Cslib.Probability Cslib.ProbOracleComp
-open Cslib.Crypto.AIROM.SaltedFDH
 open scoped ENNReal NNReal Probability
 
 section Finish
@@ -98,7 +95,11 @@ public theorem fixedStar_y_le [Fintype F] [DecidableEq F]
   · subst hy
     simp only [↓reduceIte, add_zero]
     refine (tsum_le_tsum fun p => mul_le_of_le_one_right zero_le ?_).trans_eq (PMF.tsum_coe _)
-    cases p.1 with | none => exact zero_le | some _ => dsimp only; split_ifs <;> norm_num
+    cases p.1 with
+    | none => exact zero_le
+    | some _ =>
+      dsimp only
+      split_ifs <;> norm_num
   · simp only [hy, ↓reduceIte, zero_add]
     have hrel0 : simRel (F := F) g₀ y s₀ (fun _ => none) ⟨[], 0, none⟩ :=
       ⟨rfl, rfl, fun _ _ h => by simp [s₀] at h, fun _ h => by simp at h,
@@ -121,7 +122,20 @@ public theorem fixedStar_y_le [Fintype F] [DecidableEq F]
           (fun _ _ h => by simp [s₀] at h) hp
         cases p.1 with
         | none => rfl
-        | some m => simp [prog, planted_map_fst_iff hpy]
+        | some m =>
+          have hiff : p.2.planted.map Prod.fst = some m ↔ p.2.planted = some (m, y) := by
+            constructor
+            · intro hm
+              cases hp' : p.2.planted with
+              | none => simp [hp'] at hm
+              | some pw =>
+                rcases pw with ⟨x, w⟩
+                have hx : x = m := by simpa [hp'] using hm
+                simp [hx, hpy x w hp']
+            · intro hs
+              rw [hs]
+              rfl
+          simp [prog, hiff]
       · rw [show (ProbOracleComp.runWith (blsTrackPlant (PMF.pure y) idx.val) prog s₀) p = 0 by
           simpa only [PMF.mem_support_iff, not_not] using hp]
         simp only [zero_mul]
@@ -323,24 +337,63 @@ private theorem uniform_update_compile_eq [Fintype G₀] [Nonempty G₀]
       · simpa [collapsePopQ] using hq
     simp [Function.update_of_ne hne]
 
-private theorem toReal_nested_sum_eq {α β γ δ : Type} [Fintype α] [Fintype β] [Fintype γ]
-    [Fintype δ] (u1 : α → ENNReal) (u2 : β → ENNReal)
-    (hu1 : ∀ a, u1 a ≠ ⊤) (hu2 : ∀ b, u2 b ≠ ⊤) (f : γ → α → β → δ → ENNReal)
-    (hf : ∀ c a b d, f c a b d ≠ ⊤) :
-    (∑ c : γ, ∑ a : α, u1 a * ∑ b : β, u2 b * ∑ d : δ, f c a b d).toReal =
-      ∑ c : γ, ∑ a : α, (u1 a).toReal * ∑ b : β, (u2 b).toReal * ∑ d : δ, (f c a b d).toReal := by
-  rw [ENNReal.toReal_sum fun _ _ => by finiteness]
-  refine Finset.sum_congr rfl fun _ _ => ?_
-  rw [ENNReal.toReal_sum fun _ _ => by finiteness]
-  refine Finset.sum_congr rfl fun _ _ => ?_
-  rw [ENNReal.toReal_mul, ENNReal.toReal_sum fun _ _ => by finiteness]
+private theorem goodSalt_blsPop_ennreal_le [Fintype F] [DecidableEq F]
+    [Fintype G₀] [Nonempty G₀] [DecidableEq G₀] [Fintype G₁] [DecidableEq G₁]
+    [DecidableEq Salt] [Fintype M] [DecidableEq M] [DecidableEq Gₜ]
+    {k q T : ℕ}
+    (g₀ : G₀) (hg₀ : Function.Bijective fun c : F => c • g₀)
+    (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁)
+    (hpair : Function.Injective fun σ : G₀ => pair σ g₁)
+    (sk : Fˣ) (a : Salt) (H0 : Salt × (M ⊕ G₁) → G₀)
+    {B : SaltedBLSPoPOnline M G₁ Salt G₀ State} (hB : ∀ c, (B c).IsQueryBounded T) :
+    ((uniformOracle (M ⊕ G₁) G₀).bind fun h =>
+      ProbComp.eval ((blsMultiSigLoop true pair g₁ k (sk : F) a
+        ((sk : F) • h (.inr ((sk : F) • g₁))) B q [] none).run
+        fun x => pure (blsPlantSlice a H0 h x))) true ≤
+      (((q + 1) * (2 * T + 1) + k : ℕ) : ENNReal) / (Fintype.card G₀ : ENNReal) +
+      (Fintype.card G₀ : ENNReal)⁻¹ * ∑ y : G₀, if y = 0 then 0 else
+        (Fintype.card F : ENNReal)⁻¹ * ∑ rStar : F,
+          ∑ rSig : M → F, uniformOracle M F rSig *
+            ∑ rPop : G₁ → Fˣ, uniformOracle G₁ Fˣ rPop *
+              ∑ idx : Fin ((q + 1) * (T + 1)),
+                ProbComp.eval (do
+                  let out ← saltedBLSPoPSimLoop g₀ ((sk : F) • g₀) ((sk : F) • g₁) a H0
+                    rSig rPop rStar y idx.val B q none ⟨[], 0, none⟩
+                  return match out with
+                  | none => false
+                  | some w => decide (w = (sk : F) • y)) true := by
+  rw [show uniformOracle (M ⊕ G₁) G₀ = PMF.uniformOfFintype (M ⊕ G₁ → G₀) from rfl,
+    ← Probability.PMF.uniformOfFintype_update (ι := M ⊕ G₁) (γ := G₀) (.inr ((sk : F) • g₁)),
+    ← map_smul_eq_uniform hg₀, PMF.bind_map, PMF.bind_bind, PMF.bind_apply, tsum_fintype]
+  simp_rw [PMF.uniformOfFintype_apply, Function.comp_def]
+  rw [show ∑ rStar : F, (Fintype.card F : ENNReal)⁻¹ *
+      (((PMF.uniformOfFintype (M ⊕ G₁ → G₀)).map
+          (Function.update · (.inr ((sk : F) • g₁)) (rStar • g₀))).bind (fun h =>
+        ProbComp.eval ((blsMultiSigLoop true pair g₁ k (sk : F) a
+          ((sk : F) • h (.inr ((sk : F) • g₁))) B q [] none).run
+          fun x => pure (blsPlantSlice a H0 h x)))) true =
+      ∑ rStar : F, (Fintype.card F : ENNReal)⁻¹ *
+        ((uniformOracle (M ⊕ G₁) G₀).bind fun h =>
+          ProbComp.eval ((Option.isSome <$>
+            compileBLSLoopOpt pair g₁ k (sk : F) a H0 (rStar • g₀) B q [] none).run
+            fun q => pure (h (collapsePopQ q)))) true from
+    Finset.sum_congr rfl fun rStar _ => congrArg _ (congrArg (fun ν : PMF Bool => ν true)
+      (uniform_update_compile_eq g₀ pair g₁ sk a H0 B rStar)), ← Finset.mul_sum]
+  refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun rStar _ =>
+    goodSalt_blsPop_fixedStar_le (k := k) (q := q) g₀ hg₀ pair g₁ hpair sk a H0 rStar hB)
+    zero_le).trans_eq ?_
+  rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_add,
+    ← mul_assoc, ENNReal.inv_mul_cancel (by exact_mod_cast Fintype.card_ne_zero (α := F))
+      (ENNReal.natCast_ne_top _), one_mul]
   congr 1
-  refine Finset.sum_congr rfl fun _ _ => ?_
-  rw [ENNReal.toReal_mul, ENNReal.toReal_sum fun _ _ => by finiteness]
+  rw [← Finset.mul_sum, mul_left_comm]
+  exact congrArg _ (by
+    rw [Finset.sum_comm, Finset.mul_sum]
+    exact Finset.sum_congr rfl fun y _ => by by_cases hy : y = 0 <;> simp [hy])
 
-/-- **Single-Good-Salt Bound for Salted PoP-BLS (`T >= 1`).** On any good salt slice `a` with
-uniform `H(a, .) : M + G1 -> G0`, bounds the `q`-signing-query multi-signature forgery probability
-by `((q + 1) * (2 * T + 1) + k) / |G0|` plus the sum over `idx : Fin ((q + 1) * (T + 1))` of the
+/-- **Single-Good-Salt Bound for Salted PoP-BLS.** On any good salt slice `a` with uniform
+`H(a, .) : M + G1 -> G0`, bounds the `q`-signing-query multi-signature forgery probability by
+`((q + 1) * (2 * T + 1) + k) / |G0|` plus the sum over `idx : Fin ((q + 1) * (T + 1))` of the
 trapdoor-free co-CDH simulation probability `saltedBLSPoPSimLoop`. -/
 public theorem goodSalt_blsPop_le_sim [Fintype F] [DecidableEq F]
     [Fintype G₀] [Nonempty G₀] [DecidableEq G₀] [Fintype G₁] [DecidableEq G₁]
@@ -366,65 +419,10 @@ public theorem goodSalt_blsPop_le_sim [Fintype F] [DecidableEq F]
                   return match out with
                     | none => false
                     | some w => decide (w = (sk : F) • y)] := by
-  have hstar_le : ((uniformOracle (M ⊕ G₁) G₀).bind fun h =>
-      ProbComp.eval ((blsMultiSigLoop true pair g₁ k (sk : F) a
-        ((sk : F) • h (.inr ((sk : F) • g₁))) B q [] none).run
-        fun x => pure (blsPlantSlice a H0 h x))) true ≤
-      (((q + 1) * (2 * T + 1) + k : ℕ) : ENNReal) / (Fintype.card G₀ : ENNReal) +
-      (Fintype.card G₀ : ENNReal)⁻¹ * ∑ y : G₀, if y = 0 then 0 else
-        (Fintype.card F : ENNReal)⁻¹ * ∑ rStar : F,
-          ∑ rSig : M → F, uniformOracle M F rSig *
-            ∑ rPop : G₁ → Fˣ, uniformOracle G₁ Fˣ rPop *
-              ∑ idx : Fin ((q + 1) * (T + 1)),
-                ProbComp.eval (do
-                  let out ← saltedBLSPoPSimLoop g₀ ((sk : F) • g₀) ((sk : F) • g₁) a H0
-                    rSig rPop rStar y idx.val B q none ⟨[], 0, none⟩
-                  return match out with
-                  | none => false
-                  | some w => decide (w = (sk : F) • y)) true := by
-    rw [show uniformOracle (M ⊕ G₁) G₀ = PMF.uniformOfFintype (M ⊕ G₁ → G₀) from rfl,
-      ← Probability.PMF.uniformOfFintype_update (ι := M ⊕ G₁) (γ := G₀) (.inr ((sk : F) • g₁)),
-      ← map_smul_eq_uniform hg₀, PMF.bind_map, PMF.bind_bind, PMF.bind_apply, tsum_fintype]
-    simp_rw [PMF.uniformOfFintype_apply, Function.comp_def]
-    rw [show ∑ rStar : F, (Fintype.card F : ENNReal)⁻¹ *
-        (((PMF.uniformOfFintype (M ⊕ G₁ → G₀)).map
-            (Function.update · (.inr ((sk : F) • g₁)) (rStar • g₀))).bind (fun h =>
-          ProbComp.eval ((blsMultiSigLoop true pair g₁ k (sk : F) a
-            ((sk : F) • h (.inr ((sk : F) • g₁))) B q [] none).run
-            fun x => pure (blsPlantSlice a H0 h x)))) true =
-        ∑ rStar : F, (Fintype.card F : ENNReal)⁻¹ *
-          ((uniformOracle (M ⊕ G₁) G₀).bind fun h =>
-            ProbComp.eval ((Option.isSome <$>
-              compileBLSLoopOpt pair g₁ k (sk : F) a H0 (rStar • g₀) B q [] none).run
-              fun q => pure (h (collapsePopQ q)))) true from
-      Finset.sum_congr rfl fun rStar _ => congrArg _ (congrArg (fun ν : PMF Bool => ν true)
-        (uniform_update_compile_eq g₀ pair g₁ sk a H0 B rStar)), ← Finset.mul_sum]
-    refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun rStar _ =>
-      goodSalt_blsPop_fixedStar_le (k := k) (q := q) g₀ hg₀ pair g₁ hpair sk a H0 rStar hB)
-      zero_le).trans_eq ?_
-    rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_add,
-      ← mul_assoc, ENNReal.inv_mul_cancel (by exact_mod_cast Fintype.card_ne_zero (α := F))
-        (ENNReal.natCast_ne_top _), one_mul]
-    congr 1
-    rw [← Finset.mul_sum, mul_left_comm]
-    exact congrArg _ (by
-      rw [Finset.sum_comm, Finset.mul_sum]
-      exact Finset.sum_congr rfl fun y _ => by by_cases hy : y = 0 <;> simp [hy])
-  have hreal := ENNReal.toReal_mono (by finiteness) hstar_le
-  rw [Probability.PMF.bind_apply_toReal] at hreal
-  refine hreal.trans_eq ?_
-  rw [ENNReal.toReal_add (by finiteness) (by finiteness),
-    ENNReal.toReal_div, ENNReal.toReal_natCast, ENNReal.toReal_natCast,
-    ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-    ENNReal.toReal_sum fun _ _ => by finiteness]
-  congr 2
-  refine Finset.sum_congr rfl fun y _ => by
-    by_cases hy : y = 0
-    · simp [hy]
-    · simp only [hy, ↓reduceIte, ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_natCast]
-      rw [toReal_nested_sum_eq (uniformOracle M F) (uniformOracle G₁ Fˣ)
-        (fun _ => PMF.apply_ne_top _ _) (fun _ => PMF.apply_ne_top _ _)
-        (fun rStar rSig rPop idx => _) fun _ _ _ _ => PMF.apply_ne_top _ _]
+  have hstar_le := goodSalt_blsPop_ennreal_le (k := k) (q := q) g₀ hg₀ pair g₁ hpair sk a H0 hB
+  rw [PMF.bind_apply, tsum_fintype] at hstar_le
+  ennreal_to_real at hstar_le
+  exact hstar_le
 
 end Finish
 

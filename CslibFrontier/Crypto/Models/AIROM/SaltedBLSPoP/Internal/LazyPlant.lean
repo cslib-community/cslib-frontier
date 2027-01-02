@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedBLSPoP.CDHGame
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 
@@ -207,41 +206,6 @@ private theorem step_query_eq {M G₁ G₀ : Type} [DecidableEq M] [DecidableEq 
         (ProbOracleComp.runWith (RandomOracle.answer dist) (cont r.1) r.2).map Prod.fst) true := by
   rw [runWith_freeMBind, ProbOracleComp.runWith, OracleComp.runWith_query, PMF.map_bind]
 
-private theorem tsum_mul_le_add_const {α : Type*} (p : PMF α) (f g : α → ENNReal) (c : ENNReal)
-    (h : ∀ a, f a ≤ c + g a) :
-    ∑' a, p a * f a ≤ c + ∑' a, p a * g a :=
-  (tsum_le_tsum fun a => mul_le_mul_of_nonneg_left (h a) zero_le).trans_eq (by
-    simp_rw [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul])
-
-/-- Express `(μ.map Prod.fst) true` as an expectation of `if q.1 then 1 else 0`. -/
-public theorem map_fst_true_eq_tsum_ite {α : Type} (μ : PMF (Bool × α)) :
-    (μ.map Prod.fst) true = ∑' q, μ q * (if q.1 then 1 else 0) := by
-  rw [PMF.map_apply]
-  exact tsum_congr fun q => by cases q.1 <;> simp
-
-/-- Express `(μ.map Prod.fst) true` as an expectation of `q.1.toNat`. -/
-public theorem map_fst_true_eq_tsum_toNat {α : Type} (μ : PMF (Bool × α)) :
-    (μ.map Prod.fst) true = ∑' q, μ q * (q.1.toNat : ENNReal) := by
-  rw [map_fst_true_eq_tsum_ite]
-  exact tsum_congr fun q => by cases q.1 <;> simp
-
-/-- Recover `planted = some (m, y)` from `planted.map Prod.fst = some m` and a value invariant. -/
-public theorem planted_map_fst_iff {M G₀ : Type} {planted : Option (M × G₀)} {m : M} {y : G₀}
-    (hpy : ∀ x w, planted = some (x, w) → w = y) :
-    planted.map Prod.fst = some m ↔ planted = some (m, y) := by
-  constructor
-  · intro hm
-    cases hp : planted with
-    | none => simp [hp] at hm
-    | some p =>
-      have h1 : p.1 = m := by simpa [hp] using hm
-      have h2 : p.2 = y := hpy p.1 p.2 hp
-      cases p
-      simp_all
-  · intro hs
-    rw [hs]
-    rfl
-
 /-- Replacing uniform `G0` draws on PoP queries `Sum.inr pk` with `popDistNZ` incurs at most
 `K / |G0|` additive loss for any program making at most `K` PoP queries. -/
 public theorem runWith_answer_distReal_le_distNZ {M G₁ G₀ : Type}
@@ -262,9 +226,14 @@ public theorem runWith_answer_distReal_le_distNZ {M G₁ G₀ : Type}
       obtain ⟨hqK, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hp
       rcases q with n | x
       · rw [step_sample_eq (popDistReal M G₁ G₀), step_sample_eq (popDistNZ M G₁ G₀)]
-        exact tsum_mul_le_add_const _ _ _ _ fun a =>
-          ih a K (by simpa only [PFunctor.FreeM.pure_bind, Sum.elim_inl, Nat.sub_zero]
-            using hcont a) c
+        refine (tsum_le_tsum fun a => mul_le_mul_of_nonneg_left
+          (ih a K (by simpa only [PFunctor.FreeM.pure_bind, Sum.elim_inl, Nat.sub_zero]
+            using hcont a) c) zero_le).trans_eq ?_
+        simpa only [one_mul, add_comm ((K : ENNReal) / (Fintype.card G₀ : ENNReal))] using
+          Probability.PMF.tsum_mul_affine (ProbComp.unifOracle n)
+            (fun a => ((ProbOracleComp.runWith (RandomOracle.answer (popDistNZ M G₁ G₀))
+              (cont a) c).map Prod.fst) true) 1
+            ((K : ENNReal) / (Fintype.card G₀ : ENNReal))
       · rw [step_query_eq (popDistReal M G₁ G₀), step_query_eq (popDistNZ M G₁ G₀)]
         rcases x with m | pk
         · cases hc : c (.inl m) with
@@ -276,9 +245,14 @@ public theorem runWith_answer_distReal_le_distNZ {M G₁ G₀ : Type}
           | none =>
             simp only [RandomOracle.answer, hc, PMF.bind_map, PMF.bind_apply, Function.comp_def,
               popDistReal, popDistNZ]
-            exact tsum_mul_le_add_const _ _ _ _ fun v =>
-              ih v K (by simpa only [PFunctor.FreeM.pure_bind, Sum.elim_inr, isInrCost,
-                Nat.sub_zero] using hcont v) _
+            refine (tsum_le_tsum fun v => mul_le_mul_of_nonneg_left
+              (ih v K (by simpa only [PFunctor.FreeM.pure_bind, Sum.elim_inr, isInrCost,
+                Nat.sub_zero] using hcont v) _) zero_le).trans_eq ?_
+            simpa only [one_mul, add_comm ((K : ENNReal) / (Fintype.card G₀ : ENNReal))] using
+              Probability.PMF.tsum_mul_affine (PMF.uniformOfFintype G₀)
+                (fun v => ((ProbOracleComp.runWith (RandomOracle.answer (popDistNZ M G₁ G₀))
+                  (cont v) (Function.update c (.inl m) (some v))).map Prod.fst) true) 1
+                ((K : ENNReal) / (Fintype.card G₀ : ENNReal))
         · have hKpos : 1 ≤ K := by simpa only [Sum.elim_inr, isInrCost] using hqK
           cases hc : c (.inr pk) with
           | some v =>
