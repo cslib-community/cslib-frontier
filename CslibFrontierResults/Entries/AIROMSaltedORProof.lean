@@ -38,7 +38,11 @@ register_result "airom-salted-or-proof-defs" where
     Cramer-Damgard-Schoenmakers 1-out-of-2 Schnorr OR-proofs over an additive F-module (G, g) \
     with c0 + c1 = H(a, (pk0, pk1, R0, R1)). Covers deterministic and randomized provers for both \
     branches, special-HVZK simulator, exact completeness for b = false and b = true, fixed- and \
-    adaptive-statement soundness experiments/games, and (T + 1)-query bounds."
+    adaptive-statement soundness experiments/games, and (T + 1)-query bounds. Soundness games \
+    model plain language-membership soundness (pk0, pk1 not in span F {g}), which is vacuous in a \
+    1D/prime-order cyclic group G = <g> and requires a proper submodule span F {g} != top; \
+    knowledge soundness (PoK / witness extraction) is not established. The salt a is modeled as \
+    an experiment/verifier-sampled CRS independent of preprocessing (not prover-chosen)."
 
 register_result "airom-salted-or-proof-zk" where
   title := "Exact witness indistinguishability and special HVZK for salted OR-proofs"
@@ -64,7 +68,10 @@ register_result "airom-salted-or-proof-zk" where
     equals honest proof distribution using sk1 for every fixed oracle H and salt a whenever both \
     witnesses exist, with zero Game.advantage and identical event probabilities) and exact special \
     HVZK (interactive honest prover matches orSim for every fixed challenge c and both witness \
-    branches, without assuming injectivity of k |-> k * g)."
+    branches, without assuming injectivity of k |-> k * g). Non-interactive programmable-RO \
+    zero-knowledge (NIZK / AI-ROM ZK against adversaries with RO queries and/or preprocessing \
+    advice) is not proved; only exact fixed-oracle WI of the non-interactive prover and exact \
+    special HVZK of the underlying interactive Sigma protocol are established."
 
 register_result "airom-salted-or-proof-bfrom-soundness" where
   title := "Unconditional BF-ROM soundness bounds for salted 1-out-of-2 Schnorr OR-proofs"
@@ -81,7 +88,11 @@ register_result "airom-salted-or-proof-bfrom-soundness" where
   scope := "Unconditional adaptive and fixed-statement BF-ROM soundness bounds for salted \
     1-out-of-2 Schnorr OR-proofs: unique bad challenge when neither pk0 nor pk1 lies in the \
     F-span of g, yielding P / |Salt| + (T + 1) / |F| for every P-bit-fixing oracle and T-query \
-    adversary."
+    adversary. Covers only plain language-membership soundness (pk0, pk1 not in span F {g}), \
+    which is vacuous in a 1D/prime-order cyclic group G = <g> and requires a strictly larger \
+    ambient F-module (span F {g} != top); knowledge soundness / witness extraction (forking lemma \
+    or PoK) is not established. Assumes the salt a is sampled uniformly by the experiment/verifier \
+    independently of preprocessing (not chosen by the prover)."
 
 register_result "airom-salted-or-proof-airom-bounds" where
   title := "Concrete and asymptotic AI-ROM soundness bounds for salted OR-proofs"
@@ -104,7 +115,11 @@ register_result "airom-salted-or-proof-airom-bounds" where
     sharp Filter.Eventually Negligible lifts via AIROM.PolyLift requiring only \
     PolynomiallyBounded T, Negligible (S n / |Salt n|), and Negligible (1 / |F n|) (no redundant \
     2 ^ n <= |Salt n| assumption). Includes closed T = 1 concrete (ZMod 257) and asymptotic \
-    non-vacuity witnesses in Bounds.lean."
+    non-vacuity witnesses in Bounds.lean. Covers only plain language-membership soundness (pk0, \
+    pk1 not in span F {g}), which is vacuous in a 1D/prime-order cyclic group G = <g> and \
+    requires span F {g} != top; knowledge soundness / witness extraction (PoK) is not \
+    established. Assumes the salt a is sampled uniformly by the experiment/verifier independently \
+    of preprocessing (not chosen by the prover)."
 
 register_result "airom-salted-or-proof-unsalted-separation" where
   title := "Unsalted preprocessing soundness break and salted separation for OR-proofs"
@@ -122,8 +137,10 @@ register_result "airom-salted-or-proof-unsalted-separation" where
   ]
   review := .recorded
   scope := "Zero-RO-query preprocessing soundness breakers (unsaltedOrSoundnessAdversary and \
-    unsaltedOrAdaptiveSoundnessAdversary) break unsalted (Salt = Unit) fixed-statement and \
-    adaptive OR-proof soundness with exact probability 1 - (1 - 1 / |F|) ^ |F| whenever g != 0 \
-    and |F| <= 2 ^ S. Yields the concrete ZMod 17 separation witness \
-    salted_vs_unsalted_or_soundness_separation (> 1 / 2 unsalted vs < 1 / 4 with Salt = BitString \
-    12 at S = 5, T = 0)."
+    unsaltedOrAdaptiveSoundnessAdversary) break unsalted (Salt = Unit) fixed-statement soundness \
+    whenever g != 0 and |F| <= 2 ^ S (for any statement (pk0, pk1), hence any false statement \
+    pk0, pk1 not in span F {g}) and adaptive soundness whenever g != 0, pk0, pk1 not in \
+    span F {g} (hence span F {g} != top), and |F| <= 2 ^ S, with exact probability \
+    1 - (1 - 1 / |F|) ^ |F|. Yields the concrete ZMod 17 separation witness \
+    salted_vs_unsalted_or_soundness_separation over G = ZMod 17 x ZMod 17 with g = (1, 0) and \
+    pk0 = pk1 = (0, 1) (> 1 / 2 unsalted vs < 1 / 4 with Salt = BitString 12 at S = 5, T = 0)."

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedORProof.Defs
 import Mathlib.Tactic.Abel
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -87,18 +86,9 @@ variable {F G Salt : Type}
   [AddCommGroup G] [Module F G] [Fintype G] [DecidableEq G]
   [Fintype Salt] [DecidableEq Salt]
 
-/-- Predicate indicating that challenge `c` enables an accepting OR-proof on false statement
-`(x.pk0, x.pk1)` with commitments `(x.R0, x.R1)`. -/
 private def IsBadOrQuery (g : G) (x : ORHashInput G) (c : F) : Prop :=
   ¬ InSpan (F := F) g x.pk₀ ∧ ¬ InSpan (F := F) g x.pk₁ ∧
     ∃ c₀ c₁ z₀ z₁ : F, z₀ • g = x.R₀ + c₀ • x.pk₀ ∧ z₁ • g = x.R₁ + c₁ • x.pk₁ ∧ c₀ + c₁ = c
-
-omit [Fintype F] [DecidableEq F] [Fintype G] [DecidableEq G] in
-private theorem isBadOrQuery_unique {g : G} {x : ORHashInput G} {c c' : F}
-    (h : IsBadOrQuery g x c) (h' : IsBadOrQuery g x c') : c = c' := by
-  rcases h with ⟨h0, h1, c₀, c₁, z₀, z₁, hz₀, hz₁, rfl⟩
-  rcases h' with ⟨_, _, c₀', c₁', z₀', z₁', hz₀', hz₁', rfl⟩
-  rw [unique_challenge_of_not_inSpan h0 hz₀ hz₀', unique_challenge_of_not_inSpan h1 hz₁ hz₁']
 
 private noncomputable def orAdaptiveBody (g : G) (a : Salt)
     (p : ProbOracleComp (fun _ : Salt × ORHashInput G => F) (G × G × ORProof G F)) :
@@ -111,67 +101,43 @@ private noncomputable def orAdaptiveBody (g : G) (a : Salt)
 
 private theorem cylinderAcc_query_badOr_le {P : ℕ}
     (O : BitFixingOracle (Salt × ORHashInput G) F P) (g : G) {a : Salt} {m : ℕ}
-    {J : Finset (Salt × ORHashInput G)} (hJI : Disjoint J O.fixed)
-    {z : Salt × ORHashInput G → F} {q : Salt × ORHashInput G}
-    (haI : ∀ u ∈ O.fixed, u.1 ≠ a)
+    {J : Finset (Salt × ORHashInput G)} (hJI : Disjoint J O.fixed) {z : Salt × ORHashInput G → F}
+    {q : Salt × ORHashInput G} (haI : ∀ u ∈ O.fixed, u.1 ≠ a)
     (haJ : ∀ u ∈ J, u.1 = a → ¬ IsBadOrQuery g u.2 (z u))
     (f : F → ProbOracleComp (fun _ : Salt × ORHashInput G => F) Bool)
-    (hstep : ∀ J' z' r, Disjoint J' O.fixed →
-      (∀ u ∈ J', u.1 = a → ¬ IsBadOrQuery g u.2 (z' u)) →
-      (q.1 = a → ¬ IsBadOrQuery g q.2 r) →
-      cylinderAcc O.toPMF J' z' (f r) ≤ (m : ℝ) / (Fintype.card F : ℝ) ^ (J'.card + 1)) :
+    (hstep : ∀ J' z' r, Disjoint J' O.fixed → (∀ u ∈ J', u.1 = a → ¬ IsBadOrQuery g u.2 (z' u)) →
+      (q.1 = a → ¬ IsBadOrQuery g q.2 r) → cylinderAcc O.toPMF J' z' (f r) ≤
+        ((m : ℝ) / (Fintype.card F : ℝ)) * (1 / (Fintype.card F : ℝ) ^ J'.card)) :
     cylinderAcc O.toPMF J z (OracleComp.query (Sum.inr q) >>= f) ≤
-      ((m + 1 : ℕ) : ℝ) / (Fintype.card F : ℝ) ^ (J.card + 1) := by
-  have hm := div_le_div_of_nonneg_right (by exact_mod_cast Nat.le_succ m : (m : ℝ) ≤ (m + 1 : ℕ))
-    (show (0 : ℝ) ≤ (Fintype.card F : ℝ) ^ (J.card + 1) by positivity)
+      (((m + 1 : ℕ) : ℝ) / (Fintype.card F : ℝ)) * (1 / (Fintype.card F : ℝ) ^ J.card) := by
+  have hm : ((m : ℝ) / (Fintype.card F : ℝ)) * (1 / (Fintype.card F : ℝ) ^ J.card) ≤
+      (((m + 1 : ℕ) : ℝ) / (Fintype.card F : ℝ)) * (1 / (Fintype.card F : ℝ) ^ J.card) := by
+    gcongr
+    exact_mod_cast Nat.le_succ m
   by_cases hqI : q ∈ O.fixed
   · rw [cylinderAcc_query_inr_fixed O.toPMF J z (fun _ h => (O.mem_support_toPMF_iff _).mp h) hqI]
     exact (hstep J z (O.vals q) hJI haJ fun hqa => absurd hqa (haI q hqI)).trans hm
   by_cases hqJ : q ∈ J
   · rw [cylinderAcc_query_inr_mem O.toPMF z hqJ]
     exact (hstep J z (z q) hJI haJ (haJ q hqJ)).trans hm
-  have hJI' : Disjoint (insert q J) O.fixed := Finset.disjoint_insert_left.mpr ⟨hqI, hJI⟩
-  rw [cylinderAcc_split_coord O.toPMF z hqJ f]
-  classical
   let hit : F → Prop := fun r => q.1 = a ∧ IsBadOrQuery g q.2 r
-  have hcard_le : (Finset.univ.filter hit).card ≤ 1 := by
-    refine Finset.card_le_one.mpr fun r₁ hr₁ r₂ hr₂ => ?_
-    rcases (Finset.mem_filter.mp hr₁).2 with ⟨_, hb₁⟩
-    rcases (Finset.mem_filter.mp hr₂).2 with ⟨_, hb₂⟩
-    exact isBadOrQuery_unique hb₁ hb₂
-  refine (Finset.sum_le_sum (g := fun r =>
-    (if hit r then 1 / (Fintype.card F : ℝ) ^ (J.card + 1) else 0) +
-      (m : ℝ) / (Fintype.card F : ℝ) ^ (J.card + 2)) fun r _ => ?_).trans ?_
-  · by_cases hhr : hit r
-    · rw [ite_eq_left hhr, ← Finset.card_insert_of_notMem hqJ,
-        ← O.toPMF_cylinder_toReal hJI' (Function.update z q r)]
-      exact (cylinderAcc_le_cylinder _ _ _ _).trans (le_add_of_nonneg_right (by positivity))
-    · rw [ite_eq_right hhr, zero_add]
-      have hbad : q.1 = a → ¬ IsBadOrQuery g q.2 r := fun hqa hb => hhr ⟨hqa, hb⟩
-      refine (hstep _ _ r hJI' (fun u hu hua => (Finset.mem_insert.mp hu).elim
-        (fun h => by
-          subst h
-          simpa using hbad hua)
-        (fun h => by
-          simp [show u ≠ q from fun e => hqJ (e ▸ h), haJ u h hua])) hbad).trans_eq
-        (by rw [Finset.card_insert_of_notMem hqJ])
-  · rw [Finset.sum_add_distrib, Finset.sum_ite, Finset.sum_const, Finset.sum_const_zero, add_zero,
-      Finset.sum_const, Finset.card_univ, nsmul_eq_mul, nsmul_eq_mul]
-    have hcardF : (Fintype.card F : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-    have hterm2 : (Fintype.card F : ℝ) * ((m : ℝ) / (Fintype.card F : ℝ) ^ (J.card + 2)) =
-        (m : ℝ) / (Fintype.card F : ℝ) ^ (J.card + 1) := by
-      rw [pow_succ _ (J.card + 1)]
-      field_simp [hcardF]
-    rw [hterm2]
-    have h1 : ((Finset.univ.filter hit).card : ℝ) * (1 / (Fintype.card F : ℝ) ^ (J.card + 1)) ≤
-        1 / (Fintype.card F : ℝ) ^ (J.card + 1) := by
-      simpa using mul_le_mul_of_nonneg_right
-        (by exact_mod_cast hcard_le : ((Finset.univ.filter hit).card : ℝ) ≤ 1)
-        (show (0 : ℝ) ≤ 1 / (Fintype.card F : ℝ) ^ (J.card + 1) by positivity)
-    calc _ ≤ 1 / (Fintype.card F : ℝ) ^ (J.card + 1) +
-            (m : ℝ) / (Fintype.card F : ℝ) ^ (J.card + 1) := add_le_add h1 le_rfl
-      _ = ((m + 1 : ℕ) : ℝ) / (Fintype.card F : ℝ) ^ (J.card + 1) := by
-            rw [← add_div, Nat.cast_add, Nat.cast_one, add_comm]
+  have huniq : ∀ r₁ r₂, hit r₁ → hit r₂ → r₁ = r₂ := by
+    rintro _ _ ⟨_, h0, h1, _, _, _, _, hz₀, hz₁, rfl⟩ ⟨_, _, _, _, _, _, _, hz₀', hz₁', rfl⟩
+    rw [unique_challenge_of_not_inSpan h0 hz₀ hz₀', unique_challenge_of_not_inSpan h1 hz₁ hz₁']
+  refine le_trans ?_ (cylinderAcc_query_inr_hit_le (n := m) (z := z) O hJI hqI hqJ hit huniq f ?_)
+  · rw [cylinderAcc_split_coord O.toPMF z hqJ, cylinderAcc_split_coord O.toPMF z hqJ]
+    refine Finset.sum_le_sum fun r _ => ?_
+    by_cases hr : hit r
+    · rw [ite_eq_left hr, cylinderAcc_pure_true]
+      exact cylinderAcc_le_cylinder _ _ _ _
+    · rw [ite_eq_right hr]
+  · intro r hr
+    have hbad : q.1 = a → ¬ IsBadOrQuery g q.2 r := fun hqa hb => hr ⟨hqa, hb⟩
+    rw [← Finset.card_insert_of_notMem hqJ]
+    refine hstep _ _ r (Finset.disjoint_insert_left.mpr ⟨hqI, hJI⟩) (fun u hu hua => ?_) hbad
+    rcases Finset.mem_insert.mp hu with rfl | huJ
+    · simpa using hbad hua
+    · simpa [Function.update_of_ne (ne_of_mem_of_not_mem huJ hqJ)] using haJ u huJ hua
 
 private theorem cylinderAcc_orAdaptiveBody_le {P : ℕ}
     (O : BitFixingOracle (Salt × ORHashInput G) F P) (g : G) {a : Salt}
@@ -180,7 +146,7 @@ private theorem cylinderAcc_orAdaptiveBody_le {P : ℕ}
     (hp : p.IsQueryBounded k) :
     ∀ J, Disjoint J O.fixed → ∀ z, (∀ u ∈ J, u.1 = a → ¬ IsBadOrQuery g u.2 (z u)) →
       cylinderAcc O.toPMF J z (orAdaptiveBody g a p) ≤
-        ((k + 1 : ℕ) : ℝ) / (Fintype.card F : ℝ) ^ (J.card + 1) := by
+        (((k + 1 : ℕ) : ℝ) / (Fintype.card F : ℝ)) * (1 / (Fintype.card F : ℝ) ^ J.card) := by
   induction hp with
   | pure out n =>
     rcases out with ⟨pk₀, pk₁, π⟩
@@ -190,25 +156,17 @@ private theorem cylinderAcc_orAdaptiveBody_le {P : ℕ}
     have hfalse : (open scoped Classical in
         decide (¬ InSpan (F := F) g pk₀ ∧ ¬ InSpan (F := F) g pk₁) &&
           orTranscriptVerify g pk₀ pk₁ r π) = false := by
-      rw [Bool.and_eq_false_iff, decide_eq_false_iff_not]
-      by_cases hspan : ¬ InSpan (F := F) g pk₀ ∧ ¬ InSpan (F := F) g pk₁
-      · right
-        rw [orTranscriptVerify, decide_eq_false_iff_not]
-        rintro ⟨h0, h1, hc⟩
-        exact hr rfl ⟨hspan.1, hspan.2, π.c₀, π.c₁, π.z₀, π.z₁, h0, h1, hc⟩
-      · exact Or.inl hspan
+      rw [Bool.and_eq_false_iff, decide_eq_false_iff_not, orTranscriptVerify,
+        decide_eq_false_iff_not]
+      exact Classical.or_iff_not_imp_left.mpr fun h ⟨h0, h1, hc⟩ =>
+        hr rfl ⟨(not_not.mp h).1, (not_not.mp h).2, π.c₀, π.c₁, π.z₀, π.z₁, h0, h1, hc⟩
     rw [hfalse, cylinderAcc_pure_false]
     positivity
   | liftBind q cont n _ ih =>
     intro J hJI z haJ
     simp only [orAdaptiveBody, bind_assoc]
     cases q with
-    | inl m =>
-      rw [cylinderAcc_query_inl, Sum.elim_inl, add_zero]
-      refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun c _ => ih c J hJI z haJ)
-        (by positivity)).trans_eq ?_
-      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_assoc,
-        inv_mul_cancel₀ (by positivity), one_mul]
+    | inl m => exact cylinderAcc_query_inl_le _ J z m _ fun c => ih c J hJI z haJ
     | inr q =>
       exact cylinderAcc_query_badOr_le (m := n + 1) O g hJI haI haJ _
         fun J' z' r hJ' haJ' _ => ih r J' hJ' z' haJ'
