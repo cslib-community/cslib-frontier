@@ -24,9 +24,10 @@ This file proves Spira's formula-balancing theorem directly over the unrestricte
 `B₂` (`Cslib.Circuits.fullSignature 2 Bool`, `Cslib.Circuits.fullInterpretation`), establishes the
 exact factor-2 depth equivalence between `B₂` and De Morgan formulas, proves the polynomial-size
 class equivalence `FormulaPolyB2 = FormulaPoly = NC 1` (avoiding the naive `2 ^ depth` blowup of
-direct `XOR` expansion by balancing over `B₂` *before* translating to De Morgan), and exhibits the
-exact `n` vs. `n ^ 2` leaf-size and `k` vs. `2 * k` depth separation on `parity` [Spira1971,
-Khrapchenko1971, Jukna2012, AroraBarak09].
+direct `XOR` expansion by balancing over `B₂` *before* translating to De Morgan), and compares
+parity formulas. For `parity n`, the minimum leaf size is `n` over `B₂` and at least
+`n ^ 2` over De Morgan. When `n = 2 ^ k`, this lower bound is tight and the respective minimum
+depths are `k` and `2 * k` [Spira1971, Khrapchenko1971, Jukna2012, AroraBarak09].
 
 ## Main definitions
 
@@ -56,9 +57,9 @@ Khrapchenko1971, Jukna2012, AroraBarak09].
   invariance `FormulaPolyB2 = FormulaPoly = NC 1`.
 * `Cslib.Circuits.Boolean.b2FormulaSize_parity`,
   `Cslib.Circuits.Boolean.b2FormulaDepth_parity_two_pow`,
-  `Cslib.Circuits.Boolean.sq_b2FormulaSize_parity_le_formulaSize`: exact `n` leaf-size and `k` depth
-  for `parity` over `B₂`, proving sharpness of the factor-`2` depth bound and quadratic `n` vs.
-  `n ^ 2` leaf-size separation against De Morgan formulas.
+  `Cslib.Circuits.Boolean.sq_b2FormulaSize_parity_le_formulaSize` give the exact `B₂` leaf size
+  and the quadratic De Morgan lower bound for all `n`. At `n = 2 ^ k`, the exact `B₂` depth `k`
+  witnesses sharpness of the factor-`2` depth bound.
 
 ## References
 
