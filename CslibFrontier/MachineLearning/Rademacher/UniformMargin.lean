@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.MachineLearning.Rademacher.Margin
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.RealLog
@@ -122,19 +123,6 @@ private theorem log_weight_le {c r ρ δ : ℝ} {n : ℕ} (hc : 0 < c) (hρ : 0 
       _ ≤ 2 * Real.logb 2 (2 * r / ρ) ^ 2 := by gcongr
   real_log [hprod]
 
-private theorem sqrt_add_le {a b : ℝ} : √(a + b) ≤ √a + √b := by
-  by_cases ha : 0 ≤ a
-  · by_cases hb : 0 ≤ b
-    · rw [Real.sqrt_le_left (by positivity)]
-      nlinarith [Real.sq_sqrt ha, Real.sq_sqrt hb, Real.sqrt_nonneg a, Real.sqrt_nonneg b]
-    · rw [Real.sqrt_eq_zero_of_nonpos (le_of_not_ge hb), add_zero]
-      exact Real.sqrt_le_sqrt (by linarith)
-  · by_cases hb : 0 ≤ b
-    · rw [Real.sqrt_eq_zero_of_nonpos (le_of_not_ge ha), zero_add]
-      exact Real.sqrt_le_sqrt (by linarith)
-    · rw [Real.sqrt_eq_zero_of_nonpos (by linarith)]
-      positivity
-
 private theorem sqrt_log_dyadic_le {c r ρ δ : ℝ} {m n : ℕ} (hc : 0 < c) (hm : 0 < m)
     (hρ : 0 < ρ) (hδ : 0 < δ) (hle : ρ ≤ r / 2 ^ n) :
     √(Real.log (c / (δ / ((n + 1 : ℕ) * (n + 2 : ℕ)))) / (2 * m)) ≤
@@ -148,7 +136,7 @@ private theorem sqrt_log_dyadic_le {c r ρ δ : ℝ} {m n : ℕ} (hc : 0 < c) (h
         congr 1
         field_simp
     _ ≤ √(Real.log (Real.logb 2 (2 * r / ρ)) / m) + √(Real.log (2 * c / δ) / (2 * m)) :=
-        sqrt_add_le
+        Cslib.ForMathlib.Real.sqrt_add_le _ _
 
 private theorem two_div_dyadic_le {r ρ : ℝ} {n : ℕ} (hr : 0 < r) (hρ : 0 < ρ)
     (hle : ρ ≤ r / 2 ^ n) : 2 / (r / 2 ^ (n + 1)) ≤ 4 / ρ := by

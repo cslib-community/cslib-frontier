@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Data.Hamming.PropertyDistance
 public import CslibFrontier.Privacy.DifferentialPrivacy.DiscreteLaplace
 public import CslibFrontier.Privacy.DifferentialPrivacy.SmallUniverse
 
+import CslibFrontier.Probability.PMF.Density
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.LinarithCast
@@ -501,8 +502,8 @@ theorem differentiallyPrivate_proposeTestRelease (q : (ι → X) → ℤ) {β : 
                   ENNReal.ofReal_mul (Real.exp_pos _).le]
                 ring
       refine le_trans ?_ (le_add_right le_rfl)
-      rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply, ← ENNReal.tsum_mul_left]
-      exact tsum_le_tsum fun o => by by_cases ho : o ∈ T <;> simp [ho, hpoint o]
+      simpa only [one_mul] using Probability.PMF.mul_toOuterMeasure_le_mul_of_apply_le
+        (a := 1) (p := mx) T (fun o _ => (one_mul (mx o)).le.trans (hpoint o))
     · have hkx0 : kx = 0 := (Cslib.Hamming.distToProperty_eq_zero_iff hS).mpr hls
       refine toOuterMeasure_option_le_of_none_le ?_ ?_ T
       · rw [bind_option_apply_none, bind_option_apply_none]

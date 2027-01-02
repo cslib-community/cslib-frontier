@@ -86,7 +86,8 @@ open scoped BigOperators
 private theorem em128fBavcParams_treeDepth_zero :
     em128fBavcParams.treeDepth 0 = 8 := by decide
 
-private theorem em128fBavcParams_treeDepth_pos {i : ℕ} (hi : 0 < i) :
+/-- For `FAEST-EM-128f`, every tree index `i > 0` has depth `7`. -/
+theorem em128fBavcParams_treeDepth_pos {i : ℕ} (hi : 0 < i) :
     em128fBavcParams.treeDepth i = 7 := by
   have hnot : ¬ (i < 1) := by omega
   simp [FaestBavcParams.treeDepth, ChallengeParams.blockWidth, em128fBavcParams,

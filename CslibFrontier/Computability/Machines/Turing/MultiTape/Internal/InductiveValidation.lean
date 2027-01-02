@@ -43,23 +43,22 @@ private partial def containsFamily (family : Name) (expression : Expr) : MetaM B
   if expression.isConstOf family then return true
   match expression with
   | .app f a => return (← containsFamily family f) || (← containsFamily family a)
-  | .lam _ domain body _ | .forallE _ domain body _ =>
-    return (← containsFamily family domain) || (← containsFamily family body)
+  | .lam name domain body bi | .forallE name domain body bi =>
+    if ← containsFamily family domain then return true
+    -- Reduction under a binder (for example in a coordinate bound `m - 1`) needs a local.
+    withLocalDecl name bi domain fun x => containsFamily family (body.instantiate1 x)
   | .letE _ type value body _ =>
     return (← containsFamily family type) || (← containsFamily family value) ||
-      (← containsFamily family body)
+      (← containsFamily family (body.instantiate1 value))
   | .mdata _ body | .proj _ _ body => containsFamily family body
   | _ => return false
 
-/-- Inspect a supported family before selecting field encodings or emitting declarations.
-`T` is fully applied to uniform parameters from the current section. The returned field types
-contain no constructor-local variables. Shared by the explicit and policy-driven frontends. -/
-def inspectRecursiveInductive (T : Term) :
-    CommandElabM RecursiveInductiveInfo := runTermElabM fun _ => Term.withoutErrToSorry do
+/-- Check the shared target restrictions before dispatching to either encoding generator. -/
+def inspectInductiveTarget (T : Term) : TermElabM (Expr × InductiveVal) := do
   let target ← Term.elabTerm T none
   Term.synthesizeSyntheticMVarsNoPostponing
   let target ← whnf (← instantiateMVars target)
-  let .const typeName levels := target.getAppFn |
+  let .const typeName _ := target.getAppFn |
     throwErrorAt T "enc_inductive: expected an inductive type applied to its uniform parameters"
   let .inductInfo info ← getConstInfo typeName |
     throwErrorAt T "enc_inductive: `{.ofConstName typeName}` is not an inductive type"
@@ -81,6 +80,17 @@ def inspectRecursiveInductive (T : Term) :
   unless ← isDefEq (← inferType target) (mkSort (.succ .zero)) do
     throwErrorAt T "enc_inductive: recursive encoding automation currently requires values in \
       `Type`; higher-universe value types are not supported"
+  return (target, info)
+
+/-- Inspect a supported family before selecting field encodings or emitting declarations.
+`T` is fully applied to uniform parameters from the current section. The returned field types
+contain no constructor-local variables. Shared by the explicit and policy-driven frontends. -/
+def inspectRecursiveInductive (T : Term) :
+    CommandElabM RecursiveInductiveInfo := runTermElabM fun _ => Term.withoutErrToSorry do
+  let (target, info) ← inspectInductiveTarget T
+  let typeName := info.name
+  let parameters := target.getAppArgs
+  let levels := target.getAppFn.constLevels!
   let mut fieldTypes := #[]
   let mut recursiveFields := #[]
   for ctor in info.ctors do
