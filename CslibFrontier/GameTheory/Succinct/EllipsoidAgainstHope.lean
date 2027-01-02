@@ -20,11 +20,15 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.Vertex
 /-!
 # Ellipsoid Against Hope for correlated equilibria in succinct games
 
-This module formalizes the linear-programming characterization of multiplayer correlated equilibria
-and the **Ellipsoid Against Hope** algorithm of Papadimitriou (2005) and Papadimitriou and
-Roughgarden (2008) ([Papadimitriou2007], Section 2.7.2, Theorem 2.6, pp. 48–49), together with
-conditional-expectation derandomization (Jiang and Leyton-Brown, 2015) yielding exact small-support
-correlated equilibria for integer-cost games.
+This module formalizes the linear-programming characterization of multiplayer correlated
+equilibria, the stationary product oracle (Papadimitriou, 2005; Hart and Schmeidler, 1989),
+conditional-expectation derandomization (Jiang and Leyton-Brown, 2015), and exact-arithmetic
+iteration and existence results for **Ellipsoid Against Hope** (`ellipsoidAgainstHope_approx` for
+bounded real costs, and `ellipsoidAgainstHope_exact` yielding exact small-support correlated
+equilibria for integer-cost games). Papadimitriou's Theorem 2.6 on p. 49 of [Papadimitriou2007]
+(Section 2.7.2, pp. 48-49; Papadimitriou, 2005; Papadimitriou and Roughgarden, 2008) is the
+polynomial-time correlated-equilibrium result under its payoff assumptions; it is cited here as
+context for the exact-arithmetic iteration and existence intermediate step proved in this file.
 
 ## Mathematical structure
 
@@ -61,7 +65,7 @@ equilibria by the linear system `ceMatrix G *ᵥ x ≤ 0`, `x ≥ 0`, `∑ s, x 
      `productDeviationVec`; no formal oracle query bound is proved here), satisfying
      `(y ᵥ* ceMatrix G) (derandomizeProfile G y p) ≤ productDeviationVec G p ⬝ᵥ y`
      (`derandomizeProfile_le`).
-4. **Exact-arithmetic Ellipsoid Against Hope**:
+4. **Exact-arithmetic Ellipsoid Against Hope (iteration and existence)**:
    * **Approximate CE for arbitrary real costs** (`ellipsoidAgainstHope_approx`): running
      `Cslib.Algorithms.Ellipsoid.run` with `productCutOracle G` from the unit ball for
      `N > 2 m (m + 1) ln (max (6 m) (3 m (2 B + 1) / ε))` steps proves existence of a convex
@@ -79,13 +83,29 @@ equilibria by the linear system `ceMatrix G *ᵥ x ≤ 0`, `x ≥ 0`, `∑ s, x 
 
 ## Scope note
 
-Like `Cslib.Algorithms.Ellipsoid`, the ellipsoid updates use exact real arithmetic over `ℝ`, so the
-theorems here prove the polynomial iteration count and the existence of exact or approximate
-correlated equilibria supported on the nonnegative-center visited cuts via Farkas duality. No
-formal oracle query-complexity bound is proved in this file (`derandomizedCutOracle` also reads
-`ceMatrix G d s` directly), and explicit LP extraction together with a finite-precision multi-tape
-Turing-machine implementation of Khachiyan's ellipsoid method and rational linear programming solver
-remains separate (tracked in #7789).
+Like `Cslib.Algorithms.Ellipsoid`, the ellipsoid updates here use exact real arithmetic over `ℝ`,
+so the theorems in this file prove exact-arithmetic polynomial iteration bounds and the existence
+of approximate or exact correlated equilibria supported on the nonnegative-center visited cuts via
+Farkas duality. Papadimitriou's Theorem 2.6 on p. 49 of [Papadimitriou2007] is the polynomial-time
+correlated-equilibrium result under its payoff assumptions, cited here as context for this
+intermediate step rather than proved end to end.
+
+Finite-precision multitape Turing-machine certificates for integer and rational LP feasibility are
+proved separately in
+`CslibFrontier.Computability.Complexity.Problems.LinearProgramming.Khachiyan`
+(`Cslib.Complexity.LPFeasibility.mem_P`, `Cslib.Complexity.rationalLPFeasibility_mem_P`, and
+`Cslib.Complexity.realLPFeasibility_mem_P`, built on the rounded fixed-point ellipsoid run in
+`CslibFrontier.Algorithms.Ellipsoid.Khachiyan.FixedPoint` and
+`CslibFrontier.Computability.PolyTime.LinearAlgebra.Khachiyan`). For the correlated-equilibrium
+runs in this file, three specific gaps remain out of scope here:
+
+* **Finite-precision execution**: executing these game-specific Ellipsoid Against Hope runs with
+  finite-precision arithmetic and machine-level polynomial-time certificates.
+* **Formal query bounds**: proving formal oracle query-complexity bounds for
+  `productDeviationVec` and `derandomizeProfile` (note also that `derandomizedCutOracle` reads
+  `ceMatrix G d s` directly).
+* **LP extraction of the equilibrium**: explicitly solving the primal LP over the collected cuts
+  to extract the equilibrium distribution rather than deriving its existence via Farkas duality.
 
 ## Main definitions
 
@@ -114,20 +134,21 @@ remains separate (tracked in #7789).
   correlated-equilibrium LP.
 * `Cslib.GameTheory.Succinct.derandomizeProfile_le`: conditional-expectation derandomization bound.
 * `Cslib.GameTheory.Succinct.ellipsoidAgainstHope_approx`: `O(m² log(m (B + 1) / ε))`-step (for
-  bounded `ε`) exact-arithmetic Ellipsoid Against Hope proving existence of a
+  bounded `ε`) exact-arithmetic Ellipsoid Against Hope iteration theorem proving existence of a
   `(fun i => 4 * Fintype.card (S i) * ε)`-correlated equilibrium supported on at most `N`
-  nonnegative-center visited product distributions (explicit LP extraction, formal query bounds,
-  and finite-precision machine complexity remain open under #7789).
+  nonnegative-center visited product distributions (context: [Papadimitriou2007], Theorem 2.6,
+  p. 49; finite-precision execution, formal query bounds, and LP extraction of the equilibrium are
+  out of scope here).
 * `Cslib.GameTheory.Succinct.ellipsoidAgainstHope_exact`: `O(m³ log(m (B + 1)))`-step
-  derandomized Ellipsoid Against Hope proving existence of an exact correlated equilibrium
-  supported on at most `min N (m + 1)` nonnegative-center visited pure profiles (exact-arithmetic
-  iteration step of [Papadimitriou2007], Theorem 2.6, pp. 48-49; explicit LP extraction, formal
-  query bounds, and finite-precision machine complexity remain open under #7789).
+  exact-arithmetic derandomized Ellipsoid Against Hope iteration theorem proving existence of an
+  exact correlated equilibrium supported on at most `min N (m + 1)` nonnegative-center visited
+  pure profiles (context: [Papadimitriou2007], Theorem 2.6, p. 49; finite-precision execution,
+  formal query bounds, and LP extraction of the equilibrium are out of scope here).
 
 ## References
 
 * [C. H. Papadimitriou, *The Complexity of Finding Nash Equilibria*][Papadimitriou2007],
-  Section 2.7, Theorem 2.6, pp. 46–49
+  Section 2.7, pp. 46-49 (Theorem 2.6 on p. 49 cited as context)
 * [M. Grötschel, L. Lovász, and A. Schrijver, *Geometric Algorithms and Combinatorial
   Optimization*][GrotschelLovaszSchrijver1988], Section 3.1
 -/
@@ -827,8 +848,10 @@ theorem derandomizedCutOracle_eq_none_iff (G : CostGame ι S) (z : Deviation ι 
   split_ifs with hneg hu <;> simp_all [Pi.le_def, not_lt]
 
 /-- **Ellipsoid Against Hope for approximate correlated equilibria** (exact-arithmetic iteration
-step of Papadimitriou, 2005; [Papadimitriou2007], Theorem 2.6, pp. 48-49; explicit LP extraction,
-formal query bounds, and finite-precision machine complexity remain open under #7789):
+and existence intermediate step; cited context: Papadimitriou, 2005, and [Papadimitriou2007],
+Theorem 2.6, p. 49, which is the polynomial-time correlated-equilibrium result under its payoff
+assumptions; finite-precision execution, formal query bounds, and LP extraction of the equilibrium
+are left out of scope here):
 
 For any finite cost game `G` with `|G.cost i s| ≤ B`, any `ε > 0`, and any iteration count
 `N > 2 m (m + 1) ln (max (6 m) (3 m (2 B + 1) / ε))` where `m = Fintype.card (Deviation ι S)`,
@@ -954,9 +977,10 @@ noncomputable def exactInnerRadius (m B : ℕ) : ℝ :=
   1 / (3 * (m : ℝ) * ((max 1 (2 * B) : ℕ) : ℝ))
 
 /-- **Exact Ellipsoid Against Hope with conditional-expectation derandomization**
-(exact-arithmetic iteration step of [Papadimitriou2007], Theorem 2.6, pp. 48-49, with Jiang and
-Leyton-Brown's 2015 pure-profile derandomization; explicit LP extraction, formal query bounds, and
-finite-precision machine complexity remain open under #7789):
+(exact-arithmetic iteration and existence intermediate step with Jiang and Leyton-Brown's 2015
+pure-profile derandomization; cited context: [Papadimitriou2007], Theorem 2.6, p. 49, which is the
+polynomial-time correlated-equilibrium result under its payoff assumptions; finite-precision
+execution, formal query bounds, and LP extraction of the equilibrium are left out of scope here):
 
 For any finite game `G : CostGame ι S` with integer costs bounded in absolute value by `B : ℕ`,
 let `m = Fintype.card (Deviation ι S)` and `R = exactCramerRadius m B`, `r = exactInnerRadius m B`.
