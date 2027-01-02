@@ -24,7 +24,7 @@ and `cylinderAcc` induction.
 namespace Cslib.Crypto.AIROM.SaltedSessionResump
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped Probability
 
 section SliceAndBlind
 
@@ -54,42 +54,31 @@ public inductive HybSlot (n : ℕ) : Type where
   | .target => if useReal then some rms_j else none
   | .fixed rms => some rms
 
-private theorem slotToOpt_slotOfIdx_true (j q : ℕ) (rmsVec0 : Fin q → BitString n)
-    (idx : Fin q) (hidx : idx.val = j) (rms_j : BitString n) (k : ℕ) :
-    slotToOpt true rms_j (slotOfIdx j q rmsVec0 k) =
-      if k < j then none else if hk : k < q then
-        some ((Function.update rmsVec0 idx rms_j) ⟨k, hk⟩) else none := by
-  unfold slotOfIdx
-  by_cases h1 : k < j
-  · simp [h1, slotToOpt]
-  · by_cases h2 : k = j
-    · subst h2
-      have hk : k < q := by omega
-      have hki : (⟨k, hk⟩ : Fin q) = idx := Fin.ext hidx.symm
-      simp [hk, hki, slotToOpt]
-    · by_cases h3 : k < q
-      · have hne : (⟨k, h3⟩ : Fin q) ≠ idx := by
-          intro h
-          have hv : k = idx.val := congrArg Fin.val h
-          omega
-        simp [h1, h2, h3, hne, slotToOpt]
-      · simp [h1, h2, h3, slotToOpt]
-
-private theorem slotToOpt_slotOfIdx_false (j q : ℕ) (rmsVec0 : Fin q → BitString n)
+private theorem slotToOpt_slotOfIdx (useReal : Bool) (j q : ℕ)
+    (rmsVec0 : Fin q → BitString n) (idx : Fin q) (hidx : idx.val = j)
     (rms_j : BitString n) (k : ℕ) :
-    slotToOpt false rms_j (slotOfIdx j q rmsVec0 k) =
-      if k < j + 1 then none else if hk : k < q then some (rmsVec0 ⟨k, hk⟩) else none := by
+    slotToOpt useReal rms_j (slotOfIdx j q rmsVec0 k) =
+      if k < (if useReal then j else j + 1) then none
+      else if hk : k < q then
+        some ((if useReal then Function.update rmsVec0 idx rms_j else rmsVec0) ⟨k, hk⟩)
+      else none := by
   unfold slotOfIdx
-  by_cases h1 : k < j
-  · have : k < j + 1 := by omega
-    simp [h1, this, slotToOpt]
-  · by_cases h2 : k = j
-    · subst h2
-      simp [slotToOpt]
-    · have hge : ¬ k < j + 1 := by omega
-      by_cases h3 : k < q
-      · simp [h1, h2, hge, h3, slotToOpt]
-      · simp [h1, h2, hge, h3, slotToOpt]
+  cases useReal
+  · by_cases h1 : k < j
+    · simp [h1, show k < j + 1 by omega, slotToOpt]
+    · by_cases h2 : k = j <;> by_cases h3 : k < q <;>
+        simp [h1, h2, h3, slotToOpt, show k < j + 1 ↔ k < j ∨ k = j by omega]
+  · by_cases h1 : k < j
+    · simp [h1, slotToOpt]
+    · by_cases h2 : k = j
+      · subst h2
+        simp [show k < q by omega, show (⟨k, by omega⟩ : Fin q) = idx from Fin.ext hidx.symm,
+          slotToOpt]
+      · by_cases h3 : k < q
+        · simp [h1, h2, h3,
+            show (⟨k, h3⟩ : Fin q) ≠ idx from fun h => h2 ((congrArg Fin.val h).trans hidx),
+            slotToOpt]
+        · simp [h1, h2, h3, slotToOpt]
 
 /-- `ResKdfDomain`-only loop for the `j`-th hybrid, answering `.target` from `f` when
 `useReal = true` and querying `ResKdfDomain` only for `B` and `.fixed` entries. -/
@@ -154,49 +143,35 @@ public theorem isQueryBounded_resumpResLoop [Fintype N] [Nonempty N] [DecidableE
   | r' + 1, k, table, st => by
     unfold resumpResLoop
     have heq : T + (1 + (r' + 1) * (T + 1)) = (r' + 2) * (T + 1) := by ring
+    have ih (k' t' s') :=
+      isQueryBounded_resumpResLoop useReal j q rmsVec0 H_ae a hB f r' k' t' s'
+    have h0 : 0 + (r' + 1) * (T + 1) ≤ (r' + 1) * (T + 1) := by omega
+    have h1 : 0 + (r' + 1) * (T + 1) ≤ 1 + (r' + 1) * (T + 1) := by omega
     refine ((IsQueryBounded.simulate (isQueryBounded_resSimHandler H_ae)
       (hB (a, st))).bind (m := 1 + (r' + 1) * (T + 1)) fun resp => ?_).mono heq.le
     cases resp with
     | done b => exact OracleComp.IsCostBounded.pure b _
     | query qry st' => cases qry with
       | issue =>
-        exact ((IsQueryBounded.sample ($ᵗ SessionTicket N n)).bind
-          (m := (r' + 1) * (T + 1)) fun tk =>
-            isQueryBounded_resumpResLoop useReal j q rmsVec0 H_ae a hB f r' (k + 1) _ _).mono
-          (by omega)
+        exact ((IsQueryBounded.sample ($ᵗ SessionTicket N n)).bind fun _ => ih (k + 1) _ _).mono h1
       | resume tk n_c =>
         dsimp only
         cases lookupOpt table tk with
-        | none =>
-          exact (isQueryBounded_resumpResLoop useReal j q rmsVec0 H_ae a hB f r' k table _).mono
-            (by omega)
+        | none => exact (ih k table _).mono (by omega)
         | some slot => cases slot with
           | ideal =>
-            have hsub0 : 0 + (r' + 1) * (T + 1) ≤ (r' + 1) * (T + 1) := by omega
-            have hsub1 : 0 + (r' + 1) * (T + 1) ≤ 1 + (r' + 1) * (T + 1) := by omega
-            exact ((IsQueryBounded.sample ($ᵗ RNonce)).bind (m := (r' + 1) * (T + 1)) fun _ =>
-              ((IsQueryBounded.sample ($ᵗ BitString n)).bind (m := (r' + 1) * (T + 1)) fun _ =>
-                isQueryBounded_resumpResLoop useReal j q rmsVec0 H_ae a hB f r' k table _).mono
-                hsub0).mono hsub1
+            exact ((IsQueryBounded.sample ($ᵗ RNonce)).bind fun _ =>
+              ((IsQueryBounded.sample ($ᵗ BitString n)).bind fun _ => ih k table _).mono h0).mono h1
           | target =>
-            have hsub1 : 0 + (r' + 1) * (T + 1) ≤ 1 + (r' + 1) * (T + 1) := by omega
-            refine ((IsQueryBounded.sample ($ᵗ RNonce)).bind
-              (m := (r' + 1) * (T + 1)) fun n_s => ?_).mono hsub1
+            refine ((IsQueryBounded.sample ($ᵗ RNonce)).bind fun n_s => ?_).mono h1
             cases useReal with
             | false =>
-              have hsub0 : 0 + (r' + 1) * (T + 1) ≤ (r' + 1) * (T + 1) := by omega
-              exact ((IsQueryBounded.sample ($ᵗ BitString n)).bind
-                (m := (r' + 1) * (T + 1)) fun _ =>
-                  isQueryBounded_resumpResLoop false j q rmsVec0 H_ae a hB f r' k table _).mono
-                hsub0
-            | true =>
-              exact isQueryBounded_resumpResLoop true j q rmsVec0 H_ae a hB f r' k table _
+              exact ((IsQueryBounded.sample ($ᵗ BitString n)).bind fun _ => ih k table _).mono h0
+            | true => exact ih k table _
           | fixed rms =>
-            have hsub1 : 0 + (1 + (r' + 1) * (T + 1)) ≤ 1 + (r' + 1) * (T + 1) := by omega
-            exact ((IsQueryBounded.sample ($ᵗ RNonce)).bind (m := 1 + (r' + 1) * (T + 1)) fun n_s =>
-              (IsQueryBounded.query (a, rms, n_c, n_s)).bind fun sk =>
-                isQueryBounded_resumpResLoop useReal j q rmsVec0 H_ae a hB f r' k table _).mono
-              hsub1
+            exact ((IsQueryBounded.sample ($ᵗ RNonce)).bind fun n_s =>
+              (IsQueryBounded.query (a, rms, n_c, n_s)).bind fun _ => ih k table _).mono
+              (by omega)
 
 /-- Running `resumpPreLoop` against `combineOracle H_ae (plantOracle a rms_j H_res f)` matches
 running `resumpResLoop` against `plantOracle a rms_j H_res f`. -/
@@ -218,32 +193,22 @@ public theorem run_resumpPreLoop_eq_resumpResLoop [DecidableEq Salt] [Fintype N]
     unfold resumpPreLoop resumpResLoop
     simp only [run_bind, run_simulate_resSimHandler]
     refine congrArg (_ >>= ·) (funext fun resp => ?_)
-    cases resp with
-    | done b => simp
-    | query _ _ => simp
+    cases resp <;> simp
   | r' + 1, k, table, st => by
     unfold resumpPreLoop resumpResLoop
     simp only [run_bind, run_simulate_resSimHandler]
     refine congrArg (_ >>= ·) (funext fun resp => ?_)
-    have ih (k' : ℕ) (t' : List (SessionTicket N n × HybSlot n))
-        (s' : Option (State × ResumpReply N RNonce n)) :=
+    have ih (k' t' s') :=
       run_resumpPreLoop_eq_resumpResLoop useReal j q rmsVec0 idx hidx rms_j H_ae H_res a B f
         r' k' t' s'
     cases resp with
     | done b => simp
     | query qry st' => cases qry with
       | issue =>
-        dsimp only
         simp only [run_bind, run_sample]
         refine congrArg (Bind.bind ($ᵗ SessionTicket N n)) (funext fun tk => ?_)
-        have ih' := ih (k + 1) ((tk, slotOfIdx j q rmsVec0 k) :: table) (some (st', .issue tk))
-        cases useReal with
-        | false =>
-          simpa only [Bool.false_eq_true, ↓reduceIte, List.map_cons,
-            ← slotToOpt_slotOfIdx_false j q rmsVec0 rms_j k] using ih'
-        | true =>
-          simpa only [↓reduceIte, List.map_cons,
-            ← slotToOpt_slotOfIdx_true j q rmsVec0 idx hidx rms_j k] using ih'
+        simpa only [List.map_cons, ← slotToOpt_slotOfIdx useReal j q rmsVec0 idx hidx rms_j k] using
+          ih (k + 1) ((tk, slotOfIdx j q rmsVec0 k) :: table) (some (st', .issue tk))
       | resume tk n_c =>
         dsimp only
         rw [lookupOpt_map (slotToOpt useReal rms_j) table tk]
@@ -265,10 +230,9 @@ public theorem run_resumpPreLoop_eq_resumpResLoop [DecidableEq Salt] [Fintype N]
               simp only [slotToOpt, ↓reduceIte, Option.map_some, run_bind, run_sample,
                 run_deriveResumpKeyM, pure_bind]
               refine congrArg (Bind.bind ($ᵗ RNonce)) (funext fun n_s => ?_)
-              have hval : deriveResumpKey a (combineOracle H_ae (plantOracle a rms_j H_res f))
-                  rms_j n_c n_s = f (n_c, n_s) := by
-                simp [deriveResumpKey, combineOracle, resumpDomEquiv, plantOracle]
-              rw [hval]
+              rw [show deriveResumpKey a (combineOracle H_ae (plantOracle a rms_j H_res f))
+                  rms_j n_c n_s = f (n_c, n_s) by
+                simp [deriveResumpKey, combineOracle, resumpDomEquiv, plantOracle]]
               exact ih k table _
           | fixed rms =>
             simp only [slotToOpt, Option.map_some, run_bind, run_sample, run_deriveResumpKeyM,
@@ -337,56 +301,39 @@ public theorem run_resumpResLoop_eq_resumpBlindLoop [Fintype N] [Nonempty N] [De
   | 0, _, _, st => by
     simp only [resumpResLoop, resumpBlindLoop, run_bind, run_sample]
     refine congrArg (_ >>= ·) (funext fun resp => ?_)
-    cases resp with
-    | done b => simp
-    | query _ _ => simp
+    cases resp <;> simp
   | r' + 1, k, table, st => by
     simp only [resumpResLoop, resumpBlindLoop, run_bind, run_sample]
     refine congrArg (_ >>= ·) (funext fun resp => ?_)
+    have ih (k' t' s') :=
+      run_resumpResLoop_eq_resumpBlindLoop useReal j q rmsVec0 H_ae H_res a B f r' k' t' s'
     cases resp with
     | done b => simp
     | query qry st' => cases qry with
       | issue =>
-        dsimp only
         simp only [run_bind, run_sample]
-        refine congrArg (Bind.bind ($ᵗ SessionTicket N n)) (funext fun tk => ?_)
-        exact run_resumpResLoop_eq_resumpBlindLoop useReal j q rmsVec0 H_ae H_res a B f r'
-          (k + 1) _ _
+        exact congrArg (Bind.bind ($ᵗ SessionTicket N n)) (funext fun _ => ih (k + 1) _ _)
       | resume tk n_c =>
         dsimp only
         cases lookupOpt table tk with
-        | none =>
-          exact run_resumpResLoop_eq_resumpBlindLoop useReal j q rmsVec0 H_ae H_res a B f r'
-            k table _
+        | none => exact ih k table _
         | some slot => cases slot with
           | ideal =>
-            dsimp only
             simp only [run_bind, run_sample]
-            refine congrArg (Bind.bind ($ᵗ RNonce)) (funext fun _ =>
-              congrArg (Bind.bind ($ᵗ BitString n)) (funext fun _ => ?_))
-            exact run_resumpResLoop_eq_resumpBlindLoop useReal j q rmsVec0 H_ae H_res a B f r'
-              k table _
+            exact congrArg (Bind.bind ($ᵗ RNonce)) (funext fun _ =>
+              congrArg (Bind.bind ($ᵗ BitString n)) (funext fun _ => ih k table _))
           | target =>
             cases useReal with
             | false =>
-              dsimp only
               simp only [Bool.false_eq_true, ↓reduceIte, run_bind, run_sample]
-              refine congrArg (Bind.bind ($ᵗ RNonce)) (funext fun _ =>
-                congrArg (Bind.bind ($ᵗ BitString n)) (funext fun _ => ?_))
-              exact run_resumpResLoop_eq_resumpBlindLoop false j q rmsVec0 H_ae H_res a B f r'
-                k table _
+              exact congrArg (Bind.bind ($ᵗ RNonce)) (funext fun _ =>
+                congrArg (Bind.bind ($ᵗ BitString n)) (funext fun _ => ih k table _))
             | true =>
-              dsimp only
               simp only [↓reduceIte, run_bind, run_sample, run_query, pure_bind]
-              refine congrArg (Bind.bind ($ᵗ RNonce)) (funext fun _ => ?_)
-              exact run_resumpResLoop_eq_resumpBlindLoop true j q rmsVec0 H_ae H_res a B f r'
-                k table _
+              exact congrArg (Bind.bind ($ᵗ RNonce)) (funext fun _ => ih k table _)
           | fixed rms =>
-            dsimp only
             simp only [run_bind, run_sample, run_query, pure_bind]
-            refine congrArg (Bind.bind ($ᵗ RNonce)) (funext fun _ => ?_)
-            exact run_resumpResLoop_eq_resumpBlindLoop useReal j q rmsVec0 H_ae H_res a B f r'
-              k table _
+            exact congrArg (Bind.bind ($ᵗ RNonce)) (funext fun _ => ih k table _)
 
 /-- `resumpBlindLoop false` is independent of the target slice function `f`. -/
 public theorem resumpBlindLoop_false_indep [Fintype N] [Nonempty N] [DecidableEq N]

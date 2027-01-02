@@ -17,7 +17,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 
 This module splits the session-resumption oracle domain `ResumpDomain Salt K N RNonce n` into
 the AEAD domain `SaltedAEDomain Salt K N n` and the resumption-key domain
-`ResKdfDomain Salt RNonce n = Salt × BitString n × (RNonce × RNonce)`, transports
+`ResKdfDomain Salt RNonce n = Salt x BitString n x (RNonce x RNonce)`, transports
 `BitFixingOracle` and `uniformOracle` across the sum decomposition (`toPMF_split_eq`,
 `uniformOracle_split_eq`), provides stateless simulation handlers (`aeSimHandler`, `resSimHandler`)
 via `ProbOracleComp.simulate`, and adapts `ResumpOnline` adversaries to `SaltedAEOnline`
@@ -27,7 +27,7 @@ via `ProbOracleComp.simulate`, and adapts `ResumpOnline` adversaries to `SaltedA
 
 * `Cslib.Crypto.AIROM.SaltedSessionResump.ResKdfDomain`: resumption key-derivation oracle domain.
 * `Cslib.Crypto.AIROM.SaltedSessionResump.resumpDomEquiv`: domain equivalence into
-  `SaltedAEDomain ⊕ ResKdfDomain`.
+  `SaltedAEDomain + ResKdfDomain`.
 * `Cslib.Crypto.AIROM.SaltedSessionResump.splitAE`,
   `Cslib.Crypto.AIROM.SaltedSessionResump.splitRes`: `BitFixingOracle` projections.
 * `Cslib.Crypto.AIROM.SaltedSessionResump.combineOracle`: recombines plain `SaltedAEDomain` and
@@ -35,8 +35,7 @@ via `ProbOracleComp.simulate`, and adapts `ResumpOnline` adversaries to `SaltedA
 * `Cslib.Crypto.AIROM.SaltedSessionResump.aeSimHandler`,
   `Cslib.Crypto.AIROM.SaltedSessionResump.resSimHandler`: single-branch oracle handlers.
 * `Cslib.Crypto.AIROM.SaltedSessionResump.ticketToAE`,
-  `Cslib.Crypto.AIROM.SaltedSessionResump.ticketOfAE`,
-  `Cslib.Crypto.AIROM.SaltedSessionResump.ticketEquivAE`: ticket/ciphertext conversions.
+  `Cslib.Crypto.AIROM.SaltedSessionResump.ticketOfAE`: ticket/ciphertext conversions.
 * `Cslib.Crypto.AIROM.SaltedSessionResump.ARState`,
   `Cslib.Crypto.AIROM.SaltedSessionResump.aeStepFrom`,
   `Cslib.Crypto.AIROM.SaltedSessionResump.toAEResumpOnline`: `ResumpOnline` to `SaltedAEOnline`
@@ -53,9 +52,9 @@ via `ProbOracleComp.simulate`, and adapts `ResumpOnline` adversaries to `SaltedA
 namespace Cslib.Crypto.AIROM.SaltedSessionResump
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped ENNReal Probability
+open scoped Probability
 
-/-- Resumption key-derivation oracle domain `Salt × BitString n × (RNonce × RNonce)`. -/
+/-- Resumption key-derivation oracle domain `Salt x BitString n x (RNonce x RNonce)`. -/
 public abbrev ResKdfDomain (Salt RNonce : Type) (n : ℕ) : Type :=
   Salt × BitString n × (RNonce × RNonce)
 
@@ -155,19 +154,17 @@ private theorem toPMF_split_toReal {Salt K N RNonce : Type} {n P : ℕ}
         fun y hy => h _ (Finset.mem_filter.mp hy).2⟩, fun ⟨h1, h2⟩ d hd => ?_⟩
     cases h : resumpDomEquiv d with
     | inl x =>
-      have hd' : resumpDomEquiv.symm (.inl x) = d := h ▸ resumpDomEquiv.symm_apply_apply d
-      simpa [splitAE, hd'] using h1 x (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hd' ▸ hd⟩)
+      simpa [splitAE, h ▸ resumpDomEquiv.symm_apply_apply d] using h1 x (Finset.mem_filter.mpr
+        ⟨Finset.mem_univ _, by rw [← h, resumpDomEquiv.symm_apply_apply]; exact hd⟩)
     | inr y =>
-      have hd' : resumpDomEquiv.symm (.inr y) = d := h ▸ resumpDomEquiv.symm_apply_apply d
-      simpa [splitRes, hd'] using h2 y (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hd' ▸ hd⟩)
+      simpa [splitRes, h ▸ resumpDomEquiv.symm_apply_apply d] using h2 y (Finset.mem_filter.mpr
+        ⟨Finset.mem_univ _, by rw [← h, resumpDomEquiv.symm_apply_apply]; exact hd⟩)
   have hcard_fix := card_splitAE_add_splitRes O
   have hcard_dom : Fintype.card (ResumpDomain Salt K N RNonce n) =
       Fintype.card (SaltedAEDomain Salt K N n) + Fintype.card (ResKdfDomain Salt RNonce n) := by
     simpa [Fintype.card_sum] using Fintype.card_congr (@resumpDomEquiv Salt K N RNonce n)
-  have ha : (splitAE O).fixed.card ≤ Fintype.card (SaltedAEDomain Salt K N n) :=
-    Finset.card_le_univ _
-  have hr : (splitRes O).fixed.card ≤ Fintype.card (ResKdfDomain Salt RNonce n) :=
-    Finset.card_le_univ _
+  have ha := Finset.card_le_univ (splitAE O).fixed
+  have hr := Finset.card_le_univ (splitRes O).fixed
   by_cases h0 : ∀ d ∈ O.fixed, H d = O.vals d
   · obtain ⟨h1, h2⟩ := hfix.mp h0
     simp only [ite_eq_left h0, ite_eq_left h1, ite_eq_left h2]
@@ -176,12 +173,8 @@ private theorem toPMF_split_toReal {Salt K N RNonce : Type} {n P : ℕ}
           (Fintype.card (ResKdfDomain Salt RNonce n) - (splitRes O).fixed.card) by omega,
       pow_add, ← div_div, div_eq_mul_one_div]
   · simp only [ite_eq_right h0]
-    by_cases h1 : ∀ x ∈ (splitAE O).fixed,
-        H (resumpDomEquiv.symm (.inl x)) = (splitAE O).vals x
-    · have h2 : ¬ ∀ y ∈ (splitRes O).fixed,
-          H (resumpDomEquiv.symm (.inr y)) = (splitRes O).vals y :=
-        fun h => h0 (hfix.mpr ⟨h1, h⟩)
-      simp only [ite_eq_right h2, mul_zero]
+    by_cases h1 : ∀ x ∈ (splitAE O).fixed, H (resumpDomEquiv.symm (.inl x)) = (splitAE O).vals x
+    · simp only [ite_eq_right (fun h2 => h0 (hfix.mpr ⟨h1, h2⟩)), mul_zero]
     · simp only [ite_eq_right h1, zero_mul]
 
 /-- `O.toPMF` factors as the independent product of `(splitAE O).toPMF` and `(splitRes O).toPMF`. -/
@@ -204,7 +197,7 @@ public theorem toPMF_split_eq {Salt K N RNonce : Type} {n P : ℕ}
         have hy := congrFun h (resumpDomEquiv.symm (.inr y))
         simpa [combineOracle, H₂] using hy⟩,
      fun ⟨h1, h2⟩ => funext fun d => by
-      subst h1; subst h2
+      subst h1 h2
       change Sum.elim H₁ H₂ (resumpDomEquiv d) = H d
       cases h : resumpDomEquiv d <;> simp [H₁, H₂, h ▸ resumpDomEquiv.symm_apply_apply d]⟩
   have hcomb : combineOracle H₁ H₂ = H := (heq H₁ H₂).mpr ⟨rfl, rfl⟩
@@ -325,14 +318,6 @@ public theorem run_simulate_resSimHandler {Salt K N RNonce α : Type} {n : ℕ}
 @[expose] public def ticketOfAE {N : Type} {n : ℕ} (ct : SaltedAECiphertext N n) :
     SessionTicket N n :=
   ⟨ct.nonce, ct.body, ct.tag⟩
-
-/-- Equivalence between `SessionTicket N n` and `SaltedAECiphertext N n`. -/
-@[expose] public def ticketEquivAE (N : Type) (n : ℕ) :
-    SessionTicket N n ≃ SaltedAECiphertext N n where
-  toFun := ticketToAE
-  invFun := ticketOfAE
-  left_inv _ := rfl
-  right_inv _ := rfl
 
 /-- Uniform distribution on `SessionTicket N n` maps under `ticketToAE` to three independent
 uniform samples over `(nonce, body, tag)`. -/

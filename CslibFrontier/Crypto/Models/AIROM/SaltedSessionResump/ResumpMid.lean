@@ -23,7 +23,7 @@ and `resume` looks up `tk` in that table (rejecting unissued tickets). Using `Or
 namespace Cslib.Crypto.AIROM.SaltedSessionResump
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped Probability
 
 /-! ### Intermediate Session-Table Hybrid (`resumpMidExp`) -/
 
@@ -68,49 +68,104 @@ variable {Salt K N RNonce State : Type} {n P q T : ℕ}
   [Fintype N] [Nonempty N] [DecidableEq N]
   [Fintype RNonce] [Nonempty RNonce]
 
-private noncomputable def evalStep0 (H_ae : SaltedAEDomain Salt K N n → BitString n)
+private noncomputable def evalAEStep (H_ae : SaltedAEDomain Salt K N n → BitString n)
     (step : ProbOracleComp (fun _ : SaltedAEDomain Salt K N n => BitString n)
-      (SaltedAEQuery N n (ARState State N RNonce n) ⊕ Bool)) : PMF Bool :=
-  ProbComp.eval ((step >>= fun | .inr b => pure b | .inl _ => pure false).run
-    fun x => pure (H_ae x))
+      (SaltedAEQuery N n (ARState State N RNonce n) ⊕ Bool))
+    (cont : SaltedAEQuery N n (ARState State N RNonce n) ⊕ Bool →
+      ProbOracleComp (fun _ : SaltedAEDomain Salt K N n => BitString n) Bool) : PMF Bool :=
+  ProbComp.eval ((step >>= cont).run fun x => pure (H_ae x))
 
-private noncomputable def ccaRealStep (H_ae : SaltedAEDomain Salt K N n → BitString n)
-    (H_res : ResKdfDomain Salt RNonce n → BitString n) (a : Salt) (k_s : K)
-    (B : ResumpOnline Salt K N RNonce State n) :
-    ℕ → List (SaltedAECiphertext N n) →
-      ProbOracleComp (fun _ : SaltedAEDomain Salt K N n => BitString n)
-        (SaltedAEQuery N n (ARState State N RNonce n) ⊕ Bool) → PMF Bool
-  | 0, _, step => evalStep0 H_ae step
-  | r' + 1, log, step => open scoped Classical in
-    ProbComp.eval ((step >>= fun
-      | .inr b => pure b
-      | .inl (.enc rms st') =>
-        let rN := ProbOracleComp.sample ($ᵗ N)
-        rN >>= fun rNonce =>
-          ProbOracleComp.query (a, k_s, Sum.inl rNonce) >>= fun pad =>
-            ProbOracleComp.query (a, k_s, Sum.inr (rNonce, rms + pad)) >>= fun tag =>
-              saltedAECcaRealLoop a k_s (toAEResumpOnline H_res B) r'
-                (⟨rNonce, rms + pad, tag⟩ :: log) (some (st', .inl ⟨rNonce, rms + pad, tag⟩))
-      | .inl (.dec ct st') =>
-        if ct ∈ log then
-          saltedAECcaRealLoop a k_s (toAEResumpOnline H_res B) r' log (some (st', .inr none))
-        else
-          ProbOracleComp.query (a, k_s, Sum.inr (ct.nonce, ct.body)) >>= fun t' =>
-            if t' = ct.tag then
-              ProbOracleComp.query (a, k_s, Sum.inl ct.nonce) >>= fun pad =>
-                saltedAECcaRealLoop a k_s (toAEResumpOnline H_res B) r' log
-                  (some (st', .inr (some (ct.body + pad))))
-            else
-              saltedAECcaRealLoop a k_s (toAEResumpOnline H_res B) r' log
-                (some (st', .inr none))).run fun x => pure (H_ae x))
+private def aeZeroCont :
+    SaltedAEQuery N n (ARState State N RNonce n) ⊕ Bool →
+      ProbOracleComp (fun _ : SaltedAEDomain Salt K N n => BitString n) Bool
+  | .inr b => pure b
+  | .inl _ => pure false
 
-private noncomputable def ccaRealTail (H_ae : SaltedAEDomain Salt K N n → BitString n)
-    (H_res : ResKdfDomain Salt RNonce n → BitString n) (a : Salt) (k_s : K)
-    (B : ResumpOnline Salt K N RNonce State n) (r : ℕ)
+omit [Fintype N] [Nonempty N] [DecidableEq N] [Fintype RNonce] [Nonempty RNonce] in
+private theorem evalAEStep_sample_bind {α : Type}
+    (H_ae : SaltedAEDomain Salt K N n → BitString n) (μ : ProbComp α)
+    (f : α → ProbOracleComp (fun _ : SaltedAEDomain Salt K N n => BitString n)
+      (SaltedAEQuery N n (ARState State N RNonce n) ⊕ Bool))
+    (cont : SaltedAEQuery N n (ARState State N RNonce n) ⊕ Bool →
+      ProbOracleComp (fun _ : SaltedAEDomain Salt K N n => BitString n) Bool) :
+    evalAEStep H_ae (ProbOracleComp.sample μ >>= f) cont =
+      (ProbComp.eval μ).bind fun x => evalAEStep H_ae (f x) cont := by
+  simp [evalAEStep, bind_assoc, run_bind, run_sample, ProbComp.eval_bind]
+
+omit [Fintype N] [Nonempty N] [DecidableEq N] [Fintype RNonce] [Nonempty RNonce] in
+private theorem eval_zeroLoop_eq_evalAEStep
+    (H_ae : SaltedAEDomain Salt K N n → BitString n)
+    (H_res : ResKdfDomain Salt RNonce n → BitString n) (a : Salt)
+    (B : ResumpOnline Salt K N RNonce State n)
     (table : List (SessionTicket N n × BitString n))
-    (stB : Option (State × ResumpReply N RNonce n)) : PMF Bool :=
-  ccaRealStep H_ae H_res a k_s B r (table.map fun p => ticketToAE p.1)
-    (aeStepFrom H_res B a table stB)
+    (stB : Option (State × ResumpReply N RNonce n)) :
+    ProbComp.eval (((do match ← B (a, stB) with
+        | .done b => pure b
+        | .query _ _ => pure false) :
+        ProbOracleComp (fun _ : ResumpDomain Salt K N RNonce n => BitString n) Bool).run
+      fun d => pure (combineOracle H_ae H_res d)) =
+      evalAEStep H_ae (aeStepFrom H_res B a table stB) aeZeroCont := by
+  unfold evalAEStep aeStepFrom
+  simp only [run_bind, bind_assoc, run_simulate_aeSimHandler, ProbComp.eval_bind]
+  refine congrArg (PMF.bind _) (funext fun resp => ?_)
+  cases resp with
+  | done _ => simp [aeZeroCont]
+  | query qry _ => cases qry with
+    | issue =>
+      simp [aeZeroCont, run_sample, run_pure, Function.comp_def, ProbComp.eval_uniform,
+        PMF.bind_const]
+    | resume _ _ => simp [aeZeroCont, run_pure]
+
+omit [Fintype N] [Nonempty N] in
+private theorem evalAEStep_resumed_eq
+    (H_ae : SaltedAEDomain Salt K N n → BitString n)
+    (H_res : ResKdfDomain Salt RNonce n → BitString n) (a : Salt)
+    (B : ResumpOnline Salt K N RNonce State n)
+    (cont : SaltedAEQuery N n (ARState State N RNonce n) ⊕ Bool →
+      ProbOracleComp (fun _ : SaltedAEDomain Salt K N n => BitString n) Bool)
+    (st' : State) (table : List (SessionTicket N n × BitString n))
+    (tk : SessionTicket N n) (n_c : RNonce) (opt : Option (BitString n)) :
+    evalAEStep H_ae (toAEResumpOnline H_res B (a, some (.resumed st' table tk n_c, .inr opt)))
+      cont =
+      match (lookupTicket table tk).or opt with
+      | none => evalAEStep H_ae (aeStepFrom H_res B a table (some (st', .resume none))) cont
+      | some rms => (PMF.uniformOfFintype RNonce).bind fun n_s =>
+        evalAEStep H_ae (aeStepFrom H_res B a table
+          (some (st', .resume (some ⟨n_s, H_res (a, rms, n_c, n_s)⟩)))) cont := by
+  change evalAEStep H_ae (match (lookupTicket table tk).or opt with
+    | none => aeStepFrom H_res B a table (some (st', .resume none))
+    | some rms => ProbOracleComp.sample ($ᵗ RNonce) >>= fun n_s =>
+      aeStepFrom H_res B a table
+        (some (st', .resume (some ⟨n_s, H_res (a, rms, n_c, n_s)⟩)))) cont = _
+  cases (lookupTicket table tk).or opt with
+  | none => rfl
+  | some rms => simp [evalAEStep_sample_bind, ProbComp.eval_uniform]
+
+private noncomputable def ccaRealCont (H_res : ResKdfDomain Salt RNonce n → BitString n)
+    (a : Salt) (k_s : K) (B : ResumpOnline Salt K N RNonce State n) :
+    ℕ → List (SaltedAECiphertext N n) →
+      SaltedAEQuery N n (ARState State N RNonce n) ⊕ Bool →
+        ProbOracleComp (fun _ : SaltedAEDomain Salt K N n => BitString n) Bool
+  | 0, _ => aeZeroCont
+  | r' + 1, log => open scoped Classical in fun
+    | .inr b => pure b
+    | .inl (.enc rms st') =>
+      ProbOracleComp.sample ($ᵗ N) >>= fun rNonce =>
+        ProbOracleComp.query (a, k_s, Sum.inl rNonce) >>= fun pad =>
+          ProbOracleComp.query (a, k_s, Sum.inr (rNonce, rms + pad)) >>= fun tag =>
+            saltedAECcaRealLoop a k_s (toAEResumpOnline H_res B) r'
+              (⟨rNonce, rms + pad, tag⟩ :: log) (some (st', .inl ⟨rNonce, rms + pad, tag⟩))
+    | .inl (.dec ct st') =>
+      if ct ∈ log then
+        saltedAECcaRealLoop a k_s (toAEResumpOnline H_res B) r' log (some (st', .inr none))
+      else
+        ProbOracleComp.query (a, k_s, Sum.inr (ct.nonce, ct.body)) >>= fun t' =>
+          if t' = ct.tag then
+            ProbOracleComp.query (a, k_s, Sum.inl ct.nonce) >>= fun pad =>
+              saltedAECcaRealLoop a k_s (toAEResumpOnline H_res B) r' log
+                (some (st', .inr (some (ct.body + pad))))
+          else
+            saltedAECcaRealLoop a k_s (toAEResumpOnline H_res B) r' log (some (st', .inr none))
 
 private theorem eval_saltedRealLoop_eq_step
     (H_ae : SaltedAEDomain Salt K N n → BitString n)
@@ -119,31 +174,24 @@ private theorem eval_saltedRealLoop_eq_step
     (st : Option (ARState State N RNonce n × SaltedAEReply N n)) :
     ProbComp.eval ((saltedAECcaRealLoop a k_s (toAEResumpOnline H_res B) r log st).run
         fun x => pure (H_ae x)) =
-      ccaRealStep H_ae H_res a k_s B r log (toAEResumpOnline H_res B (a, st)) := by
+      evalAEStep H_ae (toAEResumpOnline H_res B (a, st)) (ccaRealCont H_res a k_s B r log) := by
   cases r with
   | zero =>
-    rw [saltedAECcaRealLoop, ccaRealStep, evalStep0]
+    rw [saltedAECcaRealLoop, evalAEStep, ccaRealCont]
     simp only [run_bind, ProbComp.eval_bind]
-    refine congrArg (PMF.bind _) (funext fun x => by cases x <;> simp)
+    exact congrArg (PMF.bind _) (funext fun x => by cases x <;> simp [aeZeroCont])
   | succ r' =>
-    rw [saltedAECcaRealLoop, ccaRealStep]
+    rw [saltedAECcaRealLoop, evalAEStep, ccaRealCont]
     simp only [run_bind, ProbComp.eval_bind]
-    refine congrArg (PMF.bind _) (funext fun resp => by
-      cases resp with
-      | inr _ => rfl
-      | inl q => cases q with
-        | enc _ _ => rfl
-        | dec ct _ => classical dsimp only; by_cases hc : ct ∈ log <;> simp [hc])
-
-private theorem ccaRealStep_bind {α : Type} (H_ae : SaltedAEDomain Salt K N n → BitString n)
-    (H_res : ResKdfDomain Salt RNonce n → BitString n) (a : Salt) (k_s : K)
-    (B : ResumpOnline Salt K N RNonce State n) (r : ℕ) (log : List (SaltedAECiphertext N n))
-    (μ : ProbComp α)
-    (f : α → ProbOracleComp (fun _ : SaltedAEDomain Salt K N n => BitString n)
-      (SaltedAEQuery N n (ARState State N RNonce n) ⊕ Bool)) :
-    ccaRealStep H_ae H_res a k_s B r log (ProbOracleComp.sample μ >>= f) =
-      (ProbComp.eval μ).bind fun x => ccaRealStep H_ae H_res a k_s B r log (f x) := by
-  cases r <;> simp [ccaRealStep, evalStep0, bind_assoc, run_bind, run_sample, ProbComp.eval_bind]
+    refine congrArg (PMF.bind _) (funext fun resp => ?_)
+    cases resp with
+    | inr _ => rfl
+    | inl q => cases q with
+      | enc _ _ => rfl
+      | dec ct _ =>
+        classical
+        dsimp only
+        by_cases hc : ct ∈ log <;> simp [hc]
 
 private theorem eval_resumpRealLoop_resume_eq
     (H_ae : SaltedAEDomain Salt K N n → BitString n)
@@ -153,7 +201,8 @@ private theorem eval_resumpRealLoop_resume_eq
     (htable : ∀ p ∈ table, openTicket a k_s (combineOracle H_ae H_res) p.1 = some p.2)
     (hih : ∀ stB', ProbComp.eval ((resumpRealLoop a k_s B r' stB').run
         fun d => pure (combineOracle H_ae H_res d)) =
-      ccaRealTail H_ae H_res a k_s B r' table stB')
+      evalAEStep H_ae (aeStepFrom H_res B a table stB')
+        (ccaRealCont H_res a k_s B r' (table.map fun p => ticketToAE p.1)))
     (st' : State) (tk : SessionTicket N n) (n_c : RNonce) :
     ProbComp.eval ((openTicketM a k_s tk >>= fun
         | none => resumpRealLoop a k_s B r' (some (st', .resume none))
@@ -161,43 +210,21 @@ private theorem eval_resumpRealLoop_resume_eq
             deriveResumpKeyM a rms n_c n_s >>= fun sk =>
               resumpRealLoop a k_s B r' (some (st', .resume (some ⟨n_s, sk⟩)))).run
         fun d => pure (combineOracle H_ae H_res d)) =
-      ProbComp.eval ((if ticketToAE tk ∈ table.map fun p => ticketToAE p.1 then
-        saltedAECcaRealLoop a k_s (toAEResumpOnline H_res B) r'
-          (table.map fun p => ticketToAE p.1) (some (.resumed st' table tk n_c, .inr none))
-      else
-        ProbOracleComp.query (a, k_s, .inr (tk.nonce, tk.body)) >>= fun t' =>
-          if t' = tk.tag then
-            ProbOracleComp.query (a, k_s, .inl tk.nonce) >>= fun pad =>
-              saltedAECcaRealLoop a k_s (toAEResumpOnline H_res B) r'
-                (table.map fun p => ticketToAE p.1)
-                (some (.resumed st' table tk n_c, .inr (some (tk.body + pad))))
-          else
-            saltedAECcaRealLoop a k_s (toAEResumpOnline H_res B) r'
-              (table.map fun p => ticketToAE p.1)
-              (some (.resumed st' table tk n_c, .inr none))).run fun x => pure (H_ae x)) := by
-  have hres (opt : Option (BitString n)) :
-      ProbComp.eval ((saltedAECcaRealLoop a k_s (toAEResumpOnline H_res B) r'
-        (table.map fun p => ticketToAE p.1)
-        (some (.resumed st' table tk n_c, .inr opt))).run fun x => pure (H_ae x)) =
-      match (lookupTicket table tk).or opt with
-      | none => ccaRealTail H_ae H_res a k_s B r' table (some (st', .resume none))
-      | some rms => (PMF.uniformOfFintype RNonce).bind fun n_s =>
-        ccaRealTail H_ae H_res a k_s B r' table
-          (some (st', .resume (some ⟨n_s, H_res (a, rms, n_c, n_s)⟩))) := by
-    rw [eval_saltedRealLoop_eq_step]
-    change ccaRealStep H_ae H_res a k_s B r' (table.map fun p => ticketToAE p.1)
-      (match (lookupTicket table tk).or opt with
-      | none => aeStepFrom H_res B a table (some (st', .resume none))
-      | some rms => ProbOracleComp.sample ($ᵗ RNonce) >>= fun n_s =>
-        aeStepFrom H_res B a table
-          (some (st', .resume (some ⟨n_s, H_res (a, rms, n_c, n_s)⟩)))) = _
-    cases (lookupTicket table tk).or opt with
-    | none => rfl
-    | some rms => simp [ccaRealStep_bind, ccaRealTail, ProbComp.eval_uniform]
+      ProbComp.eval ((ccaRealCont H_res a k_s B (r' + 1)
+          (table.map fun p => ticketToAE p.1)
+          (.inl (.dec (ticketToAE tk) (.resumed st' table tk n_c)))).run
+        fun x => pure (H_ae x)) := by
+  let log := table.map fun p : SessionTicket N n × BitString n => ticketToAE p.1
+  let cont := ccaRealCont H_res a k_s B r' log
+  have hres (opt : Option (BitString n)) :=
+    (eval_saltedRealLoop_eq_step H_ae H_res a k_s B r' log
+      (some (.resumed st' table tk n_c, .inr opt))).trans
+      (evalAEStep_resumed_eq H_ae H_res a B cont st' table tk n_c opt)
   simp only [run_bind, ProbComp.eval_bind, run_openTicketM, ProbComp.eval_pure, PMF.pure_bind]
+  dsimp only [ccaRealCont]
   cases hl : lookupTicket table tk with
   | some rms =>
-    have hmem : ticketToAE tk ∈ table.map fun p => ticketToAE p.1 :=
+    have hmem : ticketToAE tk ∈ log :=
       List.mem_map.mpr ⟨(tk, rms), mem_of_lookupTicket_eq_some hl, rfl⟩
     rw [htable (tk, rms) (mem_of_lookupTicket_eq_some hl), ite_eq_left hmem, hres none, hl,
       Option.or_none]
@@ -205,10 +232,9 @@ private theorem eval_resumpRealLoop_resume_eq
       ProbComp.eval_uniform]
     exact congrArg (PMF.bind _) (funext fun _ => hih _)
   | none =>
-    have hnot : ticketToAE tk ∉ table.map fun p => ticketToAE p.1 := fun hmem => by
+    have hnot : ticketToAE tk ∉ log := fun hmem => by
       obtain ⟨p, hp, hptk⟩ := List.mem_map.mp hmem
-      exact not_mem_of_lookupTicket_eq_none hl
-        (List.mem_map.mpr ⟨p, hp, congrArg ticketOfAE hptk⟩)
+      exact not_mem_of_lookupTicket_eq_none hl (List.mem_map.mpr ⟨p, hp, congrArg ticketOfAE hptk⟩)
     rw [ite_eq_right hnot]
     simp only [run_bind, run_query, openTicket, ProbComp.eval_bind, ProbComp.eval_pure,
       PMF.pure_bind]
@@ -216,7 +242,8 @@ private theorem eval_resumpRealLoop_resume_eq
         H_ae (a, k_s, .inr (tk.nonce, tk.body)) := rfl
     have hpad : combineOracle H_ae H_res (a, .ticketPad k_s tk.nonce) =
         H_ae (a, k_s, .inl tk.nonce) := rfl
-    rw [htag, hpad]
+    rw [htag, hpad, show (ticketToAE tk).nonce = tk.nonce from rfl,
+      show (ticketToAE tk).body = tk.body from rfl, show (ticketToAE tk).tag = tk.tag from rfl]
     by_cases h : H_ae (a, k_s, .inr (tk.nonce, tk.body)) = tk.tag
     · simp only [h, ↓reduceIte, run_bind, run_query, run_sample, run_deriveResumpKeyM,
         ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.pure_bind]
@@ -226,7 +253,7 @@ private theorem eval_resumpRealLoop_resume_eq
       rw [hres none, hl, Option.or_none]
       exact hih _
 
-private theorem eval_resumpRealLoop_eq_ccaRealTail
+private theorem eval_resumpRealLoop_eq_ccaRealCont
     (H_ae : SaltedAEDomain Salt K N n → BitString n)
     (H_res : ResKdfDomain Salt RNonce n → BitString n) (a : Salt) (k_s : K)
     (B : ResumpOnline Salt K N RNonce State n) :
@@ -235,28 +262,22 @@ private theorem eval_resumpRealLoop_eq_ccaRealTail
       (∀ p ∈ table, openTicket a k_s (combineOracle H_ae H_res) p.1 = some p.2) →
       ProbComp.eval ((resumpRealLoop a k_s B r stB).run
           fun d => pure (combineOracle H_ae H_res d)) =
-        ccaRealTail H_ae H_res a k_s B r table stB
+        evalAEStep H_ae (aeStepFrom H_res B a table stB)
+          (ccaRealCont H_res a k_s B r (table.map fun p => ticketToAE p.1))
   | 0, table, stB, _ => by
-    unfold resumpRealLoop ccaRealTail ccaRealStep evalStep0 aeStepFrom
-    simp only [run_bind, bind_assoc, run_simulate_aeSimHandler, ProbComp.eval_bind]
-    refine congrArg (PMF.bind _) (funext fun resp => by
-      cases resp with
-      | done _ => simp
-      | query qry _ => cases qry with
-        | issue =>
-          simp [run_sample, run_pure, Function.comp_def, ProbComp.eval_uniform, PMF.bind_const]
-        | resume _ _ => simp [run_pure])
+    unfold resumpRealLoop ccaRealCont
+    exact eval_zeroLoop_eq_evalAEStep H_ae H_res a B table stB
   | r' + 1, table, stB, htable => by
-    unfold resumpRealLoop ccaRealTail ccaRealStep aeStepFrom
+    unfold resumpRealLoop evalAEStep aeStepFrom
     simp only [run_bind, bind_assoc, run_simulate_aeSimHandler, ProbComp.eval_bind]
     refine congrArg (PMF.bind _) (funext fun resp => ?_)
     cases resp with
-    | done _ => simp
+    | done _ => simp [ccaRealCont]
     | query qry st' => cases qry with
       | issue =>
         simp only [bind_assoc, run_bind, run_sample, run_pure, pure_bind, run_sealTicketM,
           sealTicket, run_query, combineOracle, resumpDomEquiv, ProbComp.eval_bind,
-          ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+          ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, ccaRealCont]
         refine congrArg (PMF.bind _) (funext fun rms => congrArg (PMF.bind _) (funext fun rN => ?_))
         let tk : SessionTicket N n :=
           ⟨rN, rms + H_ae (a, k_s, .inl rN),
@@ -264,45 +285,32 @@ private theorem eval_resumpRealLoop_eq_ccaRealTail
         have hopen : openTicket a k_s (combineOracle H_ae H_res) tk = some rms := by
           simpa [tk, sealTicket, combineOracle, resumpDomEquiv] using
             openTicket_sealTicket (a := a) (k_s := k_s) (H := combineOracle H_ae H_res) rN rms
-        have htable' : ∀ p ∈ (tk, rms) :: table,
-            openTicket a k_s (combineOracle H_ae H_res) p.1 = some p.2 := fun p hp =>
-          (List.mem_cons.mp hp).elim (fun h => h ▸ hopen) (htable p)
-        exact (eval_resumpRealLoop_eq_ccaRealTail H_ae H_res a k_s B r'
-          ((tk, rms) :: table) (some (st', .issue tk)) htable').trans
+        exact (eval_resumpRealLoop_eq_ccaRealCont H_ae H_res a k_s B r' ((tk, rms) :: table)
+          (some (st', .issue tk)) fun p hp =>
+            (List.mem_cons.mp hp).elim (fun h => h ▸ hopen) (htable p)).trans
           (eval_saltedRealLoop_eq_step H_ae H_res a k_s B r'
             (((tk, rms) :: table).map fun p : SessionTicket N n × BitString n => ticketToAE p.1)
             (some (.issued st' table rms, .inl (ticketToAE tk)))).symm
       | resume tk n_c =>
         simp only [run_pure, ProbComp.eval_pure, PMF.pure_bind]
         exact eval_resumpRealLoop_resume_eq H_ae H_res a k_s B r' table htable
-          (fun st => eval_resumpRealLoop_eq_ccaRealTail H_ae H_res a k_s B r' table st htable)
+          (fun st => eval_resumpRealLoop_eq_ccaRealCont H_ae H_res a k_s B r' table st htable)
           st' tk n_c
 
-private noncomputable def ccaIdealStep (H_ae : SaltedAEDomain Salt K N n → BitString n)
-    (H_res : ResKdfDomain Salt RNonce n → BitString n) (a : Salt)
-    (B : ResumpOnline Salt K N RNonce State n) :
-    ℕ → ProbOracleComp (fun _ : SaltedAEDomain Salt K N n => BitString n)
-      (SaltedAEQuery N n (ARState State N RNonce n) ⊕ Bool) → PMF Bool
-  | 0, step => evalStep0 H_ae step
-  | r' + 1, step =>
-    ProbComp.eval ((step >>= fun
-      | .inr b => pure b
-      | .inl (.enc _ st') =>
-        ProbOracleComp.sample ($ᵗ N) >>= fun rNonce =>
-          ProbOracleComp.sample ($ᵗ BitString n) >>= fun c =>
-            ProbOracleComp.sample ($ᵗ BitString n) >>= fun t =>
-              saltedAECcaIdealLoop a (toAEResumpOnline H_res B) r'
-                (some (st', .inl ⟨rNonce, c, t⟩))
-      | .inl (.dec _ st') =>
-        saltedAECcaIdealLoop a (toAEResumpOnline H_res B) r' (some (st', .inr none))).run
-      fun x => pure (H_ae x))
-
-private noncomputable def ccaIdealTail (H_ae : SaltedAEDomain Salt K N n → BitString n)
-    (H_res : ResKdfDomain Salt RNonce n → BitString n) (a : Salt)
-    (B : ResumpOnline Salt K N RNonce State n) (r : ℕ)
-    (table : List (SessionTicket N n × BitString n))
-    (stB : Option (State × ResumpReply N RNonce n)) : PMF Bool :=
-  ccaIdealStep H_ae H_res a B r (aeStepFrom H_res B a table stB)
+private noncomputable def ccaIdealCont (H_res : ResKdfDomain Salt RNonce n → BitString n)
+    (a : Salt) (B : ResumpOnline Salt K N RNonce State n) :
+    ℕ → SaltedAEQuery N n (ARState State N RNonce n) ⊕ Bool →
+      ProbOracleComp (fun _ : SaltedAEDomain Salt K N n => BitString n) Bool
+  | 0 => aeZeroCont
+  | r' + 1 => fun
+    | .inr b => pure b
+    | .inl (.enc _ st') =>
+      ProbOracleComp.sample ($ᵗ N) >>= fun rNonce =>
+        ProbOracleComp.sample ($ᵗ BitString n) >>= fun c =>
+          ProbOracleComp.sample ($ᵗ BitString n) >>= fun t =>
+            saltedAECcaIdealLoop a (toAEResumpOnline H_res B) r' (some (st', .inl ⟨rNonce, c, t⟩))
+    | .inl (.dec _ st') =>
+      saltedAECcaIdealLoop a (toAEResumpOnline H_res B) r' (some (st', .inr none))
 
 private theorem eval_saltedIdealLoop_eq_step
     (H_ae : SaltedAEDomain Salt K N n → BitString n)
@@ -311,30 +319,21 @@ private theorem eval_saltedIdealLoop_eq_step
     (st : Option (ARState State N RNonce n × SaltedAEReply N n)) :
     ProbComp.eval ((saltedAECcaIdealLoop a (toAEResumpOnline H_res B) r st).run
         fun x => pure (H_ae x)) =
-      ccaIdealStep H_ae H_res a B r (toAEResumpOnline H_res B (a, st)) := by
+      evalAEStep H_ae (toAEResumpOnline H_res B (a, st)) (ccaIdealCont H_res a B r) := by
   cases r with
   | zero =>
-    rw [saltedAECcaIdealLoop, ccaIdealStep, evalStep0]
+    rw [saltedAECcaIdealLoop, evalAEStep, ccaIdealCont]
     simp only [run_bind, ProbComp.eval_bind]
-    exact congrArg (PMF.bind _) (funext fun x => by cases x <;> simp)
+    exact congrArg (PMF.bind _) (funext fun x => by cases x <;> simp [aeZeroCont])
   | succ r' =>
-    rw [saltedAECcaIdealLoop, ccaIdealStep]
+    rw [saltedAECcaIdealLoop, evalAEStep, ccaIdealCont]
     simp only [run_bind, ProbComp.eval_bind]
     exact congrArg (PMF.bind _) (funext fun resp => by
       cases resp with
       | inr _ => rfl
       | inl q => cases q <;> rfl)
 
-private theorem ccaIdealStep_bind {α : Type} (H_ae : SaltedAEDomain Salt K N n → BitString n)
-    (H_res : ResKdfDomain Salt RNonce n → BitString n) (a : Salt)
-    (B : ResumpOnline Salt K N RNonce State n) (r : ℕ) (μ : ProbComp α)
-    (f : α → ProbOracleComp (fun _ : SaltedAEDomain Salt K N n => BitString n)
-      (SaltedAEQuery N n (ARState State N RNonce n) ⊕ Bool)) :
-    ccaIdealStep H_ae H_res a B r (ProbOracleComp.sample μ >>= f) =
-      (ProbComp.eval μ).bind fun x => ccaIdealStep H_ae H_res a B r (f x) := by
-  cases r <;> simp [ccaIdealStep, evalStep0, bind_assoc, run_bind, run_sample, ProbComp.eval_bind]
-
-private theorem eval_resumpMidLoop_eq_ccaIdealTail
+private theorem eval_resumpMidLoop_eq_ccaIdealCont
     (H_ae : SaltedAEDomain Salt K N n → BitString n)
     (H_res : ResKdfDomain Salt RNonce n → BitString n) (a : Salt)
     (B : ResumpOnline Salt K N RNonce State n) :
@@ -342,57 +341,67 @@ private theorem eval_resumpMidLoop_eq_ccaIdealTail
       (stB : Option (State × ResumpReply N RNonce n)),
       ProbComp.eval ((resumpMidLoop a B r table stB).run
           fun d => pure (combineOracle H_ae H_res d)) =
-        ccaIdealTail H_ae H_res a B r table stB
+        evalAEStep H_ae (aeStepFrom H_res B a table stB) (ccaIdealCont H_res a B r)
   | 0, table, stB => by
-    unfold resumpMidLoop ccaIdealTail ccaIdealStep evalStep0 aeStepFrom
-    simp only [run_bind, bind_assoc, run_simulate_aeSimHandler, ProbComp.eval_bind]
-    exact congrArg (PMF.bind _) (funext fun resp => by
-      cases resp with
-      | done _ => simp
-      | query qry _ => cases qry with
-        | issue => simp [run_sample, run_pure, Function.comp_def, PMF.bind_const]
-        | resume _ _ => simp [run_pure])
+    unfold resumpMidLoop ccaIdealCont
+    exact eval_zeroLoop_eq_evalAEStep H_ae H_res a B table stB
   | r' + 1, table, stB => by
-    unfold resumpMidLoop ccaIdealTail ccaIdealStep aeStepFrom
+    unfold resumpMidLoop evalAEStep aeStepFrom
     simp only [run_bind, bind_assoc, run_simulate_aeSimHandler, ProbComp.eval_bind]
     refine congrArg (PMF.bind _) (funext fun resp => ?_)
     cases resp with
-    | done _ => simp
+    | done _ => simp [ccaIdealCont]
     | query qry st' => cases qry with
       | issue =>
         simp only [run_bind, run_sample, run_pure, ProbComp.eval_bind,
-          ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+          ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, ccaIdealCont]
         refine congrArg (PMF.bind _) (funext fun rms => ?_)
         refine (congrArg (PMF.bind _) (funext fun tk =>
-          (eval_resumpMidLoop_eq_ccaIdealTail H_ae H_res a B r' ((tk, rms) :: table)
+          (eval_resumpMidLoop_eq_ccaIdealCont H_ae H_res a B r' ((tk, rms) :: table)
             (some (st', .issue tk))).trans
             (eval_saltedIdealLoop_eq_step H_ae H_res a B r'
               (some (.issued st' table rms, .inl (ticketToAE tk)))).symm)).trans ?_
-        have hmap : ((PMF.uniformOfFintype (SessionTicket N n)).bind fun tk =>
-            ProbComp.eval ((saltedAECcaIdealLoop a (toAEResumpOnline H_res B) r'
-              (some (.issued st' table rms, .inl (ticketToAE tk)))).run fun x => pure (H_ae x))) =
-            ((PMF.uniformOfFintype (SessionTicket N n)).map ticketToAE).bind fun ct =>
+        rw [show (fun tk : SessionTicket N n =>
               ProbComp.eval ((saltedAECcaIdealLoop a (toAEResumpOnline H_res B) r'
-                (some (.issued st' table rms, .inl ct))).run fun x => pure (H_ae x)) := by
-          rw [PMF.bind_map]; rfl
-        rw [hmap, map_ticketToAE_uniformOfFintype]
+                (some (.issued st' table rms, .inl (ticketToAE tk)))).run fun x => pure (H_ae x))) =
+              (fun ct => ProbComp.eval ((saltedAECcaIdealLoop a (toAEResumpOnline H_res B) r'
+                (some (.issued st' table rms, .inl ct))).run fun x => pure (H_ae x))) ∘
+                ticketToAE from rfl,
+          ← PMF.bind_map, map_ticketToAE_uniformOfFintype]
         simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
       | resume tk n_c =>
-        simp only [run_pure, ProbComp.eval_pure, PMF.pure_bind, eval_saltedIdealLoop_eq_step]
-        change _ = ccaIdealStep H_ae H_res a B r'
-          (match (lookupTicket table tk).or none with
-          | none => aeStepFrom H_res B a table (some (st', .resume none))
-          | some rms => ProbOracleComp.sample ($ᵗ RNonce) >>= fun n_s =>
-            aeStepFrom H_res B a table
-              (some (st', .resume (some ⟨n_s, H_res (a, rms, n_c, n_s)⟩))))
-        rw [Option.or_none]
+        simp only [run_pure, ProbComp.eval_pure, PMF.pure_bind, ccaIdealCont]
+        change _ = ProbComp.eval ((saltedAECcaIdealLoop a (toAEResumpOnline H_res B) r'
+          (some (.resumed st' table tk n_c, .inr none))).run fun x => pure (H_ae x))
+        rw [eval_saltedIdealLoop_eq_step, evalAEStep_resumed_eq, Option.or_none]
         cases lookupTicket table tk with
-        | none => exact eval_resumpMidLoop_eq_ccaIdealTail H_ae H_res a B r' table _
+        | none => exact eval_resumpMidLoop_eq_ccaIdealCont H_ae H_res a B r' table _
         | some rms =>
-          simp only [run_bind, run_sample, run_deriveResumpKeyM, pure_bind, ccaIdealStep_bind,
-            ProbComp.eval_bind, ProbComp.eval_uniform]
+          simp only [run_bind, run_sample, run_deriveResumpKeyM, pure_bind, ProbComp.eval_bind,
+            ProbComp.eval_uniform]
           exact congrArg (PMF.bind _) (funext fun _ =>
-            eval_resumpMidLoop_eq_ccaIdealTail H_ae H_res a B r' table _)
+            eval_resumpMidLoop_eq_ccaIdealCont H_ae H_res a B r' table _)
+
+omit [Nonempty N] [Nonempty RNonce] in
+private theorem evalAgainstOracle_split_comm
+    [Fintype Salt] [DecidableEq Salt]
+    [Fintype K] [DecidableEq K]
+    [DecidableEq RNonce]
+    (O : BitFixingOracle (ResumpDomain Salt K N RNonce n) (BitString n) P)
+    (p₁ : ProbOracleComp (fun _ : ResumpDomain Salt K N RNonce n => BitString n) Bool)
+    (p₂ : (ResKdfDomain Salt RNonce n → BitString n) →
+      ProbOracleComp (fun _ : SaltedAEDomain Salt K N n => BitString n) Bool)
+    (h : ∀ H_ae H_res,
+      ProbComp.eval (p₁.run fun d => pure (combineOracle H_ae H_res d)) =
+        ProbComp.eval ((p₂ H_res).run fun x => pure (H_ae x))) :
+    evalAgainstOracle O.toPMF p₁ = (splitRes O).toPMF.bind fun H_res =>
+      evalAgainstOracle (splitAE O).toPMF (p₂ H_res) := by
+  unfold evalAgainstOracle
+  rw [toPMF_split_eq O, PMF.bind_bind]
+  simp_rw [PMF.bind_map]
+  rw [PMF.bind_comm]
+  exact congrArg ((splitRes O).toPMF.bind ·) (funext fun H_res =>
+    congrArg ((splitAE O).toPMF.bind ·) (funext fun H_ae => h H_ae H_res))
 
 /-- **Hop 1 (`BF-ROM` Real to Intermediate Session Table).** -/
 public theorem bfrom_resump_real_to_mid_le
@@ -408,29 +417,19 @@ public theorem bfrom_resump_real_to_mid_le
         (q : ℝ) / (2 ^ n : ℝ) + ((q.choose 2 : ℕ) : ℝ) / (Fintype.card N : ℝ) := by
   have hr : bfromGame O (resumpRealExp q) B = (splitRes O).toPMF.bind fun H_res =>
       bfromGame (splitAE O) (saltedAECcaRealExp q) (toAEResumpOnline H_res B) := by
-    unfold bfromGame evalAgainstOracle
-    rw [toPMF_split_eq O, PMF.bind_bind]
-    simp_rw [PMF.bind_map]
-    rw [PMF.bind_comm]
-    refine congrArg ((splitRes O).toPMF.bind ·) (funext fun H_res => ?_)
-    refine congrArg ((splitAE O).toPMF.bind ·) (funext fun H_ae => ?_)
+    refine evalAgainstOracle_split_comm O _ _ fun H_ae H_res => ?_
     unfold resumpRealExp saltedAECcaRealExp
     simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
     refine congrArg (PMF.bind _) (funext fun a => congrArg (PMF.bind _) (funext fun k_s => ?_))
-    refine (eval_resumpRealLoop_eq_ccaRealTail H_ae H_res a k_s B q [] none
+    exact (eval_resumpRealLoop_eq_ccaRealCont H_ae H_res a k_s B q [] none
       (fun _ h => nomatch h)).trans (eval_saltedRealLoop_eq_step H_ae H_res a k_s B q [] none).symm
   have hi : bfromGame O (resumpMidExp q) B = (splitRes O).toPMF.bind fun H_res =>
       bfromGame (splitAE O) (saltedAECcaIdealExp q) (toAEResumpOnline H_res B) := by
-    unfold bfromGame evalAgainstOracle
-    rw [toPMF_split_eq O, PMF.bind_bind]
-    simp_rw [PMF.bind_map]
-    rw [PMF.bind_comm]
-    refine congrArg ((splitRes O).toPMF.bind ·) (funext fun H_res => ?_)
-    refine congrArg ((splitAE O).toPMF.bind ·) (funext fun H_ae => ?_)
+    refine evalAgainstOracle_split_comm O _ _ fun H_ae H_res => ?_
     unfold resumpMidExp saltedAECcaIdealExp
     simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
     refine congrArg (PMF.bind _) (funext fun a => ?_)
-    refine (eval_resumpMidLoop_eq_ccaIdealTail H_ae H_res a B q [] none).trans
+    exact (eval_resumpMidLoop_eq_ccaIdealCont H_ae H_res a B q [] none).trans
       (eval_saltedIdealLoop_eq_step H_ae H_res a B q none).symm
   rw [hr, hi]
   refine Game.advantage_bind_le (splitRes O).toPMF _ _ fun H_res => ?_

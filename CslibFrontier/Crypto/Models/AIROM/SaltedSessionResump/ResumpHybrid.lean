@@ -46,10 +46,9 @@ private theorem abs_cylinderAcc_blindUsed_le [Fintype RNonce] [DecidableEq RNonc
     |cylinderAcc (uniformOracle (RNonce × RNonce) (BitString n)) J z p -
       (1 / (2 ^ n : ℝ) ^ J.card) * Pr[q0]| ≤ 1 / (2 ^ n : ℝ) ^ J.card := by
   have h1 : cylinderAcc (uniformOracle (RNonce × RNonce) (BitString n)) J z p ≤
-      1 / (2 ^ n : ℝ) ^ J.card :=
-    (cylinderAcc_le_cylinder (uniformOracle (RNonce × RNonce) (BitString n)) J z p).trans_eq (by
-      rw [uniformOracle_cylinder_toReal]
-      simp [BitString])
+      1 / (2 ^ n : ℝ) ^ J.card := by
+    simpa [BitString] using (cylinderAcc_le_cylinder _ J z p).trans_eq
+      (uniformOracle_cylinder_toReal J z)
   have h2 : (1 / (2 ^ n : ℝ) ^ J.card) * Pr[q0] ≤ 1 / (2 ^ n : ℝ) ^ J.card :=
     mul_le_of_le_one_right (by positivity) (Probability.PMF.toReal_apply_le_one _ _)
   exact abs_sub_le_iff.mpr
@@ -72,10 +71,10 @@ private theorem abs_cylinderAcc_blindQuery_unif_le [Fintype RNonce] [DecidableEq
   rw [cylinderAcc_split_coord _ z hx, ProbComp.probability_bind, ProbComp.eval_uniform,
     Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, hcard, Finset.sum_div, Finset.mul_sum,
     show ∑ u, (1 / (2 ^ n : ℝ) ^ J.card) * (Pr[q u] / (2 ^ n : ℝ)) =
-      ∑ u, (1 / (2 ^ n : ℝ) ^ (J.card + 1)) * Pr[q u] from
-      Finset.sum_congr rfl fun u _ => by
-        rw [pow_succ, one_div, one_div, div_eq_mul_inv, mul_inv]
-        ring, ← Finset.sum_sub_distrib]
+      ∑ u, (1 / (2 ^ n : ℝ) ^ (J.card + 1)) * Pr[q u] from Finset.sum_congr rfl fun u _ => by
+        rw [pow_succ]
+        ring,
+    ← Finset.sum_sub_distrib]
   refine (Finset.abs_sum_le_sum_abs _ _).trans
     ((Finset.sum_le_card_nsmul Finset.univ _ _ fun u _ => h u).trans_eq ?_)
   rw [Finset.card_univ, nsmul_eq_mul, hcard, pow_succ]
@@ -88,59 +87,55 @@ private theorem abs_cylinderAcc_blindPure_bool [Fintype RNonce] [DecidableEq RNo
   cases b with
   | false => simp [cylinderAcc_pure_false]
   | true =>
-    simp only [cylinderAcc_pure_true, uniformOracle_cylinder_toReal, Fintype.card_fun,
-      Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat, one_div,
-      ProbComp.eval_pure, PMF.pure_apply, ↓reduceIte, ENNReal.toReal_one, mul_one,
-      sub_self, abs_zero]
+    rw [cylinderAcc_pure_true, uniformOracle_cylinder_toReal]
+    simp [BitString, ProbComp.eval_pure]
 
 private theorem abs_cylinderAcc_freshNonce_step_le
     [Fintype RNonce] [Nonempty RNonce] [DecidableEq RNonce]
-    (r' : ℕ) (n_c : RNonce) (used J : Finset (RNonce × RNonce))
-    (z : RNonce × RNonce → BitString n) (hinv : ∀ p ∈ J, p ∈ used)
+    (r' : ℕ) (n_c : RNonce) (J : Finset (RNonce × RNonce)) (z : RNonce × RNonce → BitString n)
     (F : RNonce → BitString n → ProbOracleComp (fun _ : RNonce × RNonce => BitString n) Bool)
     (G : RNonce → BitString n → ProbComp Bool)
-    (hF : ∀ n_s sk, (n_c, n_s) ∉ used →
+    (hF : ∀ n_s sk, (n_c, n_s) ∉ J →
       |cylinderAcc (uniformOracle (RNonce × RNonce) (BitString n))
           (insert (n_c, n_s) J) (Function.update z (n_c, n_s) sk) (F n_s sk) -
         (1 / (2 ^ n : ℝ) ^ (insert (n_c, n_s) J).card) * Pr[G n_s sk]| ≤
-        (((insert (n_c, n_s) used).card * r' + r'.choose 2 : ℕ) : ℝ) /
+        (((insert (n_c, n_s) J).card * r' + r'.choose 2 : ℕ) : ℝ) /
           ((Fintype.card RNonce : ℝ) * (2 ^ n : ℝ) ^ (insert (n_c, n_s) J).card)) :
     |cylinderAcc (uniformOracle (RNonce × RNonce) (BitString n)) J z
         (ProbOracleComp.sample ($ᵗ RNonce) >>= fun n_s =>
           ProbOracleComp.query (n_c, n_s) >>= F n_s) -
       (1 / (2 ^ n : ℝ) ^ J.card) *
         Pr[($ᵗ RNonce) >>= fun n_s => ($ᵗ BitString n) >>= G n_s]| ≤
-      ((used.card * (r' + 1) + (r' + 1).choose 2 : ℕ) : ℝ) /
+      ((J.card * (r' + 1) + (r' + 1).choose 2 : ℕ) : ℝ) /
         ((Fintype.card RNonce : ℝ) * (2 ^ n : ℝ) ^ J.card) := by
-  let B0 : ℝ := (((used.card + 1) * r' + r'.choose 2 : ℕ) : ℝ) / (Fintype.card RNonce : ℝ)
+  let B0 : ℝ := (((J.card + 1) * r' + r'.choose 2 : ℕ) : ℝ) / (Fintype.card RNonce : ℝ)
   rw [cylinderAcc_sample_unif_eq, ProbComp.probability_bind, ProbComp.eval_uniform,
     Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul (∑ _, _),
     mul_left_comm (1 / (2 ^ n : ℝ) ^ J.card), Finset.mul_sum (s := Finset.univ)
       (a := 1 / (2 ^ n : ℝ) ^ J.card), ← mul_sub, abs_mul, abs_of_nonneg (by positivity),
     ← Finset.sum_sub_distrib]
-  have hsum : (∑ n_s : RNonce, ((if (n_c, n_s) ∈ used then (1 : ℝ) else 0) + B0) /
+  have hcard_le : (Finset.univ.filter fun n_s : RNonce => (n_c, n_s) ∈ J).card ≤ J.card :=
+    Finset.card_le_card_of_injOn (Prod.mk n_c) (fun _ hn => (Finset.mem_filter.mp hn).2)
+      fun _ _ _ _ h => (Prod.mk.inj h).2
+  have hsum_le : ∑ n_s : RNonce, (if (n_c, n_s) ∈ J then (1 : ℝ) else 0) ≤ J.card := by
+    simpa [Finset.sum_boole] using (Nat.cast_le (α := ℝ)).mpr hcard_le
+  have hsum : (∑ n_s : RNonce, ((if (n_c, n_s) ∈ J then (1 : ℝ) else 0) + B0) /
       (2 ^ n : ℝ) ^ J.card) ≤
-      ((used.card : ℝ) + (Fintype.card RNonce : ℝ) * B0) / (2 ^ n : ℝ) ^ J.card := by
-    rw [← Finset.sum_div, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ,
-      nsmul_eq_mul]
-    have hcard_le : (Finset.univ.filter fun n_s : RNonce => (n_c, n_s) ∈ used).card ≤ used.card :=
-      Finset.card_le_card_of_injOn (fun n_s => (n_c, n_s))
-        (fun _ hn => (Finset.mem_filter.mp hn).2) fun _ _ _ _ hxy => (Prod.mk.inj hxy).2
-    have hsum_le : ∑ n_s : RNonce, (if (n_c, n_s) ∈ used then (1 : ℝ) else 0) ≤ used.card := by
-      simpa [Finset.sum_boole] using (Nat.cast_le (α := ℝ)).mpr hcard_le
+      ((J.card : ℝ) + (Fintype.card RNonce : ℝ) * B0) / (2 ^ n : ℝ) ^ J.card := by
+    rw [← Finset.sum_div, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
     exact div_le_div_of_nonneg_right (by linarith) (by positivity)
   refine (mul_le_mul_of_nonneg_left ((Finset.abs_sum_le_sum_abs _ _).trans <|
     (Finset.sum_le_sum fun n_s _ => ?_).trans hsum) (by positivity)).trans_eq ?_
-  · by_cases hm : (n_c, n_s) ∈ used
+  · by_cases hm : (n_c, n_s) ∈ J
     · simp only [hm, ite_true]
       exact (abs_cylinderAcc_blindUsed_le J z _ _).trans
         (div_le_div_of_nonneg_right (by linarith [show 0 ≤ B0 by positivity]) (by positivity))
-    · have hnJ : (n_c, n_s) ∉ J := fun h => hm (hinv _ h)
-      simpa [hm] using abs_cylinderAcc_blindQuery_unif_le J z hnJ (F n_s) (G n_s) (B := B0)
-        fun sk => by simpa [Finset.card_insert_of_notMem hnJ, Finset.card_insert_of_notMem hm, B0,
-          div_div, mul_comm (Fintype.card RNonce : ℝ)] using hF n_s sk hm
-  · have hch : used.card + ((used.card + 1) * r' + r'.choose 2) =
-        used.card * (r' + 1) + (r' + 1).choose 2 := by
+    · simpa [hm] using abs_cylinderAcc_blindQuery_unif_le J z hm (F n_s) (G n_s) (B := B0)
+        (fun sk => by
+          simpa [Finset.card_insert_of_notMem hm, B0, div_div,
+            mul_comm (Fintype.card RNonce : ℝ)] using hF n_s sk hm)
+  · have hch : J.card + ((J.card + 1) * r' + r'.choose 2) =
+        J.card * (r' + 1) + (r' + 1).choose 2 := by
       nlinarith [Nat.choose_succ_succ r' 1, Nat.choose_one_right r']
     simp only [← hch, Nat.cast_add, Nat.cast_mul, B0]
     field_simp [Nat.cast_ne_zero.mpr (Fintype.card_ne_zero (α := RNonce)),
@@ -155,16 +150,15 @@ private theorem abs_cylinderAcc_blindLoop_sub_ideal_le
     (a : Salt) (B : ResumpOnline Salt K N RNonce State n) :
     ∀ (r k : ℕ) (table : List (SessionTicket N n × HybSlot n))
       (st : Option (State × ResumpReply N RNonce n))
-      (used J : Finset (RNonce × RNonce)) (z : RNonce × RNonce → BitString n),
-      (∀ p ∈ J, p ∈ used) →
+      (J : Finset (RNonce × RNonce)) (z : RNonce × RNonce → BitString n),
       |cylinderAcc (uniformOracle (RNonce × RNonce) (BitString n)) J z
           (resumpBlindLoop true j q rmsVec0 H_ae H_res a B r k table st) -
         (1 / (2 ^ n : ℝ) ^ J.card) *
           Pr[(resumpBlindLoop false j q rmsVec0 H_ae H_res a B r k table st).run
             fun _ => pure 0]| ≤
-        ((used.card * r + r.choose 2 : ℕ) : ℝ) /
+        ((J.card * r + r.choose 2 : ℕ) : ℝ) /
           ((Fintype.card RNonce : ℝ) * (2 ^ n : ℝ) ^ J.card)
-  | 0, _, _, st, used, J, z, _ => by
+  | 0, _, _, st, J, z => by
     rw [resumpBlindLoop, resumpBlindLoop, run_bind, run_sample]
     refine (abs_cylinderAcc_sample_sub_le (uniformOracle (RNonce × RNonce) (BitString n)) J z _ _ _
       (c := 1 / (2 ^ n : ℝ) ^ J.card) (C := 0) fun resp => by
@@ -172,10 +166,10 @@ private theorem abs_cylinderAcc_blindLoop_sub_ideal_le
         | query _ _ => simp [run_pure, cylinderAcc_pure_false]
         | done b => simpa [run_pure] using (abs_cylinderAcc_blindPure_bool J z b).le).trans
       (by positivity)
-  | r' + 1, k, table, st, used, J, z, hinv => by
-    let C1 : ℝ := ((used.card * (r' + 1) + (r' + 1).choose 2 : ℕ) : ℝ) /
+  | r' + 1, k, table, st, J, z => by
+    let C1 : ℝ := ((J.card * (r' + 1) + (r' + 1).choose 2 : ℕ) : ℝ) /
       ((Fintype.card RNonce : ℝ) * (2 ^ n : ℝ) ^ J.card)
-    have hmono : ((used.card * r' + r'.choose 2 : ℕ) : ℝ) /
+    have hmono : ((J.card * r' + r'.choose 2 : ℕ) : ℝ) /
         ((Fintype.card RNonce : ℝ) * (2 ^ n : ℝ) ^ J.card) ≤ C1 := by
       refine div_le_div_of_nonneg_right ?_ (by positivity)
       exact_mod_cast Nat.add_le_add (Nat.mul_le_mul_left _ (Nat.le_succ r'))
@@ -183,6 +177,16 @@ private theorem abs_cylinderAcc_blindLoop_sub_ideal_le
     have hs {α : Type} (μ : ProbComp α) :=
       abs_cylinderAcc_sample_sub_le (uniformOracle (RNonce × RNonce) (BitString n)) J z μ
         (c := 1 / (2 ^ n : ℝ) ^ J.card) (C := C1)
+    have hs' {α : Type} (μ : ProbComp α)
+        (f g : α → ProbOracleComp (fun _ : RNonce × RNonce => BitString n) Bool)
+        (h : ∀ x, |cylinderAcc (uniformOracle (RNonce × RNonce) (BitString n)) J z (f x) -
+          (1 / (2 ^ n : ℝ) ^ J.card) * Pr[(g x).run fun _ => pure 0]| ≤ C1) :
+        |cylinderAcc (uniformOracle (RNonce × RNonce) (BitString n)) J z
+            (ProbOracleComp.sample μ >>= f) -
+          (1 / (2 ^ n : ℝ) ^ J.card) *
+            Pr[(ProbOracleComp.sample μ >>= g).run fun _ => pure 0]| ≤ C1 := by
+      rw [run_bind, run_sample]
+      exact hs μ f (fun x => (g x).run fun _ => pure 0) h
     have hih := abs_cylinderAcc_blindLoop_sub_ideal_le j q rmsVec0 H_ae H_res a B r'
     rw [resumpBlindLoop, resumpBlindLoop, run_bind, run_sample]
     refine hs _ _ _ fun resp => ?_
@@ -190,34 +194,25 @@ private theorem abs_cylinderAcc_blindLoop_sub_ideal_le
     | done b =>
       simpa [run_pure] using (abs_cylinderAcc_blindPure_bool J z b).trans_le (by positivity)
     | query qry st' => cases qry with
-      | issue =>
-        dsimp only; rw [run_bind, run_sample]
-        exact hs ($ᵗ SessionTicket N n) _ _ fun _ => (hih (k + 1) _ _ used J z hinv).trans hmono
+      | issue => exact hs' ($ᵗ SessionTicket N n) _ _ fun _ => (hih (k + 1) _ _ J z).trans hmono
       | resume tk n_c =>
         dsimp only
         cases lookupOpt table tk with
-        | none => exact (hih k table _ used J z hinv).trans hmono
+        | none => exact (hih k table _ J z).trans hmono
         | some slot => cases slot with
           | ideal =>
-            dsimp only; rw [run_bind, run_sample]
-            refine hs ($ᵗ RNonce) _ _ fun _ => ?_
-            rw [run_bind, run_sample]
-            exact hs ($ᵗ BitString n) _ _ fun _ => (hih k table _ used J z hinv).trans hmono
-          | fixed _ =>
-            dsimp only; rw [run_bind, run_sample]
-            exact hs ($ᵗ RNonce) _ _ fun _ => (hih k table _ used J z hinv).trans hmono
+            exact hs' ($ᵗ RNonce) _ _ fun _ =>
+              hs' ($ᵗ BitString n) _ _ fun _ => (hih k table _ J z).trans hmono
+          | fixed _ => exact hs' ($ᵗ RNonce) _ _ fun _ => (hih k table _ J z).trans hmono
           | target =>
             dsimp only
             simp only [ite_true, Bool.false_eq_true, ite_false, run_bind, run_sample]
-            exact abs_cylinderAcc_freshNonce_step_le r' n_c used J z hinv
+            exact abs_cylinderAcc_freshNonce_step_le r' n_c J z
               (fun n_s sk => resumpBlindLoop true j q rmsVec0 H_ae H_res a B r' k table
                 (some (st', .resume (some ⟨n_s, sk⟩))))
               (fun n_s sk => (resumpBlindLoop false j q rmsVec0 H_ae H_res a B r' k table
                 (some (st', .resume (some ⟨n_s, sk⟩)))).run fun _ => pure 0)
-              fun n_s sk _ => hih k table _ (insert (n_c, n_s) used) (insert (n_c, n_s) J)
-                (Function.update z (n_c, n_s) sk) fun p hp =>
-                  (Finset.mem_insert.mp hp).elim (fun h => h ▸ Finset.mem_insert_self _ _)
-                    (fun h => Finset.mem_insert_of_mem (hinv p h))
+              fun n_s sk _ => hih k table _ (insert (n_c, n_s) J) (Function.update z (n_c, n_s) sk)
 
 private theorem blindResump_avg_le
     [Fintype N] [Nonempty N] [DecidableEq N]
@@ -245,8 +240,8 @@ private theorem blindResump_avg_le
   rw [hconst]
   simpa only [cylinderAcc_empty, evalAgainstOracle, Probability.PMF.bind_apply_toReal,
     Finset.card_empty, zero_mul, zero_add, pow_zero, div_one, one_mul, mul_one] using
-    abs_cylinderAcc_blindLoop_sub_ideal_le j q rmsVec0 H_ae H_res a B q 0 [] none ∅ ∅
-      (fun _ => fun _ => false) (fun _ hx => absurd hx (Finset.notMem_empty _))
+    abs_cylinderAcc_blindLoop_sub_ideal_le j q rmsVec0 H_ae H_res a B q 0 [] none ∅
+      (fun _ => 0)
 
 end BlindCylinder
 
@@ -315,38 +310,38 @@ private theorem hybrid_step_hit_sum_le
     (isQueryBounded_resumpResLoop false j q rmsVec0 H_ae a hB f q 0 [] none)
   have hb2 := sum_predHitProb_le H_res key
     (isQueryBounded_resumpResLoop true j q rmsVec0 H_ae a hB f q 0 [] none)
-  push_cast at hb1 hb2 ⊢; linarith
+  push_cast at hb1 hb2 ⊢
+  linarith
+
+private noncomputable def hybSliceGame
+    (O : BitFixingOracle (ResKdfDomain Salt RNonce n) (BitString n) P)
+    (H_ae : SaltedAEDomain Salt K N n → BitString n)
+    (B : ResumpOnline Salt K N RNonce State n)
+    (k j : ℕ) (hj : j < q) (rmsVec0 : Fin q → BitString n) : Game :=
+  O.toPMF.bind fun H_res => (PMF.uniformOfFintype (BitString n)).bind fun rms_j =>
+    (PMF.uniformOfFintype Salt).bind fun a =>
+      ProbComp.eval ((resumpPreLoop k q (Function.update rmsVec0 ⟨j, hj⟩ rms_j)
+        a B q 0 [] none).run fun d => pure (combineOracle H_ae H_res d))
 
 private theorem hybrid_step_rew
     (O : BitFixingOracle (ResKdfDomain Salt RNonce n) (BitString n) P)
     (H_ae : SaltedAEDomain Salt K N n → BitString n)
     (B : ResumpOnline Salt K N RNonce State n)
     (j : ℕ) (hj : j < q) (rmsVec0 : Fin q → BitString n) :
-    (Game.advantage
-      (O.toPMF.bind fun H_res => (PMF.uniformOfFintype (BitString n)).bind fun rms_j =>
-        (PMF.uniformOfFintype Salt).bind fun a =>
-          ProbComp.eval ((resumpPreLoop j q (Function.update rmsVec0 ⟨j, hj⟩ rms_j)
-            a B q 0 [] none).run fun d => pure (combineOracle H_ae H_res d)))
-      (O.toPMF.bind fun H_res => (PMF.uniformOfFintype (BitString n)).bind fun rms_j =>
-        (PMF.uniformOfFintype Salt).bind fun a =>
-          ProbComp.eval ((resumpPreLoop (j + 1) q (Function.update rmsVec0 ⟨j, hj⟩ rms_j)
-            a B q 0 [] none).run fun d => pure (combineOracle H_ae H_res d))) : ℝ) =
+    (Game.advantage (hybSliceGame O H_ae B j j hj rmsVec0)
+      (hybSliceGame O H_ae B (j + 1) j hj rmsVec0) : ℝ) =
       |(Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card (BitString n) : ℝ)⁻¹ *
         ∑ rms_j : BitString n, ∑ H_res, (O.toPMF H_res).toReal *
           (Pr[(resumpPreLoop j q (Function.update rmsVec0 ⟨j, hj⟩ rms_j) a B q 0 [] none).run
               fun d => pure (combineOracle H_ae H_res d)] -
             Pr[(resumpPreLoop (j + 1) q (Function.update rmsVec0 ⟨j, hj⟩ rms_j)
               a B q 0 [] none).run fun d => pure (combineOracle H_ae H_res d)])| := by
-  have havg (k : ℕ) : (Game.succProbability (O.toPMF.bind fun H_res =>
-        (PMF.uniformOfFintype (BitString n)).bind fun rms_j =>
-          (PMF.uniformOfFintype Salt).bind fun a =>
-            ProbComp.eval ((resumpPreLoop k q (Function.update rmsVec0 ⟨j, hj⟩ rms_j) a B q 0 []
-              none).run fun d => pure (combineOracle H_ae H_res d))) : ℝ) =
+  have havg (k : ℕ) : (Game.succProbability (hybSliceGame O H_ae B k j hj rmsVec0) : ℝ) =
       (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card (BitString n) : ℝ)⁻¹ *
         ∑ rms_j : BitString n, ∑ H_res, (O.toPMF H_res).toReal *
           Pr[(resumpPreLoop k q (Function.update rmsVec0 ⟨j, hj⟩ rms_j) a B q 0 [] none).run
             fun d => pure (combineOracle H_ae H_res d)] := by
-    simp only [Game.coe_succProbability, Probability.PMF.bind_apply_toReal,
+    simp only [hybSliceGame, Game.coe_succProbability, Probability.PMF.bind_apply_toReal,
       Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul, Finset.mul_sum]
     rw [Finset.sum_comm]
     conv_lhs => arg 2; ext rms_j; rw [Finset.sum_comm]
@@ -362,15 +357,8 @@ private theorem bfrom_resump_hybrid_step_le
     (H_ae : SaltedAEDomain Salt K N n → BitString n)
     (B : ResumpOnline Salt K N RNonce State n) (hB : ∀ c, (B c).IsQueryBounded T)
     (j : ℕ) (hj : j < q) (rmsVec0 : Fin q → BitString n) :
-    (Game.advantage
-      (O.toPMF.bind fun H_res => (PMF.uniformOfFintype (BitString n)).bind fun rms_j =>
-        (PMF.uniformOfFintype Salt).bind fun a =>
-          ProbComp.eval ((resumpPreLoop j q (Function.update rmsVec0 ⟨j, hj⟩ rms_j)
-            a B q 0 [] none).run fun d => pure (combineOracle H_ae H_res d)))
-      (O.toPMF.bind fun H_res => (PMF.uniformOfFintype (BitString n)).bind fun rms_j =>
-        (PMF.uniformOfFintype Salt).bind fun a =>
-          ProbComp.eval ((resumpPreLoop (j + 1) q (Function.update rmsVec0 ⟨j, hj⟩ rms_j)
-            a B q 0 [] none).run fun d => pure (combineOracle H_ae H_res d))) : ℝ) ≤
+    (Game.advantage (hybSliceGame O H_ae B j j hj rmsVec0)
+      (hybSliceGame O H_ae B (j + 1) j hj rmsVec0) : ℝ) ≤
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (2 ^ n : ℝ)) +
         ((2 * ((q + 1) * (T + 1)) : ℕ) : ℝ) / (2 ^ n : ℝ) +
         ((q.choose 2 : ℕ) : ℝ) / (Fintype.card RNonce : ℝ) := by
@@ -467,14 +455,10 @@ public theorem bfrom_resump_mid_to_ideal_le [Fintype K] [DecidableEq K]
       ((q.choose 2 : ℕ) : ℝ) / (Fintype.card RNonce : ℝ))) fun H_ae =>
     (advantage_telescope (hybGame q O B H_ae) q).trans
       (Finset.sum_le_sum fun j hj => ?_)).trans_eq ?_
-  · have hrew (k : ℕ) : hybGame q O B H_ae k = (PMF.uniformOfFintype (Fin q → BitString n)).bind
-        fun rmsVec0 => (splitRes O).toPMF.bind fun H_res =>
-          (PMF.uniformOfFintype (BitString n)).bind fun rms_j =>
-            (PMF.uniformOfFintype Salt).bind fun a =>
-              ProbComp.eval ((resumpPreLoop k q
-                (Function.update rmsVec0 ⟨j, Finset.mem_range.mp hj⟩ rms_j)
-                a B q 0 [] none).run fun d => pure (combineOracle H_ae H_res d)) := by
-      dsimp only [hybGame]
+  · have hrew (k : ℕ) : hybGame q O B H_ae k =
+        (PMF.uniformOfFintype (Fin q → BitString n)).bind fun rmsVec0 =>
+          hybSliceGame (splitRes O) H_ae B k j (Finset.mem_range.mp hj) rmsVec0 := by
+      dsimp only [hybGame, hybSliceGame]
       conv_lhs => rw [← Probability.PMF.uniformOfFintype_update (ι := Fin q) (γ := BitString n)
         ⟨j, Finset.mem_range.mp hj⟩]
       simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
