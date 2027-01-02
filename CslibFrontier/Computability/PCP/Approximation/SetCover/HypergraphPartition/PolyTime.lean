@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Foundations.Data.List.FlatMapRange
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
@@ -100,45 +101,12 @@ theorem toSetSystem_eq (P : HypergraphPartitionSystem) :
           (List.range P.numParts).map fun j =>
             (List.range P.size).filter fun x => decide (P.part x i = j)⟩ := by rfl
 
-private theorem flatMap_range_map_length {α : Type*} (L D : ℕ) (f : ℕ → ℕ → α) :
-    ((List.range L).flatMap fun i => (List.range D).map (f i)).length = L * D := by
-  induction L with
-  | zero => simp
-  | succ L ih =>
-    simp [List.range_succ, List.flatMap_append, ih, Nat.succ_mul]
-
-private theorem flatMap_range_map_getElem {α : Type*} (L D : ℕ) (f : ℕ → ℕ → α) {k : ℕ}
-    (hk : k < ((List.range L).flatMap fun i => (List.range D).map (f i)).length) :
-    ((List.range L).flatMap fun i => (List.range D).map (f i))[k]'hk = f (k / D) (k % D) := by
-  induction L with
-  | zero => simp at hk
-  | succ L ih =>
-    have hlt : k < (L + 1) * D := flatMap_range_map_length (L + 1) D f ▸ hk
-    have hlen : ((List.range L).flatMap fun i => (List.range D).map (f i)).length = L * D :=
-      flatMap_range_map_length L D f
-    simp only [List.range_succ, List.flatMap_append, List.flatMap_cons, List.flatMap_nil,
-      List.append_nil]
-    rw [List.getElem_append]
-    split_ifs with h
-    · exact ih h
-    · have hD : 0 < D := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hlt
-      have hge : L * D ≤ k := hlen ▸ Nat.le_of_not_lt h
-      have hrem : k - L * D < D := by rw [Nat.succ_mul] at hlt; omega
-      have hdecomp : k = D * L + (k - L * D) := by rw [Nat.mul_comm]; omega
-      have hdiv : k / D = L := by
-        conv_lhs => rw [hdecomp]
-        rw [Nat.mul_add_div hD, Nat.div_eq_of_lt hrem, Nat.add_zero]
-      have hmod : k % D = k - L * D := by
-        conv_lhs => rw [hdecomp]
-        rw [Nat.mul_add_mod, Nat.mod_eq_of_lt hrem]
-      simp [hlen, hdiv, hmod]
-
 /-- `P.toSetSystem.sets` has exact length `P.numPartitions * P.numParts`. -/
 @[simp, scoped grind =]
 theorem length_toSetSystem_sets (P : HypergraphPartitionSystem) :
     P.toSetSystem.sets.length = P.numPartitions * P.numParts := by
-  rw [toSetSystem_eq]
-  exact flatMap_range_map_length P.numPartitions P.numParts _
+  rw [toSetSystem_eq, List.length_flatMap_range (K := P.numParts) (fun _ => by simp),
+    Nat.mul_comm]
 
 /-- Element membership in the `k`-th block of `P.toSetSystem.sets`: index `k` encodes partition
 `k / P.numParts` and block `k % P.numParts`. -/
@@ -153,7 +121,7 @@ theorem mem_toSetSystem_sets_getElem (P : HypergraphPartitionSystem)
   change x ∈ ((List.range P.numPartitions).flatMap fun i =>
       (List.range P.numParts).map fun j =>
         (List.range P.size).filter fun y => decide (P.part y i = j))[k.val]'hk ↔ _
-  rw [flatMap_range_map_getElem]
+  rw [Cslib.ForMathlib.List.getElem_flatMap_range_map]
   simp
 
 /-- Each partition of `P` covers `P.toSetSystem` with `P.numParts` blocks, so whenever

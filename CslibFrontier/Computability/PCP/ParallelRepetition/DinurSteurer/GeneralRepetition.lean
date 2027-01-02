@@ -286,6 +286,35 @@ theorem tensorPow_zero (G : PartialProjGame U V E A B) : G.tensorPow 0 = G := rf
 theorem tensorPow_succ (G : PartialProjGame U V E A B) (r : ℕ) :
     G.tensorPow (r + 1) = G.tensor (G.tensorPow r) := rfl
 
+/-- Coordinatewise endpoints of an edge in the `(r + 1)`-fold tensor power `G.tensorPow r`. -/
+theorem powTEquivFin_tensorPow_endpoints (G : PartialProjGame U V E A B)
+    (r : ℕ) (e : PowT E r) (i : Fin (r + 1)) :
+    powTEquivFin U r ((G.tensorPow r).src e) i = G.src (powTEquivFin E r e i) ∧
+      powTEquivFin V r ((G.tensorPow r).dst e) i = G.dst (powTEquivFin E r e i) := by
+  induction r with
+  | zero => exact ⟨rfl, rfl⟩
+  | succ k ih =>
+    rcases e with ⟨_, er⟩
+    refine Fin.cases ⟨rfl, rfl⟩ (fun j => ?_) i
+    simpa [powTEquivFin, tensorPow_succ] using ih er j
+
+/-- Coordinatewise acceptance characterization for an edge in the `(r + 1)`-fold tensor power
+`G.tensorPow r`. -/
+theorem tensorPow_π_eq_some_iff (G : PartialProjGame U V E A B)
+    (r : ℕ) (e : PowT E r) (a : PowT A r) (b : PowT B r) :
+    (G.tensorPow r).π e a = some b ↔
+      ∀ i : Fin (r + 1), G.π (powTEquivFin E r e i) (powTEquivFin A r a i) =
+        some (powTEquivFin B r b i) := by
+  induction r with
+  | zero => exact ⟨fun h i => by rw [Fin.eq_zero i]; exact h, fun h => h 0⟩
+  | succ k ih =>
+    rcases e with ⟨e₀, er⟩
+    rcases a with ⟨a₀, ar⟩
+    rcases b with ⟨b₀, br⟩
+    rw [tensorPow_succ, tensor_π_eq_some_iff, ih]
+    exact ⟨fun ⟨h0, hr⟩ i => Fin.cases h0 (fun j => by simpa [powTEquivFin] using hr j) i,
+      fun h => ⟨by simpa [powTEquivFin] using h 0, fun j => by simpa [powTEquivFin] using h j.succ⟩⟩
+
 /-- Right degree in a tensor product multiplies. -/
 @[simp, scoped grind =]
 theorem degR_tensor [Fintype E] [Fintype E₂] (G : PartialProjGame U V E A B)
@@ -725,32 +754,6 @@ namespace Cslib.PCP.Encoded.LabelCoverRepetition
 open Finset Cslib.Complexity Cslib.PCP.ParallelRepetition
 open Cslib.PCP.ParallelRepetition.DinurSteurer
 
-private lemma powTEquivFin_tensorPow_endpoints {U V E A B : Type*} (G : PartialProjGame U V E A B)
-    (r : ℕ) (e : PowT E r) (i : Fin (r + 1)) :
-    powTEquivFin U r ((G.tensorPow r).src e) i = G.src (powTEquivFin E r e i) ∧
-      powTEquivFin V r ((G.tensorPow r).dst e) i = G.dst (powTEquivFin E r e i) := by
-  induction r with
-  | zero => exact ⟨rfl, rfl⟩
-  | succ k ih =>
-    rcases e with ⟨_, er⟩
-    refine Fin.cases ⟨rfl, rfl⟩ (fun j => ?_) i
-    simpa [powTEquivFin, PartialProjGame.tensorPow_succ] using ih er j
-
-private lemma tensorPow_π_eq_some_iff {U V E A B : Type*} (G : PartialProjGame U V E A B)
-    (r : ℕ) (e : PowT E r) (a : PowT A r) (b : PowT B r) :
-    (G.tensorPow r).π e a = some b ↔
-      ∀ i : Fin (r + 1), G.π (powTEquivFin E r e i) (powTEquivFin A r a i) =
-        some (powTEquivFin B r b i) := by
-  induction r with
-  | zero => exact ⟨fun h i => by rw [Fin.eq_zero i]; exact h, fun h => h 0⟩
-  | succ k ih =>
-    rcases e with ⟨e₀, er⟩
-    rcases a with ⟨a₀, ar⟩
-    rcases b with ⟨b₀, br⟩
-    rw [PartialProjGame.tensorPow_succ, PartialProjGame.tensor_π_eq_some_iff, ih]
-    exact ⟨fun ⟨h0, hr⟩ i => Fin.cases h0 (fun j => by simpa [powTEquivFin] using hr j) i,
-      fun h => ⟨by simpa [powTEquivFin] using h 0, fun j => by simpa [powTEquivFin] using h j.succ⟩⟩
-
 /-- The lifted `PartialProjGame` of an encoded graph `g` has value at most `1 - unsatVal(g)`. -/
 theorem val_ofEncodedGraph_le {β γ : Type} [DecidableEq γ] (g : Graph (β → γ)) (N : ℕ)
     (hN : ∀ d ∈ g.edges, d.src < N ∧ d.dst < N) :
@@ -803,10 +806,10 @@ theorem one_sub_unsatVal_pow_succ_le_val_tensorPow {β γ : Type} [DecidableEq �
     rw [Fintype.card_congr eE, Fintype.card_fun, Fintype.card_fin, Fintype.card_fin]
   have hs_eq : ∀ e, (fun j => (powTEquivFin (Fin N) r ((G.tensorPow r).src e) j).val) =
       fun j => (g.edges.get (eE e j)).src := fun e =>
-    funext fun j => by rw [(powTEquivFin_tensorPow_endpoints G r e j).left]; rfl
+    funext fun j => by rw [(G.powTEquivFin_tensorPow_endpoints r e j).left]; rfl
   have hd_eq : ∀ e, (fun j => (powTEquivFin (Fin N) r ((G.tensorPow r).dst e) j).val) =
       fun j => (g.edges.get (eE e j)).dst := fun e =>
-    funext fun j => by rw [(powTEquivFin_tensorPow_endpoints G r e j).right]; rfl
+    funext fun j => by rw [(G.powTEquivFin_tensorPow_endpoints r e j).right]; rfl
   have hfilt_card :
       (#(univ.filter fun e : PowT (Fin g.edges.length) r =>
           (G.tensorPow r).π e (f ((G.tensorPow r).src e)) =
@@ -815,8 +818,8 @@ theorem one_sub_unsatVal_pow_succ_le_val_tensorPow {β γ : Type} [DecidableEq �
         (fun d => projectionEval d.constraint (τ d.src) (τ d.dst)) := by
     rw [edges_pow, List.countP_map, countP_tuples]
     refine Finset.card_equiv eE fun e => ?_
-    simp only [mem_filter, mem_univ, true_and, tensorPow_π_eq_some_iff, Function.comp_apply, f, h,
-      Equiv.apply_symm_apply, hs_eq e, hd_eq e]
+    simp only [mem_filter, mem_univ, true_and, PartialProjGame.tensorPow_π_eq_some_iff,
+      Function.comp_apply, f, h, Equiv.apply_symm_apply, hs_eq e, hd_eq e]
     simp [G, PartialProjGame.ofEncodedGraph, repEdge, projectionEval, eE, funext_iff]
   rw [← hτ, Graph.unsatFrac_toGraph, PartialProjGame.satFrac_eq, hcard, hfilt_card,
     length_edges_pow, Nat.cast_pow, sub_eq_iff_eq_add, ← add_div,
