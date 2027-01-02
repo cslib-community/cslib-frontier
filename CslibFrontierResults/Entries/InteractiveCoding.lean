@@ -51,8 +51,8 @@ register_result "schulman-tree-code-existence" where
   topic := "coding theory"
   sources := [
     { paper := Gelles2017,
-      theorem := "Definition 2.1, Definition 2.2, Lemma 2.1, and Theorem 2.2 (with 2d - 1 \
-        difference-alphabet repair)",
+      theorem := "Definition 2.1, Definition 2.2, Lemma 2.1, and Theorem 2.2 (with \
+        consecutive-residue difference-alphabet bound of at most 2d - 1)",
       locator := "Author v1.3 (Oct. 2019), Sections 2.1.1-2.1.2, printed pp. 8-11 \
         (PDF pp. 12-15)" },
     { paper := BravermanRao2014,
@@ -73,12 +73,15 @@ register_result "schulman-tree-code-existence" where
     T.HasDistance δ with constant output alphabet size q ≤ 2 * (4 * (2 * |α| - 1)) ^ \
     (1 / (1 - δ)) + 2 (independent of depth), realized by lower-triangular Toeplitz convolutional \
     codes over ZMod p chosen via Bertrand's postulate and Tychonoff compactness on ℕ → ZMod p. \
-    Repairs the difference-alphabet size in Gelles v1.3 Theorem 2.2 (p. 10) from d to 2d - 1 for \
-    general prime-field embeddings. Corollaries establish the relative suffix-distance equivalence \
-    (Gelles Lemma 2.1) and the sharp δ = 1 finite-alphabet impossibility over any nontrivial input \
-    alphabet. Non-constructive existence only (no polynomial-time construction or decoding bound). \
-    Historically credits Schulman (STOC 1993 / IEEE TIT 1996); paywalled publisher PDFs and \
-    published FnT TCS 2017 / IEEE TIT 2014 typesettings were not directly inspected."
+    Repairs the difference-alphabet count in Gelles v1.3 Theorem 2.2 (p. 10) from d = |α| to \
+    at most 2d - 1 distinct pairwise differences for the chosen consecutive-residue embedding \
+    of α into {0, ..., d - 1} ⊆ ZMod p (as proved in exists_inj_diff_card_le; arbitrary \
+    prime-field embeddings can exceed 2d - 1 differences). Corollaries establish the relative \
+    suffix-distance equivalence (Gelles Lemma 2.1) and the sharp δ = 1 finite-alphabet \
+    impossibility over any nontrivial input alphabet. Non-constructive existence only (no \
+    polynomial-time construction or decoding bound). Historically credits Schulman (STOC 1993 \
+    / IEEE TIT 1996); paywalled publisher PDFs and published FnT TCS 2017 / IEEE TIT 2014 \
+    typesettings were not directly inspected."
 
 register_result "braverman-rao-binary-block-tree-code" where
   title := "Existence of infinite binary block tree codes with relative block distance below 1/2"
