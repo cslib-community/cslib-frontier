@@ -24,6 +24,8 @@ import Mathlib.Tactic.Linarith
 * `Cslib.ForMathlib.Finset.sum_mul_le_of_card_support_le`: sums of bounded products with few
   nonzero factors.
 * `Cslib.ForMathlib.Finset.abs_prod_le_one`: products of coefficients bounded by one.
+* `Cslib.ForMathlib.Finset.abs_prod_sub_prod_le`: products of bounded factors move by at most
+  the number of factors times the bound times the change of one factor.
 * `Cslib.ForMathlib.List.abs_sum_map_le`: a sum of at most unit integers is bounded by the list
   length.
 
@@ -80,6 +82,36 @@ theorem abs_prod_le_one [CommRing R] [LinearOrder R] [IsStrictOrderedRing R] (s 
     {f : ι → R} (h : ∀ i ∈ s, |f i| ≤ 1) : |∏ i ∈ s, f i| ≤ 1 :=
   (abs_prod s f).trans_le (prod_le_one₀ (fun _ _ => abs_nonneg _) h)
 
+
+/-- **Telescoping product bound.** If all factors `u i` and `v i` are at most `a ≥ 1` in absolute
+value and `|u i - v i| ≤ δ` for all `i ∈ s`, then
+`|∏ i ∈ s, u i - ∏ i ∈ s, v i| ≤ s.card * a ^ s.card * δ`. -/
+theorem abs_prod_sub_prod_le [CommRing R] [LinearOrder R] [IsStrictOrderedRing R] (s : Finset ι)
+    {u v : ι → R} {a δ : R} (ha : 1 ≤ a) (hu : ∀ i ∈ s, |u i| ≤ a) (hv : ∀ i ∈ s, |v i| ≤ a)
+    (huv : ∀ i ∈ s, |u i - v i| ≤ δ) :
+    |∏ i ∈ s, u i - ∏ i ∈ s, v i| ≤ s.card * a ^ s.card * δ := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simp
+  | insert j s hj ih =>
+    have hδ : 0 ≤ δ := (abs_nonneg _).trans (huv j (mem_insert_self j s))
+    have ih := ih (fun i hi => hu i (mem_insert_of_mem hi))
+      (fun i hi => hv i (mem_insert_of_mem hi)) (fun i hi => huv i (mem_insert_of_mem hi))
+    have hvs : |∏ i ∈ s, v i| ≤ a ^ s.card :=
+      (abs_prod s v).trans_le ((prod_le_prod₀ (fun _ _ => abs_nonneg _)
+        fun i hi => hv i (mem_insert_of_mem hi)).trans_eq (by rw [prod_const]))
+    have hpow : a ^ s.card ≤ a ^ (s.card + 1) := pow_le_pow_right₀ ha (Nat.le_succ _)
+    rw [prod_insert hj, prod_insert hj, card_insert_of_notMem hj]
+    calc |u j * ∏ i ∈ s, u i - v j * ∏ i ∈ s, v i|
+        = |u j * (∏ i ∈ s, u i - ∏ i ∈ s, v i) + (u j - v j) * ∏ i ∈ s, v i| := by ring_nf
+      _ ≤ a * (s.card * a ^ s.card * δ) + δ * a ^ s.card := by
+          refine (abs_add_le _ _).trans (add_le_add ?_ ?_) <;> rw [abs_mul]
+          · exact mul_le_mul (hu j (mem_insert_self j s)) ih (abs_nonneg _) (by linarith)
+          · exact mul_le_mul (huv j (mem_insert_self j s)) hvs (abs_nonneg _) hδ
+      _ = s.card * a ^ (s.card + 1) * δ + a ^ s.card * δ := by ring
+      _ ≤ s.card * a ^ (s.card + 1) * δ + a ^ (s.card + 1) * δ := by
+          gcongr
+      _ = ((s.card + 1 : ℕ) : R) * a ^ (s.card + 1) * δ := by push_cast; ring
 
 end Cslib.ForMathlib.Finset
 

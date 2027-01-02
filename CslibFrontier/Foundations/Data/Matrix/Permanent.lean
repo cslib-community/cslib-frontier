@@ -16,7 +16,6 @@ import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.GroupTheory.Perm.Fin
-import Mathlib.Tactic.Ring
 
 /-!
 # Laplace expansion of the permanent
@@ -134,30 +133,6 @@ end Matrix
 
 namespace Matrix
 
-private theorem abs_prod_sub_prod_le {ι R : Type*}
-    [CommRing R] [LinearOrder R] [IsStrictOrderedRing R]
-    (s : Finset ι) (a b : ι → R) {ε : R}
-    (ha : ∀ i ∈ s, |a i| ≤ 1) (hb : ∀ i ∈ s, |b i| ≤ 1) (hd : ∀ i ∈ s, |a i - b i| ≤ ε) :
-    |∏ i ∈ s, a i - ∏ i ∈ s, b i| ≤ (s.card : R) * ε := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | @insert x s hx ih =>
-    have hmem {i} (hi : i ∈ s) : i ∈ insert x s := Finset.mem_insert_of_mem hi
-    have hpa := ih (fun _ hi => ha _ (hmem hi)) (fun _ hi => hb _ (hmem hi))
-      (fun _ hi => hd _ (hmem hi))
-    have hpb : |∏ i ∈ s, b i| ≤ 1 := abs_prod_le_one s fun _ hi => hb _ (hmem hi)
-    have h1 := (abs_mul (a x) _).trans_le <|
-      (mul_le_of_le_one_left (abs_nonneg _) (ha x (Finset.mem_insert_self x s))).trans hpa
-    have h2 := (abs_mul (a x - b x) _).trans_le <|
-      (mul_le_of_le_one_right (abs_nonneg _) hpb).trans (hd x (Finset.mem_insert_self x s))
-    rw [Finset.prod_insert hx, Finset.prod_insert hx, Finset.card_insert_of_notMem hx]
-    calc |a x * ∏ i ∈ s, a i - b x * ∏ i ∈ s, b i|
-        = |a x * (∏ i ∈ s, a i - ∏ i ∈ s, b i) + (a x - b x) * ∏ i ∈ s, b i| := by ring_nf
-      _ ≤ |a x * (∏ i ∈ s, a i - ∏ i ∈ s, b i)| + |(a x - b x) * ∏ i ∈ s, b i| := abs_add_le _ _
-      _ ≤ (s.card : R) * ε + ε := add_le_add h1 h2
-      _ = ((s.card + 1 : ℕ) : R) * ε := by push_cast; ring
-
 /-- Entrywise permanent perturbation bound: if `A, B : Matrix α α R` satisfy `|A i j| ≤ 1`,
 `|B i j| ≤ 1`, and `|A i j - B i j| ≤ ε` for all `i, j`, then
 `|A.permanent - B.permanent| ≤ (Fintype.card α)! · (Fintype.card α) · ε`. -/
@@ -170,8 +145,9 @@ theorem abs_permanent_sub_le {α R : Type*} [Fintype α] [DecidableEq α]
   have hbound := abs_sum_le_card_mul (Finset.univ : Finset (Equiv.Perm α))
     (f := fun σ => ∏ i, A (σ i) i - ∏ i, B (σ i) i) (A := (Fintype.card α : R) * ε)
     fun σ _ => by
-      simpa only [Finset.card_univ] using
-        abs_prod_sub_prod_le Finset.univ (fun i => A (σ i) i) (fun i => B (σ i) i)
+      simpa only [Finset.card_univ, one_pow, mul_one] using
+        Cslib.ForMathlib.Finset.abs_prod_sub_prod_le Finset.univ le_rfl
+          (u := fun i => A (σ i) i) (v := fun i => B (σ i) i)
           (fun i _ => hA (σ i) i) (fun i _ => hB (σ i) i) (fun i _ => hd (σ i) i)
   simpa only [Finset.card_univ, Fintype.card_perm, mul_assoc] using hbound
 
