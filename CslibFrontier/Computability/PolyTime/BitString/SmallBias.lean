@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.BitString.Enumeration
 public import CslibFrontier.Foundations.Data.BitString.List.Dot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.List.OfFn
 import Mathlib.Data.List.GetD
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -175,19 +176,11 @@ private theorem poweringMasks_eq_ofFn (n k : ℕ) :
         (List.ofFn ((equivFin w).symm (finProdFinEquiv.symm j).1))
         (List.ofFn ((equivFin w).symm (finProdFinEquiv.symm j).2)) := by
   dsimp only
-  rw [List.ofFn_mul]
   simp only [poweringMasks, enumList_eq_ofFn, List.flatMap, List.map_ofFn, Function.comp_def]
-  apply congrArg List.flatten
-  apply congrArg List.ofFn
-  funext i
-  apply congrArg List.ofFn
-  funext j
-  have hpair : (⟨i * 2 ^ smallBiasDegree n k + j, by nlinarith [i.isLt, j.isLt]⟩ :
-      Fin (2 ^ smallBiasDegree n k * 2 ^ smallBiasDegree n k)) = finProdFinEquiv (i, j) := by
-    apply Fin.ext
-    change (i : ℕ) * 2 ^ smallBiasDegree n k + j = j + 2 ^ smallBiasDegree n k * i
-    ring
-  rw [hpair, Equiv.symm_apply_apply]
+  exact Cslib.ForMathlib.List.flatten_ofFn_ofFn fun i j =>
+    poweringWord (fieldTable (smallBiasDegree n k)) n
+      (List.ofFn ((equivFin (smallBiasDegree n k)).symm i))
+      (List.ofFn ((equivFin (smallBiasDegree n k)).symm j))
 
 /-- Under a uniform seed pair, the explicitly evaluated family is `1/k`-biased. The uniform
 seed order is exactly the double enumeration used by `poweringMasks`. -/
@@ -298,13 +291,6 @@ theorem isSmallBias_poweringMasks_ceil (n : ℕ) {ε : ℝ} (hε : 0 < ε) :
 square-and-multiply against a multiplication table `tab`. -/
 @[expose] def poweringBit (tab : List (List (List Bool))) (x y : List Bool) (i : ℕ) : Bool :=
   listDot (listRow tab.length 0 (powerWordBinary tab x i)) y
-
-private theorem fieldOfBits_listRow_zero {F : Type*} [Field F] [Algebra (ZMod 2) F] {w : ℕ}
-    (B : Module.Basis (Fin w) (ZMod 2) F) (word : List Bool) :
-    fieldOfBits B (listRow w 0 word) = fieldOfBits B word := by
-  rw [listRow_zero, fieldOfBits_ofFn_eq_basisEquivBits_symm, fieldOfBits,
-    basisEquivBits_symm_apply]
-  rfl
 
 /-- For any multiplication table of a basis `B` in which `[true]` represents `1`,
 `poweringBit tab (List.ofFn x) (List.ofFn y) i` computes `⟨enc (r ^ i), enc s⟩` for every

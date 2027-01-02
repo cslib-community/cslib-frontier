@@ -19,8 +19,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Repla
 # Polynomial time relative to an oracle in polynomial space
 
 Relative to an oracle language decided within polynomial space, polynomial time and
-nondeterministic polynomial time are within polynomial space [Arora and Barak, Theorem
-3.7][AroraBarak09]: `NP^A ⊆ NPSPACE = PSPACE` for `A ∈ PSPACE`.
+nondeterministic polynomial time are within polynomial space. The proofs are direct; see
+[Arora and Barak, §§3.4 and 4.1][AroraBarak09] for background on oracles and space bounds.
 
 A computation in polynomial time relative to `A` is the clocked run, with every coin fixed to
 `false`, of a finite oracle machine (`Cslib.Probability.IsOraclePPTOn.exists_fin_run_pure_false`).
@@ -37,9 +37,6 @@ bounded existential quantification (`Cslib.Complexity.setOf_exists_mem_PSPACE`).
 
 ## Main results
 
-* `Cslib.Complexity.exists_computableInO_of_mem_PSPACE`,
-  `Cslib.Complexity.mem_PSPACE_of_computableInO`: `PSPACE` in terms of computability within
-  explicit bounds.
 * `Cslib.Complexity.mem_PSPACE_of_isVerifier`: certificate search within polynomial space.
 * `Cslib.Complexity.ComputableInPolyTimeWithOracle.exists_computableInO`: polynomial time
   relative to an oracle in `PSPACE` is within polynomial space.
@@ -58,25 +55,6 @@ open _root_.Turing _root_.Turing.MultiTapeTM
 
 variable {α β : Type} {enc : α ↪ List Bool}
 
-/-! ### `PSPACE` through explicit time and space bounds -/
-
-/-- A problem in `PSPACE` has a decider within explicit bounds, the space polynomial in the
-length of the encoded instance. -/
-theorem exists_computableInO_of_mem_PSPACE {L : Set α} (hL : L ∈ PSPACE enc) :
-    ∃ T S, PolyBounded (fun a => (enc a).length) S ∧
-      ∃ f : α → Bool, Turing.MultiTapeTM.ComputableInOWithOutput f enc encBool T S ∧ ∀ a, a ∈ L ↔
-        f a =
-        true :=
-  let ⟨f, T, S, hf, hS, hL⟩ := mem_PSPACE_iff_computableInO.mp hL
-  ⟨T, S, hS, f, hf, hL⟩
-
-/-- A decider within polynomial space puts a problem in `PSPACE`. -/
-theorem mem_PSPACE_of_computableInO {L : Set α} {f : α → Bool} {T S : α → ℕ}
-    (hf : Turing.MultiTapeTM.ComputableInOWithOutput f enc encBool T S)
-      (hS : PolyBounded (fun a => (enc a).length) S)
-    (hL : ∀ a, a ∈ L ↔ f a = true) : L ∈ PSPACE enc :=
-  mem_PSPACE_iff_computableInO.mpr ⟨f, T, S, hf, hS, hL⟩
-
 /-! ### Certificate search -/
 
 /-- **Certificate search in polynomial space.** A problem with a verifier decidable within
@@ -89,7 +67,7 @@ theorem mem_PSPACE_of_isVerifier {p : Polynomial ℕ} {V : α × List Bool → B
       ∃ w : List Bool, w.length = p.eval (enc a).length ∧ V (a, w) = true) :
     L ∈ PSPACE enc := by
   have hB : {x | V x = true} ∈ PSPACE (encProd enc encBits) :=
-    mem_PSPACE_of_computableInO hV hS fun _ => Iff.rfl
+    mem_PSPACE_iff_computableInO.mpr ⟨V, T, S, hV, hS, fun _ => Iff.rfl⟩
   have hℓ : Turing.MultiTapeTM.ComputableInPolyTime (fun a : α => p.eval (enc a).length) enc
       encUnary :=
     (Turing.MultiTapeTM.ComputableInPolyTime.unary_eval p).comp (.encoding_length enc)
@@ -108,7 +86,7 @@ theorem ComputableInPolyTimeWithOracle.exists_computableInO {A : Set (List Bool)
     {f : α → β} {output : β ↪ List Bool} (hA : A ∈ PSPACE encBits)
     (hf : ComputableInPolyTimeWithOracle A f enc output) :
     ∃ T S, PolyBounded (fun a => (enc a).length) S ∧ ComputableInOWithOutput f enc output T S := by
-  obtain ⟨TA, SA, hSA, g, hg, hgA⟩ := exists_computableInO_of_mem_PSPACE hA
+  obtain ⟨g, TA, SA, hg, hSA, hgA⟩ := mem_PSPACE_iff_computableInO.mp hA
   have hg' : g = fun w => decide (w ∈ A) := funext fun w =>
     Bool.eq_iff_iff.mpr ⟨fun h => decide_eq_true ((hgA w).mpr h),
       fun h => (hgA w).mp (of_decide_eq_true h)⟩
@@ -124,13 +102,12 @@ theorem ComputableInPolyTimeWithOracle.exists_computableInO {A : Set (List Bool)
 
 /-- **`P` relative to an oracle in `PSPACE` is within `PSPACE`.** -/
 theorem PWithOracle_subset_PSPACE {A : Set (List Bool)} (hA : A ∈ PSPACE encBits) :
-    PWithOracle A enc ⊆ PSPACE enc := fun _ ⟨_, hf, hL⟩ =>
-  let ⟨_, _, hS, h⟩ := hf.exists_computableInO hA
-  mem_PSPACE_of_computableInO h hS hL
+    PWithOracle A enc ⊆ PSPACE enc := fun _ ⟨f, hf, hL⟩ =>
+  let ⟨T, S, hS, h⟩ := hf.exists_computableInO hA
+  mem_PSPACE_iff_computableInO.mpr ⟨f, T, S, h, hS, hL⟩
 
-/-- **`NP` relative to an oracle in `PSPACE` is within `PSPACE`** [Arora and Barak, Theorem
-3.7][AroraBarak09]: the verifier runs within polynomial space, and its certificates are searched
-within polynomial space. -/
+/-- **`NP` relative to an oracle in `PSPACE` is within `PSPACE`.** The direct proof simulates the
+verifier in polynomial space and searches for an accepting certificate by reusing workspace. -/
 theorem NPWithOracle_subset_PSPACE {A : Set (List Bool)} (hA : A ∈ PSPACE encBits) :
     NPWithOracle A enc ⊆ PSPACE enc := fun _ hL =>
   let ⟨_, _, hV, hL⟩ := mem_NPWithOracle.1 hL

@@ -1280,7 +1280,7 @@ theorem isNash_extractRatStrategies {m n : ℕ} {A B : Matrix (Fin m) (Fin n) �
         simp [yr, yq, IntegerTableau.basicSolRat_of_notMem_basisSet tabQ hj]
   have hxr_ne : xr ≠ 0 := by
     intro hx0
-    have hy0 : yr = 0 := (eq_zero_iff_eq_zero_of_completelyLabeled hP_feas hQ_feas hcl).1 hx0
+    have hy0 : yr = 0 := (eq_zero_iff_eq_zero_of_completelyLabeled hcl).1 hx0
     refine hne (Prod.ext
       (basisSet_eq_image_of_basicSolRat_ne_zero hTP Sum.inr_injective fun j hs0 => ?_)
       (basisSet_eq_image_of_basicSolRat_ne_zero hTQ Sum.inl_injective fun i hr0 => ?_))

@@ -57,7 +57,9 @@ graph between `A` and `B` (`hammingEdges`); counting them from either side gives
 * `hammingDist_eq_one_iff`: Hamming distance one.
 * `update_eq_of_hammingDist_le_one`, `update_not_eq_of_hammingDist_le_one`: functions at distance
   at most one differ at most at one coordinate.
-* `hammingDist_update_update`: updating two functions at the same coordinate.
+* `hammingDist_update_update`, `Cslib.ForMathlib.hammingDist_update_le_one`,
+  `Cslib.ForMathlib.hammingDist_update_update_le_two`: Hamming distance bounds under single and
+  double coordinate updates.
 * `hammingDist_add_left`, `hammingDist_add_right`: translations are isometries.
 * `Cslib.ForMathlib.hammingNorm_sub`: over additive groups, the distance is the norm of the
   difference.
@@ -157,6 +159,21 @@ theorem hammingDist_eq_one_iff {x y : ∀ i, β i} :
 theorem hammingDist_update_of_ne [DecidableEq ι] {x : ∀ i, β i} {i : ι} {v : β i}
     (h : x i ≠ v) : hammingDist x (update x i v) = 1 :=
   hammingDist_eq_one_iff.2 ⟨i, by simpa using h, fun j hj => (update_of_ne hj _ _).symm⟩
+
+/-- Updating one coordinate changes a function at Hamming distance at most `1`. -/
+theorem Cslib.ForMathlib.hammingDist_update_le_one [DecidableEq ι] (x : ∀ i, β i) (i : ι)
+    (v : β i) : hammingDist x (update x i v) ≤ 1 := by
+  by_cases h : x i = v
+  · subst h
+    simp
+  · exact (hammingDist_update_of_ne h).le
+
+/-- Updating two coordinates changes a function at Hamming distance at most `2`. -/
+theorem Cslib.ForMathlib.hammingDist_update_update_le_two [DecidableEq ι] (x : ∀ i, β i)
+    (i j : ι) (a : β i) (b : β j) :
+    hammingDist x (update (update x i a) j b) ≤ 2 :=
+  (hammingDist_triangle x (update x i a) _).trans <|
+    Nat.add_le_add (hammingDist_update_le_one x i a) (hammingDist_update_le_one _ j b)
 
 /-- Two functions at Hamming distance at most one that differ at `i` differ only at `i`: changing
 the `i`-th coordinate of the first to that of the second gives the second. -/

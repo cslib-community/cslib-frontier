@@ -123,26 +123,6 @@ section Lifts
 
 variable (S : WordSignatureScheme) (H : List Bool → List Bool → List Bool)
 
-private theorem close_typedPush_of_close {Q R : Type}
-    {A : ExecAdversary 2 AttestInput AttestOutput AttestNetQ AttestNetR Q R}
-    {C : Finset (Fin 2)} {Z : Environment 2 AttestInput AttestOutput Q R}
-    (hclose : Computational.Close (UC.exec (piPlatQuote S H) A C Z)
-      (UC.exec fplatQuote.toProtocol (compSim (attestSim S H) A) C Z))
-    {bZ fuelR fuelI : ℕ → List Bool → ℕ} {tA : ℕ → ℕ} (hAq : ∀ κ, (A κ C).IsExtQueryBounded (tA κ))
-    (hZq : ∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z))
-    (hfuelR : ∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ) ≤ fuelR κ z)
-    (hfuelI : ∀ κ z, ucPullBridgeFuel (bZ κ z) (2 * tA κ) ≤ fuelI κ z) :
-    Computational.Close
-      (fun κ z => TypedPush.exec (ucTypedPushSystem (piPlatQuote S H) A C Z κ) z (fuelR κ z))
-      (fun κ z => TypedPush.exec (ucTypedPushSystem fplatQuote.toProtocol
-        (compSim (attestSim S H) A) C Z κ) z (fuelI κ z)) :=
-  (Computational.Close.of_eval_eq fun κ z =>
-    eval_exec_ucTypedPushSystem (piPlatQuote S H) A C Z κ z (hZq κ z) (hAq κ) (hfuelR κ z)).trans
-    (hclose.trans (Computational.Close.of_eval_eq fun κ z =>
-      (eval_exec_ucTypedPushSystem fplatQuote.toProtocol (compSim (attestSim S H) A) C Z κ z
-        (hZq κ z) (isExtQueryBounded_compSim_attestSim S H A κ (tA κ) C (hAq κ))
-        (hfuelI κ z)).symm))
-
 /-- Tight total-call budget `max (qKG + κ) qSign` for `piPlatQuote S H κ C`, improving on
 `Machine.IsBounded.comp`'s `2 * max (qKG + κ) qSign + 1` (only `.tickAttest` when registered calls
 `S.sign`). Pass to `TypedPush.isQueryBounded_run_ucTypedPushSystem` for real-run budgets. -/
@@ -395,7 +375,8 @@ theorem close_piPlatQuote_typedPush_of_protocolCap (hS : S.EUFCMA) (hCR : Collis
       (fun κ z => TypedPush.exec (ucTypedPushSystem (piPlatQuote S H) A C Z κ) z (fuelR κ z))
       (fun κ z => TypedPush.exec (ucTypedPushSystem fplatQuote.toProtocol
         (compSim (attestSim S H) A) C Z κ) z (fuelI κ z)) :=
-  close_typedPush_of_close S H (platQuote_close S hS H hCR hH A C Z hZ hfit) hAq hZq hfuelR hfuelI
+  typedPush_of_close_two_fuel (platQuote_close S hS H hCR hH A C Z hZ hfit) hZq hAq
+    (fun κ => isExtQueryBounded_compSim_attestSim S H A κ (tA κ) C (hAq κ)) hfuelR hfuelI
 
 /-- Lift `piPlatQuote_execCut_witness` into `ucTypedPushSystem`: preserves `attestExecCutTarget`
 (`Profile.execCut`) simulator eligibility and tester admission, and gives `Computational.Close`
@@ -422,7 +403,8 @@ theorem piPlatQuote_typedPush_execCut (hS : S.EUFCMA) (hCR : CollisionResistant 
                   (compSim (attestSim S H) A) C Z κ) z (fuelI κ z)) := by
   have hw := piPlatQuote_execCut_witness S hS H hCR hH control hA
   exact ⟨hw.eligible, fun C _ hAq Z hZ => ⟨hw.carry C Z hZ, fun hZq hfuelR hfuelI =>
-    close_typedPush_of_close S H (hw.close C Z hZ) hAq hZq hfuelR hfuelI⟩⟩
+    typedPush_of_close_two_fuel (hw.close C Z hZ) hZq hAq
+      (fun κ => isExtQueryBounded_compSim_attestSim S H A κ _ C (hAq κ)) hfuelR hfuelI⟩⟩
 
 section ExecCutPPT
 

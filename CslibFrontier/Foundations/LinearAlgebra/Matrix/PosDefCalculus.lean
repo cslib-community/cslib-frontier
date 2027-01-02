@@ -40,6 +40,7 @@ index types `ι`:
   `Matrix.PosDef.log_det_sub_log_det_le_trace`,
   `Matrix.PosDef.log_det_sub_log_det_eq_trace_iff`, `Matrix.PosDef.log_det_le_of_le`,
   `Matrix.PosDef.log_det_concave`, `Matrix.PosDef.log_det_strictConcave`).
+* Minkowski’s determinant inequality (`Cslib.ForMathlib.Matrix.PosDef.det_rpow_add_le`).
 -/
 
 open Finset Filter Topology
@@ -362,3 +363,45 @@ theorem PosDef.log_det_strictConcave {A B : Matrix ι ι ℝ} (hA : A.PosDef) (h
 end LogDetInequalities
 
 end Matrix
+
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
+
+variable {ι : Type*} [Fintype ι] [DecidableEq ι]
+
+/-- Minkowski's determinant inequality for real positive definite matrices,
+[PolyanskiyWu2025], CUP prepublication 2024-08-16, Corollary 3.17, p. 65.
+Normalize each determinant to one and use log-determinant concavity. -/
+theorem PosDef.det_rpow_add_le [Nonempty ι] {A B : Matrix ι ι ℝ}
+    (hA : A.PosDef) (hB : B.PosDef) :
+    A.det ^ (Fintype.card ι : ℝ)⁻¹ + B.det ^ (Fintype.card ι : ℝ)⁻¹ ≤
+      (A + B).det ^ (Fintype.card ι : ℝ)⁻¹ := by
+  let n : ℝ := Fintype.card ι
+  let a := A.det ^ n⁻¹
+  let b := B.det ^ n⁻¹
+  have hn : 0 < n := by unfold n; positivity
+  have ha : 0 < a := Real.rpow_pos_of_pos hA.det_pos _
+  have hb : 0 < b := Real.rpow_pos_of_pos hB.det_pos _
+  have norm_det {M : Matrix ι ι ℝ} (hM : M.PosDef) (r : ℝ) (hr : 0 < r) :
+      Real.log (r⁻¹ • M).det = Real.log M.det - n * Real.log r := by
+    rw [det_smul, Real.log_mul (by positivity) hM.det_pos.ne', Real.log_pow, Real.log_inv]
+    unfold n
+    ring
+  have unit_det {M : Matrix ι ι ℝ} (hM : M.PosDef) :
+      Real.log ((M.det ^ n⁻¹)⁻¹ • M).det = 0 := by
+    rw [norm_det hM _ (Real.rpow_pos_of_pos hM.det_pos _), Real.log_rpow hM.det_pos,
+      mul_inv_cancel_left₀ hn.ne', sub_self]
+  have h := (hA.smul (inv_pos.mpr ha)).log_det_concave (hB.smul (inv_pos.mpr hb))
+    (by positivity : 0 ≤ a / (a + b)) (by positivity : 0 ≤ b / (a + b))
+    (by rw [← add_div, div_self (by positivity)])
+  rw [unit_det hA, unit_det hB, mul_zero, mul_zero, add_zero, smul_smul, smul_smul,
+    show a / (a + b) * a⁻¹ = (a + b)⁻¹ by field_simp,
+    show b / (a + b) * b⁻¹ = (a + b)⁻¹ by field_simp, ← smul_add,
+    norm_det (hA.add hB) _ (by positivity)] at h
+  apply (Real.log_le_log_iff (show 0 < a + b by positivity)
+    (Real.rpow_pos_of_pos (hA.add hB).det_pos _)).mp
+  rw [Real.log_rpow (hA.add hB).det_pos, le_inv_mul_iff₀ hn]
+  exact sub_nonneg.mp h
+
+end Cslib.ForMathlib.Matrix

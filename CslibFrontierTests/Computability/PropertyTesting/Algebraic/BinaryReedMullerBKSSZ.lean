@@ -27,22 +27,22 @@ namespace CslibFrontierTests.BinaryReedMullerBKSSZ
 -- 1. Concrete exact minimum distance and `(2 ^ (d + 1) - 1)`-wise uniformity witnesses.
 example :
     Code.minDist (Code.reedMuller (ZMod 2) 4 2 : Set ((Fin 4 → ZMod 2) → ZMod 2)) = (4 : ℕ∞) := by
-  simpa using (minDist_and_kwise_reedMuller_zmod2 (n := 4) (d := 2) (by decide)).1
+  simpa using (minDist_and_kwise_reedMuller_zmod2 (n := 4) (d := 2)).1
 
 example :
     Code.minDist (Code.reedMuller (ZMod 2) 0 0 : Set ((Fin 0 → ZMod 2) → ZMod 2)) = (1 : ℕ∞) := by
-  simpa using (minDist_and_kwise_reedMuller_zmod2 (n := 0) (d := 0) (by decide)).1
+  simpa using (minDist_and_kwise_reedMuller_zmod2 (n := 0) (d := 0)).1
 
 example (S : Finset (Fin 4 → ZMod 2)) (hS : #S < 8) :
     Function.Surjective
       (fun (g : Code.reedMuller (ZMod 2) 4 2) (x : S) => g.val x.val) :=
-  (minDist_and_kwise_reedMuller_zmod2 (n := 4) (d := 2) (by decide)).2.1 S hS
+  (minDist_and_kwise_reedMuller_zmod2 (n := 4) (d := 2)).2.1 S hS
 
 open scoped Classical in
 example (S : Finset (Fin 4 → ZMod 2)) (hS : #S < 8) (y : S → ZMod 2) :
     #{g : Code.reedMuller (ZMod 2) 4 2 | (fun x : S => g.val x.val) = y} * 2 ^ #S =
       Fintype.card (Code.reedMuller (ZMod 2) 4 2) :=
-  (minDist_and_kwise_reedMuller_zmod2 (n := 4) (d := 2) (by decide)).2.2 S hS y
+  (minDist_and_kwise_reedMuller_zmod2 (n := 4) (d := 2)).2.2 S hS y
 
 -- 2. Concrete AKKLR `(d + 1)`-flat characterization witnesses (positive, negative, and `n ≤ d`).
 example (x₀ : Fin 3 → ZMod 2) (v : FlatFrame 3 2) :

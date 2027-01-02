@@ -64,7 +64,9 @@ properness stated on p. 555 does not hold for that definition.
   `2 ≤ m` (Fig. 6.2).
 * `isIntercode_iff_isBiprefix_isUniformlySynchronous`: `𝓛_{inter_n}` is the class of bifix
   codes that are uniformly synchronous with delay `n`; hence
-  `𝓛_{inter} = 𝓛_b ∩ 𝓛_{unif-synch} ∩ Q` (`exists_isIntercode_iff`).
+  `𝓛_{inter} = 𝓛_b ∩ 𝓛_{unif-synch} ∩ Q` (`exists_isIntercode_iff`) and
+  `𝓛_{inter} = 𝓛_b ∩ 𝓛_{unif-synch}`
+  (`exists_isIntercode_iff_isBiprefix_isUniformlySynchronous`).
 
 ## References
 
@@ -169,6 +171,13 @@ theorem exists_isIntercode_iff :
     ⟨n, hb.isIntercode_of_isUniformlySynchronous hε hs⟩⟩
   obtain ⟨hε, hb, hs⟩ := isIntercode_iff_isBiprefix_isUniformlySynchronous.mp h
   exact ⟨hε, hb, ⟨n, hs⟩, fun w hw => h.isPrimitive hw⟩
+
+/-- `𝓛_{inter} = 𝓛_b ∩ 𝓛_{unif-synch}` (for codes in `X⁺`): a language is an intercode of some
+index iff it is a bifix code of nonempty words that is uniformly synchronous with some delay. -/
+theorem exists_isIntercode_iff_isBiprefix_isUniformlySynchronous :
+    (∃ n, IsIntercode n K) ↔ [] ∉ K ∧ IsBiprefix K ∧ ∃ n, IsUniformlySynchronous K n := by
+  simp only [isIntercode_iff_isBiprefix_isUniformlySynchronous]
+  exact ⟨fun ⟨n, hε, hb, hs⟩ => ⟨hε, hb, n, hs⟩, fun ⟨hε, hb, n, hs⟩ => ⟨n, hε, hb, hs⟩⟩
 
 /-! ### Block encoding -/
 

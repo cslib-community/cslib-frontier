@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Quantum.DensityMatrix
-import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 
 /-!
@@ -20,6 +19,10 @@ state with an operator under the trace gives the corresponding vector expectatio
 
 ## Main results
 
+* `Cslib.Quantum.pureState_mul_pureState`: the product of two pure-state matrices is a scaled
+  outer product.
+* `Cslib.Quantum.pureState_mul_pureState_of_inner_eq_zero`: orthogonal defining vectors give a
+  zero matrix product.
 * `Cslib.Quantum.pureState_smul`: the exact scalar multiplication rule.
 * `Cslib.Quantum.pureState_smul_of_norm_eq_one`: global phases leave the projector unchanged.
 * `Cslib.Quantum.trace_mul_pureState`: the trace pairing is the vector expectation.
@@ -39,15 +42,31 @@ open Matrix
 
 variable {ι : Type*}
 
+/-- The product of two pure-state matrices is their inner product times the corresponding
+outer product. No normalization assumption is needed. -/
+theorem pureState_mul_pureState [Fintype ι] (ψ φ : EuclideanSpace ℂ ι) :
+    pureState ψ * pureState φ = inner ℂ ψ φ • vecMulVec ψ.ofLp (star φ.ofLp) := by
+  have h (u : EuclideanSpace ℂ ι) : pureState u = vecMulVec u.ofLp (star u.ofLp) := by
+    ext i j
+    simp only [pureState_apply, vecMulVec_apply, Pi.star_apply]
+  rw [h ψ, h φ, vecMulVec_mul_vecMulVec, dotProduct_comm, ← EuclideanSpace.inner_eq_star_dotProduct]
+  ext i j
+  simp only [vecMulVec_apply, Matrix.smul_apply, Pi.smul_apply, smul_eq_mul]
+  ring
+
+/-- Pure-state matrices with orthogonal defining vectors multiply to zero. -/
+theorem pureState_mul_pureState_of_inner_eq_zero [Fintype ι]
+    {ψ φ : EuclideanSpace ℂ ι} (h : inner ℂ ψ φ = 0) :
+    pureState ψ * pureState φ = 0 := by
+  rw [pureState_mul_pureState, h, zero_smul]
+
 /-- The outer product of a unit vector is idempotent. -/
 theorem pureState_mul_self_of_norm_eq_one [Fintype ι] (ψ : EuclideanSpace ℂ ι) (hψ : ‖ψ‖ = 1) :
     pureState ψ * pureState ψ = pureState ψ := by
-  have h : pureState ψ = Matrix.vecMulVec ψ.ofLp (star ψ.ofLp) := by
-    ext i j
-    simp only [pureState_apply, Matrix.vecMulVec_apply, Pi.star_apply]
-  rw [h, Matrix.vecMulVec_mul_vecMulVec,
-    Cslib.ForMathlib.EuclideanSpace.star_dotProduct_self_eq_norm_sq,
-    hψ, Complex.ofReal_one, one_pow, one_smul]
+  rw [pureState_mul_pureState, inner_self_eq_norm_sq_to_K, hψ, RCLike.ofReal_one,
+    one_pow, one_smul]
+  ext i j
+  simp only [pureState_apply, Matrix.vecMulVec_apply, Pi.star_apply]
 
 /-- Multiplying a vector by a scalar scales its projector by the squared scalar modulus. -/
 theorem pureState_smul (c : ℂ) (ψ : EuclideanSpace ℂ ι) :
@@ -92,11 +111,7 @@ theorem trace_mul_pureState [Fintype ι] (M : Matrix ι ι ℂ) (ψ : EuclideanS
 `Tr(|ψ⟩⟨ψ| |φ⟩⟨φ|) = |⟨ψ, φ⟩|²`. -/
 theorem trace_pureState_mul_pureState [Fintype ι] (ψ φ : EuclideanSpace ℂ ι) :
     (pureState ψ * pureState φ).trace = ((‖inner ℂ ψ φ‖ ^ 2 : ℝ) : ℂ) := by
-  have h (u : EuclideanSpace ℂ ι) : pureState u = Matrix.vecMulVec u.ofLp (star u.ofLp) := by
-    ext i j
-    exact pureState_apply u i j
-  rw [h ψ, h φ, Matrix.vecMulVec_mul_vecMulVec, Matrix.trace_vecMulVec, dotProduct_smul,
-    smul_eq_mul, dotProduct_comm (v := star ψ.ofLp), ← EuclideanSpace.inner_eq_star_dotProduct,
+  rw [pureState_mul_pureState, Matrix.trace_smul, Matrix.trace_vecMulVec, smul_eq_mul,
     ← EuclideanSpace.inner_eq_star_dotProduct, ← inner_conj_symm, Complex.conj_mul',
     Complex.norm_conj, Complex.ofReal_pow]
 

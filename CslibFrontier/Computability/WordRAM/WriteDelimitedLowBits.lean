@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.ListArray
+public import CslibFrontier.Computability.WordRAM.RegisterFlow
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import Cslib.Computability.Encoding.Delimit
 import CslibFrontier.Computability.WordRAM.DelimitedBlock
@@ -67,6 +68,10 @@ def code : Code .exact 7 :=
   .seq (ram_exact[zero ← #0; one ← #1])
     (.seq (.loop (.lt zero padding) padBody)
       (.seq (.loop (.lt zero width) bitBody) (ram_exact[*dst ← zero; dst ← dst + one])))
+
+/-- Padding, width, value and cursor are inputs; the final delimiter always advances the cursor. -/
+theorem regFlow_code : code.regFlow = ⟨{padding, width, value, dst}, {dst, 4, 5}⟩ := by
+  decide +kernel
 
 private theorem pad_exec {w d : ℕ} (p : ℕ) (x : Data 7)
     (hp : x.regs padding = p) (hd : x.regs dst = d)

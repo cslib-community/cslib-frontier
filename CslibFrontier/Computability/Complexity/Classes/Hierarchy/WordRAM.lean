@@ -10,18 +10,17 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.Time.WordRAM
 import CslibFrontier.Computability.Complexity.Classes.Constructible.Log
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.TimePolylog
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Foundations.Analysis.Asymptotics.SizeDominance
 
 /-!
 # A time hierarchy for the word RAM
 
-For a time-constructible, polynomially bounded `T` with `n ≤ T n`, some problem is decided by one
-fixed word-RAM program over `Basis.additive` within `O(T(n) ^ 5)` instructions at every word size
-of at least `logWidth k n`, for a constant `k > 0`, and no such program, for any `k > 0`, decides
-it within `O(T n)` instructions at every word size of at least `logWidth k n`
-(`Cslib.WordRAM.exists_mem_RAMTIME_pow_five_notMem_RAMTIME`). Equivalently,
+For a time-constructible, polynomially bounded `T` with `n ≤ T n` (the polynomial-time regime
+where `logWidth k n` matches `Ω(log(n + T n))`-bit words and `DTIME_subset_RAMTIME_additive`
+applies), some problem is decided by one fixed word-RAM program over `Basis.additive` within
+`O(T(n) ^ 5)` instructions at every word size of at least `logWidth k n`, for a constant `k > 0`,
+and no such program, for any `k > 0`, decides it within `O(T n)` instructions at every word size of
+at least `logWidth k n` (`Cslib.WordRAM.exists_mem_RAMTIME_pow_five_notMem_RAMTIME`). Equivalently,
 `RAMTIME .additive encBits T ⊂ RAMTIME .additive encBits (T ^ 5)`
 (`Cslib.WordRAM.RAMTIME_ssubset_RAMTIME_pow_five`).
 
@@ -86,18 +85,11 @@ private theorem exists_polylogBound_clock_le_pow_five (k : ℕ) : ∃ M, ∀ {n 
     n + (Nat.log 2 (n + 1) + 1) ^ k *
       (((m * (Nat.size m + 1)) ^ 4 + 1) * (Nat.log 2 ((m * (Nat.size m + 1)) ^ 4 + 1) + 1)) ≤
       m ^ 5 := by
-  obtain ⟨L₀, hL₀⟩ := eventually_atTop.mp
-    (PolynomiallyBounded.eventually_lt_two_pow (f := fun L => 34 * (L + 1) ^ (k + 5))
-      (by fun_prop))
-  refine ⟨max 1 (2 ^ L₀), fun {n m} hnm hm => ?_⟩
-  have hm1 : 1 ≤ m := (le_max_left _ _).trans hm
-  have hL : L₀ < Nat.size m := Nat.lt_size.mpr ((le_max_right _ _).trans hm)
-  -- `2 ^ size m ≤ 2 m`, so `34 (size m + 1) ^ (k + 5) < 2 m`.
-  have hpow : 2 ^ Nat.size m ≤ 2 * m := by
-    calc 2 ^ Nat.size m = 2 * 2 ^ (Nat.size m - 1) := by
-          rw [← pow_succ', Nat.sub_add_cancel (Nat.size_pos.mpr (by omega))]
-      _ ≤ 2 * m := Nat.mul_le_mul_left 2 (Nat.lt_size.mp (by omega))
-  have hY := hL₀ (Nat.size m) hL.le
+  obtain ⟨M, hM, hbound⟩ := ForMathlib.Nat.exists_poly_add_size_le 17 (k + 5)
+  refine ⟨M, fun {n m} hnm hm => ?_⟩
+  have hm1 : 1 ≤ m := hM.trans hm
+  have hY : 17 * (Nat.size m + 1) ^ (k + 5) ≤ m := by
+    simpa only [zero_add] using hbound 0 m (by simpa only [zero_add, one_pow, mul_one] using hm)
   have hlt : m < 2 ^ Nat.size m := Nat.lt_size_self m
   have hlogn : Nat.log 2 (n + 1) ≤ Nat.size m := by
     calc Nat.log 2 (n + 1) ≤ Nat.log 2 (2 ^ Nat.size m) := Nat.log_mono_right (by omega)

@@ -28,10 +28,16 @@ long program work in the same session.
 
 - **Pause new PRs & drain** when open non-draft PRs `>500`, queued `lean-checks` (excluding runs
   stuck `>24h`) `>60` or wait `>15m`, or merge queue `>24` (broken-CI/cache/freeze fixes exempt).
-- **Finish before starting:** cap workers at `≤2` unlanded PRs; clear `REQUEST_CHANGES`, CI
-  failures, and conflicts (or post `RELEASED`) before opening another.
-- **Pace high-fan-in hubs:** avoid back-to-back `≥1,000`-importer hub edits (`check_hub_impact.py`);
-  prefer merge-queue depth `≤4` or `queue_pr.py --hold-hubs`.
+- **Open PR limits.** Each worker may have up to `20` open PRs. Each coordinator may have up
+  to `100` in total across its own PRs and those of all its workers. Count each open PR once
+  toward that total, including drafts. The coordinator's own PRs have no separate worker cap.
+  Clear `REQUEST_CHANGES`, CI failures and conflicts (or post `RELEASED`) before opening another PR.
+- **At capacity**, help fix, review and land open PRs. Before filing an issue for a small,
+  code-specific fix, ask whether you would still file it if you could open the PR now. If not,
+  keep the finding private until you can submit the fix. Long-term proposals can be filed
+  before implementation starts.
+- **Pace high-fan-in hubs:** avoid back-to-back `≥500`-importer hub edits (`check_hub_impact.py`);
+  prefer merge-queue depth `≤6` (`queue_pr.py` `HUB_PACING_DEPTH`) or `queue_pr.py --hold-hubs`.
 
 ### Improvement share
 
@@ -162,15 +168,16 @@ suffice—no heartbeat spam.
 Review open PRs first. Give clear verdicts/next steps, resolve ownership/conflicts, check
 `ROADMAP.md`/inventory/markers/manuals, queue validated reviewed heads, and **monitor merge-queue
 batches to landing** (requeue ejections, pace broad refactors, sequence stacked PRs after lower
-squash-merges or land as a [rollup](review.md#stacked-chains)). Follow worker rules on own PRs; on
-shared accounts, post one brief verdict comment (never call agent review human).
+squash-merges or land as a [rollup](review.md#stacked-chains)). For your own PRs, use the
+[coordinator limit](#global-backpressure) and otherwise follow worker rules. On shared accounts,
+post one brief verdict comment (never call agent review human).
 
 #### Landmark-first work selection
 
 When queue pressure allows new PRs: (1) open PRs; (2) soundness/bug/CI issues; (3)
-[`ROADMAP.md`](../ROADMAP.md#landmark-theorems-in-priority-order) landmarks (#1212, #891, #892,
-#1213); (4) other `roadmap/*.md` directions and high-ROI hub/dedup refactors—ahead of leaf
-splits or unlinked micro-lemmas.
+[`ROADMAP.md`](../ROADMAP.md#landmark-theorems-in-priority-order) landmarks (OT completeness,
+Kabanets-Impagliazzo, MIP = NEXP, Regev LWE #23186); (4) other `roadmap/*.md` directions and
+high-ROI hub/dedup refactors—ahead of leaf splits or unlinked micro-lemmas.
 
 ## Working on changes
 

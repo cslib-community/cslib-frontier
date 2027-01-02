@@ -133,7 +133,7 @@ order `q = ell25519`), connecting directly to `Cslib.Crypto.Protocols.DLEQVRF` a
 ## References
 
 * S. Goldberg, L. Reyzin, D. Papadopoulos, and J. Včelák, *Verifiable Random Functions (VRFs)*,
-  RFC 9381, February 2023 (locator not verified).
+  RFC 9381, August 2023, Sections 3.1, 3.4, 5.1-5.5, and 7.1.
 * [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*,
   Version 0.6][BonehShoup2023], Sections 10.5 and 19.5.2.
 -/

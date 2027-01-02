@@ -38,7 +38,8 @@ interactive `k₀`-round provers with recursive `4 ^ k₀` tree-forking extracti
 
 * **Transcript-tree soundness (`IPATreeAdversary`)**: for `n ↦ 2 ^ k n` in unary poly-time,
   extracting a `DLRelation` reduces to `vectorRelationGame` and `DiscreteLog` in strict PPT
-  (`DiscreteLog.negligible_ipaTreeSoundGame`, `ipaTreeSound_succWithin_of_control`,
+  (`DiscreteLog.negligible_ipaTreeSoundGame`, `exists_withinControlProfile_ipaTreeToVectorRel`,
+  `exists_withinDiscreteLogControl_ipaTreeToDL`, `ipaTreeSound_succWithin_of_control`,
   `DiscreteLog.succProbability_ipaTreeAcceptGame_le`).
 * **Interactive `4 ^ k₀` extraction (`IPAKProver`, `ipaKTreeExtract`)**: for constant `k₀`,
   `4`-ary rewinding constructs a `4 ^ k₀`-leaf tree in strict PPT (`isPPTOn_ipaKTreeExtract`),
@@ -185,7 +186,11 @@ theorem polynomiallyBounded_ipaTreeToDLControlProfile {k₁ s₁ c₁ d₁ k₂ 
     PolynomiallyBounded (ipaTreeToDLControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B).profile :=
   polynomiallyBounded_vectorRelControlSteps (polynomiallyBounded_keepPrepPostSteps hB)
 
-private theorem exists_withinControlProfile_ipaTreeToVectorRel {k : ℕ → ℕ}
+/-- Finite-control bound for `ipaTreeToVectorRelAdversary k A`: fixed existential reduction
+overheads `(k₁, s₁, c₁, d₁)` depending only on `(F, k)` (independent of `n`, `B`, and `A`) lift
+any `WithinIPATreeControl` adversary to `WithinVectorRelControl` at profile
+`keepPrepPostControlProfile k₁ s₁ c₁ d₁ B`. -/
+theorem exists_withinControlProfile_ipaTreeToVectorRel {k : ℕ → ℕ}
     (hk : ComputableInPolyTime (fun n => 2 ^ k n) encUnary encUnary) :
     ∃ k₁ s₁ c₁ d₁ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ ∀ (n : ℕ) (B : ControlProfile) (A : F.IPATreeAdversary),
         F.WithinIPATreeControl n B A →
@@ -210,6 +215,26 @@ private theorem exists_withinControlProfile_ipaTreeToVectorRel {k : ℕ → ℕ}
     (hlens n B (fun q => A q.1 q.2) hA).congr fun p => by
       simp [ipaTreeToVectorRelAdversary, ProbComp.eval_map]⟩
 
+/-- Finite-control reduction from `WithinIPATreeControl` directly to `WithinDiscreteLogControl`:
+fixed existential reduction overheads `(k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂)` depending only on `(F, k)`
+(independent of `setup`, `ε_dl`, `m`, `n`, `B`, and `A`) lift any `WithinIPATreeControl` adversary
+through `vectorRelationToDLAdversary ∘ ipaTreeToVectorRelAdversary` to `WithinDiscreteLogControl`
+at profile `ipaTreeToDLControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B`. -/
+theorem exists_withinDiscreteLogControl_ipaTreeToDL {k : ℕ → ℕ}
+    (hk : ComputableInPolyTime (fun n => 2 ^ k n) encUnary encUnary) :
+    ∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
+      ∀ (n : ℕ) (B : ControlProfile) (A : F.IPATreeAdversary),
+        F.WithinIPATreeControl n B A →
+        F.WithinDiscreteLogControl n (ipaTreeToDLControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B)
+          (F.vectorRelationToDLAdversary (fun n => 2 * 2 ^ k n + 1)
+            (F.ipaTreeToVectorRelAdversary k A)) := by
+  obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, hvec⟩ := F.exists_withinControlProfile_ipaTreeToVectorRel hk
+  obtain ⟨k₂, s₂, c₂, d₂, hc₂, hd₂, hdl⟩ :=
+    F.exists_withinControlProfile_vectorRelationToDLAdversary
+      (computableInPolyTime_ipaTreeVecLen hk)
+  exact ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂,
+    fun n B A hA => hdl n _ _ (hvec n B A hA)⟩
+
 end ControlProfileReduction
 
 /-- Pointwise soundness bound: `ipaTreeSoundGame` success probability is at most
@@ -225,32 +250,48 @@ theorem ipaTreeSoundGame_le_vectorRelationGame (setup : ℕ → PMF F.Desc) (k :
     PMF.bind_map, ProbComp.eval_bind, ProbComp.eval_pure]
   refine Probability.PMF.bind_apply_mono_on_support _ true fun d _ =>
     Probability.PMF.bind_apply_mono_on_support _ true fun vec hvec => ?_
-  obtain ⟨gensVec, rfl⟩ := F.mem_support_vectorSampleGensWord n d (2 * 2 ^ k n + 1) hvec
-  rw [PMF.bind_bind]
-  refine Probability.PMF.bind_apply_mono_on_support _ true fun out _ => ?_
-  rw [PMF.pure_bind, PMF.pure_apply, PMF.pure_apply]
-  simp only [true_eq_decide_iff]
-  let gw := ipaGensFromList (2 ^ k n) (List.ofFn fun j => F.encode d (gensVec j))
-  by_cases hL : F.ipaTreeAcceptProp d (k n) gw out ∧
-      ∃ relWord, F.ipaExtractTreeWord d out.tree = IPAExtractResultWord.relation relWord
-  · have ⟨⟨gens, P, t, hgw, hP, ht, hacc⟩, relWord, hext⟩ := hL
-    have hgensEq : F.ipaGensOfVec d (2 ^ k n) gensVec = gens := F.toWord_injective d (2 ^ k n)
-      ((F.ipaGensFromList_ofFn d (2 ^ k n) gensVec).symm.trans hgw.symm)
-    have hR : ∃ gens' : Fin (2 * 2 ^ k n + 1) → F.Carrier d,
-        (List.ofFn fun j => F.encode d (gens' j)) = (List.ofFn fun j => F.encode d (gensVec j)) ∧
-        F.IsVectorRelation d gens' (ipaDecompWordToVectorRel
-          ((F.ipaExtractTreeWord d out.tree).relation?.getD ⟨[], [], 0⟩)) := by
-      rw [show (F.ipaExtractTreeWord d out.tree).relation?.getD ⟨[], [], 0⟩ = relWord by
-        simp [hext, IPAExtractResultWord.relation?]]
-      obtain ⟨rel, hrel⟩ := F.ipaExtractTreeWord_relation_spec d t gens P hacc (ht.symm ▸ hext)
-      exact ⟨gensVec, rfl, F.isVectorRelation_ipaDecompWordToVectorRel d (2 ^ k n) gensVec
-        (rel := hgensEq ▸ rel) (by
-          subst hgensEq
-          exact hrel)⟩
-    simp only [gw] at hL
-    simp only [hL, hR, and_self, ↓reduceIte, le_rfl]
-  · simp only [gw] at hL
-    simp only [hL, ↓reduceIte, zero_le]
+  by_cases hord : 2 * 2 ^ k n + 1 + 2 ≤ F.order d
+  · obtain ⟨gensVec, rfl, _, _, _⟩ :=
+      F.mem_support_vectorSampleGensWord n d (2 * 2 ^ k n + 1) hord hvec
+    rw [PMF.bind_bind]
+    refine Probability.PMF.bind_apply_mono_on_support _ true fun out _ => ?_
+    rw [PMF.pure_bind, PMF.pure_apply, PMF.pure_apply]
+    simp only [true_eq_decide_iff]
+    let gw := ipaGensFromList (2 ^ k n) (List.ofFn fun j => F.encode d (gensVec j))
+    by_cases hL : F.ipaTreeAcceptProp d (k n) gw out ∧
+        ∃ relWord, F.ipaExtractTreeWord d out.tree = IPAExtractResultWord.relation relWord
+    · have ⟨⟨gens, P, t, hgw, hP, ht, hacc⟩, relWord, hext⟩ := hL
+      have hgensEq : F.ipaGensOfVec d (2 ^ k n) gensVec = gens := F.toWord_injective d (2 ^ k n)
+        ((F.ipaGensFromList_ofFn d (2 ^ k n) gensVec).symm.trans hgw.symm)
+      have hR : ∃ gens' : Fin (2 * 2 ^ k n + 1) → F.Carrier d,
+          (List.ofFn fun j => F.encode d (gens' j)) = (List.ofFn fun j => F.encode d (gensVec j)) ∧
+          F.IsVectorRelation d gens' (ipaDecompWordToVectorRel
+            ((F.ipaExtractTreeWord d out.tree).relation?.getD ⟨[], [], 0⟩)) := by
+        rw [show (F.ipaExtractTreeWord d out.tree).relation?.getD ⟨[], [], 0⟩ = relWord by
+          simp [hext, IPAExtractResultWord.relation?]]
+        obtain ⟨rel, hrel⟩ := F.ipaExtractTreeWord_relation_spec d t gens P hacc (ht.symm ▸ hext)
+        exact ⟨gensVec, rfl, F.isVectorRelation_ipaDecompWordToVectorRel d (2 ^ k n) gensVec
+          (rel := hgensEq ▸ rel) (by
+            subst hgensEq
+            exact hrel)⟩
+      simp only [gw] at hL
+      simp only [hL, hR, and_self, ↓reduceIte, le_rfl]
+    · simp only [gw] at hL
+      simp only [hL, ↓reduceIte, zero_le]
+  · rw [F.vectorSampleGensWord_of_lt n d (by omega),
+      ProbComp.eval_pure, PMF.mem_support_pure_iff] at hvec
+    subst hvec
+    rw [PMF.bind_bind]
+    refine Probability.PMF.bind_apply_mono_on_support _ true fun out _ => ?_
+    rw [PMF.pure_bind, PMF.pure_apply, PMF.pure_apply]
+    have hnot : ¬ (F.ipaTreeAcceptProp d (k n) (ipaGensFromList (2 ^ k n) []) out ∧
+        ∃ relWord, F.ipaExtractTreeWord d out.tree = IPAExtractResultWord.relation relWord) := by
+      rintro ⟨⟨gens, _, _, hgw, _, _, _⟩, _⟩
+      have hlen := congrArg (fun w => w.g.length) hgw
+      simp only [IPAGens.toWord, ipaGensFromList, List.length_ofFn, List.take_nil,
+        List.length_nil] at hlen
+      exact absurd hlen (Nat.ne_of_gt (Nat.two_pow_pos _))
+    simp only [true_eq_decide_iff, hnot, ↓reduceIte, zero_le]
 
 /-- Pointwise acceptance decomposition: every accepting `2 ^ (k n)` transcript tree either yields
 a valid extracted witness (`ipaTreeWitnessGame`) or a nontrivial relation (`ipaTreeSoundGame`). -/
@@ -282,12 +323,12 @@ theorem succProbability_ipaTreeAcceptGame_le (setup : ℕ → PMF F.Desc) (k : �
       exact le_self_add
   · simp only [hL, ↓reduceIte, zero_le]
 
-/-- **Concrete finite-control multi-round soundness**: there exist reduction overheads
-`(k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂)` depending only on `(F, k)` (independent of `setup`, `ε_dl`,
-`hdl`, `m`, `n`, `B`, and `A`) such that any `DiscreteLog` bound `ε_dl` within
-`WithinDiscreteLogControl` yields a finite-control soundness bound on `ipaTreeSoundGame` with the
-explicit profile shape `ipaTreeToDLControlProfile` and additive slack
-`1 / m n + 3 * (2 * 2 ^ k n + 1) / 2 ^ n`. -/
+/-- **Concrete finite-control multi-round soundness**: there exist fixed existential reduction
+overheads `(k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂)` depending only on `(F, k)` (independent of `setup`,
+`ε_dl`, `hdl`, `m`, `n`, `B`, and `A`) such that any `DiscreteLog` bound `ε_dl` within
+`WithinDiscreteLogControl` yields a finite-control soundness bound on `ipaTreeSoundGame` at
+profile `ipaTreeToDLControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B` with additive slack
+`((len * (len + 3) / 2 + 1) / m n + 3 * len / 2 ^ n)` (where `len = 2 * 2 ^ k n + 1`). -/
 theorem ipaTreeSound_succWithin_of_control {k : ℕ → ℕ}
     (hk : ComputableInPolyTime (fun n => 2 ^ k n) encUnary encUnary) :
     ∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
@@ -296,16 +337,21 @@ theorem ipaTreeSound_succWithin_of_control {k : ℕ → ℕ}
         ∀ {m : ℕ → ℕ}, (∀ n, 0 < m n) → (∀ n, ∀ desc ∈ (setup n).support, m n ≤ F.order desc) →
         Game.SuccWithin (F.ipaTreeSoundGame setup k) (WithinIPATreeControl F) fun n B =>
           ε_dl n (ipaTreeToDLControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B) +
-            1 / (m n : ℝ≥0) + 3 * (2 * 2 ^ k n + 1 : ℝ≥0) / 2 ^ n := by
+            (((2 * 2 ^ k n + 1) * (2 * 2 ^ k n + 4) / 2 + 1 : ℕ) : ℝ≥0) / (m n : ℝ≥0) +
+            3 * (2 * 2 ^ k n + 1 : ℝ≥0) / 2 ^ n := by
   obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, hvec⟩ := F.exists_withinControlProfile_ipaTreeToVectorRel hk
   obtain ⟨k₂, s₂, c₂, d₂, hc₂, hd₂, hdlVec⟩ :=
     F.succWithin_vectorRelationGame_of_discreteLog_controlWithin
       (computableInPolyTime_ipaTreeVecLen hk)
   refine ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂,
     fun setup ε_dl hdl m hm0 hm n B A hA => ?_⟩
-  simpa [ipaTreeToDLControlProfile, Nat.cast_add, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] using
-    (F.ipaTreeSoundGame_le_vectorRelationGame setup k A n).trans
-      (hdlVec setup hdl hm0 hm n _ _ (hvec n B A hA))
+  have hadd : 2 * 2 ^ k n + 1 + 3 = 2 * 2 ^ k n + 4 := by omega
+  have hle := (F.ipaTreeSoundGame_le_vectorRelationGame setup k A n).trans
+    (hdlVec setup hdl hm0 hm n _ _ (hvec n B A hA))
+  dsimp only at hle
+  rw [hadd] at hle
+  simpa [ipaTreeToDLControlProfile, Nat.cast_add, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
+    using hle
 
 /-- **Asymptotic multi-round transcript-tree soundness under `DiscreteLog`**: when `n ↦ 2 ^ k n`
 is computable in unary polynomial time, every uniform strict-PPT `IPATreeAdversary` succeeds in
@@ -1147,9 +1193,38 @@ private theorem honestIPAKProver_run_eq_one (k₀ n : ℕ) (d : F.Desc) :
       (F.roundOfWord?_eq_some_iff d _ _).mpr rfl]
     simp only [PMF.bind_apply, hstep, mul_one, PMF.tsum_coe]
 
-/-- **Completeness of `honestIPAKProver k₀`**: the honest prover accepts with probability `1`
-and yields extraction bound `1 - geomFour k₀ * (12 / (m - 1) + 4 / 2 ^ n)` for order `≥ m ≥ 2`. -/
-theorem honestIPAKProver_completeness (setup : ℕ → PMF F.Desc) (k₀ n : ℕ) :
+private lemma honestIPAKProver_accept_on_ge (k₀ n : ℕ) (d : F.Desc)
+    (hord : 2 * 2 ^ k₀ + 3 ≤ F.order d) :
+    ((F.ipaSampleGensWord n d (2 ^ k₀)).eval.bind fun gw =>
+      ((F.honestIPAKProver k₀).commit n (d, gw)).eval.bind fun com =>
+      match F.gensOfWord? d (2 ^ k₀) gw, F.carrierOfWord? d com.target with
+      | some gens, some target => F.ipaKRunPMF (F.honestIPAKProver k₀) n d k₀ gens target com.state
+      | _, _ => PMF.pure false) true = 1 := by
+  refine le_antisymm (PMF.coe_le_one _ _)
+    (Probability.PMF.le_bind_apply_on_support _ fun gw hgw => ?_)
+  obtain ⟨gens, rfl, _⟩ := F.mem_support_ipaSampleGensWord n d (2 ^ k₀) hord hgw
+  let w₀ : IPAWitness (ZMod (F.order d)) (2 ^ k₀) := ⟨fun _ => 1, fun _ => 1⟩
+  have hwrep : List.replicate (2 ^ k₀) 1 = w₀.toWord.a := List.ext_getElem
+    (by simp [IPAWitness.toWord]) fun _ _ _ => by
+      simp only [List.getElem_replicate, w₀, IPAWitness.toWord, List.getElem_ofFn]
+      rw [← Nat.cast_one (R := ZMod (F.order d)), ZMod.val_natCast_of_lt (F.prime_order d).one_lt]
+  have hcomEval : ((F.honestIPAKProver k₀).commit n (d, gens.toWord F d)).eval =
+      PMF.pure ⟨F.encode d (ipaCommit gens w₀),
+        encIPAKHonestState (IPAKHonestState.ofTyped F d k₀ gens w₀)⟩ := by
+    have hAux : F.honestCommitAux d (2 ^ k₀) (gens.toWord F d) w₀.toWord.a w₀.toWord.a =
+        F.encode d (ipaCommit gens w₀) := F.honestCommitAux_toWord d gens w₀
+    dsimp only [honestIPAKProver]
+    rw [ProbComp.eval_pure, hwrep, hAux]
+    rfl
+  simp only [hcomEval, PMF.pure_bind, (F.gensOfWord?_eq_some_iff d (2 ^ k₀) _ _).mpr rfl,
+    (F.carrierOfWord?_eq_some_iff d _ _).mpr rfl]
+  exact (F.honestIPAKProver_run_eq_one k₀ n d k₀ le_rfl gens w₀).ge
+
+/-- **Completeness of `honestIPAKProver k₀`**: whenever every supported group has order at least
+`2 * 2 ^ k₀ + 3`, the honest prover accepts with probability `1` and yields extraction bound
+`1 - geomFour k₀ * (12 / (m - 1) + 4 / 2 ^ n)` for order `≥ m ≥ 2`. -/
+theorem honestIPAKProver_completeness (setup : ℕ → PMF F.Desc) (k₀ n : ℕ)
+    (hord : ∀ d ∈ (setup n).support, 2 * 2 ^ k₀ + 3 ≤ F.order d) :
     Game.succProbability (F.ipaKAcceptGame setup k₀ (F.honestIPAKProver k₀) n) = 1 ∧
       ∀ {m : ℕ}, 2 ≤ m → (∀ d ∈ (setup n).support, m ≤ F.order d) →
         1 - (geomFour k₀ : ℝ) * (12 / ((m : ℝ) - 1) + 4 / (2 : ℝ) ^ n) ≤
@@ -1159,25 +1234,9 @@ theorem honestIPAKProver_completeness (setup : ℕ → PMF F.Desc) (k₀ n : ℕ
   have hacc : Game.succProbability (F.ipaKAcceptGame setup k₀ (F.honestIPAKProver k₀) n) = 1 := by
     rw [Game.succProbability_eq_iff_apply_true_eq, ENNReal.coe_one]
     simp only [ipaKAcceptGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-    refine le_antisymm (PMF.coe_le_one _ _) (Probability.PMF.le_bind_apply_on_support _ fun d _ =>
-      Probability.PMF.le_bind_apply_on_support _ fun gw hgw => ?_)
-    obtain ⟨gens, rfl⟩ := F.mem_support_ipaSampleGensWord n d (2 ^ k₀) hgw
-    let w₀ : IPAWitness (ZMod (F.order d)) (2 ^ k₀) := ⟨fun _ => 1, fun _ => 1⟩
-    have hwrep : List.replicate (2 ^ k₀) 1 = w₀.toWord.a := List.ext_getElem
-      (by simp [IPAWitness.toWord]) fun _ _ _ => by
-        simp only [List.getElem_replicate, w₀, IPAWitness.toWord, List.getElem_ofFn]
-        rw [← Nat.cast_one (R := ZMod (F.order d)), ZMod.val_natCast_of_lt (F.prime_order d).one_lt]
-    have hcomEval : ((F.honestIPAKProver k₀).commit n (d, gens.toWord F d)).eval =
-        PMF.pure ⟨F.encode d (ipaCommit gens w₀),
-          encIPAKHonestState (IPAKHonestState.ofTyped F d k₀ gens w₀)⟩ := by
-      have hAux : F.honestCommitAux d (2 ^ k₀) (gens.toWord F d) w₀.toWord.a w₀.toWord.a =
-          F.encode d (ipaCommit gens w₀) := F.honestCommitAux_toWord d gens w₀
-      dsimp only [honestIPAKProver]
-      rw [ProbComp.eval_pure, hwrep, hAux]
-      rfl
-    simp only [hcomEval, PMF.pure_bind, (F.gensOfWord?_eq_some_iff d (2 ^ k₀) _ _).mpr rfl,
-      (F.carrierOfWord?_eq_some_iff d _ _).mpr rfl]
-    exact (F.honestIPAKProver_run_eq_one k₀ n d k₀ le_rfl gens w₀).ge
+    exact le_antisymm (PMF.coe_le_one _ _)
+      (Probability.PMF.le_bind_apply_on_support _ fun d hd =>
+        (F.honestIPAKProver_accept_on_ge k₀ n d (hord d hd)).ge)
   refine ⟨hacc, fun hm2 hm => ?_⟩
   have hpow := F.pow_succProbability_ipaKAcceptGame_le setup k₀ (F.honestIPAKProver k₀) hm2 hm
   rw [hacc, NNReal.coe_one, one_pow] at hpow
@@ -1191,9 +1250,49 @@ theorem DiscreteLog.honestIPAKProver_extractSucc_ge {F : PrimeOrderGroupFamily}
         (Game.succProbability (F.ipaKExtractSuccGame setup k₀ (F.honestIPAKProver k₀) n) : ℝ) := by
   obtain ⟨ν, hν, hbound⟩ := DiscreteLog.succProbability_ipaKAcceptGame_pow_le hDL k₀
     (F.isPPT_honestIPAKProver k₀)
-  refine ⟨ν, hν, fun n => ?_⟩
+  let c : ℕ := 2 * 2 ^ k₀ + 3
+  let zg : ℕ → ℝ≥0 := fun n => Game.succProbability (F.discreteLogGame setup F.dlogZeroGuesser n)
+  have hzg : Negligible zg := hDL F.dlogZeroGuesser F.isPPTOn_dlogZeroGuesser
+  refine ⟨fun n => ν n + ((4 ^ k₀ * c : ℕ) : ℝ≥0) * zg n,
+    by negligible, fun n => ?_⟩
+  have hone : (1 : ℝ≥0∞) ≤ F.ipaKAcceptGame setup k₀ (F.honestIPAKProver k₀) n true +
+      (c : ℝ≥0∞) * F.discreteLogGame setup F.dlogZeroGuesser n true := by
+    rw [F.discreteLogGame_dlogZeroGuesser_eq setup n]
+    simp only [ipaKAcceptGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+    rw [PMF.bind_apply, ← ENNReal.tsum_mul_left, ← tsum_add, ← PMF.tsum_coe (setup n)]
+    refine tsum_le_tsum fun d => ?_
+    rw [mul_left_comm (c : ℝ≥0∞), ← mul_add]
+    conv_lhs => rw [← mul_one ((setup n) d)]
+    refine mul_le_mul_of_nonneg_left ?_ zero_le
+    by_cases hord : c ≤ F.order d
+    · rw [F.honestIPAKProver_accept_on_ge k₀ n d hord]
+      exact le_self_add
+    · have hle : (F.order d : ℝ≥0∞) ≤ (c : ℝ≥0∞) := by
+        exact_mod_cast (by omega : F.order d ≤ c)
+      have h1 : (1 : ℝ≥0∞) ≤ (c : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹ := by
+        rw [← div_eq_mul_inv, ENNReal.le_div_iff_mul_le
+          (Or.inl (Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero))
+          (Or.inl (ENNReal.natCast_ne_top _)), one_mul]
+        exact hle
+      exact h1.trans le_add_self
+  have honeR : (1 : ℝ) ≤
+      (Game.succProbability (F.ipaKAcceptGame setup k₀ (F.honestIPAKProver k₀) n) : ℝ) +
+        (c : ℝ) * (zg n : ℝ) := by
+    ennreal_to_real at hone
+    simpa only [← Game.coe_succProbability] using hone
+  set p := (Game.succProbability (F.ipaKAcceptGame setup k₀ (F.honestIPAKProver k₀) n) : ℝ)
+  have hp0 : 0 ≤ p := NNReal.coe_nonneg _
+  have hbern : 1 + ((4 ^ k₀ : ℕ) : ℝ) * (p - 1) ≤ (1 + (p - 1)) ^ (4 ^ k₀) :=
+    one_add_mul_le_pow (by linarith : (-2 : ℝ) ≤ p - 1) (4 ^ k₀)
+  have hp1 : 1 - ((4 ^ k₀ : ℕ) : ℝ) * (c : ℝ) * (zg n : ℝ) ≤ p ^ (4 ^ k₀) := by
+    have hmul : ((4 ^ k₀ : ℕ) : ℝ) * (-((c : ℝ) * (zg n : ℝ))) ≤ ((4 ^ k₀ : ℕ) : ℝ) * (p - 1) :=
+      mul_le_mul_of_nonneg_left (by linarith) (Nat.cast_nonneg _)
+    have hp_eq : 1 + (p - 1) = p := by ring
+    rw [hp_eq] at hbern
+    linarith
   have hn := hbound n
-  rw [(F.honestIPAKProver_completeness setup k₀ n).1, NNReal.coe_one, one_pow] at hn
+  change p ^ 4 ^ k₀ ≤ _ at hn
+  rw [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_natCast, Nat.cast_mul]
   linarith
 
 /-- **Sharpness at `q ≤ 7`**: for every `k₀ ≥ 1` and every prover `P`, witness extraction using

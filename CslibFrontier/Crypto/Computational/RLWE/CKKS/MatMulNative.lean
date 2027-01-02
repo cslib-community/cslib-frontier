@@ -62,9 +62,10 @@ All operations reuse `ckksEncryptResidues`, `ckksDecryptIntResidues`,
 use `enc_structure` (`encCKKSMatMulLevelParams`, `encCKKSMatMulKeysResidues`,
 `encCKKSMatMulDiagsResidues`) with binary encodings for all moduli, gadget parameters, keys,
 diagonals, and ciphertexts. In all three public evaluators, only ring degree `d` uses unary
-`encUnary` (`r` is kept binary via `r = 0 ∨ d < r ∨ P.q0 = 0`, with internal `sigma`/`tau` offset
-enumerators bounded by `min d r`). `ckksMatMulResidues` truncates its loop to the shortest of `r`,
-`diags.diagPhi.length`, and `diags.diagPsi.length`. Underlying noise bounds, canonical-embedding
+`encUnary` (`r` is kept binary via `r = 0 ∨ d < r ∨ P.q0 = 0`, with exported `sigma`/`tau` offset
+enumerators; the polynomial-time proof caps the range at `min d r`). `ckksMatMulResidues`
+truncates its loop to the shortest of `r`, `diags.diagPhi.length`, and `diags.diagPsi.length`.
+Underlying noise bounds, canonical-embedding
 error arithmetic, and approximate decryption live in
 `CslibFrontier/Crypto/Computational/RLWE/CKKS/MatMul.lean`, while
 `ckksMatMulResidues_phase_and_error_le` lifts the phase-and-error bound onto the native output.
@@ -85,6 +86,9 @@ Registered in `CslibFrontierResults.Entries.CKKSMatMulNative` under `"ckks-matmu
   `Cslib.Crypto.RLWE.CKKS.encCKKSMatMulDiagsResidues`,
   `Cslib.Crypto.RLWE.CKKS.ckksMatMulDiagsResidues`: diagonal table bundle, its `enc_structure`
   encoding, and projection from `MatMulDiags`.
+* `Cslib.Crypto.RLWE.CKKS.sigmaDiagsList`, `Cslib.Crypto.RLWE.CKKS.tauDiagsList`,
+  `Cslib.Crypto.RLWE.CKKS.phiDiagsList`, `Cslib.Crypto.RLWE.CKKS.psiDiagsList`: duplicate-free
+  diagonal offset enumerators for `sigmaDiags`, `tauDiags`, `phiDiags`, and `psiDiags`.
 * `Cslib.Crypto.RLWE.CKKS.sparseDiagLinearRescaleResidues`: native rescaled sparse diagonal linear
   transform reusing `ckksSparseDiagLinearResidues` and `ctModSwitchResidues`.
 * `Cslib.Crypto.RLWE.CKKS.ckksMatMulResidues`: native depth-3 homomorphic CKKS matrix
@@ -96,6 +100,9 @@ Registered in `CslibFrontierResults.Entries.CKKSMatMulNative` under `"ckks-matmu
 
 ## Main results
 
+* `Cslib.Crypto.RLWE.CKKS.sigmaDiagsList_eq`, `Cslib.Crypto.RLWE.CKKS.tauDiagsList_eq`,
+  `Cslib.Crypto.RLWE.CKKS.phiDiagsList_eq`, `Cslib.Crypto.RLWE.CKKS.psiDiagsList_eq`:
+  duplicate-freeness and exact membership equivalences for the four diagonal offset enumerators.
 * `Cslib.Crypto.RLWE.CKKS.sparseDiagLinearRescaleResidues_eq`: exact agreement with
   `sparseDiagLinearRescale` under `S.Nonempty → 1 < q → 1 < q' → offsets.Nodup` and
   `m ≠ 0 → 1 < q → 1 < q' → ...`.
@@ -107,7 +114,11 @@ Registered in `CslibFrontierResults.Entries.CKKSMatMulNative` under `"ckks-matmu
 * `Cslib.Crypto.RLWE.CKKS.ckksMatMulResidues_phase_and_error_le`: end-to-end canonical-embedding
   error bound for `ckksDecryptIntResidues` applied to `ckksMatMulResidues`, chaining
   `ckksMatMulResidues_eq` into `CKKS.ckksMatMul_phase_and_error_le`.
-* `Cslib.Crypto.RLWE.CKKS.computableInPolyTime_sparseDiagLinearRescaleResidues`,
+* `Cslib.Crypto.RLWE.CKKS.computableInPolyTime_sigmaDiagsList`,
+  `Cslib.Crypto.RLWE.CKKS.computableInPolyTime_tauDiagsList`,
+  `Cslib.Crypto.RLWE.CKKS.computableInPolyTime_phiDiagsList`,
+  `Cslib.Crypto.RLWE.CKKS.computableInPolyTime_psiDiagsList`,
+  `Cslib.Crypto.RLWE.CKKS.computableInPolyTime_sparseDiagLinearRescaleResidues`,
   `Cslib.Crypto.RLWE.CKKS.computableInPolyTime_ckksMatMulResidues`,
   `Cslib.Crypto.RLWE.CKKS.computableInPolyTime_ckksMatMulEncryptDecryptResidues`: uniform
   `@[fun_prop]` polynomial-time Turing machine witnesses.
@@ -184,8 +195,8 @@ enc_structure encCKKSMatMulKeysResidues : CKKSMatMulKeysResidues where
 /-- Canonical residue projection of `CKKS.MatMulKeys`. -/
 @[expose] def ckksMatMulKeysResidues {m : ℕ} {P : LeveledParams m} {ℓ : ℕ}
     (keys : MatMulKeys P ℓ) : CKKSMatMulKeysResidues :=
-  ⟨List.ofFn fun k => kskResidues (keys.rotTop k),
-   List.ofFn fun k => kskResidues (keys.rotMid k),
+  ⟨kskFamilyResidues keys.rotTop,
+   kskFamilyResidues keys.rotMid,
    kskResidues keys.rlk⟩
 
 /-- Native signed integer polynomial bundle of the four diagonal tables for `ckksMatMul`. -/
@@ -216,16 +227,20 @@ enc_structure encCKKSMatMulDiagsResidues : CKKSMatMulDiagsResidues where
    List.ofFn fun k => List.ofFn fun δ => List.ofFn (diags.diagPhi k δ).coeffs,
    List.ofFn fun k => List.ofFn fun δ => List.ofFn (diags.diagPsi k δ).coeffs⟩
 
-private def sigmaDiagsList (r : ℕ) : List ℕ :=
+/-- Duplicate-free offset list enumerating `sigmaDiags r`. -/
+@[expose] def sigmaDiagsList (r : ℕ) : List ℕ :=
   List.range r ++ (List.range (r - 1)).map fun i => r * r - r + (i + 1)
 
-private def tauDiagsList (r : ℕ) : List ℕ :=
+/-- Duplicate-free offset list enumerating `tauDiags r`. -/
+@[expose] def tauDiagsList (r : ℕ) : List ℕ :=
   (List.range r).map fun j => j * r
 
-private def phiDiagsList (r k : ℕ) : List ℕ :=
+/-- Duplicate-free offset list enumerating `phiDiags r k`. -/
+@[expose] def phiDiagsList (r k : ℕ) : List ℕ :=
   if k = 0 then [0] else [k, r * r - r + k]
 
-private def psiDiagsList (r k : ℕ) : List ℕ :=
+/-- Duplicate-free singleton offset list enumerating `psiDiags r k`. -/
+@[expose] def psiDiagsList (r k : ℕ) : List ℕ :=
   [k * r]
 
 /-- Native rescaled sparse diagonal linear transform composing `ctModSwitchResidues` with
@@ -271,7 +286,8 @@ centered integer phase under `sOut` at level `ℓ`. -/
 
 /-! ### 3. Offset Equivalences and Exact Semantic Equivalences -/
 
-private theorem sigmaDiagsList_eq (r : ℕ) :
+/-- `sigmaDiagsList r` is duplicate-free and enumerates `sigmaDiags r`. -/
+theorem sigmaDiagsList_eq (r : ℕ) :
     (sigmaDiagsList r).Nodup ∧
       ∀ k, k ∈ sigmaDiagsList r ↔ ∃ hk : k < r * r, ⟨k, hk⟩ ∈ sigmaDiags r := by
   have hrr (hr : 2 ≤ r) : 2 * r ≤ r * r := Nat.mul_le_mul_right r hr
@@ -292,7 +308,8 @@ private theorem sigmaDiagsList_eq (r : ℕ) :
         (fun ⟨i, hne, hi⟩ => Or.inr ⟨i.val - 1, by omega,
           (congrArg (r * r - r + ·) (Nat.sub_add_cancel (Nat.pos_of_ne_zero hne))).trans hi⟩)⟩⟩
 
-private theorem tauDiagsList_eq (r : ℕ) :
+/-- `tauDiagsList r` is duplicate-free and enumerates `tauDiags r`. -/
+theorem tauDiagsList_eq (r : ℕ) :
     (tauDiagsList r).Nodup ∧
       ∀ k, k ∈ tauDiagsList r ↔ ∃ hk : k < r * r, ⟨k, hk⟩ ∈ tauDiags r := by
   rcases Nat.eq_zero_or_pos r with rfl | hr
@@ -303,7 +320,8 @@ private theorem tauDiagsList_eq (r : ℕ) :
     exact ⟨fun ⟨j, hj, he⟩ => ⟨he ▸ Nat.mul_lt_mul_of_pos_right hj hr, ⟨j, hj⟩, he⟩,
       fun ⟨_, ⟨j, he⟩⟩ => ⟨j.val, j.isLt, he⟩⟩
 
-private theorem phiDiagsList_eq (r : ℕ) (k : Fin r) :
+/-- `phiDiagsList r k.val` is duplicate-free and enumerates `phiDiags r k`. -/
+theorem phiDiagsList_eq (r : ℕ) (k : Fin r) :
     (phiDiagsList r k.val).Nodup ∧
       ∀ x, x ∈ phiDiagsList r k.val ↔ ∃ hx : x < r * r, ⟨x, hx⟩ ∈ phiDiags r k := by
   by_cases hk : k.val = 0
@@ -318,7 +336,8 @@ private theorem phiDiagsList_eq (r : ℕ) (k : Fin r) :
     exact ⟨by omega, fun x => ⟨fun h => h.elim (fun he => ⟨he ▸ lt_of_lt_of_le hlt
         (Nat.le_mul_self r), Or.inl he⟩) (fun he => ⟨by omega, Or.inr he⟩), fun ⟨_, h⟩ => h⟩⟩
 
-private theorem psiDiagsList_eq (r : ℕ) (k : Fin r) :
+/-- `psiDiagsList r k.val` is duplicate-free and enumerates `psiDiags r k`. -/
+theorem psiDiagsList_eq (r : ℕ) (k : Fin r) :
     (psiDiagsList r k.val).Nodup ∧
       ∀ x, x ∈ psiDiagsList r k.val ↔ ∃ hx : x < r * r, ⟨x, hx⟩ ∈ psiDiags r k := by
   simp only [psiDiagsList, psiDiags, List.nodup_singleton, true_and, List.mem_singleton,
@@ -373,7 +392,7 @@ theorem sparseDiagLinearRescaleResidues_eq {m q q' ℓ : ℕ}
     (diagPt : Fin (2 ^ m / 2) → Negacyclic ℤ (2 ^ m))
     (ct : Ciphertext (2 ^ m) q) :
     sparseDiagLinearRescaleResidues (2 ^ m) q q' b ℓ offsets
-        (List.ofFn fun j => kskResidues (rotPow j))
+        (kskFamilyResidues rotPow)
         (List.ofFn fun j => List.ofFn (diagPt j).coeffs) (ctResidues ct) =
       ctResidues (sparseDiagLinearRescale q q' b S rotPow diagPt ct) := by
   by_cases hdeg : q = 0 ∨ q' = 0 ∨ q' = 1
@@ -404,7 +423,7 @@ theorem sparseDiagLinearRescaleResidues_eq {m q q' ℓ : ℕ}
           have hj := j.isLt
           exact absurd hj (Nat.not_lt_zero _)
         rw [sparseDiagLinearRescaleResidues,
-          show (List.ofFn fun j : Fin (2 ^ 0 / 2) => kskResidues (rotPow j)) = [] from rfl,
+          show kskFamilyResidues rotPow = [] from rfl,
           show (List.ofFn fun j : Fin (2 ^ 0 / 2) => List.ofFn (diagPt j).coeffs) = [] from rfl,
           show ckksSparseDiagLinearResidues (2 ^ 0) q b ℓ offsets [] [] (ctResidues ct) =
             ([0], [0]) from ckksSparseDiagLinear_m0_eq b offsets ct,
@@ -434,7 +453,7 @@ private theorem sparseDiagLinearRescale_cast_eq {m r q q' ℓ : ℕ} (hr : r * r
     (rotPow : Fin (2 ^ m / 2) → KeySwitchKey (2 ^ m) q ℓ)
     (diagPt : Fin (2 ^ m / 2) → Negacyclic ℤ (2 ^ m)) (ct : Ciphertext (2 ^ m) q) :
     sparseDiagLinearRescaleResidues (2 ^ m) q q' b ℓ offsets
-        (List.ofFn fun j => kskResidues (rotPow j))
+        (kskFamilyResidues rotPow)
         (List.ofFn fun j => List.ofFn (diagPt j).coeffs) (ctResidues ct) =
       ctResidues (sparseDiagLinearRescale q q' b (castDiags hr S) rotPow diagPt ct) :=
   sparseDiagLinearRescaleResidues_eq b (castDiags hr S) offsets (fun _ _ _ => hoff.1)
@@ -573,7 +592,9 @@ theorem ckksMatMulResidues_phase_and_error_le {m r : ℕ} (P : LeveledParams m) 
 
 /-! ### 4. Uniform `@[fun_prop]` Polynomial-Time Certificates -/
 
-private theorem computableInPolyTime_sigmaDiagsList {α : Type} {enc : α ↪ List Bool} {r : α → ℕ}
+/-- `sigmaDiagsList` is computable in uniform polynomial time with unary `r`. -/
+@[fun_prop]
+theorem computableInPolyTime_sigmaDiagsList {α : Type} {enc : α ↪ List Bool} {r : α → ℕ}
     (hr : ComputableInPolyTime r enc encUnary) :
     ComputableInPolyTime (fun x => sigmaDiagsList (r x)) enc (encList encNat) := by
   have h1 : ComputableInPolyTime (fun x => (List.range (r x)).map id) enc (encList encNat) := by
@@ -584,12 +605,16 @@ private theorem computableInPolyTime_sigmaDiagsList {α : Type} {enc : α ↪ Li
   exact ((ComputableInPolyTime.listAppend encNat).comp (h1.prod h2)).of_enc_eq fun x => by
     simp [sigmaDiagsList]
 
-private theorem computableInPolyTime_tauDiagsList {α : Type} {enc : α ↪ List Bool} {r : α → ℕ}
+/-- `tauDiagsList` is computable in uniform polynomial time with unary `r`. -/
+@[fun_prop]
+theorem computableInPolyTime_tauDiagsList {α : Type} {enc : α ↪ List Bool} {r : α → ℕ}
     (hr : ComputableInPolyTime r enc encUnary) :
     ComputableInPolyTime (fun x => tauDiagsList (r x)) enc (encList encNat) := by
   realize_ppt [tauDiagsList]
 
-private theorem computableInPolyTime_phiDiagsList {α : Type} {enc : α ↪ List Bool} {r k : α → ℕ}
+/-- `phiDiagsList` is computable in uniform polynomial time with binary `r` and `k`. -/
+@[fun_prop]
+theorem computableInPolyTime_phiDiagsList {α : Type} {enc : α ↪ List Bool} {r k : α → ℕ}
     (hr : ComputableInPolyTime r enc encNat) (hk : ComputableInPolyTime k enc encNat) :
     ComputableInPolyTime (fun x => phiDiagsList (r x) (k x)) enc (encList encNat) := by
   exact (ComputableInPolyTime.ite
@@ -599,7 +624,9 @@ private theorem computableInPolyTime_phiDiagsList {α : Type} {enc : α ↪ List
       enc (encList encNat))).of_enc_eq fun x => by
     by_cases h0 : k x = 0 <;> simp [phiDiagsList, h0]
 
-private theorem computableInPolyTime_psiDiagsList {α : Type} {enc : α ↪ List Bool} {r k : α → ℕ}
+/-- `psiDiagsList` is computable in uniform polynomial time with binary `r` and `k`. -/
+@[fun_prop]
+theorem computableInPolyTime_psiDiagsList {α : Type} {enc : α ↪ List Bool} {r k : α → ℕ}
     (hr : ComputableInPolyTime r enc encNat) (hk : ComputableInPolyTime k enc encNat) :
     ComputableInPolyTime (fun x => psiDiagsList (r x) (k x)) enc (encList encNat) := by
   realize_ppt [psiDiagsList]
@@ -769,10 +796,10 @@ private example :
     let rot1 (q : ℕ) : Fin (2 ^ 1 / 2) → KeySwitchKey 2 q 1 := fun _ => ⟨fun _ => ⟨0, 0⟩⟩
     let dp1 : Fin (2 ^ 1 / 2) → Negacyclic ℤ 2 := fun _ => 0
     (∀ (q q' : ℕ), q ≤ 1 ∨ q' ≤ 1 → ∀ (offsets : List ℕ) (ct : Ciphertext 2 q),
-      sparseDiagLinearRescaleResidues 2 q q' 2 1 offsets (List.ofFn fun j => kskResidues (rot1 q j))
+      sparseDiagLinearRescaleResidues 2 q q' 2 1 offsets (kskFamilyResidues (rot1 q))
           (List.ofFn fun j => List.ofFn (dp1 j).coeffs) (ctResidues ct) =
         ctResidues (sparseDiagLinearRescale q q' 2 S0 (rot1 q) dp1 ct)) ∧
-    sparseDiagLinearRescaleResidues 2 5 3 2 1 [] (List.ofFn fun j => kskResidues (rot1 5 j))
+    sparseDiagLinearRescaleResidues 2 5 3 2 1 [] (kskFamilyResidues (rot1 5))
         (List.ofFn fun j => List.ofFn (dp1 j).coeffs) (ctResidues (0 : Ciphertext 2 5)) =
       ctResidues (sparseDiagLinearRescale 5 3 2 ∅ (rot1 5) dp1 0) ∧
     sparseDiagLinearRescaleResidues 1 5 3 2 1 [0] [] [] (ctResidues (0 : Ciphertext 1 5)) =
@@ -809,8 +836,8 @@ private example :
   intro rot dp ct p p' ksk dpt ct' S0
   have hspec : sparseDiagLinearRescaleResidues 2 5 3 2 1 [0] rot dp ct =
       ctResidues (sparseDiagLinearRescale 5 3 2 S0 ksk dpt ct') := by
-    simpa [rot, dp, ct, ksk, dpt, ct', p, p', kskResidues, ctResidues, polyResidues,
-      List.ofFn_succ, List.ofFn_zero, show (1 : ZMod 5).val = 1 by decide,
+    simpa [rot, dp, ct, ksk, dpt, ct', p, p', kskFamilyResidues, kskResidues, ctResidues,
+      polyResidues, List.ofFn_succ, List.ofFn_zero, show (1 : ZMod 5).val = 1 by decide,
       show (2 : ZMod 5).val = 2 by decide, show (3 : ZMod 5).val = 3 by decide,
       show (4 : ZMod 5).val = 4 by decide] using
       sparseDiagLinearRescaleResidues_eq (m := 1) (q := 5) (q' := 3) (ℓ := 1) 2 S0 [0]
@@ -870,7 +897,8 @@ private example :
   have hval : out = [-1, 2] := by
     simp only [out, P, kTop, kMid, rlk, keys, diags, sTop, sOut, aA, aB, mA, eA, mB, eB,
       ckksMatMulLevelParams, ckksMatMulKeysResidues, ckksMatMulDiagsResidues,
-      kskResidues, ctResidues, polyResidues, List.ofFn_succ, List.ofFn_zero, Fin.isValue,
+      kskFamilyResidues, kskResidues, ctResidues, polyResidues, List.ofFn_succ,
+      List.ofFn_zero, Fin.isValue,
       Matrix.cons_val_zero, Nat.reduceAdd, Nat.reducePow, Nat.reduceMul,
       show (0 : ZMod 10).val = 0 by decide, show (1 : ZMod 10).val = 1 by decide,
       show (2 : ZMod 20).val = 2 by decide, show (4 : ZMod 20).val = 4 by decide,
