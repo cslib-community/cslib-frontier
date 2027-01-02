@@ -60,6 +60,9 @@ coefficients), and the literal axioms `ℓ ≥ 0`. The negation of `∑ aᵢ ℓ
   `Cslib.Logic.PL.PBConstr.Holds.div`, `Cslib.Logic.PL.PBConstr.Holds.saturate`,
   `Cslib.Logic.PL.PBConstr.Holds.weaken`: soundness of normalization, negation, and the
   cutting-planes rules.
+* `Cslib.Logic.PL.PBConstr.toLinear_of_nodup`, `Cslib.Logic.PL.PBConstr.nodup_termVar_normalize`,
+  `Cslib.Logic.PL.PBConstr.pos_of_mem_normalize`, `Cslib.Logic.PL.PBConstr.normalize_of_nodup`:
+  normal-form invariants and normalization of constraints on distinct variables.
 * `Cslib.Logic.PL.PBConstr.toLinear_eq_toLinearImpl`,
   `Cslib.Logic.PL.PBConstr.normalize_eq_normalizeImpl`,
   `Cslib.Logic.PL.PBConstr.add_eq_addImpl`, `Cslib.Logic.PL.PBConstr.mul_eq_mulImpl`,
@@ -485,6 +488,86 @@ namespace Cslib.Logic.PL
 
 namespace PBConstr
 
+/-! ### Normal-form invariants -/
+
+/-- The linear form of terms on distinct variables lists them in reverse order. -/
+theorem toLinear_of_nodup :
+    ∀ {ts : List (ℕ × Literal ℕ)}, (ts.map termVar).Nodup →
+      toLinear ts = (ts.map fun t => (termVar t, termCoeff t)).reverse
+  | [], _ => rfl
+  | t :: ts, h => by
+    rw [List.map_cons, List.nodup_cons] at h
+    have hnm : termVar t ∉ (toLinear ts).map Prod.fst := fun hm =>
+      let ⟨e, he, h'⟩ := List.mem_map.1 hm
+      h.1 (h' ▸ fst_mem_of_mem_toLinear he)
+    change insertCoeff (termVar t) (termCoeff t) (toLinear ts) = _
+    rw [insertCoeff_of_not_mem hnm, toLinear_of_nodup h.2]
+    simp
+
+/-- The terms of a linear form over distinct variables are on distinct variables. -/
+theorem nodup_termVar_fromLinear {L : List (ℕ × ℤ)} (h : (L.map (·.1)).Nodup) (D : ℤ) :
+    ((fromLinear L D).terms.map termVar).Nodup := by
+  have hp : (L.filterMap entryTerm).map termVar =
+      (L.filter fun e => (entryTerm e).isSome).map Prod.fst := by
+    rw [List.map_filterMap, ← List.filterMap_eq_filter, List.map_filterMap]
+    exact List.filterMap_congr rfl fun e _ => by
+      unfold entryTerm
+      split_ifs <;> simp [Option.guard, *]
+  exact hp ▸ h.sublist (List.filter_sublist.map Prod.fst)
+
+/-- The variables of a normalized constraint are distinct. -/
+theorem nodup_termVar_normalize (c : PBConstr) : (c.normalize.terms.map termVar).Nodup :=
+  nodup_termVar_fromLinear (nodup_map_fst_toLinear c.terms) _
+
+/-- The terms produced by `fromLinear` have positive coefficients. -/
+theorem pos_of_mem_fromLinear {L : List (ℕ × ℤ)} {D : ℤ}
+    {t : ℕ × Literal ℕ} (ht : t ∈ (fromLinear L D).terms) : 0 < t.1 := by
+  obtain ⟨e, -, he⟩ := List.mem_filterMap.1 ht
+  unfold entryTerm at he
+  split_ifs at he <;> cases he <;> omega
+
+/-- The terms of a normalized constraint have positive coefficients. -/
+theorem pos_of_mem_normalize {c : PBConstr}
+    {t : ℕ × Literal ℕ} (ht : t ∈ c.normalize.terms) : 0 < t.1 :=
+  pos_of_mem_fromLinear ht
+
+/-- The negative mass of the reversed signed-coefficient list of `ts` equals `negSum ts`. -/
+theorem negMass_map_reverse (ts : List (ℕ × Literal ℕ)) :
+    negMass (ts.map fun t => (termVar t, termCoeff t)).reverse = negSum ts := by
+  simp only [negMass, negSum, List.map_reverse, List.sum_reverse, List.map_map]
+  exact congrArg List.sum
+    (List.map_congr_left fun ⟨a, v, b⟩ _ => by cases b <;> simp [termCoeff])
+
+private theorem normalize_eq_filter_reverse {ts : List (ℕ × Literal ℕ)} (d : ℕ)
+    (h : (ts.map termVar).Nodup) :
+    normalize ⟨ts, d⟩ = ⟨(ts.filter fun t => decide (0 < t.1)).reverse, d⟩ := by
+  have hfm : (ts.map fun t => (termVar t, termCoeff t)).filterMap entryTerm =
+      ts.filter fun t => decide (0 < t.1) := by
+    rw [List.filterMap_map, ← List.filterMap_eq_filter]
+    refine List.filterMap_congr rfl fun ⟨a, v, b⟩ _ => ?_
+    cases a with
+    | zero => cases b <;> simp [entryTerm, termCoeff, Option.guard]
+    | succ a =>
+      cases b with
+      | true => simp [entryTerm, termCoeff, Option.guard]
+      | false =>
+        simp only [Function.comp_apply, entryTerm, termCoeff, termVar_mk, termPos_mk,
+          Bool.false_eq_true, ↓reduceIte, Option.guard, Nat.succ_pos, decide_true]
+        split_ifs <;> first | omega | simp
+  simp only [normalize, fromLinear, toLinear_of_nodup h, negMass_map_reverse,
+    List.filterMap_reverse, hfm]
+  congr 1
+  omega
+
+/-- **A constraint on distinct variables with positive coefficients is in normal form** up to the
+order of its terms: normalization only reverses them. -/
+theorem normalize_of_nodup {c : PBConstr} (h : (c.terms.map termVar).Nodup)
+    (hpos : ∀ t ∈ c.terms, 0 < t.1) : c.normalize = ⟨c.terms.reverse, c.degree⟩ := by
+  cases c with
+  | mk ts d =>
+    rw [normalize_eq_filter_reverse d h,
+      List.filter_eq_self.2 fun t ht => decide_eq_true (hpos t ht)]
+
 /-! ### Compiled linear-time backends -/
 
 private def accumLin : List (ℕ × Literal ℕ) → Std.HashMap ℕ ℤ → Array ℕ →
@@ -765,60 +848,6 @@ private theorem weakenScan_eq (v : ℕ) (ts acc : List (ℕ × Literal ℕ)) (dr
     rw [weakenScan]
     by_cases h : termVar t = v <;> simp [h, ih, Nat.add_assoc]
 
-private theorem toLinear_and_negMass_of_nodup :
-    ∀ {ts : List (ℕ × Literal ℕ)}, (ts.map termVar).Nodup →
-      toLinear ts = (ts.map fun t => (termVar t, termCoeff t)).reverse ∧
-        negMass (ts.map fun t => (termVar t, termCoeff t)).reverse = negSum ts
-  | [], _ => by simp [toLinear, negMass, negSum]
-  | t :: ts, h => by
-    rw [List.map_cons, List.nodup_cons] at h
-    obtain ⟨htl, hnm⟩ := toLinear_and_negMass_of_nodup h.2
-    have hnot : termVar t ∉ (toLinear ts).map Prod.fst := fun hm =>
-      let ⟨e, he, h'⟩ := List.mem_map.1 hm
-      h.1 (h' ▸ fst_mem_of_mem_toLinear he)
-    refine ⟨?_, ?_⟩
-    · change insertCoeff (termVar t) (termCoeff t) (toLinear ts) = _
-      rw [insertCoeff_of_not_mem hnot, htl]
-      simp
-    · obtain ⟨a, v, b⟩ := t
-      cases b <;> simp [negMass, negSum, termCoeff, List.map_reverse, List.sum_reverse,
-        List.map_map] at hnm ⊢ <;> omega
-
-private theorem normalize_terms_spec (c : PBConstr) :
-    (c.normalize.terms.map termVar).Nodup ∧ ∀ t ∈ c.normalize.terms, 0 < t.1 := by
-  refine ⟨?_, fun t ht => ?_⟩
-  · have hp : ((toLinear c.terms).filterMap entryTerm).map termVar =
-        ((toLinear c.terms).filter fun e => (entryTerm e).isSome).map Prod.fst := by
-      rw [List.map_filterMap, ← List.filterMap_eq_filter, List.map_filterMap]
-      exact List.filterMap_congr rfl fun e _ => by
-        unfold entryTerm
-        split_ifs <;> simp [Option.guard, *]
-    exact hp ▸ (nodup_map_fst_toLinear c.terms).sublist (List.filter_sublist.map Prod.fst)
-  · obtain ⟨e, -, he⟩ := List.mem_filterMap.1 ht
-    unfold entryTerm at he
-    split_ifs at he <;> cases he <;> omega
-
-private theorem normalize_eq_filter_reverse {ts : List (ℕ × Literal ℕ)} (d : ℕ)
-    (h : (ts.map termVar).Nodup) :
-    normalize ⟨ts, d⟩ = ⟨(ts.filter fun t => decide (0 < t.1)).reverse, d⟩ := by
-  obtain ⟨htl, hnm⟩ := toLinear_and_negMass_of_nodup h
-  have hfm : (ts.map fun t => (termVar t, termCoeff t)).filterMap entryTerm =
-      ts.filter fun t => decide (0 < t.1) := by
-    rw [List.filterMap_map, ← List.filterMap_eq_filter]
-    refine List.filterMap_congr rfl fun ⟨a, v, b⟩ _ => ?_
-    cases a with
-    | zero => cases b <;> simp [entryTerm, termCoeff, Option.guard]
-    | succ a =>
-      cases b with
-      | true => simp [entryTerm, termCoeff, Option.guard]
-      | false =>
-        simp only [Function.comp_apply, entryTerm, termCoeff, termVar_mk, termPos_mk,
-          Bool.false_eq_true, ↓reduceIte, Option.guard, Nat.succ_pos, decide_true]
-        split_ifs <;> first | omega | simp
-  simp only [normalize, fromLinear, htl, hnm, List.filterMap_reverse, hfm]
-  congr 1
-  omega
-
 private theorem toLinear_zero_coeffs :
     ∀ {ts : List (ℕ × Literal ℕ)}, (∀ t ∈ ts, t.1 = 0) → ∀ e ∈ toLinear ts, e.2 = 0
   | [], _, _, he => by simp [toLinear] at he
@@ -904,28 +933,25 @@ private theorem normalize_map_coeff_pos {ts : List (ℕ × Literal ℕ)}
       rw [List.map_map]
       rfl
     exact hmap ▸ hnd
-  rw [normalize_eq_filter_reverse d hnd']
-  have hfilt : ((ts.map fun t => (f t.1, t.2)).filter fun t => decide (0 < t.1)) =
-      ts.map fun t => (f t.1, t.2) :=
-    List.filter_eq_self.2 fun t ht => by
-      obtain ⟨s, hs, rfl⟩ := List.mem_map.1 ht
-      simp [hf s hs]
-  simp [hfilt, mapRev_eq]
+  have hpos' : ∀ t ∈ ts.map fun t => (f t.1, t.2), 0 < t.1 := fun t ht => by
+    obtain ⟨s, hs, rfl⟩ := List.mem_map.1 ht
+    exact hf s hs
+  rw [normalize_of_nodup hnd' hpos']
+  simp [mapRev_eq]
 
 /-- Unconditional `@[csimp]` equivalence between `Cslib.Logic.PL.PBConstr.div` and its
 `O(m)` compiled backend `Cslib.Logic.PL.PBConstr.divImpl`. -/
 @[csimp] theorem div_eq_divImpl : @div = @divImpl := by
   funext k c
-  obtain ⟨hnd, hpos⟩ := normalize_terms_spec c
   simp only [div, divImpl, ← normalize_eq_normalizeImpl]
   cases k with
   | zero =>
-    simpa [ceilDiv] using normalize_map_coeff_zero hnd (ceilDiv · 0) (ceilDiv c.normalize.degree 0)
-      fun _ _ => by simp [ceilDiv]
+    simpa [ceilDiv] using normalize_map_coeff_zero (nodup_termVar_normalize c) (ceilDiv · 0)
+      (ceilDiv c.normalize.degree 0) fun _ _ => by simp [ceilDiv]
   | succ k =>
-    simpa using normalize_map_coeff_pos hnd (ceilDiv · (k + 1)) (ceilDiv c.normalize.degree (k + 1))
-      fun s hs => by
-        have hspos := hpos s hs
+    simpa using normalize_map_coeff_pos (nodup_termVar_normalize c) (ceilDiv · (k + 1))
+      (ceilDiv c.normalize.degree (k + 1)) fun s hs => by
+        have hspos := pos_of_mem_normalize hs
         have hle := le_mul_ceilDiv s.1 (Nat.succ_pos k)
         exact Nat.pos_of_ne_zero fun h0 => by
           rw [h0, Nat.mul_zero] at hle
@@ -935,29 +961,28 @@ private theorem normalize_map_coeff_pos {ts : List (ℕ × Literal ℕ)}
 `O(m)` compiled backend `Cslib.Logic.PL.PBConstr.saturateImpl`. -/
 @[csimp] theorem saturate_eq_saturateImpl : @saturate = @saturateImpl := by
   funext c
-  obtain ⟨hnd, hpos⟩ := normalize_terms_spec c
   simp only [saturate, saturateImpl, ← normalize_eq_normalizeImpl]
   cases hd : c.normalize.degree with
   | zero =>
-    simpa using normalize_map_coeff_zero hnd (min · 0) 0 fun _ _ => by simp
+    simpa using normalize_map_coeff_zero (nodup_termVar_normalize c) (min · 0) 0
+      fun _ _ => by simp
   | succ d =>
-    simpa using normalize_map_coeff_pos hnd (min · (d + 1)) (d + 1) fun s hs => by
-      have := hpos s hs
-      omega
+    simpa using normalize_map_coeff_pos (nodup_termVar_normalize c) (min · (d + 1)) (d + 1)
+      fun s hs => by
+        have := pos_of_mem_normalize hs
+        omega
 
 /-- Unconditional `@[csimp]` equivalence between `Cslib.Logic.PL.PBConstr.weaken` and its
 `O(m)` compiled backend `Cslib.Logic.PL.PBConstr.weakenImpl`. -/
 @[csimp] theorem weaken_eq_weakenImpl : @weaken = @weakenImpl := by
   funext v c
-  obtain ⟨hnd, hpos⟩ := normalize_terms_spec c
   have hnd' : ((c.normalize.terms.filter (termVar · != v)).map termVar).Nodup :=
-    hnd.sublist (List.filter_sublist.map termVar)
-  have hfilt : ((c.normalize.terms.filter (termVar · != v)).filter
-      fun t => decide (0 < t.1)) = c.normalize.terms.filter (termVar · != v) :=
-    List.filter_eq_self.2 fun t ht => by
-      simp [hpos t (List.mem_of_mem_filter ht)]
-  simp only [weaken, weakenImpl, ← normalize_eq_normalizeImpl, normalize_eq_filter_reverse _ hnd',
-    hfilt, weakenScan_eq, List.append_nil, Nat.zero_add]
+    (nodup_termVar_normalize c).sublist (List.filter_sublist.map termVar)
+  have hpos' : ∀ t ∈ c.normalize.terms.filter (termVar · != v), 0 < t.1 := fun _ ht =>
+    pos_of_mem_normalize (List.mem_of_mem_filter ht)
+  simp only [weaken, weakenImpl, ← normalize_eq_normalizeImpl, weakenScan_eq, List.append_nil,
+    Nat.zero_add]
+  exact normalize_of_nodup hnd' hpos'
 
 /-- Unconditional `@[csimp]` equivalence between `Cslib.Logic.PL.PBConstr.negate` and its
 `O(m)` compiled backend `Cslib.Logic.PL.PBConstr.negateImpl`. -/

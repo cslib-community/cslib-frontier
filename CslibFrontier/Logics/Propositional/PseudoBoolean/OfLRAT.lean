@@ -93,7 +93,7 @@ by step (`Cslib.Logic.PL.CNF.checkLRUP_iff_check_toVeriPB`). The back-translatio
 
 * `Cslib.Logic.PL.CNF.toVeriPBAux_eq_toVeriPBAuxImpl`,
   `Cslib.Logic.PL.CNF.toVeriPB_eq_toVeriPBImpl`: unconditional `@[csimp]` equivalences for
-  compiled `O((S + H) + D log D)` LRUP-to-VeriPB translation.
+  compiled hash-indexed backends for LRUP-to-VeriPB translation.
 
 * `Cslib.Logic.PL.VeriPB.propagate_eq_unitStep`, `Cslib.Logic.PL.VeriPB.propagate_toPB`: on a
   constraint of degree `1` on distinct variables, and on every clause on a consistent trail,
@@ -929,6 +929,27 @@ private theorem renameHintsMap_eq {m : RenMap} {nextRank : ℤ} {ren : List (ℕ
   rw [hm h]
   exact congrArg VeriPB.Hint.id (hhead R h)
 
+private theorem alter_renMap_getD {m : RenMap} {R : List (ℤ × ℕ × ℕ)}
+    (hm : ∀ j, m.getD j [] = (R.filter fun e => e.2.1 == j).map fun e => (e.1, e.2.2))
+    (idx : ℤ) (k v j : ℕ) :
+    (m.alter k fun
+      | some xs => some ((idx, v) :: xs)
+      | none => some [(idx, v)]).getD j [] =
+      (((idx, k, v) :: R).filter fun e => e.2.1 == j).map fun e => (e.1, e.2.2) := by
+  rw [Std.HashMap.getD_eq_getD_getElem?, Std.HashMap.getElem?_alter]
+  by_cases hkj : k = j
+  · subst hkj
+    cases hmk : m[k]? with
+    | none =>
+      have hnil : (R.filter fun e => e.2.1 == k).map (fun e => (e.1, e.2.2)) = [] := by
+        simpa [Std.HashMap.getD_eq_getD_getElem?, hmk] using (hm k).symm
+      simp [hnil]
+    | some xs =>
+      have hxs : xs = (R.filter fun e => e.2.1 == k).map (fun e => (e.1, e.2.2)) := by
+        simpa [Std.HashMap.getD_eq_getD_getElem?, hmk] using hm k
+      simp [hxs]
+  · simp [hkj, ← Std.HashMap.getD_eq_getD_getElem?, hm j]
+
 private theorem renRep_cons {m : RenMap} {nextRank : ℤ} {ren : List (ℕ × ℕ)}
     (hrep : RenRep m nextRank ren) (i n : ℕ) :
     RenRep (m.alter i fun
@@ -936,24 +957,11 @@ private theorem renRep_cons {m : RenMap} {nextRank : ℤ} {ren : List (ℕ × �
       | none => some [(nextRank, n)]) (nextRank - 1) ((i, n) :: ren) := by
   obtain ⟨R, rfl, hpw, hlt, hm⟩ := hrep
   refine ⟨(nextRank, i, n) :: R, rfl, List.pairwise_cons.2 ⟨fun e he => hlt e he, hpw⟩,
-    fun e he => ?_, fun k => ?_⟩
-  · rcases List.mem_cons.1 he with rfl | he
-    · omega
-    · have := hlt e he
-      omega
-  · rw [Std.HashMap.getD_eq_getD_getElem?, Std.HashMap.getElem?_alter]
-    by_cases hik : i = k
-    · subst hik
-      cases hmk : m[i]? with
-      | none =>
-        have hnil : (R.filter fun e => e.2.1 == i).map (fun e => (e.1, e.2.2)) = [] := by
-          simpa [Std.HashMap.getD_eq_getD_getElem?, hmk] using (hm i).symm
-        simp [hnil]
-      | some xs =>
-        have hxs : xs = (R.filter fun e => e.2.1 == i).map (fun e => (e.1, e.2.2)) := by
-          simpa [Std.HashMap.getD_eq_getD_getElem?, hmk] using hm i
-        simp [hxs]
-    · simp [hik, ← Std.HashMap.getD_eq_getD_getElem?, hm k]
+    fun e he => ?_, alter_renMap_getD hm nextRank i n⟩
+  rcases List.mem_cons.1 he with rfl | he
+  · omega
+  · have := hlt e he
+    omega
 
 private theorem perm_filter_cons_contains (R : List (ℤ × ℕ × ℕ)) (k : ℕ) (ks : List ℕ) :
     (((R.filter fun e => e.2.1 != k).filter fun e => ks.contains e.2.1) ++
@@ -1130,24 +1138,6 @@ private theorem initRenMapLoop_spec :
       Nat.cast_zero, sub_zero]
     exact ⟨trivial, hpw, hlt, hm⟩
   | (k, v) :: rest, idx, R, m, hpw, hlt, hm => by
-    have hm' : ∀ j, (m.alter k fun
-        | some xs => some ((idx, v) :: xs)
-        | none => some [(idx, v)]).getD j [] =
-        (((idx, k, v) :: R).filter fun e => e.2.1 == j).map fun e => (e.1, e.2.2) := by
-      intro j
-      rw [Std.HashMap.getD_eq_getD_getElem?, Std.HashMap.getElem?_alter]
-      by_cases hkj : k = j
-      · subst hkj
-        cases hmk : m[k]? with
-        | none =>
-          have hnil : (R.filter fun e => e.2.1 == k).map (fun e => (e.1, e.2.2)) = [] := by
-            simpa [Std.HashMap.getD_eq_getD_getElem?, hmk] using (hm k).symm
-          simp [hnil]
-        | some xs =>
-          have hxs : xs = (R.filter fun e => e.2.1 == k).map (fun e => (e.1, e.2.2)) := by
-            simpa [Std.HashMap.getD_eq_getD_getElem?, hmk] using hm k
-          simp [hxs]
-      · simp [hkj, ← Std.HashMap.getD_eq_getD_getElem?, hm j]
     have hspec := initRenMapLoop_spec rest (idx - 1) ((idx, k, v) :: R) _
       (List.pairwise_cons.2 ⟨fun e he => hlt e he, hpw⟩)
       (fun e he => by
@@ -1155,7 +1145,7 @@ private theorem initRenMapLoop_spec :
         · omega
         · have := hlt e he
           omega)
-      hm'
+      (alter_renMap_getD hm idx k v)
     refine ⟨?_, hspec.2.1, fun e he => ?_, hspec.2.2.2⟩
     · simpa [rankedAcc] using hspec.1
     · have := hspec.2.2.1 e he
