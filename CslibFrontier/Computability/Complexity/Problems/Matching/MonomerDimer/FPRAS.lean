@@ -33,22 +33,27 @@ import Mathlib.Tactic.Ring
 /-!
 # Jerrum-Sinclair 1989 FPRAS for matchings and the monomer-dimer partition function
 
-End-to-end strict PPT sampler and fully polynomial randomized approximation schemes for the
-monomer-dimer partition function and unweighted matching count ([JerrumSinclair1989], Section 4,
-pp. 1162--1166):
+End-to-end strict PPT total-variation almost-Gibbs matching sampler and fully polynomial
+randomized approximation schemes for the monomer-dimer partition function and unweighted matching
+count ([JerrumSinclair1989], Section 4, pp. 1162--1166, Eq. (9), Theorem 4.2, and Corollaries
+4.4--4.5):
 
 1. **Counting targets (`GraphMatchingCount`, `PositiveUnaryWeightedGraph`,
    `UnaryMonomerDimerPartitionFn`):** `GraphMatchingCount G` counts all matchings of `G.induced`.
    `PositiveUnaryWeightedGraph` restricts `UnaryWeightedGraph` to strictly positive unary weights
    under `encPositiveUnaryWeightedGraph`, and `UnaryMonomerDimerPartitionFn x` is the exact
    rational monomer-dimer partition function `Z(G, c) = ∑ M, ∏ e ∈ M, c(e)` (Eq. (9), p. 1162).
-2. **Almost-uniform `W`-generator (`monomerDimerSamplerPPT`, Corollary 4.3, p. 1166):** simulates
+2. **Total-variation almost-Gibbs matching sampler (`monomerDimerSamplerPPT`):** simulates
    `monomerDimerStepPPT` on `prefixGraph x.graph m` for polynomially many steps with logarithmic
    dyadic coin precision, producing a valid matching bit-vector within total-variation distance
-   `(1 / 2) ^ q` of `monomerDimerGibbs` (`dist_eval_monomerDimerSamplerPPT_le`).
-3. **Telescoping base estimator (`monomerDimerBasePPT`):** estimates the edge-addition telescoping
-   product `∏_{k < m} Z(G_k, c) / Z(G_{k+1}, c) = Z(G, c)⁻¹` via
-   `Cslib.Probability.PMF.productEstimate` and inverts the product to achieve relative error `1 / p`
+   `(1 / 2) ^ q` of `monomerDimerGibbs` (`dist_eval_monomerDimerSamplerPPT_le`). This provides a
+   total-variation guarantee rather than [JerrumSinclair1989] Corollary 4.3's pointwise
+   multiplicative ratio `(1 + ε)` almost `W`-generator.
+3. **Telescoping base estimator (`monomerDimerBasePPT`):** replaces [JerrumSinclair1989]
+   Theorem 4.1's adaptive `G⁺`/`G⁻` reduction (`z⁺ ≥ z⁻`, p. 1163) with non-adaptive
+   edge-addition telescoping `∏_{k < m} Z(G_k, c) / Z(G_{k+1}, c) = Z(G, c)⁻¹` (paying a
+   polynomial factor `x.maxNum + 1`), estimates the product via
+   `Cslib.Probability.PMF.productEstimate`, and inverts it to achieve relative error `1 / p`
    with probability at least `3 / 4` (`approx_monomerDimerBasePPT`) in strict PPT
    (`isPPTOn_monomerDimerBasePPT`).
 4. **Matching-count FPRAS (`matchingCountPPT`, Corollary 4.5, p. 1166):** median-of-runs boosting
@@ -65,8 +70,8 @@ pp. 1162--1166):
 * `Cslib.Complexity.GraphMatchingCount`, `Cslib.Complexity.PositiveUnaryWeightedGraph`,
   `Cslib.Complexity.encPositiveUnaryWeightedGraph`, `Cslib.Complexity.UnaryWeightedGraph.unit`,
   `Cslib.Complexity.UnaryMonomerDimerPartitionFn`
-* `Cslib.Complexity.monomerDimerSamplerPPT`: strict PPT almost-Gibbs matching sampler
-  (JS89 Corollary 4.3).
+* `Cslib.Complexity.monomerDimerSamplerPPT`: strict PPT total-variation almost-Gibbs matching
+  sampler (not JS89 Corollary 4.3's pointwise-ratio almost `W`-generator).
 * `Cslib.Complexity.monomerDimerBasePPT`: `3 / 4`-accurate telescoping estimator.
 * `Cslib.Complexity.matchingCountPPT`: unweighted matching-count FPRAS (JS89 Corollary 4.5).
 * `Cslib.Complexity.monomerDimerPartitionFnPPT`: unary-weighted monomer-dimer partition-function
@@ -75,7 +80,9 @@ pp. 1162--1166):
 ## Main results
 
 * `Cslib.Complexity.isPPTOn_monomerDimerSamplerPPT`,
-  `Cslib.Complexity.dist_eval_monomerDimerSamplerPPT_le`: JS89 Corollary 4.3.
+  `Cslib.Complexity.dist_eval_monomerDimerSamplerPPT_le`: strict PPT total-variation almost-Gibbs
+  matching sampler (total-variation distance `(1 / 2) ^ q` from `monomerDimerGibbs`, rather than
+  JS89 Corollary 4.3's pointwise-ratio `(1 + ε)` almost `W`-generator).
 * `Cslib.Complexity.prod_prefixGraph_monomerDimerPartitionFn_ratio`,
   `Cslib.Complexity.inv_add_one_maxNum_le_prefixGraph_partitionFn_ratio`: edge-addition telescoping
   identity and single-edge ratio lower bound.
@@ -89,7 +96,10 @@ pp. 1162--1166):
 ## References
 
 * [M. Jerrum and A. Sinclair, *Approximating the Permanent*][JerrumSinclair1989], Section 4
-  (pp. 1162--1166, Eq. (9), Theorems 4.1--4.2, Corollaries 4.3--4.5).
+  (pp. 1162--1166, Eq. (9) p. 1162, Theorem 4.2 pp. 1164--1166, and Corollaries 4.4--4.5 p. 1166;
+  the Lean proof uses Theorem 4.2 via canonical-paths mixing time and replaces Theorem 4.1's
+  adaptive `G⁺`/`G⁻` reduction on p. 1163 with non-adaptive edge-addition telescoping
+  `∏ Z(G_k) / Z(G_{k+1})`, paying a polynomial factor `x.maxNum + 1`).
 * [D. A. Levin and Y. Peres, *Markov Chains and Mixing Times*][LevinPeres2017], Section 14.4.2
   (product-estimator concentration).
 * Builds directly on `CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime`
@@ -389,13 +399,15 @@ private theorem computableInPolyTime_mixStepsFor {α : Type} {enc : α ↪ List 
 
 end MixingSchedule
 
-/-! ### JS89 Corollary 4.3: strict PPT almost-Gibbs matching generator -/
+/-! ### Strict PPT total-variation almost-Gibbs matching sampler -/
 
 section Sampler
 
-/-- **Strict PPT almost-`W`-generator** for the monomer-dimer Gibbs distribution
-([JerrumSinclair1989], Section 4, Corollary 4.3, p. 1166): returns a `x.graph.edgeList.length`-bit
-valid matching vector within total-variation distance `(1 / 2) ^ q` of `monomerDimerGibbs`. -/
+/-- **Strict PPT total-variation almost-Gibbs matching sampler** for the monomer-dimer
+distribution: returns a `x.graph.edgeList.length`-bit valid matching vector within
+total-variation distance `(1 / 2) ^ q` of `monomerDimerGibbs` (providing a total-variation
+guarantee rather than [JerrumSinclair1989] Section 4 Corollary 4.3's pointwise-ratio `(1 + ε)`
+almost `W`-generator). -/
 noncomputable def monomerDimerSamplerPPT (x : UnaryWeightedGraph) (q : ℕ) : ProbComp (List Bool) :=
   let m := x.graph.edgeList.length
   let steps := 4 * m ^ 2 * x.maxNum ^ 2 * (m * Nat.clog 2 ((x.maxNum + 1) * x.maxDen) + q) + 1
@@ -439,8 +451,10 @@ theorem validMatchingBits_of_mem_support_monomerDimerSamplerPPT {x : UnaryWeight
     ValidMatchingBits x.graph x.graph.edgeList.length bs :=
   validMatchingBits_of_mem_support_iterate le_rfl (monomerDimerSamplerPPT_eq x q ▸ h)
 
-/-- **JS89 Corollary 4.3 (almost-uniform `W`-generator):** decoding `monomerDimerSamplerPPT x q`
-lies within total-variation distance `(1 / 2) ^ q` of `monomerDimerGibbs`. -/
+/-- **Total-variation almost-Gibbs accuracy:** decoding `monomerDimerSamplerPPT x q` lies within
+total-variation distance `(1 / 2) ^ q` of `monomerDimerGibbs`. This establishes a total-variation
+bound rather than [JerrumSinclair1989] Section 4 Corollary 4.3's pointwise multiplicative ratio
+`(1 + ε)` almost `W`-generator guarantee. -/
 theorem dist_eval_monomerDimerSamplerPPT_le {x : UnaryWeightedGraph} (hx : x.IsPositive) (q : ℕ) :
     dist ((ProbComp.eval (monomerDimerSamplerPPT x q)).map
         (decodeMatching x.graph x.graph.edgeList.length))
@@ -590,9 +604,9 @@ private theorem inv_relative_approx {Z w : ℝ} {p : ℕ} (hZ : 0 < Z) (hp : 0 <
   have hrew : 1 / (2 * (p : ℝ)) = (1 / 2) / p ∧ Z / p * w = w * Z / p := ⟨by ring, by ring⟩
   exact ⟨by linarith, by linarith⟩
 
-/-- **Edge-addition telescoping identity** ([JerrumSinclair1989], Section 4, p. 1166): the product
-of consecutive prefix-graph partition-function ratios equals
-`(UnaryMonomerDimerPartitionFn x : ℝ)⁻¹`. -/
+/-- **Edge-addition telescoping identity:** the product of consecutive prefix-graph
+partition-function ratios equals `(UnaryMonomerDimerPartitionFn x : ℝ)⁻¹` (used here in place of
+[JerrumSinclair1989] Section 4 Theorem 4.1's adaptive `G⁺`/`G⁻` reduction on p. 1163). -/
 theorem prod_prefixGraph_monomerDimerPartitionFn_ratio (x : UnaryWeightedGraph) :
     ∏ k : Fin x.graph.edgeList.length,
       monomerDimerPartitionFn (prefixGraph x.graph k.val) x.edgeWeightReal /
@@ -615,9 +629,9 @@ theorem prod_prefixGraph_monomerDimerPartitionFn_ratio (x : UnaryWeightedGraph) 
       fun e _ => edgeWeightReal_nonneg x e).ne'
     field_simp [hpos]
 
-/-- **Single-edge ratio lower bound** ([JerrumSinclair1989], Section 4, p. 1166): on a positive
-unary-weighted graph, adding edge `k` increases the monomer-dimer partition function by at most a
-factor `x.maxNum + 1`. -/
+/-- **Single-edge ratio lower bound:** on a positive unary-weighted graph, adding edge `k`
+increases the monomer-dimer partition function by at most a factor `x.maxNum + 1`, giving the
+polynomial stage-ratio floor for non-adaptive edge-addition telescoping. -/
 theorem inv_add_one_maxNum_le_prefixGraph_partitionFn_ratio {x : UnaryWeightedGraph}
     (hx : x.IsPositive) (k : Fin x.graph.edgeList.length) :
     (1 : ℝ) / ((x.maxNum : ℝ) + 1) ≤
