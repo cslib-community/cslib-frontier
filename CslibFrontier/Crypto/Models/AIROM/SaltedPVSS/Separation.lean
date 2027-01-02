@@ -359,15 +359,22 @@ variable [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
 
 /-- `pvssInd1DlogAdversary` accepts with exact probability `1` in `saltedPvssInd1RealGame`. -/
 public theorem succProbability_pvssInd1Real_dlog_eq_one (shamir : Shamir.Params (ZMod q) Party)
-    (I : Finset Party) (g : G) (hg : g ≠ 0) (S : ℕ) :
+    (I : Finset Party) (g : G) (S : ℕ) :
     Game.succProbability (saltedPvssInd1RealGame (Salt := Salt) shamir I g
       (pvssInd1DlogAdversary shamir I g S)) = 1 := by
   have hgame : saltedPvssInd1RealGame (Salt := Salt) shamir I g
       (pvssInd1DlogAdversary shamir I g S) = PMF.pure true := by
-    simp only [saltedPvssInd1RealGame, airomGame, saltedPvssInd1RealExp, pvssInd1DlogAdversary,
-      pvssInd1DlogOnline, run_bind, run_sample, run_query, run_pure, pure_bind, ProbComp.eval_bind,
-      ProbComp.eval_uniform, ProbComp.eval_pure, PVSS.deal, PVSS.dealCommit, PVSS.polyVec,
-      Fin.cases_zero, invSmul_smul hg, smul_smul, mul_comm, decide_true, PMF.bind_const]
+    by_cases hg : g = 0
+    · subst hg
+      simp only [saltedPvssInd1RealGame, airomGame, saltedPvssInd1RealExp, pvssInd1DlogAdversary,
+        pvssInd1DlogOnline, run_bind, run_sample, run_query, run_pure, pure_bind,
+        ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PVSS.deal, PVSS.dealCommit,
+        PVSS.polyVec, Fin.cases_zero, smul_zero, decide_true, PMF.bind_const]
+    · simp only [saltedPvssInd1RealGame, airomGame, saltedPvssInd1RealExp, pvssInd1DlogAdversary,
+        pvssInd1DlogOnline, run_bind, run_sample, run_query, run_pure, pure_bind,
+        ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PVSS.deal, PVSS.dealCommit,
+        PVSS.polyVec, Fin.cases_zero, invSmul_smul hg, smul_smul, mul_comm, decide_true,
+        PMF.bind_const]
   rw [hgame]
   simp [Game.succProbability]
 
@@ -414,23 +421,27 @@ public theorem advantage_pvssInd1_dlog_eq (shamir : Shamir.Params (ZMod q) Party
       (saltedPvssInd1RandGame (Salt := Salt) shamir I g (pvssInd1DlogAdversary shamir I g S)) :
         ℝ) = 1 - 1 / (q : ℝ) := by
   have hq : (1 : ℝ) ≤ (q : ℝ) := by exact_mod_cast (Fact.out : Nat.Prime q).one_le
-  rw [Game.coe_advantage, succProbability_pvssInd1Real_dlog_eq_one shamir I g hg S,
+  rw [Game.coe_advantage, succProbability_pvssInd1Real_dlog_eq_one shamir I g S,
     succProbability_pvssInd1Rand_dlog_eq shamir I g hg S, NNReal.coe_one, abs_of_nonneg]
   have : 1 / (q : ℝ) ≤ 1 := (div_le_one (by positivity)).mpr hq
   linarith
 
 /-- `pvssInd1DlogOnline` accepts with exact probability `1` in `saltedPvssDDHRealGame`. -/
 public theorem succProbability_pvssDDHReal_dlog_eq_one {P : ℕ}
-    (shamir : Shamir.Params (ZMod q) Party) (I J : Finset Party) (g : G) (hg : g ≠ 0)
+    (shamir : Shamir.Params (ZMod q) Party) (I J : Finset Party) (g : G)
     (O : BitFixingOracle (SaltedPVSSDomain Salt Party G shamir.threshold) (ZMod q) P) :
     Game.succProbability (saltedPvssDDHRealGame shamir I J g O (pvssInd1DlogOnline shamir I g)) =
       1 := by
   have hbody (x : (ZMod q)ˣ) (s : ZMod q) :
       saltedPvssDDHBody shamir I J g O (pvssInd1DlogOnline shamir I g)
         ((x : ZMod q) • g) (s • g) (((x : ZMod q) * s) • g) = PMF.pure true := by
-    simp only [saltedPvssDDHBody, pvssInd1DlogOnline, run_pure, ProbComp.eval_pure,
-      Shamir.Feldman.interpCoeffCommitOfShares_zero, invSmul_smul hg, smul_smul, decide_true,
-      PMF.bind_const]
+    by_cases hg : g = 0
+    · subst hg
+      simp only [saltedPvssDDHBody, pvssInd1DlogOnline, run_pure, ProbComp.eval_pure,
+        Shamir.Feldman.interpCoeffCommitOfShares_zero, smul_zero, decide_true, PMF.bind_const]
+    · simp only [saltedPvssDDHBody, pvssInd1DlogOnline, run_pure, ProbComp.eval_pure,
+        Shamir.Feldman.interpCoeffCommitOfShares_zero, invSmul_smul hg, smul_smul, decide_true,
+        PMF.bind_const]
   have hgame : saltedPvssDDHRealGame shamir I J g O (pvssInd1DlogOnline shamir I g) =
       PMF.pure true := by
     simp only [saltedPvssDDHRealGame, hbody, PMF.bind_const]
@@ -476,7 +487,7 @@ public theorem advantage_pvssDDH_dlog_eq {P : ℕ}
       (saltedPvssDDHRandGame shamir I J g O (pvssInd1DlogOnline shamir I g)) : ℝ) =
       1 - 1 / (q : ℝ) := by
   have hq : (1 : ℝ) ≤ (q : ℝ) := by exact_mod_cast (Fact.out : Nat.Prime q).one_le
-  rw [Game.coe_advantage, succProbability_pvssDDHReal_dlog_eq_one shamir I J g hg O,
+  rw [Game.coe_advantage, succProbability_pvssDDHReal_dlog_eq_one shamir I J g O,
     succProbability_pvssDDHRand_dlog_eq shamir I J g hg O, NNReal.coe_one, abs_of_nonneg]
   have : 1 / (q : ℝ) ≤ 1 := (div_le_one (by positivity)).mpr hq
   linarith
@@ -507,8 +518,8 @@ private example :
         (saltedPvssDDHRandGame shamir I I (1 : ZMod 17) O B) : ℝ)) := by
   have : Fact (Nat.Prime 17) := ⟨by decide⟩
   intro shamir I A O B
-  refine ⟨⟨succProbability_pvssInd1Real_dlog_eq_one shamir I (1 : ZMod 17) one_ne_zero 0, ?_, ?_⟩,
-    ⟨succProbability_pvssDDHReal_dlog_eq_one shamir I I (1 : ZMod 17) one_ne_zero O, ?_, ?_⟩⟩
+  refine ⟨⟨succProbability_pvssInd1Real_dlog_eq_one shamir I (1 : ZMod 17) 0, ?_, ?_⟩,
+    ⟨succProbability_pvssDDHReal_dlog_eq_one shamir I I (1 : ZMod 17) O, ?_, ?_⟩⟩
   · rw [succProbability_pvssInd1Rand_dlog_eq shamir I (1 : ZMod 17) one_ne_zero 0]
     norm_num
   · rw [advantage_pvssInd1_dlog_eq shamir I (1 : ZMod 17) one_ne_zero 0]

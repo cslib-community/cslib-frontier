@@ -382,13 +382,14 @@ private theorem bfrom_ind1Rand_sim_le {P : ℕ} (shamir : Shamir.Params (ZMod q)
       congrArg (PMF.bind _) (funext fun _ => PMF.bind_comm _ _ _))
 
 /-- **`P`-BF-ROM Salted PVSS IND1-Secrecy Reduction.** For any static corrupt coalition
-`I subseteq J` with `J.card = shamir.threshold` (`= t < t + 1`), any nonzero generator `g != 0`,
-any `P`-bit-fixing oracle `O`, and any (unrestricted, query-unbounded) online distinguisher `B`,
+`I subseteq J` with `J.card = shamir.threshold` (`= t < t + 1`), any generator `g : G`, any
+`P`-bit-fixing oracle `O`, and any (unrestricted, query-unbounded) online distinguisher `B`,
 IND1-secrecy advantage is bounded by `2 * P / (|Salt| * q ^ |Party|)` plus the trapdoor-free DDH
 distinguishing advantage of `(O, B)` (concrete intermediate reduction step; see #25914 for the
-computational-efficiency gap). Valid at all boundaries (`P = 0`, `|Salt| = 1`, `|Party| = 0`). -/
+computational-efficiency gap). Valid at all boundaries (`g = 0`, `P = 0`, `|Salt| = 1`,
+`|Party| = 0`). -/
 public theorem bfrom_saltedPvssInd1_le {P : ℕ} (shamir : Shamir.Params (ZMod q) Party)
-    (I J : Finset Party) (hIJ : I ⊆ J) (hJ : J.card = shamir.threshold) (g : G) (hg : g ≠ 0)
+    (I J : Finset Party) (hIJ : I ⊆ J) (hJ : J.card = shamir.threshold) (g : G)
     (O : BitFixingOracle (SaltedPVSSDomain Salt Party G shamir.threshold) (ZMod q) P)
     (B : SaltedPVSSInd1Online q Party G Salt shamir I) :
     (Game.advantage
@@ -398,6 +399,15 @@ public theorem bfrom_saltedPvssInd1_le {P : ℕ} (shamir : Shamir.Params (ZMod q
         (Game.advantage
           (saltedPvssDDHRealGame shamir I J g O B)
           (saltedPvssDDHRandGame shamir I J g O B) : ℝ) := by
+  by_cases hg : g = 0
+  · subst hg
+    have heq : bfromGame O (saltedPvssInd1RealExp shamir I 0) B =
+        bfromGame O (saltedPvssInd1RandExp shamir I 0) B := by
+      simp only [bfromGame_eq, evalAgainstOracle, saltedPvssInd1RealExp, saltedPvssInd1RandExp,
+        smul_zero, run_bind, run_sample, run_query, pure_bind, ProbComp.eval_bind,
+        ProbComp.eval_uniform, PMF.bind_const]
+    rw [heq, Game.advantage_self, NNReal.coe_zero]
+    positivity
   have h1 := bfrom_ind1Real_sim_le shamir I J hIJ hJ g hg O B
   have h2 := bfrom_ind1Rand_sim_le shamir I J hIJ hJ g hg O B
   set gR := bfromGame O (saltedPvssInd1RealExp shamir I g) B

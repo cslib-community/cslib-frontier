@@ -90,8 +90,8 @@ register_result "airom-salted-pvss-ind1-bfrom" where
   review := .recorded
   scope := "Concrete P-BF-ROM IND1-secrecy reduction step (not a standalone computational \
     DDH security theorem; see #25914 for the open computational-efficiency gap). For any static \
-    corrupt coalition I subseteq J with J.card = shamir.threshold (= t < t + 1) and nonzero \
-    generator g != 0, proves advantage <= 2 * P / (|Salt| * q ^ |Party|) + \
+    corrupt coalition I subseteq J with J.card = shamir.threshold (= t < t + 1) and any generator \
+    g : G (including g = 0), proves advantage <= 2 * P / (|Salt| * q ^ |Party|) + \
     Adv(saltedPvssDDHRealGame, saltedPvssDDHRandGame) for an arbitrary online distinguisher B \
     (no query bound T) via single-point oracle programming and exact zero-loss Shamir/Feldman \
     DDH embedding."
@@ -103,19 +103,20 @@ register_result "airom-salted-pvss-ind1" where
   sources := []
   theorems := [
     Cslib.Crypto.AIROM.SaltedPVSS.airom_saltedPvssInd1_le_of_ddh_le,
-    Cslib.Crypto.AIROM.SaltedPVSS.airom_saltedPvssInd1_le_sqrt_of_ddh_le,
     Cslib.Crypto.AIROM.SaltedPVSS.airom_saltedPvssInd1_zero_le_of_ddh_le,
     Cslib.Crypto.AIROM.SaltedPVSS.negligible_airom_saltedPvssInd1_of_ddh_le
   ]
   review := .recorded
   scope := "Intermediate IND1-secrecy reduction steps (not standalone computational DDH security \
     theorems; see #25914 for the open computational-efficiency gap). Lifts bfrom_saltedPvssInd1_le \
-    to (S, T)-AI-ROM (including junk-free S = 0 pure-ROM zero-loss corollary and single balanced \
-    budget P* = saltedPvssInd1BalancedBudget) and gives a sharp Filter.Eventually Negligible lift \
-    at P*(n) under Negligible (S n / (|Salt n| * (q n) ^ |Party n|)) and \
-    Negligible (1 / (|Salt n| * (q n) ^ |Party n|)). Each AI-ROM theorem assumes hDdh / hDdhBound \
-    directly on the proof-built DDH target games against a computationally unbounded \
-    AIROMAdversary without an adversary efficiency class or reduction efficiency certificate."
+    to (S, T)-AI-ROM (including junk-free S = 0 pure-ROM zero-loss corollary) and gives a sharp \
+    Filter.Eventually Negligible lift via PolyLift.negligible_of_airom_poly along the \
+    polynomial-factor budget family P_d(n) = (n + 1) ^ (d + 1) * (S n + n + 1) * (T n + 1) under \
+    PolynomiallyBounded T, Negligible (S n / (|Salt n| * (q n) ^ |Party n|)), and \
+    forall d, Negligible (eps_ddh d) (all valid for any g : G, including g = 0). Each AI-ROM \
+    theorem assumes hDdh / hDdhBound directly on the proof-built DDH target games against a \
+    computationally unbounded AIROMAdversary without an adversary efficiency class or reduction \
+    efficiency certificate; for T >= 1, non-trivial hDdh / hDdhBound requires P < q."
 
 register_result "airom-salted-pvss-separation" where
   title := "Unsalted-vs-salted soundness separation and Dlog IND1 witnesses for salted PVSS"

@@ -9,10 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedPVSS.Games
 public import CslibFrontier.Crypto.Negligible
+import CslibFrontier.Crypto.Models.AIROM.PolyLift
 import CslibFrontier.Crypto.Models.AIROM.SaltedPVSS.Ind1Reduction
-import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum.Prime
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -21,29 +22,27 @@ import Mathlib.Tactic.Positivity
 Lifts the `P`-`BF-ROM` IND1-secrecy reduction `bfrom_saltedPvssInd1_le` in
 `CslibFrontier.Crypto.Models.AIROM.SaltedPVSS.Ind1Reduction` through
 `Cslib.Crypto.AIROM.airom_to_bfrom_distinguish_of_le` to concrete `(S, T)`-`AI-ROM` bounds, a
-single-balanced-budget square-root bound at `saltedPvssInd1BalancedBudget`, a junk-free zero-loss
-`S = 0` pure-ROM corollary, and a sharp `Filter.Eventually` `Negligible` reduction step at the
-single balanced budget `P*(n)`.
+junk-free zero-loss `S = 0` pure-ROM corollary, and a sharp `Filter.Eventually` `Negligible`
+reduction step lifted via `Cslib.Crypto.AIROM.negligible_of_airom_poly` along the
+polynomial-factor budget family `P_d(n) = (n + 1) ^ (d + 1) * (S n + n + 1) * (T n + 1)`.
 
 **Scope disclosure (intermediate reduction steps; see #25914):** These theorems fall short of
 standalone computational DDH IND1-secrecy. Every `AI-ROM` theorem assumes `hDdh` / `hDdhBound`
 directly on the proof-built DDH target games `saltedPvssDDHRealGame` / `saltedPvssDDHRandGame`
 against a computationally unbounded `AIROMAdversary`, without an adversary efficiency class or
 reduction efficiency certificate (tracked as the open computational-efficiency gap in #25914).
-
-## Main definitions
-
-* `Cslib.Crypto.AIROM.SaltedPVSS.saltedPvssInd1BalancedBudget`: single balanced bit-fixing budget
-  `P* = max 1 (ceil (sqrt ((S + slack) * (T + 1) * |Salt| * q ^ |Party|)))`.
+For `T >= 1` and general adaptive online adversaries, non-trivial `hDdh` / `hDdhBound` requires
+`P < q` (at `P >= q` with `g != 0`, a `P`-bit-fixing oracle can hardcode discrete logs in the
+`Sum.inr` branch, disjoint from the programmed `Sum.inl` point).
 
 ## Main results
 
 * `Cslib.Crypto.AIROM.SaltedPVSS.airom_saltedPvssInd1_le_of_ddh_le`,
-  `Cslib.Crypto.AIROM.SaltedPVSS.airom_saltedPvssInd1_le_sqrt_of_ddh_le`,
   `Cslib.Crypto.AIROM.SaltedPVSS.airom_saltedPvssInd1_zero_le_of_ddh_le`: concrete `(S, T)`-
-  `AI-ROM`, single-balanced-budget square-root, and junk-free `S = 0` pure-ROM reduction steps.
+  `AI-ROM` and junk-free `S = 0` pure-ROM reduction steps.
 * `Cslib.Crypto.AIROM.SaltedPVSS.negligible_airom_saltedPvssInd1_of_ddh_le`: sharp
-  `Filter.Eventually` `Negligible` reduction step at the single balanced budget `P*(n)`.
+  `Filter.Eventually` `Negligible` reduction step via `negligible_of_airom_poly` along
+  `P_d(n) = (n + 1) ^ (d + 1) * (S n + n + 1) * (T n + 1)`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedPVSS
@@ -51,7 +50,7 @@ namespace Cslib.Crypto.AIROM.SaltedPVSS
 open Cslib.Crypto.Protocols.SecretSharing
 open scoped NNReal
 
-/-! ### Concrete `AI-ROM`, Single-Balanced-Budget, and Pure-ROM Bounds -/
+/-! ### Concrete `AI-ROM` and Pure-ROM Bounds -/
 
 section ConcreteBounds
 
@@ -62,10 +61,14 @@ variable {q : ℕ} [Fact q.Prime] {Salt Party G : Type}
 
 /-- Intermediate reduction step (not a standalone computational security theorem; see #25914):
 lifts `bfrom_saltedPvssInd1_le` through `airom_to_bfrom_distinguish_of_le` for any `1 <= P` and
-`0 < slack`, assuming `hDdh` directly on `saltedPvssDDHRealGame` / `saltedPvssDDHRandGame`. -/
+`0 < slack`, assuming `hDdh` directly on `saltedPvssDDHRealGame` / `saltedPvssDDHRandGame` (holds
+for all `g : G`, including `g = 0`). For `T >= 1` and general adaptive online adversaries,
+non-trivial `hDdh` requires `P < q` (at `P >= q` with `g != 0`, a `P`-bit-fixing oracle can
+hardcode the full discrete-log table in the `Sum.inr` branch, disjoint from the programmed
+`Sum.inl` point in `saltedPvssDDHBody`). -/
 public theorem airom_saltedPvssInd1_le_of_ddh_le {S T P : ℕ}
     (shamir : Shamir.Params (ZMod q) Party) (I J : Finset Party) (hIJ : I ⊆ J)
-    (hJ : J.card = shamir.threshold) (g : G) (hg : g ≠ 0)
+    (hJ : J.card = shamir.threshold) (g : G)
     (A : SaltedPVSSInd1Adversary q Party G Salt shamir I S) (hA : A.IsQueryBounded T)
     (hP : 1 ≤ P) {slack eps_ddh : ℝ} (hslack : 0 < slack)
     (hDdh : ∀ (O : BitFixingOracle (SaltedPVSSDomain Salt Party G shamir.threshold) (ZMod q) P)
@@ -82,78 +85,15 @@ public theorem airom_saltedPvssInd1_le_of_ddh_le {S T P : ℕ}
     (fun _ hB => isQueryBounded_saltedPvssInd1RealExp shamir I g hB)
     (fun _ hB => isQueryBounded_saltedPvssInd1RandExp shamir I g hB)
     A hA hP hslack fun O σ =>
-      (bfrom_saltedPvssInd1_le shamir I J hIJ hJ g hg O (A.online σ)).trans
+      (bfrom_saltedPvssInd1_le shamir I J hIJ hJ g O (A.online σ)).trans
         (add_le_add le_rfl (hDdh O σ))
-
-/-- Single balanced bit-fixing budget `P*` equating the bit-fixing proof-simulation error
-`2 * P / (|Salt| * q ^ |Party|)` with the presampling loss `2 * log 2 * (S + slack) * (T + 1) / P`.
--/
-@[expose] public noncomputable def saltedPvssInd1BalancedBudget
-    (q : ℕ) (Salt Party : Type) [Fintype Salt] [Fintype Party] (S T : ℕ) (slack : ℝ) : ℕ :=
-  max 1 (Nat.ceil (Real.sqrt
-    (((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) *
-      ((Fintype.card Salt : ℝ) * (q : ℝ) ^ Fintype.card Party))))
-
-private theorem balanced_ind1_pair_le {N Aterm : ℝ} (hN : 0 < N) (hA : 0 < Aterm) :
-    let P : ℕ := max 1 (Nat.ceil (Real.sqrt (Aterm * N)))
-    1 ≤ P ∧
-    2 * (P : ℝ) / N + 2 * Real.log 2 * Aterm / (P : ℝ) ≤
-      4 * Real.sqrt (Aterm / N) + 2 / N := by
-  intro P
-  obtain ⟨hP1, hP_ge, ht1'⟩ := presample_budget_bounds hN hA.le
-  set sM : ℝ := Real.sqrt (Aterm * N)
-  have hsM_pos : 0 < sM := Real.sqrt_pos.mpr (mul_pos hA hN)
-  have hsq2 : Aterm / sM = Real.sqrt (Aterm / N) := by
-    dsimp only [sM]
-    rw [Real.sqrt_div hA.le, Real.sqrt_mul hA.le]
-    field_simp [(Real.sqrt_pos.mpr hA).ne', (Real.sqrt_pos.mpr hN).ne']
-    rw [Real.sq_sqrt hA.le]
-  have hlog : Real.log 2 ≤ 1 := by linarith [Real.log_le_sub_one_of_pos two_pos]
-  have ht1 : 2 * (P : ℝ) / N ≤ 2 * Real.sqrt (Aterm / N) + 2 / N := by
-    calc 2 * (P : ℝ) / N = 2 * ((P : ℝ) / N) := by ring
-      _ ≤ 2 * (Real.sqrt (Aterm / N) + 1 / N) := by linarith
-      _ = 2 * Real.sqrt (Aterm / N) + 2 / N := by ring
-  have ht2 : 2 * Real.log 2 * Aterm / (P : ℝ) ≤ 2 * Real.sqrt (Aterm / N) := by
-    rw [← hsq2]
-    calc 2 * Real.log 2 * Aterm / (P : ℝ)
-        ≤ (2 * Aterm) / sM := div_le_div₀ (by positivity) (by nlinarith) hsM_pos hP_ge
-      _ = 2 * (Aterm / sM) := by ring
-  exact ⟨hP1, by linarith⟩
-
-/-- Intermediate reduction step (not a standalone computational security theorem; see #25914):
-instantiates `airom_saltedPvssInd1_le_of_ddh_le` at the single balanced budget
-`P* = saltedPvssInd1BalancedBudget q Salt Party S T slack`. -/
-public theorem airom_saltedPvssInd1_le_sqrt_of_ddh_le {S T : ℕ}
-    (shamir : Shamir.Params (ZMod q) Party) (I J : Finset Party) (hIJ : I ⊆ J)
-    (hJ : J.card = shamir.threshold) (g : G) (hg : g ≠ 0)
-    (A : SaltedPVSSInd1Adversary q Party G Salt shamir I S) (hA : A.IsQueryBounded T)
-    {slack eps_ddh : ℝ} (hslack : 0 < slack)
-    (hDdh : ∀ (O : BitFixingOracle (SaltedPVSSDomain Salt Party G shamir.threshold) (ZMod q)
-        (saltedPvssInd1BalancedBudget q Salt Party S T slack)) (σ : BitString S),
-      (Game.advantage (saltedPvssDDHRealGame shamir I J g O (A.online σ))
-        (saltedPvssDDHRandGame shamir I J g O (A.online σ)) : ℝ) ≤ eps_ddh) :
-    (Game.advantage (saltedPvssInd1RealGame shamir I g A)
-      (saltedPvssInd1RandGame shamir I g A) : ℝ) ≤
-      4 * Real.sqrt (((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) /
-            ((Fintype.card Salt : ℝ) * (q : ℝ) ^ Fintype.card Party)) +
-        2 / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ Fintype.card Party) +
-        eps_ddh + (2 : ℝ) ^ (-slack) := by
-  have hq_pos : (0 : ℝ) < (q : ℝ) := by exact_mod_cast (Fact.out : Nat.Prime q).pos
-  have hN : (0 : ℝ) < (Fintype.card Salt : ℝ) * (q : ℝ) ^ Fintype.card Party := by positivity
-  have hAterm : (0 : ℝ) < ((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) := by positivity
-  obtain ⟨hP, hpair⟩ := balanced_ind1_pair_le hN hAterm
-  have hb := airom_saltedPvssInd1_le_of_ddh_le shamir I J hIJ hJ g hg A hA hP hslack hDdh
-  have hassoc : 2 * Real.log 2 * ((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) =
-      2 * Real.log 2 * (((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ)) := by ring
-  rw [hassoc] at hb
-  linarith
 
 /-- Intermediate reduction step (not a standalone computational security theorem; see #25914):
 junk-free pure-ROM (`S = 0`) IND1-secrecy corollary with zero presampling or simulation loss,
-routed directly through `airomGame_zero_advice_eq_bfromGame`. -/
+routed directly through `airomGame_zero_advice_eq_bfromGame` (holds for all `g : G`). -/
 public theorem airom_saltedPvssInd1_zero_le_of_ddh_le
     (shamir : Shamir.Params (ZMod q) Party) (I J : Finset Party) (hIJ : I ⊆ J)
-    (hJ : J.card = shamir.threshold) (g : G) (hg : g ≠ 0)
+    (hJ : J.card = shamir.threshold) (g : G)
     (A : SaltedPVSSInd1Adversary q Party G Salt shamir I 0) {eps_ddh : ℝ}
     (hDdh : (Game.advantage
         (saltedPvssDDHRealGame shamir I J g ⟨∅, le_rfl, fun _ => 0⟩ (A.online Fin.elim0))
@@ -164,14 +104,14 @@ public theorem airom_saltedPvssInd1_zero_le_of_ddh_le
   rw [saltedPvssInd1RealGame, saltedPvssInd1RandGame,
     airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ => 0) Fin.elim0,
     airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ => 0) Fin.elim0]
-  have h := bfrom_saltedPvssInd1_le (P := 0) shamir I J hIJ hJ g hg
+  have h := bfrom_saltedPvssInd1_le (P := 0) shamir I J hIJ hJ g
     ⟨∅, le_rfl, fun _ => 0⟩ (A.online Fin.elim0)
   simp only [Nat.cast_zero, mul_zero, zero_div, zero_add] at h
   exact h.trans hDdh
 
 end ConcreteBounds
 
-/-! ### Sharp Asymptotic `Filter.Eventually` `Negligible` Lift at Single Balanced Budget `P*` -/
+/-! ### Sharp Asymptotic `Filter.Eventually` `Negligible` Lift via `negligible_of_airom_poly` -/
 
 section Asymptotic
 
@@ -183,72 +123,77 @@ variable {q : ℕ → ℕ} [∀ n, Fact (q n).Prime]
   [∀ n, Fintype (G n)] [∀ n, DecidableEq (G n)]
 
 /-- Intermediate reduction step (not a standalone computational security theorem; see #25914):
-sharp `Filter.Eventually` `Negligible` IND1-secrecy lift evaluated at the single balanced
-bit-fixing budget `P*(n) = saltedPvssInd1BalancedBudget (q n) (Salt n) (Party n) (S n) (T n)
-(n + 1)` (no `forall d` budget family). Exact positive sufficient hypotheses:
+sharp `Filter.Eventually` `Negligible` IND1-secrecy lift via
+`Cslib.Crypto.AIROM.negligible_of_airom_poly` along the polynomial-factor bit-fixing budget family
+`P_d(n) = (n + 1) ^ (d + 1) * (S n + n + 1) * (T n + 1)`. Exact positive sufficient hypotheses:
 `PolynomiallyBounded T`, `Negligible (S n / (|Salt n| * (q n) ^ |Party n|))`,
-`Negligible (1 / (|Salt n| * (q n) ^ |Party n|))`, `Negligible eps_ddh`, and eventually `hIJ`,
-`hJ`, `hg`, `hA`, and `hDdhBound` at `P*(n)`. -/
-public theorem negligible_airom_saltedPvssInd1_of_ddh_le {S T : ℕ → ℕ} {eps_ddh : ℕ → ℝ≥0}
+`∀ d, Negligible (eps_ddh d)`, and eventually `hIJ`, `hJ`, `hA`, and `hDdhBound` at `P_d(n)`
+(holds for all `g n : G n`, including `g n = 0`; for `T n >= 1`, non-trivial `hDdhBound` requires
+`P_d(n) < q n`, which holds eventually for polynomial `S, T` and superpolynomial `q`). -/
+public theorem negligible_airom_saltedPvssInd1_of_ddh_le {S T : ℕ → ℕ} {eps_ddh : ℕ → ℕ → ℝ≥0}
     (hT : PolynomiallyBounded T)
     (hDenomS : Negligible (fun n => (S n : ℝ≥0) /
       ((Fintype.card (Salt n) : ℝ≥0) * (q n : ℝ≥0) ^ Fintype.card (Party n))))
-    (hDenomInv : Negligible (fun n => (1 : ℝ≥0) /
-      ((Fintype.card (Salt n) : ℝ≥0) * (q n : ℝ≥0) ^ Fintype.card (Party n))))
-    (hDdh : Negligible eps_ddh)
+    (hDdh : ∀ d, Negligible (eps_ddh d))
     (shamir : ∀ n, Shamir.Params (ZMod (q n)) (Party n))
     (I J : ∀ n, Finset (Party n)) (hIJ : ∀ᶠ n in Filter.atTop, I n ⊆ J n)
     (hJ : ∀ᶠ n in Filter.atTop, (J n).card = (shamir n).threshold)
-    (g : ∀ n, G n) (hg : ∀ᶠ n in Filter.atTop, g n ≠ 0)
+    (g : ∀ n, G n)
     (A : ∀ n, SaltedPVSSInd1Adversary (q n) (Party n) (G n) (Salt n) (shamir n) (I n) (S n))
     (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n))
-    (hDdhBound : ∀ᶠ n in Filter.atTop,
+    (hDdhBound : ∀ d : ℕ, ∀ᶠ n in Filter.atTop,
+      let P : ℕ := (n + 1) ^ (d + 1) * (S n + n + 1) * (T n + 1)
       ∀ (O : BitFixingOracle (SaltedPVSSDomain (Salt n) (Party n) (G n) (shamir n).threshold)
-          (ZMod (q n))
-          (saltedPvssInd1BalancedBudget (q n) (Salt n) (Party n) (S n) (T n) ((n + 1 : ℕ) : ℝ)))
+          (ZMod (q n)) P)
         (σ : BitString (S n)),
         (Game.advantage (saltedPvssDDHRealGame (shamir n) (I n) (J n) (g n) O ((A n).online σ))
           (saltedPvssDDHRandGame (shamir n) (I n) (J n) (g n) O ((A n).online σ)) : ℝ) ≤
-          (eps_ddh n : ℝ)) :
+          (eps_ddh d n : ℝ)) :
     Negligible (fun n => Game.advantage
       (saltedPvssInd1RealGame (shamir n) (I n) (g n) (A n))
       (saltedPvssInd1RandGame (shamir n) (I n) (g n) (A n))) := by
-  let invN : ℕ → ℝ≥0 := fun n =>
-    (1 : ℝ≥0) / ((Fintype.card (Salt n) : ℝ≥0) * (q n : ℝ≥0) ^ Fintype.card (Party n))
-  let rad : ℕ → ℝ≥0 := fun n =>
-    ((S n : ℝ≥0) / ((Fintype.card (Salt n) : ℝ≥0) * (q n : ℝ≥0) ^ Fintype.card (Party n)) +
-      invN n * ((n + 1 : ℕ) : ℝ≥0)) * ((T n + 1 : ℕ) : ℝ≥0)
-  have hinv_neg : Negligible invN := hDenomInv
-  have hrad_neg : Negligible rad := by
-    have h1 : Negligible (fun n => invN n * ((n + 1 : ℕ) : ℝ≥0)) :=
-      hinv_neg.mul_polynomiallyBounded (PolynomiallyBounded.id.add (.const 1))
-    exact (hDenomS.add h1).mul_polynomiallyBounded (hT.add (.const 1))
-  have hsqrt_neg : Negligible (fun n => NNReal.sqrt (rad n)) := hrad_neg.sqrt
-  have hle : ∀ᶠ n in Filter.atTop,
-      (Game.advantage (saltedPvssInd1RealGame (shamir n) (I n) (g n) (A n))
-        (saltedPvssInd1RandGame (shamir n) (I n) (g n) (A n)) : ℝ) ≤
-        4 * (NNReal.sqrt (rad n) : ℝ) + 2 * (invN n : ℝ) +
-          (eps_ddh n : ℝ) + ((2 : ℝ) ^ (n + 1))⁻¹ := by
-    filter_upwards [hIJ, hJ, hg, hA, hDdhBound] with n hIJn hJn hgn hAn hDdhn
-    have hb := airom_saltedPvssInd1_le_sqrt_of_ddh_le (shamir n) (I n) (J n) hIJn hJn
-      (g n) hgn (A n) hAn (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) hDdhn
-    have hrad_eq : ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((T n + 1 : ℕ) : ℝ) /
-        ((Fintype.card (Salt n) : ℝ) * (q n : ℝ) ^ Fintype.card (Party n)) = (rad n : ℝ) := by
-      simp only [rad, invN, NNReal.coe_mul, NNReal.coe_add, NNReal.coe_div, NNReal.coe_one,
-        NNReal.coe_natCast, NNReal.coe_pow]
-      ring
-    have hsqrt : ((NNReal.sqrt (rad n) : ℝ≥0) : ℝ) = Real.sqrt (rad n : ℝ) := by
-      rw [← Real.sqrt_sq (NNReal.coe_nonneg (NNReal.sqrt (rad n))), ← NNReal.coe_pow,
-        NNReal.sq_sqrt]
-    have h2eq : 2 / ((Fintype.card (Salt n) : ℝ) * (q n : ℝ) ^ Fintype.card (Party n)) =
-        2 * (invN n : ℝ) := by
-      simp only [invN, NNReal.coe_div, NNReal.coe_one, NNReal.coe_mul, NNReal.coe_natCast,
-        NNReal.coe_pow]
-      ring
-    rw [hrad_eq, ← hsqrt, h2eq, Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
+  let denom : ℕ → ℝ≥0 := fun n =>
+    ((Fintype.card (Salt n) : ℝ≥0) * (q n : ℝ≥0) ^ Fintype.card (Party n)) / 2
+  have hSD : Negligible (fun n => (S n : ℝ≥0) / denom n) := by
+    have heq : (fun n => (S n : ℝ≥0) / denom n) = fun n =>
+        2 * ((S n : ℝ≥0) /
+          ((Fintype.card (Salt n) : ℝ≥0) * (q n : ℝ≥0) ^ Fintype.card (Party n))) := by
+      funext n
+      dsimp only [denom]
+      rw [div_div_eq_mul_div, mul_comm (S n : ℝ≥0) 2, mul_div_assoc]
+    rw [heq]
+    exact hDenomS.const_mul 2
+  have hzero_step : ∀ {S0 P : ℕ} (hS0 : S0 = 0) (n : ℕ)
+      (hIJn : I n ⊆ J n) (hJn : (J n).card = (shamir n).threshold) {εn : ℝ}
+      (A0 : SaltedPVSSInd1Adversary (q n) (Party n) (G n) (Salt n) (shamir n) (I n) S0),
+      (∀ (O : BitFixingOracle (SaltedPVSSDomain (Salt n) (Party n) (G n) (shamir n).threshold)
+          (ZMod (q n)) P) (σ : BitString S0),
+        (Game.advantage (saltedPvssDDHRealGame (shamir n) (I n) (J n) (g n) O (A0.online σ))
+          (saltedPvssDDHRandGame (shamir n) (I n) (J n) (g n) O (A0.online σ)) : ℝ) ≤ εn) →
+      (Game.advantage (saltedPvssInd1RealGame (shamir n) (I n) (g n) A0)
+        (saltedPvssInd1RandGame (shamir n) (I n) (g n) A0) : ℝ) ≤ εn := by
+    intro S0 P hS0 n hIJn hJn εn A0 hHn
+    subst hS0
+    refine airom_saltedPvssInd1_zero_le_of_ddh_le (shamir n) (I n) (J n) hIJn hJn (g n) A0 ?_
+    simpa only [saltedPvssDDHRealGame, saltedPvssDDHRandGame, saltedPvssDDHBody,
+      BitFixingOracle.toPMF_eq_pi] using hHn ⟨∅, Nat.zero_le P, fun _ => 0⟩ Fin.elim0
+  refine negligible_of_airom_poly (S := S) (T_exp := fun n => T n + 1)
+    (denom := denom) (ε := eps_ddh) (c := 1)
+    (hT.add (.const 1)) (fun n => Nat.succ_pos (T n)) hSD hDdh (fun d => ?_) (fun d => ?_)
+  · filter_upwards [hIJ, hJ, hDdhBound d] with n hIJn hJn hDdhn hS0
+    simpa only [NNReal.coe_one, one_mul] using hzero_step hS0 n hIJn hJn (A n) hDdhn
+  · filter_upwards [hIJ, hJ, hA, hDdhBound d] with n hIJn hJn hAn hDdhn _
+    set P : ℕ := (n + 1) ^ (d + 1) * (S n + n + 1) * (T n + 1)
+    have hP : 1 ≤ P := Nat.succ_le_of_lt (by positivity)
+    have hb := airom_saltedPvssInd1_le_of_ddh_le (shamir n) (I n) (J n) hIJn hJn (g n)
+      (A n) hAn hP (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) hDdhn
+    have hdenom_eq : (P : ℝ) / (denom n : ℝ) =
+        2 * (P : ℝ) / ((Fintype.card (Salt n) : ℝ) * (q n : ℝ) ^ Fintype.card (Party n)) := by
+      simp only [denom, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_pow, NNReal.coe_natCast,
+        NNReal.coe_ofNat, div_div_eq_mul_div, mul_comm (P : ℝ) 2]
+    dsimp only
+    rw [NNReal.coe_one, one_mul, hdenom_eq]
     exact hb
-  have h2_neg : Negligible (fun n => 2 * invN n) := hinv_neg.const_mul 2
-  negligible eventually hle
 
 end Asymptotic
 
@@ -300,55 +245,56 @@ private example :
   have : Fact (Nat.Prime 17) := ⟨by decide⟩
   intro shamir I O B
   obtain ⟨hB, hddh⟩ := advantage_saltedPvssDDH_query_false shamir I I (1 : ZMod 17) O
-  have h := bfrom_saltedPvssInd1_le shamir I I (Finset.Subset.refl I) rfl (1 : ZMod 17)
-    one_ne_zero O B
+  have h := bfrom_saltedPvssInd1_le shamir I I (Finset.Subset.refl I) rfl (1 : ZMod 17) O B
   rw [hddh, NNReal.coe_zero, add_zero] at h
   have hSalt : Fintype.card (BitString 8) = 2 ^ 8 := by simp [BitString]
   have hParty : Fintype.card (Fin 3) = 3 := Fintype.card_fin 3
   rw [hSalt, hParty] at h
   exact ⟨by simp [O], O.card_le, hB, by linarith⟩
 
-/-- Closed `T = 1` concrete `AI-ROM` IND1-secrecy witness on 2-out-of-3 `ZMod 17` with proper
-coalition `I = ∅ ⊂ J = {0}` (`S = 4`, `T = 1`, `slack = 4`, `Salt = BitString 12`, proving
-`< 1 / 4`). The witness adversary executes 1 oracle query (failing `IsQueryBounded 0`). -/
+/-- Closed `T = 1` concrete `AI-ROM` IND1-secrecy witness on 2-out-of-3 `ZMod 257` with proper
+coalition `I = ∅ ⊂ J = {0}` (`S = 4`, `T = 1`, `P = 256 < q = 257`, `slack = 4`,
+`Salt = BitString 12`, proving `< 1 / 4`). The witness adversary executes 1 oracle query (failing
+`IsQueryBounded 0`) and discards the oracle output (`pure false`). -/
 private example :
-    haveI : Fact (Nat.Prime 17) := ⟨by decide⟩
-    let shamir := Shamir.zmodShamirParams (t := 1) (k := 3) (p := 17) (by decide) (by decide)
+    haveI : Fact (Nat.Prime 257) := ⟨by norm_num⟩
+    let shamir := Shamir.zmodShamirParams (t := 1) (k := 3) (p := 257) (by decide) (by decide)
     let I : Finset (Fin 3) := ∅
     let J : Finset (Fin 3) := {0}
-    let A : SaltedPVSSInd1Adversary 17 (Fin 3) (ZMod 17) (BitString 12) shamir I 4 :=
+    let A : SaltedPVSSInd1Adversary 257 (Fin 3) (ZMod 257) (BitString 12) shamir I 4 :=
       { preprocess := fun _ _ => false
         online := fun _ ch =>
           ProbOracleComp.query
             (ch.salt, Sum.inl ⟨ch.pk, ch.commit, ch.encShare, ch.proof.commit⟩) >>=
             fun _ => pure false }
     I ⊂ J ∧ A.IsQueryBounded 1 ∧ ¬ A.IsQueryBounded 0 ∧
-      (Game.advantage (saltedPvssInd1RealGame shamir I (1 : ZMod 17) A)
-        (saltedPvssInd1RandGame shamir I (1 : ZMod 17) A) : ℝ) < 1 / 4 := by
-  have : Fact (Nat.Prime 17) := ⟨by decide⟩
+      (Game.advantage (saltedPvssInd1RealGame shamir I (1 : ZMod 257) A)
+        (saltedPvssInd1RandGame shamir I (1 : ZMod 257) A) : ℝ) < 1 / 4 := by
+  have : Fact (Nat.Prime 257) := ⟨by norm_num⟩
   intro shamir I J A
   have hA : A.IsQueryBounded 1 := AIROMAdversary.isQueryBounded_of_forall fun _ ch =>
-    ((advantage_saltedPvssDDH_query_false shamir I J (1 : ZMod 17)
+    ((advantage_saltedPvssDDH_query_false shamir I J (1 : ZMod 257)
       (⟨∅, le_rfl, fun _ => 0⟩ : BitFixingOracle _ _ 0)).1 ch).1
   have hnot0 : ¬ A.IsQueryBounded 0 := fun h0 => by
     have h1 := (OracleComp.IsCostBounded.liftBind_iff.mp (h0.online_bounded (fun _ => false)
       ⟨fun _ => false, 1, fun _ => 1, fun i => absurd i.property (Finset.notMem_empty _),
         fun _ => 0, fun _ => 0, ⟨fun _ => (0, 0), fun _ => 0⟩, 0⟩)).1
     simp at h1
-  have h := airom_saltedPvssInd1_le_sqrt_of_ddh_le (S := 4) (T := 1) (slack := 4) (eps_ddh := 0)
-    shamir I J (Finset.empty_subset J) rfl (1 : ZMod 17) one_ne_zero A hA (by norm_num)
-    fun O _ => by
-      rw [(advantage_saltedPvssDDH_query_false shamir I J (1 : ZMod 17) O).2, NNReal.coe_zero]
+  have h := airom_saltedPvssInd1_le_of_ddh_le (S := 4) (T := 1) (P := 256) (slack := 4)
+    (eps_ddh := 0) shamir I J (Finset.empty_subset J) rfl (1 : ZMod 257) A hA (by norm_num)
+    (by norm_num) fun O _ => by
+      rw [(advantage_saltedPvssDDH_query_false shamir I J (1 : ZMod 257) O).2, NNReal.coe_zero]
   have hSalt : Fintype.card (BitString 12) = 2 ^ 12 := by simp [BitString]
   have hParty : Fintype.card (Fin 3) = 3 := Fintype.card_fin 3
   have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by
     rw [Real.rpow_neg zero_le_two]
     norm_num
+  have hlog : Real.log 2 ≤ 1 := by linarith [Real.log_le_sub_one_of_pos two_pos]
   rw [hSalt, hParty, h2pow] at h
-  have hsq : Real.sqrt (((4 : ℝ) + 4) * ((1 + 1 : ℕ) : ℝ) / ((2 ^ 12 : ℕ) * (17 : ℝ) ^ 3)) ≤
-      1 / 32 := by
-    rw [Real.sqrt_le_iff]
-    norm_num
+  have hterm : 2 * Real.log 2 * ((4 : ℝ) + 4) * ((1 + 1 : ℕ) : ℝ) / (256 : ℝ) ≤ 1 / 8 := by
+    rw [show ((1 + 1 : ℕ) : ℝ) = 2 by norm_num]
+    linarith
+  have hfirst : 2 * (256 : ℝ) / ((2 ^ 12 : ℕ) * (257 : ℝ) ^ 3) < 1 / 16 := by norm_num
   exact ⟨Finset.ssubset_iff_subset_ne.mpr ⟨Finset.empty_subset J, by decide⟩, hA, hnot0,
     by linarith⟩
 
@@ -380,7 +326,7 @@ private example :
     simp at h1
   refine ⟨hA, hnot0,
     airom_saltedPvssInd1_zero_le_of_ddh_le shamir I I (Finset.Subset.refl I) rfl (1 : ZMod 17)
-      one_ne_zero A ?_⟩
+      A ?_⟩
   rw [(advantage_saltedPvssDDH_query_false shamir I I (1 : ZMod 17) _).2, NNReal.coe_zero]
 
 /-- Closed `T = 1` asymptotic `Negligible` non-vacuity witness for
@@ -423,13 +369,6 @@ private example :
         (n : ℝ≥0) / (2 : ℝ≥0) ^ n := fun n =>
       div_le_div_of_nonneg_left (Nat.cast_nonneg n) (by positivity) (hge n)
     negligible using hle
-  have hDenomInv : Negligible (fun n => (1 : ℝ≥0) /
-      ((Fintype.card (BitString n) : ℝ≥0) * (p n : ℝ≥0) ^ Fintype.card (Fin 3))) := by
-    have hle : ∀ n : ℕ, (1 : ℝ≥0) /
-        ((Fintype.card (BitString n) : ℝ≥0) * (p n : ℝ≥0) ^ Fintype.card (Fin 3)) ≤
-        (1 : ℝ≥0) / (2 : ℝ≥0) ^ n := fun n =>
-      div_le_div_of_nonneg_left zero_le_one (by positivity) (hge n)
-    negligible using hle
   have hA (n : ℕ) : (A n).IsQueryBounded 1 := AIROMAdversary.isQueryBounded_of_forall fun _ ch =>
     ((advantage_saltedPvssDDH_query_false (shamir n) I I (1 : ZMod (p n))
       (⟨∅, le_rfl, fun _ => 0⟩ : BitFixingOracle _ _ 0)).1 ch).1
@@ -439,11 +378,11 @@ private example :
         ⟨fun _ => (0, 0), fun _ => 0⟩, 0⟩)).1
     simp at h1
   exact ⟨fun n => ⟨hA n, hnot0 n⟩,
-    negligible_airom_saltedPvssInd1_of_ddh_le (eps_ddh := fun _ => 0)
-      (PolynomiallyBounded.const 1) hDenomS hDenomInv (by negligible)
+    negligible_airom_saltedPvssInd1_of_ddh_le (eps_ddh := fun _ _ => 0)
+      (PolynomiallyBounded.const 1) hDenomS (fun _ => by negligible)
       shamir (fun _ => I) (fun _ => I) (.of_forall fun _ => Finset.Subset.refl I)
-      (.of_forall fun _ => rfl) (fun _ => (1 : ZMod _)) (.of_forall fun _ => one_ne_zero) A
-      (.of_forall hA) (.of_forall fun n O _ => by
+      (.of_forall fun _ => rfl) (fun _ => (1 : ZMod _)) A
+      (.of_forall hA) (fun _ => .of_forall fun n O _ => by
         rw [(advantage_saltedPvssDDH_query_false (shamir n) I I (1 : ZMod (p n)) O).2,
           NNReal.coe_zero])⟩
 
