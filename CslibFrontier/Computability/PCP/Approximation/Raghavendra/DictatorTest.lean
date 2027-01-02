@@ -1396,6 +1396,52 @@ private example (j : Fin 2) :
     (by norm_num) j hw hb
   rw [threeCycleMaxCutWitness_obj, htot] at hcomp
   linarith
+/-- Non-vacuity witness: `BasicSdpSolution.uniform threeCycleMaxCut` admits a `BooleanSdpEncoding`
+realizing 2-ary Max-Cut over the 3-cycle (using `uniform threeCycleMaxCut`, since
+`threeCycleMaxCutWitness` is non-exposed without public `localDist`/`vec` equations). -/
+private example :
+    Nonempty (BooleanSdpEncoding (fun () => 2)
+      (fun () xs => match xs with | [a, b] => a != b | _ => false)
+      threeCycleMaxCut (BasicSdpSolution.uniform threeCycleMaxCut)) := by
+  let S := BasicSdpSolution.uniform threeCycleMaxCut
+  let draws : Fin 4 → Fin 2 → Bool :=
+    ![![false, false], ![false, true], ![true, false], ![true, true]]
+  have hlocal (c : Fin threeCycleMaxCut.constraints.length) (x : Fin 2 → Bool) :
+      S.localDist c x = 1 / 4 := by
+    have hcard : (univ.filter fun σ : Fin 3 → Bool =>
+        (fun r : Fin 2 => σ ((threeCycleMaxCut.constraints.get c).scope r)) = x).card = 2 := by
+      have hx : x = ![x 0, x 1] := funext fun r => by fin_cases r <;> rfl
+      rw [hx]
+      fin_cases c <;> cases x 0 <;> cases x 1 <;> decide
+    rw [BasicSdpSolution.uniform_localDist, hcard]
+    norm_num
+  refine ⟨⟨3, by decide, 4, by decide, id, fun _ => (), fun _ => rfl, ?_, fun _ => draws,
+    ?_, ?_, ?_⟩⟩
+  · intro c x
+    fin_cases c <;> cases h0 : x 0 <;> cases h1 : x 1 <;>
+      simp [threeCycleMaxCut, List.ofFn_succ, h0, h1]
+  · intro c
+    change (threeCycleMaxCut.constraints.get c).weight =
+      ((univ.filter fun m : Fin threeCycleMaxCut.constraints.length => m = c).card : ℝ) / 3
+    rw [Finset.filter_eq', ite_eq_left (mem_univ c), Finset.card_singleton]
+    fin_cases c <;> norm_num [threeCycleMaxCut]
+  · intro c x
+    have hcard : (univ.filter fun l : Fin 4 => draws l = x).card = 1 := by
+      have hx : x = ![x 0, x 1] := funext fun r => by fin_cases r <;> rfl
+      rw [hx]
+      cases x 0 <;> cases x 1 <;> decide
+    rw [hlocal, hcard]
+    norm_num
+  · intro s a
+    let cs : Fin threeCycleMaxCut.constraints.length := s
+    have hsc : (threeCycleMaxCut.constraints.get cs).scope 0 = s := by fin_cases s <;> rfl
+    have hpmf := varDist_pmf_eq_localPairProb S cs 0 a
+    rw [hsc, varDist_pmf, localPairProb_def] at hpmf
+    have hcard : (univ.filter fun x : Fin 2 → Bool => x 0 = a).card = 2 := by cases a <;> decide
+    rw [hpmf]
+    simp only [hlocal, and_self, Finset.sum_ite, Finset.sum_const_zero, add_zero,
+      Finset.sum_const, hcard, nsmul_eq_mul]
+    norm_num
 end Witnesses
 
 end Cslib.PCP.Raghavendra
