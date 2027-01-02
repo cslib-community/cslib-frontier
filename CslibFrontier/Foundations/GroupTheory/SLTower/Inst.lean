@@ -66,7 +66,8 @@ abbrev XX (j : ℕ) : Type := G h n ⧸ Gam h n j
 
 noncomputable instance instFintypeXX (j : ℕ) : Fintype (XX h n j) := Fintype.ofFinite _
 
-noncomputable instance instDecXX (j : ℕ) : DecidableEq (XX h n j) := Classical.decEq _
+/-- Scoped classical decidable equality for chambers `XX h n j`. -/
+noncomputable scoped instance instDecXX (j : ℕ) : DecidableEq (XX h n j) := Classical.decEq _
 
 variable {h n}
 
@@ -119,8 +120,6 @@ abbrev VV (j : ℕ) (i : Fin h) : Type := {c : XX h n j // cor i c = 1}
 noncomputable instance instFintypeVV (j : ℕ) (i : Fin h) : Fintype (VV h n j i) :=
     Fintype.ofFinite _
 
-noncomputable instance instDecVV (j : ℕ) (i : Fin h) : DecidableEq (VV h n j i) := Classical.decEq _
-
 /-- The vertex of a chamber. -/
 @[expose] noncomputable def vert {j : ℕ} (i : Fin h) (c : XX h n j) : VV h n j i :=
   ⟨(th i (cor i c)⁻¹ : G h n) • c, by rw [cor_th, inv_mul_cancel]⟩
@@ -172,8 +171,9 @@ instance instFiniteEE (h2 : 2 ≤ h) (j : ℕ) : Finite (EE h n h2 j) :=
 noncomputable instance instFintypeEE (h2 : 2 ≤ h) (j : ℕ) : Fintype (EE h n h2 j) :=
   Fintype.ofFinite _
 
-noncomputable instance instDecEE (h2 : 2 ≤ h) (j : ℕ) : DecidableEq (EE h n h2 j) :=
-    Classical.decEq _
+/-- Scoped classical decidable equality for edges `EE h n h2 j`. -/
+noncomputable scoped instance instDecEE (h2 : 2 ≤ h) (j : ℕ) : DecidableEq (EE h n h2 j) :=
+  Classical.decEq _
 
 theorem FQ_gen {j : ℕ} (h2 : 2 ≤ h) (k : Fin h) (c : XX h n j) :
     FQ h2 k (evX ((gen h2 k : G h n) • c)) ↔ ¬ FQ h2 k (evX c) := by rw [evX_smul, FQ_iff]
@@ -292,9 +292,8 @@ instance instFiniteNN : Finite (NN h) :=
 
 noncomputable instance instFintypeNN : Fintype (NN h) := Fintype.ofFinite _
 
-noncomputable instance instDecNN : DecidableEq (NN h) := Classical.decEq _
-
-noncomputable instance instDecU : DecidableEq (U h) := Classical.decEq _
+/-- Scoped classical decidable equality for near pairs `NN h`. -/
+noncomputable scoped instance instDecNN : DecidableEq (NN h) := Classical.decEq _
 
 /-- The near pair {u, x_l u}. -/
 @[expose] noncomputable def npair (l : Fin (h - 1)) (u : U h) : NN h :=
