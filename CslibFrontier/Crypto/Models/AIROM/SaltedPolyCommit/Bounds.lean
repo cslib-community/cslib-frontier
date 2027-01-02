@@ -160,39 +160,77 @@ end ConcreteAIROM
 
 section Asymptotic
 
-private theorem presample_ratio_le {S T n cardSalt : ℕ} :
+private theorem presample_ratio_le {S T n cardSalt : ℕ} (hS : 1 ≤ S) :
     let P : ℕ := (S + n + 1) * (T + 1)
     (P : ℝ) / (cardSalt : ℝ) ≤
-      (((n + 1) * (T + 1) : ℕ) : ℝ) * (((S + 1 : ℕ) : ℝ) / (cardSalt : ℝ)) := by
+      (((n + 2) * (T + 1) : ℕ) : ℝ) * ((S : ℝ) / (cardSalt : ℝ)) := by
   intro P
-  have hnat : P ≤ (n + 1) * (T + 1) * (S + 1) := by
+  have hnat : P ≤ (n + 2) * (T + 1) * S := by
     dsimp only [P]
-    calc (S + n + 1) * (T + 1) ≤ ((n + 1) * (S + 1)) * (T + 1) :=
+    calc (S + n + 1) * (T + 1) ≤ ((n + 2) * S) * (T + 1) :=
             Nat.mul_le_mul_right _ (by nlinarith)
-      _ = (n + 1) * (T + 1) * (S + 1) := by ring
+      _ = (n + 2) * (T + 1) * S := by ring
   rw [mul_div_assoc']
   exact div_le_div_of_nonneg_right (by exact_mod_cast hnat) (Nat.cast_nonneg _)
 
 private theorem negligible_airom_batch_rhs {S T m cardSalt cardF : ℕ → ℕ} {extra : ℕ → ℝ≥0}
     (hT : PolynomiallyBounded T) (hm : PolynomiallyBounded m)
-    (hSalt : Negligible fun n => ((S n + 1 : ℕ) : ℝ≥0) / (cardSalt n : ℝ≥0))
+    (hSalt : Negligible fun n => (S n : ℝ≥0) / (cardSalt n : ℝ≥0))
     (hF : Negligible fun n => (1 : ℝ≥0) / (cardF n : ℝ≥0))
     (hextra : Negligible extra) :
     Negligible fun n =>
-      2 * ((((n + 1) * (T n + 1) : ℕ) : ℝ≥0) * (((S n + 1 : ℕ) : ℝ≥0) / (cardSalt n : ℝ≥0)) +
+      2 * ((((n + 2) * (T n + 1) : ℕ) : ℝ≥0) * ((S n : ℝ≥0) / (cardSalt n : ℝ≥0)) +
         (((T n + 1) * m n : ℕ) : ℝ≥0) * ((1 : ℝ≥0) / (cardF n : ℝ≥0)) + extra n) +
       ((2 : ℝ≥0) ^ (n + 1))⁻¹ := by
-  have hpolySalt : PolynomiallyBounded fun n => (n + 1) * (T n + 1) := by fun_prop
+  have hpolySalt : PolynomiallyBounded fun n => (n + 2) * (T n + 1) := by fun_prop
   have hpolyF : PolynomiallyBounded fun n => (T n + 1) * m n := by fun_prop
   have h1 := hSalt.polynomiallyBounded_mul hpolySalt
   have h2 := hF.polynomiallyBounded_mul hpolyF
   have h3 : Negligible fun n => ((2 : ℝ≥0) ^ (n + 1))⁻¹ := by negligible
   exact (((h1.add h2).add hextra).polynomiallyBounded_mul (PolynomiallyBounded.const 2)).add h3
 
+private theorem rom_polyBatchSound_le_of_eq_zero
+    {F G₁ G₂ Gₜ Salt : Type} [Field F] [Fintype F] [DecidableEq F]
+    [AddCommGroup G₁] [Module F G₁] [Fintype G₁] [DecidableEq G₁]
+    [AddCommGroup G₂] [Module F G₂]
+    [AddCommGroup Gₜ] [Module F Gₜ] [DecidableEq Gₜ]
+    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    {d m S T : ℕ} (hS : S = 0)
+    (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂) (srs : PolyCommitSrs G₁ G₂ d)
+    (A : BatchSoundAdversary G₁ F Salt m S) (hA : A.IsQueryBounded T) :
+    (Game.succProbability (polyBatchSoundGame e g₁ g₂ srs A) : ℝ) ≤
+      (((T + 1) * m : ℕ) : ℝ) / (Fintype.card F : ℝ) := by
+  subst hS
+  exact rom_polyBatchSound_le e g₁ g₂ srs A hA
+
+private theorem rom_polyBatchBind_le_of_eq_zero
+    {F G₁ G₂ Gₜ Salt : Type} [Field F] [Fintype F] [DecidableEq F]
+    [AddCommGroup G₁] [Module F G₁] [Fintype G₁] [DecidableEq G₁]
+    [AddCommGroup G₂] [Module F G₂]
+    [AddCommGroup Gₜ] [Module F Gₜ] [DecidableEq Gₜ]
+    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    {d m S T P : ℕ} (hS : S = 0)
+    (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂)
+    (A : BatchBindAdversary G₁ G₂ F Salt d m S) (hA : A.IsQueryBounded T)
+    {eps : ℝ}
+    (hSingle : ∀ (O : BitFixingOracle (Salt × BatchStatement G₁ F m) F P) (σ : BitString S),
+      (Game.succProbability (polySingleBindGame e g₁ g₂ O (A.online σ)) : ℝ) ≤ eps) :
+    (Game.succProbability (polyBatchBindGame e g₁ g₂ A) : ℝ) ≤
+      (((T + 1) * m : ℕ) : ℝ) / (Fintype.card F : ℝ) + eps := by
+  subst hS
+  have heq : polySingleBindGame e g₁ g₂ ⟨∅, le_rfl, fun _ => 0⟩ (A.online Fin.elim0) =
+      polySingleBindGame e g₁ g₂ ⟨∅, Nat.zero_le P, fun _ => 0⟩ (A.online Fin.elim0) := by
+    simp only [polySingleBindGame, bfromGame, evalAgainstOracle,
+      BitFixingOracle.toPMF_empty_eq_uniformOracle]
+  refine rom_polyBatchBind_le_of_singleBind_le e g₁ g₂ A hA ?_
+  rw [heq]
+  exact hSingle ⟨∅, Nat.zero_le P, fun _ => 0⟩ Fin.elim0
+
 /-- **Sharp Asymptotic `AI-ROM` Batching-Soundness Theorem.**
 Unconditionally proves `Negligible` batching-soundness failure for any polynomially bounded `T` and
-`m` whenever `(S n + 1) / |Salt n|` and `1 / |F n|` are negligible (no `2 ^ n <= |Salt n|`,
-`2 ^ n <= |F n|`, or `PolynomiallyBounded S` hypotheses required). -/
+`m` whenever `S n / |Salt n|` and `1 / |F n|` are negligible (no `2 ^ n <= |Salt n|`,
+`2 ^ n <= |F n|`, or `PolynomiallyBounded S` hypotheses required, and pure-ROM `S n = 0` families
+are included). -/
 public theorem negligible_airom_polyBatchSound
     {F G₁ G₂ Gₜ Salt : ℕ → Type}
     [∀ n, Field (F n)] [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)]
@@ -208,33 +246,43 @@ public theorem negligible_airom_polyBatchSound
     (A : ∀ n, BatchSoundAdversary (G₁ n) (F n) (Salt n) (m n) (S n))
     (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n))
     (hT : PolynomiallyBounded T) (hm : PolynomiallyBounded m)
-    (hSalt : Negligible fun n => ((S n + 1 : ℕ) : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
+    (hSalt : Negligible fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
     (hF : Negligible fun n => (1 : ℝ≥0) / (Fintype.card (F n) : ℝ≥0)) :
     Negligible fun n =>
       Game.succProbability (polyBatchSoundGame (e n) (g₁ n) (g₂ n) (srs n) (A n)) := by
   refine negligible_of_eventually_le
     (negligible_airom_batch_rhs hT hm hSalt hF (by negligible : Negligible fun _ => (0 : ℝ≥0))) ?_
   filter_upwards [hA] with n hAn
-  have hregime : ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((T n + 1 : ℕ) : ℝ) ≤
-      (((S n + n + 1) * (T n + 1) : ℕ) : ℝ) := by
-    apply le_of_eq
-    push_cast
-    ring
-  have hbd := airom_polyBatchSound_le_two (e n) (g₁ n) (g₂ n) (srs n) (A n) hAn
-    (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) hregime
-  have hP := presample_ratio_le (S := S n) (T := T n) (n := n)
-    (cardSalt := Fintype.card (Salt n))
-  rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hbd
-  apply NNReal.coe_le_coe.mp
-  push_cast at hbd hP ⊢
-  rw [mul_one_div]
-  linarith
+  rcases Nat.eq_zero_or_pos (S n) with hS0 | hSpos
+  · have hbd := rom_polyBatchSound_le_of_eq_zero hS0 (e n) (g₁ n) (g₂ n) (srs n) (A n) hAn
+    apply NNReal.coe_le_coe.mp
+    push_cast at hbd ⊢
+    rw [mul_one_div]
+    have hnonneg1 : 0 ≤ (((n : ℝ) + 2) * ((T n : ℝ) + 1) *
+        ((S n : ℝ) / (Fintype.card (Salt n) : ℝ))) := by positivity
+    have hnonneg2 : 0 ≤ ((T n : ℝ) + 1) * (m n : ℝ) / (Fintype.card (F n) : ℝ) := by positivity
+    have hnonneg3 : 0 ≤ (((2 : ℝ) ^ (n + 1))⁻¹) := by positivity
+    linarith
+  · have hregime : ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((T n + 1 : ℕ) : ℝ) ≤
+        (((S n + n + 1) * (T n + 1) : ℕ) : ℝ) := by
+      apply le_of_eq
+      push_cast
+      ring
+    have hbd := airom_polyBatchSound_le_two (e n) (g₁ n) (g₂ n) (srs n) (A n) hAn
+      (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) hregime
+    have hP := presample_ratio_le (S := S n) (T := T n) (n := n)
+      (cardSalt := Fintype.card (Salt n)) hSpos
+    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hbd
+    apply NNReal.coe_le_coe.mp
+    push_cast at hbd hP ⊢
+    rw [mul_one_div]
+    linarith
 
 /-- **Sharp Asymptotic `AI-ROM` Batch Evaluation-Binding Reduction Step (#25914).**
 Conditional reduction step lifting `airom_polyBatchBind_le_two_of_singleBind_le` with presampling
-budget `P n = (S n + n + 1) * (T n + 1)`. Requires only `Negligible ((S n + 1) / |Salt n|)`,
+budget `P n = (S n + n + 1) * (T n + 1)`. Requires only `Negligible (S n / |Salt n|)`,
 `Negligible (1 / |F n|)`, and `Negligible eps` (no `2 ^ n <= |Salt n|` or `2 ^ n <= |F n|`
-hypotheses). -/
+hypotheses, and pure-ROM `S n = 0` families are included). -/
 public theorem negligible_airom_polyBatchBind_of_singleBind_le
     {F G₁ G₂ Gₜ Salt : ℕ → Type}
     [∀ n, Field (F n)] [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)]
@@ -249,7 +297,7 @@ public theorem negligible_airom_polyBatchBind_of_singleBind_le
     (A : ∀ n, BatchBindAdversary (G₁ n) (G₂ n) (F n) (Salt n) (d n) (m n) (S n))
     (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n))
     (hT : PolynomiallyBounded T) (hm : PolynomiallyBounded m)
-    (hSalt : Negligible fun n => ((S n + 1 : ℕ) : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
+    (hSalt : Negligible fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
     (hF : Negligible fun n => (1 : ℝ≥0) / (Fintype.card (F n) : ℝ≥0))
     (heps : Negligible eps)
     (hSingle : ∀ᶠ n in Filter.atTop,
@@ -261,20 +309,33 @@ public theorem negligible_airom_polyBatchBind_of_singleBind_le
     Negligible fun n => Game.succProbability (polyBatchBindGame (e n) (g₁ n) (g₂ n) (A n)) := by
   refine negligible_of_eventually_le (negligible_airom_batch_rhs hT hm hSalt hF heps) ?_
   filter_upwards [hA, hSingle] with n hAn hSn
-  have hregime : ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((T n + 1 : ℕ) : ℝ) ≤
-      (((S n + n + 1) * (T n + 1) : ℕ) : ℝ) := by
-    apply le_of_eq
-    push_cast
-    ring
-  have hbd := airom_polyBatchBind_le_two_of_singleBind_le (e n) (g₁ n) (g₂ n) (A n) hAn
-    (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) hregime fun O σ => NNReal.coe_le_coe.mpr (hSn O σ)
-  have hP := presample_ratio_le (S := S n) (T := T n) (n := n)
-    (cardSalt := Fintype.card (Salt n))
-  rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hbd
-  apply NNReal.coe_le_coe.mp
-  push_cast at hbd hP ⊢
-  rw [mul_one_div]
-  linarith
+  rcases Nat.eq_zero_or_pos (S n) with hS0 | hSpos
+  · have hbd := rom_polyBatchBind_le_of_eq_zero hS0 (e n) (g₁ n) (g₂ n) (A n) hAn
+      fun O σ => NNReal.coe_le_coe.mpr (hSn O σ)
+    apply NNReal.coe_le_coe.mp
+    push_cast at hbd ⊢
+    rw [mul_one_div]
+    have hnonneg1 : 0 ≤ (((n : ℝ) + 2) * ((T n : ℝ) + 1) *
+        ((S n : ℝ) / (Fintype.card (Salt n) : ℝ))) := by positivity
+    have hnonneg2 : 0 ≤ ((T n : ℝ) + 1) * (m n : ℝ) / (Fintype.card (F n) : ℝ) := by positivity
+    have hnonneg3 : 0 ≤ (eps n : ℝ) := (eps n).coe_nonneg
+    have hnonneg4 : 0 ≤ (((2 : ℝ) ^ (n + 1))⁻¹) := by positivity
+    linarith
+  · have hregime : ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((T n + 1 : ℕ) : ℝ) ≤
+        (((S n + n + 1) * (T n + 1) : ℕ) : ℝ) := by
+      apply le_of_eq
+      push_cast
+      ring
+    have hbd := airom_polyBatchBind_le_two_of_singleBind_le (e n) (g₁ n) (g₂ n) (A n) hAn
+      (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) hregime
+      fun O σ => NNReal.coe_le_coe.mpr (hSn O σ)
+    have hP := presample_ratio_le (S := S n) (T := T n) (n := n)
+      (cardSalt := Fintype.card (Salt n)) hSpos
+    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hbd
+    apply NNReal.coe_le_coe.mp
+    push_cast at hbd hP ⊢
+    rw [mul_one_div]
+    linarith
 
 end Asymptotic
 
@@ -335,11 +396,9 @@ public theorem asymptotic_T1_polyBatchSound_negligible :
   refine ⟨p, hp_prime, hp_ge, ?_⟩
   have := hp_prime
   have hSalt : Negligible fun n =>
-      ((1 + 1 : ℕ) : ℝ≥0) / (Fintype.card (BitString n) : ℝ≥0) := by
+      ((1 : ℕ) : ℝ≥0) / (Fintype.card (BitString n) : ℝ≥0) := by
     have hpow : Negligible fun n => ((2 : ℝ≥0) ^ n)⁻¹ := by negligible
-    refine negligible_of_eventually_le
-      (hpow.polynomiallyBounded_mul (PolynomiallyBounded.const 2)) ?_
-    refine Filter.Eventually.of_forall fun n => ?_
+    refine negligible_of_eventually_le hpow (Filter.Eventually.of_forall fun n => ?_)
     simp [BitString, div_eq_mul_inv]
   have hF : Negligible fun n => (1 : ℝ≥0) / (Fintype.card (ZMod (p n)) : ℝ≥0) := by
     have hpow : Negligible fun n => ((2 : ℝ≥0) ^ n)⁻¹ := by negligible

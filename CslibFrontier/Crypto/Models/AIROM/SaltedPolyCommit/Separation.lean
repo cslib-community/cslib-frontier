@@ -24,7 +24,7 @@ import Mathlib.Tactic.NormNum.Prime
 Provides:
 
 1. **Exact `1 / |F|` negative witnesses for every game** (`polyBatchSoundGame`,
-   `polyBatchBindGame`, `polySingleBindGame`, and `polySingleEvalGame`), ruling out vacuous
+   `polyBatchBindGame`, and `polySingleBindGame`), ruling out vacuous
    unsatisfiability.
 2. **Zero-RO-query unsalted (`Salt = Unit`) preprocessing attack**
    (`unsaltedBatchSoundAdversary`): when `2 * |F| <= 2 ^ S`, offline preprocessing scans `2 * |F|`
@@ -42,7 +42,7 @@ namespace Cslib.Crypto.AIROM.SaltedPolyCommit
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped ENNReal Probability
 
-/-! ### Negative Witnesses for All Four Games -/
+/-! ### Negative Witnesses for All Three Games -/
 
 section NegativeWitnesses
 
@@ -208,26 +208,6 @@ public theorem succProbability_polySingleBindGame_const {d P : ℕ}
     refine congrArg (PMF.bind _) (funext fun τ => ?_)
     have ⟨h0, h1⟩ := eval_const_single_eq (d := d) e g₁ g₂ hgt τ
     simp [out0, h0, h1, PMF.bind_const]
-  rw [Game.coe_succProbability, hgame, prob_uniform_eq_one_div]
-
-/-- Constant-adversary negative witness for `polySingleEvalGame`: exact success probability
-`1 / |F|` whenever `e g1 g2 != 0`. -/
-public theorem succProbability_polySingleEvalGame_const {d m S : ℕ}
-    (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂) (hgt : e g₁ g₂ ≠ 0) :
-    let out0 : SingleEvalOutput G₁ F := ⟨0, 0, 0, 0, 1, -g₁⟩
-    (Game.succProbability (polySingleEvalGame (Salt := Salt) (d := d) (m := m) (S := S) e g₁ g₂
-      ⟨fun _ _ => false, fun _ _ => pure out0⟩) : ℝ) = 1 / (Fintype.card F : ℝ) := by
-  intro out0
-  have hgame : polySingleEvalGame (Salt := Salt) (d := d) (m := m) (S := S) e g₁ g₂
-      ⟨fun _ _ => false, fun _ _ => pure out0⟩ =
-      (PMF.uniformOfFintype F).bind fun τ => PMF.pure (decide (τ = 1)) := by
-    unfold polySingleEvalGame airomGame polySingleEvalExp
-    simp_rw [run_bind, run_sample, run_pure, pure_bind, ProbComp.eval_bind,
-      ProbComp.eval_uniform, ProbComp.eval_pure]
-    rw [PMF.bind_comm]
-    refine congrArg (PMF.bind _) (funext fun τ => ?_)
-    have ⟨h0, h1⟩ := eval_const_single_eq (d := d) e g₁ g₂ hgt τ
-    simp [isSingleEvalEquivocation, out0, h0, h1, PMF.bind_const]
   rw [Game.coe_succProbability, hgame, prob_uniform_eq_one_div]
 
 end NegativeWitnesses

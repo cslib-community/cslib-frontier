@@ -9,12 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedPolyCommit.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedPolyCommit.Algebra
-import CslibFrontier.Crypto.Models.AIROM.SaltedPolyCommit.SliceHit
-import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Crypto.Models.AIROM.UniqueBad
 import CslibFrontier.Probability.PMF.Union
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # `BF-ROM` Batching-Soundness and Evaluation-Binding Reductions
@@ -76,58 +73,15 @@ public theorem bfrom_polyBatchSound_le {d m P T : ℕ}
     (B : BatchSoundOnline G₁ F Salt m) (hB : ∀ a, (B a).IsQueryBounded T) :
     (Game.succProbability (bfromGame O (polyBatchSoundExp e g₁ g₂ srs) B) : ℝ) ≤
       (P : ℝ) / (Fintype.card Salt : ℝ) +
-        (((T + 1) * m : ℕ) : ℝ) / (Fintype.card F : ℝ) := by
-  have hSalt : (0 : ℝ) < Fintype.card Salt := by exact_mod_cast Fintype.card_pos (α := Salt)
-  let badSalts : Finset Salt := O.fixed.image Prod.fst
-  have hbad_card : (badSalts.card : ℝ) ≤ (P : ℝ) := by
-    exact_mod_cast Finset.card_image_le.trans O.card_le
-  have hswap : bfromGame O (polyBatchSoundExp e g₁ g₂ srs) B =
-      (PMF.uniformOfFintype Salt).bind fun a =>
-        evalAgainstOracle O.toPMF (do
-          let stmt ← B a
-          let γ ← ProbOracleComp.query (a, stmt)
-          return batchHasFalse e g₁ g₂ srs stmt && polyBatchVerify e g₁ g₂ srs stmt γ) := by
-    unfold bfromGame evalAgainstOracle polyBatchSoundExp
-    simp_rw [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
-    exact PMF.bind_comm _ _ _
-  rw [Game.coe_succProbability, hswap, Probability.PMF.bind_apply_toReal]
-  have hterm (a : Salt) :
-      Pr[evalAgainstOracle O.toPMF (do
-        let stmt ← B a
-        let γ ← ProbOracleComp.query (a, stmt)
-        return batchHasFalse e g₁ g₂ srs stmt && polyBatchVerify e g₁ g₂ srs stmt γ)] ≤
-      (if a ∈ badSalts then (1 : ℝ) else 0) +
-        (((T + 1) * m : ℕ) : ℝ) / (Fintype.card F : ℝ) := by
-    by_cases ha : a ∈ badSalts
-    · rw [ite_eq_left ha]
-      have h1 : Pr[evalAgainstOracle O.toPMF (do
-        let stmt ← B a
-        let γ ← ProbOracleComp.query (a, stmt)
-        return batchHasFalse e g₁ g₂ srs stmt && polyBatchVerify e g₁ g₂ srs stmt γ)] ≤ 1 :=
-        Probability.PMF.toReal_apply_le_one _ _
-      linarith [show (0 : ℝ) ≤ (((T + 1) * m : ℕ) : ℝ) / (Fintype.card F : ℝ) by positivity]
-    · rw [ite_eq_right ha, zero_add]
-      have hfree : ∀ s, (a, s) ∉ O.fixed := fun s hs =>
-        ha (Finset.mem_image.mpr ⟨(a, s), hs, rfl⟩)
-      have hsz (s : BatchStatement G₁ F m) (hs : batchHasFalse e g₁ g₂ srs s = true) :=
-        card_polyBatchVerify_true_le e g₁ g₂ srs s hs
-      have hbd := prob_slice_badHit_le O a hfree
-        (fun s => batchHasFalse e g₁ g₂ srs s = true) (polyBatchVerify e g₁ g₂ srs)
-        hsz (B a) (hB a)
-      exact hbd
-  calc ∑ a : Salt, (PMF.uniformOfFintype Salt a).toReal * _
-      ≤ ∑ a : Salt, (PMF.uniformOfFintype Salt a).toReal *
-          ((if a ∈ badSalts then (1 : ℝ) else 0) +
-            (((T + 1) * m : ℕ) : ℝ) / (Fintype.card F : ℝ)) :=
-          Finset.sum_le_sum fun a _ => mul_le_mul_of_nonneg_left (hterm a) ENNReal.toReal_nonneg
-    _ = (badSalts.card : ℝ) / (Fintype.card Salt : ℝ) +
-          (((T + 1) * m : ℕ) : ℝ) / (Fintype.card F : ℝ) := by
-          simp_rw [Probability.PMF.uniformOfFintype_apply_toReal, mul_add, Finset.sum_add_distrib,
-            ← Finset.mul_sum, Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const,
-            Finset.card_univ, nsmul_eq_mul, mul_one]
-          field_simp [hSalt.ne']
-    _ ≤ (P : ℝ) / (Fintype.card Salt : ℝ) +
-          (((T + 1) * m : ℕ) : ℝ) / (Fintype.card F : ℝ) := by gcongr
+        (((T + 1) * m : ℕ) : ℝ) / (Fintype.card F : ℝ) :=
+  bfrom_salted_boundedBad_le O B hB id
+    (fun stmt γ => batchHasFalse e g₁ g₂ srs stmt && polyBatchVerify e g₁ g₂ srs stmt γ)
+    (fun stmt γ => batchHasFalse e g₁ g₂ srs stmt && polyBatchVerify e g₁ g₂ srs stmt γ)
+    (fun _ _ h => h)
+    fun stmt => by
+      by_cases hbad : batchHasFalse e g₁ g₂ srs stmt = true
+      · simpa only [hbad, Bool.true_and] using card_polyBatchVerify_true_le e g₁ g₂ srs stmt hbad
+      · simp [Bool.eq_false_iff.mpr hbad]
 
 private def singleWinBool {d m : ℕ}
     (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂)

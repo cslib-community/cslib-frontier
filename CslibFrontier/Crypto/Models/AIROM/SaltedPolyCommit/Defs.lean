@@ -54,17 +54,14 @@ after observing `gamma` and fool the batched pairing check with probability `1 -
   `Cslib.Crypto.AIROM.SaltedPolyCommit.polySingleBindGame`: batch evaluation-binding game and
   trapdoor-free single-opening equivocation target game.
 * `Cslib.Crypto.AIROM.SaltedPolyCommit.SingleEvalOutput`,
-  `Cslib.Crypto.AIROM.SaltedPolyCommit.isSingleEvalEquivocation`,
-  `Cslib.Crypto.AIROM.SaltedPolyCommit.polySingleEvalExp`,
-  `Cslib.Crypto.AIROM.SaltedPolyCommit.polySingleEvalGame`: standalone single-opening evaluation
-  equivocation game.
+  `Cslib.Crypto.AIROM.SaltedPolyCommit.isSingleEvalEquivocation`: single-opening evaluation
+  equivocation output and predicate (used by `extractTrapdoor_of_singleEvalEquivocation`).
 
 ## Main results
 
 * `Cslib.Crypto.AIROM.SaltedPolyCommit.isQueryBounded_polyBatchSoundExp`,
   `Cslib.Crypto.AIROM.SaltedPolyCommit.isQueryBounded_polyBatchBindExp`,
-  `Cslib.Crypto.AIROM.SaltedPolyCommit.isQueryBounded_polySingleBindExp`,
-  `Cslib.Crypto.AIROM.SaltedPolyCommit.isQueryBounded_polySingleEvalExp`: exact query bounds.
+  `Cslib.Crypto.AIROM.SaltedPolyCommit.isQueryBounded_polySingleBindExp`: exact query bounds.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedPolyCommit
@@ -102,17 +99,13 @@ The salted Fiat-Shamir challenge is derived as `gamma = H (a, stmt)`. -/
   proofs : Fin m → G₁
   deriving DecidableEq
 
-/-- Product equivalence witnessing finiteness of `BatchStatement G1 F m`. -/
-@[expose] public def batchStatementEquiv (G₁ F : Type) (m : ℕ) :
-    BatchStatement G₁ F m ≃ (Fin m → G₁) × (Fin m → F) × (Fin m → F) × (Fin m → G₁) where
-  toFun s := (s.commits, s.points, s.evals, s.proofs)
-  invFun := fun (c, z, y, π) => ⟨c, z, y, π⟩
-  left_inv s := by cases s; rfl
-  right_inv p := by rcases p with ⟨c, z, y, π⟩; rfl
-
 public instance instFintypeBatchStatement {G₁ F : Type} {m : ℕ}
     [Fintype G₁] [Fintype F] : Fintype (BatchStatement G₁ F m) :=
-  Fintype.ofEquiv _ (batchStatementEquiv G₁ F m).symm
+  Fintype.ofEquiv ((Fin m → G₁) × (Fin m → F) × (Fin m → F) × (Fin m → G₁))
+    { toFun := fun (c, z, y, π) => ⟨c, z, y, π⟩
+      invFun := fun s => (s.commits, s.points, s.evals, s.proofs)
+      left_inv := fun ⟨_, _, _, _⟩ => rfl
+      right_inv := fun ⟨_, _, _, _⟩ => rfl }
 
 /-- Output of a batch evaluation-binding adversary: a batch statement `stmt` together with an
 optional conflicting single opening `(idx, altEval, altProof)` at index `idx`. -/
@@ -251,16 +244,6 @@ public abbrev BatchBindAdversary (G₁ G₂ F Salt : Type) (d m S : ℕ) :=
   AIROMAdversary (Salt × BatchStatement G₁ F m) F S
     (PolyCommitSrs G₁ G₂ d × Salt) (BatchBindOutput G₁ F m)
 
-/-- Online standalone single-opening evaluation-equivocation adversary type. -/
-public abbrev SingleEvalOnline (G₁ G₂ F Salt : Type) (d m : ℕ) :=
-  PolyCommitSrs G₁ G₂ d × Salt →
-    ProbOracleComp (fun _ : Salt × BatchStatement G₁ F m => F) (SingleEvalOutput G₁ F)
-
-/-- `(S, T)`-`AI-ROM` standalone single-opening evaluation-equivocation adversary type. -/
-public abbrev SingleEvalAdversary (G₁ G₂ F Salt : Type) (d m S : ℕ) :=
-  AIROMAdversary (Salt × BatchStatement G₁ F m) F S
-    (PolyCommitSrs G₁ G₂ d × Salt) (SingleEvalOutput G₁ F)
-
 /-- Unconditional batching-soundness experiment for any fixed `srs` (no trapdoor distribution
 required): draws `a <- Salt`, runs `B a`, derives `gamma = H (a, stmt)`, and accepts iff some
 individual claim fails `polyVerify` while `polyBatchVerify` accepts at `gamma`. -/
@@ -333,23 +316,6 @@ conditional reduction step rather than a standalone computational binding theore
     (B : BatchBindOnline G₁ G₂ F Salt d m) : Game :=
   bfromGame O (polySingleBindExp e g₁ g₂) B
 
-/-- Standalone single-opening evaluation-equivocation experiment (outputting `SingleEvalOutput`). -/
-@[expose] public noncomputable def polySingleEvalExp {d m : ℕ}
-    (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂)
-    (B : SingleEvalOnline G₁ G₂ F Salt d m) :
-    ProbOracleComp (fun _ : Salt × BatchStatement G₁ F m => F) Bool := do
-  let τ ← ProbOracleComp.sample ($ᵗ F)
-  let srs := PolyCommitSrs.setup g₁ g₂ d τ
-  let a ← ProbOracleComp.sample ($ᵗ Salt)
-  let out ← B (srs, a)
-  return isSingleEvalEquivocation e g₁ g₂ srs out
-
-/-- Standalone `AI-ROM` single-opening evaluation-equivocation game. -/
-@[expose] public noncomputable def polySingleEvalGame {d m S : ℕ}
-    (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂)
-    (A : SingleEvalAdversary G₁ G₂ F Salt d m S) : Game :=
-  airomGame (polySingleEvalExp e g₁ g₂) A
-
 omit [Fintype F] [DecidableEq F] [Fintype G₁] [DecidableEq G₁] [DecidableEq Salt] in
 /-- `polyBatchSoundExp` makes at most `T + 1` random-oracle queries. -/
 public theorem isQueryBounded_polyBatchSoundExp {d m T : ℕ}
@@ -380,17 +346,6 @@ public theorem isQueryBounded_polySingleBindExp {d m T : ℕ}
     {B : BatchBindOnline G₁ G₂ F Salt d m} (hB : ∀ c, (B c).IsQueryBounded T) :
     (polySingleBindExp e g₁ g₂ B).IsQueryBounded T := by
   unfold polySingleBindExp
-  refine (IsQueryBounded.sample ($ᵗ F)).bind (m := T) (fun τ => ?_) |>.mono (by omega)
-  refine (IsQueryBounded.sample ($ᵗ Salt)).bind (m := T) (fun a => ?_) |>.mono (by omega)
-  exact (hB _).bind (m := 0) fun _ => .pure _ 0
-
-omit [Fintype G₁] [DecidableEq G₁] [DecidableEq Salt] in
-/-- `polySingleEvalExp` makes at most `T` random-oracle queries. -/
-public theorem isQueryBounded_polySingleEvalExp {d m T : ℕ}
-    (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂)
-    {B : SingleEvalOnline G₁ G₂ F Salt d m} (hB : ∀ c, (B c).IsQueryBounded T) :
-    (polySingleEvalExp e g₁ g₂ B).IsQueryBounded T := by
-  unfold polySingleEvalExp
   refine (IsQueryBounded.sample ($ᵗ F)).bind (m := T) (fun τ => ?_) |>.mono (by omega)
   refine (IsQueryBounded.sample ($ᵗ Salt)).bind (m := T) (fun a => ?_) |>.mono (by omega)
   exact (hB _).bind (m := 0) fun _ => .pure _ 0

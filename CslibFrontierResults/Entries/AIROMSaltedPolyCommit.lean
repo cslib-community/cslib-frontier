@@ -48,12 +48,11 @@ register_result "airom-salted-poly-commit-query-bounds" where
   theorems := [
     Cslib.Crypto.AIROM.SaltedPolyCommit.isQueryBounded_polyBatchSoundExp,
     Cslib.Crypto.AIROM.SaltedPolyCommit.isQueryBounded_polyBatchBindExp,
-    Cslib.Crypto.AIROM.SaltedPolyCommit.isQueryBounded_polySingleBindExp,
-    Cslib.Crypto.AIROM.SaltedPolyCommit.isQueryBounded_polySingleEvalExp
+    Cslib.Crypto.AIROM.SaltedPolyCommit.isQueryBounded_polySingleBindExp
   ]
   review := .recorded
   scope := "Exact random-oracle query-count bounds for polyBatchSoundExp (T + 1), \
-    polyBatchBindExp (T + 1), polySingleBindExp (T), and polySingleEvalExp (T) with Fiat-Shamir \
+    polyBatchBindExp (T + 1), and polySingleBindExp (T) with Fiat-Shamir \
     challenge gamma = H(a, stmt) binding (commits, points, evals, proofs)."
 
 register_result "airom-salted-poly-commit-bfrom-reduction" where
@@ -97,8 +96,9 @@ register_result "airom-salted-poly-commit-airom-bounds" where
   review := .recorded
   scope := "Unconditional (S, T)-AI-ROM batching soundness, junk-free S = 0 pure-ROM bound \
     (T + 1) * m / |F|, sharp Filter.Eventually Negligible lift requiring only \
-    Negligible ((S n + 1) / |Salt n|) and Negligible (1 / |F n|) (no 2 ^ n <= |Salt n| or \
-    PolynomiallyBounded S hypotheses), and closed T = 1 concrete (ZMod 257) and asymptotic prime \
+    Negligible (S n / |Salt n|) and Negligible (1 / |F n|) (no 2 ^ n <= |Salt n| or \
+    PolynomiallyBounded S hypotheses; pure-ROM S n = 0 families included), and closed T = 1 \
+    concrete (ZMod 257) and asymptotic prime \
     field non-vacuity examples. The polyBatchBind theorems are conditional intermediate reduction \
     steps under #25914 (not standalone computational t-SDH security theorems): each assumes a \
     bound directly on polySingleBindGame without an adversary efficiency class or reduction \
@@ -117,12 +117,11 @@ register_result "airom-salted-poly-commit-unsalted-separation" where
     Cslib.Crypto.AIROM.SaltedPolyCommit.isQueryBounded_unsaltedBatchSoundAdversary,
     Cslib.Crypto.AIROM.SaltedPolyCommit.succProbability_polyBatchSoundGame_const,
     Cslib.Crypto.AIROM.SaltedPolyCommit.succProbability_polyBatchBindGame_const,
-    Cslib.Crypto.AIROM.SaltedPolyCommit.succProbability_polySingleBindGame_const,
-    Cslib.Crypto.AIROM.SaltedPolyCommit.succProbability_polySingleEvalGame_const
+    Cslib.Crypto.AIROM.SaltedPolyCommit.succProbability_polySingleBindGame_const
   ]
   review := .recorded
   scope := "Exact 1 / |F| constant-adversary negative witnesses for polyBatchSoundGame, \
-    polyBatchBindGame, polySingleBindGame, and polySingleEvalGame, plus an elementary \
+    polyBatchBindGame, and polySingleBindGame, plus an elementary \
     zero-RO-query preprocessing attack against unsalted (Salt = Unit) batching soundness winning \
     with probability >= 1 - (1 - 1 / |F|) ^ (2 * |F|) whenever 2 * |F| <= 2 ^ S. Concrete \
     ZMod 31 separation witness achieves > 3 / 4 unsalted vs < 1 / 4 for every (6, 0)-AI-ROM \
