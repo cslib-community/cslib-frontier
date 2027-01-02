@@ -679,7 +679,7 @@ private theorem exists_daily_wardrop_slack [DecidableEq K] [Fintype E] {L : ℝ}
 /-- **Zero-regret daily convergence for bounded-slope latencies**: at zero average external regret
 (`ε = 0`), for any nondecreasing `L`-Lipschitz latencies on `[0, ∞)`, *every* daily flow `f t`
 (`t < T`) is an exact Wardrop equilibrium. -/
-theorem isWardrop_of_hasAvgRegretLe_zero [DecidableEq K] [Finite E] {L : ℝ} (_hL : 0 ≤ L)
+theorem isWardrop_of_hasAvgRegretLe_zero [DecidableEq K] [Finite E] {L : ℝ}
     (hm : ∀ e, MonotoneOn (G.latency e) (Set.Ici 0))
     (hlip : ∀ e x y, 0 ≤ x → x ≤ y → G.latency e y - G.latency e x ≤ L * (y - x))
     {f : ℕ → P → ℝ} {T : ℕ} (hreg : G.HasAvgRegretLe f T 0)
@@ -781,13 +781,13 @@ open Classical in
 /-- **Per-day `(1 - δ)`-of-days, `(1 - δ)`-of-users convergence to approximate Wardrop equilibrium**
 ([BlumMansour2007AGT], Section 4.7, pp. 96-99; bounded-slope discussion on pp. 97-98, following
 Blum, Even-Dar and Ligett, 2006): in a single-commodity unit-rate network with nondecreasing
-`L`-Lipschitz latencies on `[0, ∞)` (`L ≥ 0`),
-if daily feasible flows `f 0, …, f (T - 1)` have average external regret at most `ε` (`T > 0`),
-then for every `δ > 0` satisfying `ε + 4 * √(|E| * L * ε) ≤ δ ^ 3`, at least a `1 - δ` fraction of
-days `t < T` have the property that at least a `1 - δ` fraction of users on day `t` experience
-travel time at most `δ` larger than the best path for day `t`. -/
+`L`-Lipschitz latencies on `[0, ∞)`, if daily feasible flows `f 0, …, f (T - 1)` have average
+external regret at most `ε` (`T > 0`), then for every `δ > 0` satisfying
+`ε + 4 * √(|E| * L * ε) ≤ δ ^ 3`, at least a `1 - δ` fraction of days `t < T` have the property
+that at least a `1 - δ` fraction of users on day `t` experience travel time at most `δ` larger than
+the best path for day `t`. -/
 theorem card_daily_user_approx_wardrop_ge_of_lipschitz [Fintype E]
-    {G : NonatomicCongestionGame Unit P E} (hr : G.rate () = 1) {L : ℝ} (_hL : 0 ≤ L)
+    {G : NonatomicCongestionGame Unit P E} (hr : G.rate () = 1) {L : ℝ}
     (hm : ∀ e, MonotoneOn (G.latency e) (Set.Ici 0))
     (hlip : ∀ e x y, 0 ≤ x → x ≤ y → G.latency e y - G.latency e x ≤ L * (y - x))
     {f : ℕ → P → ℝ} {T : ℕ} {ε δ : ℝ} (hδ : 0 < δ)
