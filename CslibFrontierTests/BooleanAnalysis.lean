@@ -1048,7 +1048,6 @@ example :
 -- Exercise 6.30(b) Word RAM execution check from an external module client (`exists_input` +
 -- `wordRAM_exactLearn_lowDegree_exec` on `n = 1, ℓ = 1, m = 2`).
 example :
-    letI : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
     let p : BitString 1 → ZMod 2 := monomial (ZMod 2) ({0} : Finset (Fin 1))
     let xFull : Fin 2 → BitString 1 := ![fun _ => false, fun _ => true]
     ∃ state y,
@@ -1058,7 +1057,6 @@ example :
       Cslib.WordRAM.ExecWithin 32 program state y (cost 2 (2 * 2) (monomialCount 1 1)) ∧
       y.regs failed = 0 ∧
       y.regs rankReg = monomialCount 1 1 := by
-  let : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
   let p : BitString 1 → ZMod 2 := monomial (ZMod 2) ({0} : Finset (Fin 1))
   let xFull : Fin 2 → BitString 1 := ![fun _ => false, fun _ => true]
   have hp : p ∈ lowDegree (ZMod 2) (Fin 1) 1 :=

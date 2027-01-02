@@ -11,7 +11,6 @@ public import CslibFrontier.Algorithms.WordRAM.LinearCode
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.Algebra.Field.ZMod
-public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Dimension
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.SchwartzZippel
 import CslibFrontier.Foundations.Combinatorics.SmallSubsets
@@ -64,9 +63,7 @@ The Word RAM instruction bounds in parts (b) and (c) certify `FieldElimination.p
 the batch-input model of `LinearExamples`; the `O(m · N · ℓ) ≤ O(n)^{2ℓ}` (for fixed `ℓ`)
 monomial-evaluation preprocessing, a single combined randomized multi-trial Word RAM loop,
 circuit-output decoding, and the optional fast-matrix-multiplication remark (`O(n)^{ωℓ}`) are
-outside this module. External callers invoking `FieldElimination.Input` or `exists_input` over
-`ZMod 2` should bring `Fact (Nat.Prime 2)` (e.g., `haveI : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩`)
-into scope.
+outside this module.
 
 ## Main definitions
 
@@ -105,9 +102,6 @@ namespace Cslib.MachineLearning.UniformLearning
 
 open BitString Finset Cslib.Probability Cslib.WordRAM.FieldElimination
 open scoped BigOperators Matrix
-
-/-- Local primality fact equipping `ZMod 2` with its `Field` instance for `FieldElimination`. -/
-local instance fact_prime_two : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
 
 /-! ### Monomial basis and polynomial evaluation over `ZMod 2` -/
 
