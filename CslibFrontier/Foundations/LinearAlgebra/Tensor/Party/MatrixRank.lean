@@ -24,10 +24,13 @@ through the matrix. Thus matrix rank identifies the ordered semiring of mutual r
 classes with `ℕ`. This gives both the spectral point and the exact cost of a finite cover.
 
 Pulling it back along a cut gives the flattening rank in [OpenAI2026EuclideanSpectrum, §§2.1–2.2].
-The resulting point is additive precisely when both sides of the cut are occupied.
+The resulting point is additive precisely when both sides of the cut are occupied. A row and a
+column of the flattening across a cut together choose one index per party (`cutEquiv`).
 
 ## Main results
 
+* `cutEquiv_pow`: on a power, a tuple of rows and a tuple of columns of the flattening across a
+  cut choose the indices of the corresponding rows and columns of the base.
 * `antisymmRel_unit_rank`, `le_iff_rank_toMatrix_le`: the diagonal normal form and restriction
   criterion, including rectangular matrices and rank zero.
 * `SpectralPoint.apply_two`, `SpectralPoint.bijective_wireExponent`: the full interval of
@@ -48,6 +51,50 @@ variable {K : Type*}
 /-- The coefficient matrix of a two-party tensor, with party zero indexing rows. -/
 @[expose] def toMatrix (t : PartyTensor K (Fin 2)) : Matrix (t.Index 0) (t.Index 1) K :=
   Matrix.of fun i j => t.entry ((piFinTwoEquiv t.Index).symm (i, j))
+
+section Cut
+
+variable {I : Type} [Fintype I] [DecidableEq I] (c : I → Fin 2) (t : PartyTensor K I)
+
+/-- A row and a column of the flattening across `c` together choose one index per party: the
+equivalence `toMatrix` uses to split the two sides, followed by the fiberwise equivalence behind
+`push`. -/
+@[expose] def cutEquiv : (push c t).Index 0 × (push c t).Index 1 ≃ ∀ p, t.Index p :=
+  (piFinTwoEquiv (push c t).Index).symm.trans
+    (Equiv.piCongrFiberwise (f := c) fun _ => Equiv.refl _).symm
+
+private theorem cutEquiv_apply_aux {x : (push c t).Index 0} {y : (push c t).Index 1} {p : I}
+    (s : Fin 2) (h : c p = s) :
+    (piFinTwoEquiv (push c t).Index).symm (x, y) s ⟨p, h⟩ =
+      if h : c p = 0 then x ⟨p, h⟩ else y ⟨p, Fin.eq_one_of_ne_zero _ h⟩ := by
+  match s, h with
+  | 0, h => simp [h]
+  | 1, h => simp [h]
+
+theorem cutEquiv_of_eq_zero {x : (push c t).Index 0} {y : (push c t).Index 1} {p : I}
+    (h : c p = 0) : cutEquiv c t (x, y) p = x ⟨p, h⟩ :=
+  (cutEquiv_apply_aux c t _ rfl).trans (dite_eq_left h)
+
+theorem cutEquiv_of_eq_one {x : (push c t).Index 0} {y : (push c t).Index 1} {p : I}
+    (h : c p = 1) : cutEquiv c t (x, y) p = y ⟨p, h⟩ :=
+  (cutEquiv_apply_aux c t _ rfl).trans (dite_eq_right (by rw [h]; decide))
+
+theorem toMatrix_push_apply (x : (push c t).Index 0) (y : (push c t).Index 1) :
+    (push c t).toMatrix x y = t.entry (cutEquiv c t (x, y)) :=
+  rfl
+
+/-- On the `n`-th power, a tuple of rows and a tuple of columns of the flattening across `c` choose,
+in each coordinate, the indices chosen by the corresponding row and column of `t`. -/
+theorem cutEquiv_pow [CommSemiring K] (n : ℕ) (x : Fin n → (push c t).Index 0)
+    (y : Fin n → (push c t).Index 1) :
+    cutEquiv c (t ^ n) (fun q k => x k q, fun q k => y k q) =
+      fun p k => cutEquiv c t (x k, y k) p := by
+  funext p k
+  rcases Fin.exists_fin_two.1 ⟨c p, rfl⟩ with h | h
+  · exact (congrFun (cutEquiv_of_eq_zero c (t ^ n) h) k).trans (cutEquiv_of_eq_zero c t h).symm
+  · exact (congrFun (cutEquiv_of_eq_one c (t ^ n) h) k).trans (cutEquiv_of_eq_one c t h).symm
+
+end Cut
 
 section
 

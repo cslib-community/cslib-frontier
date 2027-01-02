@@ -28,6 +28,9 @@ the bound only for `R ≤ s`, where the truncation does not matter.
 
 ## Main results
 
+* `Cslib.ForMathlib.Matrix.det_piecewise_eq_zero_of_rank_lt`: a term of the row expansion of
+  `det (A + B)` (`Cslib.ForMathlib.Matrix.det_add_eq_sum_piecewise`) vanishes when it takes more
+  rows from `A` than the rank of `A`.
 * `Cslib.ForMathlib.Matrix.pow_dvd_det_add_smul`: for integer matrices `Z` and `G` and an integer
   `a`, if `Z` has rank at most `R` over a field of characteristic zero, then `a ^ (s - R)` divides
   `det (Z + a • G)`.
@@ -47,33 +50,37 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 /-- The determinant of a sum of two matrices is the sum, over all sets `S` of rows, of the
 determinant of the matrix with the rows in `S` taken from the first summand and the other rows
 taken from the second. -/
-private theorem det_add_eq_sum_piecewise {R : Type*} [CommRing R] (A B : Matrix ι ι R) :
+theorem det_add_eq_sum_piecewise {R : Type*} [CommRing R] (A B : Matrix ι ι R) :
     (A + B).det = ∑ S : Finset ι, (Matrix.of (S.piecewise A B)).det :=
   (detRowAlternating (n := ι) (R := R)).toMultilinearMap.map_add_univ A B
 
-/-- If the rows of an integer matrix in a set `S` are rows of `Z`, and `S` has more elements than
-the rank of `Z` over a field of characteristic zero, then the matrix is singular. -/
-private theorem det_piecewise_eq_zero_of_rank_lt (K : Type*) [Field K] [CharZero K]
-    (Z B : Matrix ι ι ℤ) {S : Finset ι} (hS : (Z.map (Int.cast : ℤ → K)).rank < #S) :
+/-- If the rows of a square matrix over a field in a set `S` are rows of `P`, and `S` has more
+elements than the rank of `P`, then the matrix is singular. -/
+theorem det_piecewise_eq_zero_of_rank_lt {K : Type*} [Field K] (P B : Matrix ι ι K)
+    {S : Finset ι} (hS : P.rank < #S) : (Matrix.of (S.piecewise P B)).det = 0 := by
+  by_contra hdet
+  have hrow : (Matrix.of (S.piecewise P B)).row ∘ ((↑) : S → ι) =
+      (P.submatrix ((↑) : S → ι) id).row :=
+    funext fun i => funext fun j => congrFun (S.piecewise_eq_of_mem P B i.property) j
+  have hsub : LinearIndependent K (P.submatrix ((↑) : S → ι) id).row :=
+    hrow ▸ (linearIndependent_rows_of_det_ne_zero hdet).comp _ Subtype.val_injective
+  have hrank : (P.submatrix ((↑) : S → ι) id).rank = #S := by
+    rw [← finrank_span_range_row, finrank_span_eq_card hsub, Fintype.card_coe]
+  exact absurd ((hrank.symm.trans_le (rank_submatrix_le_of_finite_width P _ _)).trans_lt hS)
+    (lt_irrefl _)
+
+/-- The integer form of `det_piecewise_eq_zero_of_rank_lt`, with the rank of `Z` taken over a field
+of characteristic zero. -/
+private theorem det_piecewise_int_eq_zero (K : Type*) [Field K] [CharZero K] (Z B : Matrix ι ι ℤ)
+    {S : Finset ι} (hS : (Z.map (Int.cast : ℤ → K)).rank < #S) :
     (Matrix.of (S.piecewise Z B)).det = 0 := by
-  by_contra h
-  let N := (Int.castRingHom K).mapMatrix (Matrix.of (S.piecewise Z B))
-  have hN : N.det ≠ 0 := by
-    rw [← RingHom.map_det, Int.coe_castRingHom]
-    exact_mod_cast h
-  have hind : LinearIndependent K fun i : S => (Z.map (Int.cast : ℤ → K)).row i := by
-    have hrow : (fun i : S => (Z.map (Int.cast : ℤ → K)).row i) = N.row ∘ Subtype.val := by
-      funext i j
-      change (Z i j : K) = ((S.piecewise Z B i j : ℤ) : K)
-      exact congrArg _ (congrFun (Finset.piecewise_eq_of_mem S Z B i.property) j).symm
-    rw [hrow]
-    exact (linearIndependent_rows_of_det_ne_zero hN).comp _ Subtype.val_injective
-  have hle : Module.finrank K (Submodule.span K (Set.range fun i : S => (Z.map
-      (Int.cast : ℤ → K)).row i)) ≤ (Z.map (Int.cast : ℤ → K)).rank := by
-    rw [← finrank_span_range_row]
-    exact Submodule.finrank_mono (Submodule.span_mono (Set.range_comp_subset_range _ _))
-  rw [finrank_span_eq_card hind, Fintype.card_coe] at hle
-  omega
+  have hmap : (Int.castRingHom K).mapMatrix (Matrix.of (S.piecewise Z B)) =
+      Matrix.of (S.piecewise (Z.map (Int.cast : ℤ → K)) (B.map Int.cast)) := by
+    ext i j
+    by_cases hi : i ∈ S <;> simp [hi, Finset.piecewise]
+  have h := det_piecewise_eq_zero_of_rank_lt _ (B.map (Int.cast : ℤ → K)) hS
+  rw [← hmap, ← RingHom.map_det, Int.coe_castRingHom] at h
+  exact_mod_cast h
 
 /-- Scaling the rows outside `S` by `a` scales the determinant by `a ^ #Sᶜ`. -/
 private theorem det_piecewise_smul {R : Type*} [CommRing R] (A B : Matrix ι ι R) (S : Finset ι)
@@ -96,7 +103,7 @@ theorem pow_dvd_det_add_smul (K : Type*) [Field K] [CharZero K] (Z G : Matrix ι
   rw [det_add_eq_sum_piecewise]
   refine Finset.dvd_sum fun S _ => ?_
   by_cases hS : R < #S
-  · rw [det_piecewise_eq_zero_of_rank_lt K Z _ (hR.trans_lt hS)]
+  · rw [det_piecewise_int_eq_zero K Z _ (hR.trans_lt hS)]
     exact dvd_zero _
   · rw [det_piecewise_smul]
     refine Dvd.dvd.mul_right (pow_dvd_pow a ?_) _

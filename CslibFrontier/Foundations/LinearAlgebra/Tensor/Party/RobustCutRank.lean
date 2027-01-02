@@ -68,33 +68,6 @@ section Cut
 
 variable {K : Type*} (c : I → Fin 2) (t : PartyTensor K I)
 
-/-- A row and a column of the flattening across `c` together choose one index per party: the
-equivalence `toMatrix` uses to split the two sides, followed by the fiberwise equivalence behind
-`push`. -/
-private def cutEquiv : (push c t).Index 0 × (push c t).Index 1 ≃ ∀ p, t.Index p :=
-  (piFinTwoEquiv (push c t).Index).symm.trans
-    (Equiv.piCongrFiberwise (f := c) fun _ => Equiv.refl _).symm
-
-private theorem cutEquiv_apply_aux {x : (push c t).Index 0} {y : (push c t).Index 1} {p : I}
-    (s : Fin 2) (h : c p = s) :
-    (piFinTwoEquiv (push c t).Index).symm (x, y) s ⟨p, h⟩ =
-      if h : c p = 0 then x ⟨p, h⟩ else y ⟨p, Fin.eq_one_of_ne_zero _ h⟩ := by
-  match s, h with
-  | 0, h => simp [h]
-  | 1, h => simp [h]
-
-private theorem cutEquiv_of_eq_zero {x : (push c t).Index 0} {y : (push c t).Index 1} {p : I}
-    (h : c p = 0) : cutEquiv c t (x, y) p = x ⟨p, h⟩ :=
-  (cutEquiv_apply_aux c t _ rfl).trans (dite_eq_left h)
-
-private theorem cutEquiv_of_eq_one {x : (push c t).Index 0} {y : (push c t).Index 1} {p : I}
-    (h : c p = 1) : cutEquiv c t (x, y) p = y ⟨p, h⟩ :=
-  (cutEquiv_apply_aux c t _ rfl).trans (dite_eq_right (by rw [h]; decide))
-
-private theorem toMatrix_push_apply (x : (push c t).Index 0) (y : (push c t).Index 1) :
-    (push c t).toMatrix x y = t.entry (cutEquiv c t (x, y)) :=
-  rfl
-
 /-- Sums over the rows and columns of the flattening are sums over all choices of indices. -/
 private theorem sum_cutEquiv {M : Type*} [AddCommMonoid M] [∀ p, Fintype (t.Index p)]
     (f : (∀ p, t.Index p) → M) :
