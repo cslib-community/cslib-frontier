@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.MaxCut.Gain
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 
 /-!
@@ -193,10 +193,11 @@ private theorem pin_gain {one p w : ℕ} (hp : p ≠ one) {side : ℕ → Bool}
 
 /-- Every stable cut of the pinned graph separates the references and puts
 all fixed-zero ports on the zero side. The statement is invariant under
-interchanging the two names for cut sides. -/
+interchanging the two names for cut sides. A port may be the zero reference
+itself, but not the true reference. -/
 theorem pinnedEdges_spec {zeroRef one : ℕ} (hzo : zeroRef ≠ one)
     (ports : List ℕ) (base : List WeightedEdge) (side : ℕ → Bool)
-    (hports : ∀ p ∈ ports, p ≠ zeroRef ∧ p ≠ one)
+    (hports : ∀ p ∈ ports, p ≠ one)
     (hs : ∀ p, vertexGain (pinnedEdges zeroRef one ports base) side p ≤ 0) :
     side zeroRef ≠ side one ∧ ∀ p ∈ ports, side p ≠ side one := by
   let pins := pinEdges one ((base.map WeightedEdge.weight).sum + 1) ports
@@ -213,14 +214,16 @@ theorem pinnedEdges_spec {zeroRef one : ℕ} (hzo : zeroRef ≠ one)
     omega
   refine ⟨ha, ?_⟩
   intro p hp hc
-  obtain ⟨hz, ho⟩ := hports p hp
+  by_cases hz : p = zeroRef
+  · exact ha (hz ▸ hc)
+  have ho := hports p hp
   have hpins := (pin_gain (w := (base.map WeightedEdge.weight).sum + 1) ho hc ports).2 hp
   have hg := (vertexGain_bounds base side p).1
   have h0 := hs p
   have hfirst : vertexGain [first] side p = 0 := by
     unfold vertexGain
     rw [cutWeight_flip_sub_eq_edgeVotes]
-    simp [first, edgeVote, hz.symm, ho.symm]
+    simp [first, edgeVote, Ne.symm hz, ho.symm]
   change vertexGain ([first] ++ (pins ++ base)) side p ≤ 0 at h0
   rw [vertexGain_append, hfirst, zero_add, vertexGain_append] at h0
   change (((base.map WeightedEdge.weight).sum + 1 : ℕ) : ℤ) ≤ vertexGain pins side p at hpins
@@ -250,5 +253,19 @@ theorem vertexGain_pinnedEdges_eq {zeroRef one v : ℕ} {ports : List ℕ}
   change vertexGain ([a] ++ (pins ++ base)) side v = _
   rw [vertexGain_append, hfirst, zero_add, vertexGain_append,
     vertexGain_eq_zero_of_not_mem_endpoints hn, zero_add]
+
+private example :
+    ∀ p ∈ ([0] : List ℕ), (p == 1) ≠ (1 == (1 : ℕ)) := by
+  refine (pinnedEdges_spec (by decide : (0 : ℕ) ≠ 1) [0] [] (fun v => v == 1) ?_ ?_).2
+  · simp
+  · intro v
+    by_cases hz : v = 0
+    · subst v
+      decide
+    by_cases ho : v = 1
+    · subst v
+      decide
+    rw [vertexGain_pinnedEdges_eq hz ho (by simpa using hz)]
+    simp [vertexGain, cutWeight]
 
 end Cslib.Complexity.MaxCut

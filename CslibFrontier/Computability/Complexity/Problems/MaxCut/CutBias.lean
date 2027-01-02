@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Problems.MaxCut.Bias
 public import CslibFrontier.Computability.Complexity.Problems.MaxCut.Tier
+import CslibFrontier.Computability.Complexity.Problems.MaxCut.Bias
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 
 /-!
