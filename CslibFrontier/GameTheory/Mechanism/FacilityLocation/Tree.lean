@@ -1471,7 +1471,9 @@ private lemma TreeEMVS.eval_mem_interval [Nonempty V] (hT : W.graph.IsTree) (E :
       (hconv.gate_mem_interval hT hcl b (hp i)))
   exact notMem_branch_self b g <| (E.eval_mem_branch_iff hT p hg_ne).mpr (hcoal ▸ E.univ_true hg_ne)
 
-private lemma TreeEMVS.eval_twoVal_mem_branch_iff [Nonempty V] (hT : W.graph.IsTree)
+/-- For reports at the two endpoints of an interval, the outcome lies in the branch from `p`
+toward `y` exactly when the agents reporting `y` form a winning coalition there. -/
+lemma TreeEMVS.eval_twoVal_mem_branch_iff [Nonempty V] (hT : W.graph.IsTree)
     (E : TreeEMVS W ι) {x y p : MetricGraph W} (hp : p ∈ interval x y) (hpy : p ≠ y)
     (S : Finset ι) :
     E.eval hT (fun i => if i ∈ S then y else x) ∈ branch p y ↔ E.win p y S := by

@@ -636,38 +636,12 @@ section Characterization
 
 variable {V : Type*} [Finite V] {W : WeightedGraph V} {T : Tripod W}
 
-private lemma eval_twoVal_mem_branch_iff [Nonempty V] (hT : W.graph.IsTree)
-    (E : TreeEMVS W (Fin 3)) {y q : MetricGraph W} (hqy : q ≠ y) (S : Finset (Fin 3)) :
-    E.eval hT (fun i => if i ∈ S then q else y) ∈ branch y q ↔ E.win y q S := by
-  let x : Fin 3 → MetricGraph W := fun i => if i ∈ S then q else y
-  have hx_iff (i : Fin 3) : i ∈ S ↔ x i ∈ branch y q := by
-    by_cases hi : i ∈ S <;> simp [x, hi, mem_branch_self hqy, notMem_branch_self]
-  refine ⟨fun hmem => by_contra fun hnot => ?_, fun hw => by_contra fun hnot => ?_⟩
-  · have heq : E.eval hT x = y := (E.eval_eq_iff hT x y).mpr fun q' hq' T' hT' hw' => by
-      by_cases hbr : branch y q' = branch y q
-      · exact hnot (E.branch_eq hq' hqy hbr ▸
-          Finset.ext (fun i => (hT' i).trans (hbr ▸ (hx_iff i).symm)) ▸ hw')
-      · refine E.empty_false hq' (Finset.eq_empty_of_forall_notMem (fun i hi => ?_) ▸ hw')
-        have hx_in := (hT' i).mp hi
-        by_cases hiS : i ∈ S <;> simp only [x, hiS, ↓reduceIte] at hx_in
-        · exact Set.disjoint_left.mp (branch_disjoint_of_ne hT hbr) hx_in (mem_branch_self hqy)
-        · exact notMem_branch_self y q' hx_in
-    exact notMem_branch_self y q (Eq.mp (congrArg (· ∈ branch y q) heq) hmem)
-  · set z := E.eval hT x
-    have hEq := (E.eval_eq_iff hT x z).mp rfl
-    have hzy : z ≠ y := fun h => (h ▸ hEq) q hqy S hx_iff hw
-    have hy_qz : y ∈ interval q z := Classical.not_not.mp hnot
-    have hq_in : q ∈ branch z y := fun hz_yq => by
-      rw [mem_interval_iff, _root_.dist_comm q y, _root_.dist_comm q z] at hy_qz
-      linarith [mem_interval_iff.mp hz_yq, dist_pos.mpr hzy.symm]
-    refine hEq y hzy.symm Finset.univ (fun i => ?_) (E.univ_true hzy.symm)
-    by_cases hi : i ∈ S <;> simp [x, hi, hq_in, mem_branch_self hzy.symm]
-
 private lemma win_congr_card_of_isAnonymous [Nonempty V] (hT : W.graph.IsTree)
     (E : TreeEMVS W (Fin 3)) (hanon : IsAnonymous (E.eval hT))
     {y q : MetricGraph W} (hqy : q ≠ y) {S₁ S₂ : Finset (Fin 3)} (hcard : S₁.card = S₂.card) :
     E.win y q S₁ ↔ E.win y q S₂ := by
-  rw [← eval_twoVal_mem_branch_iff hT E hqy S₁, ← eval_twoVal_mem_branch_iff hT E hqy S₂,
+  rw [← E.eval_twoVal_mem_branch_iff hT (left_mem_interval y q) hqy.symm S₁,
+    ← E.eval_twoVal_mem_branch_iff hT (left_mem_interval y q) hqy.symm S₂,
     hanon.apply_ite_eq_of_card_eq hcard]
 
 /-- Distinct `ThreeLeafScheme` parameterizations induce distinct evaluation maps on a 3-leaved
@@ -677,8 +651,8 @@ theorem ThreeLeafScheme.eval_injective [Nonempty V] (hT : W.graph.IsTree) :
   intro P Q heq
   have hwin {y q : MetricGraph W} (hqy : q ≠ y) (S : Finset (Fin 3)) :
       (P.toTreeEMVS hT).win y q S ↔ (Q.toTreeEMVS hT).win y q S := by
-    rw [← eval_twoVal_mem_branch_iff hT (P.toTreeEMVS hT) hqy S,
-      ← eval_twoVal_mem_branch_iff hT (Q.toTreeEMVS hT) hqy S]
+    rw [← (P.toTreeEMVS hT).eval_twoVal_mem_branch_iff hT (left_mem_interval y q) hqy.symm S,
+      ← (Q.toTreeEMVS hT).eval_twoVal_mem_branch_iff hT (left_mem_interval y q) hqy.symm S]
     exact iff_of_eq (congrArg (· ∈ branch y q) (congrFun heq _))
   have hle (A B : ThreeLeafScheme T)
       (hAB : ∀ {y q : MetricGraph W}, q ≠ y → ∀ S,
