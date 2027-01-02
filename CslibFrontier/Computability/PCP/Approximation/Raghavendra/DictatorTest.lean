@@ -271,19 +271,20 @@ noncomputable def localProbSpace [DecidableEq V] [DecidableEq D] (S : BasicSdpSo
           (fun x : Fin k → D => ∀ r s : Fin k,
             (I.constraints.get c).scope r = (I.constraints.get c).scope s → x r = x s)
           (fun x => S.localDist c x), S.localDist_sum_eq_one c] }
-  minAtom := α
-  minAtom_pos := hα0
-  minAtom_le x := (S.isAlphaSmooth_iff α).mp hα c x.val ((isScopeConsistent_iff _ _).mpr x.property)
+  pmf_pos x := hα0.trans_le <|
+    (S.isAlphaSmooth_iff α).mp hα c x.val ((isScopeConsistent_iff _ _).mpr x.property)
 /-- Point mass formula for `localProbSpace`. -/
 @[simp, scoped grind =] theorem localProbSpace_pmf [DecidableEq V] [DecidableEq D]
     (S : BasicSdpSolution I E) {α : ℝ} (hα0 : 0 < α) (hα : S.IsAlphaSmooth α)
     (c : Fin I.constraints.length) (x : ScopeTuple I c) :
     (localProbSpace S hα0 hα c).dist.pmf x = S.localDist c x.val := by rw [localProbSpace]
-/-- Minimum atom parameter of `localProbSpace`. -/
-@[simp, scoped grind =] theorem localProbSpace_minAtom [DecidableEq V] [DecidableEq D]
+/-- Minimum atom lower bound for `localProbSpace`. -/
+theorem alpha_le_localProbSpace_minAtom [DecidableEq V] [DecidableEq D]
     (S : BasicSdpSolution I E) {α : ℝ} (hα0 : 0 < α) (hα : S.IsAlphaSmooth α)
-    (c : Fin I.constraints.length) : (localProbSpace S hα0 hα c).minAtom = α := by
-  rw [localProbSpace]
+    (c : Fin I.constraints.length) : α ≤ (localProbSpace S hα0 hα c).minAtom :=
+  Finset.le_inf' _ _ fun x _ =>
+    (S.isAlphaSmooth_iff α).mp hα c x.val ((isScopeConsistent_iff _ _).mpr x.property)
+scoped grind_pattern alpha_le_localProbSpace_minAtom => (localProbSpace S hα0 hα c).minAtom
 /-- Expectations on `localProbSpace` agree with expectations on `localFinDist`. -/
 theorem expect_localProbSpace [DecidableEq V] [DecidableEq D] (S : BasicSdpSolution I E) {α : ℝ}
     (hα0 : 0 < α) (hα : S.IsAlphaSmooth α) (c : Fin I.constraints.length) (g : (Fin k → D) → ℝ) :
@@ -312,18 +313,18 @@ noncomputable def scopeVarProbSpace (S : BasicSdpSolution I E) {α : ℝ} (hα0 
     (hα : S.IsAlphaSmooth α) (c : Fin I.constraints.length) (r : Fin k) :
     FiniteProbSpace D where
   dist := varDist S ((I.constraints.get c).scope r)
-  minAtom := α
-  minAtom_pos := hα0
-  minAtom_le := alpha_le_varDist_scope hα c r
+  pmf_pos a := hα0.trans_le (alpha_le_varDist_scope hα c r a)
 /-- Underlying distribution of `scopeVarProbSpace`. -/
 @[simp, scoped grind =] theorem scopeVarProbSpace_dist (S : BasicSdpSolution I E) {α : ℝ}
     (hα0 : 0 < α) (hα : S.IsAlphaSmooth α) (c : Fin I.constraints.length) (r : Fin k) :
     (scopeVarProbSpace S hα0 hα c r).dist = varDist S ((I.constraints.get c).scope r) := by
   rw [scopeVarProbSpace]
-/-- Minimum atom parameter of `scopeVarProbSpace`. -/
-@[simp, scoped grind =] theorem scopeVarProbSpace_minAtom (S : BasicSdpSolution I E) {α : ℝ}
-    (hα0 : 0 < α) (hα : S.IsAlphaSmooth α) (c : Fin I.constraints.length) (r : Fin k) :
-    (scopeVarProbSpace S hα0 hα c r).minAtom = α := by rw [scopeVarProbSpace]
+/-- Minimum atom lower bound for `scopeVarProbSpace`. -/
+theorem alpha_le_scopeVarProbSpace_minAtom (S : BasicSdpSolution I E) {α : ℝ} (hα0 : 0 < α)
+    (hα : S.IsAlphaSmooth α) (c : Fin I.constraints.length) (r : Fin k) :
+    α ≤ (scopeVarProbSpace S hα0 hα c r).minAtom :=
+  Finset.le_inf' _ _ fun a _ => alpha_le_varDist_scope hα c r a
+scoped grind_pattern alpha_le_scopeVarProbSpace_minAtom => (scopeVarProbSpace S hα0 hα c r).minAtom
 end SdpDistributions
 /-! ### 3. Coordinate resampling kernel and equivalence with `ProductSpace.noiseOp` -/
 section NoiseKernel
@@ -443,22 +444,22 @@ private theorem sum_cond_ite_eq {R : ℕ} [DecidableEq D] (μ : FinDist ℝ D) (
   rw [← FinDist.expect, expect_pi_replace_indep μ T (fun j => FinDist.point (x j.val)) f x]
   simpa only [dite_eq_ite, ite_self] using
     (expect_pi_replace_indep μ T (fun _ => μ) f x).symm
-/-- **Resampling equivalence**: averaging under `noiseCubeDist P.dist ε` agrees identically with
+/-- **Resampling equivalence**: averaging under `noiseCubeDist μ ε` agrees identically with
 `ProductSpace.noiseOp` at correlation `1 - ε`. -/
-theorem expect_noiseCubeDist_eq_noiseOp (P : FiniteProbSpace D) (ε : ℝ) (hε0 : 0 ≤ ε)
+theorem expect_noiseCubeDist_eq_noiseOp (μ : FinDist ℝ D) (ε : ℝ) (hε0 : 0 ≤ ε)
     (hε1 : ε ≤ 1) {R : ℕ} (f : (Fin R → D) → ℝ) (x : Fin R → D) :
-    (noiseCubeDist P.dist ε hε0 hε1 x).expect f =
-      noiseOp (fun _ : Fin R => P) (1 - ε) f x := by
+    (noiseCubeDist μ ε hε0 hε1 x).expect f =
+      noiseOp (fun _ : Fin R => μ) (1 - ε) f x := by
   classical
   rw [FinDist.expect, noiseOp_eq_resampling]
   simp_rw [noiseCubeDist_pmf, Finset.prod_add, Finset.sum_mul]
   rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun T _ => ?_
   have hterm (y : Fin R → D) :
-      (∏ j ∈ T, if y j = x j then 1 - ε else 0) * (∏ j ∈ univ \ T, ε * P.dist.pmf (y j)) * f y =
+      (∏ j ∈ T, if y j = x j then 1 - ε else 0) * (∏ j ∈ univ \ T, ε * μ.pmf (y j)) * f y =
         (1 - ε) ^ T.card * (1 - (1 - ε)) ^ (univ \ T).card *
           ((∏ j ∈ T, if y j = x j then (1 : ℝ) else 0) *
-            (∏ j ∈ univ \ T, P.dist.pmf (y j)) * f y) := by
+            (∏ j ∈ univ \ T, μ.pmf (y j)) * f y) := by
     have h1 : (∏ j ∈ T, if y j = x j then 1 - ε else 0) =
         (1 - ε) ^ T.card * ∏ j ∈ T, if y j = x j then (1 : ℝ) else 0 := by
       rw [← Finset.prod_const, ← Finset.prod_mul_distrib]
@@ -467,12 +468,12 @@ theorem expect_noiseCubeDist_eq_noiseOp (P : FiniteProbSpace D) (ε : ℝ) (hε0
     ring
   simp_rw [hterm, ← Finset.mul_sum, sum_cond_ite_eq]
   rfl
-/-- `resampNoiseOp` agrees with `ProductSpace.noiseOp` on any `FiniteProbSpace D`. -/
-theorem resampNoiseOp_eq_noiseOp (P : FiniteProbSpace D) (ε : ℝ) (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1)
+/-- `resampNoiseOp` agrees with `ProductSpace.noiseOp` on any `FinDist ℝ D`. -/
+theorem resampNoiseOp_eq_noiseOp (μ : FinDist ℝ D) (ε : ℝ) (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1)
     {R : ℕ} (F : (Fin R → D) → D → ℝ) (x : Fin R → D) (a : D) :
-    resampNoiseOp P.dist ε hε0 hε1 F x a =
-      noiseOp (fun _ : Fin R => P) (1 - ε) (fun y => F y a) x :=
-  expect_noiseCubeDist_eq_noiseOp P ε hε0 hε1 (fun y => F y a) x
+    resampNoiseOp μ ε hε0 hε1 F x a =
+      noiseOp (fun _ : Fin R => μ) (1 - ε) (fun y => F y a) x :=
+  expect_noiseCubeDist_eq_noiseOp μ ε hε0 hε1 (fun y => F y a) x
 /-- Stationary invariance of `noiseCubeDist` under `FinDist.pi (fun _ => μ)`. -/
 theorem expect_pi_expect_noiseCubeDist (μ : FinDist ℝ D) (ε : ℝ) (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1)
     {R : ℕ} (f : (Fin R → D) → ℝ) :
@@ -737,58 +738,61 @@ D → ℝ` under product distribution `μ^R` [Raghavendra2009Thesis, Section 7.3
 noncomputable def distInfluence (μ : FinDist ℝ D) {R : ℕ} (ℓ : Fin R)
     (F : (Fin R → D) → D → ℝ) : ℝ :=
   ∑ a : D, (FinDist.pi fun _ : Fin R => μ).expect fun x =>
-    variance μ fun b => F (Function.update x ℓ b) a
+    μ.variance fun b => F (Function.update x ℓ b) a
 /-- Defining equation of `distInfluence`. -/
 theorem distInfluence_eq (μ : FinDist ℝ D) {R : ℕ} (ℓ : Fin R) (F : (Fin R → D) → D → ℝ) :
     distInfluence μ ℓ F = ∑ a : D, (FinDist.pi fun _ : Fin R => μ).expect fun x =>
-      variance μ fun b => F (Function.update x ℓ b) a := by rw [distInfluence]
+      μ.variance fun b => F (Function.update x ℓ b) a := by rw [distInfluence]
 /-- `distInfluence` is always nonnegative. -/
 theorem distInfluence_nonneg (μ : FinDist ℝ D) {R : ℕ} (ℓ : Fin R) (F : (Fin R → D) → D → ℝ) :
     0 ≤ distInfluence μ ℓ F :=
-  Finset.sum_nonneg fun _ _ => (FinDist.pi _).expect_nonneg fun _ => variance_nonneg _ _
+  Finset.sum_nonneg fun _ _ => (FinDist.pi _).expect_nonneg fun _ => FinDist.variance_nonneg _ _
 scoped grind_pattern distInfluence_nonneg => distInfluence μ ℓ F
 /-- Constant functions have zero coordinate influence. -/
 @[simp] theorem distInfluence_const (μ : FinDist ℝ D) {R : ℕ} (ℓ : Fin R) (p : D → ℝ) :
     distInfluence μ ℓ (fun _ => p) = 0 := by
-  simp [distInfluence_eq, variance_const, FinDist.expect_const]
-/-- On any `FiniteProbSpace D` and coordinate equivalence `e : D ≃ Fin d`, `distInfluence` matches
+  simp [distInfluence_eq, FinDist.variance_const, FinDist.expect_const]
+/-- For any `μ : FinDist ℝ D` and coordinate equivalence `e : D ≃ Fin d`, `distInfluence` matches
 `ProductSpace.vecInfluence`. -/
-theorem distInfluence_eq_vecInfluence (P : FiniteProbSpace D) {d R : ℕ} (e : D ≃ Fin d)
+theorem distInfluence_eq_vecInfluence (μ : FinDist ℝ D) {d R : ℕ} (e : D ≃ Fin d)
     (ℓ : Fin R) (F : (Fin R → D) → D → ℝ) :
-    distInfluence P.dist ℓ F =
-      vecInfluence (fun _ : Fin R => P) ℓ fun x r => F x (e.symm r) := by
+    distInfluence μ ℓ F =
+      vecInfluence (fun _ : Fin R => μ) ℓ fun x r => F x (e.symm r) := by
   rw [distInfluence_eq, vecInfluence, ← e.symm.sum_comp]
   rfl
 /-- Smoothed `distInfluence` matches `ProductSpace.vecInfluence` of `vecNoiseOp`. -/
-theorem distInfluence_resampNoiseOp_eq_vecInfluence (P : FiniteProbSpace D) {d R : ℕ}
+theorem distInfluence_resampNoiseOp_eq_vecInfluence (μ : FinDist ℝ D) {d R : ℕ}
     (e : D ≃ Fin d) (ε : ℝ) (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1) (ℓ : Fin R) (F : (Fin R → D) → D → ℝ) :
-    distInfluence P.dist ℓ (resampNoiseOp P.dist ε hε0 hε1 F) =
-      vecInfluence (fun _ : Fin R => P) ℓ
-        (vecNoiseOp (fun _ : Fin R => P) (1 - ε) fun x r => F x (e.symm r)) := by
-  rw [distInfluence_eq_vecInfluence P e]
+    distInfluence μ ℓ (resampNoiseOp μ ε hε0 hε1 F) =
+      vecInfluence (fun _ : Fin R => μ) ℓ
+        (vecNoiseOp (fun _ : Fin R => μ) (1 - ε) fun x r => F x (e.symm r)) := by
+  rw [distInfluence_eq_vecInfluence μ e]
   congr 1
   funext x r
-  exact resampNoiseOp_eq_noiseOp P ε hε0 hε1 F x (e.symm r)
+  exact resampNoiseOp_eq_noiseOp μ ε hε0 hε1 F x (e.symm r)
 /-- Sum of smoothed coordinate influences for a simplex-valued function is at most `1 / (2 ε)`
 [Raghavendra2009Thesis, Lemma 3.0.2 and Section 7.5]. -/
-theorem sum_distInfluence_resampNoiseOp_le (P : FiniteProbSpace D) {ε : ℝ} (hε0 : 0 < ε)
+theorem sum_distInfluence_resampNoiseOp_le (μ : FinDist ℝ D) {ε : ℝ} (hε0 : 0 < ε)
     (hε1 : ε ≤ 1) {R : ℕ} {F : (Fin R → D) → D → ℝ} (hF : IsSimplexValued F) :
-    ∑ ℓ : Fin R, distInfluence P.dist ℓ (resampNoiseOp P.dist ε hε0.le hε1 F) ≤ 1 / (2 * ε) := by
+    ∑ ℓ : Fin R, distInfluence μ ℓ (resampNoiseOp μ ε hε0.le hε1 F) ≤ 1 / (2 * ε) := by
   let e := Fintype.equivFin D
-  simp_rw [distInfluence_resampNoiseOp_eq_vecInfluence P e ε hε0.le hε1]
-  refine (sum_vecInfluence_vecNoiseOp_le (fun _ : Fin R => P) hε0 hε1 _).trans ?_
-  refine div_le_div_of_nonneg_right ?_ (by positivity)
-  exact vecVariance_le_one_of_mem_simplex (fun _ : Fin R => P)
-    (fun x r => (hF x).1 (e.symm r)) (fun x => (e.symm.sum_comp (F x)).trans (hF x).2)
+  simp_rw [distInfluence_resampNoiseOp_eq_vecInfluence μ e ε hε0.le hε1]
+  refine (sum_vecInfluence_vecNoiseOp_le_exp (fun _ : Fin R => μ) hε0 hε1 _).trans ?_
+  have hvar : vecVariance (fun _ : Fin R => μ) (fun x r => F x (e.symm r)) ≤ 1 :=
+    vecVariance_le_one_of_mem_simplex (fun _ : Fin R => μ)
+      (fun x r => (hF x).1 (e.symm r)) (fun x => ((e.symm.sum_comp (F x)).trans (hF x).2).le)
+  have hexp : (1 : ℝ) ≤ Real.exp 1 := Real.one_le_exp zero_le_one
+  refine (div_le_div_of_nonneg_right hvar (by positivity)).trans ?_
+  exact one_div_le_one_div_of_le (by positivity) (by nlinarith)
 /-- Convexity of `distInfluence`: the influence of a mixture is at most the average influence
 [Raghavendra2009Thesis, Proposition 3.0.13]. -/
-theorem distInfluence_expect_le {κ : Type*} [Fintype κ] (P : FiniteProbSpace D) (M : FinDist ℝ κ)
+theorem distInfluence_expect_le {κ : Type*} [Fintype κ] (μ : FinDist ℝ D) (M : FinDist ℝ κ)
     {R : ℕ} (ℓ : Fin R) (F : κ → (Fin R → D) → D → ℝ) :
-    distInfluence P.dist ℓ (fun x a => M.expect fun t => F t x a) ≤
-      M.expect fun t => distInfluence P.dist ℓ (F t) := by
+    distInfluence μ ℓ (fun x a => M.expect fun t => F t x a) ≤
+      M.expect fun t => distInfluence μ ℓ (F t) := by
   let e := Fintype.equivFin D
-  simp_rw [distInfluence_eq_vecInfluence P e]
-  exact vecInfluence_expect_le (fun _ : Fin R => P) M ℓ fun t x r => F t x (e.symm r)
+  simp_rw [distInfluence_eq_vecInfluence μ e]
+  exact vecInfluence_expect_le (fun _ : Fin R => μ) M ℓ fun t x r => F t x (e.symm r)
 /-- **`(τ, ε)`-quasirandomness with respect to constraint `c`**: every variable in `c.scope` has
 all smoothed coordinate influences at most `τ` [Raghavendra2009Thesis, Definition 7.3.2, p. 128]. -/
 def IsConstraintQuasirandom (S : BasicSdpSolution I E) (ε : ℝ) (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1)
@@ -987,9 +991,9 @@ theorem distInfluence_uniform_resampNoiseOp_boolMeanToSimplex {n : ℕ} (ε : �
     ext x
     simp [FinDist.pi_pmf, FinDist.uniform_pmf, Fintype.card_bool]
   have hvar (h : (Fin n → Bool) → ℝ) (x : Fin n → Bool) :
-      variance (FinDist.uniform ℝ Bool) (fun a => h (Function.update x i a)) =
+      (FinDist.uniform ℝ Bool).variance (fun a => h (Function.update x i a)) =
         BitString.derivative i h x ^ 2 := by
-    rw [variance_eq_expect_sq_sub_sq, FinDist.expect_uniform, FinDist.expect_uniform,
+    rw [FinDist.variance_eq_expect_sq_sub_sq, FinDist.expect_uniform, FinDist.expect_uniform,
       Fintype.sum_bool, Fintype.sum_bool, Fintype.card_bool, BitString.derivative]
     push_cast
     ring
@@ -1007,7 +1011,7 @@ theorem distInfluence_uniform_resampNoiseOp_boolMeanToSimplex {n : ℕ} (ε : �
   rw [distInfluence_eq]
   simp_rw [resampNoiseOp_uniform_boolMeanToSimplex, hpi]
   have hupd (b : Bool) (x : Fin n → Bool) :
-      variance (FinDist.uniform ℝ Bool)
+      (FinDist.uniform ℝ Bool).variance
         (fun a => boolMeanToSimplex (BitString.noiseOp (1 - ε) g) (Function.update x i a) b) =
         BitString.derivative i (fun y => boolMeanToSimplex (BitString.noiseOp (1 - ε) g) y b)
           x ^ 2 :=
