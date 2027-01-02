@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.MinEntropy
 public import CslibFrontier.Foundations.Data.BitString.Basic
+public import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Support
@@ -47,6 +48,12 @@ two-source extractors are the two standard ways around this.
 ## Main results
 
 * `Cslib.Probability.IsStrongExtractor.isExtractor`: strong extractors are extractors.
+* `Cslib.Probability.ofList_ofFn_eq_zeroExtend`, `Cslib.Probability.listRow_zero_ofFn`,
+  `Cslib.Probability.bitPrefixSplitEquiv`, `Cslib.Probability.uniform_map_zeroExtend`:
+  bit-string prefix/list helpers for extractor seed padding and output slicing.
+* `Cslib.Probability.IsStrongExtractor.comp_seedPrefix`,
+  `Cslib.Probability.IsStrongExtractor.comp_outPrefix`: seed-padding and output-truncation
+  closure of strong extractors.
 * `Cslib.Probability.IsExtractor.dist_le_of_isSource`,
   `Cslib.Probability.IsStrongExtractor.dist_le_of_isSource`: extraction from `(k, δ)`-sources.
 * `Cslib.Probability.IsExtractor.card_bad_avgSampler_lt`: Zuckerman's two-sided weak-source
@@ -125,6 +132,97 @@ theorem IsStrongExtractor.isExtractor (h : IsStrongExtractor ext k ε) : IsExtra
       exact (PMF.bind_const _ _).trans (PMF.map_id _)
     rw [← map_snd_strong, ← huniform]
     exact (dist_map_le _ _ Prod.snd).trans (h source hsource)
+
+/-! ### Bit-string prefix, list, and strong-extractor truncation helpers -/
+
+/-- Viewing `List.ofFn x` as an `m`-bit string agrees with `Cslib.BitString.zeroExtend`. -/
+theorem ofList_ofFn_eq_zeroExtend {n m : ℕ} (x : BitString n) :
+    Cslib.BitString.ofList m (List.ofFn x) = Cslib.BitString.zeroExtend (d' := m) x :=
+  funext fun i => by
+    by_cases h : i.val < n <;> simp [Cslib.BitString.ofList, Cslib.BitString.zeroExtend, h]
+
+/-- Row zero of width `m` on `List.ofFn x` is `List.ofFn (zeroExtend x)`. -/
+theorem listRow_zero_ofFn {n m : ℕ} (x : BitString n) :
+    Cslib.BitString.listRow m 0 (List.ofFn x) =
+      List.ofFn (Cslib.BitString.zeroExtend (d' := m) x) := by
+  rw [Cslib.BitString.listRow_zero, ofList_ofFn_eq_zeroExtend]
+
+/-- Split a `d`-bit string into its `a`-bit prefix and remaining `b`-bit suffix when
+`d = a + b`. -/
+def bitPrefixSplitEquiv {a b d : ℕ} (h : d = a + b) :
+    BitString d ≃ BitString a × BitString b where
+  toFun y := (Cslib.BitString.zeroExtend y, fun i => y ⟨a + i.val, by omega⟩)
+  invFun p i := if hlt : i.val < a then p.1 ⟨i.val, hlt⟩ else p.2 ⟨i.val - a, by omega⟩
+  left_inv y := funext fun i => by
+    by_cases hlt : i.val < a
+    · simp [Cslib.BitString.zeroExtend, hlt, i.isLt]
+    · simp [hlt, show a + (i.val - a) = i.val by omega]
+  right_inv p := Prod.ext
+    (funext fun i => by simp [Cslib.BitString.zeroExtend, i.isLt, show i.val < d by omega])
+    (funext fun i => by simp [show ¬ a + i.val < a by omega])
+
+/-- Truncating a uniform `n`-bit string to its `m`-bit prefix (`m ≤ n`) via `zeroExtend` yields
+the uniform `m`-bit distribution. -/
+theorem uniform_map_zeroExtend {m n : ℕ} (h : m ≤ n) :
+    (PMF.uniformOfFintype (BitString n)).map (Cslib.BitString.zeroExtend (d' := m)) =
+      PMF.uniformOfFintype (BitString m) := by
+  have hfun : (Cslib.BitString.zeroExtend (d' := m) : BitString n → BitString m) =
+      fun v j => v (Fin.castLEEmb h j) :=
+    funext fun v => funext fun j => by
+      simp [Cslib.BitString.zeroExtend, j.isLt.trans_le h, Fin.castLE]
+  rw [hfun, ← uniformOfFintype_pi_map_comp_embedding (Fin.castLEEmb h)]
+
+/-- Padding the seed of a strong extractor on the right (reading only its `d₁`-bit prefix via
+`zeroExtend`) preserves strong extraction. -/
+theorem IsStrongExtractor.comp_seedPrefix {Input Output : Type*} [Fintype Output] [Nonempty Output]
+    {d₁ d₂ : ℕ} (hd : d₁ ≤ d₂) {ext : Input → BitString d₁ → Output} {k ε : ℝ}
+    (h : IsStrongExtractor ext k ε) :
+    IsStrongExtractor (fun x (s : BitString d₂) => ext x (Cslib.BitString.zeroExtend s)) k ε := by
+  intro source hsource
+  let eS := (bitPrefixSplitEquiv (Nat.add_sub_of_le hd).symm).symm
+  let eP : (BitString d₁ × Output) × BitString (d₂ - d₁) ≃ BitString d₂ × Output :=
+    ⟨fun p => (eS (p.1.1, p.2), p.1.2), fun q => (((eS.symm q.1).1, q.2), (eS.symm q.1).2),
+      fun ⟨⟨_, _⟩, _⟩ => by simp, fun ⟨_, _⟩ => by simp⟩
+  have hpref (u : BitString d₁) (v : BitString (d₂ - d₁)) :
+      Cslib.BitString.zeroExtend (eS (u, v)) = u :=
+    congrArg Prod.fst ((bitPrefixSplitEquiv (Nat.add_sub_of_le hd).symm).right_inv (u, v))
+  have hlaw : (source.bind fun x => (PMF.uniformOfFintype (BitString d₂)).map fun s =>
+      (s, ext x (Cslib.BitString.zeroExtend s))) =
+      ((source.bind fun x => (PMF.uniformOfFintype (BitString d₁)).map
+        fun u => (u, ext x u)).bind fun q =>
+          (PMF.uniformOfFintype (BitString (d₂ - d₁))).map fun v => eP (q, v)) := by
+    rw [← uniformOfFintype_map_equiv eS, ← uniformOfFintype_prod]
+    simp only [PMF.bind_bind, PMF.bind_map, PMF.map_bind, PMF.map_comp, Function.comp_def, hpref,
+      eP, Equiv.coe_fn_mk]
+  have hunif : PMF.uniformOfFintype (BitString d₂ × Output) =
+      (PMF.uniformOfFintype (BitString d₁ × Output)).bind fun q =>
+        (PMF.uniformOfFintype (BitString (d₂ - d₁))).map fun v => eP (q, v) := by
+    rw [← uniformOfFintype_map_equiv eP, ← uniformOfFintype_prod]
+    simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
+  rw [hlaw, hunif]
+  exact (dist_bind_le _ _ _).trans (h source hsource)
+
+/-- Truncating the output of a strong extractor to its `m₂`-bit prefix (`m₂ ≤ m₁`) via
+`zeroExtend` preserves strong extraction. -/
+theorem IsStrongExtractor.comp_outPrefix {Input Seed : Type*} [Fintype Seed] [Nonempty Seed]
+    {m₁ m₂ : ℕ} (hm : m₂ ≤ m₁) {ext : Input → Seed → BitString m₁} {k ε : ℝ}
+    (h : IsStrongExtractor ext k ε) :
+    IsStrongExtractor (fun x s => Cslib.BitString.zeroExtend (d' := m₂) (ext x s)) k ε := by
+  intro source hsource
+  let proj : Seed × BitString m₁ → Seed × BitString m₂ :=
+    fun p => (p.1, Cslib.BitString.zeroExtend (d' := m₂) p.2)
+  have hlaw : (source.bind fun x => (PMF.uniformOfFintype Seed).map fun s =>
+      (s, Cslib.BitString.zeroExtend (d' := m₂) (ext x s))) =
+      (source.bind fun x => (PMF.uniformOfFintype Seed).map fun s => (s, ext x s)).map proj := by
+    simp only [proj, PMF.map_bind, PMF.map_comp, Function.comp_def]
+  have hunif : (PMF.uniformOfFintype (Seed × BitString m₁)).map proj =
+      PMF.uniformOfFintype (Seed × BitString m₂) := by
+    rw [← uniformOfFintype_prod, ← uniformOfFintype_prod, PMF.map_bind]
+    refine congrArg (PMF.uniformOfFintype Seed).bind (funext fun s => ?_)
+    rw [← uniform_map_zeroExtend hm, PMF.map_comp, PMF.map_comp]
+    rfl
+  rw [hlaw, ← hunif]
+  exact (dist_map_le _ _ proj).trans (h source hsource)
 
 variable [Fintype Input]
 

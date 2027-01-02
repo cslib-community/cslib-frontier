@@ -16,11 +16,9 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.AltExt
 import CslibFrontier.Probability.Conditioning.Observation
 import CslibFrontier.Probability.MinEntropy.ChainRule
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.RealExpect
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Probability.StatisticalDistance.Event
@@ -29,12 +27,20 @@ import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Tactic.Positivity
 
 /-!
-# Explicit flip-flop correlation breaker and multi-bit advice correlation breaker (CGL16)
+# Information-theoretic flip-flop and multi-bit advice correlation breaker (CGL16)
 
-Formalizes the single-bit flip-flop primitive (`flipFlop`, Chattopadhyay, Goyal, and Li 2016,
-arXiv:1505.00107, Alg. 1 `2laExt`, p. 30, inspired by Cohen 2015) and the multi-bit advice
-correlation breaker (`adviceCB`, Alg. 2 `nmExt1`, p. 32), instantiated with GUV09 (`guvExt`) and
-alternating extraction (`Cslib.AffineDisperser.Li.altExtR`).
+Formalizes the information-theoretic single-bit flip-flop correlation breaker (`flipFlop`,
+[ChattopadhyayGoyalLi2016], `arXiv:1505.00107v1`, §6.3, Alg. 1 `2laExt` printed p. 29 / PDF p. 30,
+Lemma 6.8 printed pp. 28-30 / PDF pp. 29-31; inspired by [Cohen2015]) and the multi-bit advice
+correlation breaker (`adviceCB`, [ChattopadhyayGoyalLi2016], `arXiv:1505.00107v1`, §6.3, Alg. 2
+`nmExt1` printed p. 31 / PDF p. 32, Lemma 6.9 printed pp. 30-32 / PDF pp. 31-33), instantiated with
+the GUV09 strong seeded extractor (`guvExt`) and alternating extraction
+(`Cslib.AffineDisperser.Li.altExtR`).
+
+Both `flipFlop` and `adviceCB` (as well as `guvTruncExt`) are `noncomputable` information-theoretic
+constructions paired with bit-for-bit executable bit-list evaluators (`guvTruncExtBits`,
+`flipFlopBits`, `adviceCBBits`); polynomial-time explicitness (Turing-machine / Word-RAM runtime)
+is not proved here and remains open under `#895` and `#3041`.
 
 ## Main definitions and results
 
@@ -42,22 +48,22 @@ alternating extraction (`Cslib.AffineDisperser.Li.altExtR`).
   `isStrongExtractor_guvTruncExt`
 * `FlipFlopParams`, `flipFlop`, `flipFlopBits`, `flipFlopBits_eq`, `flipFlop_close_uniform`
 * `AdviceCBParams`, `adviceCB`, `adviceCBBits`, `adviceCBBits_eq`, `adviceCB_close_uniform`,
-  `adviceCB_extract_close_uniform`, `AdviceCBParams.inLenY_le`, `AdviceCBParams.reqMinEntX_le`
+  `adviceCB_extract_close_uniform`, `AdviceCBParams.inLenY_le`, `AdviceCBParams.reqMinEntX_le`,
+  `AdviceCBParams.guvSeedLen_le_seedWidth_all`
 
 ## References
 
-* E. Chattopadhyay, V. Goyal, and X. Li (2016), *Non-Malleable Extractors and Codes, with their
-  Many Tampered Extensions*, STOC 2016 / arXiv:1505.00107, §6.3, Alg. 1 (p. 30), Lemma 6.8
-  (pp. 29-31), Alg. 2 (p. 32), Lemma 6.9 (pp. 31-33).
-* G. Cohen (2015), *Local Correlation Breakers and Applications to Three-Source Extractors and
-  Mergers*, FOCS 2015 (flip-flop primitive).
+* [ChattopadhyayGoyalLi2016], `arXiv:1505.00107v1`, §6.3 (printed pp. 28-32 / PDF pp. 29-33):
+  Alg. 1 `2laExt` (printed p. 29 / PDF p. 30), Lemma 6.8 (printed pp. 28-30 / PDF pp. 29-31),
+  Alg. 2 `nmExt1` (printed p. 31 / PDF p. 32), Lemma 6.9 (printed pp. 30-32 / PDF pp. 31-33).
+* [Cohen2015] (flip-flop alternating-extraction primitive; bibliographic metadata only).
 * [GuruswamiUmansVadhan2009], Thm. 1.5, [Vadhan2012], §6.3.4, [ChattopadhyayZuckerman2019].
-* Direct-import infrastructure: `Foundations.Data.BitString.List` (Bolton Bailey,
-  Samuel Schlesinger), `Probability.PMF.EventBind` (Renfei Zhou, Samuel Schlesinger),
-  `Probability.PMF.Bind` (Josha Dekker, Devon Tuma, Kexing Ying, Karn Seth, Samuel Schlesinger),
-  `Probability.PMF.Event` (Josha Dekker, Devon Tuma, Kexing Ying, Samuel Schlesinger, Renfei Zhou),
-  `Probability.PMF.Uniform` (Josha Dekker, Devon Tuma, Kexing Ying, Samuel Schlesinger,
-  Karn Seth, Renfei Zhou).
+* In-repo infrastructure: `Foundations.Data.BitString.List` (Bolton Bailey,
+  Samuel Schlesinger), `Probability.Extractor.Basic` (Samuel Schlesinger, Christian Reitwiessner),
+  `Probability.PMF.EventBind` (Samuel Schlesinger, Renfei Zhou), `Probability.PMF.Event`
+  (Josha Dekker, Devon Tuma, Kexing Ying, Samuel Schlesinger, Renfei Zhou), and transitive
+  `Probability.PMF.Bind` / `Probability.PMF.Uniform` (Josha Dekker, Devon Tuma, Kexing Ying,
+  Karn Seth, Samuel Schlesinger, Renfei Zhou).
 -/
 
 public section
@@ -69,31 +75,10 @@ open scoped BigOperators NNReal
 
 /-! ### 1. Seed-padded, output-sliced GUV09 strong extractor wrapper -/
 
-private theorem listRow_zero_ofFn_eq {n m : ℕ} (x : BitString n) :
-    listRow m 0 (List.ofFn x) = List.ofFn (zeroExtend (d' := m) x) :=
-  (listRow_zero _ _).trans (congrArg List.ofFn (funext fun i => by
-    by_cases h : i.val < n <;> simp [ofList, zeroExtend, h]))
-private theorem uniform_map_zeroExtend {m n : ℕ} (h : m ≤ n) :
-    (PMF.uniformOfFintype (BitString n)).map (zeroExtend (d' := m)) =
-      PMF.uniformOfFintype (BitString m) := by
-  rw [show (zeroExtend (d' := m) : BitString n → BitString m) = restrictBitsAddHom h from
-      funext fun v => (restrictBitsAddHom_eq_zeroExtend h v).symm,
-    ← uniformOfFintype_pi_map_comp_embedding (Fin.castLEEmb h)]
-  rfl
-private def bitPrefixSplitEquiv {a b : ℕ} (h : a ≤ b) :
-    BitString b ≃ BitString a × BitString (b - a) :=
-  ⟨fun y => (zeroExtend y, fun i => y ⟨a + i.val, by omega⟩),
-    fun p i => if hi : i.val < a then p.1 ⟨i.val, hi⟩ else p.2 ⟨i.val - a, by omega⟩,
-    fun y => funext fun i => by
-      by_cases hi : i.val < a
-      · simp [zeroExtend, hi, i.isLt]
-      · simp [hi, show a + (i.val - a) = i.val by omega],
-    fun p => Prod.ext (funext fun i => by simp [zeroExtend, i.isLt, i.isLt.trans_le h])
-      (funext fun i => by simp [show ¬ a + i.val < a by omega])⟩
 private theorem minEntropy_map_zeroExtend_def_ge {α : Type} {n d : ℕ} (hd : d ≤ n) (p : PMF α)
     (f : α → BitString n) {lam : ℝ} (hk : (n : ℝ) - lam ≤ minEntropy (p.map f)) :
     (d : ℝ) - lam ≤ minEntropy (p.map fun a => zeroExtend (d' := d) (f a)) := by
-  let e := (bitPrefixSplitEquiv hd).trans (Equiv.prodComm _ _)
+  let e := (bitPrefixSplitEquiv (Nat.add_sub_of_le hd).symm).trans (Equiv.prodComm _ _)
   rw [show (p.map fun a => zeroExtend (d' := d) (f a)) = ((p.map f).map e).map Prod.snd from by
     simp only [PMF.map_comp]
     rfl]
@@ -102,7 +87,8 @@ private theorem minEntropy_map_zeroExtend_def_ge {α : Type} {n d : ℕ} (hd : d
   rw [BitString.logb_card, Nat.cast_sub hd]
   linarith
 
-/-- Seed-padded, output-sliced GUV09 strong seeded extractor. -/
+/-- Seed-padded, output-sliced GUV09 strong seeded extractor (`noncomputable`; matched bit-for-bit
+by `guvTruncExtBits`). -/
 noncomputable def guvTruncExt (inLen minEnt errBits seedCap outLen : ℕ)
     (x : BitString inLen) (s : BitString seedCap) : BitString outLen :=
   zeroExtend (d' := outLen) (guvExt ⟨inLen, min minEnt inLen, errBits⟩ x (zeroExtend s))
@@ -125,20 +111,11 @@ theorem guvTruncExtBits_eq (inLen minEnt errBits seedCap outLen : ℕ)
     (x : BitString inLen) (s : BitString seedCap) :
     guvTruncExtBits inLen minEnt errBits seedCap outLen (List.ofFn x) (List.ofFn s) =
       List.ofFn (guvTruncExt inLen minEnt errBits seedCap outLen x s) := by
-  have h := guvExtBits_eq ⟨inLen, min minEnt inLen, errBits⟩ (Nat.min_le_right _ _) x
+  have h := guvExtBits_eq ⟨inLen, min minEnt inLen, errBits⟩ x
     (zeroExtend (d' := guvSeedLen inLen errBits) s)
   dsimp only [GUVParams.seedLen] at h
-  simp only [guvTruncExtBits, guvTruncExt, listRow_zero_ofFn_eq, zeroExtend_self, h]
+  simp only [guvTruncExtBits, guvTruncExt, listRow_zero_ofFn, zeroExtend_self, h]
   rfl
-/-- Prefix truncation of the seed cap does not change `guvTruncExt` once `d' ≥ guvSeedLen`. -/
-theorem guvTruncExt_zeroExtend {inLen minEnt errBits seedCap d' outLen : ℕ}
-    (hd : guvSeedLen inLen errBits ≤ d') (x : BitString inLen) (s : BitString seedCap) :
-    guvTruncExt inLen minEnt errBits d' outLen x (zeroExtend s) =
-      guvTruncExt inLen minEnt errBits seedCap outLen x s := by
-  simp only [guvTruncExt_eq]
-  congr 2
-  funext i
-  simp only [zeroExtend, i.isLt.trans_le hd, ↓reduceDIte]
 /-- **Soundness of `guvTruncExt`**. -/
 theorem isStrongExtractor_guvTruncExt {inLen minEnt errBits seedCap outLen : ℕ}
     (hk_lo : 4 * errBits + 2 ≤ minEnt)
@@ -155,21 +132,7 @@ theorem isStrongExtractor_guvTruncExt {inLen minEnt errBits seedCap outLen : ℕ
   have hm : outLen ≤ g.outLen := by
     simp only [g, GUVParams.outLen, min_eq_left hk]
     omega
-  let eS := (bitPrefixSplitEquiv hseed).symm
-  let K (q : BitString g.seedLen × BitString g.outLen) :=
-    (PMF.uniformOfFintype (BitString (seedCap - g.seedLen))).map fun v =>
-      (eS (q.1, v), zeroExtend (d' := outLen) q.2)
-  have hpref u v : zeroExtend (d' := guvSeedLen inLen errBits) (eS (u, v)) = u :=
-    congrArg Prod.fst ((bitPrefixSplitEquiv hseed).right_inv (u, v))
-  refine (le_of_eq (congrArg₂ dist ?_ ?_)).trans ((dist_bind_le _ _ K).trans (hguv source hsource))
-  · rw [← uniformOfFintype_map_equiv eS, ← uniformOfFintype_prod]
-    simp only [guvTruncExt, K, g, GUVParams.seedLen, PMF.bind_bind, PMF.map_bind, PMF.bind_map,
-      PMF.map_comp, Function.comp_def, hpref]
-    pmf_swap
-  · rw [← uniformOfFintype_prod, ← uniformOfFintype_map_equiv eS, ← uniformOfFintype_prod,
-      ← uniformOfFintype_prod, ← uniform_map_zeroExtend hm]
-    dsimp only [K]
-    pmf_swap
+  exact ((hguv.comp_seedPrefix hseed).comp_outPrefix hm) source hsource
 
 /-! ### 2. Single-bit flip-flop primitive (CGL16 Alg. 1 `2laExt`) -/
 
@@ -220,7 +183,9 @@ private noncomputable def flipFlopHalf (p : FlipFlopParams) (x : BitString p.inL
     (y : BitString p.inLenY) (q : BitString p.stateLen) (b : Bool) : BitString p.stateLen :=
   p.extY y (Cslib.AffineDisperser.Li.altExtR p.extW p.extQ x q (zeroExtend (d' := p.seedLen) q)
     (if b then 1 else 0))
-/-- **Single-bit flip-flop primitive (`flipFlop`)** (CGL16 Alg. 1 `2laExt`, p. 30, Cohen 2015). -/
+/-- **Single-bit flip-flop primitive (`flipFlop`)** ([ChattopadhyayGoyalLi2016],
+`arXiv:1505.00107v1`, §6.3, Alg. 1 `2laExt`, printed p. 29 / PDF p. 30; inspired by [Cohen2015]).
+`noncomputable` information-theoretic construction matched bit-for-bit by `flipFlopBits`. -/
 noncomputable def flipFlop (p : FlipFlopParams) (x : BitString p.inLenX)
     (y : BitString p.inLenY) (q : BitString p.stateLen) (b : Bool) : BitString p.stateLen :=
   flipFlopHalf p x y (flipFlopHalf p x y q b) (!b)
@@ -244,7 +209,7 @@ private theorem flipFlopHalfBits_eq (p : FlipFlopParams) (x : BitString p.inLenX
     (y : BitString p.inLenY) (q : BitString p.stateLen) (b : Bool) :
     flipFlopHalfBits p (List.ofFn x) (List.ofFn y) (List.ofFn q) b =
       List.ofFn (flipFlopHalf p x y q b) := by
-  simp only [flipFlopHalfBits, flipFlopHalf, listRow_zero_ofFn_eq, guvTruncExtBits_eq]
+  simp only [flipFlopHalfBits, flipFlopHalf, listRow_zero_ofFn, guvTruncExtBits_eq]
   cases b <;> simp only [Bool.false_eq_true, ↓reduceIte, Cslib.AffineDisperser.Li.altExtR,
     Cslib.AffineDisperser.Li.altExt, FlipFlopParams.extW, FlipFlopParams.extQ,
     FlipFlopParams.extY, guvTruncExtBits_eq]
@@ -255,23 +220,12 @@ theorem flipFlopBits_eq (p : FlipFlopParams) (x : BitString p.inLenX) (y : BitSt
       List.ofFn (flipFlop p x y q b) := by
   rw [flipFlopBits, flipFlop, flipFlopHalfBits_eq, flipFlopHalfBits_eq]
 
-/-! ### 3. Conditioned product-state engine -/
+/-! ### 3. Tracked conditioning-state wrapper atop shared `CondState` -/
 
 section FlipEngine
 open Cslib.AffineDisperser.Li
-private theorem logb_card_prod (A B : Type) [Fintype A] [Fintype B] [Nonempty A] [Nonempty B] :
-    Real.logb 2 (Fintype.card (A × B)) =
-      Real.logb 2 (Fintype.card A) + Real.logb 2 (Fintype.card B) := by
-  rw [Fintype.card_prod, Nat.cast_mul, Real.logb_mul
-    (by exact_mod_cast Fintype.card_ne_zero) (by exact_mod_cast Fintype.card_ne_zero)]
-private theorem logb_card_fin_fun (r : ℕ) (A : Type) [Fintype A] :
-    Real.logb 2 (Fintype.card (Fin r → A)) = (r : ℝ) * Real.logb 2 (Fintype.card A) := by
-  rw [Fintype.card_fun, Fintype.card_fin, Nat.cast_pow, Real.logb_pow]
 private theorem logb_inv_subErr (p : FlipFlopParams) : Real.logb 2 p.subErr⁻¹ = p.errBits := by
   rw [FlipFlopParams.subErr, inv_pow, inv_inv, Real.logb_two_pow]
-private theorem logb_fin_bits (r q : ℕ) :
-    Real.logb 2 (Fintype.card (Fin r → BitString q)) = (r : ℝ) * q := by
-  rw [logb_card_fin_fun, BitString.logb_card]
 private theorem logb_fin_bitPair (r m : ℕ) :
     Real.logb 2 (Fintype.card (Fin r → BitString m × BitString m)) = 2 * (r : ℝ) * m := by
   nlinarith [logb_card_fin_fun r (BitString m × BitString m),
@@ -294,373 +248,186 @@ private theorem flipFlopValid_of_bounds (p : FlipFlopParams)
       (Nat.le_succ_of_le p.two_mul_stateLen_le_minEntY),
     (Nat.le_mul_of_pos_left p.seedLen two_pos).trans (p.two_mul_seedLen_le_subMinEnt.trans hQ)⟩
 
-private structure CondState {α β : Type} {nW nY : ℕ} (PX₀ : PMF α) (PY₀ : PMF β)
+private structure TrackedState {α β : Type} {nW nY : ℕ} (PX₀ : PMF α) (PY₀ : PMF β)
     (projX : α → BitString nW) (projY : β → BitString nY) (T : Type) [Fintype T] where
-  μ : PMF T
-  PX : T → PMF α
-  PY : T → PMF β
+  base : CondState α β T
   obs : α → β → T
-  good : Set T
-  bad : ℝ
   kX : ℝ
   kY : ℝ
-  hbad : (μ.toOuterMeasure goodᶜ).toReal ≤ bad
-  hjoint : (μ.bind fun τ => (PX τ).bind fun x => (PY τ).map fun y => (τ, (x, y))) =
-    PX₀.bind fun x => PY₀.map fun y => (obs x y, (x, y))
-  hX : ∀ τ ∈ good, τ ∈ μ.support → kX ≤ minEntropy ((PX τ).map projX)
-  hY : ∀ τ ∈ good, τ ∈ μ.support → kY ≤ minEntropy ((PY τ).map projY)
+  hjoint : base.joint = CondState.realJoint PX₀ PY₀ obs
+  hX : ∀ τ ∈ base.good, τ ∈ base.μ.support → kX ≤ minEntropy ((base.PX τ).map projX)
+  hY : ∀ τ ∈ base.good, τ ∈ base.μ.support → kY ≤ minEntropy ((base.PY τ).map projY)
 
-namespace CondState
-variable {α β T L LY LX γ : Type} [Fintype T] {nW nY : ℕ} {PX₀ : PMF α} {PY₀ : PMF β}
+namespace TrackedState
+variable {α β T L : Type} [Fintype T] {nW nY : ℕ} {PX₀ : PMF α} {PY₀ : PMF β}
   {projX : α → BitString nW} {projY : β → BitString nY}
 
-private noncomputable abbrev joint (S : CondState PX₀ PY₀ projX projY T) : PMF (T × (α × β)) :=
-  S.μ.bind fun τ => (S.PX τ).bind fun x => (S.PY τ).map fun y => (τ, (x, y))
 private noncomputable def init (PX₀ : PMF α) (PY₀ : PMF β) (projX : α → BitString nW)
     (projY : β → BitString nY) (kX kY : ℝ)
     (hX : kX ≤ minEntropy (PX₀.map projX)) (hY : kY ≤ minEntropy (PY₀.map projY)) :
-    CondState PX₀ PY₀ projX projY Unit :=
-  ⟨PMF.pure (), fun _ => PX₀, fun _ => PY₀, fun _ _ => (), Set.univ, 0, kX, kY, by simp,
-    by simp, fun _ _ _ => hX, fun _ _ _ => hY⟩
-private noncomputable def swap (S : CondState PX₀ PY₀ projX projY T) :
-    CondState PY₀ PX₀ projY projX T :=
-  ⟨S.μ, S.PY, S.PX, fun y x => S.obs x y, S.good, S.bad, S.kY, S.kX, S.hbad, by
-    rw [show (S.μ.bind fun τ => (S.PY τ).bind fun y => (S.PX τ).map fun x => (τ, (y, x))) =
-      (S.μ.bind fun τ => (S.PX τ).bind fun x => (S.PY τ).map fun y => (τ, (x, y))).map
-        fun ⟨τ, x, y⟩ => (τ, (y, x)) by pmf_swap, S.hjoint]
+    TrackedState PX₀ PY₀ projX projY Unit :=
+  ⟨CondState.init PX₀ PY₀, fun _ _ => (), kX, kY, CondState.init_joint PX₀ PY₀,
+    fun _ _ _ => hX, fun _ _ _ => hY⟩
+private noncomputable def swap (S : TrackedState PX₀ PY₀ projX projY T) :
+    TrackedState PY₀ PX₀ projY projX T :=
+  ⟨S.base.swap, fun y x => S.obs x y, S.kY, S.kX, by
+    rw [CondState.swap_joint, S.hjoint]
+    dsimp only [CondState.realJoint]
     pmf_swap, S.hY, S.hX⟩
-open Classical in
-private noncomputable def seedErrY {Seed : Type} [Fintype Seed] [Nonempty Seed]
-    (S : CondState PX₀ PY₀ projX projY T) (seed : T → β → Seed) : ℝ := ∑ τ, if τ ∈ S.good then
-    (S.μ τ).toReal * dist ((S.PY τ).map (seed τ)) (PMF.uniformOfFintype Seed) else 0
-private noncomputable def seedErrX {Seed : Type} [Fintype Seed] [Nonempty Seed]
-    (S : CondState PX₀ PY₀ projX projY T) (seed : T → α → Seed) : ℝ := S.swap.seedErrY seed
-open Classical in
-private theorem sum_good_dist_le [Fintype γ] (S : CondState PX₀ PY₀ projX projY T)
-    (P Q : T → PMF γ) : ∑ τ, (S.μ τ).toReal * dist (P τ) (Q τ) ≤
-      S.bad + ∑ τ, if τ ∈ S.good then (S.μ τ).toReal * dist (P τ) (Q τ) else 0 := by
-  refine le_trans ?_ (add_le_add S.hbad le_rfl)
-  rw [toOuterMeasure_apply_toReal, ← Finset.sum_add_distrib]
-  refine Finset.sum_le_sum fun τ _ => ?_
-  by_cases hG : τ ∈ S.good
-  · simp [hG]
-  · simpa [hG] using mul_le_of_le_one_right ENNReal.toReal_nonneg (dist_le_one _ _)
 section Cond
 variable [Fintype L]
-open Classical in
-private noncomputable def condY (S : CondState PX₀ PY₀ projX projY T)
-    (leak : T → β → L) {δ : ℝ} (hδ : 0 < δ) : CondState PX₀ PY₀ projX projY (T × L) :=
-  ⟨S.μ.bind fun τ => ((S.PY τ).map (leak τ)).map (τ, ·), fun p => S.PX p.1,
-    fun p => conditionalSnd ((S.PY p.1).map fun y => (leak p.1 y, y)) p.2,
-    fun x y => (S.obs x y, leak (S.obs x y) y),
-    {p | p.1 ∈ S.good ∧ δ / Fintype.card L ≤ ((S.PY p.1).map (leak p.1) p.2).toReal},
-    S.bad + δ, S.kX, S.kY - Real.logb 2 (Fintype.card L) - Real.logb 2 δ⁻¹, by
-      refine (toOuterMeasure_bind_failure_toReal_le S.μ
-        (fun τ => ((S.PY τ).map (leak τ)).map (τ, ·)) S.good _ (error := δ) hδ.le
-        fun τ _ hG => ?_).trans (add_le_add S.hbad (le_refl δ))
-      rw [PMF.toOuterMeasure_map_apply]
-      simpa only [Set.preimage_compl, Set.preimage_ofPred_eq, hG, true_and, Set.compl_ofPred,
-        not_le] using toOuterMeasure_badLeak_le ((S.PY τ).map (leak τ)) hδ.le, by
-      have hL : (S.μ.bind fun τ => ((S.PY τ).map (leak τ)).map (τ, ·)).bind (fun p =>
-          (S.PX p.1).bind fun x => (conditionalSnd ((S.PY p.1).map fun y =>
-            (leak p.1 y, y)) p.2).map fun y => (p, (x, y))) =
-          (S.μ.bind fun τ => (S.PX τ).bind fun x => (S.PY τ).map fun y => (τ, (x, y))).map
-            fun ⟨τ, x, y⟩ => ((τ, leak τ y), (x, y)) := by
-        simp only [PMF.bind_bind, PMF.bind_map, PMF.map_bind, Function.comp_def]
-        refine congrArg (S.μ.bind ·) (funext fun τ => ?_)
-        have h1 := map_fst_map_prodMk (S.PY τ) (leak τ) ▸
-          bind_conditionalSnd ((S.PY τ).map fun y => (leak τ y, y))
-        calc _ = (S.PX τ).bind fun x => (((S.PY τ).map (leak τ)).bind fun ℓ =>
-              (conditionalSnd ((S.PY τ).map fun y => (leak τ y, y)) ℓ).map (ℓ, ·)).map
-                fun ⟨ℓ, y⟩ => ((τ, ℓ), (x, y)) := by pmf_swap
-          _ = _ := by
-              rw [h1]
-              pmf_swap
-      rw [hL, S.hjoint]
-      simp only [PMF.map_bind, PMF.map_comp, Function.comp_def],
-    fun p hG hS => S.hX p.1 hG.1 (by
-      simp only [PMF.mem_support_iff, bind_map_prodMk_apply, mul_ne_zero_iff] at hS
-      exact hS.1),
-    fun p hG hS => by
-      simp only [PMF.mem_support_iff, bind_map_prodMk_apply, mul_ne_zero_iff] at hS
-      exact minEntropy_map_conditionalSnd_ge_of_apply_ge ((S.PY p.1).map fun y => (leak p.1 y, y))
-        projY hδ (by simpa only [PMF.map_comp, Function.comp_def] using S.hY p.1 hG.1 hS.1)
-        (by simpa only [map_fst_map_prodMk] using hG.2)⟩
-private noncomputable def condX (S : CondState PX₀ PY₀ projX projY T)
+private noncomputable def condY (S : TrackedState PX₀ PY₀ projX projY T)
+    (leak : T → β → L) {δ : ℝ} (hδ : 0 < δ) : TrackedState PX₀ PY₀ projX projY (T × L) :=
+  ⟨S.base.condY leak hδ.le, fun x y => (S.obs x y, leak (S.obs x y) y), S.kX,
+    S.kY - Real.logb 2 (Fintype.card L) - Real.logb 2 δ⁻¹, by
+      rw [CondState.condY_joint, S.hjoint]
+      simp only [CondState.realJoint, PMF.map_bind, PMF.map_comp, Function.comp_def],
+    fun _ hG hS => S.base.condY_minEntropy_X leak hδ.le projX S.hX hG hS,
+    fun _ hG hS => S.base.condY_minEntropy_Y leak hδ projY S.hY hG hS⟩
+private noncomputable def condX (S : TrackedState PX₀ PY₀ projX projY T)
     (leak : T → α → L) {δ : ℝ} (hδ : 0 < δ) :
-    CondState PX₀ PY₀ projX projY (T × L) := (S.swap.condY leak hδ).swap
-private theorem hY_of_le (S : CondState PX₀ PY₀ projX projY T) {c : ℝ} (hc : c ≤ S.kY) :
-    ∀ τ ∈ S.good, τ ∈ S.μ.support → c ≤ minEntropy ((S.PY τ).map projY) :=
+    TrackedState PX₀ PY₀ projX projY (T × L) := (S.swap.condY leak hδ).swap
+private theorem hY_of_le (S : TrackedState PX₀ PY₀ projX projY T) {c : ℝ} (hc : c ≤ S.kY) :
+    ∀ τ ∈ S.base.good, τ ∈ S.base.μ.support → c ≤ minEntropy ((S.base.PY τ).map projY) :=
   fun τ hG hS => hc.trans (S.hY τ hG hS)
-private theorem condY_support_fst (S : CondState PX₀ PY₀ projX projY T) (l : T → β → L) {δ : ℝ}
-    (h : 0 < δ) {p} (hp : p ∈ (S.condY l h).μ.support) : p.1 ∈ S.μ.support := by
-  simp only [condY, PMF.mem_support_iff, bind_map_prodMk_apply, mul_ne_zero_iff] at hp
-  exact hp.1
-@[local simp] private theorem condY_kX (S : CondState PX₀ PY₀ projX projY T) (l : T → β → L)
+@[local simp] private theorem condY_kX (S : TrackedState PX₀ PY₀ projX projY T) (l : T → β → L)
     {δ : ℝ} (h : 0 < δ) : (S.condY l h).kX = S.kX := rfl
-@[local simp] private theorem condX_kY (S : CondState PX₀ PY₀ projX projY T) (l : T → α → L)
+@[local simp] private theorem condX_kY (S : TrackedState PX₀ PY₀ projX projY T) (l : T → α → L)
     {δ : ℝ} (h : 0 < δ) : (S.condX l h).kY = S.kY := rfl
-@[local simp] private theorem condY_kY (S : CondState PX₀ PY₀ projX projY T) (l : T → β → L)
+@[local simp] private theorem condY_kY (S : TrackedState PX₀ PY₀ projX projY T) (l : T → β → L)
     {δ : ℝ} (h : 0 < δ) :
     (S.condY l h).kY = S.kY - Real.logb 2 (Fintype.card L) - Real.logb 2 δ⁻¹ := rfl
-@[local simp] private theorem condX_kX (S : CondState PX₀ PY₀ projX projY T) (l : T → α → L)
+@[local simp] private theorem condX_kX (S : TrackedState PX₀ PY₀ projX projY T) (l : T → α → L)
     {δ : ℝ} (h : 0 < δ) :
     (S.condX l h).kX = S.kX - Real.logb 2 (Fintype.card L) - Real.logb 2 δ⁻¹ := rfl
-private theorem condY_support (S : CondState PX₀ PY₀ projX projY T) (leak : T → β → L) {δ : ℝ}
-    (hδ : 0 < δ) {τ ℓ x y} (hp : (τ, ℓ) ∈ (S.condY leak hδ).μ.support)
-    (hx : x ∈ ((S.condY leak hδ).PX (τ, ℓ)).support)
-    (hy : y ∈ ((S.condY leak hδ).PY (τ, ℓ)).support) :
-    τ ∈ S.μ.support ∧ x ∈ (S.PX τ).support ∧ y ∈ (S.PY τ).support ∧ leak τ y = ℓ := by
-  simp only [condY, PMF.mem_support_iff, bind_map_prodMk_apply, mul_ne_zero_iff] at hp
-  exact ⟨hp.1, hx, (mem_support_conditionalSnd_map_iff (S.PY τ) (leak τ) hp.2 y).mp hy⟩
-private theorem condX_support (S : CondState PX₀ PY₀ projX projY T) (leak : T → α → L) {δ : ℝ}
-    (hδ : 0 < δ) {τ ℓ x y} (hp : (τ, ℓ) ∈ (S.condX leak hδ).μ.support)
-    (hx : x ∈ ((S.condX leak hδ).PX (τ, ℓ)).support)
-    (hy : y ∈ ((S.condX leak hδ).PY (τ, ℓ)).support) :
-    τ ∈ S.μ.support ∧ x ∈ (S.PX τ).support ∧ y ∈ (S.PY τ).support ∧ leak τ x = ℓ :=
-  let ⟨hτ, hy', hx', hle⟩ := condY_support S.swap leak hδ hp hy hx
-  ⟨hτ, hx', hy', hle⟩
-private theorem condX_seedErrY_le {Seed : Type} [Fintype Seed] [Nonempty Seed]
-    (S : CondState PX₀ PY₀ projX projY T) (leak : T → α → L) {δ : ℝ} (hδ : 0 < δ)
-    (seed : T → β → Seed) : (S.condX leak hδ).seedErrY (fun p => seed p.1) ≤ S.seedErrY seed := by
-  classical
-  simp only [seedErrY, Fintype.sum_prod_type]
-  refine Finset.sum_le_sum fun τ _ => ?_
-  by_cases hG : τ ∈ S.good
-  · refine (Finset.sum_le_sum (g := fun ℓ => (S.μ τ).toReal * (((S.PX τ).map (leak τ) ℓ).toReal *
-        dist ((S.PY τ).map (seed τ)) (PMF.uniformOfFintype Seed))) fun ℓ _ => ?_).trans_eq (by
-      simp only [hG, ↓reduceIte, ← Finset.mul_sum, ← Finset.sum_mul, PMF.sum_toReal, one_mul])
-    split_ifs
-    · simp only [condX, condY, swap, bind_map_prodMk_apply, ENNReal.toReal_mul, mul_assoc, le_rfl]
-    · positivity
-  · simp only [hG, ↓reduceIte, condX, condY, swap, Set.mem_ofPred_eq, false_and,
-      Finset.sum_const_zero, le_rfl]
 end Cond
-private theorem condYX_support [Fintype LY] [Fintype LX] (S : CondState PX₀ PY₀ projX projY T)
-    (leakY : T → β → LY) (leakX : T × LY → α → LX) {δ : ℝ} (hδ : 0 < δ) {τ ℓY ℓX x y}
-    (hp : ((τ, ℓY), ℓX) ∈ ((S.condY leakY hδ).condX leakX hδ).μ.support)
-    (hx : x ∈ (((S.condY leakY hδ).condX leakX hδ).PX ((τ, ℓY), ℓX)).support)
-    (hy : y ∈ (((S.condY leakY hδ).condX leakX hδ).PY ((τ, ℓY), ℓX)).support) :
-    τ ∈ S.μ.support ∧ x ∈ (S.PX τ).support ∧ y ∈ (S.PY τ).support ∧
-      leakY τ y = ℓY ∧ leakX (τ, ℓY) x = ℓX :=
-  let ⟨h1, hx1, hy1, hX⟩ := condX_support (S.condY leakY hδ) leakX hδ hp hx hy
-  let ⟨h0, hx0, hy0, hY⟩ := condY_support S leakY hδ h1 hx1 hy1
-  ⟨h0, hx0, hy0, hY, hX⟩
-open Classical in
-private theorem extractX_condY_le {Seed Out : Type} {nX : ℕ}
-    [Fintype β] [Fintype L] [Fintype Out] [Nonempty Out]
-    (S : CondState PX₀ PY₀ projX projY T) (pX : T → α → BitString nX)
-    (ext : BitString nX → Seed → Out) (leak : T → β → L) (seedOf : T × L → Seed)
-    {δ c : ℝ} (hδ : 0 < δ) (hc : 0 ≤ c) {f : T → ℝ}
-    (hpt : ∀ τ ∈ S.good, τ ∈ S.μ.support →
-      dist ((S.PY τ).bind fun y => ((S.PX τ).map (pX τ)).map fun z =>
-          (y, ext z (seedOf (τ, leak τ y))))
-        ((S.PY τ).bind fun y => (PMF.uniformOfFintype Out).map (y, ·)) ≤ f τ + c) :
-    (S.condY leak hδ).seedErrX (fun p x => ext (pX p.1 x) (seedOf p)) ≤
-      (∑ τ : T, if τ ∈ S.good then (S.μ τ).toReal * f τ else 0) + c := by
-  simp only [seedErrX, seedErrY, Fintype.sum_prod_type]
-  refine (Finset.sum_le_sum (g := fun τ =>
-    (if τ ∈ S.good then (S.μ τ).toReal * f τ else 0) + (S.μ τ).toReal * c) fun τ _ => ?_).trans_eq
-      (by rw [Finset.sum_add_distrib, ← Finset.sum_mul, PMF.sum_toReal, one_mul])
-  by_cases hG : τ ∈ S.good
-  · simp only [hG, ↓reduceIte]
-    by_cases hS : τ ∈ S.μ.support
-    · let ν : PMF L := (S.PY τ).map (leak τ)
-      let fℓ (ℓ : L) := (S.PX τ).map fun x => ext (pX τ x) (seedOf (τ, ℓ))
-      have hinner : ∑ ℓ : L, (ν ℓ).toReal * dist (fℓ ℓ) (PMF.uniformOfFintype Out) ≤ f τ + c := by
-        rw [← dist_bind_pair ν fℓ (fun _ => PMF.uniformOfFintype Out)]
-        refine (le_of_eq (congrArg₂ dist ?_ ?_)).trans
-          ((dist_map_le ((S.PY τ).bind fun y => ((S.PX τ).map (pX τ)).map fun z =>
-              (y, ext z (seedOf (τ, leak τ y))))
-            ((S.PY τ).bind fun y => (PMF.uniformOfFintype Out).map (y, ·))
-            fun ⟨y, z⟩ => (leak τ y, z)).trans (hpt τ hG hS))
-        all_goals simp only [ν, fℓ, PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def]
-      refine le_trans (Finset.sum_le_sum (g := fun ℓ => (S.μ τ).toReal * ((ν ℓ).toReal *
-          dist (fℓ ℓ) (PMF.uniformOfFintype Out))) fun ℓ _ => ?_) ?_
-      · split_ifs
-        · simp only [swap, condY, ν, fℓ, bind_map_prodMk_apply, ENNReal.toReal_mul, mul_assoc,
-            le_rfl]
-        · positivity
-      · rw [← Finset.mul_sum]
-        linarith [mul_le_mul_of_nonneg_left hinner (ENNReal.toReal_nonneg (a := S.μ τ))]
-    · simp only [swap, condY, bind_map_prodMk_apply, (S.μ.apply_eq_zero_iff τ).mpr hS, zero_mul,
-        ENNReal.toReal_zero, ite_self, Finset.sum_const_zero, add_zero, le_rfl]
-  · simp only [hG, ↓reduceIte, swap, condY, Set.mem_ofPred_eq, false_and, Finset.sum_const_zero,
-      zero_add]
-    exact mul_nonneg ENNReal.toReal_nonneg hc
 section PingPong
 variable {Out EY EX : Type} {nQ m1 m2 : ℕ} [Fintype EY] [Fintype EX]
   [Fintype Out] [Nonempty Out]
   (pY : T → β → BitString nQ) {ext1 : BitString nW → BitString m1 → BitString m2}
   {ext2 : BitString nQ → BitString m2 → Out} {k1 k2 ε1 ε2 δ : ℝ}
   (sY : T → β → BitString m1) (eY : T → β → EY) (eX : T × (BitString m1 × EY) → α → EX)
-private noncomputable abbrev ppStep (S : CondState PX₀ PY₀ projX projY T)
+private noncomputable abbrev ppStep (S : TrackedState PX₀ PY₀ projX projY T)
     (sY : T → β → BitString m1) (eY : T → β → EY)
     (ext1 : BitString nW → BitString m1 → BitString m2)
     (eX : T × (BitString m1 × EY) → α → EX) {δ : ℝ} (hδ : 0 < δ) :
-    CondState PX₀ PY₀ projX projY ((T × (BitString m1 × EY)) × (BitString m2 × EX)) :=
+    TrackedState PX₀ PY₀ projX projY ((T × (BitString m1 × EY)) × (BitString m2 × EX)) :=
   (S.condY (fun τ y => (sY τ y, eY τ y)) hδ).condX
     (fun p1 x => (ext1 (projX x) p1.2.1, eX p1 x)) hδ
-private theorem ppStep_bad (S : CondState PX₀ PY₀ projX projY T) (hδ : 0 < δ) :
-    (S.ppStep sY eY ext1 eX hδ).bad = S.bad + 2 * δ :=
-  (add_assoc S.bad δ δ).trans (congrArg (S.bad + ·) (two_mul δ).symm)
-private theorem ppStep_kX [Nonempty EX] (S : CondState PX₀ PY₀ projX projY T) (hδ : 0 < δ) :
+private theorem ppStep_bad (S : TrackedState PX₀ PY₀ projX projY T) (hδ : 0 < δ) :
+    (S.ppStep sY eY ext1 eX hδ).base.bad = S.base.bad + 2 * δ :=
+  (add_assoc S.base.bad δ δ).trans (congrArg (S.base.bad + ·) (two_mul δ).symm)
+private theorem ppStep_kX [Nonempty EX] (S : TrackedState PX₀ PY₀ projX projY T) (hδ : 0 < δ) :
     (S.ppStep sY eY ext1 eX hδ).kX =
       S.kX - m2 - Real.logb 2 (Fintype.card EX) - Real.logb 2 δ⁻¹ := by
   simp only [ppStep, condX_kX, condY_kX, logb_card_prod, BitString.logb_card]
   ring
-private theorem ppStep_kY [Nonempty EY] (S : CondState PX₀ PY₀ projX projY T) (hδ : 0 < δ) :
+private theorem ppStep_kY [Nonempty EY] (S : TrackedState PX₀ PY₀ projX projY T) (hδ : 0 < δ) :
     (S.ppStep sY eY ext1 eX hδ).kY =
       S.kY - m1 - Real.logb 2 (Fintype.card EY) - Real.logb 2 δ⁻¹ := by
   simp only [ppStep, condX_kY, condY_kY, logb_card_prod, BitString.logb_card]
   ring
-private theorem ppStep_err [Finite α] [Nonempty EY] (S : CondState PX₀ PY₀ projX projY T)
+private theorem ppStep_err [Finite α] [Nonempty EY] (S : TrackedState PX₀ PY₀ projX projY T)
     (hε2 : 0 ≤ ε2) (hδ : 0 < δ) (hext2 : IsStrongExtractor ext2 k2 ε2)
-    (hY : ∀ τ ∈ S.good, τ ∈ S.μ.support →
-      k2 + m1 + Real.logb 2 (Fintype.card EY) + Real.logb 2 δ⁻¹ ≤ minEntropy ((S.PY τ).map (pY τ)))
-    {B1 : ℝ} (h1 : (S.condY (fun τ y => (sY τ y, eY τ y)) hδ).seedErrX
+    (hY : ∀ τ ∈ S.base.good, τ ∈ S.base.μ.support →
+      k2 + m1 + Real.logb 2 (Fintype.card EY) + Real.logb 2 δ⁻¹ ≤
+        minEntropy ((S.base.PY τ).map (pY τ)))
+    {B1 : ℝ} (h1 : (S.condY (fun τ y => (sY τ y, eY τ y)) hδ).base.seedErrX
       (fun p1 x => ext1 (projX x) p1.2.1) ≤ B1) :
-    (S.ppStep sY eY ext1 eX hδ).seedErrY (fun p y => ext2 (pY p.1.1 y) p.2.1) ≤ B1 + ε2 := by
+    (S.ppStep sY eY ext1 eX hδ).base.seedErrY (fun p y => ext2 (pY p.1.1 y) p.2.1) ≤ B1 + ε2 := by
   let _ := Fintype.ofFinite α
   let lY (τ : T) (y : β) := (sY τ y, eY τ y)
   let lX (p1 : T × (BitString m1 × EY)) (x : α) := (ext1 (projX x) p1.2.1, eX p1 x)
-  refine (extractX_condY_le (S.condY lY hδ).swap (fun p1 => pY p1.1) ext2 lX
-    (fun p2 => p2.2.1) hδ hε2 fun p1 hG hS => dist_strongExtractor_nearUniform_seed_le hext2 (by
-      have h := minEntropy_map_conditionalSnd_ge_of_apply_ge
-        ((S.PY p1.1).map fun y => (lY p1.1 y, y)) (pY p1.1) hδ
-        (by
-          simpa only [PMF.map_comp, Function.comp_def] using
-            hY p1.1 hG.1 (S.condY_support_fst lY hδ hS))
-        (by simpa only [map_fst_map_prodMk] using hG.2)
-      rw [logb_card_prod, BitString.logb_card] at h
-      dsimp only [condY, swap]
-      linarith) _ _).trans (by
-    change (S.condY lY hδ).seedErrX (fun p1 x => ext1 (projX x) p1.2.1) + ε2 ≤ B1 + ε2
+  refine ((S.base.condY lY hδ.le).swap.condY_seedErrX_le_of_dist (fun p1 => pY p1.1) lX
+    (fun p2 z => ext2 z p2.2.1) hδ.le hε2 fun p1 hG hS =>
+      dist_strongExtractor_nearUniform_seed_le hext2 (by
+        have h := minEntropy_map_conditionalSnd_ge_of_apply_ge
+          ((S.base.PY p1.1).map fun y => (lY p1.1 y, y)) (pY p1.1) hδ
+          (by simpa only [PMF.map_comp, Function.comp_def] using
+            hY p1.1 hG.1 (S.base.condY_fst_mem_support lY hδ.le hS))
+          (by simpa only [map_fst_map_prodMk] using hG.2)
+        rw [logb_card_prod, BitString.logb_card] at h
+        dsimp only [CondState.condY, CondState.swap]
+        linarith) _ _).trans (by
+    dsimp only [TrackedState.condY] at h1
+    change (S.base.condY lY hδ.le).seedErrX (fun p1 x => ext1 (projX x) p1.2.1) + ε2 ≤ B1 + ε2
     linarith)
 open Classical in
 private theorem ppStep_near [Finite α] [Finite β] [Nonempty EY] [Nonempty EX]
-    (S : CondState PX₀ PY₀ projX projY T) (hε2 : 0 ≤ ε2) (hδ : 0 < δ)
+    (S : TrackedState PX₀ PY₀ projX projY T) (hε2 : 0 ≤ ε2) (hδ : 0 < δ)
     (hext2 : IsStrongExtractor ext2 k2 ε2)
-    (hY : ∀ τ ∈ S.good, τ ∈ S.μ.support →
-      k2 + m1 + Real.logb 2 (Fintype.card EY) + Real.logb 2 δ⁻¹ ≤ minEntropy ((S.PY τ).map (pY τ)))
+    (hY : ∀ τ ∈ S.base.good, τ ∈ S.base.μ.support →
+      k2 + m1 + Real.logb 2 (Fintype.card EY) + Real.logb 2 δ⁻¹ ≤
+        minEntropy ((S.base.PY τ).map (pY τ)))
     (hε1 : 0 ≤ ε1) (hext1 : IsStrongExtractor ext1 k1 ε1) (hkX : k1 ≤ S.kX) :
     let S' := S.ppStep sY eY ext1 eX hδ
-    S'.bad = S.bad + 2 * δ ∧ S'.kX = S.kX - m2 - Real.logb 2 (Fintype.card EX) - Real.logb 2 δ⁻¹ ∧
+    S'.base.bad = S.base.bad + 2 * δ ∧
+    S'.kX = S.kX - m2 - Real.logb 2 (Fintype.card EX) - Real.logb 2 δ⁻¹ ∧
     S'.kY = S.kY - m1 - Real.logb 2 (Fintype.card EY) - Real.logb 2 δ⁻¹ ∧
-    S'.seedErrY (fun p y => ext2 (pY p.1.1 y) p.2.1) ≤ S.seedErrY sY + ε1 + ε2 := by
+    S'.base.seedErrY (fun p y => ext2 (pY p.1.1 y) p.2.1) ≤ S.base.seedErrY sY + ε1 + ε2 := by
   let _ := Fintype.ofFinite β
   refine ⟨ppStep_bad .., ppStep_kX .., ppStep_kY .., ppStep_err _ _ _ _ S hε2 hδ hext2 hY ?_⟩
-  simpa only [seedErrY] using extractX_condY_le S (fun _ => projX) ext1
-    (fun τ y => (sY τ y, eY τ y)) (fun p1 => p1.2.1) hδ hε1 fun τ hG hS =>
-      dist_strongExtractor_nearUniform_seed_le hext1 (hkX.trans (S.hX τ hG hS)) (S.PY τ) _
+  simpa only [TrackedState.condY, CondState.seedErrY] using S.base.condY_seedErrX_le_of_dist
+    (fun _ => projX) (fun τ y => (sY τ y, eY τ y)) (fun p1 z => ext1 z p1.2.1) hδ.le hε1
+    fun τ hG hS =>
+      dist_strongExtractor_nearUniform_seed_le hext1 (hkX.trans (S.hX τ hG hS)) (S.base.PY τ) _
 private theorem ppStep_weak [Finite α] [Finite β] [Nonempty EY] [Nonempty EX] {nS : ℕ}
-    (S : CondState PX₀ PY₀ projX projY T) (hε2 : 0 ≤ ε2) (hδ : 0 < δ)
+    (S : TrackedState PX₀ PY₀ projX projY T) (hε2 : 0 ≤ ε2) (hδ : 0 < δ)
     (hext2 : IsStrongExtractor ext2 k2 ε2)
-    (hY : ∀ τ ∈ S.good, τ ∈ S.μ.support →
-      k2 + m1 + Real.logb 2 (Fintype.card EY) + Real.logb 2 δ⁻¹ ≤ minEntropy ((S.PY τ).map (pY τ)))
+    (hY : ∀ τ ∈ S.base.good, τ ∈ S.base.μ.support →
+      k2 + m1 + Real.logb 2 (Fintype.card EY) + Real.logb 2 δ⁻¹ ≤
+        minEntropy ((S.base.PY τ).map (pY τ)))
     {lam : ℝ} (hε1 : 0 ≤ ε1) (hext1 : IsStrongExtractor ext1 k1 ε1) (hkX : k1 ≤ S.kX)
     (qY : T → β → BitString nS) (hd : m1 ≤ nS)
-    (hSeed : ∀ τ ∈ S.good, τ ∈ S.μ.support → (nS : ℝ) - lam ≤ minEntropy ((S.PY τ).map (qY τ))) :
+    (hSeed : ∀ τ ∈ S.base.good, τ ∈ S.base.μ.support →
+      (nS : ℝ) - lam ≤ minEntropy ((S.base.PY τ).map (qY τ))) :
     let S' := S.ppStep (fun τ y => zeroExtend (qY τ y)) eY ext1 eX hδ
-    S'.bad = S.bad + 2 * δ ∧ S'.kX = S.kX - m2 - Real.logb 2 (Fintype.card EX) - Real.logb 2 δ⁻¹ ∧
+    S'.base.bad = S.base.bad + 2 * δ ∧
+    S'.kX = S.kX - m2 - Real.logb 2 (Fintype.card EX) - Real.logb 2 δ⁻¹ ∧
     S'.kY = S.kY - m1 - Real.logb 2 (Fintype.card EY) - Real.logb 2 δ⁻¹ ∧
-    S'.seedErrY (fun p y => ext2 (pY p.1.1 y) p.2.1) ≤ (2 : ℝ) ^ lam * ε1 + ε2 := by
+    S'.base.seedErrY (fun p y => ext2 (pY p.1.1 y) p.2.1) ≤ (2 : ℝ) ^ lam * ε1 + ε2 := by
   let _ := Fintype.ofFinite β
   refine ⟨ppStep_bad .., ppStep_kX .., ppStep_kY ..,
     ppStep_err pY (fun τ y => zeroExtend (qY τ y)) eY eX S hε2 hδ hext2 hY ?_⟩
-  refine (extractX_condY_le S (fun _ => projX) ext1 (fun τ y => (zeroExtend (qY τ y), eY τ y))
-    (fun p1 => p1.2.1) hδ (f := fun _ => 0) (c := (2 : ℝ) ^ lam * ε1) (by positivity)
-    fun τ hG hS => by
+  refine (S.base.condY_seedErrX_le_of_dist (fun _ => projX)
+    (fun τ y => (zeroExtend (qY τ y), eY τ y)) (fun p1 z => ext1 z p1.2.1) hδ.le
+    (f := fun _ => 0) (c := (2 : ℝ) ^ lam * ε1) (by positivity) fun τ hG hS => by
       have hpow : (Fintype.card (BitString m1) : ℝ) * (2 : ℝ) ^ (-((m1 : ℝ) - lam)) =
           (2 : ℝ) ^ lam := by
         rw [BitString.card, Nat.cast_pow, Nat.cast_ofNat, neg_sub, sub_eq_add_neg,
           Real.rpow_add two_pos, Real.rpow_neg zero_le_two, Real.rpow_natCast,
           mul_comm ((2 : ℝ) ^ lam), ← mul_assoc, mul_inv_cancel₀ (by positivity), one_mul]
       rw [zero_add, ← hpow]
-      exact dist_strongExtractor_weakSeed_le hext1 (hkX.trans (S.hX τ hG hS)) (S.PY τ) _
+      exact dist_strongExtractor_weakSeed_le hext1 (hkX.trans (S.hX τ hG hS)) (S.base.PY τ) _
         (minEntropy_map_zeroExtend_def_ge hd _ _ (hSeed τ hG hS))).trans_eq (by simp)
-private noncomputable abbrev ppWeakPar {r nS m1 m2 : ℕ} (S : CondState PX₀ PY₀ projX projY T)
+private noncomputable abbrev ppWeakPar {r nS m1 m2 : ℕ} (S : TrackedState PX₀ PY₀ projX projY T)
     (qY : T → β → BitString nS) (qY' : T → β → Fin r → BitString nS)
     (projX' : Fin r → α → BitString nW) (ext1 : BitString nW → BitString m1 → BitString m2)
     {δ : ℝ} (hδ : 0 < δ) := S.ppStep (fun τ y => zeroExtend (d' := m1) (qY τ y))
     (fun τ y j => zeroExtend (d' := m1) (qY' τ y j)) ext1
     (fun p1 x j => ext1 (projX' j x) (p1.2.2 j)) hδ
 private theorem ppWeakPar_spec [Finite α] [Finite β] {r nS m1 m2 : ℕ}
-    (S : CondState PX₀ PY₀ projX projY T) (qY : T → β → BitString nS)
+    (S : TrackedState PX₀ PY₀ projX projY T) (qY : T → β → BitString nS)
     (qY' : T → β → Fin r → BitString nS) (projX' : Fin r → α → BitString nW)
     (ext1 : BitString nW → BitString m1 → BitString m2) {ext2 : BitString nS → BitString m2 → Out}
     {k1 k2 ε1 ε2 δ lam : ℝ} (hε2 : 0 ≤ ε2) (hδ : 0 < δ) (hext2 : IsStrongExtractor ext2 k2 ε2)
-    (hY : ∀ τ ∈ S.good, τ ∈ S.μ.support →
-      k2 + ((r : ℝ) + 1) * m1 + Real.logb 2 δ⁻¹ ≤ minEntropy ((S.PY τ).map (qY τ)))
+    (hY : ∀ τ ∈ S.base.good, τ ∈ S.base.μ.support →
+      k2 + ((r : ℝ) + 1) * m1 + Real.logb 2 δ⁻¹ ≤ minEntropy ((S.base.PY τ).map (qY τ)))
     (hε1 : 0 ≤ ε1) (hext1 : IsStrongExtractor ext1 k1 ε1) (hkX : k1 ≤ S.kX) (hd : m1 ≤ nS)
-    (hSeed : ∀ τ ∈ S.good, τ ∈ S.μ.support → (nS : ℝ) - lam ≤ minEntropy ((S.PY τ).map (qY τ))) :
+    (hSeed : ∀ τ ∈ S.base.good, τ ∈ S.base.μ.support →
+      (nS : ℝ) - lam ≤ minEntropy ((S.base.PY τ).map (qY τ))) :
     let S' := S.ppWeakPar qY qY' projX' ext1 hδ
-    S'.bad = S.bad + 2 * δ ∧ S'.kX = S.kX - ((r : ℝ) + 1) * m2 - Real.logb 2 δ⁻¹ ∧
+    S'.base.bad = S.base.bad + 2 * δ ∧ S'.kX = S.kX - ((r : ℝ) + 1) * m2 - Real.logb 2 δ⁻¹ ∧
     S'.kY = S.kY - ((r : ℝ) + 1) * m1 - Real.logb 2 δ⁻¹ ∧
-    S'.seedErrY (fun p y => ext2 (qY p.1.1 y) p.2.1) ≤ (2 : ℝ) ^ lam * ε1 + ε2 := by
+    S'.base.seedErrY (fun p y => ext2 (qY p.1.1 y) p.2.1) ≤ (2 : ℝ) ^ lam * ε1 + ε2 := by
   have ⟨hb, hx, hy, hs⟩ := S.ppStep_weak qY (fun τ y j => zeroExtend (d' := m1) (qY' τ y j))
     (fun p1 x j => ext1 (projX' j x) (p1.2.2 j)) hε2 hδ hext2 (fun τ hG hS => le_trans (by
-      rw [logb_fin_bits]
+      rw [logb_card_fin_bitString]
       linarith) (hY τ hG hS)) hε1 hext1 hkX qY hd hSeed
-  exact ⟨hb, by linarith [hx, logb_fin_bits r m2], by linarith [hy, logb_fin_bits r m1], hs⟩
+  exact ⟨hb, by linarith [hx, logb_card_fin_bitString r m2],
+    by linarith [hy, logb_card_fin_bitString r m1], hs⟩
 end PingPong
-
-private theorem realJoint_readout_le {Obs Out : Type} [Fintype Obs] [Fintype Out] [Nonempty Out]
-    (S : CondState PX₀ PY₀ projX projY T) (fS : T × (α × β) → Obs × Out) (g : α → β → Obs × Out)
-    {B : ℝ} (hEq : ∀ τ ∈ S.μ.support, ∀ x ∈ (S.PX τ).support, ∀ y ∈ (S.PY τ).support,
-      fS (τ, (x, y)) = g x y)
-    (hDist : dist (S.joint.map fS) ((S.joint.map (Prod.fst ∘ fS)).bind fun o =>
-      (PMF.uniformOfFintype Out).map (o, ·)) ≤ B) :
-    dist (PX₀.bind fun x => PY₀.map fun y => g x y)
-      ((PX₀.bind fun x => PY₀.map fun y => (g x y).1).bind fun o =>
-        (PMF.uniformOfFintype Out).map (o, ·)) ≤ B := by
-  have hMap : S.joint.map fS = S.joint.map fun ⟨_, x, y⟩ => g x y := by
-    refine PMF.bind_congr_on_support S.joint _ _ fun p hmem => ?_
-    simp only [PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hmem
-    rcases hmem with ⟨τ, hτ, x, hx, y, hy, rfl⟩
-    exact congrArg PMF.pure (hEq τ hτ x hx y hy)
-  have hMap1 : S.joint.map (Prod.fst ∘ fS) = S.joint.map fun ⟨_, x, y⟩ => (g x y).1 := by
-    simpa only [PMF.map_comp, Function.comp_def] using congrArg (PMF.map Prod.fst) hMap
-  rw [hMap, hMap1] at hDist
-  dsimp only [joint] at hDist
-  rw [S.hjoint] at hDist
-  simpa only [PMF.map_bind, PMF.map_comp, Function.comp_def] using hDist
-private theorem readoutY_dist_le {Out Obs : Type} [Fintype Out] [Nonempty Out] [Fintype Obs]
-    (S : CondState PX₀ PY₀ projX projY T) (Q : T → β → Out) (obsOut : T → Obs) :
-    dist (S.joint.map fun ⟨τ, _, y⟩ => (obsOut τ, Q τ y))
-      ((S.joint.map fun ⟨τ, _, _⟩ => obsOut τ).bind fun o =>
-        (PMF.uniformOfFintype Out).map (o, ·)) ≤ S.bad + S.seedErrY Q := by
-  refine (le_of_eq (congrArg₂ dist ?_ ?_)).trans
-    ((dist_map_le (S.μ.bind fun τ => ((S.PY τ).map (Q τ)).map (τ, ·))
-      (S.μ.bind fun τ => (PMF.uniformOfFintype Out).map (τ, ·))
-      fun ⟨τ, z⟩ => (obsOut τ, z)).trans ((dist_bind_pair _ _ _).trans_le (sum_good_dist_le S _ _)))
-  all_goals
-    dsimp only [joint]
-    pmf_swap
-open Classical in
-private theorem extractX_dist_le {Seed Out Obs : Type}
-    [Finite β] [Fintype Seed] [Nonempty Seed] [Fintype Out] [Nonempty Out] [Fintype Obs]
-    (S : CondState PX₀ PY₀ projX projY T) {ext : BitString nW → Seed → Out} {k ε : ℝ}
-    (hε : 0 ≤ ε) (hext : IsStrongExtractor ext k ε) (hkX : k ≤ S.kX)
-    (seed : T → β → Seed) (obsOut : T → β → Obs) :
-    dist (S.joint.map fun p => (obsOut p.1 p.2.2, ext (projX p.2.1) (seed p.1 p.2.2)))
-      ((S.joint.map fun p => obsOut p.1 p.2.2).bind fun o =>
-        (PMF.uniformOfFintype Out).map (o, ·)) ≤ S.bad + S.seedErrY seed + ε := by
-  let _ := Fintype.ofFinite β
-  dsimp only [joint]
-  refine (le_of_eq (congrArg₂ dist (by pmf_swap) (by pmf_swap))).trans
-    ((dist_map_le (S.μ.bind fun τ => ((S.PY τ).bind fun y => ((S.PX τ).map projX).map fun z =>
-          (y, ext z (seed τ y))).map (τ, ·)) (S.μ.bind fun τ => ((S.PY τ).bind fun y =>
-          (PMF.uniformOfFintype Out).map (y, ·)).map (τ, ·)) fun ⟨τ, y, z⟩ => (obsOut τ y, z)).trans
-      ((dist_bind_pair _ _ _).trans_le ((sum_good_dist_le S _ _).trans ?_)))
-  rw [add_assoc, seedErrY, ← one_mul ε, ← sum_toReal S.μ, Finset.sum_mul, ← Finset.sum_add_distrib]
-  refine add_le_add le_rfl (Finset.sum_le_sum fun τ _ => ?_)
-  by_cases hG : τ ∈ S.good <;> by_cases hS : τ ∈ S.μ.support
-  · simpa [hG, ← mul_add] using mul_le_mul_of_nonneg_left (dist_strongExtractor_nearUniform_seed_le
-      hext (hkX.trans (S.hX τ hG hS)) (S.PY τ) _) ENNReal.toReal_nonneg
-  · simp [(S.μ.apply_eq_zero_iff τ).mpr hS]
-  all_goals simp [hG, mul_nonneg ENNReal.toReal_nonneg hε]
-end CondState
+end TrackedState
 
 /-! ### 4. Bundled flip-flop checkpoints and transitions -/
 
@@ -668,12 +435,12 @@ private structure FlipCheck {α β : Type} {nW nY nQ r : ℕ} (PX₀ : PMF α) (
     (projX : α → BitString nW) (projY : β → BitString nY)
     (evalQ : α → β → BitString nQ) (evalQ' : α → β → Fin r → BitString nQ)
     (T : Type) [Fintype T] where
-  S : CondState PX₀ PY₀ projX projY T
+  S : TrackedState PX₀ PY₀ projX projY T
   Q : T → β → BitString nQ
   Q' : T → β → Fin r → BitString nQ
   qFix : T → Fin r → BitString nQ
   G : Finset (Fin r)
-  hSup : ∀ τ ∈ S.μ.support, ∀ x ∈ (S.PX τ).support, ∀ y ∈ (S.PY τ).support,
+  hSup : ∀ τ ∈ S.base.μ.support, ∀ x ∈ (S.base.PX τ).support, ∀ y ∈ (S.base.PY τ).support,
     Q τ y = evalQ x y ∧ (∀ j, Q' τ y j = evalQ' x y j) ∧ ∀ j ∈ G, Q' τ y j = qFix τ j
 
 private theorem heavy_prob_le_four_dist {n : ℕ} (P : PMF (BitString n)) :
@@ -716,62 +483,67 @@ variable {α β T : Type} [Fintype T] {nW nY nQ r : ℕ} {PX₀ : PMF α} {PY₀
   {projX : α → BitString nW} {projY : β → BitString nY}
   {evalQ : α → β → BitString nQ} {evalQ' : α → β → Fin r → BitString nQ}
 private theorem FlipCheck.condLight (C : FlipCheck PX₀ PY₀ projX projY evalQ evalQ' T)
-    {η : ℝ} (hη : C.S.seedErrY C.Q ≤ η) :
+    {η : ℝ} (hη : C.S.base.seedErrY C.Q ≤ η) :
     ∃ (T' : Type) (_ : Fintype T') (C' : FlipCheck PX₀ PY₀ projX projY evalQ evalQ' T'),
-      C'.G = C.G ∧ C'.S.kX = C.S.kX ∧ C'.S.kY = C.S.kY - 1 ∧ C'.S.bad ≤ C.S.bad + 8 * η ∧
-      ∀ τ ∈ C'.S.good, τ ∈ C'.S.μ.support →
-        (nQ : ℝ) - 2 ≤ minEntropy ((C'.S.PY τ).map (C'.Q τ)) := by
+      C'.G = C.G ∧ C'.S.kX = C.S.kX ∧ C'.S.kY = C.S.kY - 1 ∧
+      C'.S.base.bad ≤ C.S.base.bad + 8 * η ∧
+      ∀ τ ∈ C'.S.base.good, τ ∈ C'.S.base.μ.support →
+        (nQ : ℝ) - 2 ≤ minEntropy ((C'.S.base.PY τ).map (C'.Q τ)) := by
   classical
   let isL (τ : T) (q : BitString nQ) : Bool :=
-    decide (((C.S.PY τ).map (C.Q τ) q).toReal ≤ 2 * (Fintype.card (BitString nQ) : ℝ)⁻¹)
+    decide (((C.S.base.PY τ).map (C.Q τ) q).toReal ≤ 2 * (Fintype.card (BitString nQ) : ℝ)⁻¹)
   let light (τ : T) (y : β) : Bool := isL τ (C.Q τ y)
-  let ν (τ : T) : PMF Bool := (C.S.PY τ).map (light τ)
-  have hν (τ : T) : ν τ = ((C.S.PY τ).map (C.Q τ)).map (isL τ) := by
+  let ν (τ : T) : PMF Bool := (C.S.base.PY τ).map (light τ)
+  have hν (τ : T) : ν τ = ((C.S.base.PY τ).map (C.Q τ)).map (isL τ) := by
     simp only [ν, light, PMF.map_comp, Function.comp_def]
   let S0 := C.S.condY light one_pos
-  let good' : Set (T × Bool) := {p | p.1 ∈ C.S.good ∧ p.2 = true ∧ 1 / 2 ≤ ((ν p.1) true).toReal}
-  have hsub : ∀ p ∈ good', p ∈ S0.good := fun p hp =>
-    ⟨hp.1, by simpa only [S0, CondState.condY, ν, hp.2.1, Fintype.card_bool, Nat.cast_ofNat] using
-      hp.2.2⟩
-  have hbad' : (S0.μ.toOuterMeasure good'ᶜ).toReal ≤ C.S.bad + 8 * C.S.seedErrY C.Q := by
-    refine le_trans ?_ (add_le_add C.S.hbad le_rfl)
+  let good' : Set (T × Bool) :=
+    {p | p.1 ∈ C.S.base.good ∧ p.2 = true ∧ 1 / 2 ≤ ((ν p.1) true).toReal}
+  have hsub : ∀ p ∈ good', p ∈ S0.base.good := fun p hp =>
+    ⟨hp.1, by simpa only [S0, TrackedState.condY, CondState.condY, ν, hp.2.1, Fintype.card_bool,
+      Nat.cast_ofNat] using hp.2.2⟩
+  have hbad' : (S0.base.μ.toOuterMeasure good'ᶜ).toReal ≤
+      C.S.base.bad + 8 * C.S.base.seedErrY C.Q := by
+    refine le_trans ?_ (add_le_add C.S.base.hbad le_rfl)
     rw [toOuterMeasure_apply_toReal, toOuterMeasure_apply_toReal, Fintype.sum_prod_type,
       CondState.seedErrY, Finset.mul_sum, ← Finset.sum_add_distrib]
     refine Finset.sum_le_sum fun τ _ => ?_
     have hsum1 : ((ν τ) true).toReal + ((ν τ) false).toReal = 1 := by
       simpa only [Fintype.sum_bool] using PMF.sum_toReal (ν τ)
-    have hfalse := hν τ ▸ heavy_prob_le_four_dist ((C.S.PY τ).map (C.Q τ))
+    have hfalse := hν τ ▸ heavy_prob_le_four_dist ((C.S.base.PY τ).map (C.Q τ))
     rw [Fintype.sum_bool]
-    simp only [S0, CondState.condY, bind_map_prodMk_apply, ENNReal.toReal_mul]
-    by_cases hG : τ ∈ C.S.good
+    simp only [S0, TrackedState.condY, CondState.condY, bind_map_prodMk_apply, ENNReal.toReal_mul]
+    by_cases hG : τ ∈ C.S.base.good
     · by_cases ht : 1 / 2 ≤ ((ν τ) true).toReal <;>
         simp only [good', Set.mem_compl_iff, Set.mem_ofPred_eq, hG, ht, and_self,
           and_false, Bool.false_eq_true, false_and, not_true_eq_false, not_false_eq_true,
           ↓reduceIte, zero_add] <;>
-        nlinarith [ENNReal.toReal_nonneg (a := C.S.μ τ), ENNReal.toReal_nonneg (a := (ν τ) false)]
+        nlinarith [ENNReal.toReal_nonneg (a := C.S.base.μ τ),
+          ENNReal.toReal_nonneg (a := (ν τ) false)]
     · simp only [good', Set.mem_compl_iff, Set.mem_ofPred_eq, hG, false_and, not_false_eq_true,
         ↓reduceIte, mul_zero, add_zero, ← mul_add]
-      nlinarith [ENNReal.toReal_nonneg (a := C.S.μ τ)]
-  exact ⟨T × Bool, inferInstance, ⟨⟨S0.μ, S0.PX, S0.PY, S0.obs, good', C.S.bad + 8 * η, S0.kX,
-      S0.kY, hbad'.trans (by linarith), S0.hjoint, fun p hG => S0.hX p (hsub p hG),
-      fun p hG => S0.hY p (hsub p hG)⟩, fun p => C.Q p.1, fun p => C.Q' p.1, fun p => C.qFix p.1,
+      nlinarith [ENNReal.toReal_nonneg (a := C.S.base.μ τ)]
+  exact ⟨T × Bool, inferInstance, ⟨⟨⟨S0.base.μ, S0.base.PX, S0.base.PY, good',
+      C.S.base.bad + 8 * η, hbad'.trans (by linarith)⟩, S0.obs, S0.kX, S0.kY, S0.hjoint,
+      fun p hG => S0.hX p (hsub p hG), fun p hG => S0.hY p (hsub p hG)⟩,
+      fun p => C.Q p.1, fun p => C.Q' p.1, fun p => C.qFix p.1,
       C.G, fun ⟨τ, b⟩ hp x hx y hy => by
-        obtain ⟨h0, hx0, hy0, _⟩ := C.S.condY_support light one_pos hp hx hy
+        obtain ⟨h0, hx0, hy0, _⟩ := C.S.base.condY_support light one_pos.le hp hx hy
         exact C.hSup τ h0 x hx0 y hy0⟩,
-    rfl, rfl, by simp [S0, CondState.condY_kY], le_rfl, fun p hp _ => by
-      simpa only [S0, CondState.condY, hp.2.1, light, isL, map_conditionalSnd_eq, PMF.map_comp,
-        Function.comp_def] using minEntropy_condLight_ge ((C.S.PY p.1).map (C.Q p.1))
-          (hν p.1 ▸ hp.2.2)⟩
+    rfl, rfl, by simp [S0, TrackedState.condY_kY], le_rfl, fun p hp _ => by
+      simpa only [S0, TrackedState.condY, CondState.condY, hp.2.1, light, isL,
+        map_conditionalSnd_eq, PMF.map_comp, Function.comp_def] using
+        minEntropy_condLight_ge ((C.S.base.PY p.1).map (C.Q p.1)) (hν p.1 ▸ hp.2.2)⟩
 private theorem FlipCheck.readoutY_real_le (C : FlipCheck PX₀ PY₀ projX projY evalQ evalQ' T)
-    (hUniv : C.G = Finset.univ) {η : ℝ} (hη : C.S.seedErrY C.Q ≤ η) :
+    (hUniv : C.G = Finset.univ) {η : ℝ} (hη : C.S.base.seedErrY C.Q ≤ η) :
     dist (PX₀.bind fun x => PY₀.map fun y => (evalQ' x y, evalQ x y))
       ((PX₀.bind fun x => PY₀.map fun y => evalQ' x y).bind fun q' =>
-        (PMF.uniformOfFintype (BitString nQ)).map (q', ·)) ≤ C.S.bad + η :=
-  (C.S.realJoint_readout_le (fun ⟨τ, _, y⟩ => (C.qFix τ, C.Q τ y))
+        (PMF.uniformOfFintype (BitString nQ)).map (q', ·)) ≤ C.S.base.bad + η :=
+  (C.S.base.realJoint_readout_le C.S.hjoint (fun ⟨τ, _, y⟩ => (C.qFix τ, C.Q τ y))
       (fun x y => (evalQ' x y, evalQ x y)) (fun τ hτ x hx y hy =>
         let ⟨hQ, hQ', hF⟩ := C.hSup τ hτ x hx y hy
         Prod.ext (funext fun j => (hF j (hUniv ▸ Finset.mem_univ j)).symm.trans (hQ' j)) hQ)
-      (CondState.readoutY_dist_le C.S C.Q C.qFix)).trans (by linarith)
+      (C.S.base.readoutY_dist_le C.Q C.qFix)).trans (by linarith)
 end FlipCheckSec
 
 section FlipSteps
@@ -782,43 +554,43 @@ variable {α β T : Type} [Fintype T] {r : ℕ} (p : FlipFlopParams) {PX₀ : PM
 
 private theorem FlipCheck.preFixG (C : FlipCheck PX₀ PY₀ projX projY evalQ evalQ' T)
     (b' : Fin r → Bool) {lam : ℝ}
-    (hQ : ∀ τ ∈ C.S.good, τ ∈ C.S.μ.support →
-      (p.stateLen : ℝ) - lam ≤ minEntropy ((C.S.PY τ).map (C.Q τ))) :
-    ∃ (T1 : Type) (_ : Fintype T1) (S1 : CondState PX₀ PY₀ projX projY T1)
+    (hQ : ∀ τ ∈ C.S.base.good, τ ∈ C.S.base.μ.support →
+      (p.stateLen : ℝ) - lam ≤ minEntropy ((C.S.base.PY τ).map (C.Q τ))) :
+    ∃ (T1 : Type) (_ : Fintype T1) (S1 : TrackedState PX₀ PY₀ projX projY T1)
       (Q1 : T1 → β → BitString p.stateLen) (Q1' : T1 → β → Fin r → BitString p.stateLen)
       (rr1 : T1 → Fin r → BitString p.seedLen),
-      S1.bad = C.S.bad + p.subErr ∧
+      S1.base.bad = C.S.base.bad + p.subErr ∧
       S1.kX = C.S.kX - 2 * (r : ℝ) * p.seedLen - p.errBits ∧ S1.kY = C.S.kY ∧
-      (∀ τ ∈ S1.good, τ ∈ S1.μ.support →
-        (p.stateLen : ℝ) - lam ≤ minEntropy ((S1.PY τ).map (Q1 τ))) ∧
-      (∀ τ ∈ S1.μ.support, ∀ x ∈ (S1.PX τ).support, ∀ y ∈ (S1.PY τ).support,
+      (∀ τ ∈ S1.base.good, τ ∈ S1.base.μ.support →
+        (p.stateLen : ℝ) - lam ≤ minEntropy ((S1.base.PY τ).map (Q1 τ))) ∧
+      (∀ τ ∈ S1.base.μ.support, ∀ x ∈ (S1.base.PX τ).support, ∀ y ∈ (S1.base.PY τ).support,
         Q1 τ y = evalQ x y ∧ (∀ j, Q1' τ y j = evalQ' x y j) ∧
         ∀ j ∈ C.G, rr1 τ j = altExtR p.extW p.extQ (projX' j x) (evalQ' x y j)
           (zeroExtend (evalQ' x y j)) (if b' j then 1 else 0)) := by
   let leak (τ : T) (x : α) (j : Fin r) :=
     if j ∈ C.G then p.altBit (projX' j x) (C.qFix τ j) (b' j) else (0, 0)
   refine ⟨_, inferInstance, C.S.condX leak p.subErr_pos, fun p1 => C.Q p1.1, fun p1 => C.Q' p1.1,
-    fun p1 j => (p1.2 j).1, rfl, by rw [CondState.condX_kX, logb_fin_bitPair, logb_inv_subErr], rfl,
-    fun p1 hG hS => hQ p1.1 hG.1 (C.S.swap.condY_support_fst leak p.subErr_pos hS),
+    fun p1 j => (p1.2 j).1, rfl, by rw [TrackedState.condX_kX, logb_fin_bitPair, logb_inv_subErr],
+    rfl, fun p1 hG hS => hQ p1.1 hG.1 (C.S.base.swap.condY_fst_mem_support leak p.subErr_pos.le hS),
     fun p1 hp x hx y hy =>
-      let ⟨h0, hx0, hy0, hov⟩ := C.S.condX_support leak p.subErr_pos hp hx hy
+      let ⟨h0, hx0, hy0, hov⟩ := C.S.base.condX_support leak p.subErr_pos.le hp hx hy
       let ⟨hQ0, hQ0', hF0⟩ := C.hSup p1.1 h0 x hx0 y hy0
       ⟨hQ0, hQ0', fun j hj => by
         simp [← hov, leak, FlipFlopParams.altBit, hj, (hF0 j hj).symm.trans (hQ0' j)]⟩⟩
 variable [Finite α] [Finite β]
 private theorem halfFlip0_step (hv : FlipFlopValid p)
     (C : FlipCheck PX₀ PY₀ projX projY evalQ evalQ' T) (b' : Fin r → Bool) {lam : ℝ}
-    (hQ : ∀ τ ∈ C.S.good, τ ∈ C.S.μ.support →
-      (p.stateLen : ℝ) - lam ≤ minEntropy ((C.S.PY τ).map (C.Q τ)))
+    (hQ : ∀ τ ∈ C.S.base.good, τ ∈ C.S.base.μ.support →
+      (p.stateLen : ℝ) - lam ≤ minEntropy ((C.S.base.PY τ).map (C.Q τ)))
     (hKX : (p.subMinEnt : ℝ) ≤ C.S.kX - 2 * (r : ℝ) * p.seedLen - p.errBits)
     (hKY : (p.minEntY : ℝ) ≤ C.S.kY - p.seedLen - (r : ℝ) * p.stateLen - p.errBits) :
     ∃ (T' : Type) (_ : Fintype T') (C' : FlipCheck PX₀ PY₀ projX projY
         (fun x y => flipFlopHalf p (projX x) (projY y) (evalQ x y) false)
         (fun x y j => flipFlopHalf p (projX' j x) (projY' j y) (evalQ' x y j) (b' j)) T'),
-      C'.G = C.G ∧ C'.S.bad ≤ C.S.bad + 3 * p.subErr ∧
+      C'.G = C.G ∧ C'.S.base.bad ≤ C.S.base.bad + 3 * p.subErr ∧
       C'.S.kX = C.S.kX - (4 * (r : ℝ) + 1) * p.seedLen - 2 * p.errBits ∧
       C'.S.kY = C.S.kY - p.seedLen - (r : ℝ) * p.stateLen - p.errBits ∧
-      C'.S.seedErrY C'.Q ≤ ((2 : ℝ) ^ lam + 1) * p.subErr := by
+      C'.S.base.seedErrY C'.Q ≤ ((2 : ℝ) ^ lam + 1) * p.subErr := by
   obtain ⟨T1, _, S1, Q1, Q1', rr1, hbad1, hkX1, hkY1, hS1Q, hsup1⟩ := C.preFixG p projX' b' hQ
   let eY (τ : T1) (y : β) (j : Fin r) :=
     if j ∈ C.G then p.extY (projY' j y) (rr1 τ j) else Q1' τ y j
@@ -826,25 +598,26 @@ private theorem halfFlip0_step (hv : FlipFlopValid p)
     if j ∈ C.G then (0, 0) else p.altBit (projX' j x) (p1.2.2 j) (b' j)
   have ⟨hbad3, hkX3, hkY3, hserr3⟩ := S1.ppStep_weak (fun _ => projY) eY eX p.subErr_pos.le
     p.subErr_pos hv.extY (S1.hY_of_le (by
-      rw [logb_fin_bits, logb_inv_subErr, hkY1]
+      rw [logb_card_fin_bitString, logb_inv_subErr, hkY1]
       linarith)) p.subErr_pos.le hv.extW (hkX1 ▸ hKX) Q1 hv.seed_le hS1Q
   exact ⟨_, inferInstance, ⟨S1.ppStep (fun τ y => zeroExtend (Q1 τ y)) eY p.extW eX p.subErr_pos,
       fun p3 y => p.extY (projY y) p3.2.1,
       fun p3 y j => if j ∈ C.G then p3.1.2.2 j else p.extY (projY' j y) (p3.2.2 j).1,
       fun p3 j => p3.1.2.2 j, C.G, fun ⟨⟨τ, _⟩, _⟩ hp x hx y hy =>
-        let ⟨h1, hx1, hy1, hY, hX⟩ := S1.condYX_support _ _ p.subErr_pos hp hx hy
+        let ⟨h1, hx1, hy1, hY, hX⟩ :=
+          S1.base.condYX_support _ _ p.subErr_pos.le p.subErr_pos.le hp hx hy
         let ⟨hQ1, hQ1', hrr1⟩ := hsup1 τ h1 x hx1 y hy1
         ⟨by simp [← hX, ← hY, flipFlopHalf, altExtR, altExt, hQ1], fun j => by
           by_cases hj : j ∈ C.G <;>
             simp [← hX, ← hY, hj, eX, eY, FlipFlopParams.altBit, hrr1, hQ1', flipFlopHalf],
           fun j hj => by simp [hj]⟩⟩, rfl, by linarith [hbad3, hbad1],
     by linarith [hkX3, hkX1, logb_fin_bitPair r p.seedLen, logb_inv_subErr p],
-    by linarith [hkY3, hkY1, logb_fin_bits r p.stateLen, logb_inv_subErr p],
+    by linarith [hkY3, hkY1, logb_card_fin_bitString r p.stateLen, logb_inv_subErr p],
     hserr3.trans (by linarith)⟩
 private theorem halfFlip1_step (hv : FlipFlopValid p)
     (C : FlipCheck PX₀ PY₀ projX projY evalQ evalQ' T) (b' : Fin r → Bool) {lam : ℝ}
-    (hQ : ∀ τ ∈ C.S.good, τ ∈ C.S.μ.support →
-      (p.stateLen : ℝ) - lam ≤ minEntropy ((C.S.PY τ).map (C.Q τ)))
+    (hQ : ∀ τ ∈ C.S.base.good, τ ∈ C.S.base.μ.support →
+      (p.stateLen : ℝ) - lam ≤ minEntropy ((C.S.base.PY τ).map (C.Q τ)))
     (hKX : (p.subMinEnt : ℝ) ≤ C.S.kX - (3 * (r : ℝ) + 1) * p.seedLen - 2 * p.errBits)
     (hKQ : (p.subMinEnt : ℝ) ≤ (p.stateLen : ℝ) - lam - ((r : ℝ) + 1) * p.seedLen - p.errBits)
     (hKY : (p.minEntY : ℝ) ≤ C.S.kY - (2 * (r : ℝ) + 2) * p.seedLen - (r : ℝ) * p.stateLen -
@@ -852,10 +625,11 @@ private theorem halfFlip1_step (hv : FlipFlopValid p)
     ∃ (T' : Type) (_ : Fintype T') (C' : FlipCheck PX₀ PY₀ projX projY
         (fun x y => flipFlopHalf p (projX x) (projY y) (evalQ x y) true)
         (fun x y j => flipFlopHalf p (projX' j x) (projY' j y) (evalQ' x y j) (b' j)) T'),
-      C'.G = C.G ∪ Finset.univ.filter (fun j => b' j = false) ∧ C'.S.bad ≤ C.S.bad + 5 * p.subErr ∧
+      C'.G = C.G ∪ Finset.univ.filter (fun j => b' j = false) ∧
+      C'.S.base.bad ≤ C.S.base.bad + 5 * p.subErr ∧
       C'.S.kX = C.S.kX - (4 * (r : ℝ) + 2) * p.seedLen - 3 * p.errBits ∧
       C'.S.kY = C.S.kY - (2 * (r : ℝ) + 2) * p.seedLen - (r : ℝ) * p.stateLen - 2 * p.errBits ∧
-      C'.S.seedErrY C'.Q ≤ ((2 : ℝ) ^ lam + 3) * p.subErr := by
+      C'.S.base.seedErrY C'.Q ≤ ((2 : ℝ) ^ lam + 3) * p.subErr := by
   let G' := C.G ∪ Finset.univ.filter fun j => b' j = false
   let B := BitString p.seedLen × (Fin r → BitString p.seedLen)
   obtain ⟨T1, _, S1, Q1, Q1', rr1, hbad1, hkX1, hkY1, hS1Q, hsup1⟩ := C.preFixG p projX' b' hQ
@@ -875,7 +649,7 @@ private theorem halfFlip1_step (hv : FlipFlopValid p)
     if j ∈ G' then 0 else p.extW (projX' j x) (p4.2.2.1 j)
   have ⟨hbad5, hkX5, hkY5, hS5err⟩ := S3.ppStep_near (fun _ => projY) sY2 eY2 eX2 p.subErr_pos.le
     p.subErr_pos hv.extY (S3.hY_of_le (by
-      simp only [S3, logb_card_prod, logb_fin_bits, hkY3, hkY1, logb_inv_subErr]
+      simp only [S3, logb_card_prod, logb_card_fin_bitString, hkY3, hkY1, logb_inv_subErr]
       linarith)) p.subErr_pos.le hv.extW (by
       simp only [S3, hkX3, hkX1, logb_inv_subErr]
       linarith)
@@ -883,8 +657,10 @@ private theorem halfFlip1_step (hv : FlipFlopValid p)
       fun p5 y => p.extY (projY y) p5.2.1,
       fun p5 y j => if j ∈ G' then p5.1.2.2.2 j else p.extY (projY' j y) (p5.2.2 j),
       fun p5 j => p5.1.2.2.2 j, G', fun ⟨⟨⟨⟨τ, _⟩, _⟩, _⟩, _⟩ hp x hx y hy =>
-        let ⟨h3, hx3, hy3, hY2, hX2⟩ := S3.condYX_support _ _ p.subErr_pos hp hx hy
-        let ⟨h1, hx1, hy1, hY1, hX1⟩ := S1.condYX_support _ _ p.subErr_pos h3 hx3 hy3
+        let ⟨h3, hx3, hy3, hY2, hX2⟩ :=
+          S3.base.condYX_support _ _ p.subErr_pos.le p.subErr_pos.le hp hx hy
+        let ⟨h1, hx1, hy1, hY1, hX1⟩ :=
+          S1.base.condYX_support _ _ p.subErr_pos.le p.subErr_pos.le h3 hx3 hy3
         let ⟨hQ1, hQ1', hrr1⟩ := hsup1 τ h1 x hx1 y hy1
         ⟨by simp [← hX2, ← hY2, ← hX1, ← hY1, sY2, flipFlopHalf, altExtR, altExt, hQ1], fun j => by
           by_cases hjG : j ∈ C.G
@@ -892,15 +668,15 @@ private theorem halfFlip1_step (hv : FlipFlopValid p)
           · by_cases hbj : b' j = false <;> simp [← hX2, ← hY2, ← hX1, ← hY1, G', hjG, hbj, eX2,
               eY2, hQ1' j, flipFlopHalf, altExtR, altExt],
           fun j hj => by simp [hj]⟩⟩, rfl, by linarith [hbad5, hbad3, hbad1],
-    by linarith [hkX5, hkX3, hkX1, logb_fin_bits r p.seedLen, logb_inv_subErr p],
+    by linarith [hkX5, hkX3, hkX1, logb_card_fin_bitString r p.seedLen, logb_inv_subErr p],
     by linarith [hkY5, hkY3, hkY1, (logb_card_prod (Fin r → BitString p.seedLen)
-      (Fin r → BitString p.stateLen)), logb_fin_bits r p.seedLen, logb_fin_bits r p.stateLen,
-      logb_inv_subErr p], hS5err.trans (by linarith [hS3err])⟩
+      (Fin r → BitString p.stateLen)), logb_card_fin_bitString r p.seedLen,
+      logb_card_fin_bitString r p.stateLen, logb_inv_subErr p], hS5err.trans (by linarith [hS3err])⟩
 private theorem flipFlop_step (hv : FlipFlopValid p)
     (C : FlipCheck PX₀ PY₀ projX projY evalQ evalQ' T) (b : Bool) (b' : Fin r → Bool)
     {lam : ℝ} (hlam : 0 ≤ lam)
-    (hQ : ∀ τ ∈ C.S.good, τ ∈ C.S.μ.support →
-      (p.stateLen : ℝ) - lam ≤ minEntropy ((C.S.PY τ).map (C.Q τ)))
+    (hQ : ∀ τ ∈ C.S.base.good, τ ∈ C.S.base.μ.support →
+      (p.stateLen : ℝ) - lam ≤ minEntropy ((C.S.base.PY τ).map (C.Q τ)))
     (hKX : (p.subMinEnt : ℝ) ≤ C.S.kX - (8 * (r : ℝ) + 3) * p.seedLen - 5 * p.errBits)
     (hKQ : (p.subMinEnt : ℝ) ≤ (p.stateLen : ℝ) - max lam 2 - ((r : ℝ) + 1) * p.seedLen - p.errBits)
     (hKY : (p.minEntY : ℝ) ≤
@@ -909,10 +685,10 @@ private theorem flipFlop_step (hv : FlipFlopValid p)
         (fun x y => flipFlop p (projX x) (projY y) (evalQ x y) b)
         (fun x y j => flipFlop p (projX' j x) (projY' j y) (evalQ' x y j) (b' j)) T'),
       C'.G = C.G ∪ Finset.univ.filter (fun j => b' j ≠ b) ∧
-      C'.S.bad ≤ C.S.bad + (8 * (2 : ℝ) ^ lam + 34) * p.subErr ∧
+      C'.S.base.bad ≤ C.S.base.bad + (8 * (2 : ℝ) ^ lam + 34) * p.subErr ∧
       C'.S.kX = C.S.kX - (8 * (r : ℝ) + 3) * p.seedLen - 5 * p.errBits ∧
       C'.S.kY = C.S.kY - (2 * (r : ℝ) + 3) * p.seedLen - 2 * (r : ℝ) * p.stateLen -
-        3 * p.errBits - 1 ∧ C'.S.seedErrY C'.Q ≤ 7 * p.subErr := by
+        3 * p.errBits - 1 ∧ C'.S.base.seedErrY C'.Q ≤ 7 * p.subErr := by
   have ⟨hpow1, h2, hrm, hrq, hε0⟩ : (1 : ℝ) ≤ (2 : ℝ) ^ lam ∧ (2 : ℝ) ^ (2 : ℝ) = 4 ∧
       (0 : ℝ) ≤ (r : ℝ) * p.seedLen ∧ (0 : ℝ) ≤ (r : ℝ) * p.stateLen ∧ 0 < p.subErr :=
     ⟨Real.one_le_rpow one_le_two hlam, by norm_num, by positivity, by positivity, p.subErr_pos⟩
@@ -933,7 +709,8 @@ private theorem flipFlop_step (hv : FlipFlopValid p)
       by linarith, by linarith, by linarith, by linarith⟩
 end FlipSteps
 
-/-- **Single-bit flip-flop soundness** (CGL16 Lemma 6.8, pp. 29-31). -/
+/-- **Information-theoretic single-bit flip-flop soundness** ([ChattopadhyayGoyalLi2016],
+`arXiv:1505.00107v1`, §6.3, Lemma 6.8, printed pp. 28-30 / PDF pp. 29-31). -/
 theorem flipFlop_close_uniform {r : ℕ} (p : FlipFlopParams)
     (hsX : guvSeedLen p.inLenX p.errBits ≤ p.seedLen)
     (hsQ : guvSeedLen p.stateLen p.errBits ≤ p.seedLen)
@@ -966,16 +743,16 @@ theorem flipFlop_close_uniform {r : ℕ} (p : FlipFlopParams)
     have := hPQ.trans ((minEntropy_le_logb_card _).trans_eq (BitString.logb_card p.stateLen))
     linarith
   let C0 : FlipCheck PX PY Prod.fst (fun py => py.1.1) (fun _ py => py.2.1) (fun _ py => py.2.2)
-      Unit := ⟨CondState.init PX PY Prod.fst (fun py => py.1.1) kX kY hPX hPY,
+      Unit := ⟨TrackedState.init PX PY Prod.fst (fun py => py.1.1) kX kY hPX hPY,
         fun _ py => py.2.1, fun _ py => py.2.2, fun _ _ => 0, ∅,
         fun _ _ _ _ _ _ => ⟨rfl, fun _ => rfl, fun _ hj => absurd hj (by simp)⟩⟩
   obtain ⟨_, _, C1, hG1, hbad1, _, _, hserr1⟩ := flipFlop_step p (fun j px => px.2 j)
     (fun j py => py.1.2 j) (flipFlopValid_of_bounds p hQ hsX hsQ hsY) C0 b b' hlam
     (fun _ _ _ => hPQ) hKX hKQ (by
-      dsimp only [C0, CondState.init]
+      dsimp only [C0, TrackedState.init]
       linarith)
   exact (C1.readoutY_real_le (hG1.trans (Finset.ext fun j => by simp [hb j])) hserr1).trans
-    (by linarith [show C0.S.bad = 0 from rfl])
+    (by linarith [show C0.S.base.bad = 0 from rfl])
 end FlipEngine
 
 /-! ### 5. Multi-bit advice correlation breaker (CGL16 Alg. 2 `nmExt1` & Lemma 6.9) -/
@@ -1104,7 +881,7 @@ private theorem budgets {r h : ℕ} (hr : r ≤ p.tamperBound) (hh : h ≤ p.adv
   dsimp only [inLenY, stateLen] at hsub hmy h1 h2 h3 h4 hrm ⊢
   exact ⟨by omega, by nlinarith, by omega⟩
 /-- `p.inLenY ≤ 2 ^ p.logCap`, bounding `inLenY`, `stateLen`, and `inLenX` inside `2 ^ p.logCap`. -/
-theorem inLenY_le_two_pow_logCap : p.inLenY ≤ 2 ^ p.logCap := by
+private theorem inLenY_le_two_pow_logCap : p.inLenY ≤ 2 ^ p.logCap := by
   set K := Nat.clog 2 (p.inLenX + 1) + Nat.clog 2 (p.advLen + 1) + Nat.clog 2 (p.tamperBound + 1) +
     Nat.clog 2 (p.defBound + 1) + Nat.clog 2 (p.errBits + 1) + 32
   have ⟨hK, h32⟩ : K ≤ 2 ^ K ∧ 2 ^ 32 ≤ 2 ^ K :=
@@ -1179,7 +956,9 @@ private noncomputable def adviceCBRounds (p : AdviceCBParams)
   | h + 1, hh =>
       flipFlop p.toFlipFlopParams x y
         (adviceCBRounds p x y z q0 h (Nat.le_of_succ_le hh)) (z ⟨h, hh⟩)
-/-- **Multi-bit advice correlation breaker (`adviceCB`)** (CGL16 Alg. 2 `nmExt1`, p. 32). -/
+/-- **Multi-bit advice correlation breaker (`adviceCB`)** ([ChattopadhyayGoyalLi2016],
+`arXiv:1505.00107v1`, §6.3, Alg. 2 `nmExt1`, printed p. 31 / PDF p. 32). `noncomputable`
+information-theoretic construction matched bit-for-bit by `adviceCBBits`. -/
 noncomputable def adviceCB (p : AdviceCBParams)
     (x : BitString p.inLenX) (y : BitString p.inLenY) (z : BitString p.advLen) :
     BitString p.stateLen := adviceCBRounds p x y z (adviceCBInit p x y) p.advLen le_rfl
@@ -1217,7 +996,7 @@ theorem adviceCBBits_eq (p : AdviceCBParams)
         List.getD_eq_getElem?_getD, List.getElem?_ofFn, dite_eq_left (Nat.lt_of_succ_le hh),
         Option.getD_some]
       exact flipFlopBits_eq p.toFlipFlopParams x y _ _
-  simpa only [adviceCBBits, adviceCB, adviceCBInit, listRow_zero_ofFn_eq, guvTruncExtBits_eq,
+  simpa only [adviceCBBits, adviceCB, adviceCBInit, listRow_zero_ofFn, guvTruncExtBits_eq,
     FlipFlopParams.extY, AdviceCBParams.toFlipFlopParams_inLenY,
     AdviceCBParams.toFlipFlopParams_errBits, AdviceCBParams.toFlipFlopParams_seedLen,
     AdviceCBParams.toFlipFlopParams_stateLen] using hloop p.advLen le_rfl _
@@ -1257,21 +1036,21 @@ private theorem adviceCB_check {r : ℕ} (p : AdviceCBParams) (hr : r ≤ p.tamp
           (adviceCBInit p (px.2 j) (py.2 j)) h hh) T),
       C.G = Finset.univ.filter (fun j => ∃ i : Fin h, z' j ⟨i.val, i.isLt.trans_le hh⟩ ≠
         z ⟨i.val, i.isLt.trans_le hh⟩) ∧
-      C.S.bad ≤ (122 * (h : ℝ) + 2) * p.subErr ∧
+      C.S.base.bad ≤ (122 * (h : ℝ) + 2) * p.subErr ∧
       C.S.kX = kX - ((r : ℝ) + 1) * p.seedWidth - p.errBits -
         (h : ℝ) * ((8 * (r : ℝ) + 3) * p.seedWidth + 5 * p.errBits) ∧
       C.S.kY = (p.inLenY : ℝ) - p.defBound - ((r : ℝ) + 1) * p.initSeedLen - p.errBits -
         (h : ℝ) * ((2 * (r : ℝ) + 3) * p.seedWidth + 2 * (r : ℝ) * p.stateLen + 3 * p.errBits + 2) ∧
-      C.S.seedErrY C.Q ≤ 7 * p.subErr := by
+      C.S.base.seedErrY C.Q ≤ 7 * p.subErr := by
   classical
   have ⟨hv, hε0⟩ := (⟨p.flipFlopValid, p.toFlipFlopParams.subErr_pos⟩ : _ ∧ _)
   induction h with
   | zero =>
-    let S0 := CondState.init PX PY Prod.fst Prod.fst kX ((p.inLenY : ℝ) - p.defBound) hPX hPY
+    let S0 := TrackedState.init PX PY Prod.fst Prod.fst kX ((p.inLenY : ℝ) - p.defBound) hPX hPY
     let extI := guvTruncExt p.inLenX p.initMinEnt p.initErrBits p.initSeedLen p.seedWidth
     have ⟨hbad2, hkX2, hkY2, hS2err⟩ := S0.ppWeakPar_spec (fun _ py => py.1)
       (fun _ py j => py.2 j) (fun j px => px.2 j) extI hε0.le hε0 hv.extY (S0.hY_of_le (by
-        dsimp only [S0, CondState.init]
+        dsimp only [S0, TrackedState.init]
         rw [logb_inv_subErr, p.toFlipFlopParams_errBits, le_sub_iff_add_le]
         exact_mod_cast (by
           have h := (p.budgets hr (Nat.zero_le p.advLen)).2.2
@@ -1286,14 +1065,14 @@ private theorem adviceCB_check {r : ℕ} (p : AdviceCBParams) (hr : r ≤ p.tamp
           (fun j px => px.2 j) extI hε0, fun p2 py => p.toFlipFlopParams.extY py.1 p2.2.1,
         fun p2 py j => p.toFlipFlopParams.extY (py.2 j) (p2.2.2 j), fun _ _ => 0, ∅,
         fun ⟨⟨_, _⟩, _⟩ hp px hpx py hpy => by
-          obtain ⟨_, _, _, rfl, rfl⟩ := S0.condYX_support _ _ hε0 hp hpx hpy
+          obtain ⟨_, _, _, rfl, rfl⟩ := S0.base.condYX_support _ _ hε0.le hε0.le hp hpx hpy
           exact ⟨rfl, fun _ => rfl, fun _ hj => absurd hj (by simp)⟩⟩,
       Finset.ext fun _ => by simp, ?_, ?_, ?_, hS2err.trans (by
         rw [p.pow_defBound_mul_initErr, p.toFlipFlopParams_subErr]
         linarith [p.subErr_pos])⟩
     all_goals
       simp only [Nat.cast_zero, zero_mul, sub_zero, mul_zero, zero_add]
-      linarith [hbad2, hkX2, hkY2, show S0.bad = 0 from rfl, show S0.kX = kX from rfl,
+      linarith [hbad2, hkX2, hkY2, show S0.base.bad = 0 from rfl, show S0.kX = kX from rfl,
         show S0.kY = (p.inLenY : ℝ) - p.defBound from rfl, logb_inv_subErr p.toFlipFlopParams,
         show (p.toFlipFlopParams.errBits : ℝ) = p.errBits from rfl, p.toFlipFlopParams_subErr]
   | succ h ih =>
@@ -1314,7 +1093,9 @@ private theorem adviceCB_check {r : ℕ} (p : AdviceCBParams) (hr : r ≤ p.tamp
         AdviceCBParams.toFlipFlopParams_stateLen, AdviceCBParams.toFlipFlopParams_errBits] at *
       cast_linarith
 
-/-- **Multi-bit advice correlation-breaking soundness** (CGL16 Lemma 6.9, pp. 31-33). -/
+/-- **Information-theoretic multi-bit advice correlation-breaking soundness**
+([ChattopadhyayGoyalLi2016], `arXiv:1505.00107v1`, §6.3, Lemma 6.9, printed pp. 30-32 / PDF
+pp. 31-33). -/
 theorem adviceCB_close_uniform {r : ℕ} (p : AdviceCBParams) (hr : r ≤ p.tamperBound)
     (PX : PMF (BitString p.inLenX × (Fin r → BitString p.inLenX)))
     (PY : PMF (BitString p.inLenY × (Fin r → BitString p.inLenY)))
@@ -1382,33 +1163,37 @@ theorem adviceCB_extract_close_uniform {r : ℕ} {Output : Type} [Fintype Output
   let leakX (τ : T) (px : BitString p.inLenX × (Fin r → BitString p.inLenX)) : Fin r → Output :=
     fun j => extOut (px.2 j) (zeroExtend (C.qFix τ j))
   let S1 := C.S.condX leakX p.toFlipFlopParams.subErr_pos
-  have hS1seed : S1.seedErrY (fun p1 py => zeroExtend (d' := p.seedWidth) (C.Q p1.1 py)) ≤
+  have hS1seed : S1.base.seedErrY (fun p1 py => zeroExtend (d' := p.seedWidth) (C.Q p1.1 py)) ≤
       7 * p.subErr := by
-    refine (C.S.condX_seedErrY_le leakX p.toFlipFlopParams.subErr_pos
+    refine (C.S.base.condX_seedErrY_le leakX p.toFlipFlopParams.subErr_pos.le
         (fun τ => zeroExtend (d' := p.seedWidth) ∘ C.Q τ)).trans
       ((Finset.sum_le_sum fun τ _ => by
-        by_cases hτ : τ ∈ C.S.good
+        by_cases hτ : τ ∈ C.S.base.good
         · simp only [hτ, ↓reduceIte]
           rw [← PMF.map_comp, ← uniform_map_zeroExtend p.seedWidth_le_stateLen]
           exact mul_le_mul_of_nonneg_left (dist_map_le _ _ _) ENNReal.toReal_nonneg
         · simp [hτ]).trans hserr)
-  have hMain := S1.extractX_dist_le hεOut hextOut (by
-      have hB := (p.budgets hr le_rfl).1
-      simp only [S1, CondState.condX_kX, logb_card_fin_fun, logb_inv_subErr, hkX,
-        AdviceCBParams.toFlipFlopParams_errBits] at hB ⊢
-      cast_linarith)
-    (fun p1 py => zeroExtend (C.Q p1.1 py)) (fun p1 py => (py, p1.2))
-  refine (S1.realJoint_readout_le
+  have hMain := S1.base.readout_dist_le_of_dist (fun _ => Prod.fst)
+    (fun p1 x py => extOut x (zeroExtend (C.Q p1.1 py))) (fun p1 py => (py, p1.2)) hεOut
+    fun p1 hG hS => Cslib.AffineDisperser.Li.dist_strongExtractor_nearUniform_seed_le hextOut
+      ((by
+        have hB := (p.budgets hr le_rfl).1
+        simp only [S1, TrackedState.condX_kX, logb_card_fin_fun, logb_inv_subErr, hkX,
+          AdviceCBParams.toFlipFlopParams_errBits] at hB ⊢
+        cast_linarith : kOut ≤ S1.kX).trans (S1.hX p1 hG hS)) (S1.base.PY p1) _
+  refine (S1.base.realJoint_readout_le S1.hjoint
     (fun p => ((p.2.2, p.1.2), extOut p.2.1.1 (zeroExtend (C.Q p.1.1 p.2.2))))
     (fun px py => ((py, fun j => outOf (px.2 j) (py.2 j) (z' j)), outOf px.1 py.1 z))
     (fun p1 hp px hpx py hpy =>
-      let ⟨hτ, hpx0, hpy0, hov⟩ := C.S.condX_support leakX p.toFlipFlopParams.subErr_pos hp hpx hpy
+      let ⟨hτ, hpx0, hpy0, hov⟩ :=
+        C.S.base.condX_support leakX p.toFlipFlopParams.subErr_pos.le hp hpx hpy
       let ⟨hQ, hQ', hF⟩ := C.hSup p1.1 hτ px hpx0 py hpy0
       Prod.ext (Prod.ext rfl (funext fun j => by
         simp only [← hov, leakX, outOf, adviceCB,
           (hF j ((hG.trans (finset_filter_exists_ne_eq_univ hz)) ▸ Finset.mem_univ j)).symm.trans
             (hQ' j)])) (by simp only [outOf, adviceCB, hQ])) hMain).trans ?_
-  have hbadS1 : S1.bad = C.S.bad + p.subErr := rfl
+  have hbadS1 : S1.base.bad = C.S.base.bad + p.subErr := rfl
+  dsimp only [CondState.seedErrY] at hS1seed
   cast_linarith
 
 /-! ### 7. Non-vacuity and boundary witnesses -/

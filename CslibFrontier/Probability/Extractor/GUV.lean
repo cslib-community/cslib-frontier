@@ -22,7 +22,6 @@ import CslibFrontier.Foundations.Data.BitString.WordOps
 import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Probability.MinEntropy.ChainRule
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.Event
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.Linarith
@@ -83,30 +82,15 @@ open Finset Cslib.Probability.PMF Cslib.BitString
 open scoped BigOperators NNReal
 
 /-! ### Strong-extractor transport and bit-slice utilities -/
-private theorem ofList_ofFn_eq_zeroExtend {n m : ℕ} (x : BitString n) :
-    ofList m (List.ofFn x) = zeroExtend (d' := m) x :=
-  funext fun i => by by_cases h : i.val < n <;> simp [ofList, zeroExtend, h]
-private theorem listRow_zero_ofFn {n m : ℕ} (x : BitString n) :
-    listRow m 0 (List.ofFn x) = List.ofFn (zeroExtend (d' := m) x) := by
-  rw [listRow_zero, ofList_ofFn_eq_zeroExtend]
 private theorem listRow_drop_ofFn {n : ℕ} (x : BitString n) (off len : ℕ) :
     listRow len 0 ((List.ofFn x).drop off) = List.ofFn (sliceBits x off len) := by
   rw [listRow_zero]
   refine congrArg List.ofFn (funext fun i => ?_)
   by_cases hlt : off + i.val < n <;>
     simp [ofList, sliceBits, List.getD_eq_getElem?_getD, hlt]
-private def seedSplitEquiv {a b d : ℕ} (h : d = a + b) :
-    BitString d ≃ BitString a × BitString b where
-  toFun y := (zeroExtend y, sliceBits y a b)
-  invFun p i := if hlt : i.val < a then p.1 ⟨i.val, hlt⟩ else p.2 ⟨i.val - a, by omega⟩
-  left_inv y := funext fun i => by
-    by_cases hlt : i.val < a
-    · simp [zeroExtend, hlt, i.isLt]
-    · simp [sliceBits, hlt, show a + (i.val - a) = i.val by omega, i.isLt]
-  right_inv p := Prod.ext
-    (funext fun i => by simp [zeroExtend, i.isLt, show i.val < d by omega])
-    (funext fun i => by
-      simp [sliceBits, show a + i.val < d by omega, show ¬ a + i.val < a by omega])
+private theorem sliceBits_eq_bitPrefixSplitEquiv_snd {a b d : ℕ} (h : d = a + b) (y : BitString d) :
+    sliceBits y a b = (bitPrefixSplitEquiv h y).2 :=
+  funext fun i => by simp [sliceBits, bitPrefixSplitEquiv, show a + i.val < d by omega]
 private theorem IsStrongExtractor.comp_equiv {Input Input' Seed Seed' Output Output' : Type*}
     [Fintype Seed] [Nonempty Seed] [Fintype Output] [Nonempty Output]
     [Fintype Seed'] [Nonempty Seed'] [Fintype Output'] [Nonempty Output']
@@ -126,50 +110,6 @@ private theorem IsStrongExtractor.comp_equiv {Input Input' Seed Seed' Output Out
     exact congrArg (PMF.uniformOfFintype Seed').map (funext fun s => by simp [ePair])
   rw [hlaw, ← uniformOfFintype_map_equiv ePair, dist_map_of_injective _ _ ePair.injective]
   exact h (source.map eIn) (le_minEntropy_map_of_injOn source heIn.injOn hsource)
-private theorem IsStrongExtractor.comp_seedPrefix {Input Output : Type*} [Fintype Output]
-    [Nonempty Output] {d₁ d₂ : ℕ} (hd : d₁ ≤ d₂) {ext : Input → BitString d₁ → Output} {k ε : ℝ}
-    (h : IsStrongExtractor ext k ε) :
-    IsStrongExtractor (fun x (s : BitString d₂) => ext x (zeroExtend s)) k ε := by
-  intro source hsource
-  let eS := (seedSplitEquiv (Nat.add_sub_of_le hd).symm).symm
-  let eP : (BitString d₁ × Output) × BitString (d₂ - d₁) ≃ BitString d₂ × Output :=
-    ⟨fun p => (eS (p.1.1, p.2), p.1.2), fun q => (((eS.symm q.1).1, q.2), (eS.symm q.1).2),
-      fun ⟨⟨_, _⟩, _⟩ => by simp, fun ⟨_, _⟩ => by simp⟩
-  have hpref (u : BitString d₁) (v : BitString (d₂ - d₁)) : zeroExtend (eS (u, v)) = u :=
-    congrArg Prod.fst ((seedSplitEquiv (Nat.add_sub_of_le hd).symm).right_inv (u, v))
-  have hlaw : (source.bind fun x => (PMF.uniformOfFintype (BitString d₂)).map fun s =>
-      (s, ext x (zeroExtend s))) = ((source.bind fun x => (PMF.uniformOfFintype (BitString d₁)).map
-        fun u => (u, ext x u)).bind fun q =>
-          (PMF.uniformOfFintype (BitString (d₂ - d₁))).map fun v => eP (q, v)) := by
-    rw [← uniformOfFintype_map_equiv eS, ← uniformOfFintype_prod]
-    simp only [PMF.bind_bind, PMF.bind_map, PMF.map_bind, PMF.map_comp, Function.comp_def, hpref,
-      eP, Equiv.coe_fn_mk]
-  have hunif : PMF.uniformOfFintype (BitString d₂ × Output) =
-      (PMF.uniformOfFintype (BitString d₁ × Output)).bind fun q =>
-        (PMF.uniformOfFintype (BitString (d₂ - d₁))).map fun v => eP (q, v) := by
-    rw [← uniformOfFintype_map_equiv eP, ← uniformOfFintype_prod]
-    simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
-  rw [hlaw, hunif]
-  exact (dist_bind_le _ _ _).trans (h source hsource)
-private theorem IsStrongExtractor.comp_outPrefix {Input Seed : Type*} [Fintype Seed]
-    [Nonempty Seed] {m₁ m₂ : ℕ} (hm : m₂ ≤ m₁) {ext : Input → Seed → BitString m₁} {k ε : ℝ}
-    (h : IsStrongExtractor ext k ε) :
-    IsStrongExtractor (fun x s => zeroExtend (d' := m₂) (ext x s)) k ε := by
-  intro source hsource
-  let proj : Seed × BitString m₁ → Seed × BitString m₂ := fun p => (p.1, restrictBitsAddHom hm p.2)
-  have hlaw : (source.bind fun x => (PMF.uniformOfFintype Seed).map fun s =>
-      (s, zeroExtend (d' := m₂) (ext x s))) =
-      (source.bind fun x => (PMF.uniformOfFintype Seed).map fun s => (s, ext x s)).map proj := by
-    simp only [proj, restrictBitsAddHom_eq_zeroExtend, PMF.map_bind, PMF.map_comp,
-      Function.comp_def]
-  have hunif : (PMF.uniformOfFintype (Seed × BitString m₁)).map proj =
-      PMF.uniformOfFintype (Seed × BitString m₂) := by
-    rw [← uniformOfFintype_prod, ← uniformOfFintype_prod, PMF.map_bind]
-    refine congrArg (PMF.uniformOfFintype Seed).bind (funext fun s => ?_)
-    rw [← uniformOfFintype_pi_map_comp_embedding (Fin.castLEEmb hm), PMF.map_comp, PMF.map_comp]
-    rfl
-  rw [hlaw, ← hunif]
-  exact (dist_map_le _ _ proj).trans (h source hsource)
 /-! ### Computable integer Parvaresh-Vardy parameter selection -/
 /-- Pure-integer logarithmic degree/error term for `pvParamsNat`. -/
 @[expose] def pvLogTerm (n ℓ : ℕ) : ℕ := Nat.clog 2 ((2 * n + 8) * (n + 1)) + ℓ
@@ -517,11 +457,12 @@ theorem isStrongExtractor_guvBlockExt {n k m t ℓ : ℕ} (hk : k ≤ n) (ht : 1
     have hlen : guvBlockSeedLen n k m t ℓ = p.seedLen + (mBlk + L - 1) := by
       simp [guvBlockSeedLen, hmulti, p, L, mBlk]
     rw [show guvBlockExt n k m t ℓ = fun x y => zeroExtend (d' := m) (blocksEquiv.symm fun i :
-        Fin B => toeplitzMul (sliceBits y p.seedLen (mBlk + L - 1))
+        Fin B => toeplitzMul (bitPrefixSplitEquiv hlen y).2
           (block (zeroExtend (d' := B * L) (pvCondenserBitString p x (zeroExtend y))) i)) from
-      funext fun x => funext fun y => by simp [guvBlockExt, hmulti, p, B, L, mBlk]]
+      funext fun x => funext fun y => by
+        simp [guvBlockExt, hmulti, p, B, L, mBlk, sliceBits_eq_bitPrefixSplitEquiv_snd hlen]]
     exact ((hcond_pv.comp_isStrongExtractor hmid).comp_equiv id Function.injective_id
-      (seedSplitEquiv hlen) (Equiv.refl _)).mono le_rfl (by linarith)
+      (bitPrefixSplitEquiv hlen) (Equiv.refl _)).mono le_rfl (by linarith)
   · have hk_toep : (m : ℝ) + 2 * Real.logb 2 (((2 : ℝ)⁻¹ ^ ℓ)⁻¹) ≤ (k : ℝ) := by
       rw [inv_pow, inv_inv, Real.logb_two_pow]
       exact_mod_cast hm
@@ -529,11 +470,12 @@ theorem isStrongExtractor_guvBlockExt {n k m t ℓ : ℕ} (hk : k ≤ n) (ht : 1
       (by positivity : (0 : ℝ) < (2 : ℝ)⁻¹ ^ ℓ) hk_toep).1
     have hlen : guvBlockSeedLen n k m t ℓ = p.seedLen + (m + p.outBitLen - 1) := by
       simp [guvBlockSeedLen, hmulti, p]
-    rw [show guvBlockExt n k m t ℓ = fun x y => toeplitzMul (sliceBits y p.seedLen
-        (m + p.outBitLen - 1)) (pvCondenserBitString p x (zeroExtend y)) from
-      funext fun x => funext fun y => by simp [guvBlockExt, hmulti, p]]
+    rw [show guvBlockExt n k m t ℓ = fun x y => toeplitzMul (bitPrefixSplitEquiv hlen y).2
+        (pvCondenserBitString p x (zeroExtend y)) from
+      funext fun x => funext fun y => by
+        simp [guvBlockExt, hmulti, p, sliceBits_eq_bitPrefixSplitEquiv_snd hlen]]
     exact ((hcond_pv.comp_isStrongExtractor hmid).comp_equiv id Function.injective_id
-      (seedSplitEquiv hlen) (Equiv.refl _)).mono le_rfl (by linarith)
+      (bitPrefixSplitEquiv hlen) (Equiv.refl _)).mono le_rfl (by linarith)
 /-! ### Recursive optimal-seed GUV09 strong extractor (Vadhan 2012, Theorem 6.36) -/
 /-- Base seed length `d` shared across all recursion levels of `guvRecExtAux`. -/
 @[expose] def guvBaseSeedLen (n ℓ₀ : ℕ) : ℕ := 9 * guvBlockSeedSlack n 18 ℓ₀ + 64
@@ -890,23 +832,30 @@ private theorem isStrongExtractor_guvStepExt {n d ℓ₀ k : ℕ} {εSub : ℝ}
     ((show 1 ≤ 64 by decide).trans hb.d_ge) hL_le_n
     ((le_pvParamsNat_outBitLen (by decide) n k ℓ₀).trans hL_ge) hL_ge hsub_ge hsub
     (by simpa using hext₂)
+  have hlen : guvStepSeedLen n d ℓ₀ = p.seedLen + guvBlockSeedLen n (2 * d) d 16 ℓ₀ := rfl
+  rw [show guvStepExt n d ℓ₀ k subExt = fun x y =>
+      let z := pvCondenserBitString p x (zeroExtend y)
+      subExt (guvSubK n k ℓ₀) (zeroExtend (d' := n) (zeroExtend (d' := guvHalfLen n k ℓ₀) z))
+        (guvBlockExt n (2 * d) d 16 ℓ₀ (zeroExtend (d' := n) (sliceBits z (guvHalfLen n k ℓ₀)
+          (guvHalfLen n k ℓ₀))) (bitPrefixSplitEquiv hlen y).2) from
+    funext fun x => funext fun y => by
+      simp [guvStepExt, p, sliceBits_eq_bitPrefixSplitEquiv_snd hlen]]
   refine ((hcond_pv.comp_isStrongExtractor hmid).comp_equiv id Function.injective_id
-    (seedSplitEquiv (show guvStepSeedLen n d ℓ₀ = p.seedLen + guvBlockSeedLen n (2 * d) d 16 ℓ₀
-      from rfl)) (Equiv.refl _)).mono le_rfl ?_
+    (bitPrefixSplitEquiv hlen) (Equiv.refl _)).mono le_rfl ?_
   push_cast
   linarith
 private def seedFourEquiv (ds : ℕ) :
     BitString (4 * ds) ≃ BitString ds × BitString ds × BitString ds × BitString ds :=
-  (seedSplitEquiv (a := ds) (b := 3 * ds) (by omega)).trans
-    (Equiv.prodCongr (Equiv.refl _) ((seedSplitEquiv (a := ds) (b := 2 * ds) (by omega)).trans
-      (Equiv.prodCongr (Equiv.refl _) (seedSplitEquiv (a := ds) (b := ds) (by omega)))))
+  (bitPrefixSplitEquiv (a := ds) (b := 3 * ds) (by omega)).trans
+    (Equiv.prodCongr (Equiv.refl _) ((bitPrefixSplitEquiv (a := ds) (b := 2 * ds) (by omega)).trans
+      (Equiv.prodCongr (Equiv.refl _) (bitPrefixSplitEquiv (a := ds) (b := ds) (by omega)))))
 private theorem seedFourEquiv_zeroExtend {ds d : ℕ} (h4 : 4 * ds ≤ d) (y : BitString d) :
     seedFourEquiv ds (zeroExtend y) =
       (sliceBits y (0 * ds) ds, sliceBits y (1 * ds) ds,
         sliceBits y (2 * ds) ds, sliceBits y (3 * ds) ds) := by
   refine Prod.ext ?_ (Prod.ext ?_ (Prod.ext ?_ ?_)) <;>
   · funext b
-    simp only [seedFourEquiv, seedSplitEquiv, Equiv.trans_apply, Equiv.prodCongr_apply,
+    simp only [seedFourEquiv, bitPrefixSplitEquiv, Equiv.trans_apply, Equiv.prodCongr_apply,
       Equiv.coe_fn_mk, Equiv.refl_apply, Prod.map_apply, sliceBits, zeroExtend]
     split_ifs <;> try omega
     exact congrArg y (Fin.ext (by
@@ -1239,9 +1188,20 @@ private theorem isStrongExtractor_guvRateExt {n ℓ : ℕ} :
       (pow_le_one₀ (by positivity) (by norm_num)) hext_prev
       ((isStrongExtractor_guvExt ⟨n, guvRateRemK ℓ (r + 1) k, ℓ⟩ (hrem_le.trans hkn)
         hrem_ge).mono hchain_k le_rfl)
-    refine ⟨(hprod.comp_equiv id Function.injective_id
-        (seedSplitEquiv (show (r + 2) * guvSeedLen n ℓ = (r + 1) * guvSeedLen n ℓ +
-          guvSeedLen n ℓ by ring)) (Fin.appendEquiv _ _)).mono le_rfl (by
+    have hlen : (r + 2) * guvSeedLen n ℓ = (r + 1) * guvSeedLen n ℓ + guvSeedLen n ℓ := by ring
+    have heq : guvRateExt n ℓ (r + 1) k = fun x y =>
+        Fin.appendEquiv (guvRateOutLen ℓ r k)
+          (GUVParams.outLen ⟨n, guvRateRemK ℓ (r + 1) k, ℓ⟩)
+          (guvRateExt n ℓ r k x (bitPrefixSplitEquiv hlen y).1,
+            guvExt ⟨n, guvRateRemK ℓ (r + 1) k, ℓ⟩ x (bitPrefixSplitEquiv hlen y).2) :=
+      funext fun x => funext fun y => by
+        change Fin.append (guvRateExt n ℓ r k x (zeroExtend y))
+          (guvExt ⟨n, guvRateRemK ℓ (r + 1) k, ℓ⟩ x
+            (sliceBits y ((r + 1) * guvSeedLen n ℓ) (guvSeedLen n ℓ))) = _
+        rw [sliceBits_eq_bitPrefixSplitEquiv_snd hlen]
+        rfl
+    refine ⟨heq ▸ (hprod.comp_equiv id Function.injective_id (bitPrefixSplitEquiv hlen)
+        (Fin.appendEquiv _ _)).mono le_rfl (by
           change _ + (2 : ℝ)⁻¹ ^ ℓ + (2 : ℝ)⁻¹ ^ ℓ ≤ _
           push_cast
           linarith), ?_⟩
