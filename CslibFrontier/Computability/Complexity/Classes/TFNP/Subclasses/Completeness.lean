@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses
-public import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
+import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
 import CslibFrontier.Tactic.PolyTime
 
 /-!

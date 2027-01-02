@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -93,8 +93,7 @@ private theorem computableInPolyTime_flipInput {α : Type} {enc : α ↪ List Bo
     (hu : ComputableInPolyTime u enc encBits) (hi : ComputableInPolyTime i enc encUnary) :
     ComputableInPolyTime (fun a => flipInput (u a) (i a)) enc encBits := by
   unfold flipInput
-  exact listToBits.comp (listSetWithInput encBool (bitsToList.comp hu) hi
-    (bool_not.comp (bitsGetDWithInput hu hi false)))
+  polytime
 
 end CircuitFlip
 
@@ -145,29 +144,23 @@ open CircuitFlip in
 /-- The cost circuit can be evaluated on each input obtained by a single-bit flip. The first
 strictly improving input, or the original input if none exists, gives the `PLS` neighbor map. -/
 theorem CircuitFlip_mem_PLS : CircuitFlip ∈ PLS encCircuitFlip := by
-  have hw : ComputableInPolyTime CircuitFlipInstance.inputWidth encCircuitFlip encUnary :=
-    encCircuitFlip_inputWidth_polyTime id'
+  have hw : ComputableInPolyTime CircuitFlipInstance.inputWidth encCircuitFlip encUnary := by
+    polytime
   have hc : ComputableInPolyTime (fun inst => inst.circuit.code) encCircuitFlip encCode :=
     (encCircuitFlip_circuit_polyTime id').of_enc_eq (fun _ => rfl)
   have hcost : ComputableInPolyTime (fun p : CircuitFlipInstance × List Bool => cost p.1 p.2)
-      (encProd encCircuitFlip encBits) encNat :=
-    computableInPolyTime_binaryValue_comp (computableInPolyTime_evalCircuitOutputs
-      (hc.comp (fst encCircuitFlip encBits)) (snd encCircuitFlip encBits))
+      (encProd encCircuitFlip encBits) encNat := by
+    polytime [cost]
   have himprove : ComputableInPolyTime improve (encProd encCircuitFlip encBits) encBits := by
     let encP := encProd encCircuitFlip encBits
     have hflip : ComputableInPolyTime
         (fun p : (CircuitFlipInstance × List Bool) × ℕ => flipInput p.1.2 p.2)
-        (encProd encP encUnary) encBits :=
-      computableInPolyTime_flipInput ((snd encCircuitFlip encBits).comp (fst encP encUnary))
-        (snd encP encUnary)
+        (encProd encP encUnary) encBits := by
+      apply computableInPolyTime_flipInput <;> polytime
     have htest : ComputableInPolyTime (fun p : (CircuitFlipInstance × List Bool) × ℕ =>
         improves p.1 p.2) (encProd encP encUnary) encBool := by
-      unfold improves
-      exact binary_lt' (hcost.comp (((fst encCircuitFlip encBits).comp
-        (fst encP encUnary)).prod hflip)) (hcost.comp (fst encP encUnary))
-    have hfind := findWithInput (range.comp (hw.comp (fst encCircuitFlip encBits))) htest
-    exact optionElimWithInput (body := fun p i => flipInput p.2 i)
-      hfind (snd encCircuitFlip encBits) hflip
+      polytime [improves]
+    polytime [improve]
   rw [eq_localOptRel]
   exact localOptRel_mem_PLS hw himprove hcost (fun a u hu => (length_improve (a, u)).trans hu)
 
@@ -338,10 +331,7 @@ private theorem readRegister_polyTime {r : α × List Bool → Bool}
     (hr : ComputableInPolyTime r (encProd enc encBits) encBool) :
     ComputableInPolyTime (fun p : α × List Bool => readRegister (n p.1) (r p) p.2)
       (encProd enc encBits) encBits := by
-  unfold readRegister
-  have ht := bitsTail.comp (snd enc encBits)
-  have hwidth := hn.comp (fst enc encBits)
-  exact hr.ite (bitsDropWithInput ht hwidth) (bitsTakeWithInput ht hwidth)
+  polytime [readRegister]
 
 private theorem activeRegister_polyTime (hn : ComputableInPolyTime n enc encUnary) :
     ComputableInPolyTime (fun p : α × List Bool => activeRegister (n p.1) p.2)
@@ -354,13 +344,10 @@ private theorem registerCost_polyTime (hn : ComputableInPolyTime n enc encUnary)
     ComputableInPolyTime (fun p : α × List Bool =>
       registerCost (n p.1) (fun u => N (p.1, u)) (fun u => C (p.1, u)) p.2)
       (encProd enc encBits) encNat := by
-  have ha := activeRegister_polyTime hn
-  have hp := (fst enc encBits).prod ha
-  have hi := readRegister_polyTime hn
-    (bool_not.comp (bitsHeadDWithInput (snd enc encBits) (const false)))
-  have hm := bitsCountWithInput (bitsZipWithInput (· != ·) hi (hN.comp hp)) (const true)
-  have hfactor := unary_to_binary.comp (unary_add' (hn.comp (fst enc encBits)) (const 1))
-  exact binary_add' (binary_mul.comp (hfactor.prod (hC.comp hp))) (unary_to_binary.comp hm)
+  have := activeRegister_polyTime hn
+  have := readRegister_polyTime hn
+    (r := fun p => !(p.2.headD false)) (by polytime)
+  polytime [registerCost, mismatches]
 
 end Uniform
 
@@ -376,23 +363,16 @@ theorem LocalOpt_searchReducible_CircuitFlip : SearchReducible encLocalOpt encCi
     evalCircuitCode p.1.1 p.1.2.1 p.2
   let C (p : (ℕ × CircuitCode × CircuitCode) × List Bool) :=
     binaryValue (evalCircuitOutputs p.1.2.2 p.2)
-  have hn : ComputableInPolyTime n encLocalOpt encUnary := fst _ _
-  have hp := fst encLocalOpt encBits
-  have hu := snd encLocalOpt encBits
-  have hcodes := hp.snd'
-  have hN : ComputableInPolyTime N (encProd encLocalOpt encBits) encBits :=
-    computableInPolyTime_evalCircuitCode (hn.comp hp) hcodes.fst' hu
-  have hC : ComputableInPolyTime C (encProd encLocalOpt encBits) encNat :=
-    computableInPolyTime_binaryValue_comp (computableInPolyTime_evalCircuitOutputs hcodes.snd' hu)
-  have hwidth := unary_add' (unary_mul' (const 2) hn) (const 1)
+  have hn : ComputableInPolyTime n encLocalOpt encUnary := by polytime [n]
+  have hN : ComputableInPolyTime N (encProd encLocalOpt encBits) encBits := by polytime [N]
+  have hC : ComputableInPolyTime C (encProd encLocalOpt encBits) encNat := by polytime [C]
+  have hwidth : ComputableInPolyTime (fun a => 2 * n a + 1) encLocalOpt encUnary := by polytime
   obtain ⟨m, circuits, hm, hcode, hsem⟩ :=
     exists_uniformCostCircuitFamily hwidth (registerCost_polyTime hn hN hC)
   have hform : ComputableInPolyTime
       (fun a => CircuitFlipInstance.mk (2 * n a + 1) (m a) (circuits a))
-      encLocalOpt encCircuitFlip :=
-    encCircuitFlip_mk_polyTime hwidth hm
-      (hcode.of_enc_eq (encD := encBits)
-        (g := fun a => encCode (circuits a).code) (fun _ => rfl))
+      encLocalOpt encCircuitFlip := by
+    polytime
   apply SearchReducible.of_isTotalSearch CircuitFlip.isTotalSearch hform
     (activeRegister_polyTime hn)
   intro a w hw
