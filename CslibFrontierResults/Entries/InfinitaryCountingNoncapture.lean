@@ -46,6 +46,7 @@ register_result "infinitary-counting-logic-noncapture" where
     three variables over a non-trivial finite Abelian group. The query here is a special case of \
     linear systems over the two-element field, with equations of unbounded length, and neither \
     source states the result for it. The proof uses a variant of the graphs of \
-    CaiFurerImmerman1992, with one triangle for each base edge. Fixed-point logic with counting, \
-    its translation into C^ω_∞ω, and Theorem 4 itself are not formalized. The empty graph is in \
-    the class and the graph with one vertex is not."
+    CaiFurerImmerman1992, with one triangle for each base edge. Theorem 4 itself is not \
+    formalized. The same class for a fixed-point logic with counting, with one sort of variables, \
+    is in polynomial-time-query-outside-fixed-point-counting; Remark 7.2 is not claimed as \
+    stated. The empty graph is in the class and the graph with one vertex is not."
