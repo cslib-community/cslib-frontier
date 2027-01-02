@@ -5,6 +5,7 @@ Authors: Dave Golland
 -/
 
 module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.CircuitFlip
 import CslibFrontier.Computability.Circuit.Boolean.Formula
