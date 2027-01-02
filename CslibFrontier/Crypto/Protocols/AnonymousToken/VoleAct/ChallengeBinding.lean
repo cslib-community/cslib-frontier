@@ -283,8 +283,8 @@ structure VoleAct653ChalBindTraceInv {PK SK Sig SpendProof : Type}
   pendBound : ∀ hps, some hps ∈ tr.st.pendingSpends → hps.pending.tNext ≤ u64Max
   /-- Every logged honest opening has `t ≤ u64Max`. -/
   openBound : ∀ p ∈ tr.honestOpenings, p.1 ≤ u64Max
-  /-- Every honest nullifier derives from a logged honest opening via `voleAct653Nf π`. -/
-  nfOpen : ∀ nf ∈ tr.st.honestNullifiers, ∃ p ∈ tr.honestOpenings, voleAct653Nf π p.1 p.2 = nf
+  /-- Every honest `(ctx, nf)` derives `nf` from a logged honest opening via `voleAct653Nf π`. -/
+  nfOpen : ∀ cn ∈ tr.st.honestNullifiers, ∃ p ∈ tr.honestOpenings, voleAct653Nf π p.1 p.2 = cn.2
   /-- Every simulated spend statement in `tr.qSim` appears in `tr.st.logged`. -/
   qSimLogged : ∀ stmt ∈ tr.qSim,
     (⟨stmt.nf, stmt.ctxCred, stmt.chal, stmt.debit⟩ :
@@ -300,7 +300,8 @@ theorem voleAct653_chalBind_of_noBadEvents {PK SK Sig SpendProof : Type}
     {ext : VoleAct653SpendStmt PK → SpendProof → Option (VoleAct653SpendWit Sig)}
     {out : ACT.ChalBindOutput (voleAct653Types PK SK Sig SpendProof)}
     {tr : VoleAct653ChalBindTrace PK SK Sig SpendProof}
-    (hNfOpen : ∀ nf ∈ tr.st.honestNullifiers, ∃ p ∈ tr.honestOpenings, voleAct653Nf π p.1 p.2 = nf)
+    (hNfOpen : ∀ cn ∈ tr.st.honestNullifiers,
+      ∃ p ∈ tr.honestOpenings, voleAct653Nf π p.1 p.2 = cn.2)
     (hOpenBound : ∀ p ∈ tr.honestOpenings, p.1 ≤ u64Max)
     (hQSimLogged : ∀ stmt ∈ tr.qSim,
       ∃ e ∈ tr.st.logged,
@@ -318,20 +319,21 @@ theorem voleAct653_chalBind_of_noBadEvents {PK SK Sig SpendProof : Type}
   dsimp only [ACT.chalBindAccept, voleAct653Scheme] at hacc
   split_ifs at hacc with hcond
   · simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
-    have hwin : out.req.nf ∈ tr.st.honestNullifiers ∧
+    obtain ⟨hHon, _, hNotLog⟩ : (out.ctxIss, out.req.nf) ∈ tr.st.honestNullifiers ∧
+        (out.ctxIss, out.req.nf) ∉ tr.st.spentNfs ∧
         (⟨out.req.nf, out.ctxIss, out.chal, out.req.debit⟩ :
           ACT.ChalBindEntry (voleAct653Types PK SK Sig SpendProof)) ∉ tr.st.logged := by
       simpa using hacc
     have hfresh : tr.targetStmt out ∉ tr.qSim := fun hmem => by
       obtain ⟨⟨enf, ectx, echal, espent⟩, heMem, rfl, rfl, rfl, rfl⟩ := hQSimLogged _ hmem
-      exact hwin.2 heMem
+      exact hNotLog heMem
     have hex : ∃ wit, ext (tr.targetStmt out) out.req.proof = some wit ∧
         VoleAct653SpendRel π sig (tr.targetStmt out) wit := by
       by_contra hno
       exact hNoSE ⟨(tr.targetStmt out, out.req.proof), List.mem_singleton_self _,
         hcond.2, hfresh, hno⟩
     obtain ⟨wit, hExt, hRel⟩ := hex
-    obtain ⟨p, hpMem, hpNf⟩ := hNfOpen out.req.nf hwin.1
+    obtain ⟨p, hpMem, hpNf⟩ := hNfOpen (out.ctxIss, out.req.nf) hHon
     by_cases heq : (wit.t, wit.r) = p
     · exact hNoRec ⟨wit, hExt, hRel, heq ▸ hpMem⟩
     · exact hNoColl ⟨wit, p, hExt, hRel, hpMem, hOpenBound p hpMem, heq,
@@ -453,10 +455,10 @@ theorem voleAct653ChalBindTraceOracle_preserves_inv {PK SK Sig SpendProof : Type
         split at hver <;> grind
       simp only [updateChalBindTrace, hget, List.length_cons, Nat.succ_ne_self, ↓reduceIte]
       exact ⟨hpk, ⟨fun h hm => hinv.tokOpen h (mem_set_none_imp hm), hpend_upd, hinv.openBound,
-        fun nf hnf => (List.mem_cons.mp hnf).elim
+        fun cn hcn => (List.mem_cons.mp hcn).elim
           (fun h => h.symm ▸ ⟨(ht.token.t, ht.token.r),
             hinv.tokOpen ht (List.mem_of_getElem? hget), (hvs_eq.1.trans hsr_props.1).symm⟩)
-          (hinv.nfOpen nf),
+          (hinv.nfOpen cn),
         fun stmt hstmt => (List.mem_cons.mp hstmt).elim
           (fun h => by simp [h, ← hvs_eq.1, ← hvs_eq.2])
           (fun h => List.mem_cons_of_mem _ (hinv.qSimLogged stmt h))⟩⟩
@@ -762,8 +764,8 @@ theorem rawNf_chalBind_eq_one {PK SK Sig SpendProof : Type}
         ACT.ChalBindEntry (actTypes (voleActCarriers PK SK Sig SpendProof))) ≠
         ⟨sreq.nf, ctx, chal₁, vs.spent⟩ := fun h => hChal (ACT.ChalBindEntry.mk.inj h).2.2.1.symm
     simp only [ACT.chalBindAccept, S, voleActScheme, commitProveACT, voleActConfig, hkp.2, h1le,
-      hpf_ok, decide_true, Bool.and_self, ↓reduceIte, hvs_nf, List.mem_singleton, true_and,
-      hneEntry, not_false_eq_true]
+      hpf_ok, decide_true, Bool.and_self, ↓reduceIte, hvs_nf, List.mem_singleton, List.not_mem_nil,
+      true_and, hneEntry, not_false_eq_true]
   change Experiment.succProbability
     (ACT.chalBindExperiment S mode
       (rawNfChalBindAdv π spendSys.prove ctx chal₁ chal₂ fallbackProof)) = 1
