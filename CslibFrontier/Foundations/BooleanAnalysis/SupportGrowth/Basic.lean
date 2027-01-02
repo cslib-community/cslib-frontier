@@ -99,10 +99,6 @@ theorem exists_flipOn_eq [DecidableEq ι] {x y : ι → Bool} (agree : ∀ i ∉
 @[expose] def IsSupport (k : ℕ) (B : Set (ι → Bool)) : Prop :=
   ∃ Q ∈ lowDegree ℝ ι k, Function.support Q = B
 
-theorem IsSupport.mono {k k' : ℕ} (h : IsSupport k B) (hk : k ≤ k') : IsSupport k' B :=
-  let ⟨Q, hQ, hB⟩ := h
-  ⟨Q, lowDegree_mono hk hQ, hB⟩
-
 /-- A generic linear combination of two functions is nonzero wherever one of them is. -/
 theorem IsSupport.union [Finite ι] {k : ℕ} (hB : IsSupport k B) (hB' : IsSupport k B') :
     IsSupport k (B ∪ B') := by
