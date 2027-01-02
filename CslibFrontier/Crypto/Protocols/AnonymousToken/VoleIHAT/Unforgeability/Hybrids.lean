@@ -41,21 +41,6 @@ open scoped ENNReal NNReal
 
 section Helpers
 
-lemma toOuterMeasure_le_of_support {α : Type} {p : PMF α} {S T : Set α}
-    (h : ∀ x ∈ p.support, x ∈ S → x ∈ T) : p.toOuterMeasure S ≤ p.toOuterMeasure T := by
-  simp_rw [Cslib.Probability.PMF.toOuterMeasure_eq_tsum_mul_indicator]
-  refine Cslib.Probability.PMF.tsum_mul_mono_support p fun x hx => ?_
-  by_cases hs : x ∈ S
-  · simp [Set.indicator_of_mem hs, Set.indicator_of_mem (h x hx hs)]
-  · simp [Set.indicator_of_notMem hs]
-
-lemma map_decide_mem_apply_true {α : Type*} (μ : PMF α) (S : Set α) [DecidablePred (· ∈ S)] :
-    (μ.map fun x => decide (x ∈ S)) true = μ.toOuterMeasure S := by
-  rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-  congr 1
-  ext x
-  simp
-
 lemma tsum_swap_outer1 {ι α : Type*} (w : ι → ℝ≥0∞) (u : α → ℝ≥0∞) (f : ι → α → ℝ≥0∞) :
     (∑' k, w k * ∑' a, u a * f k a) = ∑' a, u a * ∑' k, w k * f k a := by
   simp_rw [← ENNReal.tsum_mul_left]
@@ -1198,7 +1183,7 @@ private lemma def2G1_to_g2_injective_keys (hCap : p.maxShowsCap = some maxCtr) {
     have hDrop : (g2 tA.toVoleOracles nfHon).toOuterMeasure {y | bad₂ y.2} ≤
         (g2 tA.toVoleOracles nfHon).toOuterMeasure
           {y | ∃ j : Fin B.qHon, keys j ∈ y.2.queriedDeriveKeys} :=
-      toOuterMeasure_le_of_support fun x hx hbad =>
+      PMF.toOuterMeasure_mono _ fun x ⟨hbad, hx⟩ =>
         hbad.elim id fun hlt => (not_lt_of_ge (def2G2Handler_support_bounds p sim vithVerify
           maxCtr B hqV tA.toVoleOracles nfHon A hB hx).2.2.2.1 hlt).elim
     refine hBound.trans (add_le_add ((add_le_add le_rfl hDrop).trans_eq (by

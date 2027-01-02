@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.VoleIHAT.Unforgeability.Branches
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSign.Salted
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
@@ -427,13 +428,6 @@ private lemma lazyLookup_aux_channel {K V : Type} [DecidableEq K] [Fintype V] [N
   cases l.lookup k <;>
     simp [ProbComp.eval_uniform, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def, hUpd]
 
-lemma lookup_cons_eq_ite {K V : Type} [DecidableEq K] (k k' : K) (y : V) (l : List (K × V)) :
-    ((k, y) :: l).lookup k' = if k' = k then some y else l.lookup k' := by
-  by_cases h : k' = k
-  · subst h
-    simp
-  · simp [List.lookup_cons, beq_eq_false_iff_ne.mpr h, h]
-
 private lemma lazyLookup_toAuxCache [DecidableEq Key] [DecidableEq Context]
     [Fintype ComDigest] [Nonempty ComDigest] [Fintype Nullifier] [Nonempty Nullifier]
     {maxCtr qHon : ℕ}
@@ -465,7 +459,7 @@ private lemma lazyLookup_toAuxCache [DecidableEq Key] [DecidableEq Context]
     · simp only [Function.update_of_ne h]
       cases q with
       | com _ =>
-        simp only [toAuxCache, lookup_cons_eq_ite, ite_eq_right_iff]
+        simp only [toAuxCache, List.lookup_cons_eq_ite, ite_eq_right_iff]
         exact fun he => (h (he ▸ rfl)).elim
       | derive _ _ _ | nfHon _ _ _ => rfl
   · by_cases h : q = .derive k ctx ctr
@@ -474,7 +468,8 @@ private lemma lazyLookup_toAuxCache [DecidableEq Key] [DecidableEq Context]
     · simp only [Function.update_of_ne h]
       cases q with
       | derive _ _ _ =>
-        simp only [toAuxCache, lookup_cons_eq_ite, Prod.ext_iff, ← Fin.ext_iff, ite_eq_right_iff]
+        simp only [toAuxCache, List.lookup_cons_eq_ite, Prod.ext_iff, ← Fin.ext_iff,
+          ite_eq_right_iff]
         exact fun ⟨h1, h2, h3⟩ => (h (by rw [h1, h2, h3])).elim
       | com _ | nfHon _ _ _ => rfl
   · by_cases h : q = .nfHon h ctx ctr
@@ -483,7 +478,8 @@ private lemma lazyLookup_toAuxCache [DecidableEq Key] [DecidableEq Context]
     · simp only [Function.update_of_ne h]
       cases q with
       | nfHon _ _ _ =>
-        simp only [toAuxCache, lookup_cons_eq_ite, Prod.ext_iff, ← Fin.ext_iff, ite_eq_right_iff]
+        simp only [toAuxCache, List.lookup_cons_eq_ite, Prod.ext_iff, ← Fin.ext_iff,
+          ite_eq_right_iff]
         exact fun ⟨h1, h2, h3⟩ => (h (by rw [h1, h2, h3])).elim
       | com _ | derive _ _ _ => rfl
 

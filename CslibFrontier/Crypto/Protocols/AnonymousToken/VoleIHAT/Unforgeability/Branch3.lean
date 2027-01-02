@@ -8,12 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.VoleIHAT.Unforgeability.SaltedForger
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.LazyDraw
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Union
@@ -673,11 +675,12 @@ private lemma def2Branch3_le_qKeyGen_mul_worldGame [DecidableEq Key] [Fintype Ke
   rw [← ENNReal.coe_le_coe]
   simp only [Game.succProbability, ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_natCast,
     ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)]
-  simp only [def2Branch3Game, def2BranchGame, PMF.bind_apply, map_decide_mem_apply_true]
+  simp only [def2Branch3Game, def2BranchGame, PMF.bind_apply,
+    Cslib.Probability.PMF.map_decide_apply_true, Set.ofPred_mem_eq]
   by_cases hKG : B.qKeyGen = 0
   · refine (le_of_eq (tsum_eq_zero_iff.mpr fun tbl => mul_eq_zero.mpr (Or.inr
       (tsum_eq_zero_iff.mpr fun nfHon => mul_eq_zero.mpr (Or.inr (le_antisymm
-        ((toOuterMeasure_le_of_support (T := ∅) fun ⟨_, stA, _⟩ hx ⟨_, _, a, ha, _⟩ => by
+        ((PMF.toOuterMeasure_mono _ (t := ∅) fun ⟨_, stA, _⟩ ⟨⟨_, _, a, ha, _⟩, hx⟩ => by
           have hlen : stA.keys.length ≤ B.qKeyGen :=
             def2ExtractRun_keys_length_le p maxCtr B sim vithVerify A Ext tbl nfHon hB hx
           omega).trans (by simp)) zero_le)))))).trans zero_le
@@ -712,7 +715,7 @@ private def postBranch3Set [DecidableEq PK] (p : VParams)
 private lemma toOuterMeasure_exists_fin_le {α : Type} {n : ℕ} (μ : PMF α) (S : ℕ → Set α)
     (E : Set α) (hSub : ∀ x ∈ μ.support, x ∈ E → ∃ a : Fin n, x ∈ S a.val) :
     μ.toOuterMeasure E ≤ ∑ a : Fin n, μ.toOuterMeasure (S a.val) :=
-  (toOuterMeasure_le_of_support fun x hx hE => Set.mem_iUnion.mpr (hSub x hx hE)).trans
+  (μ.toOuterMeasure_mono fun x ⟨hE, hx⟩ => Set.mem_iUnion.mpr (hSub x hx hE)).trans
     ((MeasureTheory.measure_iUnion_le _).trans (le_of_eq (tsum_fintype _)))
 
 private lemma evalForgerTag_liftEager_unit [Fintype Salt] [Nonempty Salt] [Inhabited Nullifier]
@@ -1113,7 +1116,7 @@ private lemma runExtAll_branch3_le_runCandAll [DecidableEq PK] [DecidableEq ComD
               fun ⟨t', w, htl, hbw⟩ => ⟨t', w, Or.inr htl, hbw⟩⟩
         · change μCandRest.toOuterMeasure _ ≤ (μCandRest.map (ws :: ·)).toOuterMeasure _
           rw [PMF.toOuterMeasure_map_apply]
-          exact toOuterMeasure_le_of_support fun restWs _ ⟨t', cs, w, hmem', hw, hbw⟩ =>
+          exact μCandRest.toOuterMeasure_mono fun restWs ⟨⟨t', cs, w, hmem', hw, hbw⟩, _⟩ =>
             ⟨t', cs, w, List.mem_cons_of_mem _ hmem', hw, hbw⟩
   refine (le_of_eq (congrArg _ (Set.ext fun ws => ?_))).trans (hInd outs)
   exact ⟨fun ⟨t, w, a, ha, hidx, hzip, hpk, hunm, htag⟩ =>
@@ -1172,10 +1175,10 @@ private lemma memoize_tagLog_lookup_step [DecidableEq ComDigest] [DecidableEq Co
     ⟨hlk, hc'⟩ | ⟨-, -, hc'⟩
   · dsimp only at hc'
     subst hc'
-    by_cases heq : q' = q <;> simp [lookup_cons_eq_ite, heq, hlk, hlog q']
+    by_cases heq : q' = q <;> simp [List.lookup_cons_eq_ite, heq, hlk, hlog q']
   · dsimp only at hc'
     subst hc'
-    by_cases heq : q' = q <;> simp [lookup_cons_eq_ite, heq, hlog q']
+    by_cases heq : q' = q <;> simp [List.lookup_cons_eq_ite, heq, hlog q']
 
 private def postSharpSet [DecidableEq PK] [DecidableEq ComDigest] [DecidableEq Context]
     [DecidableEq Salt] (p : VParams) (pkStar : PK) (signed : List (ComDigest × Context))
@@ -1380,11 +1383,11 @@ private lemma sharp_split_queried_unqueried (hB : RomDef2AdversaryBounded A B) :
         hCands).trans (Nat.mul_le_mul_right CExt.qCand
           (OutputSatisfies.of_mem_support_runWith hInvProg hA').1)
       rw [PMF.toOuterMeasure_map_apply]
-      refine (toOuterMeasure_le_of_support ?_).trans
+      refine (PMF.toOuterMeasure_mono _ ?_).trans
         ((unqueried_cand_hit_le p (RandomOracle.ofList cache)
           ((outs.zip cands).flatMap fun tc => tc.2.map (tc.1, ·))).trans
           (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hFlatLen) zero_le))
-      rintro h hhm ⟨t, cs, w, hzip, hw, a, ha, hidx, hpk, hunm, hh⟩
+      rintro h ⟨⟨t, cs, w, hzip, hw, a, ha, hidx, hpk, hunm, hh⟩, hhm⟩
       cases hlk : cache.lookup ((w.com, t.ctxIss), w.salt) with
       | some y =>
         exact absurd ⟨a, t, cs, w, ha, hidx, hzip, hw, hpk, hunm, hlk.trans (congrArg some

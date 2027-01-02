@@ -12,6 +12,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.Ring
@@ -1367,9 +1368,9 @@ private lemma def2Flat_le_simExt_add_branches [DecidableEq Context] [DecidableEq
         ← PMF.toOuterMeasure_map_apply]
       exact congrArg (PMF.toOuterMeasure · {true}) (by
         simp [joint, PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_const])]
-  refine ((toOuterMeasure_le_of_support
-    (T := extFail ∪ (proj3 ⁻¹' def2Branch1Event O maxCtr ∪
-      (proj3 ⁻¹' def2Branch2Event O ∪ proj3 ⁻¹' def2Branch3Event p O))) fun x hmem hAcc => by
+  refine ((joint.toOuterMeasure_mono
+    (t := extFail ∪ (proj3 ⁻¹' def2Branch1Event O maxCtr ∪
+      (proj3 ⁻¹' def2Branch2Event O ∪ proj3 ⁻¹' def2Branch3Event p O))) fun x ⟨hAcc, hmem⟩ => by
     supp_cases hmem [joint] with ⟨⟨outs, stA⟩, hA, ws, hws, ⟨oks, s'⟩, hoks, rfl⟩
     by_cases hEF : (outs, stA, ws, oks) ∈ extFail
     · exact Or.inl hEF
@@ -1468,7 +1469,7 @@ theorem def2Strong_le_of_branches [DecidableEq PK] [DecidableEq Context] [Decida
         exact (def2Flat_le_simExt_add_branches p maxCtr sim vithVerify tbl A B nfHon hB hCap
           hvVerify Ext).trans (add_le_add (add_le_add (add_le_add hEB le_rfl) le_rfl) le_rfl)
       simp only [def2G2Game, def2Branch1Game, def2Branch2Game, def2Branch3Game, def2BranchGame,
-        PMF.bind_apply, map_decide_mem_apply_true]
+        PMF.bind_apply, Cslib.Probability.PMF.map_decide_apply_true, Set.ofPred_mem_eq]
       refine (tsum_le_tsum fun tbl => mul_le_mul_of_nonneg_left
         (tsum_le_tsum fun nfHon => mul_le_mul_of_nonneg_left (hPt tbl nfHon) zero_le)
         zero_le).trans_eq ?_

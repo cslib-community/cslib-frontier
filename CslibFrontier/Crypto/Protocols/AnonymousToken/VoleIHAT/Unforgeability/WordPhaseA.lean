@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
@@ -81,30 +82,11 @@ abbrev toTypedTuple (W : WordVoleIhatBundle) (n : ℕ) : WordDef2Tuple → WTupl
     let y ← BitString.sampleList k
     return (y, (q, y) :: cache)
 
-lemma lookup_map_inj {α β γ δ : Type} [BEq α] [LawfulBEq α] [BEq β] [LawfulBEq β]
-    {f : α → β} (hf : Function.Injective f) (g : γ → δ) (l : List (α × γ)) (x : α) :
-    (l.map fun p => (f p.1, g p.2)).lookup (f x) = (l.lookup x).map g := by
-  induction l with
-  | nil => rfl
-  | cons hd tl ih =>
-    rcases hd with ⟨k, v⟩
-    simp only [List.map_cons, List.lookup_cons]
-    by_cases h : x = k
-    · subst h
-      simp
-    · have hne : f x ≠ f k := fun heq => h (hf heq)
-      simp [beq_false_of_ne h, beq_false_of_ne hne, ih]
-
 private lemma contains_map_inj {α β : Type} [BEq α] [LawfulBEq α] [BEq β] [LawfulBEq β]
     {f : α → β} (hf : Function.Injective f) (l : List α) (x : α) :
     (l.map f).contains (f x) = l.contains x := by
   rw [Bool.eq_iff_iff, List.contains_iff_mem, List.contains_iff_mem, List.mem_map]
   exact ⟨fun ⟨a, ha, heq⟩ => hf heq ▸ ha, fun hx => ⟨x, hx, rfl⟩⟩
-
-private lemma eval_bitString_sampleList_eq_map (k : ℕ) :
-    ProbComp.eval (BitString.sampleList k) =
-      (PMF.uniformOfFintype (BitString k)).map (encBitString k) :=
-  BitString.eval_sampleList k
 
 lemma bind_eval_wordLazyLookupOrSample {α β : Type} [DecidableEq α] [BEq α] [LawfulBEq α]
     (k : ℕ) (q : α) (cache : List (α × BitString k))
@@ -117,14 +99,14 @@ lemma bind_eval_wordLazyLookupOrSample {α β : Type} [DecidableEq α] [BEq α] 
   have hlk : (cache.map fun p => (p.1, encBitString k p.2)).lookup q =
       (@List.lookup _ _ instBEqOfDecidableEq q cache).map (encBitString k) := by
     simpa only [id_eq] using
-      @lookup_map_inj α α _ _ instBEqOfDecidableEq _ _ _ id Function.injective_id
+      @List.lookup_map_of_injective α α _ _ instBEqOfDecidableEq _ _ _ id Function.injective_id
         (encBitString k) cache q
   rw [hlk]
   cases @List.lookup _ _ instBEqOfDecidableEq q cache with
   | some y => simp [ProbComp.eval_pure]
   | none =>
     simp only [Option.map_none, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-      eval_bitString_sampleList_eq_map, pmf_norm, Function.comp_def]
+      BitString.eval_sampleList, BitString.uniformList, pmf_norm, Function.comp_def]
     rfl
 
 private lemma encBitString_default (k : ℕ) :
@@ -1041,12 +1023,12 @@ private lemma phaseA_issue_step_coupling (W : WordVoleIhatBundle) (recordTagOnNo
         ProbOracleComp.simulate_sample, ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure,
         saltedForgerToWordQuery, ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind,
         ProbOracleComp.runWith_sample, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-        ProbComp.eval_uniform, eval_bitString_sampleList_eq_map, Prod.map_apply, id_eq,
-        encBitString_ofList_eq_normalizeBits, WordVoleIhatBundle.toParams,
+        ProbComp.eval_uniform, BitString.eval_sampleList, BitString.uniformList, Prod.map_apply,
+        id_eq, encBitString_ofList_eq_normalizeBits, WordVoleIhatBundle.toParams,
         UOV.HashAndSign.WordTrapdoorPreimageSystem.toTyped, pmf_norm, Function.comp_def]
       refine PMF.bind_congr_on_support _ _ _ fun salt _ =>
         PMF.bind_congr_on_support _ _ _ fun ⟨tw, e₁⟩ _ => ?_
-      simp only [Prod.map_apply, id_eq, List.map_cons, Option.map_map,
+      simp only [Prod.map_apply, id_eq, List.map_cons, Option.map_map, ← encBitString_apply,
         encBitString_ofList_eq_normalizeBits, Function.comp_def]
 
 private lemma phaseA_step_coupling (W : WordVoleIhatBundle) (recordTagOnNone : Bool) (n : ℕ)

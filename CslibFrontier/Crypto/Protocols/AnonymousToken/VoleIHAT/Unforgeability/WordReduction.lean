@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.VoleIHAT.Unforgeabil
 import CslibFrontier.Crypto.Protocols.AnonymousToken.VoleIHAT.Unforgeability.WordPhaseA
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
@@ -881,7 +882,7 @@ private lemma findSharpHit_eq_of_pred (W : WordVoleIhatBundle) (n : ℕ) (pkStar
       simp only [Prod.mk.injEq] at h
       exact Prod.ext (Prod.ext ((encBitString _).injective h.1.1) h.1.2)
         ((encBitString _).injective h.2)
-  have hLk := lookup_map_inj hInjTag (encBitString (W.sys.targetLen n)) st.tagLog
+  have hLk := List.lookup_map_of_injective hInjTag (encBitString (W.sys.targetLen n)) st.tagLog
     ((BitString.ofList (W.comLen n) w.com, t.ctxIss), BitString.ofList (W.saltLen n) w.salt)
   simp only [encBitString_ofList_eq_normalizeBits] at hLk
   have hCont := signedAtStar_contains_dec_eq W n st w.com t.ctxIss

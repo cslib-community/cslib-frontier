@@ -21,6 +21,7 @@ import CslibFrontier.Languages.Probabilistic.RandomOracle.CrossCollision
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
@@ -124,13 +125,6 @@ private noncomputable def probeBranch1 {maxCtr qHon : ℕ} (honestLog : List VHo
       if open Classical in decide (nf ∈ honestLog.map Def2HonestRedeemEntry.nf) then pure true
       else probeBranch1 honestLog rest
     else probeBranch1 honestLog rest
-
-private lemma interpret_pure_eq_eval_run {Q α : Type} {R : Q → Type}
-    (f : (q : Q) → R q) (prog : ProbOracleComp R α) :
-    OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle fun q => PMF.pure (f q)) prog =
-      ProbComp.eval (prog.run fun q => pure (f q)) := by
-  rw [ProbOracleComp.eval_run]
-  rfl
 
 section Branch1Aux
 
@@ -460,7 +454,8 @@ private theorem def2Branch1_le [DecidableEq PK] [DecidableEq Key] [DecidableEq C
   have hTotal : def2Branch1Game p maxCtr B.qHon sim vithVerify Ext A true ≤
       ((B.qRedeem * (B.qDerive + B.kMax * Ext.qDerivePerCall + B.kMax) : ℕ) : ℝ≥0∞) *
         (Fintype.card Nullifier : ℝ≥0∞)⁻¹ := by
-    simp only [def2Branch1Game, def2BranchGame, PMF.bind_apply, map_decide_mem_apply_true]
+    simp only [def2Branch1Game, def2BranchGame, PMF.bind_apply,
+      Cslib.Probability.PMF.map_decide_apply_true, Set.ofPred_mem_eq]
     rw [tsum_sampleVoleOracles_mul]
     refine Cslib.Probability.PMF.tsum_mul_le_of_forall_le _ fun com =>
       Cslib.Probability.PMF.tsum_mul_le_of_forall_le _ fun tag => ?_
@@ -496,7 +491,7 @@ private theorem def2Branch1_le [DecidableEq PK] [DecidableEq Key] [DecidableEq C
       rw [← hRel]
       simp only [PMF.bind_apply]
       refine tsum_congr fun d => congrArg _ (tsum_congr fun n => congrArg _ (Eq.symm ?_))
-      rw [interpret_pure_eq_eval_run]
+      rw [ProbOracleComp.interpret_pure_eq_eval_run]
       dsimp only [prog, branch1Prog]
       rw [ProbOracleComp.run_bind, ProbOracleComp.run_simulate, ProbComp.eval_bind,
         show (fun q => (flatToBranch1 com tag q).run fun q' => pure (e.symm (d, n) q')) =
@@ -525,7 +520,7 @@ private theorem def2Branch1_le [DecidableEq PK] [DecidableEq Key] [DecidableEq C
       ← RandomOracle.map_fst_runWith_memoizeSum_nil, ← PMF.toOuterMeasure_apply_singleton,
       PMF.toOuterMeasure_map_apply]
     obtain ⟨hC1, hC2⟩ := branch1Prog_costs p maxCtr sim vithVerify com tag B Ext A hB
-    exact (toOuterMeasure_le_of_support fun ⟨b, c₁, c₂⟩ hm hb => by
+    exact (PMF.toOuterMeasure_mono _ fun ⟨b, c₁, c₂⟩ ⟨hb, hm⟩ => by
       cases (show b = true from hb)
       exact branch1Prog_support_crossColl p maxCtr sim vithVerify com tag hCap B Ext A hB hm).trans
       ((RandomOracle.crossCollision_memoizeSum_le prog hC1 hC2).trans_eq (by rw [Nat.mul_comm]))
@@ -656,7 +651,8 @@ private lemma def2Branch2_le [DecidableEq PK] [DecidableEq Key] [DecidableEq Con
   have hTotal : def2Branch2Game p maxCtr B.qHon sim vithVerify Ext A true ≤
       (((B.qCom + B.kMax * Ext.qComPerCall + B.kMax).choose 2 : ℕ) : ℝ≥0∞) *
         (Fintype.card ComDigest : ℝ≥0∞)⁻¹ := by
-    simp only [def2Branch2Game, def2BranchGame, PMF.bind_apply, map_decide_mem_apply_true]
+    simp only [def2Branch2Game, def2BranchGame, PMF.bind_apply,
+      Cslib.Probability.PMF.map_decide_apply_true, Set.ofPred_mem_eq]
     rw [tsum_sampleVoleOracles_mul, tsum_swap_outer3]
     refine Cslib.Probability.PMF.tsum_mul_le_of_forall_le _ fun tag =>
       Cslib.Probability.PMF.tsum_mul_le_of_forall_le _ fun deriveFin =>
@@ -671,7 +667,7 @@ private lemma def2Branch2_le [DecidableEq PK] [DecidableEq Key] [DecidableEq Con
             prog) true := by
       rw [PMF.bind_apply]
       refine tsum_congr fun com => congrArg _ (Eq.symm ?_)
-      rw [interpret_pure_eq_eval_run]
+      rw [ProbOracleComp.interpret_pure_eq_eval_run]
       dsimp only [prog, branch2Prog]
       rw [ProbOracleComp.run_bind, ProbOracleComp.run_simulate, ProbComp.eval_bind,
         show (fun q => (flatToBranch2 tag deriveFin nfHon q).run fun k => pure (com k)) =
@@ -702,7 +698,7 @@ private lemma def2Branch2_le [DecidableEq PK] [DecidableEq Key] [DecidableEq Con
       RandomOracle.interpret_prob_eq_memoize (fun _ => PMF.uniformOfFintype ComDigest) prog,
       ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
     simpa only [div_eq_mul_inv] using
-      (toOuterMeasure_le_of_support fun ⟨b, c⟩ hm hb => by
+      (PMF.toOuterMeasure_mono _ fun ⟨b, c⟩ ⟨hb, hm⟩ => by
         cases (show b = true from hb)
         exact branch2Prog_support_coll p maxCtr B.qHon sim vithVerify tag deriveFin nfHon Ext A
           hm).trans
