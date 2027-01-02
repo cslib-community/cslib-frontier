@@ -56,9 +56,9 @@ register_result "query-complexity-degree-separation" where
     Section 2, proof of Lemma 1, footnote 1 (PDF p. 5)."
   scope := "Deterministic decision-tree complexity DecisionTree.complexity versus exact real \
     multilinear polynomial degree QueryComplexity.degree on total Boolean functions BitString n \
-    → Bool. Defines Kushilevitz's 6-variable hemi-icosahedron function kushilevitz6 (exact \
-    degree 3, full sensitivity at 0; verified in ODonnell2014 Ch. 1 Ex. 1.1(n) p. 34, Fig. 1.2, \
-    and Notes p. 41 crediting Kushilevitz / NisanWigderson1995) and its t-fold iterated \
+    → Bool. Defines Kushilevitz's 6-variable hemi-icosahedron function kushilevitz6 from \
+    ODonnell2014 Ch. 1 Ex. 1.1(n) p. 34 and Fig. 1.2, with credit in the Notes p. 41. \
+    Lean proves exact degree 3 and full sensitivity at 0 and defines the t-fold iterated \
     composition kushilevitzIter t on 6 ^ t variables, proving \
     DecisionTree.complexity (kushilevitzIter t) = 6 ^ t, degree (kushilevitzIter t) = 3 ^ t, \
     and (DecisionTree.complexity (kushilevitzIter t) : ℝ) = (degree (kushilevitzIter t) : ℝ) ^ \
