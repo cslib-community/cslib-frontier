@@ -113,6 +113,12 @@ theorem state_congr_of_le {s s' : Fin m → F} {u v : ℕ → Fin k → F} {a b 
   rw [← state_shift, ← state_shift, ha]
   exact G.state_congr fun t ht => h _ (Nat.le_add_right a t) (Nat.add_lt_add_left ht a)
 
+/-- The path with zero tags from zero stays at zero. -/
+theorem state_zero (t : ℕ) : G.state 0 0 t = 0 := by
+  induction t with
+  | zero => rfl
+  | succ t ih => simp [state, nextState, ih]
+
 /-- The state is additive in the initial state and the tags. -/
 theorem state_add (s s' : Fin m → F) (u v : ℕ → Fin k → F) (t : ℕ) :
     G.state (s + s') (u + v) t = G.state s u t + G.state s' v t := by
@@ -197,6 +203,14 @@ private theorem coeff_vecMul_map_C (u : ℕ → Fin k → F) (A : Matrix (Fin k)
     (t : ℕ) (i : Fin n) :
     coeff t ((series u ᵥ* A.map C) i) = (u t ᵥ* A) i := by
   simp [vecMul, dotProduct, map_sum, coeff_mul_C]
+
+/-- A matrix over the base ring acts on a stream symbol by symbol. -/
+theorem series_vecMul (u : ℕ → Fin k → F) (A : Matrix (Fin k) (Fin n) F) :
+    series (fun t => u t ᵥ* A) = series u ᵥ* A.map C := by
+  funext i
+  apply PowerSeries.ext
+  intro t
+  rw [coeff_vecMul_map_C, coeff_series]
 
 /-- The state sequence as a function of the initial state and the input,
 [Roth2006], (14.20). -/

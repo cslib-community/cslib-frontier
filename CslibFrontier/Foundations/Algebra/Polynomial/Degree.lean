@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Nat.Find
 public import Mathlib.Algebra.Polynomial.Degree.Defs
+public import Mathlib.Algebra.Polynomial.Eval.Defs
 import Mathlib.Algebra.Polynomial.Degree.Monomial
-import Mathlib.Algebra.Polynomial.Degree.Operations
+import Mathlib.Algebra.Polynomial.Eval.Degree
 
 /-!
 # Polynomial degree bounds
@@ -23,7 +24,9 @@ for the zero polynomial (`Polynomial.natDegree_le_pred_of_degree_lt`).
 For binary and finite products with per-factor `natDegree` bounds,
 `Cslib.ForMathlib.Polynomial.natDegree_mul_le_and_coeff` and
 `Cslib.ForMathlib.Polynomial.natDegree_prod_le_and_coeff_sum` combine the degree
-cutoff with the top-cutoff coefficient factorization.
+cutoff with the top-cutoff coefficient factorization. For `ℕ`-coefficient
+polynomials, `Cslib.ForMathlib.Polynomial.eval_le_coeff_sum_mul_pow` bounds
+`p.eval n` by the coefficient sum times `(n + 1) ^ p.natDegree`.
 -/
 
 public section
@@ -89,5 +92,14 @@ theorem natDegree_prod_le_and_coeff_sum {R ι : Type*} [CommSemiring R]
     rw [Finset.prod_insert ha, Finset.sum_insert ha, Finset.prod_insert ha]
     exact (natDegree_mul_le_and_coeff (hf a (Finset.mem_insert_self a s)) hdeg).imp id
       fun h => by rw [h, hcoeff]
+
+/-- Every `ℕ`-coefficient polynomial `p` satisfies
+`p.eval n ≤ (∑ i ∈ Finset.range (p.natDegree + 1), p.coeff i) * (n + 1) ^ p.natDegree`. -/
+theorem eval_le_coeff_sum_mul_pow (p : Polynomial ℕ) (n : ℕ) :
+    p.eval n ≤ (∑ i ∈ Finset.range (p.natDegree + 1), p.coeff i) * (n + 1) ^ p.natDegree := by
+  rw [Polynomial.eval_eq_sum_range, Finset.sum_mul]
+  exact Finset.sum_le_sum fun i hi => Nat.mul_le_mul_left _
+    ((Nat.pow_le_pow_left (Nat.le_succ n) i).trans
+      (Nat.pow_le_pow_right (Nat.succ_pos n) (Nat.lt_succ_iff.mp (Finset.mem_range.mp hi))))
 
 end Cslib.ForMathlib.Polynomial

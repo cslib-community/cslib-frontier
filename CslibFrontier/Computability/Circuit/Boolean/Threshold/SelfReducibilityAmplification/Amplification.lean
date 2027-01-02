@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Oracle.LocalCircuit
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.SelfReducibilityAmplification.WireClasses
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Circuit.Boolean.Threshold.SelfReducibilityAmplification.Internal.CircuitHelpers
+import CslibFrontier.Computability.Circuit.FanIn.Cost
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
@@ -181,13 +182,13 @@ private theorem sqrt_step_compose {A : Language Bool} {a₀ a₁ C₀ D₀ c_r r
       omega
     nlinarith
   · rw [hmax, Circuit.size_simulate]
-    have hlin := cost_linear_le C (fun op => (impl op).size) (c_r + 1) c_r fun
+    have hlin := C.cost_le_linear (fun op => (impl op).size) (c_r + 1) c_r fun
       | .base _ => ((Circuit.size_oneGate _ _).trans_le (Nat.succ_le_succ (Nat.zero_le c_r))).trans
           (Nat.le_add_right _ _)
       | .query q => (hsub_sz q).trans ((hmax_le q).trans (Nat.add_le_add_right (Nat.le_succ c_r) _))
     nlinarith
   · rw [hmax, Circuit.totalFanIn_simulate]
-    have hlin := cost_linear_le C (fun op => (impl op).totalFanIn) c_r (c_r + 1) fun
+    have hlin := C.cost_le_linear (fun op => (impl op).totalFanIn) c_r (c_r + 1) fun
       | .base op => (Circuit.totalFanIn_oneGate _ _).trans_le
           ((Nat.le_mul_of_pos_left (signature.Arity op) (Nat.succ_pos c_r)).trans
             (Nat.le_add_left _ _))

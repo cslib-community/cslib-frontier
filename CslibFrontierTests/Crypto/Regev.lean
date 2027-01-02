@@ -18,6 +18,8 @@ import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Analysis.Real.Pi.Bounds
+meta import CslibFrontier.Crypto.Computational.LWE.DualRegev.Security
+meta import CslibFrontier.Crypto.Computational.LWE.Regev.Security
 
 /-!
 Regression clients for Regev and dual-Regev encryption: concrete encryptions and decryptions with
@@ -969,6 +971,111 @@ example : ComputableInPolyTime
   fun_prop
 
 end DualRegevOpened
+
+/-! ### Compiled `@[csimp]` Serialized Encryption Regressions -/
+
+-- Nontrivial-size `(n = 32, m = 32, w = 8)` compiled round-trip for
+-- `DualRegev.encryptWithCoinsSerialized` and `DualRegev.encryptEntry` with nonzero matrix,
+-- binary secret, secret vector, and signed positive/negative errors (where unmaterialized
+-- quartic `Theta(m^2 * n^2 * w)` linked-list traversal would perform > 8M drop steps).
+set_option linter.hashCommand false in
+#guard
+  let n := 32
+  let m := 32
+  let w := 8
+  let mod := 2 ^ w
+  let aEntry (i j : ℕ) : ℕ := (37 * (i + 1) + 13 * (j + 1)) % mod
+  let skBits : List Bool := (List.range m).map fun i => decide (i % 3 = 0)
+  let skArr := skBits.toArray
+  let syndromeWord : List Bool := (List.range n).flatMap fun j =>
+    let u := ((List.range m).foldl
+      (fun acc i => if skArr.getD i false then acc + aEntry i j else acc) 0) % mod
+    Cslib.BitString.lowBits w u
+  let matWord : List Bool := (List.range m).flatMap fun i =>
+    (List.range n).flatMap fun j => Cslib.BitString.lowBits w (aEntry i j)
+  let pkWord := syndromeWord ++ matWord
+  let coins : DualRegev.SerializedEncCoins :=
+    { secret := (List.range n).map fun j => (17 * j + 5) % mod
+      error := (List.range m).map fun i =>
+        if i % 3 = 0 then (1 : ℤ) else if i % 3 = 1 then -1 else 0
+      scalarError := -1 }
+  let ct0 := DualRegev.encryptWithCoinsSerialized n m w pkWord false coins
+  let ct1 := DualRegev.encryptWithCoinsSerialized n m w pkWord true coins
+  let ct0Pad := DualRegev.encryptWithCoinsSerialized n m w (pkWord ++ [true, false]) false
+    { coins with secret := coins.secret ++ [99], error := coins.error ++ [7] }
+  let okEntries :=
+    Cslib.Matrix.binaryEntry (m + 1) w ct0 0 0 ==
+      DualRegev.encryptEntry n w pkWord false coins 0 &&
+    Cslib.Matrix.binaryEntry (m + 1) w ct1 0 0 ==
+      DualRegev.encryptEntry n w pkWord true coins 0 &&
+    Cslib.Matrix.binaryEntry (m + 1) w ct0 0 1 ==
+      DualRegev.encryptEntry n w pkWord false coins 1 &&
+    Cslib.Matrix.binaryEntry (m + 1) w ct1 0 m ==
+      DualRegev.encryptEntry n w pkWord true coins m
+  DualRegev.validPublicKeyWord n m w pkWord &&
+    DualRegev.validSecretWord m skBits &&
+    ct0.length == (m + 1) * w &&
+    ct1.length == (m + 1) * w &&
+    ct0 != ct1 &&
+    ct0Pad == ct0 &&
+    DualRegev.decryptSerialized m w skBits ct0 == some false &&
+    DualRegev.decryptSerialized m w skBits ct1 == some true &&
+    okEntries
+
+-- Nontrivial-size `(n = 32, m = 48, w = 8)` compiled round-trip for
+-- `Regev.encryptWithCoinsSerialized` and `Regev.encryptEntry` with nonzero matrix, secret,
+-- signed errors, and coins, plus trailing-bit invariance.
+set_option linter.hashCommand false in
+#guard
+  let n := 32
+  let m := 48
+  let w := 8
+  let mod := 2 ^ w
+  let secVals : Array ℕ := Array.ofFn fun j : Fin n => (19 * j.val + 7) % mod
+  let skWord : List Bool := (List.range n).flatMap fun j =>
+    Cslib.BitString.lowBits w (secVals.getD j 0)
+  let bEntry (r j : ℕ) : ℕ := (29 * (r + 1) + 11 * (j + 1)) % mod
+  let pkWord : List Bool := (List.range m).flatMap fun r =>
+    let dot := (List.range n).foldl (fun acc j => acc + bEntry r j * secVals.getD j 0) 0
+    let err : ℤ := if r % 3 = 0 then 1 else if r % 3 = 1 then -1 else 0
+    let head := (((dot : ℤ) + err) % (mod : ℤ)).toNat
+    Cslib.BitString.lowBits w head ++
+      (List.range n).flatMap fun j => Cslib.BitString.lowBits w (bEntry r j)
+  let coins : List Bool := (List.range m).map fun r => decide (r % 2 = 0)
+  let ct0 := Regev.encryptWithCoinsSerialized n m w pkWord false coins
+  let ct1 := Regev.encryptWithCoinsSerialized n m w pkWord true coins
+  let ct0Pad := Regev.encryptWithCoinsSerialized n m w (pkWord ++ [true, true]) false
+    (coins ++ [true])
+  let okEntries :=
+    Cslib.Matrix.binaryEntry (n + 1) w ct0 0 0 ==
+      Regev.encryptEntry n m w pkWord false coins 0 &&
+    Cslib.Matrix.binaryEntry (n + 1) w ct1 0 0 ==
+      Regev.encryptEntry n m w pkWord true coins 0 &&
+    Cslib.Matrix.binaryEntry (n + 1) w ct0 0 1 ==
+      Regev.encryptEntry n m w pkWord false coins 1 &&
+    Cslib.Matrix.binaryEntry (n + 1) w ct1 0 n ==
+      Regev.encryptEntry n m w pkWord true coins n
+  pkWord.length == m * (n + 1) * w &&
+    ct0.length == (n + 1) * w &&
+    ct1.length == (n + 1) * w &&
+    ct0 != ct1 &&
+    ct0Pad == ct0 &&
+    Regev.decryptSerialized n w skWord ct0 == some false &&
+    Regev.decryptSerialized n w skWord ct1 == some true &&
+    okEntries
+
+-- Boundary cases (`w = 0`, `n = 0`, `m = 0`, empty/short inputs, negative error wraparound) for
+-- both compiled `@[csimp]` backends.
+set_option linter.hashCommand false in
+#guard
+  DualRegev.encryptWithCoinsSerialized 4 4 0 [] true ⟨[1], [-1], -3⟩ == [] &&
+    DualRegev.encryptWithCoinsSerialized 0 0 4 [] true ⟨[], [], -1⟩ ==
+      Cslib.BitString.lowBits 4 7 &&
+    DualRegev.encryptWithCoinsSerialized 2 1 4 [] false ⟨[3], [-2], -1⟩ ==
+      Cslib.BitString.lowBits 4 15 ++ Cslib.BitString.lowBits 4 14 &&
+    Regev.encryptWithCoinsSerialized 4 4 0 [] true [true] == [] &&
+    Regev.encryptWithCoinsSerialized 0 0 4 [] true [] == Cslib.BitString.lowBits 4 8 &&
+    Regev.encryptWithCoinsSerialized 2 3 4 [] false [true, false] == List.replicate 12 false
 
 end CslibFrontierTests.Regev
 

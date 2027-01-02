@@ -15,7 +15,6 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Hyperbolic
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
-import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Expect.Bounds
 import CslibFrontier.Foundations.Data.Finset.ExpectPi
 import CslibFrontier.Foundations.Probability.CoordinateExpectation
@@ -75,8 +74,8 @@ public noncomputable section
 
 namespace Cslib.MachineLearning.Hopfield.DenseAM
 
-open Cslib.BitString Cslib.ForMathlib.Real Cslib.MachineLearning.Hopfield.Classical
-  Cslib.Probability Filter Set
+open Cslib.BitString Cslib.ForMathlib.Fintype Cslib.ForMathlib.Real
+  Cslib.MachineLearning.Hopfield.Classical Cslib.Probability Filter Set
 open scoped BigOperators Topology
 
 /-! ### Rademacher Cramér rate function via `binaryKL` -/
@@ -114,37 +113,38 @@ theorem continuous_rademacherRate : Continuous rademacherRate := by
 theorem rademacherRate_nonneg {x : ℝ} (hx : x ∈ Icc (-1 : ℝ) 1) : 0 ≤ rademacherRate x :=
   binaryKL_nonneg ⟨by linarith [hx.1], by linarith [hx.2]⟩ (by norm_num)
 
+private theorem rademacherRate_tangent_lt {z y : ℝ} (hz : z ∈ Ioo (-1 : ℝ) 1)
+    (hy : y ∈ Icc (-1 : ℝ) 1) (hne : y ≠ z) :
+    rademacherRate z + Real.log ((1 + z) / (1 - z)) * ((y - z) / 2) < rademacherRate y := by
+  have htan := binaryKL_tangent_lt (p := 1 / 2) (θ := (1 + z) / 2) (x := (1 + y) / 2)
+    (by norm_num) ⟨by linarith [hz.1], by linarith [hz.2]⟩
+    ⟨by linarith [hy.1], by linarith [hy.2]⟩ (by intro h; exact hne (by linarith))
+  have hderiv : deriv (fun u => binaryKL u (1 / 2)) ((1 + z) / 2) =
+      Real.log ((1 + z) / (1 - z)) := by
+    rw [(hasDerivAt_binaryKL_left (by linarith [hz.1]) (by linarith [hz.2])
+      (by norm_num) (by norm_num)).deriv,
+      show (1 + z) / 2 / (1 / 2) = 1 + z by ring,
+      show (1 - (1 + z) / 2) / (1 - 1 / 2) = 1 - z by ring,
+      ← Real.log_div (by linarith [hz.1]) (by linarith [hz.2])]
+  rw [hderiv, ← rademacherRate_def, ← rademacherRate_def,
+    show (1 + y) / 2 - (1 + z) / 2 = (y - z) / 2 by ring] at htan
+  exact htan
+
 /-- `rademacherRate` is strictly increasing on `[0, 1]`. -/
 theorem rademacherRate_strictMonoOn : StrictMonoOn rademacherRate (Icc 0 1) := by
   intro x hx y hy hxy
-  rw [rademacherRate_def, rademacherRate_def]
-  rcases hx.1.eq_or_lt with rfl | hx0
-  · have htan := binaryKL_tangent_lt (p := 1 / 2) (θ := 1 / 2) (x := (1 + y) / 2)
-      (by norm_num) (by norm_num) ⟨by linarith [hy.1], by linarith [hy.2]⟩ (by linarith)
-    rw [(hasDerivAt_binaryKL_left (by norm_num) (by norm_num) (by norm_num) (by norm_num)).deriv]
-      at htan
-    norm_num at htan ⊢
-    linarith
-  · have htan := binaryKL_tangent_lt (p := 1 / 2) (θ := (1 + x) / 2) (x := (1 + y) / 2)
-      (by norm_num) ⟨by linarith, by linarith [hy.2]⟩ ⟨by linarith [hy.1], by linarith [hy.2]⟩
-      (by linarith)
-    rw [(hasDerivAt_binaryKL_left (by linarith) (by linarith [hy.2]) (by norm_num)
-      (by norm_num)).deriv] at htan
-    have hlog : Real.log ((1 - ((1 + x) / 2)) / (1 - 1 / 2)) <
-        Real.log (((1 + x) / 2) / (1 / 2)) :=
-      Real.log_lt_log (by norm_num; linarith [hy.2, hxy]) (by norm_num; linarith [hx0])
-    nlinarith
+  have htan := rademacherRate_tangent_lt ⟨by linarith [hx.1], by linarith [hy.2]⟩
+    ⟨by linarith [hy.1], hy.2⟩ hxy.ne'
+  have hlog : 0 ≤ Real.log ((1 + x) / (1 - x)) :=
+    Real.log_nonneg (by rw [one_le_div (by linarith [hy.2])]; linarith [hx.1])
+  nlinarith
 
 private theorem one_add_sub_tanh_eq (θ : ℝ) :
     1 + Real.tanh θ = Real.exp θ / Real.cosh θ ∧
       1 - Real.tanh θ = Real.exp (-θ) / Real.cosh θ := by
-  have hc : 0 < Real.cosh θ := Real.cosh_pos θ
-  constructor
+  constructor <;>
   · rw [Real.tanh_eq_sinh_div_cosh, Real.sinh_eq, Real.cosh_eq]
-    field_simp [hc.ne']
-    ring
-  · rw [Real.tanh_eq_sinh_div_cosh, Real.sinh_eq, Real.cosh_eq]
-    field_simp [hc.ne']
+    field_simp [(Real.cosh_pos θ).ne']
     ring
 
 private theorem fenchel_rademacherRate_eq (θ : ℝ) :
@@ -162,26 +162,19 @@ private theorem fenchel_rademacherRate_eq (θ : ℝ) :
 
 private theorem fenchel_rademacherRate_le {x : ℝ} (hx : x ∈ Icc (-1 : ℝ) 1) (θ : ℝ) :
     θ * x - rademacherRate x ≤ Real.log (Real.cosh θ) := by
-  have htanh_lt : Real.tanh θ < 1 := Real.tanh_lt_one θ
-  have htanh_gt : -1 < Real.tanh θ := by
-    have := Real.tanh_lt_one (-θ)
-    rw [Real.tanh_neg] at this
-    linarith
   rcases eq_or_ne x (Real.tanh θ) with rfl | hne
   · exact (fenchel_rademacherRate_eq θ).le
-  · have htan := binaryKL_tangent_lt (p := 1 / 2) (θ := (1 + Real.tanh θ) / 2) (x := (1 + x) / 2)
-      (by norm_num) ⟨by linarith, by linarith⟩ ⟨by linarith [hx.1], by linarith [hx.2]⟩
-      (by intro h; exact hne (by linarith))
-    have hderiv : deriv (fun z => binaryKL z (1 / 2)) ((1 + Real.tanh θ) / 2) = 2 * θ := by
-      rw [(hasDerivAt_binaryKL_left (by linarith) (by linarith) (by norm_num) (by norm_num)).deriv]
-      obtain ⟨h1p, h1m⟩ := one_add_sub_tanh_eq θ
-      rw [show (1 + Real.tanh θ) / 2 / (1 / 2) = Real.exp θ / Real.cosh θ by rw [← h1p]; ring,
-        show (1 - (1 + Real.tanh θ) / 2) / (1 - 1 / 2) = Real.exp (-θ) / Real.cosh θ by
-          rw [← h1m]; ring,
-        Real.log_div (Real.exp_pos _).ne' (Real.cosh_pos _).ne',
-        Real.log_div (Real.exp_pos _).ne' (Real.cosh_pos _).ne', Real.log_exp, Real.log_exp]
+  · have htanh_lt : Real.tanh θ < 1 := Real.tanh_lt_one θ
+    have htanh_gt : -1 < Real.tanh θ := by
+      have := Real.tanh_lt_one (-θ)
+      rw [Real.tanh_neg] at this
+      linarith
+    have htan := rademacherRate_tangent_lt ⟨htanh_gt, htanh_lt⟩ hx hne
+    obtain ⟨h1p, h1m⟩ := one_add_sub_tanh_eq θ
+    have hlog : Real.log ((1 + Real.tanh θ) / (1 - Real.tanh θ)) = 2 * θ := by
+      rw [h1p, h1m, div_div_div_cancel_right₀ (Real.cosh_pos θ).ne', ← Real.exp_sub, Real.log_exp]
       ring
-    rw [hderiv, ← rademacherRate_def, ← rademacherRate_def] at htan
+    rw [hlog] at htan
     linarith [fenchel_rademacherRate_eq θ]
 
 /-- Key variational inequality for Theorem 1.3: for all `0 ≤ x ≤ s ≤ 1`,
@@ -190,42 +183,30 @@ private theorem sub_rademacherRate_le {x s : ℝ} (hx0 : 0 ≤ x) (hxs : x ≤ s
     x - rademacherRate x ≤ s - rademacherRate s / 2 := by
   set t₁ : ℝ := Real.tanh 1
   have ht1_pos : 0 < t₁ := by
-    rw [show t₁ = Real.tanh 1 from rfl, Real.tanh_eq_sinh_div_cosh]
-    refine div_pos ?_ (Real.cosh_pos 1)
-    rw [Real.sinh_eq]
-    linarith [Real.exp_lt_exp.mpr (by norm_num : (-1 : ℝ) < 1)]
+    rw [show t₁ = Real.tanh 1 from rfl, Real.tanh_eq_sinh_div_cosh, Real.sinh_eq]
+    have h1 : (1 : ℝ) < Real.exp 1 := Real.one_lt_exp_iff.mpr one_pos
+    have h2 : Real.exp (-1) < 1 := Real.exp_lt_one_iff.mpr (by norm_num)
+    exact div_pos (by linarith) (Real.cosh_pos 1)
   have ht1_lt : t₁ < 1 := Real.tanh_lt_one 1
   by_cases hst : s ≤ t₁
   · rcases hxs.eq_or_lt with rfl | hlt
     · linarith [rademacherRate_nonneg ⟨by linarith, hs1⟩]
-    · have htan := binaryKL_tangent_lt (p := 1 / 2) (θ := (1 + s) / 2) (x := (1 + x) / 2)
-        (by norm_num) ⟨by linarith, by linarith⟩ ⟨by linarith, by linarith⟩ (by linarith)
-      rw [(hasDerivAt_binaryKL_left (by linarith) (by linarith) (by norm_num) (by norm_num)).deriv,
-        ← rademacherRate_def, ← rademacherRate_def] at htan
-      have hratio : ((1 + s) / 2 / (1 / 2)) / ((1 - (1 + s) / 2) / (1 - 1 / 2)) ≤ Real.exp 2 := by
-        rw [show ((1 + s) / 2 / (1 / 2)) / ((1 - (1 + s) / 2) / (1 - 1 / 2)) =
-            (1 + s) / (1 - s) by ring]
-        have ht_eq : (1 + t₁) / (1 - t₁) = Real.exp 2 := by
-          have hth := Real.tanh_half_eq_exp_sub_one_div 2
-          norm_num at hth
-          rw [show t₁ = Real.tanh 1 from rfl, hth]
-          have : Real.exp 2 + 1 ≠ 0 := by positivity
-          field_simp [this]
-          ring
+    · have htan := rademacherRate_tangent_lt ⟨by linarith, by linarith⟩ ⟨by linarith, by linarith⟩
+        hlt.ne
+      obtain ⟨h1p, h1m⟩ := one_add_sub_tanh_eq 1
+      have ht_eq : (1 + t₁) / (1 - t₁) = Real.exp 2 := by
+        rw [show t₁ = Real.tanh 1 from rfl, h1p, h1m,
+          div_div_div_cancel_right₀ (Real.cosh_pos 1).ne', ← Real.exp_sub]
+        norm_num
+      have hlog : Real.log ((1 + s) / (1 - s)) ≤ 2 := by
+        rw [← Real.log_exp 2]
+        apply Real.log_le_log (div_pos (by linarith) (by linarith))
         rw [← ht_eq, div_le_div_iff₀ (by linarith) (by linarith)]
         nlinarith
-      have hlog : Real.log ((1 + s) / 2 / (1 / 2)) - Real.log ((1 - (1 + s) / 2) / (1 - 1 / 2)) ≤
-          2 := by
-        have hpos1 : (0 : ℝ) < (1 + s) / 2 / (1 / 2) := by norm_num; linarith
-        have hpos2 : (0 : ℝ) < (1 - (1 + s) / 2) / (1 - 1 / 2) := by norm_num; linarith
-        rw [← Real.log_div hpos1.ne' hpos2.ne']
-        exact (Real.log_le_log (div_pos hpos1 hpos2) hratio).trans_eq (Real.log_exp 2)
-      have hIs : 0 ≤ rademacherRate s := rademacherRate_nonneg ⟨by linarith, hs1⟩
-      nlinarith
+      nlinarith [rademacherRate_nonneg ⟨by linarith, hs1⟩]
   · push Not at hst
-    have hfy : x - rademacherRate x ≤ Real.log (Real.cosh 1) := by
-      simpa using fenchel_rademacherRate_le ⟨by linarith, hxs.trans hs1⟩ 1
-    refine hfy.trans ?_
+    refine (by simpa using fenchel_rademacherRate_le ⟨by linarith, hxs.trans hs1⟩ 1 :
+      x - rademacherRate x ≤ Real.log (Real.cosh 1)).trans ?_
     have hden : 0 < 1 - t₁ := sub_pos.mpr ht1_lt
     set a : ℝ := (1 - s) / (1 - t₁)
     set b : ℝ := (s - t₁) / (1 - t₁)
@@ -239,31 +220,31 @@ private theorem sub_rademacherRate_le {x s : ℝ} (hx0 : 0 ≤ x) (hxs : x ≤ s
       dsimp [a, b]
       field_simp [hden.ne']
       ring
-    have hconv := (convexOn_binaryKL (p := 1 / 2) (by norm_num)).2
-      (show (1 + t₁) / 2 ∈ Icc (0 : ℝ) 1 from ⟨by linarith, by linarith⟩)
-      (show (1 : ℝ) ∈ Icc (0 : ℝ) 1 by norm_num) ha hb hab
-    simp only [smul_eq_mul, hs_eq] at hconv
-    have h1 : binaryKL 1 (1 / 2) = Real.log 2 := by
-      rw [binaryKL_eq_mul_log (by norm_num) (by norm_num)]
-      norm_num
-    rw [← rademacherRate_def, ← rademacherRate_def, h1] at hconv
-    have hend1 : Real.log (Real.cosh 1) ≤ t₁ - rademacherRate t₁ / 2 := by
-      linarith [fenchel_rademacherRate_eq 1, rademacherRate_nonneg ⟨by linarith, ht1_lt.le⟩]
-    have hend2 : Real.log (Real.cosh 1) ≤ 1 - Real.log 2 / 2 := by
-      have hc1 : Real.log (Real.cosh 1) ≤ 1 / 2 := by
-        have := Real.log_le_log (Real.cosh_pos 1) (Real.cosh_le_exp_half_sq 1)
-        rwa [one_pow, Real.log_exp] at this
-      linarith [Real.log_two_lt_d9]
-    have hcomb := add_le_add (mul_le_mul_of_nonneg_left hend1 ha)
-      (mul_le_mul_of_nonneg_left hend2 hb)
     have hst_eq : a * t₁ + b * 1 = s := by
       dsimp [a, b]
       field_simp [hden.ne']
       ring
+    have hconv := (convexOn_binaryKL (p := 1 / 2) (by norm_num)).2
+      (show (1 + t₁) / 2 ∈ Icc (0 : ℝ) 1 from ⟨by linarith, by linarith⟩)
+      (show (1 : ℝ) ∈ Icc (0 : ℝ) 1 by norm_num) ha hb hab
+    simp only [smul_eq_mul, hs_eq, ← rademacherRate_def] at hconv
+    rw [show binaryKL 1 (1 / 2) = Real.log 2 by
+      simpa [rademacherRate_def] using rademacherRate_one] at hconv
+    have hend1 : Real.log (Real.cosh 1) ≤ t₁ - rademacherRate t₁ / 2 := by
+      linarith [fenchel_rademacherRate_eq 1, rademacherRate_nonneg ⟨by linarith, ht1_lt.le⟩]
+    have hend2 : Real.log (Real.cosh 1) ≤ 1 - Real.log 2 / 2 := by
+      linarith [log_cosh_lt_sq_div_two one_ne_zero, Real.log_two_lt_d9]
+    have hcomb := add_le_add (mul_le_mul_of_nonneg_left hend1 ha)
+      (mul_le_mul_of_nonneg_left hend2 hb)
     rw [← add_mul, hab, one_mul] at hcomb
     linarith
 
 /-! ### Bucket Chernoff bound and exponential-overlap tail -/
+
+private theorem sum_signVal_eq_two_mul_countPos_sub {N : ℕ} (y : Fin N → Bool) :
+    ∑ j : Fin N, signVal (y j) = 2 * (countPos y : ℝ) - (N : ℝ) := by
+  simpa [countPos_def, signVal_false, mul_one, Fintype.card_fin] using
+    sum_signVal_mul_signVal_eq_two_mul_card_sub y (fun _ => false)
 
 private theorem expect_row_count_ge_le {m N : ℕ} (P : (Fin N → Bool) → Prop) [DecidablePred P]
     (r : ℝ) :
@@ -271,24 +252,8 @@ private theorem expect_row_count_ge_le {m N : ℕ} (P : (Fin N → Bool) → Pro
       if r ≤ ∑ ν : Fin m, (if P (η ν) then (1 : ℝ) else 0) then (1 : ℝ) else 0) ≤
       Real.exp (-r + Real.exp 1 * (m : ℝ) * 𝔼 y : Fin N → Bool, if P y then (1 : ℝ) else 0) := by
   set p : ℝ := 𝔼 y : Fin N → Bool, if P y then (1 : ℝ) else 0
-  have hch :
-      (𝔼 η : Fin m → Fin N → Bool,
-        if r ≤ ∑ ν : Fin m, (if P (η ν) then (1 : ℝ) else 0) then (1 : ℝ) else 0) ≤
-        Real.exp (-r) * 𝔼 η : Fin m → Fin N → Bool,
-          ∏ ν : Fin m, Real.exp (if P (η ν) then (1 : ℝ) else 0) := by
-    rw [Finset.mul_expect]
-    refine Finset.expect_le_expect fun η _ => ?_
-    rw [← Real.exp_sum, ← Real.exp_add]
-    split_ifs with h
-    · exact Real.one_le_exp (by linarith)
-    · exact (Real.exp_pos _).le
-  have hprod :
-      (𝔼 η : Fin m → Fin N → Bool, ∏ ν : Fin m, Real.exp (if P (η ν) then (1 : ℝ) else 0)) =
-      (𝔼 y : Fin N → Bool, Real.exp (if P y then (1 : ℝ) else 0)) ^ m := by
-    rw [← Cslib.ForMathlib.Fintype.prod_expect (fun (_ : Fin m) (y : Fin N → Bool) =>
-      Real.exp (if P y then (1 : ℝ) else 0)), Finset.prod_const, Finset.card_univ, Fintype.card_fin]
   have hrow : (𝔼 y : Fin N → Bool, Real.exp (if P y then (1 : ℝ) else 0)) ≤
-      Real.exp (Real.exp 1 * p) := by
+      Real.exp (Real.exp 1 * p) :=
     calc (𝔼 y : Fin N → Bool, Real.exp (if P y then (1 : ℝ) else 0))
         ≤ 𝔼 y : Fin N → Bool, (1 + Real.exp 1 * if P y then (1 : ℝ) else 0) :=
           Finset.expect_le_expect fun y _ => by split_ifs <;> simp [Real.exp_zero]
@@ -296,10 +261,21 @@ private theorem expect_row_count_ge_le {m N : ℕ} (P : (Fin N → Bool) → Pro
           rw [Finset.expect_add_distrib, Finset.expect_const Finset.univ_nonempty,
             ← Finset.mul_expect]
       _ ≤ Real.exp (Real.exp 1 * p) := by linarith [Real.add_one_le_exp (Real.exp 1 * p)]
-  rw [hprod] at hch
-  refine hch.trans ?_
-  calc Real.exp (-r) * (𝔼 y : Fin N → Bool, Real.exp (if P y then (1 : ℝ) else 0)) ^ m
-      ≤ Real.exp (-r) * (Real.exp (Real.exp 1 * p)) ^ m := by gcongr
+  calc (𝔼 η : Fin m → Fin N → Bool,
+          if r ≤ ∑ ν : Fin m, (if P (η ν) then (1 : ℝ) else 0) then (1 : ℝ) else 0)
+      ≤ Real.exp (-r) * 𝔼 η : Fin m → Fin N → Bool,
+          ∏ ν : Fin m, Real.exp (if P (η ν) then (1 : ℝ) else 0) := by
+        rw [Finset.mul_expect]
+        refine Finset.expect_le_expect fun η _ => ?_
+        rw [← Real.exp_sum, ← Real.exp_add]
+        split_ifs with h
+        · exact Real.one_le_exp (by linarith)
+        · exact (Real.exp_pos _).le
+    _ = Real.exp (-r) * (𝔼 y : Fin N → Bool, Real.exp (if P y then (1 : ℝ) else 0)) ^ m := by
+        rw [← prod_expect (fun (_ : Fin m) (y : Fin N → Bool) =>
+          Real.exp (if P y then (1 : ℝ) else 0)), Finset.prod_const, Finset.card_univ,
+          Fintype.card_fin]
+    _ ≤ Real.exp (-r) * (Real.exp (Real.exp 1 * p)) ^ m := by gcongr
     _ = Real.exp (-r + Real.exp 1 * (m : ℝ) * p) := by
         rw [← Real.exp_natCast_mul, ← Real.exp_add]
         congr 1
@@ -319,10 +295,6 @@ private theorem exp_overlap_bucket_exists {m N : ℕ} (hN : 0 < N) {s α ε : �
         (0 ≤ xk k ∧ xk k ≤ s - ε ∧ Real.exp ((N : ℝ) * (s - xk k - ε / 2)) ≤ C k) := by
   intro xk C
   have hNpos : (0 : ℝ) < N := Nat.cast_pos.mpr hN
-  have hspin_eq (y : Fin N → Bool) :
-      ∑ j : Fin N, signVal (y j) = 2 * (countPos y : ℝ) - (N : ℝ) := by
-    have h1 := sum_signVal_mul_signVal_eq_two_mul_card_sub y (fun _ => false)
-    simpa [countPos_def, signVal_false, mul_one] using h1
   have hcnt_le (y : Fin N → Bool) : countPos y ≤ N := by
     rw [countPos_def]
     exact (Finset.card_filter_le _ _).trans_eq (by simp)
@@ -339,23 +311,18 @@ private theorem exp_overlap_bucket_exists {m N : ℕ} (hN : 0 < N) {s α ε : �
   have hC_sum : ∑ k : Fin (N + 1), C k = (m : ℝ) := by
     dsimp [C]
     rw [Finset.sum_comm]
-    have h1 (ν : Fin m) :
-        ∑ k : Fin (N + 1), (if countPos (η ν) = k.val then (1 : ℝ) else 0) = 1 := by
-      simpa only [mul_one] using hpart_fn (fun _ => 1) ν
-    simp [h1]
+    simp [fun ν => by simpa only [mul_one] using hpart_fn (fun _ => 1) ν]
   have hdecomp : ∑ ν : Fin m, Real.exp (∑ j : Fin N, signVal (η ν j)) =
       ∑ k : Fin (N + 1), C k * Real.exp ((N : ℝ) * xk k) := by
-    have hrow (ν : Fin m) : Real.exp (∑ j : Fin N, signVal (η ν j)) =
-        ∑ k : Fin (N + 1), (if countPos (η ν) = k.val then (1 : ℝ) else 0) *
-          Real.exp ((N : ℝ) * xk k) := by
-      rw [hpart_fn]
-      congr 1
-      dsimp [xk]
-      rw [hspin_eq]
-      field_simp [hNpos.ne']
-    simp_rw [hrow]
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun k _ => (Finset.sum_mul _ _ _).symm
+    calc _ = ∑ ν : Fin m, ∑ k : Fin (N + 1),
+          (if countPos (η ν) = k.val then (1 : ℝ) else 0) * Real.exp ((N : ℝ) * xk k) :=
+          Finset.sum_congr rfl fun ν _ => by
+            rw [hpart_fn, sum_signVal_eq_two_mul_countPos_sub]
+            dsimp [xk]
+            rw [mul_div_cancel₀ _ hNpos.ne']
+      _ = _ := by
+          rw [Finset.sum_comm]
+          exact Finset.sum_congr rfl fun k _ => (Finset.sum_mul _ _ _).symm
   have hterm (k : Fin (N + 1)) :
       C k * Real.exp ((N : ℝ) * xk k) ≤ C k + Real.exp ((N : ℝ) * (s - ε / 2)) := by
     have hC_nn : 0 ≤ C k := Finset.sum_nonneg fun _ _ => by split_ifs <;> norm_num
@@ -364,31 +331,28 @@ private theorem exp_overlap_bucket_exists {m N : ℕ} (hN : 0 < N) {s α ε : �
       linarith [mul_le_mul_of_nonneg_left hexp hC_nn, Real.exp_pos ((N : ℝ) * (s - ε / 2))]
     · push Not at hneg
       by_cases hhi : s - ε < xk k
-      · have hlt1 : C k < 1 := (hnone k).1 hhi
-        have hC0 : C k = 0 := by
+      · have hC0 : C k = 0 := by
           have hcast : ((Finset.univ.filter fun ν : Fin m => countPos (η ν) = k.val).card : ℝ) <
-              1 := by simpa [C, Finset.sum_boole] using hlt1
+              1 := by simpa [C, Finset.sum_boole] using (hnone k).1 hhi
           simpa [C, Finset.sum_boole] using Nat.cast_lt_one.mp hcast
         rw [hC0, zero_mul, zero_add]
         exact (Real.exp_pos _).le
       · push Not at hhi
-        have hlt' : C k < Real.exp ((N : ℝ) * (s - xk k - ε / 2)) := (hnone k).2 hneg hhi
-        have hmul : C k * Real.exp ((N : ℝ) * xk k) ≤ Real.exp ((N : ℝ) * (s - ε / 2)) :=
-          (mul_le_mul_of_nonneg_right hlt'.le (Real.exp_pos _).le).trans_eq <| by
-            rw [← Real.exp_add]
-            congr 1
-            ring
+        have hmul : C k * Real.exp ((N : ℝ) * xk k) ≤ Real.exp ((N : ℝ) * (s - ε / 2)) := by
+          have := mul_le_mul_of_nonneg_right ((hnone k).2 hneg hhi).le
+            (Real.exp_pos ((N : ℝ) * xk k)).le
+          rwa [← Real.exp_add, show (N : ℝ) * (s - xk k - ε / 2) + (N : ℝ) * xk k =
+            (N : ℝ) * (s - ε / 2) by ring] at this
         linarith
   have htot : ∑ k : Fin (N + 1), C k * Real.exp ((N : ℝ) * xk k) ≤
       (m : ℝ) + ((N : ℝ) + 1) * Real.exp ((N : ℝ) * (s - ε / 2)) := by
     refine (Finset.sum_le_sum fun k _ => hterm k).trans_eq ?_
-    rw [Finset.sum_add_distrib, hC_sum, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-      nsmul_eq_mul, Nat.cast_add, Nat.cast_one]
+    simp [Finset.sum_add_distrib, hC_sum]
   have hm_le : (m : ℝ) ≤ Real.exp ((N : ℝ) * (s - ε / 2)) :=
     hm.trans (Real.exp_le_exp.mpr (by nlinarith))
   have hmul := mul_lt_mul_of_pos_right hN_sum (Real.exp_pos ((N : ℝ) * (s - ε / 2) - 2))
-  rw [mul_assoc, ← Real.exp_add, ← Real.exp_add] at hmul
-  rw [show (2 : ℝ) + ((N : ℝ) * (s - ε / 2) - 2) = (N : ℝ) * (s - ε / 2) by ring,
+  rw [mul_assoc, ← Real.exp_add, ← Real.exp_add,
+    show (2 : ℝ) + ((N : ℝ) * (s - ε / 2) - 2) = (N : ℝ) * (s - ε / 2) by ring,
     show (N : ℝ) * (ε / 2) + ((N : ℝ) * (s - ε / 2) - 2) = (N : ℝ) * s - 2 by ring] at hmul
   linarith [hdecomp]
 
@@ -410,27 +374,15 @@ private theorem expect_sum_exp_overlap_ge_le {m N : ℕ} (hN : 0 < N)
       invFun := fun η ν j => τ j ^^ η ν j
       left_inv := fun η => by funext ν j; dsimp only; cases τ j <;> cases η ν j <;> rfl
       right_inv := fun η => by funext ν j; dsimp only; cases τ j <;> cases η ν j <;> rfl }
-  have hgauge :
-      (𝔼 η : Fin m → Fin N → Bool,
-        if Real.exp ((N : ℝ) * s - 2) ≤
-            ∑ ν : Fin m, Real.exp (∑ j : Fin N, signVal (η ν j) * signVal (τ j))
-        then (1 : ℝ) else 0) =
-      𝔼 η : Fin m → Fin N → Bool,
-        if Real.exp ((N : ℝ) * s - 2) ≤ ∑ ν : Fin m, Real.exp (∑ j : Fin N, signVal (η ν j))
-        then (1 : ℝ) else 0 := by
-    rw [← Fintype.expect_equiv eg
-      (fun η => if Real.exp ((N : ℝ) * s - 2) ≤
-          ∑ ν : Fin m, Real.exp (∑ j : Fin N, signVal (eg η ν j) * signVal (τ j))
-        then (1 : ℝ) else 0)
-      (fun η => if Real.exp ((N : ℝ) * s - 2) ≤
-          ∑ ν : Fin m, Real.exp (∑ j : Fin N, signVal (η ν j) * signVal (τ j))
-        then (1 : ℝ) else 0) (fun _ => rfl)]
-    refine Finset.expect_congr rfl fun η _ => ?_
-    congr 2
-    refine Finset.sum_congr rfl fun ν _ => congrArg Real.exp (Finset.sum_congr rfl fun j _ => ?_)
+  have hsign (η : Fin m → Fin N → Bool) (ν : Fin m) (j : Fin N) :
+      signVal (eg η ν j) * signVal (τ j) = signVal (η ν j) := by
     simp only [eg, Equiv.coe_fn_mk, signVal_xor]
     rw [mul_right_comm, signVal_mul_self, one_mul]
-  rw [hgauge]
+  rw [← Fintype.expect_equiv eg
+    (fun η => if Real.exp ((N : ℝ) * s - 2) ≤
+        ∑ ν : Fin m, Real.exp (∑ j : Fin N, signVal (eg η ν j) * signVal (τ j))
+      then (1 : ℝ) else 0) _ (fun _ => rfl)]
+  simp_rw [hsign]
   let xk : Fin (N + 1) → ℝ := fun k => (2 * (k : ℝ) - (N : ℝ)) / (N : ℝ)
   let C : Fin (N + 1) → (Fin m → Fin N → Bool) → ℝ := fun k η =>
     ∑ ν : Fin m, if countPos (η ν) = k.val then (1 : ℝ) else 0
@@ -446,79 +398,12 @@ private theorem expect_sum_exp_overlap_ge_le {m N : ℕ} (hN : 0 < N)
   have hpk (k : Fin (N + 1)) (hk0 : 0 ≤ xk k) :
       (𝔼 y : Fin N → Bool, if countPos y = k.val then (1 : ℝ) else 0) ≤
         Real.exp (-((N : ℝ) * rademacherRate (xk k))) := by
-    refine (Cslib.ForMathlib.Fintype.expect_boole_mono fun y hy => ?_).trans
+    refine (expect_boole_mono fun y hy => ?_).trans
       (by simpa [rademacherRate_def, Fintype.card_fin] using
         expect_sum_signVal_ge_le (ι := Fin N) hk0 (hxk_le1 k))
-    have h1 := sum_signVal_mul_signVal_eq_two_mul_card_sub y (fun _ => false)
-    simp only [signVal_false, mul_one, Fintype.card_fin] at h1
-    rw [h1, ← countPos_def, hy]
+    rw [sum_signVal_eq_two_mul_countPos_sub, hy]
     dsimp [xk]
-    field_simp [hNpos.ne']
-    exact le_rfl
-  have hHi (k : Fin (N + 1)) :
-      (𝔼 η : Fin m → Fin N → Bool, if s - ε < xk k ∧ 1 ≤ C k η then (1 : ℝ) else 0) ≤
-        Real.exp ((N : ℝ) * (α - rademacherRate (s - ε))) := by
-    by_cases hhi : s - ε < xk k
-    · have hmk : (𝔼 η : Fin m → Fin N → Bool,
-          if s - ε < xk k ∧ 1 ≤ C k η then (1 : ℝ) else 0) ≤
-          (m : ℝ) * 𝔼 y : Fin N → Bool, if countPos y = k.val then (1 : ℝ) else 0 := by
-        have h1 : (𝔼 η : Fin m → Fin N → Bool,
-            if s - ε < xk k ∧ 1 ≤ C k η then (1 : ℝ) else 0) ≤
-            𝔼 η : Fin m → Fin N → Bool, C k η :=
-          Finset.expect_le_expect fun η _ => by
-            by_cases h : s - ε < xk k ∧ 1 ≤ C k η
-            · simp [h]
-            · simp only [h, ↓reduceIte]
-              exact Finset.sum_nonneg fun _ _ => by split_ifs <;> norm_num
-        refine h1.trans_eq ?_
-        dsimp [C]
-        rw [Finset.expect_sum_comm]
-        simp_rw [Finset.expect_pi_eval
-          (F := fun y : Fin N → Bool => if countPos y = k.val then (1 : ℝ) else 0)]
-        simp
-      have hk0 : 0 ≤ xk k := by linarith
-      have hI := rademacherRate_strictMonoOn.monotoneOn ⟨by linarith, by linarith⟩
-        ⟨hk0, hxk_le1 k⟩ hhi.le
-      calc _ ≤ Real.exp (α * (N : ℝ)) * Real.exp (-((N : ℝ) * rademacherRate (xk k))) :=
-            hmk.trans (mul_le_mul hm (hpk k hk0)
-              (Cslib.ForMathlib.Fintype.expect_boole_nonneg _) (Real.exp_pos _).le)
-        _ ≤ Real.exp ((N : ℝ) * (α - rademacherRate (s - ε))) := by
-            rw [← Real.exp_add]
-            exact Real.exp_le_exp.mpr (by nlinarith)
-    · simp only [hhi, false_and, ↓reduceIte, Finset.expect_const Finset.univ_nonempty]
-      exact (Real.exp_pos _).le
-  have hMid (k : Fin (N + 1)) :
-      (𝔼 η : Fin m → Fin N → Bool, if 0 ≤ xk k ∧ xk k ≤ s - ε ∧
-        Real.exp ((N : ℝ) * (s - xk k - ε / 2)) ≤ C k η then (1 : ℝ) else 0) ≤
-        Real.exp (-(Real.exp ((N : ℝ) * (ε / 2))) / 2) := by
-    by_cases hmid : 0 ≤ xk k ∧ xk k ≤ s - ε
-    · simp only [hmid.1, hmid.2, true_and]
-      refine (expect_row_count_ge_le (fun y => countPos y = k.val) _).trans
-        (Real.exp_le_exp.mpr ?_)
-      have hvar := sub_rademacherRate_le hmid.1 (by linarith [hmid.2]) hs1
-      have hemp : Real.exp 1 * (m : ℝ) *
-          (𝔼 y : Fin N → Bool, if countPos y = k.val then (1 : ℝ) else 0) ≤
-          Real.exp ((N : ℝ) * (s - xk k - ε / 2)) / 2 := by
-        calc _ ≤ Real.exp 1 * Real.exp (α * (N : ℝ)) *
-                Real.exp (-((N : ℝ) * rademacherRate (xk k))) :=
-              mul_le_mul (mul_le_mul_of_nonneg_left hm (Real.exp_pos 1).le) (hpk k hmid.1)
-                (Cslib.ForMathlib.Fintype.expect_boole_nonneg _) (by positivity)
-          _ ≤ Real.exp (1 - (N : ℝ) * ε) * Real.exp ((N : ℝ) * (s - xk k - ε / 2)) := by
-              rw [← Real.exp_add, ← Real.exp_add, ← Real.exp_add]
-              exact Real.exp_le_exp.mpr (by nlinarith)
-          _ ≤ (1 / 2) * Real.exp ((N : ℝ) * (s - xk k - ε / 2)) :=
-              mul_le_mul_of_nonneg_right hN_emp (Real.exp_pos _).le
-          _ = Real.exp ((N : ℝ) * (s - xk k - ε / 2)) / 2 := by ring
-      have hrk_ge : Real.exp ((N : ℝ) * (ε / 2)) ≤ Real.exp ((N : ℝ) * (s - xk k - ε / 2)) :=
-        Real.exp_le_exp.mpr (by nlinarith [hmid.2])
-      linarith
-    · have hzero (η : Fin m → Fin N → Bool) :
-          (if 0 ≤ xk k ∧ xk k ≤ s - ε ∧
-            Real.exp ((N : ℝ) * (s - xk k - ε / 2)) ≤ C k η then (1 : ℝ) else 0) = 0 := by
-        rw [ite_eq_right]
-        exact fun h => hmid ⟨h.1, h.2.1⟩
-      simp only [hzero, Finset.expect_const Finset.univ_nonempty]
-      exact (Real.exp_pos _).le
+    rw [mul_div_cancel₀ _ hNpos.ne']
   calc (𝔼 η : Fin m → Fin N → Bool,
           if Real.exp ((N : ℝ) * s - 2) ≤ ∑ ν : Fin m, Real.exp (∑ j : Fin N, signVal (η ν j))
           then (1 : ℝ) else 0)
@@ -526,37 +411,63 @@ private theorem expect_sum_exp_overlap_ge_le {m N : ℕ} (hN : 0 < N)
           if (s - ε < xk k ∧ 1 ≤ C k η) ∨
             (0 ≤ xk k ∧ xk k ≤ s - ε ∧ Real.exp ((N : ℝ) * (s - xk k - ε / 2)) ≤ C k η)
           then (1 : ℝ) else 0 :=
-        (Cslib.ForMathlib.Fintype.expect_boole_mono fun η hη =>
+        (expect_boole_mono fun η hη =>
           exp_overlap_bucket_exists hN hα_le hε0 hm hN_sum hη).trans
-          (Cslib.ForMathlib.Fintype.expect_boole_exists_le _)
+          (expect_boole_exists_le _)
     _ ≤ ∑ k : Fin (N + 1),
           (Real.exp ((N : ℝ) * (α - rademacherRate (s - ε))) +
-            Real.exp (-(Real.exp ((N : ℝ) * (ε / 2))) / 2)) :=
-        Finset.sum_le_sum fun k _ => by
-          by_cases hhi : s - ε < xk k
-          · have hnot : ¬(xk k ≤ s - ε) := not_le.mpr hhi
-            have hle := hHi k
-            have heq : (𝔼 η : Fin m → Fin N → Bool,
-                if (s - ε < xk k ∧ 1 ≤ C k η) ∨
-                  (0 ≤ xk k ∧ xk k ≤ s - ε ∧ Real.exp ((N : ℝ) * (s - xk k - ε / 2)) ≤ C k η)
-                then (1 : ℝ) else 0) =
-                𝔼 η : Fin m → Fin N → Bool,
-                  if s - ε < xk k ∧ 1 ≤ C k η then (1 : ℝ) else 0 :=
-              Finset.expect_congr rfl fun η _ => by simp [hhi, hnot]
-            rw [heq]
-            linarith [Real.exp_pos (-(Real.exp ((N : ℝ) * (ε / 2))) / 2)]
-          · have hle := hMid k
-            have heq : (𝔼 η : Fin m → Fin N → Bool,
-                if (s - ε < xk k ∧ 1 ≤ C k η) ∨
-                  (0 ≤ xk k ∧ xk k ≤ s - ε ∧ Real.exp ((N : ℝ) * (s - xk k - ε / 2)) ≤ C k η)
-                then (1 : ℝ) else 0) =
-                𝔼 η : Fin m → Fin N → Bool,
-                  if 0 ≤ xk k ∧ xk k ≤ s - ε ∧
-                    Real.exp ((N : ℝ) * (s - xk k - ε / 2)) ≤ C k η
-                  then (1 : ℝ) else 0 :=
-              Finset.expect_congr rfl fun η _ => by simp [hhi]
-            rw [heq]
-            linarith [Real.exp_pos ((N : ℝ) * (α - rademacherRate (s - ε)))]
+            Real.exp (-(Real.exp ((N : ℝ) * (ε / 2))) / 2)) := by
+        refine Finset.sum_le_sum fun k _ => ?_
+        by_cases hhi : s - ε < xk k
+        · simp only [hhi, true_and, not_le.mpr hhi, false_and, and_false, or_false]
+          have hmk : (𝔼 η : Fin m → Fin N → Bool, if 1 ≤ C k η then (1 : ℝ) else 0) ≤
+              (m : ℝ) * 𝔼 y : Fin N → Bool, if countPos y = k.val then (1 : ℝ) else 0 := by
+            refine (Finset.expect_le_expect (g := fun η => C k η) fun η _ => ?_).trans_eq ?_
+            · split_ifs with h
+              · exact h
+              · exact Finset.sum_nonneg fun _ _ => by split_ifs <;> norm_num
+            · dsimp [C]
+              rw [Finset.expect_sum_comm]
+              simp_rw [Finset.expect_pi_eval
+                (F := fun y : Fin N → Bool => if countPos y = k.val then (1 : ℝ) else 0)]
+              simp
+          have hk0 : 0 ≤ xk k := by linarith
+          have hI := rademacherRate_strictMonoOn.monotoneOn ⟨by linarith, by linarith⟩
+            ⟨hk0, hxk_le1 k⟩ hhi.le
+          refine le_add_of_le_of_nonneg ?_ (Real.exp_pos _).le
+          calc _ ≤ Real.exp (α * (N : ℝ)) * Real.exp (-((N : ℝ) * rademacherRate (xk k))) :=
+                hmk.trans (mul_le_mul hm (hpk k hk0)
+                  (expect_boole_nonneg _) (Real.exp_pos _).le)
+            _ ≤ Real.exp ((N : ℝ) * (α - rademacherRate (s - ε))) := by
+                rw [← Real.exp_add]
+                exact Real.exp_le_exp.mpr (by nlinarith)
+        · by_cases hk0 : 0 ≤ xk k
+          · have hle : xk k ≤ s - ε := not_lt.mp hhi
+            simp only [hhi, false_and, false_or, hk0, hle, true_and]
+            refine le_add_of_nonneg_of_le (Real.exp_pos _).le ?_
+            refine (expect_row_count_ge_le (fun y => countPos y = k.val) _).trans
+              (Real.exp_le_exp.mpr ?_)
+            have hvar := sub_rademacherRate_le hk0 (by linarith) hs1
+            have hemp : Real.exp 1 * (m : ℝ) *
+                (𝔼 y : Fin N → Bool, if countPos y = k.val then (1 : ℝ) else 0) ≤
+                Real.exp ((N : ℝ) * (s - xk k - ε / 2)) / 2 :=
+              calc _ ≤ Real.exp 1 * Real.exp (α * (N : ℝ)) *
+                      Real.exp (-((N : ℝ) * rademacherRate (xk k))) :=
+                    mul_le_mul (mul_le_mul_of_nonneg_left hm (Real.exp_pos 1).le) (hpk k hk0)
+                      (expect_boole_nonneg _) (by positivity)
+                _ ≤ Real.exp (1 - (N : ℝ) * ε) * Real.exp ((N : ℝ) * (s - xk k - ε / 2)) := by
+                    rw [← Real.exp_add, ← Real.exp_add, ← Real.exp_add]
+                    exact Real.exp_le_exp.mpr (by nlinarith)
+                _ ≤ (1 / 2) * Real.exp ((N : ℝ) * (s - xk k - ε / 2)) :=
+                    mul_le_mul_of_nonneg_right hN_emp (Real.exp_pos _).le
+                _ = Real.exp ((N : ℝ) * (s - xk k - ε / 2)) / 2 := by ring
+            have hrk_ge : Real.exp ((N : ℝ) * (ε / 2)) ≤
+                Real.exp ((N : ℝ) * (s - xk k - ε / 2)) :=
+              Real.exp_le_exp.mpr (by nlinarith)
+            linarith
+          · simp only [hhi, hk0, false_and, or_self, ↓reduceIte,
+              Finset.expect_const Finset.univ_nonempty]
+            positivity
     _ = _ := by
         rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, Nat.cast_add,
           Nat.cast_one, mul_add]
@@ -605,20 +516,18 @@ theorem denseUpdate_exp_eq_of_sum_lt {m N : ℕ} (μ : Fin (m + 1))
     linarith
   have hns (ν : Fin m) : |signVal (x i) * term (η ν)| ≤
       c * Real.exp 2 * Real.exp (∑ j : Fin N, signVal (η ν j) * signVal (τ j)) := by
-    have habs : |term (η ν)| = |signVal (η ν i) * term (η ν)| := by
-      rw [abs_mul, abs_signVal, one_mul]
-    rw [abs_mul, abs_signVal, one_mul, habs, hterm_id (η ν),
-      abs_of_nonneg (by positivity), mul_assoc, ← Real.exp_add]
+    rw [abs_mul, abs_signVal, one_mul,
+      show |term (η ν)| = |signVal (η ν i) * term (η ν)| by rw [abs_mul, abs_signVal, one_mul],
+      hterm_id (η ν), abs_of_nonneg (by positivity), mul_assoc, ← Real.exp_add]
     have hsp := (Finset.add_sum_erase Finset.univ (fun j => signVal (η ν j) * signVal (τ j))
       (Finset.mem_univ i)).symm
     have hge : -1 ≤ signVal (η ν i) * signVal (τ i) := by cases η ν i <;> cases τ i <;> simp
     exact mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr (by linarith)) hc_pos.le
-  let ξ : Fin (m + 1) → Fin N → Bool := μ.insertNth x η
-  have hfield : denseField Real.exp ξ τ i = term x + ∑ ν : Fin m, term (η ν) := by
+  have hfield : denseField Real.exp (μ.insertNth x η) τ i = term x + ∑ ν : Fin m, term (η ν) := by
     rw [denseField_def]
-    change ∑ ν : Fin (m + 1), term (ξ ν) = _
+    change ∑ ν : Fin (m + 1), term (Fin.insertNth (α := fun _ => Fin N → Bool) μ x η ν) = _
     rw [Fin.sum_univ_succAbove _ μ]
-    simp only [ξ, Fin.insertNth_apply_same, Fin.insertNth_apply_succAbove]
+    simp only [Fin.insertNth_apply_same, Fin.insertNth_apply_succAbove]
   have hns_sum : |∑ ν : Fin m, signVal (x i) * term (η ν)| < c * Real.exp ((N : ℝ) * s) :=
     calc _ ≤ ∑ ν : Fin m, |signVal (x i) * term (η ν)| := Finset.abs_sum_le_sum_abs _ _
       _ ≤ ∑ ν : Fin m, c * Real.exp 2 * Real.exp (∑ j : Fin N, signVal (η ν j) * signVal (τ j)) :=
@@ -626,7 +535,10 @@ theorem denseUpdate_exp_eq_of_sum_lt {m N : ℕ} (μ : Fin (m + 1))
       _ = c * Real.exp 2 * ∑ ν : Fin m, Real.exp (∑ j : Fin N, signVal (η ν j) * signVal (τ j)) :=
           (Finset.mul_sum _ _ _).symm
       _ < c * Real.exp 2 * Real.exp ((N : ℝ) * s - 2) := by gcongr
-      _ = c * Real.exp ((N : ℝ) * s) := by rw [mul_assoc, ← Real.exp_add]; congr 2; ring
+      _ = c * Real.exp ((N : ℝ) * s) := by
+          rw [mul_assoc, ← Real.exp_add]
+          congr 2
+          ring
   rw [hfield, mul_add, Finset.mul_sum]
   linarith [(abs_lt.mp hns_sum).1]
 
@@ -703,14 +615,11 @@ theorem demircigil_exp_uniform_bound {ρ α : ℝ} (hρ0 : 0 ≤ ρ) (hρ1 : ρ 
     simpa [B] using ((tendsto_add_one_mul_exp_neg hγ).const_mul 2).add
       ((tendsto_add_one_mul_exp_neg one_pos).const_mul 2), ?_⟩
   have h_emp : ∀ᶠ N : ℕ in atTop, Real.exp (1 - (N : ℝ) * ε) ≤ 1 / 2 := by
-    have ht : Tendsto (fun N : ℕ => Real.exp (1 - (N : ℝ) * ε)) atTop (𝓝 0) :=
-      (Real.tendsto_exp_atBot.comp
-        ((tendsto_natCast_atTop_atTop.const_mul_atTop_of_neg (neg_lt_zero.mpr hε0)).atBot_add
-          (tendsto_const_nhds (x := (1 : ℝ))))).congr fun N => by
-        dsimp only [Function.comp_apply]
-        congr 1
-        ring
-    exact (ht.eventually (gt_mem_nhds (by norm_num : (0 : ℝ) < 1 / 2))).mono fun _ h => h.le
+    filter_upwards [tendsto_natCast_atTop_atTop.eventually
+      (eventually_ge_atTop ((1 + Real.log 2) / ε))] with N hN
+    rw [div_le_iff₀ hε0] at hN
+    calc Real.exp (1 - (N : ℝ) * ε) ≤ Real.exp (-Real.log 2) := Real.exp_le_exp.mpr (by linarith)
+      _ = 1 / 2 := by rw [Real.exp_neg, Real.exp_log two_pos, one_div]
   filter_upwards [eventually_ge_atTop 1, h_emp,
     eventually_mul_add_one_lt_exp_mul (by positivity : 0 < 2 * Real.exp 2) (half_pos hε0),
     eventually_mul_add_one_lt_exp_mul (by positivity : 0 < 2 * (α' + 1)) (half_pos hε0)] with
@@ -743,7 +652,7 @@ theorem demircigil_exp_uniform_bound {ρ α : ℝ} (hρ0 : 0 ≤ ρ) (hρ1 : ρ 
       refine (Finset.expect_le_expect fun x _ => ?_).trans_eq
         (Finset.expect_const Finset.univ_nonempty _)
       simp only [Fin.insertNth_apply_same]
-      refine (Cslib.ForMathlib.Fintype.expect_boole_mono fun η hη => ?_).trans
+      refine (expect_boole_mono fun η hη => ?_).trans
         (expect_sum_exp_overlap_ge_le hN (g μ x) hs1 hε0 hεs hgap hm hemp hsum)
       by_contra hlt
       push Not at hlt
@@ -752,42 +661,26 @@ theorem demircigil_exp_uniform_bound {ρ α : ℝ} (hρ0 : 0 ≤ ρ) (hρ1 : ρ 
         rw [sum_signVal_mul_signVal_eq_card_sub, Fintype.card_fin]
         linarith [hg μ x]
       exact hi (denseUpdate_exp_eq_of_sum_lt μ x (g μ x) η hov hlt i)
-    have hunion :
-        (𝔼 ξ : Fin (m + 1) → Fin N → Bool,
-          if ∃ (μ : Fin (m + 1)) (i : Fin N),
-              denseUpdate Real.exp ξ (g μ (ξ μ)) i ≠ ξ μ i then (1 : ℝ) else 0) ≤
-        ∑ μ : Fin (m + 1), 𝔼 ξ : Fin (m + 1) → Fin N → Bool,
-          if ∃ i : Fin N, denseUpdate Real.exp ξ (g μ (ξ μ)) i ≠ ξ μ i then (1 : ℝ) else 0 := by
-      convert Cslib.ForMathlib.Fintype.expect_boole_exists_le (𝕜 := ℝ)
-        (fun (μ : Fin (m + 1)) (ξ : Fin (m + 1) → Fin N → Bool) =>
-          ∃ i : Fin N, denseUpdate Real.exp ξ (g μ (ξ μ)) i ≠ ξ μ i)
+    have hmul_exp (a b : ℝ) :
+        2 * Real.exp a * (((N : ℝ) + 1) * Real.exp b) =
+          2 * (((N : ℝ) + 1) * Real.exp (a + b)) := by
+      rw [Real.exp_add]
+      ring
     calc _ ≤ ((m + 1 : ℕ) : ℝ) *
             (((N : ℝ) + 1) * Real.exp ((N : ℝ) * (α' - rademacherRate (s - ε))) +
               ((N : ℝ) + 1) * Real.exp (-(Real.exp ((N : ℝ) * (ε / 2))) / 2)) :=
-          hunion.trans ((Finset.sum_le_sum fun μ _ => hsingle μ).trans_eq
-            (by rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]))
+          (expect_boole_exists_le (𝕜 := ℝ)
+            (fun (μ : Fin (m + 1)) (ξ : Fin (m + 1) → Fin N → Bool) =>
+              ∃ i : Fin N, denseUpdate Real.exp ξ (g μ (ξ μ)) i ≠ ξ μ i)).trans
+            ((Finset.sum_le_sum fun μ _ => hsingle μ).trans_eq
+              (by rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]))
       _ ≤ (2 * Real.exp (α' * (N : ℝ))) *
             (((N : ℝ) + 1) * Real.exp ((N : ℝ) * (α' - rademacherRate (s - ε))) +
               ((N : ℝ) + 1) * Real.exp (-(Real.exp ((N : ℝ) * (ε / 2))) / 2)) := by gcongr
       _ ≤ B N := by
-          rw [mul_add]
           dsimp [B]
-          refine add_le_add (le_of_eq ?_) ?_
-          · rw [show 2 * Real.exp (α' * (N : ℝ)) *
-                (((N : ℝ) + 1) * Real.exp ((N : ℝ) * (α' - rademacherRate (s - ε)))) =
-                2 * (((N : ℝ) + 1) * (Real.exp (α' * (N : ℝ)) *
-                  Real.exp ((N : ℝ) * (α' - rademacherRate (s - ε))))) by ring,
-              ← Real.exp_add]
-            congr 3
-            dsimp [γ]
-            ring
-          · rw [show 2 * Real.exp (α' * (N : ℝ)) *
-                (((N : ℝ) + 1) * Real.exp (-(Real.exp ((N : ℝ) * (ε / 2))) / 2)) =
-                2 * (((N : ℝ) + 1) *
-                  Real.exp (α' * (N : ℝ) + -(Real.exp ((N : ℝ) * (ε / 2))) / 2)) by
-                rw [Real.exp_add]; ring]
-            gcongr
-            linarith
+          rw [mul_add, hmul_exp, hmul_exp]
+          gcongr <;> linarith
 
 /-- **Demircigil et al. (2017), Theorem 1.3 ([Demircigil2017]):** for `ρ ∈ [0, 1/2)`,
 `α < rademacherRate (1 - 2 ρ) / 2`, `M(N) ≤ exp (α N) + 1` eventually (in particular
@@ -805,8 +698,7 @@ theorem demircigil_exp_recovery_tendsto_zero {ρ α : ℝ} (hρ0 : 0 ≤ ρ) (h�
             denseUpdate Real.exp ξ (g N μ (ξ μ)) i ≠ ξ μ i
         then (1 : ℝ) else 0) atTop (𝓝 0) := by
   obtain ⟨B, _, hB_lim, hB_ev⟩ := demircigil_exp_uniform_bound hρ0 hρ1 hα
-  refine squeeze_zero' (Eventually.of_forall fun _ =>
-    Finset.expect_nonneg fun _ _ => by split_ifs <;> norm_num) ?_ hB_lim
+  refine squeeze_zero' (Eventually.of_forall fun _ => expect_boole_nonneg _) ?_ hB_lim
   filter_upwards [hB_ev, hM] with N hBN hMN
   exact hBN (M N) hMN (g N) (hg N)
 

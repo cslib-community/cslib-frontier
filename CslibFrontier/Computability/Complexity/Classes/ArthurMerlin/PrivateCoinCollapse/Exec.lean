@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PrivateCoinCollapse.Codec
 
-import CslibFrontier.Foundations.Data.BitString.List.Operations
-
 /-!
 # Executable list-level verifier functions for the decoupled `IP[2]` protocol
 
@@ -89,24 +87,7 @@ structure SpecFamilyData (α : Type) (sizeOf : α → ℕ) where
   smallAns ys := dat.smallAns (a, ys)
   bWeight t := dat.bWeight (a, t.val)
 
-/-! ### List-level Toeplitz multiplication, index reduction, and histogram lookup -/
-
-/-- Executable list-based binary Toeplitz matrix-vector product. -/
-@[expose] def toeplitzMulList (L M : ℕ) (aBits wBits : List Bool) : List Bool :=
-  (List.range L).map fun i =>
-    ((List.range M).map fun j =>
-      aBits.getD (i + (M - 1 - j)) false && wBits.getD j false).foldl xor false
-
-private lemma toeplitzMulList_eq_ofFn {L M : ℕ} (a : BitString (L + M - 1)) (w : BitString M) :
-    toeplitzMulList L M (List.ofFn a) (List.ofFn w) = List.ofFn (toeplitzMul a w) := by
-  refine List.ext_getElem (by simp [toeplitzMulList]) fun i hi _ => ?_
-  simp only [toeplitzMulList, List.length_map, List.length_range] at hi
-  simp only [toeplitzMulList, List.getElem_map, List.getElem_range, List.getElem_ofFn,
-    toeplitzMul_apply, Matrix.mulVec, dotProduct_eq_foldl]
-  exact congrArg (List.foldl xor false) (List.ext_getElem (by simp) fun k hk _ => by
-    simp only [List.length_map, List.length_range] at hk
-    simp [Matrix.toeplitz_apply, List.getD_eq_getElem?_getD, hk,
-      (by omega : i + (M - 1 - k) < L + M - 1)])
+/-! ### Index reduction and histogram lookup -/
 
 /-- Executable modular index extraction bounded by `M`. -/
 @[expose] def execModIdx (M : ℕ) (vBits : List Bool) : ℕ :=
@@ -312,7 +293,7 @@ structure MsgCtx (α : Type) where
   if execIsActive dat a piTab j ys then
     let L := execEllNat dat a piTab j ys
     let hb := row.drop (paramKi q P + m)
-    let ub := toeplitzMulList L (paramMtot q m) (hb.take (L + paramMtot q m - 1))
+    let ub := toeplitzMulBits L (paramMtot q m) (hb.take (L + paramMtot q m - 1))
       (execEmbedIdxList q m ib rb)
     execActiveEntry q m Ymax Smax L (paramMtot q m) ys hb ub
   else List.replicate (optWidth q m Ymax Smax) false
@@ -349,7 +330,7 @@ structure MsgCtx (α : Type) where
     let rowHU := listRow (paramWH q m + paramWu q m) i ((unpackARow q m P cBits a').drop m)
     let hTake := (rowHU.take (paramWH q m)).take (L + paramMtot q m - 1)
     let uTake := (rowHU.drop (paramWH q m)).take L
-    let uWit := toeplitzMulList L (paramMtot q m) hTake (execEmbedIdxList q m iWit rWit)
+    let uWit := toeplitzMulBits L (paramMtot q m) hTake (execEmbedIdxList q m iWit rWit)
     aHat && decide (dat.Q (a, iWit, rWit) = ys) && decide (uWit = uTake)
   else dat.smallAns (a, ys)
 
@@ -508,7 +489,7 @@ private lemma execMsgBEntry_eq {α : Type} {sizeOf : α → ℕ} (dat : SpecFami
   split_ifs <;> try rfl
   dsimp only [execActiveEntry, encodeOpt]
   rw [← ofFn_takeBits (ellNat_seed_le_WH spec c.piTrials _ _), execEmbedIdxList_eq,
-    ← ofFn_embedIdx, toeplitzMulList_eq_ofFn, List.take_of_length_le (by rw [List.length_ofFn])]
+    ← ofFn_embedIdx, toeplitzMulBits_eq, List.take_of_length_le (by rw [List.length_ofFn])]
   rfl
 
 /-- `execMsg` equals `serializeMsg1` on `msg1OfCoins` for any padded coin tape `w`. -/
@@ -572,7 +553,7 @@ private lemma execTildeABit_eq {α : Type} {sizeOf : α → ℕ} (dat : SpecFami
       unpackARow_hashTarget_eq spec (List.ofFn w) a' i,
       ← ofFn_takeBits (ellNat_seed_le_WH spec c.piTrials _ _),
       ← ofFn_takeBits (ellNat_le_Wu spec c.piTrials _ _),
-      hiW, hrW, execEmbedIdxList_eq, ← ofFn_embedIdx, toeplitzMulList_eq_ofFn, Bool.eq_iff_iff]
+      hiW, hrW, execEmbedIdxList_eq, ← ofFn_embedIdx, toeplitzMulBits_eq, Bool.eq_iff_iff]
     simp only [Bool.and_eq_true, decide_eq_true_eq, List.ofFn_inj]
     rfl
 

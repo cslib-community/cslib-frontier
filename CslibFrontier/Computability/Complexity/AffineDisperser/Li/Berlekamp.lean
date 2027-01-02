@@ -54,6 +54,8 @@ and `Cslib.LinearAlgebra.kernelVec`.
   `Cslib.AffineDisperser.Li.mulVec_kernelVecBits`,
   `Cslib.AffineDisperser.Li.kernelVecBits_any_of_exists`: equivalence between `kernelVecBits` and
   `Cslib.LinearAlgebra.kernelVec`.
+* `Cslib.AffineDisperser.Li.kernelVecBits_eq_minpoly`: recover the minimal polynomial by finding
+  a nonzero relation among consecutive powers.
 * `Cslib.AffineDisperser.Li.kernelVecBits_eq_kernelVecBitsImpl`,
   `Cslib.AffineDisperser.Li.berlekampMatrix_eq_berlekampMatrixImpl`,
   `Cslib.AffineDisperser.Li.berlekampIrreducibleFactor_eq_berlekampIrreducibleFactorImpl`:
@@ -619,14 +621,21 @@ theorem bitsToZModVec_eq_zero_iff {n : ℕ} {v : List Bool} (hv : v.length = n) 
     Bool.zero_eq_false]
 
 private theorem kernelStepBits_eq_kernelStep {n : ℕ} {a : List Bool} {N : List (List Bool)}
-    (ha : a.length = n) (hN_len : N.length = n) (hN_mem : ∀ v ∈ N, v.length = n) (i : Fin n) :
+    (hN_len : N.length = n) (hN_mem : ∀ v ∈ N, v.length = n) (i : Fin n) :
     bitsToZMod n ((kernelStepBits a N).getD i.val []) =
       kernelStep (bitsToZMod n a) (fun j => bitsToZMod n (N.getD j.val [])) i := by
   let aZ := bitsToZMod n a
   let NZ : Fin n → Fin n → ZMod 2 := fun j => bitsToZMod n (N.getD j.val [])
   have hval (j : Fin n) : rowValues aZ NZ j = bitEquiv.symm (listDot a (N.getD j.val [])) := by
-    subst ha
-    simp [aZ, NZ, rowValues, dotProduct, listDot_eq_sum_getD, bitsToZMod]
+    let b := N.getD j.val []
+    have hb : b.length = n := hN_mem _ (List.getD_mem [] (hN_len.symm ▸ j.isLt))
+    have hd : listDot a b = listDot b a :=
+      congrArg (List.foldl Bool.xor false) (List.zipWith_comm_of_comm Bool.and_comm)
+    change (∑ k : Fin n, bitEquiv.symm (a.getD k.val false) *
+      bitEquiv.symm (b.getD k.val false)) = bitEquiv.symm (listDot a b)
+    rw [hd, listDot_eq_sum_getD, map_sum]
+    exact Fintype.sum_equiv (finCongr hb.symm) _ _ fun k => by
+      simp only [finCongr_apply, Fin.val_cast, map_mul, mul_comm]
   dsimp only [kernelStepBits]
   by_cases hp_lt : (N.map (listDot a)).idxOf true < N.length
   · set p := (N.map (listDot a)).idxOf true
@@ -648,7 +657,7 @@ private theorem kernelStepBits_eq_kernelStep {n : ℕ} {a : List Bool} {N : List
     cases listDot a N[i.val]
     · simp [NZ]
     · funext k
-      have hi : i.val < N.length := by omega
+      have hi : i.val < N.length := hN_len.symm ▸ i.isLt
       simp only [NZ, ↓reduceIte, List.getD_eq_getElem N [] hp_lt]
       simp [bitsToZMod, List.getD_eq_getElem?_getD, List.getElem?_zipWith,
         List.getElem?_eq_getElem (lt_of_lt_of_eq k.isLt (hN_mem _ (List.getElem_mem hi)).symm),
@@ -662,39 +671,37 @@ private theorem kernelStepBits_eq_kernelStep {n : ℕ} {a : List Bool} {N : List
     rw [ite_eq_right hp_lt, kernelStep, hrow0, Pi.zero_apply, zero_div, zero_smul, sub_zero]
 
 private theorem kernelBasisBits_take_eq {r n : ℕ} (M : List (List Bool)) (hM_len : M.length = r)
-    (hM_mem : ∀ a ∈ M, a.length = n) (k : ℕ) (hk : k ≤ r) (i : Fin n) :
+    (k : ℕ) (hk : k ≤ r) (i : Fin n) :
     bitsToZMod n
         (((M.take k).foldl (fun N a => kernelStepBits a N) (listSingles n)).getD i.val []) =
       kernelBasisUpTo (rowsToZModMatrix r n M) k i := by
   induction k generalizing i with
   | zero =>
     funext j
-    simp only [List.take_zero, List.foldl_nil, kernelBasisUpTo, listSingles,
-      List.getD_map_range (listSingle n) [] i.isLt, listSingle_eq_ofFn_single, bitsToZMod,
-      List.getD_ofFn, Pi.single_apply, Fin.ext_iff]
-    split_ifs <;> simp
+    simp [kernelBasisUpTo, listSingles, listSingle_eq_ofFn_single, bitsToZMod, Pi.single_apply,
+      Fin.ext_iff, Bool.zero_eq_false, bitEquiv_symm_apply, bitVal]
   | succ k ih =>
     rw [List.take_succ_eq_append_getElem (by omega), List.foldl_append, List.foldl_cons,
       List.foldl_nil, kernelBasisUpTo, dite_eq_left (by omega : k < r),
-      kernelStepBits_eq_kernelStep (hM_mem _ (List.getElem_mem _))
-        (length_kernelBasisBits_take M k).1 (length_kernelBasisBits_take M k).2 i,
+      kernelStepBits_eq_kernelStep (length_kernelBasisBits_take M k).1
+        (length_kernelBasisBits_take M k).2 i,
       funext fun j => ih (by omega) j,
       show bitsToZMod n M[k] = rowsToZModMatrix r n M ⟨k, by omega⟩ by
         rw [rowsToZModMatrix, List.getD_eq_getElem M [] (by omega : k < M.length)]]
 
-/-- `kernelBasisBits` agrees with `LinearAlgebra.kernelBasis` under `bitsToZMod`. -/
+/-- `kernelBasisBits` agrees with `LinearAlgebra.kernelBasis` under `bitsToZMod`.
+Both interpretations read the first `n` columns, defaulting missing entries to zero. -/
 theorem bitsToZModVec_kernelBasisBits {r n : ℕ} (M : List (List Bool)) (hM_len : M.length = r)
-    (hM_mem : ∀ a ∈ M, a.length = n) (i : Fin n) :
+    (i : Fin n) :
     bitsToZMod n ((kernelBasisBits n M).getD i.val []) =
       kernelBasis (rowsToZModMatrix r n M) i := by
   simpa only [kernelBasisBits, kernelBasis, List.take_of_length_le hM_len.le] using
-    kernelBasisBits_take_eq M hM_len hM_mem r le_rfl i
+    kernelBasisBits_take_eq M hM_len r le_rfl i
 
 /-- `kernelVecBits` agrees with `LinearAlgebra.kernelVec` under `bitsToZMod`. -/
-theorem bitsToZModVec_kernelVecBits_eq {r n : ℕ} (M : List (List Bool)) (hM_len : M.length = r)
-    (hM_mem : ∀ a ∈ M, a.length = n) :
+theorem bitsToZModVec_kernelVecBits_eq {r n : ℕ} (M : List (List Bool)) (hM_len : M.length = r) :
     bitsToZMod n (kernelVecBits n M) = kernelVec (rowsToZModMatrix r n M) := by
-  have hkb := bitsToZModVec_kernelBasisBits M hM_len hM_mem
+  have hkb := bitsToZModVec_kernelBasisBits (n := n) M hM_len
   have hzero (i : Fin n) : kernelBasis (rowsToZModMatrix r n M) i = 0 ↔
       ((kernelBasisBits n M).getD i.val []).any id = false :=
     hkb i ▸ bitsToZModVec_eq_zero_iff ((length_kernelBasisBits n M).2 _
@@ -721,19 +728,77 @@ theorem bitsToZModVec_kernelVecBits_eq {r n : ℕ} (M : List (List Bool)) (hM_le
       ← hkb ⟨p, (length_kernelBasisBits n M).1 ▸ hp_lt⟩, hp_getD]
 
 /-- `kernelVecBits n M` lies in the right kernel of `rowsToZModMatrix r n M`. -/
-theorem mulVec_kernelVecBits {r n : ℕ} (M : List (List Bool)) (hM_len : M.length = r)
-    (hM_mem : ∀ a ∈ M, a.length = n) :
+theorem mulVec_kernelVecBits {r n : ℕ} (M : List (List Bool)) (hM_len : M.length = r) :
     rowsToZModMatrix r n M *ᵥ bitsToZMod n (kernelVecBits n M) = 0 :=
-  bitsToZModVec_kernelVecBits_eq M hM_len hM_mem ▸ mulVec_kernelVec _
+  bitsToZModVec_kernelVecBits_eq M hM_len ▸ mulVec_kernelVec _
 
 /-- If `rowsToZModMatrix r n M` has a nonzero kernel vector, `kernelVecBits n M` has a `true`
 bit. -/
 theorem kernelVecBits_any_of_exists {r n : ℕ} (M : List (List Bool)) (hM_len : M.length = r)
-    (hM_mem : ∀ a ∈ M, a.length = n)
     (hex : ∃ v : Fin n → ZMod 2, v ≠ 0 ∧ rowsToZModMatrix r n M *ᵥ v = 0) :
     (kernelVecBits n M).any id = true :=
   Bool.eq_true_of_not_eq_false <| mt (bitsToZModVec_eq_zero_iff (length_kernelVecBits n M)).mpr <|
-    bitsToZModVec_kernelVecBits_eq M hM_len hM_mem ▸ kernelVec_ne_zero _ hex
+    bitsToZModVec_kernelVecBits_eq M hM_len ▸ kernelVec_ne_zero _ hex
+
+/-- If the kernel of the bit matrix describes the dependencies among the powers up to the
+degree of an algebraic element, its nonzero kernel word represents the minimal polynomial.
+Over `𝔽₂` the word is already monic, so its trailing `true` requires no normalization. -/
+theorem kernelVecBits_eq_minpoly {L : Type*} [Field L] [Algebra (ZMod 2) L]
+    {q r : ℕ} {βL : L} (hβ_int : IsIntegral (ZMod 2) βL)
+    (hmin_deg : (minpoly (ZMod 2) βL).natDegree = q)
+    {M : List (List Bool)} (hM_len : M.length = r)
+    (hmul_iff : ∀ v : Fin (q + 1) → ZMod 2,
+      rowsToZModMatrix r (q + 1) M *ᵥ v = 0 ↔ ∑ c : Fin (q + 1), v c • βL ^ c.val = 0) :
+    let kv := kernelVecBits (q + 1) M
+    Irreducible (polyOfBits kv) ∧ (polyOfBits kv).natDegree = q ∧
+      polyTrim kv = kv ∧ kv.length = q + 1 := by
+  set P := minpoly (ZMod 2) βL
+  set kv := kernelVecBits (q + 1) M
+  obtain ⟨_, hb, hb'⟩ := List.any_eq_true.mp (kernelVecBits_any_of_exists M hM_len
+    ⟨fun c => P.coeff c.val,
+      fun h0 => (one_ne_zero : (1 : ZMod 2) ≠ 0)
+        (((minpoly.monic hβ_int).coeff_natDegree.symm.trans (congrArg P.coeff hmin_deg)).trans
+          (congrFun h0 ⟨q, Nat.lt_succ_self q⟩)),
+      (hmul_iff _).mpr <| by
+        have hev : P.aeval βL = 0 := minpoly.aeval (ZMod 2) βL
+        rw [aeval_def, eval₂_eq_sum_range, hmin_deg, ← Fin.sum_univ_eq_sum_range] at hev
+        simpa only [Algebra.smul_def] using hev⟩)
+  have hkv_len : kv.length = q + 1 := length_kernelVecBits (q + 1) M
+  have hkv_ne0 : polyOfBits kv ≠ 0 := polyOfBits_ne_zero_of_mem (by simpa using hb' ▸ hb)
+  have hpoly_eq : polyOfBits kv = P := by
+    refine eq_of_monic_of_dvd_of_natDegree_le (minpoly.monic hβ_int)
+      (Cslib.monic_of_ne_zero hkv_ne0) (minpoly.dvd (ZMod 2) βL ?_) ?_
+    · rw [aeval_polyOfBits, hkv_len, ← Fin.sum_univ_eq_sum_range]
+      exact (hmul_iff _).mp (mulVec_kernelVecBits M hM_len)
+    · exact (natDegree_ofCoeffList_le _).trans_eq
+        (by rw [List.length_map, hkv_len, Nat.add_sub_cancel, ← hmin_deg])
+  have hlast : kv.getLast (List.ne_nil_of_length_pos (by omega)) = true :=
+    bitEquiv.symm.injective <| by
+      rw [List.getLast_eq_getElem, ← List.getD_eq_getElem kv false (by omega), hkv_len,
+        Nat.add_sub_cancel, ← coeff_polyOfBits, hpoly_eq, ← hmin_deg,
+        (minpoly.monic hβ_int).coeff_natDegree, bitEquiv_symm_true]
+  exact ⟨hpoly_eq ▸ minpoly.irreducible hβ_int, hpoly_eq ▸ hmin_deg,
+    by rw [← List.dropLast_append_getLast (List.ne_nil_of_length_pos (by omega : 0 < kv.length)),
+      hlast, polyTrim_append_true], hkv_len⟩
+
+/-- The kernel word represents the minimal polynomial when the columns give the power
+coordinates in a basis. -/
+theorem kernelVecBits_eq_minpoly_of_basis {L : Type*} [Field L] [Algebra (ZMod 2) L]
+    {q r : ℕ} {x : L} (hdeg : (minpoly (ZMod 2) x).natDegree = q)
+    {M : List (List Bool)} (hlen : M.length = r)
+    (B : Module.Basis (Fin r) (ZMod 2) L)
+    (hcol : ∀ i j, rowsToZModMatrix r (q + 1) M i j = B.equivFun (x ^ j.val) i) :
+    let kv := kernelVecBits (q + 1) M
+    Irreducible (polyOfBits kv) ∧ (polyOfBits kv).natDegree = q ∧
+      polyTrim kv = kv ∧ kv.length = q + 1 := by
+  have : Module.Finite (ZMod 2) L := Module.Finite.of_basis B
+  refine kernelVecBits_eq_minpoly (IsIntegral.of_finite _ x) hdeg hlen fun v => ?_
+  have hmatrix : rowsToZModMatrix r (q + 1) M *ᵥ v =
+      B.equivFun (∑ c, v c • x ^ c.val) := by
+    funext i
+    simp only [mulVec, dotProduct, hcol, map_sum, Finset.sum_apply, map_smul,
+      Pi.smul_apply, smul_eq_mul, mul_comm]
+  rw [hmatrix, ← B.equivFun.injective.eq_iff, map_zero]
 
 /-! ### Deterministic Berlekamp factoring over `𝔽₂` -/
 
@@ -1026,17 +1091,15 @@ private theorem berlekampStep_invariant (g : List Bool)
           show l.length = 1 by grind [natDegree_polyOfBits_append_true l]]) h⟩
   · have hl2 : 2 ≤ l.length := by grind
     have hM_len : (berlekampMatrix (l ++ [true])).length = l.length := by simp [berlekampMatrix]
-    have hM_mem : ∀ row ∈ berlekampMatrix (l ++ [true]), row.length = l.length - 1 := by
-      simp [berlekampMatrix]
     rw [ite_eq_right hlen2, show (l ++ [true]).length - 2 = l.length - 1 by simp]
     by_cases hv : (kernelVecBits (l.length - 1) (berlekampMatrix (l ++ [true]))).any id = true
     · rw [ite_eq_left hv]
       obtain ⟨hfdeg, hfdvd, hnirr, hflt⟩ := berlekampStep_split_spec hl2
-        (length_kernelVecBits _ _) hv (mulVec_kernelVecBits _ hM_len hM_mem)
+        (length_kernelVecBits _ _) hv (mulVec_kernelVecBits _ hM_len)
       exact ⟨hfdeg, hfdvd, fun h => absurd h hnirr, fun _ => hflt⟩
     · rw [ite_eq_right hv]
       exact ⟨hdeg, dvd_rfl, fun _ => rfl, fun hnirr =>
-        absurd (kernelVecBits_any_of_exists _ hM_len hM_mem
+        absurd (kernelVecBits_any_of_exists _ hM_len
           (exists_berlekamp_ker_of_not_irreducible hl2 hsq hnirr)) hv⟩
 
 /-- For any squarefree binary polynomial `g` of positive degree, `berlekampIrreducibleFactor g`

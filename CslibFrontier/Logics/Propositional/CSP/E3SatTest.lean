@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Dual
 public import CslibFrontier.Logics.Propositional.CSP.DictatorVsNoNotables
+public import CslibFrontier.Logics.Propositional.CSP.HastadTest
 public import CslibFrontier.Logics.Propositional.CSP.MaxCSP
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Tactic.LinarithCast
@@ -48,6 +49,16 @@ the quantitative soundness bound `Logic.PL.CSP.expectedSatFraction_e3SatTest_le_
 **Theorem 7.41** (`Logic.PL.CSP.exists_isDictatorVsNoNotables_e3Sat`): for every `0 < δ < 1/8`,
 there exists a `(7/8 + δ, 1)`-Dictator-vs.-No-Notables test using 3-OR predicates.
 
+We also include the four-clause Max-E3-Lin-to-Max-E3-Sat transformation of
+[O'Donnell, Exercise 7.28(a, c)][ODonnell2014]: `Logic.PL.CSP.e3LinToE3Sat` expands each 3-variable
+parity equation into four 3-OR clauses (`Logic.PL.CSP.countSat_e3LinConstraintToE3Sat`), mapping
+the test value of every randomized assignment `g` by `v ↦ 3/4 + v/4`
+(`Logic.PL.CSP.expectedSatFraction_e3LinToE3Sat`), and transforming any
+`(α, β)`-Dictator-vs.-No-Notables test over Max-E3-Lin predicates into a
+`(3/4 + α/4, 3/4 + β/4)`-Dictator-vs.-No-Notables test over Max-E3-Sat predicates
+(`Logic.PL.CSP.isDictatorVsNoNotables_e3LinToE3Sat`), hence `(3/4 + α/4, β)` whenever
+`3/4 + α/4 < β` (`Logic.PL.CSP.isDictatorVsNoNotables_e3LinToE3Sat_of_lt`).
+
 ## Main definitions
 
 * `Cslib.Logic.PL.CSP.e3SatArity`, `Cslib.Logic.PL.CSP.e3SatSem`: the 8 logical OR predicates on
@@ -55,6 +66,8 @@ there exists a `(7/8 + δ, 1)`-Dictator-vs.-No-Notables test using 3-OR predicat
 * `Cslib.Logic.PL.CSP.oxrThird`, `Cslib.Logic.PL.CSP.e3SatPolarity`,
   `Cslib.Logic.PL.CSP.e3SatCheck`, `Cslib.Logic.PL.CSP.e3SatTest`: Håstad's folded 3-OR test at
   rational parameter `a / q`.
+* `Cslib.Logic.PL.CSP.e3LinFourPolarities`, `Cslib.Logic.PL.CSP.e3LinConstraintToE3Sat`,
+  `Cslib.Logic.PL.CSP.e3LinToE3Sat`: four-clause Max-E3-Lin-to-Max-E3-Sat gadget expansion.
 
 ## Main results
 
@@ -68,6 +81,11 @@ there exists a `(7/8 + δ, 1)`-Dictator-vs.-No-Notables test using 3-OR predicat
   for any truncation degree `t` ([O'Donnell, Exercise 7.29(c)][ODonnell2014]).
 * `Cslib.Logic.PL.CSP.isDictatorVsNoNotables_e3SatTest`,
   `Cslib.Logic.PL.CSP.exists_isDictatorVsNoNotables_e3Sat`: Theorem 7.41.
+* `Cslib.Logic.PL.CSP.countSat_e3LinConstraintToE3Sat`,
+  `Cslib.Logic.PL.CSP.expectedSatFraction_e3LinToE3Sat`,
+  `Cslib.Logic.PL.CSP.satFraction_e3LinToE3Sat`,
+  `Cslib.Logic.PL.CSP.isDictatorVsNoNotables_e3LinToE3Sat`,
+  `Cslib.Logic.PL.CSP.isDictatorVsNoNotables_e3LinToE3Sat_of_lt`: Exercise 7.28(a, c).
 
 ## References
 
@@ -504,5 +522,144 @@ theorem exists_isDictatorVsNoNotables_e3Sat {δ : ℝ} (hδ : 0 < δ) (hδ1 : δ
     (isDictatorVsNoNotables_e3SatTest (a := 1) (q := k + 2) one_pos (by omega)).of_ge ?_
       (by linarith)⟩
   cast_linarith
+
+/-! ### Exercise 7.28(a, c): Transforming Max-E3-Lin tests into Max-E3-Sat tests -/
+
+/-- The four 3-OR clause polarities encoding the `F₂`-linear equation `v₁ + v₂ + v₃ = b`
+[O'Donnell, Exercise 7.28(a), p. 200][ODonnell2014]: all four tuples `p : Fin 3 → Bool` with
+`xor (xor (p 0) (p 1)) (p 2) = b`. Every satisfying assignment of the equation satisfies all four
+clauses, and every falsifying assignment satisfies exactly three. -/
+@[expose] def e3LinFourPolarities (b : Bool) : Fin 4 → (Fin 3 → Bool)
+  | 0 => ![false, false, b]
+  | 1 => ![false, true, !b]
+  | 2 => ![true, false, !b]
+  | 3 => ![true, true, b]
+
+/-- Expanding a single 3-variable parity constraint `⟨b, scope⟩` into its four 3-OR clauses over
+the same scope [O'Donnell, Exercise 7.28(a, c)][ODonnell2014]. -/
+@[expose] def e3LinConstraintToE3Sat {V : Type*} (c : Constraint Bool V) :
+    List (Constraint (Fin 3 → Bool) V) :=
+  (List.finRange 4).map fun k => ⟨e3LinFourPolarities c.rel k, c.scope⟩
+
+/-- Expanding a Max-E3-Lin CSP instance into a Max-E3-Sat CSP instance by replacing each equation
+with its four 3-OR clauses [O'Donnell, Exercise 7.28(c), p. 201][ODonnell2014]. -/
+def e3LinToE3Sat {V : Type*} (F : CSP Bool V) : CSP (Fin 3 → Bool) V :=
+  F.flatMap e3LinConstraintToE3Sat
+
+/-- Every Max-E3-Lin equation produces four Max-E3-Sat clauses. -/
+@[simp] theorem length_e3LinToE3Sat {V : Type*} (F : CSP Bool V) :
+    (e3LinToE3Sat F).length = 4 * F.length := by
+  simp [e3LinToE3Sat, e3LinConstraintToE3Sat, List.length_flatMap, Nat.mul_comm]
+
+/-- Expanding a well-formed Max-E3-Lin instance yields a well-formed Max-E3-Sat instance. -/
+theorem wellFormed_e3LinToE3Sat {V : Type*} {F : CSP Bool V} (hF : F.WellFormed e3LinArity) :
+    (e3LinToE3Sat F).WellFormed e3SatArity := by
+  intro c hc
+  obtain ⟨e, he, hc'⟩ := List.mem_flatMap.mp hc
+  obtain ⟨k, -, rfl⟩ := List.mem_map.mp hc'
+  exact hF e he
+
+/-- **Exercise 7.28(a)** [O'Donnell, Exercise 7.28(a), p. 200][ODonnell2014]: on a 3-variable
+`F₂`-linear equation `u + v + w = b`, the four clauses of `e3LinConstraintToE3Sat` are all
+satisfied when the equation holds, and exactly three of the four are satisfied when it fails. -/
+theorem countSat_e3LinConstraintToE3Sat {V : Type*} (b : Bool) (u v w : V) (f : V → Bool) :
+    (e3LinConstraintToE3Sat ⟨b, [u, v, w]⟩).countP (Constraint.eval e3SatSem f) =
+      if Constraint.eval paritySem f ⟨b, [u, v, w]⟩ then 4 else 3 := by
+  simp only [e3LinConstraintToE3Sat, e3LinFourPolarities, Constraint.eval, e3SatSem,
+    MaxCSP.clauseSem, paritySem, List.finRange, List.map_cons, List.map_nil, List.countP_cons,
+    List.countP_nil, List.ofFn_succ, List.ofFn_zero, Fin.succ_zero_eq_one, Fin.succ_one_eq_two,
+    List.zip_cons_cons, List.zip_nil_right, List.any_cons, List.any_nil, List.foldl_cons,
+    List.foldl_nil, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two,
+    Matrix.head_cons, Matrix.tail_cons, Fin.isValue]
+  cases b <;> cases f u <;> cases f v <;> cases f w <;> decide
+
+private theorem sum_satProb_e3LinConstraintToE3Sat {V : Type*} (g : V → ℝ) (b : Bool) (u v w : V) :
+    ∑ k : Fin 4, (⟨e3LinFourPolarities b k, [u, v, w]⟩ : Constraint (Fin 3 → Bool) V).satProb
+        e3SatSem g =
+      3 + (⟨b, [u, v, w]⟩ : Constraint Bool V).satProb paritySem g := by
+  simp only [Fin.sum_univ_four, satProb_e3SatSem, satProb_paritySem, e3LinFourPolarities,
+    Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two, Matrix.head_cons,
+    Matrix.tail_cons, Fin.isValue]
+  cases b <;> simp [signVal] <;> ring
+
+/-- **Exact value transfer for randomized assignments** [O'Donnell, Exercise 7.28(c), p. 201]
+[ODonnell2014]: on every well-formed Max-E3-Lin instance `F` (including repeated query strings and
+the empty instance) and every `g : V → ℝ`, the expected satisfied fraction of `e3LinToE3Sat F` is
+`3/4 + (1/4) * F.expectedSatFraction paritySem g`. -/
+theorem expectedSatFraction_e3LinToE3Sat {V : Type*} {F : CSP Bool V}
+    (hF : F.WellFormed e3LinArity) (g : V → ℝ) :
+    (e3LinToE3Sat F).expectedSatFraction e3SatSem g =
+      3 / 4 + 1 / 4 * F.expectedSatFraction paritySem g := by
+  by_cases hnil : F = []
+  · subst hnil
+    simp [e3LinToE3Sat]
+    norm_num
+  · have hne : e3LinToE3Sat F ≠ [] := fun h0 => by
+      have hlen := length_e3LinToE3Sat F
+      rw [h0, List.length_nil] at hlen
+      exact hnil (List.eq_nil_of_length_eq_zero (by omega))
+    rw [expectedSatFraction_of_ne_nil e3SatSem g hne,
+      expectedSatFraction_of_ne_nil paritySem g hnil, length_e3LinToE3Sat]
+    have hsum : ((e3LinToE3Sat F).map (Constraint.satProb e3SatSem g)).sum =
+        3 * (F.length : ℝ) + (F.map (Constraint.satProb paritySem g)).sum := by
+      clear hnil hne
+      induction F with
+      | nil => simp [e3LinToE3Sat]
+      | cons c cs ih =>
+        have hc : c.scope.length = 3 := hF c List.mem_cons_self
+        have hcs : CSP.WellFormed e3LinArity cs := fun e he => hF e (List.mem_cons_of_mem c he)
+        rcases c with ⟨b, sc⟩
+        rcases sc with _ | ⟨u, _ | ⟨v, _ | ⟨w, _ | _⟩⟩⟩ <;> simp at hc
+        simp only [e3LinToE3Sat, List.flatMap_cons, List.map_append, List.sum_append,
+          List.length_cons, Nat.cast_add, Nat.cast_one, List.map_cons, List.sum_cons]
+        have h4 : ((e3LinConstraintToE3Sat ⟨b, [u, v, w]⟩).map
+            (Constraint.satProb e3SatSem g)).sum =
+            3 + (⟨b, [u, v, w]⟩ : Constraint Bool V).satProb paritySem g := by
+          rw [e3LinConstraintToE3Sat, List.map_map, ← Fin.sum_univ_def]
+          exact sum_satProb_e3LinConstraintToE3Sat g b u v w
+        rw [h4, show List.flatMap e3LinConstraintToE3Sat cs = e3LinToE3Sat cs from rfl, ih hcs]
+        ring
+    rw [hsum, Nat.cast_mul, Nat.cast_ofNat]
+    have hFpos : (F.length : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (List.length_pos_of_ne_nil hnil).ne'
+    field_simp [hFpos]
+
+/-- On every well-formed Max-E3-Lin instance `F` and Boolean assignment `f`, the satisfied clause
+fraction of `e3LinToE3Sat F` is `3/4 + (1/4) * F.satFraction paritySem f`. -/
+theorem satFraction_e3LinToE3Sat {V : Type*} {F : CSP Bool V} (hF : F.WellFormed e3LinArity)
+    (f : V → Bool) :
+    (e3LinToE3Sat F).satFraction e3SatSem f = 3 / 4 + 1 / 4 * F.satFraction paritySem f := by
+  rw [← expectedSatFraction_signVal, ← expectedSatFraction_signVal,
+    expectedSatFraction_e3LinToE3Sat hF]
+
+/-- **Exercise 7.28(c) (sharp completeness)** [O'Donnell, Exercise 7.28(c), p. 201][ODonnell2014]:
+transforming any `(α, β)`-Dictator-vs.-No-Notables test over Max-E3-Lin predicates via
+`e3LinToE3Sat` yields a `(3/4 + α/4, 3/4 + β/4)`-Dictator-vs.-No-Notables test over Max-E3-Sat
+predicates. -/
+theorem isDictatorVsNoNotables_e3LinToE3Sat {α β : ℝ}
+    {T : ∀ n : ℕ, CSP Bool (Fin n → Bool)}
+    (hT : IsDictatorVsNoNotables e3LinArity paritySem α β T) :
+    IsDictatorVsNoNotables e3SatArity e3SatSem (3 / 4 + 1 / 4 * α) (3 / 4 + 1 / 4 * β)
+      (fun n => e3LinToE3Sat (T n)) := by
+  obtain ⟨err, herr, hsound⟩ := hT.exists_error
+  refine ⟨inferInstance, by linarith [hT.pos], by linarith [hT.lt], by linarith [hT.le_one],
+    fun n hn => wellFormed_e3LinToE3Sat (hT.wellFormed n hn),
+    fun n i => by
+      rw [satFraction_e3LinToE3Sat (hT.wellFormed n (Fin.pos i))]
+      linarith [hT.le_satFraction_dictator n i],
+    fun ε => 1 / 4 * err ε, by simpa using herr.const_mul (1 / 4 : ℝ),
+    fun ε hε hε1 n hn g hg hinf => ?_⟩
+  rw [expectedSatFraction_e3LinToE3Sat (hT.wellFormed n hn)]
+  linarith [hsound ε hε hε1 n hn g hg hinf]
+
+/-- **Exercise 7.28(c)** [O'Donnell, Exercise 7.28(c), p. 201][ODonnell2014]: whenever
+`3/4 + α/4 < β`, transforming any `(α, β)`-Dictator-vs.-No-Notables test over Max-E3-Lin
+predicates via `e3LinToE3Sat` yields a `(3/4 + α/4, β)`-Dictator-vs.-No-Notables test over
+Max-E3-Sat predicates. -/
+theorem isDictatorVsNoNotables_e3LinToE3Sat_of_lt {α β : ℝ}
+    {T : ∀ n : ℕ, CSP Bool (Fin n → Bool)}
+    (hT : IsDictatorVsNoNotables e3LinArity paritySem α β T) (hαβ : 3 / 4 + 1 / 4 * α < β) :
+    IsDictatorVsNoNotables e3SatArity e3SatSem (3 / 4 + 1 / 4 * α) β
+      (fun n => e3LinToE3Sat (T n)) :=
+  (isDictatorVsNoNotables_e3LinToE3Sat hT).of_le hαβ (by linarith [hT.le_one])
 
 end Cslib.Logic.PL.CSP
