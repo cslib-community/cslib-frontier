@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 import io
 import json
 import os
@@ -24,6 +25,97 @@ OLD, NEW = "a" * 40, "b" * 40
 def git(root: pathlib.Path, *args: str) -> str:
     return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
                           cwd=root, check=True, capture_output=True, text=True).stdout.strip()
+
+
+class CompatibilityTests(unittest.TestCase):
+    """Run the actual preflight with local Git history and a stand-in Lake."""
+
+    clients = ("CslibFrontierTests.NonVacuity", "CslibFrontierTests.ArithmeticRelativeRank")
+
+    def setUp(self) -> None:
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.directory = pathlib.Path(temp.name)
+        self.root = self.directory / "work"
+        self.root.mkdir()
+        self.enterContext(mock.patch.dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1"))
+        git(self.root, "init", "-q", "-b", "main")
+        self.base = self.commit("CslibFrontier/Old.lean")
+        git(self.root, "checkout", "-qb", "bump/next")
+        self.commit("lake-manifest.json")
+        self.lake = self.directory / "lake"
+        self.lake.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+        self.lake.chmod(0o755)
+        self.env = {**os.environ, "PATH": f"{self.directory}{os.pathsep}{os.environ['PATH']}",
+                    "GITHUB_ACTIONS": "true", "BUMP_BASE": self.base}
+
+    def commit(self, *files: str) -> str:
+        for name in files:
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("changed\n")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", "change")
+        return git(self.root, "rev-parse", "HEAD")
+
+    def check_targets(self, *extra: str) -> None:
+        result = subprocess.run([sys.executable, "-B", ROOT / "scripts/ci/bump_preflight.py"],
+                                cwd=self.root, env=self.env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        expected = ["build", "--wfail", "--iofail", *sorted(self.clients + extra)]
+        self.assertEqual(result.stdout.splitlines()[-len(expected):], expected)
+
+    def test_compatibility_clients_exist_at_this_revision(self) -> None:
+        for module in self.clients:
+            source = ROOT / (module.replace(".", "/") + ".lean")
+            self.assertTrue(source.is_file(), f"update the bump compatibility check for {module}")
+
+    def test_pin_only_missing_base_and_wide_changes_keep_the_two_tests(self) -> None:
+        self.check_targets()
+        self.commit("CslibFrontier/Fix.lean")
+        for missing in ("", "--all", "a" * 40):
+            self.env["BUMP_BASE"] = missing
+            self.check_targets()
+        self.env["BUMP_BASE"] = self.base
+        self.commit(*(f"CslibFrontier/Many{i}.lean" for i in range(32)))
+        self.check_targets()
+
+    def test_repairs_survive_main_merge_and_shallow_checkout(self) -> None:
+        self.commit("CslibFrontier/Fix.lean")
+        git(self.root, "checkout", "-q", "main")
+        self.env["BUMP_BASE"] = self.commit("CslibFrontier/FromMain.lean")
+        git(self.root, "checkout", "-q", "bump/next")
+        git(self.root, "merge", "--no-edit", "main")
+        self.commit("CslibFrontierResults/Entries/Fix.lean", "CslibFrontierTests/NonVacuity.lean")
+        git(self.directory, "clone", "--depth=1", self.root.as_uri(), "runner")
+        self.root = self.directory / "runner"
+        self.check_targets("CslibFrontier.Fix", "CslibFrontierResults.Entries.Fix")
+
+    def test_renames_deletions_and_non_module_paths(self) -> None:
+        (self.root / "CslibFrontier/Old.lean").rename(self.root / "CslibFrontier/New.lean")
+        (self.root / "CslibFrontier/Link.lean").symlink_to("New.lean")
+        self.commit("CslibFrontierTests/Other.lean", "CslibFrontier/A:deps.lean",
+                    "CslibFrontier/A.B.lean", "CslibFrontier/junk\nCslibFrontier/Extra.lean",
+                    "CslibFrontier.lean", "scripts/Test.lean", "guide/CslibFrontierGuide/Guide.lean")
+        self.check_targets("CslibFrontier.New", "CslibFrontierTests.Other")
+
+    def test_lake_failure_reaches_the_completion_reporter(self) -> None:
+        self.lake.write_text("#!/bin/sh\necho '✖ [1/2] Building CslibFrontierTests.NonVacuity'\n"
+                             "echo 'error: missing instance' >&2\nexit 17\n")
+        result = subprocess.run([sys.executable, "-B", ROOT / "scripts/ci/bump_preflight.py"],
+                                cwd=self.root, env=self.env, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True)
+        self.assertEqual(result.returncode, 17)
+        step = "lake build (bump/next compatibility)"
+        job = {"id": 2, "name": "lean-checks", "conclusion": "failure",
+               "steps": [{"name": step, "conclusion": "failure"},
+                         {"name": "lake build", "conclusion": "skipped"}]}
+        with mock.patch.object(bump_next, "gh_json", return_value={"jobs": [job]}):
+            digest = bump_next.ci_failure_digest(
+                "o/r", "https://github.com/o/r/actions/runs/123", cwd=self.root,
+                fetch_log=lambda repo, jid, cwd: (result.stdout, False))
+        self.assertEqual(digest.failed_steps, (step,))
+        self.assertEqual(digest.failures, (("CslibFrontierTests.NonVacuity", "missing instance"),))
 
 
 class RequirementRevTests(unittest.TestCase):
@@ -338,6 +430,156 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(commands, [])
         self.assertEqual(self.report([], {"number": 7, "marker": "x"}, green=True, dry_run=True),
                          ("closed #7", []))
+
+
+class CompletedRunTests(unittest.TestCase):
+    def setUp(self):
+        self.run_data = {"event": "workflow_dispatch", "head_sha": NEW, "head_branch": "bump/next",
+                         "id": 42, "run_attempt": 2, "conclusion": "failure", "status": "completed",
+                         "created_at": "2027-01-01", "head_repository": {"full_name": bump_next.REPO}}
+        self.event = {"action": "completed", "repository": {"full_name": bump_next.REPO},
+                      "workflow_run": self.run_data}
+        self.schedule = {"schedule": "17 6-8,12 * * *", "repository": self.event["repository"]}
+        self.refs = [{"ref": "refs/heads/bump/next", "object": {"sha": NEW}}]
+        self.now = datetime.now(UTC).replace(microsecond=0)
+        self.bot_run = dict(self.run_data, actor={"login": "github-actions[bot]"},
+                            updated_at=self.now.isoformat())
+        self.runs = {"workflow_runs": [self.bot_run]}
+        self.no_runs = {"workflow_runs": []}
+
+    def dispatch(self, *, reads=None, issue=None, digest=None, dry_run=False, scheduled=False):
+        if reads is None:
+            live = [self.refs, self.runs]
+            reads = live + ([self.no_runs] if scheduled else []) + live
+        with mock.patch.object(bump_next, "gh_json", side_effect=reads) as api, \
+                mock.patch.object(bump_next, "tracking_issue", return_value=issue), \
+                mock.patch.object(bump_next, "ci_failure_digest", return_value=digest) as logs, \
+                mock.patch.object(bump_next, "out") as writes:
+            msg = bump_next.report_ci_event(self.schedule if scheduled else self.event,
+                                            cwd=ROOT, dry_run=dry_run)
+        self.logs, self.api = logs, api
+        return msg, [c.args[0] for c in writes.call_args_list]
+
+    def test_schedule_recovers_failure_and_coalesces_with_the_immediate_report(self):
+        digest = bump_next.FailureDigest("lean-checks", (), (("CslibFrontier.Foo", "failed"),))
+        _, commands = self.dispatch(scheduled=True, digest=digest)
+        self.assertEqual(len(commands), 1)
+        self.assertEqual(commands[0][:3], ["gh", "issue", "create"])
+        self.assertIn("/actions/runs/42", commands[0][-1])
+        self.assertEqual(bump_next.MARKER.search(commands[0][-1])[1], digest.marker_kind)
+        self.assertIn("bump-ci-result.yml/runs?event=schedule&status=success&per_page=1",
+                      self.api.call_args_list[2].args[0])
+        issue = {"number": 7, "marker": digest.marker_kind}
+        self.assertEqual(self.dispatch(scheduled=True, issue=issue, digest=digest)[1], [])
+        self.assertEqual(self.dispatch(issue=issue, digest=digest)[1], [])
+        self.assertEqual(self.dispatch(scheduled=True, dry_run=True)[1], [])
+
+    def test_schedule_ignores_missing_stale_ineligible_and_already_checked_runs_before_logs(self):
+        previous = {"workflow_runs": [{"created_at": (self.now + timedelta(minutes=5)).isoformat()}]}
+        for reads in ([[]], [self.refs, self.no_runs], [self.refs, self.runs, previous]):
+            self.assertEqual(self.dispatch(scheduled=True, reads=reads)[1], [])
+            self.logs.assert_not_called()
+        for change in ({"head_sha": OLD}, {"head_branch": "main"}, {"event": "pull_request"},
+                       {"head_repository": {"full_name": "a/fork"}}, {"actor": {"login": "maintainer"}},
+                       {"updated_at": (self.now - timedelta(days=2)).isoformat()},
+                       {"status": "in_progress"}, {"conclusion": "cancelled"}, {"conclusion": "skipped"}):
+            # Never fall back to an older completed bot dispatch for the same SHA.
+            runs = {"workflow_runs": [self.bot_run, {**self.bot_run, "id": 43, **change}]}
+            with self.subTest(change=change):
+                self.assertEqual(self.dispatch(scheduled=True, reads=[self.refs, runs])[1], [])
+                self.logs.assert_not_called()
+
+    def test_schedule_rechecks_head_and_attempt_after_logs(self):
+        moved = [{"ref": "refs/heads/bump/next", "object": {"sha": OLD}}]
+        retried = {"workflow_runs": [dict(self.bot_run, run_attempt=3)]}
+        for after in ([moved], [[]], [self.refs, self.no_runs], [self.refs, retried]):
+            reads = [self.refs, self.runs, self.no_runs, *after]
+            self.assertEqual(self.dispatch(scheduled=True, reads=reads)[1], [])
+            self.logs.assert_called_once()
+
+    def test_schedule_closes_only_a_green_ci_issue(self):
+        self.bot_run["conclusion"] = "success"
+        issue = {"number": 7, "marker": "ci:2:12345678"}
+        # A dispatch may finish after the previous check read the running status.
+        previous = {"workflow_runs": [{"created_at": (self.now - timedelta(minutes=1)).isoformat(),
+                                      "updated_at": (self.now + timedelta(minutes=1)).isoformat()}]}
+        reads = [self.refs, self.runs, previous, self.refs, self.runs]
+        _, commands = self.dispatch(scheduled=True, issue=issue, reads=reads)
+        self.assertEqual(commands[0][:4], ["gh", "issue", "close", "7"])
+        for marker in (None, "ci pin", "docs-tag-pending"):
+            self.assertEqual(self.dispatch(scheduled=True, issue=dict(issue, marker=marker))[1], [])
+
+    def test_latest_red_dispatch_opens_once_and_reuses_daily_fingerprint(self):
+        digest = bump_next.FailureDigest("lean-checks", (), (("CslibFrontier.Foo", "failed"),))
+        _, commands = self.dispatch(digest=digest)
+        self.assertEqual(len(commands), 1)
+        self.assertEqual(commands[0][:3], ["gh", "issue", "create"])
+        body = commands[0][-1]
+        self.assertIn(NEW, body)
+        self.assertIn("/actions/runs/42", body)
+        self.assertIn("CslibFrontier.Foo", body)
+        self.assertEqual(bump_next.MARKER.search(body)[1], digest.marker_kind)
+        issue = {"number": 7, "marker": digest.marker_kind}
+        self.assertEqual(self.dispatch(digest=digest, issue=issue)[1], [])
+        self.assertEqual(self.dispatch(dry_run=True)[1], [])
+        self.assertIn("<!-- bump-next: ci -->", self.dispatch()[1][0][-1])
+
+    def test_green_run_closes_only_a_ci_report(self):
+        issue = {"number": 7, "marker": "ci:step:12345678 docs-tag-pending"}
+        _, commands = self.dispatch(issue=issue)
+        self.assertEqual(commands[0][:4], ["gh", "issue", "comment", "7"])
+        self.assertIn("<!-- bump-next: ci docs-tag-pending -->", commands[0][-1])
+        self.run_data["conclusion"] = self.runs["workflow_runs"][0]["conclusion"] = "success"
+        for marker in (None, "ci merge", "pin", "push", "docs-tag-pending"):
+            self.assertEqual(self.dispatch(issue={"number": 7, "marker": marker})[1], [])
+        self.assertEqual(self.dispatch(issue=None)[1], [])
+        _, commands = self.dispatch(issue={"number": 7, "marker": "ci:1:12345678"})
+        self.assertEqual(commands[0][:4], ["gh", "issue", "close", "7"])
+
+    def test_no_write_for_fork_cancelled_or_unrelated_event(self):
+        for changed in ({"event": "pull_request"}, {"head_repository": {"full_name": "a/fork"}},
+                        {"head_branch": "BUMP/next"}, {"head_sha": "bad"},
+                        {"conclusion": "cancelled"}, {"conclusion": "skipped"}):
+            with self.subTest(changed=changed), mock.patch.dict(self.run_data, changed):
+                self.assertEqual(self.dispatch(reads=[])[1], [])
+
+    def test_recheck_after_logs_rejects_moved_deleted_or_retried_runs(self):
+        for refs in ([], [{"ref": "refs/heads/bump/next-more", "object": {"sha": NEW}}],
+                     [{"ref": "refs/heads/bump/next", "object": {"sha": OLD}}]):
+            self.assertEqual(self.dispatch(reads=[refs])[1], [])
+            self.assertEqual(self.dispatch(reads=[self.refs, self.runs, refs])[1], [])
+        for change in ({"id": 43}, {"run_attempt": 3}, {"head_sha": OLD}, {"conclusion": "success"},
+                       {"status": "in_progress"}, {"event": "push"}, {"head_branch": "main"},
+                       {"head_repository": {"full_name": "a/fork"}}):
+            other = {"workflow_runs": [{**self.run_data, **change}]}
+            with self.subTest(change=change):
+                self.assertEqual(self.dispatch(reads=[self.refs, other])[1], [])
+                self.assertEqual(self.dispatch(reads=[self.refs, self.runs, self.refs, other])[1], [])
+
+    def test_report_command_cannot_enter_the_daily_push_path(self):
+        with tempfile.TemporaryDirectory() as temp:
+            event = pathlib.Path(temp) / "event.json"
+            with mock.patch.dict(os.environ, GITHUB_EVENT_PATH=str(event)), \
+                    mock.patch.object(bump_next, "run", side_effect=AssertionError), \
+                    mock.patch.object(tempfile, "mkdtemp", side_effect=AssertionError), \
+                    mock.patch.object(bump_next, "report_ci_event", return_value="ignored") as report, \
+                    mock.patch("builtins.print"):
+                for payload in (self.event, self.schedule):
+                    event.write_text(json.dumps(payload))
+                    self.assertEqual(bump_next.main(["--report-ci", "--dry-run"]), 0)
+                    report.assert_called_once_with(payload, cwd=ROOT, dry_run=True)
+                    report.reset_mock()
+        workflow = (ROOT / ".github/workflows/bump-ci-result.yml").read_text()
+        for required in ('workflows: ["Lean Action CI"]', 'branches: ["bump/next"]', 'types: [completed]',
+                         'cron: "17 6-8,12 * * *"', "github.event_name == 'schedule'",
+                         "github.repository == 'cslib-community/cslib-frontier' &&",
+                         "github.event.workflow_run.event == 'workflow_dispatch' &&",
+                         "github.event.workflow_run.head_repository.full_name == github.repository",
+                         'ref: main', 'persist-credentials: false', 'group: bump-next',
+                         'contents: read', 'actions: read', 'issues: write', 'bump_next.py --report-ci'):
+            self.assertIn(required, workflow)
+        for forbidden in ('secrets.', 'contents: write', 'actions: write', 'download-artifact'):
+            self.assertNotIn(forbidden, workflow)
 
 
 class CiStateTests(unittest.TestCase):
@@ -827,6 +1069,20 @@ class FailureDigestTests(unittest.TestCase):
         kinds = [k for k, _ in reported["problems"]]
         self.assertEqual(kinds, [digest.marker_kind, "docs-tag-pending"])
         self.assertIn("**1 failing module**", reported["problems"][0][1])
+        # The daily job has already advanced to NEW. Compare the repair with the failed tree.
+        self.assertIn(f"`scripts/check.sh --focused --base {OLD}`", reported["problems"][0][1])
+
+    def test_repair_command_needs_a_lean_module_failure_and_full_revision(self) -> None:
+        failure = (("CslibFrontier.X", "boom"),)
+        for job, failures, sha in [
+            ("lean-checks", (), OLD),
+            ("source-checks", failure, OLD),
+            ("lean-checks", failure, "HEAD"),
+            ("lean-checks", failure, OLD + " --quick"),
+        ]:
+            with self.subTest(job=job, failures=failures, sha=sha):
+                digest = bump_next.FailureDigest(job, ("build",), failures)
+                self.assertNotIn("scripts/check.sh", digest.format_markdown("bump/next", sha, "url"))
 
     def test_parse_lake_failures_handles_wfail_warnings_and_ignores_ordinary_warnings(self) -> None:
         # 1. Warning-only --wfail failure (Lake 5 prints ⚠ + "Some required targets logged failures:").

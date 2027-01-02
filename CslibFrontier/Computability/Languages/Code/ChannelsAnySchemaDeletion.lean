@@ -40,7 +40,7 @@ schemata. The proofs are ours; [59] was not consulted.
 * `FullChannel.isContextIndependent_deletion`, `FullChannel.emptyToEmpty_deletion`: `δ(m, l)`
   satisfies `𝒫₂` and `𝒫₃`.
 * `FullChannel.isPChannel_deletion_iff`: Theorem 4.1 for `δ(m, l)` on all word schemata, reduced
-  to `𝒫₁`: for `m < l`, `δ(m, l)` is a P-channel exactly when it satisfies `𝒫₁`.
+  to `𝒫₁`: `δ(m, l)` is a P-channel exactly when `m < l` and it satisfies `𝒫₁`.
 * `FullChannel.mirror_deletion`: `δ(m, l)` is its own dual channel, and
   `FullChannel.toZetaChannel_deletion`: its part on bi-infinite instances is
   `ZetaChannel.deletion`.
@@ -63,9 +63,9 @@ variable {α : Type*}
 def IsWindowedInt (m l : ℕ) (D : Set ℤ) : Prop :=
   ∀ a : ℤ, (D ∩ Set.Ico a (a + l)).ncard ≤ m
 
-private theorem ncard_window (D : Set ℤ) (c a : ℤ) (l : ℕ) :
-    ({j : ℕ | c + j ∈ D} ∩ Set.Ico (a.toNat) (a.toNat + l)).ncard =
-      (D ∩ Set.Ico (c + a.toNat) (c + a.toNat + l)).ncard := by
+private theorem ncard_window (D : Set ℤ) (c : ℤ) (a l : ℕ) :
+    ({j : ℕ | c + j ∈ D} ∩ Set.Ico a (a + l)).ncard =
+      (D ∩ Set.Ico (c + a) (c + a + l)).ncard := by
   rw [← Set.ncard_image_of_injective ({j : ℕ | c + j ∈ D} ∩ _)
     (fun x y (h : c + (x : ℤ) = c + y) => by omega)]
   refine congrArg _ (Set.ext fun x => ?_)
@@ -82,13 +82,11 @@ theorem isWindowedInt_iff {m l : ℕ} {D : Set ℤ} :
     IsWindowedInt m l D ↔ ∀ c : ℤ, IsWindowed m l {j : ℕ | c + j ∈ D} := by
   constructor
   · intro h c a
-    have := ncard_window D c a l
-    simp only [Int.toNat_natCast] at this
-    exact this ▸ h _
+    exact ncard_window D c a l ▸ h _
   · intro h a
     have := ncard_window D a 0 l
     have h0 := h a 0
-    simp only [Int.toNat_zero, Nat.cast_zero, add_zero, zero_add] at this h0
+    simp only [Nat.cast_zero, add_zero, zero_add] at this h0
     exact this ▸ h0
 
 theorem IsWindowedInt.mono {m l : ℕ} {D D' : Set ℤ} (h : IsWindowedInt m l D) (hD : D' ⊆ D) :
@@ -174,14 +172,6 @@ open AnySchema
 theorem IsDeletionOf.refl (f : ℤ → Option α) : IsDeletionOf ∅ id f f :=
   ⟨strictMono_id.strictMonoOn _, fun _ _ => ⟨rfl, Set.notMem_empty _⟩, fun j hj _ => ⟨j, hj, rfl⟩⟩
 
-private theorem shift_toInst (y : AnySchema α) (n : ℤ) :
-    (fun i => y.toInst n (i + n)) = y.toInst 0 :=
-  funext fun i => by rw [toInst_eq_toInst_zero, add_sub_cancel_right]
-
-private theorem shift_toInst_zero (y : AnySchema α) (n : ℤ) :
-    (fun i => y.toInst 0 (i + -n)) = y.toInst n :=
-  funext fun i => by rw [toInst_eq_toInst_zero y n, sub_eq_add_neg]
-
 /-- `δ(m, l)` relates the instances of two word schemata independently of the times. -/
 theorem deletion_atTime_iff {m l : ℕ} {y y' : AnySchema α} {n n' : ℤ} :
     deletion m l (y'.atTime n') (y.atTime n) ↔
@@ -190,11 +180,11 @@ theorem deletion_atTime_iff {m l : ℕ} {y y' : AnySchema α} {n n' : ℤ} :
   · rintro ⟨D, hD, g, hg⟩
     change IsDeletionOf D g (y'.toInst n') (y.toInst n) at hg
     have := hg.shift n' n
-    rw [shift_toInst, shift_toInst] at this
+    rw [toInst_shift_self, toInst_shift_self] at this
     exact ⟨_, hD.preimage_add n, _, this⟩
   · rintro ⟨D, hD, g, hg⟩
     have := hg.shift (-n') (-n)
-    rw [shift_toInst_zero, shift_toInst_zero] at this
+    rw [toInst_zero_shift, toInst_zero_shift] at this
     exact ⟨_, hD.preimage_add (-n), _, this⟩
 
 theorem mem_outputs_deletion {m l : ℕ} {y y' : AnySchema α} :
@@ -238,27 +228,6 @@ theorem toZetaChannel_deletion (m l : ℕ) :
     exact ⟨hg, fun i => ⟨hy i, hr.subset ⟨i, rfl⟩⟩, fun j hj => hr.symm.subset hj⟩
 
 /-! ### Condition `𝒫₀` -/
-
-/-- A strictly monotone map on a convex set of integers grows at least as fast as the
-identity. -/
-theorem add_sub_le_of_strictMonoOn {g : ℤ → ℤ} {S : Set ℤ} (hS : S.OrdConnected)
-    (hg : StrictMonoOn g S) {i j : ℤ} (hi : i ∈ S) (hj : j ∈ S) (hij : i ≤ j) :
-    g i + (j - i) ≤ g j := by
-  have key : ∀ k : ℕ, i + k ∈ S → g i + k ≤ g (i + k) := by
-    intro k
-    induction k with
-    | zero => simp
-    | succ k ih =>
-      intro hk
-      have e : i + ((k + 1 : ℕ) : ℤ) = i + k + 1 := by omega
-      rw [e] at hk ⊢
-      have hk' : i + k ∈ S := hS.out hi hk ⟨by omega, by omega⟩
-      have := hg hk' hk (by omega)
-      have := ih hk'
-      omega
-  have := key (j - i).toNat (by rwa [show i + ((j - i).toNat : ℤ) = j by omega])
-  rw [show i + ((j - i).toNat : ℤ) = j by omega] at this
-  omega
 
 /-- With `m < l`, deleting keeps a last position exactly when there is one. -/
 private theorem bddAbove_iff_of_isDeletionOf {m l : ℕ} (hml : m < l) {D : Set ℤ}
@@ -331,9 +300,17 @@ theorem preservesFiniteness_deletion {m l : ℕ} (hml : m < l) :
 def IsOrdSum (f f₁ f₂ : ℤ → Option α) : Prop :=
   (∀ i j, (f₁ i).isSome → (f₂ j).isSome → i < j) ∧ ∀ i, f i = (f₁ i).or (f₂ i)
 
-private theorem or_of_isSome_left {o o' : Option α} (h : o.isSome) : o.or o' = o := by
-  obtain ⟨a, rfl⟩ := Option.isSome_iff_exists.mp h
-  rfl
+theorem IsOrdSum.apply_of_left {f f₁ f₂ : ℤ → Option α} (hf : IsOrdSum f f₁ f₂) {i : ℤ}
+    (h : (f₁ i).isSome) : f i = f₁ i := by
+  rw [hf.2 i, Option.or_of_isSome h]
+
+theorem IsOrdSum.eq_none_left {f f₁ f₂ : ℤ → Option α} (hf : IsOrdSum f f₁ f₂) {i j : ℤ}
+    (hj : (f₂ j).isSome) (hij : j ≤ i) : f₁ i = none :=
+  Option.not_isSome_iff_eq_none.mp fun h => absurd (hf.1 i j h hj) (not_lt.mpr hij)
+
+theorem IsOrdSum.apply_of_right {f f₁ f₂ : ℤ → Option α} (hf : IsOrdSum f f₁ f₂) {i : ℤ}
+    (h : (f₂ i).isSome) : f i = f₂ i := by
+  rw [hf.2 i, hf.eq_none_left h le_rfl, Option.none_or]
 
 private theorem eq_none_of_isSome_left {f₁ f₂ : ℤ → Option α}
     (h : ∀ i j, (f₁ i).isSome → (f₂ j).isSome → i < j) {i : ℤ} (hi : (f₁ i).isSome) :
@@ -344,9 +321,6 @@ private theorem eq_none_of_isSome_right {f₁ f₂ : ℤ → Option α}
     (h : ∀ i j, (f₁ i).isSome → (f₂ j).isSome → i < j) {i : ℤ} (hi : (f₂ i).isSome) :
     f₁ i = none :=
   Option.not_isSome_iff_eq_none.mp fun h' => lt_irrefl i (h i i h' hi)
-
-private theorem isSome_or {o o' : Option α} : (o.or o').isSome ↔ o.isSome ∨ o'.isSome := by
-  cases o <;> simp
 
 /-- Deletions from the two parts of an ordered union glue to a deletion from the union. -/
 theorem IsDeletionOf.ordSum {D₁ D₂ : Set ℤ} {g₁ g₂ : ℤ → ℤ} {f f' f₁ f₁' f₂ f₂' : ℤ → Option α}
@@ -361,19 +335,19 @@ theorem IsDeletionOf.ordSum {D₁ D₂ : Set ℤ} {g₁ g₂ : ℤ → ℤ} {f f
   have hs₁ : ∀ i, (f₁' i).isSome → (f₁ (g₁ i)).isSome := fun i hi => (h₁₁ i hi).1 ▸ hi
   have hs₂ : ∀ i, (f₂' i).isSome → (f₂ (g₂ i)).isSome := fun i hi => (h₂₁ i hi).1 ▸ hi
   refine ⟨fun i hi j hj hij => ?_, fun i hi => ?_, fun j hj hjD => ?_⟩
-  · simp only [Set.mem_ofPred_eq, hfe', isSome_or] at hi hj
+  · simp only [Set.mem_ofPred_eq, hfe', Option.isSome_or, Bool.or_eq_true] at hi hj
     by_cases hi₁ : (f₁' i).isSome <;> by_cases hj₁ : (f₁' j).isSome <;>
       simp only [hi₁, hj₁, ite_true, ite_false, Bool.false_eq_true, false_or] at hi hj ⊢
     · exact hg₁ hi₁ hj₁ hij
     · exact hfo _ _ (hs₁ i hi₁) (hs₂ j hj)
     · exact absurd (hfo' j i hj₁ hi) (not_lt.mpr hij.le)
     · exact hg₂ hi hj hij
-  · rw [hfe', isSome_or] at hi
+  · rw [hfe', Option.isSome_or, Bool.or_eq_true] at hi
     by_cases hi₁ : (f₁' i).isSome
     · have hn := eq_none_of_isSome_left hfo (hs₁ i hi₁)
-      simp only [hi₁, ite_true, hfe', or_of_isSome_left hi₁, hfe, or_of_isSome_left (hs₁ i hi₁),
-        Set.mem_union, Set.mem_sep_iff, hn, Option.isSome_none, Bool.false_eq_true, and_false,
-        or_false]
+      simp only [hi₁, ite_true, hfe', Option.or_of_isSome hi₁, hfe,
+        Option.or_of_isSome (hs₁ i hi₁), Set.mem_union, Set.mem_sep_iff, hn, Option.isSome_none,
+        Bool.false_eq_true, and_false, or_false]
       exact ⟨(h₁₁ i hi₁).1, fun h => (h₁₁ i hi₁).2 h.1⟩
     · have hi₂ : (f₂' i).isSome := by simpa [hi₁] using hi
       have hn := eq_none_of_isSome_right hfo (hs₂ i hi₂)
@@ -381,14 +355,14 @@ theorem IsDeletionOf.ordSum {D₁ D₂ : Set ℤ} {g₁ g₂ : ℤ → ℤ} {f f
         Option.none_or, hfe, hn, Set.mem_union, Set.mem_sep_iff, Option.isSome_none, and_false,
         false_or]
       exact ⟨(h₂₁ i hi₂).1, fun h => (h₂₁ i hi₂).2 h.1⟩
-  · rw [hfe, isSome_or] at hj
+  · rw [hfe, Option.isSome_or, Bool.or_eq_true] at hj
     simp only [Set.mem_union, Set.mem_sep_iff, not_or, not_and] at hjD
     rcases hj with hj | hj
     · obtain ⟨i, hi, rfl⟩ := h₁₂ _ hj fun h => hjD.1 h hj
-      exact ⟨i, by rw [hfe', isSome_or]; exact .inl hi, by simp only [hi, ite_true]⟩
+      exact ⟨i, by simp [hfe', hi], by simp only [hi, ite_true]⟩
     · obtain ⟨i, hi, rfl⟩ := h₂₂ _ hj fun h => hjD.2 h hj
       have hi₁ := eq_none_of_isSome_right hfo' hi
-      exact ⟨i, by rw [hfe', isSome_or]; exact .inr hi, by simp [hi₁]⟩
+      exact ⟨i, by simp [hfe', hi], by simp [hi₁]⟩
 
 private theorem isOrdSum_of_inDom {f : ℤ → Option α} {u v : AnySchema α} {a b : ℤ}
     (ho : ∀ i j, u.InDom a i → v.InDom b j → i < j)
@@ -485,14 +459,14 @@ theorem exists_isOrdSum_of_append {u v x : AnySchema α} (h : append u v = some 
 private theorem exists_isDeletionOf_toInst (u : AnySchema α) (a a' : ℤ) :
     ∃ g, IsDeletionOf ∅ g (u.toInst a') (u.toInst a) := by
   have := (IsDeletionOf.refl (u.toInst 0)).shift (-a') (-a)
-  rw [shift_toInst_zero, shift_toInst_zero, Set.preimage_empty] at this
+  rw [toInst_zero_shift, toInst_zero_shift, Set.preimage_empty] at this
   exact ⟨_, this⟩
 
 private theorem exists_shift {m l : ℕ} {D : Set ℤ} (hD : IsWindowedInt m l D) {g : ℤ → ℤ}
     {v v' : AnySchema α} (h : IsDeletionOf D g (v'.toInst 0) (v.toInst 0)) (b b' : ℤ) :
     ∃ D', IsWindowedInt m l D' ∧ ∃ g', IsDeletionOf D' g' (v'.toInst b') (v.toInst b) := by
   have := h.shift (-b') (-b)
-  rw [shift_toInst_zero, shift_toInst_zero] at this
+  rw [toInst_zero_shift, toInst_zero_shift] at this
   exact ⟨_, hD.preimage_add _, _, this⟩
 
 /-- Deleting inside a word schema with a left context. -/
@@ -552,12 +526,14 @@ theorem not_preservesFiniteness_deletion [Nonempty α] {m l : ℕ} (h : l ≤ m)
   exact hP _ _ hy
 
 /-- **Theorem 4.1 for `δ(m, l)` on all word schemata, reduced to `𝒫₁`**
-[JurgensenKonstantinidis1997, p. 535]: for `m < l`, `δ(m, l)` is stationary, accepts every input
-and satisfies `𝒫₀`, `𝒫₂` and `𝒫₃`, so it is a P-channel exactly when it satisfies `𝒫₁`. -/
-theorem isPChannel_deletion_iff [Inhabited α] {m l : ℕ} (hml : m < l) :
+[JurgensenKonstantinidis1997, p. 535]: `δ(m, l)` is stationary, accepts every input and satisfies
+`𝒫₂` and `𝒫₃`, and it satisfies `𝒫₀` exactly when `m < l`; so it is a P-channel exactly when
+`m < l` and it satisfies `𝒫₁`. -/
+theorem isPChannel_deletion_iff [Inhabited α] {m l : ℕ} :
     (deletion m l : FullChannel α).IsPChannel ↔
-      (deletion m l : FullChannel α).HasAdmissibleFactorizations :=
-  ⟨fun h => h.hasAdmissibleFactorizations, fun h =>
+      m < l ∧ (deletion m l : FullChannel α).HasAdmissibleFactorizations :=
+  ⟨fun h => ⟨lt_of_not_ge fun hlm => not_preservesFiniteness_deletion hlm h.preservesFiniteness,
+    h.hasAdmissibleFactorizations⟩, fun ⟨hml, h⟩ =>
     { isStationary := (isTimeInvariant_deletion m l).isStationary
       forall_exists_output := forall_exists_output_deletion m l
       preservesFiniteness := preservesFiniteness_deletion hml

@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.Code.ChannelsAnySchemaOnesInsertion
-public import CslibFrontier.Computability.Languages.Code.ChannelsAnySchemaDeletionPChannel
-public import Mathlib.Order.Int.ConditionallyCompleteOrder
+import CslibFrontier.Computability.Languages.Code.ChannelsAnySchemaDeletionPChannel
+import Mathlib.Order.Int.ConditionallyCompleteOrder
 
 /-!
 # The channel `insertOnesEvenTail` is a P-channel
@@ -30,10 +30,10 @@ the corresponding block of input factors does, with no trailing `1`s; a block co
 last factor has the trailing `1`s of the whole output. This makes the factorization admissible
 at all times at which the whole output is received.
 
-* `FullChannel.insertionCut`, `FullChannel.insertionEnd`: where the letters of the output that
-  belong to the input positions from `p` on start, and where those before `q` end.
-* `FullChannel.insertionWords`: the words read off the output between these cuts.
-* `AnySchema.IsPlacement.of_insertion`: these words are placed in the output where the cuts are.
+The private helpers `insertionCut` and `insertionEnd` give where the letters of the output that
+belong to the input positions from `p` on start, and where those before `q` end;
+`insertionWords` reads off the words between these cuts, and `IsPlacement.of_insertion` shows
+that these words are placed in the output where the cuts are.
 
 ## Main results
 
@@ -46,17 +46,11 @@ at all times at which the whole output is received.
   Formal Languages, Vol. 1, Ch. 8, §3.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Language
 
 variable {α : Type*}
-
-private theorem AnySchema.IsBlock.zero_mem_dom {β : Type*} {φ : AnySchema β} {b : AnySchema.Block}
-    (hb : φ.IsBlock b) : 0 ∈ b.dom := by
-  rcases b with ⟨s, p⟩ | s | s | c
-  · exact ⟨le_rfl, by exact_mod_cast hb.1⟩
-  all_goals simp [AnySchema.Block.dom]
 
 namespace FullChannel
 
@@ -72,13 +66,13 @@ open Classical in
 /-- For an insertion `g` of the positions `E` into the positions `E'`, the position of `E'`
 where the letters belonging to the positions of `E` from `p` on start: just after the image of
 `p - 1`, or at the first position of `E'` when `p - 1 ∉ E`. -/
-noncomputable def insertionCut (p : ℤ) : ℤ :=
+private noncomputable def insertionCut (p : ℤ) : ℤ :=
   if p - 1 ∈ E then g (p - 1) + 1 else sInf E'
 
 open Classical in
 /-- The position after the letters belonging to the positions of `E` before `q`:
 `insertionCut q`, or the position after `E'` when `q ∉ E`. -/
-noncomputable def insertionEnd (q : ℤ) : ℤ :=
+private noncomputable def insertionEnd (q : ℤ) : ℤ :=
   if q ∈ E then insertionCut E E' g q else sSup E' + 1
 
 variable {E E' g}
@@ -93,7 +87,7 @@ private theorem lt_of_notMem (hE : E.OrdConnected) {q : ℤ} (hq : q - 1 ∈ E) 
   by_contra hle
   exact h (hE.out hq hi ⟨by omega, by omega⟩)
 
-theorem insertionCut_le_iff (hE : E.OrdConnected) (hg : StrictMonoOn g E)
+private theorem insertionCut_le_iff (hE : E.OrdConnected) (hg : StrictMonoOn g E)
     (hgE : ∀ i ∈ E, g i ∈ E') (hB : BddBelow E → BddBelow E') {p i : ℤ} (hp : p ∈ E)
     (hi : i ∈ E) : insertionCut E E' g p ≤ g i ↔ p ≤ i := by
   unfold insertionCut
@@ -103,7 +97,7 @@ theorem insertionCut_le_iff (hE : E.OrdConnected) (hg : StrictMonoOn g E)
   · exact ⟨fun _ => le_of_pred_notMem hE hp h hi, fun _ =>
       csInf_le (hB ⟨p, fun _ hj => le_of_pred_notMem hE hp h hj⟩) (hgE i hi)⟩
 
-theorem lt_insertionEnd_iff (hE : E.OrdConnected) (hg : StrictMonoOn g E)
+private theorem lt_insertionEnd_iff (hE : E.OrdConnected) (hg : StrictMonoOn g E)
     (hgE : ∀ i ∈ E, g i ∈ E') (hA : BddAbove E → BddAbove E') {q i : ℤ} (hq : q - 1 ∈ E)
     (hi : i ∈ E) : g i < insertionEnd E E' g q ↔ i < q := by
   unfold insertionEnd insertionCut
@@ -120,7 +114,7 @@ end Cut
 variable [Inhabited α]
 
 /-- The words read off `F'` between the cuts of the words `w k`. -/
-noncomputable def insertionWords (E E' : Set ℤ) (g : ℤ → ℤ) (w : ℤ → List α) (c : ℤ → ℤ)
+private noncomputable def insertionWords (E E' : Set ℤ) (g : ℤ → ℤ) (w : ℤ → List α) (c : ℤ → ℤ)
     (F' : ℤ → Option α) (k : ℤ) : List α :=
   (List.range (insertionEnd E E' g (c k + (w k).length) - insertionCut E E' g (c k)).toNat).map
     fun t : ℕ => (F' (insertionCut E E' g (c k) + t)).getD default
@@ -155,7 +149,7 @@ private theorem mapsTo_of_isDeletionOf (hd : IsDeletionOf D g F F') :
   simp only [Set.mem_ofPred_eq] at hi ⊢
   rwa [← this]
 
-theorem insertionCut_add_length (h : AnySchema.IsPlacement w I c F) (hw : ∀ k ∈ I, w k ≠ [])
+private theorem insertionCut_add_length (h : AnySchema.IsPlacement w I c F) (hw : ∀ k ∈ I, w k ≠ [])
     (hd : IsDeletionOf D g F F') (hE : {i | (F i).isSome}.OrdConnected)
     (hA : BddAbove {i | (F i).isSome} → BddAbove {j | (F' j).isSome})
     (hB : BddBelow {i | (F i).isSome} → BddBelow {j | (F' j).isSome}) {k : ℤ} (hk : k ∈ I) :
@@ -172,7 +166,7 @@ theorem insertionCut_add_length (h : AnySchema.IsPlacement w I c F) (hw : ∀ k 
 
 /-- A position `i` of the input lies in the word `w k` exactly when `g i` lies in the word cut
 off for `w k`. -/
-theorem mem_insertionWords_iff (h : AnySchema.IsPlacement w I c F) (hw : ∀ k ∈ I, w k ≠ [])
+private theorem mem_insertionWords_iff (h : AnySchema.IsPlacement w I c F) (hw : ∀ k ∈ I, w k ≠ [])
     (hd : IsDeletionOf D g F F') (hE : {i | (F i).isSome}.OrdConnected)
     (hA : BddAbove {i | (F i).isSome} → BddAbove {j | (F' j).isSome})
     (hB : BddBelow {i | (F i).isSome} → BddBelow {j | (F' j).isSome}) {k : ℤ} (hk : k ∈ I)
@@ -215,7 +209,7 @@ private theorem insertionEnd_sub_one_mem (h : AnySchema.IsPlacement w I c F)
 
 /-- The output of an insertion into a placement of nonempty words is a placement of the words cut
 off at the cuts `insertionCut`. -/
-theorem _root_.Cslib.Language.AnySchema.IsPlacement.of_insertion
+private theorem _root_.Cslib.Language.AnySchema.IsPlacement.of_insertion
     (h : AnySchema.IsPlacement w I c F) (hw : ∀ k ∈ I, w k ≠ []) (hd : IsDeletionOf D g F F')
     (hE : {i | (F i).isSome}.OrdConnected) (hE' : {j | (F' j).isSome}.OrdConnected)
     (hA : BddAbove {i | (F i).isSome} → BddAbove {j | (F' j).isSome})
@@ -240,13 +234,13 @@ theorem _root_.Cslib.Language.AnySchema.IsPlacement.of_insertion
   exists_of_isSome j hj := by
     have hgE := mapsTo_of_isDeletionOf hd
     by_cases hex : ∃ i ∈ {i | (F i).isSome}, j ≤ g i
-    · obtain ⟨hi₀, hji⟩ := deletionCut_spec hE hd.1 hex
+    · obtain ⟨hi₀, hji⟩ := deletionCut_spec hd.1 hex
       obtain ⟨k, hk, hk₁, hk₂⟩ := h.exists_of_isSome _ hi₀
       refine ⟨k, hk, ?_, ?_⟩
       · unfold insertionCut
         split_ifs with h'
         · have : ¬j ≤ g (c k - 1) := fun hle => by
-            have := (deletionCut_le_iff hE hd.1 h').mpr hle
+            have := (deletionCut_le_iff hd.1 h').mpr hle
             omega
           omega
         · exact csInf_le (hB ⟨c k, fun _ hj' => le_of_pred_notMem hE (first_mem h hw hk) h' hj'⟩)
@@ -258,7 +252,7 @@ theorem _root_.Cslib.Language.AnySchema.IsPlacement.of_insertion
       have hbdd : BddAbove {i | (F i).isSome} := ⟨deletionCut {i | (F i).isSome} g j,
         fun i hi => by
           by_contra hlt
-          exact absurd ((deletionCut_le_iff hE hd.1 hi).mp (by omega)) (not_le.mpr (hex i hi))⟩
+          exact absurd ((deletionCut_le_iff hd.1 hi).mp (by omega)) (not_le.mpr (hex i hi))⟩
       have hne' : {i | (F i).isSome}.Nonempty := by
         by_contra hemp
         have := hne (fun i => Option.not_isSome_iff_eq_none.mp fun hi => hemp ⟨i, hi⟩) j
@@ -321,7 +315,6 @@ private theorem tailTimeOk_restrictTo_of_lt (h : AnySchema.IsPlacement w I c F)
       (fun k => insertionCut {i | (F i).isSome} {j | (F' j).isSome} g (c k)) F') 0 := by
   have hk := hJI hkJ
   have hpE : (F p).isSome := by rw [hpF]; rfl
-  have hgE := mapsTo_of_isDeletionOf hd
   have hnot : ¬∃ k' ∈ J, c k' ≤ p + 1 ∧ p + 1 < c k' + (w k').length := fun hex => by
     have := hlast (p + 1) (by omega)
     simp only [AnySchema.IsPlacement.restrictTo, ite_eq_left_of_eq_true _ _ (eq_true hex)] at this
@@ -407,7 +400,7 @@ private theorem tailTimeOk_restrictTo_of_last (h : AnySchema.IsPlacement w I c F
 omit [Inhabited α] in
 /-- The timing condition passes to every block of words: the output factorization cuts just
 after the images of the last letters of the input words. -/
-theorem tailTimeOk_restrictTo (h : AnySchema.IsPlacement w I c F) (hw : ∀ k ∈ I, w k ≠ [])
+private theorem tailTimeOk_restrictTo (h : AnySchema.IsPlacement w I c F) (hw : ∀ k ∈ I, w k ≠ [])
     (hd : IsDeletionOf D g F F') (hE : {i | (F i).isSome}.OrdConnected)
     (hA : BddAbove {i | (F i).isSome} → BddAbove {j | (F' j).isSome})
     (hB : BddBelow {i | (F i).isSome} → BddBelow {j | (F' j).isSome}) {J : Set ℤ}

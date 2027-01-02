@@ -453,12 +453,6 @@ theorem isPlacement_flatten_neg (f : ωSequence (List α)) :
   simp only [get, toInst, hk, ite_true, zero_sub, Option.getD_some]
   exact List.reverse_reverse _
 
-omit [Inhabited α] in
-/-- Shifting the positions of an instance shifts its time. -/
-theorem toInst_shift (y : AnySchema α) (n m : ℤ) :
-    (fun p => y.toInst n (p + (n - m))) = y.toInst m :=
-  funext fun p => by rw [toInst_eq_toInst_zero y n, toInst_eq_toInst_zero y m]; congr 1; omega
-
 theorem exists_isPlacement_flatten_bi (ψ : ℤ → List α) :
     ∃ c, IsPlacement (bi ψ).get Set.univ c ((bi ψ).flatten.toInst 0) := by
   set fL : ωSequence (List α) := ⟨fun k => ψ (-1 - k)⟩
@@ -538,6 +532,13 @@ theorem Block.ordConnected_dom (b : Block) : b.dom.OrdConnected := by
   · exact Set.ordConnected_Ici
   · exact Set.ordConnected_Iic
   · exact Set.ordConnected_univ
+
+/-- The position `0` of a block's segment is in its index set. -/
+theorem IsBlock.zero_mem_dom {β : Type*} {φ : AnySchema β} {b : Block}
+    (hb : φ.IsBlock b) : 0 ∈ b.dom := by
+  rcases b with ⟨s, p⟩ | s | s | c
+  · exact ⟨le_rfl, by exact_mod_cast hb.1⟩
+  all_goals simp [Block.dom]
 
 theorem inDom_segment {β : Type*} [Inhabited β] (φ : AnySchema β) (b : Block) (j : ℤ) :
     (φ.segment b).InDom 0 j ↔ j ∈ b.dom := by

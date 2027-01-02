@@ -132,10 +132,7 @@ omit [Inhabited α] in
 private theorem flatten_take_reverse (f : ωSequence (List α)) (N : ℕ) :
     ((⟨fun k => (f k).reverse⟩ : ωSequence (List α)).take N).flatten =
       ((f.take N).map List.reverse).flatten := by
-  congr 1
-  refine List.ext_getElem (by simp) fun k h₁ h₂ => ?_
-  simp only [length_take] at h₁
-  simp only [take_get, List.getElem_map]
+  rw [map_take]
   rfl
 
 /-- The instance of the left-infinite concatenation of `f` read backwards: position `-p` carries

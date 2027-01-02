@@ -66,14 +66,17 @@ The basic universal-algebraic constructions follow Chapter II of
 
 * `Cslib.Logic.Polymorphism.IdemAlg.map_eval`: every algebra homomorphism commutes with term
   evaluation.
+* `Cslib.Logic.Polymorphism.IdemAlg.equiv_symm_hom`: the inverse of a bijective algebra
+  homomorphism is an algebra homomorphism.
 * `Cslib.Logic.Polymorphism.IdemAlg.eval_star`: evaluation law for star-composition of terms.
 * `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.of_prod_left`,
   `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.of_prod_right`,
   `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.subtype`,
+  `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.of_surjHom`,
   `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.pow`,
   `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.prod`,
-  `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.pi`: projection, subalgebra, and finite-product
-  preservation of Taylor terms.
+  `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.pi`: projection, subalgebra, surjective-image,
+  and finite-product preservation of Taylor terms.
 
 ## References
 
@@ -231,6 +234,26 @@ theorem map_eval {sig : AlgSig.{w}} {α : Type u} {β : Type v}
   let : sig.toLanguage.Structure β := B.toStructure
   (HomClass.realize_term (F := sig.toLanguage.Hom α β)
     ⟨g, hg, fun {n} r => (sig.isAlgebraic n).elim r⟩).symm
+
+/-- The inverse of a bijective algebra homomorphism is an algebra homomorphism. -/
+theorem equiv_symm_hom {sig : AlgSig.{w}} {α : Type u} {β : Type v}
+    {A : IdemAlg sig α} {B : IdemAlg sig β} (e : α ≃ β)
+    (he : ∀ {n : ℕ} (g : sig.toLanguage.Functions n) (x : Fin n → α),
+      e (A.op g x) = B.op g (e ∘ x))
+    {n : ℕ} (g : sig.toLanguage.Functions n) (y : Fin n → β) :
+    e.symm (B.op g y) = A.op g (e.symm ∘ y) :=
+  e.injective <| by
+    rw [e.apply_symm_apply, he]
+    exact congrArg (B.op g) (funext fun i => (e.apply_symm_apply (y i)).symm)
+
+/-- Evaluating a ternary term substituted with `![v₀, v₁, v₂]` at `x` applies `A.eval t` to the
+triple of evaluated subterms `![A.eval v₀ x, A.eval v₁ x, A.eval v₂ x]`. -/
+theorem eval_subst_vec3 {sig : AlgSig.{w}} {α : Type u} (A : IdemAlg sig α) {κ : Type*}
+    (t : sig.toLanguage.Term (Fin 3)) (v₀ v₁ v₂ : sig.toLanguage.Term κ) (x : κ → α) :
+    A.eval (t.subst ![v₀, v₁, v₂]) x = A.eval t ![A.eval v₀ x, A.eval v₁ x, A.eval v₂ x] :=
+  let _ := A.toStructure
+  (Term.realize_subst ..).trans <|
+    congrArg (A.eval t) (funext (Fin.cases rfl (Fin.cases rfl (Fin.cases rfl (·.elim0)))))
 
 /-- Star-composition `s * t` of an `m`-ary term `s` and an `n`-ary term `t`, yielding an
 `(m * n)`-ary term `(s * t)(x_{a,b}) = s(t(x_{0,·}), …, t(x_{m-1,·}))` indexed via
@@ -516,6 +539,20 @@ theorem HasTaylorTerm.subtype {sig : AlgSig.{w}} {α : Type u} {A : IdemAlg sig 
   exact ⟨u, v, huv, fun x y => Subtype.ext <| by
     simpa only [IsSubalg.subtypeAlg_eval_val, Function.comp_def, apply_ite Subtype.val] using
       heq x.val y.val⟩
+
+/-- Pushing a Taylor term forward along a surjective algebra homomorphism. -/
+theorem HasTaylorTerm.of_surjHom {sig : AlgSig.{w}} {α : Type u} {β : Type v}
+    {A : IdemAlg sig α} {B : IdemAlg sig β} (ht : A.HasTaylorTerm)
+    (f : α → β) (hf : ∀ {n : ℕ} (g : sig.toLanguage.Functions n) (x : Fin n → α),
+      f (A.op g x) = B.op g (f ∘ x)) (hsurj : Function.Surjective f) :
+    B.HasTaylorTerm := by
+  obtain ⟨k, t, hT⟩ := ht
+  refine ⟨k, t, fun i => ?_⟩
+  obtain ⟨u, v, huv, heq⟩ := hT i
+  refine ⟨u, v, huv, fun b₁ b₂ => ?_⟩
+  obtain ⟨a₁, rfl⟩ := hsurj b₁
+  obtain ⟨a₂, rfl⟩ := hsurj b₂
+  simpa only [map_eval f hf, Function.comp_def, apply_ite f] using congrArg f (heq a₁ a₂)
 
 /-- Every finite direct power `A.pow m` inherits a Taylor term from `A`. -/
 theorem HasTaylorTerm.pow {sig : AlgSig.{w}} {α : Type u} {A : IdemAlg sig α}

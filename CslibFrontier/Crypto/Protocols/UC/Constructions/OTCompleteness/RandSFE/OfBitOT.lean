@@ -8,14 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MaliciousGMWCircuitFamilyOfBitOT
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.Realize
-import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.CircuitFamily.HybridPPT
-import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.Simulation
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.Compose
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Crypto.Protocols.UC.Machine.CoinFixing
 import CslibFrontier.Crypto.Protocols.UC.PPT.CompAdversaryCap
 import CslibFrontier.Crypto.Protocols.UC.PPT.RequestCostCalls
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
-import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Randomized Circuit-Family SFE over Ideal Bit OT
@@ -83,6 +81,7 @@ the support of every strict-PPT sampler of auxiliary inputs.
   `Cslib.Crypto.Protocols.UC.negligible_randSFEOfBitOTErr`: advantage bounds.
 * `Cslib.Crypto.Protocols.UC.randSFEOfBitOT_concreteWitness_of_syncBarrier`,
   `Cslib.Crypto.Protocols.UC.randSFEOfBitOT_emulatesOn_of_syncBarrier`,
+  `Cslib.Crypto.Protocols.UC.randSFEOfBitOT_execCut_witness_of_syncBarrier`,
   `Cslib.Crypto.Protocols.UC.randSFEOfBitOT_emulatesOn_execCut_of_syncBarrier`: emulation.
 * `Cslib.Crypto.Protocols.UC.execCap_randSFEProtocolOfBitOT_of_cost`,
   `Cslib.Crypto.Protocols.UC.isPPT_real_exec_randSFEOfBitOT_of_cost`,
@@ -190,62 +189,6 @@ polynomially bounded request cost and no bound on calls. -/
 
 /-! ### Statistical advantage bounds -/
 
-/-- If some party is honest, the advantage of `Z` against the composed protocol is the advantage
-against malicious GMW of `Z` running the coin-sharing protocol. -/
-private theorem advantage_dummy_eq_absorbHybrid (n : ℕ) (wIn wRand wOut : ℕ → ℕ)
-    (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ + wRand κ) (n * wOut κ))
-    {Cset : Finset (Fin n)} (hCset : Cset ≠ Finset.univ)
-    (Z : Environment n (SFEInput (List Bool)) (SFEOutput (List Bool))
-      (RoutedNetQ n (SFEInput (List Bool)) (RandSFEOfBitOTNetQ n))
-      (RoutedNetR (SFEOutput (List Bool)) (RandSFEOfBitOTNetR n))) (κ : ℕ) (z : List Bool) :
-    advantage (randSFEProtocolOfBitOT n wIn wRand wOut C)
-        (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol
-        (dummyAdversary n _ _) (randSFESimOfBitOT n wIn wRand wOut C) Cset Z κ z =
-      advantage (maliciousGMWCircuitFamilyProtocolOfBitOT n (fun κ => wIn κ + wRand κ) wOut
-          (xorRandCircuit n wIn wRand wOut C))
-        (fsfeCircuitFamily n (fun κ => wIn κ + wRand κ) wOut
-          (xorRandCircuit n wIn wRand wOut C)).toProtocol
-        (dummyAdversary n _ _)
-        (maliciousGMWCircuitFamilySimOfBitOT n (fun κ => wIn κ + wRand κ) wOut
-          (xorRandCircuit n wIn wRand wOut C))
-        Cset (absorbHybrid Cset (randSFEHybrid n wRand) Z) κ z := by
-  rw [← advantage_compose, advantage, advantage, randSFESimOfBitOT,
-    exec_fullCorruptionSim_of_ne _ _ _ hCset, exec_compSim,
-    ← eval_exec_randSFEHonestSim_eq n wIn wRand wOut C hCset, ← exec_eq_exec_dummy]
-  rfl
-
-/-- If every party is corrupted, the simulation is exact. -/
-private theorem advantage_dummy_univ (n : ℕ) (wIn wRand wOut : ℕ → ℕ)
-    (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ + wRand κ) (n * wOut κ))
-    (Z : Environment n (SFEInput (List Bool)) (SFEOutput (List Bool))
-      (RoutedNetQ n (SFEInput (List Bool)) (RandSFEOfBitOTNetQ n))
-      (RoutedNetR (SFEOutput (List Bool)) (RandSFEOfBitOTNetR n))) (κ : ℕ) (z : List Bool) :
-    advantage (randSFEProtocolOfBitOT n wIn wRand wOut C)
-        (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol
-        (dummyAdversary n _ _) (randSFESimOfBitOT n wIn wRand wOut C) Finset.univ Z κ z = 0 := by
-  rw [advantage, randSFESimOfBitOT, eval_exec_fullCorruptionSim_univ]
-  exact Game.advantage_self _
-
-/-- An activation of the coin-sharing protocol makes at most two calls: its coins and the
-subroutine. -/
-private theorem isBounded_randSFEHybrid (n : ℕ) (wRand : ℕ → ℕ) (κ : ℕ) (Cset : Finset (Fin n)) :
-    (randSFEHybrid n wRand κ Cset).IsBounded 2 := by
-  have h (q : (Fin n × SFEInput (List Bool)) ⊕ Unit) (s : PUnit) :
-      OracleComp.IsQueryBounded (((randSFEHybrid n wRand κ Cset).handle q).run s) 2 := by
-    rcases q with ⟨i, x | _⟩ | ⟨⟩
-    · have hsub (r : List Bool) : OracleComp.IsQueryBounded (ProbOracleComp.query
-          (spec := partySpec n (SFEInput (List Bool)) (SFEOutput (List Bool)))
-          (i, .input (x ++ r))) 1 := .query _
-      dsimp only [randSFEHybrid]
-      rw [StateT.run_lift]
-      exact ((Machine.isQueryBounded_sample (BitString.uniformBits_isQueryBounded _)).bind
-        hsub).bind fun _ => .pure _ 0
-    · dsimp only [randSFEHybrid]
-      rw [StateT.run_lift]
-      exact ((OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0).mono (by omega)
-    · exact .pure _ _
-  exact ⟨.pure _ _, h⟩
-
 /-- Intermediate step toward `#1212` (for the synchronous-barrier and implicit-broadcast protocol of
 the module docstring): an adversary and environment that make `q` calls in total distinguish
 `randSFEProtocolOfBitOT` from `fsfeRandCircuitFamily` with advantage at most `randSFEOfBitOTErr`.
@@ -261,13 +204,9 @@ theorem advantage_randSFEOfBitOT_compSim_le (n : ℕ) (wIn wRand wOut : ℕ → 
     advantage (randSFEProtocolOfBitOT n wIn wRand wOut C)
         (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol A
         (compSim (randSFESimOfBitOT n wIn wRand wOut C) A) Cset Z κ z ≤
-      randSFEOfBitOTErr n wIn wRand wOut C κ q := by
-  rw [advantage_compSim]
-  by_cases hCset : Cset = Finset.univ
-  · subst hCset
-    exact (advantage_dummy_univ ..).trans_le zero_le
-  · rw [advantage_dummy_eq_absorbHybrid n wIn wRand wOut C hCset]
-    exact advantage_maliciousGMWCircuitFamilyOfBitOT_dummy_le n _ wOut _ Cset _ κ _ z
+      randSFEOfBitOTErr n wIn wRand wOut C κ q :=
+  advantage_randSFECompose_compSim_le C _ _ A Cset Z κ z fun _ =>
+    advantage_maliciousGMWCircuitFamilyOfBitOT_dummy_le n _ wOut _ Cset _ κ _ z
       (Machine.isQueryBounded_link (isBounded_routeCorrupt Cset
         (isBounded_hybridWrap (isBounded_randSFEHybrid n wRand κ Cset))) hq)
 
@@ -287,13 +226,9 @@ theorem advantage_randSFEOfBitOT_compSim_le_of_exact (n : ℕ) (wIn wRand wOut :
         (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol A
         (compSim (randSFESimOfBitOT n wIn wRand wOut C) A) Cset Z κ z ≤
       authGMWOfBitOTBaseErr n (gmwCircuitFamilyCap n (fun κ => wIn κ + wRand κ) wOut
-        (xorRandCircuit n wIn wRand wOut C)) κ := by
-  rw [advantage_compSim]
-  by_cases hCset : Cset = Finset.univ
-  · subst hCset
-    exact (advantage_dummy_univ ..).trans_le zero_le
-  · rw [advantage_dummy_eq_absorbHybrid n wIn wRand wOut C hCset]
-    exact advantage_maliciousGMWCircuitFamilyOfBitOT_dummy_le_of_exact n _ wOut _ hexact _ κ z
+        (xorRandCircuit n wIn wRand wOut C)) κ :=
+  advantage_randSFECompose_compSim_le C _ _ A Cset Z κ z fun _ =>
+    advantage_maliciousGMWCircuitFamilyOfBitOT_dummy_le_of_exact n _ wOut _ hexact _ κ z
 
 section Efficient
 
@@ -304,11 +239,6 @@ variable {n : ℕ} [NeZero n] {wIn wRand wOut : ℕ → ℕ}
   (hC : ComputableInPolyTime (fun κ => (C κ).code) encUnary Boolean.encCode)
   {AdvQ AdvR : Type} {ctl : WordPort AdvQ AdvR}
 
-private theorem computable_augWidth (hwIn : ComputableInPolyTime wIn encUnary encUnary)
-    (hwRand : ComputableInPolyTime wRand encUnary encUnary) :
-    ComputableInPolyTime (fun κ => wIn κ + wRand κ) encUnary encUnary := by
-  realize_ppt
-
 include hwIn hwRand hC
 
 /-- `randSFEProtocolOfBitOT` is uniform strict PPT. -/
@@ -316,24 +246,17 @@ theorem randSFEProtocolOfBitOT_isPPT :
     (randSFEProtocolOfBitOT n wIn wRand wOut C).IsPPT (sfeFamilyPartyPort n)
       (randSFEOfBitOTNetPort n) :=
   randSFEHybrid_isPPT_compose n hwRand (maliciousGMWCircuitFamilyProtocolOfBitOT_isPPT n _
-    (computable_augWidth hwIn hwRand) (computableInPolyTime_xorRandCircuit n hwIn hwRand hC))
+    (hwIn.unary_add' hwRand) (computableInPolyTime_xorRandCircuit n hwIn hwRand hC))
 
 /-- `randSFESimOfBitOT` is uniform strict PPT. -/
 theorem randSFESimOfBitOT_isPPT :
     (randSFESimOfBitOT n wIn wRand wOut C).IsPPT (sfeFamilyIdealNetPort n)
       (randSFEOfBitOTRealNetPort n) :=
-  have hinner := (maliciousGMWCircuitFamilySimOfBitOT_isPPT n _ (computable_augWidth hwIn hwRand)
-    (computableInPolyTime_xorRandCircuit n hwIn hwRand hC)).hybridSim (sfeFamilyPartyPort n)
-    (WordPort.ofDecoder Decoder.unit Decoder.unit)
-  have hsim : (compSim (randSFEHonestSim n wIn wRand)
-      (hybridSim (maliciousGMWCircuitFamilySimOfBitOT n (fun κ => wIn κ + wRand κ) wOut
-        (xorRandCircuit n wIn wRand wOut C)))).IsPPT (sfeFamilyIdealNetPort n)
-        (randSFEOfBitOTRealNetPort n) :=
-    Machine.IsPPTFamily.comp_of_replyBounded_subsingleton hinner
-      (randSFEHonestSim_isPPT n hwIn hwRand) (randSFEHonestSim_isReplyBounded n wIn wRand)
-      fun _ _ => inferInstanceAs (Subsingleton PUnit)
-  hsim.fullCorruptionSim (WordPort.computable_partyIndex sfeFamilyInputPort)
-    (randSFEProtocolOfBitOT_isPPT C hwIn hwRand hC)
+  isPPT_randSFEComposeSim hwIn hwRand
+    (maliciousGMWCircuitFamilyProtocolOfBitOT_isPPT n _ (hwIn.unary_add' hwRand)
+      (computableInPolyTime_xorRandCircuit n hwIn hwRand hC))
+    (maliciousGMWCircuitFamilySimOfBitOT_isPPT n _ (hwIn.unary_add' hwRand)
+      (computableInPolyTime_xorRandCircuit n hwIn hwRand hC))
 
 omit [NeZero n] hwIn hwRand hC in
 /-- `randSFEOfBitOTErr` is negligible for every polynomially bounded number of calls whenever the
@@ -347,13 +270,6 @@ theorem negligible_randSFEOfBitOTErr
   refine negligible_maliciousGMWCircuitFamilyOfBitOTErr n _ hcap ?_
   unfold ucAbsorbBound
   fun_prop
-
-omit [NeZero n] in
-private theorem polynomiallyBounded_randSFECap :
-    PolynomiallyBounded (gmwCircuitFamilyCap n (fun κ => wIn κ + wRand κ) wOut
-      (xorRandCircuit n wIn wRand wOut C)) :=
-  polynomiallyBounded_gmwCircuitFamilyCap n (computable_augWidth hwIn hwRand)
-    (computableInPolyTime_xorRandCircuit n hwIn hwRand hC)
 
 /-- Intermediate synchronous-barrier and implicit-broadcast step toward `#1212` (uncapped target,
 `#10521`): `randSFESimOfBitOT` simulates every eligible adversary with error `randSFEOfBitOTErr` for
@@ -437,6 +353,26 @@ private theorem close_randSFEOfBitOT_of_cost
   exact hle.trans h
 
 /-- Intermediate synchronous-barrier and implicit-broadcast step toward `#1212` (environments with
+`HasPolyRequestCost` and no bound on calls; not interactive Turing machine UC): designated
+execution-cut witness pairing every eligible adversary `A` with
+`compSim (randSFESimOfBitOT …) A` (`#10521`). -/
+theorem randSFEOfBitOT_execCut_witness_of_syncBarrier
+    {A : ExecAdversary n (SFEInput (List Bool)) (SFEOutput (List Bool))
+      (RandSFEOfBitOTNetQ n) (RandSFEOfBitOTNetR n) AdvQ AdvR}
+    (hA : (randSFEOfBitOTExecCutSource n ctl).Eligible ctl A) :
+    Computational.Witness (sfeFamilyPartyPort n) ctl (randSFEOfBitOTExecCutSource n ctl)
+      (randSFEExecCutTarget n wIn wRand wOut C ctl)
+      (randSFEProtocolOfBitOT n wIn wRand wOut C)
+      (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol
+      A (compSim (randSFESimOfBitOT n wIn wRand wOut C) A) :=
+  have hS := hA.2.isPPT_compSim (randSFESimOfBitOT_isPPT C hwIn hwRand hC)
+  ⟨⟨hS, trivial⟩,
+    fun Cset _ hZ => ⟨hZ.1, execCap_fsfeRandCircuitFamily_of_cost C
+      (computable_wOut_of_code n hC).polynomiallyBounded hS Cset hZ.2⟩,
+    fun Cset _ hZ => close_randSFEOfBitOT_of_cost C hwIn hwRand hC hA.2.requestCostBounded Cset
+      hZ.2⟩
+
+/-- Intermediate synchronous-barrier and implicit-broadcast step toward `#1212` (environments with
 `HasPolyRequestCost` and no bound on calls; not interactive Turing machine UC):
 `randSFEProtocolOfBitOT` emulates `fsfeRandCircuitFamily` into the target with an execution cap
 (`#10521`). -/
@@ -445,12 +381,7 @@ theorem randSFEOfBitOT_emulatesOn_execCut_of_syncBarrier :
       (randSFEExecCutTarget n wIn wRand wOut C ctl)
       (randSFEProtocolOfBitOT n wIn wRand wOut C)
       (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol := fun _ hA =>
-  have hS := hA.2.isPPT_compSim (randSFESimOfBitOT_isPPT C hwIn hwRand hC)
-  ⟨_, ⟨hS, trivial⟩,
-    fun Cset _ hZ => ⟨hZ.1, execCap_fsfeRandCircuitFamily_of_cost C
-      (computable_wOut_of_code n hC).polynomiallyBounded hS Cset hZ.2⟩,
-    fun Cset _ hZ => close_randSFEOfBitOT_of_cost C hwIn hwRand hC hA.2.requestCostBounded Cset
-      hZ.2⟩
+  ⟨_, randSFEOfBitOT_execCut_witness_of_syncBarrier C hwIn hwRand hC hA⟩
 
 /-- The output of the untruncated real execution over bit OT is a uniform strict-PPT function of
 `(1^κ, z)`. -/
@@ -480,19 +411,9 @@ theorem isPPT_ideal_exec_randSFEOfBitOT_of_cost
     (hZ : Z.IsPPT (sfeFamilyPartyPort n) ctl)
     (hcostZ : HasPolyRequestCost (sfeFamilyPartyPort n) ctl Z) :
     IsPPT encBool (fun κ z => exec (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol
-      (compSim (randSFESimOfBitOT n wIn wRand wOut C) A) Cset Z κ z) := by
-  have hS := randSFESimOfBitOT_isPPT C hwIn hwRand hC
-  have hcaps := execCap_fsfeRandCircuitFamily_of_cost C
-    (computable_wOut_of_code n hC).polynomiallyBounded hS Cset
-    (hasPolyRequestCost_absorbAdversary (sfeFamilyPartyPort n) (randSFEOfBitOTRealNetPort n)
-      ctl hcostA Cset Z hcostZ)
-  simp only [exec_compSim]
-  exact isPPT_exec_of_reachable (WordPort.computable_partyIndex sfeFamilyInputPort)
-    (fsfeRandCircuitFamily_isPPT n C (ComputableInPolyTime.unary_to_binary.comp hwIn) hwRand
-      hC).toProtocol
-    hS (hZ.absorbAdversary_of_reachable hA Cset
-      ((hA.liftAdversary (party := sfeFamilyPartyPort n)).replyCapOn_of_cost Cset Z hcostZ))
-    Cset hcaps.1 hcaps.2
+      (compSim (randSFESimOfBitOT n wIn wRand wOut C) A) Cset Z κ z) :=
+  isPPT_ideal_exec_randSFECompose_of_cost C hwIn hwRand hC
+    (randSFESimOfBitOT_isPPT C hwIn hwRand hC) hA hcostA Cset hZ hcostZ
 
 end Efficient
 
