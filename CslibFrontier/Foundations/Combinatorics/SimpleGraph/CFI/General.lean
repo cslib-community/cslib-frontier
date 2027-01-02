@@ -923,9 +923,10 @@ private theorem sum_eq_of_iso_on_of_three_le (hB : B.Connected) (hV : 3 ≤ Fint
       (fun w => B.Adj v w) (F v), Fintype.sum_eq_zero (fun w : {w // ¬ B.Adj v w} => F v w)
       (fun w => dite_eq_right w.property), add_zero]
   rw [← π.sum_comp g]
-  simp only [hv_eq, Finset.sum_add_distrib,
-    Cslib.ForMathlib.Finset.sum_sum_eq_zero_of_symm (fun v _ w _ => hF_symm v w)
-      (fun v _ => by simp only [F, B.loopless.irrefl v, ↓reduceDIte]), add_zero]
+  have hF : ∑ v, ∑ w, F v w = 0 := Cslib.ForMathlib.Finset.sum_sum_eq_zero_of_add_swap
+    (fun v _ w _ => by rw [hF_symm v w, CharTwo.add_self_eq_zero])
+    fun v _ => dite_eq_right (B.loopless.irrefl v)
+  simp only [hv_eq, Finset.sum_add_distrib, hF, add_zero]
 
 private theorem sum_eq_of_iso_on_of_card_eq_one (hcard : Fintype.card V = 1)
     {f g : V → ZMod 2} (φ : cfiGraphOn B f ≃g cfiGraphOn B g) :

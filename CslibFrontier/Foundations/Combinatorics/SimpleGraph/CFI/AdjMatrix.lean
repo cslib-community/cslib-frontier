@@ -17,7 +17,8 @@ import CslibFrontier.Foundations.Data.Finset.Involution
 
 Let `A` be the adjacency matrix over `𝔽₂ = ZMod 2` of the Cai–Fürer–Immerman graph
 `SimpleGraph.cfiGraphOn B f` of a base graph `B` on `V` with twist `f : V → ZMod 2`. The system
-`A x = 1`, with every right-hand side equal to one, detects the parity of the twist.
+`A x = 1`, with every right-hand side equal to one, detects the parity of the twist over suitable
+base graphs, for example over complete bipartite graphs with two equal sides.
 
 * A solution exists only if `∑ v, f v = |V|` in `𝔽₂`. Write `x (e, b)` for the value of `x` at the
   edge vertex `(e, b)`. The equation at the apex of `e` says `x (e, 0) + x (e, 1) = 1`, so
@@ -40,7 +41,11 @@ Let `A` be the adjacency matrix over `𝔽₂ = ZMod 2` of the Cai–Fürer–Im
 ## References
 
 * [J.-Y. Cai, M. Fürer, N. Immerman, *An optimal lower bound on the number of variables for graph
-  identification*][CaiFurerImmerman1992], Section 6, for the graphs.
+  identification*][CaiFurerImmerman1992], Section 6, for the construction. The graphs here are a
+  variant: each base edge has one pair of vertices, joined to each other and to an apex, where the
+  source has a pair at each end. On the graphs of the source the system `A x = 1` does not detect
+  the twist in general: if every base vertex has odd degree, the vector that is one on the pairs and
+  zero elsewhere is a solution for every twist.
 -/
 
 public section
@@ -114,7 +119,8 @@ theorem sum_eq_card_of_adjMatrix_cfiGraphOn_mulVec_eq_one {x : CFIVertexOn B f �
       rw [Fintype.sum_empty, zero_add]
       exact Fin.eq_one_of_ne_zero _ fun h => hα ⟨0, Finset.sum_const_zero.trans h.symm⟩
   have hdouble : ∑ v, ∑ w, y s(v, w) = 0 :=
-    Finset.sum_sum_eq_zero_of_symm (fun v _ w _ => congrArg y Sym2.eq_swap)
+    Finset.sum_sum_eq_zero_of_add_swap
+      (fun v _ w _ => by rw [Sym2.eq_swap, CharTwo.add_self_eq_zero])
       fun v _ => dite_eq_right (B.loopless.irrefl v)
   have hsum := Fintype.sum_congr _ _ hv
   rw [Finset.sum_add_distrib, hdouble, zero_add] at hsum
