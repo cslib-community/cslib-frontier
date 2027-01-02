@@ -39,8 +39,7 @@ register_result "ggow-noncommutative-rank-in-p" where
     { paper := GargGurvitsOliveiraWigderson2020,
       theorem := "Theorem 1.1, Theorem 1.18, Theorem 1.20, Corollary 1.21, Section 4.2 \
         Algorithm 2 (G'), and Appendix A.2 Theorem A.4 (square full-rank case)",
-      locator := "arXiv:1511.03730v4, pp. 3-4, 10, 40-42, 60-61" },
-    { paper := FortinReutenauer2004, theorem := unverified, locator := unverified }
+      locator := "arXiv:1511.03730v4, pp. 3-4, 10, 40-42, 60-61" }
   ]
   theorems := [
     algGPrimeTable_eq_true_iff,

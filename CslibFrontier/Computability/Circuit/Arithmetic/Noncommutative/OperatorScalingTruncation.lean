@@ -47,9 +47,9 @@ modules (`NonsingularInverse.lean`, `Order.lean`, `EuclideanOpNorm.lean`, `Spect
 4. **Bit-length bounds and Algorithm `G'`.** Every entry of `truncSeqU A P j` has denominator
    dividing `2 ^ P` and numerator at most `2 ^ (j * (1 + n * clog 2 (M² n² m + 2)) + P)`. The
    mathematical rational decision specification `algGPrimeDecide` (using Mathlib's `noncomputable`
-   matrix inverse) is unconditionally sound, transfers completeness unconditionally from exact
-   Algorithm `G`, and yields a conditional decision equivalence from a small-norm blow-up witness
-   (tracked on [#11594](https://github.com/cslib-community/cslib-frontier/issues/11594)).
+   matrix inverse) is unconditionally sound and transfers completeness unconditionally from exact
+   Algorithm `G`; the unconditional equivalence with full noncommutative rank and the executable
+   polynomial-time `RatTable` implementation are established in `OperatorScalingPolyTime.lean`.
 
 ## Main definitions
 
@@ -74,19 +74,15 @@ modules (`NonsingularInverse.lean`, `Order.lean`, `EuclideanOpNorm.lean`, `Spect
   preservation, perturbation stability, and distance approximation
   ([GargGurvitsOliveiraWigderson2020, Sec. 4.1-4.2, Lemmas 4.2-4.4, pp. 36-42]).
 * `truncSeqU_den_dvd`, `truncSeqU_num_natAbs_le`: polynomial rational entry size bounds.
+* `cpOp_posDef_iff_det_rat_ne_zero`, `cpDual_posDef_iff_det_rat_ne_zero`: rational-determinant
+  characterizations of positive definiteness of `cpOp A 1` and `cpDual A 1` over `ℝ`.
 * `not_isRankDecreasing_of_algGPrimeDecide`,
   `algGPrimeDecide_eq_true_of_exists_exactIter_dsDist_lt`: unconditional soundness and
   exact-to-truncated completeness transfer for Algorithm `G'`
-  ([GargGurvitsOliveiraWigderson2020, Sec. 4.2, Algorithm 2 (G'), pp. 40-42]).
-
-## Conditional steps (not the cited unconditional theorems)
-
-* `algGPrimeDecide_eq_true_iff_of_blowup`: conditional decision-equivalence step for Algorithm `G'`
-  (not the unconditional [GargGurvitsOliveiraWigderson2020, Sec. 4.2, Algorithm 2 (G'), pp. 40-42]),
-  parameterized over an explicit small-norm blow-up witness hypothesis `hwit`, matching
-  `exists_exactIter_dsDist_lt_iff_of_blowup` in `OperatorScalingDecision.lean`. Unconditional
-  blow-up witness construction and capacity lower bounds (Theorems 2.18 and 2.20) remain open on
-  [#11594](https://github.com/cslib-community/cslib-frontier/issues/11594).
+  ([GargGurvitsOliveiraWigderson2020, Sec. 4.2, Algorithm 2 (G'), pp. 40-42]). The unconditional
+  equivalence with full noncommutative rank (discharging the blow-up witness via
+  `BlowUpWitness.exists_exactIter_dsDist_lt_iff_isFullNCRank`) and its executable polynomial-time
+  `RatTable` implementation are established in `OperatorScalingPolyTime.lean`.
 
 ## References
 
@@ -111,7 +107,7 @@ public section
 namespace Cslib.Circuits.Arithmetic.Noncommutative.OperatorScaling
 
 open Finset Matrix
-open scoped BigOperators Kronecker MatrixOrder Matrix.Norms.L2Operator
+open scoped BigOperators MatrixOrder Matrix.Norms.L2Operator
 
 /-! ### Private matrix, Loewner-order, and operator-norm helpers -/
 
@@ -1247,7 +1243,9 @@ theorem algGPrimeDecide_eq_true_iff {m n : ℕ} (M : ℕ) (A : Fin m → Matrix 
   simp only [algGPrimeDecide, Bool.and_eq_true, decide_eq_true_eq, List.any_eq_true,
     List.mem_range, Nat.lt_succ_iff, and_assoc]
 
-private theorem cpOp_posDef_iff_det_rat_ne_zero {m n : ℕ} (A : Fin m → Matrix (Fin n) (Fin n) ℤ) :
+/-- For an integer matrix tuple `A`, `cpOp A 1` is positive definite over `ℝ` if and only if
+its rational counterpart has nonzero determinant over `ℚ`. -/
+theorem cpOp_posDef_iff_det_rat_ne_zero {m n : ℕ} (A : Fin m → Matrix (Fin n) (Fin n) ℤ) :
     (cpOp (fun i => (A i).map (Int.cast : ℤ → ℝ)) 1).PosDef ↔
       (cpOp (fun i => (A i).map (Int.cast : ℤ → ℚ)) 1).det ≠ 0 := by
   have hmap : (cpOp (fun i => (A i).map (Int.cast : ℤ → ℚ)) 1).map (Rat.castHom ℝ) =
@@ -1258,7 +1256,9 @@ private theorem cpOp_posDef_iff_det_rat_ne_zero {m n : ℕ} (A : Fin m → Matri
   rw [(cpOp_posSemidef _ PosSemidef.one).posDef_iff_isUnit, Matrix.isUnit_iff_isUnit_det,
     isUnit_iff_ne_zero, ← hmap, det_map_hom, Rat.coe_castHom, Rat.cast_ne_zero]
 
-private theorem cpDual_posDef_iff_det_rat_ne_zero {m n : ℕ}
+/-- For an integer matrix tuple `A`, `cpDual A 1` is positive definite over `ℝ` if and only if
+its rational counterpart has nonzero determinant over `ℚ`. -/
+theorem cpDual_posDef_iff_det_rat_ne_zero {m n : ℕ}
     (A : Fin m → Matrix (Fin n) (Fin n) ℤ) :
     (cpDual (fun i => (A i).map (Int.cast : ℤ → ℝ)) 1).PosDef ↔
       (cpDual (fun i => (A i).map (Int.cast : ℤ → ℚ)) 1).det ≠ 0 := by
@@ -1325,26 +1325,6 @@ theorem algGPrimeDecide_eq_true_of_exists_exactIter_dsDist_lt {m n M : ℕ}
       (truncDsDist (fun i => (A i).map (Int.cast : ℤ → ℚ)) (ggowTruncBits n m M) j : ℝ) < 1 :=
     (lt_div_iff₀' (by positivity)).mp (by linarith)
   exact_mod_cast hltR
-
-/-- Conditional decision-equivalence step for Algorithm `G'` (not the unconditional
-[GargGurvitsOliveiraWigderson2020, Sec. 4.2, Algorithm 2 (G'), pp. 40-42]; unconditional capacity
-lower bounds and blow-up witness construction discharging `hwit` remain open on
-[#11594](https://github.com/cslib-community/cslib-frontier/issues/11594)): given a caller-supplied
-hypothesis producing a small-norm blow-up witness on rank non-decreasing inputs,
-`algGPrimeDecide M A = true` holds if and only if `A` is rank non-decreasing. -/
-theorem algGPrimeDecide_eq_true_iff_of_blowup {m n M : ℕ}
-    (A : Fin m → Matrix (Fin n) (Fin n) ℤ) (hA : ∀ i r c, |A i r c| ≤ (M : ℤ))
-    (hwit : ¬ IsRankDecreasing (fun i => (A i).map (Int.cast : ℤ → ℝ)) 1 →
-      ∃ d, 1 ≤ d ∧ ∃ D : Fin m → Matrix (Fin d) (Fin d) ℕ,
-        (∑ i : Fin m, (D i).map (Nat.cast : ℕ → ℤ) ⊗ₖ A i).det ≠ 0 ∧
-          ∑ i : Fin m, ∑ k : Fin d, ∑ l : Fin d, (D i k l) ^ 2 ≤ n ^ 2 * d) :
-    algGPrimeDecide M A = true ↔ ¬ IsRankDecreasing (fun i => (A i).map (Int.cast : ℤ → ℝ)) 1 := by
-  refine ⟨not_isRankDecreasing_of_algGPrimeDecide A hA, fun hnd => ?_⟩
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · rw [algGPrimeDecide_eq_true_iff]
-    exact ⟨by simp, by simp, 0, Nat.zero_le _, by norm_num⟩
-  · exact algGPrimeDecide_eq_true_of_exists_exactIter_dsDist_lt A hA
-      ((exists_exactIter_dsDist_lt_iff_of_blowup hn A hA hwit).mpr hnd)
 
 /-! ### Concrete `n = 1` and `n = 2` boundary witnesses -/
 

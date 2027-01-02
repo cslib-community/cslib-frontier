@@ -25,6 +25,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PolyTime.Int.Table
+import CslibFrontier.Foundations.Data.List.FoldMax
+import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.NoncommutativeRank.BlowUpRegularity
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.NoncommutativeRank.WongSequence
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
@@ -56,7 +58,7 @@ decision and search problems of [GargGurvitsOliveiraWigderson2020]:
    Corollary 1.21)**: `ncRankCompute` executes the quantum `c`-to-`1` reduction via `barKrausTuple`
    in deterministic polynomial time (`encIntMatrixTuple → encUnary`), computes
    `ncRank (T.toMatrices ℚ)` exactly, and certifies a deterministic polynomial-time factor-2
-   approximation to `maxRank` via Fortin-Reutenauer Theorem 1.20.
+   approximation to `maxRank` via Fortin-Reutenauer / GGOW Theorem 1.20.
 4. **Noncommutative Edmonds' problem (`NoncommSDIT ∈ P`)**: decides full noncommutative rank on
    `SymbolicLinearMatrix` under `encSymbolicLinearMatrix` (contrasting with commutative `SDIT`).
 5. **Formula-matrix full matrix-rank in `P` (Appendix A.2, Theorem A.4)**: composes
@@ -107,7 +109,7 @@ decision and search problems of [GargGurvitsOliveiraWigderson2020]:
   of matrices of low rank*][FortinReutenauer2004], Sem. Lothar. Combin. 52:B52f, 2004.
 * [J. Edmonds, *Systems of distinct representatives and linear algebra*][Edmonds1967],
   J. Res. Nat. Bur. Standards 71B:241-245, 1967.
-* Builds read-only on `https://github.com/cslib-community/cslib-frontier` at commit
+* Builds on `https://github.com/cslib-community/cslib-frontier` at commit
   `6ab053a743d1c016aea1cea3ee4a809e0f954bd9` (Apache-2.0):
   `OperatorScaling.lean`, `OperatorScalingDecision.lean`, `HigmanTrick.lean` (Swarat Chaudhuri),
   `SDIT.lean` (Alexey Cherepanov), `BareissElimination.lean`, `RationalElimination.lean`,
@@ -116,9 +118,9 @@ decision and search problems of [GargGurvitsOliveiraWigderson2020]:
   (Swarat Chaudhuri, Karn Seth, Samuel Schlesinger), `Rank.lean` (Samuel Schlesinger, Karn Seth,
   Sam McGuire), `Formula.lean` (Samuel Schlesinger, Olivia Daniels), `Rat.lean`
   (Christian Reitwiessner, Samuel Schlesinger), `Sum.lean` (Edward Lockhart), `BinaryLog.lean`,
-  `Max.lean`, `Table.lean` (OpenAI, Samuel Schlesinger, Karn Seth, Anton Kovsharov),
+  `Max.lean`, `Table.lean`, `OfFn.lean` (OpenAI, Samuel Schlesinger, Karn Seth, Anton Kovsharov),
   `BinaryOrder.lean`, `Automation.lean` (Samuel Schlesinger, Erik Demaine), `EraseDupsBy.lean`,
-  and `FoldBounds.lean` (Samuel Schlesinger).
+  `FoldBounds.lean`, and `FoldMax.lean` (Samuel Schlesinger).
 -/
 
 public section
@@ -134,23 +136,6 @@ open scoped BigOperators Kronecker RatTable IntTable
 /-! ### Shared list and rank helpers -/
 
 section SharedHelpers
-
-private theorem foldl_max_le_iff (l : List ℕ) (init B : ℕ) :
-    l.foldl max init ≤ B ↔ init ≤ B ∧ ∀ x ∈ l, x ≤ B := by
-  induction l generalizing init with
-  | nil => simp
-  | cons a t ih =>
-    rw [List.foldl_cons, ih, max_le_iff, List.forall_mem_cons]
-    tauto
-
-private theorem list_sum_map_range (n : ℕ) (f : ℕ → ℚ) :
-    ((List.range n).map f).sum = ∑ i : Fin n, f i.val := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [List.range_succ, List.map_append, List.map_singleton, List.sum_append, List.sum_singleton,
-      ih, Fin.sum_univ_castSucc]
-    rfl
 
 private theorem ncRank_eq_of_nonzero_range {K ι₁ ι₂ α : Type*} [Field K] [Fintype α]
     {A₁ : ι₁ → Matrix α α K} {A₂ : ι₂ → Matrix α α K}
@@ -184,23 +169,6 @@ private theorem toMatrices_map_rat (T : IntMatrixTuple) :
     (fun i => (T.toMatrices ℤ i).map (Int.cast : ℤ → ℚ)) = T.toMatrices ℚ :=
   funext fun _ => Matrix.ext fun _ _ => by simp
 
-private theorem cpOp_posDef_iff_det_rat {m n : ℕ} (A : Fin m → Matrix (Fin n) (Fin n) ℤ) :
-    (cpOp (fun i => (A i).map (Int.cast : ℤ → ℝ)) 1).PosDef ↔
-      (cpOp (fun i => (A i).map (Int.cast : ℤ → ℚ)) 1).det ≠ 0 := by
-  have hmap : (cpOp (fun i => (A i).map (Int.cast : ℤ → ℚ)) 1).map (Rat.castHom ℝ) =
-      cpOp (fun i => (A i).map (Int.cast : ℤ → ℝ)) 1 := by
-    ext r c
-    simp [cpOp, Matrix.sum_apply, Matrix.mul_apply]
-  rw [(cpOp_posSemidef _ PosSemidef.one).posDef_iff_isUnit, Matrix.isUnit_iff_isUnit_det,
-    isUnit_iff_ne_zero, ← hmap, ← RingHom.mapMatrix_apply, ← RingHom.map_det, Rat.coe_castHom,
-    Rat.cast_ne_zero]
-
-private theorem cpDual_posDef_iff_det_rat {m n : ℕ} (A : Fin m → Matrix (Fin n) (Fin n) ℤ) :
-    (cpDual (fun i => (A i).map (Int.cast : ℤ → ℝ)) 1).PosDef ↔
-      (cpDual (fun i => (A i).map (Int.cast : ℤ → ℚ)) 1).det ≠ 0 := by
-  rw [cpDual_eq_cpOp_transpose, cpDual_eq_cpOp_transpose]
-  simpa only [transpose_map] using cpOp_posDef_iff_det_rat (fun i => (A i)ᵀ)
-
 end SharedHelpers
 
 /-! ### Executable `RatTable` matrix operations and GGOW Algorithm `G'` -/
@@ -226,7 +194,7 @@ theorem maxAbsEntry_eq (T : IntMatrixTuple) :
 theorem abs_toMatrices_le_maxAbsEntry (T : IntMatrixTuple) (k : Fin T.matrices.length)
     (r c : Fin T.dim) : |T.toMatrices ℤ k r c| ≤ (maxAbsEntry T : ℤ) := by
   rw [IntMatrixTuple.toMatrices_apply, eq_intCast, Int.cast_id, Int.abs_eq_natAbs]
-  exact_mod_cast ((foldl_max_le_iff _ 0 _).mp le_rfl).2 _ <|
+  exact_mod_cast List.mem_le_foldl_max (a := 0) <|
     List.mem_flatMap.mpr ⟨T.matrices[k], List.getElem_mem k.isLt,
       List.mem_flatMap.mpr ⟨r.val, List.mem_range.mpr r.isLt,
         List.mem_map.mpr ⟨c.val, List.mem_range.mpr c.isLt, rfl⟩⟩⟩
@@ -329,7 +297,7 @@ private theorem ratTable_ops_ofMatrix {m n : ℕ} (P : ℕ)
       ratTableMul (RowTable.ofMatrix X) (RowTable.ofMatrix Y) = RowTable.ofMatrix (X * Y) :=
     heq (RowTable.wellFormed_tabulate _ _ _) rfl rfl fun i j => by
       simp only [ratTableMul, RowTable.numRows_ofMatrix, RowTable.numCols_ofMatrix,
-        RowTable.entry_tabulate_of_lt _ i.isLt j.isLt, Matrix.mul_apply, list_sum_map_range]
+        RowTable.entry_tabulate_of_lt _ i.isLt j.isLt, Matrix.mul_apply, List.sum_map_range]
       exact Finset.sum_congr rfl fun k _ => by
         simp [RowTable.entry_ofMatrix_of_lt, i.isLt, j.isLt, k.isLt]
   have hcp (Bs : Fin m → Matrix (Fin n) (Fin n) ℚ) :
@@ -347,7 +315,7 @@ private theorem ratTable_ops_ofMatrix {m n : ℕ} (P : ℕ)
     heq (RowTable.wellFormed_tabulate _ _ _) rfl rfl fun i j => by
       simp [ratTableSub, RowTable.entry_tabulate_of_lt, i.isLt, j.isLt],
     by simp only [ratTableTrace, RowTable.numRows_ofMatrix, Matrix.trace, Matrix.diag_apply,
-         list_sum_map_range]
+         List.sum_map_range]
        exact Finset.sum_congr rfl fun i _ => RowTable.entry_ofMatrix_of_lt A i.isLt i.isLt,
     heq (RowTable.wellFormed_tabulate _ _ _) rfl rfl fun i j => by
       simp [ratTableTrunc, RowTable.entry_tabulate_of_lt, i.isLt, j.isLt],
@@ -400,9 +368,9 @@ private theorem gPrimeFold_spec (T : IntMatrixTuple) (hns : gPrimeNonsing T = tr
   set P := ggowTruncBits T.dim T.matrices.length (maxAbsEntry T)
   have hAs := map_intTableToRat_eq_ofFn T
   obtain ⟨hLdet, hRdet⟩ := (gPrimeNonsing_eq_true_iff T).mp hns
-  have hL := (cpOp_posDef_iff_det_rat (T.toMatrices ℤ)).mpr
+  have hL := (cpOp_posDef_iff_det_rat_ne_zero (T.toMatrices ℤ)).mpr
     (by simpa only [toMatrices_map_rat] using hLdet)
-  have hR := (cpDual_posDef_iff_det_rat (T.toMatrices ℤ)).mpr
+  have hR := (cpDual_posDef_iff_det_rat_ne_zero (T.toMatrices ℤ)).mpr
     (by simpa only [toMatrices_map_rat] using hRdet)
   have hdet (j : ℕ) (hj : j ≤ ggowIterBound T.dim T.matrices.length (maxAbsEntry T) + 2) :
       (truncSeqU (T.toMatrices ℚ) P j).det ≠ 0 := by
@@ -514,8 +482,8 @@ private theorem tuple_enc_bounds (T : IntMatrixTuple) :
     exact (Nat.le_add_left 1 _).trans (Nat.le_add_right _ _)
   refine ⟨hL1, hdim,
     (length_le_length_encList IntTable.enc T.matrices).trans hlist, ?_⟩
-  rw [maxAbsEntry_eq, foldl_max_le_iff]
-  refine ⟨Nat.zero_le _, fun x hx => ?_⟩
+  rw [maxAbsEntry_eq]
+  refine List.foldl_max_le (Nat.zero_le _) fun x hx => ?_
   obtain ⟨M, hM, hx'⟩ := List.mem_flatMap.mp hx
   obtain ⟨i, _, hx''⟩ := List.mem_flatMap.mp hx'
   obtain ⟨j, _, rfl⟩ := List.mem_map.mp hx''
@@ -572,9 +540,9 @@ theorem length_enc_truncSeqU_le (T : IntMatrixTuple)
       dsimp only [RowTable.numRows_ofMatrix, RowTable.numCols_ofMatrix] at hr hc
       rw [RowTable.entry_ofMatrix_of_lt _ hr hc]
       set q := truncSeqU (T.toMatrices ℚ) P j ⟨r, hr⟩ ⟨c, hc⟩
-      have hLpd := (cpOp_posDef_iff_det_rat (T.toMatrices ℤ)).mpr
+      have hLpd := (cpOp_posDef_iff_det_rat_ne_zero (T.toMatrices ℤ)).mpr
         (by simpa only [toMatrices_map_rat] using hL)
-      have hRpd := (cpDual_posDef_iff_det_rat (T.toMatrices ℤ)).mpr
+      have hRpd := (cpDual_posDef_iff_det_rat_ne_zero (T.toMatrices ℤ)).mpr
         (by simpa only [toMatrices_map_rat] using hR)
       have hden : q.den ≤ 2 ^ pB :=
         (Nat.le_of_dvd (by positivity) (truncSeqU_den_dvd _ P j ⟨r, hr⟩ ⟨c, hc⟩)).trans
@@ -976,10 +944,10 @@ theorem ncRankCompute_eq_ncRank (T : IntMatrixTuple) :
         induction l using Fin.addCases <;>
           simp [barKraus, Matrix.map_mul, transpose_map, hE, hF, Matrix.map_single]
     rw [hmap]
-  refine le_antisymm ((foldl_max_le_iff _ 0 _).mpr ⟨Nat.zero_le _, fun c hc => ?_⟩) ?_
+  refine le_antisymm (List.foldl_max_le (Nat.zero_le _) fun c hc => ?_) ?_
   · obtain ⟨hmem, hpred⟩ := List.mem_filter.mp hc
     exact Nat.le_findGreatest (Nat.lt_succ_iff.mp (List.mem_range.mp hmem)) ((hPiff c).mp hpred)
-  · exact ((foldl_max_le_iff _ 0 _).mp le_rfl).2 _ <| List.mem_filter.mpr
+  · exact List.mem_le_foldl_max <| List.mem_filter.mpr
       ⟨List.mem_range.mpr (Nat.lt_succ_of_le (Nat.findGreatest_le (P := P) T.dim)),
         (hPiff _).mpr (Nat.findGreatest_spec (P := P) (Nat.zero_le T.dim) (.inl rfl))⟩
 
@@ -1038,8 +1006,8 @@ theorem ncRankCompute_le_two_mul_maxRank (T : IntMatrixTuple) :
 
 scoped grind_pattern ncRankCompute_le_two_mul_maxRank => ncRankCompute T
 
-/-- **GGOW Corollary 1.21** ([GargGurvitsOliveiraWigderson2020, Corollary 1.21, p. 10];
-[FortinReutenauer2004, Theorem 1.20]): deterministic polynomial-time factor-2 approximation of
+/-- **GGOW Corollary 1.21** ([FortinReutenauer2004]; [GargGurvitsOliveiraWigderson2020,
+Theorem 1.20 & Corollary 1.21, p. 10]): deterministic polynomial-time factor-2 approximation of
 commutative maximum rank `maxRank` over `ℚ`. -/
 theorem commRankApprox_computableInPolyTime :
     ∃ f : IntMatrixTuple → ℕ,
@@ -1223,7 +1191,8 @@ structure SquareIntFormulaMatrix where
   /-- `n × n` matrix of division-free formulas over `ℤ`. -/
   entries : Matrix (Fin dim) (Fin dim) (Formula (arithSignature ℤ) numVars)
 
-/-- Injective binary encoding of `SquareIntFormulaMatrix` via `IntFormulaMatrix.ofMatrix` and
+/-- Injective encoding of `SquareIntFormulaMatrix` (`dim`, `numVars`, RPN token kinds/variable
+indices in `encUnary`; integer constants in `encIntBin`) via `IntFormulaMatrix.ofMatrix` and
 `encIntFormulaMatrix`. -/
 def encSquareIntFormulaMatrix : SquareIntFormulaMatrix ↪ List Bool where
   toFun M := encIntFormulaMatrix (IntFormulaMatrix.ofMatrix M.entries)
