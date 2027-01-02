@@ -13,8 +13,10 @@ import CslibFrontier.Crypto.Models.AIROM.SaltedMD.Internal.DeferredBad
 import CslibFrontier.Crypto.Models.AIROM.SaltedMD.Internal.DeferredBounds
 import CslibFrontier.Crypto.Models.AIROM.SaltedMD.Internal.LazyEquiv
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.BoolPairDiff
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Probability.Product.CompleteTbl
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -80,6 +82,16 @@ private theorem initGood {P : ℕ} (O : BitFixingOracle (OracleDom Salt CV B L) 
           exact (Option.some.inj (by simpa using hm)) ▸ hnone _
         · simp_all }
 
+private theorem completeTbl_oracleToOpt {α CV : Type} [Fintype α] [DecidableEq α]
+    [Fintype CV] [Nonempty CV] {P : ℕ} (O : BitFixingOracle α CV P) :
+    Probability.PMF.completeTbl (oracleToOpt O) = O.toPMF := by
+  rw [Probability.PMF.completeTbl_eq_pi, O.toPMF_eq_pi]
+  congr 1
+  funext x
+  by_cases hx : x ∈ O.fixed
+  · simp [oracleToOpt, hx]
+  · simp [oracleToOpt, hx]
+
 private theorem bfrom_real_eq_lazy {P q : ℕ} (O : BitFixingOracle (OracleDom Salt CV B L) CV P)
     (B' : Salt × Option (State × CV) →
       ProbOracleComp (fun _ : OracleDom Salt CV B L => CV) ((MDMsg B L × State) ⊕ Bool)) :
@@ -95,7 +107,7 @@ private theorem bfrom_real_eq_lazy {P q : ℕ} (O : BitFixingOracle (OracleDom S
   refine congrArg (PMF.bind _) (funext fun k => ?_)
   rw [← completeTbl_oracleToOpt O]
   exact (eval_realLoop_eq a k B' q none (initReal O a k) fun _ hH =>
-    ⟨fun x v hx => completeTbl_support_of_some _ x v hx hH,
+    ⟨fun x v hx => Probability.PMF.completeTbl_support_of_some _ x v hx hH,
      fun p _ hp => by by_cases h0 : p = [] <;> simp_all,
      fun _ _ h => by simp at h⟩).symm
 
@@ -113,7 +125,8 @@ private theorem bfrom_ideal_eq_lazy {P q : ℕ} (O : BitFixingOracle (OracleDom 
   rw [PMF.map_bind]
   symm
   refine (congrArg (PMF.bind _) (funext fun k => ?_)).trans (PMF.bind_const _ _)
-  rw [← completeTbl_oracleToOpt O, ← completeTbl_none (α := MDMsg B L) (CV := CV)]
+  rw [← completeTbl_oracleToOpt O,
+    ← Probability.PMF.completeTbl_none (α := MDMsg B L) (CV := CV)]
   exact eval_idealLoop_eq a k B' q none _
 
 omit [Fintype Salt] [Nonempty Salt] [Fintype B] in
@@ -123,20 +136,22 @@ private theorem idealLoop_uniform_bad_eq {P q : ℕ}
       ProbOracleComp (fun _ : OracleDom Salt CV B L => CV) ((MDMsg B L × State) ⊕ Bool))
     (a : Salt) :
     (((PMF.uniformOfFintype CV).bind fun k =>
-      ProbComp.eval (idealLoop a k B' q none (initIdeal O a k))).map Prod.snd true) =
-    ProbComp.eval (defLoop a B' q none
-      ⟨oracleToOpt O, fun _ => none, {[]}, fixedCVs O a⟩ >>= fun z => badDraw z.1.card [] z.2)
-      true := by
+      ProbComp.eval (idealLoop a k B' q none (initIdeal O a k))).map Prod.snd true).toReal =
+    Pr[defLoop a B' q none
+      ⟨oracleToOpt O, fun _ => none, {[]}, fixedCVs O a⟩ >>= fun z => badDraw z.1.card [] z.2] := by
   let d₀ : DefSt Salt CV B L := ⟨oracleToOpt O, fun _ => none, {[]}, fixedCVs O a⟩
-  rw [PMF.map_bind]
-  refine congrFun (congrArg DFunLike.coe ?_) true
-  refine (congrArg (PMF.bind _) (funext fun k =>
-    idealLoop_bad_eq a k B' q none _ {[]} (fun p => by by_cases hp : p = [] <;> simp [hp])
-      (by simp))).trans ?_
-  simpa [Finset.card_singleton, d₀] using
-    uniform_bind_badDraw_eq (defLoop a B' q none d₀) [] 0 fun z hz => by
-      have hc := Finset.card_le_card (defLoop_dom_subset a B' q none d₀ z hz)
-      simpa [d₀] using hc
+  rw [PMF.map_bind, Probability.PMF.uniformOfFintype_bind_apply_toReal]
+  have hterm (k : CV) :
+      ((ProbComp.eval (idealLoop a k B' q none (initIdeal O a k))).map Prod.snd true).toReal =
+        Pr[defLoop a B' q none d₀ >>= fun z => badDraw (z.1.card - 1) [k] z.2] := by
+    simpa [Finset.card_singleton, d₀, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map] using
+      idealLoop_bad_eq a k B' q none (initIdeal O a k) {[]}
+        (fun p => by by_cases hp : p = [] <;> simp [hp]) (by simp)
+  simp_rw [hterm]
+  rw [← Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, ← ProbComp.eval_uniform,
+    ← ProbComp.probability_bind]
+  simpa [d₀] using uniform_bind_badDraw_eq (defLoop a B' q none d₀) [] 0 fun z hz => by
+    simpa [d₀] using Finset.card_le_card (defLoop_dom_subset a B' q none d₀ z hz)
 
 omit [Fintype Salt] [Nonempty Salt] [Fintype B] in
 private theorem prob_bind_decide_eq {α : Type} [DecidableEq α] (p : ProbComp α) (y : α) :
@@ -161,7 +176,7 @@ private theorem saltedMDPRF_perSalt_le {P q T : ℕ}
       (Fintype.card CV : ℝ) := by
   have hCV : (0 : ℝ) < Fintype.card CV := by exact_mod_cast Fintype.card_pos (α := CV)
   rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability]
-  refine (abs_fst_sub_le_of_eq_on_false _ _ fun o => ?_).trans ?_
+  refine (Probability.PMF.abs_fst_sub_le_of_eq_on_false _ _ fun o => ?_).trans ?_
   · rw [PMF.bind_apply, PMF.bind_apply]
     refine tsum_congr fun k => congrArg (_ * ·) ?_
     rw [← ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),

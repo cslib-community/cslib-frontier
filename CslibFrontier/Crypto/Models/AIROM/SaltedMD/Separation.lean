@@ -203,14 +203,16 @@ public noncomputable def unsaltedMDMacAdversary [Fintype CV] [Nonempty CV] [Deci
     [Fintype CV] [Nonempty CV] [DecidableEq CV] {S : ℕ} (hS : Fintype.card (CV → CV) ≤ 2 ^ S) :
     (unsaltedMDPrfAdversary hS).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ c => by
-    dsimp only [unsaltedMDPrfAdversary]; split <;> exact OracleComp.IsCostBounded.pure _ 0
+    dsimp only [unsaltedMDPrfAdversary]
+    split <;> exact OracleComp.IsCostBounded.pure _ 0
 
 /-- `unsaltedMDMacAdversary` makes zero online random-oracle queries. -/
 @[simp] public theorem isQueryBounded_unsaltedMDMacAdversary
     [Fintype CV] [Nonempty CV] [DecidableEq CV] {S : ℕ} (hS : Fintype.card (CV → CV) ≤ 2 ^ S) :
     (unsaltedMDMacAdversary hS).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ c => by
-    dsimp only [unsaltedMDMacAdversary]; split <;> exact OracleComp.IsCostBounded.pure _ 0
+    dsimp only [unsaltedMDMacAdversary]
+    split <;> exact OracleComp.IsCostBounded.pure _ 0
 
 private def mdDomainEquiv : ((CV ⊕ CV) ⊕ CV) ≃ OracleDom Unit CV Unit 1 where
   toFun

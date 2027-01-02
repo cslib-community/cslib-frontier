@@ -8,178 +8,27 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedMD.Defs
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.PMF.UniformEval
-import CslibFrontier.Probability.Product.Resample
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Lazy-Oracle Evaluators for Secret-IV Salted Merkle-Damgard
 
-Internal proof module (not re-exported by `SaltedMD`) defining partial-table completion
-(`completeTbl`), `oracleToOpt`, `ProbComp` evaluation and `(Bool x Bool)` difference helpers,
-the real, ideal, and deferred lazy-oracle evaluators for secret-IV salted length-padded
-Merkle-Damgard, and their one-step unfolding lemmas (`realLoop_eq`, `idealLoop_eq`,
-`defLoop_eq`). `completeTbl` is kept locally rather than reusing `SaltedGGM.completeMap` because
-the latter is non-exposed without `oracleToOpt` or `support_of_support_update` lemmas.
+Internal proof module (not re-exported by `SaltedMD`) defining `oracleToOpt`, `fixedCVs`, and the
+real, ideal, and deferred lazy-oracle evaluators for secret-IV salted length-padded Merkle-Damgard,
+together with their one-step unfolding lemmas (`realLoop_eq`, `idealLoop_eq`, `defLoop_eq`).
+Generic partial-table completion and probability helpers live under `CslibFrontier.Probability`
+and `CslibFrontier.Languages.Probabilistic`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedMD
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
 
-/-! ### Partial-Table Completion and `ProbComp` Helpers -/
-
-section Helpers
-
-variable {α β CV : Type} [Fintype CV] [Nonempty CV]
-
-private noncomputable def optDraw : Option CV → PMF CV
-  | some v => PMF.pure v
-  | none => PMF.uniformOfFintype CV
-
-/-- Complete a partial table `m : alpha -> Option CV` by drawing missing entries uniformly. -/
-public noncomputable def completeTbl [Fintype α] (m : α → Option CV) : PMF (α → CV) :=
-  Probability.PMF.pi fun x => optDraw (m x)
-
-/-- Completing the empty table gives the uniform distribution on total tables. -/
-public theorem completeTbl_none [Fintype α] [DecidableEq α] :
-    completeTbl (CV := CV) (fun _ : α => none) = PMF.uniformOfFintype (α → CV) :=
-  Probability.PMF.pi_uniformOfFintype
-
-/-- Support tables of `completeTbl m` agree with every populated entry of `m`. -/
-public theorem completeTbl_support_of_some [Fintype α] (m : α → Option CV) (x : α) (v : CV)
-    (hm : m x = some v) {H : α → CV} (hH : H ∈ (completeTbl m).support) : H x = v := by
-  simp only [completeTbl, PMF.mem_support_iff, Probability.PMF.pi_apply,
-    Finset.prod_ne_zero_iff, Finset.mem_univ, forall_const] at hH
-  simpa [hm, optDraw, PMF.pure_apply] using hH x
-
-/-- A support table of `completeTbl (Function.update m q (some v))` lies in the support of
-`completeTbl m` and maps `q` to `v`. -/
-public theorem support_of_support_update [Fintype α] [DecidableEq α] (m : α → Option CV)
-    {q : α} {v : CV} (hq : m q = none) {H : α → CV}
-    (hH : H ∈ (completeTbl (Function.update m q (some v))).support) :
-    H ∈ (completeTbl m).support ∧ H q = v := by
-  refine ⟨?_, completeTbl_support_of_some _ q v (by simp) hH⟩
-  simp only [completeTbl, PMF.mem_support_iff, Probability.PMF.pi_apply,
-    Finset.prod_ne_zero_iff, Finset.mem_univ, forall_const] at hH ⊢
-  intro x
-  by_cases hx : x = q
-  · subst hx
-    simp [hq, optDraw, PMF.uniformOfFintype_apply]
-  · simpa [Function.update_of_ne hx] using hH x
-
-/-- Sampling a missing table entry uniformly and completing matches completing directly. -/
-public theorem completeTbl_bind_update_none [Fintype α] [DecidableEq α]
-    (m : α → Option CV) {x : α} (hx : m x = none) :
-    ((PMF.uniformOfFintype CV).bind fun v => completeTbl (Function.update m x (some v))) =
-      completeTbl m := by
-  have h1 (v : CV) :
-      completeTbl (Function.update m x (some v)) =
-        Probability.PMF.pi (Function.update (fun q => optDraw (m q)) x (PMF.pure v)) := by
-    unfold completeTbl
-    congr 1
-    funext q
-    by_cases hq : q = x
-    · simp [hq, optDraw]
-    · simp [hq, optDraw]
-  have h2 := Probability.PMF.bind_pi_function_update
-    (fun q => optDraw (m q)) x (PMF.uniformOfFintype CV) PMF.pure
-  rw [PMF.bind_pure] at h2
-  calc ((PMF.uniformOfFintype CV).bind fun v => completeTbl (Function.update m x (some v)))
-      = Probability.PMF.pi (Function.update (fun q => optDraw (m q)) x
-          (PMF.uniformOfFintype CV)) := by
-        rw [← h2]
-        refine congrArg (PMF.bind _) (funext fun v => ?_)
-        rw [h1 v, Probability.PMF.pi_update_pure]
-        rfl
-    _ = completeTbl m :=
-        congrArg Probability.PMF.pi (Function.update_eq_self_iff.mpr (by simp [hx, optDraw]))
+/-! ### Partial-Table View of a Bit-Fixing Oracle -/
 
 /-- Partial-table view of a `BitFixingOracle`. -/
-@[expose] public def oracleToOpt [DecidableEq α] {P : ℕ}
+@[expose] public def oracleToOpt {α CV : Type} [DecidableEq α] {P : ℕ}
     (O : BitFixingOracle α CV P) : α → Option CV :=
   fun x => if x ∈ O.fixed then some (O.vals x) else none
-
-/-- Completing `oracleToOpt O` yields `O.toPMF`. -/
-public theorem completeTbl_oracleToOpt [Fintype α] [DecidableEq α] {P : ℕ}
-    (O : BitFixingOracle α CV P) : completeTbl (oracleToOpt O) = O.toPMF := by
-  rw [completeTbl, O.toPMF_eq_pi]
-  congr 1
-  funext x
-  by_cases hx : x ∈ O.fixed
-  · simp [oracleToOpt, hx, optDraw]
-  · simp [oracleToOpt, hx, optDraw]
-
-/-- Expand a `ProbComp` uniform query step in `PMF.bind` form. -/
-public theorem eval_bind_unifFin (m : ℕ) (f : Fin (m + 1) → ProbComp β) (x : β) :
-    ProbComp.eval (OracleComp.query m >>= f) x =
-      ∑ c : Fin (m + 1), (PMF.uniformOfFintype (Fin (m + 1))) c * ProbComp.eval (f c) x := by
-  change ProbComp.eval (ProbComp.unifFin m >>= f) x = _
-  rw [ProbComp.eval_bind, ProbComp.eval_unifFin, PMF.bind_apply, tsum_fintype]
-
-/-- Commute a uniform `CV` draw past an independent `ProbComp` computation. -/
-public theorem eval_bind_uniform_comm (p : ProbComp α) (f : α → CV → ProbComp Bool) (b : Bool) :
-    ProbComp.eval (p >>= fun x => ProbComp.uniform CV >>= fun v => f x v) b =
-      ∑ v : CV, (PMF.uniformOfFintype CV) v * ProbComp.eval (p >>= fun x => f x v) b := by
-  induction p using OracleComp.induction with
-  | pure x =>
-    simp [ProbComp.eval_bind, ProbComp.eval_uniform, PMF.bind_apply, tsum_fintype]
-  | query_bind m cont ih =>
-    change ProbComp.eval ((OracleComp.query m >>= cont) >>= fun x =>
-      ProbComp.uniform CV >>= fun v => f x v) b =
-      ∑ v : CV, (PMF.uniformOfFintype CV) v *
-        ProbComp.eval ((OracleComp.query m >>= cont) >>= fun x => f x v) b
-    rw [bind_assoc, eval_bind_unifFin]
-    simp_rw [ih, bind_assoc, eval_bind_unifFin, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
-
-/-- Difference lemma for two `(out, bad)` distributions agreeing whenever `bad = false`. -/
-public theorem abs_fst_sub_le_of_eq_on_false (p q : PMF (Bool × Bool))
-    (h : ∀ o : Bool, p (o, false) = q (o, false)) :
-    |(p.map Prod.fst true).toReal - (q.map Prod.fst true).toReal| ≤
-      (q.map Prod.snd true).toReal := by
-  have hsum (r : PMF (Bool × Bool)) :
-      (r (true, true)).toReal + (r (false, true)).toReal +
-        (r (true, false)).toReal + (r (false, false)).toReal = 1 := by
-    have ht : ∑ x : Bool × Bool, (r x).toReal = 1 := by
-      have h1 : (∑ x : Bool × Bool, r x).toReal = 1 := by
-        rw [show (∑ x : Bool × Bool, r x) = 1 by simpa [tsum_fintype] using r.tsum_coe,
-          ENNReal.toReal_one]
-      have h2 := ENNReal.toReal_sum (s := (Finset.univ : Finset (Bool × Bool)))
-        (fun x _ => PMF.apply_ne_top r x)
-      exact h2.symm.trans h1
-    simp only [Fintype.sum_prod_type, Fintype.sum_bool] at ht
-    linarith
-  have hfst (r : PMF (Bool × Bool)) :
-      (r.map Prod.fst true).toReal = (r (true, true)).toReal + (r (true, false)).toReal := by
-    rw [PMF.map_apply, tsum_fintype, Fintype.sum_prod_type, Fintype.sum_bool, Fintype.sum_bool]
-    simp only [Bool.true_eq, ↓reduceIte, Bool.false_eq_true, Finset.sum_const_zero, add_zero]
-    exact ENNReal.toReal_add (PMF.apply_ne_top r (true, true)) (PMF.apply_ne_top r (true, false))
-  have hsnd (r : PMF (Bool × Bool)) :
-      (r.map Prod.snd true).toReal = (r (true, true)).toReal + (r (false, true)).toReal := by
-    rw [PMF.map_apply, tsum_fintype, Fintype.sum_prod_type, Fintype.sum_bool, Fintype.sum_bool]
-    simp only [Bool.true_eq, ↓reduceIte, Bool.false_eq_true, Finset.sum_ite_eq', Finset.mem_univ,
-      add_zero]
-    exact ENNReal.toReal_add (PMF.apply_ne_top r (true, true)) (PMF.apply_ne_top r (false, true))
-  have h1 := congrArg ENNReal.toReal (h true)
-  have h2 := congrArg ENNReal.toReal (h false)
-  have hsumP := hsum p
-  have hsumQ := hsum q
-  have hnn : ∀ r : PMF (Bool × Bool), ∀ x, 0 ≤ (r x).toReal := fun _ _ => ENNReal.toReal_nonneg
-  rw [hfst p, hfst q, hsnd q, h1]
-  rw [h1, h2] at hsumP
-  have hd : (p (true, true)).toReal + (p (false, true)).toReal =
-      (q (true, true)).toReal + (q (false, true)).toReal := by linarith
-  rw [abs_le]
-  constructor <;> linarith [hnn p (true, true), hnn p (false, true), hnn q (true, true),
-    hnn q (false, true)]
-
-end Helpers
 
 /-! ### Lazy-Oracle State Types and Evaluators -/
 

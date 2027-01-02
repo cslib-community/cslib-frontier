@@ -8,20 +8,21 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedMD.Internal.LazyOracle
+public import CslibFrontier.Probability.Product.CompleteTbl
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
 # Exact Distribution Equivalence for Lazy Salted Merkle-Damgard Loops
 
 Internal proof module (not re-exported by `SaltedMD`) showing that `realLoop` and `idealLoop`
-match the `completeTbl` oracle semantics of `saltedMDRealExp` and `saltedMDIdealExp`.
+match the `Probability.PMF.completeTbl` oracle semantics of `saltedMDRealExp` and
+`saltedMDIdealExp`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedMD
 
-open Cslib.Probability Cslib.ProbOracleComp
+open Cslib.Probability Cslib.Probability.PMF Cslib.ProbOracleComp
 
 section Equiv
 
@@ -71,29 +72,41 @@ private theorem uniform_bind_completeTbl_update {α β : Type} [Fintype α] [Dec
     Probability.PMF.bind_congr_on_support _ _ _ fun H hH => by
       rw [completeTbl_support_of_some _ q v (by simp) hH]
 
-omit [Fintype Salt] [DecidableEq Salt] [DecidableEq CV] [Fintype B] [DecidableEq B] in
-private theorem bind_lazyTbl_eq {α : Type} [Fintype α] [DecidableEq α]
-    (tbl : α → Option CV) (q : α)
-    (pSome pNone : CV → ProbComp (CV × RealSt Salt CV B L))
+private theorem bind_realTbl_eq {a : Salt} {k : CV}
+    (r : RealSt Salt CV B L) (q : OracleDom Salt CV B L)
+    (hinv : ∀ H ∈ (completeTbl r.tbl).support, RealInv a k H r)
+    (step : CV → RealSt Salt CV B L → ProbComp (CV × RealSt Salt CV B L))
     (cont : CV → RealSt Salt CV B L → PMF Bool)
-    (rhs : CV → (α → CV) → PMF Bool)
-    (hSome : ∀ v, tbl q = some v →
-      (ProbComp.eval (pSome v)).bind (fun z => cont z.1 z.2) =
-        (completeTbl tbl).bind fun H => rhs (H q) H)
-    (hNone : tbl q = none → ∀ v,
-      (ProbComp.eval (pNone v)).bind (fun z => cont z.1 z.2) =
-        (completeTbl (Function.update tbl q (some v))).bind fun H => rhs v H) :
-    (ProbComp.eval (match tbl q with
-      | some v => pSome v
-      | none => ProbComp.uniform CV >>= pNone)).bind (fun z => cont z.1 z.2) =
-      (completeTbl tbl).bind fun H => rhs (H q) H := by
-  cases hq : tbl q with
-  | some v => exact hSome v hq
+    (rhs : CV → (OracleDom Salt CV B L → CV) → PMF Bool)
+    (hstep : ∀ v r',
+      (∀ H ∈ (completeTbl r'.tbl).support,
+        H ∈ (completeTbl r.tbl).support ∧ RealInv a k H r' ∧ H q = v) →
+      (ProbComp.eval (step v r')).bind (fun z => cont z.1 z.2) =
+        (completeTbl r'.tbl).bind fun H => rhs v H) :
+    (ProbComp.eval (match r.tbl q with
+      | some v => step v r
+      | none => ProbComp.uniform CV >>= fun v =>
+        step v { r with tbl := Function.update r.tbl q (some v) })).bind
+        (fun z => cont z.1 z.2) =
+      (completeTbl r.tbl).bind fun H => rhs (H q) H := by
+  cases hq : r.tbl q with
+  | some v =>
+    have hpre (H) (hH : H ∈ (completeTbl r.tbl).support) :
+        H ∈ (completeTbl r.tbl).support ∧ RealInv a k H r ∧ H q = v := by
+      obtain ⟨h1, h2, h3⟩ := hinv H hH
+      exact ⟨hH, ⟨h1, h2, h3⟩, h1 q v hq⟩
+    rw [hstep v r hpre]
+    exact Probability.PMF.bind_congr_on_support _ _ _ fun H hH => by
+      obtain ⟨_, _, hHq⟩ := hpre H hH
+      rw [hHq]
   | none =>
     dsimp only
     rw [ProbComp.eval_bind, PMF.bind_bind, ProbComp.eval_uniform]
-    exact (congrArg (PMF.bind _) (funext (hNone hq))).trans
-      (uniform_bind_completeTbl_update tbl hq rhs)
+    have hbranch (v : CV) := hstep v { r with tbl := Function.update r.tbl q (some v) } fun H hH =>
+      let ⟨hri, hHq⟩ := realInv_update_tbl hq hinv hH
+      ⟨(support_of_support_update r.tbl hq hH).1, hri, hHq⟩
+    exact (congrArg (PMF.bind _) (funext hbranch)).trans
+      (uniform_bind_completeTbl_update r.tbl hq rhs)
 
 private theorem bind_runAdv_completeTbl {α S : Type}
     (p : ProbOracleComp (fun _ : OracleDom Salt CV B L => CV) α)
@@ -165,9 +178,8 @@ private theorem bind_evalPrefReal_eq (a : Salt) (k : CV)
     (cont : CV → RealSt Salt CV B L → PMF Bool)
     (rhs : CV → (OracleDom Salt CV B L → CV) → PMF Bool) :
     ∀ (bs p : List B) (cv : CV) (r : RealSt Salt CV B L),
-      (∀ cv' r',
-        (∀ H ∈ (completeTbl r'.tbl).support,
-          RealInv a k H r' ∧ mdFold H a k ((p ++ bs).map .data) = cv') →
+      (∀ cv' r', (∀ H ∈ (completeTbl r'.tbl).support,
+        RealInv a k H r' ∧ mdFold H a k ((p ++ bs).map .data) = cv') →
         cont cv' r' = (completeTbl r'.tbl).bind (rhs cv')) →
       (∀ H ∈ (completeTbl r.tbl).support, RealInv a k H r) →
       (∀ H ∈ (completeTbl r.tbl).support, mdFold H a k (p.map .data) = cv) →
@@ -178,9 +190,8 @@ private theorem bind_evalPrefReal_eq (a : Salt) (k : CV)
     exact hcont cv r fun H hH => ⟨hinv H hH, by simpa using hcv H hH⟩
   | b :: bs, p, cv, r, hcont, hinv, hcv => by
     set p' := p ++ [b]
-    have hcont' : ∀ cv' r',
-        (∀ H ∈ (completeTbl r'.tbl).support,
-          RealInv a k H r' ∧ mdFold H a k ((p' ++ bs).map .data) = cv') →
+    have hcont' : ∀ cv' r', (∀ H ∈ (completeTbl r'.tbl).support,
+        RealInv a k H r' ∧ mdFold H a k ((p' ++ bs).map .data) = cv') →
         cont cv' r' = (completeTbl r'.tbl).bind (rhs cv') := by
       simpa [p', List.append_assoc] using hcont
     have hfold (H : OracleDom Salt CV B L → CV) (hH : H ∈ (completeTbl r.tbl).support) :
@@ -190,67 +201,26 @@ private theorem bind_evalPrefReal_eq (a : Salt) (k : CV)
     dsimp only
     cases hp' : r.dataTbl p' with
     | some cv' =>
-      have hcv' (H : OracleDom Salt CV B L → CV) (hH : H ∈ (completeTbl r.tbl).support) :=
-        (hinv H hH).2.1 p' cv' hp'
+      have hcv' (H) (hH : H ∈ (completeTbl r.tbl).support) :=
+        let ⟨_, h2, _⟩ := hinv H hH
+        h2 p' cv' hp'
       rw [bind_evalPrefReal_eq a k cont rhs bs p' cv' r hcont' hinv hcv']
       exact Probability.PMF.bind_congr_on_support _ _ _ fun H hH => by
         simp [saltedMDCompress, ← hfold H hH, hcv' H hH]
     | none =>
-      let q : OracleDom Salt CV B L := (a, (cv, .data b))
-      let rSome (cv' : CV) : RealSt Salt CV B L :=
-        { r with
-          dataTbl := Function.update r.dataTbl p' (some cv')
-          seen := cv' :: r.seen
-          bad := r.bad || decide (cv' ∈ r.seen ∨ cv' ∈ r.advCVs) }
-      let rNone (cv' : CV) : RealSt Salt CV B L :=
-        { r with
-          tbl := Function.update r.tbl q (some cv')
-          dataTbl := Function.update r.dataTbl p' (some cv')
-          seen := cv' :: r.seen
-          bad := r.bad || decide (cv' ∈ r.seen ∨ cv' ∈ r.advCVs) }
-      refine (bind_lazyTbl_eq r.tbl q
-        (fun cv' => evalPrefReal a p' cv' bs (rSome cv'))
-        (fun cv' => evalPrefReal a p' cv' bs (rNone cv')) cont
-        (fun cv' H => rhs (mdFold H a cv' (bs.map .data)) H) ?_ ?_).trans
+      refine (bind_realTbl_eq r (a, (cv, .data b)) hinv
+        (fun cv' r' => evalPrefReal a p' cv' bs
+          { r' with dataTbl := Function.update r'.dataTbl p' (some cv'), seen := cv' :: r'.seen
+                    bad := r'.bad || decide (cv' ∈ r'.seen ∨ cv' ∈ r'.advCVs) })
+        cont (fun cv' H => rhs (mdFold H a cv' (bs.map .data)) H) fun cv' r' hpre => ?_).trans
         (Probability.PMF.bind_congr_on_support _ _ _ fun H _ => by
           rw [List.map_cons, mdFold_cons, saltedMDCompress])
-      · intro cv' hq
-        rw [bind_evalPrefReal_eq a k cont rhs bs p' cv' (rSome cv') hcont'
-          (fun H hH => ⟨(hinv H hH).1,
-            forall_update_some (hinv H hH).2.1 ((hfold H hH).trans ((hinv H hH).1 _ cv' hq)),
-            (hinv H hH).2.2⟩)
-          (fun H hH => (hfold H hH).trans ((hinv H hH).1 _ cv' hq))]
-        exact Probability.PMF.bind_congr_on_support _ _ _ fun H hH => by
-          rw [(hinv H hH).1 _ cv' hq]
-      · intro hq cv'
-        exact bind_evalPrefReal_eq a k cont rhs bs p' cv' (rNone cv') hcont'
-          (fun H hH => let ⟨hri, hHq⟩ := realInv_update_tbl hq hinv hH
-            ⟨hri.1,
-              forall_update_some hri.2.1
-                ((hfold H (support_of_support_update r.tbl hq hH).1).trans hHq),
-              hri.2.2⟩)
-          (fun H hH => (hfold H (support_of_support_update r.tbl hq hH).1).trans
-            (realInv_update_tbl hq hinv hH).2)
-
-private theorem bind_runAdvReal_eq (a : Salt) (k : CV) {α : Type}
-    (p : ProbOracleComp (fun _ : OracleDom Salt CV B L => CV) α)
-    (cont : α → RealSt Salt CV B L → PMF Bool) (rhs : α → (OracleDom Salt CV B L → CV) → PMF Bool)
-    (hcont : ∀ x r', (∀ H ∈ (completeTbl r'.tbl).support, RealInv a k H r') →
-      cont x r' = (completeTbl r'.tbl).bind (rhs x))
-    (r : RealSt Salt CV B L) (hinv : ∀ H ∈ (completeTbl r.tbl).support, RealInv a k H r) :
-    (ProbComp.eval (runAdvReal a p r)).bind (fun z => cont z.1 z.2) =
-      (completeTbl r.tbl).bind fun H =>
-        (ProbComp.eval (p.run fun q => pure (H q))).bind fun x => rhs x H :=
-  bind_runAdv_completeTbl p (runAdvReal a) RealSt.tbl
-    (fun r' => ∀ H ∈ (completeTbl r'.tbl).support, RealInv a k H r')
-    (fun q r' => { r' with bad := r'.bad || decide (q.1 = a ∧ q.2.1 ∈ r'.seen)
-                           advCVs := updAdv a q r'.advCVs })
-    (fun q v r' => { r' with tbl := Function.update r'.tbl q (some v)
-                             bad := r'.bad || decide (q.1 = a ∧ q.2.1 ∈ r'.seen)
-                             advCVs := updAdv a q r'.advCVs })
-    (runAdvReal_pure a) (runAdvReal_query_inl a) (runAdvReal_query_inr a)
-    (fun _ _ => rfl) (fun _ _ h => h) (fun _ _ _ => rfl)
-    (fun _ _ _ hq h _ hH => (realInv_update_tbl hq h hH).1) cont rhs hcont r hinv
+      have hval (H) (hH : H ∈ (completeTbl r'.tbl).support) :=
+        let ⟨hHr, _, hHq⟩ := hpre H hH
+        (hfold H hHr).trans hHq
+      exact bind_evalPrefReal_eq a k cont rhs bs p' cv' _ hcont'
+        (fun H hH => let ⟨_, ⟨h1, h2, h3⟩, _⟩ := hpre H hH
+          ⟨h1, forall_update_some h2 (hval H hH), h3⟩) hval
 
 private theorem bind_evalMsgReal_eq (a : Salt) (k : CV) (m : MDMsg B L)
     (cont : CV → RealSt Salt CV B L → PMF Bool) (rhs : CV → (OracleDom Salt CV B L → CV) → PMF Bool)
@@ -265,13 +235,11 @@ private theorem bind_evalMsgReal_eq (a : Salt) (k : CV) (m : MDMsg B L)
   refine (bind_evalPrefReal_eq a k
     (fun cv r₁ => (ProbComp.eval (match r₁.outTbl m with
       | some y => pure (y, r₁)
-      | none =>
-        match r₁.tbl (a, (cv, blk)) with
+      | none => match r₁.tbl (a, (cv, blk)) with
         | some y => pure (y, { r₁ with outTbl := Function.update r₁.outTbl m (some y) })
-        | none => ProbComp.uniform CV >>= fun y =>
-          pure (y, { r₁ with
-            tbl := Function.update r₁.tbl (a, (cv, blk)) (some y)
-            outTbl := Function.update r₁.outTbl m (some y) }))).bind fun z => cont z.1 z.2)
+        | none => ProbComp.uniform CV >>= fun y => pure (y,
+          { r₁ with tbl := Function.update r₁.tbl (a, (cv, blk)) (some y)
+                    outTbl := Function.update r₁.outTbl m (some y) }))).bind fun z => cont z.1 z.2)
     (fun cv H => rhs (saltedMDCompress H a cv blk) H)
     m.val [] k r ?_ hinv (fun _ _ => rfl)).trans
     (Probability.PMF.bind_congr_on_support _ _ _ fun H _ => by simp [saltedMDEval_eq, blk])
@@ -282,32 +250,19 @@ private theorem bind_evalMsgReal_eq (a : Salt) (k : CV) (m : MDMsg B L)
   | some y =>
     rw [ProbComp.eval_pure, PMF.pure_bind, hcont y r₁ hinv₁]
     exact Probability.PMF.bind_congr_on_support _ _ _ fun H hH => by
-      have hev := (hinv₁ H hH).2.2 m y hm
+      obtain ⟨_, _, h3⟩ := hinv₁ H hH
+      have hev := h3 m y hm
       rw [saltedMDEval_eq, (hpair H hH).2] at hev
       rw [hev]
   | none =>
-    let q : OracleDom Salt CV B L := (a, (cv, blk))
-    refine bind_lazyTbl_eq r₁.tbl q
-      (fun y => pure (y, { r₁ with outTbl := Function.update r₁.outTbl m (some y) }))
-      (fun y => pure (y, { r₁ with
-        tbl := Function.update r₁.tbl q (some y)
-        outTbl := Function.update r₁.outTbl m (some y) })) cont rhs ?_ ?_
-    · intro y hq
-      rw [ProbComp.eval_pure, PMF.pure_bind,
-        hcont y { r₁ with outTbl := Function.update r₁.outTbl m (some y) } fun H hH =>
-        ⟨(hinv₁ H hH).1, (hinv₁ H hH).2.1,
-          forall_update_some (hinv₁ H hH).2.2 (by
-            rw [saltedMDEval_eq, (hpair H hH).2]
-            exact (hinv₁ H hH).1 _ y hq)⟩]
-      exact Probability.PMF.bind_congr_on_support _ _ _ fun H hH => by
-        rw [(hinv₁ H hH).1 _ y hq]
-    · intro hq y
-      rw [ProbComp.eval_pure, PMF.pure_bind]
-      exact hcont y _ fun H hH =>
-        let ⟨hri, hHq⟩ := realInv_update_tbl hq hinv₁ hH
-        ⟨hri.1, hri.2.1,
-          forall_update_some hri.2.2 (by
-            rw [saltedMDEval_eq, (hpair H (support_of_support_update r₁.tbl hq hH).1).2]
+    refine bind_realTbl_eq r₁ (a, (cv, blk)) hinv₁
+      (fun y r' => pure (y, { r' with outTbl := Function.update r'.outTbl m (some y) }))
+      cont rhs fun y r' hpre => by
+        rw [ProbComp.eval_pure, PMF.pure_bind]
+        exact hcont y _ fun H hH =>
+          let ⟨hHr₁, ⟨h1, h2, h3⟩, hHq⟩ := hpre H hH
+          ⟨h1, h2, forall_update_some h3 (by
+            rw [saltedMDEval_eq, (hpair H hHr₁).2]
             exact hHq)⟩
 
 /-- First projection of `realLoop` matches `saltedPrfLoop` against `completeTbl r.tbl`. -/
@@ -324,7 +279,20 @@ public theorem eval_realLoop_eq (a : Salt) (k : CV)
     rw [realLoop_eq]
     unfold AdaptivePRF.saltedPrfLoop
     rw [ProbComp.eval_bind, PMF.map_bind]
-    refine (bind_runAdvReal_eq a k (B' (a, st))
+    refine (bind_runAdv_completeTbl (B' (a, st)) (runAdvReal a) RealSt.tbl
+      (fun r' => ∀ H ∈ (completeTbl r'.tbl).support, RealInv a k H r')
+      (fun ⟨qa, qcv, blk⟩ r' =>
+        { r' with
+          bad := r'.bad || decide (qa = a ∧ qcv ∈ r'.seen)
+          advCVs := updAdv a (qa, (qcv, blk)) r'.advCVs })
+      (fun ⟨qa, qcv, blk⟩ v r' =>
+        { r' with
+          tbl := Function.update r'.tbl (qa, (qcv, blk)) (some v)
+          bad := r'.bad || decide (qa = a ∧ qcv ∈ r'.seen)
+          advCVs := updAdv a (qa, (qcv, blk)) r'.advCVs })
+      (runAdvReal_pure a) (runAdvReal_query_inl a) (runAdvReal_query_inr a)
+      (fun _ _ => rfl) (fun _ _ h => h) (fun _ _ _ => rfl)
+      (fun _ _ _ hq h _ hH => (realInv_update_tbl hq h hH).1)
       (fun resp r₁ => (ProbComp.eval (match resp, rem with
         | Sum.inr b, _ => pure (b, r₁.bad)
         | Sum.inl _, 0 => pure (false, r₁.bad)
@@ -437,11 +405,13 @@ public theorem eval_idealLoop_eq (a : Salt) (k : CV)
     rw [ProbComp.eval_bind, PMF.map_bind]
     refine (bind_runAdv_completeTbl (B' (a, st)) (runAdvIdeal a) IdealSt.advTbl
       (fun s' => s'.outTbl = s.outTbl)
-      (fun q s' => { s' with bad := s'.bad || decide (q.1 = a ∧ q.2.1 ∈ s'.seen)
-                             advCVs := updAdv a q s'.advCVs })
-      (fun q v s' => { s' with advTbl := Function.update s'.advTbl q (some v)
-                               bad := s'.bad || decide (q.1 = a ∧ q.2.1 ∈ s'.seen)
-                               advCVs := updAdv a q s'.advCVs })
+      (fun ⟨qa, qcv, blk⟩ s' =>
+        { s' with bad := s'.bad || decide (qa = a ∧ qcv ∈ s'.seen)
+                  advCVs := updAdv a (qa, (qcv, blk)) s'.advCVs })
+      (fun ⟨qa, qcv, blk⟩ v s' =>
+        { s' with advTbl := Function.update s'.advTbl (qa, (qcv, blk)) (some v)
+                  bad := s'.bad || decide (qa = a ∧ qcv ∈ s'.seen)
+                  advCVs := updAdv a (qa, (qcv, blk)) s'.advCVs })
       (runAdvIdeal_pure a) (runAdvIdeal_query_inl a) (runAdvIdeal_query_inr a)
       (fun _ _ => rfl) (fun _ _ h => h) (fun _ _ _ => rfl)
       (fun _ _ _ _ h => h)

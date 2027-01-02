@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedMD.Internal.CouplingInv
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Pointwise
-import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
 # Until-Bad Coupling for Secret-IV Salted Merkle-Damgard
@@ -299,34 +298,27 @@ public theorem idealLoop_bad_true (a : Salt) (k : CV)
 omit [Fintype Salt] [Fintype B] in
 private theorem runAdv_eq_on_false_hit (a : Salt) {α : Type} (q : OracleDom Salt CV B L)
     (kcont : CV → ProbOracleComp (fun _ : OracleDom Salt CV B L => CV) α)
-    (r : RealSt Salt CV B L) (s : IdealSt Salt CV B L)
-    (hbr : (r.bad || decide (q.1 = a ∧ q.2.1 ∈ r.seen)) = true)
-    (hbs : (s.bad || decide (q.1 = a ∧ q.2.1 ∈ s.seen)) = true)
+    (r : RealSt Salt CV B L) (s : IdealSt Salt CV B L) (badR badS : Bool)
+    (hbr : badR = true) (hbs : badS = true)
     (contR : α → RealSt Salt CV B L → ProbComp (Bool × Bool))
     (contS : α → IdealSt Salt CV B L → ProbComp (Bool × Bool))
     (hbadR : ∀ x r', r'.bad = true → ∀ o, ProbComp.eval (contR x r') (o, false) = 0)
     (hbadS : ∀ x s', s'.bad = true → ∀ o, ProbComp.eval (contS x s') (o, false) = 0)
     (o : Bool) :
     ProbComp.eval ((match r.tbl q with
-      | some v => runAdvReal a (kcont v)
-          { r with
-            bad := r.bad || decide (q.1 = a ∧ q.2.1 ∈ r.seen)
-            advCVs := updAdv a q r.advCVs }
+      | some v => runAdvReal a (kcont v) { r with bad := badR, advCVs := updAdv a q r.advCVs }
       | none => ProbComp.uniform CV >>= fun v => runAdvReal a (kcont v)
           { r with
             tbl := Function.update r.tbl q (some v)
-            bad := r.bad || decide (q.1 = a ∧ q.2.1 ∈ r.seen)
+            bad := badR
             advCVs := updAdv a q r.advCVs }) >>=
         fun z => contR z.1 z.2) (o, false) =
     ProbComp.eval ((match s.advTbl q with
-      | some v => runAdvIdeal a (kcont v)
-          { s with
-            bad := s.bad || decide (q.1 = a ∧ q.2.1 ∈ s.seen)
-            advCVs := updAdv a q s.advCVs }
+      | some v => runAdvIdeal a (kcont v) { s with bad := badS, advCVs := updAdv a q s.advCVs }
       | none => ProbComp.uniform CV >>= fun v => runAdvIdeal a (kcont v)
           { s with
             advTbl := Function.update s.advTbl q (some v)
-            bad := s.bad || decide (q.1 = a ∧ q.2.1 ∈ s.seen)
+            bad := badS
             advCVs := updAdv a q s.advCVs }) >>=
         fun z => contS z.1 z.2) (o, false) := by
   refine Eq.trans (b := 0) ?_ (Eq.symm ?_)
@@ -366,22 +358,24 @@ private theorem runAdv_eq_on_false (a : Salt) {k : CV} {α : Type}
       rw [runAdvReal_query_inl, runAdvIdeal_query_inl, bind_assoc, bind_assoc]
       exact eval_bind_congr _ _ _ _ fun i => ih i r s hg o
     | inr q =>
+      rcases q with ⟨qa, qcv, blk⟩
       rw [runAdvReal_query_inr, runAdvIdeal_query_inr]
       dsimp only
-      by_cases hhit : q.1 = a ∧ q.2.1 ∈ s.seen
-      · exact runAdv_eq_on_false_hit a q kcont r s (by simp [hg.seenEq, hhit])
+      let q := (qa, (qcv, blk))
+      by_cases hhit : qa = a ∧ qcv ∈ s.seen
+      · exact runAdv_eq_on_false_hit a q kcont r s _ _ (by simp [hg.seenEq, hhit])
           (by simp [hhit]) contR contS hbadR hbadS o
-      · have hfresh : q.1 ≠ a ∨ q.2.1 ∉ s.seen := not_and_or.mp hhit
-        have hbf : decide (q.1 = a ∧ q.2.1 ∈ s.seen) = false := decide_eq_false hhit
-        have hbfr : decide (q.1 = a ∧ q.2.1 ∈ r.seen) = false := hg.seenEq ▸ hbf
+      · have hfresh : qa ≠ a ∨ qcv ∉ s.seen := not_and_or.mp hhit
+        have hbf : decide (qa = a ∧ qcv ∈ s.seen) = false := decide_eq_false hhit
         rw [hg.tblAgree q hfresh]
         cases s.advTbl q with
         | some v =>
-          simpa [hg.rbad, hg.sbad, hbf, hbfr] using ih v _ _ (good_adv_update hg q hfresh) o
+          simpa [hg.rbad, hg.sbad, hg.seenEq, hbf] using ih v _ _ (good_adv_update hg q hfresh) o
         | none =>
           rw [bind_assoc, bind_assoc]
           exact eval_bind_congr _ _ _ _ fun v => by
-            simpa [hg.rbad, hg.sbad, hbf, hbfr] using ih v _ _ (good_adv_update_tbl hg q v hfresh) o
+            simpa [hg.rbad, hg.sbad, hg.seenEq, hbf] using
+              ih v _ _ (good_adv_update_tbl hg q v hfresh) o
 
 omit [Fintype Salt] [Fintype B] in
 private theorem evalPref_eq_on_false (a : Salt) {k : CV}
