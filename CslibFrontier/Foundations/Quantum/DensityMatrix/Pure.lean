@@ -20,6 +20,8 @@ state with an operator under the trace gives the corresponding vector expectatio
 
 ## Main results
 
+* `Cslib.Quantum.pureState_mul_pureState`: the product of two pure-state matrices is a scaled
+  outer product.
 * `Cslib.Quantum.pureState_smul`: the exact scalar multiplication rule.
 * `Cslib.Quantum.pureState_smul_of_norm_eq_one`: global phases leave the projector unchanged.
 * `Cslib.Quantum.trace_mul_pureState`: the trace pairing is the vector expectation.
@@ -38,6 +40,18 @@ namespace Cslib.Quantum
 open Matrix
 
 variable {ι : Type*}
+
+/-- The product of two pure-state matrices is their inner product times the corresponding
+outer product. No normalization assumption is needed. -/
+theorem pureState_mul_pureState [Fintype ι] (ψ φ : EuclideanSpace ℂ ι) :
+    pureState ψ * pureState φ = inner ℂ ψ φ • vecMulVec ψ.ofLp (star φ.ofLp) := by
+  have h (u : EuclideanSpace ℂ ι) : pureState u = vecMulVec u.ofLp (star u.ofLp) := by
+    ext i j
+    simp only [pureState_apply, vecMulVec_apply, Pi.star_apply]
+  rw [h ψ, h φ, vecMulVec_mul_vecMulVec, dotProduct_comm, ← EuclideanSpace.inner_eq_star_dotProduct]
+  ext i j
+  simp only [vecMulVec_apply, Matrix.smul_apply, Pi.smul_apply, smul_eq_mul]
+  ring
 
 /-- The outer product of a unit vector is idempotent. -/
 theorem pureState_mul_self_of_norm_eq_one [Fintype ι] (ψ : EuclideanSpace ℂ ι) (hψ : ‖ψ‖ = 1) :
