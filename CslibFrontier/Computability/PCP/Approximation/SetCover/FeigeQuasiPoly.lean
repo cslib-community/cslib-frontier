@@ -43,9 +43,9 @@ downstream Set Cover endpoint module.
 * `Cslib.PCP.feigeRounds`, `Cslib.PCP.feigeTarget`, `Cslib.PCP.feigeFuelExp`: `O(log log n)`
   parallel-repetition rounds, partition-system separation threshold, and `O(log n * log log n)`
   fuel exponent.
-* `Cslib.PCP.feigeBoostGame`, `Cslib.PCP.feigeSetCoverCapped`, `Cslib.PCP.feigeSetCover`,
-  `Cslib.PCP.feigeWeightedSetCover`: `O(log log n)`-round parallel repetition composed with
-  `boostProjGame`, `explicitPartitionSystem`, and `agreementToSetCover`.
+* `Cslib.PCP.feigeBoostGame`, `Cslib.PCP.feigeSetCover`, `Cslib.PCP.feigeWeightedSetCover`:
+  `O(log log n)`-round parallel repetition composed with `boostProjGame`,
+  `explicitPartitionSystem`, and `agreementToSetCover`.
 * `Cslib.PCP.feigeClock`: Feige quasipolynomial clock
   `(n + 2) ^ (c * (log₂ (log₂ (n + 2) + 2) + 1))`.
 
@@ -63,10 +63,10 @@ downstream Set Cover endpoint module.
   `Cslib.PCP.feige_weightedSetCover_gap_quasipoly_inapprox`,
   `Cslib.PCP.feige_setCover_quasipoly_inapprox`,
   `Cslib.PCP.feige_weightedSetCover_quasipoly_inapprox`: intermediate quasipolynomial
-  `(1 - α) ln N` gap-decision and approximation inapproximability endpoints showing that for every
-  `α ∈ (0, 1)`, deciding `GapSetCoverFn` / `GapWeightedSetCoverFn` in `PromiseP` or approximating
-  Set Cover / Weighted Set Cover in polynomial time within factor `(1 - α) ln N` implies
-  `NP enc ⊆ ⋃ c, DTIME enc (feigeClock c)` and `NP enc ⊆ QP enc`.
+  `(1 - α) ln N` gap-decision and `max 1 ((1 - α) ln N)` approximation inapproximability endpoints
+  showing that for every `α ∈ (0, 1)`, deciding `GapSetCoverFn` / `GapWeightedSetCoverFn` in
+  `PromiseP` or approximating Set Cover / Weighted Set Cover in polynomial time within factor
+  `max 1 ((1 - α) ln N)` implies `NP enc ⊆ ⋃ c, DTIME enc (feigeClock c)` and `NP enc ⊆ QP enc`.
 
 ## References
 
@@ -156,9 +156,7 @@ theorem feigeBoostGame_eq (s Ck : ℕ)
       let k := feigeRounds Ck G₀.numRight
       boostProjGameByTuples (powProjGame G₀ k) (injTuples (baseRightDeg ^ k) (8 * s)) := by rfl
 
-/-- Fuel-capped unweighted Set Cover reduction on `(g, M)` (computable in polynomial time in
-`(|g|, M)` with unary `M`). -/
-def feigeSetCoverCapped (s Ck : ℕ)
+private def feigeSetCoverCapped (s Ck : ℕ)
     (q : Encoded.Graph (SelectedAlphabet → SelectedAlphabet → Bool) × ℕ) :
     Cslib.Complexity.SetCoverInstance :=
   let G₀ := regularBaseGame q.1
@@ -167,17 +165,6 @@ def feigeSetCoverCapped (s Ck : ℕ)
   let Gb := boostProjGameByTuples Gₖ (injTuples (Gₖ.degR 0) (8 * s))
   let p := explicitParams (128 ^ k) (8 * s) s (feigeTarget s k G₀.numRight)
   agreementToSetCoverCapped Gb p q.2
-
-/-- Defining equation for `feigeSetCoverCapped`. -/
-theorem feigeSetCoverCapped_eq (s Ck : ℕ)
-    (q : Encoded.Graph (SelectedAlphabet → SelectedAlphabet → Bool) × ℕ) :
-    feigeSetCoverCapped s Ck q =
-      let G₀ := regularBaseGame q.1
-      let k := feigeRounds Ck G₀.numRight
-      let Gₖ := powProjGameCapped G₀ k q.2
-      let Gb := boostProjGameByTuples Gₖ (injTuples (Gₖ.degR 0) (8 * s))
-      let p := explicitParams (128 ^ k) (8 * s) s (feigeTarget s k G₀.numRight)
-      agreementToSetCoverCapped Gb p q.2 := by rfl
 
 /-- Quasipolynomial Feige–Moshkovitz reduction from `GapTwoCSP` to unweighted Set Cover. -/
 def feigeSetCover (s Ck : ℕ)
@@ -188,7 +175,14 @@ def feigeSetCover (s Ck : ℕ)
 /-- Defining equation for `feigeSetCover`. -/
 theorem feigeSetCover_eq (s Ck : ℕ)
     (g : Encoded.Graph (SelectedAlphabet → SelectedAlphabet → Bool)) :
-    feigeSetCover s Ck g = feigeSetCoverCapped s Ck (g, 2 ^ feigeFuelExp s Ck g) := by rfl
+    feigeSetCover s Ck g =
+      let G₀ := regularBaseGame g
+      let k := feigeRounds Ck G₀.numRight
+      let M := 2 ^ feigeFuelExp s Ck g
+      let Gₖ := powProjGameCapped G₀ k M
+      let Gb := boostProjGameByTuples Gₖ (injTuples (Gₖ.degR 0) (8 * s))
+      let p := explicitParams (128 ^ k) (8 * s) s (feigeTarget s k G₀.numRight)
+      agreementToSetCoverCapped Gb p M := by rfl
 
 /-- Quasipolynomial Feige–Moshkovitz reduction from `GapTwoCSP` to weighted Set Cover (unit
 weights). -/
@@ -204,18 +198,11 @@ theorem feigeWeightedSetCover_eq (s Ck : ℕ)
     feigeWeightedSetCover s Ck g =
       ⟨(feigeSetCover s Ck g).system.toWeighted, (feigeSetCover s Ck g).budget⟩ := by rfl
 
-private theorem clog_two_pow (m : ℕ) : Nat.clog 2 (2 ^ m) = m := by
-  refine le_antisymm (Nat.clog_le_of_le_pow le_rfl) ?_
-  by_contra hlt
-  have h1 : 2 ^ m ≤ 2 ^ Nat.clog 2 (2 ^ m) := Nat.le_pow_clog (by decide) _
-  have h2 : 2 ^ Nat.clog 2 (2 ^ m) < 2 ^ m := Nat.pow_lt_pow_right (by decide) (by omega)
-  omega
-
 private theorem explicitThreshold_le_feigeTarget (s k B : ℕ) :
     explicitThreshold (128 ^ k) (8 * s) s ≤ feigeTarget s k B := by
   rw [explicitThreshold_eq, feigeTarget,
     show (128 : ℕ) ^ k = 2 ^ (7 * k) by rw [show (128 : ℕ) = 2 ^ 7 by decide, ← pow_mul],
-    clog_two_pow]
+    Nat.clog_pow 2 (7 * k) (by decide)]
   exact Nat.le_add_right _ _
 
 private theorem real_log_le_of_le_two_pow {a e : ℕ} (ha : 0 < a) (h : a ≤ 2 ^ e) :
@@ -426,7 +413,7 @@ private theorem feigeTarget_le_poly {s Ck B : ℕ} :
     (hc2_le.trans (Nat.mul_le_mul_right P (Nat.le_add_left _ _)))) htail).trans_eq (by ring)
 
 private theorem exists_feigeCk {α : ℝ} (hα0 : 0 < α) (s : ℕ) :
-    ∃ Ck : ℕ, 8 * s ≤ Ck ∧ ∀ B : ℕ, 2 ≤ B →
+    ∃ Ck : ℕ, 8 * s ≤ Ck ∧ ∀ B : ℕ,
       128 * ((8 * s : ℕ) : ℝ) ^ 2 * (feigeTarget s (feigeRounds Ck B) B : ℝ) ^ 4 / α ^ 2 ≤
         Real.exp (baseGap ^ 2 * (feigeRounds Ck B : ℝ) / 3200) := by
   set D := 8 * s
@@ -437,7 +424,7 @@ private theorem exists_feigeCk {α : ℝ} (hα0 : 0 < α) (s : ℕ) :
   have hu : 0 < u := div_pos (sq_pos_of_pos baseGap_bounds.1) (by norm_num)
   set Ck : ℕ := max (8 * s) (Nat.ceil (32 / u) +
     Nat.ceil (K1 * (2 : ℝ) ^ 16 * (Nat.factorial 17 : ℝ) / u ^ 17) + 1)
-  refine ⟨Ck, le_max_left _ _, fun B _ => ?_⟩
+  refine ⟨Ck, le_max_left _ _, fun B => ?_⟩
   set m := Nat.clog 2 (Nat.clog 2 (B + 2) + 2) + 1
   have hCk1 : 1 ≤ Ck := le_trans (Nat.le_add_left 1 _) (le_max_right _ _)
   have hlhs : 128 * (D : ℝ) ^ 2 * (feigeTarget s (Ck * m) B : ℝ) ^ 4 / α ^ 2 ≤
@@ -1055,7 +1042,7 @@ private theorem feige_gap_quasipoly_inapprox_core {Inst : Type} {encI : Inst ↪
 
 private theorem exists_feigeParams {α : ℝ} (hα0 : 0 < α) :
     ∃ s Ck : ℕ, 2 ≤ s ∧ 8 / α ≤ (s : ℝ) ∧ 4 / (1 - α) ≤ (s : ℝ) ∧ 8 * s ≤ Ck ∧
-      ∀ B : ℕ, 2 ≤ B →
+      ∀ B : ℕ,
         128 * ((8 * s : ℕ) : ℝ) ^ 2 * (feigeTarget s (feigeRounds Ck B) B : ℝ) ^ 4 / α ^ 2 ≤
           Real.exp (baseGap ^ 2 * (feigeRounds Ck B : ℝ) / 3200) := by
   obtain ⟨Ck, hCk, hgap⟩ := exists_feigeCk hα0 (max (Nat.ceil (8 / α)) (Nat.ceil (4 / (1 - α))) + 2)
@@ -1078,8 +1065,7 @@ theorem feige_setCover_gap_quasipoly_inapprox {α : ℝ} (hα0 : 0 < α) (hα1 :
   obtain ⟨s, Ck, hs, hsα, hs1α, hCk, hgap⟩ := exists_feigeParams hα0
   exact feige_gap_quasipoly_inapprox_core (computableInO_feigeSetCover s Ck)
     (fun g hsat => feigeSetCover_complete hs hCk hsat _)
-    (fun g hu => feigeSetCover_sound hα0 hα1 hsα hs1α hCk hu
-      (hgap _ (regularBaseGame_spec g).2.2.2.1))
+    (fun g hu => feigeSetCover_sound hα0 hα1 hsα hs1α hCk hu (hgap _))
     hP enc
 
 /-- Quasipolynomial `(1 - α) ln N` gap-decision inapproximability reduction for weighted Set
@@ -1103,20 +1089,11 @@ theorem feige_weightedSetCover_gap_quasipoly_inapprox {α : ℝ} (hα0 : 0 < α)
         (Cslib.Complexity.optCoverWeight_toWeighted _).trans_le hy.2⟩)
     (fun g hu => by
       have hn := Cslib.Complexity.mem_no_GapSetCoverFn.1
-        (feigeSetCover_sound hα0 hα1 hsα hs1α hCk hu
-          (hgap _ (regularBaseGame_spec g).2.2.2.1))
+        (feigeSetCover_sound hα0 hα1 hsα hs1α hCk hu (hgap _))
       rw [Cslib.Complexity.mem_no_GapWeightedSetCoverFn, feigeWeightedSetCover_eq,
         Cslib.Complexity.coverable_toWeighted_iff, Cslib.Complexity.optCoverWeight_toWeighted]
       exact hn)
     hP enc
-
-private theorem computableInPolyTime_binary_pow_const (M : ℕ) :
-    ComputableInPolyTime (fun n : ℕ => n ^ M) encNat encNat := by
-  induction M with
-  | zero => exact const 1
-  | succ M ih =>
-    rw [show (fun n : ℕ => n ^ (M + 1)) = fun n => n ^ M * n from funext fun n => pow_succ n M]
-    exact binary_mul' ih id'
 
 private theorem gapOpt_log_decider_polyTime {α₀ Inst : Type} {enc : α₀ ↪ List Bool}
     {encInst : Inst ↪ List Bool} {sys : Inst → α₀} {budget : Inst → ℕ} {groundLen cost : α₀ → ℕ}
@@ -1125,16 +1102,18 @@ private theorem gapOpt_log_decider_polyTime {α₀ Inst : Type} {enc : α₀ ↪
     (hground : ComputableInPolyTime groundLen enc encUnary)
     (hcost : ComputableInPolyTime cost enc encNat) :
     ComputableInPolyTime (fun x : Inst => decide (groundLen (sys x) < 2) ||
+      decide (cost (sys x) ≤ budget x) ||
       decide (q * M * cost (sys x) ≤ p * (Nat.log 2 (groundLen (sys x) ^ M) + 1) * budget x))
       encInst encBool := by
   have hlog_eq (n : ℕ) (hn : 1 ≤ n) : Nat.log 2 n + 1 = n.size :=
     le_antisymm ((Nat.log_lt_iff_lt_pow (by decide) (by omega)).2 (Nat.lt_size_self n))
       (Nat.size_le.2 (Nat.lt_pow_succ_log_self (by decide) n))
   have hgs := hground.comp hsys
-  have _ := (computableInPolyTime_binary_pow_const M).comp (unary_to_binary.comp hgs)
+  have _ := binary_pow' (unary_to_binary.comp hgs) (const M)
   have _ := hcost.comp hsys
   refine Eq.mp (congrArg (ComputableInPolyTime · encInst encBool) (funext fun x => ?_))
     (by polytime : ComputableInPolyTime (fun x : Inst => decide (groundLen (sys x) < 2) ||
+      decide (cost (sys x) ≤ budget x) ||
       decide (q * M * cost (sys x) ≤ p * (groundLen (sys x) ^ M).size * budget x)) encInst encBool)
   by_cases h : groundLen (sys x) < 2
   · simp [h]
@@ -1148,7 +1127,7 @@ private theorem gapOpt_log_mem_PromiseP_of_approx {α₀ σ Inst : Type} {enc : 
     (hbudget : ComputableInPolyTime budget encInst encNat)
     (hground : ComputableInPolyTime groundLen enc encUnary)
     (hcost : ComputableInPolyTime cost enc encNat)
-    (happrox : P.IsApprox (fun S => (1 - α) * Real.log (groundLen S : ℝ)) A)
+    (happrox : P.IsApprox (fun S => max 1 ((1 - α) * Real.log (groundLen S : ℝ))) A)
     (hopt : ∀ x, P.opt x = (opt x : ℝ)) (hcost_eq : ∀ x, P.cost x (A x) = (cost x : ℝ))
     (G : Cslib.Complexity.PromiseProblem Inst)
     (hyes : ∀ x, x ∈ G.yes → P.IsValid (sys x) ∧ opt (sys x) ≤ budget x)
@@ -1167,31 +1146,38 @@ private theorem gapOpt_log_mem_PromiseP_of_approx {α₀ σ Inst : Type} {enc : 
   refine Cslib.Complexity.mem_PromiseP_iff.2 ⟨_,
     gapOpt_log_decider_polyTime p q M hsys hbudget hground hcost, fun x hx => ?_, fun x hx => ?_⟩
   · obtain ⟨hxV, hk⟩ := hyes x hx
+    have hcb_le := hcost_eq _ ▸ hopt _ ▸ (happrox _ hxV).2
+    dsimp only at hcb_le ⊢
     set N := groundLen (sys x)
-    by_cases hN : N < 2
-    · simp [N, hN]
-    · simp only [N, hN, decide_false, Bool.false_or, decide_eq_true_eq]
-      have hlogN : 0 ≤ Real.log (N : ℝ) := Real.log_nonneg (Nat.one_le_cast.2 (by omega))
+    rcases le_total ((1 - α) * Real.log (N : ℝ)) 1 with h1 | h1
+    · simp only [Bool.or_true, Bool.true_or, decide_eq_true (show cost (sys x) ≤ budget x by
+        exact_mod_cast (hcb_le.trans (by rw [max_eq_left h1, one_mul])).trans (Nat.cast_le.2 hk))]
+    · have hN0 : 0 < N := Nat.pos_of_ne_zero fun h => by norm_num [h, Real.log_zero] at h1
+      have hlogN : 0 ≤ Real.log (N : ℝ) := by nlinarith only [h1, hα1]
       have hlog_ub : (M : ℝ) * Real.log (N : ℝ) ≤
           ((Nat.log 2 (N ^ M) + 1 : ℕ) : ℝ) * Real.log 2 := by
         simpa only [Nat.cast_pow, Real.log_pow] using Real.log_le_log
-          (Nat.cast_pos.2 (Nat.pow_pos (by omega))) (by exact_mod_cast
+          (Nat.cast_pos.2 (Nat.pow_pos hN0)) (by exact_mod_cast
             (Nat.lt_pow_succ_log_self (by decide) (N ^ M)).le : ((N ^ M : ℕ) : ℝ) ≤ (2 : ℝ) ^ _)
       have h2 : (q : ℝ) * (M : ℝ) * ((1 - α) * Real.log (N : ℝ)) ≤
           (p : ℝ) * ((Nat.log 2 (N ^ M) + 1 : ℕ) : ℝ) := by
         nlinarith only [(lt_div_iff₀ (by positivity : (0 : ℝ) < q)).1 hlow, hlog_ub,
           mul_nonneg (Nat.cast_nonneg M) hlogN, hα1, hlog2]
-      exact_mod_cast (show (q : ℝ) * (M : ℝ) * (cost (sys x) : ℝ) ≤
-          (p : ℝ) * ((Nat.log 2 (N ^ M) + 1 : ℕ) : ℝ) * (budget x : ℝ) by
-        nlinarith only [h2, (hcost_eq _ ▸ hopt _ ▸ (happrox _ hxV).2).trans
-          (mul_le_mul_of_nonneg_left (Nat.cast_le.2 hk) (by nlinarith only [hα1, hlogN])),
-          show (0 : ℝ) ≤ (q : ℝ) * (M : ℝ) by positivity, Nat.cast_nonneg (α := ℝ) (budget x)])
+      simp only [Bool.or_true, decide_eq_true (show q * M * cost (sys x) ≤
+          p * (Nat.log 2 (N ^ M) + 1) * budget x by
+        exact_mod_cast (show (q : ℝ) * (M : ℝ) * (cost (sys x) : ℝ) ≤
+            (p : ℝ) * ((Nat.log 2 (N ^ M) + 1 : ℕ) : ℝ) * (budget x : ℝ) by
+          nlinarith only [h2, (max_eq_right h1 ▸ hcb_le).trans (mul_le_mul_of_nonneg_left
+            (Nat.cast_le.2 hk) (by nlinarith only [hα1, hlogN])),
+            show (0 : ℝ) ≤ (q : ℝ) * (M : ℝ) by positivity, Nat.cast_nonneg (α := ℝ) (budget x)]))]
   · obtain ⟨hxV, hopt_ge, hlt_k⟩ := hno x hx
     set N := groundLen (sys x)
-    have hN2 : 2 ≤ N := by
-      by_contra hlt2
+    have hN2 : 2 ≤ N := Nat.le_of_not_lt fun hlt2 => by
       rcases (show N = 0 ∨ N = 1 by omega) with h | h <;> simp [N, h] at hlt_k <;>
         linarith only [hlt_k, Nat.cast_nonneg (α := ℝ) (budget x)]
+    have hopt_le := hcost_eq _ ▸ hopt _ ▸ P.opt_le _ _ hxV (happrox _ hxV).1
+    have hcb : ¬ cost (sys x) ≤ budget x := fun h => not_le_of_gt
+      (by linarith only [hlt_k, hopt_ge, hopt_le] : (budget x : ℝ) < cost (sys x)) (Nat.cast_le.2 h)
     have h2 : (p : ℝ) * ((Nat.log 2 (N ^ M) : ℝ) + 1) <
         (q : ℝ) * (M : ℝ) * ((1 - α / 2) * Real.log (N : ℝ)) := by
       have hlog_lb : (Nat.log 2 (N ^ M) : ℝ) * Real.log 2 ≤ (M : ℝ) * Real.log (N : ℝ) := by
@@ -1202,24 +1188,24 @@ private theorem gapOpt_log_mem_PromiseP_of_approx {α₀ σ Inst : Type} {enc : 
         (by decide) (pow_ne_zero M (by omega))).2 (Nat.pow_le_pow_left hN2 M))) hδ.le,
         mul_le_mul_of_nonneg_left hlog_lb (by nlinarith only [show (0 : ℝ) < q by positivity, hα1] :
           (0 : ℝ) ≤ (q : ℝ) * (1 - α / 2)), show δ = (1 - α / 2) * Real.log 2 * q - p from rfl]
-    simp only [N, show ¬ N < 2 by omega, decide_false, Bool.false_or, decide_eq_false_iff_not,
+    simp only [N, show ¬ N < 2 by omega, hcb, decide_false, Bool.false_or, decide_eq_false_iff_not,
       not_le]
     exact_mod_cast (show (p : ℝ) * ((Nat.log 2 (N ^ M) : ℝ) + 1) * (budget x : ℝ) <
         (q : ℝ) * (M : ℝ) * (cost (sys x) : ℝ) by
-      nlinarith only [h2, hopt_ge, (hcost_eq _ ▸ hopt _ ▸ P.opt_le _ _ hxV (happrox _ hxV).1 :
-        (opt (sys x) : ℝ) ≤ cost (sys x)),
+      nlinarith only [h2, hopt_ge, hopt_le,
         (Nat.cast_nonneg (α := ℝ) (budget x)).lt_of_ne' (fun h => by linarith only [h ▸ hlt_k]),
         show (0 : ℝ) < (q : ℝ) * (M : ℝ) by positivity])
 
-/-- Quasipolynomial `(1 - α) ln N` approximation inapproximability reduction for unweighted Set
-Cover (intermediate endpoint toward the threshold framework of [Feige1998]): for every
-`α ∈ (0, 1)`, if unweighted Set Cover admits a polynomial-time `(1 - α) ln N`-approximation
-algorithm, then `NP ⊆ DTIME(n^{O(log log n)})` and `NP ⊆ QP`. -/
+/-- Quasipolynomial `max 1 ((1 - α) ln N)` approximation inapproximability reduction for unweighted
+Set Cover (intermediate endpoint toward the threshold framework of [Feige1998]): for every
+`α ∈ (0, 1)`, if unweighted Set Cover admits a polynomial-time
+`max 1 ((1 - α) ln N)`-approximation algorithm, then `NP ⊆ DTIME(n^{O(log log n)})` and
+`NP ⊆ QP`. -/
 theorem feige_setCover_quasipoly_inapprox {α : ℝ} (hα0 : 0 < α) (hα1 : α < 1)
     {A : Cslib.Complexity.SetSystem → List ℕ}
     (hA : ComputableInPolyTime A Cslib.Complexity.encSetSystem (encList encNat))
     (happrox : Cslib.Complexity.minSetCover.IsApprox
-      (fun S => (1 - α) * Real.log (S.ground.length : ℝ)) A)
+      (fun S => max 1 ((1 - α) * Real.log (S.ground.length : ℝ))) A)
     {β : Type} (enc : β ↪ List Bool) :
     Cslib.Complexity.NP enc ⊆ (⋃ c : ℕ, Cslib.Complexity.DTIME enc (feigeClock c)) ∧
       Cslib.Complexity.NP enc ⊆ Cslib.Complexity.QP enc :=
@@ -1232,15 +1218,16 @@ theorem feige_setCover_quasipoly_inapprox {α : ℝ} (hα0 : 0 < α) (hα1 : α 
       (fun _ => Cslib.Complexity.mem_yes_GapSetCoverFn.1)
       (fun _ => Cslib.Complexity.mem_no_GapSetCoverFn.1)) enc
 
-/-- Quasipolynomial `(1 - α) ln N` approximation inapproximability reduction for weighted Set
-Cover (intermediate endpoint toward the threshold framework of [Feige1998]): for every
-`α ∈ (0, 1)`, if weighted Set Cover admits a polynomial-time `(1 - α) ln N`-approximation
-algorithm, then `NP ⊆ DTIME(n^{O(log log n)})` and `NP ⊆ QP`. -/
+/-- Quasipolynomial `max 1 ((1 - α) ln N)` approximation inapproximability reduction for weighted
+Set Cover (intermediate endpoint toward the threshold framework of [Feige1998]): for every
+`α ∈ (0, 1)`, if weighted Set Cover admits a polynomial-time
+`max 1 ((1 - α) ln N)`-approximation algorithm, then `NP ⊆ DTIME(n^{O(log log n)})` and
+`NP ⊆ QP`. -/
 theorem feige_weightedSetCover_quasipoly_inapprox {α : ℝ} (hα0 : 0 < α) (hα1 : α < 1)
     {A : Cslib.Complexity.WeightedSetSystem → List ℕ}
     (hA : ComputableInPolyTime A Cslib.Complexity.encWeightedSetSystem (encList encNat))
     (happrox : Cslib.Complexity.minWeightedSetCover.IsApprox
-      (fun W => (1 - α) * Real.log (W.ground.length : ℝ)) A)
+      (fun W => max 1 ((1 - α) * Real.log (W.ground.length : ℝ))) A)
     {β : Type} (enc : β ↪ List Bool) :
     Cslib.Complexity.NP enc ⊆ (⋃ c : ℕ, Cslib.Complexity.DTIME enc (feigeClock c)) ∧
       Cslib.Complexity.NP enc ⊆ Cslib.Complexity.QP enc :=
@@ -1269,5 +1256,31 @@ private example : feigeClock 1 2 = 64 := by decide
 
 -- Concrete non-vacuity witness for `feigeRounds`: `feigeRounds 1 2 = 3`.
 private example : feigeRounds 1 2 = 3 := by decide
+
+-- Non-vacuity witness: an optimal cover selector satisfies the unweighted `max 1 ((1 - α) ln N)`
+-- approximation predicate for every `α`.
+private example (α : ℝ) :
+    ∃ A : Cslib.Complexity.SetSystem → List ℕ,
+      Cslib.Complexity.minSetCover.IsApprox
+        (fun S => max 1 ((1 - α) * Real.log (S.ground.length : ℝ))) A := by
+  classical
+  refine ⟨fun S => if h : Cslib.Complexity.minSetCover.IsValid S then
+      (Cslib.Complexity.minSetCover.exists_opt S h).choose else [], fun S hS => ?_⟩
+  simp only [hS, ↓reduceDIte]
+  exact (Cslib.Complexity.minSetCover.exists_opt S hS).choose_spec.imp id fun h =>
+    h.le.trans (le_mul_of_one_le_left (Nat.cast_nonneg _) (le_max_left _ _))
+
+-- Non-vacuity witness: an optimal weighted cover selector satisfies the weighted
+-- `max 1 ((1 - α) ln N)` approximation predicate for every `α`.
+private example (α : ℝ) :
+    ∃ A : Cslib.Complexity.WeightedSetSystem → List ℕ,
+      Cslib.Complexity.minWeightedSetCover.IsApprox
+        (fun W => max 1 ((1 - α) * Real.log (W.ground.length : ℝ))) A := by
+  classical
+  refine ⟨fun W => if h : Cslib.Complexity.minWeightedSetCover.IsValid W then
+      (Cslib.Complexity.minWeightedSetCover.exists_opt W h).choose else [], fun W hW => ?_⟩
+  simp only [hW, ↓reduceDIte]
+  exact (Cslib.Complexity.minWeightedSetCover.exists_opt W hW).choose_spec.imp id fun h =>
+    h.le.trans (le_mul_of_one_le_left (Nat.cast_nonneg _) (le_max_left _ _))
 
 end Cslib.PCP
