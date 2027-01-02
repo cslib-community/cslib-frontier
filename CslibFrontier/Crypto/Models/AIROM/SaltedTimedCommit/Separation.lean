@@ -240,22 +240,102 @@ private example (t : ℕ) (m : ZMod 2) :
       rw [bfrom_saltedTcHideHit_tcProbeOnline_eq_zero t O]
       simp
 
-/-- Non-vacuity witness (binding, `T = 1`): with challenges that are multiples of
-`|G| = |Multiplicative (ZMod 2)| = 2`, the adaptive-root premise of
-`airom_saltedTcBind_le_two_of_root_le` holds with `eps = 0` for every one-query adversary
-(divisor-hit soundness), giving binding-break probability at most `2 ^ (-4)`. -/
-private example (t : ℕ)
-    (A : SaltedTCBindAdversary (BitString 4) (Multiplicative (ZMod 2)) (ZMod 2) 2)
-    (hA : A.IsQueryBounded 1) :
-    (Game.succProbability (saltedTcBindGame (fun _ => 2) t A) : ℝ) ≤ 1 / 16 := by
+/-- Non-vacuity witness (cheating binding and root adversary, `S = 0`, `t = 1`): on
+`G = Multiplicative (ZMod 2)`, `R = ZMod 2`, and `Salt = Unit` with odd challenge `chal := 1`,
+forging the order-2 discrepancy `ofAdd 1` succeeds with strictly positive probability in both
+`saltedTcBindGame` and `saltedTcRootGame`. -/
+private example :
+    let B : SaltedTCBindOnline Unit (Multiplicative (ZMod 2)) (ZMod 2) :=
+      fun _ => pure (⟨1, 0⟩, ⟨0, Multiplicative.ofAdd 1, Multiplicative.ofAdd 1⟩)
+    let A : SaltedTCBindAdversary Unit (Multiplicative (ZMod 2)) (ZMod 2) 0 :=
+      { preprocess := fun _ _ => false, online := fun _ => B }
+    0 < Game.succProbability (saltedTcBindGame (fun _ => 1) 1 A) ∧
+      0 < Game.succProbability (saltedTcRootGame (fun _ => 1) 1 A) := by
+  intro B A
+  let H₀ : SaltedTCDomain Unit (Multiplicative (ZMod 2)) → ZMod 2 :=
+    fun q => if q.2.2.2 = 1 then 1 else 0
+  have hrun : Pr[(saltedTcBindExperiment (fun _ => 1) 1 B).run fun q => pure (H₀ q)] = 1 := by
+    simp [saltedTcBindExperiment, saltedTcBindCheck, B, H₀,
+      Cslib.Crypto.Protocols.WesolowskiVDF.verify, eval, ProbComp.eval_uniform]
+  have hpos : (0 : ℝ) < Game.succProbability (saltedTcBindGame (fun _ => 1) 1 A) := by
+    rw [Game.coe_succProbability, saltedTcBindGame, airomGame, Probability.PMF.bind_apply_toReal]
+    have hterm : (0 : ℝ) < (uniformOracle (SaltedTCDomain Unit (Multiplicative (ZMod 2)))
+        (ZMod 2) H₀).toReal *
+        Pr[(saltedTcBindExperiment (fun _ => 1) 1 B).run fun q => pure (H₀ q)] := by
+      rw [hrun, mul_one, uniformOracle, Probability.PMF.uniformOfFintype_apply_toReal]
+      positivity
+    exact hterm.trans_le (Finset.single_le_sum
+      (f := fun H => (uniformOracle (SaltedTCDomain Unit (Multiplicative (ZMod 2)))
+        (ZMod 2) H).toReal *
+        Pr[(saltedTcBindExperiment (fun _ => 1) 1 B).run fun q => pure (H q)])
+      (fun H _ => mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg) (Finset.mem_univ H₀))
+  have hbind : 0 < Game.succProbability (saltedTcBindGame (fun _ => 1) 1 A) := by
+    exact_mod_cast hpos
+  have hroot : 0 < Game.succProbability (saltedTcRootGame (fun _ => 1) 1 A) := by
+    have hpos_root : (0 : ℝ) < Game.succProbability (saltedTcRootGame (fun _ => 1) 1 A) :=
+      hpos.trans_le (airom_saltedTcBind_le_root (fun _ : ZMod 2 => 1) 1 A)
+    exact_mod_cast hpos_root
+  exact ⟨hbind, hroot⟩
+
+/-- One-query mask-point adversary: it queries the true mask point `(a, mask, x, eval x t)` and
+guesses `false`. -/
+private noncomputable def tcMaskOnline {Salt G R : Type} [CommGroup G] (t : ℕ) :
+    SaltedTCHideOnline Salt G R :=
+  fun inp =>
+    let (a, com) := inp
+    ProbOracleComp.query (a, SaltedTCTag.mask, com.point, eval com.point t) >>= fun _ => pure false
+
+/-- Non-vacuity witness (mask-point hit, `T = 1`, `t = 1`): the one-query adversary
+`tcMaskOnline 1` hits the mask point with probability `1` in
+`bfromGame O (saltedTcHideHitExperiment 1)`. -/
+private example :
+    let O : BitFixingOracle (SaltedTCDomain (BitString 20) (Multiplicative (ZMod 2))) (ZMod 2) 0 :=
+      ⟨∅, Nat.zero_le 0, fun _ => 0⟩
+    (∀ inp, (tcMaskOnline (Salt := BitString 20) (G := Multiplicative (ZMod 2))
+        (R := ZMod 2) 1 inp).IsQueryBounded 1) ∧
+      Game.succProbability (bfromGame O (saltedTcHideHitExperiment 1) (tcMaskOnline 1)) = 1 := by
+  intro O
+  refine ⟨fun ⟨_, _⟩ => (IsQueryBounded.query _).bind (m := 0) fun _ => .pure _ 0, ?_⟩
+  have hrun (H : SaltedTCDomain (BitString 20) (Multiplicative (ZMod 2)) → ZMod 2) :
+      Pr[(saltedTcHideHitExperiment 1 (tcMaskOnline 1)).run fun q => pure (H q)] = 1 := by
+    have hlog (a : BitString 20) (x : Multiplicative (ZMod 2)) :
+        ((logHandler (a, SaltedTCTag.mask, x, eval x 1)).run []).run (fun q => pure (H q)) =
+          pure (H (a, SaltedTCTag.mask, x, eval x 1),
+            [((a, SaltedTCTag.mask, x, eval x 1), H (a, SaltedTCTag.mask, x, eval x 1))]) := by
+      change (ProbOracleComp.query (a, SaltedTCTag.mask, x, eval x 1) >>= fun r =>
+          pure (r, [((a, SaltedTCTag.mask, x, eval x 1), r)])).run (fun q => pure (H q)) = _
+      simp [run_query]
+    simp [saltedTcHideHitExperiment, tcMaskOnline, hlog, ProbComp.eval_uniform]
+  have h : (Game.succProbability
+      (bfromGame O (saltedTcHideHitExperiment 1) (tcMaskOnline 1)) : ℝ) = 1 := by
+    rw [Game.coe_succProbability, bfromGame, evalAgainstOracle, Probability.PMF.bind_apply_toReal]
+    simp_rw [hrun, mul_one]
+    exact Probability.PMF.sum_toReal _
+  exact_mod_cast h
+
+/-- Non-vacuity witness (divisor-hit binding, `T = 1`, `t = 1`): with challenges that are multiples
+of `|G| = |Multiplicative (ZMod 2)| = 2`, the Fiat-Shamir soundness premise of
+`airom_saltedTcBind_le_two_of_root_le` holds with `eps = 0` for a concrete one-query adversary,
+giving binding-break probability at most `2 ^ (-4)`. -/
+private example :
+    let A : SaltedTCBindAdversary (BitString 4) (Multiplicative (ZMod 2)) (ZMod 2) 2 :=
+      { preprocess := fun _ _ => false
+        online := fun _ a =>
+          ProbOracleComp.query (a, SaltedTCTag.chal, (1 : Multiplicative (ZMod 2)), 1) >>=
+            fun _ => pure (⟨1, 0⟩, ⟨0, 1, 1⟩) }
+    A.IsQueryBounded 1 ∧
+      (Game.succProbability (saltedTcBindGame (fun _ => 2) 1 A) : ℝ) ≤ 1 / 16 := by
+  intro A
+  have hA : A.IsQueryBounded 1 := AIROMAdversary.isQueryBounded_of_forall fun _ _ =>
+    (IsQueryBounded.query _).bind (m := 0) fun _ => .pure _ 0
   have hdvd : ∀ r : ZMod 2, Fintype.card (Multiplicative (ZMod 2)) ∣ (fun _ => 2) r :=
     fun _ => by rw [Fintype.card_multiplicative, ZMod.card]
-  have h := airom_saltedTcBind_le_two_of_root_le (P := 12) (fun _ : ZMod 2 => 2) t A hA
+  have h := airom_saltedTcBind_le_two_of_root_le (P := 12) (fun _ : ZMod 2 => 2) 1 A hA
     (slack := 4) (ε := 0) (by norm_num) (by norm_num) fun O σ => by
-      rw [bfrom_saltedTcRoot_eq_zero_of_card_dvd hdvd t O (A.online σ)]
+      rw [bfrom_saltedTcRoot_eq_zero_of_card_dvd hdvd 1 O (A.online σ)]
       simp
   rw [show (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 by norm_num [Real.rpow_neg zero_le_two]] at h
-  linarith
+  exact ⟨hA, by linarith⟩
 
 /-- Non-vacuity witness (correctness, `t = 1`): in `Multiplicative (ZMod 7)` with challenge
 `3`, the honest Wesolowski proof for `eval x 1` verifies while a wrong output is rejected. -/

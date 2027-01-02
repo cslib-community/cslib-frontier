@@ -28,22 +28,26 @@ by sequential squaring.
 * `Cslib.Crypto.AIROM.saltedTcCommit`, `Cslib.Crypto.AIROM.saltedTcOpen`,
   `Cslib.Crypto.AIROM.saltedTcVerify`, `Cslib.Crypto.AIROM.saltedTcForceOpen`: the scheme.
 * `Cslib.Crypto.AIROM.saltedTcBindGame`, `Cslib.Crypto.AIROM.saltedTcRootGame`,
-  `Cslib.Crypto.AIROM.saltedTcHideRealGame`, `Cslib.Crypto.AIROM.saltedTcHideIdealGame`,
-  `Cslib.Crypto.AIROM.saltedTcHideHitGame`: `AI-ROM` games.
+  `Cslib.Crypto.AIROM.saltedTcHideRealGame`, `Cslib.Crypto.AIROM.saltedTcHideIdealGame`:
+  `AI-ROM` games.
 * `Cslib.Crypto.AIROM.unsaltedTcHideTableAdversary`: unsalted preprocessing attack.
 
 ## Main results
 
 * `Cslib.Crypto.AIROM.saltedTcVerify_open`, `Cslib.Crypto.AIROM.saltedTcForceOpen_commit`:
   correctness of fast and forced opening.
-* `Cslib.Crypto.AIROM.airom_saltedTcBind_le_root`: exact reduction of binding to the Wesolowski
-  adaptive-root experiment, with `BF-ROM`, pure-ROM, `AI-ROM`, and `Negligible` steps
-  (`Cslib.Crypto.AIROM.airom_saltedTcBind_le_of_root_le`,
+* `Cslib.Crypto.AIROM.airom_saltedTcBind_le_root`: exact reduction of binding to the Fiat-Shamir
+  non-interactive Wesolowski soundness experiment (`saltedTcRootExperiment`, distinct from
+  interactive prime-challenge Adaptive Root), with `BF-ROM`, pure-ROM, `AI-ROM`, and `Negligible`
+  reduction steps (`Cslib.Crypto.AIROM.airom_saltedTcBind_le_of_root_le`,
   `Cslib.Crypto.AIROM.negligible_airom_saltedTcBind_of_root_le`) and divisor-hit soundness
   (`Cslib.Crypto.AIROM.saltedTcBindGame_eq_zero_of_card_dvd`).
-* `Cslib.Crypto.AIROM.bfrom_saltedTcHide_le`, `Cslib.Crypto.AIROM.airom_saltedTcHide_le_of_hit_le`,
+* `Cslib.Crypto.AIROM.bfrom_saltedTcHide_le`, `Cslib.Crypto.AIROM.bfrom_saltedTcHideCpa_le`,
+  `Cslib.Crypto.AIROM.bfrom_saltedTcHide_zero_le`,
+  `Cslib.Crypto.AIROM.airom_saltedTcHide_le_of_hit_le`,
   `Cslib.Crypto.AIROM.airom_saltedTcHide_zero_le`,
-  `Cslib.Crypto.AIROM.negligible_airom_saltedTcHide_of_hit_le`: hiding before `t` squarings.
+  `Cslib.Crypto.AIROM.negligible_airom_saltedTcHide_of_hit_le`: hiding-to-mask-hitting reduction
+  steps and unconditional zero-query hiding.
 * `Cslib.Crypto.AIROM.advantage_unsaltedTcHideTableAdversary_eq`,
   `Cslib.Crypto.AIROM.salted_vs_unsalted_tc_separation`: unsalted attack and separation.
 -/

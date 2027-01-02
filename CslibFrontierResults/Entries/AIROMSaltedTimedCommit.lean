@@ -14,15 +14,14 @@ import CslibFrontier.Crypto.Models.AIROM.SaltedTimedCommit
 -/
 
 register_result "airom-salted-timed-commit-binding" where
-  title := "Forced-vs-fast opening binding of salted verifiable timed commitments via \
-    adaptive roots"
+  title := "Binding-to-root reduction steps and divisor-hit soundness for salted verifiable timed \
+    commitments"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
     Cslib.Crypto.AIROM.bfrom_saltedTcBind_le_root,
     Cslib.Crypto.AIROM.airom_saltedTcBind_le_root,
-    Cslib.Crypto.AIROM.bfrom_saltedTcBind_le_of_root_le,
     Cslib.Crypto.AIROM.airom_saltedTcBind_zero_le_of_root_le,
     Cslib.Crypto.AIROM.airom_saltedTcBind_le_of_root_le,
     Cslib.Crypto.AIROM.airom_saltedTcBind_le_two_of_root_le,
@@ -45,41 +44,43 @@ register_result "airom-salted-timed-commit-binding" where
     the message mask (tag mask at y = eval x t), reusing PietrzakVDF.eval and \
     WesolowskiVDF.prove/verify. Correctness of fast and forced opening is exact. Binding \
     (an accepted fast opening disagreeing with forced opening) reduces exactly, against every \
-    oracle and with no presampling loss, to the adaptive-root experiment (an accepted proof for \
-    y != eval x t). The BF-ROM, pure-ROM (S = 0), AI-ROM (1 <= P, 0 < slack; factor-two and \
-    balanced P = (S + k) * (T + 1) regimes), and Filter.Eventually Negligible theorems are \
-    intermediate reduction steps that assume a bound on the adaptive-root experiment against \
-    bit-fixing oracles; that random-oracle adaptive root assumption is a computational hardness \
-    assumption on G and is not derived. Divisor-hit soundness (every challenge a multiple of \
+    oracle and with no presampling loss, to the Fiat-Shamir non-interactive Wesolowski soundness \
+    experiment saltedTcRootExperiment (an accepted proof for y != eval x t under the \
+    oracle-derived challenge, distinct from interactive prime-challenge Adaptive Root). The \
+    pure-ROM (S = 0), AI-ROM (1 <= P, 0 < slack; factor-two and balanced P = (S + k) * (T + 1) \
+    regimes), and Filter.Eventually Negligible theorems are conditional reduction steps that \
+    assume a bound on saltedTcRootExperiment against bit-fixing oracles; that computational \
+    hardness assumption on G is not derived. Divisor-hit soundness (every challenge a multiple of \
     |G|) gives unconditional binding."
 
 register_result "airom-salted-timed-commit-hiding-bfrom" where
-  title := "BF-ROM hiding before t squarings for salted verifiable timed commitments"
+  title := "BF-ROM hiding-to-mask-hitting reduction and zero-query hiding for salted verifiable \
+    timed commitments"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
     Cslib.Crypto.AIROM.bfrom_saltedTcHide_le,
-    Cslib.Crypto.AIROM.bfrom_saltedTcHide_le_of_hit_le,
+    Cslib.Crypto.AIROM.bfrom_saltedTcHideCpa_le,
     Cslib.Crypto.AIROM.bfrom_saltedTcHide_zero_le
   ]
   corollaries := [
-    Cslib.Crypto.AIROM.bfrom_saltedTcHideCpa_le_of_hit_le,
     Cslib.Crypto.AIROM.bfrom_saltedTcHideHit_eq_zero
   ]
   review := .recorded
-  scope := "Library-original IND$-CPA and IND-CPA hiding in \
+  scope := "Library-original IND$-CPA and IND-CPA hiding-to-mask-hitting reductions in \
     CslibFrontier.Crypto.Models.AIROM.SaltedTimedCommit.HidingBFROM. Against every P-bit-fixing \
     oracle and arbitrary online adversary, the real commitment (x, m + H (a, mask, x, eval x t)) \
     and a uniformly masked commitment are distinguishable with advantage at most \
     P / (|Salt| * |G|) plus the probability that the adversary queries the mask point \
-    (a, mask, x, eval x t), proved by single-point resampling and sticky-latch hit bounds and \
-    valid for all P and t. The random-oracle model does not capture the sequentiality of t \
-    squarings, so the hitting term stays explicit (and is assumed bounded in the _of_hit_le \
-    steps), except for zero-query adversaries, where it vanishes unconditionally."
+    (a, mask, x, eval x t) (and twice that probability for two-message IND-CPA), proved by \
+    single-point resampling and sticky-latch hit bounds and valid for all P and t. The \
+    random-oracle model does not capture the sequentiality of t squarings, so the hitting term \
+    stays explicit, except for zero-query adversaries, where it vanishes unconditionally."
 
 register_result "airom-salted-timed-commit-hiding-airom" where
-  title := "Concrete and asymptotic AI-ROM hiding for salted verifiable timed commitments"
+  title := "Concrete and asymptotic AI-ROM hiding-to-mask-hitting reduction steps and zero-query \
+    hiding for salted verifiable timed commitments"
   topic := "cryptography"
   original := true
   sources := []

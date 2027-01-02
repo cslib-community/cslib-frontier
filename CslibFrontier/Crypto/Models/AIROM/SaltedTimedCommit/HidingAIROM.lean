@@ -16,7 +16,7 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
-# Salted Timed Commitments: Concrete and Asymptotic `AI-ROM` Hiding
+# Salted Timed Commitments: `AI-ROM` Hiding-to-Mask-Hitting Steps and Zero-Query Hiding
 
 This module lifts the `BF-ROM` hiding bounds of
 `CslibFrontier.Crypto.Models.AIROM.SaltedTimedCommit.HidingBFROM` to `(S, T)`-`AI-ROM` adversaries
@@ -68,7 +68,8 @@ public theorem airom_saltedTcHide_le_of_hit_le {S T P : ℕ} (t : ℕ) (m : R)
   airom_to_bfrom_distinguish_of_le (saltedTcHideRealExperiment t m) saltedTcHideIdealExperiment
     (fun _ hB => isQueryBounded_saltedTcHideRealExperiment t m hB)
     (fun _ hB => (isQueryBounded_saltedTcHideIdealExperiment hB).mono (Nat.le_succ _))
-    A hA hP hslack fun O σ => bfrom_saltedTcHide_le_of_hit_le t m O (A.online σ) (hHit O σ)
+    A hA hP hslack fun O σ =>
+      (bfrom_saltedTcHide_le t m O (A.online σ)).trans (add_le_add le_rfl (hHit O σ))
 
 /-- **Unconditional zero-query `AI-ROM` hiding.** For `(S, 0)`-`AI-ROM` adversaries the hitting
 term vanishes, for every `1 <= P` and `0 < slack`. -/
@@ -164,7 +165,9 @@ public theorem airom_saltedTcHideCpa_le_of_hit_le {S T P : ℕ} (t : ℕ) (m₀ 
     (saltedTcHideRealExperiment t m₁)
     (fun _ hB => isQueryBounded_saltedTcHideRealExperiment t m₀ hB)
     (fun _ hB => isQueryBounded_saltedTcHideRealExperiment t m₁ hB)
-    A hA hP hslack fun O σ => bfrom_saltedTcHideCpa_le_of_hit_le t m₀ m₁ O (A.online σ) (hHit O σ)
+    A hA hP hslack fun O σ =>
+      (bfrom_saltedTcHideCpa_le t m₀ m₁ O (A.online σ)).trans
+        (add_le_add le_rfl (mul_le_mul_of_nonneg_left (hHit O σ) (by norm_num)))
 
 end Concrete
 

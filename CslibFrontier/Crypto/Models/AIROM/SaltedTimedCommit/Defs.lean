@@ -38,16 +38,18 @@ squarings and unmasks `m`. The scheme reuses `PietrzakVDF.eval` and
 * `Cslib.Crypto.AIROM.saltedTcCommit`, `Cslib.Crypto.AIROM.saltedTcOpen`,
   `Cslib.Crypto.AIROM.saltedTcVerify`, `Cslib.Crypto.AIROM.saltedTcForceOpen`: honest commitment,
   fast opening, fast-opening verification, and forced opening.
-* `Cslib.Crypto.AIROM.saltedTcRootWin`: Wesolowski adaptive-root win predicate (an accepted proof
-  for a wrong output `y != eval x t` under the oracle-derived challenge).
+* `Cslib.Crypto.AIROM.saltedTcRootWin`: Fiat-Shamir non-interactive Wesolowski soundness win
+  predicate (an accepted proof for a wrong output `y != eval x t` under the oracle-derived
+  challenge; distinct from interactive prime-challenge Adaptive Root).
 * `Cslib.Crypto.AIROM.saltedTcBindExperiment`, `Cslib.Crypto.AIROM.saltedTcRootExperiment`,
   `Cslib.Crypto.AIROM.saltedTcBindGame`, `Cslib.Crypto.AIROM.saltedTcRootGame`: forced-vs-fast
-  opening consistency (binding) and adaptive-root experiments and `AI-ROM` games.
+  opening consistency (binding) and Fiat-Shamir Wesolowski soundness experiments and `AI-ROM`
+  games.
 * `Cslib.Crypto.AIROM.saltedTcHideRealExperiment`,
   `Cslib.Crypto.AIROM.saltedTcHideIdealExperiment`,
   `Cslib.Crypto.AIROM.saltedTcHideHitExperiment`, `Cslib.Crypto.AIROM.saltedTcHideRealGame`,
-  `Cslib.Crypto.AIROM.saltedTcHideIdealGame`, `Cslib.Crypto.AIROM.saltedTcHideHitGame`: real,
-  uniformly masked, and mask-point hitting hiding experiments and `AI-ROM` games.
+  `Cslib.Crypto.AIROM.saltedTcHideIdealGame`: real, uniformly masked, and mask-point hitting
+  hiding experiments and `AI-ROM` games.
 
 ## Main results
 
@@ -124,8 +126,9 @@ challenge and the commitment unmasks to `msg` at `out`. -/
     (com : SaltedTCCommitment G R) : R :=
   com.masked - H (a, .mask, com.point, eval com.point t)
 
-/-- Wesolowski adaptive-root win: the claimed output differs from `eval x t` and its proof
-verifies under the oracle-derived challenge. -/
+/-- Wesolowski Fiat-Shamir non-interactive soundness win: the claimed output differs from
+`eval x t` and its proof verifies under the oracle-derived challenge (distinct from interactive
+prime-challenge Adaptive Root). -/
 @[expose] public def saltedTcRootWin [DecidableEq G] (chal : R → ℕ) (t : ℕ) (a : Salt)
     (H : SaltedTCDomain Salt G → R) (com : SaltedTCCommitment G R) (op : SaltedTCOpening G R) :
     Bool :=
@@ -204,7 +207,8 @@ oracle queries). -/
   pure (decide (verify com.point op.out op.proof t (chal hc)) &&
     decide (com.masked = op.msg + hm) && !decide (com.masked - hf = op.msg))
 
-/-- Oracle program deciding the Wesolowski adaptive-root win (one oracle query). -/
+/-- Oracle program deciding the Fiat-Shamir non-interactive Wesolowski soundness win (one oracle
+query). -/
 @[expose] public def saltedTcRootCheck (chal : R → ℕ) (t : ℕ) (a : Salt)
     (com : SaltedTCCommitment G R) (op : SaltedTCOpening G R) :
     ProbOracleComp (fun _ : SaltedTCDomain Salt G => R) Bool := do
@@ -221,8 +225,10 @@ opening verifies but forced opening yields a different message. -/
   let z ← B a
   saltedTcBindCheck chal t a z.1 z.2
 
-/-- Wesolowski adaptive-root experiment in the random-oracle model: the adversary wins when its
-proof for a wrong output verifies under the oracle-derived challenge. -/
+/-- Fiat-Shamir non-interactive Wesolowski soundness experiment in the random-oracle model: the
+adversary wins when its proof for a wrong output verifies under the oracle-derived challenge. This
+is the non-interactive Fiat-Shamir variant, distinct from interactive prime-challenge Adaptive
+Root. -/
 @[expose] public noncomputable def saltedTcRootExperiment (chal : R → ℕ) (t : ℕ)
     (B : SaltedTCBindOnline Salt G R) :
     ProbOracleComp (fun _ : SaltedTCDomain Salt G => R) Bool := do
@@ -259,7 +265,7 @@ variable [DecidableEq Salt] [Fintype G] [Fintype R] {S : ℕ}
   airomGame (saltedTcBindExperiment chal t) A
 
 omit [AddCommGroup R] in
-/-- `AI-ROM` adaptive-root game. -/
+/-- `AI-ROM` Fiat-Shamir non-interactive Wesolowski soundness game. -/
 @[expose] public noncomputable def saltedTcRootGame [Nonempty R] (chal : R → ℕ) (t : ℕ)
     (A : SaltedTCBindAdversary Salt G R S) : Game :=
   airomGame (saltedTcRootExperiment chal t) A
@@ -343,11 +349,6 @@ variable {S : ℕ}
 @[expose] public noncomputable def saltedTcHideIdealGame [Nonempty R]
     (A : SaltedTCHideAdversary Salt G R S) : Game :=
   airomGame saltedTcHideIdealExperiment A
-
-/-- `AI-ROM` mask-point hitting game. -/
-@[expose] public noncomputable def saltedTcHideHitGame [Nonempty R] (t : ℕ)
-    (A : SaltedTCHideAdversary Salt G R S) : Game :=
-  airomGame (saltedTcHideHitExperiment t) A
 
 end Hiding
 

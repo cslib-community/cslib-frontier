@@ -9,31 +9,30 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedTimedCommit.Defs
 public import CslibFrontier.Crypto.Negligible
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Probability.PMF.UniformEval
-import Mathlib.Tactic.Positivity
 
 /-!
-# Salted Timed Commitments: Binding via Wesolowski Adaptive Roots in `BF-ROM` and `AI-ROM`
+# Salted Timed Commitments: Binding-to-Root Reduction Steps and Divisor-Hit Soundness
 
 This module proves that forced-vs-fast opening consistency (binding) of the salted timed
 commitment of `CslibFrontier.Crypto.Models.AIROM.SaltedTimedCommit.Defs` reduces exactly to the
-Wesolowski adaptive-root experiment `saltedTcRootExperiment`: an accepted fast opening that
-disagrees with forced opening must claim a wrong puzzle output `y != eval x t` and carry an
-accepted Wesolowski proof for it (`saltedTcRootWin_of_verify_of_ne`).
+Fiat-Shamir non-interactive Wesolowski soundness experiment `saltedTcRootExperiment` (distinct
+from interactive prime-challenge Adaptive Root): an accepted fast opening that disagrees with
+forced opening must claim a wrong puzzle output `y != eval x t` and carry an accepted Wesolowski
+proof for it (`saltedTcRootWin_of_verify_of_ne`).
 
 **Scope disclosure (intermediate reduction steps).** Except for the exact reductions
 (`bfrom_saltedTcBind_le_root`, `airom_saltedTcBind_le_root`) and the divisor-hit soundness
-results, every theorem assumes a bound on the adaptive-root experiment against bit-fixing oracles
-(the random-oracle form of Wesolowski's adaptive root assumption). That assumption is a
-computational hardness assumption on the group and is not derived here; for groups of known order
-it is false in general (`WesolowskiVDF.forge_of_order_dvd`).
+results, every theorem assumes a bound on `saltedTcRootExperiment` against bit-fixing oracles
+(the Fiat-Shamir random-oracle form of Wesolowski soundness, not interactive prime-challenge
+Adaptive Root). That assumption is a computational hardness assumption on the group and is not
+derived here; for groups of known order it is false in general (`WesolowskiVDF.forge_of_order_dvd`).
 
 ## Main results
 
 * `Cslib.Crypto.AIROM.bfrom_saltedTcBind_le_root`, `Cslib.Crypto.AIROM.airom_saltedTcBind_le_root`:
-  exact `BF-ROM` and `AI-ROM` reductions from binding to the adaptive-root experiment.
-* `Cslib.Crypto.AIROM.bfrom_saltedTcBind_le_of_root_le`: `(P, T)`-`BF-ROM` binding step.
+  exact `BF-ROM` and `AI-ROM` reductions from binding to `saltedTcRootExperiment`.
 * `Cslib.Crypto.AIROM.airom_saltedTcBind_zero_le_of_root_le`: junk-free pure-ROM (`S = 0`) step.
 * `Cslib.Crypto.AIROM.airom_saltedTcBind_le_of_root_le`,
   `Cslib.Crypto.AIROM.airom_saltedTcBind_le_two_of_root_le`,
@@ -54,36 +53,6 @@ open Cslib.Crypto.Protocols.WesolowskiVDF (prove verify verify_iff)
 open scoped NNReal Probability
 
 /-! ### Oracle-Level Reduction -/
-
-section Helpers
-
-private theorem prob_bind_unifFin_tc {γ : Type} (m : ℕ) (f : Fin (m + 1) → ProbComp γ)
-    (g : γ → ProbComp Bool) :
-    Pr[(OracleComp.query m >>= f) >>= g] =
-      ((m + 1 : ℕ) : ℝ)⁻¹ * ∑ c : Fin (m + 1), Pr[f c >>= g] := by
-  change Pr[ProbComp.unifFin m >>= fun c => f c >>= g] = _
-  rw [ProbComp.probability_bind, ProbComp.eval_unifFin,
-    Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, Fintype.card_fin, div_eq_inv_mul]
-
-private theorem prob_bind_le_tc {γ : Type} (p : ProbComp γ) (f g : γ → ProbComp Bool)
-    (hle : ∀ x, Pr[f x] ≤ Pr[g x]) : Pr[p >>= f] ≤ Pr[p >>= g] := by
-  induction p using OracleComp.induction with
-  | pure x => exact hle x
-  | query_bind m cont ih =>
-    change Pr[(OracleComp.query m >>= cont) >>= f] ≤ Pr[(OracleComp.query m >>= cont) >>= g]
-    rw [prob_bind_unifFin_tc, prob_bind_unifFin_tc]
-    exact mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun c _ => ih c) (by positivity)
-
-private theorem prob_pmf_bind_le {α : Type} (μ : PMF α) {k₁ k₂ : α → PMF Bool}
-    (hle : ∀ v, (k₁ v true).toReal ≤ (k₂ v true).toReal) :
-    ((μ.bind k₁) true).toReal ≤ ((μ.bind k₂) true).toReal := by
-  refine ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_
-  rw [PMF.bind_apply, PMF.bind_apply]
-  refine tsum_le_tsum fun v => ?_
-  have h := (ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp (hle v)
-  gcongr
-
-end Helpers
 
 section Reduction
 
@@ -107,40 +76,42 @@ private theorem run_saltedTcRootCheck (chal : R → ℕ) (t : ℕ) (a : Salt)
 variable [Fintype Salt] [Nonempty Salt]
 
 /-- Pointwise oracle-level reduction: against every fixed oracle `H`, the binding experiment
-succeeds at most as often as the adaptive-root experiment. -/
-private theorem prob_run_saltedTcBind_le_root (chal : R → ℕ) (t : ℕ)
+succeeds at most as often as `saltedTcRootExperiment`. -/
+private theorem succProbability_run_saltedTcBind_le_root (chal : R → ℕ) (t : ℕ)
     (B : SaltedTCBindOnline Salt G R) (H : SaltedTCDomain Salt G → R) :
-    Pr[(saltedTcBindExperiment chal t B).run fun q => pure (H q)] ≤
-      Pr[(saltedTcRootExperiment chal t B).run fun q => pure (H q)] := by
+    Game.succProbability
+        (ProbComp.eval ((saltedTcBindExperiment chal t B).run fun q => pure (H q))) ≤
+      Game.succProbability
+        (ProbComp.eval ((saltedTcRootExperiment chal t B).run fun q => pure (H q))) := by
   simp only [saltedTcBindExperiment, saltedTcRootExperiment, run_bind, run_sample,
-    run_saltedTcBindCheck, run_saltedTcRootCheck]
-  refine prob_bind_le_tc _ _ _ fun a => prob_bind_le_tc _ _ _ fun z => ?_
-  rw [ProbComp.probability_pure, ProbComp.probability_pure]
+    run_saltedTcBindCheck, run_saltedTcRootCheck, ProbComp.eval_bind]
+  refine Game.succProbability_bind_mono_on_support _ fun a _ =>
+    Game.succProbability_bind_mono_on_support _ fun z _ => ?_
+  simp only [ProbComp.eval_pure, Game.succProbability, PMF.pure_apply]
   cases hb : (saltedTcVerify chal t a H z.1 z.2 && !decide (saltedTcForceOpen t a H z.1 = z.2.msg))
-  · positivity
+  · simp
   · simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at hb
     rw [saltedTcRootWin_of_verify_of_ne hb.left hb.right]
 
 variable [DecidableEq Salt] [Fintype G] [Fintype R]
 
 /-- **Exact `BF-ROM` reduction.** Against every bit-fixing oracle, binding success is at most the
-adaptive-root success of the same online adversary. -/
+Fiat-Shamir Wesolowski soundness success of the same online adversary. -/
 public theorem bfrom_saltedTcBind_le_root {P : ℕ} (chal : R → ℕ) (t : ℕ)
     (O : BitFixingOracle (SaltedTCDomain Salt G) R P) (B : SaltedTCBindOnline Salt G R) :
     (Game.succProbability (bfromGame O (saltedTcBindExperiment chal t) B) : ℝ) ≤
-      Game.succProbability (bfromGame O (saltedTcRootExperiment chal t) B) := by
-  rw [Game.coe_succProbability, Game.coe_succProbability, bfromGame, bfromGame]
-  exact prob_pmf_bind_le O.toPMF fun H => prob_run_saltedTcBind_le_root chal t B H
+      Game.succProbability (bfromGame O (saltedTcRootExperiment chal t) B) :=
+  NNReal.coe_le_coe.mpr <| Game.succProbability_bind_mono_on_support O.toPMF fun H _ =>
+    succProbability_run_saltedTcBind_le_root chal t B H
 
 /-- **Exact `AI-ROM` reduction.** For every `(S, T)`-`AI-ROM` adversary, binding success is at
-most adaptive-root success, with no presampling loss. -/
+most Fiat-Shamir Wesolowski soundness success, with no presampling loss. -/
 public theorem airom_saltedTcBind_le_root {S : ℕ} (chal : R → ℕ) (t : ℕ)
     (A : SaltedTCBindAdversary Salt G R S) :
     (Game.succProbability (saltedTcBindGame chal t A) : ℝ) ≤
-      Game.succProbability (saltedTcRootGame chal t A) := by
-  rw [Game.coe_succProbability, Game.coe_succProbability, saltedTcBindGame, saltedTcRootGame,
-    airomGame, airomGame]
-  exact prob_pmf_bind_le _ fun H => prob_run_saltedTcBind_le_root chal t _ H
+      Game.succProbability (saltedTcRootGame chal t A) :=
+  NNReal.coe_le_coe.mpr <| Game.succProbability_bind_mono_on_support _ fun H _ =>
+    succProbability_run_saltedTcBind_le_root chal t _ H
 
 end Reduction
 
@@ -150,14 +121,6 @@ section Concrete
 
 variable {Salt G R : Type} [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [CommGroup G]
   [Fintype G] [DecidableEq G] [AddCommGroup R] [Fintype R] [DecidableEq R]
-
-/-- Intermediate reduction step (not a standalone security theorem): `(P, T)`-`BF-ROM` binding
-from an assumed adaptive-root bound `hRoot` on the same online adversary. -/
-public theorem bfrom_saltedTcBind_le_of_root_le {P : ℕ} (chal : R → ℕ) (t : ℕ)
-    (O : BitFixingOracle (SaltedTCDomain Salt G) R P) (B : SaltedTCBindOnline Salt G R) {ε : ℝ}
-    (hRoot : (Game.succProbability (bfromGame O (saltedTcRootExperiment chal t) B) : ℝ) ≤ ε) :
-    (Game.succProbability (bfromGame O (saltedTcBindExperiment chal t) B) : ℝ) ≤ ε :=
-  (bfrom_saltedTcBind_le_root chal t O B).trans hRoot
 
 /-- Intermediate reduction step (not a standalone security theorem): junk-free pure-ROM
 (`S = 0`) binding from an assumed adaptive-root bound against bit-fixing oracles with no fixed

@@ -15,27 +15,27 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
-# Salted Timed Commitments: Concrete `BF-ROM` Hiding Before `t` Squarings
+# Salted Timed Commitments: `BF-ROM` Hiding-to-Mask-Hitting Reduction and Zero-Query Hiding
 
-This module proves the concrete `BF-ROM` hiding bound for the salted timed commitment of
-`CslibFrontier.Crypto.Models.AIROM.SaltedTimedCommit.Defs`: against every `P`-bit-fixing oracle
-and arbitrary online adversary, the real commitment to `m` is indistinguishable from a uniformly
-masked commitment up to `P / (|Salt| * |G|)` plus the probability that the adversary queries the
-mask point `(a, mask, x, eval x t)`.
+This module proves the concrete `BF-ROM` hiding-to-mask-hitting reduction for the salted timed
+commitment of `CslibFrontier.Crypto.Models.AIROM.SaltedTimedCommit.Defs`: against every
+`P`-bit-fixing oracle and arbitrary online adversary, the real commitment to `m` is
+indistinguishable from a uniformly masked commitment up to `P / (|Salt| * |G|)` plus the probability
+that the adversary queries the mask point `(a, mask, x, eval x t)` (and twice that probability in
+two-message IND-CPA form).
 
-The mask point can only be queried after computing `eval x t`, which takes `t` sequential
-squarings; the random-oracle model does not capture sequentiality, so the mask-point hitting
-probability is kept explicit (`saltedTcHideHitExperiment`) and bounded only under an assumed
-premise (rule-2 `_of_hit_le` steps), except for zero-query adversaries (`T = 0`), where it vanishes
-unconditionally.
+The random-oracle model does not capture the sequentiality of `t` squarings, so the mask-point
+hitting probability is kept explicit (`saltedTcHideHitExperiment`) here and only assumed bounded
+in the downstream `AI-ROM` reduction steps (`SaltedTimedCommit.HidingAIROM`), except for
+zero-query adversaries (`T = 0`), where it vanishes unconditionally.
 
 ## Main results
 
-* `Cslib.Crypto.AIROM.bfrom_saltedTcHide_le`: IND$-CPA-style `BF-ROM` hiding with explicit
-  mask-point hitting term.
-* `Cslib.Crypto.AIROM.bfrom_saltedTcHide_le_of_hit_le`: intermediate step under a hitting premise.
+* `Cslib.Crypto.AIROM.bfrom_saltedTcHide_le`: IND$-CPA-style `BF-ROM` hiding-to-mask-hitting
+  reduction.
 * `Cslib.Crypto.AIROM.bfrom_saltedTcHide_zero_le`: unconditional bound for zero-query adversaries.
-* `Cslib.Crypto.AIROM.bfrom_saltedTcHideCpa_le_of_hit_le`: IND-CPA (two-message) form.
+* `Cslib.Crypto.AIROM.bfrom_saltedTcHideCpa_le`: two-message IND-CPA `BF-ROM`
+  hiding-to-mask-hitting reduction.
 -/
 
 namespace Cslib.Crypto.AIROM
@@ -357,16 +357,6 @@ public theorem bfrom_saltedTcHide_le {P : ℕ} (t : ℕ) (m : R)
     exact ⟨h1, h3⟩
   · exact div_le_div_of_nonneg_right (by exact_mod_cast O.card_le) (by positivity)
 
-/-- Intermediate reduction step (not a standalone security theorem): `BF-ROM` hiding for an
-arbitrary online adversary from an assumed bound `hHit` on its mask-point hitting probability. -/
-public theorem bfrom_saltedTcHide_le_of_hit_le {P : ℕ} (t : ℕ) (m : R)
-    (O : BitFixingOracle (SaltedTCDomain Salt G) R P) (B : SaltedTCHideOnline Salt G R) {ε : ℝ}
-    (hHit : (Game.succProbability (bfromGame O (saltedTcHideHitExperiment t) B) : ℝ) ≤ ε) :
-    (Game.advantage (bfromGame O (saltedTcHideRealExperiment t m) B)
-      (bfromGame O saltedTcHideIdealExperiment B) : ℝ) ≤
-      (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card G : ℝ)) + ε :=
-  (bfrom_saltedTcHide_le t m O B).trans (add_le_add le_rfl hHit)
-
 /-- **Unconditional zero-query `BF-ROM` hiding.** Adversaries making no oracle queries distinguish
 the real commitment from a uniformly masked one with advantage at most `P / (|Salt| * |G|)`. -/
 public theorem bfrom_saltedTcHide_zero_le {P : ℕ} (t : ℕ) (m : R)
@@ -377,42 +367,38 @@ public theorem bfrom_saltedTcHide_zero_le {P : ℕ} (t : ℕ) (m : R)
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card G : ℝ)) := by
   simpa [bfrom_saltedTcHideHit_eq_zero t O hB] using bfrom_saltedTcHide_le t m O B
 
-/-- Intermediate reduction step (not a standalone security theorem): two-message IND-CPA
-`BF-ROM` hiding for an arbitrary online adversary from an assumed mask-point hitting bound
-`hHit`. -/
-public theorem bfrom_saltedTcHideCpa_le_of_hit_le {P : ℕ} (t : ℕ) (m₀ m₁ : R)
-    (O : BitFixingOracle (SaltedTCDomain Salt G) R P) (B : SaltedTCHideOnline Salt G R) {ε : ℝ}
-    (hHit : (Game.succProbability (bfromGame O (saltedTcHideHitExperiment t) B) : ℝ) ≤ ε) :
+/-- **Concrete `BF-ROM` hiding (IND-CPA form).** Against every `P`-bit-fixing oracle and arbitrary
+online adversary `B`, real commitments to `m0` and `m1` are distinguishable with advantage at most
+`P / (|Salt| * |G|)` plus twice the probability of querying the mask point `(a, mask, x, eval x t)`
+in the ideal experiment. Valid for all `P` and `t`. -/
+public theorem bfrom_saltedTcHideCpa_le {P : ℕ} (t : ℕ) (m₀ m₁ : R)
+    (O : BitFixingOracle (SaltedTCDomain Salt G) R P) (B : SaltedTCHideOnline Salt G R) :
     (Game.advantage (bfromGame O (saltedTcHideRealExperiment t m₀) B)
-      (bfromGame O (saltedTcHideRealExperiment t m₁) B) : ℝ) ≤
-      (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card G : ℝ)) + 2 * ε := by
-  have hmain : (Game.advantage (bfromGame O (saltedTcHideRealExperiment t m₀) B)
       (bfromGame O (saltedTcHideRealExperiment t m₁) B) : ℝ) ≤
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card G : ℝ)) +
         2 * Game.succProbability (bfromGame O (saltedTcHideHitExperiment t) B) := by
-    rw [Game.coe_advantage, bfromGame, bfromGame, bfromGame, prob_bfromGame_eq, prob_bfromGame_eq,
-      prob_bfromGame_eq]
-    simp only [prob_run_saltedTcHideReal, prob_run_saltedTcHideHit, sum_mul_avgSG]
-    rw [avgSG_sum_sub]
-    refine (abs_avgSG_le_of_le _ _ fun a x =>
-      abs_point_two_sub_le O (a, .mask, x, eval x t) m₀ m₁ fun c => B (a, ⟨x, c⟩)).trans ?_
-    rw [avgSG_add]
-    have hmul : avgSG (fun a x => 2 * ∑ H, (O.toPMF H).toReal *
+  rw [Game.coe_advantage, bfromGame, bfromGame, bfromGame, prob_bfromGame_eq, prob_bfromGame_eq,
+    prob_bfromGame_eq]
+  simp only [prob_run_saltedTcHideReal, prob_run_saltedTcHideHit, sum_mul_avgSG]
+  rw [avgSG_sum_sub]
+  refine (abs_avgSG_le_of_le _ _ fun a x =>
+    abs_point_two_sub_le O (a, .mask, x, eval x t) m₀ m₁ fun c => B (a, ⟨x, c⟩)).trans ?_
+  rw [avgSG_add]
+  have hmul : avgSG (fun a x => 2 * ∑ H, (O.toPMF H).toReal *
+      ((Fintype.card R : ℝ)⁻¹ * ∑ c : R,
+        predHitProb H (fun q => decide (q = (a, .mask, x, eval x t))) (B (a, ⟨x, c⟩)))) =
+      2 * avgSG (fun a x => ∑ H, (O.toPMF H).toReal *
         ((Fintype.card R : ℝ)⁻¹ * ∑ c : R,
-          predHitProb H (fun q => decide (q = (a, .mask, x, eval x t))) (B (a, ⟨x, c⟩)))) =
-        2 * avgSG (fun a x => ∑ H, (O.toPMF H).toReal *
-          ((Fintype.card R : ℝ)⁻¹ * ∑ c : R,
-            predHitProb H (fun q => decide (q = (a, .mask, x, eval x t))) (B (a, ⟨x, c⟩)))) := by
-      simp only [avgSG, ← Finset.mul_sum]
-      ring
-    rw [hmul]
-    refine add_le_add ((avgSG_indicator_le (fun a x => (a, SaltedTCTag.mask, x, eval x t))
-      (fun a x a' x' h => ?_) O.fixed).trans ?_) le_rfl
-    · simp only [Prod.mk.injEq] at h
-      obtain ⟨h1, -, h3, -⟩ := h
-      exact ⟨h1, h3⟩
-    · exact div_le_div_of_nonneg_right (by exact_mod_cast O.card_le) (by positivity)
-  linarith
+          predHitProb H (fun q => decide (q = (a, .mask, x, eval x t))) (B (a, ⟨x, c⟩)))) := by
+    simp only [avgSG, ← Finset.mul_sum]
+    ring
+  rw [hmul]
+  refine add_le_add ((avgSG_indicator_le (fun a x => (a, SaltedTCTag.mask, x, eval x t))
+    (fun a x a' x' h => ?_) O.fixed).trans ?_) le_rfl
+  · simp only [Prod.mk.injEq] at h
+    obtain ⟨h1, -, h3, -⟩ := h
+    exact ⟨h1, h3⟩
+  · exact div_le_div_of_nonneg_right (by exact_mod_cast O.card_le) (by positivity)
 
 end Bounds
 
