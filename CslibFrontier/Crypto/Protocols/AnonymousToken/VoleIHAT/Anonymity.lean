@@ -396,7 +396,8 @@ private lemma g1OnG2_redeem_step (prefixOfKey : Key → Prefix)
             ⟨if h then key₁ else key₀, ctr, s, O.com (if h then key₁ else key₀), salt, i⟩) =
           true :=
         (hR O _ _).mpr ⟨hrel, rfl⟩
-      simp only [runWith_norm, VoleVitH.idealPVHandler, hdec, ↓reduceIte, hOder, PMF.map_comp,
+      rw [hOder] at hdec
+      simp only [runWith_norm, VoleVitH.idealPVHandler, hOder, hdec, ↓reduceIte, PMF.map_comp,
         Function.comp_def, Prod.map, id_eq, List.map_append, List.map_singleton]
   · simp [hcond, runWith_norm, pmf_norm]
 
