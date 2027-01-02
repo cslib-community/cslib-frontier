@@ -462,6 +462,169 @@ private example :
     simp only [Fintype.card_fin]
     norm_num)
 
+private example :
+    let A : TicketAdversary Unit Unit Unit Unit Unit 8 0 :=
+      { preprocess := fun _ i => i.elim0
+        online := fun _ c =>
+          match c.2 with
+          | none =>
+            ProbOracleComp.query (c.1, .ticketTag () () 0) >>= fun t =>
+              pure (.inl (.openTk ⟨(), 0, t⟩ ()))
+          | some _ => pure (.inr true) }
+    0 < (Game.succProbability (ticketIntCtxtGame 1 A) : ℝ) := by
+  intro A
+  have h1 : Pr[ticketIntCtxtGame 1 A] = 1 := by
+    rw [ticketIntCtxtGame]
+    exact airomGame_prob_eq_one_of_forall (ticketIntCtxtExp 1) A fun H => by
+      simp only [A, ticketIntCtxtExp, ticketIntCtxtLoop, run_bind, run_sample, run_query,
+        run_openTicketM, run_pure, bind_assoc, pure_bind, openTicket, ite_true,
+        Option.isSome_some, List.not_mem_nil, not_false_eq_true, and_self, decide_true,
+        Bool.or_true, ProbComp.probability_bind, ProbComp.eval_uniform,
+        Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_unique, Nat.cast_one,
+        inv_one, one_mul, Finset.univ_unique, PUnit.default_eq_unit, Finset.sum_singleton,
+        ProbComp.eval_pure, PMF.pure_apply, ENNReal.toReal_one]
+  rw [Game.coe_succProbability, h1]
+  norm_num
+
+private example :
+    let A : TicketAdversary Unit Unit Unit Unit Unit 8 0 :=
+      { preprocess := fun _ i => i.elim0
+        online := fun _ c =>
+          match c.2 with
+          | none =>
+            ProbOracleComp.query (c.1, .ticketTag () () 0) >>= fun t =>
+              pure (.inl (.openTk ⟨(), 0, t⟩ ()))
+          | some (_, .inr (some _)) => pure (.inr true)
+          | some _ => pure (.inr false) }
+    0 < (Game.advantage (ticketCcaRealGame 1 A) (ticketCcaIdealGame 1 A) : ℝ) := by
+  intro A
+  have hr : Pr[ticketCcaRealGame 1 A] = 1 := by
+    rw [ticketCcaRealGame]
+    exact airomGame_prob_eq_one_of_forall (ticketCcaRealExp 1) A fun H => by
+      simp only [A, ticketCcaRealExp, ticketCcaRealLoop, run_bind, run_sample, run_query,
+        run_openTicketM, run_pure, bind_assoc, pure_bind, openTicket,
+        List.not_mem_nil, ↓reduceIte, ProbComp.probability_bind, ProbComp.eval_uniform,
+        Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_unique, Nat.cast_one,
+        inv_one, one_mul, Finset.univ_unique, PUnit.default_eq_unit, Finset.sum_singleton,
+        ProbComp.eval_pure, PMF.pure_apply, ENNReal.toReal_one]
+  have hi : Pr[ticketCcaIdealGame 1 A] ≤ 0 := by
+    rw [ticketCcaIdealGame]
+    exact airomGame_prob_le_of_forall (ticketCcaIdealExp 1) A fun H => by
+      simp only [A, ticketCcaIdealExp, ticketCcaIdealLoop, run_bind, run_sample, run_query,
+        run_pure, bind_assoc, pure_bind, ProbComp.probability_bind, ProbComp.eval_uniform,
+        Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_unique, Nat.cast_one,
+        inv_one, one_mul, Finset.univ_unique, PUnit.default_eq_unit, Finset.sum_singleton,
+        ProbComp.eval_pure, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
+        ENNReal.toReal_zero, le_rfl]
+  rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability, hr]
+  linarith [le_abs_self (1 - Pr[ticketCcaIdealGame 1 A])]
+
+private example :
+    let A : TicketAdversary (Fin 4) (Fin 64) (Fin 64) Unit Unit 8 0 :=
+      { preprocess := fun _ i => i.elim0
+        online := fun _ c =>
+          match c.2 with
+          | none =>
+            ProbOracleComp.query (c.1, .ticketTag 0 0 0) >>= fun t =>
+              pure (.inl (.openTk ⟨0, 0, t⟩ ()))
+          | some (_, .inr (some _)) => pure (.inr true)
+          | some _ => pure (.inr false) }
+    (Game.advantage (ticketCcaRealGame 1 A) (ticketCcaIdealGame 1 A) : ℝ) < 1 := by
+  intro A
+  have hA : A.IsQueryBounded 1 :=
+    AIROMAdversary.isQueryBounded_of_forall fun _ c => by
+      dsimp only [A]
+      cases c.2 with
+      | none => exact (IsQueryBounded.query _).bind fun _ => .pure _ 0
+      | some p =>
+        rcases p with ⟨_, tk | opt⟩
+        · exact .pure _ 1
+        · cases opt with
+          | none => exact .pure _ 1
+          | some _ => exact .pure _ 1
+  have h := airom_ticketCca_zero_advice_le (q := 1) (T := 1) A hA
+  refine h.trans_lt (by
+    simp only [Fintype.card_fin]
+    norm_num)
+
+private example :
+    let A : ResumpAdversary Unit Unit Unit Unit (Option (BitString 8)) 8 0 :=
+      { preprocess := fun _ i => i.elim0
+        online := fun _ c =>
+          match c.2 with
+          | none => pure (.query .issue none)
+          | some (_, .issue tk) =>
+            ProbOracleComp.query (c.1, .ticketPad () ()) >>= fun pad =>
+              pure (.query (.resume tk ()) (some (tk.body + pad)))
+          | some (some rms, .resume (some out)) =>
+            ProbOracleComp.query (c.1, .tagRes rms () ()) >>= fun sk' =>
+              pure (.done (decide (out.sessionKey = sk')))
+          | some _ => pure (.done false) }
+    0 < (Game.advantage (resumpRealGame 2 A) (resumpIdealGame 2 A) : ℝ) := by
+  intro A
+  have hr : Pr[resumpRealGame 2 A] = 1 := by
+    rw [resumpRealGame]
+    exact airomGame_prob_eq_one_of_forall (resumpRealExp 2) A fun H => by
+      have hB_ne : (Fintype.card (BitString 8) : ℝ) ≠ 0 := by
+        have hc : Fintype.card (BitString 8) = 256 := by simp [BitString]
+        rw [hc]
+        norm_num
+      simp only [A, resumpRealExp, resumpRealLoop, run_bind, run_sample, run_sealTicketM,
+        run_openTicketM, run_deriveResumpKeyM, run_query, run_pure, bind_assoc, pure_bind,
+        openTicket_sealTicket, deriveResumpKey, ProbComp.eval_uniform, ProbComp.eval_bind,
+        ProbComp.eval_pure]
+      simp only [sealTicket, BitString.add_cancel_right]
+      simp_rw [Probability.PMF.uniformOfFintype_bind_apply_toReal]
+      simp only [decide_true, PMF.pure_apply, ite_true, ENNReal.toReal_one, Finset.sum_const,
+        Finset.card_univ, nsmul_eq_mul, mul_one, Fintype.card_unique, Nat.cast_one, div_one,
+        div_self hB_ne]
+  have hi : Pr[resumpIdealGame 2 A] ≤ 1 / 256 := by
+    rw [resumpIdealGame]
+    exact airomGame_prob_le_of_forall (resumpIdealExp 2) A fun H => by
+      have hcard_b : Fintype.card (BitString 8) = 256 := by simp [BitString]
+      have hcard_tk : (Fintype.card (SessionTicket Unit 8) : ℝ) ≠ 0 := by
+        rw [card_sessionTicket_unit]
+        norm_num
+      simp only [A, resumpIdealExp, resumpIdealLoop, run_bind, run_sample, run_query, run_pure,
+        bind_assoc, pure_bind, List.mem_singleton, ↓reduceIte, ProbComp.eval_uniform,
+        ProbComp.eval_bind, ProbComp.eval_pure]
+      simp_rw [Probability.PMF.uniformOfFintype_bind_apply_toReal]
+      simp only [Fintype.card_unique, Nat.cast_one, div_one, Finset.univ_unique,
+        PUnit.default_eq_unit, hcard_b, PMF.pure_apply, eq_comm (a := true),
+        decide_eq_true_eq, apply_ite ENNReal.toReal, ENNReal.toReal_one, ENNReal.toReal_zero,
+        Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, Nat.cast_ofNat, Finset.sum_const,
+        Finset.card_univ, Finset.card_singleton, nsmul_eq_mul, one_mul]
+      exact (mul_div_cancel_left₀ _ hcard_tk).le
+  rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability, hr]
+  linarith [le_abs_self (1 - Pr[resumpIdealGame 2 A])]
+
+private example :
+    let A : ResumpAdversary (Fin 4) (Fin 64) (Fin 64) (Fin 64) Unit 8 0 :=
+      { preprocess := fun _ i => i.elim0
+        online := fun _ c =>
+          match c.2 with
+          | none => pure (.query .issue ())
+          | some (_, .issue tk) => pure (.query (.resume tk 0) ())
+          | some (_, .resume (some _)) => pure (.done true)
+          | some (_, .resume none) => pure (.done false) }
+    (Game.advantage (resumpRealGame 2 A) (resumpIdealGame 2 A) : ℝ) < 1 := by
+  intro A
+  have hA : A.IsQueryBounded 0 :=
+    AIROMAdversary.isQueryBounded_of_forall fun _ c => by
+      dsimp only [A]
+      cases c.2 with
+      | none => exact .pure _ 0
+      | some p =>
+        rcases p with ⟨_, tk | opt⟩
+        · exact .pure _ 0
+        · cases opt with
+          | none => exact .pure _ 0
+          | some _ => exact .pure _ 0
+  have h := airom_resump_zero_advice_le (q := 2) (T := 0) A hA
+  refine h.trans_lt (by
+    simp only [Fintype.card_fin]
+    norm_num)
+
 private example {q : ℕ → ℕ}
     (A : ∀ lam, ResumpAdversary (BitString lam) (BitString lam) (BitString lam) (BitString lam)
       Unit lam (2 ^ lam))
