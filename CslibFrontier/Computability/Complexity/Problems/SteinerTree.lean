@@ -494,8 +494,6 @@ private theorem check_iff (x : SteinerTreeInstance) {l : List (ℕ × ℕ)} (hl 
   have hle : ∀ p ∈ l.toFinset, p.1 ≤ p.2 :=
     fun p hp => mem_candidates (hsub p (List.mem_toFinset.1 hp))
   have hU := toFinset_treeVertices x l
-  have hE : ∀ e ∈ treeEdges l.toFinset, ∀ v ∈ e, v ∈ treeVerts x l.toFinset :=
-    fun e he v hv => mem_treeVerts_of_mem he hv
   have hedges : (∀ p ∈ l, p.1 ≠ p.2 ∧
       ((p.1, p.2) ∈ x.graph.toGraph.edges ∨ (p.2, p.1) ∈ x.graph.toGraph.edges)) ↔
       (↑(treeEdges l.toFinset) : Set (Sym2 ℕ)) ⊆ x.graph.toGraph.toSimpleGraph.edgeSet := by
@@ -516,11 +514,11 @@ private theorem check_iff (x : SteinerTreeInstance) {l : List (ℕ × ℕ)} (hl 
   · rintro ⟨⟨⟨hed, hvr⟩, hc⟩, hw⟩
     have hsubE := hedges.1 hed
     refine ⟨fun v hv => (hvr v (by rwa [← hU, List.mem_toFinset] at hv)).1, hsubE,
-      (isTreeOn_iff (not_isDiag_of_subset hsubE)).2 ⟨hE, ?_, fun u hu v hv => ?_, hc⟩, hw⟩
+      (isTreeOn_iff (not_isDiag_of_subset hsubE)).2 ⟨fun _ he _ hv => mem_treeVerts_of_mem he hv,
+        ?_, fun u hu v hv => ?_, hc⟩, hw⟩
     · exact Finset.card_pos.1 (by omega)
-    · have hu' := (hvr u (by rwa [← hU, List.mem_toFinset] at hu)).2
-      have hv' := (hvr v (by rwa [← hU, List.mem_toFinset] at hv)).2
-      exact hu'.symm.trans hv'
+    · exact (hvr u (by rwa [← hU, List.mem_toFinset] at hu)).2.symm.trans
+        (hvr v (by rwa [← hU, List.mem_toFinset] at hv)).2
   · rintro ⟨hdecl, hsubE, hT, hw⟩
     obtain ⟨-, hne, hr, hc⟩ := (isTreeOn_iff (not_isDiag_of_subset hsubE)).1 hT
     have hhead : (treeVertices x l).headD 0 ∈ treeVerts x l.toFinset := by
