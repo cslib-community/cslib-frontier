@@ -170,11 +170,6 @@ has not lost, or the enforcer and the avoider has lost. -/
     (first : Role) : PerfectInfoGame C :=
   game cells first first.other fun B => decide (¬ AvoiderLost A B) == (first == .avoider)
 
-private theorem avoiderEnforcerGame_eq_boardGame [Fintype J] (first : Role) :
-    avoiderEnforcerGame cells A first =
-      boardGame cells (fun B => ¬ AvoiderLost A B) .avoider .enforcer first.toSide := by
-  cases first <;> rfl
-
 /-- **Backward induction over boards agrees with backward induction over plays**: after the moves
 `x` of a play, with at most `k` moves left, the avoider can force a win from the board of `x`
 exactly when the avoider, as a player of `avoiderEnforcerGame`, can force a win from `x` in `k`
