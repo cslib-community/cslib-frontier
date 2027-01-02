@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.MaxCut.Local
 import CslibFrontier.Computability.Complexity.Problems.MaxCut.Reference
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.PolyTime
 
@@ -131,12 +130,14 @@ private theorem relative_bne (side : ℕ → Bool) (x y : ℕ) :
 private theorem relative_flip (side : ℕ → Bool) {v : ℕ} (hv : v ≠ 0) :
     relative (Function.update side v (!side v)) =
       Function.update (relative side) v (!(relative side v)) := by
+  have hzero : Function.update side v (!side v) 0 = side 0 :=
+    Function.update_of_ne hv.symm _ _
   funext w
   by_cases hw : w = v
   · subst w
-    simp only [relative, Function.update_self, Function.update_of_ne hv.symm]
+    simp only [relative, Function.update_self, hzero]
     cases side v <;> cases side 0 <;> rfl
-  · simp only [relative, Function.update_of_ne hw, Function.update_of_ne hv.symm]
+  · simp only [relative, Function.update_of_ne hw, hzero]
 
 private theorem labels_subset_endpoints (c : Clause) :
     ∀ v ∈ c.labels, v ∈ endpoints (clauseEdges c) := by
