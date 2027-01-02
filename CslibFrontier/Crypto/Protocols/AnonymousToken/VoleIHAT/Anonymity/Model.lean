@@ -631,11 +631,13 @@ theorem isCostBounded_romDef3ToPV_ro [DecidableEq Context] [DecidableEq Target]
 
 private lemma redeemViaProve_realPV_eq [DecidableEq Target]
     [DecidableEq HQ] [Fintype HOut] [Nonempty HOut]
+    (R : RedeemInstance PK Context Challenge Nullifier →
+      Prefix × RedeemWitness Key Preimage ComDigest Salt → Bool)
+    (hR : ∀ x w, R x w = true ↔ (p.vith O).rel x w.2 ∧ w.1 = prefixOfKey w.2.key)
     (e : VoleMoleEndorsement Key Salt Preimage) (P : List PK) (ctxIss ctxRed : Context)
     (chal : Challenge) (B ctr : ℕ) (hCache : List (HQ × HOut)) :
     ProbOracleComp.runWith
-      (VoleVitH.realPVHandler
-        (fun x w => open Classical in decide ((p.vith O).rel x w.2 ∧ w.1 = prefixOfKey w.2.key))
+      (VoleVitH.realPVHandler R
         (fun x w hc =>
           ProbOracleComp.runWith (memoize fun _ => PMF.uniformOfFintype HOut)
             ((p.vith O).prove x w.2) hc)
@@ -659,7 +661,11 @@ private lemma redeemViaProve_realPV_eq [DecidableEq Target]
         (p.vith_rel O _ _).mpr
           ⟨hP, ⟨hB1, fun cap hcap => by simpa [hcap] using hBcap⟩, hi_lt, hctr, rfl,
             (of_decide_eq_true hi_match).symm, rfl⟩
-      simp only [runWith_norm, VoleVitH.realPVHandler, hrel, and_self, decide_true, ↓reduceIte,
+      have hRtrue : R
+          ⟨P, O.derive (e.key, ctxRed, ctr), ctxIss, ctxRed, chal, B⟩
+          (prefixOfKey e.key, ⟨e.key, ctr, e.preimage, O.com e.key, e.salt, i⟩) = true :=
+        (hR _ _).mpr ⟨hrel, rfl⟩
+      simp only [runWith_norm, VoleVitH.realPVHandler, hRtrue, ↓reduceIte,
         ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.eval_runState, ProbComp.eval_memoize,
         ProbComp.eval_uniform, ← PMF.bind_pure_comp, Function.comp_def, Prod.map, id_eq]
   · simp [hcond, runWith_norm]
@@ -667,7 +673,8 @@ private lemma redeemViaProve_realPV_eq [DecidableEq Target]
 end PVBridge
 
 /-- Exact distributional equivalence between `romDef3WorldGame` and averaging `VoleVitH.realPVGame`
-over uniform `(tbl, key₀, key₁)`. -/
+over uniform `(tbl, key₀, key₁)` for any Boolean relation `R` matching
+`(p.vith O).rel x w.2 ∧ w.1 = prefixOfKey w.2.key`. -/
 theorem eval_romDef3WorldGame_eq_bind_realPVGame [DecidableEq PK] [DecidableEq Context]
     [DecidableEq Target] [DecidableEq HQ] [Fintype HOut] [Nonempty HOut]
     [Fintype Key] [DecidableEq Key] [Nonempty Key]
@@ -678,16 +685,18 @@ theorem eval_romDef3WorldGame_eq_bind_realPVGame [DecidableEq PK] [DecidableEq C
     (p : VoleIhatParams PK SK Target Preimage Key ComDigest Salt Context Challenge
       Nullifier Proof HQ HOut) (maxCtr : ℕ) (prefixOfKey : Key → Prefix)
     (A : RomDef3Adversary PK SK Target Preimage Key ComDigest Salt Context Challenge Nullifier
-      Proof HQ HOut) (b : Bool) :
+      Proof HQ HOut) (b : Bool)
+    (R : VoleOracles Key ComDigest Salt Context Target Nullifier →
+      RedeemInstance PK Context Challenge Nullifier →
+      Prefix × RedeemWitness Key Preimage ComDigest Salt → Bool)
+    (hR : ∀ O x w, R O x w = true ↔ (p.vith O).rel x w.2 ∧ w.1 = prefixOfKey w.2.key) :
     ProbComp.eval (romDef3WorldGame p maxCtr A b) =
       (ProbComp.eval (sampleRomDef3Oracles Key ComDigest Salt Context Target Nullifier maxCtr)).bind
         fun tbl =>
           (PMF.uniformOfFintype Key).bind fun key₀ =>
             (PMF.uniformOfFintype Key).bind fun key₁ =>
               VoleVitH.realPVGame
-                (fun x w =>
-                  open Classical in
-                  decide ((p.vith tbl.toVoleOracles).rel x w.2 ∧ w.1 = prefixOfKey w.2.key))
+                (R tbl.toVoleOracles)
                 (fun x w hc =>
                   ProbOracleComp.runWith (memoize fun _ => PMF.uniformOfFintype HOut)
                     ((p.vith tbl.toVoleOracles).prove x w.2) hc)
@@ -698,8 +707,7 @@ theorem eval_romDef3WorldGame_eq_bind_realPVGame [DecidableEq PK] [DecidableEq C
   refine congrArg _ (funext fun tbl => congrArg _ (funext fun key₀ => congrArg _ (funext fun key₁ =>
     ?_)))
   let O := tbl.toVoleOracles
-  let realH := VoleVitH.realPVHandler
-    (fun x w => open Classical in decide ((p.vith O).rel x w.2 ∧ w.1 = prefixOfKey w.2.key))
+  let realH := VoleVitH.realPVHandler (R O)
     (fun x w hc =>
       ProbOracleComp.runWith (memoize fun _ => PMF.uniformOfFintype HOut)
         ((p.vith O).prove x w.2) hc)
@@ -726,14 +734,16 @@ theorem eval_romDef3WorldGame_eq_bind_realPVGame [DecidableEq PK] [DecidableEq C
     · split
       · split_ifs
         · simp [runWith_norm, pmf_norm]
-        · simp only [runWith_norm, pmf_norm, realH, redeemViaProve_realPV_eq]
+        · simp only [runWith_norm, pmf_norm, realH,
+            redeemViaProve_realPV_eq p O prefixOfKey (R O) (hR O)]
       · simp [runWith_norm, pmf_norm]
     · split
       · split_ifs
         · simp [runWith_norm, pmf_norm]
         all_goals
           split
-          · simp [runWith_norm, pmf_norm, realH, redeemViaProve_realPV_eq]
+          · simp [runWith_norm, pmf_norm, realH,
+              redeemViaProve_realPV_eq p O prefixOfKey (R O) (hR O)]
           · simp [runWith_norm, pmf_norm]
       · simp [runWith_norm, pmf_norm]
   rw [hstep] at hfuse

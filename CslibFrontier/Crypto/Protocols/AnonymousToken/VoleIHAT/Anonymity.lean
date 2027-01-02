@@ -104,29 +104,30 @@ variable [DecidableEq PK] [DecidableEq Context] [DecidableEq Target]
     (fun _ => HOut) SimState)
   (A : RomDef3Adversary PK SK Target Preimage Key ComDigest Salt Context Challenge Nullifier
     Proof HQ HOut) (b : Bool)
+  (R : VoleOracles Key ComDigest Salt Context Target Nullifier →
+    RedeemInstance PK Context Challenge Nullifier →
+    Prefix × RedeemWitness Key Preimage ComDigest Salt → Bool)
 
 private noncomputable def g1IdealFull :
     PMF (Bool × VoleVitH.IdealPVState SimState Prefix) := do
   let tbl ← ProbComp.eval (sampleRomDef3Oracles Key ComDigest Salt Context Target Nullifier maxCtr)
   let key₀ ← PMF.uniformOfFintype Key
   let key₁ ← PMF.uniformOfFintype Key
-  VoleVitH.idealPVFull
-    (fun x w => open Classical in
-      decide ((p.vith tbl.toVoleOracles).rel x w.2 ∧ w.1 = prefixOfKey w.2.key))
+  VoleVitH.idealPVFull (R tbl.toVoleOracles)
     Sim (romDef3ToPV p tbl.toVoleOracles prefixOfKey b key₀ key₁ A)
 
 private noncomputable def g1WorldGame : Game :=
-  (g1IdealFull p maxCtr prefixOfKey Sim A b).map Prod.fst
+  (g1IdealFull p maxCtr prefixOfKey Sim A b R).map Prod.fst
 
 private noncomputable def g1HitProb : ℝ :=
-  ((g1IdealFull p maxCtr prefixOfKey Sim A b).toOuterMeasure
+  ((g1IdealFull p maxCtr prefixOfKey Sim A b R).toOuterMeasure
     {r | VoleVitH.PrefixHit r.2.validPrefixes r.2.guesses}).toReal
 
 private lemma advantage_romDef3_g1_le [DecidableEq HQ] [Fintype HOut] [Nonempty HOut]
+    (hR : ∀ O x w, R O x w = true ↔ (p.vith O).rel x w.2 ∧ w.1 = prefixOfKey w.2.key)
     {qRedeem qH' : ℕ} {ε_zk : ℝ}
     (hZK : ∀ O,
-      VoleVitH.SatisfiesPrefixUnpredictableZK
-        (fun x w => open Classical in decide ((p.vith O).rel x w.2 ∧ w.1 = prefixOfKey w.2.key))
+      VoleVitH.SatisfiesPrefixUnpredictableZK (R O)
         (fun x w hc =>
           ProbOracleComp.runWith (memoize fun _ => PMF.uniformOfFintype HOut)
             ((p.vith O).prove x w.2) hc)
@@ -134,8 +135,8 @@ private lemma advantage_romDef3_g1_le [DecidableEq HQ] [Fintype HOut] [Nonempty 
     (hRedeem : IsCostBounded (Sum.elim (fun _ => 0) romDef3RedeemCost) A qRedeem)
     (hH : IsCostBounded (Sum.elim (fun _ => 0) romDef3HCost) A qH') :
     (Game.advantage (ProbComp.eval (romDef3WorldGame p maxCtr A b))
-        (g1WorldGame p maxCtr prefixOfKey Sim A b) : ℝ) ≤
-      ε_zk + g1HitProb p maxCtr prefixOfKey Sim A b := by
+        (g1WorldGame p maxCtr prefixOfKey Sim A b R) : ℝ) ≤
+      ε_zk + g1HitProb p maxCtr prefixOfKey Sim A b R := by
   let μ := PMF.uniformOfFintype (SetupTuple Key ComDigest Salt Context Target Nullifier maxCtr)
   have hsetup : ∀ {α : Type} (f : RomDef3OracleTables Key ComDigest Salt Context Target Nullifier
       maxCtr → Key → Key → PMF α),
@@ -148,8 +149,7 @@ private lemma advantage_romDef3_g1_le [DecidableEq HQ] [Fintype HOut] [Nonempty 
       ProbComp.eval_uniform, ProbComp.eval_pure, ← PMF.uniformOfFintype_prod, pmf_norm]
   let realG (s : SetupTuple Key ComDigest Salt Context Target Nullifier maxCtr) : Game :=
     let O := (setupTupleToTables s).toVoleOracles
-    VoleVitH.realPVGame
-      (fun x w => open Classical in decide ((p.vith O).rel x w.2 ∧ w.1 = prefixOfKey w.2.key))
+    VoleVitH.realPVGame (R O)
       (fun x w hc =>
         ProbOracleComp.runWith (memoize fun _ => PMF.uniformOfFintype HOut)
           ((p.vith O).prove x w.2) hc)
@@ -157,22 +157,21 @@ private lemma advantage_romDef3_g1_le [DecidableEq HQ] [Fintype HOut] [Nonempty 
       (romDef3ToPV p O prefixOfKey b s.2.1 s.2.2 A)
   let idealF (s : SetupTuple Key ComDigest Salt Context Target Nullifier maxCtr) :=
     let O := (setupTupleToTables s).toVoleOracles
-    VoleVitH.idealPVFull
-      (fun x w => open Classical in decide ((p.vith O).rel x w.2 ∧ w.1 = prefixOfKey w.2.key))
-      Sim (romDef3ToPV p O prefixOfKey b s.2.1 s.2.2 A)
+    VoleVitH.idealPVFull (R O) Sim (romDef3ToPV p O prefixOfKey b s.2.1 s.2.2 A)
   have h0 : ProbComp.eval (romDef3WorldGame p maxCtr A b) = μ.bind realG :=
-    (eval_romDef3WorldGame_eq_bind_realPVGame p maxCtr prefixOfKey A b).trans (hsetup _)
-  have h1 : g1WorldGame p maxCtr prefixOfKey Sim A b = μ.bind fun s => (idealF s).map Prod.fst := by
+    (eval_romDef3WorldGame_eq_bind_realPVGame p maxCtr prefixOfKey A b R hR).trans (hsetup _)
+  have h1 : g1WorldGame p maxCtr prefixOfKey Sim A b R =
+      μ.bind fun s => (idealF s).map Prod.fst := by
     simpa only [g1WorldGame, g1IdealFull, PMF.monad_bind_eq_bind, PMF.map_bind] using hsetup _
   have htsum : (Game.advantage (μ.bind realG) (μ.bind fun s => (idealF s).map Prod.fst) : ℝ) ≤
       ∑ s, (μ s).toReal * (Game.advantage (realG s) ((idealF s).map Prod.fst) : ℝ) := by
     have h := Game.coe_advantage_bind_le_tsum μ realG (fun s => (idealF s).map Prod.fst)
     rw [tsum_fintype] at h
     ennreal_to_real using h
-  have hhitEq : g1HitProb p maxCtr prefixOfKey Sim A b =
+  have hhitEq : g1HitProb p maxCtr prefixOfKey Sim A b R =
       ∑ s, (μ s).toReal * ((idealF s).toOuterMeasure
         {r | VoleVitH.PrefixHit r.2.validPrefixes r.2.guesses}).toReal := by
-    have hfull : g1IdealFull p maxCtr prefixOfKey Sim A b = μ.bind idealF := by
+    have hfull : g1IdealFull p maxCtr prefixOfKey Sim A b R = μ.bind idealF := by
       simpa only [g1IdealFull, PMF.monad_bind_eq_bind] using hsetup _
     unfold g1HitProb
     rw [hfull, PMF.toOuterMeasure_bind_apply, tsum_fintype,
@@ -347,6 +346,10 @@ private noncomputable def g1OnG2Handler [DecidableEq Context] (b : Bool) (key₀
   | q => g2Handler p maxCtr Sim tA cHon nfHon b q st
 
 private lemma g1OnG2_redeem_step (prefixOfKey : Key → Prefix)
+    (R : VoleOracles Key ComDigest Salt Context Target Nullifier →
+      RedeemInstance PK Context Challenge Nullifier →
+      Prefix × RedeemWitness Key Preimage ComDigest Salt → Bool)
+    (hR : ∀ O x w, R O x w = true ↔ (p.vith O).rel x w.2 ∧ w.1 = prefixOfKey w.2.key)
     (key₀ key₁ : Key) (h : Bool) (salt : Salt) (s : Preimage) (P : List PK)
     (ctxIss ctxRed : Context) (chal : Challenge) (B ctr : ℕ)
     (simSt : SimState) (owners : List ClientId) (guesses : List (ℕ × Prefix)) :
@@ -359,9 +362,7 @@ private lemma g1OnG2_redeem_step (prefixOfKey : Key → Prefix)
           (pf?, (⟨simSt', owners'.map fun h' => prefixOfKey (if h' then key₁ else key₀),
             guesses⟩ : VoleVitH.IdealPVState SimState Prefix))) =
       ProbOracleComp.runWith
-        (VoleVitH.idealPVHandler
-          (fun x w => open Classical in decide ((p.vith O).rel x w.2 ∧ w.1 = prefixOfKey w.2.key))
-          Sim)
+        (VoleVitH.idealPVHandler (R O) Sim)
         (romDef3RedeemViaProve p O prefixOfKey ⟨if h then key₁ else key₀, salt, s⟩ P ctxIss ctxRed
           chal B ctr)
         ⟨simSt, owners.map fun h' => prefixOfKey (if h' then key₁ else key₀), guesses⟩ := by
@@ -389,25 +390,27 @@ private lemma g1OnG2_redeem_step (prefixOfKey : Key → Prefix)
         (p.vith_rel O _ _).mpr
           ⟨hP, ⟨hB1, fun cap hcap => by simpa [hcap] using hBcap⟩, hi_lt, hctr, rfl,
             hOcom.symm ▸ (of_decide_eq_true hi_match).symm, rfl⟩
-      have hdec : (open Classical in decide
-          ((p.vith O).rel
-            ⟨P, O.derive (if h then key₁ else key₀, ctxRed, ctr), ctxIss, ctxRed, chal, B⟩
-            ⟨if h then key₁ else key₀, ctr, s, O.com (if h then key₁ else key₀), salt, i⟩ ∧
-            prefixOfKey (if h then key₁ else key₀) =
-              prefixOfKey (if h then key₁ else key₀))) = true :=
-        open Classical in decide_eq_true ⟨hrel, rfl⟩
+      have hdec : R O
+          ⟨P, O.derive (if h then key₁ else key₀, ctxRed, ctr), ctxIss, ctxRed, chal, B⟩
+          (prefixOfKey (if h then key₁ else key₀),
+            ⟨if h then key₁ else key₀, ctr, s, O.com (if h then key₁ else key₀), salt, i⟩) =
+          true :=
+        (hR O _ _).mpr ⟨hrel, rfl⟩
       simp only [runWith_norm, VoleVitH.idealPVHandler, hdec, ↓reduceIte, hOder, PMF.map_comp,
         Function.comp_def, Prod.map, id_eq, List.map_append, List.map_singleton]
   · simp [hcond, runWith_norm, pmf_norm]
 
 private lemma g1OnG2_step_eq [DecidableEq Context] (prefixOfKey : Key → Prefix)
+    (R : VoleOracles Key ComDigest Salt Context Target Nullifier →
+      RedeemInstance PK Context Challenge Nullifier →
+      Prefix × RedeemWitness Key Preimage ComDigest Salt → Bool)
+    (hR : ∀ O x w, R O x w = true ↔ (p.vith O).rel x w.2 ∧ w.1 = prefixOfKey w.2.key)
     (b : Bool) (key₀ key₁ : Key)
     (q : RomDef3Query PK SK Preimage Key ComDigest Salt Context Challenge Nullifier Proof HQ)
     (st : G2State SimState PK Context Salt Preimage Key Prefix) (hwf : st.WellFormed) :
     let O := (patchTables key₀ key₁ tA tH).toVoleOracles
     let cHon : Bool → ComDigest := fun h => tH.com (if h then key₁ else key₀)
-    let idealH := VoleVitH.idealPVHandler
-      (fun x w => open Classical in decide ((p.vith O).rel x w.2 ∧ w.1 = prefixOfKey w.2.key)) Sim
+    let idealH := VoleVitH.idealPVHandler (R O) Sim
     let toDI := G2State.toDef3AndIdeal (SK := SK) (Challenge := Challenge)
       (Nullifier := Nullifier) (Proof := Proof) prefixOfKey cHon key₀ key₁
     (g1OnG2Handler p maxCtr Sim tA tH b key₀ key₁ q st).map (fun (r, st') => (r, toDI st')) =
@@ -465,8 +468,8 @@ private lemma g1OnG2_step_eq [DecidableEq Context] (prefixOfKey : Key → Prefix
           ↓reduceIte, runWith_norm, pmf_norm]
       · simp only [G2State.toDef3AndIdeal, G2ClientState.toDef3, hctx, hfin, Option.map_some, hg,
           Bool.false_eq_true, ↓reduceIte, runWith_norm, pmf_norm, idealH]
-        rw [← g1OnG2_redeem_step p maxCtr Sim tA tH prefixOfKey key₀ key₁ h salt s P ctxIss ctxRed
-          chal B ctr st.simState st.provedOwners st.guesses]
+        rw [← g1OnG2_redeem_step p maxCtr Sim tA tH prefixOfKey R hR key₀ key₁ h salt s P ctxIss
+          ctxRed chal B ctr st.simState st.provedOwners st.guesses]
         simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
     · cases hctx : st.ctxIss <;> cases hfin : (st.client h).finalized <;>
         simp_all [G2State.toDef3AndIdeal, G2ClientState.toDef3, runWith_norm, pmf_norm]
@@ -497,12 +500,12 @@ private lemma g1OnG2_step_eq [DecidableEq Context] (prefixOfKey : Key → Prefix
           cases b <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
         simp only [Option.map_some, hb.1, hb.2.1, hb.2.2.1, hb.2.2.2.1, runWith_norm, pmf_norm,
           idealH]
-        rw [← g1OnG2_redeem_step p maxCtr Sim tA tH prefixOfKey key₀ key₁ b (sOf b).1 (sOf b).2
-          c.policy ctxIss c.ctxRed c.chal c.bound (cOf b) st.simState st.provedOwners st.guesses,
-          PMF.bind_map]
+        rw [← g1OnG2_redeem_step p maxCtr Sim tA tH prefixOfKey R hR key₀ key₁ b (sOf b).1
+          (sOf b).2 c.policy ctxIss c.ctxRed c.chal c.bound (cOf b) st.simState st.provedOwners
+          st.guesses, PMF.bind_map]
         refine congrArg _ (funext fun ⟨pf1, simSt1, owners1⟩ => ?_)
         dsimp only [Function.comp_def]
-        rw [hb.2.2.2.2, ← g1OnG2_redeem_step p maxCtr Sim tA tH prefixOfKey key₀ key₁ (!b)
+        rw [hb.2.2.2.2, ← g1OnG2_redeem_step p maxCtr Sim tA tH prefixOfKey R hR key₀ key₁ (!b)
           (sOf (!b)).1 (sOf (!b)).2 c.policy ctxIss c.ctxRed c.chal c.bound (cOf (!b)) simSt1
           owners1 st.guesses, PMF.bind_map]
         simp only [hr0, hr1, hf0, hf1, Option.map_some, PMF.map, Function.comp_def]
@@ -515,6 +518,10 @@ private lemma g1OnG2_step_eq [DecidableEq Context] (prefixOfKey : Key → Prefix
       · simp only [G2State.toDef3AndIdeal, G2ClientState.toDef3, runWith_norm, pmf_norm]
 
 private lemma g1OnG2_map_idealPVFull [DecidableEq Context] (prefixOfKey : Key → Prefix)
+    (R : VoleOracles Key ComDigest Salt Context Target Nullifier →
+      RedeemInstance PK Context Challenge Nullifier →
+      Prefix × RedeemWitness Key Preimage ComDigest Salt → Bool)
+    (hR : ∀ O x w, R O x w = true ↔ (p.vith O).rel x w.2 ∧ w.1 = prefixOfKey w.2.key)
     (b : Bool) (key₀ key₁ : Key)
     (A : RomDef3Adversary PK SK Target Preimage Key ComDigest Salt Context Challenge Nullifier
       Proof HQ HOut) :
@@ -524,15 +531,13 @@ private lemma g1OnG2_map_idealPVFull [DecidableEq Context] (prefixOfKey : Key �
           (fun (r, st) => (r, (⟨st.simState,
             st.provedOwners.map fun h => prefixOfKey (if h then key₁ else key₀),
             st.guesses⟩ : VoleVitH.IdealPVState SimState Prefix))) =
-      VoleVitH.idealPVFull
-        (fun x w => open Classical in decide ((p.vith O).rel x w.2 ∧ w.1 = prefixOfKey w.2.key))
+      VoleVitH.idealPVFull (R O)
         Sim (romDef3ToPV p O prefixOfKey b key₀ key₁ A) := by
   intro O
   let cHon : Bool → ComDigest := fun h => tH.com (if h then key₁ else key₀)
   let nfHon : Bool × Context × Fin maxCtr → Nullifier :=
     fun (h, ctx, r) => tH.deriveFin (if h then key₁ else key₀, ctx, r)
-  let idealH := VoleVitH.idealPVHandler
-    (fun x w => open Classical in decide ((p.vith O).rel x w.2 ∧ w.1 = prefixOfKey w.2.key)) Sim
+  let idealH := VoleVitH.idealPVHandler (R O) Sim
   let fusedH q (di : Def3State (voleIhatTypes PK SK Preimage Key ComDigest Salt Context Challenge
       Nullifier Proof) × VoleVitH.IdealPVState SimState Prefix) :=
     (ProbOracleComp.runWith idealH
@@ -549,7 +554,7 @@ private lemma g1OnG2_map_idealPVFull [DecidableEq Context] (prefixOfKey : Key �
   have hrun := ProbOracleComp.runWith_map_state_of_invariant
     (g1OnG2Handler p maxCtr Sim tA tH b key₀ key₁) fusedH
     (G2State.toDef3AndIdeal prefixOfKey cHon key₀ key₁) G2State.WellFormed hWF
-    (fun q st hwf => g1OnG2_step_eq p maxCtr Sim tA tH prefixOfKey b key₀ key₁ q st hwf)
+    (fun q st hwf => g1OnG2_step_eq p maxCtr Sim tA tH prefixOfKey R hR b key₀ key₁ q st hwf)
     A (G2State.init Sim.init) ⟨fun _ => by simp [G2State.init], fun _ => rfl, fun _ => rfl⟩
   have hfuse := congrArg (PMF.map (Prod.map Prod.fst id))
     (ProbOracleComp.runWith_run_interpret
@@ -753,13 +758,18 @@ variable [DecidableEq PK] [DecidableEq Context] [DecidableEq Target]
   (hH : IsCostBounded (Sum.elim (fun _ => 0) romDef3HCost) A qH')
   (hCom : IsCostBounded (Sum.elim (fun _ => 0) romDef3ComCost) A qCom)
   (hDerive : IsCostBounded (Sum.elim (fun _ => 0) romDef3DeriveCost) A qDerive)
+  (R : VoleOracles Key ComDigest Salt Context Target Nullifier →
+    RedeemInstance PK Context Challenge Nullifier →
+    Prefix × RedeemWitness Key Preimage ComDigest Salt → Bool)
+  (hR : ∀ O x w, R O x w = true ↔ (p.vith O).rel x w.2 ∧ w.1 = prefixOfKey w.2.key)
 
-include hPreBal hH hCom hDerive
+include hPreBal hH hCom hDerive hR
 
 private lemma g1_to_g2_bounds (b : Bool) :
-    (Game.advantage (g1WorldGame p maxCtr prefixOfKey Sim A b) (g2Game p maxCtr Sim A b) : ℝ) ≤
+    (Game.advantage (g1WorldGame p maxCtr prefixOfKey Sim A b R)
+        (g2Game p maxCtr Sim A b) : ℝ) ≤
         ((1 + 2 * (qCom + qDerive) : ℕ) : ℝ) / (Fintype.card Key : ℝ) ∧
-      g1HitProb p maxCtr prefixOfKey Sim A b ≤
+      g1HitProb p maxCtr prefixOfKey Sim A b R ≤
         (qH' : ℝ) / (Fintype.card Prefix : ℝ) +
           ((1 + 2 * (qCom + qDerive) : ℕ) : ℝ) / (Fintype.card Key : ℝ) := by
   let badVal : ℝ≥0∞ := ((1 + 2 * (qCom + qDerive) : ℕ) : ℝ≥0∞) * (Fintype.card Key : ℝ≥0∞)⁻¹
@@ -770,17 +780,14 @@ private lemma g1_to_g2_bounds (b : Bool) :
   let g1Joint (kk : Key × Key) : PMF (Bool × VoleVitH.IdealPVState SimState Prefix) :=
     (ProbComp.eval (sampleRomDef3Oracles Key ComDigest Salt Context Target Nullifier maxCtr)).bind
       fun tA => (ProbComp.eval (sampleRomDef3Oracles Key ComDigest Salt Context Target Nullifier
-        maxCtr)).bind fun tH => VoleVitH.idealPVFull (fun x w => open Classical in
-          decide ((p.vith (patchTables kk.1 kk.2 tA tH).toVoleOracles).rel x w.2 ∧
-            w.1 = prefixOfKey w.2.key))
+        maxCtr)).bind fun tH => VoleVitH.idealPVFull (R (patchTables kk.1 kk.2 tA tH).toVoleOracles)
         Sim (romDef3ToPV p (patchTables kk.1 kk.2 tA tH).toVoleOracles prefixOfKey b kk.1 kk.2 A)
-  have hG1Eq : g1IdealFull p maxCtr prefixOfKey Sim A b =
+  have hG1Eq : g1IdealFull p maxCtr prefixOfKey Sim A b R =
       (PMF.uniformOfFintype (Key × Key)).bind g1Joint := by
-    have hsw : g1IdealFull p maxCtr prefixOfKey Sim A b =
+    have hsw : g1IdealFull p maxCtr prefixOfKey Sim A b R =
         (PMF.uniformOfFintype Key).bind fun k0 => (PMF.uniformOfFintype Key).bind fun k1 =>
           (ProbComp.eval (sampleRomDef3Oracles Key ComDigest Salt Context Target Nullifier
-            maxCtr)).bind fun tbl => VoleVitH.idealPVFull (fun x w => open Classical in
-              decide ((p.vith tbl.toVoleOracles).rel x w.2 ∧ w.1 = prefixOfKey w.2.key))
+            maxCtr)).bind fun tbl => VoleVitH.idealPVFull (R tbl.toVoleOracles)
             Sim (romDef3ToPV p tbl.toVoleOracles prefixOfKey b k0 k1 A) := by
       unfold g1IdealFull
       pmf_swap
@@ -816,11 +823,11 @@ private lemma g1_to_g2_bounds (b : Bool) :
       simp only [g1Joint, PMF.map_bind, PMF.toOuterMeasure_bind_apply]
       refine CloseTo.bind_right_tsum _ fun tA _ => CloseTo.bind_right_tsum _ fun tH _ => ?_
       have hc := (g2_closeTo_g1OnG2 p maxCtr Sim tA tH b kk.1 kk.2 A).map (liftIdeal kk)
-      rw [g1OnG2_map_idealPVFull p maxCtr Sim tA tH prefixOfKey b kk.1 kk.2 A] at hc
+      rw [g1OnG2_map_idealPVFull p maxCtr Sim tA tH prefixOfKey R hR b kk.1 kk.2 A] at hc
       exact hc.mono (MeasureTheory.OuterMeasure.mono _ fun y hy => Or.inr hy)
   have hCloseFull : CloseTo ((PMF.uniformOfFintype (Key × Key)).bind fun kk =>
-      (g2Run p maxCtr Sim A b).map (liftIdeal kk)) (g1IdealFull p maxCtr prefixOfKey Sim A b)
-      badVal := by
+      (g2Run p maxCtr Sim A b).map (liftIdeal kk))
+      (g1IdealFull p maxCtr prefixOfKey Sim A b R) badVal := by
     rw [hG1Eq]
     exact (CloseTo.bind_right_tsum _ fun kk _ => hCloseKK kk).mono
       (hAvg _ badVal fun y hy => keys_bad_bound qCom qDerive y.2.queriedKeys
@@ -832,7 +839,8 @@ private lemma g1_to_g2_bounds (b : Bool) :
       div_eq_mul_inv]
   constructor
   · have hCloseGame :
-        CloseTo (g2Game p maxCtr Sim A b) (g1WorldGame p maxCtr prefixOfKey Sim A b) badVal := by
+        CloseTo (g2Game p maxCtr Sim A b)
+          (g1WorldGame p maxCtr prefixOfKey Sim A b R) badVal := by
       have hm := hCloseFull.map Prod.fst
       have hfst : ((PMF.uniformOfFintype (Key × Key)).bind fun kk =>
           (g2Run p maxCtr Sim A b).map (liftIdeal kk)).map Prod.fst = g2Game p maxCtr Sim A b := by
@@ -841,7 +849,7 @@ private lemma g1_to_g2_bounds (b : Bool) :
     rw [← hbadReal]
     exact ENNReal.toReal_mono (by simp [badVal, ENNReal.mul_ne_top])
       (Game.closeTo_iff_coe_advantage_le.mp hCloseGame.symm)
-  · have hHitENN : (g1IdealFull p maxCtr prefixOfKey Sim A b).toOuterMeasure
+  · have hHitENN : (g1IdealFull p maxCtr prefixOfKey Sim A b R).toOuterMeasure
         {r | VoleVitH.PrefixHit r.2.validPrefixes r.2.guesses} ≤
       (qH' : ℝ≥0∞) * (Fintype.card Prefix : ℝ≥0∞)⁻¹ + badVal := by
       refine (hCloseFull.symm {r | VoleVitH.PrefixHit r.2.validPrefixes r.2.guesses}).trans
@@ -853,7 +861,7 @@ private lemma g1_to_g2_bounds (b : Bool) :
         ((qH' : ℝ≥0∞) * (Fintype.card Prefix : ℝ≥0∞)⁻¹) fun y hy =>
           keys_hit_bound prefixOfKey hPreBal qH' y.2.guesses y.2.provedOwners
             (g2Run_support_bounds p maxCtr Sim A b hH hCom hDerive hy).1
-    have hHitReal : g1HitProb p maxCtr prefixOfKey Sim A b ≤
+    have hHitReal : g1HitProb p maxCtr prefixOfKey Sim A b R ≤
         (qH' : ℝ) * (Fintype.card Prefix : ℝ)⁻¹ + badVal.toReal := by
       unfold g1HitProb
       ennreal_to_real using hHitENN
@@ -867,8 +875,7 @@ variable [DecidableEq HQ] [Fintype HOut] [Nonempty HOut]
   (hCap : p.maxShowsCap = some maxCtr)
   {qRedeem : ℕ} {ε_zk : ℝ}
   (hZK : ∀ O,
-    VoleVitH.SatisfiesPrefixUnpredictableZK
-      (fun x w => open Classical in decide ((p.vith O).rel x w.2 ∧ w.1 = prefixOfKey w.2.key))
+    VoleVitH.SatisfiesPrefixUnpredictableZK (R O)
       (fun x w hc =>
         ProbOracleComp.runWith (memoize fun _ => PMF.uniformOfFintype HOut)
           ((p.vith O).prove x w.2) hc)
@@ -888,13 +895,13 @@ theorem voleIhat_anonymity_twoWorld_le :
         (romDef3WorldGame p maxCtr A true) : ℝ) ≤
       2 * (ε_zk + (qH' : ℝ) / (Fintype.card Prefix : ℝ) +
         2 * ((1 + 2 * (qCom + qDerive) : ℕ) : ℝ) / (Fintype.card Key : ℝ)) := by
-  have h01F := advantage_romDef3_g1_le p maxCtr prefixOfKey Sim A false hZK hRedeem hH
-  have h01T := advantage_romDef3_g1_le p maxCtr prefixOfKey Sim A true hZK hRedeem hH
-  have h12F := g1_to_g2_bounds p maxCtr Sim A prefixOfKey hPreBal hH hCom hDerive false
-  have h12T := g1_to_g2_bounds p maxCtr Sim A prefixOfKey hPreBal hH hCom hDerive true
+  have h01F := advantage_romDef3_g1_le p maxCtr prefixOfKey Sim A false R hR hZK hRedeem hH
+  have h01T := advantage_romDef3_g1_le p maxCtr prefixOfKey Sim A true R hR hZK hRedeem hH
+  have h12F := g1_to_g2_bounds p maxCtr Sim A prefixOfKey hPreBal hH hCom hDerive R hR false
+  have h12T := g1_to_g2_bounds p maxCtr Sim A prefixOfKey hPreBal hH hCom hDerive R hR true
   have hsym := g2Game_false_eq_true p maxCtr hCap Sim A
-  game_trans [g1WorldGame p maxCtr prefixOfKey Sim A false, g2Game p maxCtr Sim A false,
-    g2Game p maxCtr Sim A true, g1WorldGame p maxCtr prefixOfKey Sim A true]
+  game_trans [g1WorldGame p maxCtr prefixOfKey Sim A false R, g2Game p maxCtr Sim A false,
+    g2Game p maxCtr Sim A true, g1WorldGame p maxCtr prefixOfKey Sim A true R]
     using [h01F, h12F.1, hsym, h12T.1, h01T]
   have hHitF := h12F.2
   have hHitT := h12T.2
@@ -915,7 +922,7 @@ theorem voleIhat_anonymity_le :
       ε_zk + (qH' : ℝ) / (Fintype.card Prefix : ℝ) +
         2 * ((1 + 2 * (qCom + qDerive) : ℕ) : ℝ) / (Fintype.card Key : ℝ) := by
   have h2 := voleIhat_anonymity_twoWorld_le p maxCtr Sim A prefixOfKey hPreBal hH hCom hDerive
-    hCap hZK hRedeem
+    R hR hCap hZK hRedeem
   have heq : (Experiment.advantage (romDef3WorldGame p maxCtr A false)
         (romDef3WorldGame p maxCtr A true) : ℝ) =
       2 * (Experiment.advantage (Experiment.guessBit (romDef3WorldGame p maxCtr A))
@@ -935,7 +942,7 @@ theorem voleIhat_anonymity_pow_two_le (κ : ℕ) (hκ : 1 ≤ κ)
         (ProbComp.uniform Bool) : ℝ) ≤
       ε_zk + (qH' : ℝ) / (2 : ℝ) ^ 128 +
         ((1 + 2 * (qCom + qDerive) : ℕ) : ℝ) / (2 : ℝ) ^ (κ - 1) := by
-  refine (voleIhat_anonymity_le p maxCtr Sim A prefixOfKey hPreBal hH hCom hDerive hCap hZK
+  refine (voleIhat_anonymity_le p maxCtr Sim A prefixOfKey hPreBal hH hCom hDerive R hR hCap hZK
     hRedeem).trans_eq ?_
   have hpow : (2 : ℝ) ^ κ = 2 * (2 : ℝ) ^ (κ - 1) := by
     conv_lhs => rw [← Nat.sub_add_cancel hκ, pow_succ, mul_comm]
@@ -977,37 +984,51 @@ private noncomputable def toyAnonSim (Prefix : Type) :
   simH := fun q s => (memoize (fun _ => PMF.uniformOfFintype Unit) q s).map
     fun (y, s') => ((y, none), s')
 
+private def toyRelBool {Key Prefix : Type} [DecidableEq Prefix] (prefixOfKey : Key → Prefix)
+    (_ : VoleOracles Key Unit Unit Unit Unit Unit)
+    (x : RedeemInstance Unit Unit Unit Unit)
+    (w : Prefix × RedeemWitness Key Unit Unit Unit) : Bool :=
+  validPolicyList (fun _ => true) none x.policy &&
+    decide (1 ≤ x.bound) && decide (x.bound ≤ 2) &&
+    decide (w.2.anchorIdx < x.policy.length) && decide (w.2.ctr < x.bound) &&
+    decide (w.1 = prefixOfKey w.2.key)
+
+private lemma toyRelBool_iff {Key Prefix : Type} [DecidableEq Prefix] (prefixOfKey : Key → Prefix)
+    (O : VoleOracles Key Unit Unit Unit Unit Unit)
+    (x : RedeemInstance Unit Unit Unit Unit)
+    (w : Prefix × RedeemWitness Key Unit Unit Unit) :
+    toyRelBool prefixOfKey O x w = true ↔
+      ((toyAnonParams Key).vith O).rel x w.2 ∧ w.1 = prefixOfKey w.2.key := by
+  unfold toyRelBool
+  simp only [Bool.and_eq_true, decide_eq_true_eq, toyAnonParams]
+  constructor
+  · rintro ⟨⟨⟨⟨⟨hP, h1⟩, h2⟩, hidx⟩, hctr⟩, hpre⟩
+    exact ⟨⟨hP, ⟨h1, fun cap hc => by cases hc; exact h2⟩, hidx, hctr, rfl, rfl, rfl⟩, hpre⟩
+  · rintro ⟨⟨hP, ⟨h1, h2⟩, hidx, hctr, _, _, _⟩, hpre⟩
+    exact ⟨⟨⟨⟨⟨hP, h1⟩, h2 2 rfl⟩, hidx⟩, hctr⟩, hpre⟩
+
 private lemma toyAnon_satisfiesZK {Key Prefix : Type}
-    (prefixOfKey : Key → Prefix) (O : VoleOracles Key Unit Unit Unit Unit Unit) (qP qH : ℕ) :
-    VoleVitH.SatisfiesPrefixUnpredictableZK
-      (fun x w => open Classical in
-        decide (((toyAnonParams Key).vith O).rel x w.2 ∧ w.1 = prefixOfKey w.2.key))
+    (R : VoleOracles Key Unit Unit Unit Unit Unit →
+      RedeemInstance Unit Unit Unit Unit →
+      Prefix × RedeemWitness Key Unit Unit Unit → Bool)
+    (O : VoleOracles Key Unit Unit Unit Unit Unit) (qP qH : ℕ) :
+    VoleVitH.SatisfiesPrefixUnpredictableZK (R O)
       (fun x w hc =>
         ProbOracleComp.runWith (memoize fun _ => PMF.uniformOfFintype Unit)
           (((toyAnonParams Key).vith O).prove x w.2) hc)
       (memoize fun _ => PMF.uniformOfFintype Unit) [] (toyAnonSim Prefix) qP qH 0 := by
   intro prog _ _
   have heq :
-      VoleVitH.realPVGame
-        (fun x w => open Classical in
-          decide (((toyAnonParams Key).vith O).rel x w.2 ∧ w.1 = prefixOfKey w.2.key))
+      VoleVitH.realPVGame (R O)
         (fun x w hc =>
           ProbOracleComp.runWith (memoize fun _ => PMF.uniformOfFintype Unit)
             (((toyAnonParams Key).vith O).prove x w.2) hc)
         (memoize fun _ => PMF.uniformOfFintype Unit) [] prog =
-      VoleVitH.idealPVGame
-        (fun x w => open Classical in
-          decide (((toyAnonParams Key).vith O).rel x w.2 ∧ w.1 = prefixOfKey w.2.key))
-        (toyAnonSim Prefix) prog := by
+      VoleVitH.idealPVGame (R O) (toyAnonSim Prefix) prog := by
     have hmap := congrArg (PMF.map Prod.fst)
       (ProbOracleComp.runWith_map_state
-        (VoleVitH.idealPVHandler
-          (fun x w => open Classical in
-            decide (((toyAnonParams Key).vith O).rel x w.2 ∧ w.1 = prefixOfKey w.2.key))
-          (toyAnonSim Prefix))
-        (VoleVitH.realPVHandler
-          (fun x w => open Classical in
-            decide (((toyAnonParams Key).vith O).rel x w.2 ∧ w.1 = prefixOfKey w.2.key))
+        (VoleVitH.idealPVHandler (R O) (toyAnonSim Prefix))
+        (VoleVitH.realPVHandler (R O)
           (fun x w hc =>
             ProbOracleComp.runWith (memoize fun _ => PMF.uniformOfFintype Unit)
               (((toyAnonParams Key).vith O).prove x w.2) hc)
@@ -1081,7 +1102,8 @@ private example :
         (hCostZero romDef3HCost rfl rfl rfl rfl rfl rfl)
         (hCostZero romDef3ComCost rfl rfl rfl rfl rfl rfl)
         (hCostZero romDef3DeriveCost rfl rfl rfl rfl rfl rfl)
-        rfl (fun O => toyAnon_satisfiesZK prefixOfKey O 2 0)
+        (toyRelBool prefixOfKey) (toyRelBool_iff prefixOfKey)
+        rfl (fun O => toyAnon_satisfiesZK (toyRelBool prefixOfKey) O 2 0)
         (hCostZero romDef3RedeemCost rfl rfl rfl rfl rfl rfl)
   · norm_num
 
@@ -1131,7 +1153,8 @@ private example :
         (hCostZero romDef3HCost rfl)
         (hCostZero romDef3ComCost rfl)
         (hCostZero romDef3DeriveCost rfl)
-        rfl (fun O => toyAnon_satisfiesZK Prod.fst O 2 0)
+        (toyRelBool Prod.fst) (toyRelBool_iff Prod.fst)
+        rfl (fun O => toyAnon_satisfiesZK (toyRelBool Prod.fst) O 2 0)
         (hCostZero romDef3RedeemCost rfl)
         130 (by norm_num) hCardKey hCardPre
   · norm_num
