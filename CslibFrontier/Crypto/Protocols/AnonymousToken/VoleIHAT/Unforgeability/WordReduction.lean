@@ -521,9 +521,8 @@ private theorem isOraclePPTOn_wordPostLoop_of_ext {β : Type} (W : WordVoleIhatB
           (hqb'.1.mono hQle) (hqb'.2.mono fun _ h => h.trans hQle) caches hr
         have hCacheNext : (encExtCacheState next.caches).length ≤
             (encExtCacheState (a.state.comCache, a.state.deriveCache)).length + (i + 1) * G a := by
-          have : (i + 1) * G a = i * G a + G a := Nat.add_one_mul _ _
-          rw [hCacheEq]
-          dsimp only [G] at *
+          rw [hCacheEq, Nat.add_one_mul]
+          dsimp only [G] at hCacheStep hC ⊢
           omega
         rcases hBranch with ⟨hfn, hrem⟩ | ⟨hrem, w, hwPre, hfn⟩
         · exact ⟨Or.inl ⟨hfn, hrem⟩, hCacheNext⟩
@@ -537,14 +536,12 @@ private theorem isOraclePPTOn_wordPostLoop_of_ext {β : Type} (W : WordVoleIhatB
             omega
           exact ⟨Or.inr ⟨hrem, by
               rw [hfn]
-              dsimp only [F]
-              enc_len [normalizeBits_length]⟩,
+              enc_len [F, normalizeBits_length]⟩,
             hCacheNext⟩
       · rw [hStepDone] at hnext
         supp_cases hnext [OracleComp.support]
-        have : i * G a ≤ (i + 1) * G a := Nat.mul_le_mul_right _ (Nat.le_succ i)
-        dsimp only at hC hF ⊢
-        exact ⟨Or.inr ⟨rfl, hF⟩, by omega⟩)
+        exact ⟨Or.inr ⟨rfl, hF⟩, hC.trans (Nat.add_le_add_left
+          (Nat.mul_le_mul_right _ (Nat.le_succ i)) _)⟩)
     (by
       have hSecP : ComputableInPolyTime PostPhaseIn.secParam encPostPhaseIn encUnary := by fun_prop
       have hCom := (W.comLen_poly.comp hSecP).polyBounded_length
@@ -569,11 +566,9 @@ private theorem isOraclePPTOn_wordPostLoop_of_ext {β : Type} (W : WordVoleIhatB
       · have hdrop := SizedListEncoding.length_drop_le (encA := encWordDef2Tuple)
           (encL := encList encWordDef2Tuple) a.outs i
         rw [encPostLoopState_apply, hrem, hfn]
-        dsimp only [size]
-        enc_len
+        enc_len [size]
       · rw [encPostLoopState_apply, hrem]
-        dsimp only [size]
-        enc_len)).1
+        enc_len [size])).1
   exact hLoop.map_with (f := fun inp st => finishPostOut W inp.secParam st.found) (by
     unfold finishPostOut
     polytime)
@@ -990,11 +985,7 @@ private theorem isOraclePPTOn_def2SaltedForgerOfCoreWord (W : WordVoleIhatBundle
   have _ := hPost
   have hReal : IsOraclePPTOn encParamInput encWordSaltedForgerOut (fun inp => do
       let aStar ← ProbOracleComp.sample (ProbComp.sampleDyadicIndex (W.qKeyGenBound inp.1))
-      let (outs, st) ← (OracleComp.interpret
-        (OracleComp.sumHandler
-          (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-          (wordPhaseAHandler W recordTagOnNone ⟨inp.1, inp.2, aStar⟩))
-        (A.prog inp.1)).run ⟨W.simInit inp.1, [], [], [], [], [], [], []⟩
+      let (outs, st) ← wordPhaseAProg W A recordTagOnNone (inp.1, inp.2, aStar)
       postWord ⟨inp.1, inp.2, outs, st⟩) := by realize_ppt
   refine hReal.congr fun ⟨n, pkStar⟩ EState oracle e => ?_
   dsimp only [def2SaltedForgerOfCore, WordVoleIhatBundle.toBudgets]

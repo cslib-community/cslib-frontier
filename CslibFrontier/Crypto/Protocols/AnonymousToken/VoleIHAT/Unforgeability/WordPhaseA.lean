@@ -23,12 +23,12 @@ import CslibFrontier.Tactic.SuppCases
 /-!
 # Phase-A Word Realization and Coupling for VOLE-IHAT Salted-UOV Forgers
 
-Defines shared word-level type abbreviations, the stateful Phase-A word handler
-(`wordPhaseAHandler`), its uniform strict oracle-PPT certificate (`isOraclePPTOn_wordPhaseA`), and
+Defines shared word-level type abbreviations, the stateful Phase-A word program
+(`wordPhaseAProg`), its uniform strict oracle-PPT certificate (`isOraclePPTOn_wordPhaseA`), and
 its exact `PMF` coupling (`phaseA_runWith_bind_eq`) to typed `def2SaltedForgerStep`.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.AnonymousToken.VoleIHAT.Internal
 
@@ -73,7 +73,7 @@ abbrev toTypedTuple (W : WordVoleIhatBundle) (n : ℕ) : WordDef2Tuple → WTupl
   WordDef2Tuple.toTyped (comLen := W.comLen n) (saltLen := W.saltLen n) (W.nfLen n)
 
 /-- Word-level lazy RO lookup-or-sample helper using `BitString.sampleList k`. -/
-noncomputable def wordLazyLookupOrSample {α : Type} [BEq α] (k : ℕ) (q : α)
+@[expose] noncomputable def wordLazyLookupOrSample {α : Type} [BEq α] (k : ℕ) (q : α)
     (cache : List (α × List Bool)) : ProbComp (List Bool × List (α × List Bool)) :=
   match cache.lookup q with
   | some y => pure (y, cache)
@@ -95,13 +95,13 @@ lemma lookup_map_inj {α β γ δ : Type} [BEq α] [LawfulBEq α] [BEq β] [Lawf
     · have hne : f x ≠ f k := fun heq => h (hf heq)
       simp [beq_false_of_ne h, beq_false_of_ne hne, ih]
 
-lemma contains_map_inj {α β : Type} [BEq α] [LawfulBEq α] [BEq β] [LawfulBEq β]
+private lemma contains_map_inj {α β : Type} [BEq α] [LawfulBEq α] [BEq β] [LawfulBEq β]
     {f : α → β} (hf : Function.Injective f) (l : List α) (x : α) :
     (l.map f).contains (f x) = l.contains x := by
   rw [Bool.eq_iff_iff, List.contains_iff_mem, List.contains_iff_mem, List.mem_map]
   exact ⟨fun ⟨a, ha, heq⟩ => hf heq ▸ ha, fun hx => ⟨x, hx, rfl⟩⟩
 
-lemma eval_bitString_sampleList_eq_map (k : ℕ) :
+private lemma eval_bitString_sampleList_eq_map (k : ℕ) :
     ProbComp.eval (BitString.sampleList k) =
       (PMF.uniformOfFintype (BitString k)).map (encBitString k) :=
   BitString.eval_sampleList k
@@ -127,7 +127,7 @@ lemma bind_eval_wordLazyLookupOrSample {α β : Type} [DecidableEq α] [BEq α] 
       eval_bitString_sampleList_eq_map, pmf_norm, Function.comp_def]
     rfl
 
-lemma encBitString_default (k : ℕ) :
+private lemma encBitString_default (k : ℕ) :
     encBitString k (default : BitString k) = List.replicate k false := by
   apply List.ext_getElem
   · simp [encBitString_apply]
@@ -290,7 +290,7 @@ attribute [fun_prop] encWordForgerState_simState_polyTime encWordForgerState_anc
   encWordForgerState_mk_polyTime
 
 /-- Injectively encode a typed `WForgerSt W n` into a `WordForgerState`. -/
-def encodeForgerState (W : WordVoleIhatBundle) (n : ℕ) (st : WForgerSt W n) :
+@[expose] def encodeForgerState (W : WordVoleIhatBundle) (n : ℕ) (st : WForgerSt W n) :
     WordForgerState where
   simState := st.simState
   anchors := st.anchors
@@ -315,7 +315,7 @@ lemma signedAtStar_contains_eq (W : WordVoleIhatBundle) (n : ℕ) (st : WForgerS
     contains_map_inj hInj st.signedAtStar (BitString.ofList (W.comLen n) c, ctx)
 
 /-- Word-level `runVerifySimH` input `(n, inst, pf, simState)`. -/
-structure WordVerifySimIn where
+private structure WordVerifySimIn where
   /-- Security parameter. -/
   secParam : ℕ
   /-- Word-encoded redemption instance. -/
@@ -326,14 +326,14 @@ structure WordVerifySimIn where
   simState : List Bool
 
 /-- Framed word encoding for `WordVerifySimIn`. -/
-enc_structure encWordVerifySimIn : WordVerifySimIn where
+private enc_structure encWordVerifySimIn : WordVerifySimIn where
   secParam : encUnary, inst : encWordRedeemInst, pf : encBits, simState : encBits
 
 attribute [fun_prop] encWordVerifySimIn_secParam_polyTime encWordVerifySimIn_inst_polyTime
   encWordVerifySimIn_pf_polyTime encWordVerifySimIn_simState_polyTime encWordVerifySimIn_mk_polyTime
 
 /-- Execute deterministic `W.vithVerify` against `W.simH` on `WordVerifySimIn`. -/
-noncomputable def wordVerifySimH (W : WordVoleIhatBundle) (inp : WordVerifySimIn) :
+private noncomputable def wordVerifySimH (W : WordVoleIhatBundle) (inp : WordVerifySimIn) :
     ProbComp (Bool × List Bool) :=
   let h : List Bool → StateT (List Bool) ProbComp (List Bool) := fun hq =>
     StateT.mk fun s =>
@@ -342,7 +342,7 @@ noncomputable def wordVerifySimH (W : WordVoleIhatBundle) (inp : WordVerifySimIn
 
 /-- Express `ProbOracleComp.sample (wordVerifySimH W inp)` as an open `OracleComp.interpret`
 against `liftDetVerify` (reused by both `isPPTOn_wordVerifySimH` and `wordVerifySimH_growth`). -/
-lemma wordVerifySimH_eq_interpret (W : WordVoleIhatBundle) (inp : WordVerifySimIn) :
+private lemma wordVerifySimH_eq_interpret (W : WordVoleIhatBundle) (inp : WordVerifySimIn) :
     let hSim : Unit × List Bool → List Bool → FunctionOracleComp Empty (List Bool × List Bool) :=
       fun (_, hq) s =>
         (fun ((y, _), s') => (y, s')) <$> ProbOracleComp.sample (W.simH inp.secParam hq s)
@@ -374,7 +374,7 @@ lemma wordVerifySimH_eq_interpret (W : WordVoleIhatBundle) (inp : WordVerifySimI
       (funext fun ((y, _), s') => ih y s')
 
 /-- `wordVerifySimH` is uniform strict PPT. -/
-theorem isPPTOn_wordVerifySimH (W : WordVoleIhatBundle) :
+private theorem isPPTOn_wordVerifySimH (W : WordVoleIhatBundle) :
     IsPPTOn encWordVerifySimIn (encProd encBool encBits) (wordVerifySimH W) := by
   obtain ⟨cH, dH, hHGrowth⟩ := W.simH_growth
   have _ := W.simH_ppt
@@ -400,7 +400,7 @@ theorem isPPTOn_wordVerifySimH (W : WordVoleIhatBundle) :
 
 /-- State-independent polynomial state growth of `wordVerifySimH` via `run_interpret_step_growth`.
 -/
-theorem wordVerifySimH_growth (W : WordVoleIhatBundle) :
+private theorem wordVerifySimH_growth (W : WordVoleIhatBundle) :
     ∃ c d, ∀ inp : WordVerifySimIn, ∀ res ∈ (ProbComp.eval (wordVerifySimH W inp)).support,
       res.2.length ≤ inp.simState.length +
         c * ((encWordVerifyIn ⟨inp.secParam, inp.inst, inp.pf⟩).length + 1) ^ d := by
@@ -452,7 +452,7 @@ private lemma runVerifySimH_toSim_eq_wordVerifySimH (W : WordVoleIhatBundle) (n 
   rfl
 
 /-- Caller context `(n, pkStar, aStar)` for the Phase-A word handler. -/
-structure PhaseACaller where
+private structure PhaseACaller where
   /-- Security parameter. -/
   secParam : ℕ
   /-- Challenge public key word. -/
@@ -461,14 +461,14 @@ structure PhaseACaller where
   aStar : ℕ
 
 /-- Framed word encoding for `PhaseACaller`. -/
-enc_structure encPhaseACaller : PhaseACaller where
+private enc_structure encPhaseACaller : PhaseACaller where
   secParam : encUnary, pkStar : encBits, aStar : encUnary
 
 attribute [fun_prop] encPhaseACaller_secParam_polyTime encPhaseACaller_pkStar_polyTime
   encPhaseACaller_aStar_polyTime encPhaseACaller_mk_polyTime
 
 /-- Polynomial-time check for `validPolicyList (W.validPK n) (W.maxAnchorsCap n) P`. -/
-lemma computableInPolyTime_validPolicyList (W : WordVoleIhatBundle) :
+private lemma computableInPolyTime_validPolicyList (W : WordVoleIhatBundle) :
     ComputableInPolyTime
       (fun p : ℕ × List (List Bool) => validPolicyList (W.validPK p.1) (W.maxAnchorsCap p.1) p.2)
       (encProd encUnary (encList encBits)) encBool := by
@@ -489,7 +489,7 @@ lemma computableInPolyTime_validPolicyList (W : WordVoleIhatBundle) :
 
 /-- Word-level realizing handler for Phase A (`A.prog n` interpreted through `def2SaltedForgerStep`
 and `saltedForgerToWordQuery`). -/
-noncomputable def wordPhaseAHandler (W : WordVoleIhatBundle) (recordTagOnNone : Bool)
+private noncomputable def wordPhaseAHandler (W : WordVoleIhatBundle) (recordTagOnNone : Bool)
     (caller : PhaseACaller) (req : Unit × List Bool) (st : WordForgerState) :
     FunctionOracleComp Bool (List Bool × WordForgerState) :=
   let n := caller.secParam
@@ -593,7 +593,7 @@ noncomputable def wordPhaseAHandler (W : WordVoleIhatBundle) (recordTagOnNone : 
       else pure (encSilentOption (encProd encBits encBits) none, st)
 
 /-- `wordPhaseAHandler` is uniform strict oracle PPT in `(caller, req, st)`. -/
-theorem isOraclePPTOn_wordPhaseAHandler (W : WordVoleIhatBundle) (recordTagOnNone : Bool) :
+private theorem isOraclePPTOn_wordPhaseAHandler (W : WordVoleIhatBundle) (recordTagOnNone : Bool) :
     IsOraclePPTOn (encHandlerCall encPhaseACaller encUnit encWordForgerState)
       (encProd encBits encWordForgerState)
       (fun ⟨caller, req, st⟩ => wordPhaseAHandler W recordTagOnNone caller req st) := by
@@ -611,23 +611,23 @@ theorem isOraclePPTOn_wordPhaseAHandler (W : WordVoleIhatBundle) (recordTagOnNon
   realize_ppt
 
 /-- State invariant preserved by every Phase-A handler step. -/
-def phaseAInv (W : WordVoleIhatBundle) (n Q pkCap : ℕ) (st : WordForgerState) : Prop :=
+private def phaseAInv (W : WordVoleIhatBundle) (n Q pkCap : ℕ) (st : WordForgerState) : Prop :=
   (∀ e ∈ st.anchors, e.1.length ≤ pkCap) ∧ (∀ e ∈ st.honMeta, e.2.length ≤ Q) ∧
     (∀ e ∈ st.nfHonCache, e.2.length = W.nfLen n)
 
 /-- Per-step simulator state growth cap for Phase-A queries. -/
-def phaseASimCap (W : WordVoleIhatBundle) (cH dH cP dP cV dV n Q pkCap : ℕ) : ℕ :=
+private def phaseASimCap (W : WordVoleIhatBundle) (cH dH cP dP cV dV n Q pkCap : ℕ) : ℕ :=
   let xCap := 16 * (Q + W.nfLen n + pkCap) + 64
   cH * (n + Q + 1) ^ dH + cP * (n + xCap + 1) ^ dP +
     cV * (4 * (n + xCap + cP * (n + xCap + 1) ^ dP) + 32) ^ dV
 
 /-- Combined per-step encoded-state growth bound for `wordPhaseAHandler`. -/
-def phaseAStepBound (W : WordVoleIhatBundle) (n Q pkCap simCap : ℕ) : ℕ :=
+private def phaseAStepBound (W : WordVoleIhatBundle) (n Q pkCap simCap : ℕ) : ℕ :=
   64 * (Q + pkCap + simCap + W.comLen n + W.saltLen n + W.nfLen n + W.sys.targetLen n) + 256
 
 /-- Simulator-tail state-invariant and encoded-length growth bound for the `honestRedeem` branch of
 `wordPhaseAHandler`. -/
-lemma wordPhaseA_redeemTail_growth (W : WordVoleIhatBundle) {kC kD cH dH cP dP cV dV : ℕ}
+private lemma wordPhaseA_redeemTail_growth (W : WordVoleIhatBundle) {kC kD cH dH cP dP cV dV : ℕ}
     (hP : ∀ n x s res, res ∈ (ProbComp.eval (W.simP n x s)).support →
       res.2.length ≤ s.length + cP * (n + (encWordRedeemInst x).length + 1) ^ dP ∧
       (encSilentOption encBits res.1).length ≤ cP * (n + (encWordRedeemInst x).length + 1) ^ dP)
@@ -697,7 +697,7 @@ lemma wordPhaseA_redeemTail_growth (W : WordVoleIhatBundle) {kC kD cH dH cP dP c
       enc_len [encWordForgerState_apply]⟩
 
 /-- `issue` branch of `wordPhaseAHandler_step_growth`. -/
-lemma wordPhaseA_issue_growth (W : WordVoleIhatBundle) (recordTagOnNone : Bool)
+private lemma wordPhaseA_issue_growth (W : WordVoleIhatBundle) (recordTagOnNone : Bool)
     (a : PhaseACaller) (Q pkCap simCap : ℕ) (raw : List Bool) (i : ℕ) (ctxIss c : List Bool)
     (hd : wordRomDef2QueryDecoder.decode raw = .inr (.inr (.inr (.inl (i, ctxIss, c)))))
     (hctx : ctxIss.length ≤ Q) (st : WordForgerState)
@@ -732,7 +732,7 @@ lemma wordPhaseA_issue_growth (W : WordVoleIhatBundle) (recordTagOnNone : Bool)
       exact ⟨hInv, by enc_len [phaseAStepBound, encWordForgerState_apply, normalizeBits_length]⟩
 
 /-- Per-step state-invariant and additive encoded-length growth bound for `wordPhaseAHandler`. -/
-lemma wordPhaseAHandler_step_growth (W : WordVoleIhatBundle) (recordTagOnNone : Bool)
+private lemma wordPhaseAHandler_step_growth (W : WordVoleIhatBundle) (recordTagOnNone : Bool)
     {kC kD cH dH cP dP cV dV : ℕ}
     (hkeyLen : ∀ n kp, kp ∈ (ProbComp.eval (W.sys.keyGen n)).support →
       (encProd encBits encBits kp).length ≤ kC * ((encUnary n).length + 1) ^ kD)
@@ -838,18 +838,24 @@ lemma wordPhaseAHandler_step_growth (W : WordVoleIhatBundle) (recordTagOnNone : 
       · supp_cases hres [OracleComp.support]
         exact ⟨⟨hAnch, hHon, hNfC⟩, Nat.le_add_right _ _⟩
 
-/-- Uniform strict oracle-PPT certificate for running Phase A (`A.prog n` interpreted through
-`wordPhaseAHandler`). -/
+/-- Word-level realizing program for Phase A (`A.prog n` interpreted through `wordPhaseAHandler`),
+taking `(n, pkStar, aStar)`. -/
+noncomputable def wordPhaseAProg (W : WordVoleIhatBundle) (A : WordRomDef2Adversary)
+    (recordTagOnNone : Bool) :
+    ℕ × List Bool × ℕ → FunctionOracleComp Bool (List WordDef2Tuple × WordForgerState)
+  | (n, pkStar, aStar) =>
+    (OracleComp.interpret
+      (OracleComp.sumHandler
+        (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
+        (wordPhaseAHandler W recordTagOnNone ⟨n, pkStar, aStar⟩))
+      (A.prog n)).run ⟨W.simInit n, [], [], [], [], [], [], []⟩
+
+/-- Uniform strict oracle-PPT certificate for running Phase A (`wordPhaseAProg`). -/
 theorem isOraclePPTOn_wordPhaseA (W : WordVoleIhatBundle) (A : WordRomDef2Adversary)
     (recordTagOnNone : Bool) :
-    IsOraclePPTOn encPhaseACaller (encProd (encList encWordDef2Tuple) encWordForgerState)
-      (fun caller =>
-        (OracleComp.interpret
-          (OracleComp.sumHandler
-            (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-            (wordPhaseAHandler W recordTagOnNone caller))
-          (A.prog caller.secParam)).run
-            ⟨W.simInit caller.secParam, [], [], [], [], [], [], []⟩) := by
+    IsOraclePPTOn (encProd encUnary (encProd encBits encUnary))
+      (encProd (encList encWordDef2Tuple) encWordForgerState)
+      (wordPhaseAProg W A recordTagOnNone) := by
   obtain ⟨qC, qD, hqb⟩ := A.prog_ppt.query_bounds
   obtain ⟨decC, decD, hdec⟩ :=
     wordRomDef2QueryDecoder.computableInPolyTime.polyBounded_length.exists_le
@@ -863,39 +869,52 @@ theorem isOraclePPTOn_wordPhaseA (W : WordVoleIhatBundle) (A : WordRomDef2Advers
   let pkCap (a : PhaseACaller) : ℕ := a.pkStar.length + kC * (a.secParam + 1) ^ kD
   let G (a : PhaseACaller) : ℕ := phaseAStepBound W a.secParam (Q a) (pkCap a)
     (phaseASimCap W cH dH cP dP cV dV a.secParam (Q a) (pkCap a))
-  refine A.prog_ppt.run_interpret_preprocess_open_of_budget
-    (input := encPhaseACaller) (operationEncoding := encUnit) (stateEncoding := encWordForgerState)
-    (handler := wordPhaseAHandler W recordTagOnNone)
-    (prepare := PhaseACaller.secParam)
-    (initial := fun a => ⟨W.simInit a.secParam, [], [], [], [], [], [], []⟩)
-    (budget := Qraw) (growth := G) (by fun_prop) (isOraclePPTOn_wordPhaseAHandler W recordTagOnNone)
-    (by fun_prop) (by
-      dsimp only [Qraw]
-      polytime)
-    (fun a => (hqb a.secParam).1) (fun a => (hqb a.secParam).2)
-    (fun a _ => phaseAInv W a.secParam (Q a) (pkCap a))
-    (fun _ => ⟨by simp, by simp, by simp⟩) (by
-      have hSecP : ComputableInPolyTime PhaseACaller.secParam encPhaseACaller encUnary := by
-        fun_prop
-      have hSec : PolyBounded (fun a : PhaseACaller => (encPhaseACaller a).length)
-          (fun a => a.secParam) :=
-        PolyBounded.self.mono fun a => by
-          simpa [encUnary_apply] using encPhaseACaller_secParam_length_le a
-      have hPk : PolyBounded (fun a : PhaseACaller => (encPhaseACaller a).length)
-          (fun a => a.pkStar.length) :=
-        PolyBounded.self.mono fun a => by
-          simpa [encBits_apply] using encPhaseACaller_pkStar_length_le a
-      have hCom := (W.comLen_poly.comp hSecP).polyBounded_length
-      have hSalt := (W.saltLen_poly.comp hSecP).polyBounded_length
-      have hNf := (W.nfLen_poly.comp hSecP).polyBounded_length
-      have hTgt := (W.sys.targetLen_poly.comp hSecP).polyBounded_length
-      dsimp only [G, phaseAStepBound, phaseASimCap, pkCap, Q, Qraw]
-      growth_poly)
-    fun a _ ⟨_, raw⟩ st _ hraw hInv res hres =>
-      wordPhaseAHandler_step_growth W recordTagOnNone hkeyLen hH hP hV a (Q a) raw
-        ((hdec raw).trans (Nat.mul_le_mul_left decC
-          (Nat.pow_le_pow_left (by simpa [encBits_apply] using Nat.add_le_add_right hraw 1) decD)))
-        st hInv hres
+  have hCaller : IsOraclePPTOn encPhaseACaller
+      (encProd (encList encWordDef2Tuple) encWordForgerState)
+      (fun caller =>
+        (OracleComp.interpret
+          (OracleComp.sumHandler
+            (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
+            (wordPhaseAHandler W recordTagOnNone caller))
+          (A.prog caller.secParam)).run
+            ⟨W.simInit caller.secParam, [], [], [], [], [], [], []⟩) :=
+    A.prog_ppt.run_interpret_preprocess_open_of_budget
+      (input := encPhaseACaller) (operationEncoding := encUnit)
+      (stateEncoding := encWordForgerState) (handler := wordPhaseAHandler W recordTagOnNone)
+      (prepare := PhaseACaller.secParam)
+      (initial := fun a => ⟨W.simInit a.secParam, [], [], [], [], [], [], []⟩)
+      (budget := Qraw) (growth := G) (by fun_prop)
+      (isOraclePPTOn_wordPhaseAHandler W recordTagOnNone) (by fun_prop) (by
+        dsimp only [Qraw]
+        polytime)
+      (fun a => (hqb a.secParam).1) (fun a => (hqb a.secParam).2)
+      (fun a _ => phaseAInv W a.secParam (Q a) (pkCap a))
+      (fun _ => ⟨by simp, by simp, by simp⟩) (by
+        have hSecP : ComputableInPolyTime PhaseACaller.secParam encPhaseACaller encUnary := by
+          fun_prop
+        have hSec : PolyBounded (fun a : PhaseACaller => (encPhaseACaller a).length)
+            (fun a => a.secParam) :=
+          PolyBounded.self.mono fun a => by
+            simpa [encUnary_apply] using encPhaseACaller_secParam_length_le a
+        have hPk : PolyBounded (fun a : PhaseACaller => (encPhaseACaller a).length)
+            (fun a => a.pkStar.length) :=
+          PolyBounded.self.mono fun a => by
+            simpa [encBits_apply] using encPhaseACaller_pkStar_length_le a
+        have hCom := (W.comLen_poly.comp hSecP).polyBounded_length
+        have hSalt := (W.saltLen_poly.comp hSecP).polyBounded_length
+        have hNf := (W.nfLen_poly.comp hSecP).polyBounded_length
+        have hTgt := (W.sys.targetLen_poly.comp hSecP).polyBounded_length
+        dsimp only [G, phaseAStepBound, phaseASimCap, pkCap, Q, Qraw]
+        growth_poly)
+      fun a _ ⟨_, raw⟩ st _ hraw hInv res hres =>
+        wordPhaseAHandler_step_growth W recordTagOnNone hkeyLen hH hP hV a (Q a) raw
+          ((hdec raw).trans (Nat.mul_le_mul_left decC
+            (Nat.pow_le_pow_left
+              (by simpa [encBits_apply] using Nat.add_le_add_right hraw 1) decD)))
+          st hInv hres
+  have _ := hCaller
+  unfold wordPhaseAProg
+  realize_ppt
 
 /-! ### Shared Stateful-Simulation Coupling and Phase-A Exact `PMF` Coupling -/
 
@@ -956,7 +975,7 @@ lemma runWith_simulate_simulateState_map_eq
   rfl
 
 /-- Issue-query step of the Phase-A exact `PMF` coupling (`phaseA_step_coupling`). -/
-lemma phaseA_issue_step_coupling (W : WordVoleIhatBundle) (recordTagOnNone : Bool) (n : ℕ)
+private lemma phaseA_issue_step_coupling (W : WordVoleIhatBundle) (recordTagOnNone : Bool) (n : ℕ)
     (pkStar : List Bool) (aStar : ℕ)
     {EState : Type} (oracle : Bool × List Bool → EState → PMF (List Bool × EState))
     (raw : List Bool) (i : ℕ) (ctxIss c : List Bool)
@@ -1030,7 +1049,7 @@ lemma phaseA_issue_step_coupling (W : WordVoleIhatBundle) (recordTagOnNone : Boo
       simp only [Prod.map_apply, id_eq, List.map_cons, Option.map_map,
         encBitString_ofList_eq_normalizeBits, Function.comp_def]
 
-lemma phaseA_step_coupling (W : WordVoleIhatBundle) (recordTagOnNone : Bool) (n : ℕ)
+private lemma phaseA_step_coupling (W : WordVoleIhatBundle) (recordTagOnNone : Bool) (n : ℕ)
     (pkStar : List Bool) (aStar : ℕ)
     {EState : Type} (oracle : Bool × List Bool → EState → PMF (List Bool × EState))
     (q : Unit × List Bool) (st : WForgerSt W n) (e : EState) :
@@ -1152,11 +1171,7 @@ lemma phaseA_runWith_bind_eq (W : WordVoleIhatBundle) (A : WordRomDef2Adversary)
         ((ProbOracleComp.simulateState hTyped (A.toAdversary W n)).run initT)) e).bind
       (fun ((outs, st'), e₁) => fTyped outs st' e₁) =
     (ProbOracleComp.runWith oracle
-      ((OracleComp.interpret
-        (OracleComp.sumHandler
-          (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-          (wordPhaseAHandler W recordTagOnNone ⟨n, pkStar, aStar⟩))
-        (A.prog n)).run ⟨W.simInit n, [], [], [], [], [], [], []⟩) e).bind
+      (wordPhaseAProg W A recordTagOnNone (n, pkStar, aStar)) e).bind
       (fun ((wOuts, ws'), e₁) => fWord wOuts ws' e₁) := by
   intro hTyped initT
   have hMap := runWith_simulate_simulateState_map_eq (wordDef2QueryToTyped W n) hTyped

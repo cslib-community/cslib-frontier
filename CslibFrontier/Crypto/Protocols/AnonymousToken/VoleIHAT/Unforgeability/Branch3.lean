@@ -14,6 +14,7 @@ import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.SuppCases
@@ -35,6 +36,7 @@ namespace Cslib.Crypto.AnonymousToken.VoleIHAT.Internal
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols Cslib.Probability Cslib.OracleComp
 open Cslib.Crypto.AnonymousToken.VoleVitH
+open Cslib.ProbOracleComp (OutputSatisfies outputSatisfies_bind outputSatisfies_simulate)
 open scoped ENNReal NNReal
 
 variable {PK SK Target Preimage Key Prefix ComDigest Salt Context Challenge Nullifier Proof
@@ -263,59 +265,56 @@ private lemma embedFlat_to_core_step (recordTagOnNone : Bool)
       ((embedMkCore a x.1, filterIssued a x.1.issuedComs), x.2) := by
   rcases x with ⟨stF, s⟩
   rcases q with hq | eq | dq
-  · simp [embedFlatStepWith, embedCoreStep, def2FlatStep, def2SaltedForgerStepEager, forgerStepCore,
-      StateT.run, embedMkCore, stripForgerSt, ProbOracleComp.simulate_sample, runWith_norm,
-      pmf_norm, Function.comp_def]
+  · simp [embedFlatStepWith, embedCoreStep, def2FlatStep, def2SaltedForgerStepEager,
+      def2SaltedForgerStepWith, StateT.run, embedMkCore, stripForgerSt,
+      ProbOracleComp.simulate_sample, runWith_norm, pmf_norm, Function.comp_def]
   · cases eq with
     | com _ | tag _ _ _ =>
       simp [embedFlatStepWith, embedCoreStep, def2FlatStep, def2SaltedForgerStepEager,
-        forgerStepCore, StateT.run, flatToTag, auxForgerToEager, ProbOracleComp.simulate_query,
+        def2SaltedForgerStepWith, StateT.run, flatToTag, ProbOracleComp.simulate_query,
         runWith_norm, embedMkCore, stripForgerSt, pmf_norm, Function.comp_def]
     | derive _ _ ctr =>
       dsimp only [embedFlatStepWith, embedCoreStep, def2FlatStep, def2SaltedForgerStepEager,
-        forgerStepCore, StateT.run, stripForgerSt]
+        def2SaltedForgerStepWith, StateT.run, stripForgerSt]
       by_cases hc : ctr < maxCtr <;>
-        simp [hc, flatToTag, auxForgerToEager, ProbOracleComp.simulate_query,
-          ProbOracleComp.simulate_pure, runWith_norm, embedMkCore, pmf_norm]
+        simp [hc, flatToTag, ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure,
+          runWith_norm, embedMkCore, pmf_norm]
   · cases dq with
     | keyGen =>
-      dsimp only [embedFlatStepWith, embedCoreStep, def2SaltedForgerStepEager, forgerStepCore,
-        StateT.run, embedMkCore, stripForgerSt]
+      dsimp only [embedFlatStepWith, embedCoreStep, def2SaltedForgerStepEager,
+        def2SaltedForgerStepWith, StateT.run, embedMkCore, stripForgerSt]
       by_cases hlen : stF.keys.length = a <;>
-        simp [hlen, List.mapIdx_append, ProbOracleComp.simulate_sample,
-          ProbOracleComp.simulate_pure, pmf_norm, Function.comp_def]
+        simp [hlen, List.mapIdx_append, pmf_norm, Function.comp_def]
     | honestIssue i _ =>
       dsimp only [embedFlatStepWith, embedCoreStep, def2FlatStep, def2SaltedForgerStepEager,
-        forgerStepCore, StateT.run, embedMkCore, stripForgerSt]
+        def2SaltedForgerStepWith, StateT.run, embedMkCore, stripForgerSt]
       by_cases hi : i < stF.keys.length <;>
         simp [hi, ProbOracleComp.simulate_pure, runWith_norm, pmf_norm]
     | issue i ctx c =>
       dsimp only [embedFlatStepWith, embedCoreStep, def2FlatStep, def2SaltedForgerStepEager,
-        forgerStepCore, StateT.run, embedMkCore, stripForgerSt]
+        def2SaltedForgerStepWith, StateT.run, embedMkCore, stripForgerSt]
       by_cases hi : i < stF.keys.length
       · by_cases hia : i = a
         · subst hia
           have hka := hInv hi
           simp only [List.getElem?_eq_getElem hi, List.getElem?_mapIdx, Option.map_some, ↓reduceIte,
-            hka, flatToTag, auxForgerToEager, ProbOracleComp.simulate_bind,
-            ProbOracleComp.simulate_sample, ProbOracleComp.simulate_query,
-            ProbOracleComp.simulate_pure, runWith_norm, ProbComp.eval_uniform, evalForgerTag_bind,
-            evalForgerTag_sign, pmf_norm, Function.comp_def]
+            hka, flatToTag, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
+            ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, runWith_norm,
+            ProbComp.eval_uniform, evalForgerTag_bind, evalForgerTag_sign, pmf_norm,
+            Function.comp_def]
           refine PMF.bind_congr_on_support _ _ _ fun salt _ =>
             PMF.bind_congr_on_support _ _ _ fun ⟨t, s₁⟩ ht =>
               PMF.bind_congr_on_support _ _ _ fun s? _ => ?_
           cases s? with
-          | some _ => simp [ProbOracleComp.simulate_pure, filterIssued_append_singleton]
+          | some _ => simp [filterIssued_append_singleton]
           | none =>
             cases hrec : recordTagOnNone
-            · simp [ProbOracleComp.simulate_pure, filterIssued_append_singleton]
-            · simp only [↓reduceIte, auxForgerToEager, ProbOracleComp.simulate_bind,
-                ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, pure_bind,
-                evalForgerTag_bind, evalForgerTag_hash, evalForgerTag_pure,
-                filterIssued_append_singleton, pmf_norm, Function.comp_def]
+            · simp [filterIssued_append_singleton]
+            · simp only [↓reduceIte, pure_bind, evalForgerTag_bind, evalForgerTag_hash,
+                evalForgerTag_pure, filterIssued_append_singleton, pmf_norm, Function.comp_def]
               rw [hIdem hrec _ _ _ _ ht]
               simp
-        · simp [List.getElem?_eq_getElem hi, List.getElem?_mapIdx, hia, flatToTag, auxForgerToEager,
+        · simp [List.getElem?_eq_getElem hi, List.getElem?_mapIdx, hia, flatToTag,
             ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
             ProbOracleComp.simulate_query, runWith_norm, ProbComp.eval_uniform,
             filterIssued_append_singleton, pmf_norm, Function.comp_def]
@@ -323,8 +322,8 @@ private lemma embedFlat_to_core_step (recordTagOnNone : Bool)
           ProbOracleComp.simulate_pure, runWith_norm, pmf_norm]
     | honestRedeem h P ctxRed chal Bd ctr =>
       dsimp only [embedFlatStepWith, embedCoreStep, def2FlatStep, def2FlatRedeemTail,
-        def2SaltedForgerStepEager, forgerStepCore, forgerRedeemTail, StateT.run, embedMkCore,
-        stripForgerSt]
+        def2SaltedForgerStepEager, def2SaltedForgerStepWith, forgerRedeemTail, StateT.run,
+        embedMkCore, stripForgerSt]
       cases stF.honMeta[h]? with
       | none => simp [ProbOracleComp.simulate_pure, runWith_norm, pmf_norm]
       | some hm =>
@@ -333,13 +332,11 @@ private lemma embedFlat_to_core_step (recordTagOnNone : Bool)
         · simp only [hcond, ↓reduceIte]
           split_ifs
           all_goals
-            simp only [flatToTag, auxForgerToEager, ProbOracleComp.simulate_bind,
-              ProbOracleComp.simulate_query, ProbOracleComp.simulate_sample, pure_bind,
-              runWith_norm, evalForgerTag_bind, evalForgerTag_sample, pmf_norm, Function.comp_def]
+            simp only [flatToTag, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
+              ProbOracleComp.simulate_sample, pure_bind, runWith_norm, evalForgerTag_bind,
+              evalForgerTag_sample, pmf_norm, Function.comp_def]
             refine PMF.bind_congr_on_support _ _ _ fun ⟨pf?, s₁⟩ _ => by
-              cases pf? <;>
-                simp [ProbOracleComp.simulate_map, ProbOracleComp.simulate_sample,
-                  ProbOracleComp.simulate_pure, runWith_norm, pmf_norm, Function.comp_def]
+              cases pf? <;> simp [runWith_norm, pmf_norm, Function.comp_def]
         · simp [hcond, ProbOracleComp.simulate_pure, runWith_norm, pmf_norm]
 
 private lemma embedFlat_keysAt_inv (kp : PK × SK)
@@ -451,12 +448,11 @@ private lemma def2Flat_embed_phaseA_eq (recordTagOnNone : Bool)
             (r, ((stS', sg'), s')))
         (embedCoreStep p maxCtr qHon sim vithVerify com deriveFin nfHon hTag a recordTagOnNone kp)
         (fun ⟨⟨stS, sg⟩, s'⟩ => ((stripForgerSt stS, sg), s')) (fun q ⟨⟨stS, sg⟩, s'⟩ => by
-          simpa only [embedCoreStep, def2SaltedForgerStepEager, StateT.run,
-            ProbOracleComp.simulate_map, evalForgerTag_map, PMF.map_comp, Function.comp_def] using
-            congrArg (fun m => (evalForgerTag p.sys hTag kp.2
-              (ProbOracleComp.simulate (auxForgerToEager com deriveFin nfHon) m) sg s').map
+          simpa only [embedCoreStep, evalForgerTag_map, PMF.map_comp, Function.comp_def] using
+            congrArg (fun m => (evalForgerTag p.sys hTag kp.2 m sg s').map
               fun (((r, st'), sg'), s'') => (r, ((st', sg'), s'')))
-              (forgerStepCore_strip p maxCtr qHon sim vithVerify kp.1 a recordTagOnNone q stS))
+              (def2SaltedForgerStepEager_strip p maxCtr qHon sim vithVerify com deriveFin nfHon
+                kp.1 a recordTagOnNone q stS))
         A ((⟨sim.init, [], [], [], []⟩, []), s₀))
   have hDet := congrArg (PMF.map coreView) (ProbOracleComp.runWith_map_state_of_invariant
     (embedFlatStepWith p maxCtr qHon sim vithVerify com deriveFin nfHon hTag a (PMF.pure kp))
@@ -505,7 +501,7 @@ private lemma flatPhaseAView_anchor_eq {S β γ : Type} (a : ℕ)
         | none => 0
         | some pkStar =>
           (μP v.simState v.outs).toOuterMeasure (PostSet pkStar v.signed v.tagState v.outs) := by
-  rw [PMF.toOuterMeasure_bind_apply, tsum_map_mul _ (flatPhaseAView a)]
+  rw [PMF.toOuterMeasure_bind_apply, PMF.tsum_map_mul _ (flatPhaseAView a)]
   refine tsum_congr fun ⟨⟨outs, stA⟩, s⟩ => congrArg _ ?_
   dsimp only [flatPhaseAView]
   by_cases ha : a < stA.keys.length
@@ -618,11 +614,11 @@ private lemma def2Branch3_pointwise_of_post [DecidableEq ComDigest] [DecidableEq
         (def2SaltedForgerOfCoreEagerAt p maxCtr B sim vithVerify A recordTagOnNone postCore com
           deriveFin nfHon a kp.1)) s₀).map Prod.fst) true := by
   rw [def2Flat_embed_phaseA_eq p maxCtr B.qHon sim vithVerify com deriveFin nfHon hTag a
-    recordTagOnNone hIdem A s₀, tsum_bind_mul, PMF.bind_apply]
+    recordTagOnNone hIdem A s₀, PMF.tsum_bind_mul, PMF.bind_apply]
   refine tsum_le_tsum fun kp => ?_
   by_cases hkp : kp ∈ (ProbComp.eval p.sys.keyGen).support
   · refine mul_le_mul_of_nonneg_left ?_ zero_le
-    rw [tsum_map_mul _ (forgerPhaseAView a)]
+    rw [PMF.tsum_map_mul _ (forgerPhaseAView a)]
     dsimp only [saltedForgerToHashProg, def2SaltedForgerOfCoreEagerAt]
     rw [ProbOracleComp.simulateState_bind, StateT.run_bind, ProbOracleComp.runWith_bind,
       ProbOracleComp.runWith_bind, PMF.map_bind, PMF.bind_bind, PMF.bind_apply]

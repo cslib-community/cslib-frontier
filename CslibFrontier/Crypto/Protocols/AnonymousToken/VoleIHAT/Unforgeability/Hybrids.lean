@@ -12,7 +12,9 @@ import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Languages.Probabilistic.Oracle.RelCoupling
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Probability.PMF.Union
@@ -23,8 +25,7 @@ import Mathlib.Tactic.Ring
 /-!
 # VOLE-IHAT Unforgeability: Shared `PMF` Helpers, Game `G_2`, and `G_0` to `G_2` Reduction
 
-Provides shared `PMF` expectation helpers, the relational good-until-bad coupling lemma
-`runWith_tsum_le_of_rel`, Game `G_2` (`Def2G2State`, `def2G2Handler`, `def2G2Game`), and the
+Provides shared `PMF` helpers, Game `G_2` (`Def2G2State`, `def2G2Handler`, `def2G2Game`), and the
 two-hop `G_0 -> G_1 -> G_2` reduction (`def2G0_to_g2_le`).
 -/
 
@@ -39,18 +40,6 @@ open scoped ENNReal NNReal
 /-! ### Shared `PMF` Expectation and Relational-Coupling Helpers -/
 
 section Helpers
-
-lemma tsum_bind_mul {α β : Type*} (μ : PMF α) (f : α → PMF β) (g : β → ℝ≥0∞) :
-    (∑' y, (μ.bind f) y * g y) = ∑' x, μ x * ∑' y, f x y * g y := by
-  simp only [PMF.bind_apply, ← ENNReal.tsum_mul_right, mul_assoc]
-  rw [tsum_comm]
-  exact tsum_congr fun _ => ENNReal.tsum_mul_left
-
-lemma tsum_map_mul {α β : Type*} (μ : PMF α) (f : α → β) (g : β → ℝ≥0∞) :
-    (∑' y, (μ.map f) y * g y) = ∑' x, μ x * g (f x) := by
-  simp only [PMF.map_apply, ← ENNReal.tsum_mul_right]
-  rw [tsum_comm]
-  exact tsum_congr fun x => by simp
 
 lemma toOuterMeasure_le_of_support {α : Type} {p : PMF α} {S T : Set α}
     (h : ∀ x ∈ p.support, x ∈ S → x ∈ T) : p.toOuterMeasure S ≤ p.toOuterMeasure T := by
@@ -93,69 +82,10 @@ lemma tsum_sampleVoleOracles_mul {Key ComDigest Salt Context Target Nullifier : 
       ∑' tag : ComDigest × Salt × Context → Target, PMF.uniformOfFintype _ tag *
         ∑' deriveFin : Key × Context × Fin maxCtr → Nullifier,
           PMF.uniformOfFintype _ deriveFin * f ⟨com, tag, deriveFin⟩ := by
-  rw [eval_sampleVoleOracles_eq, tsum_bind_mul]
+  rw [eval_sampleVoleOracles_eq, PMF.tsum_bind_mul]
   refine tsum_congr fun _ => congrArg _ ?_
-  rw [tsum_bind_mul]
-  exact tsum_congr fun _ => congrArg _ (tsum_map_mul _ _ _)
-
-/-- Combined relational good-until-bad and per-query additive-loss inequality for `runWith`. -/
-private lemma runWith_tsum_le_of_rel {Q α S₁ S₂ : Type} {R : Q → Type}
-    (h₁ : (q : Q) → S₁ → PMF (R q × S₁)) (h₂ : (q : Q) → S₂ → PMF (R q × S₂))
-    (Good : S₁ → S₂ → Prop) (bad₂ : S₂ → Prop) (cost : Q → ℕ) (δ : ℝ≥0∞)
-    (hmono : ∀ q s₂ r s₂', bad₂ s₂ → (r, s₂') ∈ (h₂ q s₂).support → bad₂ s₂')
-    (hstep : ∀ q s₁ s₂, Good s₁ s₂ → ¬ bad₂ s₂ →
-      (∀ r s₂', (r, s₂') ∈ (h₂ q s₂).support → bad₂ s₂') ∨
-      ∀ (G₁ : R q × S₁ → ℝ≥0∞) (G₂ : R q × S₂ → ℝ≥0∞), (∀ x, G₁ x ≤ 1) →
-        (∀ r s₁' s₂', Good s₁' s₂' → G₁ (r, s₁') ≤ G₂ (r, s₂')) →
-        (∑' x, h₁ q s₁ x * G₁ x) ≤ (∑' y, h₂ q s₂ y * G₂ y) + cost q * δ)
-    {prog : ProbOracleComp R α} {k : ℕ}
-    (hk : IsCostBounded (Sum.elim (fun _ => 0) cost) prog k)
-    {s₁ : S₁} {s₂ : S₂} (hG : Good s₁ s₂)
-    (F₁ : α × S₁ → ℝ≥0∞) (F₂ : α × S₂ → ℝ≥0∞)
-    (hF₁ : ∀ x, F₁ x ≤ 1) (hFG : ∀ a s₁' s₂', Good s₁' s₂' → F₁ (a, s₁') ≤ F₂ (a, s₂')) :
-    (∑' x, ProbOracleComp.runWith h₁ prog s₁ x * F₁ x) ≤
-      (∑' y, ProbOracleComp.runWith h₂ prog s₂ y * F₂ y) +
-      (ProbOracleComp.runWith h₂ prog s₂).toOuterMeasure {y | bad₂ y.2} + k * δ := by
-  have hle1 : ∀ μ : PMF (α × S₁), (∑' x, μ x * F₁ x) ≤ 1 :=
-    fun μ => Cslib.Probability.PMF.tsum_mul_le_of_forall_le μ hF₁
-  have hbad_one : ∀ (p : ProbOracleComp R α) s, bad₂ s →
-      (ProbOracleComp.runWith h₂ p s).toOuterMeasure {y | bad₂ y.2} = 1 := fun p s hs => by
-    have hinv := ProbOracleComp.runWith_invariant h₂ bad₂
-      (fun q st hst a st' => hmono q st a st' hst) p s hs
-    rw [Cslib.Probability.PMF.toOuterMeasure_eq_tsum_mul_indicator]
-    exact Cslib.Probability.PMF.tsum_mul_eq_const_of_support _ fun y hy =>
-      Set.indicator_of_mem (show y ∈ {y | bad₂ y.2} from hinv y.1 y.2 hy) _
-  induction hk generalizing s₁ s₂ with
-  | pure a k =>
-    simp only [ProbOracleComp.runWith_pure, PMF.pure_apply, ite_mul, one_mul, zero_mul, tsum_ite_eq]
-    exact ((hFG a s₁ s₂ hG).trans le_self_add).trans le_self_add
-  | liftBind op cont a _ ih =>
-    rcases op with m | q
-    · simp only [Sum.elim_inl, Nat.add_zero]
-      rw [← ProbOracleComp.sample_unifFin, ProbOracleComp.runWith_sample_bind,
-        ProbOracleComp.runWith_sample_bind, PMF.toOuterMeasure_bind_apply, tsum_bind_mul,
-        tsum_bind_mul]
-      refine (tsum_le_tsum fun i => mul_le_mul_of_nonneg_left (ih i hG) zero_le).trans_eq ?_
-      simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-    · by_cases hb : bad₂ s₂
-      · exact (hle1 _).trans_eq (hbad_one _ s₂ hb).symm |>.trans (le_add_self.trans le_self_add)
-      · simp only [Sum.elim_inr]
-        rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_bind,
-          show OracleComp.query (Sum.inr q) = ProbOracleComp.query q from rfl,
-          ProbOracleComp.runWith_query, ProbOracleComp.runWith_query, PMF.toOuterMeasure_bind_apply]
-        rcases hstep q s₁ s₂ hG hb with hall | hrel
-        · have h1 := Cslib.Probability.PMF.tsum_mul_eq_const_of_support (h₂ q s₂)
-            (f := fun y => (ProbOracleComp.runWith h₂ (cont y.1) y.2).toOuterMeasure {z | bad₂ z.2})
-            fun y hy => hbad_one (cont y.1) y.2 (hall y.1 y.2 hy)
-          exact (hle1 _).trans_eq h1.symm |>.trans (le_add_self.trans le_self_add)
-        · rw [tsum_bind_mul]
-          refine (hrel (fun x => ∑' z, ProbOracleComp.runWith h₁ (cont x.1) x.2 z * F₁ z)
-            (fun y => (∑' z, ProbOracleComp.runWith h₂ (cont y.1) y.2 z * F₂ z) +
-              (ProbOracleComp.runWith h₂ (cont y.1) y.2).toOuterMeasure {z | bad₂ z.2} + a * δ)
-            (fun _ => hle1 _) fun r _ _ hG' => ih r hG').trans_eq ?_
-          simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul,
-            ← tsum_bind_mul, Nat.cast_add]
-          ring
+  rw [PMF.tsum_bind_mul]
+  exact tsum_congr fun _ => congrArg _ (PMF.tsum_map_mul _ _ _)
 
 /-- Patch `tA.deriveFin` on `range keys` using `tH.deriveFin`. -/
 private noncomputable def patchDeriveTables {Key ComDigest Salt Context Target Nullifier : Type}
@@ -277,7 +207,7 @@ local notation "VReply" =>
     romDef2Reply PK SK Target Preimage Key ComDigest Salt Context Challenge Nullifier Proof
 
 /-- Lift `ProbPrefixSim` to `VoleVitH.PrefixSim`. -/
-noncomputable def toVolePrefixSim (sim : VSim) :
+private noncomputable def toVolePrefixSim (sim : VSim) :
     VoleVitH.PrefixSim VInst Prefix Proof HQ (fun _ => HOut) SimState where
   init := sim.init
   simP x s := ProbComp.eval ((sim.simP x).run s)
@@ -589,13 +519,13 @@ private lemma def2PVProg_cost_bounds [DecidableEq Context] [DecidableEq Target]
     hB.redeemBound ⟨[], [], [], []⟩
   have hSimH := ProbOracleComp.IsCostBounded.run_interpret
     (fun q st => (def2PVStep_costs p vithVerify prefixOfKey O keys hqV q st).2)
-    (isCostBounded_add_scale hB.hBound hB.redeemBound) ⟨[], [], [], []⟩
-  have hOut := outputSatisfies_simulateState
+    (ProbOracleComp.isCostBounded_add_scale hB.hBound hB.redeemBound) ⟨[], [], [], []⟩
+  have hOut := ProbOracleComp.outputSatisfies_simulateState
     (def2PVStep p prefixOfKey O keys vithVerify) hB.outBound ⟨[], [], [], []⟩
   unfold def2PVProg
   exact ⟨hSimP.bind_zero_right fun ⟨outs, _⟩ =>
       (verifyOutputsPV_cost_bounds p vithVerify hqV outs).1.bind_pure,
-    (isCostBounded_bind_of_outputSatisfies hSimH hOut fun ⟨outs, _⟩ hlen =>
+    (ProbOracleComp.isCostBounded_bind_of_outputSatisfies hSimH hOut fun ⟨outs, _⟩ hlen =>
       ((verifyOutputsPV_cost_bounds p vithVerify hqV outs).2.mono
         (Nat.mul_le_mul_right qVerify hlen)).bind_pure).mono (le_of_eq (by ring))⟩
 
@@ -766,8 +696,8 @@ private lemma def2G2Handler_support_bounds [Fintype Salt] [Nonempty Salt] [Inhab
       (hs : (r, s') ∈ (def2G2Handler p maxCtr B.qHon sim vithVerify O nfHon q s).support) =>
     def2G2Handler_step_bounds p sim vithVerify maxCtr B.qHon hqV O nfHon q s hs
   have hGL := ProbOracleComp.IsCostBounded.measure_runWith_le
-    (isCostBounded_add_scale (k := qVerify) hB.hBound hB.redeemBound) _ (fun s => s.guesses.length)
-    (fun q s r s' hs => (hS q s r s' hs).1) hmem
+    (ProbOracleComp.isCostBounded_add_scale (k := qVerify) hB.hBound hB.redeemBound) _
+    (fun s => s.guesses.length) (fun q s r s' hs => (hS q s r s' hs).1) hmem
   have hDL := ProbOracleComp.IsCostBounded.measure_runWith_le hB.deriveBound _
     (fun s => s.queriedDeriveKeys.length) (fun q s r s' hs => (hS q s r s' hs).2.1) hmem
   have hHL := ProbOracleComp.IsCostBounded.measure_runWith_le hB.honBound _
@@ -778,8 +708,8 @@ private lemma def2G2Handler_support_bounds [Fintype Salt] [Nonempty Salt] [Inhab
       (∀ o ∈ s.provedOwners, o < s.honMeta.length))
     (fun q s hs r s' hsupp => (hS q s r s' hsupp).2.2.2.2 hs)
     A ⟨sim.init, [], [], [], [], [], [], []⟩ ⟨fun _ hi => by simp at hi, by simp⟩ outs st hmem
-  exact ⟨OutputSatisfies.of_mem_support_runWith hB.outBound hmem, by simpa [Nat.mul_comm] using hGL,
-    by simpa using hDL, by simpa using hHL,
+  exact ⟨ProbOracleComp.OutputSatisfies.of_mem_support_runWith hB.outBound hmem,
+    by simpa [Nat.mul_comm] using hGL, by simpa using hDL, by simpa using hHL,
     fun o ho => lt_of_lt_of_le (hInv.2 o ho) (by simpa using hHL)⟩
 
 /-- Map `G_2` owner indices to honest key prefixes under `keys`. -/
@@ -953,7 +883,7 @@ private lemma def2G1_to_g2_honestRedeem (maxCtr : ℕ) (hCap : p.maxShowsCap = s
       simp only [hfind, hOwnLt, hCtrLt, ↓reduceDIte, ProbOracleComp.runWith_bind,
         ProbOracleComp.runWith_query, idealPVHandler, hnfEq, hrelB, ↓reduceIte,
         show (toVolePrefixSim sim).simP = fun x s => ProbComp.eval ((sim.simP x).run s) from rfl,
-        PMF.map, PMF.bind_bind, PMF.pure_bind, tsum_bind_mul, Function.comp_def, hG.simEq]
+        PMF.map, PMF.bind_bind, PMF.pure_bind, PMF.tsum_bind_mul, Function.comp_def, hG.simEq]
       refine tsum_le_tsum fun ⟨pf?, s₁'⟩ => mul_le_mul_of_nonneg_left ?_ zero_le
       have hvp : idSt.validPrefixes ++ [prefixOfKey e.key] =
           g2ValidPrefixes prefixOfKey keys (s₂.provedOwners ++ [hm.2.2]) := by
@@ -966,7 +896,7 @@ private lemma def2G1_to_g2_honestRedeem (maxCtr : ℕ) (hCap : p.maxShowsCap = s
       | some zkp =>
         simp only [ProbOracleComp.runWith_bind, runWith_liftVerifyToPV_ideal,
           runVerifySimHWithGuesses, ProbOracleComp.runWith_pure, PMF.map, PMF.bind_bind,
-          PMF.pure_bind, tsum_bind_mul, Function.comp_def, hG.guessesEq]
+          PMF.pure_bind, PMF.tsum_bind_mul, Function.comp_def, hG.guessesEq]
         refine Cslib.Probability.PMF.tsum_mul_mono_support _ fun ⟨ok, s₂', L₂⟩ _ => ?_
         simp only [PMF.pure_apply, ite_mul, one_mul, zero_mul, tsum_ite_eq]
         exact hRel _ _ _ _ { hG with
@@ -1002,7 +932,7 @@ private lemma def2G1_to_g2_step (maxCtr : ℕ) (hCap : p.maxShowsCap = some maxC
   · refine Or.inr fun G₁ G₂ _ hRel => le_trans ?_ le_self_add
     simp only [def2G1Fused, def2PVStep, h₂, def2G2Handler, idealPVHandler, toVolePrefixSim,
       StateT.run, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-      ProbOracleComp.runWith_pure, PMF.map, PMF.bind_bind, PMF.pure_bind, tsum_bind_mul,
+      ProbOracleComp.runWith_pure, PMF.map, PMF.bind_bind, PMF.pure_bind, PMF.tsum_bind_mul,
       Function.comp_def, hG.simEq]
     refine Cslib.Probability.PMF.tsum_mul_mono_support _ fun ⟨⟨_, g?⟩, _⟩ _ => ?_
     simp only [PMF.pure_apply, ite_mul, one_mul, zero_mul, tsum_ite_eq]
@@ -1029,7 +959,7 @@ private lemma def2G1_to_g2_step (maxCtr : ℕ) (hCap : p.maxShowsCap = some maxC
       refine Or.inr fun G₁ G₂ _ hRel => le_trans ?_ le_self_add
       simp only [def2G1Fused, def2PVStep, h₂, def2G2Handler, StateT.run,
         ProbOracleComp.runWith_sample_bind, ProbOracleComp.runWith_pure, PMF.map, PMF.bind_bind,
-        PMF.pure_bind, tsum_bind_mul, Function.comp_def]
+        PMF.pure_bind, PMF.tsum_bind_mul, Function.comp_def]
       refine Cslib.Probability.PMF.tsum_mul_mono_support _ fun kp hkp => ?_
       simp only [PMF.pure_apply, ite_mul, one_mul, zero_mul, tsum_ite_eq]
       exact hRel _ (_, _) _ { hG with
@@ -1045,7 +975,7 @@ private lemma def2G1_to_g2_step (maxCtr : ℕ) (hCap : p.maxShowsCap = some maxC
       | some kp =>
         simp only [hG.keysEq ▸ hki, ProbOracleComp.runWith_sample_bind, ProbOracleComp.runWith_pure,
           PMF.map, PMF.bind_bind, PMF.pure_bind, O, VoleOracleTables.toVoleOracles,
-          patchDeriveTables, tsum_bind_mul, Function.comp_def]
+          patchDeriveTables, PMF.tsum_bind_mul, Function.comp_def]
         refine tsum_le_tsum fun salt => mul_le_mul_of_nonneg_left
           (Cslib.Probability.PMF.tsum_mul_mono_support _ fun _ _ => ?_) zero_le
         simp only [PMF.pure_apply, ite_mul, one_mul, zero_mul, tsum_ite_eq]
@@ -1063,8 +993,8 @@ private lemma def2G1_to_g2_step (maxCtr : ℕ) (hCap : p.maxShowsCap = some maxC
         · refine Or.inr fun G₁ G₂ hG₁ hRel => ?_
           simp only [hki₂, hG.honLen ▸ hlt, ↓reduceDIte, romDef2HonCost, Nat.cast_one, one_mul,
             ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, ProbOracleComp.runWith_sample,
-            PMF.map, PMF.bind_bind, PMF.pure_bind, tsum_bind_mul, PMF.pure_apply, ite_mul, one_mul,
-            zero_mul, tsum_ite_eq, Function.comp_def, ProbComp.eval_uniform]
+            PMF.map, PMF.bind_bind, PMF.pure_bind, PMF.tsum_bind_mul, PMF.pure_apply, ite_mul,
+            one_mul, zero_mul, tsum_ite_eq, Function.comp_def, ProbComp.eval_uniform]
           exact def2G1_to_g2_honestIssue p prefixOfKey O keys hUOV hG
             (List.mem_of_getElem? hki) ctx hlt G₁ G₂ hG₁ fun r pv' idSt' s₂' h =>
               hRel r (pv', idSt') s₂' h
@@ -1241,7 +1171,7 @@ private lemma def2G1_to_g2_injective_keys (hCap : p.maxShowsCap = some maxCtr) {
     rw [show g1 tbl.toVoleOracles = (run1 tbl).map fun ((outs, pv'), id') => (outs, (pv', id')) by
       dsimp only [g1, run1]
       rw [ProbOracleComp.runWith_simulateState, PMF.map_comp]
-      exact (PMF.map_id _).symm, tsum_map_mul]
+      exact (PMF.map_id _).symm, PMF.tsum_map_mul]
   have hPt : ∀ tA tH,
       (∑' x, g1 (patchDeriveTables keys tA tH).toVoleOracles x * post₁ x) ≤
         (∑' y, g2 tA.toVoleOracles (fun (j, ctx, ctr) => tH.deriveFin (keys j, ctx, ctr)) y *
@@ -1249,7 +1179,7 @@ private lemma def2G1_to_g2_injective_keys (hCap : p.maxShowsCap = some maxCtr) {
     let nfHon := fun (j, ctx, ctr) => tH.deriveFin (keys j, ctx, ctr)
     let bad₂ (s : VG2St) : Prop :=
       (∃ j : Fin B.qHon, keys j ∈ s.queriedDeriveKeys) ∨ B.qHon < s.honMeta.length
-    have hBound := runWith_tsum_le_of_rel
+    have hBound := ProbOracleComp.runWith_tsum_le_of_rel
       (def2G1Fused p sim vithVerify prefixOfKey (patchDeriveTables keys tA tH).toVoleOracles keys)
       (def2G2Handler p maxCtr B.qHon sim vithVerify tA.toVoleOracles nfHon)
       (fun s₁ s₂ => G1G2Rel p prefixOfKey (patchDeriveTables keys tA tH).toVoleOracles keys s₁.1
@@ -1284,8 +1214,8 @@ private lemma def2G1_to_g2_injective_keys (hCap : p.maxShowsCap = some maxCtr) {
       ∑' nfHon, nfPMF nfHon * ∑' y, g2 tA.toVoleOracles nfHon y * wFun y := fun tA => by
     rw [show nfPMF = _ from
         (Cslib.Probability.PMF.uniformOfFintype_pi_map_comp_embedding (α := Nullifier) embD).symm,
-      tsum_map_mul]
-    simp only [tblPMF, eval_sampleVoleOracles_eq, tsum_bind_mul, tsum_map_mul,
+      PMF.tsum_map_mul]
+    simp only [tblPMF, eval_sampleVoleOracles_eq, PMF.tsum_bind_mul, PMF.tsum_map_mul,
       ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
     rfl
   dsimp only [run1] at hFuse
@@ -1296,8 +1226,8 @@ private lemma def2G1_to_g2_injective_keys (hCap : p.maxShowsCap = some maxCtr) {
     conv_lhs =>
       dsimp only [tblPMF]
       rw [← eval_patchDeriveTables_eq keys maxCtr]
-    rw [tsum_bind_mul]
-    exact tsum_congr fun tA => congrArg (tblPMF tA * ·) (tsum_map_mul tblPMF _ _)]
+    rw [PMF.tsum_bind_mul]
+    exact tsum_congr fun tA => congrArg (tblPMF tA * ·) (PMF.tsum_map_mul tblPMF _ _)]
   refine (tsum_le_tsum fun tA => mul_le_mul_of_nonneg_left
     (tsum_le_tsum fun tH => mul_le_mul_of_nonneg_left (hPt tA tH) zero_le) zero_le).trans_eq ?_
   simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]

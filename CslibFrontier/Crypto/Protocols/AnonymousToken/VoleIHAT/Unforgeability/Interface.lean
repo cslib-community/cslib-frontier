@@ -11,11 +11,11 @@ public import CslibFrontier.Crypto.Game.Experiment
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.VoleIHAT.Scheme
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.VoleVitH.PrefixUnpredictableZK
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSign.Salted
+public import CslibFrontier.Languages.Probabilistic.Oracle.OutputSatisfies
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.SimulateState
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
@@ -47,8 +47,7 @@ MOLE*, IETF MOLE work with comments from Chris Patton; `[Katz2026MOLE]`) and Fla
 
 ## Main definitions
 
-* `Cslib.Crypto.AnonymousToken.VoleIHAT.OutputSatisfies`,
-  `Cslib.Crypto.AnonymousToken.VoleIHAT.ExtQuery`,
+* `Cslib.Crypto.AnonymousToken.VoleIHAT.ExtQuery`,
   `Cslib.Crypto.AnonymousToken.VoleIHAT.extReply`,
   `Cslib.Crypto.AnonymousToken.VoleIHAT.ProbPrefixSim`,
   `Cslib.Crypto.AnonymousToken.VoleIHAT.VitHExtractor`,
@@ -77,9 +76,7 @@ MOLE*, IETF MOLE work with comments from Chris Patton; `[Katz2026MOLE]`) and Fla
 
 ## Main results
 
-* `Cslib.Crypto.AnonymousToken.VoleIHAT.OutputSatisfies.of_mem_support_runWith`,
-  `Cslib.Crypto.AnonymousToken.VoleIHAT.isCostBounded_bind_of_outputSatisfies`,
-  `Cslib.Crypto.AnonymousToken.VoleIHAT.redeemRelBool_eq_true_iff`,
+* `Cslib.Crypto.AnonymousToken.VoleIHAT.redeemRelBool_eq_true_iff`,
   `Cslib.Crypto.AnonymousToken.VoleIHAT.eval_sampleVoleOracles_eq`.
 -/
 
@@ -90,154 +87,6 @@ namespace Cslib.Crypto.AnonymousToken.VoleIHAT
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols Cslib.Probability Cslib.OracleComp
 open Cslib.Crypto.AnonymousToken.VoleVitH
 open scoped ENNReal NNReal
-
-/-! ### Pathwise Output Predicates and Cost Combinators -/
-
-section OutputBounds
-
-/-- Pathwise output predicate: every terminal output `a` on any execution path of `p` satisfies
-`P a`. -/
-def OutputSatisfies {Q α : Type} {R : Q → Type} (P : α → Prop) :
-    ProbOracleComp R α → Prop
-  | .pure a => P a
-  | .liftBind _ cont => ∀ r, OutputSatisfies P (cont r)
-
-/-- Any output in the support of `ProbOracleComp.runWith h p s` satisfies `P` when
-`OutputSatisfies P p`. -/
-theorem OutputSatisfies.of_mem_support_runWith {Q α S : Type} {R : Q → Type} {P : α → Prop}
-    {h : (q : Q) → S → PMF (R q × S)} {p : ProbOracleComp R α} (hp : OutputSatisfies P p)
-    {s s' : S} {a : α} (hmem : (a, s') ∈ (ProbOracleComp.runWith h p s).support) :
-    P a := by
-  induction p generalizing s with
-  | pure x =>
-    have hp' : ProbOracleComp.runWith h (.pure x) s = PMF.pure (x, s) :=
-      ProbOracleComp.runWith_pure h x s
-    rw [hp', PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-    exact hmem.1 ▸ hp
-  | liftBind op cont ih =>
-    rcases op with k | q
-    · have hstep : ProbOracleComp.runWith h (.liftBind (.inl k) cont) s =
-          (ProbComp.eval (ProbComp.unifFin k)).bind fun x =>
-            ProbOracleComp.runWith h (cont x) s :=
-        ProbOracleComp.runWith_sample_bind h (ProbComp.unifFin k) cont s
-      rw [hstep, PMF.mem_support_bind_iff] at hmem
-      obtain ⟨x, _, hx⟩ := hmem
-      exact ih x (hp x) hx
-    · have hstep : ProbOracleComp.runWith h (.liftBind (.inr q) cont) s =
-          (h q s).bind fun x => ProbOracleComp.runWith h (cont x.1) x.2 := by
-        change ProbOracleComp.runWith h (ProbOracleComp.query q >>= cont) s = _
-        rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
-      rw [hstep, PMF.mem_support_bind_iff] at hmem
-      obtain ⟨⟨r, _⟩, _, hr⟩ := hmem
-      exact ih r (hp r) hr
-
-/-- Sequential cost bound using a pathwise `OutputSatisfies` invariant on the first program. -/
-theorem isCostBounded_bind_of_outputSatisfies {Q α β : Type} {R : Q → Type}
-    {c : ℕ ⊕ Q → ℕ} {P : α → Prop} {p : ProbOracleComp R α} {f : α → ProbOracleComp R β}
-    {n m : ℕ} (hp : IsCostBounded c p n) (hP : OutputSatisfies P p)
-    (hf : ∀ a, P a → IsCostBounded c (f a) m) :
-    IsCostBounded c (p >>= f) (n + m) := by
-  induction hp with
-  | pure a n => exact (hf a hP).mono (Nat.le_add_left m n)
-  | liftBind q cont a _ ih =>
-    have hstep := IsCostBounded.liftBind q (fun r => cont r >>= f) (a + m) fun r => ih r (hP r)
-    simpa only [bind_assoc, Nat.add_assoc, Nat.add_comm m (c q)] using hstep
-
-/-- `OutputSatisfies` under `Bind.bind` when every continuation satisfies `P`. -/
-theorem outputSatisfies_bind {Q α β : Type} {R : Q → Type} {P : β → Prop}
-    (m : ProbOracleComp R α) {f : α → ProbOracleComp R β}
-    (hf : ∀ a, OutputSatisfies P (f a)) :
-    OutputSatisfies P (m >>= f) := by
-  induction m with
-  | pure a => exact hf a
-  | liftBind _ _ ih => exact fun r => ih r
-
-/-- `OutputSatisfies` under `Bind.bind` using a pathwise invariant on the first computation. -/
-theorem outputSatisfies_bind_of {Q α β : Type} {R : Q → Type} {P : α → Prop} {P' : β → Prop}
-    {m : ProbOracleComp R α} (hm : OutputSatisfies P m) {f : α → ProbOracleComp R β}
-    (hf : ∀ a, P a → OutputSatisfies P' (f a)) :
-    OutputSatisfies P' (m >>= f) := by
-  induction m with
-  | pure a => exact hf a hm
-  | liftBind _ _ ih => exact fun r => ih r (hm r)
-
-/-- `OutputSatisfies` propagates through `ProbOracleComp.simulateState`. -/
-theorem outputSatisfies_simulateState {Q₁ Q₂ S α : Type} {R₁ : Q₁ → Type} {R₂ : Q₂ → Type}
-    {P : α → Prop} (step : (q : Q₁) → StateT S (ProbOracleComp R₂) (R₁ q))
-    {prog : ProbOracleComp R₁ α} (hP : OutputSatisfies P prog) (s : S) :
-    OutputSatisfies (fun x : α × S => P x.1) ((ProbOracleComp.simulateState step prog).run s) := by
-  induction prog generalizing s with
-  | pure a => exact hP
-  | liftBind op cont ih =>
-    rcases op with _ | q
-    · exact fun x => ih x (hP x) s
-    · exact outputSatisfies_bind ((step q).run s) fun rs => ih rs.1 (hP rs.1) rs.2
-
-/-- Combine two independent cost bounds on a `ProbOracleComp` into `c₁ + k * c₂`. -/
-theorem isCostBounded_add_scale {Q α : Type} {R : Q → Type}
-    {c₁ c₂ : Q → ℕ} {prog : ProbOracleComp R α} {n₁ n₂ k : ℕ}
-    (h₁ : IsCostBounded (Sum.elim (fun _ => 0) c₁) prog n₁)
-    (h₂ : IsCostBounded (Sum.elim (fun _ => 0) c₂) prog n₂) :
-    IsCostBounded (Sum.elim (fun _ => 0) (fun q => c₁ q + k * c₂ q)) prog (n₁ + k * n₂) := by
-  induction h₁ generalizing n₂ with
-  | pure a n₁ => exact .pure a (n₁ + k * n₂)
-  | liftBind op cont a _ ih =>
-    obtain ⟨h2le, h2cont⟩ := IsCostBounded.liftBind_iff.mp h₂
-    rcases op with m | q
-    · simp only [Sum.elim_inl, Nat.add_zero, Nat.sub_zero] at h2cont ⊢
-      exact (IsCostBounded.liftBind (cost := Sum.elim (fun _ => 0) (fun q => c₁ q + k * c₂ q))
-        (Sum.inl m) cont (a + k * n₂) fun x => ih x (h2cont x)).mono (by simp)
-    · simp only [Sum.elim_inr] at h2le h2cont ⊢
-      obtain ⟨n₂', rfl⟩ := Nat.exists_eq_add_of_le' h2le
-      rw [Nat.add_sub_cancel] at h2cont
-      refine (IsCostBounded.liftBind (cost := Sum.elim (fun _ => 0) (fun q => c₁ q + k * c₂ q))
-        (Sum.inr q) cont (a + k * n₂') fun r => ih r (h2cont r)).mono ?_
-      simp only [Sum.elim_inr, Nat.mul_add]
-      omega
-
-/-- `OutputSatisfies` under `Functor.map`. -/
-theorem outputSatisfies_map {Q α β : Type} {R : Q → Type}
-    {P : α → Prop} {P' : β → Prop} {f : α → β} (hPP' : ∀ a, P a → P' (f a))
-    {p : ProbOracleComp R α} (hp : OutputSatisfies P p) :
-    OutputSatisfies P' (f <$> p) := by
-  induction p with
-  | pure a => exact hPP' a hp
-  | liftBind _ _ ih => exact fun r => ih r (hp r)
-
-/-- `OutputSatisfies` propagates through `ProbOracleComp.simulate`. -/
-theorem outputSatisfies_simulate {Q₁ Q₂ α : Type} {R₁ : Q₁ → Type} {R₂ : Q₂ → Type}
-    (f : (q : Q₁) → ProbOracleComp R₂ (R₁ q)) {P : α → Prop}
-    {p : ProbOracleComp R₁ α} (hp : OutputSatisfies P p) :
-    OutputSatisfies P (ProbOracleComp.simulate f p) := by
-  induction p with
-  | pure a => exact hp
-  | liftBind op _ ih =>
-    rcases op with _ | q
-    · exact fun r => ih r (hp r)
-    · exact outputSatisfies_bind (f q) fun r => ih r (hp r)
-
-/-- Cost-bound preservation through `ProbOracleComp.simulate`. -/
-theorem isCostBounded_simulate {Q₁ Q₂ α : Type} {R₁ : Q₁ → Type} {R₂ : Q₂ → Type}
-    {c₁ : Q₁ → ℕ} {c₂ : Q₂ → ℕ}
-    {h : (q : Q₁) → ProbOracleComp R₂ (R₁ q)}
-    (hh : ∀ q, IsCostBounded (Sum.elim (fun _ => 0) c₂) (h q) (c₁ q))
-    {prog : ProbOracleComp R₁ α} {n : ℕ}
-    (hp : IsCostBounded (Sum.elim (fun _ => 0) c₁) prog n) :
-    IsCostBounded (Sum.elim (fun _ => 0) c₂) (ProbOracleComp.simulate h prog) n := by
-  induction hp with
-  | pure a n => exact .pure a n
-  | liftBind op cont _ _ ih =>
-    rcases op with k | q
-    · change IsCostBounded (Sum.elim (fun _ => 0) c₂)
-        (ProbOracleComp.simulate h (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont)) _
-      rw [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample]
-      exact ProbOracleComp.isCostBounded_sample_bind fun x => by simpa using ih x
-    · change IsCostBounded (Sum.elim (fun _ => 0) c₂)
-        (ProbOracleComp.simulate h (ProbOracleComp.query q >>= cont)) _
-      rw [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query]
-      exact ((hh q).bind fun r => ih r).mono (by simp [Nat.add_comm])
-
-end OutputBounds
 
 /-! ### External Oracles, Executable Prefix Simulator, and Extractors -/
 
@@ -339,7 +188,8 @@ structure VitHCandidateExtractor
   /-- Maximum number of candidates output per call. -/
   qCand : ℕ
   /-- Every execution outputs at most `qCand` candidates. -/
-  candBound : ∀ st x pf, OutputSatisfies (fun ws => ws.length ≤ qCand) (candidates st x pf)
+  candBound : ∀ st x pf,
+    ProbOracleComp.OutputSatisfies (fun ws => ws.length ≤ qCand) (candidates st x pf)
   /-- Per-call `Com` query bound. -/
   qComPerCall : ℕ
   /-- Per-call `Derive` query bound. -/
@@ -390,7 +240,7 @@ def pickValidCandidate {PK SK Target Preimage Key ComDigest Salt Context Challen
 
 /-- Any query-cost function charging at most `1` total across `(Com, Tag, Derive)` per candidate
 bounds `pickValidCandidate p x ws` by `ws.length`. -/
-theorem pickValidCandidate_isCostBounded {PK SK Target Preimage Key ComDigest Salt Context
+private theorem pickValidCandidate_isCostBounded {PK SK Target Preimage Key ComDigest Salt Context
     Challenge Nullifier Proof HQ HOut : Type} [DecidableEq PK] [DecidableEq ComDigest]
     [DecidableEq Target] [DecidableEq Nullifier]
     (p : VoleIhatParams PK SK Target Preimage Key ComDigest Salt Context Challenge Nullifier Proof
@@ -435,17 +285,20 @@ def VitHCandidateExtractor.toExtractor {PK SK Target Preimage Key ComDigest Salt
   qComPerCall := CExt.qComPerCall + CExt.qCand
   qTagPerCall := CExt.qCand
   qDerivePerCall := CExt.qDerivePerCall + CExt.qCand
-  comBounded st x pf :=
-    isCostBounded_bind_of_outputSatisfies (CExt.comBounded st x pf) (CExt.candBound st x pf)
+  comBounded st x pf := by
+    exact ProbOracleComp.isCostBounded_bind_of_outputSatisfies (CExt.comBounded st x pf)
+      (CExt.candBound st x pf)
       fun ws hws => (pickValidCandidate_isCostBounded p x extComCost
         (fun _ _ _ _ _ _ => by simp [extComCost]) ws).mono hws
   tagBounded st x pf := by
     simpa only [Nat.zero_add] using
-      isCostBounded_bind_of_outputSatisfies (CExt.tagFree st x pf) (CExt.candBound st x pf)
+      ProbOracleComp.isCostBounded_bind_of_outputSatisfies (CExt.tagFree st x pf)
+        (CExt.candBound st x pf)
         fun ws hws => (pickValidCandidate_isCostBounded p x extTagCost
           (fun _ _ _ _ _ _ => by simp [extTagCost]) ws).mono hws
-  deriveBounded st x pf :=
-    isCostBounded_bind_of_outputSatisfies (CExt.deriveBounded st x pf) (CExt.candBound st x pf)
+  deriveBounded st x pf := by
+    exact ProbOracleComp.isCostBounded_bind_of_outputSatisfies (CExt.deriveBounded st x pf)
+      (CExt.candBound st x pf)
       fun ws hws => (pickValidCandidate_isCostBounded p x extDeriveCost
         (fun _ _ _ _ _ _ => by simp [extDeriveCost]) ws).mono hws
 
@@ -523,7 +376,7 @@ structure SimExtAdversaryBounded
   /-- `Derive` query budget. -/
   deriveBound : IsCostBounded (Sum.elim (fun _ => 0) simExtDeriveCost) B qDerive
   /-- Output list length bound. -/
-  outBound : OutputSatisfies (fun pairs => pairs.length ≤ kMax) B
+  outBound : ProbOracleComp.OutputSatisfies (fun pairs => pairs.length ≤ kMax) B
 
 /-- State of the Definition 7 simulation-extractability game. -/
 structure SimExtState (SimState Inst : Type) where
@@ -777,7 +630,7 @@ structure RomDef2AdversaryBounded
   /-- `OHonestRedeem` query bound. -/
   redeemBound : IsCostBounded (Sum.elim (fun _ => 0) romDef2RedeemCost) A B.qRedeem
   /-- Every execution outputs at most `B.kMax` tuples. -/
-  outBound : OutputSatisfies (fun outs => outs.length ≤ B.kMax) A
+  outBound : ProbOracleComp.OutputSatisfies (fun outs => outs.length ≤ B.kMax) A
 
 /-- Finite-domain table bundle representing the three independent random oracles `(Com, Tag,
 Derive)` truncated to show counters `ctr < maxCtr`. -/

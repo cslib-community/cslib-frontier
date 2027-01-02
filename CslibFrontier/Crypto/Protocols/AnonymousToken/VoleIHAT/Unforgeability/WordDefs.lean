@@ -17,6 +17,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Computability.Probabilistic.UniformNat
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -84,10 +85,6 @@ theorem encBitString_ofList_eq_normalizeBits (k : ℕ) (w : List Bool) :
       rw [List.getElem_append_right (Nat.le_of_not_lt htake), List.getElem_replicate,
         List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt hlt)]
       rfl
-
-theorem normalizeBits_of_length {k : ℕ} {w : List Bool} (hw : w.length = k) :
-    normalizeBits k w = w := by
-  simp [normalizeBits, hw]
 
 @[fun_prop]
 theorem computableInPolyTime_normalizeBits :
@@ -533,13 +530,11 @@ structure WordVitHCandidateExtractor where
   candProg_ppt : IsOraclePPTOn encWordExtIn (encList encWordRedeemWitness) candProg
   /-- Every invocation at parameter `n` outputs at most `qCand n` candidates. -/
   candProg_candBound : ∀ inp,
-    OutputSatisfies (fun ws => ws.length ≤ qCand inp.secParam) (candProg inp)
+    ProbOracleComp.OutputSatisfies (fun ws => ws.length ≤ qCand inp.secParam) (candProg inp)
   /-- Every invocation at parameter `n` makes at most `qExt n` oracle queries. -/
   candProg_qBound : ∀ inp, (candProg inp).IsQueryBounded (qExt inp.secParam)
 
-namespace Internal
-
-lemma wordExtQuery_costBound (W : WordVoleIhatBundle) (n : ℕ)
+private lemma wordExtQuery_costBound (W : WordVoleIhatBundle) (n : ℕ)
     (c : ExtQuery (List Bool) (BitString (W.comLen n)) (BitString (W.saltLen n)) (List Bool) → ℕ)
     (hc : ∀ q, c q ≤ 1) :
     ∀ q, IsCostBounded (Sum.elim (fun _ => 0) c) (wordExtQueryToTyped W n q) 1 := by
@@ -548,12 +543,10 @@ lemma wordExtQuery_costBound (W : WordVoleIhatBundle) (n : ℕ)
   rcases wordExtQueryDecoder.decode raw with k | ⟨c', salt, ctx⟩ | ⟨k, ctx, ctr⟩ <;>
     exact ((isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.isCostBounded_query c _)).mono (hc _)
 
-lemma wordCandExtQuery_costBound (W : WordVoleIhatBundle) (n : ℕ)
+private lemma wordCandExtQuery_costBound (W : WordVoleIhatBundle) (n : ℕ)
     (c : ExtQuery (List Bool) (BitString (W.comLen n)) (BitString (W.saltLen n)) (List Bool) → ℕ)
-    {k : ℕ} (hcom : c (.com default) ≤ k)
-    (hc : ∀ q, (∀ a b d, q ≠ .tag a b d) → c q ≤ k) :
+    {k : ℕ} (hc : ∀ q, (∀ a b d, q ≠ .tag a b d) → c q ≤ k) :
     ∀ q, IsCostBounded (Sum.elim (fun _ => 0) c) (wordCandExtQueryToTyped W n q) k := by
-  have _ := hcom
   intro ⟨_, raw⟩
   dsimp only [wordCandExtQueryToTyped]
   rcases wordCandExtQueryDecoder.decode raw with key | ⟨key, ctx, ctr⟩
@@ -561,8 +554,6 @@ lemma wordCandExtQuery_costBound (W : WordVoleIhatBundle) (n : ℕ)
       (hc _ fun _ _ _ h => nomatch h)
   · exact ((isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.isCostBounded_query c _)).mono
       (hc _ fun _ _ _ h => nomatch h)
-
-end Internal
 
 /-- Lift a `WordVitHExtractor` to a typed `VitHExtractor` at parameter `n`. -/
 def WordVitHExtractor.toExtractor (W : WordVoleIhatBundle) (Ext : WordVitHExtractor) (n : ℕ) :
@@ -578,19 +569,19 @@ def WordVitHExtractor.toExtractor (W : WordVoleIhatBundle) (Ext : WordVitHExtrac
   qComPerCall := Ext.qExt n
   qTagPerCall := Ext.qExt n
   qDerivePerCall := Ext.qExt n
-  comBounded st x pf :=
-    (isCostBounded_map_iff _ _ _).mpr <|
-      isCostBounded_simulate (Internal.wordExtQuery_costBound W n extComCost fun
+  comBounded st x pf := by
+    exact (isCostBounded_map_iff _ _ _).mpr <|
+      ProbOracleComp.isCostBounded_simulate (wordExtQuery_costBound W n extComCost fun
           | .com _ | .tag _ _ _ | .derive _ _ _ => by simp [extComCost])
         (Ext.extractProg_qBound ⟨n, st, WordRedeemInst.ofTyped (W.nfLen n) x, pf⟩)
-  tagBounded st x pf :=
-    (isCostBounded_map_iff _ _ _).mpr <|
-      isCostBounded_simulate (Internal.wordExtQuery_costBound W n extTagCost fun
+  tagBounded st x pf := by
+    exact (isCostBounded_map_iff _ _ _).mpr <|
+      ProbOracleComp.isCostBounded_simulate (wordExtQuery_costBound W n extTagCost fun
           | .com _ | .tag _ _ _ | .derive _ _ _ => by simp [extTagCost])
         (Ext.extractProg_qBound ⟨n, st, WordRedeemInst.ofTyped (W.nfLen n) x, pf⟩)
-  deriveBounded st x pf :=
-    (isCostBounded_map_iff _ _ _).mpr <|
-      isCostBounded_simulate (Internal.wordExtQuery_costBound W n extDeriveCost fun
+  deriveBounded st x pf := by
+    exact (isCostBounded_map_iff _ _ _).mpr <|
+      ProbOracleComp.isCostBounded_simulate (wordExtQuery_costBound W n extDeriveCost fun
           | .com _ | .tag _ _ _ | .derive _ _ _ => by simp [extDeriveCost])
         (Ext.extractProg_qBound ⟨n, st, WordRedeemInst.ofTyped (W.nfLen n) x, pf⟩)
 
@@ -609,28 +600,28 @@ def WordVitHCandidateExtractor.toCandidateExtractor (W : WordVoleIhatBundle)
   qCand := CExt.qCand n
   qComPerCall := CExt.qExt n
   qDerivePerCall := CExt.qExt n
-  candBound st x pf :=
-    outputSatisfies_map (fun ws h => by simpa [List.length_map] using h) <|
-      outputSatisfies_simulate (wordCandExtQueryToTyped W n)
+  candBound st x pf := by
+    exact ProbOracleComp.outputSatisfies_map (fun ws h => by simpa [List.length_map] using h) <|
+      ProbOracleComp.outputSatisfies_simulate (wordCandExtQueryToTyped W n)
         (CExt.candProg_candBound ⟨n, st, WordRedeemInst.ofTyped (W.nfLen n) x, pf⟩)
-  comBounded st x pf :=
-    (isCostBounded_map_iff _ _ _).mpr <|
-      isCostBounded_simulate
-        (Internal.wordCandExtQuery_costBound W n extComCost (by simp [extComCost]) fun
+  comBounded st x pf := by
+    exact (isCostBounded_map_iff _ _ _).mpr <|
+      ProbOracleComp.isCostBounded_simulate
+        (wordCandExtQuery_costBound W n extComCost fun
           | .com _ | .derive _ _ _ => fun _ => by simp [extComCost]
           | .tag _ _ _ => fun h => (h _ _ _ rfl).elim)
         (CExt.candProg_qBound ⟨n, st, WordRedeemInst.ofTyped (W.nfLen n) x, pf⟩)
-  tagFree st x pf :=
-    (isCostBounded_map_iff _ _ _).mpr <|
-      isCostBounded_simulate (c₁ := fun _ => 0)
-        (Internal.wordCandExtQuery_costBound W n extTagCost (by simp [extTagCost]) fun
+  tagFree st x pf := by
+    exact (isCostBounded_map_iff _ _ _).mpr <|
+      ProbOracleComp.isCostBounded_simulate (cost := fun _ => 0)
+        (wordCandExtQuery_costBound W n extTagCost fun
           | .com _ | .derive _ _ _ => fun _ => by simp [extTagCost]
           | .tag _ _ _ => fun h => (h _ _ _ rfl).elim)
         (IsCostBounded.of_forall_cost_eq_zero (fun | .inl _ | .inr _ => rfl) _)
-  deriveBounded st x pf :=
-    (isCostBounded_map_iff _ _ _).mpr <|
-      isCostBounded_simulate
-        (Internal.wordCandExtQuery_costBound W n extDeriveCost (by simp [extDeriveCost]) fun
+  deriveBounded st x pf := by
+    exact (isCostBounded_map_iff _ _ _).mpr <|
+      ProbOracleComp.isCostBounded_simulate
+        (wordCandExtQuery_costBound W n extDeriveCost fun
           | .com _ | .derive _ _ _ => fun _ => by simp [extDeriveCost]
           | .tag _ _ _ => fun h => (h _ _ _ rfl).elim)
         (CExt.candProg_qBound ⟨n, st, WordRedeemInst.ofTyped (W.nfLen n) x, pf⟩)

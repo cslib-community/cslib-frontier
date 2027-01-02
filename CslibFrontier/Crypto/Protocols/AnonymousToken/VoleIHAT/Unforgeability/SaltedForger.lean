@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UOV.HashAndSign.Salted
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
@@ -27,12 +28,14 @@ Establishes exact `(q_S, q_H)` query budgets (`def2SaltedForger_callBounded`,
 (`def2SaltedForgerOfCore_worldGame_eq_eager`) via `forgerProgCore`.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.AnonymousToken.VoleIHAT.Internal
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols Cslib.Probability Cslib.OracleComp
 open Cslib.Crypto.AnonymousToken.VoleVitH
+open Cslib.ProbOracleComp (OutputSatisfies outputSatisfies_simulateState
+  isCostBounded_bind_of_outputSatisfies isCostBounded_add_scale isCostBounded_simulate)
 open scoped ENNReal NNReal
 
 variable {PK SK Target Preimage Key Prefix ComDigest Salt Context Challenge Nullifier Proof
@@ -65,6 +68,15 @@ local notation "VExt" =>
 local notation "VCExt" =>
   VitHCandidateExtractor SimState (RedeemInstance PK Context Challenge Nullifier)
     (RedeemWitness Key Preimage ComDigest Salt) Proof Key ComDigest Salt Context Target Nullifier
+local notation "VRomQ" =>
+  HQ ⊕ RomDef2Query PK SK Preimage Key ComDigest Salt Context Challenge Nullifier Proof
+local notation "VRomR" =>
+  (fun _ : HQ => HOut) ⊕ₒ
+    romDef2Reply PK SK Target Preimage Key ComDigest Salt Context Challenge Nullifier Proof
+local notation "VTagQ" => (ComDigest × Context) × Salt
+local notation "VCache3" =>
+  List (Key × ComDigest) × List ((Key × Context × ℕ) × Nullifier) ×
+    List ((ℕ × Context × ℕ) × Nullifier)
 
 /-- Eager-oracle state for `def2SaltedForgerOfCoreEager` (no lazy RO caches). -/
 structure Def2ForgerEagerState (SimState PK SK ComDigest Salt Context Target : Type) where
@@ -88,30 +100,29 @@ section WorldNorm
 
 /-- Stateful handler turning `ROMSignature.ForgerSpec` signing queries into `Hash` + `sys.invert`.
 -/
-noncomputable def saltedSignHashStep [Fintype Salt] [Nonempty Salt] (sys : VSys) (sk : SK)
-    (q : (ComDigest × Context) ⊕ ((ComDigest × Context) × Salt)) :
-    StateT (List (ComDigest × Context))
-      (ProbOracleComp (fun _ : (ComDigest × Context) × Salt => Target)) (VForgerSpec q) :=
+@[expose] noncomputable def saltedSignHashStep [Fintype Salt] [Nonempty Salt] (sys : VSys)
+    (sk : SK) (q : (ComDigest × Context) ⊕ VTagQ) :
+    StateT (List (ComDigest × Context)) (ProbOracleComp (fun _ : VTagQ => Target))
+      (VForgerSpec q) :=
   fun signed =>
     match q with
     | .inl m => do
       let r ← ProbOracleComp.sample (ProbComp.uniform Salt)
-      let y ← ProbOracleComp.query (spec := fun _ : (ComDigest × Context) × Salt => Target) (m, r)
+      let y ← ProbOracleComp.query (spec := fun _ : VTagQ => Target) (m, r)
       let s? ← ProbOracleComp.sample (sys.invert sk y)
       return ((r, s?), m :: signed)
     | .inr hq => do
-      let y ← ProbOracleComp.query (spec := fun _ : (ComDigest × Context) × Salt => Target) hq
+      let y ← ProbOracleComp.query (spec := fun _ : VTagQ => Target) hq
       return (y, signed)
 
 /-- Express a salted EUF-CMA forger execution + verification as a single hash-only program. -/
-noncomputable def saltedForgerToHashProg [DecidableEq ComDigest] [DecidableEq Context]
+@[expose] noncomputable def saltedForgerToHashProg [DecidableEq ComDigest] [DecidableEq Context]
     [DecidableEq Target] [Fintype Salt] [Nonempty Salt] (sys : VSys) (pk : PK) (sk : SK)
     (prog : ProbOracleComp VForgerSpec ((ComDigest × Context) × (Salt × Option Preimage))) :
-    ProbOracleComp (fun _ : (ComDigest × Context) × Salt => Target) Bool := do
+    ProbOracleComp (fun _ : VTagQ => Target) Bool := do
   let ((mStar, (rStar, sigStar)), signed) ←
     (ProbOracleComp.simulateState (saltedSignHashStep sys sk) prog).run []
-  let yStar ← ProbOracleComp.query
-    (spec := fun _ : (ComDigest × Context) × Salt => Target) (mStar, rStar)
+  let yStar ← ProbOracleComp.query (spec := fun _ : VTagQ => Target) (mStar, rStar)
   return sys.check pk yStar sigStar && !signed.contains mStar
 
 /-- World-game normalization into both lazy `memoize` form and eager `tag` table form. -/
@@ -200,8 +211,8 @@ lemma runWith_unit_tag_eq_interpret {α : Type}
       (oracle := fun ((c, ctx), salt) (_ : Unit) => PMF.pure (tag (c, salt, ctx))) prog)
 
 /-- Evaluate a `ROMSignature.ForgerSpec` program under `saltedSignHashStep sys sk` and `hTag`. -/
-noncomputable def evalForgerTag [Fintype Salt] [Nonempty Salt] {S α : Type} (sys : VSys)
-    (hTag : ((ComDigest × Context) × Salt) → StateT S PMF Target) (sk : SK)
+@[expose] noncomputable def evalForgerTag [Fintype Salt] [Nonempty Salt] {S α : Type} (sys : VSys)
+    (hTag : VTagQ → StateT S PMF Target) (sk : SK)
     (prog : ProbOracleComp VForgerSpec α) (sg : List (ComDigest × Context)) (s : S) :
     PMF ((α × List (ComDigest × Context)) × S) :=
   ProbOracleComp.runWith hTag
@@ -213,28 +224,24 @@ variable [Fintype Salt] [Nonempty Salt] {S α β : Type}
   (sys : UOV.HashAndSign.TrapdoorPreimageSystem PK SK Target Preimage)
   (hTag : ((ComDigest × Context) × Salt) → StateT S PMF Target) (sk : SK)
 
-@[scoped simp]
-lemma evalForgerTag_pure (x : α) sg s :
+@[scoped simp] lemma evalForgerTag_pure (x : α) sg s :
     evalForgerTag sys hTag sk (pure x) sg s = PMF.pure ((x, sg), s) := by
   simp [evalForgerTag, ProbOracleComp.simulateState_pure, StateT.run_pure, runWith_norm]
 
-@[scoped simp]
-lemma evalForgerTag_bind (m : ProbOracleComp VForgerSpec α) (f : α → ProbOracleComp VForgerSpec β)
-    sg s :
+@[scoped simp] lemma evalForgerTag_bind (m : ProbOracleComp VForgerSpec α)
+    (f : α → ProbOracleComp VForgerSpec β) sg s :
     evalForgerTag (α := β) sys hTag sk (m >>= f) sg s =
       (evalForgerTag (α := α) sys hTag sk m sg s).bind fun ((x, sg'), s') =>
         evalForgerTag sys hTag sk (f x) sg' s' := by
   simp only [evalForgerTag, ProbOracleComp.simulateState_bind, StateT.run_bind, runWith_norm]
 
-@[scoped simp]
-lemma evalForgerTag_map (f : α → β) (prog : ProbOracleComp VForgerSpec α) sg s :
+@[scoped simp] lemma evalForgerTag_map (f : α → β) (prog : ProbOracleComp VForgerSpec α) sg s :
     evalForgerTag sys hTag sk (f <$> prog) sg s =
       (evalForgerTag sys hTag sk prog sg s).map fun (((a, sg'), s')) => (((f a, sg'), s')) := by
   rw [map_eq_pure_bind, evalForgerTag_bind]
   simp [evalForgerTag_pure, PMF.map, Function.comp_def]
 
-@[scoped simp]
-lemma evalForgerTag_sample (c : ProbComp α) sg s :
+@[scoped simp] lemma evalForgerTag_sample (c : ProbComp α) sg s :
     evalForgerTag sys hTag sk (ProbOracleComp.sample c) sg s =
       (ProbComp.eval c).map fun x => ((x, sg), s) := by
   simp [evalForgerTag, ProbOracleComp.simulateState_sample, StateT.run_lift, runWith_norm,
@@ -278,38 +285,37 @@ end WorldNorm
 section LazyToEager
 
 /-- Unified 3-channel non-`Tag` auxiliary random oracle (`Com`, `Derive`, `nfHon`). -/
-inductive AuxROQuery (Key Context : Type) (maxCtr qHon : ℕ) where
-  | com (k : Key)
-  | derive (k : Key) (ctx : Context) (ctr : Fin maxCtr)
+private inductive AuxROQuery (Key Context : Type) (maxCtr qHon : ℕ) where
+  | com (k : Key) | derive (k : Key) (ctx : Context) (ctr : Fin maxCtr)
   | nfHon (h : Fin qHon) (ctx : Context) (ctr : Fin maxCtr)
   deriving DecidableEq
 
 /-- Reply family for auxiliary non-`Tag` random-oracle queries (`com`, `derive`, `nfHon`). -/
-abbrev auxROReply (ComDigest Nullifier : Type) {Key Context : Type} {maxCtr qHon : ℕ} :
+private abbrev auxROReply (ComDigest Nullifier : Type) {Key Context : Type} {maxCtr qHon : ℕ} :
     AuxROQuery Key Context maxCtr qHon → Type
   | .com _ => ComDigest
-  | .derive _ _ _ => Nullifier
-  | .nfHon _ _ _ => Nullifier
+  | .derive _ _ _ | .nfHon _ _ _ => Nullifier
 
 private local instance [Fintype ComDigest] [Fintype Nullifier] {Key Context : Type}
     {maxCtr qHon : ℕ} :
-    ∀ q : AuxROQuery Key Context maxCtr qHon, Fintype (auxROReply ComDigest Nullifier q)
-  | .com _ => inferInstance
-  | .derive _ _ _ | .nfHon _ _ _ => inferInstance
+    ∀ q : AuxROQuery Key Context maxCtr qHon, Fintype (auxROReply ComDigest Nullifier q) :=
+  fun | .com _ | .derive _ _ _ | .nfHon _ _ _ => inferInstance
 
 private local instance [Nonempty ComDigest] [Nonempty Nullifier] {Key Context : Type}
     {maxCtr qHon : ℕ} :
-    ∀ q : AuxROQuery Key Context maxCtr qHon, Nonempty (auxROReply ComDigest Nullifier q)
-  | .com _ => inferInstance
-  | .derive _ _ _ | .nfHon _ _ _ => inferInstance
+    ∀ q : AuxROQuery Key Context maxCtr qHon, Nonempty (auxROReply ComDigest Nullifier q) :=
+  fun | .com _ | .derive _ _ _ | .nfHon _ _ _ => inferInstance
 
 /-- Combined oracle spec joining auxiliary random oracles with the salted-UOV `ForgerSpec`. -/
-abbrev ForgerAuxSpec (Key ComDigest Salt Context Target Preimage Nullifier : Type)
+private abbrev ForgerAuxSpec (Key ComDigest Salt Context Target Preimage Nullifier : Type)
     (maxCtr qHon : ℕ) :=
   auxROReply ComDigest Nullifier (Key := Key) (Context := Context) (maxCtr := maxCtr)
     (qHon := qHon) ⊕ₒ
   ROMSignature.ForgerSpec (ComDigest × Context) ((ComDigest × Context) × Salt)
     (Salt × Option Preimage) Target
+
+local notation "VAuxSpec" =>
+  ForgerAuxSpec Key ComDigest Salt Context Target Preimage Nullifier
 
 private def auxROEquiv {Key Context : Type} {maxCtr qHon : ℕ} :
     AuxROQuery Key Context maxCtr qHon ≃
@@ -340,26 +346,23 @@ private def toAuxCache [DecidableEq Key] [DecidableEq Context] {maxCtr qHon : �
   | .nfHon h ctx ctr => nc.lookup (h.val, ctx, ctr.val)
 
 private def extToAuxForger [Inhabited Nullifier] {maxCtr qHon : ℕ} {α : Type}
-    (prog : ProbOracleComp VExtSpec α) :
-    ProbOracleComp (ForgerAuxSpec Key ComDigest Salt Context Target Preimage Nullifier maxCtr
-      qHon) α :=
-  let spec := ForgerAuxSpec Key ComDigest Salt Context Target Preimage Nullifier maxCtr qHon
+    (prog : ProbOracleComp VExtSpec α) : ProbOracleComp (VAuxSpec maxCtr qHon) α :=
   ProbOracleComp.simulate (fun q =>
     match q with
-    | .com k => ProbOracleComp.query (spec := spec) (.inl (.com k))
-    | .tag c salt ctx => ProbOracleComp.query (spec := spec) (.inr (.inr ((c, ctx), salt)))
+    | .com k => ProbOracleComp.query (spec := VAuxSpec maxCtr qHon) (.inl (.com k))
+    | .tag c salt ctx =>
+      ProbOracleComp.query (spec := VAuxSpec maxCtr qHon) (.inr (.inr ((c, ctx), salt)))
     | .derive k ctx ctr =>
-      if hc : ctr < maxCtr then ProbOracleComp.query (spec := spec) (.inl (.derive k ctx ⟨ctr, hc⟩))
+      if hc : ctr < maxCtr then
+        ProbOracleComp.query (spec := VAuxSpec maxCtr qHon) (.inl (.derive k ctx ⟨ctr, hc⟩))
       else pure default) prog
 
 /-- Eagerly resolve auxiliary RO queries while forwarding forger queries. -/
-def auxForgerToEager {maxCtr qHon : ℕ}
+private def auxForgerToEager {maxCtr qHon : ℕ}
     (com : Key → ComDigest) (deriveFin : Key × Context × Fin maxCtr → Nullifier)
     (nfHon : Fin qHon × Context × Fin maxCtr → Nullifier)
-    (q : AuxROQuery Key Context maxCtr qHon ⊕
-      ((ComDigest × Context) ⊕ ((ComDigest × Context) × Salt))) :
-    ProbOracleComp VForgerSpec
-      (ForgerAuxSpec Key ComDigest Salt Context Target Preimage Nullifier maxCtr qHon q) :=
+    (q : AuxROQuery Key Context maxCtr qHon ⊕ ((ComDigest × Context) ⊕ VTagQ)) :
+    ProbOracleComp VForgerSpec (VAuxSpec maxCtr qHon q) :=
   match q with
   | .inl (.com k) => pure (com k)
   | .inl (.derive k ctx ctr) => pure (deriveFin (k, ctx, ctr))
@@ -367,7 +370,7 @@ def auxForgerToEager {maxCtr qHon : ℕ}
   | .inr fq => ProbOracleComp.query fq
 
 /-- Eager `ExtQuery` translator into `ROMSignature.ForgerSpec`. -/
-def liftExtToForgerEager [Inhabited Nullifier] (maxCtr : ℕ)
+@[expose] def liftExtToForgerEager [Inhabited Nullifier] (maxCtr : ℕ)
     (com : Key → ComDigest) (deriveFin : Key × Context × Fin maxCtr → Nullifier) {α : Type}
     (prog : ProbOracleComp VExtSpec α) : ProbOracleComp VForgerSpec α :=
   ProbOracleComp.simulate (fun q =>
@@ -379,12 +382,10 @@ def liftExtToForgerEager [Inhabited Nullifier] (maxCtr : ℕ)
 
 private noncomputable def auxForgerToAux [Fintype Salt] [Nonempty Salt] {maxCtr qHon : ℕ}
     (sys : VSys) (sk : SK) (tag : ComDigest × Salt × Context → Target)
-    (q : AuxROQuery Key Context maxCtr qHon ⊕
-      ((ComDigest × Context) ⊕ ((ComDigest × Context) × Salt))) :
+    (q : AuxROQuery Key Context maxCtr qHon ⊕ ((ComDigest × Context) ⊕ VTagQ)) :
     StateT (List (ComDigest × Context))
       (ProbOracleComp (auxROReply ComDigest Nullifier (Key := Key) (Context := Context)
-        (maxCtr := maxCtr) (qHon := qHon)))
-      (ForgerAuxSpec Key ComDigest Salt Context Target Preimage Nullifier maxCtr qHon q) :=
+        (maxCtr := maxCtr) (qHon := qHon))) (VAuxSpec maxCtr qHon q) :=
   fun sg => match q with
     | .inl aq => (·, sg) <$> ProbOracleComp.query aq
     | .inr (.inl m) => do
@@ -394,14 +395,9 @@ private noncomputable def auxForgerToAux [Fintype Salt] [Nonempty Salt] {maxCtr 
     | .inr (.inr hq) => pure (tag (hq.1.1, hq.2, hq.1.2), sg)
 
 private noncomputable def auxForgerToLazy [DecidableEq Key] [Fintype ComDigest] [Nonempty ComDigest]
-    [DecidableEq Context] [Fintype Nullifier] [Nonempty Nullifier]
-    {maxCtr qHon : ℕ}
-    (q : AuxROQuery Key Context maxCtr qHon ⊕
-      ((ComDigest × Context) ⊕ ((ComDigest × Context) × Salt))) :
-    StateT (List (Key × ComDigest) × List ((Key × Context × ℕ) × Nullifier) ×
-        List ((ℕ × Context × ℕ) × Nullifier))
-      (ProbOracleComp VForgerSpec)
-      (ForgerAuxSpec Key ComDigest Salt Context Target Preimage Nullifier maxCtr qHon q) :=
+    [DecidableEq Context] [Fintype Nullifier] [Nonempty Nullifier] {maxCtr qHon : ℕ}
+    (q : AuxROQuery Key Context maxCtr qHon ⊕ ((ComDigest × Context) ⊕ VTagQ)) :
+    StateT VCache3 (ProbOracleComp VForgerSpec) (VAuxSpec maxCtr qHon q) :=
   fun (cc, dc, nc) => match q with
   | .inl (.com k) => do
     let (c, cc') ← ProbOracleComp.sample (lazyLookupOrSample k cc)
@@ -468,7 +464,7 @@ private lemma lazyLookup_toAuxCache [DecidableEq Key] [DecidableEq Context]
       simp [toAuxCache, Function.update]
     · simp only [Function.update_of_ne h]
       cases q with
-      | com k' =>
+      | com _ =>
         simp only [toAuxCache, lookup_cons_eq_ite, ite_eq_right_iff]
         exact fun he => (h (he ▸ rfl)).elim
       | derive _ _ _ | nfHon _ _ _ => rfl
@@ -477,7 +473,7 @@ private lemma lazyLookup_toAuxCache [DecidableEq Key] [DecidableEq Context]
       simp [toAuxCache, Function.update]
     · simp only [Function.update_of_ne h]
       cases q with
-      | derive k' ctx' ctr' =>
+      | derive _ _ _ =>
         simp only [toAuxCache, lookup_cons_eq_ite, Prod.ext_iff, ← Fin.ext_iff, ite_eq_right_iff]
         exact fun ⟨h1, h2, h3⟩ => (h (by rw [h1, h2, h3])).elim
       | com _ | nfHon _ _ _ => rfl
@@ -486,15 +482,15 @@ private lemma lazyLookup_toAuxCache [DecidableEq Key] [DecidableEq Context]
       simp [toAuxCache, Function.update]
     · simp only [Function.update_of_ne h]
       cases q with
-      | nfHon h' ctx' ctr' =>
+      | nfHon _ _ _ =>
         simp only [toAuxCache, lookup_cons_eq_ite, Prod.ext_iff, ← Fin.ext_iff, ite_eq_right_iff]
         exact fun ⟨h1, h2, h3⟩ => (h (by rw [h1, h2, h3])).elim
       | com _ | derive _ _ _ => rfl
 
 private lemma auxForger_eager_eq [Fintype Salt] [Nonempty Salt] {maxCtr qHon : ℕ} {α : Type}
     (sys : VSys) (sk : SK) (tag : ComDigest × Salt × Context → Target)
-    (m : ProbOracleComp (ForgerAuxSpec Key ComDigest Salt Context Target Preimage Nullifier maxCtr
-      qHon) α) (com : Key → ComDigest) (deriveFin : Key × Context × Fin maxCtr → Nullifier)
+    (m : ProbOracleComp (VAuxSpec maxCtr qHon) α) (com : Key → ComDigest)
+    (deriveFin : Key × Context × Fin maxCtr → Nullifier)
     (nfHon : Fin qHon × Context × Fin maxCtr → Nullifier) :
     let tbl := auxTableEquiv.symm (com, deriveFin, nfHon)
     OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle fun q => PMF.pure (tbl q))
@@ -523,8 +519,7 @@ private lemma auxForger_lazy_eq [DecidableEq Key] [Fintype ComDigest] [Nonempty 
     [Fintype Salt] [Nonempty Salt] [DecidableEq Context] [Fintype Nullifier] [Nonempty Nullifier]
     {maxCtr qHon : ℕ} {α : Type} (sys : VSys) (sk : SK)
     (tag : ComDigest × Salt × Context → Target)
-    (m : ProbOracleComp (ForgerAuxSpec Key ComDigest Salt Context Target Preimage Nullifier maxCtr
-      qHon) α) :
+    (m : ProbOracleComp (VAuxSpec maxCtr qHon) α) :
     (ProbOracleComp.runWith
         (RandomOracle.answer fun q : AuxROQuery Key Context maxCtr qHon =>
           PMF.uniformOfFintype (auxROReply ComDigest Nullifier q))
@@ -537,12 +532,9 @@ private lemma auxForger_lazy_eq [DecidableEq Key] [Fintype ComDigest] [Nonempty 
             ([], [], []))).run [])).map fun ((r, _), sg) => (r, sg) := by
   let distAux := fun q : AuxROQuery Key Context maxCtr qHon =>
     PMF.uniformOfFintype (auxROReply ComDigest Nullifier q)
-  let hUnit : ((ComDigest × Context) × Salt) → StateT Unit PMF Target :=
-    fun q _ => PMF.pure (tag (q.1.1, q.2, q.1.2), ())
-  let hFused (q : AuxROQuery Key Context maxCtr qHon ⊕
-        ((ComDigest × Context) ⊕ ((ComDigest × Context) × Salt)))
-      (s : ((List (Key × ComDigest) × List ((Key × Context × ℕ) × Nullifier) ×
-      List ((ℕ × Context × ℕ) × Nullifier)) × List (ComDigest × Context)) × Unit) :=
+  let hUnit : VTagQ → StateT Unit PMF Target := fun q _ => PMF.pure (tag (q.1.1, q.2, q.1.2), ())
+  let hFused (q : AuxROQuery Key Context maxCtr qHon ⊕ ((ComDigest × Context) ⊕ VTagQ))
+      (s : (VCache3 × List (ComDigest × Context)) × Unit) :=
     (ProbOracleComp.runWith hUnit ((ProbOracleComp.simulateState (saltedSignHashStep sys sk)
       ((auxForgerToLazy (Preimage := Preimage) q).run s.1.1)).run s.1.2) s.2).map
       fun (((r, c'), sg'), u') => (r, ((c', sg'), u'))
@@ -583,9 +575,9 @@ private lemma auxForger_lazy_eq [DecidableEq Key] [Fintype ComDigest] [Nonempty 
     m ((([], [], []), []), ())
   rw [show (fun _ => none) = toAuxCache (maxCtr := maxCtr) (qHon := qHon) ([] : List _) [] []
     from funext fun q => by cases q <;> rfl]
-  have hFst := congrArg (PMF.map fun x => (x.1, x.2.1)) hMap
-  simp only [hFused, StateT.run, PMF.map_comp, Function.comp_def] at hFst ⊢
-  exact hFst.symm.trans hFuse
+  simp only [PMF.map_comp, Function.comp_def]
+  exact (by simpa only [hFused, StateT.run, PMF.map_comp, Function.comp_def] using
+    (congrArg (PMF.map fun x => (x.1, x.2.1)) hMap).symm : _ = _).trans hFuse
 
 private lemma simulateState_map_state {Q₁ Q₂ S₁ S₂ α : Type} {R₁ : Q₁ → Type} {R₂ : Q₂ → Type}
     (h₁ : (q : Q₁) → StateT S₁ (ProbOracleComp R₂) (R₁ q))
@@ -616,12 +608,11 @@ variable [DecidableEq PK] [Fintype Salt] [Nonempty Salt] [Inhabited Nullifier]
   (p : VoleIhatParams PK SK Target Preimage Key ComDigest Salt Context Challenge Nullifier Proof
     HQ HOut) (maxCtr : ℕ)
 
-/-- Shared `honestRedeem` simulation tail for `forgerStepCore`. -/
-noncomputable def forgerRedeemTail {qHon : ℕ} (sim : VSim) (vithVerify : VVerify)
-    (P : List PK) (ctxIss ctxRed : Context) (chal : Challenge) (Bd : ℕ)
+/-- Shared `honestRedeem` simulation tail for Phase-A forger handlers. -/
+@[expose] noncomputable def forgerRedeemTail {Q : Type} {R : Q → Type} (sim : VSim)
+    (vithVerify : VVerify) (P : List PK) (ctxIss ctxRed : Context) (chal : Challenge) (Bd : ℕ)
     (st : VEagerSt) (nf : Nullifier) :
-    ProbOracleComp (ForgerAuxSpec Key ComDigest Salt Context Target Preimage Nullifier maxCtr qHon)
-      (Option (Nullifier × Proof) × VEagerSt) := do
+    ProbOracleComp R (Option (Nullifier × Proof) × VEagerSt) := do
   let (pf?, s₁) ← ProbOracleComp.sample
     ((sim.simP ⟨P, nf, ctxIss, ctxRed, chal, Bd⟩).run st.simState)
   match pf? with
@@ -631,32 +622,30 @@ noncomputable def forgerRedeemTail {qHon : ℕ} (sim : VSim) (vithVerify : VVeri
       (runVerifySimH sim vithVerify ⟨P, nf, ctxIss, ctxRed, chal, Bd⟩ pf s₁)
     return (some (nf, pf), { st with simState := s₂ })
 
-/-- Single-step core forger handler parameterized over `AuxROQuery ⊕ ForgerSpec`: instantiating
-`AuxROQuery` eagerly gives `def2SaltedForgerStepEager`, while instantiating lazily gives
-`def2SaltedForgerStep`. -/
-noncomputable def forgerStepCore (qHon : ℕ) (sim : VSim) (vithVerify : VVerify)
-    (pkStar : PK) (aStar : ℕ) (recordTagOnNone : Bool)
-    (q : HQ ⊕ RomDef2Query PK SK Preimage Key ComDigest Salt Context Challenge Nullifier Proof) :
-    StateT VEagerSt
-      (ProbOracleComp (ForgerAuxSpec Key ComDigest Salt Context Target Preimage Nullifier maxCtr
-        qHon))
-      (((fun _ : HQ => HOut) ⊕ₒ
-        romDef2Reply PK SK Target Preimage Key ComDigest Salt Context Challenge Nullifier
-          Proof) q) := fun st =>
-  let spec := ForgerAuxSpec Key ComDigest Salt Context Target Preimage Nullifier maxCtr qHon
+/-- Generic Phase-A forger query handler parameterized by its `(Com, Derive, nfHon, Sign, Tag)`
+oracle actions, shared between the private `AuxROQuery`-backed lazy bridge (`forgerStepCore`) and
+the public eager handler (`def2SaltedForgerStepEager`). -/
+@[expose] noncomputable def def2SaltedForgerStepWith {Q : Type} {R : Q → Type} (qHon : ℕ)
+    (sim : VSim) (vithVerify : VVerify)
+    (onCom : Key → ProbOracleComp R ComDigest)
+    (onDerive : Key → Context → Fin maxCtr → ProbOracleComp R Nullifier)
+    (onNfHon : Fin qHon → Context → Fin maxCtr → ProbOracleComp R Nullifier)
+    (onSign : ComDigest × Context → ProbOracleComp R (Salt × Option Preimage))
+    (onTag : VTagQ → ProbOracleComp R Target) (pkStar : PK) (aStar : ℕ) (recordTagOnNone : Bool)
+    (q : VRomQ) : StateT VEagerSt (ProbOracleComp R) (VRomR q) := fun st =>
   match q with
   | .inl hq => do
     let ((y, _), s') ← ProbOracleComp.sample ((sim.simH hq).run st.simState)
     return (y, { st with simState := s' })
   | .inr (.inl (.com k)) => do
-    let c ← ProbOracleComp.query (spec := spec) (.inl (.com k))
+    let c ← onCom k
     return (c, st)
   | .inr (.inl (.tag c salt ctx)) => do
-    let t ← ProbOracleComp.query (spec := spec) (.inr (.inr ((c, ctx), salt)))
+    let t ← onTag ((c, ctx), salt)
     return (t, { st with tagLog := (((c, ctx), salt), t) :: st.tagLog })
   | .inr (.inl (.derive k ctx ctr)) =>
     if hc : ctr < maxCtr then do
-      let nf ← ProbOracleComp.query (spec := spec) (.inl (.derive k ctx ⟨ctr, hc⟩))
+      let nf ← onDerive k ctx ⟨ctr, hc⟩
       return (nf, st)
     else pure (default, st)
   | .inr (.inr .keyGen) =>
@@ -669,21 +658,20 @@ noncomputable def forgerStepCore (qHon : ℕ) (sim : VSim) (vithVerify : VVerify
     match st.anchors[i]? with
     | none => pure (none, st)
     | some (pkI, none) => do
-      let (salt, s?) : Salt × Option Preimage ←
-        ProbOracleComp.query (spec := spec) (.inr (.inl (c, ctxIss)))
+      let (salt, s?) ← onSign (c, ctxIss)
       let log' ←
         match s? with
         | some s => pure ((((c, ctxIss), salt), p.sys.eval pkI s) :: st.tagLog)
         | none =>
           if recordTagOnNone then do
-            let t ← ProbOracleComp.query (spec := spec) (.inr (.inr ((c, ctxIss), salt)))
+            let t ← onTag ((c, ctxIss), salt)
             pure ((((c, ctxIss), salt), t) :: st.tagLog)
           else pure st.tagLog
       return (s?.map (salt, ·),
         { st with signedAtStar := (c, ctxIss) :: st.signedAtStar, tagLog := log' })
     | some (_, some sk) => do
       let salt ← ProbOracleComp.sample (ProbComp.uniform Salt)
-      let t ← ProbOracleComp.query (spec := spec) (.inr (.inr ((c, ctxIss), salt)))
+      let t ← onTag ((c, ctxIss), salt)
       let s? ← ProbOracleComp.sample (p.sys.invert sk t)
       return (s?.map (salt, ·), { st with tagLog := (((c, ctxIss), salt), t) :: st.tagLog })
   | .inr (.inr (.honestIssue i ctxIss)) =>
@@ -698,36 +686,99 @@ noncomputable def forgerStepCore (qHon : ℕ) (sim : VSim) (vithVerify : VVerify
           voleValidBound p.maxShowsCap Bd && decide (ctr < Bd) then do
         let nf ←
           if hh : h < qHon then
-            if hc : ctr < maxCtr then
-              ProbOracleComp.query (spec := spec) (.inl (.nfHon ⟨h, hh⟩ ctxRed ⟨ctr, hc⟩))
+            if hc : ctr < maxCtr then onNfHon ⟨h, hh⟩ ctxRed ⟨ctr, hc⟩
             else pure default
           else pure default
-        forgerRedeemTail maxCtr sim vithVerify P ctxIss ctxRed chal Bd st nf
+        forgerRedeemTail sim vithVerify P ctxIss ctxRed chal Bd st nf
       else pure (none, st)
 
-/-- Eager Phase-A step obtained by evaluating `forgerStepCore` on `(com, deriveFin, nfHon)`. -/
-noncomputable def def2SaltedForgerStepEager (qHon : ℕ) (sim : VSim) (vithVerify : VVerify)
+/-- Single-step core forger handler parameterized over `AuxROQuery ⊕ ForgerSpec`. -/
+private noncomputable def forgerStepCore (qHon : ℕ) (sim : VSim) (vithVerify : VVerify)
+    (pkStar : PK) (aStar : ℕ) (recordTagOnNone : Bool) (q : VRomQ) :
+    StateT VEagerSt (ProbOracleComp (VAuxSpec maxCtr qHon)) (VRomR q) :=
+  def2SaltedForgerStepWith p maxCtr qHon sim vithVerify
+    (fun k => ProbOracleComp.query (spec := VAuxSpec maxCtr qHon) (.inl (.com k)))
+    (fun k ctx ctr =>
+      ProbOracleComp.query (spec := VAuxSpec maxCtr qHon) (.inl (.derive k ctx ctr)))
+    (fun h ctx ctr =>
+      ProbOracleComp.query (spec := VAuxSpec maxCtr qHon) (.inl (.nfHon h ctx ctr)))
+    (fun m => ProbOracleComp.query (spec := VAuxSpec maxCtr qHon) (.inr (.inl m)))
+    (fun hq => ProbOracleComp.query (spec := VAuxSpec maxCtr qHon) (.inr (.inr hq)))
+    pkStar aStar recordTagOnNone q
+
+/-- Eager Phase-A step over fixed `(com, deriveFin, nfHon)` tables. -/
+@[expose] noncomputable def def2SaltedForgerStepEager (qHon : ℕ) (sim : VSim) (vithVerify : VVerify)
     (com : Key → ComDigest) (deriveFin : Key × Context × Fin maxCtr → Nullifier)
     (nfHon : Fin qHon × Context × Fin maxCtr → Nullifier)
-    (pkStar : PK) (aStar : ℕ) (recordTagOnNone : Bool)
-    (q : HQ ⊕ RomDef2Query PK SK Preimage Key ComDigest Salt Context Challenge Nullifier Proof) :
-    StateT VEagerSt (ProbOracleComp VForgerSpec)
-      (((fun _ : HQ => HOut) ⊕ₒ
-        romDef2Reply PK SK Target Preimage Key ComDigest Salt Context Challenge Nullifier
-          Proof) q) := fun st =>
-  ProbOracleComp.simulate (auxForgerToEager com deriveFin nfHon)
-    ((forgerStepCore p maxCtr qHon sim vithVerify pkStar aStar recordTagOnNone q).run st)
+    (pkStar : PK) (aStar : ℕ) (recordTagOnNone : Bool) (q : VRomQ) :
+    StateT VEagerSt (ProbOracleComp VForgerSpec) (VRomR q) :=
+  def2SaltedForgerStepWith p maxCtr qHon sim vithVerify
+    (fun k => pure (com k)) (fun k ctx ctr => pure (deriveFin (k, ctx, ctr)))
+    (fun h ctx ctr => pure (nfHon (h, ctx, ctr)))
+    (fun m => ProbOracleComp.query (spec := VForgerSpec) (.inl m))
+    (fun hq => ProbOracleComp.query (spec := VForgerSpec) (.inr hq))
+    pkStar aStar recordTagOnNone q
+
+private lemma simulate_forgerStepCore_eq_eager (qHon : ℕ) (sim : VSim) (vithVerify : VVerify)
+    (com : Key → ComDigest) (deriveFin : Key × Context × Fin maxCtr → Nullifier)
+    (nfHon : Fin qHon × Context × Fin maxCtr → Nullifier)
+    (pkStar : PK) (aStar : ℕ) (recordTagOnNone : Bool) (q : VRomQ) (st : VEagerSt) :
+    ProbOracleComp.simulate (auxForgerToEager com deriveFin nfHon)
+      ((forgerStepCore p maxCtr qHon sim vithVerify pkStar aStar recordTagOnNone q).run st) =
+    (def2SaltedForgerStepEager p maxCtr qHon sim vithVerify com deriveFin nfHon pkStar aStar
+      recordTagOnNone q).run st := by
+  have hTail : ∀ P ctxIss ctxRed chal Bd nf,
+      ProbOracleComp.simulate (auxForgerToEager com deriveFin nfHon)
+        (forgerRedeemTail (R := VAuxSpec maxCtr qHon) sim vithVerify P ctxIss ctxRed chal Bd
+          st nf) =
+      forgerRedeemTail (R := VForgerSpec) sim vithVerify P ctxIss ctxRed chal Bd st nf :=
+    fun _ _ _ _ _ _ => by
+      simp only [forgerRedeemTail, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample]
+      exact congrArg (Bind.bind _) (funext fun ⟨pf?, _⟩ => by
+        cases pf? <;> simp [ProbOracleComp.simulate_sample, ProbOracleComp.simulate_pure])
+  rcases q with hq | eq | dq
+  · simp [forgerStepCore, def2SaltedForgerStepEager, def2SaltedForgerStepWith, StateT.run,
+      ProbOracleComp.simulate_sample]
+  · cases eq with
+    | com _ | tag _ _ _ =>
+      simp [forgerStepCore, def2SaltedForgerStepEager, def2SaltedForgerStepWith, StateT.run,
+        auxForgerToEager, ProbOracleComp.simulate_query]
+    | derive _ _ _ =>
+      dsimp only [forgerStepCore, def2SaltedForgerStepEager, def2SaltedForgerStepWith, StateT.run]
+      split_ifs <;> simp [auxForgerToEager, ProbOracleComp.simulate_query,
+        ProbOracleComp.simulate_pure]
+  · rcases dq with _ | ⟨i, _, _⟩ | ⟨i, _⟩ | ⟨h, _, _, _, _, _⟩
+    all_goals
+      dsimp only [forgerStepCore, def2SaltedForgerStepEager, def2SaltedForgerStepWith, StateT.run]
+    · split_ifs <;> simp [ProbOracleComp.simulate_sample, ProbOracleComp.simulate_pure]
+    · cases st.anchors[i]? with
+      | none => simp [ProbOracleComp.simulate_pure]
+      | some anc =>
+        rcases anc with ⟨_, _ | _⟩
+        · simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, auxForgerToEager]
+          refine congrArg (Bind.bind _) (funext fun ⟨_, s?⟩ => ?_)
+          cases s? <;> split_ifs <;>
+            simp [auxForgerToEager, ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure]
+        · simp [auxForgerToEager, ProbOracleComp.simulate_sample, ProbOracleComp.simulate_query]
+    · cases st.anchors[i]? <;> simp [ProbOracleComp.simulate_pure]
+    · cases st.honMeta[h]? with
+      | none => simp [ProbOracleComp.simulate_pure]
+      | some _ =>
+        dsimp only
+        split_ifs <;>
+          simp [ProbOracleComp.simulate_pure, ProbOracleComp.simulate_query, auxForgerToEager,
+            hTail]
 
 private noncomputable def forgerProgCore (B : RomDef2Budgets) (sim : VSim) (vithVerify : VVerify)
     (A : VAdv) (recordTagOnNone : Bool) (postCore : VPostCore) (aStar : ℕ) (pkStar : PK) :
-    ProbOracleComp (ForgerAuxSpec Key ComDigest Salt Context Target Preimage Nullifier maxCtr
-      B.qHon) ((ComDigest × Context) × (Salt × Option Preimage)) :=
+    ProbOracleComp (VAuxSpec maxCtr B.qHon)
+      ((ComDigest × Context) × (Salt × Option Preimage)) :=
   (ProbOracleComp.simulateState (forgerStepCore p maxCtr B.qHon sim vithVerify pkStar aStar
     recordTagOnNone) A).run ⟨sim.init, [], [], [], []⟩ >>= fun (outs, st) =>
   extToAuxForger (postCore pkStar st.simState st.signedAtStar st.tagLog outs)
 
 /-- Eager-oracle version of `def2SaltedForgerOfCore` at pinned target anchor `aStar`. -/
-noncomputable def def2SaltedForgerOfCoreEagerAt (B : RomDef2Budgets) (sim : VSim)
+@[expose] noncomputable def def2SaltedForgerOfCoreEagerAt (B : RomDef2Budgets) (sim : VSim)
     (vithVerify : VVerify) (A : VAdv) (recordTagOnNone : Bool) (postCore : VPostCore)
     (com : Key → ComDigest) (deriveFin : Key × Context × Fin maxCtr → Nullifier)
     (nfHon : Fin B.qHon × Context × Fin maxCtr → Nullifier) (aStar : ℕ) (pkStar : PK) :
@@ -738,7 +789,7 @@ noncomputable def def2SaltedForgerOfCoreEagerAt (B : RomDef2Budgets) (sim : VSim
     (postCore pkStar st.simState st.signedAtStar st.tagLog outs)
 
 /-- Eager-oracle version of `def2SaltedForgerOfCore` sampling `aStar ← unifFin (B.qKeyGen - 1)`. -/
-noncomputable def def2SaltedForgerOfCoreEager (B : RomDef2Budgets) (sim : VSim)
+@[expose] noncomputable def def2SaltedForgerOfCoreEager (B : RomDef2Budgets) (sim : VSim)
     (vithVerify : VVerify) (A : VAdv) (recordTagOnNone : Bool) (postCore : VPostCore)
     (com : Key → ComDigest) (deriveFin : Key × Context × Fin maxCtr → Nullifier)
     (nfHon : Fin B.qHon × Context × Fin maxCtr → Nullifier) (pkStar : PK) :
@@ -757,19 +808,19 @@ private lemma forgerRedeemTail_lazy_eq [DecidableEq Key] [Fintype ComDigest] [No
       (⟨stE'.simState, stE'.anchors, stE'.honMeta, stE'.signedAtStar, stE'.tagLog,
         cc', dc', nc''⟩ : VForgerSt))) <$>
       (ProbOracleComp.simulateState (auxForgerToLazy (Preimage := Preimage))
-        (forgerRedeemTail (Key := Key) (Preimage := Preimage) (qHon := qHon)
-          maxCtr sim vithVerify P ctxIss ctxRed chal Bd stE nf)).run (cc, dc, nc') =
+        (forgerRedeemTail (R := VAuxSpec maxCtr qHon) sim vithVerify P ctxIss ctxRed chal Bd
+          stE nf)).run (cc, dc, nc') =
     (do
       let (pf?, s₁) ← ProbOracleComp.sample
         ((sim.simP ⟨P, nf, ctxIss, ctxRed, chal, Bd⟩).run stE.simState)
       match pf? with
-      | none =>
-        return (none, ⟨s₁, stE.anchors, stE.honMeta, stE.signedAtStar, stE.tagLog, cc, dc, nc'⟩)
-      | some pf => do
-        let (_, s₂) ← ProbOracleComp.sample
-          (runVerifySimH sim vithVerify ⟨P, nf, ctxIss, ctxRed, chal, Bd⟩ pf s₁)
-        return (some (nf, pf),
-          ⟨s₂, stE.anchors, stE.honMeta, stE.signedAtStar, stE.tagLog, cc, dc, nc'⟩)) := by
+    | none =>
+      return (none, ⟨s₁, stE.anchors, stE.honMeta, stE.signedAtStar, stE.tagLog, cc, dc, nc'⟩)
+    | some pf => do
+      let (_, s₂) ← ProbOracleComp.sample
+        (runVerifySimH sim vithVerify ⟨P, nf, ctxIss, ctxRed, chal, Bd⟩ pf s₁)
+      return (some (nf, pf),
+        ⟨s₂, stE.anchors, stE.honMeta, stE.signedAtStar, stE.tagLog, cc, dc, nc'⟩)) := by
   simp only [forgerRedeemTail, ProbOracleComp.simulateState_bind,
     ProbOracleComp.simulateState_sample, StateT.run_bind, StateT.run_lift, map_bind, bind_assoc,
     pure_bind]
@@ -780,9 +831,7 @@ private lemma forgerRedeemTail_lazy_eq [DecidableEq Key] [Fintype ComDigest] [No
 private lemma forgerStepCore_lazy_eq [DecidableEq Key] [Fintype ComDigest] [Nonempty ComDigest]
     [DecidableEq Context] [Fintype Nullifier] [Nonempty Nullifier]
     (qHon : ℕ) (sim : VSim) (vithVerify : VVerify) (pkStar : PK) (aStar : ℕ)
-    (recordTagOnNone : Bool)
-    (q : HQ ⊕ RomDef2Query PK SK Preimage Key ComDigest Salt Context Challenge Nullifier Proof)
-    (stE : VEagerSt) (cc : List (Key × ComDigest))
+    (recordTagOnNone : Bool) (q : VRomQ) (stE : VEagerSt) (cc : List (Key × ComDigest))
     (dc : List ((Key × Context × ℕ) × Nullifier)) (nc : List ((ℕ × Context × ℕ) × Nullifier)) :
     (fun ((r, stE'), (cc', dc', nc')) => (r,
       (⟨stE'.simState, stE'.anchors, stE'.honMeta, stE'.signedAtStar, stE'.tagLog,
@@ -797,34 +846,29 @@ private lemma forgerStepCore_lazy_eq [DecidableEq Key] [Fintype ComDigest] [None
       (cc, dc, nc) = def2SaltedForgerStep p maxCtr qHon sim vithVerify pkStar aStar recordTagOnNone
         q ⟨stE.simState, stE.anchors, stE.honMeta, stE.signedAtStar, stE.tagLog, cc, dc, nc⟩
   rcases q with hq | eq | dq
-  · simp [forgerStepCore, def2SaltedForgerStep, ProbOracleComp.simulateState_sample,
-      StateT.run_lift]
+  · simp [forgerStepCore, def2SaltedForgerStepWith, def2SaltedForgerStep,
+      ProbOracleComp.simulateState_sample, StateT.run_lift]
   · cases eq with
     | com _ | tag _ _ _ =>
-      simp only [forgerStepCore, def2SaltedForgerStep, ProbOracleComp.simulateState_bind,
-        ProbOracleComp.simulateState_query, ProbOracleComp.simulateState_pure, StateT.run_bind,
-        StateT.run_pure, map_bind]
+      simp only [forgerStepCore, def2SaltedForgerStepWith, def2SaltedForgerStep,
+        ProbOracleComp.simulateState_bind, ProbOracleComp.simulateState_query,
+        ProbOracleComp.simulateState_pure, StateT.run_bind, StateT.run_pure, map_bind]
       simp [auxForgerToLazy, StateT.run]
     | derive _ _ _ =>
-      dsimp only [forgerStepCore, def2SaltedForgerStep]
+      dsimp only [forgerStepCore, def2SaltedForgerStepWith, def2SaltedForgerStep]
       split_ifs <;> (
         simp only [ProbOracleComp.simulateState_bind, ProbOracleComp.simulateState_query,
           ProbOracleComp.simulateState_pure, StateT.run_bind, StateT.run_pure, map_bind]
         simp [auxForgerToLazy, StateT.run])
-  · cases dq with
-    | keyGen =>
-      dsimp only [forgerStepCore, def2SaltedForgerStep]
-      split_ifs <;> simp [ProbOracleComp.simulateState_sample, ProbOracleComp.simulateState_pure,
+  · rcases dq with _ | ⟨i, ctx, c⟩ | ⟨i, _⟩ | ⟨h, P, ctxRed, chal, Bd, ctr⟩
+    all_goals dsimp only [forgerStepCore, def2SaltedForgerStepWith, def2SaltedForgerStep]
+    · split_ifs <;> simp [ProbOracleComp.simulateState_sample, ProbOracleComp.simulateState_pure,
         StateT.run_lift, StateT.run_pure]
-    | issue i ctx c =>
-      dsimp only [forgerStepCore, def2SaltedForgerStep]
-      cases stE.anchors[i]? with
+    · cases stE.anchors[i]? with
       | none => simp [ProbOracleComp.simulateState_pure, StateT.run_pure]
       | some anc =>
-        rcases anc with ⟨_, sk?⟩
-        cases sk? with
-        | none =>
-          simp only [ProbOracleComp.simulateState_bind, ProbOracleComp.simulateState_query,
+        rcases anc with ⟨_, _ | _⟩
+        · simp only [ProbOracleComp.simulateState_bind, ProbOracleComp.simulateState_query,
             StateT.run_bind, map_bind]
           rw [show (auxForgerToLazy (Preimage := Preimage)
               (Sum.inr (Sum.inl (c, ctx)))).run (cc, dc, nc) =
@@ -832,24 +876,16 @@ private lemma forgerStepCore_lazy_eq [DecidableEq Key] [Fintype ComDigest] [None
                 rfl, bind_assoc]
           refine congrArg (Bind.bind _) (funext fun ⟨_, s?⟩ => ?_)
           simp only [pure_bind]
-          cases s? with
-          | some _ => simp [ProbOracleComp.simulateState_pure, StateT.run_pure]
-          | none =>
-            split_ifs <;> (
-              simp only [ProbOracleComp.simulateState_bind, ProbOracleComp.simulateState_query,
-                ProbOracleComp.simulateState_pure, StateT.run_bind, StateT.run_pure, map_bind]
-              simp [auxForgerToLazy, StateT.run])
-        | some _ =>
-          simp only [ProbOracleComp.simulateState_bind, ProbOracleComp.simulateState_sample,
+          cases s? <;> split_ifs <;> (
+            simp only [ProbOracleComp.simulateState_bind, ProbOracleComp.simulateState_query,
+              ProbOracleComp.simulateState_pure, StateT.run_bind, StateT.run_pure, map_bind]
+            simp [auxForgerToLazy, StateT.run])
+        · simp only [ProbOracleComp.simulateState_bind, ProbOracleComp.simulateState_sample,
             ProbOracleComp.simulateState_query, ProbOracleComp.simulateState_pure, StateT.run_bind,
             StateT.run_lift, StateT.run_pure, map_bind]
           simp [auxForgerToLazy, StateT.run]
-    | honestIssue i _ =>
-      dsimp only [forgerStepCore, def2SaltedForgerStep]
-      cases stE.anchors[i]? <;> simp [ProbOracleComp.simulateState_pure, StateT.run_pure]
-    | honestRedeem h P ctxRed chal Bd ctr =>
-      dsimp only [forgerStepCore, def2SaltedForgerStep]
-      cases stE.honMeta[h]? with
+    · cases stE.anchors[i]? <;> simp [ProbOracleComp.simulateState_pure, StateT.run_pure]
+    · cases stE.honMeta[h]? with
       | none => simp [ProbOracleComp.simulateState_pure, StateT.run_pure]
       | some hm =>
         by_cases hcond : (validPolicyList p.validPK p.maxAnchorsCap P && decide (hm.1 ∈ P)
@@ -865,9 +901,8 @@ private lemma forgerStepCore_lazy_eq [DecidableEq Key] [Fintype ComDigest] [None
             exact congrArg (Bind.bind _) (funext fun ⟨nf, nc'⟩ =>
               (pure_bind ..).trans (forgerRedeemTail_lazy_eq maxCtr sim vithVerify P hm.2 ctxRed
                 chal Bd stE cc dc nf nc'))
-          · exact forgerRedeemTail_lazy_eq maxCtr sim vithVerify P hm.2 ctxRed chal Bd stE cc dc
-              default nc
-          · exact forgerRedeemTail_lazy_eq maxCtr sim vithVerify P hm.2 ctxRed chal Bd stE cc dc
+          all_goals
+            exact forgerRedeemTail_lazy_eq maxCtr sim vithVerify P hm.2 ctxRed chal Bd stE cc dc
               default nc
         · simp [hcond, ProbOracleComp.simulateState_pure, StateT.run_pure]
 
@@ -879,9 +914,16 @@ private lemma forgerProgCore_eager (B : RomDef2Budgets) (sim : VSim) (vithVerify
         (forgerProgCore p maxCtr B sim vithVerify A recordTagOnNone postCore aStar pkStar) =
       def2SaltedForgerOfCoreEagerAt p maxCtr B sim vithVerify A recordTagOnNone postCore com
         deriveFin nfHon aStar pkStar := by
-  dsimp only [forgerProgCore, def2SaltedForgerOfCoreEagerAt, def2SaltedForgerStepEager,
-    extToAuxForger, liftExtToForgerEager]
+  dsimp only [forgerProgCore, def2SaltedForgerOfCoreEagerAt, extToAuxForger, liftExtToForgerEager]
   rw [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_simulateState]
+  have hStepEq : (fun q st => ProbOracleComp.simulate (auxForgerToEager com deriveFin nfHon)
+        (forgerStepCore p maxCtr B.qHon sim vithVerify pkStar aStar recordTagOnNone q st)) =
+      def2SaltedForgerStepEager p maxCtr B.qHon sim vithVerify com deriveFin nfHon pkStar aStar
+        recordTagOnNone :=
+    funext fun q => funext fun st =>
+      simulate_forgerStepCore_eq_eager p maxCtr B.qHon sim vithVerify com deriveFin nfHon pkStar
+        aStar recordTagOnNone q st
+  rw [hStepEq]
   refine congrArg (Bind.bind _) (funext fun _ => ?_)
   rw [ProbOracleComp.simulate_simulate]
   congr 1
@@ -908,8 +950,7 @@ private lemma forgerProgCore_lazy [DecidableEq Key] [Fintype ComDigest] [Nonempt
         (st.comCache, st.deriveCache)) := by
   let step := forgerStepCore p maxCtr B.qHon sim vithVerify pkStar aStar recordTagOnNone
   let lazyStep := def2SaltedForgerStep p maxCtr B.qHon sim vithVerify pkStar aStar recordTagOnNone
-  let pack : VEagerSt × (List (Key × ComDigest) × List ((Key × Context × ℕ) × Nullifier) ×
-      List ((ℕ × Context × ℕ) × Nullifier)) → VForgerSt := fun (stE, (cc, dc, nc)) =>
+  let pack : VEagerSt × VCache3 → VForgerSt := fun (stE, (cc, dc, nc)) =>
     ⟨stE.simState, stE.anchors, stE.honMeta, stE.signedAtStar, stE.tagLog, cc, dc, nc⟩
   have hPack := (congrArg ((fun (r, s) => (r, pack s)) <$> ·)
     (ProbOracleComp.map_simulateState_simulateState step (auxForgerToLazy (Preimage := Preimage)) A
@@ -971,19 +1012,16 @@ lemma def2SaltedForgerOfCore_worldGame_eq_eager [DecidableEq Key] [Fintype Key]
     def2SaltedForgerOfCoreEager, ← runWith_unit_tag_eq_interpret,
     saltedForgerToHashProg_runWith_sample_bind, PMF.map_bind, runWith_unit_tag_eq_interpret]
   let hE (tag : ComDigest × Salt × Context → Target) :=
-    OracleComp.sumHandler ProbComp.unifOracle
-      (spec₂ := fun _ : (ComDigest × Context) × Salt => Target)
+    OracleComp.sumHandler ProbComp.unifOracle (spec₂ := fun _ : VTagQ => Target)
       fun ((c, ctx), salt) => PMF.pure (tag (c, salt, ctx))
-  trans ((ProbComp.eval p.sys.keyGen).bind fun kp =>
-      (PMF.uniformOfFintype _).bind fun tag =>
-        (ProbComp.eval (ProbComp.unifFin (B.qKeyGen - 1))).bind fun aStar =>
-          (PMF.uniformOfFintype _).bind fun com => (PMF.uniformOfFintype _).bind fun deriveFin =>
-            (PMF.uniformOfFintype _).bind fun nfHon => OracleComp.interpret (hE tag)
-              (saltedForgerToHashProg p.sys kp.1 kp.2 (def2SaltedForgerOfCoreEagerAt p maxCtr B sim
-                vithVerify A recordTagOnNone postCore com deriveFin nfHon aStar.val kp.1)))
-  · refine PMF.bind_congr_on_support _ _ _ fun kp _ =>
-      PMF.bind_congr_on_support _ _ _ fun tag _ =>
-        PMF.bind_congr_on_support _ _ _ fun aStar _ => ?_
+  trans ((ProbComp.eval p.sys.keyGen).bind fun kp => (PMF.uniformOfFintype _).bind fun tag =>
+      (ProbComp.eval (ProbComp.unifFin (B.qKeyGen - 1))).bind fun aStar =>
+        (PMF.uniformOfFintype _).bind fun com => (PMF.uniformOfFintype _).bind fun deriveFin =>
+          (PMF.uniformOfFintype _).bind fun nfHon => OracleComp.interpret (hE tag)
+            (saltedForgerToHashProg p.sys kp.1 kp.2 (def2SaltedForgerOfCoreEagerAt p maxCtr B sim
+              vithVerify A recordTagOnNone postCore com deriveFin nfHon aStar.val kp.1)))
+  · refine PMF.bind_congr_on_support _ _ _ fun kp _ => PMF.bind_congr_on_support _ _ _ fun tag _ =>
+      PMF.bind_congr_on_support _ _ _ fun aStar _ => ?_
     let core := forgerProgCore p maxCtr B sim vithVerify A recordTagOnNone postCore aStar.val kp.1
     let checkOut : ((ComDigest × Context) × (Salt × Option Preimage)) ×
         List (ComDigest × Context) → Bool := fun ((mStar, (rStar, sigStar)), sg) =>
@@ -1014,63 +1052,54 @@ lemma def2SaltedForgerOfCore_worldGame_eq_eager [DecidableEq Key] [Fintype Key]
 /-! ### Exact Query-Budget Bounds (Factored via `forgerProgCore_lazy`) -/
 
 private lemma forgerStepCore_costBound (qHon : ℕ) (sim : VSim) (vithVerify : VVerify)
-    (pkStar : PK) (aStar : ℕ) (recordTagOnNone : Bool)
-    (c : (ComDigest × Context) ⊕ ((ComDigest × Context) × Salt) → ℕ) (bS bH : ℕ)
-    (hcS : ∀ m, c (.inl m) ≤ bS) (hcH : ∀ hq, c (.inr hq) ≤ bH)
-    (q : HQ ⊕ RomDef2Query PK SK Preimage Key ComDigest Salt Context Challenge Nullifier Proof)
+    (pkStar : PK) (aStar : ℕ) (recordTagOnNone : Bool) (c : (ComDigest × Context) ⊕ VTagQ → ℕ)
+    (bS bH : ℕ) (hcS : ∀ m, c (.inl m) ≤ bS) (hcH : ∀ hq, c (.inr hq) ≤ bH) (q : VRomQ)
     (st : VEagerSt) :
     IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) c))
       ((forgerStepCore p maxCtr qHon sim vithVerify pkStar aStar recordTagOnNone q).run st)
       (bH * romDef2TagCost q + (bS + bH) * romDef2IssueCost q) := by
-  let spec := ForgerAuxSpec Key ComDigest Salt Context Target Preimage Nullifier maxCtr qHon
   let cAux := Sum.elim (fun _ : AuxROQuery Key Context maxCtr qHon => 0) c
-  have hqB := ProbOracleComp.isCostBounded_query (spec := spec) cAux
+  have hqB := ProbOracleComp.isCostBounded_query (spec := VAuxSpec maxCtr qHon) cAux
   have hTail : ∀ P ctxIss ctxRed chal Bd nf, IsCostBounded (Sum.elim (fun _ => 0) cAux)
-      (forgerRedeemTail (Key := Key) (Preimage := Preimage) (qHon := qHon) maxCtr sim vithVerify P
-        ctxIss ctxRed chal Bd st nf) 0 := fun _ _ _ _ _ _ =>
+      (forgerRedeemTail (R := VAuxSpec maxCtr qHon) sim vithVerify P ctxIss ctxRed chal Bd st nf)
+      0 := fun _ _ _ _ _ _ =>
     ProbOracleComp.isCostBounded_sample_bind fun ⟨pf?, _⟩ => by
       cases pf? <;> first
-        | exact .pure _ 0
-        | exact ProbOracleComp.isCostBounded_sample_bind fun _ => .pure _ 0
+        | exact .pure _ 0 | exact ProbOracleComp.isCostBounded_sample_bind fun _ => .pure _ 0
   rcases q with hq | eq | dq
   · exact ProbOracleComp.isCostBounded_sample_bind fun _ => .pure _ 0
-  · cases eq <;> dsimp only [forgerStepCore, StateT.run, romDef2TagCost, romDef2IssueCost]
+  · cases eq <;> dsimp only [forgerStepCore, def2SaltedForgerStepWith, StateT.run, romDef2TagCost,
+      romDef2IssueCost]
     · exact (hqB (.inl _)).bind_pure
     · simpa only [Nat.mul_one, Nat.mul_zero, Nat.add_zero] using
         ((hqB (.inr (.inr _))).mono (hcH _)).bind_pure
     · split_ifs <;> first | exact (hqB (.inl _)).bind_pure | exact .pure _ 0
-  · cases dq <;> dsimp only [forgerStepCore, StateT.run, romDef2IssueCost, romDef2TagCost]
+  · rcases dq with _ | ⟨i, ctx, c'⟩ | ⟨i, _⟩ | ⟨h, _, _, _, _, _⟩
+    all_goals
+      dsimp only [forgerStepCore, def2SaltedForgerStepWith, StateT.run, romDef2IssueCost,
+        romDef2TagCost]
     · split_ifs <;> first
-        | exact .pure _ 0
-        | exact ProbOracleComp.isCostBounded_sample_bind fun _ => .pure _ 0
-    · rename_i i ctx c'
-      rw [Nat.mul_zero, Nat.zero_add, Nat.mul_one]
+        | exact .pure _ 0 | exact ProbOracleComp.isCostBounded_sample_bind fun _ => .pure _ 0
+    · rw [Nat.mul_zero, Nat.zero_add, Nat.mul_one]
       cases st.anchors[i]? with
       | none => exact .pure _ _
       | some a =>
         rcases a with ⟨_, _ | _⟩
         · refine ((hqB (.inr (.inl (c', ctx)))).mono (hcS _)).bind fun ⟨salt, s?⟩ => ?_
-          cases s? with
-          | some _ => exact .pure _ _
-          | none =>
-            split_ifs <;> first
-              | exact ((hqB (.inr (.inr ((c', ctx), salt)))).mono (hcH _)).bind_pure
-              | exact .pure _ _
+          cases s? <;> split_ifs <;> first
+            | exact ((hqB (.inr (.inr ((c', ctx), salt)))).mono (hcH _)).bind_pure
+            | exact .pure _ _
         · exact ProbOracleComp.isCostBounded_sample_bind fun salt =>
             (((hqB (.inr (.inr ((c', ctx), salt)))).mono (hcH _)).bind_zero_right fun _ =>
               ProbOracleComp.isCostBounded_sample_bind fun _ => .pure _ 0).mono
                 (Nat.le_add_left _ _)
-    · rename_i i _
-      cases st.anchors[i]? <;> exact .pure _ 0
-    · rename_i h _ _ _ _ _
-      cases st.honMeta[h]? with
+    · cases st.anchors[i]? <;> exact .pure _ 0
+    · cases st.honMeta[h]? with
       | none => exact .pure _ 0
       | some _ =>
         dsimp only
         split_ifs <;> first
-          | exact (hqB (.inl _)).bind_zero_left fun _ => hTail ..
-          | exact hTail ..
-          | exact .pure _ 0
+          | exact (hqB (.inl _)).bind_zero_left fun _ => hTail .. | exact hTail .. | exact .pure _ 0
 
 section CallBounds
 
@@ -1090,8 +1119,7 @@ private lemma def2SaltedForgerOfCore_callBounded (B : RomDef2Budgets) (A : VAdv)
     UOV.HashAndSign.ProbForgerCallBounded
       (def2SaltedForgerOfCore p maxCtr B sim vithVerify A recordTagOnNone postCore)
       B.qIssue (B.qTag + B.qIssue + qPost) := by
-  let spec := ForgerAuxSpec Key ComDigest Salt Context Target Preimage Nullifier maxCtr B.qHon
-  have hOfCost : ∀ (c : (ComDigest × Context) ⊕ ((ComDigest × Context) × Salt) → ℕ)
+  have hOfCost : ∀ (c : (ComDigest × Context) ⊕ VTagQ → ℕ)
       (ec : ExtQuery Key ComDigest Salt Context → ℕ) (bS bH nA nP : ℕ),
       (∀ m, c (.inl m) ≤ bS) → (∀ hq, c (.inr hq) ≤ bH) →
       (∀ cm salt ctx, c (.inr ((cm, ctx), salt)) ≤ ec (.tag cm salt ctx)) →
@@ -1117,7 +1145,8 @@ private lemma def2SaltedForgerOfCore_callBounded (B : RomDef2Budgets) (A : VAdv)
         (outputSatisfies_simulateState step hB.outBound ⟨sim.init, [], [], [], []⟩)
         fun ⟨outs, st⟩ hlen =>
           isCostBounded_simulate (fun q => by
-            have hqA := ProbOracleComp.isCostBounded_query (spec := spec) (Sum.elim (fun _ => 0) c)
+            have hqA := ProbOracleComp.isCostBounded_query (spec := VAuxSpec maxCtr B.qHon)
+              (Sum.elim (fun _ => 0) c)
             cases q with
             | com _ => exact (hqA (.inl _)).mono (Nat.zero_le _)
             | tag cm salt ctx => exact (hqA (.inr _)).mono (hTagLe cm salt ctx)
@@ -1154,9 +1183,7 @@ theorem def2SaltedForger_callBounded [DecidableEq ComDigest] [Inhabited ComDiges
     | cons t rest ih =>
       dsimp only [extractAndFindForgeryCore]
       refine ((Ext.tagBounded simSt _ t.proof.2).bind (m := 1 + rest.length * (Ext.qTagPerCall + 1))
-        fun w? => ?_).mono (by
-          rw [List.length_cons, Nat.add_mul, Nat.one_mul]
-          omega)
+        fun w? => ?_).mono (by simp [Nat.add_mul, Nat.add_assoc, Nat.add_comm])
       cases w? with
       | none => exact ih.mono (Nat.le_add_left _ _)
       | some w =>
@@ -1167,10 +1194,8 @@ theorem def2SaltedForger_callBounded [DecidableEq ComDigest] [Inhabited ComDiges
     def2SaltedForgerOfCore_callBounded p maxCtr sim vithVerify B A hB false
       (fun pkStar simSt signed _ outs => extractAndFindForgeryCore p Ext pkStar simSt signed outs)
       (qPost := B.kMax * Ext.qTagPerCall + B.kMax)
-      (fun pk simSt signed _ outs hlen => (hPost pk simSt signed outs).mono (by
-        have := Nat.mul_le_mul_right (Ext.qTagPerCall + 1) hlen
-        rw [Nat.mul_add, Nat.mul_one] at this
-        omega))
+      (fun pk simSt signed _ outs hlen => (hPost pk simSt signed outs).mono
+        (by simpa [Nat.mul_add] using Nat.mul_le_mul_right (Ext.qTagPerCall + 1) hlen))
 
 /-- Exact call budget of `def2SaltedForgerSharp`. -/
 theorem def2SaltedForgerSharp_callBounded [DecidableEq ComDigest] [Inhabited ComDigest]
@@ -1181,14 +1206,14 @@ theorem def2SaltedForgerSharp_callBounded [DecidableEq ComDigest] [Inhabited Com
       B.qIssue (B.qTag + B.qIssue) := by
   simpa only [def2SaltedForgerSharp, add_zero] using
     def2SaltedForgerOfCore_callBounded p maxCtr sim vithVerify B A hB true
-      (extractAndFindForgerySharpCore p CExt) (qPost := 0) (fun pk simSt signed tagLog outs hlen =>
+      (extractAndFindForgerySharpCore p CExt) (qPost := 0) fun pk simSt signed tagLog outs hlen =>
         by
           induction outs with
           | nil => exact .pure _ 0
           | cons t rest ih =>
             dsimp only [extractAndFindForgerySharpCore]
             refine (CExt.tagFree simSt _ t.proof.2).bind_zero_left fun ws => ?_
-            cases List.find? _ ws <;> first | exact ih (Nat.le_of_succ_le hlen) | exact .pure _ 0)
+            cases List.find? _ ws <;> first | exact ih (Nat.le_of_succ_le hlen) | exact .pure _ 0
 
 end CallBounds
 end ForgerCore
@@ -1221,65 +1246,58 @@ lemma evalForgerTag_simulateState [Fintype Salt] [Nonempty Salt] {Q S σ α : Ty
     Function.comp_def, evalForgerTag, re]
 
 /-- Erase the write-only `signedAtStar` and `tagLog` fields of `VEagerSt`. -/
-def stripForgerSt (st : VEagerSt) : VEagerSt := ⟨st.simState, st.anchors, st.honMeta, [], []⟩
+@[expose] def stripForgerSt (st : VEagerSt) : VEagerSt :=
+  ⟨st.simState, st.anchors, st.honMeta, [], []⟩
 
-/-- Phase-A `forgerStepCore` never reads `signedAtStar` or `tagLog`. -/
-lemma forgerStepCore_strip [DecidableEq PK] [Fintype Salt] [Nonempty Salt] [Inhabited Nullifier]
-    (p : VParams) (maxCtr qHon : ℕ) (sim : VSim) (vithVerify : VVerify)
-    (pkStar : PK) (a : ℕ) (recordTagOnNone : Bool)
-    (q : HQ ⊕ RomDef2Query PK SK Preimage Key ComDigest Salt Context Challenge Nullifier Proof)
-    (st : VEagerSt) :
+/-- Phase-A `def2SaltedForgerStepEager` never reads `signedAtStar` or `tagLog`. -/
+lemma def2SaltedForgerStepEager_strip [DecidableEq PK] [Fintype Salt] [Nonempty Salt]
+    [Inhabited Nullifier] (p : VParams) (maxCtr qHon : ℕ) (sim : VSim) (vithVerify : VVerify)
+    (com : Key → ComDigest) (deriveFin : Key × Context × Fin maxCtr → Nullifier)
+    (nfHon : Fin qHon × Context × Fin maxCtr → Nullifier)
+    (pkStar : PK) (a : ℕ) (recordTagOnNone : Bool) (q : VRomQ) (st : VEagerSt) :
     (fun (r, st') => (r, stripForgerSt st')) <$>
-      (forgerStepCore p maxCtr qHon sim vithVerify pkStar a recordTagOnNone q).run st =
+      (def2SaltedForgerStepEager p maxCtr qHon sim vithVerify com deriveFin nfHon pkStar a
+        recordTagOnNone q).run st =
     (fun (r, st') => (r, stripForgerSt st')) <$>
-      (forgerStepCore p maxCtr qHon sim vithVerify pkStar a recordTagOnNone q).run
-        (stripForgerSt st) := by
+      (def2SaltedForgerStepEager p maxCtr qHon sim vithVerify com deriveFin nfHon pkStar a
+        recordTagOnNone q).run (stripForgerSt st) := by
   rcases q with hq | eq | dq
-  · simp [forgerStepCore, StateT.run, stripForgerSt]
+  · simp [def2SaltedForgerStepEager, def2SaltedForgerStepWith, StateT.run, stripForgerSt]
   · cases eq with
-    | com _ => rfl
-    | tag _ _ _ => simp [forgerStepCore, StateT.run, stripForgerSt]
-    | derive _ _ ctr =>
-      dsimp only [forgerStepCore, StateT.run, stripForgerSt]
-      by_cases hc : ctr < maxCtr <;> simp [hc]
-  · cases dq with
-    | keyGen =>
-      dsimp only [forgerStepCore, StateT.run, stripForgerSt]
+    | com _ | tag _ _ _ =>
+      simp [def2SaltedForgerStepEager, def2SaltedForgerStepWith, StateT.run, stripForgerSt]
+    | derive _ _ _ =>
+      dsimp only [def2SaltedForgerStepEager, def2SaltedForgerStepWith, StateT.run, stripForgerSt]
       split_ifs <;> simp
-    | honestIssue i _ =>
-      dsimp only [forgerStepCore, StateT.run, stripForgerSt]
-      cases st.anchors[i]? <;> rfl
-    | honestRedeem h P ctxRed chal Bd ctr =>
-      dsimp only [forgerStepCore, StateT.run, stripForgerSt]
-      cases st.honMeta[h]? with
-      | none => rfl
-      | some hm =>
-        rcases hm with ⟨_, ctxIss⟩
-        dsimp only
-        let tail (s : VEagerSt) (nf : Nullifier) :=
-          forgerRedeemTail (Key := Key) (Preimage := Preimage) (qHon := qHon) maxCtr sim vithVerify
-            P ctxIss ctxRed chal Bd s nf
-        have hRedTail : ∀ nf, (fun (r, st') => (r, stripForgerSt st')) <$> tail st nf =
-            (fun (r, st') => (r, stripForgerSt st')) <$> tail (stripForgerSt st) nf := fun _ => by
-          dsimp only [tail, forgerRedeemTail, stripForgerSt]
-          simp only [map_eq_pure_bind, bind_assoc]
-          exact congrArg (Bind.bind _) (funext fun ⟨pf?, _⟩ => by cases pf? <;> simp)
-        split_ifs <;> first
-          | exact (map_bind ..).trans (congrArg (Bind.bind _) (funext hRedTail)) | rfl
-    | issue i ctx c =>
-      dsimp only [forgerStepCore, StateT.run, stripForgerSt]
-      cases st.anchors[i]? with
+  · rcases dq with _ | ⟨i, ctx, c⟩ | ⟨i, _⟩ | ⟨h, P, ctxRed, chal, Bd, ctr⟩
+    all_goals
+      dsimp only [def2SaltedForgerStepEager, def2SaltedForgerStepWith, StateT.run, stripForgerSt]
+    · split_ifs <;> simp
+    · cases st.anchors[i]? with
       | none => rfl
       | some anc =>
         rcases anc with ⟨_, _ | _⟩
         · simp only [map_bind]
           refine congrArg (Bind.bind _) (funext fun ⟨_, s?⟩ => ?_)
-          cases s? with
-          | some _ => rfl
-          | none => split_ifs <;> simp
+          cases s? <;> split_ifs <;> simp
         · simp only [map_bind]
           exact congrArg (Bind.bind _) (funext fun _ =>
             congrArg (Bind.bind _) (funext fun _ => by simp))
+    · cases st.anchors[i]? <;> rfl
+    · cases st.honMeta[h]? with
+      | none => rfl
+      | some hm =>
+        rcases hm with ⟨_, ctxIss⟩
+        dsimp only
+        have hRedTail : ∀ nf, (fun (r, st') => (r, stripForgerSt st')) <$>
+            forgerRedeemTail (R := VForgerSpec) sim vithVerify P ctxIss ctxRed chal Bd st nf =
+            (fun (r, st') => (r, stripForgerSt st')) <$>
+            forgerRedeemTail (R := VForgerSpec) sim vithVerify P ctxIss ctxRed chal Bd
+              (stripForgerSt st) nf := fun _ => by
+          simp only [forgerRedeemTail, stripForgerSt, map_eq_pure_bind, bind_assoc]
+          exact congrArg (Bind.bind _) (funext fun ⟨pf?, _⟩ => by cases pf? <;> simp)
+        split_ifs <;> first
+          | exact (map_bind ..).trans (congrArg (Bind.bind _) (funext hRedTail)) | rfl
 
 private lemma anchors_append_inv (anchors : List (PK × Option SK)) (a : ℕ) (pkStar : PK)
     (h1 : a < anchors.length → anchors[a]? = some (pkStar, none))
@@ -1305,18 +1323,16 @@ private lemma anchors_append_inv (anchors : List (PK × Option SK)) (a : ℕ) (p
       | succ _ => simp [hsub] at hi
 
 /-- Phase-A invariant relating anchor slots, `signedAtStar`, and `tagLog` to tag-handler state. -/
-abbrev ForgerInv {S : Type} (pkStar : PK) (a : ℕ)
-    (InvTag : List (((ComDigest × Context) × Salt) × Target) → S → Prop)
+private abbrev ForgerInv {S : Type} (pkStar : PK) (a : ℕ)
+    (InvTag : List (VTagQ × Target) → S → Prop)
     (st : VEagerSt) (sg : List (ComDigest × Context)) (s : S) : Prop :=
   (a < st.anchors.length → st.anchors[a]? = some (pkStar, none)) ∧
   (∀ (i : ℕ) (pkI : PK), st.anchors[i]? = some (pkI, none) → pkI = pkStar) ∧
   st.signedAtStar = sg ∧ InvTag st.tagLog s
 
 /-- Preservation condition for `InvTag` across a challenge-key `issue` signing step. -/
-abbrev SignPush {S : Type} (sys : VSys)
-    (hTag : ((ComDigest × Context) × Salt) → StateT S PMF Target) (pkStar : PK) (skStar : SK)
-    (recordTagOnNone : Bool)
-    (InvTag : List (((ComDigest × Context) × Salt) × Target) → S → Prop) : Prop :=
+private abbrev SignPush {S : Type} (sys : VSys) (hTag : VTagQ → StateT S PMF Target) (pkStar : PK)
+    (skStar : SK) (recordTagOnNone : Bool) (InvTag : List (VTagQ × Target) → S → Prop) : Prop :=
   ∀ q log s t s₁ s?, InvTag log s → (t, s₁) ∈ (hTag q s).support →
     s? ∈ (ProbComp.eval (sys.invert skStar t)).support →
     match s? with
@@ -1351,41 +1367,32 @@ private lemma forgerPhaseA_issue_inv
       ((def2SaltedForgerStepEager p maxCtr qHon sim vithVerify com deriveFin nfHon pkStar a
         recordTagOnNone (.inr (.inr (.issue i ctx c0)))).run st) sg s).support) :
     ForgerInv pkStar a InvTag st' sg' s' := by
-  dsimp only [def2SaltedForgerStepEager, forgerStepCore, StateT.run] at hstep
+  dsimp only [def2SaltedForgerStepEager, def2SaltedForgerStepWith, StateT.run] at hstep
   cases ha0 : st.anchors[i]? with
   | none =>
-    supp_cases hstep [ha0, ProbOracleComp.simulate_pure, evalForgerTag_pure] with
-      ⟨⟨⟨_, rfl⟩, rfl⟩, rfl⟩
+    supp_cases hstep [ha0, evalForgerTag_pure] with ⟨⟨⟨_, rfl⟩, rfl⟩, rfl⟩
     exact hI
   | some anc =>
     rcases anc with ⟨pkI, _ | _⟩
     · have hpk : pkI = pkStar := hI.2.1 i pkI ha0
-      simp only [ha0, auxForgerToEager, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_query, evalForgerTag_bind, evalForgerTag_sign, pmf_norm,
-        Function.comp_def] at hstep
+      simp only [ha0, evalForgerTag_bind, evalForgerTag_sign, pmf_norm, Function.comp_def] at hstep
       supp_cases hstep with ⟨salt, ⟨t, s₁⟩, ht, s?, hs?, htail⟩
       have hSP := hSignPush ((c0, ctx), salt) st.tagLog s t s₁ s? hI.2.2.2 ht hs?
       cases s? with
       | some pre =>
-        supp_cases htail [ProbOracleComp.simulate_pure, pure_bind, evalForgerTag_pure] with
-          ⟨⟨⟨_, rfl⟩, rfl⟩, rfl⟩
+        supp_cases htail [pure_bind, evalForgerTag_pure] with ⟨⟨⟨_, rfl⟩, rfl⟩, rfl⟩
         exact ⟨hI.1, hI.2.1, congrArg ((c0, ctx) :: ·) hI.2.2.1, hpk ▸ hSP⟩
       | none =>
         split_ifs at htail with hrec
-        · supp_cases htail [auxForgerToEager, ProbOracleComp.simulate_bind,
-            ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, evalForgerTag_bind,
-            evalForgerTag_hash, evalForgerTag_pure, PMF.bind_map, Function.comp_def] with
-              ⟨⟨t', _⟩, ht', ⟨⟨_, rfl⟩, rfl⟩, rfl⟩
+        · supp_cases htail [evalForgerTag_bind, evalForgerTag_hash, evalForgerTag_pure,
+            PMF.bind_map, Function.comp_def] with ⟨⟨t', _⟩, ht', ⟨⟨_, rfl⟩, rfl⟩, rfl⟩
           simp only [hrec, ↓reduceIte] at hSP
           exact ⟨hI.1, hI.2.1, congrArg ((c0, ctx) :: ·) hI.2.2.1, hSP t' _ ht'⟩
-        · supp_cases htail [ProbOracleComp.simulate_pure, pure_bind, evalForgerTag_pure] with
-            ⟨⟨⟨_, rfl⟩, rfl⟩, rfl⟩
+        · supp_cases htail [pure_bind, evalForgerTag_pure] with ⟨⟨⟨_, rfl⟩, rfl⟩, rfl⟩
           exact ⟨hI.1, hI.2.1, congrArg ((c0, ctx) :: ·) hI.2.2.1,
             by simpa only [hrec, Bool.false_eq_true, ↓reduceIte] using hSP⟩
-    · supp_cases hstep [ha0, auxForgerToEager, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_sample, ProbOracleComp.simulate_query,
-        ProbOracleComp.simulate_pure, evalForgerTag_bind, evalForgerTag_sample,
-        evalForgerTag_hash, evalForgerTag_pure, PMF.bind_map, Function.comp_def] with
+    · supp_cases hstep [ha0, evalForgerTag_bind, evalForgerTag_sample, evalForgerTag_hash,
+        evalForgerTag_pure, PMF.bind_map, Function.comp_def] with
           ⟨salt, ⟨t, _⟩, ht, _, _, ⟨⟨_, rfl⟩, rfl⟩, rfl⟩
       exact ⟨hI.1, hI.2.1, hI.2.2.1, hTagPush _ st.tagLog s t _ hI.2.2.2 ht⟩
 
@@ -1394,16 +1401,14 @@ private lemma forgerRedeemTail_inv {P : List PK} {ctxIss ctxRed : Context} {chal
     {Bd : ℕ} {st : VEagerSt} {nf : Nullifier} {sg : List (ComDigest × Context)} {s : S}
     {r st' sg' s'} (hI : ForgerInv pkStar a InvTag st sg s)
     (hstep : (((r, st'), sg'), s') ∈ (evalForgerTag p.sys hTag skStar
-      (ProbOracleComp.simulate (auxForgerToEager com deriveFin nfHon)
-        (forgerRedeemTail (Key := Key) (Preimage := Preimage) (qHon := qHon)
-          maxCtr sim vithVerify P ctxIss ctxRed chal Bd st nf)) sg s).support) :
+      (forgerRedeemTail (R := VForgerSpec) sim vithVerify P ctxIss ctxRed chal Bd st nf)
+      sg s).support) :
     ForgerInv pkStar a InvTag st' sg' s' := by
-  simp only [forgerRedeemTail, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
-    evalForgerTag_bind, evalForgerTag_sample, PMF.bind_map, Function.comp_def] at hstep
+  simp only [forgerRedeemTail, evalForgerTag_bind, evalForgerTag_sample, PMF.bind_map,
+    Function.comp_def] at hstep
   supp_cases hstep with ⟨⟨pf?, _⟩, _, htail⟩
   cases pf? <;>
-    (supp_cases htail [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
-      ProbOracleComp.simulate_pure, evalForgerTag_bind, evalForgerTag_sample, evalForgerTag_pure,
+    (supp_cases htail [evalForgerTag_bind, evalForgerTag_sample, evalForgerTag_pure,
       PMF.bind_map, Function.comp_def]
      exact hI)
 
@@ -1411,13 +1416,21 @@ private lemma forgerRedeemTail_inv {P : List PK} {ctxIss ctxRed : Context} {chal
 lemma forgerPhaseA_inv (s₀ : S) (hInit : InvTag [] s₀)
     (hTagPush : ∀ q log s t s', InvTag log s → (t, s') ∈ (hTag q s).support →
       InvTag ((q, t) :: log) s')
-    (hSignPush : SignPush p.sys hTag pkStar skStar recordTagOnNone InvTag)
+    (hSignPush : ∀ q log s t s₁ s?, InvTag log s → (t, s₁) ∈ (hTag q s).support →
+      s? ∈ (ProbComp.eval (p.sys.invert skStar t)).support →
+      match s? with
+      | some pre => InvTag ((q, p.sys.eval pkStar pre) :: log) s₁
+      | none =>
+        if recordTagOnNone then ∀ t' s₂, (t', s₂) ∈ (hTag q s₁).support → InvTag ((q, t') :: log) s₂
+        else InvTag log s₁)
     (A : VAdv) {outs stS signed s'}
     (hmem : (((outs, stS), signed), s') ∈ (evalForgerTag p.sys hTag skStar
       ((ProbOracleComp.simulateState
         (def2SaltedForgerStepEager p maxCtr qHon sim vithVerify com deriveFin nfHon pkStar a
           recordTagOnNone) A).run ⟨sim.init, [], [], [], []⟩) [] s₀).support) :
-    ForgerInv pkStar a InvTag stS signed s' := by
+    (a < stS.anchors.length → stS.anchors[a]? = some (pkStar, none)) ∧
+    (∀ (i : ℕ) (pkI : PK), stS.anchors[i]? = some (pkI, none) → pkI = pkStar) ∧
+    stS.signedAtStar = signed ∧ InvTag stS.tagLog s' := by
   rw [evalForgerTag_simulateState] at hmem
   supp_cases hmem with ⟨⟨outs', ⟨st', sg'⟩, s''⟩, hrun, ⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩
   refine ProbOracleComp.runWith_invariant _ (fun x => ForgerInv pkStar a InvTag x.1.1 x.1.2 x.2)
@@ -1425,73 +1438,59 @@ lemma forgerPhaseA_inv (s₀ : S) (hInit : InvTag [] s₀)
     ⟨fun ha => by simp at ha, fun _ _ h => by simp at h, rfl, hInit⟩ outs' ((st', sg'), s'') hrun
   supp_cases hm with ⟨⟨⟨⟨r, st'⟩, sg'⟩, s'⟩, hstep, rfl, ⟨rfl, rfl⟩, rfl⟩
   rcases q with hq | eq | dq
-  · supp_cases hstep [def2SaltedForgerStepEager, forgerStepCore, StateT.run,
-      ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample, ProbOracleComp.simulate_pure,
+  · supp_cases hstep [def2SaltedForgerStepEager, def2SaltedForgerStepWith, StateT.run,
       evalForgerTag_bind, evalForgerTag_sample, evalForgerTag_pure, PMF.bind_map,
       Function.comp_def] with ⟨⟨_, _⟩, _, ⟨⟨_, rfl⟩, rfl⟩, rfl⟩
     exact hI
-  · dsimp only [def2SaltedForgerStepEager, forgerStepCore, StateT.run] at hstep
+  · dsimp only [def2SaltedForgerStepEager, def2SaltedForgerStepWith, StateT.run] at hstep
     cases eq with
     | com _ =>
-      supp_cases hstep [auxForgerToEager, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, pure_bind,
-        evalForgerTag_pure]
+      supp_cases hstep [pure_bind, evalForgerTag_pure]
       exact hI
     | derive _ _ _ =>
       dsimp only at hstep
       split_ifs at hstep <;> (
-        supp_cases hstep [auxForgerToEager, ProbOracleComp.simulate_bind,
-          ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, pure_bind,
-          evalForgerTag_pure]
+        supp_cases hstep [pure_bind, evalForgerTag_pure]
         exact hI)
     | tag _ _ _ =>
-      supp_cases hstep [auxForgerToEager, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, evalForgerTag_bind,
-        evalForgerTag_hash, evalForgerTag_pure, PMF.bind_map, Function.comp_def] with
-          ⟨⟨t, _⟩, ht, ⟨⟨_, rfl⟩, rfl⟩, rfl⟩
+      supp_cases hstep [evalForgerTag_bind, evalForgerTag_hash, evalForgerTag_pure, PMF.bind_map,
+        Function.comp_def] with ⟨⟨t, _⟩, ht, ⟨⟨_, rfl⟩, rfl⟩, rfl⟩
       exact ⟨hI.1, hI.2.1, hI.2.2.1, hTagPush _ st.tagLog s t _ hI.2.2.2 ht⟩
   · cases dq with
     | issue _ _ _ =>
       exact forgerPhaseA_issue_inv p maxCtr qHon sim vithVerify com deriveFin nfHon hTag pkStar
         skStar a recordTagOnNone InvTag hTagPush hSignPush hI hstep
     | keyGen =>
-      have hKey (e : PK × Option SK) (he : e.2 = none → e.1 = pkStar)
-          (ha : st.anchors.length = a → e = (pkStar, none)) :
-          ForgerInv pkStar a InvTag { st with anchors := st.anchors ++ [e] } sg s :=
-        let hA := anchors_append_inv st.anchors a pkStar hI.1 hI.2.1 e he ha
-        ⟨hA.1, hA.2, hI.2.2.1, hI.2.2.2⟩
-      dsimp only [def2SaltedForgerStepEager, forgerStepCore, StateT.run] at hstep
+      dsimp only [def2SaltedForgerStepEager, def2SaltedForgerStepWith, StateT.run] at hstep
       split_ifs at hstep with hlen
-      · supp_cases hstep [ProbOracleComp.simulate_pure, evalForgerTag_pure] with
-          ⟨⟨⟨_, rfl⟩, rfl⟩, rfl⟩
-        exact hKey (pkStar, none) (fun _ => rfl) (fun _ => rfl)
-      · supp_cases hstep [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
-          ProbOracleComp.simulate_pure, evalForgerTag_bind, evalForgerTag_sample,
-          evalForgerTag_pure, PMF.bind_map, Function.comp_def] with ⟨kp, _, ⟨⟨_, rfl⟩, rfl⟩, rfl⟩
-        exact hKey (kp.1, some kp.2) (fun h => by cases h) (fun h => absurd h hlen)
+      · supp_cases hstep [evalForgerTag_pure] with ⟨⟨⟨_, rfl⟩, rfl⟩, rfl⟩
+        have hA := anchors_append_inv st.anchors a pkStar hI.1 hI.2.1 (pkStar, none)
+          (fun _ => rfl) (fun _ => rfl)
+        exact ⟨hA.1, hA.2, hI.2.2.1, hI.2.2.2⟩
+      · supp_cases hstep [evalForgerTag_bind, evalForgerTag_sample, evalForgerTag_pure,
+          PMF.bind_map, Function.comp_def] with ⟨kp, _, ⟨⟨_, rfl⟩, rfl⟩, rfl⟩
+        have hA := anchors_append_inv st.anchors a pkStar hI.1 hI.2.1 (kp.1, some kp.2)
+          (fun h => by cases h) (fun h => absurd h hlen)
+        exact ⟨hA.1, hA.2, hI.2.2.1, hI.2.2.2⟩
     | honestIssue i _ =>
       cases ha0 : st.anchors[i]? <;> (
-        supp_cases hstep [def2SaltedForgerStepEager, forgerStepCore, StateT.run, ha0,
-          ProbOracleComp.simulate_pure, evalForgerTag_pure]
+        supp_cases hstep [def2SaltedForgerStepEager, def2SaltedForgerStepWith, StateT.run, ha0,
+          evalForgerTag_pure]
         exact hI)
     | honestRedeem h P ctxRed chal Bd ctr =>
-      dsimp only [def2SaltedForgerStepEager, forgerStepCore, StateT.run] at hstep
+      dsimp only [def2SaltedForgerStepEager, def2SaltedForgerStepWith, StateT.run] at hstep
       cases hm0 : st.honMeta[h]? with
       | none =>
-        supp_cases hstep [hm0, ProbOracleComp.simulate_pure, evalForgerTag_pure]
+        supp_cases hstep [hm0, evalForgerTag_pure]
         exact hI
       | some hm1 =>
         by_cases hcond : (validPolicyList p.validPK p.maxAnchorsCap P && decide (hm1.1 ∈ P) &&
             voleValidBound p.maxShowsCap Bd && decide (ctr < Bd)) = true
         · simp only [hm0, hcond, ↓reduceIte] at hstep
-          split_ifs at hstep
-          all_goals
-            simp only [auxForgerToEager, ProbOracleComp.simulate_bind,
-              ProbOracleComp.simulate_query, pure_bind] at hstep
-            exact forgerRedeemTail_inv p maxCtr qHon sim vithVerify com deriveFin nfHon hTag pkStar
-              skStar a InvTag hI hstep
-        · supp_cases hstep [hm0, hcond, Bool.false_eq_true, ↓reduceIte,
-            ProbOracleComp.simulate_pure, evalForgerTag_pure]
+          split_ifs at hstep <;>
+            exact forgerRedeemTail_inv p sim vithVerify hTag pkStar skStar a InvTag hI
+              (by simpa only [pure_bind] using hstep)
+        · supp_cases hstep [hm0, hcond, Bool.false_eq_true, ↓reduceIte, evalForgerTag_pure]
           exact hI
 
 end PhaseAInv

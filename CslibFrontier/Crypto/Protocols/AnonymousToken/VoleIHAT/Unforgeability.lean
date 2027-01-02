@@ -14,13 +14,16 @@ import CslibFrontier.Crypto.Protocols.AnonymousToken.VoleIHAT.Unforgeability.Bra
 import CslibFrontier.Crypto.Protocols.AnonymousToken.VoleIHAT.Unforgeability.WordReduction
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Birthday
+import CslibFrontier.Languages.Probabilistic.RandomOracle.CrossCollision
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -59,6 +62,8 @@ open scoped ENNReal NNReal
 section Branch1
 
 open Internal
+open Cslib.ProbOracleComp (OutputSatisfies outputSatisfies_simulate
+  isCostBounded_bind_of_outputSatisfies isCostBounded_simulate)
 
 variable {PK SK Target Preimage Key Prefix ComDigest Salt Context Challenge Nullifier Proof
   HQ HOut SimState : Type}
@@ -84,204 +89,38 @@ local notation "VFlatSt" =>
 
 /-! ### Branch 1: Honest-Nullifier Reuse Bound (`def2Branch1_le`) -/
 
-private noncomputable def twoMemoStep {Q₁ Q₂ V : Type} [DecidableEq Q₁] [DecidableEq Q₂]
-    [Fintype V] [Nonempty V] (q : Q₁ ⊕ Q₂) (c : List (Q₁ × V) × List (Q₂ × V)) :
-    PMF (V × (List (Q₁ × V) × List (Q₂ × V))) :=
-  match q with
-  | .inl q₁ => (memoize (fun _ : Q₁ => PMF.uniformOfFintype V) q₁ c.1).map fun (v, c₁') =>
-      (v, (c₁', c.2))
-  | .inr q₂ => (memoize (fun _ : Q₂ => PMF.uniformOfFintype V) q₂ c.2).map fun (v, c₂') =>
-      (v, (c.1, c₂'))
+private abbrev Br1Spec (Key Context Nullifier : Type) (maxCtr qHon : ℕ) :=
+  (fun _ : Key × Context × Fin maxCtr => Nullifier) ⊕ₒ
+    (fun _ : Fin qHon × Context × Fin maxCtr => Nullifier)
 
-private def splitSumCache {Q₁ Q₂ V : Type} (c : List ((Q₁ ⊕ Q₂) × V)) :
-    List (Q₁ × V) × List (Q₂ × V) :=
-  (c.filterMap fun e => match e.1 with | .inl q₁ => some (q₁, e.2) | .inr _ => none,
-   c.filterMap fun e => match e.1 with | .inl _ => none | .inr q₂ => some (q₂, e.2))
-
-private lemma runWith_memoize_sum_eq_twoMemoStep {Q₁ Q₂ V α : Type}
-    [DecidableEq Q₁] [DecidableEq Q₂] [Fintype V] [Nonempty V]
-    (prog : ProbOracleComp (fun _ : Q₁ ⊕ Q₂ => V) α) :
-    (ProbOracleComp.runWith (memoize (fun _ : Q₁ ⊕ Q₂ => PMF.uniformOfFintype V)) prog []).map
-        (fun x => (x.1, splitSumCache x.2)) =
-      ProbOracleComp.runWith (twoMemoStep (Q₁ := Q₁) (Q₂ := Q₂) (V := V)) prog ([], []) := by
-  have hLk : ∀ (c : List ((Q₁ ⊕ Q₂) × V)),
-      (∀ q₁, (splitSumCache c).1.lookup q₁ = c.lookup (.inl q₁)) ∧
-      (∀ q₂, (splitSumCache c).2.lookup q₂ = c.lookup (.inr q₂)) := fun c => by
-    induction c with
-    | nil => exact ⟨fun _ => rfl, fun _ => rfl⟩
-    | cons hd tl ih =>
-      rcases hd with ⟨q₁' | q₂', v⟩
-      · refine ⟨fun q₁ => ?_, fun q₂ => by
-          simpa [splitSumCache, List.lookup_cons, beq_eq_false_iff_ne.mpr Sum.inr_ne_inl] using
-            ih.2 q₂⟩
-        by_cases h : q₁ = q₁'
-        · subst h
-          simp [splitSumCache]
-        · simpa [splitSumCache, List.lookup_cons, beq_eq_false_iff_ne.mpr h,
-            beq_eq_false_iff_ne.mpr (fun he => h (Sum.inl.inj he))] using ih.1 q₁
-      · refine ⟨fun q₁ => by
-          simpa [splitSumCache, List.lookup_cons, beq_eq_false_iff_ne.mpr Sum.inl_ne_inr] using
-            ih.1 q₁, fun q₂ => ?_⟩
-        by_cases h : q₂ = q₂'
-        · subst h
-          simp [splitSumCache]
-        · simpa [splitSumCache, List.lookup_cons, beq_eq_false_iff_ne.mpr h,
-            beq_eq_false_iff_ne.mpr (fun he => h (Sum.inr.inj he))] using ih.2 q₂
-  exact ProbOracleComp.runWith_map_state
-    (memoize (fun _ : Q₁ ⊕ Q₂ => PMF.uniformOfFintype V))
-    (twoMemoStep (Q₁ := Q₁) (Q₂ := Q₂) (V := V)) splitSumCache (fun q c => by
-      rcases q with q₁ | q₂
-      · simp only [twoMemoStep, memoize, (hLk c).1 q₁]
-        cases c.lookup (.inl q₁) <;> simp [splitSumCache, PMF.map, Function.comp_def]
-      · simp only [twoMemoStep, memoize, (hLk c).2 q₂]
-        cases c.lookup (.inr q₂) <;> simp [splitSumCache, PMF.map, Function.comp_def]) prog []
-
-private def CrossColl {Q₁ Q₂ V : Type} (c : List (Q₁ × V) × List (Q₂ × V)) : Prop :=
-  ∃ a ∈ c.1, ∃ b ∈ c.2, a.2 = b.2
-
-private lemma crossColl_fresh_step_le {V : Type} [Fintype V] [Nonempty V]
-    (L : List V) (f : V → ℝ≥0∞) (B : ℝ≥0∞)
-    (hf : ∀ v, v ∉ L → f v ≤ B) (hf1 : ∀ v, f v ≤ 1) :
-    (∑' v : V, PMF.uniformOfFintype V v * f v) ≤
-      (L.length : ℝ≥0∞) * (Fintype.card V : ℝ≥0∞)⁻¹ + B := by
-  have hmemLe : (PMF.uniformOfFintype V).toOuterMeasure {v | v ∈ L} ≤
-      (L.length : ℝ≥0∞) * (Fintype.card V : ℝ≥0∞)⁻¹ :=
-    Cslib.Probability.PMF.toOuterMeasure_mem_list_le (PMF.uniformOfFintype V) id (fun v => by
-      rw [show {a : V | id a = v} = {v} from rfl, PMF.toOuterMeasure_apply_singleton,
-        PMF.uniformOfFintype_apply]) L
-  calc (∑' v, PMF.uniformOfFintype V v * f v)
-      ≤ (∑' v, Set.indicator {v : V | v ∈ L} (PMF.uniformOfFintype V) v) +
-          ∑' v, PMF.uniformOfFintype V v * B := by
-        rw [← tsum_add]
-        refine tsum_le_tsum fun v => by
-          by_cases hv : v ∈ L
-          · simpa [hv] using (mul_le_of_le_one_right zero_le (hf1 v)).trans le_self_add
-          · simpa [hv] using mul_le_mul_of_nonneg_left (hf v hv) zero_le
-    _ = (PMF.uniformOfFintype V).toOuterMeasure {v | v ∈ L} + B := by
-          rw [PMF.toOuterMeasure_apply, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-    _ ≤ _ := add_le_add hmemLe le_rfl
-
-private lemma crossColl_step_nat {a b n m : ℕ} (hn : 1 ≤ n) :
-    b + ((a + 1 + (n - 1)) * (b + m) - (a + 1) * b) = (a + n) * (b + m) - a * b := by
-  have hge : (a + 1) * b ≤ (a + n) * (b + m) := Nat.mul_le_mul (by omega) (Nat.le_add_right _ _)
-  have hmul : (a + 1) * b = a * b + b := by ring
-  rw [show a + 1 + (n - 1) = a + n by omega]
-  omega
-
-private lemma crossCollision_two_memoize_le {Q₁ Q₂ V α : Type} [DecidableEq Q₁] [DecidableEq Q₂]
-    [Fintype V] [Nonempty V] (prog : ProbOracleComp (fun _ : Q₁ ⊕ Q₂ => V) α) {q₁ q₂ : ℕ}
-    (hq₁ : IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim (fun _ : Q₁ => 1) (fun _ : Q₂ => 0)))
-      prog q₁)
-    (hq₂ : IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim (fun _ : Q₁ => 0) (fun _ : Q₂ => 1)))
-      prog q₂) :
-    (ProbOracleComp.runWith (twoMemoStep (Q₁ := Q₁) (Q₂ := Q₂) (V := V)) prog
-      ([], [])).toOuterMeasure {x | CrossColl x.2} ≤
-        ((q₁ * q₂ : ℕ) : ℝ≥0∞) * (Fintype.card V : ℝ≥0∞)⁻¹ := by
-  have hMemo : ∀ {Q Q' β : Type} [DecidableEq Q] (q : Q) (c : List (Q × V)) (other : List (Q' × V))
-      (n m : ℕ) (hn : 1 ≤ n) (g : V × List (Q × V) → PMF β) (S : Set β),
-      (∀ v, (g (v, c)).toOuterMeasure S ≤
-        (((c.length + (n - 1)) * (other.length + m) - c.length * other.length : ℕ) : ℝ≥0∞) *
-          (Fintype.card V : ℝ≥0∞)⁻¹) →
-      (∀ v, v ∉ other.map Prod.snd → (g (v, (q, v) :: c)).toOuterMeasure S ≤
-        (((c.length + 1 + (n - 1)) * (other.length + m) - (c.length + 1) * other.length : ℕ) :
-          ℝ≥0∞) * (Fintype.card V : ℝ≥0∞)⁻¹) →
-      ((memoize (fun _ : Q => PMF.uniformOfFintype V) q c).bind g).toOuterMeasure S ≤
-        (((c.length + n) * (other.length + m) - c.length * other.length : ℕ) : ℝ≥0∞) *
-          (Fintype.card V : ℝ≥0∞)⁻¹ := by
-    intro Q Q' β _ q c other n m hn g S hHit hMiss
-    dsimp only [memoize]
-    cases c.lookup q with
-    | some v =>
-      simp only [PMF.monad_pure_eq_pure, PMF.pure_bind]
-      exact (hHit v).trans (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr
-        (Nat.sub_le_sub_right (Nat.mul_le_mul_right _ (by omega)) _)) zero_le)
-    | none =>
-      simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind,
-        PMF.toOuterMeasure_bind_apply]
-      refine (crossColl_fresh_step_le (other.map Prod.snd) _ _ hMiss fun _ =>
-        Probability.PMF.toOuterMeasure_le_one _ _).trans_eq ?_
-      simp only [List.length_map, ← add_mul, ← Nat.cast_add, crossColl_step_nat hn]
-  have hgen : ∀ (p : ProbOracleComp (fun _ : Q₁ ⊕ Q₂ => V) α) (n₁ n₂ : ℕ)
-      (c₁ : List (Q₁ × V)) (c₂ : List (Q₂ × V)),
-      IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim (fun _ : Q₁ => 1) (fun _ : Q₂ => 0))) p n₁ →
-      IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim (fun _ : Q₁ => 0) (fun _ : Q₂ => 1))) p n₂ →
-      ¬ CrossColl (c₁, c₂) →
-      (ProbOracleComp.runWith (twoMemoStep (Q₁ := Q₁) (Q₂ := Q₂) (V := V)) p
-        (c₁, c₂)).toOuterMeasure {x | CrossColl x.2} ≤
-          (((c₁.length + n₁) * (c₂.length + n₂) - c₁.length * c₂.length : ℕ) : ℝ≥0∞) *
-            (Fintype.card V : ℝ≥0∞)⁻¹ := by
-    intro p
-    induction p with
-    | pure a =>
-      intro n₁ n₂ c₁ c₂ _ _ hnc
-      simp [ProbOracleComp.runWith_pure, PMF.toOuterMeasure_pure_apply, hnc]
-    | liftBind op cont ih =>
-      intro n₁ n₂ c₁ c₂ h1 h2 hnc
-      rw [IsCostBounded.liftBind_iff] at h1 h2
-      rcases op with k | q
-      · simp only [Sum.elim_inl] at h1 h2
-        rw [show PFunctor.FreeM.liftBind (Sum.inl k) cont =
-              ProbOracleComp.sample (ProbComp.unifFin k) >>= cont from rfl,
-          ProbOracleComp.runWith_sample_bind, PMF.toOuterMeasure_bind_apply]
-        exact Cslib.Probability.PMF.tsum_mul_le_of_forall_le _ fun x =>
-          ih x n₁ n₂ c₁ c₂ (by simpa using h1.2 x) (by simpa using h2.2 x) hnc
-      · simp only [Sum.elim_inr] at h1 h2
-        rw [show PFunctor.FreeM.liftBind (Sum.inr q) cont =
-              ProbOracleComp.query q >>= cont from rfl,
-          ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
-        rcases q with q₁ | q₂
-        · dsimp only [twoMemoStep] at h1 h2 ⊢
-          rw [PMF.bind_map]
-          exact hMemo q₁ c₁ c₂ n₁ n₂ h1.1
-            (fun x => ProbOracleComp.runWith twoMemoStep (cont x.1) (x.2, c₂)) _
-            (fun v => ih v (n₁ - 1) n₂ c₁ c₂ (h1.2 v) (by simpa using h2.2 v) hnc)
-            fun v hv => by
-              have hnc' : ¬ CrossColl ((q₁, v) :: c₁, c₂) := fun ⟨a, ha, b, hb, hab⟩ =>
-                (List.mem_cons.mp ha).elim
-                  (fun heq => hv (List.mem_map.mpr ⟨b, hb, by rw [← hab, heq]⟩))
-                  fun htl => hnc ⟨a, htl, b, hb, hab⟩
-              simpa [List.length_cons] using
-                ih v (n₁ - 1) n₂ ((q₁, v) :: c₁) c₂ (h1.2 v) (by simpa using h2.2 v) hnc'
-        · dsimp only [twoMemoStep] at h1 h2 ⊢
-          rw [PMF.bind_map]
-          refine (hMemo q₂ c₂ c₁ n₂ n₁ h2.1
-            (fun x => ProbOracleComp.runWith twoMemoStep (cont x.1) (c₁, x.2)) _
-            (fun v => by
-              simpa only [Nat.mul_comm] using
-                ih v n₁ (n₂ - 1) c₁ c₂ (by simpa using h1.2 v) (h2.2 v) hnc)
-            fun v hv => by
-              have hnc' : ¬ CrossColl (c₁, (q₂, v) :: c₂) := fun ⟨a, ha, b, hb, hab⟩ =>
-                (List.mem_cons.mp hb).elim
-                  (fun heq => hv (List.mem_map.mpr ⟨a, ha, by rw [hab, heq]⟩))
-                  fun htl => hnc ⟨a, ha, b, htl, hab⟩
-              simpa only [List.length_cons, Nat.mul_comm] using
-                ih v n₁ (n₂ - 1) c₁ ((q₂, v) :: c₂) (by simpa using h1.2 v) (h2.2 v) hnc').trans_eq
-            (by rw [Nat.mul_comm, Nat.mul_comm c₂.length])
-  simpa using hgen prog q₁ q₂ [] [] hq₁ hq₂ fun ⟨_, h, _⟩ => nomatch h
+private noncomputable abbrev br1Memo (Key Context Nullifier : Type)
+    [DecidableEq Key] [DecidableEq Context] [Fintype Nullifier] [Nonempty Nullifier]
+    (maxCtr qHon : ℕ) :=
+  RandomOracle.memoizeSum
+    (fun _ : Key × Context × Fin maxCtr => PMF.uniformOfFintype Nullifier)
+    (fun _ : Fin qHon × Context × Fin maxCtr => PMF.uniformOfFintype Nullifier)
 
 private def flatToBranch1 {maxCtr qHon : ℕ} (com : Key → ComDigest)
     (tag : ComDigest × Salt × Context → Target)
     (q : FlatROQuery Key ComDigest Salt Context maxCtr qHon) :
-    ProbOracleComp
-      (fun _ : (Key × Context × Fin maxCtr) ⊕ (Fin qHon × Context × Fin maxCtr) => Nullifier)
+    ProbOracleComp (Br1Spec Key Context Nullifier maxCtr qHon)
       (flatROReply Key ComDigest Salt Context Target Nullifier maxCtr qHon q) :=
-  let spec := fun _ : (Key × Context × Fin maxCtr) ⊕ (Fin qHon × Context × Fin maxCtr) => Nullifier
   match q with
   | .com k => pure (com k)
   | .tag c salt ctx => pure (tag (c, salt, ctx))
-  | .derive k ctx ctr => ProbOracleComp.query (spec := spec) (.inl (k, ctx, ctr))
-  | .nfHon h ctx ctr => ProbOracleComp.query (spec := spec) (.inr (h, ctx, ctr))
+  | .derive k ctx ctr =>
+    ProbOracleComp.query (spec := Br1Spec Key Context Nullifier maxCtr qHon) (.inl (k, ctx, ctr))
+  | .nfHon h ctx ctr =>
+    ProbOracleComp.query (spec := Br1Spec Key Context Nullifier maxCtr qHon) (.inr (h, ctx, ctr))
 
 private noncomputable def probeBranch1 {maxCtr qHon : ℕ} (honestLog : List VHonEntry) :
-    List (VTup × Option VWit) →
-      ProbOracleComp
-        (fun _ : (Key × Context × Fin maxCtr) ⊕ (Fin qHon × Context × Fin maxCtr) => Nullifier)
-        Bool
+    List (VTup × Option VWit) → ProbOracleComp (Br1Spec Key Context Nullifier maxCtr qHon) Bool
   | [] => pure false
   | (_, none) :: rest => probeBranch1 honestLog rest
   | (t, some w) :: rest =>
     if hc : w.ctr < maxCtr then do
-      let nf ← ProbOracleComp.query (.inl (w.key, t.ctxRed, ⟨w.ctr, hc⟩))
+      let nf ← ProbOracleComp.query (spec := Br1Spec Key Context Nullifier maxCtr qHon)
+        (.inl (w.key, t.ctxRed, ⟨w.ctr, hc⟩))
       if open Classical in decide (nf ∈ honestLog.map Def2HonestRedeemEntry.nf) then pure true
       else probeBranch1 honestLog rest
     else probeBranch1 honestLog rest
@@ -305,18 +144,17 @@ variable [DecidableEq PK] [Fintype Salt] [Nonempty Salt] [Inhabited Nullifier]
   (com : Key → ComDigest) (tag : ComDigest × Salt × Context → Target)
 
 private noncomputable def branch1Prog (Ext : VExt) (A : VAdv) :
-    ProbOracleComp
-      (fun _ : (Key × Context × Fin maxCtr) ⊕ (Fin qHon × Context × Fin maxCtr) => Nullifier)
-      Bool := do
+    ProbOracleComp (Br1Spec Key Context Nullifier maxCtr qHon) Bool := do
   let (outs, stA, ws) ← ProbOracleComp.simulate (flatToBranch1 com tag)
     (def2ExtractProg p maxCtr qHon sim vithVerify Ext A)
   probeBranch1 (maxCtr := maxCtr) (qHon := qHon) stA.honestLog (outs.zip ws)
 
 omit [DecidableEq PK] [Fintype Salt] [Nonempty Salt] in
 private lemma probeBranch1_eager_eq
-    (f : (Key × Context × Fin maxCtr) ⊕ (Fin qHon × Context × Fin maxCtr) → Nullifier)
+    (f : (q : (Key × Context × Fin maxCtr) ⊕ (Fin qHon × Context × Fin maxCtr)) →
+      Br1Spec Key Context Nullifier maxCtr qHon q)
     (log : List VHonEntry) (pairs : List (VTup × Option VWit)) :
-    let O := VoleOracleTables.toVoleOracles ⟨com, tag, f ∘ Sum.inl⟩
+    let O := VoleOracleTables.toVoleOracles ⟨com, tag, fun q₁ => f (.inl q₁)⟩
     ProbComp.eval ((probeBranch1 (maxCtr := maxCtr) (qHon := qHon) log pairs).run
       fun q => pure (f q)) =
     PMF.pure (open Classical in decide (∃ t w, (t, some w) ∈ pairs ∧ w.ctr < maxCtr ∧
@@ -371,15 +209,12 @@ private lemma branch1Prog_costs (B : RomDef2Budgets) (Ext : VExt) (A : VAdv)
     IsCostBounded (Sum.elim (fun _ => 0) cInr)
       (branch1Prog p maxCtr B.qHon sim vithVerify com tag Ext A) B.qRedeem := by
   intro cInl cInr
-  let spec :=
-    fun _ : (Key × Context × Fin maxCtr) ⊕ (Fin B.qHon × Context × Fin maxCtr) => Nullifier
+  let spec := Br1Spec Key Context Nullifier maxCtr B.qHon
   obtain ⟨_, hDer, hNf⟩ := def2ExtractProg_costs p maxCtr sim vithVerify B Ext A hB
-  have hOut : OutputSatisfies (fun x => x.1.length ≤ B.kMax ∧ x.2.2.length = x.1.length)
+  have hOut : OutputSatisfies (fun ⟨outs, _, ws⟩ => outs.length ≤ B.kMax ∧ ws.length = outs.length)
       (ProbOracleComp.simulate (flatToBranch1 com tag)
         (def2ExtractProg p maxCtr B.qHon sim vithVerify Ext A)) :=
-    outputSatisfies_simulate _ (outputSatisfies_bind_of
-      (def2FlatProg_inv p maxCtr sim vithVerify B A hB) fun ⟨outs, stA⟩ h1 =>
-        outputSatisfies_bind_of (runExtAllFlat_length Ext stA.simState outs) fun _ hw => ⟨h1.1, hw⟩)
+    outputSatisfies_simulate _ (def2ExtractProg_out_inv p maxCtr sim vithVerify B Ext A hB)
   have hProbe : ∀ log (pairs : List (VTup × Option VWit)),
       IsCostBounded (Sum.elim (fun _ => 0) cInl)
         (probeBranch1 (maxCtr := maxCtr) (qHon := B.qHon) log pairs) pairs.length ∧
@@ -447,14 +282,15 @@ private lemma branch1_log_in_c2 [DecidableEq Key] [DecidableEq Context]
     [Fintype Nullifier] [Nonempty Nullifier] (hCap : p.maxShowsCap = some maxCtr)
     (A : VAdv) (hHon : IsCostBounded (Sum.elim (fun _ => 0) romDef2HonCost) A qHon)
     {outs stA c₁ c₂}
-    (hm : ((outs, stA), (c₁, c₂)) ∈ (ProbOracleComp.runWith twoMemoStep
+    (hm : ((outs, stA), (c₁, c₂)) ∈ (ProbOracleComp.runWith
+      (br1Memo Key Context Nullifier maxCtr qHon)
       (ProbOracleComp.simulate (flatToBranch1 com tag)
         (def2FlatProg p maxCtr qHon sim vithVerify A)) ([], [])).support) :
     ∀ e ∈ stA.honestLog, ∃ q₂, (q₂, e.nf) ∈ c₂ := by
   let C := List ((Key × Context × Fin maxCtr) × Nullifier) ×
     List ((Fin qHon × Context × Fin maxCtr) × Nullifier)
   let hFlat := fun (q : FlatROQuery Key ComDigest Salt Context maxCtr qHon) =>
-    ProbOracleComp.runWith (twoMemoStep (V := Nullifier)) (flatToBranch1 com tag q)
+    ProbOracleComp.runWith (br1Memo Key Context Nullifier maxCtr qHon) (flatToBranch1 com tag q)
   let fused := fun q (sc : VFlatSt × C) =>
     (ProbOracleComp.runWith hFlat
       ((def2FlatStep p maxCtr qHon sim vithVerify q).run sc.1) sc.2).map
@@ -463,12 +299,12 @@ private lemma branch1_log_in_c2 [DecidableEq Key] [DecidableEq Context]
   supp_cases hm with ⟨⟨outs', stA', c'⟩, hm', ⟨rfl, rfl⟩, rfl⟩
   refine (runWith_support_cost_inv fused romDef2HonCost
     (fun sc n => sc.1.honMeta.length + n ≤ qHon ∧ ∀ e ∈ sc.1.honestLog, ∃ q₂, (q₂, e.nf) ∈ sc.2.2)
-    (fun _ _ _ hle h => ⟨by omega, h.2⟩) (fun q ⟨st, c⟩ n r ⟨st₁, c₁'⟩ ⟨hlen, hlog⟩ hq => ?_)
+    (fun _ _ _ hle h => ⟨by omega, h.2⟩) (fun q ⟨st, c1, c2⟩ n r ⟨st₁, c₁'⟩ ⟨hlen, hlog⟩ hq => ?_)
     hHon ⟨by simp, by simp⟩ hm').2
   dsimp only [fused] at hq hlen
   supp_cases hq with ⟨⟨⟨_, st₁'⟩, c₁''⟩, hqStep, rfl, rfl, rfl⟩
   have hNoop {st' : VFlatSt} {c' : C}
-      (h1 : st'.honMeta = st.honMeta) (h2 : st'.honestLog = st.honestLog) (h3 : c'.2 = c.2) :
+      (h1 : st'.honMeta = st.honMeta) (h2 : st'.honestLog = st.honestLog) (h3 : c'.2 = c2) :
       st'.honMeta.length + n ≤ qHon ∧ ∀ e ∈ st'.honestLog, ∃ q₂, (q₂, e.nf) ∈ c'.2 :=
     ⟨Nat.le_trans (Nat.add_le_add_left (Nat.le_add_right _ _) _) (h1 ▸ hlen),
       fun e he => h3 ▸ hlog e (h2 ▸ he)⟩
@@ -485,7 +321,8 @@ private lemma branch1_log_in_c2 [DecidableEq Key] [DecidableEq Context]
       dsimp only [def2FlatStep, StateT.run] at hqStep
       split_ifs at hqStep
       · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-          ProbOracleComp.runWith_pure, hFlat, flatToBranch1, twoMemoStep] at hqStep
+          ProbOracleComp.runWith_pure, hFlat, flatToBranch1, br1Memo,
+          RandomOracle.memoizeSum_inl] at hqStep
         supp_cases hqStep with ⟨⟨_, _⟩, ⟨⟨_, _⟩, _, h1⟩, ⟨_, rfl⟩, rfl⟩
         exact hNoop rfl rfl (Prod.mk.inj (Prod.mk.inj h1).2).2.symm
       · supp_cases hqStep [ProbOracleComp.runWith_pure]
@@ -521,69 +358,71 @@ private lemma branch1_log_in_c2 [DecidableEq Key] [DecidableEq Context]
             simp only [Bool.and_eq_true, decide_eq_true_eq, voleValidBound, hCap] at hcond
             omega
           simp only [hcond, hltH, hltC, ↓reduceIte, ↓reduceDIte, ProbOracleComp.runWith_bind,
-            ProbOracleComp.runWith_query, hFlat, flatToBranch1, twoMemoStep] at hqStep
+            ProbOracleComp.runWith_query, hFlat, flatToBranch1, br1Memo,
+            RandomOracle.memoizeSum_inr] at hqStep
           supp_cases hqStep with ⟨⟨nf', c'⟩, ⟨⟨nf, c2'⟩, hmemo, hEq2⟩, ⟨⟨⟨pf?, _⟩, _⟩, hsam, hpf⟩⟩
           rcases Prod.mk.inj hEq2 with ⟨rfl, rfl⟩
           have hmem2 := RandomOracle.mem_support_memoize_lookup _ _ hmemo
-          have hOldIn : ∀ e ∈ st.honestLog, ∃ q₂, (q₂, e.nf) ∈ c2' := fun e he =>
-            let ⟨q₂, hq⟩ := hlog e he
-            ⟨q₂, hmem2.2.2 _ hq⟩
+          have hOldIn : ∀ e ∈ st.honestLog, ∃ q₂, (q₂, e.nf) ∈ c2' :=
+            fun e he => (hlog e he).imp fun _ hq => hmem2.2.2 _ hq
+          have hLen' : st.honMeta.length + n ≤ qHon :=
+            Nat.le_trans (Nat.add_le_add_left (Nat.le_add_right _ _) _) hlen
           supp_cases hsam [ProbOracleComp.runWith_sample]
           cases pf? with
           | none =>
             supp_cases hpf [ProbOracleComp.runWith_pure]
-            exact ⟨(hNoop rfl rfl rfl).1, hOldIn⟩
+            exact ⟨hLen', hOldIn⟩
           | some _ =>
             supp_cases hpf [ProbOracleComp.runWith_sample_bind, ProbOracleComp.runWith_pure]
             rename_i a _
-            refine ⟨(hNoop rfl rfl rfl).1, fun e he => ?_⟩
+            refine ⟨hLen', fun e he => ?_⟩
             cases hok : a.1
             · exact hOldIn e (by simpa [hok] using he)
             · simp only [hok, ↓reduceIte, List.mem_cons] at he
               obtain ⟨_, _, hlist, _⟩ := List.lookup_eq_some_iff.mp hmem2.1
-              exact he.elim
-                (fun heq => heq.symm ▸ ⟨(⟨h, hltH⟩, ctxRed, ⟨ctr, hltC⟩), by simp [hlist]⟩)
+              exact he.elim (·.symm ▸ ⟨(⟨h, hltH⟩, ctxRed, ⟨ctr, hltC⟩), by simp [hlist]⟩)
                 (hOldIn e)
-        · simp only [hcond, Bool.false_eq_true, ↓reduceIte] at hqStep
-          supp_cases hqStep [ProbOracleComp.runWith_pure]
+        · supp_cases hqStep [hcond, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure]
           exact hNoop rfl rfl rfl
 
 private lemma branch1Prog_support_crossColl [DecidableEq Key] [DecidableEq Context]
     [Fintype Nullifier] [Nonempty Nullifier] (hCap : p.maxShowsCap = some maxCtr)
     (B : RomDef2Budgets) (Ext : VExt) (A : VAdv) (hB : RomDef2AdversaryBounded A B) {c₁ c₂}
-    (hm : (true, (c₁, c₂)) ∈ (ProbOracleComp.runWith twoMemoStep
+    (hm : (true, (c₁, c₂)) ∈ (ProbOracleComp.runWith (br1Memo Key Context Nullifier maxCtr B.qHon)
       (branch1Prog p maxCtr B.qHon sim vithVerify com tag Ext A) ([], [])).support) :
-    CrossColl (c₁, c₂) := by
+    RandomOracle.HasCrossCollision (c₁, c₂) := by
   let Q₁ := Key × Context × Fin maxCtr
   let Q₂ := Fin B.qHon × Context × Fin maxCtr
-  have hRetain : ∀ {α : Type} (pr : ProbOracleComp (fun _ : Q₁ ⊕ Q₂ => Nullifier) α)
+  let hMemo := br1Memo Key Context Nullifier maxCtr B.qHon
+  have hRetain : ∀ {α : Type} (pr : ProbOracleComp (Br1Spec Key Context Nullifier maxCtr B.qHon) α)
       (c c' : List (Q₁ × Nullifier) × List (Q₂ × Nullifier)) a,
-      (a, c') ∈ (ProbOracleComp.runWith twoMemoStep pr c).support →
+      (a, c') ∈ (ProbOracleComp.runWith hMemo pr c).support →
       ∀ y ∈ c.2, y ∈ c'.2 := fun pr c c' a hm' =>
-    ProbOracleComp.runWith_invariant twoMemoStep (fun s => ∀ y ∈ c.2, y ∈ s.2)
-      (fun q s h2 _ _ hstep => by
+    ProbOracleComp.runWith_invariant hMemo (fun s => ∀ y ∈ c.2, y ∈ s.2)
+      (fun q ⟨s₁, s₂⟩ h2 _ _ hstep => by
         rcases q with q₁ | q₂
-        · supp_cases hstep [twoMemoStep] with ⟨⟨_, _⟩, _, rfl, rfl⟩
+        · supp_cases hstep [hMemo, RandomOracle.memoizeSum_inl] with ⟨⟨_, _⟩, _, rfl, rfl⟩
           exact h2
-        · supp_cases hstep [twoMemoStep] with ⟨⟨_, _⟩, hme, rfl, rfl⟩
+        · supp_cases hstep [hMemo, RandomOracle.memoizeSum_inr] with ⟨⟨_, _⟩, hme, rfl, rfl⟩
           exact fun y hy => (RandomOracle.mem_support_memoize_lookup _ _ hme).2.2 _ (h2 y hy))
       pr c (fun _ h => h) a c' hm'
   have hProbeCross : ∀ (log : List VHonEntry) pairs
       (c c' : List (Q₁ × Nullifier) × List (Q₂ × Nullifier)),
       (∀ e ∈ log, ∃ q₂, (q₂, e.nf) ∈ c.2) →
-      (true, c') ∈ (ProbOracleComp.runWith twoMemoStep
+      (true, c') ∈ (ProbOracleComp.runWith hMemo
         (probeBranch1 (maxCtr := maxCtr) (qHon := B.qHon) log pairs) c).support →
-      CrossColl c' := by
+      RandomOracle.HasCrossCollision c' := by
     intro log pairs
     induction pairs with
     | nil => simp [probeBranch1]
     | cons hd tl ih =>
-      intro c c' hlog hmp
+      intro ⟨c1, c2⟩ c' hlog hmp
       rcases hd with ⟨t, none | w⟩
-      · exact ih c c' hlog hmp
+      · exact ih (c1, c2) c' hlog hmp
       · dsimp only [probeBranch1] at hmp
         split_ifs at hmp with hc
-        · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, twoMemoStep] at hmp
+        · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hMemo,
+            RandomOracle.memoizeSum_inl] at hmp
           supp_cases hmp with ⟨⟨nf', cmid⟩, ⟨⟨nf, c1'⟩, hme, hEq1⟩, hrest⟩
           rcases Prod.mk.inj hEq1 with ⟨rfl, rfl⟩
           split_ifs at hrest with hdec
@@ -593,16 +432,16 @@ private lemma branch1Prog_support_crossColl [DecidableEq Key] [DecidableEq Conte
               List.lookup_eq_some_iff.mp (RandomOracle.mem_support_memoize_lookup _ _ hme).1
             obtain ⟨q₂, hq₂⟩ := hlog e he
             exact ⟨((w.key, t.ctxRed, ⟨w.ctr, hc⟩), e.nf), by simp [hlist], (q₂, e.nf), hq₂, rfl⟩
-          · exact ih (c1', c.2) c' hlog hrest
-        · exact ih c c' hlog hmp
-  supp_cases hm [branch1Prog, def2ExtractProg, ProbOracleComp.simulate_bind,
-    ProbOracleComp.simulate_pure, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure] with
-    ⟨⟨⟨outs', stA', ws'⟩, cE'⟩, ⟨⟨⟨outs, stA⟩, cA⟩, hA, ⟨ws, cE⟩, hE, ⟨rfl, rfl, rfl⟩, rfl⟩, hP⟩
-  have hlogA := branch1_log_in_c2 p maxCtr B.qHon sim vithVerify com tag hCap A hB.honBound hA
-  exact hProbeCross stA.honestLog (outs.zip ws) cE (c₁, c₂)
-    (fun e he =>
-      let ⟨q₂, hq⟩ := hlogA e he
-      ⟨q₂, hRetain _ cA cE ws hE _ hq⟩) hP
+          · exact ih (c1', c2) c' hlog hrest
+        · exact ih (c1, c2) c' hlog hmp
+  supp_cases hm [branch1Prog, ProbOracleComp.runWith_bind] with ⟨⟨⟨outs, stA, ws⟩, cE⟩, hExt, hP⟩
+  exact def2ExtractProg_support_elim p maxCtr B.qHon sim vithVerify (flatToBranch1 com tag) hMemo
+    Ext A hExt fun cA pr hA hE =>
+    have hlogA := branch1_log_in_c2 p maxCtr B.qHon sim vithVerify com tag hCap A hB.honBound hA
+    hProbeCross stA.honestLog (outs.zip ws) cE (c₁, c₂)
+      (fun e he =>
+        let ⟨q₂, hq⟩ := hlogA e he
+        ⟨q₂, hRetain pr cA cE ws hE _ hq⟩) hP
 
 end Branch1Aux
 
@@ -627,22 +466,32 @@ private theorem def2Branch1_le [DecidableEq PK] [DecidableEq Key] [DecidableEq C
       Cslib.Probability.PMF.tsum_mul_le_of_forall_le _ fun tag => ?_
     let Q₁ := Key × Context × Fin maxCtr
     let Q₂ := Fin B.qHon × Context × Fin maxCtr
+    have : ∀ q : Q₁ ⊕ Q₂, Fintype (Br1Spec Key Context Nullifier maxCtr B.qHon q) :=
+      fun | .inl _ => inferInstance | .inr _ => inferInstance
+    have : ∀ q : Q₁ ⊕ Q₂, Nonempty (Br1Spec Key Context Nullifier maxCtr B.qHon q) :=
+      fun | .inl _ => inferInstance | .inr _ => inferInstance
     let prog := branch1Prog p maxCtr B.qHon sim vithVerify com tag Ext A
     have hEagEq : (∑' d : Q₁ → Nullifier, PMF.uniformOfFintype _ d *
           ∑' n : Q₂ → Nullifier, PMF.uniformOfFintype _ n *
             (def2ExtractRun p maxCtr B.qHon sim vithVerify Ext ⟨com, tag, d⟩ n A).toOuterMeasure
               (def2Branch1Event (VoleOracleTables.toVoleOracles ⟨com, tag, d⟩) maxCtr)) =
-        ((PMF.uniformOfFintype (Q₁ ⊕ Q₂ → Nullifier)).bind fun f =>
-          OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle fun q => PMF.pure (f q))
-            prog) true := by
-      let e := Equiv.sumArrowEquivProdArrow Q₁ Q₂ Nullifier
+        ((PMF.uniformOfFintype
+          ((q : Q₁ ⊕ Q₂) → Br1Spec Key Context Nullifier maxCtr B.qHon q)).bind fun f =>
+            OracleComp.interpret
+              (OracleComp.sumHandler ProbComp.unifOracle fun q => PMF.pure (f q)) prog) true := by
+      let e : ((q : Q₁ ⊕ Q₂) → Br1Spec Key Context Nullifier maxCtr B.qHon q) ≃
+          (Q₁ → Nullifier) × (Q₂ → Nullifier) :=
+        ⟨fun f => (fun q₁ => f (.inl q₁), fun q₂ => f (.inr q₂)),
+         fun (d, n) q => match q with | .inl q₁ => d q₁ | .inr q₂ => n q₂,
+         fun _ => funext fun | .inl _ => rfl | .inr _ => rfl, fun _ => rfl⟩
       have hRel : (PMF.uniformOfFintype (Q₁ → Nullifier)).bind (fun d =>
             (PMF.uniformOfFintype (Q₂ → Nullifier)).bind fun n =>
               OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle fun q =>
                 PMF.pure (e.symm (d, n) q)) prog) =
-          (PMF.uniformOfFintype (Q₁ ⊕ Q₂ → Nullifier)).bind fun f =>
-            OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle fun q =>
-              PMF.pure (f q)) prog := by
+          (PMF.uniformOfFintype
+            ((q : Q₁ ⊕ Q₂) → Br1Spec Key Context Nullifier maxCtr B.qHon q)).bind fun f =>
+              OracleComp.interpret
+                (OracleComp.sumHandler ProbComp.unifOracle fun q => PMF.pure (f q)) prog := by
         relabel_uniform e.symm
       rw [← hRel]
       simp only [PMF.bind_apply]
@@ -659,24 +508,27 @@ private theorem def2Branch1_le [DecidableEq PK] [DecidableEq Key] [DecidableEq C
       classical
       split_ifs with hdec
       · rw [mul_one, Set.indicator_of_mem
-          (by simpa [e, Equiv.sumArrowEquivProdArrow, def2Branch1Event, Set.mem_ofPred_eq,
-            decide_eq_true_iff] using hdec.symm)]
+          (by simpa [e, def2Branch1Event, Set.mem_ofPred_eq, decide_eq_true_iff] using hdec.symm)]
       · rw [mul_zero, Set.indicator_of_notMem
-          (by simpa [e, Equiv.sumArrowEquivProdArrow, def2Branch1Event, Set.mem_ofPred_eq,
-            decide_eq_true_iff] using Ne.symm hdec)]
-    rw [hEagEq, ← PMF.pi_uniformOfFintype, ← PMF.monad_bind_eq_bind,
-      RandomOracle.interpret_prob_eq_memoize (fun _ => PMF.uniformOfFintype Nullifier) prog,
-      show ((ProbOracleComp.runWith (memoize fun _ => PMF.uniformOfFintype Nullifier) prog []).map
-        Prod.fst) = (ProbOracleComp.runWith twoMemoStep prog ([], [])).map Prod.fst from by
-          rw [← runWith_memoize_sum_eq_twoMemoStep prog, PMF.map_comp]
-          rfl,
-      ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+          (by simpa [e, def2Branch1Event, Set.mem_ofPred_eq, decide_eq_true_iff] using
+            Ne.symm hdec)]
+    have hDist : (fun q : Q₁ ⊕ Q₂ =>
+          PMF.uniformOfFintype (Br1Spec Key Context Nullifier maxCtr B.qHon q)) =
+        OracleComp.sumHandler (spec₁ := fun _ : Q₁ => Nullifier) (spec₂ := fun _ : Q₂ => Nullifier)
+          (fun _ => PMF.uniformOfFintype Nullifier) (fun _ => PMF.uniformOfFintype Nullifier) :=
+      funext fun q => by
+        cases q <;> exact PMF.ext fun _ => by
+          simp only [OracleComp.sumHandler, PMF.uniformOfFintype_apply]
+          exact congrArg (fun n : ℕ => (n : ℝ≥0∞)⁻¹)
+            (congrArg (@Fintype.card Nullifier) (Subsingleton.elim _ _))
+    rw [hEagEq, ← PMF.monad_bind_eq_bind, RandomOracle.uniform_interpret_prob_eq_lazy prog, hDist,
+      ← RandomOracle.map_fst_runWith_memoizeSum_nil, ← PMF.toOuterMeasure_apply_singleton,
+      PMF.toOuterMeasure_map_apply]
     obtain ⟨hC1, hC2⟩ := branch1Prog_costs p maxCtr sim vithVerify com tag B Ext A hB
     exact (toOuterMeasure_le_of_support fun ⟨b, c₁, c₂⟩ hm hb => by
       cases (show b = true from hb)
       exact branch1Prog_support_crossColl p maxCtr sim vithVerify com tag hCap B Ext A hB hm).trans
-      ((crossCollision_two_memoize_le (Q₁ := Q₁) (Q₂ := Q₂) prog hC1 hC2).trans_eq
-        (by rw [Nat.mul_comm]))
+      ((RandomOracle.crossCollision_memoizeSum_le prog hC1 hC2).trans_eq (by rw [Nat.mul_comm]))
   ennreal_to_nnreal [Game.succProbability] using hTotal
 
 /-! ### Branch 2: `Com` Collision Bound (`def2Branch2_le`) -/
@@ -728,13 +580,10 @@ private lemma branch2Prog_isQueryBounded (B : RomDef2Budgets)
     (hB : RomDef2AdversaryBounded A B) :
     (branch2Prog p maxCtr B.qHon sim vithVerify tag deriveFin nfHon' Ext A).IsQueryBounded
       (B.qCom + B.kMax * Ext.qComPerCall + B.kMax) := by
-  have hOut : OutputSatisfies (fun x => x.2.2.length ≤ B.kMax)
+  have hOut : OutputSatisfies (fun ⟨outs, _, ws⟩ => outs.length ≤ B.kMax ∧ ws.length = outs.length)
       (ProbOracleComp.simulate (flatToBranch2 tag deriveFin nfHon')
         (def2ExtractProg p maxCtr B.qHon sim vithVerify Ext A)) :=
-    outputSatisfies_simulate _ (outputSatisfies_bind_of
-      (def2FlatProg_inv p maxCtr sim vithVerify B A hB) fun ⟨outs, stA⟩ h1 =>
-        outputSatisfies_bind_of (runExtAllFlat_length Ext stA.simState outs) fun _ hw =>
-          hw.trans_le h1.1)
+    outputSatisfies_simulate _ (def2ExtractProg_out_inv p maxCtr sim vithVerify B Ext A hB)
   have hProbe : ∀ ws : List (Option VWit), (probeComPairs ws).IsQueryBounded ws.length := fun ws =>
     by induction ws with
       | nil => exact .pure [] 0
@@ -750,7 +599,7 @@ private lemma branch2Prog_isQueryBounded (B : RomDef2Budgets)
       | com k => exact ProbOracleComp.IsQueryBounded.query k
       | tag _ _ _ | derive _ _ _ | nfHon _ _ _ => exact .pure _ 0)
       (def2ExtractProg_costs p maxCtr sim vithVerify B Ext A hB).1)
-    hOut fun ⟨_, _, ws⟩ hw => ((hProbe ws).bind_pure).mono hw
+    hOut fun ⟨_, _, ws⟩ h => ((hProbe ws).bind_pure).mono (h.2.trans_le h.1)
 
 private lemma branch2Prog_support_coll [Fintype ComDigest] [Nonempty ComDigest]
     (Ext : VExt) (A : VAdv) {cache}
@@ -1032,7 +881,12 @@ most the sum of:
 * honest-nullifier reuse (`q_Redeem * (q_Derive + k_max * q_Ext^Derive + k_max) / |Nullifier|`),
 * `Com` collision (`C(q_Com + k_max * q_Ext^Com + k_max, 2) / |ComDigest|`), and
 * `q_KeyGen` times the salted-UOV `INV` / `PS` / salt-collision EUF-CMA bound for
-  `def2SaltedForger` with hash budget `qTagTot = q_Tag + q_Issue + k_max * q_Ext^Tag + k_max`. -/
+  `def2SaltedForger` with hash budget `qTagTot = q_Tag + q_Issue + k_max * q_Ext^Tag + k_max`.
+
+The `Derive` oracle in `VoleOracleTables.toVoleOracles` is truncated to `ctr < maxCtr` (returning
+`default` for `ctr ≥ maxCtr`, matching `p.maxShowsCap = some maxCtr`). End-to-end asymptotic
+composition with concrete `FAEST v3` VitH and `UOV` hardness assumptions remains tracked under
+`#24661`. -/
 theorem voleIhat_strongUnforgeability_le [DecidableEq PK] [DecidableEq Context]
     [DecidableEq Challenge] [DecidableEq Target] [DecidableEq Nullifier] [DecidableEq Prefix]
     [DecidableEq HQ] [Fintype HOut] [Nonempty HOut] [Fintype Prefix] [Nonempty Prefix]
@@ -1111,7 +965,11 @@ theorem voleIhat_strongUnforgeability_le [DecidableEq PK] [DecidableEq Context]
 `VitHCandidateExtractor` `CExt`, `def2SaltedForgerSharp` rejects unqueried `Tag` candidates using
 its pre-extraction `tagLog`, shrinking the salted-UOV direct hash budget from
 `q_Tag + q_Issue + k_max * q_Ext^Tag + k_max` down to `qTagSharp = q_Tag + q_Issue` at additive
-cost `(k_max * CExt.qCand) / |Target|`. -/
+cost `(k_max * CExt.qCand) / |Target|`.
+
+As in Theorem 1A, `Derive` is truncated to `ctr < maxCtr` (returning `default` for `ctr ≥ maxCtr`,
+matching `p.maxShowsCap = some maxCtr`), and end-to-end asymptotic composition with concrete
+`FAEST v3` VitH and `UOV` hardness assumptions remains tracked under `#24661`. -/
 theorem voleIhat_strongUnforgeability_sharp_le [DecidableEq PK] [DecidableEq Context]
     [DecidableEq Challenge] [DecidableEq Target] [DecidableEq Nullifier] [DecidableEq Prefix]
     [DecidableEq HQ] [Fintype HOut] [Nonempty HOut] [Fintype Prefix] [Nonempty Prefix]
@@ -1482,6 +1340,136 @@ private example :
   exact ⟨by simpa [B, Ext, f1, baseBound, witnessCandExt, VitHCandidateExtractor.toExtractor] using
       h1C,
     by simpa [B, f2, baseBound, witnessCandExt] using h1B⟩
+
+section WordWitnesses
+
+open Turing.MultiTapeTM
+
+private noncomputable def witnessWordSys : UOV.HashAndSign.WordTrapdoorPreimageSystem where
+  keyGen n := do
+    let k ← BitString.sampleList (n + 1)
+    return (k, k)
+  targetLen n := n + 1
+  eval n _ s := normalizeBits (n + 1) s
+  invert n _ y := pure (some (normalizeBits (n + 1) y))
+  samplePreimage n _ := BitString.sampleList (n + 1)
+  keyGen_ppt := by realize_ppt
+  targetLen_poly := by polytime
+  eval_poly := by polytime
+  eval_length n _ s := normalizeBits_length (n + 1) s
+  invert_ppt := by realize_ppt
+  samplePreimage_ppt := by realize_ppt
+
+private noncomputable def witnessWordBundle : WordVoleIhatBundle where
+  sys := witnessWordSys
+  comLen n := n + 1
+  saltLen n := n + 1
+  nfLen n := n + 1
+  sigCap n := 2 * n + 8
+  maxCtr n := n + 1
+  qKeyGenBound n := n + 1
+  qHon n := n + 1
+  validPK n pk := decide (pk.length = n + 1)
+  maxAnchorsCap n := some (n + 1)
+  simInit _ := [false]
+  simP n _ s := pure (some (List.replicate (n + 1) true), s)
+  simH _ q s := pure ((q, none), s)
+  vithVerify _ _ pf := (fun r => !pf.isEmpty && !r.isEmpty) <$>
+    (List.take 1 <$> OracleComp.query pf)
+  comLen_poly := by polytime
+  saltLen_poly := by polytime
+  nfLen_poly := by polytime
+  sigCap_poly := by polytime
+  qKeyGenBound_poly := by polytime
+  maxCtr_poly := by polytime
+  qHon_poly := by polytime
+  validPK_poly := by polytime
+  keyGen_validPK n kp hkp := by
+    supp_cases hkp
+      [witnessWordSys, BitString.eval_sampleList, BitString.mem_support_uniformList_iff]
+      with ⟨k, hk, rfl⟩
+    exact decide_eq_true hk
+  maxAnchorsCap_poly := by polytime
+  simInit_poly := by polytime
+  simP_ppt := by realize_ppt
+  simH_ppt := by realize_ppt
+  vithVerify_ppt := by
+    have hEq : (fun p : WordVerifyIn => liftDetVerify
+        ((fun r => !p.pf.isEmpty && !r.isEmpty) <$> (List.take 1 <$> OracleComp.query p.pf))) =
+        fun p => do
+          let r ← List.take 1 <$>
+            ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), p.pf)
+          return !p.pf.isEmpty && !r.isEmpty := by
+      funext p
+      simp only [liftDetVerify, map_eq_pure_bind, bind_assoc, pure_bind,
+        OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.interpret_pure]
+    rw [hEq]
+    realize_ppt
+  simH_growth := ⟨1, 0, fun _ _ _ _ h => by
+    supp_cases h
+    exact Nat.le_add_right _ _⟩
+  simP_growth := ⟨4, 1, fun n x s _ h => by
+    supp_cases h
+    refine ⟨Nat.le_add_right _ _, ?_⟩
+    simp only [encOption_some, encBits_apply, List.length_cons, List.length_replicate, pow_one]
+    omega⟩
+
+private noncomputable def witnessWordAdv : WordRomDef2Adversary where
+  prog n := do
+    let pk ← List.take (n + 1) <$>
+      ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
+        ((), encWordRomDef2QuerySum (.inr (.inr (.inl ()))))
+    return [⟨[pk], [false], [true], [false], 1, List.replicate (n + 1) false, [true]⟩]
+  prog_ppt := by realize_ppt
+
+private def witnessExtQuery : List Bool :=
+  encSum encBits (encSum (encProd encBits (encProd encBits encBits))
+    (encProd encBits (encProd encBits encNat))) (.inl [true])
+
+private noncomputable def witnessWordExt : WordVitHExtractor where
+  extractProg inp := do
+    let c ← List.take (inp.secParam + 1) <$>
+      ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), witnessExtQuery)
+    return some ⟨[true], 0, [true], c, List.replicate (inp.secParam + 1) false, 0⟩
+  qExt _ := 1
+  extractProg_ppt := by realize_ppt
+  extractProg_qBound _ :=
+    ((isCostBounded_map_iff _ _ _).mpr
+      (ProbOracleComp.IsQueryBounded.query ((), witnessExtQuery))).bind_pure
+
+private def witnessCandQuery : List Bool :=
+  encSum encBits (encProd encBits (encProd encBits encNat)) (.inl [true])
+
+private noncomputable def witnessWordCandExt : WordVitHCandidateExtractor where
+  candProg inp := do
+    let c ← List.take (inp.secParam + 1) <$>
+      ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), witnessCandQuery)
+    return [⟨[true], 0, [true], c, List.replicate (inp.secParam + 1) false, 0⟩]
+  qCand _ := 1
+  qExt _ := 1
+  candProg_ppt := by realize_ppt
+  candProg_candBound _ := ProbOracleComp.outputSatisfies_bind _ fun _ => le_rfl
+  candProg_qBound _ :=
+    ((isCostBounded_map_iff _ _ _).mpr
+      (ProbOracleComp.IsQueryBounded.query ((), witnessCandQuery))).bind_pure
+
+/-- Concrete non-vacuity witness instantiating both `isOraclePPTOn_def2SaltedForgerWord` and
+`isOraclePPTOn_def2SaltedForgerSharpWord` on concrete nontrivial inhabitants of all four uniform
+word-level PPT structures (`WordVoleIhatBundle`, `WordRomDef2Adversary`, `WordVitHExtractor`, and
+`WordVitHCandidateExtractor`). -/
+private example :
+    ∃ (W : WordVoleIhatBundle) (A : WordRomDef2Adversary)
+      (Ext : WordVitHExtractor) (CExt : WordVitHCandidateExtractor),
+      W.validPK 0 [false] = true ∧ W.validPK 0 [] = false ∧
+      W.comLen 0 = 1 ∧ W.maxCtr 0 = 1 ∧
+      IsOraclePPTOn encParamInput encWordSaltedForgerOut (def2SaltedForgerWord W Ext A) ∧
+      IsOraclePPTOn encParamInput encWordSaltedForgerOut
+        (def2SaltedForgerSharpWord W CExt A) :=
+  ⟨witnessWordBundle, witnessWordAdv, witnessWordExt, witnessWordCandExt, rfl, rfl, rfl, rfl,
+    isOraclePPTOn_def2SaltedForgerWord witnessWordBundle witnessWordExt witnessWordAdv,
+    isOraclePPTOn_def2SaltedForgerSharpWord witnessWordBundle witnessWordCandExt witnessWordAdv⟩
+
+end WordWitnesses
 
 end NonVacuityWitnesses
 

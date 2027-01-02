@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.VoleIHAT.Unforgeability.Hybrids
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.SuppCases
@@ -23,12 +24,15 @@ proves its pathwise invariants and query budgets (`def2FlatProg_inv`, `def2Extra
 and reduces `romDef2StrongGame` to the three branch games (`def2Strong_le_of_branches`).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.AnonymousToken.VoleIHAT.Internal
 
 open Cslib Cslib.Crypto Cslib.Probability Cslib.OracleComp
 open Cslib.Crypto.AnonymousToken.VoleVitH
+open Cslib.ProbOracleComp (OutputSatisfies outputSatisfies_bind outputSatisfies_bind_of
+  outputSatisfies_simulateState outputSatisfies_simulateState_cost
+  isCostBounded_bind_of_outputSatisfies isCostBounded_add_scale isCostBounded_simulate)
 open scoped ENNReal NNReal
 
 section AllBranches
@@ -99,7 +103,7 @@ abbrev flatROReply (Key ComDigest Salt Context Target Nullifier : Type) (maxCtr 
   | .nfHon _ _ _ => Nullifier
 
 /-- Eager `ProbComp` evaluator for `FlatROQuery` from `(tbl, nfHon)`. -/
-def evalFlatRO {maxCtr qHon : ℕ}
+@[expose] def evalFlatRO {maxCtr qHon : ℕ}
     (tbl : VoleOracleTables Key ComDigest Salt Context Target Nullifier maxCtr)
     (nfHon : Fin qHon × Context × Fin maxCtr → Nullifier) :
     (q : FlatROQuery Key ComDigest Salt Context maxCtr qHon) →
@@ -110,7 +114,7 @@ def evalFlatRO {maxCtr qHon : ℕ}
   | .nfHon h ctx ctr => pure (nfHon (h, ctx, ctr))
 
 /-- Lift an `ExtQuery` computation into `FlatROQuery` (returning `default` for `ctr ≥ maxCtr`). -/
-def extToFlat [Inhabited Nullifier] {maxCtr qHon : ℕ} {α : Type}
+private def extToFlat [Inhabited Nullifier] {maxCtr qHon : ℕ} {α : Type}
     (prog : ProbOracleComp (extReply Key ComDigest Salt Context Target Nullifier) α) :
     ProbOracleComp (flatROReply Key ComDigest Salt Context Target Nullifier maxCtr qHon) α :=
   let spec := flatROReply Key ComDigest Salt Context Target Nullifier maxCtr qHon
@@ -123,7 +127,7 @@ def extToFlat [Inhabited Nullifier] {maxCtr qHon : ℕ} {α : Type}
       else pure default) prog
 
 /-- Sequentially run `Ext.extract` over `FlatROQuery` for every output tuple. -/
-def runExtAllFlat [Inhabited Nullifier] {maxCtr qHon : ℕ} (Ext : VExt) (simSt : SimState) :
+private def runExtAllFlat [Inhabited Nullifier] {maxCtr qHon : ℕ} (Ext : VExt) (simSt : SimState) :
     List VTup → ProbOracleComp (flatROReply Key ComDigest Salt Context Target Nullifier maxCtr qHon)
       (List (Option VWit))
   | [] => pure []
@@ -134,7 +138,7 @@ def runExtAllFlat [Inhabited Nullifier] {maxCtr qHon : ℕ} (Ext : VExt) (simSt 
     return w? :: restW
 
 /-- Sequentially run `Ext.extract` against fixed `O : VoleOracles` for every output tuple. -/
-noncomputable def runExtAll (Ext : VExt) (O : VOracles) (simSt : SimState) :
+@[expose] noncomputable def runExtAll (Ext : VExt) (O : VOracles) (simSt : SimState) :
     List VTup → ProbComp (List (Option VWit))
   | [] => pure []
   | t :: rest => do
@@ -148,7 +152,7 @@ noncomputable def runExtAll (Ext : VExt) (O : VOracles) (simSt : SimState) :
     let restW ← runExtAll Ext O simSt rest
     return w? :: restW
 
-lemma runExtAllFlat_eval_eq [Inhabited Nullifier] {maxCtr qHon : ℕ} (Ext : VExt)
+private lemma runExtAllFlat_eval_eq [Inhabited Nullifier] {maxCtr qHon : ℕ} (Ext : VExt)
     (tbl : VoleOracleTables Key ComDigest Salt Context Target Nullifier maxCtr)
     (nfHon : Fin qHon × Context × Fin maxCtr → Nullifier) (simSt : SimState) (outs : List VTup) :
     ProbComp.eval ((runExtAllFlat Ext simSt outs).run (evalFlatRO tbl nfHon)) =
@@ -166,8 +170,8 @@ lemma runExtAllFlat_eval_eq [Inhabited Nullifier] {maxCtr qHon : ℕ} (Ext : VEx
       dsimp only [VoleOracleTables.toVoleOracles]
       split_ifs <;> simp [evalFlatRO]
 
-lemma runExtAllFlat_length [Inhabited Nullifier] {maxCtr qHon : ℕ} (Ext : VExt) (simSt : SimState)
-    (outs : List VTup) :
+private lemma runExtAllFlat_length [Inhabited Nullifier] {maxCtr qHon : ℕ} (Ext : VExt)
+    (simSt : SimState) (outs : List VTup) :
     OutputSatisfies (fun ws => ws.length = outs.length)
       (runExtAllFlat (maxCtr := maxCtr) (qHon := qHon) Ext simSt outs) := by
   induction outs with
@@ -177,24 +181,24 @@ lemma runExtAllFlat_length [Inhabited Nullifier] {maxCtr qHon : ℕ} (Ext : VExt
       outputSatisfies_bind_of ih fun _ hr => congrArg Nat.succ hr
 
 /-- Policy and show-bound well-formedness check across all output tuples. -/
-def allTuplesValid [DecidableEq PK] (p : VParams) (outs : List VTup) : Bool :=
+private def allTuplesValid [DecidableEq PK] (p : VParams) (outs : List VTup) : Bool :=
   outs.all fun t =>
     validPolicyList p.validPK p.maxAnchorsCap t.policy && voleValidBound p.maxShowsCap t.bound
 
 /-- Branch 1 event (honest-nullifier reuse) on `def2ExtractRun`. -/
-def def2Branch1Event (O : VOracles) (maxCtr : ℕ) :
+@[expose] def def2Branch1Event (O : VOracles) (maxCtr : ℕ) :
     Set (List VTup × VFlatSt × List (Option VWit)) :=
   {x | let (outs, stA, ws) := x
     ∃ (t : VTup) (w : VWit), (t, some w) ∈ outs.zip ws ∧ w.ctr < maxCtr ∧
       O.derive (w.key, t.ctxRed, w.ctr) ∈ stA.honestLog.map Def2HonestRedeemEntry.nf}
 
 /-- Branch 2 event (`Com` collision) on `def2ExtractRun`. -/
-def def2Branch2Event (O : VOracles) : Set (List VTup × VFlatSt × List (Option VWit)) :=
+@[expose] def def2Branch2Event (O : VOracles) : Set (List VTup × VFlatSt × List (Option VWit)) :=
   {x | let (_, _, ws) := x
     ∃ (w₁ w₂ : VWit), some w₁ ∈ ws ∧ some w₂ ∈ ws ∧ w₁.key ≠ w₂.key ∧ O.com w₁.key = O.com w₂.key}
 
 /-- Branch 3 event (unmatched salted-UOV forgery) on `def2ExtractRun`. -/
-def def2Branch3Event [DecidableEq PK] (p : VParams) (O : VOracles) :
+@[expose] def def2Branch3Event [DecidableEq PK] (p : VParams) (O : VOracles) :
     Set (List VTup × VFlatSt × List (Option VWit)) :=
   {x | let (outs, stA, ws) := x
     ∃ (t : VTup) (w : VWit) (a : ℕ) (ha : a < stA.keys.length)
@@ -215,8 +219,8 @@ variable [DecidableEq PK] [Fintype Salt] [Nonempty Salt] [Inhabited Nullifier]
     OracleComp (fun _ : HQ => HOut) Bool)
 
 /-- Shared `honestRedeem` simulation tail for `def2FlatStep`. -/
-noncomputable def def2FlatRedeemTail (P : List PK) (ctxIss ctxRed : Context) (chal : Challenge)
-    (Bd : ℕ) (st : VFlatSt) (nf : Nullifier) :
+@[expose] noncomputable def def2FlatRedeemTail (P : List PK) (ctxIss ctxRed : Context)
+    (chal : Challenge) (Bd : ℕ) (st : VFlatSt) (nf : Nullifier) :
     ProbOracleComp (flatROReply Key ComDigest Salt Context Target Nullifier maxCtr qHon)
       (Option (Nullifier × Proof) × VFlatSt) := do
   let x : VInst := ⟨P, nf, ctxIss, ctxRed, chal, Bd⟩
@@ -229,7 +233,7 @@ noncomputable def def2FlatRedeemTail (P : List PK) (ctxIss ctxRed : Context) (ch
     return (some (nf, pf), { st with simState := s₂, honestLog := log' })
 
 /-- Single query step of flattened Game `G_2` over `FlatROQuery`. -/
-noncomputable def def2FlatStep (q : VQuery) :
+@[expose] noncomputable def def2FlatStep (q : VQuery) :
     StateT VFlatSt (ProbOracleComp (flatROReply Key ComDigest Salt Context Target Nullifier maxCtr
       qHon)) (VReply q) := fun st =>
   let spec := flatROReply Key ComDigest Salt Context Target Nullifier maxCtr qHon
@@ -279,7 +283,7 @@ noncomputable def def2FlatStep (q : VQuery) :
     | none => pure (none, st)
 
 /-- Flattened Game `G_2` adversary run over `FlatROQuery`. -/
-noncomputable def def2FlatProg (A : VAdv) :
+@[expose] noncomputable def def2FlatProg (A : VAdv) :
     ProbOracleComp (flatROReply Key ComDigest Salt Context Target Nullifier maxCtr qHon)
       (List VTup × VFlatSt) :=
   (ProbOracleComp.simulateState (def2FlatStep p maxCtr qHon sim vithVerify) A).run
@@ -287,7 +291,7 @@ noncomputable def def2FlatProg (A : VAdv) :
 
 /-- Flattened Game `G_2` query handler obtained by evaluating `def2FlatStep` against `evalFlatRO`.
 -/
-noncomputable def def2FlatHandler
+@[expose] noncomputable def def2FlatHandler
     (tbl : VoleOracleTables Key ComDigest Salt Context Target Nullifier maxCtr)
     (nfHon : Fin qHon × Context × Fin maxCtr → Nullifier) (q : VQuery) (st : VFlatSt) :
     PMF (VReply q × VFlatSt) :=
@@ -311,11 +315,29 @@ noncomputable def def2ExtractProg (Ext : VExt) (A : VAdv) :
   return (outs, stA, ws)
 
 /-- Joint flat Game `G_2` execution together with extracted witnesses. -/
-noncomputable def def2ExtractRun (Ext : VExt)
+@[expose] noncomputable def def2ExtractRun (Ext : VExt)
     (tbl : VoleOracleTables Key ComDigest Salt Context Target Nullifier maxCtr)
     (nfHon : Fin qHon × Context × Fin maxCtr → Nullifier) (A : VAdv) :
     PMF (List VTup × VFlatSt × List (Option VWit)) :=
   ProbComp.eval ((def2ExtractProg p maxCtr qHon sim vithVerify Ext A).run (evalFlatRO tbl nfHon))
+
+lemma def2ExtractProg_support_elim {Q S : Type} {R : Q → Type}
+    (f : (q : FlatROQuery Key ComDigest Salt Context maxCtr qHon) →
+      ProbOracleComp R (flatROReply Key ComDigest Salt Context Target Nullifier maxCtr qHon q))
+    (h : (q : Q) → S → PMF (R q × S)) (Ext : VExt) (A : VAdv) {s₀ sE : S}
+    {outs : List VTup} {stA : VFlatSt} {ws : List (Option VWit)} {P : Prop}
+    (hm : ((outs, stA, ws), sE) ∈
+      (ProbOracleComp.runWith h (ProbOracleComp.simulate f
+        (def2ExtractProg p maxCtr qHon sim vithVerify Ext A)) s₀).support)
+    (hk : ∀ (sA : S) (pr : ProbOracleComp R (List (Option VWit))),
+      ((outs, stA), sA) ∈
+        (ProbOracleComp.runWith h
+          (ProbOracleComp.simulate f (def2FlatProg p maxCtr qHon sim vithVerify A)) s₀).support →
+      (ws, sE) ∈ (ProbOracleComp.runWith h pr sA).support → P) : P := by
+  supp_cases hm [def2ExtractProg, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure,
+    ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure] with
+      ⟨⟨⟨outs', stA'⟩, sA⟩, hA, ⟨ws', sE'⟩, hE, ⟨rfl, rfl, rfl⟩, rfl⟩
+  exact hk sA _ hA hE
 
 lemma def2ExtractRun_eq_bind (Ext : VExt)
     (tbl : VoleOracleTables Key ComDigest Salt Context Target Nullifier maxCtr)
@@ -340,7 +362,7 @@ variable [Fintype Key] [DecidableEq Key] [Fintype ComDigest] [DecidableEq ComDig
     Proof HQ HOut)
 
 /-- Generic averaged branch game over `(tbl, nfHon)` for an event family `ev`. -/
-noncomputable def def2BranchGame
+@[expose] noncomputable def def2BranchGame
     (ev : VOracles → Set (List VTup × VFlatSt × List (Option VWit))) : Game :=
   (ProbComp.eval (sampleVoleOracles Key ComDigest Salt Context Target Nullifier maxCtr)).bind
     fun tbl =>
@@ -349,45 +371,18 @@ noncomputable def def2BranchGame
           open Classical in decide (x ∈ ev tbl.toVoleOracles)
 
 /-- Canonical game for Branch 1 (honest-nullifier reuse). -/
-noncomputable def def2Branch1Game : Game :=
+@[expose] noncomputable def def2Branch1Game : Game :=
   def2BranchGame p maxCtr qHon sim vithVerify Ext A (fun O => def2Branch1Event O maxCtr)
 
 /-- Canonical game for Branch 2 (`Com` collision). -/
-noncomputable def def2Branch2Game : Game :=
+@[expose] noncomputable def def2Branch2Game : Game :=
   def2BranchGame p maxCtr qHon sim vithVerify Ext A def2Branch2Event
 
 /-- Canonical game for Branch 3 (unmatched salted-UOV forgery). -/
-noncomputable def def2Branch3Game : Game :=
+@[expose] noncomputable def def2Branch3Game : Game :=
   def2BranchGame p maxCtr qHon sim vithVerify Ext A (def2Branch3Event p)
 
 end BranchGames
-
-private lemma outputSatisfies_simulateState_cost {Q₁ Q₂ S α : Type} {R₁ : Q₁ → Type}
-    {R₂ : Q₂ → Type} (h : (q : Q₁) → StateT S (ProbOracleComp R₂) (R₁ q)) (c : Q₁ → ℕ)
-    (Inv : S → ℕ → Prop) (hAnti : ∀ s m n, m ≤ n → Inv s n → Inv s m)
-    (hStep : ∀ q s n, Inv s (n + c q) → OutputSatisfies (fun x => Inv x.2 n) ((h q).run s))
-    {prog : ProbOracleComp R₁ α} {n : ℕ} (hc : IsCostBounded (Sum.elim (fun _ => 0) c) prog n)
-    {s : S} (hs : Inv s n) :
-    OutputSatisfies (fun x => Inv x.2 0) ((ProbOracleComp.simulateState h prog).run s) := by
-  induction hc generalizing s with
-  | pure a k => exact hAnti s 0 k (Nat.zero_le k) hs
-  | liftBind op cont a _ ih =>
-    rcases op with m | q
-    · exact fun r => ih r (by simpa using hs)
-    · change OutputSatisfies _ (((h q).run s) >>= fun rs =>
-        (ProbOracleComp.simulateState h (cont rs.1)).run rs.2)
-      exact outputSatisfies_bind_of (hStep q s a hs) fun rs hrs => ih rs.1 hrs
-
-lemma OutputSatisfies.of_mem_support_eval_run {Q α : Type} {R : Q → Type} {P : α → Prop}
-    {evalO : (q : Q) → ProbComp (R q)} {prog : ProbOracleComp R α}
-    (hp : OutputSatisfies P prog) {a : α}
-    (hmem : a ∈ (ProbComp.eval (prog.run evalO)).support) : P a := by
-  have hro := ProbOracleComp.runWith_readOnly (s := ())
-    (oracle := fun q (_ : Unit) => ProbComp.eval (evalO q)) prog
-  rw [ProbOracleComp.eval_run, ← OracleComp.evalWith_eq_interpret] at hmem
-  exact OutputSatisfies.of_mem_support_runWith hp (by
-    rw [hro, PMF.mem_support_map_iff]
-    exact ⟨a, hmem, rfl⟩)
 
 /-- Pathwise invariant on `def2FlatProg`: output count, key count, and `issuedComs` indices. -/
 lemma def2FlatProg_inv (B : RomDef2Budgets) (A : VAdv) (hB : RomDef2AdversaryBounded A B) :
@@ -520,6 +515,14 @@ private lemma def2FlatStep_cost_bound
         · exact ((IsCostBounded.pure _ 0).bind_zero_left hTail).mono (Nat.zero_le _)
         · exact ((IsCostBounded.pure _ 0).bind_zero_left hTail).mono (Nat.zero_le _)
         · exact .pure _ _
+
+/-- Pathwise output-length invariant on `def2ExtractProg`. -/
+lemma def2ExtractProg_out_inv (B : RomDef2Budgets) (Ext : VExt) (A : VAdv)
+    (hB : RomDef2AdversaryBounded A B) :
+    OutputSatisfies (fun ⟨outs, _, ws⟩ => outs.length ≤ B.kMax ∧ ws.length = outs.length)
+      (def2ExtractProg p maxCtr B.qHon sim vithVerify Ext A) :=
+  outputSatisfies_bind_of (def2FlatProg_inv p maxCtr sim vithVerify B A hB) fun ⟨outs, stA⟩ h1 =>
+    outputSatisfies_bind_of (runExtAllFlat_length Ext stA.simState outs) fun _ hw => ⟨h1.1, hw⟩
 
 /-- Unified channel query budgets for `def2ExtractProg` (`com`, `derive`, `nfHon`). -/
 lemma def2ExtractProg_costs (B : RomDef2Budgets) (Ext : VExt) (A : VAdv)
