@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.Disclosure
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.StatisticalDistance.Zero
 
@@ -28,8 +29,10 @@ source producing it. Each round maximizes over inputs and sums over replies.
 
 The finite strategy comparison has a precedent in Gutoski and Watrous,
 [Toward a general theory of quantum games, Theorem 9](https://arxiv.org/pdf/quant-ph/0611234#page=14).
-Here the calculation uses ordinary discrete probabilities, arbitrary alphabets and
-public histories. The proofs are independent. See the statistical simulation workflow.
+For a finite fixed pair the positive-part recursion also appears in Lyu,
+[Composition Theorems for Interactive Differential Privacy](https://arxiv.org/pdf/2207.09397#page=14),
+Appendix A.1.1 at zero log ratio. Here we must find a single simulator constrained by
+the declared releases. The proofs are independent. See the statistical simulation workflow.
 -/
 
 public section
@@ -51,20 +54,16 @@ the set of coins consistent with the chosen transcript, before choosing a source
 
 private theorem sum_choices [Nonempty Y] (f : V → Y → ℝ≥0∞) (s : Finset V) :
     (∑ v ∈ s, ⨆ y, f v y) = ⨆ g : V → Y, ∑ v ∈ s, f v (g v) := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | @insert v s hv ih =>
-    refine le_antisymm ?_ (iSup_le fun g => Finset.sum_le_sum fun i _ => le_iSup (f i) (g i))
-    rw [Finset.sum_insert hv, ih, ENNReal.iSup_add]
-    refine iSup_le fun y => ?_
-    rw [ENNReal.add_iSup]
-    refine iSup_le fun g => le_iSup_of_le (Function.update g v y) ?_
-    rw [Finset.sum_insert hv, Function.update_self]
-    apply le_of_eq
-    congr 1
-    exact Finset.sum_congr rfl fun i hi => by
-      rw [Function.update_of_ne (show i ≠ v from fun h => hv (h ▸ hi))]
+  have he (v : V) : (⨆ y, f v y) = ⨆ g : V → Y, f v (g v) :=
+    le_antisymm (iSup_le fun y => le_iSup (fun g : V → Y => f v (g v)) (fun _ => y))
+      (iSup_le fun g => le_iSup (f v) (g v))
+  simp_rw [he]
+  refine ENNReal.finsetSum_iSup fun g h =>
+    ⟨fun v => if f v (g v) ≤ f v (h v) then h v else g v, fun v => ?_⟩
+  dsimp only
+  split
+  · exact ⟨by assumption, le_rfl⟩
+  · exact ⟨le_rfl, le_of_not_ge (by assumption)⟩
 
 private theorem tsum_choices (f : V → Y → ℝ≥0∞) :
     (⨆ g : V → Y, ∑' v, f v (g v)) = ∑' v, ⨆ y, f v y := by
@@ -147,10 +146,6 @@ instance [TraceComplete P] [TraceComplete Q] : TraceComplete (P.seq Q) where
 
 variable {μ : PMF R} {ε : ℝ≥0}
 
-private theorem map_mass (μ : PMF R) (f : R → V) (v : V) :
-    μ.toOuterMeasure {r | f r = v} = (μ.map f) v :=
-  (PMF.toOuterMeasure_map_apply f μ {v}).symm.trans (PMF.toOuterMeasure_apply_singleton _ v)
-
 private theorem tabulate (d : X → PMF V) (he : ∀ x y v,
     P.release x v = P.release y v → d x v = d y v) :
     ∃ a : H → V → ℝ≥0∞, ∀ x v, a (P.release x v) v = d x v := by
@@ -171,13 +166,13 @@ theorem private_iff_cost [TraceComplete P] :
     obtain ⟨a, ha⟩ := tabulate (P := P) (P.ideal s) (TraceComplete.mass_eq s)
     refine ⟨a, iSup_le fun x => ?_, iSup_le fun x => ?_⟩
     · simp only [ha, PMF.tsum_coe, le_refl]
-    · simp only [map_mass, ha]
+    · simp only [← map_apply_eq_toOuterMeasure, ha]
       exact closeTo_iff_tsum_tsub_le.mp (hs x)
   · rintro ⟨a, ha, he⟩
     obtain ⟨s, hs⟩ := TraceComplete.cover (P := P) a
     refine ⟨s, fun x => closeTo_iff_tsum_tsub_le.mpr ?_⟩
     refine le_trans (tsum_le_tsum fun v => ?_) (iSup_le_iff.mp he x)
-    rw [← map_mass]
+    rw [map_apply_eq_toOuterMeasure]
     exact tsub_le_tsub_left (by simpa using hs 1 ENNReal.one_ne_top ha x v) _
 
 /-- At zero error even the table disappears. Compare the probabilities of a
@@ -193,6 +188,6 @@ theorem private_zero_iff [TraceComplete P] :
     obtain ⟨a, ha⟩ := tabulate (P := P) (fun x => μ.map (P.view x)) h
     refine private_iff_cost.mpr ⟨a, iSup_le fun x => ?_, iSup_le fun x => ?_⟩
     · simp only [ha, PMF.tsum_coe, le_refl]
-    · simp only [ha, map_mass, tsub_self, tsum_zero, zero_le]
+    · simp only [ha, ← map_apply_eq_toOuterMeasure, tsub_self, tsum_zero, zero_le]
 
 end Cslib.Crypto.Disclosure

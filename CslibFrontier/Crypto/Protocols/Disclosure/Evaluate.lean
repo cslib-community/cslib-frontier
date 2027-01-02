@@ -9,17 +9,18 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.Disclosure.Cost
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.Zero
 
 /-!
-# Computing a simulation factor by two backward passes
+# Computing a simulation factor by nested backward evaluation
 
-The first pass finds the largest demand at one public history and transcript.
-The second sums these demands along a worst plan. The result is the least
-pointwise multiplicative simulation factor when finite. Factor at most one
-decides perfect privacy.
+The inner evaluation finds the largest demand at one public history and transcript.
+The outer evaluation sums these demands under the worst plan. For trace-complete protocols
+this computes the least pointwise multiplicative simulation factor when finite.
+Factor at most one then decides perfect privacy.
 
 ## Main results
 
@@ -29,10 +30,12 @@ decides perfect privacy.
 
 ## References
 
-For constant release and one finite round the factor is the exponential of
-maximal leakage with full input support. See Issa, Kamath and Wagner,
-[An Operational Measure of Information Leakage](https://sudeepkamath.github.io/files/maximal_leakage_IKW.pdf).
-The release-dependent sequential calculation here is an independent derivation.
+For one finite round and full input support the factor is the exponential of
+conditional maximal leakage. See Issa, Wagner and Kamath,
+[Theorem 6, equation (23)](https://arxiv.org/pdf/1807.07878#page=16).
+For finite sequences compare Liu, Attias and Roy's contextual Shtarkov sum
+(NeurIPS 2024, Definition 3.1 and Theorem 3.2). See the statistical simulation
+workflow for the correspondence and its limits. The proofs are independent.
 -/
 
 public section
@@ -53,8 +56,8 @@ public history along that path. Zero at histories no plan can produce. -/
     (h : H) (v : V) : ℝ≥0∞ :=
   ⨆ x, ⨆ _ : P.release x v = h, (μ.map (P.view x)) v
 
-/-- Least scale at which a single ideal strategy can dominate every real law,
-with infinity denoting the absence of a finite bound. -/
+/-- Worst total demand. For trace-complete protocols this is the least scale at
+which a single ideal strategy dominates every real law if such a finite scale exists. -/
 @[expose] noncomputable def factor (P : Disclosure X R V H) (μ : PMF R) : ℝ≥0∞ :=
   P.cost fun h v _ => P.demand μ h v
 
@@ -89,9 +92,9 @@ theorem cost_point [DecidableEq H] [DecidableEq V] (h : H) (v : V) :
     P.cost (fun j w A => if j = h ∧ w = v then μ.toOuterMeasure A else 0) = P.demand μ h v := by
   refine iSup_congr fun x => ?_
   rw [tsum_eq_single v]
-  · have e : μ.toOuterMeasure {r | P.view x r = v} = (μ.map (P.view x)) v :=
-      (PMF.toOuterMeasure_map_apply _ _ {v}).symm.trans (PMF.toOuterMeasure_apply_singleton _ v)
-    by_cases he : P.release x v = h <;> simp [e, he]
+  · by_cases he : P.release x v = h
+    · simp only [he, and_self, ↓reduceIte, iSup_pos, map_apply_eq_toOuterMeasure]
+    · simp [he]
   · intro w hw
     simp [hw]
 
@@ -108,15 +111,11 @@ class Evaluator (P : Disclosure X R V H) where
 
 namespace Evaluator
 
-private theorem cast_sup [Fintype X] (f : X → ℕ) :
+/-- Casting the finite maximum used by rounds and public choices gives the semantic supremum. -/
+theorem cast_sup [Fintype X] (f : X → ℕ) :
     (↑(Finset.univ.sup f) : ℝ≥0∞) = ⨆ x, (f x : ℝ≥0∞) := by
-  cases isEmpty_or_nonempty X with
-  | inl h => simp
-  | inr h =>
-    obtain ⟨x, _, e⟩ := Finset.exists_mem_eq_sup Finset.univ Finset.univ_nonempty f
-    refine le_antisymm ?_ (iSup_le fun i => Nat.cast_le.mpr (Finset.le_sup (Finset.mem_univ i)))
-    rw [e]
-    exact le_iSup (fun i => (f i : ℝ≥0∞)) x
+  exact (Finset.apply_sup_eq_sup_comp_of_linearOrder (fun n : ℕ => (n : ℝ≥0∞))
+    (fun _ _ h => Nat.cast_le.mpr h) (by simp)).trans (Finset.sup_univ_eq_ciSup _)
 
 instance [Fintype X] [Fintype V] [DecidableEq V] (l : X → H) (f : X → R → V) :
     Evaluator (round l f) where
@@ -143,7 +142,8 @@ end Evaluator
 variable {Ω : Type*} [Fintype Ω]
 
 /-- Supply a sampler by wiring a uniform seed to the coins of every round. The
-return value is the optimal multiplicative factor times the number of seeds.
+return value for a nonempty seed type is the factor times the seed count.
+This gives optimal multiplicative simulation for trace-complete protocols.
 Computes by ordinary finite sums, maxima and counting, even when `seq` itself
 has a noncomputable ideal semantics. -/
 @[expose, macro_inline] def factorCount (P : Disclosure X R V H) [Evaluator P]

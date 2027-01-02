@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.Disclosure.Cost
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.StatisticalDistance.Zero
@@ -16,7 +17,7 @@ import CslibFrontier.Probability.StatisticalDistance.Zero
 /-!
 # Perfect simulation as a relation on sources
 
-A pair of laws passes when a single simulator can serve either one. Sequential
+For trace-complete protocols a pair passes iff a single simulator serves either law. Sequential
 composition combines pairs of events by taking rectangles. The relation is
 sensitive to correlation with a caller, even when both laws work individually.
 
@@ -32,7 +33,9 @@ sensitive to correlation with a caller, even when both laws work individually.
 For related work on contexts and correlated secrets see Bordenabe, McIver, Morgan and
 Rabehaja, [Compositional security and collateral leakage](https://arxiv.org/abs/1604.04983).
 The relation here is about shared coin laws and perfect simulation. The binary
-context and proof are independent derivations.
+context proof is an independent derivation. The XOR example in `standalone_separation`
+is classical, see Kawamoto, Chatzikokolakis and Palamidessi,
+[On the Compositionality of Quantitative Information Flow, Example 3.15](https://staff.aist.go.jp/yusuke.kawamoto/papers/LMCS2017.pdf#page=12).
 -/
 
 public section
@@ -64,8 +67,8 @@ theorem checks_seq (k : Set (R × T) → Set (R × T) → Prop) :
     rw [seq_fiber, seq_fiber]
     exact h x x' v (congrArg Prod.fst e) (g v) (g' v) w (congrArg Prod.snd e)
 
-/-- Cross-source privacy. Pairing two copies of a law recovers the usual
-one-source property. Pairing different laws tests the same simulator on both. -/
+/-- Cross-source agreement on matching paths. For trace-complete protocols
+this tests whether a single perfect simulator can serve both laws. -/
 @[expose] def Compatible (P : Disclosure X R V H) (μ ν : PMF R) : Prop :=
   P.Checks fun A B => μ.toOuterMeasure A = ν.toOuterMeasure B
 
@@ -74,9 +77,7 @@ variable {μ ν : PMF R}
 /-- Read compatibility directly from point probabilities. -/
 theorem compatible_iff : P.Compatible μ ν ↔ ∀ x y v, P.release x v = P.release y v →
     (μ.map (P.view x)) v = (ν.map (P.view y)) v := by
-  simp only [Compatible, Checks, ← PMF.toOuterMeasure_apply_singleton,
-    PMF.toOuterMeasure_map_apply]
-  rfl
+  simp only [Compatible, Checks, map_apply_eq_toOuterMeasure]
 
 /-- Agreement on every pair of matching paths is exactly perfect privacy. -/
 theorem private_iff_compatible [TraceComplete P] :
@@ -119,8 +120,8 @@ private theorem slice (π : PMF (T × R)) (A : Set T) :
 
 variable {Z U : Type u} {K : Type*} {D : Disclosure Z R U K}
 
-/-- Every pair of sources admitting a common simulator for P must also admit
-one for D. This compares privacy requirements, without imposing correctness
+/-- Contract inclusion. For trace-complete components, each pair of sources sharing
+one perfect simulator for P must also share one for D. This imposes no correctness
 or equality of the two components' observable outputs. -/
 @[expose] def Refines (D : Disclosure Z R U K) (P : Disclosure X R V H) : Prop :=
   ∀ ⦃μ ν⦄, P.Compatible μ ν → D.Compatible μ ν
@@ -132,8 +133,7 @@ private theorem scale [Nonempty X] (h : D.Refines P) (p q : PMF R)
   let x := Classical.arbitrary X
   have e : a = b := by
     have hm (v : V) : a * (p.map (P.view x)) v = b * (q.map (P.view x)) v := by
-      rw [← PMF.toOuterMeasure_apply_singleton, ← PMF.toOuterMeasure_apply_singleton,
-        PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_map_apply]
+      rw [map_apply_eq_toOuterMeasure, map_apply_eq_toOuterMeasure]
       exact ht x x v rfl
     simpa only [ENNReal.tsum_mul_left, PMF.tsum_coe, mul_one] using
       (tsum_congr (L := .unconditional V) hm)
@@ -228,15 +228,15 @@ theorem switch_private_iff [TraceComplete P] :
     · exact h x y v hv
     · exact (h x y v hv).trans (h y y v rfl).symm
 
-/-- In any surrounding protocol with possibly correlated coins, replacing P by
-D after a prefix preserves perfect privacy. -/
+/-- Replacing P by D after any trace-complete prefix preserves perfect privacy,
+even when the prefix and the replacement share randomness. -/
 theorem Refines.private_after [Nonempty X] [TraceComplete P] [TraceComplete D]
     [TraceComplete Q] (h : D.Refines P) {π : PMF (T × R)}
     (hp : (Q.seq P).Private π 0) : (Q.seq D).Private π 0 :=
   private_iff_compatible.mpr (h.after Q (private_iff_compatible.mp hp))
 
-/-- A single context suffices to decide the entire privacy preorder. The context
-is fixed independently of both components. Vary only the joint source law. -/
+/-- A single context suffices to characterize this preorder.
+The context is fixed independently of both components. Vary only the joint source law. -/
 theorem refines_iff_switch [Nonempty X] [TraceComplete P] [TraceComplete D] :
     D.Refines P ↔ ∀ π : PMF (Bool × R), (switch.seq P).Private π 0 →
       (switch.seq D).Private π 0 := by
@@ -258,5 +258,40 @@ theorem standalone_separation :
   dsimp only
   simp only [private_iff_compatible (P := round _ _), switch_private_iff, compatible_iff]
   simp [round]
+
+-- An empty input type erases the entire prefix. Replacement by a constant is
+-- then a refinement on source pairs but makes the nonprivate prefix reachable.
+private example :
+    let dead := round (fun _ : Empty => ()) (fun _ (_ : Unit) => ())
+    let live := round (fun _ : Unit => ()) (fun _ (_ : Unit) => ())
+    let π := PMF.pure (false, ())
+    live.Refines dead ∧ (switch.seq dead).Private π 0 ∧ ¬ (switch.seq live).Private π 0 := by
+  dsimp only
+  have : TraceComplete switch := by
+    unfold switch
+    infer_instance
+  refine ⟨fun p q _ => compatible_iff.mpr ?_, private_zero_iff.mpr ?_, ?_⟩
+  · intro x y v _
+    have hc (p : PMF Unit) : p.map (fun _ => ()) = PMF.pure () := PMF.map_const _ _
+    simp only [round, hc]
+  · exact fun x => (x.2 true).elim
+  · intro h
+    have e := private_zero_iff.mp h (false, fun _ => ()) (true, fun _ => ()) (false, ()) rfl
+    simp [seq, switch, round] at e
+
+-- Extensionality of a raw candidate alone cannot guarantee an adequate
+-- simulator. Its real answer can be false while the only ideal answer is true.
+private example :
+    let P : Disclosure Unit Unit Bool Unit :=
+      { view := fun _ _ => false
+        release := fun _ _ => ()
+        Strategy := Unit
+        ideal := fun _ _ => PMF.pure true
+        congr := fun _ _ _ _ => rfl }
+    P.Compatible (PMF.pure ()) (PMF.pure ()) ∧ ¬ P.Private (PMF.pure ()) 0 := by
+  dsimp only
+  refine ⟨compatible_iff.mpr (fun _ _ _ _ => rfl), ?_⟩
+  rintro ⟨s, hs⟩
+  simpa using hs () {false}
 
 end Cslib.Crypto.Disclosure

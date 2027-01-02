@@ -236,6 +236,101 @@ There are no corrupted parties, concurrent sessions, delivery schedules, aborts 
 budgets. Establish output correctness separately. For machine emulation and adversarial
 network access, use the [UC workflow](uc-tcb-audit.md).
 
+### Work backwards from a privacy goal
+
+Start with the rules below for any expression built from rounds with inhabited reply
+types, sequences, deterministic resource maps and public choices. Lean derives
+`TraceComplete` for these constructors. A raw `Disclosure` only has an extensionality
+law. In particular it might rule out the simulator you need.
+
+| Goal | Use |
+|---|---|
+| A perfect simulator exists | `private_zero_iff` compares two paths. For finite samples `private_iff_count` decides the question. |
+| A simulator exists within total variation ε | `private_iff_cost` gives two inequalities on a common table. `private_of_counts` certifies proposed integer allocations. |
+| A component can replace another under shared randomness | `refines_iff_switch` characterizes preservation of perfect privacy after every trace-complete prefix. |
+| Remove a component that admits a probe | `Probe.seq_iff` gives a smaller equivalent problem at the same ε. |
+
+At error zero fix a transcript v. Take two plans with identical releases **along v**.
+The two events on the coins producing v must have the same probability. These
+equalities alone suffice to construct one online simulator. At a sequence,
+`checks_seq` combines event pairs by forming rectangles. Fixing the first reply
+fixes which continuation to use, so this test no longer involves functions from
+first replies to subsequent inputs. The joint source assigns each rectangle its
+actual mass. Multiplying marginal probabilities would silently assume independence.
+
+At arbitrary error, [Cost](../../CslibFrontier/Crypto/Protocols/Disclosure/Cost.lean)
+takes a continuation k(h, v, A) of the public history, transcript and corresponding
+coin event. A round sums over replies and takes the supremum over inputs. A sequence
+runs that calculation backwards. For each prefix path, compute the suffix cost,
+passing the combined history, replies and rectangle to k. Then aggregate those
+costs in the prefix. This is `cost_seq`.
+
+For source π, seek one nonnegative table a(h, v) satisfying both conditions.
+
+1. With terminal cost a(h, v), the result is at most 1.
+2. With terminal cost max(π(A) − a(h, v), 0), the result is at most ε.
+
+The first check lets an online simulator **dominate** the table. Allocate each
+prefix reply enough mass for its most demanding continuation, then normalize inside
+each branch. The second check bounds the missing probability for every client plan.
+Conversely an actual simulator's path probabilities form such a table. Finite
+alphabets give linear feasibility constraints after expanding maxima and positive
+parts. The development verifies the characterization and checks proposed counts.
+Finding optimal positive-error allocations remains a separate problem.
+
+### Run a finite example
+
+The [executable client](../../CslibFrontierTests/Crypto/Protocols/Disclosure.lean)
+starts from two uniform bits. Reveal a bit of side information. Then let the client
+publicly choose one mask and privately choose the message to mask. Use
+[`offer` and `supply`](../../CslibFrontier/Crypto/Protocols/Disclosure/Choice.lean)
+to express the choice and the two projections of the same source. No probe can
+recover both coins from the one-bit reply of a branch.
+
+| First reply | `factorCount` on four seeds | Optimal multiplicative factor | Perfect privacy |
+|---|---:|---:|---|
+| Parity | 4 | 1 | Yes |
+| First bit | 8 | 2 | No |
+
+The [evaluator](../../CslibFrontier/Crypto/Protocols/Disclosure/Evaluate.lean)
+computes the least b such that one simulator gives every real transcript at least
+1/b of its real probability on each plan, for nonempty finite examples. It nests
+two cost evaluations. For each history and transcript find the largest matching
+real mass, then compute the worst total demand. This can revisit many paths.
+Use executable round functions and reducible names such as `abbrev` for expressions
+so Lean can infer the evaluators. A sampler `Ω → R` wires a uniform, finite,
+nonempty seed into the protocol. Rewrite by `private_iff_count` and use
+`decide +kernel` on small goals. Numerical `#eval` results are separate from proofs.
+
+At zero error `private_seq_offer_iff` lets you check each public branch separately,
+even when the client can select one based on the prefix. At positive error this
+fails. In `offer_gap` a uniform displayed index matches any fixed choice with
+probability 1/n. An adaptive choice always matches and can reveal a private bit.
+Each fixed branch admits error 1/n while the offered choice needs at least 1/2.
+
+### Replace a component in context
+
+[Contract](../../CslibFrontier/Crypto/Protocols/Disclosure/Contract.lean)
+records **pairs** of coin laws. Two laws are compatible if one perfect simulator
+can serve both. A replacement refines a component if it accepts all the original
+pairs. This preserves perfect privacy alone. Check functional correctness separately.
+
+Why pairs? Two plans can produce the same public history and reply while inducing
+different conditional laws on the remaining coins. Both laws now face the same
+continuation simulator. The proof of `Refines.after` conditions on those two
+events, treating zero probabilities separately. `Refines.seq` proves preservation
+on both sides of a sequence for components with inhabited original plan spaces.
+
+Conversely, test with a single prefix `switch`. It takes a private bit x and replies
+with x XOR b for a random bit b, with no release. Sample b fairly and choose the
+remaining source μ or ν according to b. On a given reply the two values of x put
+the simulator in the same position with opposite underlying source choices.
+`switch_private_iff` makes this equivalent to compatibility of μ and ν.
+Thus testing preservation after this one prefix for **all joint laws** characterizes
+replacement after every trace-complete prefix, assuming the old component has a
+plan. The switch is fixed. The law still varies. The theorem concerns perfect
+privacy in this algebra, without a claim about arbitrary interactive machines.
+
 ### Eliminate a suffix from the proof
 
 For a suffix Q, prove perfect privacy at a reference source ρ. Then construct a
@@ -319,6 +414,35 @@ recover an environment state to compare channels. The probe must additionally pr
 a specified reference law against *every fixed reply* of any simulator.
 For the adaptive matching idea in a different privacy model, compare
 [Bun, Gaboardi and Wagaman, section 1.3](https://drops.dagstuhl.de/storage/00lipics/lipics-vol368-forc2026/html/LIPIcs.FORC.2026.22/LIPIcs.FORC.2026.22.html#S1.SS3).
+
+For the pair relation compare
+[Bordenabe et al., §5.2 and Theorem 10](https://arxiv.org/pdf/1604.04983#page=10)
+on collateral leakage in hidden Markov models. They compare gains across priors.
+The binary context here tests preservation of perfect simulation. For always-private
+finite components, recording a full-support random plan together with its reply
+gives a channel from coins to observations. Compatibility is then equality of
+the output laws, so inclusion reduces to the kernel order of
+[Rosenthal, Theorem 1 and Lemma 2](https://arxiv.org/pdf/2510.08709v3#page=7).
+The XOR leak itself appears with reversed replies in
+[Kawamoto et al., Example 3.15](https://staff.aist.go.jp/yusuke.kawamoto/papers/LMCS2017.pdf#page=12).
+
+For fixed finite interactive systems the positive-part recursion specializes
+[Lyu, Appendix A.1.1, equations (19) and (24)–(26)](https://arxiv.org/pdf/2207.09397#page=14)
+at zero log ratio. For scaled domination compare the quantum strategy result of
+[Gutoski and Watrous, Theorem 9](https://arxiv.org/pdf/quant-ph/0611234#page=14).
+Here both cost constraints must hold for one release-indexed table.
+
+In a finite single round with full input support the logarithm of the factor
+is conditional maximal leakage given the release by
+[Issa et al., Theorem 6](https://arxiv.org/pdf/1807.07878#page=16).
+For a finite sequence with nonempty inputs and common finite reply alphabet,
+compare [Liu, Attias and Roy, Definition 3.1 and Theorem 3.2](https://papers.neurips.cc/paper_files/paper/2024/file/19a94fdf9e1c5b387830e4c4fef6972a-Paper-Conference.pdf#page=5).
+Use reachable releases as contexts and let experts select consistent private inputs
+online. Conditional reply probabilities multiply to the real path mass, with
+arbitrary predictions after zero-probability prefixes. Maximizing over the experts
+gives `demand`. Summing over replies and maximizing over context trees gives the
+worst contextual Shtarkov sum. These comparisons are mathematical interpretations.
+The Lean proofs are independent and include no translations to these other models.
 
 The PSM model comes from [Feige, Kilian and Naor](https://doi.org/10.1145/195058.195408).
 For the equality construction compare
