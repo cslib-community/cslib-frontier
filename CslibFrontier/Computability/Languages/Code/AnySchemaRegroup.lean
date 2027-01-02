@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.Code.AnySchemaPlacement
-public import CslibFrontier.Computability.Languages.Code.ChannelsAnySchemaDeletionPChannel
 public import CslibFrontier.Computability.Languages.Code.HomophonicChannelsAnySchema
 
 /-!
