@@ -92,11 +92,10 @@ theorem toOuterMeasure_abs_sub_ge_toReal_le (p : PMF α) (f : α → ℝ) (m ε 
   ENNReal.toReal_le_add (toOuterMeasure_abs_sub_ge_le p f m ε)
     (toOuterMeasure_ne_top _ _) (toOuterMeasure_ne_top _ _)
 
-open Classical in
 /-- Event probabilities on finite spaces are sums of the masses of their members. -/
-theorem toOuterMeasure_apply_toReal [Fintype α] (p : PMF α) (event : Set α) :
+theorem toOuterMeasure_apply_toReal [Fintype α] (p : PMF α) (event : Set α)
+    [DecidablePred (· ∈ event)] :
     (p.toOuterMeasure event).toReal = ∑ a, if a ∈ event then (p a).toReal else 0 := by
-  classical
   rw [PMF.toOuterMeasure_apply_fintype, ENNReal.toReal_sum]
   · apply Finset.sum_congr rfl
     intro a _
@@ -148,10 +147,9 @@ theorem toOuterMeasure_toReal_pos_iff (p : PMF α) (event : Set α) :
   simp [ENNReal.toReal_pos_iff, lt_top_iff_ne_top, toOuterMeasure_ne_top, pos_iff_ne_zero,
     PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left, and_comm]
 
-open Classical in
 /-- Conditioning keeps the event's masses and divides them by its probability. -/
 theorem filter_apply_toReal (p : PMF α) (event : Set α)
-    (hevent : ∃ a ∈ event, a ∈ p.support) (a : α) :
+    (hevent : ∃ a ∈ event, a ∈ p.support) (a : α) [Decidable (a ∈ event)] :
     ((p.filter event hevent) a).toReal =
       if a ∈ event then (p a).toReal / (p.toOuterMeasure event).toReal else 0 := by
   rw [PMF.filter_apply, ← PMF.toOuterMeasure_apply]

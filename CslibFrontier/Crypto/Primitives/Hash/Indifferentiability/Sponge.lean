@@ -233,7 +233,7 @@ private theorem spongeWeighted_uniformRC_single {M R C : Type} [DecidableEq M]
       _ = _ := by ring
   · unfold Probability.PMF.weightedSupportSum
     rw [tsum_eq_single y0.1]
-    · simp only [↓reduceIte, PMF.uniformOfFintype_apply]
+    · simp only [Set.indicator_of_mem (show y0.1 = y0.1 from rfl), PMF.uniformOfFintype_apply]
       rw [mul_left_comm, ENNReal.inv_mul_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
         (ENNReal.natCast_ne_top _), mul_one]
     · intro yr hyr
@@ -264,9 +264,7 @@ private theorem spongeFwdStep_weighted {M R C : Type} [DecidableEq M]
   cases hl : st.table.lookup x with
   | some y =>
     simp only [spongeCoupledFwdStep, hl, Probability.PMF.weightedSupportSum_pure]
-    split_ifs with h
-    · exact hg _ (by simp [spongeCoupledFwdStep, hl]) h.1 h.2
-    · exact zero_le
+    exact Set.indicator_apply_le fun h => hg _ (by simp [spongeCoupledFwdStep, hl]) h.1 h.2
   | none =>
     cases hct : st.capTree x.2 with
     | none =>
@@ -340,7 +338,7 @@ private theorem spongePhase2Blocks_weighted {M R C : Type} [DecidableEq M]
   induction suf generalizing cur st with
   | nil =>
     simp only [spongePhase2Blocks, rhl_inline, Probability.PMF.weightedSupportSum_pure,
-      ite_eq_left hc]
+      Set.indicator_of_mem hc]
     exact hg (cur, st) (by simp only [spongePhase2Blocks, rhl_inline, PMF.mem_support_pure_iff]) hc
   | cons b bs ih =>
     simp only [spongePhase2Blocks, rhl_inline]
@@ -384,8 +382,8 @@ private theorem spongePhase2All_weighted {M R C : Type} [DecidableEq M]
         List.not_mem_nil (hpend m' j' (Option.isSome_iff_exists.mpr ⟨v,
           (List.lookup_eq_some_iff_mem (List.nodup_iff_pairwise_ne.mpr
             (List.pairwise_map.mpr hc.2.1.cacheF_nodup))).mpr hp⟩) hnone))
-    simp only [spongePhase2All, rhl_inline, Probability.PMF.weightedSupportSum_pure, hc,
-      ↓reduceIte, spongeWeight, hp0, pow_zero, mul_one, le_refl]
+    simp only [spongePhase2All, rhl_inline, Probability.PMF.weightedSupportSum_pure,
+      Set.indicator_of_mem hc, spongeWeight, hp0, pow_zero, mul_one, le_refl]
   | cons m ms ih =>
     simp only [spongePhase2All, rhl_inline]
     refine (Probability.PMF.weightedSupportSum_bind_le _ _
@@ -454,8 +452,9 @@ private theorem spongeWeighted_H_step {M R C : Type} [DecidableEq M]
   rw [hstep, Probability.PMF.weightedSupportSum_map]
   unfold Probability.PMF.weightedSupportSum
   rw [tsum_eq_single d0]
-  · split_ifs with h
-    · have hsupp : d0 ∈ (spongeFillMsg st.cacheF m).support := by
+  · by_cases h : spongeConsistent pad eval (spongeStepH st m d0) ∧ d0 = d0
+    · rw [Set.indicator_of_mem h]
+      have hsupp : d0 ∈ (spongeFillMsg st.cacheF m).support := by
         rw [PMF.mem_support_iff, hfill]
         exact pow_ne_zero _ (ENNReal.inv_ne_zero.mpr (ENNReal.natCast_ne_top _))
       have hgb := hg (d0, spongeStepH st m d0)
@@ -473,11 +472,9 @@ private theorem spongeWeighted_H_step {M R C : Type} [DecidableEq M]
               (Fintype.card R : ℝ≥0∞) ^ spongePending pad st) *
               ((Fintype.card R : ℝ≥0∞)⁻¹ ^ u * (Fintype.card R : ℝ≥0∞) ^ u) := by ring
         _ = _ := by rw [hp, mul_one]
-    · simp
+    · simp [h]
   · intro d hd
-    split_ifs with h
-    · exact absurd h.2 hd
-    · exact mul_zero _
+    rw [Set.indicator_of_notMem (fun h => hd h.2), mul_zero]
 
 open scoped Classical in
 private theorem spongeWeighted_inv_step {M R C : Type} [DecidableEq M]
@@ -497,9 +494,7 @@ private theorem spongeWeighted_inv_step {M R C : Type} [DecidableEq M]
     have hstep : spongePhase1Handler k padInv (.inr (.inr (.inverse y))) st = PMF.pure (x, st) := by
       simp [spongePhase1Handler, hi]
     rw [hstep, Probability.PMF.weightedSupportSum_pure]
-    split_ifs with h
-    · exact hg _ (hstep ▸ by simp) h.1 h.2
-    · exact zero_le
+    exact Set.indicator_apply_le fun h => hg _ (hstep ▸ by simp) h.1 h.2
   | none =>
     exact spongeWeighted_uniformRC_single eval _ (eval (.inverse y)) st
       (fun x => spongeStepInv st x y) c g (by simp [spongePhase1Handler, hi]) hg

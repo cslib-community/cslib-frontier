@@ -455,7 +455,6 @@ theorem indiffCoupled_bad_le {HQuery HDigest PQuery PResp σ : Type}
       simp only [M']
       gcongr
 
-open scoped Classical in
 /-- Two-phase weighted consistency tower for coupled indifferentiability executions: by induction
 on the distinguisher `D`, the final weighted support sum over consistent states yielding `b` is
 bounded by `indiffRealFixed C eval D b * stepW st`. -/
@@ -508,9 +507,7 @@ theorem indiffCoupled_weighted {HQuery HDigest PQuery PResp σ : Type}
         (fun _ _ _ => le_rfl)).trans (hphase2 st hc)
     · rw [PMF.pure_apply_of_ne _ _ hab, zero_mul]
       exact le_of_eq (tsum_eq_zero_iff.mpr fun x => by
-        split_ifs with h
-        · exact absurd h.1.symm hab
-        · exact mul_zero _)
+        rw [Set.indicator_of_notMem (fun h => hab h.1.symm), mul_zero])
   | query_bind q cont ih =>
     have hqD := QueriesSatisfy.liftBind_iff.mp hD
     rw [PFunctor.FreeM.bind_eq_bind]
@@ -541,7 +538,6 @@ theorem indiffCoupled_weighted {HQuery HDigest PQuery PResp σ : Type}
         (fun y => indiffRealFixed C eval (cont y.1) b * stepW y.2) fun y _ _ hy1 => by
           rw [hy1]
 
-open scoped Classical in
 /-- Derive a finite indifferentiability bound `B.toReal` from a coupled execution `pCoupled` whose
 marginal matches the ideal game, whose good supported states extend with weight `w`, and whose
 weighted sum is dominated by `indiffRealFixed`. -/
@@ -573,18 +569,14 @@ theorem indiffAdvantage_le_of_coupled_bound {Impl HQuery HDigest PQuery PResp σ
     rw [tsum_prod', tsum_eq_single b]
     · refine tsum_le_tsum fun s => ?_
       by_cases hsupp : (b, s) ∈ pCoupled.support
-      · split_ifs with h1 h2
-        · exact le_rfl
-        · exact absurd ⟨rfl, hcons b s f hsupp h1.1 h1.2⟩ h2
-        · exact zero_le
-        · exact zero_le
+      · refine Set.indicator_apply_le fun h1 => ?_
+        rw [Set.indicator_of_mem ⟨rfl, hcons b s f hsupp h1.1 h1.2⟩]
       · rw [(PMF.apply_eq_zero_iff _ _).mpr hsupp]; simp
     · intro c hc
       exact tsum_eq_zero_iff.mpr fun s => by simp [hc]
   exact (Probability.PMF.abs_sub_le_of_good_le _ _ pCoupled bad hmarg hdom).trans
     (ENNReal.toReal_mono hB hbad)
 
-open scoped Classical in
 /-- Derive the `Q² / card` indifferentiability bound from a coupled execution `pCoupled` whose
 marginal matches the ideal game, whose good supported states extend with weight `w`, and whose
 weighted sum is dominated by `indiffRealFixed`. -/
@@ -678,10 +670,8 @@ theorem indiffWeighted_H_step {M O σ : Type} [DecidableEq M] [Fintype O] [Nonem
   | some z =>
     have heq := hhit z hcm
     rw [heq, Probability.PMF.weightedSupportSum_pure]
-    split_ifs with h
-    · have hs := hg (z, hitSt) (heq ▸ by simp) h.1 h.2
-      simpa only [hbase_hit, hpend_hit] using hs
-    · exact zero_le
+    exact Set.indicator_apply_le fun h => by
+      simpa only [hbase_hit, hpend_hit] using hg (z, hitSt) (heq ▸ by simp) h.1 h.2
   | none =>
     have heq := hmiss hcm
     rw [heq]

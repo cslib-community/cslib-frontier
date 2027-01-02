@@ -51,7 +51,6 @@ theorem mul_filter_bind_pair_apply_toReal (μ : PMF U) (K : U → PMF R) (E : Se
     let p := (J.toOuterMeasure (Prod.snd ⁻¹' E)).toReal
     let Q := J.filter (Prod.snd ⁻¹' E) hE
     p * (Q (q, r)).toReal = if r ∈ E then (μ q).toReal * (K q r).toReal else 0 := by
-  classical
   intro J p Q
   rw [filter_apply_toReal]
   by_cases hr : r ∈ E

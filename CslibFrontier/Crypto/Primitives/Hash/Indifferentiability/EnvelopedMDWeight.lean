@@ -154,9 +154,7 @@ theorem Internal.emdWeighted_P_step {iv₁ iv₂ : H} {env : B ≃ H × T}
     have heq : emdPhase1Handler iv₁ iv₂ env encInv (.inr (.inr p)) st = PMF.pure (y, st) := by
       simp [emdPhase1Handler, hlu]
     rw [heq, weightedSupportSum_pure]
-    split_ifs with h
-    · exact hg _ (heq ▸ by simp) h.1 h.2
-    · exact zero_le
+    exact Set.indicator_apply_le fun h => hg _ (heq ▸ by simp) h.1 h.2
   | none =>
     by_cases hp2 : p.1 = iv₂
     · cases htr : st.tree (env p.2).1 with
@@ -175,10 +173,9 @@ theorem Internal.emdWeighted_P_step {iv₁ iv₂ : H} {env : B ≃ H × T}
                 PMF.pure (y, { st with table := (p, y) :: st.table }) := by
               simp [emdPhase1Handler, hlu, hp2, htr, hdec, hcm]
             rw [heq, weightedSupportSum_pure]
-            split_ifs with h
-            · rw [← emdStepLeafHit_weight_eq hencInv hc.2.1 hlu hp2 htr hdec hcm]
+            exact Set.indicator_apply_le fun h => by
+              rw [← emdStepLeafHit_weight_eq hencInv hc.2.1 hlu hp2 htr hdec hcm]
               exact hg _ (heq ▸ by simp) h.1 h.2
-            · exact zero_le
           | none =>
             exact emdWeight_step_map f p st R g hg (fun y => mdIndiffStepLeafMiss st p m y)
               (by simp [emdPhase1Handler, hlu, hp2, htr, hdec, hcm]) fun _ =>
@@ -215,9 +212,7 @@ theorem Internal.emdWeighted_H_step {iv₁ iv₂ : H} {env : B ≃ H × T}
         PMF.pure (z, { st with hQueries := m :: st.hQueries }) := by
       simp [emdPhase1Handler, hcm]
     rw [heq, weightedSupportSum_pure]
-    split_ifs with h
-    · exact hg _ (heq ▸ by simp) h.1 h.2
-    · exact zero_le
+    exact Set.indicator_apply_le fun h => hg _ (heq ▸ by simp) h.1 h.2
   | none =>
     have heq : emdPhase1Handler iv₁ iv₂ env encInv (.inr (.inl m)) st =
         (PMF.uniformOfFintype H).map fun z => (z, mdIndiffStepHMiss st m z) := by
@@ -261,7 +256,6 @@ private theorem emdWeighted_P_step_one {iv₁ iv₂ : H} {env : B ≃ H × T}
     (fun y => (Fintype.card H : ℝ≥0∞) ^ (y.2.table.length + emdPending iv₁ iv₂ env enc y.2))
     (fun _ _ _ _ => by rw [one_mul])
 
-open scoped Classical in
 private theorem emdPhase2Blocks_weighted {iv₁ iv₂ : H} {env : B ≃ H × T}
     {enc : M → List B × T} {encInv : List B × T → Option M}
     (hencInv : ∀ p m, encInv p = some m ↔ enc m = p)
@@ -272,7 +266,8 @@ private theorem emdPhase2Blocks_weighted {iv₁ iv₂ : H} {env : B ≃ H × T}
         (fun x => (Fintype.card H : ℝ≥0∞) ^ (x.2.table.length + emdPending iv₁ iv₂ env enc x.2)) ≤
       (Fintype.card H : ℝ≥0∞) ^ (st.table.length + emdPending iv₁ iv₂ env enc st) := by
   induction suf generalizing h st with
-  | nil => simp only [emdPhase2Blocks, rhl_inline, weightedSupportSum_pure, ite_eq_left hc, le_refl]
+  | nil => simp only [emdPhase2Blocks, rhl_inline, weightedSupportSum_pure,
+      Set.indicator_of_mem hc, le_refl]
   | cons b bs ih =>
     simp only [emdPhase2Blocks, rhl_inline]
     refine (weightedSupportSum_bind_le _ _
@@ -286,7 +281,6 @@ private theorem emdPhase2Blocks_weighted {iv₁ iv₂ : H} {env : B ≃ H × T}
             (emdPhase1_P_mem_table iv₁ iv₂ env encInv (h, b) st hy1))).symm⟩)
       (fun y _ hy => ih y.1 y.2 hy.1)).trans (emdWeighted_P_step_one hencInv f (h, b) st hc)
 
-open scoped Classical in
 private theorem emdPhase2Msg_weighted {iv₁ iv₂ : H} {env : B ≃ H × T}
     {enc : M → List B × T} {encInv : List B × T → Option M}
     (hencInv : ∀ p m, encInv p = some m ↔ enc m = p)
@@ -331,7 +325,7 @@ theorem Internal.emdPhase2All_weighted {iv₁ iv₂ : H} {env : B ≃ H × T}
         List.not_mem_nil (hpend p.1 (Option.isSome_iff_exists.mpr ⟨p.2,
           (List.lookup_eq_some_iff_mem (List.nodup_iff_pairwise_ne.mpr
             (List.pairwise_map.mpr hc.2.1.cacheF_nodup))).mpr hp⟩) hnone))
-    simp only [emdPhase2All, rhl_inline, weightedSupportSum_pure, hc, ↓reduceIte, hp0,
+    simp only [emdPhase2All, rhl_inline, weightedSupportSum_pure, Set.indicator_of_mem hc, hp0,
       add_zero, le_refl]
   | cons m ms ih =>
     simp only [emdPhase2All, rhl_inline]

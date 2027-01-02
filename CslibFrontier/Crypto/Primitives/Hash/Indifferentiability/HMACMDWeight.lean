@@ -107,20 +107,19 @@ private theorem hmacMDWeighted_P_step_outer {H B : Type}
             PMF.pure (y, { st with table := (p, y) :: st.table }) := by
           simp [hmacMDPhase1Handler, hlu, hnip, hnop, hop, he, htr, hcm]
         rw [heq, weightedSupportSum_pure]
-        split_ifs with h
-        · have hleaf := hmacMDGoodInv_cons_leaf hembedInv hc.2.1 hlu hnip hnop hop he htr
-            hc.2.1.cacheF_nodup hcm (fun _ _ => rfl)
-          have hpend := hmacMDPending_leaf_hit (st := st)
-            (st' := { st with table := (p, y) :: st.table })
-            rfl hc.2.1.cacheF_nodup (by simp [hcm]) hleaf.2.1 hleaf.2.2.1 hleaf.2.2.2
-          have hlen : ({ st with table := (p, y) :: st.table }).table.length +
-              hmacMDPending iv ipad opad embed { st with table := (p, y) :: st.table } =
-              st.table.length + hmacMDPending iv ipad opad embed st := by
-            dsimp only
-            rw [List.length_cons, hpend, Nat.add_assoc, Nat.add_comm 1]
-          rw [← hlen]
-          exact hg _ (heq ▸ by simp) h.1 h.2
-        · exact zero_le
+        refine Set.indicator_apply_le fun h => ?_
+        have hleaf := hmacMDGoodInv_cons_leaf hembedInv hc.2.1 hlu hnip hnop hop he htr
+          hc.2.1.cacheF_nodup hcm (fun _ _ => rfl)
+        have hpend := hmacMDPending_leaf_hit (st := st)
+          (st' := { st with table := (p, y) :: st.table })
+          rfl hc.2.1.cacheF_nodup (by simp [hcm]) hleaf.2.1 hleaf.2.2.1 hleaf.2.2.2
+        have hlen : ({ st with table := (p, y) :: st.table }).table.length +
+            hmacMDPending iv ipad opad embed { st with table := (p, y) :: st.table } =
+            st.table.length + hmacMDPending iv ipad opad embed st := by
+          dsimp only
+          rw [List.length_cons, hpend, Nat.add_assoc, Nat.add_comm 1]
+        rw [← hlen]
+        exact hg _ (heq ▸ by simp) h.1 h.2
       | none =>
         refine hmacMDWeighted_P_step_uniform (F := fun v => mdIndiffStepLeafMiss st p ms₀ v)
           f p st R g (by simp [hmacMDPhase1Handler, hlu, hnip, hnop, hop, he, htr, hcm]) hg
@@ -164,9 +163,7 @@ private theorem hmacMDWeighted_P_step {H B : Type}
     have heq : hmacMDPhase1Handler iv ipad opad embedInv (.inr (.inr p)) st = PMF.pure (y, st) := by
       simp [hmacMDPhase1Handler, hlu]
     rw [heq, weightedSupportSum_pure]
-    split_ifs with h
-    · exact hg _ (heq ▸ by simp) h.1 h.2
-    · exact zero_le
+    exact Set.indicator_apply_le fun h => hg _ (heq ▸ by simp) h.1 h.2
   | none =>
     by_cases hnip : p = (iv, ipad)
     · subst hnip
@@ -214,9 +211,7 @@ private theorem hmacMDWeighted_H_step {H B : Type}
         PMF.pure (z, { st with hQueries := ms :: st.hQueries }) := by
       simp [hmacMDPhase1Handler, hcm]
     rw [heq, weightedSupportSum_pure]
-    split_ifs with h
-    · exact hg _ (heq ▸ by simp) h.1 h.2
-    · exact zero_le
+    exact Set.indicator_apply_le fun h => hg _ (heq ▸ by simp) h.1 h.2
   | none =>
     have heq : hmacMDPhase1Handler iv ipad opad embedInv (.inr (.inl ms)) st =
         (PMF.uniformOfFintype H).map fun z => (z, mdIndiffStepHMiss st ms z) := by
@@ -237,7 +232,6 @@ private theorem hmacMDWeighted_H_step {H B : Type}
       simp [mdIndiffStepHMiss, hmacMDPending, hnone_m]
     rwa [hp, ← add_assoc, pow_succ, ← mul_assoc] at hs1
 
-open scoped Classical in
 private theorem hmacMDPhase2Blocks_weighted {H B : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     {iv : H} {ipad opad : B} {embed : H → B} {embedInv : B → Option H}
@@ -255,8 +249,8 @@ private theorem hmacMDPhase2Blocks_weighted {H B : Type}
   induction suf generalizing h st with
   | nil =>
     simp only [hmacMDPhase2Blocks, StateT.run_pure, PMF.monad_pure_eq_pure, mdEval_nil,
-      weightedSupportSum_pure]
-    rw [ite_eq_left ⟨hc, trivial⟩]
+      weightedSupportSum_pure, Set.indicator_of_mem (show hmacMDConsistent iv ipad opad embed f st ∧
+        h = h from ⟨hc, rfl⟩)]
     exact hg (h, st) (by simp [hmacMDPhase2Blocks, StateT.run_pure]) hc rfl
   | cons b bs ih =>
     simp only [hmacMDPhase2Blocks, StateT.run_bind, PMF.monad_bind_eq_bind, mdEval_cons]

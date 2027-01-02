@@ -58,7 +58,6 @@ theorem abs_sub_le_of_good_le {σ : Type*}
     constructor <;> linarith [hbound true, hbound false,
       toReal_true_add_toReal_false pReal, toReal_true_add_toReal_false pIdeal]
 
-open scoped Classical in
 /-- One-sided good-event dominance from weighted pointwise consistency over a random object
 `μ : PMF ι`: for a fixed outcome `b : α`, if every good supported `(b, s)` has extension weight
 `(w s)⁻¹` against `μ`, and for every `f : ι` the weighted sum over good `f`-consistent states is at
@@ -69,7 +68,8 @@ theorem toOuterMeasure_good_le_of_weighted {α ι σ : Type*}
     (hext : ∀ s, (b, s) ∈ pCoupled.support → ¬bad s →
       1 ≤ w s * μ.toOuterMeasure {f | agrees f s})
     (hpoint : ∀ f,
-      (∑' s : σ, if ¬bad s ∧ agrees f s then pCoupled (b, s) * w s else 0) ≤ realRun f b) :
+      (∑' s : σ, {s | ¬bad s ∧ agrees f s}.indicator (fun s => pCoupled (b, s) * w s) s) ≤
+        realRun f b) :
     pCoupled.toOuterMeasure {x | x.1 = b ∧ ¬bad x.2} ≤ (μ.bind realRun) b := by
   rw [_root_.PMF.toOuterMeasure_apply, tsum_prod',
     tsum_eq_single b fun b' hb' => by simp [hb'], _root_.PMF.bind_apply]
@@ -85,18 +85,16 @@ theorem toOuterMeasure_good_le_of_weighted {α ι σ : Type*}
     · simp [hs]
     · simp [hs, (_root_.PMF.apply_eq_zero_iff _ _).mpr fun hsupp => h ⟨hs, hsupp⟩]
 
-open scoped Classical in
 /-- Sum of `p a * w a` over outcomes `a` satisfying `Q a`. -/
 @[expose] noncomputable def weightedSupportSum {α : Type*} (p : _root_.PMF α) (Q : α → Prop)
     (w : α → ℝ≥0∞) : ℝ≥0∞ :=
-  ∑' a : α, p a * (if Q a then w a else 0)
+  ∑' a : α, p a * {x | Q x}.indicator w a
 
-open scoped Classical in
 /-- Weighted support sum under a point mass evaluates `w a` when `Q a` holds and `0` otherwise. -/
 @[simp]
 theorem weightedSupportSum_pure {α : Type*} (a : α) (Q : α → Prop) (w : α → ℝ≥0∞) :
-    weightedSupportSum (_root_.PMF.pure a) Q w = if Q a then w a else 0 :=
-  tsum_pure_mul a (fun x => if Q x then w x else 0)
+    weightedSupportSum (_root_.PMF.pure a) Q w = {x | Q x}.indicator w a :=
+  tsum_pure_mul a ({x | Q x}.indicator w)
 
 /-- Weighted support sum with the trivial predicate is the full weighted sum `∑' a, p a * w a`. -/
 theorem weightedSupportSum_univ_eq {α : Type*} (p : _root_.PMF α) (w : α → ℝ≥0∞) :
@@ -108,16 +106,19 @@ theorem weightedSupportSum_mono {α : Type*} {p : _root_.PMF α} {Q₁ Q₂ : α
     {w₁ w₂ : α → ℝ≥0∞}
     (hQ : ∀ a ∈ p.support, Q₁ a → Q₂ a)
     (hw : ∀ a ∈ p.support, Q₁ a → w₁ a ≤ w₂ a) :
-    weightedSupportSum p Q₁ w₁ ≤ weightedSupportSum p Q₂ w₂ := by
-  classical
-  exact tsum_mul_mono_support p fun a ha => by split_ifs <;> grind [zero_le]
+    weightedSupportSum p Q₁ w₁ ≤ weightedSupportSum p Q₂ w₂ :=
+  tsum_mul_mono_support p fun a ha =>
+    Set.indicator_apply_le fun h1 => by
+      rw [Set.indicator_of_mem (hQ a ha h1)]
+      exact hw a ha h1
 
 /-- Push a `weightedSupportSum` back along `PMF.map f`. -/
 theorem weightedSupportSum_map {α β : Type*} (p : _root_.PMF α) (f : α → β)
     (Q : β → Prop) (w : β → ℝ≥0∞) :
     weightedSupportSum (p.map f) Q w =
-      weightedSupportSum p (fun a => Q (f a)) (fun a => w (f a)) := by
-  classical exact tsum_map_mul p f (fun b => if Q b then w b else 0)
+      weightedSupportSum p (fun a => Q (f a)) (fun a => w (f a)) :=
+  (tsum_map_mul p f ({x | Q x}.indicator w)).trans <|
+    tsum_congr fun a => by by_cases h : Q (f a) <;> simp [h]
 
 /-- Pull a `weightedSupportSum` across `p.bind k` via backwards predicate propagation
 `hback : a ∈ p.support → b ∈ (k a).support → Q b → P a` and per-branch bound `hg`. -/
@@ -126,13 +127,14 @@ theorem weightedSupportSum_bind_le {α β : Type*} (p : _root_.PMF α) (k : α �
     (hback : ∀ a ∈ p.support, ∀ b ∈ (k a).support, Q b → P a)
     (hg : ∀ a ∈ p.support, P a → weightedSupportSum (k a) Q w ≤ g a) :
     weightedSupportSum (p.bind k) Q w ≤ weightedSupportSum p P g := by
-  classical
   rw [weightedSupportSum, weightedSupportSum, tsum_bind_mul]
   refine tsum_mul_mono_support p fun a ha => ?_
-  split_ifs with hpa
-  · exact hg a ha hpa
-  · exact (tsum_mul_eq_const_of_support (k a) fun b hb =>
-      ite_eq_right fun hqb => hpa (hback a ha b hb hqb)).le
+  by_cases hpa : P a
+  · rw [Set.indicator_of_mem hpa]
+    exact hg a ha hpa
+  · rw [Set.indicator_of_notMem hpa]
+    exact (tsum_mul_eq_const_of_support (k a) fun b hb =>
+      Set.indicator_of_notMem (fun hqb => hpa (hback a ha b hb hqb)) w).le
 
 /-- Single-branch weighted sum over `(PMF.uniformOfFintype α).map F` when only `v₀` can land in
 `Q`, bounded by `R * (Fintype.card α : ℝ≥0∞)` -> `R`. -/
@@ -141,13 +143,13 @@ theorem weightedSupportSum_uniformOfFintype_map_le {α β : Type*} [Fintype α] 
     (honly : ∀ v, v ≠ v₀ → ¬Q (F v))
     (hgood : Q (F v₀) → w (F v₀) ≤ R * (Fintype.card α : ℝ≥0∞)) :
     weightedSupportSum ((uniformOfFintype α).map F) Q w ≤ R := by
-  classical
   rw [weightedSupportSum_map, weightedSupportSum,
     tsum_eq_single v₀ fun v hv => by simp [honly v hv], uniformOfFintype_apply]
-  split_ifs with hv
-  · exact (mul_le_mul_of_nonneg_left (hgood hv) zero_le).trans_eq <| by
+  by_cases hv : Q (F v₀)
+  · rw [Set.indicator_of_mem hv]
+    exact (mul_le_mul_of_nonneg_left (hgood hv) zero_le).trans_eq <| by
       rw [mul_left_comm, ENNReal.inv_mul_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
         (ENNReal.natCast_ne_top _), mul_one]
-  · simp
+  · simp [hv]
 
 end Cslib.Probability.PMF

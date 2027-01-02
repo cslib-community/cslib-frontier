@@ -149,9 +149,7 @@ private theorem mdWeighted_P_step {M H B : Type} [DecidableEq M]
     have heq : mdIndiffPhase1Handler iv pfInv (.inr (.inr p)) st = PMF.pure (y, st) := by
       simp [mdIndiffPhase1Handler, hlu]
     rw [heq, weightedSupportSum_pure]
-    split_ifs with h
-    · exact hg _ (heq ▸ by simp) h.1 h.2
-    · exact zero_le
+    exact Set.indicator_apply_le fun h => hg _ (heq ▸ by simp) h.1 h.2
   | none =>
     cases htr : st.tree p.1 with
     | none =>
@@ -171,21 +169,20 @@ private theorem mdWeighted_P_step {M H B : Type} [DecidableEq M]
               PMF.pure (y, { st with table := (p, y) :: st.table }) := by
             simp [mdIndiffPhase1Handler, hlu, htr, hi, hcm]
           rw [heq, weightedSupportSum_pure]
-          split_ifs with h
-          · have hleaf := mdIndiffGoodInv_cons_leaf hpf hc.2.1 hlu htr hpfm hc.2.1.cacheF_nodup
-              hcm (fun _ _ => rfl)
-            have hpend := mdIndiffPendingCount_leaf_hit
-              (walk := fun T m => mdIndiffWalk T iv (pf m)) (st := st)
-              (st' := { st with table := (p, y) :: st.table })
-              rfl hc.2.1.cacheF_nodup (by simp [hcm]) hleaf.2.1 hleaf.2.2.1 hleaf.2.2.2
-            have hlen : ({ st with table := (p, y) :: st.table }).table.length +
-                mdIndiffPending iv pf { st with table := (p, y) :: st.table } =
-                st.table.length + mdIndiffPending iv pf st := by
-              rw [mdIndiffPending, mdIndiffPending, hpend, List.length_cons]
-              omega
-            rw [← hlen]
-            exact hg _ (heq ▸ by simp) h.1 h.2
-          · exact zero_le
+          refine Set.indicator_apply_le fun h => ?_
+          have hleaf := mdIndiffGoodInv_cons_leaf hpf hc.2.1 hlu htr hpfm hc.2.1.cacheF_nodup
+            hcm (fun _ _ => rfl)
+          have hpend := mdIndiffPendingCount_leaf_hit
+            (walk := fun T m => mdIndiffWalk T iv (pf m)) (st := st)
+            (st' := { st with table := (p, y) :: st.table })
+            rfl hc.2.1.cacheF_nodup (by simp [hcm]) hleaf.2.1 hleaf.2.2.1 hleaf.2.2.2
+          have hlen : ({ st with table := (p, y) :: st.table }).table.length +
+              mdIndiffPending iv pf { st with table := (p, y) :: st.table } =
+              st.table.length + mdIndiffPending iv pf st := by
+            rw [mdIndiffPending, mdIndiffPending, hpend, List.length_cons]
+            omega
+          rw [← hlen]
+          exact hg _ (heq ▸ by simp) h.1 h.2
         | none =>
           refine hstep_map (by simp [mdIndiffPhase1Handler, hlu, htr, hi, hcm]) fun _ =>
             mdStepLeafMiss_weight_eq hpf hc.2.1 hlu htr hpfm hcm
@@ -220,7 +217,6 @@ private theorem mdWeighted_H_step {M H B : Type} [DecidableEq M]
       simp [mdIndiffStepHMiss, mdIndiffPending, mdIndiffPendingCount, hnone_m])
     R g (fun y hy hcons heq => by simpa only [pow_add] using hg y hy hcons heq)
 
-open scoped Classical in
 private theorem mdPhase2Blocks_weighted {M H B : Type} [DecidableEq M]
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     {iv : H} {pf : M → List B} (hpf : IsPrefixFreeEncoding pf)
@@ -237,7 +233,7 @@ private theorem mdPhase2Blocks_weighted {M H B : Type} [DecidableEq M]
       (Fintype.card H : ℝ≥0∞) ^ (st.table.length + mdIndiffPending iv pf st) := by
   induction suf generalizing pref h st with
   | nil =>
-    simp only [mdIndiffPhase2Blocks, rhl_inline, weightedSupportSum_pure, ite_eq_left hc]
+    simp only [mdIndiffPhase2Blocks, rhl_inline, weightedSupportSum_pure, Set.indicator_of_mem hc]
     exact hg (h, st) (by simp only [mdIndiffPhase2Blocks, rhl_inline, PMF.mem_support_pure_iff]) hc
   | cons b bs ih =>
     simp only [mdIndiffPhase2Blocks, rhl_inline]
@@ -285,7 +281,7 @@ private theorem mdPhase2All_weighted {M H B : Type} [DecidableEq M]
         List.not_mem_nil (hpend p.1 (Option.isSome_iff_exists.mpr ⟨p.2,
           (List.lookup_eq_some_iff_mem (List.nodup_iff_pairwise_ne.mpr
             (List.pairwise_map.mpr hc.2.1.cacheF_nodup))).mpr hp⟩) hnone))
-    simp only [mdIndiffPhase2All, rhl_inline, weightedSupportSum_pure, hc, ↓reduceIte, hp0,
+    simp only [mdIndiffPhase2All, rhl_inline, weightedSupportSum_pure, Set.indicator_of_mem hc, hp0,
       add_zero, le_refl]
   | cons m ms ih =>
     simp only [mdIndiffPhase2All, rhl_inline]

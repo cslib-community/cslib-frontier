@@ -146,9 +146,7 @@ private theorem haifaWeighted_P_step {H B S : Type}
     have heq : haifaPhase1Handler finalBlock (.inr (.inr p)) st = PMF.pure (y, st) := by
       simp [haifaPhase1Handler, hlu]
     rw [heq, weightedSupportSum_pure]
-    split_ifs with h
-    · exact hg _ (heq ▸ by simp) h.1 h.2
-    · exact zero_le
+    exact Set.indicator_apply_le fun h => hg _ (heq ▸ by simp) h.1 h.2
   | none =>
     cases hctr : p.ctr with
     | block i =>
@@ -177,19 +175,18 @@ private theorem haifaWeighted_P_step {H B S : Type}
                   PMF.pure (y, { st with table := (p, y) :: st.table }) := by
                 simp [haifaPhase1Handler, hlu, hctr, hfb, htr, hlen, hcm]
               rw [heq, weightedSupportSum_pure]
-              split_ifs with h
-              · have hleaf := haifaGoodInv_cons_leaf hc.2.1 hlu hctr hfb htr
-                  hc.2.1.cacheF_nodup hcm (fun _ _ => rfl)
-                have hpend := haifaPending_leaf_hit (st := st)
-                  (st' := { st with table := (p, y) :: st.table })
-                  rfl hc.2.1.cacheF_nodup (by simp [hcm]) hleaf.2.1 hleaf.2.2.1 hleaf.2.2.2
-                have hlen_eq : ({ st with table := (p, y) :: st.table }).table.length +
-                    haifaPending iv finalBlock { st with table := (p, y) :: st.table } =
-                    st.table.length + haifaPending iv finalBlock st := by
-                  simp only [List.length_cons]; omega
-                rw [← hlen_eq]
-                exact hg _ (heq ▸ by simp) h.1 h.2
-              · exact zero_le
+              refine Set.indicator_apply_le fun h => ?_
+              have hleaf := haifaGoodInv_cons_leaf hc.2.1 hlu hctr hfb htr
+                hc.2.1.cacheF_nodup hcm (fun _ _ => rfl)
+              have hpend := haifaPending_leaf_hit (st := st)
+                (st' := { st with table := (p, y) :: st.table })
+                rfl hc.2.1.cacheF_nodup (by simp [hcm]) hleaf.2.1 hleaf.2.2.1 hleaf.2.2.2
+              have hlen_eq : ({ st with table := (p, y) :: st.table }).table.length +
+                  haifaPending iv finalBlock { st with table := (p, y) :: st.table } =
+                  st.table.length + haifaPending iv finalBlock st := by
+                simp only [List.length_cons]; omega
+              rw [← hlen_eq]
+              exact hg _ (heq ▸ by simp) h.1 h.2
             | none =>
               refine haifaWeighted_P_step_map f p st R g
                 (by simp [haifaPhase1Handler, hlu, hctr, hfb, htr, hlen, hcm])
@@ -217,9 +214,7 @@ private theorem haifaWeighted_H_step {H B S : Type}
   cases hcm : st.cacheF.lookup sm with
   | some z =>
     simp only [haifaPhase1Handler, hcm, weightedSupportSum_pure]
-    split_ifs with h
-    · exact hg _ (by simp [haifaPhase1Handler, hcm]) h.1 h.2
-    · exact zero_le
+    exact Set.indicator_apply_le fun h => hg _ (by simp [haifaPhase1Handler, hcm]) h.1 h.2
   | none =>
     have heq : haifaPhase1Handler finalBlock (.inr (.inl sm)) st = (PMF.uniformOfFintype H).map
         fun z => (z, haifaStepHMiss st sm z) := by simp [haifaPhase1Handler, hcm]
@@ -245,7 +240,6 @@ private theorem haifaConsistent_of_mono {H B S : Type}
   ⟨hybad, hinv hybad, fun e he => hcons.2.2.1 e (hmon.2.1 e he),
     fun s m v he => hcons.2.2.2 s m v (hmon.2.2 _ he)⟩
 
-open scoped Classical in
 private theorem haifaPhase2EncodeBlocks_weighted {H B S : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B] [DecidableEq S] {K : ℕ}
     {iv : H} {finalBlock : B} (f : HAIFAQuery H B S K → H)
@@ -262,7 +256,7 @@ private theorem haifaPhase2EncodeBlocks_weighted {H B S : Type}
   induction bs generalizing pref i h st with
   | nil =>
     simpa only [haifaEncodeBlocks, haifaPhase2Steps, StateT.run_pure, PMF.monad_pure_eq_pure,
-      weightedSupportSum_pure, ite_eq_left_iff.mpr fun h' => absurd hc h'] using
+      weightedSupportSum_pure, Set.indicator_of_mem hc] using
       hg (h, st) (by simp [haifaEncodeBlocks, haifaPhase2Steps, StateT.run_pure]) hc
   | cons b rest ih =>
     have hi : i < K := by simp only [List.length_cons] at hle; omega
