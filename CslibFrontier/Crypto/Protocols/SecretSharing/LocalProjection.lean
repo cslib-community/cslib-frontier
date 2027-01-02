@@ -11,10 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Basic
 public import Mathlib.Algebra.Module.Pi
 public import Mathlib.Algebra.Module.Submodule.Basic
-import Mathlib.Data.Finset.Powerset
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.EquivFin
-import Mathlib.Logic.Equiv.Basic
 
 /-!
 # Reply size for independent approvals with additive reconstruction
