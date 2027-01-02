@@ -22,9 +22,10 @@ when it has not been claimed. So the instances on which a given player has a win
 problem in `PSPACE` when the cells, the winning rule on the boards of plays and the player are
 polynomial-time (`Cslib.Complexity.PositionalGame.exists_isWinning_mem_PSPACE`).
 
-`Cslib.Complexity.PositionalGame.setCompleted` and `Cslib.Complexity.PositionalGame.setCompleted_iff`
-factor the common polynomial-time check of whether a player has claimed every in-board cell of some
-set in a hypergraph (shared by `AvoiderEnforcer` and `MakerBreaker`).
+`Cslib.Complexity.PositionalGame.setCompleted` and
+`Cslib.Complexity.PositionalGame.setCompleted_iff` factor the common polynomial-time check of
+whether a player has claimed every in-board cell of some set in a hypergraph (shared by
+`AvoiderEnforcer` and `MakerBreaker`).
 
 ## Main definitions
 

@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.MakerBreaker.Basic
 public import CslibFrontier.Computability.Complexity.Classes.Space
-import CslibFrontier.Computability.Complexity.Classes.Space.PositionalGame
+public import CslibFrontier.Computability.Complexity.Classes.Space.PositionalGame
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Tactic.PolyTime
 
@@ -49,7 +49,7 @@ position if Maker moved first, and at an odd position otherwise. -/
 theorem won_iff {x : MakerBreakerInstance} {h : List ℕ} :
     won x h = true ↔ MakerWon x.winningSets (Board.ofHistory x.first x.first.other h) := by
   have hother : x.first.other = if x.makerFirst then .breaker else .maker := by
-    cases x.makerFirst <;> rfl
+    cases h : x.makerFirst <;> simp [MakerBreakerInstance.first, MakerBreakerRole.other, h]
   rw [won, PositionalGame.setCompleted_iff (owner := MakerBreakerRole.maker)
     (opponent := MakerBreakerRole.breaker) (by decide), hother]
   rfl

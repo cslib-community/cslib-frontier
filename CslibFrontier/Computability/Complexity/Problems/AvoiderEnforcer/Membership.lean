@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.AvoiderEnforcer.Basic
 public import CslibFrontier.Computability.Complexity.Classes.Space
-import CslibFrontier.Computability.Complexity.Classes.Space.PositionalGame
+public import CslibFrontier.Computability.Complexity.Classes.Space.PositionalGame
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Tactic.PolyTime
 
@@ -54,7 +54,7 @@ def lost (x : AvoiderEnforcerInstance) (h : List ℕ) : Bool :=
 theorem lost_iff {x : AvoiderEnforcerInstance} {h : List ℕ} :
     lost x h = true ↔ AvoiderLost x.avoiderSets (Board.ofHistory x.first x.first.other h) := by
   have hother : x.first.other = if x.avoiderFirst then .enforcer else .avoider := by
-    cases x.avoiderFirst <;> rfl
+    cases h : x.avoiderFirst <;> simp [AvoiderEnforcerInstance.first, Role.other, h]
   rw [lost, PositionalGame.setCompleted_iff (owner := Role.avoider) (opponent := Role.enforcer)
     (by decide), hother]
   rfl
