@@ -7,7 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelTransducer
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.TransducerDefs
 
 /-!
 # Copying states of a finite-state transducer
