@@ -245,6 +245,9 @@ public theorem salted_vs_unsalted_puncturable_pke_separation :
     (∃ (hS : Fintype.card (ZMod 3) * Fintype.card (ZMod 3) ≤ 9),
       (unsaltedPunPKETableAdversary (Tag := Bool) (G := ZMod 3) (Req := BitString 1) (q := 3)
         (mLen := 0) (1 : ZMod 3) false (fun _ => false) hS).IsQueryBounded 0 ∧
+      (unsaltedPunPKETableAdversary (Tag := Bool) (G := ZMod 3)
+        (Req := BitString 1 × BitString 1) (q := 3) (mLen := 0)
+        (1 : ZMod 3) false (fun _ => false, fun _ => true) hS).IsQueryBounded 0 ∧
       (Game.advantage
         (saltedPunPKERealGame (Salt := Unit) (Tag := Bool) 3 (1 : ZMod 3)
           (unsaltedPunPKETableAdversary (Tag := Bool) (G := ZMod 3) (Req := BitString 1) (q := 3)
@@ -275,7 +278,8 @@ public theorem salted_vs_unsalted_puncturable_pke_separation :
   have hS : Fintype.card (ZMod 3) * Fintype.card (ZMod 3) ≤ 9 := by simp [ZMod.card]
   have hg3 : Function.Injective (fun k : ZMod 3 => k • (1 : ZMod 3)) := by
     have h1 : ∀ z : ZMod 3, z • (1 : ZMod 3) = z := by decide
-    intro x y h; simpa only [h1] using h
+    intro x y h
+    simpa only [h1] using h
   have haux {adv : ℝ}
       (h : adv ≤ (512 : ℝ) / ((Fintype.card (BitString 20) : ℝ) * (3 : ℝ) ^ 2) +
         2 * (1 - Real.exp (-(Real.log 2 * ((9 : ℝ) + 5) * (1 : ℝ) / (512 : ℝ)))) +
@@ -284,9 +288,13 @@ public theorem salted_vs_unsalted_puncturable_pke_separation :
     have hlin := Real.add_one_le_exp (-(Real.log 2 * ((9 : ℝ) + 5) * (1 : ℝ) / (512 : ℝ)))
     have hlog : Real.log 2 ≤ 1 := by
       linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)]
-    have h2pow : (2 : ℝ) ^ (-(5 : ℝ)) = 1 / 32 := by rw [Real.rpow_neg zero_le_two]; norm_num
-    rw [hSalt, h2pow] at h; linarith
+    have h2pow : (2 : ℝ) ^ (-(5 : ℝ)) = 1 / 32 := by
+      rw [Real.rpow_neg zero_le_two]
+      norm_num
+    rw [hSalt, h2pow] at h
+    linarith
   refine ⟨⟨hS, isQueryBounded_unsaltedPunPKETableAdversary _ _ _ hS,
+    isQueryBounded_unsaltedPunPKETableAdversary _ _ _ hS,
     advantage_unsaltedPunPKETableAdversary_realRand_eq _ _ hS,
     advantage_unsaltedPunPKETableAdversary_lr_eq _ _ hS⟩, ?_, ?_⟩
   · intro State A hA
@@ -311,33 +319,34 @@ soundness on `ZMod 17`, `Tag = Bool`. -/
 private example :
     let H : SaltedPunPKEDomain Unit Bool (ZMod 17) → BitString 2 := fun _ _ => false
     let x : Bool → ZMod 17 := fun b => if b then 5 else 3
-    let sk : SaltedPunPKEKey Bool 17 := puncList (fun t => some (x t)) [true]
-    let pk : SaltedPunPKEPublicKey Bool (ZMod 17) := fun t => x t • (1 : ZMod 17)
+    let kp := punKeyGen (1 : ZMod 17) x
+    let sk : SaltedPunPKEKey Bool 17 := puncList kp.2 [true]
     let m : BitString 2 := fun i => decide (i.val = 0)
     saltedPunPKEDecrypt (q := 17) (1 : ZMod 17) H () sk
-        (saltedPunPKEEncrypt (q := 17) (1 : ZMod 17) H () pk false 7 m) = some m ∧
+        (saltedPunPKEEncrypt (q := 17) (1 : ZMod 17) H () kp.1 false 7 m) = some m ∧
       saltedPunPKEDecrypt (q := 17) (1 : ZMod 17) H () sk
-        (saltedPunPKEEncrypt (q := 17) (1 : ZMod 17) H () pk true 7 m) = none := by
-  intro H x sk pk m
+        (saltedPunPKEEncrypt (q := 17) (1 : ZMod 17) H () kp.1 true 7 m) = none := by
+  intro H x kp sk m
   exact ⟨saltedPunPKEDecrypt_encrypt_of_not_mem (q := 17) (1 : ZMod 17) H () x [true]
       (by decide) 7 m,
-    saltedPunPKEDecrypt_of_mem (q := 17) (1 : ZMod 17) H () (fun t => some (x t)) [true]
+    saltedPunPKEDecrypt_of_mem (q := 17) (1 : ZMod 17) H () kp.2 [true]
       (by decide)⟩
 
 private theorem injective_smul_one_zmod (p : ℕ) [Fact p.Prime] :
     Function.Injective (fun k : ZMod p => k • (1 : ZMod p)) := by
-  intro x y h; simpa [smul_eq_mul] using h
+  intro x y h
+  simpa [smul_eq_mul] using h
 
 private def dummyOnline {Salt Req : Type} {p mLen : ℕ} (req : Req) :
-    SaltedPunPKEOnline Salt Bool (ZMod p) Unit Req p mLen := fun c =>
-  match c.2.2 with
-  | none => ProbOracleComp.query (c.1, false, c.2.1 false, 0, 0) >>=
-      fun _ => pure (Sum.inl ((false, [], req), ()))
-  | some _ => pure (Sum.inr false)
+    SaltedPunPKEOnline Salt Bool (ZMod p) Unit Req p mLen
+  | (a, pk, none) =>
+    ProbOracleComp.query (a, false, pk false, 0, 0) >>= fun _ =>
+      pure (Sum.inl ((false, [], req), ()))
+  | (_, _, some _) => pure (Sum.inr false)
 
 private theorem dummyOnline_isQueryBounded {Salt Req : Type} {p mLen : ℕ} (req : Req) :
-    ∀ c, (dummyOnline (Salt := Salt) (p := p) (mLen := mLen) req c).IsQueryBounded 1 := fun c => by
-  dsimp only [dummyOnline]; cases c.2.2
+    ∀ c, (dummyOnline (Salt := Salt) (p := p) (mLen := mLen) req c).IsQueryBounded 1 := by
+  rintro ⟨_, _, _ | _⟩
   · exact (IsQueryBounded.query _).bind fun _ => .pure _ 0
   · exact .pure _ 1
 
@@ -347,22 +356,13 @@ private theorem dummy_isQueryBounded {Salt Req : Type} {p mLen S : ℕ}
       SaltedPunPKEAdversary Salt Bool (ZMod p) Unit Req p mLen S).IsQueryBounded 1 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ => dummyOnline_isQueryBounded req
 
-private theorem eval_eq_one_of_support_eq {α : Type} (μ : PMF α) (a : α)
-    (h : ∀ x ∈ μ.support, x = a) : (μ a).toReal = 1 := by
-  have h1 : μ a = 1 := by
-    have hs := μ.tsum_coe
-    rw [tsum_eq_single a fun z hz => by
-      by_contra hz0; exact hz (h z ((μ.mem_support_iff z).mpr hz0))] at hs
-    exact hs
-  simp [h1]
-
-private theorem prob_dummy_ecies_zero {Salt Req : Type} {p mLen : ℕ} [Fact p.Prime]
+private theorem support_dummy_ecies_eq_zero {Salt Req : Type} {p mLen : ℕ} [Fact p.Prime]
     (req : Req) (a : Salt) (gStar : Bool) (pk u : ZMod p)
-    (H : SaltedPunPKEDomain Salt Bool (ZMod p) → BitString mLen) :
-    ((ProbComp.eval ((SaltedECIES.eciesToCDH 1
-        (wrapPunToECIES (1 : ZMod p) (dummyOnline req))
-        ((a, gStar), pk, u)).run fun d => pure (H (punDomainEquiv Salt Bool (ZMod p) d))))
-      0).toReal = 1 := by
+    (H : SaltedPunPKEDomain Salt Bool (ZMod p) → BitString mLen) {w : ZMod p}
+    (hw : w ∈ (ProbComp.eval ((SaltedECIES.eciesToCDH 1
+      (wrapPunToECIES (1 : ZMod p) (dummyOnline req))
+      ((a, gStar), pk, u)).run fun d => pure (H (punDomainEquiv Salt Bool (ZMod p) d)))).support) :
+    w = 0 := by
   have htrace (q : SaltedECIES.SaltedECIESDomain (Salt × Bool) (ZMod p))
       (s : List (SaltedECIES.SaltedECIESDomain (Salt × Bool) (ZMod p))) :
       ((OracleComp.traceHandler
@@ -372,9 +372,9 @@ private theorem prob_dummy_ecies_zero {Salt Req : Type} {p mLen : ℕ} [Fact p.P
           (fun d _ => [d]) q).run s).run
         (fun d => pure (H (punDomainEquiv Salt Bool (ZMod p) d))) =
       pure (H (punDomainEquiv Salt Bool (ZMod p) q), [q] ++ s) := by
-    dsimp only [StateT.run]; rw [OracleComp.traceHandler_apply]
+    dsimp only [StateT.run]
+    rw [OracleComp.traceHandler_apply]
     simp only [map_eq_pure_bind, run_bind, run_query, run_pure, pure_bind]
-  refine eval_eq_one_of_support_eq _ 0 fun w hw => ?_
   simp only [SaltedECIES.eciesToCDH, wrapPunToECIES, dummyOnline, liftPunQuery,
     simulate_bind, simulate_query, simulate_pure, run_bind, run_sample, run_pure,
     run_simulateState, runState_bind, runState_sample, runState_query, runState_pure,
@@ -383,41 +383,34 @@ private theorem prob_dummy_ecies_zero {Salt Req : Type} {p mLen : ℕ} [Fact p.P
     PMF.support_pure, Set.mem_singleton_iff] at hw
   rcases hw with ⟨log, ⟨⟨r1, l1⟩, h1, hlog⟩, i, _, hi⟩
   rcases h1 with ⟨_, ⟨xRest, _, rfl⟩, _, ⟨_, rfl, rfl⟩, hrest⟩
-  have hl1 : ∀ q ∈ l1, q.2.2.2 = 0 := by
+  have hl1 : l1 = [((a, false), if false = gStar then pk else xRest false • 1, 0, 0)] := by
     by_cases htag : false = gStar
     · simp only [htag, ↓reduceIte, runState_pure] at hrest
       change (r1, l1) ∈ (ProbComp.eval (pure _)).support at hrest
       simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff,
-        Prod.mk.injEq] at hrest
-      intro q hq
-      rw [hrest.2, List.append_nil, List.mem_singleton] at hq
-      subst hq; rfl
+        Prod.mk.injEq, List.append_nil] at hrest
+      simpa only [htag, ↓reduceIte, punDomainEquiv, Equiv.coe_fn_symm_mk] using hrest.2
     · simp only [htag, ↓reduceIte, runState_bind, runState_sample, runState_pure] at hrest
       change (r1, l1) ∈ (ProbComp.eval
         ((($ᵗ Bool) >>= fun b => pure (b, _)) >>= fun p => pure (Sum.inr p.1, p.2))).support
         at hrest
       simp only [ProbComp.eval_bind, PMF.mem_support_bind_iff, ProbComp.eval_pure,
-        PMF.support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at hrest
+        PMF.support_pure, Set.mem_singleton_iff, Prod.mk.injEq, List.append_nil] at hrest
       rcases hrest with ⟨_, ⟨_, _, rfl⟩, _, hlog1⟩
-      intro q hq
-      rw [hlog1, List.append_nil, List.mem_singleton] at hq
-      subst hq; rfl
-  have hlog0 : ∀ q ∈ log, q.2.2.2 = 0 := by
+      simpa only [htag, ↓reduceIte, punDomainEquiv, Equiv.coe_fn_symm_mk] using hlog1
+  have hlog_eq : log = l1 := by
     cases r1 with
     | inr _ =>
       simp only [run_pure, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hlog
-      exact hlog ▸ hl1
+      exact hlog
     | inl _ =>
       simp only [run_bind, run_sample, run_pure, ProbComp.eval_bind, PMF.mem_support_bind_iff,
         ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hlog
       rcases hlog with ⟨_, _, hlog'⟩
-      exact hlog' ▸ hl1
-  rw [hi, List.getD]
-  cases hopt : (log.map fun q => q.2.2.2)[i.val]? with
-  | none => rfl
-  | some val =>
-    rcases List.mem_map.mp (List.mem_of_getElem? hopt) with ⟨q, hq, hqw⟩
-    exact hqw.symm.trans (hlog0 q hq)
+      exact hlog'
+  rw [hi, List.getD, hlog_eq, hl1]
+  rcases i with ⟨iv, _⟩
+  cases iv <;> rfl
 
 private theorem card_mul_zero_le (p : ℕ) [Fact p.Prime] :
     ((Finset.univ.filter fun zr : ZMod p × ZMod p => zr.2 * zr.1 = 0).card : ℝ) ≤ 2 * (p : ℝ) := by
@@ -432,7 +425,7 @@ private theorem card_mul_zero_le (p : ℕ) [Fact p.Prime] :
   have hnat : (Finset.univ.filter fun zr : ZMod p × ZMod p => zr.2 * zr.1 = 0).card ≤ p + p :=
     (Finset.card_le_card hsub).trans ((Finset.card_union_le _ _).trans
       ((add_le_add Finset.card_image_le Finset.card_image_le).trans_eq (by simp [ZMod.card])))
-  have : ((Finset.univ.filter fun zr : ZMod p × ZMod p => zr.2 * zr.1 = 0).card : ℝ) ≤
+  have hreal : ((Finset.univ.filter fun zr : ZMod p × ZMod p => zr.2 * zr.1 = 0).card : ℝ) ≤
       (p : ℝ) + (p : ℝ) := by exact_mod_cast hnat
   linarith
 
@@ -440,7 +433,8 @@ private theorem prob_dummy_extract_cdh_le {Salt Req : Type} {p mLen P : ℕ}
     [Fact p.Prime] [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     (O : BitFixingOracle (SaltedPunPKEDomain Salt Bool (ZMod p)) (BitString mLen) P) (req : Req) :
     (Game.succProbability (evalAgainstOracle O.toPMF
-      (saltedPunPKEExtractCDHExp p (1 : ZMod p) 1 (dummyOnline req))) : ℝ) ≤ 2 / (p : ℝ) := by
+      (saltedPunPKEExtractCDHExperiment p (1 : ZMod p) 1 (dummyOnline req))) : ℝ) ≤
+      2 / (p : ℝ) := by
   have hcell (a : Salt) (gStar : Bool) (x r : ZMod p)
       (H : SaltedPunPKEDomain Salt Bool (ZMod p) → BitString mLen) :
       (∑ w : ZMod p,
@@ -454,65 +448,36 @@ private theorem prob_dummy_extract_cdh_le {Salt Req : Type} {p mLen P : ℕ}
     · rw [ite_eq_left hrx, ← Probability.PMF.bind_apply_toReal]
       exact PMF.toReal_apply_le_one _ true
     · rw [ite_eq_right hrx]
-      let μ := ProbComp.eval ((SaltedECIES.eciesToCDH 1
-        (wrapPunToECIES (1 : ZMod p) (dummyOnline req))
-        ((a, gStar), x • (1 : ZMod p), r • (1 : ZMod p))).run
-        fun d => pure (H (punDomainEquiv Salt Bool (ZMod p) d)))
-      have h0 := prob_dummy_ecies_zero req a gStar (x • (1 : ZMod p)) (r • (1 : ZMod p)) H
-      have hpair : (μ 0).toReal + (μ (r * x)).toReal ≤ 1 := by
-        rw [← Probability.PMF.sum_toReal μ, ← Finset.sum_pair (f := fun w => (μ w).toReal)
-          (Ne.symm hrx)]
-        exact Finset.sum_le_univ_sum_of_nonneg fun _ => ENNReal.toReal_nonneg
-      have hz : (μ (r * x)).toReal = 0 := by linarith [ENNReal.toReal_nonneg (a := μ (r * x))]
-      have hval (w : ZMod p) :
-          (μ w).toReal * ((PMF.pure (decide (w = (r * x) • (1 : ZMod p)))) true).toReal =
-          if w = r * x then (μ (r * x)).toReal else 0 := by
-        by_cases hw : w = r * x
-        · subst hw; simp [PMF.pure_apply]
-        · simp [hw, PMF.pure_apply]
-      rw [Finset.sum_congr rfl fun w _ => hval w, Finset.sum_ite_eq',
-        ite_eq_left (Finset.mem_univ _), hz]
-  rw [Game.coe_succProbability, saltedPunPKEExtractCDHExp, evalAgainstOracle,
-    Probability.PMF.bind_apply_toReal]
+      refine le_of_eq (Finset.sum_eq_zero fun w _ => ?_)
+      by_cases hw : w = r * x
+      · subst hw
+        have hz := (PMF.apply_eq_zero_iff _ (r * x)).mpr fun hm =>
+          hrx (support_dummy_ecies_eq_zero req a gStar (x • (1 : ZMod p)) (r • (1 : ZMod p)) H hm)
+        rw [smul_eq_mul, mul_one, smul_eq_mul, mul_one] at hz
+        simp [hz]
+      · simp [hw, PMF.pure_apply]
   have hcard : (Fintype.card (ZMod p) : ℝ) = (p : ℝ) := by exact_mod_cast ZMod.card p
   have hp_pos : (0 : ℝ) < (p : ℝ) := Nat.cast_pos.mpr (Fact.out : p.Prime).pos
   have hxr : (∑ x : ZMod p, ∑ r : ZMod p, if r * x = 0 then (1 : ℝ) else 0) ≤ 2 * (p : ℝ) := by
-    rw [← Fintype.sum_prod_type', Finset.sum_boole]; exact card_mul_zero_le p
-  have hH (H : SaltedPunPKEDomain Salt Bool (ZMod p) → BitString mLen) :
-      ((ProbComp.eval ((ProbOracleComp.simulate
-        (fun d => ProbOracleComp.query (punDomainEquiv Salt Bool (ZMod p) d))
-        (SaltedECIES.saltedECIESExtractCDHExperiment (Salt := Salt × Bool) p (1 : ZMod p) 1
-          (wrapPunToECIES (1 : ZMod p) (dummyOnline req)))).run
-        fun d => pure (H d))) true).toReal ≤ 2 / (p : ℝ) := by
-    simp only [run_simulate, run_query, SaltedECIES.saltedECIESExtractCDHExperiment,
-      SaltedECIES.saltedCDHExperiment, run_bind, run_sample, run_pure,
-      ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-      Probability.PMF.bind_apply_toReal, Probability.PMF.uniformOfFintype_apply_toReal, hcard]
-    refine (Finset.sum_le_sum fun ag _ => mul_le_mul_of_nonneg_left
-      (Finset.sum_le_sum fun x _ => mul_le_mul_of_nonneg_left
-        (Finset.sum_le_sum fun r _ => mul_le_mul_of_nonneg_left
-          (by convert hcell ag.1 ag.2 x r H) (by positivity))
-        (by positivity))
-      (by positivity)).trans ?_
-    simp_rw [← Finset.mul_sum]
-    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-    have hst : (Fintype.card (Salt × Bool) : ℝ)⁻¹ * (Fintype.card (Salt × Bool) : ℝ) = 1 :=
-      inv_mul_cancel₀ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-    calc (Fintype.card (Salt × Bool) : ℝ)⁻¹ *
-            ((p : ℝ)⁻¹ * ((p : ℝ)⁻¹ * ((Fintype.card (Salt × Bool) : ℝ) *
-              ∑ x : ZMod p, ∑ r : ZMod p, if r * x = 0 then (1 : ℝ) else 0)))
-        = ((Fintype.card (Salt × Bool) : ℝ)⁻¹ * (Fintype.card (Salt × Bool) : ℝ)) *
-            ((p : ℝ)⁻¹ * ((p : ℝ)⁻¹ *
-              ∑ x : ZMod p, ∑ r : ZMod p, if r * x = 0 then (1 : ℝ) else 0)) := by ring
-      _ = (p : ℝ)⁻¹ * ((p : ℝ)⁻¹ *
-            ∑ x : ZMod p, ∑ r : ZMod p, if r * x = 0 then (1 : ℝ) else 0) := by
-          rw [hst, one_mul]
-      _ ≤ (p : ℝ)⁻¹ * ((p : ℝ)⁻¹ * (2 * (p : ℝ))) :=
-          mul_le_mul_of_nonneg_left
-            (mul_le_mul_of_nonneg_left hxr (by positivity)) (by positivity)
-      _ = 2 / (p : ℝ) := by field_simp [hp_pos.ne']
-  exact (Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left (hH H) ENNReal.toReal_nonneg).trans
+    rw [← Fintype.sum_prod_type', Finset.sum_boole]
+    exact card_mul_zero_le p
+  rw [Game.coe_succProbability, saltedPunPKEExtractCDHExperiment, evalAgainstOracle,
+    Probability.PMF.bind_apply_toReal]
+  refine (Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg).trans
     (sum_pmf_mul_const _ _).le
+  simp only [run_simulate, run_query, SaltedECIES.saltedECIESExtractCDHExperiment,
+    SaltedECIES.saltedCDHExperiment, run_bind, run_sample, run_pure, ProbComp.eval_bind,
+    ProbComp.eval_uniform, ProbComp.eval_pure, Probability.PMF.bind_apply_toReal,
+    Probability.PMF.uniformOfFintype_apply_toReal, hcard]
+  refine (Finset.sum_le_sum fun ag _ => mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun x _ =>
+    mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun r _ => mul_le_mul_of_nonneg_left
+      (by convert hcell ag.1 ag.2 x r H) (by positivity)) (by positivity)) (by positivity)).trans ?_
+  simp_rw [← Finset.mul_sum]
+  rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+  refine (mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left
+    (mul_le_mul_of_nonneg_left hxr (by positivity)) (by positivity)) (by positivity))
+    (by positivity)).trans_eq ?_
+  field_simp [hp_pos.ne', Nat.cast_ne_zero.mpr (Fintype.card_ne_zero (α := Salt × Bool))]
 
 /-- Closed `T = 1` concrete `BF-ROM` `PUN-IND$-CPA` and `PUN-IND-CPA` witnesses on `ZMod 257`. -/
 private example :
@@ -580,25 +545,35 @@ private example :
   have hlin := Real.add_one_le_exp (-(Real.log 2 * ((4 : ℝ) + 4) * (3 : ℝ) / (512 : ℝ)))
   have hlog : Real.log 2 ≤ 1 := by
     linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)]
-  have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by rw [Real.rpow_neg zero_le_two]; norm_num
+  have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by
+    rw [Real.rpow_neg zero_le_two]
+    norm_num
   simp only [BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at h1 h10 h2 h20
   rw [h2pow] at h1 h2
   norm_num at h1 h10 h2 h20 hlin ⊢
   exact ⟨by linarith, by linarith, by linarith, by linarith⟩
 
 /-- Closed `T = 1` asymptotic `Negligible` non-vacuity witness on a prime-order family `ZMod (p n)`
-with `2 ^ n <= p n`, `Salt n = BitString n`, `Tag n = Bool`, `S n = n`, `T n = 1`. -/
+with `2 ^ n <= p n`, `Salt n = BitString n`, `Tag n = Bool`, `S n = n`, `T n = 1`, covering both
+`PUN-IND$-CPA` and left-vs-right `PUN-IND-CPA`. -/
 private example :
     let p : ℕ → ℕ := fun n => Classical.choose (Nat.exists_infinite_primes (2 ^ n))
     letI : ∀ n, Fact (Nat.Prime (p n)) := fun n =>
       ⟨(Classical.choose_spec (Nat.exists_infinite_primes (2 ^ n))).2⟩
-    let A (n : ℕ) : SaltedPunPKEAdversary (BitString n) Bool (ZMod (p n)) Unit (BitString 2)
+    let A1 (n : ℕ) : SaltedPunPKEAdversary (BitString n) Bool (ZMod (p n)) Unit (BitString 2)
         (p n) 2 n :=
       { preprocess := fun _ _ => false, online := fun _ => dummyOnline (fun _ => false) }
+    let A2 (n : ℕ) : SaltedPunPKEAdversary (BitString n) Bool (ZMod (p n)) Unit
+        (BitString 2 × BitString 2) (p n) 2 n :=
+      { preprocess := fun _ _ => false
+        online := fun _ => dummyOnline (fun _ => false, fun _ => true) }
     Negligible (fun n => Game.advantage
-      (saltedPunPKERealGame (p n) (1 : ZMod (p n)) (A n))
-      (saltedPunPKERandGame (p n) (1 : ZMod (p n)) (A n))) := by
-  intro p A
+      (saltedPunPKERealGame (p n) (1 : ZMod (p n)) (A1 n))
+      (saltedPunPKERandGame (p n) (1 : ZMod (p n)) (A1 n))) ∧
+    Negligible (fun n => Game.advantage
+      (saltedPunPKELRGame (p n) (1 : ZMod (p n)) false (A2 n))
+      (saltedPunPKELRGame (p n) (1 : ZMod (p n)) true (A2 n))) := by
+  intro p A1 A2
   have (n : ℕ) : Fact (Nat.Prime (p n)) :=
     ⟨(Classical.choose_spec (Nat.exists_infinite_primes (2 ^ n))).2⟩
   have hpGe (n : ℕ) : 2 ^ n ≤ p n :=
@@ -616,16 +591,26 @@ private example :
     have hle : ∀ n : ℕ, (2 : ℝ≥0) / (2 : ℝ≥0) ^ n ≤ 2 * ((1 : ℝ≥0) / (2 : ℝ≥0) ^ n) := fun n => by
       rw [mul_one_div]
     negligible using hle
-  refine negligible_airom_saltedPunPKERealRand_of_cdh_le (Tag := fun _ => Bool)
-    (eps_cdh := fun n => (2 : ℝ≥0) / (2 : ℝ≥0) ^ n)
-    (PolynomiallyBounded.const 1) (PolynomiallyBounded.const 2) hS (.of_forall hpGe) hCdh
-    (fun _ => (1 : ZMod _)) (fun n => injective_smul_one_zmod (p n)) A
-    (fun _ => dummy_isQueryBounded _ _)
-    (.of_forall fun n O _ => by
-      refine (prob_dummy_extract_cdh_le (p := p n) (mLen := 2) O
-        (fun _ => false : BitString 2)).trans ?_
+  have hbd {Req : Type} (req : Req) : ∀ᶠ n in Filter.atTop,
+      ∀ (O : BitFixingOracle (SaltedPunPKEDomain (BitString n) Bool (ZMod (p n))) (BitString 2)
+          (punPKEBudget (fun n => n) (fun _ => 1) p n)) (_ : BitString n),
+        (Game.succProbability (evalAgainstOracle O.toPMF
+          (saltedPunPKEExtractCDHExperiment (p n) (1 : ZMod (p n)) 1 (dummyOnline req))) : ℝ) ≤
+            (((2 : ℝ≥0) / (2 : ℝ≥0) ^ n : ℝ≥0) : ℝ) :=
+    .of_forall fun n O _ => by
+      refine (prob_dummy_extract_cdh_le (p := p n) (mLen := 2) O req).trans ?_
       have hge : (2 : ℝ) ^ n ≤ (p n : ℝ) := by exact_mod_cast hpGe n
       push_cast
-      exact div_le_div_of_nonneg_left (by norm_num) (by positivity) hge)
+      exact div_le_div_of_nonneg_left (by norm_num) (by positivity) hge
+  exact ⟨negligible_airom_saltedPunPKERealRand_of_cdh_le (Tag := fun _ => Bool)
+      (eps_cdh := fun n => (2 : ℝ≥0) / (2 : ℝ≥0) ^ n)
+      (PolynomiallyBounded.const 1) (PolynomiallyBounded.const 2) hS (.of_forall hpGe) hCdh
+      (fun _ => (1 : ZMod _)) (fun n => injective_smul_one_zmod (p n)) A1
+      (fun _ => dummy_isQueryBounded _ _) (hbd _),
+    negligible_airom_saltedPunPKELR_of_cdh_le (Tag := fun _ => Bool)
+      (eps_cdh := fun n => (2 : ℝ≥0) / (2 : ℝ≥0) ^ n)
+      (PolynomiallyBounded.const 1) (PolynomiallyBounded.const 2) hS (.of_forall hpGe) hCdh
+      (fun _ => (1 : ZMod _)) (fun n => injective_smul_one_zmod (p n)) A2
+      (fun _ => dummy_isQueryBounded _ _) (hbd _)⟩
 
 end Cslib.Crypto.AIROM.SaltedPuncturablePKE

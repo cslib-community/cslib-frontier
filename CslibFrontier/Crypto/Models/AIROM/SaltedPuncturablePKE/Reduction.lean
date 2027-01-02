@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedPuncturablePKE.Defs
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.Product.Reindex
 import Mathlib.Tactic.FieldSimp
@@ -25,7 +26,7 @@ re-exported by `CslibFrontier.Crypto.Models.AIROM.SaltedPuncturablePKE`.
 namespace Cslib.Crypto.AIROM.SaltedPuncturablePKE
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal Probability
+open scoped Probability
 
 /-- Pull back a `BitFixingOracle` along an equivalence of query domains. -/
 public def comapBF {D D' R : Type} {P : ℕ}
@@ -61,16 +62,6 @@ public theorem eval_simulate_equiv {D D' R : Type} [Fintype D] [DecidableEq D] [
   simp only [evalAgainstOracle, comapBF_toPMF, PMF.bind_map, Function.comp_def,
     run_simulate, run_query]
 
-private theorem uniformOfFintype_prod_bind {α β γ : Type}
-    [Fintype α] [Nonempty α] [Fintype β] [Nonempty β] (f : α → β → PMF γ) :
-    (PMF.uniformOfFintype (α × β)).bind (fun p => f p.1 p.2) =
-      (PMF.uniformOfFintype α).bind fun a => (PMF.uniformOfFintype β).bind fun b => f a b := by
-  ext c
-  simp only [PMF.bind_apply, tsum_fintype, PMF.uniformOfFintype_apply, Fintype.card_prod,
-    Nat.cast_mul, ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
-      (Or.inl (ENNReal.natCast_ne_top _)), Fintype.sum_prod_type]
-  simp_rw [Finset.mul_sum, mul_assoc]
-
 private theorem puncList_update_eq {Tag : Type} {q : ℕ} [DecidableEq Tag]
     (xRest : Tag → ZMod q) (gStar : Tag) (xStar : ZMod q) (extra : List Tag) :
     puncList (fun t => some (xRest t)) (gStar :: extra) =
@@ -83,25 +74,15 @@ private theorem uniform_update_sum_eq {Tag : Type} [Fintype Tag] [DecidableEq Ta
     {q : ℕ} [NeZero q] (gStar : Tag) (f : (Tag → ZMod q) → ℝ) :
     (∑ xStar : ZMod q, ∑ xRest : Tag → ZMod q, f (Function.update xRest gStar xStar)) =
       (q : ℝ) * ∑ x : Tag → ZMod q, f x := by
-  let e : (ZMod q × (Tag → ZMod q)) ≃ (ZMod q × (Tag → ZMod q)) :=
-    { toFun := fun (xStar, xRest) => (xRest gStar, Function.update xRest gStar xStar)
-      invFun := fun (old, x) => (x gStar, Function.update x gStar old)
-      left_inv := fun (xStar, xRest) => Prod.ext (by simp) (by
-        funext t; by_cases h : t = gStar <;> simp [h])
-      right_inv := fun (old, x) => Prod.ext (by simp) (by
-        funext t; by_cases h : t = gStar <;> simp [h]) }
+  let swap : ZMod q × (Tag → ZMod q) → ZMod q × (Tag → ZMod q) :=
+    fun (xStar, xRest) => (xRest gStar, Function.update xRest gStar xStar)
+  have hinv : Function.Involutive swap := fun (_, _) =>
+    Prod.ext (by simp [swap]) (by simp only [swap, Function.update_idem, Function.update_eq_self])
   rw [← Fintype.sum_prod_type']
-  refine (Fintype.sum_equiv e (fun p => f (Function.update p.2 gStar p.1))
+  refine (Fintype.sum_equiv hinv.toPerm (fun p => f (Function.update p.2 gStar p.1))
     (fun p => f p.2) (fun _ => rfl)).trans ?_
   rw [Fintype.sum_prod_type]
   simp only [Finset.sum_const, Finset.card_univ, ZMod.card, nsmul_eq_mul]
-
-private theorem summable_prob_mul {α : Type} (μ : PMF α) (f : α → ℝ)
-    (h0 : ∀ a, 0 ≤ f a) (h1 : ∀ a, f a ≤ 1) :
-    Summable fun a => (μ a).toReal * f a :=
-  Summable.of_nonneg_of_le (fun a => mul_nonneg ENNReal.toReal_nonneg (h0 a))
-    (fun a => mul_le_of_le_one_right ENNReal.toReal_nonneg (h1 a))
-    (ENNReal.summable_toReal (by rw [PMF.tsum_coe]; exact ENNReal.one_ne_top))
 
 private abbrev PunCh (Salt Tag G Req : Type) (q mLen : ℕ) :=
   Salt → (Tag → ZMod q) → ZMod q → Tag → Req →
@@ -150,19 +131,26 @@ private theorem eval_stage_diff {Salt Tag G State Req : Type} {q mLen : ℕ}
               ((ProbComp.eval ((runStage2 g B ch₁ a x r tag extra req st).run
                 fun d => pure (H d))) true).toReal
             else 0 := by
-  simp only [runPunBody, run_bind, ProbComp.eval_bind, PMF.bind_apply,
-    ENNReal.tsum_toReal_eq (fun _ => ENNReal.mul_ne_top (PMF.apply_ne_top _ _)
-      (PMF.apply_ne_top _ _)), ENNReal.toReal_mul]
-  rw [← (summable_prob_mul _ _ (fun _ => ENNReal.toReal_nonneg)
-        (fun _ => PMF.toReal_apply_le_one _ true)).tsum_sub
-      (summable_prob_mul _ _ (fun _ => ENNReal.toReal_nonneg)
-        (fun _ => PMF.toReal_apply_le_one _ true))]
-  congr 1; funext r1; rw [← mul_sub]; congr 1
+  have hs (ch : PunCh Salt Tag G Req q mLen) := Probability.PMF.summable_toReal_mul_of_abs_le
+    (ProbComp.eval ((B (a, fun t => x t • g, none)).run fun d => pure (H d)))
+    (fun r1 => (ProbComp.eval ((match r1 with
+      | Sum.inr b => pure b
+      | Sum.inl ((tag, extra, req), st) =>
+        if keep tag then runStage2 g B ch a x r tag extra req st
+        else ProbOracleComp.sample ($ᵗ Bool)).run fun d => pure (H d)) true).toReal) (C := 1)
+    fun _ _ => (abs_of_nonneg ENNReal.toReal_nonneg).trans_le (PMF.toReal_apply_le_one _ true)
+  simp only [runPunBody, run_bind, ProbComp.eval_bind, Probability.PMF.bind_apply_toReal_tsum]
+  refine ((hs ch₀).tsum_sub (hs ch₁)).symm.trans (congrArg tsum (funext fun r1 =>
+    (mul_sub ..).symm.trans (congrArg _ ?_)))
   cases r1 with
-  | inr _ => simp
-  | inl p =>
-    rcases p with ⟨⟨tag, extra, req⟩, st⟩
-    by_cases hk : keep tag <;> simp [hk]
+  | inr _ => exact sub_self _
+  | inl p => by_cases hk : keep p.1.1 <;> simp [hk]
+
+private theorem abs_toReal_sub_le_one (μ ν : PMF Bool) :
+    |(μ true).toReal - (ν true).toReal| ≤ 1 :=
+  abs_sub_le_iff.mpr
+    ⟨by linarith [PMF.toReal_apply_le_one μ true, ENNReal.toReal_nonneg (a := ν true)],
+     by linarith [PMF.toReal_apply_le_one ν true, ENNReal.toReal_nonneg (a := μ true)]⟩
 
 private theorem sum_tag_wrap_diff_eq {Salt Tag G State Req : Type} {q mLen : ℕ}
     [Fintype Tag] [DecidableEq Tag] [AddCommGroup G] [Module (ZMod q) G] [NeZero q]
@@ -187,9 +175,9 @@ private theorem sum_tag_wrap_diff_eq {Salt Tag G State Req : Type} {q mLen : ℕ
   simp_rw [h1]
   rw [← Finset.mul_sum, Finset.sum_comm]
   refine congrArg _ (Finset.sum_congr rfl fun x _ => ?_)
-  let dFun (gStar : Tag) (r1 : (SaltedPunPKEReq Tag Req × State) ⊕ Bool) : ℝ :=
-    ((ProbComp.eval ((B (a, fun t => x t • g, none)).run fun d => pure (H d))) r1).toReal *
-      match r1 with
+  have hsum (gStar : Tag) := Probability.PMF.summable_toReal_mul_of_abs_le
+    (ProbComp.eval ((B (a, fun t => x t • g, none)).run fun d => pure (H d)))
+    (fun r1 => match r1 with
       | Sum.inr _ => 0
       | Sum.inl ((tag, extra, req), st) =>
         if decide (tag = gStar) then
@@ -197,106 +185,65 @@ private theorem sum_tag_wrap_diff_eq {Salt Tag G State Req : Type} {q mLen : ℕ
             fun d => pure (H d))) true).toReal -
           ((ProbComp.eval ((runStage2 g B ch₁ a x r tag extra req st).run
             fun d => pure (H d))) true).toReal
-        else 0
-  have hs (gStar : Tag) : Summable (dFun gStar) := by
-    refine Summable.of_norm_bounded (g := fun r1 =>
-      ((ProbComp.eval ((B (a, fun t => x t • g, none)).run fun d => pure (H d))) r1).toReal)
-      (ENNReal.summable_toReal (by rw [PMF.tsum_coe]; exact ENNReal.one_ne_top)) fun r1 => ?_
+        else 0)
+    (C := 1) fun r1 _ => by
+      cases r1 with
+      | inr _ => simp
+      | inl p =>
+        dsimp only
+        split_ifs <;> first | exact abs_toReal_sub_le_one _ _ | simp
+  simp_rw [eval_stage_diff]
+  rw [← Summable.tsum_finsetSum (fun gStar _ => hsum gStar)]
+  exact congrArg tsum (funext fun r1 => by
     cases r1 with
-    | inr _ => dsimp only [dFun]; simp
-    | inl p =>
-      rcases p with ⟨⟨tag, extra, req⟩, st⟩
-      by_cases ht : tag = gStar
-      · dsimp only [dFun]
-        simp only [ht, decide_true, ↓reduceIte, Real.norm_eq_abs, abs_mul,
-          abs_of_nonneg ENNReal.toReal_nonneg]
-        refine mul_le_of_le_one_right ENNReal.toReal_nonneg (abs_le.mpr ⟨?_, ?_⟩)
-        · linarith [PMF.toReal_apply_le_one (ProbComp.eval
-            ((runStage2 g B ch₁ a x r gStar extra req st).run fun d => pure (H d))) true,
-            ENNReal.toReal_nonneg (a := ProbComp.eval
-              ((runStage2 g B ch₀ a x r gStar extra req st).run fun d => pure (H d)) true)]
-        · linarith [PMF.toReal_apply_le_one (ProbComp.eval
-            ((runStage2 g B ch₀ a x r gStar extra req st).run fun d => pure (H d))) true,
-            ENNReal.toReal_nonneg (a := ProbComp.eval
-              ((runStage2 g B ch₁ a x r gStar extra req st).run fun d => pure (H d)) true)]
-      · dsimp only [dFun]; simp [ht]
-  have hl : (∑ gStar : Tag,
-      (((ProbComp.eval ((runPunBody g B (fun t => decide (t = gStar)) ch₀ a x r).run
-          fun d => pure (H d))) true).toReal -
-       ((ProbComp.eval ((runPunBody g B (fun t => decide (t = gStar)) ch₁ a x r).run
-          fun d => pure (H d))) true).toReal)) =
-      ∑' r1, ∑ gStar : Tag, dFun gStar r1 := by
-    simp_rw [eval_stage_diff]
-    exact (Summable.tsum_finsetSum (fun gStar _ => hs gStar)).symm
-  rw [hl, eval_stage_diff]
-  congr 1; funext r1
-  cases r1 with
-  | inr _ => simp [dFun]
-  | inl p =>
-    rcases p with ⟨⟨tag, extra, req⟩, st⟩
-    simp only [dFun, ← Finset.mul_sum, ↓reduceIte, decide_eq_true_eq, Finset.sum_ite_eq,
-      Finset.mem_univ]
+    | inr _ => simp
+    | inl p => simp only [← Finset.mul_sum, ↓reduceIte, decide_eq_true_eq, Finset.sum_ite_eq,
+        Finset.mem_univ])
 
-private theorem eval_wrap_real_eq {Salt Tag G State Req : Type} {q mLen : ℕ}
-    [Fintype Tag] [DecidableEq Tag] [AddCommGroup G] [Module (ZMod q) G] [NeZero q]
-    (g : G) (sel : Req → BitString mLen) (B : SaltedPunPKEOnline Salt Tag G State Req q mLen)
-    (H : SaltedPunPKEDomain Salt Tag G → BitString mLen)
-    (a : Salt) (gStar : Tag) (xStar r : ZMod q) :
-    let chR : PunCh Salt Tag G Req q mLen := fun a x r tag req =>
-      ProbOracleComp.query (a, tag, x tag • g, r • g, (r * x tag) • g) >>=
-        fun pad => pure (sel req + pad)
-    ProbComp.eval
-        ((SaltedECIES.saltedECIESRealLoop g sel (a, gStar) xStar r (wrapPunToECIES g B)).run
-          fun d => pure (H (punDomainEquiv Salt Tag G d))) =
-      (PMF.uniformOfFintype (Tag → ZMod q)).bind fun xRest =>
-        ProbComp.eval ((runPunBody g B (fun t => decide (t = gStar)) chR a
-          (Function.update xRest gStar xStar) r).run fun d => pure (H d)) := by
-  intro chR
-  simp only [SaltedECIES.saltedECIESRealLoop, wrapPunToECIES, runPunBody, run_bind, run_sample,
-    run_liftPunQuery, ProbComp.eval_bind, ProbComp.eval_uniform, PMF.bind_bind]
-  refine congrArg (PMF.bind _) (funext fun xRest => ?_)
-  have hpk : (fun t => if t = gStar then xStar • g else xRest t • g) =
-      (fun t => Function.update xRest gStar xStar t • g) := by
-    funext t; by_cases ht : t = gStar <;> simp [ht]
-  rw [hpk]
-  refine congrArg (PMF.bind _) (funext fun r1 => ?_)
-  cases r1 with
-  | inr b => simp [PMF.pure_bind]
-  | inl p =>
-    rcases p with ⟨⟨tag, extra, req⟩, st⟩
-    by_cases ht : tag = gStar
-    · subst ht
-      simp only [↓reduceIte, decide_true, runStage2, chR, run_bind, run_query, run_pure,
-        ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_bind,
-        Function.update_self, puncList_update_eq xRest tag xStar extra]
-      rw [run_liftPunQuery]
-      dsimp only [punDomainEquiv, Equiv.coe_fn_mk]
-      refine congrArg (PMF.bind _) (funext fun r2 => ?_)
-      cases r2 <;> simp [PMF.pure_bind]
-    · simp only [ht, ↓reduceIte, decide_false, Bool.false_eq_true, run_bind, run_sample, run_pure,
-        ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-      rw [PMF.bind_bind]
-      simp only [PMF.pure_bind, run_pure, ProbComp.eval_pure, PMF.bind_pure]
-
-private theorem eval_wrap_rand_eq {Salt Tag G State Req : Type} {q mLen : ℕ}
-    [Fintype Tag] [DecidableEq Tag] [AddCommGroup G] [Module (ZMod q) G] [NeZero q]
+private theorem eval_wrap_eq {Salt Tag G State Req : Type} {q mLen : ℕ}
+    [Fintype Salt] [Nonempty Salt] [Fintype Tag] [Nonempty Tag] [DecidableEq Tag]
+    [AddCommGroup G] [Module (ZMod q) G] [NeZero q]
     (g : G) (B : SaltedPunPKEOnline Salt Tag G State Req q mLen)
     (H : SaltedPunPKEDomain Salt Tag G → BitString mLen)
-    (a : Salt) (gStar : Tag) (xStar r : ZMod q) :
-    let chU : PunCh Salt Tag G Req q mLen := fun _ _ _ _ _ =>
-      ProbOracleComp.sample ($ᵗ BitString mLen)
-    ProbComp.eval ((SaltedECIES.saltedECIESRandLoop g (a, gStar) xStar r (wrapPunToECIES g B)).run
-        fun d => pure (H (punDomainEquiv Salt Tag G d))) =
-      (PMF.uniformOfFintype (Tag → ZMod q)).bind fun xRest =>
-        ProbComp.eval ((runPunBody g B (fun t => decide (t = gStar)) chU a
-          (Function.update xRest gStar xStar) r).run fun d => pure (H d)) := by
-  intro chU
-  simp only [SaltedECIES.saltedECIESRandLoop, wrapPunToECIES, runPunBody, run_bind, run_sample,
-    run_liftPunQuery, ProbComp.eval_bind, ProbComp.eval_uniform, PMF.bind_bind]
+    (loop : Salt × Tag → ZMod q → ZMod q →
+      ProbOracleComp (fun _ : SaltedECIES.SaltedECIESDomain (Salt × Tag) G => BitString mLen) Bool)
+    (chE : Salt × Tag → ZMod q → ZMod q → Req → ProbOracleComp
+      (fun _ : SaltedECIES.SaltedECIESDomain (Salt × Tag) G => BitString mLen) (BitString mLen))
+    (ch : PunCh Salt Tag G Req q mLen)
+    (hloop : ∀ ag xStar r,
+      ProbComp.eval ((loop ag xStar r).run fun d => pure (H (punDomainEquiv Salt Tag G d))) =
+        (ProbComp.eval ((wrapPunToECIES g B (ag, xStar • g, none)).run
+          fun d => pure (H (punDomainEquiv Salt Tag G d)))).bind fun r1 =>
+          ProbComp.eval ((match r1 with
+            | Sum.inr b => pure b
+            | Sum.inl (req, st) =>
+              chE ag xStar r req >>= fun body =>
+                wrapPunToECIES g B (ag, xStar • g, some (st, (r • g, body))) >>= fun r2 =>
+                  match r2 with | Sum.inr b => pure b | Sum.inl _ => pure false).run
+            fun d => pure (H (punDomainEquiv Salt Tag G d))))
+    (hch : ∀ a gStar xStar r xRest req,
+      (chE (a, gStar) xStar r req).run (fun d => pure (H (punDomainEquiv Salt Tag G d))) =
+        (ch a (Function.update xRest gStar xStar) r gStar req).run (fun d => pure (H d))) :
+    (PMF.uniformOfFintype (Salt × Tag)).bind (fun ag =>
+      (PMF.uniformOfFintype (ZMod q)).bind fun xStar =>
+        (PMF.uniformOfFintype (ZMod q)).bind fun r =>
+          ProbComp.eval ((loop ag xStar r).run fun d => pure (H (punDomainEquiv Salt Tag G d)))) =
+    (PMF.uniformOfFintype Salt).bind fun a =>
+      (PMF.uniformOfFintype Tag).bind fun gStar => (PMF.uniformOfFintype (ZMod q)).bind
+        fun xStar => (PMF.uniformOfFintype (ZMod q)).bind fun r =>
+          (PMF.uniformOfFintype (Tag → ZMod q)).bind fun xRest =>
+            ProbComp.eval ((runPunBody g B (fun t => decide (t = gStar)) ch a
+              (Function.update xRest gStar xStar) r).run fun d => pure (H d)) := by
+  simp_rw [hloop]
+  simp only [← PMF.uniformOfFintype_prod, PMF.bind_bind, PMF.bind_map, Function.comp_def]
+  refine congrArg (PMF.bind _) (funext fun a => congrArg (PMF.bind _) (funext fun gStar =>
+    congrArg (PMF.bind _) (funext fun xStar => congrArg (PMF.bind _) (funext fun r => ?_))))
+  simp only [wrapPunToECIES, runPunBody, run_bind, run_sample, run_liftPunQuery,
+    ProbComp.eval_bind, ProbComp.eval_uniform, PMF.bind_bind]
   refine congrArg (PMF.bind _) (funext fun xRest => ?_)
   have hpk : (fun t => if t = gStar then xStar • g else xRest t • g) =
-      (fun t => Function.update xRest gStar xStar t • g) := by
-    funext t; by_cases ht : t = gStar <;> simp [ht]
+      (fun t => Function.update xRest gStar xStar t • g) :=
+    funext fun t => by by_cases ht : t = gStar <;> simp [ht]
   rw [hpk]
   refine congrArg (PMF.bind _) (funext fun r1 => ?_)
   cases r1 with
@@ -305,89 +252,55 @@ private theorem eval_wrap_rand_eq {Salt Tag G State Req : Type} {q mLen : ℕ}
     rcases p with ⟨⟨tag, extra, req⟩, st⟩
     by_cases ht : tag = gStar
     · subst ht
-      simp only [↓reduceIte, decide_true, runStage2, chU, run_bind, run_sample,
-        run_liftPunQuery, ProbComp.eval_bind, ProbComp.eval_uniform, run_pure,
-        ProbComp.eval_pure, PMF.pure_bind, PMF.bind_bind,
-        puncList_update_eq xRest tag xStar extra]
-      refine congrArg (PMF.bind _) (funext fun body =>
-        congrArg (PMF.bind _) (funext fun r2 => ?_))
-      cases r2 <;> simp
+      simp only [↓reduceIte, decide_true, runStage2, run_bind, run_pure, run_liftPunQuery,
+        ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_bind,
+        puncList_update_eq xRest tag xStar extra, hch a tag xStar r xRest req]
+      refine congrArg (PMF.bind _) (funext fun _ =>
+        congrArg (PMF.bind _) (funext fun r2 => by cases r2 <;> simp [PMF.pure_bind]))
     · simp only [ht, ↓reduceIte, decide_false, Bool.false_eq_true, run_bind, run_sample, run_pure,
-        ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-      rw [PMF.bind_bind]
-      simp only [PMF.pure_bind, run_pure, ProbComp.eval_pure, PMF.bind_pure]
+        ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_bind,
+        PMF.pure_bind, PMF.bind_pure]
 
 private theorem pun_diff_avg_eq {Salt Tag G State Req : Type} {q mLen : ℕ}
     [Fintype Salt] [Nonempty Salt] [Fintype Tag] [Nonempty Tag] [DecidableEq Tag]
     [AddCommGroup G] [Module (ZMod q) G] [NeZero q]
     (g : G) (B : SaltedPunPKEOnline Salt Tag G State Req q mLen)
     (ch₀ ch₁ : PunCh Salt Tag G Req q mLen)
-    (H : SaltedPunPKEDomain Salt Tag G → BitString mLen)
-    (muE₀ muE₁ muP₀ muP₁ : PMF Bool)
-    (hE₀ : muE₀ = (PMF.uniformOfFintype Salt).bind fun a =>
+    (H : SaltedPunPKEDomain Salt Tag G → BitString mLen) :
+    (((PMF.uniformOfFintype Salt).bind fun a =>
       (PMF.uniformOfFintype Tag).bind fun gStar => (PMF.uniformOfFintype (ZMod q)).bind
         fun xStar => (PMF.uniformOfFintype (ZMod q)).bind fun r =>
           (PMF.uniformOfFintype (Tag → ZMod q)).bind fun xRest =>
             ProbComp.eval ((runPunBody g B (fun t => decide (t = gStar)) ch₀ a
-              (Function.update xRest gStar xStar) r).run fun d => pure (H d)))
-    (hE₁ : muE₁ = (PMF.uniformOfFintype Salt).bind fun a =>
+              (Function.update xRest gStar xStar) r).run fun d => pure (H d))) true).toReal -
+    (((PMF.uniformOfFintype Salt).bind fun a =>
       (PMF.uniformOfFintype Tag).bind fun gStar => (PMF.uniformOfFintype (ZMod q)).bind
         fun xStar => (PMF.uniformOfFintype (ZMod q)).bind fun r =>
           (PMF.uniformOfFintype (Tag → ZMod q)).bind fun xRest =>
             ProbComp.eval ((runPunBody g B (fun t => decide (t = gStar)) ch₁ a
-              (Function.update xRest gStar xStar) r).run fun d => pure (H d)))
-    (hP₀ : muP₀ = (PMF.uniformOfFintype Salt).bind fun a =>
-      (PMF.uniformOfFintype (Tag → ZMod q)).bind fun x => (PMF.uniformOfFintype (ZMod q)).bind
-        fun r => ProbComp.eval ((runPunBody g B (fun _ => true) ch₀ a x r).run fun d => pure (H d)))
-    (hP₁ : muP₁ = (PMF.uniformOfFintype Salt).bind fun a =>
-      (PMF.uniformOfFintype (Tag → ZMod q)).bind fun x => (PMF.uniformOfFintype (ZMod q)).bind
-        fun r => ProbComp.eval ((runPunBody g B (fun _ => true) ch₁ a x r).run
-          fun d => pure (H d))) :
-    (muE₀ true).toReal - (muE₁ true).toReal =
-      (Fintype.card Tag : ℝ)⁻¹ * ((muP₀ true).toReal - (muP₁ true).toReal) := by
-  have hTpos : (0 : ℝ) < Fintype.card Tag := Nat.cast_pos.mpr Fintype.card_pos
-  have hSpos : (0 : ℝ) < Fintype.card Salt := Nat.cast_pos.mpr Fintype.card_pos
-  have hqpos : (0 : ℝ) < q := Nat.cast_pos.mpr (NeZero.pos q)
-  have hXpos : (0 : ℝ) < Fintype.card (Tag → ZMod q) := Nat.cast_pos.mpr Fintype.card_pos
-  let fE (a : Salt) (gStar : Tag) (xStar r : ZMod q) (xRest : Tag → ZMod q) : ℝ :=
-    ((ProbComp.eval ((runPunBody g B (fun t => decide (t = gStar)) ch₀ a
-        (Function.update xRest gStar xStar) r).run fun d => pure (H d))) true).toReal -
-    ((ProbComp.eval ((runPunBody g B (fun t => decide (t = gStar)) ch₁ a
-        (Function.update xRest gStar xStar) r).run fun d => pure (H d))) true).toReal
-  let fP (a : Salt) (x : Tag → ZMod q) (r : ZMod q) : ℝ :=
-    ((ProbComp.eval ((runPunBody g B (fun _ => true) ch₀ a x r).run
-        fun d => pure (H d))) true).toReal -
-    ((ProbComp.eval ((runPunBody g B (fun _ => true) ch₁ a x r).run
-        fun d => pure (H d))) true).toReal
-  have hmid (a : Salt) :
-      (∑ gStar : Tag, ∑ xStar : ZMod q, ∑ r : ZMod q, ∑ xRest : Tag → ZMod q,
-        fE a gStar xStar r xRest) =
-      (q : ℝ) * ∑ x : Tag → ZMod q, ∑ r : ZMod q, fP a x r := by
-    have hsw : (∑ gStar : Tag, ∑ xStar : ZMod q, ∑ r : ZMod q, ∑ xRest : Tag → ZMod q,
-        fE a gStar xStar r xRest) =
-        ∑ r : ZMod q, ∑ gStar : Tag, ∑ xStar : ZMod q, ∑ xRest : Tag → ZMod q,
-          fE a gStar xStar r xRest := by
-      calc ∑ gStar : Tag, ∑ xStar : ZMod q, ∑ r : ZMod q, ∑ xRest : Tag → ZMod q,
-                fE a gStar xStar r xRest
-          = ∑ gStar : Tag, ∑ r : ZMod q, ∑ xStar : ZMod q, ∑ xRest : Tag → ZMod q,
-                fE a gStar xStar r xRest :=
-              Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-        _ = ∑ r : ZMod q, ∑ gStar : Tag, ∑ xStar : ZMod q, ∑ xRest : Tag → ZMod q,
-                fE a gStar xStar r xRest := Finset.sum_comm
-    rw [hsw]
-    trans ∑ r : ZMod q, (q : ℝ) * ∑ x : Tag → ZMod q, fP a x r
-    · exact Finset.sum_congr rfl fun r _ => sum_tag_wrap_diff_eq g B ch₀ ch₁ H a r
-    · rw [← Finset.mul_sum, Finset.sum_comm]
-  rw [hE₀, hE₁, hP₀, hP₁]
+              (Function.update xRest gStar xStar) r).run fun d => pure (H d))) true).toReal =
+    (Fintype.card Tag : ℝ)⁻¹ *
+      ((((PMF.uniformOfFintype Salt).bind fun a =>
+        (PMF.uniformOfFintype (Tag → ZMod q)).bind fun x => (PMF.uniformOfFintype (ZMod q)).bind
+          fun r => ProbComp.eval ((runPunBody g B (fun _ => true) ch₀ a x r).run
+            fun d => pure (H d))) true).toReal -
+       (((PMF.uniformOfFintype Salt).bind fun a =>
+        (PMF.uniformOfFintype (Tag → ZMod q)).bind fun x => (PMF.uniformOfFintype (ZMod q)).bind
+          fun r => ProbComp.eval ((runPunBody g B (fun _ => true) ch₁ a x r).run
+            fun d => pure (H d))) true).toReal) := by
   simp only [Probability.PMF.bind_apply_toReal, Probability.PMF.uniformOfFintype_apply_toReal,
     ZMod.card, ← Finset.mul_sum, ← Finset.sum_sub_distrib, ← mul_sub]
-  change (Fintype.card Salt : ℝ)⁻¹ * ((Fintype.card Tag : ℝ)⁻¹ * ((q : ℝ)⁻¹ * ((q : ℝ)⁻¹ *
-      ((Fintype.card (Tag → ZMod q) : ℝ)⁻¹ * ∑ a : Salt, ∑ gStar : Tag, ∑ xStar : ZMod q,
-        ∑ r : ZMod q, ∑ xRest : Tag → ZMod q, fE a gStar xStar r xRest)))) =
-    (Fintype.card Tag : ℝ)⁻¹ * ((Fintype.card Salt : ℝ)⁻¹ * ((Fintype.card (Tag → ZMod q) : ℝ)⁻¹ *
-      ((q : ℝ)⁻¹ * ∑ a : Salt, ∑ x : Tag → ZMod q, ∑ r : ZMod q, fP a x r)))
+  have hmid (a : Salt) :=
+    ((Finset.sum_congr rfl fun (_ : Tag) _ =>
+        Finset.sum_comm (s := Finset.univ (α := ZMod q)) (t := Finset.univ (α := ZMod q))).trans
+      Finset.sum_comm).trans <|
+      (Finset.sum_congr rfl fun r _ => sum_tag_wrap_diff_eq g B ch₀ ch₁ H a r).trans <|
+        (Finset.mul_sum ..).symm.trans (congrArg _ Finset.sum_comm)
   simp_rw [hmid, ← Finset.mul_sum]
-  field_simp [hTpos.ne', hSpos.ne', hqpos.ne', hXpos.ne']
+  field_simp [Nat.cast_ne_zero.mpr (NeZero.ne q),
+    Nat.cast_ne_zero.mpr (Fintype.card_ne_zero (α := Tag)),
+    Nat.cast_ne_zero.mpr (Fintype.card_ne_zero (α := Salt)),
+    Nat.cast_ne_zero.mpr (Fintype.card_ne_zero (α := Tag → ZMod q))]
 
 /-- Exact `1 / |Tag|` scaling between the `BF-ROM` distinguishing advantage of `B` and that of
 `wrapPunToECIES g B`. -/
@@ -452,39 +365,55 @@ public theorem pun_real_rand_diff_eq {Salt Tag G State Req : Type} {q mLen : ℕ
       (Pr[ProbComp.eval ((saltedPunPKERealExp q g sel B).run fun d => pure (H d))] -
        Pr[ProbComp.eval ((saltedPunPKERandExp q g B).run fun d => pure (H d))]) := by
   let chR : PunCh Salt Tag G Req q mLen := fun a x r tag req =>
-    ProbOracleComp.query (a, tag, x tag • g, r • g, (r * x tag) • g) >>=
-      fun pad => pure (sel req + pad)
+    ProbOracleComp.query (a, tag, x tag • g, r • g, (r * x tag) • g) >>= (pure <| sel req + ·)
   let chU : PunCh Salt Tag G Req q mLen := fun _ _ _ _ _ =>
     ProbOracleComp.sample ($ᵗ BitString mLen)
-  refine pun_diff_avg_eq g B chR chU H _ _ _ _ ?_ ?_ ?_ ?_
-  · simp only [SaltedECIES.saltedECIESRealExp, run_bind, run_sample, ProbComp.eval_bind,
-      ProbComp.eval_uniform]
-    refine (uniformOfFintype_prod_bind (α := Salt) (β := Tag) fun a gStar =>
-      (PMF.uniformOfFintype (ZMod q)).bind fun xStar =>
-        (PMF.uniformOfFintype (ZMod q)).bind fun r =>
-          ProbComp.eval ((SaltedECIES.saltedECIESRealLoop g sel (a, gStar) xStar r
-            (wrapPunToECIES g B)).run fun d => pure (H (punDomainEquiv Salt Tag G d)))).trans ?_
-    exact congrArg _ (funext fun a => congrArg _ (funext fun gStar =>
-      congrArg _ (funext fun xStar => congrArg _ (funext fun r =>
-        eval_wrap_real_eq g sel B H a gStar xStar r))))
-  · simp only [SaltedECIES.saltedECIESRandExp, run_bind, run_sample, ProbComp.eval_bind,
-      ProbComp.eval_uniform]
-    refine (uniformOfFintype_prod_bind (α := Salt) (β := Tag) fun a gStar =>
-      (PMF.uniformOfFintype (ZMod q)).bind fun xStar =>
-        (PMF.uniformOfFintype (ZMod q)).bind fun r =>
-          ProbComp.eval ((SaltedECIES.saltedECIESRandLoop g (a, gStar) xStar r
-            (wrapPunToECIES g B)).run fun d => pure (H (punDomainEquiv Salt Tag G d)))).trans ?_
-    exact congrArg _ (funext fun a => congrArg _ (funext fun gStar =>
-      congrArg _ (funext fun xStar => congrArg _ (funext fun r =>
-        eval_wrap_rand_eq g B H a gStar xStar r))))
-  · simp only [saltedPunPKERealExp, saltedPunPKERealLoop, runPunBody, runStage2, chR,
-      run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform, bind_assoc, pure_bind,
-      ↓reduceIte]
-    exact congrArg _ (funext fun a => congrArg _ (funext fun x => congrArg _ (funext fun r =>
+  have hE₀ := eval_wrap_eq g B H
+    (fun ag xStar r => SaltedECIES.saltedECIESRealLoop g sel ag xStar r (wrapPunToECIES g B))
+    (fun ag xStar r req => ProbOracleComp.query (ag, xStar • g, r • g, (r * xStar) • g) >>=
+      (pure <| sel req + ·)) chR
+    (fun _ _ _ => by
+      rw [SaltedECIES.saltedECIESRealLoop, run_bind, ProbComp.eval_bind]
+      exact congrArg (PMF.bind _) (funext fun r1 => by
+        cases r1 with
+        | inr _ => rfl
+        | inl _ =>
+          exact congrArg (fun q => ProbComp.eval (ProbOracleComp.run q _)) <| by
+            simp only [bind_assoc, pure_bind]
+            exact congrArg (Bind.bind _) (funext fun _ =>
+              congrArg (Bind.bind _) (funext fun r2 => by cases r2 <;> rfl))))
+    (fun _ _ _ _ _ _ => by
+      simp only [chR, run_bind, run_query, run_pure, Function.update_self]
+      rfl)
+  have hE₁ := eval_wrap_eq g B H
+    (fun ag xStar r => SaltedECIES.saltedECIESRandLoop g ag xStar r (wrapPunToECIES g B))
+    (fun _ _ _ _ => ProbOracleComp.sample ($ᵗ BitString mLen)) chU
+    (fun _ _ _ => by
+      rw [SaltedECIES.saltedECIESRandLoop, run_bind, ProbComp.eval_bind]
+      exact congrArg (PMF.bind _) (funext fun r1 => by
+        cases r1 with
+        | inr _ => rfl
+        | inl _ =>
+          exact congrArg (fun q => ProbComp.eval (ProbOracleComp.run q _))
+            (congrArg (Bind.bind _) (funext fun _ =>
+              congrArg (Bind.bind _) (funext fun r2 => by cases r2 <;> rfl)))))
+    (fun _ _ _ _ _ _ => by simp only [chU, run_sample])
+  change (ProbComp.eval _ true).toReal - (ProbComp.eval _ true).toReal =
+    (Fintype.card Tag : ℝ)⁻¹ * ((ProbComp.eval _ true).toReal - (ProbComp.eval _ true).toReal)
+  simp only [SaltedECIES.saltedECIESRealExp, SaltedECIES.saltedECIESRandExp,
+    saltedPunPKERealExp, saltedPunPKERandExp, run_bind, run_sample, ProbComp.eval_bind,
+    ProbComp.eval_uniform]
+  rw [hE₀, hE₁]
+  refine (pun_diff_avg_eq g B chR chU H).trans (congrArg _ (congrArg₂ (· - ·) ?_ ?_))
+  · refine congrArg (fun μ : PMF Bool => (μ true).toReal) ?_
+    simp only [saltedPunPKERealLoop, runPunBody, runStage2, chR, run_bind,
+      ProbComp.eval_bind, bind_assoc, pure_bind, ↓reduceIte]
+    exact congrArg _ (funext fun _ => congrArg _ (funext fun _ => congrArg _ (funext fun _ =>
       congrArg _ (funext fun r1 => by cases r1 <;> rfl))))
-  · simp only [saltedPunPKERandExp, saltedPunPKERandLoop, runPunBody, runStage2, chU,
-      run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform, ↓reduceIte]
-    exact congrArg _ (funext fun a => congrArg _ (funext fun x => congrArg _ (funext fun r =>
+  · refine congrArg (fun μ : PMF Bool => (μ true).toReal) ?_
+    simp only [saltedPunPKERandLoop, runPunBody, runStage2, chU, run_bind,
+      ProbComp.eval_bind, ↓reduceIte]
+    exact congrArg _ (funext fun _ => congrArg _ (funext fun _ => congrArg _ (funext fun _ =>
       congrArg _ (funext fun r1 => by cases r1 <;> rfl))))
 
 /-- Exact per-oracle `1 / |Tag|` difference identity for left-vs-right `PUN-IND-CPA`. -/

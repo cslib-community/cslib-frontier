@@ -36,7 +36,7 @@ register_result "airom-salted-puncturable-pke-defs" where
     Cslib.Crypto.AIROM.SaltedPuncturablePKE.isQueryBounded_saltedPunPKERandExp,
     Cslib.Crypto.AIROM.SaltedPuncturablePKE.isQueryBounded_saltedPunPKELRExp,
     Cslib.Crypto.AIROM.SaltedPuncturablePKE.isQueryBounded_wrapPunToECIES,
-    Cslib.Crypto.AIROM.SaltedPuncturablePKE.isQueryBounded_saltedPunPKEExtractCDHExp
+    Cslib.Crypto.AIROM.SaltedPuncturablePKE.isQueryBounded_saltedPunPKEExtractCDHExperiment
   ]
   review := .recorded
   scope := "Exact tag-puncturable hashed-ElGamal public-key encryption over a cyclic \
@@ -61,14 +61,15 @@ register_result "airom-salted-puncturable-pke-security" where
     Cslib.Crypto.AIROM.SaltedPuncturablePKE.airom_saltedPunPKELR_zero_of_cdh_le
   ]
   review := .recorded
-  scope := "Zero-loss adaptive tag-guessing reduction from salted tag-puncturable PKE directly \
+  scope := "Adaptive tag-guessing reduction from salted tag-puncturable PKE directly \
     to SaltedECIES.bfrom_saltedECIESRealRand_le and bfrom_saltedECIESLR_le over Salt x Tag \
     (exact 1 / |Tag| advantage identity cancels |Tag| in the bit-fixing term \
-    P / (|Salt| * q ^ 2)). Proves concrete (P, T)-BF-ROM bounds, intermediate (S, T)-AI-ROM \
+    P / (|Salt| * q ^ 2) and incurs a |Tag| factor on the CDH extraction term). Proves concrete \
+    (P, T)-BF-ROM bounds, intermediate (S, T)-AI-ROM \
     reduction steps, and junk-free S = 0 pure-ROM corollaries. Scope disclosure (cf. #25914): \
     AI-ROM and pure-ROM theorems are intermediate reduction steps (not standalone computational \
     security theorems) whose hcdh hypothesis directly bounds the proof-built query-extraction \
-    game saltedPunPKEExtractCDHExp for computationally unbounded AIROMAdversary without an \
+    game saltedPunPKEExtractCDHExperiment for computationally unbounded AIROMAdversary without an \
     adversary efficiency class or reduction efficiency certificate; for T >= 1, hcdh requires \
     P < q."
 
@@ -87,9 +88,10 @@ register_result "airom-salted-puncturable-pke-asymptotic" where
     ((S n + (n + 1)) * (2 * T n + 1)) * Nat.sqrt (q n). Scope disclosure (cf. #25914): both \
     theorems are intermediate reduction steps (not standalone computational security theorems) \
     whose hCdhBound hypothesis directly bounds the proof-built query-extraction game \
-    saltedPunPKEExtractCDHExp for computationally unbounded AIROMAdversary without an adversary \
-    efficiency class or reduction efficiency certificate; for T n >= 1, hCdhBound requires \
-    punPKEBudget S T q n < q n (eventually true for polynomially bounded S, T and 2 ^ n <= q n)."
+    saltedPunPKEExtractCDHExperiment for computationally unbounded AIROMAdversary without an \
+    adversary efficiency class or reduction efficiency certificate; for T n >= 1, hCdhBound \
+    requires punPKEBudget S T q n < q n (eventually true for polynomially bounded S, T and \
+    2 ^ n <= q n)."
 
 register_result "airom-salted-puncturable-pke-separation" where
   title := "Unsalted preprocessing break and concrete salted separation for tag-puncturable PKE"

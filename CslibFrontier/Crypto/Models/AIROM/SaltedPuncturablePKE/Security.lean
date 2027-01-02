@@ -25,7 +25,7 @@ the bit-fixing term `P / (|Salt| * q ^ 2)`.
 **Scope disclosure (intermediate reduction steps, cf. #25914):** The `(S, T)`-`AI-ROM` and
 pure-ROM (`S = 0`) theorems below are intermediate reduction steps, not standalone computational
 security theorems. Each assumes a bound (`hcdh`) directly on the proof-built query-extraction game
-`saltedPunPKEExtractCDHExp` (wrapping `SaltedECIES.saltedECIESExtractCDHExperiment`) for a
+`saltedPunPKEExtractCDHExperiment` (wrapping `SaltedECIES.saltedECIESExtractCDHExperiment`) for a
 computationally unbounded `AIROMAdversary` without an adversary efficiency class or reduction
 efficiency certificate. Moreover, for `T >= 1`, `hcdh` requires `P < q`.
 
@@ -54,8 +54,9 @@ variable {Salt Tag G State : Type} {q mLen : ℕ}
   [AddCommGroup G] [Fintype G] [DecidableEq G] [Module (ZMod q) G] [NeZero q]
 
 /-- **BF-ROM Salted Tag-Puncturable PKE `PUN-IND$-CPA` Bound.**
-Obtained by a zero-loss reduction to `SaltedECIES.bfrom_saltedECIESRealRand_le` over `Salt x Tag`,
-canceling `|Tag|` in the bit-fixing term `P / (|Salt| * q ^ 2)`. -/
+Obtained by a tag-guessing reduction to `SaltedECIES.bfrom_saltedECIESRealRand_le` over
+`Salt x Tag`, canceling `|Tag|` in the bit-fixing term `P / (|Salt| * q ^ 2)` and incurring a
+`|Tag|` factor on the CDH extraction term. -/
 public theorem bfrom_saltedPunPKERealRand_le {P T : ℕ} (g : G)
     (hg : Function.Injective (fun k : ZMod q => k • g))
     (O : BitFixingOracle (SaltedPunPKEDomain Salt Tag G) (BitString mLen) P)
@@ -67,7 +68,7 @@ public theorem bfrom_saltedPunPKERealRand_le {P T : ℕ} (g : G)
     (P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
       2 * (Fintype.card Tag : ℝ) * (T : ℝ) *
         (Game.succProbability
-          (evalAgainstOracle O.toPMF (saltedPunPKEExtractCDHExp q g T B)) : ℝ) := by
+          (evalAgainstOracle O.toPMF (saltedPunPKEExtractCDHExperiment q g T B)) : ℝ) := by
   have hTpos : (0 : ℝ) < Fintype.card Tag := Nat.cast_pos.mpr Fintype.card_pos
   have heq := bfrom_pun_adv_eq_mul_card g O B
     (SaltedECIES.saltedECIESRealExp (Salt := Salt × Tag) q g id)
@@ -80,7 +81,7 @@ public theorem bfrom_saltedPunPKERealRand_le {P T : ℕ} (g : G)
   have hex : evalAgainstOracle (comapBF (punDomainEquiv Salt Tag G) O).toPMF
       (SaltedECIES.saltedECIESExtractCDHExperiment (Salt := Salt × Tag) q g T
         (wrapPunToECIES g B)) =
-      evalAgainstOracle O.toPMF (saltedPunPKEExtractCDHExp q g T B) :=
+      evalAgainstOracle O.toPMF (saltedPunPKEExtractCDHExperiment q g T B) :=
     (eval_simulate_equiv (punDomainEquiv Salt Tag G) O _).symm
   rw [hex, Fintype.card_prod, Nat.cast_mul] at hbd
   rw [bfromGame_eq, bfromGame_eq, heq]
@@ -89,15 +90,16 @@ public theorem bfrom_saltedPunPKERealRand_le {P T : ℕ} (g : G)
       ≤ (Fintype.card Tag : ℝ) *
           ((P : ℝ) / (((Fintype.card Salt : ℝ) * (Fintype.card Tag : ℝ)) * (q : ℝ) ^ 2) +
             2 * (T : ℝ) * (Game.succProbability
-              (evalAgainstOracle O.toPMF (saltedPunPKEExtractCDHExp q g T B)) : ℝ)) := hm
+              (evalAgainstOracle O.toPMF (saltedPunPKEExtractCDHExperiment q g T B)) : ℝ)) := hm
     _ = (P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
           2 * (Fintype.card Tag : ℝ) * (T : ℝ) * (Game.succProbability
-            (evalAgainstOracle O.toPMF (saltedPunPKEExtractCDHExp q g T B)) : ℝ) := by
+            (evalAgainstOracle O.toPMF (saltedPunPKEExtractCDHExperiment q g T B)) : ℝ) := by
         field_simp [hTpos.ne']
 
 /-- **BF-ROM Salted Tag-Puncturable PKE Left-vs-Right `PUN-IND-CPA` Bound.**
-Obtained by a zero-loss reduction to `SaltedECIES.bfrom_saltedECIESLR_le` over `Salt x Tag`,
-charging fixed challenge coordinates once (`P / (|Salt| * q ^ 2)`). -/
+Obtained by a tag-guessing reduction to `SaltedECIES.bfrom_saltedECIESLR_le` over `Salt x Tag`,
+charging fixed challenge coordinates once (`P / (|Salt| * q ^ 2)`, with `|Tag|` canceled) and
+incurring a `|Tag|` factor on the CDH extraction term. -/
 public theorem bfrom_saltedPunPKELR_le {P T : ℕ} (g : G)
     (hg : Function.Injective (fun k : ZMod q => k • g))
     (O : BitFixingOracle (SaltedPunPKEDomain Salt Tag G) (BitString mLen) P)
@@ -109,7 +111,7 @@ public theorem bfrom_saltedPunPKELR_le {P T : ℕ} (g : G)
     (P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
       4 * (Fintype.card Tag : ℝ) * (T : ℝ) *
         (Game.succProbability
-          (evalAgainstOracle O.toPMF (saltedPunPKEExtractCDHExp q g T B)) : ℝ) := by
+          (evalAgainstOracle O.toPMF (saltedPunPKEExtractCDHExperiment q g T B)) : ℝ) := by
   have hTpos : (0 : ℝ) < Fintype.card Tag := Nat.cast_pos.mpr Fintype.card_pos
   have heq := bfrom_pun_adv_eq_mul_card g O B
     (SaltedECIES.saltedECIESLRExp (Salt := Salt × Tag) q g false)
@@ -122,7 +124,7 @@ public theorem bfrom_saltedPunPKELR_le {P T : ℕ} (g : G)
   have hex : evalAgainstOracle (comapBF (punDomainEquiv Salt Tag G) O).toPMF
       (SaltedECIES.saltedECIESExtractCDHExperiment (Salt := Salt × Tag) q g T
         (wrapPunToECIES g B)) =
-      evalAgainstOracle O.toPMF (saltedPunPKEExtractCDHExp q g T B) :=
+      evalAgainstOracle O.toPMF (saltedPunPKEExtractCDHExperiment q g T B) :=
     (eval_simulate_equiv (punDomainEquiv Salt Tag G) O _).symm
   rw [hex, Fintype.card_prod, Nat.cast_mul] at hbd
   rw [bfromGame_eq, bfromGame_eq, heq]
@@ -131,15 +133,15 @@ public theorem bfrom_saltedPunPKELR_le {P T : ℕ} (g : G)
       ≤ (Fintype.card Tag : ℝ) *
           ((P : ℝ) / (((Fintype.card Salt : ℝ) * (Fintype.card Tag : ℝ)) * (q : ℝ) ^ 2) +
             4 * (T : ℝ) * (Game.succProbability
-              (evalAgainstOracle O.toPMF (saltedPunPKEExtractCDHExp q g T B)) : ℝ)) := hm
+              (evalAgainstOracle O.toPMF (saltedPunPKEExtractCDHExperiment q g T B)) : ℝ)) := hm
     _ = (P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
           4 * (Fintype.card Tag : ℝ) * (T : ℝ) * (Game.succProbability
-            (evalAgainstOracle O.toPMF (saltedPunPKEExtractCDHExp q g T B)) : ℝ) := by
+            (evalAgainstOracle O.toPMF (saltedPunPKEExtractCDHExperiment q g T B)) : ℝ) := by
         field_simp [hTpos.ne']
 
 /-- **AI-ROM Salted Tag-Puncturable PKE `PUN-IND$-CPA` Reduction Step.**
 Intermediate reduction step (not a standalone computational security theorem): `hcdh` directly
-bounds `saltedPunPKEExtractCDHExp q g T (A.online σ)` for a computationally unbounded
+bounds `saltedPunPKEExtractCDHExperiment q g T (A.online σ)` for a computationally unbounded
 `AIROMAdversary` with no efficiency class or reduction efficiency certificate; for `T >= 1`, `hcdh`
 requires `P < q`. -/
 public theorem airom_saltedPunPKERealRand_of_cdh_le {S T P : ℕ} (g : G)
@@ -149,7 +151,8 @@ public theorem airom_saltedPunPKERealRand_of_cdh_le {S T P : ℕ} (g : G)
     (hcdh : ∀ (O : BitFixingOracle (SaltedPunPKEDomain Salt Tag G) (BitString mLen) P)
       (σ : BitString S),
       (Game.succProbability
-        (evalAgainstOracle O.toPMF (saltedPunPKEExtractCDHExp q g T (A.online σ))) : ℝ) ≤ ε) :
+        (evalAgainstOracle O.toPMF
+          (saltedPunPKEExtractCDHExperiment q g T (A.online σ))) : ℝ) ≤ ε) :
     (Game.advantage (saltedPunPKERealGame q g A) (saltedPunPKERandGame q g A) : ℝ) ≤
       ((P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
         2 * (Fintype.card Tag : ℝ) * (T : ℝ) * ε) +
@@ -167,7 +170,7 @@ public theorem airom_saltedPunPKERealRand_of_cdh_le {S T P : ℕ} (g : G)
 
 /-- **AI-ROM Salted Tag-Puncturable PKE Left-vs-Right `PUN-IND-CPA` Reduction Step.**
 Intermediate reduction step (not a standalone computational security theorem): `hcdh` directly
-bounds `saltedPunPKEExtractCDHExp q g T (A.online σ)` for a computationally unbounded
+bounds `saltedPunPKEExtractCDHExperiment q g T (A.online σ)` for a computationally unbounded
 `AIROMAdversary` with no efficiency class or reduction efficiency certificate; for `T >= 1`, `hcdh`
 requires `P < q`. -/
 public theorem airom_saltedPunPKELR_of_cdh_le {S T P : ℕ} (g : G)
@@ -177,7 +180,8 @@ public theorem airom_saltedPunPKELR_of_cdh_le {S T P : ℕ} (g : G)
     (hcdh : ∀ (O : BitFixingOracle (SaltedPunPKEDomain Salt Tag G) (BitString mLen) P)
       (σ : BitString S),
       (Game.succProbability
-        (evalAgainstOracle O.toPMF (saltedPunPKEExtractCDHExp q g T (A.online σ))) : ℝ) ≤ ε) :
+        (evalAgainstOracle O.toPMF
+          (saltedPunPKEExtractCDHExperiment q g T (A.online σ))) : ℝ) ≤ ε) :
     (Game.advantage (saltedPunPKELRGame q g false A) (saltedPunPKELRGame q g true A) : ℝ) ≤
       ((P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
         4 * (Fintype.card Tag : ℝ) * (T : ℝ) * ε) +
@@ -194,7 +198,10 @@ public theorem airom_saltedPunPKELR_of_cdh_le {S T P : ℕ} (g : G)
       linarith
 
 /-- Junk-free pure-ROM (`S = 0`) `PUN-IND$-CPA` reduction step with no presampling budget `P` or
-failure `slack`, routed directly through `airomGame_zero_advice_eq_bfromGame`. -/
+failure `slack`, routed directly through `airomGame_zero_advice_eq_bfromGame`. Intermediate
+reduction step (not a standalone computational security theorem, cf. #25914): `hcdh` directly
+bounds `saltedPunPKEExtractCDHExperiment q g T (A.online Fin.elim0)` for a computationally unbounded
+`AIROMAdversary` with no efficiency class or reduction efficiency certificate. -/
 public theorem airom_saltedPunPKERealRand_zero_of_cdh_le {T : ℕ} (g : G)
     (hg : Function.Injective (fun k : ZMod q => k • g))
     (A : SaltedPunPKEAdversary Salt Tag G State (BitString mLen) q mLen 0)
@@ -202,7 +209,7 @@ public theorem airom_saltedPunPKERealRand_zero_of_cdh_le {T : ℕ} (g : G)
     (hcdh : (Game.succProbability (evalAgainstOracle
       (⟨∅, le_rfl, fun _ => 0⟩ :
         BitFixingOracle (SaltedPunPKEDomain Salt Tag G) (BitString mLen) 0).toPMF
-      (saltedPunPKEExtractCDHExp q g T (A.online Fin.elim0))) : ℝ) ≤ ε) :
+      (saltedPunPKEExtractCDHExperiment q g T (A.online Fin.elim0))) : ℝ) ≤ ε) :
     (Game.advantage (saltedPunPKERealGame q g A) (saltedPunPKERandGame q g A) : ℝ) ≤
       2 * (Fintype.card Tag : ℝ) * (T : ℝ) * ε := by
   rw [saltedPunPKERealGame, saltedPunPKERandGame,
@@ -217,7 +224,10 @@ public theorem airom_saltedPunPKERealRand_zero_of_cdh_le {T : ℕ} (g : G)
   exact h.trans hm
 
 /-- Junk-free pure-ROM (`S = 0`) left-vs-right `PUN-IND-CPA` reduction step with no presampling
-budget `P` or failure `slack`, routed directly through `airomGame_zero_advice_eq_bfromGame`. -/
+budget `P` or failure `slack`, routed directly through `airomGame_zero_advice_eq_bfromGame`.
+Intermediate reduction step (not a standalone computational security theorem, cf. #25914): `hcdh`
+directly bounds `saltedPunPKEExtractCDHExperiment q g T (A.online Fin.elim0)` for a computationally
+unbounded `AIROMAdversary` with no efficiency class or reduction efficiency certificate. -/
 public theorem airom_saltedPunPKELR_zero_of_cdh_le {T : ℕ} (g : G)
     (hg : Function.Injective (fun k : ZMod q => k • g))
     (A : SaltedPunPKEAdversary Salt Tag G State (BitString mLen × BitString mLen) q mLen 0)
@@ -225,7 +235,7 @@ public theorem airom_saltedPunPKELR_zero_of_cdh_le {T : ℕ} (g : G)
     (hcdh : (Game.succProbability (evalAgainstOracle
       (⟨∅, le_rfl, fun _ => 0⟩ :
         BitFixingOracle (SaltedPunPKEDomain Salt Tag G) (BitString mLen) 0).toPMF
-      (saltedPunPKEExtractCDHExp q g T (A.online Fin.elim0))) : ℝ) ≤ ε) :
+      (saltedPunPKEExtractCDHExperiment q g T (A.online Fin.elim0))) : ℝ) ≤ ε) :
     (Game.advantage (saltedPunPKELRGame q g false A) (saltedPunPKELRGame q g true A) : ℝ) ≤
       4 * (Fintype.card Tag : ℝ) * (T : ℝ) * ε := by
   rw [saltedPunPKELRGame, saltedPunPKELRGame,

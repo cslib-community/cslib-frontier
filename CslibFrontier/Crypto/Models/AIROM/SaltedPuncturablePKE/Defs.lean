@@ -59,6 +59,12 @@ together with the challenge ciphertext under `tag*`.
 * `Cslib.Crypto.AIROM.SaltedPuncturablePKE.saltedPunPKERealGame`,
   `Cslib.Crypto.AIROM.SaltedPuncturablePKE.saltedPunPKERandGame`,
   `Cslib.Crypto.AIROM.SaltedPuncturablePKE.saltedPunPKELRGame`: corresponding `AI-ROM` games.
+* `Cslib.Crypto.AIROM.SaltedPuncturablePKE.punDomainEquiv`,
+  `Cslib.Crypto.AIROM.SaltedPuncturablePKE.liftPunQuery`,
+  `Cslib.Crypto.AIROM.SaltedPuncturablePKE.WrapPunState`,
+  `Cslib.Crypto.AIROM.SaltedPuncturablePKE.wrapPunToECIES`,
+  `Cslib.Crypto.AIROM.SaltedPuncturablePKE.saltedPunPKEExtractCDHExperiment`: `SaltedECIES` domain
+  reindexing, tag-guessing reduction wrapper, and query-extraction `CDH` experiment.
 
 ## Main results
 
@@ -73,9 +79,14 @@ together with the challenge ciphertext under `tag*`.
   on punctured tags.
 * `Cslib.Crypto.AIROM.SaltedPuncturablePKE.saltedPunPKEEncrypt_eq_ecies`: exact correspondence
   with `SaltedECIES.saltedECIESEncrypt`.
+* `Cslib.Crypto.AIROM.SaltedPuncturablePKE.run_liftPunQuery`: oracle-simulation identity for
+  `liftPunQuery`.
 * `Cslib.Crypto.AIROM.SaltedPuncturablePKE.isQueryBounded_saltedPunPKERealExp`,
   `Cslib.Crypto.AIROM.SaltedPuncturablePKE.isQueryBounded_saltedPunPKERandExp`,
-  `Cslib.Crypto.AIROM.SaltedPuncturablePKE.isQueryBounded_saltedPunPKELRExp`: query bounds.
+  `Cslib.Crypto.AIROM.SaltedPuncturablePKE.isQueryBounded_saltedPunPKELRExp`,
+  `Cslib.Crypto.AIROM.SaltedPuncturablePKE.isQueryBounded_wrapPunToECIES`,
+  `Cslib.Crypto.AIROM.SaltedPuncturablePKE.isQueryBounded_saltedPunPKEExtractCDHExperiment`: query
+  bounds.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedPuncturablePKE
@@ -192,7 +203,7 @@ public theorem saltedPunPKEEncrypt_eq_ecies {Salt Tag G : Type} {q mLen : ℕ}
   | some x => some (ct.body + H (a, ct.tag, x • g, ct.head, x • ct.head))
 
 /-- **Exact Unpunctured Decryption Correctness.** Decrypting an honest ciphertext under any
-secret key punctured on `tags` with `tag ∉ tags` recovers `some m`. -/
+secret key punctured on `tags` with `tag not in tags` recovers `some m`. -/
 public theorem saltedPunPKEDecrypt_encrypt_of_not_mem {Salt Tag G : Type} {q mLen : ℕ}
     [DecidableEq Tag] [AddCommGroup G] [Module (ZMod q) G]
     (g : G) (H : SaltedPunPKEDomain Salt Tag G → BitString mLen)
@@ -468,7 +479,8 @@ public theorem isQueryBounded_wrapPunToECIES {Salt Tag G State Req : Type} {q mL
         | inl p =>
           rcases p with ⟨⟨tag, _, _⟩, _⟩
           by_cases htag : tag = gStar
-          · simp only [htag, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ 0
+          · simp only [htag, ↓reduceIte]
+            exact OracleComp.IsCostBounded.pure _ 0
           · simp only [htag, ↓reduceIte]
             exact ((IsQueryBounded.sample ($ᵗ Bool)).bind (m := 0) fun b =>
               OracleComp.IsCostBounded.pure (Sum.inr b) 0).mono (by omega)).mono (by omega)
@@ -477,9 +489,10 @@ public theorem isQueryBounded_wrapPunToECIES {Salt Tag G State Req : Type} {q mL
     refine ((hlift (hB (a, pk, some (st, skStar, ⟨gStar, u, body⟩)))).bind (m := 0) fun r2 => by
       cases r2 <;> exact OracleComp.IsCostBounded.pure _ 0).mono (by omega)
 
+-- negative-witness: exempt (proof-built CDH query-extraction experiment, cf. #25914)
 /-- Query-extraction `CDH` experiment for salted tag-puncturable PKE, built directly from
 `SaltedECIES.saltedECIESExtractCDHExperiment` and `wrapPunToECIES`. -/
-@[expose] public noncomputable def saltedPunPKEExtractCDHExp {Salt Tag G State Req : Type}
+@[expose] public noncomputable def saltedPunPKEExtractCDHExperiment {Salt Tag G State Req : Type}
     {mLen : ℕ} [Fintype Salt] [Nonempty Salt] [Fintype Tag] [Nonempty Tag] [DecidableEq Tag]
     [AddCommGroup G] (q : ℕ) [NeZero q] [Module (ZMod q) G]
     (g : G) (T : ℕ) (B : SaltedPunPKEOnline Salt Tag G State Req q mLen) :
@@ -489,13 +502,13 @@ public theorem isQueryBounded_wrapPunToECIES {Salt Tag G State Req : Type} {q mL
     (SaltedECIES.saltedECIESExtractCDHExperiment (Salt := Salt × Tag) q g T
       (wrapPunToECIES g B))
 
-/-- `saltedPunPKEExtractCDHExp` makes at most `2 * T` oracle queries. -/
-public theorem isQueryBounded_saltedPunPKEExtractCDHExp {Salt Tag G State Req : Type}
+/-- `saltedPunPKEExtractCDHExperiment` makes at most `2 * T` oracle queries. -/
+public theorem isQueryBounded_saltedPunPKEExtractCDHExperiment {Salt Tag G State Req : Type}
     {q mLen T : ℕ} [Fintype Salt] [Nonempty Salt] [Fintype Tag] [Nonempty Tag] [DecidableEq Tag]
     [AddCommGroup G] [Module (ZMod q) G] [NeZero q]
     (g : G) {B : SaltedPunPKEOnline Salt Tag G State Req q mLen}
     (hB : ∀ c, (B c).IsQueryBounded T) :
-    (saltedPunPKEExtractCDHExp q g T B).IsQueryBounded (2 * T) :=
+    (saltedPunPKEExtractCDHExperiment q g T B).IsQueryBounded (2 * T) :=
   IsQueryBounded.simulate (fun _ => IsQueryBounded.query _)
     (SaltedECIES.isQueryBounded_saltedCDHExperiment g
       (SaltedECIES.isQueryBounded_eciesToCDH (isQueryBounded_wrapPunToECIES g hB)))

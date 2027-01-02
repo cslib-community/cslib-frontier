@@ -25,7 +25,8 @@ Umbrella module re-exporting:
   and query bounds.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedPuncturablePKE.Security`: concrete `(P, T)`-`BF-ROM`
   bounds, intermediate `(S, T)`-`AI-ROM` reduction steps, and junk-free `S = 0` pure-ROM
-  corollaries via a zero-loss tag-guessing reduction to `SaltedECIES` over `Salt x Tag`.
+  corollaries via a tag-guessing reduction to `SaltedECIES` over `Salt x Tag` (zero presampling
+  loss in `P / (|Salt| * q ^ 2)`, and a `|Tag|` factor on the CDH extraction term).
 * `CslibFrontier.Crypto.Models.AIROM.SaltedPuncturablePKE.Asymptotic`: sharp `Filter.Eventually`
   `Negligible` lifts at the single balanced budget `punPKEBudget`.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedPuncturablePKE.Separation`: zero-RO-query unsalted
