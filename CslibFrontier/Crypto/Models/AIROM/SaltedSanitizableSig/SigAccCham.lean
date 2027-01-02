@@ -224,11 +224,10 @@ private theorem chamCyl_sigAcc_sanit_step [Fintype FixMsg] [Fintype MutMsg] {T M
           (fun pk => fSan pk) pkSig pkSan a m sig) fun q => pure (plantCham a H g q)) >>=
           fun hv => (sigAccSanitBodyR fSig fSan pkSan a B rem' sanLog m sig mMut' st' hv).run
             fun q => pure (plantCham a H g q)] := by
-    dsimp only [sigAccStepCont]
-    rw [saltedSanitSanitOracle, bind_assoc, run_bind, ProbComp.eval_bind, ProbComp.eval_bind]
-    refine congrArg (fun ν : PMF Bool => (ν true).toReal)
-      (congrArg (PMF.bind _) (funext fun ⟨h, ver⟩ => congrArg ProbComp.eval ?_))
-    cases ver <;> simp [sigAccSanitBodyR, run_bind, run_sample, run_query, bind_assoc]
+    refine congrArg (fun ν : PMF Bool => (ν true).toReal) (congrArg ProbComp.eval ?_)
+    simp only [sigAccStepCont, saltedSanitSanitOracle, bind_assoc, run_bind]
+    refine congrArg (_ >>= ·) (funext fun ⟨_, ver⟩ => ?_)
+    cases ver <;> simp [sigAccSanitBodyR, run_bind, run_sample, run_query]
   simp_rw [hunfSL]
   simp only [sigAccProgStepCont, run_bind]
   refine chamCyl_simulateState_sub_le a H (isQueryBounded_saltedSanitVerifyOracle (Nonce := Nonce)
@@ -244,29 +243,26 @@ private theorem chamCyl_sigAcc_sanit_step [Fintype FixMsg] [Fintype MutMsg] {T M
       Probability.PMF.uniformOfFintype_apply_toReal]
     rw [sliceCyl_sum_mul, sliceCyl_sum_mul]
     refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun t' _ =>
-      chamCyl_sanit_valid_step (M := M) fSig fSan pkSan a H B rem' sanLog m sig mMut' st' h
-        pst'' g0'' hinv'' (fun sl st1 p1 g1 hi hl1 => ih sl st1 p1 g1 hi (by nlinarith)) t')
+      chamCyl_sanit_valid_step (M := M) _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hinv''
+        (fun sl st1 p1 g1 hi hl1 => ih sl st1 p1 g1 hi (by nlinarith)) t')
       (by positivity)).trans ?_
     rw [Finset.sum_add_distrib, mul_add, ← Finset.sum_mul, ← mul_assoc]
     refine add_le_add le_rfl (mul_le_mul_of_nonneg_right ?_
       (sliceCyl_nonneg _ _ fun _ => zero_le_one))
-    have hcard : ((Finset.univ.filter fun t' : R =>
-        (⟨m.fixed, sig.tagCom, mMut', t'⟩ : ChamInput FixMsg MutMsg R) ∈ pst''.seen).card : ℝ) ≤
-        (M : ℝ) := by
+    refine (mul_le_mul_of_nonneg_left (sum_ite_one_else_le _ (by positivity) (k := M) (by
       exact_mod_cast ((Finset.card_le_card_of_injOn (t := pst''.seen.toFinset)
         (fun t' => ⟨m.fixed, sig.tagCom, mMut', t'⟩)
-        (fun t' ht' => List.mem_toFinset.mpr (Finset.mem_filter.mp ht').2)
-        (fun _ _ _ _ heq => congrArg ChamInput.tag heq)).trans (List.toFinset_card_le _)).trans
-        (by nlinarith)
-    refine (mul_le_mul_of_nonneg_left (sum_ite_one_else_le _ (by positivity) hcard)
-      (by positivity)).trans_eq ?_
-    have hRne : (Fintype.card R : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-    push_cast; field_simp [hRne]; ring
+        (fun _ ht' => List.mem_toFinset.mpr (Finset.mem_filter.mp ht').2)
+        fun _ _ _ _ h => congrArg ChamInput.tag h).trans (List.toFinset_card_le _)).trans
+        (by nlinarith))) (by positivity)).trans_eq ?_
+    rw [mul_add, inv_mul_cancel_left₀ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero),
+      ← div_eq_inv_mul, ← add_div]
+    push_cast
+    ring
   · simp only [sigAccSanitBodyR, sigAccSanitBodyP, hv, Bool.false_eq_true, ↓reduceIte]
-    exact (ih sanLog (some (st', none)) pst'' g0'' hinv'' (by nlinarith)).trans
-      (add_le_add le_rfl (mul_le_mul_of_nonneg_right (div_le_div_of_nonneg_right
-        (Nat.cast_le.mpr (Nat.mul_le_mul_right M (Nat.le_succ rem'))) (Nat.cast_nonneg _))
-        (sliceCyl_nonneg _ _ fun _ => zero_le_one)))
+    exact (ih _ _ _ _ hinv'' (by nlinarith)).trans (add_le_add le_rfl (mul_le_mul_of_nonneg_right
+      (div_le_div_of_nonneg_right (Nat.cast_le.mpr (Nat.mul_le_mul_right M (Nat.le_succ rem')))
+        (by positivity)) (sliceCyl_nonneg _ _ fun _ => zero_le_one)))
 
 private theorem chamCyl_sigAcc_sub_prog_le [Fintype FixMsg] [Fintype MutMsg] {T M : ℕ}
     (fSig : SigPK → R ≃ R) (fSan : SanPK → R ≃+ R) (pkSan : SanPK) (a : Salt)
@@ -284,21 +280,15 @@ private theorem chamCyl_sigAcc_sub_prog_le [Fintype FixMsg] [Fintype MutMsg] {T 
             fun q => pure (plantCham a H g q)]) +
           (((rem * M : ℕ) : ℝ) / (Fintype.card R : ℝ)) * sliceCyl pst.seen g0 (fun _ => 1)
   | rem, sanLog, st, pst, g0, hinv, hlen => by
-    have hunfL (g : ChamInput FixMsg MutMsg R → R) :
-        Pr[(sigAccLoop fSig fSan pkSan a B rem sanLog st).run fun q => pure (plantCham a H g q)] =
-          Pr[(ProbOracleComp.run (B ⟨pkSan, a, st⟩) fun q => pure (plantCham a H g q)) >>=
-            fun v => sigAccStepCont fSig fSan pkSan a H B rem sanLog v g] := by
+    conv_lhs =>
+      arg 3
+      ext g
       rw [sigAccLoop, run_bind]
-      rfl
-    have hunfR (g : ChamInput FixMsg MutMsg R → R) :
-        Pr[(sigAccProgModeLoop .full (fun pk => fSig pk) (fun pk => fSan pk) pkSan a B rem sanLog
-            st pst).run fun q => pure (plantCham a H g q)] =
-          Pr[(ProbOracleComp.run ((ProbOracleComp.simulateState (sigAccProgHandler a)
-            (B ⟨pkSan, a, st⟩)).run pst) fun q => pure (plantCham a H g q)) >>=
-            fun x => sigAccProgStepCont fSig fSan pkSan a H B rem sanLog x g] := by
+    conv_rhs =>
+      arg 1
+      arg 3
+      ext g
       rw [sigAccProgModeLoop, run_bind]
-      rfl
-    simp_rw [hunfL, hunfR]
     refine chamCyl_simulateState_sub_le a H (hB ⟨pkSan, a, st⟩)
       (sigAccStepCont fSig fSan pkSan a H B rem sanLog)
       (sigAccProgStepCont fSig fSan pkSan a H B rem sanLog) pst g0 hinv
@@ -311,10 +301,9 @@ private theorem chamCyl_sigAcc_sub_prog_le [Fintype FixMsg] [Fintype MutMsg] {T 
       cases rem with
       | zero => simp [sigAccStepCont, sigAccProgStepCont, run_pure]
       | succ rem' =>
-        exact chamCyl_sigAcc_sanit_step (T := T) (M := M) fSig fSan pkSan a H B rem' sanLog
-          pkSig m sig mMut' st' pst' g0' hinv' (by nlinarith)
-          (fun sl st1 p1 g1 hi hl1 =>
-            chamCyl_sigAcc_sub_prog_le (M := M) fSig fSan pkSan a H hB rem' sl st1 p1 g1 hi hl1)
+    refine chamCyl_sigAcc_sanit_step (T := T) (M := M) _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hinv'
+      (by nlinarith) fun _ _ _ _ hi hl1 =>
+        chamCyl_sigAcc_sub_prog_le (M := M) _ _ _ _ _ hB rem' _ _ _ _ hi hl1
 
 /-- On any good salt `a` outside `O.fixed.image Prod.fst`, the `BF-ROM` acceptance probability of
 the real Signer-Accountability loop `sigAccLoop` exceeds the trapdoor-free programmed loop
@@ -332,19 +321,14 @@ public theorem bfrom_sigAcc_goodSalt_real_le_prog
         Pr[(sigAccProgModeLoop .full (fun pk => fSig pk) (fun pk => fSan pk) pkSan a B q [] none
           ⟨[], []⟩).run fun q => pure (H q)] +
         ((q * (q * (T + 3)) : ℕ) : ℝ) / (Fintype.card R : ℝ) := by
-  have hfree : ∀ u : ChamInput FixMsg MutMsg R,
-      chamEmbed (SanPK := SanPK) (Nonce := Nonce) a u ∉ O.fixed := fun u hu =>
-    ha (Finset.mem_image.mpr ⟨chamEmbed a u, hu, rfl⟩)
-  have hres (prog : ProbOracleComp (fun _ : Salt × SanitRoQuery SanPK FixMsg MutMsg Nonce R => R)
-      Bool) :
-      ∑ H : Salt × SanitRoQuery SanPK FixMsg MutMsg Nonce R → R, (O.toPMF H).toReal *
-          Pr[prog.run fun q => pure (H q)] =
-        ∑ H : Salt × SanitRoQuery SanPK FixMsg MutMsg Nonce R → R, (O.toPMF H).toReal *
-          sliceCyl [] (fun _ => (0 : R)) (fun g =>
-            Pr[prog.run fun q => pure (plantCham a H g q)]) := by
+  have hres (p : ProbOracleComp _ Bool) :
+      ∑ H, (O.toPMF H).toReal * Pr[p.run fun q => pure (H q)] =
+        ∑ H, (O.toPMF H).toReal * sliceCyl [] (fun _ => (0 : R))
+          fun g => Pr[p.run fun q => pure (plantCham a H g q)] := by
     have hpmf := congrArg (fun ν : PMF Bool => (ν true).toReal)
-      (O.toPMF_bind_bind_extend (chamEmbed_injective (SanPK := SanPK) (Nonce := Nonce) a) hfree
-        fun H => ProbComp.eval (prog.run fun q => pure (H q)))
+      (O.toPMF_bind_bind_extend (chamEmbed_injective (SanPK := SanPK) (Nonce := Nonce) a)
+        (fun u hu => ha (Finset.mem_image.mpr ⟨chamEmbed a u, hu, rfl⟩))
+        fun H => ProbComp.eval (p.run fun q => pure (H q)))
     simp only [Probability.PMF.bind_apply_toReal, extend_eq_plantCham] at hpmf
     simpa only [sliceCyl, List.not_mem_nil, false_implies, implies_true, ↓reduceIte] using hpmf.symm
   rw [hres, hres]

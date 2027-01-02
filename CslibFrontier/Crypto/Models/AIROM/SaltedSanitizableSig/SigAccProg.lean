@@ -356,27 +356,8 @@ private theorem pmf_bind_tsum_le_of_support {α : Type} (μ : PMF α) (F G : α 
   · exact mul_le_mul_of_nonneg_left (h x hx) zero_le
   · simp [not_not.mp (mt (PMF.mem_support_iff μ x).mpr hx)]
 
-omit [AddCommGroup R] [Fintype R] in
-private theorem run_sigAccProgHandler_nonCham_simple (a : Salt)
-    (H : Salt × SanitRoQuery SanPK FixMsg MutMsg Nonce R → R)
-    (q' : SanitRoQuery SanPK FixMsg MutMsg Nonce R) (hnc : ∀ u, q' ≠ .cham u)
-    (s : SigAccProgState FixMsg MutMsg R) :
-    ((sigAccProgHandler a (a, q')).run s).run (fun q => pure (H q)) = pure (H (a, q'), s) := by
-  cases q' with
-  | cham u => exact absurd rfl (hnc u)
-  | sig _ _ _ _ | com _ | tag _ _ _ => simp [StateT.run, sigAccProgHandler, run_query]
-
-omit [AddCommGroup R] [Fintype R] in
-private theorem run_simulateState_cham_unprog (a : Salt)
-    (H : Salt × SanitRoQuery SanPK FixMsg MutMsg Nonce R → R)
-    (u : ChamInput FixMsg MutMsg R) (pst : SigAccProgState FixMsg MutMsg R)
-    (hnone : lookupProg u pst.prog = none) :
-    ((sigAccProgHandler a (a, .cham u)).run pst).run (fun q => pure (H q)) =
-      pure (H (a, .cham u), ⟨if u ∈ pst.seen then pst.seen else u :: pst.seen, pst.prog⟩) := by
-  simp [StateT.run, sigAccProgHandler, hnone, run_query]
-
 omit [AddCommGroup R] [Fintype R] [DecidableEq Salt] in
-private theorem lookupProg_isSome_mem_sanLog
+private theorem lookupProg_eq_none_of_not_mem_sanLog
     (sanLog : List (SanitMsg FixMsg MutMsg))
     (prog : List (ChamInput FixMsg MutMsg R × R))
     (hinv : ∀ u v, lookupProg u prog = some v → (⟨u.fixed, u.mutable⟩ : SanitMsg FixMsg MutMsg) ∈
@@ -396,6 +377,7 @@ private theorem eval_freshColl_frame_le
       (⟨u.fixed, u.mutable⟩ : SanitMsg FixMsg MutMsg) ∈ sanLog)
     (pkSig : SigPK) (m : SanitMsg FixMsg MutMsg) (sig : SanitSig Salt R)
     (p : SanitProof MutMsg Nonce R) :
+    let u0 : ChamInput FixMsg MutMsg R := ⟨m.fixed, sig.tagCom, p.origMutable, p.origTag⟩
     ProbComp.eval (((do
       let ((h1, ver), pst1) ← (ProbOracleComp.simulateState (sigAccProgHandler a)
         (saltedSanitVerifyOracle (fun pk => fSig pk) (fun pk => fSan pk) pkSig pkSan a m sig)).run
@@ -404,58 +386,40 @@ private theorem eval_freshColl_frame_le
         (saltedSanitJudgeGivenVerOracle (fun pk => fSan pk) pkSan a m sig h1 ver (some p))).run
         pst1
       return decide (m ∉ sanLog ∧ verdict = AccountabilityVerdict.sanitizer ∧
-        (lookupProg ⟨m.fixed, sig.tagCom, p.origMutable, p.origTag⟩ pst'.prog).isNone)).run
-        fun q => pure (H q))) true ≤
-      ((ProbComp.eval ((if
-          (⟨m.fixed, sig.tagCom, p.origMutable, p.origTag⟩ : ChamInput FixMsg MutMsg R) ≠
-            sigChamInput m sig ∧
-          (lookupProg ⟨m.fixed, sig.tagCom, p.origMutable, p.origTag⟩ pst'.prog).isNone ∧
-          (lookupProg (sigChamInput m sig) pst'.prog).isNone then
-          (pure (some (⟨⟨m.fixed, sig.tagCom, p.origMutable, p.origTag⟩, sigChamInput m sig,
-            p.origRand, sig.rand⟩ : SigAccProgResult FixMsg MutMsg R)) :
-              ProbOracleComp (fun _ : Salt × SanitRoQuery SanPK FixMsg MutMsg Nonce R => R)
-                (Option (SigAccProgResult FixMsg MutMsg R)))
-        else pure none).run fun q => pure (H q))).bind fun
-          | none => PMF.pure false
-          | some (res : SigAccProgResult FixMsg MutMsg R) => PMF.pure (decide (res.u0 ≠ res.u1 ∧
-              H (a, .cham res.u0) + fSan pkSan res.r0 =
-                H (a, .cham res.u1) + fSan pkSan res.r1))) true := by
+        (lookupProg u0 pst'.prog).isNone)).run fun q => pure (H q))) true ≤
+      if u0 ≠ sigChamInput m sig ∧ (lookupProg u0 pst'.prog).isNone ∧
+          (lookupProg (sigChamInput m sig) pst'.prog).isNone ∧
+          H (a, .cham u0) + fSan pkSan p.origRand =
+            H (a, .cham (sigChamInput m sig)) + fSan pkSan sig.rand then
+        (1 : ENNReal)
+      else 0 := by
+  intro u0
   by_cases hm : m ∉ sanLog
-  · have hu1 := lookupProg_isSome_mem_sanLog sanLog pst'.prog hinv m sig hm
-    by_cases hu0 : lookupProg (⟨m.fixed, sig.tagCom, p.origMutable, p.origTag⟩ :
-        ChamInput FixMsg MutMsg R) pst'.prog = none
-    · have hq1 (h1 : R) (s : SigAccProgState FixMsg MutMsg R) :=
-        run_sigAccProgHandler_nonCham_simple a H (.sig pkSan m.fixed sig.tagCom h1) (by simp) s
-      have hq2 (s : SigAccProgState FixMsg MutMsg R) :=
-        run_sigAccProgHandler_nonCham_simple a H (.com p.nonce) (by simp) s
-      have hq3 (mm : MutMsg) (s : SigAccProgState FixMsg MutMsg R) :=
-        run_sigAccProgHandler_nonCham_simple a H (.tag p.nonce m.fixed mm) (by simp) s
+  · have hu1 := lookupProg_eq_none_of_not_mem_sanLog sanLog pst'.prog hinv m sig hm
+    by_cases hu0 : lookupProg u0 pst'.prog = none
+    · have hite (c : Prop) [Decidable c] (s : SigAccProgState FixMsg MutMsg R) :
+          (ProbOracleComp.simulateState (sigAccProgHandler a)
+            (if c then pure AccountabilityVerdict.sanitizer else pure .signer) s).run
+              (fun q => pure (H q)) >>= (fun v => pure (decide (v.1 = .sanitizer))) =
+            pure (decide c) := by
+        change ((ProbOracleComp.simulateState (sigAccProgHandler a)
+          (if c then pure AccountabilityVerdict.sanitizer else pure .signer)).run s).run
+            (fun q => pure (H q)) >>= _ = _
+        split_ifs with hc <;> simp [simulateState_pure, StateT.run_pure, run_pure, hc]
       simp only [saltedSanitVerifyOracle, saltedSanitJudgeGivenVerOracle, simulateState_bind,
         simulateState_query, simulateState_pure, StateT.run_bind, StateT.run_pure, run_bind,
-        run_pure, pure_bind, run_simulateState_cham_unprog a H (sigChamInput m sig) pst' hu1, hq1]
-      rw [run_simulateState_cham_unprog a H ⟨m.fixed, sig.tagCom, p.origMutable, p.origTag⟩
-        ⟨if sigChamInput m sig ∈ pst'.seen then pst'.seen else sigChamInput m sig :: pst'.seen,
-          pst'.prog⟩ hu0]
-      simp only [pure_bind, hq2, hq3, hu0, hu1, Option.isNone_none, and_true]
-      by_cases hcond : (sig.salt = a ∧ fSig pkSig sig.fdhPreimage =
-            H (a, .sig pkSan m.fixed sig.tagCom
-              (H (a, .cham (sigChamInput m sig)) + fSan pkSan sig.rand))) ∧
-          (p.origMutable ≠ m.mutable ∨ p.origTag ≠ sig.tag) ∧
-          H (a, .cham ⟨m.fixed, sig.tagCom, p.origMutable, p.origTag⟩) + fSan pkSan p.origRand =
-            H (a, .cham (sigChamInput m sig)) + fSan pkSan sig.rand ∧
-          H (a, .com p.nonce) = sig.tagCom ∧
-          H (a, .tag p.nonce m.fixed p.origMutable) = p.origTag ∧
-          H (a, .tag p.nonce m.fixed m.mutable) ≠ sig.tag
-      · rcases hcond with ⟨hc1, hne0, hc2, hc3, hc4, hc5⟩
-        have hune : (⟨m.fixed, sig.tagCom, p.origMutable, p.origTag⟩ : ChamInput FixMsg MutMsg R) ≠
-            sigChamInput m sig := fun heq => hne0.elim
-          (fun h => h (congrArg ChamInput.mutable heq)) (fun h => h (congrArg ChamInput.tag heq))
-        simp [hc1, hne0, hc2, hc3, hc4, hc5, hm, hune, simulateState_pure, StateT.run_pure,
-          run_pure, ProbComp.eval_pure]
-      · simp [hcond, simulateState_pure, StateT.run_pure, run_pure, ProbComp.eval_pure]
-    · simp [Option.isNone_eq_false_iff.mpr (Option.ne_none_iff_isSome.mp hu0),
-        ProbComp.eval_bind, ProbComp.eval_pure]
-  · simp [hm, ProbComp.eval_bind]
+        run_pure]
+      simp only [StateT.run, sigAccProgHandler, ↓reduceIte, hu1, hu0, run_bind, run_query,
+        run_pure, pure_bind, Option.isNone_none, and_true, hm, not_false_eq_true, true_and, hite,
+        ProbComp.eval_pure, PMF.pure_apply, u0]
+      simp only [eq_comm (a := true), Bool.and_eq_true, decide_eq_true_eq]
+      have hPQ (P Q : Prop) [Decidable P] [Decidable Q] (h : P → Q) :
+          (if P then (1 : ENNReal) else 0) ≤ if Q then 1 else 0 := by
+        by_cases hp : P <;> simp_all
+      refine hPQ _ _ fun h => ⟨fun heq => h.2.1 (Prod.ext (congrArg ChamInput.mutable heq)
+        (congrArg ChamInput.tag heq)), h.2.2.1⟩
+    · simp [Option.isNone_eq_false_iff.mpr (Option.ne_none_iff_isSome.mp hu0)]
+  · simp [hm]
 
 private theorem eval_freshColl_le_progLoop_good
     (fSig : SigPK → R ≃ R) (fSan : SanPK → R ≃+ R) (pkSan : SanPK) (a : Salt)
@@ -484,8 +448,10 @@ private theorem eval_freshColl_le_progLoop_good
       | none => simp [saltedSanitJudgeGivenVerOracle, simulateState_pure, StateT.run_pure,
           run_pure, ProbComp.eval_pure]
       | some p =>
-        exact eval_freshColl_frame_le fSig fSan pkSan a H sanLog pst'
-          (hprogEq ▸ hinv) pkSig m sig p
+        refine (eval_freshColl_frame_le fSig fSan pkSan a H sanLog pst'
+          (hprogEq ▸ hinv) pkSig m sig p).trans_eq ?_
+        dsimp only
+        split_ifs <;> simp_all [run_pure, ProbComp.eval_pure, PMF.pure_apply]
     | sanit pkSig m sig mMut' st' =>
       cases rem with
       | zero => simp [run_pure, ProbComp.eval_pure]
@@ -503,19 +469,13 @@ private theorem eval_freshColl_le_progLoop_good
               pst''.seen
           · simp [hmem, run_pure, ProbComp.eval_pure]
           · simp only [hmem, ↓reduceIte]
-            refine eval_freshColl_le_progLoop_good fSig fSan pkSan a H B rem'
-              (⟨m.fixed, mMut'⟩ :: sanLog)
-              (some (st', some ⟨a, sig.tagCom, t', r', sig.fdhPreimage⟩))
-              ⟨⟨m.fixed, sig.tagCom, mMut', t'⟩ :: pst''.seen,
-                (⟨m.fixed, sig.tagCom, mMut', t'⟩, h - fSan pkSan r') :: pst''.prog⟩
-              fun u v hlu => ?_
+            refine eval_freshColl_le_progLoop_good _ _ _ _ _ _ rem' _ _ _ fun u v hlu => ?_
             by_cases hu : u = ⟨m.fixed, sig.tagCom, mMut', t'⟩
             · exact hu ▸ List.mem_cons_self
             · simp only [lookupProg, hu, ↓reduceIte] at hlu
               exact List.mem_cons_of_mem _ (hinv u v (by rwa [← hprogEq, ← hprogEq2]))
         · simpa only [hv, Bool.false_eq_true, ↓reduceIte] using
-            eval_freshColl_le_progLoop_good fSig fSan pkSan a H B rem' sanLog
-              (some (st', none)) pst'' (by rwa [hprogEq2, hprogEq])
+            eval_freshColl_le_progLoop_good _ _ _ _ _ _ rem' sanLog _ _ (by rwa [hprogEq2, hprogEq])
 
 /-- Pointwise Case-2b reduction to 1-query `SaltedFDH` on `sigAccProgToFdh`. -/
 public theorem prob_sigAccProgCase2b_le_fdh [Nonempty Nonce]
@@ -545,14 +505,8 @@ public theorem prob_sigAccProgCase2b_le_fdh [Nonempty Nonce]
       AddEquiv.coe_toEquiv_symm, map_sub, map_add, AddEquiv.apply_symm_apply]
     by_cases hgood : res.u0 ≠ res.u1 ∧
         H (a, .cham res.u0) + fSan pkSan res.r0 = H (a, .cham res.u1) + fSan pkSan res.r1
-    · have hne : res.u1 ≠ res.u0 := hgood.1.symm
-      have heq : H (a, .cham res.u0) + fSan pkSan res.r0 - fSan pkSan res.r1 =
-          H (a, .cham res.u1) := by
-        rw [hgood.2]
-        abel
-      rw [decide_eq_true hgood, decide_eq_true ⟨hne, heq⟩]
-    · rw [decide_eq_false hgood]
-      simp
+    · rw [decide_eq_true hgood, decide_eq_true ⟨hgood.1.symm, sub_eq_iff_eq_add.mpr hgood.2⟩]
+    · simp [hgood]
 
 end ProgModes
 
