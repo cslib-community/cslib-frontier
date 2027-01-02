@@ -19,12 +19,12 @@ import Mathlib.Data.List.GetD
 /-!
 # PLS-completeness of CircuitFlip
 
-In *How Easy Is Local Search?*, §3, pp. 86–87, Theorem 1, Johnson, Papadimitriou, and
-Yannakakis prove “FLIP is PLS-complete.” An instance is a feedback-free Boolean circuit with
-several output bits, read as a binary natural number. A solution is an input whose cost cannot
-be lowered by changing one bit. We use well-formed De Morgan circuits, allowing constants and
-reading the most significant output bit first. The reduction produces positive input width;
-the statement here is for the constant-enabled basis.
+An instance is a feedback-free Boolean circuit with several output bits, read as a binary
+natural number. A solution is an input whose cost cannot be lowered by changing one bit.
+This is the setting of FLIP in Johnson, Papadimitriou, and Yannakakis's *How Easy Is Local
+Search?*, §3, pp. 86–87, Theorem 1. Here the circuit basis includes constants, the most
+significant output bit comes first, and hardness is for the library's `SearchReducible`.
+No equivalence with the paper's exact circuit and reduction models is claimed.
 
 The hardness proof uses a direct variant of the paper's simulation. A selector chooses the active
 register; the other register is charged for each disagreement with the active register's
@@ -405,8 +405,8 @@ theorem LocalOpt_searchReducible_CircuitFlip : SearchReducible encLocalOpt encCi
     binaryValue (evalCircuitOutputs (circuits a).code (flipInput w i)) at h
   rwa [hsem a w hw', hsem a _ ((length_flipInput w i).trans hw')] at h
 
-/-- **Johnson–Papadimitriou–Yannakakis (1988), §3, Theorem 1:** CircuitFlip is `PLS`-complete
-under uniform polynomial-time search reductions. -/
+/-- CircuitFlip for constant-enabled De Morgan circuits is `PLS`-complete under
+`SearchReducible`. -/
 theorem CircuitFlip_searchComplete : SearchComplete @PLS encCircuitFlip CircuitFlip :=
   ⟨CircuitFlip_mem_PLS, fun _ enc R hR =>
     (LocalOpt_searchComplete.2 enc R hR).trans LocalOpt_searchReducible_CircuitFlip⟩
