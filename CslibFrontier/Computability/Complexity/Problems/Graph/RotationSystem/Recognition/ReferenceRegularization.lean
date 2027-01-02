@@ -67,8 +67,7 @@ private theorem actual_patch_segment_embedding {I : FixedRotationInput}
     (A.centers_complete e.val ⟨z.val, z.property, e.property⟩)
   have hembed := A.patch_embedding e.val ⟨q, hq_lt⟩
   rw [Fin.getElem_fin, hq] at hembed
-  cases hf : ((subdivide I)[e.val.val]'(by
-      simpa only [subdivisionGraph, List.length_map] using e.val.isLt)).frozen with
+  cases hf : ((subdivide I)[e.val.val]'(subdivision_edge_lt I e.val)).frozen with
   | false =>
     obtain ⟨i, _, hi⟩ := hembed.1 hf j
     exact ⟨i, 0, 1, le_rfl, zero_lt_one, le_rfl,
@@ -168,8 +167,7 @@ private theorem foldl_patch_support {ι : Type*} (L : List ι) (α β : ι → �
 private theorem free_patch_support {I : FixedRotationInput}
     (A : ReferencePatchAssembly I) (z : referenceCrossingPoints I)
     (e : ReferencePatchAssembly.IncidentEdge I z)
-    (hf : ((subdivide I)[e.val.val]'(by
-      simpa only [subdivisionGraph, List.length_map] using e.val.isLt)).frozen = false) :
+    (hf : ((subdivide I)[e.val.val]'(subdivision_edge_lt I e.val)).frozen = false) :
     let mid : ℂ := z.val + ⟨0, A.height z e⟩
     (A.patch z e).support =
       segment ℝ (A.patch z e).start mid ∪ segment ℝ mid (A.patch z e).finish := by
@@ -201,8 +199,7 @@ private theorem assembled_support_cases {I : FixedRotationInput}
   have hcut (z : ReferencePatchAssembly.EdgeCenter I e) :=
     A.cut_bounds ⟨z.val, z.property.1⟩ ⟨e, z.property.2⟩
   rw [A.route_eq e] at hw
-  cases hf : ((subdivide I)[e.val]'(by
-      simpa only [subdivisionGraph, List.length_map] using e.isLt)).frozen with
+  cases hf : ((subdivide I)[e.val]'(subdivision_edge_lt I e)).frozen with
   | true =>
     rw [ite_eq_left hf] at hw
     obtain ⟨i, t, ht, heq⟩ := (D.mem_support_iff w).mp hw
@@ -276,8 +273,7 @@ private theorem patch_strict_slab_or_ends {I : FixedRotationInput}
           exact ⟨by nlinarith [ht.1, ht.2, ha.1, hb.1], by nlinarith [ht.1, ht.2, ha.2, hb.2]⟩
   have hmid : (z.val + (⟨0, A.height z e⟩ : ℂ)).re = z.val.re := by simp
   dsimp only at hends
-  split_ifs at hends <;> cases hf : ((subdivide I)[e.val.val]'(by
-      simpa only [subdivisionGraph, List.length_map] using e.val.isLt)).frozen
+  split_ifs at hends <;> cases hf : ((subdivide I)[e.val.val]'(subdivision_edge_lt I e.val)).frozen
   case pos.true | neg.true =>
     rw [A.frozen_patch z e hf, Route.support_line, ← A.patch_start, ← A.patch_finish] at hw
     exact hseg hw ⟨by linarith, by linarith⟩ ⟨by linarith, by linarith⟩ (by linarith) (.inl rfl)
