@@ -13,7 +13,6 @@ import CslibFrontier.Crypto.Models.AIROM.PolyLift
 import CslibFrontier.Crypto.Models.AIROM.SaltedKEM.CPA
 import CslibFrontier.Crypto.Models.AIROM.SaltedKEM.CCA
 import CslibFrontier.Tactic.Negligible
-import Mathlib.Tactic.Positivity
 
 /-!
 # Concrete, Pure-ROM, and Asymptotic `AI-ROM` Reduction Steps for Salted Random-Oracle KEM

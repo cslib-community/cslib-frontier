@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Negligible
 import CslibFrontier.Crypto.Models.AIROM.PolyLift
 import CslibFrontier.Crypto.Models.AIROM.SaltedPKE.BFROM
 import CslibFrontier.Tactic.Negligible
-import Mathlib.Tactic.Positivity
 
 /-!
 # Concrete and Asymptotic `AI-ROM` IND-CPA Reduction Steps for Salted Random-Oracle PKE
