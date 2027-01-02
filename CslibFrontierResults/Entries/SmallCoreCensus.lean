@@ -33,4 +33,7 @@ register_result "juedes-lutz-small-core-census" where
     sufficiently large n, with a threshold that can depend on the core. The proof uses framed \
     padding and the equivalent P-set formulation of cores for decidable languages. Pagination \
     refers to the linked author typescript only."
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Non-author agent zoo-small-core-six-point checked Theorem 4.11 in the author \
+    typescript (p. 14) against commit 1e9ede3ea7cab6f3548f3e6157097aab6f806f72. Source check: \
+    https://github.com/cslib-community/cslib-frontier/pull/26345#issuecomment-8310253088"
