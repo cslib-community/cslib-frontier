@@ -116,11 +116,7 @@ Limitations:
 
 ## Minimum vertex separators
 
-In [`Algorithms.Lean.MaxFlow.VertexSeparator`](../../CslibFrontier/Algorithms/Lean/MaxFlow/VertexSeparator.lean), `minSeparator G Z A B` solves a vertex-split network and returns a minimum set `X` outside `Z` such that `Z ∪ X` separates `A` from `B`. Its clients include odd cycle transversal by [iterative compression](../machines-and-classes/parameterized-complexity.md#iterative-compression-odd-cycle-transversal). In [`UniformVertexSeparator`](../../CslibFrontier/Algorithms/WordRAM/EdmondsKarp/UniformVertexSeparator.lean), `exists_minSeparator_program` gives one exact Word-RAM program on dense inputs, returning the minimum size and writing separator and side masks in `O((n + 1)^5)` instructions.
-
-## Recognizing vertex connectivity
-
-[`UniformVertexConnectivity`](../../CslibFrontier/Algorithms/WordRAM/EdmondsKarp/UniformVertexConnectivity.lean) provides `exists_vertexConnectivity_program`: one exact Word-RAM program deciding `IsVertexConnected G k` on dense simple graphs on `Fin n`. It rejects `k ≥ n`; otherwise it deletes each unordered nonadjacent pair in turn and checks that separating their neighborhoods requires at least `k` more deletions. Adjacent pairs need no separator test. The same program works at every width fitting `ekBound (n + n + 2) (n + 1)` and the input word `k`. The `O((n + 1)^7)` instruction bound includes mask construction, all separator calls, loop control and the halt.
+Import `CslibFrontier.Algorithms.Lean.MaxFlow.VertexSeparator` ([source](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Algorithms/Lean/MaxFlow/VertexSeparator.lean)). `minSeparatorM G Z A B` runs the dense Edmonds–Karp solver `edmondsKarpDenseM` on the vertex-split network `vertexSplitNetwork G Z A B` and returns a minimum set `X` of vertices outside `Z` such that `Z ∪ X` separates `A` from `B` ([`SimpleGraph.IsSeparator`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Foundations/Combinatorics/SimpleGraph/Separator.lean)). It is a `TimeM ℕ` program with Edmonds–Karp's unit-cost model, bounded by `time_minSeparatorM_le`. Its client is odd cycle transversal by iterative compression; see [parameterized complexity](../machines-and-classes/parameterized-complexity.md#iterative-compression-odd-cycle-transversal). [`SimpleGraph.isVertexSeparator_iff_isSeparator`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Foundations/Combinatorics/SimpleGraph/Separator.lean) bridges single-terminal Menger separators (`SimpleGraph.IsVertexSeparator`) to `SimpleGraph.IsSeparator`.
 
 ## Maximum flow: generic push–relabel
 
@@ -141,7 +137,7 @@ Limitations: the bounds count operations and do not charge the selection of an o
 
 ## Menger's theorem
 
-Import `CslibFrontier.Algorithms.Lean.MaxFlow.Menger` ([source](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Algorithms/Lean/MaxFlow/Menger.lean)). The Menger theorems live in `Cslib.Algorithms.Lean.MaxFlow`. Every form of [Menger's theorem][menger27] is derived from the integral max-flow min-cut theorem `Network.exists_maxFlow_eq_minCut` together with flow decomposition (`exists_flowPaths`). Pure graph-theoretic connectivity notions, cut certificates and weak-duality bounds live in modular foundations files:
+Import `CslibFrontier.Algorithms.Lean.MaxFlow.Menger` ([source](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Algorithms/Lean/MaxFlow/Menger.lean)). The Menger theorems live in `Cslib.Algorithms.Lean.MaxFlow`. This is a theorem-level development: there is no algorithm and no running time. Every form of [Menger's theorem][menger27] is derived from the integral max-flow min-cut theorem `Network.exists_maxFlow_eq_minCut` together with flow decomposition (`exists_flowPaths`). Pure graph-theoretic connectivity notions, cut certificates and weak-duality bounds live in modular foundations files:
 
 - [`Digraph/Connectivity.lean`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Foundations/Combinatorics/Digraph/Connectivity.lean): `Digraph.IsDipath` (duplicate-free vertex lists), `Digraph.ArcDisjoint`, `Digraph.InternallyDisjoint`, `Digraph.IsArcCut`, `Digraph.IsVertexCut`, `Digraph.IsSeparator`, `Digraph.outArcs` (`δ^out(S)`), and `Cslib.ForMathlib.Digraph.injective_of_internallyDisjoint_of_not_adj`.
 - [`Multidigraph/Connectivity.lean`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Foundations/Combinatorics/Multidigraph/Connectivity.lean): `Cslib.Multidigraph.IsDipath` (`List E` arc chains whose visited vertex list `s :: q.map tgt` is duplicate-free), `Cslib.Multidigraph.IsArcCut` and `Cslib.Multidigraph.outArcs`.
@@ -177,7 +173,9 @@ The [tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7
 Limitations:
 
 - Graphs are finite (`[Finite V]`, and `[Finite E]` for directed multigraphs); infinite graphs and the Erdős–Menger theorem (Aharoni–Berger) are not formalized.
-- The [charged recognizer](#recognizing-vertex-connectivity) decides global vertex connectivity of dense simple graphs. It does not compute a path packing or give a running time for the other forms of Menger's theorem above.
+- No algorithm or running time is given for computing local or global connectivity.
+
+[#3409](https://github.com/cslib-community/cslib-frontier/issues/3409) tracks the remaining work.
 
 ## Bipartite matching and Hopcroft–Karp
 

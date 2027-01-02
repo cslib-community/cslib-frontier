@@ -412,6 +412,13 @@ def hourglassGraph : SimpleGraph (Fin 5) where
 instance : DecidableRel hourglassGraph.Adj := fun u v =>
   inferInstanceAs (Decidable ((u.val = 2 ∧ v.val ≠ 2) ∨ (v.val = 2 ∧ u.val ≠ 2)))
 
+/-- The exported encoder gives the order, three zero masks, five adjacency rows, and threshold. -/
+example : encodeVertexConnectivityInput hourglassGraph 7 =
+    5 :: (List.replicate 15 0 ++ [0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 1, 0, 1, 1,
+      0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 7]) := by
+  unfold encodeVertexConnectivityInput
+  decide
+
 /-- Word-RAM minimum vertex separator on `hourglassGraph` at width `12`: returns `1`, records
 `{2}` at `sepOutAddr`, and labels `{0, 1}` as `1` and `{3, 4}` as `0` at `sepSideAddr`. -/
 example : ∃ (R C pc : ℕ), 0 < C ∧ ∃ prog : Program .exact R,

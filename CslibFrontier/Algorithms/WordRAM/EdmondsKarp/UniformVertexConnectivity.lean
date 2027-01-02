@@ -55,11 +55,20 @@ open Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.ForMathlib.SimpleGraph (IsVertexConnected)
 
 /-- Dense graph input: the order at address `1`, `3 * n` initially zero mask cells, the row-major
-`0`/`1` adjacency matrix, and the single-word threshold `k` at address `sepMatBase n`. -/
-@[nospecialize, noinline] def encodeVertexConnectivityInput {n : ℕ} (G : SimpleGraph (Fin n))
+`0`/`1` adjacency matrix, and the single-word threshold `k` at address `2 + 3 * n + n * n`. -/
+@[expose] def encodeVertexConnectivityInput {n : ℕ} (G : SimpleGraph (Fin n))
     [DecidableRel G.Adj] (k : ℕ) : List ℕ :=
   n :: (List.replicate (3 * n) 0 ++
-    (flattenMatrix (fun u v : Fin n => if G.Adj u v then 1 else 0) ++ [k]))
+    ((List.finRange n).flatMap (fun u => (List.finRange n).map fun v =>
+      if G.Adj u v then 1 else 0) ++ [k]))
+
+private theorem encodeVertexConnectivityInput_eq_flattenMatrix {n : ℕ}
+    (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] (k : ℕ) :
+    encodeVertexConnectivityInput G k =
+      n :: (List.replicate (3 * n) 0 ++
+        (flattenMatrix (fun u v : Fin n => if G.Adj u v then 1 else 0) ++ [k])) := by
+  simp only [encodeVertexConnectivityInput, ← List.ofFn_eq_map, List.flatMap_ofFn_prod]
+  rfl
 
 private abbrev vertexAdjAddr (n u v : ℕ) : ℕ := 2 + 3 * n + u * n + v
 
@@ -132,7 +141,7 @@ attribute [local wram_arith] vertexAdjAddr sepWorkspace sepMatBase ekBound
 
 @[local simp] private theorem length_connectivityInput {n : ℕ} (G : SimpleGraph (Fin n))
     [DecidableRel G.Adj] (k : ℕ) : (encodeVertexConnectivityInput G k).length = sepMatBase n := by
-  simp only [encodeVertexConnectivityInput, List.length_cons, List.length_append,
+  simp only [encodeVertexConnectivityInput_eq_flattenMatrix, List.length_cons, List.length_append,
     List.length_replicate, length_flattenMatrix, List.length_nil, sepMatBase]
   omega
 
@@ -141,7 +150,7 @@ private theorem connectivityInput_fits {n w k : ℕ} (G : SimpleGraph (Fin n))
     InputFits w (encodeVertexConnectivityInput G k) := by
   refine ⟨by simpa only [length_connectivityInput] using hw.of_le (by wram_omega), ?_⟩
   intro x hx
-  simp only [encodeVertexConnectivityInput, List.mem_cons, List.mem_append,
+  simp only [encodeVertexConnectivityInput_eq_flattenMatrix, List.mem_cons, List.mem_append,
     List.not_mem_nil, or_false] at hx
   rcases hx with rfl | hm | hm | rfl
   · wram_omega
@@ -160,7 +169,8 @@ private theorem connectivityInput_mem_k {n : ℕ} (G : SimpleGraph (Fin n)) [Dec
       length_flattenMatrix, sepMatBase]
     omega
   have he : encodeVertexConnectivityInput G k = pre ++ [k] := by
-    simp only [encodeVertexConnectivityInput, pre, List.cons_append, List.append_assoc]
+    simp only [encodeVertexConnectivityInput_eq_flattenMatrix, pre, List.cons_append,
+      List.append_assoc]
   change (Data.init (r := 0) (encodeVertexConnectivityInput G k)).mem (sepMatBase n) = k
   rw [he, ← haddr, ← Nat.add_zero (pre.length + 1), Data.init_mem_append]
   rfl
@@ -170,7 +180,8 @@ private theorem connectivityInput_mem_edge {n : ℕ} (G : SimpleGraph (Fin n))
     (Memory.State.init (encodeVertexConnectivityInput G k)).mem (vertexAdjAddr n u.val v.val) =
       if G.Adj u v then 1 else 0 :=
   (Data.init_mem_slice (r := 0) _ (n :: List.replicate (3 * n) 0)
-    (flattenMatrix (fun a b : Fin n => if G.Adj a b then 1 else 0)) [k] rfl
+    (flattenMatrix (fun a b : Fin n => if G.Adj a b then 1 else 0)) [k]
+    (encodeVertexConnectivityInput_eq_flattenMatrix G k)
     (i := u.val * n + v.val) (by rw [length_flattenMatrix]; exact List.mul_add_lt_sq u.isLt v.isLt)
     (by simp only [List.length_cons, List.length_replicate]; wram_omega)).trans
     (getElem_flattenMatrix (fun a b : Fin n => if G.Adj a b then 1 else 0) u v)
