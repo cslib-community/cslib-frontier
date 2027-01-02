@@ -19,8 +19,9 @@ import CslibFrontier.Tactic.PolyTime
 # Steiner tree in graphs
 
 `SteinerTree` is `STEINER TREE`, problem 16 of the Main Theorem of [Karp][Karp1972] (p. 95): given
-a graph `G`, a set `R` of its vertices, a weight function on its edges with values in `ℤ` and a
-positive integer `k`, does `G` have a subtree of weight at most `k` containing `R`? See also
+a graph `G`, a set `R` of its vertices, a weight function `w : A → Z` on its edges, where Karp's
+`Z` is the positive integers (Appendix I, p. 103), and a positive integer `k`, does `G` have a
+subtree of weight at most `k` containing `R`? See also
 [Garey and Johnson, Problem ND12][GareyJohnson1979].
 
 An instance (`Cslib.Complexity.SteinerTreeInstance`, encoded by `Cslib.Complexity.encSteinerTree`)
@@ -29,13 +30,15 @@ integer bound. Its graph is `WeightedGraph.toGraph` read as a simple graph on `�
 (`Graph.toSimpleGraph`), and the weight of an edge is `WeightedGraph.symWeight`, which adds the
 weights of parallel entries. A subtree is a finite set `U` of declared vertices with a finite set
 `E` of edges of the graph such that the graph with vertex set `U` and edge set `E` is a tree
-(`SteinerTree.IsTreeOn`). Any integer bound is allowed, and a terminal that is not declared is in
-no subtree.
+(`SteinerTree.IsTreeOn`). Weights may be any integers, zero and negative included, and any integer
+bound is allowed. A terminal that is not declared is in no subtree, and a subtree has at least one
+vertex (a tree is connected, hence nonempty). With negative weights a subtree is not the same as a
+set of edges connecting the terminals, and the problem keeps Karp's subtree.
 
 `NP` membership uses `subsetVerifier`: the certificate selects the edges of the tree among the
 listed edges, each written as the pair of its endpoints in increasing order. The vertices of the
 tree are then the terminals and the endpoints of the selected edges, or a single declared vertex
-when both are empty (`SteinerTree.treeVerts`). The check tests the edges, the weight, connectivity
+when both are empty. The check tests the edges, the weight, connectivity
 by forward chaining over the selected edges (`SteinerTree.reachable`), and the count
 `|E| + 1 = |U|`, which for a connected graph characterizes trees
 (`SteinerTree.isTreeOn_iff`, from `SimpleGraph.isTree_iff_connected_and_card`).

@@ -486,13 +486,14 @@ theorem polyTimeReducible_SetCover_SteinerTree :
   ⟨SteinerTree.ofSetCover, SteinerTree.computableInPolyTime_ofSetCover,
     fun x => (SteinerTree.ofSetCover_mem_iff x).symm⟩
 
-/-- `SteinerTree` is `NP`-hard, even with unit weights. -/
+/-- `SteinerTree` is `NP`-hard. The reduction `SteinerTree.ofSetCover` gives every edge weight `1`
+(`SteinerTree.symWeight_ofSetCover`). -/
 theorem SteinerTree_npHard : NPHard encSteinerTree SteinerTree :=
   SetCover_npHard.trans polyTimeReducible_SetCover_SteinerTree
 
 /-- **Karp's `STEINER TREE` is `NP`-complete** [Karp1972, problem 16 of the Main Theorem], with
-integer weights and any integer bound, both in binary; see also
-[Garey and Johnson, Problem ND12][GareyJohnson1979]. -/
+any integer weights and any integer bound, both in binary, where Karp's weights and bound are
+positive integers; see also [Garey and Johnson, Problem ND12][GareyJohnson1979]. -/
 theorem SteinerTree_npComplete : NPComplete encSteinerTree SteinerTree :=
   ⟨SteinerTree.mem_NP, SteinerTree_npHard⟩
 

@@ -17,7 +17,8 @@ register_result "karp-steiner-tree" where
   sources := [
     { paper := Karp1972, theorem := "Main Theorem, problem 16 (STEINER TREE)",
       locator := "pp. 95 (problem 16 in the list of the Main Theorem), 99 (EXACT COVER ∝ \
-        STEINER TREE); definitions of ∝, NP and complete on pp. 88, 91 and 93" }
+        STEINER TREE); definitions of ∝, NP and complete on pp. 88, 91 and 93; notation \
+        (Z the positive integers) on p. 103" }
   ]
   theorems := [Cslib.Complexity.SteinerTree_npComplete]
   corollaries := [
@@ -36,13 +37,16 @@ register_result "karp-steiner-tree" where
     (Graph.toSimpleGraph of WeightedGraph.toGraph) that form a tree on U \
     (SteinerTree.IsTreeOn: the graph with vertex set U and edge set E is a tree), with every \
     terminal in U and total weight at most the bound: Karp's subtree containing R. Weights \
-    are integers as in Karp; any integer bound is allowed (Karp takes a positive integer), and \
-    a terminal that is not declared is in no subtree. NP membership selects the edges of the \
-    tree among the listed ones and checks connectivity by forward chaining and the count \
-    |E| + 1 = |U| (SteinerTree.isTreeOn_iff). Hardness is a native polynomial-time Karp \
-    reduction from SetCover with unit weights, on the graph of Karp's reduction (a root, one \
-    vertex per set, one per ground position); Karp's reduction from EXACT COVER, with weights \
-    |S_j| and 0, is not stated separately. Garey and Johnson (Problem ND12) is cited in the \
-    module but was not checked. Concrete witnesses, including a negative-weight instance \
-    whose cheap edge set is not a tree, are checked in \
+    are arbitrary integers (Karp's w : A → Z takes positive integer values, Appendix I, \
+    p. 103, although his p. 99 reduction uses weight 0); any integer bound is allowed (Karp \
+    takes a positive integer); a terminal that is not declared is in no subtree; and a \
+    subtree has at least one vertex. NP membership selects the edges of the tree among the \
+    listed ones and checks connectivity by forward chaining and the count |E| + 1 = |U| \
+    (SteinerTree.isTreeOn_iff). Hardness is a native polynomial-time Karp reduction from \
+    SetCover with unit weights, on the graph of Karp's reduction (a root, one vertex per set, \
+    one per ground position); every instance it produces has unit weights, declared \
+    terminals and endpoints, and at most one listed entry per edge. Karp's reduction from \
+    EXACT COVER, with weights |S_j| and 0, is not formalized. Garey and Johnson (Problem \
+    ND12) is cited in the module but was not checked. Concrete witnesses, including a \
+    negative-weight instance whose cheap edge set is not a tree, are checked in \
     CslibFrontierTests/Computability/Complexity/Problems/SteinerTree.lean."
