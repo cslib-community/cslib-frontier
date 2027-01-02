@@ -40,7 +40,7 @@ Note on pagination: `ch0_1_2.pdf` is a February 25, 2015 author recompile (first
 | 11 | Uniformity and Precomputation | **Not verified (no open chapter PDF)** | Not audited here. Note: `cslib-frontier` already formalizes ordered first-order and quantifier-free projections (`ordered-projection-reducibility`, `ordered-eso-qfp-grounding`, `immerman-sat-np-complete`, verified against `ImmermanLandau1995`). |
 | 12 | The Role of Ordering | **Not verified (no open chapter PDF)** | Not audited here. Note: `cslib-frontier` already formalizes bijective pebble games, Immerman–Lander `C^2` / color refinement, and `k`-WL / `C^{k+1}` (`bijective-pebble-games-c-k`, `immerman-lander`, `weisfeiler-leman-counting`, verified against `CaiFurerImmerman1992` and [Libkin 2004](libkin-2004.md)). |
 | 13 | Lower Bounds | **Verified** (`ch13.pdf`) | All 24 numbered non-figure/table/equation items audited (`13.1`–`13.38`). |
-| 14 | Applications | **Not verified (no open chapter PDF)** | Not audited here. |
+| 14 | Applications | **Not verified (no open chapter PDF)** | Not audited here. Note: for the topic of Section 14.2, "Dynamic Complexity" (p. 287 in `tableOfContents.pdf`), `cslib-frontier` formalizes the class DynFO and a variant of a theorem of Patnaik and Immerman, undirected reachability in DynFO (`undirected-reachability-dynfo`, compared with `PatnaikImmerman1997`, not with this chapter). |
 | 15 | Conclusions and Future Directions | **Not verified (no open chapter PDF)** | Not audited here. |
 
 ## Summary by Kind (Verified Chapters Only: Chs. 0, 1, 2, 3, 5, 6, 7, 13)

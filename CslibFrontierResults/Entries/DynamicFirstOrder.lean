@@ -1,0 +1,48 @@
+/-
+Copyright (c) 2027 Dave Golland. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Dave Golland
+-/
+
+module
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Logics.FirstOrder.Dynamic.UndirectedReachability
+
+/-! # Undirected reachability under insertions and deletions of arcs -/
+
+register_result "undirected-reachability-dynfo" where
+  title := "Undirected reachability is in DynFO, without a built-in order"
+  topic := "descriptive complexity"
+  original := true
+  sources := [
+    { paper := PatnaikImmerman1997,
+      theorem := "Theorem 4.1, in the form of footnote 2",
+      locator := "Section 4, pp. 7–9 (authors' copy dynfo.pdf, printed = PDF pp.)" },
+    { paper := DattaEtAl2018,
+      theorem := "Definition of DynFO",
+      locator := "Section 3.1, pp. 7–9 (arXiv:1502.07467v3, printed = PDF pp.)" }
+  ]
+  theorems := [
+    Cslib.Logic.FO.Dynamic.undirectedReach_mem_DynFO
+  ]
+  corollaries := [
+    Cslib.Logic.FO.Dynamic.mem_undirectedReach_iff
+  ]
+  review := .recorded
+  scope := "One dynamic program with first-order update formulas maintains, on every finite \
+    universe, the set of all pairs of vertices that are connected when the direction of the arcs \
+    is ignored. Input and auxiliary relations are empty at the start, there is no built-in order \
+    or arithmetic, and the program has two auxiliary relations, of arity 2 and 4. DynFO is the \
+    class of DattaEtAl2018, with a formula for the answer, which must be correct also before the \
+    first change, and with relation symbols only. This is a variant of Theorem 4.1 of \
+    PatnaikImmerman1997, with these differences. Their class has a built-in order and BIT, and \
+    initial auxiliary relations that are first-order definable from the size of the universe; \
+    their footnote 2 says how to do without the order. Their input is an undirected graph, and \
+    one request changes (a, b) and (b, a) together; here the input is any binary relation, and \
+    one change inserts or deletes one arc. Their query is Boolean, for two constants that \
+    requests can set; here it is binary. Their program stores a spanning forest and the vertices \
+    on its paths, with separate rules for insertions and deletions; here the program stores which \
+    pairs of vertices the forest connects without a given edge, with one repair rule for both. \
+    The statement of the source is not derived here. Reachability in directed graphs, Theorem 5 \
+    of DattaEtAl2018, is not formalized."
