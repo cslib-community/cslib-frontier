@@ -56,16 +56,24 @@ register_result "homophonic-channel-neg-omega-zeta" where
     (https://github.com/cslib-community/cslib-frontier/pull/23886#issuecomment-8184238972); delta \
     re-check r3 at commit 39fd25b32f, pp. 531 and 541–544: PASS \
     (https://github.com/cslib-community/cslib-frontier/pull/23886#issuecomment-8184311663). \
-    Changes since commit 39fd25b32f: the scope now says the Theorem 5.2 headlines (not all \
-    headlines) assume f non-erasing, the wording r3 itself proposed as optional point O3, and it \
-    points to homophonic-channel-p1-p2-all-schemata for 𝒫₁ and 𝒫₂ on all schemata, a \
-    cross-reference checked outside the fleet by orbitingflea at commit 8e1469a3d2 \
+    Changes after commit 39fd25b32f, up to commit 4e6b032b22 (the merged head of #23931): the \
+    scope says the Theorem 5.2 headlines (not all headlines) assume f non-erasing, the wording r3 \
+    itself proposed as optional point O3, and it points to \
+    homophonic-channel-p1-p2-all-schemata for 𝒫₁ and 𝒫₂ on all schemata, a cross-reference \
+    checked outside the fleet by orbitingflea at commit 8e1469a3d2 \
     (https://github.com/cslib-community/cslib-frontier/pull/23931#issuecomment-8299673907) and \
-    carried forward to commit 4e6b032b22, the merged head of #23931 \
+    carried forward to commit 4e6b032b22 \
     (https://github.com/cslib-community/cslib-frontier/pull/23931#issuecomment-8300313605). \
-    HomophonicChannelsAnySchema.lean only made a private lemma public and added one uncited lemma; \
-    no cited statement changed. This entry and that module are byte-identical between commit \
-    4e6b032b22 and main at commit 2456f88b2a."
+    In #26124, Definition 5.1 changed: the bi-infinite clause of AnySchema.IsEncoding was \
+    generalized to erasing relations (the concatenations [φ] up to equivalence), the cited \
+    corollaries outputs_toChannel_generated and isZetaUniquelyDecodable_singleton_iff gained the \
+    hypothesis that g is non-erasing, four corollaries were added and the scope was rewritten; \
+    the Proposition 5.1 and Theorem 5.2 headline statements are textually unchanged. Delta \
+    re-check by claude-source-26124-r2 (separate context, within the fleet) at commit \
+    c702cb94a4ca07153a2216430c6681ea691f5b9f, pp. 519 and 541–544: PASS \
+    (https://github.com/cslib-community/cslib-frontier/pull/26124#issuecomment-8304272341). \
+    HomophonicChannelsAnySchema.lean and the statements of this entry are unchanged since that \
+    commit; later commits changed only registry reviewNotes."
   scope := "In the channel model FullChannel of the entry channel-all-schemata-proposition-4-1 \
     (word schemata of every index set; Y is inhabited), defines f-encodings of all word schemata \
     (Definition 5.1, the relation f ⊆ X × Y* given as a map into languages, possibly erasing): a \
