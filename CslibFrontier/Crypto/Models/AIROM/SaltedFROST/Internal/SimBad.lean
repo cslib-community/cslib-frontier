@@ -110,9 +110,9 @@ private theorem card_sessionBad_le {F Party G M : Type}
       split_ifs with h <;> first | exact (Exists.choose_spec h).2 | simpa [sessionBad, h] using hv)
     fun _ _ _ _ heq => by
       simp only [key] at heq
-      split_ifs at heq <;> first
-        | exact hB_inj (FrostROInput.rho.inj heq).2.2
-        | exact hR_inj (FrostROInput.sig.inj heq).2.1
+      split_ifs at heq
+      · exact match FrostROInput.rho.inj heq with | ⟨_, _, hB⟩ => hB_inj hB
+      · exact match FrostROInput.sig.inj heq with | ⟨_, hR, _⟩ => hR_inj hR
 
 private theorem prob_simBadLoop_bad_le
     (params : Shamir.Params F Party) (I : Finset Party) (hI : I.card ≤ params.threshold)
