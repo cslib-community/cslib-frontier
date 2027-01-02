@@ -14,13 +14,12 @@ import CslibFrontier.Crypto.Models.AIROM.SaltedDetPKE
 -/
 
 register_result "airom-salted-det-pke-defs" where
-  title := "Salted Encrypt-with-Hash correctness, determinism, and query bounds"
+  title := "Salted Encrypt-with-Hash correctness, injectivity, and query bounds"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
     Cslib.Crypto.AIROM.SaltedDetPKE.saltedEwHDec_enc,
-    Cslib.Crypto.AIROM.SaltedDetPKE.saltedEwHEnc_eq_of_oracle_eq,
     Cslib.Crypto.AIROM.SaltedDetPKE.saltedEwHEnc_injective_msg,
     Cslib.Crypto.AIROM.SaltedDetPKE.saltedEwHEnc_eq_iff,
     Cslib.Crypto.AIROM.SaltedDetPKE.hasMaxMarginalProb_of_minEntropy
@@ -34,8 +33,8 @@ register_result "airom-salted-det-pke-defs" where
   review := .recorded
   scope := "Library-original formalization of salted Bellare-Boldyreva-O'Neill Encrypt-with-Hash \
     (EwH) over an abstract derandomized PKE (gen, enc pk m r, dec sk ct) with public salt a in \
-    Salt and random oracle H(a, pk, m) in R. Proves exact decryption correctness, local oracle \
-    determinism, ciphertext injectivity / equality iff plaintext equality under correctness, \
+    Salt and random oracle H(a, pk, m) in R. Proves exact decryption correctness, ciphertext \
+    injectivity / equality iff plaintext equality under correctness, \
     marginal min-entropy link via Cslib.Probability.PMF.minEntropy, multi-message distinct-tuple \
     PRIV-CDA and single-message PRIV1-CDA games, underlying randomized PKE left-vs-right IND-CPA \
     games, and experiment query bounds (T + q, T, T + 1, T)."
@@ -117,7 +116,6 @@ register_result "airom-salted-det-pke-separation" where
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.AIROM.SaltedDetPKE.sepBasePKE_correct,
     Cslib.Crypto.AIROM.SaltedDetPKE.advantage_unsaltedEwHTableAdversary_real_rand_eq,
     Cslib.Crypto.AIROM.SaltedDetPKE.salted_vs_unsalted_det_pke_separation
   ]

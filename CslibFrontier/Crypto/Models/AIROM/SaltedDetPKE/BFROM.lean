@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedDetPKE.Defs
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Models.AIROM.SaltedDetPKE.Reprogram
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.RealExpect
@@ -107,6 +108,36 @@ public noncomputable def ewhFwdAdv
     let (a, pk, H) := st
     ProbComp.eval ((B ⟨a, pk, cts⟩).run fun x => pure (H x))
 
+/-- `ewhHitAdv` depends on the bit-fixing oracle only through its induced distribution `O.toPMF`. -/
+public theorem ewhHitAdv_congr_toPMF
+    {Salt PK M R C : Type} {q P₁ P₂ : ℕ}
+    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    [Fintype PK] [DecidableEq PK]
+    [Fintype M] [DecidableEq M]
+    [Fintype R] [Nonempty R]
+    {O₁ : BitFixingOracle (EwHDomain Salt PK M) R P₁}
+    {O₂ : BitFixingOracle (EwHDomain Salt PK M) R P₂}
+    (hO : O₁.toPMF = O₂.toPMF)
+    (msgSamp : ProbComp (Fin q → M))
+    (B : SaltedEwHOnline Salt PK M R C q) :
+    ewhHitAdv O₁ msgSamp B = ewhHitAdv O₂ msgSamp B := by
+  simp [ewhHitAdv, hO]
+
+/-- `ewhFwdAdv` depends on the bit-fixing oracle only through its induced distribution `O.toPMF`. -/
+public theorem ewhFwdAdv_congr_toPMF
+    {Salt PK M R C : Type} {q P₁ P₂ : ℕ}
+    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    [Fintype PK] [DecidableEq PK]
+    [Fintype M] [DecidableEq M]
+    [Fintype R] [Nonempty R]
+    {O₁ : BitFixingOracle (EwHDomain Salt PK M) R P₁}
+    {O₂ : BitFixingOracle (EwHDomain Salt PK M) R P₂}
+    (hO : O₁.toPMF = O₂.toPMF)
+    (msgSamp₀ msgSamp₁ : ProbComp (Fin q → M))
+    (B : SaltedEwHOnline Salt PK M R C q) :
+    ewhFwdAdv O₁ msgSamp₀ msgSamp₁ B = ewhFwdAdv O₂ msgSamp₀ msgSamp₁ B := by
+  simp [ewhFwdAdv, hO]
+
 /-! ### Key-Conditioned Decomposition Helpers -/
 
 section Helpers
@@ -157,10 +188,7 @@ private theorem bfrom_real_eq_bind_key (O : BitFixingOracle (EwHDomain Salt PK M
   simp only [run_bind, run_sample, run_queryVec, pure_bind,
     ProbComp.eval_bind, ProbComp.eval_uniform]
   conv_lhs => arg 2; ext H; rw [PMF.bind_comm]
-  rw [PMF.bind_comm]
-  refine congrArg (PMF.bind _) (funext fun _ => ?_)
-  rw [PMF.bind_comm]
-  exact congrArg (PMF.bind _) (funext fun _ => PMF.bind_comm _ _ _)
+  exact bind_comm_triple _ _ _ _ _
 
 private theorem bfrom_rand_eq_bind_key (O : BitFixingOracle (EwHDomain Salt PK M) R P)
     (E : BasePKE PK SK M R C) (msgSamp : ProbComp (Fin q → M))
@@ -170,10 +198,7 @@ private theorem bfrom_rand_eq_bind_key (O : BitFixingOracle (EwHDomain Salt PK M
   unfold bfromGame evalAgainstOracle saltedEwHRandExp randKeyGame
   simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
   conv_lhs => arg 2; ext H; rw [PMF.bind_comm]
-  rw [PMF.bind_comm]
-  refine congrArg (PMF.bind _) (funext fun _ => ?_)
-  rw [PMF.bind_comm]
-  exact congrArg (PMF.bind _) (funext fun _ => PMF.bind_comm _ _ _)
+  exact bind_comm_triple _ _ _ _ _
 
 private theorem hitAdv_eq_bind_key (O : BitFixingOracle (EwHDomain Salt PK M) R P)
     (E : BasePKE PK SK M R C) (msgSamp : ProbComp (Fin q → M))
@@ -303,11 +328,7 @@ private theorem hit_key_true_le (O : BitFixingOracle (EwHDomain Salt PK M) R P)
                   (B ⟨a, pk, fun i => E.enc pk (ms' i) (rs i)⟩) false).map Prod.snd := by
     unfold hitKeyGame
     simp only [↓reduceIte]
-    refine congrArg (PMF.bind _) (funext fun _ => ?_)
-    rw [PMF.bind_comm]
-    refine congrArg (PMF.bind _) (funext fun _ => ?_)
-    rw [PMF.bind_comm]
-    exact congrArg (PMF.bind _) (funext fun _ => PMF.bind_comm _ _ _)
+    exact congrArg (PMF.bind _) (funext fun _ => bind_comm_triple _ _ _ _ _)
   rw [hreord, Game.coe_succProbability]
   have hmu_nn : 0 ≤ (q : ℝ) * (T : ℝ) * mu := mul_mu_nonneg msgSamp (Nat.cast_nonneg T) hmax
   have hpt (a : Salt) (ms' : Fin q → M) (H : EwHDomain Salt PK M → R) (rs : Fin q → R) :
@@ -570,7 +591,7 @@ public theorem bfrom_saltedEwH_priv_le_of_pke_le
   linarith [bfrom_saltedEwH_priv_le O E msgSamp₀ msgSamp₁ huniq₀ huniq₁ hmax₀ hmax₁ hB]
 
 /-- Conditional `(P, T)`-`BF-ROM` `PRIV1-CDA` real-vs-rand bound (`q = 1` corollary; tracking
-issue #25914). -/
+issue #25914; no adversary efficiency class or reduction efficiency certificate). -/
 public theorem bfrom_saltedEwH_priv1_real_rand_le_of_pke_le
     (O : BitFixingOracle (EwHDomain Salt PK M) R P)
     (E : BasePKE PK SK M R C) (msgSamp : ProbComp M) {mu epsPke : ℝ}
@@ -589,7 +610,7 @@ public theorem bfrom_saltedEwH_priv1_real_rand_le_of_pke_le
     (B := lift1Online B) (fun ch => hB ⟨ch.salt, ch.pk, ch.cts 0⟩) hPke
 
 /-- Conditional `(P, T)`-`BF-ROM` `PRIV1-CDA` left-vs-right bound (`q = 1` corollary; tracking
-issue #25914). -/
+issue #25914; no adversary efficiency class or reduction efficiency certificate). -/
 public theorem bfrom_saltedEwH_priv1_le_of_pke_le
     (O : BitFixingOracle (EwHDomain Salt PK M) R P)
     (E : BasePKE PK SK M R C) (msgSamp₀ msgSamp₁ : ProbComp M) {mu epsPke : ℝ}

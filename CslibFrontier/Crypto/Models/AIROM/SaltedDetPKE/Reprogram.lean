@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedDetPKE.Defs
 public import CslibFrontier.Languages.Probabilistic.Oracle.Latch
+import CslibFrontier.Probability.PMF.UniformPi
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -55,37 +56,6 @@ public theorem updateMany_apply_of_ne {D R : Type} [DecidableEq D] :
     simp only [updateMany, Function.update_of_ne (hx 0)]
     exact updateMany_apply_of_ne H _ _ fun i => hx i.succ
 
-private theorem uniformOfFintype_fin_succ {R : Type} [Fintype R] [Nonempty R] (q : ℕ) :
-    PMF.uniformOfFintype (Fin (q + 1) → R) =
-      (PMF.uniformOfFintype R).bind fun r0 =>
-        (PMF.uniformOfFintype (Fin q → R)).map fun rs => Fin.cons r0 rs := by
-  classical
-  ext f
-  simp only [PMF.uniformOfFintype_apply, PMF.bind_apply, PMF.map_apply, tsum_fintype]
-  have hcard : Fintype.card (Fin (q + 1) → R) = Fintype.card R * Fintype.card (Fin q → R) := by
-    simp [pow_succ']
-  have hsum :
-      ∑ r0 : R, (Fintype.card R : ℝ≥0∞)⁻¹ *
-          ∑ rs : Fin q → R, (if f = Fin.cons r0 rs then (Fintype.card (Fin q → R) : ℝ≥0∞)⁻¹
-            else 0) =
-        (Fintype.card R : ℝ≥0∞)⁻¹ * (Fintype.card (Fin q → R) : ℝ≥0∞)⁻¹ := by
-    rw [Finset.sum_eq_single (f 0)]
-    · rw [Finset.sum_eq_single (Fin.tail f)]
-      · simp [Fin.cons_self_tail]
-      · intro rs _ hne
-        exact ite_eq_right fun h => hne (by simpa [Fin.tail_cons] using congrArg Fin.tail h.symm)
-      · exact fun h => absurd (Finset.mem_univ _) h
-    · intro r0 _ hne
-      have hz : ∑ rs : Fin q → R,
-          (if f = Fin.cons r0 rs then (Fintype.card (Fin q → R) : ℝ≥0∞)⁻¹ else 0) = 0 :=
-        Finset.sum_eq_zero fun rs _ =>
-          ite_eq_right fun h => hne (by simpa using congrFun h.symm 0)
-      rw [hz, mul_zero]
-    · exact fun h => absurd (Finset.mem_univ _) h
-  rw [hsum, hcard, Nat.cast_mul,
-    ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
-      (Or.inl (ENNReal.natCast_ne_top _))]
-
 /-- Overwriting `q` coordinates disjoint from `O.fixed` with fresh uniform draws preserves
 `O.toPMF`. -/
 public theorem toPMF_bind_updateMany_uniform {D R : Type}
@@ -97,7 +67,7 @@ public theorem toPMF_bind_updateMany_uniform {D R : Type}
   | 0, _, _ => by
     simp only [updateMany, PMF.map, Function.comp_def, PMF.bind_const, PMF.bind_pure]
   | q + 1, xs, hfree => by
-    rw [uniformOfFintype_fin_succ]
+    rw [Probability.PMF.uniformOfFintype_fin_succ]
     simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
     have hcomm :
         (O.toPMF.bind fun H => (PMF.uniformOfFintype R).bind fun r0 =>

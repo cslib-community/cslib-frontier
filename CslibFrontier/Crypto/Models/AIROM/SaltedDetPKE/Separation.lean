@@ -9,8 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedDetPKE.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedDetPKE.Bounds
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -66,59 +68,35 @@ private noncomputable def unsaltedEwHTable {M : Type}
     (H : EwHDomain Unit Unit M → BitString 1) : M → Bool :=
   fun m => H ((), (), m) 0
 
-private theorem card_msg_bool_le {M : Type} [Fintype M] [DecidableEq M] {S : ℕ}
-    (hS : Fintype.card M ≤ S) : Fintype.card (M → Bool) ≤ 2 ^ S := by
+private theorem card_msg_bool_le {M : Type} [Fintype M] {S : ℕ}
+    (hS : Fintype.card M ≤ S) :
+    letI := Classical.decEq M
+    Fintype.card (M → Bool) ≤ 2 ^ S := by
+  let := Classical.decEq M
   rw [Fintype.card_fun, Fintype.card_bool]
   exact Nat.pow_le_pow_right two_pos hS
 
 /-- Zero-RO-query preprocessing distinguisher against unsalted (`Salt = Unit`) `EwH` on
 `sepBasePKE M`, storing `m |-> H ((), (), m) 0` in `S >= |M|` advice bits. -/
-public noncomputable def unsaltedEwHTableAdversary {M : Type} [Fintype M] [DecidableEq M] {S : ℕ}
+public noncomputable def unsaltedEwHTableAdversary {M : Type} [Fintype M] {S : ℕ}
     (hS : Fintype.card M ≤ S) :
     SaltedEwH1Adversary Unit Unit M (BitString 1) (M × BitString 1) S where
   preprocess H :=
+    letI := Classical.decEq M
     BitString.fintypeEncodingOfCardLe (M → Bool) (card_msg_bool_le hS) (unsaltedEwHTable H)
   online σ ch :=
-    open scoped Classical in
+    letI := Classical.decEq M
     let tbl : M → Bool :=
       Function.invFun (BitString.fintypeEncodingOfCardLe (M → Bool) (card_msg_bool_le hS)) σ
     pure (ch.ct.2 0 == tbl ch.ct.1)
 
 /-- `unsaltedEwHTableAdversary` makes zero online random-oracle queries. -/
 @[simp] public theorem isQueryBounded_unsaltedEwHTableAdversary {M : Type} [Fintype M]
-    [DecidableEq M] {S : ℕ} (hS : Fintype.card M ≤ S) :
+    {S : ℕ} (hS : Fintype.card M ≤ S) :
     (unsaltedEwHTableAdversary (M := M) hS).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ _ => by
     dsimp only [unsaltedEwHTableAdversary]
     exact .pure _ 0
-
-private theorem prob_uniform_bit1_beq (b : Bool) :
-    ((PMF.uniformOfFintype (Fin 1 → BitString 1)).bind fun rs =>
-      PMF.pure (rs 0 0 == b)) true = (2 : ENNReal)⁻¹ := by
-  rw [PMF.bind_apply, tsum_fintype]
-  have hcard : Fintype.card (Fin 1 → BitString 1) = 2 := by simp [BitString]
-  have hf :
-      ∑ rs : Fin 1 → BitString 1,
-        PMF.uniformOfFintype (Fin 1 → BitString 1) rs * PMF.pure (rs 0 0 == b) true =
-      (2 : ENNReal)⁻¹ * ∑ rs : Fin 1 → BitString 1, if rs 0 0 == b then 1 else 0 := by
-    simp_rw [PMF.uniformOfFintype_apply, hcard, Nat.cast_ofNat, PMF.pure_apply, Finset.mul_sum]
-    exact Finset.sum_congr rfl fun rs _ => by cases rs 0 0 == b <;> simp
-  rw [hf]
-  let rT : Fin 1 → BitString 1 := fun _ _ => true
-  let rF : Fin 1 → BitString 1 := fun _ _ => false
-  have hne : rT ≠ rF := fun h => Bool.false_ne_true (congrFun (congrFun h 0) 0).symm
-  have huniv : (Finset.univ : Finset (Fin 1 → BitString 1)) = {rT, rF} := by
-    ext rs
-    simp only [Finset.mem_univ, Finset.mem_insert, Finset.mem_singleton, true_iff]
-    cases hb : rs 0 0
-    · right
-      funext i j
-      rw [Subsingleton.elim i 0, Subsingleton.elim j 0, hb]
-    · left
-      funext i j
-      rw [Subsingleton.elim i 0, Subsingleton.elim j 0, hb]
-  rw [huniv, Finset.sum_pair hne]
-  cases b <;> simp [rT, rF]
 
 /-- **Unsalted Real-vs-Rand Constant-Advantage Break.** On `Salt = Unit` and `sepBasePKE M`,
 whenever `|M| <= S`, `unsaltedEwHTableAdversary` distinguishes real `EwH` from independent
@@ -131,9 +109,11 @@ public theorem advantage_unsaltedEwHTableAdversary_real_rand_eq
       (saltedEwHRand1Game (sepBasePKE M) msgSamp (unsaltedEwHTableAdversary hS)) : ℝ) =
       1 / 2 := by
   have hinv (H : EwHDomain Unit Unit M → BitString 1) :
+      letI := Classical.decEq M
       Function.invFun (BitString.fintypeEncodingOfCardLe (M → Bool) (card_msg_bool_le hS))
         (BitString.fintypeEncodingOfCardLe (M → Bool) (card_msg_bool_le hS)
           (unsaltedEwHTable H)) = unsaltedEwHTable H :=
+    letI := Classical.decEq M
     Function.leftInverse_invFun
       (BitString.fintypeEncodingOfCardLe (M → Bool) (card_msg_bool_le hS)).injective _
   have hreal : saltedEwHPriv1Game (sepBasePKE M) msgSamp (unsaltedEwHTableAdversary hS) =
@@ -154,8 +134,12 @@ public theorem advantage_unsaltedEwHTableAdversary_real_rand_eq
       ProbComp.eval_uniform, ProbComp.eval_pure, hinv, PMF.bind_bind, PMF.pure_bind, PMF.bind_const]
     have hstep (H : EwHDomain Unit Unit M → BitString 1) (m : M) :
         ((PMF.uniformOfFintype (Fin 1 → BitString 1)).bind fun rs =>
-          PMF.pure (rs 0 0 == unsaltedEwHTable H m)) true = 2⁻¹ :=
-      prob_uniform_bit1_beq _
+          PMF.pure (rs 0 0 == unsaltedEwHTable H m)) true = 2⁻¹ := by
+      have hm := Probability.PMF.uniformOfFintype_pi_map_eval (π := fun _ : Fin 1 => BitString 1) 0
+      rw [show (fun rs : Fin 1 → BitString 1 => PMF.pure (rs 0 0 == unsaltedEwHTable H m)) =
+          (fun u : BitString 1 => PMF.pure (u 0 == unsaltedEwHTable H m)) ∘ fun rs => rs 0 from rfl,
+        ← PMF.bind_map, hm]
+      exact pmf_uniform_first_bit_beq (mLen := 0) _
     have hmsg (H : EwHDomain Unit Unit M → BitString 1) :
         ((ProbComp.eval msgSamp).bind fun m =>
           (PMF.uniformOfFintype (Fin 1 → BitString 1)).bind fun rs =>

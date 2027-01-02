@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
-public import CslibFrontier.Probability.MinEntropy
 
 /-!
 # Salted Random-Oracle Deterministic PKE (Encrypt-with-Hash): Definitions
@@ -22,9 +21,9 @@ saltedEwHEnc E H a pk m := E.enc pk m (H (a, pk, m))
 saltedEwHDec E sk ct    := E.dec sk ct
 ```
 
-Covers exact decryption correctness (`saltedEwHDec_enc`), determinism / local oracle consistency
-(`saltedEwHEnc_eq_of_oracle_eq`), ciphertext injectivity / equality leakage under correctness
-(`saltedEwHEnc_injective_msg`, `saltedEwHEnc_eq_iff`), marginal min-entropy / max-probability
+Covers exact decryption correctness (`saltedEwHDec_enc`), ciphertext injectivity / equality
+leakage under correctness (`saltedEwHEnc_injective_msg`, `saltedEwHEnc_eq_iff`), marginal
+min-entropy / max-probability
 predicates linked to `Cslib.Probability.PMF.minEntropy`, multi-message (`q`-tuple) and
 single-message (`PRIV1-CDA`) `AI-ROM` games, query-count bounds, and the underlying randomized PKE
 left-vs-right `IND-CPA` games (`basePkeMultiIndCpaGame`, `basePkeIndCpaGame`).
@@ -50,8 +49,8 @@ left-vs-right `IND-CPA` games (`basePkeMultiIndCpaGame`, `basePkeIndCpaGame`).
 ## Main results
 
 * `Cslib.Crypto.AIROM.SaltedDetPKE.saltedEwHDec_enc`: exact decryption correctness.
-* `Cslib.Crypto.AIROM.SaltedDetPKE.saltedEwHEnc_eq_of_oracle_eq`,
-  `saltedEwHEnc_injective_msg`, `saltedEwHEnc_eq_iff`: determinism and ciphertext-consistency.
+* `Cslib.Crypto.AIROM.SaltedDetPKE.saltedEwHEnc_injective_msg`,
+  `saltedEwHEnc_eq_iff`: ciphertext-consistency.
 * `Cslib.Crypto.AIROM.SaltedDetPKE.hasMaxMarginalProb_of_minEntropy`: link from
   `Cslib.Probability.PMF.minEntropy` to `HasMaxMarginalProb`.
 * `Cslib.Crypto.AIROM.SaltedDetPKE.isQueryBounded_saltedEwHPrivExp`,
@@ -107,14 +106,6 @@ and every randomness value `r`. -/
     (a : Salt) {pk : PK} {sk : SK} (hkeys : (pk, sk) ∈ (ProbComp.eval E.gen).support) (m : M) :
     saltedEwHDec E sk (saltedEwHEnc E H a pk m) = some m :=
   hcorr (pk, sk) hkeys m (H (a, pk, m))
-
-/-- **Local determinism / consistency**: equal oracle outputs at `(a, pk, m)` produce identical
-ciphertexts. -/
-public theorem saltedEwHEnc_eq_of_oracle_eq {Salt PK SK M R C : Type}
-    (E : BasePKE PK SK M R C) {H₁ H₂ : EwHDomain Salt PK M → R}
-    (a : Salt) (pk : PK) (m : M) (hH : H₁ (a, pk, m) = H₂ (a, pk, m)) :
-    saltedEwHEnc E H₁ a pk m = saltedEwHEnc E H₂ a pk m := by
-  simp [saltedEwHEnc, hH]
 
 /-- Under base PKE correctness, salted `EwH` encryption is injective in the message for every
 valid public key, salt, and oracle. -/

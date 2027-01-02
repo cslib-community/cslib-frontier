@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedDetPKE.BFROM
 public import CslibFrontier.Crypto.Negligible
 import CslibFrontier.Crypto.Models.AIROM.SaltedDetPKE.Bounds
+import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.FieldSimp
@@ -103,19 +104,35 @@ private theorem balancedBudget_bounds (n S T q saltCard : ℕ) (hs : 1 ≤ saltC
   exact ⟨Nat.succ_pos _, hdiv1, hdiv2⟩
 
 private theorem balanced_terms_le (n S T q saltCard : ℕ) (mu : ℝ)
-    (hs : 2 ^ n ≤ saltCard) :
+    (hs : 1 ≤ saltCard) (hS : 1 ≤ S) :
     let P := balancedBudget n S T q saltCard
-    let rt := Real.sqrt ((((S + (n + 1)) * (T + q) : ℕ) : ℝ) / (saltCard : ℝ))
+    let sr : ℝ≥0 := (S : ℝ≥0) / (saltCard : ℝ≥0)
+    let rt : ℝ≥0 := NNReal.sqrt ((((n + 2) * (T + q) : ℕ) : ℝ≥0) * sr)
     1 ≤ P ∧
-      (q : ℝ) * (P : ℝ) * min mu 1 / (saltCard : ℝ) ≤ (q : ℝ) * (rt + ((2 : ℝ) ^ n)⁻¹) ∧
+      (q : ℝ) * (P : ℝ) * min mu 1 / (saltCard : ℝ) ≤ (q : ℝ) * ((rt : ℝ) + (sr : ℝ)) ∧
       (q : ℝ) * (T : ℝ) * min mu 1 ≤ (q : ℝ) * (T : ℝ) * mu ∧
-      2 * Real.log 2 * ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((T + q : ℕ) : ℝ) / (P : ℝ) ≤ 2 * rt := by
-  intro P rt
-  obtain ⟨hP, hd1, hd2⟩ := balancedBudget_bounds n S T q saltCard (le_trans Nat.one_le_two_pow hs)
+      2 * Real.log 2 * ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((T + q : ℕ) : ℝ) / (P : ℝ) ≤
+        2 * (rt : ℝ) := by
+  intro P sr rt
+  obtain ⟨hP, hd1, hd2⟩ := balancedBudget_bounds n S T q saltCard hs
   have hlog : Real.log 2 ≤ 1 := by linarith [Real.log_le_sub_one_of_pos two_pos]
-  have hs' : 1 / (saltCard : ℝ) ≤ 1 / (2 : ℝ) ^ n :=
-    div_le_div_of_nonneg_left zero_le_one (by positivity) (by exact_mod_cast hs)
-  have ht1 : (q : ℝ) * (P : ℝ) * min mu 1 / (saltCard : ℝ) ≤ (q : ℝ) * (rt + ((2 : ℝ) ^ n)⁻¹) := by
+  have hS_le : S + (n + 1) ≤ (n + 2) * S := by nlinarith
+  have hrt_ge : Real.sqrt ((((S + (n + 1)) * (T + q) : ℕ) : ℝ) / (saltCard : ℝ)) ≤ (rt : ℝ) := by
+    rw [show (rt : ℝ) = Real.sqrt (((((n + 2) * (T + q) : ℕ) : ℝ≥0) * sr : ℝ≥0) : ℝ) from by
+      simp [rt]]
+    refine Real.sqrt_le_sqrt ?_
+    have hnat : (S + (n + 1)) * (T + q) ≤ (n + 2) * (T + q) * S := by
+      calc (S + (n + 1)) * (T + q) ≤ ((n + 2) * S) * (T + q) := Nat.mul_le_mul_right _ hS_le
+        _ = (n + 2) * (T + q) * S := by ring
+    calc ((((S + (n + 1)) * (T + q) : ℕ) : ℝ) / (saltCard : ℝ))
+        ≤ ((((n + 2) * (T + q) * S : ℕ) : ℝ) / (saltCard : ℝ)) :=
+          div_le_div_of_nonneg_right (by exact_mod_cast hnat) (by positivity)
+      _ = (((((n + 2) * (T + q) : ℕ) : ℝ≥0) * sr : ℝ≥0) : ℝ) := by
+          dsimp only [sr]; push_cast; ring
+  have hs' : 1 / (saltCard : ℝ) ≤ (sr : ℝ) := by
+    dsimp only [sr]; push_cast
+    exact div_le_div_of_nonneg_right (by exact_mod_cast hS) (by positivity)
+  have ht1 : (q : ℝ) * (P : ℝ) * min mu 1 / (saltCard : ℝ) ≤ (q : ℝ) * ((rt : ℝ) + (sr : ℝ)) := by
     have heq : (q : ℝ) * (P : ℝ) * min mu 1 / (saltCard : ℝ) =
         (q : ℝ) * min mu 1 * ((P : ℝ) / (saltCard : ℝ)) := by ring
     rw [heq]
@@ -124,37 +141,129 @@ private theorem balanced_terms_le (n S T q saltCard : ℕ) (mu : ℝ)
             (mul_le_mul_of_nonneg_left (min_le_right _ _) (by positivity)) (by positivity)
       _ ≤ _ := by
           rw [mul_one]
-          exact mul_le_mul_of_nonneg_left
-            (hd1.trans (add_le_add le_rfl (by simpa [one_div] using hs'))) (by positivity)
+          exact mul_le_mul_of_nonneg_left (hd1.trans (add_le_add hrt_ge hs')) (by positivity)
   have ht3 : 2 * Real.log 2 * ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((T + q : ℕ) : ℝ) / (P : ℝ) ≤
-      2 * rt := by
+      2 * (rt : ℝ) := by
     have heq : 2 * Real.log 2 * ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((T + q : ℕ) : ℝ) / (P : ℝ) =
         2 * Real.log 2 * ((((S + (n + 1)) * (T + q) : ℕ) : ℝ) / (P : ℝ)) := by
       push_cast
       ring
     rw [heq]
     have hlog2 : 2 * Real.log 2 ≤ 2 := by linarith
-    exact (mul_le_mul hlog2 hd2 (by positivity) zero_le_two).trans_eq (by ring)
+    exact (mul_le_mul hlog2 (hd2.trans hrt_ge) (by positivity) zero_le_two).trans_eq (by ring)
   exact ⟨hP, ht1, mul_le_mul_of_nonneg_left (min_le_left _ _) (by positivity), ht3⟩
-
-private theorem negligible_sqrt {f : ℕ → ℝ≥0} (hf : Negligible f) :
-    Negligible (fun n => Real.toNNReal (Real.sqrt (f n))) := by
-  refine negligible_iff_eventually_le_inv_pow.mpr fun k => ?_
-  filter_upwards [negligible_iff_eventually_le_inv_pow.mp hf (2 * k)] with n hn
-  apply NNReal.coe_le_coe.mp
-  rw [Real.coe_toNNReal _ (Real.sqrt_nonneg _), NNReal.coe_div, NNReal.coe_one, NNReal.coe_pow,
-    NNReal.coe_natCast]
-  have hfn : (f n : ℝ) ≤ 1 / ((n : ℝ) ^ k) ^ 2 := by
-    have h := NNReal.coe_le_coe.mpr hn
-    push_cast at h
-    simpa [pow_mul', one_div] using h
-  refine (Real.sqrt_le_sqrt hfn).trans_eq ?_
-  rw [Real.sqrt_div zero_le_one, Real.sqrt_one, Real.sqrt_sq (by positivity)]
 
 private theorem hasMaxMarginalProb_min_one {M : Type} {q : ℕ}
     (msgSamp : ProbComp (Fin q → M)) {mu : ℝ} (hmax : HasMaxMarginalProb msgSamp mu) :
     HasMaxMarginalProb msgSamp (min mu 1) :=
   fun i m => le_min (hmax i m) (Probability.PMF.toReal_apply_le_one _ _)
+
+private theorem airom_saltedEwH_real_rand_le_balanced
+    {Salt PK SK M R C : Type} {q S T : ℕ}
+    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    [Fintype PK] [DecidableEq PK]
+    [Fintype M] [DecidableEq M]
+    [Fintype R] [Nonempty R]
+    (n : ℕ) (E : BasePKE PK SK M R C) (msgSamp : ProbComp (Fin q → M)) {mu epsPke : ℝ≥0}
+    (huniq : IsDistinctTupleSampler msgSamp) (hmax : HasMaxMarginalProb msgSamp (mu : ℝ))
+    (A : SaltedEwHAdversary Salt PK M R C q S) (hA : A.IsQueryBounded T)
+    (hPke : ∀ (O : BitFixingOracle (EwHDomain Salt PK M) R
+        (balancedBudget n S T q (Fintype.card Salt))) (σ : BitString S),
+      (Game.advantage (basePkeMultiIndCpaGame E (ewhHitAdv O msgSamp (A.online σ)) false)
+        (basePkeMultiIndCpaGame E (ewhHitAdv O msgSamp (A.online σ)) true) : ℝ) ≤ (epsPke : ℝ)) :
+    let sr : ℝ≥0 := (S : ℝ≥0) / (Fintype.card Salt : ℝ≥0)
+    let rt : ℝ≥0 := NNReal.sqrt ((((n + 2) * (T + q) : ℕ) : ℝ≥0) * sr)
+    (Game.advantage (saltedEwHPrivGame E msgSamp A) (saltedEwHRandGame E msgSamp A) : ℝ) ≤
+      (((q : ℝ≥0) * (rt + sr) + ((q * T : ℕ) : ℝ≥0) * mu +
+        epsPke + 2 * rt + ((2 : ℝ≥0) ^ (n + 1))⁻¹ : ℝ≥0) : ℝ) := by
+  intro sr rt
+  cases S with
+  | zero =>
+    let v0 : EwHDomain Salt PK M → R := fun _ => Classical.arbitrary R
+    let O0 : BitFixingOracle (EwHDomain Salt PK M) R 0 := ⟨∅, le_rfl, v0⟩
+    let OP : BitFixingOracle (EwHDomain Salt PK M) R
+        (balancedBudget n 0 T q (Fintype.card Salt)) := ⟨∅, Nat.zero_le _, v0⟩
+    have hadv : ewhHitAdv O0 msgSamp (A.online Fin.elim0) =
+        ewhHitAdv OP msgSamp (A.online Fin.elim0) :=
+      ewhHitAdv_congr_toPMF (by
+        rw [BitFixingOracle.toPMF_empty_eq_uniformOracle,
+          BitFixingOracle.toPMF_empty_eq_uniformOracle]) _ _
+    have hb := airom_saltedEwH_real_rand_pure_le_of_pke_le E msgSamp huniq hmax A hA
+      (epsPke := (epsPke : ℝ)) (by rw [hadv]; exact hPke OP Fin.elim0)
+    have hnn1 : (0 : ℝ) ≤ ((q : ℝ≥0) * (rt + sr) : ℝ≥0) := NNReal.coe_nonneg _
+    have hnn2 : (0 : ℝ) ≤ ((2 * rt : ℝ≥0) : ℝ) := NNReal.coe_nonneg _
+    have hnn3 : (0 : ℝ) ≤ ((((2 : ℝ≥0) ^ (n + 1))⁻¹ : ℝ≥0) : ℝ) := NNReal.coe_nonneg _
+    push_cast at hb hnn1 hnn2 hnn3 ⊢
+    linarith
+  | succ s =>
+    obtain ⟨hP, ht1, ht2, ht3⟩ := balanced_terms_le n (s + 1) T q (Fintype.card Salt)
+      (mu : ℝ) Fintype.card_pos (Nat.succ_pos s)
+    have hb := airom_saltedEwH_real_rand_le_of_pke_le E msgSamp huniq
+      (hasMaxMarginalProb_min_one msgSamp hmax) A hA hP
+      (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) hPke
+    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
+    push_cast [sr, rt] at hb ht1 ht2 ht3 ⊢
+    linarith
+
+private theorem airom_saltedEwH_priv_le_balanced
+    {Salt PK SK M R C : Type} {q S T : ℕ}
+    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    [Fintype PK] [DecidableEq PK]
+    [Fintype M] [DecidableEq M]
+    [Fintype R] [Nonempty R]
+    (n : ℕ) (E : BasePKE PK SK M R C) (msgSamp₀ msgSamp₁ : ProbComp (Fin q → M))
+    {mu epsPke : ℝ≥0}
+    (huniq₀ : IsDistinctTupleSampler msgSamp₀) (huniq₁ : IsDistinctTupleSampler msgSamp₁)
+    (hmax₀ : HasMaxMarginalProb msgSamp₀ (mu : ℝ)) (hmax₁ : HasMaxMarginalProb msgSamp₁ (mu : ℝ))
+    (A : SaltedEwHAdversary Salt PK M R C q S) (hA : A.IsQueryBounded T)
+    (hHit₀ : ∀ (O : BitFixingOracle (EwHDomain Salt PK M) R
+        (balancedBudget n S T q (Fintype.card Salt))) (σ : BitString S),
+      (Game.advantage (basePkeMultiIndCpaGame E (ewhHitAdv O msgSamp₀ (A.online σ)) false)
+        (basePkeMultiIndCpaGame E (ewhHitAdv O msgSamp₀ (A.online σ)) true) : ℝ) ≤ (epsPke : ℝ))
+    (hFwd : ∀ (O : BitFixingOracle (EwHDomain Salt PK M) R
+        (balancedBudget n S T q (Fintype.card Salt))) (σ : BitString S),
+      (Game.advantage (basePkeMultiIndCpaGame E
+          (ewhFwdAdv O msgSamp₀ msgSamp₁ (A.online σ)) false)
+        (basePkeMultiIndCpaGame E
+          (ewhFwdAdv O msgSamp₀ msgSamp₁ (A.online σ)) true) : ℝ) ≤ (epsPke : ℝ))
+    (hHit₁ : ∀ (O : BitFixingOracle (EwHDomain Salt PK M) R
+        (balancedBudget n S T q (Fintype.card Salt))) (σ : BitString S),
+      (Game.advantage (basePkeMultiIndCpaGame E (ewhHitAdv O msgSamp₁ (A.online σ)) false)
+        (basePkeMultiIndCpaGame E (ewhHitAdv O msgSamp₁ (A.online σ)) true) : ℝ) ≤ (epsPke : ℝ)) :
+    let sr : ℝ≥0 := (S : ℝ≥0) / (Fintype.card Salt : ℝ≥0)
+    let rt : ℝ≥0 := NNReal.sqrt ((((n + 2) * (T + q) : ℕ) : ℝ≥0) * sr)
+    (Game.advantage (saltedEwHPrivGame E msgSamp₀ A) (saltedEwHPrivGame E msgSamp₁ A) : ℝ) ≤
+      ((2 * ((q : ℝ≥0) * (rt + sr) + ((q * T : ℕ) : ℝ≥0) * mu) +
+        3 * epsPke + 2 * rt + ((2 : ℝ≥0) ^ (n + 1))⁻¹ : ℝ≥0) : ℝ) := by
+  intro sr rt
+  cases S with
+  | zero =>
+    let v0 : EwHDomain Salt PK M → R := fun _ => Classical.arbitrary R
+    let O0 : BitFixingOracle (EwHDomain Salt PK M) R 0 := ⟨∅, le_rfl, v0⟩
+    let OP : BitFixingOracle (EwHDomain Salt PK M) R
+        (balancedBudget n 0 T q (Fintype.card Salt)) := ⟨∅, Nat.zero_le _, v0⟩
+    have hO : O0.toPMF = OP.toPMF := by
+      rw [BitFixingOracle.toPMF_empty_eq_uniformOracle,
+        BitFixingOracle.toPMF_empty_eq_uniformOracle]
+    have hb := airom_saltedEwH_priv_pure_le_of_pke_le E msgSamp₀ msgSamp₁ huniq₀ huniq₁ hmax₀ hmax₁
+      A hA (epsPke := (epsPke : ℝ))
+      (by rw [ewhHitAdv_congr_toPMF hO]; exact hHit₀ OP Fin.elim0)
+      (by rw [ewhFwdAdv_congr_toPMF hO]; exact hFwd OP Fin.elim0)
+      (by rw [ewhHitAdv_congr_toPMF hO]; exact hHit₁ OP Fin.elim0)
+    have hnn1 : (0 : ℝ) ≤ ((q : ℝ≥0) * (rt + sr) : ℝ≥0) := NNReal.coe_nonneg _
+    have hnn2 : (0 : ℝ) ≤ ((2 * rt : ℝ≥0) : ℝ) := NNReal.coe_nonneg _
+    have hnn3 : (0 : ℝ) ≤ ((((2 : ℝ≥0) ^ (n + 1))⁻¹ : ℝ≥0) : ℝ) := NNReal.coe_nonneg _
+    push_cast at hb hnn1 hnn2 hnn3 ⊢
+    linarith
+  | succ s =>
+    obtain ⟨hP, ht1, ht2, ht3⟩ := balanced_terms_le n (s + 1) T q (Fintype.card Salt)
+      (mu : ℝ) Fintype.card_pos (Nat.succ_pos s)
+    have hb := airom_saltedEwH_priv_le_of_pke_le E msgSamp₀ msgSamp₁ huniq₀ huniq₁
+      (hasMaxMarginalProb_min_one msgSamp₀ hmax₀) (hasMaxMarginalProb_min_one msgSamp₁ hmax₁)
+      A hA hP (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) hHit₀ hFwd hHit₁
+    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
+    push_cast [sr, rt] at hb ht1 ht2 ht3 ⊢
+    linarith
 
 section Asymptotic
 
@@ -164,49 +273,12 @@ variable {Salt PK SK M R C : ℕ → Type} {q S T : ℕ → ℕ} {mu epsPke : �
   [∀ n, Fintype (M n)] [∀ n, DecidableEq (M n)]
   [∀ n, Fintype (R n)] [∀ n, Nonempty (R n)]
 
-omit [∀ n, Nonempty (Salt n)] [∀ n, DecidableEq (Salt n)] in
-private theorem negligible_balanced_root
-    (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
-    (hSaltS : Negligible fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
-    (hSalt : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (Salt n)) :
-    Negligible fun n => Real.toNNReal (Real.sqrt
-      ((((S n + (n + 1)) * (T n + q n) : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ))) := by
-  let ratio : ℕ → ℝ≥0 := fun n =>
-    (((S n + (n + 1)) * (T n + q n) : ℕ) : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)
-  have hratio : Negligible ratio := by
-    let maj : ℕ → ℝ≥0 := fun n =>
-      ((T n + q n : ℕ) : ℝ≥0) * ((S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)) +
-        (((n + 1) * (T n + q n) : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ n
-    have hmaj : Negligible maj := by
-      have h1 : Negligible fun n =>
-          ((T n + q n : ℕ) : ℝ≥0) * ((S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)) :=
-        hSaltS.polynomiallyBounded_mul (hT.add hq)
-      have h2 : Negligible fun n => (((n + 1) * (T n + q n) : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ n := by
-        have hp : PolynomiallyBounded fun n => (n + 1) * (T n + q n) :=
-          (PolynomiallyBounded.id.add (.const 1)).mul (hT.add hq)
-        negligible
-      exact h1.add h2
-    refine negligible_of_eventually_le hmaj ?_
-    filter_upwards [hSalt] with n hs
-    have hs' : (2 : ℝ≥0) ^ n ≤ (Fintype.card (Salt n) : ℝ≥0) := by exact_mod_cast hs
-    dsimp only [ratio, maj]
-    push_cast
-    calc ((S n : ℝ≥0) + ((n : ℝ≥0) + 1)) * ((T n : ℝ≥0) + (q n : ℝ≥0)) /
-            (Fintype.card (Salt n) : ℝ≥0)
-        = ((T n : ℝ≥0) + (q n : ℝ≥0)) * ((S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)) +
-            (((n : ℝ≥0) + 1) * ((T n : ℝ≥0) + (q n : ℝ≥0))) /
-              (Fintype.card (Salt n) : ℝ≥0) := by ring
-      _ ≤ _ := add_le_add_right (div_le_div_of_nonneg_left zero_le (by positivity) hs') _
-  convert negligible_sqrt hratio using 2 with n
-  simp [ratio]
-
 /-- Sharp `Filter.Eventually` `Negligible` lift for real-vs-rand at single balanced budget
 `balancedBudget n (S n) (T n) (q n) |Salt n|` (tracking issue #25914; no adversary efficiency
 class or reduction efficiency certificate). -/
 public theorem negligible_airom_saltedEwH_real_rand_of_pke_le
     (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
     (hSaltS : Negligible fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
-    (hSalt : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (Salt n))
     (hQueryMu : Negligible fun n => ((q n * T n : ℕ) : ℝ≥0) * mu n)
     (hPkeNeg : Negligible epsPke)
     (E : ∀ n, BasePKE (PK n) (SK n) (M n) (R n) (C n))
@@ -226,30 +298,24 @@ public theorem negligible_airom_saltedEwH_real_rand_of_pke_le
     Negligible fun n =>
       Game.advantage (saltedEwHPrivGame (E n) (msgSamp n) (A n))
         (saltedEwHRandGame (E n) (msgSamp n) (A n)) := by
-  let rt : ℕ → ℝ≥0 := fun n => Real.toNNReal (Real.sqrt
-    ((((S n + (n + 1)) * (T n + q n) : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ)))
-  have hrt : Negligible rt := negligible_balanced_root hq hT hSaltS hSalt
+  let sr : ℕ → ℝ≥0 := fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)
+  let rt : ℕ → ℝ≥0 := fun n => NNReal.sqrt ((((n + 2) * (T n + q n) : ℕ) : ℝ≥0) * sr n)
+  have hrt : Negligible rt :=
+    (hSaltS.polynomiallyBounded_mul
+      ((PolynomiallyBounded.id.add (.const 2)).mul (hT.add hq))).sqrt
   let maj : ℕ → ℝ≥0 := fun n =>
-    (q n : ℝ≥0) * (rt n + ((2 : ℝ≥0) ^ n)⁻¹) + ((q n * T n : ℕ) : ℝ≥0) * mu n +
+    (q n : ℝ≥0) * (rt n + sr n) + ((q n * T n : ℕ) : ℝ≥0) * mu n +
       epsPke n + 2 * rt n + ((2 : ℝ≥0) ^ (n + 1))⁻¹
   have hmaj : Negligible maj := by
-    have h1 : Negligible fun n => (q n : ℝ≥0) * (rt n + ((2 : ℝ≥0) ^ n)⁻¹) :=
-      (hrt.add (by negligible)).polynomiallyBounded_mul hq
+    have h1 : Negligible fun n => (q n : ℝ≥0) * (rt n + sr n) :=
+      (hrt.add hSaltS).polynomiallyBounded_mul hq
     have h2 : Negligible fun n => 2 * rt n := by
       simpa using hrt.polynomiallyBounded_mul (PolynomiallyBounded.const 2)
     exact (((h1.add hQueryMu).add hPkeNeg).add h2).add (by negligible)
   refine negligible_of_eventually_le hmaj ?_
-  filter_upwards [hSalt, huniq, hmax, hA, hPke] with n hs hu hm hAn hPken
-  obtain ⟨hP, ht1, ht2, ht3⟩ := balanced_terms_le n (S n) (T n) (q n) (Fintype.card (Salt n))
-    (mu n : ℝ) hs
-  have hb := airom_saltedEwH_real_rand_le_of_pke_le (E n) (msgSamp n) hu
-    (hasMaxMarginalProb_min_one (msgSamp n) hm) (A n) hAn hP
-    (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) hPken
-  rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
-  apply NNReal.coe_le_coe.mp
-  dsimp only [maj, rt]
-  push_cast [Real.coe_toNNReal _ (Real.sqrt_nonneg _)] at hb ht1 ht3 ⊢
-  linarith
+  filter_upwards [huniq, hmax, hA, hPke] with n hu hm hAn hPken
+  exact NNReal.coe_le_coe.mp (airom_saltedEwH_real_rand_le_balanced n (E n) (msgSamp n)
+    hu hm (A n) hAn hPken)
 
 /-- Sharp `Filter.Eventually` `Negligible` lift for multi-message distinct-tuple `PRIV-CDA` at
 single balanced budget `balancedBudget n (S n) (T n) (q n) |Salt n|` (tracking issue #25914; no
@@ -257,7 +323,6 @@ adversary efficiency class or reduction efficiency certificate). -/
 public theorem negligible_airom_saltedEwH_priv_of_pke_le
     (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
     (hSaltS : Negligible fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
-    (hSalt : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (Salt n))
     (hQueryMu : Negligible fun n => ((q n * T n : ℕ) : ℝ≥0) * mu n)
     (hPkeNeg : Negligible epsPke)
     (E : ∀ n, BasePKE (PK n) (SK n) (M n) (R n) (C n))
@@ -295,16 +360,18 @@ public theorem negligible_airom_saltedEwH_priv_of_pke_le
     Negligible fun n =>
       Game.advantage (saltedEwHPrivGame (E n) (msgSamp₀ n) (A n))
         (saltedEwHPrivGame (E n) (msgSamp₁ n) (A n)) := by
-  let rt : ℕ → ℝ≥0 := fun n => Real.toNNReal (Real.sqrt
-    ((((S n + (n + 1)) * (T n + q n) : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ)))
-  have hrt : Negligible rt := negligible_balanced_root hq hT hSaltS hSalt
+  let sr : ℕ → ℝ≥0 := fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)
+  let rt : ℕ → ℝ≥0 := fun n => NNReal.sqrt ((((n + 2) * (T n + q n) : ℕ) : ℝ≥0) * sr n)
+  have hrt : Negligible rt :=
+    (hSaltS.polynomiallyBounded_mul
+      ((PolynomiallyBounded.id.add (.const 2)).mul (hT.add hq))).sqrt
   let maj : ℕ → ℝ≥0 := fun n =>
-    2 * ((q n : ℝ≥0) * (rt n + ((2 : ℝ≥0) ^ n)⁻¹) + ((q n * T n : ℕ) : ℝ≥0) * mu n) +
+    2 * ((q n : ℝ≥0) * (rt n + sr n) + ((q n * T n : ℕ) : ℝ≥0) * mu n) +
       3 * epsPke n + 2 * rt n + ((2 : ℝ≥0) ^ (n + 1))⁻¹
   have hmaj : Negligible maj := by
     have h1 : Negligible fun n =>
-        2 * ((q n : ℝ≥0) * (rt n + ((2 : ℝ≥0) ^ n)⁻¹) + ((q n * T n : ℕ) : ℝ≥0) * mu n) := by
-      simpa using (((hrt.add (by negligible)).polynomiallyBounded_mul hq).add hQueryMu)
+        2 * ((q n : ℝ≥0) * (rt n + sr n) + ((q n * T n : ℕ) : ℝ≥0) * mu n) := by
+      simpa using (((hrt.add hSaltS).polynomiallyBounded_mul hq).add hQueryMu)
         |>.polynomiallyBounded_mul (PolynomiallyBounded.const 2)
     have h2 : Negligible fun n => 3 * epsPke n := by
       simpa using hPkeNeg.polynomiallyBounded_mul (PolynomiallyBounded.const 3)
@@ -312,18 +379,10 @@ public theorem negligible_airom_saltedEwH_priv_of_pke_le
       simpa using hrt.polynomiallyBounded_mul (PolynomiallyBounded.const 2)
     exact ((h1.add h2).add h3).add (by negligible)
   refine negligible_of_eventually_le hmaj ?_
-  filter_upwards [hSalt, huniq₀, huniq₁, hmax₀, hmax₁, hA, hHit₀, hFwd, hHit₁] with
-    n hs hu0 hu1 hm0 hm1 hAn h0 hF h1
-  obtain ⟨hP, ht1, ht2, ht3⟩ := balanced_terms_le n (S n) (T n) (q n) (Fintype.card (Salt n))
-    (mu n : ℝ) hs
-  have hb := airom_saltedEwH_priv_le_of_pke_le (E n) (msgSamp₀ n) (msgSamp₁ n) hu0 hu1
-    (hasMaxMarginalProb_min_one (msgSamp₀ n) hm0) (hasMaxMarginalProb_min_one (msgSamp₁ n) hm1)
-    (A n) hAn hP (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) h0 hF h1
-  rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
-  apply NNReal.coe_le_coe.mp
-  dsimp only [maj, rt]
-  push_cast [Real.coe_toNNReal _ (Real.sqrt_nonneg _)] at hb ht1 ht3 ⊢
-  linarith
+  filter_upwards [huniq₀, huniq₁, hmax₀, hmax₁, hA, hHit₀, hFwd, hHit₁] with
+    n hu0 hu1 hm0 hm1 hAn h0 hF h1
+  exact NNReal.coe_le_coe.mp (airom_saltedEwH_priv_le_balanced n (E n) (msgSamp₀ n) (msgSamp₁ n)
+    hu0 hu1 hm0 hm1 (A n) hAn h0 hF h1)
 
 /-- Sharp `Filter.Eventually` `Negligible` lift for single-message `PRIV1-CDA` at single balanced
 budget `balancedBudget n (S n) (T n) 1 |Salt n|` (tracking issue #25914; no adversary efficiency
@@ -331,7 +390,6 @@ class or reduction efficiency certificate). -/
 public theorem negligible_airom_saltedEwH_priv1_of_pke_le
     (hT : PolynomiallyBounded T)
     (hSaltS : Negligible fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
-    (hSalt : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (Salt n))
     (hQueryMu : Negligible fun n => (T n : ℝ≥0) * mu n)
     (hPkeNeg : Negligible epsPke)
     (E : ∀ n, BasePKE (PK n) (SK n) (M n) (R n) (C n))
@@ -373,7 +431,7 @@ public theorem negligible_airom_saltedEwH_priv1_of_pke_le
         (saltedEwHPriv1Game (E n) (msgSamp₁ n) (A n)) := by
   simpa [saltedEwHPriv1Game, saltedEwHPriv1Exp, saltedEwHPrivGame, lift1Adv, airomGame] using
     negligible_airom_saltedEwH_priv_of_pke_le (q := fun _ => 1) (PolynomiallyBounded.const 1) hT
-      hSaltS hSalt (by simpa using hQueryMu) hPkeNeg E
+      hSaltS (by simpa using hQueryMu) hPkeNeg E
       (fun n => lift1Msg (msgSamp₀ n)) (fun n => lift1Msg (msgSamp₁ n))
       (.of_forall fun _ => isDistinctTupleSampler_fin_one _)
       (.of_forall fun _ => isDistinctTupleSampler_fin_one _)
@@ -512,9 +570,6 @@ private example :
     simpa using eval_halfUniformBitString_le n b m
   exact negligible_airom_saltedEwH_priv1_of_pke_le (mu := fun n => ((2 : ℝ≥0) ^ n)⁻¹)
     (epsPke := fun _ => 0) (PolynomiallyBounded.const 1) hSaltS
-    (.of_forall fun n => by
-      simp only [BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-      exact Nat.pow_le_pow_right two_pos (Nat.le_succ n))
     (by simpa using hQueryMu) (by negligible) E
     (fun n => halfUniformBitString n false) (fun n => halfUniformBitString n true)
     (.of_forall (hmax false)) (.of_forall (hmax true)) A

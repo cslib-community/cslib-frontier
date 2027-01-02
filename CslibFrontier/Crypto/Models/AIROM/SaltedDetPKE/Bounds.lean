@@ -135,7 +135,8 @@ public theorem airom_saltedEwH_priv_le_of_pke_le
       bfrom_saltedEwH_priv_le_of_pke_le O E msgSamp₀ msgSamp₁ huniq₀ huniq₁ hmax₀ hmax₁
         (hA.online_bounded σ) (hHit₀ O σ) (hFwd O σ) (hHit₁ O σ)
 
-/-- Conditional `(S, T)`-`AI-ROM` `PRIV1-CDA` real-vs-rand bound (tracking issue #25914). -/
+/-- Conditional `(S, T)`-`AI-ROM` `PRIV1-CDA` real-vs-rand bound (tracking issue #25914; no
+adversary efficiency class or reduction efficiency certificate). -/
 public theorem airom_saltedEwH_priv1_real_rand_le_of_pke_le
     (E : BasePKE PK SK M R C) (msgSamp : ProbComp M) {mu epsPke slack : ℝ}
     (hmax : ∀ m : M, (ProbComp.eval msgSamp m).toReal ≤ mu)
@@ -156,7 +157,8 @@ public theorem airom_saltedEwH_priv1_real_rand_le_of_pke_le
       (hasMaxMarginalProb_of_maxProb msgSamp hmax) (lift1Adv A) (isQueryBounded_lift1Adv hA)
       hP hslack hPke
 
-/-- Conditional `(S, T)`-`AI-ROM` `PRIV1-CDA` left-vs-right bound (tracking issue #25914). -/
+/-- Conditional `(S, T)`-`AI-ROM` `PRIV1-CDA` left-vs-right bound (tracking issue #25914; no
+adversary efficiency class or reduction efficiency certificate). -/
 public theorem airom_saltedEwH_priv1_le_of_pke_le
     (E : BasePKE PK SK M R C) (msgSamp₀ msgSamp₁ : ProbComp M) {mu epsPke slack : ℝ}
     (hmax₀ : ∀ m : M, (ProbComp.eval msgSamp₀ m).toReal ≤ mu)
@@ -189,7 +191,8 @@ public theorem airom_saltedEwH_priv1_le_of_pke_le
       (hasMaxMarginalProb_of_maxProb msgSamp₀ hmax₀) (hasMaxMarginalProb_of_maxProb msgSamp₁ hmax₁)
       (lift1Adv A) (isQueryBounded_lift1Adv hA) hP hslack hHit₀ hFwd hHit₁
 
-/-- Junk-free `S = 0` pure-ROM real-vs-rand bound (no `P` or `slack`; tracking issue #25914). -/
+/-- Junk-free `S = 0` pure-ROM real-vs-rand bound (no `P` or `slack`; tracking issue #25914; no
+adversary efficiency class or reduction efficiency certificate). -/
 public theorem airom_saltedEwH_real_rand_pure_le_of_pke_le
     (E : BasePKE PK SK M R C) (msgSamp : ProbComp (Fin q → M)) {mu epsPke : ℝ}
     (huniq : IsDistinctTupleSampler msgSamp) (hmax : HasMaxMarginalProb msgSamp mu)
@@ -213,7 +216,7 @@ public theorem airom_saltedEwH_real_rand_pure_le_of_pke_le
     (hA.online_bounded Fin.elim0) hPke
 
 /-- Junk-free `S = 0` pure-ROM multi-message `PRIV-CDA` bound (no `P` or `slack`; tracking issue
-#25914). -/
+#25914; no adversary efficiency class or reduction efficiency certificate). -/
 public theorem airom_saltedEwH_priv_pure_le_of_pke_le
     (E : BasePKE PK SK M R C) (msgSamp₀ msgSamp₁ : ProbComp (Fin q → M)) {mu epsPke : ℝ}
     (huniq₀ : IsDistinctTupleSampler msgSamp₀) (huniq₁ : IsDistinctTupleSampler msgSamp₁)
@@ -254,7 +257,8 @@ public theorem airom_saltedEwH_priv_pure_le_of_pke_le
     BitFixingOracle (EwHDomain Salt PK M) R 0) E msgSamp₀ msgSamp₁ huniq₀ huniq₁ hmax₀ hmax₁
     (hA.online_bounded Fin.elim0) hHit₀ hFwd hHit₁
 
-/-- Junk-free `S = 0` pure-ROM `PRIV1-CDA` bound (no `P` or `slack`; tracking issue #25914). -/
+/-- Junk-free `S = 0` pure-ROM `PRIV1-CDA` bound (no `P` or `slack`; tracking issue #25914; no
+adversary efficiency class or reduction efficiency certificate). -/
 public theorem airom_saltedEwH_priv1_pure_le_of_pke_le
     (E : BasePKE PK SK M R C) (msgSamp₀ msgSamp₁ : ProbComp M) {mu epsPke : ℝ}
     (hmax₀ : ∀ m : M, (ProbComp.eval msgSamp₀ m).toReal ≤ mu)

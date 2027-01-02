@@ -20,8 +20,8 @@ Umbrella module re-exporting the salted Bellare-Boldyreva-O'Neill Encrypt-with-H
 construction `saltedEwHEnc E H a pk m = E.enc pk m (H (a, pk, m))`:
 
 * `CslibFrontier.Crypto.Models.AIROM.SaltedDetPKE.Defs`: abstract `BasePKE`, exact decryption
-  correctness (`saltedEwHDec_enc`), determinism / injectivity (`saltedEwHEnc_eq_of_oracle_eq`,
-  `saltedEwHEnc_injective_msg`, `saltedEwHEnc_eq_iff`), marginal min-entropy links to
+  correctness (`saltedEwHDec_enc`), injectivity (`saltedEwHEnc_injective_msg`,
+  `saltedEwHEnc_eq_iff`), marginal min-entropy links to
   `Cslib.Probability.PMF.minEntropy`, multi-message (`q`-tuple) and `PRIV1-CDA` games, query
   bounds, and underlying randomized PKE `IND-CPA` games (`basePkeMultiIndCpaGame`,
   `basePkeIndCpaGame`).
