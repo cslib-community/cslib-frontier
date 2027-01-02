@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.PRAM.ComponentLabeling.Ranked.Storage
-import CslibFrontier.Algorithms.PRAM.Sort.ColeHeads
 import CslibFrontier.Algorithms.PRAM.ComponentLabeling.Ranked.ParallelEdges
 import CslibFrontier.Algorithms.PRAM.ComponentLabeling.Ranked.SortSpace
 import CslibFrontier.Foundations.Data.List.RowMajor
