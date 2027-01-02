@@ -572,8 +572,7 @@ private theorem steinerTree_eq :
     by_cases hspecial : S = ∅ ∧ x.terminals = []
     · -- No edge and no terminal: the tree of the certificate is the first declared vertex.
       have hE0 : E = ∅ := by rw [← hES, hspecial.1]; rfl
-      obtain ⟨u, hu⟩ := hne
-      obtain ⟨a, t, ht⟩ := List.exists_cons_of_ne_nil (List.ne_nil_of_mem (hdecl u hu))
+      obtain ⟨a, t, ht⟩ := List.exists_cons_of_ne_nil (List.ne_nil_of_mem (hdecl _ hne.choose_spec))
       have hV : treeVerts x S = {a} := by
         simp only [treeVerts, ite_eq_left hspecial, ht, List.take_succ_cons, List.take_zero,
           List.toFinset_cons, List.toFinset_nil, insert_empty_eq]
