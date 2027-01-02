@@ -102,7 +102,7 @@ namespace Cslib.Logic.Polymorphism.IdemAlg
 
 open Cslib.ForMathlib.AddSubgroup
 
-universe u v
+universe u v w
 
 public section
 
@@ -517,6 +517,70 @@ theorem subdirect_pc_addCommGroup_eq_univ {m : ℕ} [NeZero m]
     have hcancel : r a + ((-r a + r a') + (-r a' + b)) = b := by
       rw [← add_assoc, add_neg_cancel_left, add_neg_cancel_left]
     exact hcancel ▸ mem_shiftAddSubgroup.mp hmem
+
+/-- `HasParallelogram R` implies `IsRectangularAt R i` at every coordinate `i`. -/
+theorem isRectangularAt_of_hasParallelogram {ι : Type u} [DecidableEq ι] {α : ι → Type v}
+    {R : Set (∀ i, α i)} (hpar : HasParallelogram R) (i : ι) : IsRectangularAt R i := by
+  intro t u a b hta htb hua
+  exact hpar {i} (Function.update u i a) (Function.update t i b)
+    (Function.update t i a) (Function.update u i b) hua htb hta
+    (fun j hj => by rw [Set.mem_singleton_iff.mp hj]; simp only [Function.update_self, and_self])
+    (fun j hj => by
+      have hne : j ≠ i := fun h => hj (Set.mem_singleton_iff.mpr h)
+      simp only [Function.update_of_ne hne, and_self])
+
+/-- A finite-index box of absorbing subalgebras `C i` cannot meet a product subalgebra `X`
+nontrivially while missing the fibre of `f x₀` under a homomorphism `f` into a hereditarily
+absorption-free algebra `B`. -/
+theorem not_proj_inter_of_isAbsorbing {sig : AlgSig.{w}} {ι : Type u} [Finite ι]
+    {α : ι → Type v} (A : ∀ i, IdemAlg sig (α i)) {β : Type*} (B : IdemAlg sig β)
+    (hB_haf : B.IsHereditarilyAbsFree)
+    {X : Set (∀ i, α i)} (hX : (IdemAlg.pi A).IsSubalg X)
+    (f : (∀ i, α i) → β)
+    (hf : ∀ {n : ℕ} (g : sig.toLanguage.Functions n) (xs : Fin n → ∀ i, α i),
+      f ((IdemAlg.pi A).op g xs) = B.op g (f ∘ xs))
+    {C : ∀ i, Set (α i)} (hC : ∀ i, (A i).IsAbsorbing (C i))
+    {x₀ : ∀ i, α i} (hx₀ : x₀ ∈ X)
+    {x₁ : ∀ i, α i} (hx₁ : x₁ ∈ X) (hx₁C : ∀ i, x₁ i ∈ C i)
+    (hmiss : ∀ x ∈ X, (∀ i, x i ∈ C i) → f x ≠ f x₀) : False := by
+  classical
+  let E₁ : Set β := f '' X
+  have hE₁_sub : B.IsSubalg E₁ := fun _ g ys hys => by
+    choose xs hxsX hxsf using hys
+    exact ⟨(IdemAlg.pi A).op g xs, hX.op_mem g xs hxsX,
+      (hf g xs).trans (congrArg (B.op g) (funext hxsf))⟩
+  have hbox : (IdemAlg.pi A).IsAbsorbing {p : ∀ i, α i | ∀ i, p i ∈ C i} := by
+    let _ : Fintype ι := Fintype.ofFinite ι
+    have hfin : ∀ s : Finset ι, (IdemAlg.pi A).IsAbsorbing {p : ∀ i, α i | ∀ i ∈ s, p i ∈ C i} :=
+      Finset.induction
+        ⟨1, .var 0, fun _ _ _ _ _ h => (Finset.notMem_empty _ h).elim, isSubalg_univ _,
+          Set.subset_univ _, fun _ _ _ _ _ h => (Finset.notMem_empty _ h).elim⟩
+        fun a s _ ih => by
+          obtain ⟨k, t, ht⟩ := hC a
+          have heq : {p : ∀ i, α i | ∀ i ∈ insert a s, p i ∈ C i} =
+              ((fun p : ∀ i, α i => p a) ⁻¹' C a) ∩ {p | ∀ i ∈ s, p i ∈ C i} := by
+            ext p
+            simp only [Set.mem_ofPred_eq, Finset.mem_insert, Set.mem_inter_iff, Set.mem_preimage]
+            exact ⟨fun h => ⟨h a (.inl rfl), fun i hi => h i (.inr hi)⟩,
+              fun ⟨ha, hs⟩ i hi => hi.elim (· ▸ ha) (hs i)⟩
+          rw [heq]
+          exact isAbsorbingIn_inter
+            ⟨k, t, ht.preimage (fun p : ∀ i, α i => p a) fun _ _ => rfl⟩ ih
+    simpa only [Finset.mem_univ, forall_const] using hfin Finset.univ
+  have hS : ((IdemAlg.pi A).prod hE₁_sub.subtypeAlg).IsSubalg
+      {q : (∀ i, α i) × E₁ | q.1 ∈ X ∧ f q.1 = q.2.val} := fun _ g xs hxs =>
+    ⟨hX.op_mem g (fun r => (xs r).1) fun r => (hxs r).1,
+      (hf g (fun r => (xs r).1)).trans (congrArg (B.op g) (funext fun r => (hxs r).2))⟩
+  have hsur : ∀ e : E₁, ∃ x : ∀ i, α i,
+      (x, e) ∈ {q : (∀ i, α i) × E₁ | q.1 ∈ X ∧ f q.1 = q.2.val} :=
+    fun ⟨_, x, hx, he⟩ => ⟨x, hx, he⟩
+  let E₂ : Set E₁ := {e | ∃ x, (∀ i, x i ∈ C i) ∧ x ∈ X ∧ f x = e.val}
+  exact hB_haf E₁ hE₁_sub E₂
+    ⟨⟨f x₁, x₁, hx₁, rfl⟩, x₁, hx₁C, hx₁, rfl⟩
+    (fun hU =>
+      let ⟨x, hxC, hxX, hxf⟩ := show (⟨f x₀, x₀, hx₀, rfl⟩ : E₁) ∈ E₂ from hU ▸ trivial
+      hmiss x hxX hxC hxf)
+    (isAbsorbing_image_right hS hsur hbox)
 
 end
 

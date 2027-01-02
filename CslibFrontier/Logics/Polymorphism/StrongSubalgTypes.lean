@@ -18,6 +18,7 @@ public import Mathlib.Data.ZMod.Defs
 import CslibFrontier.Logics.Polymorphism.FourTypes
 import CslibFrontier.Logics.Polymorphism.FourTypes.Simple
 import CslibFrontier.Logics.Polymorphism.StrongSubalg
+import CslibFrontier.Logics.Polymorphism.StrongSubalg.Chain
 import CslibFrontier.Logics.Polymorphism.StrongSubalgTypes.AnchoredBridge
 import CslibFrontier.Logics.Polymorphism.StrongSubalgTypes.LinearCong
 import CslibFrontier.Logics.Polymorphism.StrongSubalgTypes.MaximalSeparating
@@ -39,7 +40,8 @@ structural, bridge-propagation, linearization, stable-intersection, and maximal-
   `isPrimeLinearWNU_of_isLinearCong_cover_univ`, `isLinearCong_of_isPrimeLinearWNU`,
   `iInter_isLinearCong_cover_univ`, and `exists_perfectLinearMap_of_bridgeDiag_univ` (on
   special-WNU algebras), and `isPCCong_of_isPolynomiallyComplete` (over arbitrary `AlgSig`).
-* **Congruence-bridge propagation:** `isLinearCong_of_isCongBridge`.
+* **Congruence-bridge propagation:** `isLinearCong_of_isCongBridge` and
+  `isLinearCong_iff_of_isCongBridge`.
 * **Stable intersection classification:** `disjoint_typedStrongStep_classify` and
   `disjoint_typedStrongStep_subdirectPi_classify`.
 * **Maximal separating congruences:** `maximal_separating_cong_eq_sInter`.
@@ -57,6 +59,10 @@ Background universal-algebraic and polymorphism notions follow [Barto and Kozik]
 [Barto, Krokhin, and Willard][BartoKrokhinWillard2017], and
 [Burris and Sankappanavar][BurrisSankappanavar1981].
 
+## Main definitions
+
+* `Cslib.Logic.Polymorphism.IdemAlg.Perfect`
+
 ## Main results
 
 * `Cslib.Logic.Polymorphism.IdemAlg.isGlobalStrongStep_iff_exists_isTypedStrongStep`
@@ -67,10 +73,20 @@ Background universal-algebraic and polymorphism notions follow [Barto and Kozik]
 * `Cslib.Logic.Polymorphism.IdemAlg.isPCCong_of_isPolynomiallyComplete`
 * `Cslib.Logic.Polymorphism.IdemAlg.iInter_isLinearCong_cover_univ`
 * `Cslib.Logic.Polymorphism.IdemAlg.exists_perfectLinearMap_of_bridgeDiag_univ`
+* `Cslib.Logic.Polymorphism.IdemAlg.perfect_of_isLinearCong_cover_univ`
 * `Cslib.Logic.Polymorphism.IdemAlg.isLinearCong_of_isCongBridge`
+* `Cslib.Logic.Polymorphism.IdemAlg.isLinearCong_iff_of_isCongBridge`
 * `Cslib.Logic.Polymorphism.IdemAlg.disjoint_typedStrongStep_classify`
 * `Cslib.Logic.Polymorphism.IdemAlg.disjoint_typedStrongStep_subdirectPi_classify`
+* `Cslib.Logic.Polymorphism.IdemAlg.isTypedStrongStep_preimage_of_surjHom`
+* `Cslib.Logic.Polymorphism.IdemAlg.isTypedStrongStep_inter_strong`
+* `Cslib.Logic.Polymorphism.IdemAlg.iInter_nonempty_of_central_or_pc_family`
 * `Cslib.Logic.Polymorphism.IdemAlg.maximal_separating_cong_eq_sInter`
+* `Cslib.Logic.Polymorphism.IdemAlg.irredCongCover_eq_univ_of_isPC`
+* `Cslib.Logic.Polymorphism.IdemAlg.isTypedStrongStep_pc_of_isDividingStep`
+* `Cslib.Logic.Polymorphism.IdemAlg.isDividingStep_univ_of_isPC`
+* `Cslib.Logic.Polymorphism.IdemAlg.isDividingCong_univ_of_isLinearCong_cover_univ`
+* `Cslib.Logic.Polymorphism.IdemAlg.minLinear_isMultiDividing`
 
 ## References
 
@@ -327,6 +343,17 @@ theorem iInter_isLinearCong_cover_univ {m : ℕ} [NeZero m] {α : Type u}
   exact h σ (isLinearCong_of_isPrimeLinearWNU hσ hpl)
     (isIrredCong_and_cover_univ_of_isPrimeLinearWNU hσ hpl).2
 
+/-- An irreducible congruence `σ` on a `wnuSig m`-algebra whose least strict stable cover is a
+congruence carrying a `wnuOp m`-to-sum homomorphism into a prime field `ZMod p` vanishing precisely
+on `σ`. -/
+@[expose] def Perfect {m : ℕ} [NeZero m] {α : Type u}
+    (A : IdemAlg (wnuSig m) α) (σ : SetRel α α) : Prop :=
+  A.IsIrredCong σ ∧ ∃ (hc : A.IsCong (A.irredCongCover σ)) (p : ℕ) (_ : p.Prime)
+    (f : A.irredCongCover σ → ZMod p),
+    (∀ u : Fin m → A.irredCongCover σ,
+      f (hc.2.subtypeAlg.op (wnuOp m) u) = ∑ k : Fin m, f (u k)) ∧
+    ∀ x : A.irredCongCover σ, f x = 0 ↔ x.val ∈ σ
+
 /-- An irreducible congruence `σ` on a finite special-WNU algebra admitting a self-bridge `δ` with
 universal diagonal trace admits a prime `p` and a `wnuOp m`-to-sum map on `irredCongCover A σ`
 into `ZMod p` vanishing precisely on `σ`. -/
@@ -352,6 +379,25 @@ theorem exists_perfectLinearMap_of_bridgeDiag_univ {m : ℕ} [NeZero m] {α : Ty
       ⟨hS, fun a b a' b' hab ha hb => hsat ⟨(a, b), hSR hab⟩
         ⟨(a', b'), hstab _ _ _ _ (hSR hab) ha hb⟩ (he _ _ ha hb) hab, hRS⟩⟩
 
+/-- A linear congruence with universal cover `irredCongCover A σ = Set.univ` on a special-WNU
+algebra is `Perfect` (via `isPrimeLinearWNU_of_isLinearCong_cover_univ`). -/
+theorem perfect_of_isLinearCong_cover_univ {m : ℕ} [NeZero m] {α : Type u}
+    {A : IdemAlg (wnuSig m) α} (hw : A.IsSpecialWNUTerm (wnuTerm m))
+    {σ : SetRel α α} (hlin : A.IsLinearCong σ) (hcov : A.irredCongCover σ = Set.univ) :
+    A.Perfect σ := by
+  have hpl := isPrimeLinearWNU_of_isLinearCong_cover_univ hw hlin hcov
+  obtain ⟨_, p, hp, e, he⟩ := hpl
+  refine ⟨hlin.1, hcov.symm ▸ isCong_univ A, p, hp,
+    fun x => e (Quotient.mk hlin.1.1.setoid x.val.1) - e (Quotient.mk hlin.1.1.setoid x.val.2),
+    fun u => ?_, fun x => ?_⟩
+  · let q := Quotient.mk hlin.1.1.setoid
+    have hq (v : Fin m → α) : e (q (A.op (wnuOp m) v)) = ∑ i : Fin m, e (q (v i)) :=
+      (congrArg e (hlin.1.1.quotAlg_op_mk (wnuOp m) v).symm).trans (he fun i => q (v i))
+    exact (congrArg₂ (· - ·) (hq fun i => (u i).val.1) (hq fun i => (u i).val.2)).trans
+      (Finset.sum_sub_distrib _ _).symm
+  · rw [sub_eq_zero]
+    exact ⟨fun h => Quotient.exact (e.injective h), fun h => congrArg e (Quotient.sound h)⟩
+
 /-- Linearity propagates across any congruence bridge from a linear congruence on a finite Taylor
 algebra to an irreducible congruence on a finite idempotent algebra over the same signature. -/
 theorem isLinearCong_of_isCongBridge {sig : AlgSig.{w}} {α : Type u} {β : Type v}
@@ -375,6 +421,17 @@ theorem isLinearCong_of_isCongBridge {sig : AlgSig.{w}} {α : Type u} {β : Type
   obtain ⟨d, hd⟩ := hδ.diag_left b
   have dc := hu a d c ⟨(b, b), (linear_cover rs hL hlt).1 ab, hd⟩ ac
   exact ⟨(b, b), hlt.subset (rs b), hδ.saturated _ _ _ _ _ _ _ _ hd (rs b) (rs b) dc dc⟩
+
+/-- Linearity of irreducible congruences is symmetric across any congruence bridge between finite
+Taylor algebras. -/
+theorem isLinearCong_iff_of_isCongBridge {sig : AlgSig.{w}} {α : Type u} {β : Type v}
+    [Finite α] [Finite β] {A : IdemAlg sig α} {B : IdemAlg sig β}
+    (ha : A.HasTaylorTerm) (hb : B.HasTaylorTerm)
+    {σ : SetRel α α} {τ : SetRel β β} (hs : A.IsIrredCong σ) (ht : B.IsIrredCong τ)
+    {δ : SetRel (α × α) (β × β)} (h : IsCongBridge A B σ τ δ) :
+    A.IsLinearCong σ ↔ B.IsLinearCong τ :=
+  ⟨fun p => isLinearCong_of_isCongBridge ha p ht h,
+   fun p => isLinearCong_of_isCongBridge hb p hs h.symm⟩
 
 end
 
@@ -479,13 +536,16 @@ theorem classifyPair {sig : AlgSig.{w}} {α : Type u} {ι : Type v} [Finite α]
     · exact (h.2 (isLinearCong_of_isCongBridge ht g h.1 hd.symm)).elim
     · exact e.trans d.symm
 
+public section
+
 /-- Pulling back a typed global strong step along a surjective homomorphism between finite Taylor
 algebras preserves its step kind. -/
-theorem pullTyped {sig : AlgSig.{w}} {α : Type u} {β : Type v} [Finite α] [Finite β]
-    {A : IdemAlg sig α} {Q : IdemAlg sig β} (ht : A.HasTaylorTerm) (hq : Q.HasTaylorTerm)
+theorem isTypedStrongStep_preimage_of_surjHom {sig : AlgSig.{w}} {α : Type u} {β : Type v}
+    [Finite α] [Finite β] {A : IdemAlg sig α} {Q : IdemAlg sig β}
+    (ht : A.HasTaylorTerm) (hq : Q.HasTaylorTerm)
     (f : α → β) (hf : ∀ {n} (g : sig.toLanguage.Functions n) (x : Fin n → α),
       f (A.op g x) = Q.op g (f ∘ x)) (sur : Function.Surjective f)
-    {B C : Set β} {k : StrongStepKind} {σ : SetRel β β}
+    {k : StrongStepKind} {σ : SetRel β β} {B C : Set β}
     (hs : Q.IsTypedStrongStep k σ B C) :
     A.IsTypedStrongStep k {p | (f p.1, f p.2) ∈ σ} (f ⁻¹' B) (f ⁻¹' C) := by
   obtain ⟨b, ne, ss, c, h⟩ := hs
@@ -512,7 +572,40 @@ theorem pullTyped {sig : AlgSig.{w}} {α : Type u} {β : Type v} [Finite α] [Fi
     have br := isCongBridge_of_surjHom f hf sur h.1.1.1 h.1.1.2.1
     exact ⟨⟨d.1.1, fun hl => h.1.2 (isLinearCong_of_isCongBridge ht hl h.1.1 br)⟩, d⟩
 
-public section
+/-- Restricting a typed global strong step `C <_{k(σ)} B` to an intersecting global strong
+subalgebra `W ⊆ B` missing some point of `Cᶜ` preserves `IsTypedStrongStep` with the same kind `k`
+and witness congruence `σ`. -/
+theorem isTypedStrongStep_inter_strong {sig : AlgSig.{w}} {α : Type u} [Finite α]
+    {A : IdemAlg sig α} (ht : A.HasTaylorTerm) {k : StrongStepKind} {σ : SetRel α α}
+    {B C W : Set α} (hB : A.IsGlobalStrongSubalg Set.univ B)
+    (hBC : A.IsTypedStrongStep k σ B C) (hW : A.IsGlobalStrongSubalg Set.univ W)
+    (hWB : W ⊆ B) (hne : (C ∩ W).Nonempty) (hout : ∃ z ∈ W, z ∉ C) :
+    A.IsTypedStrongStep k σ W (C ∩ W) := by
+  obtain ⟨_, _, _, hC, hk⟩ := hBC
+  have hss : C ∩ W ⊂ W := ⟨Set.inter_subset_right, fun s => hout.elim fun z hz => hz.2 (s hz.1).1⟩
+  have hCW : A.IsSubalg (C ∩ W) := hC.inter hW.isSubalg_right
+  let f : W → B := fun z => ⟨z.val, hWB z.property⟩
+  have hpre : (Subtype.val ⁻¹' (C ∩ W) : Set W) = f ⁻¹' (Subtype.val ⁻¹' C) :=
+    Set.ext fun z => and_iff_left z.property
+  refine ⟨hW.isSubalg_right, hne, hss, hCW, ?_⟩
+  cases k with
+  | binAbs => exact hpre ▸ hk.preimage f fun _ _ => rfl
+  | central => exact hpre ▸ hk.preimage f fun _ _ => rfl
+  | both =>
+    obtain ⟨D, hDne, hDC, hDba, hDc⟩ := hk
+    obtain ⟨x, _, hxW⟩ := hne
+    obtain ⟨v, hvD, hvW⟩ := nonempty_inter_of_binAbs_central ht hB hW
+      ⟨x, hWB hxW, hxW⟩ hB.isSubalg_right hDne hDba hDc
+    refine ⟨f ⁻¹' D, ⟨⟨v.val, hvW⟩, hvD⟩, hpre ▸ Set.preimage_mono hDC,
+      hDba.preimage f fun _ _ => rfl, hDc.preimage f fun _ _ => rfl⟩
+  | linear =>
+    have hh := isDividingStep_inter_strong ht hB hW hk.2 hne
+    rw [Set.inter_eq_self_of_subset_right hWB] at hh
+    exact ⟨hk.1, hh.resolve_left hss.ne⟩
+  | pc =>
+    have hh := isDividingStep_inter_strong ht hB hW hk.2 hne
+    rw [Set.inter_eq_self_of_subset_right hWB] at hh
+    exact ⟨hk.1, hh.resolve_left hss.ne⟩
 
 /-- Classification of inclusion-minimal families of typed global strong steps with empty
 intersection in a finite Taylor algebra. -/
@@ -610,7 +703,7 @@ theorem disjoint_typedStrongStep_subdirectPi_classify {sig : AlgSig.{w}} {ι : T
   have sur (i : ι) : Function.Surjective (f i) := fun a => let ⟨t, h, e⟩ := hsd i a; ⟨⟨t, h⟩, e⟩
   have htR := (hasTaylorTerm_pi_of_finite A ht).subtype hR
   have hb (i : ι) := isGlobalStrongSubalg_preimage_of_surjHom (f i) (hf i) (sur i) (hB i)
-  have hc (i : ι) := pullTyped htR (ht i) (f i) (hf i) (sur i) (hBC i)
+  have hc (i : ι) := isTypedStrongStep_preimage_of_surjHom htR (ht i) (f i) (hf i) (sur i) (hBC i)
   have he : (⋂ i, f i ⁻¹' C i) = ∅ := Set.eq_empty_iff_forall_notMem.mpr fun t h =>
     Set.eq_empty_iff_forall_notMem.mp hempty t.val ⟨t.property, Set.mem_iInter.mp h⟩
   have hm (j : ι) : (f j ⁻¹' B j ∩ ⋂ (i : ι) (_ : i ≠ j), f i ⁻¹' C i).Nonempty :=
@@ -637,6 +730,109 @@ theorem disjoint_typedStrongStep_subdirectPi_classify {sig : AlgSig.{w}} {ι : T
   · exact .inr (.inr (.inr ⟨h2, hp, fun i j x hx y hy =>
       Set.ext_iff.mp (heq i j) (⟨x, hx⟩, ⟨y, hy⟩)⟩))
 
+/-- In a finite Taylor algebra `A`, a global strong subalgebra `X` meets a family of typed strong
+steps of a single uniform kind `central` or `pc` whenever `X ⊆ Y v`, `X` meets each `C v`, and the
+`C v` are pairwise intersecting. -/
+theorem iInter_nonempty_of_central_or_pc_family {sig : AlgSig.{w}} {α : Type u} [Finite α]
+    {A : IdemAlg sig α} (ht : A.HasTaylorTerm) {ι : Type v}
+    {k : StrongStepKind} (hk : k = .central ∨ k = .pc)
+    {X : Set α} (hX : A.IsGlobalStrongSubalg Set.univ X)
+    {σ : ι → SetRel α α} {Y C : ι → Set α}
+    (hY : ∀ v, A.IsGlobalStrongSubalg Set.univ (Y v))
+    (hC : ∀ v, A.IsTypedStrongStep k (σ v) (Y v) (C v))
+    (hXY : ∀ v, X ⊆ Y v) (hone : ∀ v, (X ∩ C v).Nonempty)
+    (hpair : ∀ v₁ v₂, (C v₁ ∩ C v₂).Nonempty) :
+    (X ∩ ⋂ v, C v).Nonempty := by
+  classical
+  let ι' := Set.range C
+  let _ : Fintype ι' := Fintype.ofFinite ι'
+  let rep (S : ι') : ι := S.property.choose
+  have hrep (S : ι') : C (rep S) = S.val := S.property.choose_spec
+  have hno {κ : Type u} [Fintype κ] (hc : 2 < Fintype.card κ) (k' : κ → StrongStepKind)
+      (σ' : κ → SetRel α α) (B' C' : κ → Set α) (i₀ : κ) (hi₀ : k' i₀ = k)
+      (hB' : ∀ i, A.IsGlobalStrongSubalg Set.univ (B' i))
+      (hBC' : ∀ i, A.IsTypedStrongStep (k' i) (σ' i) (B' i) (C' i))
+      (hmin' : ∀ j, (B' j ∩ ⋂ (i : κ) (_ : i ≠ j), C' i).Nonempty) : (⋂ i, C' i).Nonempty := by
+    by_contra hne
+    rcases disjoint_typedStrongStep_classify ht hB' hBC'
+      (Set.not_nonempty_iff_eq_empty.mp hne) hmin' with ha | ⟨hl, _⟩ | ⟨h2, _⟩ | ⟨h2, _, _⟩
+    · rcases hk with rfl | rfl <;> cases hi₀.symm.trans (ha i₀)
+    · rcases hk with rfl | rfl <;> cases hi₀.symm.trans (hl i₀)
+    · exact absurd (Nat.card_eq_fintype_card (α := κ) ▸ h2) (by omega)
+    · exact absurd (Nat.card_eq_fintype_card (α := κ) ▸ h2) (by omega)
+  have hall : ∀ (r : ℕ) (s : Finset ι'), s.card = r →
+      (X ∩ ⋂ S ∈ s, C (rep S)).Nonempty := by
+    intro r
+    induction r with
+    | zero =>
+      intro s hs
+      simpa only [Finset.card_eq_zero.mp hs, Finset.notMem_empty, Set.iInter_of_empty,
+        Set.iInter_univ, Set.inter_univ] using hX.nonempty_right
+    | succ r ih =>
+      intro s hs
+      cases r with
+      | zero =>
+        obtain ⟨S, rfl⟩ := Finset.card_eq_one.mp hs
+        simpa only [Finset.mem_singleton, Set.iInter_iInter_eq_left] using hone (rep S)
+      | succ r =>
+        let Z : Set α := ⋂ S ∈ s, C (rep S)
+        have hprev (v₀ : ↥s) : (X ∩ ⋂ S ∈ s.erase v₀.val, C (rep S)).Nonempty :=
+          ih (s.erase v₀.val) (by rw [Finset.card_erase_of_mem v₀.property, hs, Nat.add_sub_cancel])
+        have hmer {v₀ v : ↥s} (hn : v ≠ v₀) {u : α}
+            (hu : u ∈ ⋂ S ∈ s.erase v₀.val, C (rep S)) : u ∈ C (rep v.val) :=
+          Set.mem_iInter₂.mp hu v.val
+            (Finset.mem_erase.mpr ⟨fun h => hn (Subtype.ext h), v.property⟩)
+        have hpos : 0 < s.card := by omega
+        let vp : ↥s := ⟨(Finset.card_pos.mp hpos).choose, (Finset.card_pos.mp hpos).choose_spec⟩
+        have hZne : Z.Nonempty := by
+          cases r with
+          | zero =>
+            obtain ⟨v₁, v₂, _, rfl⟩ := Finset.card_eq_two.mp hs
+            refine (hpair (rep v₁) (rep v₂)).mono (t := Z) fun u hu =>
+              Set.mem_iInter₂.mpr fun v hv => ?_
+            rcases Finset.mem_insert.mp hv with rfl | hv2
+            · exact hu.1
+            · exact Finset.mem_singleton.mp hv2 ▸ hu.2
+          | succ r =>
+            have hcs : 2 < Fintype.card ↥s := by
+              rw [Fintype.card_coe, hs]
+              omega
+            exact (hno (κ := ↥s) hcs
+              (fun _ => k) (fun v => σ (rep v.val)) (fun v => Y (rep v.val))
+              (fun v => C (rep v.val)) vp rfl (fun v => hY (rep v.val))
+              (fun v => hC (rep v.val)) fun v₀ =>
+                let ⟨u, huX, huC⟩ := hprev v₀
+                ⟨u, hXY (rep v₀.val) huX, Set.mem_iInter₂.mpr fun _ hne => hmer hne huC⟩).mono
+              fun u hu => Set.mem_iInter₂.mpr fun v hv => Set.mem_iInter.mp hu ⟨v, hv⟩
+        by_contra hXZ
+        obtain ⟨_, _, hch⟩ := hX.exists_chain
+        obtain ⟨U₁, U₂, hU₁, hU₂X, hs12, hU₁Z, hU₂Z, _⟩ :=
+          hch.exists_first_fail (P := fun U => (U ∩ Z).Nonempty)
+            (hZne.mono fun _ h => ⟨trivial, h⟩) hXZ
+        obtain ⟨k₀, σ₀, hts⟩ := isGlobalStrongStep_iff_exists_isTypedStrongStep.mp hs12
+        have hco : 2 < Fintype.card (Option ↥s) := by
+          rw [Fintype.card_option, Fintype.card_coe, hs]
+          omega
+        obtain ⟨u, hu⟩ := hno (κ := Option ↥s) hco
+          (Option.elim' k₀ (fun _ => k)) (Option.elim' σ₀ (fun v => σ (rep v.val)))
+          (Option.elim' U₁ (fun v => Y (rep v.val))) (Option.elim' U₂ (fun v => C (rep v.val)))
+          (some vp) rfl (Option.rec hU₁ fun v => hY (rep v.val))
+          (Option.rec hts fun v => hC (rep v.val)) fun
+            | none => let ⟨u, hu1, huZ⟩ := hU₁Z
+              ⟨u, hu1, Set.mem_iInter₂.mpr fun
+                | none, hi => (hi rfl).elim
+                | some v, _ => Set.mem_iInter₂.mp huZ v.val v.property⟩
+            | some v₀ => let ⟨u, huX, huC⟩ := hprev v₀
+              ⟨u, hXY (rep v₀.val) huX, Set.mem_iInter₂.mpr fun
+                | none, _ => hU₂X.subset huX
+                | some _, hi => hmer (fun h => hi (congrArg some h)) huC⟩
+        exact hU₂Z ⟨u, Set.mem_iInter.mp hu none,
+          Set.mem_iInter₂.mpr fun v hv => Set.mem_iInter.mp hu (some ⟨v, hv⟩)⟩
+  obtain ⟨u, huX, huC⟩ := hall Finset.univ.card Finset.univ rfl
+  exact ⟨u, huX, Set.mem_iInter.mpr fun v => by
+    have hmem := Set.mem_iInter₂.mp huC ⟨C v, v, rfl⟩ (Finset.mem_univ _)
+    rwa [hrep] at hmem⟩
+
 /-- A maximal congruence `σ` separating a `P`-multi-dividing reduction `C₁` of `B₁` from an
 intersecting global strong subalgebra `B₂` (for `P` linear, PC, or all dividing congruences) is a
 nonempty finite intersection of irreducible congruences satisfying `P` whose covers contain
@@ -661,6 +857,141 @@ theorem maximal_separating_cong_eq_sInter {sig : AlgSig.{w}} {α : Type u} [Fini
   · exact fun hθ hω hw _ hd => ⟨hθ, fun hl => hw.2 (isLinearCong_of_isCongBridge ht hl hω hd)⟩
   · exact fun _ _ _ _ _ => trivial
 
+/-- The least strict stable cover of any congruence with polynomially complete quotient is
+universal. -/
+theorem irredCongCover_eq_univ_of_isPC {sig : AlgSig.{w}} {α : Type u}
+    {A : IdemAlg sig α} {σ : SetRel α α} (hσ : A.IsCong σ)
+    (hPC : hσ.quotAlg.IsPolynomiallyComplete) :
+    irredCongCover A σ = Set.univ := by
+  classical
+  refine Set.eq_univ_of_forall fun p => Set.mem_sInter.mpr fun S ⟨hS, hsS, hss⟩ => ?_
+  obtain ⟨⟨a, b⟩, habS, habσ⟩ := Set.exists_of_ssubset hss
+  by_cases hpq : (p.1, p.2) ∈ σ
+  · exact hss.subset hpq
+  · have hneq : Quotient.mk hσ.setoid a ≠ Quotient.mk hσ.setoid b := fun h =>
+      habσ (Quotient.exact h)
+    let g : (Fin 1 → Quotient hσ.setoid) → Quotient hσ.setoid := fun u =>
+      if u 0 = Quotient.mk hσ.setoid a then Quotient.mk hσ.setoid p.1
+      else Quotient.mk hσ.setoid p.2
+    obtain ⟨t, ht⟩ := hPC 1 g
+    have heval (x : α) :
+        Quotient.mk hσ.setoid (A.eval t (Sum.elim (fun _ => x) Quotient.out)) =
+          g (fun _ => Quotient.mk hσ.setoid x) := by
+      have harg : (Quotient.mk hσ.setoid ∘ Sum.elim (fun _ : Fin 1 => x) Quotient.out) =
+          Sum.elim (fun _ => Quotient.mk hσ.setoid x) id := by
+        funext s; cases s <;> simp only [Function.comp_apply, Sum.elim_inl, Sum.elim_inr,
+          id_eq, Quotient.out_eq]
+      exact (hσ.quotAlg_eval_mk t _).symm.trans ((congrArg (hσ.quotAlg.eval t) harg).trans (ht _))
+    have hmem : (A.eval t (Sum.elim (fun _ => a) Quotient.out),
+        A.eval t (Sum.elim (fun _ => b) Quotient.out)) ∈ S := by
+      have hsub := hS.eval_mem t
+        (x := fun s => Sum.elim (fun _ : Fin 1 => (a, b)) (fun z => (z.out, z.out)) s)
+        (fun s => by
+          cases s with
+          | inl _ => exact habS
+          | inr z => exact hss.subset (hσ.1.refl z.out))
+      have heq : (A.prod A).eval t
+          (fun s => Sum.elim (fun _ : Fin 1 => (a, b)) (fun z => (z.out, z.out)) s) =
+          (A.eval t (Sum.elim (fun _ => a) Quotient.out),
+           A.eval t (Sum.elim (fun _ => b) Quotient.out)) := by
+        rw [eval_prod]
+        congr 1 <;> (congr 1; funext s; cases s <;> rfl)
+      rwa [heq] at hsub
+    have h1 : (A.eval t (Sum.elim (fun _ => a) Quotient.out), p.1) ∈ σ :=
+      Quotient.exact (by simpa only [g, ↓reduceIte] using heval a)
+    have h2 : (A.eval t (Sum.elim (fun _ => b) Quotient.out), p.2) ∈ σ :=
+      Quotient.exact (by simpa only [g, ite_eq_right (Ne.symm hneq)] using heval b)
+    exact hsS _ _ _ _ hmem h1 h2
+
+/-- A dividing step along a polynomially complete congruence from `Set.univ` is a `.pc` typed
+strong step. -/
+theorem isTypedStrongStep_pc_of_isDividingStep {sig : AlgSig.{w}} {α : Type u}
+    {A : IdemAlg sig α} {σ : SetRel α α} {B : Set α}
+    (hpc : A.IsPCCong σ) (hdiv : A.IsDividingStep σ Set.univ B) :
+    A.IsTypedStrongStep .pc σ Set.univ B := by
+  obtain ⟨a₀, _, hBeq⟩ := hdiv.2
+  have hsubB : A.IsSubalg B := fun _ f xs hxs =>
+    (Set.ext_iff.mp hBeq _).mpr ⟨trivial, A.op_idem f a₀ ▸ hdiv.1.1.1.2.op_mem f
+      (fun i => (a₀, xs i)) fun i => ((Set.ext_iff.mp hBeq _).mp (hxs i)).2⟩
+  refine ⟨isSubalg_univ _, ⟨a₀, (Set.ext_iff.mp hBeq _).mpr ⟨trivial, hdiv.1.1.1.1.refl a₀⟩⟩,
+    Set.ssubset_univ_iff.mpr fun h => ?_, hsubB, hpc, hdiv⟩
+  obtain ⟨a, _, b, _, hab⟩ := hdiv.1.2.2.1
+  exact hab (hdiv.1.1.1.1.trans (hdiv.1.1.1.1.symm ((Set.ext_iff.mp hBeq a).mp
+    (h.symm ▸ Set.mem_univ a)).2) ((Set.ext_iff.mp hBeq b).mp (h.symm ▸ Set.mem_univ b)).2)
+
+/-- Canonical surjective homomorphism from `A/σ` onto `(Set.univ : Set α)/(σ|_{univ})`. -/
+private theorem isCong_restrict_univ_quot_surjHom {sig : AlgSig.{w}} {α : Type u}
+    {A : IdemAlg sig α} {σ : SetRel α α} (hσ : A.IsCong σ) :
+    let hU := isSubalg_univ A
+    let hσU := hσ.restrict hU
+    ∃ π : Quotient hσ.setoid → Quotient hσU.setoid,
+      (∀ {n} g (x : Fin n → Quotient hσ.setoid),
+        π (hσ.quotAlg.op g x) = hσU.quotAlg.op g (π ∘ x)) ∧
+      Function.Surjective π := by
+  let hU := isSubalg_univ A
+  let hσU := hσ.restrict hU
+  refine ⟨Quotient.map (fun a => ⟨a, trivial⟩) fun _ _ h => h, fun g x => ?_,
+    fun z => Quotient.inductionOn z fun ⟨a, _⟩ => ⟨Quotient.mk hσ.setoid a, rfl⟩⟩
+  choose a ha using fun i => Quotient.exists_rep (x i)
+  rw [show x = fun i => Quotient.mk hσ.setoid (a i) from funext fun i => (ha i).symm,
+    hσ.quotAlg_op_mk, show Quotient.map (fun a => ⟨a, trivial⟩) (fun _ _ h => h) ∘
+      (fun i => Quotient.mk hσ.setoid (a i)) =
+      fun i => Quotient.mk hσU.setoid ⟨a i, trivial⟩ from rfl, hσU.quotAlg_op_mk]
+  rfl
+
+/-- Any equivalence class of a proper congruence `σ ≠ Set.univ` with polynomially complete,
+binary-absorption-free, central-free quotient forms a dividing step from `Set.univ`. -/
+theorem isDividingStep_univ_of_isPC {sig : AlgSig.{w}} {α : Type u}
+    {A : IdemAlg sig α} {σ : SetRel α α} (hσ : A.IsCong σ) (hne : σ ≠ Set.univ)
+    (hPC : hσ.quotAlg.IsPolynomiallyComplete)
+    (hBAF : hσ.quotAlg.IsBinAbsFree) (hCF : hσ.quotAlg.IsCentralFree) (a₀ : α) :
+    A.IsDividingStep σ Set.univ {a | (a₀, a) ∈ σ} := by
+  obtain ⟨π, hπ, hπs⟩ := isCong_restrict_univ_quot_surjHom hσ
+  refine ⟨⟨(isPCCong_of_isPolynomiallyComplete hσ hne hPC).1,
+    (irredCongCover_eq_univ_of_isPC hσ hPC).symm ▸ Set.subset_univ _,
+    let ⟨⟨a, b⟩, hab⟩ := not_forall.mp (hne ∘ Set.eq_univ_of_forall)
+    ⟨a, trivial, b, trivial, hab⟩,
+    isSubalg_univ A, hσ.restrict (isSubalg_univ A),
+    hBAF.of_surjHom π hπ hπs, hCF.of_surjHom π hπ hπs⟩,
+    a₀, trivial, Set.ext fun _ => ⟨fun h => ⟨trivial, h⟩, fun h => h.2⟩⟩
+
+/-- A linear congruence with universal cover `irredCongCover A σ = Set.univ` on a special-WNU
+algebra is a dividing congruence on `Set.univ`. -/
+theorem isDividingCong_univ_of_isLinearCong_cover_univ {m : ℕ} [NeZero m] {α : Type u}
+    {A : IdemAlg (wnuSig m) α} (hw : A.IsSpecialWNUTerm (wnuTerm m))
+    {σ : SetRel α α} (hlin : A.IsLinearCong σ) (hcov : A.irredCongCover σ = Set.univ) :
+    A.IsDividingCong σ Set.univ := by
+  obtain ⟨_, p, _, e, he⟩ := isPrimeLinearWNU_of_isLinearCong_cover_univ hw hlin hcov
+  have hqAbs : hlin.1.1.quotAlg.IsAbsFree := isAbsFree_of_surjHom e.symm
+    (fun {n} g x => match n, g, x with
+      | _, ⟨rfl⟩, x => e.injective <| (e.apply_symm_apply _).trans <|
+          (Finset.sum_congr rfl fun i _ => (e.apply_symm_apply _).symm).trans
+            (he (e.symm ∘ x)).symm)
+    e.symm.surjective (isAbsFree_of_addCommGroup_sum
+      (A := addCommGroupWNUAlg m (ZMod p) (nsmul_eq_self_of_equiv_sum e he)) fun _ => rfl)
+  obtain ⟨π, hπ, hπs⟩ := isCong_restrict_univ_quot_surjHom hlin.1.1
+  have hqAbs' := isAbsFree_of_surjHom π hπ hπs hqAbs
+  obtain ⟨⟨x, y⟩, hxy⟩ := Set.nonempty_compl.mpr hlin.1.2.1
+  exact ⟨hlin.1, hcov.symm ▸ Set.subset_univ _, ⟨x, trivial, y, trivial, hxy⟩,
+    isSubalg_univ A, hlin.1.1.restrict (isSubalg_univ A),
+    fun B h1 h2 ⟨t, ht⟩ => hqAbs' B h1 h2 ⟨2, t, ht⟩,
+    fun C h1 h2 hC => hqAbs' C h1 h2 hC.1⟩
+
+/-- Every `minLinearCong` equivalence class on a finite special-WNU algebra is a linear
+multi-dividing reduction of `Set.univ`. -/
+theorem minLinear_isMultiDividing {m : ℕ} [NeZero m] {α : Type u} [Finite α]
+    {A : IdemAlg (wnuSig m) α} (hw : A.IsSpecialWNUTerm (wnuTerm m)) (z : α) :
+    A.IsMultiDividing A.IsLinearCong Set.univ {a | (z, a) ∈ minLinearCong A} := by
+  classical
+  let S : Set (SetRel α α) := {σ | A.IsLinearCong σ ∧ A.irredCongCover σ = Set.univ}
+  refine ⟨isSubalg_univ A, z, trivial, (Set.toFinite S).toFinset, fun σ hσ => ?_, ?_⟩
+  · obtain ⟨hlin, hcov⟩ := (Set.Finite.mem_toFinset _).mp hσ
+    exact ⟨hlin, isDividingCong_univ_of_isLinearCong_cover_univ hw hlin hcov⟩
+  · ext a
+    rw [← iInter_isLinearCong_cover_univ hw]
+    simp only [Set.mem_ofPred_eq, Set.mem_univ, true_and, Set.mem_iInter,
+      Set.Finite.mem_toFinset, S, and_imp]
+
 end
 
 /-! ### Boundary and non-vacuity witnesses -/
@@ -675,14 +1006,20 @@ private example {sig : AlgSig.{w}} {α : Type u} [Subsingleton α] (A : IdemAlg 
   · exact Set.eq_univ_of_forall fun ⟨x, y⟩ => Subsingleton.elim x y ▸ h.1.1.1.refl x
   · exact Set.Subset.antisymm hss.subset fun b _ => Subsingleton.elim c b ▸ hc
 
-/-- Non-vacuity of `IsLinearCong` on the ternary-sum affine algebra over `ZMod 2`. -/
+/-- Non-vacuity of `IsLinearCong` and `Perfect` on the ternary-sum affine algebra over `ZMod 2`. -/
 private example :
-    (zmodSumWNUAlg 3 2 (by decide)).IsLinearCong SetRel.id := by
+    (zmodSumWNUAlg 3 2 (by decide)).IsLinearCong SetRel.id ∧
+    (zmodSumWNUAlg 3 2 (by decide)).Perfect SetRel.id := by
   let A := zmodSumWNUAlg 3 2 (by decide)
   have hpl : (isCong_id A).quotAlg.IsPrimeLinearWNU :=
     ⟨by decide, 2, Nat.prime_two, ((isCong_id A).equivOfEqId rfl).symm,
       fun q => (isCong_id A).equivOfEqId_symm_op rfl (wnuOp 3) q⟩
-  exact isLinearCong_of_isPrimeLinearWNU (isCong_id A) hpl
+  have hlin := isLinearCong_of_isPrimeLinearWNU (isCong_id A) hpl
+  refine ⟨hlin, hlin.1, (isIrredCong_and_cover_univ_of_isPrimeLinearWNU (isCong_id A) hpl).2.symm ▸
+      isCong_univ A, 2, Nat.prime_two, fun x => x.val.1 - x.val.2, fun u => ?_, fun x => ?_⟩
+  · exact (Finset.sum_sub_distrib (s := Finset.univ)
+      (fun k : Fin 3 => (u k).val.1) (fun k : Fin 3 => (u k).val.2)).symm
+  · exact sub_eq_zero
 
 /-- Non-vacuity of `IsTypedStrongStep` on the Boolean conjunction algebra. -/
 private example :

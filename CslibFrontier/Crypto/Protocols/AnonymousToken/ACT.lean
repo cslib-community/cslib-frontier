@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game.Experiment
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
+import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Abstract syntax and game-based security for Anonymous Credit Tokens (ACT)
@@ -41,9 +43,18 @@ security and privacy experiments using `Cslib.Crypto.Experiment` and
   `totalSpent ctx ≤ totalIssued ctx + totalRefunded ctx` for every issuance context `ctx`, with
   atomic double-spend tracking and a one-shot server-side `pendingRef` handle table capturing the
   trusted-origin boundary of `refundState`.
-* **Spend challenge binding (`chalBindExperiment`, `ChallengeBinding`)**: even with colluding
-  tokens via `(issue, spend, refund)`, a network adversary cannot produce an accepting spend
-  reusing an honest Client's nullifier under a fresh `(ctxIss*, chal*, spent*)` tuple.
+* **Spend challenge binding (`chalBindExperiment`, `ChallengeBinding`,
+  `chalBindNoIssueExperiment`)**:
+  in full `chalBindExperiment` (exposing colluding `(issue, spend, refund)` alongside honest client
+  queries), a network adversary cannot produce an accepting, unspent spend reusing an honest
+  Client's context-scoped `(ctxIss, nf)` pair under a fresh `(ctxIss*, chal*, spent*)` tuple.
+  Because colluding `.issue` is exposed, full `ChallengeBinding` simultaneously blocks
+  nullifier-squatting and therefore requires non-invertible nullifier derivation (such as a one-way
+  `deriveNf`) or issuer-contributed nullifier randomness; it fails with probability `1` on
+  `Scheme.Correct` direct-nullifier (`deriveNf = id`) schemes (such as `VoleAct.voleActConfig`,
+  `ACTMQ.actCom`, and `Unlinkability.validStatement`). For direct-nullifier schemes where only
+  spend-proof malleation / challenge hijacking is intended, `chalBindNoIssueExperiment` disables
+  colluding `.issue` queries via `chalBindNoIssueOracle`.
 * **Presentation, update, and balance unlinkability (`unlinkExperiment`, `Unlinkable`)**: a
   malicious Moderator interacts with arbitrary single honest tokens and paired left-or-right
   swapped tokens (`left` / `right` slots), supporting multi-round spends, concurrent stalling
@@ -75,7 +86,11 @@ ROM bridge modules under `CslibFrontier/Crypto/Protocols/AnonymousToken/`.
 * `Cslib.Crypto.AnonymousToken.ACT.consExperiment`,
   `Cslib.Crypto.AnonymousToken.ACT.CreditConserving`: adaptive credit-conservation game.
 * `Cslib.Crypto.AnonymousToken.ACT.chalBindExperiment`,
-  `Cslib.Crypto.AnonymousToken.ACT.ChallengeBinding`: spend challenge-binding game.
+  `Cslib.Crypto.AnonymousToken.ACT.ChallengeBinding`: spend challenge-binding game (blocking both
+  spend-proof hijacking and colluding nullifier-squatting).
+* `Cslib.Crypto.AnonymousToken.ACT.chalBindNoIssueOracle`,
+  `Cslib.Crypto.AnonymousToken.ACT.chalBindNoIssueExperiment`: spend-hijacking / malleation-only
+  variant disabling colluding `.issue` queries for direct-nullifier (`deriveNf = id`) schemes.
 * `Cslib.Crypto.AnonymousToken.ACT.unlinkExperiment`,
   `Cslib.Crypto.AnonymousToken.ACT.Unlinkable`: malicious-Moderator paired-swap unlinkability
   and balance-hiding game.
@@ -777,8 +792,8 @@ structure ChalBindState (T : Types) where
   tokens : List (Option (HonestToken T))
   /-- Honest client pending spends (`none` once finalized by `clientFinalize`). -/
   pendingSpends : List (Option (HonestPendingSpend T))
-  /-- Nullifiers emitted by honest client spends. -/
-  honestNullifiers : List T.Nullifier
+  /-- Context-scoped `(ctxIss, nf)` pairs emitted by honest client spends. -/
+  honestNullifiers : List (T.Context × T.Nullifier)
   /-- Exact `(nf, ctxIss, chal, spent)` tuples emitted by honest client spends. -/
   logged : List (ChalBindEntry T)
 
@@ -831,7 +846,7 @@ def chalBindOracle [DecidableEq T.Context] [DecidableEq T.Nullifier]
       set { st with
         tokens := tokens'
         pendingSpends := pendingSpends'
-        honestNullifiers := vs.nf :: st.honestNullifiers
+        honestNullifiers := (ht.ctxIss, vs.nf) :: st.honestNullifiers
         logged := ⟨vs.nf, ht.ctxIss, chal, vs.spent⟩ :: st.logged }
       return some (psid, sreq)
   | .clientFinalize psid resp => do
@@ -844,14 +859,17 @@ def chalBindOracle [DecidableEq T.Context] [DecidableEq T.Nullifier]
       tokens := st.tokens ++ [some (HonestToken.mk hps.ctxIss tok')] }
     return some tid
 
-/-- Winning predicate for `ACT-ChalBind`. -/
+/-- Winning predicate for `ACT-ChalBind`: the submitted spend verifies, reuses a context-scoped
+honest `(ctxIss, nf)` pair that has not already been spent at the server (`∉ st.spentNfs`), and
+differs from every logged honest `(nf, ctxIss, chal, spent)` tuple. -/
 def chalBindAccept [DecidableEq T.Context] [DecidableEq T.Challenge] [DecidableEq T.Nullifier]
     (S : Scheme T) (vk : T.VK) (st : ChalBindState T) (out : ChalBindOutput T) : Bool :=
   match S.verifySpend vk out.req out.ctxIss out.chal with
   | none => false
   | some vs =>
     let entry : ChalBindEntry T := ⟨vs.nf, out.ctxIss, out.chal, vs.spent⟩
-    decide (vs.nf ∈ st.honestNullifiers ∧ entry ∉ st.logged)
+    decide ((out.ctxIss, vs.nf) ∈ st.honestNullifiers ∧
+      (out.ctxIss, vs.nf) ∉ st.spentNfs ∧ entry ∉ st.logged)
 
 /-- The `ACT-ChalBind` experiment in verifiability mode `mode`. -/
 def chalBindExperiment [DecidableEq T.Context] [DecidableEq T.Challenge] [DecidableEq T.Nullifier]
@@ -861,15 +879,57 @@ def chalBindExperiment [DecidableEq T.Context] [DecidableEq T.Challenge] [Decida
     ((A kt.pk (mode.exposedKey kt)).runState (chalBindOracle S kt)).run ⟨[], [], [], [], [], []⟩
   return chalBindAccept S kt.vk st out
 
+/-- Oracle adapter for spend-hijacking / malleation-only challenge binding: disables colluding
+`.issue` queries (`return none`) while keeping `.spend`, `.refund`, and all honest-client queries.
+Used for direct-nullifier (`deriveNf = id`) schemes where colluding `.issue` trivially enables
+nullifier-squatting. -/
+def chalBindNoIssueOracle [DecidableEq T.Context] [DecidableEq T.Nullifier]
+    (S : Scheme T) (kt : KeyTriple T.PK T.VK T.SK) (q : ChalBindQuery T) :
+    StateT (ChalBindState T) ProbComp (chalBindReply T q) :=
+  match q with
+  | .issue _ _ _ => return none
+  | .spend req ctxIss chal => chalBindOracle S kt (.spend req ctxIss chal)
+  | .refund rid amount => chalBindOracle S kt (.refund rid amount)
+  | .clientIssue c₀ ctxIss => chalBindOracle S kt (.clientIssue c₀ ctxIss)
+  | .clientSpend tid chal debit => chalBindOracle S kt (.clientSpend tid chal debit)
+  | .clientFinalize psid resp => chalBindOracle S kt (.clientFinalize psid resp)
+
+/-- Spend-hijacking / malleation-only `ACT-ChalBind` experiment: identical to `chalBindExperiment`
+except colluding `.issue` queries are disabled via `chalBindNoIssueOracle`, so freshly minted
+colluding tokens reusing an observed honest nullifier are excluded. -/
+def chalBindNoIssueExperiment [DecidableEq T.Context] [DecidableEq T.Challenge]
+    [DecidableEq T.Nullifier]
+    (S : Scheme T) (mode : VerifiabilityMode) (A : ChalBindAdversary T) : Experiment := do
+  let kt ← S.keyGen
+  let (out, st) ←
+    ((A kt.pk (mode.exposedKey kt)).runState (chalBindNoIssueOracle S kt)).run
+      ⟨[], [], [], [], [], []⟩
+  return chalBindAccept S kt.vk st out
+
 /-- Asymptotic `ACT-ChalBind` spend challenge-binding security over a family of schemes in
 verifiability mode `mode`, novel to this library. No formal security game is stated in
 [VOLEACT2026]; this definition states an original abstract primitive-level game over
 caller-supplied `(F, toAdv, Admissible)` (modeling computational security only when `Admissible`
 captures efficient adversaries), so it neither follows from nor implies a standard hardness
 assumption here (concrete protocol reductions remain open under #7068), while `.pub` implies
-`.priv` via `challengeBinding_priv_of_pub`. Plausible: trivially satisfied by an always-rejecting
-scheme (`verifySpend := fun _ _ _ _ => none`) and falsified on challenge-ignoring schemes
-(`malleableActScheme` in `CslibFrontierTests.Crypto.AnonymousTokenGames`).
+`.priv` via `challengeBinding_priv_of_pub`.
+
+Because `chalBindOracle` exposes colluding-client `.issue` queries, `ChallengeBinding` enforces
+both spend-proof challenge binding and resistance to nullifier-squatting: it requires
+non-invertible nullifier derivation (such as a one-way `deriveNf`) or issuer-contributed nullifier
+randomness, and fails with probability `1` on `Scheme.Correct` direct-nullifier (`deriveNf = id`)
+schemes (including `VoleAct.voleActConfig`, `ACTMQ.actCom`, and `Unlinkability.validStatement`).
+`chalBindAccept` scopes honest nullifiers by `ctxIss` and requires `(out.ctxIss, vs.nf) ∉ spentNfs`,
+blocking cross-context reuse and post-`.spend` replays. For direct-nullifier schemes targeting only
+spend-proof malleation / challenge hijacking without colluding `.issue`, use
+`chalBindNoIssueExperiment`.
+
+Plausible: satisfied by the always-rejecting scheme `verifySpend := none` for arbitrary adversary
+classes and by `Scheme.Correct` one-way-derived-nullifier schemes (witnessed below for the fixed
+3-query squatting-adversary template `lamportSquatAdv (post n)`, conditional on preimage resistance
+of `f`), while falsified both on challenge-ignoring schemes (`malleableActScheme` in
+`CslibFrontierTests.Crypto.AnonymousTokenGames`) and on `Scheme.Correct` authenticated
+direct-nullifier (`deriveNf = id`) schemes via nullifier-squatting.
 
 The class must contain an admissible adversary. An adversary family outputs a context, a challenge
 and a spend request at every `n`, so a single `n` where one of these types is empty leaves no
@@ -907,6 +967,631 @@ theorem challengeBinding_priv_of_pub {T : ℕ → Types}
   dsimp only
   rw [hEq n]
   rfl
+
+/-! #### Challenge-binding soundness witnesses (direct-`nf`, replay/context guards, one-way `nf`) -/
+
+private structure DirectNfAuth (PK VK SK Sig Y : Type) where
+  keyGen : ProbComp (KeyTriple PK VK SK)
+  sign : SK → ℕ × (Y × Y) × ℕ → ProbComp Sig
+  verify : VK → ℕ × (Y × Y) × ℕ → Sig → Bool
+  correct : ∀ kt ∈ (ProbComp.eval keyGen).support, ∀ m σ,
+    σ ∈ (ProbComp.eval (sign kt.sk m)).support → verify kt.vk m σ = true
+
+private structure DirectNfPend (X : Type) where
+  nf : ℕ
+  r₀ : X
+  r₁ : X
+  ctx : ℕ
+  bal : ℕ
+
+private structure DirectNfTok (Sig X : Type) where
+  nf : ℕ
+  r₀ : X
+  r₁ : X
+  ctx : ℕ
+  bal : ℕ
+  sig : Sig
+
+private structure DirectNfSReq (Sig X Y : Type) where
+  nf : ℕ
+  com : Y × Y
+  ctx : ℕ
+  chal : Bool
+  debit : ℕ
+  sig : Option Sig
+  wit : X
+  nextCom : Y × Y
+
+private abbrev directNfTypes (PK VK SK Sig X Y : Type) : Types where
+  PK := PK
+  VK := VK
+  SK := SK
+  Context := ℕ
+  Challenge := Bool
+  Nullifier := ℕ
+  PendingToken := DirectNfPend X
+  Token := DirectNfTok Sig X
+  PendingSpend := DirectNfPend X
+  RefundState := ℕ × (Y × Y) × ℕ
+  IssueRequest := ℕ × (Y × Y)
+  IssueResponse := ℕ × (Y × Y) × ℕ × Sig
+  SpendRequest := DirectNfSReq Sig X Y
+  SpendResponse := ℕ × Sig
+
+private noncomputable def directNfScheme {PK VK SK Sig X Y : Type} [DecidableEq Y]
+    (auth : DirectNfAuth PK VK SK Sig Y) (sampleX : ProbComp X) (f : X → Y) :
+    Scheme (directNfTypes PK VK SK Sig X Y) where
+  maxCredit := 10
+  maxCredit_pos := by decide
+  keyGen := auth.keyGen
+  issueReq c₀ ctx :=
+    if 0 < c₀ ∧ c₀ ≤ 10 then do
+      let r₀ ← sampleX
+      let r₁ ← sampleX
+      return some (⟨0, r₀, r₁, ctx, c₀⟩, (0, (f r₀, f r₁)))
+    else pure none
+  issueResp sk req c₀ ctx :=
+    if 0 < c₀ ∧ c₀ ≤ 10 then do
+      let σ ← auth.sign sk (req.1, req.2, ctx)
+      return some (req.1, req.2, c₀, σ)
+    else pure none
+  finalizeIssue pend _ c₀ ctx resp :=
+    if pend.nf = resp.1 ∧ (f pend.r₀, f pend.r₁) = resp.2.1 ∧
+        pend.ctx = ctx ∧ resp.2.2.1 = c₀ ∧ 0 < c₀ ∧ c₀ ≤ 10 then
+      some ⟨resp.1, pend.r₀, pend.r₁, ctx, c₀, resp.2.2.2⟩
+    else none
+  balance tok := tok.bal
+  spendReq tok _ ctx chal debit :=
+    if tok.ctx = ctx ∧ 0 < debit ∧ debit ≤ tok.bal ∧ debit ≤ 10 then do
+      let r₀' ← sampleX
+      let r₁' ← sampleX
+      return some (⟨tok.nf + 1, r₀', r₁', ctx, tok.bal - debit⟩,
+        ⟨tok.nf, (f tok.r₀, f tok.r₁), ctx, chal, debit, some tok.sig,
+          if chal then tok.r₁ else tok.r₀, (f r₀', f r₁')⟩)
+    else pure none
+  verifySpend vk sreq ctx chal :=
+    match sreq.sig with
+    | none => none
+    | some σ =>
+      if auth.verify vk (sreq.nf, sreq.com, ctx) σ ∧
+          sreq.ctx = ctx ∧ sreq.chal = chal ∧ 0 < sreq.debit ∧ sreq.debit ≤ 10 ∧
+          (if chal then f sreq.wit = sreq.com.2 else f sreq.wit = sreq.com.1) then
+        some ⟨sreq.nf, sreq.debit, (sreq.nf + 1, sreq.nextCom, ctx)⟩
+      else none
+  issueRefund sk refSt refund :=
+    if refund ≤ 10 then do
+      let σ' ← auth.sign sk refSt
+      return some (refund, σ')
+    else pure none
+  parseRefund resp := some resp.1
+  finalizeSpend psp _ ctx resp :=
+    if psp.ctx = ctx ∧ psp.bal + resp.1 ≤ 10 then
+      some ⟨psp.nf, psp.r₀, psp.r₁, ctx, psp.bal + resp.1, resp.2⟩
+    else none
+
+private theorem directNfScheme_reachable {PK VK SK Sig X Y : Type} [DecidableEq Y]
+    (auth : DirectNfAuth PK VK SK Sig Y) (sampleX : ProbComp X) (f : X → Y) {kt ctx bal tok}
+    (htok : (directNfScheme auth sampleX f).ReachableToken kt ctx bal tok) :
+    kt ∈ (ProbComp.eval auth.keyGen).support ∧ tok.ctx = ctx ∧ tok.bal = bal ∧ bal ≤ 10 ∧
+      auth.verify kt.vk (tok.nf, (f tok.r₀, f tok.r₁), ctx) tok.sig = true := by
+  induction htok with
+  | of_issue hkey hpos hle hreq hresp hfin =>
+    simp only [directNfScheme] at hkey hle
+    supp_cases hreq [directNfScheme, hpos, hle, and_self, ↓reduceIte] with ⟨r₀, _, r₁, _, rfl, rfl⟩
+    supp_cases hresp [directNfScheme, hpos, hle, and_self, ↓reduceIte, Option.some.injEq] with
+      ⟨σ, hσ, rfl⟩
+    simp only [directNfScheme, hpos, hle, and_self, ↓reduceIte, Option.some.injEq] at hfin
+    subst hfin
+    exact ⟨hkey, rfl, rfl, hle, auth.correct kt hkey _ σ hσ⟩
+  | of_spend_refund _ hd_pos hd_le hcap hsreq hver href hfin ih =>
+    obtain ⟨hkey, hctx, hbal, _, hsig⟩ := ih
+    simp only [directNfScheme, Scheme.DebitFits, Scheme.RefundFits, Bool.false_eq_true,
+      ↓reduceIte] at hd_le hcap
+    have hrl : _ ≤ 10 := Nat.le_trans (Nat.le_add_left _ _) hcap
+    supp_cases hsreq [directNfScheme, hctx, hbal, hd_pos, hd_le.1, hd_le.2.1, and_self,
+      ↓reduceIte] with ⟨r₀', _, r₁', _, rfl, rfl⟩
+    have hvs : _ = some _ := hver
+    cases ‹Bool› <;>
+      simp only [directNfScheme, hsig, hd_pos, hd_le.2.1, and_self, Bool.false_eq_true,
+        ↓reduceIte, Option.some.injEq] at hvs <;>
+      subst hvs <;>
+      (supp_cases href [directNfScheme, hrl, ↓reduceIte, Option.some.injEq] with ⟨σ', hσ', rfl⟩) <;>
+      simp only [directNfScheme, hcap, and_self, ↓reduceIte, Option.some.injEq] at hfin <;>
+      subst hfin <;>
+      exact ⟨hkey, rfl, rfl, hcap, auth.correct kt hkey _ σ' hσ'⟩
+
+private theorem directNfScheme_correct {PK VK SK Sig X Y : Type} [DecidableEq Y]
+    (auth : DirectNfAuth PK VK SK Sig Y) (sampleX : ProbComp X) (f : X → Y) :
+    (directNfScheme auth sampleX f).Correct where
+  issueReq_isSome hpos hle hmem := by
+    simp only [directNfScheme] at hle
+    supp_cases hmem [directNfScheme, hpos, hle, and_self, ↓reduceIte] with ⟨r₀, _, r₁, _, rfl⟩
+    exact ⟨_, _, rfl⟩
+  issueResp_isSome _ hpos hle _ hmem := by
+    simp only [directNfScheme] at hle
+    supp_cases hmem [directNfScheme, hpos, hle, and_self, ↓reduceIte] with ⟨σ, _, rfl⟩
+    exact ⟨_, rfl⟩
+  finalizeIssue_eq _ hpos hle hreq hresp := by
+    simp only [directNfScheme] at hle
+    supp_cases hreq [directNfScheme, hpos, hle, and_self, ↓reduceIte] with ⟨r₀, _, r₁, _, rfl, rfl⟩
+    supp_cases hresp [directNfScheme, hpos, hle, and_self, ↓reduceIte, Option.some.injEq] with
+      ⟨σ, _, rfl⟩
+    simp [directNfScheme, hpos, hle]
+  spendReq_isSome htok hd_pos hd_le hmem := by
+    obtain ⟨_, hctx, hbal, _, _⟩ := directNfScheme_reachable auth sampleX f htok
+    simp only [directNfScheme, Scheme.DebitFits] at hd_le
+    supp_cases hmem [directNfScheme, hctx, hbal, hd_pos, hd_le.1, hd_le.2.1, and_self,
+      ↓reduceIte] with ⟨_, _, _, _, rfl⟩
+    exact ⟨_, _, rfl⟩
+  verifySpend_eq htok hd_pos hd_le hsreq := by
+    obtain ⟨_, hctx, hbal, _, hsig⟩ := directNfScheme_reachable auth sampleX f htok
+    simp only [directNfScheme, Scheme.DebitFits] at hd_le
+    supp_cases hsreq [directNfScheme, hctx, hbal, hd_pos, hd_le.1, hd_le.2.1, and_self,
+      ↓reduceIte] with ⟨_, _, _, _, _, rfl⟩
+    cases ‹Bool› <;> simp [directNfScheme, hsig, hd_pos, hd_le.2.1]
+  issueRefund_isSome _ hcap hmem := by
+    simp only [directNfScheme, Scheme.RefundFits, Bool.false_eq_true, ↓reduceIte] at hcap
+    have hrl : _ ≤ 10 := Nat.le_trans (Nat.le_add_left _ _) hcap
+    supp_cases hmem [directNfScheme, hrl, ↓reduceIte] with ⟨_, _, rfl⟩
+    exact ⟨_, rfl⟩
+  parseRefund_eq _ hcap href := by
+    simp only [directNfScheme, Scheme.RefundFits, Bool.false_eq_true, ↓reduceIte] at hcap
+    have hrl : _ ≤ 10 := Nat.le_trans (Nat.le_add_left _ _) hcap
+    supp_cases href [directNfScheme, hrl, ↓reduceIte, Option.some.injEq] with ⟨_, _, rfl⟩
+    rfl
+  finalizeSpend_eq hpend hcap href := by
+    cases hpend with
+    | intro htok hd_pos hd_le hsreq _ =>
+      obtain ⟨_, hctx, hbal, _, _⟩ := directNfScheme_reachable auth sampleX f htok
+      simp only [directNfScheme, Scheme.DebitFits, Scheme.RefundFits, Bool.false_eq_true,
+        ↓reduceIte] at hd_le hcap
+      have hrl : _ ≤ 10 := Nat.le_trans (Nat.le_add_left _ _) hcap
+      supp_cases hsreq [directNfScheme, hctx, hbal, hd_pos, hd_le.1, hd_le.2.1, and_self,
+        ↓reduceIte] with ⟨_, _, _, _, rfl, _⟩
+      supp_cases href [directNfScheme, hrl, ↓reduceIte, Option.some.injEq] with ⟨_, _, rfl⟩
+      simp [directNfScheme, hcap]
+
+private abbrev macDirectNfTypes : Types :=
+  directNfTypes Unit (Fin 2) (Fin 2) (Fin 2 × (ℕ × (Bool × Bool) × ℕ)) Bool Bool
+
+private noncomputable def macAuth :
+    DirectNfAuth Unit (Fin 2) (Fin 2) (Fin 2 × (ℕ × (Bool × Bool) × ℕ)) Bool where
+  keyGen := (fun k => ⟨(), k, k⟩) <$> ProbComp.unifFin 1
+  sign k m := pure (k, m)
+  verify k m σ := decide (σ = (k, m))
+  correct kt hkt m σ hσ := by
+    supp_cases hkt with ⟨k, _, rfl⟩
+    supp_cases hσ
+    simp
+
+private theorem macAuth_keyGen_vk_eq_sk {kt} (h : kt ∈ (ProbComp.eval macAuth.keyGen).support) :
+    kt.vk = kt.sk := by
+  supp_cases h [macAuth] with ⟨k, _, rfl⟩
+  rfl
+
+private theorem macAuth_sign (k : Fin 2) (m : ℕ × (Bool × Bool) × ℕ) :
+    macAuth.sign k m = pure (k, m) := rfl
+
+private theorem macAuth_verify (k : Fin 2) (m : ℕ × (Bool × Bool) × ℕ)
+    (σ : Fin 2 × (ℕ × (Bool × Bool) × ℕ)) :
+    macAuth.verify k m σ = decide (σ = (k, m)) := rfl
+
+private noncomputable def malleableDirectNf {PK VK SK Sig X Y : Type} [DecidableEq Y]
+    (auth : DirectNfAuth PK VK SK Sig Y) (sampleX : ProbComp X) (f : X → Y) :
+    Scheme (directNfTypes PK VK SK Sig X Y) :=
+  { directNfScheme auth sampleX f with
+    verifySpend := fun vk sreq ctx _ =>
+      match sreq.sig with
+      | none => none
+      | some σ =>
+        if auth.verify vk (sreq.nf, sreq.com, ctx) σ ∧
+            sreq.ctx = ctx ∧ 0 < sreq.debit ∧ sreq.debit ≤ 10 ∧
+            (if sreq.chal then f sreq.wit = sreq.com.2 else f sreq.wit = sreq.com.1) then
+          some ⟨sreq.nf, sreq.debit, (sreq.nf + 1, sreq.nextCom, ctx)⟩
+        else none }
+
+/-- 3-query nullifier-squatting adversary against authenticated `directNfScheme` (works in both
+`.pub` and `.priv` modes): triggers an honest issue + spend under `chal = false`, reads `nf0`,
+mints a colluding authenticated token for `(nf0, (f default, f default))` via `.issue`, and spends
+it under `chal = true`. Without `.issue` (in `chalBindNoIssueExperiment`), it obtains `none` and
+fails verification (`prob = 0`). -/
+private noncomputable def squatDirectNfAdv {PK VK SK Sig X Y : Type} [Inhabited X] [DecidableEq Y]
+    (auth : DirectNfAuth PK VK SK Sig Y) (sampleX : ProbComp X) (f : X → Y) :
+    ChalBindAdversary (directNfTypes PK VK SK Sig X Y) :=
+  fun pk _ => do
+    let _ ← ProbOracleComp.query
+      (spec := chalBindReply (directNfTypes PK VK SK Sig X Y)) (.clientIssue 1 0)
+    let sp? ← ProbOracleComp.query
+      (spec := chalBindReply (directNfTypes PK VK SK Sig X Y)) (.clientSpend 0 false 1)
+    let nf0 := match sp? with | some (_, sreq) => sreq.nf | none => 0
+    let comAdv := (f default, f default)
+    let resp? ← ProbOracleComp.query
+      (spec := chalBindReply (directNfTypes PK VK SK Sig X Y)) (.issue (nf0, comAdv) 1 0)
+    let sreqAdv : DirectNfSReq Sig X Y :=
+      match resp? with
+      | some resp =>
+        match (directNfScheme auth sampleX f).finalizeIssue
+            ⟨nf0, default, default, 0, 1⟩ pk 1 0 resp with
+        | some tok => ⟨tok.nf, (f tok.r₀, f tok.r₁), 0, true, 1, some tok.sig, tok.r₁, comAdv⟩
+        | none => ⟨0, comAdv, 0, false, 0, none, default, comAdv⟩
+      | none => ⟨0, comAdv, 0, false, 0, none, default, comAdv⟩
+    return { req := sreqAdv, ctxIss := 0, chal := true }
+
+private noncomputable def mitmDirectNfAdv {PK VK SK Sig X Y : Type} [Inhabited X] [Inhabited Y] :
+    ChalBindAdversary (directNfTypes PK VK SK Sig X Y) :=
+  fun _ _ => do
+    let _ ← ProbOracleComp.query
+      (spec := chalBindReply (directNfTypes PK VK SK Sig X Y)) (.clientIssue 1 0)
+    let sp? ← ProbOracleComp.query
+      (spec := chalBindReply (directNfTypes PK VK SK Sig X Y)) (.clientSpend 0 false 1)
+    let sreq := match sp? with
+      | some (_, r) => r
+      | none => ⟨0, (default, default), 0, false, 0, none, default, (default, default)⟩
+    return { req := sreq, ctxIss := 0, chal := true }
+
+-- Negative witness & separation: authenticated `directNfScheme` is `Scheme.Correct`, genuinely
+-- checks issuer authentication (`auth.verify`), `ctxIss`, `chal`, and client blinding, yet
+-- `squatDirectNfAdv` wins full `chalBindExperiment` with probability `1` in both `.pub` and `.priv`
+-- modes (refuting `ChallengeBinding`), while both `squatDirectNfAdv` and `mitmDirectNfAdv` get
+-- probability `0` in `chalBindNoIssueExperiment` (only the challenge-ignoring `malleableDirectNf`
+-- loses `chalBindNoIssueExperiment` to `mitmDirectNfAdv` with probability `1`).
+private example (mode : VerifiabilityMode) (sampleB : ProbComp Bool) :
+    let S := directNfScheme macAuth sampleB id
+    S.Correct ∧
+    Experiment.succProbability (chalBindExperiment S mode (squatDirectNfAdv macAuth sampleB id)) =
+      1 ∧
+    ¬ ChallengeBinding (T := fun _ => macDirectNfTypes) (fun _ => S) mode
+        (Adversary := ∀ _ : ℕ, ChalBindAdversary macDirectNfTypes) id (fun _ => True) ∧
+    Experiment.succProbability
+        (chalBindNoIssueExperiment S mode (squatDirectNfAdv macAuth sampleB id)) = 0 ∧
+    Experiment.succProbability (chalBindNoIssueExperiment S mode mitmDirectNfAdv) = 0 := by
+  intro S
+  have h1 : ProbComp.eval (chalBindExperiment S mode (squatDirectNfAdv macAuth sampleB id)) =
+      PMF.pure true := by
+    simp only [chalBindExperiment, S, directNfScheme, ProbComp.eval_bind]
+    refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun kt hkt => ?_
+    have hvk := macAuth_keyGen_vk_eq_sk hkt
+    simp [squatDirectNfAdv, directNfScheme, chalBindOracle, chalBindAccept, macAuth_sign,
+      macAuth_verify, hvk, Function.comp_def, PMF.bind_const]
+  have hprob : Experiment.succProbability
+      (chalBindExperiment S mode (squatDirectNfAdv macAuth sampleB id)) = 1 := by
+    simp [Experiment.succProbability, Game.succProbability, h1]
+  have hno1 : ProbComp.eval
+      (chalBindNoIssueExperiment S mode (squatDirectNfAdv macAuth sampleB id)) =
+        PMF.pure false := by
+    simp only [chalBindNoIssueExperiment, S, directNfScheme, ProbComp.eval_bind]
+    refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun kt hkt => ?_
+    have hvk := macAuth_keyGen_vk_eq_sk hkt
+    simp [squatDirectNfAdv, chalBindNoIssueOracle, chalBindOracle, chalBindAccept, macAuth_sign,
+      macAuth_verify, hvk, Function.comp_def, PMF.bind_const]
+  have hno2 : ProbComp.eval (chalBindNoIssueExperiment S mode mitmDirectNfAdv) =
+      PMF.pure false := by
+    simp only [chalBindNoIssueExperiment, S, directNfScheme, ProbComp.eval_bind]
+    refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun kt hkt => ?_
+    have hvk := macAuth_keyGen_vk_eq_sk hkt
+    simp [mitmDirectNfAdv, chalBindNoIssueOracle, chalBindOracle, chalBindAccept, macAuth_sign,
+      macAuth_verify, hvk, Function.comp_def, PMF.bind_const]
+  refine ⟨directNfScheme_correct macAuth sampleB id, hprob, fun hsec => ?_,
+    by simp [Experiment.succProbability, Game.succProbability, hno1],
+    by simp [Experiment.succProbability, Game.succProbability, hno2]⟩
+  have hneg : Negligible fun _ => (1 : ℝ≥0) :=
+    (hsec.2 (fun _ => squatDirectNfAdv macAuth sampleB id) trivial).congr fun _ => by
+      simpa [Game.advantage_pure_false, Experiment.succProbability] using hprob
+  have h0 : Filter.Tendsto (fun _ : ℕ => (1 : ℝ)) Filter.atTop (nhds 0) := by
+    simpa using hneg 0
+  exact one_ne_zero (tendsto_nhds_unique tendsto_const_nhds h0)
+
+-- Separation witness: dropping only `sreq.chal = chal` (`malleableDirectNf`) lets the no-`.issue`
+-- MitM adversary `mitmDirectNfAdv` win `chalBindNoIssueExperiment` with probability `1`.
+private example (mode : VerifiabilityMode) (sampleB : ProbComp Bool) :
+    Experiment.succProbability
+      (chalBindNoIssueExperiment (malleableDirectNf macAuth sampleB id) mode mitmDirectNfAdv) =
+      1 := by
+  have hmal : ProbComp.eval
+      (chalBindNoIssueExperiment (malleableDirectNf macAuth sampleB id) mode mitmDirectNfAdv) =
+      PMF.pure true := by
+    simp only [chalBindNoIssueExperiment, malleableDirectNf, directNfScheme, ProbComp.eval_bind]
+    refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun kt hkt => ?_
+    have hvk := macAuth_keyGen_vk_eq_sk hkt
+    simp [mitmDirectNfAdv, chalBindNoIssueOracle, chalBindOracle, chalBindAccept, macAuth_sign,
+      macAuth_verify, hvk, Function.comp_def, PMF.bind_const]
+  simp [Experiment.succProbability, Game.succProbability, hmal]
+
+-- Regression witnesses for the tightened `chalBindAccept` checks on authenticated `directNfScheme`:
+-- (1) once `(0, nf0)` has been spent at the server via `.spend`, re-submitting under `chal = true`
+-- is rejected (`∉ st.spentNfs`); (2) squatting in a different context `ctxIss = 1 ≠ 0` is rejected
+-- because `honestNullifiers` is context-scoped; (3) an unauthenticated no-`.issue` forging attempt
+-- that swaps the commitment to a fresh `flippedCom` while reusing the honest issuer signature
+-- fails `macAuth.verify` (`prob = 0`).
+private example (sampleB : ProbComp Bool) :
+    let S := directNfScheme macAuth sampleB id
+    let postSpendAdv : ChalBindAdversary macDirectNfTypes := fun _ _ => do
+      let _ ← ProbOracleComp.query (spec := chalBindReply macDirectNfTypes) (.clientIssue 1 0)
+      let sp? ← ProbOracleComp.query (spec := chalBindReply macDirectNfTypes)
+        (.clientSpend 0 false 1)
+      let sreq0 := match sp? with
+        | some (_, r) => r
+        | none => ⟨0, (false, false), 0, false, 0, none, false, (false, false)⟩
+      let _ ← ProbOracleComp.query (spec := chalBindReply macDirectNfTypes) (.spend sreq0 0 false)
+      let resp? ← ProbOracleComp.query (spec := chalBindReply macDirectNfTypes)
+        (.issue (sreq0.nf, (false, false)) 1 0)
+      let sig? := resp?.map fun r => r.2.2.2
+      return { req := ⟨sreq0.nf, (false, false), 0, true, 1, sig?, false, (false, false)⟩,
+               ctxIss := 0, chal := true }
+    let crossCtxAdv : ChalBindAdversary macDirectNfTypes := fun _ _ => do
+      let _ ← ProbOracleComp.query (spec := chalBindReply macDirectNfTypes) (.clientIssue 1 0)
+      let sp? ← ProbOracleComp.query (spec := chalBindReply macDirectNfTypes)
+        (.clientSpend 0 false 1)
+      let nf0 := match sp? with | some (_, r) => r.nf | none => 0
+      let resp? ← ProbOracleComp.query (spec := chalBindReply macDirectNfTypes)
+        (.issue (nf0, (false, false)) 1 1)
+      let sig? := resp?.map fun r => r.2.2.2
+      return { req := ⟨nf0, (false, false), 1, true, 1, sig?, false, (false, false)⟩,
+               ctxIss := 1, chal := true }
+    let forgedTagNoIssueAdv : ChalBindAdversary macDirectNfTypes := fun _ _ => do
+      let _ ← ProbOracleComp.query (spec := chalBindReply macDirectNfTypes) (.clientIssue 1 0)
+      let sp? ← ProbOracleComp.query (spec := chalBindReply macDirectNfTypes)
+        (.clientSpend 0 false 1)
+      let sreq0 := match sp? with
+        | some (_, r) => r
+        | none => ⟨0, (false, false), 0, false, 0, none, false, (false, false)⟩
+      let flippedCom := (!sreq0.com.1, !sreq0.com.2)
+      return { req := ⟨sreq0.nf, flippedCom, 0, true, 1, sreq0.sig, !sreq0.com.2, flippedCom⟩,
+               ctxIss := 0, chal := true }
+    Experiment.succProbability (chalBindExperiment S .priv postSpendAdv) = 0 ∧
+    Experiment.succProbability (chalBindExperiment S .pub crossCtxAdv) = 0 ∧
+    Experiment.succProbability (chalBindNoIssueExperiment S .pub forgedTagNoIssueAdv) = 0 := by
+  intro S postSpendAdv crossCtxAdv forgedTagNoIssueAdv
+  have h1 : ProbComp.eval (chalBindExperiment S .priv postSpendAdv) = PMF.pure false := by
+    simp only [chalBindExperiment, S, directNfScheme, ProbComp.eval_bind]
+    refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun kt hkt => ?_
+    have hvk := macAuth_keyGen_vk_eq_sk hkt
+    simp [postSpendAdv, chalBindOracle, chalBindAccept, macAuth_sign, macAuth_verify, hvk,
+      Function.comp_def, PMF.bind_const]
+  have h2 : ProbComp.eval (chalBindExperiment S .pub crossCtxAdv) = PMF.pure false := by
+    simp only [chalBindExperiment, S, directNfScheme, ProbComp.eval_bind]
+    refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun kt hkt => ?_
+    have hvk := macAuth_keyGen_vk_eq_sk hkt
+    simp [crossCtxAdv, chalBindOracle, chalBindAccept, macAuth_sign, macAuth_verify, hvk,
+      Function.comp_def, PMF.bind_const]
+  have h3 : ProbComp.eval (chalBindNoIssueExperiment S .pub forgedTagNoIssueAdv) =
+      PMF.pure false := by
+    simp only [chalBindNoIssueExperiment, S, directNfScheme, ProbComp.eval_bind]
+    refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun kt hkt => ?_
+    have hvk := macAuth_keyGen_vk_eq_sk hkt
+    simp [forgedTagNoIssueAdv, chalBindNoIssueOracle, chalBindOracle, chalBindAccept, macAuth_sign,
+      macAuth_verify, hvk, Function.comp_def, PMF.bind_const]
+  simp [Experiment.succProbability, Game.succProbability, h1, h2, h3]
+
+private abbrev lamportTypes (X Y : Type) : Types where
+  PK := Unit
+  VK := Unit
+  SK := Unit
+  Context := Unit
+  Challenge := Bool
+  Nullifier := Y × Y
+  PendingToken := X × X
+  Token := X × X × ℕ
+  PendingSpend := X × X × ℕ
+  RefundState := Unit
+  IssueRequest := Y × Y
+  IssueResponse := Y × Y
+  SpendRequest := (Y × Y) × X
+  SpendResponse := ℕ
+
+private noncomputable def lamportActScheme {X Y : Type} [DecidableEq Y]
+    (sampleX : ProbComp X) (f : X → Y) : Scheme (lamportTypes X Y) where
+  maxCredit := 1
+  maxCredit_pos := le_rfl
+  keyGen := pure ⟨(), (), ()⟩
+  issueReq c₀ _ :=
+    if c₀ = 1 then do
+      let x₀ ← sampleX
+      let x₁ ← sampleX
+      return some ((x₀, x₁), (f x₀, f x₁))
+    else pure none
+  issueResp _ req c₀ _ := if c₀ = 1 then pure (some req) else pure none
+  finalizeIssue pend _ c₀ _ resp :=
+    if c₀ = 1 ∧ resp = (f pend.1, f pend.2) then some (pend.1, pend.2, 1) else none
+  balance tok := tok.2.2
+  spendReq tok _ _ chal debit :=
+    if debit = 1 ∧ tok.2.2 = 1 then do
+      let y₀ ← sampleX
+      let y₁ ← sampleX
+      return some ((y₀, y₁, 0), ((f tok.1, f tok.2.1), if chal then tok.2.1 else tok.1))
+    else pure none
+  verifySpend _ sreq _ chal :=
+    if (if chal then f sreq.2 = sreq.1.2 else f sreq.2 = sreq.1.1) then
+      some ⟨sreq.1, 1, ()⟩
+    else none
+  issueRefund _ _ refund := if refund ≤ 1 then pure (some refund) else pure none
+  parseRefund r := some r
+  finalizeSpend psp _ _ r :=
+    if psp.2.2 + r ≤ 1 then some (psp.1, psp.2.1, psp.2.2 + r) else none
+
+private theorem lamportActScheme_reachable {X Y : Type} [DecidableEq Y]
+    (sampleX : ProbComp X) (f : X → Y) {kt ctx bal tok}
+    (htok : (lamportActScheme sampleX f).ReachableToken kt ctx bal tok) :
+    tok.2.2 = bal ∧ bal ≤ 1 := by
+  induction htok with
+  | of_issue _ hpos hle _ _ hfin =>
+    simp only [lamportActScheme] at hle
+    have hc : _ = 1 := Nat.le_antisymm hle hpos
+    simp only [lamportActScheme, hc, true_and, Option.ite_none_right_eq_some,
+      Option.some.injEq] at hfin
+    obtain ⟨_, rfl⟩ := hfin
+    exact ⟨hc.symm, hle⟩
+  | of_spend_refund _ hd_pos hd_le hcap hsreq _ href hfin ih =>
+    obtain ⟨hbal, hle1⟩ := ih
+    simp only [lamportActScheme, Scheme.DebitFits, Scheme.RefundFits, Bool.false_eq_true,
+      ↓reduceIte] at hd_le hcap
+    have hd : _ = 1 := Nat.le_antisymm hd_le.2.1 hd_pos
+    have hb : _ = 1 := Nat.le_antisymm hle1 (hd ▸ hd_le.1)
+    have hrl : _ ≤ 1 := Nat.le_trans (Nat.le_add_left _ _) hcap
+    supp_cases hsreq [lamportActScheme, hd, hbal, hb, hrl, and_self, ↓reduceIte] with
+      ⟨_, _, _, _, rfl, _⟩
+    supp_cases href [lamportActScheme, hd, hbal, hb, hrl, and_self, ↓reduceIte]
+    simp only [hb, hd, Nat.sub_self, zero_add] at hcap ⊢
+    simp only [lamportActScheme, zero_add, hcap, ↓reduceIte, Option.some.injEq] at hfin
+    subst hfin
+    exact ⟨rfl, hcap⟩
+
+private theorem lamportActScheme_correct {X Y : Type} [DecidableEq Y]
+    (sampleX : ProbComp X) (f : X → Y) : (lamportActScheme sampleX f).Correct where
+  issueReq_isSome hpos hle hmem := by
+    have hc : _ = 1 := Nat.le_antisymm hle hpos
+    supp_cases hmem [lamportActScheme, hc, ↓reduceIte] with ⟨x₀, _, x₁, _, rfl⟩
+    exact ⟨(x₀, x₁), (f x₀, f x₁), rfl⟩
+  issueResp_isSome _ hpos hle _ hmem := by
+    have hc : _ = 1 := Nat.le_antisymm hle hpos
+    supp_cases hmem [lamportActScheme, hc, ↓reduceIte]
+    exact ⟨_, rfl⟩
+  finalizeIssue_eq _ hpos hle hreq hresp := by
+    have hc : _ = 1 := Nat.le_antisymm hle hpos
+    supp_cases hreq [lamportActScheme, hc, ↓reduceIte] with ⟨x₀, _, x₁, _, rfl, rfl⟩
+    supp_cases hresp [lamportActScheme, hc, ↓reduceIte]
+    exact ⟨(x₀, x₁, 1), by simp [lamportActScheme, hc], hc.symm⟩
+  spendReq_isSome htok hd_pos hd_le hmem := by
+    obtain ⟨hbal, hle1⟩ := lamportActScheme_reachable sampleX f htok
+    have hd : _ = 1 := Nat.le_antisymm hd_le.2.1 hd_pos
+    have hb : _ = 1 := Nat.le_antisymm hle1 (hd ▸ hd_le.1)
+    supp_cases hmem [lamportActScheme, hd, hbal, hb, and_self, ↓reduceIte] with ⟨_, _, _, _, rfl⟩
+    exact ⟨_, _, rfl⟩
+  verifySpend_eq htok hd_pos hd_le hsreq := by
+    obtain ⟨hbal, hle1⟩ := lamportActScheme_reachable sampleX f htok
+    have hd : _ = 1 := Nat.le_antisymm hd_le.2.1 hd_pos
+    have hb : _ = 1 := Nat.le_antisymm hle1 (hd ▸ hd_le.1)
+    supp_cases hsreq [lamportActScheme, hd, hbal, hb, and_self, ↓reduceIte] with
+      ⟨_, _, _, _, _, rfl⟩
+    cases ‹Bool› <;> simp [lamportActScheme, hd.symm]
+  issueRefund_isSome _ hcap hmem := by
+    simp only [lamportActScheme, Scheme.RefundFits, Bool.false_eq_true, ↓reduceIte] at hcap
+    have hrl : _ ≤ 1 := Nat.le_trans (Nat.le_add_left _ _) hcap
+    supp_cases hmem [lamportActScheme, hrl, ↓reduceIte]
+    exact ⟨_, rfl⟩
+  parseRefund_eq _ hcap href := by
+    simp only [lamportActScheme, Scheme.RefundFits, Bool.false_eq_true, ↓reduceIte] at hcap
+    have hrl : _ ≤ 1 := Nat.le_trans (Nat.le_add_left _ _) hcap
+    supp_cases href [lamportActScheme, hrl, ↓reduceIte]
+    rfl
+  finalizeSpend_eq hpend hcap href := by
+    cases hpend with
+    | intro htok hd_pos hd_le hsreq _ =>
+      obtain ⟨hbal, hle1⟩ := lamportActScheme_reachable sampleX f htok
+      simp only [lamportActScheme, Scheme.DebitFits, Scheme.RefundFits, Bool.false_eq_true,
+        ↓reduceIte] at hd_le hcap
+      have hd : _ = 1 := Nat.le_antisymm hd_le.2.1 hd_pos
+      have hb : _ = 1 := Nat.le_antisymm hle1 (hd ▸ hd_le.1)
+      simp only [hb, hd, Nat.sub_self, zero_add] at hcap
+      supp_cases hsreq [lamportActScheme, hd, hbal, hb, hcap, and_self, ↓reduceIte] with
+        ⟨_, _, _, _, rfl, _⟩
+      supp_cases href [lamportActScheme, hd, hbal, hb, hcap, and_self, ↓reduceIte]
+      simp [lamportActScheme, hcap, hb, hd]
+
+private noncomputable def lamportSquatAdv {X Y : Type} [Inhabited X] [Inhabited Y]
+    (post : (Y × Y) → X → ProbComp (ChalBindOutput (lamportTypes X Y))) :
+    ChalBindAdversary (lamportTypes X Y) :=
+  fun _ _ => do
+    let _ ← ProbOracleComp.query (spec := chalBindReply (lamportTypes X Y)) (.clientIssue 1 ())
+    let sp? ← ProbOracleComp.query (spec := chalBindReply (lamportTypes X Y))
+      (.clientSpend 0 false 1)
+    match sp? with
+    | some (_, (nf, x₀)) =>
+      let _ ← ProbOracleComp.query (spec := chalBindReply (lamportTypes X Y)) (.issue nf 1 ())
+      ProbOracleComp.sample (post nf x₀)
+    | none => return { req := ((default, default), default), ctxIss := (), chal := true }
+
+private noncomputable def lamportPreimageExp {X Y : Type} [DecidableEq Y]
+    (sampleX : ProbComp X) (f : X → Y)
+    (post : (Y × Y) → X → ProbComp (ChalBindOutput (lamportTypes X Y))) : Experiment := do
+  let x₀ ← sampleX
+  let x₁ ← sampleX
+  let out ← post (f x₀, f x₁) x₀
+  return decide (f out.req.2 = f x₁)
+
+private theorem lamportSquat_succProbability_le_preimage {X Y : Type}
+    [Inhabited X] [Inhabited Y] [DecidableEq Y]
+    (sampleX : ProbComp X) (f : X → Y) (mode : VerifiabilityMode)
+    (post : (Y × Y) → X → ProbComp (ChalBindOutput (lamportTypes X Y))) :
+    Experiment.succProbability
+        (chalBindExperiment (lamportActScheme sampleX f) mode (lamportSquatAdv post)) ≤
+      Experiment.succProbability (lamportPreimageExp sampleX f post) := by
+  have heval :
+      ProbComp.eval
+          (chalBindExperiment (lamportActScheme sampleX f) mode (lamportSquatAdv post)) =
+        (ProbComp.eval sampleX).bind fun x₀ =>
+          (ProbComp.eval sampleX).bind fun x₁ =>
+            (ProbComp.eval (post (f x₀, f x₁) x₀)).bind fun out =>
+              PMF.pure (out.chal && decide (out.req.1 = (f x₀, f x₁)) &&
+                decide (f out.req.2 = f x₁)) := by
+    have hraw :
+        ProbComp.eval
+            (chalBindExperiment (lamportActScheme sampleX f) mode (lamportSquatAdv post)) =
+          (ProbComp.eval sampleX).bind fun x₀ =>
+            (ProbComp.eval sampleX).bind fun x₁ =>
+              (ProbComp.eval (post (f x₀, f x₁) x₀)).bind fun out =>
+                PMF.pure (chalBindAccept (lamportActScheme sampleX f) ()
+                  { pendingRef := []
+                    spentNfs := []
+                    tokens := [none]
+                    pendingSpends := []
+                    honestNullifiers := [((), (f x₀, f x₁))]
+                    logged := [⟨(f x₀, f x₁), (), false, 1⟩] } out) := by
+      simp [chalBindExperiment, lamportActScheme, lamportSquatAdv, chalBindOracle, chalBindAccept,
+        PMF.bind_const, PMF.map, Function.comp_def]
+    rw [hraw]
+    refine congrArg (PMF.bind _) (funext fun x₀ => congrArg (PMF.bind _) (funext fun x₁ =>
+      congrArg (PMF.bind _) (funext fun out => congrArg PMF.pure ?_)))
+    cases hch : out.chal
+    · simp only [chalBindAccept, lamportActScheme, hch, Bool.false_eq_true, ↓reduceIte,
+        Bool.false_and]
+      split_ifs <;> simp
+    · simp only [chalBindAccept, lamportActScheme, hch, ↓reduceIte, Bool.true_and]
+      split_ifs with hfx
+      · by_cases hnf : out.req.1 = (f x₀, f x₁)
+        · simp [hnf, hfx]
+        · simp [hnf]
+      · by_cases hnf : out.req.1 = (f x₀, f x₁)
+        · rw [hnf] at hfx
+          simp [hnf, hfx]
+        · simp [hnf]
+  have hle : ProbComp.eval
+        (chalBindExperiment (lamportActScheme sampleX f) mode (lamportSquatAdv post)) true ≤
+      ProbComp.eval (lamportPreimageExp sampleX f post) true := by
+    rw [heval]
+    simp only [lamportPreimageExp, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_apply]
+    refine tsum_le_tsum fun x₀ => mul_le_mul' le_rfl ?_
+    refine tsum_le_tsum fun x₁ => mul_le_mul' le_rfl ?_
+    refine tsum_le_tsum fun out => mul_le_mul' le_rfl ?_
+    by_cases hfx : f out.req.2 = f x₁
+    · simp only [hfx, decide_true, Bool.and_true, PMF.pure_apply, eq_comm (a := true)]
+      split_ifs <;> simp
+    · simp [hfx]
+  exact ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) hle
+
+-- Positive `Scheme.Correct` witness for full `ACT.ChallengeBinding` (both `.pub` and `.priv`),
+-- conditional on preimage resistance of `f` (replacing sole reliance on `verifySpend := none`).
+private example {X Y : ℕ → Type} [∀ n, Inhabited (X n)] [∀ n, Inhabited (Y n)]
+    [∀ n, DecidableEq (Y n)]
+    (sampleX : ∀ n, ProbComp (X n)) (f : ∀ n, X n → Y n)
+    (P : (∀ n, (Y n × Y n) → X n → ProbComp (ChalBindOutput (lamportTypes (X n) (Y n)))) → Prop)
+    (hP_nonempty : ∃ post, P post)
+    (hPreimage : ∀ post, P post →
+      Negligible fun n =>
+        Experiment.succProbability (lamportPreimageExp (sampleX n) (f n) (post n))) :
+    (∀ n, (lamportActScheme (sampleX n) (f n)).Correct) ∧
+    ChallengeBinding (fun n => lamportActScheme (sampleX n) (f n)) .pub
+      (fun post n => lamportSquatAdv (post n)) P ∧
+    ChallengeBinding (fun n => lamportActScheme (sampleX n) (f n)) .priv
+      (fun post n => lamportSquatAdv (post n)) P := by
+  have hpub : ChallengeBinding (fun n => lamportActScheme (sampleX n) (f n)) .pub
+      (fun post n => lamportSquatAdv (post n)) P := by
+    refine ⟨hP_nonempty, fun post hpost => ?_⟩
+    refine negligible_of_le (hPreimage post hpost) fun n => ?_
+    simpa [Game.advantage_pure_false, Experiment.succProbability] using
+      lamportSquat_succProbability_le_preimage (sampleX n) (f n) .pub (post n)
+  refine ⟨fun n => lamportActScheme_correct (sampleX n) (f n), hpub,
+    challengeBinding_priv_of_pub _ _ _ (fun post hpost => ⟨post, hpost, fun _ => rfl⟩) hpub⟩
 
 end ChalBind
 

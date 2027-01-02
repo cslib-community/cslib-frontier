@@ -736,10 +736,8 @@ structure MDDHInput where
 enc_structure encMDDHInput (F : PrimeOrderGroupFamily) : MDDHInput F where
   secParam : encUnary,
   groupParameters : F.encDesc,
-  colBasis : (encList (F.encodeEmbedding groupParameters)) using
-    ((encList (F.encodeEmbedding groupParameters)).injective),
-  matrixCols : (encList (encList (F.encodeEmbedding groupParameters))) using
-    ((encList (encList (F.encodeEmbedding groupParameters))).injective)
+  colBasis : (encList (F.encodeEmbedding groupParameters)),
+  matrixCols : (encList (encList (F.encodeEmbedding groupParameters)))
 
 /-- Distribution of one real rank-1 MDDH column `[(s * a_i) • g]` for fixed basis `a`. -/
 @[expose] noncomputable def mddhRealColLaw (d : F.Desc) {rows : ℕ}
