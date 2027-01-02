@@ -27,7 +27,10 @@ counting logic `C^k_{∞ω}` for some `k`
 Cai, Fürer and Immerman [CaiFurerImmerman1992] proved that inductive logic with counting does not
 contain all polynomial-time graph properties (Remark 7.2, from Corollary 7.1). Their query is a
 graph isomorphism problem. The logic here is `Cslib.Logic.FO.FPC.Formula`, with one sort of
-variables for elements and numbers, and equal power with their logic is not proved.
+variables for elements and numbers, and equal power with their logic is not proved. Atserias,
+Bulatov and Dawar [AtseriasBulatovDawar2007] conclude from their Theorem 4 that fixed-point logic
+with counting does not define the solvability of linear systems over a finite field. The query here
+is a special case, which their theorem does not cover.
 
 ## Main results
 
@@ -37,6 +40,8 @@ variables for elements and numbers, and equal power with their logic is not prov
 
 ## References
 
+* [A. Atserias, A. Bulatov, A. Dawar, *Affine systems of equations and counting infinitary
+  logic*][AtseriasBulatovDawar2007], Theorem 4.
 * [J.-Y. Cai, M. Fürer, N. Immerman, *An optimal lower bound on the number of variables for graph
   identification*][CaiFurerImmerman1992], Corollary 7.1 and Remark 7.2.
 -/
@@ -56,8 +61,10 @@ The empty graph belongs to the class. The third part does not ask what a sentenc
 sentence that is wrong only on the empty graph is excluded too.
 
 The existence of such a class is due to Cai, Fürer and Immerman [CaiFurerImmerman1992], Corollary
-7.1 and Remark 7.2, for inductive logic with counting and a graph isomorphism problem. The class
-here is a different one. The logic is `Cslib.Logic.FO.FPC.Formula`, with one sort of variables, and
+7.1 and Remark 7.2, for inductive logic with counting and a graph isomorphism problem. Atserias,
+Bulatov and Dawar [AtseriasBulatovDawar2007], pp. 1–2, conclude the same for the solvability of
+linear systems over a finite field. The class here is a special case, which their theorem does not
+cover. The logic is `Cslib.Logic.FO.FPC.Formula`, with one sort of variables, and
 a translation of their logic into it is not proved. -/
 theorem adjMatrixSolvableGraphs_mem_P_not_definable :
     IsoClosed AdjMatrixSolvableGraphs ∧

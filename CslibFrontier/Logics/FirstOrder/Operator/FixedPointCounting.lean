@@ -120,7 +120,7 @@ elements `v`. The numbers are `0, …, |M|`.
 
 For finite `M` these are the numbers of Grädel and Otto and of Anderson and Dawar. On an infinite
 structure `Nat.card M = 0`, so `0` is the only number, and the value has no meaning in the
-literature. -/
+cited papers. -/
 @[expose] def Holds {L : Language.{u, v}} [L.IsRelational] {α : Type w} (φ : Formula L [] α)
     {M : Type z} [L.Structure M] (v : α → M) : Prop :=
   φ.Realize (interpretation M (Nat.card M)) ScopedEnv.empty (Dom.elt ∘ v)

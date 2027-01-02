@@ -40,8 +40,11 @@ register_result "polynomial-time-query-outside-fixed-point-counting" where
     variable i; one sort of variables ranges over the elements and the numbers 0, …, |V| with \
     their order. Remark 7.2 is about inductive logic with counting, where elements and numbers \
     have separate variables and fixed points are least fixed points; Corollary 7.1 is about \
-    counting sentences with o(n) variables. Both have a graph isomorphism problem as the query. No \
-    translation between that logic and the one here is proved, so Remark 7.2 is not claimed as \
+    counting sentences with o(n) variables. Both have a graph isomorphism problem as the query. \
+    AtseriasBulatovDawar2007 conclude from their Theorem 4 that fixed-point logic with counting \
+    does not define the solvability of linear systems over a finite field (pp. 1-2 of the author's \
+    copy). The query here is a special case, which their theorem does not cover. No translation \
+    between the logic of Remark 7.2 and the one here is proved, so Remark 7.2 is not claimed as \
     stated. The two steps are in fixed-point-counting-in-infinitary-counting and \
     infinitary-counting-logic-noncapture."
 

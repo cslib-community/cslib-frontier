@@ -414,7 +414,7 @@ the `k` variables of `C^k_{∞ω}`. Then one formula `ψ` of `C^k_{∞ω}`, with
 range of `f`, is equivalent to `φ` in every structure with an element, of any size. In particular
 `k = pebbleBound φ` works, and a sentence `φ` gives a sentence `ψ`. The vocabulary may be infinite.
 All index types of disjunctions in `ψ` are in `Type`. On an infinite structure the equivalence holds
-too, but `Holds` has no meaning in the literature there.
+too, but `Holds` has no meaning in the cited papers there.
 
 For the logic of this library, this is the inclusion in Lemma 3.2 of Grädel and Otto
 [GradelOtto1993], who treat the formulas without free number variables. Three things differ. Their
