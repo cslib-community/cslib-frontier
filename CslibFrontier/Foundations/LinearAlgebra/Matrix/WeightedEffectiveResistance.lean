@@ -32,8 +32,6 @@ connected. Diagonal weights are allowed; loops carry no current.
 
 ## Main results
 
-* `Cslib.ForMathlib.Matrix.exists_laplacian_mulVec_eq_of_sum_eq_zero`: existence of a potential.
-* `Cslib.ForMathlib.Matrix.sub_eq_sub_of_laplacian_mulVec_eq`: uniqueness of the voltage drop.
 * `Cslib.ForMathlib.Matrix.weightedEffectiveResistance_eq_voltage`: any unit-current solution
   computes the effective resistance.
 -/
@@ -54,7 +52,7 @@ private theorem eq_of_laplacian_mulVec_eq_zero (hA : A.IsSymm)
 
 /-- Two potentials giving the same injection have the same voltage drop between vertices
 connected by a chain of positive weights. No global connectedness is needed. -/
-theorem sub_eq_sub_of_laplacian_mulVec_eq (hA : A.IsSymm) (h_nonneg : ∀ x y, 0 ≤ A x y)
+private theorem sub_eq_sub_of_laplacian_mulVec_eq (hA : A.IsSymm) (h_nonneg : ∀ x y, 0 ≤ A x y)
     {u v : V} (huv : Relation.ReflTransGen (fun x y ↦ 0 < A x y) u v) {ψ φ : V → ℝ}
     (h : A.laplacian *ᵥ ψ = A.laplacian *ᵥ φ) : ψ u - ψ v = φ u - φ v := by
   have hzero : A.laplacian *ᵥ (ψ - φ) = 0 := by rw [mulVec_sub, h, sub_self]
@@ -64,22 +62,19 @@ theorem sub_eq_sub_of_laplacian_mulVec_eq (hA : A.IsSymm) (h_nonneg : ∀ x y, 0
 
 /-- Every zero-sum injection admits a potential for a symmetric nonnegative weight matrix
 with connected positive support. -/
-theorem exists_laplacian_mulVec_eq_of_sum_eq_zero (hA : A.IsSymm)
+private theorem exists_laplacian_mulVec_eq_of_sum_eq_zero (hA : A.IsSymm)
     (h_nonneg : ∀ x y, 0 ≤ A x y)
     (h_conn : ∀ x y, Relation.ReflTransGen (fun u v ↦ 0 < A u v) x y)
     {b : V → ℝ} (hb : ∑ x, b x = 0) : ∃ φ : V → ℝ, A.laplacian *ᵥ φ = b := by
   rcases isEmpty_or_nonempty V with hV | ⟨⟨ground⟩⟩
   · exact ⟨0, funext fun x ↦ isEmptyElim x⟩
-  have hsum (φ : V → ℝ) : ∑ x, (A.laplacian *ᵥ φ) x = 0 := by
-    simp only [laplacian_mulVec_apply_eq_sum, mul_sub, sum_sub_distrib, sub_eq_zero]
-    rw [sum_comm]
-    exact sum_congr rfl fun x _ ↦ sum_congr rfl fun y _ ↦ by rw [hA.apply x y]
   -- Adding the ground potential at every coordinate removes the constant kernel.
   let T : (V → ℝ) →ₗ[ℝ] (V → ℝ) :=
     A.laplacian.mulVecLin + LinearMap.const.comp (LinearMap.proj ground)
   have hT (φ : V → ℝ) (x : V) : T φ x = (A.laplacian *ᵥ φ) x + φ ground := rfl
   have hTsum (φ : V → ℝ) : ∑ x, T φ x = (Fintype.card V : ℝ) * φ ground := by
-    simp only [hT, sum_add_distrib, hsum, sum_const, card_univ, nsmul_eq_mul, zero_add]
+    simp only [hT, sum_add_distrib, sum_laplacian_mulVec_eq_zero hA, sum_const, card_univ,
+      nsmul_eq_mul, zero_add]
   have hcard : (Fintype.card V : ℝ) ≠ 0 := by
     let : Nonempty V := ⟨ground⟩
     exact_mod_cast Fintype.card_ne_zero
