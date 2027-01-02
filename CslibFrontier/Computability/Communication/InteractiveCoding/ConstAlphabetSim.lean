@@ -9,9 +9,12 @@ module
 
 public import CslibFrontier.Computability.Communication.InteractiveCoding.EdgeEncoding
 public import CslibFrontier.Computability.Communication.InteractiveCoding.Model
-public import CslibFrontier.Computability.Communication.InteractiveCoding.PolySim
+public import CslibFrontier.Computability.Communication.InteractiveCoding.TreeCodePJ
+public import CslibFrontier.Foundations.Data.Code.NearestDecoding
+public import CslibFrontier.Foundations.Data.Code.TreeCode.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Foundations.Data.Code.TreeCode.Decoding
 import CslibFrontier.Foundations.Data.Code.TreeCode.Existence
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -57,14 +60,16 @@ the exact same engine and proof verbatim.
   (v1.3, pp. 12-16).
 * [L. J. Schulman, *Deterministic Coding for Interactive Communication*][Schulman1993] and
   [L. J. Schulman, *Coding for Interactive Communication*][Schulman1996].
-* In-repo tree-code decoding and existence from
-  `CslibFrontier.Foundations.Data.Code.TreeCode.Decoding` and
+* In-repo tree-code definitions, decoding, and existence from
+  `CslibFrontier.Foundations.Data.Code.TreeCode.Basic`,
+  `CslibFrontier.Foundations.Data.Code.NearestDecoding`,
+  `CslibFrontier.Foundations.Data.Code.TreeCode.Decoding`, and
   `CslibFrontier.Foundations.Data.Code.TreeCode.Existence` (Samuel Schlesinger), noisy protocol
   model from `CslibFrontier.Computability.Communication.InteractiveCoding.Model` (Samuel
   Schlesinger), delimited encoding from
   `CslibFrontier.Computability.Communication.InteractiveCoding.EdgeEncoding` (Samuel Schlesinger),
-  and shared tree-code simulation combinators from
-  `CslibFrontier.Computability.Communication.InteractiveCoding.PolySim` (Samuel Schlesinger).
+  and shared tree-code pointer-jumping combinators from
+  `CslibFrontier.Computability.Communication.InteractiveCoding.TreeCodePJ` (Samuel Schlesinger).
 -/
 
 public section
@@ -307,6 +312,58 @@ private theorem six_le_delimEncLen (l : ℕ) : 6 ≤ delimEncLen l := by
   unfold delimEncLen
   omega
 
+private theorem edgeStepBits_ne_empty {T : ℕ} (e : TreeEdge T) : edgeStepBits e ≠ .empty := by
+  rcases Nat.eq_zero_or_pos e.src.depth with h0 | hpos
+  · simp [edgeStepBits_of_depth_zero e h0]
+  · simp [edgeStepBits_of_depth_pos e hpos]
+
+private theorem idxOf_decodeDelimRecords_take {T : ℕ} (s : List DelimSym) {r : ℕ}
+    {e : TreeEdge T} (he : e ∈ decodeDelimEdges (T := T) (s.take r)) :
+    (decodeDelimRecords (T := T) (s.take r)).idxOf (some e) =
+      (decodeDelimRecords (T := T) s).idxOf (some e) := by
+  rw [decodeDelimRecords_take]
+  have hmem : some e ∈ (decodeDelimRecords (T := T) s).take r := by
+    rwa [← decodeDelimRecords_take, ← mem_decodeDelimEdges_iff]
+  have h := List.idxOf_append_of_mem (l₂ := (decodeDelimRecords (T := T) s).drop r) hmem
+  rw [List.take_append_drop] at h
+  exact h.symm
+
+private theorem mem_decodeDelimEdges_take_iff_idxOf_lt {T : ℕ} (s : List DelimSym) {r : ℕ}
+    (hr : r ≤ s.length) (e : TreeEdge T) :
+    e ∈ decodeDelimEdges (T := T) (s.take r) ↔
+      (decodeDelimRecords (T := T) s).idxOf (some e) < r := by
+  constructor
+  · intro he
+    rw [← idxOf_decodeDelimRecords_take s he]
+    have hlt := List.idxOf_lt_length_of_mem (mem_decodeDelimEdges_iff.mp he)
+    simp only [decodeDelimRecords_length, List.length_take] at hlt
+    omega
+  · intro hlt
+    have hlt_len : (decodeDelimRecords (T := T) s).idxOf (some e) <
+        (decodeDelimRecords (T := T) s).length := by
+      rw [decodeDelimRecords_length]
+      omega
+    rw [mem_decodeDelimEdges_iff, decodeDelimRecords_take]
+    have hget : ((decodeDelimRecords (T := T) s).take r)[
+        (decodeDelimRecords (T := T) s).idxOf (some e)]'(by
+          rw [List.length_take, decodeDelimRecords_length]
+          omega) = some e := by
+      rw [List.getElem_take, List.getElem_idxOf hlt_len]
+    exact hget ▸ List.getElem_mem _
+
+private theorem grandparentEdge_pathEdge {T : ℕ} {v : TreeNode T} (hv : v.IsLeaf) {j : ℕ}
+    (hj : j < T) (h : 2 ≤ (pathEdge v hv j hj).src.depth) :
+    grandparentEdge (pathEdge v hv j hj) h =
+      pathEdge v hv (j - 2) (Nat.lt_of_le_of_lt (Nat.sub_le j 2) hj) := by
+  have hj2 : 2 ≤ j := depth_src_pathEdge v hv j hj ▸ h
+  have hdst : (grandparentEdge (pathEdge v hv j hj) h).dst.path =
+      (pathEdge v hv (j - 2) (Nat.lt_of_le_of_lt (Nat.sub_le j 2) hj)).dst.path := by
+    rw [dst_grandparentEdge, dst_pathEdge, depth_src_pathEdge, src_pathEdge]
+    simp [List.take_take, show j - 2 + 1 = j - 1 by omega]
+  rw [TreeEdge.path_dst, TreeEdge.path_dst] at hdst
+  exact TreeEdge.ext (TreeNode.ext (List.append_inj_left' hdst rfl))
+    (List.singleton_injective (List.append_inj_right' hdst rfl))
+
 private theorem delim_decodeEdges_subset_own {κ γ : Type*} {T R : ℕ}
     (D : ∀ n, (Fin n × κ → γ) → (Fin n → DelimSym)) (isAlice : Bool)
     {E_own : Finset (TreeEdge T)} (hE_par : ∀ e ∈ E_own, partyPred isAlice e)
@@ -359,8 +416,9 @@ private theorem delim_continue_finishes {T : ℕ} {isAlice : Bool} {E_own : Fins
         simp only [delimNextSym, hfind, hopen, htp, hpre, hlen, and_self, ↓reduceIte, hlt,
           ↓reduceDIte]
       have hopen' : (decodeDelimState (T := T) (ownSyms.take (j + 1))).openBuf =
-          some (start, acc ++ [target[acc.length]]) :=
-        htake ▸ hsym ▸ decodeDelimState_append_ofBool_openBuf _ hopen target[acc.length]
+          some (start, acc ++ [target[acc.length]]) := by
+        rw [htake, hsym, decodeDelimState_append_singleton]
+        cases target[acc.length] <;> simp [hopen]
       have htp' : delimTargetPayload (ownSyms.take (j + 1)) e start = some target := by
         unfold delimTargetPayload at htp ⊢
         by_cases h2 : 2 ≤ e.src.depth
@@ -416,8 +474,10 @@ private theorem delim_target_len_le {T : ℕ} {ownSyms : List DelimSym} {e : Tre
           hidx_eq]
         simp
       rw [hlen_eq]
-      exact (length_encodeRelativeEdge_mono (by omega : start - 1 - u_gp ≤ rEnd - u_gp)
-        (edgeStepBits e)).trans (length_encodeRelativeEdge_le _ _)
+      have hle := length_encodeRelativeEdge_le (start - 1 - u_gp) (edgeStepBits e)
+      have hlog := Nat.log_mono_right (b := 2) (by omega : start - 1 - u_gp + 2 ≤ rEnd - u_gp + 2)
+      unfold delimEncLen
+      omega
   · rw [dite_eq_right h2] at htp
     have hlen_eq : target.length + 2 = (encodeRelativeEdge none (edgeStepBits e)).length := by
       rw [encodeRelativeEdge_of_ne_empty _ (edgeStepBits_ne_empty e), (Option.some.inj htp).symm]
