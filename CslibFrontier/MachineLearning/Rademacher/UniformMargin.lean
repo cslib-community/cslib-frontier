@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.MachineLearning.Rademacher.Margin
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+public import Mathlib.MeasureTheory.Measure.Real
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.RealLog
@@ -41,6 +43,9 @@ Splitting the square root with `√(a + b) ≤ √a + √b` gives:
 
 ## Main results
 
+* `Cslib.MachineLearning.measureReal_iUnion_le_of_telescoping`,
+  `Cslib.MachineLearning.sqrt_log_dyadic_le`, `Cslib.MachineLearning.two_div_dyadic_le`:
+  shared telescoping union-bound and dyadic-stratification helpers.
 * `Cslib.MachineLearning.uniform_rademacherComplexity_margin_bound`: uniform-in-`ρ` margin
   generalization bound via `R_m(H)` [MohriRostamizadehTalwalkar2018, Theorem 5.9].
 * `Cslib.MachineLearning.uniform_empiricalRademacherComplexity_margin_bound`: data-dependent
@@ -96,6 +101,27 @@ private theorem toOuterMeasure_iUnion_le_of_telescoping {Ω : Type*} (p : PMF Ω
     (ENNReal.le_ofReal_iff_toReal_le (Probability.PMF.toOuterMeasure_ne_top p _)
       (by positivity)).2 (hE n))
 
+/-- Countable union bound for a finite measure over telescoping budgets
+`δₙ = δ / ((n + 1) * (n + 2))`: if `ν.real (E n) ≤ δ / ((n + 1) * (n + 2))` for all `n : ℕ`,
+then `ν.real (⋃ n, E n) ≤ δ`. -/
+theorem measureReal_iUnion_le_of_telescoping {Ω : Type*} [MeasurableSpace Ω]
+    (ν : MeasureTheory.Measure Ω) [MeasureTheory.IsFiniteMeasure ν] (E : ℕ → Set Ω) {δ : ℝ}
+    (hE : ∀ n : ℕ, ν.real (E n) ≤ δ / ((n + 1 : ℕ) * (n + 2 : ℕ))) :
+    ν.real (⋃ n, E n) ≤ δ := by
+  have h0 : (0 : ℝ) ≤ δ / ((0 + 1 : ℕ) * (0 + 2 : ℕ)) :=
+    MeasureTheory.measureReal_nonneg.trans (hE 0)
+  have hδ : 0 ≤ δ := by
+    norm_num at h0
+    linarith
+  have hhas : HasSum (fun n : ℕ => δ / ((n + 1 : ℕ) * (n + 2 : ℕ))) δ := by
+    simpa only [div_eq_mul_inv, one_mul, mul_one] using hasSum_inv_succ_mul_succ.mul_left δ
+  have hle : ν (⋃ n, E n) ≤ ENNReal.ofReal δ := by
+    rw [← hhas.tsum_eq, ENNReal.ofReal_tsum_of_nonneg (fun _ => by positivity) hhas.summable]
+    exact (MeasureTheory.measure_iUnion_le E).trans (tsum_le_tsum fun n =>
+      (ENNReal.le_ofReal_iff_toReal_le (MeasureTheory.measure_ne_top ν (E n))
+        (by positivity)).2 (hE n))
+  exact ENNReal.toReal_le_of_le_ofReal hδ hle
+
 /-- Relating the dyadic index `n` to `log₂ (2 r / ρ)` when `ρ ≤ r / 2^n`. -/
 private theorem succ_le_logb_two {r ρ : ℝ} {n : ℕ} (hρ : 0 < ρ)
     (hle : ρ ≤ r / 2 ^ n) : (n : ℝ) + 1 ≤ Real.logb 2 (2 * r / ρ) := by
@@ -122,20 +148,9 @@ private theorem log_weight_le {c r ρ δ : ℝ} {n : ℕ} (hc : 0 < c) (hρ : 0 
       _ ≤ 2 * Real.logb 2 (2 * r / ρ) ^ 2 := by gcongr
   real_log [hprod]
 
-private theorem sqrt_add_le {a b : ℝ} : √(a + b) ≤ √a + √b := by
-  by_cases ha : 0 ≤ a
-  · by_cases hb : 0 ≤ b
-    · rw [Real.sqrt_le_left (by positivity)]
-      nlinarith [Real.sq_sqrt ha, Real.sq_sqrt hb, Real.sqrt_nonneg a, Real.sqrt_nonneg b]
-    · rw [Real.sqrt_eq_zero_of_nonpos (le_of_not_ge hb), add_zero]
-      exact Real.sqrt_le_sqrt (by linarith)
-  · by_cases hb : 0 ≤ b
-    · rw [Real.sqrt_eq_zero_of_nonpos (le_of_not_ge ha), zero_add]
-      exact Real.sqrt_le_sqrt (by linarith)
-    · rw [Real.sqrt_eq_zero_of_nonpos (by linarith)]
-      positivity
-
-private theorem sqrt_log_dyadic_le {c r ρ δ : ℝ} {m n : ℕ} (hc : 0 < c) (hm : 0 < m)
+/-- Splitting `√(log (c / δₙ) / (2 m))` for telescoping budgets `δₙ = δ / ((n + 1) * (n + 2))`
+when `ρ ≤ r / 2^n`. -/
+theorem sqrt_log_dyadic_le {c r ρ δ : ℝ} {m n : ℕ} (hc : 0 < c) (hm : 0 < m)
     (hρ : 0 < ρ) (hδ : 0 < δ) (hle : ρ ≤ r / 2 ^ n) :
     √(Real.log (c / (δ / ((n + 1 : ℕ) * (n + 2 : ℕ)))) / (2 * m)) ≤
       √(Real.log (Real.logb 2 (2 * r / ρ)) / m) + √(Real.log (2 * c / δ) / (2 * m)) := by
@@ -148,16 +163,17 @@ private theorem sqrt_log_dyadic_le {c r ρ δ : ℝ} {m n : ℕ} (hc : 0 < c) (h
         congr 1
         field_simp
     _ ≤ √(Real.log (Real.logb 2 (2 * r / ρ)) / m) + √(Real.log (2 * c / δ) / (2 * m)) :=
-        sqrt_add_le
+        Cslib.ForMathlib.Real.sqrt_add_le _ _
 
-private theorem two_div_dyadic_le {r ρ : ℝ} {n : ℕ} (hr : 0 < r) (hρ : 0 < ρ)
+/-- Dyadic factor bound: if `0 < ρ ≤ r / 2^n`, then `2 / (r / 2^(n + 1)) ≤ 4 / ρ`. -/
+theorem two_div_dyadic_le {r ρ : ℝ} {n : ℕ} (hρ : 0 < ρ)
     (hle : ρ ≤ r / 2 ^ n) : 2 / (r / 2 ^ (n + 1)) ≤ 4 / ρ := by
   have h2 : ρ ≤ 2 * (r / 2 ^ (n + 1)) := by
     have : r / 2 ^ n = 2 * (r / 2 ^ (n + 1)) := by
       rw [pow_succ']
       ring
     exact hle.trans_eq this
-  rw [div_le_div_iff₀ (by positivity) hρ]
+  rw [div_le_div_iff₀ (by linarith) hρ]
   linarith
 
 /-! ### Uniform-in-`ρ` margin generalization bounds -/
@@ -188,7 +204,7 @@ private theorem uniform_margin_bound_of_fixed {α : Type*} [Finite α] (D : PMF 
   obtain ⟨n, hρ_gt, hρ_le⟩ := exists_dyadic_bracket hρ.1 hρ.2
   refine Set.mem_iUnion.2 ⟨n, h, hh, ?_⟩
   have hloss := empiricalMarginLoss_mono_of_pos (by positivity : 0 < ρn n) hρ_gt.le h S
-  have hrad := mul_le_mul_of_nonneg_right (two_div_dyadic_le hr hρ.1 hρ_le) (hR S)
+  have hrad := mul_le_mul_of_nonneg_right (two_div_dyadic_le hρ.1 hρ_le) (hR S)
   have hsqrt := mul_le_mul_of_nonneg_left (sqrt_log_dyadic_le hc hm hρ.1 hδ hρ_le) hk
   dsimp only [ρn, δn] at hloss ⊢
   linarith

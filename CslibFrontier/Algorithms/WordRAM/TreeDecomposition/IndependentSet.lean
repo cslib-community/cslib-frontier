@@ -23,7 +23,15 @@ remainder for `2`-power table sizing, bit-mask extraction (`m % 2`, `m / 2`), an
 adjacency-matrix indexing (`adjPtr + u * numVerts + v`) while certifying non-underflowing
 subtraction and non-zero divisors in the machine semantics.
 
-Every phase of the algorithm is executed in word-addressed memory and charged by the machine:
+**Input encoding and uncharged preprocessing:** `MWISInstance.encode` (produced from a graph and
+rooted decomposition by `MWISInstance.ofRooted`) supplies a pre-materialized dense `m × m`
+row-major adjacency matrix (`Θ(m ^ 2)` words). This matrix is constructed externally and uncharged
+outside the Word-RAM, so the Word-RAM runtime bound can be sublinear in `inst.encode.length` and
+does not yield `O(2 ^ k · k ^ 2 · n)` time from sparse adjacency lists without charging
+preprocessing.
+
+Once `inst.encode` is present in memory, every phase of the dynamic program is executed in
+word-addressed memory and charged by the machine:
 * parsing variable-length bag lists into 4-word node descriptors and zero-allocating all `n + 1`
   node DP tables (`initNodesProg`),
 * pairwise bag independence tests via row-major adjacency-matrix reads (`noAdjScanProg`,
@@ -34,12 +42,19 @@ Every phase of the algorithm is executed in word-addressed memory and charged by
   bottom-up node traversal `n, n - 1, …, 1`, and final root maximization (`childPassProg`,
   `parentPassProg`, `processNodesProg`, `rootPassProg`).
 
-Because every nonroot node `j ≥ 1` has `parents[j] < j`, a telescoping prefix-sum invariant over
-unprocessed node tables bounds all intermediate and final table entries by
-`(numNodes + 1) * maxBagLen * maxWeight`, so logarithmic word width suffices (no `2 ^ numNodes`
-value growth). On any rooted tree decomposition `R : G.RootedTreeDecomposition n` of width `≤ k`,
-one fixed Word-RAM program computes `mwisValue R wt` in
-`O((n + 1) · 2 ^ (k + 1) · (k + 1) ^ 2)` instructions.
+**Word-width scaling:** Because every nonroot node `j ≥ 1` has `parents[j] < j`, a telescoping
+prefix-sum invariant over unprocessed node tables bounds all intermediate and final DP table
+values by `(numNodes + 1) * maxBagLen * maxWeight` (no `2 ^ numNodes` value growth). However,
+addressing the `2 ^ maxBagLen` DP tables and fitting inputs and intermediate values via
+`Fits w inst.wordBound` (alongside `InputFits w inst.encode`) requires
+`w = Ω(k + log (n + 1) + log (m + 1) + log (maxWeight + 1))` (with
+`w = O(log (m ^ 2 + (n + 1) * 2 ^ (k + 1) + (n + 1) * (k + 1) * maxWeight))` sufficient):
+logarithmic in `n` and `m` when `k = O(log (n + m))` and weights are polynomial, not
+transdichotomous `O(log |encode|)` when `k = ω(log (n + m))`. On any rooted tree decomposition
+`R : G.RootedTreeDecomposition n` of width `≤ k`, for every `w` satisfying
+`Fits w inst.wordBound` and `InputFits w inst.encode`, one fixed Word-RAM program computes
+`mwisValue R wt` in `O((n + 1) · 2 ^ (k + 1) · (k + 1) ^ 2)` instructions over the
+pre-materialized dense adjacency-matrix encoding.
 
 The implementation is factored under
 `CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet` into `Instance` (flat
@@ -71,7 +86,8 @@ encoding and width-`k` complexity bounds), `InstDP` (internal `ℕ`-indexed DP h
   `UniformComputableInTime .exact` certificate for `MWISInstance.result`.
 * `Cslib.Algorithms.WordRAM.TreeDecomposition.exists_program_mwis_rooted`: FPT Word-RAM bound
   `O(mwisFPTBound n k + 1)` computing `mwisValue R wt` for any `R : G.RootedTreeDecomposition n` of
-  width `R.width ≤ k`.
+  width `R.width ≤ k` over the pre-materialized dense `m × m` adjacency-matrix encoding at every
+  word width `w` satisfying `Fits w inst.wordBound` and `InputFits w inst.encode`.
 
 ## References
 
@@ -131,7 +147,20 @@ theorem uniformComputableInTime_mwis_treeDecomposition :
 computes `mwisValue R wt` on any graph `G` (`e : V ≃ Fin m`), rooted tree decomposition
 `R : G.RootedTreeDecomposition n` of width `R.width ≤ k`, vertex weights `wt : V → ℕ`, and bag
 orderings `L` (`IsBagOrder R L`) within `C * (mwisFPTBound n k + 1) + 1` instructions
-(`O((n + 1) · 2 ^ (k + 1) · (k + 1) ^ 2)`). -/
+(`O((n + 1) · 2 ^ (k + 1) · (k + 1) ^ 2)`).
+
+The input `inst := MWISInstance.ofRooted e R wt L` embeds a pre-materialized dense `m × m`
+row-major adjacency matrix (`Θ(m ^ 2)` words) constructed externally and uncharged outside the
+Word-RAM, so the instruction bound can be sublinear in `inst.encode.length` and does not yield
+`O(2 ^ k · k ^ 2 · n)` time from sparse adjacency lists without charging preprocessing.
+
+The word-width hypotheses `Fits w inst.wordBound` and `InputFits w inst.encode` reflect that DP
+table entries stay `≤ (n + 1) * inst.maxBagLen * inst.maxWeight` (no `2 ^ n` value growth),
+while addressing the `2 ^ inst.maxBagLen` DP tables and fitting inputs/values requires
+`w = Ω(k + log (n + 1) + log (m + 1) + log (inst.maxWeight + 1))` (with
+`O(log (m ^ 2 + (n + 1) * 2 ^ (k + 1) + (n + 1) * (k + 1) * inst.maxWeight))` sufficient):
+logarithmic in `n` and `m` when `k = O(log (n + m))` and weights are polynomial, not
+transdichotomous `O(log |encode|)` for `k = ω(log (n + m))`. -/
 theorem exists_program_mwis_rooted :
     ∃ r C : ℕ, ∃ prog : Program .exact r,
       ∀ {V : Type*} {G : SimpleGraph V} [DecidableEq V] [DecidableRel G.Adj]

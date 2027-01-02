@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.DepthReduction
-import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Foundations.Data.Nat.BigOperators
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Logic.Equiv.Fin.Rotate
 
 /-!
 # Depth reduction for Valiant series-parallel DAGs
@@ -39,14 +39,13 @@ every `k ≥ 1`, removing at most `1 / k` of the edges leaves a grading
 `E \ F` visits at most `2 ^ k - 1` vertices and traverses at most `2 ^ k - 2` edges, bounding the
 residual DAG depth independently of the initial height of `ℓ`.
 
-The proof here is self-contained and works purely over `ℕ` via modulo-`(2 ^ k - 1)` doubling:
-1. Project `E` onto a weighted non-crossing interval table on `[0, M]`.
-2. Split any interval `[a, b]` with `a + 1 < b` at an endpoint `m` of a longest strictly interior
-   supported interval so no remaining supported interval straddles `m`.
-3. By strong induction on `b - a`, build a family of assignments indexed by
-   `(j, x) : Fin k × Fin (2 ^ k - 1)` mapping `a ↦ x` and `b ↦ (x + 2 ^ j) mod (2 ^ k - 1)`
-   whose total edge violation cost across all `k * (2 ^ k - 1)` choices is at most
-   `(2 ^ k - 1) * #E`, then apply pigeonhole.
+The proof uses the midpoint-start construction of Cheraghchi–Lyu, Lemma 12
+([hexagon:2701.00419v1](https://hexagonmath.org/2701.00419v1)).
+Split each interval at the furthest interior neighbor of its left endpoint, or at the next
+level if there is no such neighbor. Halving the increments modulo `2 ^ k - 1` at each split
+gives `k` labelings. The label sums at the two ends agree by cyclic reindexing; the increments
+sum to the modulus, so exactly one labeling fails on each edge. Counting failures directly
+on `E` also covers multiple edges with the same pair of levels.
 
 ## Main definitions
 
@@ -88,197 +87,154 @@ theorem mono {V : Type*} {E₁ E₂ : Finset (V × V)} {ℓ : V → ℕ}
     (h : IsValiantSPLabeling E₂ ℓ) (hsub : E₁ ⊆ E₂) : IsValiantSPLabeling E₁ ℓ :=
   ⟨fun e he => h.1 e (hsub he), fun e₁ he₁ e₂ he₂ => h.2 e₁ (hsub he₁) e₂ (hsub he₂)⟩
 
-/-! ### Non-crossing interval weights and splitting -/
-
-private def NonCrossing (w : ℕ → ℕ → ℕ) : Prop :=
-  ∀ u₁ v₁ u₂ v₂, 0 < w u₁ v₁ → 0 < w u₂ v₂ → ¬ (u₁ < u₂ ∧ u₂ < v₁ ∧ v₁ < v₂)
-
-private def intervalPairs (a b : ℕ) : Finset (ℕ × ℕ) :=
-  (Icc a b ×ˢ Icc a b).filter fun p => p.1 < p.2
-
-private theorem mem_intervalPairs {a b : ℕ} {p : ℕ × ℕ} :
-    p ∈ intervalPairs a b ↔ a ≤ p.1 ∧ p.1 < p.2 ∧ p.2 ≤ b := by
-  simp only [intervalPairs, mem_filter, mem_product, mem_Icc]
-  omega
-
-private theorem intervalPairs_succ (a : ℕ) :
-    intervalPairs a (a + 1) = {(a, a + 1)} := by
-  ext ⟨u, v⟩
-  simp only [mem_intervalPairs, mem_singleton, Prod.mk.injEq]
-  omega
-
-private theorem sum_intervalPairs_split {f : ℕ × ℕ → ℕ} {a m b : ℕ}
-    (ham : a < m) (hmb : m < b)
-    (hzero : ∀ p ∈ intervalPairs a b, p ≠ (a, b) → p.1 < m → m < p.2 → f p = 0) :
-    ∑ p ∈ intervalPairs a b, f p =
-      f (a, b) + ∑ p ∈ intervalPairs a m, f p + ∑ p ∈ intervalPairs m b, f p := by
-  let U : Finset (ℕ × ℕ) := insert (a, b) (intervalPairs a m ∪ intervalPairs m b)
-  have hsub : U ⊆ intervalPairs a b := fun p hp => by
-    simp only [U, mem_insert, mem_union, mem_intervalPairs] at hp ⊢
-    rcases hp with rfl | _ | _ <;> omega
-  rw [← sum_subset hsub fun p hp hpU => by
-      simp only [U, mem_insert, mem_union, mem_intervalPairs, not_or] at hpU
-      have := mem_intervalPairs.1 hp
-      exact hzero p hp hpU.1 (by omega) (by omega),
-    sum_insert (by simp only [mem_union, mem_intervalPairs]; omega),
-    sum_union (disjoint_left.2 fun p h1 h2 => by simp only [mem_intervalPairs] at h1 h2; omega),
-    add_assoc]
-
-private theorem exists_nonCrossing_split {w : ℕ → ℕ → ℕ} (hw : NonCrossing w)
-    {a b : ℕ} (hab : a + 1 < b) :
+private theorem exists_split {V : Type*} {E : Finset (V × V)} {ℓ : V → ℕ}
+    (h : IsValiantSPLabeling E ℓ) {a b : ℕ} (hab : a + 1 < b) :
     ∃ m, a < m ∧ m < b ∧
-      ∀ p ∈ intervalPairs a b, p ≠ (a, b) → p.1 < m → m < p.2 → w p.1 p.2 = 0 := by
-  let S : Finset (ℕ × ℕ) := (intervalPairs a b).filter fun p => p ≠ (a, b) ∧ 0 < w p.1 p.2
+      ∀ e ∈ E, a ≤ ℓ e.1 → ℓ e.2 ≤ b →
+        (ℓ e.1 = a ∧ ℓ e.2 = b) ∨ ℓ e.2 ≤ m ∨ m ≤ ℓ e.1 := by
+  let S := E.filter fun e => ℓ e.1 = a ∧ a < ℓ e.2 ∧ ℓ e.2 < b
   by_cases hS : S.Nonempty
-  · obtain ⟨⟨u, v⟩, huvS, hmax⟩ := exists_max_image S (fun p => p.2 - p.1) hS
-    obtain ⟨huv_mem, huv_ne, huv_pos⟩ := mem_filter.1 huvS
-    have huv := mem_intervalPairs.1 huv_mem
-    refine ⟨if a < u then u else v, by split_ifs <;> omega,
-      by split_ifs <;>
-        [omega; exact lt_of_le_of_ne huv.2.2 fun h => huv_ne (Prod.ext (by omega) h)],
-      fun p hp hpne hpm hmp => by_contra fun hw0 => ?_⟩
-    have hp_le := hmax p (mem_filter.2 ⟨hp, hpne, Nat.pos_of_ne_zero hw0⟩)
-    have hpb := mem_intervalPairs.1 hp
-    split_ifs at hpm hmp
-    · exact hw p.1 p.2 u v (Nat.pos_of_ne_zero hw0) huv_pos ⟨hpm, hmp, by omega⟩
-    · exact hw u v p.1 p.2 huv_pos (Nat.pos_of_ne_zero hw0) ⟨by omega, hpm, hmp⟩
-  · exact ⟨a + 1, by omega, hab, fun p hp hpne _ _ =>
-      by_contra fun hw0 => hS ⟨p, mem_filter.2 ⟨hp, hpne, Nat.pos_of_ne_zero hw0⟩⟩⟩
+  · obtain ⟨f, hf, hmax⟩ := exists_max_image S (fun e => ℓ e.2) hS
+    obtain ⟨hfE, hfa, ham, hmb⟩ := mem_filter.1 hf
+    refine ⟨ℓ f.2, ham, hmb, fun e he ha hb => by_contra fun hn => ?_⟩
+    by_cases h' : ℓ e.1 = a
+    · exact (not_le_of_gt (by omega)) (hmax e (mem_filter.2 ⟨he, h', by omega, by omega⟩))
+    · exact h.2 f hfE e he ⟨by omega, by omega, by omega⟩
+  · refine ⟨a + 1, by omega, hab, fun e he ha hb => by_contra fun hn => ?_⟩
+    exact hS ⟨e, mem_filter.2 ⟨he, by omega, by omega, by omega⟩⟩
 
-/-! ### Modulo-`(2 ^ k - 1)` doubling arithmetic -/
+/-! ### Midpoint shifts -/
 
 private theorem two_pow_pred_pos {k : ℕ} (hk : 1 ≤ k) : 0 < 2 ^ k - 1 :=
   Nat.sub_pos_of_lt (Nat.one_lt_two_pow (by omega))
 
-private theorem two_pow_le_two_pow_sub_one {k : ℕ} {j : Fin k} :
-    2 ^ j.val ≤ 2 ^ k - 1 := by
-  have h1 : 2 ^ j.val * 2 ≤ 2 ^ k := (pow_succ 2 j.val) ▸ Nat.pow_le_pow_right (by omega) j.isLt
-  have h2 : 0 < 2 ^ j.val := Nat.pow_pos (by omega)
-  omega
+private def rotation {k : ℕ} (j : Fin k) (z : ℕ) : ℕ :=
+  (2 ^ j.val * z) % (2 ^ k - 1)
 
-private def prevJ {k : ℕ} (hk : 1 ≤ k) : Fin k ≃ Fin k where
-  toFun j := ⟨(j.val + (k - 1)) % k, Nat.mod_lt _ hk⟩
-  invFun j := ⟨(j.val + 1) % k, Nat.mod_lt _ hk⟩
-  left_inv j := Fin.ext <| by
-    dsimp only
-    rw [Nat.mod_add_mod, add_assoc, Nat.sub_add_cancel hk, Nat.add_mod_right,
-      Nat.mod_eq_of_lt j.isLt]
-  right_inv j := Fin.ext <| by
-    dsimp only
-    rw [Nat.mod_add_mod, add_assoc, Nat.add_sub_cancel' hk, Nat.add_mod_right,
-      Nat.mod_eq_of_lt j.isLt]
+private def midpointLabel {k : ℕ} (j : Fin k) (z : ℕ) : ℕ :=
+  (2 ^ (k - 1) - 1 + rotation j z) % (2 ^ k - 1)
 
-private def step {k : ℕ} (hk : 1 ≤ k) (j : Fin k) : Fin (2 ^ k - 1) ≃ Fin (2 ^ k - 1) where
-  toFun x := ⟨(x.val + 2 ^ j.val) % (2 ^ k - 1), Nat.mod_lt _ (two_pow_pred_pos hk)⟩
-  invFun y := ⟨(y.val + (2 ^ k - 1 - 2 ^ j.val)) % (2 ^ k - 1),
-    Nat.mod_lt _ (two_pow_pred_pos hk)⟩
-  left_inv x := Fin.ext <| by
-    dsimp only
-    rw [Nat.mod_add_mod, add_assoc, Nat.add_sub_cancel' two_pow_le_two_pow_sub_one,
-      Nat.add_mod_right, Nat.mod_eq_of_lt x.isLt]
-  right_inv y := Fin.ext <| by
-    dsimp only
-    rw [Nat.mod_add_mod, add_assoc, Nat.sub_add_cancel two_pow_le_two_pow_sub_one,
-      Nat.add_mod_right, Nat.mod_eq_of_lt y.isLt]
+private theorem rotation_next {k : ℕ} (j : Fin k) (z : ℕ) :
+    rotation j (2 * z) = rotation (finRotate k j) z := by
+  obtain ⟨n, rfl⟩ := Nat.exists_eq_succ_of_ne_zero j.pos.ne'
+  simp only [rotation, coe_finRotate, ← mul_assoc, ← pow_succ]
+  split_ifs with h
+  · subst j
+    rw [Fin.val_last, pow_zero, one_mul,
+      show 2 ^ (n + 1) * z = (2 ^ (n + 1) - 1) * z + z by
+        rw [← Nat.add_one_mul, Nat.sub_add_cancel Nat.one_le_two_pow],
+      Nat.mul_add_mod_self_left]
+  · rfl
 
-private theorem step_prevJ_step_prevJ {k : ℕ} (hk : 1 ≤ k) (j : Fin k) (x : Fin (2 ^ k - 1)) :
-    step hk (prevJ hk j) (step hk (prevJ hk j) x) = step hk j x := by
-  ext
-  have hdbl {m : ℕ} (hm : 1 ≤ m) : 2 ^ (m - 1) + 2 ^ (m - 1) = 2 ^ m := by
-    rw [← mul_two, ← pow_succ, Nat.sub_add_cancel hm]
-  simp only [step, prevJ, Equiv.coe_fn_mk, Nat.mod_add_mod, add_assoc]
-  by_cases hj : j.val = 0
-  · have h1 := Nat.one_le_pow k 2 (by omega)
-    rw [hj, zero_add, Nat.mod_eq_of_lt (show k - 1 < k by omega), pow_zero, hdbl hk,
-      show x.val + 2 ^ k = x.val + 1 + (2 ^ k - 1) by omega, Nat.add_mod_right]
-  · rw [show j.val + (k - 1) = (j.val - 1) + k by omega, Nat.add_mod_right,
-      Nat.mod_eq_of_lt (show j.val - 1 < k by omega), hdbl (by omega)]
+-- Adding the midpoint and rotating again both wrap at the same threshold.
+private theorem sum_midpointLabel {k : ℕ} (hk : 1 ≤ k) (z : ℕ) :
+    ∑ j : Fin k, midpointLabel j z = k * (2 ^ (k - 1) - 1) := by
+  let D := 2 ^ k - 1
+  let H := 2 ^ (k - 1)
+  have hD : D = H * 2 - 1 := by
+    dsimp only [D, H]
+    rw [← pow_succ, Nat.sub_add_cancel hk]
+  have hH : 0 < H := Nat.two_pow_pos _
+  have hbal (j : Fin k) : midpointLabel j z + rotation j z = H - 1 + rotation j (2 * z) := by
+    change (H - 1 + rotation j z) % D + rotation j z = H - 1 + rotation j (2 * z)
+    have hr : rotation j z < D := Nat.mod_lt _ (two_pow_pred_pos hk)
+    have hrot : rotation j (2 * z) = (rotation j z + rotation j z) % D := by
+      simp only [rotation, D, two_mul, mul_add, Nat.mod_add_mod, Nat.add_mod_mod]
+    rw [hrot]
+    by_cases h : rotation j z < H
+    · rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
+      omega
+    · rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega),
+        Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
+      omega
+  have hsum := sum_congr (s₁ := univ) rfl fun j _ => hbal j
+  simpa only [rotation_next, sum_add_distrib, Equiv.sum_comp (finRotate k) (rotation · z),
+    sum_const, card_univ, Fintype.card_fin, smul_eq_mul, Nat.add_right_cancel_iff] using hsum
 
-private theorem step_le_iff {k : ℕ} (hk : 1 ≤ k) (j : Fin k) (x : Fin (2 ^ k - 1)) :
-    step hk j x ≤ x ↔ 2 ^ k - 1 - 2 ^ j.val ≤ x.val := by
-  have hle : 2 ^ j.val ≤ 2 ^ k - 1 := two_pow_le_two_pow_sub_one
-  have hpos : 0 < 2 ^ j.val := Nat.pow_pos (by omega)
-  have hx := x.isLt
-  simp only [step, Equiv.coe_fn_mk, Fin.le_def]
-  by_cases hlt : x.val + 2 ^ j.val < 2 ^ k - 1
-  · rw [Nat.mod_eq_of_lt hlt]
-    omega
-  · rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
-    omega
-
-private theorem card_filter_step_le {k : ℕ} (hk : 1 ≤ k) (j : Fin k) :
-    #{x : Fin (2 ^ k - 1) | step hk j x ≤ x} = 2 ^ j.val := by
-  simp only [step_le_iff, ForMathlib.Fin.card_filter_le_val]
-  exact Nat.sub_sub_self two_pow_le_two_pow_sub_one
-
-private theorem sum_step_le_const {k : ℕ} (hk : 1 ≤ k) (c : ℕ) :
-    ∑ j : Fin k, ∑ x : Fin (2 ^ k - 1), (if step hk j x ≤ x then c else 0) = (2 ^ k - 1) * c := by
-  simp only [sum_ite, sum_const_zero, add_zero, sum_const, smul_eq_mul, card_filter_step_le hk]
-  rw [← sum_mul, Nat.sum_fin_two_pow]
+-- The endpoint sums agree, and the increments sum to the modulus: exactly one wrap.
+private theorem sum_midpoint_failures {k : ℕ} (hk : 1 ≤ k) (z : ℕ) :
+    ∑ j : Fin k, (if midpointLabel j (z + 1) ≤ midpointLabel j z then 1 else 0) = 1 := by
+  let D := 2 ^ k - 1
+  have hD : 0 < D := two_pow_pred_pos hk
+  have hstep (j : Fin k) :
+      midpointLabel j (z + 1) + D * (if midpointLabel j (z + 1) ≤ midpointLabel j z then 1 else 0) =
+        midpointLabel j z + 2 ^ j.val := by
+    let a : ℕ := 2 ^ j.val
+    have ha : 0 < a := Nat.two_pow_pos _
+    have haD : a ≤ D := by
+      have := Nat.pow_le_pow_right (n := 2) (by decide) j.isLt
+      rw [pow_succ] at this
+      omega
+    have hmod : midpointLabel j (z + 1) = (midpointLabel j z + a) % D := by
+      simp only [midpointLabel, rotation, Nat.add_mod_mod, Nat.mod_add_mod, D, a, mul_add, mul_one,
+        add_assoc]
+    have hx : midpointLabel j z < D := Nat.mod_lt _ hD
+    rw [hmod, mul_ite, mul_one, mul_zero]
+    by_cases h : midpointLabel j z + a < D
+    · rw [Nat.mod_eq_of_lt h, ite_eq_right (by omega), add_zero]
+    · rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega), ite_eq_left (by omega)]
+      omega
+  apply Nat.eq_of_mul_eq_mul_left hD
+  simpa only [sum_add_distrib, sum_midpointLabel hk, Nat.sum_fin_two_pow, ← mul_sum,
+    Nat.add_left_cancel_iff, mul_one] using sum_congr (s₁ := univ) rfl fun j _ => hstep j
 
 /-! ### Strong induction over intervals -/
 
-private def intervalWeight (w : ℕ → ℕ → ℕ) (a b : ℕ) : ℕ :=
-  ∑ p ∈ intervalPairs a b, w p.1 p.2
-
-private def intervalCost (w : ℕ → ℕ → ℕ) {D : ℕ} (a b : ℕ) (f : ℕ → Fin D) : ℕ :=
-  ∑ p ∈ intervalPairs a b, if f p.2 ≤ f p.1 then w p.1 p.2 else 0
-
-private theorem intervalCost_glue {w : ℕ → ℕ → ℕ} {D a m b : ℕ}
-    (ham : a < m) (hmb : m < b)
-    (hzero : ∀ p ∈ intervalPairs a b, p ≠ (a, b) → p.1 < m → m < p.2 → w p.1 p.2 = 0)
-    (f₁ f₂ : ℕ → Fin D) (hm : f₁ m = f₂ m) :
-    intervalCost w a b (fun t => if t ≤ m then f₁ t else f₂ t) =
-      (if f₂ b ≤ f₁ a then w a b else 0) +
-        intervalCost w a m f₁ + intervalCost w m b f₂ := by
-  rw [intervalCost, sum_intervalPairs_split ham hmb fun p hp hpne h1 h2 => by
-    simp only [hzero p hp hpne h1 h2, ite_self]]
-  simp only [ham.le, Nat.not_le.2 hmb, ↓reduceIte]
-  refine congrArg₂ (· + ·) (congrArg _ (sum_congr rfl fun p hp => ?_))
-    (sum_congr rfl fun p hp => ?_)
-  · have hpm := mem_intervalPairs.1 hp
-    simp only [show p.1 ≤ m by omega, hpm.2.2, ↓reduceIte]
-  · have hpm := mem_intervalPairs.1 hp
-    by_cases h1 : p.1 ≤ m
-    · simp only [le_antisymm h1 hpm.1, le_refl, show ¬ p.2 ≤ m by omega, ↓reduceIte, hm]
-    · simp only [h1, show ¬ p.2 ≤ m by omega, ↓reduceIte]
-
-private theorem exists_interval_grading_family {w : ℕ → ℕ → ℕ} (hw : NonCrossing w)
-    {k : ℕ} (hk : 1 ≤ k) :
-    ∀ n a b, b - a = n → a < b →
-      ∃ g : Fin k → Fin (2 ^ k - 1) → ℕ → Fin (2 ^ k - 1),
-        (∀ j x, g j x a = x) ∧
-        (∀ j x, g j x b = step hk j x) ∧
-        ∑ j : Fin k, ∑ x : Fin (2 ^ k - 1), intervalCost w a b (g j x) ≤
-          (2 ^ k - 1) * intervalWeight w a b := by
+private theorem exists_interval_grading_family {V : Type*} {E : Finset (V × V)} {ℓ : V → ℕ}
+    (h : IsValiantSPLabeling E ℓ) {k : ℕ} (hk : 1 ≤ k) :
+    ∀ n a b, b - a = n → a < b → ∀ z,
+      ∃ g : Fin k → ℕ → ℕ,
+        (∀ j t, g j t < 2 ^ k - 1) ∧
+        (∀ j, g j a = midpointLabel j z) ∧ (∀ j, g j b = midpointLabel j (z + 1)) ∧
+        ∀ e ∈ E, a ≤ ℓ e.1 → ℓ e.2 ≤ b →
+          ∑ j : Fin k, (if g j (ℓ e.2) ≤ g j (ℓ e.1) then 1 else 0) = 1 := by
   intro n
   induction n using Nat.strong_induction_on with
   | ind n ih =>
-    intro a b hlen hab
+    intro a b hlen hab z
     by_cases hsplit : a + 1 < b
-    · obtain ⟨m, ham, hmb, hzero⟩ := exists_nonCrossing_split hw hsplit
-      obtain ⟨g₁, hg₁a, hg₁m, hcost₁⟩ := ih (m - a) (by omega) a m rfl ham
-      obtain ⟨g₂, hg₂m, hg₂b, hcost₂⟩ := ih (b - m) (by omega) m b rfl hmb
-      let g : Fin k → Fin (2 ^ k - 1) → ℕ → Fin (2 ^ k - 1) := fun j x t =>
-        if t ≤ m then g₁ (prevJ hk j) x t else g₂ (prevJ hk j) (step hk (prevJ hk j) x) t
-      refine ⟨g, fun j x => by simp only [g, ham.le, ↓reduceIte, hg₁a],
-        fun j x => by simp only [g, Nat.not_le.2 hmb, ↓reduceIte, hg₂b, step_prevJ_step_prevJ], ?_⟩
-      have hgcost (j x) := intervalCost_glue ham hmb hzero (g₁ (prevJ hk j) x)
-        (g₂ (prevJ hk j) (step hk (prevJ hk j) x)) (by rw [hg₁m, hg₂m])
-      simp only [g, hgcost, hg₁a, hg₂b, step_prevJ_step_prevJ, sum_add_distrib,
-        sum_step_le_const hk]
-      rw [Equiv.sum_comp (prevJ hk) (fun j => ∑ x, intervalCost w a m (g₁ j x)),
-        Equiv.sum_comp (prevJ hk) (fun j => ∑ x, intervalCost w m b (g₂ j (step hk j x))),
-        sum_congr rfl fun j _ => Equiv.sum_comp (step hk j) (fun x => intervalCost w m b (g₂ j x)),
-        show intervalWeight w a b = w a b + intervalWeight w a m + intervalWeight w m b from
-          sum_intervalPairs_split ham hmb hzero, mul_add, mul_add]
-      omega
+    · obtain ⟨m, ham, hmb, hsplit⟩ := exists_split h hsplit
+      -- Halving the increment doubles the endpoint coefficients; the split uses `2 * z + 1`.
+      obtain ⟨g₁, h₁, hg₁a, hg₁m, hf₁⟩ := ih (m - a) (by omega) a m rfl ham (2 * z)
+      obtain ⟨g₂, h₂, hg₂m, hg₂b, hf₂⟩ := ih (b - m) (by omega) m b rfl hmb (2 * z + 1)
+      let prev := (finRotate k).symm
+      let g (j : Fin k) (t : ℕ) :=
+        if t ≤ m then g₁ (prev j) t else g₂ (prev j) t
+      have hleft (j : Fin k) {t : ℕ} (ht : t ≤ m) : g j t = g₁ (prev j) t := ite_eq_left ht
+      have hright (j : Fin k) {t : ℕ} (ht : m ≤ t) : g j t = g₂ (prev j) t := by
+        rcases ht.eq_or_lt with rfl | ht
+        · rw [hleft j le_rfl, hg₁m, hg₂m]
+        · exact ite_eq_right (not_le_of_gt ht)
+      have ha j : g j a = midpointLabel j z := by
+        simp only [hleft j ham.le, hg₁a, midpointLabel, rotation_next, prev, Equiv.apply_symm_apply]
+      have hb j : g j b = midpointLabel j (z + 1) := by
+        rw [hright j hmb.le, hg₂b, show 2 * z + 1 + 1 = 2 * (z + 1) by omega]
+        simp only [midpointLabel, rotation_next, prev, Equiv.apply_symm_apply]
+      refine ⟨g, ?_, ha, hb, fun e he hL hR => ?_⟩
+      · intro j t
+        by_cases ht : t ≤ m
+        · simpa only [g, ite_eq_left ht] using h₁ (prev j) t
+        · simpa only [g, ite_eq_right ht] using h₂ (prev j) t
+      · have he' := h.1 e he
+        rcases hsplit e he hL hR with ⟨rfl, rfl⟩ | hm | hm
+        · simpa only [ha, hb] using sum_midpoint_failures hk z
+        · simpa only [hleft _ hm, hleft _ (he'.le.trans hm)] using
+            (prev.sum_comp _).trans (hf₁ e he hL hm)
+        · simpa only [hright _ hm, hright _ (hm.trans he'.le)] using
+            (prev.sum_comp _).trans (hf₂ e he hm hR)
     · obtain rfl : b = a + 1 := by omega
-      refine ⟨fun j x t => if t ≤ a then x else step hk j x,
-        fun _ _ => by simp only [le_refl, ↓reduceIte],
-        fun _ _ => by simp only [show ¬ a + 1 ≤ a by omega, ↓reduceIte], ?_⟩
-      simp only [intervalCost, intervalWeight, intervalPairs_succ, sum_singleton, le_refl,
-        show ¬ a + 1 ≤ a by omega, ↓reduceIte, sum_step_le_const hk, le_refl]
+      have hbound (j : Fin k) (t : ℕ) : midpointLabel j t < 2 ^ k - 1 :=
+        Nat.mod_lt _ (two_pow_pred_pos hk)
+      refine ⟨fun j t => if t ≤ a then midpointLabel j z else midpointLabel j (z + 1),
+        ?_, fun _ => ite_eq_left le_rfl,
+        fun _ => ite_eq_right (by omega), fun e he hL hR => ?_⟩
+      · intro j t
+        by_cases ht : t ≤ a
+        · simpa only [ite_eq_left ht] using hbound j z
+        · simpa only [ite_eq_right ht] using hbound j (z + 1)
+      · have he' := h.1 e he
+        simpa only [show ℓ e.1 ≤ a by omega, show ¬ ℓ e.2 ≤ a by omega, ↓reduceIte] using
+          sum_midpoint_failures hk z
 
 /-! ### Depth-reduction step -/
 
@@ -293,37 +249,19 @@ vertices (at most `2 ^ k - 2` edges). -/
 theorem exists_sdiff_grading {V : Type*} [DecidableEq V] {E : Finset (V × V)} {ℓ : V → ℕ}
     (h : IsValiantSPLabeling E ℓ) {k : ℕ} (hk : 1 ≤ k) :
     ∃ F ⊆ E, k * #F ≤ #E ∧ ∃ g : V → ℕ, IsGrading (E \ F) (2 ^ k - 1) g := by
-  let M : ℕ := E.sup (fun e => ℓ e.2) + 1
-  let w : ℕ → ℕ → ℕ := fun u v => #{e ∈ E | (ℓ e.1, ℓ e.2) = (u, v)}
-  have hmaps : ∀ e ∈ E, (ℓ e.1, ℓ e.2) ∈ intervalPairs 0 M := fun e he =>
-    mem_intervalPairs.2 ⟨Nat.zero_le _, h.1 e he,
-      (le_sup (f := fun e => ℓ e.2) he).trans (Nat.le_succ _)⟩
-  have hweight : intervalWeight w 0 M = #E := Finset.card_eq_sum_card_fiberwise hmaps |>.symm
-  have hw : NonCrossing w := fun u₁ v₁ u₂ v₂ h1 h2 => by
-    obtain ⟨e₁, he₁⟩ := card_pos.1 h1
-    obtain ⟨e₂, he₂⟩ := card_pos.1 h2
-    rw [mem_filter, Prod.mk.injEq] at he₁ he₂
-    exact he₁.2.1 ▸ he₁.2.2 ▸ he₂.2.1 ▸ he₂.2.2 ▸ h.2 e₁ he₁.1 e₂ he₂.1
-  obtain ⟨g, _, _, hsum⟩ := exists_interval_grading_family hw hk M 0 M rfl (Nat.succ_pos _)
-  have hD : 0 < 2 ^ k - 1 := two_pow_pred_pos hk
-  let cost : Fin k × Fin (2 ^ k - 1) → ℕ := fun p => intervalCost w 0 M (g p.1 p.2)
-  obtain ⟨⟨j₀, x₀⟩, _, hmin⟩ := exists_min_image univ cost ⟨(⟨0, hk⟩, ⟨0, hD⟩), mem_univ _⟩
-  let F : Finset (V × V) := E.filter fun e => g j₀ x₀ (ℓ e.2) ≤ g j₀ x₀ (ℓ e.1)
-  have hF_card : #F = cost (j₀, x₀) := by
-    rw [Finset.card_filter, ← Finset.sum_fiberwise_of_maps_to hmaps]
-    refine sum_congr rfl fun p _ => ?_
-    rw [sum_congr rfl (g := fun _ => if g j₀ x₀ p.2 ≤ g j₀ x₀ p.1 then 1 else 0) fun e he => by
-      rcases Prod.mk.inj (mem_filter.1 he).2 with ⟨h1, h2⟩
-      rw [h1, h2], sum_const, smul_eq_mul, mul_ite, mul_one, mul_zero]
-  refine ⟨F, filter_subset _ _, Nat.le_of_mul_le_mul_left ?_ hD,
-    fun v => (g j₀ x₀ (ℓ v)).val, fun v => (g j₀ x₀ (ℓ v)).isLt, fun e he => ?_⟩
-  · have hle := card_nsmul_le_sum univ cost _ hmin
-    simp only [card_univ, Fintype.card_prod, Fintype.card_fin, smul_eq_mul,
-      Fintype.sum_prod_type] at hle
-    rw [hF_card, ← mul_assoc, mul_comm (2 ^ k - 1) k]
-    exact hle.trans (hweight ▸ hsum)
-  · rw [mem_sdiff, mem_filter] at he
-    exact Fin.lt_def.1 (lt_of_not_ge fun hle => he.2 ⟨he.1, hle⟩)
+  let M := E.sup (fun e => ℓ e.2) + 1
+  obtain ⟨g, hg, _, _, hfail⟩ := exists_interval_grading_family h hk M 0 M rfl (Nat.succ_pos _) 0
+  let F (j : Fin k) := E.filter fun e => g j (ℓ e.2) ≤ g j (ℓ e.1)
+  have hsum : ∑ j : Fin k, #(F j) = #E := by
+    simp only [F, Finset.card_filter]
+    rw [sum_comm, card_eq_sum_ones E]
+    exact sum_congr rfl fun e he =>
+      hfail e he (Nat.zero_le _) ((le_sup (f := fun e => ℓ e.2) he).trans (Nat.le_succ _))
+  obtain ⟨j, -, hj⟩ := exists_min_image univ (fun j => #(F j)) ⟨⟨0, hk⟩, mem_univ _⟩
+  refine ⟨F j, filter_subset _ _, ?_, fun v => g j (ℓ v), fun v => hg j _, fun e he => ?_⟩
+  · simpa only [card_univ, Fintype.card_fin, smul_eq_mul, hsum] using
+      card_nsmul_le_sum univ (fun i => #(F i)) #(F j) hj
+  · exact lt_of_not_ge fun hle => (mem_sdiff.1 he).2 (mem_filter.2 ⟨(mem_sdiff.1 he).1, hle⟩)
 
 end IsValiantSPLabeling
 

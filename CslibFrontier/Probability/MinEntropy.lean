@@ -9,8 +9,11 @@ module
 
 public import CslibFrontier.Probability.Collision
 public import CslibFrontier.Probability.Entropy
+import CslibFrontier.Foundations.Probability.Mode
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.RealExpect
+import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.StatisticalDistance
 
@@ -120,12 +123,38 @@ theorem collisionProbability_le_rpow_neg_minEntropy (p : PMF α) :
     collisionProbability p ≤ 2 ^ (-minEntropy p) :=
   collisionProbability_le_of_mass_le p (toReal_apply_le_rpow_neg_minEntropy p)
 
-/-- On a finite type the least information content is attained by some possible outcome. -/
-theorem exists_surprisal_eq_minEntropy [Finite α] (p : PMF α) :
+/-- The least information content is attained by some possible outcome. -/
+theorem exists_surprisal_eq_minEntropy (p : PMF α) :
     ∃ a ∈ p.support, surprisal p a = minEntropy p := by
-  have : Nonempty p.support := p.support_nonempty.to_subtype
-  obtain ⟨⟨a, ha⟩, h⟩ := exists_eq_ciInf_of_finite (f := fun a : p.support => surprisal p a)
-  exact ⟨a, ha, h⟩
+  obtain ⟨a, ha, hmax⟩ := exists_mode p
+  refine ⟨a, ha, le_antisymm ((le_minEntropy_iff p).mpr fun b => ?_)
+    (minEntropy_le_surprisal p ha)⟩
+  exact (ENNReal.toReal_mono (p.apply_ne_top a) (hmax b)).trans
+    ((le_surprisal_iff_mass_le p ha).mp le_rfl)
+
+/-- The optimal success probability of an independent random guess is
+two to the negative min-entropy. A deterministic mode attains it
+[PolyanskiyWu2025, CUP prepublication 2024-08-16, p. 57, (3.16)–(3.17)]. -/
+theorem isGreatest_independent_guess (p : PMF α) :
+    IsGreatest (Set.range fun q : PMF α =>
+      ((q.bind fun a => p.map (a, ·)).toOuterMeasure {z | z.1 = z.2}).toReal)
+      ((2 : ℝ) ^ (-minEntropy p)) := by
+  have he (a : α) : (p.map (a, ·)).toOuterMeasure {z | z.1 = z.2} = p a := by
+    rw [PMF.toOuterMeasure_map_apply,
+      show (fun b => (a, b)) ⁻¹' {z : α × α | z.1 = z.2} = {a} by ext; simp [eq_comm],
+      PMF.toOuterMeasure_apply_singleton]
+  constructor
+  · obtain ⟨a, ha, h⟩ := exists_surprisal_eq_minEntropy p
+    refine ⟨PMF.pure a, ?_⟩
+    dsimp only
+    rw [PMF.pure_bind, he, ← h, surprisal, neg_neg, Real.rpow_logb (by norm_num)
+      (by norm_num) (ENNReal.toReal_pos ha (PMF.apply_ne_top _ _))]
+  rintro _ ⟨q, rfl⟩
+  apply ENNReal.toReal_le_of_le_ofReal (by positivity)
+  refine toOuterMeasure_bind_le _ _ _ fun a => ?_
+  rw [he]
+  simpa only [ENNReal.ofReal_toReal (PMF.apply_ne_top _ _)] using
+    ENNReal.ofReal_le_ofReal (toReal_apply_le_rpow_neg_minEntropy p a)
 
 /-- Min-entropy is at most Shannon entropy, which averages the information content. -/
 theorem minEntropy_le_entropy [Finite α] (p : PMF α) : minEntropy p ≤ entropy p := by
@@ -185,13 +214,7 @@ theorem le_minEntropy_map_snd [Fintype α] (Q : PMF (α × β))
   have hcard_pos : (0 : ℝ) < Fintype.card α := Nat.cast_pos.mpr Fintype.card_pos
   rw [le_minEntropy_iff] at hQ ⊢
   intro y
-  have hsum : ((Q.map Prod.snd) y).toReal = ∑ a : α, (Q (a, y)).toReal := by
-    rw [show (Q.map Prod.snd) y = ∑ a : α, Q (a, y) by
-      rw [PMF.map_apply, tsum_prod', tsum_fintype]
-      exact Finset.sum_congr rfl fun a _ => by
-        rw [tsum_eq_single y (fun b hb => ite_eq_right (Ne.symm hb)), ite_eq_left rfl],
-      ENNReal.toReal_sum fun a _ => PMF.apply_ne_top Q (a, y)]
-  rw [hsum]
+  rw [map_snd_apply, tsum_fintype, ENNReal.toReal_sum fun a _ => PMF.apply_ne_top Q (a, y)]
   calc ∑ a : α, (Q (a, y)).toReal
       ≤ ∑ _a : α, (2 : ℝ) ^ (-(k + Real.logb 2 (Fintype.card α))) :=
         Finset.sum_le_sum fun a _ => hQ (a, y)

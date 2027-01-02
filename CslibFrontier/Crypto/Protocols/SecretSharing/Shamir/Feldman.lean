@@ -297,6 +297,26 @@ constant-term commitment `pk0` and shares `shares : L → F` on `L`. -/
     (k : Fin (params.threshold + 1)) : G :=
   interpCoeffCommit params L pk0 (fun i => if hi : i ∈ L then shares ⟨i, hi⟩ • g else 0) k
 
+/-- The constant-term entry (`k = 0`) of `interpCoeffCommitOfShares` recovers `pk0`. -/
+theorem interpCoeffCommitOfShares_zero [DecidableEq Party]
+    (params : Params F Party) (g : G) (L : Finset Party) (pk0 : G) (shares : L → F) :
+    interpCoeffCommitOfShares params g L pk0 shares 0 = pk0 := by
+  have hnone : none ∈ Finset.insertNone L := Finset.mem_insertNone.mpr (by simp)
+  have h0_none : (Lagrange.basis (Finset.insertNone L) params.pointOrZero none).coeff 0 = 1 := by
+    rw [_root_.Polynomial.coeff_zero_eq_eval_zero, ← params.pointOrZero_none]
+    exact Lagrange.eval_basis_self params.pointOrZero_injective.injOn hnone
+  have h0_some (l : Party) :
+      (Lagrange.basis (Finset.insertNone L) params.pointOrZero (some l)).coeff 0 = 0 := by
+    rw [_root_.Polynomial.coeff_zero_eq_eval_zero]
+    simpa only [params.pointOrZero_none] using
+      Lagrange.eval_basis_of_ne (v := params.pointOrZero) (Option.some_ne_none l) hnone
+  simp only [interpCoeffCommitOfShares, interpCoeffCommit, Fin.val_zero, h0_none, one_smul]
+  have hsum : ∑ l ∈ L,
+      (Lagrange.basis (Finset.insertNone L) params.pointOrZero (some l)).coeff 0 •
+        (if hl : l ∈ L then shares ⟨l, hl⟩ • g else 0) = 0 :=
+    Finset.sum_eq_zero fun l _ => by rw [h0_some l, zero_smul]
+  rw [hsum, add_zero]
+
 /-- Exactness of `interpCoeffCommitOfShares` on honest Shamir shares `share params r secret`. -/
 theorem interpCoeffCommitOfShares_eq_commit [DecidableEq Party] (params : Params F Party)
     (g : G) {L : Finset Party} (hL : params.threshold ≤ L.card) (secret : F)

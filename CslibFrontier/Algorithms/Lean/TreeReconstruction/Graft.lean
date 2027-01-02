@@ -64,31 +64,47 @@ def graft (t : WeightedTree α) (i j : α) (x y : ℚ≥0) : WeightedTree α :=
   | leaf a => if a = j then fork x (leaf i) y (leaf j) else leaf a
   | fork u l v r => fork u (l.graft i j x y) v (r.graft i j x y)
 
-private theorem graft_missing (t : WeightedTree α) {i j : α} {x y : ℚ≥0}
-    (h : j ∉ t.leaves) : t.graft i j x y = t := by
-  induction t with
-  | leaf a => simp [leaves] at h; simp [graft, Ne.symm h]
-  | fork u l v r ihl ihr =>
-    simp only [leaves, List.mem_append, not_or] at h
-    rw [graft, ihl h.1, ihr h.2]
-
 private theorem crossing_project {s s' : List α} {i j : α} (hi : i ∉ s)
-    (h : ∀ a, a ∈ s' ↔ (a = i ∧ j ∈ s) ∨ a ∈ s) (w : ℚ≥0) (a b : α) :
+    (p : s'.Perm (if j ∈ s then i :: s else s)) (w : ℚ≥0) (a b : α) :
     crossing w s' a b = crossing w s (if a = i then j else a) (if b = i then j else b) := by
   have mem (z : α) : z ∈ s' ↔ (if z = i then j else z) ∈ s := by
-    by_cases hz : z = i <;> simp [h, hz, hi]
+    rw [p.mem_iff]
+    by_cases hj : j ∈ s <;> by_cases hz : z = i <;> simp [hj, hz, hi]
   simp only [crossing, mem]
 
-private theorem path_missing (t : WeightedTree α) {i j : α}
-    (hi : i ∉ t.leaves) (hj : j ∉ t.leaves) (a b : α) :
-    t.pathLength a b = t.pathLength (if a = i then j else a) (if b = i then j else b) := by
+private theorem graft_spec_conditional (t : WeightedTree α) {i j : α} (x y : ℚ≥0)
+    (hn : t.leaves.Nodup) (hi : i ∉ t.leaves) :
+    (t.graft i j x y).leaves.Perm (if j ∈ t.leaves then i :: t.leaves else t.leaves) ∧
+    ∀ a b, (t.graft i j x y).pathLength a b =
+      t.pathLength (if a = i then j else a) (if b = i then j else b) +
+        (if j ∈ t.leaves then crossing x [i] a b + crossing y [j] a b else 0) := by
   induction t with
-  | leaf => rfl
+  | leaf z =>
+    by_cases hz : z = j
+    · subst z
+      simp [graft, leaves, pathLength]
+    · simp [graft, leaves, pathLength, hz, Ne.symm hz]
   | fork u l v r ihl ihr =>
-    simp only [leaves, List.mem_append, not_or] at hi hj
-    rw [pathLength, pathLength, ihl hi.1 hj.1, ihr hi.2 hj.2,
-      crossing_project (j := j) (s' := l.leaves) hi.1 (fun z => by simp [hj.1]),
-      crossing_project (j := j) (s' := r.leaves) hi.2 (fun z => by simp [hj.2])]
+    simp only [leaves, List.nodup_append, List.mem_append, not_or] at hn hi
+    obtain ⟨nl, nr, disj⟩ := hn
+    obtain ⟨pl, dl⟩ := ihl nl hi.1
+    obtain ⟨pr, dr⟩ := ihr nr hi.2
+    have not_right (hl : j ∈ l.leaves) : j ∉ r.leaves := fun hr => disj j hl j hr rfl
+    simp only [graft, leaves, List.mem_append]
+    refine ⟨?_, fun a b => ?_⟩
+    · have p := pl.append pr
+      by_cases hl : j ∈ l.leaves
+      · simpa [hl, not_right hl] using p
+      · by_cases hr : j ∈ r.leaves
+        · simp only [hl, hr, false_or, ite_false, ite_true] at p ⊢
+          exact p.trans List.perm_middle
+        · simpa [hl, hr] using p
+    · rw [pathLength, pathLength, dl, dr, crossing_project hi.1 pl, crossing_project hi.2 pr]
+      by_cases hl : j ∈ l.leaves
+      · simp only [hl, not_right hl, true_or, ite_true, ite_false]
+        abel
+      · simp only [hl, false_or, ite_false]
+        abel
 
 /-- Grafting adds exactly one label. Every old edge sees the new label as `j`,
 and only the two new pendant edges can contribute additional length. This also
@@ -99,36 +115,7 @@ theorem graft_spec (t : WeightedTree α) {i j : α} (x y : ℚ≥0)
     ∀ a b, (t.graft i j x y).pathLength a b =
       t.pathLength (if a = i then j else a) (if b = i then j else b) +
         crossing x [i] a b + crossing y [j] a b := by
-  induction t with
-  | leaf z =>
-    simp only [leaves, List.mem_singleton] at hj
-    subst z
-    simp [graft, leaves, pathLength]
-  | fork u l v r ihl ihr =>
-    simp only [leaves, List.nodup_append, List.mem_append, not_or] at hn hi hj
-    obtain ⟨nl, nr, disj⟩ := hn
-    rw [graft, leaves, leaves]
-    rcases hj with hl | hr
-    · have hr : j ∉ r.leaves := fun h => disj j hl j h rfl
-      obtain ⟨p, d⟩ := ihl nl hi.1 hl
-      rw [graft_missing r hr]
-      refine ⟨p.append_right _, fun a b => ?_⟩
-      rw [pathLength, pathLength, d,
-        crossing_project (j := j) (s' := (l.graft i j x y).leaves) hi.1
-          (fun z => by simp [p.mem_iff, hl]),
-        path_missing r hi.2 hr a b,
-        crossing_project (j := j) (s' := r.leaves) hi.2 (fun z => by simp [hr])]
-      abel
-    · have hl : j ∉ l.leaves := fun h => disj j h j hr rfl
-      obtain ⟨p, d⟩ := ihr nr hi.2 hr
-      rw [graft_missing l hl]
-      refine ⟨(p.append_left _).trans List.perm_middle, fun a b => ?_⟩
-      rw [pathLength, pathLength, d,
-        path_missing l hi.1 hl a b,
-        crossing_project (j := j) (s' := l.leaves) hi.1 (fun z => by simp [hl]),
-        crossing_project (j := j) (s' := (r.graft i j x y).leaves) hi.2
-          (fun z => by simp [p.mem_iff, hr])]
-      abel
+  simpa only [ite_eq_left hj, add_assoc] using graft_spec_conditional t (j := j) x y hn hi
 
 -- Graft on the right with a zero retained limb. The left sibling path is unchanged.
 private def sample : WeightedTree ℕ :=

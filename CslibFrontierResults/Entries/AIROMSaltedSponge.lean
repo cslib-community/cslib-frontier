@@ -32,7 +32,8 @@ register_result "airom-salted-sponge-collision" where
     public salt (a, c0) in Salt x C and initial state (0, c0), proves the unconditional \
     (P, T)-BF-ROM collision bound \
     (q + 1) * P / (|Salt| * |C|) + q * (q - 1) / (2 * |R|) + q * (q + 1) / (2 * |C|) \
-    (q = T + 2 * L) via a generalized Claim 7.8 ([KatzLindell2020], Section 7.3.3) reduction \
+    (q = T + 2 * L) via a generalized Claim 7.8 ([KatzLindell2020], Section 7.3.3; locator not \
+    verified) reduction \
     and cylinder-level bad-event analysis. Reduces pointwise to the first output block before \
     presampling so the AI-ROM bounds depend only on T + 2 * L (independent of k) and lifts to \
     (S, T)-AI-ROM adversaries for arbitrary real slack (including slack <= 0). Establishes an \

@@ -22,13 +22,22 @@ when it has not been claimed. So the instances on which a given player has a win
 problem in `PSPACE` when the cells, the winning rule on the boards of plays and the player are
 polynomial-time (`Cslib.Complexity.PositionalGame.exists_isWinning_mem_PSPACE`).
 
+`Cslib.Complexity.PositionalGame.setCompleted` and
+`Cslib.Complexity.PositionalGame.setCompleted_iff` factor the common polynomial-time check of
+whether a player has claimed every in-board cell of some set in a hypergraph (shared by
+`AvoiderEnforcer` and `MakerBreaker`).
+
 ## Main definitions
 
 * `Cslib.Complexity.PositionalGame.family`: a family of positional games as a family of games given
   by computable rules.
+* `Cslib.Complexity.PositionalGame.setCompleted`: whether the player moving on `ownerFirst` turns
+  has completed some set from `sets` restricted to `cells`.
 
 ## Main results
 
+* `Cslib.Complexity.PositionalGame.setCompleted_iff`: `setCompleted` agrees with set completion on
+  `Board.ofHistory`.
 * `Cslib.Complexity.PositionalGame.exists_isWinning_mem_PSPACE`: the instances on which a given
   player has a winning strategy form a problem in `PSPACE`.
 -/
@@ -42,6 +51,42 @@ namespace PositionalGame
 open GameTheory GameTheory.Positional Turing.MultiTapeTM
 
 variable {α : Type} {P : Type*}
+
+/-- Whether the player moving at even positions (`ownerFirst = true`) or odd positions
+(`ownerFirst = false`) of `h` has claimed every in-board cell of some set in `sets`. -/
+def setCompleted (cells : List ℕ) (sets : List (List ℕ)) (ownerFirst : Bool) (h : List ℕ) : Bool :=
+  sets.any fun s => s.all fun c =>
+    !decide (c ∈ cells) || (decide (c ∈ h) && ((h.idxOf c % 2 == 0) == ownerFirst))
+
+private theorem ofHistory_eq_owner_iff {owner opponent : P} (hne : opponent ≠ owner)
+    {ownerFirst : Bool} {h : List ℕ} {c : ℕ} :
+    Board.ofHistory (if ownerFirst then owner else opponent)
+        (if ownerFirst then opponent else owner) h c = some owner ↔
+      c ∈ h ∧ (h.idxOf c % 2 == 0) = ownerFirst := by
+  simp only [Board.ofHistory, Nat.even_iff]
+  by_cases hc : c ∈ h <;> cases ownerFirst <;> by_cases he : h.idxOf c % 2 = 0 <;>
+    simp [hc, he, hne]
+
+/-- `setCompleted` holds iff `owner` has claimed every in-board cell of some set in `sets` on
+`Board.ofHistory`. -/
+theorem setCompleted_iff {owner opponent : P} (hne : opponent ≠ owner)
+    {cells : List ℕ} {sets : List (List ℕ)} {ownerFirst : Bool} {h : List ℕ} :
+    setCompleted cells sets ownerFirst h = true ↔
+      ∃ j : Fin sets.length, ∀ c ∈ sets[j].toFinset ∩ cells.toFinset,
+        Board.ofHistory (if ownerFirst then owner else opponent)
+          (if ownerFirst then opponent else owner) h c = some owner := by
+  simp only [setCompleted, ofHistory_eq_owner_iff hne, List.any_eq_true, List.all_eq_true,
+    Finset.mem_inter, List.mem_toFinset, Bool.or_eq_true, Bool.not_eq_true',
+    decide_eq_false_iff_not, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, and_imp]
+  constructor
+  · rintro ⟨s, hs, hw⟩
+    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hs
+    exact ⟨⟨j, hj⟩, fun c hc hcc => (hw c hc).resolve_left (not_not.2 hcc)⟩
+  · rintro ⟨j, hj⟩
+    refine ⟨_, List.getElem_mem j.isLt, fun c hc => ?_⟩
+    by_cases hcc : c ∈ cells
+    · exact Or.inr (hj c hc hcc)
+    · exact Or.inl hcc
 
 /-- **A family of positional games as a family of games given by computable rules**: the
 positional game on the cells `cells x` in which `first x` moves first against `second x` and

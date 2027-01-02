@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Algorithms.TemporalNetworks.Conditional.ReactionTime
 public import CslibFrontier.Algorithms.TemporalNetworks.Conditional.StrictHorizon
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Policy.Structural
 public import Mathlib.Data.List.MinMax
 
 /-!
@@ -81,6 +81,8 @@ public section
 namespace Cslib.Complexity
 
 open Turing.MultiTapeTM Algorithms.TemporalNetworks
+open scoped EncodingPolicy.Structural EncodingPolicy.BinaryNat
+attribute [local encoding_rule] encIntBin
 
 /-- A constraint of a conditional network. -/
 structure ConditionalConstraint where
@@ -95,8 +97,11 @@ structure ConditionalConstraint where
   deriving DecidableEq, Repr
 
 /-- Numbers in binary, the bound in signed binary, and a list of literals. -/
-enc_structure encConditionalConstraint : ConditionalConstraint where
-  source : encNat, target : encNat, bound : encIntBin, label : (encList (encProd encNat encBool))
+derive_encoding encConditionalConstraint : ConditionalConstraint
+
+private example (c : ConditionalConstraint) : encConditionalConstraint c =
+    encProd encNat (encProd encNat (encProd encIntBin (encList (encProd encNat encBool))))
+      (c.source, c.target, c.bound, c.label) := rfl
 
 /-- A conditional network with integers as bounds. -/
 structure ConditionalNetwork where
@@ -114,9 +119,12 @@ structure ConditionalNetwork where
 namespace ConditionalNetwork
 
 /-- Lists of numbers in binary, and a list of constraints. -/
-enc_structure enc : ConditionalNetwork where
-  zero : encNat, observations : (encList encNat), others : (encList encNat),
-  constraints : (encList encConditionalConstraint)
+derive_encoding enc : ConditionalNetwork
+
+private example (N : ConditionalNetwork) : enc N =
+    encProd encNat (encProd (encList encNat)
+      (encProd (encList encNat) (encList encConditionalConstraint)))
+      (N.zero, N.observations, N.others, N.constraints) := rfl
 
 /-! ### Networks -/
 
@@ -344,11 +352,15 @@ structure DelayedNetwork where
   reactionTime : ℤ
   deriving DecidableEq, Repr
 
+open scoped ConditionalNetwork
+
 namespace DelayedNetwork
 
 /-- The network, and the time in signed binary. -/
-enc_structure enc : DelayedNetwork where
-  network : ConditionalNetwork.enc, reactionTime : encIntBin
+derive_encoding enc : DelayedNetwork
+
+private example (N : DelayedNetwork) : enc N =
+    encProd ConditionalNetwork.enc encIntBin (N.network, N.reactionTime) := rfl
 
 /-- The networks with a viable strategy that needs the given positive time to react to an
 observation. Every proposition has its own observation. -/
@@ -376,8 +388,11 @@ structure PointLabeledNetwork where
 namespace PointLabeledNetwork
 
 /-- The network, and a list of pairs of numbers in binary with a bit. -/
-enc_structure enc : PointLabeledNetwork where
-  network : ConditionalNetwork.enc, labels : (encList (encProd (encProd encNat encNat) encBool))
+derive_encoding enc : PointLabeledNetwork
+
+private example (N : PointLabeledNetwork) : enc N =
+    encProd ConditionalNetwork.enc (encList (encProd (encProd encNat encNat) encBool))
+      (N.network, N.labels) := rfl
 
 /-- The network, if an observation can only be used later. -/
 @[expose] def toLabeledCSTN (K : Type*) [IntCast K] [LinearOrder K] (N : PointLabeledNetwork) :

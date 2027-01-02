@@ -44,10 +44,11 @@ expose caller-supplied `AdaptiveProtocol.view` snapshots.
 * `Cslib.Crypto.Protocols.UC.composeAdaptive_isBounded`,
   `Cslib.Crypto.Protocols.UC.absorbAdaptiveHybrid_isQueryBounded_at`,
   `Cslib.Crypto.Protocols.UC.isExtQueryBounded_liftSimSubNet`,
-  `Cslib.Crypto.Protocols.UC.isExtQueryBounded_adaptiveHybridSim`: concrete non-polynomial
+  `Cslib.Crypto.Protocols.UC.isExtQueryBounded_adaptiveHybridSim`,
+  `Cslib.Crypto.Protocols.UC.isExtQueryBounded_compAdaptiveHybridSim`: concrete non-polynomial
   call-budget preservation for `composeAdaptive` (via `adaptiveCompSimBound`) and
   `absorbAdaptiveHybrid` (via `adaptiveAbsorbBound`), plus external-query budgets for
-  `liftSimSubNet` and `adaptiveHybridSim`.
+  `liftSimSubNet`, `adaptiveHybridSim`, and `compAdaptiveSim`.
 * `Cslib.Crypto.Protocols.UC.composeAdaptive_dummy_indistinguishableWithin_of_corruptSync`,
   `Cslib.Crypto.Protocols.UC.composeAdaptive_indistinguishableWithin_of_corruptSync`: concrete
   `CorruptSync` adaptive composition using `adaptiveAbsorbBound` without `.status` probe overhead.
@@ -173,6 +174,19 @@ theorem isExtQueryBounded_adaptiveHybridSim (mode : CorruptionMode) (C₀ : ℕ 
       (ProbOracleComp.IsQueryBounded.query _)).mono (by omega)
   · exact ((isExtQueryBounded_liftSimSubNet _ (hS (routedToAdaptiveNetQ q) sS)).bind
       fun _ => .pure _ 0).mono (Nat.le_succ _)
+
+/-- Composed per-activation external-query budget `(tD + 1) * tA` for
+`compAdaptiveSim (adaptiveHybridSim mode A.initial S_D) A`. -/
+theorem isExtQueryBounded_compAdaptiveHybridSim (mode : CorruptionMode)
+    {S_D : AdaptiveAdversary n SubIn SubOut NQ₂ NR₂ View₂
+      (AdaptiveNetQ n SubIn NQ₁) (AdaptiveNetR SubOut NR₁ View₁)}
+    {A : AdaptiveAdversary n In Out (NetQ ⊕ RoutedNetQ n SubIn NQ₁)
+      (NetR ⊕ RoutedNetR SubOut NR₁) (AdaptiveHybridView Viewρ View₁) AdvQ AdvR}
+    {κ tD tA : ℕ} (hSD : (S_D.machine κ).IsExtQueryBounded tD)
+    (hA : (A.machine κ).IsExtQueryBounded tA) :
+    ((compAdaptiveSim (adaptiveHybridSim mode A.initial S_D) A).machine κ).IsExtQueryBounded
+      ((tD + 1) * tA) :=
+  Nat.mul_comm tA (tD + 1) ▸ hA.comp (isExtQueryBounded_adaptiveHybridSim mode A.initial hSD)
 
 /-! ### `CorruptSync` and transitive concrete adaptive composition -/
 

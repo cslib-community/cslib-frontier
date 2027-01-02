@@ -19,25 +19,29 @@ This file proves the **anchored quantum parallel repetition theorem** of
 
 For any finite two-prover game `G` with answer alphabets `A` and `B`, any anchoring rate
 `α ∈ [0, 1]`, and any number of repetitions `n : ℕ`, the entangled value of the `n`-fold
-parallel repetition of the anchored game `G.anchored α` decays exponentially in `n`:
+parallel repetition of the anchored game `G.anchored α` satisfies
 ```
 ((G.anchored α).pow n).quantumValue ≤
   Real.exp (-(anchoredDecayConst * (α : ℝ) ^ 16 * (1 - (G.anchored α).quantumValue) ^ 9 * n /
     max (Real.log (|A| * |B|)) 1))
 ```
 with explicit universal constant `anchoredDecayConst = 1 / (8192 * 4096 ^ 8) > 0` and no
-multiplicative prefactor.
+multiplicative prefactor. This bound gives exponential decay when `α > 0` and the anchored
+game has entangled value below `1`. At `α = 0` the bound is `1`. At `α = 1` every question
+is masked, so with nonempty answer alphabets the repeated value is `1` for every `n`.
 
 Because the single-round strategy extraction in `AnchoredSingleRound` preserves the local Hilbert
 spaces `(ι, κ)` without dimension dilation, the same exponential bound also holds at fixed local
 dimensions (`quantumWinProb_anchored_pow_le`, BVY17 Theorem 6.1) for every real upper bound `v`
-with no side bounds on `α` or `v`. Substituting the exact anchoring value identity
+with no side bounds on `α` or `v`. This gives decay for `α > 0` and `v < 1`.
+Substituting the exact anchoring value identity
 `quantumValue_anchored` (and handling empty answer alphabets directly) yields
 `quantumValue_anchored_pow_le_base` directly in terms of `1 - G.quantumValue` without nonemptiness
 assumptions on `A` or `B`.
 
 The quantitative exponent `α¹⁶ * (1 - ω*(G_⊥))⁹` (and `α¹⁶ * (1 - α)¹⁸ * (1 - ω*(G))⁹` in terms
-of the unanchored game) is strictly sharper than the `α⁴⁸ * ε¹⁷` stated in BVY17 Theorem 1.3,
+of the unanchored game) improves the powers of `α` and the positive gap `ε` in BVY17
+Theorem 1.3 (`α⁴⁸ * ε¹⁷`). This is
 because `AnchoredDecay` applies Holenstein-style coordinate selection directly to the
 prepared-state bound of `AnchoredPreparedState` rather than averaging over all coordinates in a
 single round.
@@ -53,13 +57,12 @@ single round.
 * `Cslib.PCP.TwoProverGame.quantumWinProb_anchored_pow_le`: dimension-preserving anchored
   parallel repetition bound on fixed local Hilbert spaces `(ι, κ)` with no side bounds on `α` or
   `v` (BVY17 Theorem 6.1).
-* `Cslib.PCP.TwoProverGame.quantumValue_anchored_pow_le`: exponential decay of the entangled
-  value `((G.anchored α).pow n).quantumValue` with no side conditions on `α`, `n`, or alphabet
-  nonemptiness (BVY17 Theorem 1.3).
+* `Cslib.PCP.TwoProverGame.quantumValue_anchored_pow_le`: upper bound on the entangled
+  value `((G.anchored α).pow n).quantumValue` for all `α` and `n` (BVY17 Theorem 1.3).
 * `Cslib.PCP.TwoProverGame.quantumValue_anchored_pow_le_of_quantumValue_le`: value-gap form
   from `(G.anchored α).quantumValue ≤ 1 - ε`, for any real `ε`.
-* `Cslib.PCP.TwoProverGame.quantumValue_anchored_pow_le_base`: unconditional decay expressed
-  directly in terms of the unanchored game's entangled value `G.quantumValue`.
+* `Cslib.PCP.TwoProverGame.quantumValue_anchored_pow_le_base`: bound in terms of `G.quantumValue`,
+  giving decay for `0 < α < 1` and `G.quantumValue < 1`.
 
 ## References
 
@@ -117,8 +120,8 @@ theorem quantumWinProb_anchored_pow_le {X Y A B ι κ : Type*}
 /-- **Anchored quantum parallel repetition theorem**
 [Bavarian, Vidick and Yuen, Theorem 1.3][BavarianVidickYuen2022]:
 for any finite two-prover game `G`, anchoring rate `α ∈ [0, 1]`, and repetition count `n`,
-`((G.anchored α).pow n).quantumValue` decays exponentially in `n` with explicit constant
-`anchoredDecayConst > 0` and no multiplicative prefactor. -/
+the upper bound on `((G.anchored α).pow n).quantumValue` has no multiplicative prefactor.
+It decays exponentially in `n` iff `α > 0` and `(G.anchored α).quantumValue < 1`. -/
 theorem quantumValue_anchored_pow_le {X Y A B : Type*}
     [Finite X] [Finite Y] [Fintype A] [Fintype B]
     (G : TwoProverGame X Y A B) (α : I) (n : ℕ) :
@@ -131,8 +134,8 @@ theorem quantumValue_anchored_pow_le {X Y A B : Type*}
       fun T => (G.anchored α).quantumWinProb_le_quantumValue T
 
 /-- Value-gap form of `quantumValue_anchored_pow_le`: if `(G.anchored α).quantumValue ≤ 1 - ε`
-for any real `ε`, then `((G.anchored α).pow n).quantumValue` decays at rate proportional to
-`α¹⁶ * ε⁹ / max (log (|A| * |B|)) 1`. No sign assumption on `ε` is needed. -/
+for any real `ε`, the bound gives exponential decay when `α > 0` and `ε > 0`.
+For `α = 0` or `ε ≤ 0` its right-hand side is at least `1`. -/
 theorem quantumValue_anchored_pow_le_of_quantumValue_le {X Y A B : Type*}
     [Finite X] [Finite Y] [Fintype A] [Fintype B]
     (G : TwoProverGame X Y A B) (α : I) (n : ℕ) {ε : ℝ}
@@ -147,8 +150,8 @@ theorem quantumValue_anchored_pow_le_of_quantumValue_le {X Y A B : Type*}
 
 /-- Base-game form of the anchored quantum parallel repetition theorem: substituting the exact
 anchoring identity `quantumValue_anchored` (and handling empty answer alphabets directly) expresses
-the decay rate in terms of the unanchored game's entangled value `G.quantumValue`, with no
-nonemptiness assumptions on `A` or `B`. -/
+the bound in terms of `G.quantumValue`. It gives exponential decay for `0 < α < 1` and
+`G.quantumValue < 1`. At either endpoint the right-hand side is `1`. -/
 theorem quantumValue_anchored_pow_le_base {X Y A B : Type*}
     [Finite X] [Finite Y] [Fintype A] [Fintype B]
     (G : TwoProverGame X Y A B) (α : I) (n : ℕ) :

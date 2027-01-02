@@ -199,18 +199,14 @@ private theorem reference_frozen_disjoint_open {I : FixedRotationInput} (hI : Va
       (openSegment ℝ ((referenceDrawing I).vertex (Dart.vertex (f, false)))
         ((referenceDrawing I).vertex (Dart.vertex (f, true)))) :=
   Set.disjoint_left.mpr fun _ hz hw => by
-  have stored {i : Fin (subdivisionGraph I).edges.length} (hi : isFrozen I i) :
-      ((subdivide I)[i.val]'(by
-        simpa only [subdivisionGraph, List.length_map] using i.isLt)).frozen = true := by
-    simpa only [isFrozen, frame, List.getD_eq_getElem _ _
-      (by simpa only [subdivisionGraph, List.length_map] using i.isLt)] using hi
   rw [segment_eq_image_lineMap] at hz
   rw [openSegment_eq_image_lineMap] at hw
   obtain ⟨_, hs, rfl⟩ := hz
   obtain ⟨_, ht, htz⟩ := hw
   obtain ⟨_, c, _, hc, _⟩ :=
-    referenceDrawing_frozen_edge_contacts hI e f hef (stored he) (stored hf) 0 0 hs
-      ⟨ht.1.le, ht.2.le⟩
+    referenceDrawing_frozen_edge_contacts hI e f hef
+      ((frame_getD_frozen I e).symm.trans he) ((frame_getD_frozen I f).symm.trans hf)
+      0 0 hs ⟨ht.1.le, ht.2.le⟩
       ((Route.eval_line ..).trans (htz.symm.trans (Route.eval_line ..).symm))
   exact Route.not_atEnd_of_mem_Ioo _ 0 ht c hc
 
@@ -743,8 +739,7 @@ private theorem frozen_at_prescribed_vertex {I : FixedRotationInput} (hI : Valid
       simpa only [List.getD_eq_default _ none (hI.2.2.1 ▸ not_lt.mp h), Option.isSome_none] using
         hd)
   let a := (subdivisionDartEquiv I d.vertex hv).symm ⟨d, rfl⟩
-  rw [isFrozen, frame, List.getD_eq_getElem _ _
-    (by simpa only [subdivisionGraph, List.length_map] using d.1.isLt)]
+  rw [isFrozen, frame_getD_frozen]
   exact (frozen_iff_exists_subdivisionDart I d.1).mpr
     ⟨a.val,
       congrArg Prod.fst (subdivisionDart_subdivisionDartEquiv_symm I d.vertex hv ⟨d, rfl⟩).symm,

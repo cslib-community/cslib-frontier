@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.MaxFlow.BipartiteMatching
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp
+import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.UniformVertexConnectivity
 
 /-!
 # Network Flow, Edmonds–Karp, and Bipartite Matching Tests
@@ -34,7 +35,8 @@ Kernel-checked examples and non-vacuity witnesses (without `native_decide`) exer
 5. **Word-RAM runtime and output certificates:** `exists_edmondsKarp_program`,
    `exists_bipartiteMatching_program`, `exists_perfectMatching_program`, and
    `exists_minSeparator_program` instantiated at explicit word widths on non-trivial and boundary
-   inputs.
+   inputs; `exists_vertexConnectivity_program` at several widths on an hourglass and on empty,
+   singleton, complete and edgeless graphs.
 6. **Capacitated bipartite subgraphs (`exists_capacitated_subgraph_iff`):** non-uniform
    `capL`/`capR` positive witness, empty-side and zero-capacity witnesses over infinite `R = ℕ`,
    and a non-trivial negative Hall witness where all singletons and full-set capacity pass while a
@@ -47,7 +49,7 @@ namespace CslibFrontierTests.MaxFlow
 
 open Cslib.Algorithms.Lean
 open Cslib.Algorithms.Lean.MaxFlow
-open Cslib.ForMathlib.SimpleGraph (IsSeparator)
+open Cslib.ForMathlib.SimpleGraph (IsSeparator IsVertexConnected)
 
 /-! ### 1. CLRS 6-vertex network (max flow = min cut = 23) -/
 
@@ -410,6 +412,13 @@ def hourglassGraph : SimpleGraph (Fin 5) where
 instance : DecidableRel hourglassGraph.Adj := fun u v =>
   inferInstanceAs (Decidable ((u.val = 2 ∧ v.val ≠ 2) ∨ (v.val = 2 ∧ u.val ≠ 2)))
 
+/-- The exported encoder gives the order, three zero masks, five adjacency rows, and threshold. -/
+example : encodeVertexConnectivityInput hourglassGraph 7 =
+    5 :: (List.replicate 15 0 ++ [0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 1, 0, 1, 1,
+      0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 7]) := by
+  unfold encodeVertexConnectivityInput
+  decide
+
 /-- Word-RAM minimum vertex separator on `hourglassGraph` at width `12`: returns `1`, records
 `{2}` at `sepOutAddr`, and labels `{0, 1}` as `1` and `{3, 4}` as `0` at `sepSideAddr`. -/
 example : ∃ (R C pc : ℕ), 0 < C ∧ ∃ prog : Program .exact R,
@@ -509,6 +518,90 @@ example : ∃ (R C pc : ℕ), 0 < C ∧ ∃ prog : Program .exact R,
     | cons x _ => exact Fin.elim0 x
   rw [hres, hlen0] at hhalt
   exact ⟨R, C, pc, hC, prog, y, steps, hruns, hhalt, by simpa using htime⟩
+
+/-- The same exact program accepts the hourglass at `k = 1` and rejects it at `k = 2`, when
+deleting the common neighbor of its leaves disconnects the graph. It also rejects the largest
+12-bit threshold, which need not fit the smaller graph-dependent flow bound. -/
+example : ∃ (R C : ℕ), 0 < C ∧ ∃ prog : Program .exact R,
+    (∃ t, Executes 12 prog (State.init (encodeVertexConnectivityInput hourglassGraph 1)) 1 t ∧
+      t ≤ C * 6 ^ 7) ∧
+    (∃ t, Executes 13 prog (State.init (encodeVertexConnectivityInput hourglassGraph 2)) 0 t ∧
+      t ≤ C * 6 ^ 7) ∧
+    (∃ t, Executes 12 prog (State.init (encodeVertexConnectivityInput hourglassGraph 4095)) 0 t ∧
+      t ≤ C * 6 ^ 7) := by
+  have hc (v : Fin 5) : hourglassGraph.Reachable v 2 := by
+    by_cases hv : v = 2
+    · exact hv ▸ .rfl
+    · exact (show hourglassGraph.Adj v 2 from Or.inr ⟨rfl, fun h => hv (Fin.ext h)⟩).reachable
+  have h1 : IsVertexConnected hourglassGraph 1 :=
+    Cslib.ForMathlib.SimpleGraph.isVertexConnected_one.mpr
+      ⟨inferInstance, ⟨fun u v => (hc u).trans (hc v).symm⟩⟩
+  have hsep : hourglassGraph.IsVertexSeparator (0 : Fin 5) 1 {2} :=
+    SimpleGraph.isVertexSeparator_of_forall_adj (S := {0}) (by decide) (by decide)
+      (by decide) (by decide) (by decide)
+  have h2 : ¬ IsVertexConnected hourglassGraph 2 := fun h => by
+    have hle := (SimpleGraph.isVertexConnected_iff_forall_isVertexSeparator.mp h).2
+      (by decide) {2} hsep
+    exact (by decide : ¬ (2 : ℕ) ≤ 1) (by simpa only [Finset.card_singleton] using hle)
+  have hlarge : ¬ IsVertexConnected hourglassGraph 4095 := fun h => by
+    have hlt := h.card_gt
+    rw [ENat.card_eq_coe_fintype_card, Fintype.card_fin] at hlt
+    exact Nat.not_lt_of_ge (by decide : 5 ≤ 4095) (Nat.cast_lt.mp hlt)
+  obtain ⟨R, C, hC, prog, hprog⟩ := exists_vertexConnectivity_program
+  obtain ⟨r1, s1, hr1, ht1, _, ha1⟩ :=
+    hprog (w := 12) hourglassGraph 1 (by decide) (by decide)
+  obtain ⟨r2, s2, hr2, ht2, hb2, ha2⟩ :=
+    hprog (w := 13) hourglassGraph 2 (by decide) (by decide)
+  obtain ⟨r3, s3, hr3, ht3, hb3, ha3⟩ :=
+    hprog (w := 12) hourglassGraph 4095 (by decide) (by decide)
+  have hr2' : r2 = 0 := by have := mt ha2.mp h2; omega
+  have hr3' : r3 = 0 := by have := mt ha3.mp hlarge; omega
+  exact ⟨R, C, hC, prog, ⟨s1, ha1.mpr h1 ▸ hr1, ht1⟩,
+    ⟨s2, hr2' ▸ hr2, ht2⟩, ⟨s3, hr3' ▸ hr3, ht3⟩⟩
+
+example : ∃ (R C : ℕ), ∃ prog : Program .exact R,
+    (∃ t, Executes 5 prog
+      (State.init (encodeVertexConnectivityInput (⊥ : SimpleGraph (Fin 0)) 0)) 0 t ∧ t ≤ C) ∧
+    (∃ t, Executes 7 prog
+      (State.init (encodeVertexConnectivityInput (⊤ : SimpleGraph (Fin 1)) 0)) 1 t ∧
+      t ≤ C * 2 ^ 7) ∧
+    (∃ t, Executes 10 prog
+      (State.init (encodeVertexConnectivityInput (⊤ : SimpleGraph (Fin 3)) 2)) 1 t ∧
+      t ≤ C * 4 ^ 7) ∧
+    (∃ t, Executes 9 prog
+      (State.init (encodeVertexConnectivityInput (⊥ : SimpleGraph (Fin 2)) 1)) 0 t ∧
+      t ≤ C * 3 ^ 7) := by
+  have htop : IsVertexConnected (⊤ : SimpleGraph (Fin 3)) 2 := by
+    refine SimpleGraph.isVertexConnected_iff_forall_isVertexSeparator.mpr ⟨?_, ?_⟩
+    · rw [ENat.card_eq_coe_fintype_card, Fintype.card_fin]
+      exact Nat.cast_lt.mpr (by decide)
+    · intro u v huv T hT
+      obtain ⟨hu, hv, hnr⟩ := SimpleGraph.isVertexSeparator_iff_not_reachable_induce.mp hT
+      have hadj : ((⊤ : SimpleGraph (Fin 3)).induce (T : Set (Fin 3))ᶜ).Adj ⟨u, hu⟩ ⟨v, hv⟩ :=
+        huv
+      exact (hnr hadj.reachable).elim
+  have hbot : ¬ IsVertexConnected (⊥ : SimpleGraph (Fin 2)) 1 := fun h => by
+    have hsep : (⊥ : SimpleGraph (Fin 2)).IsVertexSeparator 0 1 ∅ :=
+      SimpleGraph.isVertexSeparator_of_forall_adj (S := {0}) (by decide) (by decide)
+        (by decide) (by decide) (by decide)
+    have hle := (SimpleGraph.isVertexConnected_iff_forall_isVertexSeparator.mp h).2
+      (by decide) ∅ hsep
+    exact (by decide : ¬ (1 : ℕ) ≤ 0) (by simpa only [Finset.card_empty] using hle)
+  obtain ⟨R, C, _, prog, hprog⟩ := exists_vertexConnectivity_program
+  obtain ⟨r0, s0, hr0, ht0, hb0, ha0⟩ :=
+    hprog (w := 5) (⊥ : SimpleGraph (Fin 0)) 0 (by decide) (by decide)
+  obtain ⟨r1, s1, hr1, ht1, _, ha1⟩ :=
+    hprog (w := 7) (⊤ : SimpleGraph (Fin 1)) 0 (by decide) (by decide)
+  obtain ⟨r2, s2, hr2, ht2, _, ha2⟩ :=
+    hprog (w := 10) (⊤ : SimpleGraph (Fin 3)) 2 (by decide) (by decide)
+  obtain ⟨r3, s3, hr3, ht3, hb3, ha3⟩ :=
+    hprog (w := 9) (⊥ : SimpleGraph (Fin 2)) 1 (by decide) (by decide)
+  have he : r0 ≠ 1 := fun h => (ha0.mp h).nonempty.elim Fin.elim0
+  have hr0' : r0 = 0 := by omega
+  have hr3' : r3 = 0 := by have := mt ha3.mp hbot; omega
+  have hr1' := ha1.mpr (Cslib.ForMathlib.SimpleGraph.isVertexConnected_zero.mpr ⟨0⟩)
+  exact ⟨R, C, prog, ⟨s0, hr0' ▸ hr0, by simpa using ht0⟩, ⟨s1, hr1' ▸ hr1, ht1⟩,
+    ⟨s2, ha2.mpr htop ▸ hr2, ht2⟩, ⟨s3, hr3' ▸ hr3, ht3⟩⟩
 
 end WordRAMTests
 

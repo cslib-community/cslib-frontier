@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Probability.MarkovChain.Spectral
 public import Mathlib.Analysis.Real.Sqrt
-import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.Quantile
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Data.Finset.Max
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -874,6 +872,23 @@ noncomputable def ofSymmetricWeights [DecidableEq S] (c : S → S → ℝ) (w : 
     else
       PMF.pure x
 
+/-- The transition probability from a state with positive vertex weight. -/
+theorem ofSymmetricWeights_apply_of_pos [DecidableEq S]
+    (c : S → S → ℝ) (w : S → ℝ) (hc_nn : ∀ x y, 0 ≤ c x y) (hw : ∀ x, ∑ y, c x y ≤ w x)
+    {x : S} (hx : 0 < w x) (y : S) :
+    ofSymmetricWeights c w hc_nn hw x y =
+      ENNReal.ofReal ((c x y + if y = x then w x - ∑ z, c x z else 0) / w x) := by
+  simp only [ofSymmetricWeights, dite_eq_left hx, PMF.ofFintype_apply]
+
+/-- A state with zero vertex weight stays put. -/
+theorem ofSymmetricWeights_apply_of_zero [DecidableEq S]
+    (c : S → S → ℝ) (w : S → ℝ) (hc_nn : ∀ x y, 0 ≤ c x y) (hw : ∀ x, ∑ y, c x y ≤ w x)
+    {x : S} (hx : w x = 0) (y : S) :
+    ofSymmetricWeights c w hc_nn hw x y = if y = x then 1 else 0 := by
+  have h0 : ¬ 0 < w x := by rw [hx]; exact lt_irrefl _
+  by_cases hy : y = x <;>
+    simp only [ofSymmetricWeights, dite_eq_right h0, PMF.pure_apply, hy, ↓reduceIte]
+
 private theorem toReal_mul_ofSymmetricWeights_of_ne [DecidableEq S]
     (c : S → S → ℝ) (w : S → ℝ) (hc_nn : ∀ x y, 0 ≤ c x y)
     (hw : ∀ x, ∑ y, c x y ≤ w x) (hW : 0 < ∑ x, w x) {x y : S} (hxy : x ≠ y) :
@@ -881,10 +896,8 @@ private theorem toReal_mul_ofSymmetricWeights_of_ne [DecidableEq S]
       (ofSymmetricWeights c w hc_nn hw x y).toReal = c x y / ∑ z, w z := by
   have hw_nn : ∀ z, 0 ≤ w z := fun z => (sum_nonneg fun u _ => hc_nn z u).trans (hw z)
   rw [stationaryOfWeights_apply_toReal]
-  change (w x / ∑ z, w z) * ((ofSymmetricWeights c w hc_nn hw).step x y).toReal = _
-  simp only [ofSymmetricWeights]
-  split_ifs with hx
-  · rw [PMF.ofFintype_apply, ite_eq_right hxy.symm, add_zero,
+  by_cases hx : 0 < w x
+  · rw [ofSymmetricWeights_apply_of_pos c w hc_nn hw hx, ite_eq_right hxy.symm, add_zero,
       ENNReal.toReal_ofReal (div_nonneg (hc_nn x y) hx.le)]
     field_simp [hx.ne', hW.ne']
   · have hwx0 : w x = 0 := le_antisymm (not_lt.1 hx) (hw_nn x)

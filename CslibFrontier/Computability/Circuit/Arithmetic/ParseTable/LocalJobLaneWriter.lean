@@ -175,6 +175,15 @@ a lane base. -/
 def code : Code .exact 34 :=
   .seq stepShift (.loop (.lt zero seedRem) seedCode)
 
+/-- The ten lane arguments suffice regardless of which seeds have windows. -/
+theorem regFlow_code : code.regFlow =
+    ⟨{winCfgBase, outFrame, inputBase, seedTblPtr, seedRem, sVal, prefZeros, rVal, winBuf, dst},
+      {dst, 10, 11, 12, 13, 14, 15, 16}⟩ := by
+  simp only [code, stepShift, seedCode, branchSome, branchSomeFinish, Code.regFlow,
+    Code.regFlow_rename (bank_injective _), WriteDelimitedLowBits.regFlow_code,
+    WriteFreeWindow.regFlow_code, CopyDelimitedBits.regFlow_code]
+  decide +kernel
+
 /-- Steps of `code` for the entry of one seed, for `dSub1` table rows and a shared prefix of
 `prefLen` bits. -/
 @[expose] def seedTicks (dSub1 prefLen : ℕ) : Option FreeWindowParams → ℕ

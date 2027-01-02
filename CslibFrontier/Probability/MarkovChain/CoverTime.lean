@@ -7,13 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.EffectiveResistance
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.MarkovChain.RandomWalk
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
-import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Probability.MarkovChain.WeightedCommuteTime
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Data.List.Perm.Basic
-import Mathlib.Tactic.Linarith
 
 /-!
 # Commute time and cover time of simple random walks on finite graphs
@@ -32,14 +31,12 @@ and **cover-time** upper bounds of Aleliunas–Karp–Lipton–Lovász–Rackoff
    exact cover survival `coverSurvival P t s` and expected cover time `coverTime P s`.
    Conditioning on the first visit to `v` gives the subadditivity bound
    `visitTime P (insert v S) x ≤ hittingTime P v x + visitTime P S v` (`visitTime_insert_le`).
-2. **Sharp adjacent-edge commute-time bound (`commuteTime_randomWalk_le_of_adj`):**
-   On any finite connected simple graph `G` with `m = #G.edgeFinset` edges and adjacent vertices
-   `u ~ v`, the real harmonic potential `φ(x) := (E_x[τ_v] - E_x[τ_u]) / (2 * m)` satisfies
-   `(L φ)(x) = [x = u] - [x = v]` directly from `hittingTime_eq_of_ne` and
-   `degree_add_sum_hittingTime_randomWalk`. Evaluating the Dirichlet energy
-   `∑ x, φ x * (L φ) x = (1 / 2) ∑_{x ~ y} (φ x - φ y) ^ 2` gives
-   `(φ u - φ v) ^ 2 ≤ φ u - φ v`, hence
-   `commuteTime (randomWalk G) u v = E_u[τ_v] + E_v[τ_u] ≤ 2 * #G.edgeFinset`.
+2. **Commute-time identity and adjacent-edge bound:**
+   On a finite connected simple graph with `m` edges, the expected commute time between any
+   two vertices is `2 * m * R`, where `R` is their effective resistance with unit resistors.
+   For distinct endpoints the difference of the two hitting-time functions, divided by `2 * m`,
+   solves the unit-current Laplacian equation. For adjacent vertices `R ≤ 1`, giving the sharp
+   bound `commuteTime (randomWalk G) u v ≤ 2 * #G.edgeFinset`.
 3. **Aleliunas–Karp–Lipton–Lovász–Rackoff cover-time bound (`coverTime_randomWalk_le`):**
    Every connected finite simple graph admits a spanning-tree Euler tour from any start vertex `s`
    visiting every vertex and pairing its `|V| - 1` undirected tree edges into matched forward and
@@ -61,6 +58,8 @@ and **cover-time** upper bounds of Aleliunas–Karp–Lipton–Lovász–Rackoff
   `E_x[τ_{insert v S}] ≤ E_x[τ_v] + E_v[τ_S]`.
 * `Cslib.Probability.MarkovChain.mul_coverSurvival_le_coverTime`: Markov's inequality
   `(t + 1) * P_s(τ_cov > t) ≤ E_s[τ_cov]`.
+* `Cslib.Probability.MarkovChain.commuteTime_randomWalk_eq_mul_effectiveResistance`:
+  `E_u[τ_v] + E_v[τ_u] = 2 * |E| * R_uv`, the simple-graph case of [ChandraEtAl1996], Theorem 2.1.
 * `Cslib.Probability.MarkovChain.commuteTime_randomWalk_le_of_adj`:
   `E_u[τ_v] + E_v[τ_u] ≤ 2 * |E|` for every edge `{u, v}` of a connected simple graph
   [AleliunasEtAl1979], [LevinPeres2017].
@@ -72,6 +71,9 @@ and **cover-time** upper bounds of Aleliunas–Karp–Lipton–Lovász–Rackoff
 
 * [R. Aleliunas, R. M. Karp, R. J. Lipton, L. Lovász, C. Rackoff, *Random Walks, Universal
   Traversal Sequences, and the Complexity of Maze Problems*][AleliunasEtAl1979]
+* [A. K. Chandra, P. Raghavan, W. L. Ruzzo, R. Smolensky, P. Tiwari,
+  *The Electrical Resistance of a Graph Captures its Commute and Cover Times*][ChandraEtAl1996],
+  author PDF, Theorem 2.1 (p. 6)
 * [D. A. Levin, Y. Peres, *Markov Chains and Mixing Times*, Chapter 10][LevinPeres2017]
 -/
 
@@ -297,175 +299,41 @@ private theorem visitTime_toFinset_le_sum_stepPairs :
 
 end VisitTimeAPI
 
-/-! ### Part 2: Sharp adjacent-edge commute-time bound via the harmonic potential -/
+/-! ### Part 2: Commute time and effective resistance -/
 
 section CommuteTime
 
 variable {G : SimpleGraph V} [DecidableRel G.Adj]
 
-/-- **Harmonic potential equation** for the simple random walk hitting time `h_v(x) = E_x[τ_v]`:
-for every vertex `x` of a finite connected graph `G`,
-`deg(x) * h_v(x) - ∑_{y ~ x} h_v(y) = deg(x) - (if x = v then 2 * |E| else 0)`. -/
-private theorem laplacian_hittingTime_toReal (hG : G.Connected) (v x : V) :
-    (G.degree x : ℝ) * (hittingTime (randomWalk G) v x).toReal -
-      ∑ y ∈ G.neighborFinset x, (hittingTime (randomWalk G) v y).toReal =
-      (G.degree x : ℝ) - if x = v then 2 * (#G.edgeFinset : ℝ) else 0 := by
-  have hne_top (y : V) : hittingTime (randomWalk G) v y ≠ ⊤ := hittingTime_randomWalk_ne_top hG v y
-  by_cases hxv : x = v
-  · subst hxv
-    simp only [hittingTime_self, ENNReal.toReal_zero, mul_zero, zero_sub, ↓reduceIte]
-    rcases (G.degree x).eq_zero_or_pos with hd0 | hdpos
-    · have hemp : G.neighborFinset x = ∅ := by
-        rw [← Finset.card_eq_zero, card_neighborFinset_eq_degree, hd0]
-      have hedge0 : #G.edgeFinset = 0 := by
-        have hsum := G.sum_degrees_eq_twice_card_edges
-        have hall : ∀ y : V, G.degree y = 0 := fun y => by
-          by_contra hdy
-          have hpos : 0 < G.degree y := Nat.pos_of_ne_zero hdy
-          obtain ⟨z, hz⟩ := Finset.card_pos.mp
-            (show 0 < (G.neighborFinset y).card by rwa [G.card_neighborFinset_eq_degree])
-          have hyz : G.Adj y z := (mem_neighborFinset G y z).mp hz
-          obtain ⟨p⟩ := hG x y
-          cases p with
-          | nil => exact (Nat.ne_of_gt hyz.degree_pos_left) hd0
-          | @cons _ w _ hxw _ => exact (Nat.ne_of_gt hxw.degree_pos_left) hd0
-        have h0 : ∑ y : V, G.degree y = 0 := Finset.sum_eq_zero fun y _ => hall y
-        omega
-      simp [hemp, hd0, hedge0]
-    · have hdeg_eq := degree_add_sum_hittingTime_randomWalk hG hdpos
-      ennreal_to_real at hdeg_eq
-      linarith
-  · simp only [hxv, ↓reduceIte, sub_zero]
-    have hdpos : 0 < G.degree x := by
-      obtain ⟨p⟩ := hG x v
-      cases p with
-      | nil => exact absurd rfl hxv
-      | @cons _ y _ hxy _ => exact hxy.degree_pos_left
-    have hstep := hittingTime_eq_of_ne (P := randomWalk G) hxv
-    have hdeg_ne : (G.degree x : ℝ≥0∞) ≠ 0 := by exact_mod_cast hdpos.ne'
-    have hdeg_top : (G.degree x : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
-    have hmul : (G.degree x : ℝ≥0∞) * hittingTime (randomWalk G) v x =
-        (G.degree x : ℝ≥0∞) + ∑ y ∈ G.neighborFinset x, hittingTime (randomWalk G) v y := by
-      rw [hstep, mul_add, mul_one, mul_sum]
-      congr 1
-      rw [← sum_filter_add_sum_filter_not univ (G.Adj x),
-        sum_eq_zero (s := univ.filter fun y => ¬ G.Adj x y) fun y hy => by
-          simp [randomWalk_apply_of_not_adj hdpos (mem_filter.1 hy).2],
-        add_zero, ← neighborFinset_eq_filter]
-      refine sum_congr rfl fun y hy => ?_
-      rw [randomWalk_apply_of_adj ((mem_neighborFinset G x y).1 hy), ← mul_assoc,
-        ENNReal.mul_inv_cancel hdeg_ne hdeg_top, one_mul]
-    ennreal_to_real at hmul
-    linarith
+open Cslib.ForMathlib.SimpleGraph
 
-omit [DecidableEq V] in
-/-- Discrete Green / Dirichlet energy identity for any real vertex function `φ` on `G`:
-`∑ x, φ x * (deg x * φ x - ∑_{y ~ x} φ y) = (1 / 2) * ∑ x, ∑_{y ~ x} (φ x - φ y) ^ 2`. -/
-private theorem sum_dirichlet_energy (φ : V → ℝ) :
-    ∑ x : V, φ x * ((G.degree x : ℝ) * φ x - ∑ y ∈ G.neighborFinset x, φ y) =
-      (1 / 2 : ℝ) * ∑ x : V, ∑ y ∈ G.neighborFinset x, (φ x - φ y) ^ 2 := by
-  have h1 : ∀ x : V, φ x * ((G.degree x : ℝ) * φ x - ∑ y ∈ G.neighborFinset x, φ y) =
-      ∑ y ∈ G.neighborFinset x, φ x * (φ x - φ y) := fun x => by
-    sum_ring [mul_sub, card_neighborFinset_eq_degree]
-  have hsym : ∑ x : V, ∑ y ∈ G.neighborFinset x, φ x * (φ x - φ y) =
-      ∑ x : V, ∑ y ∈ G.neighborFinset x, φ y * (φ y - φ x) := by
-    have hrew (f : V → V → ℝ) :
-        ∑ x : V, ∑ y ∈ G.neighborFinset x, f x y =
-          ∑ x : V, ∑ y : V, if G.Adj x y then f x y else 0 :=
-      sum_congr rfl fun x _ => by
-        rw [neighborFinset_eq_filter, Finset.sum_filter]
-    rw [hrew, hrew, Finset.sum_comm]
-    refine sum_congr rfl fun x _ => sum_congr rfl fun y _ => ?_
-    by_cases h : G.Adj y x
-    · simp [h, h.symm]
-    · have h' : ¬ G.Adj x y := fun hxy => h hxy.symm
-      simp [h, h']
-  have hadd :
-      (∑ x : V, ∑ y ∈ G.neighborFinset x, φ x * (φ x - φ y)) +
-        (∑ x : V, ∑ y ∈ G.neighborFinset x, φ y * (φ y - φ x)) =
-      ∑ x : V, ∑ y ∈ G.neighborFinset x, (φ x - φ y) ^ 2 := by
-    sum_ring
-  simp_rw [h1]
-  linarith
+/-- The simple-graph commute-time identity [ChandraEtAl1996, Theorem 2.1, author PDF p. 6]:
+for any two vertices of a finite connected simple graph with unit resistors, the expected commute
+time is twice the number of edges times the effective resistance. -/
+theorem commuteTime_randomWalk_eq_mul_effectiveResistance (hG : G.Connected) (u v : V) :
+    commuteTime (randomWalk G) u v =
+      2 * #G.edgeFinset * ENNReal.ofReal (effectiveResistance hG u v) := by
+  have htotal : (∑ x, ∑ y, G.adjMatrix ℝ x y) = 2 * (#G.edgeFinset : ℝ) := by
+    simp only [adjMatrix_apply, ← G.degree_eq_sum_if_adj (R := ℝ)]
+    exact_mod_cast G.sum_degrees_eq_twice_card_edges
+  have h := hittingTime_add_hittingTime_ofSymmetricWeights G.isSymm_adjMatrix
+    adjMatrix_nonneg (adjMatrix_pos_reachable hG) u v
+  dsimp only at h
+  rw [ofSymmetricWeights_adjMatrix_eq_randomWalk, htotal,
+    ← effectiveResistance_eq_weightedEffectiveResistance hG u v] at h
+  have htwo : 0 ≤ (2 : ℝ) := zero_le_two
+  simpa only [commuteTime, ENNReal.ofReal_mul (mul_nonneg htwo (Nat.cast_nonneg #G.edgeFinset)),
+    ENNReal.ofReal_mul htwo, ENNReal.ofReal_ofNat, ENNReal.ofReal_natCast] using h
 
 /-- **Adjacent-Edge Commute-Time Theorem** [AleliunasEtAl1979], [LevinPeres2017]:
 for every edge `{u, v}` of a finite connected simple graph `G`, the expected commute time between
 `u` and `v` under the simple random walk satisfies `E_u[τ_v] + E_v[τ_u] ≤ 2 * |E|`. -/
 theorem commuteTime_randomWalk_le_of_adj (hG : G.Connected) {u v : V} (huv : G.Adj u v) :
     commuteTime (randomWalk G) u v ≤ 2 * #G.edgeFinset := by
-  have hm_pos_nat : 0 < #G.edgeFinset := by
-    have hdeg := huv.degree_pos_left
-    have hsum := G.sum_degrees_eq_twice_card_edges
-    have hle : G.degree u ≤ ∑ x : V, G.degree x :=
-      Finset.single_le_sum (f := fun x => G.degree x) (fun _ _ => Nat.zero_le _) (Finset.mem_univ u)
-    omega
-  have hm_pos : (0 : ℝ) < 2 * (#G.edgeFinset : ℝ) := by positivity
-  let M : ℝ := 2 * (#G.edgeFinset : ℝ)
-  let φ : V → ℝ := fun x =>
-    ((hittingTime (randomWalk G) v x).toReal - (hittingTime (randomWalk G) u x).toReal) / M
-  have hlap : ∀ x : V, (G.degree x : ℝ) * φ x - ∑ y ∈ G.neighborFinset x, φ y =
-      (if x = u then (1 : ℝ) else 0) - (if x = v then (1 : ℝ) else 0) := fun x => by
-    have hv := laplacian_hittingTime_toReal hG v x
-    have hu := laplacian_hittingTime_toReal hG u x
-    have hsub : (G.degree x : ℝ) * ((hittingTime (randomWalk G) v x).toReal -
-          (hittingTime (randomWalk G) u x).toReal) -
-        ∑ y ∈ G.neighborFinset x, ((hittingTime (randomWalk G) v y).toReal -
-          (hittingTime (randomWalk G) u y).toReal) =
-        (if x = u then M else 0) - (if x = v then M else 0) := by
-      rw [Finset.sum_sub_distrib]
-      dsimp only [M]
-      linarith
-    have hdiv : (G.degree x : ℝ) * φ x - ∑ y ∈ G.neighborFinset x, φ y =
-        ((G.degree x : ℝ) * ((hittingTime (randomWalk G) v x).toReal -
-            (hittingTime (randomWalk G) u x).toReal) -
-          ∑ y ∈ G.neighborFinset x, ((hittingTime (randomWalk G) v y).toReal -
-            (hittingTime (randomWalk G) u y).toReal)) / M := by
-      sum_ring [φ]
-    rw [hdiv, hsub]
-    have hMne : M ≠ 0 := hm_pos.ne'
-    split_ifs <;> field_simp [hMne] <;> ring
-  have henergy_eq : ∑ x : V, φ x * ((G.degree x : ℝ) * φ x - ∑ y ∈ G.neighborFinset x, φ y) =
-      φ u - φ v := by
-    simp_rw [hlap, mul_sub, mul_ite, mul_one, mul_zero, Finset.sum_sub_distrib]
-    simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-  have hsq_le : (φ u - φ v) ^ 2 ≤ φ u - φ v := by
-    have hterm_nonneg : ∀ x : V, 0 ≤ ∑ y ∈ G.neighborFinset x, (φ x - φ y) ^ 2 := fun x =>
-      Finset.sum_nonneg fun y _ => sq_nonneg _
-    have huv_ne : u ≠ v := huv.ne
-    have hsub_pair : ({u, v} : Finset V) ⊆ Finset.univ := Finset.subset_univ _
-    have hsum_ge :
-        (∑ y ∈ G.neighborFinset u, (φ u - φ y) ^ 2) +
-          (∑ y ∈ G.neighborFinset v, (φ v - φ y) ^ 2) ≤
-        ∑ x : V, ∑ y ∈ G.neighborFinset x, (φ x - φ y) ^ 2 := by
-      calc (∑ y ∈ G.neighborFinset u, (φ u - φ y) ^ 2) +
-            (∑ y ∈ G.neighborFinset v, (φ v - φ y) ^ 2)
-          = ∑ x ∈ ({u, v} : Finset V), ∑ y ∈ G.neighborFinset x, (φ x - φ y) ^ 2 := by
-            rw [Finset.sum_pair huv_ne]
-        _ ≤ ∑ x : V, ∑ y ∈ G.neighborFinset x, (φ x - φ y) ^ 2 :=
-            Finset.sum_le_sum_of_subset_of_nonneg hsub_pair fun x _ _ => hterm_nonneg x
-    have hu_ge : (φ u - φ v) ^ 2 ≤ ∑ y ∈ G.neighborFinset u, (φ u - φ y) ^ 2 :=
-      Finset.single_le_sum (f := fun y => (φ u - φ y) ^ 2) (fun _ _ => sq_nonneg _)
-        ((mem_neighborFinset G u v).mpr huv)
-    have hv_ge : (φ v - φ u) ^ 2 ≤ ∑ y ∈ G.neighborFinset v, (φ v - φ y) ^ 2 :=
-      Finset.single_le_sum (f := fun y => (φ v - φ y) ^ 2) (fun _ _ => sq_nonneg _)
-        ((mem_neighborFinset G v u).mpr huv.symm)
-    have hsym_sq : (φ v - φ u) ^ 2 = (φ u - φ v) ^ 2 := by ring
-    calc (φ u - φ v) ^ 2
-        ≤ (1 / 2 : ℝ) * ∑ x : V, ∑ y ∈ G.neighborFinset x, (φ x - φ y) ^ 2 := by linarith
-      _ = ∑ x : V, φ x * ((G.degree x : ℝ) * φ x - ∑ y ∈ G.neighborFinset x, φ y) :=
-          (sum_dirichlet_energy φ).symm
-      _ = φ u - φ v := henergy_eq
-  have hdiff_le_one : φ u - φ v ≤ 1 := by nlinarith
-  have hdiff_eq : φ u - φ v =
-      ((hittingTime (randomWalk G) v u).toReal + (hittingTime (randomWalk G) u v).toReal) / M := by
-    simp only [φ, hittingTime_self, ENNReal.toReal_zero, sub_zero, zero_sub]
-    ring
-  rw [hdiff_eq, div_le_one hm_pos] at hdiff_le_one
-  have hfin1 : hittingTime (randomWalk G) v u ≠ ⊤ := hittingTime_randomWalk_ne_top hG v u
-  have hfin2 : hittingTime (randomWalk G) u v ≠ ⊤ := hittingTime_randomWalk_ne_top hG u v
-  rw [commuteTime]
-  ennreal_to_real
-  exact hdiff_le_one
+  rw [commuteTime_randomWalk_eq_mul_effectiveResistance hG]
+  simpa only [ENNReal.ofReal_one, mul_one] using
+    mul_le_mul_right (ENNReal.ofReal_le_ofReal (effectiveResistance_le_one_of_adj hG huv))
+      (2 * (#G.edgeFinset : ℝ≥0∞))
 
 end CommuteTime
 

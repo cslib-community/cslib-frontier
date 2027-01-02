@@ -667,10 +667,10 @@ private theorem hmacMDPhase2One_bad_le {H B : Type}
         {x | x.2.bad = true} ≤ (ms.length * (2 * t.table.length + ms.length) : ℕ) * δ := by
     change ((hmacMDPhase2Blocks iv ipad opad embedInv ivIn ms).run t).toOuterMeasure _ ≤ _
     rw [hmacMDPhase2Blocks_eq_foldlM]
-    simpa only [List.map_const', List.sum_replicate, smul_eq_mul, mul_one] using
+    simpa only [List.map_const', List.sum_replicate, smul_eq_mul, mul_one, add_zero] using
       foldlM_toOuterMeasure_bad_quad_le
         (step := fun acc b => hmacMDPhase1Handler iv ipad opad embedInv (.inr (.inr (acc, b))))
-        (bad := fun s => s.bad = true) (fun _ => 1) (fun s => s.table.length) δ
+        (bad := fun s => s.bad = true) (fun _ => 1) (fun s => s.table.length) 0 δ
         (fun acc b s hsb => hP (acc, b) s (Bool.eq_false_iff.mpr hsb))
         (fun acc b s _ x hx _ => (hmacMDPhase1_P_grow iv ipad opad embedInv (acc, b) s hx).1)
         ms ivIn t (by simp [ht])
@@ -695,7 +695,7 @@ private theorem hmacMDPhase2All_bad_le {H B : Type}
   refine foldlM_toOuterMeasure_bad_quad_le
     (step := fun (_ : Unit) ms =>
       (fun _ : H => ()) <$> hmacMDPhase2One iv ipad opad embed embedInv ms)
-    (bad := fun s => s.bad = true) (fun ms => ms.length + 3) (fun s => s.table.length)
+    (bad := fun s => s.bad = true) (fun ms => ms.length + 3) (fun s => s.table.length) 0
     ((3 : ℝ≥0∞) * (2 * Fintype.card H : ℝ≥0∞)⁻¹) (fun _ ms s hsb => ?_)
     (fun _ ms s _ x hx _ => ?_) mss () st (by simp [hs])
   · rw [show (((fun _ : H => ()) <$> hmacMDPhase2One iv ipad opad embed embedInv ms) s) =
@@ -717,7 +717,7 @@ theorem hmacMDCoupledRun_bad_le {H B : Type}
   have h := indiffCoupled_bad_le (fun ms => ms.length + 3)
     (hmacMDPhase1Handler iv ipad opad embedInv)
     (hmacMDPhase2All iv ipad opad embed embedInv)
-    (fun s => s.bad) (fun s => s.table.length) (fun s => s.hQueries)
+    (fun s => s.bad) (fun s => s.table.length) (fun s => s.hQueries) 0
     ((3 : ℝ≥0∞) * (2 * Fintype.card H : ℝ≥0∞)⁻¹) (fun _ => rfl) ?_ ?_
     (fun p st hs => hmacMDPhase1_P_bad iv ipad opad embedInv p st hs)
     (fun p st _ _ hy => hmacMDPhase1_P_grow iv ipad opad embedInv p st hy)
