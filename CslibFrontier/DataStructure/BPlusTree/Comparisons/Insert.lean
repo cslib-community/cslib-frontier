@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.BPlusTree.Comparisons.Query
-public import CslibFrontier.DataStructure.BPlusTree.Height
 public import CslibFrontier.DataStructure.BPlusTree.Insert
+import CslibFrontier.DataStructure.BPlusTree.Height
 
 /-!
 # Comparison costs of B+-tree insertion
@@ -33,15 +33,16 @@ ends in one leaf.
 * Splits on the way back up (`InsertResult.ofLeaf`, `InsertResult.ofNode`) and growing a new
   root (`InsertResult.toTree`) are pure structural rebuilds and compare no keys.
 
-`le_mul_height_add_of_scan` turns these per-node counts into `(2 * t - 1) * height + 1` on any
-well-formed tree, under every oracle, matching `countQueries_lookupQ_le` (unlike classic
-B-trees' `2 * t * height`, where every interior node may test for equality). Composing with
-`IsWF.height_le_log` gives the logarithmic bound `(2 * t - 1) * (Nat.log t size + 1) + 1`.
+`le_mul_height_add_of_scan` turns these per-node counts into `(2 * t - 1) * height + 1` from the
+root width bound and occupied children alone (with no key-order assumption), under every oracle,
+matching `countQueries_lookupQ_le` (unlike classic B-trees' `2 * t * height`, where every
+interior node may test for equality). Composing with `Balanced.height_le_log` gives the
+logarithmic bound `(2 * t - 1) * (Nat.log t size + 1) + 1` from shape and degree alone.
 
 The bound is attained: `CslibFrontierTests.BPlusTreeComparisons` checks that inserting key `6`
-into `full` (`t = 2`, height `2`) asks `7 = (2 * 2 - 1) * 2 + 1` comparisons, and inserting
-into a full root leaf asks `4 = (2 * 2 - 1) * 1 + 1` comparisons, including when the leaf
-splits.
+into `full` (`t = 2`, height `2`) asks `7 = (2 * 2 - 1) * 2 + 1` comparisons, replacing the
+last entry of a full root leaf asks `4 = (2 * 2 - 1) * 1 + 1` comparisons, and splitting an
+overflowing root leaf adds no extra comparisons.
 
 ## Main definitions
 
@@ -50,9 +51,9 @@ splits.
 ## Main results
 
 * `eval_insertQ`: under `BTree.orderOracle`, `insertQ` evaluates to `insert`.
-* `countQueries_insertQ_le`: insertion into a well-formed tree makes at most
-  `(2 * t - 1) * height + 1` comparisons under every oracle.
-* `countQueries_insertQ_le_log`: logarithmic comparison bound via `IsWF.height_le_log`.
+* `countQueries_insertQ_le`: insertion into a tree with bounded root width and occupied children
+  makes at most `(2 * t - 1) * height + 1` comparisons under every oracle.
+* `countQueries_insertQ_le_log`: logarithmic comparison bound via `Balanced.height_le_log`.
 * `insertQ_upperBound`: `Cslib.Query.UpperBound` packaging over `WFInput`.
 
 ## References
@@ -118,14 +119,9 @@ splitting the leaf compares no keys. -/
 private theorem countQueries_insertOrSplitQ_leaf_le (entries : List (α × β)) :
     (insertOrSplitQ t k v (.leaf entries)).countQueries oracle ≤ entries.length + 1 := by
   rw [insertOrSplitQ, insertOrSplitM_leaf, pure_bind, bind_pure_comp, FreeM.countQueries_map]
-  induction entries with
-  | nil => simp [SortedAssoc.insertM]
-  | cons p l ih =>
-    obtain ⟨k', v'⟩ := p
-    by_cases h : oracle (.le k k') = true
-    · by_cases h' : oracle (.le k' k) = true <;> simp [SortedAssoc.insertM, h, h']
-    · simp [SortedAssoc.insertM, h]
-      omega
+  exact countQueries_sortedAssoc_scan_le oracle k ⟨[(k, v)], rfl⟩
+    (fun k' v' l => ⟨(k, v) :: l, (k, v) :: (k', v') :: l, ((k', v') :: ·), by
+      simp [SortedAssoc.insertM, bind_pure_comp]⟩) entries
 
 /-- When `insertRestQ` defers to the preceding child, it made zero comparisons on an empty branch
 list and one comparison on a nonempty one. -/
@@ -189,29 +185,28 @@ private theorem countQueries_insertOrSplitQ_node_le (first : BPlusTree α β)
     simp only [insertRestQ] at hsome ⊢
     omega
 
-section Bounds
-
-variable [LinearOrder α]
-
-/-- Insertion into a well-formed tree makes at most `2 * t - 1` comparisons per level and one
-more in the leaf, under every oracle; splits compare no keys. -/
-theorem countQueries_insertQ_le (h : IsWF t tr) :
+/-- Insertion into a tree whose root has width at most `2 * t - 1` and whose children are
+occupied makes at most `(2 * t - 1) * height + 1` comparisons under every oracle; splits
+compare no keys. -/
+theorem countQueries_insertQ_le (hw : tr.width ≤ 2 * t - 1)
+    (ho : ∀ c ∈ tr.children, Occupied t c) :
     (insertQ t k v tr).countQueries oracle ≤ (2 * t - 1) * tr.height + 1 := by
   simp only [insertQ, insertM_def, bind_pure_comp, FreeM.countQueries_map]
   exact le_mul_height_add_of_scan (f := fun c => (insertOrSplitQ t k v c).countQueries oracle)
     (countQueries_insertOrSplitQ_leaf_le (t := t) (k := k) (v := v) oracle)
     (fun first rest B hB =>
       countQueries_insertOrSplitQ_node_le (t := t) (k := k) (v := v) oracle first rest B hB)
-    h.width_le h.occupied_of_mem_children
+    hw ho
 
-/-- Insertion into a well-formed tree makes logarithmically many comparisons, under every
-oracle. -/
-theorem countQueries_insertQ_le_log (h : IsWF t tr) :
+/-- Insertion into a balanced tree of minimum degree at least `2` whose root has width at most
+`2 * t - 1` (and at least `1` when internal) and whose children are occupied makes
+logarithmically many comparisons, under every oracle. -/
+theorem countQueries_insertQ_le_log (hb : Balanced tr) (ht : 2 ≤ t)
+    (hw : tr.width ≤ 2 * t - 1) (hwpos : (∀ entries, tr ≠ .leaf entries) → 1 ≤ tr.width)
+    (ho : ∀ c ∈ tr.children, Occupied t c) :
     (insertQ t k v tr).countQueries oracle ≤ (2 * t - 1) * (Nat.log t tr.size + 1) + 1 :=
-  (countQueries_insertQ_le oracle h).trans
-    (Nat.add_le_add_right (Nat.mul_le_mul_left _ h.height_le_log) 1)
-
-end Bounds
+  (countQueries_insertQ_le oracle hw ho).trans
+    (Nat.add_le_add_right (Nat.mul_le_mul_left _ (hb.height_le_log ht hwpos ho)) 1)
 
 end Comparisons
 
@@ -226,7 +221,7 @@ theorem insertQ_upperBound (v : β) :
     UpperBound (fun p : WFInput α β t => insertQ t p.key v p.tree) (fun p => p.tree.height)
       (fun h => (2 * t - 1) * h + 1) :=
   UpperBound.of_pointwise (fun _ _ h => Nat.add_le_add_right (Nat.mul_le_mul_left _ h) 1)
-    fun oracle p => countQueries_insertQ_le oracle p.isWF
+    fun oracle p => countQueries_insertQ_le oracle p.isWF.width_le p.isWF.occupied_of_mem_children
 
 end UpperBounds
 

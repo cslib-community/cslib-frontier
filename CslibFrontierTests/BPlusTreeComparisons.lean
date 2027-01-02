@@ -332,4 +332,16 @@ example : ((eraseMaxQ 2 gap).eval BTree.orderOracle).map (fun p => (p.1, p.2.toL
   simp only [Option.map_map, Function.comp_def, toList_erase isWF_gap]
   decide
 
+/-- The pointwise comparison bounds need only shape, not `IsWF` or a `LinearOrder`: here they
+apply to an unordered leaf within the width cap of `t = 2`. -/
+example (oracle : {ι : Type} → LEQuery ℕ ι → ι) :
+    (insertQ 2 4 "d" (.leaf [(3, "c"), (1, "a"), (2, "b")] : BPlusTree ℕ String)).countQueries
+      oracle ≤ (2 * 2 - 1) * 1 + 1 :=
+  countQueries_insertQ_le oracle (by decide) (by simp)
+
+example (oracle : {ι : Type} → LEQuery ℕ ι → ι) :
+    (eraseQ 2 4 (.leaf [(3, "c"), (1, "a"), (2, "b")] : BPlusTree ℕ String)).countQueries
+      oracle ≤ (2 * 2 - 1) * 1 + 1 :=
+  countQueries_eraseQ_le oracle (by decide) (by simp)
+
 end CslibFrontierTests.BPlusTreeComparisons

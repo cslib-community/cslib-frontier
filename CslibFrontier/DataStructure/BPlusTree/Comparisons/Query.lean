@@ -219,17 +219,40 @@ theorem countQueries_slotM_le (k : α) (rest : List (Branch α β)) :
     (containsQ k tr).countQueries oracle = (lookupQ k tr).countQueries oracle := by
   simp [containsQ, containsM, lookupQ]
 
+/-- An association-list scan whose step asks `k ≤ k'`, stops after testing `k' ≤ k` on a true
+answer, and maps over the recursive tail call on a false answer asks at most `entries.length + 1`
+comparisons under every oracle. -/
+theorem countQueries_sortedAssoc_scan_le {γ : Type} (k : α)
+    {f : List (α × β) → FreeM (LEQuery α) γ}
+    (hnil : ∃ base, f [] = pure base)
+    (hcons : ∀ k' v' l, ∃ (a b : γ) (step : γ → γ),
+      f ((k', v') :: l) = do
+        if ← LEQuery.ask k k' then
+          if ← LEQuery.ask k' k then pure a else pure b
+        else step <$> f l)
+    (entries : List (α × β)) :
+    (f entries).countQueries oracle ≤ entries.length + 1 := by
+  induction entries with
+  | nil =>
+    obtain ⟨base, hbase⟩ := hnil
+    simp [hbase]
+  | cons p l ih =>
+    obtain ⟨k', v'⟩ := p
+    obtain ⟨a, b, step, hstep⟩ := hcons k' v' l
+    rw [hstep]
+    by_cases h : oracle (.le k k') = true
+    · by_cases h' : oracle (.le k' k) = true <;> simp [LEQuery.ask, h, h']
+    · simp only [LEQuery.ask, FreeM.countQueries_bind, FreeM.countQueries_lift,
+        FreeM.eval_lift, h, Bool.false_eq_true, ↓reduceIte, FreeM.countQueries_map,
+        List.length_cons]
+      omega
+
 /-- Lookup in a leaf makes at most one comparison per entry and one more to test equality. -/
 private theorem countQueries_lookupQ_leaf_le (k : α) (entries : List (α × β)) :
     (lookupQ k (.leaf entries)).countQueries oracle ≤ entries.length + 1 := by
   rw [lookupQ, lookupM, pure_bind]
-  induction entries with
-  | nil => simp [SortedAssoc.lookupM]
-  | cons e l ih =>
-    obtain ⟨k', v⟩ := e
-    by_cases h : oracle (.le k k') = true
-    · by_cases h' : oracle (.le k' k) = true <;> simp [SortedAssoc.lookupM, h, h']
-    · simp [SortedAssoc.lookupM, h]; omega
+  exact countQueries_sortedAssoc_scan_le oracle k ⟨none, rfl⟩
+    (fun _ v _ => ⟨some v, none, id, by simp [SortedAssoc.lookupM]⟩) entries
 
 /-- Rank in a leaf makes at most one comparison per entry. -/
 private theorem countQueries_rankQ_leaf_le (k : α) (entries : List (α × β)) :

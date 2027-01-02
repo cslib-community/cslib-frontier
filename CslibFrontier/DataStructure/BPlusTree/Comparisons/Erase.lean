@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.BPlusTree.Comparisons.Query
 public import CslibFrontier.DataStructure.BPlusTree.Erase.MinMax
-public import CslibFrontier.DataStructure.BPlusTree.Height
+import CslibFrontier.DataStructure.BPlusTree.Height
 
 /-!
 # Comparison costs of B+-tree erasure
@@ -35,10 +35,11 @@ ends in one leaf.
   take no comparator.
 
 `le_mul_height_add_of_scan` turns these per-node counts into `(2 * t - 1) * height + 1` for all
-three operations on any well-formed tree, under every oracle, matching `countQueries_lookupQ_le`
-and `countQueries_insertQ_le` (unlike classic B-trees' `2 * t * height`, where every interior
-node may test for equality). Composing with `IsWF.height_le_log` gives the logarithmic bound
-`(2 * t - 1) * (Nat.log t size + 1) + 1`.
+three operations from the root width bound and occupied children alone (with no key-order
+assumption), under every oracle, matching `countQueries_lookupQ_le` and
+`countQueries_insertQ_le` (unlike classic B-trees' `2 * t * height`, where every interior node
+may test for equality). Composing with `Balanced.height_le_log` gives the logarithmic bound
+`(2 * t - 1) * (Nat.log t size + 1) + 1` from shape and degree alone.
 
 The bound is attained: `CslibFrontierTests.BPlusTreeComparisons` checks that `eraseQ 2 6 full`
 and `eraseMaxQ 2 full` ask `7 = (2 * 2 - 1) * 2 + 1` comparisons under `BTree.orderOracle`, and
@@ -54,9 +55,10 @@ where `eraseMinQ 2 full` attains `7`).
 * `eval_eraseQ`, `eval_eraseMinQ`, `eval_eraseMaxQ`: under `BTree.orderOracle`, the operations
   evaluate to `erase`, `eraseMin?` and `eraseMax?`.
 * `countQueries_eraseQ_le`, `countQueries_eraseMinQ_le`, `countQueries_eraseMaxQ_le`: at most
-  `(2 * t - 1) * height + 1` comparisons on a well-formed tree, under every oracle.
+  `(2 * t - 1) * height + 1` comparisons from root width and occupied children, under every
+  oracle.
 * `countQueries_eraseQ_le_log`, `countQueries_eraseMinQ_le_log`,
-  `countQueries_eraseMaxQ_le_log`: logarithmic comparison bounds via `IsWF.height_le_log`.
+  `countQueries_eraseMaxQ_le_log`: logarithmic comparison bounds via `Balanced.height_le_log`.
 * `eraseQ_upperBound`, `eraseMinQ_upperBound`, `eraseMaxQ_upperBound`: `Cslib.Query.UpperBound`
   packaging over well-formed trees.
 
@@ -166,14 +168,9 @@ private theorem countQueries_eraseSubtreeM_leaf_le (entries : List (α × β)) :
     (eraseSubtreeM t LEQuery.ask (pure ()) k (.leaf entries)).countQueries oracle ≤
       entries.length + 1 := by
   rw [eraseSubtreeM_leaf, pure_bind, bind_pure_comp, FreeM.countQueries_map]
-  induction entries with
-  | nil => simp [SortedAssoc.eraseM]
-  | cons p l ih =>
-    obtain ⟨k', v'⟩ := p
-    by_cases h : oracle (.le k k') = true
-    · by_cases h' : oracle (.le k' k) = true <;> simp [SortedAssoc.eraseM, h, h']
-    · simp [SortedAssoc.eraseM, h]
-      omega
+  exact countQueries_sortedAssoc_scan_le oracle k (f := SortedAssoc.eraseM LEQuery.ask k) ⟨[], rfl⟩
+    (fun k' v' l => ⟨l, (k', v') :: l, ((k', v') :: ·), by
+      simp [SortedAssoc.eraseM, bind_pure_comp]⟩) entries
 
 /-- Scanning the branches of a node for erasure makes at most one comparison per separator
 beyond a bound `B` on descending into a child; sibling repairs compare no keys. -/
@@ -207,13 +204,10 @@ private theorem countQueries_eraseRestM_le (B : ℕ) (rest : List (Branch α β)
     · simp [hk, countQueries_rebalanceRightM]
       omega
 
-section Bounds
-
-variable [LinearOrder α]
-
-/-- Erasure from a subtree of a well-formed tree makes at most `2 * t - 1` comparisons per level
-and one more in the leaf, under every oracle. -/
-private theorem countQueries_eraseSubtreeM_le (h : IsWF t tr) :
+/-- Erasure from a subtree whose root has width at most `2 * t - 1` and whose children are
+occupied makes at most `(2 * t - 1) * height + 1` comparisons under every oracle. -/
+private theorem countQueries_eraseSubtreeM_le (hw : tr.width ≤ 2 * t - 1)
+    (ho : ∀ c ∈ tr.children, Occupied t c) :
     (eraseSubtreeM t LEQuery.ask (pure ()) k tr).countQueries oracle ≤
       (2 * t - 1) * tr.height + 1 :=
   le_mul_height_add_of_scan
@@ -225,17 +219,20 @@ private theorem countQueries_eraseSubtreeM_le (h : IsWF t tr) :
         fun e he => hB e.child (List.mem_cons_of_mem _ (List.mem_map_of_mem he))
       simp only [eraseSubtreeM_node, pure_bind, FreeM.countQueries_bind, FreeM.countQueries_pure]
       omega)
-    h.width_le h.occupied_of_mem_children
+    hw ho
 
-/-- Erasure from a well-formed tree makes at most `2 * t - 1` comparisons per level and one more
-in the leaf, under every oracle; repairs and root collapse compare no keys. -/
-theorem countQueries_eraseQ_le (h : IsWF t tr) :
+/-- Erasure from a tree whose root has width at most `2 * t - 1` and whose children are occupied
+makes at most `(2 * t - 1) * height + 1` comparisons under every oracle; repairs and root
+collapse compare no keys. -/
+theorem countQueries_eraseQ_le (hw : tr.width ≤ 2 * t - 1)
+    (ho : ∀ c ∈ tr.children, Occupied t c) :
     (eraseQ t k tr).countQueries oracle ≤ (2 * t - 1) * tr.height + 1 := by
-  simpa [eraseQ, eraseM_def] using countQueries_eraseSubtreeM_le (k := k) oracle h
+  simpa [eraseQ, eraseM_def] using countQueries_eraseSubtreeM_le (k := k) oracle hw ho
 
 /-- Finding an extreme entry with zero comparisons and then erasing its key makes at most
 `(2 * t - 1) * height + 1` comparisons. -/
-private theorem countQueries_eraseExtremeQ_le (h : IsWF t tr)
+private theorem countQueries_eraseExtremeQ_le (hw : tr.width ≤ 2 * t - 1)
+    (ho : ∀ c ∈ tr.children, Occupied t c)
     {q : FreeM (LEQuery α) (Option (α × β))} (hq0 : q.countQueries oracle = 0) :
     (do match ← q with
         | none => pure none
@@ -244,42 +241,53 @@ private theorem countQueries_eraseExtremeQ_le (h : IsWF t tr)
   simp only [FreeM.countQueries_bind, hq0, zero_add]
   cases q.eval oracle with
   | none => simp
-  | some p => simpa using countQueries_eraseQ_le (k := p.1) oracle h
+  | some p => simpa using countQueries_eraseQ_le (k := p.1) oracle hw ho
 
-/-- Removing the least entry of a well-formed tree makes at most `(2 * t - 1) * height + 1`
-comparisons under every oracle: finding it compares no keys, and the rest is erasing its key. -/
-theorem countQueries_eraseMinQ_le (h : IsWF t tr) :
+/-- Removing the least entry of a tree whose root has width at most `2 * t - 1` and whose
+children are occupied makes at most `(2 * t - 1) * height + 1` comparisons under every oracle:
+finding it compares no keys, and the rest is erasing its key. -/
+theorem countQueries_eraseMinQ_le (hw : tr.width ≤ 2 * t - 1)
+    (ho : ∀ c ∈ tr.children, Occupied t c) :
     (eraseMinQ t tr).countQueries oracle ≤ (2 * t - 1) * tr.height + 1 :=
-  countQueries_eraseExtremeQ_le oracle h (minQ_def ▸ countQueries_minQ oracle tr)
+  countQueries_eraseExtremeQ_le oracle hw ho (minQ_def ▸ countQueries_minQ oracle tr)
 
-/-- Removing the greatest entry of a well-formed tree makes at most `(2 * t - 1) * height + 1`
-comparisons under every oracle: finding it compares no keys, and the rest is erasing its key. -/
-theorem countQueries_eraseMaxQ_le (h : IsWF t tr) :
+/-- Removing the greatest entry of a tree whose root has width at most `2 * t - 1` and whose
+children are occupied makes at most `(2 * t - 1) * height + 1` comparisons under every oracle:
+finding it compares no keys, and the rest is erasing its key. -/
+theorem countQueries_eraseMaxQ_le (hw : tr.width ≤ 2 * t - 1)
+    (ho : ∀ c ∈ tr.children, Occupied t c) :
     (eraseMaxQ t tr).countQueries oracle ≤ (2 * t - 1) * tr.height + 1 :=
-  countQueries_eraseExtremeQ_le oracle h (maxQ_def ▸ countQueries_maxQ oracle tr)
+  countQueries_eraseExtremeQ_le oracle hw ho (maxQ_def ▸ countQueries_maxQ oracle tr)
 
-/-- Erasure from a well-formed tree makes logarithmically many comparisons, under every
-oracle. -/
-theorem countQueries_eraseQ_le_log (h : IsWF t tr) :
+/-- Erasure from a balanced tree of minimum degree at least `2` whose root has width at most
+`2 * t - 1` (and at least `1` when internal) and whose children are occupied makes
+logarithmically many comparisons, under every oracle. -/
+theorem countQueries_eraseQ_le_log (hb : Balanced tr) (ht : 2 ≤ t)
+    (hw : tr.width ≤ 2 * t - 1) (hwpos : (∀ entries, tr ≠ .leaf entries) → 1 ≤ tr.width)
+    (ho : ∀ c ∈ tr.children, Occupied t c) :
     (eraseQ t k tr).countQueries oracle ≤ (2 * t - 1) * (Nat.log t tr.size + 1) + 1 :=
-  (countQueries_eraseQ_le oracle h).trans
-    (Nat.add_le_add_right (Nat.mul_le_mul_left _ h.height_le_log) 1)
+  (countQueries_eraseQ_le oracle hw ho).trans
+    (Nat.add_le_add_right (Nat.mul_le_mul_left _ (hb.height_le_log ht hwpos ho)) 1)
 
-/-- Removing the least entry of a well-formed tree makes logarithmically many comparisons, under
-every oracle. -/
-theorem countQueries_eraseMinQ_le_log (h : IsWF t tr) :
+/-- Removing the least entry of a balanced tree of minimum degree at least `2` whose root has
+width at most `2 * t - 1` (and at least `1` when internal) and whose children are occupied
+makes logarithmically many comparisons, under every oracle. -/
+theorem countQueries_eraseMinQ_le_log (hb : Balanced tr) (ht : 2 ≤ t)
+    (hw : tr.width ≤ 2 * t - 1) (hwpos : (∀ entries, tr ≠ .leaf entries) → 1 ≤ tr.width)
+    (ho : ∀ c ∈ tr.children, Occupied t c) :
     (eraseMinQ t tr).countQueries oracle ≤ (2 * t - 1) * (Nat.log t tr.size + 1) + 1 :=
-  (countQueries_eraseMinQ_le oracle h).trans
-    (Nat.add_le_add_right (Nat.mul_le_mul_left _ h.height_le_log) 1)
+  (countQueries_eraseMinQ_le oracle hw ho).trans
+    (Nat.add_le_add_right (Nat.mul_le_mul_left _ (hb.height_le_log ht hwpos ho)) 1)
 
-/-- Removing the greatest entry of a well-formed tree makes logarithmically many comparisons,
-under every oracle. -/
-theorem countQueries_eraseMaxQ_le_log (h : IsWF t tr) :
+/-- Removing the greatest entry of a balanced tree of minimum degree at least `2` whose root has
+width at most `2 * t - 1` (and at least `1` when internal) and whose children are occupied
+makes logarithmically many comparisons, under every oracle. -/
+theorem countQueries_eraseMaxQ_le_log (hb : Balanced tr) (ht : 2 ≤ t)
+    (hw : tr.width ≤ 2 * t - 1) (hwpos : (∀ entries, tr ≠ .leaf entries) → 1 ≤ tr.width)
+    (ho : ∀ c ∈ tr.children, Occupied t c) :
     (eraseMaxQ t tr).countQueries oracle ≤ (2 * t - 1) * (Nat.log t tr.size + 1) + 1 :=
-  (countQueries_eraseMaxQ_le oracle h).trans
-    (Nat.add_le_add_right (Nat.mul_le_mul_left _ h.height_le_log) 1)
-
-end Bounds
+  (countQueries_eraseMaxQ_le oracle hw ho).trans
+    (Nat.add_le_add_right (Nat.mul_le_mul_left _ (hb.height_le_log ht hwpos ho)) 1)
 
 end Comparisons
 
@@ -294,7 +302,7 @@ theorem eraseQ_upperBound :
     UpperBound (fun p : WFInput α β t => eraseQ t p.key p.tree) (fun p => p.tree.height)
       (fun h => (2 * t - 1) * h + 1) :=
   UpperBound.of_pointwise (fun _ _ h => Nat.add_le_add_right (Nat.mul_le_mul_left _ h) 1)
-    fun oracle p => countQueries_eraseQ_le oracle p.isWF
+    fun oracle p => countQueries_eraseQ_le oracle p.isWF.width_le p.isWF.occupied_of_mem_children
 
 /-- Removing the least entry makes at most `2 * t - 1` comparisons at each of `height` levels,
 and one more. -/
@@ -302,7 +310,8 @@ theorem eraseMinQ_upperBound :
     UpperBound (fun p : {tr : BPlusTree α β // IsWF t tr} => eraseMinQ t p.val)
       (fun p => p.val.height) (fun h => (2 * t - 1) * h + 1) :=
   UpperBound.of_pointwise (fun _ _ h => Nat.add_le_add_right (Nat.mul_le_mul_left _ h) 1)
-    fun oracle p => countQueries_eraseMinQ_le oracle p.property
+    fun oracle p =>
+      countQueries_eraseMinQ_le oracle p.property.width_le p.property.occupied_of_mem_children
 
 /-- Removing the greatest entry makes at most `2 * t - 1` comparisons at each of `height` levels,
 and one more. -/
@@ -310,7 +319,8 @@ theorem eraseMaxQ_upperBound :
     UpperBound (fun p : {tr : BPlusTree α β // IsWF t tr} => eraseMaxQ t p.val)
       (fun p => p.val.height) (fun h => (2 * t - 1) * h + 1) :=
   UpperBound.of_pointwise (fun _ _ h => Nat.add_le_add_right (Nat.mul_le_mul_left _ h) 1)
-    fun oracle p => countQueries_eraseMaxQ_le oracle p.property
+    fun oracle p =>
+      countQueries_eraseMaxQ_le oracle p.property.width_le p.property.occupied_of_mem_children
 
 end UpperBounds
 
