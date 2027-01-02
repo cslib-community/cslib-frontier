@@ -192,9 +192,6 @@ private theorem exists_context_balanced {n : ℕ} {P : NBP ι Bool n} (hP : P.Is
       omega
     have hxo : Passes x o.toList := fun p hp => hx p (List.mem_append_left _ hp)
     have hxu : Holds P u x := ⟨c', hc', fun p hp => hx p (List.mem_append_right _ hp)⟩
-    have sub : supp P u ⊆ supp P g := fun i hi => by
-      obtain ⟨c'', hc'', p, hp, rfl⟩ := mem_supp.1 hi
-      exact mem_supp.2 ⟨_, hall c'' hc'', p, List.mem_append_right _ hp, rfl⟩
     have ctx : Context P x u := by
       obtain ⟨a, ha, hroute⟩ := hg.2
       refine ⟨hxu, a ++ o.toList, fun p hp => ?_, fun c'' hc'' => ?_⟩
