@@ -30,15 +30,9 @@ query-tracing Square-DH extractor `extractSqDHAt` via `O.toPMF_bind_bind_extend`
 
 * `Cslib.Crypto.AIROM.SaltedOneOfNOT.qPoint`, `Cslib.Crypto.AIROM.SaltedOneOfNOT.NonChoice`:
   branch-indexed query point and non-choice index subtype.
-* `Cslib.Crypto.AIROM.SaltedOneOfNOT.oneOfNOTCoreLoop`: factored two-stage game parameterized by
-  an external pad table `f : NonChoice n c → BitString mLen` for unchosen branches.
 
 ## Main results
 
-* `Cslib.Crypto.AIROM.SaltedOneOfNOT.eval_trace_coreLoop_eq_twoStageLog`: tracing `oneOfNOTCoreLoop`
-  with uniform `f` matches `oneOfNOTTwoStageLog`.
-* `Cslib.Crypto.AIROM.SaltedOneOfNOT.eval_rand_eq_coreLoop`: `oneOfNOTCoreLoop` with uniform `f`
-  matches `saltedOneOfNOTRandLoop`.
 * `Cslib.Crypto.AIROM.SaltedOneOfNOT.length_twoStageLog_le`: query-log length bound `2 * T`.
 * `Cslib.Crypto.AIROM.SaltedOneOfNOT.prob_hit_le_extractSqDHAt`: unchosen-branch hit probability
   bounded by `2 * T` times `extractSqDHAt` success probability.
@@ -138,9 +132,11 @@ private theorem bind_padLoop_uniformOracle {α β : Type} [Fintype α] [Nonempty
           cont fun i =>
             if i.val < k + 1 then (if h : i ≠ c then f ⟨i, h⟩ else padC) else post f₀ i)
       by_cases hi : i = ⟨k, hk⟩
-      · subst hi; simp [j, hck]
+      · subst hi
+        simp [j, hck]
       · have hiff : i.val < k + 1 ↔ i.val < k := by
-          have : i.val ≠ k := fun h => hi (Fin.ext h); omega
+          have : i.val ≠ k := fun h => hi (Fin.ext h)
+          omega
         by_cases hic : i ≠ c
         · have hjne : (⟨i, hic⟩ : NonChoice n c) ≠ j := fun h => hi (congrArg Subtype.val h)
           simp [Function.update_of_ne hi, Function.update_of_ne hjne, hic, hiff]
@@ -148,7 +144,7 @@ private theorem bind_padLoop_uniformOracle {α β : Type} [Fintype α] [Nonempty
           subst hic'
           simp [Function.update_of_ne hi, hiff]
 
-private theorem bind_padLoop_add_uniformOracle {β : Type}
+private theorem map_padLoop_add_uniformOracle
     (c : Fin n) (sel : Fin n → BitString mLen) (padC : BitString mLen)
     (loop : ∀ k, k ≤ n → PMF (Fin n → BitString mLen))
     (post : (Fin n → BitString mLen) → Fin n → BitString mLen)
@@ -157,17 +153,17 @@ private theorem bind_padLoop_add_uniformOracle {β : Type}
       (loop k (Nat.le_of_succ_le hk)).map fun p => Function.update (post p) c padC)
     (hne : ∀ k hk, (⟨k, hk⟩ : Fin n) ≠ c → (loop (k + 1) hk).map post =
       (loop k (Nat.le_of_succ_le hk)).bind fun p =>
-        (PMF.uniformOfFintype (BitString mLen)).map fun y => Function.update (post p) ⟨k, hk⟩ y)
-    (cont : (Fin n → BitString mLen) → PMF β) :
-    ((loop n le_rfl).bind fun p => cont (post p)) =
-    (uniformOracle (NonChoice n c) (BitString mLen)).bind fun f =>
-      cont fun i => if h : i ≠ c then sel i + f ⟨i, h⟩ else padC := by
-  have h := bind_padLoop_uniformOracle c padC (fun _ _ => false) loop post h0 heq hne n le_rfl cont
+        (PMF.uniformOfFintype (BitString mLen)).map fun y => Function.update (post p) ⟨k, hk⟩ y) :
+    (loop n le_rfl).map post =
+    (uniformOracle (NonChoice n c) (BitString mLen)).map fun f i =>
+      if h : i ≠ c then sel i + f ⟨i, h⟩ else padC := by
+  have h := bind_padLoop_uniformOracle c padC (fun _ _ => false) loop post h0 heq hne n le_rfl
+    PMF.pure
   simp only [Fin.isLt, ↓reduceIte] at h
   exact h.trans <| by
-    simpa only [uniformOracle, Pi.add_apply] using
+    simpa only [uniformOracle, Pi.add_apply, ← PMF.bind_pure_comp, Function.comp_def] using
       (Probability.PMF.uniformOfFintype_bind_add_left (fun i : NonChoice n c => sel i.val)
-        fun f => cont fun i => if h : i ≠ c then f ⟨i, h⟩ else padC).symm
+        fun f => PMF.pure fun i => if h : i ≠ c then f ⟨i, h⟩ else padC).symm
 
 end TraceHelpers
 
@@ -176,66 +172,12 @@ section Helpers
 variable {Salt G State Req : Type} {q n mLen : ℕ}
   [AddCommGroup G] [Module (ZMod q) G]
 
-private def qEmbed (g : G) (a : Salt) (x : ZMod q) (c : Fin n) (u : G) :
-    NonChoice n c → SaltedOneOfNOTDomain Salt G n :=
-  fun i => qPoint g a x u i.val
-
-/-- Factored two-stage execution loop taking the chosen-branch pad `padC` and an external pad table
-`f : NonChoice n c → BitString mLen` for all unchosen branches `i != c`. -/
-@[expose] public noncomputable def oneOfNOTCoreLoop (c : Fin n)
-    (sel : Req → Fin n → BitString mLen)
-    (a : Salt) (pk : G) (r : ZMod q) (padC : BitString mLen)
-    (f : NonChoice n c → BitString mLen)
-    (B : SaltedOneOfNOTOnline Salt G State Req q n mLen) :
-    ProbOracleComp (fun _ : SaltedOneOfNOTDomain Salt G n => BitString mLen)
-      ((Req × State) ⊕ Bool) := do
-  match ← B ⟨a, pk, r, none⟩ with
+private noncomputable def oneOfNOTCoreLoop (c : Fin n) (sel : Req → Fin n → BitString mLen)
+    (a : Salt) (pk : G) (r : ZMod q) (padC : BitString mLen) (f : NonChoice n c → BitString mLen)
+    (B : SaltedOneOfNOTOnline Salt G State Req q n mLen) := B ⟨a, pk, r, none⟩ >>= fun
   | Sum.inr b => pure (Sum.inr b)
-  | Sum.inl (req, st) =>
-    let ct : Fin n → BitString mLen := fun i =>
-      if h : i ≠ c then sel req i + f ⟨i, h⟩ else sel req c + padC
-    B ⟨a, pk, r, some (st, ct)⟩
-
-/-- Tracing `oneOfNOTCoreLoop` with an independent uniform pad table `f` produces the same query
-log distribution as `oneOfNOTTwoStageLog`. -/
-public theorem eval_trace_coreLoop_eq_twoStageLog (g : G) (c : Fin n)
-    (sel : Req → Fin n → BitString mLen) (a : Salt) (pk : G) (r : ZMod q)
-    (B : SaltedOneOfNOTOnline Salt G State Req q n mLen)
-    (H : SaltedOneOfNOTDomain Salt G n → BitString mLen) :
-    let padC := H (a, pk, oneOfNOTReceiverMsg g pk c r, c, r • pk)
-    ProbComp.eval ((do
-      let f ← ProbOracleComp.sample ($ᵗ (NonChoice n c → BitString mLen))
-      Prod.snd <$> (ProbOracleComp.simulateState (otTrace Salt G n mLen)
-        (oneOfNOTCoreLoop c sel a pk r padC f B)).run []).run fun d => pure (H d)) =
-    ProbComp.eval ((oneOfNOTTwoStageLog g c (fun req => sel req c) a pk r B).run
-      fun d => pure (H d)) := by
-  intro padC
-  simp only [oneOfNOTCoreLoop, oneOfNOTTwoStageLog, run_bind, run_sample, run_map,
-    simulateState_bind, StateT.run_bind, ProbComp.eval_bind, ProbComp.eval_uniform,
-    ProbComp.eval_map, PMF.map_bind]
-  rw [PMF.bind_comm]
-  refine congrArg (PMF.bind _) (funext fun ⟨r₁, l₁⟩ => by
-    cases r₁ with
-    | inr _ => simp [simulateState_pure, StateT.run_pure, run_pure, pmf_norm]
-    | inl p =>
-      symm
-      simp only [run_bind, run_query, run_pure, ProbComp.eval_bind, ProbComp.eval_pure,
-        PMF.pure_bind]
-      simpa only [uniformOracle, ← PMF.bind_pure_comp, Function.comp_def, padC] using
-        bind_padLoop_add_uniformOracle c (sel p.1) (sel p.1 c + padC)
-          (fun k hk => ProbComp.eval ((oneOfNOTRandAllPads (Salt := Salt) (G := G) (mLen := mLen)
-            k hk).run fun d => pure (H d)))
-          (fun q => Function.update q c (sel p.1 c + padC))
-          (fun _ => by simp [oneOfNOTRandAllPads, run_pure])
-          (fun k hk hck => by subst hck; simp [oneOfNOTRandAllPads, run_bind, run_sample,
-            ProbComp.eval_bind, ProbComp.eval_uniform, PMF.map, PMF.bind_bind,
-            PMF.pure_bind, Function.comp_def, Function.update_idem, PMF.bind_const])
-          (fun k hk hck => by simp [oneOfNOTRandAllPads, run_bind, run_sample,
-            ProbComp.eval_bind, ProbComp.eval_uniform, PMF.map, PMF.bind_bind,
-            PMF.pure_bind, Function.comp_def, Function.update_comm hck])
-          fun pads => (ProbComp.eval (((simulateState (otTrace Salt G n mLen)
-            (B ⟨a, pk, r, some (p.2, pads)⟩)).run l₁).run fun d => pure (H d))).bind
-            fun x => PMF.pure x.2)
+  | Sum.inl (req, st) => B ⟨a, pk, r, some (st, fun i =>
+      if h : i ≠ c then sel req i + f ⟨i, h⟩ else sel req c + padC)⟩
 
 /-- Every query trace produced by `oneOfNOTTwoStageLog` for a `T`-query-bounded online adversary
 has length at most `2 * T`. -/
@@ -297,16 +239,14 @@ public theorem prob_hit_le_extractSqDHAt {T : ℕ} (g : G) (c : Fin n)
       have hz : (ProbComp.eval ((oneOfNOTTwoStageLog g c selC a (x • g) r B).run
           fun d => pure (H d))).toOuterMeasure bad = 0 :=
         (PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr <|
-          Set.disjoint_left.mpr fun l hl hm => by
-            obtain ⟨_, hmem⟩ := hm
-            have h0 := Nat.le_zero.mp (length_twoStageLog_le g c selC a (x • g) r H hB hl)
-            exact List.not_mem_nil (List.length_eq_zero_iff.mp h0 ▸ hmem)
+          Set.disjoint_left.mpr fun l hl ⟨_, hmem⟩ =>
+            List.not_mem_nil (List.length_eq_zero_iff.mp
+              (Nat.le_zero.mp (length_twoStageLog_le g c selC a (x • g) r H hB hl)) ▸ hmem)
       rw [hz]
       exact bot_le
     | succ t =>
       let extract : SaltedOneOfNOTDomain Salt G n → G := fun (_, _, _, i, k) =>
         ((c.val : ZMod q) - (i.val : ZMod q))⁻¹ • (k - r • (x • g))
-      let dflt := (a, x • g, u, c, (0 : G))
       unfold extractSqDHAt
       rw [run_bind, ProbComp.eval_bind, ← Probability.PMF.bind_pure_decide_apply_true]
       refine Probability.PMF.bind_apply_le_mul_bind_apply_on_support _ fun l hl => ?_
@@ -317,127 +257,101 @@ public theorem prob_hit_le_extractSqDHAt {T : ℕ} (g : G) (c : Fin n)
           rw [← oneOfNOTSenderKey_receiverMsg g x r c, oneOfNOTSenderKey_sub, ← mul_smul,
             mul_comm, ZMod.mul_inv_of_unit _ (hunit i c hi), one_smul]
         have htake : (x * x) • g ∈ (l.map extract).take (2 * t + 2) := by
-          rw [List.take_of_length_le (by
-            simpa only [List.length_map] using
-              (length_twoStageLog_le g c selC a (x • g) r H hB hl).trans (by omega))]
+          rw [List.take_of_length_le (by simpa only [List.length_map] using
+            (length_twoStageLog_le g c selC a (x • g) r H hB hl).trans (by omega))]
           exact List.mem_map.mpr ⟨qPoint g a x u i, hmem, hex⟩
         have hmap : ((PMF.uniformOfFintype (Fin (2 * t + 2))).bind fun idx =>
-            PMF.pure (@decide (extract (l.getD idx.val dflt) = (x * x) • g)
+            PMF.pure (@decide (extract (l.getD idx.val (a, x • g, u, c, 0)) = (x * x) • g)
               (Classical.propDecidable _))) =
-          ((PMF.uniformOfFintype (Fin (2 * t + 2))).map
-            (fun idx : Fin (2 * t + 2) => (l.map extract).getD idx.val (extract dflt))).bind
-            fun w => PMF.pure (decide (w = (x * x) • g)) := by
-          rw [PMF.bind_map]
-          refine congrArg (PMF.bind _) (funext fun idx => congrArg PMF.pure ?_)
-          cases h : l[idx.val]? <;> simp [List.getD_eq_getElem?_getD, List.getElem?_map, h]
-        rw [show (PMF.pure (decide (∃ i : NonChoice n c, qPoint g a x u i.val ∈ l))) true = 1 by
-          rw [decide_eq_true (⟨⟨i, hi⟩, hmem⟩ : ∃ j : NonChoice n c, qPoint g a x u j.val ∈ l),
-            PMF.pure_apply_self]]
+          ((PMF.uniformOfFintype (Fin (2 * t + 2))).map fun idx : Fin (2 * t + 2) =>
+            (l.map extract).getD idx.val (extract (a, x • g, u, c, 0))).bind
+            fun w => PMF.pure (decide (w = (x * x) • g)) :=
+          (PMF.bind_map ..).symm ▸ congrArg (PMF.bind _) (funext fun idx => congrArg PMF.pure <| by
+            cases h : l[idx.val]? <;> simp [List.getD_eq_getElem?_getD, List.getElem?_map, h])
         simp only [show 2 * (t + 1) = 2 * t + 2 by omega, run_bind, run_sample, run_pure,
           ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-        rw [hmap, Probability.PMF.bind_pure_decide_eq_apply_true']
-        exact (ENNReal.mul_inv_cancel (by simp : ((2 * t + 2 : ℕ) : ℝ≥0∞) ≠ 0)
-          (ENNReal.natCast_ne_top _)).symm.le.trans <|
-            mul_le_mul' le_rfl (Probability.PMF.inv_le_map_uniformOfFintype_getD
-              (extract dflt) htake)
+        rw [show (PMF.pure (decide (∃ j : NonChoice n c, qPoint g a x u j.val ∈ l))) true = 1
+            by simp [show ∃ j : NonChoice n c, qPoint g a x u j.val ∈ l from ⟨⟨i, hi⟩, hmem⟩],
+          hmap, Probability.PMF.bind_pure_decide_eq_apply_true']
+        exact (ENNReal.mul_inv_cancel (by simp) (ENNReal.natCast_ne_top _)).symm.le.trans <|
+          mul_le_mul' le_rfl (Probability.PMF.inv_le_map_uniformOfFintype_getD _ htake)
       · rw [show (PMF.pure (decide (∃ i : NonChoice n c, qPoint g a x u i.val ∈ l))) true = 0
-          by simp [PMF.pure_apply, show ¬ ∃ i : NonChoice n c, qPoint g a x u i.val ∈ l from hm]]
+            by simp [show ¬ ∃ i : NonChoice n c, qPoint g a x u i.val ∈ l from hm]]
         exact bot_le
   simpa [ENNReal.toReal_mul, ENNReal.toReal_natCast, Nat.cast_mul, Nat.cast_ofNat] using
     ENNReal.toReal_mono (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (PMF.apply_ne_top _ _)) hENN
 
-private theorem eval_real_eq_core [Fintype Salt] [DecidableEq Salt] [Fintype G] [DecidableEq G]
-    {P : ℕ} (g : G) (c : Fin n) (sel : Req → Fin n → BitString mLen)
-    (O : BitFixingOracle (SaltedOneOfNOTDomain Salt G n) (BitString mLen) P)
-    (a : Salt) (x r : ZMod q) (B : SaltedOneOfNOTOnline Salt G State Req q n mLen)
-    (hfix : ∀ i : NonChoice n c,
-      qPoint g a x (oneOfNOTReceiverMsg g (x • g) c r) i.val ∉ O.fixed) :
-    let u := oneOfNOTReceiverMsg g (x • g) c r
-    evalAgainstOracle O.toPMF (saltedOneOfNOTRealLoop g c sel a x r B) =
-    O.toPMF.bind fun H => (uniformOracle (NonChoice n c) (BitString mLen)).bind fun f =>
-      (ProbComp.eval ((oneOfNOTCoreLoop c sel a (x • g) r (H (a, x • g, u, c, r • (x • g))) f
-        B).run fun d => pure (Function.extend (qEmbed g a x c u) f H d))).map
-        (Sum.elim (fun _ => false) id) := by
-  intro u
-  let e := qEmbed g a x c u
-  have he : Function.Injective e := fun ⟨_, _⟩ ⟨_, _⟩ h =>
-    Subtype.ext (by simp only [e, qEmbed, qPoint, Prod.mk.injEq] at h; exact h.2.2.2.1)
-  have hnotC : ¬ ∃ i : NonChoice n c, e i = (a, x • g, u, c, r • (x • g)) :=
-    fun ⟨⟨_, hi⟩, h⟩ => hi (by simp only [e, qEmbed, qPoint, Prod.mk.injEq] at h; exact h.2.2.2.1)
-  conv_lhs => rw [evalAgainstOracle, ← O.toPMF_bind_bind_extend he hfix]
-  refine congrArg (O.toPMF.bind ·) (funext fun H =>
-    congrArg ((uniformOracle (NonChoice n c) (BitString mLen)).bind ·) (funext fun f => by
-      simp only [saltedOneOfNOTRealLoop, oneOfNOTCoreLoop, run_bind, ProbComp.eval_bind,
-        PMF.map_bind]
-      refine congrArg (PMF.bind _) (funext fun
-        | Sum.inr _ => by simp [run_pure, pmf_norm]
-        | Sum.inl p => by
-          simp only [run_bind, ProbComp.eval_bind]
-          rw [eval_run_oneOfNOTQueryPads g a x u (Function.extend e f H) n le_rfl,
-            ProbComp.eval_pure, PMF.pure_bind]
-          rw [show (fun i : Fin n => sel p.1 i + (if i.val < n then
-                Function.extend e f H (a, x • g, u, i, oneOfNOTSenderKey g x u i)
-              else fun _ => false)) =
-              fun i : Fin n => if h : i ≠ c then sel p.1 i + f ⟨i, h⟩
-                else sel p.1 c + H (a, x • g, u, c, r • (x • g)) from funext fun i => by
-            by_cases hi : i ≠ c
-            · simp only [i.isLt, ↓reduceIte, dite_eq_left hi]
-              exact congrArg (sel p.1 i + ·) (he.extend_apply f H ⟨i, hi⟩)
-            · push Not at hi; subst hi
-              simpa [i.isLt, u, oneOfNOTSenderKey_receiverMsg] using
-                congrArg (sel p.1 i + ·) (Function.extend_apply' f H _ hnotC)]
-          exact eval_run_bind_sum (Function.extend e f H) _)))
-
-/-- Running `oneOfNOTCoreLoop` with an independent uniform pad table `f` has the exact same output
-distribution as `saltedOneOfNOTRandLoop`. -/
-public theorem eval_rand_eq_coreLoop (g : G) (c : Fin n) (sel : Req → Fin n → BitString mLen)
+private theorem eval_core_rand_trace (g : G) (c : Fin n) (sel : Req → Fin n → BitString mLen)
     (a : Salt) (x r : ZMod q) (B : SaltedOneOfNOTOnline Salt G State Req q n mLen)
     (H : SaltedOneOfNOTDomain Salt G n → BitString mLen) :
     let u := oneOfNOTReceiverMsg g (x • g) c r
-    ProbComp.eval ((do
-      let f ← ProbOracleComp.sample ($ᵗ (NonChoice n c → BitString mLen))
-      Sum.elim (fun _ => false) id <$>
-        oneOfNOTCoreLoop c sel a (x • g) r (H (a, x • g, u, c, r • (x • g))) f B).run
-      fun d => pure (H d)) =
-    ProbComp.eval ((saltedOneOfNOTRandLoop g c sel a x r B).run fun d => pure (H d)) := by
-  intro u
-  simp only [saltedOneOfNOTRandLoop, oneOfNOTCoreLoop, run_bind, run_sample, run_map,
-    ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_map, PMF.map_bind]
-  rw [PMF.bind_comm]
-  refine congrArg (PMF.bind _) (funext fun
-    | Sum.inr _ => by simp [run_pure, PMF.bind_const, pmf_norm]
-    | Sum.inl p => by
-      symm
-      simp only [run_bind, ProbComp.eval_bind]
-      refine (bind_padLoop_add_uniformOracle c (sel p.1) (H (qPoint g a x u c))
-        (fun k hk => ProbComp.eval ((oneOfNOTSamplePads g a x c u k hk).run fun d => pure (H d)))
-        id (fun _ => by simp [oneOfNOTSamplePads, run_pure])
-        (fun k hk hck => by subst hck; simp [oneOfNOTSamplePads, run_bind, run_query, qPoint,
-          PMF.map_id])
-        (fun k hk hck => by simp [oneOfNOTSamplePads, run_bind, run_sample, ProbComp.eval_bind,
-          ProbComp.eval_uniform, PMF.map_bind, hck, PMF.map_id])
-        fun pads => (ProbComp.eval ((B ⟨a, x • g, r, some (p.2, fun i =>
-          if i = c then sel p.1 c + pads c else pads i)⟩).run fun d => pure (H d))).bind
-          fun r' => ProbComp.eval ((match r' with | Sum.inr b => pure b | Sum.inl _ => pure false :
-            ProbOracleComp _ Bool).run fun d => pure (H d))).trans
-        (congrArg (PMF.bind _) (funext fun f => ?_))
-      rw [show (fun i : Fin n => if i = c then sel p.1 c +
-            (if h : c ≠ c then sel p.1 c + f ⟨c, h⟩ else H (qPoint g a x u c))
-          else (if h : i ≠ c then sel p.1 i + f ⟨i, h⟩ else H (qPoint g a x u c))) =
-          fun i : Fin n => if h : i ≠ c then sel p.1 i + f ⟨i, h⟩
-            else sel p.1 c + H (a, x • g, u, c, r • (x • g)) from funext fun i => by
-        by_cases hi : i ≠ c <;> simp [hi, qPoint, u, oneOfNOTSenderKey_receiverMsg]]
-      exact eval_run_bind_sum H _)
+    let L f := oneOfNOTCoreLoop c sel a (x • g) r (H (qPoint g a x u c)) f B
+    let U := uniformOracle (NonChoice n c) (BitString mLen)
+    (U.bind fun f => (ProbComp.eval ((L f).run fun d => pure (H d))).map
+      (Sum.elim (fun _ => false) id)) =
+      ProbComp.eval ((saltedOneOfNOTRandLoop g c sel a x r B).run fun d => pure (H d)) ∧
+    (U.bind fun f => (ProbComp.eval (((simulateState (otTrace Salt G n mLen) (L f)).run []).run
+      fun d => pure (H d))).map Prod.snd) =
+      ProbComp.eval ((oneOfNOTTwoStageLog g c (fun q => sel q c) a (x • g) r B).run
+        fun d => pure (H d)) := by
+  intro u L U
+  constructor
+  · simp only [saltedOneOfNOTRandLoop, L, oneOfNOTCoreLoop, run_bind, ProbComp.eval_bind,
+      PMF.map_bind]
+    rw [PMF.bind_comm]
+    refine congrArg (PMF.bind _) (funext fun
+      | Sum.inr _ => by simp [run_pure, PMF.bind_const, pmf_norm]
+      | Sum.inl p => ?_)
+    have hp := map_padLoop_add_uniformOracle c (sel p.1) (H (qPoint g a x u c))
+      (fun k hk => ProbComp.eval ((oneOfNOTSamplePads g a x c u k hk).run fun d => pure (H d))) id
+      (fun _ => by simp [oneOfNOTSamplePads, run_pure])
+      (fun k hk hck => by
+        subst hck
+        simp [oneOfNOTSamplePads, run_bind, run_query, qPoint, PMF.map_id])
+      (fun k hk hck => by simp [oneOfNOTSamplePads, run_bind, run_sample, ProbComp.eval_bind,
+        ProbComp.eval_uniform, PMF.map_bind, hck, PMF.map_id])
+    symm
+    rw [run_bind, ProbComp.eval_bind, ← PMF.map_id (p := ProbComp.eval _), hp, PMF.bind_map]
+    refine congrArg (PMF.bind U) (funext fun f => by
+      dsimp only [Function.comp_def]
+      rw [run_bind, ProbComp.eval_bind]
+      exact (eval_run_bind_sum H _).trans <|
+        congrArg (fun ct => PMF.map _ (ProbComp.eval ((B ⟨a, x • g, r, some (p.2, ct)⟩).run _)))
+          (funext fun i => by by_cases hi : i = c <;> simp [hi]))
+  · simp only [oneOfNOTTwoStageLog, L, oneOfNOTCoreLoop, run_bind, simulateState_bind,
+      StateT.run_bind, ProbComp.eval_bind, PMF.map_bind]
+    rw [PMF.bind_comm]
+    refine congrArg (PMF.bind _) (funext fun ⟨r₁, l₁⟩ => by
+      cases r₁ with
+      | inr _ => simp [simulateState_pure, StateT.run_pure, run_pure, pmf_norm]
+      | inl p =>
+        have hp := map_padLoop_add_uniformOracle c (sel p.1) (sel p.1 c + H (qPoint g a x u c))
+          (fun k hk => ProbComp.eval ((oneOfNOTRandAllPads (Salt := Salt) (G := G)
+            k hk).run fun d => pure (H d)))
+          (fun q => Function.update q c (sel p.1 c + H (qPoint g a x u c)))
+          (fun _ => by simp [oneOfNOTRandAllPads, run_pure])
+          (fun k hk hck => by
+            subst hck
+            simp [oneOfNOTRandAllPads, run_bind, run_sample, pmf_norm, PMF.map, PMF.bind_const,
+              Function.update_idem])
+          (fun k hk hck => by
+            simp [oneOfNOTRandAllPads, run_bind, run_sample, pmf_norm, Function.update_comm hck])
+        symm
+        simp only [run_bind, run_query, run_pure, ProbComp.eval_bind, ProbComp.eval_pure,
+          PMF.pure_bind, ← PMF.bind_pure_comp, Function.comp_def,
+          show (a, x • g, oneOfNOTReceiverMsg g (x • g) c r, c, r • x • g) = qPoint g a x u c
+            by simp [qPoint, u]]
+        exact (PMF.bind_map _ _ (fun pads => (ProbComp.eval (((simulateState (otTrace Salt G n mLen)
+          (B ⟨a, x • g, r, some (p.2, pads)⟩)).run l₁).run fun d => pure (H d))).bind
+          fun x => PMF.pure x.2)).symm.trans ((congrArg (PMF.bind · _) hp).trans (PMF.bind_map ..)))
 
 /-- For any online adversary `B` and unfixed challenge `(a, x, r)`, the `Real`-vs-`Rand-except-c`
 distinguishing advantage is at most the probability that `oneOfNOTTwoStageLog` queries an unchosen
 branch point `qPoint g a x u i` (`i != c`). -/
-public theorem adv_real_rand_le_prob_hit [Fintype Salt] [DecidableEq Salt]
-    [Fintype G] [DecidableEq G] {P : ℕ}
-    (g : G) (c : Fin n) (sel : Req → Fin n → BitString mLen)
+public theorem adv_real_rand_le_prob_hit [Fintype Salt] [DecidableEq Salt] [Fintype G]
+    [DecidableEq G] {P : ℕ} (g : G) (c : Fin n) (sel : Req → Fin n → BitString mLen)
     (O : BitFixingOracle (SaltedOneOfNOTDomain Salt G n) (BitString mLen) P)
-    (B : SaltedOneOfNOTOnline Salt G State Req q n mLen)
-    (a : Salt) (x r : ZMod q)
+    (B : SaltedOneOfNOTOnline Salt G State Req q n mLen) (a : Salt) (x r : ZMod q)
     (hfix : ∀ i : NonChoice n c,
       qPoint g a x (oneOfNOTReceiverMsg g (x • g) c r) i.val ∉ O.fixed) :
     let u := oneOfNOTReceiverMsg g (x • g) c r
@@ -449,49 +363,46 @@ public theorem adv_real_rand_le_prob_hit [Fintype Salt] [DecidableEq Salt]
         (Classical.propDecidable _)))] := by
   intro u
   classical
-  let U := uniformOracle (NonChoice n c) (BitString mLen)
-  let e := qEmbed g a x c u
-  let bad : List (SaltedOneOfNOTDomain Salt G n) → Prop :=
-    fun l => ∃ i : NonChoice n c, qPoint g a x u i.val ∈ l
-  have hmain : (Game.advantage
-      (evalAgainstOracle O.toPMF (saltedOneOfNOTRealLoop g c sel a x r B))
-      (evalAgainstOracle O.toPMF (saltedOneOfNOTRandLoop g c sel a x r B)) : ℝ≥0∞) ≤
-      (evalAgainstOracle O.toPMF (do
-        let l ← oneOfNOTTwoStageLog g c (fun req => sel req c) a (x • g) r B
-        pure (@decide (∃ i : NonChoice n c, qPoint g a x u i.val ∈ l)
-          (Classical.propDecidable _)))) true := by
-    rw [eval_real_eq_core g c sel O a x r B hfix, evalAgainstOracle, evalAgainstOracle,
-      PMF.bind_apply]
-    simp_rw [← eval_rand_eq_coreLoop g c sel a x r B, run_bind, run_sample, run_map, run_pure,
-      ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_map, ProbComp.eval_pure]
-    refine (Game.coe_advantage_bind_le_tsum O.toPMF _ _).trans <| tsum_le_tsum fun H =>
-      mul_le_mul_right ?_ _
-    have htr := eval_trace_coreLoop_eq_twoStageLog g c sel a (x • g) r B H
-    simp only [run_bind, run_sample, run_map, ProbComp.eval_bind, ProbComp.eval_uniform,
-      ProbComp.eval_map] at htr
-    have hbt : ((ProbComp.eval ((oneOfNOTTwoStageLog g c (fun req => sel req c) a (x • g) r B).run
-        fun d => pure (H d))).bind fun l => PMF.pure (@decide (bad l) (Classical.propDecidable _)))
-        true = (ProbComp.eval ((oneOfNOTTwoStageLog g c (fun req => sel req c) a (x • g) r B).run
-        fun d => pure (H d))).toOuterMeasure {l | bad l} := by
-      rw [PMF.bind_apply, PMF.toOuterMeasure_apply]
-      exact tsum_congr fun l => by by_cases hl : bad l <;> simp [hl]
-    rw [hbt, Game.advantage_comm, ← htr, PMF.toOuterMeasure_bind_apply]
-    let loop f := oneOfNOTCoreLoop c sel a (x • g) r (H (a, x • g, u, c, r • (x • g))) f B
-    refine (Game.coe_advantage_bind_le_tsum U _ _).trans <| tsum_le_tsum fun f =>
-      mul_le_mul_right ?_ _
-    have hc := ((OracleComp.identicalUntilBad_traceHandler (fun d => PMF.pure (H d))
-      (fun d => PMF.pure (Function.extend e f H d)) (fun d _ => [d]) bad
-      (fun hsub ⟨i, hm⟩ => ⟨i, hsub hm⟩) fun d _ hd =>
-        congrArg (fun v => PMF.pure v _) (Function.extend_apply' f H d fun ⟨i, heq⟩ =>
-          hd ⟨i, heq ▸ List.mem_singleton_self _⟩).symm).probOracleComp.closeTo_run
-      (loop f) []).map Prod.fst
-    simp only [runWith_traceHandler_map_fst, interpret_pure_eq_eval_run] at hc
-    exact (Game.coe_advantage_map_le_of_closeTo hc (Sum.elim (fun _ => false) id)).trans_eq <| by
-      rw [PMF.toOuterMeasure_map_apply]
-      exact congrArg (fun μ : PMF _ => μ.toOuterMeasure {z | bad z.2})
-        (eval_run_trace H (loop f) []).symm
-  rw [← ENNReal.coe_toReal]
-  exact ENNReal.toReal_mono (PMF.apply_ne_top _ _) hmain
+  let e : NonChoice n c → SaltedOneOfNOTDomain Salt G n := fun i => qPoint g a x u i.val
+  let bad : List (SaltedOneOfNOTDomain Salt G n) → Prop := fun l => ∃ i : NonChoice n c, e i ∈ l
+  have he : Function.Injective e := fun _ _ h => Subtype.ext (congrArg (fun (_, _, _, k, _) => k) h)
+  have hreal H f : ProbComp.eval ((saltedOneOfNOTRealLoop g c sel a x r B).run
+        fun d => pure (Function.extend e f H d)) =
+      (ProbComp.eval ((oneOfNOTCoreLoop c sel a (x • g) r (H (qPoint g a x u c)) f B).run
+        fun d => pure (Function.extend e f H d))).map (Sum.elim (fun _ => false) id) := by
+    simp only [saltedOneOfNOTRealLoop, oneOfNOTCoreLoop, run_bind, ProbComp.eval_bind, PMF.map_bind]
+    refine congrArg (PMF.bind _) (funext fun
+      | Sum.inr _ => by simp [run_pure, pmf_norm]
+      | Sum.inl p => ?_)
+    simp only [run_bind, ProbComp.eval_bind]
+    rw [eval_run_oneOfNOTQueryPads g a x u _ n le_rfl, ProbComp.eval_pure, PMF.pure_bind]
+    refine (eval_run_bind_sum _ _).trans
+      (congrArg (fun ct => PMF.map _ (ProbComp.eval ((B ⟨a, x • g, r, some (p.2, ct)⟩).run _)))
+        (funext fun i => ?_))
+    by_cases hi : i ≠ c
+    · simpa [hi, qPoint, e] using congrArg (sel p.1 i + ·) (he.extend_apply f H ⟨i, hi⟩)
+    · simp [not_not.mp hi, qPoint, e]
+  refine ENNReal.coe_toReal _ ▸ ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_
+  rw [evalAgainstOracle, evalAgainstOracle, evalAgainstOracle,
+    ← O.toPMF_bind_bind_extend he hfix, PMF.bind_apply]
+  simp_rw [hreal, run_bind, run_pure, ProbComp.eval_bind, ProbComp.eval_pure]
+  refine (Game.coe_advantage_bind_le_tsum O.toPMF _ _).trans <| tsum_le_tsum fun H =>
+    mul_le_mul_right ?_ _
+  obtain ⟨hrand, htr⟩ := eval_core_rand_trace g c sel a x r B H
+  rw [← hrand, @Probability.PMF.bind_pure_decide_apply_true _ _ _ (fun _ =>
+    Classical.propDecidable _), Game.advantage_comm, ← htr, PMF.toOuterMeasure_bind_apply]
+  refine (Game.coe_advantage_bind_le_tsum (uniformOracle _ _) _ _).trans <| tsum_le_tsum fun f =>
+    mul_le_mul_right ?_ _
+  have hc := ((OracleComp.identicalUntilBad_traceHandler (fun d => PMF.pure (H d))
+    (fun d => PMF.pure (Function.extend e f H d)) (fun d _ => [d]) bad
+    (fun hsub ⟨i, hm⟩ => ⟨i, hsub hm⟩) fun d _ hd =>
+      congrArg (fun v => PMF.pure v _) (Function.extend_apply' f H d fun ⟨i, heq⟩ =>
+        hd ⟨i, heq ▸ List.mem_singleton_self _⟩).symm).probOracleComp.closeTo_run
+    (oneOfNOTCoreLoop c sel a (x • g) r (H (qPoint g a x u c)) f B) []).map Prod.fst
+  simp only [runWith_traceHandler_map_fst, interpret_pure_eq_eval_run] at hc
+  exact (Game.coe_advantage_map_le_of_closeTo hc (Sum.elim (fun _ => false) id)).trans_eq <| by
+    rw [PMF.toOuterMeasure_map_apply]
+    exact congrArg (fun μ : PMF _ => μ.toOuterMeasure {z | bad z.2}) (eval_run_trace H _ []).symm
 
 /-- Unfixed-challenge real-vs-ideal bound in terms of `extractSqDHAt`. -/
 public theorem bfrom_unfixed_sel_rand_le [Fintype Salt] [DecidableEq Salt]
@@ -515,27 +426,10 @@ public theorem bfrom_unfixed_sel_rand_le [Fintype Salt] [DecidableEq Salt]
   rw [← mul_assoc, mul_comm (2 * (T : ℝ)), mul_assoc]
   refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
   simp only [run_bind, run_pure, ProbComp.eval_bind, ProbComp.eval_pure]
-  have hbt : (((ProbComp.eval ((oneOfNOTTwoStageLog g c (fun req => sel req c) a (x • g) r B).run
-      fun d => pure (H d))).bind fun l =>
-        PMF.pure (@decide (∃ i : NonChoice n c, qPoint g a x
-          (oneOfNOTReceiverMsg g (x • g) c r) i.val ∈ l) (Classical.propDecidable _))) true) =
-      (ProbComp.eval ((oneOfNOTTwoStageLog g c (fun req => sel req c) a (x • g) r B).run
-        fun d => pure (H d))).toOuterMeasure
-        {l | ∃ i : NonChoice n c, qPoint g a x (oneOfNOTReceiverMsg g (x • g) c r) i.val ∈ l} := by
-    rw [PMF.bind_apply, PMF.toOuterMeasure_apply]
-    refine tsum_congr fun l => ?_
-    by_cases hl : ∃ i : NonChoice n c, qPoint g a x (oneOfNOTReceiverMsg g (x • g) c r) i.val ∈ l
-    · have hmem : l ∈ {l | ∃ a_1, ¬a_1 = c ∧
-          qPoint g a x (oneOfNOTReceiverMsg g (x • g) c r) a_1 ∈ l} := by
-        rcases hl with ⟨⟨i, hi⟩, hm⟩
-        exact ⟨i, hi, hm⟩
-      simp [hl, hmem, PMF.pure_apply, Set.indicator_of_mem]
-    · have hnmem : l ∉ {l | ∃ a_1, ¬a_1 = c ∧
-          qPoint g a x (oneOfNOTReceiverMsg g (x • g) c r) a_1 ∈ l} :=
-        fun ⟨i, hi, hm⟩ => hl ⟨⟨i, hi⟩, hm⟩
-      simp [hl, hnmem, PMF.pure_apply, Set.indicator_of_notMem]
-  rw [hbt]
-  exact prob_hit_le_extractSqDHAt g c (fun req => sel req c) hunit a x r H hB
+  exact (congrArg ENNReal.toReal
+    (@Probability.PMF.bind_pure_decide_apply_true _ _ _
+      (fun _ => Classical.propDecidable _))).trans_le
+    (prob_hit_le_extractSqDHAt g c (fun req => sel req c) hunit a x r H hB)
 
 end Helpers
 
