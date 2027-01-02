@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedPolyAEAD.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
+import CslibFrontier.Languages.Probabilistic.Oracle.RunProb
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.FieldSimp
@@ -120,35 +121,30 @@ public theorem sum_uniformOracle_polyAEADInput_eq {N Msg HK Tag : Type}
     Fintype.card_prod, Nat.cast_mul, mul_inv]
   ring
 
-private theorem prob_query_bind_unif (d : ℕ) (next : Fin (d + 1) → ProbComp Bool) :
-    Pr[OracleComp.query d >>= next] =
-      ((d + 1 : ℕ) : ℝ)⁻¹ * ∑ u : Fin (d + 1), Pr[next u] := by
-  change Pr[ProbComp.unifFin d >>= next] = _
-  rw [ProbComp.probability_bind, ProbComp.eval_unifFin,
-    Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, Fintype.card_fin, div_eq_inv_mul]
-
 /-- Commute a finite weighted sum past a private `ProbComp` bind when each pure outcome preserves
 a scaled `ProbComp` probability. -/
 private theorem sum_mul_prob_bind_eq {X α : Type} [Fintype X]
     (w : X → ℝ) (p : ProbComp α) (g : α → X → ProbComp Bool) (h : α → ProbComp Bool)
     {c : ℝ} (hpt : ∀ v, ∑ x : X, w x * Pr[g v x] = c * Pr[h v]) :
     ∑ x : X, w x * Pr[p >>= fun v => g v x] = c * Pr[p >>= h] := by
-  induction p using OracleComp.induction with
-  | pure v => exact hpt v
-  | query_bind d cont ih =>
-    have hba1 (x : X) :
-        (PFunctor.FreeM.bind (OracleComp.query d) cont >>= fun v => g v x) =
-          OracleComp.query d >>= fun u => cont u >>= fun v => g v x :=
-      bind_assoc (m := ProbComp) _ _ _
-    have hba2 : (PFunctor.FreeM.bind (OracleComp.query d) cont >>= h) =
-        OracleComp.query d >>= fun u => cont u >>= h :=
-      bind_assoc (m := ProbComp) _ _ _
-    simp_rw [hba1, hba2, prob_query_bind_unif, mul_left_comm (w _), ← Finset.mul_sum]
-    have hcomm : (∑ i : X, w i * ∑ u : Fin (d + 1), Pr[cont u >>= fun v => g v i]) =
-        ∑ u : Fin (d + 1), ∑ i : X, w i * Pr[cont u >>= fun v => g v i] :=
-      (Finset.sum_congr rfl fun _ _ => Finset.mul_sum ..).trans Finset.sum_comm
-    rw [hcomm]
-    simp_rw [ih, ← Finset.mul_sum, mul_left_comm c]
+  have hsum (x : X) :
+      Summable fun v => w x * ((ProbComp.eval p v).toReal * Pr[g v x]) :=
+    (Summable.of_nonneg_of_le
+      (fun _ => mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
+      (fun _ => mul_le_of_le_one_right ENNReal.toReal_nonneg
+        (Probability.PMF.toReal_apply_le_one _ _))
+      (Probability.PMF.summable_toReal _)).mul_left (w x)
+  simp_rw [ProbComp.probability_bind_tsum, ← tsum_mul_left]
+  rw [(Summable.tsum_finsetSum fun x _ => hsum x).symm]
+  have hpt' (v : α) :
+      ∑ x : X, w x * ((ProbComp.eval p v).toReal * Pr[g v x]) =
+        c * ((ProbComp.eval p v).toReal * Pr[h v]) := by
+    calc ∑ x : X, w x * ((ProbComp.eval p v).toReal * Pr[g v x])
+        = (ProbComp.eval p v).toReal * ∑ x : X, w x * Pr[g v x] := by
+          simp_rw [mul_left_comm (w _), ← Finset.mul_sum]
+      _ = (ProbComp.eval p v).toReal * (c * Pr[h v]) := by rw [hpt v]
+      _ = c * ((ProbComp.eval p v).toReal * Pr[h v]) := by ring
+  simp_rw [hpt']
 
 /-- Product-table expectation indicator-weighted on both `fPad` and `fMask` agreeing with `(zP, zT)`
 on the cylinder `J`. -/
