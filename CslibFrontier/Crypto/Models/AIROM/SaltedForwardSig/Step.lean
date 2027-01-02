@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.Slice
-import CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.Fresh
-import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.UniformEval
 
 /-!

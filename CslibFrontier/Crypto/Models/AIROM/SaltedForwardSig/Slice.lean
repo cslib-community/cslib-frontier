@@ -11,9 +11,6 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 public import CslibFrontier.Crypto.Models.AIROM.Transport
 public import CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.Fresh
-import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.ToReal
-import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
 # Salted Symmetric Forward-Secure Signatures (MACs): Epoch-Slice Programs

@@ -12,7 +12,6 @@ import CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.BFROM
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Crypto.Models.AIROM.Transport
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
-import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.Product.Split
 
 /-!
