@@ -4,7 +4,10 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger, Olivia Daniels
 -/
 
-import CslibFrontier.Logics.Propositional.Algebraic.LinearEquationalCalculus
+import CslibFrontier.Logics.Propositional.Algebraic.LinearEquationalCalculus.BoundedWeight
+import CslibFrontier.Logics.Propositional.Algebraic.LinearEquationalCalculus.MonotoneRight
+import CslibFrontier.Logics.Propositional.Algebraic.LinearEquationalCalculus.ResLin
+import CslibFrontier.Logics.Propositional.Algebraic.LinearEquationalCalculus.Resolution
 import CslibFrontier.Logics.Propositional.LinearEquationalCalculus.Interpolation
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.FinCases

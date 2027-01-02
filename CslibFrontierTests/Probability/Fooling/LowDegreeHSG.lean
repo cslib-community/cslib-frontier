@@ -9,7 +9,8 @@ module
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.PolyTime.BitString.LowDegreeHSG
-import CslibFrontier.Probability.Fooling.LowDegreeHSG
+import CslibFrontier.Probability.Fooling.LowDegreeHSG.F2HSG
+import CslibFrontier.Probability.Fooling.LowDegreeHSG.LargeFieldHSG
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.FieldTheory.Finite.GaloisField

@@ -7,7 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
-import CslibFrontier.Logics.Propositional.Frege.ThresholdFrege.Basic
+import CslibFrontier.Logics.Propositional.Frege.ThresholdFrege.Formula
+import CslibFrontier.Logics.Propositional.Frege.ThresholdFrege.PHP
+import CslibFrontier.Logics.Propositional.Frege.ThresholdFrege.Proof
 
 /-!
 # Collected results: one-sided Tait-style `TC⁰`-Frege PHP refutation and stretched-exponential

@@ -7,7 +7,10 @@ Authors: Olivia Daniels
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Logics.Propositional.Algebraic.Hitting
+import CslibFrontier.Logics.Propositional.Algebraic.Hitting.Fractional
+import CslibFrontier.Logics.Propositional.Algebraic.Hitting.OfNSR
+import CslibFrontier.Logics.Propositional.Algebraic.Hitting.ToNSR
+import CslibFrontier.Logics.Propositional.Algebraic.Hitting.Variants
 
 /-! # Tests for weighted hitting refutations with a tautological term
 

@@ -7,7 +7,11 @@ Authors: Karn Seth, Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Logics.Propositional.Algebraic.LovaszSchrijver
+import CslibFrontier.Logics.Propositional.Algebraic.LovaszSchrijver.Basic
+import CslibFrontier.Logics.Propositional.Algebraic.LovaszSchrijver.DynamicPsatz
+import CslibFrontier.Logics.Propositional.Algebraic.LovaszSchrijver.HalfCube
+import CslibFrontier.Logics.Propositional.Algebraic.LovaszSchrijver.Pigeonhole
+import CslibFrontier.Logics.Propositional.Algebraic.LovaszSchrijver.Resolution
 import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.GraphIsomorphism
 import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.SheraliAdams
 import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.ThreeXORSeparation
