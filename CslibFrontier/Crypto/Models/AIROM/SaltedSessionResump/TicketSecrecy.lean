@@ -50,6 +50,27 @@ variable {Salt K N RNonce State : Type} {n P q T : ℕ}
   [Fintype N] [Nonempty N] [DecidableEq N]
   [Fintype RNonce] [DecidableEq RNonce]
 
+private theorem bfromGame_split_eq {I₁ O₁ I₂ O₂ : Type}
+    (O : BitFixingOracle (ResumpDomain Salt K N RNonce n) (BitString n) P)
+    (exp₁ : (I₁ → ProbOracleComp (fun _ : ResumpDomain Salt K N RNonce n => BitString n) O₁) →
+      ProbOracleComp (fun _ : ResumpDomain Salt K N RNonce n => BitString n) Bool)
+    (B₁ : I₁ → ProbOracleComp (fun _ : ResumpDomain Salt K N RNonce n => BitString n) O₁)
+    (exp₂ : (I₂ → ProbOracleComp (fun _ : SaltedAEDomain Salt K N n => BitString n) O₂) →
+      ProbOracleComp (fun _ : SaltedAEDomain Salt K N n => BitString n) Bool)
+    (B₂ : (ResKdfDomain Salt RNonce n → BitString n) →
+      I₂ → ProbOracleComp (fun _ : SaltedAEDomain Salt K N n => BitString n) O₂)
+    (h : ∀ H_res H_ae,
+      ProbComp.eval ((exp₁ B₁).run fun d => pure (combineOracle H_ae H_res d)) =
+      ProbComp.eval ((exp₂ (B₂ H_res)).run fun x => pure (H_ae x))) :
+    bfromGame O exp₁ B₁ = (splitRes O).toPMF.bind fun H_res =>
+      bfromGame (splitAE O) exp₂ (B₂ H_res) := by
+  unfold bfromGame
+  rw [evalAgainstOracle, toPMF_split_eq O, PMF.bind_bind]
+  simp_rw [PMF.bind_map]
+  rw [PMF.bind_comm]
+  exact congrArg ((splitRes O).toPMF.bind ·) (funext fun H_res =>
+    congrArg ((splitAE O).toPMF.bind ·) (funext fun H_ae => h H_res H_ae))
+
 /-- **BF-ROM Ticket `INT-CTXT` Bound.** -/
 public theorem bfrom_ticketIntCtxt_le
     (O : BitFixingOracle (ResumpDomain Salt K N RNonce n) (BitString n) P)
@@ -57,19 +78,12 @@ public theorem bfrom_ticketIntCtxt_le
     (Game.succProbability (bfromGame O (ticketIntCtxtExp q) B) : ℝ) ≤
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) +
         ((q * T : ℕ) : ℝ) / (Fintype.card K : ℝ) + (q : ℝ) / (2 ^ n : ℝ) := by
-  have hsplit : bfromGame O (ticketIntCtxtExp q) B =
-      (splitRes O).toPMF.bind fun H_res =>
-        bfromGame (splitAE O) (saltedAEIntCtxtExp q) (toAETicketOnline H_res B) := by
-    unfold bfromGame
-    rw [evalAgainstOracle, toPMF_split_eq O, PMF.bind_bind]
-    simp_rw [PMF.bind_map]
-    rw [PMF.bind_comm]
-    refine congrArg ((splitRes O).toPMF.bind ·) (funext fun H_res => ?_)
-    refine congrArg ((splitAE O).toPMF.bind ·) (funext fun H_ae => congrArg ProbComp.eval ?_)
-    unfold ticketIntCtxtExp saltedAEIntCtxtExp
-    simp only [run_bind, run_sample]
-    exact congrArg (_ >>= ·) (funext fun a => congrArg (_ >>= ·) (funext fun k_s =>
-      run_ticketIntCtxtLoop_eq H_ae H_res a k_s B q [] none false))
+  have hsplit := bfromGame_split_eq O (ticketIntCtxtExp q) B (saltedAEIntCtxtExp q)
+    (fun H_res => toAETicketOnline H_res B) fun H_res H_ae => congrArg ProbComp.eval <| by
+      unfold ticketIntCtxtExp saltedAEIntCtxtExp
+      simp only [run_bind, run_sample]
+      exact congrArg (_ >>= ·) (funext fun a => congrArg (_ >>= ·) (funext fun k_s =>
+        run_ticketIntCtxtLoop_eq H_ae H_res a k_s B q [] none false))
   rw [hsplit, ← Game.advantage_pure_false, ← PMF.bind_const (splitRes O).toPMF (PMF.pure false)]
   refine Game.advantage_bind_le (splitRes O).toPMF _ _ fun H_res => ?_
   rw [Game.advantage_pure_false]
@@ -95,34 +109,22 @@ public theorem bfrom_ticketCca_le
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) +
         (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
         (q : ℝ) / (2 ^ n : ℝ) + ((q.choose 2 : ℕ) : ℝ) / (Fintype.card N : ℝ) := by
-  have hr : bfromGame O (ticketCcaRealExp q) B = (splitRes O).toPMF.bind fun H_res =>
-      bfromGame (splitAE O) (saltedAECcaRealExp q) (toAETicketOnline H_res B) := by
-    unfold bfromGame
-    rw [evalAgainstOracle, toPMF_split_eq O, PMF.bind_bind]
-    simp_rw [PMF.bind_map]
-    rw [PMF.bind_comm]
-    refine congrArg ((splitRes O).toPMF.bind ·) (funext fun H_res => ?_)
-    refine congrArg ((splitAE O).toPMF.bind ·) (funext fun H_ae => congrArg ProbComp.eval ?_)
-    unfold ticketCcaRealExp saltedAECcaRealExp
-    simp only [run_bind, run_sample]
-    exact congrArg (_ >>= ·) (funext fun a => congrArg (_ >>= ·) (funext fun k_s =>
-      run_ticketCcaRealLoop_eq H_ae H_res a k_s B q [] none))
-  have hi : bfromGame O (ticketCcaIdealExp q) B = (splitRes O).toPMF.bind fun H_res =>
-      bfromGame (splitAE O) (saltedAECcaIdealExp q) (toAETicketOnline H_res B) := by
-    unfold bfromGame
-    rw [evalAgainstOracle, toPMF_split_eq O, PMF.bind_bind]
-    simp_rw [PMF.bind_map]
-    rw [PMF.bind_comm]
-    refine congrArg ((splitRes O).toPMF.bind ·) (funext fun H_res => ?_)
-    refine congrArg ((splitAE O).toPMF.bind ·) (funext fun H_ae => ?_)
-    unfold ticketCcaIdealExp saltedAECcaIdealExp
-    simp only [run_bind, run_sample, ProbComp.eval_bind]
-    exact congrArg (PMF.bind _) (funext fun a =>
-      eval_ticketCcaIdealLoop_eq H_ae H_res a B q none)
+  have hr := bfromGame_split_eq O (ticketCcaRealExp q) B (saltedAECcaRealExp q)
+    (fun H_res => toAETicketOnline H_res B) fun H_res H_ae => congrArg ProbComp.eval <| by
+      unfold ticketCcaRealExp saltedAECcaRealExp
+      simp only [run_bind, run_sample]
+      exact congrArg (_ >>= ·) (funext fun a => congrArg (_ >>= ·) (funext fun k_s =>
+        run_ticketCcaRealLoop_eq H_ae H_res a k_s B q [] none))
+  have hi := bfromGame_split_eq O (ticketCcaIdealExp q) B (saltedAECcaIdealExp q)
+    (fun H_res => toAETicketOnline H_res B) fun H_res H_ae => by
+      unfold ticketCcaIdealExp saltedAECcaIdealExp
+      simp only [run_bind, run_sample, ProbComp.eval_bind]
+      exact congrArg (PMF.bind _) (funext fun a =>
+        eval_ticketCcaIdealLoop_eq H_ae H_res a B q none)
   rw [hr, hi]
-  refine Game.advantage_bind_le (splitRes O).toPMF _ _ fun H_res => ?_
-  exact bfrom_saltedAE_indCca_le (splitAE O) (toAETicketOnline H_res B)
-    (isQueryBounded_toAETicketOnline H_res hB)
+  exact Game.advantage_bind_le (splitRes O).toPMF _ _ fun H_res =>
+    bfrom_saltedAE_indCca_le (splitAE O) (toAETicketOnline H_res B)
+      (isQueryBounded_toAETicketOnline H_res hB)
 
 /-- **Pure-ROM Ticket `IND-CCA` Secrecy Bound.** -/
 public theorem rom_ticketCca_le
@@ -149,34 +151,22 @@ public theorem bfrom_ticketCpa_le
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) +
         (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
         ((q.choose 2 : ℕ) : ℝ) / (Fintype.card N : ℝ) := by
-  have hr : bfromGame O (ticketCpaRealExp q) B = (splitRes O).toPMF.bind fun H_res =>
-      bfromGame (splitAE O) (saltedAECpaRealExp q) (toAETicketCpaOnline H_res B) := by
-    unfold bfromGame
-    rw [evalAgainstOracle, toPMF_split_eq O, PMF.bind_bind]
-    simp_rw [PMF.bind_map]
-    rw [PMF.bind_comm]
-    refine congrArg ((splitRes O).toPMF.bind ·) (funext fun H_res => ?_)
-    refine congrArg ((splitAE O).toPMF.bind ·) (funext fun H_ae => congrArg ProbComp.eval ?_)
-    unfold ticketCpaRealExp ticketCcaRealExp saltedAECpaRealExp saltedAECcaRealExp
-    simp only [run_bind, run_sample, ← toAETicketOnline_embed_eq H_res B]
-    exact congrArg (_ >>= ·) (funext fun a => congrArg (_ >>= ·) (funext fun k_s =>
-      run_ticketCcaRealLoop_eq H_ae H_res a k_s (embedTicketCpaOnline B) q [] none))
-  have hi : bfromGame O (ticketCpaIdealExp q) B = (splitRes O).toPMF.bind fun H_res =>
-      bfromGame (splitAE O) (saltedAECpaIdealExp q) (toAETicketCpaOnline H_res B) := by
-    unfold bfromGame
-    rw [evalAgainstOracle, toPMF_split_eq O, PMF.bind_bind]
-    simp_rw [PMF.bind_map]
-    rw [PMF.bind_comm]
-    refine congrArg ((splitRes O).toPMF.bind ·) (funext fun H_res => ?_)
-    refine congrArg ((splitAE O).toPMF.bind ·) (funext fun H_ae => ?_)
-    unfold ticketCpaIdealExp ticketCcaIdealExp saltedAECpaIdealExp saltedAECcaIdealExp
-    simp only [run_bind, run_sample, ProbComp.eval_bind, ← toAETicketOnline_embed_eq H_res B]
-    exact congrArg (PMF.bind _) (funext fun a =>
-      eval_ticketCcaIdealLoop_eq H_ae H_res a (embedTicketCpaOnline B) q none)
+  have hr := bfromGame_split_eq O (ticketCpaRealExp q) B (saltedAECpaRealExp q)
+    (fun H_res => toAETicketCpaOnline H_res B) fun H_res H_ae => congrArg ProbComp.eval <| by
+      unfold ticketCpaRealExp ticketCcaRealExp saltedAECpaRealExp saltedAECcaRealExp
+      simp only [run_bind, run_sample, ← toAETicketOnline_embed_eq H_res B]
+      exact congrArg (_ >>= ·) (funext fun a => congrArg (_ >>= ·) (funext fun k_s =>
+        run_ticketCcaRealLoop_eq H_ae H_res a k_s (embedTicketCpaOnline B) q [] none))
+  have hi := bfromGame_split_eq O (ticketCpaIdealExp q) B (saltedAECpaIdealExp q)
+    (fun H_res => toAETicketCpaOnline H_res B) fun H_res H_ae => by
+      unfold ticketCpaIdealExp ticketCcaIdealExp saltedAECpaIdealExp saltedAECcaIdealExp
+      simp only [run_bind, run_sample, ProbComp.eval_bind, ← toAETicketOnline_embed_eq H_res B]
+      exact congrArg (PMF.bind _) (funext fun a =>
+        eval_ticketCcaIdealLoop_eq H_ae H_res a (embedTicketCpaOnline B) q none)
   rw [hr, hi]
-  refine Game.advantage_bind_le (splitRes O).toPMF _ _ fun H_res => ?_
-  exact bfrom_saltedAE_indCpa_le (splitAE O) (toAETicketCpaOnline H_res B)
-    (isQueryBounded_toAETicketCpaOnline H_res hB)
+  exact Game.advantage_bind_le (splitRes O).toPMF _ _ fun H_res =>
+    bfrom_saltedAE_indCpa_le (splitAE O) (toAETicketCpaOnline H_res B)
+      (isQueryBounded_toAETicketCpaOnline H_res hB)
 
 /-- **Pure-ROM Ticket `IND$-CPA` Secrecy Bound.** -/
 public theorem rom_ticketCpa_le
@@ -245,25 +235,35 @@ public theorem airom_ticketIntCtxt_le {S : ℕ}
           ((q * T : ℕ) : ℝ) / (Fintype.card K : ℝ) + (q : ℝ) / (2 ^ n : ℝ)) := by positivity
     linarith
 
+private theorem advantage_airom_zero_advice_le {I O_out : Type}
+    {inst : DecidableEq (ResumpDomain Salt K N RNonce n)}
+    (exp₀ exp₁ :
+      (I → ProbOracleComp (fun _ : ResumpDomain Salt K N RNonce n => BitString n) O_out) →
+        ProbOracleComp (fun _ : ResumpDomain Salt K N RNonce n => BitString n) Bool)
+    (A : AIROMAdversary (ResumpDomain Salt K N RNonce n) (BitString n) 0 I O_out) {b : ℝ}
+    (hb : ∀ [DecidableEq Salt] [DecidableEq K] [DecidableEq N] [DecidableEq RNonce],
+      let O0 : BitFixingOracle (ResumpDomain Salt K N RNonce n) (BitString n) 0 :=
+        ⟨∅, le_rfl, fun _ => 0⟩
+      (Game.advantage (bfromGame O0 exp₀ (A.online fun _ => false))
+        (bfromGame O0 exp₁ (A.online fun _ => false)) : ℝ) ≤ b) :
+    (Game.advantage (@airomGame _ _ _ _ _ inst _ _ 0 exp₀ A)
+      (@airomGame _ _ _ _ _ inst _ _ 0 exp₁ A) : ℝ) ≤ b := by
+  classical
+  have h := hb
+  rw [← airomGame_zero_advice_eq_bfromGame (P := 0) exp₀ A (fun _ => 0) (fun _ => false),
+    ← airomGame_zero_advice_eq_bfromGame (P := 0) exp₁ A (fun _ => 0) (fun _ => false)] at h
+  rwa [airomGame_congr_decEq inst inferInstance exp₀ A,
+    airomGame_congr_decEq inst inferInstance exp₁ A]
+
 /-- **Zero-Advice (`S = 0`) `AI-ROM` Ticket `IND-CCA` Corollary.** -/
 public theorem airom_ticketCca_zero_advice_le
     (A : TicketAdversary Salt K N RNonce State n 0) (hA : A.IsQueryBounded T) :
     (Game.advantage (ticketCcaRealGame q A) (ticketCcaIdealGame q A) : ℝ) ≤
       (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
-        (q : ℝ) / (2 ^ n : ℝ) + ((q.choose 2 : ℕ) : ℝ) / (Fintype.card N : ℝ) := by
-  classical
-  let O0 : BitFixingOracle (ResumpDomain Salt K N RNonce n) (BitString n) 0 :=
-    ⟨∅, le_rfl, fun _ => 0⟩
-  have h := bfrom_ticketCca_le O0 (q := q) (A.online fun _ => false) (hA.online_bounded _)
-  rw [← airomGame_zero_advice_eq_bfromGame (P := 0) (ticketCcaRealExp q) A
-      (fun _ => 0) (fun _ => false),
-    ← airomGame_zero_advice_eq_bfromGame (P := 0) (ticketCcaIdealExp q) A
-      (fun _ => 0) (fun _ => false)] at h
-  unfold ticketCcaRealGame ticketCcaIdealGame
-  refine (le_of_eq (congrArg NNReal.toReal (congrArg₂ Game.advantage ?_ ?_))).trans
-    (by simpa using h)
-  · exact airomGame_congr_decEq _ _ _ _
-  · exact airomGame_congr_decEq _ _ _ _
+        (q : ℝ) / (2 ^ n : ℝ) + ((q.choose 2 : ℕ) : ℝ) / (Fintype.card N : ℝ) :=
+  advantage_airom_zero_advice_le (ticketCcaRealExp q) (ticketCcaIdealExp q) A fun {_ _ _ _} => by
+    simpa using bfrom_ticketCca_le ⟨∅, le_rfl, fun _ => 0⟩ (q := q)
+      (A.online fun _ => false) (hA.online_bounded _)
 
 /-- **AI-ROM Ticket `IND-CCA` Secrecy Bound.** -/
 public theorem airom_ticketCca_le {S : ℕ}
@@ -276,15 +276,13 @@ public theorem airom_ticketCca_le {S : ℕ}
         2 * Real.log 2 * ((S : ℝ) + slack) * (((q + 1) * (T + 2) : ℕ) : ℝ) / (P : ℝ) +
         (2 : ℝ) ^ (-slack) := by
   classical
-  have h := airom_to_bfrom_distinguish_of_le (ticketCcaRealExp q) (ticketCcaIdealExp q)
+  unfold ticketCcaRealGame ticketCcaIdealGame
+  rw [airomGame_congr_decEq _ inferInstance, airomGame_congr_decEq _ inferInstance]
+  exact airom_to_bfrom_distinguish_of_le (ticketCcaRealExp q) (ticketCcaIdealExp q)
     (fun _ hB => isQueryBounded_ticketCcaRealExp hB)
     (fun _ hB => (isQueryBounded_ticketCcaIdealExp hB).mono
       (Nat.mul_le_mul_left _ (Nat.le_add_right T 2)))
     A hA hP hslack (fun O σ => bfrom_ticketCca_le O (A.online σ) (hA.online_bounded σ))
-  unfold ticketCcaRealGame ticketCcaIdealGame
-  refine (le_of_eq (congrArg NNReal.toReal (congrArg₂ Game.advantage ?_ ?_))).trans h
-  · exact airomGame_congr_decEq _ _ _ _
-  · exact airomGame_congr_decEq _ _ _ _
 
 /-- **Zero-Advice (`S = 0`) `AI-ROM` Ticket `IND$-CPA` Corollary.** -/
 public theorem airom_ticketCpa_zero_advice_le
@@ -293,20 +291,10 @@ public theorem airom_ticketCpa_zero_advice_le
     (hA : A.IsQueryBounded T) :
     (Game.advantage (ticketCpaRealGame q A) (ticketCpaIdealGame q A) : ℝ) ≤
       (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
-        ((q.choose 2 : ℕ) : ℝ) / (Fintype.card N : ℝ) := by
-  classical
-  let O0 : BitFixingOracle (ResumpDomain Salt K N RNonce n) (BitString n) 0 :=
-    ⟨∅, le_rfl, fun _ => 0⟩
-  have h := bfrom_ticketCpa_le O0 (q := q) (A.online fun _ => false) (hA.online_bounded _)
-  rw [← airomGame_zero_advice_eq_bfromGame (P := 0) (ticketCpaRealExp q) A
-      (fun _ => 0) (fun _ => false),
-    ← airomGame_zero_advice_eq_bfromGame (P := 0) (ticketCpaIdealExp q) A
-      (fun _ => 0) (fun _ => false)] at h
-  unfold ticketCpaRealGame ticketCpaIdealGame
-  refine (le_of_eq (congrArg NNReal.toReal (congrArg₂ Game.advantage ?_ ?_))).trans
-    (by simpa using h)
-  · exact airomGame_congr_decEq _ _ _ _
-  · exact airomGame_congr_decEq _ _ _ _
+        ((q.choose 2 : ℕ) : ℝ) / (Fintype.card N : ℝ) :=
+  advantage_airom_zero_advice_le (ticketCpaRealExp q) (ticketCpaIdealExp q) A fun {_ _ _ _} => by
+    simpa using bfrom_ticketCpa_le ⟨∅, le_rfl, fun _ => 0⟩ (q := q)
+      (A.online fun _ => false) (hA.online_bounded _)
 
 /-- **AI-ROM Ticket `IND$-CPA` Secrecy Bound.** -/
 public theorem airom_ticketCpa_le {S : ℕ}
@@ -320,15 +308,13 @@ public theorem airom_ticketCpa_le {S : ℕ}
         2 * Real.log 2 * ((S : ℝ) + slack) * (((q + 1) * (T + 2) : ℕ) : ℝ) / (P : ℝ) +
         (2 : ℝ) ^ (-slack) := by
   classical
-  have h := airom_to_bfrom_distinguish_of_le (ticketCpaRealExp q) (ticketCpaIdealExp q)
+  unfold ticketCpaRealGame ticketCpaIdealGame
+  rw [airomGame_congr_decEq _ inferInstance, airomGame_congr_decEq _ inferInstance]
+  exact airom_to_bfrom_distinguish_of_le (ticketCpaRealExp q) (ticketCpaIdealExp q)
     (fun _ hB => isQueryBounded_ticketCcaRealExp (isQueryBounded_embedTicketCpaOnline hB))
     (fun _ hB => (isQueryBounded_ticketCcaIdealExp (isQueryBounded_embedTicketCpaOnline hB)).mono
       (Nat.mul_le_mul_left _ (Nat.le_add_right T 2)))
     A hA hP hslack (fun O σ => bfrom_ticketCpa_le O (A.online σ) (hA.online_bounded σ))
-  unfold ticketCpaRealGame ticketCpaIdealGame
-  refine (le_of_eq (congrArg NNReal.toReal (congrArg₂ Game.advantage ?_ ?_))).trans h
-  · exact airomGame_congr_decEq _ _ _ _
-  · exact airomGame_congr_decEq _ _ _ _
 
 end AIROMBounds
 
@@ -414,46 +400,9 @@ public theorem negligible_airom_ticketIntCtxt
     simp only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_inv,
       NNReal.coe_natCast, NNReal.coe_pow, NNReal.coe_ofNat]
     push_cast at hsum ⊢
-    have h2 : Real.exp (Real.log 2 * ((S lam : ℝ) + ((lam : ℝ) + 1)) *
-        ((q lam : ℝ) * ((T lam : ℝ) + 2)) / (P : ℝ)) *
-        ((P : ℝ) / ((Fintype.card (Salt lam) : ℝ) * (Fintype.card (K lam) : ℝ)) +
-          ((q lam * T lam : ℕ) : ℝ) / (Fintype.card (K lam) : ℝ) +
-          (q lam : ℝ) / (2 ^ len lam : ℝ)) ≤
-        2 * ((q lam : ℝ) * ((T lam : ℝ) + 2) * ((S lam : ℝ) /
-          ((Fintype.card (Salt lam) : ℝ) * (Fintype.card (K lam) : ℝ))) +
-        (((lam : ℝ) + 1) * ((q lam : ℝ) * ((T lam : ℝ) + 2)) +
-          (q lam : ℝ) * (T lam : ℝ) + (q lam : ℝ)) / (2 : ℝ) ^ lam) :=
-      mul_le_mul hexp (by simpa [P] using hsum) (by positivity) (by positivity)
-    have h2' := h2.trans_eq (by ring :
-      2 * ((q lam : ℝ) * ((T lam : ℝ) + 2) * ((S lam : ℝ) /
-        ((Fintype.card (Salt lam) : ℝ) * (Fintype.card (K lam) : ℝ))) +
-      (((lam : ℝ) + 1) * ((q lam : ℝ) * ((T lam : ℝ) + 2)) +
-        (q lam : ℝ) * (T lam : ℝ) + (q lam : ℝ)) / (2 : ℝ) ^ lam) =
-      2 * ((q lam : ℝ) * ((T lam : ℝ) + 2)) * ((S lam : ℝ) /
-        ((Fintype.card (Salt lam) : ℝ) * (Fintype.card (K lam) : ℝ))) +
-      2 * (((lam : ℝ) + 1) * ((q lam : ℝ) * ((T lam : ℝ) + 2)) +
-        (q lam : ℝ) * (T lam : ℝ) + (q lam : ℝ)) / (2 : ℝ) ^ lam)
-    push_cast at h2'
-    linarith
-
-private theorem ticketCca_err_le (q T K N : ℕ) (len lam : ℕ)
-    (hKn : 2 ^ lam ≤ K) (hNn : 2 ^ lam ≤ N) (hLenn : lam ≤ len) :
-    (((q + 1) * T : ℕ) : ℝ) / (K : ℝ) + (q : ℝ) / (2 ^ len : ℝ) +
-        ((q.choose 2 : ℕ) : ℝ) / (N : ℝ) ≤
-      (((q + 1) * T + q + q * q : ℕ) : ℝ) / (2 : ℝ) ^ lam := by
-  have ht1 : (((q + 1) * T : ℕ) : ℝ) / (K : ℝ) ≤ (((q + 1) * T : ℕ) : ℝ) / (2 : ℝ) ^ lam :=
-    div_le_div_of_nonneg_left (Nat.cast_nonneg _) (by positivity) (by exact_mod_cast hKn)
-  have ht2 : (q : ℝ) / (2 ^ len : ℝ) ≤ (q : ℝ) / (2 : ℝ) ^ lam :=
-    div_le_div_of_nonneg_left (Nat.cast_nonneg _) (by positivity)
-      (by exact_mod_cast Nat.pow_le_pow_right two_pos hLenn)
-  have ht3 : ((q.choose 2 : ℕ) : ℝ) / (N : ℝ) ≤ ((q * q : ℕ) : ℝ) / (2 : ℝ) ^ lam :=
-    (div_le_div_of_nonneg_right (by exact_mod_cast (Nat.choose_two_right q ▸
-      (Nat.div_le_self _ _).trans (Nat.mul_le_mul_left _ (Nat.sub_le _ _))))
-      (Nat.cast_nonneg _)).trans
-      (div_le_div_of_nonneg_left (Nat.cast_nonneg _) (by positivity) (by exact_mod_cast hNn))
-  push_cast at ht1 ht2 ht3 ⊢
-  rw [add_div, add_div]
-  linarith
+    exact (add_le_add_right
+      (mul_le_mul hexp (by simpa [P] using hsum) (by positivity) (by positivity)) _).trans_eq
+      (by ring)
 
 private theorem ticketCpa_err_le (q T K N : ℕ) (lam : ℕ)
     (hKn : 2 ^ lam ≤ K) (hNn : 2 ^ lam ≤ N) :
@@ -470,6 +419,62 @@ private theorem ticketCpa_err_le (q T K N : ℕ) (lam : ℕ)
   rw [add_div]
   linarith
 
+private theorem ticketCca_err_le (q T K N : ℕ) (len lam : ℕ)
+    (hKn : 2 ^ lam ≤ K) (hNn : 2 ^ lam ≤ N) (hLenn : lam ≤ len) :
+    (((q + 1) * T : ℕ) : ℝ) / (K : ℝ) + (q : ℝ) / (2 ^ len : ℝ) +
+        ((q.choose 2 : ℕ) : ℝ) / (N : ℝ) ≤
+      (((q + 1) * T + q + q * q : ℕ) : ℝ) / (2 : ℝ) ^ lam := by
+  have hcpa := ticketCpa_err_le q T K N lam hKn hNn
+  have ht2 : (q : ℝ) / (2 ^ len : ℝ) ≤ (q : ℝ) / (2 : ℝ) ^ lam :=
+    div_le_div_of_nonneg_left (Nat.cast_nonneg _) (by positivity)
+      (by exact_mod_cast Nat.pow_le_pow_right two_pos hLenn)
+  push_cast at hcpa ht2 ⊢
+  rw [add_div, add_div]
+  rw [add_div] at hcpa
+  linarith
+
+private theorem negligible_airom_ticket_poly {D R I O : ℕ → Type}
+    {polyErr : ℕ → ℕ} (hpolyErr : PolynomiallyBounded polyErr)
+    (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
+    (hSK : Negligible fun lam =>
+      (S lam : ℝ≥0) / ((Fintype.card (Salt lam) : ℝ≥0) * (Fintype.card (K lam) : ℝ≥0)))
+    (A : ∀ lam, AIROMAdversary (D lam) (R lam) (S lam) (I lam) (O lam))
+    (hA : ∀ᶠ lam in Filter.atTop, (A lam).IsQueryBounded (T lam))
+    (adv : ∀ lam s, AIROMAdversary (D lam) (R lam) s (I lam) (O lam) → ℝ≥0)
+    (h0 : ∀ᶠ lam in Filter.atTop, ∀ (An : AIROMAdversary (D lam) (R lam) 0 (I lam) (O lam)),
+      An.IsQueryBounded (T lam) → (adv lam 0 An : ℝ) ≤ (polyErr lam : ℝ) / (2 : ℝ) ^ lam)
+    (hpos : ∀ᶠ lam in Filter.atTop, ∀ (P : ℕ), 1 ≤ P →
+      (adv lam (S lam) (A lam) : ℝ) ≤
+        (P : ℝ) / ((Fintype.card (Salt lam) : ℝ) * (Fintype.card (K lam) : ℝ)) +
+          (polyErr lam : ℝ) / (2 : ℝ) ^ lam +
+          2 * Real.log 2 * ((S lam : ℝ) + ((lam + 1 : ℕ) : ℝ)) *
+            (((q lam + 1) * (T lam + 2) : ℕ) : ℝ) / (P : ℝ) +
+          (2 : ℝ) ^ (-((lam + 1 : ℕ) : ℝ))) :
+    Negligible (fun lam => adv lam (S lam) (A lam)) := by
+  let ε : ℕ → ℕ → ℝ≥0 := fun _ lam => (polyErr lam : ℝ≥0) / (2 : ℝ≥0) ^ lam
+  refine negligible_of_airom_poly (T_exp := fun lam => (q lam + 1) * (T lam + 2))
+    (denom := fun lam => (Fintype.card (Salt lam) : ℝ≥0) * (Fintype.card (K lam) : ℝ≥0))
+    (ε := ε) (c := 1) (by fun_prop) (fun lam => Nat.mul_pos (Nat.succ_pos _) (by omega))
+    hSK (fun _ => by simp only [ε]; negligible) (fun d => ?_) (fun d => ?_)
+  · filter_upwards [h0, hA] with lam h0n hAn hS0
+    have hstep {s : ℕ} (hs : s = 0) (An : AIROMAdversary (D lam) (R lam) s (I lam) (O lam))
+        (hAn' : An.IsQueryBounded (T lam)) :
+        (adv lam s An : ℝ) ≤ ((1 : ℝ≥0) : ℝ) * (ε d lam : ℝ) := by
+      subst hs
+      simpa only [ε, NNReal.coe_one, one_mul, NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_pow,
+        NNReal.coe_ofNat] using h0n An hAn'
+    exact hstep hS0 (A lam) hAn
+  · filter_upwards [hpos] with lam hposn _
+    set P : ℕ := (lam + 1) ^ (d + 1) * (S lam + lam + 1) * ((q lam + 1) * (T lam + 2))
+    have hP : 1 ≤ P := Nat.mul_pos (Nat.mul_pos (Nat.pow_pos (Nat.succ_pos _)) (Nat.succ_pos _))
+      (Nat.mul_pos (Nat.succ_pos _) (by omega))
+    have hb := hposn P hP
+    dsimp only [P] at hb ⊢
+    simp only [ε, NNReal.coe_one, one_mul, NNReal.coe_div, NNReal.coe_mul,
+      NNReal.coe_natCast, NNReal.coe_pow, NNReal.coe_ofNat]
+    push_cast at hb ⊢
+    linarith
+
 /-- **Asymptotic `AI-ROM` Ticket `IND-CCA` Secrecy.** Uses `PolyLift.negligible_of_airom_poly`
 with sharp `Filter.Eventually` hypotheses (requiring only `Negligible (S / (|Salt| * |K|))`). -/
 public theorem negligible_airom_ticketCca
@@ -484,44 +489,19 @@ public theorem negligible_airom_ticketCca
     (hA : ∀ᶠ lam in Filter.atTop, (A lam).IsQueryBounded (T lam)) :
     Negligible (fun lam =>
       Game.advantage (ticketCcaRealGame (q lam) (A lam)) (ticketCcaIdealGame (q lam) (A lam))) := by
-  let polyErr : ℕ → ℕ := fun lam => (q lam + 1) * T lam + q lam + q lam * q lam
-  have hpolyErr : PolynomiallyBounded polyErr := by fun_prop
-  let ε : ℕ → ℕ → ℝ≥0 := fun _ lam => (polyErr lam : ℝ≥0) / (2 : ℝ≥0) ^ lam
-  have hε : ∀ d, Negligible (ε d) := fun _ => by
-    simp only [ε, polyErr]
-    negligible
-  refine negligible_of_airom_poly (T_exp := fun lam => (q lam + 1) * (T lam + 2))
-    (denom := fun lam => (Fintype.card (Salt lam) : ℝ≥0) * (Fintype.card (K lam) : ℝ≥0))
-    (ε := ε) (c := 1) (by fun_prop) (fun lam => Nat.mul_pos (Nat.succ_pos _) (by omega))
-    hSK hε (fun d => ?_) (fun d => ?_)
-  · filter_upwards [hK, hN, hLen, hA] with lam hKn hNn hLenn hAn hS0
-    have hstep {s : ℕ} (hs : s = 0)
-        (An : TicketAdversary (Salt lam) (K lam) (N lam) (RNonce lam) (State lam) (len lam) s)
-        (hAn' : An.IsQueryBounded (T lam)) :
-        (Game.advantage (ticketCcaRealGame (q lam) An) (ticketCcaIdealGame (q lam) An) : ℝ) ≤
-          ((1 : ℝ≥0) : ℝ) * (ε d lam : ℝ) := by
-      subst hs
-      rw [NNReal.coe_one, one_mul]
-      have h0 := airom_ticketCca_zero_advice_le (q := q lam) An hAn'
-      have herr := ticketCca_err_le (q lam) (T lam) (Fintype.card (K lam))
-        (Fintype.card (N lam)) (len lam) lam hKn hNn hLenn
-      simp only [ε, polyErr, NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_pow, NNReal.coe_ofNat]
-      push_cast at h0 herr ⊢
-      linarith
-    exact hstep hS0 (A lam) hAn
-  · filter_upwards [hK, hN, hLen, hA] with lam hKn hNn hLenn hAn _
-    set P : ℕ := (lam + 1) ^ (d + 1) * (S lam + lam + 1) * ((q lam + 1) * (T lam + 2))
-    have hP : 1 ≤ P := Nat.mul_pos (Nat.mul_pos (Nat.pow_pos (Nat.succ_pos _)) (Nat.succ_pos _))
-      (Nat.mul_pos (Nat.succ_pos _) (by omega))
-    have hb := airom_ticketCca_le (q := q lam) (P := P) (A lam) hAn hP
-      (slack := ((lam + 1 : ℕ) : ℝ)) (by positivity)
-    have herr := ticketCca_err_le (q lam) (T lam) (Fintype.card (K lam))
-      (Fintype.card (N lam)) (len lam) lam hKn hNn hLenn
-    dsimp only [P] at hb ⊢
-    simp only [ε, polyErr, NNReal.coe_one, one_mul, NNReal.coe_div, NNReal.coe_mul,
-      NNReal.coe_natCast, NNReal.coe_pow, NNReal.coe_ofNat]
-    push_cast at hb herr ⊢
-    linarith
+  refine negligible_airom_ticket_poly
+    (polyErr := fun lam => (q lam + 1) * T lam + q lam + q lam * q lam) (by fun_prop) hq hT hSK A hA
+    (fun lam _ An => Game.advantage (ticketCcaRealGame (q lam) An) (ticketCcaIdealGame (q lam) An))
+    ?_ ?_
+  · filter_upwards [hK, hN, hLen] with lam hKn hNn hLenn An hAn
+    linarith [airom_ticketCca_zero_advice_le (q := q lam) An hAn,
+      ticketCca_err_le (q lam) (T lam) (Fintype.card (K lam)) (Fintype.card (N lam))
+        (len lam) lam hKn hNn hLenn]
+  · filter_upwards [hK, hN, hLen, hA] with lam hKn hNn hLenn hAn P hP
+    linarith [airom_ticketCca_le (q := q lam) (P := P) (A lam) hAn hP
+        (slack := ((lam + 1 : ℕ) : ℝ)) (by positivity),
+      ticketCca_err_le (q lam) (T lam) (Fintype.card (K lam)) (Fintype.card (N lam))
+        (len lam) lam hKn hNn hLenn]
 
 /-- **Asymptotic `AI-ROM` Ticket `IND$-CPA` Secrecy.** -/
 public theorem negligible_airom_ticketCpa
@@ -537,47 +517,17 @@ public theorem negligible_airom_ticketCpa
     (hA : ∀ᶠ lam in Filter.atTop, (A lam).IsQueryBounded (T lam)) :
     Negligible (fun lam =>
       Game.advantage (ticketCpaRealGame (q lam) (A lam)) (ticketCpaIdealGame (q lam) (A lam))) := by
-  let polyErr : ℕ → ℕ := fun lam => (q lam + 1) * T lam + q lam * q lam
-  have hpolyErr : PolynomiallyBounded polyErr := by fun_prop
-  let ε : ℕ → ℕ → ℝ≥0 := fun _ lam => (polyErr lam : ℝ≥0) / (2 : ℝ≥0) ^ lam
-  have hε : ∀ d, Negligible (ε d) := fun _ => by
-    simp only [ε, polyErr]
-    negligible
-  refine negligible_of_airom_poly (T_exp := fun lam => (q lam + 1) * (T lam + 2))
-    (denom := fun lam => (Fintype.card (Salt lam) : ℝ≥0) * (Fintype.card (K lam) : ℝ≥0))
-    (ε := ε) (c := 1) (by fun_prop) (fun lam => Nat.mul_pos (Nat.succ_pos _) (by omega))
-    hSK hε (fun d => ?_) (fun d => ?_)
-  · filter_upwards [hK, hN, hA] with lam hKn hNn hAn hS0
-    have hstep {s : ℕ} (hs : s = 0)
-        (An : AIROMAdversary (ResumpDomain (Salt lam) (K lam) (N lam) (RNonce lam) (len lam))
-          (BitString (len lam)) s
-          (Salt lam × Option (State lam × SessionTicket (N lam) (len lam)))
-          ((BitString (len lam) × State lam) ⊕ Bool))
-        (hAn' : An.IsQueryBounded (T lam)) :
-        (Game.advantage (ticketCpaRealGame (q lam) An) (ticketCpaIdealGame (q lam) An) : ℝ) ≤
-          ((1 : ℝ≥0) : ℝ) * (ε d lam : ℝ) := by
-      subst hs
-      rw [NNReal.coe_one, one_mul]
-      have h0 := airom_ticketCpa_zero_advice_le (q := q lam) An hAn'
-      have herr := ticketCpa_err_le (q lam) (T lam) (Fintype.card (K lam))
-        (Fintype.card (N lam)) lam hKn hNn
-      simp only [ε, polyErr, NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_pow, NNReal.coe_ofNat]
-      push_cast at h0 herr ⊢
-      linarith
-    exact hstep hS0 (A lam) hAn
-  · filter_upwards [hK, hN, hA] with lam hKn hNn hAn _
-    set P : ℕ := (lam + 1) ^ (d + 1) * (S lam + lam + 1) * ((q lam + 1) * (T lam + 2))
-    have hP : 1 ≤ P := Nat.mul_pos (Nat.mul_pos (Nat.pow_pos (Nat.succ_pos _)) (Nat.succ_pos _))
-      (Nat.mul_pos (Nat.succ_pos _) (by omega))
-    have hb := airom_ticketCpa_le (q := q lam) (P := P) (A lam) hAn hP
-      (slack := ((lam + 1 : ℕ) : ℝ)) (by positivity)
-    have herr := ticketCpa_err_le (q lam) (T lam) (Fintype.card (K lam))
-      (Fintype.card (N lam)) lam hKn hNn
-    dsimp only [P] at hb ⊢
-    simp only [ε, polyErr, NNReal.coe_one, one_mul, NNReal.coe_div, NNReal.coe_mul,
-      NNReal.coe_natCast, NNReal.coe_pow, NNReal.coe_ofNat]
-    push_cast at hb herr ⊢
-    linarith
+  refine negligible_airom_ticket_poly
+    (polyErr := fun lam => (q lam + 1) * T lam + q lam * q lam) (by fun_prop) hq hT hSK A hA
+    (fun lam _ An => Game.advantage (ticketCpaRealGame (q lam) An) (ticketCpaIdealGame (q lam) An))
+    ?_ ?_
+  · filter_upwards [hK, hN] with lam hKn hNn An hAn
+    linarith [airom_ticketCpa_zero_advice_le (q := q lam) An hAn,
+      ticketCpa_err_le (q lam) (T lam) (Fintype.card (K lam)) (Fintype.card (N lam)) lam hKn hNn]
+  · filter_upwards [hK, hN, hA] with lam hKn hNn hAn P hP
+    linarith [airom_ticketCpa_le (q := q lam) (P := P) (A lam) hAn hP
+        (slack := ((lam + 1 : ℕ) : ℝ)) (by positivity),
+      ticketCpa_err_le (q lam) (T lam) (Fintype.card (K lam)) (Fintype.card (N lam)) lam hKn hNn]
 
 end Asymptotic
 
