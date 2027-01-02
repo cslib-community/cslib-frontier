@@ -318,6 +318,15 @@ theorem size_evalHalf_le_of_enc {n₂ a b : ℕ} {L : IntLTFCode} {M : ℕ}
   rw [length_encIntBin, length_encIntBin]
   omega
 
+private theorem ofDigits_eq_foldl_reverse (B : ℕ) (v : List ℕ) :
+    Nat.ofDigits B v = v.reverse.foldl (fun acc d => acc * B + d) 0 := by
+  induction v with
+  | nil => rfl
+  | cons d ds ih =>
+    simp only [Nat.ofDigits_cons, List.reverse_cons, List.foldl_append, List.foldl_cons,
+      List.foldl_nil, ih]
+    ring
+
 private theorem checkTupleGe_eq_foldl (B σ : ℕ) (βs : List ℕ) :
     checkTupleGe B σ βs =
       (βs.foldl (fun st β => (st.1 / B, st.2 && decide (β ≤ st.1 % B))) (σ, true)).2 := by
@@ -335,7 +344,7 @@ theorem size_ofDigits_le (B : ℕ) (v : List ℕ) (M : ℕ)
     (Nat.ofDigits B v).size ≤ v.length * (B.size + M + 1) := by
   suffices ∀ (acc : ℕ) (l : List ℕ), (∀ d ∈ l, d.size ≤ M) →
       (l.foldl (fun a d => a * B + d) acc).size ≤ acc.size + l.length * (B.size + M + 1) by
-    rw [Cslib.ForMathlib.Nat.ofDigits_eq_foldl_reverse]
+    rw [ofDigits_eq_foldl_reverse]
     simpa only [Nat.size_zero, Nat.zero_add, List.length_reverse] using
       this 0 v.reverse fun d hd => hv d (List.mem_reverse.mp hd)
   intro acc l
@@ -507,8 +516,7 @@ theorem polyTime_ofDigits :
       have h1 := Nat.size_add_le_max (acc * p.1) d
       have h2 := Nat.size_mul_le acc p.1
       omega
-  exact hfold.of_enc_eq fun p =>
-    congrArg encNat (Cslib.ForMathlib.Nat.ofDigits_eq_foldl_reverse p.1 p.2)
+  exact hfold.of_enc_eq fun p => congrArg encNat (ofDigits_eq_foldl_reverse p.1 p.2)
 
 theorem polyTime_checkTupleGe :
     ComputableInPolyTime (fun p : ℕ × (ℕ × List ℕ) => checkTupleGe p.1 p.2.1 p.2.2)

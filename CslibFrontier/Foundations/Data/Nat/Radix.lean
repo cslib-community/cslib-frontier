@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger, Olivia Daniels. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger, Olivia Daniels
+Authors: Samuel Schlesinger
 -/
 
 module
@@ -30,8 +30,6 @@ implicit in a carry equation.
 ## Main results
 
 * `Nat.ofDigits_ofFn_eq_sum`: fixed tuples have the usual weighted value.
-* `Cslib.ForMathlib.Nat.ofDigits_eq_foldl_reverse`: `Nat.ofDigits` agrees with big-endian
-  `List.foldl` over the reversed digit list.
 * `Nat.exists_ofDigits_ofFn`: every value below the fixed capacity has bounded digits.
 * `Nat.radix_carry_split`: one exact low-digit equation and its remaining carry.
 * `Cslib.Radix.replaceDigit_finFunctionFinEquiv`: replacing a packed digit updates one coordinate.
@@ -250,20 +248,6 @@ theorem exists_binary_radix {n : ℕ} (hn : 8 < n) :
   refine ⟨h / 3, by omega, ?_, ?_⟩ <;> rw [← Nat.pow_mul] <;> omega
 
 end Nat
-
-namespace Cslib.ForMathlib.Nat
-
-/-- Evaluating little-endian base-`B` digits via `Nat.ofDigits` agrees with big-endian `List.foldl`
-over the reversed digit list. -/
-theorem ofDigits_eq_foldl_reverse (B : ℕ) (v : List ℕ) :
-    _root_.Nat.ofDigits B v = v.reverse.foldl (fun acc d => acc * B + d) 0 := by
-  induction v with
-  | nil => rfl
-  | cons d ds ih =>
-    simp only [_root_.Nat.ofDigits_cons, List.reverse_cons, List.foldl_append, List.foldl_cons,
-      List.foldl_nil, ih, _root_.Nat.mul_comm B, _root_.Nat.add_comm d]
-
-end Cslib.ForMathlib.Nat
 
 namespace Cslib.Radix
 
