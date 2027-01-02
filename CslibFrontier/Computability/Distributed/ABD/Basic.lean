@@ -276,26 +276,22 @@ theorem deliverHistory_entry_preserves {P V : Type*} (hist : List (OpRecord P V)
             respStep?_of_matchCompletion hm, Option.some.injEq, true_and]
           exact fun _ hr => Or.inr hr.symm
 
-private lemma getElem?_deliverHistory_of_ne {P V : Type*} (hist : List (OpRecord P V))
-    (resp : Option (OpResp V)) (step : ℕ) (pend? : Option (PendingOp V)) {i : ℕ}
-    (hne : ∀ pend, pend? = some pend → pend.opId ≠ i) :
-    (deliverHistory hist resp step pend?)[i]? = hist[i]? := by
-  cases pend? with
-  | none => rfl
-  | some pend =>
-    dsimp only [deliverHistory]
-    split
-    · exact List.getElem?_set_ne (hne pend rfl)
-    · rfl
-
 private lemma getElem_deliverHistory_of_ne {P V : Type*} (hist : List (OpRecord P V))
     (resp : Option (OpResp V)) (step : ℕ) (pend? : Option (PendingOp V))
     {i : ℕ} (hi : i < hist.length)
     (hne : ∀ pend, pend? = some pend → pend.opId ≠ i) :
     (deliverHistory hist resp step pend?)[i]'(by simpa using hi) = hist[i] := by
-  have h := getElem?_deliverHistory_of_ne hist resp step pend? hne
-  rw [List.getElem?_eq_getElem (by simpa using hi), List.getElem?_eq_getElem hi] at h
-  exact Option.some.inj h
+  cases pend? with
+  | none => rfl
+  | some pend =>
+    cases hm : matchCompletion pend.kind resp step with
+    | none => simp [deliverHistory, hm]
+    | some stDone =>
+      cases hrec : hist[pend.opId]? with
+      | none => simp [deliverHistory, hm, hrec]
+      | some rec =>
+        simp only [deliverHistory, hm, hrec]
+        exact List.getElem_set_ne (hne pend rfl) _
 
 namespace Protocol
 

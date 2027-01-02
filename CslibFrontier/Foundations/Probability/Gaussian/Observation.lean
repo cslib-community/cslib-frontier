@@ -15,13 +15,14 @@ import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 /-!
 # Observing a vector in Gaussian noise
 
-The observation of one of countably many vectors in Gaussian noise that has the same standard
+The observation of an arbitrary vector in Gaussian noise that has the same standard
 deviation in every direction, as a Markov kernel. The vectors are in any finite-dimensional real
 inner product space. In coordinates, the components of the observation are independent normal random
 variables.
 
 ## Main definitions
 
+* `Cslib.Probability.gaussianShift`: the additive channel on the ambient space.
 * `Cslib.Probability.gaussianObservation`: the observation of a vector in Gaussian noise.
 
 ## Main results
@@ -43,6 +44,25 @@ section
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
   [MeasurableSpace E]
 
+/-- Additive Gaussian noise on a finite-dimensional real inner product space.
+The parameter is the noise standard deviation up to sign. -/
+noncomputable def gaussianShift [BorelSpace E] (σ : ℝ) : Kernel E E where
+  toFun x := (stdGaussian E).map fun z => x + σ • z
+  measurable' := by
+    refine Measure.measurable_of_measurable_coe _ fun t ht => ?_
+    have hm (x : E) : Measurable fun z : E => x + σ • z := by fun_prop
+    simp_rw [Measure.map_apply (hm _) ht]
+    exact measurable_measure_prodMk_left (ν := stdGaussian E)
+      (show MeasurableSet ((fun p : E × E => p.1 + σ • p.2) ⁻¹' t) from
+        ht.preimage (by fun_prop))
+
+/-- The conditional noise law is a translation of a scaled standard Gaussian. -/
+theorem gaussianShift_apply [BorelSpace E] (σ : ℝ) (x : E) :
+    gaussianShift σ x = (stdGaussian E).map fun z => x + σ • z := by rfl
+
+instance [BorelSpace E] (σ : ℝ) : IsMarkovKernel (gaussianShift (E := E) σ) :=
+  ⟨fun x => by rw [gaussianShift_apply]; infer_instance⟩
+
 /-- The observation of the vector `s m` in Gaussian noise. The noise has independent components of
 standard deviation `|σ|` in every orthonormal basis. For `σ = 0` there is no noise.
 
@@ -50,7 +70,7 @@ The Borel σ-algebra makes `z ↦ s m + σ • z` measurable. Without it `Measur
 mass, and the kernel would not be the law of the observation. -/
 @[nolint unusedArguments]
 noncomputable def gaussianObservation [BorelSpace E] (s : M → E) (σ : ℝ) : Kernel M E :=
-  Kernel.ofFunOfCountable fun m => (stdGaussian E).map fun z => s m + σ • z
+  (gaussianShift σ).comap s (measurable_of_countable s)
 
 /-- The observation of `s m` is a scaled standard Gaussian vector moved to `s m`. -/
 theorem gaussianObservation_apply [BorelSpace E] (s : M → E) (σ : ℝ) (m : M) :

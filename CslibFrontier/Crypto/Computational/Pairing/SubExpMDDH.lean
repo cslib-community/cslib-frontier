@@ -14,6 +14,7 @@ import CslibFrontier.Crypto.Computational.SubExp.Hybrid
 import CslibFrontier.Crypto.Computational.SubExp.Reduction
 import CslibFrontier.Crypto.Game.Repeat
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
+import CslibFrontier.Probability.IID.List
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
@@ -735,10 +736,8 @@ structure MDDHInput where
 enc_structure encMDDHInput (F : PrimeOrderGroupFamily) : MDDHInput F where
   secParam : encUnary,
   groupParameters : F.encDesc,
-  colBasis : (encList (F.encodeEmbedding groupParameters)) using
-    ((encList (F.encodeEmbedding groupParameters)).injective),
-  matrixCols : (encList (encList (F.encodeEmbedding groupParameters))) using
-    ((encList (encList (F.encodeEmbedding groupParameters))).injective)
+  colBasis : (encList (F.encodeEmbedding groupParameters)),
+  matrixCols : (encList (encList (F.encodeEmbedding groupParameters)))
 
 /-- Distribution of one real rank-1 MDDH column `[(s * a_i) • g]` for fixed basis `a`. -/
 @[expose] noncomputable def mddhRealColLaw (d : F.Desc) {rows : ℕ}
@@ -861,23 +860,6 @@ private theorem mddhHybridWordEnsemble_support_le {setup : ℕ → PMF F.Desc}
     have hs' := (PMF.mem_support_iid_iff _ _).mp hsuff i
     supp_cases hs' [mddhRealColLaw] with ⟨s', hs''⟩
     rw [← hs'']; simp
-
-private theorem pmf_iid_succ_map_ofFn_snoc {α : Type} (μ : PMF α) :
-    ∀ k : ℕ,
-      (PMF.iid μ (k + 1)).map List.ofFn =
-        ((PMF.iid μ k).map List.ofFn).bind fun xs => μ.map fun x => xs ++ [x]
-  | 0 => by
-    simp [PMF.iid, List.ofFn_succ, List.ofFn_zero, PMF.map, Function.comp_def]
-  | k + 1 => by
-    have ih := pmf_iid_succ_map_ofFn_snoc μ k
-    calc
-      (PMF.iid μ (k + 2)).map List.ofFn
-        = μ.bind fun a => ((PMF.iid μ (k + 1)).map List.ofFn).map (a :: ·) := by
-          simp [PMF.iid, List.ofFn_succ, PMF.map, Function.comp_def]
-      _ = μ.bind fun a => (((PMF.iid μ k).map List.ofFn).bind fun xs =>
-            μ.map fun x => xs ++ [x]).map (a :: ·) := by rw [ih]
-      _ = ((PMF.iid μ (k + 1)).map List.ofFn).bind fun xs => μ.map fun x => xs ++ [x] := by
-          simp [PMF.iid, List.ofFn_succ, PMF.map, Function.comp_def]
 
 /-- Executable PPT sampler for one uniform column of `rows` group elements via `F.sampleExp`. -/
 @[expose] noncomputable def sampleUniformColComp (rows n : ℕ) (d : F.Desc) :
@@ -1117,7 +1099,7 @@ private theorem mddhHybridColsLaw_split_random (d : F.Desc) {rows cols step : �
       ((PMF.iid (F.mddhUniformColLaw d rows) (step + 1)).map List.ofFn).bind fun pref =>
         (PMF.iid (F.mddhRealColLaw d a) (cols - step - 1)).map fun suff =>
           pref ++ List.ofFn suff := by rw [PMF.bind_map]; rfl
-  rw [h1, pmf_iid_succ_map_ofFn_snoc, mddhUniformColLaw]
+  rw [h1, PMF.iid_map_ofFn_succ_right, mddhUniformColLaw]
   simp only [pmf_norm, PMF.map, List.append_assoc, List.singleton_append]
   exact PMF.bind_comm _ _ _
 

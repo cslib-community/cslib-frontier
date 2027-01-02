@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.MaxFlow.VertexSeparator
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Core
 public import CslibFrontier.Algorithms.WordRAM.Karger.Contract
+public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Bounds
 import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec
 import CslibFrontier.Computability.WordRAM.InputArray
@@ -72,7 +73,8 @@ encodeBoolVec B ++ flattenMatrix (fun u v => if G.Adj u v then 1 else 0))`. Addr
     flattenMatrix (fun u v : Fin n => if G.Adj u v then 1 else 0))
 
 private abbrev sepNodes (n : ℕ) : ℕ := n + n + 2
-private abbrev sepMatBase (n : ℕ) : ℕ := 2 + 3 * n + n * n
+/-- Start of the split capacity matrix, immediately after the separator inputs. -/
+abbrev sepMatBase (n : ℕ) : ℕ := 2 + 3 * n + n * n
 private abbrev sepScrBase (n : ℕ) : ℕ :=
   sepMatBase n + sepNodes n * sepNodes n
 private abbrev sepOutBase (n : ℕ) : ℕ :=
@@ -89,8 +91,20 @@ private abbrev sepScratch (n : ℕ) : ℕ :=
 @[expose, scoped grind =] def sepSideAddr (n v : ℕ) : ℕ :=
   2 + 3 * n + n * n + 2 * ((n + n + 2) * (n + n + 2)) + 2 * (n + n + 2) + n + v
 
-private abbrev sepWorkspace (n : ℕ) : ℕ :=
+/-- Exclusive end of the separator workspace, including both output masks. -/
+abbrev sepWorkspace (n : ℕ) : ℕ :=
   2 + 3 * n + n * n + 2 * ((n + n + 2) * (n + n + 2)) + 2 * (n + n + 2) + n + n
+
+/-- The split-network word bound fits the separator workspace and one additional word. -/
+theorem sepWorkspace_succ_fits {n w : ℕ} (h : Fits w (ekBound (n + n + 2) (n + 1))) :
+    Fits w (sepWorkspace n + 1) := h.of_le (by
+  dsimp only [sepWorkspace, ekBound]
+  nlinarith [Nat.zero_le (n * n * n), Nat.zero_le (n * n)])
+
+/-- The memory-operation budget for constructing, solving and decoding a split network. -/
+abbrev sepInPlaceCost (n : ℕ) : ℕ :=
+  let nv := n + n + 2
+  (nv * nv + 6 * n + (1 + 2 * n) * n) + (ekCost nv + (5 * n + 0))
 
 attribute [local wram_arith] sepWorkspace sepScratch sepOutAddr sepSideAddr sepSideBase sepOutBase
   sepScrBase sepMatBase sepNodes ekScratch ekBound CtxFits
@@ -223,13 +237,18 @@ private def sepBuildProg (n : ℕ) : Memory.Prog Unit := do
   forRangeProg sepVertBody n n
   forRangeProg sepEdgeOuterBody n n
 
-private def sepMain (n : ℕ) : Memory.Prog ℕ := do
+/-- Minimum vertex separator using the masks and adjacency matrix in `encodeSepInput`'s layout
+and already allocated writable storage between `sepMatBase` and `sepWorkspace`. -/
+def sepInPlace (n : ℕ) : Memory.Prog ℕ := do
   let nv := sepNodes n
-  let _ ← Memory.alloc (sepScratch n)
   sepBuildProg n
   let res ← ekProg (⟨nv, sepMatBase n, sepScrBase n, n + 1⟩, (0, 1))
   forRangeProg sepExtractBody n n
   pure res
+
+private def sepMain (n : ℕ) : Memory.Prog ℕ := do
+  let _ ← Memory.alloc (sepScratch n)
+  sepInPlace n
 
 private def sepProg (_ : Unit) : Memory.Prog ℕ := do
   let n ← Memory.read 1
@@ -273,10 +292,10 @@ private theorem sepEdgeOuterLoop_realizes :
         first | exact hu | exact hw)
     (fun _ _ => by prog_cost [sepEdgeOuterBody])
 
-private theorem sepMain_realizes :
-    Realizes .exact sepMain (WordEncoding.encode (α := ℕ)) (WordEncoding.encode (α := ℕ))
-      (fun w n _ => Fits w (sepWorkspace n) ∧ Fits w (ekBound (n + n + 2) (n + 1)))
-      (fun _ _ => 0) := by
+/-- Exact Word-RAM realization of the allocation-free separator subroutine. -/
+theorem sepInPlace_realizes :
+    Realizes .exact sepInPlace (WordEncoding.encode (α := ℕ)) (WordEncoding.encode (α := ℕ))
+      (fun w n _ => Fits w (ekBound (n + n + 2) (n + 1))) (fun _ _ => 0) := by
   have hvertLoop := realizes_sepRange (body := sepVertBody)
     (by
       unfold sepVertBody
@@ -297,29 +316,36 @@ private theorem sepMain_realizes :
         obtain ⟨hw, hv⟩ := h
         wram_omega)
     (fun _ _ => by prog_cost [sepExtractBody])
-  unfold sepMain sepBuildProg
+  unfold sepInPlace sepBuildProg
   realize [realizes_fillConstProg_of_fits, hvertLoop, sepEdgeOuterLoop_realizes,
     ekProg_realizes, hexLoop]
   all_goals
-    obtain ⟨hw, hwB⟩ := h
+    have hw := (sepWorkspace_succ_fits h).of_le (Nat.le_succ _)
     first | exact hw | wram_omega
+
+private theorem sepMain_realizes :
+    Realizes .exact sepMain (WordEncoding.encode (α := ℕ)) (WordEncoding.encode (α := ℕ))
+      (fun w n _ => Fits w (ekBound (n + n + 2) (n + 1))) (fun _ _ => 0) := by
+  unfold sepMain
+  realize [sepInPlace_realizes]
+  all_goals
+    have hw := sepWorkspace_succ_fits h
+    wram_omega
 
 private theorem sepProg_realizes :
     Realizes .exact sepProg (WordEncoding.encode (α := Unit)) (WordEncoding.encode (α := ℕ))
-      (fun w _ st => Fits w (sepWorkspace (st.mem 1)) ∧
-        Fits w (ekBound (st.mem 1 + st.mem 1 + 2) (st.mem 1 + 1))) (fun _ _ => 0) := by
+      (fun w _ st => Fits w (ekBound (st.mem 1 + st.mem 1 + 2) (st.mem 1 + 1))) (fun _ _ => 0) := by
   unfold sepProg
   realize [sepMain_realizes]
   all_goals
-    obtain ⟨hw, hwB⟩ := h
+    have hw := sepWorkspace_succ_fits h
     wram_omega
 
 private theorem sepCost_le (n : ℕ) :
-    ((sepNodes n * sepNodes n + 6 * n + (1 + 2 * n) * n) +
-      (ekCost (sepNodes n) + (5 * n + 0))) + (sepScratch n + 1) ≤ 5200 * (n + 1) ^ 5 := by
+    sepInPlaceCost n + (sepScratch n + 1) ≤ 5200 * (n + 1) ^ 5 := by
   set k := n + 1 with hk
   have hek := Internal.ekCost_three_mul_le (nv := sepNodes n) (k := k) (by wram_omega)
-  dsimp only [sepScratch, sepNodes, ekScratch]
+  dsimp only [sepInPlaceCost, sepScratch, sepNodes, ekScratch]
   have hk2 : k ^ 2 ≤ k ^ 5 := Nat.pow_le_pow_right (by omega) (by decide)
   have hk1 : 1 ≤ k ^ 5 := Nat.one_le_pow _ _ (by omega)
   have hn2 : n * n ≤ k ^ 2 := by
@@ -329,6 +355,10 @@ private theorem sepCost_le (n : ℕ) :
     rw [hk]
     nlinarith
   nlinarith
+
+/-- Polynomial memory-operation bound on one call to the reusable separator. -/
+theorem sepInPlaceCost_le (n : ℕ) : sepInPlaceCost n ≤ 5200 * (n + 1) ^ 5 :=
+  (Nat.le_add_right _ _).trans (sepCost_le n)
 
 @[local grind =]
 private def sepCapF (n : ℕ) (st : Memory.State) (kA kB kZ ku kv x y : ℕ) : ℕ :=
@@ -585,6 +615,65 @@ private theorem sepOut_mem_decode {n : ℕ} (Z : Vector Bool n) {st4 st5 : Memor
       simp [out, separatorOfCut, vget, Network.cutOfReindex, CFin]
     exact if_congr hout_iff rfl rfl
 
+/-- Run the separator on the current masks and adjacency matrix without changing them, even
+when the scratch region already contains data from a previous call. -/
+theorem sepInPlace_framed {w n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
+    (Z A B : Vector Bool n) {st : Memory.State} (hwf : Memory.WellFormed w st)
+    (hfr : sepWorkspace n ≤ st.frontier)
+    (hwB : Fits w (ekBound (n + n + 2) (n + 1)))
+    (hZ : ∀ v : Fin n, st.mem (2 + v.val) = if vget Z v then 1 else 0)
+    (hA : ∀ v : Fin n, st.mem (2 + n + v.val) = if vget A v then 1 else 0)
+    (hB : ∀ v : Fin n, st.mem (2 + 2 * n + v.val) = if vget B v then 1 else 0)
+    (hG : ∀ u v : Fin n,
+      st.mem (2 + 3 * n + u.val * n + v.val) = if G.Adj u v then 1 else 0) :
+    Memory.FramedTriple w st (sepInPlace n) (sepInPlaceCost n)
+      (Set.Ico (sepMatBase n) (sepWorkspace n)) fun res st' =>
+      ∃ S : Finset (SplitNode n),
+        (vertexSplitNetwork G Z A B).IsMinCut S ∧
+        res = (separatorOfCut Z S).sep.length ∧
+        (∀ v : Fin n, st'.mem (sepOutAddr n v.val) =
+          if v ∈ (separatorOfCut Z S).sep then 1 else 0) ∧
+        (∀ v : Fin n, st'.mem (sepSideAddr n v.val) =
+          if vget (separatorOfCut Z S).side v then 1 else 0) := by
+  have hw := hwf.frontier_fits.of_le hfr
+  rw [sepInPlace]
+  have hbuild := sepBuild_spec G Z A B hwf hfr hw hZ hA hB hG
+  obtain ⟨_, st3, -, hst3_eq, hbuild_eq, hmod_b, hfr3_eq, hmat3⟩ := hbuild.exists_eq
+  refine hbuild_eq.call_eq (fun _ ha => ⟨ha.1, ha.2.trans_le (by wram_omega)⟩) ?_
+  have hfr3 : sepWorkspace n ≤ st3.frontier := hfr3_eq.symm ▸ hfr
+  have hwf3 : Memory.WellFormed w st3 :=
+    hst3_eq ▸ wellFormed_clientState hwf hbuild.validHistory
+  set NFin := (vertexSplitNetwork G Z A B).reindex (SplitNode.equivFin n)
+  have hcap_le : ∀ x y : Fin (sepNodes n), NFin.cap x y ≤ n + 1 := fun x y => by
+    change vertexSplitCap G Z A B ((SplitNode.equivFin n).symm x)
+      ((SplitNode.equivFin n).symm y) ≤ n + 1
+    cases (SplitNode.equivFin n).symm x <;> cases (SplitNode.equivFin n).symm y <;>
+      simp only [vertexSplitCap] <;> first | omega | (split_ifs <;> omega)
+  have hEk := ekProg_framedTriple (w := w) (mb := sepMatBase n) (sb := sepScrBase n) (B := n + 1)
+    NFin ((SplitNode.equivFin n).injective.ne (by simp [vertexSplitNetwork])) hcap_le
+    ⟨by wram_omega, by wram_omega, hwB⟩ hwf3 (by wram_omega) hmat3
+  rw [show NFin.s.val = 0 from rfl, show NFin.t.val = 1 from rfl] at hEk
+  refine hEk.call (fun _ ha => ⟨(by wram_omega : sepMatBase n ≤ sepScrBase n).trans ha.1,
+    ha.2.trans_le (by wram_omega)⟩)
+    fun res st4 ⟨_, _, _, _, hminFin, _, _, hres_ek⟩ hmod_ek => ?_
+  obtain ⟨_, st5, -, -, hex_eq, -, hOut_mem, hSide_mem⟩ :=
+    (sepExtract_spec (hfr3.trans hmod_ek.1) hw).exists_eq
+  refine hex_eq.call_eq (fun _ ha => ⟨(by wram_omega : sepMatBase n ≤ sepOutBase n).trans ha.1,
+    ha.2.trans_le (by wram_omega)⟩) (.pure (c := 0) ?_)
+  set CFin : Finset (Fin (sepNodes n)) := Finset.univ.filter fun x =>
+    st4.mem (distAddr ⟨sepNodes n, sepMatBase n, sepScrBase n, n + 1⟩ x.val) < sepNodes n
+  set S : Finset (SplitNode n) := Network.cutOfReindex (SplitNode.equivFin n) CFin
+  have hS_min : (vertexSplitNetwork G Z A B).IsMinCut S :=
+    Network.isMinCut_cutOfReindex (SplitNode.equivFin n) hminFin
+  have hZ4 : ∀ v : Fin n, st4.mem (2 + v.val) = if vget Z v then 1 else 0 := fun v => by
+    rw [hmod_ek.2 _ (by wram_omega [v.isLt]) (by region_omega),
+      hmod_b.2 _ (by wram_omega [v.isLt]) (by region_omega)]
+    exact hZ v
+  obtain ⟨hout_dec, hside_dec⟩ := sepOut_mem_decode Z hZ4 hOut_mem hSide_mem
+  refine ⟨S, hS_min, ?_, hout_dec, hside_dec⟩
+  rw [hres_ek, ← Network.cutCapacity_cutOfReindex (SplitNode.equivFin n),
+    separatorOfCut_length_sep_eq_cutCapacity hS_min]
+
 private theorem sepMain_framed {w n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
     (Z A B : Vector Bool n) (hw : Fits w (sepWorkspace n))
     (hwB : Fits w (ekBound (sepNodes n) (n + 1))) :
@@ -598,9 +687,9 @@ private theorem sepMain_framed {w n : ℕ} (G : SimpleGraph (Fin n)) [DecidableR
         (∀ v : Fin n, st'.mem (sepSideAddr n v.val) =
           if vget (separatorOfCut Z S).side v then 1 else 0) := by
   set st := Memory.State.init (encodeSepInput G Z A B)
-  have hfr : st.frontier = 2 + 3 * n + n * n := by
+  have hfr : st.frontier = sepMatBase n := by
     simp only [st, Memory.State.init, length_encodeSepInput]
-    omega
+    wram_omega
   have hwf : Memory.WellFormed w st := Memory.wellFormed_init (inputFits_encodeSepInput G Z A B hw)
     (by
       rw [length_encodeSepInput]
@@ -617,50 +706,14 @@ private theorem sepMain_framed {w n : ℕ} (G : SimpleGraph (Fin n)) [DecidableR
     clear_of_not_owns fun h => by
       have := h.1
       wram_omega
-  have hZ0 : ∀ v : Fin n, st0.mem (2 + v.val) = if vget Z v then 1 else 0 := fun v =>
-    (hlo0 _ (by wram_omega [v.isLt])).trans (sepInit_mem_Z G Z A B v)
-  have hA0 : ∀ v : Fin n, st0.mem (2 + n + v.val) = if vget A v then 1 else 0 := fun v =>
-    (hlo0 _ (by wram_omega [v.isLt])).trans (sepInit_mem_A G Z A B v)
-  have hB0 : ∀ v : Fin n, st0.mem (2 + 2 * n + v.val) = if vget B v then 1 else 0 := fun v =>
-    (hlo0 _ (by wram_omega [v.isLt])).trans (sepInit_mem_B G Z A B v)
-  have hG0 : ∀ u v : Fin n,
-      st0.mem (2 + 3 * n + u.val * n + v.val) = if G.Adj u v then 1 else 0 := fun u v =>
-    (hlo0 _ (by
-      have := List.mul_add_lt_sq u.isLt v.isLt
-      wram_omega)).trans (sepInit_mem_edge G Z A B u v)
-  have hbuild := sepBuild_spec G Z A B hwf0 hfr0 hw hZ0 hA0 hB0 hG0
-  obtain ⟨_, st3, -, hst3_eq, hbuild_eq, hmod_b, hfr3_eq, hmat3⟩ := hbuild.exists_eq
-  refine hbuild_eq.call_eq (Set.subset_univ _) ?_
-  have hfr3 : sepWorkspace n ≤ st3.frontier := hfr3_eq.symm ▸ hfr0
-  have hwf3 : Memory.WellFormed w st3 :=
-    hst3_eq ▸ wellFormed_clientState hwf0 hbuild.validHistory
-  set NFin := (vertexSplitNetwork G Z A B).reindex (SplitNode.equivFin n)
-  have hcap_le : ∀ x y : Fin (sepNodes n), NFin.cap x y ≤ n + 1 := fun x y => by
-    change vertexSplitCap G Z A B ((SplitNode.equivFin n).symm x)
-      ((SplitNode.equivFin n).symm y) ≤ n + 1
-    cases (SplitNode.equivFin n).symm x <;> cases (SplitNode.equivFin n).symm y <;>
-      simp only [vertexSplitCap] <;> first | omega | (split_ifs <;> omega)
-  have hEk := ekProg_framedTriple (w := w) (mb := sepMatBase n) (sb := sepScrBase n) (B := n + 1)
-    NFin ((SplitNode.equivFin n).injective.ne (by simp [vertexSplitNetwork])) hcap_le
-    ⟨by wram_omega, by wram_omega, hwB⟩ hwf3 (by wram_omega) hmat3
-  rw [show NFin.s.val = 0 from rfl, show NFin.t.val = 1 from rfl] at hEk
-  refine hEk.call (Set.subset_univ _) fun res st4 ⟨_, _, _, _, hminFin, _, _, hres_ek⟩ hmod_ek => ?_
-  obtain ⟨_, st5, -, -, hex_eq, -, hOut_mem, hSide_mem⟩ :=
-    (sepExtract_spec (hfr3.trans hmod_ek.1) hw).exists_eq
-  framed_triple
-  set CFin : Finset (Fin (sepNodes n)) := Finset.univ.filter fun x =>
-    st4.mem (distAddr ⟨sepNodes n, sepMatBase n, sepScrBase n, n + 1⟩ x.val) < sepNodes n
-  set S : Finset (SplitNode n) := Network.cutOfReindex (SplitNode.equivFin n) CFin
-  have hS_min : (vertexSplitNetwork G Z A B).IsMinCut S :=
-    Network.isMinCut_cutOfReindex (SplitNode.equivFin n) hminFin
-  have hZ4 : ∀ v : Fin n, st4.mem (2 + v.val) = if vget Z v then 1 else 0 := fun v => by
-    rw [hmod_ek.2 _ (by wram_omega [v.isLt]) (by region_omega),
-      hmod_b.2 _ (by wram_omega [v.isLt]) (by region_omega)]
-    exact hZ0 v
-  obtain ⟨hout_dec, hside_dec⟩ := sepOut_mem_decode Z hZ4 hOut_mem hSide_mem
-  refine ⟨S, hS_min, ?_, hout_dec, hside_dec⟩
-  rw [hres_ek, ← Network.cutCapacity_cutOfReindex (SplitNode.equivFin n),
-    separatorOfCut_length_sep_eq_cutCapacity hS_min]
+  refine (sepInPlace_framed G Z A B hwf0 hfr0 hwB ?_ ?_ ?_ ?_).frame_mono
+    (Set.subset_univ _)
+  · exact fun v => (hlo0 _ (by wram_omega [v.isLt])).trans (sepInit_mem_Z G Z A B v)
+  · exact fun v => (hlo0 _ (by wram_omega [v.isLt])).trans (sepInit_mem_A G Z A B v)
+  · exact fun v => (hlo0 _ (by wram_omega [v.isLt])).trans (sepInit_mem_B G Z A B v)
+  · intro u v
+    have := List.mul_add_lt_sq u.isLt v.isLt
+    exact (hlo0 _ (by wram_omega)).trans (sepInit_mem_edge G Z A B u v)
 
 /-- **Minimum vertex separator by vertex splitting on the Word-RAM:** one uniform flat program over
 `Basis.exact` that, on `encodeSepInput G Z A B` for any `G : SimpleGraph (Fin n)` and `Z A B :
@@ -695,9 +748,7 @@ theorem exists_minSeparator_program :
     sepProg_realizes.exists_standard_init_program_state_from_words 0
   refine ⟨R, 5203 * C₀ + 1, pc, by omega, prog, ?_⟩
   intro n w G _ Z A B hwB
-  have hw : Fits w (sepWorkspace n) := hwB.of_le (by
-    dsimp only [sepWorkspace, ekBound]
-    nlinarith)
+  have hw : Fits w (sepWorkspace n) := (sepWorkspace_succ_fits hwB).of_le (Nat.le_succ _)
   set st := Memory.State.init (encodeSepInput G Z A B)
   have hfr : st.frontier = 2 + 3 * n + n * n := by
     simp only [st, Memory.State.init, length_encodeSepInput]
@@ -713,7 +764,7 @@ theorem exists_minSeparator_program :
     exact validHistory_read_bind (by omega) (h1.symm ▸ hvh_m)
   obtain ⟨y, steps, hruns, hhalt, hmem, _, hbound⟩ :=
     hprog w () (encodeSepInput G Z A B) (fun j => Fin.elim0 j) (Nat.zero_le _) hlen
-      (inputFits_encodeSepInput G Z A B hw) ⟨h1.symm ▸ hw, h1.symm ▸ hwB⟩ hvh
+      (inputFits_encodeSepInput G Z A B hw) (h1.symm ▸ hwB) hvh
   rw [clientState_width w, sepProg, clientState_bind_read, h1] at hmem
   rw [clientResult_width w, sepProg, clientResult_bind_read, h1] at hhalt
   have hymem : y.mem = ((Memory.spec 0).clientState st (sepMain n)).mem :=

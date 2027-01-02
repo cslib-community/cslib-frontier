@@ -472,8 +472,6 @@ theorem keySwitchApproxSignedResidues_eq {d q ℓ : ℕ} [NeZero q] (b shift : �
 
 private theorem modDownPolyResidues_zero {d t P Q : ℕ} :
     modDownPolyResidues d t P Q (List.replicate d 0) = List.replicate d 0 := by
-  have hv0 (m : ℕ) : valMinAbsResidue m 0 = 0 := by
-    by_cases hm : m = 0 <;> simp [valMinAbsResidue, hm]
   apply List.ext_getElem (by by_cases hP : P = 0 <;> simp [modDownPolyResidues, hP])
   intro i hi _
   by_cases hP : P = 0
@@ -481,7 +479,7 @@ private theorem modDownPolyResidues_zero {d t P Q : ℕ} :
   · have hr0 : (List.replicate d 0)[i]?.getD 0 = 0 := by
       simp only [List.getElem?_replicate]
       split_ifs <;> rfl
-    simp [modDownPolyResidues, hP, hr0, hv0]
+    simp [modDownPolyResidues, hP, hr0, valMinAbsResidue_zero]
 
 /-- `modDownPolyResidues` agrees with `modDownPoly` on canonical residue lists for every nonzero
 `Q`, guarding `Nat.Coprime t P` on `d ≠ 0 → Q ≠ 1 → P ≠ 0 → ¬ Q * P ∣ t →`. -/
@@ -580,11 +578,6 @@ private theorem rnsBasis_list_prod {k : ℕ} (B : RNSBasis k) :
     (List.ofFn B.q).prod = B.Q := by
   rw [List.prod_ofFn]
   rfl
-
-private theorem ctResidues_zero_eq_replicate {d q : ℕ} :
-    (List.replicate d 0, List.replicate d 0) = ctResidues (0 : Ciphertext d q) := by
-  simp only [ctResidues, Ciphertext.mask_zero, Ciphertext.body_zero, Negacyclic.coeffs_zero,
-    polyResidues_zero]
 
 /-- `hybridKeySwitchWithResidues` agrees with `hybridKeySwitchWith` on canonical residue lists
 for every nonzero `Q`, guarding `Nat.Coprime t P` on
@@ -760,7 +753,7 @@ theorem rnsHybridKeySwitchResidues_eq {k d t P : ℕ} (B : RNSBasis k)
       (rnsDigitDecomp B ct.mask) ksk ct
   · simp only [rnsHybridKeySwitchResidues, rnsBasis_list_prod B,
       show Nat.gcd t B.Q ≠ 1 from hcopQ, ↓reduceIte, rnsHybridKeySwitch]
-    exact ctResidues_zero_eq_replicate
+    exact ctResidues_zero.symm
 
 /-- `rnsHybridRelinResidues` agrees with `rnsHybridRelin` on canonical residue lists, including the
 `¬ Nat.Coprime t B.Q` fail-closed `0` branch, and guarding `Nat.Coprime t P` on
@@ -782,7 +775,7 @@ theorem rnsHybridRelinResidues_eq {k d t P : ℕ} (B : RNSBasis k)
     simpa only [ctResidues, Negacyclic.coeffs_neg, Negacyclic.coeffs_zero] using h1
   · simp only [rnsHybridRelinResidues, rnsBasis_list_prod B, show Nat.gcd t B.Q ≠ 1 from hcopQ,
       ↓reduceIte, rnsHybridRelin]
-    exact ctResidues_zero_eq_replicate
+    exact ctResidues_zero.symm
 
 /-- `rnsHybridAutomorphKeySwitchResidues` agrees with `rnsHybridAutomorphKeySwitch` on canonical
 residue lists, including the `¬ Nat.Coprime t B.Q` fail-closed `0` branch, and guarding
@@ -813,7 +806,7 @@ theorem rnsHybridAutomorphKeySwitchResidues_eq {k d t P : ℕ} (B : RNSBasis k) 
   · simp only [rnsHybridAutomorphKeySwitchResidues, rnsHybridKeySwitchResidues,
       rnsBasis_list_prod B, show Nat.gcd t B.Q ≠ 1 from hcopQ, ↓reduceIte,
       rnsHybridAutomorphKeySwitch]
-    exact ctResidues_zero_eq_replicate
+    exact ctResidues_zero.symm
 
 /-! ### 5. Uniform Polynomial-Time Turing Machine Certificates -/
 

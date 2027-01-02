@@ -252,7 +252,10 @@ private theorem ReplyStable.simulate {f : (q : ιJ) → ProbOracleComp I (J q)}
 
 end ReplyStable
 
-private theorem isCostBounded_multiDSWordSimOfEUFCMA_of_step {S : WordSignatureScheme}
+/-- Lifts an external cost bound on `multiDSWordSim`'s `stepParty` handler to
+`multiDSWordSimOfEUFCMA` (private coins uncharged), since all other activations query
+`fMultiBCWord` zero times. -/
+theorem isCostBounded_multiDSWordSimOfEUFCMA_of_step {S : WordSignatureScheme}
     {n t : ℕ} {cap msgCap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin n)}
     {cost : RoutedNetQ n (MultiBCInput n) (MultiBCBackQ n) → ℕ} {g : MultiDSNetQ n → ℕ}
     (hstep : ∀ u s, OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost)
@@ -515,14 +518,14 @@ private theorem stepParty_fitPost {κ b B L G : ℕ} {C : Finset (Fin n)} (hM : 
   obtain ⟨hB0, hnone, hack⟩ := dsReplyCap_bounds n B
   dsimp only [multiDSHybrid, StateT.run]
   split_ifs with hk
-  case neg => exact .pure ⟨Set.mem_singleton _, Nat.le_add_right _ _⟩
+  case neg => exact .pure ⟨Set.mem_singleton_self _, Nat.le_add_right _ _⟩
   rw [liftParty_bind, liftParty_query]
   refine (RepliesFitPost.query (post := fun r s => PartyReplyOk (msgCap κ) r ∧ size s ≤ size sD + G)
     fun y hy => let h := hstep _ sD (Nat.zero_le _) (Nat.le_add_right _ _) y hy
       ⟨h.1, (multiSyncSig_party_step (t + 1) hy).1, h.2⟩).bind fun r s ⟨hr, hs⟩ => ?_
   have hs2 : size s ≤ size sD + 2 * G := by omega
   rcases hr with rfl | rfl | ⟨rd, inbox, rfl, hin⟩
-  iterate 2 exact .pure ⟨hq (Nat.le_of_succ_le hnone) (Set.mem_singleton _), hs2⟩
+  iterate 2 exact .pure ⟨hq (Nat.le_of_succ_le hnone) (Set.mem_singleton_self _), hs2⟩
   dsimp only
   set st := (tbl.lookup k).getD {}
   by_cases hc : st.nextRound i ≠ rd ∨ t + 1 < rd
@@ -546,7 +549,7 @@ private theorem stepParty_fitPost {κ b B L G : ℕ} {C : Finset (Fin n)} (hM : 
           signers_length_dsRoundCompute_le k.sender i rd (fun c hc => (hin c hc).2) hres c h⟩).2
           hs2 y hy
     · simp only [hres]
-      exact hq (Nat.le_of_succ_le hnone) (Set.mem_singleton _)
+      exact hq (Nat.le_of_succ_le hnone) (Set.mem_singleton_self _)
 
 /-- The signature-based broadcast protocol is strict PPT for payload caps bounded by a constant `M`.
 Its hybrid layer forwards chain sets whose length no request bounds, so the proof uses that honest

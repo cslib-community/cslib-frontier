@@ -606,4 +606,124 @@ theorem outputs_toZetaChannel (y : ℤ → α) :
 
 end FullChannel
 
+/-! ### Bounds and convexity of the positions of an instance -/
+
+/-- A strictly monotone map on a convex set of integers grows at least as fast as the
+identity. -/
+theorem add_sub_le_of_strictMonoOn {g : ℤ → ℤ} {S : Set ℤ} (hS : S.OrdConnected)
+    (hg : StrictMonoOn g S) {i j : ℤ} (hi : i ∈ S) (hj : j ∈ S) (hij : i ≤ j) :
+    g i + (j - i) ≤ g j := by
+  have key : ∀ k : ℕ, i + k ∈ S → g i + k ≤ g (i + k) := by
+    intro k
+    induction k with
+    | zero => simp
+    | succ k ih =>
+      intro hk
+      have e : i + ((k + 1 : ℕ) : ℤ) = i + k + 1 := by omega
+      rw [e] at hk ⊢
+      have hk' : i + k ∈ S := hS.out hi hk ⟨by omega, by omega⟩
+      have := hg hk' hk (by omega)
+      have := ih hk'
+      omega
+  have := key (j - i).toNat (by rwa [show i + ((j - i).toNat : ℤ) = j by omega])
+  rw [show i + ((j - i).toNat : ℤ) = j by omega] at this
+  omega
+
+namespace AnySchema
+
+/-- An instance at time `n` is the instance at time `0`, shifted by `n`. -/
+theorem toInst_eq_toInst_zero (y : AnySchema α) (n i : ℤ) :
+    y.toInst n i = y.toInst 0 (i - n) := by
+  rcases y with (w | s) | s | y <;>
+    simp only [toInst, sub_zero, sub_nonneg, zero_sub, sub_nonpos, neg_sub]
+
+/-- Shifting the positions of an instance shifts its time. -/
+theorem toInst_shift (y : AnySchema α) (n m : ℤ) :
+    (fun p => y.toInst n (p + (n - m))) = y.toInst m :=
+  funext fun p => by rw [toInst_eq_toInst_zero y n, toInst_eq_toInst_zero y m]; congr 1; omega
+
+/-- The instance at time `n`, read from position `n` on, is the instance at time `0`. -/
+theorem toInst_shift_self (y : AnySchema α) (n : ℤ) :
+    (fun i => y.toInst n (i + n)) = y.toInst 0 :=
+  funext fun i => by rw [toInst_eq_toInst_zero, add_sub_cancel_right]
+
+/-- The instance at time `0`, shifted by `n`, is the instance at time `n`. -/
+theorem toInst_zero_shift (y : AnySchema α) (n : ℤ) :
+    (fun i => y.toInst 0 (i + -n)) = y.toInst n :=
+  funext fun i => by rw [toInst_eq_toInst_zero y n, sub_eq_add_neg]
+
+/-- Only the empty word schema has an instance without positions. -/
+theorem toInst_eq_none_iff {y : AnySchema α} {n : ℤ} : (∀ i, y.toInst n i = none) ↔ y = nil := by
+  refine ⟨fun h => ?_, fun h i => by subst h; simp [toInst]⟩
+  rcases y with ((_ | ⟨a, w⟩) | s) | s | y
+  · rfl
+  all_goals have := h n; simp [toInst] at this
+
+/-- Only the empty word schema concatenates to the empty word schema. -/
+theorem append_eq_nil {u v : AnySchema α} (h : u.append v = some nil) : u = nil ∧ v = nil := by
+  rcases u with ((_ | ⟨a, u⟩) | s) | s | y <;> rcases v with ((_ | ⟨b, v⟩) | t) | t | z <;>
+    simp_all [append]
+
+theorem append_nil_right (y : AnySchema α) : y.append nil = some y := by
+  rcases y with (w | s) | s | y <;> simp [append]
+
+/-- The positions of the word schema are bounded above: it is finite (possibly empty) or
+left-infinite. -/
+def HasRightEnd : AnySchema α → Prop
+  | ofSchema (.fin _) => True
+  | ofSchema (.inf _) => False
+  | neg _ => True
+  | bi _ => False
+
+/-- The positions of the word schema are bounded below: it is finite (possibly empty) or
+right-infinite. -/
+def HasLeftEnd : AnySchema α → Prop
+  | ofSchema (.fin _) => True
+  | ofSchema (.inf _) => True
+  | neg _ => False
+  | bi _ => False
+
+/-- The positions of an instance are bounded above exactly for `HasRightEnd`. -/
+theorem bddAbove_inDom_iff (y : AnySchema α) (n : ℤ) :
+    BddAbove {i | y.InDom n i} ↔ y.HasRightEnd := by
+  rcases y with (w | s) | s | y <;> simp only [HasRightEnd, iff_true, iff_false]
+  · exact ⟨n + w.length, fun i hi => le_of_lt hi.2⟩
+  · rintro ⟨B, hB⟩
+    have : max n (B + 1) ≤ B := hB (show n ≤ max n (B + 1) from le_max_left _ _)
+    omega
+  · exact ⟨n, fun i hi => hi⟩
+  · rintro ⟨B, hB⟩
+    have : B + 1 ≤ B := hB (show (bi y).InDom n (B + 1) from trivial)
+    omega
+
+/-- The positions of an instance are bounded below exactly for `HasLeftEnd`. -/
+theorem bddBelow_inDom_iff (y : AnySchema α) (n : ℤ) :
+    BddBelow {i | y.InDom n i} ↔ y.HasLeftEnd := by
+  rcases y with (w | s) | s | y <;> simp only [HasLeftEnd, iff_true, iff_false]
+  · exact ⟨n, fun i hi => hi.1⟩
+  · exact ⟨n, fun i hi => hi⟩
+  · rintro ⟨B, hB⟩
+    have : B ≤ min n (B - 1) := hB (show min n (B - 1) ≤ n from min_le_left _ _)
+    omega
+  · rintro ⟨B, hB⟩
+    have : B ≤ B - 1 := hB (show (bi y).InDom n (B - 1) from trivial)
+    omega
+
+/-- The positions of an instance form a convex set. -/
+theorem ordConnected_inDom (y : AnySchema α) (n : ℤ) : Set.OrdConnected {i | y.InDom n i} := by
+  refine ⟨fun a ha b hb x hx => ?_⟩
+  rcases y with (w | s) | s | y <;> simp only [Set.mem_Icc, Set.mem_ofPred_eq, InDom] at ha hb hx ⊢
+  · omega
+  · omega
+  · omega
+
+/-- Two word schemata have the same type of index set exactly when both or neither are bounded
+above and both or neither are bounded below. -/
+theorem sameIndex_iff {y y' : AnySchema α} : FullChannel.SameIndex y' y ↔
+    ((y'.HasRightEnd ↔ y.HasRightEnd) ∧ (y'.HasLeftEnd ↔ y.HasLeftEnd)) := by
+  rcases y with (w | s) | s | y <;> rcases y' with (w' | s') | s' | y' <;>
+    simp [FullChannel.SameIndex, HasRightEnd, HasLeftEnd]
+
+end AnySchema
+
 end Cslib.Language

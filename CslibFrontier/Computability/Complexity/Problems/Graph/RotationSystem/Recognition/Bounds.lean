@@ -33,14 +33,9 @@ open Turing.MultiTapeTM Cslib.Logic.PL
 theorem boundedEndpoints_frame {I : FixedRotationInput} (hI : Valid I) :
     BoundedEndpoints (frame I) := by
   intro segment hs
-  obtain ⟨entry, he, hs⟩ := List.mem_flatMap.mp hs
-  obtain ⟨hi, hv⟩ := List.getElem?_eq_some_iff.mp (List.mem_zipIdx_iff_getElem?.mp he)
-  obtain ⟨hu, hw⟩ := hI.edge_endpoints_lt (hv ▸ List.getElem_mem hi)
-  change segment ∈ [⟨(entry.1.1, I.graph.vertices.length + 2 * entry.2), _⟩,
-    ⟨(I.graph.vertices.length + 2 * entry.2, I.graph.vertices.length + 2 * entry.2 + 1), false⟩,
-    ⟨(I.graph.vertices.length + 2 * entry.2 + 1, entry.1.2), _⟩] at hs
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hs
-  rcases hs with rfl | rfl | rfl <;> change _ < subdivisionSize I ∧ _ < subdivisionSize I <;>
+  obtain ⟨i, rfl | rfl | rfl⟩ := exists_edge_of_mem_subdivide hs <;>
+    have ⟨hu, hw⟩ := hI.edge_endpoints_lt (List.getElem_mem i.isLt) <;>
+    change _ < subdivisionSize I ∧ _ < subdivisionSize I <;>
     unfold subdivisionSize <;> constructor <;>
     dsimp only [Segment.source, Segment.target] <;> omega
 

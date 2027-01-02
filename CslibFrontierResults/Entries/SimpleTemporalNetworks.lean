@@ -9,6 +9,9 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.TemporalNetworks.Decoupling
 import CslibFrontier.Algorithms.TemporalNetworks.DifferenceCost
+import CslibFrontier.Algorithms.TemporalNetworks.DifferenceCostCut
+import CslibFrontier.Algorithms.TemporalNetworks.DifferenceCostDescent
+import CslibFrontier.Algorithms.TemporalNetworks.DifferenceCostOptimality
 import CslibFrontier.Algorithms.TemporalNetworks.Dispatchability
 import CslibFrontier.Algorithms.TemporalNetworks.IncrementalPathConsistency
 import CslibFrontier.Algorithms.TemporalNetworks.LessGreedyDecoupling
@@ -22,9 +25,14 @@ import CslibFrontier.Algorithms.TemporalNetworks.Rigidity
 import CslibFrontier.Algorithms.TemporalNetworks.SimpleTemporalNetwork
 import CslibFrontier.Algorithms.TemporalNetworks.SimultaneousTimePoints
 import CslibFrontier.Algorithms.TemporalNetworks.StartTimePoint
+import CslibFrontier.Algorithms.TemporalNetworks.TotalWidth
 import CslibFrontier.Algorithms.WordRAM.TemporalNetworks.ConstraintTightening
 
-/-! # Simple temporal networks: consistency, the minimal network, dispatchability and decoupling -/
+/-!
+# Simple temporal networks
+
+Consistency, minimal networks, difference costs, dispatchability, decoupling and optimal windows.
+-/
 
 register_result "dechter-meiri-pearl-stp-consistency" where
   title := "A simple temporal network is consistent iff path consistency closes its matrix \
@@ -112,6 +120,22 @@ register_result "dechter-meiri-pearl-stp-minimal-network" where
     matrix gives each pair of time-points one interval, where the source's networks may give \
     several. No running-time claim."
 
+register_result "stn-optimal-weighted-window-midpoints" where
+  title := "Both rounded midpoints of optimal integer decoupling windows are optimal"
+  topic := "graph algorithms"
+  original := true
+  sources := []
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.exists_isDecoupling_hasTimeWindows_weightedWidth_midpoints
+  ]
+  review := .recorded
+  scope := "A fixed integer network and owner map, with a shared reference and natural weights on \
+    a finite set of free events. Given two attained endpoint pairs of greatest weighted width, \
+    rounding all midpoint endpoints down or all up gives attained pairs of the same greatest \
+    weighted width. The result assumes optimality of the inputs and gives no representation or \
+    running-time claim. Murota, Discrete Convex Analysis (SIAM, 2003), Section 5.5 is mathematical \
+    background for midpoint rounding."
+
 register_result "murota-integer-schedule-distance-representation" where
   title := "Canonical distance bounds represent closed integer schedule families (Murota 2003)"
   topic := "graph algorithms"
@@ -127,7 +151,7 @@ register_result "murota-integer-schedule-distance-representation" where
   review := .agentReviewed
   reviewNote := "Independent Codex source check at 4b488a5d2780 against Murota (SIAM, 2003), \
     p. 124 (PDF p. 143), Proposition 5.3, equation (5.8), and its proof. Evidence: \
-    https://github.com/brandonweeks/cslib-frontier/commit/8ae7bec5460aefbeb112205971c95f902ce49ebc."
+    https://github.com/cslib-community/cslib-frontier/commit/8ae7bec5460aefbeb112205971c95f902ce49ebc."
   scope := "For every nonempty family of integer schedules, the least upper bounds of the \
     target-minus-source differences in WithTop ℤ have zero diagonal and satisfy the directed \
     triangle inequality. On a finite vertex type, pointwise min and max closure and uniform \
@@ -148,7 +172,7 @@ register_result "murota-integer-stn-difference-cost" where
   review := .agentReviewed
   reviewNote := "Independent Codex source review at d6c2d62492f0 against Murota (SIAM, 2003), \
     printed pp. 95, 177, 183–184. Evidence \
-    https://github.com/brandonweeks/cslib-frontier/commit/c891aa62fc4eaba44a9a88cfd01421e676b05fbe."
+    https://github.com/cslib-community/cslib-frontier/commit/c891aa62fc4eaba44a9a88cfd01421e676b05fbe."
   scope := "The source correspondence is for finite time-point sets. The hard difference bounds \
     admit an integer schedule. The real penalties are finite everywhere on the integers with \
     nondecreasing first differences. The cost is proper, is \
@@ -162,6 +186,85 @@ register_result "murota-integer-stn-difference-cost" where
     can be set aside and restored. Proposition 7.9(2) and Theorem 7.10(6), pp. 183–184, \
     explain the single difference and summation. Anchor restriction, optimality, algorithms, \
     and extended-valued univariate penalties are outside this specialization."
+
+register_result "murota-anchored-integer-stn-local-optimality" where
+  title := "Subset unit moves characterize optimality on anchored integer STNs (Murota 2003)"
+  topic := "graph algorithms"
+  sources := [
+    { paper := Murota2003,
+      theorem := "Theorem 7.14(2), finite integer STN specialization",
+      locator := "Section 7.5, Theorem 7.14(2), equation (7.20), p. 185; \
+        Section 7.1, equation (7.2), p. 178 (zero-increment lift)" }
+  ]
+  theorems := [Cslib.Algorithms.TemporalNetworks.differenceCost_le_on_anchor_iff_unit_moves]
+  review := .agentReviewed
+  reviewNote := "Independent Codex source review at fb50f0f9ecbf against Murota (SIAM, 2003), \
+    printed pp. 178 and 185. Evidence \
+    https://github.com/cslib-community/cslib-frontier/commit/73a5653e431095eafea5c8e69bca81ebc9428d28."
+  scope := "The reference event is the extra lift coordinate in (7.2), and fixing it to zero \
+    gives the L-natural-convex function on the finite free-event set in (7.20). Uniform shift \
+    invariance identifies the full cost with the lift of this slice by subtracting the \
+    reference time. The feasible incumbent is in the effective domain of the sum of the real \
+    duration penalties extended by infinity for hard-bound violations. Bounds can be infinite, \
+    and the penalty index type is arbitrary finite. The source tests both signs for every \
+    subset of free events. An infeasible move passes the comparison by its infinite cost. \
+    The equivalence is pointwise at the incumbent and requires no global attainment hypothesis."
+
+register_result "bounded-integer-stn-difference-cost-descent" where
+  title := "Executable subset descent minimizes difference cost on bounded anchored integer STNs"
+  topic := "graph algorithms"
+  original := true
+  sources := []
+  theorems := [Cslib.Algorithms.TemporalNetworks.minimizeDifferenceCost_spec]
+  review := .recorded
+  reviewNote := "Recorded for #24498 as an independent formulation. The module credits Murota, \
+    Discrete Convex Analysis (SIAM, 2003), Section 10.3.1, printed pp. 305–307, for background \
+    on signed subset moves and the stopping criterion."
+  scope := "Starting from a feasible integer schedule with the reference event fixed at zero, \
+    the optimizer returns a feasible anchored schedule minimizing differenceCost on the whole \
+    anchored slice. Finite coordinate intervals must cover every feasible anchored schedule. \
+    There are finitely enumerable free events and finitely many integer duration penalties with \
+    nondecreasing first differences. The implementation enumerates both signs for every subset \
+    of free events and takes the first feasible strict improvement. Murota's implementation \
+    chooses a steepest move by minimizing two submodular set functions. The entry records \
+    correctness for the executable STN specialization and claims no Murota endpoint, running \
+    time, or historical novelty."
+
+register_result "integer-stn-difference-cost-cut-encoding" where
+  title := "Cuts encode signed unit subset moves on anchored integer STNs"
+  topic := "graph algorithms"
+  original := true
+  sources := []
+  theorems := [Cslib.Algorithms.TemporalNetworks.differenceCostCut_encoding]
+  review := .recorded
+  reviewNote := "Recorded for #24862 as an independent formulation. The module credits Murota, \
+    Discrete Convex Analysis (SIAM, 2003), Section 10.3.1, printed pp. 305–307, for background \
+    on signed subset moves. Kolmogorov and Zabih (2004), Section 4.1 and Table 2, printed p. 151, \
+    provide background for the classical binary pairwise cut construction. The STN \
+    specialization fixes the origin and uses a threshold on saturated bound arcs."
+  scope := "For either unit sign (+1 or -1), start at a feasible integer schedule and keep \
+    its origin time fixed. Each source-sink cut moves the free events on its source side by \
+    the chosen sign. Each integer penalty must have nonnegative adjacent second difference \
+    at its incumbent duration. A cut has capacity below the hard-arc threshold exactly when \
+    its move is feasible. For a feasible move, capacity equals the integer cost change plus \
+    a common offset for the incumbent and sign."
+
+register_result "integer-stn-weighted-window-tight-flow" where
+  title := "Flow on tight window arcs certifies weighted widths on integer STNs"
+  topic := "graph algorithms"
+  original := true
+  sources := []
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.weightedWidthFromConstraints_eq_of_tight_flow]
+  review := .recorded
+  reviewNote := "Independent STN formulation and window application. Murota, Discrete Convex \
+    Analysis (SIAM, 2003), Section 7.3, provides background for the difference-cost model."
+  scope := "Balanced real prices between the allowed neighboring slopes certify a \
+    difference-cost optimum. In the window application a feasible endpoint potential and \
+    nonnegative integral flow supported on tight original window arcs certify any returned \
+    weighted width. The certificate uses indexed arcs and can be checked before computing \
+    shortest distances or a transport optimum. Existence of certificates and convex-flow \
+    duality remain separate."
 
 register_result "morris-stn-dispatchability" where
   title := "A simple temporal network is dispatchable iff joined time-points have vee-paths \
@@ -210,10 +313,11 @@ register_result "muscettola-morris-tsamardinos-minimal-dispatchability" where
   title := "Without fixed distances, removing the dominated edges gives a minimum dispatchable \
     network (after Muscettola, Morris and Tsamardinos 1998)"
   topic := "graph algorithms"
+  original := true
   sources := [
     { paper := MuscettolaMorrisTsamardinos1998,
       theorem := "After Theorems 2 and 4 with the triangle rule of Theorem 3, and the minimality \
-        claim of Section 5, without fixed distances",
+        claim of Section 5, without fixed distances (background)",
       locator := "Abstract, p. 444; dispatchability, p. 446; Theorem 2, p. 446; Definition 1 and \
         Theorems 3 and 4, p. 447; Sections 4 and 5, pp. 448-449; proofs, pp. 449-452" }
   ]
@@ -534,13 +638,15 @@ register_result "minimal-temporal-decoupling" where
   title := "Splitting a simple temporal network between agents: any split can be loosened in one \
     round to one that cannot be loosened further"
   topic := "graph algorithms"
+  original := true
   sources := [
     { paper := Hunsberger2002Thesis,
-      theorem := "The definition of minimal decouplings, and Theorem 5.36 for another algorithm",
+      theorem := "The definition of minimal decouplings, and Theorem 5.36 for another algorithm \
+        (background)",
       locator := "Section 5.2.6: Definition 5.30, p. 104; Figure 5.18, p. 110; Theorem 5.36, \
         pp. 109-113" },
     { paper := BoerkoelDurfee2013,
-      theorem := "Theorem 12 for a weaker definition and another order of the steps",
+      theorem := "Theorem 12 for a weaker definition and another order of the steps (background)",
       locator := "Section 5.2: Algorithm 10, p. 137; Theorem 12, p. 138" }
   ]
   theorems := [
@@ -671,10 +777,10 @@ register_result "incremental-partial-path-consistency" where
     word-ram-incremental-partial-path-consistency. The improved variant of Theorem 5 is a \
     separate entry. The graph is finite and chordal, and need not be connected; the tightened \
     pair is an edge; the new bound is finite; weights lie in a linearly ordered commutative \
-    monoid instead of the reals, with cancellation for the results on schedules and on the \
-    distances of the tightened network. Partial path consistency is defined by the triangle \
-    inequality in every triangle, and isPartiallyPathConsistent_iff proves that this is the \
-    source's definition by shortest distances on the edges. The output is `none` exactly when the \
+    monoid instead of the reals, with cancellation for the results on schedules. Partial \
+    path consistency is defined by the triangle inequality in every triangle, and \
+    isPartiallyPathConsistent_iff proves that this is the source's definition by shortest \
+    distances on the edges. The output is `none` exactly when the \
     tightened network has no schedule. Otherwise it is partially path-consistent and holds the \
     shortest distances of the tightened network on the edges. Lemma 2 is replaced by a weaker \
     invariant: the stored distance from b can exceed the true one when every shortest path from b \

@@ -6,6 +6,7 @@ Authors: Josh Liebow-Feeser
 module
 -- upstream: candidate
 
+public import CslibFrontier.Probability.InformationAtoms
 public import CslibFrontier.Probability.SubspaceRankEntropy
 import CslibFrontier.Foundations.LinearAlgebra.FinSpan
 import Mathlib.FieldTheory.Finite.Basic
@@ -38,7 +39,7 @@ nontrivial conic decompositions `rayStar4B = rayU23B + rayU24B` and
 
 - `Cslib.Probability.PMF.IngletonConeFour.evalBool4`: evaluates a four-Boolean rank table on
   `Finset (Fin 4)`.
-- `Cslib.Probability.PMF.IngletonConeFour.muToVec`: sums an atom measure `μ : Finset (Fin 4) → ℝ`
+- `Cslib.Probability.PMF.muToVec`: sums an atom measure `μ : Finset (Fin 4) → ℝ`
   over all atoms meeting `S`.
 - `Cslib.Probability.PMF.IngletonConeFour.rayU34B`, `rayU24B`, `rayU23B`, `rayU23SpanB`,
   `rayPlaneB`, `rayDupB`: Boolean rank tables for the 6 canonical non-rank-1 extreme-ray orbits of
@@ -164,11 +165,6 @@ private lemma rayRank1_mem (M : Finset (Fin 4)) : rayRank1 M ∈ SubspaceRankCon
       simp [W, hjM])
     rw [hbot]
     simp
-
-/-- Entropy-style set function induced by an atom assignment `μ : Finset (Fin 4) → ℝ`,
-summing `μ A` over all subsets `A` intersecting `S`. -/
-@[expose] def muToVec (μ : Finset (Fin 4) → ℝ) : Finset (Fin 4) → ℝ :=
-  fun S => ∑ A ∈ (Finset.univ.filter fun A : Finset (Fin 4) => (A ∩ S).Nonempty), μ A
 
 private lemma muToVec_eq_sum_rayRank1 (μ : Finset (Fin 4) → ℝ) :
     muToVec μ = fun S => ∑ A : Finset (Fin 4), μ A * rayRank1 A S := by
