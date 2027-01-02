@@ -23,16 +23,26 @@ final key, including circuits with no gates. Output selection requires no furthe
 
 The public artifact contains only public keys and encrypted links. The private artifact contains
 only the two endpoint secrets. Both use existing framed encodings and total polynomial-time
-decoders; `publicKeyLengthBound` bounds the bit length of serialized public artifacts directly in
-terms of the chain depth, link width, key length and ciphertext length. A leading ciphertext bit
-selects the initial secret for fresh encryptions and the final secret for evaluated ciphertexts.
-This adapts Gentry's leveled construction to `Scheme.Correct`, which requires the same decryption
-algorithm for both forms. The tag does not claim to hide whether a ciphertext is fresh or
-evaluated. There is no encrypted link from the final key back to the initial key.
+decoders paired with canonical framing checks (`validPublicArtifact` and `validSecretArtifact`);
+`publicKeyLengthBound` bounds the bit length of serialized public artifacts directly in terms of
+the chain depth, link width, key length and ciphertext length. A leading ciphertext bit selects
+the initial secret for fresh encryptions (`false`) and the final secret for evaluated ciphertexts
+(`true`). This adapts Gentry's leveled construction to `Scheme.Correct`, which requires the same
+decryption algorithm for both forms. The tag does not claim to hide whether a ciphertext is fresh
+or evaluated. There is no encrypted link from the final key back to the initial key.
 
-All algorithms are total. Decryption executes the supplied decryption circuit on a padded or
-truncated input, rather than relying on unspecified behavior of the base decryption algorithm
-on malformed words. Correctness, native efficiency and security are separate obligations.
+All algorithms remain total while failing closed on malformed inputs. `encrypt` validates canonical
+public-artifact framing and chain shape (`validPublicArtifact`, requiring
+`pks.length = links.length + 1` and even `links.length`), returning `[]` on malformed keys.
+`decrypt` validates canonical `encSecretKey` framing (`validSecretArtifact`), exact `secretWidth n`
+bit lengths on both endpoints, a leading tag bit, and exact `ciphertextWidth n` payload length
+before executing the supplied decryption circuit, returning `false` on malformed keys or
+ciphertexts. `evaluateHop` and `evaluate` validate `validPublicArtifact`, sufficient chain length
+`2 * (offset + step) ≤ links.length`, circuit depth within `step`, exact input count
+`inputs.length = c.1`, and pointwise input tags and payload widths (`validTaggedCiphertext`,
+requiring fresh `false` tags at `offset = 0` and evaluated `true` tags at `offset > 0`, with
+payload width `ciphertextWidth n`), returning `[]` otherwise. Correctness, native efficiency and
+security are separate obligations.
 
 The scheme evaluator `(scheme D budget).evaluate` remains single-hop: it starts at the initial
 public key and pads to `2 * budget n` transitions. Multi-hop evaluation goes through
@@ -53,21 +63,38 @@ for the fixed-start scheme evaluator `(scheme D budget).evaluate` itself.
 
 * `Cslib.Crypto.Homomorphic.Leveled.encPublicKey`: public keys and encrypted links.
 * `Cslib.Crypto.Homomorphic.Leveled.publicKeyDecoder`: total public-artifact decoding.
+* `Cslib.Crypto.Homomorphic.Leveled.validPublicArtifact`: canonical public-artifact framing and
+  chain shape check.
 * `Cslib.Crypto.Homomorphic.Leveled.encSecretKey`: the two endpoint secrets.
 * `Cslib.Crypto.Homomorphic.Leveled.secretKeyDecoder`: total private-artifact decoding.
+* `Cslib.Crypto.Homomorphic.Leveled.validSecretArtifact`: canonical private-artifact framing check.
+* `Cslib.Crypto.Homomorphic.Leveled.validTaggedCiphertext`: ciphertext tag and payload-width check.
 * `Cslib.Crypto.Homomorphic.Leveled.encChooseCoinsInput`: seeded message-selection input
   `((1ⁿ, pk), tape)`.
 * `Cslib.Crypto.Homomorphic.Leveled.publicKeyLengthBound`: the serialized artifact length bound.
 * `Cslib.Crypto.Homomorphic.Leveled.keyPair`: serialize the public and private artifacts.
 * `Cslib.Crypto.Homomorphic.Leveled.evaluateCircuit`: pad and evaluate a raw circuit schedule.
-* `Cslib.Crypto.Homomorphic.Leveled.evaluateHop`: evaluate one depth-bounded hop starting at an
-  offset along the public key chain.
+* `Cslib.Crypto.Homomorphic.Leveled.evaluateHop`: evaluate one checked depth-bounded hop starting
+  at an offset along the public key chain.
 * `Cslib.Crypto.Homomorphic.Leveled.scheme`: the actual depth-budgeted encryption scheme.
 
 ## Main results
 
+* `Cslib.Crypto.Homomorphic.Leveled.validPublicArtifact_eq_true_iff`,
+  `Cslib.Crypto.Homomorphic.Leveled.validSecretArtifact_eq_true_iff`,
+  `Cslib.Crypto.Homomorphic.Leveled.validTaggedCiphertext_eq_true_iff`: exact image and tagging
+  characterizations.
 * `Cslib.Crypto.Homomorphic.Leveled.publicKeyLengthBound_mono`: monotonicity of the bound.
 * `Cslib.Crypto.Homomorphic.Leveled.length_encPublicKey_le`: the structural length estimate.
+* `Cslib.Crypto.Homomorphic.Leveled.encrypt_encPublicKey`,
+  `Cslib.Crypto.Homomorphic.Leveled.encrypt_of_validPublicArtifact_eq_false`: checked encryption
+  acceptance and rejection.
+* `Cslib.Crypto.Homomorphic.Leveled.decrypt_eq_true_iff`,
+  `Cslib.Crypto.Homomorphic.Leveled.decrypt_eq_false_of_invalid`: checked decryption acceptance
+  and rejection.
+* `Cslib.Crypto.Homomorphic.Leveled.evaluateHop_of_invalid`,
+  `Cslib.Crypto.Homomorphic.Leveled.evaluate_of_invalid`: checked evaluation rejection on malformed
+  public keys, short chains, over-budget circuits, wrong arity, or wrong-tag/wrong-width inputs.
 
 ## References
 
@@ -108,6 +135,75 @@ def secretKeyDecoder : Decoder encSecretKey := Decoder.bits.pair Decoder.bits
 @[simp] theorem secretKeyDecoder_decode_enc (first last : List Bool) :
     secretKeyDecoder.decode (encSecretKey (first, last)) = (first, last) :=
   secretKeyDecoder.decode_enc _
+
+/-- Check whether a raw public-key word is the canonical `encPublicKey` serialization of a
+nonempty public-key chain matching its link table (`keys.length = links.length + 1`) with an even
+transition count (`links.length % 2 = 0`). -/
+def validPublicArtifact (pk : List Bool) : Bool :=
+  let artifact := publicKeyDecoder.decode pk
+  (encPublicKey artifact == pk) &&
+    (artifact.1.length == artifact.2.length + 1) &&
+    (artifact.2.length % 2 == 0)
+
+/-- On a canonically serialized public artifact, `validPublicArtifact` reduces to the chain-length
+and even-transition checks. -/
+@[simp] theorem validPublicArtifact_encPublicKey (keys : List (List Bool))
+    (links : List (List (List Bool))) :
+    validPublicArtifact (encPublicKey (keys, links)) =
+      ((keys.length == links.length + 1) && (links.length % 2 == 0)) := by
+  simp only [validPublicArtifact, publicKeyDecoder_decode_enc, beq_self_eq_true, Bool.true_and]
+
+/-- Canonical public-key validation holds if and only if `pk` is the canonical `encPublicKey` image
+of a key chain with `keys.length = links.length + 1` and even `links.length`. -/
+theorem validPublicArtifact_eq_true_iff (pk : List Bool) :
+    validPublicArtifact pk = true ↔
+      ∃ keys links, encPublicKey (keys, links) = pk ∧
+        keys.length = links.length + 1 ∧ links.length % 2 = 0 := by
+  simp only [validPublicArtifact, Bool.and_eq_true, beq_iff_eq]
+  constructor
+  · rintro ⟨⟨hcanon, hlen⟩, heven⟩
+    exact ⟨(publicKeyDecoder.decode pk).1, (publicKeyDecoder.decode pk).2, hcanon, hlen, heven⟩
+  · rintro ⟨keys, links, rfl, hlen, heven⟩
+    rw [publicKeyDecoder_decode_enc]
+    exact ⟨⟨rfl, hlen⟩, heven⟩
+
+/-- Check whether a raw secret-key word is the canonical `encSecretKey` serialization of its
+decoded initial and final endpoint secrets. -/
+def validSecretArtifact (sk : List Bool) : Bool :=
+  encSecretKey (secretKeyDecoder.decode sk) == sk
+
+/-- Every canonically serialized endpoint secret pair passes `validSecretArtifact`. -/
+@[simp] theorem validSecretArtifact_encSecretKey (first last : List Bool) :
+    validSecretArtifact (encSecretKey (first, last)) = true := by
+  simp only [validSecretArtifact, secretKeyDecoder_decode_enc, beq_self_eq_true]
+
+/-- Canonical secret-key framing holds if and only if `sk` lies in the image of `encSecretKey`. -/
+theorem validSecretArtifact_eq_true_iff (sk : List Bool) :
+    validSecretArtifact sk = true ↔
+      ∃ first last, encSecretKey (first, last) = sk := by
+  simp only [validSecretArtifact, beq_iff_eq]
+  exact ⟨fun h => ⟨(secretKeyDecoder.decode sk).1, (secretKeyDecoder.decode sk).2, h⟩,
+    fun ⟨first, last, h⟩ => h ▸ by rw [secretKeyDecoder_decode_enc]⟩
+
+/-- Check whether a raw ciphertext begins with the expected tag bit `tag` followed by a payload of
+exact bit length `payloadWidth`. -/
+def validTaggedCiphertext (tag : Bool) (payloadWidth : ℕ) (ct : List Bool) : Bool :=
+  match ct with
+  | [] => false
+  | b :: payload => (b == tag) && (payload.length == payloadWidth)
+
+/-- `validTaggedCiphertext tag payloadWidth ct = true` if and only if `ct = tag :: payload` for
+some payload of exact length `payloadWidth`. -/
+theorem validTaggedCiphertext_eq_true_iff (tag : Bool) (payloadWidth : ℕ) (ct : List Bool) :
+    validTaggedCiphertext tag payloadWidth ct = true ↔
+      ∃ payload, ct = tag :: payload ∧ payload.length = payloadWidth := by
+  cases ct with
+  | nil => simp only [validTaggedCiphertext, Bool.false_eq_true, reduceCtorEq, false_and,
+      exists_false]
+  | cons b payload =>
+    simp only [validTaggedCiphertext, Bool.and_eq_true, beq_iff_eq, List.cons.injEq]
+    exact ⟨fun ⟨hb, hlen⟩ => ⟨payload, ⟨hb, rfl⟩, hlen⟩,
+      fun ⟨_, ⟨hb, hp⟩, hlen⟩ => ⟨hb, hp ▸ hlen⟩⟩
 
 /-- The private representation charges the framing of its first endpoint. -/
 @[simp] theorem length_encSecretKey (first last : List Bool) :
@@ -171,20 +267,108 @@ def keyGen (E : Scheme) (n budget : ℕ) : ProbComp (List Bool × List Bool) :=
   (fun chain => keyPair (2 * budget) chain.1 chain.2) <$>
     E.generateKeyChain n (2 * budget)
 
-/-- A fresh ciphertext contains a false tag and an encryption under the initial public key. -/
+/-- Validate canonical public-artifact framing and chain shape, then encrypt under the initial
+public key and prepend the fresh `false` tag; malformed public keys return `[]`. -/
 def encrypt (E : Scheme) (n : ℕ) (pk : List Bool) (bit : Bool) : ProbComp (List Bool) :=
-  List.cons false <$> E.encrypt n ((publicKeyDecoder.decode pk).1.getD 0 []) bit
+  if validPublicArtifact pk then
+    List.cons false <$> E.encrypt n ((publicKeyDecoder.decode pk).1.getD 0 []) bit
+  else
+    pure []
+
+/-- On a canonically serialized public artifact with valid chain shape, `encrypt` delegates to base
+encryption under the initial public key and prepends the fresh `false` tag. -/
+theorem encrypt_encPublicKey (E : Scheme) (n : ℕ) {pks : List (List Bool)}
+    {links : List (List (List Bool))}
+    (hchain : pks.length = links.length + 1) (heven : links.length % 2 = 0) (bit : Bool) :
+    encrypt E n (encPublicKey (pks, links)) bit =
+      List.cons false <$> E.encrypt n (pks.getD 0 []) bit := by
+  simp only [encrypt, validPublicArtifact_encPublicKey, hchain, heven, beq_self_eq_true,
+    Bool.and_self, ↓reduceIte, publicKeyDecoder_decode_enc]
+
+/-- On any malformed public-key word, `encrypt` deterministically returns `[]`. -/
+theorem encrypt_of_validPublicArtifact_eq_false (E : Scheme) (n : ℕ) {pk : List Bool}
+    (hpk : validPublicArtifact pk = false) (bit : Bool) :
+    encrypt E n pk bit = pure [] := by
+  simp only [encrypt, hpk, Bool.false_eq_true, ↓reduceIte]
 
 variable {E : Scheme} {secretWidth ciphertextWidth : ℕ → ℕ}
   (D : DecryptionCircuits E secretWidth ciphertextWidth)
 
-/-- Execute the certified decryption circuit with the endpoint selected by the tag. This
-algorithm is independent of the depth budget, including on malformed keys and ciphertexts. -/
+/-- Validate canonical secret-key framing, exact `secretWidth n` bit lengths on both endpoints, a
+leading tag bit, and exact `ciphertextWidth n` payload length, then execute the certified
+decryption circuit with the endpoint selected by the tag. Malformed keys or ciphertexts return
+`false`. This algorithm is independent of the depth budget. -/
 def decrypt (n : ℕ) (sk ciphertext : List Bool) : Bool :=
-  let endpoints := secretKeyDecoder.decode sk
-  let secret := if ciphertext.headD false then endpoints.2 else endpoints.1
-  (D.circuit n).eval interpretation
-    (BitString.ofList (secretWidth n + ciphertextWidth n) (secret ++ ciphertext.tail)) 0
+  if validSecretArtifact sk then
+    let endpoints := secretKeyDecoder.decode sk
+    match ciphertext with
+    | [] => false
+    | tag :: payload =>
+      if (endpoints.1.length == secretWidth n) &&
+          (endpoints.2.length == secretWidth n) &&
+          (payload.length == ciphertextWidth n) then
+        let secret := if tag then endpoints.2 else endpoints.1
+        (D.circuit n).eval interpretation
+          (BitString.ofList (secretWidth n + ciphertextWidth n) (secret ++ payload)) 0
+      else
+        false
+  else
+    false
+
+/-- `decrypt` returns `true` if and only if `sk` is a canonically framed endpoint pair with both
+endpoints of length `secretWidth n`, `ciphertext = tag :: payload` with payload length
+`ciphertextWidth n`, and the certified decryption circuit evaluates to `true` on the selected
+endpoint. -/
+theorem decrypt_eq_true_iff (n : ℕ) (sk ciphertext : List Bool) :
+    decrypt D n sk ciphertext = true ↔
+      ∃ first last tag payload,
+        sk = encSecretKey (first, last) ∧
+        ciphertext = tag :: payload ∧
+        first.length = secretWidth n ∧
+        last.length = secretWidth n ∧
+        payload.length = ciphertextWidth n ∧
+        (D.circuit n).eval interpretation
+          (BitString.ofList (secretWidth n + ciphertextWidth n)
+            ((if tag then last else first) ++ payload)) 0 = true := by
+  constructor
+  · intro h
+    unfold decrypt at h
+    split at h
+    · rename_i hsk
+      obtain ⟨first, last, rfl⟩ := (validSecretArtifact_eq_true_iff sk).mp hsk
+      cases ciphertext with
+      | nil => exact (Bool.false_ne_true h).elim
+      | cons tag payload =>
+        simp only [secretKeyDecoder_decode_enc] at h
+        split at h
+        · rename_i hlen
+          simp only [Bool.and_eq_true, beq_iff_eq] at hlen
+          exact ⟨first, last, tag, payload, rfl, rfl, hlen.1.1, hlen.1.2, hlen.2, h⟩
+        · exact absurd h (by decide)
+    · exact absurd h (by decide)
+  · rintro ⟨first, last, tag, payload, rfl, rfl, hfirst, hlast, hpay, heval⟩
+    simp only [decrypt, validSecretArtifact_encSecretKey, ↓reduceIte, secretKeyDecoder_decode_enc,
+      hfirst, hlast, hpay, beq_self_eq_true, Bool.and_self, heval]
+
+/-- `decrypt` rejects (`false`) whenever `sk` fails canonical framing, either endpoint secret has
+wrong length, or `ciphertext` is empty or has wrong payload length. -/
+theorem decrypt_eq_false_of_invalid (n : ℕ) {sk ciphertext : List Bool}
+    (h : validSecretArtifact sk = false ∨
+      (secretKeyDecoder.decode sk).1.length ≠ secretWidth n ∨
+      (secretKeyDecoder.decode sk).2.length ≠ secretWidth n ∨
+      ciphertext = [] ∨
+      ciphertext.tail.length ≠ ciphertextWidth n) :
+    decrypt D n sk ciphertext = false := by
+  rw [Bool.eq_false_iff]
+  intro htrue
+  obtain ⟨first, last, tag, payload, rfl, rfl, hfirst, hlast, hpay, -⟩ :=
+    (decrypt_eq_true_iff D n sk ciphertext).mp htrue
+  rcases h with hsk | hf | hl | hnil | htail
+  · exact Bool.false_ne_true (hsk.symm.trans (validSecretArtifact_encSecretKey first last))
+  · exact hf (by simpa only [secretKeyDecoder_decode_enc] using hfirst)
+  · exact hl (by simpa only [secretKeyDecoder_decode_enc] using hlast)
+  · exact List.cons_ne_nil tag payload hnil
+  · exact htail (by simpa only [List.tail_cons] using hpay)
 
 /-- Compile, pad with identity refreshes, evaluate, and select the original ordered outputs.
 `publicKeys` starts with the first target key, omitting the initial input-encryption key.
@@ -198,37 +382,114 @@ def evaluateCircuit (n budget : ℕ) (publicKeys : List (List Bool))
   (fun row => compiled.2.map (row.getD · [])) <$>
     Scheme.evaluateLayers D n publicKeys links inputs layers
 
-/-- Original level-indexed adaptation: strip tags and evaluate a step-bounded circuit starting
-at depth offset `offset` along the
-public key chain (`2 * offset` layer transitions into the public artifact), and tag the result
-with `true`. The scheme evaluator `(scheme D budget).evaluate` remains single-hop; multi-hop
-evaluation goes through `evaluateHop`, and the caller tracks the offsets. Only a hop that ends at
-`budget n` (`offset + step = budget n`) yields a ciphertext that `(scheme D budget).decrypt` can
-decrypt, because the private artifact holds only the two endpoint secrets (`0` and `2 * budget n`).
-A hop ending before `budget n` (including a depth-zero wiring hop at an intermediate offset)
-produces a `true`-tagged ciphertext under an intermediate key that `(scheme D budget).decrypt`
-cannot decrypt. -/
+/-- Original level-indexed adaptation: validate canonical public-artifact framing and chain shape
+(`validPublicArtifact pk`), sufficient chain length for the requested hop
+(`2 * (offset + step) ≤ links.length`), circuit depth within `step`, exact input count
+(`inputs.length = c.1`), and pointwise input tag and payload width (`false` at `offset = 0` for
+fresh inputs, `true` at `offset > 0` for prior hop outputs, with payload width `ciphertextWidth n`),
+then strip tags, evaluate the padded step-bounded circuit starting at depth offset `offset` along
+the public key chain (`2 * offset` layer transitions into the public artifact), and tag the result
+with `true`. Malformed public keys, short chains, over-budget circuits, mismatched arities, or
+wrong-tag/wrong-width inputs return `[]`. The scheme evaluator `(scheme D budget).evaluate` remains
+single-hop; multi-hop evaluation goes through `evaluateHop`, and the caller tracks the offsets.
+Only a hop that ends at `budget n` (`offset + step = budget n`) yields a ciphertext that
+`(scheme D budget).decrypt` can decrypt, because the private artifact holds only the two endpoint
+secrets (`0` and `2 * budget n`). A hop ending before `budget n` (including a depth-zero wiring hop
+at an intermediate offset) produces a `true`-tagged ciphertext under an intermediate key that
+`(scheme D budget).decrypt` cannot decrypt. -/
 def evaluateHop (n offset step : ℕ) (pk : List Bool) (c : Σ m, Circuit signature m 1)
     (inputs : List (List Bool)) : ProbComp (List Bool) :=
   let artifact := publicKeyDecoder.decode pk
-  (fun row => true :: row.headD []) <$>
-    evaluateCircuit D n step (artifact.1.tail.drop (2 * offset)) (artifact.2.drop (2 * offset))
-      (inputs.map List.tail) c.1 c.2.code
+  let expectedTag : Bool := decide (offset ≠ 0)
+  if validPublicArtifact pk &&
+      decide (2 * (offset + step) ≤ artifact.2.length) &&
+      decide ((Layered.compile c.1 c.2.code).1.length ≤ 2 * step) &&
+      (inputs.length == c.1) &&
+      inputs.all (validTaggedCiphertext expectedTag (ciphertextWidth n)) then
+    (fun row => true :: row.headD []) <$>
+      evaluateCircuit D n step (artifact.1.tail.drop (2 * offset)) (artifact.2.drop (2 * offset))
+        (inputs.map List.tail) c.1 c.2.code
+  else
+    pure []
 
-/-- Strip fresh tags, evaluate the padded circuit under the public chain, and tag the result
-for the final endpoint secret. The correctness contract takes fresh encryptions as inputs. -/
+/-- Validate canonical public-artifact framing and chain shape, sufficient chain length for
+`budget`, circuit depth within `budget`, exact input count, and fresh (`false`-tagged) inputs of
+payload width `ciphertextWidth n`, then strip fresh tags, evaluate the padded circuit under the
+public chain, and tag the result for the final endpoint secret. Malformed inputs return `[]`. -/
 def evaluate (n budget : ℕ) (pk : List Bool) (c : Σ m, Circuit signature m 1)
     (inputs : List (List Bool)) : ProbComp (List Bool) :=
   let artifact := publicKeyDecoder.decode pk
-  (fun row => true :: row.headD []) <$>
-    evaluateCircuit D n budget artifact.1.tail artifact.2 (inputs.map List.tail) c.1 c.2.code
+  if validPublicArtifact pk &&
+      decide (2 * budget ≤ artifact.2.length) &&
+      decide ((Layered.compile c.1 c.2.code).1.length ≤ 2 * budget) &&
+      (inputs.length == c.1) &&
+      inputs.all (validTaggedCiphertext false (ciphertextWidth n)) then
+    (fun row => true :: row.headD []) <$>
+      evaluateCircuit D n budget artifact.1.tail artifact.2
+        (inputs.map List.tail) c.1 c.2.code
+  else
+    pure []
 
 /-- At zero offset, hop evaluation coincides with the single-hop evaluator. -/
 @[simp]
 theorem evaluateHop_zero (n budget : ℕ) (pk : List Bool) (c : Σ m, Circuit signature m 1)
     (inputs : List (List Bool)) :
-    evaluateHop D n 0 budget pk c inputs = evaluate D n budget pk c inputs :=
-  rfl
+    evaluateHop D n 0 budget pk c inputs = evaluate D n budget pk c inputs := by
+  simp only [evaluateHop, evaluate, Nat.zero_add, Nat.mul_zero, List.drop_zero,
+    ne_eq, not_true_eq_false, decide_false]
+
+/-- `evaluateHop` deterministically returns `[]` whenever the public key is malformed, the chain
+has fewer than `2 * (offset + step)` links, the circuit exceeds `step`, the input count does not
+match `c.1`, or any input ciphertext fails `validTaggedCiphertext (decide (offset ≠ 0))
+(ciphertextWidth n)`. -/
+theorem evaluateHop_of_invalid (n offset step : ℕ) {pk : List Bool}
+    (c : Σ m, Circuit signature m 1) {inputs : List (List Bool)}
+    (h : validPublicArtifact pk = false ∨
+      (publicKeyDecoder.decode pk).2.length < 2 * (offset + step) ∨
+      step < c.2.depth ∨
+      inputs.length ≠ c.1 ∨
+      ∃ ct ∈ inputs,
+        validTaggedCiphertext (decide (offset ≠ 0)) (ciphertextWidth n) ct = false) :
+    evaluateHop D n offset step pk c inputs = pure [] := by
+  have hcond :
+      (validPublicArtifact pk &&
+        decide (2 * (offset + step) ≤ (publicKeyDecoder.decode pk).2.length) &&
+        decide ((Layered.compile c.1 c.2.code).1.length ≤ 2 * step) &&
+        (inputs.length == c.1) &&
+        inputs.all (validTaggedCiphertext (decide (offset ≠ 0)) (ciphertextWidth n))) = false := by
+    rcases h with hpk | hshort | hdepth | harity | ⟨ct, hct, hbad⟩
+    · simp only [hpk, Bool.false_and]
+    · have hdec : decide (2 * (offset + step) ≤ (publicKeyDecoder.decode pk).2.length) = false :=
+        decide_eq_false (by omega)
+      simp only [hdec, Bool.and_false, Bool.false_and]
+    · have hlen : (Layered.compile c.1 c.2.code).1.length = 2 * c.2.depth :=
+        Layered.length_compile c.2
+      have hdec : decide ((Layered.compile c.1 c.2.code).1.length ≤ 2 * step) = false :=
+        decide_eq_false (by omega)
+      simp only [hdec, Bool.and_false, Bool.false_and]
+    · have hbeq : (inputs.length == c.1) = false := beq_false_of_ne harity
+      simp only [hbeq, Bool.and_false, Bool.false_and]
+    · have hall :
+          inputs.all (validTaggedCiphertext (decide (offset ≠ 0)) (ciphertextWidth n)) = false := by
+        rw [Bool.eq_false_iff]
+        intro hall'
+        exact Bool.false_ne_true (hbad.symm.trans (List.all_eq_true.mp hall' ct hct))
+      simp only [hall, Bool.and_false]
+  simp only [evaluateHop, hcond, Bool.false_eq_true, ↓reduceIte]
+
+/-- `evaluate` deterministically returns `[]` on malformed public keys, short chains, over-budget
+circuits, mismatched input counts, or non-fresh / wrong-width input ciphertexts. -/
+theorem evaluate_of_invalid (n budget : ℕ) {pk : List Bool}
+    (c : Σ m, Circuit signature m 1) {inputs : List (List Bool)}
+    (h : validPublicArtifact pk = false ∨
+      (publicKeyDecoder.decode pk).2.length < 2 * budget ∨
+      budget < c.2.depth ∨
+      inputs.length ≠ c.1 ∨
+      ∃ ct ∈ inputs, validTaggedCiphertext false (ciphertextWidth n) ct = false) :
+    evaluate D n budget pk c inputs = pure [] := by
+  rw [← evaluateHop_zero]
+  exact evaluateHop_of_invalid D n 0 budget c
+    (by simpa only [Nat.zero_add, ne_eq, not_true_eq_false, decide_false] using h)
 
 /-- The depth-budgeted scheme. Efficiency of the budget family is a separate hypothesis for
 the uniform runtime certificates. No correctness or runtime conclusion is bundled as input. -/

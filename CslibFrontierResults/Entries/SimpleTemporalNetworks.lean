@@ -774,10 +774,10 @@ register_result "incremental-partial-path-consistency" where
     word-ram-incremental-partial-path-consistency. The improved variant of Theorem 5 is a \
     separate entry. The graph is finite and chordal, and need not be connected; the tightened \
     pair is an edge; the new bound is finite; weights lie in a linearly ordered commutative \
-    monoid instead of the reals, with cancellation for the results on schedules and on the \
-    distances of the tightened network. Partial path consistency is defined by the triangle \
-    inequality in every triangle, and isPartiallyPathConsistent_iff proves that this is the \
-    source's definition by shortest distances on the edges. The output is `none` exactly when the \
+    monoid instead of the reals, with cancellation for the results on schedules. Partial \
+    path consistency is defined by the triangle inequality in every triangle, and \
+    isPartiallyPathConsistent_iff proves that this is the source's definition by shortest \
+    distances on the edges. The output is `none` exactly when the \
     tightened network has no schedule. Otherwise it is partially path-consistent and holds the \
     shortest distances of the tightened network on the edges. Lemma 2 is replaced by a weaker \
     invariant: the stored distance from b can exceed the true one when every shortest path from b \

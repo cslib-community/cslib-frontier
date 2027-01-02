@@ -35,6 +35,8 @@ These operations are shared by affine dispersers, hardness encodings and small-b
 
 ## Main results
 
+* `Cslib.BinaryField.fieldOfBits_listRow_zero`, `Cslib.BinaryField.fieldOfBits_zipWith_xor`:
+  row-zero extraction and pointwise XOR of coordinate words.
 * `Cslib.BinaryField.fieldOfBits_fieldMul`: correctness of multiplication.
 * `Cslib.BinaryField.fieldOfBits_foldl_fieldMul`: products computed by a fold.
 * `Cslib.BinaryField.listDot_traceVector`: the field trace from the multiplication table.
@@ -88,6 +90,13 @@ theorem fieldOfBits_ofFn_eq_basisEquivBits_symm (B : Basis (Fin n) (ZMod 2) M)
   rw [fieldOfBits, basisEquivBits_symm_apply]
   exact congrArg (ofBits B) (funext fun i => List.getD_ofFn v i false)
 
+/-- Extracting row zero of the basis width does not change the decoded element. -/
+@[scoped grind =]
+theorem fieldOfBits_listRow_zero (B : Basis (Fin n) (ZMod 2) M) (a : List Bool) :
+    fieldOfBits B (listRow n 0 a) = fieldOfBits B a := by
+  rw [listRow_zero, fieldOfBits_ofFn_eq_basisEquivBits_symm, basisEquivBits_symm_apply]
+  rfl
+
 /-- Decoding the fixed-width coordinate word recovers the original element. -/
 theorem fieldOfBits_fieldBits (B : Basis (Fin n) (ZMod 2) M) (x : M) :
     fieldOfBits B (fieldBits B x) = x :=
@@ -114,6 +123,20 @@ theorem fieldBits_fieldOfBits_of_length (B : Basis (Fin n) (ZMod 2) M)
     {word : List Bool} (h : word.length = n) :
     fieldBits B (fieldOfBits B word) = word :=
   (fieldOfBits_eq_iff_of_length B (length_fieldBits B _) h).mp (fieldOfBits_fieldBits B _)
+
+/-- Pointwise XOR of two equal-length coordinate words adds the decoded elements. -/
+theorem fieldOfBits_zipWith_xor (B : Basis (Fin n) (ZMod 2) M)
+    {a b : List Bool} (h : a.length = b.length) :
+    fieldOfBits B (a.zipWith xor b) = fieldOfBits B a + fieldOfBits B b := by
+  simp only [fieldOfBits, ofBits, ← Finset.sum_add_distrib, ← add_smul]
+  refine Finset.sum_congr rfl fun u _ => ?_
+  simp only [List.getD_eq_getElem?_getD, List.getElem?_zipWith]
+  by_cases hu : u.val < a.length
+  · rw [List.getElem?_eq_getElem hu, List.getElem?_eq_getElem (h ▸ hu)]
+    cases a[u.val] <;> cases b[u.val] <;> rfl
+  · rw [List.getElem?_eq_none (Nat.le_of_not_lt hu),
+      List.getElem?_eq_none (h ▸ Nat.le_of_not_lt hu)]
+    simp
 
 /-- The coordinates of a sum: `listXor` adds coordinate words. -/
 theorem fieldOfBits_listXor (B : Basis (Fin n) (ZMod 2) M) (words : List (List Bool)) :

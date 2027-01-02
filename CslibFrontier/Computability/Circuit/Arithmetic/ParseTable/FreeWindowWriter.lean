@@ -503,6 +503,18 @@ def code : Code .exact 23 :=
     .seq (ram_exact[ell ← dstSave; inpTmp ← inpSave]) <|
       .seq (EmitFreeWindow.code.rename (low (by decide))) ram_exact[dstSave ← ell]
 
+/-- Only the range inputs and two saved words need values from the caller. -/
+theorem regFlow_code : code.regFlow =
+    ⟨{cfgBase, outFrame, ell, dstSave, inpSave},
+      {2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, dstSave}⟩ := by
+  have hf {k : ℕ} (h : k ≤ 23) : Function.Injective (low h) := Fin.castLE_injective h
+  simp only [code, Code.regFlow, Code.regFlow_rename (hf _), ComputeWindowRanges.regFlow_code,
+    EmitFreeWindow.code, EmitFreeWindow.natStep, EmitFreeWindow.rangeStep,
+    EmitFreeWindow.valsStep, EmitFreeWindow.queryStep,
+    Code.regFlow_rename (EmitFreeWindow.bank_injective _), WriteDelimitedNat.regFlow_code,
+    WriteDelimitedRange.regFlow_code, WriteDelimitedNatList.regFlow_code, WriteNatList.regFlow_code]
+  decide +kernel
+
 /-- Steps of `code` for `dSub1` table rows, a shared prefix of `prefLen` bits and record `win`. -/
 @[expose] def ticks (dSub1 prefLen : ℕ) (win : FreeWindowParams) : ℕ :=
   68 * dSub1 + 7 * prefLen +
