@@ -131,11 +131,6 @@ private theorem pureState_conjTranspose (ψ : EuclideanSpace ℂ ι) :
     (pureState ψ)ᴴ = pureState ψ :=
   (posSemidef_pureState ψ).isHermitian.eq
 
-private theorem pureState_mul_pureState_of_inner_eq_zero [Fintype ι]
-    {ψ φ : EuclideanSpace ℂ ι} (h : inner ℂ ψ φ = 0) :
-    pureState ψ * pureState φ = 0 := by
-  rw [pureState_mul_pureState, h, zero_smul]
-
 /-! ### The 3×3 Tiles UPB vectors -/
 
 /-- Left tensor factors of the five `3 × 3` Tiles UPB product states. -/

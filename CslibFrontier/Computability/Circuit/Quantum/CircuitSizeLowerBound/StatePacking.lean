@@ -55,11 +55,6 @@ section PureStateDistance
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
-omit [DecidableEq ι] in
-private theorem pureState_mul_pureState_of_inner_eq_zero {ψ φ : EuclideanSpace ℂ ι}
-    (h : inner ℂ ψ φ = 0) : pureState ψ * pureState φ = 0 := by
-  rw [pureState_mul_pureState, h, zero_smul]
-
 omit [Fintype ι] [DecidableEq ι] in
 private theorem pureState_conjTranspose (ψ : EuclideanSpace ℂ ι) :
     (pureState ψ)ᴴ = pureState ψ :=
