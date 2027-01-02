@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.PRAM.Sort.ColePermutation
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Computability.PRAM.Tables
 import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
@@ -29,8 +30,6 @@ be destinations. Each field may contain an arbitrary machine word.
 public section
 
 namespace Cslib.PRAM.Cole
-
-open WordRAM (Fits BinOp)
 
 variable {n f M P w : ℕ}
 
@@ -55,10 +54,7 @@ private def RecordLayout.destination (layout : RecordLayout n f M) (lane : Fin (
 
 private def RecordLayout.gatherCode (layout : RecordLayout n f M) (lane : Fin (f * n)) : Expr :=
   let (column, slot) := finProdFinEquiv.symm lane
-  let pos := slot.castLE (Nat.le_pow_clog Nat.one_lt_two n)
-  .readIndexed (layout.column column).base
-    (.bin .mod (.readAt ((permutationOutput layout.scratch).cell pos))
-      (.literal (padded n)))
+  .readIndexed (layout.column column).base (sourceCode layout.scratch slot)
 
 private def RecordLayout.gatherLane (layout : RecordLayout n f M) (i : Fin (f * n)) : Lane :=
   .store (.literal (layout.destination i).val) (layout.gatherCode i)
@@ -79,12 +75,9 @@ private theorem RecordLayout.dest_injective (layout : RecordLayout n f M) :
   let a := (finProdFinEquiv : Fin f × Fin n ≃ Fin (f * n)).symm i
   let b := (finProdFinEquiv : Fin f × Fin n ≃ Fin (f * n)).symm j
   change (layout.column a.1).cell a.2 = (layout.column b.1).cell b.2 at equal
-  have matching : a.1 = b.1 := by
-    by_contra ne
-    exact Set.disjoint_left.mp (layout.separate ne) ⟨a.2, rfl⟩ ⟨b.2, equal.symm⟩
-  have slot := (layout.column b.1).cell_injective
-    ((congrArg (fun c => (layout.column c).cell a.2) matching).symm.trans equal)
-  exact finProdFinEquiv.symm.injective (Prod.ext matching slot)
+  obtain ⟨matching, slot⟩ :=
+    (⟨layout.column, layout.separate⟩ : Tables (fun _ : Fin f => n) M).cell_eq_iff.1 equal
+  exact finProdFinEquiv.symm.injective (Prod.ext matching (Fin.ext slot))
 
 private theorem RecordLayout.gather_eval (layout : RecordLayout n f M)
     {memory : Memory M w} (width : M ≤ 2 ^ w) (p : Equiv.Perm (Fin n)) {key : Fin n → ℕ}
@@ -98,27 +91,14 @@ private theorem RecordLayout.gather_eval (layout : RecordLayout n f M)
         ((finProdFinEquiv.symm lane).1, p (finProdFinEquiv.symm lane).2))), 7, 2⟩ := by
   let col := (finProdFinEquiv.symm lane).1
   let i := (finProdFinEquiv.symm lane).2
-  have fits : n ≤ padded n := Nat.le_pow_clog Nat.one_lt_two n
-  let a := (permutationOutput layout.scratch).cell (i.castLE fits)
   let dest := (layout.column col).cell (p i)
-  have sizeFits := padded_fits layout.scratch width
-  have residue : (memory a).val % padded n = (p i).val := by
-    dsimp only [a]
-    rw [sorted]
-    exact Nat.mul_add_mod_of_lt ((p i).isLt.trans_le fits)
-  have fits : Fits w ((memory a).val % padded n) :=
-    sizeFits.of_le (Nat.mod_lt _ (Nat.two_pow_pos _)).le
-  have address := Expr.eval_bin_of_eval (op := .mod)
-    (Expr.eval_readAt memory a (Fin.val_lt_of_le a width))
-    (Expr.eval_literal memory sizeFits) fits
-  have here : dest.val = (layout.column col).base + (memory a).val % padded n := by
-    rw [residue]
+  obtain ⟨v, run, value⟩ := sourceCode_eval width (sorted i)
+  have here : dest.val = (layout.column col).base + v.val := by
+    rw [value]
     rfl
-  have evaluated := Expr.eval_readIndexed_at address here (Fin.val_lt_of_le dest width)
-  simpa only [RecordLayout.gatherCode, RecordLayout.destination, col, i, a, dest,
-    Equiv.symm_apply_apply, Prod.eta,
-    (show 2 + 1 + 1 + 3 = (7 : ℕ) by decide),
-    (show max (max 1 (1 + 1)) 2 = (2 : ℕ) by decide)] using evaluated
+  have evaluated := Expr.eval_readIndexed_at run here (Fin.val_lt_of_le dest width)
+  simpa only [RecordLayout.gatherCode, RecordLayout.destination, col, i, dest,
+    Equiv.symm_apply_apply, Nat.reduceAdd, max_self] using evaluated
 
 /-- A record sort applies the stable sorting permutation to every field
 and preserves every word outside the columns and scratch. -/

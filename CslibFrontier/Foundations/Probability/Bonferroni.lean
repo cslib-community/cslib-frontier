@@ -12,13 +12,10 @@ public import Mathlib.Analysis.Complex.Exponential
 public import Mathlib.MeasureTheory.Measure.MeasureSpaceDef
 public import Mathlib.MeasureTheory.Measure.Typeclasses.Finite
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Analysis.Normed.Algebra.Exponential
 import Mathlib.Analysis.SpecialFunctions.Exponential
-import Mathlib.Data.Nat.Choose.Sum
-import Mathlib.MeasureTheory.Integral.Bochner.Basic
+import CslibFrontier.Foundations.Data.Finset.PowersetCard
+import CslibFrontier.Foundations.Data.Nat.Choose.Alternating
 import Mathlib.MeasureTheory.Integral.Bochner.Set
-import Mathlib.MeasureTheory.Integral.IntegrableOn
-import Mathlib.Topology.Algebra.Monoid
 
 /-!
 # Bonferroni inequalities and Poisson convergence via factorial moments
@@ -54,6 +51,11 @@ the total mass converges to 1.
 * `ProbabilityTheory.measureReal_forall_notMem_le_bonferroni`
 * `ProbabilityTheory.bonferroni_le_measureReal_forall_notMem`
 * `ProbabilityTheory.tendsto_measureReal_natCard_eq_poisson_of_factorialMoments`
+
+## References
+
+* Directly imports `Foundations.Data.Finset.PowersetCard` (authored by Renfei Zhou and Samuel
+  Schlesinger).
 -/
 
 public section
@@ -67,53 +69,10 @@ section Bonferroni
 
 variable {Ω ι : Type*}
 
-/-- Pointwise alternating binomial identity:
-`∑ r ∈ range (M + 1), (-1)^r * C(d + 1, r) = (-1)^M * C(d, M)`. -/
-private theorem sum_neg_one_pow_mul_choose_succ (d M : ℕ) :
-    ∑ r ∈ Finset.range (M + 1), (-1 : ℝ) ^ r * ((d + 1).choose r : ℝ) =
-      (-1 : ℝ) ^ M * (d.choose M : ℝ) := by
-  simpa using congrArg (Int.cast (R := ℝ))
-    (Int.alternating_sum_range_choose_eq_choose (n := d) (m := M))
-
-private theorem sum_neg_one_pow_mul_choose_eq_zero (N : ℕ) (hN : 0 < N) :
-    ∑ r ∈ Finset.range N, (-1 : ℝ) ^ r * ((0 : ℕ).choose r : ℝ) = 1 := by
-  obtain ⟨M, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hN.ne'
-  simp [Finset.sum_range_succ']
-
-private theorem sum_neg_one_pow_mul_choose_odd_nonneg (d m : ℕ) (hd : 0 < d) :
-    0 ≤ ∑ r ∈ Finset.range (2 * m + 1), (-1 : ℝ) ^ r * (d.choose r : ℝ) := by
-  obtain ⟨d', rfl⟩ := Nat.exists_eq_succ_of_ne_zero hd.ne'
-  rw [sum_neg_one_pow_mul_choose_succ d' (2 * m), pow_mul, neg_one_sq, one_pow, one_mul]
-  exact Nat.cast_nonneg _
-
-private theorem sum_neg_one_pow_mul_choose_even_nonpos (d m : ℕ) (hd : 0 < d) :
-    ∑ r ∈ Finset.range (2 * m), (-1 : ℝ) ^ r * (d.choose r : ℝ) ≤ 0 := by
-  rcases m with _ | m
-  · simp
-  · obtain ⟨d', rfl⟩ := Nat.exists_eq_succ_of_ne_zero hd.ne'
-    rw [Nat.mul_succ, sum_neg_one_pow_mul_choose_succ d' (2 * m + 1),
-      pow_succ, pow_mul, neg_one_sq, one_pow, one_mul, neg_one_mul]
-    exact neg_nonpos.mpr (Nat.cast_nonneg _)
-
 private theorem natCard_subtype_mem_eq_card [Fintype ι] (A : ι → Set Ω) (ω : Ω)
     [DecidablePred fun i => ω ∈ A i] :
     Nat.card {i : ι // ω ∈ A i} = (Finset.univ.filter fun i : ι => ω ∈ A i).card := by
   rw [Nat.card_eq_fintype_card, Fintype.card_subtype]
-
-/-- Pointwise counting identity: for a finite family `A : ι → Set Ω` and `ω : Ω`, the sum over
-`r`-subsets `s` of `{ω | ∀ i ∈ s, ω ∈ A i}.indicator 1 ω` equals `C(Nat.card {i | ω ∈ A i}, r)`. -/
-private theorem sum_powersetCard_indicator [Fintype ι] (A : ι → Set Ω) (r : ℕ) (ω : Ω) :
-    ∑ s ∈ (Finset.univ : Finset ι).powersetCard r,
-        (⋂ i ∈ s, A i).indicator (1 : Ω → ℝ) ω =
-      ((Nat.card {i : ι // ω ∈ A i}).choose r : ℝ) := by
-  classical
-  rw [natCard_subtype_mem_eq_card]
-  set T : Finset ι := Finset.univ.filter fun i : ι => ω ∈ A i
-  refine (Finset.sum_congr rfl fun s _ => show _ = if s ⊆ T then (1 : ℝ) else 0 by
-    simp [Set.indicator_apply, T, Finset.subset_iff]).trans ?_
-  have hinter : {s ∈ (Finset.univ : Finset ι).powersetCard r | s ⊆ T} = T.powersetCard r :=
-    Finset.ext fun _ => by simp [and_comm]
-  simp [hinter]
 
 /-- Pointwise Bonferroni identity expressing the truncated inclusion-exclusion error in terms of
 alternating binomial coefficients. -/
@@ -129,8 +88,16 @@ private theorem bonferroni_pointwise [Fintype ι] (A : ι → Set Ω) (k N : ℕ
           ∑ r ∈ Finset.range N, (-1 : ℝ) ^ r *
             ((Nat.card {i : ι // ω ∈ A i} - k).choose r : ℝ)
         else 0 := by
+  classical
   set t : ℕ := Nat.card {i : ι // ω ∈ A i}
-  simp_rw [sum_powersetCard_indicator]
+  have hS (r : ℕ) :
+      ∑ s ∈ (Finset.univ : Finset ι).powersetCard r, (⋂ i ∈ s, A i).indicator (1 : Ω → ℝ) ω =
+        (t.choose r : ℝ) := by
+    rw [show t = #(Finset.univ.filter fun i : ι => ω ∈ A i) from natCard_subtype_mem_eq_card A ω,
+      ← Cslib.ForMathlib.Finset.sum_powersetCard_prod_ite Finset.univ (fun i => ω ∈ A i) r]
+    refine Finset.sum_congr rfl fun s _ => ?_
+    simp [Set.indicator_apply, Finset.prod_boole]
+  simp_rw [hS]
   have hmul (r : ℕ) : ((r + k).choose k : ℝ) * (t.choose (r + k) : ℝ) =
       (t.choose k : ℝ) * ((t - k).choose r : ℝ) := by
     rw [mul_comm, ← Nat.cast_mul, Nat.choose_mul (n := t) (Nat.le_add_left k r),
@@ -147,7 +114,7 @@ private theorem bonferroni_pointwise [Fintype ι] (A : ι → Set Ω) (k N : ℕ
           ∑ r ∈ Finset.range N, (-1 : ℝ) ^ r * ((t - k).choose r : ℝ) else 0 := by
           rcases Nat.lt_trichotomy t k with hlt | rfl | hgt
           · simp [Nat.choose_eq_zero_of_lt hlt, hlt.ne, Nat.not_lt_of_gt hlt]
-          · simp [sum_neg_one_pow_mul_choose_eq_zero N hN]
+          · simp [Cslib.ForMathlib.sum_neg_one_pow_mul_choose_zero ℝ hN]
           · simp [hgt, hgt.ne']
 
 private theorem setOf_natCard_eq_zero [Finite ι] (A : ι → Set Ω) :
@@ -222,7 +189,8 @@ theorem measureReal_natCard_eq_le_bonferroni [Fintype ι] (μ : Measure Ω) [IsF
   rw [bonferroni_pointwise A k (2 * m + 1) (Nat.succ_pos _) ω]
   refine mul_nonneg (Nat.cast_nonneg _) ?_
   split_ifs with hkt
-  · exact sum_neg_one_pow_mul_choose_odd_nonneg _ m (Nat.sub_pos_of_lt hkt)
+  · simpa only [ite_eq_right (Nat.sub_pos_of_lt hkt).ne'] using
+      Cslib.ForMathlib.le_sum_neg_one_pow_mul_choose_odd ℝ (Nat.card {i // ω ∈ A i} - k) m
   · exact le_rfl
 
 /-- **Bonferroni lower bound**: truncating the inclusion-exclusion sum for
@@ -243,7 +211,8 @@ theorem bonferroni_le_measureReal_natCard_eq [Fintype ι] (μ : Measure Ω) [IsF
   rw [bonferroni_pointwise A k (2 * (m + 1)) (by omega) ω]
   refine mul_nonpos_of_nonneg_of_nonpos (Nat.cast_nonneg _) ?_
   split_ifs with hkt
-  · exact sum_neg_one_pow_mul_choose_even_nonpos _ (m + 1) (Nat.sub_pos_of_lt hkt)
+  · simpa only [ite_eq_right (Nat.sub_pos_of_lt hkt).ne'] using
+      Cslib.ForMathlib.sum_neg_one_pow_mul_choose_even_le ℝ (Nat.card {i // ω ∈ A i} - k) (m + 1)
   · exact le_rfl
 
 /-- Specialization of `measureReal_natCard_eq_le_bonferroni` to `k = 0`: the event that none
