@@ -111,7 +111,8 @@ private theorem sum_union_of_add_idem {ι : Type*} [DecidableEq ι] [AddCommMono
   | @insert a A ha ih =>
     rw [Finset.sum_insert ha, Finset.insert_union, add_assoc, ih]
     by_cases hab : a ∈ A ∪ B
-    · rw [Finset.insert_eq_of_mem hab, ← Finset.add_sum_erase _ _ hab, ← add_assoc, IsAddIdempotent.add_idem]
+    · rw [Finset.insert_eq_of_mem hab, ← Finset.add_sum_erase _ _ hab, ← add_assoc,
+        IsAddIdempotent.add_idem]
     · rw [Finset.sum_insert hab]
 
 private theorem sum_absorb_of_mem {ι : Type*} [AddCommMonoid S] [IsAddIdempotent S]
