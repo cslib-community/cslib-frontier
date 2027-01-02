@@ -43,6 +43,7 @@ used by `SaltedAnonCred.Reduction`:
 * `Cslib.Crypto.AIROM.SaltedAnonCred.extractCoCDH_of_onTapes_eq_some`: deterministic co-CDH
   extraction from any successful `Forking.onTapes` fork.
 * `Cslib.Crypto.AIROM.SaltedAnonCred.onTapes_pure_eq_none`: constant candidates never fork.
+* `Cslib.Crypto.AIROM.SaltedAnonCred.memoFork_accept_eq`: eager-to-forking acceptance equivalence.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedAnonCred
@@ -442,7 +443,7 @@ private theorem interpret_memoHandler_map_stripMemo {Key Val α : Type} [Decidab
 
 /-- Every named position returned by `memoForkProg` on a `Q`-query candidate program `det` is a
 valid index (`<= Q` and strictly within the query trace length) for `forkingAlgorithm 0 (Q + 1)`. -/
-public theorem validIndex_memoForkProg_isSome {F G₀ G₁ Gₜ Attr Ctx : Type} [Field F]
+private theorem validIndex_memoForkProg_isSome {F G₀ G₁ Gₜ Attr Ctx : Type} [Field F]
     [AddCommGroup G₀] [Module F G₀] [DecidableEq G₀]
     [AddCommGroup G₁] [Module F G₁]
     [AddCommGroup Gₜ] [Module F Gₜ] [DecidableEq Gₜ]

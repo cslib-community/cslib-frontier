@@ -7,7 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedAnonCred.Defs
+public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Probability.IID.Fintype
 
 /-!
@@ -43,8 +44,6 @@ and simulated issuance loops without requiring `[Fintype State]`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedAnonCred
-
-open Cslib.ProbOracleComp
 
 /-! ### Independent `ProbComp` Sampling over `Fintype` -/
 

@@ -104,8 +104,10 @@ public theorem airom_anonCredForge_le_of_coCdh_le {S q T P : ℕ}
       exact bfrom_anonCredForge_le_of_coCdh_le pair g₀ hg₀ g₁ hpair O (hA.online_bounded σ)
         (hCoCdh O σ)
 
-/-- Factor-2 regime specialization of `airom_anonCredForge_le_of_coCdh_le` under
-`(S + slack) * ((q + 1) * T + q + 2) <= P`. -/
+/-- Conditional `(S, T)`-`AI-ROM` reduction step (not a standalone computational security theorem):
+factor-2 regime specialization of `airom_anonCredForge_le_of_coCdh_le` under
+`(S + slack) * ((q + 1) * T + q + 2) <= P`, assuming `hCoCdh` on the proof-built target game
+`anonCredCoCdhGame`. -/
 public theorem airom_anonCredForge_le_two_of_coCdh_le {S q T P : ℕ}
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₀ : G₀)
     (hg₀ : Function.Bijective fun k : F => k • g₀) (g₁ : G₁)
@@ -168,8 +170,9 @@ private theorem rom_anonCredForge_eq_bfrom_zero {q : ℕ}
   airomGame_zero_advice_eq_bfromGame (P := 0) (anonCredForgeExp pair g₁ q) A
     (fun _ => Classical.arbitrary (AnonCredOut G₀ F)) (fun _ => false)
 
-/-- **Junk-Free Pure-ROM (`S = 0`) Reduction Step.** With zero preprocessing advice, `P`, `slack`,
-and `|Salt|` disappear completely. -/
+/-- Conditional pure-ROM (`S = 0`) reduction step (not a standalone computational security theorem):
+junk-free specialization with zero preprocessing advice where `P`, `slack`, and `|Salt|` disappear
+completely, assuming `hCoCdh` on the proof-built target game `anonCredCoCdhGame`. -/
 public theorem rom_anonCredForge_le_of_coCdh_le {q T : ℕ}
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₀ : G₀)
     (hg₀ : Function.Bijective fun k : F => k • g₀) (g₁ : G₁)
