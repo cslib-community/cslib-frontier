@@ -163,7 +163,7 @@ private theorem abs_point_sub_le [AddCommGroup R] {P : ℕ} (O : BitFixingOracle
   exact abs_run_agree_sub_le (Function.update H pt r) H (fun q => decide (q = pt))
     (fun q hq => Function.update_of_ne (of_decide_eq_false hq) _ _) (F (m + r))
 
-/-- Two-message per-point resampling bound: replacing `m₀ + H pt` by `m₁ + H pt` changes the
+/-- Two-message per-point resampling bound: replacing `m0 + H pt` by `m1 + H pt` changes the
 acceptance probability by at most twice the probability of querying `pt`, unless `pt` is fixed. -/
 private theorem abs_point_two_sub_le [AddCommGroup R] {P : ℕ} (O : BitFixingOracle D R P) (pt : D)
     (m₀ m₁ : R) (F : R → ProbOracleComp (fun _ : D => R) Bool) :
