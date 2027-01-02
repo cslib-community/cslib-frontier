@@ -19,8 +19,9 @@ points and by counting. To speak about cardinalities, a formula over a finite re
 `M` is evaluated on the disjoint union of `M` and the numbers `0, …, |M|` with their order. The
 counting operator says that at least `i` elements of `M` satisfy a formula, where `i` is a variable
 whose value is a number. So one sentence can compare two definable sets of any size: every number
-`i` is a lower bound for the size of the first set exactly when it is one for the second. The
-example at the end of the file checks this sentence.
+`i` is a lower bound for the size of the first set exactly when it is one for the second. The first
+example at the end of the file checks this sentence. The second one defines reachability by a fixed
+point.
 
 The syntax is `Operator.Formula` with two kinds of operators, and the fixed points are those of
 `IFP.interpretation`.
@@ -157,5 +158,46 @@ example {L : Language.{u, v}} [L.IsRelational] {M : Type z} [L.Structure M] [Fin
   have hQ := (h (.num ⟨_, hle {a | RelMap Q ![a]}⟩)).2
   simp only [Dom.num.injEq, exists_eq_left', le_refl, not_true_eq_false, false_or] at hP hQ
   exact le_antisymm hP hQ
+
+/-! ### Example: reachability -/
+
+/-- "`y` is in the least set that contains `x` and all `E`-successors of its members", for the free
+variables `x = 0` and `y = 1`. -/
+private def reachable {L : Language.{u, v}} (E : L.Relations 2) : Formula L [] (Fin 2) :=
+  .op (.ifp 1) (fun _ => .disj (.ofFO (Term.equal (.var (.inr (0 : Fin 1))) (.var (.inl 0))))
+    (.ex (.conj (.rel .here fun _ => .var none)
+      (.ofFO (rel₂ (LHom.sumInl.onRelation E) none (some (.inr (0 : Fin 1))))))))
+    fun _ => .var 1
+
+example {L : Language.{u, v}} [L.IsRelational] {M : Type z} [L.Structure M] (E : L.Relations 2)
+    (a b : M) : Holds (reachable E) ![a, b] ↔
+      Relation.ReflTransGen (fun c d => RelMap E ![c, d]) a b := by
+  let F (R : Set (Fin 1 → Dom M (Nat.card M))) : Set (Fin 1 → Dom M (Nat.card M)) :=
+    {ys | ys 0 = .elt a ∨ ∃ x, (fun _ => x) ∈ R ∧ ∃ c d, x = .elt c ∧ ys 0 = .elt d ∧
+      RelMap E ![c, d]}
+  have hF (b : M) : Holds (reachable E) ![a, b] ↔ (fun _ => .elt b) ∈ IFP.ifpVal F := by
+    refine iff_of_eq (congrArg (fun G => _ ∈ IFP.ifpVal G) (funext fun R => Set.ext fun ys => ?_))
+    refine (Operator.Formula.realize_disj ..).trans <| or_congr Iff.rfl <|
+      (Operator.Formula.realize_ex ..).trans <| exists_congr fun x =>
+        (Operator.Formula.realize_conj ..).trans <| and_congr_right fun _ => ?_
+    refine (realize_rel₂ ..).trans ⟨fun ⟨zs, h, hE⟩ => ?_, fun ⟨c, d, hc, hd, hE⟩ => ?_⟩
+    · refine ⟨zs 0, zs 1, congrFun h 0, congrFun h 1, ?_⟩
+      rwa [show ![zs 0, zs 1] = zs from funext (Fin.forall_fin_two.2 ⟨rfl, rfl⟩)]
+    · exact ⟨![c, d], funext (Fin.forall_fin_two.2 ⟨hc, hd⟩), hE⟩
+  refine (hF b).trans <| IFP.mem_ifpVal.trans ⟨?_, fun h => ?_⟩
+  · rintro ⟨t, ht⟩
+    induction t generalizing b with
+    | zero => exact ht.elim
+    | succ t ih =>
+      rw [IFP.stage_succ] at ht
+      obtain ht | ht | ⟨_, hx, c, d, rfl, hd, hE⟩ := ht
+      · exact ih b ht
+      · exact Dom.elt.inj ht ▸ .refl
+      · exact Dom.elt.inj hd ▸ (ih c hx).tail hE
+  · induction h with
+    | refl => exact ⟨1, (IFP.stage_one F).ge (.inl rfl)⟩
+    | tail _ hE ih =>
+      obtain ⟨t, ht⟩ := ih
+      exact ⟨t + 1, (IFP.stage_succ F t).ge (.inr (.inr ⟨_, ht, _, _, rfl, rfl, hE⟩))⟩
 
 end Cslib.Logic.FO.FPC

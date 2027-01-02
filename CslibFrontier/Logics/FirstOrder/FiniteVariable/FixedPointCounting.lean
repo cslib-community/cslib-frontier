@@ -79,8 +79,8 @@ quantifiers, counting operators and fixed points. A first-order subformula adds 
 
 This is an upper bound from the nesting of the binders, not the least number of distinct variables:
 a formula that uses two variables again and again can have a large `pebbleBound`. Number variables
-count too. The bound is at least one because, in general, an equivalent formula has to count the
-elements of the structure. The value has this meaning only for a finite type `α`. -/
+count too. The bound is at least one because the translation uses a variable to count the elements
+of the structure. The value has this meaning only for a finite type `α`. -/
 @[expose] noncomputable def pebbleBound {L : Language.{u, v}} :
     {Γ : List ℕ} → {α : Type w} → Formula L Γ α → ℕ
   | _, α, .ofFO ψ => max 1 (Nat.card α + quantifierRank ψ)
@@ -114,7 +114,7 @@ section Translation
 
 open FiniteVariable InfinitaryGenFormula InfinitaryCountingFormula
 
-/-- The formulas of `C^k_{∞ω}` with countable disjunctions. -/
+/-- The formulas of `C^k_{∞ω}` in which the index types of all disjunctions are in `Type`. -/
 private abbrev Target (L : Language.{u, v}) (k : ℕ) := InfinitaryCountingFormula.{0, u, v} L k
 
 /-- What stands for a variable of FPC in the translation: a variable of `C^k_{∞ω}`, or a number. -/
