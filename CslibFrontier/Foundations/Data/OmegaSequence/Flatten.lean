@@ -14,7 +14,8 @@ public import Cslib.Foundations.Data.OmegaSequence.Flatten
 
 Supplements to `Cslib.ωSequence.flatten`: prefixes of constant sequences (`take_const`),
 flattening after prepending a list, regrouping (`flatten_flatten`), sequences of powers of one
-word (`flatten_eq_flatten_const_of_forall_eq_flatten_replicate`), and the transfer of a
+word (`flatten_eq_flatten_const_of_forall_eq_flatten_replicate`), sequences of one-letter words
+(`flatten_map_singleton`, `flatten_const_singleton`), and the transfer of a
 letterwise relation through `take`, `extract` and `flatten`.
 -/
 
@@ -138,6 +139,10 @@ theorem flatten_map_singleton [Inhabited α] (s : ωSequence α) :
   have := flatten_get_cumLen (s.map fun a => [a]) (n := n) fun _ => Nat.one_pos
   rw [hc] at this
   simpa [get_map] using this
+
+/-- Flattening the constant sequence of the one-letter word `[a]` gives `a^ω`. -/
+theorem flatten_const_singleton [Inhabited α] (a : α) : (const [a]).flatten = const a := by
+  simpa [map_const] using flatten_map_singleton (const a)
 
 /-- If the factorization `t` of `t.flatten` consists of nonempty words, every position `p` of
 `t.flatten` lies in a word `t n`, at offset `r`. -/
