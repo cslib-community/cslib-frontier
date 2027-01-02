@@ -9,8 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSessionResump.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSessionResump.TicketDefs
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Models.AIROM.SaltedSessionResump.TicketSecrecy
 import CslibFrontier.Crypto.Models.AIROM.SaltedSessionResump.ResumpSecurity
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.FieldSimp
@@ -70,26 +72,14 @@ private theorem airomGame_prob_le_of_forall {D R : Type} {S : ℕ} {I O : Type}
   exact (Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left (hinner H)
     ENNReal.toReal_nonneg).trans_eq (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul])
 
-private theorem card_bitString (n : ℕ) : Fintype.card (BitString n) = 2 ^ n := by
-  simp [BitString]
-
-private theorem log_two_le_one : Real.log 2 ≤ 1 := by
-  linarith [Real.log_le_sub_one_of_pos two_pos]
-
 private theorem two_rpow_neg_six : (2 : ℝ) ^ (-(6 : ℝ)) = 1 / 64 := by
   rw [Real.rpow_neg zero_le_two]
   norm_num
 
-private theorem advantage_ge_one_sub {g₁ g₂ : Game} {c : ℝ}
-    (h₁ : Pr[g₁] = 1) (h₂ : Pr[g₂] ≤ c) :
-    1 - c ≤ (Game.advantage g₁ g₂ : ℝ) := by
-  rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability, h₁]
-  linarith [le_abs_self (1 - Pr[g₂])]
-
 private theorem card_sessionTicket_unit (n : ℕ) :
     Fintype.card (SessionTicket Unit n) = 2 ^ n * 2 ^ n := by
   rw [Fintype.card_congr (SessionTicket.equivProd Unit n), Fintype.card_prod,
-    Fintype.card_prod, Fintype.card_unique, one_mul, card_bitString]
+    Fintype.card_prod, Fintype.card_unique, one_mul, BitString.card]
 
 private theorem prob_unit_sample_ticket_table {n : ℕ}
     (f : BitString n × BitString n → Bool) :
@@ -109,7 +99,7 @@ private theorem prob_unit_sample_ticket_table {n : ℕ}
 private noncomputable def unsaltedPairEmb (n : ℕ) {S : ℕ}
     (hS : 2 ^ n * 2 ^ n ≤ S) : (BitString n × BitString n → Bool) ↪ BitString S :=
   Classical.choice (Function.Embedding.nonempty_of_card_le (by
-    rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_prod, card_bitString, card_bitString]
+    rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_prod, BitString.card, BitString.card]
     exact Nat.pow_le_pow_right two_pos hS))
 
 private noncomputable def unsaltedTicketTable {K RNonce : Type} [Fintype K] {n : ℕ}
@@ -190,7 +180,8 @@ public theorem advantage_unsaltedTicketCpaAdversary_ge {K RNonce : Type}
         (ticketCpaRealGame 1 (unsaltedTicketCpaAdversary (K := K) (RNonce := RNonce) hS))
         (ticketCpaIdealGame 1
           (unsaltedTicketCpaAdversary (K := K) (RNonce := RNonce) hS)) : ℝ) :=
-  advantage_ge_one_sub (prob_unsaltedTicketCpaReal_eq_one hS) (prob_unsaltedTicketCpaIdeal_le hS)
+  Game.sub_le_coe_advantage_of_le
+    (prob_unsaltedTicketCpaReal_eq_one hS).ge (prob_unsaltedTicketCpaIdeal_le hS)
 
 /-- **Salted vs. Unsalted Ticket `IND$-CPA` Separation Witness.** At `q = 1`, `n = 6`,
 `K = BitString 6`, `N = Unit`, `RNonce = Unit`, `S = 4096`, `T = 0`: unsalted (`Salt = Unit`)
@@ -212,15 +203,15 @@ public theorem salted_vs_unsalted_ticketCpa_separation :
   · have hS : 2 ^ 6 * 2 ^ 6 ≤ 4096 := by norm_num
     refine ⟨hS, isQueryBounded_unsaltedTicketCpaAdversary hS, ?_⟩
     have h := advantage_unsaltedTicketCpaAdversary_ge (K := BitString 6) (RNonce := Unit) hS
-    rw [card_bitString] at h
+    rw [BitString.card] at h
     norm_num at h ⊢
     linarith
   · intro State A hA
     have h := airom_ticketCpa_le (q := 1) (P := 2 ^ 20) A hA (by norm_num) (slack := 6)
       (by norm_num)
     have hch : Nat.choose 1 2 = 0 := by decide
-    rw [card_bitString, card_bitString, two_rpow_neg_six, hch] at h
-    have hlog2 := log_two_le_one
+    rw [BitString.card, BitString.card, two_rpow_neg_six, hch] at h
+    have hlog2 := Real.log_two_lt_one.le
     have hlog2_mul : 2 * Real.log 2 * ((4096 : ℝ) + 6) * (((1 + 1) * (0 + 2) : ℕ) : ℝ) /
         ((2 ^ 20 : ℕ) : ℝ) ≤
         2 * 1 * ((4096 : ℝ) + 6) * (((1 + 1) * (0 + 2) : ℕ) : ℝ) / ((2 ^ 20 : ℕ) : ℝ) := by
@@ -296,7 +287,7 @@ private theorem prob_unsaltedResumpIdeal_le {K RNonce : Type}
         obtain ⟨k_s, hk⟩ := hp
         exact Finset.mem_image.mpr ⟨(k_s, tk.body), Finset.mem_univ _, by cases tk; simpa using hk⟩
       have hprod : Fintype.card (K × BitString n) = Fintype.card K * 2 ^ n := by
-        rw [Fintype.card_prod, card_bitString]
+        rw [Fintype.card_prod, BitString.card]
       exact_mod_cast ((Finset.card_le_card hsub).trans Finset.card_image_le).trans_eq hprod
     unfold resumpIdealExp resumpIdealLoop unsaltedResumpAdversary
     simp only [run_bind, run_sample, pure_bind]
@@ -313,7 +304,8 @@ public theorem advantage_unsaltedResumpAdversary_ge {K RNonce : Type}
     1 - (Fintype.card K : ℝ) / (2 ^ n : ℝ) ≤
       (Game.advantage (resumpRealGame 1 (unsaltedResumpAdversary (K := K) (RNonce := RNonce) hS))
         (resumpIdealGame 1 (unsaltedResumpAdversary (K := K) (RNonce := RNonce) hS)) : ℝ) :=
-  advantage_ge_one_sub (prob_unsaltedResumpReal_eq_one hS) (prob_unsaltedResumpIdeal_le hS)
+  Game.sub_le_coe_advantage_of_le
+    (prob_unsaltedResumpReal_eq_one hS).ge (prob_unsaltedResumpIdeal_le hS)
 
 /-- **Salted vs. Unsalted Cross-Session Resumption `IND$` Separation Witness.** At `q = 1`, `n = 6`,
 `K = BitString 4`, `N = Unit`, `RNonce = Unit`, `S = 4096`, `T = 0`: unsalted (`Salt = Unit`)
@@ -333,12 +325,12 @@ public theorem salted_vs_unsalted_resump_separation :
   · have hS : 2 ^ 6 * 2 ^ 6 ≤ 4096 := by norm_num
     refine ⟨hS, isQueryBounded_unsaltedResumpAdversary hS, ?_⟩
     have h := advantage_unsaltedResumpAdversary_ge (K := BitString 4) (RNonce := Unit) hS
-    rw [card_bitString] at h
+    rw [BitString.card] at h
     norm_num at h ⊢
     linarith
   · intro State A hA
     have h := airom_resump_sqrt_le (q := 1) A hA (slack := 6) (by norm_num)
-    rw [card_bitString, card_bitString, two_rpow_neg_six] at h
+    rw [BitString.card, BitString.card, two_rpow_neg_six] at h
     have hrad : (((4096 : ℝ) + 6) * (((1 + 1) * (0 + 3) : ℕ) : ℝ)) *
         (1 / (((2 ^ 32 : ℕ) : ℝ) * ((2 ^ 4 : ℕ) : ℝ)) +
           (1 : ℝ) / (((2 ^ 32 : ℕ) : ℝ) * 2 ^ 6)) ≤ (1 / 64 : ℝ) ^ 2 := by
@@ -347,7 +339,7 @@ public theorem salted_vs_unsalted_resump_separation :
         ((((4096 : ℝ) + 6) * (((1 + 1) * (0 + 3) : ℕ) : ℝ)) *
           (1 / (((2 ^ 32 : ℕ) : ℝ) * ((2 ^ 4 : ℕ) : ℝ)) +
             (1 : ℝ) / (((2 ^ 32 : ℕ) : ℝ) * 2 ^ 6))) ≤ 3 * (1 / 64) :=
-      mul_le_mul (by linarith [log_two_le_one])
+      mul_le_mul (by linarith [Real.log_two_lt_one])
         ((Real.sqrt_le_sqrt hrad).trans_eq (Real.sqrt_sq (by norm_num)))
         (Real.sqrt_nonneg _) (by norm_num)
     norm_num at h hsq ⊢
@@ -475,7 +467,7 @@ private example :
         inv_one, one_mul, Finset.univ_unique, PUnit.default_eq_unit, Finset.sum_singleton,
         ProbComp.eval_pure, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
         ENNReal.toReal_zero, le_rfl]
-  linarith [advantage_ge_one_sub hr hi]
+  linarith [Game.sub_le_coe_advantage_of_le hr.ge hi]
 
 private example :
     let A : TicketAdversary (Fin 4) (Fin 64) (Fin 64) Unit Unit 8 0 :=
@@ -545,7 +537,7 @@ private example :
         Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, Nat.cast_ofNat, Finset.sum_const,
         Finset.card_univ, Finset.card_singleton, nsmul_eq_mul, one_mul]
       exact (mul_div_cancel_left₀ _ hcard_tk).le
-  linarith [advantage_ge_one_sub hr hi]
+  linarith [Game.sub_le_coe_advantage_of_le hr.ge hi]
 
 private example :
     let A : ResumpAdversary (Fin 4) (Fin 64) (Fin 64) (Fin 64) Unit 8 0 :=
@@ -580,11 +572,11 @@ private example {q : ℕ → ℕ}
     (Filter.Eventually.of_forall fun _ => le_rfl) A (Filter.Eventually.of_forall hA)
   · convert (by negligible : Negligible fun lam : ℕ => ((2 : ℝ≥0) ^ lam)⁻¹) using 1
     funext lam
-    rw [card_bitString, Nat.cast_pow, Nat.cast_ofNat]
+    rw [BitString.card, Nat.cast_pow, Nat.cast_ofNat]
     field_simp [show (2 : ℝ≥0) ^ lam ≠ 0 by positivity]
   · convert (by negligible : Negligible fun lam : ℕ => (q lam : ℝ≥0) / (2 : ℝ≥0) ^ lam) using 1
     funext lam
-    rw [card_bitString, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
+    rw [BitString.card, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
     field_simp [show (2 : ℝ≥0) ^ lam ≠ 0 by positivity]
 
 end Cslib.Crypto.AIROM.SaltedSessionResump

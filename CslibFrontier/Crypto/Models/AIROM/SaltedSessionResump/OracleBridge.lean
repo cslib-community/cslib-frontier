@@ -43,6 +43,8 @@ adversaries to `SaltedAEOnline` (`toAEResumpOnline`, `isQueryBounded_toAEResumpO
 ## Main results
 
 * `Cslib.Crypto.AIROM.SaltedSessionResump.toPMF_split_eq`: independent oracle splitting.
+* `Cslib.Crypto.AIROM.SaltedSessionResump.evalAgainstOracle_split_comm`: oracle-evaluation
+  splitting over `(splitRes O, splitAE O)`.
 * `Cslib.Crypto.AIROM.SaltedSessionResump.isQueryBounded_toAEResumpOnline`: query-bound
   preservation for the `SaltedAEOnline` adapter.
 -/
@@ -209,6 +211,27 @@ public theorem toPMF_split_eq {Salt K N RNonce : Type} {n P : ℕ}
   · intro H₁' hne
     rw [PMF.map_apply, tsum_eq_zero_iff.mpr, mul_zero]
     exact fun H₂' => ite_eq_right fun h => hne ((heq H₁' H₂').mp h.symm).1
+
+/-- Splitting a `ResumpDomain` oracle evaluation over `(splitRes O, splitAE O)` when the program
+reduces to a `SaltedAEDomain` program parameterized by `H_res`. -/
+public theorem evalAgainstOracle_split_comm {Salt K N RNonce : Type} {n P : ℕ}
+    [Fintype Salt] [DecidableEq Salt] [Fintype K] [DecidableEq K]
+    [Fintype N] [DecidableEq N] [Fintype RNonce] [DecidableEq RNonce]
+    (O : BitFixingOracle (ResumpDomain Salt K N RNonce n) (BitString n) P)
+    (p₁ : ProbOracleComp (fun _ : ResumpDomain Salt K N RNonce n => BitString n) Bool)
+    (p₂ : (ResKdfDomain Salt RNonce n → BitString n) →
+      ProbOracleComp (fun _ : SaltedAEDomain Salt K N n => BitString n) Bool)
+    (h : ∀ H_ae H_res,
+      ProbComp.eval (p₁.run fun d => pure (combineOracle H_ae H_res d)) =
+        ProbComp.eval ((p₂ H_res).run fun x => pure (H_ae x))) :
+    evalAgainstOracle O.toPMF p₁ = (splitRes O).toPMF.bind fun H_res =>
+      evalAgainstOracle (splitAE O).toPMF (p₂ H_res) := by
+  unfold evalAgainstOracle
+  rw [toPMF_split_eq O, PMF.bind_bind]
+  simp_rw [PMF.bind_map]
+  rw [PMF.bind_comm]
+  exact congrArg ((splitRes O).toPMF.bind ·) (funext fun H_res =>
+    congrArg ((splitAE O).toPMF.bind ·) (funext fun H_ae => h H_ae H_res))
 
 /-- Stateless handler forwarding AEAD queries to `SaltedAEDomain` and answering `.tagRes` queries
 from a fixed `H_res`. -/

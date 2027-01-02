@@ -50,28 +50,6 @@ variable {Salt K N RNonce State : Type} {n P q T : ℕ}
   [Fintype N] [Nonempty N] [DecidableEq N]
   [Fintype RNonce] [DecidableEq RNonce]
 
-omit [Nonempty Salt] [Nonempty K] [Nonempty N] in
-private theorem bfromGame_split_eq {I₁ O₁ I₂ O₂ : Type}
-    (O : BitFixingOracle (ResumpDomain Salt K N RNonce n) (BitString n) P)
-    (exp₁ : (I₁ → ProbOracleComp (fun _ : ResumpDomain Salt K N RNonce n => BitString n) O₁) →
-      ProbOracleComp (fun _ : ResumpDomain Salt K N RNonce n => BitString n) Bool)
-    (B₁ : I₁ → ProbOracleComp (fun _ : ResumpDomain Salt K N RNonce n => BitString n) O₁)
-    (exp₂ : (I₂ → ProbOracleComp (fun _ : SaltedAEDomain Salt K N n => BitString n) O₂) →
-      ProbOracleComp (fun _ : SaltedAEDomain Salt K N n => BitString n) Bool)
-    (B₂ : (ResKdfDomain Salt RNonce n → BitString n) →
-      I₂ → ProbOracleComp (fun _ : SaltedAEDomain Salt K N n => BitString n) O₂)
-    (h : ∀ H_res H_ae,
-      ProbComp.eval ((exp₁ B₁).run fun d => pure (combineOracle H_ae H_res d)) =
-      ProbComp.eval ((exp₂ (B₂ H_res)).run fun x => pure (H_ae x))) :
-    bfromGame O exp₁ B₁ = (splitRes O).toPMF.bind fun H_res =>
-      bfromGame (splitAE O) exp₂ (B₂ H_res) := by
-  unfold bfromGame
-  rw [evalAgainstOracle, toPMF_split_eq O, PMF.bind_bind]
-  simp_rw [PMF.bind_map]
-  rw [PMF.bind_comm]
-  exact congrArg ((splitRes O).toPMF.bind ·) (funext fun H_res =>
-    congrArg ((splitAE O).toPMF.bind ·) (funext fun H_ae => h H_res H_ae))
-
 /-- **BF-ROM Ticket `INT-CTXT` Bound.** -/
 public theorem bfrom_ticketIntCtxt_le
     (O : BitFixingOracle (ResumpDomain Salt K N RNonce n) (BitString n) P)
@@ -79,8 +57,9 @@ public theorem bfrom_ticketIntCtxt_le
     (Game.succProbability (bfromGame O (ticketIntCtxtExp q) B) : ℝ) ≤
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) +
         ((q * T : ℕ) : ℝ) / (Fintype.card K : ℝ) + (q : ℝ) / (2 ^ n : ℝ) := by
-  have hsplit := bfromGame_split_eq O (ticketIntCtxtExp q) B (saltedAEIntCtxtExp q)
-    (fun H_res => toAETicketOnline H_res B) fun H_res H_ae => congrArg ProbComp.eval <| by
+  have hsplit : bfromGame O (ticketIntCtxtExp q) B = (splitRes O).toPMF.bind fun H_res =>
+      bfromGame (splitAE O) (saltedAEIntCtxtExp q) (toAETicketOnline H_res B) :=
+    evalAgainstOracle_split_comm O _ _ fun H_ae H_res => congrArg ProbComp.eval <| by
       unfold ticketIntCtxtExp saltedAEIntCtxtExp
       simp only [run_bind, run_sample]
       exact congrArg (_ >>= ·) (funext fun a => congrArg (_ >>= ·) (funext fun k_s =>
@@ -110,14 +89,16 @@ public theorem bfrom_ticketCca_le
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) +
         (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
         (q : ℝ) / (2 ^ n : ℝ) + ((q.choose 2 : ℕ) : ℝ) / (Fintype.card N : ℝ) := by
-  have hr := bfromGame_split_eq O (ticketCcaRealExp q) B (saltedAECcaRealExp q)
-    (fun H_res => toAETicketOnline H_res B) fun H_res H_ae => congrArg ProbComp.eval <| by
+  have hr : bfromGame O (ticketCcaRealExp q) B = (splitRes O).toPMF.bind fun H_res =>
+      bfromGame (splitAE O) (saltedAECcaRealExp q) (toAETicketOnline H_res B) :=
+    evalAgainstOracle_split_comm O _ _ fun H_ae H_res => congrArg ProbComp.eval <| by
       unfold ticketCcaRealExp saltedAECcaRealExp
       simp only [run_bind, run_sample]
       exact congrArg (_ >>= ·) (funext fun a => congrArg (_ >>= ·) (funext fun k_s =>
         run_ticketCcaRealLoop_eq H_ae H_res a k_s B q [] none))
-  have hi := bfromGame_split_eq O (ticketCcaIdealExp q) B (saltedAECcaIdealExp q)
-    (fun H_res => toAETicketOnline H_res B) fun H_res H_ae => by
+  have hi : bfromGame O (ticketCcaIdealExp q) B = (splitRes O).toPMF.bind fun H_res =>
+      bfromGame (splitAE O) (saltedAECcaIdealExp q) (toAETicketOnline H_res B) :=
+    evalAgainstOracle_split_comm O _ _ fun H_ae H_res => by
       unfold ticketCcaIdealExp saltedAECcaIdealExp
       simp only [run_bind, run_sample, ProbComp.eval_bind]
       exact congrArg (PMF.bind _) (funext fun a =>
@@ -152,14 +133,16 @@ public theorem bfrom_ticketCpa_le
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) +
         (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
         ((q.choose 2 : ℕ) : ℝ) / (Fintype.card N : ℝ) := by
-  have hr := bfromGame_split_eq O (ticketCpaRealExp q) B (saltedAECpaRealExp q)
-    (fun H_res => toAETicketCpaOnline H_res B) fun H_res H_ae => congrArg ProbComp.eval <| by
+  have hr : bfromGame O (ticketCpaRealExp q) B = (splitRes O).toPMF.bind fun H_res =>
+      bfromGame (splitAE O) (saltedAECpaRealExp q) (toAETicketCpaOnline H_res B) :=
+    evalAgainstOracle_split_comm O _ _ fun H_ae H_res => congrArg ProbComp.eval <| by
       unfold ticketCpaRealExp ticketCcaRealExp saltedAECpaRealExp saltedAECcaRealExp
       simp only [run_bind, run_sample, ← toAETicketOnline_embed_eq H_res B]
       exact congrArg (_ >>= ·) (funext fun a => congrArg (_ >>= ·) (funext fun k_s =>
         run_ticketCcaRealLoop_eq H_ae H_res a k_s (embedTicketCpaOnline B) q [] none))
-  have hi := bfromGame_split_eq O (ticketCpaIdealExp q) B (saltedAECpaIdealExp q)
-    (fun H_res => toAETicketCpaOnline H_res B) fun H_res H_ae => by
+  have hi : bfromGame O (ticketCpaIdealExp q) B = (splitRes O).toPMF.bind fun H_res =>
+      bfromGame (splitAE O) (saltedAECpaIdealExp q) (toAETicketCpaOnline H_res B) :=
+    evalAgainstOracle_split_comm O _ _ fun H_ae H_res => by
       unfold ticketCpaIdealExp ticketCcaIdealExp saltedAECpaIdealExp saltedAECcaIdealExp
       simp only [run_bind, run_sample, ProbComp.eval_bind, ← toAETicketOnline_embed_eq H_res B]
       exact congrArg (PMF.bind _) (funext fun a =>
@@ -236,26 +219,6 @@ public theorem airom_ticketIntCtxt_le {S : ℕ}
           ((q * T : ℕ) : ℝ) / (Fintype.card K : ℝ) + (q : ℝ) / (2 ^ n : ℝ)) := by positivity
     linarith
 
-omit [Nonempty Salt] [Nonempty K] [Nonempty N] in
-private theorem advantage_airom_zero_advice_le {I O_out : Type}
-    {inst instB : DecidableEq (ResumpDomain Salt K N RNonce n)}
-    (exp₀ exp₁ :
-      (I → ProbOracleComp (fun _ : ResumpDomain Salt K N RNonce n => BitString n) O_out) →
-        ProbOracleComp (fun _ : ResumpDomain Salt K N RNonce n => BitString n) Bool)
-    (A : AIROMAdversary (ResumpDomain Salt K N RNonce n) (BitString n) 0 I O_out) {b : ℝ}
-    (hb : (Game.advantage
-        (@bfromGame _ _ _ _ _ instB _ _ 0 ⟨∅, le_rfl, fun _ => 0⟩
-          exp₀ (A.online fun _ => false))
-        (@bfromGame _ _ _ _ _ instB _ _ 0 ⟨∅, le_rfl, fun _ => 0⟩
-          exp₁ (A.online fun _ => false)) : ℝ) ≤ b) :
-    (Game.advantage (@airomGame _ _ _ _ _ inst _ _ 0 exp₀ A)
-      (@airomGame _ _ _ _ _ inst _ _ 0 exp₁ A) : ℝ) ≤ b := by
-  let _ := instB
-  rw [← airomGame_zero_advice_eq_bfromGame (P := 0) exp₀ A (fun _ => 0) (fun _ => false),
-    ← airomGame_zero_advice_eq_bfromGame (P := 0) exp₁ A (fun _ => 0) (fun _ => false)] at hb
-  rwa [airomGame_congr_decEq inst instB exp₀ A,
-    airomGame_congr_decEq inst instB exp₁ A]
-
 /-- **Zero-Advice (`S = 0`) `AI-ROM` Ticket `IND-CCA` Corollary.** -/
 public theorem airom_ticketCca_zero_advice_le
     (A : TicketAdversary Salt K N RNonce State n 0) (hA : A.IsQueryBounded T) :
@@ -265,8 +228,14 @@ public theorem airom_ticketCca_zero_advice_le
   classical
   let O0 : BitFixingOracle (ResumpDomain Salt K N RNonce n) (BitString n) 0 :=
     ⟨∅, le_rfl, fun _ => 0⟩
-  exact advantage_airom_zero_advice_le (ticketCcaRealExp q) (ticketCcaIdealExp q) A
-    (by simpa using bfrom_ticketCca_le O0 (q := q) (A.online fun _ => false) (hA.online_bounded _))
+  have h := bfrom_ticketCca_le O0 (q := q) (A.online fun _ => false) (hA.online_bounded _)
+  rw [← airomGame_zero_advice_eq_bfromGame (P := 0) (ticketCcaRealExp q) A
+      (fun _ => 0) (fun _ => false),
+    ← airomGame_zero_advice_eq_bfromGame (P := 0) (ticketCcaIdealExp q) A
+      (fun _ => 0) (fun _ => false)] at h
+  unfold ticketCcaRealGame ticketCcaIdealGame
+  rw [airomGame_congr_decEq _ inferInstance, airomGame_congr_decEq _ inferInstance]
+  simpa using h
 
 /-- **AI-ROM Ticket `IND-CCA` Secrecy Bound.** -/
 public theorem airom_ticketCca_le {S : ℕ}
@@ -298,8 +267,14 @@ public theorem airom_ticketCpa_zero_advice_le
   classical
   let O0 : BitFixingOracle (ResumpDomain Salt K N RNonce n) (BitString n) 0 :=
     ⟨∅, le_rfl, fun _ => 0⟩
-  exact advantage_airom_zero_advice_le (ticketCpaRealExp q) (ticketCpaIdealExp q) A
-    (by simpa using bfrom_ticketCpa_le O0 (q := q) (A.online fun _ => false) (hA.online_bounded _))
+  have h := bfrom_ticketCpa_le O0 (q := q) (A.online fun _ => false) (hA.online_bounded _)
+  rw [← airomGame_zero_advice_eq_bfromGame (P := 0) (ticketCpaRealExp q) A
+      (fun _ => 0) (fun _ => false),
+    ← airomGame_zero_advice_eq_bfromGame (P := 0) (ticketCpaIdealExp q) A
+      (fun _ => 0) (fun _ => false)] at h
+  unfold ticketCpaRealGame ticketCpaIdealGame
+  rw [airomGame_congr_decEq _ inferInstance, airomGame_congr_decEq _ inferInstance]
+  simpa using h
 
 /-- **AI-ROM Ticket `IND$-CPA` Secrecy Bound.** -/
 public theorem airom_ticketCpa_le {S : ℕ}
