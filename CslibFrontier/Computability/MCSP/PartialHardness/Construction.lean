@@ -13,8 +13,8 @@ public import CslibFrontier.Computability.MCSP.Partial
 /-!
 # The partial truth table of a CMMSA instance
 
-The table construction of the library's reduction from `GapCMMSA Δ g 1` to partial MCSP
-(issue #4362, route B). Hirahara's partial-MCSP hardness [Hirahara2022] fixes the problem shape;
+The table construction of the library's randomized reduction from `GapCMMSA Δ g 1` to partial MCSP.
+Hirahara's partial-MCSP hardness [Hirahara2022] fixes the problem shape;
 the construction here is the library's own. Each variable `v` of a CMMSA instance `I` gets a
 Boolean function `f v` on `ℓ v` inputs, where `2 ^ ℓ v` is about `w v · λ` for the weight `w v`
 and a scale `λ`. The partial truth table `FromCMMSA.toInstance I Δ k λ P f` then reads:
