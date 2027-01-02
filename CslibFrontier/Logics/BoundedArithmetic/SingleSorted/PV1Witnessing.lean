@@ -19,20 +19,23 @@ Building on `CslibFrontier.Logics.BoundedArithmetic.SingleSorted.PV1` and reusin
 `CslibFrontier.Logics.FirstOrder.KPTWitnessing.*` read-only, this module:
 
 1. Constructs `pv1RelHasBooleanCondBasis` (`HasBooleanCondBasis`) and `pv1RelHasCaseSplit`
-   (`HasCaseSplit`) for `PV₁(α)` and `PV₁`, yielding single-term Herbrand witnessing and
-   interactive Student-Teacher KPT witnessing (`pv1Rel_herbrand_single_term_iff`,
-   `pv1Rel_kpt_witnessing_iff`, `pv1Rel_kpt_studentTeacher_iff`, and unrelativized corollaries).
+   (`HasCaseSplit`) for `PV₁(α)`, yielding **one-sorted `PV₁(O)` quantifier-free semantic
+   equivalences** for single-term Herbrand witnessing (`pv1Rel_herbrand_multivar_single_term_iff`,
+   `pv1Rel_herbrand_single_term_iff`) and interactive Student-Teacher KPT witnessing
+   (`pv1Rel_kpt_witnessing_iff`, `pv1Rel_kpt_studentTeacher_iff`) over `Type 0` models (contrasted
+   with the two-sorted `VPV` forward string-witnessing Theorems 8.20 / 8.80 of [CookNguyen2010]
+   (Sept. 3, 2008 draft), §8B / §8F).
 2. Derives quantifier-free `open-PIND` (`pv1Rel_open_pind`), ordinary `open-IND` via binary search
    (`pv1Rel_open_ind`), sharply bounded quantifier elimination (`pv1Rel_sigma0B_charTerm`), and
    `Σ^b_0(PV)-PIND` / `Σ^b_0(PV)-IND` (`pv1Rel_sigma0B_pind`, `pv1Rel_sigma0B_ind`,
    `pv1Rel_models_pvPindAxiom`, `pv1Rel_models_pvIndAxiom`).
-3. Provides concrete Herbrand and KPT Student-Teacher witnessing instances, the failing Parikh
-   boundary witness `not_exists_ls2Term_bound_pow2`, and joint standard-model non-vacuity.
+3. Proves the failing Parikh boundary witness `not_exists_ls2Term_bound_pow2` alongside private
+   witnessing and standard-model non-vacuity examples.
 
 ## Main definitions
 
-* `pv1RelHasBooleanCondBasis`, `pv1HasBooleanCondBasis`, `pv1RelHasCaseSplit`, `pv1HasCaseSplit`:
-  boolean conditional basis and quantifier-free case-splitting for `PV₁(α)` and `PV₁`.
+* `pv1RelHasBooleanCondBasis`, `pv1RelHasCaseSplit`: boolean conditional basis and quantifier-free
+  case-splitting for `PV₁(α)`.
 * `termToPVFunc`: compiler from `L_{PV}(O)` terms to `PVFuncRel O` function symbols.
 * `pvSBAll`, `pvSBEx`, `IsPVSharplyBounded`, `pvPindAxiom`, `pvIndAxiom`: `Σ^b_0(PV)` formulas
   and induction axioms.
@@ -40,23 +43,24 @@ Building on `CslibFrontier.Logics.BoundedArithmetic.SingleSorted.PV1` and reusin
 ## Main results
 
 * `pv1Rel_herbrand_multivar_single_term_iff`, `pv1Rel_herbrand_single_term_iff`,
-  `pv1_herbrand_single_term_iff`, `pv1Rel_kpt_witnessing_iff`, `pv1_kpt_witnessing_iff`,
-  `pv1Rel_kpt_studentTeacher_iff`, `pv1_kpt_studentTeacher_iff`.
+  `pv1Rel_kpt_witnessing_iff`, `pv1Rel_kpt_studentTeacher_iff`: one-sorted `PV₁(O)`
+  quantifier-free semantic equivalences for Herbrand and KPT / Student-Teacher witnessing.
 * `pv1Rel_open_pind`, `pv1Rel_open_ind`, `pv1Rel_sigma0B_charTerm`, `pv1Rel_sigma0B_pind`,
-  `pv1Rel_sigma0B_ind`, `pv1_sigma0B_pind`, `pv1_sigma0B_ind`, `pv1Rel_models_pvPindAxiom`,
-  `pv1Rel_models_pvIndAxiom`.
-* `pv1_half_dichotomy_herbrand_witness`, `pv1_half_kpt_studentTeacher_witness`,
-  `not_exists_ls2Term_bound_pow2`, `nat_nonvacuity_pv1_s2_t2`.
+  `pv1Rel_sigma0B_ind`, `pv1Rel_models_pvPindAxiom`, `pv1Rel_models_pvIndAxiom`.
+* `not_exists_ls2Term_bound_pow2`.
 
 ## References
 
 * [S. A. Cook, *Feasibly Constructive Proofs and the Propositional Calculus*][Cook1975];
-  S. R. Buss, *Bounded Arithmetic* (1986), §6.1; J. Krajíček, P. Pudlák, and G. Takeuti,
-  *Bounded Arithmetic and the Polynomial Hierarchy* (1991), Lemma 2 (see also
-  [J. Krajíček, *Bounded Arithmetic, Propositional Logic, and Complexity Theory*][Krajicek1995]);
+  S. R. Buss, *Bounded Arithmetic* (1986), §6.1 (PDF pp. 110-113);
+  [J. Krajíček, *Bounded Arithmetic, Propositional Logic, and Complexity Theory*][Krajicek1995];
+  E. Jeřábek, *Approximate Counting in Bounded Arithmetic* (2007), §1 (pp. 3-4);
   [S. Cook and P. Nguyen, *Logical Foundations of Proof Complexity*][CookNguyen2010] (Sept. 3,
-  2008 draft), §8.2, Thm. 8.20, §8F Thm. 8.80; E. Jeřábek, *Approximate Counting in Bounded
-  Arithmetic* (2007), §1.
+  2008 draft), §8B (Definitions 8.17-8.18, Lemma 8.19, Theorem 8.20, Lemma 8.23, printed
+  pp. 200-202 / PDF pp. 209-211) and §8F (Theorem 8.80, printed pp. 226-227 / PDF pp. 235-236;
+  note that Theorems 8.20 and 8.80 are stated there for two-sorted `VPV` as forward string-
+  witnessing implications, whereas the theorems here are one-sorted `PV₁(O)` quantifier-free
+  semantic equivalences).
 * Direct repository dependencies and references:
   * Davide Paglieri, `cslib-frontier` (`https://github.com/cslib-community/cslib-frontier`,
     Apache-2.0), `CslibFrontier/Logics/FirstOrder/KPTWitnessing/Basic.lean`,
@@ -113,21 +117,15 @@ public section
       · rw [pv1_cond_ne_zero hl]
         exact ⟨fun h => absurd rfl h, fun h => absurd h hl⟩
 
-/-- Boolean conditional basis for unrelativized `PV₁`. -/
-@[expose] noncomputable def pv1HasBooleanCondBasis : HasBooleanCondBasis pvLang pv1Theory :=
-  pv1RelHasBooleanCondBasis _
-
 /-- Quantifier-free case-splitting for `PV₁(O)`. -/
 @[expose] noncomputable def pv1RelHasCaseSplit (O : ℕ → Type) :
     HasCaseSplit (pvRelLang O) (pv1RelTheory O) :=
   (pv1RelHasBooleanCondBasis O).toHasCaseSplit
 
-/-- Quantifier-free case-splitting for unrelativized `PV₁`. -/
-@[expose] noncomputable def pv1HasCaseSplit : HasCaseSplit pvLang pv1Theory :=
-  pv1HasBooleanCondBasis.toHasCaseSplit
-
-/-- **Multi-variable single-term Herbrand witnessing for `PV₁(O)`**
-([CookNguyen2010], Thm. 8.20). -/
+/-- **Multi-variable single-term Herbrand witnessing for `PV₁(O)`**: one-sorted `PV₁(O)`
+quantifier-free semantic equivalence over `Type 0` models (contrasted with the two-sorted `VPV`
+forward string-witnessing Theorem 8.20 of [CookNguyen2010] (Sept. 3, 2008 draft), §8B, printed
+p. 201 / PDF p. 210). -/
 theorem pv1Rel_herbrand_multivar_single_term_iff (O : ℕ → Type) {α β : Type} [Finite α] [Finite β]
     (φ : (pvRelLang O).Formula (α ⊕ β)) (hφ : φ.IsQF) :
     Theory.ModelsBoundedFormula.{0, 0, 0} (pv1RelTheory O) (closeAll α (Formula.iExs β φ)) ↔
@@ -137,7 +135,9 @@ theorem pv1Rel_herbrand_multivar_single_term_iff (O : ℕ → Type) {α β : Typ
   herbrand_multivar_single_term_iff (pvRelLang O) ⟨pvZero⟩ (pv1RelTheory O)
     (pv1RelHasCaseSplit O) φ hφ
 
-/-- **Single-term Herbrand witnessing for `PV₁(O)`** ([CookNguyen2010], Thm. 8.20). -/
+/-- **Single-term Herbrand witnessing for `PV₁(O)`**: one-sorted `PV₁(O)` quantifier-free semantic
+equivalence over `Type 0` models (contrasted with the two-sorted `VPV` forward string-witnessing
+Theorem 8.20 of [CookNguyen2010] (Sept. 3, 2008 draft), §8B, printed p. 201 / PDF p. 210). -/
 theorem pv1Rel_herbrand_single_term_iff (O : ℕ → Type)
     (φ : (pvRelLang O).Formula (Unit ⊕ Unit)) (hφ : φ.IsQF) :
     Theory.ModelsBoundedFormula.{0, 0, 0} (pv1RelTheory O)
@@ -147,16 +147,9 @@ theorem pv1Rel_herbrand_single_term_iff (O : ℕ → Type)
           (closeAll Unit (φ.subst (Sum.elim (fun _ => Term.var ()) (fun _ => t)))) :=
   herbrand_single_term_iff (pvRelLang O) (pv1RelTheory O) (pv1RelHasCaseSplit O) φ hφ
 
-/-- **Single-term Herbrand witnessing for `PV₁`** ([CookNguyen2010], Thm. 8.20). -/
-theorem pv1_herbrand_single_term_iff (φ : pvLang.Formula (Unit ⊕ Unit)) (hφ : φ.IsQF) :
-    Theory.ModelsBoundedFormula.{0, 0, 0} pv1Theory (closeAll Unit (Formula.iExs Unit φ)) ↔
-      ∃ t : pvLang.Term Unit,
-        Theory.ModelsBoundedFormula.{0, 0, 0} pv1Theory
-          (closeAll Unit (φ.subst (Sum.elim (fun _ => Term.var ()) (fun _ => t)))) :=
-  pv1Rel_herbrand_single_term_iff _ φ hφ
-
-/-- **KPT witnessing theorem for `PV₁(O)`** (Krajíček-Pudlák-Takeuti 1991, Lemma 2;
-[CookNguyen2010], Thm. 8.80). -/
+/-- **KPT witnessing for `PV₁(O)`**: one-sorted `PV₁(O)` quantifier-free semantic equivalence over
+`Type 0` models (contrasted with the two-sorted forward string-witnessing Theorem 8.80 of
+[CookNguyen2010] (Sept. 3, 2008 draft), §8F, printed pp. 226-227 / PDF pp. 235-236). -/
 theorem pv1Rel_kpt_witnessing_iff (O : ℕ → Type)
     (φ : (pvRelLang O).Formula ((Unit ⊕ Unit) ⊕ Unit)) (hφ : φ.IsQF) :
     Theory.ModelsBoundedFormula.{0, 0, 0} (pv1RelTheory O)
@@ -165,17 +158,10 @@ theorem pv1Rel_kpt_witnessing_iff (O : ℕ → Type)
         Theory.ModelsBoundedFormula.{0, 0, 0} (pv1RelTheory O) (kptDisjunction φ ts) :=
   kpt_witnessing_iff (pvRelLang O) (pv1RelTheory O) φ hφ
 
-/-- **KPT witnessing theorem for `PV₁`** (Krajíček-Pudlák-Takeuti 1991, Lemma 2;
-[CookNguyen2010], Thm. 8.80). -/
-theorem pv1_kpt_witnessing_iff (φ : pvLang.Formula ((Unit ⊕ Unit) ⊕ Unit)) (hφ : φ.IsQF) :
-    Theory.ModelsBoundedFormula.{0, 0, 0} pv1Theory
-        (closeAll Unit (Formula.iExs Unit (Formula.iAlls Unit φ))) ↔
-      ∃ (k : ℕ) (_ : 1 ≤ k) (ts : ∀ i : Fin k, pvLang.Term (Unit ⊕ Fin i.val)),
-        Theory.ModelsBoundedFormula.{0, 0, 0} pv1Theory (kptDisjunction φ ts) :=
-  pv1Rel_kpt_witnessing_iff _ φ hφ
-
-/-- **KPT Student-Teacher protocol witnessing for `PV₁(O)`**
-(Krajíček-Pudlák-Takeuti 1991, Lemma 2; [Krajicek1995]). -/
+/-- **KPT Student-Teacher protocol witnessing for `PV₁(O)`**: one-sorted `PV₁(O)` quantifier-free
+semantic equivalence over `Type 0` models (contrasted with the two-sorted forward Student-Teacher
+formulation of [CookNguyen2010] (Sept. 3, 2008 draft), §8F Theorem 8.80, printed p. 227 / PDF
+p. 236; see also [Krajicek1995]). -/
 theorem pv1Rel_kpt_studentTeacher_iff (O : ℕ → Type)
     (φ : (pvRelLang O).Formula ((Unit ⊕ Unit) ⊕ Unit)) (hφ : φ.IsQF) :
     Theory.ModelsBoundedFormula.{0, 0, 0} (pv1RelTheory O)
@@ -183,15 +169,6 @@ theorem pv1Rel_kpt_studentTeacher_iff (O : ℕ → Type)
       ∃ (k : ℕ) (_ : 1 ≤ k) (S : StudentTeacherStrategy (pvRelLang O) k),
         S.WinsOverTheory (pv1RelTheory O) φ :=
   kpt_student_teacher_witnessing_iff (pvRelLang O) (pv1RelTheory O) φ hφ
-
-/-- **KPT Student-Teacher protocol witnessing for `PV₁`**
-(Krajíček-Pudlák-Takeuti 1991, Lemma 2; [Krajicek1995]). -/
-theorem pv1_kpt_studentTeacher_iff (φ : pvLang.Formula ((Unit ⊕ Unit) ⊕ Unit)) (hφ : φ.IsQF) :
-    Theory.ModelsBoundedFormula.{0, 0, 0} pv1Theory
-        (closeAll Unit (Formula.iExs Unit (Formula.iAlls Unit φ))) ↔
-      ∃ (k : ℕ) (_ : 1 ≤ k) (S : StudentTeacherStrategy pvLang k),
-        S.WinsOverTheory pv1Theory φ :=
-  pv1Rel_kpt_studentTeacher_iff _ φ hφ
 
 /-! ### 2. `open-PIND`, Binary-Search `open-IND`, and `Σ^b_0(PV)` Induction -/
 
@@ -937,62 +914,7 @@ theorem pv1Rel_models_pvIndAxiom {O : ℕ → Type} {k : ℕ}
     M ⊨ pvIndAxiom φ :=
   (realize_pvIndAxiom φ).mpr fun p h0 hstep y => pv1Rel_sigma0B_ind M φ hφ p h0 hstep y
 
-/-- **`Σ^b_0(PV)-PIND` in unrelativized `PV₁`**. -/
-theorem pv1_sigma0B_pind {k : ℕ} (M : pv1Theory.ModelType.{0, 0, 0})
-    (φ : pvLang.Formula (Unit ⊕ Fin k)) (hφ : IsPVSharplyBounded (fun _ => PEmpty) φ)
-    (p : Fin k → M) (h0 : φ.Realize (Sum.elim (fun _ => pvZ (O := fun _ => PEmpty)) p))
-    (hstep : ∀ x : M, φ.Realize (Sum.elim (fun _ => pvHalfVal (O := fun _ => PEmpty) x) p) →
-      φ.Realize (Sum.elim (fun _ => x) p))
-    (y : M) : φ.Realize (Sum.elim (fun _ => y) p) :=
-  pv1Rel_sigma0B_pind M φ hφ p h0 hstep y
-
-/-- **`Σ^b_0(PV)-IND` in unrelativized `PV₁`**. -/
-theorem pv1_sigma0B_ind {k : ℕ} (M : pv1Theory.ModelType.{0, 0, 0})
-    (φ : pvLang.Formula (Unit ⊕ Fin k)) (hφ : IsPVSharplyBounded (fun _ => PEmpty) φ)
-    (p : Fin k → M) (h0 : φ.Realize (Sum.elim (fun _ => pvZ (O := fun _ => PEmpty)) p))
-    (hstep : ∀ x : M, φ.Realize (Sum.elim (fun _ => x) p) →
-      φ.Realize (Sum.elim (fun _ =>
-        Structure.funMap (L := pvLang) (pvSuccF (O := fun _ => PEmpty)) ![x]) p))
-    (a : M) : φ.Realize (Sum.elim (fun _ => a) p) :=
-  pv1Rel_sigma0B_ind M φ hφ p h0 hstep a
-
-/-! ### 3. Concrete Non-Vacuity, Witnessing Examples, and Failing Parikh Boundary Witness -/
-
-/-- Concrete single-term Herbrand witnessing instance in `PV₁`: `∀ x ∃ y, x = s₀(y) ∨ x = s₁(y)`
-is witnessed by a single `L_{PV}` term. -/
-theorem pv1_half_dichotomy_herbrand_witness :
-    ∃ t : pvLang.Term Unit,
-      Theory.ModelsBoundedFormula.{0, 0, 0} pv1Theory
-        (closeAll Unit
-          ((((Term.var (Sum.inl ())).equal (pvS0 (Term.var (Sum.inr ())))) ⊔
-            ((Term.var (Sum.inl ())).equal (pvS1 (Term.var (Sum.inr ()))))).subst
-            (Sum.elim (fun _ => Term.var ()) (fun _ => t)))) := by
-  refine (pv1_herbrand_single_term_iff _
-    (((BoundedFormula.IsAtomic.equal _ _).isQF).sup
-      ((BoundedFormula.IsAtomic.equal _ _).isQF))).mp ?_
-  rw [Theory.models_sentence_iff]
-  intro M
-  fo_simp [Formula.Realize]
-  intro x
-  refine ⟨fun _ => pvHalfVal (O := fun _ => PEmpty) (x ()), ?_⟩
-  simpa [Formula.Realize, Term.realize_relabel] using
-    pv1_half_dichotomy (O := fun _ => PEmpty) (x ())
-
-/-- Concrete KPT Student-Teacher witnessing instance in `PV₁`: `∀ x ∃ y ∀ z, y = half(x) ∧ z = z`
-admits a winning `k`-round Student strategy over `PV₁`. -/
-theorem pv1_half_kpt_studentTeacher_witness :
-    ∃ (k : ℕ) (_ : 1 ≤ k) (S : StudentTeacherStrategy pvLang k),
-      S.WinsOverTheory pv1Theory
-        (((Term.var (Sum.inl (Sum.inr ()))).equal (pvHalf (Term.var (Sum.inl (Sum.inl ()))))) ⊓
-          ((Term.var (Sum.inr ())).equal (Term.var (Sum.inr ())))) := by
-  refine (pv1_kpt_studentTeacher_iff _
-    (((BoundedFormula.IsAtomic.equal _ _).isQF).inf
-      ((BoundedFormula.IsAtomic.equal _ _).isQF))).mp ?_
-  rw [Theory.models_sentence_iff]
-  intro M
-  fo_simp [Formula.Realize]
-  intro x
-  exact ⟨fun _ => pvHalfVal (O := fun _ => PEmpty) (x ()), rfl⟩
+/-! ### 3. Failing Parikh Boundary Witness and Private Sanity Examples -/
 
 private lemma ls2Term_size_poly_bound (t : ls2Lang.Term Unit) :
     ∃ d : ℕ, ∀ x : ℕ,
@@ -1099,13 +1021,51 @@ theorem not_exists_ls2Term_bound_pow2 :
   rw [show k + 1 + 2 = k + 3 by omega] at hbd
   omega
 
-/-- Non-vacuity witness: standard `ℕ` models `PV₁`, `S^1_2`, and `T^1_2` simultaneously. -/
-theorem nat_nonvacuity_pv1_s2_t2 :
+end
+
+-- Sanity witness: ∀ x ∃ y, x = s₀(y) ∨ x = s₁(y) is witnessed by a single L_{PV} term.
+private example :
+    ∃ t : pvLang.Term Unit,
+      Theory.ModelsBoundedFormula.{0, 0, 0} pv1Theory
+        (closeAll Unit
+          ((((Term.var (Sum.inl ())).equal (pvS0 (Term.var (Sum.inr ())))) ⊔
+            ((Term.var (Sum.inl ())).equal (pvS1 (Term.var (Sum.inr ()))))).subst
+            (Sum.elim (fun _ => Term.var ()) (fun _ => t)))) := by
+  refine (pv1Rel_herbrand_single_term_iff (fun _ => PEmpty) _
+    (((BoundedFormula.IsAtomic.equal _ _).isQF).sup
+      ((BoundedFormula.IsAtomic.equal _ _).isQF))).mp ?_
+  rw [Theory.models_sentence_iff]
+  intro M
+  fo_simp [Formula.Realize]
+  intro x
+  refine ⟨fun _ => pvHalfVal (O := fun _ => PEmpty) (x ()), ?_⟩
+  simpa [Formula.Realize, Term.realize_relabel] using
+    pv1_half_dichotomy (O := fun _ => PEmpty) (x ())
+
+-- Sanity witness: ∀ x ∃ y ∀ z, y = half(x) ∧ (s₀(z) = x → z = y) admits a winning KPT strategy.
+private example :
+    ∃ (k : ℕ) (_ : 1 ≤ k) (S : StudentTeacherStrategy pvLang k),
+      S.WinsOverTheory pv1Theory
+        (((Term.var (Sum.inl (Sum.inr ()))).equal (pvHalf (Term.var (Sum.inl (Sum.inl ()))))) ⊓
+          ((pvS0 (Term.var (Sum.inr ()))).equal (Term.var (Sum.inl (Sum.inl ()))) ⟹
+            (Term.var (Sum.inr ())).equal (Term.var (Sum.inl (Sum.inr ()))))) := by
+  refine (pv1Rel_kpt_studentTeacher_iff (fun _ => PEmpty) _
+    (((BoundedFormula.IsAtomic.equal _ _).isQF).inf
+      (((BoundedFormula.IsAtomic.equal _ _).isQF).imp
+        ((BoundedFormula.IsAtomic.equal _ _).isQF)))).mp ?_
+  rw [Theory.models_sentence_iff]
+  intro M
+  fo_simp [Formula.Realize]
+  intro x
+  refine ⟨fun _ => pvHalfVal (O := fun _ => PEmpty) (x ()), fun z => ⟨rfl, fun h => ?_⟩⟩
+  exact (pv1_half_s0 (O := fun _ => PEmpty) (z ())).symm.trans
+    (congrArg (pvHalfVal (O := fun _ => PEmpty)) h)
+
+-- Non-vacuity witness: standard ℕ models PV₁, S^1_2, and T^1_2 simultaneously.
+private example :
     @Theory.Model pvLang ℕ natPVStructure pv1Theory ∧
     @Theory.Model ls2Lang ℕ natLS2Structure (s2Theory 1) ∧
     @Theory.Model ls2Lang ℕ natLS2Structure (t2Theory 1) :=
   ⟨nat_models_pv1Theory, nat_models_s2Theory 1, nat_models_t2Theory 1⟩
-
-end
 
 end Cslib.Logic.BoundedArithmetic.SingleSorted

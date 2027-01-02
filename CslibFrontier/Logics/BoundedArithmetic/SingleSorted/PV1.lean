@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.BoundedArithmetic.SingleSorted.Basic
+import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Logics.FirstOrder.KPTWitnessing.Basic
+import CslibFrontier.Logics.FirstOrder.QuantifierFree
 import CslibFrontier.Tactic.FirstOrder.Simp
 import Mathlib.Tactic.FinCases
 
@@ -39,18 +41,19 @@ the purely universal theory `pv1RelTheory O` / `pv1Theory`, its standard `ℕ` m
 * `natEvalPV_pvSuccF`, `natEvalPV_pvLenF`, `natEvalPV_pvShiftRF`, `natEvalPV_pvAddF`,
   `natEvalPV_pvMulF`, `natEvalPV_pindWitF`: standard `ℕ` soundness of Cobham combinators and
   open-`PIND` witnessing functions.
-* `isUniversal_pv1RelTheory`, `isUniversal_pv1Theory`, `nat_models_pv1RelTheory`,
-  `nat_models_pv1Theory`: universality and standard `ℕ` soundness of `PV₁(α)` and `PV₁`.
+* `isUniversal_pv1RelTheory`, `nat_models_pv1RelTheory`, `nat_models_pv1Theory`: universality and
+  standard `ℕ` soundness of `PV₁(α)` and `PV₁`.
 * `pv1Rel_models_basicTheory`: every model of `PV₁(α)` models `BASIC` via `ls2ToPVRelLHom`.
 
 ## References
 
 * [S. A. Cook, *Feasibly Constructive Proofs and the Propositional Calculus*][Cook1975];
-  S. R. Buss, *Bounded Arithmetic* (1986), §6.1; J. Krajíček, P. Pudlák, and G. Takeuti,
-  *Bounded Arithmetic and the Polynomial Hierarchy* (1991), Lemma 2 (see also
-  [J. Krajíček, *Bounded Arithmetic, Propositional Logic, and Complexity Theory*][Krajicek1995]);
-  [S. Cook and P. Nguyen, *Logical Foundations of Proof Complexity*][CookNguyen2010] (Sept. 3,
-  2008 draft), §8.2; E. Jeřábek, *Approximate Counting in Bounded Arithmetic* (2007), §1.
+  S. R. Buss, *Bounded Arithmetic* (1986), §6.1 (PDF pp. 110-113);
+  [J. Krajíček, *Bounded Arithmetic, Propositional Logic, and Complexity Theory*][Krajicek1995];
+  E. Jeřábek, *Approximate Counting in Bounded Arithmetic* (2007), §1 (pp. 3-4);
+  compare the two-sorted analogue `VPV` in [S. Cook and P. Nguyen, *Logical Foundations of Proof
+  Complexity*][CookNguyen2010] (Sept. 3, 2008 draft), §8B (Definitions 8.17-8.18, printed
+  pp. 200-201 / PDF pp. 209-210).
 * Direct repository dependencies and references:
   * Davide Paglieri, `cslib-frontier` (`https://github.com/cslib-community/cslib-frontier`,
     Apache-2.0), `CslibFrontier/Logics/FirstOrder/KPTWitnessing/Basic.lean`, commit
@@ -383,31 +386,6 @@ end CobhamDefs
 section NatCobhamSoundness
 variable {O : ℕ → Type} (oInterp : ∀ {n : ℕ}, O n → (Fin n → ℕ) → ℕ)
 
-private lemma nat_size_step {x : ℕ} (hx : x ≠ 0) : x.size = (x / 2).size + 1 := by
-  by_cases h1 : x = 1
-  · subst h1
-    decide
-  · refine le_antisymm (Nat.size_le.mpr ?_) (Nat.succ_le_of_lt (Nat.lt_size.mpr ?_))
-    · have := Nat.lt_size_self (x / 2)
-      rw [Nat.pow_succ]
-      omega
-    · have hpos : 0 < (x / 2).size := Nat.size_pos.mpr (by omega)
-      have hge := Nat.lt_size.mp (Nat.sub_lt hpos Nat.zero_lt_one)
-      rw [show (x / 2).size = (x / 2).size - 1 + 1 by omega, Nat.pow_succ]
-      omega
-
-private lemma mod_two_pow_succ (a k : ℕ) :
-    a % 2 ^ (k + 1) = a % 2 ^ k + ((a / 2 ^ k) % 2) * 2 ^ k := by
-  have hdiv : a / 2 ^ (k + 1) = a / 2 ^ k / 2 := by
-    rw [Nat.pow_succ, ← Nat.div_div_eq_div_mul]
-  have hm1 := Nat.div_add_mod a (2 ^ (k + 1))
-  have hm2 := Nat.div_add_mod a (2 ^ k)
-  have hm4 := congrArg (2 ^ k * ·) (Nat.div_add_mod (a / 2 ^ k) 2)
-  rw [Nat.mul_add, ← Nat.mul_assoc, Nat.mul_comm (2 ^ k) 2, Nat.mul_comm 2 (2 ^ k),
-    ← Nat.pow_succ, ← hdiv, Nat.mul_comm (2 ^ k) ((a / 2 ^ k) % 2)] at hm4
-  change 2 ^ (k + 1) * (a / 2 ^ (k + 1)) + a / 2 ^ k % 2 * 2 ^ k = 2 ^ k * (a / 2 ^ k) at hm4
-  omega
-
 /-- Standard `ℕ` evaluation of `pvSuccF`: `x ↦ x + 1`. -/
 @[simp] theorem natEvalPV_pvSuccF (v : Fin 1 → ℕ) : natEvalPV oInterp pvSuccF v = v 0 + 1 := by
   change natLimRecAux _ _ _ _ (Fin.tail v) (v 0) = v 0 + 1
@@ -438,7 +416,7 @@ private lemma mod_two_pow_succ (a k : ℕ) :
       rfl
     · rw [natLimRecAux_ne_zero _ _ _ _ _ hn,
         ih (n / 2) (Nat.div_lt_self (Nat.pos_of_ne_zero hn) (by omega))]
-      have hsz := nat_size_step hn
+      have hsz := (Nat.size_div_two_add_one hn).symm
       have hle : n.size ≤ n := Nat.size_le.mpr Nat.lt_two_pow_self
       simp only [natEvalPV, pvComp1, natEvalPV_pvSuccF, finCons_zero, finCons_one,
         Matrix.cons_val_zero, ite_self]
@@ -459,7 +437,7 @@ private lemma mod_two_pow_succ (a k : ℕ) :
     · rw [natLimRecAux_ne_zero _ _ _ _ _ hn,
         ih (n / 2) (Nat.div_lt_self (Nat.pos_of_ne_zero hn) (by omega))]
       simp only [natEvalPV, pvComp1, finCons_zero, finCons_one, Matrix.cons_val_zero, ite_self,
-        ht, nat_size_step hn, Nat.pow_succ, Nat.div_div_eq_div_mul]
+        ht, (Nat.size_div_two_add_one hn).symm, Nat.pow_succ, Nat.div_div_eq_div_mul]
       exact Nat.min_eq_left (Nat.div_le_self _ _)
 
 /-- Standard `ℕ` evaluation of Boolean negation `pvNotF`. -/
@@ -527,9 +505,8 @@ private lemma revNat_congr {k a b : ℕ} (h : a % 2 ^ k = b % 2 ^ k) : revNat k 
       rwa [Nat.mod_mod_of_dvd _ (Nat.pow_dvd_pow 2 (Nat.le_succ k)),
         Nat.mod_mod_of_dvd _ (Nat.pow_dvd_pow 2 (Nat.le_succ k))] at this
     have hbit : (a / 2 ^ k) % 2 = (b / 2 ^ k) % 2 := by
-      have ha := mod_two_pow_succ a k
-      have hb := mod_two_pow_succ b k
-      exact Nat.eq_of_mul_eq_mul_right (Nat.two_pow_pos k) (by omega)
+      rw [Nat.mod_pow_succ, Nat.mod_pow_succ] at h
+      exact Nat.eq_of_mul_eq_mul_left (Nat.two_pow_pos k) (by omega)
     simp only [revNat, ih hk, hbit]
 
 private lemma revNat_two_mul_add (k u b : ℕ) (hb : b ≤ 1) :
@@ -577,7 +554,7 @@ private lemma natEvalPV_pvRevBitsF (v : Fin 2 → ℕ) :
         finCons_zero, finCons_one, finCons_two, Matrix.cons_val_zero, Matrix.cons_val_one,
         Matrix.cons_val_fin_one, Matrix.cons_val_two, Matrix.tail_cons, Matrix.head_cons,
         ite_self, show Fin.tail v 0 = v 1 from rfl, show (1 : ℕ).size = 1 from rfl, one_mul,
-        nat_size_step hn, revNat] at hlt ⊢
+        (Nat.size_div_two_add_one hn).symm, revNat] at hlt ⊢
       split_ifs <;> omega
 
 private lemma natEvalPV_pvAddRevF_step (k x y : ℕ) :
@@ -590,10 +567,10 @@ private lemma natEvalPV_pvAddRevF_step (k x y : ℕ) :
   have hsum : x % 2 ^ (k + 1) + y % 2 ^ (k + 1) =
       (x % 2 ^ k + y % 2 ^ k) % 2 ^ k +
         (x / 2 ^ k % 2 + y / 2 ^ k % 2 + (x % 2 ^ k + y % 2 ^ k) / 2 ^ k) * 2 ^ k := by
-    have hx1 := mod_two_pow_succ x k
-    have hy1 := mod_two_pow_succ y k
+    rw [Nat.mod_pow_succ, Nat.mod_pow_succ]
     have hcr := Nat.mul_comm (2 ^ k) _ ▸ Nat.div_add_mod (x % 2 ^ k + y % 2 ^ k) (2 ^ k)
-    simp only [Nat.add_mul]
+    simp only [Nat.add_mul, Nat.mul_comm (2 ^ k) (x / 2 ^ k % 2),
+      Nat.mul_comm (2 ^ k) (y / 2 ^ k % 2)]
     omega
   exact ⟨by
       rw [revNat, revNat_congr (a := x % 2 ^ (k + 1) + y % 2 ^ (k + 1)) (b := x % 2 ^ k + y % 2 ^ k)
@@ -621,7 +598,7 @@ private lemma natEvalPV_pvAddRevF (v : Fin 3 → ℕ) :
           (Nat.mod_lt (v 1) (Nat.two_pow_pos k)) (Nat.mod_lt (v 2) (Nat.two_pow_pos k)))
           (by omega)))
       have hacc := revNat_lt_two_pow k (v 1 % 2 ^ k + v 2 % 2 ^ k)
-      have hsz := nat_size_step hn
+      have hsz := (Nat.size_div_two_add_one hn).symm
       rw [hsz, (natEvalPV_pvAddRevF_step k (v 1) (v 2)).1,
         (natEvalPV_pvAddRevF_step k (v 1) (v 2)).2]
       simp only [natEvalPV, pvComp1, pvComp2, pvComp3, pvConst0, pvConst1,
@@ -652,7 +629,8 @@ private lemma natEvalPV_pvAddRevF (v : Fin 3 → ℕ) :
   have hm : v 0 ≤ m ∧ v 1 ≤ m := by
     by_cases h : v 0 < v 1 <;> simp only [m, h, ↓reduceIte, Nat.one_ne_zero] <;> omega
   have h1 : (2 * m + 1).size = m.size + 1 :=
-    (nat_size_step (by omega)).trans (congrArg (fun u : ℕ => u.size + 1) (by omega))
+    (Nat.size_div_two_add_one (by omega)).symm.trans
+      (congrArg (fun u : ℕ => u.size + 1) (by omega))
   have hsum : v 0 + v 1 < 2 ^ (2 * m + 1).size := by
     have := Nat.lt_size_self m
     rw [h1, Nat.pow_succ]
@@ -682,9 +660,9 @@ private lemma natEvalPV_pvAddRevF (v : Fin 3 → ℕ) :
           rw [Nat.pow_add]
           exact Nat.mul_lt_mul_of_lt_of_lt (Nat.lt_size_self n) (Nat.lt_size_self (v 1))
         have hn1 : (2 * n + 1).size = n.size + 1 := by
-          rw [nat_size_step (by omega), show (2 * n + 1) / 2 = n by omega]
+          rw [← Nat.size_div_two_add_one (by omega), show (2 * n + 1) / 2 = n by omega]
         have hy1 : (2 * v 1 + 1).size = (v 1).size + 1 := by
-          rw [nat_size_step (by omega), show (2 * v 1 + 1) / 2 = v 1 by omega]
+          rw [← Nat.size_div_two_add_one (by omega), show (2 * v 1 + 1) / 2 = v 1 by omega]
         refine lt_of_lt_of_le h1 (Nat.pow_le_pow_right (by omega) ?_)
         rw [hn1, hy1, Nat.add_mul, Nat.mul_add, Nat.one_mul, Nat.mul_one]
         omega
@@ -777,7 +755,8 @@ and `less`. -/
       (Term.func b (finCons (pvS1 x) p))))
 
 /-- Universal quantifier-free open-`PIND` witnessing axiom for `f : PVFuncRel O (k + 1)`
-(Krajíček-Pudlák-Takeuti 1991; [CookNguyen2010], §8.2). -/
+(Buss 1986, §6.1; Jeřábek 2007, §1; compare the two-sorted `VPV` analogue in
+[CookNguyen2010] (Sept. 3, 2008 draft), §8B). -/
 @[expose] noncomputable def pv1OpenPindAxiom {k : ℕ} (f : PVFuncRel O (k + 1)) :
     (pvRelLang O).Sentence :=
   let y : (pvRelLang O).Term (Unit ⊕ Fin k) := Term.var (Sum.inl ())
@@ -789,8 +768,9 @@ and `less`. -/
       (∼((Term.func f (finCons (pvHalf w) p)).equal pvZero) ⊓
         (Term.func f (finCons w p)).equal pvZero))
 
-/-- Purely universal relativized theory `PV₁(O)` ([Cook1975]; [Krajicek1995]; [CookNguyen2010],
-§8.2): base axioms, Cobham equations, embedded `BASIC`, and universal open-`PIND` axioms. -/
+/-- Purely universal relativized theory `PV₁(O)` ([Cook1975]; Buss 1986, §6.1; [Krajicek1995];
+Jeřábek 2007, §1; compare two-sorted `VPV` in [CookNguyen2010] (Sept. 3, 2008 draft), §8B):
+base axioms, Cobham equations, embedded `BASIC`, and universal open-`PIND` axioms. -/
 @[expose] noncomputable def pv1RelTheory : (pvRelLang O).Theory :=
   Set.range (pv1BaseAxiom O) ∪
     (ls2ToPVRelLHom O).onSentence '' basicTheory ∪
@@ -807,21 +787,13 @@ and `less`. -/
 noncomputable abbrev pv1Theory : pvLang.Theory := pv1RelTheory (fun _ => PEmpty)
 end PV1Axioms
 
-private lemma isQF_onBoundedFormula {L₁ L₂ : Language.{0, 0}} (g : L₁ →ᴸ L₂) {α : Type} {n : ℕ}
-    {φ : L₁.BoundedFormula α n} (h : φ.IsQF) : (g.onBoundedFormula φ).IsQF := by
-  induction h with
-  | falsum => exact .falsum
-  | of_isAtomic ha =>
-    cases ha with
-    | equal _ _ => exact (BoundedFormula.IsAtomic.equal _ _).isQF
-    | rel _ _ => exact (BoundedFormula.IsAtomic.rel _ _).isQF
-  | imp _ _ ih1 ih2 => exact ih1.imp ih2
-
 private lemma isUniversal_onBoundedFormula {L₁ L₂ : Language.{0, 0}} (g : L₁ →ᴸ L₂)
     {α : Type} {n : ℕ} {φ : L₁.BoundedFormula α n} (h : φ.IsUniversal) :
     (g.onBoundedFormula φ).IsUniversal := by
   induction h with
-  | of_isQF hqf => exact (isQF_onBoundedFormula g hqf).isUniversal
+  | of_isQF hqf =>
+    exact (Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.IsQF.onBoundedFormula hqf g)
+      |>.isUniversal
   | all _ ih => exact ih.all
 
 /-- `pv1RelTheory O` is a purely universal first-order theory. -/
@@ -857,9 +829,6 @@ instance isUniversal_pv1RelTheory (O : ℕ → Type) : (pv1RelTheory O).IsUniver
   · rcases hPind with ⟨_, _, rfl⟩
     exact isUniversal_closeAll _
       (((hE _ _).not.inf (hE _ _)).imp ((hE _ _).not.inf (hE _ _)))
-
-/-- Unrelativized `PV₁` is a purely universal first-order theory. -/
-instance isUniversal_pv1Theory : pv1Theory.IsUniversal := isUniversal_pv1RelTheory _
 
 /-- Standard `ℕ` correctness of the open-`PIND` witness function `pindWitF f`. -/
 theorem natEvalPV_pindWitF {O : ℕ → Type} (oInterp : ∀ {n : ℕ}, O n → (Fin n → ℕ) → ℕ)
