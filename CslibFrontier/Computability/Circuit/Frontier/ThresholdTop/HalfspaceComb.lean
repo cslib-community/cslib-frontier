@@ -43,6 +43,13 @@ Order-rank compression for `IsHalfspaceComb`, median comparison transfer from `R
 * `Cslib.Circuits.Frontier.RectangleBias.halfspaceCombBias`: median comparison transfer.
 * `Cslib.Circuits.Frontier.exists_halfspaceCombBias`,
   `Cslib.Circuits.Frontier.exists_halfspaceCombBias_family`: counting witnesses of small bias.
+
+## References
+
+* [J. Forster, *A linear lower bound on the unbounded error probabilistic communication
+  complexity*][Forster2002]
+* [A. A. Sherstov, P. Wu, *Near-Optimal Lower Bounds on the Threshold Degree and Sign-Rank of
+  AC⁰*][SherstovWu2019]
 -/
 
 public section
