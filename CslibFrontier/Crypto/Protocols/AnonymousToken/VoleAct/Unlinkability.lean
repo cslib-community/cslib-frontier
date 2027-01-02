@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.VoleAct.KP800Bridge
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.VoleVitH.PrefixUnpredictableZK
 import CslibFrontier.Crypto.Primitives.ByteString.Uniform
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SuppCases
 
@@ -33,10 +32,9 @@ layout building on [VOLEACT2026] and [VoleMole2026] `cloudflareresearch/vole-mol
      and `8`-byte tail `r[16..24]`, proving the projected `128`-bit prefix is uniform.
    * `voleAct653SpendWireLayout`: exact `VoleithWireLayout := ⟨556, 32, true⟩`
      (`SPEND_WITNESS_BYTES = 556`, `QS_DEGREE = 32`, `REUSE_CRT_WITNESS = true`, `nMask = 35`).
-   * `toOuterMeasure_prefixHit_r24_le`: for any fixed guess list `L` of length `≤ qH`, projecting
-     `qP` independent uniform `24`-byte openings `r : Fin qP → FixedBytes 24` via
-     `voleAct653RPrefixSplit` triggers `VoleVitH.PrefixHit` with probability at most
-     `qH * 2⁻¹ ^ 128`.
+   * `toOuterMeasure_prefixHit_r24_le`: for any fixed guess list `L`, projecting `qP` independent
+     uniform `24`-byte openings `r : Fin qP → FixedBytes 24` via `voleAct653RPrefixSplit` triggers
+     `VoleVitH.PrefixHit` with probability at most `L.length * 2⁻¹ ^ 128`.
    * `voleAct653ComNfSplitEquiv`, `voleAct653ComNfSplitEquiv_fst_eq`, and
      `voleAct653ComNf_idealPerm_unlink_le`: exact `100`-byte output split
      `FixedBytes 100 ≃ (FixedBytes 32 × FixedBytes 24) × FixedBytes 44` isolating both squeezed
@@ -50,11 +48,10 @@ layout building on [VOLEACT2026] and [VoleMole2026] `cloudflareresearch/vole-mol
      `Fin 128 → ZMod 2` and proves that every `(m, m.bumpBal)` pair differs at byte `0` of
      `natToFixedBytesLE 8`, mapping to distinct states in `actComValidSet` (`|actComValidSet| =
      2^512`) despite mod-`2^64` balance encoding.
-   * `voleActOpeningCom_badH5Binding_implies_kp800Collision` and
-     `voleActOpeningCom_crtDecouple_of_noCollision`: bridges `CRTDecoupling.badH5BindingReduction`
-     directly to genuine distinct-state `KP800` collisions in `actComValidSet` (for arbitrary
-     `nMult, nMask`), eliminating the binding term from `CRTDecoupling.crtDecouple_advantage_le`
-     whenever `π` is collision-free on `actComValidSet`.
+   * `voleActOpeningCom_badH5Binding_implies_kp800Collision`: constructively bridges every winning
+     `BindingCollision` in the support of `CRTDecoupling.badH5BindingReduction` (for arbitrary
+     `nMult, nMask, qTok`) via `voleActOpeningComState` to two explicit distinct states in
+     `actComValidSet` colliding on their `32`-byte digest `(kp800StateSplitEquiv (π s)).1`.
 
 ## Scope boundaries (open under `#24661`)
 
@@ -76,13 +73,12 @@ concrete FAEST v3 random-oracle / ideal-cipher instantiation of
 ## Main results
 
 * `voleAct653RPrefix_uniform`, `toOuterMeasure_prefixHit_r24_le`: uniform `128`-bit CRT prefix
-  projection and `qH * 2⁻¹ ^ 128` prefix-hit bound on `24`-byte openings.
+  projection and `L.length * 2⁻¹ ^ 128` prefix-hit bound on `24`-byte openings.
 * `voleAct653ComNfSplitEquiv_fst_eq`, `voleAct653ComNf_idealPerm_unlink_le`: joint `(c, nf)`
   bidirectional ideal-permutation unlinkability against independent uniform `(c, nf)`.
-* `voleActOpeningCom_bumpBal_ne_state`,
-  `voleActOpeningCom_badH5Binding_implies_kp800Collision`,
-  `voleActOpeningCom_crtDecouple_of_noCollision`: `badH5BindingReduction`-to-`actComValidSet`
-  collision bridge and collision-free CRT decoupling bound for `VoleAct.Scheme`'s `kp800ActCom`.
+* `voleActOpeningCom_bumpBal_ne_state`, `voleActOpeningCom_badH5Binding_implies_kp800Collision`:
+  constructive `badH5BindingReduction`-to-`actComValidSet` collision bridge for `VoleAct.Scheme`'s
+  `kp800ActCom`.
 
 ## References
 
@@ -193,12 +189,12 @@ private lemma toOuterMeasure_prefixHit_uniform_ennreal_le (qP : ℕ)
 /-- **Concrete `24`-byte `vole-mole-rs` (`653e0e88`) opening prefix unpredictability bound**:
 projecting `qP` independent uniform `24`-byte openings `r : Fin qP → FixedBytes 24` to their
 `128`-bit `r[0..16]` CRT witness prefixes via `voleAct653RPrefixSplit` hits any fixed guess list
-`L` (`L.length ≤ qH`) with probability at most `qH * 2⁻¹ ^ 128`. -/
-theorem toOuterMeasure_prefixHit_r24_le {qP qH : ℕ}
-    (L : List (ℕ × (Fin 128 → ZMod 2))) (hL : L.length ≤ qH) :
+`L` with probability at most `L.length * 2⁻¹ ^ 128`. -/
+theorem toOuterMeasure_prefixHit_r24_le {qP : ℕ}
+    (L : List (ℕ × (Fin 128 → ZMod 2))) :
     ((PMF.uniformOfFintype (Fin qP → FixedBytes 24)).toOuterMeasure
         {rs | PrefixHit (List.ofFn fun i => (voleAct653RPrefixSplit (rs i)).1) L}).toReal ≤
-      (qH : ℝ) * (2 : ℝ)⁻¹ ^ 128 := by
+      (L.length : ℝ) * (2 : ℝ)⁻¹ ^ 128 := by
   let eAll : (Fin qP → FixedBytes 24) ≃
       (Fin qP → Fin 128 → ZMod 2) × (Fin qP → FixedBytes 8) :=
     (Equiv.piCongrRight fun _ => voleAct653RPrefixSplit).trans (Equiv.arrowProdEquivProdArrow _ _ _)
@@ -213,10 +209,7 @@ theorem toOuterMeasure_prefixHit_r24_le {qP qH : ℕ}
         PrefixHit (List.ofFn fun i => (voleAct653RPrefixSplit (rs i)).1) L} =
       (fun rs i => (voleAct653RPrefixSplit (rs i)).1) ⁻¹' {w | PrefixHit (List.ofFn w) L} := rfl
   rw [hpre, ← PMF.toOuterMeasure_map_apply, hmap]
-  have hle : (PMF.uniformOfFintype (Fin qP → Fin 128 → ZMod 2)).toOuterMeasure
-        {w | PrefixHit (List.ofFn w) L} ≤ (qH : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 128 :=
-    (toOuterMeasure_prefixHit_uniform_ennreal_le qP L).trans
-      (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hL) zero_le)
+  have hle := toOuterMeasure_prefixHit_uniform_ennreal_le qP L
   ennreal_to_real at hle
   simpa [inv_pow] using hle
 
@@ -404,51 +397,6 @@ theorem voleActOpeningCom_badH5Binding_implies_kp800Collision
       of_decide_eq_true hwin.1.2⟩
   · supp_cases hres
     simp [Commitment.Scheme.isBindingCollision] at hwin
-
-/-- **Collision-free `G8 -> G8.5` CRT decoupling bound for `VoleAct.Scheme`'s `kp800ActCom`**:
-whenever `π` has no `32`-byte commitment collision on `actComValidSet`, `badH5BindingReduction`
-succeeds with probability `0` on `voleActOpeningCom π` (by
-`voleActOpeningCom_badH5Binding_implies_kp800Collision`), sharpening `crtDecouple_advantage_le` to
-depend solely on commitment hiding and `g85IvCollisionProb` (for arbitrary `nMult, nMask`). -/
-theorem voleActOpeningCom_crtDecouple_of_noCollision
-    {IV : Type} [Fintype IV] [DecidableEq IV]
-    {nMult nMask qTok : ℕ} [NeZero qTok]
-    (π : Equiv.Perm (FixedBytes 100))
-    (hNoColl : ∀ s₁ ∈ actComValidSet, ∀ s₂ ∈ actComValidSet,
-      (kp800StateSplitEquiv (π s₁)).1 = (kp800StateSplitEquiv (π s₂)).1 → s₁ = s₂)
-    (msgs : Unit → Fin qTok → CommitMsg (FixedBytes 24) (FixedBytes 16))
-    (ivGen : Unit → Fin qTok → ProbComp IV)
-    (baseLabel : Unit → Fin qTok → Fin nMult → Fin 128 → ZMod 2)
-    (adv : Unit → (Fin qTok → CRTProofToken (FixedBytes 32) IV nMult 128 nMask) →
-      ProbOracleComp (H5Spec IV nMult 128 nMask) Bool) :
-    let setup : G85Setup Unit (FixedBytes 32) (FixedBytes 24) (FixedBytes 16)
-        IV nMult 128 nMask qTok :=
-      ⟨voleActOpeningCom π, msgs, ivGen, baseLabel, adv⟩
-    (Game.advantage (g8Game setup) (g85Game setup) : ℝ) ≤
-      (qTok : ℝ) *
-        (Experiment.advantage
-          ((voleActOpeningCom π).toScheme.hidingExperiment (badH5HidingReduction setup) false)
-          ((voleActOpeningCom π).toScheme.hidingExperiment (badH5HidingReduction setup) true) :
-            ℝ) +
-        g85IvCollisionProb setup := by
-  intro setup
-  have hbind0 : Experiment.succProbability
-      ((voleActOpeningCom π).toScheme.bindingExperiment (badH5BindingReduction setup)) = 0 := by
-    have heval : ((voleActOpeningCom π).toScheme.bindingExperiment
-        (badH5BindingReduction setup)).eval = PMF.pure false := by
-      simp only [Commitment.Scheme.bindingExperiment,
-        show (voleActOpeningCom π).toScheme.keyGen = pure () from rfl, pmf_norm]
-      refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun col hcol => ?_
-      cases hwin : (voleActOpeningCom π).toScheme.isBindingCollision () col with
-      | false => rfl
-      | true =>
-        obtain ⟨hs₁, hs₂, hne, heq⟩ :=
-          voleActOpeningCom_badH5Binding_implies_kp800Collision π msgs ivGen baseLabel adv
-            col hcol hwin
-        exact absurd (hNoColl _ hs₁ _ hs₂ heq) hne
-    simp [Experiment.succProbability, Game.succProbability, heval]
-  have hbase := crtDecouple_advantage_le setup
-  simpa [setup, hbind0] using hbase
 
 /-! ### Non-vacuity and concrete wire-layout sanity check -/
 

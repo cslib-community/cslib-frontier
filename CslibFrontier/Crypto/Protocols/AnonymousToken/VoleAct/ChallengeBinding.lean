@@ -39,11 +39,11 @@ This module formalizes an intermediate adaptive `ACT-ChalBind` bad-event decompo
    spend witness (satisfying `VoleAct653SpendRel`, hence `wit.t ≤ u64Max`) must match an honest
    nullifier `voleAct653Nf π t_h r_h` (with `t_h ≤ u64Max`), forcing either **honest opening
    recovery** (`VoleAct653HonestOpeningRecovery`) or a genuine **`24`-byte `KP800` nullifier
-   collision** (`VoleAct653NfCollision`, bridged to `voleAct653ComValidSet` by
-   `voleAct653NfCollision_implies_kp800Collision`). This is an intermediate bad-event decomposition
-   step for fixed `π` and caller-supplied `ext`; full FAEST v3 VitH simulation extractability,
-   honest-opening hiding under adaptive presentations, and `IdealPerm` wiring remain open under
-   `#24661`.
+   collision** (`VoleAct653NfCollision`, constructively bridged on explicit `(wit, p)` pairs to
+   `voleAct653ComValidSet` by `voleAct653NfCollision_implies_kp800Collision`). This is an
+   intermediate bad-event decomposition step for fixed `π` and caller-supplied `ext`; full FAEST
+   v3 VitH simulation extractability, honest-opening hiding under adaptive presentations, and
+   `IdealPerm` wiring remain open under `#24661`.
 2. **Sharp raw-`nf` separation (`rawNf_chalBind_eq_one`):**
    On `VoleAct.Scheme`'s raw-`nf` proof-free scheme `voleActScheme` (`deriveNf = id`, `16`-byte
    opening `r`), an explicit `3`-query adversary `rawNfChalBindAdv` (`clientIssue`, `clientSpend`,
@@ -76,8 +76,8 @@ This module formalizes an intermediate adaptive `ACT-ChalBind` bad-event decompo
 * `voleAct653NfCollision_implies_kp800Collision`, `voleAct653_chalBind_of_noBadEvents`,
   `voleAct653ChalBindTraceOracle_preserves_inv`, `runVoleAct653ChalBindTrace_inv`,
   `runVoleAct653ChalBindTrace_project`, `voleAct653_chalBindExperiment_succProbability_le`:
-  collision-bridge soundness, deterministic core, trace coupling/invariants, and intermediate
-  adaptive `ACT-ChalBind` bad-event decomposition.
+  constructive explicit-pair collision bridge, deterministic core, trace coupling/invariants, and
+  intermediate adaptive `ACT-ChalBind` bad-event decomposition.
 * `rawNfChalBindAdv_queryBound`, `rawNf_chalBind_eq_one`: `3`-query probability-`1` break of
   `ACT-ChalBind` on raw-`nf` proof-free `voleActScheme`.
 * `checkVoleAct653SpendRelCtxComOnly_eq_true_iff`, `voleAct653SchemeCtxComOnly_correct`,
@@ -246,29 +246,34 @@ honest client's `u64`-bounded `(t_h, r_h)` (`p.1 ≤ u64Max`), yet collides unde
     (wit.t, wit.r) ≠ p ∧
     voleAct653Nf π wit.t wit.r = voleAct653Nf π p.1 p.2
 
-/-- Collision-bridge soundness for `VoleAct653NfCollision`: any trace triggering
-`VoleAct653NfCollision` witnesses two distinct valid `100`-byte `KP800` commitment states in
-`voleAct653ComValidSet` (`|Valid| = 2^256`) colliding on their squeezed `24`-byte nullifier
-`bytes 32..56` (ruling out mod-`2^64` wraparound false positives and matching
+/-- Constructive collision-bridge soundness for `VoleAct653NfCollision`: given an explicit valid
+spend witness `wit` (satisfying `VoleAct653SpendRel`, hence `wit.t ≤ u64Max`) and a distinct
+`u64`-bounded honest opening `p` (`p.1 ≤ u64Max`, `(wit.t, wit.r) ≠ p`) colliding under
+`voleAct653Nf π`, the two explicit `100`-byte `KP800` input states
+`voleAct653ComState ⟨natToFixedBytesLE 8 wit.t, wit.r⟩` and
+`voleAct653ComState ⟨natToFixedBytesLE 8 p.1, p.2⟩` belong to `voleAct653ComValidSet`
+(`|Valid| = 2^256`), are distinct (ruling out mod-`2^64` wraparound false positives), and collide on
+their squeezed `24`-byte nullifier `(voleAct653NfSplitEquiv (π s)).1` (matching
 `voleAct653Nf_idealPerm_collision_le`). -/
-theorem voleAct653NfCollision_implies_kp800Collision {PK SK Sig SpendProof : Type}
-    {π : Equiv.Perm (FixedBytes 100)}
-    {sig : Signature.Scheme PK SK (FixedBytes 45) Sig}
-    {ext : VoleAct653SpendStmt PK → SpendProof → Option (VoleAct653SpendWit Sig)}
-    {out : ACT.ChalBindOutput (voleAct653Types PK SK Sig SpendProof)}
-    {tr : VoleAct653ChalBindTrace PK SK Sig SpendProof}
-    (h : VoleAct653NfCollision π sig ext out tr) :
-    ∃ s₁ ∈ voleAct653ComValidSet, ∃ s₂ ∈ voleAct653ComValidSet,
+theorem voleAct653NfCollision_implies_kp800Collision {PK SK Sig : Type}
+    (π : Equiv.Perm (FixedBytes 100))
+    (sig : Signature.Scheme PK SK (FixedBytes 45) Sig)
+    (stmt : VoleAct653SpendStmt PK) (wit : VoleAct653SpendWit Sig)
+    (p : ℕ × FixedBytes 24)
+    (hRel : VoleAct653SpendRel π sig stmt wit)
+    (hpLe : p.1 ≤ u64Max)
+    (hne : (wit.t, wit.r) ≠ p)
+    (hnfEq : voleAct653Nf π wit.t wit.r = voleAct653Nf π p.1 p.2) :
+    let s₁ := voleAct653ComState ⟨natToFixedBytesLE 8 wit.t, wit.r⟩
+    let s₂ := voleAct653ComState ⟨natToFixedBytesLE 8 p.1, p.2⟩
+    s₁ ∈ voleAct653ComValidSet ∧ s₂ ∈ voleAct653ComValidSet ∧
       s₁ ≠ s₂ ∧ (voleAct653NfSplitEquiv (π s₁)).1 = (voleAct653NfSplitEquiv (π s₂)).1 := by
-  obtain ⟨wit, ⟨th, rh⟩, _, hRel, _, hthLe, hne, hnfEq⟩ := h
-  refine ⟨voleAct653ComState ⟨natToFixedBytesLE 8 wit.t, wit.r⟩,
-    mem_voleAct653ComValidSet.mpr ⟨_, rfl⟩,
-    voleAct653ComState ⟨natToFixedBytesLE 8 th, rh⟩,
+  refine ⟨mem_voleAct653ComValidSet.mpr ⟨_, rfl⟩,
     mem_voleAct653ComValidSet.mpr ⟨_, rfl⟩, ?_, hnfEq⟩
   intro hst
   obtain ⟨htb, hr⟩ := VoleAct653ComInput.mk.inj (voleAct653ComState_injective hst)
   have ht := natToFixedBytesLE_injOn 8 (Nat.lt_of_le_of_lt hRel.t_le u64Max_lt_pow64)
-    (Nat.lt_of_le_of_lt hthLe u64Max_lt_pow64) htb
+    (Nat.lt_of_le_of_lt hpLe u64Max_lt_pow64) htb
   exact hne (Prod.ext ht hr)
 
 /-- Invariant maintained across every step of `voleAct653ChalBindTraceOracle`, tracking honest
@@ -1241,5 +1246,37 @@ private example :
       (VoleActSpendWit (Bool × FixedBytes 45))) u64Max true id
       (voleActBlindCom π) (kp800ActTag4 π) sig stmt pf).mpr hrel
   exact rawNf_chalBind_eq_one π sig hSig spendSys hSpend (fun _ _ => Iff.rfl) .pub 0 hchalNe _
+
+private example :
+    let π := Equiv.refl (FixedBytes 100)
+    let c₀ := voleAct653Com π 0 0
+    let wit : VoleAct653SpendWit (Bool × FixedBytes 45) :=
+      ⟨0, 0, 0, true, 0, c₀, (true, voleAct653Tag π c₀ 0 0 0 true), 0, 0⟩
+    let s₁ := voleAct653ComState ⟨natToFixedBytesLE 8 wit.t, wit.r⟩
+    let s₂ := voleAct653ComState ⟨natToFixedBytesLE 8 1, 0⟩
+    s₁ ∈ voleAct653ComValidSet ∧ s₂ ∈ voleAct653ComValidSet ∧
+      s₁ ≠ s₂ ∧ (voleAct653NfSplitEquiv (π s₁)).1 = (voleAct653NfSplitEquiv (π s₂)).1 := by
+  intro π c₀ wit
+  let sig : Signature.Scheme Bool Bool (FixedBytes 45) (Bool × FixedBytes 45) :=
+    ⟨pure (true, true), fun sk t => pure (sk, t), fun pk t s => decide (s = (pk, t))⟩
+  let stmt : VoleAct653SpendStmt Bool := ⟨true, 0, 0, voleAct653Nf π 0 0, 0, c₀⟩
+  have hRel : VoleAct653SpendRel π sig stmt wit :=
+    ⟨Nat.zero_le _, Nat.zero_le _, Nat.zero_le _, Nat.zero_le _, rfl, fun _ => rfl, rfl, rfl,
+      decide_eq_true rfl, rfl⟩
+  have hnf : voleAct653Nf π wit.t wit.r = voleAct653Nf π 1 0 := by
+    funext i
+    have hzero : ∀ inp : VoleAct653ComInput,
+        (voleAct653NfSplitEquiv (voleAct653ComState inp)).1 i = 0 := fun inp => by
+      have hlist : (voleAct653ComState inp).toList =
+          (inp.t.toList ++ inp.r.toList) ++ (List.replicate 64 (0 : Byte) ++ voleAct653DstCom) := by
+        simp [voleAct653ComState, List.append_assoc]
+      have hget := congrArg (fun l => l[32 + i.val]?) hlist
+      rw [FixedBytes.toList, List.getElem?_ofFn, List.getElem?_append_right (by simp),
+        List.getElem?_append_left (by simp; omega), List.getElem?_replicate] at hget
+      simpa [voleAct653NfSplitEquiv_fst, show 32 + i.val < 100 by omega,
+        show 32 + i.val - 32 = i.val by omega, show i.val < 64 by omega] using hget
+    exact (hzero _).trans (hzero _).symm
+  exact voleAct653NfCollision_implies_kp800Collision π sig stmt wit (1, 0) hRel
+    (by decide) (by simp [wit]) hnf
 
 end Cslib.Crypto.AnonymousToken.VoleAct
