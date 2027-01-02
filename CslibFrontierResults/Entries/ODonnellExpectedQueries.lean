@@ -21,6 +21,10 @@ register_result "odonnell-decision-tree-expected-queries" where
       locator := "arXiv:2105.10386v1, §8.7, printed and PDF p. 243" }
   ]
   theorems := [Cslib.DecisionTree.expect_card_queries_le_logb_leafCount]
+  review := .agentReviewed
+  reviewNote := "Independent AI primary-source check by expected-queries-exact-source \
+    against arXiv:2105.10386v1 at commit 8df45c63d16c0678833e5901411937e344c2df9a. \
+    Receipt: https://github.com/cslib-community/cslib-frontier/pull/25926#issuecomment-8297550966."
   scope := "For every deterministic decision tree on a finite Boolean cube, the mean number of \
     distinct coordinates queried on a uniform input (Definition 8.62, p. 230) is at most the \
     base-two logarithm of the total leaf count (Definition 3.14, p. 74). Definition 3.13 (p. 73) \
