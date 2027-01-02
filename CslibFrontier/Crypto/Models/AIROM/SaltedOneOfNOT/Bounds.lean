@@ -299,7 +299,8 @@ private theorem negligible_airom_ot_aux {Req : ℕ → Type} {eps : ℕ → ℕ 
       (S lam : ℝ≥0) / ((Fintype.card (Salt lam) : ℝ≥0) * (q lam : ℝ≥0) ^ 2))
     (hEps : ∀ d, Negligible (eps d))
     (c : ∀ lam, Fin (n lam)) (g : ∀ lam, G lam) (selC : ∀ lam, Req lam → BitString (mLen lam))
-    (G₁ G₂ : ℕ → Game)
+    (G₁ G₂ : ∀ lam {s : ℕ}, SaltedOneOfNOTAdversary (Salt lam) (G lam) (State lam) (Req lam)
+      (q lam) (n lam) (mLen lam) s → Game)
     (A : ∀ lam, SaltedOneOfNOTAdversary (Salt lam) (G lam) (State lam) (Req lam)
       (q lam) (n lam) (mLen lam) (S lam))
     (hA : ∀ᶠ lam in Filter.atTop, (A lam).IsQueryBounded (T lam))
@@ -311,14 +312,15 @@ private theorem negligible_airom_ot_aux {Req : ℕ → Type} {eps : ℕ → ℕ 
         (Game.succProbability (evalAgainstOracle O.toPMF
           (saltedOneOfNOTExtractSqDHExp (g lam) (c lam) (selC lam)
             (T lam) ((A lam).online σ))) : ℝ) ≤ (eps d lam : ℝ))
-    (hZero : ∀ d lam, S lam = 0 →
-      (A lam).IsQueryBounded (T lam) →
-      (∀ (O : BitFixingOracle (SaltedOneOfNOTDomain (Salt lam) (G lam) (n lam))
-        (BitString (mLen lam)) 0) (σ : BitString (S lam)),
-        (Game.succProbability (evalAgainstOracle O.toPMF
-          (saltedOneOfNOTExtractSqDHExp (g lam) (c lam) (selC lam)
-            (T lam) ((A lam).online σ))) : ℝ) ≤ (eps d lam : ℝ)) →
-      (Game.advantage (G₁ lam) (G₂ lam) : ℝ) ≤ (coeff : ℝ) * (T lam : ℝ) * (eps d lam : ℝ))
+    (hZero : ∀ d lam (As : SaltedOneOfNOTAdversary (Salt lam) (G lam) (State lam) (Req lam)
+        (q lam) (n lam) (mLen lam) 0),
+      As.IsQueryBounded (T lam) →
+      (Game.succProbability (evalAgainstOracle
+        (⟨∅, le_rfl, fun _ _ => false⟩ : BitFixingOracle
+          (SaltedOneOfNOTDomain (Salt lam) (G lam) (n lam)) (BitString (mLen lam)) 0).toPMF
+        (saltedOneOfNOTExtractSqDHExp (g lam) (c lam) (selC lam)
+          (T lam) (As.online Fin.elim0))) : ℝ) ≤ (eps d lam : ℝ) →
+      (Game.advantage (G₁ lam As) (G₂ lam As) : ℝ) ≤ (coeff : ℝ) * (T lam : ℝ) * (eps d lam : ℝ))
     (hPos : ∀ d lam,
       let P : ℕ := (lam + 1) ^ (d + 1) * (S lam + lam + 1) * (2 * T lam + n lam)
       (A lam).IsQueryBounded (T lam) → 1 ≤ P →
@@ -327,13 +329,13 @@ private theorem negligible_airom_ot_aux {Req : ℕ → Type} {eps : ℕ → ℕ 
         (Game.succProbability (evalAgainstOracle O.toPMF
           (saltedOneOfNOTExtractSqDHExp (g lam) (c lam) (selC lam)
             (T lam) ((A lam).online σ))) : ℝ) ≤ (eps d lam : ℝ)) →
-      (Game.advantage (G₁ lam) (G₂ lam) : ℝ) ≤
+      (Game.advantage (G₁ lam (A lam)) (G₂ lam (A lam)) : ℝ) ≤
         (((n lam - 1) * P : ℕ) : ℝ) / ((Fintype.card (Salt lam) : ℝ) * (q lam : ℝ) ^ 2) +
           (coeff : ℝ) * (T lam : ℝ) * (eps d lam : ℝ) +
           2 * Real.log 2 * ((S lam : ℝ) + ((lam + 1 : ℕ) : ℝ)) *
             ((2 * T lam + n lam : ℕ) : ℝ) / (P : ℝ) +
           (2 : ℝ) ^ (-((lam + 1 : ℕ) : ℝ))) :
-    Negligible fun lam => Game.advantage (G₁ lam) (G₂ lam) := by
+    Negligible fun lam => Game.advantage (G₁ lam (A lam)) (G₂ lam (A lam)) := by
   let T_exp := fun lam => 2 * T lam + n lam
   have hTexp : PolynomiallyBounded T_exp := ((PolynomiallyBounded.const 2).mul hT).add hn
   have hT0 : ∀ lam, 0 < T_exp lam := fun lam => Nat.add_pos_right _ (Nat.pos_of_ne_zero
@@ -346,8 +348,21 @@ private theorem negligible_airom_ot_aux {Req : ℕ → Type} {eps : ℕ → ℕ 
     filter_upwards [hA, hSqDHBound d] with lam hAlam hBd hS0
     dsimp only at hBd
     rw [ite_eq_left hS0] at hBd
-    have h0 := hZero d lam hS0 hAlam hBd
-    simpa only [NNReal.coe_mul, NNReal.coe_natCast, mul_assoc] using h0
+    have hz : ∀ (s : ℕ) (_ : s = 0)
+        (As : SaltedOneOfNOTAdversary (Salt lam) (G lam) (State lam) (Req lam)
+          (q lam) (n lam) (mLen lam) s),
+        As.IsQueryBounded (T lam) →
+        (∀ (O : BitFixingOracle (SaltedOneOfNOTDomain (Salt lam) (G lam) (n lam))
+          (BitString (mLen lam)) 0) (σ : BitString s),
+          (Game.succProbability (evalAgainstOracle O.toPMF
+            (saltedOneOfNOTExtractSqDHExp (g lam) (c lam) (selC lam)
+              (T lam) (As.online σ))) : ℝ) ≤ (eps d lam : ℝ)) →
+        (Game.advantage (G₁ lam As) (G₂ lam As) : ℝ) ≤
+          (coeff : ℝ) * (T lam : ℝ) * (eps d lam : ℝ) := by
+      rintro _ rfl As hAs hB
+      exact hZero d lam As hAs (hB ⟨∅, le_rfl, fun _ _ => false⟩ Fin.elim0)
+    simpa only [NNReal.coe_mul, NNReal.coe_natCast, mul_assoc] using
+      hz (S lam) hS0 (A lam) hAlam hBd
   · intro d
     filter_upwards [hA, hSqDHBound d] with lam hAlam hBd hS1
     dsimp only at hBd ⊢
@@ -361,106 +376,6 @@ private theorem negligible_airom_ot_aux {Req : ℕ → Type} {eps : ℕ → ℕ 
     dsimp only [P, T_exp] at h hd ⊢
     push_cast at h hd ⊢
     linarith
-
-private theorem airom_realRand_zero_at {lam : ℕ} {eps : ℝ}
-    (g : ∀ lam, G lam) (hg : ∀ lam, Function.Injective fun k : ZMod (q lam) => k • g lam)
-    (c : ∀ lam, Fin (n lam))
-    (hunit : ∀ lam (i j : Fin (n lam)), i ≠ j →
-      IsUnit ((j.val : ZMod (q lam)) - (i.val : ZMod (q lam))))
-    (s : ℕ) (As : SaltedOneOfNOTAdversary (Salt lam) (G lam) (State lam)
-      (Fin (n lam) → BitString (mLen lam)) (q lam) (n lam) (mLen lam) s)
-    (hS : s = 0) (hAs : As.IsQueryBounded (T lam))
-    (hBd : ∀ (O : BitFixingOracle (SaltedOneOfNOTDomain (Salt lam) (G lam) (n lam))
-        (BitString (mLen lam)) 0) (σ : BitString s),
-      (Game.succProbability (evalAgainstOracle O.toPMF
-        (saltedOneOfNOTExtractSqDHExp (g lam) (c lam) (fun req => req (c lam))
-          (T lam) (As.online σ))) : ℝ) ≤ eps) :
-    (Game.advantage (saltedOneOfNOTRealGame (q lam) (g lam) (c lam) As)
-      (saltedOneOfNOTRandGame (q lam) (g lam) (c lam) As) : ℝ) ≤
-    ((2 : ℝ≥0) : ℝ) * (T lam : ℝ) * eps := by
-  subst hS
-  rw [NNReal.coe_ofNat]
-  exact airom_saltedOneOfNOTRealRand_zero_of_sqdh_le (g lam) (hg lam) (c lam) (hunit lam)
-    As hAs (hBd ⟨∅, le_rfl, fun _ _ => false⟩ Fin.elim0)
-
-private theorem airom_lr_zero_at {lam : ℕ} {eps : ℝ}
-    (g : ∀ lam, G lam) (hg : ∀ lam, Function.Injective fun k : ZMod (q lam) => k • g lam)
-    (c : ∀ lam, Fin (n lam))
-    (hunit : ∀ lam (i j : Fin (n lam)), i ≠ j →
-      IsUnit ((j.val : ZMod (q lam)) - (i.val : ZMod (q lam))))
-    (s : ℕ) (As : SaltedOneOfNOTAdversary (Salt lam) (G lam) (State lam)
-      ((Fin (n lam) → BitString (mLen lam)) × (Fin (n lam) → BitString (mLen lam)))
-      (q lam) (n lam) (mLen lam) s)
-    (hS : s = 0) (hAs : As.IsQueryBounded (T lam))
-    (hBd : ∀ (O : BitFixingOracle (SaltedOneOfNOTDomain (Salt lam) (G lam) (n lam))
-        (BitString (mLen lam)) 0) (σ : BitString s),
-      (Game.succProbability (evalAgainstOracle O.toPMF
-        (saltedOneOfNOTExtractSqDHExp (g lam) (c lam) (fun p => p.1 (c lam))
-          (T lam) (As.online σ))) : ℝ) ≤ eps) :
-    (Game.advantage (saltedOneOfNOTLRGame (q lam) (g lam) (c lam) false As)
-      (saltedOneOfNOTLRGame (q lam) (g lam) (c lam) true As) : ℝ) ≤
-    ((4 : ℝ≥0) : ℝ) * (T lam : ℝ) * eps := by
-  subst hS
-  rw [NNReal.coe_ofNat]
-  exact airom_saltedOneOfNOTLR_zero_of_sqdh_le (g lam) (hg lam) (c lam) (hunit lam)
-    As hAs (hBd ⟨∅, le_rfl, fun _ _ => false⟩ Fin.elim0)
-
-private theorem airom_realRand_pos_at {d lam : ℕ} {eps : ℝ}
-    (g : ∀ lam, G lam) (hg : ∀ lam, Function.Injective fun k : ZMod (q lam) => k • g lam)
-    (c : ∀ lam, Fin (n lam))
-    (hunit : ∀ lam (i j : Fin (n lam)), i ≠ j →
-      IsUnit ((j.val : ZMod (q lam)) - (i.val : ZMod (q lam))))
-    (A : ∀ lam, SaltedOneOfNOTAdversary (Salt lam) (G lam) (State lam)
-      (Fin (n lam) → BitString (mLen lam)) (q lam) (n lam) (mLen lam) (S lam))
-    (hAlam : (A lam).IsQueryBounded (T lam))
-    (hPpos : 1 ≤ (lam + 1) ^ (d + 1) * (S lam + lam + 1) * (2 * T lam + n lam))
-    (hBd : ∀ (O : BitFixingOracle (SaltedOneOfNOTDomain (Salt lam) (G lam) (n lam))
-        (BitString (mLen lam))
-        ((lam + 1) ^ (d + 1) * (S lam + lam + 1) * (2 * T lam + n lam)))
-        (σ : BitString (S lam)),
-      (Game.succProbability (evalAgainstOracle O.toPMF
-        (saltedOneOfNOTExtractSqDHExp (g lam) (c lam) (fun req => req (c lam))
-          (T lam) ((A lam).online σ))) : ℝ) ≤ eps) :
-    let P : ℕ := (lam + 1) ^ (d + 1) * (S lam + lam + 1) * (2 * T lam + n lam)
-    (Game.advantage (saltedOneOfNOTRealGame (q lam) (g lam) (c lam) (A lam))
-      (saltedOneOfNOTRandGame (q lam) (g lam) (c lam) (A lam)) : ℝ) ≤
-      (((n lam - 1) * P : ℕ) : ℝ) / ((Fintype.card (Salt lam) : ℝ) * (q lam : ℝ) ^ 2) +
-        ((2 : ℝ≥0) : ℝ) * (T lam : ℝ) * eps +
-        2 * Real.log 2 * ((S lam : ℝ) + ((lam + 1 : ℕ) : ℝ)) *
-          ((2 * T lam + n lam : ℕ) : ℝ) / (P : ℝ) +
-        (2 : ℝ) ^ (-((lam + 1 : ℕ) : ℝ)) := by
-  rw [NNReal.coe_ofNat]
-  exact airom_saltedOneOfNOTRealRand_of_sqdh_le (g lam) (hg lam) (c lam) (hunit lam)
-    (A lam) hAlam hPpos (slack := ((lam + 1 : ℕ) : ℝ)) (by positivity) hBd
-
-private theorem airom_lr_pos_at {d lam : ℕ} {eps : ℝ}
-    (g : ∀ lam, G lam) (hg : ∀ lam, Function.Injective fun k : ZMod (q lam) => k • g lam)
-    (c : ∀ lam, Fin (n lam))
-    (hunit : ∀ lam (i j : Fin (n lam)), i ≠ j →
-      IsUnit ((j.val : ZMod (q lam)) - (i.val : ZMod (q lam))))
-    (A : ∀ lam, SaltedOneOfNOTAdversary (Salt lam) (G lam) (State lam)
-      ((Fin (n lam) → BitString (mLen lam)) × (Fin (n lam) → BitString (mLen lam)))
-      (q lam) (n lam) (mLen lam) (S lam))
-    (hAlam : (A lam).IsQueryBounded (T lam))
-    (hPpos : 1 ≤ (lam + 1) ^ (d + 1) * (S lam + lam + 1) * (2 * T lam + n lam))
-    (hBd : ∀ (O : BitFixingOracle (SaltedOneOfNOTDomain (Salt lam) (G lam) (n lam))
-        (BitString (mLen lam))
-        ((lam + 1) ^ (d + 1) * (S lam + lam + 1) * (2 * T lam + n lam)))
-        (σ : BitString (S lam)),
-      (Game.succProbability (evalAgainstOracle O.toPMF
-        (saltedOneOfNOTExtractSqDHExp (g lam) (c lam) (fun p => p.1 (c lam))
-          (T lam) ((A lam).online σ))) : ℝ) ≤ eps) :
-    let P : ℕ := (lam + 1) ^ (d + 1) * (S lam + lam + 1) * (2 * T lam + n lam)
-    (Game.advantage (saltedOneOfNOTLRGame (q lam) (g lam) (c lam) false (A lam))
-      (saltedOneOfNOTLRGame (q lam) (g lam) (c lam) true (A lam)) : ℝ) ≤
-      (((n lam - 1) * P : ℕ) : ℝ) / ((Fintype.card (Salt lam) : ℝ) * (q lam : ℝ) ^ 2) +
-        ((4 : ℝ≥0) : ℝ) * (T lam : ℝ) * eps +
-        2 * Real.log 2 * ((S lam : ℝ) + ((lam + 1 : ℕ) : ℝ)) *
-          ((2 * T lam + n lam : ℕ) : ℝ) / (P : ℝ) +
-        (2 : ℝ) ^ (-((lam + 1 : ℕ) : ℝ)) := by
-  rw [NNReal.coe_ofNat]
-  exact airom_saltedOneOfNOTLR_of_sqdh_le (g lam) (hg lam) (c lam) (hunit lam)
-    (A lam) hAlam hPpos (slack := ((lam + 1 : ℕ) : ℝ)) (by positivity) hBd
 
 /-- Intermediate reduction step (not a standalone computational security theorem, #25914): sharp
 asymptotic `Filter.Eventually` `Negligible` lift for `IND$-CPA` (except `c`) via
@@ -488,16 +403,20 @@ public theorem negligible_airom_saltedOneOfNOTRealRand_of_sqdh_le
             (T lam) ((A lam).online σ))) : ℝ) ≤ (eps d lam : ℝ)) :
     Negligible fun lam =>
       Game.advantage (saltedOneOfNOTRealGame (q lam) (g lam) (c lam) (A lam))
-        (saltedOneOfNOTRandGame (q lam) (g lam) (c lam) (A lam)) := by
-  refine negligible_airom_ot_aux (Req := fun lam => Fin (n lam) → BitString (mLen lam))
+        (saltedOneOfNOTRandGame (q lam) (g lam) (c lam) (A lam)) :=
+  negligible_airom_ot_aux (Req := fun lam => Fin (n lam) → BitString (mLen lam))
     (coeff := (2 : ℝ≥0)) hn hT hSD hEps c g (fun lam req => req (c lam))
-    (fun lam => saltedOneOfNOTRealGame (q lam) (g lam) (c lam) (A lam))
-    (fun lam => saltedOneOfNOTRandGame (q lam) (g lam) (c lam) (A lam))
-    A hA hSqDHBound ?_ ?_
-  · intro _ lam hS hAlam hBd
-    exact airom_realRand_zero_at g hg c hunit (S lam) (A lam) hS hAlam hBd
-  · intro _ _ _ hAlam hPpos hBd
-    exact airom_realRand_pos_at g hg c hunit A hAlam hPpos hBd
+    (fun lam {_} As => saltedOneOfNOTRealGame (q lam) (g lam) (c lam) As)
+    (fun lam {_} As => saltedOneOfNOTRandGame (q lam) (g lam) (c lam) As)
+    A hA hSqDHBound
+    (fun _ lam As hAs hBd => by
+      rw [NNReal.coe_ofNat]
+      exact airom_saltedOneOfNOTRealRand_zero_of_sqdh_le (g lam) (hg lam) (c lam) (hunit lam)
+        As hAs hBd)
+    (fun _ lam hAlam hPpos hBd => by
+      rw [NNReal.coe_ofNat]
+      exact airom_saltedOneOfNOTRealRand_of_sqdh_le (g lam) (hg lam) (c lam) (hunit lam)
+        (A lam) hAlam hPpos (slack := ((lam + 1 : ℕ) : ℝ)) (by positivity) hBd)
 
 /-- Intermediate reduction step (not a standalone computational security theorem, #25914): sharp
 asymptotic `Filter.Eventually` `Negligible` lift for left-vs-right `IND-CPA` (agreeing at `c`) via
@@ -526,17 +445,21 @@ public theorem negligible_airom_saltedOneOfNOTLR_of_sqdh_le
             (T lam) ((A lam).online σ))) : ℝ) ≤ (eps d lam : ℝ)) :
     Negligible fun lam =>
       Game.advantage (saltedOneOfNOTLRGame (q lam) (g lam) (c lam) false (A lam))
-        (saltedOneOfNOTLRGame (q lam) (g lam) (c lam) true (A lam)) := by
-  refine negligible_airom_ot_aux
+        (saltedOneOfNOTLRGame (q lam) (g lam) (c lam) true (A lam)) :=
+  negligible_airom_ot_aux
     (Req := fun lam => (Fin (n lam) → BitString (mLen lam)) × (Fin (n lam) → BitString (mLen lam)))
     (coeff := (4 : ℝ≥0)) hn hT hSD hEps c g (fun lam p => p.1 (c lam))
-    (fun lam => saltedOneOfNOTLRGame (q lam) (g lam) (c lam) false (A lam))
-    (fun lam => saltedOneOfNOTLRGame (q lam) (g lam) (c lam) true (A lam))
-    A hA hSqDHBound ?_ ?_
-  · intro _ lam hS hAlam hBd
-    exact airom_lr_zero_at g hg c hunit (S lam) (A lam) hS hAlam hBd
-  · intro _ _ _ hAlam hPpos hBd
-    exact airom_lr_pos_at g hg c hunit A hAlam hPpos hBd
+    (fun lam {_} As => saltedOneOfNOTLRGame (q lam) (g lam) (c lam) false As)
+    (fun lam {_} As => saltedOneOfNOTLRGame (q lam) (g lam) (c lam) true As)
+    A hA hSqDHBound
+    (fun _ lam As hAs hBd => by
+      rw [NNReal.coe_ofNat]
+      exact airom_saltedOneOfNOTLR_zero_of_sqdh_le (g lam) (hg lam) (c lam) (hunit lam)
+        As hAs hBd)
+    (fun _ lam hAlam hPpos hBd => by
+      rw [NNReal.coe_ofNat]
+      exact airom_saltedOneOfNOTLR_of_sqdh_le (g lam) (hg lam) (c lam) (hunit lam)
+        (A lam) hAlam hPpos (slack := ((lam + 1 : ℕ) : ℝ)) (by positivity) hBd)
 
 end Asymptotic
 

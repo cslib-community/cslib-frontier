@@ -13,6 +13,8 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.Hashed
 public import CslibFrontier.Crypto.Negligible
 import CslibFrontier.Crypto.Models.AIROM.PolyLift
 import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.Bounds
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
+import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.Linarith
@@ -61,10 +63,9 @@ private theorem negligible_div_card_div_poly {S polyK : ℕ → ℕ} {Salt : ℕ
     [∀ n, Fintype (Salt n)] (hK : PolynomiallyBounded polyK)
     (hSaltS : Negligible fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)) :
     Negligible fun n => (S n : ℝ≥0) / ((Fintype.card (Salt n) : ℝ≥0) / (polyK n : ℝ≥0)) := by
-  have hle : ∀ n, (S n : ℝ≥0) / ((Fintype.card (Salt n) : ℝ≥0) / (polyK n : ℝ≥0)) ≤
-      (polyK n : ℝ≥0) * ((S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)) := fun n => by
-    rw [div_div_eq_mul_div, mul_comm, mul_div_assoc]
-  negligible using hle
+  convert hSaltS.polynomiallyBounded_mul hK using 1
+  funext n
+  rw [div_div_eq_mul_div, mul_comm (S n : ℝ≥0), mul_div_assoc]
 
 private theorem airom_slack_term_le (s sl a b d : ℕ) (hab : a ≤ b) :
     2 * Real.log 2 * ((s : ℝ) + (sl : ℝ)) * (a : ℝ) / (d : ℝ) ≤
@@ -96,21 +97,29 @@ private theorem balanced_ddh_step_le {q saltCard S n m T P : ℕ} [Fact q.Prime]
   rw [mul_add] at hbd
   linarith
 
-private theorem negligible_airom_balanced_ddh {q : ℕ → ℕ} {Salt : ℕ → Type}
+private theorem negligible_airom_balanced_ddh {q : ℕ → ℕ} {Salt X G I O_out : ℕ → Type}
     {k S m T : ℕ → ℕ} {eps_ddh : ℕ → ℕ → ℝ≥0}
     [∀ n, Fact (q n).Prime] [∀ n, Fintype (Salt n)]
     (hk : PolynomiallyBounded k) (hm : PolynomiallyBounded m) (hT : PolynomiallyBounded T)
     (hSaltS : Negligible fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
-    (hDDH_negl : ∀ d, Negligible (eps_ddh d)) (adv : ℕ → ℝ≥0)
-    (hzero : ∀ d : ℕ, ∀ᶠ n in Filter.atTop, S n = 0 →
-      (adv n : ℝ) ≤ (k n : ℝ) * (((q n : ℝ) / ((q n - 1 : ℕ) : ℝ)) * (eps_ddh d n : ℝ)))
-    (hpos : ∀ d : ℕ, ∀ᶠ n in Filter.atTop, S n ≠ 0 →
-      let P : ℕ := (n + 1) ^ (d + 1) * (S n + n + 1) * ((m n + 1) * T n + m n + 1)
-      (adv n : ℝ) ≤ (k n : ℝ) * (2 * ((P : ℝ) / (Fintype.card (Salt n) : ℝ)) +
-          ((q n : ℝ) / ((q n - 1 : ℕ) : ℝ)) * (eps_ddh d n : ℝ)) +
+    (hDDH_negl : ∀ d, Negligible (eps_ddh d))
+    (adv : ∀ n s, AIROMAdversary (Salt n × X n) (G n) s (I n) (O_out n) → ℝ≥0)
+    (cond : ∀ n s, ℕ → AIROMAdversary (Salt n × X n) (G n) s (I n) (O_out n) → ℝ → Prop)
+    (A : ∀ n, AIROMAdversary (Salt n × X n) (G n) (S n) (I n) (O_out n))
+    (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n))
+    (hDDH : ∀ d : ℕ, ∀ᶠ n in Filter.atTop,
+      let P : ℕ := if S n = 0 then 0 else
+        (n + 1) ^ (d + 1) * (S n + n + 1) * ((m n + 1) * T n + m n + 1)
+      cond n (S n) P (A n) (eps_ddh d n : ℝ))
+    (hzero : ∀ n (B : AIROMAdversary (Salt n × X n) (G n) 0 (I n) (O_out n)) (e : ℝ),
+      cond n 0 0 B e →
+      (adv n 0 B : ℝ) ≤ (k n : ℝ) * (((q n : ℝ) / ((q n - 1 : ℕ) : ℝ)) * e))
+    (hpos : ∀ n P (e : ℝ), (A n).IsQueryBounded (T n) → 1 ≤ P → cond n (S n) P (A n) e →
+      (adv n (S n) (A n) : ℝ) ≤ (k n : ℝ) * (2 * ((P : ℝ) / (Fintype.card (Salt n) : ℝ)) +
+          ((q n : ℝ) / ((q n - 1 : ℕ) : ℝ)) * e) +
         2 * Real.log 2 * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) *
           (((m n + 1) * T n + m n : ℕ) : ℝ) / (P : ℝ) + (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ))) :
-    Negligible adv := by
+    Negligible fun n => adv n (S n) (A n) := by
   let polyK : ℕ → ℕ := fun n => 2 * (k n + 1)
   have hSD := negligible_div_card_div_poly (by fun_prop : PolynomiallyBounded polyK) hSaltS
   have hε : ∀ d, Negligible fun n => (k n : ℝ≥0) * eps_ddh d n := fun d =>
@@ -119,15 +128,27 @@ private theorem negligible_airom_balanced_ddh {q : ℕ → ℕ} {Salt : ℕ → 
     (T_exp := fun n => (m n + 1) * T n + m n + 1)
     (denom := fun n => (Fintype.card (Salt n) : ℝ≥0) / (polyK n : ℝ≥0)) (c := 2)
     (by fun_prop) (fun _ => by positivity) hSD hε (fun d => ?_) (fun d => ?_)
-  · filter_upwards [hzero d] with n hzn hS0
-    refine (hzn hS0).trans ?_
+  · filter_upwards [hDDH d] with n hDDHn hS0
+    dsimp only at hDDHn
+    rw [ite_eq_left hS0] at hDDHn
+    have hz : ∀ (S' : ℕ) (_ : S' = 0)
+        (B : AIROMAdversary (Salt n × X n) (G n) S' (I n) (O_out n)),
+        cond n S' 0 B (eps_ddh d n : ℝ) →
+        (adv n S' B : ℝ) ≤
+          (k n : ℝ) * (((q n : ℝ) / ((q n - 1 : ℕ) : ℝ)) * (eps_ddh d n : ℝ)) := by
+      rintro _ rfl B hB
+      exact hzero n B _ hB
+    refine (hz (S n) hS0 (A n) hDDHn).trans ?_
     have := mul_le_mul_of_nonneg_right (div_pred_le_two (q := q n))
       (NNReal.coe_nonneg (eps_ddh d n))
     push_cast
     nlinarith [(Nat.cast_nonneg (k n) : (0 : ℝ) ≤ (k n : ℝ))]
-  · filter_upwards [hpos d] with n hpn hSpos
+  · filter_upwards [hA, hDDH d] with n hAn hDDHn hSpos
+    dsimp only at hDDHn
+    rw [ite_eq_right (Nat.pos_iff_ne_zero.mp hSpos)] at hDDHn
+    have hbd := hpos n _ _ hAn (Nat.succ_le_of_lt (by positivity)) hDDHn
     simpa only [polyK, NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_mul, NNReal.coe_ofNat]
-      using balanced_ddh_step_le (k := k n) (NNReal.coe_nonneg (eps_ddh d n)) (hpn (by omega))
+      using balanced_ddh_step_le (k := k n) (NNReal.coe_nonneg (eps_ddh d n)) hbd
 
 /-- Over a trivial group, the real hashed-output loop evaluates like any table loop. -/
 private theorem eval_hashedRealLoop_eq_tableLoop_of_subsingleton {q : ℕ} {Salt X G State : Type}
@@ -201,30 +222,6 @@ variable {q nKeys : ℕ → ℕ} {Salt X G State : ℕ → Type}
   [∀ n, Fintype (X n)] [∀ n, DecidableEq (X n)]
   [∀ n, Fintype (G n)] [∀ n, Nonempty (G n)]
 
-omit [∀ n, DecidableEq (Salt n)] [∀ n, Nonempty (Salt n)] in
-private theorem negligible_airom_unit_ddh {S m T : ℕ → ℕ} {eps_ddh : ℕ → ℕ → ℝ≥0}
-    (hm : PolynomiallyBounded m) (hT : PolynomiallyBounded T)
-    (hSaltS : Negligible fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
-    (hDDH_negl : ∀ d, Negligible (eps_ddh d))
-    (adv : ℕ → ℝ≥0)
-    (hzero : ∀ d : ℕ, ∀ᶠ n in Filter.atTop, S n = 0 →
-      (adv n : ℝ) ≤ ((q n : ℝ) / ((q n - 1 : ℕ) : ℝ)) * (eps_ddh d n : ℝ))
-    (hpos : ∀ d : ℕ, ∀ᶠ n in Filter.atTop, S n ≠ 0 →
-      let P : ℕ := (n + 1) ^ (d + 1) * (S n + n + 1) * ((m n + 1) * T n + m n + 1)
-      (adv n : ℝ) ≤ 2 * ((P : ℝ) / (Fintype.card (Salt n) : ℝ)) +
-          ((q n : ℝ) / ((q n - 1 : ℕ) : ℝ)) * (eps_ddh d n : ℝ) +
-        2 * Real.log 2 * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) *
-          (((m n + 1) * T n + m n : ℕ) : ℝ) / (P : ℝ) + (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ))) :
-    Negligible adv :=
-  negligible_airom_balanced_ddh (q := q) (Salt := Salt) (PolynomiallyBounded.const 1) hm hT
-    hSaltS hDDH_negl adv
-    (fun d => by
-      filter_upwards [hzero d] with n hzn hS0
-      simpa only [Nat.cast_one, one_mul] using hzn hS0)
-    (fun d => by
-      filter_upwards [hpos d] with n hpn hSn
-      simpa only [Nat.cast_one, one_mul] using hpn hSn)
-
 /-- Intermediate reduction step (`#25914`): sharp asymptotic `Negligible` lift for single-key
 `saltedKhPrf` along `P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * ((m n + 1) * T n + m n + 1)`. -/
 public theorem negligible_airom_saltedKhPrf_of_ddh_le {S m T : ℕ → ℕ} {eps_ddh : ℕ → ℕ → ℝ≥0}
@@ -244,29 +241,21 @@ public theorem negligible_airom_saltedKhPrf_of_ddh_le {S m T : ℕ → ℕ} {eps
     Negligible fun n =>
       Game.advantage (saltedKhPrfRealGame (q := q n) (m n) (A n))
         (saltedKhPrfIdealGame (m n) (A n)) :=
-  negligible_airom_unit_ddh (q := q) (Salt := Salt) hm hT hSaltS hDDH_negl _
-    (fun d => by
-      filter_upwards [hDDH d] with n hDDHn hS0
-      dsimp only at hDDHn
-      rw [ite_eq_left hS0] at hDDHn
-      have hz : ∀ (S' : ℕ) (_ : S' = 0)
-          (B : SaltedKhPrfAdversary (Salt n) (X n) (G n) (State n) S')
-          (_ : ∀ (O : BitFixingOracle (Salt n × X n) (G n) 0) (σ : BitString S'),
-            (Game.advantage (saltedKhPrfDDHRealGame (q := q n) (g n) (m n) O (B.online σ))
-              (saltedKhPrfDDHRandGame (q := q n) (g n) (m n) O (B.online σ)) : ℝ) ≤
-              (eps_ddh d n : ℝ)),
-          (Game.advantage (saltedKhPrfRealGame (q := q n) (m n) B)
-            (saltedKhPrfIdealGame (m n) B) : ℝ) ≤
-            ((q n : ℝ) / ((q n - 1 : ℕ) : ℝ)) * (eps_ddh d n : ℝ) := by
-        rintro _ rfl B hB
-        exact airom_saltedKhPrf_zero_le_of_ddh_le (hg n) B (hB ⟨∅, le_rfl, fun _ => 0⟩ Fin.elim0)
-      exact hz (S n) hS0 (A n) hDDHn)
-    (fun d => by
-      filter_upwards [hA, hDDH d] with n hAn hDDHn hSn
-      dsimp only at hDDHn
-      rw [ite_eq_right hSn] at hDDHn
-      exact airom_saltedKhPrf_le_of_ddh_le (hg n) (A n) hAn (Nat.succ_le_of_lt (by positivity))
-        (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) hDDHn)
+  negligible_airom_balanced_ddh (q := q) (Salt := Salt) (PolynomiallyBounded.const 1) hm hT
+    hSaltS hDDH_negl
+    (fun n _ B => Game.advantage (saltedKhPrfRealGame (q := q n) (m n) B)
+      (saltedKhPrfIdealGame (m n) B))
+    (fun n s P B e => ∀ (O : BitFixingOracle (Salt n × X n) (G n) P) (σ : BitString s),
+      (Game.advantage (saltedKhPrfDDHRealGame (q := q n) (g n) (m n) O (B.online σ))
+        (saltedKhPrfDDHRandGame (q := q n) (g n) (m n) O (B.online σ)) : ℝ) ≤ e)
+    A hA hDDH
+    (fun n B _ hB => by
+      simpa only [Nat.cast_one, one_mul] using
+        airom_saltedKhPrf_zero_le_of_ddh_le (hg n) B (hB ⟨∅, le_rfl, fun _ => 0⟩ Fin.elim0))
+    (fun n _ _ hAn hP hB => by
+      simpa only [Nat.cast_one, one_mul] using
+        airom_saltedKhPrf_le_of_ddh_le (hg n) (A n) hAn hP (slack := ((n + 1 : ℕ) : ℝ))
+          (by positivity) hB)
 
 /-- Intermediate reduction step (`#25914`): sharp asymptotic `Negligible` lift for related-key
 `saltedKhPrfRk` (ideal oracle returns `f x + delta * H (a, x)`). -/
@@ -287,30 +276,21 @@ public theorem negligible_airom_saltedKhPrfRk_of_ddh_le {S m T : ℕ → ℕ} {e
           (rkToSingle ((A n).online σ))) : ℝ) ≤ (eps_ddh d n : ℝ)) :
     Negligible fun n =>
       Game.advantage (saltedKhPrfRkRealGame (m n) (A n)) (saltedKhPrfRkIdealGame (m n) (A n)) :=
-  negligible_airom_unit_ddh (q := q) (Salt := Salt) hm hT hSaltS hDDH_negl _
-    (fun d => by
-      filter_upwards [hDDH d] with n hDDHn hS0
-      dsimp only at hDDHn
-      rw [ite_eq_left hS0] at hDDHn
-      have hz : ∀ (S' : ℕ) (_ : S' = 0)
-          (B : SaltedKhPrfRkAdversary (q n) (Salt n) (X n) (G n) (State n) S')
-          (_ : ∀ (O : BitFixingOracle (Salt n × X n) (G n) 0) (σ : BitString S'),
-            (Game.advantage (saltedKhPrfDDHRealGame (q := q n) (g n) (m n) O
-              (rkToSingle (B.online σ)))
-              (saltedKhPrfDDHRandGame (q := q n) (g n) (m n) O
-              (rkToSingle (B.online σ))) : ℝ) ≤ (eps_ddh d n : ℝ)),
-          (Game.advantage (saltedKhPrfRkRealGame (m n) B)
-            (saltedKhPrfRkIdealGame (m n) B) : ℝ) ≤
-            ((q n : ℝ) / ((q n - 1 : ℕ) : ℝ)) * (eps_ddh d n : ℝ) := by
-        rintro _ rfl B hB
-        exact airom_saltedKhPrfRk_zero_le_of_ddh_le (hg n) B (hB ⟨∅, le_rfl, fun _ => 0⟩ Fin.elim0)
-      exact hz (S n) hS0 (A n) hDDHn)
-    (fun d => by
-      filter_upwards [hA, hDDH d] with n hAn hDDHn hSn
-      dsimp only at hDDHn
-      rw [ite_eq_right hSn] at hDDHn
-      exact airom_saltedKhPrfRk_le_of_ddh_le (hg n) (A n) hAn (Nat.succ_le_of_lt (by positivity))
-        (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) hDDHn)
+  negligible_airom_balanced_ddh (q := q) (Salt := Salt) (PolynomiallyBounded.const 1) hm hT
+    hSaltS hDDH_negl
+    (fun n _ B => Game.advantage (saltedKhPrfRkRealGame (m n) B) (saltedKhPrfRkIdealGame (m n) B))
+    (fun n s P B e => ∀ (O : BitFixingOracle (Salt n × X n) (G n) P) (σ : BitString s),
+      (Game.advantage (saltedKhPrfDDHRealGame (q := q n) (g n) (m n) O
+        (rkToSingle (B.online σ)))
+        (saltedKhPrfDDHRandGame (q := q n) (g n) (m n) O (rkToSingle (B.online σ))) : ℝ) ≤ e)
+    A hA hDDH
+    (fun n B _ hB => by
+      simpa only [Nat.cast_one, one_mul] using
+        airom_saltedKhPrfRk_zero_le_of_ddh_le (hg n) B (hB ⟨∅, le_rfl, fun _ => 0⟩ Fin.elim0))
+    (fun n _ _ hAn hP hB => by
+      simpa only [Nat.cast_one, one_mul] using
+        airom_saltedKhPrfRk_le_of_ddh_le (hg n) (A n) hAn hP (slack := ((n + 1 : ℕ) : ℝ))
+          (by positivity) hB)
 
 /-- Intermediate reduction step (`#25914`): sharp asymptotic `Negligible` lift for shared-salt
 `nKeys`-key `saltedKhPrfMk` via the lazy probabilistic adapter `mkToSingleLazy` (no worst-case
@@ -334,31 +314,23 @@ public theorem negligible_airom_saltedKhPrfMk_of_ddh_le {S m T : ℕ → ℕ} {e
             (mkToSingleLazy (q := q n) (m n) j.val ((A n).online σ))) : ℝ) ≤ (eps_ddh d n : ℝ)) :
     Negligible fun n =>
       Game.advantage (saltedKhPrfMkRealGame (q := q n) (m n) (A n))
-        (saltedKhPrfMkIdealGame (q := q n) (m n) (A n)) := by
-  refine negligible_airom_balanced_ddh (q := q) (Salt := Salt) hK hm hT hSaltS hDDH_negl _
-    (fun d => ?_) (fun d => ?_)
-  · filter_upwards [hDDH d] with n hDDHn hS0
-    dsimp only at hDDHn
-    rw [ite_eq_left hS0] at hDDHn
-    have hz : ∀ (S' : ℕ) (_ : S' = 0)
-        (B : SaltedKhPrfMkAdversary (nKeys n) (Salt n) (X n) (G n) (State n) S')
-        (_ : ∀ (O : BitFixingOracle (Salt n × X n) (G n) 0) (σ : BitString S')
-          (j : Fin (nKeys n)),
-          (Game.advantage (saltedKhPrfDDHRealGame (q := q n) (g n) (m n) O
-            (mkToSingleLazy (q := q n) (m n) j.val (B.online σ)))
-            (saltedKhPrfDDHRandGame (q := q n) (g n) (m n) O
-            (mkToSingleLazy (q := q n) (m n) j.val (B.online σ))) : ℝ) ≤ (eps_ddh d n : ℝ)),
-        (Game.advantage (saltedKhPrfMkRealGame (q := q n) (m n) B)
-          (saltedKhPrfMkIdealGame (q := q n) (m n) B) : ℝ) ≤
-          (nKeys n : ℝ) * (((q n : ℝ) / ((q n - 1 : ℕ) : ℝ)) * (eps_ddh d n : ℝ)) := by
-      rintro _ rfl B hB
-      exact airom_saltedKhPrfMk_zero_le_of_ddh_le (hg n) B (hB ⟨∅, le_rfl, fun _ => 0⟩ Fin.elim0)
-    exact hz (S n) hS0 (A n) hDDHn
-  · filter_upwards [hA, hDDH d] with n hAn hDDHn hSn
-    dsimp only at hDDHn
-    rw [ite_eq_right hSn] at hDDHn
-    exact airom_saltedKhPrfMk_le_of_ddh_le (hg n) (A n) hAn (Nat.succ_le_of_lt (by positivity))
-      (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) hDDHn
+        (saltedKhPrfMkIdealGame (q := q n) (m n) (A n)) :=
+  negligible_airom_balanced_ddh (q := q) (Salt := Salt) hK hm hT hSaltS hDDH_negl
+    (fun n _ B => Game.advantage (saltedKhPrfMkRealGame (q := q n) (m n) B)
+      (saltedKhPrfMkIdealGame (q := q n) (m n) B))
+    (fun n s P B e => ∀ (O : BitFixingOracle (Salt n × X n) (G n) P) (σ : BitString s)
+        (j : Fin (nKeys n)),
+      (Game.advantage
+        (saltedKhPrfDDHRealGame (q := q n) (g n) (m n) O
+          (mkToSingleLazy (q := q n) (m n) j.val (B.online σ)))
+        (saltedKhPrfDDHRandGame (q := q n) (g n) (m n) O
+          (mkToSingleLazy (q := q n) (m n) j.val (B.online σ))) : ℝ) ≤ e)
+    A hA hDDH
+    (fun n B _ hB =>
+      airom_saltedKhPrfMk_zero_le_of_ddh_le (hg n) B (hB ⟨∅, le_rfl, fun _ => 0⟩ Fin.elim0))
+    (fun n _ _ hAn hP hB =>
+      airom_saltedKhPrfMk_le_of_ddh_le (hg n) (A n) hAn hP (slack := ((n + 1 : ℕ) : ℝ))
+        (by positivity) hB)
 
 /-- Unconditional sharp asymptotic `Negligible` lift for hashed-output `saltedKhPrfHashed`
 (holds for all computationally unbounded adversaries with no DDH/CDH assumption or `P < |G|`
@@ -377,13 +349,10 @@ public theorem negligible_airom_saltedKhPrfHashed [∀ n, DecidableEq (G n)]
   have hpolyR : PolynomiallyBounded polyR := by fun_prop
   let ε : ℕ → ℕ → ℝ≥0 := fun _ n =>
     (polyR n : ℝ≥0) / (q n : ℝ≥0) + (polyR n : ℝ≥0) / (q n : ℝ≥0)
-  have hε : ∀ d, Negligible (ε d) := fun _ => by
+  have hε : ∀ d, Negligible (ε d) := fun _ =>
     have h2 : Negligible fun n => (polyR n : ℝ≥0) / (q n : ℝ≥0) := by
-      have hle : ∀ n, (polyR n : ℝ≥0) / (q n : ℝ≥0) ≤
-          (polyR n : ℝ≥0) * ((1 : ℝ≥0) / (q n : ℝ≥0)) := fun _ => by
-        simp [div_eq_mul_inv]
-      negligible using hle
-    exact h2.add h2
+      simpa only [mul_one_div] using hq.polynomiallyBounded_mul hpolyR
+    h2.add h2
   refine negligible_of_airom_poly
     (T_exp := fun n => (m n + 1) * T n + 2 * m n + 1)
     (denom := fun n => (Fintype.card (Salt n) : ℝ≥0)) (ε := ε) (c := 1)
@@ -461,12 +430,11 @@ private example :
     (AIROMAdversary.isQueryBounded_of_forall fun _ (a, _) =>
       ((IsQueryBounded.query (a, false)).bind fun _ => .pure _ 0).mono (by omega))
     (by norm_num) (by norm_num) fun O _ => (ddh_adv_const_true (1 : ZMod 17) false O).le
-  have hSalt : Fintype.card (BitString 16) = 2 ^ 16 := by simp [BitString]
   have h2pow : (2 : ℝ) ^ (-(5 : ℝ)) = 1 / 32 := by
     rw [Real.rpow_neg zero_le_two]
     norm_num
-  have hlog : Real.log 2 ≤ 1 := by linarith [Real.log_le_sub_one_of_pos two_pos]
-  rw [hSalt, h2pow] at h
+  have hlog := Real.log_two_lt_one.le
+  rw [BitString.card, h2pow] at h
   linarith
 
 /-- Closed `T = 1` asymptotic `Negligible` non-vacuity witness on prime-order `ZMod (p n)`. -/
