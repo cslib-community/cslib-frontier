@@ -22,15 +22,16 @@ For any online adversary making `T = 0` random-oracle queries per round and any 
 budget, proves sharp unconditional `(P, 0)`-`BF-ROM` unforgeability bounds for both `EUF-CMA` and
 `SUF-CMA`:
 
-`Pr[bfromGame O (eddsaSufCmaExp g q) B] <= P_chal / (|Salt| * |F^x|) + 1 / |F|`.
-In particular this is at most `P / |Salt| + 1 / |F|`.
+`(Game.succProbability (bfromGame O (eddsaSufCmaExp g q) B) : Real) <=
+  P_chal / (|Salt| * |F^x|) + 1 / |F|`,
 
-where `P_chal = (O.fixed.filter fun d => d.isRight = true).card <= P`. At `T = 0`, the adversary
-never queries `H_nonce`, so the nonce-seed hitting term `((q + 1) * T) / |Seed|` vanishes
-identically.
+where `P_chal = (O.fixed.filter fun d => d.isRight = true).card <= P`. In particular, this is at
+most `P / |Salt| + 1 / |F|`. At `T = 0`, the adversary never queries `H_nonce`, so the nonce-seed
+hitting term `((q + 1) * T) / |Seed|` vanishes identically.
 
 ## Main results
 
+* `Cslib.Crypto.AIROM.SaltedEdDSA.bfrom_eddsaEufCma_le_eddsaSufCma`.
 * `Cslib.Crypto.AIROM.SaltedEdDSA.bfrom_eddsaSufCma_zero_le`,
   `Cslib.Crypto.AIROM.SaltedEdDSA.bfrom_eddsaSufCma_zero_le_simple`.
 * `Cslib.Crypto.AIROM.SaltedEdDSA.bfrom_eddsaEufCma_zero_le`,
@@ -39,7 +40,7 @@ identically.
 
 namespace Cslib.Crypto.AIROM.SaltedEdDSA
 
-open Cslib.Probability Cslib.ProbOracleComp
+open Cslib.Probability
 open scoped Probability
 
 section ZeroQuery
@@ -344,7 +345,8 @@ private theorem prob_detSufLoop_zero_free_le {P q : ℕ} {g : G} (hg : g ≠ 0)
   simpa [evalAgainstOracle, Probability.PMF.bind_apply_toReal] using hcyl
 
 /-- Sharp unconditional `(P, 0)`-`BF-ROM` `SUF-CMA` bound for deterministic-nonce salted EdDSA:
-`Pr[bfromGame O (eddsaSufCmaExp g q) B] <= P_chal / (|Salt| * |F^x|) + 1 / |F|`. -/
+`(Game.succProbability (bfromGame O (eddsaSufCmaExp g q) B) : Real) <=
+  P_chal / (|Salt| * |F^x|) + 1 / |F|`. -/
 public theorem bfrom_eddsaSufCma_zero_le {P q : ℕ} {g : G} (hg : g ≠ 0)
     (O : BitFixingOracle (EddsaDomain Salt Seed G M) F P)
     (B : EddsaOnline Salt Seed G M F State) (hB : ∀ c, (B c).IsQueryBounded 0) :

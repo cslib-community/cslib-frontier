@@ -33,8 +33,6 @@ where `P_nonce = (O.fixed.filter fun d => d.isLeft = true).card <= P`.
 
 namespace Cslib.Crypto.AIROM.SaltedEdDSA
 
-open Cslib.Probability
-
 section PublicTheorems
 
 variable {Salt Seed G M F State : Type}

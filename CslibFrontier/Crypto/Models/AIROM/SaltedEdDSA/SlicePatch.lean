@@ -22,7 +22,7 @@ Kept self-contained so `SaltedEdDSA` does not depend on `SaltedFDH.Defs` or `Sal
 
 namespace Cslib.Crypto.AIROM.SaltedEdDSA
 
-open Cslib.Probability Cslib.ProbOracleComp
+open Cslib.Probability
 open scoped ENNReal
 
 /-- Patch the `H_nonce(a, skSeed, -)` slice of `H` with `f : M -> F`, leaving all other
