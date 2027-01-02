@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 103 | 0 | 17 | 0 | 16 | **75.7%** | 68.7% |
 | Theorem | 309 | 9 | 2.9% | 300 | 196 | 7 | 43 | 0 | 54 | **67.7%** | 65.7% |
 | Lemma | 142 | 76 | 53.5% | 66 | 48 | 1 | 4 | 0 | 13 | **74.2%** | 34.5% |
-| Exercise | 440 | 115 | 26.1% | 325 | 194 | 8 | 20 | 1 | 102 | **62.2%** | 45.9% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **541** | **16** | **84** | **1** | **185** | **67.4%** | **53.5%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 194 | 8 | 21 | 1 | 101 | **62.2%** | 45.9% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **541** | **16** | **85** | **1** | **184** | **67.4%** | **53.5%** |
 
 ### Rationale for non-reusable items
 
@@ -36,7 +36,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 72 | 3 | 0 | 0 | 0 | **100.0%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 44 | 2 | 0 | 0 | 0 | **100.0%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 62 | 3 | 1 | 0 | 1 | **97.0%** |
-| Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 67 | 5 | 1 | 1 | 3 | **93.5%** |
+| Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 67 | 5 | 2 | 1 | 2 | **93.5%** |
 | Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 44 | 2 | 10 | 0 | 8 | **71.9%** |
 | Chapter 8 | Generalized domains | 121 | 31 (25.6%) | 90 | 12 | 0 | 30 | 0 | 48 | **13.3%** |
 | Chapter 9 | Basics of hypercontractivity | 85 | 10 (11.8%) | 75 | 33 | 0 | 10 | 0 | 32 | **44.0%** |
@@ -501,7 +501,7 @@ Audited 90 items (67 formalizable, 23 not reusable): **65 covered** (97.0% of fo
 
 ## Chapter 6: Pseudorandomness and F2-polynomials
 
-Audited 87 items (77 formalizable, 10 not reusable): **72 covered** (93.5% of formalizable; 67 direct, 5 source corrected), 1 partial, 1 source issue, 3 not located.
+Audited 87 items (77 formalizable, 10 not reusable): **72 covered** (93.5% of formalizable; 67 direct, 5 source corrected), 2 partial, 1 source issue, 2 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -587,7 +587,7 @@ Audited 87 items (77 formalizable, 10 not reusable): **72 covered** (93.5% of fo
 | Ex. 6.27, Deleting even-power rows in Theorem 6.32 to get size 2(2n)^{floor(k/2)} | Exercise | 167 | **Covered.** `Cslib.BitString.card_ne_zero_or_exists_sum_odd_pow_ne_zero`, `Cslib.BitString.exists_bchOddMatrix_kwise_indep`, and `Cslib.BitString.exists_kwise_indep_rowSpace_card_le` in [SmallBias/BCH.lean](../CslibFrontier/Probability/SmallBias/BCH.lean) (registered `odonnell-kwise-linear-bch`). |
 | Ex. 6.28, Lower bound Ω(n^{floor(k/2)}) on support size of k-wise independent distributions | Exercise | 167 | **Covered.** `Cslib.BitString.orthonormal_sampleChi_of_isKWiseSmallBias`, `Cslib.BitString.card_le_of_isKWiseSmallBias_map`, `Cslib.BitString.sum_choose_le_card_support_of_isKWiseSmallBias`, `Cslib.BitString.sum_choose_add_choose_le_card_support_of_isKWiseSmallBias_odd`, `Cslib.BitString.sum_choose_le_of_isKWiseSmallBias_map`, and `Cslib.BitString.sum_choose_add_choose_le_of_isKWiseSmallBias_map_odd` in [SmallBias/KWiseSupportBound.lean](../CslibFrontier/Probability/SmallBias/KWiseSupportBound.lean) (registered `odonnell-kwise-rao-support-bound`). |
 | Ex. 6.29, Convolution preserves fooling of translation-closed classes | Exercise | 167 | **Covered.** `Cslib.BitString.fools_xorPMF_of_translation_closed`, `Cslib.BitString.fools_xorPMF_of_forall_fools_translate`, and `Cslib.BitString.fools_xorPMF_of_lowDegree` in [SmallBias/ConvolutionFooling.lean](../CslibFrontier/Probability/SmallBias/ConvolutionFooling.lean) (registered `odonnell-convolution-preserves-fooling`). |
-| Ex. 6.30, Exact learning of degree-ℓ 𝔽_2-polynomials from random examples | Exercise | 167 | **Not located.** Sample and algorithmic exact learning of low-degree `𝔽_2`-polynomials is not located. |
+| Ex. 6.30, Exact learning of degree-ℓ 𝔽_2-polynomials from random examples | Exercise | 167 | **Partial.** Part (a) is proved in full by `Cslib.MachineLearning.UniformLearning.uniform_agree_le_of_mem_lowDegree`, `uniform_exists_ne_forall_eq_le_lowDegree`, and `uniform_exists_ne_forall_eq_le_of_sample_bound` (universal constant `C = 2`, all `n, ℓ : ℕ`, `0 < δ`). Parts (b)–(c) in [LowDegreeF2Examples.lean](../CslibFrontier/MachineLearning/UniformLearning/LowDegreeF2Examples.lean) (registered `odonnell-low-degree-f2-examples`) certify the standard Word RAM linear-solver core via `FieldElimination.solve_tall` on the monomial-evaluated sample system (`wordRAM_exactLearn_lowDegree_exec`, `uniform_sampleCountConst_failure_le`, `cost_lowDegree_const_le` in `11600 * 4^ℓ * n^(3ℓ)` instructions; `wordRAM_boosted_exactLearn_lowDegree_exec`, `uniform_boosted_lowDegree_failure_le`, `boosted_lowDegree_cost_le` in `11100 * 4^ℓ * n^(3ℓ) * log(1/δ)` instructions across `trialCount δ` independent batches); on-machine monomial-evaluation preprocessing, a single combined randomized multi-trial Word RAM loop, circuit-output decoding, and the `O(n)^{ωℓ}` remark remain open. |
 | Ex. 6.31, Prove Lemma 6.37 | Exercise | 167 | **Not reusable.** Proof-completion exercise duplicating Lemma 6.37 with no separate reusable statement. |
 | Ex. 6.32, Sharpened Lemma 6.38, Corollary 6.39, and Theorem 6.44 | Exercise | 168 | **Covered.** `Cslib.Probability.fools_nonempty_L1_of_isSmallBias` in [FourierFooling.lean](../CslibFrontier/Foundations/Probability/FourierFooling.lean) and `Cslib.BitString.IsSmallBias.fools_sq_sub_expect_sq` (part (a)), together with `Cslib.BitString.exists_sq_sub_le_one_sub_mul_fourierCoeff_sq_derandomizedBLR` and `Cslib.BitString.exists_sqrt_div_sqrt_le_abs_fourierCoeff_of_le_derandomizedBLRAcceptance` (part (b)) in [SmallBias/SharpenedFooling.lean](../CslibFrontier/Probability/SmallBias/SharpenedFooling.lean) (registered `odonnell-sharpened-small-bias-fooling-blr`). |
 | Ex. 6.33, Factor-2 improvement in Theorem 6.44 near acceptance probability 1 | Exercise | 168 | **Source issue.** While the exercise's first sentence restricts to acceptance probability near `1`, its unrestricted "Specifically" clause is formally refuted by `Cslib.BitString.exists_counterexample_odonnell_exercise_6_33` in [SmallBias/SharpenedFooling.lean](../CslibFrontier/Probability/SmallBias/SharpenedFooling.lean) (registered `odonnell-sharpened-small-bias-fooling-blr`): even at `ε = 0` (uniform `X`), `f(x) = (weight x = 1 ∨ weight x = 4)` on `Fin 4 → Bool` passes the derandomized BLR test with probability `83/128 = 1 - 45/128`, yet every Fourier coefficient of `signVal ∘ f` has magnitude at most `3/8 < √(19/64) = √(1 - 2(45/128))` (leaving the near-`1`, `δ → 0` regime untouched). |

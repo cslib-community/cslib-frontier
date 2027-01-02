@@ -692,7 +692,7 @@ theorem isSolution_minRankOfMQStackedPolar_of_mem {F : Type*} [Field F] {n m c s
     (minRankOfMQStackedPolar P pivots shifts (n - Module.finrank F O)).IsSolution
       ((mayoInputEquiv F c s).symm W) := by
   refine ⟨?_, ?_⟩
-  · intro h0
+  · intro _ h0
     apply hW_ne
     have h1 := congrArg (mayoInputEquiv F c s) h0
     simpa using h1

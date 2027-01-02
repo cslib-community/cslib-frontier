@@ -79,9 +79,10 @@ plus `3 * DualRegev.hidingError` (`DualRegev.advantage_game_le`, `DualRegev.indC
 * `DualRegev.sampleKeyInputsSerialized`, `DualRegev.adjustedPublicRowEntry`,
   `DualRegev.publicKeyFromSyndrome`, `DualRegev.secretSerialized`, `DualRegev.keyGenSerialized`:
   strict-PPT nonzero-secret and nonzero-syndrome serialized key generation.
-* `DualRegev.sampleEncCoinsSerialized`, `DualRegev.encryptEntry`,
-  `DualRegev.encryptWithCoinsSerialized`, `DualRegev.encryptSerialized`: strict-PPT validated
-  serialized encryption.
+* `DualRegev.sampleEncCoinsSerialized`, `DualRegev.encryptEntry`, `DualRegev.encryptEntryArrayImpl`,
+  `DualRegev.encryptWithCoinsSerialized`, `DualRegev.encryptWithCoinsSerializedArrayImpl`,
+  `DualRegev.encryptSerialized`: strict-PPT validated serialized encryption and its
+  `Array`-materialized `@[csimp]` compiler backends.
 * `DualRegev.decryptResidue`, `DualRegev.decryptSerialized`: polynomial-time validated serialized
   decryption returning `Option Bool`.
 * `DualRegev.lweExtractPublicKey`, `DualRegev.lweExtractChallenge`,
@@ -117,6 +118,10 @@ plus `3 * DualRegev.hidingError` (`DualRegev.advantage_game_le`, `DualRegev.indC
   `DualRegev.isPPTOn_encryptSerialized`, `DualRegev.computableInPolyTime_decryptResidue`,
   `DualRegev.computableInPolyTime_decryptSerialized`, `DualRegev.isPPT_lweDistinguisher`:
   uniform strict PPT / polynomial-time certificates.
+* `DualRegev.encryptEntry_eq_encryptEntryArrayImpl`,
+  `DualRegev.encryptWithCoinsSerialized_eq_encryptWithCoinsSerializedArrayImpl`: unconditional
+  `@[csimp]` compiler-replacement equalities eliminating linked-list traversal inside serialized
+  encryption.
 * `DualRegev.advantage_game_eq_zero_of_degenerate`,
   `DualRegev.advantage_game_le`, `DualRegev.indCPA_of_decisionLWE`: degenerate-dimension
   fail-closed advantage, concrete IND-CPA reduction bound, and asymptotic IND-CPA security under
@@ -1778,5 +1783,104 @@ theorem indCPA_of_decisionLWE {n m w η : ℕ → ℕ}
   have hhiding : Negligible (fun security => hidingError (n security) (m security) (w security)) :=
     negligible_sqrt_pow_two_div_pow_two hmargin
   negligible using advantage_game_le n m w η adversary
+
+end Cslib.Crypto.DualRegev
+
+end
+
+public section
+
+namespace Cslib.Crypto.DualRegev
+
+/-! ### Array-materialized compiled implementation (`@[csimp]`) -/
+
+/-- Read `k` low-order-first bits from `arr` starting at `base`, folding into `acc`. -/
+private def readDualBitsArr (arr : Array Bool) (base : ℕ) : ℕ → ℕ → ℕ
+  | 0, acc => acc
+  | k + 1, acc => readDualBitsArr arr base k (Nat.bit (arr.getD (base + k) false) acc)
+
+private theorem readDualBitsArr_eq (word : List Bool) (base : ℕ) :
+    ∀ (k acc : ℕ), readDualBitsArr word.toArray base k acc =
+      ((List.range k).map fun l => word.getD (base + l) false).foldr Nat.bit acc
+  | 0, _ => rfl
+  | k + 1, acc => by
+    simp only [readDualBitsArr, readDualBitsArr_eq word base k, List.range_succ, List.map_append,
+      List.map_singleton, List.foldr_append, List.foldr_cons, List.foldr_nil,
+      Array.getD_eq_getD_getElem?, List.getElem?_toArray, ← List.getD_eq_getElem?_getD]
+
+private theorem readDualBitsArr_eq_binaryEntry (cols w : ℕ) (word : List Bool) (i j : ℕ) :
+    readDualBitsArr word.toArray ((i * cols + j) * w) w 0 =
+      Cslib.Matrix.binaryEntry cols w word i j := by
+  rw [readDualBitsArr_eq, Cslib.Matrix.binaryEntry]
+  exact congrArg (List.foldr Nat.bit 0) <| List.ext_getElem (by simp) fun l hl _ => by
+    simpa using (Cslib.BitString.getElem_listRow (by simpa using hl)).symm
+
+/-- Accumulate `∑_{j < rem} binaryEntry n w pub idx j * sec[j]` from materialized arrays. -/
+private def dotRowArr (n w : ℕ) (pubArr : Array Bool) (secArr : Array ℕ) (idx : ℕ) :
+    ℕ → ℕ → ℕ
+  | 0, acc => acc
+  | j + 1, acc =>
+    let s := secArr.getD j 0
+    let acc' :=
+      if s = 0 then acc else acc + readDualBitsArr pubArr ((idx * n + j) * w) w 0 * s
+    dotRowArr n w pubArr secArr idx j acc'
+
+private theorem dotRowArr_eq (n w : ℕ) (publicWord : List Bool) (secret : List ℕ) (idx : ℕ) :
+    ∀ (rem acc : ℕ),
+      dotRowArr n w publicWord.toArray secret.toArray idx rem acc =
+        acc + ((List.range rem).map fun j =>
+          Cslib.Matrix.binaryEntry n w publicWord idx j * secret.getD j 0).sum
+  | 0, acc => by simp [dotRowArr]
+  | j + 1, acc => by
+    rw [dotRowArr, dotRowArr_eq n w publicWord secret idx j]
+    simp only [List.range_succ, List.map_append, List.map_singleton, List.sum_append,
+      List.sum_singleton, Array.getD_eq_getD_getElem?, List.getElem?_toArray,
+      ← List.getD_eq_getElem?_getD, readDualBitsArr_eq_binaryEntry]
+    split_ifs with hs
+    · simp only [hs, Nat.mul_zero, Nat.add_zero]
+    · omega
+
+/-- Array-materialized compiler implementation of `encryptEntry` (`O(|publicWord| + |secret| +
+n * w)` instead of `O(n^2 * w)` linked-list traversal). -/
+def encryptEntryArrayImpl (n w : ℕ) (publicWord : List Bool) (message : Bool)
+    (coins : SerializedEncCoins) (idx : ℕ) : ℕ :=
+  let pubArr := publicWord.toArray
+  let secArr := coins.secret.toArray
+  let dot := dotRowArr n w pubArr secArr idx n 0
+  let noise : ℤ :=
+    if idx = 0 then coins.scalarError + ((message.toNat : ℤ) * 2 ^ (w - 1))
+    else coins.error.getD (idx - 1) 0
+  (((dot : ℤ) + noise) % (2 ^ w : ℤ)).toNat
+
+/-- Proved compiler replacement of `encryptEntry` by `encryptEntryArrayImpl`. -/
+@[csimp] theorem encryptEntry_eq_encryptEntryArrayImpl :
+    @DualRegev.encryptEntry = @DualRegev.encryptEntryArrayImpl := by
+  funext n w publicWord message coins idx
+  simp only [encryptEntry, encryptEntryArrayImpl, dotRowArr_eq, Nat.zero_add]
+
+/-- Array-materialized compiler implementation of `encryptWithCoinsSerialized`: converts
+`publicWord`, `coins.secret`, and `coins.error` to `Array` once upfront and runs in
+`O(|publicWord| + |coins.secret| + |coins.error| + (m + 1) * (n + 1) * w)` time instead of
+`Theta(m^2 * n^2 * w)` linked-list traversal. -/
+def encryptWithCoinsSerializedArrayImpl (n m w : ℕ) (publicWord : List Bool) (message : Bool)
+    (coins : SerializedEncCoins) : List Bool :=
+  let pubArr := publicWord.toArray
+  let secArr := coins.secret.toArray
+  let errArr := coins.error.toArray
+  let mod : ℤ := (2 ^ w : ℤ)
+  let scalarTerm : ℤ := coins.scalarError + ((message.toNat : ℤ) * 2 ^ (w - 1))
+  (List.range (m + 1)).flatMap fun idx =>
+    let dot := dotRowArr n w pubArr secArr idx n 0
+    let noise : ℤ := if idx = 0 then scalarTerm else errArr.getD (idx - 1) 0
+    Cslib.BitString.lowBits w ((((dot : ℤ) + noise) % mod).toNat)
+
+/-- Proved compiler replacement of `encryptWithCoinsSerialized` by
+`encryptWithCoinsSerializedArrayImpl`. -/
+@[csimp] theorem encryptWithCoinsSerialized_eq_encryptWithCoinsSerializedArrayImpl :
+    @DualRegev.encryptWithCoinsSerialized = @DualRegev.encryptWithCoinsSerializedArrayImpl := by
+  funext n m w publicWord message coins
+  simp only [encryptWithCoinsSerialized, encryptWithCoinsSerializedArrayImpl, encryptEntry,
+    dotRowArr_eq, Nat.zero_add, Array.getD_eq_getD_getElem?, List.getElem?_toArray,
+    ← List.getD_eq_getElem?_getD]
 
 end Cslib.Crypto.DualRegev
