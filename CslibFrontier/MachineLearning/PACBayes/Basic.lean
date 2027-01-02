@@ -10,7 +10,6 @@ module
 public import CslibFrontier.MachineLearning.LossMinimization.Basic
 public import CslibFrontier.Probability.ChangeOfMeasure
 import CslibFrontier.Probability.SubGaussian
-import Mathlib.Probability.Moments.Variance
 
 /-!
 # McAllester's PAC-Bayes bound and its Occam corollary
@@ -91,24 +90,21 @@ section ChangeOfMeasure
 
 variable [MeasurableSpace ι]
 
-/-- Change of measure for a squared deviation: for a measurable function `g` bounded by `C`,
+/-- Change of measure for a squared deviation: for a measurable function `g`,
 `λ > 0` and `𝔼_P exp (λ g²) ≤ B`, `∫ g ∂Q ≤ √((KL(Q ‖ P) + log B) / λ)`
 [ShalevShwartzBenDavid2014, (31.2) and (31.6)]. -/
 private theorem integral_le_sqrt_klDiv_add_log {P Q : Measure ι} [IsProbabilityMeasure P]
     [IsProbabilityMeasure Q] (hQP : klDiv Q P ≠ ⊤) {g : ι → ℝ} (hgM : Measurable g)
-    {C : ℝ} (hg : ∀ i, |g i| ≤ C) {lam : ℝ} (hlam : 0 < lam) {B : ℝ}
+    {lam : ℝ} (hlam : 0 < lam) {B : ℝ}
     (hB : ∫⁻ i, ENNReal.ofReal (Real.exp (lam * g i ^ 2)) ∂P ≤ ENNReal.ofReal B) :
-    ∫ i, g i ∂Q ≤ Real.sqrt (((klDiv Q P).toReal + Real.log B) / lam) := by
-  have hsq (i : ι) : lam * g i ^ 2 ≤ lam * C ^ 2 :=
-    sq_abs (g i) ▸ mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (abs_nonneg _) (hg i) 2) hlam.le
+    Integrable g Q ∧ ∫ i, g i ∂Q ≤ Real.sqrt (((klDiv Q P).toReal + Real.log B) / lam) := by
   have hgm2 : Measurable fun i => lam * g i ^ 2 := measurable_const.mul (hgM.pow_const 2)
-  have hfQ : Integrable (fun i => lam * g i ^ 2) Q :=
-    .of_bound hgm2.aestronglyMeasurable (lam * C ^ 2)
-      (ae_of_all _ fun i => (Real.norm_of_nonneg (by positivity)).trans_le (hsq i))
+  have hfin := ne_top_of_le_ne_top ENNReal.ofReal_ne_top hB
+  have hfQ := Probability.integrable_of_lintegral_exp_ne_top hQP hgm2
+    (fun i => by positivity) hfin
   have hexpP : Integrable (fun i => Real.exp (lam * g i ^ 2)) P :=
-    .of_bound hgm2.exp.aestronglyMeasurable (Real.exp (lam * C ^ 2))
-      (ae_of_all _ fun i =>
-        (Real.norm_of_nonneg (Real.exp_pos _).le).trans_le (Real.exp_le_exp.2 (hsq i)))
+    ⟨hgm2.exp.aestronglyMeasurable,
+      (hasFiniteIntegral_iff_ofReal (ae_of_all _ fun _ => (Real.exp_pos _).le)).2 hfin.lt_top⟩
   -- Change of measure: `λ 𝔼_Q g² ≤ KL(Q ‖ P) + log 𝔼_P exp (λ g²) ≤ KL(Q ‖ P) + log B`.
   have hcm := Probability.integral_le_toReal_klDiv_add_log_integral_exp hQP hfQ hexpP
   rw [integral_const_mul] at hcm
@@ -118,10 +114,12 @@ private theorem integral_le_sqrt_klDiv_add_log {P Q : Measure ι} [IsProbability
   have hlog := Real.log_le_log hpos (hB.resolve_right (not_le.2 hpos))
   -- Jensen: `(𝔼_Q g)² ≤ 𝔼_Q g²`, since the variance is nonnegative.
   have hmem : MemLp g 2 Q :=
-    .of_bound hgM.aestronglyMeasurable C (ae_of_all _ fun i => (Real.norm_eq_abs _).trans_le (hg i))
+    (memLp_two_iff_integrable_sq hgM.aestronglyMeasurable).mpr
+      ((integrable_const_mul_iff (isUnit_iff_ne_zero.mpr hlam.ne') _).mp hfQ)
   have hjensen : (∫ i, g i ∂Q) ^ 2 ≤ ∫ i, g i ^ 2 ∂Q :=
     sub_nonneg.mp (variance_eq_sub hmem ▸ variance_nonneg g Q)
-  exact (le_abs_self _).trans (Real.abs_le_sqrt ((le_div_iff₀ hlam).2 (by nlinarith)))
+  exact ⟨hmem.integrable (by norm_num),
+    (le_abs_self _).trans (Real.abs_le_sqrt ((le_div_iff₀ hlam).2 (by nlinarith)))⟩
 
 end ChangeOfMeasure
 
@@ -167,17 +165,12 @@ section JointMeasurability
 
 variable [MeasurableSpace ι]
 
-/-- Measurability of `i ↦ trueRisk ℓ D i` from joint measurability of a `[0, 1]`-bounded loss. -/
+/-- Measurability of the population risk from joint measurability of the loss. -/
 theorem measurable_trueRisk_of_measurable {D : Measure Z} [IsProbabilityMeasure D]
-    {ℓ : ι → Z → ℝ} (hℓ : Measurable (Function.uncurry ℓ))
-    (hℓ01 : ∀ i z, ℓ i z ∈ Set.Icc (0 : ℝ) 1) :
-    Measurable (trueRisk ℓ D) := by
-  rw [show trueRisk ℓ D = fun i => (∫⁻ z, ENNReal.ofReal (ℓ i z) ∂D).toReal from funext fun i =>
-    (trueRisk_def ℓ D i).trans <|
-      integral_eq_lintegral_of_nonneg_ae (ae_of_all _ fun z => (hℓ01 i z).1)
-        (Integrable.of_mem_Icc 0 1 (hℓ.comp (measurable_const.prodMk measurable_id)).aemeasurable
-          (ae_of_all _ fun z => hℓ01 i z)).1]
-  exact hℓ.ennreal_ofReal.lintegral_prod_right.ennreal_toReal
+    {ℓ : ι → Z → ℝ} (hℓ : Measurable (Function.uncurry ℓ)) :
+    Measurable (trueRisk ℓ D) :=
+  (funext (trueRisk_def ℓ D)).symm ▸
+    (hℓ.stronglyMeasurable.integral_prod_right (ν := D)).measurable
 
 /-- Joint measurability of `(S, i) ↦ empiricalRisk ℓ S i` from joint measurability of `ℓ`. -/
 theorem measurable_empiricalRisk_prod {ℓ : ι → Z → ℝ} (hℓ : Measurable (Function.uncurry ℓ))
@@ -198,7 +191,7 @@ theorem integrable_trueRisk_of_measurable {D : Measure Z} [IsProbabilityMeasure 
     {ℓ : ι → Z → ℝ} (hℓ : Measurable (Function.uncurry ℓ))
     (hℓ01 : ∀ i z, ℓ i z ∈ Set.Icc (0 : ℝ) 1) (Q : Measure ι) [IsProbabilityMeasure Q] :
     Integrable (trueRisk ℓ D) Q :=
-  Integrable.of_mem_Icc 0 1 (measurable_trueRisk_of_measurable hℓ hℓ01).aemeasurable
+  Integrable.of_mem_Icc 0 1 (measurable_trueRisk_of_measurable hℓ).aemeasurable
     (ae_of_all _ fun i => trueRisk_mem_Icc ℓ D (hℓ01 i))
 
 /-- Integrability of `empiricalRisk ℓ S` under any probability measure `Q` on `ι`. -/
@@ -239,6 +232,36 @@ variable {D : Measure Z} [IsProbabilityMeasure D] {ℓ : ι → Z → ℝ}
 
 variable [MeasurableSpace ι]
 
+/-- Simultaneous posterior deviation bound from a uniform squared exponential moment. -/
+theorem measure_pi_exists_integral_gap_gt (hℓ : Measurable (Function.uncurry ℓ))
+    {m : ℕ} {lam B : ℝ} (hlam : 0 < lam)
+    (hmom : ∀ i, ∫⁻ S, ENNReal.ofReal (Real.exp
+      (lam * (trueRisk ℓ D i - empiricalRisk ℓ S i) ^ 2)) ∂Measure.pi (fun _ : Fin m => D)
+        ≤ ENNReal.ofReal B)
+    (P : Measure ι) [IsProbabilityMeasure P] {δ : ℝ} (hδ : 0 < δ) :
+    Measure.pi (fun _ : Fin m => D) {S | ∃ Q : Measure ι, IsProbabilityMeasure Q ∧
+      klDiv Q P ≠ ⊤ ∧ (¬ Integrable (fun i => trueRisk ℓ D i - empiricalRisk ℓ S i) Q ∨
+        Real.sqrt (((klDiv Q P).toReal + Real.log (B / δ)) / lam) <
+        ∫ i, trueRisk ℓ D i - empiricalRisk ℓ S i ∂Q)} ≤ ENNReal.ofReal δ := by
+  obtain ⟨i⟩ := nonempty_of_isProbabilityMeasure P
+  have hB : 0 < B := by
+    apply ENNReal.ofReal_pos.mp
+    refine lt_of_lt_of_le ?_ ((lintegral_mono (f := fun _ => 1) fun S => ?_).trans (hmom i))
+    · simp
+    · exact ENNReal.one_le_ofReal.mpr (Real.one_le_exp (by positivity))
+  have htr : Measurable (trueRisk ℓ D) := measurable_trueRisk_of_measurable hℓ
+  have hFm : Measurable (Function.uncurry fun (S : Fin m → Z) (i : ι) =>
+      ENNReal.ofReal (Real.exp (lam * (trueRisk ℓ D i - empiricalRisk ℓ S i) ^ 2))) :=
+    (measurable_const.mul (((htr.comp measurable_snd).sub
+      (measurable_empiricalRisk_prod hℓ m)).pow_const 2)).exp.ennreal_ofReal
+  refine (measure_mono fun S hS => ?_).trans
+    (measure_ofReal_div_le_lintegral_le_of_measurable _ P hFm hmom hB hδ)
+  obtain ⟨Q, hQ, hQP, hlt⟩ := hS
+  by_contra h
+  obtain ⟨hi, hb⟩ := integral_le_sqrt_klDiv_add_log hQP
+    (htr.sub (measurable_empiricalRisk_arg hℓ S)) hlam (B := B / δ) (le_of_not_ge h)
+  exact (hlt.resolve_left (not_not.mpr hi)).not_ge hb
+
 /-- **McAllester's PAC-Bayes bound on an arbitrary measurable hypothesis space**
 [McAllester1999], with `log (√m / δ)`: for a prior `P` on any measurable index space `ι`,
 jointly measurable losses `ℓ i z ∈ [0, 1]`, `m ≥ 2` and `δ > 0`, the samples on which some
@@ -254,28 +277,13 @@ theorem measure_pi_exists_integral_risk_gt_of_measurable
         Real.sqrt (((klDiv Q P).toReal + Real.log (Real.sqrt m / δ)) / (2 * (m - 1))) <
       ∫ i, trueRisk ℓ D i ∂Q} ≤ ENNReal.ofReal δ := by
   have hℓi (i : ι) : Measurable (ℓ i) := hℓ.comp (measurable_const.prodMk measurable_id)
-  have htr_meas : Measurable (trueRisk ℓ D) := measurable_trueRisk_of_measurable hℓ hℓ01
-  have hFm : Measurable (Function.uncurry fun (S : Fin m → Z) (i : ι) =>
-      ENNReal.ofReal (Real.exp (2 * (m - 1) * (trueRisk ℓ D i - empiricalRisk ℓ S i) ^ 2))) :=
-    ((measurable_const.mul (((htr_meas.comp measurable_snd).sub
-      (measurable_empiricalRisk_prod hℓ m)).pow_const 2))).exp.ennreal_ofReal
-  refine (measure_mono fun S hS => ?_).trans
-    (measure_ofReal_div_le_lintegral_le_of_measurable _ P hFm
-      (lintegral_exp_sq_risk_sub_le D hℓi hℓ01 (by omega))
-      (Real.sqrt_pos.2 (by positivity)) hδ)
-  obtain ⟨Q, hQ, hQP, hlt⟩ := hS
-  by_contra hB
-  rw [Set.mem_ofPred_eq, not_le] at hB
   have hlam : (0 : ℝ) < 2 * (m - 1) := by linarith [show (2 : ℝ) ≤ m from mod_cast hm]
-  have hg (i : ι) : |trueRisk ℓ D i - empiricalRisk ℓ S i| ≤ 1 := by
-    have h1 := trueRisk_mem_Icc ℓ D (hℓ01 i)
-    have h2 := empiricalRisk_mem_Icc ℓ S (hℓ01 i)
-    rw [abs_le]
-    constructor <;> linarith [h1.1, h1.2, h2.1, h2.2]
-  have hbound := integral_le_sqrt_klDiv_add_log (g := fun i => trueRisk ℓ D i - empiricalRisk ℓ S i)
-    hQP (htr_meas.sub (measurable_empiricalRisk_arg hℓ S)) hg hlam hB.le
+  refine (measure_mono fun S hS => ?_).trans (measure_pi_exists_integral_gap_gt hℓ hlam
+    (lintegral_exp_sq_risk_sub_le D hℓi hℓ01 (by omega)) P hδ)
+  obtain ⟨Q, hQ, hQP, hlt⟩ := hS
+  refine ⟨Q, hQ, hQP, Or.inr ?_⟩
   rw [integral_sub (integrable_trueRisk_of_measurable hℓ hℓ01 Q)
-    (integrable_empiricalRisk_of_measurable hℓ hℓ01 S Q)] at hbound
+    (integrable_empiricalRisk_of_measurable hℓ hℓ01 S Q)]
   linarith
 
 variable [Countable ι] [MeasurableSingletonClass ι]
