@@ -16,6 +16,7 @@ public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.Basic.Complex.Basic
 import CslibFrontier.Foundations.Probability.Gaussian.Correlated
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
+import CslibFrontier.Foundations.Probability.MarkovKernel
 import CslibFrontier.Foundations.Probability.ReverseHypercontractivity.GaussianReverseHC
 import Mathlib.Analysis.Complex.Exponential
 import Mathlib.Analysis.SpecialFunctions.Gamma.Basic
@@ -160,8 +161,7 @@ theorem measurePreserving_neg_sphereMeasure (d : ℕ) :
   ⟨(MeasurableEquiv.neg _).measurable,
     sphereMeasure_map_linearIsometryEquiv (LinearIsometryEquiv.neg ℝ)⟩
 
-/-- Coordinate extraction `WithLp.ofLp` pushes `stdGaussian Euc[n]` to `γ[Fin n]`. -/
-theorem measurePreserving_ofLp_stdGaussian (n : ℕ) :
+private theorem measurePreserving_ofLp_stdGaussian (n : ℕ) :
     MeasurePreserving (WithLp.ofLp (p := 2) (V := Fin n → ℝ)) (γE[n]) (γ[Fin n]) :=
   ⟨by fun_prop, by
     rw [← (measurePreserving_toLp_pi_gaussianReal (Fin n)).map_eq,
@@ -257,26 +257,7 @@ theorem lpMean_kernel_le {α β : Type*} [MeasurableSpace α] [MeasurableSpace �
         (integral_map hΦ.aemeasurable (hΦ.map_eq ▸ hfp.1)).symm.trans (by rw [hΦ.map_eq]))
     (inv_nonneg.mpr hp0.le)
 
-/-- Mass conservation of a measure-preserving Markov kernel on any `Integrable f μ`. -/
-theorem integral_kernel_eq {α β : Type*} [MeasurableSpace α] [MeasurableSpace β]
-    {μ : Measure α} {ν : Measure β} [IsProbabilityMeasure μ] [IsProbabilityMeasure ν]
-    {Φ : α × β → α} (hΦ : MeasurePreserving Φ (μ.prod ν) μ) {f : α → ℝ} (hf : Integrable f μ) :
-    ∫ u, ∫ y, f (Φ (u, y)) ∂ν ∂μ = ∫ u, f u ∂μ :=
-  (integral_prod (f ∘ Φ) (hΦ.integrable_comp_of_integrable hf)).symm.trans <|
-    (integral_map hΦ.aemeasurable (hΦ.map_eq.symm ▸ hf.1)).symm.trans (by rw [hΦ.map_eq])
-
-/-- Almost-everywhere linearity on differences for a measure-preserving Markov kernel. -/
-theorem kernel_sub_ae {α β : Type*} [MeasurableSpace α] [MeasurableSpace β]
-    {μ : Measure α} {ν : Measure β} [IsProbabilityMeasure μ] [IsProbabilityMeasure ν]
-    {Φ : α × β → α} (hΦ : MeasurePreserving Φ (μ.prod ν) μ)
-    {a b : α → ℝ} (ha : Integrable a μ) (hb : Integrable b μ) :
-    (fun u => ∫ y, (a - b) (Φ (u, y)) ∂ν) =ᵐ[μ]
-      fun u => (∫ y, a (Φ (u, y)) ∂ν) - ∫ y, b (Φ (u, y)) ∂ν :=
-  ((hΦ.integrable_comp_of_integrable ha).prod_right_ae.and
-    (hΦ.integrable_comp_of_integrable hb).prod_right_ae).mono fun _ ⟨h1, h2⟩ => integral_sub h1 h2
-
-/-- Almost-everywhere equal functions have identical `lpMean μ 2`. -/
-theorem lpMean_two_congr_ae {α : Type*} [MeasurableSpace α] {μ : Measure α}
+private theorem lpMean_two_congr_ae {α : Type*} [MeasurableSpace α] {μ : Measure α}
     {a b : α → ℝ} (hab : a =ᵐ[μ] b) : lpMean μ 2 a = lpMean μ 2 b := by
   simpa only [lpMean_two] using congrArg Real.sqrt
     (integral_congr_ae (hab.mono fun _ h => by simp [h]))
@@ -320,76 +301,6 @@ theorem stdGaussian_integral_norm_pow_even_ne_zero {d : ℕ} (hd : 1 ≤ d) (a :
   have := Real.Gamma_pos_of_pos (show (0 : ℝ) < (d : ℝ) / 2 by positivity)
   have := Real.Gamma_pos_of_pos (show (0 : ℝ) < (a : ℝ) + (d : ℝ) / 2 by positivity)
   positivity
-
-/-- Every even power `‖g‖^{2a}` is integrable under `stdGaussian Euc[d]` (`1 ≤ d`). -/
-theorem integrable_norm_pow_even_stdGaussian {d : ℕ} (hd : 1 ≤ d) (a : ℕ) :
-    Integrable (fun g : Euc[d] => ‖g‖ ^ (2 * a)) (γE[d]) :=
-  by_contra fun h => stdGaussian_integral_norm_pow_even_ne_zero hd a (integral_undef h)
-
-/-- First, second, and centered squared moments of `‖u‖² / d` under `stdGaussian Euc[d]` (`1 ≤ d`):
-`E[‖u‖²] = d`, `E[‖u‖² / d - 1] = 0`, and `E[(‖u‖² / d - 1)²] = 2 / d`. -/
-theorem stdGaussian_norm_sq_moments {d : ℕ} (hd : 1 ≤ d) :
-    Integrable (fun u : Euc[d] => ‖u‖) (γE[d]) ∧
-    (∫ u : Euc[d], ‖u‖ ^ 2 ∂γE[d] = (d : ℝ)) ∧
-    Integrable (fun u : Euc[d] => ‖u‖ ^ 2 / (d : ℝ) - 1) (γE[d]) ∧
-    (∫ u : Euc[d], (‖u‖ ^ 2 / (d : ℝ) - 1) ∂γE[d] = 0) ∧
-    Integrable (fun u : Euc[d] => (‖u‖ ^ 2 / (d : ℝ) - 1) ^ 2) (γE[d]) ∧
-    (∫ u : Euc[d], (‖u‖ ^ 2 / (d : ℝ) - 1) ^ 2 ∂γE[d] = 2 / (d : ℝ)) := by
-  have hd0 : (d : ℝ) ≠ 0 := by positivity
-  have h2i : Integrable (fun u : Euc[d] => ‖u‖ ^ 2) (γE[d]) :=
-    integrable_norm_pow_even_stdGaussian hd 1
-  have h4i : Integrable (fun u : Euc[d] => ‖u‖ ^ 4) (γE[d]) :=
-    integrable_norm_pow_even_stdGaussian hd 2
-  have h2 : ∫ u : Euc[d], ‖u‖ ^ 2 ∂γE[d] = (d : ℝ) := by
-    simpa using stdGaussian_integral_norm_pow_even_succ hd 0
-  have h4 : ∫ u : Euc[d], ‖u‖ ^ 4 ∂γE[d] = (d : ℝ) * ((d : ℝ) + 2) := by
-    simpa [h2, mul_comm] using stdGaussian_integral_norm_pow_even_succ hd 1
-  have h1i : Integrable (fun u : Euc[d] => ‖u‖ ^ 2 / (d : ℝ) - 1) (γE[d]) :=
-    (h2i.div_const _).sub (integrable_const 1)
-  have h2qi : Integrable (fun u : Euc[d] => (‖u‖ ^ 2 / (d : ℝ) - 1) ^ 2) (γE[d]) :=
-    ((h4i.div_const ((d : ℝ) ^ 2)).sub (h2i.const_mul (2 / (d : ℝ)))).add (integrable_const 1)
-      |>.congr (ae_of_all _ fun _ => by
-        dsimp only [Pi.add_apply, Pi.sub_apply]
-        ring)
-  refine ⟨((integrable_const (1 : ℝ)).add h2i).mono' (by fun_prop) (ae_of_all _ fun u => by
-      dsimp only [Pi.add_apply]
-      rw [Real.norm_of_nonneg (norm_nonneg _)]
-      nlinarith [sq_nonneg (‖u‖ - 1)]),
-    h2, h1i, by
-      rw [integral_sub (h2i.div_const _) (integrable_const 1), integral_div, h2, div_self hd0]
-      simp,
-    h2qi, by
-      rw [integral_congr_ae (g := fun u : Euc[d] => ‖u‖ ^ 4 / (d : ℝ) ^ 2 -
-          2 / (d : ℝ) * ‖u‖ ^ 2 + 1) (ae_of_all _ fun _ => by ring),
-        integral_add (f := fun u => ‖u‖ ^ 4 / (d : ℝ) ^ 2 - 2 / (d : ℝ) * ‖u‖ ^ 2)
-          (g := fun _ => (1 : ℝ)) ((h4i.div_const _).sub (h2i.const_mul _)) (integrable_const 1),
-        integral_sub (f := fun u => ‖u‖ ^ 4 / (d : ℝ) ^ 2) (g := fun u => 2 / (d : ℝ) * ‖u‖ ^ 2)
-          (h4i.div_const _) (h2i.const_mul _),
-        integral_div, integral_const_mul, h4, h2]
-      simp only [integral_const, Measure.real, measure_univ, ENNReal.toReal_one, smul_eq_mul,
-        mul_one]
-      field_simp [hd0]
-      ring⟩
-
-/-- Standard Gaussian directional moments on `Euc[d]`: for every unit vector `u` (`‖u‖ = 1`),
-`g ↦ ⟪u, g⟫` lies in `L²(stdGaussian Euc[d])` with `E[⟪u, g⟫] = 0` and `E[⟪u, g⟫²] = 1`. -/
-theorem stdGaussian_inner_unit_moments {d : ℕ} {u : Euc[d]} (hu : ‖u‖ = 1) :
-    MemLp (fun g : Euc[d] => ⟪u, g⟫) 2 (γE[d]) ∧
-    (∫ g : Euc[d], ⟪u, g⟫ ∂γE[d] = 0) ∧
-    (∫ g : Euc[d], ⟪u, g⟫ ^ 2 ∂γE[d] = 1) := by
-  have hproj : MeasurePreserving (fun g : Euc[d] => ⟪u, g⟫) (γE[d]) (gaussianReal 0 1) :=
-    ⟨by fun_prop, stdGaussian_map_inner_unit hu⟩
-  have hsq : ∫ t : ℝ, t ^ 2 ∂gaussianReal 0 1 = 1 := by
-    have h1 := variance_id_gaussianReal (μ := (0 : ℝ)) (v := 1)
-    rw [variance_eq_integral aemeasurable_id] at h1
-    simpa using h1
-  refine ⟨by simpa [Function.comp_def] using
-      (memLp_id_gaussianReal (μ := (0 : ℝ)) (v := 1) 2).comp_measurePreserving hproj,
-    (integral_map hproj.aemeasurable (f := id) (by fun_prop)).symm.trans (by
-      rw [hproj.map_eq]
-      simp),
-    (integral_map hproj.aemeasurable (f := fun t : ℝ => t ^ 2) (by fun_prop)).symm.trans (by
-      rw [hproj.map_eq, hsq])⟩
 
 /-- Exact `2a`-th coordinate moment `∏_{j < a} (2j + 1) / (d + 2j)` on `S^{d - 1}`. -/
 noncomputable def sphereCoordEvenMoment (d a : ℕ) : ℝ :=
@@ -895,17 +806,6 @@ theorem gaussianSphericalOp_two_function_reverseHC_antipodal {n : ℕ} (hn : 1 �
     (memLp_antipodalFlip r hg2)
   rwa [show 1 + (p - 1) = p by ring, lpMean_antipodalFlip] at h1
 
-private theorem integrable_abs_rpow_of_bounds {α : Type*} [MeasurableSpace α] {μ : Measure α}
-    [IsProbabilityMeasure μ] {q c M : ℝ} (hc : 0 ≤ c) (hcp : q < 0 → 0 < c) {u : α → ℝ}
-    (hum : Measurable u) (hu : ∀ x, c ≤ u x ∧ u x ≤ M) : Integrable (fun x => |u x| ^ q) μ :=
-  Integrable.of_bound ((continuous_abs.measurable.comp hum).pow_const q).aestronglyMeasurable
-    (max (M ^ q) (c ^ q)) (ae_of_all _ fun x => by
-      rw [Real.norm_of_nonneg (Real.rpow_nonneg (abs_nonneg _) q),
-        abs_of_nonneg (hc.trans (hu x).1)]
-      exact (lt_or_ge q 0).elim
-        (fun h => (Real.rpow_le_rpow_of_nonpos (hcp h) (hu x).1 h.le).trans (le_max_right _ _))
-        fun h => (Real.rpow_le_rpow (hc.trans (hu x).1) (hu x).2 h).trans (le_max_left _ _))
-
 private theorem integral_bounds_of_bounds {α : Type*} [MeasurableSpace α] {μ : Measure α}
     [IsProbabilityMeasure μ] {c M : ℝ} (hc : 0 ≤ c) {u : α → ℝ} (hum : Measurable u)
     (hu : ∀ x, c ≤ u x ∧ u x ≤ M) : c ≤ ∫ x, u x ∂μ ∧ ∫ x, u x ∂μ ≤ M := by
@@ -920,19 +820,19 @@ theorem lpMean_prod_le_lpMean_integral {α β : Type*} [MeasurableSpace α] [Mea
     {q c M : ℝ} (hq1 : q < 1) (hq0 : q ≠ 0) (hc : 0 ≤ c) (hcp : q < 0 → 0 < c)
     {u : α × β → ℝ} (hum : Measurable u) (hu : ∀ p, c ≤ u p ∧ u p ≤ M) :
     lpMean (μ.prod ν) q u ≤ lpMean μ q (fun x => ∫ y, u (x, y) ∂ν) := by
-  have hcomp_q := integrable_abs_rpow_of_bounds (μ := μ.prod ν) (q := q) hc hcp hum hu
+  have hcomp_q := integrable_abs_rpow_of_bounds (μ := μ.prod ν) (r := q) hc hcp hum hu
   have hm (x : α) : Measurable fun y : β => u (x, y) :=
     hum.comp (measurable_const.prodMk measurable_id)
   have hI_b (x : α) := integral_bounds_of_bounds (μ := ν) hc (hm x) fun _ => hu _
-  have hI_q := integrable_abs_rpow_of_bounds (μ := μ) (q := q) hc hcp
+  have hI_q := integrable_abs_rpow_of_bounds (μ := μ) (r := q) hc hcp
     (hum.stronglyMeasurable.integral_prod_right' (ν := ν)).measurable hI_b
   have hq_nu (x : α) : Integrable (fun y => u (x, y) ^ q) ν := by
     simpa only [abs_of_nonneg (hc.trans (hu _).1)] using
-      integrable_abs_rpow_of_bounds (μ := ν) (q := q) hc hcp (hm x) fun _ => hu _
+      integrable_abs_rpow_of_bounds (μ := ν) (r := q) hc hcp (hm x) fun _ => hu _
   have hj (x : α) : lpMean ν q (fun y => u (x, y)) ≤ ∫ y, u (x, y) ∂ν := by
     have hi1 : Integrable (fun y => u (x, y) ^ (1 : ℝ)) ν := by
       simpa only [abs_of_nonneg (hc.trans (hu _).1)] using
-        integrable_abs_rpow_of_bounds (μ := ν) (q := 1) hc (fun h => absurd h (by norm_num))
+        integrable_abs_rpow_of_bounds (μ := ν) (r := 1) hc (fun h => absurd h (by norm_num))
           (hm x) fun _ => hu _
     rcases lt_or_gt_of_ne hq0 with hqn | hqp
     · simpa only [lpMean_one, abs_of_pos ((hcp hqn).trans_le (hu _).1)] using
@@ -1066,8 +966,7 @@ private theorem integrable_coord_pow_sphereMeasure {m : ℕ} (hm : 1 ≤ m) (i :
     rw [Real.norm_eq_abs, abs_pow]
     exact pow_le_one₀ (abs_nonneg _) ((Real.norm_eq_abs _ ▸ PiLp.norm_apply_le x i).trans_eq hx))
 
-/-- Collapsing a sum over `Finset.range (k + 1)` to its even indices when odd terms vanish. -/
-theorem sum_range_eq_sum_even {M : Type*} [AddCommMonoid M] (k : ℕ) (f : ℕ → M)
+private theorem sum_range_eq_sum_even {M : Type*} [AddCommMonoid M] (k : ℕ) (f : ℕ → M)
     (hodd : ∀ j ≤ k, Odd j → f j = 0) :
     ∑ j ∈ Finset.range (k + 1), f j = ∑ a ∈ Finset.range (k / 2 + 1), f (2 * a) := by
   rw [← Finset.sum_filter_add_sum_filter_not (Finset.range (k + 1)) Even,
@@ -1087,14 +986,11 @@ theorem sum_range_eq_sum_even {M : Type*} [AddCommMonoid M] (k : ℕ) (f : ℕ �
         omega)), two_mul a⟩)
     fun _ _ => rfl).symm
 
-/-- Squared norm identity `‖(a : ℂ) + i b‖² = a² + b²` for real `a, b`. -/
-theorem sq_norm_add_I_mul_real (a b : ℝ) :
-    ‖(a : ℂ) + Complex.I * (b : ℂ)‖ ^ 2 = a ^ 2 + b ^ 2 := by
-  rw [Complex.sq_norm, Complex.normSq_apply]
-  simp [sq]
-
-/-- **Complex integral representation of `G_{k, m + 1}(r)`** ([GuruswamiLi2025, Lemma 2.1, p. 5]):
-`(G_{k, m + 1}(r) : ℂ) = ∫ x, (r + i √(1 - r²) x₀)^k ∂sphereMeasure m` for `1 ≤ m`, `|r| ≤ 1`. -/
+/-- **Complex integral representation of the polynomial `G_{k, m + 1}(r)`**:
+`(G_{k, m + 1}(r) : ℂ) = ∫ x, (r + i √(1 - r²) x₀)^k ∂sphereMeasure m` for `1 ≤ m`, `|r| ≤ 1`.
+This proves the complex integral formula for the polynomial `sphericalGegenbauer (m + 1) k r`
+(matching the expression in [GuruswamiLi2025, Lemma 2.1, p. 5]) rather than the full
+spherical-harmonic eigenvalue action of `A_r`, which stays in `SphericalHarmonics.lean`. -/
 theorem sphericalGegenbauer_eq_integral_complex {m : ℕ} (hm : 1 ≤ m) (k : ℕ) {r : ℝ}
     (hr : |r| ≤ 1) :
     (sphericalGegenbauer (m + 1) k r : ℂ) =
@@ -1139,7 +1035,11 @@ theorem abs_sphericalGegenbauer_le_one {m : ℕ} (hm : 1 ≤ m) (k : ℕ) {r : �
   have hx2 : x ⟨0, hm⟩ ^ 2 ≤ 1 := by nlinarith [(abs_le.mp hx1).1, (abs_le.mp hx1).2]
   rw [norm_pow]
   refine pow_le_one₀ (norm_nonneg _) ?_
-  rw [← sq_le_sq₀ (norm_nonneg _) zero_le_one, sq_norm_add_I_mul_real, mul_pow, Real.sq_sqrt h1r]
+  have hsq : ‖(r : ℂ) + Complex.I * (√(1 - r ^ 2) * x ⟨0, hm⟩ : ℝ)‖ ^ 2 =
+      r ^ 2 + (√(1 - r ^ 2) * x ⟨0, hm⟩) ^ 2 := by
+    rw [Complex.sq_norm, Complex.normSq_apply]
+    simp [sq]
+  rw [← sq_le_sq₀ (norm_nonneg _) zero_le_one, hsq, mul_pow, Real.sq_sqrt h1r]
   nlinarith
 
 scoped grind_pattern abs_sphericalGegenbauer_le_one => sphericalGegenbauer (m + 1) k r
