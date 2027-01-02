@@ -46,7 +46,7 @@ register_result "ggow-operator-scaling-quantum-reduction-and-soundness" where
     isRankDecreasing_barKraus_one_iff, maxRankDecreaseVia_eq, and \
     isRankDecreasing_iff_le_maxRankDecrease. Threshold dsDist < 1/n matches Gurvits Prop. 2.4 \
     (≤ 1/N) up to strictness and sharpens GGOW Thm. 2.12 (≤ 1/(n+1)); excluded completeness \
-    theorems GGOW Thm. 2.14 and Gurvits Thm. 4.6 pp. 14–15 (open in #11594). FoCM 2020 and JCSS \
+    theorems GGOW Thm. 2.14 and Gurvits Thm. 4.6 pp. 14–15. FoCM 2020 and JCSS \
     2004 journal paginations were not inspected directly."
   scope := "Covers the unconditional parts of OperatorScalingDecision: exact Algorithm G \
     soundness for arbitrary real Kraus tuples (including singular normalizations collapsing to \
@@ -58,4 +58,4 @@ register_result "ggow-operator-scaling-quantum-reduction-and-soundness" where
     capacity lower bounds and the unconditional exact-arithmetic Algorithm G stopping criterion \
     are now formalized in BlowUpWitness.lean (see ggow-unconditional-capacity-lower-bounds and \
     ggow-exact-algorithm-g-stopping-criterion), while finite-precision truncation \
-    (OperatorScalingTruncation.lean) and polynomial-time runtime remain open under #11594."
+    (OperatorScalingTruncation.lean) and polynomial-time runtime are outside this entry."
