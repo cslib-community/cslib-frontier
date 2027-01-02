@@ -26,10 +26,14 @@ register_result "infinitary-counting-logic-noncapture" where
   theorems := [
     Cslib.Logic.FO.adjMatrixSolvableGraphs_mem_P_not_infinitaryCountingDefinable
   ]
-  review := .recorded
-  reviewNote := "No separate source check is recorded yet. The locators follow the authors' copies \
-    https://people.cs.umass.edu/~immerman/pub/opt.pdf (SHA-256 8ec3a622) and \
-    https://www.cl.cam.ac.uk/~ad260/papers/abd-icalp07.pdf (SHA-256 2e72373e); the published \
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI source check by cfi-source-check (Claude Opus \
+    5.6, 2027-01-02, commit 0adf59dbfab1, \
+    https://github.com/cslib-community/cslib-frontier/pull/26306#issuecomment-8309075792; not \
+    human review) against CaiFurerImmerman1992 pp. 6 and 15-20 (authors' copy, \
+    https://people.cs.umass.edu/~immerman/pub/opt.pdf, SHA-256 8ec3a622) and \
+    AtseriasBulatovDawar2007 pp. 1-12 (author's copy, \
+    https://www.cl.cam.ac.uk/~ad260/papers/abd-icalp07.pdf, SHA-256 2e72373e). The published \
     versions were not compared."
   scope := "The query asks whether A x = 1 has a solution over the two-element field, where A is \
     the adjacency matrix of a finite simple graph and every right-hand side is one. The class is \
