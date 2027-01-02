@@ -114,7 +114,7 @@ ROM bridge modules under `CslibFrontier/Crypto/Protocols/AnonymousToken/`.
 namespace Cslib.Crypto.AnonymousToken.ACT
 
 open Cslib Cslib.Crypto Cslib.Probability
-open scoped NNReal
+open scoped NNReal BigOperators
 
 /-! ### Abstract syntax -/
 
@@ -487,6 +487,49 @@ structure ConsState (T : Types) where
 def sumForCtx {Context : Type} [DecidableEq Context]
     (entries : List (Context × ℕ)) (ctx : Context) : ℕ :=
   ((entries.filter fun e => decide (e.1 = ctx)).map Prod.snd).sum
+
+/-- Reversing the accounting list does not change `sumForCtx`. -/
+@[simp, scoped grind =] theorem sumForCtx_reverse {Context : Type} [DecidableEq Context]
+    (xs : List (Context × ℕ)) (ctx : Context) :
+    sumForCtx xs.reverse ctx = sumForCtx xs ctx := by
+  simp only [sumForCtx, List.filter_reverse, List.map_reverse, List.sum_reverse]
+
+/-- Rewrites `sumForCtx` over a mapped list as a filtered `Finset` sum over list indices. -/
+theorem sumForCtx_eq_fin_sum {Context α : Type} [DecidableEq Context] (xs : List α)
+    (ctxOf : α → Context) (valOf : α → ℕ) (ctx : Context) :
+    sumForCtx (xs.map fun a => (ctxOf a, valOf a)) ctx =
+      ∑ i ∈ Finset.univ.filter (fun i : Fin xs.length => ctxOf (xs.get i) = ctx),
+        valOf (xs.get i) := by
+  induction xs with
+  | nil => simp [sumForCtx]
+  | cons a xs ih =>
+    change sumForCtx ((ctxOf a, valOf a) :: xs.map fun b => (ctxOf b, valOf b)) ctx =
+      ∑ i ∈ Finset.univ.filter (fun i : Fin (xs.length + 1) => ctxOf ((a :: xs).get i) = ctx),
+        valOf ((a :: xs).get i)
+    rw [Finset.sum_filter, Fin.sum_univ_succ, ← Finset.sum_filter]
+    change sumForCtx ((ctxOf a, valOf a) :: xs.map fun b => (ctxOf b, valOf b)) ctx =
+      (if ctxOf a = ctx then valOf a else 0) +
+        ∑ i ∈ Finset.univ.filter (fun i : Fin xs.length => ctxOf (xs.get i) = ctx),
+          valOf (xs.get i)
+    rw [← ih]
+    by_cases hc : ctxOf a = ctx <;> simp [sumForCtx, hc]
+
+/-- An injection `g` from `S` into `T` with pointwise `wA a ≤ wB (g a)` bounds `∑ a ∈ S, wA a`
+by `∑ b ∈ T, wB b`. -/
+theorem sum_attach_le_of_inj {α β : Type} {S : Finset α} {T : Finset β}
+    (g : {a // a ∈ S} → β) (wA : α → ℕ) (wB : β → ℕ)
+    (hmem : ∀ a : {a // a ∈ S}, g a ∈ T)
+    (hinj : Function.Injective g)
+    (hle : ∀ a : {a // a ∈ S}, wA a.val ≤ wB (g a)) :
+    ∑ a ∈ S, wA a ≤ ∑ b ∈ T, wB b := by
+  classical
+  calc ∑ a ∈ S, wA a
+      = ∑ a : {a // a ∈ S}, wA a.val := (Finset.sum_attach S wA).symm
+    _ ≤ ∑ a : {a // a ∈ S}, wB (g a) := Finset.sum_le_sum fun a _ => hle a
+    _ = ∑ b ∈ Finset.univ.image g, wB b :=
+        (Finset.sum_image (f := wB) fun _ _ _ _ h => hinj h).symm
+    _ ≤ ∑ b ∈ T, wB b :=
+        Finset.sum_le_sum_of_subset (Finset.image_subset_iff.mpr fun a _ => hmem a)
 
 /-- Total credits issued in context `ctx`. -/
 def ConsState.totalIssued [DecidableEq T.Context] (st : ConsState T) (ctx : T.Context) : ℕ :=

@@ -59,7 +59,7 @@ ideal-permutation bounds for `VOLE-ACT` matching `vole-mole-rs` commit `653e0e88
   `voleAct653TagValidSetForCtx`: `100`-byte `KP800` input encodings and valid state sets.
 * `voleAct653NfSplitEquiv`, `voleAct653Com`, `voleAct653Nf`, `voleAct653Tag`,
   `voleAct653ComPermSpec`: output splits, evaluators, and `PermCommitmentSpec`.
-* `rippleCarryConstraints`, `rippleSumBit`, `rippleBalance65Constraints`, `encodeRippleCarries`:
+* `rippleCarryConstraints`, `rippleSumBit`, `rippleBalance65Constraints`:
   exact `65`-bit ripple-carry balance constraints matching `src/act/spend.rs`.
 * `VoleAct653SpendStmt`, `VoleAct653SpendWit`, `VoleAct653SpendRel`, `VoleAct653SpendAux`,
   `VoleAct653SpendCircuit`: spend relation and `3`-`KP800` `s7` MitM spend circuit.
@@ -76,8 +76,9 @@ ideal-permutation bounds for `VOLE-ACT` matching `vole-mole-rs` commit `653e0e88
   `card_voleAct653TagValidSetForCtx`: exact valid-set cardinalities (`2^256`, `2^705`, `2^449`).
 * `voleAct653Com_inj_of_noCollision`, `voleAct653Tag_inj_of_noCollision`: collision-injectivity
   bridges on `u64`-bounded balances and deltas.
-* `rippleBalance65Constraints_iff`, `voleAct653SpendCircuit_iff`, `voleAct653Scheme_correct`:
-  exact `65`-bit ripple-carry equivalence, spend-circuit equivalence, and multi-round correctness.
+* `rippleBalance65Constraints_iff`, `voleAct653SpendCircuit_iff`,
+  `voleAct653_reachableToken_bounds`, `voleAct653Scheme_correct`: exact `65`-bit ripple-carry
+  equivalence, spend-circuit equivalence, reachable-token bounds, and multi-round correctness.
 * `voleAct653Com_idealPerm_hiding_le`, `voleAct653Com_idealPerm_collision_le`,
   `voleAct653Nf_idealPerm_collision_le`, `voleAct653TagForCtx_idealPerm_collision_le`,
   `voleAct653TagForCtx_idealPerm_targetPreimage_le`, `schemeActCom_idealPerm_collision_le`,
@@ -164,23 +165,6 @@ instance : Fintype VoleAct653TagInput :=
     (by simp only [voleAct653DstTag, FixedBytes.length_toList, List.length_append,
       List.length_replicate, List.length_cons, List.length_nil])
 
-private lemma byte_of_toList_eq {s : FixedBytes 100} {xs : List Byte} (h : s.toList = xs)
-    {i : ℕ} (hi : i < 100) :
-    s ⟨i, hi⟩ = xs[i]'(h ▸ (FixedBytes.length_toList s).symm ▸ hi) := by
-  subst h
-  simp only [FixedBytes.toList, List.getElem_ofFn]
-
-private lemma toList_len_eq {m : ℕ} (x y : FixedBytes m) : x.toList.length = y.toList.length :=
-  (FixedBytes.length_toList x).trans (FixedBytes.length_toList y).symm
-
-private lemma card_range_toFinset {α γ : Type*} [Fintype α] {f : α → γ}
-    (hf : Function.Injective f) : (Set.finite_range f).toFinset.card = Fintype.card α := by
-  have heq : (Set.finite_range f).toFinset = Finset.univ.map ⟨f, hf⟩ := by
-    ext x
-    simp only [Set.Finite.mem_toFinset, Set.mem_range, Finset.mem_map, Finset.mem_univ,
-      true_and, Function.Embedding.coeFn_mk]
-  rw [heq, Finset.card_map, Finset.card_univ]
-
 private lemma card_fb (n k : ℕ) (h : 8 * n = k) : Fintype.card (FixedBytes n) = 2 ^ k := by
   rw [FixedBytes.card, h]
 
@@ -192,7 +176,7 @@ private lemma card_fb (n k : ℕ) (h : 8 * n = k) : Fintype.card (FixedBytes n) 
     simp only [pre, FixedBytes.length_toList, List.length_append, List.length_replicate]
   have hlist : (voleAct653ComState inp).toList = pre ++ voleAct653DstCom := by
     simp only [voleAct653ComState, FixedBytes.toList_ofListExact, pre]
-  rw [byte_of_toList_eq hlist (by decide), List.getElem_append_right (by omega)]
+  rw [byte_of_toList hlist (by decide), List.getElem_append_right (by omega)]
   simp only [hpre, voleAct653DstCom]
   rfl
 
@@ -206,7 +190,7 @@ private lemma card_fb (n k : ℕ) (h : 8 * n = k) : Fintype.card (FixedBytes n) 
       List.length_cons, List.length_nil]
   have hlist : (voleAct653TagState inp).toList = pre ++ voleAct653DstTag := by
     simp only [voleAct653TagState, FixedBytes.toList_ofListExact, pre]
-  rw [byte_of_toList_eq hlist (by decide), List.getElem_append_right (by omega)]
+  rw [byte_of_toList hlist (by decide), List.getElem_append_right (by omega)]
   simp only [hpre, voleAct653DstTag]
   rfl
 
@@ -221,7 +205,7 @@ private lemma card_fb (n k : ℕ) (h : 8 * n = k) : Fintype.card (FixedBytes n) 
         (List.replicate 7 0 ++ voleAct653DstTag)) := by
     rw [voleAct653TagState, FixedBytes.toList_ofListExact]
     simp only [pre, List.append_assoc, List.cons_append, List.nil_append]
-  rw [byte_of_toList_eq hlist (by decide), List.getElem_append_right (by omega)]
+  rw [byte_of_toList hlist (by decide), List.getElem_append_right (by omega)]
   simp only [hpre, Nat.sub_self, List.getElem_cons_zero]
 
 /-- Bit `704 = 8 * 88` of `voleAct653TagState` equals `inp.isInit`; bits `705..711` are `false`. -/
@@ -242,8 +226,8 @@ theorem voleAct653ComState_injective : Function.Injective voleAct653ComState := 
   rintro ⟨t₁, r₁⟩ ⟨t₂, r₂⟩ h
   have hlist := congrArg FixedBytes.toList h
   simp only [voleAct653ComState, FixedBytes.toList_ofListExact, List.append_assoc] at hlist
-  obtain ⟨ht, hlist⟩ := List.append_inj hlist (toList_len_eq t₁ t₂)
-  obtain ⟨hr, _⟩ := List.append_inj hlist (toList_len_eq r₁ r₂)
+  obtain ⟨ht, hlist⟩ := List.append_inj hlist (toList_length_eq t₁ t₂)
+  obtain ⟨hr, _⟩ := List.append_inj hlist (toList_length_eq r₁ r₂)
   exact congrArg₂ VoleAct653ComInput.mk (List.ofFn_injective ht) (List.ofFn_injective hr)
 
 /-- `voleAct653TagState` is injective on `(c, x, salt, ctxCred, isInit)`. -/
@@ -251,10 +235,10 @@ theorem voleAct653TagState_injective : Function.Injective voleAct653TagState := 
   rintro ⟨c₁, x₁, s₁, ctx₁, b₁⟩ ⟨c₂, x₂, s₂, ctx₂, b₂⟩ h
   have hlist := congrArg FixedBytes.toList h
   simp only [voleAct653TagState, FixedBytes.toList_ofListExact, List.append_assoc] at hlist
-  obtain ⟨hc, hlist⟩ := List.append_inj hlist (toList_len_eq c₁ c₂)
-  obtain ⟨hx, hlist⟩ := List.append_inj hlist (toList_len_eq x₁ x₂)
-  obtain ⟨hs, hlist⟩ := List.append_inj hlist (toList_len_eq s₁ s₂)
-  obtain ⟨hctx, hlist⟩ := List.append_inj hlist (toList_len_eq ctx₁ ctx₂)
+  obtain ⟨hc, hlist⟩ := List.append_inj hlist (toList_length_eq c₁ c₂)
+  obtain ⟨hx, hlist⟩ := List.append_inj hlist (toList_length_eq x₁ x₂)
+  obtain ⟨hs, hlist⟩ := List.append_inj hlist (toList_length_eq s₁ s₂)
+  obtain ⟨hctx, hlist⟩ := List.append_inj hlist (toList_length_eq ctx₁ ctx₂)
   obtain ⟨rfl, rfl, rfl, rfl⟩ : c₁ = c₂ ∧ x₁ = x₂ ∧ s₁ = s₂ ∧ ctx₁ = ctx₂ :=
     ⟨List.ofFn_injective hc, List.ofFn_injective hx, List.ofFn_injective hs,
       List.ofFn_injective hctx⟩
@@ -358,13 +342,13 @@ complementary `76`-byte tail (`[0..32)` followed by `[56..100)`). -/
   left_inv s := by
     funext k
     dsimp only
-    split_ifs <;> first | rfl | exact congrArg s (Fin.ext (by dsimp only; omega))
+    split_ifs <;> first | rfl | exact congrArg s (Fin.ext (by grind))
   right_inv p := by
     refine Prod.ext (funext fun i => ?_) (funext fun j => ?_)
     · dsimp only
-      split_ifs <;> first | exact congrArg p.1 (Fin.ext (by dsimp only; omega)) | omega
+      split_ifs <;> first | exact congrArg p.1 (Fin.ext (by grind)) | omega
     · dsimp only
-      split_ifs <;> first | rfl | exact congrArg p.2 (Fin.ext (by dsimp only; omega)) | omega
+      split_ifs <;> first | rfl | exact congrArg p.2 (Fin.ext (by grind)) | omega
 
 /-- First projection of `voleAct653NfSplitEquiv` reads bytes `32..56`. -/
 @[simp, scoped grind =] theorem voleAct653NfSplitEquiv_fst (s : FixedBytes 100) (i : Fin 24) :
@@ -385,10 +369,6 @@ complementary `76`-byte tail (`[0..32)` followed by `[56..100)`). -/
     (salt : FixedBytes 16) (ctxCred : FixedBytes 32) (isInit : Bool) : FixedBytes 45 :=
   (uovTargetOutputEquiv (π (voleAct653TagState
     ⟨c, natToFixedBytesLE 8 x, salt, ctxCred, isInit⟩))).1
-
-private lemma u64Max_lt_pow64 : u64Max < 2 ^ (8 * 8) := by
-  rw [show 8 * 8 = 64 from rfl]
-  exact Nat.sub_lt (Nat.two_pow_pos 64) Nat.one_pos
 
 /-- Collision-injectivity bridge for `voleAct653Com`: when `π` has no `32`-byte commitment
 collision on `voleAct653ComValidSet`, equal commitments on `u64`-bounded `(t₁, r₁)` and `(t₂, r₂)`
@@ -447,22 +427,9 @@ carry bit `k i` (`k_{i+1}`) equals `maj(a i, b i, k_{i})` with `k_0 = 0`. -/
   rippleCarryConstraints tNext d k2 ∧
   ∀ i : Fin 65, rippleSumBit t x k1 i + rippleSumBit tNext d k2 i = 0
 
-/-- Deterministic witness carry generator matching `carries(a, b)` in `src/act/spend.rs:49-57`. -/
-@[expose] def encodeRippleCarries (a b : Fin 64 → ZMod 2) : Fin 64 → ZMod 2 :=
+private def encodeRippleCarries (a b : Fin 64 → ZMod 2) : Fin 64 → ZMod 2 :=
   fun i => carryChain (i.val + 1)
     (fun j => a ⟨j.val, by omega⟩) (fun j => b ⟨j.val, by omega⟩) 0
-
-private lemma carryChain_snoc (n : ℕ) (u v : Fin (n + 1) → ZMod 2) (c0 : ZMod 2) :
-    carryChain (n + 1) u v c0 =
-      u (Fin.last n) * v (Fin.last n) + (u (Fin.last n) + v (Fin.last n)) *
-        carryChain n (fun j => u j.castSucc) (fun j => v j.castSucc) c0 := by
-  induction n generalizing c0 with
-  | zero =>
-    rw [carryChain_succ, carryChain_zero, carryChain_zero]
-    rfl
-  | succ n ih =>
-    rw [carryChain_succ, ih (fun j => u j.succ) (fun j => v j.succ), carryChain_succ]
-    rfl
 
 private lemma encodeRippleCarries_sat (a b : Fin 64 → ZMod 2) :
     rippleCarryConstraints a b (encodeRippleCarries a b) := by
@@ -500,7 +467,9 @@ private lemma ripple_sum_eq_bitsToNat {a b k : Fin 64 → ZMod 2}
       2 ^ m * (if h : m = 0 then 0 else (k ⟨m - 1, by omega⟩).val) := by
     intro m
     induction m with
-    | zero => intro _; simp
+    | zero =>
+      intro _
+      simp
     | succ m ih =>
       intro hm
       have hm64 : m < 64 := by omega
@@ -727,10 +696,6 @@ structure VoleAct653SpendCircuit {PK SK Sig : Type}
   /-- Quadratic `is_init * t_j = 0` constraint on all `64` bits of `t`. -/
   init_zero : initZeroConstraints (aux.flagByte 0) (fixedBytesToBits (natToFixedBytesLE 8 wit.t))
 
-private lemma bitsToNat_u64_le {n : ℕ} (hn : n ≤ u64Max) :
-    bitsToNat 64 (fixedBytesToBits (natToFixedBytesLE 8 n)) = n :=
-  bitsToNat_fixedBytesToBits_natToFixedBytesLE (k := 8) (Nat.lt_of_le_of_lt hn u64Max_lt_pow64)
-
 /-- Exact circuit-to-relation equivalence at `keccakP800Perm rc`:
 `∃ aux, VoleAct653SpendCircuit rc sig stmt wit aux` iff `VoleAct653SpendRel (keccakP800Perm rc) sig
 stmt wit`. -/
@@ -747,8 +712,8 @@ theorem voleAct653SpendCircuit_iff {PK SK Sig : Type}
     have hNew := (meetResidual_eq_zero_iff rc _ aux.s7ComNew).mp h.comNew_meet
     have hBal := (rippleBalance65Constraints_iff _ _ _ _).mp
       ⟨aux.carries1, aux.carries2, h.balance_ok⟩
-    rw [bitsToNat_u64_le h.t_le, bitsToNat_u64_le h.x_le, bitsToNat_u64_le h.tNext_le,
-      bitsToNat_u64_le h.debit_le] at hBal
+    rw [bitsToNat_u64 h.t_le, bitsToNat_u64 h.x_le, bitsToNat_u64 h.tNext_le,
+      bitsToNat_u64 h.debit_le] at hBal
     exact
       { t_le := h.t_le
         x_le := h.x_le
@@ -758,7 +723,7 @@ theorem voleAct653SpendCircuit_iff {PK SK Sig : Type}
         init_guard := fun hinit => by
           have hbits := (initZeroConstraints_iff_imp (h.flag_ok.1 0) _).mp h.init_zero
             (by simp only [h.flag_bit0, hinit, BitString.bitVal_true])
-          exact (bitsToNat_u64_le h.t_le).symm.trans ((bitsToNat_eq_zero_iff 64 _).mpr hbits)
+          exact (bitsToNat_u64 h.t_le).symm.trans ((bitsToNat_eq_zero_iff 64 _).mpr hbits)
         com_eq := by
           simpa only [voleAct653Com, keccakP800Perm_apply, ← hOld] using h.comOld_out
         nf_eq := by
@@ -773,8 +738,8 @@ theorem voleAct653SpendCircuit_iff {PK SK Sig : Type}
     let tnb := fixedBytesToBits (natToFixedBytesLE 8 wit.tNext)
     let db := fixedBytesToBits (natToFixedBytesLE 8 stmt.debit)
     obtain ⟨k1, k2, hbal⟩ := (rippleBalance65Constraints_iff tb xb tnb db).mpr (by
-      rw [bitsToNat_u64_le h.t_le, bitsToNat_u64_le h.x_le, bitsToNat_u64_le h.tNext_le,
-        bitsToNat_u64_le h.debit_le]
+      rw [bitsToNat_u64 h.t_le, bitsToNat_u64 h.x_le, bitsToNat_u64 h.tNext_le,
+        bitsToNat_u64 h.debit_le]
       exact h.balance_eq)
     let fb : Fin 8 → ZMod 2 := fun i => if i = 0 then BitString.bitVal (ZMod 2) wit.isInit else 0
     have hfb : flagByteConstraints fb := (flagByteConstraints_iff fb).mpr
@@ -805,7 +770,7 @@ theorem voleAct653SpendCircuit_iff {PK SK Sig : Type}
           have hinit : wit.isInit = true := by
             cases hi : wit.isInit <;> simp [fb, hi] at hb0 ⊢
           exact (bitsToNat_eq_zero_iff 64 tb).mp
-            ((bitsToNat_u64_le h.t_le).trans (h.init_guard hinit)) }⟩
+            ((bitsToNat_u64 h.t_le).trans (h.init_guard hinit)) }⟩
 
 /-! ### Concrete `vole-mole-rs` (`653e0e88`) `ACT.Scheme` and multi-round correctness -/
 
@@ -1026,18 +991,32 @@ private lemma voleAct653_reachableToken_inv {PK SK Sig SpendProof : Type}
     · rename_i hcond
       cases hfin
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
-      exact ⟨ih.keyGen_mem, ih.vk_eq_pk, by dsimp only; omega, hcap, by dsimp only; omega,
+      exact ⟨ih.keyGen_mem, ih.vk_eq_pk, show tok.t + tok.x - debit ≤ u64Max by omega, hcap,
+        show tok.t + tok.x - debit + refund = bal - debit + refund by omega,
         fun h => Bool.noConfusion h, hcond.2⟩
     · cases hfin
 
+/-- Every honest reachable token of `voleAct653Scheme` has `u64`-bounded components `t, x ≤ u64Max`
+summing to its inductively tracked credit balance `bal`. -/
+theorem voleAct653_reachableToken_bounds {PK SK Sig SpendProof : Type}
+    (π : Equiv.Perm (FixedBytes 100))
+    (sig : Signature.Scheme PK SK (FixedBytes 45) Sig)
+    (spendSys : PresentationSystem (VoleAct653SpendStmt PK) (VoleAct653SpendWit Sig) SpendProof)
+    {kt : ACT.KeyTriple PK PK SK} {ctxCred : FixedBytes 32} {bal : ℕ}
+    {tok : (voleAct653Types PK SK Sig SpendProof).Token}
+    (htok : (voleAct653Scheme π sig spendSys).ReachableToken kt ctxCred bal tok) :
+    tok.t ≤ u64Max ∧ tok.x ≤ u64Max ∧ tok.t + tok.x = bal :=
+  let h := voleAct653_reachableToken_inv π sig spendSys htok
+  ⟨h.t_le, h.x_le, h.bal_eq⟩
+
 /-- Full multi-round `ACT.Scheme.Correct` for `voleAct653Scheme` over any signature scheme `sig`
-satisfying `sig.Correct` and any complete `spendSys` matching `VoleAct653SpendRel`. -/
+satisfying `sig.Correct` and any complete `spendSys` accepting `VoleAct653SpendRel`. -/
 theorem voleAct653Scheme_correct {PK SK Sig SpendProof : Type}
     (π : Equiv.Perm (FixedBytes 100))
     (sig : Signature.Scheme PK SK (FixedBytes 45) Sig) (hSig : sig.Correct)
     (spendSys : PresentationSystem (VoleAct653SpendStmt PK) (VoleAct653SpendWit Sig) SpendProof)
     (hSpend : spendSys.Complete)
-    (hRel : ∀ stmt wit, spendSys.rel stmt wit ↔ VoleAct653SpendRel π sig stmt wit) :
+    (hRel : ∀ stmt wit, VoleAct653SpendRel π sig stmt wit → spendSys.rel stmt wit) :
     (voleAct653Scheme π sig spendSys).Correct := by
   refine ⟨⟨?_, ?_, ?_⟩, ⟨?_, ?_⟩, ⟨?_, ?_, ?_⟩⟩
   · intro c₀ ctxCred ireq? _ hc₀_le hreq
@@ -1072,8 +1051,9 @@ theorem voleAct653Scheme_correct {PK SK Sig SpendProof : Type}
     supp_cases hsreq [voleAct653Scheme, hguard, Bool.not_true, Bool.false_eq_true]
       with ⟨rNext, pf, hpf, hpair⟩
     cases hpair
-    have hver := hSpend _ _ ((hRel _ _).mpr
-      ⟨hinv.t_le, hinv.x_le, by dsimp only; omega, hfit.2.1, by dsimp only; omega,
+    have hver := hSpend _ _ (hRel _ _
+      ⟨hinv.t_le, hinv.x_le, show tok.t + tok.x - debit ≤ u64Max by omega, hfit.2.1,
+        show tok.t + tok.x = tok.t + tok.x - debit + debit by omega,
         hinv.init_guard, rfl, rfl, hinv.sig_valid, rfl⟩) pf hpf
     exact ⟨⟨voleAct653Nf π tok.t tok.r, debit, ⟨voleAct653Com π (tok.t + tok.x - debit) rNext,
       ctxCred⟩⟩, by simp [voleAct653Scheme, hinv.vk_eq_pk, hfit.2.1, hver], rfl⟩
@@ -1290,7 +1270,8 @@ private example :
     subst hpf
     exact (checkVoleAct653SpendRel_eq_true_iff π sig stmt pf).mpr
       ((voleAct653SpendCircuit_iff rc sig stmt pf).mp hrel)
-  exact ⟨voleAct653Scheme_correct π sig hSig spendSys hSpend (voleAct653SpendCircuit_iff rc sig),
+  exact ⟨voleAct653Scheme_correct π sig hSig spendSys hSpend
+      (fun stmt wit => (voleAct653SpendCircuit_iff rc sig stmt wit).mpr),
     by grind, by grind, by grind⟩
 
 end Cslib.Crypto.AnonymousToken.VoleAct
