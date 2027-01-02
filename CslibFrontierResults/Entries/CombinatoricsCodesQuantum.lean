@@ -405,26 +405,29 @@ register_result "strong-extractor-read-once-width-lower-bound" where
     pigeonhole consequence of the background definitions."
 
 register_result "gaussian-poincare-and-smooth-max-bounds" where
-  title := "Gaussian Poincaré inequality and smooth-max Gaussian bounds"
+  title := "Gaussian Poincaré inequality (bounded gradient) and finite-maximum Gaussian bounds"
   topic := "probability"
   sources := [
     { paper := Pisier1986, theorem := unverified, locator := unverified }
   ]
   theorems := [
+    Cslib.Probability.Gaussian.integral_sub_mean_sq_le_integral_norm_grad_sq_stdGaussian,
     Cslib.Probability.Gaussian.integral_sub_mean_sq_le_of_hasFDerivAt_stdGaussian,
     Cslib.Probability.Gaussian.integral_sub_mean_sq_sup'_inner_le,
     Cslib.Probability.Gaussian.integral_sup'_inner_stdGaussian_le
   ]
   review := .recorded
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review): source unavailable; \
-    Lean statements in Poincare.lean:448, :648, and :694 are internally clean and non-vacuous, but \
-    Pisier1986 (Springer LNM 1206, doi:10.1007/BFb0076302) is paywalled and could not be inspected \
-    directly. Not yet verified."
-  scope := "Under the standard d-dimensional Gaussian measure stdGaussian, proves the \
-    bounded-gradient Gaussian Poincaré inequality Var f <= L^2 via Ornstein-Uhlenbeck \
-    interpolation, its log-sum-exp smooth-max corollary Var(max_{w in S} <v_w, g>) <= L^2, \
-    and the finite-maximum expectation bound E[max_{w in S} <v_w, g>] <= sqrt(2 R log |S|)."
+  reviewNote := "Primary source Pisier1986 (Springer LNM 1206, doi:10.1007/BFb0076302) is \
+    paywalled and has not been inspected directly; not yet verified."
+  scope := "Under the standard d-dimensional Gaussian measure stdGaussian on EuclideanSpace ℝ ι, \
+    proves the Gaussian Poincaré inequality Var(f) <= E[||grad f||^2] (exact constant 1) for \
+    everywhere-differentiable functions with bounded gradient via rotational interpolation and \
+    Stein integration by parts, together with its uniform-gradient corollary Var(f) <= L^2, the \
+    variance bound Var(S.sup' hS (fun w => <v w, z>)) <= L^2 for the exact finite maximum (proved \
+    via log-sum-exp smoothing), and the finite-maximum expectation bound \
+    E[max_{w in S} <v_w, g>] <= sqrt(2 R log |S|). Regularity scope: requires \
+    everywhere-differentiable functions with bounded gradient rather than general Sobolev \
+    H^1(gamma) functions with unbounded gradient."
 
 register_result "arv-lee-gaussian-matching-cover-bound" where
   title := "Arora-Rao-Vazirani / Lee l2^2 Gaussian-width matching-cover lower bound"

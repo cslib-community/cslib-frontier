@@ -363,4 +363,65 @@ example :
     Cslib.ForMathlib.ZLattice.closeTo_map_intCast_discreteGaussianInt_uniform 2 4 (by norm_num) 0
       (1 / 2) (by norm_num) (by norm_num) (by simpa using hwidth)⟩
 
+/-! ### 4. Divergent ambient dual guard for non-full-rank submodules -/
+
+private theorem not_summable_dual_bot_real {s : ℝ} (hs : 0 < s) :
+    ¬ Summable (fun w : LinearMap.BilinForm.dualSubmodule (innerₗ ℝ) (⊥ : Submodule ℤ ℝ) ↦
+      gaussianWeight (1 / s) (w : ℝ)) := by
+  intro hsum
+  let D := LinearMap.BilinForm.dualSubmodule (innerₗ ℝ) (⊥ : Submodule ℤ ℝ)
+  have hmem (n : ℕ) : (1 / ((n : ℝ) + 1) : ℝ) ∈ D := by
+    intro y hy
+    rw [(Submodule.mem_bot ℤ).mp hy, map_zero]
+    exact zero_mem _
+  let f : ℕ → D := fun n ↦ ⟨1 / ((n : ℝ) + 1), hmem n⟩
+  have hfinj : Function.Injective f := fun a b h ↦ by
+    have hval : (1 / ((a : ℝ) + 1) : ℝ) = 1 / ((b : ℝ) + 1) := congrArg Subtype.val h
+    have hab : ((a : ℝ) + 1) = (b : ℝ) + 1 := by
+      simpa using congrArg Inv.inv hval
+    exact_mod_cast add_right_cancel hab
+  have hnat : Summable (fun n : ℕ ↦ gaussianWeight (1 / s) (f n : ℝ)) :=
+    hsum.comp_injective hfinj
+  have htend : Filter.Tendsto (fun n : ℕ ↦ gaussianWeight (1 / s) (f n : ℝ))
+      Filter.atTop (nhds 0) := hnat.tendsto_atTop_zero
+  have hge (n : ℕ) : gaussianWeight (1 / s) (1 : ℝ) ≤ gaussianWeight (1 / s) (f n : ℝ) := by
+    unfold gaussianWeight
+    apply Real.exp_le_exp.mpr
+    have hnorm : ‖(f n : ℝ)‖ ≤ ‖(1 : ℝ)‖ := by
+      change |1 / ((n : ℝ) + 1)| ≤ |(1 : ℝ)|
+      rw [abs_of_pos (by positivity), abs_one]
+      exact div_le_one_of_le₀ (by linarith) (by positivity)
+    have hsq : ‖(f n : ℝ)‖ ^ 2 ≤ ‖(1 : ℝ)‖ ^ 2 :=
+      pow_le_pow_left₀ (norm_nonneg _) hnorm 2
+    have hdiv : 0 < (1 / s) ^ 2 := by positivity
+    exact div_le_div_of_nonneg_right
+      (mul_le_mul_of_nonpos_left hsq (neg_nonpos.mpr Real.pi_pos.le)) hdiv.le
+  have h0 := ge_of_tendsto htend (Filter.Eventually.of_forall hge)
+  linarith [gaussianWeight_pos (1 / s) (1 : ℝ)]
+
+/-- Non-full-rank boundary witness: for `⊥ : Submodule ℤ ℝ`, the ambient dual contains all of `ℝ`,
+so the dual Gaussian series diverges at every `s > 0`, no positive width enters the admissible
+set of `smoothingParameter`, and `smoothingParameter ⊥ ε = 0` solely by `Real.sInf ∅ = 0`. -/
+example (ε : ℝ) :
+    {s : ℝ | 0 < s ∧
+      Summable (fun w : LinearMap.BilinForm.dualSubmodule (innerₗ ℝ) (⊥ : Submodule ℤ ℝ) ↦
+        gaussianWeight (1 / s) (w : ℝ)) ∧
+      ZLattice.gaussianMass
+        (LinearMap.BilinForm.dualSubmodule (innerₗ ℝ) (⊥ : Submodule ℤ ℝ)) (1 / s) 0 - 1 ≤ ε} =
+      ∅ ∧
+      ZLattice.smoothingParameter (⊥ : Submodule ℤ ℝ) ε = 0 := by
+  have hempty :
+      {s : ℝ | 0 < s ∧
+        Summable (fun w : LinearMap.BilinForm.dualSubmodule (innerₗ ℝ) (⊥ : Submodule ℤ ℝ) ↦
+          gaussianWeight (1 / s) (w : ℝ)) ∧
+        ZLattice.gaussianMass
+          (LinearMap.BilinForm.dualSubmodule (innerₗ ℝ) (⊥ : Submodule ℤ ℝ)) (1 / s) 0 - 1 ≤ ε} =
+        ∅ := by
+    ext s
+    simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false]
+    rintro ⟨hs, hsum, _⟩
+    exact not_summable_dual_bot_real hs hsum
+  exact ⟨hempty, Cslib.ForMathlib.ZLattice.smoothingParameter_eq_zero_of_forall_not_summable _
+    (fun _ hs ↦ not_summable_dual_bot_real hs) ε⟩
+
 end CslibFrontierTests.DiscreteGaussian
