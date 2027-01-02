@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Noise
 public import CslibFrontier.Foundations.Probability.FinDist
 public import CslibFrontier.Foundations.Probability.ReverseHypercontractivity.MarkovLogSob
 import Mathlib.Analysis.Calculus.Deriv.Prod
+import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
 import Mathlib.Tactic.FieldSimp
@@ -29,8 +30,7 @@ Formalizes Sections 3 (Lemma 3.5), 7, and 8 of Mossel, Oleszkiewicz, and Sen
 
 * `simpleSemigroup`, `simpleSemigroup_semigroup`, `simpleSemigroup_satisfiesPLogSob_one`,
   `simpleSemigroup_pi_satisfiesPLogSob`, `simpleSemigroup_pi_reverseHC` (Lemma 3.5, Cors 1.9, 1.11).
-* `simplePsi`, `simplePsi_def`, `simplePsi_comp_le`, `simplePsi_scale_le`,
-  `simpleSemigroup_reverseHC_nonpos`, `simpleSemigroup_reverseHC_nonneg`,
+* `simpleSemigroup_reverseHC_nonpos`, `simpleSemigroup_reverseHC_nonneg`,
   `simpleSemigroup_pi_reverseHC_nonpos`, `simpleSemigroup_pi_reverseHC_nonneg`,
   `simpleSemigroup_pi_two_function_reverseHC` (Thm 1.12),
   `simpleSemigroup_pi_uniformBool_semigroup_eq_noiseOp`, `noiseOp_reverseHC_zero`.
@@ -208,17 +208,23 @@ theorem simpleSemigroup_satisfiesPLogSob_one (μ : FinDist ℝ α) (hpos : ∀ x
     μ.expect (fun x => Real.log (f x)) ≤ Real.log (μ.expect f))
     (μ.expect_nonneg fun x => (hf x).le)]
 
-/-- `r`-log-Sobolev (`C = 4`) for `simpleSemigroup` on `[0, 1]` [MosselOleszkiewiczSen2013]. -/
+/-- `r`-log-Sobolev (`C = 4`) for `simpleSemigroup` (`r ≤ 1`) [MosselOleszkiewiczSen2013]. -/
 theorem simpleSemigroup_satisfiesPLogSob (μ : FinDist ℝ α) (hpos : ∀ x, 0 < μ.pmf x) {r : ℝ}
-    (hr0 : 0 ≤ r) (hr1 : r ≤ 1) : (simpleSemigroup μ hpos).SatisfiesPLogSob r 4 :=
-  (simpleSemigroup_satisfiesPLogSob_one μ hpos).mono hr0 hr1 (by norm_num)
+    (hr1 : r ≤ 1) : (simpleSemigroup μ hpos).SatisfiesPLogSob r 4 := by
+  rcases le_or_gt 0 r with hr0 | hr0
+  · exact (simpleSemigroup_satisfiesPLogSob_one μ hpos).mono hr0 hr1 (by norm_num)
+  · have hr' : r < 1 := hr0.trans zero_lt_one
+    simpa only [conjExponent_involutive hr'.ne] using
+      ((simpleSemigroup_satisfiesPLogSob_one μ hpos).mono (conjExponent_pos_of_neg hr0).le
+        (conjExponent_lt_one_of_lt_one hr').le (by norm_num)).conjExponent
+        (conjExponent_ne_one hr'.ne)
 
 /-- `r`-log-Sobolev (`C = 4`) for products of simple semigroups [MosselOleszkiewiczSen2013]. -/
 theorem simpleSemigroup_pi_satisfiesPLogSob (μ : ∀ i, FinDist ℝ (γ i))
-    (hpos : ∀ i x, 0 < (μ i).pmf x) {r : ℝ} (hr0 : 0 ≤ r) (hr1 : r ≤ 1) :
+    (hpos : ∀ i x, 0 < (μ i).pmf x) {r : ℝ} (hr1 : r ≤ 1) :
     Sπ[μ, hpos].SatisfiesPLogSob r 4 :=
   FiniteMarkovSemigroup.SatisfiesPLogSob.pi (C_i := fun _ => 4) (fun _ => le_rfl) fun i =>
-    simpleSemigroup_satisfiesPLogSob (μ i) (hpos i) hr0 hr1
+    simpleSemigroup_satisfiesPLogSob (μ i) (hpos i) hr1
 
 /-- Reverse hypercontractivity for products of simple semigroups [MosselOleszkiewiczSen2013]. -/
 theorem simpleSemigroup_pi_reverseHC (μ : ∀ i, FinDist ℝ (γ i)) (hpos : ∀ i x, 0 < (μ i).pmf x)
@@ -228,7 +234,7 @@ theorem simpleSemigroup_pi_reverseHC (μ : ∀ i, FinDist ℝ (γ i)) (hpos : �
   have h4 : (4 : ℝ) / 4 = 1 := by norm_num
   simpa only [FiniteMarkovSemigroup.pi_dist, simpleSemigroup_dist, h4, one_mul] using
     Sπ[μ, hpos].reverseHC_of_satisfiesPLogSob le_rfl
-      (simpleSemigroup_pi_satisfiesPLogSob μ hpos zero_le_one le_rfl) hqp hp1
+      (simpleSemigroup_pi_satisfiesPLogSob μ hpos le_rfl) hqp hp1
       (by simpa only [h4, one_mul] using ht) hf
 
 private theorem simpleSemigroup_pi_semigroup_eq_sum [∀ i, DecidableEq (γ i)]
@@ -286,16 +292,7 @@ private theorem simpleSemigroup_pi_semigroup_eq_sum [∀ i, DecidableEq (γ i)]
 
 /-! ### Section 7: Sharp simple-semigroup reverse hypercontractivity (MOS13 Thm 1.12, Cor 7.2) -/
 
-/-- Auxiliary potential `Ψ_s(x) = (1 + s x - (1 + x)^s) / s` [MosselOleszkiewiczSen2013, p. 16]. -/
-noncomputable def simplePsi (s x : ℝ) : ℝ := (1 + s * x - (1 + x) ^ s) / s
-
-/-- Defining equation for `simplePsi`. -/
-@[scoped grind =]
-theorem simplePsi_def (s x : ℝ) : simplePsi s x = (1 + s * x - (1 + x) ^ s) / s := by rfl
-
-/-- At `x = 0`, `simplePsi s 0 = 0`. -/
-@[simp, scoped grind =]
-theorem simplePsi_zero (s : ℝ) : simplePsi s 0 = 0 := by simp [simplePsi]
+private noncomputable def simplePsi (s x : ℝ) : ℝ := (1 + s * x - (1 + x) ^ s) / s
 
 private theorem hasDerivAt_simplePsi {s x : ℝ} (hs : s ≠ 0) (hx : -1 < x) :
     HasDerivAt (simplePsi s) (1 - (1 + x) ^ (s - 1)) x :=
@@ -311,18 +308,30 @@ private theorem hasDerivAt_simplePsi_deriv {s x : ℝ} (hx : -1 < x) :
       ((hasDerivAt_const x (1 : ℝ)).fun_add (hasDerivAt_id' x)).rpow_const (p := s - 1)
         (Or.inl (by linarith)))).congr_deriv (by ring)
 
-/-- Comparison `simplePsi q ((2 - p) / (2 - q) * x) ≤ simplePsi p x` for `q < p < 0`. -/
-theorem simplePsi_comp_le {p q x : ℝ} (hqp : q < p) (hp0 : p < 0) (hx : -1 < x) :
+private theorem convexOn_Ioi_neg_one_min_zero {h h' h'' : ℝ → ℝ}
+    (hh : ∀ y > -1, HasDerivAt h (h' y) y) (hh' : ∀ y > -1, HasDerivAt h' (h'' y) y)
+    (hh'' : ∀ y > -1, 0 ≤ h'' y) (h'0 : h' 0 = 0) :
+    ConvexOn ℝ (Set.Ioi (-1 : ℝ)) h ∧ ∀ x > -1, h 0 ≤ h x :=
+  have hc := convexOn_of_hasDerivWithinAt2_nonneg (convex_Ioi (-1 : ℝ))
+    (fun y hy => (hh y hy).continuousAt.continuousWithinAt)
+    (fun y hy => (hh y (interior_subset hy)).hasDerivWithinAt)
+    (fun y hy => (hh' y (interior_subset hy)).hasDerivWithinAt) fun y hy =>
+      hh'' y (interior_subset hy)
+  ⟨hc, fun _ hx => hc.isMinOn_of_rightDeriv_eq_zero
+    ((isOpen_Ioi (a := (-1 : ℝ))).interior_eq.symm ▸ (by norm_num : (-1 : ℝ) < 0))
+    (((hh 0 (by norm_num)).hasDerivWithinAt.derivWithin (uniqueDiffWithinAt_Ioi 0)).trans h'0) hx⟩
+
+private theorem simplePsi_comp_le {p q x : ℝ} (hqp : q ≤ p) (hp0 : p < 0) (hx : -1 < x) :
     simplePsi q ((2 - p) / (2 - q) * x) ≤ simplePsi p x := by
-  set θ := (2 - p) / (2 - q)
+  let θ := (2 - p) / (2 - q)
   have hθ0 : 0 < θ := div_pos (by linarith) (by linarith)
-  have hθ1 : θ < 1 := (div_lt_one (by linarith)).mpr (by linarith)
+  have hθ1 : θ ≤ 1 := (div_le_one (by linarith)).mpr (by linarith)
   have hθx (y : ℝ) (hy : -1 < y) : -1 < θ * y := by rcases le_or_gt 0 y with h | h <;> nlinarith
-  set h : ℝ → ℝ := fun y => simplePsi p y - simplePsi q (θ * y)
-  set h' : ℝ → ℝ := fun y => (1 - (1 + y) ^ (p - 1)) - θ * (1 - (1 + θ * y) ^ (q - 1))
+  let h (y : ℝ) := simplePsi p y - simplePsi q (θ * y)
+  let h' (y : ℝ) := (1 - (1 + y) ^ (p - 1)) - θ * (1 - (1 + θ * y) ^ (q - 1))
   have hh (y : ℝ) (hy : -1 < y) : HasDerivAt h (h' y) y := by
     simpa only [Function.comp_def, mul_one, mul_comm _ θ] using
-      (hasDerivAt_simplePsi hp0.ne hy).fun_sub ((hasDerivAt_simplePsi (hqp.trans hp0).ne
+      (hasDerivAt_simplePsi hp0.ne hy).fun_sub ((hasDerivAt_simplePsi (hqp.trans_lt hp0).ne
         (hθx y hy)).comp y ((hasDerivAt_id' y).const_mul θ))
   have hh' (y : ℝ) (hy : -1 < y) : HasDerivAt h'
       ((1 - p) * (1 + y) ^ (p - 2) - θ ^ 2 * ((1 - q) * (1 + θ * y) ^ (q - 2))) y :=
@@ -332,61 +341,30 @@ theorem simplePsi_comp_le {p q x : ℝ} (hqp : q < p) (hp0 : p < 0) (hx : -1 < x
     rw [div_pow, div_mul_eq_mul_div, div_le_iff₀ (sq_pos_of_pos (by linarith : 0 < 2 - q))]
     nlinarith [show (1 - p) * (2 - q) ^ 2 - (2 - p) ^ 2 * (1 - q) =
       (p - q) * ((1 - p) * (1 - q) - 1) by ring, show 0 < (1 - p) * (1 - q) - 1 by nlinarith]
-  have hh'_mono : MonotoneOn h' (Set.Ioi (-1 : ℝ)) :=
-    monotoneOn_of_hasDerivWithinAt_nonneg (convex_Ioi (-1 : ℝ))
-      (fun y hy => (hh' y hy).continuousAt.continuousWithinAt)
-      (fun y hy => (hh' y (interior_subset hy)).hasDerivWithinAt) fun y hy => by
-        have hy' : -1 < y := interior_subset hy
-        have h1y : 0 < 1 + y := by linarith
-        have h1θy : 0 < 1 + θ * y := by linarith [hθx y hy']
-        have hneg : (1 + θ * y) ^ (q - 2) ≤ (1 + y) ^ (p - 2) := by
-          rw [show q - 2 = -(2 - q) by ring, show p - 2 = -(2 - p) by ring,
-            Real.rpow_neg h1θy.le, Real.rpow_neg h1y.le]
-          exact inv_anti₀ (Real.rpow_pos_of_pos h1y _) <|
-            (by rw [← Real.rpow_mul h1y.le, div_mul_cancel₀ _ (by linarith : 2 - q ≠ 0)] :
-              (1 + y) ^ (2 - p) = ((1 + y) ^ θ) ^ (2 - q)) ▸ Real.rpow_le_rpow
-                (Real.rpow_nonneg h1y.le θ) (by simpa only [mul_comm θ y] using
-                  rpow_one_add_le_one_add_mul_self hy'.le hθ0.le hθ1.le) (by linarith)
-        linarith [mul_le_mul hcoeff hneg (Real.rpow_nonneg h1θy.le _) (by linarith)]
-  suffices 0 ≤ h x from sub_nonneg.mp this
-  have hmvt {a b : ℝ} (hab : a < b) (ha : -1 < a) :
-      ∃ c ∈ Set.Ioo a b, h' c = (h b - h a) / (b - a) :=
-    exists_hasDerivAt_eq_slope h h' hab
-      (fun y hy => (hh y (by linarith [hy.1])).continuousAt.continuousWithinAt)
-      fun y hy => hh y (by linarith [hy.1])
-  rcases lt_trichotomy x 0 with hx0 | rfl | hx0
-  · obtain ⟨c, ⟨hxc, hc0⟩, hc⟩ := hmvt hx0 hx
-    rw [show h 0 = 0 by simp [h], zero_sub, eq_div_iff (by linarith)] at hc
-    nlinarith [(by simp [h'] : h' 0 = 0) ▸
-      hh'_mono (show -1 < c by linarith) (show (-1 : ℝ) < 0 by norm_num) hc0.le]
-  · simp [h]
-  · obtain ⟨c, ⟨h0c, _⟩, hc⟩ := hmvt hx0 (by norm_num)
-    rw [show h 0 = 0 by simp [h], sub_zero, sub_zero, eq_div_iff hx0.ne'] at hc
-    nlinarith [(by simp [h'] : h' 0 = 0) ▸
-      hh'_mono (show (-1 : ℝ) < 0 by norm_num) (show -1 < c by linarith) h0c.le]
+  have hmin := (convexOn_Ioi_neg_one_min_zero hh hh' (fun y hy => by
+    have h1y : 0 < 1 + y := by linarith
+    have hneg : (1 + θ * y) ^ (q - 2) ≤ (1 + y) ^ (p - 2) :=
+      (Real.rpow_le_rpow_of_nonpos (Real.rpow_pos_of_pos h1y θ)
+        (by simpa only [mul_comm θ y] using
+          rpow_one_add_le_one_add_mul_self hy.le hθ0.le hθ1) (by linarith)).trans_eq <| by
+        rw [← Real.rpow_mul h1y.le]
+        exact congrArg ((1 + y) ^ ·) (by
+          dsimp only [θ]
+          field_simp [(show 2 - q ≠ 0 by linarith)]
+          ring)
+    linarith [mul_le_mul hcoeff hneg (Real.rpow_nonneg (by linarith [hθx y hy]) _)
+      (by linarith)]) (by simp [h'])).2 x hx
+  exact sub_nonneg.mp (by simpa [h, simplePsi] using hmin)
 
-/-- Monotonicity of `simplePsi` under contraction `α ∈ [0, 1]` for `s < 0`. -/
-theorem simplePsi_scale_le {s α x : ℝ} (hs : s < 0) (hα0 : 0 ≤ α) (hα1 : α ≤ 1)
+private theorem simplePsi_scale_le {s α x : ℝ} (hs : s < 0) (hα0 : 0 ≤ α) (hα1 : α ≤ 1)
     (hx : -1 < x) : simplePsi s (α * x) ≤ simplePsi s x := by
-  have h1x : 0 < 1 + x := by linarith
-  have h1s : 1 - s ≠ 0 := by linarith
-  have hgm := Real.geom_mean_le_arith_mean2_weighted (div_nonneg (by linarith : 0 ≤ -s)
-    (by linarith : 0 ≤ 1 - s)) (div_nonneg zero_le_one (by linarith : 0 ≤ 1 - s)) h1x.le
-    (Real.rpow_nonneg h1x.le s) (by rw [← add_div, neg_add_eq_sub, div_self h1s])
-  rw [← Real.rpow_mul h1x.le, ← Real.rpow_add h1x,
-    show -s / (1 - s) + s * (1 / (1 - s)) = 0 by ring, Real.rpow_zero] at hgm
-  have hmul := mul_le_mul_of_nonneg_left hgm (by linarith : 0 ≤ 1 - s)
-  rw [show (1 - s) * (-s / (1 - s) * (1 + x) + 1 / (1 - s) * (1 + x) ^ s) =
-    -s * (1 + x) + (1 + x) ^ s by field_simp [h1s], mul_one] at hmul
-  have hconv : (1 + α * x) ^ s ≤ (1 - α) + α * (1 + x) ^ s :=
-    ((Real.rpow_le_rpow_of_nonpos (Real.rpow_pos_of_pos h1x α)
-      (by simpa only [mul_comm α x] using rpow_one_add_le_one_add_mul_self hx.le hα0 hα1)
-      hs.le).trans_eq (by rw [← Real.rpow_mul h1x.le, mul_comm α s, Real.rpow_mul h1x.le])).trans
-      (by
-        simpa using Real.geom_mean_le_arith_mean2_weighted (sub_nonneg.mpr hα1) hα0 zero_le_one
-          (Real.rpow_nonneg h1x.le s) (by ring))
-  rw [simplePsi, simplePsi, ← sub_nonneg, ← sub_div]
-  exact div_nonneg_of_nonpos (by nlinarith) hs.le
+  obtain ⟨hc, hmin⟩ := convexOn_Ioi_neg_one_min_zero (fun _ hy => hasDerivAt_simplePsi hs.ne hy)
+    (fun _ hy => hasDerivAt_simplePsi_deriv hy)
+    (fun _ hy => mul_nonneg (by linarith) (Real.rpow_nonneg (by linarith) _)) (by simp)
+  have h0 : 0 ≤ simplePsi s x := by simpa [simplePsi] using hmin x hx
+  have hle := hc.2 (by norm_num : (-1 : ℝ) < 0) hx (sub_nonneg.mpr hα1) hα0 (sub_add_cancel 1 α)
+  simp only [smul_eq_mul, mul_zero, zero_add, show simplePsi s 0 = 0 by simp [simplePsi]] at hle
+  nlinarith
 
 private theorem simpleSemigroup_reverseHC_neg_lt (μ : FinDist ℝ α) (hpos : ∀ x, 0 < μ.pmf x)
     {p q t : ℝ} (hqp : q < p) (hp0 : p < 0) (ht : Real.log ((2 - q) / (2 - p)) ≤ t)
@@ -395,57 +373,53 @@ private theorem simpleSemigroup_reverseHC_neg_lt (μ : FinDist ℝ α) (hpos : �
   have ht0 : 0 ≤ t := (Real.log_nonneg ((one_le_div (by linarith)).mpr (by linarith))).trans ht
   have hEf : 0 < μ.expect f := by
     simpa only [finLpMean_one, abs_of_pos (hf _)] using finLpMean_pos μ 1 hf
-  set u : α → ℝ := fun x => (μ.expect f)⁻¹ * f x
+  let u (x : α) := (μ.expect f)⁻¹ * f x
   have hu (x : α) : 0 < u x := mul_pos (inv_pos.mpr hEf) (hf x)
   have hEu : μ.expect u = 1 := by simp [u, μ.expect_const_mul, inv_mul_cancel₀ hEf.ne']
-  set θ := (2 - p) / (2 - q)
+  let θ := (2 - p) / (2 - q)
   have hθ0 : 0 < θ := div_pos (by linarith) (by linarith)
-  have hα1 : Real.exp (-t) / θ ≤ 1 := (div_le_one hθ0).mpr <| (Real.exp_le_exp.mpr <| by
+  let a := Real.exp (-t) / θ
+  have ha0 : 0 ≤ a := div_nonneg (Real.exp_pos _).le hθ0.le
+  have ha1 : a ≤ 1 := (div_le_one hθ0).mpr <| (Real.exp_le_exp.mpr <| by
     rw [show θ = ((2 - q) / (2 - p))⁻¹ from (inv_div _ _).symm, Real.log_inv]
     linarith).trans_eq (Real.exp_log hθ0)
-  set g : α → ℝ := fun x => u x - 1
-  set gt : α → ℝ := fun x => (Real.exp (-t) / θ) * g x
+  let g (x : α) := u x - 1
   have hEg : μ.expect g = 0 := by simp [g, μ.expect_sub, μ.expect_const, hEu]
-  have hT (x : α) : (simpleSemigroup μ hpos).semigroup t u x = 1 + θ * gt x := by
-    rw [simpleSemigroup_semigroup, hEu, show θ * gt x = Real.exp (-t) * g x by
-      dsimp only [gt]
-      field_simp [hθ0.ne']]
-    dsimp only [g]
+  have hT (x : α) : (simpleSemigroup μ hpos).semigroup t u x = 1 + θ * (a * g x) := by
+    rw [simpleSemigroup_semigroup, hEu]
+    dsimp only [a, g]
+    field_simp [hθ0.ne']
     ring
-  have hpsi_eq (s : ℝ) (hs : s ≠ 0) (v : α → ℝ) (hEv : μ.expect v = 0) :
+  have hpsi (s : ℝ) (hs : s ≠ 0) (v : α → ℝ) (hEv : μ.expect v = 0) :
       μ.expect (fun x => (1 + v x) ^ s) = 1 + (-s) * μ.expect (fun x => simplePsi s (v x)) := by
-    rw [μ.expect_congr fun x => show (1 + v x) ^ s = 1 + s * v x - s * simplePsi s (v x) by
-        rw [simplePsi, mul_div_cancel₀ _ hs]
-        ring,
-      μ.expect_sub, μ.expect_add, μ.expect_const, μ.expect_const_mul, μ.expect_const_mul, hEv]
+    simp only [simplePsi, div_eq_inv_mul, μ.expect_const_mul, μ.expect_sub, μ.expect_add,
+      μ.expect_const, hEv]
+    field_simp [hs]
     ring
   have hTu := (simpleSemigroup μ hpos).semigroup_pos ht0 hu
-  have hpsi_q := hpsi_eq q (hqp.trans hp0).ne (fun x => θ * gt x)
-    (by simp [gt, μ.expect_const_mul, hEg])
-  have hpow_le : finLpMean μ q ((simpleSemigroup μ hpos).semigroup t u) ^ p ≤
+  have hpsi_q := hpsi q (hqp.trans hp0).ne (fun x => θ * (a * g x))
+    (by simp [μ.expect_const_mul, hEg])
+  have hpow : finLpMean μ q ((simpleSemigroup μ hpos).semigroup t u) ^ p ≤
       finLpMean μ p u ^ p := by
     rw [finLpMean_of_nonneg μ (hqp.trans hp0).ne fun x => (hTu x).le,
       ← Real.rpow_mul (μ.expect_nonneg fun x => Real.rpow_nonneg (hTu x).le q),
       finLpMean_rpow μ hp0.ne u]
     simp_rw [hT, abs_of_pos (hu _), show ∀ x, u x = 1 + g x from fun _ => by ring]
-    rw [hpsi_q, hpsi_eq p hp0.ne g hEg,
+    rw [hpsi_q, hpsi p hp0.ne g hEg,
       show q⁻¹ * p = (-p) / (-q) by field_simp [(hqp.trans hp0).ne]]
-    have hbern := rpow_one_add_le_one_add_mul_self
-      (s := (-q) * μ.expect fun x => simplePsi q (θ * gt x)) (p := (-p) / (-q))
+    refine (rpow_one_add_le_one_add_mul_self
       (by linarith [hpsi_q ▸ μ.expect_nonneg fun x => Real.rpow_nonneg (hT x ▸ (hTu x).le) q])
-      (div_nonneg (by linarith) (by linarith)) ((div_le_one (by linarith)).mpr (by linarith))
-    rw [show (-p) / (-q) * ((-q) * μ.expect fun x => simplePsi q (θ * gt x)) =
-      (-p) * μ.expect (fun x => simplePsi q (θ * gt x)) by field_simp [(hqp.trans hp0).ne]] at hbern
-    linarith [mul_le_mul_of_nonneg_left (μ.expect_mono fun x => (simplePsi_comp_le hqp hp0 (by
-      have := div_nonneg (Real.exp_pos (-t)).le hθ0.le
-      rcases le_or_gt 0 (g x) with h | h <;> nlinarith [hu x])).trans (simplePsi_scale_le hp0
-        (div_nonneg (Real.exp_pos _).le hθ0.le) hα1 (show -1 < u x - 1 by linarith [hu x])))
-      (by linarith : 0 ≤ -p)]
-  have hnorm : finLpMean μ p u ≤ finLpMean μ q ((simpleSemigroup μ hpos).semigroup t u) := by
-    simpa only [Real.rpow_rpow_inv (finLpMean_pos μ p hu).le hp0.ne,
-      Real.rpow_rpow_inv (finLpMean_pos μ q hTu).le hp0.ne] using
-      Real.rpow_le_rpow_of_nonpos (Real.rpow_pos_of_pos (finLpMean_pos μ q hTu) p) hpow_le
-        (inv_lt_zero.mpr hp0).le
+      (div_nonneg (by linarith) (by linarith)) ((div_le_one (by linarith)).mpr (by linarith))).trans
+      ?_
+    rw [← mul_assoc, div_mul_cancel₀ _ (by linarith : -q ≠ 0)]
+    exact add_le_add le_rfl (mul_le_mul_of_nonneg_left (μ.expect_mono fun x =>
+      (simplePsi_comp_le hqp.le hp0 (by rcases le_or_gt 0 (g x) with h | h <;> nlinarith [hu x]))
+        |>.trans (simplePsi_scale_le hp0 ha0 ha1 (show -1 < u x - 1 by linarith [hu x])))
+      (by linarith : 0 ≤ -p))
+  have hnorm := Real.rpow_le_rpow_of_nonpos (Real.rpow_pos_of_pos (finLpMean_pos μ q hTu) p)
+    hpow (inv_lt_zero.mpr hp0).le
+  rw [Real.rpow_rpow_inv (finLpMean_pos μ p hu).le hp0.ne,
+    Real.rpow_rpow_inv (finLpMean_pos μ q hTu).le hp0.ne] at hnorm
   rw [finLpMean_const_mul_of_pos μ p (inv_pos.mpr hEf) hf, (simpleSemigroup μ hpos).semigroup_smul,
     finLpMean_const_mul_of_pos μ q (inv_pos.mpr hEf)
       ((simpleSemigroup μ hpos).semigroup_pos ht0 hf)] at hnorm
@@ -564,7 +538,7 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
 /-- Product simple semigroup on `ι → Bool` equals `Cslib.BitString.noiseOp (Real.exp (-t))`. -/
 theorem simpleSemigroup_pi_uniformBool_semigroup_eq_noiseOp
-    (hpos : ∀ b : Bool, 0 < (FinDist.uniform ℝ Bool).pmf b) (t : ℝ) (f : (ι → Bool) → ℝ) :
+    {hpos : ∀ b : Bool, 0 < (FinDist.uniform ℝ Bool).pmf b} (t : ℝ) (f : (ι → Bool) → ℝ) :
     (FiniteMarkovSemigroup.pi fun _ : ι =>
         simpleSemigroup (FinDist.uniform ℝ Bool) hpos).semigroup t f =
       Cslib.BitString.noiseOp (Real.exp (-t)) f := funext fun x => by
@@ -603,7 +577,7 @@ theorem noiseOp_reverseHC_zero {q ρ : ℝ} (hq : q ≤ 0) (hρ0 : 0 ≤ ρ) (h�
         rwa [le_inv_comm₀ (div_pos (by linarith) two_pos) hρpos, inv_div]) hf
   rwa [show (π[fun _ : ι => FinDist.uniform ℝ Bool]) = FinDist.uniform ℝ (ι → Bool) from
       FinDist.ext <| funext fun _ => by simp [FinDist.pi_pmf, FinDist.uniform_pmf],
-    simpleSemigroup_pi_uniformBool_semigroup_eq_noiseOp hpos, neg_neg, Real.exp_log hρpos] at h
+    simpleSemigroup_pi_uniformBool_semigroup_eq_noiseOp, neg_neg, Real.exp_log hρpos] at h
 
 end BitStringBridge
 
@@ -746,14 +720,14 @@ theorem bind_kernelPi (μ : ∀ i, FinDist ℝ (α i)) (K : ∀ i, α i → FinD
 
 private noncomputable def suppResidual (μ : ∀ i, FinDist ℝ (α i))
     (K : ∀ i, α i → FinDist ℝ (β i)) {α₀ : ℝ} (hα1 : α₀ < 1)
-    (hdoeb : ∀ i x y, α₀ * ((μ i).bind (K i)).pmf y ≤ (K i x).pmf y)
+    (hdoeb : ∀ i x y, 0 < (μ i).pmf x → α₀ * ((μ i).bind (K i)).pmf y ≤ (K i x).pmf y)
     (i : ι) : {a : α i // 0 < (μ i).pmf a} → FinDist ℝ (β i) :=
   doeblinResidual (fun a => K i a.val) ((suppDist (μ i)).bind fun a => K i a.val) hα1
-    fun a y => suppDist_bind (μ i) (K i) ▸ hdoeb i a.val y
+    fun a y => suppDist_bind (μ i) (K i) ▸ hdoeb i a.val y a.property
 
 private theorem bind_kernelPi_suppResidual (μ : ∀ i, FinDist ℝ (α i))
     (K : ∀ i, α i → FinDist ℝ (β i)) {α₀ : ℝ} (hα1 : α₀ < 1)
-    (hdoeb : ∀ i x y, α₀ * ((μ i).bind (K i)).pmf y ≤ (K i x).pmf y) :
+    (hdoeb : ∀ i x y, 0 < (μ i).pmf x → α₀ * ((μ i).bind (K i)).pmf y ≤ (K i x).pmf y) :
     (π[fun i => suppDist (μ i)]).bind (kernelPi (suppResidual μ K hα1 hdoeb)) =
       π[fun i => (μ i).bind (K i)] :=
   (bind_kernelPi ..).trans <| congrArg FinDist.pi <| funext fun i => by
@@ -761,7 +735,7 @@ private theorem bind_kernelPi_suppResidual (μ : ∀ i, FinDist ℝ (α i))
 
 private theorem kernelPi_eq_simpleSemigroup_pi_doeblinResidual (μ : ∀ i, FinDist ℝ (α i))
     (K : ∀ i, α i → FinDist ℝ (β i)) {α₀ : ℝ} (hα1 : α₀ < 1)
-    (hdoeb : ∀ i x y, α₀ * ((μ i).bind (K i)).pmf y ≤ (K i x).pmf y)
+    (hdoeb : ∀ i x y, 0 < (μ i).pmf x → α₀ * ((μ i).bind (K i)).pmf y ≤ (K i x).pmf y)
     (v : (∀ i, β i) → ℝ) (x : ∀ i, {a : α i // 0 < (μ i).pmf a}) :
     kernelApply (kernelPi fun i (a : {a : α i // 0 < (μ i).pmf a}) => K i a.val) v x =
       Sπ[fun i => suppDist (μ i), fun i => suppDist_pos (μ i)].semigroup (-Real.log (1 - α₀))
@@ -789,7 +763,7 @@ private theorem kernelPi_eq_simpleSemigroup_pi_doeblinResidual (μ : ∀ i, FinD
 
 private theorem kernelPi_reverseHC_of_simple (μ : ∀ i, FinDist ℝ (α i))
     (K : ∀ i, α i → FinDist ℝ (β i)) {α₀ p q : ℝ} (hα1 : α₀ < 1)
-    (hdoeb : ∀ i x y, α₀ * ((μ i).bind (K i)).pmf y ≤ (K i x).pmf y) (hp1 : p ≤ 1)
+    (hdoeb : ∀ i x y, 0 < (μ i).pmf x → α₀ * ((μ i).bind (K i)).pmf y ≤ (K i x).pmf y) (hp1 : p ≤ 1)
     (hsimple : ∀ g : (∀ i, {a : α i // 0 < (μ i).pmf a}) → ℝ, (∀ x, 0 < g x) →
       finLpMean (π[fun i => suppDist (μ i)]) p g ≤ finLpMean (π[fun i => suppDist (μ i)]) q
         (Sπ[fun i => suppDist (μ i), fun i => suppDist_pos (μ i)].semigroup (-Real.log (1 - α₀)) g))
@@ -809,9 +783,9 @@ private theorem kernelPi_reverseHC_of_simple (μ : ∀ i, FinDist ℝ (α i))
 /-- Reverse HC for Doeblin product kernels (`q ≤ p ≤ 0`) [MosselOleszkiewiczSen2013, Prop 8.1]. -/
 theorem kernelPi_reverseHC_nonpos (μ : ∀ i, FinDist ℝ (α i)) (K : ∀ i, α i → FinDist ℝ (β i))
     {α₀ p q : ℝ} (hα1 : α₀ < 1)
-    (hdoeb : ∀ i x y, α₀ * ((μ i).bind (K i)).pmf y ≤ (K i x).pmf y) (hqp : q ≤ p) (hp0 : p ≤ 0)
-    (ht : Real.log ((2 - q) / (2 - p)) ≤ -Real.log (1 - α₀)) {f : (∀ i, β i) → ℝ}
-    (hf : ∀ y, 0 < f y) : finLpMean (π[fun i => (μ i).bind (K i)]) p f ≤
+    (hdoeb : ∀ i x y, 0 < (μ i).pmf x → α₀ * ((μ i).bind (K i)).pmf y ≤ (K i x).pmf y)
+    (hqp : q ≤ p) (hp0 : p ≤ 0) (ht : Real.log ((2 - q) / (2 - p)) ≤ -Real.log (1 - α₀))
+    {f : (∀ i, β i) → ℝ} (hf : ∀ y, 0 < f y) : finLpMean (π[fun i => (μ i).bind (K i)]) p f ≤
       finLpMean π[μ] q (kernelApply (kernelPi K) f) :=
   kernelPi_reverseHC_of_simple μ K hα1 hdoeb (by linarith)
     (fun _ hg => simpleSemigroup_pi_reverseHC_nonpos _ _ hqp hp0 ht hg) hf
@@ -819,8 +793,9 @@ theorem kernelPi_reverseHC_nonpos (μ : ∀ i, FinDist ℝ (α i)) (K : ∀ i, �
 /-- Reverse HC for Doeblin product kernels (`0 ≤ q ≤ p < 1`) [MosselOleszkiewiczSen2013, 8.1]. -/
 theorem kernelPi_reverseHC_nonneg (μ : ∀ i, FinDist ℝ (α i)) (K : ∀ i, α i → FinDist ℝ (β i))
     {α₀ p q : ℝ} (hα1 : α₀ < 1)
-    (hdoeb : ∀ i x y, α₀ * ((μ i).bind (K i)).pmf y ≤ (K i x).pmf y) (hq0 : 0 ≤ q) (hqp : q ≤ p)
-    (hp1 : p < 1) (ht : Real.log ((1 - q) * (2 - p) / ((1 - p) * (2 - q))) ≤ -Real.log (1 - α₀))
+    (hdoeb : ∀ i x y, 0 < (μ i).pmf x → α₀ * ((μ i).bind (K i)).pmf y ≤ (K i x).pmf y)
+    (hq0 : 0 ≤ q) (hqp : q ≤ p) (hp1 : p < 1)
+    (ht : Real.log ((1 - q) * (2 - p) / ((1 - p) * (2 - q))) ≤ -Real.log (1 - α₀))
     {f : (∀ i, β i) → ℝ} (hf : ∀ y, 0 < f y) : finLpMean (π[fun i => (μ i).bind (K i)]) p f ≤
       finLpMean π[μ] q (kernelApply (kernelPi K) f) :=
   kernelPi_reverseHC_of_simple μ K hα1 hdoeb hp1.le
@@ -829,7 +804,7 @@ theorem kernelPi_reverseHC_nonneg (μ : ∀ i, FinDist ℝ (α i)) (K : ∀ i, �
 /-- Two-function reverse HC for Doeblin product kernels [MosselOleszkiewiczSen2013, Cor 8.2]. -/
 theorem kernelPi_two_function_reverseHC (μ : ∀ i, FinDist ℝ (α i)) (K : ∀ i, α i → FinDist ℝ (β i))
     {α₀ p q : ℝ} (hα1 : α₀ < 1)
-    (hdoeb : ∀ i x y, α₀ * ((μ i).bind (K i)).pmf y ≤ (K i x).pmf y)
+    (hdoeb : ∀ i x y, 0 < (μ i).pmf x → α₀ * ((μ i).bind (K i)).pmf y ≤ (K i x).pmf y)
     (hp0 : 0 < p) (hp1 : p < 1) (hq0 : 0 < q) (hq1 : q < 1)
     (ht : Real.log ((2 - p) * (2 - q) / (4 * (1 - p) * (1 - q))) ≤ -Real.log (1 - α₀))
     {f : (∀ i, α i) → ℝ} {g : (∀ i, β i) → ℝ} (hf : ∀ x, 0 ≤ f x) (hg : ∀ y, 0 ≤ g y) :
@@ -915,14 +890,11 @@ theorem jointPi_reverse_small_set_expansion [∀ i, DecidableEq (α i)] [∀ i, 
     FinDist.ext <| funext fun b => by
       rw [FinDist.bind_pmf, map_snd_pmf_eq_sum]
       exact sum_congr rfl fun a _ => map_fst_mul_condKernel (P i) a b
-  have hdoebK (i : ι) (a : α i) (b : β i) :
+  have hdoebK (i : ι) (a : α i) (b : β i) (ha : 0 < ((P i).map Prod.fst).pmf a) :
       α₀ * (((P i).map Prod.fst).bind (condKernel (P i))).pmf b ≤ (condKernel (P i) a).pmf b := by
     rw [hmarg i]
-    simp only [condKernel]
-    split_ifs with h0
-    · exact mul_le_of_le_one_left (((P i).map Prod.snd).nonneg b) hα1
-    · rw [le_div_iff₀ (lt_of_le_of_ne (((P i).map Prod.fst).nonneg a) (Ne.symm h0))]
-      simpa only [mul_assoc, mul_comm (((P i).map Prod.snd).pmf b)] using hdoeb i a b
+    simp only [condKernel, ha.ne', ↓reduceIte, le_div_iff₀ ha]
+    simpa only [mul_assoc, mul_comm (((P i).map Prod.snd).pmf b)] using hdoeb i a b
   set ρ := 1 - α₀
   have hρ0 : 0 < ρ := by linarith
   set p := 2 * (1 - √ρ) / (2 - √ρ)
@@ -1115,21 +1087,21 @@ private theorem chainApply_finLpMean_le :
 /-- `k`-variate correlated-chain reverse HC: `∏_j ‖f_j‖_{L^{p_j}(μ_j)} ≤ E[∏_j f_j(X_j)]`. -/
 theorem chainApply_reverseHC {k : ℕ} {γ : Fin (k + 1) → Type*} [∀ j, Fintype (γ j)]
     (μ : ∀ j, FinDist ℝ (γ j)) (K : ∀ j : Fin k, γ j.castSucc → FinDist ℝ (γ j.succ))
-    {r p : Fin (k + 1) → ℝ} (hr0 : r 0 = 1) (hr : ∀ j : Fin k, 0 < r j.castSucc)
+    {r p : Fin (k + 1) → ℝ} (hr0 : r 0 ≤ 1) (hr : ∀ j : Fin k, 0 < r j.castSucc)
     (hpr : ∀ j : Fin k, p j.castSucc < r j.castSucc) (hlast : p (Fin.last k) ≤ r (Fin.last k))
     (hstep : ∀ (j : Fin k) (g : γ j.succ → ℝ), (∀ y, 0 < g y) → finLpMean (μ j.succ) (r j.succ) g ≤
       finLpMean (μ j.castSucc) (r j.castSucc * Real.conjExponent (p j.castSucc / r j.castSucc))
         (kernelApply (K j) g)) {f : ∀ j : Fin (k + 1), γ j → ℝ} (hf : ∀ j x, 0 < f j x) :
-    (∏ j : Fin (k + 1), finLpMean (μ j) (p j) (f j)) ≤ (μ 0).expect (chainApply K f) := by
-  simpa only [hr0, finLpMean_one, (μ 0).expect_congr fun x => abs_of_pos (chainApply_pos K hf x)]
-    using chainApply_finLpMean_le μ K hr hpr hlast hstep hf
+    (∏ j : Fin (k + 1), finLpMean (μ j) (p j) (f j)) ≤ (μ 0).expect (chainApply K f) :=
+  (chainApply_finLpMean_le μ K hr hpr hlast hstep hf).trans <| by
+    simpa only [finLpMean_one, (μ 0).expect_congr fun x => abs_of_pos (chainApply_pos K hf x)] using
+      finLpMean_le_finLpMean_of_le (μ 0) hr0 (chainApply_pos K hf)
 
 /-- `k`-variate correlated-chain reverse HC for product simple semigroups. -/
 theorem simpleSemigroup_pi_chain_reverseHC {k : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
     {γ : ι → Type*} [∀ i, Fintype (γ i)] [∀ i, DecidableEq (γ i)]
-    (μ : ∀ i, FinDist ℝ (γ i)) (hpos : ∀ i x, 0 < (μ i).pmf x)
-    (ρ : Fin k → ℝ) (hρ0 : ∀ j, 0 < ρ j) (hρ1 : ∀ j, ρ j ≤ 1)
-    {r p : Fin (k + 1) → ℝ} (hr0 : r 0 = 1) (hr : ∀ j : Fin k, 0 < r j.castSucc)
+    (μ : ∀ i, FinDist ℝ (γ i)) (ρ : Fin k → ℝ) (hρ0 : ∀ j, 0 < ρ j) (hρ1 : ∀ j, ρ j ≤ 1)
+    {r p : Fin (k + 1) → ℝ} (hr0 : r 0 ≤ 1) (hr : ∀ j : Fin k, 0 < r j.castSucc)
     (hr1 : ∀ j : Fin k, r j.succ < 1) (hpr : ∀ j : Fin k, p j.castSucc < r j.castSucc)
     (hlast : p (Fin.last k) ≤ r (Fin.last k))
     (hcorr : ∀ j : Fin k,
@@ -1140,28 +1112,40 @@ theorem simpleSemigroup_pi_chain_reverseHC {k : ℕ} {ι : Type*} [Fintype ι] [
       (fun j x => π[fun i => FinDist.mix (FinDist.point (x i)) (μ i) (ρ j)
         (hρ0 j).le (hρ1 j)]) f) :=
   chainApply_reverseHC (fun _ => π[μ]) _ hr0 hr hpr hlast (fun j g hg => by
-    rw [show kernelApply (fun x => π[fun i => FinDist.mix (FinDist.point (x i)) (μ i) (ρ j)
-        (hρ0 j).le (hρ1 j)]) g = Sπ[μ, hpos].semigroup (-Real.log (ρ j)) g from funext fun x => by
-      rw [simpleSemigroup_pi_semigroup_eq_sum μ hpos (-Real.log (ρ j)), neg_neg,
-        Real.exp_log (hρ0 j)]
-      simp [kernelApply, FinDist.expect, FinDist.pi_pmf, FinDist.mix_pmf, FinDist.point_pmf]]
-    rcases le_or_gt (r j.castSucc * Real.conjExponent (p j.castSucc / r j.castSucc))
-        (r j.succ) with hle | hlt
-    · exact simpleSemigroup_pi_reverseHC μ hpos hle (hr1 j) (hcorr j) hg
-    · have hrj : r j.castSucc ≤ 1 := by
-        cases h : j.val with
-        | zero => exact (congrArg r (Fin.ext h)).trans_le hr0.le
-        | succ m =>
-          have hm : m < k := by omega
-          exact (congrArg r (Fin.ext h)).trans_le (hr1 ⟨m, hm⟩).le
-      have hq'1 : r j.castSucc * Real.conjExponent (p j.castSucc / r j.castSucc) ≤ 1 :=
-        (mul_le_of_le_one_right (hr j).le
-          (conjExponent_lt_one_of_lt_one ((div_lt_one (hr j)).mpr (hpr j))).le).trans hrj
-      exact (finLpMean_le_finLpMean_of_le π[μ] hlt.le hg).trans (by
-        simpa only [FiniteMarkovSemigroup.pi_dist, simpleSemigroup_dist] using
-          Sπ[μ, hpos].finLpMean_le_finLpMean_semigroup hq'1
-            (neg_nonneg.mpr (Real.log_nonpos (hρ0 j).le (hρ1 j))) hg))
-    hf
+    let K : ∀ i, γ i → FinDist ℝ (γ i) :=
+      fun i a => FinDist.mix (FinDist.point a) (μ i) (ρ j) (hρ0 j).le (hρ1 j)
+    have hbind (i : ι) : (μ i).bind (K i) = μ i := FinDist.ext <| funext fun y => by
+      simp only [K, FinDist.bind_pmf, FinDist.mix_pmf, FinDist.point_pmf, mul_add, sum_add_distrib,
+        ← sum_mul, (μ i).sum_eq_one, one_mul, ← mul_assoc, mul_ite, mul_one, mul_zero, sum_ite_eq,
+        mem_univ, ↓reduceIte]
+      ring
+    have hdoeb : ∀ i x y, 0 < (μ i).pmf x →
+        (1 - ρ j) * ((μ i).bind (K i)).pmf y ≤ (K i x).pmf y := fun i x y _ => by
+      rw [hbind i]
+      simp only [K, FinDist.mix_pmf, FinDist.point_pmf]
+      linarith [mul_nonneg (hρ0 j).le (show 0 ≤ if y = x then (1 : ℝ) else 0 by
+        split_ifs <;> norm_num)]
+    simpa only [hbind, show kernelPi K = fun x => π[fun i => FinDist.mix (FinDist.point (x i))
+      (μ i) (ρ j) (hρ0 j).le (hρ1 j)] from rfl] using kernelPi_reverseHC_of_simple μ K
+      (by linarith [hρ0 j] : 1 - ρ j < 1) hdoeb (hr1 j).le (fun u hu => by
+        rw [sub_sub_cancel]
+        rcases le_or_gt (r j.castSucc * Real.conjExponent (p j.castSucc / r j.castSucc))
+            (r j.succ) with hle | hlt
+        · exact simpleSemigroup_pi_reverseHC _ _ hle (hr1 j) (hcorr j) hu
+        · have hrj : r j.castSucc ≤ 1 := by
+            cases h : j.val with
+            | zero => exact (congrArg r (Fin.ext h)).trans_le hr0
+            | succ m =>
+              have hm : m < k := by omega
+              exact (congrArg r (Fin.ext h)).trans_le (hr1 ⟨m, hm⟩).le
+          have hq'1 : r j.castSucc * Real.conjExponent (p j.castSucc / r j.castSucc) ≤ 1 :=
+            (mul_le_of_le_one_right (hr j).le
+              (conjExponent_lt_one_of_lt_one ((div_lt_one (hr j)).mpr (hpr j))).le).trans hrj
+          set S := Sπ[fun i => suppDist (μ i), fun i => suppDist_pos (μ i)]
+          exact (finLpMean_le_finLpMean_of_le _ hlt.le hu).trans (by
+            simpa only [S, FiniteMarkovSemigroup.pi_dist, simpleSemigroup_dist] using
+              S.finLpMean_le_finLpMean_semigroup hq'1
+                (neg_nonneg.mpr (Real.log_nonpos (hρ0 j).le (hρ1 j))) hu)) hg) hf
 
 /-! ### Boundary and non-vacuity examples -/
 
@@ -1171,7 +1155,7 @@ private noncomputable def twoBitDist : FinDist ℝ Bool :=
 
 private example : (simpleSemigroup twoBitDist fun b => by
     cases b <;> norm_num [twoBitDist]).SatisfiesPLogSob (1 / 2) 4 :=
-  simpleSemigroup_satisfiesPLogSob twoBitDist _ (by norm_num) (by norm_num)
+  simpleSemigroup_satisfiesPLogSob twoBitDist _ (by norm_num)
 
 private example (A B : Set (Fin 2 → Bool)) {ε : ℝ} (hε : 0 ≤ ε)
     (hA : ε ≤ (π[fun _ : Fin 2 => twoBitDist]).prob (· ∈ A))
