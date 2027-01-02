@@ -10,7 +10,10 @@ Its proof starts from [Lichtenstein and Sipser](#lichtensteinsipser1980), Coroll
 The Lean predicate `GeneralizedGeographyInstance.IsRestricted` states (a), (c) and (d), with the bipartition given by a colouring and degrees counted as numbers of distinct neighbours; (b) is not formalized.
 The Lean results are an independent formulation with this paper as background, not a claimed endpoint: `RestrictedGeographySecond_pspaceHard` is `PSPACE`-hardness under (a), (c) and (d) only, while Theorem 2.6 also has (b) and states `PSPACE`-completeness.
 Alice is the second player of `GeneralizedGeography`, so Galliot's problem is `RestrictedGeographySecond`, and `RestrictedGeography` is the same restriction for the first player.
-Cited in [GeneralizedGeography/Restricted.lean](../../CslibFrontier/Computability/Complexity/Problems/GeneralizedGeography/Restricted.lean) and [Space/GeneralizedGeography/Restricted.lean](../../CslibFrontier/Computability/Complexity/Classes/Space/GeneralizedGeography/Restricted.lean).
+Section 2.1 (pp. 4–5) defines a pairing of a hypergraph (disjoint pairs of vertices, each edge containing one) and proves Lemma 2.1 (Breaker wins on a hypergraph with a pairing); Definition 2.2 and Lemma 2.3 (p. 5) define a `k`-greedy move and prove it optimal for Maker.
+`BreakerWinsAt.of_isPairing` states Lemma 2.1 for a position, with disjoint pairs of free cells such that every winning set Maker can still complete contains one of them, and for either player to move.
+`makerWinsAt_iff_of_greedy` states Lemma 2.3 as an equivalence, with condition (i) of Definition 2.2 weakened from a win for Maker within `k` moves to a reply no better for Breaker than the kept reply, and condition (ii) asked only of the kept reply.
+Cited in [GeneralizedGeography/Restricted.lean](../../CslibFrontier/Computability/Complexity/Problems/GeneralizedGeography/Restricted.lean), [Space/GeneralizedGeography/Restricted.lean](../../CslibFrontier/Computability/Complexity/Classes/Space/GeneralizedGeography/Restricted.lean) and [MakerBreaker/Strategies.lean](../../CslibFrontier/GameTheory/Positional/MakerBreaker/Strategies.lean).
 
 <a id="lichtensteinsipser1980"></a>
 ## lichtensteinsipser1980
