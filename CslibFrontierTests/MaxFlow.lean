@@ -540,20 +540,17 @@ example : ∃ (R C : ℕ), 0 < C ∧ ∃ prog : Program .exact R,
     have hlt := h.card_gt
     rw [ENat.card_eq_coe_fintype_card, Fintype.card_fin] at hlt
     exact Nat.not_lt_of_ge (by decide : 5 ≤ 4095) (Nat.cast_lt.mp hlt)
-  obtain ⟨R, C, pc, hC, prog, hprog⟩ := exists_vertexConnectivity_program
-  obtain ⟨y1, s1, r1, hr1, hh1, ht1, _, ha1⟩ :=
+  obtain ⟨R, C, hC, prog, hprog⟩ := exists_vertexConnectivity_program
+  obtain ⟨r1, s1, hr1, ht1, _, ha1⟩ :=
     hprog (w := 12) hourglassGraph 1 (by decide) (by decide)
-  obtain ⟨y2, s2, r2, hr2, hh2, ht2, hb2, ha2⟩ :=
+  obtain ⟨r2, s2, hr2, ht2, hb2, ha2⟩ :=
     hprog (w := 13) hourglassGraph 2 (by decide) (by decide)
-  obtain ⟨y3, s3, r3, hr3, hh3, ht3, hb3, ha3⟩ :=
+  obtain ⟨r3, s3, hr3, ht3, hb3, ha3⟩ :=
     hprog (w := 12) hourglassGraph 4095 (by decide) (by decide)
   have hr2' : r2 = 0 := by have := mt ha2.mp h2; omega
   have hr3' : r3 = 0 := by have := mt ha3.mp hlarge; omega
-  rw [ha1.mpr h1] at hh1
-  rw [hr2'] at hh2
-  rw [hr3'] at hh3
-  exact ⟨R, C, hC, prog, ⟨_, ⟨⟨pc, y1⟩, s1, hr1, hh1, rfl⟩, ht1⟩,
-    ⟨_, ⟨⟨pc, y2⟩, s2, hr2, hh2, rfl⟩, ht2⟩, ⟨_, ⟨⟨pc, y3⟩, s3, hr3, hh3, rfl⟩, ht3⟩⟩
+  exact ⟨R, C, hC, prog, ⟨s1, ha1.mpr h1 ▸ hr1, ht1⟩,
+    ⟨s2, hr2' ▸ hr2, ht2⟩, ⟨s3, hr3' ▸ hr3, ht3⟩⟩
 
 example : ∃ (R C : ℕ), ∃ prog : Program .exact R,
     (∃ t, Executes 5 prog
@@ -583,25 +580,21 @@ example : ∃ (R C : ℕ), ∃ prog : Program .exact R,
     have hle := (SimpleGraph.isVertexConnected_iff_forall_isVertexSeparator.mp h).2
       (by decide) ∅ hsep
     exact (by decide : ¬ (1 : ℕ) ≤ 0) (by simpa only [Finset.card_empty] using hle)
-  obtain ⟨R, C, pc, _, prog, hprog⟩ := exists_vertexConnectivity_program
-  obtain ⟨y0, s0, r0, hr0, hh0, ht0, hb0, ha0⟩ :=
+  obtain ⟨R, C, _, prog, hprog⟩ := exists_vertexConnectivity_program
+  obtain ⟨r0, s0, hr0, ht0, hb0, ha0⟩ :=
     hprog (w := 5) (⊥ : SimpleGraph (Fin 0)) 0 (by decide) (by decide)
-  obtain ⟨y1, s1, r1, hr1, hh1, ht1, _, ha1⟩ :=
+  obtain ⟨r1, s1, hr1, ht1, _, ha1⟩ :=
     hprog (w := 7) (⊤ : SimpleGraph (Fin 1)) 0 (by decide) (by decide)
-  obtain ⟨y2, s2, r2, hr2, hh2, ht2, _, ha2⟩ :=
+  obtain ⟨r2, s2, hr2, ht2, _, ha2⟩ :=
     hprog (w := 10) (⊤ : SimpleGraph (Fin 3)) 2 (by decide) (by decide)
-  obtain ⟨y3, s3, r3, hr3, hh3, ht3, hb3, ha3⟩ :=
+  obtain ⟨r3, s3, hr3, ht3, hb3, ha3⟩ :=
     hprog (w := 9) (⊥ : SimpleGraph (Fin 2)) 1 (by decide) (by decide)
   have he : r0 ≠ 1 := fun h => (ha0.mp h).nonempty.elim Fin.elim0
   have hr0' : r0 = 0 := by omega
   have hr3' : r3 = 0 := by have := mt ha3.mp hbot; omega
-  rw [hr0'] at hh0
-  rw [ha1.mpr (Cslib.ForMathlib.SimpleGraph.isVertexConnected_zero.mpr ⟨0⟩)] at hh1
-  rw [ha2.mpr htop] at hh2
-  rw [hr3'] at hh3
-  exact ⟨R, C, prog, ⟨_, ⟨⟨pc, y0⟩, s0, hr0, hh0, rfl⟩, by simpa using ht0⟩,
-    ⟨_, ⟨⟨pc, y1⟩, s1, hr1, hh1, rfl⟩, ht1⟩,
-    ⟨_, ⟨⟨pc, y2⟩, s2, hr2, hh2, rfl⟩, ht2⟩, ⟨_, ⟨⟨pc, y3⟩, s3, hr3, hh3, rfl⟩, ht3⟩⟩
+  have hr1' := ha1.mpr (Cslib.ForMathlib.SimpleGraph.isVertexConnected_zero.mpr ⟨0⟩)
+  exact ⟨R, C, prog, ⟨s0, hr0' ▸ hr0, by simpa using ht0⟩, ⟨s1, hr1' ▸ hr1, ht1⟩,
+    ⟨s2, ha2.mpr htop ▸ hr2, ht2⟩, ⟨s3, hr3' ▸ hr3, ht3⟩⟩
 
 end WordRAMTests
 

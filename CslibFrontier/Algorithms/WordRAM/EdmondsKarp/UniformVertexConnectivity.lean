@@ -8,17 +8,20 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.UniformVertexSeparator
+public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Core
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.VertexConnectivity
 import CslibFrontier.Algorithms.Lean.MaxFlow.VertexConnectivity
 import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Bounds
+import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.UniformVertexSeparator
 import CslibFrontier.Computability.WordRAM.InputArray
+import CslibFrontier.Computability.WordRAM.Realization.ArrayFill
+import CslibFrontier.Computability.WordRAM.Realization.ArrayOps
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
+import CslibFrontier.Foundations.Data.Fin.Prefix
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
@@ -55,7 +58,7 @@ open Cslib.ForMathlib.SimpleGraph (IsVertexConnected)
 
 /-- Dense graph input: the order at address `1`, `3 * n` initially zero mask cells, the row-major
 `0`/`1` adjacency matrix, and the single-word threshold `k` at address `sepMatBase n`. -/
-@[expose] def encodeVertexConnectivityInput {n : ℕ} (G : SimpleGraph (Fin n))
+@[nospecialize, noinline] def encodeVertexConnectivityInput {n : ℕ} (G : SimpleGraph (Fin n))
     [DecidableRel G.Adj] (k : ℕ) : List ℕ :=
   n :: (List.replicate (3 * n) 0 ++
     (flattenMatrix (fun u v : Fin n => if G.Adj u v then 1 else 0) ++ [k]))
@@ -77,19 +80,19 @@ private instance : WordEncoding CheckArgs := .ofEquiv
 private instance : WordEncoding MaskArgs := .ofEquiv
   ⟨fun d => (d.size, d.left, d.right), fun (n, u, v) => ⟨n, u, v⟩, fun _ => rfl, fun _ => rfl⟩
 
-private def writeMasksBody : MaskArgs × ℕ → Memory.Prog Unit
-  | (p, x) => do
-    let a ← Memory.read (vertexAdjAddr p.size p.left x)
-    let b ← Memory.read (vertexAdjAddr p.size p.right x)
-    Memory.write (2 + x) (if x = p.left ∨ x = p.right then 1 else 0)
-    Memory.write (2 + p.size + x) a
-    Memory.write (2 + 2 * p.size + x) b
+private def writeMasks (p : MaskArgs) : Memory.Prog Unit := do
+  fillConstProg 2 0 p.size
+  Memory.write (2 + p.left) 1
+  Memory.write (2 + p.right) 1
+  Memory.copy (vertexAdjAddr p.size p.left 0) (2 + p.size) p.size
+  Memory.copy (vertexAdjAddr p.size p.right 0) (2 + 2 * p.size) p.size
+  pure ()
 
 private def checkPairBody : (CheckArgs × ℕ) × ℕ → Memory.Prog Unit
   | ((d, u), v) => do
     let edge ← Memory.read (vertexAdjAddr d.size u v)
     if u < v ∧ edge = 0 then
-      forRangeProg writeMasksBody ⟨d.size, u, v⟩ d.size
+      writeMasks ⟨d.size, u, v⟩
       let size ← sepInPlace d.size
       if size < d.threshold then
         Memory.write (sepWorkspace d.size) 0
@@ -117,7 +120,9 @@ private def vertexConnectivityProg (_ : Unit) : Memory.Prog ℕ := do
   let k ← Memory.read (sepMatBase n)
   vertexConnectivityMain ⟨n, k⟩
 
-private abbrev checkPairBudget (n : ℕ) : ℕ := (5 * n + (sepInPlaceCost n + 1)) + 1
+private abbrev maskBudget (n : ℕ) : ℕ := n + ((2 * n + (2 * n + 0) + 1) + 1)
+
+private abbrev checkPairBudget (n : ℕ) : ℕ := (maskBudget n + (sepInPlaceCost n + 1)) + 1
 
 private abbrev checkRowBudget (n : ℕ) : ℕ := checkPairBudget n * n + 1
 
@@ -177,72 +182,88 @@ private theorem connectivityInput_mem_edge {n : ℕ} (G : SimpleGraph (Fin n))
     (by simp only [List.length_cons, List.length_replicate, vertexAdjAddr]; omega)).trans
     (getElem_flattenMatrix (fun a b : Fin n => if G.Adj a b then 1 else 0) u v)
 
+private theorem rowEnd_le {n u : ℕ} (hu : u < n) :
+    vertexAdjAddr n u 0 + n ≤ sepMatBase n := by
+  have h := Nat.mul_le_mul_right n (Nat.succ_le_of_lt hu)
+  rw [Nat.succ_eq_add_one, Nat.add_mul, Nat.one_mul] at h
+  wram_omega
+
 private theorem realizes_writeMasks :
-    Realizes .exact (fun (p, count) => forRangeProg writeMasksBody p count)
-      WordEncoding.encode WordEncoding.encode
-      (fun w (p, count) _ => count = p.size ∧ p.left < p.size ∧ p.right < p.size ∧
-        Fits w (sepWorkspace p.size + 1)) (fun _ _ => 0) := by
-  have hb : Realizes .exact writeMasksBody WordEncoding.encode WordEncoding.encode
-      (fun w (p, x) _ => p.left < p.size ∧ p.right < p.size ∧ x < p.size ∧
-        Fits w (sepWorkspace p.size + 1)) (fun _ _ => 0) := by
-    unfold writeMasksBody
-    realize
-    all_goals
-      obtain ⟨hu, hv, hx, hw⟩ := h
-      have := List.mul_add_lt_sq hu hx
-      have := List.mul_add_lt_sq hv hx
-      wram_omega
-  exact realizes_forRangeProg_stateless hb (fun _ _ => by prog_cost [writeMasksBody])
-    fun _ _ _ _ _ ⟨hcount, hu, hv, hw⟩ _ hx _ => ⟨hu, hv, hcount ▸ hx, hw⟩
+    Realizes .exact writeMasks WordEncoding.encode WordEncoding.encode
+      (fun w p s => p.left < p.size ∧ p.right < p.size ∧
+        Fits w (sepWorkspace p.size + 1) ∧ sepWorkspace p.size < s.frontier)
+      (fun _ _ => 0) := by
+  unfold writeMasks
+  realize [realizes_fillConstProg_of_fits, realizes_copy]
+  all_goals
+    obtain ⟨hu, hv, hw, hf⟩ := h
+    have hleft := rowEnd_le hu
+    have hright := rowEnd_le hv
+    let t := (Memory.spec 0).clientState s (fillConstProg 2 0 d.size)
+    let t' : Memory.State := ⟨Function.update (Function.update t.mem (2 + d.left) 1)
+      (2 + d.right) 1, t.frontier⟩
+    have hft : sepWorkspace d.size < t.frontier :=
+      hf.trans_le (Memory.frontier_le_clientState (w := 0) _ _)
+    have hft' := hft.trans_le (Memory.frontier_le_clientState (w := 0) t'
+      (Memory.copy (2 + 3 * d.size + d.left * d.size) (2 + d.size) d.size))
+    first | omega | wram_omega
 
 private theorem realizes_checkRows :
     Realizes .exact (fun (d, count) => forRangeProg checkRowBody d count)
       WordEncoding.encode WordEncoding.encode
-      (fun w (d, count) _ => count = d.size ∧ Fits w (sepWorkspace d.size + 1) ∧
-        Fits w (ekBound (d.size + d.size + 2) (d.size + 1))) (fun _ _ => 0) := by
+      (fun w (d, count) s => count = d.size ∧ Fits w (sepWorkspace d.size + 1) ∧
+        Fits w (ekBound (d.size + d.size + 2) (d.size + 1)) ∧ sepWorkspace d.size < s.frontier)
+      (fun _ _ => 0) := by
   have hpair : Realizes .exact checkPairBody WordEncoding.encode WordEncoding.encode
-      (fun w ((d, u), v) _ => u < d.size ∧ v < d.size ∧ Fits w (sepWorkspace d.size + 1) ∧
-        Fits w (ekBound (d.size + d.size + 2) (d.size + 1))) (fun _ _ => 0) := by
+      (fun w ((d, u), v) s => u < d.size ∧ v < d.size ∧ Fits w (sepWorkspace d.size + 1) ∧
+        Fits w (ekBound (d.size + d.size + 2) (d.size + 1)) ∧ sepWorkspace d.size < s.frontier)
+      (fun _ _ => 0) := by
     unfold checkPairBody
     realize [realizes_writeMasks, sepInPlace_realizes]
     all_goals
-      obtain ⟨hu, hv, hw, hwB⟩ := h
+      obtain ⟨hu, hv, hw, hwB, hf⟩ := h
       have := List.mul_add_lt_sq hu hv
       first | omega | wram_omega
-  have hcols := realizes_forRangeProg_stateless (pre := fun w ((d, u), count) _ =>
-      count = d.size ∧ u < d.size ∧ Fits w (sepWorkspace d.size + 1) ∧
-        Fits w (ekBound (d.size + d.size + 2) (d.size + 1)))
-    hpair (fun d t => by
+  have hcols := (realizes_forRangeProg hpair (fun d t => by
       rw [checkPairBody, memoryCost_bind']
-      exact Nat.le_add_right 1 _)
-    (fun _ _ _ _ _ ⟨hcount, hu, hw, hwB⟩ _ hv _ => ⟨hu, hcount ▸ hv, hw, hwB⟩)
-  refine realizes_forRangeProg_stateless
-    (bodySafe := fun w (d, u) _ => u < d.size ∧ Fits w (sepWorkspace d.size + 1) ∧
-      Fits w (ekBound (d.size + d.size + 2) (d.size + 1))) ?_
-    (fun _ _ => by prog_cost [checkRowBody])
-    (fun _ _ _ _ _ ⟨hcount, hw, hwB⟩ _ hu _ => ⟨hcount ▸ hu, hw, hwB⟩)
-  unfold checkRowBody
-  realize [hcols]
-  all_goals
-    obtain ⟨hu, hw, hwB⟩ := h
-    omega
+      exact Nat.le_add_right 1 _)).consequence_valid
+    (safe' := fun w ((d, u), count) s => count = d.size ∧ u < d.size ∧
+      Fits w (sepWorkspace d.size + 1) ∧ Fits w (ekBound (d.size + d.size + 2) (d.size + 1)) ∧
+      sepWorkspace d.size < s.frontier)
+    fun _ _ _ _ _ _ ⟨hcount, hu, hw, hwB, hf⟩ =>
+      forRangeSafe_of_frontier fun _ hv _ hle => ⟨hu, hcount ▸ hv, hw, hwB, hf.trans_le hle⟩
+  have hrow : Realizes .exact checkRowBody WordEncoding.encode WordEncoding.encode
+      (fun w (d, u) s => u < d.size ∧ Fits w (sepWorkspace d.size + 1) ∧
+        Fits w (ekBound (d.size + d.size + 2) (d.size + 1)) ∧ sepWorkspace d.size < s.frontier)
+      (fun _ _ => 0) := by
+    unfold checkRowBody
+    realize [hcols]
+    all_goals
+      obtain ⟨hu, hw, hwB, hf⟩ := h
+      omega
+  exact (realizes_forRangeProg hrow (fun _ _ => by prog_cost [checkRowBody])).consequence_valid
+    fun _ _ _ _ _ _ ⟨hcount, hw, hwB, hf⟩ =>
+      forRangeSafe_of_frontier fun _ hu _ hle => ⟨hcount ▸ hu, hw, hwB, hf.trans_le hle⟩
 
 private theorem vertexConnectivityProg_realizes :
     Realizes .exact vertexConnectivityProg WordEncoding.encode WordEncoding.encode
-      (fun w _ st => Fits w (ekBound (st.mem 1 + st.mem 1 + 2) (st.mem 1 + 1)))
+      (fun w _ st => Fits w (ekBound (st.mem 1 + st.mem 1 + 2) (st.mem 1 + 1)) ∧
+        sepMatBase (st.mem 1) < st.frontier)
       (fun _ _ => 0) := by
   have hmain : Realizes .exact vertexConnectivityMain WordEncoding.encode WordEncoding.encode
-      (fun w d _ => Fits w (ekBound (d.size + d.size + 2) (d.size + 1))) (fun _ _ => 0) := by
+      (fun w d s => Fits w (ekBound (d.size + d.size + 2) (d.size + 1)) ∧
+        sepMatBase d.size < s.frontier) (fun _ _ => 0) := by
     unfold vertexConnectivityMain
     realize [realizes_checkRows]
     all_goals
-      have hw := workspace_fits h
+      obtain ⟨hb, hf⟩ := h
+      have hw := workspace_fits hb
       first | omega | wram_omega
   unfold vertexConnectivityProg
   realize [hmain]
   all_goals
-    have hw := workspace_fits h
-    first | exact h | wram_omega
+    have hw := workspace_fits h.1
+    wram_omega
 
 private def graphStored {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
     (s : Memory.State) : Prop :=
@@ -259,74 +280,85 @@ private abbrev checkReady {n : ℕ} (w : ℕ) (G : SimpleGraph (Fin n)) [Decidab
     (s : Memory.State) : Prop :=
   Memory.WellFormed w s ∧ sepWorkspace n < s.frontier ∧ graphStored G s
 
+private theorem checkReady_of_frame {n w : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
+    {s t : Memory.State} {S : Set ℕ} (hs : checkReady w G s) (ht : Memory.WellFormed w t)
+    (hm : Memory.Modifies S s t) (hsub : S ⊆ checkRegion n) : checkReady w G t := by
+  refine ⟨ht, hs.2.1.trans_le hm.1, ?_⟩
+  intro u v
+  have hf := hs.2.1
+  have := List.mul_add_lt_sq u.isLt v.isLt
+  exact ((hm.mono hsub).2 _ (by wram_omega) (by region_omega)).trans (hs.2.2 u v)
+
 private theorem checkReady_after {n w c : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
     {s : Memory.State} {α : Type} {p : Memory.Prog α} {Q : α → Memory.State → Prop}
     (hs : checkReady w G s) (h : Memory.FramedTriple w s p c (checkRegion n) Q) :
     Memory.FramedTriple w s p c (checkRegion n) fun r t => checkReady w G t ∧ Q r t := by
   obtain ⟨hv, hc, hm, hq⟩ := framedTriple_iff_realization.mp h
-  refine framedTriple_iff_realization.mpr
-    ⟨hv, hc, hm, ⟨wellFormed_clientState hs.1 hv, hs.2.1.trans_le hm.1, ?_⟩, hq⟩
-  intro u v
+  exact framedTriple_iff_realization.mpr
+    ⟨hv, hc, hm, checkReady_of_frame hs (wellFormed_clientState hs.1 hv) hm subset_rfl, hq⟩
+
+private theorem copyNeighborMask_framed {n w dst : ℕ} {G : SimpleGraph (Fin n)}
+    [DecidableRel G.Adj] {s : Memory.State} (u : Fin n) (hs : checkReady w G s)
+    (hdst : dst + n ≤ 2 + 3 * n) :
+    Memory.FramedTriple w s (Memory.copy (vertexAdjAddr n u.val 0) dst n) (2 * n)
+      (Set.Ico dst (dst + n)) fun () t =>
+        ∀ x : Fin n, t.mem (dst + x.val) = if vget (neighborMask G u) x then 1 else 0 := by
   have hf := hs.2.1
-  have := List.mul_add_lt_sq u.isLt v.isLt
-  exact (hm.2 _ (by wram_omega) (by region_omega)).trans (hs.2.2 u v)
+  have hsrc := rowEnd_le u.isLt
+  refine .copy (Or.inr (by wram_omega)) (by wram_omega) (by wram_omega)
+    (fun i _ => hs.1.mem_fits _) ?_
+  intro x
+  change ArrayCopy.copyPrefix s.mem (vertexAdjAddr n u.val 0) dst n (dst + x.val) = _
+  rw [ArrayCopy.copyPrefix_read x.isLt]
+  simpa only [vertexAdjAddr, Nat.add_zero, neighborMask, vget, Vector.getElem_ofFn,
+    decide_eq_true_eq] using hs.2.2 u x
 
 private theorem writeMasks_framed {n w : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
     {s : Memory.State} (u v : Fin n) (hs : checkReady w G s) :
-    Memory.FramedTriple w s (forRangeProg writeMasksBody ⟨n, u.val, v.val⟩ n) (5 * n)
+    Memory.FramedTriple w s (writeMasks ⟨n, u.val, v.val⟩) (maskBudget n)
       (maskRegion n) fun () t =>
         (∀ x : Fin n, t.mem (2 + x.val) = if vget (terminalMask u v) x then 1 else 0) ∧
         (∀ x : Fin n, t.mem (2 + n + x.val) = if vget (neighborMask G u) x then 1 else 0) ∧
         (∀ x : Fin n, t.mem (2 + 2 * n + x.val) = if vget (neighborMask G v) x then 1 else 0) := by
+  have hf := hs.2.1
   have hw := hs.1.frontier_fits.of_le (Nat.succ_le_of_lt hs.2.1)
-  let inv (i : ℕ) (t : Memory.State) :=
-    (∀ x : Fin n, x.val < i → t.mem (2 + x.val) = if x = u ∨ x = v then 1 else 0) ∧
-    (∀ x : Fin n, x.val < i → t.mem (2 + n + x.val) = if G.Adj u x then 1 else 0) ∧
-    (∀ x : Fin n, x.val < i → t.mem (2 + 2 * n + x.val) = if G.Adj v x then 1 else 0)
-  refine forRangeProg_framed_triple inv
-    ⟨fun _ h => (Nat.not_lt_zero _ h).elim, fun _ h => (Nat.not_lt_zero _ h).elim,
-      fun _ h => (Nat.not_lt_zero _ h).elim⟩ ?_ ?_
-  · intro i hi t ht hm
-    let x : Fin n := ⟨i, hi⟩
-    have hf : sepWorkspace n < t.frontier := hs.2.1.trans_le hm.1
-    have hu := List.mul_add_lt_sq u.isLt hi
-    have hv := List.mul_add_lt_sq v.isLt hi
-    have ha : t.mem (vertexAdjAddr n u.val i) = if G.Adj u x then 1 else 0 :=
-      (hm.2 _ (by wram_omega [hs.2.1]) (by region_omega)).trans (hs.2.2 u x)
-    have hb : t.mem (vertexAdjAddr n v.val i) = if G.Adj v x then 1 else 0 :=
-      (hm.2 _ (by wram_omega [hs.2.1]) (by region_omega)).trans (hs.2.2 v x)
-    have hfitA : Fits w (t.mem (vertexAdjAddr n u.val i)) := by rw [ha]; split_ifs <;> wram_omega
-    have hfitB : Fits w (t.mem (vertexAdjAddr n v.val i)) := by rw [hb]; split_ifs <;> wram_omega
-    have hfitZ : Fits w (if i = u.val ∨ i = v.val then 1 else 0) := by split_ifs <;> wram_omega
-    rw [writeMasksBody]
-    framed_triple
-    obtain ⟨hz, ha', hb'⟩ := ht
-    refine ⟨?_, ?_, ?_⟩
-    · intro y hy
-      by_cases h : y = x
-      · subst y
-        update_simp
-        simp only [Fin.ext_iff, x]
-      · have hne : y.val ≠ i := fun e => h (Fin.ext e)
-        update_simp [y.isLt] using hz y (by omega)
-    · intro y hy
-      by_cases h : y = x
-      · subst y
-        update_simp
-        exact ha
-      · have hne : y.val ≠ i := fun e => h (Fin.ext e)
-        update_simp [y.isLt] using ha' y (by omega)
-    · intro y hy
-      by_cases h : y = x
-      · subst y
-        update_simp
-        exact hb
-      · have hne : y.val ≠ i := fun e => h (Fin.ext e)
-        update_simp [y.isLt] using hb' y (by omega)
-  · intro t ht _
-    exact ⟨fun x => by simpa [terminalMask, vget] using ht.1 x x.isLt,
-      fun x => by simpa [neighborMask, vget] using ht.2.1 x x.isLt,
-      fun x => by simpa [neighborMask, vget] using ht.2.2 x x.isLt⟩
+  have hOne : Fits w 1 := by wram_omega
+  rw [writeMasks]
+  refine (fillConstProg_spec hs.1 (fits_zero w) (by wram_omega) (by wram_omega)).call
+    (by region_omega) fun () t ⟨hfr, htw, hz⟩ hfm => ?_
+  have hul := u.isLt
+  have hvl := v.isLt
+  have hu : 2 + u.val ∈ maskRegion n := by region_omega
+  have hv : 2 + v.val ∈ maskRegion n := by region_omega
+  refine .write_bind_of_mem (by wram_omega [u.isLt]) hOne hu ?_
+  refine .write_bind_of_mem (by wram_omega [v.isLt]) hOne hv ?_
+  let tZ : Memory.State :=
+    ⟨Function.update (Function.update t.mem (2 + u.val) 1) (2 + v.val) 1, t.frontier⟩
+  have hZu := (Memory.Modifies.write t (2 + u.val) 1).mono (Set.singleton_subset_iff.mpr hu)
+  have hZv := (Memory.Modifies.write ⟨Function.update t.mem (2 + u.val) 1, t.frontier⟩
+    (2 + v.val) 1).mono (Set.singleton_subset_iff.mpr hv)
+  have hZfr : Memory.Modifies (maskRegion n) s tZ :=
+    ((hfm.mono (by region_omega)).trans hZu).trans hZv
+  have hZReady :=
+    checkReady_of_frame hs ((htw.write _ hOne).write _ hOne) hZfr Set.subset_union_left
+  have hZ (x : Fin n) :
+      tZ.mem (2 + x.val) = if vget (terminalMask u v) x then 1 else 0 := by
+    by_cases hxu : x.val = u.val <;> by_cases hxv : x.val = v.val <;>
+      simp [tZ, Function.update_apply, terminalMask, vget, Fin.ext_iff, hxu, hxv, hz _ x.isLt]
+  refine ((copyNeighborMask_framed (dst := 2 + n) u hZReady (by omega)).wellFormed
+    hZReady.1).call (by region_omega) fun () tA ⟨hA, hAw⟩ hAf => ?_
+  have hAReady := checkReady_of_frame hZReady hAw hAf
+    (Set.Subset.trans (by region_omega : Set.Ico (2 + n) (2 + n + n) ⊆ maskRegion n)
+      Set.subset_union_left)
+  refine (copyNeighborMask_framed (dst := 2 + 2 * n) v hAReady (by omega)).call
+    (by region_omega) fun () tB hB hBf => .pure (c := 0) ⟨?_, ?_, hB⟩
+  · intro x
+    have hx := x.isLt
+    exact (hBf.2 _ (by wram_omega [hAReady.2.1]) (by region_omega)).trans
+      ((hAf.2 _ (by wram_omega [hZReady.2.1]) (by region_omega)).trans (hZ x))
+  · intro x
+    have hx := x.isLt
+    exact (hBf.2 _ (by wram_omega [hAReady.2.1]) (by region_omega)).trans (hA x)
 
 private abbrev pairPass {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] (k : ℕ)
     (u v : Fin n) : Prop :=
@@ -348,10 +380,12 @@ private theorem checkPair_framed {n k w : ℕ} {G : SimpleGraph (Fin n)} [Decida
   rw [checkPairBody]
   refine Memory.FramedTriple.read_bind (by wram_omega) ?_
   rw [hs.2.2 u v]
+  have hcond : (u.val < v.val ∧ (if G.Adj u v then 1 else 0) = 0) ↔
+      u < v ∧ ¬ G.Adj u v := by
+    change (_ ∧ _) ↔ u.val < v.val ∧ _
+    by_cases h : G.Adj u v <;> simp [h]
   by_cases htest : u < v ∧ ¬ G.Adj u v
-  · have ht : u.val < v.val ∧ (if G.Adj u v then 1 else 0) = 0 := by
-      exact ⟨htest.1, ite_eq_right htest.2⟩
-    rw [ite_eq_left ht]
+  · rw [ite_eq_left (hcond.mpr htest)]
     have hm := writeMasks_framed u v hs
     have hm' := checkReady_after hs (hm.frame_mono Set.subset_union_left)
     obtain ⟨_, t, -, ht, hmEq, hframe, hZ, hA, hB⟩ := hm.exists_eq
@@ -382,20 +416,9 @@ private theorem checkPair_framed {n k w : ℕ} {G : SimpleGraph (Fin n)} [Decida
         (t'.mem (sepWorkspace n) = 1 ↔ s.mem (sepWorkspace n) = 1 ∧ pairPass G k u v)
       rw [hsame, hmaskFlag]
       exact ⟨hflag, (and_iff_left hpass).symm⟩
-  · have hn : ¬ (u.val < v.val ∧ (if G.Adj u v then 1 else 0) = 0) := by
-      rintro ⟨hlt, hz⟩
-      exact htest ⟨hlt, fun hadj => by simp only [ite_eq_left hadj, Nat.one_ne_zero] at hz⟩
-    rw [ite_eq_right hn]
+  · rw [ite_eq_right (mt hcond.mp htest)]
     refine Memory.FramedTriple.pure ⟨hflag, ?_⟩
     exact ⟨fun h => ⟨h, fun hlt hnadj => (htest ⟨hlt, hnadj⟩).elim⟩, And.left⟩
-
-private theorem forall_lt_succ_fin {n i : ℕ} (hi : i < n) (P : Fin n → Prop) :
-    (∀ x : Fin n, x.val < i + 1 → P x) ↔ (∀ x : Fin n, x.val < i → P x) ∧ P ⟨i, hi⟩ := by
-  refine ⟨fun h => ⟨fun x hx => h x (by omega), h ⟨i, hi⟩ (Nat.lt_succ_self i)⟩, ?_⟩
-  intro ⟨h, hi'⟩ x hx
-  rcases lt_or_eq_of_le (Nat.le_of_lt_succ hx) with hlt | he
-  · exact h x hlt
-  · exact (show x = (⟨i, hi⟩ : Fin n) from Fin.ext he).symm ▸ hi'
 
 private theorem flagInv_step {n : ℕ} {s t t' : Memory.State} {P Q R : Prop}
     (hP : flagInv n s t P) (hQ : flagInv n t t' Q) (hR : R ↔ P ∧ Q) :
@@ -418,7 +441,7 @@ private theorem checkRow_framed {n k w : ℕ} {G : SimpleGraph (Fin n)} [Decidab
   · intro j hj t ⟨ht, hf⟩ _
     exact (checkPair_framed (k := k) u ⟨j, hj⟩ ht hwB hf.1).mono le_rfl
       fun () _ ⟨hr, hstep⟩ =>
-        ⟨hr, flagInv_step hf hstep (forall_lt_succ_fin hj (pairPass G k u))⟩
+        ⟨hr, flagInv_step hf hstep (Fin.forall_val_lt_succ hj)⟩
   · intro t ⟨ht, hbound, hf⟩ _
     exact ⟨ht, hbound, hf.trans (and_congr_right fun _ =>
       ⟨fun h v => h v v.isLt, fun h v _ => h v⟩)⟩
@@ -435,7 +458,7 @@ private theorem checkRows_framed {n k w : ℕ} {G : SimpleGraph (Fin n)} [Decida
   · intro i hi t ⟨ht, hf⟩ _
     exact (checkRow_framed (k := k) ⟨i, hi⟩ ht hwB hf.1).mono le_rfl
       fun () _ ⟨hr, hstep⟩ =>
-        ⟨hr, flagInv_step hf hstep (forall_lt_succ_fin hi fun u => ∀ v, pairPass G k u v)⟩
+        ⟨hr, flagInv_step hf hstep (Fin.forall_val_lt_succ hi)⟩
   · intro t ⟨ht, hbound, hf⟩ _
     exact ⟨ht, hbound, hf.trans (and_congr_right fun _ =>
       ⟨fun h u => h u u.isLt, fun h u _ => h u⟩)⟩
@@ -492,26 +515,27 @@ private theorem vertexConnectivityProg_framed {n k w : ℕ} (G : SimpleGraph (Fi
     simp only [Nat.zero_ne_one, hkn, false_and]
 
 private theorem connectivityBudget_le (n : ℕ) :
-    connectivityBudget n ≤ 5214 * (n + 1) ^ 7 := by
+    connectivityBudget n ≤ 5216 * (n + 1) ^ 7 := by
   let x := n + 1
   have hx : 1 ≤ x := by omega
   have hn : n ≤ x := by omega
   have hx5 : x ≤ x ^ 5 := by
     simpa only [pow_one] using Nat.pow_le_pow_right hx (by decide : 1 ≤ 5)
-  have hp : checkPairBudget n ≤ 5207 * x ^ 5 := by
+  have hp : checkPairBudget n ≤ 5209 * x ^ 5 := by
     have hs : sepInPlaceCost n ≤ 5200 * x ^ 5 := sepInPlaceCost_le n
-    dsimp only [checkPairBudget]
+    have := Nat.one_le_pow 5 x hx
+    dsimp only [checkPairBudget, maskBudget]
     omega
-  have hrow : checkRowBudget n ≤ 5208 * x ^ 6 := calc
-    _ ≤ (5207 * x ^ 5) * x + 1 := Nat.add_le_add_right (Nat.mul_le_mul hp hn) _
+  have hrow : checkRowBudget n ≤ 5210 * x ^ 6 := calc
+    _ ≤ (5209 * x ^ 5) * x + 1 := Nat.add_le_add_right (Nat.mul_le_mul hp hn) _
     _ ≤ _ := by
-      rw [show 5207 * x ^ 5 * x = 5207 * x ^ 6 by ring]
+      rw [show 5209 * x ^ 5 * x = 5209 * x ^ 6 by ring]
       have := Nat.one_le_pow 6 x hx
       omega
   have hrows := Nat.mul_le_mul hrow hn
-  rw [show 5208 * x ^ 6 * x = 5208 * x ^ 7 by ring] at hrows
+  rw [show 5210 * x ^ 6 * x = 5210 * x ^ 7 by ring] at hrows
   have := Nat.one_le_pow 7 x hx
-  change connectivityBudget n ≤ 5214 * x ^ 7
+  change connectivityBudget n ≤ 5216 * x ^ 7
   dsimp only [connectivityBudget, connectivityMainBudget]
   omega
 
@@ -520,20 +544,22 @@ simple graphs. The graph order, address and flow arithmetic fit the indicated wo
 the input `k` need only fit one word. The instruction count includes all input reads, mask writes,
 separator calls, loop control and the halt. -/
 theorem exists_vertexConnectivity_program :
-    ∃ (R C pc : ℕ), 0 < C ∧ ∃ prog : Program .exact R,
+    ∃ (R C : ℕ), 0 < C ∧ ∃ prog : Program .exact R,
       ∀ {n w : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] (k : ℕ),
         Fits w (ekBound (n + n + 2) (n + 1)) → Fits w k →
-        ∃ (y : Data R) (steps res : ℕ),
-          Runs w prog (State.init (encodeVertexConnectivityInput G k)) ⟨pc, y⟩ steps ∧
-          step w prog ⟨pc, y⟩ = .halt res ∧
-          steps + 1 ≤ C * (n + 1) ^ 7 ∧ res ≤ 1 ∧ (res = 1 ↔ IsVertexConnected G k) := by
+        ∃ (res steps : ℕ),
+          Executes w prog (State.init (encodeVertexConnectivityInput G k)) res steps ∧
+          steps ≤ C * (n + 1) ^ 7 ∧ res ≤ 1 ∧ (res = 1 ↔ IsVertexConnected G k) := by
   obtain ⟨R, C₀, pc, prog, _, _, hprog⟩ :=
     vertexConnectivityProg_realizes.exists_standard_init_program_state_from_words 0
-  refine ⟨R, 5215 * C₀ + 1, pc, by omega, prog, ?_⟩
+  refine ⟨R, 5217 * C₀ + 1, by omega, prog, ?_⟩
   intro n w G _ k hwB hk
   set words := encodeVertexConnectivityInput G k
   set s := Memory.State.init words
   have h1 : s.mem 1 = n := by simp [s, words, Memory.State.init, encodeVertexConnectivityInput]
+  have hfr : sepMatBase n < s.frontier := by
+    simp only [s, words, Memory.State.init, length_connectivityInput]
+    exact Nat.lt_succ_self _
   have hw := workspace_fits hwB
   have hlen : Fits w (words.length + 1) := by
     change Fits w ((encodeVertexConnectivityInput G k).length + 1)
@@ -543,11 +569,12 @@ theorem exists_vertexConnectivity_program :
     framedTriple_iff_realization.mp (vertexConnectivityProg_framed G hwB hk)
   obtain ⟨y, steps, hruns, hhalt, _, _, hsteps⟩ :=
     hprog w () words (fun j => Fin.elim0 j) (Nat.zero_le _) hlen (connectivityInput_fits G hw hk)
-      (h1.symm ▸ hwB) hv
+      ⟨h1.symm ▸ hwB, h1.symm ▸ hfr⟩ hv
   rw [clientResult_width w] at hhalt
-  exact ⟨y, steps, (Memory.spec 0).clientResult s (vertexConnectivityProg ()), hruns, hhalt,
+  exact ⟨(Memory.spec 0).clientResult s (vertexConnectivityProg ()), steps + 1,
+    ⟨⟨pc, y⟩, steps, hruns, hhalt, rfl⟩,
     Internal.step_bound_of_cost_le (Nat.one_le_pow _ _ (by omega))
       (by simpa only [Nat.add_zero] using hsteps) (hc.trans (connectivityBudget_le n))
-      (by omega : 5214 + 1 ≤ 5215), hres⟩
+      (by omega : 5216 + 1 ≤ 5217), hres⟩
 
 end Cslib.Algorithms.WordRAM.EdmondsKarp

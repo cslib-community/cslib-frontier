@@ -141,7 +141,7 @@ Limitations: the bounds count operations and do not charge the selection of an o
 
 ## Menger's theorem
 
-Import `CslibFrontier.Algorithms.Lean.MaxFlow.Menger` ([source](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Algorithms/Lean/MaxFlow/Menger.lean)). The Menger theorems live in `Cslib.Algorithms.Lean.MaxFlow`. This is a theorem-level development: there is no algorithm and no running time. Every form of [Menger's theorem][menger27] is derived from the integral max-flow min-cut theorem `Network.exists_maxFlow_eq_minCut` together with flow decomposition (`exists_flowPaths`). Pure graph-theoretic connectivity notions, cut certificates and weak-duality bounds live in modular foundations files:
+Import `CslibFrontier.Algorithms.Lean.MaxFlow.Menger` ([source](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Algorithms/Lean/MaxFlow/Menger.lean)). The Menger theorems live in `Cslib.Algorithms.Lean.MaxFlow`. Every form of [Menger's theorem][menger27] is derived from the integral max-flow min-cut theorem `Network.exists_maxFlow_eq_minCut` together with flow decomposition (`exists_flowPaths`). Pure graph-theoretic connectivity notions, cut certificates and weak-duality bounds live in modular foundations files:
 
 - [`Digraph/Connectivity.lean`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Foundations/Combinatorics/Digraph/Connectivity.lean): `Digraph.IsDipath` (duplicate-free vertex lists), `Digraph.ArcDisjoint`, `Digraph.InternallyDisjoint`, `Digraph.IsArcCut`, `Digraph.IsVertexCut`, `Digraph.IsSeparator`, `Digraph.outArcs` (`δ^out(S)`), and `Cslib.ForMathlib.Digraph.injective_of_internallyDisjoint_of_not_adj`.
 - [`Multidigraph/Connectivity.lean`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Foundations/Combinatorics/Multidigraph/Connectivity.lean): `Cslib.Multidigraph.IsDipath` (`List E` arc chains whose visited vertex list `s :: q.map tgt` is duplicate-free), `Cslib.Multidigraph.IsArcCut` and `Cslib.Multidigraph.outArcs`.
@@ -177,9 +177,7 @@ The [tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7
 Limitations:
 
 - Graphs are finite (`[Finite V]`, and `[Finite E]` for directed multigraphs); infinite graphs and the Erdős–Menger theorem (Aharoni–Berger) are not formalized.
-- No algorithm or running time is given for computing local or global connectivity.
-
-[#3409](https://github.com/cslib-community/cslib-frontier/issues/3409) tracks the remaining work.
+- The [charged recognizer](#recognizing-vertex-connectivity) decides global vertex connectivity of dense simple graphs. It does not compute a path packing or give a running time for the other forms of Menger's theorem above.
 
 ## Bipartite matching and Hopcroft–Karp
 

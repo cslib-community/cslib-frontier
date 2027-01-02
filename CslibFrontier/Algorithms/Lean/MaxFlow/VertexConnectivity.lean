@@ -144,10 +144,6 @@ theorem isVertexConnected_iff_forall_nonadjacent_minSeparator {n : ℕ} (G : Sim
     rcases lt_or_gt_of_ne hne with huv | hvu
     · exact (le_minSeparator_length_iff hne hadj).mp (h u v huv hadj) T hT
     · have hadj' : ¬ G.Adj v u := fun hvu => hadj hvu.symm
-      obtain ⟨hu, hv, hw⟩ := SimpleGraph.isVertexSeparator_iff_forall_walk.mp hT
-      have hT' : G.IsVertexSeparator v u T := SimpleGraph.isVertexSeparator_iff_forall_walk.mpr
-        ⟨hv, hu, fun p => by
-          simpa only [SimpleGraph.Walk.support_reverse, List.mem_reverse] using hw p.reverse⟩
-      exact (le_minSeparator_length_iff hne.symm hadj').mp (h v u hvu hadj') T hT'
+      exact (le_minSeparator_length_iff hne.symm hadj').mp (h v u hvu hadj') T hT.symm
 
 end Cslib.Algorithms.Lean.MaxFlow
