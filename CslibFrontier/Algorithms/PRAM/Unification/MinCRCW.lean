@@ -131,7 +131,9 @@ theorem saturate_minCrcw {L : Language} (layout : RoundLayout n s M)
   have atD : G.rounds requests d = G.closure requests := Nat.sInf_mem ⟨n, stable⟩
   have done := layout.saturate_spec G requests .minCrcw kernels reduction mem width input packed
     encoding static labels initial running noClash (Nat.succ_le_succ enough) atD
-  simpa only [kernels, crcwKernels, minCrcwLimit, Publisher.minCrcw_limit,
-    Workspace.crcwBackend_limit] using done
+  obtain ⟨hpub, hlab⟩ := layout.crcwKernels_limits (w := w) base fresh room lanes
+  change kernels.publisher.limit = _ at hpub
+  change kernels.labeling.limit = _ at hlab
+  simpa only [minCrcwLimit, hpub, hlab] using done
 
 end Cslib.TermRewriting.RankedTermGraph.Parallel.RoundLayout

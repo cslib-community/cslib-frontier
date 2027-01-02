@@ -23,8 +23,7 @@ The first flag word is zero exactly when every row has been marked.
 ## Main results
 
 * `FinishLayout.solve_spec` works with any verified publisher and labeler for
-  the same write rule. (The minimum-combining specialization
-  `FinishLayout.solve_minCrcw` lives in `Unification.BinaryMinCRCW`.)
+  the same write rule.
 * `BinarySolveResult.accepts_iff_model` characterizes acceptance by existence
   of a finite model. `BinarySolveResult.readback` identifies the terms in the
   returned graph up to one injective renaming of the quotient variables.
