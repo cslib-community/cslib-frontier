@@ -94,9 +94,7 @@ register_result "airom-salted-stealth-addr-spend" where
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.AIROM.SaltedStealthAddr.bfrom_saltedStealthSpend_eq_dlog,
     Cslib.Crypto.AIROM.SaltedStealthAddr.bfrom_saltedStealthSpend_of_dlog_le,
-    Cslib.Crypto.AIROM.SaltedStealthAddr.airom_saltedStealthSpend_eq_dlog,
     Cslib.Crypto.AIROM.SaltedStealthAddr.airom_saltedStealthSpend_of_dlog_le,
     Cslib.Crypto.AIROM.SaltedStealthAddr.negligible_airom_saltedStealthSpend_of_dlog,
     Cslib.Crypto.AIROM.SaltedStealthAddr.succProbability_unboundedStealthSpendAdversary_eq_one,

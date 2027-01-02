@@ -24,9 +24,8 @@ only and performs no oracle query itself):
 * `spendToDLogOnline` / `spendToDLogAdversary` samples `(a, v, r)`, queries `h <- H(a, (v * r) * g)`
   in one extra oracle query, forms `P = B + h * g`, runs the spend-key adversary, and shifts its
   output by `-h`.
-* Exact `BF-ROM` and `AI-ROM` equalities (`bfrom_saltedStealthSpend_eq_dlog`,
-  `airom_saltedStealthSpend_eq_dlog`), per-adversary conditional bounds
-  (`bfrom_saltedStealthSpend_of_dlog_le`, `airom_saltedStealthSpend_of_dlog_le`), and the
+* Per-adversary conditional `BF-ROM` and `AI-ROM` bounds
+  (`bfrom_saltedStealthSpend_of_dlog_le`, `airom_saltedStealthSpend_of_dlog_le`) and the
   asymptotic `Negligible` lift (`negligible_airom_saltedStealthSpend_of_dlog`), each hypothesizing
   directly on the reduced solver `spendToDLogOnline g B` / `spendToDLogAdversary g A` (which
   preserves advice `S` and lifts `T` queries to `T + 1` by `isQueryBounded_spendToDLogOnline` and
@@ -80,7 +79,7 @@ private theorem eval_saltedStealthSpendExp_eq_dlogExp (g : G)
 
 /-- Exact `(P, T)`-to-`(P, T + 1)` `BF-ROM` equality between faithful spend-key unforgeability
 and discrete log via `spendToDLogOnline`. -/
-public theorem bfrom_saltedStealthSpend_eq_dlog {P : ℕ} (g : G)
+private theorem bfrom_saltedStealthSpend_eq_dlog {P : ℕ} (g : G)
     (O : BitFixingOracle (SaltedStealthDomain Salt G) F P)
     (B : SaltedStealthSpendOnline Salt F G) :
     Game.succProbability (bfromGame O (saltedStealthSpendExp g) B) =
@@ -105,7 +104,7 @@ public theorem bfrom_saltedStealthSpend_of_dlog_le {P : ℕ} (g : G)
 
 /-- Exact `(S, T)`-to-`(S, T + 1)` `AI-ROM` equality between faithful spend-key unforgeability
 and discrete log via `spendToDLogAdversary`. -/
-public theorem airom_saltedStealthSpend_eq_dlog {S : ℕ} (g : G)
+private theorem airom_saltedStealthSpend_eq_dlog {S : ℕ} (g : G)
     (A : SaltedStealthSpendAdversary Salt F G S) :
     Game.succProbability (saltedStealthSpendGame g A) =
       Game.succProbability (saltedStealthDLogGame g (spendToDLogAdversary g A)) := by
