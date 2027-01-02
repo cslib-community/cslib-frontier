@@ -1557,6 +1557,23 @@ class AdvisoryNoticeTests(unittest.TestCase):
             subprocess.run(["git", "push", "-q", "origin", "HEAD:refs/heads/main"], cwd=work, check=True)
             (work / "scripts/ci").mkdir(parents=True)
             shutil.copy(REPO / "scripts/ci/comparison_base.sh", work / "scripts/ci")
+            step_path = os.environ["PATH"]
+            if shutil.which("timeout") is None:
+                # macOS has no `timeout`; stand in for the step's `timeout -k GRACE LIMIT COMMAND`.
+                stand_in = tmp_path / "bin/timeout"
+                stand_in.parent.mkdir()
+                stand_in.write_text(
+                    f"#!{sys.executable}\n"
+                    "import subprocess, sys\n"
+                    "flag, _grace, limit, *command = sys.argv[1:]\n"
+                    "assert flag == '-k', sys.argv\n"
+                    "try:\n"
+                    "    sys.exit(subprocess.run(command, timeout=float(limit)).returncode)\n"
+                    "except subprocess.TimeoutExpired:\n"
+                    "    sys.exit(124)\n"
+                )
+                stand_in.chmod(0o755)
+                step_path = f"{stand_in.parent}{os.pathsep}{step_path}"
 
             def run_step(
                 stub_body: str,
@@ -1572,6 +1589,7 @@ class AdvisoryNoticeTests(unittest.TestCase):
                 step_summary.write_text("", encoding="utf-8")
                 env = {
                     **os.environ,
+                    "PATH": step_path,
                     "RUNNER_TEMP": str(runner_temp),
                     "GITHUB_STEP_SUMMARY": str(step_summary),
                     "GITHUB_EVENT_NAME": "pull_request",
@@ -1632,23 +1650,22 @@ class AdvisoryNoticeTests(unittest.TestCase):
 
             # 3. If the scanner exceeds the internal budget, `timeout` terminates it cleanly and
             #    writes a single incomplete notice; the fallback step does not duplicate it.
-            if shutil.which("timeout") is not None:
-                slow_stub = "import time\ntime.sleep(5)\n"
-                rc, _, artifact_md, summary_md = run_step(
-                    slow_stub,
-                    extra_env={"PARALLEL_DEFS_TIMEOUT_SEC": "1"},
-                    run_fallback_on_fail=True,
-                )
-                self.assertIn(rc, (124, 137))
-                self.assertIn("exceeded its 1s time budget", artifact_md)
-                self.assertEqual(
-                    artifact_md.count("### Parallel-definition and duplicate-statement notices (incomplete)"),
-                    1,
-                )
-                self.assertEqual(
-                    summary_md.count("### Parallel-definition and duplicate-statement notices (incomplete)"),
-                    1,
-                )
+            slow_stub = "import time\ntime.sleep(5)\n"
+            rc, _, artifact_md, summary_md = run_step(
+                slow_stub,
+                extra_env={"PARALLEL_DEFS_TIMEOUT_SEC": "1"},
+                run_fallback_on_fail=True,
+            )
+            self.assertIn(rc, (124, 137))
+            self.assertIn("exceeded its 1s time budget", artifact_md)
+            self.assertEqual(
+                artifact_md.count("### Parallel-definition and duplicate-statement notices (incomplete)"),
+                1,
+            )
+            self.assertEqual(
+                summary_md.count("### Parallel-definition and duplicate-statement notices (incomplete)"),
+                1,
+            )
 
             # 4. If the step is killed externally before writing any marker, the fallback step
             #    records an explicit incomplete notice in both the artifact and job summary.
