@@ -42,7 +42,7 @@ namespace Cslib.Crypto.AIROM
 
 open Cslib.Probability Cslib.ProbOracleComp
 open Cslib.Crypto.Protocols.PietrzakVDF (eval)
-open scoped NNReal ENNReal Probability
+open scoped Probability
 
 section Helpers
 
