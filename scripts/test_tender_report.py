@@ -57,7 +57,8 @@ class ReportTests(unittest.TestCase):
         self.assertNotIn("- [#", report)
 
     def test_a_ready_pull_request_comes_with_its_command(self):
-        self.assertIn(f"ready: `gates.py enqueue 1 {HEAD}`", self.report(node(1)))
+        self.assertIn(f"ready: `python3 scripts/gates.py enqueue 1 {HEAD}`",
+                      self.report(node(1)))
 
     def test_a_queue_freeze_is_named(self):
         report = self.report(node(1), frozen=(9,))

@@ -15,7 +15,7 @@ who decides each gate. `gate_rules.py` says which gates a diff needs; a gate tha
 
 `status` prints what the pull request still needs. `scan` prints the advisory scan report of its
 head. `stamp` sets a gate, first posting FILE (`-` for standard input) as a comment that the status
-links to; a `failure` takes a queued pull request out of the merge queue. `enqueue` adds the pull
+links to; `failure` and `pending` take a queued pull request out of the merge queue. `enqueue` adds the pull
 request to the merge queue at SHA when nothing blocks it; `--jump` puts it at the front.
 
 Exit status: 0 when done (for `status`, when nothing blocks), 1 when something blocks, 2 on a
@@ -49,6 +49,10 @@ FAILED = frozenset({"FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"
 BASE_CHANGED = "the base branch changed"
 STACK_ERROR = re.compile(r"part of a stack", re.IGNORECASE)
 
+CHECKS = """statusCheckRollup { contexts(first: 100AFTER) {
+    pageInfo { endCursor hasNextPage }
+    nodes { ... on CheckRun { name status conclusion startedAt
+      checkSuite { app { databaseId } } } } } }"""
 STAMPS = "status { contexts { context state description targetUrl createdAt } }"
 PULL = """
 fragment pull on PullRequest {
@@ -64,10 +68,12 @@ fragment pull on PullRequest {
   forcePushes: timelineItems(last: 5, itemTypes: [HEAD_REF_FORCE_PUSHED_EVENT]) { nodes {
     ... on HeadRefForcePushedEvent { beforeCommit { oid STAMPS } } } }
   commits(last: 20) { nodes { commit { oid STAMPS } } }
-  head: commits(last: 1) { nodes { commit { oid statusCheckRollup { contexts(first: 100) {
-    nodes { ... on CheckRun { name status conclusion startedAt
-      checkSuite { app { databaseId } } } } } } } } }
-}""".replace("STAMPS", STAMPS)
+  head: commits(last: 1) { nodes { commit { oid CHECKS } } }
+}""".replace("STAMPS", STAMPS).replace("CHECKS", CHECKS.replace("AFTER", ""))
+MORE_CHECKS = """
+query($owner: String!, $name: String!, $sha: GitObjectID!, $after: String!) {
+  repository(owner: $owner, name: $name) { object(oid: $sha) { ... on Commit { CHECKS } } }
+}""".replace("CHECKS", CHECKS.replace("AFTER", ", after: $after"))
 FREEZES = f"""
   frozenIssues: issues(states: OPEN, labels: ["{FREEZE_LABEL}"], first: 10) {{ nodes {{ number }} }}
   frozenPulls: pullRequests(states: OPEN, labels: ["{FREEZE_LABEL}"], first: 10) {{
@@ -131,7 +137,7 @@ class PullRequest:
     interruption: tuple[datetime, str] | None  # its last queue removal or base change
     stamps: dict[str, Stamp]
     earlier: dict[str, dict[str, Stamp]]  # the stamps of its earlier commits and heads
-    checks: dict[tuple[str, int], str]  # by check name and app: a conclusion or "PENDING"
+    checks: dict[tuple[str, int | None], str]  # by check name and app: a conclusion or "PENDING"
     required: dict[str, str] = field(init=False)
 
     def __post_init__(self) -> None:
@@ -145,28 +151,39 @@ def _stamps(commit: dict) -> dict[str, Stamp]:
             for c in contexts if c["context"] in GATES}
 
 
-def check_results(commit: dict) -> dict[tuple[str, int], str]:
-    """The latest result of each check on a GraphQL commit, by check name and app."""
-    latest: dict[tuple[str, int], dict] = {}
-    rollup = commit.get("statusCheckRollup") or {"contexts": {"nodes": []}}
-    for run in rollup["contexts"]["nodes"]:
-        if not run:
-            continue
-        key = (run["name"], run["checkSuite"]["app"]["databaseId"])
-        # A run without a start time is newer than any that started.
-        if key not in latest or (run["startedAt"] or "~") > (latest[key]["startedAt"] or "~"):
-            latest[key] = run
-    return {key: run["conclusion"] if run["status"] == "COMPLETED" else "PENDING"
-            for key, run in latest.items()}
+def check_results(gh: gr.GitHub, commit: dict) -> dict[tuple[str, int | None], str]:
+    """The latest result of each check on a GraphQL commit, by check name and app.
+
+    A failure stands until a rerun completes.
+    """
+    runs: list[dict] = []
+    rollup = commit["statusCheckRollup"]
+    while rollup:
+        runs += [run for run in rollup["contexts"]["nodes"] if run]
+        page = rollup["contexts"]["pageInfo"]
+        if not page["hasNextPage"]:
+            break
+        owner, name = gh.repo.split("/")
+        rollup = gh.graphql(MORE_CHECKS, owner=owner, name=name, sha=commit["oid"],
+                            after=page["endCursor"])["repository"]["object"]["statusCheckRollup"]
+    results: dict[tuple[str, int | None], str] = {}
+    # A run without a start time is newer than any that started.
+    for run in sorted(runs, key=lambda run: run["startedAt"] or "~"):
+        key = (run["name"], (run["checkSuite"]["app"] or {}).get("databaseId"))
+        if run["status"] == "COMPLETED":
+            results[key] = run["conclusion"]
+        elif results.get(key) not in FAILED:
+            results[key] = "PENDING"
+    return results
 
 
-def failed_checks(checks: dict[tuple[str, int], str]) -> list[str]:
+def failed_checks(checks: dict[tuple[str, int | None], str]) -> list[str]:
     return sorted({name for (name, _), result in checks.items() if result in FAILED})
 
 
 def _files(gh: gr.GitHub, node: dict) -> list[ChangedFile]:
-    listed = node["files"] or {"totalCount": 0, "nodes": []}
-    if (listed["totalCount"] <= len(listed["nodes"])
+    listed = node["files"]
+    if (listed and listed["totalCount"] <= len(listed["nodes"])
             and all(f["changeType"] != "RENAMED" for f in listed["nodes"])):
         return [ChangedFile(f["path"], f["additions"], f["deletions"]) for f in listed["nodes"]]
     found = []
@@ -194,7 +211,7 @@ def _pull(gh: gr.GitHub, node: dict) -> PullRequest:
                                f"left the merge queue ({last['reason']})" if "reason" in last
                                else BASE_CHANGED),
         stamps=stamps.pop(head, {}), earlier=stamps,
-        checks=check_results(shown[0]) if shown else {})
+        checks=check_results(gh, shown[0]) if shown else {})
 
 
 def _freezes(repository: dict) -> list[int]:
@@ -350,7 +367,7 @@ def run_stamp(gh: gr.GitHub, args: argparse.Namespace) -> int:
         print(f"The head is now {pr.head}. Automation carries the decision there when "
               "scripts/check_restack.py finds the same change; otherwise review the difference.")
         return 0
-    if args.state == "failure" and pr.queue_position is not None:
+    if args.state != "success" and pr.queue_position is not None:
         gh.graphql(DEQUEUE, id=pr.id)
         pr.queue_position = None
         print("Removed it from the merge queue.")

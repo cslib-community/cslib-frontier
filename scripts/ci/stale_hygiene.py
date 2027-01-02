@@ -13,8 +13,8 @@ Usage: python3 -B scripts/ci/stale_hygiene.py [--repo OWNER/NAME] [--apply]
 Dry-run by default; pass `--apply` to execute actions.
 
 PR cadence:
-- Non-draft PRs are never closed directly: 48h+ after an unanswered `failure` of
-  `gate/review` at the current head, or 14d+ conflicting PRs without code/author activity are converted
+- Non-draft PRs are never closed directly: 48h+ after an unanswered `failure` of a
+  gate at the current head, or 14d+ conflicting PRs without code/author activity are converted
   to draft with a brief comment.
 - Draft PRs idle >= 7d without a trusted post-activity check-in notice (from the GitHub Actions
   workflow bot or a write-access account) receive one polite check-in comment
@@ -58,7 +58,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 import gh_records as gr  # noqa: E402
 import stale_notices as sn  # noqa: E402
-from gate_rules import REVIEW  # noqa: E402
+from gate_rules import GATES  # noqa: E402
 
 DEFAULT_REPO = "cslib-community/cslib-frontier"
 STALE_LABEL = "stale"
@@ -415,12 +415,13 @@ def _unanswered_change_request(
     takeover_posts: list[gr.Post],
     trusted_notice_seqs: set[int],
 ) -> dt.datetime | None:
-  """Return when `gate/review` failed at the current head, if nothing has answered it."""
+  """Return when a gate last failed at the current head, if nothing has answered it."""
   commits = (pr.get("commits") or {}).get("nodes") or []
   commit = (commits[-1].get("commit") or {}) if commits else {}
-  review = (commit.get("status") or {}).get("context") or {}
-  requested = parse_iso(review.get("createdAt"))
-  if review.get("state") != "FAILURE" or requested is None:
+  failures = [parse_iso(c["createdAt"]) for c in (commit.get("status") or {}).get("contexts") or []
+              if c["context"] in GATES and c["state"] == "FAILURE"]
+  requested = max((when for when in failures if when), default=None)
+  if requested is None:
     return None
   if commit.get("oid") != pr.get("headRefOid") or any(t > requested for t in push_times):
     return None
@@ -1141,7 +1142,7 @@ query($owner: String!, $name: String!, $cursor: String) {
         author { __typename login }
         labels(first: 50) { pageInfo { hasNextPage } nodes { name } }
         commits(last: 1) { nodes { commit {
-          oid committedDate status { context(name: "REVIEW") { state createdAt } }
+          oid committedDate status { contexts { context state createdAt } }
         } } }
         comments(last: 100) {
           pageInfo { hasPreviousPage }
@@ -1180,7 +1181,7 @@ query($owner: String!, $name: String!, $cursor: String) {
     }
   }
 }
-""".replace("REVIEW", REVIEW)
+"""
 
 ISSUE_QUERY = """
 query($owner: String!, $name: String!, $cursor: String) {

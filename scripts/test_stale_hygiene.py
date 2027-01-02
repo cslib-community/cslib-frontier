@@ -78,7 +78,8 @@ def _make_pr(
 ) -> dict:
   commit_age = created_days_ago if committed_days_ago is None else committed_days_ago
   failed = None if review_failed_hours_ago is None else {
-      "context": {"state": "FAILURE", "createdAt": _iso_hours_ago(review_failed_hours_ago)}}
+      "contexts": [{"context": "gate/review", "state": "FAILURE",
+                    "createdAt": _iso_hours_ago(review_failed_hours_ago)}]}
   return {
       "id": f"PR_node_{number}",
       "number": number,

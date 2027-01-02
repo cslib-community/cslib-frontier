@@ -32,6 +32,11 @@ def check(name: str = "ci-checks", conclusion: str | None = "SUCCESS", hours: fl
             "checkSuite": {"app": {"databaseId": app}}}
 
 
+def rollup(checks: list[dict], after: str | None = None) -> dict:
+    return {"contexts": {"nodes": checks,
+                         "pageInfo": {"hasNextPage": after is not None, "endCursor": after}}}
+
+
 def node(number: int = 7, *, stamps: list[dict] | None = None, earlier: list[dict] | None = None,
          checks: list[dict] | None = None, files: list[dict] | None = None,
          labels: tuple[str, ...] = (), position: int | None = None,
@@ -53,8 +58,8 @@ def node(number: int = 7, *, stamps: list[dict] | None = None, earlier: list[dic
         "interruptions": {"nodes": [interruption] if interruption else []},
         "forcePushes": {"nodes": [{"beforeCommit": commit(OLD, earlier)}] if earlier else []},
         "commits": {"nodes": [{"commit": commit(HEAD, stamps)}]},
-        "head": {"nodes": [{"commit": {"oid": HEAD, "statusCheckRollup": {"contexts": {
-            "nodes": [check()] if checks is None else checks}}}}]},
+        "head": {"nodes": [{"commit": {"oid": HEAD, "statusCheckRollup": rollup(
+            [check()] if checks is None else checks)}}]},
         **fields}
 
 
@@ -104,6 +109,18 @@ class NextStepTests(unittest.TestCase):
     def test_only_the_latest_run_of_a_check_counts(self):
         self.assertEqual(self.steps(checks=[check(conclusion="FAILURE"), check(hours=1)]), [])
         self.assertEqual(self.who(checks=[check(), check(conclusion=None, hours=1)]), ["CI"])
+        rerun = [check(), check("docs", "FAILURE"), check("docs", None, hours=1)]
+        self.assertEqual(self.who(checks=rerun), ["author"])
+
+    def test_every_page_of_checks_counts_and_a_check_may_have_no_app(self):
+        pull = node()
+        pull["head"]["nodes"][0]["commit"]["statusCheckRollup"] = rollup(
+            [{**check("other"), "checkSuite": {"app": None}}], after="c1")
+        more = {"data": {"repository": {"object": {"statusCheckRollup": rollup(
+            [check(), check("docs", "FAILURE")])}}}}
+        gh = fake_github({"graphql": Seq(answer(pull), more)})
+        self.assertEqual([step.what for step in gates.next_steps(gh, *gates.fetch(gh, 7))],
+                         ["failed checks: docs"])
 
     def test_the_author_pauses_with_a_draft_or_the_label(self):
         self.assertEqual(self.who(isDraft=True), ["author"])
@@ -186,13 +203,15 @@ class CommandTests(unittest.TestCase):
         self.assertLessEqual(len(sent["description"]), 140)
         self.assertIn("ready to enqueue", out)
 
-    def test_an_objection_takes_a_queued_pull_request_out(self):
-        code, out, writes = self.run_command(
-            "stamp", "7", HEAD, "source", "failure", "--reason", "wrong theorem",
-            pull=node(position=1), routes={self.STATUSES: {}})
-        self.assertEqual(code, 0)
-        self.assertIn("dequeuePullRequest", writes[-1][2])
-        self.assertIn("gate/source failed: wrong theorem", out)
+    def test_a_withdrawn_approval_takes_a_queued_pull_request_out(self):
+        for state in ("failure", "pending"):
+            with self.subTest(state=state):
+                code, out, writes = self.run_command(
+                    "stamp", "7", HEAD, "source", state, "--reason", "wrong theorem",
+                    pull=node(position=1), routes={self.STATUSES: {}})
+                self.assertEqual(code, 0)
+                self.assertIn("dequeuePullRequest", writes[-1][2])
+                self.assertIn("wrong theorem", out)
 
     def test_stamp_accepts_only_commits_of_the_pull_request(self):
         code, out, writes = self.run_command(

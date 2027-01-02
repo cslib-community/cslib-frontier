@@ -29,13 +29,15 @@ WORKFLOW = {"path": ".github/workflows/a.yml", "additions": 1, "deletions": 0,
 
 class SweepTests(unittest.TestCase):
     def sweep(self, *pulls: dict, same: bool = False, token: str = "", scan: str = "",
-              routes: dict | None = None) -> tuple[int, str]:
+              reread: tuple[dict, ...] = (), routes: dict | None = None) -> tuple[int, str]:
         """Run one sweep; record the posted statuses, check runs and queue entries."""
         def graphql(body: str) -> dict:
             if "enqueuePullRequest" in body:
                 return {"data": {"enqueuePullRequest": {"mergeQueueEntry": {"position": 1}}}}
             return {"data": {"repository": {
                 "frozenIssues": {"nodes": []}, "frozenPulls": {"nodes": []},
+                "pullRequest": next((p for p in reread or pulls
+                                     if f"number={p['number']}" in body), None),
                 "pullRequests": {"nodes": list(pulls), "pageInfo": {"hasNextPage": False}}}}}
 
         artifacts = [{"expired": False, "workflow_run": {"head_sha": HEAD, "id": 5}}]
@@ -100,6 +102,7 @@ class SweepTests(unittest.TestCase):
                 return result
 
             with self.subTest(codes=codes), mock.patch.object(gates_sync.subprocess, "run", run):
+                gates_sync.same_change.cache_clear()
                 if expected is None:
                     with self.assertRaises(subprocess.SubprocessError):
                         gates_sync.same_change(OLD, HEAD)
@@ -112,6 +115,26 @@ class SweepTests(unittest.TestCase):
         self.compared.assert_not_called()
         self.assertEqual(self.posted(), [])
 
+    def test_each_gate_follows_its_own_newest_decision(self):
+        claim = status(REVIEW, "pending", hours=2, description="reviewing by a")
+        rejected = status(REVIEW, "failure", hours=2)
+        for on_head in (claim, rejected):
+            earlier = [status(REVIEW, "success", hours=1), status(SOURCE, "success", hours=3)]
+            self.sweep(node(stamps=[on_head], earlier=earlier, files=[ENTRY]), same=True)
+            self.assertEqual([(gate, state) for gate, state, _ in self.posted()],
+                             [(SOURCE, "success")])
+
+    def test_a_later_decision_on_another_gate_does_not_renew_a_review(self):
+        self.sweep(node(stamps=[], files=[ENTRY], interruption={"createdAt": stamp(2)},
+                        earlier=[status(REVIEW, "success", hours=1),
+                                 status(SOURCE, "success", hours=3)]), same=True)
+        self.assertEqual([(gate, state) for gate, state, _ in self.posted()],
+                         [(REVIEW, "pending"), (SOURCE, "success")])
+
+    def test_a_pull_request_paused_during_the_sweep_is_not_enqueued(self):
+        self.sweep(node(), reread=(node(labels=("hold",)),), token="app")
+        self.assertEqual(self.enqueued, [])
+
     def test_a_review_on_top_of_another_pull_request_does_not_cover_the_change_to_main(self):
         earlier = [status(REVIEW, "success", hours=1)]
         self.sweep(node(stamps=[], earlier=earlier, baseRefName="feat/lower"), same=True)
@@ -123,9 +146,10 @@ class SweepTests(unittest.TestCase):
                 self.assertEqual([s["state"] for s in self.statuses], [state])
 
     def test_a_pull_request_that_left_the_queue_returns_after_a_mechanical_update(self):
-        self.sweep(node(stamps=[], earlier=[status(REVIEW, "success")],
-                        interruption={"createdAt": stamp(2), "reason": "merge_conflict"}),
-                   same=True, token="app")
+        removal = {"createdAt": stamp(2), "reason": "merge_conflict"}
+        carried = node(stamps=[status(REVIEW, "success", hours=3)], interruption=removal)
+        self.sweep(node(stamps=[], earlier=[status(REVIEW, "success")], interruption=removal),
+                   reread=(carried,), same=True, token="app")
         self.assertEqual(len(self.enqueued), 1)
 
     def test_the_scan_report_is_posted_once_on_the_scanned_commit(self):

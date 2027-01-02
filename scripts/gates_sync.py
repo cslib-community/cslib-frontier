@@ -25,7 +25,7 @@ token the sweep only names the pull requests that are ready.
 
 from __future__ import annotations
 
-from functools import partial
+from functools import cache, partial
 import os
 from pathlib import Path
 import re
@@ -35,6 +35,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gates  # noqa: E402
+from gate_rules import GATES  # noqa: E402
 from gates import PullRequest, Stamp  # noqa: E402
 import gh_records as gr  # noqa: E402
 
@@ -44,6 +45,7 @@ CHECK_RUN_TEXT_LIMIT = 65_000
 CARRIED = re.compile(r"^Carried from [0-9a-f]{12}: ")
 
 
+@cache
 def same_change(approved: str, new: str) -> bool:
     """Whether `new` makes exactly the change that `approved` made (scripts/check_restack.py)."""
     subprocess.run(["git", "fetch", "--quiet", "--no-tags", "origin", approved, new],
@@ -55,49 +57,44 @@ def same_change(approved: str, new: str) -> bool:
     return compared.returncode == 0
 
 
-def base_changed_since(pr: PullRequest, decisions: dict[str, Stamp]) -> bool:
-    """Whether the decisions covered only the change on top of another pull request.
+def base_changed_since(pr: PullRequest, decision: Stamp) -> bool:
+    """Whether the decision covered only the change on top of another pull request.
 
     Compared with `main`, the approved change then includes that lower pull request, which nobody
     reviewed here.
     """
-    if pr.interruption is None or pr.interruption[1] != gates.BASE_CHANGED:
-        return False
-    return pr.interruption[0] > max(s.when for s in decisions.values())
+    return (pr.interruption is not None and pr.interruption[1] == gates.BASE_CHANGED
+            and pr.interruption[0] > decision.when)
 
 
-def latest_decisions(pr: PullRequest) -> tuple[str, dict[str, Stamp]] | None:
-    """The earlier commit with the newest decisions, when they are newer than any on the head."""
-    newest = max((s.when for s in pr.stamps.values()), default=None)
-    found = None
+def newer_decisions(pr: PullRequest) -> dict[str, tuple[str, Stamp]]:
+    """The newest decision of each gate on an earlier commit, when the head has no newer status."""
+    found: dict[str, tuple[str, Stamp]] = {}
     for sha, stamps in pr.earlier.items():
-        decisions = {gate: s for gate, s in stamps.items() if not s.is_request}
-        when = max((s.when for s in decisions.values()), default=None)
-        if when and (newest is None or when > newest):
-            found, newest = (sha, decisions), when
+        for gate, stamp in stamps.items():
+            current = found[gate][1] if gate in found else pr.stamps.get(gate)
+            if not stamp.is_request and (current is None or stamp.when > current.when):
+                found[gate] = (sha, stamp)
     return found
 
 
 def sync_gates(gh: gr.GitHub, pr: PullRequest) -> None:
     if pr.base != "main":
         return
-    missing = [gate for gate in pr.required if gate not in pr.stamps]
-    note = ""
-    if earlier := latest_decisions(pr):
-        sha, decisions = earlier
-        if not base_changed_since(pr, decisions) and same_change(sha, pr.head):
-            for gate, stamp in decisions.items():
-                reason = CARRIED.sub("", stamp.description)
-                gates.post_status(gh, pr, pr.head, gate, stamp.state,
-                                  f"Carried from {gr.short(sha)}: {reason}", stamp.url)
-            missing = [gate for gate in missing if gate not in decisions]
-        else:
+    earlier = newer_decisions(pr)
+    for gate in GATES:
+        current, note = pr.stamps.get(gate), ""
+        if gate in earlier:
+            sha, decision = earlier[gate]
+            if not base_changed_since(pr, decision) and same_change(sha, pr.head):
+                reason = CARRIED.sub("", decision.description)
+                gates.post_status(gh, pr, pr.head, gate, decision.state,
+                                  f"Carried from {gr.short(sha)}: {reason}", decision.url)
+                continue
             note = f" (changed since {gr.short(sha)})"
-            missing += [gate for gate in decisions
-                        if gate in pr.required and gate in pr.stamps and pr.stamps[gate].is_request]
-    for gate in missing:
-        gates.post_status(gh, pr, pr.head, gate, "pending",
-                          f"{gates.REQUIRED}{pr.required[gate]}{note}")
+        if gate in pr.required and (current is None or note and current.is_request):
+            gates.post_status(gh, pr, pr.head, gate, "pending",
+                              f"{gates.REQUIRED}{pr.required[gate]}{note}")
 
 
 def read_scan(repo: str, run_id: int) -> str:
@@ -145,7 +142,10 @@ def main() -> int:
                 continue
             if queue is None:
                 print(f"#{pr.number} at {pr.head} is ready for a coordinator to enqueue.")
-            else:
+                continue
+            # The sweep may have run for minutes since it read this pull request.
+            pr, freezes = gates.fetch(gh, pr.number)
+            if pr.queue_position is None and not gates.next_steps(gh, pr, freezes):
                 position = gates.enqueue(queue, pr)
                 print(f"#{pr.number} at {pr.head} entered the merge queue at position {position}.")
         except (gr.GitHubError, subprocess.SubprocessError) as error:

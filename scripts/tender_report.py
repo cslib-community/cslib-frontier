@@ -63,7 +63,8 @@ class Row:
 
     def text(self, group: str) -> str:
         own = [step.what for step in self.steps if step.who == group]
-        return "; ".join(own) or f"ready: `gates.py enqueue {self.pr.number} {self.pr.head}`"
+        return "; ".join(own) or ("ready: "
+                                  f"`python3 scripts/gates.py enqueue {self.pr.number} {self.pr.head}`")
 
     def data(self) -> dict:
         return {"number": self.pr.number, "title": self.pr.title, "url": self.pr.url,
