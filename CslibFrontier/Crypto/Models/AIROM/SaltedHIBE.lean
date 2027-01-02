@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.Scheme
 public import CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.Games
 public import CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.TargetBDH
-public import CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.Sim
-public import CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.SimTrace
 public import CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.Reduction
 public import CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.Adaptive
 public import CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.AdaptiveReduction
@@ -40,13 +38,12 @@ pairing-output mask `H2(a, e(...))`:
 * `CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.TargetBDH`: trapdoor-free bilinear Diffie-Hellman
   (`BDH`) target games (`saltedHibeBDHGameAt`, `saltedHibeBDHGame`) and exact single-query probe
   evaluation.
-* `CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.Sim` and
-  `CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.SimTrace`: `H1` programming, zero-trapdoor
-  delegation/challenge simulation, `runLog`-to-`traceHandler` trace equivalence, and trace-length
-  bounds.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.Reduction`: concrete `(P, T)`-`BF-ROM` selective-ID
   conditional security reduction steps to `saltedHibeBDHGame`
-  (`bfrom_saltedHibeRealRand_le_of_bdh_le`, `bfrom_saltedHibeLR_le_of_bdh_le`).
+  (`bfrom_saltedHibeRealRand_le_of_bdh_le`, `bfrom_saltedHibeLR_le_of_bdh_le`), built on the
+  proof-internal (not re-exported) modules `SaltedHIBE.Sim` (`H1` programming and zero-trapdoor
+  delegation/challenge simulation) and `SaltedHIBE.SimTrace` (`runLog`-to-`traceHandler` trace
+  equivalence and trace-length bounds).
 * `CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.Adaptive` and
   `CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.AdaptiveReduction`: full adaptive-ID `IND$-CPA` and
   left-vs-right `IND-CPA` experiments, `AI-ROM` games, trapdoor-free adaptive `BDH` target game
@@ -57,7 +54,7 @@ pairing-output mask `H2(a, e(...))`:
   `CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.Asymptotics`: concrete `(S, T)`-`AI-ROM`
   presampling reduction steps (linear and balanced square-root forms), junk-free `S = 0` pure-ROM
   specializations, sharp `Filter.Eventually` `Negligible` asymptotic lifts without redundant
-  `2 ^ n <= |Salt n|` hypotheses, unconditional `T = 0` square-root `Negligible` lift, and closed
+  `2 ^ n <= |Salt n|` hypotheses, unconditional `T = 0` `Negligible` lift, and closed
   `T = 1` concrete and asymptotic non-vacuity witnesses.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.Separation`: zero-RO-query `|F|`-bit unsalted
   (`Salt = Unit`) preprocessing distinguishers (selective and adaptive), concrete depth-`2`

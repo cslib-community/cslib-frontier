@@ -8,7 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.TargetBDH
+import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.SimTrace
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 import CslibFrontier.Probability.PMF.UniformEval
@@ -24,6 +27,8 @@ the trapdoor-free bilinear Diffie-Hellman target game `saltedHibeBDHGame`.
 
 * `Cslib.Crypto.AIROM.SaltedHIBE.bfrom_avg_of_unfixed_salt_le`: reusable salt-averaging lemma
   splitting fixed salts (`<= P / |Salt|`) from unfixed salts.
+* `Cslib.Crypto.AIROM.SaltedHIBE.evalAgainstOracle_salt_msk_r_eq`: pulls the uniform salt and the
+  two uniform field scalars out of `evalAgainstOracle` (shared with `AdaptiveReduction`).
 * `Cslib.Crypto.AIROM.SaltedHIBE.bfrom_saltedHibeAt_realRand_le_of_bdh_le`: fixed-salt unfixed-slice
   conditional selective-ID bound against `saltedHibeBDHGameAt` (reused in `AdaptiveReduction`).
 * `Cslib.Crypto.AIROM.SaltedHIBE.bfrom_saltedHibeRealRand_le_of_bdh_le`: `(P, T)`-`BF-ROM`
@@ -38,14 +43,6 @@ open Cslib.Probability Cslib.ProbOracleComp
 open scoped ENNReal Probability
 
 section Helpers
-
-private theorem closeTo_bind_tsum {α β : Type} (μ : PMF α) {f g : α → PMF β} {ε : α → ℝ≥0∞}
-    (h : ∀ a, CloseTo (f a) (g a) (ε a)) :
-    CloseTo (μ.bind f) (μ.bind g) (∑' a, μ a * ε a) := fun E => by
-  rw [PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_bind_apply, ← tsum_add]
-  exact tsum_le_tsum fun a => by
-    rw [← mul_add]
-    exact mul_le_mul_of_nonneg_left (h a E) zero_le
 
 private theorem closeTo_update_run {D R : Type} [DecidableEq D]
     (prog : ProbOracleComp (fun _ : D => R) Bool) (H : D → R) (qStar : D) (rStar : R) :
@@ -125,13 +122,8 @@ public theorem bfrom_avg_of_unfixed_salt_le {L mLen P : ℕ} {G₂ Gₜ Salt Id 
   have h1 : (Game.advantage ((PMF.uniformOfFintype Salt).bind G₁_fn)
       ((PMF.uniformOfFintype Salt).bind G₂_fn) : ℝ) ≤
       (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Game.advantage (G₁_fn a) (G₂_fn a) : ℝ) := by
-    rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability,
-      Probability.PMF.bind_apply_toReal, Probability.PMF.bind_apply_toReal]
-    simp_rw [Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum, ← mul_sub, abs_mul,
-      abs_of_nonneg (inv_nonneg.mpr (Nat.cast_nonneg (Fintype.card Salt) : (0 : ℝ) ≤ _)),
-      ← Finset.sum_sub_distrib]
-    refine mul_le_mul_of_nonneg_left ((Finset.abs_sum_le_sum_abs _ _).trans_eq ?_) (by positivity)
-    exact Finset.sum_congr rfl fun a _ => (Game.coe_advantage (G₁_fn a) (G₂_fn a)).symm
+    have h := NNReal.coe_le_coe.mpr (Game.advantage_bind_uniformOfFintype_le_avg G₁_fn G₂_fn)
+    rwa [NNReal.coe_div, NNReal.coe_sum, NNReal.coe_natCast, div_eq_inv_mul] at h
   refine h1.trans ?_
   have hsum : ∑ a : Salt, (Game.advantage (G₁_fn a) (G₂_fn a) : ℝ) ≤
       ((O.fixed.image Prod.fst).card : ℝ) + c * ∑ a : Salt, bdhProb a := by
@@ -158,6 +150,25 @@ public theorem bfrom_avg_of_unfixed_salt_le {L mLen P : ℕ} {G₂ Gₜ Salt Id 
     _ = (P : ℝ) / (Fintype.card Salt : ℝ) +
           c * ((Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, bdhProb a) := by ring
 
+/-- Pulls the uniform salt and the two uniform field scalars sampled by the salted HIBE
+experiments out of `evalAgainstOracle` against any oracle distribution `μ` (shared with
+`AdaptiveReduction`). -/
+public theorem evalAgainstOracle_salt_msk_r_eq {L mLen : ℕ} {F G₂ Gₜ Salt Id : Type}
+    [Fintype F] [Nonempty F] [Fintype Salt] [Nonempty Salt]
+    (μ : PMF (SaltedHibeDomain L Salt Id Gₜ → SaltedHibeRange G₂ mLen))
+    (k : Salt → F → F →
+      ProbOracleComp (fun _ : SaltedHibeDomain L Salt Id Gₜ => SaltedHibeRange G₂ mLen) Bool) :
+    evalAgainstOracle μ (do
+      let a ← ProbOracleComp.sample ($ᵗ Salt)
+      let msk ← ProbOracleComp.sample ($ᵗ F)
+      let r ← ProbOracleComp.sample ($ᵗ F)
+      k a msk r) =
+    (PMF.uniformOfFintype Salt).bind fun a =>
+      (PMF.uniformOfFintype F).bind fun a_sk =>
+        (PMF.uniformOfFintype F).bind fun c => evalAgainstOracle μ (k a a_sk c) := by
+  simp only [evalAgainstOracle, run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
+  exact bind_comm_triple ..
+
 end SaltAvg
 
 section BFROMReduction
@@ -171,11 +182,10 @@ variable {L mLen : ℕ} {F G₁ G₂ Gₜ Salt Id State Req : Type}
   [Fintype Id] [DecidableEq Id]
 
 omit [Nonempty Salt] in
-/-- Fixed-salt unfixed-slice selective-ID `IND$-CPA` conditional reduction step against
-`saltedHibeBDHGameAt` (reused by the adaptive-ID guessing reduction).
-
-**Scope disclosure:** Intermediate reduction step conditioned directly on `saltedHibeBDHGameAt`
-without an adversary efficiency class or reduction efficiency certificate. -/
+/-- Intermediate reduction step (not a standalone computational security theorem, #25914),
+conditioned directly on `saltedHibeBDHGameAt` without an adversary efficiency class or reduction
+efficiency certificate: fixed-salt unfixed-slice selective-ID `IND$-CPA` bound (reused by the
+adaptive-ID guessing reduction). -/
 public theorem bfrom_saltedHibeAt_realRand_le_of_bdh_le {P q T : ℕ}
     (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂)
     (hg₂ : Function.Bijective fun k : F => k • g₂)
@@ -204,16 +214,16 @@ public theorem bfrom_saltedHibeAt_realRand_le_of_bdh_le {P q T : ℕ}
       ((((q + 2) * T : ℕ) : ℝ≥0∞) * (saltedHibeBDHGameAt pair g₁ g₂ idStar a q T O B) true) := by
     rw [eval_hibePreLoop_real_eq_simUpdate pair g₁ g₂ hg₂ sel idStar O B hfree,
       eval_hibePreLoop_rand_eq_simUnif pair g₁ g₂ hg₂ sel idStar O B hfree]
-    have hc := closeTo_bind_tsum (PMF.uniformOfFintype F) fun a_sk =>
-      closeTo_bind_tsum (PMF.uniformOfFintype F) fun b =>
-        closeTo_bind_tsum (PMF.uniformOfFintype F) fun c =>
-          closeTo_bind_tsum O.toPMF fun H0 =>
-            closeTo_bind_tsum (PMF.uniformOfFintype (Fin (L + 1) × Id → F)) fun x => by
+    have hc := CloseTo.bind_right_tsum (PMF.uniformOfFintype F) fun a_sk _ =>
+      CloseTo.bind_right_tsum (PMF.uniformOfFintype F) fun b _ =>
+        CloseTo.bind_right_tsum (PMF.uniformOfFintype F) fun c _ =>
+          CloseTo.bind_right_tsum O.toPMF fun H0 _ =>
+            CloseTo.bind_right_tsum (PMF.uniformOfFintype (Fin (L + 1) × Id → F)) fun x _ => by
               let H := hibeProgramH1 a idStar g₂ (b • g₂) x H0
               let qStar : SaltedHibeDomain L Salt Id Gₜ :=
                 (a, Sum.inr ((a_sk * b * c) • pair g₁ g₂))
-              have h1 := closeTo_bind_tsum (PMF.uniformOfFintype G₂) fun gDummy =>
-                closeTo_bind_tsum (PMF.uniformOfFintype (BitString mLen)) fun u =>
+              have h1 := CloseTo.bind_right_tsum (PMF.uniformOfFintype G₂) fun gDummy _ =>
+                CloseTo.bind_right_tsum (PMF.uniformOfFintype (BitString mLen)) fun u _ =>
                   closeTo_update_run (hibeSimPreLoop g₁ g₂ (a_sk • g₁) (a_sk • g₂) (b • g₂)
                     (c • g₁) (c • g₂) (some sel) u idStar a x B q none) H qStar (gDummy, u)
               have hlog := bind_unif_hibeSimPreLoop_runLog_eq_trace g₁ g₂ (a_sk • g₁) (a_sk • g₂)
@@ -257,33 +267,12 @@ private theorem avg_saltedHibeBDHGameAt_eq {P q T : ℕ}
   simp_rw [Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum,
     Game.coe_succProbability]
 
-private theorem eval_exp_eq_bind_salt (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁)
-    (sel? : Option (Req → BitString mLen)) (idStar : HibeId L Id) (q : ℕ)
-    {P : ℕ} (O : BitFixingOracle (SaltedHibeDomain L Salt Id Gₜ) (SaltedHibeRange G₂ mLen) P)
-    (B : SaltedHibeOnline L Salt G₁ G₂ Gₜ Id State Req mLen) :
-    evalAgainstOracle O.toPMF (do
-      let a ← ProbOracleComp.sample ($ᵗ Salt)
-      let msk ← ProbOracleComp.sample ($ᵗ F)
-      let r ← ProbOracleComp.sample ($ᵗ F)
-      hibePreLoop pair g₁ sel? idStar a msk r B q none) =
-    (PMF.uniformOfFintype Salt).bind fun a =>
-      (PMF.uniformOfFintype F).bind fun a_sk =>
-        (PMF.uniformOfFintype F).bind fun c =>
-          evalAgainstOracle O.toPMF (hibePreLoop pair g₁ sel? idStar a a_sk c B q none) := by
-  simp only [evalAgainstOracle, run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
-  rw [PMF.bind_comm O.toPMF]
-  refine congrArg (PMF.bind _) (funext fun a => ?_)
-  rw [PMF.bind_comm O.toPMF]
-  refine congrArg (PMF.bind _) (funext fun a_sk => ?_)
-  rw [PMF.bind_comm O.toPMF]
-
-/-- **BF-ROM Selective-ID Salted HIBE `IND$-CPA` Conditional Reduction Step.**
-For any `P`-bit-fixing oracle `O`, adaptive `q`-extraction-query, per-round `T`-query adversary
-`B`, and upper bound `eps_bdh` on `saltedHibeBDHGame`, the selective-ID real-vs-random advantage
-is at most `P / |Salt| + ((q + 2) * T) * eps_bdh`.
-
-**Scope disclosure:** Intermediate reduction step conditioned directly on `saltedHibeBDHGame`
-without an adversary efficiency class or reduction efficiency certificate. -/
+/-- Intermediate reduction step (not a standalone computational security theorem, #25914),
+conditioned directly on `saltedHibeBDHGame` without an adversary efficiency class or reduction
+efficiency certificate: **BF-ROM selective-ID salted HIBE `IND$-CPA`.** For any `P`-bit-fixing
+oracle `O`, adaptive `q`-extraction-query, per-round `T`-query adversary `B`, and upper bound
+`eps_bdh` on `saltedHibeBDHGame`, the selective-ID real-vs-random advantage is at most
+`P / |Salt| + ((q + 2) * T) * eps_bdh`. -/
 public theorem bfrom_saltedHibeRealRand_le_of_bdh_le {P q T : ℕ}
     (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂)
     (hg₂ : Function.Bijective fun k : F => k • g₂) (idStar : HibeId L Id)
@@ -295,8 +284,7 @@ public theorem bfrom_saltedHibeRealRand_le_of_bdh_le {P q T : ℕ}
       (bfromGame O (saltedHibeRealExp pair g₁ id idStar q) B)
       (bfromGame O (saltedHibeRandExp pair g₁ idStar q) B) : ℝ) ≤
     (P : ℝ) / (Fintype.card Salt : ℝ) + (((q + 2) * T : ℕ) : ℝ) * eps_bdh := by
-  rw [bfromGame_eq, bfromGame_eq, saltedHibeRealExp, saltedHibeRandExp,
-    eval_exp_eq_bind_salt pair g₁ (some id), eval_exp_eq_bind_salt pair g₁ none]
+  simp only [bfromGame_eq, saltedHibeRealExp, saltedHibeRandExp, evalAgainstOracle_salt_msk_r_eq]
   have h := bfrom_avg_of_unfixed_salt_le O
     (fun a => (PMF.uniformOfFintype F).bind fun a_sk =>
       (PMF.uniformOfFintype F).bind fun c =>
@@ -312,12 +300,11 @@ public theorem bfrom_saltedHibeRealRand_le_of_bdh_le {P q T : ℕ}
   rw [avg_saltedHibeBDHGameAt_eq] at h
   exact h.trans (add_le_add le_rfl (mul_le_mul_of_nonneg_left hBdh (Nat.cast_nonneg _)))
 
-/-- **BF-ROM Selective-ID Salted HIBE Left-vs-Right `IND-CPA` Conditional Reduction Step.**
-Splits fixed salts before the triangle inequality so `P / |Salt|` is charged once:
-`P / |Salt| + 2 * ((q + 2) * T) * eps_bdh`.
-
-**Scope disclosure:** Intermediate reduction step conditioned directly on `saltedHibeBDHGame`
-without an adversary efficiency class or reduction efficiency certificate. -/
+/-- Intermediate reduction step (not a standalone computational security theorem, #25914),
+conditioned directly on `saltedHibeBDHGame` without an adversary efficiency class or reduction
+efficiency certificate: **BF-ROM selective-ID salted HIBE left-vs-right `IND-CPA`.** Splits fixed
+salts before the triangle inequality so `P / |Salt|` is charged once:
+`P / |Salt| + 2 * ((q + 2) * T) * eps_bdh`. -/
 public theorem bfrom_saltedHibeLR_le_of_bdh_le {P q T : ℕ}
     (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂)
     (hg₂ : Function.Bijective fun k : F => k • g₂) (idStar : HibeId L Id)
@@ -329,8 +316,8 @@ public theorem bfrom_saltedHibeLR_le_of_bdh_le {P q T : ℕ}
       (bfromGame O (saltedHibeLRExp pair g₁ false idStar q) B)
       (bfromGame O (saltedHibeLRExp pair g₁ true idStar q) B) : ℝ) ≤
     (P : ℝ) / (Fintype.card Salt : ℝ) + 2 * (((q + 2) * T : ℕ) : ℝ) * eps_bdh := by
-  simp only [bfromGame_eq, saltedHibeLRExp, saltedHibeRealExp, Bool.false_eq_true, ↓reduceIte]
-  rw [eval_exp_eq_bind_salt pair g₁ (some Prod.fst), eval_exp_eq_bind_salt pair g₁ (some Prod.snd)]
+  simp only [bfromGame_eq, saltedHibeLRExp, saltedHibeRealExp, Bool.false_eq_true, ↓reduceIte,
+    evalAgainstOracle_salt_msk_r_eq]
   have h := bfrom_avg_of_unfixed_salt_le O
     (fun a => (PMF.uniformOfFintype F).bind fun a_sk =>
       (PMF.uniformOfFintype F).bind fun c =>

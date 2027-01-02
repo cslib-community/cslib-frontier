@@ -128,8 +128,8 @@ register_result "airom-salted-hibe-asymptotics" where
   review := .recorded
   scope := "Sharp Filter.Eventually Negligible AI-ROM lifts (not standalone computational BDH \
     security theorems; #25914) via PolyLift.negligible_of_airom_poly without redundant \
-    2 ^ n <= |Salt n| hypotheses, plus an unconditional T = 0 square-root Negligible lift via \
-    Negligible.sqrt. Computational lifts condition directly on saltedHibeBDHGame / \
+    2 ^ n <= |Salt n| hypotheses, plus an unconditional T = 0 Negligible lift requiring only \
+    Negligible (S n / |Salt n|). Computational lifts condition directly on saltedHibeBDHGame / \
     saltedHibeAdaptBDHGame without an adversary efficiency class or reduction efficiency \
     certificate. Closed T = 1 concrete (depth-2 ZMod 2053 in AI-ROM with P = 1024 < 2053 and \
     depth-2 ZMod 257 in S = 0 pure-ROM) and asymptotic (prime-order ZMod (p n)) selective and \

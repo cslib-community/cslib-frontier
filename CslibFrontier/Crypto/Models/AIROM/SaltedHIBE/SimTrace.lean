@@ -89,7 +89,7 @@ variable {L mLen : ℕ} {F G₁ G₂ Gₜ Salt Id State Req : Type}
 
 /-- Averaging/trace equivalence for `hibeSimPostLoop` `runLog` hitting events against
 `hibeBDHSimPostLoop`. -/
-public theorem simPostLoop_runLog_eq_trace (g₁ : G₁) (g₂ : G₂)
+private theorem simPostLoop_runLog_eq_trace (g₁ : G₁) (g₂ : G₂)
     (A₁ : G₁) (A₂ B₂ : G₂) (idStar : HibeId L Id) (a : Salt) (x : Fin (L + 1) × Id → F)
     (H : SaltedHibeDomain L Salt Id Gₜ → SaltedHibeRange G₂ mLen)
     (B : SaltedHibeOnline L Salt G₁ G₂ Gₜ Id State Req mLen)

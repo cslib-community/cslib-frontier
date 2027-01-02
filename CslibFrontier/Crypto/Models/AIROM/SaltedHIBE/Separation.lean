@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.Adaptive
 public import Mathlib.FieldTheory.Finite.Basic
 import CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.Bounds
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Probability.PMF.UniformEval
-import CslibFrontier.Probability.PMF.UniformPi
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -41,24 +41,17 @@ open scoped Probability
 
 /-! ### Unsalted `|F|`-Bit Preprocessing Distinguishers (No Injectivity Hypothesis) -/
 
-private noncomputable def recoverDlog (F : Type) {G₁ : Type} [Zero F] [SMul F G₁] (g₁ pk : G₁) :
-    F :=
-  @Function.invFun F G₁ ⟨0⟩ (fun k : F => k • g₁) pk
-
-private theorem recoverDlog_smul {F G₁ : Type} [Zero F] [SMul F G₁] (g₁ : G₁) (k : F) :
-    recoverDlog F g₁ (k • g₁) • g₁ = k • g₁ :=
-  @Function.invFun_eq F G₁ ⟨0⟩ (fun x : F => x • g₁) (k • g₁) ⟨k, rfl⟩
-
-private theorem recoverDlog_pairing_eq {F G₁ G₂ Gₜ : Type} [Field F]
+private theorem invFun_smul_pairing_eq {F G₁ G₂ Gₜ : Type} [Field F]
     [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
     [AddCommGroup Gₜ] [Module F Gₜ] (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (p0 : G₂)
     (msk r : F) :
-    (recoverDlog F g₁ (msk • g₁) * recoverDlog F g₁ (r • g₁)) • pair g₁ p0 =
+    (Function.invFun (fun k : F => k • g₁) (msk • g₁) *
+      Function.invFun (fun k : F => k • g₁) (r • g₁)) • pair g₁ p0 =
       r • pair (msk • g₁) p0 := by
-  let msk' := recoverDlog F g₁ (msk • g₁)
-  let r' := recoverDlog F g₁ (r • g₁)
-  have h1 : msk' • g₁ = msk • g₁ := recoverDlog_smul g₁ msk
-  have h2 : r' • g₁ = r • g₁ := recoverDlog_smul g₁ r
+  let msk' := Function.invFun (fun k : F => k • g₁) (msk • g₁)
+  let r' := Function.invFun (fun k : F => k • g₁) (r • g₁)
+  have h1 : msk' • g₁ = msk • g₁ := Function.invFun_eq (f := fun k : F => k • g₁) ⟨msk, rfl⟩
+  have h2 : r' • g₁ = r • g₁ := Function.invFun_eq (f := fun k : F => k • g₁) ⟨r, rfl⟩
   calc (msk' * r') • pair g₁ p0
       = r' • (msk' • pair g₁ p0) := by rw [mul_comm, mul_smul]
     _ = r' • pair (msk' • g₁) p0 := by rw [map_smul, LinearMap.smul_apply]
@@ -96,7 +89,8 @@ public noncomputable def unsaltedHibeTableAdversary {L mLen S : ℕ} {F G₁ G�
     match c.prev with
     | none => pure (.challenge req ())
     | some (_, .challengeCT ct) =>
-      let z : F := recoverDlog F g₁ c.mpk * recoverDlog F g₁ ct.u0
+      let z : F := Function.invFun (fun k : F => k • g₁) c.mpk *
+        Function.invFun (fun k : F => k • g₁) ct.u0
       let idx := Fintype.equivFin F z
       pure (.halt (ct.v 0 == σ ⟨idx.val, lt_of_lt_of_le idx.isLt hS⟩))
     | some (_, .extractKey _) => pure (.halt false)
@@ -115,7 +109,8 @@ public noncomputable def unsaltedHibeAdaptTableAdversary {L mLen S : ℕ} {F G�
     match c.prev with
     | none => pure (.challenge target req ())
     | some (_, .challengeCT ct) =>
-      let z : F := recoverDlog F g₁ c.mpk * recoverDlog F g₁ ct.u0
+      let z : F := Function.invFun (fun k : F => k • g₁) c.mpk *
+        Function.invFun (fun k : F => k • g₁) ct.u0
       let idx := Fintype.equivFin F z
       pure (.halt (ct.v 0 == σ ⟨idx.val, lt_of_lt_of_le idx.isLt hS⟩))
     | some (_, .extractKey _) => pure (.halt false)
@@ -156,7 +151,8 @@ variable {L mLen S : ℕ} {F G₁ G₂ Gₜ Id Req : Type}
 private theorem hibePadTableAdvice_lookup (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (root₀ : Id)
     (hS : Fintype.card F ≤ S) (H : SaltedHibeDomain L Unit Id Gₜ → SaltedHibeRange G₂ (mLen + 1))
     (msk r : F) :
-    let z : F := recoverDlog F g₁ (msk • g₁) * recoverDlog F g₁ (r • g₁)
+    let z : F := Function.invFun (fun k : F => k • g₁) (msk • g₁) *
+      Function.invFun (fun k : F => k • g₁) (r • g₁)
     let idx := Fintype.equivFin F z
     hibePadTableAdvice (S := S) pair g₁ root₀ H ⟨idx.val, lt_of_lt_of_le idx.isLt hS⟩ =
       (H ((), Sum.inr (r • pair (msk • g₁)
@@ -164,7 +160,7 @@ private theorem hibePadTableAdvice_lookup (pair : G₁ →ₗ[F] G₂ →ₗ[F] 
   intro z idx
   dsimp only [hibePadTableAdvice, idx, z]
   simp only [dite_eq_left (Fintype.equivFin F _).isLt, Fin.eta, Equiv.symm_apply_apply,
-    recoverDlog_pairing_eq]
+    invFun_smul_pairing_eq]
 
 private theorem eval_hibe_challenge_real_bit (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁)
     (sel : Req → BitString (mLen + 1)) (idStar : HibeId L Id) (req : Req)
@@ -173,7 +169,8 @@ private theorem eval_hibe_challenge_real_bit (pair : G₁ →ₗ[F] G₂ →ₗ[
     let σ := hibePadTableAdvice (S := S) pair g₁ idStar.root H
     ProbComp.eval ((hibeOracleChallenge pair g₁ (some sel) () msk r idStar req).run
         fun d => pure (H d)) >>= (fun ct =>
-      let z : F := recoverDlog F g₁ (msk • g₁) * recoverDlog F g₁ ct.u0
+      let z : F := Function.invFun (fun k : F => k • g₁) (msk • g₁) *
+        Function.invFun (fun k : F => k • g₁) ct.u0
       let idx := Fintype.equivFin F z
       PMF.pure (ct.v 0 == σ ⟨idx.val, lt_of_lt_of_le idx.isLt hS⟩)) =
       PMF.pure (!sel req 0) := by
@@ -197,20 +194,17 @@ private theorem eval_hibe_challenge_rand_bit (pair : G₁ →ₗ[F] G₂ →ₗ[
     let σ := hibePadTableAdvice (S := S) pair g₁ idStar.root H
     ((ProbComp.eval ((hibeOracleChallenge pair g₁ none () msk r idStar req).run
         fun d => pure (H d))).bind fun ct =>
-      let z : F := recoverDlog F g₁ (msk • g₁) * recoverDlog F g₁ ct.u0
+      let z : F := Function.invFun (fun k : F => k • g₁) (msk • g₁) *
+        Function.invFun (fun k : F => k • g₁) ct.u0
       let idx := Fintype.equivFin F z
       PMF.pure (ct.v 0 == σ ⟨idx.val, lt_of_lt_of_le idx.isLt hS⟩)) true = 2⁻¹ := by
   intro σ
   simp only [hibeOracleChallenge, run_bind, run_query, run_sample, run_pure, pure_bind,
     ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, eval_hibeQueryExtList_run,
     PMF.pure_bind, PMF.bind_bind]
-  convert Probability.PMF.eval_uniformOfFintype_pi_eq_const (ι := Fin (mLen + 1)) (α := Bool) 0
-    (σ ⟨(Fintype.equivFin F (recoverDlog F g₁ (msk • g₁) *
-      recoverDlog F g₁ (r • g₁))).val, lt_of_lt_of_le (Fintype.equivFin F _).isLt hS⟩) using 1
-  · refine congrArg (fun p : PMF Bool => p true) (congrArg (PMF.bind _) (funext fun v =>
-      congrArg PMF.pure ?_))
-    cases v 0 <;> cases σ _ <;> rfl
-  · simp [Fintype.card_bool]
+  convert pmf_uniform_first_bit_beq (mLen := mLen) (σ ⟨(Fintype.equivFin F
+    (Function.invFun (fun k : F => k • g₁) (msk • g₁) * Function.invFun (fun k : F => k • g₁)
+      (r • g₁))).val, lt_of_lt_of_le (Fintype.equivFin F _).isLt hS⟩)
 
 variable [Fintype G₂] [Fintype Gₜ] [DecidableEq Gₜ] [Fintype Id] [DecidableEq Id]
 

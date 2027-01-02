@@ -18,12 +18,9 @@ Proves the exact adaptive-to-selective identity-guessing decomposition for depth
 Gentry-Silverberg HIBE and lifts it (splitting fixed salts before identity guessing so `P / |Salt|`
 is not multiplied by `|HibeId L Id|`) to conditional `(P, T)`-`BF-ROM` bounds:
 
-* `Cslib.Crypto.AIROM.SaltedHIBE.eval_hibeAdaptPostLoop_eq_post`: post-challenge equivalence
-  between `hibeAdaptPostLoop` and `hibePostLoop` under `hibeAdaptToSel`.
-* `Cslib.Crypto.AIROM.SaltedHIBE.pr_hibeAdaptPreLoop_sub_eq_sum`: pointwise
-  adaptive-to-selective guessing identity on `hibeAdaptPreLoop`.
-* `Cslib.Crypto.AIROM.SaltedHIBE.pr_saltedHibeAdaptAt_sub_eq_sum`: exact fixed-salt
-  adaptive-to-selective guessing identity.
+* Internal proof steps: post-challenge equivalence between `hibeAdaptPostLoop` and `hibePostLoop`
+  under `hibeAdaptToSel`, and the exact pointwise and fixed-salt adaptive-to-selective guessing
+  identities.
 * `Cslib.Crypto.AIROM.SaltedHIBE.bfrom_saltedHibeAdaptRealRand_le_of_bdh_le`: `(P, T)`-`BF-ROM`
   adaptive-ID `IND$-CPA` bound `P / |Salt| + |HibeId L Id| * ((q + 2) * T) * eps_bdh`.
 * `Cslib.Crypto.AIROM.SaltedHIBE.bfrom_saltedHibeAdaptLR_le_of_bdh_le`: `(P, T)`-`BF-ROM`
@@ -79,7 +76,7 @@ private theorem hibeAdaptToSel_prev_false (idGuess : HibeId L Id)
 
 /-- After the challenge query, `hibeAdaptPostLoop` evaluates identically to `hibePostLoop`
 executed on the wrapped selective adversary `hibeAdaptToSel target B`. -/
-public theorem eval_hibeAdaptPostLoop_eq_post (g₁ : G₁) (target : HibeId L Id) (a : Salt) (msk : F)
+private theorem eval_hibeAdaptPostLoop_eq_post (g₁ : G₁) (target : HibeId L Id) (a : Salt) (msk : F)
     (H : SaltedHibeDomain L Salt Id Gₜ → SaltedHibeRange G₂ mLen)
     (B : SaltedHibeAdaptOnline L Salt G₁ G₂ Gₜ Id State Req mLen) :
     ∀ (rem : ℕ) (st : State) (reply : SaltedHibeReply G₁ G₂ mLen),
@@ -114,7 +111,7 @@ variable [AddCommGroup Gₜ] [Module F Gₜ] [Fintype Id]
 
 /-- Pointwise adaptive-to-selective guessing identity on `hibeAdaptPreLoop` against a fixed
 oracle `H`. -/
-public theorem pr_hibeAdaptPreLoop_sub_eq_sum (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ)
+private theorem pr_hibeAdaptPreLoop_sub_eq_sum (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ)
     (g₁ : G₁) (sel : Req → BitString mLen) (a : Salt) (msk r : F)
     (H : SaltedHibeDomain L Salt Id Gₜ → SaltedHibeRange G₂ mLen)
     (B : SaltedHibeAdaptOnline L Salt G₁ G₂ Gₜ Id State Req mLen) :
@@ -184,7 +181,7 @@ variable {L mLen : ℕ} {F G₁ G₂ Gₜ Salt Id State Req : Type}
 
 omit [Nonempty Salt] [Nonempty Id] in
 /-- Exact fixed-salt adaptive-to-selective guessing identity. -/
-public theorem pr_saltedHibeAdaptAt_sub_eq_sum {P q : ℕ}
+private theorem pr_saltedHibeAdaptAt_sub_eq_sum {P q : ℕ}
     (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (sel : Req → BitString mLen)
     (O : BitFixingOracle (SaltedHibeDomain L Salt Id Gₜ) (SaltedHibeRange G₂ mLen) P)
     (B : SaltedHibeAdaptOnline L Salt G₁ G₂ Gₜ Id State Req mLen) (a : Salt) :
@@ -263,27 +260,6 @@ private theorem bfrom_unfixed_adapt_rand_le {P q T : ℕ}
   push_cast
   field_simp [hne]
 
-omit [Nonempty Id] in
-private theorem eval_adaptExp_eq_bind_salt (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁)
-    (sel? : Option (Req → BitString mLen)) (q : ℕ)
-    {P : ℕ} (O : BitFixingOracle (SaltedHibeDomain L Salt Id Gₜ) (SaltedHibeRange G₂ mLen) P)
-    (B : SaltedHibeAdaptOnline L Salt G₁ G₂ Gₜ Id State Req mLen) :
-    evalAgainstOracle O.toPMF (do
-      let a ← ProbOracleComp.sample ($ᵗ Salt)
-      let msk ← ProbOracleComp.sample ($ᵗ F)
-      let r ← ProbOracleComp.sample ($ᵗ F)
-      hibeAdaptPreLoop pair g₁ sel? a msk r B q none []) =
-    (PMF.uniformOfFintype Salt).bind fun a =>
-      (PMF.uniformOfFintype F).bind fun a_sk =>
-        (PMF.uniformOfFintype F).bind fun c =>
-          evalAgainstOracle O.toPMF (hibeAdaptPreLoop pair g₁ sel? a a_sk c B q none []) := by
-  simp only [evalAgainstOracle, run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
-  rw [PMF.bind_comm O.toPMF]
-  refine congrArg (PMF.bind _) (funext fun a => ?_)
-  rw [PMF.bind_comm O.toPMF]
-  refine congrArg (PMF.bind _) (funext fun a_sk => ?_)
-  rw [PMF.bind_comm O.toPMF]
-
 private theorem avg_saltedHibeAdaptBDHGameAt_eq {P q T : ℕ}
     (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂)
     (O : BitFixingOracle (SaltedHibeDomain L Salt Id Gₜ) (SaltedHibeRange G₂ mLen) P)
@@ -295,12 +271,11 @@ private theorem avg_saltedHibeAdaptBDHGameAt_eq {P q T : ℕ}
   simp_rw [Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum,
     Game.coe_succProbability]
 
-/-- **BF-ROM Adaptive-ID Salted HIBE `IND$-CPA` Conditional Reduction Step.**
-Splits fixed salts before identity guessing so `P / |Salt|` is not multiplied by `|HibeId L Id|`:
-`P / |Salt| + |HibeId L Id| * ((q + 2) * T) * eps_bdh`.
-
-**Scope disclosure:** Intermediate reduction step conditioned directly on `saltedHibeAdaptBDHGame`
-without an adversary efficiency class or reduction efficiency certificate. -/
+/-- Intermediate reduction step (not a standalone computational security theorem, #25914),
+conditioned directly on `saltedHibeAdaptBDHGame` without an adversary efficiency class or
+reduction efficiency certificate: **BF-ROM adaptive-ID salted HIBE `IND$-CPA`.** Splits fixed
+salts before identity guessing so `P / |Salt|` is not multiplied by `|HibeId L Id|`:
+`P / |Salt| + |HibeId L Id| * ((q + 2) * T) * eps_bdh`. -/
 public theorem bfrom_saltedHibeAdaptRealRand_le_of_bdh_le {P q T : ℕ}
     (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂)
     (hg₂ : Function.Bijective fun k : F => k • g₂)
@@ -313,8 +288,8 @@ public theorem bfrom_saltedHibeAdaptRealRand_le_of_bdh_le {P q T : ℕ}
       (bfromGame O (saltedHibeAdaptRandExp pair g₁ q) B) : ℝ) ≤
     (P : ℝ) / (Fintype.card Salt : ℝ) +
       ((Fintype.card (HibeId L Id) * ((q + 2) * T) : ℕ) : ℝ) * eps_bdh := by
-  rw [bfromGame_eq, bfromGame_eq, saltedHibeAdaptRealExp, saltedHibeAdaptRandExp,
-    eval_adaptExp_eq_bind_salt pair g₁ (some id), eval_adaptExp_eq_bind_salt pair g₁ none]
+  simp only [bfromGame_eq, saltedHibeAdaptRealExp, saltedHibeAdaptRandExp,
+    evalAgainstOracle_salt_msk_r_eq]
   have h := bfrom_avg_of_unfixed_salt_le O
     (fun a => (PMF.uniformOfFintype F).bind fun a_sk =>
       (PMF.uniformOfFintype F).bind fun c =>
@@ -329,12 +304,11 @@ public theorem bfrom_saltedHibeAdaptRealRand_le_of_bdh_le {P q T : ℕ}
   rw [avg_saltedHibeAdaptBDHGameAt_eq] at h
   exact h.trans (add_le_add le_rfl (mul_le_mul_of_nonneg_left hBdh (Nat.cast_nonneg _)))
 
-/-- **BF-ROM Adaptive-ID Salted HIBE Left-vs-Right `IND-CPA` Conditional Reduction Step.**
+/-- Intermediate reduction step (not a standalone computational security theorem, #25914),
+conditioned directly on `saltedHibeAdaptBDHGame` without an adversary efficiency class or
+reduction efficiency certificate: **BF-ROM adaptive-ID salted HIBE left-vs-right `IND-CPA`.**
 Splits fixed salts before triangle inequality and identity guessing so `P / |Salt|` is charged
-once: `P / |Salt| + 2 * |HibeId L Id| * ((q + 2) * T) * eps_bdh`.
-
-**Scope disclosure:** Intermediate reduction step conditioned directly on `saltedHibeAdaptBDHGame`
-without an adversary efficiency class or reduction efficiency certificate. -/
+once: `P / |Salt| + 2 * |HibeId L Id| * ((q + 2) * T) * eps_bdh`. -/
 public theorem bfrom_saltedHibeAdaptLR_le_of_bdh_le {P q T : ℕ}
     (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂)
     (hg₂ : Function.Bijective fun k : F => k • g₂)
@@ -348,9 +322,7 @@ public theorem bfrom_saltedHibeAdaptLR_le_of_bdh_le {P q T : ℕ}
     (P : ℝ) / (Fintype.card Salt : ℝ) +
       2 * ((Fintype.card (HibeId L Id) * ((q + 2) * T) : ℕ) : ℝ) * eps_bdh := by
   simp only [bfromGame_eq, saltedHibeAdaptLRExp, saltedHibeAdaptRealExp, Bool.false_eq_true,
-    ↓reduceIte]
-  rw [eval_adaptExp_eq_bind_salt pair g₁ (some Prod.fst),
-    eval_adaptExp_eq_bind_salt pair g₁ (some Prod.snd)]
+    ↓reduceIte, evalAgainstOracle_salt_msk_r_eq]
   have h := bfrom_avg_of_unfixed_salt_le O
     (fun a => (PMF.uniformOfFintype F).bind fun a_sk =>
       (PMF.uniformOfFintype F).bind fun c =>

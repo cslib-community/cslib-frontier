@@ -14,7 +14,8 @@ import CslibFrontier.Probability.PMF.Uniform
 # Salted Random-Oracle HIBE: `H1` Reprogramming and Trapdoor-Free Simulation Equivalence
 
 Proves the distributional reprogramming and trapdoor-free simulation hops underlying the `BF-ROM`
-reduction in `CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.Reduction`:
+reduction in `CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.Reduction` (only the last two rewrites
+are exported; the remaining steps are file-local):
 
 * `bind_hibeProgramH1_eq`: on any salt `a` absent from `O.fixed.image Prod.fst`, reprogramming the
   salt-`a` `H1` slice via `hibeProgramH1` with uniform `(b, x)` preserves `O.toPMF` identically.
@@ -107,7 +108,7 @@ private theorem hibeProgramH1_extend (a : Salt) (idStar : HibeId L Id) (g₂ B�
 
 /-- Reprogramming the salt-`a` `H1` slice with uniform `(b, x)` preserves `O.toPMF` whenever `a`
 has no fixed coordinates in `O`. -/
-public theorem bind_hibeProgramH1_eq [Fintype F] [Fintype G₂] [Fintype Salt] [Fintype Id]
+private theorem bind_hibeProgramH1_eq [Fintype F] [Fintype G₂] [Fintype Salt] [Fintype Id]
     [Fintype Gₜ] [DecidableEq Gₜ] {P : ℕ} {β : Type}
     (O : BitFixingOracle (SaltedHibeDomain L Salt Id Gₜ) (SaltedHibeRange G₂ mLen) P)
     (idStar : HibeId L Id) (g₂ : G₂) (hg₂ : Function.Bijective fun k : F => k • g₂)
@@ -237,7 +238,7 @@ variable {L mLen : ℕ} {F G₁ G₂ Gₜ Salt Id State Req : Type}
         (some (st', .challengeCT (hibeSimChallengeCT idStar x C₁ C₂ v)))
 
 /-- Averaging `hibeSimPreLoop (some sel) u` over uniform `u` yields `hibeSimPreLoop none`. -/
-public theorem bind_unif_hibeSimPreLoop_eq_rand [Fintype F] (g₁ : G₁) (g₂ : G₂)
+private theorem bind_unif_hibeSimPreLoop_eq_rand [Fintype F] (g₁ : G₁) (g₂ : G₂)
     (A₁ : G₁) (A₂ B₂ : G₂) (C₁ : G₁) (C₂ : G₂) (sel : Req → BitString mLen)
     (pad0 : BitString mLen) (idStar : HibeId L Id) (a : Salt) (x : Fin (L + 1) × Id → F)
     (H : SaltedHibeDomain L Salt Id Gₜ → SaltedHibeRange G₂ mLen)
@@ -350,7 +351,7 @@ variable [Fintype F]
 
 /-- Against `hibeProgramH1`, `hibeOracleExtract` matches `hibeSimKey` over uniform delegation
 scalars `ts`. -/
-public theorem eval_hibeOracleExtract_eq_simKey (g₁ : G₁) (g₂ : G₂)
+private theorem eval_hibeOracleExtract_eq_simKey (g₁ : G₁) (g₂ : G₂)
     (a_sk b : F) (idStar id : HibeId L Id) (hnot : ¬ id.IsPrefix idStar)
     (x : Fin (L + 1) × Id → F) (a : Salt)
     (H0 : SaltedHibeDomain L Salt Id Gₜ → SaltedHibeRange G₂ mLen) :
@@ -383,7 +384,7 @@ public theorem eval_hibeOracleExtract_eq_simKey (g₁ : G₁) (g₂ : G₂)
     · simp [hibeExtract, hibeSimKey, hroot]
 
 /-- Against `hibeProgramH1`, `hibePostLoop` evaluates identically to `hibeSimPostLoop`. -/
-public theorem eval_hibePostLoop_eq_simPost (g₁ : G₁) (g₂ : G₂)
+private theorem eval_hibePostLoop_eq_simPost (g₁ : G₁) (g₂ : G₂)
     (a_sk b : F) (idStar : HibeId L Id) (a : Salt) (x : Fin (L + 1) × Id → F)
     (H0 : SaltedHibeDomain L Salt Id Gₜ → SaltedHibeRange G₂ mLen)
     (B : SaltedHibeOnline L Salt G₁ G₂ Gₜ Id State Req mLen) :
@@ -416,7 +417,7 @@ variable [AddCommGroup Gₜ] [Module F Gₜ]
 
 omit [Fintype F] in
 /-- Against `hibeProgramH1`, `hibeOracleChallenge` matches `hibeSimChallengeCT`. -/
-public theorem eval_hibeOracleChallenge_eq_simCT (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂)
+private theorem eval_hibeOracleChallenge_eq_simCT (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂)
     (a_sk b c : F) (sel? : Option (Req → BitString mLen)) (idStar : HibeId L Id) (req : Req)
     (x : Fin (L + 1) × Id → F) (a : Salt)
     (H0 : SaltedHibeDomain L Salt Id Gₜ → SaltedHibeRange G₂ mLen) :
@@ -489,7 +490,7 @@ private theorem eval_hibePreLoop_challenge_step (pair : G₁ →ₗ[F] G₂ →�
       eval_hibePostLoop_eq_simPost g₁ g₂ a_sk b idStar a x H0 B k _)
 
 /-- Against `hibeProgramH1`, `hibePreLoop` evaluates identically to `hibeSimPreLoop`. -/
-public theorem eval_hibePreLoop_eq_simPre (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂)
+private theorem eval_hibePreLoop_eq_simPre (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂)
     (a_sk b c : F) (sel? : Option (Req → BitString mLen)) (idStar : HibeId L Id) (a : Salt)
     (x : Fin (L + 1) × Id → F) (H0 : SaltedHibeDomain L Salt Id Gₜ → SaltedHibeRange G₂ mLen)
     (B : SaltedHibeOnline L Salt G₁ G₂ Gₜ Id State Req mLen) :

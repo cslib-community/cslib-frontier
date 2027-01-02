@@ -111,7 +111,7 @@ public abbrev SaltedHibeAdversary (L : ℕ) (Salt G₁ G₂ Gₜ Id State Req : 
     pure (p.1 :: rest)
 
 /-- `hibeQueryExtList` makes exactly `ext.length` random-oracle queries. -/
-public theorem isQueryBounded_hibeQueryExtList {L mLen : ℕ} {Salt Id G₂ Gₜ : Type}
+private theorem isQueryBounded_hibeQueryExtList {L mLen : ℕ} {Salt Id G₂ Gₜ : Type}
     (a : Salt) :
     ∀ (lvl : ℕ) (ext : List Id) (hlen : lvl + ext.length ≤ L),
       (hibeQueryExtList (mLen := mLen) (G₂ := G₂) (Gₜ := Gₜ) a lvl ext hlen).IsQueryBounded
@@ -167,7 +167,7 @@ samples uniform delegation scalars `ts : Fin id.path.length -> F`. -/
     List.ofFn fun j => ts j • g₁⟩
 
 /-- `hibeOracleExtract` makes at most `L + 1` random-oracle queries. -/
-public theorem isQueryBounded_hibeOracleExtract [Fintype F] (g₁ : G₁) (a : Salt) (msk : F)
+private theorem isQueryBounded_hibeOracleExtract [Fintype F] (g₁ : G₁) (a : Salt) (msk : F)
     (id : HibeId L Id) :
     (hibeOracleExtract (mLen := mLen) (G₂ := G₂) (Gₜ := Gₜ) g₁ a msk id).IsQueryBounded
       (L + 1) := by
@@ -262,7 +262,7 @@ variable [AddCommGroup Gₜ] [Module F Gₜ]
     pure ⟨r • g₁, ps.map (r • ·), vRand⟩
 
 /-- `hibeOracleChallenge` makes at most `L + 2` queries in real mode and `L + 1` in random mode. -/
-public theorem isQueryBounded_hibeOracleChallenge (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁)
+private theorem isQueryBounded_hibeOracleChallenge (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁)
     (sel? : Option (Req → BitString mLen)) (a : Salt) (msk r : F) (idStar : HibeId L Id)
     (req : Req) :
     (hibeOracleChallenge pair g₁ sel? a msk r idStar req).IsQueryBounded

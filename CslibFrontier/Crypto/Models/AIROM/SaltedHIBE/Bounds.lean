@@ -81,7 +81,9 @@ variable {L mLen : ℕ} {F G₁ G₂ Gₜ Salt Id State : Type}
   [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [Fintype Id] [DecidableEq Id]
 
-/-- **AI-ROM Selective-ID Salted HIBE `IND$-CPA` Conditional Reduction Step.** -/
+/-- Intermediate reduction step (not a standalone computational security theorem, #25914),
+conditioned directly on `saltedHibeBDHGame` without an adversary efficiency class or
+reduction efficiency certificate: **`AI-ROM` selective-ID salted HIBE `IND$-CPA`.** -/
 public theorem airom_saltedHibeRealRand_le_of_bdh_le {S q T P : ℕ}
     (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂)
     (hg₂ : Function.Bijective fun k : F => k • g₂) (idStar : HibeId L Id)
@@ -104,7 +106,10 @@ public theorem airom_saltedHibeRealRand_le_of_bdh_le {S q T P : ℕ}
       bfrom_saltedHibeRealRand_le_of_bdh_le pair g₁ g₂ hg₂ idStar O (A.online σ)
         (hA.online_bounded σ) (hBdh O σ)
 
-/-- **AI-ROM Selective-ID Salted HIBE Left-vs-Right `IND-CPA` Conditional Reduction Step.** -/
+/-- Intermediate reduction step (not a standalone computational security theorem, #25914),
+conditioned directly on `saltedHibeBDHGame` without an adversary efficiency class or
+reduction efficiency certificate: **`AI-ROM` selective-ID salted HIBE left-vs-right
+`IND-CPA`.** -/
 public theorem airom_saltedHibeLR_le_of_bdh_le {S q T P : ℕ}
     (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂)
     (hg₂ : Function.Bijective fun k : F => k • g₂) (idStar : HibeId L Id)
@@ -127,8 +132,11 @@ public theorem airom_saltedHibeLR_le_of_bdh_le {S q T P : ℕ}
       bfrom_saltedHibeLR_le_of_bdh_le pair g₁ g₂ hg₂ idStar O (A.online σ) (hA.online_bounded σ)
         (hBdh O σ)
 
-/-- **Balanced Square-Root `AI-ROM` Selective-ID `IND$-CPA` Bound** optimizing `P >= 1` via
-`airom_sqrt_of_exp_le` whenever `eps_bdh` bounds `saltedHibeBDHGame` uniformly over `P >= 1`. -/
+/-- Intermediate reduction step (not a standalone computational security theorem, #25914),
+conditioned directly on `saltedHibeBDHGame` without an adversary efficiency class or
+reduction efficiency certificate: **balanced square-root `AI-ROM` selective-ID `IND$-CPA`
+bound** optimizing `P >= 1` via `airom_sqrt_of_exp_le` whenever `eps_bdh` bounds
+`saltedHibeBDHGame` uniformly over `P >= 1`. -/
 public theorem airom_saltedHibeRealRand_sqrt_le_of_bdh_le {S q T : ℕ}
     (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂)
     (hg₂ : Function.Bijective fun k : F => k • g₂) (idStar : HibeId L Id)
@@ -151,7 +159,10 @@ public theorem airom_saltedHibeRealRand_sqrt_le_of_bdh_le {S q T : ℕ}
       bfrom_saltedHibeRealRand_le_of_bdh_le pair g₁ g₂ hg₂ idStar O (A.online σ)
         (hA.online_bounded σ) (hBdh P hP O σ)
 
-/-- **Pure-ROM (`S = 0`) Selective-ID `IND$-CPA` Specialization** with no `P` or `slack`. -/
+/-- Intermediate reduction step (not a standalone computational security theorem, #25914),
+conditioned directly on `saltedHibeBDHGame` without an adversary efficiency class or
+reduction efficiency certificate: **pure-ROM (`S = 0`) selective-ID `IND$-CPA`
+specialization** with no `P` or `slack`. -/
 public theorem airom_saltedHibeRealRand_zero_le_of_bdh_le {q T : ℕ}
     (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂)
     (hg₂ : Function.Bijective fun k : F => k • g₂) (idStar : HibeId L Id)
@@ -167,8 +178,10 @@ public theorem airom_saltedHibeRealRand_zero_le_of_bdh_le {q T : ℕ}
       ⟨∅, le_rfl, fun _ => (0, fun _ => false)⟩ (A.online Fin.elim0) (hA.online_bounded Fin.elim0)
       hBdh)
 
-/-- **Pure-ROM (`S = 0`) Selective-ID Left-vs-Right `IND-CPA` Specialization** without `P`/`slack`.
--/
+/-- Intermediate reduction step (not a standalone computational security theorem, #25914),
+conditioned directly on `saltedHibeBDHGame` without an adversary efficiency class or
+reduction efficiency certificate: **pure-ROM (`S = 0`) selective-ID left-vs-right
+`IND-CPA` specialization** without `P`/`slack`. -/
 public theorem airom_saltedHibeLR_zero_le_of_bdh_le {q T : ℕ}
     (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂)
     (hg₂ : Function.Bijective fun k : F => k • g₂) (idStar : HibeId L Id)
@@ -186,7 +199,9 @@ public theorem airom_saltedHibeLR_zero_le_of_bdh_le {q T : ℕ}
 
 variable [Nonempty Id]
 
-/-- **AI-ROM Adaptive-ID Salted HIBE `IND$-CPA` Conditional Reduction Step.** -/
+/-- Intermediate reduction step (not a standalone computational security theorem, #25914),
+conditioned directly on `saltedHibeAdaptBDHGame` without an adversary efficiency class or
+reduction efficiency certificate: **`AI-ROM` adaptive-ID salted HIBE `IND$-CPA`.** -/
 public theorem airom_saltedHibeAdaptRealRand_le_of_bdh_le {S q T P : ℕ}
     (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂)
     (hg₂ : Function.Bijective fun k : F => k • g₂)
@@ -210,7 +225,10 @@ public theorem airom_saltedHibeAdaptRealRand_le_of_bdh_le {S q T P : ℕ}
       bfrom_saltedHibeAdaptRealRand_le_of_bdh_le pair g₁ g₂ hg₂ O (A.online σ)
         (hA.online_bounded σ) (hBdh O σ)
 
-/-- **AI-ROM Adaptive-ID Salted HIBE Left-vs-Right `IND-CPA` Conditional Reduction Step.** -/
+/-- Intermediate reduction step (not a standalone computational security theorem, #25914),
+conditioned directly on `saltedHibeAdaptBDHGame` without an adversary efficiency class or
+reduction efficiency certificate: **`AI-ROM` adaptive-ID salted HIBE left-vs-right
+`IND-CPA`.** -/
 public theorem airom_saltedHibeAdaptLR_le_of_bdh_le {S q T P : ℕ}
     (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂)
     (hg₂ : Function.Bijective fun k : F => k • g₂)
@@ -234,8 +252,10 @@ public theorem airom_saltedHibeAdaptLR_le_of_bdh_le {S q T P : ℕ}
       bfrom_saltedHibeAdaptLR_le_of_bdh_le pair g₁ g₂ hg₂ O (A.online σ) (hA.online_bounded σ)
         (hBdh O σ)
 
-/-- **Balanced Square-Root `AI-ROM` Adaptive-ID `IND$-CPA` Bound** optimizing `P >= 1` via
-`airom_sqrt_of_exp_le`. -/
+/-- Intermediate reduction step (not a standalone computational security theorem, #25914),
+conditioned directly on `saltedHibeAdaptBDHGame` without an adversary efficiency class or
+reduction efficiency certificate: **balanced square-root `AI-ROM` adaptive-ID `IND$-CPA`
+bound** optimizing `P >= 1` via `airom_sqrt_of_exp_le`. -/
 public theorem airom_saltedHibeAdaptRealRand_sqrt_le_of_bdh_le {S q T : ℕ}
     (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂)
     (hg₂ : Function.Bijective fun k : F => k • g₂)
@@ -259,7 +279,10 @@ public theorem airom_saltedHibeAdaptRealRand_sqrt_le_of_bdh_le {S q T : ℕ}
       bfrom_saltedHibeAdaptRealRand_le_of_bdh_le pair g₁ g₂ hg₂ O (A.online σ)
         (hA.online_bounded σ) (hBdh P hP O σ)
 
-/-- **Pure-ROM (`S = 0`) Adaptive-ID `IND$-CPA` Specialization** with no `P` or `slack`. -/
+/-- Intermediate reduction step (not a standalone computational security theorem, #25914),
+conditioned directly on `saltedHibeAdaptBDHGame` without an adversary efficiency class or
+reduction efficiency certificate: **pure-ROM (`S = 0`) adaptive-ID `IND$-CPA`
+specialization** with no `P` or `slack`. -/
 public theorem airom_saltedHibeAdaptRealRand_zero_le_of_bdh_le {q T : ℕ}
     (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂)
     (hg₂ : Function.Bijective fun k : F => k • g₂)
@@ -275,8 +298,10 @@ public theorem airom_saltedHibeAdaptRealRand_zero_le_of_bdh_le {q T : ℕ}
       ⟨∅, le_rfl, fun _ => (0, fun _ => false)⟩ (A.online Fin.elim0) (hA.online_bounded Fin.elim0)
       hBdh)
 
-/-- **Pure-ROM (`S = 0`) Adaptive-ID Left-vs-Right `IND-CPA` Specialization** without `P`/`slack`.
--/
+/-- Intermediate reduction step (not a standalone computational security theorem, #25914),
+conditioned directly on `saltedHibeAdaptBDHGame` without an adversary efficiency class or
+reduction efficiency certificate: **pure-ROM (`S = 0`) adaptive-ID left-vs-right
+`IND-CPA` specialization** without `P`/`slack`. -/
 public theorem airom_saltedHibeAdaptLR_zero_le_of_bdh_le {q T : ℕ}
     (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂)
     (hg₂ : Function.Bijective fun k : F => k • g₂)

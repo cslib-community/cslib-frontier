@@ -22,7 +22,7 @@ import Mathlib.Tactic.Positivity
 
 Lifts the concrete `(S, T)`-`AI-ROM` and pure-ROM (`S = 0`) bounds from `Bounds` to sharp
 `Filter.Eventually` `Negligible` security statements via `PolyLift.negligible_of_airom_poly`
-(without redundant `2 ^ n <= |Salt n|` hypotheses) and `Negligible.sqrt`, and provides closed
+(without redundant `2 ^ n <= |Salt n|` hypotheses), and provides closed
 `T = 1` concrete (`ZMod 2053` / `ZMod 257`, `L = 2`) and asymptotic (`ZMod (p n)`) non-vacuity
 witnesses.
 
@@ -135,9 +135,12 @@ private theorem negligible_airom_hibe_of_steps {adv : ℕ → ℝ≥0} {mult : �
       filter_upwards [hA, hB d] with n hAn hBn hSpos
       simpa only [NNReal.coe_mul, NNReal.coe_natCast] using h1 d n hAn hBn hSpos)
 
-/-- **Sharp Asymptotic `AI-ROM` Selective-ID `IND$-CPA` Lift.** Requires only polynomially bounded
-`L`, `q`, `T`, `Negligible (S n / |Salt n|)` (no redundant `2 ^ n <= |Salt n|` assumption), and
-negligible `BDH` bounds along the polynomial-factor budget family `P_d(n)`. -/
+/-- Intermediate reduction step (not a standalone computational security theorem, #25914),
+conditioned directly on `saltedHibeBDHGame` without an adversary efficiency class or
+reduction efficiency certificate: **sharp asymptotic `AI-ROM` selective-ID
+`IND$-CPA` lift.** Requires only polynomially bounded `L`, `q`, `T`, `Negligible (S n / |Salt n|)`
+(no redundant `2 ^ n <= |Salt n|` assumption), and negligible `BDH` bounds along the
+polynomial-factor budget family `P_d(n)`. -/
 public theorem negligible_airom_saltedHibeRealRand_of_bdh_le
     (hL : PolynomiallyBounded L) (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
     (hSaltS : Negligible fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
@@ -175,7 +178,10 @@ public theorem negligible_airom_saltedHibeRealRand_of_bdh_le
           (one_le_poly_budget d n (S n) (L n) (q n) (T n))
           (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) hBdhn)
 
-/-- **Sharp Asymptotic `AI-ROM` Selective-ID Left-vs-Right `IND-CPA` Lift.** -/
+/-- Intermediate reduction step (not a standalone computational security theorem, #25914),
+conditioned directly on `saltedHibeBDHGame` without an adversary efficiency class or
+reduction efficiency certificate: **sharp asymptotic `AI-ROM` selective-ID
+left-vs-right `IND-CPA` lift.** -/
 public theorem negligible_airom_saltedHibeLR_of_bdh_le
     (hL : PolynomiallyBounded L) (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
     (hSaltS : Negligible fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
@@ -213,12 +219,13 @@ public theorem negligible_airom_saltedHibeLR_of_bdh_le
           (one_le_poly_budget d n (S n) (L n) (q n) (T n))
           (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) hBdhn)
 
-/-- **Unconditional Zero-Query (`T = 0`) Square-Root `Negligible` Lift** via
-`airom_saltedHibeRealRand_sqrt_le_of_bdh_le` and `Negligible.sqrt`, with no `BDH` hypothesis and
-no `2 ^ n <= |Salt n|` assumption. -/
+/-- **Unconditional Zero-Query (`T = 0`) `Negligible` Lift.** Specializes
+`negligible_airom_saltedHibeRealRand_of_bdh_le` to `T = 0` and `eps_bdh = 0` (discharged by
+`saltedHibeBDHGame_zero_queries`), requiring only `Negligible (S n / |Salt n|)`, with no `BDH`
+hypothesis and no `2 ^ n <= |Salt n|` assumption. -/
 public theorem negligible_airom_saltedHibeRealRand_zero_query
     (hL : PolynomiallyBounded L) (hq : PolynomiallyBounded q)
-    (hSalt : Negligible fun n => ((S n + (n + 1) : ℕ) : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
+    (hSaltS : Negligible fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
     (pair : ∀ n, G₁ n →ₗ[F n] G₂ n →ₗ[F n] Gₜ n) (g₁ : ∀ n, G₁ n) (g₂ : ∀ n, G₂ n)
     (hg₂ : ∀ n, Function.Bijective fun k : F n => k • g₂ n)
     (idStar : ∀ n, HibeId (L n) (Id n))
@@ -227,49 +234,17 @@ public theorem negligible_airom_saltedHibeRealRand_zero_query
     (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded 0) :
     Negligible fun n => Game.advantage
       (saltedHibeRealGame (pair n) (g₁ n) (idStar n) (q n) (A n))
-      (saltedHibeRandGame (pair n) (g₁ n) (idStar n) (q n) (A n)) := by
-  have hTexp : PolynomiallyBounded fun n => hibeExpQueryBound (L n) (q n) 0 :=
-    poly_hibeExpQueryBound hL hq (PolynomiallyBounded.const 0)
-  have hrad : Negligible fun n =>
-      (hibeExpQueryBound (L n) (q n) 0 : ℝ≥0) *
-        (((S n + (n + 1) : ℕ) : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)) :=
-    hSalt.polynomiallyBounded_mul hTexp
-  have hsqrt : Negligible fun n =>
-      3 * NNReal.sqrt ((hibeExpQueryBound (L n) (q n) 0 : ℝ≥0) *
-        (((S n + (n + 1) : ℕ) : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))) :=
-    hrad.sqrt.polynomiallyBounded_mul (PolynomiallyBounded.const 3)
-  have hinv2 : Negligible fun n => ((2 : ℝ≥0) ^ (n + 1))⁻¹ := by negligible
-  refine negligible_of_eventually_le (hsqrt.add (hSalt.add hinv2)) ?_
-  filter_upwards [hA] with n hAn
-  have h := airom_saltedHibeRealRand_sqrt_le_of_bdh_le (q := q n) (eps_bdh := 0) (pair n) (g₁ n)
-    (g₂ n) (hg₂ n) (idStar n) (A n) hAn (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) fun _ _ _ _ =>
-    by simp [Game.succProbability]
-  have hlog : 1 + 2 * Real.log 2 ≤ 3 := by
-    linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)]
-  have h1le : (1 : ℝ) / (Fintype.card (Salt n) : ℝ) ≤
-      ((S n + (n + 1) : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) := by
-    gcongr
-    exact_mod_cast Nat.le_add_left 1 (S n + n)
-  have hradEq : ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * (hibeExpQueryBound (L n) (q n) 0 : ℝ) /
-      (Fintype.card (Salt n) : ℝ) =
-      (hibeExpQueryBound (L n) (q n) 0 : ℝ) *
-        (((S n + (n + 1) : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ)) := by
-    push_cast
-    ring
-  rw [hradEq, mul_zero, add_zero, Real.rpow_neg zero_le_two, Real.rpow_natCast] at h
-  rw [← NNReal.coe_le_coe]
-  have hsqrtEq (x : ℝ≥0) : ((NNReal.sqrt x : ℝ≥0) : ℝ) = Real.sqrt (x : ℝ) := by
-    rw [← Real.sqrt_sq (NNReal.coe_nonneg _), ← NNReal.coe_pow, NNReal.sq_sqrt]
-  simp only [Pi.add_apply, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_inv,
-    NNReal.coe_pow, NNReal.coe_div, NNReal.coe_natCast, hsqrtEq]
-  have hsqle := mul_le_mul_of_nonneg_right hlog (Real.sqrt_nonneg
-    ((hibeExpQueryBound (L n) (q n) 0 : ℝ) *
-      (((S n + (n + 1) : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ))))
-  linarith
+      (saltedHibeRandGame (pair n) (g₁ n) (idStar n) (q n) (A n)) :=
+  negligible_airom_saltedHibeRealRand_of_bdh_le (T := fun _ => 0) (eps_bdh := fun _ _ => 0)
+    hL hq (PolynomiallyBounded.const 0) hSaltS (fun _ => negligible_zero) pair g₁ g₂ hg₂ idStar A
+    hA fun _ => .of_forall fun _ _ _ => by simp [saltedHibeBDHGame_zero_queries]
 
 variable [∀ n, Nonempty (Id n)]
 
-/-- **Sharp Asymptotic `AI-ROM` Adaptive-ID `IND$-CPA` Lift.** -/
+/-- Intermediate reduction step (not a standalone computational security theorem, #25914),
+conditioned directly on `saltedHibeAdaptBDHGame` without an adversary efficiency class or
+reduction efficiency certificate: **sharp asymptotic `AI-ROM` adaptive-ID
+`IND$-CPA` lift.** -/
 public theorem negligible_airom_saltedHibeAdaptRealRand_of_bdh_le
     (hL : PolynomiallyBounded L) (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
     (hId : PolynomiallyBounded fun n => Fintype.card (HibeId (L n) (Id n)))
@@ -309,7 +284,10 @@ public theorem negligible_airom_saltedHibeAdaptRealRand_of_bdh_le
           (one_le_poly_budget d n (S n) (L n) (q n) (T n))
           (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) hBdhn)
 
-/-- **Sharp Asymptotic `AI-ROM` Adaptive-ID Left-vs-Right `IND-CPA` Lift.** -/
+/-- Intermediate reduction step (not a standalone computational security theorem, #25914),
+conditioned directly on `saltedHibeAdaptBDHGame` without an adversary efficiency class or
+reduction efficiency certificate: **sharp asymptotic `AI-ROM` adaptive-ID
+left-vs-right `IND-CPA` lift.** -/
 public theorem negligible_airom_saltedHibeAdaptLR_of_bdh_le
     (hL : PolynomiallyBounded L) (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
     (hId : PolynomiallyBounded fun n => Fintype.card (HibeId (L n) (Id n)))
@@ -350,10 +328,6 @@ public theorem negligible_airom_saltedHibeAdaptLR_of_bdh_le
 end Asymptotic
 
 /-! ### Closed `T = 1` Concrete and Asymptotic Non-Vacuity Witnesses -/
-
-private theorem bijective_smul_one_zmod (p : ℕ) [Fact p.Prime] :
-    Function.Bijective fun k : ZMod p => k • (1 : ZMod p) := by
-  simp [smul_eq_mul]
 
 private theorem prob_mul_triple_eq_one_le (p : ℕ) [Fact p.Prime] :
     Pr[(PMF.uniformOfFintype (ZMod p)).bind fun a_sk =>
@@ -447,7 +421,7 @@ private example :
   have h := airom_saltedHibeRealRand_le_of_bdh_le (S := 4) (q := 1) (T := 1) (P := 1024)
     (slack := 4) (eps_bdh := ((3 : ℝ)⁻¹ * (2053 : ℝ)⁻¹))
     (LinearMap.mul (ZMod 2053) (ZMod 2053)) (1 : ZMod 2053) (1 : ZMod 2053)
-    (bijective_smul_one_zmod 2053) idStar A
+    (by simp [smul_eq_mul]) idStar A
     (AIROMAdversary.isQueryBounded_of_forall fun _ c =>
       ((IsQueryBounded.query (c.salt, Sum.inr (1 : ZMod 2053))).bind (m := 0) fun _ =>
         .pure _ 0).mono le_rfl)
@@ -488,7 +462,7 @@ private example :
   have h := airom_saltedHibeRealRand_zero_le_of_bdh_le (q := 1) (T := 1)
     (eps_bdh := ((3 : ℝ)⁻¹ * (257 : ℝ)⁻¹))
     (LinearMap.mul (ZMod 257) (ZMod 257)) (1 : ZMod 257) (1 : ZMod 257)
-    (bijective_smul_one_zmod 257) idStar A
+    (by simp [smul_eq_mul]) idStar A
     (AIROMAdversary.isQueryBounded_of_forall fun _ c =>
       ((IsQueryBounded.query (c.salt, Sum.inr (1 : ZMod 257))).bind (m := 0) fun _ =>
         .pure _ 0).mono le_rfl) (by
@@ -523,7 +497,7 @@ private example :
     (PolynomiallyBounded.const 2) PolynomiallyBounded.id (PolynomiallyBounded.const 1)
     neg_n_div_card_bitString (fun _ => neg_inv_two_pow)
     (fun n => LinearMap.mul (ZMod (p n)) (ZMod (p n)))
-    (fun _ => (1 : ZMod _)) (fun _ => (1 : ZMod _)) (fun n => bijective_smul_one_zmod (p n))
+    (fun _ => (1 : ZMod _)) (fun _ => (1 : ZMod _)) (fun _ => by simp [smul_eq_mul])
     (fun _ => idStar) A
     (.of_forall fun n => AIROMAdversary.isQueryBounded_of_forall fun _ c =>
       ((IsQueryBounded.query (c.salt, Sum.inr (1 : ZMod (p n)))).bind (m := 0) fun _ =>
@@ -556,7 +530,7 @@ private example :
     (PolynomiallyBounded.const 2) PolynomiallyBounded.id (PolynomiallyBounded.const 1)
     (PolynomiallyBounded.const _) neg_n_div_card_bitString (fun _ => neg_inv_two_pow)
     (fun n => LinearMap.mul (ZMod (p n)) (ZMod (p n)))
-    (fun _ => (1 : ZMod _)) (fun _ => (1 : ZMod _)) (fun n => bijective_smul_one_zmod (p n)) A
+    (fun _ => (1 : ZMod _)) (fun _ => (1 : ZMod _)) (fun _ => by simp [smul_eq_mul]) A
     (.of_forall fun n => AIROMAdversary.isQueryBounded_of_forall fun _ c =>
       ((IsQueryBounded.query (c.salt, Sum.inr (1 : ZMod (p n)))).bind (m := 0) fun _ =>
         .pure _ 0).mono le_rfl)
