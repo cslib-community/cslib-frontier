@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Init
 import CslibFrontier.Algorithms.WordRAM.TemporalNetworks.EntryRemoval
-import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.FinCases
 
 /-!

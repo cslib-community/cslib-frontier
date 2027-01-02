@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Algorithms.ShortestPaths.Closure
 public import Mathlib.Order.SupClosed
 import CslibFrontier.Algorithms.ShortestPaths.DistancePotential
-import CslibFrontier.Algorithms.TemporalNetworks.SimpleTemporalNetwork
 import CslibFrontier.Foundations.Algebra.Order.WithTop
 import Mathlib.Algebra.Order.Group.Int -- shake: keep (`IsOrderedAddMonoid ℤ`, by instance search)
 import Mathlib.Data.Fin.VecNotation
