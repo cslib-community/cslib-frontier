@@ -146,12 +146,12 @@ theorem size_imp_le {A B : Formula Unbounded.signature N} {a b : ℕ}
     (show 2 ≤ n + 2 by omega).trans (Nat.le_self_pow (by omega) _)
   circuit_bound
 
-/-- The inductive step of the polynomial size bound for the compiled quantifier. -/
-theorem size_all_le {A : Fin n → Formula Unbounded.signature N} {a : ℕ} (ha : 0 < a)
+/-- The inductive step of the polynomial size bound for the compiled quantifier.
+The case `a = 0` allows each argument to be an input wire, which costs no gates. -/
+theorem size_all_le {A : Fin n → Formula Unbounded.signature N} {a : ℕ}
     (hA : ∀ i, (A i).size ≤ a * (n + 2) ^ a) :
     (Formula.gate (σ := Unbounded.signature) (.and n) A).size ≤
       (a + 1) * (n + 2) ^ (a + 1) := by
-  let _ := ha
   circuit_bound [pow_succ, Unbounded.Op.arity]
 
 /-- The inductive step of the polynomial leaf bound for the compiled implication. -/
@@ -260,7 +260,7 @@ theorem size_toUnbounded_le (spec : Atom L n → Fin N ⊕ Bool) {k : ℕ}
     simp only [toUnbounded, foSize]
     split <;> simp
   | imp φ ψ ihφ ihψ => exact size_imp_le (ihφ xs) (ihψ xs)
-  | all φ ih => exact size_all_le (foSize_pos φ) fun a => ih _
+  | all φ ih => exact size_all_le fun i => ih _
 
 /-- **The number of leaves is polynomial in the universe.** -/
 theorem leafSize_toUnbounded_le (spec : Atom L n → Fin N ⊕ Bool) {k : ℕ}
