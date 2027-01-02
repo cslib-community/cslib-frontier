@@ -27,8 +27,24 @@ Turing-machine `IsComputable`, and any set `L : Set α` whose membership on an a
 encoding `enc` is realized by a Mathlib-`REPred` predicate `P : List Bool → Prop` is multi-tape
 Turing-machine `IsRE`.
 
+## Main definitions
+
+* `Turing.MultiTapeTM.sentinelBitsToNat`: injective encoding of arbitrary bitstrings into the
+  positive natural numbers (`1 ≤ sentinelBitsToNat w`, omitting `0`) via a trailing sentinel `true`
+  bit (`ofBits (w ++ [true])`), distinct from raw binary `ofBits` (`ComputableInPolyTime.bitsToNat`,
+  which drops trailing `false` bits).
+* `Turing.MultiTapeTM.natToSentinelBits`: surjective left inverse of `sentinelBitsToNat` obtained by
+  dropping the trailing most-significant bit of `n.bits` (sending `0` to `[]`).
+
 ## Main results
 
+* `Turing.MultiTapeTM.one_le_sentinelBitsToNat`: every `sentinelBitsToNat w` is positive
+  (`1 ≤ sentinelBitsToNat w`, so `0` is not in the image).
+* `Turing.MultiTapeTM.natToSentinelBits_sentinelBitsToNat`: left-inverse law
+  `natToSentinelBits (sentinelBitsToNat w) = w`.
+* `Turing.MultiTapeTM.computableInPolyTime_sentinelBitsToNat`,
+  `Turing.MultiTapeTM.computableInPolyTime_natToSentinelBits`: polynomial-time computability of
+  `sentinelBitsToNat` and `natToSentinelBits` between `encBits` and `encNat`.
 * `Turing.MultiTapeTM.isComputable_of_computable_enc`: lifts `Computable g` on
   `List Bool → List Bool` with `g (encA a) = encB (f a)` to `IsComputable f encA encB`.
 * `Turing.MultiTapeTM.isRE_of_rePred_enc`: lifts `REPred P` on `List Bool` with
@@ -41,29 +57,52 @@ public section
 
 namespace Turing.MultiTapeTM
 
-private def bitsToNat (w : List Bool) : ℕ :=
+/-- Encode a bitstring `w` as a positive natural number (`1 ≤ sentinelBitsToNat w`) by appending a
+trailing sentinel `true` bit and reading in binary (`ofBits (w ++ [true])`).
+
+Unlike raw binary `ofBits` (`ComputableInPolyTime.bitsToNat`), which drops trailing `false` bits,
+appending the sentinel `true` bit preserves exact bitstring length; its image is `{n : ℕ | 1 ≤ n}`
+(omitting `0`), with left inverse `natToSentinelBits`. -/
+@[expose] def sentinelBitsToNat (w : List Bool) : ℕ :=
   ofBits (w ++ [true])
 
-private def natToBits (n : ℕ) : List Bool :=
+/-- Surjective map from natural numbers to arbitrary bitstrings obtained by dropping the trailing
+most-significant bit of `n.bits` (sending `0` to `[]`, and acting as a left inverse to
+`sentinelBitsToNat` on every bitstring). -/
+@[expose] def natToSentinelBits (n : ℕ) : List Bool :=
   n.bits.dropLast
 
-private lemma natToBits_bitsToNat (w : List Bool) : natToBits (bitsToNat w) = w := by
-  simp [natToBits, bitsToNat]
+/-- Every sentinel-encoded bitstring maps to a positive natural number (omitting `0`). -/
+theorem one_le_sentinelBitsToNat (w : List Bool) : 1 ≤ sentinelBitsToNat w := by
+  refine Nat.pos_of_ne_zero fun h => ?_
+  have hbits := bits_ofBits_append_true w
+  rw [show ofBits (w ++ [true]) = 0 from h] at hbits
+  simp at hbits
 
-private lemma primrec_bitsToNat : Primrec bitsToNat :=
+/-- `natToSentinelBits` is a left inverse to `sentinelBitsToNat`. -/
+@[simp, scoped grind =]
+theorem natToSentinelBits_sentinelBitsToNat (w : List Bool) :
+    natToSentinelBits (sentinelBitsToNat w) = w := by
+  simp [natToSentinelBits, sentinelBitsToNat]
+
+private lemma primrec_sentinelBitsToNat : Primrec sentinelBitsToNat :=
   Primrec.list_foldr_nat_bit.comp (Primrec.list_append.comp Primrec.id (Primrec.const [true]))
 
-private lemma primrec_natToBits : Primrec natToBits :=
+private lemma primrec_natToSentinelBits : Primrec natToSentinelBits :=
   ((Primrec.list_reverse.comp (Primrec.list_tail.comp Primrec.list_reverse)).comp
     Turing.PartrecToTM2.primrec_bits).of_eq fun n ↦ by
-    simp [natToBits, List.tail_reverse]
+    simp [natToSentinelBits, List.tail_reverse]
 
-private lemma poly_bitsToNat : ComputableInPolyTime bitsToNat encBits encNat :=
+/-- `sentinelBitsToNat` is computable in polynomial time from `encBits` to `encNat`. -/
+theorem computableInPolyTime_sentinelBitsToNat :
+    ComputableInPolyTime sentinelBitsToNat encBits encNat :=
   ComputableInPolyTime.bitsToNat.comp (by polytime)
 
-private lemma poly_natToBits : ComputableInPolyTime natToBits encNat encBits :=
+/-- `natToSentinelBits` is computable in polynomial time from `encNat` to `encBits`. -/
+theorem computableInPolyTime_natToSentinelBits :
+    ComputableInPolyTime natToSentinelBits encNat encBits :=
   (by polytime : ComputableInPolyTime (fun n : ℕ ↦ n.bits.reverse.tail.reverse)
-    encNat encBits).of_enc_eq fun n ↦ by simp [natToBits, List.tail_reverse]
+    encNat encBits).of_enc_eq fun n ↦ by simp [natToSentinelBits, List.tail_reverse]
 
 /-- Any function `f : α → β` whose encoded bitstring action is implemented by a Mathlib-`Computable`
 function `g : List Bool → List Bool` is multi-tape Turing-machine `IsComputable`. -/
@@ -71,28 +110,34 @@ theorem isComputable_of_computable_enc {α β : Type} {f : α → β}
     {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     (g : List Bool → List Bool) (hg : Computable g) (hfg : ∀ a, g (encA a) = encB (f a)) :
     IsComputable f encA encB := by
-  let h : ℕ → ℕ := fun n ↦ bitsToNat (g (natToBits n))
-  have hh : Computable h := (primrec_bitsToNat.to_comp.comp hg).comp primrec_natToBits.to_comp
+  let h : ℕ → ℕ := fun n ↦ sentinelBitsToNat (g (natToSentinelBits n))
+  have hh : Computable h :=
+    (primrec_sentinelBitsToNat.to_comp.comp hg).comp primrec_natToSentinelBits.to_comp
   have hEncNat : ((Encodable.encode' ℕ).trans encNat) = encNat := by ext n; rfl
   have hh_tm : IsComputable h encNat encNat := by
     simpa [hEncNat] using hh.isComputable
   obtain ⟨k, State, hfin, tm, htm⟩ :=
-    isComputable_iff.mp (poly_natToBits.isComputable.comp (hh_tm.comp poly_bitsToNat.isComputable))
+    isComputable_iff.mp
+      (computableInPolyTime_natToSentinelBits.isComputable.comp
+        (hh_tm.comp computableInPolyTime_sentinelBitsToNat.isComputable))
   exact isComputable_iff.mpr ⟨k, State, hfin, tm, fun a ↦ by
-    simpa [Function.comp_def, h, natToBits_bitsToNat, encBits_apply, hfg a] using htm (encA a)⟩
+    simpa [Function.comp_def, h, natToSentinelBits_sentinelBitsToNat, encBits_apply, hfg a] using
+      htm (encA a)⟩
 
 /-- Any set `L : Set α` whose membership on an arbitrary bitstring encoding `enc` is realized by
 a Mathlib-`REPred` predicate `P : List Bool → Prop` is multi-tape Turing-machine `IsRE`. -/
 theorem isRE_of_rePred_enc {α : Type*} {L : Set α} {enc : α ↪ List Bool}
     (P : List Bool → Prop) (hP : REPred P) (hLP : ∀ a, a ∈ L ↔ P (enc a)) :
     IsRE L enc := by
-  have hQ : REPred fun n : ℕ => P (natToBits n) := hP.comp primrec_natToBits.to_comp
+  have hQ : REPred fun n : ℕ => P (natToSentinelBits n) :=
+    hP.comp primrec_natToSentinelBits.to_comp
   have hEncNat : ((Encodable.encode' ℕ).trans encNat) = encNat := by ext n; rfl
-  have hbits : ComputableInPolyTime bitsToNat encBits ((Encodable.encode' ℕ).trans encNat) := by
-    simpa [hEncNat] using poly_bitsToNat
+  have hbits :
+      ComputableInPolyTime sentinelBitsToNat encBits ((Encodable.encode' ℕ).trans encNat) := by
+    simpa [hEncNat] using computableInPolyTime_sentinelBitsToNat
   obtain ⟨k, State, hfin, tm, htm⟩ := hQ.isRE_comp hbits
   exact ⟨k, State, hfin, tm, fun a => by
-    simpa [natToBits_bitsToNat, hLP a] using htm (enc a)⟩
+    simpa [natToSentinelBits_sentinelBitsToNat, hLP a] using htm (enc a)⟩
 
 /-- On bitstrings under `encBits`, native recursive enumerability `IsRE` is equivalent to
 Mathlib's `REPred`. -/

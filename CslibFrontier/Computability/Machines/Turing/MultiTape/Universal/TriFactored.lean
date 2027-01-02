@@ -26,6 +26,8 @@ input length.
 * `Turing.MultiTapeTM.Universal.tri_bound_add`, `Turing.MultiTapeTM.Universal.tri_bound_pow`,
   `Turing.MultiTapeTM.Universal.tri_bound_mul`: closure of `C * M ^ K * X ^ D` bounds under
   addition, powers, and multiplication.
+* `Turing.MultiTapeTM.Universal.computableInO_tri_prod`: pairing two tri-factored
+  `ComputableInOWithOutput` computations.
 * `Turing.MultiTapeTM.Universal.computableInO_tri_comp_polyTime`: post-composing a tri-factored
   computation with a `ComputableInPolyTime` function.
 * `Turing.MultiTapeTM.Universal.computableInO_runWord_dynamic`: dynamic universal-simulation cost
@@ -66,7 +68,7 @@ theorem tri_bound_mul {M X a b C₁ C₂ K₁ K₂ D₁ D₂ : ℕ}
 
 /-- Pairing two tri-factored `ComputableInOWithOutput` computations preserves tri-factored
 bounds. -/
-private theorem computableInO_tri_prod {α β₁ β₂ : Type}
+theorem computableInO_tri_prod {α β₁ β₂ : Type}
     {encIn : α ↪ List Bool} {enc₁ : β₁ ↪ List Bool} {enc₂ : β₂ ↪ List Bool}
     {f₁ : α → β₁} {f₂ : α → β₂} {M X : α → ℕ} {C₁ K₁ D₁ C₂ K₂ D₂ : ℕ}
     (hM : ∀ u, 1 ≤ M u) (hX : ∀ u, 1 ≤ X u)
