@@ -243,10 +243,10 @@ example : ∃ (δ : ℝ) (e c : ℕ) (clock : LongPathInstance → ℕ) (k : ℕ
     (∀ a ∉ LongPath,
       ((ProbComp.eval (machine.runClosed (clock a) (encLongPath a))) [true]).toReal ≤ 0) := by
   obtain ⟨δ, e, h⟩ := LongPath_solvesWithErrorInExpTime_rp
-  obtain ⟨c, clock, k, State, hfin, M, hclk, -, hyes, hno⟩ :=
+  obtain ⟨c, clock, k, State, hfin, M, hclk, -, -, hyes, hno⟩ :=
     exists_ptm_of_solvesWithErrorInTimeO (fun _ => by positivity) h
   exact ⟨δ, e, c, clock, k, State, hfin, M, hclk,
-    fun a ha => (hyes a ha).1, fun a ha => hno a ha⟩
+    fun a ha => (hyes a ha).1, fun a ha => (hno a ha).1⟩
 
 /-! ### Deterministic color coding -/
 

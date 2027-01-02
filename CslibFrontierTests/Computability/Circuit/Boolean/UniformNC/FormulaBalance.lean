@@ -7,10 +7,14 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Circuit.Boolean.UniformNC.FormulaBalance
+import CslibFrontier.Computability.Circuit.Boolean.UniformNC.FormulaBalance.PrefixBalance
+import CslibFrontier.Computability.Circuit.Boolean.UniformNC.FormulaBalance.HeavyPath
+import CslibFrontier.Computability.Circuit.Boolean.UniformNC.FormulaBalance.FlatDefs
+import CslibFrontier.Computability.Circuit.Boolean.UniformNC.FormulaBalance.FlatSyntax
+import CslibFrontier.Computability.Circuit.Boolean.UniformNC.FormulaBalance.FlatEval
 
 /-!
-# Tests for `CslibFrontier.Computability.Circuit.Boolean.UniformNC.FormulaBalance`
+# Tests for `CslibFrontier/Computability/Circuit/Boolean/UniformNC/FormulaBalance/`
 
 Concrete witnesses exercising kernel reduction on exposed flat definitions (`validSyntax`,
 `evalSpec`), prefix-token balance (`formula_tokens_balance`, `exists_formula_of_balance`),

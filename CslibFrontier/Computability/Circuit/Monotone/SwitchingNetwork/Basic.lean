@@ -50,6 +50,15 @@ directed network (`dirStConnSwitchingNetwork`) and `dirStConnBitsLang_mem_Monoto
 * `Cslib.Circuits.Monotone.MonotoneL_subset_MonotoneNL`,
   `Cslib.Circuits.Monotone.computes_dirStConnSwitchingNetwork`,
   `Cslib.Circuits.Monotone.dirStConnBitsLang_mem_MonotoneNL`.
+
+## Model comparison
+
+`MonotoneSwitchingNetwork` is defined separately from `Cslib.BranchingPrograms.NBP` because `NBP`
+models layered acyclic directed branching programs measured by labeled contact count
+(`wires.countP (·.label.isSome)`), whereas `MonotoneSwitchingNetwork` models general (possibly
+cyclic) multigraphs over `Fin size` with positive variable contacts and always-active (`none`)
+rectifier edges, measured by vertex count `|V'| = size`, matching [Potechin2017]
+(arXiv:0911.0664v7, Definition 1.3 and Definition 1.6, preprint pp. 39:3--39:4).
 -/
 
 public section

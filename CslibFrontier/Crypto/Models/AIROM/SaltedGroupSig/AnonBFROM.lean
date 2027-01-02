@@ -17,11 +17,13 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
-# Concrete `BF-ROM` Full-Key-Exposure Signer-Anonymity Bounds for Salted Group Signatures
+# Concrete `BF-ROM` Full-Key-Exposure Signer-Anonymity Reduction Steps for Salted Group Signatures
 
-This module proves concrete `(P, T)`-`BF-ROM` full-key-exposure signer-anonymity bounds for the
-salted random-oracle Group Signature scheme defined in
-`CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.Defs` and
+This module proves concrete `(P, T)`-`BF-ROM` full-key-exposure signer-anonymity intermediate
+reduction steps (not standalone computational anonymity theorems; for `T >= 1` the bounds are
+query-bounded reductions over computationally unbounded online adversaries without a certified
+reduction efficiency witness, tracked in #25914) for the salted random-oracle Group Signature
+scheme defined in `CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.Defs` and
 `CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.Games`.
 
 For every `P, T : Nat` (including `P = 0`, `T = 0`, and `|Salt| = 1`):
@@ -203,8 +205,10 @@ private theorem avg_anon_split_fixed {P T : ℕ}
     ← Game.coe_succProbability] at hr
   linarith [bad_fixed_enc_mass_le O spec mskGen oskGen]
 
-/-- **BF-ROM Salted Group Signature Real-vs-Ideal Signer-Anonymity Bound.** Holds unconditionally
-for every `P, T : Nat` (including `P = 0`, `T = 0`, and `|Salt| = 1`). -/
+/-- **BF-ROM Salted Group Signature Real-vs-Ideal Signer-Anonymity Reduction Step** (not a
+standalone computational anonymity theorem; query-bounded intermediate reduction without a
+certified reduction efficiency witness, tracked in #25914). Holds unconditionally for every
+`P, T : Nat` (including `P = 0`, `T = 0`, and `|Salt| = 1`). -/
 public theorem bfrom_saltedGroupSigAnonRealIdeal_le {P T : ℕ}
     (O : BitFixingOracle (SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen)
       (BitString kLen) P)
@@ -239,8 +243,10 @@ public theorem bfrom_saltedGroupSigAnonRealIdeal_le {P T : ℕ}
     zero_le_one fun a msk osk r hf => by
       simpa only [one_mul] using adv_unfixed_anon_le O spec side hB a msk (spec.opkOf osk) r hf
 
-/-- **BF-ROM Salted Group Signature Left-vs-Right Full-Key-Exposure Signer-Anonymity Bound.**
-Presampled opener coordinates `(a, .enc opk r) in O.fixed` are charged only once. -/
+/-- **BF-ROM Salted Group Signature Left-vs-Right Full-Key-Exposure Signer-Anonymity Reduction
+Step** (not a standalone computational anonymity theorem; query-bounded intermediate reduction
+without a certified reduction efficiency witness, tracked in #25914). Presampled opener coordinates
+`(a, .enc opk r) in O.fixed` are charged only once. -/
 public theorem bfrom_saltedGroupSigAnonLR_le {P T : ℕ}
     (O : BitFixingOracle (SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen)
       (BitString kLen) P)
@@ -325,7 +331,8 @@ public theorem bfrom_saltedGroupSigAnonHit_eq_invert {P : ℕ}
       simp [hr]
   · simp
 
-/-- **BF-ROM Salted Group Signature Real-vs-Ideal One-Wayness Bound.** -/
+/-- **BF-ROM Salted Group Signature Real-vs-Ideal One-Wayness Reduction Step** (query-bounded
+intermediate reduction, not a standalone computational anonymity theorem; tracked in #25914). -/
 public theorem bfrom_saltedGroupSigAnonRealIdeal_le_invert {P T : ℕ}
     (O : BitFixingOracle (SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen)
       (BitString kLen) P)
@@ -344,7 +351,8 @@ public theorem bfrom_saltedGroupSigAnonRealIdeal_le_invert {P T : ℕ}
   rw [← bfrom_saltedGroupSigAnonHit_eq_invert O spec mskGen oskGen B]
   exact bfrom_saltedGroupSigAnonRealIdeal_le O spec mskGen oskGen side hB
 
-/-- **BF-ROM Salted Group Signature Left-vs-Right One-Wayness Bound.** -/
+/-- **BF-ROM Salted Group Signature Left-vs-Right One-Wayness Reduction Step** (query-bounded
+intermediate reduction, not a standalone computational anonymity theorem; tracked in #25914). -/
 public theorem bfrom_saltedGroupSigAnonLR_le_invert {P T : ℕ}
     (O : BitFixingOracle (SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen)
       (BitString kLen) P)

@@ -9,7 +9,10 @@ module
 
 import CslibFrontier.Computability.Circuit.Arithmetic.Determinant
 import CslibFrontier.Computability.Circuit.Arithmetic.Homogenization
-import CslibFrontier.Computability.Circuit.Arithmetic.JetAnalyticCircuit
+import CslibFrontier.Computability.Circuit.Arithmetic.JetAnalyticCircuit.JetAlgebra
+import CslibFrontier.Computability.Circuit.Arithmetic.JetAnalyticCircuit.AnalyticJets
+import CslibFrontier.Computability.Circuit.Arithmetic.JetAnalyticCircuit.Circuit
+import CslibFrontier.Computability.Circuit.Arithmetic.JetAnalyticCircuit.SPBridge
 import CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo.Division.BitSize
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import Mathlib.Algebra.Field.ZMod -- shake: keep

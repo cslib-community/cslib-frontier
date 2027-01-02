@@ -4,7 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.GameTheory.Strategic.Correlated
+import CslibFrontier.GameTheory.Succinct.EllipsoidAgainstHope
 import CslibFrontierTests.GameTheory.Strategic
 
 /-!
@@ -163,5 +163,187 @@ example : (traffic.IsCorrelatedEquilibrium trafficLight ∧
     rps.IsCoarseCorrelatedEquilibrium rpsNoTie ∧ ¬ rps.IsCorrelatedEquilibrium rpsNoTie :=
   ⟨⟨traffic_isCorrelatedEquilibrium_trafficLight, fun _ _ => trafficLight_ne_productDist _ _⟩,
     rps_isCoarseCorrelatedEquilibrium_rpsNoTie, rps_not_isCorrelatedEquilibrium_rpsNoTie⟩
+
+/-! ### Ellipsoid Against Hope oracle and support regression tests -/
+
+section EllipsoidAgainstHopeTests
+
+open Cslib.GameTheory.Succinct
+
+/-- A 1-player, 2-action integer-cost game where `false` (cost `0`) strictly dominates `true`
+(cost `1`). -/
+def strictOnePlayer : CostGame Unit (fun _ => Bool) where
+  cost _ s := if s () then 1 else 0
+
+/-- A 1-player, 2-action constant-zero cost game. -/
+def zeroOnePlayer : CostGame Unit (fun _ => Bool) where
+  cost _ _ := 0
+
+/-- Dual vector placing unit mass on the deviation `(true, false)` in the 1-player binary game. -/
+def strictOnePlayerDual : Deviation Unit (fun _ => Bool) → ℝ :=
+  Pi.single ⟨(), (true, false)⟩ 1
+
+private theorem strictOnePlayerDual_nonneg : 0 ≤ strictOnePlayerDual := by
+  intro d
+  by_cases h : d = ⟨(), (true, false)⟩ <;> simp [strictOnePlayerDual, h]
+
+private theorem strictOnePlayerDual_sum : ∑ d, strictOnePlayerDual d = 1 := by
+  simp [strictOnePlayerDual]
+
+private theorem stationaryProfile_strictOnePlayerDual_true :
+    stationaryProfile strictOnePlayerDual () true = 0 := by
+  have hbal := stationaryProfile_flow_balance strictOnePlayerDual_nonneg () false
+  simpa [Fintype.sum_bool, strictOnePlayerDual] using hbal
+
+private theorem stationaryProfile_strictOnePlayerDual_false :
+    stationaryProfile strictOnePlayerDual () false = 1 := by
+  have hsum := (stationaryProfile_isMixedStrategy strictOnePlayerDual_nonneg ()).sum_eq_one
+  rw [Fintype.sum_bool, stationaryProfile_strictOnePlayerDual_true, zero_add] at hsum
+  exact hsum
+
+private theorem strictOnePlayer_deviationCost {p : Unit → Bool → ℝ}
+    (hp : ∑ c, p () c = 1) (a : Bool) :
+    strictOnePlayer.deviationCost p () a = if a then 1 else 0 := by
+  rw [CostGame.deviationCost_def, ← (Equiv.funUnique Unit Bool).symm.sum_comp, Fintype.sum_bool]
+  rw [Fintype.sum_bool] at hp
+  cases a <;> simp [strictOnePlayer, productWeight_def, Function.update, hp]
+
+private theorem strictOnePlayer_cost_int :
+    ∃ costInt : Unit → (Unit → Bool) → ℤ,
+      (∀ i s, strictOnePlayer.cost i s = costInt i s) ∧ (∀ i s, |costInt i s| ≤ (1 : ℕ)) := by
+  refine ⟨fun _ s => if s () then 1 else 0, fun _ s => ?_, fun _ s => ?_⟩
+  · dsimp only [strictOnePlayer]
+    split_ifs <;> simp
+  · dsimp only
+    split_ifs <;> norm_num
+
+private theorem strictOnePlayer_abs_cost_le (i : Unit) (s : Unit → Bool) :
+    |strictOnePlayer.cost i s| ≤ (1 : ℝ) := by
+  dsimp only [strictOnePlayer]
+  split_ifs <;> norm_num
+
+private theorem card_deviation_unit_bool :
+    Fintype.card (Deviation Unit (fun _ => Bool)) = 4 := by
+  rw [card_deviation]
+  norm_num
+
+/-- On the 1-player strict pure Nash equilibrium, `productDeviationVec` satisfies `v ≤ 0` with
+`v ≠ 0` (`v ⟨(), (false, true)⟩ = -1`), and `productCutOracle` still returns `none`. -/
+theorem productCutOracle_strictOnePlayer_eq_none :
+    let v := productDeviationVec strictOnePlayer (stationaryProfile strictOnePlayerDual)
+    v ≤ 0 ∧ v ≠ 0 ∧ productCutOracle strictOnePlayer strictOnePlayerDual = none := by
+  have hp1 := (stationaryProfile_isMixedStrategy strictOnePlayerDual_nonneg ()).sum_eq_one
+  have hv_le : productDeviationVec strictOnePlayer (stationaryProfile strictOnePlayerDual) ≤ 0 := by
+    rintro ⟨⟨⟩, a, b⟩
+    cases a <;> cases b <;>
+      simp [strictOnePlayer_deviationCost hp1, stationaryProfile_strictOnePlayerDual_true,
+        stationaryProfile_strictOnePlayerDual_false]
+  have hv_ne : productDeviationVec strictOnePlayer (stationaryProfile strictOnePlayerDual) ≠ 0 := by
+    intro h0
+    have hval := congrFun h0 ⟨(), (false, true)⟩
+    simp only [productDeviationVec_apply, strictOnePlayer_deviationCost hp1,
+      stationaryProfile_strictOnePlayerDual_false, Bool.false_eq_true, ↓reduceIte, Pi.zero_apply]
+      at hval
+    norm_num at hval
+  exact ⟨hv_le, hv_ne, (productCutOracle_eq_none_iff strictOnePlayer strictOnePlayerDual).2
+    ⟨strictOnePlayerDual_nonneg, strictOnePlayerDual_sum.le, hv_le⟩⟩
+
+/-- On the 1-player strict pure Nash equilibrium, `derandomizeProfile` selects the unique pure
+Nash equilibrium `fun _ => false`, whose `ceMatrix` column satisfies `u ≤ 0` with `u ≠ 0`
+(`u ⟨(), (false, true)⟩ = -1`), and `derandomizedCutOracle` still returns `none`. -/
+theorem derandomizedCutOracle_strictOnePlayer_eq_none :
+    let s := derandomizeProfile strictOnePlayer strictOnePlayerDual
+      (stationaryProfile strictOnePlayerDual)
+    let u : Deviation Unit (fun _ => Bool) → ℝ := fun d => ceMatrix strictOnePlayer d s
+    u ≤ 0 ∧ u ≠ 0 ∧ derandomizedCutOracle strictOnePlayer strictOnePlayerDual = none := by
+  set s := derandomizeProfile strictOnePlayer strictOnePlayerDual
+    (stationaryProfile strictOnePlayerDual)
+  have hs : s = fun _ => false := by
+    have hnonpos : Matrix.vecMul strictOnePlayerDual (ceMatrix strictOnePlayer) s ≤ 0 :=
+      derandomizeProfile_stationaryProfile_nonpos strictOnePlayer strictOnePlayerDual_nonneg
+    have h1 : Matrix.vecMul strictOnePlayerDual (ceMatrix strictOnePlayer) s =
+        ceMatrix strictOnePlayer ⟨(), (true, false)⟩ s := by
+      simp [Matrix.vecMul, dotProduct, strictOnePlayerDual, Pi.single_apply]
+    rw [h1, ceMatrix_apply] at hnonpos
+    funext ⟨⟩
+    cases h : s ()
+    · rfl
+    · norm_num [strictOnePlayer, Function.update, h] at hnonpos
+  have hpne : strictOnePlayer.IsPureNash s := by
+    intro ⟨⟩ b
+    cases b <;> simp [hs, strictOnePlayer, Function.update]
+  have hu_le : (fun d => ceMatrix strictOnePlayer d s) ≤ 0 := by
+    rintro ⟨⟨⟩, a, b⟩
+    cases a <;> cases b <;> simp [hs, strictOnePlayer, Function.update]
+  have hu_ne : (fun d => ceMatrix strictOnePlayer d s) ≠ 0 := by
+    intro h0
+    have hval := congrFun h0 ⟨(), (false, true)⟩
+    simp [hs, strictOnePlayer, Function.update] at hval
+  exact ⟨hu_le, hu_ne, (derandomizedCutOracle_eq_none_iff strictOnePlayer
+    strictOnePlayerDual).2 ⟨strictOnePlayerDual_nonneg, hpne⟩⟩
+
+/-- On a constant-cost game, `v = 0` and both `productCutOracle` and `derandomizedCutOracle` return
+`none`. -/
+theorem cutOracles_zeroOnePlayer_eq_none :
+    productDeviationVec zeroOnePlayer (stationaryProfile strictOnePlayerDual) = 0 ∧
+      productCutOracle zeroOnePlayer strictOnePlayerDual = none ∧
+      derandomizedCutOracle zeroOnePlayer strictOnePlayerDual = none := by
+  have hv0 : productDeviationVec zeroOnePlayer (stationaryProfile strictOnePlayerDual) = 0 := by
+    funext ⟨⟨⟩, a, b⟩
+    simp [CostGame.deviationCost_def, zeroOnePlayer]
+  refine ⟨hv0, (productCutOracle_eq_none_iff zeroOnePlayer strictOnePlayerDual).2
+      ⟨strictOnePlayerDual_nonneg, strictOnePlayerDual_sum.le, hv0.le⟩,
+    (derandomizedCutOracle_eq_none_iff zeroOnePlayer strictOnePlayerDual).2
+      ⟨strictOnePlayerDual_nonneg, fun _ _ => le_rfl⟩⟩
+
+/-- Regression test for `ellipsoidAgainstHope_exact`: every profile in the returned support comes
+from a nonnegative-center step `0 ≤ (runState t.val).center` and equals `derandomizeProfile` at
+that center (no `Classical.arbitrary` fallback). -/
+example :
+    let m := Fintype.card (Deviation Unit (fun _ => Bool))
+    let R := exactCramerRadius m 1
+    let runState := Cslib.Algorithms.Ellipsoid.run
+      (derandomizedCutOracle strictOnePlayer) ((R ^ 2) • 1) 0
+    ∃ σ : Convexity.StdSimplex ℝ (Unit → Bool),
+      strictOnePlayer.IsCorrelatedEquilibrium σ ∧
+      (∀ s ∈ σ.weights.support, ∃ t : Fin 3000000, 0 ≤ (runState t.val).center ∧
+        s = derandomizeProfile strictOnePlayer (runState t.val).center
+          (stationaryProfile (runState t.val).center)) ∧
+      σ.weights.support.card ≤ min 3000000 (m + 1) := by
+  refine ellipsoidAgainstHope_exact strictOnePlayer strictOnePlayer_cost_int (N := 3000000) ?_
+  rw [card_deviation_unit_bool]
+  have hval : exactCramerRadius 4 1 / exactInnerRadius 4 1 = 73752 := by
+    unfold exactCramerRadius exactInnerRadius
+    norm_num [Nat.factorial]
+  rw [hval]
+  have hlog : Real.log 73752 ≤ 73751 := by
+    linarith [Real.log_le_sub_one_of_pos (show (0 : ℝ) < 73752 by norm_num)]
+  push_cast
+  linarith
+
+/-- Regression test for `ellipsoidAgainstHope_approx`: the mixture weights vanish on every step
+with a negative center (`¬ 0 ≤ (runState t.val).center → α t = 0`). -/
+example :
+    let runState := Cslib.Algorithms.Ellipsoid.run (productCutOracle strictOnePlayer) 1 0
+    ∃ (α : Fin 6000 → ℝ), IsMixedStrategy α ∧
+      (∀ t : Fin 6000, ¬ 0 ≤ (runState t.val).center → α t = 0) ∧
+      (∀ t : Fin 6000, 0 ≤ (runState t.val).center →
+        ∀ i, IsMixedStrategy (stationaryProfile (runState t.val).center i)) ∧
+      ∃ σ : Convexity.StdSimplex ℝ (Unit → Bool),
+        (∀ s, σ.weights s =
+          ∑ t : Fin 6000, α t * productWeight (stationaryProfile (runState t.val).center) s) ∧
+        strictOnePlayer.IsApproxCorrelatedEquilibrium
+          (fun _ => 4 * (Fintype.card Bool : ℝ) * (1 / 4)) σ := by
+  refine ellipsoidAgainstHope_approx strictOnePlayer (B := 1) (ε := 1 / 4) (N := 6000)
+    strictOnePlayer_abs_cost_le (by norm_num) ?_
+  rw [card_deviation_unit_bool]
+  have hmax : max (6 * (4 : ℝ)) (3 * (4 : ℝ) * (2 * 1 + 1) / (1 / 4)) = 144 := by norm_num
+  have hlog : Real.log 144 ≤ 143 := by
+    linarith [Real.log_le_sub_one_of_pos (show (0 : ℝ) < 144 by norm_num)]
+  push_cast
+  rw [hmax]
+  linarith
+
+end EllipsoidAgainstHopeTests
 
 end CslibFrontierTests.GameTheory.Correlated

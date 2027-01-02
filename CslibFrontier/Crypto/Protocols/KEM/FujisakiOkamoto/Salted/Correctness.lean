@@ -477,11 +477,10 @@ theorem realJoint_of_lookup_some [DecidableEq (JointInput JointPrefix M Salt)]
     S.realJoint pk sk input st = PMF.pure (reply, st) := by
   simp only [realJoint, cacheJoint, hlookup]
 
-open Classical in
 /-- On a fresh target-prefix input, `realJoint` draws coins, checks decryption validity, and
 patches `decapsCache` iff decryption succeeds for `input.message`. -/
 theorem realJoint_of_lookup_none_eq [DecidableEq (JointInput JointPrefix M Salt)]
-    [DecidableEq (Ciphertext CT Salt)]
+    [DecidableEq (Ciphertext CT Salt)] [DecidableEq M]
     (S : Scheme PK SK M R CT JointPrefix Salt RejectPrefix Sigma K)
     (pk : PK) (sk : SK) (input : JointInput JointPrefix M Salt)
     (st : CacheState JointPrefix M Salt RejectPrefix Sigma CT K R)
@@ -507,7 +506,7 @@ theorem realJoint_of_lookup_none_eq [DecidableEq (JointInput JointPrefix M Salt)
             let reply : JointReply K R := ⟨key, coins⟩
             (reply, { st with jointCache := (input, reply) :: st.jointCache }) := by
   simp only [realJoint, cacheJoint, hlookup, ite_eq_left heq]
-  rfl
+  congr 1 with coins : 1
 
 /-- On a cached input, `simJoint` returns the cached reply without modifying the state. -/
 theorem simJoint_of_lookup_some [DecidableEq (JointInput JointPrefix M Salt)]

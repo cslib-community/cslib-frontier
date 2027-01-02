@@ -7,7 +7,9 @@ Authors: Swarat Chaudhuri, Karn Seth
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Circuit.Boolean.Formula.AdaptiveShrinkageCorrelation
+import CslibFrontier.Computability.Circuit.Boolean.Formula.AdaptiveShrinkageCorrelation.Asymptotic
+import CslibFrontier.Computability.Circuit.Boolean.Formula.AdaptiveShrinkageCorrelation.PolishCounting
+import CslibFrontier.Computability.Circuit.Boolean.Formula.AdaptiveShrinkageCorrelation.SiblingClean
 
 /-!
 # Client tests for `AdaptiveShrinkageCorrelation`
