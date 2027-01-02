@@ -22,13 +22,14 @@ import Mathlib.Data.Set.Finite.List
 
 Over a finite alphabet there are finitely many words of length at most `T`
 (`List.finite_length_le`). `List.wordsLe Γ T` is the finite set of these words, the range of a
-finite sum over words of bounded length, and `List.instFintypeLengthLe` equips the subtype
-`{xs : List α // xs.length ≤ L}` with a shared `Fintype` instance.
+finite sum over words of bounded length, and `Cslib.ForMathlib.List.instFintypeLengthLe` equips the
+subtype `{xs : List α // xs.length ≤ L}` with a shared `Fintype` instance.
 
 ## Main definitions
 
 * `List.wordsLe`: the finite set of the words of length at most `T` over a finite alphabet.
-* `List.instFintypeLengthLe`: `Fintype` instance for `{xs : List α // xs.length ≤ L}`.
+* `Cslib.ForMathlib.List.instFintypeLengthLe`: `Fintype` instance for
+  `{xs : List α // xs.length ≤ L}`.
 -/
 
 public section
@@ -42,6 +43,10 @@ noncomputable def wordsLe (Γ : Type*) [Finite Γ] (T : ℕ) : Finset (List Γ) 
 @[simp] theorem mem_wordsLe {Γ : Type*} [Finite Γ] {T : ℕ} {w : List Γ} :
     w ∈ wordsLe Γ T ↔ w.length ≤ T := by
   simp [wordsLe]
+
+end List
+
+namespace Cslib.ForMathlib.List
 
 /-- `Fintype` instance on bounded-length lists `{xs : List α // xs.length ≤ L}`. -/
 instance instFintypeLengthLe (α : Type*) [Fintype α] (L : ℕ) :
@@ -57,4 +62,4 @@ instance instFintypeLengthLe (α : Type*) [Fintype α] (L : ℕ) :
         exact heq_of_eq (congrArg f (Fin.ext hv)) }
   Fintype.ofEquiv _ e.symm
 
-end List
+end Cslib.ForMathlib.List
