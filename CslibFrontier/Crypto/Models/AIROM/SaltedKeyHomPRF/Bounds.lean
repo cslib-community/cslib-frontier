@@ -148,9 +148,7 @@ public theorem airom_saltedKhPrfRk_le_of_ddh_le {S m T P : ℕ} {g : G}
     (saltedKhPrfRkIdealExperiment m)
     (fun _ hB => isQueryBounded_saltedKhPrfRkRealExperiment hB)
     (fun _ hB => isQueryBounded_saltedKhPrfRkIdealExperiment hB)
-    A hA hP hslack fun O σ =>
-      (bfrom_saltedKhPrfRk_le hg O (A.online σ)).trans
-        (add_le_add le_rfl (mul_le_mul_of_nonneg_left (hDDH O σ) (by positivity)))
+    A hA hP hslack fun O σ => bfrom_saltedKhPrfRk_le hg O (A.online σ) (hDDH O σ)
 
 /-- Intermediate reduction step (`#25914`): junk-free pure-ROM (`S = 0`) related-key PRF bound. -/
 public theorem airom_saltedKhPrfRk_zero_le_of_ddh_le {m : ℕ} {g : G}
@@ -168,9 +166,9 @@ public theorem airom_saltedKhPrfRk_zero_le_of_ddh_le {m : ℕ} {g : G}
   rw [saltedKhPrfRkRealGame, saltedKhPrfRkIdealGame,
     airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ => 0) Fin.elim0,
     airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ => 0) Fin.elim0]
-  have h := bfrom_saltedKhPrfRk_le (P := 0) (m := m) hg ⟨∅, le_rfl, fun _ => 0⟩ (A.online Fin.elim0)
-  simp only [Nat.cast_zero, zero_div, mul_zero, zero_add] at h
-  exact h.trans (mul_le_mul_of_nonneg_left hDDH (by positivity))
+  simpa only [Nat.cast_zero, zero_div, mul_zero, zero_add] using
+    bfrom_saltedKhPrfRk_le (P := 0) (m := m) hg ⟨∅, le_rfl, fun _ => 0⟩
+      (A.online Fin.elim0) hDDH
 
 /-- Intermediate reduction step (`#25914`): concrete `(S, T)`-`AI-ROM` shared-salt `nKeys`-key
 PRF bound conditioned on DDH for `mkToSingle`. -/

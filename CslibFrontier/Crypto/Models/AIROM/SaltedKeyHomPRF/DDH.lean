@@ -12,8 +12,6 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.Defs
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.FieldSimp
@@ -61,7 +59,7 @@ security (tracked in `#25914`). For `T >= 1`, such bounds require `P < |G|`.
 namespace Cslib.Crypto.AIROM.SaltedKeyHomPRF
 
 open Cslib.Crypto Cslib.Crypto.AIROM.SaltedFDH Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped NNReal
 
 /-! ### Trapdoor-Free `BF-ROM` DDH Target Games -/
 
@@ -326,16 +324,12 @@ public theorem bfrom_saltedKhPrf_le_of_nonTuple [Fact q.Prime]
     ProbComp.eval ((saltedKhPrfTableLoop a f B m none).run fun p => pure (H p))
   have hrEq : bfromGame O (saltedKhPrfRealExperiment (q := q) m) B =
       (PMF.uniformOfFintype Salt).bind rA := by
-    simpa only [bfromGame, evalAgainstOracle, saltedKhPrfRealExperiment, run_bind, run_sample,
-      ProbComp.eval_bind, ProbComp.eval_uniform, rA] using
-      Internal.bfromGame_sample_comm O (fun a =>
-        ProbOracleComp.sample ($ᵗ ZMod q) >>= fun k => saltedKhPrfRealLoop a k B m none)
+    rw [bfromGame, saltedKhPrfRealExperiment]
+    exact Internal.bfromGame_sample2_comm O (fun a k => saltedKhPrfRealLoop a k B m none)
   have hiEq : bfromGame O (saltedKhPrfIdealExperiment m) B =
       (PMF.uniformOfFintype Salt).bind iA := by
-    simpa only [bfromGame, evalAgainstOracle, saltedKhPrfIdealExperiment, run_bind, run_sample,
-      ProbComp.eval_bind, ProbComp.eval_uniform, iA, uniformOracle] using
-      Internal.bfromGame_sample_comm O (fun a =>
-        ProbOracleComp.sample ($ᵗ (X → G)) >>= fun f => saltedKhPrfTableLoop a f B m none)
+    rw [bfromGame, saltedKhPrfIdealExperiment]
+    exact Internal.bfromGame_sample2_comm O (fun a f => saltedKhPrfTableLoop a f B m none)
   have hdREq : saltedKhPrfDDHRealGame (q := q) g m O B = (PMF.uniformOfFintype Salt).bind dR :=
     (congrArg (PMF.bind _) (funext fun _ => PMF.bind_comm _ _ _)).trans (PMF.bind_comm _ _ _)
   have hdNEq : saltedKhPrfDDHNonTupleGame (q := q) g m O B = (PMF.uniformOfFintype Salt).bind dN :=
@@ -353,24 +347,20 @@ public theorem bfrom_saltedKhPrf_le_of_nonTuple [Fact q.Prime]
       eval_saltedKhPrfIdeal_slice_eq_ddhNonTuple hg a H0 m B)).trans
       ((PMF.bind_comm _ _ _).trans (congrArg (PMF.bind _) (funext fun _ =>
         (PMF.bind_comm _ _ _).trans (congrArg (PMF.bind _) (funext fun _ => PMF.bind_comm _ _ _)))))
-  let badG := fun a : Salt => PMF.pure (if a ∈ bad then true else false)
-  have hbind (f₁ f₂ : Salt → Game) (hok : ∀ a, a ∉ bad → f₁ a = f₂ a) :=
-    Game.advantage_bind_le_succProbability_bind_on_support (PMF.uniformOfFintype Salt) f₁ f₂ badG
-      fun a _ => by
-        by_cases ha : a ∈ bad
-        · simpa [badG, ha, Game.succProbability] using Game.advantage_le_one (f₁ a) (f₂ a)
-        · simp [badG, ha, hok a ha]
-  have htri := NNReal.coe_le_coe.mpr <|
-    (Game.advantage_triangle _ ((PMF.uniformOfFintype Salt).bind dR) _).trans <|
-      add_le_add (hbind rA dR hreal_ok) <|
-        (Game.advantage_triangle _ ((PMF.uniformOfFintype Salt).bind dN) _).trans <|
-          add_le_add le_rfl (hbind dN iA fun a ha => (hideal_ok a ha).symm)
+  have h1 := Internal.bfrom_salt_avg_le O rA dR (fun _ => 0) (fun _ => le_rfl)
+    fun a ha => by rw [hreal_ok a ha]; simp
+  have h2 := Internal.bfrom_salt_avg_le O dN iA (fun _ => 0) (fun _ => le_rfl)
+    fun a ha => by rw [hideal_ok a ha]; simp
+  simp only [mul_zero, Finset.sum_const_zero, add_zero] at h1 h2
+  have htri1 := NNReal.coe_le_coe.mpr (Game.advantage_triangle
+    ((PMF.uniformOfFintype Salt).bind rA) ((PMF.uniformOfFintype Salt).bind dR)
+    ((PMF.uniformOfFintype Salt).bind iA))
+  have htri2 := NNReal.coe_le_coe.mpr (Game.advantage_triangle
+    ((PMF.uniformOfFintype Salt).bind dR) ((PMF.uniformOfFintype Salt).bind dN)
+    ((PMF.uniformOfFintype Salt).bind iA))
+  simp only [NNReal.coe_add] at htri1 htri2
   rw [hrEq, hiEq, hdREq, hdNEq]
-  rw [NNReal.coe_add, NNReal.coe_add, Internal.bad_salt_prob_eq bad] at htri
-  have hbad : (bad.card : ℝ) ≤ (P : ℝ) := by
-    exact_mod_cast (Finset.card_image_le (f := Prod.fst)).trans O.card_le
-  have hSpos : (0 : ℝ) < (Fintype.card Salt : ℝ) := by exact_mod_cast Fintype.card_pos (α := Salt)
-  linarith [div_le_div_of_nonneg_right hbad hSpos.le]
+  linarith [htri1, htri2]
 
 /-- Concrete `(P, T)`-`BF-ROM` single-key PRF bound from standard DDH
 (`saltedKhPrfDDHRealGame` vs `saltedKhPrfDDHRandGame`), valid for all `P, m, T`. -/
@@ -483,67 +473,23 @@ public theorem bfrom_saltedKhPrf_zero_le [Fact q.Prime]
     (Game.advantage (bfromGame O (saltedKhPrfRealExperiment (q := q) m) B)
       (bfromGame O (saltedKhPrfIdealExperiment m) B) : ℝ) ≤
       (P : ℝ) / (Fintype.card Salt : ℝ) + 1 / (q : ℝ) := by
-  let bad : Finset Salt := O.fixed.image Prod.fst
   let rA (a : Salt) : Game := O.toPMF.bind fun H => (PMF.uniformOfFintype (ZMod q)).bind fun k =>
     ProbComp.eval ((saltedKhPrfRealLoop a k B m none).run fun p => pure (H p))
   let iA (a : Salt) : Game := O.toPMF.bind fun H => (uniformOracle X G).bind fun f =>
     ProbComp.eval ((saltedKhPrfTableLoop a f B m none).run fun p => pure (H p))
   have hrEq : bfromGame O (saltedKhPrfRealExperiment (q := q) m) B =
       (PMF.uniformOfFintype Salt).bind rA := by
-    simpa only [bfromGame, evalAgainstOracle, saltedKhPrfRealExperiment, run_bind, run_sample,
-      ProbComp.eval_bind, ProbComp.eval_uniform, rA] using
-      Internal.bfromGame_sample_comm O (fun a =>
-        ProbOracleComp.sample ($ᵗ ZMod q) >>= fun k => saltedKhPrfRealLoop a k B m none)
+    rw [bfromGame, saltedKhPrfRealExperiment]
+    exact Internal.bfromGame_sample2_comm O (fun a k => saltedKhPrfRealLoop a k B m none)
   have hiEq : bfromGame O (saltedKhPrfIdealExperiment m) B =
       (PMF.uniformOfFintype Salt).bind iA := by
-    simpa only [bfromGame, evalAgainstOracle, saltedKhPrfIdealExperiment, run_bind, run_sample,
-      ProbComp.eval_bind, ProbComp.eval_uniform, iA, uniformOracle] using
-      Internal.bfromGame_sample_comm O (fun a =>
-        ProbOracleComp.sample ($ᵗ (X → G)) >>= fun f => saltedKhPrfTableLoop a f B m none)
-  have hbad : (bad.card : ℝ) ≤ (P : ℝ) := by
-    exact_mod_cast (Finset.card_image_le (f := Prod.fst)).trans O.card_le
-  have hqpos : (0 : ℝ) < (q : ℝ) := by exact_mod_cast (Fact.out : q.Prime).pos
-  have hqne : q ≠ 0 := (Fact.out : q.Prime).ne_zero
-  have hSne : (Fintype.card Salt : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero (α := Salt)
-  let err (a : Salt) : ℝ≥0∞ := if a ∈ bad then 1 else ((q : ℝ≥0)⁻¹ : ℝ≥0∞)
-  have havg := Game.coe_advantage_bind_le_affine_tsum (PMF.uniformOfFintype Salt) rA iA
-    (b := 0) (c := 1) (err := err) fun a _ => by
-      by_cases ha : a ∈ bad
-      · simpa [err, ha] using ENNReal.coe_le_coe.mpr (Game.advantage_le_one (rA a) (iA a))
-      · rw [show err a = _ from ite_eq_right ha, zero_add, one_mul, ← ENNReal.ofReal_coe_nnreal]
-        exact (ENNReal.ofReal_le_ofReal (by
-          simpa [one_div] using unfixed_salt_zero_adv_le (q := q) (m := m) O hB ha)).trans_eq
-          (by
-            rw [ENNReal.ofReal_inv_of_pos hqpos, ENNReal.ofReal_natCast]
-            simp)
-  have hne : ∀ a : Salt, PMF.uniformOfFintype Salt a * err a ≠ ⊤ := fun _ =>
-    ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (by
-      dsimp only [err]
-      split_ifs <;> simp [hqne])
-  have hreal := ENNReal.toReal_mono
-    (by
-      simp only [tsum_fintype, zero_add, one_mul]
-      exact ENNReal.sum_ne_top.mpr fun a _ => hne a) havg
-  simp only [ENNReal.coe_toReal, zero_add, one_mul, tsum_fintype] at hreal
-  rw [ENNReal.toReal_sum fun a _ => hne a] at hreal
+    rw [bfromGame, saltedKhPrfIdealExperiment]
+    exact Internal.bfromGame_sample2_comm O (fun a f => saltedKhPrfTableLoop a f B m none)
   rw [hrEq, hiEq]
-  refine hreal.trans ?_
-  calc ∑ a : Salt, (PMF.uniformOfFintype Salt a * err a).toReal
-      = (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (if a ∈ bad then (1 : ℝ) else 1 / (q : ℝ)) := by
-        rw [Finset.mul_sum]
-        refine Finset.sum_congr rfl fun _ _ => ?_
-        rw [ENNReal.toReal_mul, Probability.PMF.uniformOfFintype_apply_toReal]
-        dsimp only [err]
-        split_ifs <;> simp [one_div]
-    _ ≤ (Fintype.card Salt : ℝ)⁻¹ *
-          ∑ a : Salt, ((if a ∈ bad then (1 : ℝ) else 0) + 1 / (q : ℝ)) :=
-        mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun _ _ => by
-          split_ifs <;> linarith [show (0 : ℝ) ≤ 1 / (q : ℝ) by positivity]) (by positivity)
-    _ = (bad.card : ℝ) / (Fintype.card Salt : ℝ) + 1 / (q : ℝ) := by
-        rw [Finset.sum_add_distrib, Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const,
-          nsmul_eq_mul, mul_one, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_add,
-          inv_mul_eq_div, ← mul_assoc, inv_mul_cancel₀ hSne, one_mul]
-    _ ≤ (P : ℝ) / (Fintype.card Salt : ℝ) + 1 / (q : ℝ) := by gcongr
+  refine (Internal.bfrom_salt_avg_le O rA iA (fun _ => 1 / (q : ℝ)) (fun _ => by positivity)
+    fun a ha => unfixed_salt_zero_adv_le O hB ha).trans_eq ?_
+  have hSne : (Fintype.card Salt : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero (α := Salt)
+  rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc, mul_inv_cancel₀ hSne, one_mul]
 
 end SingleBounds
 

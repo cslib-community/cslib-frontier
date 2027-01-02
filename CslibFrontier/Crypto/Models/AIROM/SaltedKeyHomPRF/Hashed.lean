@@ -9,14 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.Defs
 public import CslibFrontier.Languages.Probabilistic.Oracle.SimulateState
-import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.PMF.UniformEval
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.Tactic.Ring
 
 /-!
 # Hashed-Output Salted Key-Homomorphic PRF: Definitions, CDH Game, and `T = 0` Bound
@@ -62,8 +55,8 @@ efficiency certificate (tracked in `#25914`). For `T >= 1`, bounding it directly
 
 namespace Cslib.Crypto.AIROM.SaltedKeyHomPRF
 
-open Cslib.OracleComp Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open Cslib.Probability Cslib.ProbOracleComp
+open scoped Probability
 
 /-! ### Construction, Experiments, and Query Bounds -/
 
@@ -155,40 +148,31 @@ private theorem isQueryBounded_hashedRealLoop {q : ℕ} {Salt X G State : Type} 
     {T : ℕ} (a : Salt) (k : ZMod q) {B : SaltedKhPrfHashedOnline Salt X G State}
     (hB : ∀ c, (B c).IsQueryBounded T) :
     ∀ (rem : ℕ) (st : Option (State × G)),
-      (saltedKhPrfHashedRealLoop a k B rem st).IsQueryBounded ((rem + 1) * T + 2 * rem)
-  | 0, st => by
-    unfold saltedKhPrfHashedRealLoop
-    refine ((hB (a, st)).bind (m := 0) fun resp => ?_).mono (by omega)
-    cases resp <;> exact .pure _ 0
-  | rem' + 1, st => by
-    unfold saltedKhPrfHashedRealLoop
-    have hsum : T + (1 + (1 + ((rem' + 1) * T + 2 * rem'))) =
-        (rem' + 2) * T + 2 * (rem' + 1) := by ring
-    refine ((hB (a, st)).bind (m := 1 + (1 + ((rem' + 1) * T + 2 * rem'))) fun resp => ?_).mono
-      hsum.le
-    cases resp with
-    | guess b => exact .pure b _
-    | eval x st' =>
-      exact (IsQueryBounded.query (a, x, none)).bind fun h₁ =>
-        (IsQueryBounded.query (a, x, some (k • h₁))).bind fun y =>
-          isQueryBounded_hashedRealLoop a k hB rem' (some (st', y))
+      (saltedKhPrfHashedRealLoop a k B rem st).IsQueryBounded ((rem + 1) * T + 2 * rem) := by
+  simpa [Nat.mul_comm _ 2] using Internal.isQueryBounded_bind_natLoop
+    (saltedKhPrfHashedRealLoop a k B) (fun st => B (a, st)) T 2 (fun st => hB (a, st))
+    (fun st => ⟨_, rfl, fun resp => by cases resp <;> exact .pure _ 0⟩)
+    (fun r st ih => ⟨_, rfl, fun resp => by
+      cases resp with
+      | guess _ => exact .pure _ _
+      | eval x st' =>
+        have h1 : 1 + (1 + ((r + 1) * T + r * 2)) = 2 + ((r + 1) * T + r * 2) := by omega
+        rw [← h1]
+        exact (IsQueryBounded.query (a, x, none)).bind fun h₁ =>
+          (IsQueryBounded.query (a, x, some (k • h₁))).bind fun y => ih (some (st', y))⟩)
 
 public theorem isQueryBounded_hashedTableLoop {Salt X G State : Type} {T : ℕ}
     (a : Salt) (f : X → G) {B : SaltedKhPrfHashedOnline Salt X G State}
     (hB : ∀ c, (B c).IsQueryBounded T) :
     ∀ (rem : ℕ) (st : Option (State × G)),
-      (saltedKhPrfHashedTableLoop a f B rem st).IsQueryBounded ((rem + 1) * T)
-  | 0, st => by
-    unfold saltedKhPrfHashedTableLoop
-    refine ((hB (a, st)).bind (m := 0) fun resp => ?_).mono (by omega)
-    cases resp <;> exact .pure _ 0
-  | rem' + 1, st => by
-    unfold saltedKhPrfHashedTableLoop
-    have hsum : T + (rem' + 1) * T = (rem' + 2) * T := by ring
-    refine ((hB (a, st)).bind (m := (rem' + 1) * T) fun resp => ?_).mono hsum.le
-    cases resp with
-    | guess b => exact .pure b _
-    | eval x st' => exact isQueryBounded_hashedTableLoop a f hB rem' (some (st', f x))
+      (saltedKhPrfHashedTableLoop a f B rem st).IsQueryBounded ((rem + 1) * T) := by
+  simpa using Internal.isQueryBounded_bind_natLoop (saltedKhPrfHashedTableLoop a f B)
+    (fun st => B (a, st)) T 0 (fun st => hB (a, st))
+    (fun st => ⟨_, rfl, fun resp => by cases resp <;> exact .pure _ 0⟩)
+    (fun r st ih => ⟨_, rfl, fun resp => by
+      cases resp with
+      | guess _ => exact .pure _ _
+      | eval x st' => simpa using ih (some (st', f x))⟩)
 
 /-- Query bound for `saltedKhPrfHashedRealExperiment`: `(m + 1) * T + 2 * m` queries. -/
 public theorem isQueryBounded_saltedKhPrfHashedRealExperiment {q : ℕ} {Salt X G State : Type}
@@ -409,18 +393,6 @@ public theorem bfrom_saltedKhPrfHashed_zero_le {q : ℕ} {Salt X G State : Type}
     ProbComp.eval ((saltedKhPrfHashedRealLoop a k B m none).run fun p => pure (H p))
   let iA (a : Salt) : Game := O.toPMF.bind fun H => (uniformOracle X G).bind fun f =>
     ProbComp.eval ((saltedKhPrfHashedTableLoop a f B m none).run fun p => pure (H p))
-  have hrEq : bfromGame O (saltedKhPrfHashedRealExperiment (q := q) m) B =
-      (PMF.uniformOfFintype Salt).bind rA := by
-    simpa only [bfromGame, evalAgainstOracle, saltedKhPrfHashedRealExperiment, run_bind, run_sample,
-      ProbComp.eval_bind, ProbComp.eval_uniform, rA] using
-      Internal.bfromGame_sample_comm O (fun a =>
-        ProbOracleComp.sample ($ᵗ ZMod q) >>= fun k => saltedKhPrfHashedRealLoop a k B m none)
-  have hiEq : bfromGame O (saltedKhPrfHashedIdealExperiment m) B =
-      (PMF.uniformOfFintype Salt).bind iA := by
-    simpa only [bfromGame, evalAgainstOracle, saltedKhPrfHashedIdealExperiment, run_bind,
-      run_sample, ProbComp.eval_bind, ProbComp.eval_uniform, iA, uniformOracle] using
-      Internal.bfromGame_sample_comm O (fun a =>
-        ProbOracleComp.sample ($ᵗ (X → G)) >>= fun f => saltedKhPrfHashedTableLoop a f B m none)
   have hok (a : Salt) (ha : a ∉ bad) : rA a = iA a := by
     change O.toPMF.bind (fun H => (PMF.uniformOfFintype (ZMod q)).bind fun k =>
         ProbComp.eval ((saltedKhPrfHashedRealLoop a k B m none).run fun p => pure (H p))) =
@@ -452,17 +424,19 @@ public theorem bfrom_saltedKhPrfHashed_zero_le {q : ℕ} {Salt X G State : Type}
         congrArg (PMF.bind (uniformOracle X G)) (funext fun f =>
           eval_hashedTableLoop_zero_eq a (mkHashedOracle a H0 h₁ h₂) H0 f hB m none)))).trans ?_
     simp only [PMF.bind_const]
-  have hbad : (bad.card : ℝ) ≤ (P : ℝ) := by
-    exact_mod_cast (Finset.card_image_le (f := Prod.fst)).trans O.card_le
+  have hrEq : bfromGame O (saltedKhPrfHashedRealExperiment (q := q) m) B =
+      (PMF.uniformOfFintype Salt).bind rA := by
+    rw [bfromGame, saltedKhPrfHashedRealExperiment]
+    exact Internal.bfromGame_sample2_comm O (fun a k => saltedKhPrfHashedRealLoop a k B m none)
+  have hiEq : bfromGame O (saltedKhPrfHashedIdealExperiment m) B =
+      (PMF.uniformOfFintype Salt).bind iA := by
+    rw [bfromGame, saltedKhPrfHashedIdealExperiment]
+    exact Internal.bfromGame_sample2_comm O (fun a f => saltedKhPrfHashedTableLoop a f B m none)
   rw [hrEq, hiEq]
-  have hbd := NNReal.coe_le_coe.mpr <| Game.advantage_bind_le_succProbability_bind_on_support
-    (PMF.uniformOfFintype Salt) rA iA (fun a => PMF.pure (if a ∈ bad then true else false))
-    fun a _ => by
-      by_cases ha : a ∈ bad
-      · simpa [ha, Game.succProbability] using Game.advantage_le_one (rA a) (iA a)
-      · simp [ha, hok a ha]
-  rw [Internal.bad_salt_prob_eq bad] at hbd
-  exact hbd.trans (by gcongr)
+  simpa only [mul_zero, Finset.sum_const_zero, add_zero] using
+    Internal.bfrom_salt_avg_le O rA iA (fun _ => 0) (fun _ => le_rfl) fun a ha => by
+      rw [hok a ha]
+      simp
 
 /-! ### Closed Hashed Experiment Non-Vacuity Witnesses -/
 

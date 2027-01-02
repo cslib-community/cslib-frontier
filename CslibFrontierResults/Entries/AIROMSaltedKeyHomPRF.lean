@@ -70,7 +70,6 @@ register_result "airom-salted-key-hom-prf-rk-bfrom" where
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.AIROM.SaltedKeyHomPRF.bfrom_saltedKhPrfRk_eq_single,
     Cslib.Crypto.AIROM.SaltedKeyHomPRF.bfrom_saltedKhPrfRk_le
   ]
   corollaries := [

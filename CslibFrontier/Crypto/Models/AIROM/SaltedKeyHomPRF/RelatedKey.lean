@@ -23,16 +23,13 @@ Proves a zero-loss reduction from adaptive related-key PRF security (`eval delta
 
 * `Cslib.Crypto.AIROM.SaltedKeyHomPRF.isQueryBounded_rkToSingle`: adds at most one random-oracle
   query per round.
-* `Cslib.Crypto.AIROM.SaltedKeyHomPRF.bfrom_saltedKhPrfRk_eq_single`: exact zero-loss `BF-ROM`
-  advantage equality against `rkToSingle B`.
 * `Cslib.Crypto.AIROM.SaltedKeyHomPRF.bfrom_saltedKhPrfRk_le`: concrete `(P, T)`-`BF-ROM`
-  related-key PRF bound from standard DDH.
+  related-key PRF bound from standard DDH for `rkToSingle`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedKeyHomPRF
 
 open Cslib.Crypto Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal Probability
 
 section RelatedKey
 
@@ -114,8 +111,7 @@ private theorem eval_rkIdeal_aux [AddCommMonoid G] [Module (ZMod q) G]
       simp only [run_pure, ProbComp.eval_pure, PMF.pure_bind]
       exact eval_rkIdeal_aux a H f B r' s' δ' x'
 
-/-- Zero-loss `BF-ROM` reduction from related-key PRF to single-key PRF. -/
-public theorem bfrom_saltedKhPrfRk_eq_single [AddCommMonoid G] [Module (ZMod q) G]
+private theorem bfrom_saltedKhPrfRk_eq_single [AddCommMonoid G] [Module (ZMod q) G]
     [NeZero q] [Fintype Salt] [Nonempty Salt]
     [DecidableEq Salt] [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G] {P m : ℕ}
     (O : BitFixingOracle (Salt × X) G P) (B : SaltedKhPrfRkOnline q Salt X G State) :
@@ -165,20 +161,23 @@ public theorem bfrom_saltedKhPrfRk_eq_single [AddCommMonoid G] [Module (ZMod q) 
             exact (eval_rkIdeal_aux a H f B r' s δ x).symm))
   rw [hr, hi]
 
-/-- Concrete `(P, T)`-`BF-ROM` related-key PRF bound from standard DDH. -/
+/-- Concrete `(P, T)`-`BF-ROM` related-key PRF bound conditioned on DDH for `rkToSingle`. -/
 public theorem bfrom_saltedKhPrfRk_le [Fact q.Prime]
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G] [AddCommGroup G] [Module (ZMod q) G]
     {P m : ℕ} {g : G} (hg : Function.Bijective fun k : ZMod q => k • g)
-    (O : BitFixingOracle (Salt × X) G P) (B : SaltedKhPrfRkOnline q Salt X G State) :
+    (O : BitFixingOracle (Salt × X) G P) (B : SaltedKhPrfRkOnline q Salt X G State)
+    {eps_ddh : ℝ}
+    (hDDH : (Game.advantage (saltedKhPrfDDHRealGame (q := q) g m O (rkToSingle B))
+      (saltedKhPrfDDHRandGame (q := q) g m O (rkToSingle B)) : ℝ) ≤ eps_ddh) :
     (Game.advantage (bfromGame O (saltedKhPrfRkRealExperiment m) B)
       (bfromGame O (saltedKhPrfRkIdealExperiment m) B) : ℝ) ≤
       2 * ((P : ℝ) / (Fintype.card Salt : ℝ)) +
-        ((q : ℝ) / ((q - 1 : ℕ) : ℝ)) *
-          (Game.advantage (saltedKhPrfDDHRealGame (q := q) g m O (rkToSingle B))
-            (saltedKhPrfDDHRandGame (q := q) g m O (rkToSingle B)) : ℝ) := by
+        ((q : ℝ) / ((q - 1 : ℕ) : ℝ)) * eps_ddh := by
   rw [bfrom_saltedKhPrfRk_eq_single]
-  exact bfrom_saltedKhPrf_le hg O (rkToSingle B)
+  exact (bfrom_saltedKhPrf_le hg O (rkToSingle B)).trans
+    (add_le_add le_rfl (mul_le_mul_of_nonneg_left hDDH
+      (div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _))))
 
 end RelatedKey
 

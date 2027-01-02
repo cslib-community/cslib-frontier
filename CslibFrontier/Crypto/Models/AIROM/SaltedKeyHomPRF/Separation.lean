@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.Bounds
-import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.Hashed
 import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformEval
@@ -53,7 +52,6 @@ Also provides closed negative / non-vacuity witnesses for all remaining public s
 namespace Cslib.Crypto.AIROM.SaltedKeyHomPRF
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal Probability
 
 /-! ### Unsalted `T = 0`, `m = 2` Preprocessing Distinguisher -/
 
